@@ -1,15 +1,16 @@
 # Story 116-2a : loyer payé en moins, proposé en paiement partiel
 
-Status: draft (validation ouverte : passe 1 remédiée le 2026-12-26, passe 2 à lancer)
+Status: draft (validation ouverte : passes 1 et 2 remédiées le 2026-12-26, passe 3 à lancer)
 
 *Rédigée le 2026-12-26, sans interaction, sur `epic/80-baux-loyers` à `aa1b9b50a`. Sources :
 `epic-116-reglement-loyers.md`, la section « Epic 116 » de l'epic 80, la fiche 80-5a, le code relu à cette tête. Née de la
-coupe de la 116-2 : l'autre moitié est la 116-2b. Elle suppose la 80-5a, la 116-1 et la 116-5 fusionnées. Les questions portent les
+coupe de la 116-2 : l'autre moitié est la 116-2b. Elle suppose les 80-5a, 116-1, 116-5 et 116-6
+fusionnées. Les questions portent les
 numéros du fichier d'epic.*
 
 Epic : `_bmad-output/planning-artifacts/epic-116-reglement-loyers.md`. Issue : **#223**. Commits : `refs #223`, aucun
-mot-clé de fermeture. Release visée : **v0.30.0** (numéro provisoire). Branche : `story/116-2a-loyer-paye-en-moins`.
-**Aucune migration.** Dépend de : 80-5a, 116-1, 116-5. Bloque : 116-2b.
+mot-clé de fermeture. Release visée : **v0.31.0** (numéro provisoire). Branche : `story/116-2a-loyer-paye-en-moins`.
+**Aucune migration.** Dépend de : 80-5a, 116-1, 116-5, 116-6. Bloque : 116-2b.
 
 ## Ce qui est déjà décidé
 
@@ -18,7 +19,8 @@ mot-clé de fermeture. Release visée : **v0.30.0** (numéro provisoire). Branch
 - **D3** — Rien ne s'accepte sans un clic.
 - **D4** — **Jusqu'au seuil** de différence de la société, rien ne change : compte de différences d'arrondi. Le partiel vaut
   **au-delà**. Le même seuil décide dans la ligne et dans la fenêtre.
-- **D5** — Un nom **douteux** (116-5) suffit à proposer, non à accepter : la confirmation reste demandée.
+- **D5** — Un nom **douteux** (116-6) suffit à proposer, non à accepter : la confirmation reste demandée.
+- **D6** — Un message qui suit un loyer payé en moins n'invite **jamais** à solder le reste en perte.
 
 ## Story
 
@@ -37,6 +39,13 @@ afin que le reste demeure dû, au lieu de passer en perte ou de m'obliger à che
 - **La perte par défaut est à l'écran** : `gapTreatment` (`group-settlement.ts`), seule définition, rend `loss` pour une
   seule facture client payée en moins au-delà du seuil. Elle sert la fenêtre *Régler des factures…*
   (`GroupSettlementModal.svelte`) et le panneau de l'écart de la ligne (`proposal-gap.ts`, `GapTreatmentPanel.svelte`).
+- **Bien d'autres sites lisent l'écart** : la marque de la ligne vient de `proposalGap`, non d'`isUntreatedGap` ; la fenêtre
+  décide seule de son sélecteur (`showAccount`), de ses phrases et de son bilan ; le panneau et la fenêtre lisent chacun le
+  seuil à leur ouverture (`loadDifferenceAccountContext`). L'AC-8 en donne l'inventaire.
+- **Deux messages poussent à la perte ou se trompent** : `reconciliation-group-loss-link-failed` finit par « puis soldez le
+  reste » ; `reconciliation-group-success` dirait « 1 factures réglées » pour une facture encore due.
+- **Deux refus nets lus comme « non confirmés »** : `PAYMENT_REFUSALS` n'a ni `PERIOD_LOCKED` ni `ACCOUNT_FROZEN`, que le
+  règlement rend pourtant sans rien écrire. Défaut antérieur.
 - `settleWithLoss` enchaîne : relecture de la facture, règlement (`settleInvoice`), rattachement à la transaction
   (`linkTransaction`), puis perte (`writeOffAfterPayment`).
 - **Le plafond de l'écart bloquerait le partiel** (5 francs par défaut, 100 au plus). Dans la ligne, `isUntreatedGap`
@@ -65,16 +74,18 @@ afin que le reste demeure dû, au lieu de passer en perte ou de m'obliger à che
    dont le `LIMIT` devient un **paramètre**, 50 pour les lectures actuelles), condition `lease_kind <=> 'rent'` et reste dû
    **supérieur** au montant payé plus la tolérance de cinq centimes ; crédits seulement, même fenêtre de dates que la
    116-1, même ordre d'imputation. Aucun recouvrement avec la lecture actuelle. Elle ne sert ni une carte de crédit, ni une
-   devise étrangère.
+   devise étrangère. Une lecture par crédit, sautée si la société n'a aucun loyer ouvert (une vérification par page).
 2. **AC-2 — Une identité est exigée** : référence QR ou numéro complet (116-5), nom ferme (`1.0`), ou nom **douteux**
    (`0.5`), qui met la ligne en attente d'une confirmation. Un début commun de quatre caractères ne suffit pas.
 3. **AC-3 — Un seul plafond, jamais muet.** `UNDERPAID_RENTS_LIMIT = 200` pour cette lecture ; elle en lit un de plus. S'il
    est atteint et qu'aucune facture client à identité ferme n'est proposée, la proposition porte `rentsTruncated: true`
    et la ligne invite à chercher le loyer par *Régler des factures…*, dont la recherche porte sur toutes les factures
-   validées et ouvertes.
+   validées et ouvertes. La **règle d'affectation est alors retenue**, à la proposition, comme le fait déjà la liste
+   fournisseur pleine (`masking_full`) : un loyer ne doit pas passer en produit d'un clic. Choix de l'orchestrateur, par
+   cohérence avec l'existant, non une décision du Project Lead.
    **Place dans la liste** : `order_candidates` sans changement, après un montant exact, avant une règle d'affectation, comme
    une facture ordinaire à indice aujourd'hui. L'acceptation d'une règle ne compte pas ces loyers (`load_rule_mask`
-   inchangé). Entre loyers du même locataire, l'échu le premier. Un montant exact d'un **autre** client placé devant se
+   inchangé, comme pour la liste fournisseur pleine ; l'inventaire de `rule_mask_for` le dit). Entre loyers du même locataire, l'échu le premier. Un montant exact d'un **autre** client placé devant se
    traite en 116-2b (Q2).
 4. **AC-4 — Acceptation.** `{type: "invoice"}`, sans champ nouveau : règlement partiel existant, une écriture du montant
    payé, `paid_at` vide, reste dû exact. Aucune perte, aucune correction de TVA. Le partiel s'impute au **loyer seul** : les
@@ -86,17 +97,35 @@ afin que le reste demeure dû, au lieu de passer en perte ou de m'obliger à che
 
 6. **AC-6 — La ligne** montre, pour un loyer, le locataire et la période. **Au-delà du seuil**, elle dit le payé, le dû et le
    reste (§ « Textes »), *Accepter* est actif, sans marque ni panneau d'écart. **Jusqu'au seuil**, elle garde sa marque et
-   son panneau, compte d'arrondi proposé. Un nom douteux la met en attente (116-5). La 116-2b y ajoute les mois restant dus.
+   son panneau, compte d'arrondi proposé. Un nom douteux la met en attente, et un nom
+   qui correspond à plusieurs locataires oblige à choisir (116-6). La 116-2b y ajoute les mois restant dus.
 7. **AC-7 — `gapTreatment` gagne un genre `partial`**, seule définition pour les deux écrans : une seule facture, **de
    loyer**, payée en moins au-delà du seuil. Seuil illisible, écart jusqu'au seuil, toute autre facture : inchangé. La page
    lit le seuil une fois, avec les réglages déjà lus par le panneau, dès qu'une ligne propose un loyer payé en moins ;
-   illisible, la ligne garde sa marque.
-8. **AC-8 — Le partiel échappe au plafond et à la marque**, puisque rien ne va à un compte d'écart. Quatre fonctions
-   changent, et elles seules : `isUntreatedGap` (rend faux), `gapPanelCase` (rend `partial` **avant** de lire le plafond),
-   `enoughInvoices` (admet une seule facture), `submitBlocks` (ni `gap-too-large`, ni `account-required`, ni compte de pertes).
-   Dans la fenêtre *Régler des factures…*, l'envoi suit `settleWithLoss` **sans sa dernière étape**. C'est aussi le chemin
-   d'un payeur non reconnu. Les issues d'échec (règlement fait, rattachement refusé) gardent leurs messages.
-9. **AC-9 — La perte reste un geste explicite**, depuis la fiche de la facture (« Solder le reste »). Plusieurs factures
+   illisible, la ligne garde sa marque et le panneau offre l'issue (AC-8).
+8. **AC-8 — Le partiel échappe au plafond, à la marque et au compte d'écart**, puisque rien n'y va. **Inventaire** des sites
+   qui lisent l'écart, à refaire au T0 (`grep` de `proposalGap`, `gapTreatment`, `loadDifferenceAccountContext`) :
+
+   | Site | Pour un partiel |
+   |---|---|
+   | marque et phrase de la ligne (`gapMark`, `gapNoticeText`) | rien ; la phrase du reste à la place |
+   | *Accepter*, compte des lignes à traiter, dernier contrôle d'`onAccept` (`isUntreatedGap`) | ne compte pas |
+   | cas du panneau (`gapPanelCase`) | `partial`, rendu **avant** la lecture du plafond |
+   | panneau (`GapTreatmentPanel`) | la phrase du reste, sans sélecteur ; *Confirmer* actif, traitement `partial` |
+   | ligne traitée, élément du lot, soldes après le lot (`treatedText`, `acceptItemOf`, `LossLine`) | la phrase du reste ; `invoice` ; aucun solde |
+   | fenêtre : `enoughInvoices`, `submitBlocks` | une seule facture admise ; ni `gap-too-large`, ni `account-required`, ni compte de pertes ou d'arrondi |
+   | fenêtre : écart, arrondi, `showAccount`, aide du compte, `lossNotice` | l'écart, sans « trop grand » ; ni arrondi, ni sélecteur, ni perte ; la phrase du reste |
+   | fenêtre : envoi et bilan | § suivant |
+
+   **Un seul prédicat** pour la marque et le bouton, seuil compris ; `isUntreatedGap` s'écrit avec lui. Le seuil se lit à
+   trois endroits (la page, une fois ; le panneau et la fenêtre, à chaque ouverture) : s'ils diffèrent, le panneau peut
+   toujours confirmer le partiel, aucune ligne n'est sans issue.
+   **Fenêtre *Régler des factures…*** : elle dit **avant l'enregistrement** ce qui restera dû. L'envoi suit `settleWithLoss`
+   **sans sa dernière étape**. C'est aussi le chemin d'un payeur non reconnu. Au succès, elle dit le reste à payer ; si le
+   rattachement est refusé, que le reste demeure dû. Les autres issues gardent leurs messages, qui ne parlent pas de perte.
+   `PERIOD_LOCKED` et `ACCOUNT_FROZEN` rejoignent `PAYMENT_REFUSALS` : la fenêtre donne la raison du refus.
+9. **AC-9 — La perte reste un geste explicite**, depuis la fiche de la facture (« Solder le reste ») ; l'écran du
+   rapprochement n'y renvoie pas, le manuel l'explique. Plusieurs factures
    payées en moins : inchangé, un compte est demandé.
 
 ## Textes
@@ -105,8 +134,9 @@ afin que le reste demeure dû, au lieu de passer en perte ou de m'obliger à che
 |---|---|---|---|---|
 | `reconciliation-rent-partial` | { $paid } payé pour { $due } dû ; il restera { $rest } à payer. | { $paid } bezahlt für { $due } geschuldet; es bleiben { $rest } zu zahlen. | { $paid } pagato per { $due } dovuto; resteranno { $rest } da pagare. | { $paid } paid for { $due } due; { $rest } will remain to be paid. |
 | `reconciliation-rent-of` | Loyer du { $start } au { $end }, { $tenant } | Mietzins vom { $start } bis { $end }, { $tenant } | Pigione dal { $start } al { $end }, { $tenant } | Rent from { $start } to { $end }, { $tenant } |
-| `reconciliation-rents-truncated` | Trop de loyers sont ouverts pour les comparer tous à ce paiement. Cherchez le loyer par « Régler des factures… ». | Es sind zu viele Mietzinse offen, um alle mit dieser Zahlung zu vergleichen. Suchen Sie den Mietzins über die Aktion zum Begleichen mehrerer Rechnungen. | Ci sono troppe pigioni aperte per confrontarle tutte con questo pagamento. Cercare la pigione con l’azione per saldare più fatture. | Too many rents are open to compare them all with this payment. Look for the rent with the action that settles several invoices. |
-| `reconciliation-rent-partial-loss-hint` | Pour renoncer au reste, soldez-le depuis la fiche de la facture. | Um auf den Rest zu verzichten, buchen Sie ihn auf der Rechnungsseite aus. | Per rinunciare al resto, saldarlo dalla pagina della fattura. | To give up the balance, write it off from the invoice page. |
+| `reconciliation-rents-truncated` | Trop de loyers sont ouverts pour les comparer tous à ce paiement. Cherchez le loyer par « Régler des factures… ». | Es sind zu viele Mietzinse offen, um alle mit dieser Zahlung zu vergleichen. Suchen Sie den Mietzins über «Rechnungen begleichen…». | Ci sono troppe pigioni aperte per confrontarle tutte con questo pagamento. Cercare la pigione con «Salda fatture…». | Too many rents are open to compare them all with this payment. Look for the rent with “Settle invoices…”. |
+| `reconciliation-rent-partial-success` | Paiement partiel enregistré ; il reste { $rest } à payer. | Teilzahlung erfasst; es bleiben { $rest } zu zahlen. | Pagamento parziale registrato; restano { $rest } da pagare. | Partial payment recorded; { $rest } remains to be paid. |
+| `reconciliation-rent-partial-link-failed` | Paiement enregistré sur la facture, mais la transaction n’a pas été rapprochée : { $reason }. Rattachez-la depuis sa ligne (« Rattacher à une écriture existante »). Le reste de { $rest } demeure dû. | Zahlung auf der Rechnung erfasst, aber die Transaktion wurde nicht abgeglichen: { $reason }. Ordnen Sie sie über ihre Zeile zu («Einer bestehenden Buchung zuordnen»). Der Rest von { $rest } bleibt geschuldet. | Pagamento registrato sulla fattura, ma la transazione non è stata riconciliata: { $reason }. Collegatela dalla sua riga («Collega a una scrittura esistente»). Il resto di { $rest } rimane dovuto. | Payment recorded on the invoice, but the transaction was not reconciled: { $reason }. Link it from its row (“Link to an existing entry”). The remaining { $rest } is still owed. |
 
 Dans les quatre langues, `reconciliation-rents-truncated` reprend le libellé exact du bouton
 (`reconciliation-group-button-label`). L'aide du seuil, `settings-invoicing-rounding-threshold-hint`, gagne « reste dû pour
@@ -122,16 +152,20 @@ un loyer » parmi les traitements au-delà du seuil.
   aucune perte), `second_paiement_solde_le_loyer`, `loyer_partiel_passe_avant_une_regle`,
   `la_regle_reste_acceptable_malgre_un_loyer_partiel`, `loyer_paye_cent_francs_en_moins_accepte`,
   `nom_douteux_propose_a_confirmer`, `partiel_ne_touche_pas_aux_frais_de_rappel`, `carte_et_devise_etrangere_rien`,
-  `loyers_tronques_signales`,
+  `loyers_tronques_signales`, `loyers_tronques_retiennent_la_regle`,
+  `deux_loyers_partiels_de_locataires_au_nom_proche_choix` (« Martin », « Martin Dupont »),
   `les_candidates_portent_genre_et_periode` ; `reconciliation_group_e2e.rs` : mêmes champs.
 - **Concurrence** : `deux_acceptations_partielles_du_meme_loyer` — deux transactions, en parallèle : les deux règlements
   s'additionnent sans dépasser le dû, ou le second se refuse.
 - **`kesh-db`**, `tests/invoice_settlement.rs` : `reglement_partiel_cent_francs_en_moins_puis_rattache`, le chemin de la
   fenêtre.
-- **Vitest** : `group-settlement.test.ts` (`gapTreatment` : table complète, dont 0.20 d'écart pour un seuil de 0.50, et le
-  seuil illisible ; `enoughInvoices` et `submitBlocks` à **100 francs** d'écart ; envoi sans perte), `proposal-gap.test.ts`
-  (`isUntreatedGap` et `gapPanelCase` à **100 francs** d'écart, et jusqu'au seuil), `GroupSettlementModal.test.ts`,
-  `ReconciliationProposals.test.ts`.
+- **Vitest** : `group-settlement.test.ts` (`gapTreatment` : table complète, dont 0.20 d'écart pour un seuil de 0.50,
+  l'écart **égal** au seuil et un centime au-dessus, 3 centimes pour un seuil à 0, et le seuil illisible ; `enoughInvoices` et `submitBlocks` à **100 francs** d'écart ; envoi sans perte ; période
+  verrouillée et compte gelé rendus en refus), `proposal-gap.test.ts`
+  (`isUntreatedGap` et `gapPanelCase` à **100 francs** d'écart, et jusqu'au seuil),
+  `GroupSettlementModal.test.ts` (reste annoncé, **sans sélecteur** ni arrondi ; message de succès ; rattachement refusé sans
+  le mot « soldez »), `GapTreatmentPanel.test.ts` (partiel confirmable alors que la page n'a pas lu le seuil),
+  `ReconciliationProposals.test.ts` (**sans marque**, *Accepter* actif).
 - **Playwright** : `reconciliation-rent-partial.spec.ts` — payeur reconnu, puis payeur inconnu par la fenêtre, 100 francs en
   moins chacun.
 
@@ -146,25 +180,36 @@ un loyer » parmi les traitements au-delà du seuil.
 | M7 : plafond appliqué au partiel, dans la fenêtre | `group-settlement.test.ts`, 100 francs |
 | M8 : partiel rendu jusqu'au seuil | `gapTreatment`, 0.20 pour un seuil de 0.50 |
 | M9 : `rentsTruncated` jamais posé | `loyers_tronques_signales` |
+| M10 : marque tirée du seul montant | `ReconciliationProposals.test.ts`, sans marque |
+| M11 : `showAccount` inchangé | `GroupSettlementModal.test.ts`, sans sélecteur |
+| M12 : message de la perte gardé au rattachement refusé | `GroupSettlementModal.test.ts`, rattachement refusé |
+| M13 : règle offerte malgré la troncature | `loyers_tronques_retiennent_la_regle` |
+| M14 : `ACCOUNT_FROZEN` retiré des refus | `group-settlement.test.ts`, compte gelé |
 
 ## Recette visuelle
 
 Données inventées, hors du dépôt : ligne d'un loyer exact ; ligne d'un loyer payé en moins ; fenêtre avec un loyer payé en
-moins ; loyer payé en moins jusqu'au seuil (marque et panneau) ; nom douteux ; loyers tronqués ; même fenêtre avec une
+moins, avant l'envoi et rattachement refusé ; panneau d'un partiel ; loyer payé en moins jusqu'au seuil (marque et panneau) ; nom douteux ; loyers tronqués ; même fenêtre avec une
 facture ordinaire (perte, inchangée).
 
 ## Tâches
 
-- [ ] **T0** — Relire la 80-5a, la 116-1 et la 116-5 livrées ; relire les états d'échec de `settleWithLoss`.
+- [ ] **T0** — Relire les 80-5a, 116-1, 116-5 et 116-6 livrées ; refaire l'inventaire de l'AC-8 ; relire les états d'échec de
+  `settleWithLoss`, et les refus nets que `settle_invoice` rend depuis la 0.30.0 (TVA), pour compléter `PAYMENT_REFUSALS`.
 - [ ] **T1** — Tests rouges ; commit.
 - [ ] **T2** — Dépôt et routes (AC-1 à AC-5), guide de l'API ; commit.
 - [ ] **T3** — Écran (AC-6 à AC-9), quatre langues, `sitesTotal` ; commit.
 - [ ] **T4 — Manuel** (`.tex` seulement). `reconciliation-bancaire.tex` : algorithme de proposition, lignes en écart,
-  règlement groupé (la règle de la perte sur débiteur gagne son exception) ; `faq-et-depannage-utilisateur.tex`. Règles visibles : un loyer payé
+  règlement groupé (la règle de la perte sur débiteur gagne son exception) ; `faq-et-depannage-utilisateur.tex` ; la phrase des 116-5 et 116-6
+  « le numéro et le nom n'ajoutent pas de candidate » gagne l'exception du loyer. **Administration**,
+  `conformite-legale-suisse.tex` : l'exception du loyer s'écrit une fois, à la règle de la perte (`R1700`) ; le plafond
+  (`R251`), la lecture du seuil (`R1230`, la page des propositions le lit une fois) et le traitement proposé (`R1231`,
+  `R1232`) y renvoient. Règles visibles : un loyer payé
   en moins est proposé si le nom ou le numéro est reconnu, à confirmer si le nom est douteux ; il reste dû ; jusqu'au seuil,
   la différence va au compte d'arrondi, au-delà elle reste due ; le plafond de l'écart ne joue pas pour ce partiel ; les
   frais de rappel restent dus à part ; tant qu'un loyer est ouvert, il passe avant une règle d'affectation, et le petit
-  versement qui ne le concerne pas s'enregistre par *Écriture manuelle* ; au-delà de 200 loyers ouverts, la ligne le dit ; payeur inconnu : passer par *Régler des factures…* ; la perte se passe depuis la facture ; une facture
+  versement qui ne le concerne pas s'enregistre par *Écriture manuelle* ; au-delà de 200 loyers ouverts, la ligne le dit et aucune règle
+  n'est proposée ; payeur inconnu : passer par *Régler des factures…* ; la perte se passe depuis la facture ; une facture
   ordinaire payée en moins garde sa règle ; vérifier qu'un virement plus petit concerne bien le loyer ; le reste se relance
   selon les règles des rappels.
 - [ ] **T5** — Mutations, recette visuelle.
@@ -174,11 +219,15 @@ facture ordinaire (perte, inchangée).
 
 - **Angles morts assumés** : un virement du locataire sans rapport avec le loyer (clé, charges facturées à part) est
   proposé en partiel, et l'écran dit ce qui restera dû ; un nom contenu dans un autre se reconnaît, comme aujourd'hui
-  (« Martin » dans « Martin Dupont »), et la ligne montre le nom ; une
-  facture de loyer écrite à la main garde les règles ordinaires.
+  (« Martin » dans « Martin Dupont »), et la ligne montre le nom, ou demande de choisir si
+  un autre locataire correspond aussi ; quand la lecture est tronquée, un second locataire au nom proche peut manquer au
+  choix ; une facture de loyer écrite à la main garde les règles ordinaires.
 - **Sauvegarde, export, audit** : rien ne change ; le règlement partiel garde sa trace d'audit.
-- **Recoupement** : les Epics 86 et 87 changent `accept_one_invoice` et `settle_invoice` ; un partiel y transfère la TVA
-  au prorata. Le test d'acceptation se rejoue après fusion.
+- **Une lecture par crédit, non une par page** : la fenêtre de dates dépend du paiement, et sa condition de TVA n'existe qu'en
+  SQL (116-1, AC-2). Une lecture par page demanderait une seconde lecture de l'ancre et de cette condition, à tenir d'accord
+  avec la première, et un plafond pour toute la société. La page borne les crédits à 500, et une société sans loyer ouvert n'en paie rien.
+- **TVA** : le code des Epics 86 et 87 est dans `main` avant cette story ; un partiel y transfère la TVA au prorata. Le test
+  d'acceptation le vérifie pour un loyer imposable.
 - **Périmètre exclu** : choix entre loyers (116-2b), partiel proposé pour une facture ordinaire, trop-perçu.
 
 ### Écarts entre l'epic et le code
@@ -208,6 +257,16 @@ Aucune. Q2 est tranchée le 2026-12-26 et se traite en 116-2b.
   dans la ligne comme dans la fenêtre. **LOW** : règle d'affectation au manuel (L1) ; sous-chaîne (L2) ; frais de rappel
   (L3) ; carte et devise testées (L4). Même jour, décisions du Project Lead : nom douteux à confirmer, mois restant dus en
   116-2b ; dépendance à la 116-5. Après la passe : 9 critères, 7 tâches (T0 à T6), 9 mutations.
+
+- 2026-12-26 — **Validation, passe 2** (complète, contexte frais, Opus 5.6 ; rapport hors dépôt,
+  `kesh-gate-logs/e116/validation-116-1-2a-3-p2.md`).
+  CRITICAL 0, HIGH 0, MEDIUM 3, LOW 7, prémisses relues au code, aucun réfuté. **MEDIUM**, tous corrigés : M1, inventaire des
+  sites qui lisent l'écart, un seul prédicat pour la marque et le bouton, issue dans le panneau ; M2, reste annoncé avant
+  l'envoi, deux messages neufs, aucun n'invite à la perte (l'aide `reconciliation-rent-partial-loss-hint` disparaît) ; M3,
+  manuel d'administration. **LOW** corrigés : deux refus nets (L1) ; libellés exacts (L2) ; règle retenue quand la lecture est
+  tronquée (L3, choix de l'orchestrateur) ; bornes du seuil (L5) ; arrondi (L6) ; dépendance à la 116-6 et phrase du manuel
+  (L7). **Écarté en partie** : L4, lecture par page, qui dédoublerait la fenêtre de dates ; elle est sautée sans loyer
+  ouvert. Release 0.31.0. Après la passe : 9 critères, 7 tâches (T0 à T6), 14 mutations.
 
 ## Dev Agent Record
 
