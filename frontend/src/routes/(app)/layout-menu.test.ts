@@ -92,11 +92,25 @@ describe('menu latéral — le groupe « Loyers et baux » (80-6, lot A)', () =>
 	beforeEach(() => localStorage.clear());
 	afterEach(() => cleanup());
 
-	it('le groupe loyers porte Baux, entre Mensuel et Administration (AC-1)', () => {
+	it('le groupe loyers porte Baux puis Immeubles, entre Mensuel et Administration (AC-1)', () => {
 		const c = monter();
 		expect(groupes(c)).toEqual(['quotidien', 'mensuel', 'loyers', 'administration']);
 		expect(bouton(c, 'loyers')?.textContent?.trim()).toBe('⟦nav-loyers-baux⟧');
-		expect(entrees(c, 'loyers')).toEqual([['/leases', '⟦nav-leases⟧']]);
+		expect(entrees(c, 'loyers')).toEqual([
+			['/leases', '⟦nav-leases⟧'],
+			['/leases/buildings', '⟦nav-buildings⟧'],
+		]);
+	});
+
+	// Story 80-4c (AC-1) — l'ordre de la 80-6 : Baux, (Loyers du mois), Immeubles.
+	it.each(['Comptable', 'Consultation'])('le groupe loyers porte Immeubles, à sa place (%s)', (role) => {
+		const c = monter(role);
+		expect(entrees(c, 'loyers').at(-1)).toEqual(['/leases/buildings', '⟦nav-buildings⟧']);
+	});
+
+	it('sur /leases/buildings, le groupe est ouvert', () => {
+		const c = monter('Admin', '/leases/buildings');
+		expect(bouton(c, 'loyers')?.getAttribute('aria-expanded')).toBe('true');
 	});
 
 	it("Quotidien n'a plus d'entrée vers les baux (AC-2)", () => {
@@ -108,10 +122,10 @@ describe('menu latéral — le groupe « Loyers et baux » (80-6, lot A)', () =>
 		expect(c.querySelectorAll('aside nav a[href="/leases"]')).toHaveLength(1);
 	});
 
-	it.each(['Consultation', 'Comptable', 'Admin'])('%s voit le groupe et son entrée (AC-4)', (role) => {
+	it.each(['Consultation', 'Comptable', 'Admin'])('%s voit le groupe et ses entrées (AC-4)', (role) => {
 		const c = monter(role);
 		expect(bouton(c, 'loyers')).not.toBeNull();
-		expect(entrees(c, 'loyers').map(([href]) => href)).toEqual(['/leases']);
+		expect(entrees(c, 'loyers').map(([href]) => href)).toEqual(['/leases', '/leases/buildings']);
 	});
 
 	it('sur /leases, le groupe est ouvert, seul (AC-1)', () => {
