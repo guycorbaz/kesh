@@ -15,10 +15,12 @@ mot-clé de fermeture. Release visée : **v0.31.0** (numéro provisoire). Branch
 - **D1** — La comparaison du **nom du payeur** devient plus souple : mots dans n'importe quel ordre, accents ignorés, ü et
   ue équivalents.
 - **D2** — Dans le doute sur le nom, la ligne montre les deux noms, et l'utilisateur tranche avant l'acceptation. Un nom
-  reconnu comme aujourd'hui ne change pas.
+  reconnu comme aujourd'hui ne change pas. **Modifiée par D5** pour un seul cas : le nom contenu à l'intérieur d'un mot.
 - **D3** — Deux contacts aux mêmes mots (père et fils, homonymes) : toujours un choix. La règle s'étend au payeur dont le nom
   correspond à **plusieurs contacts** (« Martin » et « Martin Dupont ») : dans le doute, Kesh demande.
 - **D4** — Cela vaut pour **toutes les factures client**, loyers ou non.
+- **D5** (Project Lead, 2026-12-26 au soir) — Un nom reconnu seulement parce qu'il est contenu dans un autre **mot** (« Anna » dans
+  « Joanna ») devient **douteux** et se confirme : « il y a un gros risque d'erreur ». Règle à l'AC-2.
 
 **Choix de l'orchestrateur, dit au Project Lead** :
 
@@ -73,13 +75,14 @@ borne.
 2. **AC-2 — Nom ferme, nom douteux** (O1). **Seul énoncé de la règle.** `contact_score` compare le nom du payeur à `name`, qui
    porte déjà prénom et nom, dans cet ordre :
    1. un des deux noms est vide : `0.0`, comme aujourd'hui ;
-   2. **contenance**, règle actuelle, inchangée (D2) : après `trim` et minuscules, l'un des deux noms contient l'autre tel quel,
-      accents compris, même à l'intérieur d'un mot : `1.0`. « Peter Muster » dans « Herr Peter Muster », « Anna Rossi » dans
-      « Joanna Rossi » ;
+   2. **contenance en mots entiers** (D2) : après `trim` et minuscules, l'un des deux noms contient l'autre tel quel, accents
+      compris, sans qu'une lettre ou un chiffre le prolonge : `1.0`. « Peter Muster » dans « Herr Peter Muster », « Martin » dans
+      « Martin Dupont » ;
    3. sinon, les **mots** de l'AC-1, répétitions comprises. Si l'un des deux noms n'a aucun mot : `0.0` ;
    4. les deux noms ont **exactement les mêmes mots** : `1.0`. « Müller Anna » ou « Muller Anna » pour « Anna Müller » ;
-   5. **tous** les mots du nom le plus court figurent, en mots entiers, dans l'autre, et il en a **deux au moins** : `0.5`,
-      douteux. « Müller Anna, Rossi Marc » pour « Anna Müller » ; « Muller Anna » pour « Anna Maria Müller » ;
+   5. `0.5`, douteux, dans deux cas : **tous** les mots du nom le plus court figurent, en mots entiers, dans l'autre, et il en a
+      **deux au moins**, « Müller Anna, Rossi Marc » pour « Anna Müller », « Muller Anna » pour « Anna Maria Müller » ; ou l'un des
+      deux noms contient l'autre tel quel, mais **à l'intérieur d'un mot** (D5), « Anna Rossi » dans « Joanna Rossi » ;
    6. sinon : `0.0`. « Muller » seul, ou « Müller Marc », pour « Anna Müller » ; « Rossi Jean Müller » pour « Anna Müller Rossi »,
       malgré deux mots communs.
 3. **AC-3 — Même règle pour une entreprise**, forme juridique comprise : « Muller Sarl » reconnaît « Müller Sàrl », non
@@ -171,7 +174,8 @@ confermare il cliente. » / « When in doubt, Kesh asks you to choose the invoic
 - **`kesh-reconciliation`**, nom : `ordre_des_mots_indifferent` (note `1.0` affirmée) ;
   `mot_en_plus_ou_en_moins_douteux` (note `0.5` affirmée, dans les deux sens) ; `lettre_decomposee_equivalente` ;
   `muller_mueller_muller_equivalents` ;
-  `sous_chaine_reste_ferme` ; `un_seul_mot_commun_non_reconnu` (« Müller Marc », et « Muller » seul, pour « Anna Müller ») ; `mot_partiel_non_reconnu` (« Müller Annabelle » pour « Anna Müller ») ;
+  `contenance_en_mots_entiers_ferme`, `contenance_dans_un_mot_douteuse`, `memes_mots_fermes_malgre_la_contenance_dans_un_mot`,
+  `nom_dans_un_mot_reste_propose` (D5) ; `un_seul_mot_commun_non_reconnu` (« Müller Marc », et « Muller » seul, pour « Anna Müller ») ; `mot_partiel_non_reconnu` (« Müller Annabelle » pour « Anna Müller ») ;
   `deux_mots_communs_sans_inclusion_non_reconnu` (« Rossi Jean Müller » pour « Anna Müller Rossi ») ;
   `noms_sans_mot_jamais_egaux` (« - » pour « ... ») ; `contact_d_un_seul_mot_jamais_douteux` (« Muller » pour « Müller » : ferme) ; `entreprise_forme_juridique_exigee`.
 - **`kesh-api`**, unitaires de `row_review` : `nom_douteux_a_confirmer`, `nom_ferme_rien` (« Müller Anna » compris),
@@ -209,6 +213,7 @@ confermare il cliente. » / « When in doubt, Kesh asks you to choose the invoic
 | M12 : choix tombé sans le dire | `ReconciliationProposals.test.ts`, phrase du choix tombé |
 | M14 : réponse tombée tue sans candidate ; phrase que la coche ne lève pas, ou lève trop tôt | `ReconciliationProposals.test.ts`, deux cas de la phrase |
 | M15 : nom du payeur découpé à chaque candidate | `noms_decoupes_une_fois` |
+| M16 : retour à la contenance de texte, ferme dans un mot (D5) | `contenance_dans_un_mot_douteuse`, `nom_dans_un_mot_reste_propose` |
 | M13 : panneau fermé dès la coche | `reconciliation-payer-name.spec.ts`, au clavier ; `ReconciliationProposals.test.ts`, clic sur un bouton radio |
 
 ## Recette visuelle
@@ -242,16 +247,18 @@ Seul énoncé pour l'utilisateur, accordé à l'AC-2 ; il se met en forme au `.t
 
 > Kesh compare le nom du payeur, tel que la banque l'écrit, à celui du client, sans tenir compte des majuscules.
 >
-> - Si l'un des deux noms contient l'autre tel quel, accents compris, le client est reconnu : « Peter Muster » dans « Herr Peter
->   Muster ».
+> - Si l'un des deux noms contient l'autre tel quel, accents compris et en mots entiers, le client est reconnu : « Peter Muster »
+>   dans « Herr Peter Muster ».
 > - Sinon, Kesh compare les mots, sans tenir compte de leur ordre ni des accents ; un « e » placé juste après un « a », un « o » ou
 >   un « u » ne compte pas, et « ß » vaut « ss ». Ainsi « ü », « ue » et « u » se valent, de même « ä », « ae » et « a », ou « ö », « oe »
 >   et « o » ; « Michael » et « Michal » sont donc le même mot. Si les deux noms ont exactement les mêmes mots, le client est reconnu : « Müller Anna » pour « Anna Müller ».
 > - Si tous les mots du nom le plus court se retrouvent, en mots entiers, dans l'autre, et qu'il en compte au moins deux, le nom
 >   est douteux : Kesh montre les deux noms et vous demande de confirmer. Ainsi « Muller Anna » pour « Anna Maria Müller ».
+> - Le nom est douteux aussi si l'un des deux contient l'autre tel quel, mais à l'intérieur d'un mot : « Anna Rossi » dans « Joanna
+>   Rossi », ou un nom que la banque a coupé au milieu d'un mot ou collé à un autre.
 > - Dans les autres cas, le nom ne compte pas : « Muller » seul pour « Anna Müller ».
 >
-> Un nom court est reconnu dans tout nom qui le contient, même au milieu d'un mot : « Anna Rossi » dans « Joanna Rossi ».
+> Un nom court est reconnu dans tout nom qui le contient en mots entiers : « Martin » dans « Martin Dupont ».
 > Écrivez donc le prénom et le nom du client, et vérifiez le nom affiché avant d'accepter.
 
 ### Liste close des passages (relevée le 2026-12-26, à refaire au T0)
@@ -278,8 +285,7 @@ client » ; les règles d'affectation, dont *Contrepartie contient* ; la notatio
 
 - **Transactions en attente** : le nom est déjà en base ; elles sont notées à neuf à chaque affichage. Aucun rapprochement
   passé ne bouge.
-- **Angles morts assumés** : la sous-chaîne actuelle reste ferme, « Martin » est donc reconnu dans « Martin Dupont », et « Anna
-  Rossi » dans « Joanna Rossi », sans
+- **Angles morts assumés** : la contenance en mots entiers reste ferme, « Martin » est donc reconnu dans « Martin Dupont », sans
   question s'il est le seul client reconnu parmi les candidates ; un « e » qui suit un « a », un « o » ou un « u » ne compte
   pas (« ae », « oe », « ue » valent « a », « o », « u »), et « ß » vaut « ss » : Bauer et Baur, Michael et Michal, Joel et Jol se
   confondent donc, et Kesh demande de choisir si les deux ont une facture candidate ;
@@ -288,8 +294,11 @@ client » ; les règles d'affectation, dont *Contrepartie contient* ; la notatio
   signale pas, ni celui dont la facture vient au-delà des cinquante candidates que la requête retient (`LIMIT 50`) ; des mots en plus peuvent venir d'un autre membre de la famille, d'où la confirmation ;
   les lettres `ø`, `đ`, `ł` et `ı` ne se ramènent pas à `o`, `d`, `l` et `i`, et « S.A. » ne vaut pas « SA » : ces noms, écrits dans
   un autre ordre, ne sont pas reconnus, comme aujourd'hui ;
+  un nom que la banque coupe au milieu d'un mot demande une confirmation à chaque paiement (D5) ; collé sans espace, un nom de
+  deux mots (« DUPONTMARTIN » pour « Martin Dupont ») n'est pas reconnu, comme avant, et la facture reste proposée par son
+  montant ;
   un nom réduit à un signe (« - ») est contenu dans tout nom qui porte ce signe, « Jean-Pierre Dupont » par exemple, et vaut `1.0` :
-  c'est la contenance actuelle, que cette story ne change pas.
+  un signe n'est pas l'intérieur d'un mot, et D5 ne change pas ce cas.
 - **#76** (KF-026, une seule candidate à l'écran) : la liste y répond pour les factures client, dans le doute seulement ; l'issue
   reste ouverte.
 - **Un effet à connaître** : une facture au montant exact demande une confirmation si le nom est douteux, et n'en
@@ -309,6 +318,8 @@ Aucune qui bloque. O1 est un choix de l'orchestrateur, dit au Project Lead. **Q6
   ne valait que `0` ou `1`. Un client qui accepte `candidates[0]` ne doit pas le faire quand `review` est posé.
 - Le rapprochement reconnaît aussi le nom du payeur écrit dans un autre ordre ou sans accents ; un nom voisin peut demander une
   confirmation. Le manuel donne la règle.
+- ⚠️ Un nom qui n'est contenu qu'à l'intérieur d'un mot (« Anna Rossi » dans « Joanna Rossi ») n'est plus reconnu d'office : Kesh
+  demande de confirmer le client. Les factures fournisseur ne changent pas.
 - Si le nom du payeur correspond à plusieurs clients, Kesh demande de choisir la facture.
 - API : `review` dans une proposition de rapprochement ; `dueDate`,
   `contactId`, `clientNumber` et `contactCity` dans les candidates.
@@ -371,6 +382,9 @@ Aucune qui bloque. O1 est un choix de l'orchestrateur, dit au Project Lead. **Q6
   de charge remplacé par un compte des découpages, M15 (L4) ; captures à reprendre au serveur réel, faites avec D5 (L5). Rôle
   Consultation : AC-9 et T5 corrigées, test et capture retirés. Contrôles ciblés verts : nextest 2183/2183, Vitest 11 151/11 151,
   E2E ciblé 55/55.
+- 2026-12-26 — **CONTENU NEUF, BOUCLE NEUVE DE REVUE** (décision du Project Lead du 26 décembre au soir, D5) : un nom contenu
+  seulement à l'intérieur d'un mot de l'autre devient douteux. AC-2 (points 2 et 5), D2 annotée, texte du manuel, angles morts, notes
+  de version, tests et M16. La boucle de revue précédente s'arrête à sa passe 1 ; la première passe de la boucle neuve est complète.
 
 ## Dev Agent Record
 

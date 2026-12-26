@@ -366,8 +366,8 @@ montant ni les dates », gagne l'exception du loyer.
 ## Dev Notes
 
 - **Angles morts assumés** : un virement du locataire sans rapport avec le loyer (clé, charges facturées à part) est
-  proposé en partiel, et l'écran dit ce qui restera dû ; un nom contenu dans un autre se reconnaît, comme aujourd'hui
-  (« Martin » dans « Martin Dupont »), et la ligne montre le nom, ou demande de choisir si
+  proposé en partiel, et l'écran dit ce qui restera dû ; un nom contenu en mots entiers dans un autre se reconnaît (116-6, AC-2 :
+  « Martin » dans « Martin Dupont »), et la ligne montre le nom, ou demande de choisir si
   un autre locataire correspond aussi ; quand la lecture est tronquée, un second locataire au nom proche peut manquer au
   choix ; une facture de loyer écrite à la main garde les règles ordinaires ; un
   compte d'arrondi désigné mais inutilisable se dit « non désigné » ; un seuil changé pendant que la liste est ouverte vaut au
