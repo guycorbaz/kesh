@@ -13,7 +13,7 @@
  */
 import { formatSwissDate } from '$lib/features/reports/reports.api';
 import { formatAmountString } from '$lib/features/open-items/open-items-labels';
-import type { ReconciliationProposal } from './reconciliation.types';
+import type { ReconciliationCandidate, ReconciliationProposal } from './reconciliation.types';
 import { candidateKey, isUntreatedGap, treatmentKey, type GapTreatmentChoice } from './proposal-gap';
 
 /** La réponse à une ligne : une facture choisie, ou la première confirmée. */
@@ -120,6 +120,23 @@ export interface InvoiceOption {
 	dueDate: string;
 }
 
+/**
+ * Le client d'une facture client de la ligne ; si un autre client de même nom y a une facture, suivi
+ * du numéro de client et de la localité, s'ils existent. La liste de choix et la ligne l'emploient.
+ */
+export function clientLabel(p: ReconciliationProposal, c: ReconciliationCandidate): string {
+	const nameOf = (x: ReconciliationCandidate) => (x.contactName ?? '').trim();
+	const name = nameOf(c);
+	const homonym = p.candidates.some(
+		(o) =>
+			o.candidateType === 'invoice' &&
+			nameOf(o).toLowerCase() === name.toLowerCase() &&
+			o.contactId !== c.contactId,
+	);
+	const details = homonym ? [c.clientNumber, c.contactCity].filter(Boolean).join(', ') : '';
+	return details ? `${name} (${details})` : name;
+}
+
 /** Combien de factures client la ligne propose. */
 export function clientInvoiceCount(p: ReconciliationProposal): number {
 	return p.candidates.filter((c) => c.candidateType === 'invoice' && c.invoiceId !== null).length;
@@ -132,7 +149,6 @@ export function clientInvoiceOptions(p: ReconciliationProposal): InvoiceOption[]
 			? [{ ...c, invoiceId: c.invoiceId, name: (c.contactName ?? '').trim() }]
 			: [],
 	);
-	const sameName = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 	return invoices
 		.toSorted(
 			(a, b) =>
@@ -140,16 +156,12 @@ export function clientInvoiceOptions(p: ReconciliationProposal): InvoiceOption[]
 				(a.invoiceDate ?? '').localeCompare(b.invoiceDate ?? '') ||
 				a.invoiceId - b.invoiceId,
 		)
-		.map((c) => {
-			const homonym = invoices.some((o) => sameName(o.name, c.name) && o.contactId !== c.contactId);
-			const details = homonym ? [c.clientNumber, c.contactCity].filter(Boolean).join(', ') : '';
-			return {
-				invoiceId: c.invoiceId,
-				client: details ? `${c.name} (${details})` : c.name,
-				number: c.invoiceNumber ?? `#${c.invoiceId}`,
-				date: c.invoiceDate ? formatSwissDate(c.invoiceDate) : '—',
-				due: formatAmountString(c.invoiceAmount ?? ''),
-				dueDate: c.dueDate ? formatSwissDate(c.dueDate) : '—',
-			};
-		});
+		.map((c) => ({
+			invoiceId: c.invoiceId,
+			client: clientLabel(p, c),
+			number: c.invoiceNumber ?? `#${c.invoiceId}`,
+			date: c.invoiceDate ? formatSwissDate(c.invoiceDate) : '—',
+			due: formatAmountString(c.invoiceAmount ?? ''),
+			dueDate: c.dueDate ? formatSwissDate(c.dueDate) : '—',
+		}));
 }

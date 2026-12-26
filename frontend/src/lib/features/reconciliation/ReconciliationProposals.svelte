@@ -1,7 +1,7 @@
 <!--
-  Story 8-4 (FR44) — top-1 only par tx via checkbox tx-level. Candidates
-  2..N ignorées côté UI v0.1 — voir KF-026 #76 pour le pattern multi-
-  candidates v0.2.
+  Story 8-4 (FR44) — une candidate par tx, checkbox tx-level. Les autres
+  factures client ne paraissent que dans le panneau de choix, quand le nom du
+  payeur laisse un doute (Story 116-6) ; hors de ce cas, voir KF-026 #76.
 
   Liste de propositions de réconciliation avec sélection par tx
   (checkbox) + actions batch Accept/Reject. Pour chaque transaction
@@ -119,6 +119,7 @@
 		awaitingGesture,
 		carryAnswers,
 		clientInvoiceCount,
+		clientLabel,
 		currentAnswer,
 		displayedProposals,
 		type AwaitedGesture,
@@ -759,6 +760,11 @@
 		return `reconciliation-review-reason-${tx}`;
 	}
 
+	/** L'identifiant de la phrase d'une réponse tombée, que désigne la case de sa ligne. */
+	function reviewLostId(tx: number): string {
+		return `reconciliation-review-lost-${tx}`;
+	}
+
 	/** Le texte de cette phrase : les deux noms d'un nom douteux, sinon « plusieurs clients ». */
 	function reviewReasonText(p: ReconciliationProposal, gesture: AwaitedGesture | null): string {
 		if (gesture === 'choose') {
@@ -981,7 +987,7 @@
 
 {#snippet lostNotice(tx: number)}
 	{#if lostAnswers.has(tx)}
-		<p class="mt-1 rounded border border-warning bg-warning-soft px-2 py-1 text-xs" data-testid="proposal-review-lost">
+		<p id={reviewLostId(tx)} class="mt-1 rounded border border-warning bg-warning-soft px-2 py-1 text-xs" data-testid="proposal-review-lost">
 			{i18nMsg(
 				'reconciliation-review-choice-lost',
 				'La facture retenue pour ce paiement a changé : votre réponse n’est plus valable. Vérifiez la ligne.',
@@ -1146,6 +1152,7 @@
 								type="checkbox"
 								checked={selected.has(p.bankTransactionId)}
 								onchange={() => toggle(p.bankTransactionId)}
+								aria-describedby={lostAnswers.has(p.bankTransactionId) ? reviewLostId(p.bankTransactionId) : undefined}
 								aria-label={p.transaction.counterpartyName
 									? i18nMsg(
 											'reconciliation-labels-select-transaction',
@@ -1373,7 +1380,7 @@
 									<span data-testid="candidate-top-1" data-candidate-type="invoice" data-invoice-id={p.candidates[0].invoiceId}>
 										<!-- Story 116-6 — le nom du client, comme pour une facture fournisseur : à
 										     vérifier avant d'accepter. -->
-										{#if p.candidates[0].contactName}{`${p.candidates[0].contactName} — `}{/if}{p.candidates[0].invoiceNumber ?? `#${p.candidates[0].invoiceId}`}
+										{#if p.candidates[0].contactName}{`${clientLabel(p, p.candidates[0])} — `}{/if}{p.candidates[0].invoiceNumber ?? `#${p.candidates[0].invoiceId}`}
 										({formatAmountString(p.candidates[0].invoiceAmount ?? '')}{#if p.candidates[0].invoiceTotalTtc}
 											<span data-testid="candidate-top-1-amount-due-of"
 												>, {i18nMsg('reconciliation-labels-amount-due-of', 'reste dû sur { $total }', {

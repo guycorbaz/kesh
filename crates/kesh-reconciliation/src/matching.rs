@@ -395,9 +395,11 @@ fn payer_name_score(payment: &PaymentTexts, contact_name: &str) -> f64 {
 
 /// `long` contient-il `short` en mots entiers (Story 116-6, AC-2.2) ? Une au
 /// moins de ses occurrences ne coupe aucun mot : à chaque bord, `short` ou ce
-/// qui le touche n'est ni lettre ni chiffre.
+/// qui le touche n'est ni lettre ni chiffre. Un accent écrit à part (forme
+/// décomposée) fait partie de sa lettre.
 fn contains_whole(long: &str, short: &str) -> bool {
-    let alnum = |c: Option<char>| c.is_some_and(char::is_alphanumeric);
+    let part_of_word = |c: char| c.is_alphanumeric() || strip_accents(&c.to_string()).is_empty();
+    let alnum = |c: Option<char>| c.is_some_and(part_of_word);
     let (first, last) = (
         alnum(short.chars().next()),
         alnum(short.chars().next_back()),
@@ -459,7 +461,8 @@ fn name_words(name: &str) -> Vec<String> {
 const CITED_NUMBER_MIN_ALNUM: usize = 6;
 
 /// Les séparateurs qu'un numéro de facture peut contenir : suivis d'une lettre
-/// ou d'un chiffre, ils prolongent le numéro (Story 116-5, AC-1).
+/// ou d'un chiffre, ils prolongent le numéro (Story 116-5, AC-1) ; le point,
+/// d'un chiffre seulement ([`is_border`]).
 const NUMBER_SEPARATORS: [char; 5] = ['-', '_', '/', '.', '#'];
 
 /// Un numéro de facture se cherche-t-il dans un texte libre (AC-2) ? Il lui
@@ -477,8 +480,9 @@ fn is_searchable_number(number: &str) -> bool {
 /// Vrai si au moins une occurrence entière est telle que, avant comme après,
 /// le caractère voisin n'est ni une lettre ni un chiffre, et, si ce voisin est
 /// un séparateur de numéro (`- _ / . #`), que le caractère suivant dans la même
-/// direction n'en est pas un non plus. « F-2026-1. » cite F-2026-1 ;
-/// « F-2026-12 », « F-2026-1/2 » et « AF-2026-1 » non.
+/// direction n'en est pas un non plus ; après un point, seul un chiffre compte.
+/// « F-2026-1. », « Nr.F-2026-1 » et « F-2026-1.Merci » citent F-2026-1 ;
+/// « F-2026-12 », « F-2026-1/2 », « F-2026-1.2 » et « AF-2026-1 » non.
 pub fn cites_number(text: &str, number: &str) -> bool {
     cites(&searchable(text), &searchable(number))
 }
@@ -503,10 +507,12 @@ fn cites(text: &str, number: &str) -> bool {
 }
 
 /// Les caractères qui suivent un numéro, dans une direction, le bordent-ils ?
+/// Un point devant une lettre borde : il finit une abréviation ou une phrase.
 fn is_border(mut outward: impl Iterator<Item = char>) -> bool {
     match outward.next() {
         None => true,
         Some(c) if c.is_alphanumeric() => false,
+        Some('.') => outward.next().is_none_or(|c| !c.is_numeric()),
         Some(c) if NUMBER_SEPARATORS.contains(&c) => {
             outward.next().is_none_or(|c| !c.is_alphanumeric())
         }
