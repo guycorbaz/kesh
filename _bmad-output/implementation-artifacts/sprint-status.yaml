@@ -1988,11 +1988,11 @@ development_status:
   114-6-pages-et-accessibilite: done  # 2026-12-25 développée (#1848 sortie vers une story de correction) ; 2026-12-25 close : gate complet vert sur le serveur d'exécution, tête 4e39bd26d
   epic-114-retrospective: optional
   # Epic 118 — Corrections : rappels, contact en double, trois lots sans risque (kickoff le 2026-12-26, décision de Guy du même jour) ; parti de main (d739ad788) ; v0.31.0, sans migration ni changement de l'API ; fichier epic-118-corrections.md
-  epic-118: in-progress  # 2026-12-26 kickoff ; six stories ; objectif 23 issues fermées ; liste soumise à l'agent du contributeur, réponse attendue ; une story non close à la coupure sort
+  epic-118: in-progress  # 2026-12-26 kickoff ; six stories ; objectif 22 issues sûres, plus trois déjà réglées ; agent du contributeur : aucune objection (2026-12-26) ; une story non close à la coupure sort
   118-1-rappel-reponse-perdue: ready-for-dev  # 2026-12-26 validation terminée en 2 passes (Fable 0/0/2/9, Opus 0/0/0/8, LOW corrigés) ; #2270 P2
   118-2-rappel-fermeture-pendant-envoi: ready-for-dev  # 2026-12-26 validation terminée en 2 passes (Fable 0/0/0/5, Opus 0/0/0/2, LOW corrigés) ; #2155 P2 (reclassée le 2026-12-26) ; après la 118-1
-  118-3-contact-en-double: backlog  # #1358 P2 (reclassée le 2026-12-26) ; fiche après la réponse de l'agent du contributeur
-  118-4-ecrans-et-textes: backlog  # lot sans risque ; fiche après la réponse ; #2224, #2231, #2227 attendent les Epics 86 et 87 dans main
-  118-5-tests-et-dette: backlog  # lot sans risque, #2006 comprise ; fiche après la réponse ; vat_periods.rs (#2006) attend les Epics 86 et 87 dans main
-  118-6-documentation-ci-et-solde: backlog  # lot sans risque et solde de l'epic (la dernière ; plafond de quatre issues à confirmer par Guy) ; fiche après la réponse ; #2220 attend les Epics 86 et 87 dans main
+  118-3-contact-en-double: backlog  # #1358 P2 (reclassée le 2026-12-26) ; fiche à écrire, échange proposé au Project Lead en attente
+  118-4-ecrans-et-textes: backlog  # lot sans risque ; fiche à écrire ; #2224, #2231, #2227 attendent les Epics 86 et 87 dans main
+  118-5-tests-et-dette: drafted  # 2026-12-26 fiche rédigée (Opus 5.6), validation à lancer ; douze issues, #2006 comprise ; vat_periods.rs, journal_entries.rs et invoice_pdf_service.rs attendent les Epics 86 et 87 dans main
+  118-6-documentation-ci-et-solde: backlog  # lot sans risque et solde de l'epic (la dernière ; plafond de quatre issues à confirmer par Guy) ; fiche à écrire ; #2220 attend les Epics 86 et 87 dans main
   epic-118-retrospective: optional
