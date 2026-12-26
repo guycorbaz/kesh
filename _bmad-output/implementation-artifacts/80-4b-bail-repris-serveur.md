@@ -1,6 +1,6 @@
 # Story 80-4b : fiche de bail reprise, serveur
 
-Status: ready-for-dev (validation terminée le 2026-12-26 ; après la 80-4a)
+Status: in-progress
 
 *Rédigée le 2026-12-26 par `bmad-create-story`, sans interaction, sur `epic/80-baux-loyers` à `9ac3502c0`. Sources : le
 fichier d'epic (§ 80-4b), le modèle de données (`modele-baux-charges.md`, § 4.1, § 5.1, § 5.4), les fiches 80-1a et
@@ -29,6 +29,8 @@ neuve ; `20261224000002_leases.sql` est récrite sur place, **seconde et derniè
 - **D8 — L'objet d'un bail ne se change pas** ; un immeuble ou un objet loué peut s'archiver, et son bail reste facturé ;
   un bail trimestriel, semestriel ou annuel commence par une période écourtée, au mois de l'entrée (Project Lead,
   2026-12-26).
+- **D9 — Un local en partie soumis à la TVA se saisit en deux objets**, avec un bail chacun (Q3, Project Lead,
+  2026-12-26). Le refus de chevauchement (AC-8) n'a donc aucune exception.
 
 ## Story
 
@@ -258,7 +260,7 @@ de l'objet (AC-12).
   | R521, R522 | l'avertissement de doublon cède la place au refus |
   | R526, R575 | le locataire ne se contrôle plus qu'à la création |
   | texte d'ouverture du § « Modifier, archiver et réactiver » | « le locataire compris : un couple se sépare… » est faux |
-  | **R1946** | « un objet en partie exclu et en partie imposé se tient en deux fiches » : deux baux du même objet se chevauchent ; il faut **deux objets** (écart 3, Q3) |
+  | **R1946** | « un objet en partie exclu et en partie imposé se tient en deux fiches » : deux baux du même objet se chevauchent ; il faut **deux objets** (écart 3, D9) |
   | R1950, R1953 | la date du prochain loyer suit la périodicité |
   | R519, R562, R568 | objet choisi, longueurs, tri de la liste |
   | étape « puis saisissez l'*Objet loué* » (§ « Créer une fiche de bail », sans marqueur) | l'objet se choisit |
@@ -304,16 +306,13 @@ de l'objet (AC-12).
 
 ## Questions au Project Lead
 
-**Ouverte** : Q3, transmise au Project Lead le 2026-12-26 ; la fiche suit la recommandation en attendant. Le
-développement peut commencer sans elle ; **la réponse à Q3 est due avant le T4** : sa variante changerait le refus de
-chevauchement (AC-8), et non la seule phrase R1946 du manuel. **Tranchées par lui le 2026-12-26** : Q1, Q2, Q4, Q5, et la première période écourtée (AC-7).
+Aucune question ouverte. **Tranchées par lui le 2026-12-26** : Q1 à Q5, et la première période écourtée (AC-7).
 
 - **Q1 — Faut-il des baux dans les données de démonstration ?** **Tranchée** : non, pas pour l'instant.
 - **Q2 — L'objet d'un bail peut-il se changer ?** **Tranchée** : non, comme le locataire.
-- **Q3 — Un local en partie exclu de la TVA et en partie imposé par option.** *Recommandation* : deux objets dans
-  l'immeuble, chacun avec son bail et sa surface ; le manuel le dit. La phrase se soumet au contributeur de la TVA.
-  *Variante* : admettre le chevauchement quand le locataire est le même — plus de code, et le calcul des charges en
-  souffrirait.
+- **Q3 — Un local en partie exclu de la TVA et en partie imposé par option.** **Tranchée** : deux objets dans l'immeuble,
+  chacun avec son bail ; aucune variante, AC-8 ne change pas. Le manuel le dit (R1946) ; l'orchestrateur soumet la phrase
+  au contributeur de la TVA.
 - **Q4 — Archiver un immeuble ou un objet encore loué ?** **Tranchée** : admis ; son bail reste facturé.
 - **Q5 — Un bail archivé libère-t-il son objet ?** **Tranchée** : non, dès qu'il a une facture de loyer **non annulée**,
   brouillon compris ; oui sinon. (Cette réponse remplace « une facture validée », décidé plus tôt le même jour : deux
@@ -376,11 +375,27 @@ chevauchement (AC-8), et non la seule phrase R1946 du manuel. **Tranchées par l
   `leases.spec.ts` sont à la **80-4c-bis**. Aucune règle de code ne change. 18 critères, 11 tâches, 10 mutations,
   1 question ouverte (Q3).
 
+- 2026-12-26 — **Décision du Project Lead** : Q3 tranchée (D9), selon la recommandation. Aucune règle de code ne change.
+  Aucune question ouverte.
+
 ## Dev Agent Record
 
 ### Agent Model Used
 
+Claude Opus 5.6 (`claude-opus-5-6`), 2026-12-26, `bmad-dev-story`.
+
 ### Debug Log References
+
+**T0 — étape 0 (2026-12-26, branche à `61562cd68`, `origin/main` à `d739ad788`).**
+
+- La migration reste non publiée : `git tag --contains 41c49b803` et `git ls-tree origin/main
+  crates/kesh-db/migrations/20261224000002_leases.sql` rendent une sortie vide.
+- **La 80-4a livrée garde les noms attendus** : `buildings`, `building_units`, `uq_*`, les routes et les codes
+  `BUILDING_*`. `buildings::delete_unit` passe déjà par `retry_on_deadlock` à sa route.
+- **Lignes citées relues, aucune prémisse fausse** : 113 migrations ; `TABLES_EXPORTEES` à 43 et la sauvegarde à 57 ;
+  garde des décimales `(54, 33, 18, 3)` ; seize tests dans `leases.spec.ts`, aucun `test.describe` ; seul
+  `sidebar-navigation.spec.ts` ouvre aussi la liste des baux ; plus grand marqueur du manuel : R2000 ; le `grep` des
+  sites rend vingt-trois fichiers sous `crates` et `docs`, hors squash.
 
 ### Completion Notes List
 
