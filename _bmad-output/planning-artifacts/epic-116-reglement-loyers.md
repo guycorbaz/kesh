@@ -30,8 +30,8 @@ Décisions du Project Lead des 25 et 26 décembre 2026, reprises de l'epic 80.
   désigner la dette qu'il paie (art. 86 CO). Vaut aussi pour un locataire reconnu.
 - **L'ordre d'imputation** reste seul juge entre factures ordinaires, homonymes et noms proches à part.
 - **Le numéro complet d'une facture client dans la communication du virement** la désigne (116-5).
-- **Le nom du payeur** écrit dans un autre ordre est reconnu ; un nom approchant est **douteux** et demande une confirmation, les
-  deux noms affichés (règle entière : 116-6, AC-2). Un nom qui correspond à plusieurs clients
+- **Le nom du payeur** écrit dans un autre ordre ou sans accents est reconnu ; un nom voisin peut demander une confirmation
+  (règle entière : 116-6, AC-2). Un nom qui correspond à plusieurs clients
   (homonymes, « Martin » et « Martin Dupont ») : toujours un choix (116-6).
 - **Un fragment de numéro dans la référence** ne vaut plus la note pleine, pour aucune facture client (116-5).
 - **La borne de 30 jours après l'échéance est levée pour les loyers** : un loyer reste proposé tant qu'il n'est pas soldé
@@ -184,7 +184,7 @@ Ils valent tant que le Project Lead ne les défait pas.
 
 | Story | Choix |
 |---|---|
-| 116-6, O1 | Un nom écrit dans un autre ordre est reconnu ; un nom approchant demande une confirmation (116-6, AC-2). |
+| 116-6, O1 | Le nom du payeur écrit dans un autre ordre ou sans accents est reconnu ; un nom voisin peut demander une confirmation (116-6, AC-2). |
 | 116-2b, O1 | Un seul client au nom douteux : une confirmation, non un choix parmi tous les loyers égaux. |
 | 116-2b, O2 | Un locataire reconnu dont un loyer et une autre facture sont à égalité : choix obligatoire. |
 | 116-2b, O3 | Un loyer échu depuis plus de 30 jours, sans rappel depuis 30 jours, au payeur inconnu, se confirme même seul. Il reste proposé à tout crédit inconnu du même montant, et retient la règle d'affectation, tant qu'il est impayé. |
