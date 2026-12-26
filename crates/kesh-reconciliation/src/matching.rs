@@ -22,9 +22,11 @@
 //!   (`details`) ou l'un des champs que `coalesce` laisse de côté ; `0.5` pour
 //!   un fragment dans la référence (containment dans un sens ou dans l'autre,
 //!   ou common prefix ≥ 4 chars), sinon `0.0`.
-//! - **Contact** (0.10) : `1.0` si substring bidirectionnel sur
-//!   `tx.counterparty_name` ↔ `contact.name` post normalisation,
-//!   sinon `0.0`.
+//! - **Contact** (0.10) : `tx.counterparty_name` comparé à `contact.name`.
+//!   `1.0` si l'un contient l'autre (minuscules, sans blancs de bord). Pour
+//!   une facture **client** (Story 116-6, #223, `payer_name_score`), `1.0`
+//!   aussi pour exactement les mêmes mots, `0.5` si tous les mots du nom le
+//!   plus court, deux au moins, figurent dans l'autre ; sinon `0.0`.
 //!
 //! Score final = pondération sommée ∈ `[0.0..=1.0]`. Les paires
 //! avec `score.total > 0.0` sont retournées triées par
@@ -41,8 +43,9 @@
 
 //!
 //! **Factures fournisseur** (Story 30-1b, #686, AC-b1) : la même fonction note
-//! les deux sortes de factures, par le trait [`MatchableDocument`] — qui ne
-//! fournit que la **note de référence**, propre à chaque sorte. Le montant de
+//! les deux sortes de factures, par le trait [`MatchableDocument`] — qui
+//! fournit la **note de référence** et la **note de contact**, propres à
+//! chaque sorte. Le montant de
 //! la transaction est comparé en **valeur absolue** : un débit est stocké
 //! négatif, le TTC d'une facture fournisseur est positif. Le chemin client est
 //! inchangé au bit près (montants déjà positifs). ⚠️ La note ne distingue donc
@@ -50,6 +53,7 @@
 //! un crédit jamais une facture fournisseur) repose sur les filtres en amont
 //! (`get_proposals`) et sur `refuse_wrong_direction` à l'acceptation.
 
+use kesh_core::text::strip_accents;
 use kesh_db::entities::bank_transaction::BankTransaction;
 use kesh_db::entities::contact::Contact;
 use kesh_db::entities::invoice::Invoice;
@@ -61,8 +65,9 @@ use rust_decimal::Decimal;
 /// Un document que [`propose_matches`] sait noter : une facture client ou une
 /// facture fournisseur (Story 30-1b, #686, AC-b1).
 ///
-/// Le montant et le contact se notent de la même façon pour les deux ; seule
-/// la **référence** diffère :
+/// Le montant se note de la même façon pour les deux. Le **contact** se note par
+/// contenance pour les deux, et en plus par mots pour une facture client (Story
+/// 116-6, AC-10). La **référence** diffère :
 /// - [`Invoice`] : si `coalesce(reference, end_to_end_id, transaction_id)` est
 ///   une référence QR valide (Story 72-0, #2076), `1.0` pour la seule facture
 ///   que désigne la QRR Kesh de type facture (société et identifiant), `0.0`
@@ -85,6 +90,12 @@ pub trait MatchableDocument: PayableDocument {
     /// La note de référence (`0.0`, `0.5` ou `1.0`) du document contre les
     /// textes de la transaction.
     fn reference_score(&self, payment: &PaymentTexts) -> f64;
+
+    /// La note de contact (`0.0`, `0.5` ou `1.0`) de `contact_name` contre le
+    /// nom du payeur : la contenance seule, sauf pour une facture client.
+    fn contact_score(&self, payment: &PaymentTexts, contact_name: &str) -> f64 {
+        containment_score(payment, &normalize(contact_name))
+    }
 }
 
 /// Les textes d'une transaction où se lit la référence d'un document, préparés
@@ -101,6 +112,10 @@ pub struct PaymentTexts<'a> {
     /// dommage : la condition de [`is_searchable_number`] est plus stricte que
     /// celle de la référence.
     free_texts: [String; 4],
+    /// Le nom du payeur, sous la forme de [`normalize`].
+    payer: String,
+    /// Les mots du nom du payeur ([`name_words`]).
+    payer_words: Vec<String>,
 }
 
 impl<'a> PaymentTexts<'a> {
@@ -113,6 +128,7 @@ impl<'a> PaymentTexts<'a> {
             tx.transaction_id.as_deref(),
         );
         let retained = coalesce(reference, eid, tid);
+        let payer = tx.counterparty_name.as_deref().unwrap_or("");
         Self {
             retained,
             // `read_qrr` retire les blancs et contrôle la QRR.
@@ -120,6 +136,8 @@ impl<'a> PaymentTexts<'a> {
             retained_searchable: searchable(retained),
             free_texts: [Some(tx.details.as_str()), reference, eid, tid]
                 .map(|text| searchable(text.unwrap_or(""))),
+            payer: normalize(payer),
+            payer_words: name_words(payer),
         }
     }
 }
@@ -153,6 +171,10 @@ impl MatchableDocument for Invoice {
                 }
             }
         }
+    }
+
+    fn contact_score(&self, payment: &PaymentTexts, contact_name: &str) -> f64 {
+        payer_name_score(payment, contact_name)
     }
 }
 
@@ -245,10 +267,9 @@ pub fn propose_matches<D: MatchableDocument>(
             // Comparé signé, `amount_score` vaudrait 0 pour tout débit.
             let amount_score = amount_score(tx.amount.abs(), *amount_to_settle);
             let reference_score = invoice.reference_score(&payment);
-            let contact_score = contact_score(
-                tx.counterparty_name.as_deref(),
-                contact.as_ref().map(|c| c.name.as_str()),
-            );
+            let contact_score = contact
+                .as_ref()
+                .map_or(0.0, |c| invoice.contact_score(&payment, &c.name));
             let total = 0.50 * amount_score + 0.40 * reference_score + 0.10 * contact_score;
             if total > 0.0 {
                 Some((
@@ -318,9 +339,10 @@ fn fragment_score(reference: &str, number: &str) -> f64 {
     if common_prefix >= 4 { 0.5 } else { 0.0 }
 }
 
-fn contact_score(tx_counterparty: Option<&str>, contact_name: Option<&str>) -> f64 {
-    let tx_norm = normalize(tx_counterparty.unwrap_or(""));
-    let contact_norm = normalize(contact_name.unwrap_or(""));
+/// La contenance, dans un sens ou dans l'autre, du nom du payeur et de
+/// `contact_norm`, tous deux sous la forme de [`normalize`].
+fn containment_score(payment: &PaymentTexts, contact_norm: &str) -> f64 {
+    let tx_norm = payment.payer.as_str();
     if tx_norm.is_empty() || contact_norm.is_empty() {
         return 0.0;
     }
@@ -328,11 +350,83 @@ fn contact_score(tx_counterparty: Option<&str>, contact_name: Option<&str>) -> f
     // plus long (ville/forme juridique) que `contact.name`, mais
     // l'inverse est aussi possible. Trade-off documenté L28
     // (false positives entre formes juridiques courtes).
-    if tx_norm.contains(&contact_norm) || contact_norm.contains(&tx_norm) {
+    if tx_norm.contains(contact_norm) || contact_norm.contains(tx_norm) {
         1.0
     } else {
         0.0
     }
+}
+
+/// La note du nom du payeur pour une facture client (Story 116-6, AC-2) : la
+/// contenance d'abord, puis les mots de [`name_words`], répétitions comprises.
+/// Les mêmes mots : ferme (`1.0`). Tous les mots du nom le plus court dans
+/// l'autre, deux au moins : douteux (`0.5`), l'écran fait confirmer. Un nom vide
+/// ou sans aucun mot ne compte pas.
+fn payer_name_score(payment: &PaymentTexts, contact_name: &str) -> f64 {
+    let contact_norm = normalize(contact_name);
+    if payment.payer.is_empty() || contact_norm.is_empty() {
+        return 0.0;
+    }
+    if containment_score(payment, &contact_norm) > 0.0 {
+        return 1.0;
+    }
+    let contact_words = name_words(contact_name);
+    let (short, long) = if payment.payer_words.len() <= contact_words.len() {
+        (&payment.payer_words, &contact_words)
+    } else {
+        (&contact_words, &payment.payer_words)
+    };
+    if short.is_empty() || !includes_words(long, short) {
+        0.0
+    } else if short.len() == long.len() {
+        1.0
+    } else if short.len() >= DOUBTFUL_NAME_MIN_WORDS {
+        0.5
+    } else {
+        0.0
+    }
+}
+
+/// Nombre minimal de mots communs d'un nom douteux (Story 116-6, AC-2).
+const DOUBTFUL_NAME_MIN_WORDS: usize = 2;
+
+/// Tous les mots de `short`, répétitions comprises, sont-ils dans `long` ?
+fn includes_words(long: &[String], short: &[String]) -> bool {
+    short.iter().all(|word| {
+        let count = |words: &[String]| words.iter().filter(|w| *w == word).count();
+        count(short) <= count(long)
+    })
+}
+
+/// Les mots d'un nom (Story 116-6, AC-1) : accents retirés, minuscules, `ß`
+/// devenu `ss`, `œ` `oe`, `æ` `ae`, puis `ae`, `oe`, `ue` ramenés à `a`, `o`,
+/// `u` — « Müller », « Mueller » et « Muller » donnent le même mot. Tout ce qui
+/// n'est ni lettre ni chiffre sépare.
+fn name_words(name: &str) -> Vec<String> {
+    let mut words = Vec::new();
+    let mut word = String::new();
+    let mut previous = ' ';
+    let letters = strip_accents(name).to_lowercase();
+    let expanded = letters.chars().flat_map(|c| match c {
+        'ß' => ['s', 's'].into_iter().take(2),
+        'œ' => ['o', 'e'].into_iter().take(2),
+        'æ' => ['a', 'e'].into_iter().take(2),
+        _ => [c, c].into_iter().take(1),
+    });
+    for c in expanded {
+        if !c.is_alphanumeric() {
+            if !word.is_empty() {
+                words.push(std::mem::take(&mut word));
+            }
+        } else if !(c == 'e' && matches!(previous, 'a' | 'o' | 'u')) {
+            word.push(c);
+        }
+        previous = c;
+    }
+    if !word.is_empty() {
+        words.push(word);
+    }
+    words
 }
 
 /// Nombre minimal de lettres et de chiffres d'un numéro de facture client
