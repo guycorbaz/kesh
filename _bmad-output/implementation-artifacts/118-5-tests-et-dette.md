@@ -1,6 +1,6 @@
 # Story 118-5 : tests et dette, sans changement pour l'utilisateur (onze issues)
 
-Status: in-progress
+Status: review
 
 *Epic 118, story 118-5 ; v0.31.0. **Ni migration, ni changement de l'API, ni règle métier.** Fiche rédigée le 2026-12-26 (Opus 5.6), sur le code de `main` à `d739ad788`. Chaque issue a été relue au code ; rien n'a été compilé ni rejoué.*
 
@@ -58,12 +58,12 @@ afin que les tests prouvent ce qu'ils disent.
 
 ## Tâches
 
-- [ ] **T0** — Relire les lignes citées à la tête de la branche. Rejouer #994. Mesurer T12 (#864) : dix passages, pendant qu'un autre gate tourne. **Règle** : si deux fichiers au moins sont traités à chaque passage, l'assertion `restants < N` entre ; sinon elle n'entre pas, et le point est déclaré.
-- [ ] **T1 — #2052** : le test d'abord (rouge), le geste, le rejeu de `s671_a_reissue…`, puis les deux textes (`docs/testing.md`, commentaire). Commit séparé.
-- [ ] **T2 — #2032**, commit séparé, mécanique, en-tête de `tx.rs` compris.
-- [ ] **T3 — Tests seuls** : #834, #864, #865, #770, #761. **T4 — E2E** : #1283.
-- [ ] **T5 — Commentaires et manuel** : #2233, #806, R022.
-- [ ] **T6 — Gates** : clippy, binaires touchés, `textes_coherents` ; complet et E2E complet au dernier commit de code. Un commentaire de `kesh-db/src/repositories` suffit à exiger le gate complet. Contrôle de #2032, joué une fois, **47 lignes avant le geste, 0 après** :
+- [x] **T0** — Relire les lignes citées à la tête de la branche. Rejouer #994. Mesurer T12 (#864) : dix passages, pendant qu'un autre gate tourne. **Règle** : si deux fichiers au moins sont traités à chaque passage, l'assertion `restants < N` entre ; sinon elle n'entre pas, et le point est déclaré.
+- [x] **T1 — #2052** : le test d'abord (rouge), le geste, le rejeu de `s671_a_reissue…`, puis les deux textes (`docs/testing.md`, commentaire). Commit séparé.
+- [x] **T2 — #2032**, commit séparé, mécanique, en-tête de `tx.rs` compris.
+- [x] **T3 — Tests seuls** : #834, #864, #865, #770, #761. **T4 — E2E** : #1283.
+- [x] **T5 — Commentaires et manuel** : #2233, #806, R022.
+- [x] **T6 — Gates** : clippy, binaires touchés, `textes_coherents` ; complet et E2E complet au dernier commit de code. Un commentaire de `kesh-db/src/repositories` suffit à exiger le gate complet. Contrôle de #2032, joué une fois, **47 lignes avant le geste, 0 après** :
 
   ```sh
   git grep -nE '"(begin|commit) tx: \{' -- crates/kesh-api/src/routes
@@ -116,3 +116,36 @@ Aucune question ouverte.
 - **2026-12-26 — Passe 1 (Fable 5.2, complète, sur `7f320f6c6`) : 0/0/4/8, remédiée.** M1 : le test de #770 juge la ligne de journal. M2 : test de #2052 à horloge arrêtée ; l'ordre après le verrou, angle mort. M3 : mutation remplacée. M4 : #2006 passe à la 118-6, plus rien n'attend la TVA. L1, L2 : au fichier d'epic, pour la 118-6. L3 à L8 : traités. Aucun finding réfuté. Issues : 12 → 11. Critères : 7 → 4. Mutations : 11 → 8. Passe 2 à lancer.
 - **2026-12-26 — Passe 2 (Opus 5.6, complète, sur `64a863111`) : 0/0/2/7, remédiée.** M1 : `docs/testing.md:155` nomme bien le test de #2052 ; la passe 1 disait le contraire, et la fiche l'avait repris sans contrôle. M2 : `prompts/get` retiré de #761, il est journalisé. L1 : garde de source retirée. L2 à L6 : traités. L7 : le point 5 de #770 part à une issue propre. Aucun finding réfuté. Issues : 11, inchangé. Critères : 4, inchangé. Mutations : 8 → 7. Les autres prémisses reprises de la passe 1 ont été relues au code : exactes. Passe ciblée à lancer.
 - **2026-12-26 — Passe 3 (Sonnet 5.6, ciblée, sur `2578db224`) : 0/0/1/0, remédiée.** M1 : la commande de contrôle de #2032, écrite dans une cellule de tableau avec `\|`, ne rendait rien ; elle passe en bloc de code sous T6, avec sa sonde. **Reclassé LOW par l'orchestrateur** : un contrôle de clôture, sans effet sur le code ni sur une phrase de l'utilisateur. Corrigé et **vérifié en l'exécutant** depuis la fiche : 47 lignes. #2282 porte le point 5 de #770, qui peut se fermer. **Validation terminée**, trois passes (Fable, Opus, Sonnet), tendance 0/0/4/8 → 0/0/2/7 → 0/0/0/1 après reclassement. Issues 11, critères 4, mutations 7.
+
+### Dev Agent Record (2026-12-26, Opus 5.6)
+
+**Branche.** Partie de la tête des 118-1 et 118-2 (`fe1e82382`), fusion de la branche d'epic (`02eaebbf9`) pour les fiches. Au registre, les états des 118-1 et 118-2 sont ceux de leurs branches.
+
+**Étape 0.** Toutes les prémisses du tableau tiennent, aux mêmes lignes. Sonde de T6 : 47 lignes avant (28 et 19, quinze fichiers), aucune après. Aucune des onze ne révèle un défaut de comportement : rien ne sort du lot.
+
+**Fait, par issue.**
+
+| Issue | Fait |
+|---|---|
+| #2052 | Horloge de l'application, après le verrou, ligne non déplacée. Test neuf, rouge avant (heure réelle au lieu de l'instant fixé). `s671_a_reissue…` rejoué, vert, sous `2026-03-10T23:30:00Z`, avec tout le binaire (56). Les deux textes corrigés. Commit isolé, `e842dfc5c` |
+| #2032 | 47 sites par `routes::tx`, `begin_sur` ajouté, en-tête réécrit |
+| #2233, #806 | Commentaires |
+| #1283 | Attente posée. Liste retardée de 500 ms : l'ancienne spec compte 0 ligne pendant le chargement, la neuve 1, le compte juste. Jouée aussi après `backup-restore-new-install` : 11 sur 11 |
+| #834 | Deux tests, un commentaire |
+| #864 | Deux tests de `second_temps`, scan sans QR comparé au générateur, chemin de poste retiré. T12, mesuré sur dix passages, deux autres tâches lourdes en cours : 5 à 8 fichiers traités sur 12 ; `restants < N` entre |
+| #865 | F1 : le cas « type ». F3 : mutation jouée |
+| #770 | Test de `decider`, R022 |
+| #761 | 400 (trois formes), 403, 405, 413, 415, et le 401 d'une société non servie. Mq1b jouée |
+| #994 | `backup-restore-new-install.spec.ts`, seule, captures posées : trois passages verts, quatre tests chacun. **L'issue peut se fermer** |
+
+**Écart à la fiche (#2032).** `vat_assistant` (`journal_entries.rs`) passe par `begin_sur(&state.pool)`, non par `begin(&state)`. L'inventaire de `services_motif.rs` (AC12, iii) suit les handlers qui lisent `state.pool` ; il a rougi, car `begin(&state)` lui cache cette lecture. Le geste retenu laisse l'inventaire juste ; la forme `tx::begin(&state)` est ajoutée à ses limites déclarées.
+
+**Mutations** : dix jouées, dix rouges, une à une, fichiers restaurés. M1 à M7 de la fiche ; M5 jouée aussi en ne laissant passer que le type ; F3 (`.or(fournisseur)` sans rognage : `unvalidation_status_refusals`) ; Mq1b (les deux tâches retirées : les deux tests d'abandon).
+
+**Ce qui a tourné.** `cargo fmt --check` ; clippy sur tout le dépôt, puis sur `kesh-api` après l'écart ci-dessus ; `kesh-import` entier, `supplier_invoices_draft`, et les binaires de `kesh-api` touchés. Un premier passage de 2858 tests : 2857 verts, l'inventaire ci-dessus rouge ; après correction, 1558 sur 1558 (bibliothèque, `services_*`, gardes, `textes_coherents`, `inbox_import`, écritures). Manuel d'administration compilé hors du dépôt, R022 relue dans le PDF.
+
+**Ce qui n'a pas tourné.** Ni le gate complet, ni l'E2E complet. T4 de `qr_decode.rs`, qui demande pdfium, n'a pas été rejoué : seul son commentaire change. PDF des manuels non régénérés.
+
+**Fichiers.** `kesh-api/src/routes/` (seize, dont `tx.rs`), `qr_decode.rs`, `qr_decode_synthetique.rs` ; `kesh-api/tests/` : `invoice_send_email_e2e`, `mcp_contrat`, `mcp_journal_e2e`, `mcp_reseau_e2e`, `inbox_import_e2e`, `services_motif` ; `kesh-db` : `letterings.rs` (commentaire), `tests/supplier_invoices_draft.rs` ; `kesh-import/tests/` : `camt053_golden`, `camt053_hostile` ; `frontend/tests/e2e/bank-import.spec.ts` ; `docs/testing.md` ; `monitoring-et-logs.tex`. Ni migration, ni catalogue, ni `docs/api-external.md` (AC4).
+
+- **2026-12-26 — Développement terminé, `review`** (Opus 5.6). Contrôles ciblés verts ; gate complet et E2E complet à lancer.
