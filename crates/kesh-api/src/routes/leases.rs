@@ -575,13 +575,7 @@ async fn vat_code_issues(
         .iter()
         .map(|l| {
             if l.lease.active {
-                rules::prochain_loyer_facturable(
-                    l.lease.start_date,
-                    l.lease.end_date,
-                    l.lease.billing_months,
-                    l.lease.billing_anchor_month,
-                    today,
-                )
+                rules::prochain_loyer_facturable(&l.lease.calendrier(), today)
             } else {
                 None
             }

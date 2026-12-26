@@ -79,8 +79,8 @@ pub const TABLES_TO_TRUNCATE: &[&str] = &[
     "lease_amounts",
     // Story 80-1a (#223) — la fiche de bail : enfant de companies, contacts,
     // building_units (Story 80-4b), accounts et vat_codes (RESTRICT) → avant
-    // eux ; **après `invoices`**, que la 80-5a reliera à `leases`
-    // (`invoices.lease_id`). Vidée à la remise à zéro
+    // eux ; **après `invoices`**, qui cite `leases`
+    // (`invoices.lease_id`, Story 80-5a). Vidée à la remise à zéro
     // (absente de `RESET_PRESERVED_TABLES`). Absence admise, comme
     // `lease_amounts`.
     "leases",
@@ -435,10 +435,33 @@ pub const ABSENCES_ADMISES_EPIC_37: &[AbsenceAdmise] = &[
         absence: Absence::Table("building_units"),
         migration: 20261224000002,
     },
+    // Story 80-5a — `20261226000001_invoice_lease_link` : le lien d'une facture à
+    // son bail. Une sauvegarde antérieure s'importe, ces colonnes à `NULL` ; la
+    // colonne engendrée `lease_rent_key` n'est ni sauvegardée ni attendue.
+    AbsenceAdmise {
+        absence: Absence::Colonne("invoices", "lease_id"),
+        migration: 20261226000001,
+    },
+    AbsenceAdmise {
+        absence: Absence::Colonne("invoices", "lease_kind"),
+        migration: 20261226000001,
+    },
+    AbsenceAdmise {
+        absence: Absence::Colonne("invoices", "lease_period_start"),
+        migration: 20261226000001,
+    },
+    AbsenceAdmise {
+        absence: Absence::Colonne("invoices", "lease_period_end"),
+        migration: 20261226000001,
+    },
+    AbsenceAdmise {
+        absence: Absence::Colonne("invoice_lines", "lease_nature"),
+        migration: 20261226000001,
+    },
 ];
 
 /// Première migration de l'Epic 37 : toute entrée de
-/// [`ABSENCES_ADMISES_EPIC_37`] (Epic 37, puis baux et immeubles de l'Epic 80) est
+/// [`ABSENCES_ADMISES_EPIC_37`] (Epic 37, puis TVA, baux, immeubles et factures de bail) est
 /// ajoutée par une migration de version supérieure ou égale.
 pub const PREMIERE_MIGRATION_EPIC_37: i64 = 20261114000001;
 

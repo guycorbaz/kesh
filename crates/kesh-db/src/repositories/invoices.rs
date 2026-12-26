@@ -77,6 +77,8 @@ macro_rules! invoice_line_columns {
             $p,
             "price_type, ",
             $p,
+            "lease_nature, ",
+            $p,
             "created_at"
         )
     };
@@ -93,8 +95,8 @@ macro_rules! invoice_columns {
         "id, company_id, contact_id, invoice_number, status, date, due_date, payment_terms, \
          total_amount, rounding_amount, journal_entry_id, paid_at, emailed_at, emailed_to, project_id, \
          dunning_paused_at, dunning_paused_note, pdf_storage_path, pdf_sha256, pdf_frozen_at, \
-         pdf_language, vat_rounding, supply_country, customer_vat_number, reverse_charge, version, \
-         created_at, updated_at"
+         pdf_language, vat_rounding, supply_country, customer_vat_number, reverse_charge, \
+         lease_id, lease_kind, lease_period_start, lease_period_end, version, created_at, updated_at"
     };
 }
 
@@ -134,6 +136,8 @@ fn invoice_snapshot_json(inv: &Invoice, lines: &[InvoiceLine]) -> serde_json::Va
                 // Story 85-2 : le code TVA et le type du prix de la ligne.
                 "vatCodeId": l.vat_code_id,
                 "priceType": l.price_type.as_str(),
+                // Story 80-5a : la nature de la ligne d'une facture de bail.
+                "leaseNature": l.lease_nature,
             })
         })
         .collect();
@@ -164,6 +168,11 @@ fn invoice_snapshot_json(inv: &Invoice, lines: &[InvoiceLine]) -> serde_json::Va
         "customerVatNumber": inv.customer_vat_number,
         // Story 85-6b1 : la case d'autoliquidation (`null`, `true`, `false`).
         "reverseCharge": inv.reverse_charge,
+        // Story 80-5a : le bail, le genre et la période (`null` hors d'un bail).
+        "leaseId": inv.lease_id,
+        "leaseKind": inv.lease_kind,
+        "leasePeriodStart": inv.lease_period_start,
+        "leasePeriodEnd": inv.lease_period_end,
         "version": inv.version,
         "lines": lines_json,
     })
@@ -3958,6 +3967,7 @@ mod tests {
             line_type: crate::entities::LineType::Priced,
             vat_code_id: None,
             price_type: Default::default(),
+            lease_nature: None,
             id: 1,
             invoice_id: 1,
             position: 1,

@@ -17,7 +17,10 @@
 //! - [`lease_state`] : l'état affiché (à venir, en cours, terminé), calculé et
 //!   jamais stocké ; « archivé » prime et se décide chez l'appelant ;
 //! - [`prochain_loyer_facturable`] et [`lease_vat_code_issue`] (Story 80-1c) :
-//!   la date du prochain loyer, et l'avertissement du code TVA jugé à cette date.
+//!   la date du prochain loyer, et l'avertissement du code TVA jugé à cette date ;
+//! - [`periode_du_bail`], [`lignes_de_la_periode`] et
+//!   [`facture_de_plusieurs_mois_admise`] (Story 80-5a) : la période facturée d'un
+//!   bail, le loyer de chacun de ses mois, et la facture de plusieurs mois codée.
 //!
 //! Kesh ne calcule rien d'autre : ni adaptation du loyer, ni délai de
 //! résiliation, ni écriture pour la garantie.
@@ -495,22 +498,62 @@ fn debut_suivant(debut: NaiveDate, billing_months: i8) -> NaiveDate {
 // Story 80-1c — le code TVA du bail
 // ---------------------------------------------------------------------------
 
+/// Ce qui fixe les périodes facturées d'un bail : ses dates et sa périodicité
+/// (Story 80-5a). « Archivé » se décide chez l'appelant.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CalendrierDuBail {
+    /// Date d'entrée.
+    pub debut: NaiveDate,
+    /// Date de fin, s'il y en a une.
+    pub fin: Option<NaiveDate>,
+    /// Durée d'une période, en mois ([`BILLING_MONTHS`]).
+    pub billing_months: i8,
+    /// Un mois où une période commence (1 à 12).
+    pub anchor: i8,
+}
+
+/// Le début de la période du bail qui contient `mois`, un mois au plus tôt celui
+/// de l'entrée. **Seule écriture** de « où commence une période du bail » : la
+/// première commence au 1er du mois de l'entrée, écourtée si la grille ne commence
+/// pas ce mois-là ; les suivantes suivent la grille ([`periode_de_la_grille`]).
+fn debut_de_periode(bail: &CalendrierDuBail, mois: NaiveDate) -> NaiveDate {
+    let (debut_de_grille, _) = periode_de_la_grille(mois, bail.billing_months, bail.anchor);
+    debut_de_grille.max(first_of_month(bail.debut))
+}
+
+/// Le dernier jour du mois de `date`.
+fn dernier_du_mois(date: NaiveDate) -> NaiveDate {
+    next_month(date)
+        .pred_opt()
+        .expect("la veille d'un 1er du mois")
+}
+
+/// La période facturée qui contient `mois` (un jour quelconque du mois), pour un
+/// bail en vigueur au moins un jour de ce mois ; `None` sinon. Elle est bornée au
+/// 1er du mois de l'entrée et au dernier jour du mois de la sortie : une période
+/// commence toujours un 1er et finit un dernier jour de mois.
+///
+/// Le bail est **à facturer** pour `mois` si la période commence à `mois`.
+pub fn periode_du_bail(bail: &CalendrierDuBail, mois: NaiveDate) -> Option<(NaiveDate, NaiveDate)> {
+    let premier = first_of_month(mois);
+    if bail.debut > dernier_du_mois(mois) || bail.fin.is_some_and(|fin| fin < premier) {
+        return None;
+    }
+    let (_, fin_de_grille) = periode_de_la_grille(mois, bail.billing_months, bail.anchor);
+    let fin = bail
+        .fin
+        .map_or(fin_de_grille, |fin| fin_de_grille.min(dernier_du_mois(fin)));
+    Some((debut_de_periode(bail, mois), fin))
+}
+
 /// La date du **prochain loyer facturable** d'un bail, `None` s'il n'y en a
 /// plus : le premier début d'une de ses périodes à compter du prochain 1er du mois
-/// (le jour même s'il est un 1er). **Seule écriture** de cette règle :
+/// (le jour même s'il est un 1er).
 ///
-/// - la première période du bail commence au 1er du mois de l'entrée, écourtée si
-///   la grille ne commence pas ce mois-là ; les suivantes suivent la grille
-///   ([`periode_de_la_grille`]) ;
-/// - aucun loyer si la fin du bail précède cette date (bail terminé, ou qui le
-///   sera avant).
-///
-/// « Archivé » se décide chez l'appelant, comme pour [`lease_state`].
+/// Aucun loyer si la fin du bail précède cette date (bail terminé, ou qui le
+/// sera avant). « Archivé » se décide chez l'appelant, comme pour [`lease_state`].
 pub fn prochain_loyer_facturable(
-    debut: NaiveDate,
-    fin: Option<NaiveDate>,
-    billing_months: i8,
-    anchor: i8,
+    bail: &CalendrierDuBail,
     aujourd_hui: NaiveDate,
 ) -> Option<NaiveDate> {
     let prochain_premier = if aujourd_hui.day() == 1 {
@@ -518,22 +561,79 @@ pub fn prochain_loyer_facturable(
     } else {
         next_month(aujourd_hui)
     };
-    let premiere_periode = first_of_month(debut);
-    let jour = if prochain_premier <= premiere_periode {
-        premiere_periode
+    let mois = prochain_premier.max(first_of_month(bail.debut));
+    let jour = if debut_de_periode(bail, mois) == mois {
+        mois
     } else {
-        let (debut_de_periode, _) = periode_de_la_grille(prochain_premier, billing_months, anchor);
-        if debut_de_periode == prochain_premier {
-            prochain_premier
-        } else {
-            debut_suivant(debut_de_periode, billing_months)
-        }
+        let (debut_de_grille, _) = periode_de_la_grille(mois, bail.billing_months, bail.anchor);
+        debut_suivant(debut_de_grille, bail.billing_months)
     };
-    if fin.is_some_and(|fin| fin < jour) {
-        None
-    } else {
-        Some(jour)
+    (!bail.fin.is_some_and(|fin| fin < jour)).then_some(jour)
+}
+
+/// Le loyer d'un mois d'une période facturée (Story 80-5a) : une ligne de la
+/// facture, de nature « loyer » par définition de ce type.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LigneDeLoyer {
+    /// Premier jour du mois.
+    pub debut: NaiveDate,
+    /// Dernier jour du mois.
+    pub fin: NaiveDate,
+    /// Loyer du mois entier.
+    pub loyer: Decimal,
+}
+
+/// Les lignes d'une période rendue par [`periode_du_bail`] : une par mois, au
+/// loyer en vigueur le 1er du mois, ou le jour de l'entrée pour le mois d'entrée.
+///
+/// Un mois qui ne se facture pas refuse **toute** la période, par le refus de la
+/// fiche qui le nomme : régime de charges que Kesh ne sert pas encore, ou aucun
+/// loyer en vigueur. L'API n'écrit ni l'un ni l'autre ; la base les admet.
+pub fn lignes_de_la_periode(
+    amounts: &[AmountEntry],
+    entree: NaiveDate,
+    (debut, fin): (NaiveDate, NaiveDate),
+) -> Result<Vec<LigneDeLoyer>, LeaseRuleError> {
+    let mut lignes = Vec::new();
+    let mut mois = debut;
+    while mois <= fin {
+        let Some(montants) = rent_at(amounts, mois.max(entree)) else {
+            return Err(amounts
+                .iter()
+                .enumerate()
+                .min_by_key(|(_, r)| r.valid_from)
+                .map_or(LeaseRuleError::RentsEmpty, |(rent_index, r)| {
+                    LeaseRuleError::FirstRentNotAtStart {
+                        rent_index,
+                        valid_from: r.valid_from,
+                    }
+                }));
+        };
+        if montants.charges_regime.indisponible() {
+            return Err(LeaseRuleError::ChargesRegimeNotAvailable {
+                rent_index: amounts
+                    .iter()
+                    .position(|r| *r == montants)
+                    .unwrap_or_default(),
+                regime: montants.charges_regime,
+            });
+        }
+        lignes.push(LigneDeLoyer {
+            debut: mois,
+            fin: dernier_du_mois(mois),
+            loyer: montants.rent_amount,
+        });
+        mois = next_month(mois);
     }
+    Ok(lignes)
+}
+
+/// Une facture de `nombre_de_mois` se prépare-t-elle pour un bail qui porte
+/// `code` ? **Seul endroit** de cette règle (rang 6 de la préparation) : pour
+/// l'instant, une facture de plusieurs mois ne se prépare que pour un bail sans
+/// code TVA, parce qu'un taux peut changer dans la période.
+pub fn facture_de_plusieurs_mois_admise(code: Option<&CodeLu>, nombre_de_mois: usize) -> bool {
+    nombre_de_mois <= 1 || code.is_none()
 }
 
 /// Ce que le code TVA d'un bail a de défectueux à la date du prochain loyer

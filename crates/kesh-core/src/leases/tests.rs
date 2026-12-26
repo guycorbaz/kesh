@@ -788,7 +788,7 @@ use crate::accounting::vat_settings::{
 
 /// Le prochain loyer d'un bail mensuel ; l'ancrage, sans effet, n'est pas 1.
 fn mensuel(debut: NaiveDate, fin: Option<NaiveDate>, jour: NaiveDate) -> Option<NaiveDate> {
-    prochain_loyer_facturable(debut, fin, 1, 5, jour)
+    prochain_loyer_facturable(&calendrier(debut, fin, 1, 5), jour)
 }
 
 #[test]
@@ -857,7 +857,7 @@ fn prochain_loyer_d_un_bail_mensuel_inchange() {
             (d(2026, 12, 24), d(2027, 1, 1)),
         ] {
             assert_eq!(
-                prochain_loyer_facturable(d(2024, 4, 15), None, 1, ancrage, jour),
+                prochain_loyer_facturable(&calendrier(d(2024, 4, 15), None, 1, ancrage), jour),
                 Some(attendu)
             );
         }
@@ -872,13 +872,13 @@ fn prochain_loyer_trimestriel_saute_au_trimestre() {
         (d(2027, 3, 31), d(2027, 4, 1)),
     ] {
         assert_eq!(
-            prochain_loyer_facturable(d(2024, 4, 1), None, 3, 1, jour),
+            prochain_loyer_facturable(&calendrier(d(2024, 4, 1), None, 3, 1), jour),
             Some(attendu),
             "{jour}"
         );
     }
     assert_eq!(
-        prochain_loyer_facturable(d(2024, 4, 1), None, 12, 10, d(2026, 12, 24)),
+        prochain_loyer_facturable(&calendrier(d(2024, 4, 1), None, 12, 10), d(2026, 12, 24)),
         Some(d(2027, 10, 1))
     );
 }
@@ -895,7 +895,7 @@ fn prochain_loyer_d_une_entree_en_cours_de_periode() {
         (d(2027, 2, 2), d(2027, 4, 1)),
     ] {
         assert_eq!(
-            prochain_loyer_facturable(entree, None, 3, 1, jour),
+            prochain_loyer_facturable(&calendrier(entree, None, 3, 1), jour),
             Some(attendu),
             "{jour}"
         );
@@ -905,7 +905,8 @@ fn prochain_loyer_d_une_entree_en_cours_de_periode() {
 #[test]
 fn prochain_loyer_aucun_si_la_fin_le_precede_au_trimestre() {
     // Une fin en mars : la période d'avril ne commence pas.
-    let prochain = |fin| prochain_loyer_facturable(d(2024, 4, 1), Some(fin), 3, 1, d(2027, 1, 2));
+    let prochain =
+        |fin| prochain_loyer_facturable(&calendrier(d(2024, 4, 1), Some(fin), 3, 1), d(2027, 1, 2));
     assert_eq!(prochain(d(2027, 3, 31)), None);
     assert_eq!(prochain(d(2027, 4, 1)), Some(d(2027, 4, 1)));
 }
@@ -1137,4 +1138,194 @@ fn matrice_du_bail_code() {
     }
     // Bail non facturable (aucun statut à juger) : rien, même au code désactivé.
     assert_eq!(lease_vat_code_issue(Some(&codes[4].1), None, None), None);
+}
+
+// ------------------------------------------------ Story 80-5a : la période facturée
+
+fn calendrier(
+    debut: NaiveDate,
+    fin: Option<NaiveDate>,
+    billing_months: i8,
+    anchor: i8,
+) -> CalendrierDuBail {
+    CalendrierDuBail {
+        debut,
+        fin,
+        billing_months,
+        anchor,
+    }
+}
+
+/// D14 : trimestre civil, entrée le 15.02 — la première période va du 01.02 au
+/// 31.03, la suivante est le trimestre d'avril.
+#[test]
+fn trimestre_civil_entree_en_fevrier_commence_en_fevrier() {
+    let bail = calendrier(d(2027, 2, 15), None, 3, 1);
+    let premiere = Some((d(2027, 2, 1), d(2027, 3, 31)));
+    assert_eq!(periode_du_bail(&bail, d(2027, 1, 1)), None);
+    assert_eq!(periode_du_bail(&bail, d(2027, 2, 1)), premiere);
+    assert_eq!(periode_du_bail(&bail, d(2027, 3, 1)), premiere);
+    assert_eq!(
+        periode_du_bail(&bail, d(2027, 4, 1)),
+        Some((d(2027, 4, 1), d(2027, 6, 30)))
+    );
+}
+
+/// La dernière période s'arrête au dernier jour du mois de la sortie, que la fin
+/// tombe au milieu du mois ou à son dernier jour.
+#[test]
+fn periode_bornee_au_mois_de_la_sortie() {
+    for fin in [d(2027, 5, 15), d(2027, 5, 31)] {
+        let bail = calendrier(d(2026, 1, 1), Some(fin), 3, 1);
+        assert_eq!(
+            periode_du_bail(&bail, d(2027, 4, 1)),
+            Some((d(2027, 4, 1), d(2027, 5, 31))),
+            "{fin}"
+        );
+        assert_eq!(periode_du_bail(&bail, d(2027, 6, 1)), None, "{fin}");
+    }
+}
+
+#[test]
+fn bail_fini_la_veille_du_1er_hors_du_mois() {
+    let bail = calendrier(d(2026, 1, 1), Some(d(2027, 1, 31)), 1, 1);
+    assert_eq!(periode_du_bail(&bail, d(2027, 2, 1)), None);
+}
+
+#[test]
+fn bail_fini_le_1er_encore_facture() {
+    let bail = calendrier(d(2026, 1, 1), Some(d(2027, 2, 1)), 1, 1);
+    assert_eq!(
+        periode_du_bail(&bail, d(2027, 2, 1)),
+        Some((d(2027, 2, 1), d(2027, 2, 28)))
+    );
+}
+
+/// Un jour quelconque du mois donne la même période que son 1er.
+#[test]
+fn periode_du_bail_ne_lit_que_le_mois() {
+    let bail = calendrier(d(2026, 1, 1), None, 12, 10);
+    assert_eq!(
+        periode_du_bail(&bail, d(2027, 2, 19)),
+        Some((d(2026, 10, 1), d(2027, 9, 30)))
+    );
+}
+
+/// Une ligne par mois ; le loyer change au deuxième.
+#[test]
+fn trois_lignes_loyer_change_au_deuxieme_mois() {
+    let amounts = [
+        rent(d(2026, 1, 1), dec!(1500)),
+        rent(d(2027, 2, 1), dec!(1550)),
+    ];
+    assert_eq!(
+        lignes_de_la_periode(&amounts, d(2026, 1, 1), (d(2027, 1, 1), d(2027, 3, 31))),
+        Ok(vec![
+            LigneDeLoyer {
+                debut: d(2027, 1, 1),
+                fin: d(2027, 1, 31),
+                loyer: dec!(1500)
+            },
+            LigneDeLoyer {
+                debut: d(2027, 2, 1),
+                fin: d(2027, 2, 28),
+                loyer: dec!(1550)
+            },
+            LigneDeLoyer {
+                debut: d(2027, 3, 1),
+                fin: d(2027, 3, 31),
+                loyer: dec!(1550)
+            },
+        ])
+    );
+}
+
+/// Mois d'entrée : le loyer du jour de l'entrée (aucun ne vaut le 1er). Un loyer
+/// qui change le lendemain ne compte qu'au mois suivant.
+#[test]
+fn loyer_du_jour_de_l_entree() {
+    let amounts = [
+        rent(d(2027, 2, 15), dec!(1500)),
+        rent(d(2027, 2, 16), dec!(1600)),
+    ];
+    let lignes =
+        lignes_de_la_periode(&amounts, d(2027, 2, 15), (d(2027, 2, 1), d(2027, 3, 31))).unwrap();
+    let loyers: Vec<Decimal> = lignes.iter().map(|l| l.loyer).collect();
+    assert_eq!(loyers, [dec!(1500), dec!(1600)]);
+}
+
+/// Forfait et acompte, possibles en base seulement : un refus typé, jamais une
+/// ligne de moins. « Au décompte » se facture comme « comprises ».
+#[test]
+fn regime_non_servi_refuse_la_periode() {
+    let periode = (d(2027, 1, 1), d(2027, 2, 28));
+    for regime in [ChargesRegime::Flat, ChargesRegime::Advance] {
+        let amounts = [
+            rent(d(2026, 1, 1), dec!(1500)),
+            AmountEntry {
+                charges_regime: regime,
+                charges_amount: Some(dec!(100)),
+                ..rent(d(2027, 2, 1), dec!(1500))
+            },
+        ];
+        assert_eq!(
+            lignes_de_la_periode(&amounts, d(2026, 1, 1), periode),
+            Err(LeaseRuleError::ChargesRegimeNotAvailable {
+                rent_index: 1,
+                regime
+            })
+        );
+    }
+    let decompte = [AmountEntry {
+        charges_regime: ChargesRegime::Statement,
+        ..rent(d(2026, 1, 1), dec!(1500))
+    }];
+    assert_eq!(
+        lignes_de_la_periode(&decompte, d(2026, 1, 1), periode)
+            .unwrap()
+            .len(),
+        2
+    );
+}
+
+/// Un mois sans loyer en vigueur (possible en base seulement) : un refus typé.
+#[test]
+fn mois_sans_loyer_refuse_la_periode() {
+    let periode = (d(2027, 1, 1), d(2027, 1, 31));
+    assert_eq!(
+        lignes_de_la_periode(&[], d(2027, 1, 1), periode),
+        Err(LeaseRuleError::RentsEmpty)
+    );
+    assert_eq!(
+        lignes_de_la_periode(&[rent(d(2027, 2, 1), dec!(1500))], d(2027, 1, 1), periode),
+        Err(LeaseRuleError::FirstRentNotAtStart {
+            rent_index: 0,
+            valid_from: d(2027, 2, 1)
+        })
+    );
+}
+
+/// Rang 6 (Q5 ouverte, repli) : un code, quel qu'il soit, et plusieurs mois.
+#[test]
+fn plusieurs_mois_avec_code_refuse() {
+    for code in [
+        code_lu(VatCodeKind::Sale, Some("normal"), true),
+        code_lu(VatCodeKind::Sale, None, true),
+    ] {
+        assert!(!facture_de_plusieurs_mois_admise(Some(&code), 2));
+        assert!(!facture_de_plusieurs_mois_admise(Some(&code), 12));
+    }
+    assert!(facture_de_plusieurs_mois_admise(None, 12));
+}
+
+/// « Plusieurs mois » se compte sur la période réelle.
+#[test]
+fn trimestre_reduit_a_un_mois_admis() {
+    let bail = calendrier(d(2026, 1, 1), Some(d(2027, 1, 20)), 3, 1);
+    let periode = periode_du_bail(&bail, d(2027, 1, 1)).unwrap();
+    let lignes =
+        lignes_de_la_periode(&[rent(d(2026, 1, 1), dec!(1500))], bail.debut, periode).unwrap();
+    assert_eq!(lignes.len(), 1);
+    let code = code_lu(VatCodeKind::Sale, Some("normal"), true);
+    assert!(facture_de_plusieurs_mois_admise(Some(&code), lignes.len()));
 }

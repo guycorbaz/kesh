@@ -87,6 +87,7 @@ pub use journal_entry::{
     ForeignAmount, Journal, JournalEntry, JournalEntryLine, JournalEntryWithLines, LineForeign,
     LineVat, NewJournalEntry, NewJournalEntryLine, RateProvenance, VatLineRole,
 };
+pub use lease::{LeaseKind, LeaseLineNature};
 pub use line_type::LineType;
 pub use mcp_key::{
     McpKey, McpScope, McpScopeError, McpScopes, NewMcpKey, SendValidation, StoredMcpScopes,

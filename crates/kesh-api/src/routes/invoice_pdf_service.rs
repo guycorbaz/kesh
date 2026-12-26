@@ -1585,6 +1585,10 @@ mod tests {
             supply_country: None,
             customer_vat_number: None,
             reverse_charge: None,
+            lease_id: None,
+            lease_kind: None,
+            lease_period_start: None,
+            lease_period_end: None,
             version: 1,
             created_at: chrono::NaiveDateTime::default(),
             updated_at: chrono::NaiveDateTime::default(),
@@ -1852,6 +1856,7 @@ mod tests {
             line_type: kesh_db::entities::LineType::Priced,
             vat_code_id: None,
             price_type: Default::default(),
+            lease_nature: None,
             created_at: chrono::NaiveDateTime::default(),
         }]
     }

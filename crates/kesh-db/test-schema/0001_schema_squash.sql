@@ -1,6 +1,6 @@
 -- SQUASH DU SCHÉMA DE TEST — Story 22-5 (#251). GÉNÉRÉ, NE PAS ÉDITER.
 -- Régénérer : scripts/regen-test-schema.sh
--- Équivalent des 113 migrations de crates/kesh-db/migrations/,
+-- Équivalent des 114 migrations de crates/kesh-db/migrations/,
 -- rejouées en UN batch DDL par base éphémère de test.
 --
 -- Le garde-fou crates/kesh-db/tests/test_schema_guard.rs compare ce schéma
@@ -846,6 +846,7 @@ CREATE TABLE `invoice_lines` (
   `line_type` varchar(16) NOT NULL DEFAULT 'priced',
   `vat_code_id` bigint(20) DEFAULT NULL COMMENT 'Code TVA copié sur la ligne',
   `price_type` varchar(8) NOT NULL DEFAULT 'net' COMMENT 'Type du prix saisi : net (HT), gross (TTC)',
+  `lease_nature` varchar(24) DEFAULT NULL COMMENT 'Nature de la ligne d''une facture de bail ; NULL ailleurs',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_invoice_lines_position` (`invoice_id`,`position`),
   KEY `idx_invoice_lines_invoice` (`invoice_id`),
@@ -862,7 +863,9 @@ CREATE TABLE `invoice_lines` (
   CONSTRAINT `chk_invoice_lines_priced_quantity` CHECK (`line_type` <> 'priced' or `quantity` > 0),
   CONSTRAINT `chk_invoice_lines_unpriced_neutral` CHECK (`line_type` = 'priced' or `quantity` = 0 and `unit_price` = 0 and `vat_rate` = 0 and `line_total` = 0 and `revenue_account_id` is null),
   CONSTRAINT `chk_invoice_lines_price_type` CHECK (cast(`price_type` as char charset binary) in (cast('net' as char charset binary),cast('gross' as char charset binary))),
-  CONSTRAINT `chk_invoice_lines_unpriced_no_vat_code` CHECK (`line_type` = 'priced' or `vat_code_id` is null)
+  CONSTRAINT `chk_invoice_lines_unpriced_no_vat_code` CHECK (`line_type` = 'priced' or `vat_code_id` is null),
+  CONSTRAINT `chk_invoice_lines_lease_nature` CHECK (`lease_nature` is null or cast(`lease_nature` as char charset binary) in ('rent','advance','flat','statement_charges','statement_balance','statement_consumption')),
+  CONSTRAINT `chk_invoice_lines_unpriced_no_lease_nature` CHECK (`line_type` = 'priced' or `lease_nature` is null)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `invoice_number_sequences`;
@@ -982,8 +985,14 @@ CREATE TABLE `invoices` (
   `supply_country` char(2) DEFAULT NULL COMMENT 'Pays du client ou de consommation, figé à la validation',
   `customer_vat_number` varchar(32) DEFAULT NULL COMMENT 'Numéro TVA du client, figé à la validation',
   `reverse_charge` tinyint(1) DEFAULT NULL COMMENT 'Case « autoliquidation par le preneur » : NULL = proposition (brouillon), sinon choix ou valeur figée',
+  `lease_id` bigint(20) DEFAULT NULL COMMENT 'Bail que facture la pièce ; NULL pour toute autre facture',
+  `lease_kind` varchar(16) DEFAULT NULL COMMENT 'Genre : rent (loyer) ou statement (décompte)',
+  `lease_period_start` date DEFAULT NULL COMMENT 'Premier jour de la période facturée',
+  `lease_period_end` date DEFAULT NULL COMMENT 'Dernier jour de la période facturée',
+  `lease_rent_key` date GENERATED ALWAYS AS (if(`lease_kind` = 'rent',`lease_period_start`,NULL)) VIRTUAL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_invoices_number` (`company_id`,`invoice_number`),
+  UNIQUE KEY `uq_invoices_lease_rent` (`lease_id`,`lease_rent_key`),
   KEY `idx_invoices_company_status` (`company_id`,`status`),
   KEY `idx_invoices_company_date` (`company_id`,`date`),
   KEY `idx_invoices_contact` (`contact_id`),
@@ -995,6 +1004,7 @@ CREATE TABLE `invoices` (
   CONSTRAINT `fk_invoices_company` FOREIGN KEY (`company_id`) REFERENCES `companies` (`id`),
   CONSTRAINT `fk_invoices_contact` FOREIGN KEY (`contact_id`) REFERENCES `contacts` (`id`),
   CONSTRAINT `fk_invoices_journal_entry` FOREIGN KEY (`journal_entry_id`) REFERENCES `journal_entries` (`id`),
+  CONSTRAINT `fk_invoices_lease` FOREIGN KEY (`lease_id`) REFERENCES `leases` (`id`),
   CONSTRAINT `fk_invoices_project` FOREIGN KEY (`project_id`) REFERENCES `projects` (`id`),
   CONSTRAINT `chk_invoices_status` CHECK (`status` in ('draft','validated','cancelled')),
   CONSTRAINT `chk_invoices_total_non_negative` CHECK (`total_amount` >= 0),
@@ -1003,7 +1013,10 @@ CREATE TABLE `invoices` (
   CONSTRAINT `chk_invoices_paid_at_after_date` CHECK (`paid_at` is null or cast(`paid_at` as date) >= `date` - interval 1 day),
   CONSTRAINT `chk_invoices_frozen_pdf` CHECK (`pdf_storage_path` is null and `pdf_sha256` is null and `pdf_frozen_at` is null and `pdf_language` is null or `pdf_storage_path` is not null and `pdf_sha256` is not null and `pdf_frozen_at` is not null and `pdf_language` is not null and char_length(`pdf_sha256`) = 64 and cast(`pdf_language` as char charset binary) in (cast('FR' as char charset binary),cast('DE' as char charset binary),cast('IT' as char charset binary),cast('EN' as char charset binary))),
   CONSTRAINT `chk_invoices_vat_rounding` CHECK (cast(`vat_rounding` as char charset binary) in (cast('per_line' as char charset binary),cast('per_rate' as char charset binary))),
-  CONSTRAINT `chk_invoices_supply_country` CHECK (`supply_country` is null or cast(`supply_country` as char charset binary) regexp '^[A-Z]{2}$')
+  CONSTRAINT `chk_invoices_supply_country` CHECK (`supply_country` is null or cast(`supply_country` as char charset binary) regexp '^[A-Z]{2}$'),
+  CONSTRAINT `chk_invoices_lease_kind` CHECK (`lease_kind` is null or cast(`lease_kind` as char charset binary) in ('rent','statement')),
+  CONSTRAINT `chk_invoices_lease_all_or_none` CHECK (`lease_id` is null and `lease_kind` is null and `lease_period_start` is null and `lease_period_end` is null or `lease_id` is not null and `lease_kind` is not null and `lease_period_start` is not null and `lease_period_end` is not null),
+  CONSTRAINT `chk_invoices_lease_period_order` CHECK (`lease_period_end` is null or `lease_period_end` >= `lease_period_start`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `journal_entries`;

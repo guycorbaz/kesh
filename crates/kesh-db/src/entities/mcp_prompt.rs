@@ -101,6 +101,7 @@ macro_rules! enum_texte {
         }
     };
 }
+pub(crate) use enum_texte;
 
 enum_texte! {
     /// D'où vient une version.

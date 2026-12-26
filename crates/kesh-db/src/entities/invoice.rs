@@ -13,6 +13,7 @@ use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 
 use super::LineType;
+use super::lease::{LeaseKind, LeaseLineNature};
 
 /// Facture persistée (entête).
 #[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
@@ -87,6 +88,17 @@ pub struct Invoice {
     /// décochée) ; sinon le choix du brouillon ou la valeur **figée** à la
     /// validation, gardée à la dévalidation (C-6b-6).
     pub reverse_charge: Option<bool>,
+    /// Le bail que facture la pièce (Story 80-5a) ; `None` pour toute autre
+    /// facture. Les quatre colonnes sont toutes posées ou toutes nulles
+    /// (`chk_invoices_lease_all_or_none`), et ne se posent qu'à la création
+    /// (`invoices::create_for_lease`).
+    pub lease_id: Option<i64>,
+    /// Loyer ou décompte.
+    pub lease_kind: Option<LeaseKind>,
+    /// Premier jour de la période facturée.
+    pub lease_period_start: Option<NaiveDate>,
+    /// Dernier jour de la période facturée.
+    pub lease_period_end: Option<NaiveDate>,
     pub version: i32,
     pub created_at: NaiveDateTime,
     pub updated_at: NaiveDateTime,
@@ -132,6 +144,12 @@ pub struct InvoiceLine {
     #[sqlx(try_from = "String")]
     #[serde(default)]
     pub price_type: PriceType,
+    /// Nature de la ligne d'une facture de bail (Story 80-5a) ; `None` ailleurs.
+    ///
+    /// Une nature n'existe que sur une facture liée : seule
+    /// `invoices::create_for_lease` en pose, et la modification d'un brouillon lié
+    /// les garde. **La base ne le garantit pas** (la règle porte sur deux tables).
+    pub lease_nature: Option<LeaseLineNature>,
     pub created_at: NaiveDateTime,
 }
 

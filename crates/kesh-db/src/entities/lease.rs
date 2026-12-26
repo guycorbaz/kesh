@@ -7,11 +7,54 @@
 //! - `reference_rate` en `DECIMAL(4,2)` ;
 //! - `vat_code_id` : le code TVA du loyer, facultatif (Story 80-1c) ;
 //! - `notice_months` en `SMALLINT`.
+//!
+//! Et, depuis la Story 80-5a, le genre d'une facture de bail ([`LeaseKind`]) et la
+//! nature de ses lignes ([`LeaseLineNature`]).
 
 use chrono::{NaiveDate, NaiveDateTime};
-use kesh_core::leases::ChargesRegime;
+use kesh_core::leases::{CalendrierDuBail, ChargesRegime};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
+use sqlx::encode::IsNull;
+use sqlx::error::BoxDynError;
+use sqlx::mysql::{MySql, MySqlTypeInfo};
+use sqlx::{Decode, Encode, Type};
+
+use super::mcp_prompt::enum_texte;
+
+enum_texte! {
+    /// Le genre d'une facture liée à un bail (`invoices.lease_kind`, Story 80-5a).
+    #[derive(Serialize, Deserialize)]
+    #[serde(rename_all = "snake_case")]
+    LeaseKind {
+        /// Une facture de loyer, pour une période de un, trois, six ou douze mois.
+        Rent => "rent",
+        /// Une facture de décompte de charges ; aucune n'est écrite pour l'instant.
+        Statement => "statement",
+    }
+}
+
+enum_texte! {
+    /// La nature d'une ligne d'une facture liée à un bail
+    /// (`invoice_lines.lease_nature`, Story 80-5a). Seule [`LeaseLineNature::Rent`]
+    /// s'écrit pour l'instant.
+    #[derive(Serialize, Deserialize)]
+    #[serde(rename_all = "snake_case")]
+    LeaseLineNature {
+        /// Le loyer d'un mois.
+        Rent => "rent",
+        /// L'acompte de charges d'un mois.
+        Advance => "advance",
+        /// Le forfait de charges d'un mois.
+        Flat => "flat",
+        /// Les charges d'un décompte.
+        StatementCharges => "statement_charges",
+        /// Le solde d'un décompte.
+        StatementBalance => "statement_balance",
+        /// La consommation d'un décompte.
+        StatementConsumption => "statement_consumption",
+    }
+}
 
 /// Une fiche de bail persistée.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, sqlx::FromRow)]
@@ -52,6 +95,18 @@ pub struct Lease {
     pub version: i32,
     pub created_at: NaiveDateTime,
     pub updated_at: NaiveDateTime,
+}
+
+impl Lease {
+    /// Ce qui fixe les périodes facturées du bail (Story 80-5a).
+    pub fn calendrier(&self) -> CalendrierDuBail {
+        CalendrierDuBail {
+            debut: self.start_date,
+            fin: self.end_date,
+            billing_months: self.billing_months,
+            anchor: self.billing_anchor_month,
+        }
+    }
 }
 
 /// Une ligne de montants persistée.
