@@ -403,6 +403,8 @@ fn includes_words(long: &[String], short: &[String]) -> bool {
 /// `u` — « Müller », « Mueller » et « Muller » donnent le même mot. Tout ce qui
 /// n'est ni lettre ni chiffre sépare.
 fn name_words(name: &str) -> Vec<String> {
+    #[cfg(test)]
+    tests::NAME_WORDS_CALLS.with(|n| n.set(n.get() + 1));
     let mut words = Vec::new();
     let mut word = String::new();
     let mut previous = ' ';
@@ -1883,28 +1885,33 @@ mod tests {
         assert_eq!(score("Frau Anna Müller"), 1.0);
     }
 
-    /// Story 116-6 — le test de charge de l'AC #63, noms compris : un payeur et
-    /// 500 clients qu'aucune contenance ne reconnaît, le pire cas des mots.
+    thread_local! {
+        /// Les appels de [`name_words`] dans ce fil : le coût des noms, sans horloge.
+        pub(super) static NAME_WORDS_CALLS: std::cell::Cell<usize> =
+            const { std::cell::Cell::new(0) };
+    }
+
+    /// Story 116-6 — le coût des noms ne croît qu'avec les candidates : le nom du
+    /// payeur se découpe une fois par transaction, celui d'un client une fois par
+    /// candidate, et jamais quand la contenance suffit. Compté, non mesuré : une
+    /// machine chargée n'y change rien.
     #[test]
-    fn noms_1000_x_500_sous_le_plafond() {
-        let tx = make_tx(dec!(100.00), None, Some("Müller Anna-Maria, Zürich"));
-        let candidates: Vec<(Invoice, Option<Contact>, Decimal)> = (0..500)
-            .map(|i| {
-                cand(
-                    make_invoice(i, dec!(100.00), None, i),
-                    Some(make_contact(i, &format!("Hélène Müller {i:04}"))),
-                )
-            })
-            .collect();
-        let start = std::time::Instant::now();
-        for _ in 0..1000 {
-            let _ = propose_matches(&tx, &candidates);
-        }
-        let elapsed = start.elapsed();
-        eprintln!("noms 1000×500 = {elapsed:?}");
-        assert!(
-            elapsed < std::time::Duration::from_secs(5),
-            "noms : régression catastrophique, {elapsed:?}"
-        );
+    fn noms_decoupes_une_fois() {
+        let calls = |payer: &str| {
+            let tx = make_tx(dec!(100.00), None, Some(payer));
+            let candidates: Vec<_> = (0..500)
+                .map(|i| {
+                    cand(
+                        make_invoice(i, dec!(100.00), None, i),
+                        Some(make_contact(i, &format!("Hélène Müller {i:04}"))),
+                    )
+                })
+                .collect();
+            NAME_WORDS_CALLS.with(|n| n.set(0));
+            assert_eq!(propose_matches(&tx, &candidates).len(), 500);
+            NAME_WORDS_CALLS.with(std::cell::Cell::get)
+        };
+        assert_eq!(calls("Müller Anna-Maria, Zürich"), 1 + 500);
+        assert_eq!(calls("Hélène Müller"), 1);
     }
 }
