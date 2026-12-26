@@ -79,7 +79,7 @@ pub const TABLES_TO_TRUNCATE: &[&str] = &[
     "lease_amounts",
     // Story 80-1a (#223) — la fiche de bail : enfant de companies, contacts,
     // building_units (Story 80-4b), accounts et vat_codes (RESTRICT) → avant
-    // eux ; **après `invoices`**, que la 80-2a reliera à `leases`
+    // eux ; **après `invoices`**, que la 80-5a reliera à `leases`
     // (`invoices.lease_id`). Vidée à la remise à zéro
     // (absente de `RESET_PRESERVED_TABLES`). Absence admise, comme
     // `lease_amounts`.

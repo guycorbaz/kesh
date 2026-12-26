@@ -340,8 +340,8 @@ Aucune question ouverte. **Tranchées par lui le 2026-12-26** : Q1 à Q5, et la 
 ## Notes de version
 
 - **Fiches de bail** : chaque bail désigne un objet d'un immeuble ; Kesh refuse deux baux du même objet aux mêmes dates.
-  Le loyer se facture par mois, trimestre, semestre ou année. Les charges sont comprises dans le loyer, ou facturées au
-  décompte, sans acompte.
+  Le loyer se facture par mois, trimestre, semestre ou année. Les charges sont comprises dans le loyer, ou
+  se paient à part, sur votre décompte, sans acompte (Kesh ne les facture pas encore).
 - **Guide de l'API** : la fiche de bail (`/api/v1/leases`) porte `unitId`, `billingMonths`, `billingAnchorMonth`,
   `standingOrder` et `amounts`.
 
@@ -410,6 +410,14 @@ Aucune question ouverte. **Tranchées par lui le 2026-12-26** : Q1 à Q5, et la 
   *Contrôles après la remédiation* : fmt, clippy du workspace ; kesh-core, kesh-db et kesh-i18n entiers (3768 verts,
   3 ignorés) ; kesh-api, `lib`, `leases_e2e`, `buildings_e2e` et `textes_coherents` (1218 verts, 6 ignorés) ; 11119 tests
   unitaires du frontend ; manuel utilisateur compilé hors dépôt. Gate complet et E2E non lancés. Passe suivante à lancer.
+- 2026-12-26 — **Revue de code, passe 2** (complète, contexte frais, Sonnet 5.6, sur `6af4e33d9`, fusion `2915f478e`
+  comprise ; rapport hors dépôt, `kesh-gate-logs/e80/`). CRITICAL 0, HIGH 0, MEDIUM 0, LOW 3, tous de texte, corrigés et
+  contrôlés par `grep`, sans passe de plus : charges « au décompte » que Kesh ne facture pas (notes de version) ; remède
+  de R2014 pour un objet ou un immeuble archivé ; commentaire de `backup.rs`, où la 80-5a remplace la 80-2a (le rapport
+  annonçait une table de lien : réfuté, la fiche 80-5a garde `invoices.lease_id`). Fusion jugée saine. Droits par rôle,
+  axe non exercé par la passe, relus par l'orchestrateur dans `lib.rs` : écritures dans `comptable_routes`, lectures à
+  tout rôle authentifié. Tendance : passe 1, 0/0/2/6 ; passe 2, 0/0/0/3. **Revue terminée** ; gate complet et E2E complet
+  à lancer.
 
 ## Dev Agent Record
 
