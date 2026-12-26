@@ -11,7 +11,7 @@ Epic : `_bmad-output/planning-artifacts/epic-80-baux-loyers.md`. Issue : **#223*
 après l'epic). Commits : `refs #223`, aucun mot-clé de fermeture. Release visée : **v0.30.0** (numéro provisoire jusqu'au
 tag). Branche : `story/80-4b-bail-repris-serveur`, partie de `epic/80-baux-loyers` après la 80-4a. **Migration** : aucune
 neuve ; `20261224000002_leases.sql` est récrite sur place, **seconde et dernière fois**. Dépend de : 80-4a. Bloque :
-80-4c, 80-5a, Epic 116 (personnes du bail).
+80-4c-bis, 80-5a, Epic 116 (personnes du bail).
 
 ## Ce qui est déjà décidé
 
@@ -69,7 +69,7 @@ afin que Kesh sache quand et quoi facturer, et refuse de louer deux fois le mêm
 ## Modules touchés (règle de splitting préventif)
 
 **Quatre** : `kesh-core`, `kesh-db`, `kesh-api`, `kesh-i18n`. L'epic en comptait cinq avec `kesh-seed` ; il n'y a rien à y
-reprendre (Q1). Si le Project Lead veut des baux de démonstration, ils font une story à part. Toute autre modification de
+reprendre, et les données de démonstration ne reçoivent pas de bail pour l'instant (Q1, tranchée). Toute autre modification de
 production se déclare avant d'être faite.
 
 ## Critères d'acceptation
@@ -161,7 +161,7 @@ Les noms de codes et de champs sont des propositions ; un nom changé se change 
     chargesAmount? }`) à la place de `rents` ; `objectLabel` et `objectAddress` disparaissent. Réponses : `unit { id,
     label }`, `building { id, name, address }`, la périodicité, `standingOrder`, `amounts`, `currentRent`,
     `currentChargesRegime`. Liste : triée par locataire, immeuble, objet ; recherche sur les trois ; filtres
-    `buildingId` et `unitId` (demandés par la 80-4c). Ordre des refus, celui du code (la route
+    `buildingId` et `unitId` (demandés par la 80-4c-bis). Ordre des refus, celui du code (la route
     contrôle avant la transaction, le compte ouvre celle-ci) : `POST` — règles, locataire, code TVA, compte, objet,
     chevauchement ; `PUT` — introuvable, archivée, version, immuables, règles, code TVA, compte, chevauchement.
 15. **AC-15 — Plan comptable.** `first_lease_designating_in_tx` continue de verrouiller `leases` **seule** ; le libellé
@@ -176,13 +176,13 @@ Les noms de codes et de champs sont des propositions ; un nom changé se change 
 17. **AC-17 — Textes et guide.** Refus neufs dans les quatre catalogues et dans `textes_coherents.rs` ;
     `docs/api-external.md`, § « Fiches de bail » récrit (corps, refus, « Ce qui se contrôle au `PUT` », colonnes des
     CSV, date du prochain loyer).
-18. **AC-18 — L'écran entre 80-4b et 80-4c.** Aucun fichier de production du frontend ne change. Les tests de
+18. **AC-18 — L'écran entre 80-4b et 80-4c-bis.** Aucun fichier de production du frontend ne change. Les tests de
     `frontend/tests/e2e/leases.spec.ts` parlent l'ancien contrat : les **seize** tests, tous au niveau du fichier (aucun
     `test.describe`), se suspendent par un seul `test.skip(true, '…')` en tête du fichier, avec la raison et « à rétablir
-    par la 80-4c ». **La 80-4c les rétablit** : c'est écrit au fichier d'epic. Aucun autre fichier E2E n'est suspendu :
+    par la 80-4c-bis ». **La 80-4c-bis les rétablit** : c'est écrit au fichier d'epic. Aucun autre fichier E2E n'est suspendu :
     seul `sidebar-navigation.spec.ts` ouvre aussi la liste des baux, vide sans `leases.spec.ts` ; le T7 le rejoue et
     consigne le résultat. Entre les deux stories, l'écran des baux de la branche
-    d'epic ne fonctionne pas : la branche n'est pas livrable avant la 80-4c.
+    d'epic ne fonctionne pas : la branche n'est pas livrable avant la 80-4c-bis.
 
 ## Tests et mutations
 
@@ -239,7 +239,7 @@ de l'objet (AC-12).
 - [ ] **T5 — Routes, refus, textes** (AC-14, AC-17) ; commit.
 - [ ] **T6 — Sauvegarde, import, export** (AC-16) ; commit.
 - [ ] **T7 — Guide de l'API** (AC-17) et suspension de l'E2E (AC-18) ; commit.
-- [ ] **T8 — Manuel** (`.tex` seulement ; marqueurs à la suite du plus grand, recompté). La 80-4c réécrit le chapitre
+- [ ] **T8 — Manuel** (`.tex` seulement ; marqueurs à la suite du plus grand, recompté). La 80-4c-bis réécrit le chapitre
   autour des écrans ; ici, **aucune phrase fausse ne reste** et chaque règle neuve est écrite une fois.
 
   *Règles neuves* : un bail porte un seul objet, deux objets font deux baux ; deux baux d'un même objet ne se
@@ -288,7 +288,7 @@ de l'objet (AC-12).
   mois, chacun facturé pour le mois entier jusqu'au prorata (Epic 117) ; le manuel renvoie à R583.
 - **Angles morts assumés** : archiver un objet loué ne prévient pas ; aucun lien entre l'ancien bail et le neuf
   (Epic 117) ; un seul locataire par bail jusqu'à l'Epic 116.
-- **Périmètre exclu** : le lot et la facture (80-5a) ; les écrans (80-4c) ; `lease_parties` ; `previous_lease_id` ;
+- **Périmètre exclu** : le lot et la facture (80-5a) ; les écrans (80-4c, 80-4c-bis) ; `lease_parties` ; `previous_lease_id` ;
   forfait, acompte, prorata ; rubriques convenues.
 - **Recoupements** : `backup.rs`, `test-schema/`, `migrations.sha384` et les catalogues avec l'Epic 70 et les epics de la
   TVA. `lease_vat_code_issue` n'est pas modifiée : seule change la date qu'on lui donne.
@@ -300,16 +300,15 @@ de l'objet (AC-12).
    livré sur la branche, son test, sa phrase au manuel et au guide.
 3. **R1946 contredit le refus de chevauchement** (voir T8). L'epic dit la 80-1c « telle quelle » : cette phrase, elle,
    change.
-4. **L'écran des baux casse** entre la 80-4b et la 80-4c (AC-18), ce que l'epic ne dit pas.
+4. **L'écran des baux casse** entre la 80-4b et la 80-4c-bis (AC-18), ce que l'epic ne dit pas.
 
 ## Questions au Project Lead
 
-**Ouvertes** : Q1 et Q3, transmises au Project Lead le 2026-12-26 ; la fiche suit la recommandation en attendant. Le
-développement peut commencer sans elles ; **la réponse à Q3 est due avant le T4** : sa variante changerait le refus de
-chevauchement (AC-8), et non la seule phrase R1946 du manuel. **Tranchées par lui le 2026-12-26** : Q2, Q4, Q5, et la première période écourtée (AC-7).
+**Ouverte** : Q3, transmise au Project Lead le 2026-12-26 ; la fiche suit la recommandation en attendant. Le
+développement peut commencer sans elle ; **la réponse à Q3 est due avant le T4** : sa variante changerait le refus de
+chevauchement (AC-8), et non la seule phrase R1946 du manuel. **Tranchées par lui le 2026-12-26** : Q1, Q2, Q4, Q5, et la première période écourtée (AC-7).
 
-- **Q1 — Faut-il des baux dans les données de démonstration ?** *Recommandation* : pas ici ; une petite story après la
-  80-5b, si la brochure ou les captures en ont besoin. *Variante* : dans cette story, qui passe alors à cinq modules.
+- **Q1 — Faut-il des baux dans les données de démonstration ?** **Tranchée** : non, pas pour l'instant.
 - **Q2 — L'objet d'un bail peut-il se changer ?** **Tranchée** : non, comme le locataire.
 - **Q3 — Un local en partie exclu de la TVA et en partie imposé par option.** *Recommandation* : deux objets dans
   l'immeuble, chacun avec son bail et sa surface ; le manuel le dit. La phrase se soumet au contributeur de la TVA.
@@ -371,6 +370,11 @@ chevauchement (AC-8), et non la seule phrase R1946 du manuel. **Tranchées par l
   3 MEDIUM et 9 LOW ; passe 2, 0 et 5 ; passe 3, 0 et 8 ; passe 4, 0 et 3. Modèles des passes 2 à 4 : Opus 5.6,
   Fable 5.2, Sonnet 5.6 (celui de la passe 1 n'est pas noté dans son rapport). 18 critères, 11 tâches, 10 mutations, 2 questions ouvertes (Q1, Q3). **Validation
   terminée.**
+
+- 2026-12-26 — **Décision du Project Lead** : Q1 tranchée, aucun bail dans les données de démonstration pour l'instant ; la
+  fiche la suivait déjà. Renvois à la 80-4c mis à jour après sa coupe : l'écran du bail et le rétablissement de
+  `leases.spec.ts` sont à la **80-4c-bis**. Aucune règle de code ne change. 18 critères, 11 tâches, 10 mutations,
+  1 question ouverte (Q3).
 
 ## Dev Agent Record
 
