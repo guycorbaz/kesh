@@ -81,6 +81,13 @@ Ce manuel décrit la dernière version de Kesh. Si votre installation est plus a
 Les chapitres réécrits ne citent aucune version : ils disent la règle d'aujourd'hui.
 L'annexe porte au plus les quinze dernières versions, et se complète au fil de la réécriture des chapitres. Pour le reste, lisez les notes de version publiées sur GitHub.
 
+\paragraph{Version 0.29.1.}
+Sur la fiche d'une facture, le prix unitaire s'affiche avec ses quatre décimales quand il porte une fraction de centime (\S\ref{sec:facturation})~; avant, il était arrondi à l'affichage.
+Quand une facture d'un exercice clôturé ne peut pas repasser en brouillon, le message propose l'avoir. Le bandeau qui signale une base indisponible ne promet plus de réessai~: il invite à vérifier votre dernière opération.
+Le journal d'audit refuse d'exporter une période inversée, avec le même message que la liste (\S\ref{sec:tracabilite-consulter}). L'entrée «~Vol de jeton détecté, sessions révoquées~» s'intitule désormais «~Jeton de session réutilisé, sessions fermées~».
+Le formulaire de profil bancaire, les pages \emph{Utilisateurs} et \emph{Carnet d'adresses} et la fiche d'une écriture suivent la langue de l'installation.
+Le nom d'un fichier exporté ne commence plus par un tiret.
+
 \paragraph{Version 0.29.0.}
 Les factures, les avoirs, les articles et les factures fournisseur portent un code TVA par ligne, que le décompte de TVA compte directement (\S\ref{sec:codes-tva}, \S\ref{sec:code-tva-facture-fournisseur}). Kesh propose le code, sans l'imposer~; mais dans une année assujettie en méthode effective, une ligne chiffrée sans code est refusée à la validation. Avant cette version, la TVA des pièces ne se comptait que par taux.
 Un avoir ou un solde (escompte, perte) reprend le code de la vente qu'il diminue et compte dans sa période. Le contact porte un numéro TVA. Une case \emph{Autoliquidation par le preneur} figure sur la facture, qui imprime alors la mention (\S\ref{sec:facture-plusieurs-pages}). Le PDF d'une facture montre le net, la TVA par taux et le brut.
@@ -154,18 +161,6 @@ Le titre du PDF d'un rapport par compte analytique garde en entier le nom du rap
 
 \paragraph{Version 0.22.0.}
 Le bouton \emph{Envoyer un e-mail d'essai} de \emph{Paramètres} vérifie la configuration de l'envoi avant le premier envoi réel. Il dit si l'e-mail a été remis au serveur d'envoi, ou pourquoi il ne l'a pas été (manuel d'administration, chapitre \emph{Premier démarrage}).
-
-\paragraph{Version 0.20.0.}
-Le journal d'audit affiche l'heure de Zurich (\S\ref{sec:tracabilite-consulter})~; avant, il affichait l'heure du poste.
-L'export des réglages de facturation écrit le plafond du règlement groupé à quatre décimales, tel que la base le garde.
-
-\paragraph{Version 0.19.1.}
-Les montants ambigus sont refusés : \texttt{1.250} n'est plus lu comme un franc vingt-cinq.
-Cela vaut pour le prix d'un article, les frais d'un niveau de rappel, le montant minimal d'une facture et les bornes du filtre des écritures.
-Avant cette version, un prix d'article ou un montant minimal tapé ainsi était lu comme un franc vingt-cinq, sans avertissement.
-Relisez donc vos articles et votre montant minimal. Relisez aussi les factures qui ont repris un tel prix.
-Écrivez \texttt{1'250} pour mille deux cent cinquante francs, ou \texttt{1.25} pour un franc vingt-cinq.
-L'assistant de démarrage contrôle le nom et l'adresse de la société comme la QR-facture. Avant cette version, un nom trop long ou un caractère refusé ne l'était qu'à la première QR-facture.
 
 \subsection{Raccourcis clavier}
 

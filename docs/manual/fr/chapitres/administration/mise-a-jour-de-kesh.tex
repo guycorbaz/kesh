@@ -77,6 +77,15 @@ Le numéro de version de Kesh s'écrit \texttt{a.b.c}, et chacun de ses chiffres
 
 Le numéro ne suit pas le calendrier : plusieurs versions peuvent paraître dans la même semaine, et une version qui porte une migration paraît de préférence un vendredi.
 
+\subsubsection{Passer à la 0.29.1}\label{sec:maj-0-29-1}
+\sloppy
+
+La 0.29.1 se pose sur la 0.29.0 (\S\ref{sec:maj-0-29-0})~: elle ne porte \textbf{aucune migration}, aucune rupture du contrat de l'API, et n'exige ni nouveau compose ni nouvelle variable de \keshpath{.env}. On tire l'image et on redémarre (\S\ref{sec:mise-a-jour})~; pour revenir à la 0.29.0, on remet l'image précédente, et ce qui a été saisi entre-temps reste. La sauvegarde reste recommandée. Depuis une version antérieure à la 0.29.0, appliquez d'abord la section suivante.
+
+\paragraph{Ce qu'il faut savoir.} Une requête interrompue, par exemple une page quittée pendant son chargement, pouvait faire perdre à Kesh une connexion à la base, jusqu'à ce que le serveur ne réponde plus (\#1666). Elle pouvait aussi laisser une opération inachevée, dans laquelle l'enregistrement suivant se perdait (\#2248). Kesh ferme désormais une telle connexion et la remplace, et annule l'opération inachevée. Le journal du serveur peut porter un avertissement, sans suite à donner (\S\ref{sec:monitoring}). Le changement de mot de passe se fait d'un bloc (\#958, \S\ref{sec:auth-jwt}).
+
+\fussy
+
 \subsubsection{Passer à la 0.29.0}\label{sec:maj-0-29-0}
 \sloppy
 
