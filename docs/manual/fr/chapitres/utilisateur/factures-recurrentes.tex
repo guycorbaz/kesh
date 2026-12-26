@@ -286,20 +286,28 @@ Rien à faire dans la fiche : chaque point ci-dessous se règle ailleurs.
 \end{itemize}
 
 %%── 7 ──
-\subsection{Immeubles et objets}\label{sec:immeubles-objets}
+\subsection{Inscrire ses immeubles et ses objets}\label{sec:immeubles-objets}
 
 \keshconcept
 
-Un immeuble réunit des objets~: un logement, un local, une cave. Kesh les tient par son API~: cette version n'a pas d'écran pour eux. Une fiche de bail désigne un objet.
+Un immeuble réunit les objets qui partagent les mêmes factures de charges. Un objet est ce que vous louez, prêtez ou occupez~: un appartement, un garage, une cave, un local. Une fiche de bail désigne un objet.
 
 \keshmiseenoeuvre
 
-Une intégration crée l'immeuble, puis ses objets. Les routes sont décrites dans \texttt{docs/api-external.md}, § \emph{Immeubles et objets}.
+\begin{keshetapes}
+    \item Ouvrez \emph{Loyers et baux} → \emph{Immeubles}.
+    \item Cliquez sur \emph{Nouvel immeuble}. Saisissez son \emph{Nom} et, si vous le voulez, son \emph{Adresse}.
+    \item Cliquez sur \emph{Créer l'immeuble}. Sa fiche s'ouvre.
+    \item Cliquez sur \emph{Nouvel objet}. Saisissez son \emph{Libellé} et choisissez son \emph{Usage}.
+    \item Cliquez sur \emph{Créer l'objet}. Recommencez pour chaque objet.
+\end{keshetapes}
+
+Une intégration peut faire de même par l'API~: \texttt{docs/api-external.md}, § \emph{Immeubles et objets}.
 
 \keshregles
 
 \begin{itemize}
-    \item Un objet peut n'avoir aucun bail, par exemple parce qu'il est vide ou prêté. % R1985
+    \item Un objet peut n'avoir aucun bail, par exemple parce qu'il est vide ou prêté. Inscrivez-le aussi. % R1985
     \item Le nom d'un immeuble est unique dans la société. Le libellé d'un objet est unique dans son immeuble. Les éléments archivés comptent. Kesh ne distingue ni les majuscules ni les accents~: «~Rez~» et «~réz~» sont le même libellé. Il confond aussi la plupart des émojis entre eux. % R1986
     \item L'usage d'un objet est \emph{logement}, \emph{local commercial}, \emph{annexe} ou \emph{autre}. Il ne change aucun calcul. Sans choix, c'est \emph{logement}. % R1987
     \item Les places de parc louées avec un objet s'écrivent dans sa description. % R1988
@@ -311,6 +319,16 @@ Une intégration crée l'immeuble, puis ses objets. Les routes sont décrites da
     \item Archiver un immeuble ne touche pas ses objets, mais aucun n'est plus proposé pour un nouveau bail. Tant qu'il est archivé, on n'y ajoute, n'y modifie et n'y réactive aucun objet~; archiver ou supprimer un de ses objets reste possible. % R1994
     \item Un objet ou un immeuble loué s'archive aussi. Ses baux continuent, et se facturent toujours. % R2015
     \item Les rôles \emph{Comptable} et \emph{Administrateur} créent, modifient, archivent, réactivent et suppriment. Le rôle \emph{Consultation} et une clé d'API en lecture seule lisent. % R1995
+    \item Le \emph{Nom} d'un immeuble et le \emph{Libellé} d'un objet sont obligatoires. Un champ facultatif le dit dans son nom. % R2090
+    \item La surface et le volume se saisissent avec une virgule ou un point~: \texttt{82,5} ou \texttt{82.5}. Kesh refuse \texttt{1.250}, qui se lit de deux façons~: écrivez \texttt{1250} ou \texttt{1.25}. % R2091
+    \item Les immeubles sont triés par nom, les objets par libellé, 50 par page. La colonne \emph{Objets} compte aussi les objets archivés. % R2092
+    \item Les éléments archivés sont masqués. Une case les montre, dans la liste des immeubles et dans chaque fiche. La liste garde sa case et sa page dans l'adresse de l'écran~; une fiche repart sans les objets archivés, à la première page. % R2093
+    \item \emph{Archiver} et \emph{Réactiver} agissent tout de suite. \emph{Supprimer} demande une confirmation, et la suppression est définitive. % R2094
+    \item Tant que le formulaire d'un objet est ouvert, les autres boutons de la fiche sont éteints. Enregistrez-le ou annulez-le pour les retrouver. % R2095
+    \item \emph{Annuler}, ou la touche Échap, ferme un formulaire sans enregistrer. Quitter la page avec un objet en cours de saisie demande une confirmation. % R2096
+    \item Si quelqu'un a modifié le même élément entre-temps, rien n'est enregistré. Dans un formulaire, votre saisie reste~: \emph{Recharger} la remplace par la version à jour. Ailleurs, Kesh relit la fiche et vous recommencez. % R2097
+    \item Quand la réponse du serveur se perd, Kesh ne sait pas si le geste a été fait. Il le dit et relit la fiche ou la liste. Vérifiez avant de recommencer. % R2098
+    \item Une fiche supprimée, ou dont l'adresse est fausse, affiche «~Immeuble introuvable~», avec un lien vers la liste. % R2099
 \end{itemize}
 
 \begin{keshrefus}
