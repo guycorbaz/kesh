@@ -1,6 +1,6 @@
 # Story 118-3 : un contact n'est plus recréé à l'aveugle après une réponse perdue (#1358)
 
-Status: ready-for-dev
+Status: review
 
 *Epic 118, story 118-3 ; issue [#1358](https://github.com/guycorbaz/kesh/issues/1358) (`bug`, **P2**, v0.31.0). **Sans migration, sans changement de l'API, sans code serveur.** Fiche rédigée le 2026-12-26 (Opus 5.6), sur le code de `main` à `d739ad788`. Tout est établi par lecture ; rien n'a été rejoué.*
 
@@ -85,15 +85,15 @@ Abréviations : **page** = `frontend/src/routes/(app)/contacts/+page.svelte` ; *
 
 ## Tâches
 
-- [ ] **T0** — Relire les lignes citées à la tête de la branche. Comparer avec l'Epic 72, qui touche la page.
-- [ ] **T1 — Tests rouges d'abord** (commit séparé) : `contacts-create-unknown-page.test.ts`, à côté de la page ; `SupplierCreatePanel.test.ts` et `SupplierInvoiceForm.test.ts`, complétés.
-- [ ] **T2 — `chercherContactCree`** dans un fichier neuf de `features/contacts/`, avec ses tests.
-- [ ] **T3 — Page.** Si `seq === editSeq` et que c'est une création (`!sent`) : l'avis. Sinon, le comportement d'aujourd'hui.
-- [ ] **T4 — Panneau.** Avis, *Relire*, *Retenir* (`onRetained`, et son traitement dans `SupplierInvoiceForm.svelte`), *Annuler* inactif (D12) ; l'entrée de `KNOWN_VIOLATIONS` (D13).
-- [ ] **T5 — Commentaires** : doc-comment d'`isSettlementOutcomeUnknown` (un emploi de plus, et pourquoi) ; en-tête du panneau.
-- [ ] **T6 — Catalogues**, `sitesTotal` recompté ; `notice-inventory.test.ts` : page 1 → 2, panneau 1 (neuf).
-- [ ] **T7 — E2E** (ci-dessous). **T8 — Manuel. T9 — Recette visuelle.**
-- [ ] **T10 — Gates** : ciblé (`npm run check`, `lint-i18n-ownership`, vitest des contacts, des factures fournisseur et de `shared`), `textes_coherents` ; complet et E2E complet au dernier commit de code.
+- [x] **T0** — Relire les lignes citées à la tête de la branche. Comparer avec l'Epic 72, qui touche la page.
+- [x] **T1 — Tests rouges d'abord** (commit séparé) : `contacts-create-unknown-page.test.ts`, à côté de la page ; `SupplierCreatePanel.test.ts` et `SupplierInvoiceForm.test.ts`, complétés.
+- [x] **T2 — `chercherContactCree`** dans un fichier neuf de `features/contacts/`, avec ses tests.
+- [x] **T3 — Page.** Si `seq === editSeq` et que c'est une création (`!sent`) : l'avis. Sinon, le comportement d'aujourd'hui.
+- [x] **T4 — Panneau.** Avis, *Relire*, *Retenir* (`onRetained`, et son traitement dans `SupplierInvoiceForm.svelte`), *Annuler* inactif (D12) ; l'entrée de `KNOWN_VIOLATIONS` (D13).
+- [x] **T5 — Commentaires** : doc-comment d'`isSettlementOutcomeUnknown` (un emploi de plus, et pourquoi) ; en-tête du panneau.
+- [x] **T6 — Catalogues**, `sitesTotal` recompté ; `notice-inventory.test.ts` : page 1 → 2, panneau 1 (neuf).
+- [x] **T7 — E2E** (ci-dessous). **T8 — Manuel. T9 — Recette visuelle.**
+- [ ] **T10 — Gates** (le ciblé est vert ; le complet et l'E2E complet restent à lancer par l'orchestrateur) : ciblé (`npm run check`, `lint-i18n-ownership`, vitest des contacts, des factures fournisseur et de `shared`), `textes_coherents` ; complet et E2E complet au dernier commit de code.
 
 ### Tests et mutations
 
@@ -170,3 +170,34 @@ Hors du dépôt (`kesh-gate-logs/e118/118-3/`), thème clair, base de démonstra
 - **2026-12-26** — Validation, passe 3 (Haiku, ciblée, sur `02eaebbf9..409ba8ca4`) : 0/0/2/2, remédiée en un lot (Opus 5.6). M1 bis et L2 : *Retenir* n'annonce jamais rien et, hors saisie, ne touche pas à la liste. M2 : test des deux homonymes. L1 : AC5 reformulé. Mutations : 21 → 22. Passe ciblée (Sonnet) à lancer.
 - **2026-12-26** — Validation, passe 4 (Sonnet, ciblée, sur `409ba8ca4..286bb538e`) : 0/0/0/3, corrigés en un lot, texte seul, contrôlés au `grep` (Opus 5.6) : « le plus récent » au manuel, branche défensive dite à D5, `SupplierInvoiceForm.test.ts` nommé à T1.
 - **2026-12-26 — Validation terminée, `ready-for-dev`.** Quatre passes : 0/0/1/7 (Fable, complète), 0/0/1/2 (Sonnet), 0/0/2/2 (Haiku), 0/0/0/3 (Sonnet), les trois dernières ciblées. Aucun reclassement, aucun finding réfuté. 22 mutations, 13 critères.
+
+### Dev Agent Record (2026-12-26, Opus 5.6)
+
+**Étape 0.** Chaque prémisse a été relue à `4ba9012d5` : toutes tiennent. Lu notamment : `api-client.ts` (`request` : `catch { return undefined as T; }`), `crates/kesh-api/src/routes/contacts.rs:794-805` (création, puis `count_issued_by_contact(…).await?`) et `:432` (`format!("{f} {l}")`), `SupplierCreatePanel.svelte:119-148`, la page `:643-764`. L'Epic 72 ne touche plus la page : son diff (72-6a) est déjà dans `main`. Le pays inconnu, exemple neuf du manuel, est bien refusé au panneau (`v0174-correctifs.spec.ts`, #817, rejoué).
+
+**Ce que la fiche ne disait pas : D12 ferme un chemin que deux tests gardaient.** Le relevé C2 de la 48-12b (créer le fournisseur, *Annuler* pendant l'envoi, enregistrer la facture, puis « Fournisseur créé, non sélectionné. ») n'est plus atteignable à l'écran. `supplier-invoice-duplicate.spec.ts` cliquait *Annuler* pendant l'envoi : ce passage vérifie maintenant qu'*Annuler* est inactif, puis que le fournisseur est sélectionné à la réponse. Le test Vitest jumeau reste, retitré « défense en profondeur ». La branche d'`onSupplierCreated` et sa clé de message restent ; leur commentaire le dit.
+
+**Fait.** T1 à T9. `chercherContactCree` et l'état de l'avis (`CreationInconnue` : signaler, relire, effacer) vivent dans `features/contacts/creation-inconnue.svelte.ts`.
+
+**Écarts à la fiche.**
+
+1. **L'état de l'avis est partagé** par les deux écrans, dans une classe, au lieu d'être écrit deux fois (règle DRY). Elle entre dans la liste close `CLASSES_ADMISES` d'`i18n-libelle-en-dur.test.ts`, avec sa justification.
+2. **`chercherContactCree(type, nom, filtre)`** : `nom` est un objet (`name`, `firstName`, `lastName`), pour comparer séparément le prénom et le nom d'une personne.
+3. ***Retenir* est inactif pendant un nouvel envoi**, comme *Annuler* : c'est l'autre sortie du panneau, et D12 suppose qu'il n'y en a pas pendant l'envoi.
+4. ***Relire*, sur la page, relit aussi la liste** (D10 ne le disait que de la première relecture). Il est inactif pendant une relecture, comme à la 118-1.
+5. **Fermer le formulaire fait taire une relecture en cours** : aucun toast d'échec pour un avis qui n'est plus là.
+6. **Fenêtre étroite** : la mise en page de Kesh garde une largeur minimale de 1280 px ; à 420 px, l'écran défile et l'avis ne se resserre pas (même constat qu'à la 118-1).
+
+**Mutations.** Les vingt-deux de la fiche, jouées une à une, celles qui ont un site par écran à chacun des deux : 32 jouées, 32 rouges, aucune survivante. M11 et M16 vivent dans le module partagé. Après chacune, fichier restauré et `git diff` vide.
+
+**Ce qui a tourné.** Rouge, avant le code : 35 tests rouges, et le fichier de `chercherContactCree` en échec d'import. Vert : Vitest ciblé (contacts, factures fournisseur, `lib/shared`, `components/ui`), 2255 tests dans 137 fichiers ; `npm run check`, 0 erreur ; `lint-i18n-ownership` ; `npm run build` ; `textes_coherents` 81/81. La suite Vitest entière : 11079 tests verts dans 615 fichiers, au code du dernier commit de développement (un premier passage avait 10 rouges dans trois fichiers de test : décompte `sitesTotal`, liste des classes, montage du test neuf ; corrigés).
+
+**E2E de la story**, base et port propres : sept specs (`contact-create-unknown-outcome`, `supplier-invoice-duplicate`, `contacts`, `contact-form-layout`, `contact-duplicate-probe`, `supplier-documents`, `v0174-correctifs`), 46 verts, 2 sautés (déjà sautés avant la story). Le serveur est un binaire déjà compilé du même code Rust (aucun `.rs` ne change), avec les catalogues de la branche.
+
+**Ce qui n'a pas tourné.** Ni le gate complet, ni l'E2E complet. Les PDF des manuels ne sont pas régénérés dans la branche ; le manuel utilisateur a été compilé hors du dépôt, les deux passages et le renvoi s'y lisent.
+
+**Captures** (hors du dépôt, `kesh-gate-logs/s118-3/`, page `avant-apres.html`) : avant (carnet, panneau) ; non trouvé et trouvé, aux deux écrans ; après *Retenir* ; allemand, fenêtre étroite, aux deux écrans. Regardées une à une.
+
+**Fichiers.** Neufs : `frontend/src/lib/features/contacts/creation-inconnue.svelte.ts` et `.test.ts`, `contacts-create-unknown-page.test.ts`, `frontend/tests/e2e/contact-create-unknown-outcome.spec.ts`. Modifiés : la page des contacts, `SupplierCreatePanel.svelte` et `.test.ts`, `SupplierInvoiceForm.svelte` et `.test.ts`, `unknown-outcome.ts` (commentaire), `lint-i18n-ownership.js`, `notice-inventory.test.ts`, `i18n-keys.test.ts` (`sitesTotal` 5838 → 5845), `i18n-libelle-en-dur.test.ts`, `supplier-invoice-duplicate.spec.ts`, les quatre `messages.ftl`, `carnet-d-adresses.tex` (R2019 à R2021), `factures-fournisseurs-et-paiements.tex` (R2022).
+
+- **2026-12-26 — Développement terminé, `review`** (Opus 5.6). Gate ciblé vert ; gate complet et E2E complet à lancer.
