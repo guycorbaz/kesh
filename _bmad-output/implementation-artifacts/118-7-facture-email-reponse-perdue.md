@@ -1,6 +1,6 @@
 # Story 118-7 : une réponse perdue pendant l'envoi d'une facture par e-mail se dit inconnue (#2271)
 
-Status: in-progress
+Status: review
 
 *Epic 118, story 118-7 ; issue [#2271](https://github.com/guycorbaz/kesh/issues/2271) (`bug`, **P2**, v0.31.0). **Sans migration, sans changement de l'API, sans code serveur.** Fiche rédigée le 2026-12-26 (Opus 5.6), sur le code de `main` à `d739ad788`, et sur celui des 118-1 et 118-2 (`fe1e82382`). Tout est établi par lecture ; rien n'a été rejoué.*
 
@@ -70,13 +70,13 @@ Abréviations : **page** = `frontend/src/routes/(app)/invoices/[id]/+page.svelte
 
 ## Tâches
 
-- [ ] **T0** — Partir de l'epic après la fusion des 118-1 et 118-2. Relire les lignes citées. Comparer la page avec les branches de la section *Dépendance*, et avec l'Epic 115 s'il est ouvert.
-- [ ] **T1 — Tests rouges d'abord** (commit séparé) : `invoice-send-email-unknown-page.test.ts`, à côté de la page ; patron `invoice-dialogs-reopen-page.test.ts`.
-- [ ] **T2 — Page** : état de l'avis, `emailedAt` retenu avant l'envoi, fonction commune de relecture.
-- [ ] **T3 — `SendEmailDialog.svelte`** : D8, D9.
-- [ ] **T4 — Commentaires** : garde de la page ; doc-comment d'`isSettlementOutcomeUnknown` (un emploi de plus, les deux codes retirés).
-- [ ] **T5 — Catalogue**, `sitesTotal` recompté ; `notice-inventory.test.ts` : une entrée pour la page.
-- [ ] **T6 — E2E**, dans `invoice-send-email.spec.ts`. **T7 — Manuel. T8 — Recette visuelle.**
+- [x] **T0** — Partir de l'epic après la fusion des 118-1 et 118-2. Relire les lignes citées. Comparer la page avec les branches de la section *Dépendance*, et avec l'Epic 115 s'il est ouvert.
+- [x] **T1 — Tests rouges d'abord** (commit séparé) : `invoice-send-email-unknown-page.test.ts`, à côté de la page ; patron `invoice-dialogs-reopen-page.test.ts`.
+- [x] **T2 — Page** : état de l'avis, `emailedAt` retenu avant l'envoi, fonction commune de relecture.
+- [x] **T3 — `SendEmailDialog.svelte`** : D8, D9.
+- [x] **T4 — Commentaires** : garde de la page ; doc-comment d'`isSettlementOutcomeUnknown` (un emploi de plus, les deux codes retirés).
+- [x] **T5 — Catalogue**, `sitesTotal` recompté ; `notice-inventory.test.ts` : une entrée pour la page.
+- [x] **T6 — E2E**, dans `invoice-send-email.spec.ts`. **T7 — Manuel. T8 — Recette visuelle.**
 - [ ] **T9 — Gates** : ciblé (`npm run check`, `lint-i18n-ownership`, vitest de la page, de `features/invoices` et de `shared`), `textes_coherents` ; complet et E2E complet au dernier commit de code.
 
 ### Tests et mutations
@@ -142,6 +142,26 @@ Hors du dépôt (`kesh-gate-logs/e118/118-7/`), thème clair, base de démonstra
 
 **Étape 0**, à `e28b03f21`. Les neuf prémisses tiennent. Lignes lues : page `:1215-1281` (`default: sendEmailError = err.message`), `:2486` (`if (!o && sendEmailSubmitting) return;`), `:334` (`rereadInvoiceAndReminders`, lève l'erreur de lecture) ; serveur `:904` environ (`Err(e) => return Err(e.into())` après l'envoi) ; `invoices.rs:3494` (`emailed_at = NOW(6)`) ; `api-client.ts`, fin de `request` (`catch { return undefined as T; }`). `SMTP_NOT_CONFIGURED` est un 412 et `EMAIL_SENT_INVOICE_GONE` un 409 : la règle large de D2 ne les capte pas. Branches comparées sur la page : l'Epic 72 (+11 lignes) et la TVA (`integration/tva-86-87`, 145 lignes) la touchent aussi ; pas de branche de l'Epic 115.
 
+**Fait.** T1 à T8. Page : `sendEmailUnknown` garde l'`emailedAt` d'avant l'envoi ; `rereadAfterSendEmail` relit et conclut, silencieuse à la première relecture, annoncée par *Relire*. Une relecture encore en vol ne conclut pas si un autre envoi a, entre-temps, effacé ou remplacé l'avis. `SendEmailDialog` : D8 et D9. Manuel : R2080 à R2082. Aucun fichier `.rs` (AC12).
+
+**Écarts à la fiche.**
+
+1. **Manuel** : dans la première règle, « Il s'affiche aussi quand rien n'est parti » suit directement « un avis le dit » ; à la place proposée, après l'échec d'envoi, « Il » désignait autre chose. La règle proposée est coupée en deux puces.
+2. **Captures** : dans `kesh-gate-logs/s118-7/` (consigne du développement), non `e118/118-7/`.
+3. **« Fenêtre étroite »** : sous 1280 px, la mise en page défile en largeur ; l'avis ne se resserre pas, comme à la 118-1.
+4. La fenêtre n'a pas repris le défilement interne de la 118-2 : elle fait 590 px avec un message de trois lignes, et le titre reste loin de la croix.
+
+**Mutations** : quinze, jouées en dix-huit variantes (M4 et M7 en deux, M14 aux deux blocs d'erreur) ; toutes rouges. M15 est jouée en Playwright, sur un frontend construit avec la mutation.
+
+**Ce qui a tourné.** Rouge avant le code : vitest de la page, 20 rouges sur 22 ; les 2 verts sont les refus certains qui ferment la fenêtre (AC5). Vert : la page 22/22 ; `src/lib/shared`, `components/ui`, `features/invoices` et `routes/(app)/invoices`, 2101 tests (2100 au premier passage, le compteur `sitesTotal` corrigé puis `i18n-keys` rejoué, 11/11) ; `npm run check`, 0 erreur ; `lint-i18n-ownership` ; `npm run build` ; `textes_coherents` 81/81 ; `invoice-send-email.spec.ts` 7/7 sur la base `kesh_118_7`.
+
+**Ce qui n'a pas tourné.** Ni le gate complet, ni l'E2E complet. PDF des manuels non régénérés.
+
+**Captures** (hors du dépôt, `kesh-gate-logs/s118-7/`, page `avant-apres.html`) : avant ; fenêtre avant, pendant, après un refus ; avis ; *Relire* en échec, puis réussi ; allemand.
+
+**Fichiers.** `frontend/src/routes/(app)/invoices/[id]/+page.svelte`, `invoice-send-email-unknown-page.test.ts` (neuf), `frontend/src/lib/features/invoices/SendEmailDialog.svelte`, `frontend/src/lib/shared/utils/unknown-outcome.ts` (commentaire), `frontend/src/lib/components/ui/notice-inventory.test.ts`, `frontend/src/lib/shared/i18n-keys.test.ts` (`sitesTotal` 5840 → 5843), `frontend/tests/e2e/invoice-send-email.spec.ts`, les quatre `messages.ftl`, `docs/manual/fr/chapitres/utilisateur/facturation.tex`.
+
 - **2026-12-26** — Fiche rédigée (Opus 5.6). Validation à lancer.
 - **2026-12-26** — Validation, passe 1 (Fable 5.2, complète) : 0/0/0/4, remédiée en un lot (Opus 5.6), contrôlée au `grep`. Angle mort élargi à tout envoi depuis l'ouverture de la page ; « n'a pas confirmé l'envoi » ; `data-testid` distingué de la clé ; manuel allégé, renvoi aux rappels. Q1 devient une décision. **Validation terminée, `ready-for-dev`.**
 - **2026-12-26** — Passe 2 (Sonnet, ciblée) : 0/0/0/1, corrigée au manuel proposé : l'échec d'envoi garde la fenêtre ouverte. Reste `ready-for-dev`.
+- **2026-12-26 — Développement terminé, `review`** (Opus 5.6). Gate ciblé vert ; gate complet et E2E complet à lancer.
