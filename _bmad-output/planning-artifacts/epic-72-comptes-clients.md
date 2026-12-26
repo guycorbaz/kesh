@@ -45,7 +45,7 @@ de le livrer) viendra avec les commandes, les bons de livraison, les acomptes et
 
 ### Décision complémentaire de Guy, le 2026-12-26 : l'historique commun
 
-*Écrite ici pour la fiche de la 72-2 (#2084), qui n'est pas encore rédigée. Release visée : v0.32.0 (numéro provisoire).*
+*Écrite ici pour la fiche de la 72-2 (#2084), qui n'est pas encore rédigée. Release visée : v0.33.0 (numéro provisoire ; la v0.32.0 est consacrée aux bugs, décision de Guy du 2026-12-27).*
 
 - **Un seul historique, deux entrées.** La fiche du client montre l'historique de **toutes** ses factures ; la fiche du bail
   montrera le même historique, réduit aux **loyers et aux charges** de ce bail. Un locataire peut être aussi client pour
