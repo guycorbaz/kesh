@@ -1,6 +1,6 @@
 # Story 116-6 : nom du payeur, doute et ligne en attente d'un geste
 
-Status: draft (validation ouverte : passes 1 à 3 remédiées le 2026-12-26, passe ciblée à lancer)
+Status: draft (validation ouverte : passes 1 à 4 remédiées le 2026-12-26, passe ciblée à lancer)
 
 *Écrite le 2026-12-26, sans interaction, sur `epic/80-baux-loyers` à `aa1b9b50a`. Sources : décisions du Project Lead du
 même jour, `epic-116-reglement-loyers.md`, la fiche 116-5, le code relu à cette tête. Les questions portent les numéros du
@@ -22,10 +22,9 @@ mot-clé de fermeture. Release visée : **v0.31.0** (numéro provisoire). Branch
 
 **Choix de l'orchestrateur, dit au Project Lead** :
 
-- **O1** — Un nom contenu tel quel dans l'autre reste **ferme**, même avec des mots en plus (« Peter Muster » dans « Herr Peter
-  Muster »). Sinon, Kesh compare les mots : exactement les mêmes, dans un autre ordre ou sans accents, le nom est **ferme** ; un
-  mot en plus ou en moins, il est **douteux**. Si les mêmes mots ne suffisaient pas, un locataire que sa banque écrit « Nom Prénom »
-  demanderait une confirmation chaque mois.
+- **O1** — Un nom écrit dans un autre ordre est reconnu ; un nom approchant demande une confirmation. La règle entière est à
+  l'**AC-2**, et nulle part ailleurs dans cette fiche. Sans elle, un locataire que sa banque écrit « Nom Prénom » demanderait une
+  confirmation chaque mois.
 
 ## Story
 
@@ -70,14 +69,18 @@ borne.
    partagée de `kesh-core::text` que `account_label_key` emploie aussi ; minuscules ; `ß` devient `ss`, `œ` `oe`, `æ`
    `ae` ; puis `ae`, `oe`, `ue` ramenés à `a`, `o`, `u` ; tout ce qui n'est ni lettre ni chiffre sépare. « Müller »,
    « Mueller » et « Muller » donnent le même mot.
-2. **AC-2 — Nom ferme, nom douteux** (O1). La règle actuelle, la contenance, passe d'abord et reste ferme (`1.0`, D2). Quand
-   elle échoue, `contact_score` compare les mots de l'AC-1, répétitions comprises :
-   - `1.0` si les deux noms ont **exactement les mêmes mots** : « Müller Anna » pour « Anna Müller » ;
-   - `0.5` si tous les mots de l'un figurent, en mots entiers, parmi ceux de l'autre, **deux mots communs au moins** :
-     « Müller Anna, Rossi Marc » ou « Muller Anna » pour « Anna Maria Müller » ;
-   - `0.0` sinon, et toujours si l'un des deux noms n'a aucun mot (« - »).
-
-   On lit `name` seul, qui porte déjà prénom et nom. La contenance joue aussi à l'intérieur d'un mot, comme aujourd'hui.
+2. **AC-2 — Nom ferme, nom douteux** (O1). **Seul énoncé de la règle.** `contact_score` compare le nom du payeur à `name`, qui
+   porte déjà prénom et nom, dans cet ordre :
+   1. un des deux noms est vide : `0.0`, comme aujourd'hui ;
+   2. **contenance**, règle actuelle, inchangée (D2) : après `trim` et minuscules, l'un des deux noms contient l'autre tel quel,
+      accents compris, même à l'intérieur d'un mot : `1.0`. « Peter Muster » dans « Herr Peter Muster », « Anna Rossi » dans
+      « Joanna Rossi » ;
+   3. sinon, les **mots** de l'AC-1, répétitions comprises. Si l'un des deux noms n'a aucun mot : `0.0` ;
+   4. les deux noms ont **exactement les mêmes mots** : `1.0`. « Müller Anna » ou « Muller Anna » pour « Anna Müller » ;
+   5. **tous** les mots du nom le plus court figurent, en mots entiers, dans l'autre, et il en a **deux au moins** : `0.5`,
+      douteux. « Müller Anna, Rossi Marc » pour « Anna Müller » ; « Muller Anna » pour « Anna Maria Müller » ;
+   6. sinon : `0.0`. « Muller » seul, ou « Müller Marc », pour « Anna Müller » ; « Rossi Jean Müller » pour « Anna Müller Rossi »,
+      malgré deux mots communs.
 3. **AC-3 — Même règle pour une entreprise**, forme juridique comprise : « Muller Sarl » reconnaît « Müller Sàrl », non
    « Müller SA ».
 
@@ -107,10 +110,15 @@ borne.
    dont l'état porte désormais la transaction **et** le genre du panneau), par *Choisir la facture* ou *Choisir une autre
    facture*. Un bouton radio par facture (client, numéro, date, montant dû, échéance), triées par nom, puis date, puis identifiant ; le panneau défile quand
    la liste est longue. Pour des noms identiques, le numéro de client et la localité suivent le nom, s'ils existent. Au choix
-   obligatoire, rien n'est coché ni mis en évidence ; aucune note n'est jamais affichée. Légende de groupe.
+   obligatoire, rien n'est coché ni mis en évidence ; aucune note n'est jamais affichée.
+   La facture en cours n'est cochée que si un choix existe déjà ; seule exception, le loyer proposé, au choix facultatif de la
+   116-2b. En tête, **une phrase visible**, `reconciliation-review-legend`, sert de légende au groupe et de raison au bouton
+   grisé, reliée à lui par `aria-describedby` ; pas de bulle, un bouton désactivé ne prenant pas le focus.
    **Un geste explicite** : le pied porte *Annuler*, puis *Choisir la facture* (BO1), grisé tant que rien n'est coché. Cocher ne
    choisit pas : les flèches parcourent la liste, le choix ne vaut et le panneau ne se ferme qu'au bouton. *Annuler* et Échap
-   ferment sans rien changer ; le focus entre dans le panneau à l'ouverture et revient au bouton qui l'a ouvert. Patron de
+   ferment sans rien changer ; le focus entre dans le panneau à l'ouverture et revient au bouton qui l'a ouvert ;
+   après un choix, ce bouton peut avoir disparu, et le focus va à la **ligne traitée** (`tabindex="-1"`). Le choix se modifie
+   ensuite par *Choisir une autre facture*. Patron de
    `GapTreatmentPanel.svelte`, **sauf l'ordre de ses boutons** (#2281). Un choix vaut confirmation. **Tant que le choix manque**, la ligne ne montre que la phrase et le bouton : ni première facture, ni
    score, ni écart. Ils paraissent, pour la facture choisie, une fois le choix fait.
 8. **AC-8 — `withChoice(proposal, invoiceId)`** met la facture choisie en tête : rendu, écart, frais, envoi et compte
@@ -142,6 +150,7 @@ borne.
 | `reconciliation-review-doubtful-name` | Le nom du payeur ne correspond pas exactement. Banque : { $bank }. Client : { $contact }. | Der Name des Zahlers stimmt nicht genau überein. Bank: { $bank }. Kunde: { $contact }. | Il nome di chi ha pagato non corrisponde esattamente. Banca: { $bank }. Cliente: { $contact }. | The payer’s name does not match exactly. Bank: { $bank }. Customer: { $contact }. |
 | `reconciliation-review-confirm` | C’est bien ce client | Es ist dieser Kunde | È proprio questo cliente | This is the right customer |
 | `reconciliation-review-several-customers` | Le nom du payeur correspond à plusieurs clients. Choisissez la bonne facture. | Der Name des Zahlers passt zu mehreren Kunden. Wählen Sie die richtige Rechnung. | Il nome di chi ha pagato corrisponde a più clienti. Scegliete la fattura giusta. | The payer’s name matches several customers. Choose the right invoice. |
+| `reconciliation-review-legend` | Choisissez la facture que ce paiement règle. | Wählen Sie die Rechnung, die mit dieser Zahlung beglichen wird. | Scegliete la fattura che questo pagamento salda. | Choose the invoice that this payment settles. |
 | `reconciliation-review-choose` | Choisir la facture | Rechnung wählen | Scegliere la fattura | Choose the invoice |
 | `reconciliation-review-other` | Choisir une autre facture | Andere Rechnung wählen | Scegliere un’altra fattura | Choose another invoice |
 | `reconciliation-review-missing` | Des lignes cochées attendent votre choix ou votre confirmation : répondez, ou décochez-les, avant d’accepter. | Angekreuzte Zeilen warten auf Ihre Auswahl oder Bestätigung: Antworten Sie oder entfernen Sie das Häkchen, bevor Sie annehmen. | Alcune righe selezionate attendono una scelta o una conferma: rispondete o deselezionatele, prima di accettare. | Some checked lines are waiting for your choice or confirmation: answer, or uncheck them, before accepting. |
@@ -160,7 +169,8 @@ confermare il cliente. » / « When in doubt, Kesh asks you to choose the invoic
   `mot_en_plus_ou_en_moins_douteux` (note `0.5` affirmée, dans les deux sens) ; `lettre_decomposee_equivalente` ;
   `muller_mueller_muller_equivalents` ;
   `sous_chaine_reste_ferme` ; `un_seul_mot_commun_non_reconnu` (« Müller Marc », et « Muller » seul, pour « Anna Müller ») ; `mot_partiel_non_reconnu` (« Müller Annabelle » pour « Anna Müller ») ;
-  `nom_sans_mot_jamais_reconnu` ; `contact_d_un_seul_mot_jamais_douteux` (« Muller » pour « Müller » : ferme) ; `entreprise_forme_juridique_exigee`.
+  `deux_mots_communs_sans_inclusion_non_reconnu` (« Rossi Jean Müller » pour « Anna Müller Rossi ») ;
+  `noms_sans_mot_jamais_egaux` (« - » pour « ... ») ; `contact_d_un_seul_mot_jamais_douteux` (« Muller » pour « Müller » : ferme) ; `entreprise_forme_juridique_exigee`.
 - **`kesh-api`**, unitaires de `row_review` : `nom_douteux_a_confirmer`, `nom_ferme_rien` (« Müller Anna » compris),
   `numero_ou_qrr_leve_le_doute`, `homonymes_choix`, `homonymes_fermes_choix`,
   `nom_contenu_dans_un_autre_choix` (« Martin », « Martin Dupont »), `autre_client_non_reconnu_rien`,
@@ -173,11 +183,11 @@ confermare il cliente. » / « When in doubt, Kesh asks you to choose the invoic
   `review` devenu `choose` : la ligne attend** ; **choix d'une facture non première gardé, et l'écart traité sur elle** ; choix
   perdu),
   `ReconciliationProposals.test.ts` (deux noms ; *Accepter* grisé puis actif ; lot mixte ;
-  **au clavier : deux flèches, panneau toujours ouvert, troisième facture
-  choisie au bouton ; Échap et *Annuler* ne changent rien ; focus rendu au bouton d'ouverture ; *Choisir la facture* grisé sans
-  coche** ; **avant le choix, ni facture, ni score, ni écart** ; geste gardé après rechargement ; tombé si le reste dû a changé, **avec la
+  **un clic sur un bouton radio laisse le panneau ouvert ; Échap et *Annuler* ne changent rien et rendent le focus au bouton
+  d'ouverture ; focus à la ligne après un choix ; *Choisir la facture* grisé sans coche, sa phrase visible et reliée** ; **avant le choix, ni facture, ni score, ni écart** ; geste gardé après rechargement ; tombé si le reste dû a changé, **avec la
   phrase qui le dit** ; rôle Consultation). **Playwright** :
-  `reconciliation-payer-name.spec.ts`.
+  `reconciliation-payer-name.spec.ts`, dont le **parcours au clavier** (`page.keyboard`) : deux flèches, panneau toujours ouvert,
+  troisième facture choisie au bouton. Il ne se prouve pas en Vitest : jsdom ne fait pas cocher un bouton radio par une flèche.
 - Aucun test de concurrence : les règles sont pures, l'acceptation garde ses verrous.
 
 | Mutation | Test qui rougit |
@@ -194,7 +204,7 @@ confermare il cliente. » / « When in doubt, Kesh asks you to choose the invoic
 | M10 : clé cherchée sur la première candidate seule | `row-review.test.ts`, choix d'une facture non première |
 | M11 : mêmes mots tenus pour douteux | `ordre_des_mots_indifferent` |
 | M12 : choix tombé sans le dire | `ReconciliationProposals.test.ts`, phrase du choix tombé |
-| M13 : panneau fermé dès la coche | `ReconciliationProposals.test.ts`, au clavier |
+| M13 : panneau fermé dès la coche | `reconciliation-payer-name.spec.ts`, au clavier |
 
 ## Recette visuelle
 
@@ -209,11 +219,8 @@ avec *Accepter* grisé et sa raison.
 - [ ] **T2** — Retrait des accents partagé, `name_words` et la note de contact ; commit.
 - [ ] **T3** — `row_review`, champs des candidates, guide de l'API ; commit.
 - [ ] **T4** — Écran, quatre langues, gardes d'inventaire du frontend ; commit.
-- [ ] **T5 — Manuel** (`.tex` seulement). Tous les passages de la liste close ci-dessous. Règles visibles : un nom contenu tel quel dans l'autre est
-  reconnu, même avec des mots en plus (« Peter Muster » dans « Herr Peter Muster ») ; sinon, Kesh compare les mots : exactement
-  les mêmes, dans un autre ordre ou sans accents, le nom est reconnu ; un mot en plus ou en moins, il est douteux ; un contact au
-  nom très court est reconnu dans tout nom qui le contient, même au milieu d'un mot : écrivez le prénom et le nom, et vérifiez
-  le nom affiché ; la confirmation revient à chaque paiement tant que la fiche du client n'écrit pas le nom comme la banque :
+- [ ] **T5 — Manuel** (`.tex` seulement). Tous les passages de la liste close ci-dessous. Règles visibles : **la règle du nom, texte ci-dessous,
+  écrit une seule fois**, au critère « Contact » ; les autres passages y renvoient ; la confirmation revient à chaque paiement tant que la fiche du client n'écrit pas le nom comme la banque :
   complétez-la (ce nom s'imprime sur la facture), ou demandez au client d'indiquer le numéro de la facture, qui suffit ;
   ce que la ligne demande alors ; un nom qui correspond à plusieurs clients oblige à
   choisir, même si un seul des montants est exact ; le numéro complet ou la référence QR lève le doute ; une ligne
@@ -225,6 +232,23 @@ avec *Accepter* grisé et sa raison.
 - [ ] **T6** — Mutations, recette visuelle.
 - [ ] **T7** — Gate complet, E2E complet, Dev Agent Record, push de la branche `story/…`.
 
+### Texte du manuel : la règle du nom
+
+Seul énoncé pour l'utilisateur, accordé à l'AC-2 ; il se met en forme au `.tex` sans changer de sens.
+
+> Kesh compare le nom du payeur, tel que la banque l'écrit, à celui du client, sans tenir compte des majuscules.
+>
+> - Si l'un des deux noms contient l'autre tel quel, accents compris, le client est reconnu : « Peter Muster » dans « Herr Peter
+>   Muster ».
+> - Sinon, Kesh compare les mots, sans tenir compte de leur ordre ni des accents ; « ü », « ue » et « u » se valent. Si les deux
+>   noms ont exactement les mêmes mots, le client est reconnu : « Müller Anna » pour « Anna Müller ».
+> - Si tous les mots du nom le plus court se retrouvent dans l'autre, et qu'il en compte au moins deux, le nom est douteux : Kesh
+>   montre les deux noms et vous demande de confirmer. Ainsi « Muller Anna » pour « Anna Maria Müller ».
+> - Dans les autres cas, le nom ne compte pas : « Muller » seul pour « Anna Müller ».
+>
+> Un nom court est reconnu dans tout nom qui le contient, même au milieu d'un mot : « Anna Rossi » dans « Joanna Rossi ».
+> Écrivez donc le prénom et le nom du client, et vérifiez le nom affiché avant d'accepter.
+
 ### Liste close des passages (relevée le 2026-12-26, à refaire au T0)
 
 `grep`, sans tenir compte de la casse, de « nom du client », « nom de son client », « nom de la contrepartie », « contrepartie »,
@@ -233,11 +257,11 @@ avec *Accepter* grisé et sa raison.
 
 | Document | Passage | À écrire |
 |---|---|---|
-| `reconciliation-bancaire.tex`, § des trois critères | « Contact » : « le nom de la contrepartie contient celui du client […], ou l'inverse » | **la règle, une fois** ; les autres y renvoient |
+| `reconciliation-bancaire.tex`, § des trois critères | « Contact » : « le nom de la contrepartie contient celui du client […], ou l'inverse » | **le texte ci-dessus, une fois** ; les autres y renvoient |
 | idem, § « À score égal » | « Kesh applique la règle d'imputation de la loi » | sauf entre deux clients reconnus : Kesh demande |
 | idem | « Entre deux clients que rien ne distingue, cet ordre n'est qu'un choix par défaut » | reste vrai si aucun nom n'est reconnu |
 | idem, § de la liste | « la candidate affichée est la première que propose Kesh » | sauf quand un choix est attendu ; section neuve pour la ligne en attente |
-| `faq-et-depannage-utilisateur.tex` | « Le score de la facture est nul » | le nom n'a pas les mêmes mots |
+| `faq-et-depannage-utilisateur.tex` | « Le score de la facture est nul » | le nom n'est pas reconnu : renvoi à la règle |
 | `docs/api-external.md`, acceptation d'une proposition | « L'écran affiche et accepte `candidates[0]` » | sauf quand `review` est posé |
 | idem | `contactScore > 0` : « contrepartie liée au nom du client » | `0.5` : nom douteux ; ⚠️ |
 
@@ -257,7 +281,9 @@ client » ; les règles d'affectation, dont *Contrepartie contient* ; la notatio
   entre factures ordinaires, un fragment de numéro (0,20) passe encore devant un nom ferme (0,10), sans question ; un homonyme **sans** facture candidate ne se
   signale pas ; des mots en plus peuvent venir d'un autre membre de la famille, d'où la confirmation ;
   les lettres `ø`, `đ`, `ł` et `ı` ne se ramènent pas à `o`, `d`, `l` et `i`, et « S.A. » ne vaut pas « SA » : ces noms, écrits dans
-  un autre ordre, ne sont pas reconnus, comme aujourd'hui.
+  un autre ordre, ne sont pas reconnus, comme aujourd'hui ;
+  un nom réduit à un signe (« - ») est contenu dans tout nom qui porte ce signe, « Jean-Pierre Dupont » par exemple, et vaut `1.0` :
+  c'est la contenance actuelle, que cette story ne change pas.
 - **#76** (KF-026, une seule candidate à l'écran) : la liste y répond pour les factures client, dans le doute seulement ; l'issue
   reste ouverte.
 - **Un effet à connaître** : une facture au montant exact demande une confirmation si le nom est douteux, et n'en
@@ -275,9 +301,8 @@ Aucune qui bloque. O1 est un choix de l'orchestrateur, dit au Project Lead. **Q6
 
 - ⚠️ API : dans une proposition de rapprochement, `contactScore` d'une facture client peut valoir `0.5`, pour un nom douteux ; il
   ne valait que `0` ou `1`. Un client qui accepte `candidates[0]` ne doit pas le faire quand `review` est posé.
-- Le rapprochement reconnaît le nom du payeur dans un autre ordre, sans accents, ou avec « ue » pour « ü ». Un nom contenu tel
-  quel dans l'autre reste reconnu. Sinon, si un mot est en plus ou en moins, Kesh montre les deux noms et demande une confirmation ; si le nom correspond à plusieurs clients, il demande de
-  choisir.
+- Le rapprochement reconnaît le nom du payeur écrit dans un autre ordre ou sans accents ; un nom approchant demande une
+  confirmation, et un nom qui correspond à plusieurs clients, un choix. La règle entière est au manuel de l'utilisateur.
 - API : `review` dans une proposition de rapprochement ; `dueDate`,
   `contactId`, `clientNumber` et `contactCity` dans les candidates.
 
@@ -310,6 +335,15 @@ Aucune qui bloque. O1 est un choix de l'orchestrateur, dit au Project Lead. **Q6
   vaut pas choix (L4) ; liste close des passages (L5) ; genre du panneau dans l'état (L6). **Signal de recyclage déclaré au
   Project Lead** : de 0 MEDIUM à la passe 2 à 2 MEDIUM ; M2 naît du correctif L4 de la passe 2, M1 du contenu neuf O1. Pas de
   découpage : la variante simple, un geste explicite au lieu d'une fermeture automatique, est retenue. Après la passe : 10 critères, 8 tâches (T0 à T7), 13 mutations.
+- 2026-12-26 — **Validation, passe 4** (ciblée sur `e1010516d` et `1d9cd7ae0`, contexte frais, Sonnet ; rapport hors dépôt,
+  `kesh-gate-logs/e116/validation-116-6-2b-p4-ciblee.md`). CRITICAL 0, HIGH 0, MEDIUM 3, LOW 2, prémisses
+  relues au code, tous corrigés. **MEDIUM** : M1, la borne des deux mots communs manquait à cinq résumés de la règle ; **la cause
+  est supprimée** : la règle ne s'énonce plus en entier qu'à l'AC-2, et au texte du manuel pour l'utilisateur, tous deux relus
+  contre `matching.rs` et les cas de test ; O1, les notes de version et l'epic la résument et renvoient. M2, phrase visible en
+  tête de la liste, légende et raison du bouton grisé. M3, parcours au clavier et M13 à Playwright. **LOW** : noms sans mot,
+  contenance laissée telle quelle (L1) ; focus à la ligne, facture cochée seulement si un choix existe (L2). **Recyclage déclaré
+  de nouveau** : M1 revient pour la troisième fois sur le même énoncé ; M2 et M3 naissent du correctif M2 de la passe 3. Après la
+  passe : 10 critères, 8 tâches (T0 à T7), 13 mutations.
 
 ## Dev Agent Record
 
