@@ -29,7 +29,7 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
-use chrono::{NaiveDate, TimeDelta};
+use chrono::{DateTime, NaiveDate, NaiveDateTime, TimeDelta, Utc};
 use kesh_api::auth::password::hash_password;
 use kesh_api::config::Config;
 use kesh_api::mail::{Mailer, MockMailer};
@@ -99,6 +99,18 @@ async fn spawn_app_avec_mailer(
     smtp_ready: bool,
     send_email_max: u32,
 ) -> TestApp {
+    spawn_app_a(pool, mailer, smtp_ready, send_email_max, None).await
+}
+
+/// Comme [`spawn_app_avec_mailer`], l'horloge de l'état arrêtée sur `instant` si présent
+/// (Story 118-5, #2052).
+async fn spawn_app_a(
+    pool: MySqlPool,
+    mailer: Arc<dyn kesh_api::mail::Mailer>,
+    smtp_ready: bool,
+    send_email_max: u32,
+    instant: Option<DateTime<Utc>>,
+) -> TestApp {
     let config = test_config();
     let rate_limiter = RateLimiter::new(&config);
     let i18n = Arc::new(
@@ -140,6 +152,10 @@ async fn spawn_app_avec_mailer(
         provider_downloads: Default::default(),
     };
 
+    let state = match instant {
+        Some(i) => common::horloge::avec_horloge(state, i),
+        None => state,
+    };
     let app = build_router(state, "nonexistent-static-dir".to_string());
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr: SocketAddr = listener.local_addr().unwrap();
@@ -1390,6 +1406,34 @@ async fn send_reminder_happy_path(pool: MySqlPool) {
     .await
     .unwrap();
     assert_eq!(n, 1);
+}
+
+/// Story 118-5 (#2052) — l'instant d'un rappel envoyé par e-mail est celui de l'horloge de
+/// l'application, non l'heure réelle.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn send_reminder_is_dated_by_the_app_clock(pool: MySqlPool) {
+    let instant: DateTime<Utc> = "2026-03-10T23:30:00Z".parse().unwrap();
+    let (_admin_id, company_id, invoice_id) = seed_sendable(&pool).await;
+    seed_dunning(&pool, company_id).await;
+    let mailer = Arc::new(MockMailer::new());
+    let app = spawn_app_a(pool.clone(), mailer, true, 20, Some(instant)).await;
+    let token = login(&app, "admin", TEST_ADMIN_PASSWORD).await;
+
+    let (s, r) = post_send(
+        &app,
+        &token,
+        invoice_id,
+        json!({ "levelNumber": 1, "subject": "R", "body": "B" }),
+    )
+    .await;
+    assert_eq!(s, 201, "{r}");
+    let sent_at: NaiveDateTime =
+        sqlx::query_scalar("SELECT sent_at FROM invoice_reminders WHERE invoice_id = ?")
+            .bind(invoice_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(sent_at, instant.naive_utc());
 }
 
 /// Gardes unitaire : facture suspendue → 422 DUNNING_PAUSED, AUCUN e-mail parti (C1).
@@ -3396,8 +3440,8 @@ async fn s671_a_reissue_at_lower_fees_replaces_the_level(pool: MySqlPool) {
     assert_eq!(unpaid_of(&pool, company_id, invoice_id).await, dec!(50.00));
 }
 
-/// Pose un rappel par le dépôt, `sent_at` fixé (la route e-mail pose l'instant
-/// courant, qu'un test ne fixe pas).
+/// Pose un rappel par le dépôt, `sent_at` fixé (la route e-mail pose l'instant de
+/// l'horloge de l'application, commun à tout le test).
 async fn reminder_at(
     pool: &MySqlPool,
     company_id: i64,

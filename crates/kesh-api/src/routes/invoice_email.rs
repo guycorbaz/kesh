@@ -722,7 +722,7 @@ async fn record_reminder_email(
     )
     .await?;
     // L'instant de l'envoi, lu APRÈS le verrou (invariant de la D29 ci-dessus).
-    let sent_at = chrono::Utc::now().naive_utc();
+    let sent_at = state.horloge.maintenant().naive_utc();
     let created = invoice_reminders::insert_after_invoice_lock_in_tx(
         &mut tx,
         &NewInvoiceReminder {
