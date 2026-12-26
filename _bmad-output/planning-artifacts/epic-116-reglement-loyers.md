@@ -27,10 +27,14 @@ Décisions du Project Lead des 25 et 26 décembre 2026, reprises de l'epic 80.
 - **Loyers à égalité du même bail** : pas de choix obligatoire, le plus ancien est proposé (art. 87 CO). Mais la ligne dit
   clairement quel mois sera réglé, lesquels resteront dus, et permet d'en choisir un autre, puisque le débiteur peut
   désigner la dette qu'il paie (art. 86 CO). Vaut aussi pour un locataire reconnu.
-- **L'ordre d'imputation** reste seul juge entre factures ordinaires, homonymes à part.
+- **L'ordre d'imputation** reste seul juge entre factures ordinaires, homonymes et noms proches à part.
 - **Le numéro complet d'une facture client dans la communication du virement** la désigne (116-5).
 - **Le nom du payeur** se compare mot à mot, sans ordre ni accents. Reconnu par cette seule voie, il est **douteux** : la
-  ligne montre les deux noms et attend une confirmation. Deux contacts aux mêmes mots : toujours un choix (116-5).
+  ligne montre les deux noms et attend une confirmation. Un nom qui correspond à plusieurs clients
+  (homonymes, « Martin » et « Martin Dupont ») : toujours un choix (116-6).
+- **Un fragment de numéro dans la référence** ne vaut plus la note pleine, pour aucune facture client (116-5).
+- **La borne de 30 jours après l'échéance est levée pour les loyers** : un loyer reste proposé tant qu'il n'est pas soldé
+  (116-2b).
 - **Pas de régularisation automatique** d'un loyer payé d'avance à cheval sur deux exercices : une explication au manuel.
 - **Un ou plusieurs locataires par bail.** On ne change pas le locataire d'un bail. La facture garde un seul
   destinataire ; une seule créance, jamais répartie.
@@ -54,21 +58,22 @@ Un locataire a quatre mois de retard. Il paie désormais, chaque mois, le loyer 
 | **116-1** règlement anticipé | un loyer validé admet un règlement daté jusqu'à un mois avant sa facture, sur les quatre chemins : proposition, acceptation, règlement groupé, fiche de la facture | `kesh-db`, `kesh-api`, `kesh-i18n`, `frontend/…/invoices`, `frontend/…/reconciliation` | **oui** : `CHECK` remplacé |
 | **116-2a** loyer payé en moins | le loyer d'un payeur reconnu est proposé même payé en moins, en paiement partiel ; la perte quitte la proposition par défaut ; locataire et période affichés | `kesh-db`, `kesh-api`, `kesh-i18n`, `frontend/…/reconciliation` | non |
 | **116-2b** loyers ambigus | payeur non reconnu et loyer disputé : choix obligatoire ; mois réglé et mois restant dus affichés, choix facultatif ; deux virements pour un même loyer | `kesh-db`, `kesh-api`, `kesh-i18n`, `frontend/…/reconciliation` | non |
-| **116-5** numéro et nom du payeur | numéro complet lu dans la communication, affichée ; nom comparé mot à mot ; ligne en attente d'un choix ou d'une confirmation | `kesh-reconciliation`, `kesh-api`, `kesh-i18n`, `frontend/…/reconciliation` | non |
+| **116-5** numéro dans la communication | numéro complet lu dans la communication, affichée ; fin du fragment dans la référence | `kesh-reconciliation`, `kesh-api`, `kesh-i18n`, `frontend/…/reconciliation` | non |
+| **116-6** nom du payeur | nom comparé mot à mot ; ligne en attente d'un choix ou d'une confirmation | `kesh-reconciliation`, `kesh-api`, `kesh-i18n`, `frontend/…/reconciliation` | non |
 | **116-3** personnes du bail | cotitulaires, conjoint, garant, occupant ; logement de la famille, solidarité | `kesh-db`, `kesh-api`, `kesh-i18n`, `frontend/…/leases` | **oui** : `lease_parties`, deux colonnes de `leases` |
 | **116-4** solde | dette des stories de l'epic ; plafond proposé : quatre issues, à fixer au lancement. Pas de fiche | selon la dette | non |
 
 **La 116-2 est coupée en deux.** Les deux sujets n'ont ni le même serveur ni le même écran : le premier change la
 requête des candidates et le traitement de l'écart, le second ajoute un signal et un choix dans la ligne. Ensemble, ils
 faisaient deux règles neuves dans `ReconciliationProposals.svelte`, avec deux raisons de griser *Accepter*. Avec la 116-5,
-décidée le 26 décembre, l'epic a **six stories**, solde comprise. Deux coupes sont proposées, aucune n'est faite (Q8, Q11).
+décidée le 26 décembre et coupée le même jour en 116-5 et 116-6, l'epic a **sept stories**, solde comprise. La 116-2b reste
+entière.
 
 **Un seul mécanisme de ligne en attente.** L'écart à traiter, le choix d'une facture et la confirmation d'un nom douteux
-passent par le même contrôle à l'écran, que la 116-5 livre ; les 116-2a et 116-2b n'en créent pas d'autre.
+passent par le même contrôle à l'écran, que la 116-6 livre ; les 116-2a et 116-2b n'en créent pas d'autre.
 
-**Ordre.** 116-1 et 116-5 d'abord, en parallèle si l'on veut : leurs fichiers se recoupent peu. Puis 116-2a, puis 116-2b,
-qui réemploient l'identité du payeur et la ligne en attente. La 116-3 avance en parallèle dès que la 80-4c est fusionnée.
-La 116-4 en dernier.
+**Ordre.** 116-1 et 116-5 d'abord, en parallèle si l'on veut : leurs fichiers se recoupent peu. Puis 116-6, 116-2a et
+116-2b, l'une après l'autre. La 116-3 avance en parallèle dès que la 80-4c est fusionnée. La 116-4 en dernier.
 
 ## Ce que le code impose, et que l'epic 80 ne disait pas
 
@@ -80,7 +85,7 @@ La 116-4 en dernier.
 2. **Le dialogue de règlement de la fiche de facture refuse toute date antérieure à la facture**, plus strictement que le
    serveur. Sans lui, un loyer payé d'avance sous un nom inconnu et incomplet n'a pas de chemin. La 116-1 touche donc
    `frontend/…/invoices`, soit cinq modules.
-3. **`kesh-reconciliation` ne change que pour la 116-5.** Les règles de choix se lisent sur les sous-notes, dans
+3. **`kesh-reconciliation` ne change que pour les 116-5 et 116-6.** Les règles de choix se lisent sur les sous-notes, dans
    `kesh-api`. Mais la note de référence donne aujourd'hui son plein à un **fragment** : une référence bancaire « 2026 »
    désigne toutes les factures de l'année. Tant que la 116-5 ne l'a pas corrigé, elle passe pour une identité (Q10).
 4. **La borne d'ancienneté cache les vieux loyers.** Une facture échue depuis plus de 30 jours, sans rappel récent, n'est
@@ -88,24 +93,26 @@ La 116-4 en dernier.
    borne pour les loyers (Q9). Par ailleurs, si le loyer du nouveau locataire n'est pas encore validé,
    l'impayé de l'ancien reste **seul** candidat, sans ambiguïté à signaler : l'affichage du locataire et de la période
    (116-2a) et une consigne du manuel (« validez les loyers du mois avant de rapprocher ») couvrent ce cas.
-5. **La branche des Epics 86 et 87 écrit un transfert de TVA à la date du règlement** (relu à `0eb6caf20`,
-   `repositories/vat_transfert.rs`). Voir « Questions au contributeur ».
+5. **Les Epics 86 et 87 écrivent un transfert de TVA à la date du règlement** (relu à `0eb6caf20`,
+   `repositories/vat_transfert.rs`). Voir « Questions au contributeur ». Ils partent avant, dans la 0.30.0 : leur code sera
+   dans `main` **avant le développement de la 116-1**, qui se développe et s'éprouve donc dessus.
 
 ## Modules et fichiers touchés
 
 | Story | Fichiers principaux |
 |---|---|
 | 116-1 | migration neuve et ses suites ; `kesh-db/src/repositories/{reconciliation,reconciliation_group_candidates,invoice_settlements_write,grouped_settlements,invoices}.rs` ; `kesh-api/src/routes/{reconciliation,reconciliation_group,invoices}.rs`, `errors.rs` ; `SettleInvoiceDialog.svelte` et ses deux pages ; `failed-proposal-label.ts` ; `docs/api-external.md` ; manuel |
-| 116-2a | `kesh-db/src/repositories/{reconciliation,reconciliation_group_candidates}.rs` ; `kesh-api/src/routes/{reconciliation,reconciliation_group}.rs` ; `group-settlement.ts`, `proposal-gap.ts`, `GroupSettlementModal.svelte`, `ReconciliationProposals.svelte` ; manuel |
+| 116-2a | `kesh-db/src/repositories/{reconciliation,reconciliation_group_candidates}.rs` ; `kesh-api/src/routes/{reconciliation,reconciliation_group}.rs` ; `group-settlement.ts`, `proposal-gap.ts`, `GapTreatmentPanel.svelte`, `GroupSettlementModal.svelte`, `ReconciliationProposals.svelte` ; manuel |
 | 116-2b | `kesh-db/src/repositories/reconciliation.rs` ; `kesh-api/src/routes/reconciliation.rs` ; `ReconciliationProposals.svelte`, un fichier de règle neuf ; manuel |
-| 116-5 | `kesh-reconciliation/src/matching.rs` ; `kesh-api/src/routes/reconciliation.rs` ; `ReconciliationProposals.svelte`, un fichier de règle neuf ; manuel |
+| 116-5 | `kesh-reconciliation/src/matching.rs` ; `kesh-api/src/routes/reconciliation.rs` (un champ) ; `ReconciliationProposals.svelte` ; manuel |
+| 116-6 | `kesh-reconciliation/src/matching.rs` ; `kesh-api/src/routes/reconciliation.rs` ; `ReconciliationProposals.svelte`, un fichier de règle neuf ; manuel |
 | 116-3 | migration neuve et ses suites ; `kesh-db` (`entities/lease.rs`, `repositories/leases.rs`, `backup.rs`) ; `kesh-api` (`routes/leases.rs`, `exports/`, `errors.rs`) ; `frontend/src/lib/features/leases/` ; manuel |
 
 **Recoupements.**
 
 - **Epics 86 et 87** : `invoice_settlements_write.rs`, `grouped_settlements.rs`, `routes/reconciliation.rs` et
-  `routes/reconciliation_group.rs` y changent beaucoup. Les conflits se résolvent à l'intégration, en gardant les deux
-  intentions ; à annoncer au contributeur avant la 116-1.
+  `routes/reconciliation_group.rs` y changent beaucoup. Il n'y a plus de fusion croisée à craindre : la branche des baux
+  reprend `main` après la 0.30.0, avant la 116-1, et les sites cités par les fiches se **relisent** à ce moment.
 - **Epic 80** : `leases.rs`, `LeaseForm.svelte`, `factures-recurrentes.tex`. L'Epic 116 part de sa branche et la reprend.
 - **Compteurs** : tables de la sauvegarde et de l'export, `docs/migrations-idempotence-audit.md`, `sitesTotal` de
   `i18n-keys.test.ts` : recomptés après chaque fusion.
@@ -118,18 +125,21 @@ Deux, **non breaking** ; `kesh_version_min_required` ne change pas.
   `invoices.lease_kind` : elle doit passer **après** `invoice_lease_link` (80-5a).
 - `<horodatage>_lease_parties.sql` (116-3) : une table, deux colonnes.
 
-Horodatages fixés à la première tâche de chaque story, postérieurs à toute migration de `main` et des branches ouvertes.
+Horodatages fixés à la première tâche de chaque story, postérieurs à toute migration de `main` et des branches ouvertes ; les
+totaux se recomptent après la reprise de la 0.30.0, dont les migrations passent avant.
 La release fait monter `b` ; la sauvegarde complète d'avant la mise à jour est obligatoire, comme pour l'Epic 80.
 
 ## Release visée
 
-**0.30.0**, numéro provisoire jusqu'au tag, estimée entre le 15 et le 18 janvier 2027, commune avec les Epics 70, 80, 86
-et 87. La coupure se fixe quand les Epics 80 et 116 sont prêts.
+**0.31.0**, numéro provisoire jusqu'au tag, avec l'Epic 80 et l'Epic 70. La 0.30.0 devient une release de TVA seule (Epics 86
+et 87), vers le 10 janvier 2027 (décision du Project Lead du 2026-12-26). La coupure de la 0.31.0 se fixe quand les Epics 80
+et 116 sont prêts.
 
 ## Dépendances
 
-- **Dépend de** : 80-5a (genre de facture et période) pour les 116-1, 116-2a et 116-2b ; rien pour la 116-5 ; 80-4b et 80-4c pour la 116-3 ;
-  réponse du contributeur de la TVA pour lever le repli de la 116-1, sans la bloquer.
+- **Dépend de** : 0.30.0 publiée et reprise, pour la 116-1 ; 80-5a (genre de facture et période) pour les 116-1, 116-2a et
+  116-2b ; 80-4b et 80-4c pour la 116-3 ; 116-5 pour la 116-6 ; 116-6 pour les 116-2a et 116-2b ; réponse du contributeur de
+  la TVA pour lever le repli de la 116-1, sans la bloquer.
 - **Bloque** : l'Epic 117 (changement de locataire assisté, qui lit les personnes du bail).
 
 ## Questions au contributeur de la TVA
@@ -162,6 +172,10 @@ Les fiches emploient ces numéros.
 | Q3 (116-2b) | Un seul loyer à égalité avec une facture ordinaire ? | **Choix obligatoire** : un paiement de facture ordinaire porte en général son numéro ; sans numéro, ce peut être le loyer. |
 | Q4 (116-2b) | Loyers à égalité du même bail ? | **Pas de choix obligatoire**, le plus ancien proposé, avec l'affichage clair des mois. |
 | Q5 (116-3) | Plusieurs noms sur la facture ? | **Non**, un seul. |
+| Q8 (116-2b) | Couper la 116-2b ? | **Non.** |
+| Q9 (116-2b) | Lever, pour les loyers, la borne de 30 jours après l'échéance ? | **Oui**, sans limite d'ancienneté. |
+| Q10 (116-5) | Un fragment de numéro dans la référence ne vaut plus que la demi-note ? | **Oui**, pour toutes les factures client. |
+| Q11 (116-5) | Couper la 116-5 ? | **Oui** : 116-5 (numéro) et 116-6 (nom, doute, ligne en attente). |
 
 ### Ouvertes
 
@@ -169,10 +183,6 @@ Les fiches emploient ces numéros.
 |---|---|---|
 | Q6 (116-3) | Le nom d'un cotitulaire ou du conjoint doit-il faire reconnaître le payeur ? | **Oui, à l'Epic 117**, par une issue à part. |
 | Q7 (116-4) | Plafond de la story de solde ? | **Quatre issues.** |
-| Q8 (116-2b) | Couper la 116-2b : choix obligatoire d'un côté, mois réglé et restant dus de l'autre ? | **Non**, si la 116-5 livre la ligne en attente. |
-| Q9 (116-2b) | Lever, pour les loyers, la borne de 30 jours après l'échéance ? | **Oui** : sans cela, le plus ancien loyer d'un long retard n'est pas proposé. |
-| Q10 (116-5) | Un fragment de numéro dans la **référence** ne vaut plus que la demi-note ? | **Oui** : sinon une référence bancaire courte passe pour l'identité du payeur. |
-| Q11 (116-5) | Couper la 116-5 : le numéro d'un côté, le nom et la ligne en attente de l'autre (116-6) ? | **Oui**, avant la validation. |
 
 ## Risques
 
@@ -180,12 +190,12 @@ Les fiches emploient ces numéros.
 |---|---|---|
 | Un paiement s'impute au loyer d'un autre locataire. | Livres justes au total, mais faux client relancé. | 116-2a (nom et période visibles) et 116-2b (choix obligatoire). |
 | Un paiement règle un autre mois que celui que le locataire a désigné. | Conséquences légales possibles : mise en demeure, congé. | 116-2b : mois réglé, mois restant dus et choix sur la ligne ; communication affichée (116-5). |
-| Un numéro ou un nom reconnu à tort. | Mauvaise facture en tête. | Numéro complet, bordé, avec une lettre ; nom douteux à confirmer (116-5). |
+| Un numéro ou un nom reconnu à tort. | Mauvaise facture en tête. | Numéro complet, bordé, avec une lettre hors de la référence (116-5) ; nom douteux à confirmer (116-6). |
 | Un `CHECK` MariaDB laisse passer une condition **inconnue** (`NULL`). | La contrainte ne protégerait plus aucune facture ordinaire. | Comparaison `<=>`, et test direct en base (116-1, AC-1). |
 | La borne d'un mois s'écrit en SQL et en Rust. | Une facture proposée puis refusée. | Une seule expression, `date − 1 mois ≤ paiement` ; test d'accord aux fins de mois. |
 | Une proposition de loyer partiel pour un virement sans rapport. | Un paiement de charges imputé au loyer. | Rien ne s'accepte sans clic ; la ligne dit le montant qui restera dû ; manuel. |
 | La réponse sur la TVA tarde. | Aucun loyer imposable payé d'avance. | Repli écrit ; aucun autre loyer touché. |
-| Fusion avec les Epics 86 et 87. | Deux règles dans les mêmes fonctions de règlement. | Test d'intégration propre : loyer anticipé en contre-prestations reçues. |
+| Transfert de TVA des Epics 86 et 87 sous un règlement anticipé. | Transfert daté avant la vente. | Code présent dès le départ : test d'un loyer exonéré codé, payé d'avance, en contre-prestations reçues, dans la 116-1 même. |
 
 ## Renvoyé à l'Epic 117
 
