@@ -152,7 +152,10 @@ Hors du dépôt (`kesh-gate-logs/e118/118-3/`), thème clair, base de démonstra
 
 ## Angles morts assumés
 
-- **Page : formulaire fermé pendant l'attente** : pas d'avis, le toast d'erreur d'aujourd'hui.
+- **Formulaire fermé, remplacé par un autre, ou page quittée pendant l'attente** : pas d'avis ni de recherche, mais un message qui nomme le contact et renvoie au carnet (revue P1).
+- ***Relire* qui ne trouve toujours rien** : le bouton se grise le temps de la lecture, et l'avis reste le même. Aucun texte existant ne dit « toujours rien » sans prêter à confusion (« Aucun contact » se lirait « rien n'a été créé »).
+- **Durée d'une relecture** : elle part une seule fois, sans rejeu ; un serveur muet la retient 30 secondes au plus.
+- **Modification refusée pour conflit de version alors que le formulaire a changé** : rien ne l'annonce, comme avant la story (`resolveEditConflict`, Story 99-1). Rouvrir le même contact pendant l'envoi entre désormais dans ce cas.
 - **Plus de vingt contacts créés entre-temps**, par un import ou l'API : la recherche peut manquer le contact. À la même seconde de création, l'ordre des vingt n'est pas fixé.
 - **Réponse commencée puis figée** : le délai de 30 secondes ne couvre que l'attente de l'en-tête. Si le corps ne vient jamais, *Créer* et *Annuler* restent inactifs au panneau ; seul un rechargement en sort, et la saisie de la facture est perdue.
 - **Un client de l'API** qui rejoue une création crée un second contact. Aucune clé d'idempotence ici.
@@ -201,3 +204,10 @@ Hors du dépôt (`kesh-gate-logs/e118/118-3/`), thème clair, base de démonstra
 **Fichiers.** Neufs : `frontend/src/lib/features/contacts/creation-inconnue.svelte.ts` et `.test.ts`, `contacts-create-unknown-page.test.ts`, `frontend/tests/e2e/contact-create-unknown-outcome.spec.ts`. Modifiés : la page des contacts, `SupplierCreatePanel.svelte` et `.test.ts`, `SupplierInvoiceForm.svelte` et `.test.ts`, `unknown-outcome.ts` (commentaire), `lint-i18n-ownership.js`, `notice-inventory.test.ts`, `i18n-keys.test.ts` (`sitesTotal` 5838 → 5845), `i18n-libelle-en-dur.test.ts`, `supplier-invoice-duplicate.spec.ts`, les quatre `messages.ftl`, `carnet-d-adresses.tex` (R2019 à R2021), `factures-fournisseurs-et-paiements.tex` (R2022).
 
 - **2026-12-26 — Développement terminé, `review`** (Opus 5.6). Gate ciblé vert ; gate complet et E2E complet à lancer.
+
+- **2026-12-26 — Revue de code P1** (Sonnet 5.6, complète) : 0 CRITICAL / 0 HIGH / 1 MEDIUM / 4 LOW. **Remédiation** (Opus 5.6) :
+  - **M1**, prémisse lue au code : `openCreate` et `openEdit` posent `formOpen = true` sur `true`, l'effet ne repart pas. Une seule fonction, `changerDeFormulaire`, est appelée par l'effet, par les deux ouvertures et au départ de la page. La réussite d'une création en vol ne ferme plus le formulaire ouvert depuis : défaut antérieur à la story, corrigé du même geste.
+  - **Message hors formulaire** : clé neuve `common-contact-create-unknown-elsewhere`, quatre langues. Les textes existants ne convenaient pas : l'un renvoie à *Relire*, absent de l'écran, l'autre suppose le contact trouvé, et les messages du client HTTP invitent à réessayer. Message durable (`notifyError`), `sitesTotal` 5845 → 5846.
+  - **Panneau du fournisseur** : pas de second formulaire possible (recréé à chaque ouverture, *Annuler* inactif pendant l'envoi). Restait la page quittée pendant l'envoi, muette : même message.
+  - **L1** : trois règles au manuel (archivés, fournisseurs seulement, durée de l'avis), et le message hors formulaire. **L2** : `listContacts` accepte `CallOptions` ; la relecture part avec `retry: false`. *Relire* sans résultat : angle mort. **L3** : jeton périmé au départ de la page. **L4** : deux tests du jeton.
+  - **Contrôles** : tests rouges d'abord (10 rouges) ; `test:unit` entier 11090 verts, 615 fichiers ; `check`, `lint-i18n-ownership` verts ; `textes_coherents` 81/81 ; les sept specs E2E, 47 verts, 2 sautés (un test neuf : l'avis ne suit pas sur la fiche d'un autre contact) ; 21 mutations (14 du correctif, 7 rejouées de la fiche), 21 rouges, code restauré. Gate complet et E2E complet non lancés. Pas de capture neuve : aucun état visible n'est ajouté, sauf un message durable du modèle existant.

@@ -86,8 +86,10 @@ test('carnet : l’avis ne suit pas sur le formulaire d’un autre contact', asy
 	await page.getByTestId('contact-form-submit').click();
 	await expect(page.getByTestId('contact-create-unknown')).toContainText(nom);
 	// Le geste naturel : ouvrir la fiche du contact, dans la liste relue sous le formulaire.
-	await page.locator('tr', { hasText: nom }).getByRole('button', { name: 'Modifier' }).click();
-	await expect(page.getByTestId('contact-form-submit')).toHaveText(/Enregistrer/);
+	// Le courriel saisi après l'envoi prouve que le formulaire a changé : la fiche n'en porte pas.
+	await page.locator('#form-email').fill('apres@exemple.example');
+	await page.locator('tr', { hasText: nom }).getByTestId('contact-edit').click();
+	await expect(page.locator('#form-email')).toHaveValue('');
 	await expect(page.locator('#form-name')).toHaveValue(nom);
 	await expect(page.getByTestId('contact-create-unknown')).toHaveCount(0);
 });
