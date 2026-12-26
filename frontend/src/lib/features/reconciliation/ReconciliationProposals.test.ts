@@ -4167,6 +4167,28 @@ describe('ReconciliationProposals — la ligne en attente d’un geste (Story 11
 		expect(rangee(view, 2).queryByTestId('proposal-review-lost')).toBeNull();
 	});
 
+	it('réponse tombée : la case de la ligne la désigne, jusqu’au geste qui lève la phrase', async () => {
+		const view = await repondrePuisRelire([ligne(1, null, []), ligne(2, null, [[22, 'Anna Müller']])]);
+		for (const tx of [1, 2]) {
+			const caseLigne = rangee(view, tx).getByTestId('tx-checkbox');
+			expect(decrit(caseLigne), `${tx}`).toEqual([texte(rangee(view, tx).getByTestId('proposal-review-lost'))]);
+			await cocher(view, tx);
+			expect(caseLigne.getAttribute('aria-describedby'), `${tx}`).toBeNull();
+		}
+	});
+
+	it('homonymes : la ligne dit lequel est retenu, comme la liste', async () => {
+		const p = homonymes();
+		p.candidates[0].clientNumber = 'C-7';
+		p.candidates[0].contactCity = 'Lausanne';
+		p.candidates[1].contactCity = 'Vevey';
+		const view = await monter([p]);
+		await choisir(view, 1, 'proposal-review-choose', 22);
+		expect(texte(rangee(view, 1).getByTestId('candidate-top-1'))).toContain('Marc Rossi (Vevey) — F-22');
+		await choisir(view, 1, 'proposal-review-other', 21);
+		expect(texte(rangee(view, 1).getByTestId('candidate-top-1'))).toContain('Marc Rossi (C-7, Lausanne) — F-21');
+	});
+
 	it('la phrase tient à la coche tant que la ligne attend une réponse', async () => {
 		const view = await repondrePuisRelire([
 			ligne(1, CHOOSE, [[21, 'Marc Rossi'], [23, 'Marc Rossini']]),

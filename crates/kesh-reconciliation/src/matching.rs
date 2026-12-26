@@ -1555,6 +1555,28 @@ mod tests {
         }
     }
 
+    /// AC-1 — un point ne prolonge le numéro que devant un chiffre : une
+    /// abréviation ou une phrase collée le laisse reconnaître. Les autres
+    /// séparateurs prolongent devant une lettre comme devant un chiffre.
+    #[test]
+    fn point_devant_une_lettre_ne_prolonge_pas() {
+        let score = |details: &str| score_of(&tx_with_details(details), "F-2026-118");
+        for details in ["Nr.F-2026-118", "F-2026-118.Merci", "Nr.F-2026-118.Merci"] {
+            assert_eq!(score(details), 1.0, "{details}");
+        }
+        for details in [
+            "F-2026-118.2",
+            "5.F-2026-118",
+            "Nr-F-2026-118",
+            "F-2026-118-b",
+            "F-2026-118/b",
+            "F-2026-118_b",
+            "F-2026-118#b",
+        ] {
+            assert_eq!(score(details), 0.0, "{details}");
+        }
+    }
+
     /// AC-2 — un numéro sans lettre peut être un mois ou une date : il n'est
     /// pas cherché dans un texte libre, ni dans un champ que `coalesce` écarte.
     #[test]
@@ -1868,6 +1890,8 @@ mod tests {
             ("Éric", "Frédéric-Éricsson"),
             ("Rossi SA", "Rossi Sanitaire"),
             ("Garage 1", "Garage 12"),
+            // Un tréma écrit à part (U+0308) fait partie de sa lettre.
+            ("Andre Mu", "Andre Mu\u{308}ller"),
             ("DUPONTMARTIN", "Dupont"),
             ("DUPONTMARTIN", "Martin"),
             ("Anna Maria Mül", "Anna Maria Müller"),
