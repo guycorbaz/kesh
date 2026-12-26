@@ -3441,7 +3441,7 @@ async fn s671_a_reissue_at_lower_fees_replaces_the_level(pool: MySqlPool) {
 }
 
 /// Pose un rappel par le dépôt, `sent_at` fixé (la route e-mail pose l'instant de
-/// l'horloge de l'application, commun à tout le test).
+/// l'horloge de l'application).
 async fn reminder_at(
     pool: &MySqlPool,
     company_id: i64,

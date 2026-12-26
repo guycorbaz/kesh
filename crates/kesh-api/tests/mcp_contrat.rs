@@ -281,16 +281,18 @@ enum Fondement {
     /// K15 — TRANSPORTS, *Security Warning* : « If the `Origin` header is
     /// present and invalid, servers **MUST** respond with HTTP 403 Forbidden.
     /// The HTTP response body **MAY** comprise a JSON-RPC *error response* that
-    /// has no `id` ».
+    /// has no `id` ». `null` est admis aussi (JSON-RPC § 5, K19).
     OrigineRefusee,
     /// K19 — JSON-RPC § 5, membre `id` : « If there was an error in detecting
     /// the id in the Request object (e.g. Parse error/Invalid Request), it MUST
-    /// be Null. » (un lot n'est pas un objet `Request` : son `id` n'est pas lu).
+    /// be Null. » (un lot n'est pas un objet `Request` : son `id` n'est pas lu). Cette
+    /// phrase fonde `null` ; l'**absence** se fonde sur le schéma MCP
+    /// (`JSONRPCErrorResponse` : `id?: RequestId`, facultatif).
     RequeteInvalide,
     /// K21 — TRANSPORTS, *Sending Messages to the Server*, point 4 : « If the
     /// server cannot accept the input, it **MUST** return an HTTP error status
     /// code (e.g., 400 Bad Request). The HTTP response body **MAY** comprise a
-    /// JSON-RPC *error response* that has no `id`. »
+    /// JSON-RPC *error response* that has no `id`. » `null` est admis aussi (K19).
     EntreeNonAcceptee,
     /// K16 — **aucune phrase** n'exige un 401 à `id` nul : la requête est bien
     /// formée, mais Kesh refuse **avant de lire le corps** (`transport.rs`,
@@ -633,7 +635,8 @@ async fn k08_tools_call_kesh_version(pool: MySqlPool) {
         "DECISION_KESH : lectureSeule booléen : {v}"
     );
     // La version : celle du paquet `kesh-api`, lue ici par le crate de test
-    // (`env!` à la compilation du test), non tirée du serveur.
+    // (`env!` à la compilation du test), non tirée du serveur. L'assertion attrape une
+    // version codée en dur, non un bump oublié : les deux côtés lisent le même manifeste.
     assert_eq!(
         structure["version"],
         env!("CARGO_PKG_VERSION"),
