@@ -193,7 +193,13 @@
 </script>
 
 <Dialog.Root {open} {onOpenChange}>
-	<Dialog.Content>
+	<!-- 118-2 (#2155) : pendant l'opération, ni Échap, ni un clic au dehors, ni la croix ne ferment :
+	     un refus certain se lit dans cette fenêtre. `onOpenChange` ne peut pas la retenir. -->
+	<Dialog.Content
+		escapeKeydownBehavior={submitting ? 'ignore' : 'close'}
+		interactOutsideBehavior={submitting ? 'ignore' : 'close'}
+		showCloseButton={!submitting}
+	>
 		<Dialog.Header>
 			<Dialog.Title>
 				{i18nMsg('reminders-send-title', 'Envoyer un rappel')} — {invoiceLabel}
@@ -324,7 +330,11 @@
 				{clientError}
 			</div>
 		{:else if errorMsg}
-			<div class="rounded-md border border-destructive bg-destructive/10 px-3 py-2 text-sm text-destructive">
+			<div
+				class="rounded-md border border-destructive bg-destructive/10 px-3 py-2 text-sm text-destructive"
+				role="alert"
+				data-testid="reminder-send-error"
+			>
 				{errorMsg}
 			</div>
 		{/if}

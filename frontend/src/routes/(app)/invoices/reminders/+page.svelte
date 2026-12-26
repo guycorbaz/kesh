@@ -563,12 +563,14 @@
 	{/if}
 </div>
 
-<!-- Modale envoi unitaire — anti-double-submit couche D : non fermable en vol. -->
+<!-- Modale envoi unitaire — anti-double-submit couche D : non fermable en vol. 118-2 (#2155) : ce sont
+     les propriétés de `Dialog.Content`, posées par la modale selon `submitting`, qui la retiennent. La
+     garde (D) d'`onOpenChange` n'est qu'une ceinture : la bibliothèque a déjà fermé quand elle l'appelle. -->
 {#if sendTarget}
 	<ReminderSendDialog
 		open={sendOpen}
 		onOpenChange={(o) => {
-			if (!o && sendingUnit) return; // (D)
+			if (!o && sendingUnit) return; // (D) ceinture, ne retient pas la fenêtre
 			sendOpen = o;
 			if (!o) sendError = '';
 		}}
@@ -584,12 +586,12 @@
 	/>
 {/if}
 
-<!-- Modale rappel manuel — couche D. -->
+<!-- Modale rappel manuel — couche D, retenue de même par la modale (118-2). -->
 {#if manualTarget}
 	<ManualReminderDialog
 		open={manualOpen}
 		onOpenChange={(o) => {
-			if (!o && savingManual) return; // (D)
+			if (!o && savingManual) return; // (D) ceinture, ne retient pas la fenêtre
 			manualOpen = o;
 			if (!o) manualError = '';
 		}}

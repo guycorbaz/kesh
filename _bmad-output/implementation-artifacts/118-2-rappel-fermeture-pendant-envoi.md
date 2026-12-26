@@ -1,6 +1,6 @@
 # Story 118-2 : la fenêtre d'un rappel ne se ferme pas pendant l'envoi (#2155)
 
-Status: ready-for-dev
+Status: review
 
 *Epic 118, story 118-2 ; issue [#2155](https://github.com/guycorbaz/kesh/issues/2155) (`bug`, **P2** : reclassée de P3 par le Project Lead le 2026-12-26 ; v0.31.0). **Sans migration, sans changement de l'API, sans code serveur.** Fiche rédigée le 2026-12-26 (Opus 5.6), sur le code de `main` à `d739ad788`. Tout est établi par lecture ; rien n'a été rejoué.*
 
@@ -45,13 +45,13 @@ Abréviation : **page** = `frontend/src/routes/(app)/invoices/reminders/+page.sv
 
 ## Tâches
 
-- [ ] **T0** — Partir de la branche d'epic après la fusion de la 118-1. Relire les lignes citées.
-- [ ] **T1 — Tests rouges d'abord** (commit séparé). Fichier neuf `reminders-close-while-sending-page.test.ts`, à côté de la page. Échap se simule comme dans `invoices/[id]/invoice-dialogs-reopen-page.test.ts` (`fermerParEchap`) ; la réponse est tenue par une promesse différée.
-- [ ] **T2 — `ReminderSendDialog.svelte`** (`:196`) et **`ManualReminderDialog.svelte`** (`:150`) : les trois propriétés, et les deux attributs du bloc d'erreur (D4).
-- [ ] **T3 — Commentaires de la page** (`:479`, `:484`, `:500`, `:505`) : dire ce qui retient la fenêtre, et que `onOpenChange` ne le fait pas.
-- [ ] **T4 — E2E**, dans `reminders.spec.ts` : clic hors de la fenêtre et Échap pendant un envoi de rappel retardé, puis refus simulé.
-- [ ] **T5 — Manuel. T6 — Recette visuelle.**
-- [ ] **T7 — Gates** : ciblé (`npm run check`, vitest de la page et de `features/reminders`), `textes_coherents` ; complet et E2E complet au dernier commit de code.
+- [x] **T0** — Partir de la branche d'epic après la fusion de la 118-1. Relire les lignes citées.
+- [x] **T1 — Tests rouges d'abord** (commit séparé). Fichier neuf `reminders-close-while-sending-page.test.ts`, à côté de la page. Échap se simule comme dans `invoices/[id]/invoice-dialogs-reopen-page.test.ts` (`fermerParEchap`) ; la réponse est tenue par une promesse différée.
+- [x] **T2 — `ReminderSendDialog.svelte`** (`:196`) et **`ManualReminderDialog.svelte`** (`:150`) : les trois propriétés, et les deux attributs du bloc d'erreur (D4).
+- [x] **T3 — Commentaires de la page** (`:479`, `:484`, `:500`, `:505`) : dire ce qui retient la fenêtre, et que `onOpenChange` ne le fait pas.
+- [x] **T4 — E2E**, dans `reminders.spec.ts` : clic hors de la fenêtre et Échap pendant un envoi de rappel retardé, puis refus simulé.
+- [x] **T5 — Manuel. T6 — Recette visuelle.**
+- [ ] **T7 — Gates** (le ciblé est vert ; le complet et l'E2E complet restent à lancer par l'orchestrateur) : ciblé (`npm run check`, vitest de la page et de `features/reminders`), `textes_coherents` ; complet et E2E complet au dernier commit de code.
 
 ### Tests et mutations
 
@@ -109,3 +109,28 @@ Aucune question ouverte.
 - **2026-12-26 — Passe 1 (Fable 5.2, complète, sur `a6a96d030`) : 0/0/0/5, LOW corrigés en un lot.** L1 : attente non bornée, écrite aux angles morts. L2 : focus, AC3 et recette. L3 : D4, refus annoncé. L4 : ancien AC5 et sa mutation retirés, déjà couverts par la 118-1. L5 : écart à la charte déclaré. Aucun finding réfuté. Critères : 7 → 6. Mutations : 10 → 8. À contrôler avec la passe 2 de la 118-1.
 - **2026-12-26 — Passe 2 (Opus 5.6, complète, contexte frais, sur `3816d5c6e`) : 0/0/0/2, corrigés en un lot.** L1 : clic hors de la fenêtre à la recette, pour les deux. L2 : #2271 portée ; la suspension des rappels relue au code. Aucun finding réfuté. Critères (6) et mutations (8) inchangés.
 - **2026-12-26 — Validation terminée, `ready-for-dev`.** Deux passes, Fable 5.2 puis Opus 5.6. Tendance : 0/0/0/5 → 0/0/0/2. Aucun reclassement. Le dernier lot, du texte seul, est contrôlé au `grep`.
+
+### Dev Agent Record (2026-12-26, Opus 5.6)
+
+**Étape 0.** Prémisses relues sur la tête de la 118-1 : toutes tiennent. Les lignes de la page ont bougé avec la 118-1, non leur contenu. Lu notamment : `bits-ui`, `dialog.svelte` (`open = v; onOpenChange(v);`) ; `McpSendDetail.svelte:386-389` (le trio) ; `ReminderSendDialog.svelte:196, 327` et `ManualReminderDialog.svelte:150, 231`.
+
+**Fait.** T1 à T6. Les deux fenêtres posent les trois propriétés selon `submitting` ; leur refus porte `role="alert"` et un `data-testid`. La garde de la page reste, commentaire corrigé. L'en-tête du test E2E « anti-double-submit » disait la fenêtre « non fermable », vérifiée par la seule revue : corrigé aussi.
+
+**Écarts à la fiche.**
+
+1. **Branche** : partie de la tête de la 118-1 en `review`, non de la branche d'epic après fusion (consigne de l'orchestrateur). Elle porte donc les commits de la 118-1.
+2. **Manuel** : la règle est dans la puce R344, marqueur R1988 (R1985 à R1987 sont à la 118-1).
+
+**Mutations** (11 jouées pour les huit de la fiche : M5, M6 et M7 sur chacune des deux fenêtres) : 11 rouges, aucune survivante. M8 jouée en Playwright, sur un build muté : le clic hors de la fenêtre la ferme. Fichiers restaurés, `git diff` contrôlé.
+
+**Ce qui a tourné.** Rouge : Vitest de la page, 6 rouges sur 10 avant le code (les 4 verts sont les non-régressions d'AC3 et d'AC4) ; le test E2E est rouge sur le build de la 118-1. Vert : Vitest de `invoices/reminders`, `features/reminders`, `lib/shared` et `components/ui` (1320 tests) ; `npm run check` (0 erreur) ; `lint-i18n-ownership` ; `textes_coherents` 81/81 ; `npm run build` ; `reminders.spec.ts` 12/12 sur une base et des ports propres à la story.
+
+**Ce qui n'a pas tourné.** Ni le gate complet, ni l'E2E complet. Les PDF des manuels ne sont pas régénérés dans la branche.
+
+**Clavier (AC3), relevé au navigateur.** Pendant l'envoi d'un rappel, le focus tombe sur la page, comme prévu ; après le refus, un Tab le ramène dans la fenêtre, et Échap la ferme. Dans la fenêtre du rappel manuel, il ne la quitte pas.
+
+**Captures** (hors du dépôt, `kesh-gate-logs/s118-2/`, page `avant-apres.html`) : pour chaque fenêtre, l'état d'avant la story, puis avant, pendant (après un clic au dehors) et après un refus.
+
+**Fichiers.** `frontend/src/lib/features/reminders/ReminderSendDialog.svelte`, `ManualReminderDialog.svelte`, `frontend/src/routes/(app)/invoices/reminders/+page.svelte` (commentaires), `reminders-close-while-sending-page.test.ts` (neuf), `frontend/tests/e2e/reminders.spec.ts`, `docs/manual/fr/chapitres/utilisateur/facturation.tex`. Catalogues et `sitesTotal` inchangés (AC5).
+
+- **2026-12-26 — Développement terminé, `review`** (Opus 5.6). Gate ciblé vert ; gate complet et E2E complet à lancer.
