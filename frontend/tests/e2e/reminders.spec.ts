@@ -6,7 +6,8 @@
  *
  * Couvre : liste groupée par débiteur, envoi unitaire (aperçu → e-mail capturé),
  * envoi lot, rappel manuel, contact sans e-mail (badge + non-cochable),
- * anti-double-submit (bouton disabled en vol → un seul e-mail).
+ * anti-double-submit (bouton disabled en vol → un seul e-mail), réponse perdue pendant
+ * un envoi (Story 118-1 : avis d'issue inconnue).
  */
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
@@ -45,6 +46,18 @@ async function login(page: Page, username = 'admin', password = 'admin123') {
 
 function uniq(prefix: string): string {
 	return `${prefix} ${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
+}
+
+/** Le numéro d'une facture validée, tel que la page des rappels l'affiche. */
+async function invoiceNumberViaApi(page: Page, invoiceId: number): Promise<string> {
+	const ctx = await authedApiContext(page);
+	try {
+		const res = await ctx.get(`/api/v1/invoices/${invoiceId}`);
+		expect(res.ok(), `facture : ${res.status()}`).toBeTruthy();
+		return ((await res.json()) as { invoiceNumber: string }).invoiceNumber;
+	} finally {
+		await disposeContextSafe(ctx);
+	}
 }
 
 test.describe('Page Rappels (Story 21-6b)', () => {
@@ -228,6 +241,85 @@ test.describe('Page Rappels (Story 21-6b)', () => {
 			.toBe(before + 1);
 		// Toujours exactement un seul e-mail (pas de double-envoi).
 		expect((await fetchSentEmails(page)).length).toBe(before + 1);
+	});
+
+	/**
+	 * Story 118-1 (#2270) — la réponse d'un envoi se perd. La coupure est réelle :
+	 * `route.fetch()` envoie la requête au serveur, puis `route.abort()` jette sa réponse.
+	 * L'e-mail est parti et le rappel est enregistré ; la page ne le sait pas, le dit, et relit.
+	 */
+	test('réponse perdue après un envoi réussi : avis, un seul e-mail, la facture a quitté la liste', async ({
+		page,
+	}) => {
+		await login(page);
+		await ensurePrimaryBankAccountViaApi(page);
+		const name = uniq('Reponse Perdue SA');
+		const to = `perdue-${Date.now()}@example.ch`;
+		const contact = await createContactWithAddressViaApi(page, name, to);
+		const invoiceId = await createAndValidateInvoiceViaApi(page, contact, overdueDate());
+		const number = await invoiceNumberViaApi(page, invoiceId);
+
+		await page.route('**/reminders/send', async (route) => {
+			const response = await route.fetch();
+			expect(response.status(), 'le serveur a bien envoyé et enregistré').toBe(201);
+			await route.abort('connectionreset');
+		});
+
+		await page.goto('/invoices/reminders');
+		const row = page.locator('div.rounded', { hasText: name }).getByTestId('reminder-row');
+		await row.first().getByTestId('reminder-send-open').click();
+		await page.getByTestId('reminder-send-confirm').click();
+
+		const notice = page.getByTestId('reminders-outcome-unknown');
+		await expect(notice).toBeVisible();
+		await expect(notice).toContainText(number);
+		await expect(page.getByTestId('reminder-send-confirm')).toHaveCount(0);
+		// Relire : la facture a quitté la liste, son rappel est parti. L'avis reste.
+		await page.getByTestId('reminders-outcome-unknown-reread').click();
+		await expect(page.getByTestId('reminders-outcome-unknown-reread')).toBeEnabled();
+		await expect(row).toHaveCount(0);
+		await expect(notice).toContainText(number);
+		expect((await fetchSentEmails(page)).filter((e) => e.to === to)).toHaveLength(1);
+
+		// L'historique de la facture le confirme.
+		await page.goto(`/invoices/${invoiceId}`);
+		await expect(page.getByTestId('reminder-history-row')).toHaveCount(1);
+	});
+
+	test('504 avant le serveur : avis, aucun e-mail ; la facture peut être renvoyée, l’avis disparaît', async ({
+		page,
+	}) => {
+		await login(page);
+		await ensurePrimaryBankAccountViaApi(page);
+		const name = uniq('Passerelle SA');
+		const to = `passerelle-${Date.now()}@example.ch`;
+		const contact = await createContactWithAddressViaApi(page, name, to);
+		const invoiceId = await createAndValidateInvoiceViaApi(page, contact, overdueDate());
+		const number = await invoiceNumberViaApi(page, invoiceId);
+		const recus = async () => (await fetchSentEmails(page)).filter((e) => e.to === to).length;
+
+		// Une seule fois : le second envoi va au serveur.
+		await page.route(
+			'**/reminders/send',
+			(route) => route.fulfill({ status: 504, contentType: 'text/html', body: '<h1>504</h1>' }),
+			{ times: 1 },
+		);
+
+		await page.goto('/invoices/reminders');
+		const row = page.locator('div.rounded', { hasText: name }).getByTestId('reminder-row');
+		await row.first().getByTestId('reminder-send-open').click();
+		await page.getByTestId('reminder-send-confirm').click();
+
+		const notice = page.getByTestId('reminders-outcome-unknown');
+		await expect(notice).toContainText(number);
+		await expect(row).toHaveCount(1);
+		expect(await recus()).toBe(0);
+
+		await row.first().getByTestId('reminder-send-open').click();
+		await page.getByTestId('reminder-send-confirm').click();
+		await expect.poll(recus, { timeout: 10000 }).toBe(1);
+		await expect(row).toHaveCount(0);
+		await expect(notice).toHaveCount(0);
 	});
 
 	/**
