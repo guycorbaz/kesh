@@ -454,9 +454,8 @@ Release `b` suivante. Les acomptes passent en tête : le Project Lead les veut s
        propres lignes** : un locataire peut aussi être client pour autre chose. Le tri se fait sur le lien entre la
        facture et le bail (`invoices.lease_id`, 80-5a), **jamais sur le contact**.
      - **Ce que ce lien ne voit pas.** Les deux gestes qui suivent répondent à trois cas : un loyer facturé à la main avant
-       l'arrivée des baux, un mois manquant facturé à la main, un loyer noté par une simple écriture. Deux autres restent
-       ouverts, ci-dessous : la facture refaite après un avoir, et le complément facturé à la main pour une période déjà
-       facturée, qui n'y paraît pas.
+       l'arrivée des baux, un mois manquant facturé à la main, un loyer noté par une simple écriture. Le complément de
+       loyer a sa règle, ci-dessous ; la facture refaite après un avoir reste la seule question ouverte.
      - **Deux gestes sur une période « non facturée »** (décidés par le Project Lead le 2026-12-26) :
        - **« Facturé à la main »** : choisir la facture parmi celles du locataire. L'envoi, le paiement et le reste dû
          viennent de cette facture, jamais d'une saisie.
@@ -469,8 +468,17 @@ Release `b` suivante. Les acomptes passent en tête : le Project Lead les veut s
      - **Ouvert, à trancher au lancement** : une facture refaite après un avoir reprend-elle la période de la facture
        annulée ? Cela précise la règle « une période annulée par un avoir reste « facturée » », que l'unicité de la 80-5a
        applique : la période s'y montre annulée, et non « non facturée ».
-     - **Ouvert, à trancher au lancement** : comment montrer un complément facturé à la main ? *Proposition de
-       l'orchestrateur* : offrir aussi « Rattacher une facture » sur une période déjà facturée, en ligne de plus.
+     - **Le complément de loyer** (décidé par le Project Lead le 2026-12-26) :
+       - une facture faite à la main se rattache aussi à une période **déjà facturée**, comme complément, en ligne de plus
+         dans l'historique du bail. Il sert à atteindre le **loyer convenu** inscrit au bail pour cette période (oubli,
+         erreur de facturation) ;
+       - si le total de la période **dépasse le loyer convenu**, Kesh avertit, **sans bloquer**, qu'une augmentation ne
+         s'applique pas après coup, et renvoie au manuel ;
+       - le solde des charges passe par le **décompte annuel**, jamais par un complément de loyer.
+
+       *Base, à relire au texte officiel lors de la rédaction de la fiche* : art. 269d CO (hausse sur formule officielle du
+       canton, motivée, dix jours avant le début du délai de résiliation ; sinon nulle) ; art. 128 ch. 1 CO (cinq ans) ;
+       art. 257a al. 2 CO (charges convenues spécialement). Le manuel n'offre pas de conseil juridique.
      - **À savoir pour la conception.** Chaque ligne nomme son locataire : une fiche peut en changer, et le lien réunit les
        factures de l'ancien et du nouveau. Le reste dû se calcule **par facture**, sans partage entre le loyer et l'acompte
        d'une même facture : leurs lignes distinctes ne peuvent pas porter chacune un reste dû. La lecture du compte client
