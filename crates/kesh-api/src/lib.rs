@@ -990,6 +990,40 @@ pub fn build_router_avec_registre(
             "/api/v1/leases/{id}/reactivate",
             put(routes::leases::reactivate_lease),
         )
+        // Story 80-4a (#223) : écritures des immeubles et de leurs objets
+        // (Comptable+), effacement compris.
+        .route(
+            "/api/v1/buildings",
+            post(routes::buildings::create_building),
+        )
+        .route(
+            "/api/v1/buildings/{id}",
+            put(routes::buildings::update_building).delete(routes::buildings::delete_building),
+        )
+        .route(
+            "/api/v1/buildings/{id}/archive",
+            put(routes::buildings::archive_building),
+        )
+        .route(
+            "/api/v1/buildings/{id}/reactivate",
+            put(routes::buildings::reactivate_building),
+        )
+        .route(
+            "/api/v1/buildings/{id}/units",
+            post(routes::buildings::create_unit),
+        )
+        .route(
+            "/api/v1/building-units/{id}",
+            put(routes::buildings::update_unit).delete(routes::buildings::delete_unit),
+        )
+        .route(
+            "/api/v1/building-units/{id}/archive",
+            put(routes::buildings::archive_unit),
+        )
+        .route(
+            "/api/v1/building-units/{id}/reactivate",
+            put(routes::buildings::reactivate_unit),
+        )
         // Story 5.1 : mutations factures brouillon (PUT Comptable+).
         // #219, restreint par #440 : le DELETE d'une facture — **brouillon
         // seulement** désormais — est réservé Admin. L'asymétrie est voulue :
@@ -1578,6 +1612,13 @@ pub fn build_router_avec_registre(
         // Story 80-1a (#223) : lecture des fiches de bail (tout rôle authentifié).
         .route("/api/v1/leases", get(routes::leases::list_leases))
         .route("/api/v1/leases/{id}", get(routes::leases::get_lease))
+        // Story 80-4a (#223) : lecture des immeubles et des objets (tout rôle).
+        .route("/api/v1/buildings", get(routes::buildings::list_buildings))
+        .route(
+            "/api/v1/buildings/{id}",
+            get(routes::buildings::get_building),
+        )
+        .route("/api/v1/building-units", get(routes::buildings::list_units))
         // Story 7.2 (KF-003) : lecture taux TVA configurés pour la company.
         .route("/api/v1/vat-rates", get(routes::vat::list_vat_rates))
         // Story tva1-1a (#394) : lecture des codes TVA (tout rôle, clés d'API comprises).

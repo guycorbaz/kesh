@@ -1298,6 +1298,16 @@ fn les_replis_rust_suivent_le_catalogue() {
                     1,
                     &[("{ $number }", "{number}")],
                 ),
+                // Story 80-4a (AC-16) — les refus des immeubles et des objets.
+                ("error-building-field-invalid", 1, &[]),
+                ("error-building-unit-field-invalid", 1, &[]),
+                ("error-building-name-taken", 1, &[]),
+                ("error-building-unit-label-taken", 1, &[]),
+                ("error-building-archived", 1, &[]),
+                ("error-building-not-archived", 1, &[]),
+                ("error-building-unit-archived", 1, &[]),
+                ("error-building-unit-not-archived", 1, &[]),
+                ("error-building-in-use", 1, &[]),
                 (
                     "error-account-parent-designated-lease",
                     1,

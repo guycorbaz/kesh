@@ -348,6 +348,11 @@ pub enum AppError {
     #[error("Fiche de bail refusée : {0:?}")]
     Lease(LeaseError),
 
+    /// Story 80-4a — un champ d'un immeuble ou d'un objet hors de ses bornes
+    /// (`BUILDING_FIELD_INVALID`, `BUILDING_UNIT_FIELD_INVALID`).
+    #[error("Champ d'un immeuble ou d'un objet refusé : {0:?}")]
+    BuildingRule(kesh_core::buildings::BuildingRuleError),
+
     // --- Story 1.6 ---
     /// Rate limiting déclenché : trop de tentatives de login depuis cette IP.
     /// `retry_after` = secondes avant déblocage, transmis dans le header `Retry-After`.
@@ -3270,6 +3275,91 @@ fn coded_response(
         "error": { "code": code, "message": message, "details": details }
     });
     (status, Json(body)).into_response()
+}
+
+/// Un champ d'un immeuble ou d'un objet hors de ses bornes (Story 80-4a, AC-6) :
+/// 400, `details.field` nomme le champ JSON.
+fn building_rule_response(error: kesh_core::buildings::BuildingRuleError) -> Response {
+    use kesh_core::buildings::BuildingRuleError as R;
+    let message = match error {
+        R::Building { .. } => t(
+            "error-building-field-invalid",
+            "Un champ de l’immeuble sort de ses bornes : nom (1 à 150 caractères) ou adresse (500 caractères au plus).",
+        ),
+        R::Unit { .. } => t(
+            "error-building-unit-field-invalid",
+            "Un champ de l’objet sort de ses bornes : libellé (1 à 150 caractères), usage, description (500 caractères au plus), surface ou volume (supérieurs à zéro, au plus 9 999 999.99 m² et 99 999 999.99 m³, deux décimales au plus).",
+        ),
+    };
+    let body = serde_json::json!({
+        "error": {
+            "code": error.code(),
+            "message": message,
+            "details": { "field": error.field() }
+        }
+    });
+    (StatusCode::BAD_REQUEST, Json(body)).into_response()
+}
+
+/// Un refus d'un immeuble ou d'un objet décidé par le dépôt (Story 80-4a, AC-7,
+/// AC-10, AC-11) : toujours 409.
+fn building_refusal_response(refusal: kesh_db::errors::BuildingRefusal) -> Response {
+    use kesh_db::errors::BuildingRefusal as R;
+    let (message, details) = match refusal {
+        R::NameTaken => (
+            t(
+                "error-building-name-taken",
+                "Un immeuble de la société, actif ou archivé, porte déjà ce nom (majuscules et accents ne comptent pas).",
+            ),
+            serde_json::json!({ "field": "name" }),
+        ),
+        R::LabelTaken => (
+            t(
+                "error-building-unit-label-taken",
+                "Un objet de cet immeuble, actif ou archivé, porte déjà ce libellé (majuscules et accents ne comptent pas).",
+            ),
+            serde_json::json!({ "field": "label" }),
+        ),
+        R::BuildingArchived => (
+            t(
+                "error-building-archived",
+                "Cet immeuble est archivé : il ne se modifie pas, et aucun de ses objets ne s’ajoute, ne se modifie ni ne se réactive. Réactivez-le d’abord.",
+            ),
+            serde_json::json!({}),
+        ),
+        R::BuildingNotArchived => (
+            t(
+                "error-building-not-archived",
+                "Cet immeuble est actif : seul un immeuble archivé se réactive.",
+            ),
+            serde_json::json!({}),
+        ),
+        R::UnitArchived => (
+            t(
+                "error-building-unit-archived",
+                "Cet objet est archivé : il ne se modifie pas et ne s’archive pas de nouveau. Réactivez-le d’abord.",
+            ),
+            serde_json::json!({}),
+        ),
+        R::UnitNotArchived => (
+            t(
+                "error-building-unit-not-archived",
+                "Cet objet est actif : seul un objet archivé se réactive.",
+            ),
+            serde_json::json!({}),
+        ),
+        R::InUse { unit_count } => (
+            t(
+                "error-building-in-use",
+                "Cet immeuble a des objets, même archivés : il ne s’efface pas. Effacez d’abord ses objets, ou archivez l’immeuble.",
+            ),
+            serde_json::json!({ "unitCount": unit_count }),
+        ),
+    };
+    let body = serde_json::json!({
+        "error": { "code": refusal.code(), "message": message, "details": details }
+    });
+    (StatusCode::CONFLICT, Json(body)).into_response()
 }
 
 /// Les refus de la fiche de bail (Story 80-1a, AC-9) — tous portés par
@@ -7746,11 +7836,14 @@ impl IntoResponse for AppError {
             }
 
             AppError::Lease(error) => lease_error_response(&error),
+            AppError::BuildingRule(error) => building_rule_response(error),
 
             AppError::Database(db_err) => match db_err {
                 // Story 80-1a — les refus de la fiche de bail décidés dans la
                 // transaction du dépôt : même réponse que `AppError::Lease`.
                 DbError::Lease(refusal) => lease_error_response(&LeaseError::Refused(refusal)),
+                // Story 80-4a — les refus d'un immeuble ou d'un objet.
+                DbError::Building(refusal) => building_refusal_response(refusal),
                 DbError::OpeningComplementRefused {
                     reason,
                     account_id,
