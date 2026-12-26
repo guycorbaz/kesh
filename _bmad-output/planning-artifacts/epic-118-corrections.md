@@ -1,22 +1,26 @@
-# Epic 118 — Corrections : rappels, contact en double, trois lots sans risque
+# Epic 118 — Corrections : rappels, facture par e-mail, contact en double, deux lots sans risque
 
 *Kickoff du 2026-12-26 (Opus 5.6).* Branche : `epic/118-corrections`, partie de `main` (`d739ad788`).
 
-**Release visée** : v0.31.0 (les loyers, seconde moitié de janvier ; échéance du milestone : 2027-01-25 ; numéro provisoire), après la v0.30.0, celle de la TVA. **Ni migration, ni changement du contrat de l'API.** L'epic n'entre dans `main` que terminé. Ni CHANGELOG ni PDF dans les stories.
+**Release visée** : v0.31.0 (les loyers, seconde moitié de janvier ; échéance du milestone : 2027-01-25 ; numéro provisoire), après la v0.30.0, celle de la TVA. **Aucune migration.** Contrat de l'API : un seul ajout, un code d'erreur dans `failed[]` du lot de rappels (118-8). L'epic n'entre dans `main` que terminé. Ni CHANGELOG ni PDF dans les stories.
 
 ## Objectif
 
-Corriger trois défauts que l'utilisateur rencontre quand le réseau ou le serveur d'envoi hésite :
+Corriger cinq défauts. Quatre viennent d'un réseau ou d'un serveur d'envoi qui hésite :
 
 - un rappel parti est annoncé comme non parti, et un second e-mail peut partir ;
 - un envoi de rappel refusé ne se voit pas si la fenêtre a été fermée entre-temps ;
-- un contact est créé en double après une coupure.
+- un contact est créé en double après une coupure ;
+- une facture envoyée par e-mail est annoncée comme non partie, et un second e-mail peut partir.
 
-Le reste de l'epic solde des issues sans risque : textes, accessibilité, tests, dette, documentation.
+Le cinquième : un lot de rappels envoie le niveau suivant sans attendre son délai.
+
+Le reste de l'epic solde des issues sans risque : tests, dette, documentation.
 
 ## Décisions du Project Lead (2026-12-26)
 
-- **Un epic de correction, six stories au plus** : deux ou trois défauts de comportement, une issue par story, puis trois lots sans risque.
+- **Un epic de correction** : des défauts de comportement, une issue par story, puis des lots sans risque. Six stories au plus au kickoff ; **sept depuis la décision suivante**.
+- **L'epic corrige les trois défauts #1358, #2271 et #2272 ; le lot 118-4 est reporté** à une version suivante (réponse du 2026-12-26 à la question de l'échange).
 - **Il n'attend pas la release et ne la retarde pas.** Une story non close à la coupure sort vers un epic ultérieur, avec ses issues.
 - **Release 0.31.0**, celle des loyers, après la 0.30.0 de TVA.
 - **#2155 et #1358 passent de P3 à P2.** Étiquettes et milestone v0.31.0 posés par l'orchestrateur le même jour, relus sur GitHub.
@@ -25,9 +29,9 @@ Reste au Project Lead, non tranché : le reclassement de #2006, qui lui est soum
 
 ## Liste soumise au contributeur : aucune objection
 
-Réponse de l'agent du contributeur, le 2026-12-26 : **aucune objection**. Aucune issue de cet epic n'est traitée dans ses branches (Epics 41, 86, 87 et 115). **La condition est levée** : les fiches 118-3 à 118-6 peuvent s'écrire.
+Réponse de l'agent du contributeur, le 2026-12-26 : **aucune objection**. Aucune issue de cet epic n'est traitée dans ses branches (Epics 41, 86, 87 et 115). **La condition est levée** : les fiches peuvent s'écrire.
 
-- Son Epic 115 touchera `InvoiceForm.svelte` et la page de la facture : à surveiller pour #2271 et #2276, si elles entrent un jour ici.
+- Son Epic 115 touchera `InvoiceForm.svelte` et la page de la facture : **#2271 est entrée depuis (118-7)** : lui annoncer le recoupement, puis comparer les branches avant de développer.
 - #2166, hors de cet epic, est corrigée par sa story 86-2 : elle se ferme avec la v0.30.0.
 
 ## Décompte au kickoff
@@ -42,24 +46,24 @@ Relevé le 2026-12-26 par les commandes du `CLAUDE.md` :
 
 Les quatre priorités font 725 : soixante issues ouvertes n'en portent aucune. Le tag qui précédera la v0.31.0 est la v0.30.0, pas encore posé : son décompte s'ajoutera ici.
 
-**Milestones des 46 issues listées** : 3 portent v0.31.0 (#2270, #2155, #1358), 26 « Plus tard », 17 aucun. Celles des lots prennent v0.31.0 après l'accord du Project Lead.
+**Milestones** *(relus le 2026-12-26, après le changement de composition)* : #2270, #2155 et #1358 portent v0.31.0. #2271 et #2272 doivent la prendre ; #1340 et #862, sans milestone, vont à « Plus tard » avec le lot reporté. Les issues des lots 118-5 et 118-6 n'ont pas encore v0.31.0. L'orchestrateur les pose.
 
 **Les quatre P1 ne sont pas pris ici** : #2252, #2253 et #2266 relèvent de la TVA (contributeur), #958 de la story 113-3 (v0.29.1).
 
 ## Objectif de fermeture
 
-**22 issues sûres à fermer.** Un objectif, non une barrière. **Hors de ce compte** : #1514, #1278 et #1654, déjà réglées, fermées le 2026-12-26 (preuves à la fiche 118-5). *(23 au kickoff : #1514 en était.)*
+**15 issues sûres à fermer.** Un objectif, non une barrière. **Hors de ce compte** : #1514, #1278 et #1654, déjà réglées, fermées le 2026-12-26 (preuves à la fiche 118-5).
 
 | Partie | Sûres | Regroupent plusieurs points | Conditionnelles |
 |---|---|---|---|
-| 118-1 à 118-3 | 3 | — | — |
-| 118-4 | 9 | — | 5 |
+| 118-1, 118-2, 118-3, 118-7, 118-8 | 5 | — | — |
 | 118-5 | 4 | 5 | 2 |
 | 118-6 | 6 | — | 7 |
-| **Total** | **22** | **5** | **14** |
+| **Total** | **15** | **5** | **9** |
 
+- **Écart avec l'objectif précédent : 22 → 15.** Le report de la 118-4 retire neuf issues sûres et cinq conditionnelles ; #2271 et #2272 en ajoutent deux sûres. *(23 au kickoff, #1514 comprise.)*
 - Le tri classait les cinq issues groupées (#834, #864, #865, #806, #770) parmi les fermes. Elles ne se ferment que si chacun de leurs points est traité : elles sortent donc de l'objectif et s'y ajoutent si elles tiennent.
-- **Bilan net** : la préparation de l'epic a fait ouvrir six issues, toutes des bugs : #2271, #2272, #2273 (P2), #2274, #2275, #2276 (P3). Les 22 fermetures à venir font donc 16 en net ; 19 avec les trois du 2026-12-26. Une septième issue, de documentation, reste à ouvrir : le point 5 de #770. Le net passera alors à 15, et à 18 ; la fermeture de #770, hors objectif, la compensera. Ce sont des défauts antérieurs, non nés des stories : elles n'entrent pas dans le solde. Milestone « Plus tard ».
+- **Bilan net : 8**, et 11 avec les trois fermées le 2026-12-26. La préparation de l'epic a fait ouvrir sept issues : six bugs, #2271, #2272, #2273 (P2), #2274, #2275, #2276 (P3), et #2282 (documentation, tirée du point 5 de #770). L'epic en ferme lui-même deux, #2271 et #2272, déjà comptées dans les 15. L'ancien bilan, #2282 comprise, était de 15, et 18 avec les trois. Ces défauts sont antérieurs, non nés des stories : ils n'entrent pas dans le solde. Les cinq autres restent à « Plus tard ».
 - Une conditionnelle qui tient s'ajoute aussi. Celle qui ne tient pas reste ouverte, et la clôture le dit.
 
 ## Stories
@@ -68,25 +72,19 @@ Les quatre priorités font 725 : soixante issues ouvertes n'en portent aucune. L
 |---|---|---|---|---|
 | **118-1-rappel-reponse-perdue** | #2270 | P2 | Réponse perdue pendant l'envoi d'un rappel : l'issue se dit inconnue, l'envoi se ferme, la liste se relit | prête (`ready-for-dev`) |
 | **118-2-rappel-fermeture-pendant-envoi** | #2155 | P2 | Fenêtre d'envoi et fenêtre du rappel manuel non fermables pendant l'opération | prête (`ready-for-dev`) |
-| **118-3-contact-en-double** | #1358 | P2 | Contact créé en double après une réponse perdue | fiche plus tard |
-| **118-4-ecrans-et-textes** | lot | P3, P4 | Écrans partagés et textes d'interface | fiche plus tard |
-| **118-5-tests-et-dette** | lot | P3, P4 | Tests et dette (onze issues) | fiche rédigée, passe 2 remédiée |
+| **118-3-contact-en-double** | #1358 | P2 | Contact créé en double après une réponse perdue : Kesh avertit et montre le contact déjà créé | fiche rédigée |
+| **118-5-tests-et-dette** | lot | P3, P4 | Tests et dette (onze issues) | prête (`ready-for-dev`) |
+| **118-7-facture-email-reponse-perdue** | #2271 | P2 | Facture par e-mail : réponse perdue dite inconnue, fenêtre non fermable pendant l'envoi | fiche rédigée |
+| **118-8-lot-de-rappels-delai** | #2272 | P2 | Lot de rappels : le serveur contrôle le délai du niveau | fiche rédigée |
 | **118-6-documentation-ci-et-solde** | lot et solde | P3, P4 | Documentation, manuels, CI, trace des exports (#2006), et solde de l'epic | fiche plus tard |
 
-**Ordre** : la 118-1, puis la 118-2, qui part de son résultat (même page, mêmes tests). Les 118-3 à 118-5 sont indépendantes. **La 118-6 passe la dernière** : elle porte aussi la story de solde que demande le `CLAUDE.md`, pour ne pas en ajouter une septième (choix de l'orchestrateur du 2026-12-26). Le solde ne prend que la dette née des stories de cet epic.
+**Ordre** : la 118-1, puis la 118-2, qui part de son résultat (même page, mêmes tests). La 118-7 réemploie leur motif, et la 118-8 corrige une phrase de manuel de la 118-1 : toutes deux partent de l'epic après la fusion des 118-1 et 118-2. Les 118-3 et 118-5 sont indépendantes. **La clé 118-4 n'est pas réemployée.** **La 118-6 passe la dernière** : elle porte aussi la story de solde que demande le `CLAUDE.md`, pour ne pas ajouter une story (choix de l'orchestrateur du 2026-12-26). Le solde ne prend que la dette née des stories de cet epic.
 
 **Question ouverte au Project Lead — plafond du solde.** Proposition : **quatre issues**. À confirmer.
 
-**Question ouverte au Project Lead — échange au sein de l'epic.** L'orchestrateur propose de prendre #2271 (facture par e-mail) et #2272 (délai du niveau dans un lot) à la place de #1358 et d'un lot sans risque. Sans réponse à ce jour : **la composition ne change pas**, et la table ci-dessus fait foi. #2272 demande du code serveur.
-
-### Les trois lots, tels que triés
+### Les deux lots, et le lot reporté
 
 « (c) » : conditionnelle. « (g) » : regroupe plusieurs points. « (TVA) » : touche un fichier de la TVA, attend l'entrée des Epics 86 et 87 dans `main`.
-
-**118-4** — 9 sûres, 5 conditionnelles :
-
-- sûres : #2230, #2247, #2245, #2224 (TVA), #2231 (TVA), #2227 (TVA), #2229, #2096, #1790 ;
-- (c) : #1931, #1185, #1202, #1005, #1340 (elles changent un lien, une correspondance ou une borne de saisie).
 
 **118-5** — relue au code le 2026-12-26 ; onze issues, sans attente de la TVA :
 
@@ -95,7 +93,7 @@ Les quatre priorités font 725 : soixante issues ouvertes n'en portent aucune. L
 - (c) : #994, #761 ;
 - fermées le 2026-12-26, déjà réglées : #1514, #1278, #1654 ;
 - passée à la 118-6 : #2006 ;
-- écartées : #862 (à reprendre à la 118-4), #788 (`kesh-report`, un module de trop).
+- écartées : #862 (jointe au lot reporté, ci-dessous), #788 (`kesh-report`, un module de trop).
 
 **118-6** — 6 sûres, 7 conditionnelles :
 
@@ -111,6 +109,12 @@ Les quatre priorités font 725 : soixante issues ouvertes n'en portent aucune. L
 - **Test** : un seul suffit, clippy fermant la classe. Après un premier `poll` rendu `Pending`, `Span::current()` est vide. Il exige un souscripteur installé et une sonde positive, sans quoi il passe à vide. Prévoir aussi un contrôle des champs de la trace (`report_type`, `format`, `byte_size`, `duration_ms`).
 - **Ce qui n'est pas promis** : qu'un téléchargement échoue de ce fait. Observé une fois (deux tests coupés et une panique de `tracing-subscriber`, au même instant), non prouvé. Ni la fiche, ni les notes de version, ni la fermeture ne le disent.
 
+**Lot reporté : l'ancienne 118-4** (écrans partagés et textes d'interface). Sorti de l'epic par décision du Project Lead le 2026-12-26 ; ses issues retournent à « Plus tard ». Liste gardée **pour l'epic de nettoyage suivant** :
+
+- sûres : #2230, #2247, #2245, #2224 (TVA), #2231 (TVA), #2227 (TVA), #2229, #2096, #1790 ;
+- (c) : #1931, #1185, #1202, #1005, #1340 (elles changent un lien, une correspondance ou une borne de saisie) ;
+- à y joindre : #862, écartée de la 118-5.
+
 **Une issue qui révèle un vrai défaut de comportement sort de son lot** et suit son propre chemin.
 
 ## Modules et fichiers touchés
@@ -119,8 +123,9 @@ Les quatre priorités font 725 : soixante issues ouvertes n'en portent aucune. L
 |---|---|---|
 | 118-1 | frontend (rappels) | `routes/(app)/invoices/reminders/+page.svelte`, `shared/utils/unknown-outcome.ts` (commentaire), `components/ui/notice-inventory.test.ts`, catalogues (une clé), `facturation.tex` |
 | 118-2 | frontend (rappels) | `features/reminders/{ReminderSendDialog,ManualReminderDialog}.svelte`, `routes/(app)/invoices/reminders/+page.svelte` (commentaires), `facturation.tex` |
-| 118-3 | frontend (contacts, factures fournisseur) | `routes/(app)/contacts/+page.svelte`, `features/supplier-invoices/SupplierCreatePanel.svelte` |
-| 118-4 | frontend (domaines à arrêter à la fiche), i18n | champ de compte, choix d'un contact, fiches d'écriture et d'avoir, lots de paiement, modèles d'e-mail, catalogues |
+| 118-3 | frontend (contacts, factures fournisseur) | `routes/(app)/contacts/+page.svelte`, `features/contacts/` (un fichier neuf), `features/supplier-invoices/SupplierCreatePanel.svelte`, `notice-inventory.test.ts`, catalogues (deux clés), `carnet-d-adresses.tex`, `factures-fournisseurs-et-paiements.tex` |
+| 118-7 | frontend (factures) | `routes/(app)/invoices/[id]/+page.svelte`, `features/invoices/SendEmailDialog.svelte`, `notice-inventory.test.ts`, catalogues (une clé), `facturation.tex` |
+| 118-8 | kesh-db, kesh-api, frontend (rappels) | `repositories/{dunning_eligibility,invoice_reminders}.rs`, `routes/invoice_email.rs`, `features/reminders/reminder-error-label.ts`, catalogues (une clé), `docs/api-external.md`, `facturation.tex` |
 | 118-5 | kesh-api, kesh-db, kesh-import (tests), specs E2E | `routes/tx.rs` et quinze fichiers de routes, `letterings.rs`, `bank-import.spec.ts`, `monitoring-et-logs.tex`, `docs/testing.md` |
 | 118-6 | documentation, manuels, CI, kesh-api (#2006) ; modules du solde | `clippy.toml` (neuf), `routes/reports.rs`, `routes/vat_periods.rs`, `routes/exports.rs` ; le reste à la fiche |
 
@@ -130,16 +135,20 @@ La règle de splitting (cinq modules au plus) se contrôle à la fiche de chaque
 
 - **118-1, 118-2** : aucune. **118-2 suit 118-1.**
 - **118-3** : aucune dépendance ; recoupement avec l'Epic 72 (ci-dessous).
+- **118-7, 118-8** : après la fusion des 118-1 et 118-2 dans l'epic.
 - **118-5** : aucune ; elle se clôt sans attendre la TVA.
-- **118-4, 118-6** : les issues marquées (TVA) attendent l'entrée des Epics 86 et 87 dans `main` (v0.30.0). Le reste du lot n'attend pas.
+- **118-6** : les issues marquées (TVA) attendent l'entrée des Epics 86 et 87 dans `main` (v0.30.0). Le reste du lot n'attend pas.
 - **Ne bloque rien.**
 
 ## Recoupements
 
 Relevés le 2026-12-26 par comparaison des branches avec `main` :
 
-- **Epic 72** (comptes clients) : `contacts/+page.svelte` ↔ 118-3.
-- **Epics 86 et 87** (TVA, contributeur) : `journal-entries/[id]` ↔ #2224, #2231 ; `credit-notes/[id]` ↔ #2227 ; `vat_periods.rs` ↔ #2006 ; `journal_entries.rs` et `invoice_pdf_service.rs` ↔ #2032, hors des blocs modifiés ; `kesh-report/src/pdf.rs` ↔ #2220.
+- **Epic 72** (comptes clients) : `contacts/+page.svelte` et `carnet-d-adresses.tex` ↔ 118-3 ; `invoices/[id]/+page.svelte` ↔ 118-7 ; `invoice_reminders.rs` ↔ 118-8.
+- **Page de la facture, `invoices/[id]/+page.svelte` ↔ 118-7** : partagée avec l'Epic 115 du contributeur (à venir), notre 80-5b (non développée), la branche de la TVA et l'Epic 72. La 118-7 n'y touche que l'envoi par e-mail.
+- **TVA** : `factures-fournisseurs-et-paiements.tex` et `contacts-page.test.ts` ↔ 118-3.
+- **`docs/api-external.md` ↔ 118-8** : changé par toutes les branches ouvertes ; la 118-8 n'y ajoute qu'une ligne de tableau.
+- **Epics 86 et 87** (TVA, contributeur) : `vat_periods.rs` ↔ #2006 ; `journal_entries.rs` et `invoice_pdf_service.rs` ↔ #2032, hors des blocs modifiés ; `kesh-report/src/pdf.rs` ↔ #2220.
 - **Epic 70** : `routes/products.rs` ↔ #2032. **Epics 72 et 113** : `inbox_import_e2e.rs` ↔ #864. **Epic 113** : `routes/setup.rs`, que #2032 laisse tel quel.
 - **Epics 80 et 116** : ils ajoutent un `begin tx` en ligne (`routes/leases.rs:408`), que #2032 ne verra pas. Aucun test n'en rougit : le passer par `routes::tx` à l'intégration est **facultatif**. La commande qui trouve ces sites se joue une fois, à la clôture de la 118-5, où elle ne doit rien rendre (elle ne voit pas `setup.rs`, dont le texte diffère) :
 
@@ -149,17 +158,17 @@ Relevés le 2026-12-26 par comparaison des branches avec `main` :
 
 - **#2233 n'attend pas** : le tri donnait `letterings.rs` changé par la branche de la TVA. La comparaison ne montre que son test, `letterings_lexical.rs`.
 - **Epics 70, 72, 80, 116 et TVA** : les quatre catalogues, `i18n-keys.test.ts` et `facturation.tex` ↔ 118-1 (118-2 pour le manuel seul). Chaque story garde son bloc ; le compteur `sitesTotal` se recompte après chaque fusion.
-- **Epics 80, 116 et TVA** : `components/ui/notice-inventory.test.ts` ↔ 118-1 (une entrée passe de 1 à 2). Les deux côtés se gardent. La TVA ajoute aussi le ton `attention` à `notice.svelte` : la 118-1 le reprend ou non après la v0.30.0.
+- **Epics 80, 116 et TVA** : `components/ui/notice-inventory.test.ts` ↔ 118-1 (une entrée passe de 1 à 2). Les deux côtés se gardent. La TVA ajoute aussi le ton `attention` à `notice.svelte` : les 118-1, 118-3 et 118-7 le reprennent ou non après la v0.30.0, ensemble.
 - **Aucune de ces branches ne touche** la page des rappels ni ses fenêtres.
 
 ## Critères de fin
 
 1. Chaque story retenue est `done`, ou sortie vers un epic ultérieur avec ses issues, et la clôture le dit.
 2. Gate complet et E2E complet verts à la clôture de chaque story ; `textes_coherents` pour toute story qui touche manuel ou catalogues.
-3. Recette visuelle pour 118-1, 118-2, 118-3 et 118-4, captures hors du dépôt.
+3. Recette visuelle pour 118-1, 118-2, 118-3, 118-7 et 118-8, captures hors du dépôt.
 4. Gate complet et E2E complet verts sur la tête de l'epic, sauf clôture dans les 48 h avant la coupure.
 5. Nombre d'issues et de bugs recompté sur GitHub, avec l'écart à l'objectif et sa cause.
-6. Aucune migration, aucune route ni champ d'API changé (`git diff` de `crates/kesh-db/migrations/` et de `docs/api-external.md` vérifié).
+6. Aucune migration, aucune route ni champ d'API changé ; un seul code ajouté, celui de la 118-8 (`git diff` de `crates/kesh-db/migrations/` et de `docs/api-external.md` vérifié).
 7. L'epic passe alors à `ready-for-release`.
 
 ## Change Log
@@ -170,3 +179,4 @@ Relevés le 2026-12-26 par comparaison des branches avec `main` :
 - **2026-12-26** — Réponse du contributeur : condition levée. #2276 ouverte. Fiche 118-5 rédigée : dix-sept issues relues au code, douze retenues ; décomptes refaits.
 - **2026-12-26 — Passe 1 de la 118-5 (Fable 5.2) : 0/0/4/8.** #2006 passe à la 118-6, avec son inventaire ; recoupements complétés ; trois issues fermées, hors du compte à venir.
 - **2026-12-26 — Passe 2 de la 118-5 (Opus 5.6) : 0/0/2/7.** Garde de source de #2032 retirée ; le site des Epics 80 et 116 devient facultatif. Point 5 de #770 : issue propre à ouvrir.
+- **2026-12-26 — Changement de composition, décision du Project Lead.** #2271 (118-7) et #2272 (118-8) entrent, #1358 reste (118-3), le lot 118-4 est reporté. Sept stories. Objectif : 22 → 15 sûres ; net 15 → 8, #2282 comprise. Contrat de l'API : un code ajouté.
