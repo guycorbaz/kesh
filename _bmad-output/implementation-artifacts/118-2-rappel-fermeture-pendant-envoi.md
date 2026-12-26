@@ -73,7 +73,7 @@ Le clic extérieur se prouve en Playwright : la bibliothèque le lit par des év
 
 `docs/manual/fr/chapitres/utilisateur/facturation.tex`, § *Rappeler les débiteurs* (`sec:relances-user`), « Règles et limites », **à la suite de la puce R344** (`:1166`, le double clic), même puce, avec le premier marqueur `R` libre :
 
-> Pendant l'envoi d'un rappel ou l'enregistrement d'un rappel manuel, la fenêtre ne se ferme pas~: elle attend la réponse, pour vous montrer un refus. Si elle attend encore après deux minutes, rechargez la page et vérifiez la liste avant de renvoyer.
+> Pendant l'envoi d'un rappel ou l'enregistrement d'un rappel manuel, la fenêtre ne se ferme pas~: elle attend la réponse, pour vous montrer un refus. Si elle attend encore après deux minutes, rechargez la page et vérifiez comme après une réponse perdue (ci-dessus) avant de recommencer.
 
 Contrôle : PDF aplati, « la fenêtre ne se ferme pas ».
 
@@ -92,6 +92,8 @@ Hors du dépôt (`kesh-gate-logs/e118/118-2/`), thème clair, base de démonstra
 - **Quitter ou recharger la page** pendant l'envoi reste possible ; un refus est alors perdu.
 - **L'attente peut dépasser le délai du client**, dans deux cas rares : le renouvellement de session après un 401 n'a pas de délai (`api-client.ts:118`), et la lecture du corps de la réponse n'en a plus. La fenêtre ne se ferme alors plus ; il reste à recharger la page. Rien n'est faussé.
 - Pendant l'enregistrement d'un rappel manuel, ses champs restent modifiables ; ce qui est tapé alors n'est pas envoyé. Préexistant, sans effet sur ce qui s'enregistre.
+- **Zone défilante de la fenêtre d'envoi** (revue P2, L1) : elle peut recevoir le focus au clavier, pour défiler ; elle porte alors le cadre de focus. Gardé : sans lui, on ne la ferait plus défiler au clavier pendant l'envoi.
+- **Fenêtre du rappel manuel non bornée en hauteur** (revue P2, L3, ancien) : elle tient à 720 px, refus compris ; sous 650 px environ, le titre ou les boutons pourraient sortir de l'écran.
 
 ## Périmètre : les fenêtres de la facture sont hors de la story
 
@@ -140,5 +142,6 @@ Aucune question ouverte.
   - L8 : lu au code, le client abandonne un envoi après 90 s (`EMAIL_SEND_TIMEOUT_MS` : la fenêtre se ferme, l'avis de la 118-1 paraît) et un rappel manuel après 30 s (message dans la fenêtre). L'attente sans fin n'arrive que si le renouvellement de session (`doRefresh`, sans délai) ou la lecture du corps se bloque. R1988 dit donc quoi faire « après deux minutes ».
   - V1 : la fenêtre d'envoi est bornée à la hauteur de l'écran ; seuls ses champs défilent, le titre, la croix, le message et les boutons restent visibles. Assertion Playwright à 1280 × 720, rouge sur le build d'avant le lot.
   - V2 : le titre des deux fenêtres laisse sa place à la croix, et le numéro n'y est pas coupé. Contrôlé sur capture, sans test.
-  - L9 noté, rien à faire. Passe ciblée à lancer.
+  - L9 noté, rien à faire.
   - Contrôles du lot : Vitest ciblé (1326 tests), `npm run check`, `lint-i18n-ownership`, `npm run build`, `textes_coherents` (81/81), `reminders.spec.ts` (12/12), manuel utilisateur compilé hors du dépôt. Ni gate complet, ni E2E complet.
+- **2026-12-26 — Revue de code P2 (Sonnet 5.6, ciblée, sur `19aaa5c56`, avec la 118-1) : 0/0/0/3.** L1, L3 : angles morts écrits. L2 : R1988 renvoie à la règle de la réponse perdue (R1986) au lieu de l'abréger ; texte seul, contrôlé au `grep`. **Revue terminée**, deux passes (Fable, Sonnet), tendance 0/0/0/4 → 0/0/0/3. Restent le gate complet et l'E2E complet, communs aux deux stories.
