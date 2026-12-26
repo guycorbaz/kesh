@@ -48,6 +48,8 @@ use crate::routes::ListResponse;
 use crate::services::acces::ContexteAcces;
 use crate::services::ecritures;
 
+use super::tx::begin_sur;
+
 /// Défaut de la pagination de la liste des écritures : celui du service
 /// (Story 32-4a, C-32-4a-5), qui écrête aussi.
 fn default_limit() -> i64 {
@@ -1538,11 +1540,8 @@ pub async fn vat_assistant(
 
     // 2. Lectures, dans une transaction de lecture jamais validée.
     let company_id = current_user.company_id;
-    let mut tx = state
-        .pool
-        .begin()
-        .await
-        .map_err(|e| AppError::Internal(format!("begin tx: {e}")))?;
+    // `begin_sur`, non `begin` : `state.pool` reste visible à l'inventaire de `services_motif.rs`.
+    let mut tx = begin_sur(&state.pool).await?;
     let reglages = company_invoice_settings::find_by_company(&mut *tx, company_id).await?;
     let principal = accounts::find_by_id_in_company(&mut *tx, account_id, company_id)
         .await?

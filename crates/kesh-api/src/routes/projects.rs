@@ -25,6 +25,8 @@ use crate::AppState;
 use crate::errors::AppError;
 use crate::middleware::auth::CurrentUser;
 
+use super::tx::{begin, commit};
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProjectResponse {
@@ -220,11 +222,7 @@ pub async fn create_project(
     let (code, name) = validate_fields(&body.code, &body.name)?;
     validate_dates(body.start_date, body.end_date)?;
 
-    let mut tx = state
-        .pool
-        .begin()
-        .await
-        .map_err(|e| AppError::Internal(format!("begin tx: {e}")))?;
+    let mut tx = begin(&state).await?;
     bank_accounts::acquire_company_sentinel_lock(&mut tx, current_user.company_id).await?;
 
     validate_hierarchy(&mut tx, current_user.company_id, body.parent_id, None).await?;
@@ -256,9 +254,7 @@ pub async fn create_project(
     )
     .await?;
 
-    tx.commit()
-        .await
-        .map_err(|e| AppError::Internal(format!("commit tx: {e}")))?;
+    commit(tx).await?;
 
     Ok((StatusCode::CREATED, Json(ProjectResponse::from(created))))
 }
@@ -273,11 +269,7 @@ pub async fn update_project(
     let (code, name) = validate_fields(&body.code, &body.name)?;
     validate_dates(body.start_date, body.end_date)?;
 
-    let mut tx = state
-        .pool
-        .begin()
-        .await
-        .map_err(|e| AppError::Internal(format!("begin tx: {e}")))?;
+    let mut tx = begin(&state).await?;
     bank_accounts::acquire_company_sentinel_lock(&mut tx, current_user.company_id).await?;
 
     validate_hierarchy(&mut tx, current_user.company_id, body.parent_id, Some(id)).await?;
@@ -310,9 +302,7 @@ pub async fn update_project(
     )
     .await?;
 
-    tx.commit()
-        .await
-        .map_err(|e| AppError::Internal(format!("commit tx: {e}")))?;
+    commit(tx).await?;
 
     Ok(Json(ProjectResponse::from(updated)))
 }
@@ -324,11 +314,7 @@ async fn set_archived(
     archived: bool,
     version: i32,
 ) -> Result<Json<ProjectResponse>, AppError> {
-    let mut tx = state
-        .pool
-        .begin()
-        .await
-        .map_err(|e| AppError::Internal(format!("begin tx: {e}")))?;
+    let mut tx = begin(&state).await?;
     bank_accounts::acquire_company_sentinel_lock(&mut tx, current_user.company_id).await?;
 
     // Gardes anti-orphelin (M2) : une racine ne peut être archivée tant qu'elle a des
@@ -376,9 +362,7 @@ async fn set_archived(
     )
     .await?;
 
-    tx.commit()
-        .await
-        .map_err(|e| AppError::Internal(format!("commit tx: {e}")))?;
+    commit(tx).await?;
 
     Ok(Json(ProjectResponse::from(project)))
 }

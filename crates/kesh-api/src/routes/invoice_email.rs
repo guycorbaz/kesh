@@ -39,6 +39,8 @@ use crate::routes::invoice_pdf_service;
 use crate::routes::invoices::InvoiceResponse;
 use crate::routes::issued_invoice_pdf::{self, PdfContext};
 
+use super::tx::{begin, commit};
+
 /// Réponse de `GET /api/v1/invoices/{id}/email-preview`.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -546,11 +548,7 @@ pub async fn send_reminder(
 
     // (a) VERROU BREF pré-SMTP : re-check éligibilité + niveau, puis relâche.
     {
-        let mut tx = state
-            .pool
-            .begin()
-            .await
-            .map_err(|e| AppError::Internal(format!("begin tx: {e}")))?;
+        let mut tx = begin(&state).await?;
         let invoice = invoices::find_scoped_for_update_in_tx(&mut tx, company.id, id)
             .await?
             .ok_or(AppError::Database(DbError::NotFound))?;
@@ -569,9 +567,7 @@ pub async fn send_reminder(
         if req.level_number > next {
             return Err(AppError::LevelAlreadySent);
         }
-        tx.commit()
-            .await
-            .map_err(|e| AppError::Internal(format!("commit tx: {e}")))?;
+        commit(tx).await?;
     }
 
     // Contact + destinataire verrouillé + contenu + PDF (hors verrou).

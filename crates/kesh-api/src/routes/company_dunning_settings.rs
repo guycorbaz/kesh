@@ -16,6 +16,8 @@ use crate::errors::AppError;
 use crate::middleware::auth::CurrentUser;
 use crate::routes::dunning_levels::DELAY_MAX_DAYS;
 
+use super::tx::{begin, commit};
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DunningSettingsResponse {
@@ -56,18 +58,12 @@ pub async fn get_dunning_settings(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
 ) -> Result<Json<DunningSettingsResponse>, AppError> {
-    let mut tx = state
-        .pool
-        .begin()
-        .await
-        .map_err(|e| AppError::Internal(format!("begin tx: {e}")))?;
+    let mut tx = begin(&state).await?;
     // Seed lazy (idempotent, sous sentinel lock) : la 1re visite pose les 3 niveaux
     // par défaut + la grâce, et renvoie l'état à jour.
     let settings =
         company_dunning_settings::ensure_seeded_in_tx(&mut tx, current_user.company_id).await?;
-    tx.commit()
-        .await
-        .map_err(|e| AppError::Internal(format!("commit tx: {e}")))?;
+    commit(tx).await?;
     Ok(Json(settings.into()))
 }
 

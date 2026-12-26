@@ -54,6 +54,8 @@ use crate::AppState;
 use crate::errors::{AppError, t, t_args};
 use crate::middleware::auth::CurrentUser;
 
+use super::tx::{begin, commit};
+
 /// Nombre maximal d'entrées d'une liste.
 pub const LIST_MAX_ENTRIES: usize = 64;
 
@@ -231,11 +233,7 @@ pub async fn update_mcp_server_settings(
     let company_id = current_user.company_id;
     let before = mcp_server_settings::get_or_defaults(&state.pool, company_id).await?;
 
-    let mut tx = state
-        .pool
-        .begin()
-        .await
-        .map_err(|e| AppError::Internal(format!("begin tx: {e}")))?;
+    let mut tx = begin(&state).await?;
     let saved =
         mcp_server_settings::save_in_tx(&mut tx, company_id, req.version, &settings).await?;
     audit_log::insert_in_tx(
@@ -252,9 +250,7 @@ pub async fn update_mcp_server_settings(
         ),
     )
     .await?;
-    tx.commit()
-        .await
-        .map_err(|e| AppError::Internal(format!("commit tx: {e}")))?;
+    commit(tx).await?;
 
     Ok(Json(saved.into()))
 }

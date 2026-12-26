@@ -29,6 +29,8 @@ use crate::middleware::auth::CurrentUser;
 use crate::routes::ListResponse;
 use crate::routes::limits::{MAX_DECIMAL_SCALE, MAX_UNIT_PRICE, scale_within};
 
+use super::tx::begin;
+
 /// Story tva1-2a (#395, AC-6) — le taux d'un article, **non échu au jour de
 /// Zurich** : actif, `valid_to` absente ou postérieure à aujourd'hui (un taux
 /// futur est admis, choix C-2-3) — le prédicat de la liste par défaut de
@@ -74,11 +76,7 @@ async fn code_et_taux_de_l_article(
     let mut avertissements = Vec::new();
     let mut taux = vat_rate;
     if let Some(id) = vat_code_id {
-        let mut tx = state
-            .pool
-            .begin()
-            .await
-            .map_err(|e| AppError::Internal(format!("begin tx: {e}")))?;
+        let mut tx = begin(state).await?;
         let lu = if controler {
             Some(vat_lines::controler_code_de_vente(&mut tx, company_id, id, None, true).await)
         } else {

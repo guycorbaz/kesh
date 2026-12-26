@@ -35,6 +35,8 @@ use crate::errors::AppError;
 use crate::middleware::auth::CurrentUser;
 use crate::routes::limits::scale_within;
 
+use super::tx::{begin, commit};
+
 /// Query params de `GET /api/v1/vat-rates`. `?history=true` → liste complète
 /// (actifs + inactifs/expirés) pour la vue admin ; défaut = actifs **non échus**
 /// (Story tva1-1a, AC-12) ; `?date=AAAA-MM-JJ` → actifs valides à cette date.
@@ -320,11 +322,7 @@ pub async fn create_vat_rate(
     validate_rate(&body.rate)?;
     validate_dates(body.valid_from, body.valid_to)?;
 
-    let mut tx = state
-        .pool
-        .begin()
-        .await
-        .map_err(|e| AppError::Internal(format!("begin tx: {e}")))?;
+    let mut tx = begin(&state).await?;
 
     bank_accounts::acquire_company_sentinel_lock(&mut tx, current_user.company_id).await?;
 
@@ -377,9 +375,7 @@ pub async fn create_vat_rate(
     )
     .await?;
 
-    tx.commit()
-        .await
-        .map_err(|e| AppError::Internal(format!("commit tx: {e}")))?;
+    commit(tx).await?;
 
     Ok((StatusCode::CREATED, Json(VatRateResponse::from(created))))
 }
@@ -396,11 +392,7 @@ pub async fn update_vat_rate(
 
     let validated_label = validate_label(body.label.as_deref())?;
 
-    let mut tx = state
-        .pool
-        .begin()
-        .await
-        .map_err(|e| AppError::Internal(format!("begin tx: {e}")))?;
+    let mut tx = begin(&state).await?;
 
     bank_accounts::acquire_company_sentinel_lock(&mut tx, current_user.company_id).await?;
 
@@ -469,9 +461,7 @@ pub async fn update_vat_rate(
     )
     .await?;
 
-    tx.commit()
-        .await
-        .map_err(|e| AppError::Internal(format!("commit tx: {e}")))?;
+    commit(tx).await?;
 
     Ok(Json(VatRateResponse::from(updated)))
 }
@@ -485,11 +475,7 @@ pub async fn deactivate_vat_rate(
 ) -> Result<Json<VatRateResponse>, AppError> {
     assert_onboarding_complete(&state.pool).await?;
 
-    let mut tx = state
-        .pool
-        .begin()
-        .await
-        .map_err(|e| AppError::Internal(format!("begin tx: {e}")))?;
+    let mut tx = begin(&state).await?;
 
     bank_accounts::acquire_company_sentinel_lock(&mut tx, current_user.company_id).await?;
 
@@ -515,9 +501,7 @@ pub async fn deactivate_vat_rate(
     )
     .await?;
 
-    tx.commit()
-        .await
-        .map_err(|e| AppError::Internal(format!("commit tx: {e}")))?;
+    commit(tx).await?;
 
     Ok(Json(VatRateResponse::from(deactivated)))
 }
