@@ -23,10 +23,12 @@
 //!   un fragment dans la référence (containment dans un sens ou dans l'autre,
 //!   ou common prefix ≥ 4 chars), sinon `0.0`.
 //! - **Contact** (0.10) : `tx.counterparty_name` comparé à `contact.name`.
-//!   `1.0` si l'un contient l'autre (minuscules, sans blancs de bord). Pour
-//!   une facture **client** (Story 116-6, #223, `payer_name_score`), `1.0`
-//!   aussi pour exactement les mêmes mots, `0.5` si tous les mots du nom le
-//!   plus court, deux au moins, figurent dans l'autre ; sinon `0.0`.
+//!   Fournisseur : `1.0` si l'un contient l'autre (minuscules, sans blancs de
+//!   bord), sinon `0.0`. Facture **client** (Story 116-6, #223,
+//!   `payer_name_score`) : `1.0` si l'un contient l'autre en mots entiers, ou
+//!   pour exactement les mêmes mots ; `0.5` s'il le contient à l'intérieur
+//!   d'un mot, ou si tous les mots du nom le plus court, deux au moins,
+//!   figurent dans l'autre ; sinon `0.0`.
 //!
 //! Score final = pondération sommée ∈ `[0.0..=1.0]`. Les paires
 //! avec `score.total > 0.0` sont retournées triées par

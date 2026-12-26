@@ -30,17 +30,18 @@ Une facture candidate reçoit un score, somme de trois critères (le paiement d'
 \paragraph{Le nom du payeur.}\label{sec:nom-du-payeur} Kesh compare le nom du payeur, tel que la banque l'écrit, à celui du client, sans tenir compte des majuscules.
 % R2060
 \begin{itemize}
-    \item Si l'un des deux noms contient l'autre tel quel, accents compris, le client est \textbf{reconnu}~: «~Peter Muster~» dans «~Herr Peter Muster~». % R2061
+    \item Si l'un des deux noms contient l'autre tel quel, accents compris et en mots entiers, le client est \textbf{reconnu}~: «~Peter Muster~» dans «~Herr Peter Muster~». % R2061
     \item Sinon, Kesh compare les mots, sans tenir compte de leur ordre ni des accents~; un «~e~» placé juste après un «~a~», un «~o~» ou un «~u~» ne compte pas, et «~ß~» vaut «~ss~». Ainsi «~ü~», «~ue~» et «~u~» se valent, de même «~ä~», «~ae~» et «~a~», ou «~ö~», «~oe~» et «~o~»~; «~Michael~» et «~Michal~» sont donc le même mot. Si les deux noms ont exactement les mêmes mots, le client est \textbf{reconnu}~: «~Müller Anna~» pour «~Anna Müller~». % R2062
     \item Si tous les mots du nom le plus court se retrouvent, en mots entiers, dans l'autre, et qu'il en compte au moins deux, le nom est \textbf{douteux}~: Kesh montre les deux noms et vous demande de confirmer (\S\ref{sec:ligne-en-attente}). Ainsi «~Muller Anna~» pour «~Anna Maria Müller~». % R2063
+    \item Le nom est \textbf{douteux} aussi si l'un des deux contient l'autre tel quel, mais à l'intérieur d'un mot~: «~Anna Rossi~» dans «~Joanna Rossi~», ou un nom que la banque a coupé au milieu d'un mot ou collé à un autre. % R2074
     \item Dans les autres cas, le nom ne compte pas~: «~Muller~» seul pour «~Anna Müller~». % R2064
 \end{itemize}
 
-Un nom court est reconnu dans tout nom qui le contient, même au milieu d'un mot~: «~Anna Rossi~» dans «~Joanna Rossi~». Écrivez donc le prénom et le nom du client, et vérifiez le nom affiché avant d'accepter. % R2065
+Un nom court est reconnu dans tout nom qui le contient en mots entiers~: «~Martin~» dans «~Martin Dupont~». Écrivez donc le prénom et le nom du client, et vérifiez le nom affiché avant d'accepter. % R2065
 
 Pour une entreprise, la forme juridique compte~: «~Muller Sarl~» est reconnu pour «~Müller Sàrl~», non pour «~Müller SA~». Écrivez-la comme la banque. % R2066
 
-Une facture fournisseur ne suit que le premier point~: l'un des deux noms contient l'autre, ou le nom ne compte pas. % R2067
+Une facture fournisseur suit une règle plus simple~: le nom est reconnu si l'un des deux contient l'autre, même à l'intérieur d'un mot~; sinon, il ne compte pas. % R2067
 
 \paragraph{La référence QR désigne sa facture.}\label{sec:reference-qr-rapprochement} Quand le compte bancaire principal a un QR-IBAN, le bulletin de la facture porte une \textbf{référence QR} de 27 chiffres (\S\ref{sec:facturation}), que le client paie en scannant le bulletin et que la banque reporte sur le relevé. Kesh la relit au rapprochement~:
 \begin{itemize}
