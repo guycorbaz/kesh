@@ -1,6 +1,6 @@
 # Story 116-2b : loyers ambigus, choix du loyer et mois restant dus
 
-Status: draft (validation ouverte : passes 1 à 3 remédiées le 2026-12-26, passe ciblée à lancer)
+Status: ready-for-dev (validation terminée le 2026-12-26, quatre passes)
 
 *Rédigée le 2026-12-26, sans interaction, sur `epic/80-baux-loyers` à `aa1b9b50a`, reprise le même jour. Sources :
 `epic-116-reglement-loyers.md`, la section « Epic 116 » de l'epic 80, les fiches 116-2a, 116-5 et 116-6, le code relu à
@@ -110,7 +110,7 @@ au Project Lead avant d'aller plus loin. Aucun n'est en vue.
 6. **AC-6 — La ligne le dit**, dès que `openRents` compte plus d'un loyer, sans clic ni bulle : le mois qui sera réglé ;
    chaque mois qui restera dû, avec son montant et son échéance ; pour un paiement partiel, le reste du mois visé en
    fait partie. Les loyers dont l'échéance suit la date du paiement sont à part (« pas encore échus »). Une phrase
-   rappelle la règle (§ « Textes »). La ligne se compte
+   rappelle la règle (§ « Textes ») ; l'invitation à choisir ne s'y ajoute que si la ligne offre un bouton de choix. La ligne se compte
    **seule**, et le dit par une phrase fixe : « sans compter les autres paiements de cette liste ». Cette phrase coiffe les deux
    groupes, et paraît même si tous les loyers restants sont à échoir. Le **libellé de l'objet**, avec l'immeuble,
    accompagne le mois, ici comme dans la liste, quand les loyers affichés viennent de plusieurs baux.
@@ -183,17 +183,19 @@ Les libellés de la liste et de la ligne en attente viennent de la 116-6.
 |---|---|---|---|---|
 | `reconciliation-review-rent-uncertain` | Plusieurs factures peuvent correspondre à ce paiement. Choisissez la bonne. | Mehrere Rechnungen können zu dieser Zahlung passen. Wählen Sie die richtige. | Più fatture possono corrispondere a questo pagamento. Scegliete quella giusta. | Several invoices may match this payment. Choose the right one. |
 | `reconciliation-review-old-rent` | Ce loyer est échu depuis plus de 30 jours et le payeur n’est pas reconnu. Banque : { $bank }. Client : { $contact }. | Dieser Mietzins ist seit mehr als 30 Tagen fällig und der Zahler wurde nicht erkannt. Bank: { $bank }. Kunde: { $contact }. | Questa pigione è scaduta da più di 30 giorni e chi ha pagato non è riconosciuto. Banca: { $bank }. Cliente: { $contact }. | This rent has been due for more than 30 days and the payer is not recognised. Bank: { $bank }. Customer: { $contact }. |
-| `reconciliation-review-option-rent` | { $client }, loyer du { $start } au { $end }, facture { $number }, { $due } dû, échéance { $dueDate } | { $client }, Mietzins vom { $start } bis { $end }, Rechnung { $number }, { $due } geschuldet, fällig am { $dueDate } | { $client }, pigione dal { $start } al { $end }, fattura { $number }, { $due } dovuto, scadenza { $dueDate } | { $client }, rent from { $start } to { $end }, invoice { $number }, { $due } due, payable by { $dueDate } |
+| `reconciliation-review-option-rent` | { $client }{ $unit }, loyer du { $start } au { $end }, facture { $number }, { $due } dû, échéance { $dueDate } | { $client }{ $unit }, Mietzins vom { $start } bis { $end }, Rechnung { $number }, { $due } geschuldet, fällig am { $dueDate } | { $client }{ $unit }, pigione dal { $start } al { $end }, fattura { $number }, { $due } dovuto, scadenza { $dueDate } | { $client }{ $unit }, rent from { $start } to { $end }, invoice { $number }, { $due } due, payable by { $dueDate } |
 | `reconciliation-rent-settles` | Ce paiement réglera le loyer : { $period }. | Diese Zahlung begleicht den Mietzins: { $period }. | Questo pagamento salderà la pigione: { $period }. | This payment will settle the rent: { $period }. |
 | `reconciliation-rent-settles-partly` | Ce paiement réglera une partie du loyer : { $period }. | Diese Zahlung begleicht einen Teil des Mietzinses: { $period }. | Questo pagamento salderà una parte della pigione: { $period }. | This payment will settle part of the rent: { $period }. |
 | `reconciliation-rent-remaining` | Resteront dus, sans compter les autres paiements de cette liste : | Weiterhin geschuldet, ohne die anderen Zahlungen dieser Liste: | Resteranno dovuti, senza contare gli altri pagamenti di questo elenco: | Still owed, not counting the other payments in this list: |
 | `reconciliation-rent-not-yet-due` | Pas encore échus : | Noch nicht fällig: | Non ancora scaduti: | Not yet due: |
 | `reconciliation-rent-remaining-more` | Autres loyers dus : { $count }, { $total } au total | Weitere offene Mietzinse: { $count }, insgesamt { $total } | Altre pigioni dovute: { $count }, { $total } in totale | Other rents owed: { $count }, { $total } in total |
-| `reconciliation-rent-imputation` | Si le locataire a indiqué quel loyer il paie, choisissez-le. Sinon, Kesh propose d’ordinaire le plus ancien loyer échu : vérifiez le mois proposé. | Hat der Mieter angegeben, welchen Mietzins er bezahlt, wählen Sie diesen. Sonst schlägt Kesh in der Regel den ältesten fälligen Mietzins vor: Prüfen Sie den vorgeschlagenen Monat. | Se l’inquilino ha indicato quale pigione paga, scegliete quella. Altrimenti Kesh propone di solito la pigione scaduta da più tempo: verificate il mese proposto. | If the tenant stated which rent is being paid, choose it. Otherwise Kesh usually proposes the oldest rent due: check the month proposed. |
+| `reconciliation-rent-imputation` | Kesh propose d’ordinaire le plus ancien loyer échu : vérifiez le mois proposé. | Kesh schlägt in der Regel den ältesten fälligen Mietzins vor: Prüfen Sie den vorgeschlagenen Monat. | Kesh propone di solito la pigione scaduta da più tempo: verificate il mese proposto. | Kesh usually proposes the oldest rent due: check the month proposed. |
+| `reconciliation-rent-imputation-choose` | Si le locataire a indiqué un autre loyer, choisissez-le. | Hat der Mieter einen anderen Mietzins angegeben, wählen Sie diesen. | Se l’inquilino ha indicato un’altra pigione, scegliete quella. | If the tenant stated another rent, choose it. |
 | `reconciliation-rent-choose-other` | Choisir un autre loyer | Anderen Mietzins wählen | Scegliere un’altra pigione | Choose another rent |
 | `reconciliation-rent-same-twice` | Les paiements sélectionnés pour le loyer { $period } dépassent ce qui reste dû. Choisissez un autre loyer sur l’une des lignes, ou acceptez-en une d’abord. | Die für den Mietzins { $period } ausgewählten Zahlungen übersteigen den offenen Betrag. Wählen Sie bei einer Zeile einen anderen Mietzins oder nehmen Sie zuerst eine an. | I pagamenti selezionati per la pigione { $period } superano quanto resta dovuto. Scegliete un’altra pigione su una delle righe, oppure accettatene prima una. | The payments selected for the rent { $period } exceed what is still owed. Choose another rent on one of the lines, or accept one first. |
 
-La période est suivie de l'immeuble et du libellé de l'objet quand les loyers viennent de plusieurs baux. La phrase du haut de page vient de la
+Quand les loyers viennent de plusieurs baux, la période est suivie de l'immeuble et de l'objet, et `$unit` vaut « , immeuble,
+objet » dans l'option de la liste ; sinon, il est vide. La phrase du haut de page vient de la
 116-6 et ne change pas.
 
 ## Tests et mutations
@@ -225,7 +227,7 @@ La période est suivie de l'immeuble et du libellé de l'objet quand les loyers 
   immeuble pour deux baux et non pour un),
   `ReconciliationProposals.test.ts` (rien de coché au choix obligatoire ; proposé coché au choix facultatif, **aucun autre
   client ni facture ordinaire dans cette liste** ; *Accepter* ; rôle Consultation :
-  aucun bouton, mois lus sur une ligne sans choix).
+  aucun bouton, mois lus sur une ligne sans choix, **pas d'invitation à choisir** ; invitation absente aussi sans autre candidate).
 - **Playwright** : `reconciliation-rent-choice.spec.ts` et `reconciliation-rent-arrears.spec.ts`, les deux cas d'usage en
   entier.
 
@@ -278,8 +280,8 @@ le même loyer, puis pour deux loyers ; vieux loyer à confirmer ; rôle Consult
   le payeur ; *Choisir un autre loyer* ne montre que les loyers du même client qui peuvent recevoir ce montant ; une facture de loyer **écrite à la main** ne figure pas dans les
   mois restant dus ; loyers du même bail : le plus ancien proposé, ou celui que la référence cite en partie, sans
   choix obligatoire ; un loyer au montant exact passe devant un arriéré d'un autre montant : pour imputer à l'arriéré, *Régler des
-  factures…* ou la fiche de la facture ; ce que la ligne annonce ; le locataire peut désigner le loyer qu'il paie, sinon le plus ancien échu
-  d'abord (art. 86 et 87 CO) ; lire la communication ; les loyers n'ont pas la limite de 30 jours et restent
+  factures…* ou la fiche de la facture ; ce que la ligne annonce ; selon la loi, le locataire peut désigner le loyer qu'il paie, sinon le paiement
+  s'impute au plus ancien échu (art. 86 et 87 CO) ; sans bouton de choix sur la ligne, *Régler des factures…* ; lire la communication ; les loyers n'ont pas la limite de 30 jours et restent
   proposés tant qu'ils ne sont pas soldés ; un loyer auquel on renonce se solde depuis sa fiche ; deux paiements pour un
   même loyer ; un autre mois d'un montant différent se règle par *Régler des factures…* ; valider les loyers du mois avant
   de rapprocher ; corriger une erreur (annuler le rapprochement) ; en cas de mise en demeure, vérifier l'imputation avant
@@ -369,6 +371,12 @@ O1 à O3 sont des choix de l'orchestrateur, dits au Project Lead, qui peut les d
   de vérifier le mois ; elle affirmait que le plus ancien est toujours réglé d'abord, ce que l'AC-1 ne dit plus depuis la passe 2.
   **LOW** : immeuble avec l'objet, `buildingName` étant au contrat de la 80-4b (L1) ; Consultation (L2) ; deux groupes sous une seule
   phrase (L3) ; ancre au T2, O3 de l'epic complété (L4). Aucun sujet neuf. Après la passe : 10 critères, 8 tâches (T0 à T7), 18 mutations.
+- 2026-12-26 — **Validation, passe 4** (ciblée sur `e1010516d` et `1d9cd7ae0`, contexte frais, Sonnet ; rapport hors dépôt,
+  `kesh-gate-logs/e116/validation-116-6-2b-p4-ciblee.md`). CRITICAL 0, HIGH 0, MEDIUM 0, LOW 2,
+  corrigés, texte seul : l'invitation à choisir ne paraît qu'avec un bouton de choix (L1) ; paramètre de l'immeuble et de l'objet dans
+  l'option de la liste (L2).
+- 2026-12-26 — **Validation terminée, quatre passes.** Findings (CRITICAL/HIGH/MEDIUM/LOW) : 0/1/7/5 (Opus 5.6), 0/0/1/10 (Fable
+  5.2), 0/0/1/4 (Opus 5.6), 0/0/0/2 (Sonnet, ciblée). Aucun reclassement. Un défaut né d'un correctif, déclaré à la passe 2. 10 critères, 8 tâches (T0 à T7), 18 mutations.
 
 ## Dev Agent Record
 
