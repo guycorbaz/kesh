@@ -435,8 +435,41 @@ pub struct ProposalReview {
     pub reason: ReviewReason,
 }
 
-fn row_review(_candidates: &[ReconciliationCandidate]) -> Option<ProposalReview> {
-    None
+/// **La seule définition** du geste que demande une ligne (Story 116-6, AC-4),
+/// lue sur ses candidates dans l'ordre servi. Rien, si la première n'est pas
+/// une facture client ou si la référence QR ou son numéro complet la désigne :
+/// le paiement dit alors quelle dette il règle.
+///
+/// - `choose` : elle est reconnue par son nom, ferme ou douteux, et une facture
+///   d'un **autre client**, reconnu lui aussi, est candidate — homonymes, ou
+///   noms contenus l'un dans l'autre. Le montant n'entre pas en compte, même
+///   exact pour une seule des deux ;
+/// - `confirm` : son nom est douteux.
+///
+/// L'acceptation n'exige pas de preuve du geste : elle exécute la facture
+/// nommée (AC-9).
+fn row_review(candidates: &[ReconciliationCandidate]) -> Option<ProposalReview> {
+    let first = candidates.first()?;
+    if first.candidate_type != CandidateType::Invoice
+        || first.score.reference_score == 1.0
+        || first.score.contact_score == 0.0
+    {
+        return None;
+    }
+    if candidates.iter().any(|c| {
+        c.candidate_type == CandidateType::Invoice
+            && c.contact_id != first.contact_id
+            && c.score.contact_score > 0.0
+    }) {
+        return Some(ProposalReview {
+            kind: ReviewKind::Choose,
+            reason: ReviewReason::SeveralCustomers,
+        });
+    }
+    (first.score.contact_score < 1.0).then_some(ProposalReview {
+        kind: ReviewKind::Confirm,
+        reason: ReviewReason::DoubtfulName,
+    })
 }
 
 // ============================================================
@@ -1829,6 +1862,7 @@ pub async fn get_proposals(
                                 .iter()
                                 .find(|c| c.invoice.id == mp.document_id)?;
                             let inv = &cand.invoice;
+                            let contact = contacts_map.get(&inv.contact_id);
                             Some(ReconciliationCandidate {
                                 candidate_type: CandidateType::Invoice,
                                 invoice_id: Some(inv.id),
@@ -1862,10 +1896,10 @@ pub async fn get_proposals(
                                     cand.dunning_fees,
                                     2,
                                 )),
-                                due_date: None,
-                                contact_id: None,
-                                client_number: None,
-                                contact_city: None,
+                                due_date: inv.due_date,
+                                contact_id: Some(inv.contact_id),
+                                client_number: contact.and_then(|c| c.client_number.clone()),
+                                contact_city: contact.and_then(|c| c.address_city.clone()),
                                 rule_id: None,
                                 rule_label: None,
                                 rule_match_type: None,
