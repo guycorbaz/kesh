@@ -2,10 +2,14 @@
 //! remplacement de l'historique, no-op, archivage et réactivation, verrou
 //! optimiste, scoping société, contrainte d'unicité des lignes, et le verrou
 //! partagé des critères du compte du loyer (AC-8 ; mutations M9, M11, M21).
+//!
+//! Story 80-4b — l'objet du bail : refus de chevauchement (création,
+//! modification, réactivation), objet introuvable ou archivé, concurrence.
 
 use chrono::NaiveDate;
+use kesh_core::leases::ChargesRegime;
 use kesh_db::entities::audit_log::Acteur;
-use kesh_db::entities::lease::{LeaseFields, NewLease, NewLeaseRent};
+use kesh_db::entities::lease::{LeaseFields, LeaseWithAmounts, NewLease, NewLeaseAmount};
 use kesh_db::errors::{DbError, LeaseAccountReason, LeaseRefusal, RevenueAccountRejection};
 use kesh_db::repositories::leases::{self, LeaseListQuery};
 use kesh_db::test_fixtures::seed_accounting_company;
@@ -16,11 +20,35 @@ fn d(y: i32, m: u32, j: u32) -> NaiveDate {
     NaiveDate::from_ymd_opt(y, m, j).unwrap()
 }
 
+/// Une ligne au régime « charges comprises ».
+fn ligne(valid_from: NaiveDate, rent_amount: rust_decimal::Decimal) -> NewLeaseAmount {
+    NewLeaseAmount {
+        valid_from,
+        rent_amount,
+        charges_regime: ChargesRegime::Included,
+        charges_amount: None,
+    }
+}
+
 struct Monte {
     company_id: i64,
     acteur: Acteur,
     contact: i64,
     loyers: i64,
+    immeuble: i64,
+    /// « Appartement 3 pièces » de l'immeuble « Lac 4 ».
+    objet: i64,
+}
+
+/// Un objet de l'immeuble `immeuble`.
+async fn objet(pool: &MySqlPool, immeuble: i64, libelle: &str) -> i64 {
+    sqlx::query("INSERT INTO building_units (building_id, label) VALUES (?, ?)")
+        .bind(immeuble)
+        .bind(libelle)
+        .execute(pool)
+        .await
+        .unwrap()
+        .last_insert_id() as i64
 }
 
 async fn compte(pool: &MySqlPool, company_id: i64, numero: &str) -> i64 {
@@ -47,18 +75,27 @@ async fn monter(pool: &MySqlPool) -> Monte {
     .unwrap()
     .last_insert_id() as i64;
     let loyers = compte(pool, s.company_id, "3400").await;
+    let immeuble = sqlx::query(
+        "INSERT INTO buildings (company_id, name, address) VALUES (?, 'Lac 4', 'Rue du Lac 4')",
+    )
+    .bind(s.company_id)
+    .execute(pool)
+    .await
+    .unwrap()
+    .last_insert_id() as i64;
+    let objet = objet(pool, immeuble, "Appartement 3 pièces").await;
     Monte {
         company_id: s.company_id,
         acteur: Acteur::utilisateur(s.admin_user_id),
         contact,
         loyers,
+        immeuble,
+        objet,
     }
 }
 
 fn champs(m: &Monte) -> LeaseFields {
     LeaseFields {
-        object_label: "Appartement 3 pièces".into(),
-        object_address: None,
         start_date: d(2024, 4, 1),
         fixed_term: false,
         end_date: None,
@@ -73,33 +110,41 @@ fn champs(m: &Monte) -> LeaseFields {
         deposit_bank: None,
         deposit_date: None,
         remark: None,
+        billing_months: 1,
+        billing_anchor_month: 1,
+        standing_order: false,
         rent_account_id: m.loyers,
         vat_code_id: None,
-        rents: vec![
-            NewLeaseRent {
-                valid_from: d(2025, 4, 1),
-                rent_amount: dec!(1550.00),
-            },
-            NewLeaseRent {
-                valid_from: d(2024, 4, 1),
-                rent_amount: dec!(1500.00),
-            },
+        amounts: vec![
+            ligne(d(2025, 4, 1), dec!(1550.00)),
+            ligne(d(2024, 4, 1), dec!(1500.00)),
         ],
     }
 }
 
-async fn creer(pool: &MySqlPool, m: &Monte) -> kesh_db::entities::lease::LeaseWithRents {
+async fn creer_sur(
+    pool: &MySqlPool,
+    m: &Monte,
+    unit_id: i64,
+    fields: LeaseFields,
+) -> Result<LeaseWithAmounts, DbError> {
     leases::create(
         pool,
         m.acteur,
         NewLease {
             company_id: m.company_id,
             contact_id: m.contact,
-            fields: champs(m),
+            unit_id,
+            fields,
         },
     )
     .await
-    .expect("création")
+}
+
+async fn creer(pool: &MySqlPool, m: &Monte) -> LeaseWithAmounts {
+    creer_sur(pool, m, m.objet, champs(m))
+        .await
+        .expect("création")
 }
 
 async fn nombre_d_audits(pool: &MySqlPool, id: i64) -> i64 {
@@ -118,7 +163,7 @@ async fn creation_lecture_et_lignes_triees(pool: MySqlPool) {
     let l = creer(&pool, &m).await;
     assert_eq!(l.contact_name, "Jean Exemple");
     assert_eq!(l.lease.version, 1);
-    let dates: Vec<_> = l.rents.iter().map(|r| r.valid_from).collect();
+    let dates: Vec<_> = l.amounts.iter().map(|r| r.valid_from).collect();
     assert_eq!(dates, [d(2024, 4, 1), d(2025, 4, 1)], "triées par date");
     let relue = leases::find_by_id(&pool, m.company_id, l.lease.id)
         .await
@@ -134,17 +179,14 @@ async fn update_remplace_l_historique(pool: MySqlPool) {
     let m = monter(&pool).await;
     let l = creer(&pool, &m).await;
     let mut f = champs(&m);
-    f.rents = vec![NewLeaseRent {
-        valid_from: d(2024, 4, 1),
-        rent_amount: dec!(1490.00),
-    }];
-    let apres = leases::update(&pool, m.company_id, l.lease.id, 1, m.acteur, m.contact, f)
+    f.amounts = vec![ligne(d(2024, 4, 1), dec!(1490.00))];
+    let apres = leases::update(&pool, m.company_id, l.lease.id, 1, m.acteur, f)
         .await
         .unwrap();
     assert_eq!(apres.lease.version, 2);
-    assert_eq!(apres.rents.len(), 1, "l'ancienne ligne de 2025 a disparu");
-    assert_eq!(apres.rents[0].rent_amount, dec!(1490.00));
-    let en_base: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM lease_rents WHERE lease_id = ?")
+    assert_eq!(apres.amounts.len(), 1, "l'ancienne ligne de 2025 a disparu");
+    assert_eq!(apres.amounts[0].rent_amount, dec!(1490.00));
+    let en_base: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM lease_amounts WHERE lease_id = ?")
         .bind(l.lease.id)
         .fetch_one(&pool)
         .await
@@ -159,8 +201,8 @@ async fn update_sans_changement_est_un_no_op(pool: MySqlPool) {
     let m = monter(&pool).await;
     let l = creer(&pool, &m).await;
     let mut f = champs(&m);
-    f.rents.reverse();
-    let apres = leases::update(&pool, m.company_id, l.lease.id, 1, m.acteur, m.contact, f)
+    f.amounts.reverse();
+    let apres = leases::update(&pool, m.company_id, l.lease.id, 1, m.acteur, f)
         .await
         .unwrap();
     assert_eq!(apres.lease.version, 1);
@@ -192,7 +234,7 @@ async fn archivage_reactivation_et_leurs_refus(pool: MySqlPool) {
         .await
         .unwrap_err();
     assert!(matches!(e, DbError::Lease(LeaseRefusal::Archived)), "{e:?}");
-    let e = leases::update(&pool, m.company_id, id, 2, m.acteur, m.contact, champs(&m))
+    let e = leases::update(&pool, m.company_id, id, 2, m.acteur, champs(&m))
         .await
         .unwrap_err();
     assert!(matches!(e, DbError::Lease(LeaseRefusal::Archived)), "{e:?}");
@@ -200,7 +242,7 @@ async fn archivage_reactivation_et_leurs_refus(pool: MySqlPool) {
         .await
         .unwrap();
     assert!(r.lease.active);
-    let e = leases::update(&pool, m.company_id, id, 1, m.acteur, m.contact, champs(&m))
+    let e = leases::update(&pool, m.company_id, id, 1, m.acteur, champs(&m))
         .await
         .unwrap_err();
     assert!(matches!(e, DbError::OptimisticLockConflict), "{e:?}");
@@ -225,7 +267,7 @@ async fn fiche_scopee_par_societe(pool: MySqlPool) {
             .unwrap()
             .is_none()
     );
-    let e = leases::update(&pool, autre, l.lease.id, 1, m.acteur, m.contact, champs(&m))
+    let e = leases::update(&pool, autre, l.lease.id, 1, m.acteur, champs(&m))
         .await
         .unwrap_err();
     assert!(matches!(e, DbError::NotFound), "{e:?}");
@@ -243,23 +285,13 @@ async fn fiche_scopee_par_societe(pool: MySqlPool) {
 }
 
 /// AC-8 — deux lignes à la même date, passées au dépôt sans `kesh-core`, sont
-/// refusées par la contrainte `uq_lease_rents_lease_date`, rien n'est écrit.
+/// refusées par la contrainte `uq_lease_amounts_lease_date`, rien n'est écrit.
 #[sqlx::test(migrations = "./test-schema")]
 async fn ligne_en_double_vue_par_la_contrainte(pool: MySqlPool) {
     let m = monter(&pool).await;
     let mut f = champs(&m);
-    f.rents[0].valid_from = d(2024, 4, 1);
-    let e = leases::create(
-        &pool,
-        m.acteur,
-        NewLease {
-            company_id: m.company_id,
-            contact_id: m.contact,
-            fields: f,
-        },
-    )
-    .await
-    .unwrap_err();
+    f.amounts[0].valid_from = d(2024, 4, 1);
+    let e = creer_sur(&pool, &m, m.objet, f).await.unwrap_err();
     assert!(
         matches!(e, DbError::Lease(LeaseRefusal::RentDateDuplicate)),
         "{e:?}"
@@ -291,7 +323,8 @@ async fn criteres_du_compte_lus_sous_verrou(pool: MySqlPool) {
         .unwrap();
 
     let pool2 = pool.clone();
-    let (company_id, contact, acteur, f) = (m.company_id, m.contact, m.acteur, champs(&m));
+    let (company_id, contact, unit_id) = (m.company_id, m.contact, m.objet);
+    let (acteur, f) = (m.acteur, champs(&m));
     let tache = tokio::spawn(async move {
         leases::create(
             &pool2,
@@ -299,6 +332,7 @@ async fn criteres_du_compte_lus_sous_verrou(pool: MySqlPool) {
             NewLease {
                 company_id,
                 contact_id: contact,
+                unit_id,
                 fields: f,
             },
         )
@@ -322,25 +356,15 @@ async fn criteres_du_compte_lus_sous_verrou(pool: MySqlPool) {
     );
 }
 
-/// AC-8 — liste : recherche sur le nom du locataire et l'objet, archivées
+/// AC-8 — liste : recherche sur le nom du locataire, l'immeuble et l'objet, archivées
 /// cachées par défaut, lignes chargées.
 #[sqlx::test(migrations = "./test-schema")]
 async fn liste_recherche_et_archivees(pool: MySqlPool) {
     let m = monter(&pool).await;
     let l = creer(&pool, &m).await;
-    let mut f = champs(&m);
-    f.object_label = "Place de parc".into();
-    let p = leases::create(
-        &pool,
-        m.acteur,
-        NewLease {
-            company_id: m.company_id,
-            contact_id: m.contact,
-            fields: f,
-        },
-    )
-    .await
-    .unwrap();
+    let f = champs(&m);
+    let parc = objet(&pool, m.immeuble, "Place de parc").await;
+    let p = creer_sur(&pool, &m, parc, f).await.unwrap();
     leases::archive(&pool, m.company_id, p.lease.id, 1, m.acteur)
         .await
         .unwrap();
@@ -348,22 +372,24 @@ async fn liste_recherche_et_archivees(pool: MySqlPool) {
         search: search.map(str::to_string),
         include_archived,
         limit: 100,
-        offset: 0,
+        ..Default::default()
     };
     let r = leases::list_by_company(&pool, m.company_id, q(None, false))
         .await
         .unwrap();
     assert_eq!(r.total, 1);
     assert_eq!(r.items[0].lease.id, l.lease.id);
-    assert_eq!(r.items[0].rents.len(), 2, "lignes chargées");
+    assert_eq!(r.items[0].amounts.len(), 2, "lignes chargées");
     let r = leases::list_by_company(&pool, m.company_id, q(Some("parc"), true))
         .await
         .unwrap();
     assert_eq!(r.total, 1);
-    let r = leases::list_by_company(&pool, m.company_id, q(Some("Exemple"), true))
-        .await
-        .unwrap();
-    assert_eq!(r.total, 2);
+    for (mot, n) in [("Exemple", 2), ("Lac 4", 2)] {
+        let r = leases::list_by_company(&pool, m.company_id, q(Some(mot), true))
+            .await
+            .unwrap();
+        assert_eq!((r.total, r.items.len()), (n, n as usize), "{mot}");
+    }
     let r = leases::list_by_company(&pool, m.company_id, q(Some("%"), true))
         .await
         .unwrap();
@@ -428,19 +454,9 @@ async fn creation_avec_et_sans_code(pool: MySqlPool) {
 
     let code = code_de_vente(&pool, m.company_id, "EXCLU").await;
     let mut f = champs(&m);
-    f.object_label = "Local commercial".into();
     f.vat_code_id = Some(code);
-    let avec = leases::create(
-        &pool,
-        m.acteur,
-        NewLease {
-            company_id: m.company_id,
-            contact_id: m.contact,
-            fields: f,
-        },
-    )
-    .await
-    .unwrap();
+    let local = objet(&pool, m.immeuble, "Local commercial").await;
+    let avec = creer_sur(&pool, &m, local, f).await.unwrap();
     assert_eq!(avec.lease.vat_code_id, Some(code));
     assert_eq!(avec.vat_code.as_deref(), Some("EXCLU"));
     let (_, details) = dernier_audit(&pool, avec.lease.id).await;
@@ -462,7 +478,7 @@ async fn update_du_seul_code_n_est_pas_un_no_op(pool: MySqlPool) {
     let code = code_de_vente(&pool, m.company_id, "EXCLU").await;
     let mut f = champs(&m);
     f.vat_code_id = Some(code);
-    let pose = leases::update(&pool, m.company_id, l.lease.id, 1, m.acteur, m.contact, f)
+    let pose = leases::update(&pool, m.company_id, l.lease.id, 1, m.acteur, f)
         .await
         .unwrap();
     assert_eq!(
@@ -476,17 +492,9 @@ async fn update_du_seul_code_n_est_pas_un_no_op(pool: MySqlPool) {
     assert_eq!(details["after"]["vatCodeId"], serde_json::json!(code));
     assert_eq!(details["after"]["vatCode"], "EXCLU");
 
-    let efface = leases::update(
-        &pool,
-        m.company_id,
-        l.lease.id,
-        2,
-        m.acteur,
-        m.contact,
-        champs(&m),
-    )
-    .await
-    .unwrap();
+    let efface = leases::update(&pool, m.company_id, l.lease.id, 2, m.acteur, champs(&m))
+        .await
+        .unwrap();
     assert_eq!((efface.lease.version, efface.lease.vat_code_id), (3, None));
     let (_, details) = dernier_audit(&pool, l.lease.id).await;
     assert_eq!(details["before"]["vatCode"], "EXCLU");
@@ -509,17 +517,7 @@ async fn le_code_d_un_bail_archive_est_employe(pool: MySqlPool) {
     );
     let mut f = champs(&m);
     f.vat_code_id = Some(code);
-    let l = leases::create(
-        &pool,
-        m.acteur,
-        NewLease {
-            company_id: m.company_id,
-            contact_id: m.contact,
-            fields: f,
-        },
-    )
-    .await
-    .unwrap();
+    let l = creer_sur(&pool, &m, m.objet, f).await.unwrap();
     leases::archive(&pool, m.company_id, l.lease.id, 1, m.acteur)
         .await
         .unwrap();
@@ -535,4 +533,437 @@ async fn le_code_d_un_bail_archive_est_employe(pool: MySqlPool) {
         .execute(&pool)
         .await;
     assert!(refus.is_err(), "la clé RESTRICT refuse la suppression");
+}
+
+// ---------------------------------------------------------------------------
+// Story 80-4b — l'objet du bail
+// ---------------------------------------------------------------------------
+
+/// Des champs du `debut` à la `fin`, une seule ligne de montants.
+fn du_au(m: &Monte, debut: NaiveDate, fin: Option<NaiveDate>) -> LeaseFields {
+    LeaseFields {
+        start_date: debut,
+        end_date: fin,
+        amounts: vec![ligne(debut, dec!(1500.00))],
+        ..champs(m)
+    }
+}
+
+/// Exige le refus de chevauchement, et qu'il nomme `bail`.
+fn exiger_le_chevauchement<T: std::fmt::Debug>(r: Result<T, DbError>, bail: &LeaseWithAmounts) {
+    match r {
+        Err(DbError::Lease(LeaseRefusal::UnitOverlap(o))) => assert_eq!(
+            (o.lease_id, o.tenant_name.as_str(), o.start_date, o.end_date),
+            (
+                bail.lease.id,
+                bail.contact_name.as_str(),
+                bail.lease.start_date,
+                bail.lease.end_date
+            )
+        ),
+        autre => panic!("chevauchement attendu : {autre:?}"),
+    }
+}
+
+/// AC-1, AC-2, AC-13 — les champs neufs s'écrivent et se relisent, l'audit les
+/// porte ; un `PUT` identique n'écrit rien, chacun d'eux changé écrit.
+#[sqlx::test(migrations = "./test-schema")]
+async fn champs_neufs_ecrits_relus_et_audites(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let mut f = champs(&m);
+    f.billing_months = 3;
+    f.billing_anchor_month = 2;
+    f.standing_order = true;
+    f.amounts[0].charges_regime = ChargesRegime::Statement;
+    let l = creer_sur(&pool, &m, m.objet, f.clone()).await.unwrap();
+    assert_eq!(
+        (
+            l.unit_label.as_str(),
+            l.building_id,
+            l.building_name.as_str()
+        ),
+        ("Appartement 3 pièces", m.immeuble, "Lac 4")
+    );
+    assert_eq!(l.building_address.as_deref(), Some("Rue du Lac 4"));
+    assert_eq!(
+        (
+            l.lease.unit_id,
+            l.lease.billing_months,
+            l.lease.billing_anchor_month,
+            l.lease.standing_order
+        ),
+        (m.objet, 3, 2, true)
+    );
+    let regimes: Vec<_> = l
+        .amounts
+        .iter()
+        .map(|a| a.charges_regime.as_str())
+        .collect();
+    assert_eq!(regimes, ["included", "statement"], "par date");
+    let (_, details) = dernier_audit(&pool, l.lease.id).await;
+    for (cle, valeur) in [
+        ("unitId", serde_json::json!(m.objet)),
+        ("unitLabel", serde_json::json!("Appartement 3 pièces")),
+        ("buildingId", serde_json::json!(m.immeuble)),
+        ("buildingName", serde_json::json!("Lac 4")),
+        ("billingMonths", serde_json::json!(3)),
+        ("billingAnchorMonth", serde_json::json!(2)),
+        ("standingOrder", serde_json::json!(true)),
+    ] {
+        assert_eq!(details[cle], valeur, "{cle} : {details}");
+    }
+    assert_eq!(details["amounts"][1]["chargesRegime"], "statement");
+
+    let id = l.lease.id;
+    let meme = leases::update(&pool, m.company_id, id, 1, m.acteur, f.clone())
+        .await
+        .unwrap();
+    assert_eq!(meme.lease.version, 1, "aucun changement");
+    let mut version = 1;
+    let changements: [fn(&mut LeaseFields); 4] = [
+        |f| f.billing_months = 6,
+        |f| f.billing_anchor_month = 5,
+        |f| f.standing_order = false,
+        |f| f.amounts[1].charges_regime = ChargesRegime::Statement,
+    ];
+    for changer in changements {
+        changer(&mut f);
+        let apres = leases::update(&pool, m.company_id, id, version, m.acteur, f.clone())
+            .await
+            .unwrap();
+        version += 1;
+        assert_eq!(apres.lease.version, version, "un changement s'écrit");
+    }
+}
+
+/// AC-8, M1 — bornes comprises, le bail en conflit nommé ; rien n'est écrit. Le
+/// premier par date d'entrée l'emporte quand il y en a deux.
+#[sqlx::test(migrations = "./test-schema")]
+async fn chevauchement_refuse(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let second = creer_sur(
+        &pool,
+        &m,
+        m.objet,
+        du_au(&m, d(2026, 1, 1), Some(d(2026, 12, 31))),
+    )
+    .await
+    .unwrap();
+    let premier = creer_sur(
+        &pool,
+        &m,
+        m.objet,
+        du_au(&m, d(2025, 1, 1), Some(d(2025, 12, 31))),
+    )
+    .await
+    .unwrap();
+    // À cheval, au-dedans, tout autour, et sur les deux baux.
+    for (debut, fin, en_conflit) in [
+        (d(2026, 6, 1), Some(d(2027, 6, 30)), &second),
+        (d(2026, 3, 1), Some(d(2026, 4, 30)), &second),
+        (d(2024, 1, 1), Some(d(2025, 1, 31)), &premier),
+        (d(2024, 1, 1), None, &premier),
+    ] {
+        let r = creer_sur(&pool, &m, m.objet, du_au(&m, debut, fin)).await;
+        exiger_le_chevauchement(r, en_conflit);
+    }
+    let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM leases")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(n, 2);
+    // Un autre objet du même immeuble est libre.
+    let autre = objet(&pool, m.immeuble, "Appartement 4 pièces").await;
+    creer_sur(&pool, &m, autre, du_au(&m, d(2024, 1, 1), None))
+        .await
+        .unwrap();
+}
+
+#[sqlx::test(migrations = "./test-schema")]
+async fn baux_qui_se_suivent_acceptes(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    for (debut, fin) in [
+        (d(2026, 4, 1), Some(d(2026, 12, 31))),
+        (d(2027, 1, 1), None),
+        (d(2025, 1, 1), Some(d(2026, 3, 31))),
+    ] {
+        creer_sur(&pool, &m, m.objet, du_au(&m, debut, fin))
+            .await
+            .unwrap();
+    }
+}
+
+/// M3 — les bornes comptent : un seul jour commun, d'un côté ou de l'autre.
+#[sqlx::test(migrations = "./test-schema")]
+async fn chevauchement_d_un_seul_jour_refuse(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let l = creer_sur(
+        &pool,
+        &m,
+        m.objet,
+        du_au(&m, d(2026, 4, 1), Some(d(2026, 12, 31))),
+    )
+    .await
+    .unwrap();
+    for (debut, fin) in [
+        (d(2026, 12, 31), None),
+        (d(2026, 1, 1), Some(d(2026, 4, 1))),
+    ] {
+        let r = creer_sur(&pool, &m, m.objet, du_au(&m, debut, fin)).await;
+        exiger_le_chevauchement(r, &l);
+    }
+}
+
+#[sqlx::test(migrations = "./test-schema")]
+async fn bail_sans_fin_bloque_tout_bail_posterieur(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let l = creer_sur(&pool, &m, m.objet, du_au(&m, d(2024, 4, 1), None))
+        .await
+        .unwrap();
+    let r = creer_sur(&pool, &m, m.objet, du_au(&m, d(2090, 1, 1), None)).await;
+    exiger_le_chevauchement(r, &l);
+    // La fin posée, le bail neuf passe.
+    let fin = du_au(&m, d(2024, 4, 1), Some(d(2026, 12, 31)));
+    leases::update(&pool, m.company_id, l.lease.id, 1, m.acteur, fin)
+        .await
+        .unwrap();
+    creer_sur(&pool, &m, m.objet, du_au(&m, d(2027, 1, 1), None))
+        .await
+        .unwrap();
+}
+
+/// M5 — une fiche archivée ne compte pas.
+#[sqlx::test(migrations = "./test-schema")]
+async fn bail_archive_ne_bloque_pas(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let l = creer(&pool, &m).await;
+    leases::archive(&pool, m.company_id, l.lease.id, 1, m.acteur)
+        .await
+        .unwrap();
+    creer(&pool, &m).await;
+}
+
+/// M4 — réactiver une fiche dont l'objet a été reloué est refusé.
+#[sqlx::test(migrations = "./test-schema")]
+async fn reactivation_en_chevauchement_refusee(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let l = creer(&pool, &m).await;
+    leases::archive(&pool, m.company_id, l.lease.id, 1, m.acteur)
+        .await
+        .unwrap();
+    let neuf = creer(&pool, &m).await;
+    let r = leases::reactivate(&pool, m.company_id, l.lease.id, 2, m.acteur).await;
+    exiger_le_chevauchement(r, &neuf);
+    let relue = leases::find_by_id(&pool, m.company_id, l.lease.id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!((relue.lease.active, relue.lease.version), (false, 2));
+}
+
+#[sqlx::test(migrations = "./test-schema")]
+async fn allonger_la_fin_en_chevauchement_refuse(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let court = du_au(&m, d(2026, 1, 1), Some(d(2026, 6, 30)));
+    let l = creer_sur(&pool, &m, m.objet, court).await.unwrap();
+    let suivant = creer_sur(&pool, &m, m.objet, du_au(&m, d(2026, 10, 1), None))
+        .await
+        .unwrap();
+    let id = l.lease.id;
+    for fin in [Some(d(2026, 10, 1)), None] {
+        let long = du_au(&m, d(2026, 1, 1), fin);
+        let r = leases::update(&pool, m.company_id, id, 1, m.acteur, long).await;
+        exiger_le_chevauchement(r, &suivant);
+    }
+    let jusque_la = du_au(&m, d(2026, 1, 1), Some(d(2026, 9, 30)));
+    leases::update(&pool, m.company_id, id, 1, m.acteur, jusque_la)
+        .await
+        .unwrap();
+}
+
+/// AC-1, AC-2 — la base refuse, par SQL direct, ce que le serveur ne laisse pas
+/// passer ; un forfait avec son montant y est recevable (Epic 117).
+#[sqlx::test(migrations = "./test-schema")]
+async fn check_de_la_base_forfait_sans_montant_refuse(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let id = creer(&pool, &m).await.lease.id;
+    for (jour, regime, montant, admis) in [
+        (1, "flat", None, false),
+        (1, "advance", Some(dec!(0)), false),
+        (1, "included", Some(dec!(10)), false),
+        (1, "statement", Some(dec!(10)), false),
+        (1, "Included", None, false),
+        (1, "forfait", None, false),
+        (1, "flat", Some(dec!(10)), true),
+        (2, "advance", Some(dec!(10)), true),
+        (3, "statement", None, true),
+    ] {
+        let r = sqlx::query(
+            "INSERT INTO lease_amounts (lease_id, valid_from, rent_amount, charges_regime, \
+             charges_amount) VALUES (?, ?, 100, ?, ?)",
+        )
+        .bind(id)
+        .bind(d(2030, 1, jour))
+        .bind(regime)
+        .bind(montant)
+        .execute(&pool)
+        .await;
+        assert_eq!(r.is_ok(), admis, "{regime}, {montant:?} : {r:?}");
+    }
+    for faux in [
+        "billing_months = 2",
+        "billing_anchor_month = 0",
+        "billing_anchor_month = 13",
+    ] {
+        let r = sqlx::query(&format!("UPDATE leases SET {faux} WHERE id = ?"))
+            .bind(id)
+            .execute(&pool)
+            .await;
+        assert!(r.is_err(), "{faux}");
+    }
+}
+
+/// Attend qu'une autre connexion de la base exécute une requête qui commence par
+/// `debut` et finit par `fin` : elle attend un verrou.
+async fn attendre_la_requete(pool: &MySqlPool, debut: &str, fin: &str) {
+    for _ in 0..200 {
+        let n: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM information_schema.PROCESSLIST \
+             WHERE DB = DATABASE() AND ID <> CONNECTION_ID() AND INFO LIKE ? AND INFO LIKE ?",
+        )
+        .bind(format!("{debut}%"))
+        .bind(format!("%{fin}"))
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        if n > 0 {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    panic!("aucune requête « {debut} … {fin} » en attente");
+}
+
+/// Lance une création sur `m.objet` et rend la main quand elle attend le verrou
+/// de l'objet : sa lecture préalable est donc faite, son instantané ouvert.
+async fn creation_en_attente(
+    pool: &MySqlPool,
+    m: &Monte,
+) -> tokio::task::JoinHandle<Result<LeaseWithAmounts, DbError>> {
+    let (pool2, acteur) = (pool.clone(), m.acteur);
+    let neuf = NewLease {
+        company_id: m.company_id,
+        contact_id: m.contact,
+        unit_id: m.objet,
+        fields: champs(m),
+    };
+    let tache = tokio::spawn(async move { leases::create(&pool2, acteur, neuf).await });
+    attendre_la_requete(pool, "SELECT u.active FROM building_units", "FOR UPDATE").await;
+    assert!(!tache.is_finished(), "la création attend l'objet");
+    tache
+}
+
+/// AC-9, M2 — deux créations simultanées du même objet : la seconde attend la
+/// première, puis lit son bail **sous verrou** et rend le refus. Une lecture
+/// simple, dans l'instantané ouvert avant l'attente, ne le verrait pas.
+#[sqlx::test(migrations = "./test-schema")]
+async fn deux_baux_simultanes_du_meme_objet(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let mut a = pool.begin().await.unwrap();
+    sqlx::query("SELECT id FROM building_units WHERE id = ? FOR UPDATE")
+        .bind(m.objet)
+        .fetch_one(&mut *a)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO leases (company_id, contact_id, unit_id, start_date, rent_account_id) \
+         VALUES (?, ?, ?, '2025-01-01', ?)",
+    )
+    .bind(m.company_id)
+    .bind(m.contact)
+    .bind(m.objet)
+    .bind(m.loyers)
+    .execute(&mut *a)
+    .await
+    .unwrap();
+    let tache = creation_en_attente(&pool, &m).await;
+    a.commit().await.unwrap();
+    let r = tache.await.unwrap();
+    let baux = leases::list_by_company(
+        &pool,
+        m.company_id,
+        LeaseListQuery {
+            limit: 100,
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap()
+    .items;
+    assert_eq!(baux.len(), 1, "un seul des deux baux : {r:?}");
+    exiger_le_chevauchement(r, &baux[0]);
+}
+
+/// AC-10 — l'objet effacé pendant l'attente de son verrou : `UnitInvalid`.
+#[sqlx::test(migrations = "./test-schema")]
+async fn creer_un_bail_attend_l_effacement_de_l_objet(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let mut a = pool.begin().await.unwrap();
+    sqlx::query("DELETE FROM building_units WHERE id = ?")
+        .bind(m.objet)
+        .execute(&mut *a)
+        .await
+        .unwrap();
+    let tache = creation_en_attente(&pool, &m).await;
+    a.commit().await.unwrap();
+    let e = tache.await.unwrap().unwrap_err();
+    assert!(
+        matches!(e, DbError::Lease(LeaseRefusal::UnitInvalid)),
+        "{e:?}"
+    );
+}
+
+/// AC-12 — l'effacement d'un objet attend la création d'un bail en cours, puis
+/// voit ce bail par une lecture verrouillante : `UnitInUse`, non une erreur de
+/// clé étrangère.
+#[sqlx::test(migrations = "./test-schema")]
+async fn effacer_un_objet_attend_la_creation_de_son_bail(pool: MySqlPool) {
+    use kesh_db::errors::BuildingRefusal;
+    use kesh_db::repositories::buildings;
+    let m = monter(&pool).await;
+    let mut a = pool.begin().await.unwrap();
+    sqlx::query("SELECT id FROM building_units WHERE id = ? FOR UPDATE")
+        .bind(m.objet)
+        .fetch_one(&mut *a)
+        .await
+        .unwrap();
+    let bail = sqlx::query(
+        "INSERT INTO leases (company_id, contact_id, unit_id, start_date, rent_account_id, active) \
+         VALUES (?, ?, ?, '2025-01-01', ?, FALSE)",
+    )
+    .bind(m.company_id)
+    .bind(m.contact)
+    .bind(m.objet)
+    .bind(m.loyers)
+    .execute(&mut *a)
+    .await
+    .unwrap()
+    .last_insert_id() as i64;
+    let (pool2, company_id, unit, acteur) = (pool.clone(), m.company_id, m.objet, m.acteur);
+    let tache =
+        tokio::spawn(
+            async move { buildings::delete_unit(&pool2, acteur, company_id, unit, 1).await },
+        );
+    attendre_la_requete(
+        &pool,
+        "SELECT",
+        "FROM building_units u WHERE u.id = ? FOR UPDATE",
+    )
+    .await;
+    a.commit().await.unwrap();
+    let e = tache.await.unwrap().unwrap_err();
+    assert!(
+        matches!(e, DbError::Building(BuildingRefusal::UnitInUse { lease_id }) if lease_id == bail),
+        "{e:?}"
+    );
 }
