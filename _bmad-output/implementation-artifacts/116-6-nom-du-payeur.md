@@ -131,13 +131,13 @@ borne.
      **toutes** les candidates de la ligne, non sur la première seule ;
    - les choix se réappliquent **avant** le tri des écarts traités, qui se lisent alors sur la facture choisie ;
    - si la facture choisie a changé ou n'est plus candidate, le choix tombe et **la ligne le dit**
-     (`reconciliation-review-choice-lost`), jusqu'au geste suivant. Il en va de même d'une confirmation ;
+     (`reconciliation-review-choice-lost`), même sans plus aucune candidate, jusqu'au geste suivant : une nouvelle réponse ou, si la
+     ligne n'en demande plus, sa coche. Il en va de même d'une confirmation ;
    - une confirmation ne vaut pas choix : si `review` passe à `choose` pour la même facture, la ligne attend de nouveau.
 9. **AC-9 — L'acceptation du serveur n'exige pas de preuve du geste** : elle exécute la facture nommée. Le guide de l'API
    dit de ne pas accepter `candidates[0]` quand `review` est posé, et ce que vaut `contactScore` (`0`, `0.5`, `1`), ⚠️.
-   **Rôle Consultation** : pour une confirmation, les deux noms se lisent ; pour un choix, la phrase seule, sans
-   facture ni nom ; ni case, ni bouton,
-   donc ni panneau.
+   **Rôle Consultation** : sans objet. Le serveur lui refuse la liste des propositions et cela ne change pas (Guy, 2026-12-15 :
+   un rôle ne voit pas ce qu'il ne peut faire). La case, les boutons et le panneau gardent la garde `canWrite` du reste de l'écran.
 
 ### Ce qui ne bouge pas
 
@@ -188,7 +188,7 @@ confermare il cliente. » / « When in doubt, Kesh asks you to choose the invoic
   `ReconciliationProposals.test.ts` (deux noms ; *Accepter* grisé, **sa raison visible et reliée**, puis actif ; lot mixte ;
   **un clic sur un bouton radio laisse le panneau ouvert ; Échap et *Annuler* ne changent rien et rendent le focus au bouton
   d'ouverture ; focus à la ligne après un choix ; *Choisir la facture* grisé sans coche, sa phrase visible et reliée** ; **avant le choix, ni facture, ni score, ni écart** ; geste gardé après rechargement ; tombé si le reste dû a changé, **avec la
-  phrase qui le dit** ; rôle Consultation). **Playwright** :
+  phrase qui le dit**, qu'il reste ou non une candidate). **Playwright** :
   `reconciliation-payer-name.spec.ts`, dont le **parcours au clavier** (`page.keyboard`) : deux flèches, panneau toujours ouvert,
   troisième facture choisie au bouton. Il ne se prouve pas en Vitest : jsdom ne fait pas cocher un bouton radio par une flèche.
 - Aucun test de concurrence : les règles sont pures, l'acceptation garde ses verrous.
@@ -207,12 +207,14 @@ confermare il cliente. » / « When in doubt, Kesh asks you to choose the invoic
 | M10 : clé cherchée sur la première candidate seule | `row-review.test.ts`, choix d'une facture non première |
 | M11 : mêmes mots tenus pour douteux | `ordre_des_mots_indifferent` |
 | M12 : choix tombé sans le dire | `ReconciliationProposals.test.ts`, phrase du choix tombé |
+| M14 : réponse tombée tue sans candidate ; phrase que la coche ne lève pas, ou lève trop tôt | `ReconciliationProposals.test.ts`, deux cas de la phrase |
+| M15 : nom du payeur découpé à chaque candidate | `noms_decoupes_une_fois` |
 | M13 : panneau fermé dès la coche | `reconciliation-payer-name.spec.ts`, au clavier ; `ReconciliationProposals.test.ts`, clic sur un bouton radio |
 
 ## Recette visuelle
 
 Données inventées, hors du dépôt : nom douteux avant et après confirmation ; autre facture choisie ; homonymes,
-avant et après le choix ; panneau d'une liste de cinquante factures ; choix tombé après rechargement ; rôle Consultation ; lot mixte
+avant et après le choix ; panneau d'une liste de cinquante factures ; choix tombé après rechargement ; lot mixte
 avec *Accepter* grisé et sa raison.
 
 ## Tâches
@@ -228,7 +230,7 @@ avec *Accepter* grisé et sa raison.
   ce que la ligne demande alors ; un nom qui correspond à plusieurs clients oblige à
   choisir, même si un seul des montants est exact ; le numéro complet ou la référence QR lève le doute ; une ligne
   en attente ne part pas dans un lot ; le geste tient tant que la facture ne change pas, et la
-  ligne dit quand il ne vaut plus ; le rôle Consultation voit qu'une réponse est attendue, non la liste ; pour une entreprise, la forme juridique compte : écrivez-la
+  ligne dit quand il ne vaut plus ; pour une entreprise, la forme juridique compte : écrivez-la
   comme la banque ;
   les factures fournisseur ne sont pas concernées.
 - [x] **T6** — Mutations, recette visuelle.
@@ -242,8 +244,9 @@ Seul énoncé pour l'utilisateur, accordé à l'AC-2 ; il se met en forme au `.t
 >
 > - Si l'un des deux noms contient l'autre tel quel, accents compris, le client est reconnu : « Peter Muster » dans « Herr Peter
 >   Muster ».
-> - Sinon, Kesh compare les mots, sans tenir compte de leur ordre ni des accents ; « ü », « ue » et « u » se valent. Si les deux
->   noms ont exactement les mêmes mots, le client est reconnu : « Müller Anna » pour « Anna Müller ».
+> - Sinon, Kesh compare les mots, sans tenir compte de leur ordre ni des accents ; un « e » placé juste après un « a », un « o » ou
+>   un « u » ne compte pas, et « ß » vaut « ss ». Ainsi « ü », « ue » et « u » se valent, de même « ä », « ae » et « a », ou « ö », « oe »
+>   et « o » ; « Michael » et « Michal » sont donc le même mot. Si les deux noms ont exactement les mêmes mots, le client est reconnu : « Müller Anna » pour « Anna Müller ».
 > - Si tous les mots du nom le plus court se retrouvent, en mots entiers, dans l'autre, et qu'il en compte au moins deux, le nom
 >   est douteux : Kesh montre les deux noms et vous demande de confirmer. Ainsi « Muller Anna » pour « Anna Maria Müller ».
 > - Dans les autres cas, le nom ne compte pas : « Muller » seul pour « Anna Müller ».
@@ -277,11 +280,12 @@ client » ; les règles d'affectation, dont *Contrepartie contient* ; la notatio
   passé ne bouge.
 - **Angles morts assumés** : la sous-chaîne actuelle reste ferme, « Martin » est donc reconnu dans « Martin Dupont », et « Anna
   Rossi » dans « Joanna Rossi », sans
-  question s'il est le seul client reconnu parmi les candidates ; « ue » vaut « u », deux personnes de même prénom nommées
-  Bauer et Baur se confondent donc, et Kesh demande de choisir si les deux ont une facture candidate ;
+  question s'il est le seul client reconnu parmi les candidates ; un « e » qui suit un « a », un « o » ou un « u » ne compte
+  pas (« ae », « oe », « ue » valent « a », « o », « u »), et « ß » vaut « ss » : Bauer et Baur, Michael et Michal, Joel et Jol se
+  confondent donc, et Kesh demande de choisir si les deux ont une facture candidate ;
   initiales et diminutifs ne sont pas reconnus ;
   entre factures ordinaires, un fragment de numéro (0,20) passe encore devant un nom ferme (0,10), sans question ; un homonyme **sans** facture candidate ne se
-  signale pas ; des mots en plus peuvent venir d'un autre membre de la famille, d'où la confirmation ;
+  signale pas, ni celui dont la facture vient au-delà des cinquante candidates que la requête retient (`LIMIT 50`) ; des mots en plus peuvent venir d'un autre membre de la famille, d'où la confirmation ;
   les lettres `ø`, `đ`, `ł` et `ı` ne se ramènent pas à `o`, `d`, `l` et `i`, et « S.A. » ne vaut pas « SA » : ces noms, écrits dans
   un autre ordre, ne sont pas reconnus, comme aujourd'hui ;
   un nom réduit à un signe (« - ») est contenu dans tout nom qui porte ce signe, « Jean-Pierre Dupont » par exemple, et vaut `1.0` :
@@ -360,6 +364,13 @@ Aucune qui bloque. O1 est un choix de l'orchestrateur, dit au Project Lead. **Q6
 
 - 2026-12-26 — **Développement terminé** (Opus 5.6), statut `review`. 13 mutations tuées. Prémisse fausse relevée : le serveur refuse la
   liste au rôle Consultation (AC-9, T5) ; le manuel ne le promet pas. Écart : nom du client affiché sur la ligne. Reste T7.
+- 2026-12-26 — **Revue de code, passe 1** (complète, contexte frais, Sonnet 5.6, sur `ae044bd6b` ; rapport hors dépôt,
+  `kesh-gate-logs/e116/revue-116-6-p1.md`). CRITICAL 0, HIGH 0, MEDIUM 1, LOW 5, tous corrigés. **MEDIUM** : M1, la règle du « e » omis
+  et de « ß » écrite au manuel, au guide et aux angles morts. **LOW** : réponse tombée dite aussi sans candidate, et levée par la
+  coche quand la ligne n'en demande plus, M14 (L1) ; condition de la question au manuel (L2) ; `LIMIT 50` aux angles morts (L3) ; test
+  de charge remplacé par un compte des découpages, M15 (L4) ; captures à reprendre au serveur réel, faites avec D5 (L5). Rôle
+  Consultation : AC-9 et T5 corrigées, test et capture retirés. Contrôles ciblés verts : nextest 2183/2183, Vitest 11 151/11 151,
+  E2E ciblé 55/55.
 
 ## Dev Agent Record
 
@@ -383,15 +394,14 @@ Claude Opus 5.6 (`claude-opus-5-6`).
 ### Completion Notes List
 
 - Le nom se compare d'abord par contenance, puis par mots, pour les seules factures client ; `kesh-core::text::strip_accents` sert
-  aussi à `account_label_key`. Le nom du payeur et ses mots se préparent une fois par transaction (`PaymentTexts`) ; 1000 × 500 noms
-  sans contenance, le pire cas, tiennent en 2 s (plafond 5 s).
+  aussi à `account_label_key`. Le nom du payeur et ses mots se préparent une fois par transaction (`PaymentTexts`) ; `noms_decoupes_une_fois`
+  compte ces découpages au lieu de mesurer un temps.
 - L'écran garde la liste servie et en dérive la liste affichée : la facture choisie passe en tête, et le rendu, l'écart, l'envoi et
   le compte rendu suivent. `awaitingGesture` commande seul *Accepter*, la phrase et la garde d'`onAccept` ; le geste sur la facture
   passe avant l'écart, qui attend ensuite.
-- **Prémisse fausse, à trancher par l'orchestrateur : le rôle Consultation** (AC-9). Le serveur refuse
-  `GET /reconciliation/proposals` à ce rôle : il ne voit aucune ligne, seulement un message d'erreur. L'écran applique l'AC-9
-  (prouvé en Vitest, liste simulée) et rien ne change au serveur ; le manuel ne promet donc **pas** que Consultation voit qu'une
-  réponse est attendue, contre ce que dit la T5.
+- **Le rôle Consultation** (AC-9, T5) : prémisse fausse de la fiche, tranchée à la revue P1. Le serveur refuse
+  `GET /reconciliation/proposals` à ce rôle, et ses droits ne changent pas : l'AC-9 et la T5 sont corrigées, le test Vitest et la
+  capture de cet état inatteignable retirés, les gardes `canWrite` gardées.
 - **Écart** : la ligne d'une facture client porte maintenant le **nom du client**, comme celle d'un fournisseur. Le texte du manuel dit
   de « vérifier le nom affiché », et rien ne l'affichait. L'espace perdue après le tiret est rétablie aux deux lignes.
 - Un serveur antérieur n'envoie ni `review` ni les quatre champs : ils sont facultatifs côté écran.
