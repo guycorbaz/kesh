@@ -115,9 +115,9 @@ Modules : factures client, articles, contacts, avoirs, envois MCP.
 |---|---|---|---|
 | #1007 | P3 | `R/invoices/due-dates/+page.svelte`, `handleSettleConfirm` : trois branches posent `markOpen = false` sans regarder la ligne ouverte | Ne fermer que si `markTarget` est la ligne envoyée |
 | #963 | P4 | même fonction : `markError` posé sans ce contrôle ; `F/mcp-sends/McpSendDetail.svelte`, `charger` : `texteNonRepris = null` d'emblée | Même garde ; ne pas effacer le texte non repris |
-| #2137 | P3 | `initFromUrl` : `catch { contactFilter = null }` | Avis « filtre illisible », sans montrer la liste de tous |
+| #2137 | P3 | `initFromUrl` : `catch { contactFilter = null }` | Garder le filtre par l'identifiant du contact, avec un avis ; même défaut et même correctif à la liste des factures (`R/invoices/+page.svelte:131`) |
 | #1988 | P3 | `due-dates`, `contacts`, `products` : aucun repli ; `R/invoices/+page.svelte:249-257` l'a | Recopier le repli |
-| #2228 | P3 | `R/products/+page.svelte:855` : `formatPrice` | `formatExactAmount` |
+| #2228 | P3 | `R/products/+page.svelte:855` : `formatPrice` | Corriger `formatPrice`, à l'identique de l'Epic 70 |
 | #2226 | P3 | `lib/components/invoices/ProductPicker.svelte:118` : `formatInvoiceTotal` | `formatExactAmount` |
 | #2136 | P3 | `R/credit-notes/+page.svelte` : `listCreditNotes({ limit: 100 })`, `total` ignoré | Composant `Pagination`, total du serveur |
 | #962 | P4 | `McpSendDetail.svelte`, `charger` : un 404 pose `detail = null`, l'édition disparaît | Garder et montrer le texte saisi |
@@ -208,7 +208,7 @@ Recalculés le 2026-12-27 par `git diff --name-only origin/main...<commit>`.
 | 118-8 | `company_dunning_settings.rs` | 119-1 | une constante là-bas, le semis ici |
 | 116-5, 116-6 | `LinkSettlementModal.test.ts`, `ManualMatchModal.test.ts`, `TransactionSplitModal.test.ts` | 119-4 | tests seulement ; écrire les nôtres dans des fichiers neufs |
 | Epic 72 | `contacts.rs`, `pdf.rs`, `R/contacts/+page.svelte` | 119-1, 119-3 | blocs distincts |
-| Epic 70 | `R/products/+page.svelte`, `ProductPicker.svelte` | 119-3 | **#2228 : la même ligne** (`:855`) ; garder `formatExactAmount` dans son `<Amount>` |
+| Epic 70 | `R/products/+page.svelte`, `ProductPicker.svelte` | 119-3 | #2228 se corrige dans `formatPrice`, à l'identique de l'Epic 70 : pas de conflit |
 | toutes (relevé du 27.12) | `.github/workflows/ci.yml`, `scripts/controle-milestones.sh` | 119-5 | ni la TVA, ni l'Epic 41, ni nos branches ne les changent |
 | 80-5a, Epic 80 | `A/routes/fx_revaluation.rs`, `comptabilite-multi-devises.tex` | 119-5 | #1487 : autre bloc que la 80-5a (`blocker_de`) |
 | Epic 115 (contributeur, en cours) | routes de la facture et du PDF, `InvoiceForm.svelte`, page d'une facture, `matching.rs` | 119-1 (#942, tests), à recontrôler pour 119-3 et 119-4 | le second arrivé adapte |
