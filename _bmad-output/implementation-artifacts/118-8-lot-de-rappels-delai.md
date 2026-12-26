@@ -1,6 +1,6 @@
 # Story 118-8 : un lot de rappels respecte le délai du niveau (#2272)
 
-Status: drafted
+Status: ready-for-dev
 
 *Epic 118, story 118-8 ; issue [#2272](https://github.com/guycorbaz/kesh/issues/2272) (`bug`, **P2**, v0.31.0). **Code serveur, sans migration.** L'API gagne un code d'erreur dans `failed[]` ; aucune route, aucun champ. Fiche rédigée le 2026-12-26 (Opus 5.6), sur le code de `main` à `d739ad788`, et sur celui de la 118-1 (`fe1e82382`) pour le manuel. Tout est établi par lecture ; rien n'a été rejoué.*
 
@@ -34,7 +34,7 @@ Abréviations : **serveur** = `crates/kesh-api/src/routes/invoice_email.rs` ; **
 7. **L'écran relit la liste après chaque lot** : une facture refusée pour délai la quitte d'elle-même.
 8. **Un code inconnu de l'écran s'affiche brut** : « Échec (REMINDER_NOT_DUE_YET) » (`reminder-error-label.ts`). Il faut donc un libellé.
 9. **Un test existant contredit la règle neuve** : `s671_a_reissue_at_lower_fees_replaces_the_level` (`crates/kesh-api/tests/invoice_send_email_e2e.rs:3294`) envoie le niveau 3 en lot le jour même du niveau 2, et l'attend accepté. Les autres tests de lot envoient un premier rappel sur une facture échue le 14 mai 2026 : verts aujourd'hui, ils rougiraient sous un `KESH_TEST_INSTANT` antérieur, par exemple `2026-03-10T23:30:00Z`, que `docs/testing.md` cite.
-10. **Deux horloges se croisent aujourd'hui dans les tests.** Le lot compare `state.horloge.aujourd_hui()` (serveur `:1233`) au jour d'un `sent_at` pris de l'heure réelle, `Utc::now()` (serveur `:725`). En production, c'est la même heure. La 118-5 (#2052) corrige ce point.
+10. **Deux horloges se croisent aujourd'hui dans les tests.** Le lot comparera `state.horloge.aujourd_hui()` (serveur `:1233`) au jour d'un `sent_at` pris de l'heure réelle, `Utc::now()` (serveur `:725`). En production, c'est la même heure. La 118-5 (#2052) corrige ce point.
 
 ## Décisions de conception
 
@@ -42,7 +42,7 @@ Abréviations : **serveur** = `crates/kesh-api/src/routes/invoice_email.rs` ; **
 - **D2 — Le contrôle se fait sous le même verrou que le niveau**, juste après `NO_NEXT_LEVEL`, donc avant le rendu du PDF, le quota et l'envoi. Une facture refusée ne consomme rien.
 - **D3 — Code `REMINDER_NOT_DUE_YET`**, dans `failed[]`, réponse 200. `details` : `{ "nextLevel": 2, "dueOn": "2027-01-05" }`. `dueOn` est `null` si aucune date ne se calcule (facture ancienne sans échéance, délai hors bornes) : la liste ne montre jamais une telle facture, et l'écran affiche alors le code brut. Cas rare, non traité davantage.
 - **D4 — Le niveau courant et l'instant du dernier rappel se lisent en une requête**, sous la transaction : une fonction neuve du dépôt des rappels, à côté de `current_level_in_tx`.
-- **D5 — La période de grâce se lit une fois**, avec les niveaux, avant la boucle, par `company_dunning_settings::find_by_company` (lecture seule ; `get_or_create_default` écrirait). Réglages absents : la société n'a aucun niveau, et `NO_NEXT_LEVEL` l'emporte.
+- **D5 — La période de grâce se lit une fois**, avec les niveaux, avant la boucle, par `company_dunning_settings::find_by_company` (lecture seule ; `get_or_create_default` écrirait). **Ligne de réglages absente : la grâce vaut 5 jours**, la valeur que la liste emploierait. La liste crée la ligne (`ensure_seeded_in_tx`, éligibilité `:76`), dont la grâce vient du défaut de la base (`DEFAULT 5`, migration `20260714000001`, `:48`), et la lit (`:84`). Le lot prend la même valeur **sans rien écrire**, par une constante de `company_dunning_settings.rs`. Le cas n'est atteint que par l'API : un niveau sans frais créé sur une société dont les rappels n'ont jamais été ouverts. Sans niveau, `NO_NEXT_LEVEL` comme aujourd'hui.
 - **D6 — L'envoi seul et le rappel manuel n'imposent pas le délai**, et le manuel le dit. *(Décision du Project Lead du 2026-12-26.)*
 - **D7 — Le compte-rendu dit la date.** `reminderFailureText` lit `details.dueOn` pour ce seul code, et l'affiche au format suisse.
 - **D8 — Annoncé en tête des notes de version** : un client de l'API qui envoyait en lot avant l'heure est désormais refusé. Le guide ne disait rien du délai : c'est un ajout, non une rupture au sens de la règle des versions.
@@ -52,7 +52,7 @@ Abréviations : **serveur** = `crates/kesh-api/src/routes/invoice_email.rs` ; **
 1. **AC1 — niveau suivant.** Un rappel vient d'être envoyé ; un second lot sur la même facture : `failed[]`, `REMINDER_NOT_DUE_YET`, avec le niveau et la date ; aucun e-mail, aucun rappel, aucun jeton de quota consommé.
 2. **AC2 — premier rappel.** Facture non échue, ou échue mais dans la grâce et le délai : même refus.
 3. **AC3 — borne.** Refusé la veille de la date, accepté le jour même, au jour de Zurich.
-4. **AC4 — même jugement que la liste** : au même instant, une facture est acceptée si et seulement si la liste la donne due.
+4. **AC4 — même jugement que la liste** : au même instant, une facture est acceptée si et seulement si la liste la donne due (société dont les réglages de rappel existent).
 5. **AC5 — dernier rappel** : un rappel manuel compte ; un rappel annulé ne compte pas.
 6. **AC6 — délai de zéro jour** : le niveau suivant part le jour même.
 7. **AC7 — lot mixte** : la facture due part, l'autre est refusée ; réponse 200.
@@ -71,7 +71,7 @@ Abréviations : **serveur** = `crates/kesh-api/src/routes/invoice_email.rs` ; **
 
 ## Tâches
 
-- [ ] **T0** — Partir de l'epic après la fusion de la 118-1. Relire les lignes citées. Comparer `invoice_reminders.rs` avec l'Epic 72.
+- [ ] **T0** — Partir de l'epic après la fusion des 118-1 et 118-2, **et du commit #2052 de la 118-5** : `invoice_email.rs` y date `sent_at` par `state.horloge`. Relire les lignes citées. Comparer `invoice_reminders.rs` avec l'Epic 72.
 - [ ] **T1 — Tests rouges d'abord** (commit séparé), dans `invoice_send_email_e2e.rs`. **Une seule horloge** : chaque test l'arrête par `common::horloge::avec_horloge`, et date ses rappels antérieurs par `reminder_at`. Instants au tableau ci-dessous.
 - [ ] **T2 — `kesh-db`** : fonction pure de la date (D1), lecture groupée (D4), tests unitaires. Les tests existants de l'éligibilité restent verts, inchangés.
 - [ ] **T3 — `kesh-api`** : contrôle du lot (D2, D3, D5) ; doc-comments de `send_reminder_batch` et de `send_one_batch_reminder`.
@@ -91,10 +91,15 @@ Abréviations : **serveur** = `crates/kesh-api/src/routes/invoice_email.rs` ; **
 | premier rappel, le jour même à Zurich | `2026-05-28T22:30:00Z` | accepté |
 | niveau 2, dernier rappel le `2026-06-01 22:30:00` (2 juin à Zurich) | `2026-06-08T10:00:00Z` | refusé, `dueOn` 2026-06-09 |
 | le même | `2026-06-09T10:00:00Z` | accepté |
-| deux lots de suite par la route | `2026-06-09T10:00:00Z` | le premier accepté, le second refusé, `dueOn` 2026-06-16 |
+| deux lots de suite par la route, facture jamais rappelée | `2026-06-09T10:00:00Z` | le premier accepté, le second refusé, `dueOn` 2026-06-16 |
 | rappel manuel du `2026-06-01T12:00:00` par la route | `2026-06-02T10:00:00Z` | refusé, `dueOn` 2026-06-08 |
 | niveau 1 le `2026-05-30 10:00:00`, niveau 2 annulé le `2026-06-05 10:00:00` | `2026-06-06T10:00:00Z` | niveau 2 accepté |
 | délai du niveau 2 à zéro, rappel le `2026-06-02 08:00:00` | `2026-06-02T10:00:00Z` | accepté |
+| ligne de réglages supprimée, niveaux présents, facture jamais rappelée | `2026-05-28T21:30:00Z` | refusé, `dueOn` 2026-05-29 ; la ligne n'est pas recréée |
+| comme la liste, quatre factures : (a) jamais rappelée ; (b) niveau 1 le `2026-06-01 22:30:00` ; (c) niveau 1 le `2026-06-03 10:00:00` ; (d) jamais rappelée, échéance 26.05.2026 | `2026-06-09T10:00:00Z` | (a) et (b) acceptées ; (c) et (d) refusées, `dueOn` 2026-06-10 |
+| lot mixte : (a) et (c) | `2026-06-09T10:00:00Z` | (a) part, (c) refusée |
+| payée ; suspendue ; niveau 3 envoyé le `2026-05-12 10:00:00` | `2026-05-13T10:00:00Z` | `INVOICE_ALREADY_PAID` ; `DUNNING_PAUSED` ; `NO_NEXT_LEVEL` |
+| envoi d'un seul rappel de niveau 1 ; rappel manuel du `2026-05-13T08:00:00` | `2026-05-13T10:00:00Z` | acceptés |
 
 | Test | Critère | Mutation qui le rougit |
 |---|---|---|
@@ -107,9 +112,10 @@ Abréviations : **serveur** = `crates/kesh-api/src/routes/invoice_email.rs` ; **
 | E2E Rust `lot mixte, quota intact` | AC1, AC7 | M9 : contrôle placé après le jeton de quota |
 | E2E Rust `payée, suspendue, dernier niveau l'emportent` | AC8 | M10 : contrôle placé avant ces gardes |
 | E2E Rust `l'envoi seul passe avant l'heure` | AC9 | M11 : même contrôle ajouté à `send_reminder` |
+| E2E Rust `réglages absents : grâce de 5 jours, rien n'est écrit` | AC2 | M13 : grâce zéro à défaut de ligne |
 | Vitest `le libellé porte la date ; sans date, le code brut` | AC10 | M12 : `details.dueOn` ignoré |
 
-Douze mutations. Playwright, dans `reminders.spec.ts` : deux onglets sur la même liste ; le second envoi en lot rend « Trop tôt pour ce rappel », et un seul e-mail est capturé.
+Treize mutations. Playwright, dans `reminders.spec.ts` : deux onglets sur la même liste ; le second envoi en lot rend « Trop tôt pour ce rappel », et un seul e-mail est capturé.
 
 ## Manuel
 
@@ -152,3 +158,4 @@ Hors du dépôt (`kesh-gate-logs/e118/118-8/`), thème clair, base de démonstra
 
 - **2026-12-26** — Fiche rédigée (Opus 5.6). Validation à lancer.
 - **2026-12-26** — Validation, passe 1 (Fable 5.2, complète) : 0/0/1/5, remédiée en un lot (Opus 5.6). M1 : une seule horloge, instants et dates attendus écrits ; la story passe après #2052 (118-5), qui supprime la seconde horloge et que le rapport ne citait pas. LOW : délais différents et rappel à 22 h 30 UTC pour M5 et M6 ; texte du guide de l'API écrit et placé (le guide nommait déjà la route à deux codes, contrairement au rapport) ; ⚠️ expliqué ; retouche de R1986 retirée ; lecture de la grâce nommée. Q1 devient une décision. Passe ciblée à lancer.
+- **2026-12-26** — Validation, passe 2 (Sonnet, ciblée, sur `4dd0f63f7..02eaebbf9`) : 0/0/0/4, remédiée en un lot, texte seul, contrôlée au `grep` (Opus 5.6). Prémisse 10 au futur ; #2052 à T0 ; état de départ et instants de tous les cas ; D5 corrigée : sans ligne de réglages, grâce de 5 jours, celle de la liste. La règle du délai ne change pas. Mutations : 12 → 13. **Validation terminée, `ready-for-dev`.**
