@@ -1,6 +1,6 @@
 # Story 116-1 : règlement anticipé d'un loyer
 
-Status: draft (validation ouverte : passes 1 à 4 remédiées le 2026-12-26, la dernière ciblée ; contrôle de clôture à faire)
+Status: ready-for-dev (validation terminée le 2026-12-26, cinq passes)
 
 *Rédigée le 2026-12-26, sans interaction, sur `epic/80-baux-loyers` à `aa1b9b50a`. Sources : `epic-116-reglement-loyers.md`,
 la section « Epic 116 » de l'epic 80, les fiches 80-5a et 80-5b, le code relu à cette tête, et la branche des Epics 86
@@ -80,16 +80,18 @@ ME6 (aucun code technique), VO3 (ni anglais ni jargon). Écarts de `SettleInvoic
 | FO6 | champ de date natif | #1897 (ouverte) |
 | FO1, FO3, FO4, ME3 | pas de `FormField` ; erreur calculée à la frappe, en bandeau au pied, non sous le champ | #2277 (ouverte) |
 | FO8 | trois `<select>` bruts | #2277 (ouverte) |
-| FO7 | montant ni aligné à droite, ni complété à deux décimales | #2277 (ouverte) |
+| FO7 | montant saisi non aligné à droite ; une saisie libre n'est pas complétée à deux décimales (le montant proposé l'est) | #2277 (ouverte) |
 | TE5 | quatre champs dans une fenêtre, non dans un panneau | #2277 (ouverte) |
 | BO6 | pendant l'envoi, le bouton ne dit pas ce qui se passe | #2277 (ouverte) |
 
 La nouvelle erreur de l'AC-10 suit l'affichage existant du dialogue. Les deux pages qui l'ouvrent, l'échéancier et la fiche de
-la facture, ne changent que d'un paramètre : leurs écarts ne sont pas ceux de cette story.
+la facture, ne changent que d'un paramètre : leurs écarts ne sont pas ceux de cette story ; ils
+sont tenus au registre `charte-interface-ecarts.md`, dont NA4 est déjà corrigé (vérifié au code le 2026-12-26).
 
 **Pourquoi le champ natif reste.** `DateInput` n'est pas un remplacement simple ici. Il ne lit la date qu'à la sortie du champ
 ou à Entrée, et garde l'ancienne quand le texte est illisible : sans refus neuf dans le dialogue, le règlement partirait à la
-date précédente. Il faut aussi reprendre l'ordre des messages et leurs tests Vitest. C'est l'objet de #1897.
+date précédente. Il faut aussi reprendre l'ordre des messages et leurs tests Vitest. La date
+native relève de #1897, par la ligne 57 du registre, qui nomme ce dialogue ; l'ordre des messages et les tests se reprendront avec elle.
 
 ## Modules touchés (règle de splitting préventif)
 
@@ -189,7 +191,8 @@ Tests rouges d'abord.
   acceptation, `accepter_un_loyer_imposable_a_dix_jours_refuse`,
   `loyer_anticipe_trop_paye_retient_la_regle` (proposition et acceptation de la règle), `settlementAllowedFrom` dans le détail et la liste (`null`
   pour un brouillon, une facture soldée et **un loyer imposable**) ;
-  `refus_trop_tot_porte_le_libelle_neutre`, qui affirme le **message** rendu pour un règlement et pour un solde du reste. Les tests existants gardent leurs attentes, hors les deux libellés neutres.
+  `refus_trop_tot_porte_le_libelle_neutre`, pour un règlement et pour un solde du reste : l'assertion porte sur le **message rendu**, non sur le code,
+  et attend « La date précède de trop celle de la facture. » (`invoice-error-settled-on-too-early`) ; l'ancien texte la fait rougir. Les tests existants gardent leurs attentes, hors les deux libellés neutres.
 - **Migration**, `tests/migrations_upgrade_path.rs` : une base peuplée d'une facture payée la veille de sa date passe ;
   SQL de retour exécuté, et refusé quand un loyer a été payé plus d'un jour d'avance.
 - **Vitest** : `SettleInvoiceDialog.test.ts` (borne, phrase, facture ordinaire inchangée), `failed-proposal-label.test.ts`.
@@ -338,6 +341,15 @@ README, les brochures et les fiches techniques, sans occurrence.
   solde du reste, que `write_off_invoice` garde à un jour (AC-7) ; il reste vrai pour un loyer. **LOW** corrigés : motif E2E
   faux retiré (L1) ; test du message rendu (L2). Aucune règle ne change. Après la passe : 11 critères, 9 tâches (T0 à T8), 12 mutations.
 - 2026-12-26 — « Écarts laissés » : l'issue #2277, ouverte ce jour, remplace « à tracer ». Aucune règle ne change.
+- 2026-12-26 — **Validation, passe 5** (ciblée sur `19b90d0cd` et `a5ab99069`, contexte frais, Haiku ; rapport hors dépôt,
+  `kesh-gate-logs/e116/validation-116-1-p5-ciblee.md`). CRITICAL 0, HIGH 0, MEDIUM 1, LOW 4. **M1 reclassé LOW par
+  l'orchestrateur** : la passe 4 demandait une phrase pour les deux pages, elle y était, seul le renvoi au registre manquait ; il
+  est ajouté. **LOW** : FO7 précisé (L1) ; #1897 par la ligne 57 du registre (L2) ; message français attendu et objet de
+  l'assertion écrits (L3) ; L4 sans objet ici, il vise le rapport de la passe 4. Texte seul, contrôlé par `grep` ; aucune règle
+  ne change.
+- 2026-12-26 — **Validation terminée, cinq passes.** Findings (CRITICAL/HIGH/MEDIUM/LOW) : 0/0/2/9 (Fable 5.2), 0/0/1/3
+  (Opus 5.6), 0/0/1/3 (Fable 5.2), 0/0/2/2 (Sonnet, ciblée), 0/0/1/4 (Haiku, ciblée), soit 0/0/0/5 après le reclassement de M1.
+  Un recyclage, déclaré à la passe 4. 11 critères, 9 tâches (T0 à T8), 12 mutations.
 
 ## Dev Agent Record
 
