@@ -297,6 +297,13 @@ de l'objet (AC-12).
   mois, chacun facturé pour le mois entier jusqu'au prorata (Epic 117) ; le manuel renvoie à R583.
 - **Angles morts assumés** : archiver un objet loué ne prévient pas ; aucun lien entre l'ancien bail et le neuf
   (Epic 117) ; un seul locataire par bail jusqu'à l'Epic 116.
+- **Angle mort assumé, `lease_amounts.charges_amount` sans plafond en base** (revue P1, L1) : `kesh-core` refuse tout
+  montant de charges tant que `flat` et `advance` ne sont pas offerts, la valeur est donc inatteignable. **L'Epic 117, qui
+  les ouvre, doit la borner dans `kesh-core`** comme le loyer (1 000 000 000, deux décimales) ; la migration ne se récrit pas.
+- **À l'intégration de la 0.31.0** (revue P1, L4) : `mise-a-jour-de-kesh.tex`, § « Passer à la 0.31.0 », dit encore « se
+  pose sur la 0.29.0 », « retour à la 0.29.0 » et « 113 au total ». La 0.30.0 (TVA) sort entre les deux : reprendre la
+  version de départ, celle du retour, le total des migrations, et le paragraphe jumeau de
+  `sauvegarde-et-restauration.tex`.
 - **Périmètre exclu** : le lot et la facture (80-5a) ; les écrans (80-4c, 80-4c-bis) ; `lease_parties` ; `previous_lease_id` ;
   forfait, acompte, prorata ; rubriques convenues.
 - **Recoupements** : `backup.rs`, `test-schema/`, `migrations.sha384` et les catalogues avec l'Epic 70 et les epics de la
@@ -393,6 +400,16 @@ Aucune question ouverte. **Tranchées par lui le 2026-12-26** : Q1 à Q5, et la 
   gardées. Le marqueur du manuel « archiver un élément déjà archivé », R2001 à la 80-4a, devient **R2018** (R2001 est
   pris ici, R2017 par la 80-6a). `populate` d'`onboarding_audit_e2e.rs` pose un bail et son montant sur l'objet de la
   80-4a : `leases` et `lease_amounts` quittent `EMPTY_BEFORE_RESET`.
+- 2026-12-26 — **Revue de code, passe 1** (complète, contexte frais, Opus 5.6, sur `49a39bd32` ; rapport hors dépôt,
+  `kesh-gate-logs/e80/`). CRITICAL 0, HIGH 0, MEDIUM 2, LOW 6 ; aucun réfuté. **Corrigés** : loyer d'**un mois**, dit au
+  guide, au manuel (R2019) et aux doc-comments (M1) ; refus du locataire et de l'objet changés, qui distinguent le bail
+  neuf de l'erreur de saisie, repli, quatre catalogues et R2013 (M2 ; une fiche de bail n'a pas de suppression,
+  « archiver » reste le bon geste) ; valeurs absentes d'un `PUT` (L2) ; « dès le » (L3) ; verrou de l'objet au `PUT` et à
+  la réactivation, test `put_et_reactivation_attendent_l_objet` (L5). L6 était résolu par la fusion de la 80-4a. L1 et L4
+  sont écrits aux Dev Notes. Retirer le verrou de l'objet du `PUT`, puis de la réactivation, fait rougir le test neuf.
+  *Contrôles après la remédiation* : fmt, clippy du workspace ; kesh-core, kesh-db et kesh-i18n entiers (3768 verts,
+  3 ignorés) ; kesh-api, `lib`, `leases_e2e`, `buildings_e2e` et `textes_coherents` (1218 verts, 6 ignorés) ; 11119 tests
+  unitaires du frontend ; manuel utilisateur compilé hors dépôt. Gate complet et E2E non lancés. Passe suivante à lancer.
 
 ## Dev Agent Record
 
@@ -452,7 +469,7 @@ l'orchestrateur.
   l'écran, que la **80-4c-bis** doit vider.
 - **Au-delà des tests de la fiche** : deux tests d'interblocage rejoué (création, archivage), la suppression d'un objet
   qui attend la création de son bail, la requête de liste illisible (`400` JSON).
-- **Manuel** : règles neuves R2001 à R2016 ; Q3 à R1946. PDF non régénérés.
+- **Manuel** : règles neuves R2001 à R2016, puis R2019 ; Q3 à R1946. PDF non régénérés.
 - **Recette visuelle** : aucun écran touché, aucune capture.
 - **Bases persistantes à recréer** : la migration change d'empreinte ; toute base qui porte l'ancienne (`kesh` de dev,
   `kesh_80_4a`, installations de démonstration de la branche) refuse de démarrer. À partir d'ici, elle ne se récrit plus
