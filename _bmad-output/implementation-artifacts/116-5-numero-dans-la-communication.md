@@ -1,6 +1,6 @@
 # Story 116-5 : numéro de facture dans la communication du virement
 
-Status: draft (validation ouverte : passes 1 et 2 remédiées le 2026-12-26, passe 3 à lancer)
+Status: ready-for-dev (validation terminée le 2026-12-26, trois passes)
 
 *Rédigée le 2026-12-26, sans interaction, sur `epic/80-baux-loyers` à `aa1b9b50a`. Sources : décisions du Project Lead du
 2026-12-26, `epic-116-reglement-loyers.md`, le code relu à cette tête. Les questions portent les numéros du fichier
@@ -172,7 +172,8 @@ deux manuels, le guide de l'API, `website/` et `README.md` ; à refaire aussi su
 
 **Relus, rien à changer** : les passages qui disent une facture « désignée par la référence du paiement ou le nom de son
 client » (`reconciliation-bancaire.tex`, `faq-et-depannage-utilisateur.tex`, `factures-fournisseurs-et-paiements.tex`) ; les
-règles d'affectation, dont *Référence contient* ; la référence RF de la TVA ; la notation des factures fournisseur au guide. Le
+règles d'affectation, dont *Référence contient* ; la référence RF de la TVA ; la notation des factures fournisseur au guide ;
+`facturation.tex`, où la communication du code QR porte le numéro de la facture (deux passages). Le
 site et `README.md` n'en disent rien.
 
 ## Dev Notes
@@ -185,7 +186,7 @@ site et `README.md` n'en disent rien.
   désignée peut passer devant, et une règle d'affectation qu'elle écartait avec l'aide du nom (0,50 au total) redevient
   candidate, **derrière** elle. Les numéros déjà émis gardent leur valeur, avec ou sans lettre.
 - **Angles morts assumés** : une faute de frappe, ou un numéro coupé par la banque, n'est pas reconnu ; « F-2026-1/F-2026-2 »
-  sans espace non plus ; un document d'un autre créancier peut citer un numéro identique, et le montant reste à vérifier ;
+  sans espace non plus, ni un numéro derrière un préfixe à barre oblique (« /INV/F-2026-0012 ») ; un document d'un autre créancier peut citer un numéro identique, et le montant reste à vérifier ;
   une QRR rangée derrière une référence non vide n'est pas lue, comme aujourd'hui ; un format réduit à un compteur (« 12 ») se
   reconnaît dans une référence qui contient ce nombre isolé, comme aujourd'hui.
 - **Sauvegarde, export, audit** : rien ne change ; les notes enregistrées à l'audit suivent la nouvelle règle.
@@ -231,6 +232,11 @@ Aucune ouverte. **Q10** (fin du fragment) et **Q11** (coupe) tranchées le 2026-
   corrigé : la règle de la contenance restait écrite à des endroits que le T4 ne nommait pas ; une liste close des passages,
   relevée par `grep`, remplace l'énumération, comme en 116-1 et 116-2a. Même classe que le M7 de la passe 1 sur la 116-2b, non
   propagée alors à cette fiche. Section « Écarts laissés » ajoutée. Aucune règle ne change. Après la passe : 10 critères, 7 tâches (T0 à T6), 9 mutations.
+- 2026-12-26 — **Validation, passe 3** (complète, contexte frais, Opus 5.6 ; rapport hors dépôt,
+  `kesh-gate-logs/e116/validation-116-5-6-2b-p3.md`). CRITICAL 0, HIGH 0, MEDIUM 0, LOW 2,
+  corrigés, texte seul : préfixe à barre oblique aux angles morts (L1) ; deux passages de `facturation.tex` relus et cités (L2).
+- 2026-12-26 — **Validation terminée, trois passes.** Findings (CRITICAL/HIGH/MEDIUM/LOW) : 0/0/0/5 (Opus 5.6), 0/0/1/0 (Fable
+  5.2), 0/0/0/2 (Opus 5.6). Aucun reclassement, aucun recyclage. 10 critères, 7 tâches (T0 à T6), 9 mutations.
 
 ## Dev Agent Record
 
