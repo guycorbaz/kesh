@@ -846,6 +846,9 @@ Kesh envoie une facture validée à votre client, sans votre messagerie, avec le
     \item «~Envoyée~» veut dire remise au serveur d'envoi, non reçue. Un rebond (adresse fausse, boîte pleine) n'apparaît pas dans Kesh. % R238
     \item Serveur injoignable~: un message le dit, la facture n'est pas marquée envoyée, et vous pouvez réessayer. % R239
     \item Sans réponse du serveur d'envoi en 45 secondes, l'envoi est annoncé en échec et la facture n'est pas marquée envoyée. Le message a pu partir~: vérifiez auprès du destinataire avant de renvoyer. % R1844
+    \item Si Kesh ne confirme pas l'envoi (coupure du réseau, attente trop longue, erreur interne du serveur), la fenêtre se ferme, un texte retouché est perdu, et un avis le dit. Il s'affiche aussi quand rien n'est parti. Un échec d'envoi annoncé comme tel laisse au contraire la fenêtre ouverte, votre texte avec. % R2080
+    \item Après cet avis, Kesh relit la facture~: si un envoi y a été enregistré depuis l'ouverture de la page, l'avis disparaît. Sinon, attendez deux minutes, puis cliquez sur \emph{Relire}. Si l'avis reste, demandez au destinataire avant de renvoyer, comme pour un rappel (\S\ref{sec:relances-user}). % R2081
+    \item Pendant l'envoi, la fenêtre ne se ferme pas, comme celle d'un rappel (même section). Si elle attend encore après deux minutes, rechargez la page et regardez \emph{Envoyée le}. % R2082
     \item Kesh limite le nombre d'envois dans un court délai. % R240
     \item Un bouton grisé signale un envoi non configuré (\texttt{KESH\_SMTP\_*}~; manuel d'administration, «~Envoi de factures par e-mail~»). % R241
     \item L'adresse de réponse est l'e-mail de la société (\S\ref{sec:coordonnees-emetteur}). % R242

@@ -2,6 +2,7 @@
 	import Big from 'big.js';
 	import { Button } from '$lib/components/ui/button';
 	import * as Dialog from '$lib/components/ui/dialog';
+	import { Notice } from '$lib/components/ui/notice';
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -1187,6 +1188,41 @@
 	let sendEmailPreview = $state<EmailPreviewResponse | null>(null);
 	let previewLoading = $state(false);
 
+	/**
+	 * 118-7 (#2271) — un envoi dont la réponse s'est perdue, ou `null` : l'avis en dépend. On garde
+	 * l'`emailedAt` d'avant l'envoi, à la microseconde (la fiche n'en montre que le jour) : s'il a
+	 * changé à une relecture, un envoi a été enregistré. S'il n'a pas changé, cela ne prouve rien.
+	 */
+	let sendEmailUnknown = $state.raw<{ emailedAtBefore: string | null } | null>(null);
+	let sendEmailRereading = $state(false);
+
+	/** Les 5xx de l'envoi qui sont des refus certains : leur phrase s'affiche dans la fenêtre. */
+	const SEND_EMAIL_REFUSED_5XX = ['SMTP_SEND_FAILED', 'PDF_GENERATION_FAILED'];
+
+	/**
+	 * Relit la facture et conclut : `emailedAt` a changé → l'envoi est annoncé, l'avis disparaît.
+	 * `announceFailure` : la relecture demandée par *Relire* dit son échec, la première le tait.
+	 */
+	async function rereadAfterSendEmail(announceFailure: boolean) {
+		const pending = sendEmailUnknown;
+		if (!pending) return;
+		sendEmailRereading = true;
+		try {
+			const relue = await rereadInvoiceAndReminders();
+			// Un autre envoi a pu, pendant la relecture, effacer ou remplacer l'avis : c'est lui qui conclut.
+			if (sendEmailUnknown === pending && relue.emailedAt !== pending.emailedAtBefore) {
+				sendEmailUnknown = null;
+				notifySuccess(i18nMsg('invoice-send-email-success', 'Facture envoyée par e-mail'));
+			}
+		} catch (err) {
+			if (announceFailure) {
+				notifyError(isApiError(err) ? err.message : i18nMsg('common-error', 'Erreur inattendue'));
+			}
+		} finally {
+			sendEmailRereading = false;
+		}
+	}
+
 	/** Clic bouton : fetch la preview PUIS ouvre la modale pré-remplie. */
 	async function openSendEmail() {
 		if (!invoice || previewLoading) return;
@@ -1218,8 +1254,13 @@
 		if (!invoice || sendEmailSubmitting) return;
 		sendEmailSubmitting = true;
 		sendEmailError = '';
+		const emailedAtBefore = invoice.emailedAt;
 		try {
-			invoice = await sendInvoiceEmail(invoice.id, { subject, body });
+			const sent = await sendInvoiceEmail(invoice.id, { subject, body });
+			// 118-7 : un corps coupé rend `undefined` ; le 200 prouve pourtant l'envoi, et la fiche
+			// affichée reste, que la relecture met à jour.
+			if (sent) invoice = sent;
+			sendEmailUnknown = null;
 			// Story 25-4-d2b : la réponse de l'envoi ne calcule pas le reste dû
 			// (`amountDue: null`) — relire la facture, sans quoi le bouton « Solder
 			// le reste » et le récapitulatif resteraient sans reste connu. Story 67-1b
@@ -1229,8 +1270,16 @@
 			notifySuccess(i18nMsg('invoice-send-email-success', 'Facture envoyée par e-mail'));
 			sendEmailOpen = false;
 		} catch (err) {
-			if (!isApiError(err)) {
-				sendEmailError = i18nMsg('common-error', 'Erreur inattendue');
+			// 118-7 (#2271) : la réponse s'est perdue, l'e-mail est peut-être parti. Laisser la fenêtre
+			// ouverte inviterait à renvoyer : on la ferme, l'avis prend le relais. Règle large, car un
+			// 500 peut suivre un envoi réussi que Kesh n'a pas pu enregistrer.
+			if (
+				!isApiError(err) ||
+				(isSettlementOutcomeUnknown(err) && !SEND_EMAIL_REFUSED_5XX.includes(err.code))
+			) {
+				sendEmailOpen = false;
+				sendEmailUnknown = { emailedAtBefore };
+				void rereadAfterSendEmail(false);
 				return;
 			}
 			switch (err.code) {
@@ -1726,6 +1775,29 @@
 				{i18nMsg('invoice-settle-unknown-reread', 'Relire')}
 			</Button>
 		{/if}
+	</div>
+{/if}
+
+{#if sendEmailUnknown}
+	<!-- 118-7 (#2271) : hors de la chaîne « chargement / erreur / fiche », comme les avis ci-dessus. -->
+	<div class="mb-6">
+		<Notice tone="erreur" data-testid="send-email-outcome-unknown">
+			{i18nMsg(
+				'invoice-send-email-outcome-unknown',
+				'Kesh n’a pas confirmé l’envoi : la facture a peut-être été envoyée. Attendez deux minutes, puis cliquez sur « Relire ». Si cet avis reste, l’e-mail a pu partir quand même : demandez au destinataire avant de renvoyer.',
+			)}
+			{#snippet action()}
+				<Button
+					variant="outline"
+					size="sm"
+					disabled={sendEmailRereading || sendEmailSubmitting}
+					data-testid="send-email-outcome-unknown-reread"
+					onclick={() => void rereadAfterSendEmail(true)}
+				>
+					{i18nMsg('invoice-settle-unknown-reread', 'Relire')}
+				</Button>
+			{/snippet}
+		</Notice>
 	</div>
 {/if}
 
@@ -2479,10 +2551,11 @@
 	<SendEmailDialog
 		open={sendEmailOpen}
 		onOpenChange={(o) => {
-			// Review 20-3b2 P1 (BH/ECH HIGH) : l'e-mail part côté serveur — la
-			// modale ne doit PAS être fermable (ESC/X/clic-extérieur) pendant
-			// l'envoi en vol, sinon l'erreur inline 422/500 serait perdue et
-			// un re-clic déclencherait un vrai second envoi.
+			// Review 20-3b2 P1 (BH/ECH HIGH) : la modale ne doit PAS se fermer
+			// pendant l'envoi en vol, sinon le refus serait perdu. 118-7 : ce sont
+			// les propriétés de `Dialog.Content`, posées par la modale selon
+			// `submitting`, qui la retiennent. Cette garde n'est qu'une ceinture :
+			// la bibliothèque a déjà fermé quand elle l'appelle.
 			if (!o && sendEmailSubmitting) return;
 			sendEmailOpen = o;
 			if (!o) sendEmailError = '';

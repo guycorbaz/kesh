@@ -1900,7 +1900,8 @@ const ATTENDU = {
 	// Story 114-6 : **5747**, relevé par la garde (« expected 5747 to be 5736 ») — + 11 sites, clés existantes : quatre en-têtes et cinq voisins de la fiche d'écriture (#1778), deux `aria-label` des Paramètres (#2194).
 	// Fusion de 114-6 dans l'Epic 114 (114-3, 114-4 et 114-5 déjà présentes) : les deux côtés gardés ; **5838**, relevé par la garde (« expected 5838 to be 0 »).
 	// Story 118-1 (#2270) : **5840**, relevé par la garde (« expected 5840 to be 5838 ») — l'avis d'un envoi dont la réponse s'est perdue, et son bouton *Relire* (clé existante).
-	sitesTotal: 5840,
+	// Story 118-7 (#2271) : **5843**, relevé par la garde (« expected 5843 to be 5840 ») — l'avis d'un envoi de facture dont la réponse s'est perdue ; son bouton *Relire*, son message de réussite et l'erreur de sa relecture (clés existantes) ; un repli de moins dans le `catch` de l'envoi.
+	sitesTotal: 5843,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée

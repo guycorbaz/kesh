@@ -77,6 +77,11 @@ export function isUnknownOutcome(err: unknown): boolean {
  * aussi : une issue inconnue ferme le dialogue, relit la facture et dit si l'avoir a été
  * créé (facture annulée), sans conclure à l'absence tant qu'elle est encore validée. Le
  * refus 409 `ILLEGAL_STATE_TRANSITION` relit de même ; il se reconnaît à son `code`.
+ *
+ * Story 118-7 (#2271) — l'**envoi d'une facture par e-mail** l'emploie, **moins deux codes** que la
+ * page retire : `SMTP_SEND_FAILED`, qui a sa phrase et garde la fenêtre ouverte, et
+ * `PDF_GENERATION_FAILED`, rendu avant tout envoi. La règle large est nécessaire, à la différence des
+ * rappels : un 500 ordinaire peut suivre un envoi réussi que Kesh n'a pas pu enregistrer.
  */
 export function isSettlementOutcomeUnknown(err: unknown): boolean {
 	if (!isApiError(err)) return true;
