@@ -13,7 +13,7 @@ use chrono::TimeDelta;
 use kesh_api::auth::password::hash_password;
 use kesh_api::config::Config;
 use kesh_api::{AppState, build_router};
-use kesh_db::entities::{NewUser, Role};
+use kesh_db::entities::{McpScope, NewUser, Role, SendValidation};
 use kesh_db::repositories::refresh_tokens::token_digest;
 use kesh_db::repositories::users;
 use serde_json::{Value, json};
@@ -349,6 +349,332 @@ async fn une_cle_au_corps_illisible_recoit_le_403(pool: MySqlPool) {
 }
 
 // ---------------------------------------------------------------------------
+// Story 113-3 (#958) — le changement de mot de passe, d'un bloc ; les clés
+// refusées sur la route
+// ---------------------------------------------------------------------------
+
+/// La session `jeton` de `u` est-elle encore ouverte (non révoquée) ?
+async fn session_ouverte(pool: &MySqlPool, u: i64, jeton: &str) -> bool {
+    let n: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM refresh_tokens WHERE user_id = ? AND token = ? AND revoked_at IS NULL",
+    )
+    .bind(u)
+    .bind(token_digest(jeton))
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    n == 1
+}
+
+/// Après une panne du changement : rien n'a changé. L'ancien mot de passe vaut, le
+/// nouveau non ; la session d'origine reste ouverte ; aucune entrée.
+async fn rien_n_a_change(app: &App, pool: &MySqlPool, nom: &str, u: i64, jeton: &str) {
+    assert!(
+        session_ouverte(pool, u, jeton).await,
+        "la session d'origine reste ouverte"
+    );
+    assert!(
+        entrees(pool, PASSWORD_CHANGED).await.is_empty(),
+        "aucune entrée auth.password_changed"
+    );
+    assert_eq!(app.login(nom, MDP).await.status(), 200, "l'ancien vaut");
+    assert_eq!(
+        app.login(nom, NOUVEAU_MDP).await.status(),
+        401,
+        "le nouveau ne vaut pas"
+    );
+}
+
+/// AC2 — la fermeture des sessions échoue : 500, et rien n'a changé.
+/// Mutation tuée : M1 (fermeture des sessions placée après le `commit`, sur le pool).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn mot_de_passe_inchange_si_la_revocation_echoue(pool: MySqlPool) {
+    let u = utilisateur(&pool, "irene", Role::Comptable).await;
+    let app = lancer(pool.clone()).await;
+    let (acces, renouvellement) = app.session("irene").await;
+    common::panne_de_base::poser(
+        &pool,
+        "UPDATE",
+        "refresh_tokens",
+        "revoked_reason",
+        "'password_change'",
+    )
+    .await;
+
+    let r = app.changer_mdp(&acces, MDP, NOUVEAU_MDP).await;
+    assert!(
+        r.headers().get_all("set-cookie").iter().next().is_none(),
+        "aucun cookie"
+    );
+    common::panne_de_base::assert_500_sans_fuite(r).await;
+
+    common::panne_de_base::retirer(&pool).await;
+    rien_n_a_change(&app, &pool, "irene", u, &renouvellement).await;
+}
+
+/// AC3 — panne pendant le changement : 500, et rien n'a changé (la session d'origine
+/// n'est pas révoquée).
+/// Mutation tuée : M2 (l'étape exercée placée après le `commit`, sur le pool).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn mot_de_passe_inchange_si_la_session_neuve_echoue(pool: MySqlPool) {
+    let u = utilisateur(&pool, "jules", Role::Comptable).await;
+    let app = lancer(pool.clone()).await;
+    let (acces, renouvellement) = app.session("jules").await;
+    common::panne_de_base::poser(&pool, "INSERT", "refresh_tokens", "user_id", &u.to_string())
+        .await;
+
+    let r = app.changer_mdp(&acces, MDP, NOUVEAU_MDP).await;
+    assert!(
+        r.headers().get_all("set-cookie").iter().next().is_none(),
+        "aucun cookie"
+    );
+    common::panne_de_base::assert_500_sans_fuite(r).await;
+
+    common::panne_de_base::retirer(&pool).await;
+    rien_n_a_change(&app, &pool, "jules", u, &renouvellement).await;
+}
+
+/// Le haché du mot de passe de `u`, tel qu'il est en base.
+async fn hache(pool: &MySqlPool, u: i64) -> String {
+    sqlx::query_scalar("SELECT password_hash FROM users WHERE id = ?")
+        .bind(u)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+/// Pose l'état `actif` du compte `u`, sans passer par la route (les sessions
+/// restent telles quelles).
+async fn poser_actif(pool: &MySqlPool, u: i64, actif: bool) {
+    let r = sqlx::query("UPDATE users SET active = ? WHERE id = ?")
+        .bind(actif)
+        .bind(u)
+        .execute(pool)
+        .await
+        .unwrap();
+    assert_eq!(r.rows_affected(), 1, "l'état du compte est posé");
+}
+
+/// Le changement de mot de passe est refusé à un compte inactif : 401
+/// `UNAUTHENTICATED`, mot de passe inchangé, aucune entrée, aucun cookie, aucune
+/// session de plus. Témoin positif : le compte réactivé, la même requête aboutit.
+/// Mutation tuée : la condition `active = TRUE` retirée de l'écriture du mot de passe.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn changement_refuse_a_un_compte_inactif(pool: MySqlPool) {
+    let u = utilisateur(&pool, "karl", Role::Comptable).await;
+    let app = lancer(pool.clone()).await;
+    let (acces, renouvellement) = app.session("karl").await;
+    let avant = hache(&pool, u).await;
+    poser_actif(&pool, u, false).await;
+
+    let r = app.changer_mdp(&acces, MDP, NOUVEAU_MDP).await;
+    assert_eq!(r.status(), 401);
+    assert!(
+        r.headers().get_all("set-cookie").iter().next().is_none(),
+        "aucun cookie"
+    );
+    let b: Value = r.json().await.unwrap();
+    assert_eq!(code(&b), "UNAUTHENTICATED");
+    assert_eq!(hache(&pool, u).await, avant, "mot de passe inchangé");
+    assert!(
+        entrees(&pool, PASSWORD_CHANGED).await.is_empty(),
+        "aucune entrée auth.password_changed"
+    );
+    assert!(
+        session_ouverte(&pool, u, &renouvellement).await,
+        "la session d'origine n'est pas touchée"
+    );
+    let sessions: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM refresh_tokens WHERE user_id = ?")
+        .bind(u)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(sessions, 1, "aucune session de plus");
+
+    // Témoin positif : le refus tient à l'état du compte, non au montage.
+    poser_actif(&pool, u, true).await;
+    let r = app.changer_mdp(&acces, MDP, NOUVEAU_MDP).await;
+    assert_eq!(r.status(), 200, "compte actif : le changement aboutit");
+    assert_eq!(entrees(&pool, PASSWORD_CHANGED).await.len(), 1);
+}
+
+/// Un troisième mot de passe, posé par une autre écriture pendant la requête.
+const AUTRE_MDP: &str = "autre-mot-de-passe-113-3";
+
+/// Attend (dix secondes au plus) qu'une autre connexion de la base de test
+/// exécute une requête qui répond à `motif` (`LIKE`) — en attente d'un verrou,
+/// pour une requête qui finirait en microsecondes. Sonde `PROCESSLIST` (patron
+/// de `credit_card_e2e.rs`) ; le texte montre les `?`.
+async fn attendre_requete_en_cours(pool: &MySqlPool, motif: &str) {
+    for _ in 0..200 {
+        let n: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM information_schema.PROCESSLIST \
+             WHERE DB = DATABASE() AND ID <> CONNECTION_ID() AND INFO LIKE ?",
+        )
+        .bind(motif)
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        if n > 0 {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    panic!("aucune requête en cours ne répond à {motif:?}");
+}
+
+/// Le changement de mot de passe est refusé si le mot de passe du compte a été
+/// changé entre-temps : 401 `UNAUTHENTICATED`, le mot de passe posé entre-temps
+/// reste, aucune entrée, aucun cookie, aucune session de plus. Montage : une
+/// autre écriture du mot de passe est tenue ouverte, la requête l'attend (vue en
+/// attente par la sonde), puis l'écriture est validée. Témoin positif : la même
+/// demande, faite avec le mot de passe désormais courant, aboutit.
+/// Mutation tuée : la condition sur le mot de passe courant retirée de l'écriture.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn changement_refuse_si_le_mot_de_passe_a_change_entre_temps(pool: MySqlPool) {
+    let u = utilisateur(&pool, "lena", Role::Comptable).await;
+    let app = lancer(pool.clone()).await;
+    let (acces, renouvellement) = app.session("lena").await;
+    let entre_temps = hash_password(AUTRE_MDP).unwrap();
+
+    let mut tenue = pool.begin().await.unwrap();
+    let r = sqlx::query("UPDATE users SET password_hash = ?, version = version + 1 WHERE id = ?")
+        .bind(&entre_temps)
+        .bind(u)
+        .execute(&mut *tenue)
+        .await
+        .unwrap();
+    assert_eq!(r.rows_affected(), 1, "montage : l'autre écriture est tenue");
+
+    let demande = app
+        .client
+        .put(app.url("/api/v1/auth/password"))
+        .bearer_auth(&acces)
+        .json(&json!({ "currentPassword": MDP, "newPassword": NOUVEAU_MDP }));
+    let tache = tokio::spawn(async move { demande.send().await.unwrap() });
+    attendre_requete_en_cours(&pool, "UPDATE users SET password_hash%").await;
+    tenue.commit().await.unwrap();
+
+    let r = tache.await.unwrap();
+    assert_eq!(r.status(), 401);
+    assert!(
+        r.headers().get_all("set-cookie").iter().next().is_none(),
+        "aucun cookie"
+    );
+    let b: Value = r.json().await.unwrap();
+    assert_eq!(code(&b), "UNAUTHENTICATED");
+    assert_eq!(
+        hache(&pool, u).await,
+        entre_temps,
+        "le mot de passe posé entre-temps reste"
+    );
+    assert!(
+        entrees(&pool, PASSWORD_CHANGED).await.is_empty(),
+        "aucune entrée auth.password_changed"
+    );
+    assert!(
+        session_ouverte(&pool, u, &renouvellement).await,
+        "la session d'origine n'est pas touchée"
+    );
+    let sessions: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM refresh_tokens WHERE user_id = ?")
+        .bind(u)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(sessions, 1, "aucune session de plus");
+
+    // Témoin positif : le refus tient au mot de passe changé, non au montage.
+    let r = app.changer_mdp(&acces, AUTRE_MDP, NOUVEAU_MDP).await;
+    assert_eq!(
+        r.status(),
+        200,
+        "mot de passe courant : le changement aboutit"
+    );
+    assert_eq!(entrees(&pool, PASSWORD_CHANGED).await.len(), 1);
+}
+
+/// AC7 — après le refus d'une clé : mot de passe inchangé, aucune entrée.
+async fn cle_refusee_rien_d_ecrit(app: &App, pool: &MySqlPool, nom: &str, r: reqwest::Response) {
+    assert_eq!(r.status(), 401);
+    assert!(
+        r.headers().get_all("set-cookie").iter().next().is_none(),
+        "aucun cookie"
+    );
+    let b: Value = r.json().await.unwrap();
+    assert_eq!(code(&b), "UNAUTHENTICATED");
+    assert!(entrees(pool, PASSWORD_CHANGED).await.is_empty());
+    assert_eq!(app.login(nom, MDP).await.status(), 200, "inchangé");
+}
+
+/// AC7 — une clé `read-write` révoquée : 401 sur `PUT /auth/password`.
+/// Non-régression, sans mutation propre (prédicat tué par `revoked_pat_returns_401`).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn une_cle_revoquee_est_refusee_sur_le_mot_de_passe(pool: MySqlPool) {
+    utilisateur(&pool, "karim", Role::Comptable).await;
+    let app = lancer(pool.clone()).await;
+    let (acces, _) = app.session("karim").await;
+    let (id, rw) =
+        common::create_key_via_http(&app.client, &app.base, &acces, "rw", "read-write").await;
+    let r = app
+        .client
+        .delete(app.url(&format!("/api/v1/settings/api-keys/{id}")))
+        .bearer_auth(&acces)
+        .json(&json!({ "version": 1 }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status(), 204, "révocation");
+
+    let r = app.changer_mdp(&rw, MDP, NOUVEAU_MDP).await;
+    cle_refusee_rien_d_ecrit(&app, &pool, "karim", r).await;
+}
+
+/// AC7 — une clé `read-write` échue : 401 sur `PUT /auth/password`.
+/// Non-régression, sans mutation propre (prédicat tué par `expired_pat_returns_401`).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn une_cle_echue_est_refusee_sur_le_mot_de_passe(pool: MySqlPool) {
+    utilisateur(&pool, "laure", Role::Comptable).await;
+    let app = lancer(pool.clone()).await;
+    let (acces, _) = app.session("laure").await;
+    let (id, rw) =
+        common::create_key_via_http(&app.client, &app.base, &acces, "rw", "read-write").await;
+    let r = sqlx::query("UPDATE api_keys SET expires_at = NOW(3) - INTERVAL 1 DAY WHERE id = ?")
+        .bind(id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(r.rows_affected(), 1, "montage : clé échue");
+
+    let r = app.changer_mdp(&rw, MDP, NOUVEAU_MDP).await;
+    cle_refusee_rien_d_ecrit(&app, &pool, "laure", r).await;
+}
+
+/// AC7 — une clé du serveur MCP, active : 401 sur `PUT /auth/password`.
+/// Non-régression, sans mutation propre (aucune ligne isolée ne la refuse).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn une_cle_mcp_est_refusee_sur_le_mot_de_passe(pool: MySqlPool) {
+    let u = utilisateur(&pool, "maya", Role::Admin).await;
+    let company_id: i64 = sqlx::query_scalar("SELECT company_id FROM users WHERE id = ?")
+        .bind(u)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let app = lancer(pool.clone()).await;
+    let (_, jeton) = common::mcp::cle(
+        &pool,
+        company_id,
+        u,
+        &[McpScope::BooksRead],
+        SendValidation::Exempt,
+    )
+    .await;
+    assert!(jeton.starts_with("kesh_mcp_"), "montage : jeton MCP");
+
+    let r = app.changer_mdp(&jeton, MDP, NOUVEAU_MDP).await;
+    cle_refusee_rien_d_ecrit(&app, &pool, "maya", r).await;
+}
+
+// ---------------------------------------------------------------------------
 // AC-3 — le vol de jeton
 // ---------------------------------------------------------------------------
 
@@ -483,8 +809,7 @@ async fn vol_de_jeton_une_entree_puis_plus_rien(pool: MySqlPool) {
     assert_eq!(entrees(&pool, SESSION_THEFT).await.len(), 1, "rien de plus");
 }
 
-/// AC-3 — l'entrée est au mieux : si elle ne s'écrit pas, le 401 et la
-/// révocation tiennent.
+/// AC-3 — si l'entrée est refusée, le 401 et la révocation tiennent.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn vol_de_jeton_entree_impossible_la_revocation_tient(pool: MySqlPool) {
     let u = utilisateur(&pool, "fanny", Role::Comptable).await;

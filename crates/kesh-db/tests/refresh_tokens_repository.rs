@@ -345,6 +345,175 @@ async fn revoke_live_statements_go_through_the_user_id_index(pool: MySqlPool) {
     }
 }
 
+/// Story 113-3 (#958), AC4 — la révocation de masse en transaction ne valide rien
+/// d'elle-même : la transaction annulée, aucune session n'est révoquée.
+/// Mutation tuée : M4 (un `COMMIT` exécuté dans la fonction).
+#[sqlx::test(migrations = "./test-schema")]
+async fn revocation_en_transaction_annulee_ne_revoque_rien(pool: MySqlPool) {
+    let company_id = create_test_company(&pool).await;
+    let user_id = create_test_user(&pool, "xavier", company_id).await;
+    let futur = (Utc::now() + ChronoDuration::days(30)).naive_utc();
+    session(&pool, user_id, futur).await;
+    session(&pool, user_id, futur).await;
+
+    let mut tx = pool.begin().await.unwrap();
+    let vivantes =
+        refresh_tokens::revoke_all_for_user_counting_live_in_tx(&mut tx, user_id, "theft_detected")
+            .await
+            .expect("la révocation doit réussir");
+    assert_eq!(vivantes, 2, "montage : deux sessions vivantes");
+    tx.rollback().await.unwrap();
+
+    let ouvertes: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM refresh_tokens WHERE user_id = ? AND revoked_at IS NULL",
+    )
+    .bind(user_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(ouvertes, 2, "transaction annulée : aucune session révoquée");
+}
+
+/// Story 113-3 (#958), AC4 — la même révocation, transaction validée : le compte
+/// absolu des sessions vivantes, et l'état de chacune des quatre lignes.
+#[sqlx::test(migrations = "./test-schema")]
+async fn revocation_en_transaction_validee_compte_les_vivantes(pool: MySqlPool) {
+    let company_id = create_test_company(&pool).await;
+    let user_id = create_test_user(&pool, "yann", company_id).await;
+    let autre = create_test_user(&pool, "zoe", company_id).await;
+    let futur = (Utc::now() + ChronoDuration::days(30)).naive_utc();
+    let passe = (Utc::now() - ChronoDuration::hours(1)).naive_utc();
+    let a = session(&pool, user_id, futur).await;
+    let b = session(&pool, user_id, futur).await;
+    let echue = session(&pool, user_id, passe).await;
+    let voisine = session(&pool, autre, futur).await;
+
+    let mut tx = pool.begin().await.unwrap();
+    let vivantes =
+        refresh_tokens::revoke_all_for_user_counting_live_in_tx(&mut tx, user_id, "theft_detected")
+            .await
+            .expect("la révocation doit réussir");
+    tx.commit().await.unwrap();
+    assert_eq!(vivantes, 2, "deux sessions vivantes, l'échue non comptée");
+
+    for (id, motif_attendu) in [
+        (a, Some("theft_detected")),
+        (b, Some("theft_detected")),
+        (echue, Some("theft_detected")),
+        (voisine, None),
+    ] {
+        let (revoquee, motif): (Option<chrono::NaiveDateTime>, Option<String>) =
+            sqlx::query_as("SELECT revoked_at, revoked_reason FROM refresh_tokens WHERE id = ?")
+                .bind(id)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(motif.as_deref(), motif_attendu, "motif de la ligne {id}");
+        assert_eq!(
+            revoquee.is_some(),
+            motif_attendu.is_some(),
+            "état de la ligne {id}"
+        );
+    }
+}
+
+/// La valeur d'un littéral de chaîne Rust tel qu'écrit : `\` en fin de ligne
+/// avale la fin de ligne et les blancs qui suivent, comme le compilateur.
+fn valeur_litterale(brut: &str) -> String {
+    let re = regex::Regex::new(r"\\\n\s*").unwrap();
+    re.replace_all(brut, "").into_owned()
+}
+
+/// Les chaînes SQL d'un source qui posent `revoked_at` et dont le `WHERE` filtre
+/// par `user_id = ?` sans filtrer par `token = ?` — hors des deux constantes
+/// `REVOKE_LIVE_FOR_USER_SQL` et `REVOKE_REST_FOR_USER_SQL`. Les lignes de
+/// commentaire sont ignorées.
+///
+/// Angle mort assumé de cette garde lexicale : seuls les littéraux `"…"` sont
+/// lus ; une requête bâtie par `format!`, `concat!` ou une chaîne brute `r#"…"#`
+/// lui échappe, et un littéral de caractère `'"'` décalerait l'appariement.
+fn revocations_par_utilisateur_hors_constantes(source: &str) -> Vec<String> {
+    let code: String = source
+        .lines()
+        .filter(|l| !l.trim_start().starts_with("//"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let litteral = regex::Regex::new(r#""((?:[^"\\]|\\.|\\\n)*)""#).unwrap();
+    let pose = regex::Regex::new(r"(?i)\bSET\b[^;]*\brevoked_at\s*=").unwrap();
+    let par_utilisateur = regex::Regex::new(r"\buser_id\s*=\s*\?").unwrap();
+    let par_jeton = regex::Regex::new(r"\btoken\s*=\s*\?").unwrap();
+    let ou = regex::Regex::new(r"(?i)\bWHERE\b").unwrap();
+    let constantes = [
+        refresh_tokens::REVOKE_LIVE_FOR_USER_SQL,
+        refresh_tokens::REVOKE_REST_FOR_USER_SQL,
+    ];
+    litteral
+        .captures_iter(&code)
+        .map(|c| valeur_litterale(&c[1]))
+        .filter(|sql| pose.is_match(sql))
+        .filter(|sql| {
+            let Some(m) = ou.find(sql) else { return false };
+            let clause = &sql[m.end()..];
+            par_utilisateur.is_match(clause) && !par_jeton.is_match(clause)
+        })
+        .filter(|sql| !constantes.contains(&sql.as_str()))
+        .collect()
+}
+
+/// Story 113-3 (#958), AC11 — toute révocation par utilisateur passe par les deux
+/// constantes, dont l'`EXPLAIN` ci-dessus prouve l'index : aucune autre chaîne SQL
+/// de `refresh_tokens.rs` ne pose `revoked_at` en filtrant par `user_id = ?` sans
+/// `token = ?`. Trois sondes : deux positives, une négative.
+/// Mutation tuée : M6 (une variante en transaction écrite en ligne).
+#[test]
+fn revocations_par_utilisateur_passent_par_les_constantes() {
+    for (sonde, attendu) in [
+        (
+            "let s = \"UPDATE refresh_tokens SET revoked_at = NOW(3), revoked_reason = ? \\\n             WHERE user_id = ? AND revoked_at IS NULL\";",
+            1,
+        ),
+        (
+            "let s = \"UPDATE refresh_tokens SET revoked_at = NOW(3), revoked_reason = ? \
+             WHERE revoked_at IS NULL AND user_id = ?\";",
+            1,
+        ),
+        (
+            "let s = \"UPDATE refresh_tokens SET revoked_at = NOW(3) WHERE token = ? AND user_id = ?\";",
+            0,
+        ),
+    ] {
+        assert_eq!(
+            revocations_par_utilisateur_hors_constantes(sonde).len(),
+            attendu,
+            "sonde : {sonde}"
+        );
+    }
+
+    let chemin =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/repositories/refresh_tokens.rs");
+    let source = std::fs::read_to_string(&chemin).expect("lecture de refresh_tokens.rs");
+    // Sonde positive sur le vrai fichier : les deux constantes y sont bien lues
+    // comme des révocations par utilisateur (sans quoi le vide ne prouverait rien).
+    let constantes_lues = regex::Regex::new(r#""((?:[^"\\]|\\.|\\\n)*)""#)
+        .unwrap()
+        .captures_iter(&source)
+        .map(|c| valeur_litterale(&c[1]))
+        .filter(|s| {
+            s == refresh_tokens::REVOKE_LIVE_FOR_USER_SQL
+                || s == refresh_tokens::REVOKE_REST_FOR_USER_SQL
+        })
+        .count();
+    assert_eq!(
+        constantes_lues, 2,
+        "les deux constantes sont lues au source"
+    );
+    assert_eq!(
+        revocations_par_utilisateur_hors_constantes(&source),
+        Vec::<String>::new(),
+        "révocation par utilisateur écrite hors des constantes"
+    );
+}
+
 #[sqlx::test(migrations = "./test-schema")]
 async fn create_with_unknown_user_id_fails_with_fk_violation(pool: MySqlPool) {
     let result = refresh_tokens::create(

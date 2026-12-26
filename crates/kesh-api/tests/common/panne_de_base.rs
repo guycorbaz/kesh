@@ -54,6 +54,14 @@ pub async fn retirer(pool: &MySqlPool) {
         .expect("retirer le déclencheur de panne");
 }
 
+/// Une réponse **500** dont le corps ne porte pas [`TEMOIN`] : la panne est
+/// rendue sans le texte interne du déclencheur. Consomme la réponse.
+pub async fn assert_500_sans_fuite(r: reqwest::Response) {
+    assert_eq!(r.status(), 500);
+    let brut = r.text().await.expect("corps de la réponse");
+    assert!(!brut.contains(TEMOIN), "fuite du texte interne : {brut}");
+}
+
 /// Le corps **brut** ne contient pas `temoin`, et `failed` porte, pour
 /// `tx_id`, exactement `DATABASE_ERROR` et le `details` fixe.
 pub fn assert_panne_sans_fuite(brut: &str, temoin: &str, tx_id: i64) -> Value {

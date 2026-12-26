@@ -470,9 +470,9 @@ Un administrateur crée, modifie et désactive les utilisateurs de sa société.
 \begin{itemize}
     \item Kesh ne désactive ni ne rétrograde le dernier administrateur actif. % R1519
     \item Un administrateur ne peut pas désactiver son propre compte. % R1520
-    \item Un administrateur réinitialise le mot de passe de tout utilisateur de sa société, le sien compris~; les sessions du compte ne se renouvellent plus et se ferment au plus tard à l'échéance de leur jeton d'accès. Le mot de passe respecte la longueur minimale (\S\ref{sec:configuration}). % R1521
+    \item Un administrateur réinitialise le mot de passe de tout utilisateur de sa société, le sien compris~; les sessions du compte ne se renouvellent plus et se ferment au plus tard à l'échéance de leur jeton d'accès (\S\ref{sec:auth-jwt}). Le mot de passe respecte la longueur minimale (\S\ref{sec:configuration}). % R1521
     \item Kesh refuse le caractère \texttt{@} dans un nom d'utilisateur, comme à l'écran \keshpath{/setup}. % R1522
-    \item Un utilisateur désactivé garde sa session jusqu'à l'échéance de son jeton d'accès. Ses clés d'API s'arrêtent aussitôt (\S\ref{sec:api-keys}). % R1523
+    \item Un utilisateur désactivé garde sa session jusqu'à l'échéance de son jeton d'accès (\S\ref{sec:auth-jwt}). Ses clés d'API s'arrêtent aussitôt (\S\ref{sec:api-keys}). % R1523
     \item Le nom d'utilisateur compte de 1 à 64 caractères. Le mot de passe respecte la longueur minimale (\S\ref{sec:configuration}) et l'e-mail, facultatif, doit avoir un format valide. % R1524
     \item Le nom d'utilisateur est unique pour toute l'installation, sans distinction de majuscule ou de minuscule. % R1525
     \item Le mot de passe et sa confirmation doivent être identiques, à la création comme à la réinitialisation. % R1977

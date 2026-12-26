@@ -336,6 +336,37 @@ pub async fn update_password_in_tx(
     Ok(())
 }
 
+/// SQL de [`update_password_if_active_and_unchanged_in_tx`] : les conditions
+/// `active = TRUE` et `password_hash = ?` s'évaluent sous le verrou de la ligne,
+/// dans la transaction de l'appelant.
+const UPDATE_PASSWORD_IF_ACTIVE_AND_UNCHANGED_SQL: &str = "UPDATE users SET password_hash = ?, version = version + 1 \
+     WHERE id = ? AND active = TRUE AND password_hash = ?";
+
+/// Comme [`update_password_in_tx`], pour un compte **actif** dont le mot de
+/// passe est **toujours** `current_password_hash`, celui que l'appelant a lu et
+/// vérifié (Story 113-3, #958).
+///
+/// Les conditions font partie de l'écriture : elles s'évaluent avec elle. Rend
+/// `true` si le mot de passe est écrit, `false` si aucune ligne n'est touchée
+/// (compte inactif ou absent, mot de passe changé depuis la lecture) :
+/// l'appelant refuse alors le geste et abandonne sa transaction.
+pub async fn update_password_if_active_and_unchanged_in_tx(
+    tx: &mut Transaction<'_, MySql>,
+    user_id: i64,
+    current_password_hash: &str,
+    new_password_hash: &str,
+) -> Result<bool, DbError> {
+    let rows_affected = sqlx::query(UPDATE_PASSWORD_IF_ACTIVE_AND_UNCHANGED_SQL)
+        .bind(new_password_hash)
+        .bind(user_id)
+        .bind(current_password_hash)
+        .execute(&mut **tx)
+        .await
+        .map_err(map_db_error)?
+        .rows_affected();
+    Ok(rows_affected == 1)
+}
+
 /// Compare l'état persisté au payload — `true` si aucun champ métier ne diffère
 /// (KF-004 : court-circuit no-op pour ne pas bumper version inutilement).
 fn is_no_op_change(before: &User, changes: &UserUpdate) -> bool {

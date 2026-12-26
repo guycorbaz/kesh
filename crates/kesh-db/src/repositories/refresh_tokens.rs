@@ -75,10 +75,23 @@ const FIND_ACTIVE_FOR_USER_BY_TOKEN_SQL: &str = "SELECT id, user_id, token, expi
 /// `new.token` est le jeton **clair** ; seule son empreinte est stockée.
 ///
 /// Pattern transaction INSERT+SELECT pour compatibilité MySQL
-/// (pas de `RETURNING`).
+/// (pas de `RETURNING`) : appelle [`create_in_tx`] dans sa propre transaction.
 pub async fn create(pool: &MySqlPool, new: NewRefreshToken) -> Result<RefreshToken, DbError> {
     let mut tx = pool.begin().await.map_err(map_db_error)?;
+    let token = create_in_tx(&mut tx, new).await?;
+    tx.commit().await.map_err(map_db_error)?;
+    Ok(token)
+}
 
+/// Story 113-3 (#958) — crée un refresh token dans la transaction de l'appelant
+/// (INSERT puis SELECT de la ligne) ; rien n'est validé ici. Une erreur laisse la
+/// transaction à l'appelant, dont l'abandon annule l'insertion.
+///
+/// `new.token` est le jeton **clair** ; seule son empreinte est stockée.
+pub async fn create_in_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
+    new: NewRefreshToken,
+) -> Result<RefreshToken, DbError> {
     let result = sqlx::query(
         "INSERT INTO refresh_tokens (user_id, token, expires_at, remember_device) \
          VALUES (?, ?, ?, ?)",
@@ -87,45 +100,25 @@ pub async fn create(pool: &MySqlPool, new: NewRefreshToken) -> Result<RefreshTok
     .bind(token_digest(&new.token))
     .bind(new.expires_at)
     .bind(new.remember_device)
-    .execute(&mut *tx)
+    .execute(&mut **tx)
     .await
     .map_err(map_db_error)?;
 
     let last_id = result.last_insert_id();
     if last_id == 0 {
-        tx.rollback().await.map_err(map_db_error)?;
         return Err(DbError::Invariant(
             "last_insert_id == 0 après INSERT refresh_token".into(),
         ));
     }
-    let id = match i64::try_from(last_id) {
-        Ok(v) => v,
-        Err(_) => {
-            tx.rollback().await.map_err(map_db_error)?;
-            return Err(DbError::Invariant(format!(
-                "last_insert_id {last_id} dépasse i64::MAX"
-            )));
-        }
-    };
+    let id = i64::try_from(last_id)
+        .map_err(|_| DbError::Invariant(format!("last_insert_id {last_id} dépasse i64::MAX")))?;
 
-    let token_opt = sqlx::query_as::<_, RefreshToken>(FIND_BY_ID_SQL)
+    sqlx::query_as::<_, RefreshToken>(FIND_BY_ID_SQL)
         .bind(id)
-        .fetch_optional(&mut *tx)
+        .fetch_optional(&mut **tx)
         .await
-        .map_err(map_db_error)?;
-
-    let token = match token_opt {
-        Some(t) => t,
-        None => {
-            tx.rollback().await.map_err(map_db_error)?;
-            return Err(DbError::Invariant(format!(
-                "refresh_token {id} introuvable après INSERT"
-            )));
-        }
-    };
-
-    tx.commit().await.map_err(map_db_error)?;
-    Ok(token)
+        .map_err(map_db_error)?
+        .ok_or_else(|| DbError::Invariant(format!("refresh_token {id} introuvable après INSERT")))
 }
 
 /// Retrouve un refresh token actif par sa valeur.
@@ -201,9 +194,11 @@ pub async fn revoke_by_token(pool: &MySqlPool, token: &str, reason: &str) -> Res
 /// Révoque tous les refresh tokens non révoqués d'un utilisateur avec une raison,
 /// échus compris.
 ///
-/// Utilisé au changement de mot de passe (reason="password_change") et à la
-/// désactivation de compte (reason="admin_disable", story 1.7) ; la détection de vol
-/// passe par [`revoke_all_for_user_counting_live`].
+/// Motifs : `password_change` (mot de passe changé ou réinitialisé) et
+/// `admin_disable` (désactivation de compte, story 1.7) ; la détection de vol passe
+/// par [`revoke_all_for_user_counting_live`]. Sur le pool, dans sa propre
+/// transaction : un geste qui écrit aussi ailleurs appelle
+/// [`revoke_all_for_user_in_tx`] dans la sienne.
 ///
 /// Retourne le nombre de **lignes** révoquées, qui peut dépasser celui des sessions
 /// vivantes : ses appelants ne s'en servent que pour leur journal de serveur.
@@ -216,14 +211,28 @@ pub async fn revoke_all_for_user(
     user_id: i64,
     reason: &str,
 ) -> Result<u64, DbError> {
+    let mut tx = pool.begin().await.map_err(map_db_error)?;
+    let rows_affected = revoke_all_for_user_in_tx(&mut tx, user_id, reason).await?;
+    tx.commit().await.map_err(map_db_error)?;
+    Ok(rows_affected)
+}
+
+/// Story 113-3 (#958) — [`revoke_all_for_user`] dans la transaction de l'appelant :
+/// la révocation est validée ou annulée avec le geste qui l'accompagne (changement
+/// de mot de passe, désactivation, réinitialisation). Même instruction
+/// ([`REVOKE_REST_FOR_USER_SQL`]) ; rend le nombre de lignes révoquées.
+pub async fn revoke_all_for_user_in_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
+    user_id: i64,
+    reason: &str,
+) -> Result<u64, DbError> {
     let rows_affected = sqlx::query(REVOKE_REST_FOR_USER_SQL)
         .bind(reason)
         .bind(user_id)
-        .execute(pool)
+        .execute(&mut **tx)
         .await
         .map_err(map_db_error)?
         .rows_affected();
-
     Ok(rows_affected)
 }
 
@@ -251,7 +260,7 @@ pub const REVOKE_LIVE_FOR_USER_SQL: &str = "UPDATE refresh_tokens \
 /// Seconde instruction de [`revoke_all_for_user_counting_live`] : révoque ce qui reste
 /// d'un utilisateur, les sessions échues (liaisons : motif, `user_id`). Même index
 /// imposé que la première, par symétrie. C'est aussi l'instruction unique de
-/// [`revoke_all_for_user`] (changement de mot de passe, désactivation de compte).
+/// [`revoke_all_for_user_in_tx`] (changement de mot de passe, désactivation de compte).
 pub const REVOKE_REST_FOR_USER_SQL: &str = "UPDATE refresh_tokens \
      FORCE INDEX (idx_refresh_tokens_user_id) \
      SET revoked_at = NOW(3), revoked_reason = ? \
@@ -272,20 +281,32 @@ pub async fn revoke_all_for_user_counting_live(
     reason: &str,
 ) -> Result<u64, DbError> {
     let mut tx = pool.begin().await.map_err(map_db_error)?;
+    let vivantes = revoke_all_for_user_counting_live_in_tx(&mut tx, user_id, reason).await?;
+    tx.commit().await.map_err(map_db_error)?;
+    Ok(vivantes)
+}
+
+/// Story 113-3 (#958) — [`revoke_all_for_user_counting_live`] dans la transaction
+/// de l'appelant, qui y écrit aussi l'entrée du journal : les deux se valident
+/// ensemble. Rien n'est validé ici.
+pub async fn revoke_all_for_user_counting_live_in_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
+    user_id: i64,
+    reason: &str,
+) -> Result<u64, DbError> {
     let vivantes = sqlx::query(REVOKE_LIVE_FOR_USER_SQL)
         .bind(reason)
         .bind(user_id)
-        .execute(&mut *tx)
+        .execute(&mut **tx)
         .await
         .map_err(map_db_error)?
         .rows_affected();
     sqlx::query(REVOKE_REST_FOR_USER_SQL)
         .bind(reason)
         .bind(user_id)
-        .execute(&mut *tx)
+        .execute(&mut **tx)
         .await
         .map_err(map_db_error)?;
-    tx.commit().await.map_err(map_db_error)?;
     Ok(vivantes)
 }
 

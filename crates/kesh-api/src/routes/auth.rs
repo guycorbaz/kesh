@@ -536,26 +536,60 @@ pub async fn refresh(
                 );
                 return Err(AppError::InvalidRefreshToken("token just rotated".into()));
             }
-            // Détection de vol : mass revoke tous les tokens de l'utilisateur
-            let vivantes = refresh_tokens::revoke_all_for_user_counting_live(
-                &state.pool,
+            // Détection de vol : révocation de toutes les sessions de l'utilisateur
+            // et entrée au journal, dans une seule transaction (Story 113-3, #958).
+            //
+            // L'entrée (Story 33-7, #435, C-e334-12) ne s'écrit que si une session
+            // vivante a été fermée : le jeton rejoué garde son motif `rotation`,
+            // chaque rejeu suivant repasse ici, et cette route est publique. L'auteur
+            // écrit est le titulaire de la session, l'auteur du rejeu étant inconnu
+            // de Kesh. Si l'entrée seule est refusée, la transaction s'annule et la
+            // révocation se refait seule sur le pool : le 401 et la fermeture des
+            // sessions ne dépendent pas de l'entrée, et seul le journal du serveur
+            // garde alors la trace du refus.
+            let mut tx = state
+                .pool
+                .begin()
+                .await
+                .map_err(|e| AppError::Internal(format!("refresh replay tx begin: {e}")))?;
+            let vivantes = refresh_tokens::revoke_all_for_user_counting_live_in_tx(
+                &mut tx,
                 token.user_id,
                 "theft_detected",
             )
             .await?;
+            let entree = if vivantes > 0 {
+                tracer_vol_de_jeton(&mut tx, token.user_id, vivantes).await
+            } else {
+                Ok(())
+            };
+            match entree {
+                Ok(()) => tx
+                    .commit()
+                    .await
+                    .map_err(|e| AppError::Internal(format!("refresh replay tx commit: {e}")))?,
+                Err(e) => {
+                    tracing::warn!(
+                        error = ?e,
+                        user_id = token.user_id,
+                        "audit auth.session_theft_detected non enregistré"
+                    );
+                    if let Err(e) = tx.rollback().await {
+                        tracing::warn!(error = %e, user_id = token.user_id, "refresh replay tx rollback");
+                    }
+                    refresh_tokens::revoke_all_for_user_counting_live(
+                        &state.pool,
+                        token.user_id,
+                        "theft_detected",
+                    )
+                    .await?;
+                }
+            }
             tracing::warn!(
                 user_id = token.user_id,
                 live_sessions_revoked = vivantes,
                 "token replay detected, revoking all sessions"
             );
-            // Story 33-7 (#435, C-e334-12) — au journal d'audit, au mieux : le 401 et
-            // la révocation ne dépendent pas de l'entrée. Seulement si une session
-            // vivante a été fermée : le jeton rejoué garde son motif `rotation`, chaque
-            // rejeu suivant repasse ici, et cette route est publique. L'auteur écrit est
-            // le titulaire de la session, l'auteur du rejeu étant inconnu de Kesh.
-            if vivantes > 0 {
-                tracer_vol_de_jeton(&state, token.user_id, vivantes).await;
-            }
             return Err(AppError::InvalidRefreshToken(
                 "token replay detected".into(),
             ));
@@ -666,33 +700,26 @@ impl std::fmt::Debug for ChangePasswordRequest {
     }
 }
 
-/// Story 33-7 (#435) — l'entrée `auth.session_theft_detected`, au mieux : un échec se
-/// journalise, sans changer la réponse ni défaire la révocation (C-e334-12).
-async fn tracer_vol_de_jeton(state: &AppState, user_id: i64, revoked_sessions: u64) {
-    let result = async {
-        let mut tx = state
-            .pool
-            .begin()
-            .await
-            .map_err(kesh_db::errors::map_db_error)?;
-        audit_log::insert_in_tx(
-            &mut tx,
-            NewAuditLogEntry::user(
-                user_id,
-                "auth.session_theft_detected",
-                "user",
-                user_id,
-                Some(serde_json::json!({ "revoked_sessions": revoked_sessions })),
-            ),
-        )
-        .await?;
-        tx.commit().await.map_err(kesh_db::errors::map_db_error)?;
-        Ok::<(), kesh_db::errors::DbError>(())
-    }
-    .await;
-    if let Err(e) = result {
-        tracing::warn!(error = ?e, user_id, "audit auth.session_theft_detected non enregistré");
-    }
+/// Story 33-7 (#435) — l'entrée `auth.session_theft_detected`, écrite dans la
+/// transaction de la révocation de masse (`refresh`, Story 113-3) ; une erreur
+/// remonte à l'appelant, qui annule la transaction et refait la révocation seule.
+async fn tracer_vol_de_jeton(
+    tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
+    user_id: i64,
+    revoked_sessions: u64,
+) -> Result<(), kesh_db::errors::DbError> {
+    audit_log::insert_in_tx(
+        tx,
+        NewAuditLogEntry::user(
+            user_id,
+            "auth.session_theft_detected",
+            "user",
+            user_id,
+            Some(serde_json::json!({ "revoked_sessions": revoked_sessions })),
+        ),
+    )
+    .await?;
+    Ok(())
 }
 
 /// Période (secondes) pendant laquelle une seule entrée `auth.remember_device_login`
@@ -700,10 +727,9 @@ async fn tracer_vol_de_jeton(state: &AppState, user_id: i64, revoked_sessions: u
 const REMEMBER_LOGIN_AUDIT_WINDOW_SECS: i64 = 3600;
 
 /// Story 2067a (C7) — l'entrée `auth.remember_device_login` d'une connexion marquée,
-/// **au mieux** (motif de [`tracer_vol_de_jeton`]) : écrite après la création de la
-/// ligne de session, dans sa propre transaction ; un échec se journalise
-/// (`tracing::warn!`) sans faire échouer la connexion ni défaire la session
-/// (`refresh_tokens::create` n'a pas de variante en transaction). Détails : le D en
+/// **au mieux** : écrite après la création de la ligne de session, dans sa propre
+/// transaction ; un échec se journalise (`tracing::warn!`) sans faire échouer la
+/// connexion ni défaire la session. Détails : le D en
 /// vigueur, jamais l'adresse IP ni le jeton.
 ///
 /// **Une entrée par utilisateur et par heure** (décision de Guy du 2026-12-12) :
@@ -756,7 +782,10 @@ async fn tracer_connexion_marquee(state: &AppState, user_id: i64, days: i32) {
 /// `PUT /api/v1/auth/password`
 ///
 /// Changement de mot de passe par l'utilisateur authentifié.
-/// Séquence : verify current → hash new → update DB et audit → revoke all → new tokens.
+/// Séquence : verify current → hash new → puis, dans une seule transaction (Story
+/// 113-3, #958), update DB, audit, revoke all et session neuve → cookies.
+/// Un compte inactif, ou dont le mot de passe a changé depuis la vérification, est
+/// refusé (`401 UNAUTHENTICATED`), contrôle fait dans la transaction.
 ///
 /// Story 33-7 (C-e334-27) — une clé d'API qui connaît le mot de passe courant ne le
 /// change pas : la route lui rendrait un cookie de session et un jeton neufs. Le corps
@@ -811,46 +840,54 @@ async fn change_password_with(
     // Step 2 : hasher le nouveau mot de passe
     let new_hash = password::hash_password_async(req.new_password.clone()).await?;
 
-    // Step 2-bis : lire N **avant** d'écrire (#898, S-E5) — une panne de cette
-    // lecture ne laisse plus un mot de passe changé et des sessions révoquées
-    // sans cookie neuf. L'échéance vaut `now + N` à quelques millisecondes
-    // près de la création de la ligne (étape 5) ; seules l'insertion et
-    // l'encodage restent après les écritures.
+    // Step 2-bis : lire N **avant** d'écrire (#898, S-E5), hors de la transaction.
+    // L'échéance vaut `now + N` à quelques millisecondes près de la création de la
+    // ligne (étape 5).
     let deadline = new_session_deadline(&state).await?;
 
-    // Step 3 : update en base et entrée d'audit, dans une transaction (Story 33-7,
-    // #435) : un mot de passe ne change pas sans laisser sa trace. L'acteur est une
-    // session, une clé d'API étant refusée en tête. Aucun secret : aucun détail.
+    // Steps 3 à 5, d'un bloc (Story 113-3, #958) : le mot de passe, l'entrée
+    // d'audit (Story 33-7, #435 : un mot de passe ne change pas sans laisser sa
+    // trace ; l'acteur est une session, une clé d'API étant refusée en tête ; aucun
+    // secret, aucun détail), la révocation de toutes les sessions de l'utilisateur
+    // et la session neuve s'écrivent dans une seule transaction. Le jeton d'accès
+    // s'encode avant le commit : une étape qui échoue annule tout, l'ancien mot de
+    // passe vaut et les sessions restent ouvertes.
     let mut tx = state
         .pool
         .begin()
         .await
         .map_err(|e| AppError::Internal(format!("change-password tx begin: {e}")))?;
-    users::update_password_in_tx(&mut tx, user.id, &new_hash).await?;
+    // L'écriture porte ses conditions
+    // (`users::update_password_if_active_and_unchanged_in_tx`). Aucune ligne
+    // écrite : refus, et la transaction est abandonnée.
+    if !users::update_password_if_active_and_unchanged_in_tx(
+        &mut tx,
+        user.id,
+        &user.password_hash,
+        &new_hash,
+    )
+    .await?
+    {
+        return Err(AppError::Unauthenticated(
+            "change-password: compte inactif ou mot de passe changé entre-temps".into(),
+        ));
+    }
     audit_log::insert_in_tx(
         &mut tx,
         NewAuditLogEntry::user(user.id, "auth.password_changed", "user", user.id, None),
     )
     .await?;
-    tx.commit()
-        .await
-        .map_err(|e| AppError::Internal(format!("change-password tx commit: {e}")))?;
 
-    // Step 4 : révoquer tous les refresh_tokens
+    // Step 4 : révoquer tous les refresh_tokens, dans la transaction.
     let revoked_count =
-        refresh_tokens::revoke_all_for_user(&state.pool, user.id, "password_change").await?;
-    tracing::info!(
-        user_id = user.id,
-        revoked_count = revoked_count,
-        "password changed"
-    );
+        refresh_tokens::revoke_all_for_user_in_tx(&mut tx, user.id, "password_change").await?;
 
     // Step 5 : créer nouveau refresh_token + JWT — Story v0172-session : un
     // geste de l'utilisateur, la session repart à `now + N`.
     let new_refresh_token = uuid::Uuid::new_v4().to_string();
 
-    refresh_tokens::create(
-        &state.pool,
+    refresh_tokens::create_in_tx(
+        &mut tx,
         NewRefreshToken {
             user_id: user.id,
             token: new_refresh_token.clone(),
@@ -871,6 +908,15 @@ async fn change_password_with(
         deadline.idle_exp,
         false,
     )?;
+
+    tx.commit()
+        .await
+        .map_err(|e| AppError::Internal(format!("change-password tx commit: {e}")))?;
+    tracing::info!(
+        user_id = user.id,
+        revoked_count = revoked_count,
+        "password changed"
+    );
 
     // Story 10-5 (T2.4 Pass 3 F-EXPIRES-IN-CHANGE-PASSWORD-P3-15) — émettre
     // les 2 nouveaux cookies (rotation post-change_password) pour ne pas
@@ -1393,13 +1439,13 @@ pub struct ResetPasswordResponse {
 ///    `400 INVALID_OR_EXPIRED_TOKEN` générique (DC4, anti-fuite).
 /// 2. Re-check `user.active` au moment de la consommation (P3) — même `400`.
 /// 3. Valide la politique du nouveau mot de passe + hash Argon2id.
-/// 4. **Transaction unique** (P2) : `mark_used_in_tx` (garde TOCTOU — `NotFound`
-///    ⇒ même `400`) + `update_password_in_tx` + audit
-///    `auth.password_reset_completed`. Un échec rollback TOUT : le token n'est
-///    jamais brûlé sans que le mot de passe ait changé.
-/// 5. Post-commit best-effort : `revoke_all_for_user(_, "password_change")`
-///    (raison réutilisée, DC8/AC14 — pas de migration CHECK), loggé si échec.
-/// 6. `200 { "status": "ok" }`.
+/// 4. **Transaction unique** (P2, Story 113-3) : `mark_used_in_tx` (garde TOCTOU —
+///    `NotFound` ⇒ même `400`) + `update_password_in_tx` + audit
+///    `auth.password_reset_completed` + `revoke_all_for_user_in_tx(_,
+///    "password_change")` (raison réutilisée, DC8/AC14 — pas de migration CHECK).
+///    Un échec rollback TOUT : le token n'est jamais brûlé sans que le mot de passe
+///    ait changé et les sessions aient été fermées ; le même lien sert encore.
+/// 5. `200 { "status": "ok" }`.
 pub async fn reset_password(
     State(state): State<AppState>,
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
@@ -1470,27 +1516,21 @@ pub async fn reset_password(
     )
     .await?;
 
+    // Révoque tous les refresh tokens du user, dans la même transaction. Raison
+    // `"password_change"` réutilisée (DC8/AC14 — le distinguo recovery est porté
+    // par `audit_log.action`, pas par `revoked_reason`).
+    let count =
+        refresh_tokens::revoke_all_for_user_in_tx(&mut tx, token.user_id, "password_change")
+            .await?;
+
     tx.commit()
         .await
         .map_err(|e| AppError::Internal(format!("reset-password tx commit: {e}")))?;
-
-    // 4. Post-commit best-effort : révoque tous les refresh tokens du user. Hors
-    // transaction par design (`revoke_all_for_user` prend `&MySqlPool`), pattern
-    // identique à `change_password` et break-glass `bootstrap.rs`. Raison
-    // `"password_change"` réutilisée (DC8/AC14 — le distinguo recovery est porté
-    // par `audit_log.action`, pas par `revoked_reason`).
-    match refresh_tokens::revoke_all_for_user(&state.pool, token.user_id, "password_change").await {
-        Ok(count) => tracing::info!(
-            user_id = token.user_id,
-            revoked_count = count,
-            "password reset completed"
-        ),
-        Err(e) => tracing::warn!(
-            user_id = token.user_id,
-            error = %e,
-            "reset-password: échec revoke refresh tokens post-reset (non-fatal)"
-        ),
-    }
+    tracing::info!(
+        user_id = token.user_id,
+        revoked_count = count,
+        "password reset completed"
+    );
 
     Ok(Json(ResetPasswordResponse { status: "ok" }))
 }
