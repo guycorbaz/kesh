@@ -1,6 +1,6 @@
 # Story 80-6 : le menu « Loyers et baux » et le réglage qui l'affiche
 
-Status: lot A ready-for-dev ; lot B draft (passe 2 de validation remédiée le 2026-12-26 ; passe ciblée à lancer)
+Status: lot A en revue, lot B à développer (lot B : passe 2 de validation remédiée le 2026-12-26 ; passe ciblée à lancer)
 
 *Rédigée le 2026-12-26 par `bmad-create-story`, sans interaction, sur `story/80-4-fiches` à `124fbcbbb`. Sources : la
 décision du Project Lead du 2026-12-26, le fichier d'epic, les fiches 80-4a, 80-4b, 80-4c, 80-4c-bis et 80-5b, la charte
@@ -331,12 +331,12 @@ si la release part avant elle.
 
 ### Lot A — le menu (livrable seul)
 
-- [ ] **A0 — Départ** : relire `navGroups` à la tête de l'epic ; `grep -rn "nav-recurring-invoices\|Factures récurrentes"`
+- [x] **A0 — Départ** : relire `navGroups` à la tête de l'epic ; `grep -rn "nav-recurring-invoices\|Factures récurrentes"`
   sur `frontend`, `crates`, `docs`, `website`.
-- [ ] **A1 — Tests rouges** ; commit.
-- [ ] **A2 — Menu, titre, catalogues, gardes** (AC-1 à AC-5, AC-18) ; commit.
-- [ ] **A3 — E2E** : `helpers/menu.ts`, `leases.spec.ts`, `sidebar-navigation.spec.ts` ; mutations M1 et M2 ; commit.
-- [ ] **A4 — Manuel** (`.tex` seulement ; marqueurs `% R…` à la suite du plus grand, recompté). **Noms à corriger, tous
+- [x] **A1 — Tests rouges** ; commit.
+- [x] **A2 — Menu, titre, catalogues, gardes** (AC-1 à AC-5, AC-18) ; commit.
+- [x] **A3 — E2E** : `helpers/menu.ts`, `leases.spec.ts`, `sidebar-navigation.spec.ts` ; mutations M1 et M2 ; commit.
+- [x] **A4 — Manuel** (`.tex` seulement ; marqueurs `% R…` à la suite du plus grand, recompté). **Noms à corriger, tous
   relevés au `grep`** : `factures-recurrentes.tex` (titre du chapitre, deux étapes « *Quotidien* → *Factures
   récurrentes* », légende de `baux-liste.png`) ; `bienvenue-dans-kesh.tex` (liste des chapitres réécrits) ;
   `premiers-pas.tex`, § « L'écran de Kesh » (« trois groupes » → quatre, nommés). Une phrase neuve en tête du chapitre :
@@ -463,13 +463,70 @@ Aucune ouverte.
   passe : 20 critères, 14 tâches, 12 mutations (M12 neuve), aucune question ouverte. **Le lot A est prêt pour le
   développement dès ce commit.** Le lot B attend une courte passe ciblée sur ce lot de corrections, et la fusion de la
   80-4b.
+- 2026-12-26 — **Lot A développé** (Opus 5.6) : tâches A0 à A4 faites, A5 en partie (recette et contrôles ciblés ; gate
+  complet, E2E complet et fusion restent). Revue de code à lancer. Lot B à développer.
 
 ## Dev Agent Record
 
 ### Agent Model Used
 
+Lot A : Opus 5.6 (2026-12-26). Lot B : non commencé.
+
 ### Debug Log References
+
+Lot A : `kesh-gate-logs/s80-6a/` (`rouge.log`, `vert.log`, `m1.log`, `m2.log`, `check.log`, `lint.log`, `unit.log`,
+`build.log`, `textes.log`, `i18n.log`, `e2e.log`), captures et mesures sous `captures/` et `captures-<locale>.log`.
 
 ### Completion Notes List
 
+**Lot A — étape 0 (A0), prémisses relues à `713eb5235`** : aucune n'a bougé. `navGroups` à trois groupes, « Quotidien » à
+douze entrées ; `COUPLES_ATTENDUS = 49` ; `sitesTotal: 5950` ; dix-huit clics sur `nav-link-leases` dans
+`leases.spec.ts` ; relevés de #851 lus par position (`const [, , r3, r4]`) ; « trois groupes » dans `premiers-pas.tex`.
+Le `grep` de « Factures récurrentes » ne rend, hors des sites de la fiche, que `kesh-api/src/mail/mod.rs:59` (un
+commentaire qui nomme la fonction de l'issue #223, non le menu) et la feuille de route du site : inchangés.
+
+**Lot A — ce qui est fait**
+- AC-1, AC-2, AC-4, AC-5 : groupe `loyers` entre `mensuel` et `administration`, une entrée, « Baux », pour tout rôle ;
+  l'ancienne entrée et `nav-recurring-invoices` retirées partout. `sidebar-accordion.ts` inchangé.
+- AC-3 : titre de page et d'onglet « Baux » ; titre de section, sa clé et l'`aria-labelledby` retirés. La `<section>`,
+  qui n'avait plus de nom, devient un `<div>`.
+- AC-18 : quatre catalogues ; `sitesTotal` 5950 → **5949**, `COUPLES_ATTENDUS` 49 → **50**, relevés par les gardes.
+- Oracle de #851 : relevés rendus par clé ; l'oracle exige en plus que les deux relevés portent les mêmes entrées, et que
+  les dix-huit soient atteignables au départ. Il ne peut plus passer à vide.
+- Manuel : chapitre, deux chemins de menu, légende, liste des chapitres réécrits, « quatre groupes ». Phrase de tête
+  marquée **R2017** : le plus grand marqueur était R2016, dans l'arbre de la 80-4b, développée en parallèle ; à recompter
+  à la fusion.
+
+**Lot A — ce qui a tourné** (station, `mem-guard`) : tests rouges d'abord (11 rouges sur 61, `f5ec1a080`), puis verts
+(61 sur 61) ; les deux tests neufs de `sidebar-accordion.test.ts` étaient verts d'emblée, ce module ne changeant pas.
+`npm run check` 0 erreur ; `lint-i18n-ownership` vert ; Vitest complet 618 fichiers, 11129 tests verts ; `npm run build`
+vert ; `textes_coherents` 81 sur 81 ; `kesh-i18n` 45 sur 45 ; E2E `sidebar-navigation.spec.ts` et `leases.spec.ts`,
+44 sur 44, sur la base `kesh_80_6a`. Les contrôles du frontend et ces deux specs ont été rejoués après la dernière
+retouche de code (le chevron), mêmes résultats (`check2.log`, `unit2.log`, `build2.log`, `e2e2.log`) ; les contrôles Rust
+la précèdent, aucun fichier qu'ils lisent n'ayant changé depuis. **Ni gate complet ni E2E complet** : à l'orchestrateur (A5).
+
+**Lot A — mutations** : M1 (entrée laissée aussi dans « Quotidien ») : 3 rouges, dont `Quotidien n'a plus d'entrée vers
+les baux` et `COUPLES_ATTENDUS` (51 au lieu de 50). M2 (*Baux* sous `comptableOnly`) : 1 rouge, `Consultation voit le
+groupe`. Fichier restauré, comparé et touché après chacune.
+
+**Lot A — recette visuelle** : dix-sept captures, thème clair, données inventées, sous `kesh-gate-logs/s80-6a/captures/`
+(page `avant-apres.html`) : quatre groupes fermés, « Quotidien » ouvert, « Loyers et baux » ouvert et liste des baux dans
+les quatre langues, et la liste en Consultation. Le titre du groupe tient sur une ligne en français et en anglais, sur
+deux en allemand et en italien, sans coupure. Les premières captures montraient le chevron rétréci dès que le titre
+passait sur deux lignes : il garde maintenant ses 16 px (`shrink-0`), mesurés dans les quatre langues. Pas de capture
+« avant ». Observé hors périmètre, non corrigé : juste après la connexion, l'écran reste en français jusqu'au prochain
+chargement complet de la page, quelle que soit la langue de l'installation (`routes/+layout.svelte` ne lit les textes
+qu'à son montage, session ouverte).
+
 ### File List
+
+Lot A
+- `frontend/src/routes/(app)/+layout.svelte`, `frontend/src/routes/(app)/leases/+page.svelte`
+- `frontend/src/routes/(app)/layout-menu.test.ts` (neuf), `frontend/src/routes/(app)/leases/leases-list-page.test.ts`,
+  `frontend/src/lib/shared/utils/sidebar-accordion.test.ts`, `frontend/src/lib/shared/i18n-keys.test.ts`,
+  `frontend/src/lib/shared/i18n-replis-objets.test.ts`
+- `frontend/tests/e2e/helpers/menu.ts` (neuf), `frontend/tests/e2e/leases.spec.ts`,
+  `frontend/tests/e2e/sidebar-navigation.spec.ts`
+- `crates/kesh-i18n/locales/{fr,de,it,en}-CH/messages.ftl`
+- `docs/manual/fr/chapitres/utilisateur/` : `factures-recurrentes.tex`, `bienvenue-dans-kesh.tex`, `premiers-pas.tex`
+- `_bmad-output/implementation-artifacts/` : cette fiche, `sprint-status.yaml`
