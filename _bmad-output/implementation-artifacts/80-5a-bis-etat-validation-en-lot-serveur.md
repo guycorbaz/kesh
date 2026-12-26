@@ -1,6 +1,6 @@
 # Story 80-5a-bis : état du mois, validation en lot, QR-facture, serveur
 
-Status: draft (boucle neuve ouverte le 2026-12-26 par la décision D7 ; sa passe 1 remédiée, passe 2 à lancer)
+Status: ready-for-dev (validation terminée le 2026-12-26, boucle neuve de la décision D7 comprise ; développement après la 80-5a)
 
 *Née le 2026-12-26 de la coupe de la 80-5a, décidée par le Project Lead le même jour. Son contenu a été écrit et relu
 dans la 80-5a (passes 1 et 2 de sa validation) ; rien n'y est neuf, sauf ce que son Change Log déclare, dont les
@@ -84,7 +84,8 @@ Les noms de codes, de routes et de fonctions sont des propositions ; un nom chan
 
    **`otherInvoices`** (D7), `[{ id, invoiceNumber, status }]`, liste vide sinon : les factures que la préparation
    signale par `LEASE_OTHER_INVOICE_IN_PERIOD`, trouvées par **la même fonction** (80-5a, AC-13), jamais par une seconde
-   règle. `invoiceNumber` est nul pour un brouillon. Il se juge dans deux cas :
+   règle. `invoiceNumber` est nul tant que la facture n'a jamais été validée (une facture dévalidée garde son
+   numéro) ; `status` vaut `draft` ou `validated`. La liste se juge dans deux cas :
    - *à préparer* (`due` vrai, `invoice` nul) : sur la période annoncée, avec le compte du loyer du bail ;
    - *en brouillon* : sur la période de la facture, avec le ou les comptes de **ses lignes de loyer**, que le compte du
      bail ait changé depuis ou non.
@@ -113,7 +114,7 @@ Les noms de codes, de routes et de fonctions sont des propositions ; un nom chan
    prend déjà, après le statut ; un écart → `OPTIMISTIC_LOCK_CONFLICT` dans `failed[]`, rien n'est écrit pour cette
    facture. **La forme** : `validate_invoice` ouvre elle-même sa transaction ; son corps passe donc dans une fonction
    interne à version attendue facultative, que `validate_invoice` appelle sans version, signature inchangée, et le lot
-   avec la sienne. La validation unitaire garde son comportement. **Autre facture de loyer dans la période** (D7) : le
+   avec la sienne. La validation unitaire garde son comportement. **Loyer peut-être déjà facturé** (D7) : le
    serveur en juge lui-même, par la fonction de l'AC-1, après la version, dans la même transaction et une fois la
    facture verrouillée. S'il en trouve une, la facture n'est pas validée et va dans `failed[]` sous
    `LEASE_INVOICE_SET_ASIDE`, `details { invoiceIds }`, message nul. Une facture faite à la main **depuis l'affichage**
@@ -235,11 +236,12 @@ Mutations (appliquer, constater le rouge, restaurer, **toucher le fichier**) :
     revient en refus (sous R532) ;
   - **un loyer peut-être déjà facturé à la main** : Kesh le signale tant que le brouillon n'est pas validé, et la
     validation du mois le laisse de côté.
-    - *Ce qu'il reconnaît* : une facture sans bail, en brouillon ou validée, au même locataire, dont la date **ou**
+    - *Ce qu'il reconnaît* (**seul endroit du manuel** où la règle s'écrit ; la phrase de la 80-5a y renvoie) : une facture sans bail, en brouillon ou validée, au même locataire, dont la date **ou**
       l'échéance tombe dans la période, avec une ligne sur le compte de produit du loyer. Une ligne sans compte vaut
       le compte de produit par défaut.
     - *Ce qu'il ne reconnaît pas* : une facture à un autre contact (le conjoint, par exemple) ou sur un autre compte ;
-      une facture faite à la main pour plusieurs mois, hors des mois de sa date et de son échéance (de janvier à mars,
+      une facture datée **et** payable avant le mois qu'elle paie (du 20 décembre, payable le 31, pour janvier) ; une
+      facture faite à la main pour plusieurs mois, hors des mois de sa date et de son échéance (de janvier à mars,
       datée et payable en janvier : février et mars ne sont pas signalés) ; une facture faite **après** la validation du
       loyer ; un loyer noté par une simple écriture.
     - *Quand il signale à tort* : une facture datée d'un mois et payable le suivant compte pour les deux. Un locataire de
@@ -284,7 +286,9 @@ Mutations (appliquer, constater le rouge, restaurer, **toucher le fichier**) :
   `version_jugee_sous_le_verrou` ne peut pas observer l'attente du verrou (`INNODB_TRX` demande un privilège que le compte
   de test n'a pas) : il constate que le lot n'a pas répondu, puis juge le verdict. Il ne rougit jamais à tort.
 - **L'autre facture, à la validation** : lecture simple après le verrou de la facture, sans verrou de plus, pour ne pas
-  inverser l'ordre avec `leases::update`. Elle voit tout ce qui est validé en base à cet instant. *Angle mort assumé* :
+  inverser l'ordre avec `leases::update`. Elle voit toute facture enregistrée à cet instant, brouillon compris, parce que
+  la transaction s'ouvre sur ce verrou : `lease_kind` et la version se lisent sur la ligne verrouillée, **aucune lecture
+  avant elle**. *Angle mort assumé* :
   une facture faite à la main dans la même fraction de seconde. L'état du mois ne la montre plus ensuite, puisque le
   brouillon est validé. Il en va de même d'une facture faite à la main après la validation : D7 s'arrête là, le manuel
   le dit.
@@ -370,6 +374,14 @@ Aucune ouverte. Tranchées le 2026-12-26 :
   leur sortie au manuel, test des deux baux (A3) ; facture faite après la validation, et facture de plusieurs mois (A4) ;
   « à préparer » défini, et brouillon jugé sur ses propres lignes, M23 (A5). Aucun recyclage : A1 vient de la règle de la
   80-5a. Après la passe : trois modules, 7 critères, 8 tâches, 23 mutations, aucune question ouverte.
+
+- 2026-12-26 — **Boucle neuve (D7), passe 2** (complète, contexte frais, Fable 5.2 ; rapport hors dépôt,
+  `kesh-gate-logs/e80/`), remédiée par Opus 5.6. Findings de cette fiche : CRITICAL 0, HIGH 0, MEDIUM 0, LOW 4 (B1 à B4),
+  aucun réfuté, tous de texte, contrôlés au `grep` : numéro d'une facture dévalidée (B1) ; facture datée et payable avant
+  son mois, au manuel (B2) ; règle écrite une seule fois, ici (B3) ; aucune lecture avant le verrou (B4).
+  **Validation terminée**, sur une passe sans finding au-dessus de LOW. Tendance (MEDIUM, LOW) : boucle précédente, 2 et 4,
+  puis 0 et 7 ; boucle D7, 2 et 3 (Opus 5.6), puis 0 et 4 (Fable 5.2). Trois modules, 7 critères, 8 tâches,
+  23 mutations, aucune question ouverte.
 
 ## Dev Agent Record
 
