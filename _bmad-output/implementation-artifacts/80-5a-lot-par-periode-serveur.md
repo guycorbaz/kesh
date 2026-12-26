@@ -53,6 +53,8 @@ Les renvois « 80-2a, Q… » désignent les questions de l'ancienne fiche ; « 
   du mois d'entrée à la fin du trimestre ; de même à la sortie (Project Lead, 2026-12-26).
 - **D15 — Un code TVA manquant peut s'ajouter** sur une ligne d'un brouillon du lot (Project Lead, 2026-12-26).
 - **D16 — Un loyer déjà facturé à la main donne un avertissement, jamais un refus** (Project Lead, 2026-12-26).
+- **D17 — La désignation d'une ligne nomme l'immeuble, puis l'objet** (« immeuble, objet »), après la période (Project
+  Lead, 2026-12-26 ; AC-12 le disait déjà).
 
 ## Story
 
@@ -519,6 +521,10 @@ Mutations (appliquer, constater le rouge, restaurer, **toucher le fichier**) :
 - 2026-12-26 — **Validation, passe 4** (ciblée sur `94bc29ab2`, contexte frais, Sonnet 5.6 ; rapport hors dépôt).
   CRITICAL 0, HIGH 0, MEDIUM 0, LOW 1 (C1, texte du manuel à T7 : règlement à annuler avant l'avoir, brouillon à zéro à
   effacer), corrigé par l'orchestrateur. **Validation terminée.** Modèles : Fable 5.2, Opus 5.6, Fable 5.2, Sonnet 5.6.
+
+- 2026-12-26 — **Décision du Project Lead** : la convention « immeuble, objet » de la désignation est confirmée (D17). AC-12
+  la portait depuis la passe 3 : aucun critère, test ni mutation ne change, et la validation reste terminée. 19 critères,
+  10 tâches, 21 mutations, 1 question ouverte (Q5).
 
 ## Dev Agent Record
 
