@@ -43,6 +43,20 @@ tranchées ; les encarts « Décidé le 2026-12-12 » de cette page font foi.
 **Hors des deux epics** : la **livraison après paiement** (attendre qu'un client au-dessus de son plafond ait payé avant
 de le livrer) viendra avec les commandes, les bons de livraison, les acomptes et sans doute une gestion des stocks.
 
+### Décision complémentaire de Guy, le 2026-12-26 : l'historique commun
+
+*Écrite ici pour la fiche de la 72-2 (#2084), qui n'est pas encore rédigée. Release visée : v0.32.0 (numéro provisoire).*
+
+- **Un seul historique, deux entrées.** La fiche du client montre l'historique de **toutes** ses factures ; la fiche du bail
+  montrera le même historique, réduit aux **loyers et aux charges** de ce bail. Un locataire peut être aussi client pour
+  autre chose : ces factures-là restent hors de la fiche du bail.
+- **Ordre** : la fiche du client d'abord (72-2), puis celle du bail (Epic 117), qui la réemploie et trie par le lien entre
+  la facture et le bail (story 80-5a).
+- **Contenu de chaque ligne** : date d'envoi, date de paiement, reste dû, état. Historique imprimable en PDF ; bouton
+  « Marquer comme envoyées » pour les factures parties autrement que par Kesh (voir #1236).
+- **À savoir pour la fiche** : `invoices.emailed_at` est aujourd'hui le seul marqueur d'envoi, et un renvoi l'écrase.
+  Garder aussi la date du premier envoi est une question ouverte, à poser à Guy.
+
 ## Lancement de l'Epic 72 « Compte client »
 
 *Section de lancement exigée par `CLAUDE.md` § Fusions et fichiers communs ; base du message « [Kesh synchro] Epic 72 :
