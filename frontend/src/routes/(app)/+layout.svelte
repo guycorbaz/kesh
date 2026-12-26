@@ -85,7 +85,8 @@
 		authState.currentUser?.role === 'Admin' || authState.currentUser?.role === 'Comptable'
 	);
 
-	// Story v014-1 : sidebar restructurée en 3 groupes (Quotidien / Mensuel / Administration).
+	// Story v014-1 : sidebar restructurée en groupes (Quotidien / Mensuel / Administration ;
+	// « Loyers et baux » s'y ajoute à la story 80-6).
 	// 4 pages orphelines pré-v014-1 ajoutées à Administration (Plan comptable, Exercices,
 	// Profils bancaires, Règles d'affectation). Entrée « Payer » supprimée
 	// (nom trompeur — c'est la configuration des comptes bancaires) et déplacée en

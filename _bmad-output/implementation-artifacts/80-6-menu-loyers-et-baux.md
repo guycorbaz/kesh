@@ -346,6 +346,9 @@ si la release part avant elle.
   neufs se disent à l'annexe des versions, à la release.
 - [ ] **A5 — Recette, gates** : contrôles du frontend, `textes_coherents`, gate complet, E2E complet au dernier commit de
   code ; push de la branche ; fusion dans l'epic.
+- [ ] **A5, condition de release** : si la 80-4c-bis n'est pas dans la release qui livre le lot A, refaire
+  `docs/manual/fr/screenshots/baux-liste.png` avant de régénérer les PDF : elle montre encore l'ancien menu et l'ancien
+  titre, sous une légende neuve.
 
 **Le lot A fusionné, la release peut partir.** Rien, à l'écran ni au manuel, n'y parle d'une case.
 
@@ -465,6 +468,13 @@ Aucune ouverte.
   80-4b.
 - 2026-12-26 — **Lot A développé** (Opus 5.6) : tâches A0 à A4 faites, A5 en partie (recette et contrôles ciblés ; gate
   complet, E2E complet et fusion restent). Revue de code à lancer. Lot B à développer.
+- 2026-12-26 — **Lot A, revue de code, passe 1** (complète, contexte frais, Fable 5.2, `713eb5235..8406b3158`) :
+  0 CRITICAL, 0 HIGH, 0 MEDIUM, 6 LOW ; prémisses relues au code, toutes justes. **Remédiation en un lot** : L1, condition
+  de release écrite dans A5 (capture `baux-liste.png`) ; L2, `loyers` ajouté à `company-name-header.spec.ts` ; L3, garde
+  tautologique retirée, oracle de #851 prouvé par mutation ; L6, `<div>` inutile retiré, commentaire « 3 groupes »
+  corrigé. Laissés : L4 (aucune attente d'une ligne ne prouve qu'une navigation interne est finie ; les dix-huit appels
+  partent d'une page stable, et l'échec serait bruyant) ; L5, angle mort déclaré, du ressort de #1785 et #1881 ; les
+  simulations recopiées de `layout-menu.test.ts` (L6), les `vi.mock` se partageant mal.
 
 ## Dev Agent Record
 
@@ -489,10 +499,10 @@ commentaire qui nomme la fonction de l'issue #223, non le menu) et la feuille de
 - AC-1, AC-2, AC-4, AC-5 : groupe `loyers` entre `mensuel` et `administration`, une entrée, « Baux », pour tout rôle ;
   l'ancienne entrée et `nav-recurring-invoices` retirées partout. `sidebar-accordion.ts` inchangé.
 - AC-3 : titre de page et d'onglet « Baux » ; titre de section, sa clé et l'`aria-labelledby` retirés. La `<section>`,
-  qui n'avait plus de nom, devient un `<div>`.
+  qui n'avait plus de nom, est retirée sans remplaçant (revue P1, L6).
 - AC-18 : quatre catalogues ; `sitesTotal` 5950 → **5949**, `COUPLES_ATTENDUS` 49 → **50**, relevés par les gardes.
-- Oracle de #851 : relevés rendus par clé ; l'oracle exige en plus que les deux relevés portent les mêmes entrées, et que
-  les dix-huit soient atteignables au départ. Il ne peut plus passer à vide.
+- Oracle de #851 : relevés rendus par clé ; l'oracle exige en plus que les
+  dix-huit entrées soient atteignables au départ. Il ne peut plus passer à vide.
 - Manuel : chapitre, deux chemins de menu, légende, liste des chapitres réécrits, « quatre groupes ». Phrase de tête
   marquée **R2017** : le plus grand marqueur était R2016, dans l'arbre de la 80-4b, développée en parallèle ; à recompter
   à la fusion.
@@ -508,6 +518,16 @@ la précèdent, aucun fichier qu'ils lisent n'ayant changé depuis. **Ni gate co
 **Lot A — mutations** : M1 (entrée laissée aussi dans « Quotidien ») : 3 rouges, dont `Quotidien n'a plus d'entrée vers
 les baux` et `COUPLES_ATTENDUS` (51 au lieu de 50). M2 (*Baux* sous `comptableOnly`) : 1 rouge, `Consultation voit le
 groupe`. Fichier restauré, comparé et touché après chacune.
+
+**Lot A — remédiation de la revue P1, ce qui a tourné** : `npm run check` 0 erreur ; `lint-i18n-ownership` vert ; Vitest
+ciblé (menu, liste des baux, accordéon, gardes i18n, sélecteurs E2E), 16 fichiers, 224 tests verts ; `npm run build`
+vert ; E2E `sidebar-navigation`, `leases` et `company-name-header`, 51 sur 51 ; manuel de l'utilisateur compilé hors du
+dépôt (`make user`, trois passes, stable), textes neufs relus dans le PDF. Deux mutations de l'oracle de #851 :
+`overflow-y-auto` retiré, quatre tests rouges (AC-B5 et AC-B5 bis, deux variantes), mais par le délai de 180 s : le
+scénario ne peut plus cliquer *Serveur MCP*, hors de la fenêtre, et n'arrive pas à l'assertion. Une seconde mutation,
+`overflow-hidden` sur la seule page `/admin/mcp`, fait donc rougir l'assertion même : AC-B5, deux variantes sur deux,
+« entrées d'Administration perdues sur /admin/mcp », sept entrées nommées. Fichier restauré, comparé et touché, frontend
+reconstruit.
 
 **Lot A — recette visuelle** : dix-sept captures, thème clair, données inventées, sous `kesh-gate-logs/s80-6a/captures/`
 (page `avant-apres.html`) : quatre groupes fermés, « Quotidien » ouvert, « Loyers et baux » ouvert et liste des baux dans

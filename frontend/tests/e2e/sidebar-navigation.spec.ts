@@ -729,9 +729,7 @@ test.describe('Menu latéral — #851 (v0172-correctifs)', () => {
 			const releves = await scenario851(page, testInfo, variant);
 			const avant = releves['administration'];
 			const apres = releves['/admin/mcp'];
-			// Sans ces deux gardes, deux relevés sans entrée commune, ou un départ où rien n'est
-			// atteignable, rendraient l'oracle vert sans rien comparer.
-			expect(Object.keys(apres), 'les deux relevés portent les mêmes entrées').toEqual(Object.keys(avant));
+			// Sans cette garde, un départ où rien n'est atteignable rendrait l'oracle vert sans rien comparer.
 			expect(Object.values(avant).filter(Boolean), 'entrées atteignables au départ').toHaveLength(ADMINISTRATION.length);
 			expect(lost(avant, apres), 'entrées d’Administration perdues sur /admin/mcp').toEqual([]);
 		});

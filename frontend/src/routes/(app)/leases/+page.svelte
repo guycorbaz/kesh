@@ -123,115 +123,113 @@
 	{/snippet}
 </PageHeader>
 
-<div>
-	<div class="mb-4 flex items-center gap-2">
-		<input
-			id="leases-include-archived"
-			type="checkbox"
-			checked={includeArchived}
-			onchange={onToggleArchived}
-			data-testid="leases-include-archived"
-		/>
-		<label for="leases-include-archived" class="text-sm">
-			{i18nMsg('leases-include-archived', 'Afficher les baux archivés')}
-		</label>
-	</div>
-
-	{#if loading && items.length === 0}
-		<p class="text-sm text-text-muted" data-testid="leases-loading">{i18nMsg('common-loading', 'Chargement…')}</p>
-	{:else if loadError}
-		<!-- Charte TA7 : une erreur de chargement n'est jamais une liste vide. -->
-		<Notice tone="erreur" data-testid="leases-load-error">
-			{i18nMsg('leases-list-load-error', 'Les baux n’ont pas pu être chargés.')}
-			{#snippet action()}
-				<Button
-					variant="outline"
-					size="sm"
-					data-testid="leases-list-retry"
-					onclick={() => void load({ includeArchived, offset })}
-				>
-					{i18nMsg('leases-list-retry', 'Réessayer')}
-				</Button>
-			{/snippet}
-		</Notice>
-	{:else if items.length === 0}
-		<EmptyState data-testid="leases-empty">
-			{i18nMsg(
-				'leases-empty',
-				'Aucun bail. Une fiche de bail tient, pour un locataire et un objet loué, le loyer avec son historique, le compte et la TVA : créez la première avec le bouton « Nouveau bail ».'
-			)}
-		</EmptyState>
-	{:else}
-		<!-- Charte TA6 : pendant une relecture, l'ancien contenu reste, atténué, sous `aria-busy`. -->
-		<div
-			data-testid="leases-results"
-			aria-busy={loading ? 'true' : undefined}
-			class={loading ? 'opacity-60 transition-opacity' : 'transition-opacity'}
-		>
-		<Table.Root data-testid="leases-table">
-			<Table.Header>
-				<Table.Row>
-					<Table.Head>{i18nMsg('leases-col-tenant', 'Locataire')}</Table.Head>
-					<Table.Head>{i18nMsg('leases-col-object', 'Objet')}</Table.Head>
-					<Table.Head>{i18nMsg('leases-col-start', 'Entrée')}</Table.Head>
-					<Table.Head>{i18nMsg('leases-col-end', 'Fin')}</Table.Head>
-					<Table.Head>{i18nMsg('leases-col-state', 'État')}</Table.Head>
-					<Table.Head class="text-right">{i18nMsg('leases-col-rent', 'Loyer en vigueur')}</Table.Head>
-				</Table.Row>
-			</Table.Header>
-			<Table.Body>
-				{#each items as l (l.id)}
-					<!-- Charte TA12 : une fiche archivée reste lisible, atténuée, avec sa pastille. -->
-					<Table.Row data-testid="lease-row-{l.id}" class={l.active ? undefined : 'text-text-muted'}>
-						<Table.Cell>
-							<a href="/leases/{l.id}" class={LINK_CLASS} data-testid="lease-link-{l.id}">{l.contact.name}</a>
-						</Table.Cell>
-						<Table.Cell>{l.objectLabel}</Table.Cell>
-						<Table.Cell>{formatSwissDate(l.startDate)}</Table.Cell>
-						<Table.Cell>{l.endDate ? formatSwissDate(l.endDate) : '—'}</Table.Cell>
-						<Table.Cell>
-							<span class="inline-flex flex-wrap items-center gap-1.5">
-								<StatusBadge
-									tone={leaseStateTone(l.state)}
-									label={leaseStateLabel(l.state)}
-									data-testid="lease-state-{l.id}"
-									data-state={l.state}
-								/>
-								<!-- Story 80-1c : l'avertissement du code TVA, jugé par le serveur au prochain loyer
-								     (`null` pour un bail archivé ou terminé). -->
-								{#if l.vatCodeIssue !== null}
-									<Tooltip.Root>
-										<Tooltip.Trigger>
-											<StatusBadge
-												tone="warning"
-												label={i18nMsg('leases-vat-issue-badge', 'Code TVA à revoir')}
-												data-testid="lease-vat-issue-{l.id}"
-											/>
-										</Tooltip.Trigger>
-										<Tooltip.Content class="max-w-xs">
-											{vatCodeIssueText(l.vatCodeIssue)}
-										</Tooltip.Content>
-									</Tooltip.Root>
-								{/if}
-							</span>
-						</Table.Cell>
-						<Table.Cell class="text-right" data-testid="lease-rent-{l.id}">
-							<Amount value={formatAmountOr(l.currentRent, l.currentRent ?? '') || '—'} />
-						</Table.Cell>
-					</Table.Row>
-				{/each}
-			</Table.Body>
-		</Table.Root>
-		<!-- Q-5 (Guy, 2026-12-10) : pagination par `offset` et `limit`, patron de la liste des factures
-		     (`invoices/+page.svelte` : `Pagination` sous le tableau, `onoffset`, repli si la page se vide). -->
-		<Pagination
-			{total}
-			{offset}
-			limit={LEASE_PAGE_SIZE}
-			count={countLabel}
-			onoffset={(o) => navigate({ includeArchived, offset: o })}
-			data-testid="leases-pagination"
-		/>
-		</div>
-	{/if}
+<div class="mb-4 flex items-center gap-2">
+	<input
+		id="leases-include-archived"
+		type="checkbox"
+		checked={includeArchived}
+		onchange={onToggleArchived}
+		data-testid="leases-include-archived"
+	/>
+	<label for="leases-include-archived" class="text-sm">
+		{i18nMsg('leases-include-archived', 'Afficher les baux archivés')}
+	</label>
 </div>
+
+{#if loading && items.length === 0}
+	<p class="text-sm text-text-muted" data-testid="leases-loading">{i18nMsg('common-loading', 'Chargement…')}</p>
+{:else if loadError}
+	<!-- Charte TA7 : une erreur de chargement n'est jamais une liste vide. -->
+	<Notice tone="erreur" data-testid="leases-load-error">
+		{i18nMsg('leases-list-load-error', 'Les baux n’ont pas pu être chargés.')}
+		{#snippet action()}
+			<Button
+				variant="outline"
+				size="sm"
+				data-testid="leases-list-retry"
+				onclick={() => void load({ includeArchived, offset })}
+			>
+				{i18nMsg('leases-list-retry', 'Réessayer')}
+			</Button>
+		{/snippet}
+	</Notice>
+{:else if items.length === 0}
+	<EmptyState data-testid="leases-empty">
+		{i18nMsg(
+			'leases-empty',
+			'Aucun bail. Une fiche de bail tient, pour un locataire et un objet loué, le loyer avec son historique, le compte et la TVA : créez la première avec le bouton « Nouveau bail ».'
+		)}
+	</EmptyState>
+{:else}
+	<!-- Charte TA6 : pendant une relecture, l'ancien contenu reste, atténué, sous `aria-busy`. -->
+	<div
+		data-testid="leases-results"
+		aria-busy={loading ? 'true' : undefined}
+		class={loading ? 'opacity-60 transition-opacity' : 'transition-opacity'}
+	>
+	<Table.Root data-testid="leases-table">
+		<Table.Header>
+			<Table.Row>
+				<Table.Head>{i18nMsg('leases-col-tenant', 'Locataire')}</Table.Head>
+				<Table.Head>{i18nMsg('leases-col-object', 'Objet')}</Table.Head>
+				<Table.Head>{i18nMsg('leases-col-start', 'Entrée')}</Table.Head>
+				<Table.Head>{i18nMsg('leases-col-end', 'Fin')}</Table.Head>
+				<Table.Head>{i18nMsg('leases-col-state', 'État')}</Table.Head>
+				<Table.Head class="text-right">{i18nMsg('leases-col-rent', 'Loyer en vigueur')}</Table.Head>
+			</Table.Row>
+		</Table.Header>
+		<Table.Body>
+			{#each items as l (l.id)}
+				<!-- Charte TA12 : une fiche archivée reste lisible, atténuée, avec sa pastille. -->
+				<Table.Row data-testid="lease-row-{l.id}" class={l.active ? undefined : 'text-text-muted'}>
+					<Table.Cell>
+						<a href="/leases/{l.id}" class={LINK_CLASS} data-testid="lease-link-{l.id}">{l.contact.name}</a>
+					</Table.Cell>
+					<Table.Cell>{l.objectLabel}</Table.Cell>
+					<Table.Cell>{formatSwissDate(l.startDate)}</Table.Cell>
+					<Table.Cell>{l.endDate ? formatSwissDate(l.endDate) : '—'}</Table.Cell>
+					<Table.Cell>
+						<span class="inline-flex flex-wrap items-center gap-1.5">
+							<StatusBadge
+								tone={leaseStateTone(l.state)}
+								label={leaseStateLabel(l.state)}
+								data-testid="lease-state-{l.id}"
+								data-state={l.state}
+							/>
+							<!-- Story 80-1c : l'avertissement du code TVA, jugé par le serveur au prochain loyer
+							     (`null` pour un bail archivé ou terminé). -->
+							{#if l.vatCodeIssue !== null}
+								<Tooltip.Root>
+									<Tooltip.Trigger>
+										<StatusBadge
+											tone="warning"
+											label={i18nMsg('leases-vat-issue-badge', 'Code TVA à revoir')}
+											data-testid="lease-vat-issue-{l.id}"
+										/>
+									</Tooltip.Trigger>
+									<Tooltip.Content class="max-w-xs">
+										{vatCodeIssueText(l.vatCodeIssue)}
+									</Tooltip.Content>
+								</Tooltip.Root>
+							{/if}
+						</span>
+					</Table.Cell>
+					<Table.Cell class="text-right" data-testid="lease-rent-{l.id}">
+						<Amount value={formatAmountOr(l.currentRent, l.currentRent ?? '') || '—'} />
+					</Table.Cell>
+				</Table.Row>
+			{/each}
+		</Table.Body>
+	</Table.Root>
+	<!-- Q-5 (Guy, 2026-12-10) : pagination par `offset` et `limit`, patron de la liste des factures
+	     (`invoices/+page.svelte` : `Pagination` sous le tableau, `onoffset`, repli si la page se vide). -->
+	<Pagination
+		{total}
+		{offset}
+		limit={LEASE_PAGE_SIZE}
+		count={countLabel}
+		onoffset={(o) => navigate({ includeArchived, offset: o })}
+		data-testid="leases-pagination"
+	/>
+	</div>
+{/if}
