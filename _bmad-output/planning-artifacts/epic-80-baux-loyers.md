@@ -453,9 +453,10 @@ Release `b` suivante. Les acomptes passent en tête : le Project Lead les veut s
      - **Au bail, seuls les loyers et les charges de ce bail** (acomptes et décompte annuel), les charges **sur leurs
        propres lignes** : un locataire peut aussi être client pour autre chose. Le tri se fait sur le lien entre la
        facture et le bail (`invoices.lease_id`, 80-5a), **jamais sur le contact**.
-     - **Ce que ce lien ne voit pas**, quatre cas : un loyer facturé à la main avant l'arrivée des baux ; un mois manquant ou
-       un complément facturé à la main ; une facture refaite après un avoir ; un loyer noté par une simple écriture. Les deux
-       gestes qui suivent y répondent.
+     - **Ce que ce lien ne voit pas.** Les deux gestes qui suivent répondent à trois cas : un loyer facturé à la main avant
+       l'arrivée des baux, un mois manquant facturé à la main, un loyer noté par une simple écriture. Deux autres restent
+       ouverts, ci-dessous : la facture refaite après un avoir, et le complément facturé à la main pour une période déjà
+       facturée, qui n'y paraît pas.
      - **Deux gestes sur une période « non facturée »** (décidés par le Project Lead le 2026-12-26) :
        - **« Facturé à la main »** : choisir la facture parmi celles du locataire. L'envoi, le paiement et le reste dû
          viennent de cette facture, jamais d'une saisie.
@@ -468,6 +469,8 @@ Release `b` suivante. Les acomptes passent en tête : le Project Lead les veut s
      - **Ouvert, à trancher au lancement** : une facture refaite après un avoir reprend-elle la période de la facture
        annulée ? Cela précise la règle « une période annulée par un avoir reste « facturée » », que l'unicité de la 80-5a
        applique : la période s'y montre annulée, et non « non facturée ».
+     - **Ouvert, à trancher au lancement** : comment montrer un complément facturé à la main ? *Proposition de
+       l'orchestrateur* : offrir aussi « Rattacher une facture » sur une période déjà facturée, en ligne de plus.
      - **À savoir pour la conception.** Chaque ligne nomme son locataire : une fiche peut en changer, et le lien réunit les
        factures de l'ancien et du nouveau. Le reste dû se calcule **par facture**, sans partage entre le loyer et l'acompte
        d'une même facture : leurs lignes distinctes ne peuvent pas porter chacune un reste dû. La lecture du compte client
