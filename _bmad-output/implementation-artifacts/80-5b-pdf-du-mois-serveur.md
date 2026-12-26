@@ -129,9 +129,11 @@ Tests rouges d'abord.
   texte du PDF sont exactement ceux de `printable`) ; `le_nom_du_fichier_dit_incomplet` ;
   `toutes_non_imprimables_aucun_fichier` ; `aucune_facture_a_imprimer` ; `generation_en_echec_ecarte_la_facture` et
   `panne_de_lecture_reste_globale` (le partage de l'AC-2, sur sa fonction pure) ;
-  `assemblage_en_echec_rend_500` (test unitaire : des octets illisibles donnés à la fonction qui assemble et traduit
-  l'erreur rendent `PDF_GENERATION_FAILED`, sans octets, et non une absente) ; `octets_figes_inchanges_apres_le_lot`
+  `octets_figes_inchanges_apres_le_lot`
   (empreintes avant et après) ; `autre_societe_absente` ; droits, clé de lecture, mois hors bornes.
+- **`kesh-api`**, module de la route du fichier, là où l'erreur d'`assembler` se traduit (par `map_qrbill_error`,
+  `invoice_pdf_service.rs`) : `assemblage_en_echec_rend_500`. Des octets illisibles y rendent `500
+  PDF_GENERATION_FAILED`, sans fichier ; la facture n'est pas rangée parmi les absentes.
 
 **Mutations obligatoires**, bornées à ce qui touche l'argent, l'isolation des sociétés et le figement des PDF (appliquer,
 constater le rouge, restaurer, **toucher le fichier**) :
@@ -211,6 +213,10 @@ constater le rouge, restaurer, **toucher le fichier**) :
 - 2026-12-26 — **Passe ciblée** sur `94bea2fef` (avec la 80-5c ; Sonnet ; rapport hors dépôt, `kesh-gate-logs/e80/`) :
   0/0/0/1. **L7** corrigé : un test unitaire de l'échec d'assemblage côté route (`assemblage_en_echec_rend_500`). Aucune
   règle ne change ; la fiche reste prête. Compte inchangé.
+
+- 2026-12-26 — **Seconde passe ciblée**, sur `a1d51529d` (avec la 80-5c ; Haiku ; même dossier de rapports) : 0/0/0/1.
+  **L-e** corrigé : le test de l'assemblage en échec est situé dans `kesh-api`, où l'erreur se traduit. Texte seul,
+  contrôlé au grep ; la fiche reste prête. Compte inchangé.
 
 ## Dev Agent Record
 

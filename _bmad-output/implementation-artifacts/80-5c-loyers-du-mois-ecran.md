@@ -1,6 +1,6 @@
 # Story 80-5c : les loyers du mois, écran
 
-Status: draft (née le 2026-12-26 de la coupe de la 80-5b ; boucle neuve de la décision D11, passe 3, ciblée, remédiée ; nouvelle passe ciblée à lancer)
+Status: ready-for-dev (née le 2026-12-26 de la coupe de la 80-5b ; validation terminée le même jour, boucle neuve de la décision D11 comprise ; développement après les 80-5b, 80-4c-bis et 80-6, lot A)
 
 *Rédigée le 2026-12-26 par `bmad-create-story`, sans interaction, sur `story/80-4-fiches` à `3caae68d2`, sous le nom de
 80-5b, puis **coupée le même jour** sur décision du Project Lead : le serveur du PDF réuni est à la **80-5b**, l'écran, les
@@ -134,8 +134,9 @@ Les noms de clés, de codes, de `data-testid` et de fonctions sont des propositi
 6. **AC-6 — Un seul bouton plein**, celui de l'étape où l'on est : *Préparer* tant que son nombre (AC-3) n'est pas nul, sinon
    *Valider* tant qu'il reste un brouillon **à envoyer**, sinon *Télécharger le PDF*. L'étape se lit dans l'état du mois
    seul : un loyer ou un brouillon refusé la retient, et la page ne mémorise aucun refus. Un brouillon « Loyer peut-être
-   déjà facturé » n'est jamais à envoyer. Les autres boutons, s'ils ont un objet, sont en contour. Une phrase sous les
-   boutons dit ce que fait l'étape. Consultation ne voit ni *Préparer* ni *Valider* ; elle voit le PDF, comme elle télécharge déjà celui
+   déjà facturé » n'est jamais à envoyer. Les autres boutons, s'ils ont un objet, sont en contour et actifs, hors d'un envoi
+   (AC-7) : un loyer refusé n'empêche donc ni de valider, ni de télécharger. Une phrase sous les boutons dit ce que fait
+   l'étape. Consultation ne voit ni *Préparer* ni *Valider* ; elle voit le PDF, comme elle télécharge déjà celui
    d'une facture.
 7. **AC-7 — Préparer** (`month-prepare`, « Préparer { $count } factures ») : sans confirmation, les factures sont des
    brouillons. Pendant tout envoi, préparation, validation ou PDF, les trois boutons, « Mois précédent » et « Mois
@@ -199,8 +200,8 @@ Les noms de clés, de codes, de `data-testid` et de fonctions sont des propositi
     fichier ; l'écran s'arrête au sommaire et le dit, avec la liste. Le bouton est éteint, avec la raison, quand l'état du
     mois suffit à le savoir. **Plus de 500 factures** : l'écran affiche le refus du serveur (80-5b, AC-3), qui dit de
     télécharger chaque facture depuis sa fiche. **Le sommaire ou le
-    fichier en échec** : pas de fichier, l'erreur seule, sans l'avis d'incomplet ; après un sommaire réussi, sa liste des
-    absentes reste. Champs, noms de
+    fichier en échec** : pas de fichier ; l'erreur prend la place de l'avis d'incomplet, et la liste des absentes d'un
+    sommaire réussi reste à l'écran. Champs, noms de
     fichier et refus : 80-5b, AC-1 à AC-3, non recopiés ici.
 
 ### Le brouillon né du lot
@@ -358,7 +359,9 @@ Les avertissements autres que les deux de la table ont déjà leurs textes (`inv
 Tests rouges d'abord. Sélecteurs par `data-testid` ou `id`.
 
 - **Vitest** : `lease-month.test.ts` (`etatDeLigne`, dont la facture commencée plus tôt et celle dont le bail n'est plus
-  `due` ; bornes du mois ; bouton plein selon l'étape, dont un brouillon signalé qui ne retient pas *Valider* ; pastille
+  `due` ; bornes du mois ; bouton plein selon l'étape, dont un brouillon signalé qui ne retient pas *Valider*, une
+  ligne « À préparer » sans montant qui ne retient pas *Préparer*, et un loyer resté « À préparer » qui laisse *Valider*
+  actif, en contour ; pastille
   « Loyer peut-être déjà facturé », absente d'une ligne pour information (trimestre signalé, vu en février) ; brouillon
   signalé gardé au total du mois, hors de celui de la confirmation ; absentes connues du PDF, le brouillon signalé sous sa
   phrase et hors de `pdf-drafts`, celui d'un bail à ordre permanent hors des deux nombres ; `totauxDuMois` : nombre et somme des trois états ; un
@@ -440,14 +443,16 @@ Dev Agent Record et au prompt de la revue. États à capturer :
     que la préparation refuse y reste sous « À préparer » ; la facture faite à la main n'y figure pas : **le total ne
     révèle donc pas un loyer facturé deux fois**, c'est la remarque « Loyer peut-être déjà facturé » qui le dit ;
   - « Loyer peut-être déjà facturé » : où la remarque se voit (la ligne du mois, la page de la facture et sa fenêtre de
-    validation), que Kesh y dit quand il n'a pas pu vérifier, sans rien bloquer, et ce que la validation laisse de côté (renvoi à la règle de la 80-5a-bis pour ce que Kesh reconnaît et pour ce que l'on fait du brouillon en trop) ;
+    validation), que Kesh y dit quand il n'a pas pu vérifier, sans rien bloquer, qu'une facture validée avant la fin de
+    cette vérification l'est sans la remarque, et ce que la validation laisse de côté (renvoi à la règle de la 80-5a-bis pour ce que Kesh reconnaît et pour ce que l'on fait du brouillon en trop) ;
   - une facture de plusieurs mois : les mois suivants la montrent pour information, avec un lien ; elle ne s'y valide ni
     ne s'y imprime (renvoi à la règle de l'état du mois pour le compte) ;
   - « Non facturé depuis le… » : si le mois indiqué n'a rien à préparer (dates ou périodicité du bail changées après une
     facture), ce loyer se facture à la main ;
   - chaque mois se contrôle à part, jusqu'à ce qu'aucune ligne n'y reste « À préparer », ou que l'on sache pourquoi elle y
-    reste (refus, loyer déjà facturé à la main). **Phrase du manuel** : « Kesh ne rappelle un loyer manqué que pendant les
-    mois de sa période : un loyer mensuel disparaît le mois suivant, un loyer trimestriel au trimestre suivant. » ;
+    reste (refus, loyer déjà facturé à la main). **Phrase du manuel** : « Kesh ne rappelle un loyer manqué que pendant
+    sa période, d'un mois ou de plusieurs : il disparaît dès que sa période est passée. Pour le retrouver, ouvrez le mois
+    où elle commence. » ;
   - préparer ne demande pas de confirmation, valider en demande une ; la validation prend les brouillons du mois affiché
     (renvoi pour les 500 et pour le brouillon changé) ;
   - le compte rendu ne se garde pas : l'état du mois, si ; que faire après une coupure ;
@@ -488,7 +493,11 @@ Dev Agent Record et au prompt de la revue. États à capturer :
   ligne à quatre décimales, admis sur une facture, s'affiche à deux, et la colonne ne se refait plus au centime près.
 - **Angles morts assumés** : l'aperçu n'annonce pas un locataire archivé, un taux manquant ou le refus « plusieurs mois et
   code TVA » (80-5a-bis, AC-1) ; le compte rendu les dit. Les noms du compte rendu viennent de l'état relu.
-  Une fois sa période passée, un loyer resté non facturé ne se voit qu'en rouvrant son mois : candidat à l'Epic 117 (fichier d'epic).
+  Une fois sa période passée, un loyer resté non facturé ne se voit qu'en rouvrant le mois où elle commence : le
+  signaler en haut de l'écran est décidé pour l'Epic 117 (fichier d'epic).
+  Tant qu'un loyer refusé reste « À préparer », *Préparer* reste en plein : cliquer de nouveau redonne le même refus au
+  compte rendu, qui le nomme et mène où l'on corrige. *Valider* et le PDF restent actifs, en contour (AC-6) : aucune
+  impasse, aucun effet sur les comptes. C'est la conséquence assumée du retrait du « refus durable ».
 - **Périmètre exclu** : envoi du lot par e-mail ; courriers ; règlement et rapprochement (Epic 116) ; prorata, forfait,
   acompte (Epic 117) ; choix des baux ou des brouillons un par un ; mention du bail sur la fiche d'une facture
   validée ; filtre « loyers » dans la liste des factures ; tableau de bord ; serveur du PDF (80-5b).
@@ -648,6 +657,18 @@ Jusqu'à l'entrée de la coupe, les numéros (critères, tâches, mutations) son
   la *Story* bornée au mois choisi ; le rappel d'un loyer de période passée noté candidat à l'Epic 117, non conçu.
   Tendance de la boucle : 2 MEDIUM et 7 LOW, puis 1 et 7, puis 1 et 6. Compte inchangé : trois modules, 19 critères,
   8 tâches, 5 mutations.
+
+- 2026-12-26 — **Boucle neuve (D11), passe 4, ciblée** sur `a1d51529d` (contexte frais, Haiku ; rapport hors dépôt,
+  `kesh-gate-logs/e80/`), remédiée par Opus 5.6, texte seul. Findings rendus pour cette fiche : 0/0/1/4 ; après
+  reclassement, 0/0/0/5. **M-1 reclassé de MEDIUM en LOW par l'orchestrateur** : *Préparer* reste en plein après un refus,
+  mais *Valider* reste actif (AC-6 et AC-8 relus : rien ne l'éteint pour ce motif) et le compte rendu nomme le refus ;
+  aucune impasse, aucun effet comptable, conséquence assumée du retrait du « refus durable ». Écrit à l'AC-6 et aux angles
+  morts. **LOW, tous corrigés** : phrase du manuel valable pour toute périodicité (L-a) ; ce qui reste à l'écran après un
+  échec (L-b) ; validation avant la fin de la vérification, au manuel (L-c) ; cas de test de la ligne sans montant (L-d).
+  **Aussi** : le rappel des loyers des mois passés est décidé pour l'Epic 117 (Project Lead, 2026-12-26). Tendance de la
+  boucle : Opus 0/0/2/7, Opus 0/0/1/7, Sonnet 0/0/1/6, Haiku 0/0/0/5 après reclassement. **Validation terminée** : aucun
+  finding au-dessus de LOW ; ce dernier lot, texte seul, est contrôlé au grep, sans passe de plus. Trois modules,
+  19 critères, 8 tâches, 5 mutations, aucune question ouverte.
 
 ## Dev Agent Record
 
