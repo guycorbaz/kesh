@@ -1,6 +1,6 @@
 # Story 116-1 : règlement anticipé d'un loyer
 
-Status: draft (fiche rédigée ; validation à ouvrir)
+Status: draft (validation ouverte : passe 1 remédiée le 2026-12-26, passe 2 à lancer)
 
 *Rédigée le 2026-12-26, sans interaction, sur `epic/80-baux-loyers` à `aa1b9b50a`. Sources : `epic-116-reglement-loyers.md`,
 la section « Epic 116 » de l'epic 80, les fiches 80-5a et 80-5b, le code relu à cette tête, et la branche des Epics 86
@@ -16,7 +16,7 @@ mot-clé de fermeture. Release visée : **v0.30.0** (numéro provisoire). Branch
 - **D1** — Une facture de loyer **validée** admet un règlement daté jusqu'à un mois avant sa date.
 - **D2** — Toute autre facture garde la tolérance d'un jour ; une facture de décompte (`statement`) aussi.
 - **D3** — L'écriture du règlement garde la **date du paiement**. Kesh ne la déplace pas, et ne passe aucune écriture
-  transitoire (Q1).
+  transitoire (Q1, tranchée le 2026-12-26) ; le manuel l'explique.
 - **D4** — Repli de TVA : un loyer imposable garde la tolérance d'un jour, jusqu'à la réponse du contributeur.
 
 ## Story
@@ -39,8 +39,9 @@ afin de ne pas laisser de paiements en attente ni changer la date de mes facture
   3. `grouped_settlements.rs`, `settle_client_inner` : `GroupRefusal::PaymentBeforeInvoiceDate` ;
   4. `reconciliation_group_candidates.rs`, `find_group_candidates` : `i.date <= latest_invoice_date`, fourni par
      `family_of` (`routes/reconciliation_group.rs`).
-- **À ne pas toucher** — `write_off_invoice` (même refus, tolérance d'un jour) : une perte ne s'anticipe pas. Fenêtre
-  fournisseur (`for_supplier_*`, sept jours).
+- **À ne pas toucher** — `write_off_invoice` (même refus, tolérance d'un jour) et `WriteOffDialog.svelte`, dont la borne
+  reste la date de la facture : une perte ne s'anticipe pas. Côté fournisseur : `for_supplier_*` (sept jours),
+  `find_supplier_invoices_masking`, la branche fournisseur de `find_group_candidates`.
 - **Routes** — `accept_one_invoice` (`window.check`), `date_refusal_failed_proposal`, `payment_before_invoice_details`,
   `load_rule_mask`, `get_proposals`.
 - **Écran** — `SettleInvoiceDialog.svelte` refuse toute date antérieure à `invoiceDate` (attribut `min` et message),
@@ -57,7 +58,8 @@ afin de ne pas laisser de paiements en attente ni changer la date de mes facture
 - **Exercices** : celui du paiement doit être ouvert (`find_open_covering_date`, refus `FISCAL_YEAR_INVALID` ou
   `FiscalYearInvalid` inchangé) ; celui de la facture l'était à sa validation. Un relevé de décembre importé après la
   clôture de l'année se refuse donc, comme aujourd'hui.
-- **Période verrouillée** : `books_locked_through` se juge à la date du paiement ; refus inchangé.
+- **Période verrouillée** : `books_locked_through` se juge à la date du paiement ; refus inchangé. Un **compte gelé**
+  (`account_freezes`) à cette date se refuse de même (`ACCOUNT_FROZEN`).
 - **Lettrage** : `sync_invoice_in_tx` lettre règlement et vente même sur deux exercices, sous l'exercice ouvert du
   règlement. Dans les postes ouverts **au 31 décembre**, le règlement reste ouvert, puisque le groupe contient une ligne
   postérieure : la somme des postes ouverts égale le solde.
@@ -76,7 +78,9 @@ suffisent à l'usage courant.
 
 ### Base
 
-1. **AC-1 — `CHECK` remplacé.** `DROP CONSTRAINT` puis `ADD CONSTRAINT` du même nom :
+1. **AC-1 — `CHECK` remplacé**, en **un seul** `ALTER TABLE invoices DROP CONSTRAINT …, ADD CONSTRAINT …`, du même nom,
+   pour ne jamais laisser la table sans contrainte (à défaut, au T0 : deux instructions rejouables, `IF EXISTS` et
+   `IF NOT EXISTS`) :
 
    ```sql
    CHECK (paid_at IS NULL
@@ -99,24 +103,27 @@ suffisent à l'usage courant.
    (`checked_sub_months`) : `D + 1 mois` donnerait un autre jour aux fins de mois.
 4. **AC-4 — `InvoiceDateWindow`** gagne la date du paiement et `check` reçoit la permission. Ses constructeurs et la
    fenêtre fournisseur ne changent pas de résultat. Les doc-comments « Pourquoi l'acceptation fait foi » et l'inventaire
-   des sites non résolus sont récrits.
+   des sites non résolus sont récrits, avec les sites inchangés de l'état des lieux.
 
 ### Les quatre chemins
 
 5. **AC-5 — Proposition.** Les deux lectures de factures client proposent un loyer daté jusqu'à un mois après le
    paiement. Le reste ne bouge pas : montant, ancre de 30 jours, ordre d'imputation, plafond de 50. Conséquence
-   voulue : payé le 27 décembre, le loyer de décembre encore ouvert passe **avant** celui de janvier.
+   voulue : à note égale, payé le 27 décembre, le loyer de décembre encore ouvert passe **avant** celui de janvier. La
+   116-2b l'affiche sur la ligne (mois réglé, mois restant dus) et laisse choisir l'autre ; quand le payeur n'est pas
+   reconnu avec certitude, elle peut imposer un choix.
 6. **AC-6 — Acceptation unitaire et règlement groupé.** Même règle. Un groupe peut réunir décembre et janvier. La
    recherche de factures du groupe trouve les loyers à venir.
 7. **AC-7 — Règlement depuis la fiche** (`settle_invoice`) : même règle, sous le verrou de la facture.
    `write_off_invoice` garde un jour.
-8. **AC-8 — Refus.** Une facture de loyer payée plus d'un mois trop tôt : code et raison inchangés
-   (`payment_date_before_invoice_date`), avec `details.tolerance_months: 1` **en plus** de `tolerance_days`, qui reste un
-   entier (`1`). Un loyer imposable, et toute autre facture : `tolerance_days` seul, comme aujourd'hui.
-   `settledOnBeforeInvoiceDate` garde son code ; son message couvre le cas du loyer.
+8. **AC-8 — Refus, sans champ neuf.** Code, raison et `details` inchangés (`payment_date_before_invoice_date`,
+   `tolerance_days: 1`) ; le guide de l'API dit que, pour un loyer, la borne est d'un mois. Deux libellés deviennent
+   **neutres**, vrais dans les deux cas (§ « Textes ») : `reconciliation-failed-payment-before-invoice`, et le message du
+   serveur pour `settledOnBeforeInvoiceDate`, sous une clé neuve, car le dialogue garde l'ancienne pour une facture
+   ordinaire. Ce refus ne s'atteint presque plus que par un appel direct.
 9. **AC-9 — Réponses de facture.** Champ additif `settlementAllowedFrom` (date ou `null`) : `F − 1 mois` quand
-   l'anticipation est permise, `null` sinon ; dans le détail et dans la liste (que l'échéancier réemploie). Calculé avec
-   l'expression de l'AC-2.
+   l'anticipation est permise, `null` sinon, et `null` hors d'une facture validée et non soldée ; dans le détail et dans
+   la liste (que l'échéancier réemploie). Calculé avec l'expression de l'AC-2, sur les seules factures de la page rendue.
 10. **AC-10 — Dialogue de règlement.** Sa borne basse devient `settlementAllowedFrom`, à défaut la date de la facture.
     Pour un loyer admis, une phrase sous la date dit jusqu'où l'on peut remonter ; l'erreur nomme ce jour. Pour une
     facture ordinaire, rien ne change.
@@ -130,7 +137,8 @@ Apostrophe typographique. Dates déjà mises en forme par l'écran.
 |---|---|---|---|---|
 | `invoice-settle-rent-advance-hint` | Un loyer peut être réglé dès le { $date }, un mois avant la date de sa facture. | Ein Mietzins kann ab dem { $date } beglichen werden, einen Monat vor dem Rechnungsdatum. | Una pigione può essere saldata dal { $date }, un mese prima della data della fattura. | A rent can be settled from { $date }, one month before its invoice date. |
 | `invoice-error-settled-on-before-rent-advance` | La date de règlement ne peut être antérieure au { $date }. | Das Zahlungsdatum darf nicht vor dem { $date } liegen. | La data del pagamento non può precedere il { $date }. | The settlement date cannot precede { $date }. |
-| `reconciliation-failed-payment-before-rent` | Le paiement est daté de plus d’un mois avant la facture de loyer : il ne peut pas la régler. | Die Zahlung liegt mehr als einen Monat vor dem Datum der Mietzinsrechnung: Sie kann die Rechnung nicht begleichen. | Il pagamento è anteriore di più di un mese alla data della fattura della pigione: non può saldarla. | The payment is dated more than one month before the rent invoice: it cannot settle it. |
+| `invoice-error-settled-on-too-early` | La date de règlement précède de trop la date de la facture. | Das Zahlungsdatum liegt zu weit vor dem Rechnungsdatum. | La data del pagamento è troppo anteriore alla data della fattura. | The settlement date is too far before the invoice date. |
+| `reconciliation-failed-payment-before-invoice` (récrite) | Le paiement est daté trop tôt avant la facture : il ne peut pas la régler. | Die Zahlung liegt zu weit vor dem Rechnungsdatum: Sie kann die Rechnung nicht begleichen. | Il pagamento è troppo anteriore alla data della fattura: non può saldarla. | The payment is dated too long before the invoice: it cannot settle it. |
 
 ## Tests et mutations
 
@@ -141,26 +149,31 @@ Tests rouges d'abord.
   `check_refuse_un_decompte_deux_jours_avant` ; `settle_loyer_un_mois_avant_puis_un_jour_de_trop` ;
   `settle_loyer_imposable_garde_un_jour` ; `perte_sur_loyer_garde_un_jour` ;
   `loyer_anticipe_a_cheval_sur_deux_exercices` (écritures, exercices, lettrage, postes ouverts au 31.12, soldes au 31.12
-  et au 01.01) ; `loyer_anticipe_exercice_clos_refuse` ; `loyer_anticipe_periode_verrouillee_refuse` ;
+  et au 01.01) ; `loyer_anticipe_exercice_clos_refuse` ; `loyer_anticipe_periode_verrouillee_refuse` ; `loyer_anticipe_compte_gele_refuse` ;
   `partiel_anticipe_puis_solde_pose_paid_at` ; `annuler_un_reglement_anticipe`.
 - **`kesh-db`**, `tests/reconciliation_repository.rs` : `loyer_a_un_mois_propose`, `loyer_a_un_mois_et_un_jour_ecarte`,
   `facture_ordinaire_a_deux_jours_ecartee`, `borne_mensuelle_sql_et_rust_d_accord` (F et D sur les fins de mois,
-  29 février compris), `decembre_ouvert_passe_avant_janvier`.
+  29 février compris), `decembre_ouvert_passe_avant_janvier`, `loyer_imposable_a_dix_jours_non_propose`.
 - **`kesh-db`**, `tests/grouped_settlements.rs` et `tests/reconciliation_group_candidates.rs` :
-  `groupe_decembre_et_janvier`, `candidats_du_groupe_portent_le_loyer_a_venir`, `fournisseur_inchange`.
+  `groupe_decembre_et_janvier`, `candidats_du_groupe_portent_le_loyer_a_venir`, `groupe_refuse_un_loyer_imposable`,
+  `candidats_du_groupe_sans_loyer_imposable`, `fournisseur_inchange`.
 - **Concurrence** : `deux_reglements_anticipes_du_meme_loyer` — fiche et rapprochement ensemble : un seul aboutit.
 - **`kesh-api`**, `tests/reconciliation_e2e.rs`, `reconciliation_group_e2e.rs`, `invoice_echeancier_e2e.rs` :
-  acceptation, `tolerance_months`, `settlementAllowedFrom` dans le détail et la liste. Les tests existants gardent leurs
-  attentes.
+  acceptation, `accepter_un_loyer_imposable_a_dix_jours_refuse`, `settlementAllowedFrom` dans le détail et la liste (`null`
+  pour un brouillon et une facture soldée). Les tests existants gardent leurs attentes, hors les deux libellés neutres.
 - **Migration**, `tests/migrations_upgrade_path.rs` : une base peuplée d'une facture payée la veille de sa date passe ;
-  SQL de retour exécuté.
+  SQL de retour exécuté, et refusé quand un loyer a été payé plus d'un jour d'avance.
 - **Vitest** : `SettleInvoiceDialog.test.ts` (borne, phrase, facture ordinaire inchangée), `failed-proposal-label.test.ts`.
 - **Playwright** : `reconciliation-rent-advance.spec.ts` — loyer du 1er proposé pour un paiement du 27, accepté.
 
 | Mutation | Test qui rougit |
 |---|---|
 | M1 : `=` au lieu de `<=>` dans le `CHECK` | `check_refuse_une_facture_ordinaire_deux_jours_avant` |
-| M2 : condition de TVA retirée | `settle_loyer_imposable_garde_un_jour` |
+| M2a : condition de TVA ignorée, règlement depuis la fiche | `settle_loyer_imposable_garde_un_jour` |
+| M2b : idem, proposition | `loyer_imposable_a_dix_jours_non_propose` |
+| M2c : idem, acceptation | `accepter_un_loyer_imposable_a_dix_jours_refuse` |
+| M2d : idem, règlement groupé | `groupe_refuse_un_loyer_imposable` |
+| M2e : idem, recherche du groupe | `candidats_du_groupe_sans_loyer_imposable` |
 | M3 : genre de facture ignoré dans la requête | `facture_ordinaire_a_deux_jours_ecartee` |
 | M4 : `D + 1 mois` au lieu de `F − 1 mois` | `borne_mensuelle_sql_et_rust_d_accord` |
 | M5 : garde groupée inchangée | `groupe_decembre_et_janvier` |
@@ -175,25 +188,31 @@ refusée, facture ordinaire inchangée ; ligne de rapprochement d'un loyer à ve
 ## Tâches
 
 - [ ] **T0 — Départ** : relire la 80-5a livrée. Éprouver sur la MariaDB du dépôt que `INTERVAL 1 MONTH` et `<=>` sont
-  admis dans un `CHECK`, et que `chrono` et MariaDB ramènent les fins de mois au même jour. Réponse du contributeur ?
+  admis dans un `CHECK`, que l'`ALTER TABLE` unique passe avec le même nom de contrainte, et que `chrono` et MariaDB ramènent les fins de mois au même jour. Réponse du contributeur ?
 - [ ] **T1 — Tests rouges** ; commit.
 - [ ] **T2 — Migration** (AC-1) et ses suites : en-tête (non breaking, `min_required` inchangé), SQL de retour, qui
-  échoue s'il existe un loyer payé plus d'un jour d'avance (à dire en en-tête), empreinte `migrations.sha384`, squash,
+  échoue s'il existe un loyer payé plus d'un jour d'avance et se joue **avant** celui d'`invoice_lease_link`, dont il lit la
+  colonne (à dire en en-tête), empreinte `migrations.sha384`, squash,
   `test_schema_guard.rs`, ligne d'audit et ses deux totaux (P5), sites positionnels relus (P6), DDL seul, rien au registre
   des rejeux (P7). La migration publiée de 2026-04 ne se touche pas (P8). Commit.
 - [ ] **T3 — Règle et dépôt** (AC-2 à AC-7) ; commit.
 - [ ] **T4 — Routes, refus, réponses, guide de l'API** (AC-8, AC-9) ; commit.
 - [ ] **T5 — Écran et textes** (AC-10) ; compteur `sitesTotal` ; commit.
-- [ ] **T6 — Manuel** (`.tex` seulement, marqueurs à la suite du plus grand). `reconciliation-bancaire.tex` : le
-  § « Une facture datée de plus d'un jour après le paiement… » et l'algorithme ; `facturation.tex` : la règle marquée
-  `R421` ; `faq-et-depannage-utilisateur.tex` : l'entrée des factures non proposées ; `factures-recurrentes.tex` : une
-  sous-section « Un loyer payé d'avance ». Règles visibles :
-  un mois d'avance, facture validée seulement ; les autres factures, un jour ; un loyer imposable, un jour ; la facture
-  doit être validée **avant** le rapprochement ; décembre impayé passe avant janvier ; l'écriture porte la date du
-  paiement ; le client et le compte débiteurs sont créditeurs dans l'intervalle ; au bouclement, le bilan montre un
-  débiteur négatif, et l'écriture à passer si le montant compte ; relevé importé après la clôture : refus ; une perte ne
-  s'anticipe pas ; une facture de loyer écrite à la main n'a pas cette tolérance.
-- [ ] **T7 — Mutations** M1 à M7, recette visuelle.
+- [ ] **T6 — Manuel** (`.tex` seulement, marqueurs à la suite du plus grand).
+  - **Utilisateur** — `reconciliation-bancaire.tex` : le § « Une facture datée de plus d'un jour après le paiement… », qui
+    cite l'ancien libellé, et l'algorithme ; `facturation.tex` : la règle marquée `R421` ;
+    `faq-et-depannage-utilisateur.tex` : l'entrée des factures non proposées ; `factures-recurrentes.tex` : une sous-section
+    « Un loyer payé d'avance ». Règles visibles : un mois d'avance, facture validée seulement ; les autres factures, un
+    jour ; un loyer imposable, un jour ; la facture doit être validée **avant** le rapprochement ; à défaut d'indication du
+    locataire, décembre impayé passe avant janvier, et la ligne dit quel mois sera réglé et lesquels resteront dus (renvoi à
+    la section de la 116-2b) ; l'écriture porte la date du paiement ; le client et le compte débiteurs sont créditeurs dans
+    l'intervalle ; au bouclement, le bilan montre un débiteur négatif, le résultat des deux années est juste, et la
+    régularisation éventuelle suit § « Les transitoires de fin d'exercice » (renvoi, sans répéter l'écriture) ; relevé
+    importé après la clôture, période verrouillée ou compte gelé : refus ; une perte ne s'anticipe pas ; une facture de
+    loyer écrite à la main n'a pas cette tolérance.
+  - **Administrateur** — `mise-a-jour-de-kesh.tex` : un paragraphe pour la migration, le total recompté, l'ordre et la
+    condition du SQL de retour.
+- [ ] **T7 — Mutations** M1 à M7 (M2 en cinq sites), recette visuelle.
 - [ ] **T8 — Gates** : base remise à zéro, gate complet même en cours de boucle (`kesh-db`), E2E complet au dernier
   commit de code, Dev Agent Record, push de la branche `story/…`.
 
@@ -217,20 +236,27 @@ refusée, facture ordinaire inchangée ; ligne de rapprochement d'un loyer à ve
 
 ## Questions
 
-- **Q1 (Project Lead)** — Écriture transitoire au bouclement ? **Recommandation : non**, une explication au manuel.
-- **Q2 (contributeur de la TVA)** — Les trois questions du fichier d'epic. Repli : AC-2.
+- **Q1 (Project Lead)** — Tranchée le 2026-12-26 : pas d'écriture transitoire automatique.
+- **Contributeur de la TVA** (ouvertes) — Les trois questions du fichier d'epic. Repli : AC-2.
 
 ## Notes de version
 
 - Un loyer peut être réglé, et proposé au rapprochement, jusqu'à un mois avant la date de sa facture, si celle-ci est
   validée et sans TVA. Les autres factures gardent leur tolérance d'un jour.
-- API : champ `settlementAllowedFrom` dans les réponses de facture ; `tolerance_months` dans le refus d'un règlement trop
-  précoce d'un loyer.
+- API : champ `settlementAllowedFrom` dans les réponses de facture.
 - ⚠️ Une migration : sauvegarde complète avant la mise à jour.
 
 ## Change Log
 
 - 2026-12-26 — Fiche rédigée.
+- 2026-12-26 — **Réponse du Project Lead** : Q1, pas de régularisation automatique. L'affichage des mois réglés et restant
+  dus est repris de la 116-2b, par renvoi.
+- 2026-12-26 — **Validation, passe 1** (complète, contexte frais, Fable 5.2 ; rapport hors dépôt, `kesh-gate-logs/e116/validation-116-1-2a-3-p1.md`). CRITICAL 0, HIGH 0, MEDIUM 2,
+  LOW 9, aucun réfuté, tous corrigés. **MEDIUM** : M1, manuel d'administration, ordre et condition du retour ; M2, un test
+  négatif de loyer imposable et une mutation par chemin. **LOW** : `ALTER` unique (L1) ; `tolerance_months` retiré,
+  libellés neutres (L2, L3) ; compte gelé (L4) ; renvoi aux transitoires (L5) ; `settlementAllowedFrom` borné (L6) ; sites
+  inchangés écrits (L7) ; test du retour refusé (L8) ; accord avec la 116-2b (L9). Après la passe : 11 critères, 9
+  tâches (T0 à T8), 11 mutations.
 
 ## Dev Agent Record
 
