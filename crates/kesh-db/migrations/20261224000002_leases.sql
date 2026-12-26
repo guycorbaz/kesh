@@ -7,29 +7,80 @@
 -- `vat_codes`, `RESTRICT`) au lieu d'un taux. Cette migration, non publiée, a
 -- été modifiée en place le 2026-12-24 par décision du Project Lead.
 --
--- NON BREAKING (P1, P3 de la Migration breaking policy du CLAUDE.md) : deux
+-- Story 80-4a : récrite sur place le 2026-12-26 (toujours non publiée : ni dans
+-- `main`, ni dans aucun tag). Elle crée aussi, avant `leases`, `buildings` (les
+-- immeubles) et `building_units` (leurs objets, loués ou non). `leases` et
+-- `lease_rents` ne changent pas.
+--
+-- NON BREAKING (P1, P3 de la Migration breaking policy du CLAUDE.md) : quatre
 -- `CREATE TABLE`, aucune table existante touchée. `kesh_version_min_required`
 -- reste 0.17.6 ; aucune version Cargo n'est relevée pour elle (P2, P2-bis).
 --
 -- Comme toute migration, elle empêche le binaire antérieur de démarrer sur une
 -- base migrée (« was previously applied but is missing »), et ce binaire refuse
--- une sauvegarde qui porte les deux tables. Le retour en arrière passe par la
+-- une sauvegarde qui porte ces tables. Le retour en arrière passe par la
 -- sauvegarde d'avant la mise à jour, ou par le SQL qui la défait :
 --
 --   DROP TABLE lease_rents;
 --   DROP TABLE leases;
+--   DROP TABLE building_units;
+--   DROP TABLE buildings;
 --   DELETE FROM _sqlx_migrations WHERE version = 20261224000002;
 --
 -- DDL seul : aucune ligne écrite, rien à trier au registre de rejeu (P7).
--- Ligne ajoutée à docs/migrations-idempotence-audit.md (P5).
+-- Ligne tenue à docs/migrations-idempotence-audit.md (P5).
 --
--- Fenêtre d'import : les deux tables sont des absences admises
+-- Fenêtre d'import : les quatre tables sont des absences admises
 -- (`ABSENCES_ADMISES_EPIC_37`, `crates/kesh-db/src/backup.rs`) — une sauvegarde
 -- antérieure, qui ne les porte pas, s'importe ; elles restent vides.
+--
+-- `building_units.unit_usage` : `USAGE` est un mot réservé de MariaDB ; l'API
+-- nomme ce champ `usage`. L'unicité du nom d'un immeuble (par société) et du
+-- libellé d'un objet (par immeuble) vaut archivés compris ; elle suit la
+-- collation `utf8mb4_unicode_ci`, qui ne distingue ni la casse ni les accents.
 --
 -- Index `idx_leases_rent_account` : les gardes du plan comptable (compte du
 -- loyer rendu compte de regroupement, mis en devise, désigné compte de gains ou
 -- de pertes de change) cherchent les baux par ce seul index, sans `OR`.
+
+CREATE TABLE buildings (
+    id BIGINT NOT NULL AUTO_INCREMENT,
+    company_id BIGINT NOT NULL,
+    name VARCHAR(150) NOT NULL,
+    address VARCHAR(500) NULL,
+    active BOOLEAN NOT NULL DEFAULT TRUE,
+    version INT NOT NULL DEFAULT 1,
+    created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (id),
+    CONSTRAINT fk_buildings_company
+        FOREIGN KEY (company_id) REFERENCES companies(id) ON DELETE RESTRICT,
+    CONSTRAINT uq_buildings_company_name UNIQUE (company_id, name),
+    CONSTRAINT chk_buildings_name_not_empty CHECK (CHAR_LENGTH(TRIM(name)) > 0)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE building_units (
+    id BIGINT NOT NULL AUTO_INCREMENT,
+    building_id BIGINT NOT NULL,
+    label VARCHAR(150) NOT NULL,
+    unit_usage VARCHAR(16) NOT NULL DEFAULT 'dwelling',
+    description VARCHAR(500) NULL,
+    floor_area DECIMAL(9,2) NULL,
+    volume DECIMAL(10,2) NULL,
+    active BOOLEAN NOT NULL DEFAULT TRUE,
+    version INT NOT NULL DEFAULT 1,
+    created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (id),
+    CONSTRAINT fk_building_units_building
+        FOREIGN KEY (building_id) REFERENCES buildings(id) ON DELETE RESTRICT,
+    CONSTRAINT uq_building_units_building_label UNIQUE (building_id, label),
+    CONSTRAINT chk_building_units_label_not_empty CHECK (CHAR_LENGTH(TRIM(label)) > 0),
+    CONSTRAINT chk_building_units_usage
+        CHECK (BINARY unit_usage IN ('dwelling', 'commercial', 'annex', 'other')),
+    CONSTRAINT chk_building_units_floor_area CHECK (floor_area IS NULL OR floor_area > 0),
+    CONSTRAINT chk_building_units_volume CHECK (volume IS NULL OR volume > 0)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE leases (
     id BIGINT NOT NULL AUTO_INCREMENT,

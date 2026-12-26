@@ -354,6 +354,48 @@ CREATE TABLE `bank_transactions` (
   CONSTRAINT `chk_bank_transactions_currency_iso4217` CHECK (char_length(`currency`) = 3)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `building_units`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `building_units` (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT,
+  `building_id` bigint(20) NOT NULL,
+  `label` varchar(150) NOT NULL,
+  `unit_usage` varchar(16) NOT NULL DEFAULT 'dwelling',
+  `description` varchar(500) DEFAULT NULL,
+  `floor_area` decimal(9,2) DEFAULT NULL,
+  `volume` decimal(10,2) DEFAULT NULL,
+  `active` tinyint(1) NOT NULL DEFAULT 1,
+  `version` int(11) NOT NULL DEFAULT 1,
+  `created_at` datetime(3) NOT NULL DEFAULT current_timestamp(3),
+  `updated_at` datetime(3) NOT NULL DEFAULT current_timestamp(3) ON UPDATE current_timestamp(3),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_building_units_building_label` (`building_id`,`label`),
+  CONSTRAINT `fk_building_units_building` FOREIGN KEY (`building_id`) REFERENCES `buildings` (`id`),
+  CONSTRAINT `chk_building_units_label_not_empty` CHECK (char_length(trim(`label`)) > 0),
+  CONSTRAINT `chk_building_units_usage` CHECK (cast(`unit_usage` as char charset binary) in ('dwelling','commercial','annex','other')),
+  CONSTRAINT `chk_building_units_floor_area` CHECK (`floor_area` is null or `floor_area` > 0),
+  CONSTRAINT `chk_building_units_volume` CHECK (`volume` is null or `volume` > 0)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `buildings`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `buildings` (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT,
+  `company_id` bigint(20) NOT NULL,
+  `name` varchar(150) NOT NULL,
+  `address` varchar(500) DEFAULT NULL,
+  `active` tinyint(1) NOT NULL DEFAULT 1,
+  `version` int(11) NOT NULL DEFAULT 1,
+  `created_at` datetime(3) NOT NULL DEFAULT current_timestamp(3),
+  `updated_at` datetime(3) NOT NULL DEFAULT current_timestamp(3) ON UPDATE current_timestamp(3),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_buildings_company_name` (`company_id`,`name`),
+  CONSTRAINT `fk_buildings_company` FOREIGN KEY (`company_id`) REFERENCES `companies` (`id`),
+  CONSTRAINT `chk_buildings_name_not_empty` CHECK (char_length(trim(`name`)) > 0)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `companies`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
