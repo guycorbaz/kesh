@@ -1,6 +1,6 @@
 # Story 118-1 : une réponse perdue pendant l'envoi d'un rappel se dit inconnue (#2270)
 
-Status: drafted
+Status: ready-for-dev
 
 *Epic 118, story 118-1 ; issue [#2270](https://github.com/guycorbaz/kesh/issues/2270) (`bug`, **P2**, v0.31.0). **Sans migration, sans changement de l'API, sans code serveur.** Fiche rédigée le 2026-12-26 (Opus 5.6), sur le code de `main` à `d739ad788`. Tout est établi par lecture ; rien n'a été rejoué.*
 
@@ -70,16 +70,16 @@ Aucun test de la page ne fige l'ancien comportement sur une erreur d'envoi, seul
 
 - **D1 — Une seule règle pour l'envoi seul et pour le lot.** Une issue inconnue ferme l'envoi, affiche un avis, relit la liste. Le lot est dans la story : #2270 porte sur l'envoi d'un rappel et sur le second e-mail, et c'est par le lot que l'effet est le pire.
 - **D2 — Le prédicat est `!isApiError(err) || isUnknownOutcome(err)`** (précédents : `mcp-sends-format.ts:84`, `AutoBackupSection.svelte:242`). Pas la variante large : après l'envoi du message, le serveur ne rend que les deux codes 409 déjà traités. Un 503 de Kesh précède tout envoi. Un 500 `SMTP_SEND_FAILED` a déjà sa phrase (« le message a pu partir : vérifiez avant de renvoyer ») ; fermer la fenêtre ferait perdre le texte retouché pour un simple mot de passe SMTP faux.
-- **D3 — Un avis dans la page, non un toast.** Un toast d'erreur s'efface au premier clic sur un bouton (`shared/utils/notify.ts`), donc avant la vérification. L'avis emploie le composant `Notice`, ton `erreur`, le seul qui existe.
+- **D3 — Un avis dans la page, non un toast.** Un toast d'erreur s'efface au premier clic sur un bouton (`shared/utils/notify.ts`), donc avant la vérification. L'avis emploie le composant `Notice`, ton `erreur`, le seul qui existe sur `main`.
 - **D4 — L'avis nomme les factures** (numéro, ou `#id`), car elles peuvent quitter la liste relue. Une seconde issue inconnue ajoute les siennes. L'état est indexé par l'identifiant de la facture.
 - **D5 — On vérifie par la liste et par *Relire***, sans quitter la page (tranché à la passe 1). Pas de lien vers les factures. *Relire* reprend la clé existante `invoice-settle-unknown-reread`. Si la relecture échoue, *Réessayer* apparaît aussi et fait la même chose : admis.
-- **D6 — L'avis reste jusqu'à ce qu'on quitte la page, ou qu'un nouvel envoi réussisse pour ces factures.** Un envoi réussi, seul ou dans un lot, en retire la facture ; vidé, l'avis disparaît. Aucun autre geste ne le ferme.
+- **D6 — L'avis reste jusqu'à ce qu'on quitte la page, ou qu'un geste réussi en retire les factures.** Un envoi réussi, seul ou dans un lot, retire la sienne. **Un rappel manuel enregistré aussi** : c'est ce que l'on fait quand le destinataire a bien reçu l'e-mail. Vidé, l'avis disparaît. Aucun autre geste ne le ferme.
 - **D7 — Kesh ne bloque pas un nouvel envoi.** L'utilisateur, averti, peut renvoyer. Aucune clé d'idempotence, aucun code serveur.
 - **D8 — La sélection du lot est vidée** : renvoyer demande de recocher.
 - **D9 — Une réponse de lot vide est une issue inconnue.** Le client rend `undefined` quand le corps est coupé (`api-client.ts`, fin de `request`). Une ligne suffit : `if (!res)` rejoint la branche. L'envoi seul n'en a pas besoin : son 201 suffit à prouver l'envoi.
 - **D10 — L'avis reste court** : l'essentiel à l'écran, le détail au manuel.
 
-**Écart déclaré à la charte (ME4)** : un bandeau porte « une phrase » ; celui-ci en porte quatre. Il porte aussi le ton `erreur`, alors qu'« attention » conviendrait mieux : `Notice` n'a pas encore ce ton, et le créer sort du périmètre.
+**Écart déclaré à la charte (ME4)** : un bandeau porte « une phrase » ; celui-ci en porte quatre. Il porte aussi le ton `erreur`, alors qu'« attention » conviendrait mieux : `Notice` n'a pas ce ton sur `main`. **`erreur` est donc provisoire** : la branche de la TVA ajoute `attention` (`role="status"`), et la v0.30.0 précède cette release. Le passage à `attention` se décide à la reprise de `main` après la v0.30.0. Rien à coder d'ici là.
 
 ## Critères d'acceptation
 
@@ -89,7 +89,7 @@ Aucun test de la page ne fige l'ancien comportement sur une erreur d'envoi, seul
 4. **AC4 — lot, issue inconnue.** Mêmes cinq cas, plus une réponse vide : l'avis nomme toutes les factures du lot ; la sélection est vide ; la liste est relue une fois ; ni compte-rendu, ni toast.
 5. **AC5 — lot, refus certain : rien ne change.** 412 `SMTP_NOT_CONFIGURED`, 422, 429, 503 : toast, sélection conservée, aucun avis, aucune relecture.
 6. **AC6 — *Relire*.** Le bouton relit la liste une fois et laisse l'avis.
-7. **AC7 — cumul et retrait.** Deux issues inconnues, sur F-1 puis F-2 : l'avis nomme les deux. Un envoi seul réussi pour F-1 : il ne nomme plus que F-2. Un lot qui accepte F-2 : l'avis disparaît. Une facture d'un lot en échec y reste.
+7. **AC7 — cumul et retrait.** Deux issues inconnues, sur F-1 puis F-2 : l'avis nomme les deux. Un envoi seul réussi pour F-1 : il ne nomme plus que F-2. Un lot qui accepte F-2 : l'avis disparaît. Une facture d'un lot en échec y reste. Un rappel manuel enregistré pour une facture nommée l'en retire ; refusé, il l'y laisse.
 8. **AC8 — textes.** Une seule clé neuve, `reminders-outcome-unknown`, dans les quatre catalogues ; le repli de la page est identique au texte français.
 9. **AC9 — manuel.** La règle y est écrite (§ *Manuel*).
 10. **AC10 — rien au serveur.** Le `git diff` ne contient aucun fichier `.rs`, aucune migration, aucun changement de `docs/api-external.md`.
@@ -97,7 +97,7 @@ Aucun test de la page ne fige l'ancien comportement sur une erreur d'envoi, seul
 ## Textes (clé `reminders-outcome-unknown`)
 
 - **fr-CH** : `Kesh n’a pas répondu : un rappel a peut-être été envoyé pour { $invoices }. Attendez deux minutes, puis cliquez sur « Relire ». Une facture qui a quitté la liste, ou dont le dernier rappel date d’aujourd’hui, a reçu son rappel. Sinon, il a pu partir quand même : demandez au destinataire avant de renvoyer.`
-- **de-CH** : `Kesh hat nicht geantwortet: Möglicherweise wurde eine Mahnung versandt für { $invoices }. Warten Sie zwei Minuten und klicken Sie dann auf «Neu lesen». Ist eine Rechnung nicht mehr in der Liste oder trägt ihre letzte Mahnung das heutige Datum, wurde die Mahnung versandt. Andernfalls kann sie trotzdem versandt worden sein: Fragen Sie beim Empfänger nach, bevor Sie erneut senden.`
+- **de-CH** : `Kesh hat nicht geantwortet: Möglicherweise wurde für { $invoices } eine Mahnung versandt. Warten Sie zwei Minuten und klicken Sie dann auf «Neu lesen». Ist eine Rechnung nicht mehr in der Liste oder trägt ihre letzte Mahnung das heutige Datum, wurde die Mahnung versandt. Andernfalls kann sie trotzdem versandt worden sein: Fragen Sie beim Empfänger nach, bevor Sie erneut senden.`
 - **it-CH** : `Kesh non ha risposto: un sollecito potrebbe essere stato inviato per { $invoices }. Attenda due minuti, poi faccia clic su «Rileggere». Se una fattura non è più nell’elenco, o se il suo ultimo sollecito porta la data di oggi, il sollecito è stato inviato. Altrimenti potrebbe essere partito comunque: chieda al destinatario prima di inviare di nuovo.`
 - **en-CH** : `Kesh did not answer: a reminder may have been sent for { $invoices }. Wait two minutes, then click “Read again”. If an invoice has left the list, or its last reminder is dated today, its reminder was sent. Otherwise it may still have been sent: ask the recipient before sending again.`
 
@@ -107,14 +107,14 @@ Le nom du bouton suit, dans chaque langue, la clé `invoice-settle-unknown-rerea
 
 - [ ] **T0** — Relire à la tête de la branche les lignes citées ; tout écart se note au Dev Agent Record.
 - [ ] **T1 — Tests rouges d'abord** (commit séparé). Fichier neuf `reminders-outcome-unknown-page.test.ts`, à côté de la page ; patron et mocks de `reminders-page-load-error.test.ts`. Chaque test nomme sa mutation (tableau ci-dessous).
-- [ ] **T2 — Page.** État `unknownInvoices`, une table identifiant → numéro. Fonction commune : ajoute les factures, **puis** appelle `load()`. `confirmSend` : tester l'issue inconnue en premier, `sendOpen = false`, puis la fonction commune, facture capturée avant l'appel. `submitBatch` : factures lues dans `groups` avant l'appel ; une réponse vide rejoint la branche (D9) ; vider la sélection. Un envoi réussi retire sa facture, un lot retire ses `accepted`. `Notice` au-dessus de la liste, **hors** de la chaîne `{#if loading}` ; *Relire* suit `occupe`, comme les autres boutons.
+- [ ] **T2 — Page.** État `unknownInvoices`, une table identifiant → numéro. Fonction commune : ajoute les factures, **puis** appelle `load()`. `confirmSend` : tester l'issue inconnue en premier, `sendOpen = false`, puis la fonction commune, facture capturée avant l'appel. `submitBatch` : factures lues dans `groups` avant l'appel ; une réponse vide rejoint la branche (D9) ; vider la sélection. Un envoi réussi retire sa facture, un lot retire ses seules `accepted`, un rappel manuel enregistré (`confirmManual`) la sienne. `components/ui/notice-inventory.test.ts` : l'entrée de la page passe de 1 à 2, avec un commentaire qui nomme la story (cet inventaire exige l'égalité). `Notice` au-dessus de la liste, **hors** de la chaîne `{#if loading}` ; *Relire* suit `occupe`, comme les autres boutons.
 - [ ] **T3 — Commentaires**, même commit. En-tête de la page. « L'e-mail n'est PAS parti » (`:279`) : faux si le serveur d'envoi a tardé, le corriger. Doc-comment d'`isUnknownOutcome` : dire pourquoi l'envoi d'un rappel emploie la règle étroite (D2) ; « Kesh n'émet ni l'un ni l'autre » est faux en général (502 des prestataires bancaires, `errors.rs`), le borner aux routes qui l'emploient.
 - [ ] **T4 — Catalogues** : la clé dans les quatre locales, à la suite de `reminders-send-success` ; `sitesTotal` d'`i18n-keys.test.ts` recompté depuis la source.
 - [ ] **T5 — E2E**, dans `frontend/tests/e2e/reminders.spec.ts` (deux tests, ci-dessous).
 - [ ] **T6 — Propagation** : `grep -rn "sendReminder\|sendReminderBatch" frontend/src` ; chaque appelant traité ou justifié.
 - [ ] **T7 — Manuel.**
 - [ ] **T8 — Recette visuelle.**
-- [ ] **T9 — Gates** : ciblé pendant la boucle (`npm run check`, `lint-i18n-ownership`, vitest de la page et de `shared`), `textes_coherents` (manuel et catalogues) ; complet et E2E complet au dernier commit de code.
+- [ ] **T9 — Gates** : ciblé pendant la boucle (`npm run check`, `lint-i18n-ownership`, vitest de la page, de `shared` et de `notice-inventory.test.ts`), `textes_coherents` (manuel et catalogues) ; complet et E2E complet au dernier commit de code.
 
 ### Tests et mutations
 
@@ -127,9 +127,11 @@ Le nom du bouton suit, dans chaque langue, la clé `invoice-settle-unknown-rerea
 | `lot : <cas> nomme toutes les factures et vide la sélection` (cinq cas, et une réponse vide) | AC4 | M10 : branche du lot retirée ; M11 : sélection non vidée ; M12 : `if (!res)` retiré |
 | `lot : un refus certain garde la sélection` (412, 422, 429, 503) | AC5 | M13 : toute erreur traitée en issue inconnue |
 | `Relire relit une fois et garde l'avis` | AC6 | M14 : le clic efface l'avis |
-| `deux issues inconnues se cumulent, un envoi réussi retire la sienne` | AC7 | M15 : remplacement au lieu du cumul ; M16 : retrait après réussite supprimé |
+| `deux issues inconnues se cumulent, un envoi réussi retire la sienne` | AC7 | M15 : remplacement au lieu du cumul ; M16 : retrait supprimé, à chacun des deux sites (envoi seul, lot) |
+| `une facture du lot en échec reste dans l'avis` | AC7 | M17 : tout le lot retiré, au lieu de ses `accepted` |
+| `un rappel manuel enregistré retire sa facture de l'avis, un refus l'y laisse` | AC7 | M18 : retrait supprimé dans `confirmManual` ; M19 : retrait fait avant la réponse |
 
-Seize mutations. *Relire* inactif pendant une relecture n'a pas de test propre : c'est la garde commune de la page.
+Dix-neuf mutations. *Relire* inactif pendant une relecture n'a pas de test propre : c'est la garde commune de la page.
 
 | Test (Playwright) | Ce qu'il prouve |
 |---|---|
@@ -146,11 +148,13 @@ Seize mutations. *Relire* inactif pendant une relecture n'a pas de test propre :
 - R1846 (`:1153`) : « … ou à la première attente de 45 secondes **du serveur d'envoi** » ;
 - R1844 (`:848`, envoi d'une facture) : « Sans réponse du serveur **d'envoi** en 45 secondes, … ».
 
-**2. La règle neuve**, § *Rappeler les débiteurs* (`sec:relances-user`), « Règles et limites », après R1846, avec les premiers marqueurs `R` libres. Deux puces :
+**2. La règle neuve**, § *Rappeler les débiteurs* (`sec:relances-user`), « Règles et limites », après R1846, avec les premiers marqueurs `R` libres. Trois puces :
 
 > Si la réponse de Kesh n'arrive pas à votre navigateur (coupure du réseau, attente trop longue), Kesh ne peut pas vous dire si l'e-mail est parti. La fenêtre se ferme, un texte retouché est perdu, la sélection du lot est vidée. Un avis nomme les factures. Il s'affiche aussi quand rien n'est parti, par exemple hors ligne.
 
-> Attendez alors deux minutes, puis cliquez sur \emph{Relire}. Une facture qui a quitté la liste, ou dont le dernier rappel date d'aujourd'hui, a reçu son rappel~; l'historique de sa fiche le confirme (\S\ref{sec:historique-rappels}). Une facture réglée ou suspendue entre-temps quitte aussi la liste. Sinon, l'e-mail a pu partir quand même~: demandez au destinataire. Kesh n'empêche pas un second envoi. L'avis reste jusqu'à ce que vous quittiez la page, ou qu'un nouvel envoi réussisse pour ces factures.
+> Attendez alors deux minutes, puis cliquez sur \emph{Relire}. Une facture qui a quitté la liste, ou dont le dernier rappel date d'aujourd'hui, a reçu son rappel~; l'historique de sa fiche le confirme (\S\ref{sec:historique-rappels}). Une facture réglée ou suspendue entre-temps quitte aussi la liste, et un autre rappel du même jour porte la même date. Sinon, l'e-mail a pu partir quand même~: demandez au destinataire. S'il l'a reçu, enregistrez-le par \emph{Rappel manuel}~; sinon, renvoyez-le. Kesh n'empêche pas un second envoi.
+
+> L'avis reste jusqu'à ce que vous quittiez la page. Une facture en sort quand un nouvel envoi réussit pour elle, ou quand vous enregistrez son rappel manuel~; l'avis disparaît avec la dernière.
 
 La puce R344 (`:1166`, le double clic) reste exacte. Contrôle : PDF aplati, « Kesh ne peut pas vous dire si l'e-mail est parti ».
 
@@ -187,16 +191,18 @@ Aucune question ouverte.
 
 ## Défauts voisins, hors périmètre
 
-Non traités ici. L'orchestrateur ouvre les issues ; les numéros se portent ci-dessous. Doublons cherchés par mots du titre seulement.
+Non traités ici. Issues ouvertes par l'orchestrateur le 2026-12-26.
 
-1. *Issue : à ouvrir.* **Envoi d'une facture par e-mail** (`invoices/[id]/+page.svelte:1215-1281`) : même défaut. `TIMEOUT` et `NETWORK_ERROR` tombent dans le cas par défaut, fenêtre ouverte et envoi actif.
-2. *Issue : à ouvrir.* **Rappel manuel** (`confirmManual`, page `:297-324`) : une réponse perdue laisse la fenêtre ouverte ; un second clic enregistre un second rappel du même niveau. Aucun e-mail, et les frais ne se cumulent pas (le dernier du niveau fait foi). L'historique est faux d'une ligne.
-3. *Issue : à ouvrir.* **Envois non détachés au serveur** (prémisses 7 et 8), pour les rappels et les factures. Le remède serveur existe déjà pour l'e-mail d'essai.
-4. *Issue : à ouvrir.* **Compte-rendu du lot** : une attente de 45 s dépassée s'y lit « Échec de l'envoi e-mail », sans dire que le message a pu partir, et le manuel (R1846) ne le dit que pour l'envoi seul.
-5. *Issue : à ouvrir.* **Le lot n'applique pas le délai du niveau** (prémisse 2) : par l'API ou par deux onglets, une facture peut recevoir deux niveaux de suite.
+1. [#2271](https://github.com/guycorbaz/kesh/issues/2271). **Envoi d'une facture par e-mail** (`invoices/[id]/+page.svelte:1215-1281`) : même défaut. `TIMEOUT` et `NETWORK_ERROR` tombent dans le cas par défaut, fenêtre ouverte et envoi actif.
+2. [#2274](https://github.com/guycorbaz/kesh/issues/2274). **Rappel manuel** (`confirmManual`, page `:297-324`) : une réponse perdue laisse la fenêtre ouverte ; un second clic enregistre un second rappel du même niveau. Aucun e-mail, et les frais ne se cumulent pas (le dernier du niveau fait foi). L'historique est faux d'une ligne.
+3. [#2273](https://github.com/guycorbaz/kesh/issues/2273). **Envois non détachés au serveur** (prémisses 7 et 8), pour les rappels et les factures. Le remède serveur existe déjà pour l'e-mail d'essai.
+4. [#2275](https://github.com/guycorbaz/kesh/issues/2275). **Compte-rendu du lot** : une attente de 45 s dépassée s'y lit « Échec de l'envoi e-mail », sans dire que le message a pu partir, et le manuel (R1846) ne le dit que pour l'envoi seul.
+5. [#2272](https://github.com/guycorbaz/kesh/issues/2272). **Le lot n'applique pas le délai du niveau** (prémisse 2) : par l'API ou par deux onglets, une facture peut recevoir deux niveaux de suite.
 
 ## Dev Agent Record / File List / Change Log
 
 - **2026-12-26** — Fiche rédigée (Opus 5.6). Validation à lancer.
 - **2026-12-26** — Q1 et Q2 passées en réponses datées. Aucun critère ne change.
 - **2026-12-26 — Passe 1 (Fable 5.2, complète, sur `a6a96d030`) : 0/0/2/9, remédiée.** M1 : on vérifie par la liste et *Relire*, sans quitter la page (D5, texte réécrit). M2 : « la réponse de Kesh » et « serveur d'envoi », R1844 comprise. L1 à L9 traités : L1, *Relire* gardé ; L2, D6 ; L3, écart déclaré ; L4, D9 ; L5 et L6, notes et manuel ; L7, T3 ; L8, références et 412 ; L9, cinquième voisin. Aucun finding réfuté. Mutations : 17 → 16 (trois retirées, deux ajoutées pour D6 et D9). Passe 2 à lancer.
+- **2026-12-26 — Passe 2 (Opus 5.6, complète, contexte frais, sur `3816d5c6e`) : 0/0/0/8, corrigés en un lot.** L1 : manuel, et le rappel manuel enregistré retire la facture de l'avis (D6, AC7, M18, M19). L2 : `notice-inventory.test.ts` (T2, T9). L3 : M16 précisée, M17. L4 et L5 : manuel. L6 : numéros d'issues. L7 : allemand. L8 : ton `erreur` provisoire. Aucun finding réfuté. Mutations : 16 → 19.
+- **2026-12-26 — Validation terminée, `ready-for-dev`.** Deux passes, Fable 5.2 puis Opus 5.6. Tendance (CRITICAL/HIGH/MEDIUM/LOW) : 0/0/2/9 → 0/0/0/8. Aucun reclassement. Le dernier lot est contrôlé au `grep`, sans passe de plus ; le retrait par le rappel manuel, seul point de comportement de ce lot, se relit à la revue de code.
