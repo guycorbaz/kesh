@@ -1,14 +1,17 @@
 //! Fiche de bail — la part **pure** (Story 80-1a, #223).
 //!
-//! Une fiche de bail lie un locataire (un contact) et un objet loué ; elle porte
-//! le loyer avec son **historique daté**, le compte du loyer, un code TVA
-//! facultatif (Story 80-1c) et, pour information seulement, les autres éléments du bail (préavis, termes de
-//! résiliation, taux de référence, IPC, garantie, remarque, échéance notée).
+//! Une fiche de bail lie un locataire (un contact) et un objet d'un immeuble ;
+//! elle porte le loyer et le régime de ses charges avec leur **historique daté**,
+//! la périodicité de la facturation (Story 80-4b), le compte du loyer, un code TVA
+//! facultatif (Story 80-1c) et, pour information seulement, les autres éléments du
+//! bail (préavis, termes de résiliation, taux de référence, IPC, garantie,
+//! remarque, échéance notée).
 //!
 //! Ce module rassemble ce qui se décide **sans base** :
 //!
 //! - [`validate`] : les règles de la fiche, une variante de [`LeaseRuleError`]
 //!   par règle (la route traduit chacune en son code `LEASE_*`) ;
+//! - [`periode_de_la_grille`] : la période facturée qui contient un mois ;
 //! - [`rent_at`] : le loyer en vigueur à une date — la ligne la plus récente dont
 //!   la date est antérieure ou égale à cette date ; aucun avant l'entrée ;
 //! - [`lease_state`] : l'état affiché (à venir, en cours, terminé), calculé et
@@ -19,7 +22,7 @@
 //! Kesh ne calcule rien d'autre : ni adaptation du loyer, ni délai de
 //! résiliation, ni écriture pour la garantie.
 
-use chrono::{Datelike, NaiveDate};
+use chrono::{Datelike, Months, NaiveDate};
 use rust_decimal::Decimal;
 
 use crate::accounting::vat_lines::{
@@ -29,11 +32,7 @@ use crate::accounting::vat_lines::{
 use crate::accounting::vat_settings::{MotifNonAssujetti, StatutTva};
 use crate::exchange_rates::{first_of_month, next_month};
 
-/// Longueur maximale (en caractères) du libellé de l'objet loué.
-pub const MAX_OBJECT_LABEL_LEN: usize = 255;
-/// Longueur maximale de l'adresse de l'objet.
-pub const MAX_OBJECT_ADDRESS_LEN: usize = 500;
-/// Longueur maximale de l'échéance notée (`dueTerms`).
+/// Longueur maximale (en caractères) de l'échéance notée (`dueTerms`).
 pub const MAX_DUE_TERMS_LEN: usize = 255;
 /// Longueur maximale des termes de résiliation.
 pub const MAX_TERMINATION_TERMS_LEN: usize = 255;
@@ -47,6 +46,8 @@ pub const MAX_REMARK_LEN: usize = 2000;
 pub const MAX_RENTS: usize = 120;
 /// Préavis maximal, en mois.
 pub const MAX_NOTICE_MONTHS: i32 = 24;
+/// Les périodicités admises, en mois.
+pub const BILLING_MONTHS: [i32; 4] = [1, 3, 6, 12];
 /// Nombre maximal de décimales d'un montant (loyer, garantie) et du taux de
 /// référence : celui des colonnes `DECIMAL(19,2)` et `DECIMAL(4,2)`.
 pub const MAX_SCALE: u32 = 2;
@@ -61,24 +62,63 @@ pub fn max_reference_rate() -> Decimal {
     Decimal::from(20)
 }
 
-/// Une ligne de l'historique du loyer : « dès le `valid_from` : loyer
-/// `rent_amount` ».
+/// Le régime des charges d'une ligne de montants.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct RentEntry {
-    /// Date dès laquelle le loyer vaut.
+pub enum ChargesRegime {
+    /// Comprises dans le loyer.
+    Included,
+    /// Forfait en plus du loyer.
+    Flat,
+    /// Acompte en plus du loyer, à décompter.
+    Advance,
+    /// Au décompte, sans acompte.
+    Statement,
+}
+
+impl ChargesRegime {
+    /// La valeur de l'API et de la colonne `lease_amounts.charges_regime`.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Included => "included",
+            Self::Flat => "flat",
+            Self::Advance => "advance",
+            Self::Statement => "statement",
+        }
+    }
+
+    /// Le régime que nomme `s`, casse comprise ; `None` s'il est inconnu.
+    pub fn parse(s: &str) -> Option<Self> {
+        [Self::Included, Self::Flat, Self::Advance, Self::Statement]
+            .into_iter()
+            .find(|r| r.as_str() == s)
+    }
+
+    /// Ce que cette version refuse : forfait et acompte demandent une ligne de
+    /// facture qui n'existe pas encore. **Seul endroit** de ce refus, que
+    /// l'Epic 117 retire.
+    fn indisponible(self) -> bool {
+        matches!(self, Self::Flat | Self::Advance)
+    }
+}
+
+/// Une ligne de l'historique : « dès le `valid_from` : loyer `rent_amount`,
+/// charges au régime `charges_regime` ».
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AmountEntry {
+    /// Date dès laquelle la ligne vaut.
     pub valid_from: NaiveDate,
     /// Montant du loyer (CHF, deux décimales au plus).
     pub rent_amount: Decimal,
+    /// Régime des charges.
+    pub charges_regime: ChargesRegime,
+    /// Montant des charges ; absent sous « comprises » et « au décompte ».
+    pub charges_amount: Option<Decimal>,
 }
 
-/// Les champs d'une fiche de bail, tels que reçus — sans contact ni compte
+/// Les champs d'une fiche de bail, tels que reçus — sans contact, objet ni compte
 /// résolus (la route et le dépôt les contrôlent).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LeaseDraft {
-    /// Libellé de l'objet loué (obligatoire, non blanc).
-    pub object_label: String,
-    /// Adresse de l'objet.
-    pub object_address: Option<String>,
     /// Date d'entrée.
     pub start_date: NaiveDate,
     /// Durée fixe (`true`) ou indéterminée (`false`).
@@ -106,8 +146,12 @@ pub struct LeaseDraft {
     pub deposit_date: Option<NaiveDate>,
     /// Remarque libre.
     pub remark: Option<String>,
-    /// L'historique du loyer, dans l'ordre envoyé.
-    pub rents: Vec<RentEntry>,
+    /// Durée d'une période facturée, en mois ([`BILLING_MONTHS`]).
+    pub billing_months: i32,
+    /// Un mois où une période commence (1 à 12) ; sans effet pour un bail mensuel.
+    pub billing_anchor_month: i32,
+    /// L'historique du loyer et des charges, dans l'ordre envoyé.
+    pub amounts: Vec<AmountEntry>,
 }
 
 /// Pourquoi une fiche de bail est refusée — une variante par règle. Les refus
@@ -116,9 +160,9 @@ pub struct LeaseDraft {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LeaseRuleError {
     /// Un champ hors de ses bornes : longueur, préavis, taux de référence,
-    /// montant de la garantie. `field` est le nom JSON du champ.
+    /// montant de la garantie, périodicité, mois d'ancrage. `field` est le nom JSON du champ.
     FieldInvalid {
-        /// Nom JSON du champ (`objectLabel`, `noticeMonths`…).
+        /// Nom JSON du champ (`dueTerms`, `noticeMonths`…).
         field: &'static str,
     },
     /// La date de fin précède la date d'entrée.
@@ -159,6 +203,21 @@ pub enum LeaseRuleError {
         /// Sa date.
         valid_from: NaiveDate,
     },
+    /// Un champ d'une ligne hors de ses valeurs : régime des charges inconnu, ou
+    /// montant de charges sous un régime qui n'en porte pas.
+    AmountFieldInvalid {
+        /// Nom JSON du champ (`chargesRegime`, `chargesAmount`).
+        field: &'static str,
+        /// Position de la ligne fautive.
+        rent_index: usize,
+    },
+    /// Un régime de charges que cette version n'offre pas encore.
+    ChargesRegimeNotAvailable {
+        /// Position de la ligne fautive.
+        rent_index: usize,
+        /// Le régime demandé.
+        regime: ChargesRegime,
+    },
     /// Garantie décochée avec un montant, une banque ou une date.
     DepositInconsistent,
 }
@@ -167,7 +226,8 @@ impl LeaseRuleError {
     /// Le code d'erreur de l'API (`LEASE_*`).
     pub fn code(&self) -> &'static str {
         match self {
-            Self::FieldInvalid { .. } => "LEASE_FIELD_INVALID",
+            Self::FieldInvalid { .. } | Self::AmountFieldInvalid { .. } => "LEASE_FIELD_INVALID",
+            Self::ChargesRegimeNotAvailable { .. } => "LEASE_CHARGES_REGIME_NOT_AVAILABLE",
             Self::EndBeforeStart => "LEASE_END_BEFORE_START",
             Self::FixedTermWithoutEnd => "LEASE_FIXED_TERM_WITHOUT_END",
             Self::RentsEmpty => "LEASE_RENTS_EMPTY",
@@ -225,20 +285,13 @@ fn amount_ok(amount: Decimal, zero_allowed: bool) -> bool {
 }
 
 /// Juge une fiche de bail ; rend le premier refus rencontré, dans cet ordre :
-/// champs texte (longueurs), dates, préavis, taux de référence, garantie, puis
-/// l'historique (vide, trop long, montants, dates répétées, première ligne,
-/// lignes après la fin).
+/// champs texte (longueurs), dates, préavis, taux de référence, garantie,
+/// périodicité, puis l'historique (vide, trop long, charges et loyer de chaque
+/// ligne, dates répétées, première ligne, lignes après la fin).
 pub fn validate(draft: &LeaseDraft) -> Result<(), LeaseRuleError> {
     let field = |field: &'static str| Err(LeaseRuleError::FieldInvalid { field });
 
     // 1. Champs texte.
-    let label = draft.object_label.trim();
-    if label.is_empty() || draft.object_label.chars().count() > MAX_OBJECT_LABEL_LEN {
-        return field("objectLabel");
-    }
-    if too_long(&draft.object_address, MAX_OBJECT_ADDRESS_LEN) {
-        return field("objectAddress");
-    }
     if too_long(&draft.due_terms, MAX_DUE_TERMS_LEN) {
         return field("dueTerms");
     }
@@ -293,14 +346,34 @@ pub fn validate(draft: &LeaseDraft) -> Result<(), LeaseRuleError> {
         return field("depositAmount");
     }
 
-    // 5. Historique du loyer.
-    if draft.rents.is_empty() {
+    // 5. Périodicité.
+    if !BILLING_MONTHS.contains(&draft.billing_months) {
+        return field("billingMonths");
+    }
+    if !(1..=12).contains(&draft.billing_anchor_month) {
+        return field("billingAnchorMonth");
+    }
+
+    // 6. Historique.
+    if draft.amounts.is_empty() {
         return Err(LeaseRuleError::RentsEmpty);
     }
-    if draft.rents.len() > MAX_RENTS {
+    if draft.amounts.len() > MAX_RENTS {
         return Err(LeaseRuleError::RentsTooMany);
     }
-    for (rent_index, r) in draft.rents.iter().enumerate() {
+    for (rent_index, r) in draft.amounts.iter().enumerate() {
+        if r.charges_regime.indisponible() {
+            return Err(LeaseRuleError::ChargesRegimeNotAvailable {
+                rent_index,
+                regime: r.charges_regime,
+            });
+        }
+        if r.charges_amount.is_some() {
+            return Err(LeaseRuleError::AmountFieldInvalid {
+                field: "chargesAmount",
+                rent_index,
+            });
+        }
         if !amount_ok(r.rent_amount, false) {
             return Err(LeaseRuleError::AmountInvalid {
                 rent_index,
@@ -308,8 +381,8 @@ pub fn validate(draft: &LeaseDraft) -> Result<(), LeaseRuleError> {
             });
         }
     }
-    for (rent_index, r) in draft.rents.iter().enumerate() {
-        if draft.rents[..rent_index]
+    for (rent_index, r) in draft.amounts.iter().enumerate() {
+        if draft.amounts[..rent_index]
             .iter()
             .any(|p| p.valid_from == r.valid_from)
         {
@@ -322,7 +395,7 @@ pub fn validate(draft: &LeaseDraft) -> Result<(), LeaseRuleError> {
     // Jugé sur les dates, jamais sur la position : une ligne datée avant
     // l'entrée, puis la plus ancienne si aucune n'est datée de l'entrée.
     if let Some((rent_index, r)) = draft
-        .rents
+        .amounts
         .iter()
         .enumerate()
         .find(|(_, r)| r.valid_from < draft.start_date)
@@ -332,9 +405,13 @@ pub fn validate(draft: &LeaseDraft) -> Result<(), LeaseRuleError> {
             valid_from: r.valid_from,
         });
     }
-    if !draft.rents.iter().any(|r| r.valid_from == draft.start_date) {
+    if !draft
+        .amounts
+        .iter()
+        .any(|r| r.valid_from == draft.start_date)
+    {
         let (rent_index, r) = draft
-            .rents
+            .amounts
             .iter()
             .enumerate()
             .min_by_key(|(_, r)| r.valid_from)
@@ -346,7 +423,7 @@ pub fn validate(draft: &LeaseDraft) -> Result<(), LeaseRuleError> {
     }
     if let Some(end) = draft.end_date
         && let Some((rent_index, r)) = draft
-            .rents
+            .amounts
             .iter()
             .enumerate()
             .find(|(_, r)| r.valid_from > end)
@@ -359,11 +436,11 @@ pub fn validate(draft: &LeaseDraft) -> Result<(), LeaseRuleError> {
     Ok(())
 }
 
-/// Le loyer en vigueur à `date` : la ligne la plus récente dont la date est
+/// Le loyer et le régime des charges en vigueur à `date` : la ligne la plus récente dont la date est
 /// antérieure ou égale à `date` ; `None` avant la première ligne. L'ordre des
 /// lignes est indifférent.
-pub fn rent_at(rents: &[RentEntry], date: NaiveDate) -> Option<RentEntry> {
-    rents
+pub fn rent_at(amounts: &[AmountEntry], date: NaiveDate) -> Option<AmountEntry> {
+    amounts
         .iter()
         .filter(|r| r.valid_from <= date)
         .max_by_key(|r| r.valid_from)
@@ -382,22 +459,57 @@ pub fn lease_state(start: NaiveDate, end: Option<NaiveDate>, today: NaiveDate) -
     }
 }
 
+/// La période de la grille qui contient `mois` : son premier et son dernier jour.
+/// La grille découpe l'année en périodes de `billing_months` mois (1, 3, 6 ou 12),
+/// dont une commence au mois `anchor` (1 à 12). Un trimestre ancré en février
+/// contient janvier dans sa période de novembre.
+///
+/// Elle ignore l'entrée et la fin du bail, qui bornent la période facturée chez
+/// l'appelant.
+pub fn periode_de_la_grille(
+    mois: NaiveDate,
+    billing_months: i8,
+    anchor: i8,
+) -> (NaiveDate, NaiveDate) {
+    let rang = (mois.month0() as i32 - (i32::from(anchor) - 1)).rem_euclid(billing_months.into());
+    let debut = first_of_month(mois)
+        .checked_sub_months(Months::new(rang.unsigned_abs()))
+        .expect("début de période dans la plage de chrono");
+    (
+        debut,
+        debut_suivant(debut, billing_months)
+            .pred_opt()
+            .expect("la veille d'un 1er du mois"),
+    )
+}
+
+/// Le début de la période qui suit celle qui commence le `debut`.
+fn debut_suivant(debut: NaiveDate, billing_months: i8) -> NaiveDate {
+    debut
+        .checked_add_months(Months::new(billing_months.unsigned_abs().into()))
+        .expect("période suivante dans la plage de chrono")
+}
+
 // ---------------------------------------------------------------------------
 // Story 80-1c — le code TVA du bail
 // ---------------------------------------------------------------------------
 
 /// La date du **prochain loyer facturable** d'un bail, `None` s'il n'y en a
-/// plus (Story 80-1c, AC-8). Les factures de loyer sont datées du 1er du mois :
+/// plus : le premier début d'une de ses périodes à compter du prochain 1er du mois
+/// (le jour même s'il est un 1er). **Seule écriture** de cette règle :
 ///
-/// - le jour même s'il est un 1er, sinon le 1er du mois suivant ;
-/// - pour un bail à venir, le 1er du mois de l'entrée, s'il est plus tard ;
-/// - aucun si la fin du bail précède cette date (bail terminé, ou qui le sera
-///   avant le prochain 1er).
+/// - la première période du bail commence au 1er du mois de l'entrée, écourtée si
+///   la grille ne commence pas ce mois-là ; les suivantes suivent la grille
+///   ([`periode_de_la_grille`]) ;
+/// - aucun loyer si la fin du bail précède cette date (bail terminé, ou qui le
+///   sera avant).
 ///
 /// « Archivé » se décide chez l'appelant, comme pour [`lease_state`].
 pub fn prochain_loyer_facturable(
     debut: NaiveDate,
     fin: Option<NaiveDate>,
+    billing_months: i8,
+    anchor: i8,
     aujourd_hui: NaiveDate,
 ) -> Option<NaiveDate> {
     let prochain_premier = if aujourd_hui.day() == 1 {
@@ -405,7 +517,17 @@ pub fn prochain_loyer_facturable(
     } else {
         next_month(aujourd_hui)
     };
-    let jour = prochain_premier.max(first_of_month(debut));
+    let premiere_periode = first_of_month(debut);
+    let jour = if prochain_premier <= premiere_periode {
+        premiere_periode
+    } else {
+        let (debut_de_periode, _) = periode_de_la_grille(prochain_premier, billing_months, anchor);
+        if debut_de_periode == prochain_premier {
+            prochain_premier
+        } else {
+            debut_suivant(debut_de_periode, billing_months)
+        }
+    };
     if fin.is_some_and(|fin| fin < jour) {
         None
     } else {
