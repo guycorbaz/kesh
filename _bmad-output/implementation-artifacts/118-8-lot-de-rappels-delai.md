@@ -148,6 +148,7 @@ Hors du dépôt (`kesh-gate-logs/e118/118-8/`), thème clair, base de démonstra
 - **Deux lots exactement simultanés** : le verrou est relâché avant l'envoi. Tous deux peuvent passer le contrôle avant que l'un ait enregistré, et le client reçoit deux fois le **même** niveau. Préexistant ; tenir le verrou pendant l'envoi bloquerait la facture jusqu'à 45 secondes.
 - **Un e-mail parti sans être enregistré** ne compte pas : le lot suivant renvoie le même niveau.
 - **L'avis de la 118-1 ne se vide pas** quand un lot refuse sa facture pour délai, bien que ce refus montre qu'un rappel est enregistré. L'utilisateur le voit au compte-rendu.
+- **Un niveau créé par l'API avant toute ouverture des rappels bloque la liste elle-même** *(lu au code, non rejoué)* : en semant ses trois niveaux, elle heurte l'unicité (`uq_dunning_levels_company_level`) et rend une erreur. Défaut préexistant, hors de cette story ; le lot, lui, répond (D5).
 - **Le compte-rendu nomme les factures par leur identifiant interne** (`#123`), comme aujourd'hui.
 
 ## Décision du Project Lead (2026-12-26)
