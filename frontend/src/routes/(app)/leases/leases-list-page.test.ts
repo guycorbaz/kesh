@@ -71,6 +71,18 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe('liste des baux à la charte (80-1d)', () => {
+	it('un seul titre « Baux », celui du menu (80-6, AC-3)', async () => {
+		const r = render(Page);
+		await r.findByTestId('leases-table');
+		const titres = [...r.container.querySelectorAll('h1, h2, h3')].map((h) => h.textContent?.trim());
+		expect(titres).toEqual(['Baux']);
+		expect(document.title).toBe('Baux — Kesh');
+		// Aucune région ne vise un titre retiré.
+		for (const s of r.container.querySelectorAll('[aria-labelledby]')) {
+			expect(document.getElementById(s.getAttribute('aria-labelledby') ?? '')).not.toBeNull();
+		}
+	});
+
 	it('demande 50 fiches par page (AC 10)', async () => {
 		render(Page);
 		await waitFor(() => expect(listMock).toHaveBeenCalledTimes(1));

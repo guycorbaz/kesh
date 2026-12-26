@@ -85,7 +85,8 @@
 		authState.currentUser?.role === 'Admin' || authState.currentUser?.role === 'Comptable'
 	);
 
-	// Story v014-1 : sidebar restructurée en 3 groupes (Quotidien / Mensuel / Administration).
+	// Story v014-1 : sidebar restructurée en groupes (Quotidien / Mensuel / Administration ;
+	// « Loyers et baux » s'y ajoute à la story 80-6).
 	// 4 pages orphelines pré-v014-1 ajoutées à Administration (Plan comptable, Exercices,
 	// Profils bancaires, Règles d'affectation). Entrée « Payer » supprimée
 	// (nom trompeur — c'est la configuration des comptes bancaires) et déplacée en
@@ -107,8 +108,6 @@
 				{ i18nKey: 'nav-contacts', fallback: "Carnet d'adresses", href: '/contacts' },
 				{ i18nKey: 'nav-products', fallback: 'Catalogue', href: '/products' },
 				{ i18nKey: 'nav-invoices', fallback: 'Factures', href: '/invoices' },
-				// Story 80-1b (Q-1) : « Factures récurrentes » mène à `/leases` (un seul onglet, « Baux »).
-				{ i18nKey: 'nav-recurring-invoices', fallback: 'Factures récurrentes', href: '/leases' },
 				{ i18nKey: 'nav-invoicing-due-dates', fallback: 'Échéancier', href: '/invoices/due-dates' },
 				{ i18nKey: 'nav-invoicing-reminders', fallback: 'Rappels', href: '/invoices/reminders' },
 				{ i18nKey: 'nav-credit-notes', fallback: 'Avoirs', href: '/credit-notes' },
@@ -163,6 +162,16 @@
 				{ i18nKey: 'nav-wise', fallback: 'Wise', href: '/reconciliation/wise' },
 				{ i18nKey: 'nav-stripe', fallback: 'Stripe', href: '/reconciliation/stripe' },
 			],
+		},
+		// Story 80-6, lot A (refs #223) — tout ce qui touche aux loyers et aux baux, pour tout rôle
+		// (la Consultation lit les baux). Ordre décidé par le Project Lead le 2026-12-26 (D9) :
+		// Baux, Loyers du mois, Immeubles. Chaque entrée arrive avec la story qui livre son écran
+		// (D3) : aucune n'est posée d'avance.
+		{
+			key: 'loyers',
+			i18nKey: 'nav-loyers-baux',
+			fallback: 'Loyers et baux',
+			items: [{ i18nKey: 'nav-leases', fallback: 'Baux', href: '/leases' }],
 		},
 		{
 			key: 'administration',
@@ -436,7 +445,7 @@
 						class="kesh-sidebar-group-toggle flex w-full cursor-pointer items-center justify-between rounded-md px-1 py-1 text-left text-xs font-medium uppercase tracking-wider text-text-muted hover:text-text"
 					>
 						<span>{getGroupLabel(group)}</span>
-						<ChevronDown class="kesh-sidebar-chevron h-4 w-4 transition-transform" aria-hidden="true" />
+						<ChevronDown class="kesh-sidebar-chevron h-4 w-4 shrink-0 transition-transform" aria-hidden="true" />
 					</button>
 					<div id={`nav-group-${group.key}-list`} hidden={openGroup !== group.key}>
 					<ul class="flex flex-col mt-1" style="gap: 2px;">

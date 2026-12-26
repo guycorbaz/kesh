@@ -27,9 +27,10 @@ import { catalogueDe, fichiersDe } from './i18n-repli-catalogue';
 const RACINE_FTL = '../crates/kesh-i18n/locales';
 const RACINE_SRC = 'src';
 
-/** Le nombre exact de couples relevés (45 objets plats + 3 groupes de navigation). */
-// Story 80-1b : 48 → 49 — l'entrée de menu « Factures récurrentes » (`nav-recurring-invoices`, `routes/(app)/+layout.svelte`).
-const COUPLES_ATTENDUS = 49;
+/** Le nombre exact de couples relevés (46 objets plats + 4 groupes de navigation). */
+// Story 80-1b : 48 → 49 — l'entrée de menu des baux (`routes/(app)/+layout.svelte`).
+// Story 80-6, lot A : 49 → 50 — cette entrée quitte « Quotidien » pour « Loyers et baux » (−1, +1), et le groupe s'ajoute (+1).
+const COUPLES_ATTENDUS = 50;
 
 export interface Couple {
 	fichier: string;

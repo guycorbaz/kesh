@@ -9,6 +9,7 @@ import {
 import { createContactWithAddressViaApi, createUser, todayInZurich, USER_PASSWORD } from './helpers/api-fixtures';
 import { retirerInscriptions } from './helpers/vat-settings';
 import { aucunToast } from './helpers/toasts';
+import { ouvrirLesBaux } from './helpers/menu';
 
 /**
  * Tests E2E — Story 80-1b : l'écran de la fiche de bail (`/leases`, `/leases/new`, `/leases/{id}`).
@@ -101,7 +102,7 @@ test('liste vide, puis créer une fiche (deux lignes, échéance, garantie), la 
 		const account = await revenueAccount(ctx, 'Produits des loyers e2e');
 
 		// 1. Par le menu : la liste est vide et l'explique.
-		await page.getByTestId('nav-link-leases').click();
+		await ouvrirLesBaux(page);
 		await expect(page).toHaveURL(/\/leases$/);
 		await expect(page.getByTestId('leases-empty')).toBeVisible();
 
@@ -158,7 +159,7 @@ test('liste vide, puis créer une fiche (deux lignes, échéance, garantie), la 
 		await expect(page.locator('#lease-f-objectLabel')).toBeDisabled();
 
 		// 6. Liste : l'archivé n'y est qu'avec la case ; réactiver sans confirmation.
-		await page.getByTestId('nav-link-leases').click();
+		await ouvrirLesBaux(page);
 		await expect(page.getByTestId(`lease-row-${id}`)).toHaveCount(0);
 		await page.getByTestId('leases-include-archived').check();
 		await expect(page.getByTestId(`lease-state-${id}`)).toHaveAttribute('data-state', 'archived');
@@ -181,7 +182,7 @@ test('la liste s’ouvre au clavier : Tab jusqu’au lien du locataire, Entrée'
 		const account = await revenueAccount(ctx, 'Loyers clavier');
 		const { id } = await leaseViaApi(ctx, { contactId, objectLabel: 'Studio', rentAccountId: account.id });
 
-		await page.getByTestId('nav-link-leases').click();
+		await ouvrirLesBaux(page);
 		await expect(page.getByTestId(`lease-link-${id}`)).toBeVisible();
 		// Depuis le haut de page, Tab traverserait la barre latérale : on part d'un voisin du tableau.
 		await page.getByTestId('leases-include-archived').focus();
@@ -204,7 +205,7 @@ test('fin avant l’entrée : refus du serveur près du champ ; enregistrer verr
 		const name = `Locataire fin ${uniq()}`;
 		await createContactWithAddressViaApi(page, name);
 		const account = await revenueAccount(ctx, 'Loyers fin');
-		await page.getByTestId('nav-link-leases').click();
+		await ouvrirLesBaux(page);
 		await page.getByTestId('leases-new-button').click();
 		await pickContact(page, name);
 		await page.locator('#lease-f-objectLabel').fill('Bureau');
@@ -247,7 +248,7 @@ test('archivage direct (80-1d) : verrouillé pendant l’envoi ; un refus s’af
 		const contactId = await createContactWithAddressViaApi(page, name);
 		const account = await revenueAccount(ctx, 'Loyers archivage');
 		const { id } = await leaseViaApi(ctx, { contactId, objectLabel: 'Local', rentAccountId: account.id });
-		await page.getByTestId('nav-link-leases').click();
+		await ouvrirLesBaux(page);
 		await page.getByTestId(`lease-link-${id}`).click();
 
 		// Fiche modifiée : *Archiver* est désactivé ; remise à sa valeur, il revient.
@@ -301,7 +302,7 @@ test('garde de sortie (80-1d) : une fiche modifiée retient Annuler ; Rester gar
 		const contactId = await createContactWithAddressViaApi(page, name);
 		const account = await revenueAccount(ctx, 'Loyers garde');
 		const { id } = await leaseViaApi(ctx, { contactId, objectLabel: 'Atelier', rentAccountId: account.id });
-		await page.getByTestId('nav-link-leases').click();
+		await ouvrirLesBaux(page);
 		await page.getByTestId(`lease-link-${id}`).click();
 
 		// Ouverte sans rien changer : *Annuler* part sans confirmation.
@@ -403,7 +404,7 @@ test('réactivation refusée : bandeau de la fiche, relue d’office (409) ou no
 			);
 		});
 
-		await page.getByTestId('nav-link-leases').click();
+		await ouvrirLesBaux(page);
 		await page.getByTestId('leases-include-archived').check();
 		await page.getByTestId(`lease-link-${id}`).click();
 		await expect(page.getByTestId('lease-reactivate')).toBeVisible();
@@ -437,7 +438,7 @@ test('modification concurrente : le bandeau propose de recharger, rien n’est r
 		const contactId = await createContactWithAddressViaApi(page, name);
 		const account = await revenueAccount(ctx, 'Loyers verrou');
 		const { id } = await leaseViaApi(ctx, { contactId, objectLabel: 'Garage', rentAccountId: account.id });
-		await page.getByTestId('nav-link-leases').click();
+		await ouvrirLesBaux(page);
 		await page.getByTestId(`lease-link-${id}`).click();
 		await expect(page.locator('#lease-f-objectLabel')).toHaveValue('Garage');
 
@@ -483,7 +484,7 @@ test('seconde fiche : le compte de la première est repris (F7), le doublon sign
 		const account = await revenueAccount(ctx, 'Loyers doublon');
 		await leaseViaApi(ctx, { contactId, objectLabel: 'Appartement D', rentAccountId: account.id });
 
-		await page.getByTestId('nav-link-leases').click();
+		await ouvrirLesBaux(page);
 		await page.getByTestId('leases-new-button').click();
 		await expect(page.locator('#lease-f-rentAccountId')).toHaveValue(new RegExp(account.number));
 		await pickContact(page, name);
@@ -534,7 +535,7 @@ test('accessibilité (axe) : la liste peuplée et la fiche', async ({ page }) =>
 		const contactId = await createContactWithAddressViaApi(page, name);
 		const account = await revenueAccount(ctx, 'Loyers axe');
 		const { id } = await leaseViaApi(ctx, { contactId, objectLabel: 'Axe', rentAccountId: account.id });
-		await page.getByTestId('nav-link-leases').click();
+		await ouvrirLesBaux(page);
 		await expect(page.getByTestId(`lease-row-${id}`)).toBeVisible();
 		const liste = await new AxeBuilder({ page }).include('main').analyze();
 		expect(liste.violations).toEqual([]);
@@ -576,7 +577,7 @@ test('Consultation : liste et fiche en lecture seule, /leases/new renvoie à la 
 	await page.click('button[type="submit"]');
 	await expect(page).toHaveURL('/');
 
-	await page.getByTestId('nav-link-leases').click();
+	await ouvrirLesBaux(page);
 	await expect(page.getByTestId(`lease-row-${id}`)).toBeVisible();
 	await expect(page.getByTestId('leases-new-button')).toHaveCount(0);
 	await page.getByTestId(`lease-link-${id}`).click();
@@ -608,7 +609,7 @@ test('pagination de la liste (80-1d) : cinquante par page, la page dans l’adre
 		const lastOffset = Math.floor((total - 1) / 50) * 50;
 		const lastCount = total - lastOffset;
 
-		await page.getByTestId('nav-link-leases').click();
+		await ouvrirLesBaux(page);
 		const rows = page.locator('[data-testid^="lease-row-"]');
 		await expect(rows).toHaveCount(50);
 		await expect(page).toHaveURL(/\/leases$/);
@@ -754,7 +755,7 @@ test('code TVA (80-1c) : proposition du code des loyers exclus et son aide ; loy
 		const account = await revenueAccount(ctx, 'Loyers code TVA');
 
 		// --- Création : le champ s'affiche, le code des loyers exclus est proposé avec son aide.
-		await page.getByTestId('nav-link-leases').click();
+		await ouvrirLesBaux(page);
 		await page.getByTestId('leases-new-button').click();
 		const champ = page.locator('#lease-f-vat-code');
 		await expect(champ).toBeVisible();
@@ -782,7 +783,7 @@ test('code TVA (80-1c) : proposition du code des loyers exclus et son aide ; loy
 			rentAccountId: account.id,
 			vatCodeId: option.id,
 		});
-		await page.getByTestId('nav-link-leases').click();
+		await ouvrirLesBaux(page);
 		await page.getByTestId(`lease-link-${idOption}`).click();
 		await expect(page.locator('#lease-f-vat-code')).toHaveValue(new RegExp(option.code));
 		await expect(page.getByTestId('lease-f-vat-code-hint')).toContainText('art. 22');
@@ -796,7 +797,7 @@ test('code TVA (80-1c) : proposition du code des loyers exclus et son aide ; loy
 			objectLabel: 'Dépôt sans code',
 			rentAccountId: account.id,
 		});
-		await page.getByTestId('nav-link-leases').click();
+		await ouvrirLesBaux(page);
 		await expect(page.getByTestId(`lease-vat-issue-${idSansCode}`)).toHaveText('Code TVA à revoir');
 		await expect(page.getByTestId(`lease-vat-issue-${idOption}`)).toHaveCount(0);
 		await page.getByTestId(`lease-link-${idSansCode}`).click();
@@ -833,7 +834,7 @@ test('code TVA (80-1c) : proposition du code des loyers exclus et son aide ; loy
 			vatCodeId: propre.id,
 		});
 		// Code actif : ni marque, ni avis ; le loyer TVA comprise s'affiche.
-		await page.getByTestId('nav-link-leases').click();
+		await ouvrirLesBaux(page);
 		await expect(page.getByTestId(`lease-link-${idPropre}`)).toBeVisible();
 		await expect(page.getByTestId(`lease-vat-issue-${idPropre}`)).toHaveCount(0);
 		await page.getByTestId(`lease-link-${idPropre}`).click();
@@ -846,7 +847,7 @@ test('code TVA (80-1c) : proposition du code des loyers exclus et son aide ; loy
 		expect(off.ok(), `désactivation : ${off.status()} ${await off.text()}`).toBeTruthy();
 
 		// La marque dans la liste ; sur la fiche, l'avis, et plus de loyer TVA comprise.
-		await page.getByTestId('nav-link-leases').click();
+		await ouvrirLesBaux(page);
 		await expect(page.getByTestId(`lease-vat-issue-${idPropre}`)).toHaveText('Code TVA à revoir');
 		await page.getByTestId(`lease-link-${idPropre}`).click();
 		await expect(page.getByTestId('lease-vat-code-issue')).toContainText('est désactivé');
@@ -874,7 +875,7 @@ test('code TVA (80-1c) : proposition du code des loyers exclus et son aide ; loy
 		const change = await (await ctx.get(`/api/v1/leases/${idPropre}`)).json();
 		expect(change.vatCodeId).toBe(exclu.id);
 		expect(change.vatCodeIssue).toBeNull();
-		await page.getByTestId('nav-link-leases').click();
+		await ouvrirLesBaux(page);
 		await expect(page.getByTestId(`lease-link-${idPropre}`)).toBeVisible();
 		await expect(page.getByTestId(`lease-vat-issue-${idPropre}`)).toHaveCount(0);
 
