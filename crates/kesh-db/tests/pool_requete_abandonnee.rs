@@ -330,8 +330,11 @@ async fn temoin_sans_crochet_le_begin_abandonne_reste_ouvert(pool: MySqlPool) {
 /// `return_to_pool`).
 #[sqlx::test(migrations = "./test-schema")]
 async fn temoin_sans_crochet_sqlx_remplace_la_connexion(pool: MySqlPool) {
+    // Au calme, sqlx rouvre la connexion en moins d'une seconde ; sous charge de la
+    // machine, deux secondes n'y suffisaient pas (deux rouges au gate). La borne ne
+    // prouve rien de plus courte : le témoin dit seulement que le pool ressert.
     let (abandonnee, reprise) =
-        abandon_pendant_la_preparation(&pool, false, Duration::from_secs(2)).await;
+        abandon_pendant_la_preparation(&pool, false, Duration::from_secs(15)).await;
     assert_ne!(
         reprise.expect("sans crochet, le pool sert de nouveau"),
         abandonnee,
