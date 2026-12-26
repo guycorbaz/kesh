@@ -98,10 +98,10 @@ Aucun test de la page ne fige l'ancien comportement sur une erreur d'envoi, seul
 
 - **fr-CH** : `Kesh n’a pas répondu : un rappel a peut-être été envoyé pour { $invoices }. Attendez deux minutes, puis cliquez sur « Relire ». Une facture qui a quitté la liste, ou dont le dernier rappel date d’aujourd’hui, a reçu son rappel. Sinon, il a pu partir quand même : demandez au destinataire avant de renvoyer.`
 - **de-CH** : `Kesh hat nicht geantwortet: Möglicherweise wurde für { $invoices } eine Mahnung versandt. Warten Sie zwei Minuten und klicken Sie dann auf «Neu lesen». Ist eine Rechnung nicht mehr in der Liste oder trägt ihre letzte Mahnung das heutige Datum, wurde die Mahnung versandt. Andernfalls kann sie trotzdem versandt worden sein: Fragen Sie beim Empfänger nach, bevor Sie erneut senden.`
-- **it-CH** : `Kesh non ha risposto: un sollecito potrebbe essere stato inviato per { $invoices }. Attenda due minuti, poi faccia clic su «Rileggere». Se una fattura non è più nell’elenco, o se il suo ultimo sollecito porta la data di oggi, il sollecito è stato inviato. Altrimenti potrebbe essere partito comunque: chieda al destinatario prima di inviare di nuovo.`
+- **it-CH** : `Kesh non ha risposto: un sollecito potrebbe essere stato inviato per { $invoices }. Attendere due minuti, poi fare clic su «Rileggere». Se una fattura non è più nell’elenco, o se il suo ultimo sollecito porta la data di oggi, il sollecito è stato inviato. Altrimenti potrebbe essere partito comunque: chiedere al destinatario prima di inviare di nuovo.`
 - **en-CH** : `Kesh did not answer: a reminder may have been sent for { $invoices }. Wait two minutes, then click “Read again”. If an invoice has left the list, or its last reminder is dated today, its reminder was sent. Otherwise it may still have been sent: ask the recipient before sending again.`
 
-Le nom du bouton suit, dans chaque langue, la clé `invoice-settle-unknown-reread`. L'italien se relit contre le registre du catalogue (il mêle « tu » et formes impersonnelles).
+Le nom du bouton suit, dans chaque langue, la clé `invoice-settle-unknown-reread`. L'italien emploie l'infinitif, comme la clé voisine `invoice-settle-unknown-outcome` (aligné sur le catalogue à la remédiation de la P1).
 
 ## Tâches
 
@@ -217,7 +217,7 @@ Non traités ici. Issues ouvertes par l'orchestrateur le 2026-12-26.
 
 **Écarts à la fiche.**
 
-1. **Italien** : infinitifs (« Attendere », « fare clic », « chiedere ») au lieu de la forme « Lei » du texte proposé, comme la clé voisine `invoice-settle-unknown-outcome` (« Verificare … »). La fiche demandait cette relecture.
+1. **Italien** : infinitifs (« Attendere », « fare clic », « chiedere ») au lieu de la forme « Lei » du texte d'abord proposé, comme la clé voisine `invoice-settle-unknown-outcome` (« Verificare … »). La fiche demandait cette relecture.
 2. **M12 survit : mutation équivalente.** Sans `if (!res)`, lire `res.accepted` sur une réponse vide lève une exception, qui n'est pas une `ApiError` et prend la même branche : même avis, une seule relecture. La ligne reste, pour ne pas dépendre d'un accident. Le test de la réponse vide rougit bien sans la story, et par M11 sur son propre site.
 3. **M11 jouée aux deux sites** où la sélection se vide (échec, réponse vide).
 4. **Recette 4, « fenêtre étroite »** : la mise en page de Kesh garde une largeur minimale ; à 420 px, l'écran défile et l'avis ne se resserre pas.
@@ -228,10 +228,11 @@ Non traités ici. Issues ouvertes par l'orchestrateur le 2026-12-26.
 
 **Ce qui n'a pas tourné.** Ni le gate complet, ni l'E2E complet. Les PDF des manuels ne sont pas régénérés dans la branche.
 
-**À relever à la revue.** Dans l'avis d'un lot, un numéro de facture peut se couper à son trait d'union en fin de ligne.
+**À relever à la revue.** Dans l'avis d'un lot, un numéro de facture peut se couper à son trait d'union en fin de ligne. (Corrigé à la remédiation de la P1, L1.)
 
 **Captures** (hors du dépôt, `kesh-gate-logs/s118-1/`, page `avant-apres.html`) : avant (envoi seul, lot), avis après un envoi seul, après un lot, avec l'erreur de chargement, en allemand.
 
 **Fichiers.** `frontend/src/routes/(app)/invoices/reminders/+page.svelte`, `reminders-outcome-unknown-page.test.ts` (neuf), `frontend/src/lib/shared/utils/unknown-outcome.ts` (commentaire), `frontend/src/lib/components/ui/notice-inventory.test.ts`, `frontend/src/lib/shared/i18n-keys.test.ts` (`sitesTotal` 5838 → 5840), `frontend/tests/e2e/reminders.spec.ts`, les quatre `messages.ftl`, `docs/manual/fr/chapitres/utilisateur/facturation.tex` (R1844 à R1846 précisées, R1985 à R1987 neuves).
 
 - **2026-12-26 — Développement terminé, `review`** (Opus 5.6). Gate ciblé vert ; gate complet et E2E complet à lancer.
+- **2026-12-26 — Revue de code P1 (Fable 5.2, complète, contexte frais, sur `7e779ddc1`, avec la 118-2) : 0/0/0/5, remédiée en un lot, commité sur la branche de la 118-2** (Opus 5.6). L1 : chaque numéro de l'avis est insécable par `whitespace-nowrap`, sans changer un caractère, donc sa copie reste juste. L3 : 401 `UNAUTHENTICATED` et 500 ordinaire joués parmi les refus certains, seul et en lot. L5 : texte italien de la fiche aligné. L2 laissé : la condition `!isApiError(err) || isUnknownOutcome(err)` est écrite dans trois modules ; la réunir toucherait les envois MCP et la sauvegarde automatique, hors de la story. L4 noté, rien à faire : l'avis n'est vu qu'à 1280 px, largeur minimale de Kesh. Aucun finding réfuté. Passe ciblée à lancer.

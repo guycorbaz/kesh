@@ -200,6 +200,12 @@
 		await load();
 	}
 
+	/**
+	 * Tient la place des numéros dans la phrase de l'avis : la page les insère elle-même, chacun
+	 * insécable (il porte un trait d'union). Remplacer le trait d'union fausserait la copie du numéro.
+	 */
+	const INVOICES_SLOT = '\u0000';
+
 	/** Un geste réussi pour ces factures les retire de l'avis ; vidé, il disparaît. */
 	function clearUnknownOutcome(invoiceIds: number[]) {
 		const next = new Map(unknownInvoices);
@@ -438,13 +444,14 @@
 		{#if unknownInvoices.size > 0}
 			<!-- 118-1 (#2270) : hors de la chaîne « chargement / erreur / liste », pour rester visible
 			     pendant la relecture et après son échec. -->
+			{@const [before, after = ''] = i18nMsg(
+				'reminders-outcome-unknown',
+				'Kesh n’a pas répondu : un rappel a peut-être été envoyé pour { $invoices }. Attendez deux minutes, puis cliquez sur « Relire ». Une facture qui a quitté la liste, ou dont le dernier rappel date d’aujourd’hui, a reçu son rappel. Sinon, il a pu partir quand même : demandez au destinataire avant de renvoyer.',
+				{ invoices: INVOICES_SLOT },
+			).split(INVOICES_SLOT)}
 			<div class="mb-4">
 				<Notice tone="erreur" data-testid="reminders-outcome-unknown">
-					{i18nMsg(
-						'reminders-outcome-unknown',
-						'Kesh n’a pas répondu : un rappel a peut-être été envoyé pour { $invoices }. Attendez deux minutes, puis cliquez sur « Relire ». Une facture qui a quitté la liste, ou dont le dernier rappel date d’aujourd’hui, a reçu son rappel. Sinon, il a pu partir quand même : demandez au destinataire avant de renvoyer.',
-						{ invoices: [...unknownInvoices.values()].join(', ') },
-					)}
+					{before}{#each [...unknownInvoices] as [id, number], i (id)}{i > 0 ? ', ' : ''}<span class="whitespace-nowrap">{number}</span>{/each}{after}
 					{#snippet action()}
 						<Button
 							variant="outline"

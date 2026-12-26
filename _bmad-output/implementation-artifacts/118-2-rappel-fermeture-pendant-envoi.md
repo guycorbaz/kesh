@@ -73,7 +73,7 @@ Le clic extérieur se prouve en Playwright : la bibliothèque le lit par des év
 
 `docs/manual/fr/chapitres/utilisateur/facturation.tex`, § *Rappeler les débiteurs* (`sec:relances-user`), « Règles et limites », **à la suite de la puce R344** (`:1166`, le double clic), même puce, avec le premier marqueur `R` libre :
 
-> Pendant l'envoi d'un rappel ou l'enregistrement d'un rappel manuel, la fenêtre ne se ferme pas~: elle attend la réponse, pour vous montrer un refus.
+> Pendant l'envoi d'un rappel ou l'enregistrement d'un rappel manuel, la fenêtre ne se ferme pas~: elle attend la réponse, pour vous montrer un refus. Si elle attend encore après deux minutes, rechargez la page et vérifiez la liste avant de renvoyer.
 
 Contrôle : PDF aplati, « la fenêtre ne se ferme pas ».
 
@@ -98,7 +98,7 @@ Hors du dépôt (`kesh-gate-logs/e118/118-2/`), thème clair, base de démonstra
 Deux fenêtres de la fiche d'une facture ont la même garde sans effet (`invoices/[id]/+page.svelte:2486, 2501`). Elles sont hors de la story : choix de l'orchestrateur du 2026-12-26, non une décision du Project Lead.
 
 - **Envoi par e-mail** (`SendEmailDialog`) : [#2271](https://github.com/guycorbaz/kesh/issues/2271), qui couvre la réponse perdue et la fermeture pendant l'envoi.
-- **Suspension des rappels** (`DunningPauseDialog`) : **l'échec n'est pas caché**. `handleToggleError` l'annonce toujours par un toast, fenêtre ouverte ou fermée (`:1090-1123`). Reste un effet moindre : après un échec qui laisse la fenêtre ouverte (réseau, délai, 500), `pauseOpen` est resté vrai ; *Suspendre les rappels* n'ouvre plus rien jusqu'au rechargement, et le motif saisi est perdu. Aucune issue à ce jour.
+- **Suspension des rappels** (`DunningPauseDialog`) : **l'échec n'est pas caché**. `handleToggleError` l'annonce toujours par un toast, fenêtre ouverte ou fermée (`:1090-1123`). Reste un effet moindre : après un échec qui laisse la fenêtre ouverte (réseau, délai, 500), `pauseOpen` est resté vrai ; *Suspendre les rappels* n'ouvre plus rien jusqu'au rechargement, et le motif saisi est perdu. Suivi par [#2276](https://github.com/guycorbaz/kesh/issues/2276).
 
 Aucune question ouverte.
 
@@ -134,3 +134,11 @@ Aucune question ouverte.
 **Fichiers.** `frontend/src/lib/features/reminders/ReminderSendDialog.svelte`, `ManualReminderDialog.svelte`, `frontend/src/routes/(app)/invoices/reminders/+page.svelte` (commentaires), `reminders-close-while-sending-page.test.ts` (neuf), `frontend/tests/e2e/reminders.spec.ts`, `docs/manual/fr/chapitres/utilisateur/facturation.tex`. Catalogues et `sitesTotal` inchangés (AC5).
 
 - **2026-12-26 — Développement terminé, `review`** (Opus 5.6). Gate ciblé vert ; gate complet et E2E complet à lancer.
+- **2026-12-26 — Revue de code P1 (Fable 5.2, complète, contexte frais, sur `7e779ddc1`) : 0/0/0/4, et deux défauts d'affichage anciens (V1, V2) ; remédiés en un lot** (Opus 5.6).
+  - L6 : `role="alert"` sur les deux blocs d'erreur de saisie, avec test (rouge avant le correctif).
+  - L7 : **prémisse infirmée au navigateur**. Tab, huit fois dans chaque sens pendant l'envoi, n'atteint jamais la page derrière la fenêtre, déjà avant ce lot ; aucun remède, une assertion Playwright le fige.
+  - L8 : lu au code, le client abandonne un envoi après 90 s (`EMAIL_SEND_TIMEOUT_MS` : la fenêtre se ferme, l'avis de la 118-1 paraît) et un rappel manuel après 30 s (message dans la fenêtre). L'attente sans fin n'arrive que si le renouvellement de session (`doRefresh`, sans délai) ou la lecture du corps se bloque. R1988 dit donc quoi faire « après deux minutes ».
+  - V1 : la fenêtre d'envoi est bornée à la hauteur de l'écran ; seuls ses champs défilent, le titre, la croix, le message et les boutons restent visibles. Assertion Playwright à 1280 × 720, rouge sur le build d'avant le lot.
+  - V2 : le titre des deux fenêtres laisse sa place à la croix, et le numéro n'y est pas coupé. Contrôlé sur capture, sans test.
+  - L9 noté, rien à faire. Passe ciblée à lancer.
+  - Contrôles du lot : Vitest ciblé (1326 tests), `npm run check`, `lint-i18n-ownership`, `npm run build`, `textes_coherents` (81/81), `reminders.spec.ts` (12/12), manuel utilisateur compilé hors du dépôt. Ni gate complet, ni E2E complet.

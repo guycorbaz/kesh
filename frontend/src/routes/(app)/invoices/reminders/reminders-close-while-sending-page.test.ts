@@ -68,6 +68,8 @@ interface Fenetre {
 	/** Le champ où l'on tape, et ce qu'on y tape : doit survivre au refus. */
 	champ: () => HTMLTextAreaElement;
 	refus: { code: string; message: string; status: number };
+	/** Une saisie que la fenêtre refuse elle-même, et ce qu'elle en dit. */
+	invalide: { champ: () => HTMLInputElement; message: string };
 }
 const fenetres: Fenetre[] = [
 	{
@@ -82,6 +84,10 @@ const fenetres: Fenetre[] = [
 			message: 'Les montants ont changé depuis l’aperçu.',
 			status: 409,
 		},
+		invalide: {
+			champ: () => document.querySelector('input[id$="-subject"]') as HTMLInputElement,
+			message: "L'objet et le corps ne peuvent pas être vides.",
+		},
 	},
 	{
 		nom: 'rappel manuel',
@@ -94,6 +100,10 @@ const fenetres: Fenetre[] = [
 			code: 'REMINDER_SENT_BEFORE_LAST',
 			message: 'Un rappel de niveau 2 a déjà été enregistré le 20.11.2026.',
 			status: 422,
+		},
+		invalide: {
+			champ: () => document.querySelector('input[id$="-date"]') as HTMLInputElement,
+			message: "Date d'envoi obligatoire",
 		},
 	},
 ];
@@ -197,5 +207,14 @@ describe.each(fenetres)('rappels — fenêtre « $nom » pendant l’opération 
 		const bloc = tid(f.erreur);
 		expect(bloc?.getAttribute('role')).toBe('alert');
 		expect(bloc?.textContent).toContain(f.refus.message);
+	});
+
+	it('une saisie invalide est annoncée aussi (revue P1, L6)', async () => {
+		render(Page);
+		await ouvrir(f);
+		await fireEvent.input(f.invalide.champ(), { target: { value: '' } });
+		await waitFor(() => expect(document.body.textContent).toContain(f.invalide.message));
+		const annonces = [...document.querySelectorAll('[role="alert"]')].map((e) => e.textContent?.trim());
+		expect(annonces).toContain(f.invalide.message);
 	});
 });

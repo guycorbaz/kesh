@@ -164,6 +164,9 @@ describe('rappels — envoi seul, issue inconnue (118-1, #2270)', () => {
 	it.each([
 		['REMINDER_AMOUNTS_CHANGED', 409],
 		['SMTP_SEND_FAILED', 500],
+		['INTERNAL_ERROR', 500],
+		// Session expirée : le 401 est rendu avant tout envoi.
+		['UNAUTHENTICATED', 401],
 		['SERVICE_UNAVAILABLE', 503],
 	])('refus certain : la fenêtre reste, le texte retouché aussi (%s, M8)', async (code, status) => {
 		await prete();
@@ -211,7 +214,13 @@ describe('rappels — envoi par lot, issue inconnue (118-1, #2270)', () => {
 			await envoyerLot(0, 2);
 			await waitFor(() => expect(avis()).not.toBeNull());
 			await repos();
-			expect(avis()!.textContent).toContain(`${F5}, #7`);
+			expect(avis()!.textContent).toContain(`pour ${F5}, #7. Attendez`);
+			// Un numéro ne se coupe pas à son trait d'union (revue P1, L1), et se copie tel quel.
+			expect(
+				[...avis()!.querySelectorAll('.whitespace-nowrap')]
+					.filter((e) => e.tagName === 'SPAN')
+					.map((e) => e.textContent),
+			).toEqual([F5, '#7']);
 			expect(avis()!.textContent).not.toContain(F6);
 			expect(selection()).toContain('0 sélectionnée(s)');
 			expect(api.listReminders).toHaveBeenCalledTimes(2);
@@ -226,6 +235,8 @@ describe('rappels — envoi par lot, issue inconnue (118-1, #2270)', () => {
 		['SMTP_NOT_CONFIGURED', 412],
 		['BATCH_TOO_LARGE', 422],
 		['RATE_LIMITED', 429],
+		['INTERNAL_ERROR', 500],
+		['UNAUTHENTICATED', 401],
 		['SERVICE_UNAVAILABLE', 503],
 	])('lot : un refus certain garde la sélection (%s, M13)', async (code, status) => {
 		await prete();

@@ -363,8 +363,32 @@ test.describe('Page Rappels (Story 21-6b)', () => {
 		await page.waitForTimeout(500);
 		await expect(confirm).toBeVisible();
 
+		// Tab, dans les deux sens, n'atteint jamais la page derrière la fenêtre : Entrée y suivrait un
+		// lien en plein envoi. Le focus va à la fenêtre, ou à rien (`body`).
+		const ailleurs = () =>
+			page.evaluate(() => {
+				const a = document.activeElement;
+				return a && a !== document.body && !a.closest('[data-slot="dialog-content"]')
+					? a.outerHTML.slice(0, 120)
+					: null;
+			});
+		for (const touche of [...Array(8).fill('Tab'), ...Array(8).fill('Shift+Tab')]) {
+			await page.keyboard.press(touche);
+			expect(await ailleurs(), `focus après ${touche}`).toBeNull();
+		}
+
 		refuser();
 		await expect(page.getByTestId('reminder-send-error')).toContainText('Refus simulé des montants');
+		// La fenêtre tient dans l'écran (1280 × 720), message compris.
+		const dialogue = page.getByRole('dialog');
+		for (const element of [
+			dialogue.locator('[data-slot="dialog-title"]'),
+			dialogue.locator('[data-slot="dialog-close"]'),
+			page.getByTestId('reminder-send-error'),
+			dialogue.locator('[data-slot="dialog-footer"] button').first(),
+			confirm,
+		])
+			await expect(element).toBeInViewport({ ratio: 1 });
 
 		// Après le refus, le clic au dehors ferme de nouveau, et la ligne rouvre sans le message.
 		await expect(confirm).toBeEnabled();

@@ -195,17 +195,22 @@
 <Dialog.Root {open} {onOpenChange}>
 	<!-- 118-2 (#2155) : pendant l'opération, ni Échap, ni un clic au dehors, ni la croix ne ferment :
 	     un refus certain se lit dans cette fenêtre. `onOpenChange` ne peut pas la retenir. -->
+	<!-- Bornée à la hauteur de l'écran : seuls les champs défilent, le titre, les messages et les
+	     boutons restent visibles. -->
 	<Dialog.Content
+		class="flex max-h-[calc(100dvh-2rem)] flex-col"
 		escapeKeydownBehavior={submitting ? 'ignore' : 'close'}
 		interactOutsideBehavior={submitting ? 'ignore' : 'close'}
 		showCloseButton={!submitting}
 	>
 		<Dialog.Header>
-			<Dialog.Title>
-				{i18nMsg('reminders-send-title', 'Envoyer un rappel')} — {invoiceLabel}
+			<!-- `pr-8` : la croix occupe ce coin ; le numéro, lui, ne se coupe pas à son trait d'union. -->
+			<Dialog.Title class="pr-8">
+				{i18nMsg('reminders-send-title', 'Envoyer un rappel')} — <span class="whitespace-nowrap">{invoiceLabel}</span>
 			</Dialog.Title>
 		</Dialog.Header>
-		<div class="mt-2 space-y-3">
+		<!-- `-mx-1 px-1` : le défilement ne rogne pas l'anneau de focus des champs. -->
+		<div class="-mx-1 mt-2 min-h-0 space-y-3 overflow-y-auto px-1 pb-1">
 			<div>
 				<label class="mb-1 block text-xs text-text-muted" for="{uid}-level">
 					{i18nMsg('reminders-send-level-label', 'Niveau de rappel')}
@@ -326,7 +331,10 @@
 			</div>
 		{/if}
 		{#if clientError}
-			<div class="rounded-md border border-destructive bg-destructive/10 px-3 py-2 text-sm text-destructive">
+			<div
+				class="rounded-md border border-destructive bg-destructive/10 px-3 py-2 text-sm text-destructive"
+				role="alert"
+			>
 				{clientError}
 			</div>
 		{:else if errorMsg}
