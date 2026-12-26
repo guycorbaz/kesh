@@ -3532,34 +3532,36 @@ async fn export_global_chaque_colonne_decimal_a_l_echelle_du_schema(pool: MySqlP
         v4,
         v4
     );
-    // Story 80-1a — leases / lease_rents : garantie et taux de référence à deux
-    // décimales, loyer à deux (`chk_leases_deposit` : garantie cochée pour
-    // porter un montant). Story 80-1c : plus de taux de TVA, un code facultatif.
-    let lease_id = ins!(
-        "INSERT INTO leases (company_id, contact_id, object_label, start_date, reference_rate, \
-         deposit_held, deposit_amount, rent_account_id) \
-         VALUES (?, ?, 'Appartement', '2026-04-01', ?, TRUE, ?, ?) RETURNING id",
-        cid,
-        contact_id,
-        v2,
-        v2,
-        fictif + 13
-    );
-    ins!(
-        "INSERT INTO lease_rents (lease_id, valid_from, rent_amount) \
-         VALUES (?, '2026-04-01', ?) RETURNING id",
-        lease_id,
-        v2
-    );
     // Story 80-4a — la surface et le volume d'un objet, à deux décimales.
     let building_id = ins!(
         "INSERT INTO buildings (company_id, name) VALUES (?, 'Lac 4') RETURNING id",
         cid
     );
-    ins!(
+    let unit_id = ins!(
         "INSERT INTO building_units (building_id, label, floor_area, volume) \
          VALUES (?, 'Rez', ?, ?) RETURNING id",
         building_id,
+        v2,
+        v2
+    );
+    // Story 80-1a — leases / lease_amounts : garantie et taux de référence à deux
+    // décimales, loyer et charges à deux (`chk_leases_deposit` : garantie cochée pour
+    // porter un montant). Story 80-1c : plus de taux de TVA, un code facultatif.
+    let lease_id = ins!(
+        "INSERT INTO leases (company_id, contact_id, unit_id, start_date, reference_rate, \
+         deposit_held, deposit_amount, rent_account_id) \
+         VALUES (?, ?, ?, '2026-04-01', ?, TRUE, ?, ?) RETURNING id",
+        cid,
+        contact_id,
+        unit_id,
+        v2,
+        v2,
+        fictif + 13
+    );
+    ins!(
+        "INSERT INTO lease_amounts (lease_id, valid_from, rent_amount, charges_regime, charges_amount) \
+         VALUES (?, '2026-04-01', ?, 'flat', ?) RETURNING id",
+        lease_id,
         v2,
         v2
     );
@@ -3604,12 +3606,13 @@ async fn export_global_chaque_colonne_decimal_a_l_echelle_du_schema(pool: MySqlP
         // Story 101-9a : + `company_invoice_settings.difference_rounding_threshold`
         // (DECIMAL(19,4)) : 49, à 4 : 33 (reprise de main v0.27.0 dans l'Epic 85).
         // Story 80-1a : + `leases.deposit_amount`, `.reference_rate`, `.vat_rate`,
-        // `lease_rents.rent_amount`, toutes à deux décimales (reprise de main
+        // `lease_amounts.rent_amount`, toutes à deux décimales (reprise de main
         // v0.29.0 dans l'Epic 80 : 53 = 49 + 4, à 2 : 13 + 4).
         // Story 80-1c : − `leases.vat_rate` (un code TVA, entier, le remplace) :
         // 52, à 2 : 16.
         // Story 80-4a : + `building_units.floor_area` et `.volume` : 54, à 2 : 18.
-        (54, 33, 18, 3),
+        // Story 80-4b : + `lease_amounts.charges_amount` : 55, à 2 : 19.
+        (55, 33, 19, 3),
         "colonnes DECIMAL exportées (total, à 4, à 2, à 10) : {colonnes:?}"
     );
 
@@ -3691,7 +3694,8 @@ async fn export_global_chaque_colonne_decimal_a_l_echelle_du_schema(pool: MySqlP
     // Story 80-1a : quatre de plus (les baux).
     // Story 80-1c : une de moins (`leases.vat_rate`).
     // Story 80-4a : deux de plus (`building_units.floor_area`, `.volume`).
-    assert_eq!(verifiees, 54);
+    // Story 80-4b : une de plus (`lease_amounts.charges_amount`).
+    assert_eq!(verifiees, 55);
 }
 
 // ============================================================
@@ -4283,7 +4287,7 @@ fn la_garde_des_lectures_voit_chaque_manquement_injecte() {
     assert!(controle_lectures_de_l_export(&texte).is_err(), "délégant");
 }
 
-/// Story 80-1a (AC-6) — `leases.csv` et `lease_rents.csv` sont dans l'export,
+/// Story 80-1a (AC-6) — `leases.csv` et `lease_amounts.csv` sont dans l'export,
 /// avec leur en-tête, et ne portent que les baux de la société exportée,
 /// l'historique compris (scopé par jointure sur `leases`, mutation M16).
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
@@ -4308,8 +4312,23 @@ async fn export_global_baux_et_loyers_scopes_par_societe(pool: MySqlPool) {
         .await
         .unwrap()
         .last_insert_id() as i64;
+        let immeuble: i64 =
+            sqlx::query("INSERT INTO buildings (company_id, name) VALUES (?, 'Lac 4')")
+                .bind(company_id)
+                .execute(pool)
+                .await
+                .unwrap()
+                .last_insert_id() as i64;
+        let objet: i64 =
+            sqlx::query("INSERT INTO building_units (building_id, label) VALUES (?, ?)")
+                .bind(immeuble)
+                .bind(objet)
+                .execute(pool)
+                .await
+                .unwrap()
+                .last_insert_id() as i64;
         let id: i64 = sqlx::query(
-            "INSERT INTO leases (company_id, contact_id, object_label, start_date, rent_account_id) \
+            "INSERT INTO leases (company_id, contact_id, unit_id, start_date, rent_account_id) \
              VALUES (?, ?, ?, '2026-04-01', ?)",
         )
         .bind(company_id)
@@ -4324,7 +4343,7 @@ async fn export_global_baux_et_loyers_scopes_par_societe(pool: MySqlPool) {
         for (date, montant) in [("2026-04-01", "1500.00"), ("2027-04-01", "1550.00")] {
             lignes.push(
                 sqlx::query(
-                    "INSERT INTO lease_rents (lease_id, valid_from, rent_amount) VALUES (?, ?, ?)",
+                    "INSERT INTO lease_amounts (lease_id, valid_from, rent_amount) VALUES (?, ?, ?)",
                 )
                 .bind(id)
                 .bind(date)
@@ -4343,7 +4362,16 @@ async fn export_global_baux_et_loyers_scopes_par_societe(pool: MySqlPool) {
     let entries = telecharger_export(pool.clone(), &a).await;
     let (h, rows) = lire_csv(&entries, "leases.csv");
     assert_eq!(h.first().map(String::as_str), Some("id"));
-    assert!(h.iter().any(|c| c == "object_label") && h.iter().any(|c| c == "rent_account_id"));
+    // Story 80-4b : l'objet par sa clé, la périodicité et l'ordre permanent.
+    for (colonne, valeur) in [
+        ("billing_months", "1"),
+        ("billing_anchor_month", "1"),
+        ("standing_order", "false"),
+    ] {
+        let i = h.iter().position(|c| c == colonne).expect(colonne);
+        assert_eq!(rows[0][i], valeur, "{colonne}");
+    }
+    assert!(h.iter().any(|c| c == "unit_id") && !h.iter().any(|c| c == "object_label"));
     // Story 80-1c (AC-10) : `vat_code_id` à la place de `vat_rate`, vide sans code.
     let col = h.iter().position(|c| c == "vat_code_id").expect("{h:?}");
     assert_eq!(h[col - 1], "rent_account_id", "à la place de vat_rate");
@@ -4353,16 +4381,25 @@ async fn export_global_baux_et_loyers_scopes_par_societe(pool: MySqlPool) {
     assert_eq!(ids, [bail_a.to_string().as_str()], "seul le bail de A");
     assert!(!ids.contains(&bail_b.to_string().as_str()));
 
-    let (h, rows) = lire_csv(&entries, "lease_rents.csv");
+    let (h, rows) = lire_csv(&entries, "lease_amounts.csv");
     assert_eq!(
         h,
-        ["id", "lease_id", "valid_from", "rent_amount", "created_at"]
+        [
+            "id",
+            "lease_id",
+            "valid_from",
+            "rent_amount",
+            "charges_regime",
+            "charges_amount",
+            "created_at"
+        ]
     );
     let mut ids: Vec<i64> = rows.iter().map(|r| r[0].parse().unwrap()).collect();
     ids.sort();
     assert_eq!(ids, lignes_a, "seules les lignes du bail de A");
     assert!(rows.iter().all(|r| r[1] == bail_a.to_string()));
     assert!(rows.iter().any(|r| r[3] == "1500.00"));
+    assert!(rows.iter().all(|r| r[4] == "included" && r[5].is_empty()));
 }
 
 /// Story 80-4a (AC-15) — `buildings.csv` et `building_units.csv` portent toutes

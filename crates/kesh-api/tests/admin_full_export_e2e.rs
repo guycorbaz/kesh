@@ -353,7 +353,7 @@ async fn full_export_structure_manifest_and_integrity(pool: MySqlPool) {
          Story tva1-1a : +vat_codes, +vat_code_equivalences ; Story tva1-3 : \
          +vat_registrations, +vat_years ; Story 84-1 : +vat_returns, \
          +vat_return_lines, +vat_return_documents ; Story tva4b-1 : \
-         +vat_return_settlement_cancellations ; Story 80-1a : +leases, +lease_rents ; \
+         +vat_return_settlement_cancellations ; Story 80-1a : +leases, +lease_amounts ; \
          Story 80-4a : +buildings, +building_units) : {names:?}"
     );
 

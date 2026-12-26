@@ -2139,7 +2139,7 @@ const EMPTY_BEFORE_RESET: &[&str] = &[
     "invoice_reminders",
     "invoice_settlements",
     // Story 80-1a — ni le seed ni `populate` ne créent de bail.
-    "lease_rents",
+    "lease_amounts",
     "leases",
     "payment_batch_items",
     "payment_batches",

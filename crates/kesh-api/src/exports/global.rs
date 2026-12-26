@@ -68,7 +68,7 @@ use crate::exports::csv_tables::{
 // Story tva4b-1 — l'historique des comptabilisations annulées.
 use crate::exports::csv_tables::serialize_vat_return_settlement_cancellations_csv;
 use crate::exports::csv_tables::{serialize_building_units_csv, serialize_buildings_csv};
-use crate::exports::csv_tables::{serialize_lease_rents_csv, serialize_leases_csv};
+use crate::exports::csv_tables::{serialize_lease_amounts_csv, serialize_leases_csv};
 use crate::exports::metadata::{TableMeta, build_metadata_json, sha256_hex};
 
 use kesh_db::entities::audit_log::AuditLogEntry;
@@ -208,7 +208,7 @@ pub const TABLES_EXPORTEES: &[&str] = &[
     "vat_return_settlement_cancellations",
     // Story 80-1a : les fiches de bail et l'historique daté de leur loyer.
     "leases",
-    "lease_rents",
+    "lease_amounts",
     // Story 80-4a : les immeubles et leurs objets, loués ou non.
     "buildings",
     "building_units",
@@ -232,7 +232,7 @@ pub const TABLES_EXPORTEES: &[&str] = &[
 /// Story tva1-3 : + `vat_registrations`, `vat_years`, exportées aussi ;
 /// Story 84-1 : + `vat_returns`, `vat_return_lines`, `vat_return_documents`,
 /// exportées aussi ; Story tva4b-1 : + `vat_return_settlement_cancellations`,
-/// exportée aussi ; Story 80-1a : + `leases`, `lease_rents`, exportées aussi ;
+/// exportée aussi ; Story 80-1a : + `leases`, `lease_amounts`, exportées aussi ;
 /// Story 80-4a : + `buildings`, `building_units`, exportées aussi).
 pub const TABLES_HORS_EXPORT: &[(&str, &str)] = &[
     (
@@ -434,7 +434,7 @@ struct LignesLues {
     vat_return_documents_rows: Vec<VatReturnDocumentRecord>,
     vat_return_settlement_cancellations_rows: Vec<VatReturnSettlementCancellationRecord>,
     leases_rows: Vec<kesh_db::entities::lease::Lease>,
-    lease_rents_rows: Vec<kesh_db::entities::lease::LeaseRent>,
+    lease_amounts_rows: Vec<kesh_db::entities::lease::LeaseAmount>,
     buildings_rows: Vec<kesh_db::entities::building::Building>,
     building_units_rows: Vec<kesh_db::entities::building::BuildingUnit>,
 }
@@ -663,14 +663,14 @@ async fn build_global_export_in(
         )
     );
     // Story 80-1a — fiches de bail (archivées comprises) et historique des
-    // loyers, scopé par jointure sur `leases`.
+    // montants, scopé par jointure sur `leases`.
     let leases_rows = lire!(
         "leases.csv",
         kesh_db::repositories::leases::list_all_by_company(snap.conn(), company_id)
     );
-    let lease_rents_rows = lire!(
-        "lease_rents.csv",
-        kesh_db::repositories::leases::list_all_rents_by_company(snap.conn(), company_id)
+    let lease_amounts_rows = lire!(
+        "lease_amounts.csv",
+        kesh_db::repositories::leases::list_all_amounts_by_company(snap.conn(), company_id)
     );
     // Story 80-4a — immeubles et objets, archivés compris ; les objets, scopés
     // par jointure sur `buildings`.
@@ -724,7 +724,7 @@ async fn build_global_export_in(
         vat_return_documents_rows,
         vat_return_settlement_cancellations_rows,
         leases_rows,
-        lease_rents_rows,
+        lease_amounts_rows,
         buildings_rows,
         building_units_rows,
     })
@@ -779,7 +779,7 @@ fn assembler_le_zip(
         vat_return_documents_rows,
         vat_return_settlement_cancellations_rows,
         leases_rows,
-        lease_rents_rows,
+        lease_amounts_rows,
         buildings_rows,
         building_units_rows,
     } = lu;
@@ -965,9 +965,9 @@ fn assembler_le_zip(
     );
     push_csv!("leases.csv", leases_rows, serialize_leases_csv);
     push_csv!(
-        "lease_rents.csv",
-        lease_rents_rows,
-        serialize_lease_rents_csv
+        "lease_amounts.csv",
+        lease_amounts_rows,
+        serialize_lease_amounts_csv
     );
     push_csv!("buildings.csv", buildings_rows, serialize_buildings_csv);
     push_csv!(

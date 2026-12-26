@@ -1424,8 +1424,8 @@ pub fn serialize_vat_return_settlement_cancellations_csv<W: Write>(
 }
 
 /// Sérialise les fiches de bail (Story 80-1a, `leases`), archivées comprises :
-/// loyers et garantie à deux décimales (`DECIMAL(19,2)`), taux de référence à
-/// deux (`DECIMAL(4,2)`), taux de TVA à deux ; chaque cellule de **texte
+/// garantie à deux décimales (`DECIMAL(19,2)`), taux de référence à
+/// deux (`DECIMAL(4,2)`) ; chaque cellule de **texte
 /// libre** passe par [`txt`] (une cellule `=1+1` ne sort pas en formule).
 pub fn serialize_leases_csv<W: Write>(
     rows: &[kesh_db::entities::lease::Lease],
@@ -1438,8 +1438,7 @@ pub fn serialize_leases_csv<W: Write>(
         "id",
         "company_id",
         "contact_id",
-        "object_label",
-        "object_address",
+        "unit_id",
         "start_date",
         "fixed_term",
         "end_date",
@@ -1454,6 +1453,9 @@ pub fn serialize_leases_csv<W: Write>(
         "deposit_bank",
         "deposit_date",
         "remark",
+        "billing_months",
+        "billing_anchor_month",
+        "standing_order",
         "rent_account_id",
         "vat_code_id",
         "active",
@@ -1467,8 +1469,7 @@ pub fn serialize_leases_csv<W: Write>(
             l.id.to_string(),
             l.company_id.to_string(),
             l.contact_id.to_string(),
-            txt(l.object_label.clone()),
-            fmt_opt_str(&l.object_address),
+            l.unit_id.to_string(),
             fmt_date(l.start_date),
             fmt_bool(l.fixed_term),
             fmt_opt_date(l.end_date),
@@ -1483,6 +1484,9 @@ pub fn serialize_leases_csv<W: Write>(
             fmt_opt_str(&l.deposit_bank),
             fmt_opt_date(l.deposit_date),
             fmt_opt_str(&l.remark),
+            l.billing_months.to_string(),
+            l.billing_anchor_month.to_string(),
+            fmt_bool(l.standing_order),
             l.rent_account_id.to_string(),
             fmt_opt_i64(l.vat_code_id),
             fmt_bool(l.active),
@@ -1495,28 +1499,39 @@ pub fn serialize_leases_csv<W: Write>(
     csv.flush().map_err(|e| map_flush_err("leases", e))
 }
 
-/// Sérialise l'historique daté des loyers (Story 80-1a, `lease_rents`) : aucune
-/// cellule de texte ; loyer à deux décimales (`DECIMAL(19,2)`).
-pub fn serialize_lease_rents_csv<W: Write>(
-    rows: &[kesh_db::entities::lease::LeaseRent],
+/// Sérialise l'historique daté des montants (Story 80-4b, `lease_amounts`) :
+/// aucune cellule de texte libre ; loyer et charges à deux décimales
+/// (`DECIMAL(19,2)`).
+pub fn serialize_lease_amounts_csv<W: Write>(
+    rows: &[kesh_db::entities::lease::LeaseAmount],
     writer: W,
 ) -> Result<(), AppError> {
     let mut w = writer;
     write_csv_bom(&mut w)?;
     let mut csv = make_csv_writer(w);
-    csv.write_record(["id", "lease_id", "valid_from", "rent_amount", "created_at"])
-        .map_err(|e| map_csv_err("lease_rents", e))?;
+    csv.write_record([
+        "id",
+        "lease_id",
+        "valid_from",
+        "rent_amount",
+        "charges_regime",
+        "charges_amount",
+        "created_at",
+    ])
+    .map_err(|e| map_csv_err("lease_amounts", e))?;
     for r in rows {
         csv.write_record([
             r.id.to_string(),
             r.lease_id.to_string(),
             fmt_date(r.valid_from),
             fmt_decimal_scale(r.rent_amount, DEC_19_2),
+            r.charges_regime.clone(),
+            fmt_opt_decimal_scale(r.charges_amount, DEC_19_2),
             fmt_dt(r.created_at),
         ])
-        .map_err(|e| map_csv_err("lease_rents", e))?;
+        .map_err(|e| map_csv_err("lease_amounts", e))?;
     }
-    csv.flush().map_err(|e| map_flush_err("lease_rents", e))
+    csv.flush().map_err(|e| map_flush_err("lease_amounts", e))
 }
 
 /// Sérialise les immeubles (Story 80-4a, `buildings`), archivés compris ; nom et
@@ -3594,11 +3609,11 @@ mod tests {
         );
     }
 
-    /// Story 80-1a (AC-6) — le libellé de l'objet d'un bail, texte libre saisi
+    /// Story 80-1a (AC-6) — la remarque d'un bail, texte libre saisi
     /// par un comptable ou une clé d'écriture, ne sort pas en formule ; montants
     /// et taux de référence à deux décimales.
     #[test]
-    fn serialize_leases_csv_neutralise_le_libelle_de_l_objet() {
+    fn serialize_leases_csv_neutralise_la_remarque() {
         let dt = NaiveDate::from_ymd_opt(2026, 6, 1)
             .unwrap()
             .and_hms_opt(9, 0, 0)
@@ -3607,8 +3622,7 @@ mod tests {
             id: 1,
             company_id: 1,
             contact_id: 1,
-            object_label: "=1+1".into(),
-            object_address: None,
+            unit_id: 12,
             start_date: NaiveDate::from_ymd_opt(2026, 4, 1).unwrap(),
             fixed_term: false,
             end_date: None,
@@ -3622,7 +3636,10 @@ mod tests {
             deposit_amount: Some(Decimal::new(4500, 0)),
             deposit_bank: None,
             deposit_date: None,
-            remark: None,
+            remark: Some("=1+1".into()),
+            billing_months: 3,
+            billing_anchor_month: 2,
+            standing_order: true,
             rent_account_id: 1,
             vat_code_id: Some(7),
             active: true,
@@ -3635,11 +3652,17 @@ mod tests {
         let text = String::from_utf8(buf[3..].to_vec()).expect("utf8");
         let ligne = text.lines().nth(1).expect("une ligne");
         let cellules: Vec<&str> = ligne.split(';').collect();
-        assert_eq!(cellules[3], "'=1+1", "`object_label` neutralisé : {ligne}");
-        assert_eq!(cellules[11], "1.75", "taux de référence : {ligne}");
-        assert_eq!(cellules[20], "7", "code TVA, entier : {ligne}");
+        assert_eq!(cellules[17], "'=1+1", "`remark` neutralisée : {ligne}");
+        assert_eq!(cellules[3], "12", "objet : {ligne}");
         assert_eq!(
-            cellules[15], "4500.00",
+            cellules[18..21],
+            ["3", "2", "true"],
+            "périodicité : {ligne}"
+        );
+        assert_eq!(cellules[10], "1.75", "taux de référence : {ligne}");
+        assert_eq!(cellules[22], "7", "code TVA, entier : {ligne}");
+        assert_eq!(
+            cellules[14], "4500.00",
             "garantie à deux décimales : {ligne}"
         );
     }
@@ -3942,7 +3965,10 @@ mod tests {
                 entete(|w| serialize_vat_return_settlement_cancellations_csv(&[], w)),
             ),
             ("leases", entete(|w| serialize_leases_csv(&[], w))),
-            ("lease_rents", entete(|w| serialize_lease_rents_csv(&[], w))),
+            (
+                "lease_amounts",
+                entete(|w| serialize_lease_amounts_csv(&[], w)),
+            ),
             ("buildings", entete(|w| serialize_buildings_csv(&[], w))),
             (
                 "building_units",
