@@ -115,7 +115,7 @@ Les noms de codes, de routes et de clés sont des propositions de la fiche ; un 
 ### Règles et dépôt
 
 6. **AC-6 — Règles de saisie** (`kesh-core/src/buildings/`, pures) : nom et libellé, espaces de bord retirés, de 1 à 150
-   caractères ; adresse et description, 500 au plus, vides → `NULL` ; surface `> 0`, au plus 9 999 999.99, deux décimales
+   caractères, dont un visible au moins (`kesh_core::text::is_invisible`) ; adresse et description, 500 au plus, vides → `NULL` ; surface `> 0`, au plus 9 999 999.99, deux décimales
    au plus ; volume `> 0`, au plus 99 999 999.99, deux décimales au plus ; usage dans la liste. Refus :
    `BUILDING_FIELD_INVALID` et `BUILDING_UNIT_FIELD_INVALID`, `400`, `details { field }`. Les décimales se jugent sur la
    valeur (`"85.500"` vaut deux décimales), comme les loyers.
@@ -282,6 +282,11 @@ Mutations (appliquer, constater le rouge, restaurer, **toucher le fichier**) :
   corrigée n'a pas d'historique (le décompte des charges gèlera ses propres copies).
 - **Angles morts assumés** : aucune pagination ; aucun contrôle de vraisemblance entre surface et volume ; aucun contrôle
   de l'adresse, qui est un texte libre et ne sert pas à la QR-facture.
+- **Angles morts assumés, revue de code** : la collation `utf8mb4_unicode_ci` ignore les caractères invisibles et de
+  contrôle (« La⟨U+200B⟩c » égale « Lac ») et confond la plupart des émojis : deux noms qui ne diffèrent que par là se
+  refusent, sous un message qui ne parle que des majuscules et des accents ; un nom qui contient un caractère invisible ou
+  de contrôle **parmi des caractères visibles** (« Lac⟨saut de ligne⟩4 ») est admis ; une adresse ou une description faite
+  de seuls caractères invisibles aussi.
 - **Périmètre exclu** : `leases` et sa fiche (80-4b) ; les écrans (80-4c) ; les colonnes de charges de l'immeuble ; la
   répartition ; les données de démonstration.
 
@@ -345,6 +350,14 @@ Aucune question ouverte.
 - 2026-12-26 — **Développement** (Opus 5.6) : T0 à T8 faites, 14 mutations rouges sur 14, contrôles ciblés verts ; T9
   (gate complet, E2E) à l'orchestrateur. Interblocage signalé par la dernière relecture : réel, rejoué. Statut `review`.
 
+- 2026-12-26 — **Revue de code, passe 1** (complète, contexte frais, Fable 5.2 ; rapport hors dépôt,
+  `kesh-gate-logs/e80/revue-80-4a-p1.md`). Findings : CRITICAL 0, HIGH 0, MEDIUM 0, LOW 5 (L1 à L5). Aucun réfuté, tous
+  **remédiés en un lot** (Opus 5.6) : L1, nom de seuls caractères invisibles refusé ; L2, phrase au manuel et angle mort ;
+  L3, paramètre de requête illisible en `400 VALIDATION_ERROR` JSON sur les deux listes ; L4, un immeuble et un objet dans
+  la population du test de remise à zéro ; L5, trois règles au manuel. Dans le même lot, hors findings : « supprimer » et
+  non « effacer » dans les textes français visibles (charte, VO2). Migration inchangée. Reste une passe ciblée sur ce
+  commit.
+
 ## Dev Agent Record
 
 ### Agent Model Used
@@ -404,6 +417,35 @@ M2 et M7 remplacent le filtre par une condition toujours vraie, le paramètre re
 - Manuels utilisateur et administrateur compilés par `xelatex` sur une copie hors dépôt : aucune erreur ; aucun PDF commité.
 - **Pas passés** : gate complet (base remise à zéro), `npm run build`, E2E Playwright, capture de la phrase de l'export.
   Ils reviennent à l'orchestrateur (T9).
+
+**Remédiation de la revue, passe 1 (2026-12-26, branche à `2649dce41`).** Prémisses relues au code :
+
+- L1 : `required_name` ne faisait que `trim()` et compter ; `kesh_core::text::is_invisible` réemployé. Il couvre les
+  contrôles : un nom de seuls contrôles est refusé aussi.
+- L2 : sondes sur MariaDB 10.11.19, `utf8mb4_unicode_ci` : 🏠 égale 🏢 et 😀 égale 🚗, ☀ diffère de ☁ ; U+200B et U+0001
+  sont ignorés dans « Lac ».
+- L3 : les deux `GET` à paramètres prenaient `Query<…>` nu ; `routes::vat::requete` réemployé. `routes/leases.rs` a la
+  même forme : hors de la story, la 80-4b le réécrit.
+- L4 : `building_units` et `buildings` sortent de `EMPTY_BEFORE_RESET` et entrent dans les tables que le montage doit
+  peupler.
+- L5 : lu dans `set_active`, `set_unit_active`, `delete` et `delete_unit` ; règles R1986, R1990, R1992, R1994, R1999
+  complétées, R2001 ajoutée.
+- Vocabulaire : `error-building-in-use` et son repli, deux libellés d'audit fr-CH, règles du manuel, guide de l'API. Les
+  trois autres langues étaient justes. Les commentaires du code gardent « effacer ».
+
+Contrôles de ce lot (station, `mem-guard`) :
+
+- `cargo fmt --all -- --check` ; `cargo clippy --workspace --all-targets -- -D warnings` (avant une remise en forme de
+  `buildings/tests.rs` par `cargo fmt`, sans autre changement) : verts.
+- Gate ciblé, 2558 verts sur 2558 : `kesh-core` et `kesh-i18n` entiers ; `kesh-api`, tests unitaires et binaires
+  `buildings_e2e`, `onboarding_audit_e2e`, `textes_coherents`, `audit_label_registry`, `audit_route_registry`,
+  `services_motif`, `services_rollout`, `leases_e2e`, `exports_global_e2e`.
+- Frontend : `npm run check` (0 erreur), `lint-i18n-ownership`, `test:unit` (617 fichiers, 11119 tests) : verts.
+- Mutations, 3 rouges sur 3, fichiers restaurés, puis `buildings_e2e` (9) et les tests `buildings` du cœur (7) reverts :
+  contrôle des invisibles retiré → `nom_de_seuls_caracteres_invisibles_refuse` ; `Query<…>` nu remis sur
+  `GET /buildings`, puis sur `GET /building-units` → `parametre_illisible_rend_400_validation_error`.
+- Manuel utilisateur compilé par `xelatex` (une passe) sur une copie hors dépôt : aucune erreur ; aucun PDF commité.
+- **Pas passés** : `kesh-db`, dont aucun fichier ne change ; gate complet, `npm run build`, E2E Playwright (T9).
 
 ### Completion Notes List
 

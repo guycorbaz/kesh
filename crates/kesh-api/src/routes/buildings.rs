@@ -11,6 +11,7 @@
 //! [`kesh_core::buildings`] ; les autres refus, dans la transaction du dépôt.
 //! Aucune liste n'est paginée : une société a quelques dizaines d'objets.
 
+use axum::extract::rejection::QueryRejection;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::{Extension, Json};
@@ -30,6 +31,7 @@ use crate::errors::AppError;
 use crate::extractors::impl_validation_extractor;
 use crate::helpers::get_company_for;
 use crate::middleware::auth::CurrentUser;
+use crate::routes::vat::requete;
 
 // ---------------------------------------------------------------------------
 // DTOs
@@ -230,8 +232,9 @@ fn unit_fields(req: &UnitRequest) -> Result<BuildingUnitFields, AppError> {
 pub async fn list_buildings(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
-    Query(params): Query<ListBuildingsQuery>,
+    query: Result<Query<ListBuildingsQuery>, QueryRejection>,
 ) -> Result<Json<Vec<BuildingResponse>>, AppError> {
+    let params = requete(query)?;
     let company = get_company_for(&current_user, &state.pool).await?;
     let rows = buildings::list(&state.pool, company.id, params.include_archived).await?;
     Ok(Json(rows.into_iter().map(Into::into).collect()))
@@ -347,8 +350,9 @@ pub async fn delete_building(
 pub async fn list_units(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
-    Query(params): Query<ListUnitsQuery>,
+    query: Result<Query<ListUnitsQuery>, QueryRejection>,
 ) -> Result<Json<Vec<UnitResponse>>, AppError> {
+    let params = requete(query)?;
     let company = get_company_for(&current_user, &state.pool).await?;
     let rows = buildings::list_units(&state.pool, company.id, params.available).await?;
     Ok(Json(rows.into_iter().map(Into::into).collect()))

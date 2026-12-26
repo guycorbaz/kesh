@@ -30,6 +30,26 @@ fn nom_vide_ou_blanc_refuse() {
     assert_eq!(LIBELLE.code(), "BUILDING_UNIT_FIELD_INVALID");
 }
 
+/// Un nom qui ne montre rien à l'écran est refusé, même si `trim` le garde.
+#[test]
+fn nom_de_seuls_caracteres_invisibles_refuse() {
+    for nom in [
+        "\u{200b}",
+        "\u{feff}",
+        "\u{2060}\u{ad}",
+        " \u{200b} \u{200b} ",
+    ] {
+        assert_eq!(
+            BuildingFields::new(nom, None).unwrap_err().field(),
+            "name",
+            "{nom:?}"
+        );
+        assert_eq!(objet(nom, None, None, None), Err(LIBELLE), "{nom:?}");
+    }
+    // Un seul caractère visible suffit.
+    assert!(BuildingFields::new("\u{200b}A", None).is_ok());
+}
+
 #[test]
 fn nom_de_151_caracteres_refuse_150_accepte() {
     // Des caractères, non des octets ; les blancs de bord ne comptent pas.

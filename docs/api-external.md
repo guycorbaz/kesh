@@ -2548,7 +2548,7 @@ Un seul avertissement est rendu, le premier dans l'ordre du tableau. Seul le pro
 
 *Depuis la v0.30.0* (ajout sans rupture). Un **immeuble** réunit des **objets** (logement, local commercial, annexe), loués ou non. Aucune fiche de bail ne cite encore un objet : la fiche garde son `objectLabel` en texte libre.
 
-**Droits.** Les lectures sont ouvertes à tout rôle et à toute clé ; les écritures, effacement compris, au Comptable et à l'Administrateur (Consultation : `403`), et aux clés `read-write`, qui agissent comme un comptable ; une clé `read` reçoit `403 API_KEY_READ_ONLY`. Un immeuble ou un objet d'une autre société est introuvable : `404 NOT_FOUND` sur toutes les routes.
+**Droits.** Les lectures sont ouvertes à tout rôle et à toute clé ; les écritures, suppression comprise, au Comptable et à l'Administrateur (Consultation : `403`), et aux clés `read-write`, qui agissent comme un comptable ; une clé `read` reçoit `403 API_KEY_READ_ONLY`. Un immeuble ou un objet d'une autre société est introuvable : `404 NOT_FOUND` sur toutes les routes.
 
 - **`GET /buildings?includeArchived=`** : la liste des immeubles, triée par nom, sans pagination ; les archivés n'y sont qu'avec `includeArchived=true`. Chaque élément : `id`, `name`, `address`, `active`, `unitCount` (**tous** ses objets, archivés compris), `version`, `createdAt`, `updatedAt`.
 - **`GET /buildings/{id}`** : les mêmes champs, et `units`, tous ses objets, archivés compris, triés par libellé.
@@ -2558,9 +2558,9 @@ Un seul avertissement est rendu, le premier dans l'ordre du tableau. Seul le pro
 - **`PUT …/{id}/archive`** et **`PUT …/{id}/reactivate`** (`{ "version" }`) → `200`. Archiver un immeuble ne touche pas ses objets.
 - **`DELETE /buildings/{id}`** et **`DELETE /building-units/{id}`** (corps `{ "version" }`) → `204`, sans corps.
 
-Un `PUT` remplace **tout** : un champ facultatif absent s'efface, et `usage` absent revient à `dwelling`. Il exige la `version` lue ; un corps identique à ce qui est enregistré n'écrit rien et rend la même version. Les espaces de bord sont retirés ; un texte facultatif vide vaut `null`.
+Un `PUT` remplace **tout** : un champ facultatif absent s'efface, et `usage` absent revient à `dwelling`. Il exige la `version` lue ; un corps identique à ce qui est enregistré n'écrit rien et rend la même version. Les espaces de bord sont retirés ; un texte facultatif vide vaut `null` ; un `name` ou un `label` fait de seuls caractères invisibles est refusé.
 
-**Refus** (outre `400 VALIDATION_ERROR` pour un corps illisible et `409 OPTIMISTIC_LOCK_CONFLICT` pour une version périmée) :
+**Refus** (outre `400 VALIDATION_ERROR` pour un corps ou un paramètre de requête illisible, et `409 OPTIMISTIC_LOCK_CONFLICT` pour une version périmée) :
 
 | Code | Statut | Cas | `details` |
 |---|---|---|---|
@@ -2572,7 +2572,7 @@ Un `PUT` remplace **tout** : un champ facultatif absent s'efface, et `usage` abs
 | `BUILDING_NOT_ARCHIVED` | `409` | réactiver un immeuble actif | `{}` |
 | `BUILDING_UNIT_ARCHIVED` | `409` | modifier ou archiver un objet archivé | `{}` |
 | `BUILDING_UNIT_NOT_ARCHIVED` | `409` | réactiver un objet actif | `{}` |
-| `BUILDING_IN_USE` | `409` | effacer un immeuble qui a des objets, même archivés | `{ unitCount }` |
+| `BUILDING_IN_USE` | `409` | supprimer un immeuble qui a des objets, même archivés | `{ unitCount }` |
 
 **L'unicité** porte aussi sur les éléments archivés, et ne distingue ni la casse ni les accents : « Rez » et « réz » sont le même libellé.
 

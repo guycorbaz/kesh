@@ -2095,6 +2095,19 @@ async fn populate(pool: &MySqlPool, app: &TestApp, token: &str, company_id: i64)
         .unwrap();
         tx.commit().await.unwrap();
     }
+    // Story 80-4a (AC-14) — un immeuble et un objet : la remise à zéro doit les
+    // VIDER.
+    let building_id = sqlx::query("INSERT INTO buildings (company_id, name) VALUES (?, 'Lac 4')")
+        .bind(company_id)
+        .execute(pool)
+        .await
+        .unwrap()
+        .last_insert_id();
+    sqlx::query("INSERT INTO building_units (building_id, label) VALUES (?, 'Rez')")
+        .bind(building_id)
+        .execute(pool)
+        .await
+        .unwrap();
     // Story 37-2 (AC-7) — un cours retenu par la société (applicatif, vidé par
     // la remise à zéro) et une valeur publiée (système, gardée).
     sqlx::query(
@@ -2128,9 +2141,6 @@ const EMPTY_BEFORE_RESET: &[&str] = &[
     "bank_imports",
     "bank_profiles",
     "bank_transactions",
-    // Story 80-4a — ni le seed ni `populate` ne créent d'immeuble.
-    "building_units",
-    "buildings",
     "company_dunning_settings",
     "contact_persons",
     "dunning_levels",
@@ -2193,6 +2203,8 @@ async fn reset_clears_every_company_table_and_traces_itself(pool: MySqlPool) {
         "mcp_prompts",
         "mcp_prompt_versions",
         "exchange_rates",
+        "buildings",
+        "building_units",
     ] {
         assert!(before[t] > 0, "montage : {t} doit être peuplée");
     }
