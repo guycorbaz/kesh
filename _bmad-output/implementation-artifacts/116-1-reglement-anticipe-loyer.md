@@ -78,11 +78,11 @@ ME6 (aucun code technique), VO3 (ni anglais ni jargon). Écarts de `SettleInvoic
 | Règle | Écart | Issue |
 |---|---|---|
 | FO6 | champ de date natif | #1897 (ouverte) |
-| FO1, FO3, FO4, ME3 | pas de `FormField` ; erreur calculée à la frappe, en bandeau au pied, non sous le champ | à tracer |
-| FO8 | trois `<select>` bruts | à tracer |
-| FO7 | montant ni aligné à droite, ni complété à deux décimales | à tracer |
-| TE5 | quatre champs dans une fenêtre, non dans un panneau | à tracer |
-| BO6 | pendant l'envoi, le bouton ne dit pas ce qui se passe | à tracer |
+| FO1, FO3, FO4, ME3 | pas de `FormField` ; erreur calculée à la frappe, en bandeau au pied, non sous le champ | #2277 (ouverte) |
+| FO8 | trois `<select>` bruts | #2277 (ouverte) |
+| FO7 | montant ni aligné à droite, ni complété à deux décimales | #2277 (ouverte) |
+| TE5 | quatre champs dans une fenêtre, non dans un panneau | #2277 (ouverte) |
+| BO6 | pendant l'envoi, le bouton ne dit pas ce qui se passe | #2277 (ouverte) |
 
 La nouvelle erreur de l'AC-10 suit l'affichage existant du dialogue. Les deux pages qui l'ouvrent, l'échéancier et la fiche de
 la facture, ne changent que d'un paramètre : leurs écarts ne sont pas ceux de cette story.
@@ -337,6 +337,7 @@ README, les brochures et les fiches techniques, sans occurrence.
   relu au code. M2 : `R422` nommé et liste close des passages. **Prémisse en partie réfutée** : le refus `R422` porte sur le
   solde du reste, que `write_off_invoice` garde à un jour (AC-7) ; il reste vrai pour un loyer. **LOW** corrigés : motif E2E
   faux retiré (L1) ; test du message rendu (L2). Aucune règle ne change. Après la passe : 11 critères, 9 tâches (T0 à T8), 12 mutations.
+- 2026-12-26 — « Écarts laissés » : l'issue #2277, ouverte ce jour, remplace « à tracer ». Aucune règle ne change.
 
 ## Dev Agent Record
 
