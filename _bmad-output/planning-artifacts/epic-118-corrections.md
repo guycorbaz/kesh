@@ -20,6 +20,7 @@ Le reste de l'epic solde des issues sans risque : tests, dette, documentation.
 ## Décisions du Project Lead (2026-12-26)
 
 - **Un epic de correction** : des défauts de comportement, une issue par story, puis des lots sans risque. Six stories au plus au kickoff ; **sept depuis la décision suivante**.
+- **Les trois questions des fiches 118-3, 118-7 et 118-8 sont tranchées** (2026-12-26) : le formulaire de contact reste ouvert ; la fenêtre d'envoi se ferme aussi sur 500 et 503, la solution de fond étant la file d'envoi #1815 (v0.32.0, epic à part) ; l'envoi d'un seul rappel n'impose pas le délai.
 - **L'epic corrige les trois défauts #1358, #2271 et #2272 ; le lot 118-4 est reporté** à une version suivante (réponse du 2026-12-26 à la question de l'échange).
 - **Il n'attend pas la release et ne la retarde pas.** Une story non close à la coupure sort vers un epic ultérieur, avec ses issues.
 - **Release 0.31.0**, celle des loyers, après la 0.30.0 de TVA.
@@ -70,15 +71,15 @@ Les quatre priorités font 725 : soixante issues ouvertes n'en portent aucune. L
 
 | Story | Issue | Priorité | Objet | État |
 |---|---|---|---|---|
-| **118-1-rappel-reponse-perdue** | #2270 | P2 | Réponse perdue pendant l'envoi d'un rappel : l'issue se dit inconnue, l'envoi se ferme, la liste se relit | en revue, sur sa branche |
-| **118-2-rappel-fermeture-pendant-envoi** | #2155 | P2 | Fenêtre d'envoi et fenêtre du rappel manuel non fermables pendant l'opération | en revue, sur sa branche |
-| **118-3-contact-en-double** | #1358 | P2 | Contact créé en double après une réponse perdue : Kesh avertit et montre le contact déjà créé | fiche rédigée |
+| **118-1-rappel-reponse-perdue** | #2270 | P2 | Réponse perdue pendant l'envoi d'un rappel : l'issue se dit inconnue, l'envoi se ferme, la liste se relit | en revue, sur sa branche (le registre suit à la fusion) |
+| **118-2-rappel-fermeture-pendant-envoi** | #2155 | P2 | Fenêtre d'envoi et fenêtre du rappel manuel non fermables pendant l'opération | en revue, sur sa branche (le registre suit à la fusion) |
+| **118-3-contact-en-double** | #1358 | P2 | Contact créé en double après une réponse perdue : Kesh avertit et montre le contact déjà créé | passe 1 remédiée, passe ciblée à lancer |
 | **118-5-tests-et-dette** | lot | P3, P4 | Tests et dette (onze issues) | prête (`ready-for-dev`) |
-| **118-7-facture-email-reponse-perdue** | #2271 | P2 | Facture par e-mail : réponse perdue dite inconnue, fenêtre non fermable pendant l'envoi | fiche rédigée |
-| **118-8-lot-de-rappels-delai** | #2272 | P2 | Lot de rappels : le serveur contrôle le délai du niveau | fiche rédigée |
+| **118-7-facture-email-reponse-perdue** | #2271 | P2 | Facture par e-mail : réponse perdue dite inconnue, fenêtre non fermable pendant l'envoi | prête (`ready-for-dev`) |
+| **118-8-lot-de-rappels-delai** | #2272 | P2 | Lot de rappels : le serveur contrôle le délai du niveau | passe 1 remédiée, passe ciblée à lancer |
 | **118-6-documentation-ci-et-solde** | lot et solde | P3, P4 | Documentation, manuels, CI, trace des exports (#2006), et solde de l'epic | fiche plus tard |
 
-**Ordre** : la 118-1, puis la 118-2, qui part de son résultat (même page, mêmes tests). La 118-7 réemploie leur motif, et la 118-8 corrige une phrase de manuel de la 118-1 : toutes deux partent de l'epic après la fusion des 118-1 et 118-2. Les 118-3 et 118-5 sont indépendantes. **La clé 118-4 n'est pas réemployée.** **La 118-6 passe la dernière** : elle porte aussi la story de solde que demande le `CLAUDE.md`, pour ne pas ajouter une story (choix de l'orchestrateur du 2026-12-26). Le solde ne prend que la dette née des stories de cet epic.
+**Ordre** : la 118-1, puis la 118-2, qui part de son résultat (même page, mêmes tests). La 118-7 réemploie leur motif et part de l'epic après leur fusion. **La 118-8 passe après la 118-5**, au moins après son commit #2052, dont ses tests ont besoin. Les 118-3 et 118-5 sont indépendantes. **La clé 118-4 n'est pas réemployée.** **La 118-6 passe la dernière** : elle porte aussi la story de solde que demande le `CLAUDE.md`, pour ne pas ajouter une story (choix de l'orchestrateur du 2026-12-26). Le solde ne prend que la dette née des stories de cet epic.
 
 **Question ouverte au Project Lead — plafond du solde.** Proposition : **quatre issues**. À confirmer.
 
@@ -135,7 +136,8 @@ La règle de splitting (cinq modules au plus) se contrôle à la fiche de chaque
 
 - **118-1, 118-2** : aucune. **118-2 suit 118-1.**
 - **118-3** : aucune dépendance ; recoupement avec l'Epic 72 (ci-dessous).
-- **118-7, 118-8** : après la fusion des 118-1 et 118-2 dans l'epic.
+- **118-7** : après la fusion des 118-1 et 118-2 dans l'epic.
+- **118-8** : après le commit #2052 de la 118-5.
 - **118-5** : aucune ; elle se clôt sans attendre la TVA.
 - **118-6** : les issues marquées (TVA) attendent l'entrée des Epics 86 et 87 dans `main` (v0.30.0). Le reste du lot n'attend pas.
 - **Ne bloque rien.**
@@ -149,7 +151,7 @@ Relevés le 2026-12-26 par comparaison des branches avec `main` :
 - **TVA** : `factures-fournisseurs-et-paiements.tex` et `contacts-page.test.ts` ↔ 118-3.
 - **`docs/api-external.md` ↔ 118-8** : changé par toutes les branches ouvertes ; la 118-8 n'y ajoute qu'une ligne de tableau.
 - **Epics 86 et 87** (TVA, contributeur) : `vat_periods.rs` ↔ #2006 ; `journal_entries.rs` et `invoice_pdf_service.rs` ↔ #2032, hors des blocs modifiés ; `kesh-report/src/pdf.rs` ↔ #2220.
-- **Epic 70** : `routes/products.rs` ↔ #2032. **Epics 72 et 113** : `inbox_import_e2e.rs` ↔ #864. **Epic 113** : `routes/setup.rs`, que #2032 laisse tel quel.
+- **Epic 70** : `routes/products.rs` ↔ #2032 ; `carnet-d-adresses.tex` ↔ 118-3. **Epics 72 et 113** : `inbox_import_e2e.rs` ↔ #864. **Epic 113** : `routes/setup.rs`, que #2032 laisse tel quel.
 - **Epics 80 et 116** : ils ajoutent un `begin tx` en ligne (`routes/leases.rs:408`), que #2032 ne verra pas. Aucun test n'en rougit : le passer par `routes::tx` à l'intégration est **facultatif**. La commande qui trouve ces sites se joue une fois, à la clôture de la 118-5, où elle ne doit rien rendre (elle ne voit pas `setup.rs`, dont le texte diffère) :
 
   ```sh
@@ -180,3 +182,4 @@ Relevés le 2026-12-26 par comparaison des branches avec `main` :
 - **2026-12-26 — Passe 1 de la 118-5 (Fable 5.2) : 0/0/4/8.** #2006 passe à la 118-6, avec son inventaire ; recoupements complétés ; trois issues fermées, hors du compte à venir.
 - **2026-12-26 — Passe 2 de la 118-5 (Opus 5.6) : 0/0/2/7.** Garde de source de #2032 retirée ; le site des Epics 80 et 116 devient facultatif. Point 5 de #770 : issue propre à ouvrir.
 - **2026-12-26 — Changement de composition, décision du Project Lead.** #2271 (118-7) et #2272 (118-8) entrent, #1358 reste (118-3), le lot 118-4 est reporté. Sept stories. Objectif : 22 → 15 sûres ; net 15 → 8, #2282 comprise. Contrat de l'API : un code ajouté.
+- **2026-12-26 — Passe 1 des 118-3, 118-7 et 118-8 (Fable 5.2)** : epic 0/0/0/2, remédiés (recoupement de l'Epic 70, état des 118-1 et 118-2). La 118-8 passe après la 118-5.
