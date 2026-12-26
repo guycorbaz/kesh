@@ -14,8 +14,15 @@
   facture (`onPanelKeydown`, C-30-2-41).
 
   *Créer* appelle `createContact` ; le parent ajoute le contact à sa liste et le
-  SÉLECTIONNE — c'est le geste humain qui le désigne. Une erreur (IDE en double,
-  validation) s'affiche ici sans rien perdre ; *Annuler* ne crée rien.
+  SÉLECTIONNE — c'est le geste humain qui le désigne. Une erreur (un pays inconnu, par
+  exemple) s'affiche ici sans rien perdre ; *Annuler* ne crée rien.
+
+  Story 118-3 (#1358) — quand la réponse de la création se perd, le fournisseur est
+  peut-être enregistré. Le panneau reste ouvert, saisie intacte, et un avis le dit ; il
+  montre le fournisseur du même nom s'il le retrouve parmi les derniers créés, et
+  *Retenir* le désigne (`onRetained`) sans rien créer. *Créer* reste actif : signaler,
+  jamais bloquer. Pendant l'envoi, *Annuler* et *Retenir*, les deux sorties du panneau,
+  sont inactifs : une réponse perdue y est donc toujours annoncée.
 -->
 <script lang="ts">
 	import { onDestroy } from 'svelte';
@@ -24,11 +31,17 @@
 		emptyAddress,
 		type ContactResponse,
 		type ContactType,
+		type CreateContactRequest,
 		type StructuredAddress,
 	} from '$lib/features/contacts/contacts.types';
+	import { CreationInconnue } from '$lib/features/contacts/creation-inconnue.svelte';
 	import { describeProches, probeTerm, rank } from '$lib/features/contacts/duplicate-probe';
+	import { Button } from '$lib/components/ui/button';
+	import { Notice } from '$lib/components/ui/notice';
 	import { isApiError } from '$lib/shared/utils/api-error';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
+	import { formatSwissDateTime } from '$lib/shared/utils/swiss-date';
+	import { isSettlementOutcomeUnknown } from '$lib/shared/utils/unknown-outcome';
 
 	interface Props {
 		/** Nom pré-rempli (créancier du QR), ou `''`. */
@@ -37,10 +50,15 @@
 		initialAddress: StructuredAddress | null;
 		/** Le contact vient d'être créé : le parent l'ajoute et le sélectionne. */
 		onCreated: (contact: ContactResponse) => void;
+		/**
+		 * Le geste *Retenir* : ce fournisseur existait déjà ou vient d'une création sans réponse.
+		 * Le parent le sélectionne et ferme le panneau, sans annoncer de création.
+		 */
+		onRetained: (contact: ContactResponse) => void;
 		onCancel: () => void;
 	}
 
-	let { initialName, initialAddress, onCreated, onCancel }: Props = $props();
+	let { initialName, initialAddress, onCreated, onRetained, onCancel }: Props = $props();
 
 	// Valeurs de départ lues une fois à l'ouverture : le panneau est recréé à chaque
 	// ouverture, et une saisie en cours ne doit pas être écrasée par le parent.
@@ -53,6 +71,8 @@
 	let address = $state<StructuredAddress>({ ...(initialAddress ?? emptyAddress()) });
 	let saving = $state(false);
 	let error = $state('');
+	/** L'avis d'une création dont la réponse s'est perdue (118-3). */
+	const creation = new CreationInconnue({ isSupplier: true });
 
 	let proches = $state<ContactResponse[]>([]);
 	const descriptions = $derived(describeProches(proches));
@@ -90,6 +110,7 @@
 	scheduleProbe();
 	onDestroy(() => {
 		if (probeTimer) clearTimeout(probeTimer);
+		creation.effacer();
 	});
 
 	function nameMissing(): boolean {
@@ -118,26 +139,40 @@
 	}
 
 	async function create() {
+		// 118-3 (D9) : le bouton grisé n'arrête pas deux envois dans le même instant.
+		if (saving) return;
 		error = '';
 		if (nameMissing()) {
 			error = i18nMsg('supplier-invoices-new-supplier-err-name', 'Le nom est requis.');
 			return;
 		}
 		saving = true;
+		// Figé avant l'envoi : la saisie peut changer avant le retour.
+		const payload: CreateContactRequest = {
+			contactType,
+			name: contactType === 'Personne' ? `${firstName.trim()} ${lastName.trim()}` : name.trim(),
+			firstName: contactType === 'Personne' ? firstName.trim() : null,
+			lastName: contactType === 'Personne' ? lastName.trim() : null,
+			isClient: false,
+			isSupplier: true,
+			addressStructured: { ...address },
+			// Story 85-4b (AC-11) : la création rapide ne saisit pas de numéro TVA.
+			vatNumber: null,
+		};
 		try {
-			const created = await createContact({
-				contactType,
-				name: contactType === 'Personne' ? `${firstName.trim()} ${lastName.trim()}` : name.trim(),
-				firstName: contactType === 'Personne' ? firstName.trim() : null,
-				lastName: contactType === 'Personne' ? lastName.trim() : null,
-				isClient: false,
-				isSupplier: true,
-				addressStructured: { ...address },
-				// Story 85-4b (AC-11) : la création rapide ne saisit pas de numéro TVA.
-				vatNumber: null,
-			});
+			const created: ContactResponse | undefined = await createContact(payload);
+			// 118-3 (D1) : un corps coupé rend `undefined`, sans contact à sélectionner.
+			if (!created) {
+				creation.signaler(payload);
+				return;
+			}
+			creation.effacer();
 			onCreated(created);
 		} catch (err) {
+			if (isSettlementOutcomeUnknown(err)) {
+				creation.signaler(payload);
+				return;
+			}
 			error =
 				(isApiError(err) && err.message) ||
 				i18nMsg('supplier-invoices-err-generic', 'Erreur inattendue.');
@@ -235,6 +270,47 @@
 		<p class="text-sm text-destructive" role="alert" data-testid="supplier-new-error">{error}</p>
 	{/if}
 
+	{#if creation.visible}
+		<!-- 118-3 (#1358) : avertit, sans empêcher de créer de nouveau. -->
+		<Notice tone="erreur" data-testid="contact-create-unknown">
+			{creation.trouve
+				? i18nMsg(
+					'common-contact-create-unknown-found',
+					'Kesh n’a pas confirmé la création. Un contact « { $name } » est enregistré (créé le { $date }) : vérifiez s’il s’agit du vôtre avant d’en créer un autre.',
+					{ name: creation.trouve.name, date: formatSwissDateTime(creation.trouve.createdAt) }
+				)
+				: i18nMsg(
+					'common-contact-create-unknown',
+					'Kesh n’a pas confirmé la création : ce contact a peut-être été créé. Attendez une minute, puis cliquez sur « Relire » avant de le créer de nouveau.'
+				)}
+			{#snippet action()}
+				<div class="flex flex-col gap-2">
+					{#if creation.trouve}
+						{@const trouve = creation.trouve}
+						<Button
+							variant="outline"
+							size="sm"
+							disabled={saving}
+							data-testid="contact-create-unknown-retain"
+							onclick={() => onRetained(trouve)}
+						>
+							{i18nMsg('supplier-invoices-proposed-retain', 'Retenir')}
+						</Button>
+					{/if}
+					<Button
+						variant="outline"
+						size="sm"
+						disabled={creation.lecture}
+						data-testid="contact-create-unknown-reread"
+						onclick={() => void creation.relire()}
+					>
+						{i18nMsg('invoice-settle-unknown-reread', 'Relire')}
+					</Button>
+				</div>
+			{/snippet}
+		</Notice>
+	{/if}
+
 	<div class="flex gap-2">
 		<button
 			type="button"
@@ -245,7 +321,14 @@
 		>
 			{saving ? '…' : i18nMsg('supplier-invoices-new-supplier-create', 'Créer le fournisseur')}
 		</button>
-		<button type="button" class="rounded border px-3 py-1 text-sm" data-testid="supplier-new-cancel" onclick={onCancel}>
+		<!-- 118-3 (D12) : inactif pendant l'envoi, dont l'issue s'annonce ici. -->
+		<button
+			type="button"
+			class="rounded border px-3 py-1 text-sm disabled:opacity-60"
+			data-testid="supplier-new-cancel"
+			disabled={saving}
+			onclick={onCancel}
+		>
 			{i18nMsg('common-cancel', 'Annuler')}
 		</button>
 	</div>

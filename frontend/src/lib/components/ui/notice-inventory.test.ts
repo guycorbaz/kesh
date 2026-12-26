@@ -24,7 +24,9 @@ const EXEMPTES = ['lib/components/ui/notice/notice.svelte', 'routes/design-syste
 const EMPLOIS: Record<string, number> = {
 	'routes/(app)/invoices/+page.svelte': 1,
 	'routes/(app)/supplier-invoices/+page.svelte': 1,
-	'routes/(app)/contacts/+page.svelte': 1,
+	// Story 118-3 (#1358) : l'erreur de chargement, et la création dont la réponse s'est perdue.
+	'routes/(app)/contacts/+page.svelte': 2,
+	'lib/features/supplier-invoices/SupplierCreatePanel.svelte': 1,
 	'routes/(app)/products/+page.svelte': 1,
 	'routes/(app)/users/+page.svelte': 1,
 	'routes/(app)/journal-entries/+page.svelte': 1,

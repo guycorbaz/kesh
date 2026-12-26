@@ -683,9 +683,10 @@
 	}
 
 	function onSupplierCreated(contact: ContactResponse) {
-		// Story 48-12b (relevé C, C2) — la création du contact peut se résoudre après
-		// « Annuler » et un envoi : hors d'un état de saisie, le contact entre dans la
-		// liste (il existe au serveur) mais n'est pas sélectionné.
+		// Story 48-12b (relevé C, C2) — hors d'un état de saisie, le contact entre dans la
+		// liste (il existe au serveur) mais n'est pas sélectionné. Défense en profondeur
+		// depuis la Story 118-3 : *Annuler* est inactif pendant la création, et la facture ne
+		// s'enregistre pas tant que le panneau est ouvert.
 		if (!canWriteEntry(effectiveState)) {
 			if (!suppliers.some((s) => s.id === contact.id)) {
 				suppliers = [...suppliers, contact].sort((a, b) => a.name.localeCompare(b.name));
@@ -704,6 +705,17 @@
 		notifySuccess(
 			i18nMsg('supplier-invoices-new-supplier-created', 'Fournisseur créé et sélectionné.'),
 		);
+	}
+
+	/**
+	 * Story 118-3 (#1358, D5) — *Retenir*, dans l'avis d'une création sans réponse : ce
+	 * fournisseur est déjà enregistré, l'utilisateur le désigne. Aucun message : « Fournisseur
+	 * créé » serait faux. Hors d'un état de saisie, le panneau se ferme seulement (défensif : il
+	 * est alors désactivé avec le reste du formulaire).
+	 */
+	function onSupplierRetained(contact: ContactResponse) {
+		if (canWriteEntry(effectiveState)) select(contact);
+		showNewSupplier = false;
 	}
 
 	/** Décodage jsQR (navigateur) → parse backend → pré-remplissage (Story 12.4). */
@@ -1319,6 +1331,7 @@
 				initialName={qrLocked ? (document?.creditorName ?? '') : ''}
 				initialAddress={prefillAddress}
 				onCreated={onSupplierCreated}
+				onRetained={onSupplierRetained}
 				onCancel={() => (showNewSupplier = false)}
 			/>
 		{/if}

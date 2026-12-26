@@ -5062,6 +5062,10 @@ common-unsaved-changes-title = You have unsaved changes
 common-unsaved-changes-stay = Stay on this page
 common-unsaved-changes-leave = Leave without saving
 
+# Story 118-3 (#1358) : la réponse d'une création de contact s'est perdue (carnet, panneau « Nouveau fournisseur ») ; « Relire » = invoice-settle-unknown-reread.
+common-contact-create-unknown = Kesh did not confirm the creation: this contact may have been created. Wait one minute, then click “Read again” before creating it again.
+common-contact-create-unknown-found = Kesh did not confirm the creation. A contact “{ $name }” is recorded (created on { $date }): check whether it is yours before creating another one.
+
 # Story 39-11d — écrans Wise : réglages du compte, page Wise (import des relevés et du zip), libellés
 wise-csv-line-field-count = number of cells differs from the header
 wise-csv-line-date = unreadable or malformed date (DD-MM-YYYY or YYYY-MM-DD expected)

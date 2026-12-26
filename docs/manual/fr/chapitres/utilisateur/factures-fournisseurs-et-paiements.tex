@@ -134,8 +134,12 @@ sur la page même~: type (entreprise par défaut), nom, adresse. Kesh signale le
 au nom proche déjà enregistrés --- il ne bloque rien, deux fournisseurs peuvent porter des
 noms voisins. \emph{Créer le fournisseur} --- ou la touche Entrée dans l'un des champs du
 panneau --- l'enregistre et le sélectionne, sans jamais enregistrer la facture~; la saisie
-de la facture, lignes comprises, est conservée. Une erreur (numéro IDE déjà pris, par exemple)
-s'affiche dans le panneau sans rien perdre~; \emph{Annuler} ne crée rien.
+de la facture, lignes comprises, est conservée. Une erreur (un pays que Kesh ne connaît pas, par exemple)
+s'affiche dans le panneau sans rien perdre~; \emph{Annuler} ne crée rien. Si la réponse de Kesh
+n'arrive pas, un avis le dit, comme au carnet d'adresses
+(\S\ref{sec:creation-contact-sans-reponse}). Quand il nomme un fournisseur, vérifiez sa date de
+création~: \emph{Retenir} le sélectionne dans la facture, sans en créer un second. Pendant
+l'enregistrement, \emph{Annuler} est inactif. % R2022
 
 \paragraph{Les coordonnées de paiement sont contrôlées.} Depuis la version 0.14.0, Kesh
 vérifie à l'enregistrement --- ici comme pour un document à traiter sans QR-code~:

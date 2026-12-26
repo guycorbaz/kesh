@@ -5144,6 +5144,10 @@ common-unsaved-changes-title = Vous avez des modifications non enregistrées
 common-unsaved-changes-stay = Rester sur la page
 common-unsaved-changes-leave = Quitter sans enregistrer
 
+# Story 118-3 (#1358) : la réponse d'une création de contact s'est perdue (carnet, panneau « Nouveau fournisseur ») ; « Relire » = invoice-settle-unknown-reread.
+common-contact-create-unknown = Kesh n’a pas confirmé la création : ce contact a peut-être été créé. Attendez une minute, puis cliquez sur « Relire » avant de le créer de nouveau.
+common-contact-create-unknown-found = Kesh n’a pas confirmé la création. Un contact « { $name } » est enregistré (créé le { $date }) : vérifiez s’il s’agit du vôtre avant d’en créer un autre.
+
 # Story 39-11d — écrans Wise : réglages du compte, page Wise (import des relevés et du zip), libellés
 wise-csv-line-field-count = nombre de cellules différent de l’en-tête
 wise-csv-line-date = date illisible ou hors format (JJ-MM-AAAA ou AAAA-MM-JJ attendu)

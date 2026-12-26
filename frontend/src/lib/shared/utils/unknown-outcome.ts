@@ -71,6 +71,12 @@ export function isUnknownOutcome(err: unknown): boolean {
  * aussi : une issue inconnue ferme le dialogue, relit la facture et dit si l'avoir a été
  * créé (facture annulée), sans conclure à l'absence tant qu'elle est encore validée. Le
  * refus 409 `ILLEGAL_STATE_TRANSITION` relit de même ; il se reconnaît à son `code`.
+ *
+ * Story 118-3 (#1358) — la **création d'un contact** (carnet d'adresses, panneau « Nouveau
+ * fournisseur ») l'emploie aussi : la route enregistre le contact, puis compte ses factures
+ * avant de répondre, si bien qu'un 500 peut suivre une création réussie. Là, le formulaire
+ * reste ouvert et *Créer* actif : l'écran avertit et montre le contact du même nom, il ne
+ * bloque pas (`features/contacts/creation-inconnue.svelte.ts`).
  */
 export function isSettlementOutcomeUnknown(err: unknown): boolean {
 	if (!isApiError(err)) return true;
