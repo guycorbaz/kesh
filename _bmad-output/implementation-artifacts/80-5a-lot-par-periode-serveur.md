@@ -1,6 +1,6 @@
 # Story 80-5a : le lot par période, serveur
 
-Status: draft (passe 3 de validation remédiée ; passe ciblée à lancer)
+Status: ready-for-dev (validation terminée le 2026-12-26, quatre passes)
 
 *Rédigée le 2026-12-26 par `bmad-create-story`, sans interaction, sur `epic/80-baux-loyers` à `9ac3502c0`. Elle
 **remplace la fiche 80-2a**, dont elle garde les décisions Q1 à Q11 (Q1 et Q9 à Q11, encore ouvertes dans cette fiche,
@@ -377,13 +377,15 @@ Mutations (appliquer, constater le rouge, restaurer, **toucher le fichier**) :
   - **fin posée avant la fin d'une période déjà facturée** : « Kesh ne corrige pas la facture déjà faite. Si un nouveau
     bail du même objet commence avant la fin de cette période, les mois communs sont facturés aux deux locataires :
     baissez le montant du brouillon de l'ancien bail ou, si sa facture est validée, annulez-la par un avoir et
-    refaites-la à la main pour les seuls mois dus. » ;
+    refaites-la à la main pour les seuls mois dus. Si l'ancien bail ne doit aucun mois de ce brouillon, faites-le
+    effacer par un administrateur : un brouillon à zéro ne se valide pas. Un règlement déjà enregistré sur la facture
+    s'annule avant l'avoir. » (renvoi à la FAQ, `faq-et-depannage-utilisateur.tex`) ;
   - mois offert, sous R532 : une facture au total nul ne se valide pas, elle reste en brouillon ;
   - une facture de plusieurs mois à cheval sur deux exercices est comptabilisée en entier à sa date ; un résultat exact
     demande une écriture de fin d'année à la main ;
   - un bail archivé qui a une facture de loyer non annulée, même en brouillon, occupe encore son objet. **Pour refaire une
     fiche fausse** : effacer d'abord son brouillon — seul l'**administrateur** le peut (renvoi à R474), jamais une clé
-    d'API —, ou annuler sa facture validée par un avoir ; puis archiver la fiche fausse et créer la neuve. Un bail
+    d'API —, ou annuler sa facture validée par un avoir (un règlement s'annule d'abord, même renvoi) ; puis archiver la fiche fausse et créer la neuve. Un bail
     juste, archivé sans date de fin : le réactiver, poser la fin, l'archiver de nouveau ;
   - refus et avertissements du compte rendu, au tableau `keshrefus`, dont la **facture de plusieurs mois d'un bail avec
     code TVA** (phrase du repli, et sa suite : si l'on pose soi-même un code sur un brouillon de plusieurs mois, le taux
@@ -513,6 +515,10 @@ Mutations (appliquer, constater le rouge, restaurer, **toucher le fichier**) :
   la fin posée avant la fin d'une période facturée dit le double loyer et le geste. Tendance : passe 1, 4 MEDIUM et
   15 LOW ; passe 2, 1 et 7 (fiche d'avant la coupe) ; passe 3, 0 et 6 (et 7 à la 80-5a-bis). Après la passe : 19 critères,
   10 tâches, 21 mutations, 1 question ouverte (Q5).
+
+- 2026-12-26 — **Validation, passe 4** (ciblée sur `94bc29ab2`, contexte frais, Sonnet 5.6 ; rapport hors dépôt).
+  CRITICAL 0, HIGH 0, MEDIUM 0, LOW 1 (C1, texte du manuel à T7 : règlement à annuler avant l'avoir, brouillon à zéro à
+  effacer), corrigé par l'orchestrateur. **Validation terminée.** Modèles : Fable 5.2, Opus 5.6, Fable 5.2, Sonnet 5.6.
 
 ## Dev Agent Record
 

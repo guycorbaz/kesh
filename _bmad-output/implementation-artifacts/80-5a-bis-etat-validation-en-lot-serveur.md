@@ -1,6 +1,6 @@
 # Story 80-5a-bis : état du mois, validation en lot, QR-facture, serveur
 
-Status: draft (passe 3 de validation remédiée, boucle héritée de la 80-5a ; passe ciblée à lancer)
+Status: ready-for-dev (validation terminée le 2026-12-26 ; passe 4 ciblée sans finding, boucle héritée de la 80-5a)
 
 *Née le 2026-12-26 de la coupe de la 80-5a, décidée par le Project Lead le même jour. Son contenu a été écrit et relu
 dans la 80-5a (passes 1 et 2 de sa validation) ; rien n'y est neuf, sauf ce que son Change Log déclare. Sources : la fiche
