@@ -962,3 +962,78 @@ async fn effacer_un_objet_attend_la_creation_de_son_bail(pool: MySqlPool) {
         "{e:?}"
     );
 }
+
+/// Un autre bail de `m.objet`, dès le 1er octobre 2026 et sans fin, inséré et non
+/// validé, l'objet tenu `FOR UPDATE` : la transaction d'une création concurrente.
+async fn bail_concurrent_non_valide(
+    pool: &MySqlPool,
+    m: &Monte,
+) -> (sqlx::Transaction<'static, sqlx::MySql>, i64) {
+    let mut a = pool.begin().await.unwrap();
+    sqlx::query("SELECT id FROM building_units WHERE id = ? FOR UPDATE")
+        .bind(m.objet)
+        .fetch_one(&mut *a)
+        .await
+        .unwrap();
+    let id = sqlx::query(
+        "INSERT INTO leases (company_id, contact_id, unit_id, start_date, rent_account_id) \
+         VALUES (?, ?, ?, '2026-10-01', ?)",
+    )
+    .bind(m.company_id)
+    .bind(m.contact)
+    .bind(m.objet)
+    .bind(m.loyers)
+    .execute(&mut *a)
+    .await
+    .unwrap()
+    .last_insert_id() as i64;
+    (a, id)
+}
+
+/// AC-9 — un `PUT` et une réactivation attendent **l'objet**, puis voient le bail
+/// que tenait l'autre transaction : refus de chevauchement, rien d'écrit.
+#[sqlx::test(migrations = "./test-schema")]
+async fn put_et_reactivation_attendent_l_objet(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let (company_id, acteur) = (m.company_id, m.acteur);
+
+    // Le `PUT` retire la fin d'un bail qui finissait avant l'autre.
+    let court = du_au(&m, d(2026, 1, 1), Some(d(2026, 6, 30)));
+    let id = creer_sur(&pool, &m, m.objet, court).await.unwrap().lease.id;
+    let (a, autre) = bail_concurrent_non_valide(&pool, &m).await;
+    let (pool2, long) = (pool.clone(), du_au(&m, d(2026, 1, 1), None));
+    let tache =
+        tokio::spawn(async move { leases::update(&pool2, company_id, id, 1, acteur, long).await });
+    attendre_la_requete(&pool, "SELECT u.active FROM building_units", "FOR UPDATE").await;
+    a.commit().await.unwrap();
+    let r = tache.await.unwrap();
+    let autre = leases::find_by_id(&pool, company_id, autre)
+        .await
+        .unwrap()
+        .unwrap();
+    exiger_le_chevauchement(r, &autre);
+
+    // La réactivation d'un bail sans fin, l'autre archivé puis recréé.
+    leases::archive(&pool, company_id, autre.lease.id, 1, acteur)
+        .await
+        .unwrap();
+    let long = du_au(&m, d(2026, 1, 1), None);
+    leases::update(&pool, company_id, id, 1, acteur, long)
+        .await
+        .unwrap();
+    leases::archive(&pool, company_id, id, 2, acteur)
+        .await
+        .unwrap();
+    let (a, autre) = bail_concurrent_non_valide(&pool, &m).await;
+    let pool2 = pool.clone();
+    let tache =
+        tokio::spawn(async move { leases::reactivate(&pool2, company_id, id, 3, acteur).await });
+    attendre_la_requete(&pool, "SELECT u.active FROM building_units", "FOR UPDATE").await;
+    a.commit().await.unwrap();
+    let r = tache.await.unwrap();
+    let autre = leases::find_by_id(&pool, company_id, autre)
+        .await
+        .unwrap()
+        .unwrap();
+    exiger_le_chevauchement(r, &autre);
+}
