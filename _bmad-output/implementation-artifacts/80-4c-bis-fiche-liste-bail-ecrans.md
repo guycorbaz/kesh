@@ -1,6 +1,6 @@
 # Story 80-4c-bis : fiche et liste de bail, écrans
 
-Status: draft (passe 2 de validation remédiée le 2026-12-26 ; passe suivante à lancer)
+Status: ready-for-dev (validation terminée le 2026-12-26, en trois passes ; développement après les 80-4b, 80-4c et 80-6, lot A)
 
 *Née le 2026-12-26 de la coupe de la 80-4c, décidée par le Project Lead le même jour. Son contenu vient de cette
 fiche, rédigée sur `story/80-4-fiches` à `c35718736` et jamais validée ; rien n'y est neuf, sauf ce que le Change
@@ -11,8 +11,8 @@ recontrôlent au T0.*
 
 Epic : `_bmad-output/planning-artifacts/epic-80-baux-loyers.md`. Issue : **#223** (elle reste ouverte après l'epic).
 Commits : `refs #223`, aucun mot-clé de fermeture. Release visée : **v0.31.0** (numéro provisoire jusqu'au tag). Branche :
-`story/80-4c-bis-fiche-liste-bail-ecrans`, partie de `epic/80-baux-loyers` après les 80-4b et 80-4c. **Aucune migration,
-aucun code serveur.** Dépend de : 80-4b, 80-4c. Bloque : 80-5b, et la publication de l'epic (l'écran des baux ne fonctionne
+`story/80-4c-bis-fiche-liste-bail-ecrans`, partie de `epic/80-baux-loyers` après les 80-4b, 80-4c et 80-6 (lot A). **Aucune migration,
+aucun code serveur.** Dépend de : 80-4b, 80-4c, 80-6 (lot A). Bloque : 80-5b, et la publication de l'epic (l'écran des baux ne fonctionne
 pas entre la 80-4b et cette story).
 
 ## Ce qui est déjà décidé
@@ -105,14 +105,14 @@ Les noms de clés, de `data-testid` et de fonctions sont des propositions ; un n
    Le même code ayant deux places, `refusalPlace` reçoit aussi le **contexte** (création ou non).
 
    Partout où `LEASE_UNIT_OVERLAP` s'affiche, un **lien ouvre le bail en conflit** (`details.leaseId`), fût-il archivé (la
-   80-5a l'admet), **dans un nouvel onglet** (`target="_blank"`, `rel="noopener"`, mention `common-link-new-tab` lue par les
-   lecteurs d'écran), comme les autres liens de refus de Kesh (`SupplierInvoiceNotice`, `ManualStatementForm`) : la saisie
-   reste. Sous *Objet*, il se pose après le `FormField`, dont `error` n'est qu'un texte ; dans l'avis, `LeaseFailure` le porte. `FIELD_INVALID_FIELDS` perd `objectLabel` et `objectAddress`.
+   80-5a l'admet), **dans un nouvel onglet** (`target="_blank"`, `rel="noopener"`), comme les autres liens de refus de Kesh
+   (`SupplierInvoiceNotice`, `ManualStatementForm`), avec la mention `common-link-new-tab` lue par les lecteurs d'écran,
+   comme `EntryLink` : la saisie reste. Sous *Objet*, il se pose après le `FormField`, dont `error` n'est qu'un texte ; dans l'avis, `LeaseFailure` le porte. `FIELD_INVALID_FIELDS` perd `objectLabel` et `objectAddress`.
 6. **AC-6 — L'avertissement de doublon disparaît** (`findDuplicateLease`, sa clé, ses tests) : le refus de chevauchement
    le remplace. La lecture qui propose le compte du loyer de la fiche la plus récente (`proposedRentAccountId`) **reste**,
    avec sa borne `LEASE_LOOKUP_LIMIT`, dont le commentaire ne parle plus du doublon.
-7. **AC-7 — Liste des baux par immeuble et par objet** : sous le titre, la phrase du bail ; le sous-titre « Baux »
-   (`leases-section-leases`), qui répéterait le titre de la 80-6, disparaît avec sa clé ; colonnes *Locataire*,
+7. **AC-7 — Liste des baux par immeuble et par objet** : sous le titre, la phrase du bail (le sous-titre « Baux » est déjà
+   retiré par le lot A de la 80-6) ; colonnes *Locataire*,
    *Immeuble*, *Objet*, *Entrée*, *Fin*, *État*, *Loyer mensuel en vigueur* (le loyer d'**un mois**, quelle que
    soit la périodicité ; D9) ; une ligne à ordre permanent porte la pastille « Ordre permanent ». La case des archivés reste le
    **dernier** contrôle avant le tableau (un test au clavier s'y appuie).
@@ -126,7 +126,7 @@ Les noms de clés, de `data-testid` et de fonctions sont des propositions ; un n
 
    « Effacer les filtres » (`leases-filter-clear`) est visible **dès que l'adresse porte un filtre lisible**, objets en échec
    compris ; il ramène à la vue de départ, archivés masqués, comme *Réinitialiser* sur les contacts et les articles. Changer
-   un filtre ramène à la première page. Vide sous filtre : « Aucun bail pour ces filtres. ». Lecture des objets en échec : la
+   un filtre ramène à la première page ; **changer de page ou cocher la case des archivés garde les filtres**. Vide sous filtre : « Aucun bail pour ces filtres. ». Lecture des objets en échec : la
    phrase d'erreur et *Réessayer* à la place des **deux listes de choix** ; les baux restent, filtrés comme l'adresse le dit.
 8. **AC-8 — De l'objet au bail**, sur la fiche de l'immeuble (80-4c) : chaque objet gagne « Voir les baux »
    (`/leases?unitId=<id>&includeArchived=true`), montré à tout rôle, et, pour un objet actif d'un immeuble actif, « Nouveau
@@ -204,7 +204,7 @@ Clés des immeubles, pour l'AC-8 :
 | `buildings-unit-open-lease` | Ouvrir le bail | Mietvertrag öffnen | Apri il contratto | Open the lease |
 
 **Retirées** : `leases-field-object-label`, `leases-field-object-address`, `leases-duplicate-warning`,
-`leases-rent-charges-help`, `leases-section-leases`. `leases-section-tenant` reste. Les noms des mois viennent d'`Intl.DateTimeFormat`, dans la
+`leases-rent-charges-help`. `leases-section-tenant` reste. Les noms des mois viennent d'`Intl.DateTimeFormat`, dans la
 locale de l'interface, et se joignent par `Intl.ListFormat` : aucune clé par mois.
 
 La phrase « Kesh n'établit pas encore ce décompte » est vraie à cette release ; l'epic du décompte la retire.
@@ -227,16 +227,17 @@ Tests rouges d'abord. Sélecteurs par `data-testid` ou `id`, jamais par un libel
   lecture des objets ; lien du chevauchement, dans un nouvel onglet ; « Chargement… » avant la réponse. Le test de la fiche
   neuve intacte (« aucun geste : la navigation passe ») s'étend à l'immeuble unique et à `?unitId=`.
 - `routes/(app)/leases/[id]/lease-detail-page.test.ts` : « immeuble, objet » dans l'en-tête ; chevauchement au `PUT` et
-  à la réactivation dans l'avis, avec son lien.
+  à la réactivation dans l'avis, avec son lien, dans un nouvel onglet.
 - `routes/(app)/leases/leases-list-page.test.ts` : filtres lus dans l'adresse et envoyés à l'API ; objets bornés à
-  l'immeuble choisi ; changer un filtre ramène à la première page ; « Effacer les filtres » ; vide sous filtre ; **`?unitId=`
+  l'immeuble choisi ; changer un filtre ramène à la première page ; page suivante et case des archivés gardent les filtres ; « Effacer les filtres » ; vide sous filtre ; **`?unitId=`
   et objets en échec : les baux restent filtrés, « Effacer les filtres » est là et vide l'adresse** ; identifiant inconnu :
   envoyé, liste vide, phrase des filtres ; une seule lecture des baux à l'ouverture ; *Objet* éteint sans immeuble ;
   en-tête « Loyer mensuel en vigueur » ; pastille « Ordre permanent » ; liste vide avec son lien, sans lui pour Consultation.
 - `routes/(app)/leases/buildings/building-detail-page.test.ts` : « Voir les baux » et « Nouveau bail » selon l'état et le
-  rôle ; refus de suppression avec son lien.
+  rôle ; refus de suppression avec son lien, dans un nouvel onglet.
 
-**Tests existants à reprendre** : `LeaseForm.test.ts` et `lease-helpers.test.ts` emploient `objectLabel` ; le test « onze
+**Tests existants à reprendre** : `LeaseForm.test.ts`, `lease-helpers.test.ts`, `lease-detail-page.test.ts` et
+`leases-list-page.test.ts` emploient `objectLabel` ; le test « onze
 facultatifs, quatre obligatoires » change de compte ; tout test de création simule désormais la lecture des objets ; dans
 les gardes de saisie, un autre champ (`remark`) remplace l'objet. Aucun ne se supprime, hors ceux du doublon.
 
@@ -425,6 +426,15 @@ pas ; le local à TVA mixte (80-4b, Q3), deux objets et deux baux, ce que D2 dit
   « Baux » retiré (P-L9) ; états bornés à la création (P-L10). La remarque de N-L3 (80-4c) sur `leases-empty` est traitée ici.
   **Décisions du Project Lead portées** : Q1 (D8) et Q2 (D9). Après la passe : trois modules, 12 critères, 9 tâches (T0 à
   T8), 13 mutations, aucune question ouverte.
+
+- 2026-12-26 — **Validation, passe 3** (ciblée sur la remédiation de la passe 2, contexte frais, Sonnet 5.6 ; rapport hors
+  dépôt, `kesh-gate-logs/e80/`), remédiée par Opus 5.6. Findings de cette fiche : CRITICAL 0, HIGH 0, MEDIUM 0, LOW 5 (U-L1 à
+  U-L5), tous de texte, tous corrigés et contrôlés par `grep` : clé du sous-titre laissée au lot A de la 80-6 (U-L1) ;
+  `EntryLink` cité pour la mention (U-L2) ; nouvel onglet exigé des trois tests de lien (U-L3) ; filtres gardés à la
+  pagination et à la case (U-L4) ; deux tests existants nommés (U-L5). **Validation terminée**, sur une passe sans finding
+  au-dessus de LOW. Passes et modèles : 1, complète, Fable 5.2 ; 2, complète, Opus 5.6 ; 3, ciblée, Sonnet 5.6. Tendance
+  (MEDIUM, LOW) : 2 et 11 ; 1 et 10 ; 0 et 5 ; aucun CRITICAL ni HIGH. Le recyclage déclaré à la passe 2 (P-M1) n'est pas
+  revenu. À la fin : trois modules, 12 critères, 9 tâches (T0 à T8), 13 mutations, aucune question ouverte.
 
 ## Dev Agent Record
 
