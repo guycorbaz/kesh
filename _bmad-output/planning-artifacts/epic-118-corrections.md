@@ -38,11 +38,13 @@ Relevé le 2026-12-26 par les commandes du `CLAUDE.md` :
 
 | Mesure | Valeur |
 |---|---|
-| Issues ouvertes | **785** |
+| Issues ouvertes | **785** (798 au dernier tag posé, v0.29.0 ; rétrospective du 2026-12-24) |
 | Bugs ouverts (`bug` ou `known-failure`) | **256** |
 | P1 / P2 / P3 / P4 | 4 / 65 / 356 / 300 (après le reclassement de #2155 et #1358) |
 
-Les quatre priorités font 725 : soixante issues ouvertes n'en portent aucune. Le décompte du tag précédent (v0.30.0) n'existe pas encore : il s'ajoute ici au tag.
+Les quatre priorités font 725 : soixante issues ouvertes n'en portent aucune. Le tag qui précédera la v0.31.0 est la v0.30.0, pas encore posé : son décompte s'ajoutera ici.
+
+**Milestones des 46 issues listées** : 3 portent v0.31.0 (#2270, #2155, #1358), 26 « Plus tard », 17 aucun. Celles des lots prennent v0.31.0 après la réponse du contributeur et l'accord du Project Lead.
 
 **Les quatre P1 ne sont pas pris ici** : #2252, #2253 et #2266 relèvent de la TVA (contributeur), #958 de la story 113-3 (v0.29.1).
 
@@ -70,9 +72,11 @@ Les quatre priorités font 725 : soixante issues ouvertes n'en portent aucune. L
 | **118-3-contact-en-double** | #1358 | P2 | Contact créé en double après une réponse perdue | fiche plus tard |
 | **118-4-ecrans-et-textes** | lot | P3, P4 | Écrans partagés et textes d'interface | fiche plus tard |
 | **118-5-tests-et-dette** | lot | P3, P4 | Tests, dette Rust, téléchargement des rapports (#2006) | fiche plus tard |
-| **118-6-documentation-et-ci** | lot | P3, P4 | Documentation, manuels, CI | fiche plus tard |
+| **118-6-documentation-ci-et-solde** | lot et solde | P3, P4 | Documentation, manuels, CI, et solde de l'epic | fiche plus tard |
 
-**Ordre** : la 118-1, puis la 118-2, qui part de son résultat (même page, mêmes tests). Les autres sont indépendantes. Pas de story de solde : la borne de six est atteinte ; la dette de l'epic se corrige dans ses stories, sinon va en issue.
+**Ordre** : la 118-1, puis la 118-2, qui part de son résultat (même page, mêmes tests). Les 118-3 à 118-5 sont indépendantes. **La 118-6 passe la dernière** : elle porte aussi la story de solde que demande le `CLAUDE.md`, pour ne pas en ajouter une septième (choix de l'orchestrateur du 2026-12-26). Le solde ne prend que la dette née des stories de cet epic.
+
+**Question ouverte au Project Lead — plafond du solde.** Proposition : **quatre issues**. À confirmer.
 
 ### Les trois lots, tels que triés
 
@@ -92,7 +96,8 @@ Les quatre priorités font 725 : soixante issues ouvertes n'en portent aucune. L
 **118-6** — 5 sûres, 7 conditionnelles :
 
 - sûres : #2234, #2064, #1943, #2221, #731 ;
-- (c) : #2164 (à borner, avec l'Epic 77), #1670 (accord du Project Lead), #1744, #1822, #2220 (TVA), #1447, #1498.
+- solde de l'epic : quatre issues au plus (plafond à confirmer) ;
+- (c), six au plus pour tenir la borne de quinze : #2164 (à borner, avec l'Epic 77), #1670 (accord du Project Lead), #1744, #1822, #2220 (TVA), #1447, #1498.
 
 **#2006** : `span.enter()` est tenu à travers des `.await`, à cinq endroits de `routes/reports.rs` et deux de `routes/vat_periods.rs`. Le modèle du remède est dans `routes/exports.rs` (`.instrument`). Si la fiche établit que le défaut change ce que l'utilisateur voit (téléchargement qui échoue par intermittence), elle le dit au Project Lead avant le développement.
 
@@ -107,9 +112,9 @@ Les quatre priorités font 725 : soixante issues ouvertes n'en portent aucune. L
 | 118-3 | frontend (contacts, factures fournisseur) | `routes/(app)/contacts/+page.svelte`, `features/supplier-invoices/SupplierCreatePanel.svelte` |
 | 118-4 | frontend (domaines à arrêter à la fiche), i18n | champ de compte, choix d'un contact, fiches d'écriture et d'avoir, lots de paiement, modèles d'e-mail, catalogues |
 | 118-5 | kesh-api, kesh-core, kesh-db, tests E2E | `routes/reports.rs`, `routes/vat_periods.rs`, `letterings.rs`, `bank-import.spec.ts` |
-| 118-6 | documentation, manuels, CI | à arrêter à la fiche |
+| 118-6 | documentation, manuels, CI ; modules du solde | à arrêter à la fiche |
 
-La règle de splitting (cinq modules au plus) se contrôle à la fiche de chaque lot.
+La règle de splitting (cinq modules au plus) se contrôle à la fiche de chaque lot. **La 118-5 en nomme déjà quatre**, alors qu'un lot se regroupe par module : sa fiche le justifie ou le réduit.
 
 ## Dépendances
 
@@ -137,3 +142,8 @@ Relevés le 2026-12-26 par comparaison des branches avec `main` :
 5. Nombre d'issues et de bugs recompté sur GitHub, avec l'écart à l'objectif et sa cause.
 6. Aucune migration, aucune route ni champ d'API changé (`git diff` de `crates/kesh-db/migrations/` et de `docs/api-external.md` vérifié).
 7. L'epic passe alors à `ready-for-release`.
+
+## Change Log
+
+- **2026-12-26** — Kickoff rédigé (Opus 5.6).
+- **2026-12-26 — Passe 1 (Fable 5.2, sur `a6a96d030`) : 0/0/1/3, remédiée.** M1 : la 118-6 porte le solde, plafond soumis au Project Lead. L1 : milestones écrits. L2 : décompte de la v0.29.0. L3 : modules de la 118-5. Aucun finding réfuté. Décomptes relus sur GitHub le même jour : une issue P2 de plus, étiquetée bug, depuis le kickoff (786 et 257) ; les valeurs du kickoff restent.
