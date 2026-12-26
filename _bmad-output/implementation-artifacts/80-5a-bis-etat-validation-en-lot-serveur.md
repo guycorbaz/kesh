@@ -45,8 +45,10 @@ Les noms de codes, de routes et de fonctions sont des propositions ; un nom chan
 1. **AC-1 — `GET /api/v1/leases/invoices?month=`** (tout rôle, clé de lecture comprise ; mêmes bornes que la
    préparation) :
    `LeaseInvoicesMonth { month, vatYearNotSet, leases: [{ leaseId, unitLabel, buildingName, contact, due, periodStart,
-   periodEnd, nextPeriodStart, standingOrder, invoice, vatCodeIssue }] }`. `invoice` est la facture de loyer dont la
-   période **couvre** le mois, `{ id, status, invoiceNumber, periodStart, periodEnd }` ou `null` : un trimestre jamais
+   periodEnd, nextPeriodStart, standingOrder, archived, invoice, vatCodeIssue }] }`. Y figure aussi un bail **archivé**
+   dont une facture de loyer non annulée couvre le mois (`archived` vrai) : c'est elle qui bloque encore son objet.
+   `invoice` est la facture de loyer dont la période **couvre** le mois,
+   `{ id, status, invoiceNumber, periodStart, periodEnd }` ou `null` : un trimestre jamais
    facturé se voit donc aussi les deux mois suivants. `vatCodeIssue` : `lease_vat_code_issue` à la date de la période,
    sans règle recopiée, seulement si rien n'est facturé. Pas de simulation : le locataire archivé, un taux manquant,
    l'adresse incomplète et le refus du rang 6 ne se voient qu'au compte rendu.
@@ -79,7 +81,8 @@ Tests rouges d'abord. Noms proposés :
   `periodicite_changee_a_la_limite_acceptee`.
 - `kesh-api`, `tests/lease_invoices_e2e.rs` : `validation_melant_succes_et_refus`, `facture_ordinaire_refusee_au_lot`,
   facture d'une autre société ; état du mois, dont `trimestre_non_facture_visible_les_mois_suivants` et
-  `etat_ne_montre_pas_l_autre_societe` ; droits et clés des deux routes ; audit.
+  `etat_ne_montre_pas_l_autre_societe` et `bail_archive_et_facture_visible_dans_l_etat` ; droits et clés des
+  deux routes ; audit.
 - `invoice_pdf_service.rs`, unitaires : la plus longue des quatre langues avec un numéro de 64 caractères ;
   `qr_la_periode_tombe_avant_le_numero` (entrée artificielle) ; le rappel inchangé.
 
@@ -92,6 +95,7 @@ Mutations (appliquer, constater le rouge, restaurer, **toucher le fichier**) :
 | M3 | refus d'une facture rendu global à la validation | `validation_melant_succes_et_refus` |
 | M4 | numéro coupé avant la période | `qr_la_periode_tombe_avant_le_numero` |
 | M5 | filtre de société retiré de la lecture de l'état | `etat_ne_montre_pas_l_autre_societe` |
+| M6 | bail archivé et facturé écarté de l'état | `bail_archive_et_facture_visible_dans_l_etat` |
 
 ## Tâches
 
@@ -106,13 +110,13 @@ Mutations (appliquer, constater le rouge, restaurer, **toucher le fichier**) :
     refusée seule ; exercice à créer avant le lot de son premier mois ; une facture refaite à la main n'y entre pas ; un
     brouillon au total nul y revient en refus (sous R532) ;
   - changement de périodicité à une limite de période seulement ;
-  - ce que l'état du mois n'annonce pas ;
+  - ce que l'état du mois n'annonce pas ; un bail archivé y reste tant que sa facture n'est pas annulée ;
   - période dans la QR, non dans le rappel ni sur une facture refaite à la main ;
   - droits : Comptable et Administrateur valident ; tout rôle lit l'état.
 
   Administration : `mise-a-jour-de-kesh.tex`, § « Passer à la 0.30.0 » (deux routes) ; `securite.tex` (compte du
   registre).
-- [ ] **T6 — Mutations** M1 à M5, et recette du PDF (message de la QR d'une facture d'un mois, d'un trimestre et d'une
+- [ ] **T6 — Mutations** M1 à M6, et recette du PDF (message de la QR d'une facture d'un mois, d'un trimestre et d'une
   facture ordinaire ; captures sur données inventées, hors du dépôt) ; commit.
 - [ ] **T7 — Gates** : base remise à zéro, gate complet même en cours de boucle (`kesh-db`), contrôles du frontend, E2E
   complet au dernier commit de code ; Dev Agent Record ; push de la branche `story/…`.
@@ -120,8 +124,9 @@ Mutations (appliquer, constater le rouge, restaurer, **toucher le fichier**) :
 ## Dev Notes
 
 - **Ordre des verrous** : `leases::update` prend société, compte, objet, fiche, puis factures (80-5a, Dev Notes).
-- **Angle mort assumé** : une date dans le message de la QR peut contenir un numéro de facture court (`reference_score`,
-  fausse **proposition**, jamais une écriture).
+- **Angles morts assumés** : une panne au milieu de la validation en lot rend une erreur globale alors que des factures
+  sont déjà validées ; la relance est sûre, les validées reviennent en refus de statut. Une date dans le message de la
+  QR peut contenir un numéro de facture court (`reference_score`, fausse **proposition**, jamais une écriture).
 - **Périmètre exclu** : écran et PDF du lot (80-5b) ; règlement et rapprochement (Epic 116).
 - **Recoupements** : `invoice_pdf_service.rs` avec la story de #2218 ; `validate_invoice_handler`, factorisé, avec les
   Epics 86 et 87 : à annoncer au contributeur avant le développement.
@@ -141,6 +146,11 @@ Aucune.
 - 2026-12-26 — Fiche née de la coupe de la 80-5a (anciens AC-14, AC-15, AC-17 pour la périodicité, AC-19, et leur part
   d'AC-20 à AC-22). Ajoutés à la coupe : deux tests nommés de l'état du mois et la mutation M5. Trois modules, 7 critères,
   8 tâches (T0 à T7), 5 mutations, aucune question.
+
+- 2026-12-26 — **Validation, passe 2 de la 80-5a** (rapport hors dépôt, `kesh-gate-logs/e80/`), dont deux LOW portent
+  sur ce contenu : L10 (bail archivé et facturé visible dans l'état du mois, test et mutation M6) et L14 (panne au
+  milieu de la validation en lot, écrite). Après la passe : 7 critères, 8 tâches, 6 mutations, aucune question. La
+  fiche, née de la coupe, attend sa première lecture à elle seule.
 
 ## Dev Agent Record
 

@@ -1,6 +1,6 @@
 # Story 80-4b : fiche de bail reprise, serveur
 
-Status: draft (fiche rédigée, à valider)
+Status: draft (passe 2 de validation remédiée ; passe suivante à lancer)
 
 *Rédigée le 2026-12-26 par `bmad-create-story`, sans interaction, sur `epic/80-baux-loyers` à `9ac3502c0`. Sources : le
 fichier d'epic (§ 80-4b), le modèle de données (`modele-baux-charges.md`, § 4.1, § 5.1, § 5.4), les fiches 80-1a et
@@ -86,8 +86,9 @@ Les noms de codes et de champs sont des propositions ; un nom changé se change 
 2. **AC-2 — `lease_amounts`** remplace `lease_rents` : `id` et `created_at` gardés, `lease_id`
    (`fk_lease_amounts_lease`, `RESTRICT`), `valid_from`, `uq_lease_amounts_lease_date`, `rent_amount DECIMAL(19,2)`
    (`chk_lease_amounts_rent` : `> 0`, `<= 1 000 000 000`), `charges_regime VARCHAR(16) NOT NULL DEFAULT 'included'`
-   (`chk_lease_amounts_regime` : quatre valeurs), `charges_amount DECIMAL(19,2) NULL` (`chk_lease_amounts_charges` :
-   présent et `> 0` si et seulement si le régime est `flat` ou `advance`).
+   (`chk_lease_amounts_regime` : quatre valeurs, comparées en binaire comme à la 80-4a),
+   `charges_amount DECIMAL(19,2) NULL` (`chk_lease_amounts_charges` : présent et `> 0` si et seulement si le régime est
+   `flat` ou `advance`).
 3. **AC-3 — Suites de la migration**, comme à la 80-4a : en-tête et date de récriture, SQL de retour **qui a tourné**
    (`lease_amounts`, `leases`, `building_units`, `buildings`, ligne de `_sqlx_migrations`), schéma défait égal à celui
    d'une base arrêtée à la migration précédente (`mariadb-dump --no-data`), empreinte, squash, ligne
@@ -139,8 +140,8 @@ Les noms de codes et de champs sont des propositions ; un nom changé se change 
     une neuve : l'archivée ne compte pas au chevauchement, tant qu'elle n'a pas de facture (Q5).
 12. **AC-12 — Objet et immeuble cités** (refus reporté de la 80-4a) : effacer un objet que porte un bail, archivé
     compris → `409 BUILDING_UNIT_IN_USE`, `details { leaseId }`, sous le verrou de l'objet, pris aussi par la
-    création d'un bail ; la clé `RESTRICT` reste en base, sans traduction, inatteignable sous ce verrou. Archiver un
-    objet ou un immeuble loué reste admis (D8).
+    création d'un bail, et par une lecture **verrouillante** des baux, pour la raison d'AC-9 (d) ; la clé `RESTRICT`
+    reste en base, sans traduction, inatteignable sous ce verrou. Archiver un objet ou un immeuble loué reste admis (D8).
 13. **AC-13 — Sans changement** : la garde du compte du loyer, le code TVA, le verrou optimiste, le `PUT` sans changement
     (`is_no_op_change` compare les champs neufs), l'audit (instantané : `unitId`, `unitLabel`, `buildingId`,
     `buildingName`, périodicité, ordre permanent, lignes avec régime).
@@ -249,6 +250,9 @@ de l'objet (AC-12).
   | étape « puis saisissez l'*Objet loué* » (§ « Créer une fiche de bail », sans marqueur) | l'objet se choisit |
   | R574 | « on ne recrée pas une fiche archivée, on la réactive » : faux pour une erreur de locataire ou d'objet |
   | « Fiche de bail » au glossaire (`annexes.tex`, sans marqueur) | l'objet est celui d'un immeuble |
+  | R573 | « Réactiver le défait » : la réactivation peut être refusée (chevauchement, objet archivé) |
+  | R548 ; `plan-comptable.tex`, « si sa fiche est archivée, il faut la réactiver… » ; `docs/api-external.md`, « Pour libérer un compte que retient une fiche archivée » (au T7) | vrai **si la réactivation est admise** ; une fiche fausse déjà remplacée ne se réactive plus, et garde son compte |
+  | R1950 | à compléter : pour un bail trimestriel, semestriel ou annuel, l'avis « année TVA non réglée » peut s'afficher des mois d'avance ; il suffit de régler l'année avant le lot (R1954) |
   | R581 | les acomptes n'y sont pas encore ; les régimes offerts, si |
 
   Administration : `mise-a-jour-de-kesh.tex`, § « Passer à la 0.30.0 » (paragraphe « Les fiches de bail » : « le
@@ -265,7 +269,8 @@ de l'objet (AC-12).
 - **Ce que la story ne peut pas tenir**, faute de lien entre facture et bail : l'exception du bail archivé déjà facturé
   (Q5), qui vient à la **80-5a** (AC-15), et la limite de période d'un changement de périodicité, à la **80-5a-bis**
   (AC-3).
-- **Cas rares, écrits et non codés** : une remise des clés en cours de mois donne deux baux qui se suivent dans le même
+- **Cas rares, écrits et non codés** : le compte d'une fiche fausse, archivée puis remplacée, ne se libère plus par une
+  réactivation ; une remise des clés en cours de mois donne deux baux qui se suivent dans le même
   mois, chacun facturé pour le mois entier jusqu'au prorata (Epic 117) ; le manuel renvoie à R583.
 - **Angles morts assumés** : archiver un objet loué ne prévient pas ; aucun lien entre l'ancien bail et le neuf
   (Epic 117) ; un seul locataire par bail jusqu'à l'Epic 116.
@@ -299,7 +304,9 @@ lui le 2026-12-26** : Q2, Q4, Q5, et la première période écourtée (AC-7).
 - **Q5 — Un bail archivé libère-t-il son objet ?** **Tranchée** : non, dès qu'il a une facture de loyer **non annulée**,
   brouillon compris ; oui sinon. (Cette réponse remplace « une facture validée », décidé plus tôt le même jour : deux
   brouillons du même mois auraient pu se valider.) Pour refaire une fiche fausse : faire effacer son brouillon par un
-  administrateur, ou annuler sa facture par un avoir. *Partage* : le lien entre facture et bail n'existe qu'à partir de la
+  administrateur, ou annuler sa facture par un avoir. Pour un bail **juste** archivé sans date de fin : le réactiver,
+  poser sa fin, l'archiver de nouveau, puisqu'une fiche archivée ne se modifie pas. *Partage* : le lien entre facture et
+  bail n'existe qu'à partir de la
   **80-5a** ; la 80-4b ne code que « un bail archivé ne compte pas », et la 80-5a code et teste l'exception dans la même
   story que le lot. Rien ne peut donc être facturé deux fois entre les deux.
 
@@ -326,6 +333,13 @@ lui le 2026-12-26** : Q2, Q4, Q5, et la première période écourtée (AC-7).
 
 - 2026-12-26 — **Décisions du Project Lead** : Q2, Q4 et Q5 tranchées, et la première période écourtée (AC-7). Restent
   ouvertes Q1 (données de démonstration) et Q3 (local à TVA mixte), non encore posées.
+
+- 2026-12-26 — **Validation, passe 2** (complète, contexte frais, Opus 5.6 ; rapport hors dépôt, `kesh-gate-logs/e80/`).
+  Findings de cette fiche : CRITICAL 0, HIGH 0, MEDIUM 0, LOW 4 (L4 à L7), plus L3, commun à la 80-4a ; le MEDIUM de la
+  80-5a (M1) touche aussi Q5. Aucun réfuté, tous corrigés : lecture verrouillante à l'effacement d'un objet ; geste pour
+  libérer un bail archivé sans fin ; phrases du manuel et du guide que la réactivation contrôlée rend fausses ; avis
+  d'année non réglée d'un bail annuel ; liste des régimes en binaire. Tendance, L communs compris : passe 1, 3 MEDIUM et
+  9 LOW ; passe 2, 0 MEDIUM et 5 LOW. Après la passe : 18 critères, 11 tâches, 9 mutations, 2 questions ouvertes (Q1, Q3).
 
 ## Dev Agent Record
 

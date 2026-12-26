@@ -1,6 +1,6 @@
 # Story 80-4a : immeubles et objets, serveur
 
-Status: draft (fiche rédigée, à valider)
+Status: draft (passe 2 de validation remédiée ; passe suivante à lancer)
 
 *Rédigée le 2026-12-26 par `bmad-create-story`, sans interaction, sur `epic/80-baux-loyers` à `9ac3502c0`. Sources : le
 fichier d'epic (§ 80-4a et § « La migration non publiée, récrite sur place »), le modèle de données
@@ -90,11 +90,11 @@ Les noms de codes, de routes et de clés sont des propositions de la fiche ; un 
      `address VARCHAR(500) NULL`, `active BOOLEAN NOT NULL DEFAULT TRUE`, `version`, `created_at`, `updated_at` ;
      `uq_buildings_company_name (company_id, name)` ; `chk_buildings_name_not_empty` ;
    - `building_units` : `id`, `building_id BIGINT NOT NULL` (`fk_building_units_building`, `RESTRICT`),
-     `label VARCHAR(150) NOT NULL`, `unit_usage VARCHAR(16) NOT NULL DEFAULT 'dwelling'` (`chk_building_units_usage` :
-     `dwelling`, `commercial`, `annex`, `other`), `description VARCHAR(500) NULL`, `floor_area DECIMAL(9,2) NULL` et
-     `volume DECIMAL(10,2) NULL` (`chk_building_units_floor_area`, `chk_building_units_volume` : nuls ou `> 0`), `active`,
-     `version`, `created_at`, `updated_at` ; `uq_building_units_building_label (building_id, label)` ;
-     `chk_building_units_label_not_empty`.
+     `label VARCHAR(150) NOT NULL`, `unit_usage VARCHAR(16) NOT NULL DEFAULT 'dwelling'` (`chk_building_units_usage`,
+     comparé en binaire, `CHECK (BINARY … IN (…))`, comme `chk_invoice_lines_line_type` : `dwelling`, `commercial`,
+     `annex`, `other`), `description VARCHAR(500) NULL`, `floor_area DECIMAL(9,2) NULL` et `volume DECIMAL(10,2) NULL`
+     (`chk_building_units_floor_area`, `chk_building_units_volume` : nuls ou `> 0`), `active`, `version`, `created_at`,
+     `updated_at` ; `uq_building_units_building_label (building_id, label)` ; `chk_building_units_label_not_empty`.
 
    La colonne `usage` du modèle se nomme **`unit_usage`** : `USAGE` est un mot réservé de MariaDB (erreur
    1064 constatée sur la 10.11.19) ; un nom sans guillemets obligatoires évite l'oubli. L'API garde `usage`. `leases` et
@@ -136,7 +136,9 @@ Les noms de codes, de routes et de clés sont des propositions de la fiche ; un 
 11. **AC-11 — Effacer.** Un immeuble qui a au moins un objet, archivé compris : `409 BUILDING_IN_USE`,
     `details { unitCount }`. Un immeuble sans objet et un objet s'effacent, avec leur audit. **Le refus d'un objet cité
     par un bail vient à la 80-4b**, avec `leases.unit_id` : ici, aucune table ne cite un objet. **Un seul mécanisme**
-    contre la course : l'effacement prend l'immeuble `FOR UPDATE`, puis compte ses objets ; la création d'un objet lit
+    contre la course : l'effacement prend l'immeuble `FOR UPDATE`, puis compte ses objets par une **lecture
+    verrouillante** (une lecture d'existence faite avant le verrou a déjà ouvert l'instantané, un compte simple
+    manquerait un objet validé pendant l'attente) ; la création d'un objet lit
     son immeuble `LOCK IN SHARE MODE` (elle y juge aussi `active`, AC-10) et rend `404` s'il a disparu. La clé
     `RESTRICT` reste en base, sans traduction : ce verrou la rend inatteignable.
 
@@ -196,7 +198,7 @@ Tests rouges d'abord. Noms proposés :
 - `kesh-db`, `tests/buildings_repository.rs` : `creation_et_lecture`, `deux_immeubles_de_meme_nom_refuses`,
   `meme_nom_dans_deux_societes_accepte`, `meme_libelle_dans_deux_immeubles_accepte`,
   `nom_d_un_archive_reste_pris`, `immeuble_avec_objet_ne_s_efface_pas`, `objet_d_une_autre_societe_introuvable`,
-  `objet_dans_un_immeuble_archive_refuse`,
+  `objet_dans_un_immeuble_archive_refuse` (ajout, modification et réactivation),
   `put_sans_changement_n_ecrit_rien`, `check_de_la_base_refuse_une_surface_nulle` (insertion SQL directe).
 - **Concurrence**, `kesh-db`, déterministe (patron `criteres_du_compte_lus_sous_verrou`, `tests/leases_repository.rs`) :
   `creer_un_objet_attend_l_effacement_de_l_immeuble` — une première transaction tient l'immeuble `FOR UPDATE` et l'a
@@ -219,7 +221,7 @@ Mutations (appliquer, constater le rouge, restaurer, **toucher le fichier**) :
 | M3 | contrôle « l'immeuble a des objets » retiré | `immeuble_avec_objet_ne_s_efface_pas` |
 | M4 | `building_units` retirée de `ABSENCES_ADMISES_EPIC_37` | import d'une sauvegarde antérieure |
 | M5 | `building_units` retirée de `TABLES_EXPORTEES` | `export_couvre_toutes_les_tables` |
-| M6 | contrôle de l'immeuble archivé retiré à la création d'un objet | `objet_dans_un_immeuble_archive_refuse` |
+| M6 | contrôle de l'immeuble archivé retiré, un geste après l'autre (création, modification, réactivation d'un objet) | `objet_dans_un_immeuble_archive_refuse` |
 | M7 | jointure sur `buildings.company_id` retirée de la lecture d'export des objets | `export_global_immeubles_et_objets_scopes_par_societe` |
 | M8 | lecture partagée de l'immeuble rendue simple à la création d'un objet | `creer_un_objet_attend_l_effacement_de_l_immeuble` |
 
@@ -315,6 +317,12 @@ Aucune question ouverte.
   preuve du SQL de retour. **Q1 levée**. Après la passe : 18 critères, 10 tâches, 8 mutations, 2 questions ouvertes.
 
 - 2026-12-26 — **Décisions du Project Lead** : Q2 et Q3 tranchées, selon les recommandations. Aucune question ouverte.
+
+- 2026-12-26 — **Validation, passe 2** (complète, contexte frais, Opus 5.6 ; rapport hors dépôt, `kesh-gate-logs/e80/`).
+  Findings de cette fiche : CRITICAL 0, HIGH 0, MEDIUM 0, LOW 2 (L1, L2), plus L3, commun à la 80-4b. Aucun réfuté, tous
+  corrigés : décompte des objets verrouillant ; test et mutation M6 étendus aux trois gestes ; liste des usages comparée
+  en binaire. L1 naît du correctif de la passe 1. Tendance, L communs compris : passe 1, 3 MEDIUM et 7 LOW ; passe 2, 0
+  MEDIUM et 3 LOW. Après la passe : 18 critères, 10 tâches, 8 mutations, aucune question ouverte.
 
 ## Dev Agent Record
 
