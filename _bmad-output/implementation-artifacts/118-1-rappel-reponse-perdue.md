@@ -1,6 +1,6 @@
 # Story 118-1 : une réponse perdue pendant l'envoi d'un rappel se dit inconnue (#2270)
 
-Status: ready-for-dev
+Status: review
 
 *Epic 118, story 118-1 ; issue [#2270](https://github.com/guycorbaz/kesh/issues/2270) (`bug`, **P2**, v0.31.0). **Sans migration, sans changement de l'API, sans code serveur.** Fiche rédigée le 2026-12-26 (Opus 5.6), sur le code de `main` à `d739ad788`. Tout est établi par lecture ; rien n'a été rejoué.*
 
@@ -105,16 +105,16 @@ Le nom du bouton suit, dans chaque langue, la clé `invoice-settle-unknown-rerea
 
 ## Tâches
 
-- [ ] **T0** — Relire à la tête de la branche les lignes citées ; tout écart se note au Dev Agent Record.
-- [ ] **T1 — Tests rouges d'abord** (commit séparé). Fichier neuf `reminders-outcome-unknown-page.test.ts`, à côté de la page ; patron et mocks de `reminders-page-load-error.test.ts`. Chaque test nomme sa mutation (tableau ci-dessous).
-- [ ] **T2 — Page.** État `unknownInvoices`, une table identifiant → numéro. Fonction commune : ajoute les factures, **puis** appelle `load()`. `confirmSend` : tester l'issue inconnue en premier, `sendOpen = false`, puis la fonction commune, facture capturée avant l'appel. `submitBatch` : factures lues dans `groups` avant l'appel ; une réponse vide rejoint la branche (D9) ; vider la sélection. Un envoi réussi retire sa facture, un lot retire ses seules `accepted`, un rappel manuel enregistré (`confirmManual`) la sienne. `components/ui/notice-inventory.test.ts` : l'entrée de la page passe de 1 à 2, avec un commentaire qui nomme la story (cet inventaire exige l'égalité). `Notice` au-dessus de la liste, **hors** de la chaîne `{#if loading}` ; *Relire* suit `occupe`, comme les autres boutons.
-- [ ] **T3 — Commentaires**, même commit. En-tête de la page. « L'e-mail n'est PAS parti » (`:279`) : faux si le serveur d'envoi a tardé, le corriger. Doc-comment d'`isUnknownOutcome` : dire pourquoi l'envoi d'un rappel emploie la règle étroite (D2) ; « Kesh n'émet ni l'un ni l'autre » est faux en général (502 des prestataires bancaires, `errors.rs`), le borner aux routes qui l'emploient.
-- [ ] **T4 — Catalogues** : la clé dans les quatre locales, à la suite de `reminders-send-success` ; `sitesTotal` d'`i18n-keys.test.ts` recompté depuis la source.
-- [ ] **T5 — E2E**, dans `frontend/tests/e2e/reminders.spec.ts` (deux tests, ci-dessous).
-- [ ] **T6 — Propagation** : `grep -rn "sendReminder\|sendReminderBatch" frontend/src` ; chaque appelant traité ou justifié.
-- [ ] **T7 — Manuel.**
-- [ ] **T8 — Recette visuelle.**
-- [ ] **T9 — Gates** : ciblé pendant la boucle (`npm run check`, `lint-i18n-ownership`, vitest de la page, de `shared` et de `notice-inventory.test.ts`), `textes_coherents` (manuel et catalogues) ; complet et E2E complet au dernier commit de code.
+- [x] **T0** — Relire à la tête de la branche les lignes citées ; tout écart se note au Dev Agent Record.
+- [x] **T1 — Tests rouges d'abord** (commit séparé). Fichier neuf `reminders-outcome-unknown-page.test.ts`, à côté de la page ; patron et mocks de `reminders-page-load-error.test.ts`. Chaque test nomme sa mutation (tableau ci-dessous).
+- [x] **T2 — Page.** État `unknownInvoices`, une table identifiant → numéro. Fonction commune : ajoute les factures, **puis** appelle `load()`. `confirmSend` : tester l'issue inconnue en premier, `sendOpen = false`, puis la fonction commune, facture capturée avant l'appel. `submitBatch` : factures lues dans `groups` avant l'appel ; une réponse vide rejoint la branche (D9) ; vider la sélection. Un envoi réussi retire sa facture, un lot retire ses seules `accepted`, un rappel manuel enregistré (`confirmManual`) la sienne. `components/ui/notice-inventory.test.ts` : l'entrée de la page passe de 1 à 2, avec un commentaire qui nomme la story (cet inventaire exige l'égalité). `Notice` au-dessus de la liste, **hors** de la chaîne `{#if loading}` ; *Relire* suit `occupe`, comme les autres boutons.
+- [x] **T3 — Commentaires**, même commit. En-tête de la page. « L'e-mail n'est PAS parti » (`:279`) : faux si le serveur d'envoi a tardé, le corriger. Doc-comment d'`isUnknownOutcome` : dire pourquoi l'envoi d'un rappel emploie la règle étroite (D2) ; « Kesh n'émet ni l'un ni l'autre » est faux en général (502 des prestataires bancaires, `errors.rs`), le borner aux routes qui l'emploient.
+- [x] **T4 — Catalogues** : la clé dans les quatre locales, à la suite de `reminders-send-success` ; `sitesTotal` d'`i18n-keys.test.ts` recompté depuis la source.
+- [x] **T5 — E2E**, dans `frontend/tests/e2e/reminders.spec.ts` (deux tests, ci-dessous).
+- [x] **T6 — Propagation** : `grep -rn "sendReminder\|sendReminderBatch" frontend/src` ; chaque appelant traité ou justifié.
+- [x] **T7 — Manuel.**
+- [x] **T8 — Recette visuelle.**
+- [ ] **T9 — Gates** (le ciblé est vert ; le complet et l'E2E complet restent à lancer par l'orchestrateur) : ciblé pendant la boucle (`npm run check`, `lint-i18n-ownership`, vitest de la page, de `shared` et de `notice-inventory.test.ts`), `textes_coherents` (manuel et catalogues) ; complet et E2E complet au dernier commit de code.
 
 ### Tests et mutations
 
@@ -206,3 +206,32 @@ Non traités ici. Issues ouvertes par l'orchestrateur le 2026-12-26.
 - **2026-12-26 — Passe 1 (Fable 5.2, complète, sur `a6a96d030`) : 0/0/2/9, remédiée.** M1 : on vérifie par la liste et *Relire*, sans quitter la page (D5, texte réécrit). M2 : « la réponse de Kesh » et « serveur d'envoi », R1844 comprise. L1 à L9 traités : L1, *Relire* gardé ; L2, D6 ; L3, écart déclaré ; L4, D9 ; L5 et L6, notes et manuel ; L7, T3 ; L8, références et 412 ; L9, cinquième voisin. Aucun finding réfuté. Mutations : 17 → 16 (trois retirées, deux ajoutées pour D6 et D9). Passe 2 à lancer.
 - **2026-12-26 — Passe 2 (Opus 5.6, complète, contexte frais, sur `3816d5c6e`) : 0/0/0/8, corrigés en un lot.** L1 : manuel, et le rappel manuel enregistré retire la facture de l'avis (D6, AC7, M18, M19). L2 : `notice-inventory.test.ts` (T2, T9). L3 : M16 précisée, M17. L4 et L5 : manuel. L6 : numéros d'issues. L7 : allemand. L8 : ton `erreur` provisoire. Aucun finding réfuté. Mutations : 16 → 19.
 - **2026-12-26 — Validation terminée, `ready-for-dev`.** Deux passes, Fable 5.2 puis Opus 5.6. Tendance (CRITICAL/HIGH/MEDIUM/LOW) : 0/0/2/9 → 0/0/0/8. Aucun reclassement. Le dernier lot est contrôlé au `grep`, sans passe de plus ; le retrait par le rappel manuel, seul point de comportement de ce lot, se relit à la revue de code.
+
+### Dev Agent Record (2026-12-26, Opus 5.6)
+
+**Étape 0.** Chaque prémisse a été relue à `e7a3a985e` (dont `main` `d739ad788`) : toutes tiennent, lignes comprises. Lu notamment : page `:180-181` (`catch … notifyError`, sélection gardée), `:264` (`if (isApiError(err))`, exception muette), `:278-282` (fenêtre laissée ouverte) ; `api-client.ts:352` (`isIdempotentMethod`) et `:530-541` (rejeu unique après 401) ; serveur `:567-571` (réémission admise), `:629-632` (envoi, puis enregistrement), `:1342-1355` (lot au prochain niveau, sans délai), aucun `tokio::spawn`.
+
+**Fait.** T1 à T8. Le tri des erreurs vit dans la page (`sendOutcomeUnknown`), avec deux gestes communs : `reportUnknownOutcome` (nomme, puis relit) et `clearUnknownOutcome` (retire).
+
+**T6, propagation.** `sendReminder` et `sendReminderBatch` n'ont qu'un appelant chacun, la page ; les autres occurrences sont la définition, la réexportation et un commentaire de délai.
+
+**Écarts à la fiche.**
+
+1. **Italien** : infinitifs (« Attendere », « fare clic », « chiedere ») au lieu de la forme « Lei » du texte proposé, comme la clé voisine `invoice-settle-unknown-outcome` (« Verificare … »). La fiche demandait cette relecture.
+2. **M12 survit : mutation équivalente.** Sans `if (!res)`, lire `res.accepted` sur une réponse vide lève une exception, qui n'est pas une `ApiError` et prend la même branche : même avis, une seule relecture. La ligne reste, pour ne pas dépendre d'un accident. Le test de la réponse vide rougit bien sans la story, et par M11 sur son propre site.
+3. **M11 jouée aux deux sites** où la sélection se vide (échec, réponse vide).
+4. **Recette 4, « fenêtre étroite »** : la mise en page de Kesh garde une largeur minimale ; à 420 px, l'écran défile et l'avis ne se resserre pas.
+
+**Mutations** (21 jouées pour les dix-neuf de la fiche : M11 et M16 à deux sites chacune) : 20 rouges, 1 survivante équivalente (M12). Fichiers restaurés, `git diff` contrôlé.
+
+**Ce qui a tourné.** Rouge : Vitest de la page, 16 rouges sur 25 avant le code, les 9 verts étant AC3 et AC5. Vert : Vitest de `invoices/reminders`, `features/reminders`, `lib/shared` et `components/ui` ; `npm run check` (0 erreur) ; `lint-i18n-ownership` ; `textes_coherents` 81/81 ; `npm run build` ; `reminders.spec.ts` 11/11 sur une base et des ports propres à la story.
+
+**Ce qui n'a pas tourné.** Ni le gate complet, ni l'E2E complet. Les PDF des manuels ne sont pas régénérés dans la branche.
+
+**À relever à la revue.** Dans l'avis d'un lot, un numéro de facture peut se couper à son trait d'union en fin de ligne.
+
+**Captures** (hors du dépôt, `kesh-gate-logs/s118-1/`, page `avant-apres.html`) : avant (envoi seul, lot), avis après un envoi seul, après un lot, avec l'erreur de chargement, en allemand.
+
+**Fichiers.** `frontend/src/routes/(app)/invoices/reminders/+page.svelte`, `reminders-outcome-unknown-page.test.ts` (neuf), `frontend/src/lib/shared/utils/unknown-outcome.ts` (commentaire), `frontend/src/lib/components/ui/notice-inventory.test.ts`, `frontend/src/lib/shared/i18n-keys.test.ts` (`sitesTotal` 5838 → 5840), `frontend/tests/e2e/reminders.spec.ts`, les quatre `messages.ftl`, `docs/manual/fr/chapitres/utilisateur/facturation.tex` (R1844 à R1846 précisées, R1985 à R1987 neuves).
+
+- **2026-12-26 — Développement terminé, `review`** (Opus 5.6). Gate ciblé vert ; gate complet et E2E complet à lancer.
