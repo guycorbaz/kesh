@@ -3858,7 +3858,8 @@ async fn first_product_designating_in_tx(
 /// [`first_product_designating_in_tx`]. Lecture verrouillante de `leases`
 /// **seule**, par l'index forcé `idx_leases_rent_account` (une jointure
 /// verrouillerait aussi la ligne du contact) ; le nom du locataire vient d'une
-/// **seconde** lecture, simple, de `contacts`. Partagé par la garde des parents
+/// **seconde** lecture, simple, de `contacts`, et « immeuble, objet » d'une autre,
+/// simple aussi (deux immeubles peuvent avoir un « Logement 1 »). Partagé par la garde des parents
 /// ([`refuse_designated_parent_in_tx`]) et celle de la devise
 /// ([`currency_use_site_in_tx`]), qui le cherchent juste après l'article.
 async fn first_lease_designating_in_tx(
@@ -3866,17 +3867,16 @@ async fn first_lease_designating_in_tx(
     company_id: i64,
     account_id: i64,
 ) -> Result<Option<LeaseDesignation>, DbError> {
-    let Some((lease_id, object_label, contact_id, active)) =
-        sqlx::query_as::<_, (i64, String, i64, bool)>(
-            "SELECT id, object_label, contact_id, active FROM leases \
+    let Some((lease_id, unit_id, contact_id, active)) = sqlx::query_as::<_, (i64, i64, i64, bool)>(
+        "SELECT id, unit_id, contact_id, active FROM leases \
              FORCE INDEX (idx_leases_rent_account) \
              WHERE rent_account_id = ? AND company_id = ? ORDER BY id LIMIT 1 LOCK IN SHARE MODE",
-        )
-        .bind(account_id)
-        .bind(company_id)
-        .fetch_optional(&mut *conn)
-        .await
-        .map_err(map_db_error)?
+    )
+    .bind(account_id)
+    .bind(company_id)
+    .fetch_optional(&mut *conn)
+    .await
+    .map_err(map_db_error)?
     else {
         return Ok(None);
     };
@@ -3886,6 +3886,15 @@ async fn first_lease_designating_in_tx(
         .await
         .map_err(map_db_error)?
         .unwrap_or_default();
+    let object_label: String = sqlx::query_scalar(
+        "SELECT CONCAT(b.name, ', ', u.label) FROM building_units u \
+         JOIN buildings b ON b.id = u.building_id WHERE u.id = ?",
+    )
+    .bind(unit_id)
+    .fetch_optional(&mut *conn)
+    .await
+    .map_err(map_db_error)?
+    .unwrap_or_default();
     Ok(Some(LeaseDesignation {
         lease_id,
         object_label,

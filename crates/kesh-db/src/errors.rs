@@ -415,7 +415,7 @@ pub enum ParentDesignation {
 pub struct LeaseDesignation {
     /// Identifiant de la fiche de bail.
     pub lease_id: i64,
-    /// Libellé de l'objet loué, pour le message.
+    /// L'objet loué, « immeuble, objet », pour le message.
     pub object_label: String,
     /// Nom du locataire, pour distinguer deux baux du même objet.
     pub tenant_name: String,
@@ -608,6 +608,11 @@ pub enum BuildingRefusal {
         /// Leur nombre.
         unit_count: i64,
     },
+    /// Un bail, archivé compris, cite l'objet : il ne s'efface pas (Story 80-4b).
+    UnitInUse {
+        /// Le premier bail, par identifiant.
+        lease_id: i64,
+    },
 }
 
 impl BuildingRefusal {
@@ -621,6 +626,7 @@ impl BuildingRefusal {
             Self::UnitArchived => "BUILDING_UNIT_ARCHIVED",
             Self::UnitNotArchived => "BUILDING_UNIT_NOT_ARCHIVED",
             Self::InUse { .. } => "BUILDING_IN_USE",
+            Self::UnitInUse { .. } => "BUILDING_UNIT_IN_USE",
         }
     }
 }
@@ -635,10 +641,37 @@ pub enum LeaseRefusal {
     /// La fiche est active : elle ne se réactive pas (409 `LEASE_NOT_ARCHIVED`).
     NotArchived,
     /// Deux lignes de l'historique à la même date, vues par la contrainte
-    /// `uq_lease_rents_lease_date` (course que `kesh-core` n'a pas vue).
+    /// `uq_lease_amounts_lease_date` (course que `kesh-core` n'a pas vue).
     RentDateDuplicate,
     /// Le compte du loyer est refusé.
     AccountInvalid(LeaseAccountReason),
+    /// L'objet est introuvable, ou d'une autre société (400).
+    UnitInvalid,
+    /// L'objet, ou son immeuble, est archivé, à la création (400).
+    UnitArchived,
+    /// Le même refus à la réactivation d'une fiche (409 : l'état refuse, non un
+    /// champ du corps).
+    ReactivationUnitArchived {
+        /// L'objet de la fiche.
+        unit_id: i64,
+    },
+    /// Une autre fiche non archivée de l'objet partage un jour avec celle-ci (409).
+    /// En boîte, comme [`ParentDesignation::Lease`].
+    UnitOverlap(Box<LeaseOverlap>),
+}
+
+/// Le bail qui occupe déjà l'objet ([`LeaseRefusal::UnitOverlap`]) : le premier
+/// par date d'entrée.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LeaseOverlap {
+    /// Identifiant de la fiche.
+    pub lease_id: i64,
+    /// Nom du locataire.
+    pub tenant_name: String,
+    /// Date d'entrée.
+    pub start_date: chrono::NaiveDate,
+    /// Date de fin, `None` sans fin.
+    pub end_date: Option<chrono::NaiveDate>,
 }
 
 impl LeaseRefusal {
@@ -649,6 +682,9 @@ impl LeaseRefusal {
             Self::NotArchived => "LEASE_NOT_ARCHIVED",
             Self::RentDateDuplicate => "LEASE_RENT_DATE_DUPLICATE",
             Self::AccountInvalid(_) => "LEASE_ACCOUNT_INVALID",
+            Self::UnitInvalid => "LEASE_UNIT_INVALID",
+            Self::UnitArchived | Self::ReactivationUnitArchived { .. } => "LEASE_UNIT_ARCHIVED",
+            Self::UnitOverlap(_) => "LEASE_UNIT_OVERLAP",
         }
     }
 }

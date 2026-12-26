@@ -110,7 +110,10 @@ async fn audit_unit(
 }
 
 /// Conclut la transaction : validée si `r` est `Ok`, annulée sinon.
-async fn conclude<T>(tx: Transaction<'_, MySql>, r: Result<T, DbError>) -> Result<T, DbError> {
+pub(super) async fn conclude<T>(
+    tx: Transaction<'_, MySql>,
+    r: Result<T, DbError>,
+) -> Result<T, DbError> {
     match r {
         Ok(v) => {
             tx.commit().await.map_err(map_db_error)?;
@@ -624,9 +627,12 @@ pub async fn set_unit_active(
     conclude(tx, r).await
 }
 
-/// Efface un objet, actif ou archivé ; audit `building_unit.deleted`. Aucune
-/// table ne le cite encore : le refus d'un objet cité par un bail vient avec
-/// `leases.unit_id` (Story 80-4b).
+/// Efface un objet **qu'aucun bail ne cite**, actif ou archivé ; audit
+/// `building_unit.deleted`. Un bail, même archivé → [`BuildingRefusal::UnitInUse`].
+///
+/// La création d'un bail prend aussi l'objet `FOR UPDATE` ; la lecture des baux
+/// est **verrouillante**, pour voir un bail validé pendant l'attente. La clé
+/// `RESTRICT` reste, inatteignable.
 pub async fn delete_unit(
     pool: &MySqlPool,
     acteur: Acteur,
@@ -639,6 +645,16 @@ pub async fn delete_unit(
         let before = lock_unit(&mut tx, company_id, id).await?;
         if before.unit.version != version {
             return Err(DbError::OptimisticLockConflict);
+        }
+        let lease_id: Option<i64> = sqlx::query_scalar(
+            "SELECT id FROM leases WHERE unit_id = ? ORDER BY id LIMIT 1 LOCK IN SHARE MODE",
+        )
+        .bind(id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(map_db_error)?;
+        if let Some(lease_id) = lease_id {
+            return Err(DbError::Building(BuildingRefusal::UnitInUse { lease_id }));
         }
         sqlx::query("DELETE FROM building_units WHERE id = ?")
             .bind(id)

@@ -954,12 +954,7 @@ async fn effacer_un_objet_attend_la_creation_de_son_bail(pool: MySqlPool) {
         tokio::spawn(
             async move { buildings::delete_unit(&pool2, acteur, company_id, unit, 1).await },
         );
-    attendre_la_requete(
-        &pool,
-        "SELECT",
-        "FROM building_units u WHERE u.id = ? FOR UPDATE",
-    )
-    .await;
+    attendre_la_requete(&pool, "SELECT u.id, u.building_id", "FOR UPDATE").await;
     a.commit().await.unwrap();
     let e = tache.await.unwrap().unwrap_err();
     assert!(
