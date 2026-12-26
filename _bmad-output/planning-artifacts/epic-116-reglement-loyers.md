@@ -21,9 +21,10 @@ Décisions du Project Lead des 25 et 26 décembre 2026, reprises de l'epic 80.
   gardent leur tolérance d'un jour.
 - **Pas de référence structurée à exiger.** Le rapprochement se fait par le montant, le nom et le numéro.
 - **Un loyer payé en moins laisse un reste dû.** La perte n'est jamais la proposition par défaut.
-- **Payeur non reconnu, un loyer à égalité avec au moins une autre facture, loyer ou non** : Kesh le signale, montre le
-  client et la période de chacune, n'en met aucune en avant. *Accepter* reste grisé jusqu'au choix. De même quand le loyer
-  payé en moins d'un payeur reconnu se heurte à une facture au montant exact.
+- **Un loyer disputé se choisit.** Dès qu'un loyer est en jeu et que la facture proposée n'est pas la seule que le paiement
+  désigne le mieux (numéro, puis nom, puis montant exact), Kesh le signale, montre le client et la période de chacune, n'en met
+  aucune en avant. *Accepter* reste grisé jusqu'au choix (116-2b, AC-1). Un locataire reconnu qui paie son seul loyer dû ne
+  demande aucun geste, même dans un immeuble à loyers égaux.
 - **Loyers à égalité du même bail** : pas de choix obligatoire, le plus ancien est proposé (art. 87 CO). Mais la ligne dit
   clairement quel mois sera réglé, lesquels resteront dus, et permet d'en choisir un autre, puisque le débiteur peut
   désigner la dette qu'il paie (art. 86 CO). Vaut aussi pour un locataire reconnu.
@@ -57,9 +58,9 @@ Un locataire a quatre mois de retard. Il paie désormais, chaque mois, le loyer 
 |---|---|---|---|
 | **116-1** règlement anticipé | un loyer validé admet un règlement daté jusqu'à un mois avant sa facture, sur les quatre chemins : proposition, acceptation, règlement groupé, fiche de la facture | `kesh-db`, `kesh-api`, `kesh-i18n`, `frontend/…/invoices`, `frontend/…/reconciliation` | **oui** : `CHECK` remplacé |
 | **116-2a** loyer payé en moins | le loyer d'un payeur reconnu est proposé même payé en moins, en paiement partiel ; la perte quitte la proposition par défaut ; locataire et période affichés | `kesh-db`, `kesh-api`, `kesh-i18n`, `frontend/…/reconciliation` | non |
-| **116-2b** loyers ambigus | payeur non reconnu et loyer disputé : choix obligatoire ; mois réglé et mois restant dus affichés, choix facultatif ; deux virements pour un même loyer | `kesh-db`, `kesh-api`, `kesh-i18n`, `frontend/…/reconciliation` | non |
+| **116-2b** loyers ambigus | loyer disputé : choix obligatoire, payeur reconnu ou non ; vieux loyer d'un payeur inconnu à confirmer ; mois réglé et mois restant dus affichés, choix facultatif ; deux virements pour un même loyer | `kesh-db`, `kesh-api`, `kesh-i18n`, `frontend/…/reconciliation` | non |
 | **116-5** numéro dans la communication | numéro complet lu dans la communication, affichée ; fin du fragment dans la référence | `kesh-reconciliation`, `kesh-api`, `kesh-i18n`, `frontend/…/reconciliation` | non |
-| **116-6** nom du payeur | nom comparé mot à mot ; ligne en attente d'un choix ou d'une confirmation | `kesh-reconciliation`, `kesh-api`, `kesh-i18n`, `frontend/…/reconciliation` | non |
+| **116-6** nom du payeur | nom comparé mot à mot ; ligne en attente d'un choix ou d'une confirmation | `kesh-core`, `kesh-reconciliation`, `kesh-api`, `kesh-i18n`, `frontend/…/reconciliation` | non |
 | **116-3** personnes du bail | cotitulaires, conjoint, garant, occupant ; logement de la famille, solidarité | `kesh-db`, `kesh-api`, `kesh-i18n`, `frontend/…/leases` | **oui** : `lease_parties`, deux colonnes de `leases` |
 | **116-4** solde | dette des stories de l'epic ; plafond proposé : quatre issues, à fixer au lancement. Pas de fiche | selon la dette | non |
 
@@ -105,7 +106,7 @@ passent par le même contrôle à l'écran, que la 116-6 livre ; les 116-2a et 1
 | 116-2a | `kesh-db/src/repositories/{reconciliation,reconciliation_group_candidates}.rs` ; `kesh-api/src/routes/{reconciliation,reconciliation_group}.rs` ; `group-settlement.ts`, `proposal-gap.ts`, `GapTreatmentPanel.svelte`, `GroupSettlementModal.svelte`, `ReconciliationProposals.svelte` ; manuel |
 | 116-2b | `kesh-db/src/repositories/reconciliation.rs` ; `kesh-api/src/routes/reconciliation.rs` ; `ReconciliationProposals.svelte`, un fichier de règle neuf ; manuel |
 | 116-5 | `kesh-reconciliation/src/matching.rs` ; `kesh-api/src/routes/reconciliation.rs` (un champ) ; `ReconciliationProposals.svelte` ; manuel |
-| 116-6 | `kesh-reconciliation/src/matching.rs` ; `kesh-api/src/routes/reconciliation.rs` ; `ReconciliationProposals.svelte`, un fichier de règle neuf ; manuel |
+| 116-6 | `kesh-core/src/text.rs`, `kesh-api/src/provider_env.rs` (retrait des accents partagé) ; `kesh-reconciliation/src/matching.rs` ; `kesh-api/src/routes/reconciliation.rs` ; `ReconciliationProposals.svelte`, un fichier de règle neuf ; manuel |
 | 116-3 | migration neuve et ses suites ; `kesh-db` (`entities/lease.rs`, `repositories/leases.rs`, `backup.rs`) ; `kesh-api` (`routes/leases.rs`, `exports/`, `errors.rs`) ; `frontend/src/lib/features/leases/` ; manuel |
 
 **Recoupements.**
