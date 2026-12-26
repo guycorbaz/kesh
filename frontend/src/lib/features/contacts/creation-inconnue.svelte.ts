@@ -65,7 +65,7 @@ export function annoncerCreationInconnue(envoye: NomEnvoye & { contactType: Cont
 	notifyError(
 		i18nMsg(
 			'common-contact-create-unknown-elsewhere',
-			'Kesh n’a pas confirmé la création de « { $name } » : ce contact a peut-être été créé. Vérifiez dans le carnet d’adresses avant de le créer de nouveau.',
+			'Kesh n’a pas confirmé la création de « { $name } » : ce contact a peut-être été créé. Attendez une minute, puis vérifiez dans le carnet d’adresses avant de le créer de nouveau.',
 			{ name }
 		)
 	);

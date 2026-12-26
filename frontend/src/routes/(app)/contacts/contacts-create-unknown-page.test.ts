@@ -74,6 +74,8 @@ function c(partial: Partial<ContactResponse> & { id: number; name: string }): Co
 /** Ce que rend la lecture des derniers contacts créés ; la liste et les sondes ont leur réponse. */
 let recents: () => Promise<ContactResponse[]>;
 let carnet: ContactResponse[];
+/** Ce que rendent les sondes de doublon (nom, IDE), selon le texte cherché. */
+let sondes: (search: string) => Promise<ContactResponse[]>;
 const parCreation = (q: unknown) => (q as ListContactsQuery | undefined)?.sortBy === 'CreatedAt';
 const parSonde = (q: unknown) => !!(q as ListContactsQuery | undefined)?.search;
 const lectures = () => listContactsMock.mock.calls.filter(([q]) => parCreation(q)).length;
@@ -112,9 +114,10 @@ beforeEach(() => {
 	updateContactMock.mockReset();
 	recents = async () => [];
 	carnet = [];
+	sondes = async () => [];
 	listContactsMock.mockReset();
 	listContactsMock.mockImplementation(async (q?: unknown) => {
-		const items = parCreation(q) ? await recents() : parSonde(q) ? [] : carnet;
+		const items = parCreation(q) ? await recents() : parSonde(q) ? await sondes((q as ListContactsQuery).search!) : carnet;
 		return { items, total: items.length, offset: 0, limit: 20 };
 	});
 	vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -335,7 +338,7 @@ describe('AC8 — la modification n’est pas concernée', () => {
 // Revue P1, M1 et L3 : « Nouveau contact » et les crayons restent cliquables formulaire ouvert.
 describe('l’avis et l’envoi appartiennent à leur formulaire', () => {
 	const AUTRE = 'Boulangerie des Tilleuls';
-	const AILLEURS = `Kesh n’a pas confirmé la création de « ${NOM} » : ce contact a peut-être été créé. Vérifiez dans le carnet d’adresses avant de le créer de nouveau.`;
+	const AILLEURS = `Kesh n’a pas confirmé la création de « ${NOM} » : ce contact a peut-être été créé. Attendez une minute, puis vérifiez dans le carnet d’adresses avant de le créer de nouveau.`;
 	const crayon = () => fireEvent.click(document.querySelector('button[aria-label="Modifier"]')!);
 	const surAutre = () => waitFor(() => expect(champ('form-name').value).toBe(AUTRE));
 
@@ -412,6 +415,69 @@ describe('l’avis et l’envoi appartiennent à leur formulaire', () => {
 		await waitFor(() => expect(notifyErrorMock).toHaveBeenCalledWith('Refus du serveur'));
 		expect(tid('contact-form-error')).toBeNull();
 		expect(bouton().disabled).toBe(false);
+	});
+
+	// Revue P2, L1 : le jeton périmé ne doit pas rendre muet un refus.
+	it('le même contact rouvert pendant l’envoi, puis un conflit de version : annoncé', async () => {
+		render(Page);
+		await waitFor(() => expect(document.querySelector('button[aria-label="Modifier"]')).not.toBeNull());
+		await crayon();
+		await surAutre();
+		let refuser: (e: unknown) => void = () => {};
+		updateContactMock.mockReturnValueOnce(new Promise((_, rej) => (refuser = rej)));
+		await envoyer();
+		await crayon();
+		await saisir('form-email', 'four@tilleuls.example');
+		refuser({ code: 'OPTIMISTIC_LOCK_CONFLICT', status: 409, message: 'Conflit de version' });
+		await waitFor(() => expect(notifyErrorMock).toHaveBeenCalledWith('Conflit de version'));
+		expect(notifyErrorMock).toHaveBeenCalledTimes(1);
+		expect(champ('form-email').value, 'le formulaire rouvert n’est pas touché').toBe('four@tilleuls.example');
+		expect(tid('contact-form-error')).toBeNull();
+	});
+
+	// Revue P2, L3 : les avertissements de doublon.
+	describe('les sondes de doublon', () => {
+		const IDE = 'CHE109322551';
+		const proche = c({ id: 21, name: 'Atelier du Vallon SA' });
+		const porteur = c({ id: 22, name: 'Porteur Exemple SA', ideNumber: IDE });
+		const textes = () => [tid('contact-duplicate-nearby')?.textContent?.trim(), tid('contact-duplicate-ide')?.textContent?.trim()];
+		const recherches = () => listContactsMock.mock.calls.filter(([q]) => parSonde(q)).length;
+
+		it('crayon : les avertissements de nom et d’IDE ne suivent pas ; ceux de l’autre fiche paraissent', async () => {
+			sondes = async (s) => (s === IDE ? [porteur] : [proche]);
+			await ouvrir();
+			await saisir('form-ide', 'CHE-109.322.551');
+			await waitFor(() => expect(textes()[0]).toContain('Atelier du Vallon SA'), { timeout: 2000 });
+			await waitFor(() => expect(textes()[1]).toContain('Porteur Exemple SA'), { timeout: 2000 });
+			await crayon();
+			await surAutre();
+			await waitFor(() => expect(textes()).toEqual(['', '']));
+			sondes = async () => [c({ id: 23, name: 'Boulangerie des Tilleuls Sàrl' })];
+			await saisir('form-name', 'Boulangerie des Tilleuls SA');
+			await waitFor(() => expect(textes()[0]).toContain('Boulangerie des Tilleuls Sàrl'), { timeout: 2000 });
+		});
+
+		it('une sonde en vol ne se pose pas sur l’autre fiche', async () => {
+			const rendre: (() => void)[] = [];
+			sondes = (s) => new Promise((r) => rendre.push(() => r(s === IDE ? [porteur] : [proche])));
+			await ouvrir();
+			await saisir('form-ide', 'CHE-109.322.551');
+			await waitFor(() => expect(rendre).toHaveLength(2), { timeout: 2000 });
+			await crayon();
+			await surAutre();
+			rendre.forEach((f) => f());
+			await new Promise((r) => setTimeout(r, 20));
+			expect(textes()).toEqual(['', '']);
+		});
+
+		it('une sonde armée ne part pas après le changement de fiche', async () => {
+			await ouvrir();
+			await saisir('form-ide', 'CHE-109.322.551');
+			await crayon();
+			await surAutre();
+			await new Promise((r) => setTimeout(r, 450));
+			expect(recherches()).toBe(0);
+		});
 	});
 
 	it('page quittée pendant la création : la réponse perdue s’annonce', async () => {

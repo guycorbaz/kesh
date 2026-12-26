@@ -128,25 +128,8 @@
 	 * mais c'est un appel réseau gratuit à chaque fermeture précoce, ce qui
 	 * contredit la raison d'être de la temporisation.
 	 *
-	 * ⚠️ Un `$effect` et non le seul `onclick` d'« Annuler » : le dialogue se
-	 * ferme AUSSI par Échap et par clic hors-cadre, que `bind:open` répercute
-	 * sans passer par le bouton.
-	 */
-	$effect(() => {
-		if (!formOpen) resetProbes();
-	});
-
-	/**
-	 * Remet les deux sondes au silence — **à la FERMETURE du formulaire**.
-	 *
-	 * ⚠️ D-b8 prescrivait l'ouverture, et les deux sites `openCreate`/`openEdit`
-	 * l'ont d'abord fait. Remettre à zéro à la fermeture est **strictement plus
-	 * général** : cela couvre aussi la sonde EN VOL au moment où l'on quitte, et
-	 * les fermetures par Échap ou clic hors-cadre. Garder les deux revenait à
-	 * doubler le mécanisme — le banc l'a établi en montrant que retirer l'un OU
-	 * l'autre ne faisait rougir personne, chacun couvrant la défaillance de son
-	 * jumeau. Un mécanisme redondant n'est pas une sécurité : c'est un mécanisme
-	 * dont plus aucune preuve ne garde la moitié.
+	 * Un seul appelant, `changerDeFormulaire` : fermeture (Échap et clic hors cadre
+	 * compris), passage direct d'un formulaire à un autre, départ de la page.
 	 */
 	function resetProbes() {
 		if (nameProbeHandle) clearTimeout(nameProbeHandle);
@@ -273,7 +256,7 @@
 	// Jeton de séquence : une réponse partie d'un formulaire qui n'est plus celui-là ne s'applique pas.
 	let editSeq = 0;
 	/**
-	 * Le formulaire à l'écran n'est plus celui d'avant : périme l'envoi en vol, retire les avis. Appelée
+	 * Le formulaire à l'écran n'est plus celui d'avant : périme l'envoi et les sondes en vol, retire les avis. Appelée
 	 * à la fermeture (l'effet : Échap et le clic hors cadre ne passent pas par un bouton), au départ de
 	 * la page, et par `openCreate`/`openEdit` : la liste et « Nouveau contact » restent cliquables
 	 * formulaire ouvert, et `formOpen` y passe de `true` à `true`, ce que l'effet ne voit pas (118-3).
@@ -283,6 +266,7 @@
 		editConflict = null;
 		formSubmitting = false;
 		creation.effacer();
+		resetProbes();
 	}
 	$effect(() => {
 		void formOpen;
@@ -309,8 +293,6 @@
 		// Cleanup debounce timer si l'utilisateur quitte avant expiration.
 		return () => {
 			if (searchDebounceHandle) clearTimeout(searchDebounceHandle);
-			if (nameProbeHandle) clearTimeout(nameProbeHandle);
-			if (ideProbeHandle) clearTimeout(ideProbeHandle);
 			changerDeFormulaire();
 		};
 	});
@@ -726,14 +708,15 @@
 			await loadContacts();
 		} catch (err) {
 			// Refus d'un envoi dont le formulaire n'est plus à l'écran : annoncé, jamais posé sur le
-			// formulaire ouvert depuis. Le conflit de version a sa propre garde (`resolveEditConflict`).
+			// formulaire ouvert depuis, conflit de version compris : `resolveEditConflict` ne relit que
+			// pour le formulaire d'où part l'envoi.
 			if (seq !== editSeq && envoye && isSettlementOutcomeUnknown(err)) {
 				// 118-3 : l'avis n'a plus son formulaire ; un message nomme le contact peut-être créé.
 				annoncerCreationInconnue(envoye);
 				void loadContacts();
 				return;
 			}
-			if (seq !== editSeq && !(isApiError(err) && err.code === 'OPTIMISTIC_LOCK_CONFLICT')) {
+			if (seq !== editSeq) {
 				notifyError(isApiError(err) ? err.message : i18nMsg('error-unexpected', 'Erreur inattendue.'));
 				return;
 			}

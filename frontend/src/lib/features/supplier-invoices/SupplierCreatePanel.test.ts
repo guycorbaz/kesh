@@ -358,7 +358,7 @@ describe('SupplierCreatePanel — réponse perdue à la création (#1358)', () =
 			partir();
 			await waitFor(() =>
 				expect(notifyErrorMock).toHaveBeenCalledWith(
-					`Kesh n’a pas confirmé la création de « ${NOM} » : ce contact a peut-être été créé. Vérifiez dans le carnet d’adresses avant de le créer de nouveau.`,
+					`Kesh n’a pas confirmé la création de « ${NOM} » : ce contact a peut-être été créé. Attendez une minute, puis vérifiez dans le carnet d’adresses avant de le créer de nouveau.`,
 				),
 			);
 			expect(lectures()).toBe(0);
