@@ -9,6 +9,7 @@
  */
 
 import { errorMessageOf } from '$lib/shared/utils/error-message';
+import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 import { notifyError } from '$lib/shared/utils/notify';
 import { listContacts } from './contacts.api';
 import type { ContactResponse, ContactType, CreateContactRequest } from './contacts.types';
@@ -35,18 +36,39 @@ export async function chercherContactCree(
 	nom: NomEnvoye,
 	filtre: FiltreDeRecherche = {}
 ): Promise<ContactResponse | null> {
-	const { items } = await listContacts({
-		...filtre,
-		limit: DERNIERS_CREES,
-		sortBy: 'CreatedAt',
-		sortDirection: 'Desc',
-		includeArchived: false
-	});
+	// Sans rejeu : l'écran traite l'échec, et *Relire* resterait sinon inactif près de trois minutes.
+	const { items } = await listContacts(
+		{
+			...filtre,
+			limit: DERNIERS_CREES,
+			sortBy: 'CreatedAt',
+			sortDirection: 'Desc',
+			includeArchived: false
+		},
+		{ retry: false }
+	);
 	const memeNom = (c: ContactResponse) =>
 		type === 'Personne'
 			? c.firstName === nom.firstName && c.lastName === nom.lastName
 			: c.name === nom.name;
 	return items.find((c) => c.contactType === type && memeNom(c)) ?? null;
+}
+
+/**
+ * La réponse d'une création se perd alors que son formulaire n'est plus à l'écran (fermé, remplacé
+ * par un autre, page quittée) : un message durable nomme le contact, sans dire que la création a
+ * échoué. Il ne renvoie pas à *Relire*, que seul l'avis du formulaire porte.
+ */
+export function annoncerCreationInconnue(envoye: NomEnvoye & { contactType: ContactType }): void {
+	const name =
+		envoye.contactType === 'Personne' ? `${envoye.firstName} ${envoye.lastName}` : envoye.name;
+	notifyError(
+		i18nMsg(
+			'common-contact-create-unknown-elsewhere',
+			'Kesh n’a pas confirmé la création de « { $name } » : ce contact a peut-être été créé. Vérifiez dans le carnet d’adresses avant de le créer de nouveau.',
+			{ name }
+		)
+	);
 }
 
 /**
@@ -88,7 +110,7 @@ export class CreationInconnue {
 		return this.#chercher(true);
 	}
 
-	/** Création réussie, ou formulaire fermé : plus d'avis. */
+	/** Création réussie, formulaire fermé ou remplacé : plus d'avis. */
 	effacer(): void {
 		this.#seq++;
 		this.#envoye = null;

@@ -1497,7 +1497,8 @@ describe('régressions trouvées en passe 1 de revue (Sonnet ×3, 2026-08-21)', 
 	// rien ou un nombre — jamais un libellé.
 	// Story 118-3 (#1358) : `CreationInconnue`, l'état de l'avis d'une création de contact sans
 	// réponse (une instance par écran). Ses méthodes (`signaler`, `relire`, `effacer`, `#chercher`)
-	// ne rendent rien ; les textes de l'avis sont écrits par les deux écrans.
+	// ne rendent rien ; les textes de l'avis sont écrits par les deux écrans. Le seul libellé du
+	// fichier est passé à `notifyError` par une fonction, hors de la classe.
 	const CLASSES_ADMISES: readonly string[] = [
 		'src/lib/features/contacts/creation-inconnue.svelte.ts',
 		'src/lib/features/journal-entries/vat-entry.svelte.ts',

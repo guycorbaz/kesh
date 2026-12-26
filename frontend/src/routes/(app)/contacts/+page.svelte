@@ -46,7 +46,7 @@
 		probeTerm,
 		rank
 	} from '$lib/features/contacts/duplicate-probe';
-	import { CreationInconnue } from '$lib/features/contacts/creation-inconnue.svelte';
+	import { annoncerCreationInconnue, CreationInconnue } from '$lib/features/contacts/creation-inconnue.svelte';
 	import type {
 		ContactLanguage,
 		ContactResponse,
@@ -268,20 +268,25 @@
 		storedDays: boolean;
 	} | null>(null);
 	// Story 118-3 (#1358) — l'avis d'une création dont la réponse s'est perdue. Il reste jusqu'à une
-	// création réussie ou la fermeture du formulaire (l'effet ci-dessous, commun aux deux).
+	// création réussie, la fermeture du formulaire ou l'ouverture d'un autre.
 	const creation = new CreationInconnue();
-	// Jeton de séquence : incrémenté à l'ouverture ET à la fermeture du formulaire (un `$effect`,
-	// comme `resetProbes` : Échap et le clic hors cadre ne passent pas par un bouton). Une réponse
-	// partie d'un formulaire qui n'est plus celui-là ne s'applique pas.
+	// Jeton de séquence : une réponse partie d'un formulaire qui n'est plus celui-là ne s'applique pas.
 	let editSeq = 0;
+	/**
+	 * Le formulaire à l'écran n'est plus celui d'avant : périme l'envoi en vol, retire les avis. Appelée
+	 * à la fermeture (l'effet : Échap et le clic hors cadre ne passent pas par un bouton), au départ de
+	 * la page, et par `openCreate`/`openEdit` : la liste et « Nouveau contact » restent cliquables
+	 * formulaire ouvert, et `formOpen` y passe de `true` à `true`, ce que l'effet ne voit pas (118-3).
+	 */
+	function changerDeFormulaire() {
+		editSeq++;
+		editConflict = null;
+		formSubmitting = false;
+		creation.effacer();
+	}
 	$effect(() => {
 		void formOpen;
-		untrack(() => {
-			editSeq++;
-			editConflict = null;
-			formSubmitting = false;
-			creation.effacer();
-		});
+		untrack(changerDeFormulaire);
 	});
 
 	// --- URL state sync ---
@@ -306,7 +311,7 @@
 			if (searchDebounceHandle) clearTimeout(searchDebounceHandle);
 			if (nameProbeHandle) clearTimeout(nameProbeHandle);
 			if (ideProbeHandle) clearTimeout(ideProbeHandle);
-			creation.effacer();
+			changerDeFormulaire();
 		};
 	});
 
@@ -500,6 +505,7 @@
 	}
 
 	function openCreate() {
+		changerDeFormulaire();
 		editing = null;
 		formContactType = 'Entreprise';
 		formName = '';
@@ -530,6 +536,7 @@
 	}
 
 	function openEdit(c: ContactResponse) {
+		changerDeFormulaire();
 		editing = c;
 		formContactType = c.contactType;
 		formName = c.name;
@@ -720,6 +727,12 @@
 		} catch (err) {
 			// Refus d'un envoi dont le formulaire n'est plus à l'écran : annoncé, jamais posé sur le
 			// formulaire ouvert depuis. Le conflit de version a sa propre garde (`resolveEditConflict`).
+			if (seq !== editSeq && envoye && isSettlementOutcomeUnknown(err)) {
+				// 118-3 : l'avis n'a plus son formulaire ; un message nomme le contact peut-être créé.
+				annoncerCreationInconnue(envoye);
+				void loadContacts();
+				return;
+			}
 			if (seq !== editSeq && !(isApiError(err) && err.code === 'OPTIMISTIC_LOCK_CONFLICT')) {
 				notifyError(isApiError(err) ? err.message : i18nMsg('error-unexpected', 'Erreur inattendue.'));
 				return;
@@ -780,8 +793,8 @@
 				notifyError(formError);
 			}
 		} finally {
-			// Un envoi périmé ne dégrise pas le bouton d'un formulaire ouvert depuis (l'effet de
-			// `formOpen` l'a déjà remis à zéro à la fermeture).
+			// Un envoi périmé ne dégrise pas le bouton d'un formulaire ouvert depuis
+			// (`changerDeFormulaire` l'a déjà remis à zéro).
 			if (seq === editSeq) formSubmitting = false;
 		}
 	}

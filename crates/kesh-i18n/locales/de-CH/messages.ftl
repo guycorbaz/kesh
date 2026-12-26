@@ -5059,6 +5059,7 @@ common-unsaved-changes-leave = Ohne Speichern verlassen
 # Story 118-3 (#1358) : la réponse d'une création de contact s'est perdue (carnet, panneau « Nouveau fournisseur ») ; « Relire » = invoice-settle-unknown-reread.
 common-contact-create-unknown = Kesh hat die Erstellung nicht bestätigt: Dieser Kontakt wurde möglicherweise erstellt. Warten Sie eine Minute und klicken Sie dann auf «Neu lesen», bevor Sie ihn erneut erstellen.
 common-contact-create-unknown-found = Kesh hat die Erstellung nicht bestätigt. Ein Kontakt «{ $name }» ist erfasst (erstellt am { $date }): Prüfen Sie, ob es Ihrer ist, bevor Sie einen weiteren erstellen.
+common-contact-create-unknown-elsewhere = Kesh hat die Erstellung von «{ $name }» nicht bestätigt: Dieser Kontakt wurde möglicherweise erstellt. Prüfen Sie im Adressbuch, bevor Sie ihn erneut erstellen.
 
 # Story 39-11d — écrans Wise : réglages du compte, page Wise (import des relevés et du zip), libellés
 wise-csv-line-field-count = Zellenzahl weicht von der Kopfzeile ab

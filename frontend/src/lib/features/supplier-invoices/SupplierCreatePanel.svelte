@@ -34,7 +34,7 @@
 		type CreateContactRequest,
 		type StructuredAddress,
 	} from '$lib/features/contacts/contacts.types';
-	import { CreationInconnue } from '$lib/features/contacts/creation-inconnue.svelte';
+	import { annoncerCreationInconnue, CreationInconnue } from '$lib/features/contacts/creation-inconnue.svelte';
 	import { describeProches, probeTerm, rank } from '$lib/features/contacts/duplicate-probe';
 	import { Button } from '$lib/components/ui/button';
 	import { Notice } from '$lib/components/ui/notice';
@@ -108,8 +108,11 @@
 
 	// Sonde initiale : le nom pré-rempli du créancier peut déjà désigner un contact.
 	scheduleProbe();
+	/** Le panneau n'est plus là (page quittée) : une issue inconnue s'annonce hors de lui. */
+	let quitte = false;
 	onDestroy(() => {
 		if (probeTimer) clearTimeout(probeTimer);
+		quitte = true;
 		creation.effacer();
 	});
 
@@ -138,6 +141,12 @@
 		if (!saving) void create();
 	}
 
+	/** La réponse de cette création s'est perdue. */
+	function issueInconnue(envoye: CreateContactRequest) {
+		if (quitte) annoncerCreationInconnue(envoye);
+		else creation.signaler(envoye);
+	}
+
 	async function create() {
 		// 118-3 (D9) : le bouton grisé n'arrête pas deux envois dans le même instant.
 		if (saving) return;
@@ -163,14 +172,14 @@
 			const created: ContactResponse | undefined = await createContact(payload);
 			// 118-3 (D1) : un corps coupé rend `undefined`, sans contact à sélectionner.
 			if (!created) {
-				creation.signaler(payload);
+				issueInconnue(payload);
 				return;
 			}
 			creation.effacer();
 			onCreated(created);
 		} catch (err) {
 			if (isSettlementOutcomeUnknown(err)) {
-				creation.signaler(payload);
+				issueInconnue(payload);
 				return;
 			}
 			error =

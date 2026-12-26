@@ -5060,6 +5060,7 @@ common-unsaved-changes-leave = Uscire senza salvare
 # Story 118-3 (#1358) : la réponse d'une création de contact s'est perdue (carnet, panneau « Nouveau fournisseur ») ; « Relire » = invoice-settle-unknown-reread.
 common-contact-create-unknown = Kesh non ha confermato la creazione: questo contatto potrebbe essere stato creato. Attendere un minuto, poi fare clic su «Rileggere» prima di crearlo di nuovo.
 common-contact-create-unknown-found = Kesh non ha confermato la creazione. Un contatto «{ $name }» è registrato (creato il { $date }): verificare se è il proprio prima di crearne un altro.
+common-contact-create-unknown-elsewhere = Kesh non ha confermato la creazione di «{ $name }»: questo contatto potrebbe essere stato creato. Verificare nella rubrica prima di crearlo di nuovo.
 
 # Story 39-11d — écrans Wise : réglages du compte, page Wise (import des relevés et du zip), libellés
 wise-csv-line-field-count = numero di celle diverso dall’intestazione

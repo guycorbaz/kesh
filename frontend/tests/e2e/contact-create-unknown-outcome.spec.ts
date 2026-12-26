@@ -76,6 +76,22 @@ test('carnet : création coupée après l’écriture, l’avis nomme le contact
 	expect(await contactsNommes(page, nom)).toHaveLength(1);
 });
 
+test('carnet : l’avis ne suit pas sur le formulaire d’un autre contact', async ({ page }) => {
+	const nom = `Atelier Exemple ${token()}`;
+	await login(page);
+	await page.goto('/contacts');
+	await couperLaCreation(page);
+	await page.getByTestId('contact-new').click();
+	await page.locator('#form-name').fill(nom);
+	await page.getByTestId('contact-form-submit').click();
+	await expect(page.getByTestId('contact-create-unknown')).toContainText(nom);
+	// Le geste naturel : ouvrir la fiche du contact, dans la liste relue sous le formulaire.
+	await page.locator('tr', { hasText: nom }).getByRole('button', { name: 'Modifier' }).click();
+	await expect(page.getByTestId('contact-form-submit')).toHaveText(/Enregistrer/);
+	await expect(page.locator('#form-name')).toHaveValue(nom);
+	await expect(page.getByTestId('contact-create-unknown')).toHaveCount(0);
+});
+
 test('panneau d’une facture : création coupée, Retenir sélectionne le fournisseur, la saisie reste', async ({ page }) => {
 	const nom = `Fournitures Exemple ${token()}`;
 	await login(page);
