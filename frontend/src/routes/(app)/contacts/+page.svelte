@@ -128,7 +128,7 @@
 	 * mais c'est un appel réseau gratuit à chaque fermeture précoce, ce qui
 	 * contredit la raison d'être de la temporisation.
 	 *
-	 * Un seul appelant, `changerDeFormulaire` : fermeture (Échap et clic hors cadre
+	 * Un seul appelant, `changerDeFormulaire` : fermeture (Échap
 	 * compris), passage direct d'un formulaire à un autre, départ de la page.
 	 */
 	function resetProbes() {
@@ -257,7 +257,7 @@
 	let editSeq = 0;
 	/**
 	 * Le formulaire à l'écran n'est plus celui d'avant : périme l'envoi et les sondes en vol, retire les avis. Appelée
-	 * à la fermeture (l'effet : Échap et le clic hors cadre ne passent pas par un bouton), au départ de
+	 * à la fermeture (l'effet : Échap ne passe pas par un bouton), au départ de
 	 * la page, et par `openCreate`/`openEdit` : la liste et « Nouveau contact » restent cliquables
 	 * formulaire ouvert, et `formOpen` y passe de `true` à `true`, ce que l'effet ne voit pas (118-3).
 	 */
