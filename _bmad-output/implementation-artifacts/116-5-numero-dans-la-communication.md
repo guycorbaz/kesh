@@ -1,6 +1,6 @@
 # Story 116-5 : numéro de facture dans la communication du virement
 
-Status: draft (validation ouverte : passe 1 remédiée le 2026-12-26, passe 2 à lancer)
+Status: draft (validation ouverte : passes 1 et 2 remédiées le 2026-12-26, passe 3 à lancer)
 
 *Rédigée le 2026-12-26, sans interaction, sur `epic/80-baux-loyers` à `aa1b9b50a`. Sources : décisions du Project Lead du
 2026-12-26, `epic-116-reglement-loyers.md`, le code relu à cette tête. Les questions portent les numéros du fichier
@@ -47,6 +47,11 @@ afin que Kesh propose la bonne facture même sans référence QR.
 
 - **Un seul point d'entrée** : proposition, garde des règles et acceptation appellent toutes `propose_matches`. La note de
   référence est propre à chaque sorte de facture (`MatchableDocument`).
+
+## Écarts laissés (charte d'interface, § 14)
+
+`ReconciliationProposals.svelte` n'est pas mis en entier sur la charte : ses écarts, relus au code le 2026-12-26, et leurs
+issues sont au tableau de la fiche 116-2a (lignes de ce fichier et de `ScoreBadge.svelte`).
 
 ## Modules touchés (règle de splitting préventif)
 
@@ -134,9 +139,8 @@ Données inventées, hors du dépôt : communication courte, longue, absente.
 - [ ] **T0** — Relire `matching.rs` sur la base de la story ; lister les tests existants que l'AC-9 change.
 - [ ] **T1** — Tests rouges ; commit.
 - [ ] **T2** — `cites_number` et la note de référence ; commentaire de `qr_unstructured_message` remis d'accord ; commit.
-- [ ] **T3** — Champ `details`, guide de l'API, écran, quatre langues, `sitesTotal` ; commit.
-- [ ] **T4 — Manuel** (`.tex` seulement). `reconciliation-bancaire.tex` (critère « Référence », qui promet la note pleine à une contenance),
-  `faq-et-depannage-utilisateur.tex` (score nul), `facturation.tex` (format de numérotation). Règles visibles : **demandez à
+- [ ] **T3** — Champ `details`, guide de l'API (liste close ci-dessous), écran, quatre langues, `sitesTotal` ; commit.
+- [ ] **T4 — Manuel** (`.tex` seulement). Tous les passages de la liste close ci-dessous. Règles visibles : **demandez à
   vos clients d'indiquer le numéro complet de la facture dans la communication** ; où Kesh le cherche ; un numéro
   incomplet ou collé à d'autres caractères n'est pas reconnu, séparer deux numéros par une espace ou une virgule ; un
   numéro sans lettre, ou de moins de six caractères, n'est lu que dans la référence ; la référence QR prime ; plusieurs numéros ; un
@@ -146,6 +150,30 @@ Données inventées, hors du dépôt : communication courte, longue, absente.
   (un ordre permanent garde un vieux numéro) : comparez la communication affichée.
 - [ ] **T5** — Mutations, recette visuelle.
 - [ ] **T6** — Gate complet, E2E complet, Dev Agent Record, push de la branche `story/…`.
+
+### Liste close des passages (relevée le 2026-12-26, à refaire au T0)
+
+`grep`, sans tenir compte de la casse, de « quatre caract », « contient le num », « le numéro contenu », « demi-score »,
+« à moitié », « début commun », « communication », « numéro d'une facture », « désigne » et `referenceScore`, sur les `.tex` des
+deux manuels, le guide de l'API, `website/` et `README.md` ; à refaire aussi sur les PDF aplatis.
+
+| Document | Passage | À écrire |
+|---|---|---|
+| `reconciliation-bancaire.tex`, § des trois critères | « Référence » : « elle contient le numéro de la facture, ou l'inverse (score plein) » | **la règle, une fois** ; les autres y renvoient |
+| idem, § de la référence QR | « le numéro contenu dans la référence, ou un début commun de quatre caractères » | numéro complet ; vaut aussi pour la communication |
+| idem | référence QR d'un autre logiciel : « même si elle contient le numéro » | ni la communication, alors non lue |
+| idem | « La référence ne fait que classer les factures » | la communication non plus : ni montant ni dates élargis |
+| idem, § « À score égal » | « la référence QR ou le numéro d'une facture et son montant exact la désigne » | numéro **complet**, dans la référence ou la communication |
+| `conseils-d-utilisation-au-quotidien.tex` | `R007` | renvoi à la règle ; la part des fournisseurs ne change pas |
+| `faq-et-depannage-utilisateur.tex` | « Le score de la facture est nul » | ni la référence ni la communication ne porte le numéro |
+| idem | communication du QR-code : « il lit le numéro de la facture, non le mot qui le précède » | **devient vrai** : la phrase reste, avec un renvoi |
+| `facturation.tex`, § de la numérotation | rien aujourd'hui | un numéro porte une lettre et six caractères au moins pour être lu dans la communication |
+| `docs/api-external.md`, acceptation d'une proposition | `referenceScore > 0` : « sa référence QR, ou […] son numéro » | `1` et `0.5`, où le numéro se lit, champ `details` ; ⚠️ |
+
+**Relus, rien à changer** : les passages qui disent une facture « désignée par la référence du paiement ou le nom de son
+client » (`reconciliation-bancaire.tex`, `faq-et-depannage-utilisateur.tex`, `factures-fournisseurs-et-paiements.tex`) ; les
+règles d'affectation, dont *Référence contient* ; la référence RF de la TVA ; la notation des factures fournisseur au guide. Le
+site et `README.md` n'en disent rien.
 
 ## Dev Notes
 
@@ -198,6 +226,11 @@ Aucune ouverte. **Q10** (fin du fragment) et **Q11** (coupe) tranchées le 2026-
   prémisses relues au code, aucun réfuté, tous corrigés : portée exacte du numéro (L1) ; au moins une occurrence, M9 (L2) ;
   facture citée déjà réglée (L3) ; ⚠️ sur `referenceScore` (L4) ; test de charge (L5). Après la passe : 10 critères, 7 tâches (T0 à T6),
   9 mutations.
+- 2026-12-26 — **Validation, passe 2** (complète, contexte frais, Fable 5.2 ; rapport hors dépôt,
+  `kesh-gate-logs/e116/validation-116-5-6-2b-p2.md`). CRITICAL 0, HIGH 0, MEDIUM 1, LOW 0. **M1**,
+  corrigé : la règle de la contenance restait écrite à des endroits que le T4 ne nommait pas ; une liste close des passages,
+  relevée par `grep`, remplace l'énumération, comme en 116-1 et 116-2a. Même classe que le M7 de la passe 1 sur la 116-2b, non
+  propagée alors à cette fiche. Section « Écarts laissés » ajoutée. Aucune règle ne change. Après la passe : 10 critères, 7 tâches (T0 à T6), 9 mutations.
 
 ## Dev Agent Record
 
