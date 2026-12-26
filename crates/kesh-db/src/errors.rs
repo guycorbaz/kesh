@@ -3910,6 +3910,64 @@ mod tests {
         }
     }
 
+    fn wrong(id: i64, number: &str, setting: DesignatedSetting) -> WrongTypeDesignatedAccount {
+        WrongTypeDesignatedAccount {
+            account_id: id,
+            account_number: number.to_string(),
+            setting,
+            expected_type: AccountType::Asset,
+            actual_type: AccountType::Liability,
+            role: None,
+        }
+    }
+
+    /// #1059 — le contrat de [`WrongTypeDesignatedAccounts::new`] : tri par
+    /// numéro (ordre lexicographique de la chaîne), puis identifiant, puis
+    /// réglage, et dédoublonnage par `(identifiant, réglage)`.
+    ///
+    /// Le test fixe le contrat de la **fonction**, non celui de ses appelants :
+    /// `check_written` pousse une entrée par rôle, si bien qu'aucun appelant
+    /// d'aujourd'hui ne lui donne de doublon exact (le constat de l'issue reste
+    /// vrai à leur niveau). Les entrées, désordonnées, portent chacune un cas
+    /// qu'une mutation seule ferait rougir (le tri est stable : sans un
+    /// critère, l'ordre d'entrée reste) :
+    /// (i) `"9"` et `"10"` — un tri numérique mettrait `"9"` d'abord ;
+    /// (ii) le compte 3 désigné pour deux réglages, donnés dans l'ordre inverse
+    /// de [`DesignatedSetting`] — présent deux fois, `Receivable` d'abord ;
+    /// (iii) un doublon exact `(4, Payable)` — retiré ;
+    /// (iv) deux identifiants sous le même numéro et le **même** réglage,
+    /// donnés dans l'ordre décroissant — rendus dans l'ordre croissant.
+    #[test]
+    fn wrong_type_designated_accounts_sorted_then_deduped_by_id_and_setting() {
+        use DesignatedSetting::{Payable, Receivable, VatRecoverable};
+        let list = WrongTypeDesignatedAccounts::new([
+            wrong(6, "4000", Payable),
+            wrong(3, "2000", VatRecoverable),
+            wrong(1, "9", Receivable),
+            wrong(4, "3000", Payable),
+            wrong(5, "4000", Payable),
+            wrong(2, "10", Receivable),
+            wrong(3, "2000", Receivable),
+            wrong(4, "3000", Payable), // doublon exact
+        ]);
+        let rendu: Vec<(i64, &str, DesignatedSetting)> = list
+            .iter()
+            .map(|a| (a.account_id, a.account_number.as_str(), a.setting))
+            .collect();
+        assert_eq!(
+            rendu,
+            vec![
+                (2, "10", Receivable),
+                (3, "2000", Receivable),
+                (3, "2000", VatRecoverable),
+                (4, "3000", Payable),
+                (5, "4000", Payable),
+                (6, "4000", Payable),
+                (1, "9", Receivable),
+            ]
+        );
+    }
+
     /// Story 15-5a (C17, C31) — ordre lexicographique du numéro, puis
     /// identifiant ; dédoublonnage par identifiant.
     #[test]

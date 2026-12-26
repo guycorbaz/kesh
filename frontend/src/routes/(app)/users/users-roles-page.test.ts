@@ -5,7 +5,7 @@
 // Le nom du fichier n'est pas `+page.test.ts` : SvelteKit réserve le préfixe `+`.
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, cleanup, fireEvent, waitFor } from '@testing-library/svelte';
+import { render, cleanup, fireEvent, waitFor, within } from '@testing-library/svelte';
 
 vi.mock('$app/environment', () => ({ browser: true }));
 vi.mock('svelte-sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -153,8 +153,12 @@ describe('utilisateurs — le rôle dans la langue de l’interface (#1818)', ()
 	it('choisir une entrée à la modification envoie la valeur brute, non le libellé', async () => {
 		charger();
 		putMock.mockResolvedValue({});
-		const { findByRole } = render(Page);
-		await fireEvent.click(await findByRole('button', { name: 'Modifier lecteur' }));
+		const { findByTestId } = render(Page);
+		// Story 114-4 : la moque rend la clé, le nom accessible est `⟦users-action-edit⟧` ; le bouton
+		// se cherche dans la ligne du compte.
+		await fireEvent.click(
+			within(await findByTestId('user-row-lecteur')).getByRole('button', { name: '⟦users-action-edit⟧' }),
+		);
 		const trigger = await waitFor(() => {
 			const t = document.querySelector('#edit-role');
 			if (!t) throw new Error('déclencheur absent');
@@ -178,8 +182,12 @@ describe('utilisateurs — le rôle dans la langue de l’interface (#1818)', ()
 
 	it('la modification : déclencheur et entrées portent les libellés', async () => {
 		charger();
-		const { findByRole } = render(Page);
-		await fireEvent.click(await findByRole('button', { name: 'Modifier lecteur' }));
+		const { findByTestId } = render(Page);
+		// Story 114-4 : la moque rend la clé, le nom accessible est `⟦users-action-edit⟧` ; le bouton
+		// se cherche dans la ligne du compte.
+		await fireEvent.click(
+			within(await findByTestId('user-row-lecteur')).getByRole('button', { name: '⟦users-action-edit⟧' }),
+		);
 		const trigger = await waitFor(() => {
 			const t = document.querySelector('#edit-role');
 			if (!t) throw new Error('déclencheur absent');

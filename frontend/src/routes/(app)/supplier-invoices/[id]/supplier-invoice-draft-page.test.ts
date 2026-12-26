@@ -533,7 +533,7 @@ describe('fiche — refus d’écran périmé et lot confirmé (revue P1)', () =
 	// (`payment_batches::last_confirmed_batch_for_invoice`).
 	const FAIT = 'Cette facture figure dans le lot de paiement n° 12, confirmé le 20.06.2026.';
 	const CONSIGNE =
-		'Si la banque a exécuté le paiement de cette facture, elle a peut-être déjà été payée : vérifiez le relevé avant de changer son montant.';
+		'Si la banque a exécuté le paiement de cette facture, elle a déjà été payée : vérifiez le relevé avant de changer son montant.';
 	const texte = (el: HTMLElement) => (el.textContent ?? '').replace(/\s+/g, ' ').trim();
 
 	it('une facture validée qui figure dans un lot confirmé : la fiche et la confirmation nomment le lot (E-2 = A-1, B2-1)', async () => {
@@ -566,6 +566,27 @@ describe('fiche — refus d’écran périmé et lot confirmé (revue P1)', () =
 			'Cette facture figure dans le lot de paiement confirmé n° { $batch }.',
 		);
 		expect(valeur('fr-CH', 'supplier-invoices-unvalidate-batch-warning-action')).toBe(CONSIGNE);
+		// #875 (R3-2) — la condition « si la banque a exécuté » porte déjà le doute :
+		// pas de « peut-être » de plus, aux quatre locales ; l'italien au « voi ».
+		for (const loc of ['fr-CH', 'de-CH', 'it-CH', 'en-CH']) {
+			const v = valeur(loc, 'supplier-invoices-unvalidate-batch-warning-action');
+			expect(v, loc).toBeDefined();
+			expect(v, loc).not.toMatch(/peut-être|vielleicht|forse|may already/i);
+		}
+		expect(valeur('it-CH', 'supplier-invoices-unvalidate-batch-warning-action')).toMatch(
+			/verificate/,
+		);
+		// La consigne elle-même, par un fragment positif dans chaque autre locale
+		// (revue de code 114-3, L2) : une valeur vidée de sa consigne ne passe plus.
+		for (const [loc, fragment] of [
+			['de-CH', 'wurde sie bereits bezahlt'],
+			['it-CH', 'è già stata pagata'],
+			['en-CH', 'it has already been paid'],
+		] as const) {
+			expect(valeur(loc, 'supplier-invoices-unvalidate-batch-warning-action'), loc).toContain(
+				fragment,
+			);
+		}
 		for (const loc of ['fr-CH', 'de-CH', 'it-CH', 'en-CH']) {
 			for (const cle of [
 				'supplier-invoices-unvalidate-batch-warning',

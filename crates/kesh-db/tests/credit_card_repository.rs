@@ -8,7 +8,6 @@
 //! sont `1234` et `9876`.
 
 use kesh_db::entities::Acteur;
-use std::time::Duration;
 
 use kesh_db::entities::account::{AccountType, AccountUpdate};
 use kesh_db::entities::address::StructuredAddress;
@@ -142,30 +141,6 @@ async fn retype(
         true,
     )
     .await
-}
-
-/// Attend (dix secondes au plus) qu'une autre connexion de la base de test
-/// exécute une requête dont le texte répond à `motif` (`LIKE`) — c'est-à-dire,
-/// pour une requête qui devrait finir en microsecondes, qu'elle est **bloquée**
-/// sur un verrou. Sonde `PROCESSLIST` (le privilège `PROCESS`, qu'exige
-/// `INNODB_TRX`, manque à l'utilisateur de test) ; le texte montre les `?`, non
-/// les valeurs.
-async fn attendre_requete_en_cours(pool: &MySqlPool, motif: &str) {
-    for _ in 0..200 {
-        let n: i64 = sqlx::query_scalar(
-            "SELECT COUNT(*) FROM information_schema.PROCESSLIST \
-             WHERE DB = DATABASE() AND ID <> CONNECTION_ID() AND INFO LIKE ?",
-        )
-        .bind(motif)
-        .fetch_one(pool)
-        .await
-        .unwrap();
-        if n > 0 {
-            return;
-        }
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
-    panic!("aucune requête en cours ne répond à {motif:?}");
 }
 
 async fn type_of(pool: &MySqlPool, account_id: i64) -> String {
@@ -377,7 +352,14 @@ async fn retypage_croise_avec_la_creation_d_une_carte(pool: MySqlPool) {
     // Revue P1 (E8) — l'attente se constate, elle ne se suppose pas : la
     // lecture `FOR UPDATE` de tête du retypage est vue en cours (bloquée) dans
     // `PROCESSLIST`. Sans elle (M8), la sonde ne la voit jamais et le test rougit.
-    attendre_requete_en_cours(&pool, "%FROM accounts WHERE id = ? FOR UPDATE%").await;
+    // Sonde partagée (#1580) : un seul motif, attente de dix secondes puis
+    // panique, comme la copie qu'elle remplace.
+    kesh_db::test_fixtures::attendre_une_requete_en_cours(
+        &pool,
+        &["FROM accounts WHERE id = ? FOR UPDATE"],
+        || false,
+    )
+    .await;
     assert!(
         !retypage.is_finished(),
         "le retypage doit attendre la ligne"

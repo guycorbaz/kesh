@@ -4,10 +4,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, fireEvent } from '@testing-library/svelte';
 
-const { resetDemo, notifyError, toastError } = vi.hoisted(() => ({
+const { resetDemo, notifyError, toastError, goto } = vi.hoisted(() => ({
 	resetDemo: vi.fn(),
 	notifyError: vi.fn(),
-	toastError: vi.fn()
+	toastError: vi.fn(),
+	goto: vi.fn()
 }));
 
 vi.mock('$lib/features/onboarding/onboarding.svelte', () => ({
@@ -20,7 +21,7 @@ vi.mock('$lib/app/stores/auth.svelte', () => ({
 }));
 vi.mock('$lib/shared/utils/notify', () => ({ notifyError }));
 vi.mock('svelte-sonner', () => ({ toast: { error: toastError } }));
-vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
+vi.mock('$app/navigation', () => ({ goto }));
 
 import DemoBanner from './DemoBanner.svelte';
 
@@ -35,6 +36,7 @@ describe('DemoBanner — refus de réinitialiser (#1961)', () => {
 		resetDemo.mockReset();
 		notifyError.mockReset();
 		toastError.mockReset();
+		goto.mockReset();
 	});
 
 	it("drapeau absent (ONBOARDING_RESET_FORBIDDEN) : message du réglage, par notifyError", async () => {
@@ -45,6 +47,8 @@ describe('DemoBanner — refus de réinitialiser (#1961)', () => {
 		});
 		await cliquerReinitialiser();
 		await vi.waitFor(() => expect(notifyError).toHaveBeenCalledTimes(1));
+		// Story 114-6 (#1199) — après un refus, aucune navigation vers l'assistant.
+		expect(goto).not.toHaveBeenCalled();
 		expect(notifyError).toHaveBeenCalledWith(
 			"demo-reset-not-enabled::La réinitialisation n'est pas activée sur ce serveur (réglage KESH_PRODUCTION_RESET). Demandez à la personne qui gère le serveur ; voir le manuel d'administration, Premier démarrage."
 		);
@@ -55,6 +59,8 @@ describe('DemoBanner — refus de réinitialiser (#1961)', () => {
 		resetDemo.mockRejectedValue({ code: 'FORBIDDEN', status: 403, message: 'refusé' });
 		await cliquerReinitialiser();
 		await vi.waitFor(() => expect(notifyError).toHaveBeenCalledTimes(1));
+		// Story 114-6 (#1199) — après un refus, aucune navigation vers l'assistant.
+		expect(goto).not.toHaveBeenCalled();
 		expect(notifyError).toHaveBeenCalledWith(
 			'demo-reset-forbidden::Seul un administrateur peut réinitialiser cette instance'
 		);
@@ -64,8 +70,29 @@ describe('DemoBanner — refus de réinitialiser (#1961)', () => {
 		resetDemo.mockRejectedValue({ code: 'INTERNAL_SERVER_ERROR', status: 500, message: 'x' });
 		await cliquerReinitialiser();
 		await vi.waitFor(() => expect(notifyError).toHaveBeenCalledTimes(1));
+		// Story 114-6 (#1199) — après un refus, aucune navigation vers l'assistant.
+		expect(goto).not.toHaveBeenCalled();
 		expect(notifyError).toHaveBeenCalledWith(
 			'demo-reset-error::Erreur lors de la réinitialisation'
 		);
+	});
+});
+
+// Story 114-6 (#1199) — la navigation vers l'assistant suit la seule réinitialisation réussie,
+// attendue hors du `try` des refus.
+describe('DemoBanner — réinitialisation réussie (#1199)', () => {
+	beforeEach(() => {
+		resetDemo.mockReset();
+		notifyError.mockReset();
+		goto.mockReset();
+	});
+
+	it("succès : `goto('/onboarding')` une fois, aucun message d'erreur", async () => {
+		resetDemo.mockResolvedValue(undefined);
+		goto.mockResolvedValue(undefined);
+		await cliquerReinitialiser();
+		await vi.waitFor(() => expect(goto).toHaveBeenCalledTimes(1));
+		expect(goto).toHaveBeenCalledWith('/onboarding');
+		expect(notifyError).not.toHaveBeenCalled();
 	});
 });

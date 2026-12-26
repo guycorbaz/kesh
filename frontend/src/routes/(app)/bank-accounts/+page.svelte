@@ -108,7 +108,10 @@
 
 	let bankAccounts = $state<BankAccountSummary[]>([]);
 	let accounts = $state<AccountResponse[]>([]);
-	/** Comptes du plan, archivés compris : sert aux seuls libellés (jamais au sélecteur de compte). */
+	/**
+	 * Comptes du plan, archivés compris : sert aux seuls libellés (jamais au sélecteur de compte).
+	 * Un échec de lecture ne la vide jamais : elle garde sa valeur précédente (Story 114-6, #1860).
+	 */
 	let labelAccounts = $state<AccountResponse[]>([]);
 	// Story 15-6c (#474, AC7) : le compte débiteurs et le compte créanciers
 	// DÉSIGNÉS dans les réglages — pas les comptes de rôle. Ensemble vide si les
@@ -369,6 +372,8 @@
 	 * sa valeur précédente : la liste des comptes, les comptes du plan (`accounts`), les
 	 * destinations de versement (`payoutPool`) et les comptes de créance désignés
 	 * (`claimAccountIds`). Seul le jugement d'un conflit de version de la modification le demande.
+	 * La liste des libellés (`labelAccounts`, archivés compris) garde sa valeur précédente sur échec,
+	 * que la relecture soit silencieuse ou non (Story 114-6, #1860).
 	 */
 	async function reload(opts: { silent?: boolean } = {}): Promise<boolean> {
 		const silent = opts.silent === true;
@@ -404,10 +409,10 @@
 		} else if (!silent) {
 			accounts = [];
 		}
+		// Story 114-6 (#1860) — un échec ne vide jamais la liste des libellés : un compte archivé lié
+		// garde le nom déjà affiché, silencieuse ou non la relecture.
 		if (labelAccResult.status === 'fulfilled') {
 			labelAccounts = labelAccResult.value;
-		} else if (!silent) {
-			labelAccounts = [];
 		}
 		// Échec des réglages : aucune erreur affichée pour ce seul appel.
 		if (settingsResult.status === 'fulfilled') {

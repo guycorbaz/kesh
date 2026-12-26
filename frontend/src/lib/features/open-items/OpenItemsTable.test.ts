@@ -10,6 +10,7 @@ vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 import OpenItemsTable from './OpenItemsTable.svelte';
 import { item, view } from './open-items.test.fixtures';
 import type { OpenItemsResponse } from './open-items.types';
+import { malformedDefinitionListChildren } from '$lib/shared/utils/definition-list.test-helper';
 
 afterEach(() => cleanup());
 
@@ -208,6 +209,20 @@ describe('AC8 — le pied (test 10)', () => {
 		a.unmount();
 		const b = renderTable(view({ openTotal: '0.0000', balance: '0.0000', items: [] }));
 		expect(b.getByTestId('open-items-open-total').textContent?.trim()).toBe('0.00');
+	});
+
+	// Story 114-6 (#1946) — la phrase d'égalité sort du `<dl>` et reste dans le cadre gris.
+	it('le pied est une liste de définitions bien formée, la phrase d’égalité dans le cadre', () => {
+		const { container, getByTestId } = renderTable(view({ openTotal: '-500.0000', balance: '-500.0000' }));
+		const footer = getByTestId('open-items-footer');
+		expect(footer.contains(getByTestId('open-items-balance-equal'))).toBe(true);
+		expect(malformedDefinitionListChildren(container)).toEqual([]);
+	});
+
+	it('sonde : l’assistant relève un `<p>` enfant d’un `<dl>` (il ne passe pas à vide)', () => {
+		const probe = document.createElement('div');
+		probe.innerHTML = '<dl><div><dt>a</dt><dd>b</dd></div><p data-testid="x"></p></dl>';
+		expect(malformedDefinitionListChildren(probe)).toEqual(['p[data-testid="x"]']);
 	});
 
 	it('openTotal ≠ balance : les deux montants, sans phrase d’égalité (défaut jamais masqué)', () => {

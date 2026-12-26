@@ -549,7 +549,7 @@ async fn un_lot_existant_garde_son_total(pool: MySqlPool) {
 // Story 96-1 (#1844) — un lot refuse une facture au total sous le centime
 // ===========================================================================
 
-/// Forge le total d'une facture ouverte (une facture d'avant la 0.17.0). La garde du
+/// Forge le total d'une facture validée (une facture d'avant la 0.17.0). La garde du
 /// lot ne lit que `supplier_invoices.total_amount`.
 async fn forger_total(pool: &MySqlPool, id: i64, total: Decimal) {
     sqlx::query("UPDATE supplier_invoices SET total_amount = ? WHERE id = ?")
@@ -1391,7 +1391,7 @@ async fn confirm_batch_rolls_back_the_invoices_settled_before_the_refused_one(po
                 .fetch_one(&pool)
                 .await
                 .unwrap();
-        assert_eq!(status, "open", "{label} reste ouverte");
+        assert_eq!(status, "open", "{label} reste validée");
     }
     let entries_after: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM journal_entries")
         .fetch_one(&pool)
@@ -1806,7 +1806,7 @@ async fn refus_301b(
 
 /// Les refus de l'étape 3 d'`accept_one_supplier_invoice` (AC-b6), chacun par
 /// un décor qui le provoque seul : facture absente ou d'une autre société
-/// (`NotFound`, indiscernables), non ouverte, compte bancaire absent ou
+/// (`NotFound`, indiscernables), pas à l'état validé, compte bancaire absent ou
 /// archivé, clos, sans compte au grand livre, facture en lot `generated`
 /// (`InGeneratedBatch`, tout compte), autre facture au montant exact en lot
 /// `generated` **de ce compte** (`HeldByPaymentBatch`, garde (d)).
@@ -1921,7 +1921,7 @@ async fn lock_for_bank_settlement_refuses_each_case(pool: MySqlPool) {
         refus_301b(&pool, &ctx, held, ctx.bank_id, dec!(80.00)).await,
         Err(SupplierSettlementRefusal::InGeneratedBatch { payment_batch_id }) if payment_batch_id == batch
     ));
-    // (d) — une AUTRE facture au même montant, ouverte, pour le débit d'un
+    // (d) — une AUTRE facture au même montant, validée, pour le débit d'un
     // montant qu'une facture du lot du compte porte : refusée.
     let other_same = make_invoice(&pool, &ctx, Some(IBAN_A), None, Some("R"), dec!(80.00)).await;
     assert!(matches!(

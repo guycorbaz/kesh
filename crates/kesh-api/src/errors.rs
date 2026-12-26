@@ -4107,7 +4107,7 @@ fn designated_account_wrong_type_response(
     } else {
         t(
             "error-designated-account-wrong-type-action",
-            "Rien n’a été enregistré. Un administrateur doit corriger le réglage concerné — désigner un compte du bon type, ou rendre au compte son type d’origine —, puis l’opération pourra être relancée telle quelle.",
+            "Rien n’a été enregistré. Un administrateur doit désigner, dans le réglage concerné, un compte du bon type — ou, si ce compte a changé de type depuis sa désignation, lui rendre son type d’origine —, puis l’opération pourra être relancée telle quelle.",
         )
     };
     phrases.push(action);
@@ -12215,8 +12215,9 @@ mod tests {
                 actual: None,
             }),
         };
-        let phrase_de_type =
-            "désigner un compte du bon type, ou rendre au compte son type d’origine";
+        // #1065 — la voie générale (désigner un compte du bon type) d'abord ; rendre son
+        // type d'origine ne vaut que pour un compte retypé depuis sa désignation.
+        let phrase_de_type = "un compte du bon type — ou, si ce compte a changé de type depuis sa désignation, lui rendre son type d’origine";
         let phrase_de_role = "qui porte le rôle de TVA due, ou rendre ce rôle au compte";
         for (cas, comptes, de_role) in [
             ("rôle seul", vec![role.clone()], true),
