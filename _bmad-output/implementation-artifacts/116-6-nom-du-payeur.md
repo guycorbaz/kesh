@@ -1,6 +1,6 @@
 # Story 116-6 : nom du payeur, doute et ligne en attente d'un geste
 
-Status: in-progress (validation terminée le 2026-12-26, cinq passes)
+Status: review (validation terminée le 2026-12-26, cinq passes)
 
 *Écrite le 2026-12-26, sans interaction, sur `epic/80-baux-loyers` à `aa1b9b50a`. Sources : décisions du Project Lead du
 même jour, `epic-116-reglement-loyers.md`, la fiche 116-5, le code relu à cette tête. Les questions portent les numéros du
@@ -231,7 +231,7 @@ avec *Accepter* grisé et sa raison.
   ligne dit quand il ne vaut plus ; le rôle Consultation voit qu'une réponse est attendue, non la liste ; pour une entreprise, la forme juridique compte : écrivez-la
   comme la banque ;
   les factures fournisseur ne sont pas concernées.
-- [ ] **T6** — Mutations, recette visuelle.
+- [x] **T6** — Mutations, recette visuelle.
 - [ ] **T7** — Gate complet, E2E complet, Dev Agent Record, push de la branche `story/…`.
 
 ### Texte du manuel : la règle du nom
@@ -358,6 +358,9 @@ Aucune qui bloque. O1 est un choix de l'orchestrateur, dit au Project Lead. **Q6
   5.2), 0/0/2/6 (Opus 5.6), 0/0/3/2 (Sonnet, ciblée), 0/0/2/5 (Haiku, ciblée), soit 0/0/0/7 après les deux reclassements.
   Recyclages déclarés aux passes 3 et 4. 10 critères, 8 tâches (T0 à T7), 13 mutations.
 
+- 2026-12-26 — **Développement terminé** (Opus 5.6), statut `review`. 13 mutations tuées. Prémisse fausse relevée : le serveur refuse la
+  liste au rôle Consultation (AC-9, T5) ; le manuel ne le promet pas. Écart : nom du client affiché sur la ligne. Reste T7.
+
 ## Dev Agent Record
 
 ### Agent Model Used
@@ -370,7 +373,42 @@ Claude Opus 5.6 (`claude-opus-5-6`).
   d'écart) ; les prémisses de la fiche tiennent. Liste close du manuel refaite : même liste.
 - **T1**, rouge prouvé avant le code : 219 tests Rust lancés, 14 rouges, tous de cette story ; en Vitest, `row-review.test.ts`
   (module absent) et le bloc 116-6 de `ReconciliationProposals.test.ts`.
+- **Mutations** M1 à M13 : toutes tuées par le test prévu, binaires et sources restaurés, puis tout au vert. M13 est prouvée en
+  Vitest ; elle n'a pas été rejouée sous Playwright.
+- **Gate ciblé final** (sur l'arbre livré) : `fmt`, `clippy --workspace`, nextest 2183/2183 (kesh-core, kesh-reconciliation, kesh-i18n,
+  binaires `*reconciliation*` et des prestataires, `provider_env`, `textes_coherents`, `services_motif`, `services_rollout`) ;
+  frontend `check`, `lint-i18n-ownership`, Vitest 11 150/11 150, `build` ; E2E ciblé, 55 tests de rapprochement et de rôle.
+  **Gate complet et E2E complet non lancés** : T7, à l'orchestrateur.
 
 ### Completion Notes List
 
+- Le nom se compare d'abord par contenance, puis par mots, pour les seules factures client ; `kesh-core::text::strip_accents` sert
+  aussi à `account_label_key`. Le nom du payeur et ses mots se préparent une fois par transaction (`PaymentTexts`) ; 1000 × 500 noms
+  sans contenance, le pire cas, tiennent en 2 s (plafond 5 s).
+- L'écran garde la liste servie et en dérive la liste affichée : la facture choisie passe en tête, et le rendu, l'écart, l'envoi et
+  le compte rendu suivent. `awaitingGesture` commande seul *Accepter*, la phrase et la garde d'`onAccept` ; le geste sur la facture
+  passe avant l'écart, qui attend ensuite.
+- **Prémisse fausse, à trancher par l'orchestrateur : le rôle Consultation** (AC-9). Le serveur refuse
+  `GET /reconciliation/proposals` à ce rôle : il ne voit aucune ligne, seulement un message d'erreur. L'écran applique l'AC-9
+  (prouvé en Vitest, liste simulée) et rien ne change au serveur ; le manuel ne promet donc **pas** que Consultation voit qu'une
+  réponse est attendue, contre ce que dit la T5.
+- **Écart** : la ligne d'une facture client porte maintenant le **nom du client**, comme celle d'un fournisseur. Le texte du manuel dit
+  de « vérifier le nom affiché », et rien ne l'affichait. L'espace perdue après le tiret est rétablie aux deux lignes.
+- Un serveur antérieur n'envoie ni `review` ni les quatre champs : ils sont facultatifs côté écran.
+- Recette visuelle : neuf captures relues, hors dépôt (`s116-6/recette/`).
+
 ### File List
+
+- `crates/kesh-core/src/text.rs`
+- `crates/kesh-reconciliation/src/matching.rs`
+- `crates/kesh-api/src/provider_env.rs`
+- `crates/kesh-api/src/routes/reconciliation.rs`, `reconciliation_vat.rs`
+- `crates/kesh-api/tests/reconciliation_e2e.rs`
+- `crates/kesh-i18n/locales/{fr,de,it,en}-CH/messages.ftl`
+- `frontend/src/lib/features/reconciliation/` : `row-review.ts` et son test, `InvoiceChoicePanel.svelte` (nouveaux) ;
+  `ReconciliationProposals.svelte` et son test, `proposal-gap.ts`, `reconciliation.types.ts`
+- `frontend/src/lib/shared/i18n-keys.test.ts`, `i18n-libelle-en-dur.test.ts`
+- `frontend/tests/e2e/reconciliation-payer-name.spec.ts` (nouveau)
+- `docs/api-external.md`
+- `docs/manual/fr/chapitres/utilisateur/reconciliation-bancaire.tex`, `faq-et-depannage-utilisateur.tex`
+- `_bmad-output/implementation-artifacts/sprint-status.yaml`
