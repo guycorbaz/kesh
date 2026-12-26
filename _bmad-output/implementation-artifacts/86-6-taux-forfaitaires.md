@@ -317,7 +317,7 @@ périodicité que la méthode n'admet pas ») précise que cela vise l'effective
 **avertit** ; `:529`, `:561`, `:641` : le taux forfaitaire est servi (formulaire, concordance, dépôt) ; un paragraphe
 « Le taux forfaitaire » : même saisie et même formulaire qu'en TDFN, taux saisis par activité et par année avec la
 méthode « taux forfaitaire », **limites** : (1) les collectivités publiques et les fondations, que la loi admet, ne sont
-pas modélisées (Kesh ne l'offre qu'au type *Association*) — issue citée par son numéro ; (2) les acomptes du décompte
+pas modélisées (Kesh ne l'offre qu'au type *Association*) — issue #2024 ; (2) les acomptes du décompte
 annuel ne sont pas tenus (Epic 87) ; (3) les périodicités du taux forfaitaire autres qu'annuelle sont un point de droit à
 confirmer (Kesh avertit, ne refuse pas). Le manuel est vérifié contre le code par la revue (PDF régénéré à la release
 seulement).
@@ -548,7 +548,7 @@ Le Dev Agent Record n'affirme que ce qui a tourné.
   annuelle et les dépôts d'une année en taux forfaitaire répondent `200` au lieu de `409 VAT_FORM_UNAVAILABLE`
   (`method_not_served`, qui n'est plus rendu). Les périodicités du taux forfaitaire ne changent pas : aucune n'est
   refusée, les autres que l'annuelle avertissent comme avant.
-- **Limites** : les collectivités publiques et les fondations ne sont pas modélisées (issue #N) ; les acomptes du
+- **Limites** : les collectivités publiques et les fondations ne sont pas modélisées (#2024) ; les acomptes du
   décompte annuel arriveront avec l'Epic 87 ; les périodicités du taux forfaitaire autres qu'annuelle restent un point
   de droit à confirmer (Kesh avertit, ne refuse pas).
 
@@ -575,13 +575,12 @@ l'encadré de sortie donne la correspondance. À recontrôler au code à la vali
   `variante_simple`, `isSimpleVatMethod`, `vatFormRateColumnLabels`, l'avertissement du taux net changé après un dépôt
   (jugé contre le taux déposé depuis 86-9, R-16a), la doc de `MethodNotServed`.
 - L'option (chiffre 205) est refusée au taux forfaitaire aussi, en contre-prestations convenues ou reçues (art. 97 al. 3
-  OTVA ; 86-4c, 86-9) : la règle est à trois endroits du code, à rassembler (issue proposée par 86-4c, revue P2, L-4).
+  OTVA ; 86-4c, 86-9) : la règle est à trois endroits du code, à rassembler (#2265).
 - Une ligne que la méthode ne compte pas porte sa raison et son geste, et se confirme au dépôt faute de geste (86-9,
   C-9-19 et C-9-20) : les textes nomment déjà le taux forfaitaire (`activity_code_not_valid_for_method`).
 - Validation : P1 faite dans l'Epic 86, P2 non faite.
-- Issues à citer, à ouvrir par qui a l'accès (numéros à reporter ici) : « Taux forfaitaires : collectivités publiques et
-  fondations non modélisées » (86-9 AC-14) ; « Taux forfaitaires : formulaire, fichier XML et dépôt non servis » (86-9
-  AC-14 bis, a).
+- Issues à citer : #2024 (collectivités publiques et fondations, 86-9 AC-14) ; #2264 (formulaire, fichier XML et dépôt
+  non servis, 86-9 AC-14 bis, a).
 
 ## Dev Agent Record
 

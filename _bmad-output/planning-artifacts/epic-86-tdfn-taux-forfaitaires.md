@@ -289,7 +289,7 @@ formulaire d'écriture et de la crate `kesh-vat`.
 
 *Assemblées par la story 86-9 depuis les « Notes de version » des douze fiches (86-1a, 86-1b, 86-2, 86-3, 86-3b, 86-4a,
 86-4b, 86-4c, 86-5a1, 86-5a2, 86-5b, 86-9), dédoublonnées ; le `CHANGELOG.md` s'en écrit à la release. La formule « la
-release de l'Epic 86 » se remplace au tag par son numéro, et chaque « issue à ouvrir » par le sien.*
+release de l'Epic 86 » se remplace au tag par son numéro.*
 
 **⚠️ Avant la mise à jour**
 
@@ -379,23 +379,23 @@ release de l'Epic 86 » se remplace au tag par son numéro, et chaque « issue �
 
 **⚠️ Limites**
 
-- Le taux net est annuel : un changement en cours d'année n'est pas pris en charge (issue à ouvrir, AC-13 de 86-9).
-- Le taux forfaitaire se règle, se saisit et se facture ; son décompte n'est pas servi (issue à ouvrir, AC-14 bis a).
-- Collectivités publiques et fondations : le taux forfaitaire ne leur est pas offert (issue à ouvrir, AC-14).
-- Changement de méthode : écritures de transition et stocks à passer à la main (issue à ouvrir, AC-14 bis b).
+- Le taux net est annuel : un changement en cours d'année n'est pas pris en charge (#2264).
+- Le taux forfaitaire se règle, se saisit et se facture ; son décompte n'est pas servi (#2264).
+- Collectivités publiques et fondations : le taux forfaitaire ne leur est pas offert (#2024).
+- Changement de méthode : écritures de transition et stocks à passer à la main (#2254).
 - L'écriture du décompte en TDFN et au taux forfaitaire se saisit à la main (`409 VAT_SETTLEMENT_METHOD_NOT_SERVED`) :
   l'impôt sur les ventes au débit d'un compte de produits, l'impôt sur les acquisitions au compte de charge de l'achat,
-  le tout au crédit du compte au rôle « Décompte TVA », jamais au compte de TVA due (issue à ouvrir, P2 ; #397, à
+  le tout au crédit du compte au rôle « Décompte TVA », jamais au compte de TVA due (#2258, P2 ; #397, à
   relire : l'epic « Comptabiliser et payer » est livré sans la TDFN).
-- Les exportations facturées s'écrivent sans activité et se rattachent après coup (issue à ouvrir, AC-14 bis c).
-- TDFN en contre-prestations reçues : pas encore de formulaire (`409 VAT_FORM_UNAVAILABLE`, `consideration_not_served`).
+- Les exportations facturées s'écrivent sans activité et se rattachent après coup (#2264).
+- TDFN en contre-prestations reçues : pas encore de formulaire (`409 VAT_FORM_UNAVAILABLE`, `consideration_not_served` ; #2254).
 - Pas de fichier XML avant 2025 ; une correction du chiffre 415 n'est plus comptée si l'année repasse en méthode effective ;
   le numéro des lignes « anciens taux (jusqu'au 31.12.2023) » du formulaire de l'AFC n'est pas établi, et ces prestations
   se comptent au chiffre 323.
 - Un impôt préalable d'une année effective corrigé dans une année en TDFN, et l'avoir d'une vente à TVA séparée d'une année
   effective, n'entrent à aucun chiffre du décompte TDFN : Kesh ne les compte pas et ne prescrit aucun chiffre. La
   correction due au passage à la TDFN se déclare dans la dernière période en méthode effective (art. 79 al. 3 OTVA) ;
-  les autres cas sont à faire vérifier, au besoin par l'AFC (issue à ouvrir, P2).
+  les autres cas sont à faire vérifier, au besoin par l'AFC (#2254, P2).
 
 ## Décisions du mainteneur
 

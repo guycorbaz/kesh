@@ -266,30 +266,33 @@ années en méthode effective ; la confirmation d'une transition incrémente la 
 
 **Limites connues**
 - Une facture écrite en reçu, passée au convenu par une transition encore vivante et toujours ouverte au retour vers le
-  reçu, n'est pas re-différée : Kesh la signale à la transition, il ne la corrige pas.
-- Une correction faite à la main après ce signalement n'est vue d'aucune transition ultérieure du reçu vers le convenu.
+  reçu, n'est pas re-différée : Kesh la signale à la transition, il ne la corrige pas (#2252, P1).
+- Une correction faite à la main après ce signalement n'est vue d'aucune transition ultérieure du reçu vers le convenu
+  (#2252).
 - Le montant signalé se fige à la confirmation : un paiement entre la lecture et la confirmation le change sans que Kesh
-  demande de relire la proposition ; à l'arrondi près, il peut différer d'un centime.
+  demande de relire la proposition ; à l'arrondi près, il peut différer d'un centime (#2252).
 - L'escompte ou la perte d'une facture que deux transitions portent (convenu → reçu → convenu) est refusé, sans autre
-  geste.
+  geste (#2252).
+- Contre-passer l'écriture d'une transition après le règlement d'une facture qu'elle porte déclare la TVA deux fois ou
+  la perd, sans avertissement au moment du geste : annuler une transition avant tout règlement (#2253, P1).
 - **Fin de l'assujettissement avec des factures ouvertes** : un encaissement ou un paiement daté après la fin est refusé.
   Contournement : avant le dépôt du dernier décompte, régler chaque facture ouverte pour tout son reste dû, par compte
   interne, au dernier jour assujetti, sur un compte de bilan créé pour cela (une créance pour les clients, une dette pour
   les fournisseurs), puis passer l'écriture banque contre ce compte quand l'argent arrive ou part ; fermé si les
-  écritures sont verrouillées à cette date ou si le dernier décompte est déposé (le rectifier).
+  écritures sont verrouillées à cette date ou si le dernier décompte est déposé (le rectifier) (#2256).
 - Une créance ainsi réglée et jamais encaissée : Kesh n'écrit aucune perte, et après la fin de l'assujettissement aucune
-  période ne porte la correction ; à faire vérifier.
+  période ne porte la correction ; à faire vérifier (#2256).
 - La TVA remise au compte différé par une annulation, un dé-rapprochement ou une validation après une transition vers
   le convenu n'est pas comptée à la période
-  de la transition, mais à celle du règlement suivant ; l'écart de la concordance s'efface à ce règlement.
+  de la transition, mais à celle du règlement suivant ; l'écart de la concordance s'efface à ce règlement (#2257).
 - Aucun avertissement quand la transition de l'année a été confirmée sans écriture : la concordance signale la
-  transition à passer.
+  transition à passer (#2257).
 - Une facture écrite au convenu, passée au reçu puis revenue au convenu, dont un encaissement de l'année en reçu est
-  annulé, se voit à la concordance mais n'est pas signalée à la transition.
+  annulé, se voit à la concordance mais n'est pas signalée à la transition (#2252).
 - Une facture en attente réglée dans une année en TDFN ou au taux forfaitaire est refusée, un lot de paiement qui la
   contient aussi (en entier) ; même contournement que ci-dessus, au plus tard le 31 décembre de la dernière année en
   méthode effective, la facture sortie d'abord de son lot ; la TDFN et le taux
-  forfaitaire en contre-prestations reçues, et les transitions de méthode (art. 79, 81 et 107 OTVA), ne sont pas servis.
+  forfaitaire en contre-prestations reçues, et les transitions de méthode (art. 79, 81 et 107 OTVA), ne sont pas servis (#2254).
 - Kesh ne calcule pas l'intérêt moratoire.
 
 ## Décisions du mainteneur

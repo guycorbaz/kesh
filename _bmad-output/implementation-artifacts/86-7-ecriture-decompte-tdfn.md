@@ -528,7 +528,7 @@ l'encadré de sortie donne la correspondance. À recontrôler au code à la vali
   confirmation du déposant (`linesNotCounted`) : une telle ligne n'entre pas dans l'écriture de décompte.
 - La garde « écriture de décompte non codable » revient d'abord à l'écriture de décompte de l'epic « Comptabiliser et
   payer » (C-0-12).
-- Aucune passe de validation faite. Issue de rattachement : #397, à relire (elle peut s'être fermée avec cet epic).
+- Aucune passe de validation faite. Issue de rattachement : #2258.
 
 ## Dev Agent Record
 

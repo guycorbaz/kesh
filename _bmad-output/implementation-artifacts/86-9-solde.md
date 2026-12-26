@@ -1724,3 +1724,8 @@ fiche et sa ligne de `sprint-status.yaml`.
   recompté : 115 migrations = 115 lignes du tableau = les deux totaux (14 `yes`, 101 `tracked-by-sqlx`, 0 `no`) ;
   `sitesTotal` 6312. **Restent** : les numéros des issues de limite (AC-8, AC-13 à AC-14 bis, AC-17, AC-18) et les gates
   finaux de la branche commune.
+- 2026-12-26 — **Numéros d'issue reportés** (AC-8, AC-13 à AC-14 bis, AC-17, AC-18) : #2264 (taux net annuel, taux
+  forfaitaire non servi, activité des exportations), #2024 (collectivités publiques et fondations, déjà ouverte), #2254
+  (changement de méthode), #2258 (écriture du décompte) aux notes de version de l'epic, à `docs/api-external.md` et aux
+  fiches sorties. **Écart assumé** : le manuel nomme les limites sans numéro, comme le veut `guide-de-redaction.md` § 13,
+  règle plus récente que les AC-8 et AC-13. Les gates finaux de la branche commune ont tourné le même jour.

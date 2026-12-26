@@ -556,8 +556,7 @@ l'encadré de sortie donne la correspondance. À recontrôler au code à la vali
   (`details.reason = "deferred_document"`), le contournement est au manuel (`sec:recu-limites`) ; l'écriture juste de leur
   extinction (art. 107 OTVA) revient à cette story (jonction des Epics 86 et 87, revue P1, F1).
 - Aucune passe de validation faite.
-- Issue à citer, à ouvrir par qui a l'accès (numéro à reporter ici) : « TVA : écritures de transition de méthode (impôt
-  préalable, dégrèvement, stocks) non proposées » (86-9 AC-14 bis, b).
+- Issue à citer : #2254 (écritures de transition de méthode, stocks et pièces en attente, 86-9 AC-14 bis, b).
 
 ## Dev Agent Record
 

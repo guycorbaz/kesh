@@ -3184,8 +3184,8 @@ structurants d'un code employé sont gelés **sans verrou** — un `PUT /vat-cod
 qui change le genre, le chiffre, la catégorie ou les méthodes d'un code pendant
 qu'une écriture le pose pour la première fois peut passer (son décompte ne voit
 pas la ligne pas encore enregistrée) ; la fenêtre est celle de la transaction
-d'écriture, sur un geste d'administration. Défaut tracé : issue à ouvrir (numéro à
-reporter).
+d'écriture, sur un geste d'administration. Défaut tracé :
+[#2021](https://github.com/guycorbaz/kesh/issues/2021).
 **Le code proposé** *(depuis la v0.27.0, [#396](https://github.com/guycorbaz/kesh/issues/396))* :
 `GET /vat-codes/proposal?accountId=…&date=AAAA-MM-JJ` (tout rôle, clés d'API
 comprises) rend `{ "vatCodeId", "source", "method", "acquisitionCodeId" }` — le code par défaut du
@@ -3324,7 +3324,8 @@ aussitôt (ni supprimables, ni changeables de genre, chiffre, catégorie, métho
 activité tant que l'équivalence existe).
 
 **Limite** : le taux net est **annuel** ; un changement de taux décidé par l'AFC en
-cours de période (art. 81 al. 2 OTVA) n'est pas modélisé (issue à venir).
+cours de période (art. 81 al. 2 OTVA) n'est pas modélisé
+([#2264](https://github.com/guycorbaz/kesh/issues/2264)).
 
 ¹ᵈ **Paramètres TVA** *(depuis la v0.27.0)*. L'assujettissement
 se date **au jour** par des **inscriptions** au registre (`registeredFrom`, premier
