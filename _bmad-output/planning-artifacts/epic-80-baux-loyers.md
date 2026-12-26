@@ -450,13 +450,17 @@ Release `b` suivante. Les acomptes passent en tête : le Project Lead les veut s
      comprises, y figurent.
      - **Un seul historique, à deux endroits, par le même calcul** : d'abord sur la fiche du client, avec toutes ses
        factures (Epic 72, story 72-2, v0.32.0), puis réemployé ici sur la fiche du bail.
-     - **Au bail, seuls les loyers de ce bail**, et peut-être ses charges (acomptes et décompte annuel), à préciser quand
-       elles existeront : un locataire peut aussi être client pour autre chose. Le tri se fait sur le lien entre la
+     - **Au bail, seuls les loyers et les charges de ce bail** (acomptes et décompte annuel), les charges **sur leurs
+       propres lignes** : un locataire peut aussi être client pour autre chose. Le tri se fait sur le lien entre la
        facture et le bail (`invoices.lease_id`, 80-5a), **jamais sur le contact**.
      - **Ce que ce lien ne voit pas** : un loyer facturé à la main (avant l'arrivée des baux, mois manquant, complément,
        facture refaite après un avoir) ou noté par une simple écriture. Sa période paraîtrait non facturée, ou annulée, et
        l'avertissement du point 2 le dirait oublié. À décider au lancement ; une facture refaite ne peut pas reprendre la
        période de la facture annulée, que l'unicité de la 80-5a garde occupée.
+     - **À savoir pour la conception.** Chaque ligne nomme son locataire : une fiche peut en changer, et le lien réunit les
+       factures de l'ancien et du nouveau. Le reste dû se calcule **par facture**, sans partage entre le loyer et l'acompte
+       d'une même facture : leurs lignes distinctes ne peuvent pas porter chacune un reste dû. La lecture du compte client
+       (72-1, `customer_accounts.rs`) se fait par contact ; il faudra pouvoir la filtrer par bail.
      - **Un nom à l'écran distinct** de l'historique des montants du loyer, que la fiche du bail montre déjà.
   2. **Avertissement en haut de l'écran « Loyers du mois »** : les loyers des mois passés restés non facturés. Il est gardé
      en plus de l'historique. D'ici là, cet écran (80-5c) ne rappelle un loyer manqué que pendant les mois de sa période ;
