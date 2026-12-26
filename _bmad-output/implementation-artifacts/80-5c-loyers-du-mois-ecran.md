@@ -1,6 +1,6 @@
 # Story 80-5c : les loyers du mois, écran
 
-Status: draft (née le 2026-12-26 de la coupe de la 80-5b ; boucle neuve de la décision D11, passe 2 remédiée ; passe ciblée à lancer)
+Status: draft (née le 2026-12-26 de la coupe de la 80-5b ; boucle neuve de la décision D11, passe 3, ciblée, remédiée ; nouvelle passe ciblée à lancer)
 
 *Rédigée le 2026-12-26 par `bmad-create-story`, sans interaction, sur `story/80-4-fiches` à `3caae68d2`, sous le nom de
 80-5b, puis **coupée le même jour** sur décision du Project Lead : le serveur du PDF réuni est à la **80-5b**, l'écran, les
@@ -45,7 +45,7 @@ Les numéros sont ceux d'avant la coupe ; D6 (un PDF émis est figé) est à la 
 En tant que petit bailleur,
 je veux choisir un mois, voir quels loyers sont à facturer, préparer et valider ces factures ensemble, puis les imprimer
 en un fichier,
-afin de faire mes factures de loyer en quelques clics sans en oublier ni en doubler une.
+afin de faire les factures de loyer de ce mois en quelques clics, sans en oublier ni en doubler une.
 
 ## État des lieux (relu au code le 2026-12-26)
 
@@ -131,7 +131,7 @@ Les noms de clés, de codes, de `data-testid` et de fonctions sont des propositi
 
 ### Les trois gestes
 
-6. **AC-6 — Un seul bouton plein**, celui de l'étape où l'on est : *Préparer* tant qu'un loyer reste à préparer, sinon
+6. **AC-6 — Un seul bouton plein**, celui de l'étape où l'on est : *Préparer* tant que son nombre (AC-3) n'est pas nul, sinon
    *Valider* tant qu'il reste un brouillon **à envoyer**, sinon *Télécharger le PDF*. L'étape se lit dans l'état du mois
    seul : un loyer ou un brouillon refusé la retient, et la page ne mémorise aucun refus. Un brouillon « Loyer peut-être
    déjà facturé » n'est jamais à envoyer. Les autres boutons, s'ils ont un objet, sont en contour. Une phrase sous les
@@ -189,16 +189,18 @@ Les noms de clés, de codes, de `data-testid` et de fonctions sont des propositi
     les absentes, avec leur cause, remplacent les absentes **validées** de cette liste ; ce qu'elle dit des brouillons
     reste, puisque le sommaire ne porte que des factures validées. **Puis** il demande le fichier. Chaque absente mène où
     l'on corrige : au contact si l'état du mois porte `tenantAddressIncomplete` pour ce bail (`leaseId`), à la facture
-    sinon ; le locataire et l'objet se lisent dans le même état. Les deux lectures portent `LONG_OPERATION_TIMEOUT_MS` et
+    sinon ; son numéro reste dans tous les cas un lien vers la facture, puisque c'est de là qu'elle se télécharge une
+    fois corrigée. Le locataire et l'objet se lisent dans le même état. Les deux lectures portent `LONG_OPERATION_TIMEOUT_MS` et
     `retry: false`, comme l'AC-9 : le premier sommaire rend et fige tout le mois. Si `complete` est faux, un avis
     (`month-pdf-incomplete`, `role="alert"`) dit « Fichier incomplet. Factures imprimées : { included } sur { total
-    }. », et de télécharger chaque absente corrigée **depuis sa fiche**, non le mois entier, qui réimprimerait des
-    factures déjà envoyées. Il
-    reste affiché jusqu'au téléchargement suivant ou au changement de mois. `total` compte les imprimables et les
+    }. », et qu'il faut corriger les absentes, puis télécharger chacune **depuis sa fiche** : reprendre le mois entier
+    réimprimerait des factures déjà envoyées. Il reste affiché jusqu'au téléchargement suivant ou au changement de mois. `total` compte les imprimables et les
     `notPrintable`, sans les ordres permanents, dont l'absence est voulue. **Aucune facture imprimable** : pas de
     fichier ; l'écran s'arrête au sommaire et le dit, avec la liste. Le bouton est éteint, avec la raison, quand l'état du
     mois suffit à le savoir. **Plus de 500 factures** : l'écran affiche le refus du serveur (80-5b, AC-3), qui dit de
-    télécharger chaque facture depuis sa fiche. Le sommaire en échec : pas de fichier, l'erreur seule. Champs, noms de
+    télécharger chaque facture depuis sa fiche. **Le sommaire ou le
+    fichier en échec** : pas de fichier, l'erreur seule, sans l'avis d'incomplet ; après un sommaire réussi, sa liste des
+    absentes reste. Champs, noms de
     fichier et refus : 80-5b, AC-1 à AC-3, non recopiés ici.
 
 ### Le brouillon né du lot
@@ -220,9 +222,10 @@ Les noms de clés, de codes, de `data-testid` et de fonctions sont des propositi
     `invoice-lease-other-invoice`, avec un lien par facture, **sur la page et dans la fenêtre de validation existante**. La
     page lit `GET /api/v1/leases/invoices?month=`, au mois de `leasePeriodStart`, y prend la ligne dont `invoice.id` est
     cette facture, et relit à l'ouverture de la fenêtre. Seulement pour un brouillon de loyer. La remarque **ne bloque
-    rien** : la fenêtre s'ouvre sans attendre, *Valider* reste actif. **Lecture en échec** : une phrase aux deux mêmes
-    endroits, `invoice-lease-other-unknown`, dit que Kesh n'a pas pu vérifier ; *Valider* reste actif, et une remarque
-    déjà affichée reste.
+    rien** : la fenêtre s'ouvre sans attendre, *Valider* reste actif. **Lecture en échec**, et aucune remarque affichée : une
+    phrase aux deux mêmes endroits, `invoice-lease-other-unknown`, dit que Kesh n'a pas pu vérifier. Elle ne s'ajoute
+    jamais à la remarque : celle-ci, déjà affichée, reste seule. Une lecture réussie efface la phrase. Pendant la lecture,
+    rien ne s'affiche : une validation confirmée avant sa fin part sans la remarque ni la phrase, ce qui est assumé.
 16. **AC-16 — Types** : `InvoiceResponse` gagne `leaseId`, `leaseKind`, `leasePeriodStart`, `leasePeriodEnd`, et la ligne
     `leaseNature`.
 
@@ -370,10 +373,12 @@ Tests rouges d'abord. Sélecteurs par `data-testid` ou `id`.
   confirmation, hors de son nombre et de son total ; *Valider* éteint s'il ne reste que lui ; *Laissés de
   côté* réunit le brouillon non envoyé et `LEASE_INVOICE_SET_ASIDE` ; mois éteints pendant l'envoi, réponse d'un autre mois ignorée ; PDF : sommaire lu avant le
   fichier, délai long et aucun rejeu aux deux lectures, avis d'incomplet par le sommaire, `pdf-drafts` et `pdf-aside`
-  encore là après le clic, lien vers le contact ou la facture, aucun appel du fichier sans imprimable) ;
+  encore là après le clic, lien vers le contact ou la facture, numéro toujours lié
+  à la facture, fichier en échec après un sommaire incomplet : l'erreur sans l'avis, aucun appel du fichier sans imprimable) ;
   `InvoiceForm.lease.test.ts` (chaque contrôle de l'AC-14, « Appliquer » et « Revenir à la proposition » compris, ligne
   sans code, rechargement après conflit, brouillon ordinaire inchangé) ; page de la facture : remarque et ses liens sur la
-  page et dans la fenêtre, *Valider* actif, lecture en échec dite aux deux endroits sans rien bloquer, aucune lecture pour une facture ordinaire ou
+  page et dans la fenêtre, *Valider* actif, lecture en échec dite aux deux endroits sans rien
+  bloquer, jamais à côté de la remarque, effacée par une lecture réussie, aucune lecture pour une facture ordinaire ou
   validée.
 - **Menu** : `COUPLES_ATTENDUS` (`i18n-replis-objets.test.ts`) augmenté d'un ; `layout-menu.test.ts` (place de l'entrée,
   montrée à Consultation) ; `sidebar-navigation.spec.ts`.
@@ -440,8 +445,9 @@ Dev Agent Record et au prompt de la revue. États à capturer :
     ne s'y imprime (renvoi à la règle de l'état du mois pour le compte) ;
   - « Non facturé depuis le… » : si le mois indiqué n'a rien à préparer (dates ou périodicité du bail changées après une
     facture), ce loyer se facture à la main ;
-  - chaque mois se contrôle à part, jusqu'à ce qu'aucune ligne n'y reste « À préparer » : un loyer mensuel manqué ne se
-    rappelle pas les mois suivants, au contraire d'une période de plusieurs mois ;
+  - chaque mois se contrôle à part, jusqu'à ce qu'aucune ligne n'y reste « À préparer », ou que l'on sache pourquoi elle y
+    reste (refus, loyer déjà facturé à la main). **Phrase du manuel** : « Kesh ne rappelle un loyer manqué que pendant les
+    mois de sa période : un loyer mensuel disparaît le mois suivant, un loyer trimestriel au trimestre suivant. » ;
   - préparer ne demande pas de confirmation, valider en demande une ; la validation prend les brouillons du mois affiché
     (renvoi pour les 500 et pour le brouillon changé) ;
   - le compte rendu ne se garde pas : l'état du mois, si ; que faire après une coupure ;
@@ -449,7 +455,8 @@ Dev Agent Record et au prompt de la revue. États à capturer :
     permanent, et toute facture qui ne peut pas s'imprimer (adresse incomplète, caractère refusé, compte bancaire
     absent, fichier émis perdu ou altéré, par exemple) ; l'écran les nomme avec leur cause, et le nom du fichier porte
     « incomplet » ; corriger, puis télécharger **chacune depuis sa fiche** : le fichier du mois reprend toujours toutes les
-    factures imprimables, déjà imprimées ou payées comprises ; aucun fichier si rien ne s'imprime ; la facture à ordre
+    factures imprimables, déjà imprimées ou payées comprises ; la liste des absentes disparaît quand on quitte l'écran : les
+    noter d'abord ; aucun fichier si rien ne s'imprime ; la facture à ordre
     permanent se télécharge depuis sa fiche ; le premier téléchargement fige chaque facture (renvoi à la règle de la
     facturation) ; une facture annulée ou en brouillon n'y est pas, et **une facture refaite à la main après une
     annulation s'imprime depuis sa fiche** ; **500 factures au plus, ordres permanents non comptés : au-delà, aucun
@@ -481,6 +488,7 @@ Dev Agent Record et au prompt de la revue. États à capturer :
   ligne à quatre décimales, admis sur une facture, s'affiche à deux, et la colonne ne se refait plus au centime près.
 - **Angles morts assumés** : l'aperçu n'annonce pas un locataire archivé, un taux manquant ou le refus « plusieurs mois et
   code TVA » (80-5a-bis, AC-1) ; le compte rendu les dit. Les noms du compte rendu viennent de l'état relu.
+  Une fois sa période passée, un loyer resté non facturé ne se voit qu'en rouvrant son mois : candidat à l'Epic 117 (fichier d'epic).
 - **Périmètre exclu** : envoi du lot par e-mail ; courriers ; règlement et rapprochement (Epic 116) ; prorata, forfait,
   acompte (Epic 117) ; choix des baux ou des brouillons un par un ; mention du bail sur la fiche d'une facture
   validée ; filtre « loyers » dans la liste des factures ; tableau de bord ; serveur du PDF (80-5b).
@@ -629,6 +637,17 @@ Jusqu'à l'entrée de la coupe, les numéros (critères, tâches, mutations) son
   loyer reste à préparer ; seule la couleur d'un bouton change, aucune règle comptable n'en dépend. Tendance de la boucle :
   2 MEDIUM et 7 LOW, puis 1 et 7 ; C1 est d'origine, aucun recyclage. Une passe ciblée suit. Compte inchangé : trois
   modules, 19 critères, 8 tâches, 5 mutations, aucune question ouverte.
+
+- 2026-12-26 — **Boucle neuve (D11), passe 3, ciblée** sur `94bea2fef` (contexte frais, Sonnet ; rapport hors dépôt,
+  `kesh-gate-logs/e80/`), remédiée par Opus 5.6, texte seul. Findings de cette fiche : 0/0/1/6. Prémisses relues, aucun
+  écarté. **M1** : la phrase du manuel promettait un rappel sans borne ; elle dit qu'un loyer manqué ne se rappelle que
+  pendant les mois de sa période (T5 ; AC-3 ; 80-5a-bis, AC-1). Il naît du remède de C8 : **recyclage déclaré**, d'une
+  phrase, sans code. **LOW** : « ou que l'on sache pourquoi » (L1) ; phrase de l'avis (L2) ; fichier en échec après un
+  sommaire réussi (L3) ; numéro de l'absente lié à sa facture, et liste à noter, au manuel (L4) ; « n'a pas pu vérifier »
+  seulement sans remarque, attente assumée (L5) ; *Préparer* en plein tant que son nombre n'est pas nul (L6). **Aussi** :
+  la *Story* bornée au mois choisi ; le rappel d'un loyer de période passée noté candidat à l'Epic 117, non conçu.
+  Tendance de la boucle : 2 MEDIUM et 7 LOW, puis 1 et 7, puis 1 et 6. Compte inchangé : trois modules, 19 critères,
+  8 tâches, 5 mutations.
 
 ## Dev Agent Record
 

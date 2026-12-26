@@ -128,7 +128,9 @@ Tests rouges d'abord.
   avec son message) ; `fichier_fige_perdu_ou_altere_ecarte` ; `sommaire_et_fichier_concordent` (les numéros lus dans le
   texte du PDF sont exactement ceux de `printable`) ; `le_nom_du_fichier_dit_incomplet` ;
   `toutes_non_imprimables_aucun_fichier` ; `aucune_facture_a_imprimer` ; `generation_en_echec_ecarte_la_facture` et
-  `panne_de_lecture_reste_globale` (le partage de l'AC-2, sur sa fonction pure) ; `octets_figes_inchanges_apres_le_lot`
+  `panne_de_lecture_reste_globale` (le partage de l'AC-2, sur sa fonction pure) ;
+  `assemblage_en_echec_rend_500` (test unitaire : des octets illisibles donnés à la fonction qui assemble et traduit
+  l'erreur rendent `PDF_GENERATION_FAILED`, sans octets, et non une absente) ; `octets_figes_inchanges_apres_le_lot`
   (empreintes avant et après) ; `autre_societe_absente` ; droits, clé de lecture, mois hors bornes.
 
 **Mutations obligatoires**, bornées à ce qui touche l'argent, l'isolation des sociétés et le figement des PDF (appliquer,
@@ -205,6 +207,10 @@ constater le rouge, restaurer, **toucher le fichier**) :
   déjà. **B2** : un assemblage en échec rend `500 PDF_GENERATION_FAILED`, aucun fichier (AC-4, AC-5). Tendance de la fiche
   entière avant la coupe : 1 MEDIUM et 12 LOW, puis 2 et 13, puis 2 et 7 ; ici, 0 et 2, aucun recyclage. **Validation
   terminée** : aucun finding au-dessus de LOW. Compte inchangé : trois modules, 7 critères, 7 tâches, 9 mutations.
+
+- 2026-12-26 — **Passe ciblée** sur `94bea2fef` (avec la 80-5c ; Sonnet ; rapport hors dépôt, `kesh-gate-logs/e80/`) :
+  0/0/0/1. **L7** corrigé : un test unitaire de l'échec d'assemblage côté route (`assemblage_en_echec_rend_500`). Aucune
+  règle ne change ; la fiche reste prête. Compte inchangé.
 
 ## Dev Agent Record
 

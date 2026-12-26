@@ -443,6 +443,9 @@ Release `b` suivante. Les acomptes passent en tête : le Project Lead les veut s
 
 - **À étudier avant la 117-1a** : ce que les acomptes partagent avec l'Epic 72 (comptes clients) ; le remboursement d'un
   solde au locataire comme facture fournisseur à son nom, qui demande d'y admettre un compte de passif.
+- **Candidat, à décider par le Project Lead** : signaler un loyer d'une période passée resté non facturé. L'écran
+  « Loyers du mois » (80-5c) ne rappelle un loyer manqué que pendant les mois de sa période ; ensuite, il faut rouvrir
+  le mois où elle commence. Non conçu, ni compté dans les stories.
 - 117-1a attend la réponse du contributeur de la TVA sur l'acompte.
 - **Risque.** 117-1a lève un refus qui protège toutes les factures : un compte qui n'est pas de produit sur une ligne.
   L'exception est bornée à une nature que seul le serveur pose ; un test de mutation la tient sur une facture
