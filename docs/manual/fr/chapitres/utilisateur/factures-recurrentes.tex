@@ -33,7 +33,7 @@ Une fiche de bail tient, pour un locataire et un objet de vos immeubles, le loye
     \item Le PDF d'une facture de loyer imprime l'adresse du locataire. Complétez-la dans le carnet d'adresses avant de facturer (\S\ref{sec:carnet-adresses}). % R520
     \item Une fiche porte un seul objet. Un locataire qui loue deux objets a deux fiches, et reçoit deux factures. % R2001
     \item Un objet n'a qu'un bail à la fois~: deux fiches non archivées du même objet n'ont aucun jour en commun. Un bail qui finit le 31 et un autre qui commence le 1er se suivent sans se chevaucher. % R521
-    \item Un bail sans date de fin occupe son objet pour toujours. Avant d'enregistrer le bail suivant, posez la fin du bail en cours. % R522
+    \item Un bail sans date de fin occupe son objet pour toujours. Avant d'enregistrer le bail suivant, posez la fin du bail en cours. Kesh ne tient pas compte d'un accord entre l'ancien et le nouveau locataire sur des dates communes. % R522
     \item Une fin avant l'entrée, ou une durée fixe sans fin, est refusée. Le message s'affiche sous le champ \emph{Fin du bail}. % R523
 \end{itemize}
 
@@ -183,7 +183,7 @@ La périodicité dit combien de mois couvre une facture de loyer~: un, trois, si
 
 \begin{itemize}
     \item Une période dure 1, 3, 6 ou 12 mois. Sans choix, le bail est mensuel. % R2008
-    \item Le mois de départ fixe toutes les périodes de l'année~: un trimestre qui commence en février se facture en février, mai, août et novembre. Il est sans effet pour un bail mensuel. % R2009
+    \item Le mois de départ, dit aussi mois d'ancrage, fixe toutes les périodes de l'année~: un trimestre qui commence en février se facture en février, mai, août et novembre. Il est sans effet pour un bail mensuel. % R2009
     \item La première période commence le 1er du mois de l'entrée. Elle est plus courte si l'entrée tombe entre deux départs. % R2010
     \item L'ordre permanent est une simple note~: il ne change ni les factures ni les rappels. % R2011
     \item Kesh date les factures du lot du 1er du mois, quoi que dise l'\emph{Échéance du loyer}. % R554
@@ -313,7 +313,7 @@ Une intégration crée l'immeuble, puis ses objets. Les routes sont décrites da
 \begin{keshrefus}
     un nom ou un libellé déjà pris, par «~porte déjà ce nom~» ou «~porte déjà ce libellé~» & deux éléments du même nom se confondraient & choisissez un autre nom, ou réactivez l'élément archivé qui le porte \\ % R1996
     un champ hors de ses bornes, par «~Un champ de l'immeuble sort de ses bornes~» ou «~Un champ de l'objet sort de ses bornes~» & Kesh n'enregistre pas une valeur tronquée ou arrondie & corrigez le champ que le refus nomme \\ % R1997
-    d'effacer un immeuble qui a des objets, par «~Cet immeuble a des objets, même archivés~» & ses objets n'auraient plus d'immeuble & effacez d'abord ses objets, ou archivez l'immeuble \\ % R1998
+    d'effacer un immeuble qui a des objets, par «~Cet immeuble a des objets, même archivés~» & ses objets n'auraient plus d'immeuble & supprimez d'abord ses objets, ou archivez l'immeuble \\ % R1998
     de supprimer un objet qu'une fiche de bail désigne, même archivée, par «~Un bail, même archivé, porte sur cet objet~» & la fiche n'aurait plus d'objet & archivez l'objet \\ % R2016
     de modifier un élément archivé, ou un objet d'un immeuble archivé, par «~est archivé~» & un élément archivé est figé & réactivez l'élément que le message nomme \\ % R1999
     de réactiver un élément actif, par «~est actif~» & il n'y a rien à réactiver & relisez l'élément, un autre l'a peut-être déjà réactivé \\ % R2000
