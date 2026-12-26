@@ -121,7 +121,7 @@ async fn login(app: &TestApp, username: &str, password: &str) -> String {
     body["accessToken"].as_str().unwrap().to_string()
 }
 
-/// Une facture fournisseur de 100.00 (TVA 0), ouverte ; rend son id.
+/// Une facture fournisseur de 100.00 (TVA 0), validée ; rend son id.
 async fn open_invoice(pool: &MySqlPool, seeded: &SeededCompany) -> i64 {
     let supplier = supplier(pool, seeded).await;
     open_invoice_of(pool, seeded, supplier, "FF-1").await
@@ -173,7 +173,7 @@ async fn supplier(pool: &MySqlPool, seeded: &SeededCompany) -> i64 {
     .id
 }
 
-/// Une facture fournisseur de 100.00 (TVA 0), ouverte, du fournisseur donné.
+/// Une facture fournisseur de 100.00 (TVA 0), validée, du fournisseur donné.
 async fn open_invoice_of(
     pool: &MySqlPool,
     seeded: &SeededCompany,
@@ -252,7 +252,7 @@ async fn post(app: &TestApp, token: &str, path: &str, body: Value) -> reqwest::R
 
 /// ⛔ **Le parcours nominal, par HTTP** : `pay` rend déjà les champs de lecture
 /// (l'écran remplace son état par cette réponse) ; l'annulation rend la facture
-/// ouverte, colonnes vidées, et l'écriture inverse.
+/// validée, colonnes vidées, et l'écriture inverse.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn pay_then_cancel_the_settlement(pool: MySqlPool) {
     let seeded = seed_accounting_company(&pool).await.unwrap();
@@ -267,7 +267,7 @@ async fn pay_then_cancel_the_settlement(pool: MySqlPool) {
         .unwrap();
     assert_eq!(
         v["settlementCancellable"], false,
-        "ouverte : rien à annuler"
+        "validée : rien à annuler"
     );
     assert_eq!(v["settlementCancelBlockedBy"], "SUPPLIER_INVOICE_NOT_PAID");
 
@@ -387,7 +387,7 @@ async fn an_api_key_cancels_a_supplier_settlement_and_is_named_everywhere(pool: 
 }
 
 /// Rôles et refus : Consultation LIT (200) mais n'annule pas (403) ; une
-/// facture étrangère rend 404 ; une facture ouverte, 409 avec son code.
+/// facture étrangère rend 404 ; une facture validée, 409 avec son code.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn cancel_settlement_roles_and_refusals(pool: MySqlPool) {
     let seeded = seed_accounting_company(&pool).await.unwrap();
@@ -465,7 +465,7 @@ async fn pay_then_cancel_the_invoice(pool: MySqlPool) {
         .json()
         .await
         .unwrap();
-    assert_eq!(v["cancellable"], true, "ouverte : annulable");
+    assert_eq!(v["cancellable"], true, "validée : annulable");
     assert!(v["cancelBlockedBy"].is_null());
 
     supplier_invoices::pay(
@@ -643,7 +643,7 @@ async fn ledger_1020(pool: &MySqlPool, seeded: &SeededCompany) -> i64 {
     .unwrap()
 }
 
-/// Une facture ouverte payable par virement (IBAN du créancier posé).
+/// Une facture validée payable par virement (IBAN du créancier posé).
 async fn open_invoice_with_iban(pool: &MySqlPool, seeded: &SeededCompany) -> i64 {
     let id = open_invoice(pool, seeded).await;
     sqlx::query("UPDATE supplier_invoices SET creditor_iban = ? WHERE id = ?")
@@ -665,7 +665,7 @@ async fn status_of(pool: &MySqlPool, id: i64) -> String {
 
 /// `POST /supplier-invoices/{id}/pay` par le compte interne 2000 — le compte
 /// créanciers de la facture : **400**, code et `details` du refus, message qui
-/// nomme le compte ; la facture reste ouverte.
+/// nomme le compte ; la facture reste validée.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn pay_through_the_payable_account_itself_is_a_400(pool: MySqlPool) {
     let seeded = seed_accounting_company(&pool).await.unwrap();
@@ -1178,7 +1178,7 @@ async fn entry_line(
 /// AC-9 (v017-3b) — une facture **existante** au TTC sous le centime, comme une
 /// base 0.16.x : lisible (fiche et liste), payable depuis la fiche (le paiement
 /// n'est PAS refusé — C-v017-3-14), son règlement annulable, puis elle-même
-/// annulable ouverte ; aucune lecture ne la modifie, aucun geste ne réécrit son
+/// annulable validée ; aucune lecture ne la modifie, aucun geste ne réécrit son
 /// montant.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn an_existing_invoice_under_the_centime_stays_usable_and_unmodified(pool: MySqlPool) {
@@ -1240,7 +1240,7 @@ async fn an_existing_invoice_under_the_centime_stays_usable_and_unmodified(pool:
         "la ligne de banque porte le TTC tel quel"
     );
 
-    // Le règlement s'annule, puis la facture, ouverte.
+    // Le règlement s'annule, puis la facture, validée.
     let resp = post(
         &app,
         &token,

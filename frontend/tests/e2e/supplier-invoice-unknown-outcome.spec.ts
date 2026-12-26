@@ -159,7 +159,7 @@ test('fiche fournisseur : paiement coupé et relecture en échec, la fiche dit d
 	});
 	// La relecture qui suit le paiement échoue elle aussi ; le chargement de la fiche,
 	// avant, passe. Un `500` et non une coupure : le client rejoue un `GET` coupé
-	// (`NETWORK_ERROR`, retry exponentiel de ~14 s, bandeau « réessai automatique »),
+	// (`NETWORK_ERROR`, retry exponentiel de ~14 s, bandeau « base indisponible »),
 	// pas un `500`.
 	await page.route(`**/api/v1/supplier-invoices/${id}`, async (route) => {
 		if (route.request().method() !== 'GET' || !paid) return route.fallback();

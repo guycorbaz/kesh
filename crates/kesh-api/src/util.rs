@@ -34,7 +34,8 @@ use crate::errors::AppError;
 /// 3. `[^a-z0-9-]` → `-`.
 /// 4. Collapse `-+` → `-`.
 /// 5. Truncate à 20 chars.
-/// 6. Strip trailing `-`.
+/// 6. Strip leading and trailing `-` (#2068 : après la coupe, comme au
+///    frontend, `reports.api.ts`).
 /// 7. Si le résultat est vide → `fallback`.
 pub(crate) fn slugify(input: &str, fallback: &str) -> String {
     slugify_max(input, fallback, 20)
@@ -82,8 +83,8 @@ pub(crate) fn slugify_max(input: &str, fallback: &str, max: usize) -> String {
     }
     // Truncate à `max` chars (bytes-safe car ASCII)
     let truncated: String = collapsed.chars().take(max).collect();
-    // Strip trailing `-`
-    let stripped = truncated.trim_end_matches('-');
+    // Strip leading and trailing `-` (#2068)
+    let stripped = truncated.trim_matches('-');
     if stripped.is_empty() {
         fallback.to_string()
     } else {
@@ -334,13 +335,30 @@ mod tests {
     }
 
     #[test]
-    fn slugify_truncates_to_20_chars_and_strips_trailing_dash() {
+    fn slugify_truncates_to_20_chars_and_strips_dashes() {
         let result = slugify("Acme SA Fribourg Extension Long", "fallback");
         assert!(result.len() <= 20);
         assert!(
             !result.ends_with('-'),
             "result must not end with `-`, got: {result}"
         );
+    }
+
+    /// #2068 — ni tiret initial ni tiret final : un nom qui commence par un
+    /// signe ne laisse pas de tiret en tête. La coupe à 20 se fait **avant** le
+    /// retrait des bords, comme au frontend (`reports.api.ts`, cas
+    /// `'---hello---'` → `'hello'` de `reports.api.test.ts`) : le tiret
+    /// initial compte dans les 20.
+    #[test]
+    fn slugify_strips_leading_and_trailing_dashes() {
+        assert_eq!(slugify("(SA) Exemple", "x"), "sa-exemple");
+        assert_eq!(slugify("---hello---", "x"), "hello");
+        assert_eq!(slugify("--- Kesh", "x"), "kesh");
+        assert_eq!(
+            slugify(&format!("({})", "a".repeat(25)), "x"),
+            "a".repeat(19)
+        );
+        assert_eq!(slugify("---", "x"), "x");
     }
 
     #[test]

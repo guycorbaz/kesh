@@ -121,7 +121,12 @@
 //!    …)` compte pour une référence) ; un appel nu n'est vu que dans le fichier de
 //!    définition ou dans un fichier dont un `use` nomme le module puis la
 //!    fonction — un appel par un alias, par un glob (`use …::module::*;`) ou par un
-//!    import sans le nom du module (`use super::verrou;`) lui échappe ; toutes les
+//!    import sans le nom du module (`use super::verrou;`) lui échappe ; échappent
+//!    aussi (#1133) un appel `self::<nom>(` dans le fichier de définition (le
+//!    filtre des chemins écarte ce qui suit `:`) et un pointeur de fonction **nu**
+//!    après un import à accolades (`post(unlock_company_books)`, sans parenthèse
+//!    d'appel) — aucun cas au code de la 0.29.0 (greps rejoués sur `kesh-api/src`
+//!    et `kesh-db/src`, Story 114-2) ; toutes les
 //!    routes s'enregistrent dans `build_router_avec_registre` : une route de plus
 //!    vers un même handler, quel que soit son routeur, ne se voit qu'à son compte
 //!    (1 → 2) — ce qui suffit à rougir, sans dire lequel des routeurs.

@@ -10,6 +10,7 @@ import { render, fireEvent } from '@testing-library/svelte';
 import type { CompanyCurrentResponse } from '$lib/features/settings/settings.types';
 import { PENDING_FIELD_CLASS } from '$lib/features/settings/company-conflict';
 import { pinTimeZone } from '$lib/shared/utils/pin-time-zone.test-helper';
+import { malformedDefinitionListChildren } from '$lib/shared/utils/definition-list.test-helper';
 
 vi.mock('$app/environment', () => ({ browser: true }));
 vi.mock('$lib/features/onboarding/onboarding.svelte', () => ({
@@ -2566,5 +2567,63 @@ describe('page Paramètres — la garde des huit hôtes (Story 56-4, AC-9 ; l’
 		expect(retenue()).toBe(true);
 		await saisir(champ, '60');
 		expect(retenue()).toBe(false);
+	});
+});
+
+// Story 114-6 (#1945, #2194) — la section Organisation : listes de définitions bien formées
+// dans tous les modes, et chaque champ de la société nommé par son intitulé.
+describe('page Paramètres — section Organisation accessible (Story 114-6)', () => {
+	function societe(): CompanyCurrentResponse {
+		const base = reponse(null);
+		return {
+			...base,
+			company: {
+				...base.company,
+				addressStructured: { street: 'Rue Test', building: '1', postalCode: '1000', city: 'Lausanne', country: 'SU' },
+				addressCountryKnown: false,
+				email: 'info@test.ch',
+				phone: '+41 21 000 00 00',
+				website: 'https://test.ch',
+			} as CompanyCurrentResponse['company'],
+		};
+	}
+
+	const EDITS = ['name', 'address', 'ide', 'email', 'contact'] as const;
+
+	beforeEach(() => {
+		vi.resetAllMocks();
+		fetchSessionSettingsMock.mockResolvedValue({ sessionIdleMinutes: 60, version: 0, min: 1, max: 1440, rememberDeviceEnabled: true, rememberDeviceDays: 30, rememberDaysMin: 1, rememberDaysMax: 30 });
+		authState.login({ userId: '1', username: 'u', role: 'Admin', expiresIn: 900 }, { broadcast: false });
+		fetchCompanyCurrentMock.mockResolvedValue(societe());
+	});
+
+	afterEach(() => {
+		authState.clearSession({ broadcast: false });
+	});
+
+	it('#1945 — les `<dl>` de la page sont bien formés en lecture et dans chaque mode édition', async () => {
+		const { container, findByTestId, getByTestId } = render(Page);
+		await findByTestId('settings-company-address-country-unknown');
+		expect(malformedDefinitionListChildren(container), 'lecture').toEqual([]);
+		for (const edit of EDITS) {
+			await fireEvent.click(getByTestId(`settings-company-${edit}-edit`));
+			expect(malformedDefinitionListChildren(container), edit).toEqual([]);
+		}
+	});
+
+	it('#2194 — les cinq champs de la société se retrouvent par leur intitulé', async () => {
+		const { findByTestId, getByTestId, getByLabelText } = render(Page);
+		await findByTestId('settings-company-name-edit');
+		for (const edit of EDITS) await fireEvent.click(getByTestId(`settings-company-${edit}-edit`));
+		const attendus = [
+			['Nom', 'name'],
+			['IDE', 'ide'],
+			['E-mail (adresse de réponse)', 'email'],
+			['Téléphone', 'phone'],
+			['Site web', 'website'],
+		] as const;
+		for (const [intitule, champ] of attendus) {
+			expect(getByLabelText(intitule).getAttribute('data-testid'), intitule).toBe(`settings-company-${champ}-input`);
+		}
 	});
 });

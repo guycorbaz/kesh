@@ -309,7 +309,7 @@ pub async fn solde(pool: &MySqlPool, company_id: i64, account_id: i64) -> Decima
 /// éligibles à un lot de paiement.
 pub const IBAN_CREANCIER: &str = "CH5604835012345678009";
 
-/// Une facture fournisseur **ouverte** de `montant` (sans TVA), datée `jour`,
+/// Une facture fournisseur **validée** de `montant` (sans TVA), datée `jour`,
 /// d'échéance `echeance`, portant `numero` et la référence de paiement
 /// `reference` ; rend `(facture, écriture d'achat)`.
 #[allow(clippy::too_many_arguments)]
@@ -355,7 +355,7 @@ pub async fn facture_ouverte(
         Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
-    .expect("facture fournisseur ouverte");
+    .expect("facture fournisseur validée");
     (
         created.invoice.id,
         created

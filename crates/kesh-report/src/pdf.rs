@@ -832,7 +832,8 @@ fn draw_header_with_colon(
     builder.cursor_y -= LINE_HEIGHT_MM; // espace
 }
 
-/// Rendu spécifique « rapport vide » : message centré à la verticale (T2.6 + AC #8).
+/// Rendu spécifique « rapport vide » : message centré à la verticale (T2.6 + AC #8)
+/// et à l'horizontale (#1429).
 ///
 /// Pass 1 code-review H3 (BH1-H2) : on ne hardcode plus `PAGE_HEIGHT / 2`
 /// (148.5 mm) car cela pouvait collisionner avec un header multi-ligne
@@ -842,14 +843,16 @@ fn draw_empty_message(builder: &mut PdfBuilder, ctx: &PdfContext) {
     // Centrer entre la position courante (post-header) et la marge basse.
     let mid = (builder.cursor_y + MARGIN_BOTTOM_MM) / 2.0;
     builder.cursor_y = mid;
+    // Centré à l'horizontale (#1429) : la chaîne exacte, mesurée en police
+    // normale ; bornée à la marge gauche si elle dépasse la largeur utile.
+    let largeur_utile = PAGE_WIDTH_MM - MARGIN_LEFT_MM - MARGIN_RIGHT_MM;
+    let largeur = largeur_mm(&ctx.empty_message, FONT_SIZE_PT, false);
+    let x = MARGIN_LEFT_MM + ((largeur_utile - largeur) / 2.0).max(0.0);
     let layer = builder.current_layer();
-    // X fixe, à 30 mm de la marge gauche, non centré : le message n'est pas mesuré (une
-    // mesure exacte existe, `kesh_qrbill::largeur_mm`, voir `right_aligned_x`,
-    // mais le centrage du message vide n'est pas repris par ce correctif).
     layer.use_text(
         &ctx.empty_message,
         FONT_SIZE_PT,
-        Mm(MARGIN_LEFT_MM + 30.0),
+        Mm(x),
         Mm(builder.cursor_y),
         &builder.font,
     );
@@ -3515,6 +3518,97 @@ mod tests {
             avec.len(),
             sans.len()
         );
+    }
+
+    /// L'abscisse (mm) de la pose qui écrit `message` dans `pdf`.
+    fn abscisse_du_message(pdf: &[u8], message: &str) -> f32 {
+        pdf_poses(pdf)
+            .into_iter()
+            .find(|p| p.text == message)
+            .unwrap_or_else(|| panic!("aucune pose « {message} »"))
+            .x_mm
+    }
+
+    /// #1429 — le message d'un rapport vide est centré sur la page, dans les
+    /// **huit** rendus publics qui l'écrivent (bilan, compte de résultat et
+    /// balance, à plat et groupés ; journal ; grand livre) : le milieu du texte,
+    /// mesuré par `largeur_mm` en police normale, tombe au milieu de la page.
+    ///
+    /// Le code centre dans la largeur utile ; ce milieu n'est celui de la page
+    /// que si les deux marges sont égales : l'assertion de montage le garde.
+    /// **Limite** : le test et le code mesurent le texte par la même
+    /// `largeur_mm` ; il prouve la formule de l'abscisse, non l'exactitude de
+    /// la mesure. Le rendu réel a été vu sur un PDF de bilan vide (recette
+    /// visuelle de la story 114-2, hors dépôt).
+    #[test]
+    fn empty_message_is_centred_in_every_report() {
+        assert_eq!(
+            MARGIN_LEFT_MM, MARGIN_RIGHT_MM,
+            "montage : marges égales, milieu utile = milieu de la page"
+        );
+        let ctx = PdfContext::fr_ch_default("Test SA");
+        let o = options(NiveauDetail::Tous, PositionSousTotal::Titre, &[], &[]);
+        let vide = ArbreComptes::depuis_noeuds(vec![]);
+        let mut gl = ledger_with(1);
+        gl.sections.clear();
+        let rendus = [
+            ("bilan", render_balance_sheet_pdf(&fixture_bs(true), &ctx)),
+            (
+                "bilan groupé",
+                render_grouped_balance_sheet_pdf(
+                    &AvecGroupes::bilan(fixture_bs(true), &vide, &o),
+                    &ctx,
+                ),
+            ),
+            (
+                "résultat",
+                render_income_statement_pdf(&fixture_is(true), &ctx),
+            ),
+            (
+                "résultat groupé",
+                render_grouped_income_statement_pdf(
+                    &AvecGroupes::compte_de_resultat(fixture_is(true), &vide, &o),
+                    &ctx,
+                ),
+            ),
+            ("balance", render_trial_balance_pdf(&fixture_tb(true), &ctx)),
+            (
+                "balance groupée",
+                render_grouped_trial_balance_pdf(
+                    &AvecGroupes::balance(fixture_tb(true), &vide, &o),
+                    &ctx,
+                ),
+            ),
+            (
+                "journal",
+                render_journal_report_pdf(&fixture_jr(true), &ctx),
+            ),
+            ("grand livre", render_general_ledger_pdf(&gl, &ctx)),
+        ];
+        let largeur = largeur_mm(&ctx.empty_message, FONT_SIZE_PT, false);
+        for (nom, pdf) in rendus {
+            let x = abscisse_du_message(&pdf.expect(nom), &ctx.empty_message);
+            assert!(
+                (x + largeur / 2.0 - PAGE_WIDTH_MM / 2.0).abs() < 0.01,
+                "{nom} : message vide posé à x = {x} mm, non centré"
+            );
+        }
+    }
+
+    /// #1429 — un message plus long que la largeur utile se pose à la marge
+    /// gauche, non avant.
+    #[test]
+    fn an_overlong_empty_message_starts_at_the_left_margin() {
+        let mut ctx = PdfContext::fr_ch_default("Test SA");
+        ctx.empty_message = "Rien a afficher pour cette periode. ".repeat(8);
+        assert!(
+            largeur_mm(&ctx.empty_message, FONT_SIZE_PT, false)
+                > PAGE_WIDTH_MM - MARGIN_LEFT_MM - MARGIN_RIGHT_MM,
+            "montage : le message dépasse la largeur utile"
+        );
+        let pdf = render_balance_sheet_pdf(&fixture_bs(true), &ctx).unwrap();
+        let x = abscisse_du_message(&pdf, &ctx.empty_message);
+        assert!((x - MARGIN_LEFT_MM).abs() < 0.01, "x = {x} mm");
     }
 
     #[test]

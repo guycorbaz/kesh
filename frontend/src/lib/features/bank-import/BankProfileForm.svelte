@@ -149,7 +149,7 @@
 			if (isApiError(err)) {
 				errorMessage = err.message;
 			} else {
-				errorMessage = 'Erreur inattendue.';
+				errorMessage = i18nMsg('error-unexpected', 'Erreur inattendue.');
 			}
 		} finally {
 			isLoading = false;
@@ -218,9 +218,9 @@
 				bind:value={fieldSeparator}
 				class="mt-1 block w-full rounded border-border bg-surface p-2 text-text"
 			>
-				<option value=";">; (point-virgule)</option>
-				<option value=",">, (virgule)</option>
-				<option value={"\t"}>\t (tabulation)</option>
+				<option value=";">{i18nMsg('bank-import-profile-labels-field-separator-semicolon', '; (point-virgule)')}</option>
+				<option value=",">{i18nMsg('bank-import-profile-labels-field-separator-comma', ', (virgule)')}</option>
+				<option value={"\t"}>{i18nMsg('bank-import-profile-labels-field-separator-tab', '\\t (tabulation)')}</option>
 			</select>
 		</div>
 		<div>
@@ -248,7 +248,7 @@
 		bind:value={encoding}
 		class="mt-1 block w-full rounded border-border bg-surface p-2 text-text"
 	>
-		<option value="">— Auto-détection —</option>
+		<option value="">{i18nMsg('bank-import-profile-labels-encoding-auto', '— Auto-détection —')}</option>
 		<option value="UTF-8">UTF-8</option>
 		<option value="ISO-8859-1">ISO-8859-1</option>
 	</select>
@@ -273,7 +273,7 @@
 	<p id="header-row-count-help" class="mt-1 text-xs text-text-muted">
 		{i18nMsg(
 			'bank-import-profile-labels-header-row-count-help',
-			'Ligne de titres comprise ; les lignes vides ne comptent pas. Relevé CSV d’UBS : 9.',
+			'Ligne de titres comprise ; les lignes vides ne comptent pas. Exemple : huit lignes de présentation et la ligne de titres font 9.',
 		)}
 	</p>
 	{@render avisChamp('headerRowCount', 'header-row-count-error')}
@@ -316,7 +316,7 @@
 					/>
 					{i18nMsg(
 						'bank-import-profile-labels-debit-sign-negative',
-						'Débits écrits avec un signe moins (−500.00), comme UBS',
+						'Débits écrits avec un signe moins (−500.00)',
 					)}
 				</label>
 			</fieldset>
@@ -324,7 +324,7 @@
 
 		<div class="mt-2 grid grid-cols-2 gap-2">
 			<div>
-				<label for="col-date-input">date</label>
+				<label for="col-date-input">{i18nMsg('bank-import-profile-labels-col-date', 'date')}</label>
 				<input
 					id="col-date-input"
 					data-testid="col-date-input"
@@ -339,7 +339,7 @@
 			</div>
 			{#if useDebitCreditSplit}
 				<div>
-					<label for="col-debit-input">débit</label>
+					<label for="col-debit-input">{i18nMsg('bank-import-profile-labels-col-debit', 'débit')}</label>
 					<input
 						id="col-debit-input"
 						data-testid="col-debit-input"
@@ -353,7 +353,7 @@
 					{@render avisChamp('debit', 'col-debit-error')}
 				</div>
 				<div>
-					<label for="col-credit-input">crédit</label>
+					<label for="col-credit-input">{i18nMsg('bank-import-profile-labels-col-credit', 'crédit')}</label>
 					<input
 						id="col-credit-input"
 						data-testid="col-credit-input"
@@ -368,7 +368,7 @@
 				</div>
 			{:else}
 				<div>
-					<label for="col-amount-input">montant</label>
+					<label for="col-amount-input">{i18nMsg('bank-import-profile-labels-col-amount', 'montant')}</label>
 					<input
 						id="col-amount-input"
 						data-testid="col-amount-input"
@@ -383,11 +383,11 @@
 				</div>
 			{/if}
 			<div>
-				<label for="col-reference-input">référence</label>
+				<label for="col-reference-input">{i18nMsg('bank-import-profile-labels-col-reference', 'référence')}</label>
 				<input id="col-reference-input" data-testid="col-reference-input" type="number" min="0" bind:value={referenceIdx} />
 			</div>
 			<div>
-				<label for="col-details-input">détails</label>
+				<label for="col-details-input">{i18nMsg('bank-import-profile-labels-col-details', 'détails')}</label>
 				<input id="col-details-input" data-testid="col-details-input" type="number" min="0" bind:value={detailsIdx} />
 			</div>
 			<div>
@@ -405,7 +405,7 @@
 				<p id="col-currency-help" class="mt-1 text-xs text-text-muted">
 					{i18nMsg(
 						'bank-import-profile-labels-col-currency-help',
-						"Colonne qui porte la devise de chaque ligne. Sans elle, le relevé est supposé en francs suisses (CHF). Relevé CSV d'UBS : 4.",
+						'Colonne qui porte la devise de chaque ligne. Sans elle, le relevé est supposé en francs suisses (CHF).',
 					)}
 				</p>
 			</div>

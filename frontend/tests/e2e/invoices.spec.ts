@@ -233,6 +233,41 @@ test.describe('Factures — suspension des rappels (21-6a)', () => {
 		await expect(page.getByTestId('invoice-pagination-prev')).toBeDisabled();
 	});
 
+	// Story 114-5 (#2063) : au clavier, quand « Suivant » s'éteint à la dernière page, le focus passe
+	// sur « Précédent » au lieu de retomber sur la page.
+	test('le focus passe sur Précédent quand Suivant s’éteint', async ({ page }) => {
+		await login(page);
+		const contact = await createContactWithAddressViaApi(page, uniq('Focus pagination SA'));
+		await createInvoiceWithLinesViaApi(page, contact, 1, 'draft');
+		// 45 factures simulées, pages de 20 : depuis offset 20, « Suivant » mène à la dernière page.
+		await page.route(
+			(url) => url.pathname === '/api/v1/invoices',
+			async (route) => {
+				const url = new URL(route.request().url());
+				const offset = Number(url.searchParams.get('offset') ?? '0');
+				url.searchParams.set('offset', '0');
+				const res = await route.fetch({ url: url.toString() });
+				await route.fulfill({ response: res, json: { ...(await res.json()), offset, total: 45 } });
+			},
+		);
+		await page.goto('/invoices?offset=20');
+		const next = page.getByTestId('invoice-pagination-next');
+		await expect(next).toBeEnabled();
+		await next.focus();
+		// Les assertions ci-dessous ne dépendent que de l'état client : sans attendre la relecture
+		// offset=40, le test finirait avec une requête interceptée encore en vol.
+		const relue = page.waitForResponse((r) => {
+			const url = new URL(r.url());
+			return url.pathname === '/api/v1/invoices' && url.searchParams.get('offset') === '40';
+		});
+		await page.keyboard.press('Enter');
+		await expect(page).toHaveURL(/offset=40/);
+		await expect(next).toBeDisabled();
+		await relue;
+		// Après la relecture : le focus tient sur « Précédent ».
+		await expect(page.getByTestId('invoice-pagination-prev')).toBeFocused();
+	});
+
 	test('une valeur de filtre invalide dans l’URL retombe sur le défaut', async ({ page }) => {
 		await login(page);
 		await page.goto('/invoices?paused=bogus');

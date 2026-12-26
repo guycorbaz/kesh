@@ -914,7 +914,7 @@ pub struct SupplierInvoiceInAccountBatch {
     pub payment_batch_id: i64,
 }
 
-/// **La** fonction source du critère « une facture fournisseur **ouverte**, au
+/// **La** fonction source du critère « une facture fournisseur **validée**, au
 /// montant **exact**, est engagée dans un lot `generated` **de ce compte** »
 /// (Story 30-1b, #686, AC-b3, C-30-1-39) — la première dans l'ordre
 /// d'imputation (`LIMIT 1` : un test d'existence, rien n'est coupé).
@@ -971,7 +971,7 @@ where
     .map_err(map_db_error)
 }
 
-/// L'écart au plus duquel une facture fournisseur ouverte **masque** la règle
+/// L'écart au plus duquel une facture fournisseur validée **masque** la règle
 /// d'affectation d'un débit (5 centimes, la borne de la Story 29-6 ; au-delà,
 /// angle mort L5).
 pub fn supplier_masking_tolerance() -> Decimal {
@@ -984,7 +984,7 @@ pub fn supplier_masking_tolerance() -> Decimal {
 pub const SUPPLIER_MASKING_LIMIT: i64 = 200;
 
 /// Les factures fournisseur qui **masquent** la règle d'affectation d'un débit
-/// de valeur absolue `amount` (Story 30-1b, #686, AC-b3, AC-b5) : **ouvertes**,
+/// de valeur absolue `amount` (Story 30-1b, #686, AC-b3, AC-b5) : **validées**,
 /// TTC à [`supplier_masking_tolerance`] au plus du débit, **sans borne de
 /// dates** ni jointure aux lots (une ligne par facture) ; le montant exact
 /// d'abord, puis l'ordre d'imputation ; [`SUPPLIER_MASKING_LIMIT`] au plus.

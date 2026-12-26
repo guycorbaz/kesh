@@ -1431,7 +1431,7 @@ async fn not_paid_is_refused_with_its_code(pool: MySqlPool) {
     .id;
     let err = supplier_invoices::cancel_settlement(&pool, c, open, Acteur::utilisateur(u))
         .await
-        .expect_err("facture ouverte");
+        .expect_err("facture validée");
     assert!(
         matches!(
             err,
@@ -4271,7 +4271,7 @@ async fn s631_ac12_l_annulation_tient_l_exercice_de_l_achat_et_non_celui_du_jour
 // facture, rendu par la liste (la définition est `OPEN_BATCH_LINE_SQL`).
 // ---------------------------------------------------------------------------
 
-/// Une facture ouverte neuve ; rend `(id, numéro du fournisseur)`.
+/// Une facture validée neuve ; rend `(id, numéro du fournisseur)`.
 async fn s969_facture(pool: &MySqlPool, ctx: &Ctx, prix: Decimal) -> (i64, String) {
     let c = supplier_invoices::create_validated(
         pool,

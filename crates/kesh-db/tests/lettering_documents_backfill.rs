@@ -579,7 +579,7 @@ async fn rattrapage(pool: &MySqlPool, verrou: bool) -> Rattrapage {
         Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
-    .expect("facture ouverte annulée");
+    .expect("facture validée annulée");
     let ouverte = ff(dec!(107.00), jour(200), Some("O-1")).await;
     let sans_numero = ff(dec!(108.00), jour(200), None).await;
     payer(pool, &seeded, &ach, sans_numero, jour(140)).await;

@@ -3381,7 +3381,8 @@ pub struct LockedForSettlement {
 pub enum SupplierSettlementRefusal {
     /// Facture absente **ou d'une autre société** — indiscernables (KF-002).
     NotFound,
-    /// Facture non ouverte (`paid`, `cancelled`).
+    /// Facture qui n'est pas à l'état validé (`open`) : brouillon, payée ou
+    /// annulée (`status` le dit).
     NotOpen { status: String },
     /// Compte bancaire absent, d'une autre société ou archivé.
     BankAccountNotFound,
@@ -3392,7 +3393,7 @@ pub enum SupplierSettlementRefusal {
     /// La facture est engagée dans un lot de paiement `generated` (tout
     /// compte) : le fichier pain.001 est peut-être déjà à la banque.
     InGeneratedBatch { payment_batch_id: i64 },
-    /// Une **autre** facture ouverte, au montant exact, est engagée dans un lot
+    /// Une **autre** facture validée, au montant exact, est engagée dans un lot
     /// `generated` de ce compte — la garde (d), la même que la proposition.
     HeldByPaymentBatch {
         supplier_invoice_id: i64,
@@ -3456,7 +3457,7 @@ const BANK_SETTLEMENT_ACCOUNT_LOCK_SQL: &str = concat!(
 ///   verrouillant ;
 /// - **(d)** la **même garde que la proposition** :
 ///   [`reconciliation::find_open_supplier_invoice_in_account_batch`], en
-///   **lecture ordinaire** — une autre facture ouverte au montant exact,
+///   **lecture ordinaire** — une autre facture validée au montant exact,
 ///   engagée dans un lot `generated` de ce compte → `HeldByPaymentBatch`. Sans
 ///   elle, un appel d'API direct, ou un écran chargé avant la création du lot,
 ///   réglerait février avec le débit de janvier. ⚠️ Tolérance écrite : un lot
@@ -3637,7 +3638,7 @@ pub async fn supplier_invoice_cancel_blocker(
     Ok(None)
 }
 
-/// Annule une facture fournisseur, **ouverte ou payée**, dans une transaction
+/// Annule une facture fournisseur, **validée ou payée**, dans une transaction
 /// fournie, sans `BEGIN` ni `COMMIT` (Story 25-3-c, #454).
 ///
 /// Contre-passe l'écriture d'**achat** par le socle
@@ -3761,7 +3762,7 @@ pub async fn cancel_in_tx(
     //     reste celle du refus. Facture payée : le groupe {achat, règlement} est
     //     dissous ; la contre-passation lettre ensuite l'achat avec son miroir,
     //     et le règlement DÉTACHÉ reste ouvert, lettrable à la main. Facture
-    //     ouverte : aucun groupe, no-op. L'exercice tenu est celui de l'achat,
+    //     validée : aucun groupe, no-op. L'exercice tenu est celui de l'achat,
     //     verrouillé en (1) et ouvert (refus « exercice clos ») ; le rang 2 bis
     //     garantit qu'une ligne du groupe est en période ouverte.
     letterings::dissolve_supplier_invoice_document_group_in_tx(
@@ -3789,7 +3790,7 @@ pub async fn cancel_in_tx(
     .await?;
 
     // (4) `cancelled`, règlement DÉTACHÉ (colonnes à NULL — déjà NULL pour une
-    //     facture ouverte). ⛔ L'écriture de règlement n'est PAS contre-passée.
+    //     facture validée). ⛔ L'écriture de règlement n'est PAS contre-passée.
     //     Story 43-1a (M2) : la ligne de règlement avec l'écriture, par le
     //     fragment partagé.
     let rows = sqlx::query(&format!(

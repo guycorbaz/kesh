@@ -792,10 +792,13 @@ fn entry_sql(mode: EntrySqlMode, kind: MovementKind) -> String {
 /// critères** que le classement (`reconciliation_cancel::classify` : ligne
 /// `invoice_settlements` de l'écriture ; facture fournisseur `paid` qui la
 /// porte, `SUPPLIER_SETTLEMENT_CLASSIFY_SQL`), bornées comme lui par la
-/// société de la transaction. Un test (`the_settlement_exclusion_matches_the_classification`)
-/// rapproche les deux textes ; les tests HTTP `s34_11b_e1_3_…` et
-/// `s34_11b_b2_2_…` vérifient qu'une écriture classée règlement n'a pas
-/// d'autre côté.
+/// société de la transaction. Le **bras fournisseur** est gardé par un test
+/// (`the_settlement_exclusion_matches_the_classification`) qui compare, critère
+/// par critère, le `WHERE` de `SUPPLIER_SETTLEMENT_CLASSIFY_SQL` à la seconde
+/// sous-requête. Le **bras client**, dont le classement s'écrit en ligne dans
+/// `reconciliation_cancel`, sans constante à comparer, est gardé par les tests
+/// HTTP `s34_11b_e1_3_…` et `s34_11b_b2_2_…` (`reconciliation_link_entry_e2e.rs`),
+/// qui vérifient qu'une écriture classée règlement n'a pas d'autre côté.
 fn other_side_predicate(movement: &str) -> String {
     format!(
         "(bt.bank_account_id <> ? \
@@ -2401,32 +2404,92 @@ mod tests {
         assert!(positions.windows(2).all(|w| w[0] < w[1]), "{positions:?}");
     }
 
-    /// Revue P2 (B2-3, E2-4) : l'exclusion des règlements suit le classement de
-    /// `reconciliation_cancel` — mêmes tables, mêmes colonnes, même statut
-    /// `paid` que `SUPPLIER_SETTLEMENT_CLASSIFY_SQL`, même borne par société.
-    /// Un critère ajouté au classement sans l'être ici rougit.
+    /// Les critères `colonne = membre` du `WHERE` d'une requête à un seul
+    /// `WHERE` et des critères joints par `AND` (#1043) : blancs normalisés,
+    /// texte après `WHERE` découpé sur ` AND `.
+    fn criteres_where(sql: &str) -> Vec<(String, String)> {
+        let normalise = sql.split_whitespace().collect::<Vec<_>>().join(" ");
+        let (_, apres) = normalise
+            .split_once(" WHERE ")
+            .expect("la requête a un WHERE");
+        apres
+            .split(" AND ")
+            .map(|critere| {
+                let (colonne, membre) = critere
+                    .split_once(" = ")
+                    .unwrap_or_else(|| panic!("critère sans `=` : {critere}"));
+                (colonne.trim().to_string(), membre.trim().to_string())
+            })
+            .collect()
+    }
+
+    /// Les critères du classement fournisseur que `predicat` ne reprend pas
+    /// sous `si2.<colonne>`, membre droit transposé : un `?` lié à la société
+    /// ou à l'écriture devient `bt.company_id` ou `bt.matched_entry_id`, un
+    /// littéral reste identique. Un `?` d'une autre colonne n'a pas de
+    /// transposition connue : il compte comme non couvert.
+    fn criteres_non_couverts(classement: &str, predicat: &str) -> Vec<(String, String)> {
+        let predicat = predicat.split_whitespace().collect::<Vec<_>>().join(" ");
+        criteres_where(classement)
+            .into_iter()
+            .filter(|(colonne, membre)| {
+                let transpose = match (colonne.as_str(), membre.as_str()) {
+                    ("company_id", "?") => Some("bt.company_id"),
+                    ("settlement_journal_entry_id", "?") => Some("bt.matched_entry_id"),
+                    (_, "?") => None,
+                    (_, litteral) => Some(litteral),
+                };
+                !transpose.is_some_and(|m| predicat.contains(&format!("si2.{colonne} = {m}")))
+            })
+            .collect()
+    }
+
+    /// Revue P2 (B2-3, E2-4), #1043 : le **bras fournisseur** de l'exclusion des
+    /// règlements reprend chacun des critères du `WHERE` de
+    /// `SUPPLIER_SETTLEMENT_CLASSIFY_SQL` (`company_id`,
+    /// `settlement_journal_entry_id`, `status = 'paid'`), sous `si2.`, membre
+    /// droit transposé. Un critère ajouté au classement rougit parce que le
+    /// prédicat ne le porte pas. Le bras client n'est pas comparé ici (son
+    /// classement s'écrit en ligne, sans constante) : les tests HTTP
+    /// `s34_11b_b2_2_…` le gardent (mutation M13b de la 34-11b).
     #[test]
     fn the_settlement_exclusion_matches_the_classification() {
         use crate::repositories::reconciliation_cancel::SUPPLIER_SETTLEMENT_CLASSIFY_SQL as FOURNISSEUR;
         let p = other_side_predicate("?");
         assert!(FOURNISSEUR.contains("FROM supplier_invoices"));
-        for critere in [
-            "settlement_journal_entry_id",
-            "status = 'paid'",
-            "company_id",
-        ] {
-            assert!(FOURNISSEUR.contains(critere), "classement : {critere}");
-            assert!(
-                p.contains(&format!("si2.{critere}")),
-                "prédicat : {critere}"
-            );
-        }
         assert_eq!(
-            FOURNISSEUR.matches(" AND ").count(),
-            2,
-            "le classement fournisseur a changé : reporter ses critères dans other_side_predicate"
+            criteres_where(FOURNISSEUR).len(),
+            3,
+            "montage : les trois critères du classement sont lus"
+        );
+        assert_eq!(
+            criteres_non_couverts(FOURNISSEUR, &p),
+            Vec::<(String, String)>::new(),
+            "critères du classement fournisseur absents d'other_side_predicate"
         );
         assert!(p.contains("s2.company_id = bt.company_id"));
         assert!(p.contains("s2.journal_entry_id = bt.matched_entry_id"));
+    }
+
+    /// #1043 (a) — la lecture des critères ne dépend pas de la mise en forme :
+    /// sauts de ligne et doubles espaces rendent les mêmes critères.
+    #[test]
+    fn criteres_where_ignores_layout() {
+        use crate::repositories::reconciliation_cancel::SUPPLIER_SETTLEMENT_CLASSIFY_SQL as FOURNISSEUR;
+        let reformate = "SELECT id, settlement_journal_entry_line_id\n  FROM supplier_invoices\n WHERE  company_id = ?\n   AND settlement_journal_entry_id = ?\n   AND  status = 'paid'";
+        assert_eq!(criteres_where(reformate), criteres_where(FOURNISSEUR));
+    }
+
+    /// #1043 (b) — sonde positive, sur une **copie locale** du classement : un
+    /// critère de plus n'est pas couvert par le prédicat, et la comparaison le
+    /// rend.
+    #[test]
+    fn an_extra_classification_criterion_is_not_covered() {
+        use crate::repositories::reconciliation_cancel::SUPPLIER_SETTLEMENT_CLASSIFY_SQL as FOURNISSEUR;
+        let augmente = format!("{FOURNISSEUR} AND x = ?");
+        assert_eq!(
+            criteres_non_couverts(&augmente, &other_side_predicate("?")),
+            vec![("x".to_string(), "?".to_string())]
+        );
     }
 }

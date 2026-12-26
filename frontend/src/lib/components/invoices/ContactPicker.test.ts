@@ -655,3 +655,49 @@ describe('ContactPicker — seul le bouton principal choisit (revue P1, E3)', ()
 		expect(onSelect).toHaveBeenCalledWith(MARCEL);
 	});
 });
+
+// ── Story 114-5 (#1238, #1240) ─────────────────────────────────────────────
+
+describe('ContactPicker — l’option désignée défile dans la vue (#1238)', () => {
+	let scrollSpy: ReturnType<typeof vi.fn>;
+	beforeEach(() => {
+		// jsdom n'a pas `scrollIntoView` : un espion, retiré après chaque cas.
+		scrollSpy = vi.fn();
+		Element.prototype.scrollIntoView = scrollSpy as unknown as Element['scrollIntoView'];
+	});
+	afterEach(() => {
+		delete (Element.prototype as Partial<Element>).scrollIntoView;
+	});
+
+	it('trois flèches vers le bas : l’option désignée est amenée en vue (block: nearest)', async () => {
+		const { input, container } = await focusPose(null);
+		await bas(input);
+		await bas(input);
+		await bas(input);
+		const designee = container.querySelector('[role="option"][aria-selected="true"]');
+		expect(designee).not.toBeNull();
+		expect(scrollSpy).toHaveBeenLastCalledWith({ block: 'nearest' });
+		// Appelé SUR l'option désignée (contexte de l'appel), non sur un autre élément.
+		expect(scrollSpy.mock.contexts.at(-1)).toBe(designee);
+	});
+
+	it('rien de désigné (focus seul) : aucun défilement', async () => {
+		await focusPose(null);
+		expect(scrollSpy).not.toHaveBeenCalled();
+	});
+});
+
+describe('ContactPicker — flèche maintenue sur une liste vide (#1240)', () => {
+	it('un appui répété ne relance pas la recherche ; le premier appui la relance toujours', async () => {
+		const { input } = await focusPose(DUPONT);
+		await saisir(input, 'Zzz');
+		const avant = listContactsMock.mock.calls.length;
+		await touche(input, 'ArrowDown', { repeat: true });
+		await laisser();
+		expect(listContactsMock.mock.calls.length).toBe(avant);
+		// Premier appui (non répété) : la relance tient (P4-2).
+		await bas(input);
+		await laisser();
+		expect(listContactsMock.mock.calls.length).toBe(avant + 1);
+	});
+});

@@ -171,13 +171,12 @@ l'impôt préalable au compte de \textbf{TVA récupérable} de la même page. Si
 compte créanciers --- ou, pour une facture qui porte de la TVA, le compte de TVA
 récupérable --- n'est pas imputable, la \textbf{validation} est refusée avec un message qui
 nomme le compte et renvoie à ces paramètres, où un administrateur doit le
-remplacer~; rien n'est passé au journal, et la facture reste en brouillon. (Jusqu'à la
-version~0.17.0, c'est l'enregistrement même qui était refusé.) \emph{Depuis la 0.17.7}, la
+remplacer~; rien n'est passé au journal, et la facture reste en brouillon. La
 validation contrôle aussi leur \textbf{type}~: le compte créanciers doit être un passif, la
 TVA récupérable un actif. Un compte changé de type depuis sa désignation fait refuser la
 validation, avec un message qui le nomme, dit le réglage et les deux types~; corrigez
-comme pour une facture client (désigner un compte du bon type, ou rendre au compte son
-type d'origine), puis relancez la validation.
+comme pour une facture client (désigner un compte du bon type~; un compte qui a changé de
+type peut aussi reprendre son type d'origine), puis relancez la validation.
 
 \subsection{Le code TVA des lignes}\label{sec:code-tva-facture-fournisseur}
 
@@ -474,9 +473,10 @@ Le repassage en brouillon est refusé, et la fiche dit pourquoi et quoi faire d'
 Les messages des refus d'exercice, de période et de lettrage parlent de «~l'écriture
 d'achat~»~; pour une annulée, c'est parfois la contre-passation qui bloque --- le geste à faire
 est le même. Une facture validée qui figure dans un \textbf{lot confirmé} repasse en brouillon~:
-sa fiche, au-dessus du bouton, nomme ce lot et sa date de confirmation, pour tous les rôles~;
-pour qui peut écrire, la fiche et la confirmation ajoutent que si la banque a exécuté l'ordre,
-la facture a peut-être déjà été payée~: vérifiez le relevé avant de changer son montant. Kesh
+sa fiche nomme ce lot, avec sa date de confirmation quand elle est connue, pour tous les
+rôles~; pour qui peut écrire, la fiche, au-dessus du bouton \emph{Repasser en brouillon}, et la
+confirmation ajoutent que si la banque a exécuté l'ordre, la facture a déjà été payée~:
+vérifiez le relevé avant de changer son montant. Kesh
 ne dit pas que ce lot l'a payée~: il dit seulement qu'elle y figure. Repassée en brouillon puis
 validée de nouveau, elle reste \textbf{retenue} par ce lot~: elle n'entre dans un autre lot
 qu'après sa libération par un administrateur (\S\ref{sec:lot-telecharge}), qui ne se fait pas
@@ -721,6 +721,7 @@ d'audit.
 \textbf{50 factures par page}, avec leur nombre. S'il y a plus d'une page, elle ajoute la plage
 affichée («~51--100 sur 120~») et les boutons \emph{Précédent} et \emph{Suivant}. \emph{Précédent} est grisé et inactif
 sur la première page, \emph{Suivant} sur la dernière~; à une seule page, ni plage ni boutons.
+Le focus suit la même règle que dans la liste des factures (\S\ref{sec:facturation}, puce «~Quand le bouton qui a le focus s'éteint~»).
 Chaque facture y est atteignable, si ancienne soit-elle. Cliquer une ligne, ou l'icône \emph{Voir}
 au bout de la ligne, ouvre la facture~; au clavier, \emph{Tab} atteint l'icône, \emph{Entrée} ouvre.
 La liste n'est jamais limitée à un exercice~: elle montre les factures de tous les exercices (les brouillons, notamment, que le contrôle de clôture signale). % R505
