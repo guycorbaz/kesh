@@ -1,6 +1,7 @@
 # Story 80-5b : les loyers du mois, écran et PDF
 
-Status: draft (boucle neuve ouverte le 2026-12-26 par la décision D11 ; sa passe 1 remédiée, passe 2 à lancer)
+Status: draft (boucle neuve ouverte le 2026-12-26 par la décision D11 ; sa passe 1 remédiée ; passe 2 après la réponse du
+Project Lead sur la coupe)
 
 *Rédigée le 2026-12-26 par `bmad-create-story`, sans interaction, sur `story/80-4-fiches` à `3caae68d2`. Sources : le
 fichier d'epic (§ 80-5b), les contrats des fiches 80-5a (AC-9 à AC-18) et 80-5a-bis (AC-1 à AC-3), les fiches 80-4c et
@@ -98,7 +99,9 @@ Les noms de clés, de codes, de `data-testid` et de fonctions sont des propositi
    est le même texte, dans les quatre langues. Ni bouton dans la liste des baux, ni lien de retour. Sans `month`, ou
    illisible, le mois est le **mois courant** (D8), par `todayInZurich` ; le serveur reste seul juge des mois admis.
 2. **AC-2 — Choix du mois** : « Mois précédent », le mois en toutes lettres, « Mois suivant » (`month-prev`,
-   `month-label`, `month-next`). « Mois suivant » s'éteint au mois qui suit le mois courant, avec la raison en bulle. Un
+   `month-label`, `month-next`). « Mois suivant » s'éteint au mois qui suit le mois courant, avec la raison en bulle.
+   **Toute bulle d'un bouton éteint de cet écran** (ici, AC-4, AC-8, AC-15) suit le patron de la 80-4c, AC-4 : une enveloppe
+   `<span>` porte la bulle, à la souris et au clavier. Un
    mois hors bornes venu de l'adresse affiche le refus du serveur (`LEASE_MONTH_NOT_ALLOWED`) et un lien vers le mois
    courant. Changer de mois retire le compte rendu.
 3. **AC-3 — L'aperçu est l'état du mois** : tableau *Locataire* (lien vers le bail), *Immeuble*, *Objet*, *Période*,
@@ -116,10 +119,10 @@ Les noms de clés, de codes, de `data-testid` et de fonctions sont des propositi
 
    L'appartenance au mois (D9) se juge sur `invoice.periodStart`, jamais sur `due` : une facture reste de son mois même si
    les dates du bail ont changé depuis. Une ligne pour information ne compte dans aucun total, aucun nombre, aucun des
-   trois gestes, et ne porte ni la pastille d'adresse, ni « Autre facture dans la période ».
+   trois gestes, et ne porte ni la pastille d'adresse, ni « Loyer peut-être déjà facturé ».
 
    Remarques en pastille, sur la même ligne : « Ordre permanent », « Adresse incomplète » (`tenantAddressIncomplete`),
-   **« Autre facture dans la période »** (`otherInvoices` non vide, D11, avec un lien par facture, son numéro ou « Brouillon » ; sur une ligne du
+   **« Loyer peut-être déjà facturé »** (`otherInvoices` non vide, D11, avec un lien par facture, son numéro ou « Brouillon » ; sur une ligne du
    mois « À préparer » ou « Brouillon », jusqu'à la validation, rechargement compris ; elle disparaît si l'autre facture
    est annulée ou supprimée), « Bail archivé », « Code TVA à revoir » (texte de `vatCodeIssueText`, réemployé). Vide :
    « Aucun loyer pour ce mois. ».
@@ -149,7 +152,7 @@ Les noms de clés, de codes, de `data-testid` et de fonctions sont des propositi
    l'étape** : une fois une préparation aboutie pour ce mois sur cette page, un loyer encore « À préparer » a été
    refusé, et *Valider*, ou le PDF, passe en plein ; de même, un brouillon refusé par une validation aboutie laisse la
    place au PDF. Deux brouillons retiennent encore *Valider* : celui qui a changé depuis l'affichage, qu'il suffit de
-   relire, et celui qui n'a pas été envoyé (AC-8, au-delà de 500). Un brouillon « Autre facture dans la période » n'est
+   relire, et celui qui n'a pas été envoyé (AC-8, au-delà de 500). Un brouillon « Loyer peut-être déjà facturé » n'est
    jamais à envoyer. Les autres boutons, s'ils ont un objet, sont en contour. Une phrase sous les boutons dit ce que
    fait l'étape. Consultation ne voit ni *Préparer* ni *Valider* ; elle voit le PDF, comme elle télécharge déjà celui
    d'une facture.
@@ -159,7 +162,7 @@ Les noms de clés, de codes, de `data-testid` et de fonctions sont des propositi
    navigateur, la réponse tardive ne s'affiche pas sous un autre mois. Ensuite, l'état du mois se relit et le compte
    rendu s'affiche.
 8. **AC-8 — Valider** (`month-validate`, « Valider { $count } brouillons ») : porte sur les brouillons **du mois** (D9),
-   toutes pages comprises, **sauf ceux qui portent « Autre facture dans la période »** (D11), 500 au plus par clic,
+   toutes pages comprises, **sauf ceux qui portent « Loyer peut-être déjà facturé »** (D11), 500 au plus par clic,
    chacun avec la **version affichée** (80-5a-bis, AC-2). **Confirmation** en question, avec le nombre, le total net des
    brouillons **envoyés** (`totauxDuMois`, sur eux seuls) et la conséquence : chaque facture reçoit un numéro et entre
    dans les comptes. Le bouton et la confirmation ne comptent que ce qui part ; la confirmation **nomme** les brouillons
@@ -222,7 +225,7 @@ Les noms de clés, de codes, de `data-testid` et de fonctions sont des propositi
     s'imprime quelle que soit l'adresse d'aujourd'hui.
 15. **AC-15 — L'écran dit ce qui manque.** *Avant le clic*, sous le bouton : les absentes du mois (D9) déjà connues
     (ordre permanent, adresse incomplète) et, s'il en reste, le nombre de brouillons du mois **à valider** qui n'y seront pas (`pdf-drafts`). Un brouillon
-    « Autre facture dans la période » a sa propre phrase, qui ne dit jamais de le valider (`pdf-aside`). *Au
+    « Loyer peut-être déjà facturé » a sa propre phrase, qui ne dit jamais de le valider (`pdf-aside`). *Au
     clic* : l'écran lit d'abord le sommaire, remplace cette liste par celle du serveur — facture, locataire, cause, lien
     vers la facture ou le contact —, **puis** demande le fichier. Si `complete` est faux, un avis
     (`month-pdf-incomplete`, `role="alert"`) dit « Fichier incomplet. Factures imprimées : { included } sur { total
@@ -260,7 +263,7 @@ Les noms de clés, de codes, de `data-testid` et de fonctions sont des propositi
     Enregistrer sans rien changer réussit. `LEASE_INVOICE_FIELD_LOCKED`, s'il arrive quand même, s'affiche dans l'avis
     existant. Un brouillon ordinaire est inchangé, au balisage près.
 
-    **« Autre facture dans la période » suit le brouillon jusque sur sa facture** (D11), seul endroit où il se valide :
+    **« Loyer peut-être déjà facturé » suit le brouillon jusque sur sa facture** (D11), seul endroit où il se valide :
     `invoice-lease-other-invoice`, avec un lien par facture, **sur la page et dans la fenêtre de validation existante**. La
     page lit `GET /api/v1/leases/invoices?month=`, au mois de `leasePeriodStart`, y prend la ligne dont `invoice.id` est
     cette facture, et relit à l'ouverture de la fenêtre. Seulement pour un brouillon de loyer. La remarque **ne bloque
@@ -301,7 +304,7 @@ Les noms de clés, de codes, de `data-testid` et de fonctions sont des propositi
 | `state-missed` | Non facturé depuis le { $date } | Nicht verrechnet seit { $date } | Non fatturato dal { $date } | Not invoiced since { $date } |
 | `state-other-month` | Dans les factures de { $month } | In den Rechnungen von { $month } | Nelle fatture di { $month } | In the invoices for { $month } |
 | `badge-address` | Adresse incomplète | Adresse unvollständig | Indirizzo incompleto | Incomplete address |
-| `badge-other-invoice` | Autre facture dans la période : { $reference } | Andere Rechnung in dieser Periode: { $reference } | Altra fattura nel periodo: { $reference } | Another invoice in this period: { $reference } |
+| `badge-other-invoice` | Loyer peut-être déjà facturé : { $reference } | Mietzins vielleicht schon verrechnet: { $reference } | Pigione forse già fatturata: { $reference } | Rent possibly already invoiced: { $reference } |
 | `badge-archived` | Bail archivé | Mietvertrag archiviert | Contratto archiviato | Archived lease |
 | `vat-year` | L’année TVA de ce mois n’est pas réglée : réglez-la, puis préparez les factures. | Das MWST-Jahr dieses Monats ist nicht eingestellt: Stellen Sie es ein und bereiten Sie dann die Rechnungen vor. | L’anno IVA di questo mese non è impostato: impostatelo, poi preparate le fatture. | The VAT year of this month is not set: set it, then prepare the invoices. |
 | `vat-year-link` | Ouvrir les paramètres TVA | MWST-Einstellungen öffnen | Aprire le impostazioni IVA | Open the VAT settings |
@@ -372,7 +375,7 @@ Les noms de clés, de codes, de `data-testid` et de fonctions sont des propositi
 | `ILLEGAL_STATE_TRANSITION` | Cette facture n’est plus un brouillon, ou son projet est archivé. | Diese Rechnung ist kein Entwurf mehr, oder ihr Projekt ist archiviert. | Questa fattura non è più una bozza, o il suo progetto è archiviato. | This invoice is no longer a draft, or its project is archived. |
 | `DATABASE_ERROR` | Erreur technique : relancez. | Technischer Fehler: Wiederholen Sie den Vorgang. | Errore tecnico: rilanciate. | Technical error: run it again. |
 | `LEASE_TENANT_ADDRESS_INCOMPLETE` | Adresse incomplète : la facture ne pourra pas s’imprimer. Complétez le contact. | Adresse unvollständig: Die Rechnung kann nicht gedruckt werden. Ergänzen Sie den Kontakt. | Indirizzo incompleto: la fattura non potrà essere stampata. Completate il contatto. | Incomplete address: the invoice cannot be printed. Complete the contact. |
-| `LEASE_OTHER_INVOICE_IN_PERIOD` | Une autre facture du même locataire porte déjà un loyer dans cette période : contrôlez qu’il n’est pas facturé deux fois. | Eine andere Rechnung desselben Mieters enthält bereits einen Mietzins in dieser Periode: Prüfen Sie, dass er nicht doppelt verrechnet wird. | Un’altra fattura dello stesso inquilino porta già una pigione in questo periodo: controllate che non sia fatturata due volte. | Another invoice of the same tenant already includes a rent in this period: check that it is not invoiced twice. |
+| `LEASE_OTHER_INVOICE_IN_PERIOD` | Ce loyer est peut-être déjà facturé : une autre facture du même locataire est datée ou payable dans cette période. Contrôlez qu’il n’est pas facturé deux fois. | Dieser Mietzins ist vielleicht schon verrechnet: Eine andere Rechnung desselben Mieters ist in dieser Periode datiert oder zahlbar. Prüfen Sie, dass er nicht doppelt verrechnet wird. | Questa pigione è forse già fatturata: un’altra fattura dello stesso inquilino è datata o pagabile in questo periodo. Controllate che non sia fatturata due volte. | This rent may already be invoiced: another invoice of the same tenant is dated or payable in this period. Check that it is not invoiced twice. |
 | (refus inconnu) | Refusée ({ $code }) | Abgelehnt ({ $code }) | Rifiutata ({ $code }) | Refused ({ $code }) |
 
 Tout autre refus s'affiche avec le message du serveur (AC-11) : exercice absent ou clos, écritures
@@ -419,7 +422,7 @@ Tests rouges d'abord. Sélecteurs par `data-testid` ou `id`.
 - **Vitest** : `lease-month.test.ts` (`etatDeLigne`, dont la facture commencée plus tôt et celle dont le bail n'est plus
   `due` ; bornes du mois ; bouton plein selon l'étape, dont un loyer refusé après une préparation, un brouillon refusé
   après une validation, un brouillon changé qui retient *Valider*, un brouillon signalé qui ne le retient pas ; pastille
-  « Autre facture dans la période », absente d'une ligne pour information (trimestre signalé, vu en février) ; brouillon
+  « Loyer peut-être déjà facturé », absente d'une ligne pour information (trimestre signalé, vu en février) ; brouillon
   signalé gardé au total du mois, hors de celui de la confirmation ; absentes connues du PDF, le brouillon signalé sous sa
   phrase et hors de `pdf-drafts` ; `totauxDuMois` : nombre et somme des trois états ; un
   trimestre compte 4500 en janvier et rien en février ni en mars ; annulée et montant nul hors de la somme et du
@@ -486,7 +489,7 @@ Dev Agent Record et au prompt de la revue. États à capturer :
 6. PDF : bouton avec ses absentes connues ; bouton éteint ; fichier incomplet, avis et liste ; aucune facture imprimable ;
    **le fichier lui-même**, trois factures dont une
    de deux pages, bulletins comparés à ceux des PDF séparés ;
-7. brouillon né du lot : verrouillé ; avec « Autre facture dans la période », sur la page et dans la fenêtre de
+7. brouillon né du lot : verrouillé ; avec « Loyer peut-être déjà facturé », sur la page et dans la fenêtre de
    validation ; avec une ligne sans code TVA ; brouillon ordinaire, pour comparer ;
 8. menu ouvert sur « Loyers du mois » ; écran vu par Consultation ; une fois en allemand, à 1280 px.
 
@@ -512,8 +515,8 @@ Dev Agent Record et au prompt de la revue. États à capturer :
     n'annonce pas (renvoi à la règle de l'état du mois) ; ouvrir l'écran n'écrit rien ;
   - le total du mois : ce qui y compte (à préparer, brouillons, validées) et ce qui n'y compte pas (annulées) ; un loyer
     que la préparation refuse y reste sous « À préparer » ; la facture faite à la main n'y figure pas : **le total ne
-    révèle donc pas un loyer facturé deux fois**, c'est la remarque « Autre facture dans la période » qui le dit ;
-  - « Autre facture dans la période » : où la remarque se voit (la ligne du mois, la page de la facture et sa fenêtre de
+    révèle donc pas un loyer facturé deux fois**, c'est la remarque « Loyer peut-être déjà facturé » qui le dit ;
+  - « Loyer peut-être déjà facturé » : où la remarque se voit (la ligne du mois, la page de la facture et sa fenêtre de
     validation), et ce que la validation laisse de côté (renvoi à la règle de la 80-5a-bis pour ce que Kesh reconnaît et pour ce que l'on fait du brouillon en trop) ;
   - une facture de plusieurs mois : les mois suivants la montrent pour information, avec un lien ; elle ne s'y valide ni
     ne s'y imprime (renvoi à la règle de l'état du mois pour le compte) ;
@@ -666,6 +669,13 @@ Dev Agent Record et au prompt de la revue. États à capturer :
   30 à 14, M31 comprise, sans retirer un test (B9). B2 naît de D11, sur un texte ancien : aucun recyclage au sens strict.
   La coupe de la story est reposée au Project Lead ; la fiche reste entière en attendant. Après la passe : cinq modules,
   inchangé ; 23 critères, 10 tâches, 14 mutations, aucune question ouverte dans la fiche.
+
+- 2026-12-26 — **Suites de la passe 2 de la 80-5a-bis** (Fable 5.2, remarque N1 ; Opus 5.6) : depuis que l'échéance
+  compte, l'autre facture peut être datée hors de la période. La remarque devient « Loyer peut-être déjà facturé », et le
+  texte de `LEASE_OTHER_INVOICE_IN_PERIOD` dit « datée ou payable », quatre langues ; le nom du code et le texte de
+  `LEASE_INVOICE_SET_ASIDE`, déjà juste, ne changent pas. **Aussi** : renvoi au patron de bulle de la 80-4c (AC-2). Aucune
+  règle ne change. La passe 2 attend la réponse du Project Lead sur la coupe. Cinq modules, 23 critères, 10 tâches,
+  14 mutations.
 
 ## Dev Agent Record
 
