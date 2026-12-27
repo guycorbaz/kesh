@@ -1,6 +1,6 @@
 # Story 119-1 : doublons de factures fournisseur, contacts, PDF et serveur (lot de 11 bugs simples)
 
-Status: in-progress
+Status: review
 
 *Fiche rédigée le 2026-12-27 (Opus 5.6), équivalent de `bmad-create-story` sans interaction, code lu à `51c57eb72` (branche `epic/119-bugs-simples`, code identique à `main` `d739ad788`). Fichier d'epic : `_bmad-output/planning-artifacts/epic-119-bugs-simples.md`, § *119-1*. Rien n'a été compilé ni exécuté à la rédaction : aucun test n'a été vu rouge. Release visée : v0.30.0 (provisoire). Ni migration, ni changement d'API, ni code de TVA.*
 
@@ -252,12 +252,12 @@ Les tests qui ne font que mettre en forme un message déjà reçu (`invoice_pdf_
 
 ## Tâches
 
-- [ ] 0. Rejouer les prémisses des onze sections ; reproduire #1411 au PDF d'un avoir (§ 6) ; reporter les numéros des issues à venir.
-- [ ] 1 à 11. Une par section : test rouge, correctif, manuel, commit.
-- [ ] 12. Greper chaque symptôme corrigé (commentaires, manuels, tests) ; cocher la règle « manuel » de chaque section.
-- [ ] 13. Contrôle de recoupement : `git diff --name-only` de la story contre les branches de la TVA, de l'Epic 41, de l'Epic 115 et de l'Epic 118.
+- [x] 0. Rejouer les prémisses des onze sections ; reproduire #1411 au PDF d'un avoir (§ 6) ; reporter les numéros des issues à venir (#2296 reportée ; les deux autres ne sont pas ouvertes).
+- [x] 1 à 11. Une par section : test rouge, correctif, manuel, commit.
+- [x] 12. Greper chaque symptôme corrigé (commentaires, manuels, tests) ; cocher la règle « manuel » de chaque section.
+- [x] 13. Contrôle de recoupement : `git diff --name-only` de la story contre les branches de la TVA, de l'Epic 41, de l'Epic 115 et de l'Epic 118.
 - [ ] 14. Gate Rust complet et E2E complet à la clôture ; `textes_coherents` lancé, non modifié.
-- [ ] 15. PDF avant et après (désignation « −50 », numéro de client en capitales, coordonnées larges, nom entre guillemets courbes), et un pain.001 au nom « L’Atelier », validé par `xmllint`, hors du dépôt, données inventées.
+- [x] 15. PDF avant et après (désignation « −50 », numéro de client en capitales, coordonnées larges, nom entre guillemets courbes), et un pain.001 au nom « L’Atelier », validé par `xmllint`, hors du dépôt, données inventées.
 
 ## Notes de version (à reprendre au CHANGELOG)
 
@@ -265,12 +265,14 @@ Les tests qui ne font que mettre en forme un message déjà reçu (`invoice_pdf_
 - Sur le PDF, le signe moins et les tirets insécables s'impriment ; le numéro de client et les coordonnées ne débordent plus.
 - Le fichier de paiement pain.001 écrit les apostrophes, guillemets et tirets typographiques en signes ordinaires : la banque ne le rejette plus pour cela. Un fichier déjà téléchargé ne change pas : s'il a été refusé, un administrateur annule le lot.
 - La QR-facture accepte les guillemets courbes, l'apostrophe ouvrante et le tiret demi-cadratin.
+- Un nom ou une adresse aux accents décomposés s'enregistre et s'imprime avec ses accents ; un nom fait seulement de caractères cachés est refusé.
 - Un niveau de rappel créé par l'API avant la première ouverture ne bloque plus la liste des rappels.
 - Kesh signale au journal une version de MariaDB trop ancienne.
 
 ## Angles morts assumés
 
 - § 2 : ligatures, exposants, indices et chiffres encerclés restent distincts.
+- § 1 : les caractères d'usage privé et non attribués restent distincts : deux numéros qui ne diffèrent que par eux ne sont pas rapprochés, et le contrôle ne les signale pas.
 - § 1 : U+00AD peut tenir la place d'un vrai trait d'union dans un PDF : « FA\u{AD}12 » égale « FA12 », non « FA-12 ».
 - § 4 : un niveau créé par l'API puis supprimé avant toute lecture laisse semer les trois niveaux.
 - § 9 : un nom fait des seuls caractères retirés donnerait un `Nm` vide, refusé par le schéma ; § 5 empêche d'en saisir de nouveaux.
@@ -293,7 +295,43 @@ Les tests qui ne font que mettre en forme un message déjà reçu (`invoice_pdf_
 - 2026-12-27 : validation P1 (Sonnet), 0/1/1/5, remédiée. H1 : le fichier pain.001 est déjà non conforme avec un signe typographique ; § 9 neuf, dans `kesh-payment`, lié à #942. #1442 passe à la 119-5 pour tenir cinq modules. M1 : § 1 retire aussi les caractères cachés. L1 à L5 : textes seulement. Phrase fausse du § 6 corrigée (raison sociale). Q1 ouverte.
 - 2026-12-27 : validation P2 (Opus), 0/0/1/8, remédiée en un lot, textes seulement. M1, né de la remédiation P1 : phrase fausse retirée du manuel prévu. L1 à L8 : test et commentaires oubliés, « … » en un seul point, table et phrase du manuel élargies, fichier déjà gardé, guide de l'API, étape 0 du § 6, rubrique vide. Q1 sort de la story. Passe ciblée à suivre sur ce commit.
 - 2026-12-27 : passe 3 ciblée (Sonnet) sur `63e4032f4`, 0/0/0/3 : trois phrases de manuel (§ 9, § 10, § 11), corrigées et contrôlées au grep, sans passe de plus. **Validation terminée** : 0/1/1/5, puis 0/0/1/8, puis 0/0/0/3 (Sonnet, Opus, Sonnet).
+- 2026-12-27 : développement (Opus 5.6), les onze issues faites, aucune sortie. Écarts à la fiche :
+  - § 1 : `is_hidden_format` compte l'usage privé et le non attribué parmi les caractères cachés. Pris en entier, il aurait confondu deux numéros différents et refusé une vraie facture. Ils restent distincts, sur accord de l'orchestrateur, avec contre-preuve et un numéro tout en usage privé qui ne vaut pas « sans numéro ».
+  - § 6 : le test de l'avoir (`avoir_compose_les_accents_decomposes`) est au commit de #942, qui le fait passer.
+  - § 7 et § 8 : une phrase commune au manuel pour les deux coupures.
+  - § 11 : une étiquette LaTeX neuve (`sec:caracteres-qr-facture`), à laquelle R187 renvoie au lieu de répéter la règle.
+  - Trouvé par les contrôles : un import manquait dans `validation.rs` (corrigé dans le commit de #942) ; un retrait de « … » sans effet, révélé par une mutation qui survivait, est ôté de `tronquer_a_largeur` (commit de #2178).
 
 ## Dev Agent Record
 
-*(à remplir au développement)*
+Modèle : Opus 5.6. Un commit par issue, sur `story/119-1-doublons-contacts-pdf`, depuis `d87fd77ba`.
+
+| Issue | Rouge vu avant le correctif |
+|---|---|
+| #1415 | numéro au trait d'union conditionnel gardé distinct |
+| #1416 | « FA‐12 » distinct de « FA-12 » |
+| #946 | **aucun** : la fonction n'existait pas ; tenue par une mutation (borne incluse) |
+| #2290 | 409 sur `/api/v1/company/dunning-settings`, violation d'unicité au semis |
+| #1407 | un nom fait de U+2066 accepté |
+| #1411 | « Rene\u{301} » enregistré tel quel ; localité de 35 lettres refusée à 36 ; « Rene » imprimé sur l'avoir |
+| #2178 | ligne du client plus large que sa colonne |
+| #1229 | coordonnée de 126,8 mm pour 98 |
+| #2296 | fichier refusé par le schéma de SIX (`xmllint`) |
+| #1400 | « Remise −50 » imprimé « Remise 50 » |
+| #942 | « l‘eau » non replié, « a‘b » et U+2010 refusés |
+
+**Rouge.** Les tests neufs ou changés, posés sur le code de `d87fd77ba` : 20 échecs (14 dans `kesh-core`, `kesh-payment` et `kesh-qrbill`, 2 dans `kesh-db`, 4 dans `kesh-api`). Deux tests neufs sont verts dès l'origine, par nature : ce sont des contre-preuves (`l_usage_prive…_1415`, `les_signes_de_compatibilite…_1416`), chacune tenue par une mutation.
+
+**Vert**, sur le code de `80f37d8a7` (la suite ne change que cette fiche et le registre) : `cargo fmt --all -- --check` ; `clippy --workspace --all-targets -D warnings` ; nextest ciblé, 1342 tests dans `kesh-core`, `kesh-payment` et `kesh-qrbill` entiers, 29 dans `kesh-db` (doublons, réglages de rappel, version), 206 dans `kesh-api` (cinq binaires e2e et trois modules) ; `textes_coherents` (81). Les 18 tests de `rendu_avant_apres.rs` et de `rendu_numero_long.rs` passent, fichiers non modifiés. Manuels d'administration et d'utilisation construits hors du dépôt, sans référence manquante.
+
+**Mutations** 20 jouées, 19 tuées, comme la recette ci-dessous, avant le retrait décrit ici. La vingtième (« points doubles », #2178) survivait parce que la ligne mutée était sans effet : la ligne est retirée.
+
+**Recette** (données inventées, hors du dépôt), PDF regardés avant et après. Avoir : la coordonnée ne recouvre plus la date, le numéro de client reste dans sa colonne, « Remise -50 » s'imprime, « “L’Atelier” Rene – Fils » devient « "L'Atelier" René - Fils ». Facture au même nom : refusée avant, produite après. pain.001 au nom « L’Atelier » : refusé par le schéma avant, valide après.
+
+**Recoupement** (`git merge-tree`) contre les branches de la TVA, les Epics 116, 118 et 80, et les stories 118-7 et 118-8 : aucun conflit de code ; seul `sprint-status.yaml` entre en conflit avec l'une des branches de la TVA et celles de l'Epic 118.
+
+**N'a pas tourné** : le gate Rust complet, l'E2E complet, les contrôles du frontend (deux specs E2E changées, d'un caractère d'exemple, non rejouées) ; ni le démarrage du serveur sur une MariaDB trop ancienne (l'avis au journal n'est prouvé que par la fonction de décision).
+
+**À regarder en revue.** Une coordonnée large de peu plus de 98 mm perd désormais sa fin, alors qu'elle s'imprimait entière sans toucher le bloc de droite. Un caractère de contrôle entre deux lettres est retiré du pain.001 sans laisser d'espace.
+
+**À faire par l'orchestrateur** : ouvrir l'issue du grec et du cyrillique avant de fermer #1400, et celle des noms de plus de 70 caractères (v0.31.0).
