@@ -247,7 +247,8 @@ les gardes de saisie, un autre champ (`remark`) remplace l'objet. Aucun ne se su
 **E2E neufs**. Dans `leases.spec.ts` : `bail trimestriel et ordre permanent`, `filtres par immeuble et par objet`,
 `réactivation refusée pour chevauchement`. Dans `buildings.spec.ts` (créé par la 80-4c) : `de l'immeuble au bail`, le
 parcours entier (un immeuble, deux objets, puis un bail depuis l'objet) ; `suppression refusée pour un objet loué`, avec
-son lien.
+son lien. Dans `leases-menu.spec.ts` (créé par le lot B de la 80-6 ; le second arrivé ajoute le test) : `menu caché : un bail
+se crée, se lit et se modifie par son adresse`, `/leases/new` compris.
 
 **Reprise des seize tests de `leases.spec.ts`** (lignes à `c35718736`). L'aide `leaseViaApi` crée elle-même un immeuble et
 un objet distincts quand on ne lui en donne pas, et envoie `amounts` ; `pickUnit` choisit l'objet à l'écran ; les baux
@@ -316,7 +317,8 @@ La capture du manuel, `docs/manual/fr/screenshots/baux-liste.png`, se refait.
 - [x] **T2 — Fiche de bail** : types et corps, choix de l'objet, périodicité, montants, refus (AC-1 à AC-6) ; commit.
 - [x] **T3 — Liste des baux et liens de l'objet** (AC-7, AC-8) ; commit.
 - [x] **T4 — Textes** : quatre locales, clés orphelines retirées, gardes d'inventaire (AC-10) ; commit.
-- [x] **T5 — E2E** : `leases.spec.ts` rétabli (AC-9), `buildings.spec.ts` complété ; commit.
+- [x] **T5 — E2E** : `leases.spec.ts` rétabli (AC-9), `buildings.spec.ts` complété, `leases-menu.spec.ts` si le lot B de la 80-6 est
+  fusionné (sinon, le lot B ajoute le test en arrivant : c'est le cas) ; commit.
 - [x] **T6 — Manuel** (`.tex` seulement ; marqueurs à la suite du plus grand, recompté). Le chapitre
   `factures-recurrentes.tex` se réécrit autour des trois notions, dans l'ordre où l'on s'en sert : inscrire ses immeubles
   et ses objets (texte de la 80-4c, gardé), créer un bail, montants et charges, facturation du loyer, compte et TVA,
@@ -444,6 +446,9 @@ pas ; le local à TVA mixte (80-4b, Q3), deux objets et deux baux, ce que D2 dit
   « Choisissez d'abord un immeuble », quatre langues (CO5). Une clé, une assertion, aucune règle changée : la validation
   reste terminée. Trois modules, 12 critères, 9 tâches, 13 mutations.
 
+- 2026-12-27 — **Un E2E reçu de la 80-6** (lot B, passe 3 bis, M2, tranché par l'orchestrateur) : la fiche d'un bail, menu
+  caché, se prouve ici, où l'écran remarche. Aucune règle changée ; compte inchangé. Passe 4 du lot B (L2) : la création par
+  `/leases/new` rejoint ce test.
 - 2026-12-27 — **Développement** (T0 à T7), de `ba812cea7` à la tête de la branche ; la remédiation des passes 2 et 3 de la 80-4c y
   est comprise. Aucun critère, aucune règle ne change. Une largeur change à l'écran : les deux filtres passent à 320 px, la phrase
   allemande « Wählen Sie zuerst eine Liegenschaft » se coupait à 256.

@@ -1,6 +1,6 @@
 # Story 80-4b : fiche de bail reprise, serveur
 
-Status: review
+Status: done
 
 *Rédigée le 2026-12-26 par `bmad-create-story`, sans interaction, sur `epic/80-baux-loyers` à `9ac3502c0`. Sources : le
 fichier d'epic (§ 80-4b), le modèle de données (`modele-baux-charges.md`, § 4.1, § 5.1, § 5.4), les fiches 80-1a et
@@ -347,6 +347,7 @@ Aucune question ouverte. **Tranchées par lui le 2026-12-26** : Q1 à Q5, et la 
 
 ## Change Log
 
+- 2026-12-27 : **story close.** Tête `e87685f51` (la 80-4b contient la 80-4a) : `gate-ci` 10146 passés, 0 échec, 43 ignorés ; Vitest vert ; E2E complet 887 passés, 44 sautés, sept échecs, tous de la KF-029, aucun autre.
 - 2026-12-26 — Fiche rédigée, sur `9ac3502c0`. Quatre modules, 18 critères, 11 tâches (T0 à T10), 9 mutations,
   4 questions. Validation à lancer.
 
