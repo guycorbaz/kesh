@@ -1,6 +1,6 @@
 # Story 80-6 : le menu « Loyers et baux » et le réglage qui l'affiche
 
-Status: review (lot A terminé et fusionné dans l'epic ; lot B développé, revue de code à lancer, `story/80-6b-reglage-loyers-et-baux`)
+Status: review (lot A terminé et fusionné dans l'epic ; lot B : revue de code terminée en une passe, gate complet et E2E complet en file, `story/80-6b-reglage-loyers-et-baux`)
 
 *Rédigée le 2026-12-26 par `bmad-create-story`, sans interaction, sur `story/80-4-fiches` à `124fbcbbb`. Sources : la
 décision du Project Lead du 2026-12-26, le fichier d'epic, les fiches 80-4a, 80-4b, 80-4c, 80-4c-bis et 80-5b (dont l'écran est depuis la 80-5c), la charte
@@ -16,7 +16,7 @@ Commits : `refs #223`, aucun mot-clé de fermeture. Release visée : **v0.31.0**
 |---|---|---|
 | Livre | le groupe « Loyers et baux », toujours visible | le réglage de la société qui l'affiche ou le cache |
 | Migration, serveur | aucun | une migration, une route |
-| Branche | `story/80-6-menu-loyers-et-baux` | `story/80-6-lot-b-reglage-loyers` |
+| Branche | `story/80-6-menu-loyers-et-baux` | `story/80-6b-reglage-loyers-et-baux` |
 | Dépend de | rien : l'écran `/leases` existe | lot A et 80-4c ; se développe dès la fusion de la 80-4c, sans attendre la 80-4c-bis |
 | Bloque | **80-4c (T2)**, 80-4c-bis, 80-5c | rien ; se termine avant la 80-3 |
 
@@ -190,7 +190,9 @@ Les noms de clés, de routes et de `data-testid` sont des propositions ; un nom 
     enregistrer, et l'avis de succès des autres blocs le dit (« Ces valeurs étaient déjà enregistrées. »,
     `settings-company-conflict-already-saved`, réemployé), sans avis de conflit. Si la relecture échoue, l'avis invite à
     recharger la page. Textes existants `settings-currency-conflict` et `settings-currency-conflict-reload-failed`,
-    réemployés. Tout autre refus : le message du serveur, dans la section.
+    réemployés. Tout autre refus : le message du serveur, dans la section. **Écart du développement, réponse perdue**
+    (délai dépassé, réseau coupé, 502, 504) : la société est relue et adoptée ; si elle porte la valeur voulue, l'écran
+    annonce l'enregistrement ; sinon, ou si la relecture échoue, il montre l'erreur et garde le choix.
 14. **AC-14 — Effet immédiat.** `companyIdentity` porte aussi `managesLeases` (`false` tant que rien n'est lu, après
     `clear` et après un échec) ; `set` reçoit la société adoptée, et non son seul nom. Enregistrer fait donc paraître ou
     disparaître le groupe **sans recharger la page**. La lecture initiale des Paramètres (`loadCompany`) appelle `set`
@@ -428,6 +430,8 @@ installation réelle n'a de bail.
   4. Une fiche de bail n'ouvre pas le groupe d'office : défaut général du menu (#1785, #1881).
   5. Le rejeu sur interblocage (AC-8) n'a ni test ni mutation : la case ne verrouille que la société, sans le cycle avec
      les exercices que teste la route sœur.
+  6. Un choix non enregistré, devenu égal à une société adoptée d'ailleurs, reste en mémoire : si une adoption suivante
+     change de nouveau la valeur, la case reprend ce choix et *Enregistrer* se rallume. Rien ne s'écrit sans clic.
 - **Hors périmètre** : les entrées *Immeubles* et *Loyers du mois* (80-4c, 80-5c), acomptes et décompte ; un choix par
   utilisateur ; toute garde des écrans ou de l'API ; une case dans l'assistant de départ ; un réglage du même genre pour
   d'autres fonctions ; le menu par domaine et sa table des droits (NA1, NA4).
@@ -519,6 +523,12 @@ Aucune ouverte.
   question ouverte.
 - 2026-12-27 — **Lot B développé** (Opus 5.6) : tâches B0 à B6 faites, B7 en partie. Revue de code à lancer, puis gate complet
   et E2E complet.
+- 2026-12-27 — **Lot B, revue de code, passe 1** (complète, Sonnet 5.6, contexte frais ; rapport hors dépôt,
+  `kesh-gate-logs/e80/`) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 6 LOW. Remédiés par Opus 5.6, sans code de production : manuel,
+  R2116, R2118 et R2119 précisées, R2121 neuve (L1 à L3) ; guide de l'API (L4) ; angle mort n° 6 (L5) ; AC-13, captures et
+  nom de branche de cette fiche (L6). Hors diff : le manuel d'administration ne dit plus que la 0.31.0 suit la 0.29.0.
+  Tests qui lisent le manuel rejoués. **Revue du lot B terminée** en une passe. Gate complet en file, E2E complet compris,
+  commun aux 80-4c, 80-4c-bis et 80-6 (lot B), sur la tête de cette branche.
 
 ## Dev Agent Record
 
@@ -597,11 +607,10 @@ migration de toutes les branches et de tous les worktrees est `20261226000001` ;
   'leases'`, filtré au seul rendu, si bien que la recherche du groupe d'un chemin garde les quatre.
 - E2E : `afficherLoyersEtBaux(browser)` dans les quatre specs qui passent par ce groupe ; `leases-menu.spec.ts`, avec le test
   de la création et de la fiche d'un bail, menu caché, que la 80-4c-bis lui laissait (B5).
-- Manuel : R2111 à R2120, sans collision dans les autres worktrees.
+- Manuel : R2111 à R2121, sans collision dans les autres worktrees.
 
 **Lot B — écarts et compléments, à regarder en revue** :
-1. **Réponse perdue** (l'AC-13 n'en parle pas) : la société est relue ; si elle porte la valeur voulue, l'écran annonce
-   l'enregistrement, sinon il montre l'erreur et garde le choix. Jamais d'échec annoncé à tort.
+1. **Réponse perdue** : écart porté à l'AC-13.
 2. Le choix non enregistré vit à part de la société (`choice`), au lieu de la recopie par effet de
    `CurrencySettingsSection` : une autre section enregistrée ne l'efface pas, sans effet à écrire.
 3. `UPDATE` sans `AND version = ?` : la ligne est tenue `FOR UPDATE` depuis la lecture qui a jugé la version.
@@ -619,7 +628,9 @@ phrase du manuel que G18 refuse) puis rejoués verts ; `kesh-seed` et `kesh-i18n
 specs, 69 verts et un interrompu par `ERR_NETWORK_CHANGED` (cas de `docs/testing.md`), rejoué vert. Manuels compilés dans un
 dossier jetable. **Non joués** : gate complet et E2E complet, à l'orchestrateur.
 
-**Lot B — recette visuelle** : `kesh-gate-logs/s80-6b/avant-apres.html`, huit états ; relus un par un, sans défaut.
+**Lot B — recette visuelle** : `kesh-gate-logs/s80-6b/avant-apres.html`, huit captures, toutes ouvertes, sans défaut visible
+(les captures 02 et 08 ne l'ont été par le développeur qu'après la revue). Sans capture : « déjà enregistré », relecture en
+échec, rôle Consultation.
 
 ### File List
 
