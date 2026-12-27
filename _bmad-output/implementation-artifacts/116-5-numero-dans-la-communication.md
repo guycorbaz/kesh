@@ -1,6 +1,6 @@
 # Story 116-5 : numéro de facture dans la communication du virement
 
-Status: review (validation terminée le 2026-12-26, trois passes)
+Status: done (2026-12-27)
 
 *Rédigée le 2026-12-26, sans interaction, sur `epic/80-baux-loyers` à `aa1b9b50a`. Sources : décisions du Project Lead du
 2026-12-26, `epic-116-reglement-loyers.md`, le code relu à cette tête. Les questions portent les numéros du fichier
@@ -263,6 +263,8 @@ Aucune ouverte. **Q10** (fin du fragment) et **Q11** (coupe) tranchées le 2026-
   porté ici : R1985 à R1992 sont aussi employés, pour d'autres règles, dans `factures-recurrentes.tex` de l'Epic 80 (qui va
   jusqu'à R2018) ; le second arrivé les renumérote à la fusion des deux epics, après recompte. Gate complet et E2E complet en
   file.
+- 2026-12-27 — **Close** : gates complets sur `f5c1cb8b5`. gate-ci : 10095 passés, 0 échec, 43 ignorés. E2E complet : 903
+  passés, 28 ignorés, 8 échecs : les sept de la KF-029 et `payment-batches.spec.ts:511`, pollution prouvée (vert rejoué seul).
 - 2026-12-27 — **AC-1 modifié après la clôture**, sur une remarque de l'agent d'un contributeur, livré dans la branche de la 116-6 : un
   point ne prolonge le numéro que devant un chiffre. Test, M10, manuel (R1986) et guide de l'API accordés.
 - 2026-12-27 — **Réunion avec l'Epic 80** (`story/80-lot-loyers`) : les règles R1985 à R1992 de cette story deviennent
