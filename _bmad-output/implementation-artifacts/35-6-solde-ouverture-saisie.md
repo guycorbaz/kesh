@@ -123,6 +123,8 @@ qu'un chiffre a été lu, avant comme après le point ; `:325`, refusé avant) :
   | `'+5` · `''+5` · `'-0` · `1.5'` | claire (L1 rogne les apostrophes ; acceptées aujourd'hui, même valeur) | `5`, `5`, `0`, `1.5` |
   | `1234567890123456` (seize chiffres) | claire à l'écran ; refusée par le serveur (borne), comme aujourd'hui | `1234567890123456` |
 
+*Annotation du 2026-12-24 (#1069), sur la ligne `1e3` · `1E3` · `1,5e2` · `5e-1` du tableau ci-dessus : « 150 » était la lecture de `1,5e2` par l'ancien écran ; le serveur ne la lit pas (la virgule fait échouer `rust_decimal`, lu au code, sans test qui l'éprouve) et ne l'accepte donc pas. La fixture ne porte plus `serverAccepts` sur cette ligne.*
+
 - **D4 — Nouvellement refusées : cinq familles, par règle** (C-e350-30, -32, -34, -35), non une liste finie. Justification
   commune à A, B, C : Kesh les lit aujourd'hui avec une valeur que l'utilisateur n'a peut-être pas voulue (mille fois plus
   petite pour une saisie à l'allemande ou à l'anglaise), sans signal. D et E ont leur propre justification, ci-dessous.
@@ -130,6 +132,7 @@ qu'un chiffre a été lu, avant comme après le point ; `:325`, refusé avant) :
     séparateur de groupe entre deux chiffres, et `^0*[1-9][0-9]{0,2}\.[0-9]{3}$` sur ses chiffres, le point et la fraction.
     Exemples : `1.234`, `1.000`, `100.250`, `999.999`, `+1.234`, `01.234`. **Bornes, claires** : `1000.000` (quatre chiffres),
     `0.999` et `0.500` (partie entière nulle : le zéro seul n'est pas un zéro de tête), `1'234.567` (groupée), `1.2340`, `1.23`.
+    *Annotation du 2026-12-24 (#1068), sur les bornes ci-dessus : `1'234.567` n'éprouve pas le groupement (quatre chiffres de partie entière : claire par la seule longueur) ; les bornes groupées sont `1 2.345` et `12'3.456` (fixture `opening-amount-cases.json`, lignes claires).*
   - **B — la même règle avec la virgule, que l'écran d'aujourd'hui ne voyait pas à cause d'un `+` ou d'un `_`** (`+1,234`,
     `+ 1,234`, `+01,234`, `1_,234`, `1,234_`, `1,00_0`) ; sans eux, la virgule était déjà refusée.
   - **C — un blanc ou une apostrophe après le séparateur décimal**, avant le dernier chiffre (`1. 234`, `1.2 5`, `1.5'0`) :
@@ -139,6 +142,7 @@ qu'un chiffre a été lu, avant comme après le point ; `:325`, refusé avant) :
     l'orchestrateur). **Écart assumé au principe C-e350-19** : la valeur lue n'est pas fausse, mais une telle saisie est
     improbable à l'écran d'un titulaire suisse, l'aperçu ne l'a jamais montrée, et l'accepter ferait passer `1.234e0` à côté
     de la règle d'ambiguïté.
+    *Annotation du 2026-12-24 (#1069), sur l'item D ci-dessus : le serveur ne lit pas `1,5e2` (la virgule fait échouer `rust_decimal`, lu au code : `Decimal::from_str` retombe sur `from_scientific_lossy`, qui relit la base `1,5` et la refuse) ; « le serveur continue de l'accepter » ne vaut que pour `1e3`, `1E3` et `5e-1`. La fixture ne porte plus `serverAccepts` sur cette ligne, et le test de parité rougit sur une ligne `serverAccepts` hors de l'alphabet du serveur.*
   - **E — plus de 28 décimales** dont l'une, au-delà de la quatrième, n'est pas nulle (`0.` suivi de 28 zéros et d'un `1`) :
     non lisible ; le serveur l'arrondit aujourd'hui (`maybe_round`) et l'accepte. Limite assumée, pathologique (C-e350-35).
 
@@ -188,6 +192,7 @@ qu'un chiffre a été lu, avant comme après le point ; `:325`, refusé avant) :
    `createBankAccount` appelé sans `openingBalance` (Vitest de la page).
 3. **AC3 — L'aperçu** : présent pour une saisie claire (`1_000` → `formatChfBalance('1000')`, « 1 000.00 CHF » à l'espace fine U+202F, non une apostrophe ; `1\u202f234.50` ; `0.500`) ;
    l'avis du montant nul pour `+0`, `-0.00`, `0,00` ; absent sinon ; jamais « NaN ».
+   *Annotation du 2026-12-24 (#1145), sur l'AC3 ci-dessus : le glyphe est périmé. Depuis la v0.26.0 (94-10, #1953), le séparateur des milliers de l'aperçu est l'apostrophe U+2019 quel que soit l'ICU (`1’000.00 CHF`), jamais l'espace fine U+202F ; `format.test.ts` le fige (`openingAmountPreview('1_000')` vaut `'1\u2019000.00\u00a0CHF'`). Ce que l'AC exigeait vraiment, un aperçu de mille et jamais « NaN », reste vrai.*
 4. **AC4 — L'avis de succès** formate la charge ; jamais « NaN ».
 5. **AC5 — Quatre langues et gardes.** La clé d'ambiguïté réécrite et la clé neuve `bank-accounts-opening-error-amount-unreadable`
    (D6) dans `fr-CH`, `de-CH`, `it-CH`, `en-CH`, à côté de `bank-accounts-opening-*` (C-e350-8) ; aucun sélecteur ; appels

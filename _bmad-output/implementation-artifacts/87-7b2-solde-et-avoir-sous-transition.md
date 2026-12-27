@@ -137,14 +137,14 @@ Avec le code, la limite « L'escompte ou la perte d'une facture que deux transit
 - **C-7b2-2** — L'avoir suit la borne unique de 87-7c, sans exception selon le mode de la vente ni la part déjà déclarée.
 - **C-7b2-3** — Les refus de dévalidation et d'annulation d'achat restent : ces gestes suppriment une écriture d'une autre période.
 
-## Questions au décideur TVA (non bloquantes)
+## Questions au décideur TVA (confirmées)
 
 - **Q-7b2-1 — Période de l'avoir** : la réduction se déclare à la période de la **date de l'avoir**, non à celle de la vente. L'art. 41 al. 1 LTVA dit
   « au moment de la comptabilisation de la correction ou de l'encaissement effectif de la contre-prestation corrigée » (al. 2 : l'impôt préalable de
   l'acquéreur). *Recommandation* : oui, c'est déjà la règle de Kesh hors transition. En taux de la dette fiscale nette, le changement de mode relève
-  de l'art. 107 OTVA : non servi (AC-5).
+  de l'art. 107 OTVA : non servi (AC-5). **Confirmée le 2026-12-26.**
 - **Q-7b2-2 — Perte ou escompte d'une facture en attente** : rien n'est déclaré, la contre-prestation n'ayant jamais été reçue (C-0-27).
-  *Recommandation* : l'appliquer aussi à une facture re-différée ; la TVA d'avant a été retirée à la transition.
+  *Recommandation* : l'appliquer aussi à une facture re-différée ; la TVA d'avant a été retirée à la transition. **Confirmée le 2026-12-26.**
 
 ## Dev Agent Record
 

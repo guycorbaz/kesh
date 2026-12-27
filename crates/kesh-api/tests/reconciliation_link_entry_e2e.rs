@@ -51,7 +51,7 @@ use kesh_db::entities::{
 };
 use kesh_db::repositories::reconciliation_link::{
     EntryCandidate, count_already_booked_for_page, find_entry_candidates, find_link_candidates,
-    find_matched_elsewhere, find_posted_elsewhere, posted_elsewhere_for_page,
+    find_matched_elsewhere, posted_elsewhere_for_page,
 };
 use kesh_db::repositories::{
     bank_accounts, bank_imports, companies, contacts, reconciliation, supplier_invoices, users,
@@ -521,7 +521,7 @@ impl Ctx {
         .await
     }
 
-    /// Une facture fournisseur ouverte de `montant` (sans TVA), IBAN du
+    /// Une facture fournisseur validée de `montant` (sans TVA), IBAN du
     /// créancier posé (exigé par un lot de paiement).
     async fn facture_fournisseur(&self, numero: &str, montant: &str) -> i64 {
         // Le seed ne pose pas de compte fournisseurs par défaut : montage de
@@ -2616,28 +2616,38 @@ async fn s34_4_ac8_la_lecture_par_page_egale_les_fonctions_du_dialogue(pool: MyS
         }
     }
     // Correctif « une transaction de prestataire n'est écrite qu'une fois »
-    // (#1538) : la lecture par page de la revue des prestataires
-    // (`posted_elsewhere_for_page`) rend, pour chaque transaction, **les
-    // mêmes** écritures que `find_posted_elsewhere` (la présélection de
-    // l'acceptation), dans le même ordre, libellés compris — sur le même jeu
-    // varié : contre-passée, rapprochée sur ce compte, rapprochée dans le même
-    // sens ailleurs, second côté d'un virement, règlements, 55 rapprochées
-    // ailleurs (aucun plafond : les 55), autre société.
+    // (#1538) : la présélection des prestataires (`posted_elsewhere_for_page`,
+    // revue et acceptation) rend, pour chaque transaction, les écritures
+    // rapprochées de l'autre côté — le virement de 400.00, et les 55 de 444.00
+    // (aucun plafond) —, les plus proches par date d'abord, puis les plus
+    // anciennes. Ni la contre-passée, ni celle rapprochée sur ce compte ou dans
+    // le même sens ailleurs, ni les règlements, ni l'autre société.
     let deja =
         posted_elsewhere_for_page(&pool, ctx.company_id(), a, ctx.ledger, CHF, &transactions)
             .await
             .unwrap();
-    let mut nommees = 0;
-    let mut plus_de_50 = false;
+    let jour = NaiveDate::from_ymd_opt(2026, 4, 15).unwrap();
+    let mut de_444: Vec<(i64, NaiveDate, String)> = sqlx::query_as(
+        "SELECT id, entry_date, description FROM journal_entries \
+          WHERE company_id = ? AND entry_number BETWEEN 30001 AND 30055",
+    )
+    .bind(ctx.company_id())
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    de_444.sort_by_key(|(id, le, _)| ((*le - jour).num_days().abs(), *id));
+    let de_444: Vec<(i64, String)> = de_444.into_iter().map(|(id, _, d)| (id, d)).collect();
+    assert_eq!(de_444.len(), 55, "le jeu dépasse le plafond de la liste");
     for t in &transactions {
-        let attendu: Vec<(i64, String)> =
-            find_posted_elsewhere(&pool, ctx.company_id(), t, ctx.ledger, CHF)
-                .await
-                .unwrap()
-                .into_iter()
-                .map(|c| (c.journal_entry_id, c.description))
-                .collect();
+        let attendu = if t.currency == "CHF" && t.amount == dec("400.00") {
+            vec![(v400, "Virement depuis l'épargne".to_string())]
+        } else if t.amount == dec("444.00") {
+            de_444.clone()
+        } else {
+            Vec::new()
+        };
         let lu: Vec<(i64, String)> = deja
+            .elsewhere
             .get(&t.id)
             .map(|es| {
                 es.iter()
@@ -2646,11 +2656,23 @@ async fn s34_4_ac8_la_lecture_par_page_egale_les_fonctions_du_dialogue(pool: MyS
             })
             .unwrap_or_default();
         assert_eq!(lu, attendu, "transaction de {} {}", t.amount, t.currency);
-        nommees += usize::from(!attendu.is_empty());
-        plus_de_50 |= attendu.len() > 50;
     }
-    assert!(nommees > 0 && nommees < transactions.len(), "{nommees}");
-    assert!(plus_de_50, "le jeu dépasse le plafond de la liste");
+    // #2302 : les écritures **libres** pour ce compte — rapprochées de rien, ou
+    // d'un autre compte dans le même sens (500.00) —, une seule fois chacune.
+    let mut libres: Vec<(Decimal, usize)> = Vec::new();
+    for e in &deja.free {
+        match libres.iter_mut().find(|(m, _)| *m == e.movement) {
+            Some((_, n)) => *n += 1,
+            None => libres.push((e.movement, 1)),
+        }
+    }
+    libres.sort();
+    assert_eq!(
+        libres,
+        [("-50.00", 1), ("100.00", 2), ("500.00", 1), ("999.00", 55)]
+            .map(|(m, n)| (dec(m), n))
+            .to_vec()
+    );
     // Le jeu n'est pas vide : chaque nombre est exercé, et le plafond atteint.
     assert!(reglements > 0 && ecritures > 0 && ailleurs > 0 && absentes > 0);
     let t999 = transactions

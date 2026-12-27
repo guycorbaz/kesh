@@ -2012,13 +2012,6 @@ const MULTI_SOCIETE_ASSUME: &[(&str, &str)] = &[
         "docs/manual/fr/admin-manual.tex",
         "PUT /api/v1/companies/current/address",
     ),
-    // Le chemin d'une route, Story 37-1 (AC-10, V6) : le réglage multi-devises
-    // activé par une session d'Administrateur ; `companies` n'y promet aucune
-    // multi-société.
-    (
-        "docs/manual/fr/user-manual.tex",
-        "PUT /api/v1/companies/current/currency-settings",
-    ),
     // Dit l'absence (deux occurrences : `super-admin`, `sélecteur de société`).
     (
         "docs/manual/fr/admin-manual.tex",
@@ -2122,10 +2115,12 @@ const MULTI_SOCIETE_ASSUME: &[(&str, &str)] = &[
 /// du manuel d'administration ne décrit plus le modèle de données comme multi-société,
 /// soit 16 − 1 = 15 ; + 3 le 2026-12-21, #2044 : le motif « deux sociétés » voit les
 /// trois phrases « deux sociétés d'un même groupe » du manuel utilisateur (lettrage,
-/// carnet d'adresses, proposition de fournisseur), assumées, soit 15 + 3 = 18).
+/// carnet d'adresses, proposition de fournisseur), assumées, soit 15 + 3 = 18 ;
+/// − 1 le 2026-12-27, Story 77-7 : le chapitre « Comptabilité multi-devises » ne donne plus
+/// la route du réglage, décrite au guide de l'API, soit 18 − 1 = 17).
 /// Un motif qui cesserait de voir
 /// un site rougit (A-9, B10 : `>=` laissait passer une occurrence perdue).
-const MULTI_SOCIETE_TOTAL: usize = 18;
+const MULTI_SOCIETE_TOTAL: usize = 17;
 
 /// **G18** (#127) — une installation porte une société : la documentation
 /// utilisateur ne promet pas le contraire. Chaque occurrence de
@@ -2386,6 +2381,82 @@ fn la_sauvegarde_complete_ne_parle_plus_de_plusieurs_societes() {
             "{locale} : la sauvegarde complète parle encore de plusieurs sociétés : {ligne}"
         );
     }
+}
+
+/// Les deux seules lignes de puce admises en `keshPrimaryLight` (#2207), comparées
+/// exactement, blancs de tête et de fin retirés : une autre ligne `label=` qui nomme le
+/// bleu clair (un texte, par exemple) est fautive.
+const PUCES_BLEU_CLAIR: [&str; 2] = [
+    "label=\\color{keshPrimaryLight}\\textbullet,",
+    "label=\\color{keshPrimaryLight}--,",
+];
+
+/// Lignes de `kesh-style.sty` qui emploient `keshPrimaryLight` hors des seuls emplois
+/// admis (#2207) : rend `(numéro de ligne, texte)` de chaque ligne fautive.
+///
+/// Admises : les deux puces ([`PUCES_BLEU_CLAIR`]), la définition de la couleur
+/// (`\definecolor{keshPrimaryLight}`) et les lignes de commentaire (premier caractère non
+/// blanc `%`). Toute autre ligne qui la nomme est un texte en bleu clair (3,68:1 sur
+/// blanc, 2,37:1 sur la couverture), refusé.
+fn lignes_bleu_clair_hors_puces(texte: &str) -> Vec<(usize, String)> {
+    texte
+        .lines()
+        .enumerate()
+        .filter(|(_, ligne)| ligne.contains("keshPrimaryLight"))
+        .filter(|(_, ligne)| {
+            let l = ligne.trim_start();
+            !(PUCES_BLEU_CLAIR.contains(&l.trim_end())
+                || l.starts_with("\\definecolor{keshPrimaryLight}")
+                || l.starts_with('%'))
+        })
+        .map(|(i, ligne)| (i + 1, ligne.to_string()))
+        .collect()
+}
+
+/// La fonction de tri de #2207, éprouvée sur texte fabriqué.
+#[test]
+fn lignes_bleu_clair_hors_puces_trie_les_lignes() {
+    let texte = "{\\sffamily\\large\\bfseries\\color{keshPrimaryLight}}\n\
+                 urlcolor = keshPrimaryLight,\n\
+                 \x20   label=\\color{keshPrimaryLight}\\textbullet,\n\
+                 \\definecolor{keshPrimaryLight}{HTML}{3B82F6}\n\
+                 \x20 % keshPrimaryLight reste aux puces\n\
+                 \\color{keshPrimary}\n\
+                 \x20   label=\\color{keshPrimaryLight}Texte en bleu clair,\n\
+                 \x20   label=\\color{keshPrimaryLight}--,\n";
+    let fautives: Vec<usize> = lignes_bleu_clair_hors_puces(texte)
+        .into_iter()
+        .map(|(n, _)| n)
+        .collect();
+    assert_eq!(fautives, vec![1, 2, 7]);
+}
+
+/// **#2207** — dans la feuille de style des manuels, le bleu clair `keshPrimaryLight` ne
+/// sert plus qu'aux puces : titres `\paragraph`, liens, chemins `\keshpath` passent en
+/// `keshPrimary`, l'étiquette du type de manuel en couverture en blanc. Une ligne de
+/// texte qui reprendrait le bleu clair rougit, numéro et texte nommés.
+#[test]
+fn kesh_style_bleu_clair_reserve_aux_puces() {
+    let sty = lire("docs/manual/shared/kesh-style.sty");
+    // Positif : le fichier lu porte bien les deux puces en bleu clair.
+    let puces = sty
+        .lines()
+        .filter(|l| PUCES_BLEU_CLAIR.contains(&l.trim()))
+        .count();
+    assert_eq!(
+        puces, 2,
+        "kesh-style.sty : deux puces en keshPrimaryLight attendues"
+    );
+    let fautives = lignes_bleu_clair_hors_puces(&sty);
+    assert!(
+        fautives.is_empty(),
+        "kesh-style.sty : keshPrimaryLight hors des puces (#2207) :\n{}",
+        fautives
+            .iter()
+            .map(|(n, l)| format!("  :{n} {l}"))
+            .collect::<Vec<_>>()
+            .join("\n")
+    );
 }
 
 /// Version publiée que portent les manuels : argument de `\providecommand{\keshVersion}`

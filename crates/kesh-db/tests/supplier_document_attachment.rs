@@ -80,7 +80,7 @@ async fn document(pool: &MySqlPool, company_id: i64, hash: &str) -> ImportedSupp
     .expect("document à traiter")
 }
 
-/// Une facture fournisseur **ouverte** ; rend `(facture, écriture d'achat)`.
+/// Une facture fournisseur **validée** ; rend `(facture, écriture d'achat)`.
 async fn facture_ouverte(
     pool: &MySqlPool,
     seeded: &SeededCompany,
@@ -532,7 +532,7 @@ async fn attachment_against_completion_of_the_same_document_one_wins(pool: MySql
 // AC24 — détacher
 // ---------------------------------------------------------------------------
 
-/// AC24 — détacher d'une facture ouverte puis d'une facture payée : le document
+/// AC24 — détacher d'une facture validée puis d'une facture payée : le document
 /// revient `to_complete` sans lien, la facture et le grand livre ne bougent pas ;
 /// sans document, ou d'une autre société : `None`. Puis joindre **un autre**
 /// document à la même facture réussit — tue M-c9 (lien laissé : l'unicité le
@@ -853,7 +853,7 @@ async fn cancelled_invoices_take_a_document_and_the_detached_settlement_loses_it
     let (seeded, f) = decor(&pool).await;
     let c = seeded.company_id;
 
-    // Ouverte puis annulée : rattacher, puis détacher.
+    // Validée puis annulée : rattacher, puis détacher.
     let (annulee, _) = facture_ouverte(&pool, &seeded, f, "FF-A", dec!(20)).await;
     supplier_invoices::cancel(&pool, c, annulee, Acteur::utilisateur(seeded.admin_user_id))
         .await

@@ -195,7 +195,7 @@ async fn supplier(pool: &MySqlPool, seeded: &SeededCompany) -> i64 {
     .id
 }
 
-/// Une facture fournisseur de 100.00, ouverte, payable par virement.
+/// Une facture fournisseur de 100.00, validée, payable par virement.
 async fn open_invoice(pool: &MySqlPool, seeded: &SeededCompany, supplier: i64, n: &str) -> i64 {
     let id = supplier_invoices::create_validated(
         pool,
@@ -269,7 +269,7 @@ async fn bank(pool: &MySqlPool, seeded: &SeededCompany) -> i64 {
 }
 
 /// Le montage commun : société, Comptable `compta`, Consultation `lecteur`,
-/// compte bancaire, fournisseur et deux factures ouvertes.
+/// compte bancaire, fournisseur et deux factures validées.
 struct Montage {
     seeded: SeededCompany,
     app: TestApp,
@@ -1051,7 +1051,7 @@ async fn une_facture_rouverte_repassee_en_brouillon_reste_retenue(pool: MySqlPoo
 }
 
 /// AC 9 — les lots inconnus : `generated` → refus de l'annulation ordinaire (`unknown`) ;
-/// `cancelled` sans motif → ses factures ouvertes sont retenues jusqu'à une libération.
+/// `cancelled` sans motif → ses factures validées sont retenues jusqu'à une libération.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn les_lots_inconnus_sont_traites_comme_telecharges(pool: MySqlPool) {
     let m = montage(&pool).await;

@@ -31,7 +31,7 @@ use kesh_api::auth::jwt::Claims;
 use kesh_api::config::Config;
 use kesh_api::errors::AppError;
 use kesh_api::middleware::auth::CurrentUser;
-use kesh_api::services::acces::{ContexteAcces, Portee};
+use kesh_api::services::acces::{ContexteAcces, IdentiteCleMcp, Portee};
 use kesh_api::services::carnet::{self, DemandeListeContacts};
 use kesh_api::services::ecritures::{self, DemandeListeEcritures};
 use kesh_api::services::factures::{self, DemandeEcheances, DemandeListeFactures};
@@ -186,7 +186,7 @@ struct Livres {
     brouillon_id: i64,
     /// Une facture validée portant un règlement partiel (50.00 sur 108.10).
     facture_reglee_id: i64,
-    /// Une facture fournisseur ouverte.
+    /// Une facture fournisseur validée.
     facture_fournisseur_id: i64,
 }
 
@@ -388,7 +388,7 @@ async fn poser_contact_fournisseur(pool: &MySqlPool, company_id: i64, nom: &str)
     .last_insert_id() as i64
 }
 
-/// Une facture fournisseur de 100.00 (TVA 0), ouverte, au patron de
+/// Une facture fournisseur de 100.00 (TVA 0), validée, au patron de
 /// `supplier_settlement_cancel_e2e.rs` (compte fournisseurs par défaut posé à
 /// 2000, que le seed ne désigne pas) ; rend son id.
 async fn poser_facture_fournisseur(
@@ -483,9 +483,11 @@ const TOUTES: [Portee; 5] = Portee::ALL;
 
 fn mcp_societe(company_id: i64, user_id: i64, portees: &[Portee]) -> ContexteAcces {
     ContexteAcces::mcp(
-        company_id,
-        user_id,
-        1,
+        IdentiteCleMcp {
+            company_id,
+            user_id,
+            cle_id: 1,
+        },
         portees.iter().copied().collect::<BTreeSet<_>>(),
     )
 }

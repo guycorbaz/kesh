@@ -227,7 +227,7 @@ Après **87-7a** et **87-7c** ; à publier avec **87-7b2**. **Moyenne** : une fo
 - **C-7b-6** — Le solde du compte dit s'il compte encore, non son rôle du jour : un rôle déplacé ne bloque plus une pièce dont l'ancien compte est à zéro.
   Son côté se lit à sa première ligne, non à un calcul de base.
 
-## Questions au décideur TVA (non bloquantes)
+## Questions au décideur TVA (confirmées)
 
 - **Q-7b-1 — TVA revenue au différé pendant une année au convenu** (M1, M2 : un encaissement d'avant la transition est annulé après). Deux cas, que
   l'avertissement et le manuel distinguent :
@@ -235,9 +235,9 @@ Après **87-7a** et **87-7c** ; à publier avec **87-7b2**. **Moyenne** : une fo
     lecture, d'une créance qui se rouvre après. *Recommandation* : garder le comportement actuel, la TVA se déclare au règlement suivant ;
   - le paiement était une **erreur de saisie** : la créance était ouverte, et l'art. 106 al. 1 let. a OTVA demande de la déclarer à la première période de
     l'année au convenu. *Recommandation* : le geste de l'AC-7, qui la
-    corrige exactement ; décompte déjà déposé : le rouvrir, puis rectificatif.
+    corrige exactement ; décompte déjà déposé : le rouvrir, puis rectificatif. **Les deux cas confirmés le 2026-12-26.**
 - **Q-7b-2 — Chiffres du formulaire d'une re-différée** : comme la première transition (C-0-28), la diminution de base va au **chiffre 235**, non au
-  chiffre 200 de la vente, à la période du 1.1 ; le retour au convenu va aux chiffres 200 et 3xx. *Recommandation* : oui, aucune règle différente trouvée.
+  chiffre 200 de la vente, à la période du 1.1 ; le retour au convenu va aux chiffres 200 et 3xx. *Recommandation* : oui, aucune règle différente trouvée. **Confirmée le 2026-12-26.**
 
 ## Dev Agent Record
 

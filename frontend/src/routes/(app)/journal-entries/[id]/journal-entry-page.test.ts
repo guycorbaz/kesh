@@ -1782,3 +1782,33 @@ describe('fiche d’écriture — contre-passer une transition TVA (87-7a)', () 
 		await waitFor(() => expect(texte('reverse-settled-transition-vat')).toContain('TVA portée au décompte'));
 	});
 });
+
+
+// Story 114-6 (#1778) — les en-têtes du tableau des lignes et leurs voisins à clé existante passent
+// par le catalogue. `keysAsked` est un `Set` de module jamais vidé, et le formulaire d'édition demande
+// les mêmes clés : le test le vide avant son rendu et reste en lecture (aucun clic sur `edit-entry`).
+describe('fiche d’écriture — libellés traduits (114-6, #1778)', () => {
+	it('les quatre en-têtes et les cinq voisins demandent leur clé ; la cellule « Total » reste en dur', async () => {
+		const e = entry();
+		e.lines[0].projectId = 3;
+		keysAsked.clear();
+		await renderEntry(e);
+		await waitFor(() => expect(screen.getAllByRole('columnheader').length).toBe(5));
+		for (const key of [
+			'journal-entry-form-col-account',
+			'journal-entry-form-col-project',
+			'journal-entry-form-col-debit',
+			'journal-entry-form-col-credit',
+			'common-back',
+			'common-loading',
+			'journal-entries-col-date',
+			'journal-entries-col-journal',
+			'journal-entries-col-description'
+		]) {
+			expect(keysAsked.has(key), key).toBe(true);
+		}
+		// Q6 : `journal-entries-col-total` vaut « Betrag » en de-CH ; la ligne des sommes reste en dur (#2224).
+		expect(keysAsked.has('journal-entries-col-total')).toBe(false);
+		expect(screen.queryByTestId('journal-entry-fields')).toBeNull();
+	});
+});

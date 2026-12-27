@@ -393,19 +393,26 @@ async fn existing_transactions_by_ids_returns_each_transaction_with_its_amount(p
     assert!(none.is_empty(), "autre société : rien");
 }
 
-/// Story 39-13 — `existing_transaction_ids`, écrite sur
-/// `existing_transactions_by_ids` : un identifiant au débit et au crédit est
-/// rendu une fois, un identifiant absent ne l'est pas, le même identifiant sur
-/// un autre compte de la société ou dans une autre société (réelle) est exclu.
-/// Test de caractérisation (l'ancienne requête rendait le même ensemble).
+/// #1629 (reporté du test de la fonction par identifiants seuls, retirée faute
+/// d'appelant) —
+/// `existing_transactions_by_ids` ne permute pas ses deux liaisons (société,
+/// compte). C'est sa seule portée propre : l'exclusion d'un autre compte de la
+/// même société et le filtre de société sont gardés par
+/// `existing_transactions_by_ids_returns_each_transaction_with_its_amount`
+/// (`CARD-1` sur l'autre compte, `company + 1`) ; l'« autre société réelle »
+/// n'est ici qu'un décor (les identifiants de compte étant uniques, aucune
+/// assertion ne voit le retrait du filtre de société).
+///
+/// La fonction rend une ligne par transaction : le test compare l'**ensemble**
+/// des `transaction_id` rendus.
 ///
 /// Ordre de création voulu : société A (1), son autre compte (1) puis le
 /// compte visé (2), société B (2) et son compte (3). Aucune ligne ne porte
 /// donc (société = id du compte visé, compte = id de la société visée) : une
-/// délégation qui permuterait les deux arguments rendrait l'ensemble vide
-/// (assertion de montage ci-dessous).
+/// permutation des deux liaisons rendrait l'ensemble vide (assertion de montage
+/// ci-dessous ; mutation M1 de la Story 114-2).
 #[sqlx::test(migrations = "./test-schema")]
-async fn existing_transaction_ids_returns_each_id_once_within_company_and_account(pool: MySqlPool) {
+async fn existing_transactions_by_ids_binds_company_and_account_in_order(pool: MySqlPool) {
     let company = create_test_company(&pool, "Société A").await;
     let user = create_test_user(&pool, "user-a", company).await;
     let other_account = create_test_bank_account(&pool, company, "CH4431999123000889012").await;
@@ -483,32 +490,32 @@ async fn existing_transaction_ids_returns_each_id_once_within_company_and_accoun
         "montage : (compte, société) permutés ne désignent aucune ligne"
     );
 
-    let got = bank_transactions::existing_transaction_ids(&mut conn, company, account, &ids)
-        .await
-        .unwrap();
     assert_eq!(
-        got,
+        ids_rendus(&mut conn, company, account, &ids).await,
         std::collections::HashSet::from(["CARD-1".to_string()]),
-        "CARD-1 une fois ; CARD-3 (autre compte), CARD-4 (autre société), CARD-9 (absent) exclus"
+        "CARD-1 seul ; CARD-3 (autre compte), CARD-4 (autre société), CARD-9 (absent) exclus"
     );
-    let other =
-        bank_transactions::existing_transaction_ids(&mut conn, company, other_account, &ids)
-            .await
-            .unwrap();
     assert_eq!(
-        other,
+        ids_rendus(&mut conn, company, other_account, &ids).await,
         std::collections::HashSet::from(["CARD-3".to_string()])
     );
-    let foreign = bank_transactions::existing_transaction_ids(
-        &mut conn,
-        other_company,
-        foreign_account,
-        &ids,
-    )
-    .await
-    .unwrap();
     assert_eq!(
-        foreign,
+        ids_rendus(&mut conn, other_company, foreign_account, &ids).await,
         std::collections::HashSet::from(["CARD-4".to_string()])
     );
+}
+
+/// L'ensemble des `transaction_id` que rend `existing_transactions_by_ids`.
+async fn ids_rendus(
+    conn: &mut sqlx::MySqlConnection,
+    company: i64,
+    account: i64,
+    ids: &[String],
+) -> std::collections::HashSet<String> {
+    bank_transactions::existing_transactions_by_ids(conn, company, account, ids)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|t| t.transaction_id)
+        .collect()
 }
