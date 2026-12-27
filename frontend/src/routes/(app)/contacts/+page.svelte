@@ -17,7 +17,7 @@
 	import { notifyError, notifySuccess } from '$lib/shared/utils/notify';
 	import { i18nLocale, i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { Plus, Pencil, Archive, Search } from '@lucide/svelte';
-	import { onMount, untrack } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 
@@ -26,6 +26,7 @@
 		createContact,
 		getContact,
 		listContacts,
+		reactivateContact,
 		updateContact
 	} from '$lib/features/contacts/contacts.api';
 	import {
@@ -467,7 +468,8 @@
 
 	/**
 	 * Sonde IDE. Archivés COMPRIS (D-b5) — la contrainte est PLATE, un contact
-	 * archivé garde son IDE à vie et provoquerait un 409 sans coupable visible.
+	 * archivé garde son IDE et provoquerait un 409 sans coupable visible.
+	 * Rejouée après une réactivation, qui change l'état du porteur (#2304).
 	 * Vérification SUR LE CHAMP contre la valeur ENVOYÉE (D-a7 — décision du SOCLE, pas de la surface).
 	 */
 	async function runIdeProbe() {
@@ -1018,9 +1020,65 @@
 		}
 	}
 
-	// --- Conflict reload ---
+	// --- Réactivation d'un contact archivé (#2304) ---
+	/** Le contact en cours de réactivation ; tous les boutons *Réactiver* sont alors inactifs. */
+	let reactivatingId = $state<number | null>(null);
+
+	/**
+	 * Place le focus sur le premier élément trouvé, **seulement s'il est perdu** : une frappe
+	 * de l'utilisateur, revenu entre-temps dans un champ, activerait *Modifier* ou *Nouveau
+	 * contact*, qui remplacent la saisie du formulaire ouvert sans demander.
+	 */
+	async function restoreLostFocus(...selectors: string[]) {
+		await tick();
+		const current = document.activeElement;
+		if (current && current !== document.body) return;
+		for (const selector of selectors) {
+			const target = document.querySelector<HTMLElement>(selector);
+			if (target) {
+				target.focus();
+				return;
+			}
+		}
+	}
+
+	/** L'avertissement IDE d'un formulaire ouvert nomme un porteur dont l'état a pu changer. */
+	function refreshIdeWarning() {
+		if (formOpen) void runIdeProbe();
+	}
+
+	/** Sans confirmation : le geste se défait en archivant. */
+	async function reactivate(c: ContactResponse) {
+		if (reactivatingId !== null) return;
+		reactivatingId = c.id;
+		try {
+			await reactivateContact(c.id, { version: c.version });
+		} catch (err) {
+			reactivatingId = null;
+			if (isApiError(err) && err.code === 'OPTIMISTIC_LOCK_CONFLICT') {
+				conflictOpen = true;
+				return;
+			}
+			notifyError(isApiError(err) ? err.message : i18nMsg('error-unexpected', 'Erreur inattendue.'));
+			await restoreLostFocus(`[data-testid="contact-reactivate"][data-contact-id="${c.id}"]`);
+			return;
+		}
+		notifySuccess(
+			i18nMsg('contact-reactivated-success', 'Contact « { $name } » réactivé', { name: c.name })
+		);
+		refreshIdeWarning();
+		await loadContacts();
+		reactivatingId = null;
+		await restoreLostFocus(
+			`[data-testid="contact-edit"][data-contact-id="${c.id}"]`,
+			'[data-testid="contact-new"]'
+		);
+	}
+
+	// --- Conflict reload (archivage et réactivation) ---
 	async function reloadAfterConflict() {
 		conflictOpen = false;
+		refreshIdeWarning();
 		await loadContacts();
 	}
 
@@ -1139,6 +1197,7 @@
 			<input
 				type="checkbox"
 				bind:checked={includeArchived}
+				data-testid="contact-filter-archived"
 				onchange={() => (offset = 0)}
 				class="w-4 h-4"
 			/>
@@ -1208,7 +1267,8 @@
 					</tr>
 				{:else}
 					{#each contacts as c (c.id)}
-						<tr class="border-t" class:opacity-60={!c.active}>
+						<!-- #2304 : la cellule des actions n'est pas estompée, *Réactiver* paraîtrait inactif. -->
+						<tr class={c.active ? 'border-t' : 'border-t [&>td:not([data-actions])]:opacity-60'}>
 							<td class="px-3 py-2">{c.name}</td>
 							<td class="px-3 py-2">
 								{i18nMsg(
@@ -1239,13 +1299,14 @@
 							<td class="px-3 py-2 font-mono text-xs">{formatIdeNumber(c.ideNumber)}</td>
 							<td class="px-3 py-2">{c.email ?? ''}</td>
 							{#if canWrite}
-								<td class="px-3 py-2 text-right">
+								<td class="px-3 py-2 text-right" data-actions>
 									{#if c.active}
 										<Button
 											variant="ghost"
 											size="sm"
 											onclick={() => openEdit(c)}
 											data-testid="contact-edit"
+											data-contact-id={c.id}
 											aria-label={i18nMsg('contact-list-edit', 'Modifier')}
 										>
 											<Pencil class="w-4 h-4" />
@@ -1258,6 +1319,20 @@
 											aria-label={i18nMsg('contact-list-archive', 'Archiver')}
 										>
 											<Archive class="w-4 h-4" />
+										</Button>
+									{:else}
+										<Button
+											variant="ghost"
+											size="sm"
+											onclick={() => reactivate(c)}
+											disabled={reactivatingId !== null}
+											data-testid="contact-reactivate"
+											data-contact-id={c.id}
+											aria-label={i18nMsg('contact-list-reactivate-aria', 'Réactiver { $name }', {
+												name: c.name
+											})}
+										>
+											{i18nMsg('contact-list-reactivate', 'Réactiver')}
 										</Button>
 									{/if}
 								</td>
@@ -1476,7 +1551,7 @@
 									)
 								: i18nMsg(
 										'contact-duplicate-ide-archived',
-										'Ce numéro IDE est déjà porté par { $name }, qui est archivé. Un IDE reste réservé même après archivage : l’enregistrement sera refusé.',
+										'Ce numéro IDE est déjà porté par { $name }, qui est archivé : l’enregistrement sera refusé. Réactivez plutôt ce contact depuis la liste, avec « Inclure archivés ».',
 										{ name: ideHolder.name }
 									)}
 						</p>
@@ -1775,7 +1850,7 @@
 		<p class="text-sm text-muted-foreground">
 			{i18nMsg(
 				'contact-archive-confirm-body',
-				"Le contact ne sera plus visible dans la liste par défaut. Vous pourrez toujours le consulter en activant « Inclure archivés »."
+				"Le contact ne sera plus visible dans la liste par défaut. Vous pourrez toujours le consulter ou le réactiver en activant « Inclure archivés »."
 			)}
 		</p>
 		<div class="flex justify-end gap-2 pt-4">
@@ -1795,7 +1870,7 @@
 	<CompanyConflictNotice notice={editConflict?.notice ?? null} testid="contact-conflict" {field} />
 {/snippet}
 
-<!-- Version conflict dialog (archivage seulement, pattern Story 3.3) -->
+<!-- Version conflict dialog (archivage et réactivation, pattern Story 3.3) -->
 <Dialog.Root bind:open={conflictOpen}>
 	<Dialog.Content class="max-w-sm" data-testid="contact-conflict-dialog">
 		<Dialog.Header>

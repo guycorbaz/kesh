@@ -1,6 +1,6 @@
 /**
  * Story 108-2 (#2109) : au rôle Consultation, la liste des contacts ne montre ni *Nouveau contact*, ni
- * les icônes *Modifier* et *Archiver*, ni la colonne *Actions* ; une liste vide dit « Aucun élément
+ * les icônes *Modifier* et *Archiver*, ni *Réactiver*, ni la colonne *Actions* ; une liste vide dit « Aucun élément
  * trouvé. » (sans nommer un bouton absent). Admin et Comptable gardent tout.
  *
  * ⚠️ Chaque test nomme la MUTATION qu'il attrape. `authState` est modifiable par test (`vi.hoisted`).
@@ -65,22 +65,24 @@ afterEach(() => cleanup());
 
 describe('contacts — rôles (108-2, #2109)', () => {
 	for (const role of ['Admin', 'Comptable']) {
-		it(`${role} : Nouveau, Modifier et Archiver (contact actif seulement) (M5, M6, M8)`, async () => {
+		it(`${role} : Nouveau, Modifier et Archiver sur l'actif, Réactiver sur l'archivé (M5, M6, M8)`, async () => {
 			await rendre(role, [c(1, 'Actif SA'), c(2, 'Archivé SA', false)]);
 			expect(nom('Actif SA')).toBe(true);
 			expect(tid('contact-new')).not.toBeNull();
 			expect(nombre('contact-edit')).toBe(1);
 			expect(nombre('contact-archive')).toBe(1);
+			expect(nombre('contact-reactivate')).toBe(1);
 		});
 	}
 
-	it('Consultation : lignes lisibles, aucun des trois contrôles (M5, M6, M9)', async () => {
+	it('Consultation : lignes lisibles, aucun des quatre contrôles (M5, M6, M9)', async () => {
 		await rendre('Consultation', [c(1, 'Actif SA'), c(2, 'Archivé SA', false)]);
 		expect(nom('Actif SA')).toBe(true);
 		expect(nom('Archivé SA')).toBe(true);
 		expect(tid('contact-new')).toBeNull();
 		expect(nombre('contact-edit')).toBe(0);
 		expect(nombre('contact-archive')).toBe(0);
+		expect(nombre('contact-reactivate')).toBe(0);
 	});
 
 	it('colonnes : 5 au Consultation, 6 aux autres, en-têtes = cellules (M11, M13)', async () => {

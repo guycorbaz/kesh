@@ -1913,7 +1913,9 @@ const ATTENDU = {
 	// deux motifs d’un champ grisé) ; #1004, + 3 (lecture du compte enregistré en échec, son
 	// *Réessayer*, le lien gardé) ; #1006, + 1 (chargement) ; #1361, + 1 (compte relu) ; #1359, + 2 (issue inconnue).
 	// Fusion de la 119-2 dans la réunion du lot 2 de l’Epic 119 : les deux côtés gardés ; **5861**, confirmé par la garde.
-	sitesTotal: 5861,
+	// #2304 : **5842**, relevé par la garde (« expected 5842 to be 5838 ») — *Réactiver*, son nom accessible, son message et l'erreur inattendue.
+	// Release du 29.12 : Epic 119 et #2304 réunis, les deux côtés gardés ; recompté par la garde.
+	sitesTotal: 5865,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée

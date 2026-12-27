@@ -3095,11 +3095,17 @@ const SITES_NON_RESOLUS: &[SiteNonResolu] = &[
         &[],
     ),
     // Story 72-1 (#2083) : 5 → 6 — le compte d'un client, lecture par un service.
+    // Réactivation d'un contact (#2304) : 6 → 7, mutant qu'aucun outil ne sert.
     (
         "routes/contacts.rs",
-        6,
-        6,
-        &["archive_contact", "create_contact", "update_contact"],
+        7,
+        7,
+        &[
+            "archive_contact",
+            "create_contact",
+            "reactivate_contact",
+            "update_contact",
+        ],
         &[],
     ),
     // Story 36-16a (#1167) : 13 → 14 `pub async fn`, 15 → 16 `async fn` — le

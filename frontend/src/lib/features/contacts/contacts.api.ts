@@ -9,6 +9,7 @@ import type {
 	CreateContactRequest,
 	ListContactsQuery,
 	ListResponse,
+	ReactivateContactRequest,
 	UpdateContactRequest
 } from './contacts.types';
 
@@ -61,4 +62,12 @@ export async function archiveContact(
 	req: ArchiveContactRequest
 ): Promise<ContactResponse> {
 	return apiClient.put<ContactResponse>(`/api/v1/contacts/${id}/archive`, req);
+}
+
+/** Réactive un contact archivé (#2304) ; déjà actif, il est rendu tel quel. */
+export async function reactivateContact(
+	id: number,
+	req: ReactivateContactRequest
+): Promise<ContactResponse> {
+	return apiClient.put<ContactResponse>(`/api/v1/contacts/${id}/reactivate`, req);
 }

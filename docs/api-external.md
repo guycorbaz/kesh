@@ -238,7 +238,7 @@ Les principales ressources accessibles via l'API (liste non exhaustive — toute
 |-----------|------------------|--------------------------|
 | Identité de la clé | `GET /auth/me` | — |
 | Plan comptable | `GET /accounts` ¹⁴ ¹⁵, `GET /accounts/export` ¹⁶ | `POST /accounts` ¹⁴, `PUT /accounts/{id}` ³ ¹⁴, `POST /accounts/{id}/freeze` ¹⁵, … |
-| Contacts | `GET /contacts`, `GET /contacts/{id}`, `GET /contacts/{id}/account` (le compte d'un client, § « Le compte d'un client ») | `POST /contacts`, `PUT /contacts/{id}` (§ « Modifier un contact »), … |
+| Contacts | `GET /contacts`, `GET /contacts/{id}`, `GET /contacts/{id}/account` (le compte d'un client, § « Le compte d'un client ») | `POST /contacts`, `PUT /contacts/{id}` (§ « Modifier un contact »), `PUT /contacts/{id}/archive`, `PUT /contacts/{id}/reactivate` (§ « Archiver et réactiver un contact »), … |
 | Produits | `GET /products`, `GET /products/{id}` | `POST /products`, … |
 | Factures | `GET /invoices`, `GET /invoices/{id}` | `POST /invoices`, `PUT /invoices/{id}`, … ² |
 | Écritures comptables | `GET /journal-entries`, `GET /journal-entries/{id}`, `GET /journal-entries/{id}/documents` (justificatifs, *depuis la v0.20.1*) | `POST /journal-entries` (refuse une écriture identique à une écriture de la même date, § « Saisir une écriture »), `PUT /journal-entries/{id}` ⁴, `PATCH /journal-entries/{id}/line-attributes` (codes TVA, comptes analytiques et libellé sans réécrire les lignes, *depuis la v0.27.0*, § « Modifier les attributs d'une écriture »), `DELETE /journal-entries/{id}` ⁴, `POST /journal-entries/conversions` (conversion entre devises, refuse une conversion dont une écriture est identique à une écriture de la même date, § « Écritures en devise »), `POST /journal-entries/vat-assistant` (propose les lignes codées d'un achat ou d'une vente sans rien écrire, § « Assistant de TVA », *depuis la v0.27.0*), … |
@@ -909,10 +909,18 @@ curl -H "Authorization: Bearer kesh_pat_VOTRE_CLE" -OJ \
 >
 > **Le `PUT` est un remplacement complet : un champ omis vaut `false` ou s'efface, `isClient` et `isSupplier` compris.** Une intégration renvoie donc toujours les deux rôles : un `isSupplier` omis retire le rôle de fournisseur, sans refus (`200`) ; un `isClient` omis retire le rôle de client, sauf pour un client qui a des factures émises, refusé en `409 CONTACT_CLIENT_HAS_INVOICES` (une intégration qui omettait `isClient` recevait autrefois `200` et retirait le rôle).
 
-- **`clientInvoiceCount`** : les réponses de `GET /contacts` (une requête groupée pour la page), `GET /contacts/{id}`, `POST /contacts`, `PUT /contacts/{id}` et `PUT /contacts/{id}/archive` portent le nombre de factures émises du contact. Il est absent des candidats de `…/supplier-candidates`.
+- **`clientInvoiceCount`** : les réponses de `GET /contacts` (une requête groupée pour la page), `GET /contacts/{id}`, `POST /contacts`, `PUT /contacts/{id}`, `PUT /contacts/{id}/archive` et `PUT /contacts/{id}/reactivate` portent le nombre de factures émises du contact. Il est absent des candidats de `…/supplier-candidates`.
 - **Noms** (`POST` et `PUT /contacts`, `POST /contacts/{id}/persons`, `PUT /contact-persons/{id}`) : un prénom, un nom ou une raison sociale fait seulement de caractères cachés est refusé en `400 VALIDATION_ERROR`, et les accents décomposés d'un nom ou d'une adresse sont enregistrés et rendus composés (NFC), donc différents des octets envoyés.
 - **Erreurs** : `409 CONTACT_CLIENT_HAS_INVOICES` comme ci-dessus ; version périmée → `409 OPTIMISTIC_LOCK_CONFLICT` (rendu **avant** le refus) ; contact archivé → `409 ILLEGAL_STATE_TRANSITION`. Une clé `read` reçoit `403`, comme avant.
 - Les règles sont celles du manuel d'utilisation, § « Un client qui a des factures émises le reste ».
+
+### Archiver et réactiver un contact — `PUT /api/v1/contacts/{id}/archive` et `…/reactivate`
+
+Corps `{ "version": n }` ; réponse : le contact. `reactivate` remet en service un contact archivé, tel qu'il était. Un contact déjà actif est rendu tel quel (`200`).
+
+- **Refus de `archive`** : `409 ILLEGAL_STATE_TRANSITION` (contact déjà archivé, rendu avant le contrôle de la version) ; `409 OPTIMISTIC_LOCK_CONFLICT` (version périmée) ; `404`.
+- **Refus de `reactivate`** : `409 OPTIMISTIC_LOCK_CONFLICT` (version périmée) ; `409 CLIENT_NUMBER_ALREADY_EXISTS` quand un contact actif porte son numéro de client, avec `details: { contactId, contactName, clientNumber }` de ce contact (sans `details` si le numéro est pris au même instant) ; `404` ; `400 DATA_LENGTH_OR_RANGE` (numéro de client de plus de 50 caractères une fois normalisé, sur une fiche ancienne).
+- **Droits** : Comptable ou Administrateur ; une clé `read` reçoit `403`.
 
 ### Le compte d'un client — `GET /api/v1/contacts/{id}/account`
 
