@@ -555,6 +555,65 @@ describe('page des rapports — demandes périmées et vue affichée (Story 46-2
 		});
 	});
 
+	// Story 119-5 (#1719) — le grand livre et les rapports par compte analytique se rechargent grisés : leur
+	// `finally` éteint `refreshing`. Mutation : sans `refreshing = false`, le bilan désaccordé n'est pas redemandé.
+	it.each([
+		{
+			nom: 'du grand livre',
+			ouvrir: async (r: Ecran) => {
+				await fireEvent.click(r.getByRole('tab', { name: 'Grand livre' }));
+				await fireEvent.input(r.getByTestId('ledger-from'), { target: { value: '2026-01-01' } });
+				await fireEvent.input(r.getByTestId('ledger-to'), { target: { value: '2026-12-31' } });
+			},
+			bouton: 'ledger-generate',
+			mock: getGeneralLedgerMock,
+			rapport: { period: { from: '2026-01-01', to: '2026-12-31' }, sections: [] },
+		},
+		{
+			nom: 'd’un rapport par compte analytique',
+			ouvrir: async (r: Ecran) => {
+				await fireEvent.click(r.getByRole('tab', { name: 'Dépenses par compte analytique' }));
+				await fireEvent.change(r.getByTestId('project-report-project'), { target: { value: '5' } });
+			},
+			bouton: 'project-report-generate',
+			mock: getProjectExpensesMock,
+			rapport: {
+				reportType: 'project-expenses',
+				project: { id: 5, code: 'P5', name: 'Projet' },
+				mode: 'fiscal_year',
+				periodLabel: '2026',
+				sections: [],
+				grandTotal: '0',
+			},
+		},
+	])('retour sur le bilan désaccordé pendant le rechargement grisé $nom : redemandé à sa fin', async ({ ouvrir, bouton, mock, rapport }) => {
+		listProjectsMock.mockResolvedValue([{ id: 5, code: 'P5', name: 'Projet', parentId: null }]);
+		getBalanceSheetMock.mockImplementation(async (_q, p?: GroupingParams) => bilan(p, p?.detailLevel !== 1));
+		const r = render(Page, { data });
+		await generer(r);
+		await r.findByTestId('grouped-group-10');
+		// la vue du bilan change, sa redemande échoue : l'écran et les contrôles diffèrent
+		getBalanceSheetMock.mockImplementationOnce(async () => {
+			throw new Error('réseau');
+		});
+		await fireEvent.change(r.getByTestId('grouping-level'), { target: { value: '1' } });
+		await r.findByRole('alert');
+		await ouvrir(r);
+		mock.mockImplementationOnce(async () => rapport as never);
+		await fireEvent.click(r.getByTestId(bouton));
+		await r.findByTestId('report-content');
+		let finir!: () => void;
+		mock.mockImplementationOnce(() => new Promise((res) => (finir = () => res(rapport as never))));
+		await fireEvent.click(r.getByTestId(bouton));
+		await waitFor(() => expect(r.getByTestId('report-content').className).toContain('opacity-60'));
+		await fireEvent.click(r.getByRole('tab', { name: 'Bilan' }));
+		await pause();
+		expect(getBalanceSheetMock).toHaveBeenCalledTimes(2);
+		finir();
+		await waitFor(() => expect(getBalanceSheetMock).toHaveBeenCalledTimes(3));
+		expect(getBalanceSheetMock.mock.calls[2][1]).toMatchObject({ detailLevel: 1 });
+	});
+
 	it('redemande en erreur : pas de redemande en boucle (revue P2 M1)', async () => {
 		const r = render(Page, { data });
 		await generer(r);
