@@ -1,58 +1,146 @@
 %%─────────────────────────────────────────────────────────────────────────────
 \section{L'agent IA et le serveur MCP}\label{sec:agent-mcp}
+\keshdebuttroisparties
 
-Depuis la 0.16.0, un \textbf{agent IA} --- un assistant comme Claude Code, auquel on pose des
-questions en langage courant --- peut lire vos livres par le \textbf{serveur MCP} de Kesh.
-\emph{MCP} (\emph{Model Context Protocol}) est la langue commune par laquelle l'agent demande à
-Kesh ce qu'il sait faire, puis lui demande une donnée~: le bilan d'un exercice, les écritures
-d'une période, une facture. Le serveur est \textbf{désactivé par défaut}~; c'est un
-Administrateur qui l'active et qui remet à l'agent une \textbf{clé} dédiée (manuel
-d'administration, § \emph{Le serveur MCP}).
+%%── 1 ──
+\subsection{Ce que l'agent peut lire}\label{sec:agent-lire}
 
-\paragraph{Ce que l'agent peut lire.} Ce que les \textbf{portées} de sa clé lui ouvrent~: les
-livres (\texttt{books:read}), les factures (\texttt{invoices:read}), le carnet d'adresses
-(\texttt{contacts:read}), la liste des pièces importées (\texttt{documents:read}). La liste
-exacte des outils de chaque portée est au manuel d'administration, § \emph{Les outils du
-serveur MCP et leurs portées}. \textbf{L'agent ne modifie pas les livres}~: aucun outil n'y
-écrit. Une clé qui porte \texttt{prompts:write} peut seulement \textbf{proposer} un prompt, qui
-n'est jamais servi avant qu'un Administrateur l'ait approuvé, et qu'il peut aussi refuser.
+\keshconcept
 
-\paragraph{Ce qu'on vous montre avant l'envoi.} Sous une clé à validation \textbf{requise} (le
-défaut), Kesh ne rend pas tout de suite à l'agent ce qu'il demande~: il lui répond
-«~envoi n°~N en attente~», et un Administrateur voit, à l'écran \emph{Envois du serveur MCP},
-le \textbf{texte exact} qui partira. Il l'envoie tel quel, le modifie avant de l'envoyer, ou le
-refuse~; quand l'agent relit l'envoi, Kesh lui rend ce qui a été validé, et seulement
-cela \emph{(que ce texte atteigne l'agent est à confirmer avec Claude Code sur la 0.17.0~; en
-0.16.0, il ne l'atteignait pas, issue \#811)}. Sous une clé
-\textbf{dispensée}, les données partent \textbf{sans être montrées}~; chaque appel reste
-journalisé.
+Un \textbf{agent IA} est un assistant à qui vous posez des questions en langage courant. Relié à Kesh, il lit vos livres pour vous répondre~: le bilan d'un exercice, les écritures d'une période, une facture. Il passe par le \textbf{serveur MCP} de Kesh. MCP (\emph{Model Context Protocol}) est la langue commune entre un agent et un logiciel.
 
-\paragraph{Invoquer un prompt.} Un \emph{prompt} est une consigne toute faite, tenue dans Kesh,
-que vous choisissez de donner à l'agent --- par exemple \texttt{kesh-assistant}, qui lui
-rappelle de lire en demandant en cas de doute. Dans Claude Code, le menu le montre sous la
-forme \texttt{<serveur>:kesh-assistant} (par exemple \texttt{kesh:kesh-assistant}), où
-\texttt{<serveur>} est le nom donné au serveur dans Claude Code~; le choisir envoie la commande
-\begin{center}
-\texttt{/mcp\_\_<serveur>\_\_kesh-assistant}
-\end{center}
-\noindent\emph{(observé avec Claude Code 2.1.312)}. Kesh ne l'impose jamais à l'agent.
+\keshmiseenoeuvre
 
-\paragraph{Reconnaître l'activité de l'agent.} Au journal d'audit (\S\ref{sec:tracabilite}),
-chaque appel d'un \textbf{outil} par l'agent paraît comme «~Outil du serveur MCP appelé~»,
-\textbf{au nom de l'Administrateur qui a créé la clé}, avec le numéro de la clé au détail, et
-chaque prompt servi comme «~Prompt du serveur MCP servi~»~; la liste des outils et celle des
-prompts, que l'agent demande aussi, n'y laissent aucune trace~; chaque décision sur
-un envoi, comme «~Envoi du serveur MCP validé~» ou «~refusé~». Une
-consultation de rapport par l'agent paraît comme «~Rapport généré~», et, à partir de la 0.17.5,
-son détail dit le canal et le numéro de la clé (\texttt{channel}, \texttt{mcp\_key\_id})~; pour
-une ligne plus ancienne, seule la ligne «~Outil du serveur MCP appelé~» de même heure permet de
-les rapprocher.
+\begin{keshetapes}
+    \item Demandez à un administrateur d'activer le serveur dans \emph{Administration} → \emph{Serveur MCP}.
+    \item Demandez-lui une clé pour votre agent, avec les seules portées utiles.
+    \item Donnez l'adresse du serveur et la clé à votre agent.
+    \item Posez votre question à l'agent.
+\end{keshetapes}
 
-\paragraph{Ce que Kesh garantit, et ce qu'il ne garantit pas.} Sous une clé requise, ce qui
-part est exactement ce qu'un Administrateur a vu et accepté. Kesh ne garantit pas que l'agent
-comprenne juste, ni qu'il ne suive pas une consigne cachée dans un libellé saisi par un tiers~:
-Kesh la lui signale comme une donnée, il ne peut pas l'en empêcher. Ce qui part vers l'agent
-part, le plus souvent, chez le fournisseur de son modèle, hors de Kesh. Une clé d'API donnée au
-même agent lit sans aucune validation. Le détail est au manuel d'administration, § \emph{Comment
-fonctionne le serveur MCP}.
+Le manuel d'administration décrit ces réglages, au chapitre \emph{Le serveur MCP}.
+
+\keshregles
+
+\begin{itemize}
+    \item Le serveur est désactivé par défaut. Seul l'\emph{Administrateur} l'active et crée ses clés. % R001
+    \item Une clé du serveur MCP n'est pas une clé API (\S\ref{sec:cles-api}). L'une ne remplace pas l'autre. % R002
+    \item L'agent ne modifie pas vos livres~: aucun de ses outils n'y écrit. % R003
+    \item L'agent ne voit que ce qu'ouvrent les \textbf{portées} de sa clé. % R004
+\end{itemize}
+
+\noindent\begin{tabularx}{\linewidth}{lX}
+    \toprule
+    \keshtableheader{Portée} & \leavevmode\keshtableheader{Ce que l'agent lit ou fait} \\
+    \midrule
+    \texttt{books:read} & les exercices, le plan comptable, les écritures, le grand livre, la balance, le bilan, le compte de résultat et les postes ouverts \\ % R005
+    \texttt{invoices:read} & les factures des clients et des fournisseurs, l'échéancier et la balance âgée, avec le nom des tiers \\ % R006
+    \texttt{contacts:read} & le carnet d'adresses. Dans les factures, l'IBAN du créancier et l'adresse e-mail d'envoi sont masqués sans cette portée \\ % R007
+    \texttt{documents:read} & la liste des pièces importées, sans leur contenu \\ % R008
+    \texttt{prompts:write} & proposer une consigne à l'administrateur (\S\ref{sec:agent-prompts}) \\ % R009
+    \bottomrule
+\end{tabularx}
+
+%%── 2 ──
+\subsection{Valider ce qui part vers l'agent}\label{sec:agent-envois}
+
+\keshconcept
+
+Chaque clé a une validation, \textbf{requise} ou \textbf{dispensée}. Avec une clé \textbf{requise}, rien de vos livres ne part sans l'accord d'un administrateur. Kesh répond d'abord à l'agent que l'envoi est en attente, avec son numéro. Avec une clé \textbf{dispensée}, les données partent sans être montrées.
+
+\keshmiseenoeuvre
+
+L'administrateur décide de l'envoi~:
+
+\begin{keshetapes}
+    \item Ouvrez \emph{Administration} → \emph{Envois du serveur MCP}.
+    \item Cliquez sur \emph{Voir} sur la ligne de l'envoi.
+    \item Lisez \emph{Ce qui sera envoyé à l'agent}.
+    \item Cliquez sur \emph{Envoyer tel quel}, sur \emph{Modifier} ou sur \emph{Refuser}.
+    \item Après \emph{Modifier}, corrigez le texte, puis cliquez sur \emph{Envoyer la version modifiée}.
+    \item Dites à l'agent que l'envoi est validé~: il le relit par son numéro.
+\end{keshetapes}
+
+\keshregles
+
+\begin{itemize}
+    \item La validation est \emph{Requise} par défaut. % R010
+    \item Seul l'\emph{Administrateur} valide, modifie ou refuse un envoi. Aucune clé ne le fait~: l'agent ne valide pas son propre envoi. % R011
+    \item L'agent reçoit exactement le texte validé, modifié ou non. Kesh lui dit si vous l'avez modifié. % R012
+    \item Un envoi vaut 24~heures à partir de la demande. Ensuite, il ne se valide plus et l'agent ne le relit plus. % R013
+    \item Un refus efface le contenu de l'envoi et ne s'annule pas. % R014
+    \item Une réponse sans données part sans validation~: une erreur, un objet introuvable, un résultat trop volumineux. % R015
+    \item Avec une clé \emph{Dispensée}, chaque appel reste inscrit au journal d'audit (\S\ref{sec:agent-activite}). % R016
+\end{itemize}
+
+%%── 3 ──
+\subsection{Donner une consigne toute faite à l'agent}\label{sec:agent-prompts}
+
+\keshconcept
+
+Un \textbf{prompt} est une consigne toute faite, gardée dans Kesh. Vous choisissez de la donner à l'agent, et Kesh ne l'impose jamais. Kesh en fournit deux. Le prompt \texttt{kesh-assistant} aide l'agent à lire votre comptabilité~: il lui dit de demander en cas de doute. Le prompt \texttt{kesh-developpement} sert à ceux qui développent Kesh.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Dans le programme de votre agent, ouvrez le menu des prompts ou des commandes.
+    \item Choisissez \texttt{kesh-assistant}.
+    \item Posez votre question.
+\end{keshetapes}
+
+\keshregles
+
+\begin{itemize}
+    \item La forme du menu dépend du programme de l'agent. Le nom que vous avez donné au serveur précède souvent celui du prompt. % R017
+    \item Kesh ne donne les prompts qu'à une clé qui porte \texttt{books:read}. % R018
+    \item Un prompt n'ouvre aucun droit de plus à l'agent. % R019
+    \item Une clé qui porte \texttt{prompts:write} \textbf{propose} un prompt. Kesh ne le sert jamais avant l'accord d'un \emph{Administrateur}, qui peut aussi le refuser. % R020
+    \item L'administrateur écrit, approuve et retire les prompts dans \emph{Administration} → \emph{Prompts du serveur MCP}. % R021
+\end{itemize}
+
+%%── 4 ──
+\subsection{Reconnaître l'activité de l'agent}\label{sec:agent-activite}
+
+\keshconcept
+
+Le journal d'audit garde ce que l'agent demande et ce que l'administrateur décide.
+
+\keshmiseenoeuvre
+
+Ouvrez \emph{Administration} → \emph{Journal d'audit}, puis suivez la \S\ref{sec:tracabilite-auteur}, qui décrit ces entrées.
+
+\keshregles
+
+\begin{itemize}
+    \item Chaque appel d'un outil s'inscrit au nom de l'administrateur qui a créé la clé. % R022
+    \item Un prompt demandé s'inscrit aussi, même si Kesh ne l'a pas servi~: le détail le dit. % R023
+    \item La liste des outils et celle des prompts, que l'agent demande aussi, ne laissent aucune trace. % R024
+    \item Si Kesh ne peut pas inscrire l'appel, rien ne part vers l'agent. % R025
+    \item Un ancien «~Rapport généré~» peut ne pas nommer le serveur MCP. Cherchez alors «~Outil du serveur MCP appelé~» à la même heure. % R026
+\end{itemize}
+
+%%── 5 ──
+\subsection{Ce que Kesh ne garantit pas}\label{sec:agent-garanties}
+
+\keshconcept
+
+Avec une clé \emph{Requise}, les données qui partent sont celles qu'un administrateur a vues et acceptées. Kesh ne maîtrise pas ce que l'agent en fait ensuite.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Gardez la validation \emph{Requise} tant que vous ne connaissez pas bien votre agent.
+    \item Contrôlez dans Kesh un chiffre que l'agent vous donne, avant de vous en servir.
+\end{keshetapes}
+
+\keshregles
+
+\begin{itemize}
+    \item L'agent peut mal comprendre une donnée. % R027
+    \item Un libellé écrit par un tiers peut cacher une consigne. Kesh signale ce texte à l'agent comme une donnée, sans pouvoir l'empêcher de la suivre. % R028
+    \item Ce qui part vers l'agent va le plus souvent chez le fournisseur de son modèle, hors de Kesh. % R029
+    \item Une clé API donnée au même agent lit vos livres sans aucune validation. % R030
+\end{itemize}
+
+\keshfintroisparties
 
