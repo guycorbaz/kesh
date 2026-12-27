@@ -515,6 +515,23 @@ describe('fiche facture — un règlement saisi pendant une relecture (118-7, re
 		expect(tid('settle-unpaid-fees')?.textContent).toContain('20.00');
 	});
 
+	it('la page passée à une autre facture pendant l’envoi : ses montants ne passent pas à la première (M27)', async () => {
+		await reponsePerdue();
+		const rendre = retenir();
+		await fireEvent.click(bouton('send-email-outcome-unknown-reread')!);
+		await ouvrir();
+		let accepter!: (f: InvoiceResponse) => void;
+		api.sendInvoiceEmail.mockReturnValueOnce(new Promise((r) => (accepter = r)));
+		await envoyer();
+		rendre({ ...facture(null), id: 6, amountSettled: '70.00', amountDue: '30.00' });
+		await settle();
+		expect(document.body.textContent).toContain('70.00');
+		retenir();
+		accepter(reponseEnvoi());
+		await fermee();
+		expect(document.body.textContent).not.toContain('70.00');
+	});
+
 	it('la page passée à une autre facture : la saisie de la première ne lui reste pas (M24)', async () => {
 		await reponsePerdue();
 		const rendre = retenir();

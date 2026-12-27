@@ -972,11 +972,12 @@
 			// facture (l'utilisateur reste sur sa fiche) et montrés dans son bandeau.
 			retenir(clePiece('invoice', invoice.id), res.warnings);
 			warnings = prendre(clePiece('invoice', invoice.id));
+			// Fermer et annoncer avant de relire, comme un règlement : il ne reste rien à solder.
+			writeOffOpen = false;
+			notifySuccess(i18nMsg('invoices-write-off-success', 'Reste soldé — facture payée'));
 			// Story 67-1b (D35, D34) : la réponse n'a pas `unpaidReminderFees` — relire.
 			await rereadAfterGesture();
 			await loadSettlements();
-			notifySuccess(i18nMsg('invoices-write-off-success', 'Reste soldé — facture payée'));
-			writeOffOpen = false;
 		} catch (err) {
 			if (!isApiError(err)) {
 				writeOffError = i18nMsg('common-error', 'Erreur inattendue');
@@ -1046,17 +1047,20 @@
 			// Story 34-5 (#951) : la version que l'écran tient — celle du dernier geste
 			// réussi, que `invoice = res.invoice` reprend à chaque réponse.
 			const res = await settleInvoice(invoice.id, { ...payload, version: invoice.version });
+			// Fermer et annoncer avant de relire (Story 118-7, revue P3) : la saisie, comparée au
+			// reste dû que ce règlement vient de réduire, passerait pour un trop-perçu. Une fenêtre
+			// rouverte pendant la relecture ne se confirme qu'à sa fin (`markSubmitting`).
+			markOpen = false;
 			invoice = res.invoice;
-			// Story 67-1b (D35, D34) : la réponse n'a pas `unpaidReminderFees` — relire.
-			await rereadAfterGesture();
-			await loadSettlements();
+			settleOutcome = 'known';
 			notifySuccess(
 				res.fullySettled
 					? i18nMsg('invoice-settle-success-full', 'Règlement enregistré — facture soldée')
 					: i18nMsg('invoice-settle-success-partial', 'Règlement partiel enregistré'),
 			);
-			markOpen = false;
-			settleOutcome = 'known';
+			// Story 67-1b (D35, D34) : la réponse n'a pas `unpaidReminderFees` — relire.
+			await rereadAfterGesture();
+			await loadSettlements();
 		} catch (err) {
 			if (isSettlementOutcomeUnknown(err)) {
 				markOpen = false;
@@ -1271,7 +1275,10 @@
 			// Cette réponse ne calcule ni le réglé, ni le reste dû, ni les frais de rappel (`null`), et
 			// l'envoi n'y change rien : garder ceux de la fiche, sans quoi une facture réglée en partie
 			// passerait pour impayée, et un règlement s'ouvrirait sans montant, jusqu'à la relecture.
-			if (sent) {
+			// Ceux d'une autre facture, où l'historique du navigateur a pu mener, ne valent pas.
+			if (sent && sent.id !== invoice.id) {
+				invoice = sent;
+			} else if (sent) {
 				const { amountSettled, amountDue, unpaidReminderFees } = invoice;
 				invoice = { ...sent, amountSettled, amountDue, unpaidReminderFees };
 			}
