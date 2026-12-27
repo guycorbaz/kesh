@@ -64,8 +64,8 @@ use kesh_qrbill::empreinte::{
     sources_sha256,
 };
 use kesh_qrbill::fixtures::{
-    LIBELLES_ANGLAIS, classer_les_ecarts, montants_comparables, piece_de_test, taux_normalises,
-    textes_empiles,
+    LIBELLES_ANGLAIS, classer_les_ecarts, libelles_des_references, montants_comparables,
+    piece_de_test, taux_normalises, textes_empiles,
 };
 use kesh_qrbill::{
     Address, AddressType, Currency, InvoiceLinePdf, InvoicePdfData, LinePdfKind, QrBillData,
@@ -248,7 +248,7 @@ fn i18n_avoir() -> QrBillI18n {
 
 /// Les neuf scénarios de l'AC1, rendus : `(nom, octets du PDF)`.
 fn scenarios() -> Vec<(&'static str, Vec<u8>)> {
-    let i18n = QrBillI18n::default();
+    let i18n = libelles_des_references();
     let rendre = |(data, invoice): (QrBillData, InvoicePdfData)| {
         generate_qr_bill_pdf_with_date(&data, &invoice, &i18n, date_figee()).expect("rendu")
     };

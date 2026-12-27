@@ -1,6 +1,6 @@
 # Story 118-6 : documentation, CI et solde de l'epic (deux lots)
 
-Status: ready-for-dev
+Status: in-progress (lot A livré, lot B en attente de la TVA)
 
 *Epic 118, story 118-6, la dernière ; v0.31.0. **Ni migration, ni changement de l'API, ni règle métier.** Fiche rédigée le 2026-12-26 (Opus 5.6), sur le code de `main` à `d739ad788`. Chaque issue a été relue au code. Rien n'a été compilé ni rejoué ; seule la mesure de l'annexe a lu les PDF publiés.*
 
@@ -131,13 +131,13 @@ Les 118-7 et 118-8 ne sont pas closes : leurs revues peuvent en ajouter.
 
 ## Tâches
 
-**Lot A** (branche `story/118-6a-documentation-et-ci`)
+**Lot A** (branche `story/118-6a-documentation-ci`)
 
-- [ ] **T0** — Relire chaque prémisse à la tête de l'epic.
-- [ ] **T1** — #2234, #2064 (code, manuel).
-- [ ] **T2** — #2221 : factices corrigés, tests rouges, filtre, textes de D2.
-- [ ] **T4** — #1943 : gardes, `docs/manual/README.md`. PDF anglais et point 4-bis : à la release, par l'orchestrateur.
-- [ ] **T5** — #1822, #1447.
+- [x] **T0** — Relire chaque prémisse à la tête de l'epic.
+- [x] **T1** — #2234, #2064 (code, manuel).
+- [x] **T2** — #2221 : factices corrigés, tests rouges, filtre, textes de D2.
+- [x] **T4** — #1943 : gardes, `docs/manual/README.md`. PDF anglais et point 4-bis : à la release, par l'orchestrateur.
+- [x] **T5** — #1822, #1447.
 - [ ] **T6** — Gate complet ; E2E complet au dernier commit de code.
 
 **Lot B** (branche `story/118-6b-trace-et-solde` ; départ : § *Deux lots*)

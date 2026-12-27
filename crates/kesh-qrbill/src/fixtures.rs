@@ -336,6 +336,21 @@ impl BlocLu {
     }
 }
 
+/// La mention des frais de rappel que portent les références gelées : celle du repli anglais
+/// avant #1822.
+const NOTE_DES_FRAIS_GELEE: &str = "Reminder fees are not included in the payment slip.";
+
+/// Les libellés du repli, avec la mention des frais des références gelées : un rappel s'y
+/// compare ainsi sans nouvelle capture (#1822).
+pub fn libelles_des_references() -> crate::types::QrBillI18n {
+    let mut i18n = crate::types::QrBillI18n::default();
+    i18n.entries.insert(
+        "invoice-pdf-reminder-fees-note",
+        NOTE_DES_FRAIS_GELEE.into(),
+    );
+    i18n
+}
+
 /// Lit le bloc de fin d'une page (libellés anglais de `QrBillI18n::default()`).
 fn lire_le_bloc(page: &[TexteRendu], plancher: f32) -> BlocLu {
     let i18n = crate::types::QrBillI18n::default();
@@ -381,7 +396,12 @@ fn lire_le_bloc(page: &[TexteRendu], plancher: f32) -> BlocLu {
         i18n.get("invoice-pdf-amount-due"),
         i18n.get("invoice-pdf-reminder-fees"),
     ];
-    let note_des_frais = i18n.get("invoice-pdf-reminder-fees-note");
+    // La mention du repli, ou celle des références gelées, coupée ou non.
+    let est_note_des_frais = |t: &str| {
+        let t = t.trim_end_matches('…');
+        i18n.get("invoice-pdf-reminder-fees-note").starts_with(t)
+            || NOTE_DES_FRAIS_GELEE.starts_with(t)
+    };
     let mentions: Vec<&str> = crate::types::MentionTva::ALL
         .iter()
         .map(|m| i18n.get(m.cle()))
@@ -404,7 +424,7 @@ fn lire_le_bloc(page: &[TexteRendu], plancher: f32) -> BlocLu {
                     .find(|(x, ty, t)| {
                         proche(*x, 20.0)
                             && proche(*ty, y)
-                            && !note_des_frais.starts_with(t.trim_end_matches('…'))
+                            && !est_note_des_frais(t)
                             && !mentions.contains(&t.as_str())
                     })
                     .cloned()
@@ -425,7 +445,7 @@ fn lire_le_bloc(page: &[TexteRendu], plancher: f32) -> BlocLu {
         if mentions.contains(&t.2.as_str()) && proche(t.0, 20.0) {
             bloc.mentions.push(t.clone());
         } else if (proche(t.0, 130.0) && textes_du_rappel.contains(&t.2.as_str()))
-            || (proche(t.0, 20.0) && note_des_frais.starts_with(t.2.trim_end_matches('…')))
+            || (proche(t.0, 20.0) && est_note_des_frais(&t.2))
         {
             let m = if proche(t.0, 130.0) {
                 montant_a(t.1)

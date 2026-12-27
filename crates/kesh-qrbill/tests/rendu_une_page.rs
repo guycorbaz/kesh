@@ -38,7 +38,7 @@ use chrono::NaiveDate;
 use kesh_qrbill::empreinte::{
     ModeReferences, ecrire_ou_comparer, empreinte, mode_references, textes_par_page,
 };
-use kesh_qrbill::fixtures::{classer_les_ecarts, pied_du_recapitulatif};
+use kesh_qrbill::fixtures::{classer_les_ecarts, libelles_des_references, pied_du_recapitulatif};
 use kesh_qrbill::{
     Address, AddressType, Currency, InvoiceLinePdf, InvoicePdfData, LinePdfKind, QrBillData,
     QrBillI18n, Reference, ReminderPdf, generate_credit_note_pdf_with_date,
@@ -242,7 +242,7 @@ impl Piece {
     fn rendre(&self) -> Result<Vec<u8>, kesh_qrbill::QrBillError> {
         match self {
             Piece::Facture(data, inv) => {
-                generate_qr_bill_pdf_with_date(data, inv, &QrBillI18n::default(), date_figee())
+                generate_qr_bill_pdf_with_date(data, inv, &libelles_des_references(), date_figee())
             }
             Piece::Avoir(inv) => {
                 generate_credit_note_pdf_with_date(inv, &i18n_avoir(), date_figee())
