@@ -580,6 +580,52 @@ describe('clôture et réouverture — BANK_ACCOUNT_CLOSED ne relit rien (Story 
 	});
 });
 
+// Story 119-2 (#2183) — le solde d'ouverture d'un compte clos ou archivé ailleurs rejouait le même
+// refus à chaque essai : il relit et ferme l'action, comme l'archivage.
+describe('solde d’ouverture — compte clos ou archivé ailleurs (Story 119-2, #2183)', () => {
+	async function saisirLeSolde(r: Rendered) {
+		await fireEvent.click(await r.findByTestId('opening-balance-button-5'));
+		await fill(await r.findByTestId('row-opening-amount'), '100');
+		await fireEvent.click(r.getByTestId('opening-confirm-button'));
+		await waitFor(() => expect(enterOpeningBalanceMock).toHaveBeenCalledTimes(1));
+	}
+
+	it.each([
+		['409 BANK_ACCOUNT_CLOSED', closed409],
+		['404 BANK_IMPORT_BANK_ACCOUNT_NOT_FOUND', notFound404],
+	])('%s : une relecture, le dialogue se referme sur « n’est plus affiché »', async (_nom, refus) => {
+		const r = render(Page);
+		await r.findByTestId('opening-balance-button-5');
+		const avant = listCalls();
+		listBankAccountsMock.mockResolvedValue([AUTRE_COMPTE]);
+		enterOpeningBalanceMock.mockRejectedValueOnce(refus());
+		await saisirLeSolde(r);
+
+		expect(await r.findByTestId('bank-accounts-stale-notice')).toBeTruthy();
+		await envoiTermine(r);
+		expect(r.queryByTestId('opening-balance-dialog')).toBeNull();
+		expect(listCalls()).toBe(avant + 1);
+	});
+
+	it('OPENING_COMPLEMENT_ACCOUNT_MOVED : dialogue et message gardés, aucune relecture', async () => {
+		const r = render(Page);
+		await r.findByTestId('opening-balance-button-5');
+		const avant = listCalls();
+		enterOpeningBalanceMock.mockRejectedValueOnce({
+			code: 'OPENING_COMPLEMENT_ACCOUNT_MOVED',
+			message: 'Ce compte porte déjà une écriture',
+			status: 409,
+		});
+		await saisirLeSolde(r);
+
+		expect((await r.findByTestId('opening-error')).textContent).toContain('déjà une écriture');
+		await envoiTermine(r);
+		expect(r.getByTestId('opening-balance-dialog')).toBeTruthy();
+		expect(listCalls()).toBe(avant);
+		expect(r.queryByTestId('bank-accounts-stale-notice')).toBeNull();
+	});
+});
+
 // Story 96-4 (#1856) — pendant un envoi (`submitting`), les deux bascules sont inactives : aucune
 // autre lecture ne peut supplanter la relecture d'un conflit de version, ni celles de l'archivage,
 // de la clôture, de la réouverture, de la création et du solde d'ouverture.

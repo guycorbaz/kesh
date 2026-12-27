@@ -661,7 +661,10 @@
 			closeForm();
 			await reload();
 		} catch (err) {
+			// Story 119-2 (#2183) — compte clos ou archivé ailleurs : chaque essai rejouait le
+			// même refus. La liste est relue, et le dialogue se ferme sur « n'est plus affiché ».
 			openingError = errorMessageOf(err);
+			await refreshAfterVersionConflict(err, true);
 		} finally {
 			submitting = false;
 		}
@@ -1276,12 +1279,12 @@
 	 * Story 73-1a (#984, D2) — **deux codes** déclenchent la relecture, jamais un statut :
 	 * `OPTIMISTIC_LOCK_CONFLICT` et `BANK_IMPORT_BANK_ACCOUNT_NOT_FOUND` (le `404` d'un compte
 	 * déjà archivé : réponse perdue, ou geste d'un autre). Story 108-5 (#1820, D1) — un
-	 * troisième, `BANK_ACCOUNT_CLOSED`, **seulement avec `closeIfStale`** : à l'archivage et à la
-	 * modification, le serveur le rend avant la comparaison de version, donc un compte clos
+	 * troisième, `BANK_ACCOUNT_CLOSED`, **seulement avec `closeIfStale`** : à l'archivage, à la
+	 * modification et au solde d'ouverture (Story 119-2, #2183), le serveur le rend avant la comparaison de version, donc un compte clos
 	 * ailleurs rejouait le même refus à chaque essai ; à la clôture, ce code ne se produit que
 	 * sur une version fraîche, la ligne affichée est déjà exacte, et la réouverture ne le rend
-	 * jamais (`NotClosed` donne `BANK_ACCOUNT_NOT_CLOSED`). Avec `closeIfStale` (archivage et
-	 * modification), un compte relu présent mais archivé ou clos referme aussi l'action sur
+	 * jamais (`NotClosed` donne `BANK_ACCOUNT_NOT_CLOSED`). Avec `closeIfStale` (archivage,
+	 * modification, solde d'ouverture), un compte relu présent mais archivé ou clos referme aussi l'action sur
 	 * l'avis « n'est plus affiché » (`isGoneOrStale`, prédicat partagé avec D1) ; un compte relu
 	 * ouvert laisse le dialogue ou le formulaire ouvert avec le message du serveur. La clôture et
 	 * la réouverture ne le demandent pas : le compte qu'elles visent est légitimement clos ou
