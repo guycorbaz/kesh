@@ -1886,7 +1886,7 @@ async fn validation_melant_succes_et_refus(pool: MySqlPool) {
     for (facture, code) in [
         (f[0], "FISCAL_YEAR_INVALID"),
         (f[1], "PERIOD_LOCKED"),
-        (f[2], "VALIDATION_ERROR"),
+        (f[2], "INVALID_INPUT"),
     ] {
         let echec = echec_de(&b, facture);
         assert_eq!(echec["errorCode"], code, "{echec}");

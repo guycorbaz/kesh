@@ -3101,10 +3101,12 @@ const SITES_NON_RESOLUS: &[SiteNonResolu] = &[
     // Story 85-4a : 17 → 18 `async fn` — l'aide `preparer_les_lignes`, la
     // préparation codée des lignes des deux mutants `create_invoice` et
     // `update_invoice` (dépôt `sale_documents_vat`).
+    // Story 80-5a-bis : 18 → 19 `async fn` — l'aide `controler_la_capacite`, le contrôle
+    // du PDF d'un brouillon avant sa validation, seule ou en lot.
     (
         "routes/invoices.rs",
         14,
-        18,
+        19,
         &[
             "cancel_invoice_settlement_handler",
             "create_invoice",
@@ -3118,6 +3120,7 @@ const SITES_NON_RESOLUS: &[SiteNonResolu] = &[
             "write_off_invoice_handler",
         ],
         &[
+            "controler_la_capacite",
             "controler_les_taux",
             "ensure_contact_belongs_to_company",
             "preparer_les_lignes",

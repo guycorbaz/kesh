@@ -1018,35 +1018,6 @@ pub async fn list_month_invoices(
 // La validation
 // ---------------------------------------------------------------------------
 
-/// Valide une facture de loyer, à la version vue ; le chemin de la validation d'une
-/// facture seule.
-async fn valider(
-    state: &AppState,
-    company_id: i64,
-    acteur: Acteur,
-    (invoice_id, version): (i64, i32),
-) -> Result<ValidatedRent, Echec> {
-    controler_la_capacite(state, company_id, invoice_id, |f| {
-        f.lease_kind == Some(LeaseKind::Rent) && f.version == version
-    })
-    .await?;
-    let validee = retry_on_deadlock("lease_invoices::validate", || {
-        invoices::validate_rent_invoice(&state.pool, company_id, invoice_id, version, acteur)
-    })
-    .await
-    .map_err(|e| match e {
-        DbError::NotFound => Echec::from(RefusDuLot::FactureIntrouvable),
-        e => e.into(),
-    })?
-    .map_err(RefusDuLot::Validation)?;
-    Ok(ValidatedRent {
-        invoice_id,
-        invoice_number: validee.invoice.invoice_number,
-        contact_marked_client: validee.client_role_added,
-        warnings: validee.warnings,
-    })
-}
-
 /// Les factures à valider, par identifiant croissant, qui est l'ordre des numéros ; deux
 /// lignes identiques n'en font qu'une, la même facture sous deux versions est un refus de
 /// toute la requête : nul ne sait laquelle a été vue.
@@ -1088,8 +1059,36 @@ pub async fn validate_rent_invoices(
     let mut accepted = Vec::new();
     let mut failed = Vec::new();
     for (invoice_id, version) in demandees {
-        match valider(&state, company.id, acteur, (invoice_id, version)).await {
-            Ok(v) => accepted.push(v),
+        // Le chemin de la validation d'une facture seule, à la version vue.
+        let resultat: Result<_, Echec> = async {
+            controler_la_capacite(&state, company.id, invoice_id, |f| {
+                f.lease_kind == Some(LeaseKind::Rent) && f.version == version
+            })
+            .await?;
+            let validee = retry_on_deadlock("lease_invoices::validate", || {
+                invoices::validate_rent_invoice(
+                    &state.pool,
+                    company.id,
+                    invoice_id,
+                    version,
+                    acteur,
+                )
+            })
+            .await
+            .map_err(|e| match e {
+                DbError::NotFound => Echec::from(RefusDuLot::FactureIntrouvable),
+                e => e.into(),
+            })?;
+            Ok(validee.map_err(RefusDuLot::Validation)?)
+        }
+        .await;
+        match resultat {
+            Ok(validee) => accepted.push(ValidatedRent {
+                invoice_id,
+                invoice_number: validee.invoice.invoice_number,
+                contact_marked_client: validee.client_role_added,
+                warnings: validee.warnings,
+            }),
             Err(echec) => {
                 let (error_code, message, details) =
                     refuse("invoice_id", invoice_id, echec).await?;
