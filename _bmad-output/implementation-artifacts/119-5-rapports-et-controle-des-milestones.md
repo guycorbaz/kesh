@@ -140,7 +140,7 @@ Une propriété, sur toutes les lignes : `new URL(rendu, origin).origin === orig
 
 Les specs qui attendent `/login` emploient une expression sans ancre de fin : elles restent vertes.
 
-**Manuel.** `premiers-pas.tex`, § *Se connecter*, règles : « Si vous ouvrez un lien vers une page de Kesh sans être connecté, Kesh vous y mène après la connexion. Il en va de même si vous rechargez une page après la fin de votre session. Mais si Kesh, resté ouvert, met lui-même fin à la session, vous arrivez à l'accueil. »
+**Manuel.** `premiers-pas.tex`, § *Se connecter*, règles : « Si vous ouvrez un lien vers une page de Kesh sans être connecté, Kesh vous y mène après la connexion. Il en va de même si vous rechargez une page après la fin de votre session. Mais si vous vous déconnectez, ou si Kesh, resté ouvert, met lui-même fin à la session, vous arrivez à l'accueil. »
 
 ## § 7 — #1487 : la réévaluation d'un compte soldé se dit « non réalisé »
 
@@ -183,20 +183,32 @@ scripts/controle-milestones.sh <milestone> <borne>..<tête> [--pr <N>]
 
 **Ce qu'il extrait.** Les numéros qui suivent `refs` ou un mot-clé de fermeture (la règle de CLAUDE.md : `close[sd]?|fix(e[sd])?|resolve[sd]?`), avec ou sans deux-points (« closes: #12 »), sans égard à la casse, listes comprises (« refs #12, #13 », « closes #1666, closes #2248 »). Un numéro sans mot-clé n'est pas pris : « (#2250) » en fin de titre est la PR. Un numéro cité absent de la liste des issues est une PR ou un numéro inconnu : dit à part, jamais compté comme un écart.
 
-**Trois listes**, chaque issue avec son titre, son état et son milestone ; une liste vide se dit « aucune » :
+**Trois listes**, chaque issue avec son titre, son état et son milestone ; une liste vide se dit « aucune ». Les deux premières sont des **écarts** et comptent au code de sortie ; la troisième est **à relire** et n'y compte pas.
 
-1. **citées, mais rattachées à un autre milestone ou à aucun** ;
+1. **citées et traitées, mais rattachées à un autre milestone ou à aucun**. « Traitée » : fermée depuis la borne, ou citée par un mot-clé de fermeture ;
 2. **rattachées au milestone, mais non citées** ;
-3. **fermées depuis la borne, sans milestone ou dans un autre** (`closedAt` après la date du commit de la borne, les deux comparés **en secondes** : `fromdateiso8601` et `git log -1 --format=%ct` ; les textes n'ont pas le même fuseau).
+3. *à relire* : **fermées depuis la borne, mais non citées, sans milestone ou dans un autre**. La campagne de vérification en ferme à chaque release, corrigées de longue date ou sans objet : aucun milestone à venir ne leur convient. Une citation oubliée s'y voit aussi.
+
+« Depuis la borne » : `closedAt` après la date du commit de la borne, les deux comparés **en secondes** (`fromdateiso8601` et `git log -1 --format=%ct`) ; les textes n'ont pas le même fuseau.
+
+**Deux lignes d'information**, avec les numéros, hors du code de sortie :
+
+- **issues d'une version déjà publiée** (milestone dont le titre est un tag existant, autre que celui demandé) : elles sortent des listes 1 et 3. Le squash de la release précédente ferme les siennes juste **après** la date de son tag : 64 dans la minute pour la v0.29.0. Pour celles que rien ne cite, le nombre suffit ;
+- **citées, ouvertes, dans un autre milestone** : citées en passant ou traitées en partie. À relire, car l'une peut être corrigée et oubliée.
+
+**Le code 0 est atteignable** (règle jouée à la rédaction, hors du dépôt, sur les issues réelles) : au jour de la v0.29.0, corps de la PR compris, il restait un seul écart, #2195. Sur `v0.29.0..main` au 2026-12-27, 52 : les 51 issues fermées sans porter v0.29.1, et une du milestone que rien ne cite. C'est ce que l'outil doit montrer. **Avant la fusion, le lancer avec `--pr`** : sans le corps de la PR, la liste 2 a de faux écarts (huit pour la v0.29.0).
 
 Sans `--pr`, la sortie dit que le corps de la PR n'a pas été lu.
 
 **Codes de sortie** : 0, aucun écart ; 1, au moins un écart ; **2, panne**. Est une panne : argument manquant, `gh` ou `jq` absent, `gh` en échec, réponse illisible, milestone ou plage inconnu, plage vide, liste qui atteint sa limite. Une panne n'affiche aucune liste : un résultat partiel passerait pour un contrôle.
 
-**Test.** `scripts/tests/controle-milestones.test.sh`, sur le modèle de `ci-npm-audit.test.sh` : un dépôt jetable et un `gh` factice en tête du `PATH`. Le `gh` factice **refuse et consigne** toute commande hors des quatre ci-dessus, et toute `gh api` avec `-X`, `--method`, `-f`, `-F` ou `--input` ; le test échoue si ce journal n'est pas vide. Cas :
+**Test.** `scripts/tests/controle-milestones.test.sh`, sur le modèle de `ci-npm-audit.test.sh` : un dépôt jetable et un `gh` factice en tête du `PATH`. Le `gh` factice **refuse et consigne** toute commande hors des trois commandes `gh` ci-dessus, et toute `gh api` avec `-X`, `--method`, `-f`, `-F` ou `--input` ; le test échoue si ce journal n'est pas vide. Cas :
 
 - aucun écart → 0 ;
-- un cas par liste → 1, l'issue et son milestone affichés ;
+- un cas pour chacune des listes 1 et 2 → 1, l'issue et son milestone affichés ; liste 1 : une issue fermée citée par `refs`, et une issue ouverte citée par `closes` ;
+- liste 3 seule → **0**, l'issue affichée ;
+- **fermée 2 secondes après la borne, au milestone de la borne → 0**, comptée à la ligne d'information ; la même sans milestone et citée → 1 ;
+- ouverte, citée par `refs`, dans un autre milestone → 0, son numéro affiché ;
 - liste à virgules ; `close #N`, `fix #N`, `closes: #N` ; PR citée ; milestones sur deux pages ; fermeture à une heure de la borne, dans un autre fuseau ; mot-clé en majuscule ; numéro inconnu ;
 - `--pr` : une issue citée par le seul corps de la PR ;
 - chaque panne → 2, sans liste.
@@ -242,7 +254,7 @@ Aucun fichier de production de cette fiche n'est changé par ces branches, ni pa
 - § 6 : une session dont Kesh, resté ouvert, constate la fin ramène à l'accueil.
 - § 6 : après une déconnexion, *Précédent* puis un rechargement retiennent la page de l'utilisateur précédent ; celui qui se connecte ensuite y arrive. Les droits et la société restent contrôlés : il n'y voit que ce qui est à lui.
 - § 7 : les écritures déjà passées gardent leur libellé.
-- § 9 : une issue citée sans mot-clé n'est pas vue ; la liste 2 la montre si elle est au milestone.
+- § 9 : une issue citée sans mot-clé n'est pas vue ; la liste 2 la montre si elle est au milestone, la liste 3 si elle est fermée.
 
 ## Questions au Project Lead
 
@@ -252,6 +264,7 @@ Aucune.
 
 - 2026-12-27 : fiche rédigée. Écarts avec le fichier d'epic : #1442 vient de la 119-1 ; § 6 refuse aussi un chemin résolu qui commence par `//` ; § 9 ajoute `jq` et la plage vide aux pannes.
 - 2026-12-27 : validation P1 (Sonnet), 0/0/1/5, remédiée. M1 : au § 6, le manuel distingue Kesh resté ouvert (accueil) d'une page rechargée ou d'un lien ouvert (retour à la page). L1 à L5 : commentaires « au pair », règle d'extraction et requêtes du script, bouton *Générer*, un angle mort. Passe ciblée à suivre.
+- 2026-12-27 : passe 2 ciblée (Opus) sur `1ef541723`, 0/0/1/2, remédiée. M1 : au § 9, le code de sortie ne compte que les listes 1 et 2 ; les issues d'une version publiée et celles que rien ne cite s'affichent sans compter, sans quoi le contrôle serait toujours rouge. L1 (déconnexion voulue au manuel) et L2 (trois commandes `gh`) : textes. Passe ciblée à suivre.
 
 ## Dev Agent Record
 

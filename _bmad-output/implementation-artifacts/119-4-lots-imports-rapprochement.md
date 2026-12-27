@@ -35,7 +35,7 @@ Chemins : `R` = `frontend/src/routes/(app)` ; `L` = `R/payment-batches/+page.sve
 | 3 | #916 | P4 | aucun : manuel |
 | 4 | #947 | P4 | `R/supplier-invoices/+page.svelte` |
 | 5 | #1012 | P4 | `R/supplier-invoices/import/+page.svelte` |
-| 6 | #2230 | P4 | `F/journal-entries/AccountAutocomplete.svelte` |
+| 6 | #2230 | P4 | `F/journal-entries/AccountAutocomplete.svelte`, `F/reconciliation/GapTreatmentPanel.svelte` |
 | 7 | #999 | P4 | `F/reconciliation/` : `reconciliation-counterparties.ts`, `CounterpartyClaimNotice.svelte`, les deux fenêtres qui l'emploient |
 | 8 | #1412 | P4 | `F/reconciliation/LinkSettlementModal.svelte` |
 | 9 | #1417 | P4 | `F/reconciliation/ManualMatchModal.svelte` |
@@ -99,9 +99,28 @@ Chemins : `R` = `frontend/src/routes/(app)` ; `L` = `R/payment-batches/+page.sve
 
 **Correctif.** Absorber si `listeVisible || (open && draft !== null)`, au lieu de `open`. Le reste de la branche ne change pas : le second Échap passe, comme aujourd'hui. Récrire le commentaire « Liste fermée : Échap reste à qui l'attend » : c'est la liste **affichée** ou le texte en cours qui compte.
 
-**Test rouge** : champ avec un compte retenu, focus, Échap : l'événement passe. Témoins gardés : `AccountAutocomplete.test.ts:84-118` (liste affichée : absorbé). **Témoin neuf** : « zzz » tapé, aucune liste : le premier Échap est absorbé et n'atteint pas `document`, le second passe. **À corriger** : `GapTreatmentPanel.test.ts:159-172` écrit le défaut (« un second Échap ferme le panneau » sur une liste vide) ; le même test, liste affichée après une frappe, garde son sens. La 116-6 change une autre ligne de ce fichier.
+**Et le panneau « Traiter l'écart »**, le cas que l'issue cite. `GapTreatmentPanel.svelte:150-174` a son propre drapeau, `escapeClosesList` : il avale Échap tant que le champ porte `aria-expanded="true"`, vrai dès que `open` l'est, liste vide comprise. Corriger le champ seul n'y changerait rien. **Retirer le drapeau**, `onKeydownCapture` et `onkeydowncapture` : ils supposaient que le champ laisse remonter Échap, ce qui est faux depuis la 85-4b. Quand le champ absorbe la touche, `stopPropagation` l'empêche d'atteindre le panneau ; quand il la laisse passer, le panneau doit se fermer. `onKeydown` garde `stopPropagation`, puis `onCancel`. L'en-tête du fichier (`:15-16`) ajoute le texte en cours.
 
-**Manuel** : `rapports-comptables.tex:885` reste juste.
+**Les autres hôtes n'ont rien à changer** (inventaire des dix composants qui rendent `<AccountAutocomplete`, au 2026-12-27) :
+
+| Hôte | Qui reçoit Échap |
+|---|---|
+| `GapTreatmentPanel` | lui-même, avec son drapeau : corrigé ici, **seul lecteur d'`aria-expanded`** du frontend |
+| Page des articles | `PagePanel`, qui lit `defaultPrevented` |
+| `ManualMatchModal`, `TransactionSplitModal`, `GroupSettlementModal`, `VatReturnSettleDialog` | la fenêtre, qui écoute `document` : arrêtée par `stopPropagation` |
+| `JournalEntryForm`, `ConversionAssistant`, `VatAssistant`, `InvoiceForm` | personne : aucun ne capte Échap |
+
+**Test rouge** (`AccountAutocomplete.test.ts`) : champ avec un compte retenu, focus, Échap : l'événement passe. Témoins gardés : `:84-118` (liste affichée : absorbé). **Témoin neuf** : « zzz » tapé, aucune liste : le premier Échap est absorbé et n'atteint pas `document`, le second passe.
+
+**Au panneau** (`GapTreatmentPanel.test.ts`), trois cas ; le premier remplace `:159-172`, qui écrit le défaut :
+
+- compte proposé, focus dans le champ intact : **un seul** Échap appelle `onCancel` ;
+- « 69 » tapé, liste affichée : le premier ferme la liste, le second le panneau ;
+- « zzz » tapé, aucune liste : le premier n'appelle pas `onCancel`, le second l'appelle.
+
+La 116-6 change une autre ligne de ce fichier de test ; ni elle, ni la TVA, ni l'Epic 41 ne changent les deux composants.
+
+**Manuel** (`reconciliation-bancaire.tex:118`) : « Échap dans la liste ouverte du choix du compte ne ferme que cette liste » devient « Échap ferme d'abord la liste ouverte du choix du compte, ou abandonne le texte en cours de frappe ; un second Échap ferme le panneau ». `rapports-comptables.tex:885` décrit le champ de code TVA : inchangé.
 
 ## § 7 — #999 : l'avis « débiteurs » s'affiche sur un remboursement
 
@@ -175,6 +194,7 @@ Aucune. Q1 (attendre la 116-6 ?) est tranchée : non, voir § *Base de développ
 
 - 2026-12-27 : fiche rédigée. Écarts avec le fichier d'epic : #916 au manuel seulement (cas rare) ; #1412, #1417 et #1418 par le blocage de la fermeture, sans jeton de session neuf.
 - 2026-12-27 : validation P1 (Sonnet), 0/0/1/4, remédiée. M1 : au § 6, Échap reste absorbé tant qu'un texte est en cours, avec un témoin. L1 à L4 : base de développement tranchée, phrase du manuel récrite (§ 7), durée de l'attente, un angle mort (§ 2). Passe ciblée à suivre.
+- 2026-12-27 : passe 2 ciblée (Opus) sur `1ef541723`, 0/0/1/1, remédiée. M1 : au § 6, le drapeau d'Échap de `GapTreatmentPanel` se retire, avec trois cas de test ; inventaire des dix hôtes du champ. L1 : la bonne phrase du manuel. Passe ciblée à suivre.
 
 ## Dev Agent Record
 

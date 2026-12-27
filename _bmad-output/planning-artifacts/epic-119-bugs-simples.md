@@ -140,7 +140,7 @@ Modules : lots de paiement, factures fournisseur (liste et import), rapprochemen
 | #1417 | P4 | `ManualMatchModal.svelte:148` : ni session ni blocage d'Échap | Même geste |
 | #1418 | P4 | `TransactionSplitModal.svelte:342` : de même | Même geste |
 | #999 (G) | P4 | `CounterpartyClaimNotice.svelte` : l'avis suit le rôle du compte, jamais le sens de l'opération | Recevoir le sens des deux fenêtres qui l'emploient ; aucun avis pour une sortie sur les débiteurs ni pour une entrée sur les créanciers |
-| #2230 | P4 | `F/journal-entries/AccountAutocomplete.svelte:467-476` : Échap absorbé dès que `open` | L'absorber seulement si la liste est visible ou un texte en cours de frappe |
+| #2230 | P4 | `F/journal-entries/AccountAutocomplete.svelte:467-476` : Échap absorbé dès que `open` ; même effet à `F/reconciliation/GapTreatmentPanel.svelte:159-174` | L'absorber seulement si la liste est visible ou un texte en cours de frappe ; retirer le drapeau du panneau |
 
 - **Contrainte** : `ReconciliationProposals.svelte` est changé par la TVA et par l'Epic 116. Le geste reste dans les trois fenêtres ; la « relecture différée » que proposent les issues est écartée. Même motif que la 118-2.
 
@@ -169,7 +169,7 @@ Page délicate : #1716, #1720 et #1723, qui touchent son historique et ses geste
 
 1. **Lecture seule** : aucune commande `gh` qui écrit. Il ne change rien et ne décide pas : une issue citée n'est pas forcément réglée, et sa sortie le dit.
 2. Il compare les issues citées par les commits de la plage (`refs #N`) et par le corps de la PR (`closes` et variantes) avec celles du milestone, ouvertes et fermées.
-3. Il affiche trois listes, chaque issue avec son titre, son état et son milestone : **citées mais mal rattachées** ; **rattachées mais non citées** ; **fermées depuis la borne sans milestone exact**. Une liste vide se dit « aucune ».
+3. Il affiche trois listes, chaque issue avec son titre, son état et son milestone : **citées et traitées, mais mal rattachées** ; **rattachées mais non citées** ; et, à relire, **fermées depuis la borne sans milestone exact ni citation**. Une liste vide se dit « aucune ». Les deux premières seules comptent au code de sortie ; les issues d'une version déjà publiée sortent des listes et se disent en une ligne (détail et mesures à la fiche, § 9).
 4. Une référence à une PR n'est pas prise pour une issue.
 5. Le corps de la PR de release se désigne par une option (`--pr <N>`). Sans elle, la sortie dit qu'il n'a pas été lu.
 6. **Il échoue fermé**, code non nul et message, si `gh` échoue, si le milestone ou la plage n'existe pas, ou si une liste atteint sa limite et peut être tronquée. Un écart trouvé n'est pas une panne : les deux cas ont des codes de sortie distincts.
