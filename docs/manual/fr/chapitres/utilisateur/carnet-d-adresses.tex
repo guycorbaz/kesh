@@ -13,7 +13,7 @@
 
 \begin{itemize}
     \item \textbf{Type} : \textbf{Entreprise} (raison sociale) ou \textbf{Personne} (prénom + nom séparés).
-    \item \textbf{Nom} : raison sociale pour une entreprise ; \textbf{prénom et nom} pour une personne. Le prénom et le nom comptent 70 caractères au plus chacun~: plus longs, ils sont \textbf{refusés, jamais coupés}, et le message nomme le champ. Depuis la version~0.19.1, un prénom, un nom ou une raison sociale fait seulement de caractères invisibles (traits d'union conditionnels, espaces sans chasse…), souvent collés d'un traitement de texte --- le champ paraît vide ---, est refusé~; le message nomme le champ et vous invite à l'effacer, puis à le saisir de nouveau.
+    \item \textbf{Nom} : raison sociale pour une entreprise ; \textbf{prénom et nom} pour une personne. Le prénom et le nom comptent 70 caractères au plus chacun~: plus longs, ils sont \textbf{refusés, jamais coupés}, et le message nomme le champ. Depuis la version~0.19.1, un prénom, un nom ou une raison sociale fait seulement de caractères invisibles (traits d'union conditionnels, espaces sans chasse, marques de direction…), souvent collés d'un traitement de texte --- le champ paraît vide ---, est refusé~; le message nomme le champ et vous invite à l'effacer, puis à le saisir de nouveau.
     \item \textbf{IDE} (si société suisse soumise à inscription au RC).
     \item \textbf{Numéro TVA} (facultatif) : le numéro TVA d'un client ou d'un fournisseur d'un autre pays, tel qu'il l'écrit, ou un numéro TVA suisse complet (\texttt{CHE-123.456.789 TVA}). Kesh retire espaces, points et tirets~; un numéro suisse se contrôle (forme et chiffre de contrôle) et s'affiche ensuite avec ses séparateurs et son suffixe. Un numéro mal formé est refusé, et le message s'affiche sous le champ. La validation d'une facture fige le numéro TVA du client sur la facture~: le changer ensuite ne touche plus les factures validées.
     \item \textbf{Email}, \textbf{Téléphone} (optionnels). L'email compte 320 caractères au plus, le téléphone 50~: plus longs, même collés, ils sont \textbf{refusés, jamais coupés}, le message dit le maximum, et votre saisie reste à l'écran.
@@ -70,7 +70,7 @@ Ces personnes sont \emph{purement informatives} —
 elles n'apparaissent jamais sur les factures ni les paiements. Le bouton
 \emph{Supprimer} d'une personne demande confirmation~: la personne quitte la fiche,
 et aucun écran ne permet de la rétablir. Un ajout refusé --- par exemple un prénom
-fait seulement de caractères invisibles (traits d'union conditionnels, espaces sans chasse…) ---
+fait seulement de caractères invisibles (traits d'union conditionnels, espaces sans chasse, marques de direction…) ---
 affiche le motif du serveur sous le titre «~Personnes de contact~», au-dessus de la liste.
 Les champs d'une personne sont bornés~: prénom et nom 70 caractères au plus, fonction 100, email 320, téléphone 50. Plus longs, même collés, ils sont \textbf{refusés, jamais coupés}, le message dit le maximum, et votre saisie reste à l'écran. % R1772
 \end{keshnote}
