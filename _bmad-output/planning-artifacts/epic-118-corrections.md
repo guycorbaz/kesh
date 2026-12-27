@@ -1,5 +1,7 @@
 # Epic 118 — Corrections : rappels, facture par e-mail, contact en double, deux lots sans risque
 
+> **Numéros de version décalés le 2026-12-27** (décision du Project Lead). La release du 29 décembre devient la **0.30.0** (un comportement de l'API y change, #2302), la TVA et l'Epic 41 la **0.31.0**, les loyers la **0.32.0**, la release consacrée aux bugs la **0.33.0**, les Epics 72 et 62 et la file d'envoi (#1815) la **0.34.0**. Ce fichier, le registre et les fiches citent les anciens numéros : lire chacun avec cette correspondance. À l'intégration, tout texte destiné à l'utilisateur (manuels, guide de l'API, notes) qui annonce les loyers prend la 0.32.0.
+
 *Kickoff du 2026-12-26 (Opus 5.6).* Branche : `epic/118-corrections`, partie de `main` (`d739ad788`).
 
 **Release visée** : v0.31.0 (les loyers, seconde moitié de janvier ; échéance du milestone : 2027-01-25 ; numéro provisoire), après la v0.30.0, celle de la TVA. **Aucune migration.** Contrat de l'API : un seul ajout, un code d'erreur dans `failed[]` du lot de rappels (118-8). L'epic n'entre dans `main` que terminé. Ni CHANGELOG ni PDF dans les stories.
