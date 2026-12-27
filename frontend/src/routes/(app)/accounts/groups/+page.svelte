@@ -74,6 +74,9 @@
 	// Les comptes désignés par un compte bancaire (clos et archivés compris) : l'aperçu les
 	// refuse comme groupes, comme le serveur (`ACCOUNT_PARENT_BANK_LINKED`).
 	let links = $state<BankLinks>(new Map());
+	/** Les comptes bancaires n'ont pas été lus : l'aperçu dit qu'il ne peut pas les signaler (#2135). */
+	let banksFailed = $state(false);
+	let banksLoading = $state(false);
 	let checked = $derived(checkProposals(set, edits, accounts, selection, mode, links));
 	let summary = $derived(proposalSummary(checked));
 	let tree = $derived(previewTree(accounts, checked, onlyTouched));
@@ -89,13 +92,15 @@
 		try {
 			const [plan, banks] = await Promise.all([
 				fetchAccounts(true),
-				// Sans la liste des comptes bancaires, l'aperçu ne les signale pas ;
-				// le serveur refuse quand même (`ACCOUNT_PARENT_BANK_LINKED`).
-				listBankAccounts(true, true).catch(() => []),
+				// `null` : liste non lue, à ne pas confondre avec une liste vide. Le plan reste
+				// utilisable, un avis le dit dans l'aperçu, et le serveur refuse quand même
+				// (`ACCOUNT_PARENT_BANK_LINKED`).
+				listBankAccounts(true, true).catch(() => null),
 			]);
 			if (seq !== loadSeq) return;
 			accounts = plan;
-			links = bankLinkedAccounts(banks);
+			links = bankLinkedAccounts(banks ?? []);
+			banksFailed = banks === null;
 		} catch (err) {
 			if (seq !== loadSeq) return;
 			// Toujours un texte, dans l'avis à la place de la grille ; plus de toast, un seul message.
@@ -106,6 +111,23 @@
 			accounts = [];
 		} finally {
 			if (seq === loadSeq) loading = false;
+		}
+	}
+
+	/** *Réessayer* de l'avis : relit les seuls comptes bancaires ; le plan, la sélection et les choix ne bougent pas. */
+	async function retryBanks() {
+		const seq = loadSeq;
+		banksLoading = true;
+		try {
+			const banks = await listBankAccounts(true, true);
+			// *Recharger le plan* a relu les deux listes entre-temps : cette réponse est dépassée.
+			if (seq !== loadSeq) return;
+			links = bankLinkedAccounts(banks);
+			banksFailed = false;
+		} catch {
+			if (seq === loadSeq) banksFailed = true;
+		} finally {
+			banksLoading = false;
 		}
 	}
 
@@ -515,6 +537,21 @@
 					'Le plan tel qu’il sera après confirmation. Seules les propositions acceptées et sans erreur comptent.',
 				)}
 			</p>
+			{#if banksFailed}
+				<div class="mb-2">
+					<Notice tone="erreur" data-testid="account-groups-banks-error">
+						{i18nMsg(
+							'accounts-groups-banks-load-error',
+							"Les comptes bancaires n'ont pas pu être lus : l'aperçu ne signale pas ceux qui ne peuvent pas devenir des groupes.",
+						)}
+						{#snippet action()}
+							<Button variant="outline" size="sm" disabled={banksLoading} data-testid="account-groups-banks-retry" onclick={retryBanks}>
+								{i18nMsg('accounts-groups-retry', 'Réessayer')}
+							</Button>
+						{/snippet}
+					</Notice>
+				</div>
+			{/if}
 			<label class="mb-2 flex items-center gap-2 text-sm">
 				<input type="checkbox" class="h-4 w-4 rounded border-border" bind:checked={onlyTouched} data-testid="account-groups-only-touched" />
 				{i18nMsg('accounts-groups-only-touched', 'Montrer seulement les branches modifiées')}

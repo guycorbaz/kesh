@@ -205,8 +205,9 @@ trois zones. \textbf{Rien n'est créé ni déplacé avant votre confirmation.}
     pour un compte PayPal, Wise ou Stripe, pour son compte de frais, même partagé par plusieurs
     prestataires (un compte bancaire clos ou archivé compte encore : il peut être rouvert ou désarchivé). Ces comptes
     reçoivent des écritures automatiques ; devenus groupes, ils ne seraient plus imputables. La page
-    le signale par une erreur qui nomme le compte bancaire, et ne les offre pas comme parent ; Kesh
-    le refuse aussi à la confirmation, et quand on y range un compte dessous, à la création d'un
+    le signale par une erreur qui nomme le compte bancaire, et ne les offre pas comme parent. Si Kesh n'a pas
+    pu lire les comptes bancaires, l'aperçu le dit ; la confirmation les contrôle quand même. Kesh
+    refuse aussi ces comptes à la confirmation, et quand on y range un compte dessous, à la création d'un
     compte comme à \emph{Modifier le compte}. Ranger ces comptes \emph{dans} un groupe reste possible : ils restent imputables.
     De même, depuis la version~0.22.0, un compte désigné dans \emph{Administration} →
     \emph{Facturation} ou compte de produit d'un article ne devient pas groupe~: la page ne le

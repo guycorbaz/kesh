@@ -4603,6 +4603,7 @@ accounts-groups-kind-create = Neue Gruppe
 accounts-groups-success = { $created } Gruppe(n) erstellt, { $reused } Konto/Konten wiederverwendet, { $moved } Konto/Konten verschoben.
 accounts-groups-title = Kontenplan — Gruppen erstellen
 accounts-groups-load-error = Der Kontenplan konnte nicht geladen werden.
+accounts-groups-banks-load-error = Die Bankkonten konnten nicht gelesen werden: Die Vorschau weist nicht auf jene hin, die keine Gruppen werden können.
 accounts-groups-retry = Erneut versuchen
 accounts-groups-lead = Kesh schlägt Gruppenkonten anhand der Nummern der angekreuzten Konten vor. Vor Ihrer Bestätigung wird nichts erstellt oder verschoben.
 accounts-groups-back = Zurück zum Kontenplan

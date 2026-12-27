@@ -4689,6 +4689,7 @@ accounts-groups-kind-create = Nouveau groupe
 accounts-groups-success = { $created } groupe(s) créé(s), { $reused } compte(s) réutilisé(s), { $moved } compte(s) déplacé(s).
 accounts-groups-title = Plan comptable — Créer des groupes
 accounts-groups-load-error = Le plan comptable n'a pas pu être chargé.
+accounts-groups-banks-load-error = Les comptes bancaires n'ont pas pu être lus : l'aperçu ne signale pas ceux qui ne peuvent pas devenir des groupes.
 accounts-groups-retry = Réessayer
 accounts-groups-lead = Kesh propose des comptes de groupe d'après les numéros des comptes que vous cochez. Rien n'est créé ni déplacé avant votre confirmation.
 accounts-groups-back = Retour au plan comptable

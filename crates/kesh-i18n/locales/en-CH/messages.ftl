@@ -4609,6 +4609,7 @@ accounts-groups-kind-create = New group
 accounts-groups-success = { $created } group(s) created, { $reused } account(s) reused, { $moved } account(s) moved.
 accounts-groups-title = Chart of accounts — Create groups
 accounts-groups-load-error = The chart of accounts could not be loaded.
+accounts-groups-banks-load-error = The bank accounts could not be read: the preview does not flag those that cannot become groups.
 accounts-groups-retry = Retry
 accounts-groups-lead = Kesh suggests group accounts from the numbers of the accounts you tick. Nothing is created or moved before you confirm.
 accounts-groups-back = Back to the chart of accounts

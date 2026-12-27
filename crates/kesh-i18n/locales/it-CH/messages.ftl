@@ -4604,6 +4604,7 @@ accounts-groups-kind-create = Nuovo gruppo
 accounts-groups-success = { $created } gruppo/i creato/i, { $reused } conto/i riutilizzato/i, { $moved } conto/i spostato/i.
 accounts-groups-title = Piano dei conti — Crea gruppi
 accounts-groups-load-error = Non è stato possibile caricare il piano dei conti.
+accounts-groups-banks-load-error = Non è stato possibile leggere i conti bancari: l'anteprima non segnala quelli che non possono diventare gruppi.
 accounts-groups-retry = Riprova
 accounts-groups-lead = Kesh propone conti di gruppo in base ai numeri dei conti che selezionate. Nulla viene creato né spostato prima della vostra conferma.
 accounts-groups-back = Torna al piano dei conti
