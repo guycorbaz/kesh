@@ -917,6 +917,7 @@ curl -H "Authorization: Bearer kesh_pat_VOTRE_CLE" -OJ \
 
 Corps `{ "version": n }` ; réponse : le contact. `reactivate` *(depuis la v0.30.0)* remet en service un contact archivé, tel qu'il était. Un contact déjà actif est rendu tel quel (`200`).
 
+- **Refus de `archive`** : `409 ILLEGAL_STATE_TRANSITION` (contact déjà archivé, rendu avant le contrôle de la version) ; `409 OPTIMISTIC_LOCK_CONFLICT` (version périmée) ; `404`.
 - **Refus de `reactivate`** : `409 OPTIMISTIC_LOCK_CONFLICT` (version périmée) ; `409 CLIENT_NUMBER_ALREADY_EXISTS` quand un contact actif porte son numéro de client, avec `details: { contactId, contactName, clientNumber }` de ce contact (sans `details` si le numéro est pris au même instant) ; `404` ; `400 DATA_LENGTH_OR_RANGE` (numéro de client de plus de 50 caractères une fois normalisé, sur une fiche ancienne).
 - **Droits** : Comptable ou Administrateur ; une clé `read` reçoit `403`.
 

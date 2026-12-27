@@ -2836,40 +2836,44 @@ mod tests {
         assert!(back.expect("aucun conflit entre sociétés").active);
     }
 
-    /// AC-4 : une forme normalisée vide dans la base est recalculée ; le contact
-    /// réactivé participe à l'unicité.
+    /// AC-4 : une forme normalisée vide ou périmée dans la base est recalculée ; le
+    /// contact réactivé participe à l'unicité.
     #[tokio::test]
     async fn reactivate_recomputes_the_canonical_client_number() {
         let pool = test_pool().await;
         let company_id = get_company_id(&pool).await;
         let acteur = Acteur::utilisateur(get_admin_user_id(&pool).await);
-        cleanup_test_contacts(&pool, company_id).await;
 
-        let archived = archived_contact(
-            &pool,
-            company_id,
-            acteur,
-            "TestContact Reac Vide",
-            Some("CLI-REAC-4"),
-        )
-        .await;
-        sqlx::query("UPDATE contacts SET client_number_canonical = NULL WHERE id = ?")
-            .bind(archived.id)
-            .execute(&pool)
-            .await
-            .unwrap();
-        reactivate(&pool, company_id, archived.id, archived.version, acteur)
-            .await
-            .unwrap();
+        for stored in [None, Some("perimee")] {
+            cleanup_test_contacts(&pool, company_id).await;
+            let archived = archived_contact(
+                &pool,
+                company_id,
+                acteur,
+                "TestContact Reac Forme",
+                Some("CLI-REAC-4"),
+            )
+            .await;
+            sqlx::query("UPDATE contacts SET client_number_canonical = ? WHERE id = ?")
+                .bind(stored)
+                .bind(archived.id)
+                .execute(&pool)
+                .await
+                .unwrap();
+            reactivate(&pool, company_id, archived.id, archived.version, acteur)
+                .await
+                .unwrap();
 
-        let mut new = new_contact(company_id, "TestContact Reac Second");
-        new.client_number = Some("CLI-REAC-4".into());
-        let second = create(&pool, acteur, new).await;
-        cleanup_test_contacts(&pool, company_id).await;
-        assert!(
-            matches!(second, Err(DbError::UniqueConstraintViolation(_))),
-            "le second contact au même numéro doit être refusé, obtenu {second:?}"
-        );
+            let mut new = new_contact(company_id, "TestContact Reac Second");
+            new.client_number = Some("CLI-REAC-4".into());
+            let second = create(&pool, acteur, new).await;
+            cleanup_test_contacts(&pool, company_id).await;
+            assert!(
+                matches!(second, Err(DbError::UniqueConstraintViolation(_))),
+                "forme stockée {stored:?} : le second contact au même numéro doit être \
+                 refusé, obtenu {second:?}"
+            );
+        }
     }
 
     /// AC-6 : la version périmée passe avant le no-op ; déjà actif à la bonne
