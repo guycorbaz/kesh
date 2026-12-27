@@ -1,10 +1,11 @@
-// Story 119-4 § 9 (#1417) — *Écriture manuelle* ne se ferme pas pendant l'envoi : ni Échap, ni croix.
+// Story 119-4 § 9 (#1417) — *Écriture manuelle* ne se ferme pas pendant l'envoi : ni Échap, ni clic à côté, ni croix.
 // L'envoi terminé en erreur, elle se ferme de nouveau. Données inventées.
 
 import { describe, it, expect, vi } from 'vitest';
 import { render, fireEvent, waitFor } from '@testing-library/svelte';
 import type { AccountResponse } from '$lib/features/accounts/accounts.types';
 import type { ReconciliationProposal } from './reconciliation.types';
+import { GESTES_DE_FERMETURE } from './close-gestures.test-helper';
 
 const manualMatchTransaction = vi.hoisted(() => vi.fn());
 vi.mock('./reconciliation.api', () => ({
@@ -65,8 +66,9 @@ async function choisir(racine: ParentNode) {
 const croix = () => document.querySelector('[data-slot="dialog-close"], [data-dialog-close]');
 
 describe('ManualMatchModal — fermeture pendant l’envoi (#1417)', () => {
-	it('envoi retenu : Échap et la croix sans effet ; envoi en erreur : Échap ferme de nouveau', async () => {
+	it.each(GESTES_DE_FERMETURE)('envoi retenu : %s et la croix sans effet ; envoi en erreur : la fenêtre se ferme de nouveau', async (_nom, geste) => {
 		let refuser: (e: unknown) => void = () => {};
+		manualMatchTransaction.mockReset();
 		manualMatchTransaction.mockImplementation(() => new Promise((_, rej) => (refuser = rej)));
 		const onOpenChange = vi.fn();
 		const onSuccess = vi.fn();
@@ -85,13 +87,13 @@ describe('ManualMatchModal — fermeture pendant l’envoi (#1417)', () => {
 		await waitFor(() => expect(manualMatchTransaction).toHaveBeenCalledTimes(1));
 
 		await waitFor(() => expect(croix()).toBeNull());
-		await fireEvent.keyDown(fenetre, { key: 'Escape' });
+		await geste(fenetre);
 		expect(onOpenChange).not.toHaveBeenCalled();
 
 		refuser({ code: 'INTERNAL', status: 500, message: 'panne d’essai' });
 		await waitFor(() => expect(fenetre.textContent).toContain('panne d’essai'));
 		await waitFor(() => expect(croix()).not.toBeNull());
-		await fireEvent.keyDown(fenetre, { key: 'Escape' });
+		await geste(fenetre);
 		await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
 		expect(onSuccess).not.toHaveBeenCalled();
 	});
