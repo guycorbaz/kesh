@@ -188,3 +188,12 @@ compte bancaire et chaque carte de crédit sont proposés.
   - Règles non relues par la revue : toutes relues au code. Une fausse de plus, R083 (carnet), corrigée.
   - Contrôles : mesure, glossaire et structure à 0 ; `make user` code 0, aucune référence indéfinie ; garde des textes 81 sur 81 ; pages
     touchées regardées. Une passe ciblée suit.
+- 2026-12-27 : passe P2 (ciblée, Opus) : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 3 LOW. Prémisses relues au code, exactes ; corrigés en un lot.
+  - M1 : la règle fausse des conditions de paiement (R083) restait dans `facturation.tex` (R417) : réécrite, cette seule ligne
+    (`InvoiceForm.svelte:555`, `invoices.rs:1062-1086`). La recherche de propagation manquait à la P1. Faite sur `docs/manual/fr`, le
+    catalogue fr-CH et `docs/api-external.md`, par le sujet (« conditions de paiement », `paymentTerms`) puis par la tournure (« vide… reprend ») :
+    aucun autre site.
+  - L1 (R083), L2 (R107, `payment_batches.rs:1390-1405`), L3 (R102) : textes de la revue.
+  - Contrôles : mesure, glossaire et structure à 0 sur *Tableau de bord*, *Carnet d'adresses* et *Comptes bancaires* (*Facturation* et
+    l'annexe gardent leurs dépassements antérieurs) ; `make user` code 0, aucune référence indéfinie ; textes changés relus dans le PDF ; garde
+    des textes : 81 réussis, 0 échec, un seul passage.

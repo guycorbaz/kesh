@@ -368,7 +368,7 @@ Pour défaire la clôture, cliquez sur \emph{Afficher les comptes clos}, puis su
 \begin{keshrefus}
     de clore le compte principal & la QR-facture le porte & désignez d'abord un autre compte principal \\ % R100
     de clore un compte qui a des transactions non rapprochées & elles resteraient sans suite & rapprochez-les, ou supprimez le relevé si aucune n'est rapprochée (\S\ref{sec:supprimer-import}) \\ % R101
-    de clore un compte qui a une transaction rejetée & elle compte comme non rapprochée & ouvrez le détail de son relevé et cliquez sur \emph{Annuler le rejet}. Passez-la ensuite en écriture manuelle, ou rattachez-la (\S\ref{sec:rattacher-reglement}). Vous pouvez aussi supprimer son relevé \\ % R102
+    de clore un compte qui a une transaction rejetée & elle compte comme non rapprochée & ouvrez le détail de son relevé et cliquez sur \emph{Annuler le rejet}. Passez-la ensuite en écriture manuelle, ou rattachez-la (\S\ref{sec:rattacher-reglement}). Vous pouvez aussi supprimer son relevé, si aucune transaction n'y est rapprochée (\S\ref{sec:supprimer-import}) \\ % R102
     de clore un compte qui a un lot de paiement ni confirmé ni annulé & la banque peut encore l'exécuter & confirmez-le, ou annulez-le. Un lot téléchargé se traite avec un administrateur (\S\ref{sec:lot-telecharge}) \\ % R103
 \end{keshrefus}
 
@@ -389,7 +389,7 @@ Pour enregistrer une opération sur un compte clos, rouvrez-le, passez l'opérat
     \item L'historique des relevés, les écritures, les rapports, l'export CSV et la sauvegarde gardent le compte. L'export donne la date de clôture. % R104
     \item Le compte du plan s'archive à part (\S\ref{sec:plan-comptable-archivage}). % R105
     \item Le compte quitte tous les sélecteurs, la tuile de l'accueil et \emph{Paramètres}, même avec un solde. \emph{Afficher les comptes clos} le montre, avec sa date de clôture. % R106
-    \item Un lot de paiement confirmé reste lisible. Son fichier se télécharge encore, et un administrateur peut encore libérer une facture qu'il retient (\S\ref{sec:lot-telecharge}). % R107
+    \item Un lot de paiement confirmé reste lisible. Son fichier se télécharge encore, tant qu'aucune de ses factures n'est libérée. Un administrateur peut encore en libérer une qu'il retient (\S\ref{sec:lot-telecharge}). % R107
     \item Des boutons comme \emph{Supprimer l'import} ou \emph{Annuler le règlement} restent affichés. C'est l'enregistrement qui est refusé. % R108
     \item Une opération en cours au moment de la clôture se termine avant elle, ou est refusée. Pour un relevé refusé ainsi, rouvrez le compte, puis recommencez. % R109
 \end{itemize}

@@ -130,3 +130,6 @@ chaque section des *Paramètres*.
     texte dit aussi quand il cesse. Le renvoi à l'annexe est retiré : son entrée sortira des quinze versions.
   - Contrôles : mesure, glossaire et structure à 0 sur les deux chapitres ; `make user` code 0, aucune référence indéfinie ; garde des
     textes 81 sur 81. Une passe ciblée suit.
+- 2026-12-27 : passe P2 (ciblée, Opus) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 2 LOW, corrigés sur la branche de la 77-8.
+  - L4 : dans la définition de l'*Écart*, « ce solde à cette date, moins celui du relevé ». L5 : annexe, version 0.21.0, « peut laisser un écart ».
+  - Contrôles : ceux de l'entrée P2 de la fiche 77-8, sur le même arbre.
