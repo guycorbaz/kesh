@@ -384,7 +384,9 @@
 				fermerSi(cible);
 				await rereadAfterSettle('conflict-blocked', 'conflict');
 			} else if (isApiError(err)) {
-				markError = err.message;
+				// Le refus de `cible` ne s'écrit pas dans le dialogue d'une autre facture (#963) ; la
+				// notification, elle, paraît toujours.
+				if (markTarget?.id === cible.id) markError = err.message;
 				notifyError(err.message);
 			}
 		} finally {

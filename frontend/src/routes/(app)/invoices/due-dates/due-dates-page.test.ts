@@ -855,4 +855,15 @@ describe("échéancier — la fin d'un règlement et le dialogue d'une autre fac
     repondre(a.fin);
     await waitFor(() => expect(montant()).toBeNull());
   });
+
+  // MUTATION : poser `markError` sans regarder quelle facture est ouverte ; taire la notification.
+  it("refus de A : aucun texte d'erreur dans le dialogue de B, la notification paraît", async () => {
+    vi.mocked(notifyError).mockClear();
+    const { fin } = await aEnvoyee(true);
+    fin.ko({ code: "VALIDATION_ERROR", status: 400, message: "Trop-perçu." });
+    await waitFor(() => expect(vi.mocked(notifyError)).toHaveBeenCalledWith("Trop-perçu."));
+    await souffler();
+    expect(document.querySelector('[role="dialog"]')?.textContent).not.toContain("Trop-perçu.");
+    expect(montant()?.value).toBe("12.35");
+  });
 });
