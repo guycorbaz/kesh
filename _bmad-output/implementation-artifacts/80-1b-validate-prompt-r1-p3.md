@@ -2,7 +2,7 @@
 
 Lecture seule : n'écris aucun fichier hors du rapport, ni commit, ni push ; ne lance ni `scripts/prepare-release.sh`, ni `sqlx migrate`, ni aucun script mutant, ni `gh` en écriture.
 
-Dépôt : `/home/gcorbaz/devel/kesh-80-1b` (branche `story/80-1b-fiche-de-bail-ecran`, partie de `epic/80-baux-loyers`, qui porte la 80-1a close et main v0.26.0). Règles : `CLAUDE.md` (font foi).
+Dépôt : `kesh-80-1b` (branche `story/80-1b-fiche-de-bail-ecran`, partie de `epic/80-baux-loyers`, qui porte la 80-1a close et main v0.26.0). Règles : `CLAUDE.md` (font foi).
 
 Objet : la fiche `_bmad-output/implementation-artifacts/80-1b-fiche-de-bail-ecran.md`, réalignée le 2026-12-10 (entrée du Change Log de ce jour). Valide-la comme `bmad-create-story validate` : un développeur peut-il l'exécuter sans deviner, et sans écrire faux ?
 
@@ -16,6 +16,6 @@ Axes à exercer :
 7. **Règle des cinq modules**, recoupements (Epic 100 : 98-5, 98-6, 98-7 ; 70-1b-1 ; Epic 91 menu), recette visuelle, E2E prévus, AC testables.
 8. **Décisions du Project Lead** (Q-1 chapitre « Factures récurrentes », Q-3 locataire modifiable, 89-7 (b), une facture de loyer par bail, acomptes hors fiche) : la fiche les respecte-t-elle partout ?
 
-Rapport : `/home/gcorbaz/devel/kesh-gate-logs/e80/80-1b/validation-r1-p3.md` — findings classés CRITICAL/HIGH/MEDIUM/LOW, chacun avec preuve (fichier:ligne, extrait) et correctif proposé ; puis la liste des **axes exercés et non exercés**. Un « 0 finding » sans cette liste ne compte pas.
+Rapport : `kesh-gate-logs/e80/80-1b/validation-r1-p3.md` — findings classés CRITICAL/HIGH/MEDIUM/LOW, chacun avec preuve (fichier:ligne, extrait) et correctif proposé ; puis la liste des **axes exercés et non exercés**. Un « 0 finding » sans cette liste ne compte pas.
 
-Axe supplémentaire de la P3 : la remédiation de la P2 (rapport `/home/gcorbaz/devel/kesh-gate-logs/e80/80-1b/validation-r1-p2.md`, Change Log du jour) est-elle juste et complète, et n'a-t-elle rien cassé ailleurs dans la fiche (cohérence AC ↔ tâches ↔ tests ↔ manuel) ?
+Axe supplémentaire de la P3 : la remédiation de la P2 (rapport `kesh-gate-logs/e80/80-1b/validation-r1-p2.md`, Change Log du jour) est-elle juste et complète, et n'a-t-elle rien cassé ailleurs dans la fiche (cohérence AC ↔ tâches ↔ tests ↔ manuel) ?

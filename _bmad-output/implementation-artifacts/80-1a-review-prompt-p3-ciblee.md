@@ -6,16 +6,16 @@ Une seule lentille, contexte frais, rapport en français.
 
 ## Ce que tu lis
 
-Worktree `/home/gcorbaz/devel/kesh-80-1a`.
+Worktree `kesh-80-1a`.
 
-1. **Le commit ciblé** : `git -C /home/gcorbaz/devel/kesh-80-1a show 34ff86ba4`. Il touche un test
+1. **Le commit ciblé** : `git -C kesh-80-1a show 34ff86ba4`. Il touche un test
    (`crates/kesh-api/tests/leases_e2e.rs`, `decimales_a_zeros_non_significatifs_acceptees_et_normalisees`), le manuel
    d'administration (`docs/manual/fr/chapitres/administration/premier-demarrage.tex`, tableau des rôles) et la fiche
    (`_bmad-output/implementation-artifacts/80-1a-fiche-de-bail.md` : Change Log, Dev Agent Record, Dev Notes).
 2. Pour le contexte : `crates/kesh-core/src/leases/mod.rs` (contrôle des décimales), `crates/kesh-api/src/lib.rs`
-   (routes `leases` et leurs gardes de rôle), les journaux `/home/gcorbaz/devel/kesh-gate-logs/e80/80-1a/rouge-LOW1.log`,
+   (routes `leases` et leurs gardes de rôle), les journaux `kesh-gate-logs/e80/80-1a/rouge-LOW1.log`,
    `vert-LOW1.log`, `controles-LOW.log`.
-3. Le rapport P2 `/home/gcorbaz/devel/kesh-gate-logs/e80/80-1a/revue-P2.md`, **après** ta propre lecture.
+3. Le rapport P2 `kesh-gate-logs/e80/80-1a/revue-P2.md`, **après** ta propre lecture.
 
 ## Axes
 
@@ -43,6 +43,6 @@ CRITICAL (écriture fausse, perte de données, fuite entre sociétés), HIGH (co
 du manuel sur une règle), MEDIUM (test qui ne prouve pas ce qu'il dit, décompte faux), LOW (texte, style). Pour chaque
 finding : identifiant (`T1`…), sévérité, fichier et ligne, preuve copiée, scénario, correctif.
 
-Rapport unique : `/home/gcorbaz/devel/kesh-gate-logs/e80/80-1a/revue-P3-ciblee.md`. Il commence par le décompte
+Rapport unique : `kesh-gate-logs/e80/80-1a/revue-P3-ciblee.md`. Il commence par le décompte
 `C/H/M/L`, puis les findings, puis **la liste des axes exercés et de ceux qui ne l'ont pas été**. Un « 0 finding » sans
 cette liste ne compte pas.

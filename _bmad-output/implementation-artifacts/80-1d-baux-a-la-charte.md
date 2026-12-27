@@ -23,7 +23,7 @@ afin de ne pas réapprendre l'écran des baux et de ne pas me tromper de date se
 
 ## Ordre avec la 80-1c (code TVA du bail) — à lire d'abord
 
-La 80-1c (`/home/gcorbaz/devel/kesh-80-1c`, fiche `80-1c-code-tva-du-bail.md`) remplace le taux de TVA du bail par un
+La 80-1c (`kesh-80-1c`, fiche `80-1c-code-tva-du-bail.md`) remplace le taux de TVA du bail par un
 **code TVA** et touche le même formulaire (`LeaseForm`, section *Comptabilisation*) et la même liste.
 
 **Ordre décidé (Q3, Project Lead, 2026-12-24) : la 80-1c d'abord, puis la 80-1d**, partie de la branche d'epic après
@@ -548,7 +548,7 @@ purge au fil des gestes. Premier recyclage de la fiche (le défaut naissait du c
 - Revue de fusion : `kesh-gate-logs/e80/revue-fusion-main-0290.md`, M-3.
 - Fiches : `80-1b-fiche-de-bail-ecran.md` (l'écran d'origine), `98-5-formulaire-qui-dit-ou-corriger.md`,
   `98-6-champ-de-date-suisse.md`, `101-3-factures-erreur-de-chargement.md` (les composants et leurs gardes) ;
-  80-1c : `/home/gcorbaz/devel/kesh-80-1c/_bmad-output/implementation-artifacts/80-1c-code-tva-du-bail.md`.
+  80-1c : `kesh-80-1c/_bmad-output/implementation-artifacts/80-1c-code-tva-du-bail.md`.
 
 ## Dev Agent Record
 

@@ -6,11 +6,11 @@ en français.
 
 ## Ce que tu lis
 
-1. `git -C /home/gcorbaz/devel/kesh-80-1a show 4459991af` (fiche `_bmad-output/implementation-artifacts/80-1a-fiche-de-bail.md` :
+1. `git -C kesh-80-1a show 4459991af` (fiche `_bmad-output/implementation-artifacts/80-1a-fiche-de-bail.md` :
    Dev Agent Record, Debug Log References, Change Log).
-2. Les journaux cités, sous `/home/gcorbaz/devel/kesh-gate-logs/e80/80-1a/` : `cible-4.log`, `gate-distant.log`,
+2. Les journaux cités, sous `kesh-gate-logs/e80/80-1a/` : `cible-4.log`, `gate-distant.log`,
    `vert-T1.log`, `clippy-P3.log`, `fmt-P3.log`.
-3. Le rapport P4 `/home/gcorbaz/devel/kesh-gate-logs/e80/80-1a/revue-P4-ciblee.md`, **après** ta propre lecture.
+3. Le rapport P4 `kesh-gate-logs/e80/80-1a/revue-P4-ciblee.md`, **après** ta propre lecture.
 
 ## Axes
 
@@ -32,6 +32,6 @@ en français.
 ## Rapport
 
 Sévérité : MEDIUM pour une affirmation fausse sur un gate ou un décompte, LOW pour une imprécision. Rapport unique :
-`/home/gcorbaz/devel/kesh-gate-logs/e80/80-1a/revue-P5-ciblee.md`. Il commence par le décompte `C/H/M/L`, puis les
+`kesh-gate-logs/e80/80-1a/revue-P5-ciblee.md`. Il commence par le décompte `C/H/M/L`, puis les
 findings (identifiant, sévérité, ligne, preuve copiée, correctif), puis **la liste des axes exercés et de ceux qui ne
 l'ont pas été**.

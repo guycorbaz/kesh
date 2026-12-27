@@ -8,11 +8,11 @@ commit.
 
 ## Ce que tu lis
 
-1. La fiche `/home/gcorbaz/devel/kesh-80-1a/_bmad-output/implementation-artifacts/80-1a-fiche-de-bail.md`, sections
+1. La fiche `kesh-80-1a/_bmad-output/implementation-artifacts/80-1a-fiche-de-bail.md`, sections
    *Tâches*, *Dev Agent Record* (Debug Log References, Completion Notes) et l'**entrée la plus récente** du Change Log.
    Les entrées passées du Change Log sont de l'historique daté : ne les juge pas.
-2. Le commit : `git -C /home/gcorbaz/devel/kesh-80-1a show 83f059f97`.
-3. Les journaux de `/home/gcorbaz/devel/kesh-gate-logs/e80/80-1a/` (tous ceux que la fiche cite).
+2. Le commit : `git -C kesh-80-1a show 83f059f97`.
+3. Les journaux de `kesh-gate-logs/e80/80-1a/` (tous ceux que la fiche cite).
 4. Les rapports P3 à P5 (`revue-P3-ciblee.md`, `revue-P4-ciblee.md`, `revue-P5-ciblee.md`), **après** ta propre lecture.
 
 ## Axes
@@ -34,6 +34,6 @@ commit.
 ## Rapport
 
 MEDIUM pour une affirmation fausse sur un contrôle, LOW pour une imprécision qui n'induit pas en erreur. Rapport unique :
-`/home/gcorbaz/devel/kesh-gate-logs/e80/80-1a/revue-P6-ciblee.md`, qui commence par le décompte `C/H/M/L`, puis les
+`kesh-gate-logs/e80/80-1a/revue-P6-ciblee.md`, qui commence par le décompte `C/H/M/L`, puis les
 findings (identifiant, sévérité, ligne, preuve copiée, correctif), puis **la liste des axes exercés et de ceux qui ne
 l'ont pas été**.

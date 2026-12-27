@@ -2,7 +2,7 @@
 
 Lecture seule : n'écris que ton rapport. Ni commit, ni push, ni `scripts/prepare-release.sh`, ni script mutant, ni `cargo`/`npm`/`make` qui écrive dans le worktree (une copie `git archive` dans ton scratchpad si tu construis ou testes), rien sur GitHub.
 
-Story : `/home/gcorbaz/devel/kesh-80-1b/_bmad-output/implementation-artifacts/80-1b-fiche-de-bail-ecran.md` (écran des baux : liste paginée, fiche, menu, chapitre « Factures récurrentes » du manuel utilisateur). Diff : `git diff origin/epic/80-baux-loyers...HEAD` dans `/home/gcorbaz/devel/kesh-80-1b`. Captures : `/home/gcorbaz/devel/kesh-gate-logs/e80/80-1b/captures/`. Mutations : `mutations.log` du même dossier. Lis `/home/gcorbaz/devel/kesh/CLAUDE.md` (qualité, manuel, recette visuelle, cas rares).
+Story : `kesh-80-1b/_bmad-output/implementation-artifacts/80-1b-fiche-de-bail-ecran.md` (écran des baux : liste paginée, fiche, menu, chapitre « Factures récurrentes » du manuel utilisateur). Diff : `git diff origin/epic/80-baux-loyers...HEAD` dans `kesh-80-1b`. Captures : `kesh-gate-logs/e80/80-1b/captures/`. Mutations : `mutations.log` du même dossier. Lis `kesh/CLAUDE.md` (qualité, manuel, recette visuelle, cas rares).
 
 Axes (déclare-les tous, exercés ou non) :
 1. **Correction** : chaque AC tenu par le code ; rôles (Consultation en lecture seule, renvoi depuis `/leases/new`), conflit de version (invite sur `OPTIMISTIC_LOCK_CONFLICT`, rechargement sur `LEASE_ARCHIVED`/`LEASE_NOT_ARCHIVED`), verrou des dialogues pendant l'envoi, pagination (bornes, page vide après archivage, total).
@@ -13,4 +13,4 @@ Axes (déclare-les tous, exercés ou non) :
 6. **Qualité** : DRY (patrons repris de `products/+page.svelte`, `invoices/+page.svelte`), composants communs, JSDoc, accessibilité (rôles, libellés, focus).
 Tout finding CRITICAL/HIGH qui affirme une absence se prouve par `grep -nF`.
 
-Rapport : `/home/gcorbaz/devel/kesh-gate-logs/e80/80-1b/revue-P1.md` — décompte C/H/M/L, findings avec preuve et remède, puis **axes exercés et non exercés**.
+Rapport : `kesh-gate-logs/e80/80-1b/revue-P1.md` — décompte C/H/M/L, findings avec preuve et remède, puis **axes exercés et non exercés**.

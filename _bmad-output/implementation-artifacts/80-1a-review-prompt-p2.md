@@ -10,13 +10,13 @@ particulière à ce dernier commit.
 
 ## Ce que tu lis
 
-Worktree `/home/gcorbaz/devel/kesh-80-1a`, branche `story/80-1a-fiche-de-bail`.
+Worktree `kesh-80-1a`, branche `story/80-1a-fiche-de-bail`.
 
 1. La fiche `_bmad-output/implementation-artifacts/80-1a-fiche-de-bail.md` : critères d'acceptation, décisions (F1 à
    F15, Q-1 à Q-3), Dev Notes, Change Log.
-2. Le diff de la story : `git -C /home/gcorbaz/devel/kesh-80-1a diff main...HEAD -- crates docs` ; le dernier commit :
+2. Le diff de la story : `git -C kesh-80-1a diff main...HEAD -- crates docs` ; le dernier commit :
    `git show 2f2d466b3`.
-3. Le rapport P1 `/home/gcorbaz/devel/kesh-gate-logs/e80/80-1a/revue-P1.md`, **après** ta propre lecture.
+3. Le rapport P1 `kesh-gate-logs/e80/80-1a/revue-P1.md`, **après** ta propre lecture.
 
 ## Axes
 
@@ -54,6 +54,6 @@ sur les comptes, test qui ne prouve pas ce qu'il dit, manquement P5 à P7), LOW 
 cas rare qui ne fausse ni les comptes ni les données est au plus LOW (`CLAUDE.md` § *Les cas rares s'écrivent*).
 Pour chaque finding : identifiant, sévérité, fichier et ligne, preuve copiée, scénario, correctif.
 
-Rapport unique : `/home/gcorbaz/devel/kesh-gate-logs/e80/80-1a/revue-P2.md`. Il commence par le décompte `C/H/M/L`,
+Rapport unique : `kesh-gate-logs/e80/80-1a/revue-P2.md`. Il commence par le décompte `C/H/M/L`,
 puis les findings, puis **la liste des axes exercés et de ceux qui ne l'ont pas été**. Un « 0 finding » sans cette
 liste ne compte pas.
