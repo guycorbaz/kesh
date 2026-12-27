@@ -1,6 +1,6 @@
 # Correctif : une règle ne compte plus deux fois une transaction de prestataire déjà passée au journal (#2302)
 
-Status: ready-for-dev
+Status: in-progress
 
 *Fiche rédigée le 2026-12-27, branche `story/fix-2302-regle-vente-deja-comptabilisee`, partie de `main` à `d739ad788`. Issue #2302 (P1, `bug`), milestone v0.30.0. Sans migration, sans code de TVA, sans composant d'écran neuf. Révisée après les passes de validation 1 et 2 ; une passe 3 ciblée précède le code. Tout ce qui suit est établi par lecture : aucun test n'a été lancé.*
 
@@ -259,21 +259,20 @@ Fichier : `docs/manual/fr/chapitres/utilisateur/comptes-prestataires.tex`. Base 
 - **Neuves**, dans la même liste :
 
   ```latex
-  \item Si l'écriture trouvée n'est pas la bonne, corrigez son libellé ou contre-passez-la. Rechargez la page~: la proposition revient. % R055b
+  \item Si l'écriture trouvée n'est pas la bonne, corrigez son libellé. Ne la contre-passez que si elle est fausse. Rechargez la page~: la proposition revient. % R055b
   \item Si un paiement sortant et ses frais ont le même montant, une seule écriture les retient tous deux. Rattachez-y la bonne ligne, puis rechargez la page~: l'autre se propose. % R055c
   \item Conversion passée à la main~: rattachez d'abord le côté que le libellé nomme, puis rechargez la page. N'écrivez pas l'autre côté. % R055d
   \item Paiement par carte converti passé en une écriture~: elle n'accepte que l'une des lignes. Annulez ce rapprochement, puis acceptez le paiement entier. % R055e
-  \item La même transaction importée sur deux comptes bancaires~: la seconde ligne reste \emph{À examiner}. N'écrivez rien. % R055f
+  \item La même transaction importée sur deux comptes bancaires d'un même compte du plan~: la seconde ligne reste \emph{À examiner}. N'écrivez rien. % R055f
   ```
 
 - **R059**, l'avertissement, adouci : « Kesh reconnaît la vente si son écriture porte l'identifiant du paiement. Sans identifiant, il ne la voit pas~: avant d'accepter une proposition de genre \emph{Règle}, de créer une règle ou d'écrire un produit, cherchez si la vente est déjà aux livres. Il en va de même d'un achat. »
-- **R062** : « \textbf{Proposition de genre \emph{Règle}}~: ne l'acceptez pas, elle compterait le produit deux fois. Ajoutez l'identifiant au libellé de l'écriture (\S\ref{sec:modifier-ecriture}), puis rechargez la page. La ligne passe \emph{Déjà comptabilisée}~: rattachez-la. Si l'écriture ne se modifie pas, ou si son montant diffère, restreignez ou désactivez la règle. La ligne passe \emph{À examiner}~: rattachez-la si le montant est le même. Si une autre règle la reconnaît, faites de même. »
+- **R062** : « \textbf{Proposition de genre \emph{Règle}}~: ne l'acceptez pas, elle compterait le produit deux fois. Ajoutez l'identifiant au libellé de l'écriture (\S\ref{sec:modifier-ecriture}), puis rechargez la page. La ligne passe \emph{Déjà comptabilisée}~: rattachez-la. Si la ligne reste une proposition, ou si l'écriture ne se modifie pas, restreignez ou désactivez la règle. La ligne passe \emph{À examiner}~: rattachez-la si le montant est le même. Si une autre règle la reconnaît, faites de même. »
 - **R063**, règle déjà acceptée, précisée : « annulez ce rapprochement (\S\ref{sec:prestataire-annuler}). Kesh contre-passe l'écriture de la règle, non celle de la vente. Rechargez la page, puis traitez la ligne comme ci-dessus. »
-- **Neuve**, chercher un double :
+- **Neuve**, chercher un double (R063b disparaît) :
 
   ```latex
-  \item \textbf{PayPal et Wise, transaction peut-être comptée deux fois}~: cherchez deux écritures qui portent le même identifiant, \textbf{le même montant et le même sens sur le compte du solde}, et dont aucune n'est contre-passée. L'écriture des frais PayPal porte aussi l'identifiant du paiement~: c'est normal. Pour un retrait ou un virement, annulez d'abord le rapprochement du côté de la banque, puis celui du prestataire (\S\ref{sec:prestataire-annuler}). % R063a
-  \item \textbf{Stripe}~: avant d'annuler quoi que ce soit, comparez les frais passés à la main avec ceux de Kesh, charge par charge, et les versements un par un. Deux écritures de frais du même versement et du même montant sont normales. % R063b
+  \item \textbf{Une opération peut-être comptée deux fois}~: le compte du solde porte deux écritures du même mouvement, et son solde dans Kesh diffère de celui du prestataire. Deux frais du même montant peuvent être normaux. Gardez une seule écriture pour chaque mouvement. Annulez les rapprochements de celle de trop, ou contre-passez-la si elle n'en a pas. Vérifiez ensuite que le solde du compte égale celui du prestataire. % R063a
   ```
 
 - **R069**, facture fournisseur : **inchangée**. Pour le solde en CHF, l'écriture ne reçoit pas d'identifiant. Pour le solde en devise, l'étape existante « Mettez au libellé l'identifiant » suffit.
@@ -311,15 +310,14 @@ Fichier : `docs/manual/fr/chapitres/utilisateur/comptes-prestataires.tex`. Base 
 
 > ⚠️ **PayPal, Wise, Stripe : une transaction déjà passée au journal n'est plus écrite une seconde fois** (#2302). Kesh reconnaît désormais une écriture passée à la main, même pas encore rattachée, quand son libellé porte l'identifiant de la transaction (pour des frais Stripe, celui de la charge, `ch_…` ou `py_…`), sur le même compte, pour le même montant et dans le même sens. La ligne passe *À examiner*, « Déjà comptabilisée », et l'acceptation est refusée. Avant, une règle d'affectation pouvait compter une vente ou un achat deux fois sans avertissement ; des frais, un retrait ou un versement de même. **API** : la revue rend `already_posted`, et l'acceptation `PROVIDER_TRANSACTION_ALREADY_POSTED`, dans ces cas où une proposition était rendue et acceptée ; aucun champ ni code ne change.
 >
-> **PayPal et Wise : contrôlez vos livres** si vous passez des écritures à la main. Cherchez deux écritures qui portent le même identifiant **et** le même montant, dans le même sens, sur le compte PayPal ou Wise, et dont aucune n'est contre-passée. L'écriture « Frais PayPal … » à côté de celle du paiement est normale : elle porte le même identifiant. Pour un vrai double, annulez le rapprochement de la transaction : Kesh contre-passe l'écriture qu'il avait ajoutée. Pour un retrait ou un virement, annulez d'abord le côté de la banque. Rechargez ensuite la revue et rattachez la transaction à votre écriture.
->
-> **Stripe** : si vous avez passé des frais ou des versements à la main, comparez-les à ceux de Kesh, charge par charge et versement par versement, avant d'annuler quoi que ce soit. Deux écritures de frais du même versement et du même montant sont normales. Pour un versement en double, annulez d'abord le côté de la banque.
+> **Contrôlez vos livres** si vous passez des écritures à la main sur un compte PayPal, Wise ou Stripe. Une opération est peut-être comptée deux fois quand ce compte porte deux écritures du même mouvement, et que son solde dans Kesh diffère de celui du prestataire. Deux frais du même montant peuvent être normaux. Gardez une seule écriture pour chaque mouvement : annulez les rapprochements de celle de trop, ou contre-passez-la si elle n'en a pas. Vérifiez ensuite que le solde du compte égale celui du prestataire.
 
 ## Change Log
 
 - 2026-12-27 — fiche rédigée (Opus 5.6), par lecture du code à `d739ad788`.
 - 2026-12-27 — validation, passe 1 (Sonnet, complète) : 0/1/3/6, remédiée en un lot (Opus 5.6). H1 : frais PayPal inclus. M1 : critère « aucune transaction du compte bancaire de `t` », avec `!posted`. M2 : consigne de contrôle. M3 : un test par mutation. LOW : tous.
 - 2026-12-27 — validation, passe 2 (Opus 5.6, complète) : 0/0/2/7, remédiée en un lot (Opus 5.6) ; l'algorithme ne change pas. M1 : consigne de contrôle limitée à PayPal et Wise, Stripe à part, angle mort `txn_`/`po_`, AC-22. M2 : la règle à restreindre reste en second recours, R069 inchangée, règlement fournisseur en angle mort. L1 à L7 appliqués. Retirés : comparaison avec le critère « rapprochée de rien », symétrique d'AC-20, AC-3 (numéro non réattribué).
+- 2026-12-27 — validation, passe 3 (Sonnet, ciblée sur `7b8af99d1..d678f4172`) : 0/0/1/4. Le mode d'emploi pour réparer un ancien double revenait pour la troisième fois : remplacé par une seule consigne générale (décision de « main »). Vérifié au code : une écriture rapprochée ne se contre-passe pas (`ReversalBlocker` de `DocumentKind::BankTransaction`), d'où « annulez les rapprochements, ou contre-passez-la si elle n'en a pas ». L1, L2, L4 appliqués ; L3 disparaît. L'algorithme étant validé, une passe réduite relit ces seuls textes **pendant** le développement.
 
 ## Dev Agent Record
 
