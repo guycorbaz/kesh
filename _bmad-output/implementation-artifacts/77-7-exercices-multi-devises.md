@@ -1,6 +1,6 @@
 # Story 77-7 : chapitres « Exercices comptables » et « Comptabilité multi-devises » en langage clair (#1507)
 
-Status: review
+Status: done
 
 *Fiche courte du 2026-12-27, branche `docs/77-7-exercices-multi-devises`, partie de la tête de la 77-15 (`0bf5a221d`), remédiation de la
 77-15 (`187943dd0`) fusionnée. Aucun code de production, aucune migration, aucune clé i18n, aucun E2E. Seuls les `.tex` se commitent.*
@@ -169,3 +169,5 @@ le Change Log.
   « Le panneau ne fait que lire » était faux, *Réévaluer* y passe des écritures sans confirmation (concept, R022, R083). L1 à L5 corrigés
   (R096, R081, R080, R052, preuves). Aucune promesse voisine sur ce panneau dans les autres chapitres, l'aide, le guide de l'API ni le
   site (`grep`). `textes_coherents` : 81 passed; 0 failed (`kesh-gate-logs/77-7-textes-p2.log`).
+- 2026-12-27, passe 3 courte (Sonnet, `675ea4033`) : 0/0/0/1, corrigé (R081 : « la veille du premier exercice », sans trou entre les deux).
+  Revue terminée : 0/0/2/7, 0/0/1/5, 0/0/0/1 ; Sonnet, Opus, Sonnet.
