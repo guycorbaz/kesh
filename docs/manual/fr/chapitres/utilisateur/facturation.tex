@@ -596,7 +596,7 @@ Dans la fiche du contact, saisissez le \emph{Numéro de client}, puis enregistre
     \item Ni la casse, ni la composition d'un accent ne distinguent deux numéros (\texttt{CLI-1} = \texttt{cli-1}). Kesh ignore les caractères invisibles d'un copier-coller. % R136 % R137
     \item Un accent distingue~: \texttt{CLI-É1} et \texttt{CLI-E1} diffèrent. % R138
     \item Kesh garde, affiche et imprime ce que vous avez tapé, sans les blancs de début et de fin. % R139
-    \item Archiver un contact libère son numéro pour un nouveau contact~; l'ancien garde le sien. Avec \emph{Inclure archivés}, la recherche montre les deux. % R140 % R141
+    \item Archiver un contact libère son numéro pour un nouveau contact~; l'ancien garde le sien. Avec \emph{Inclure archivés}, la recherche montre les deux. Si le numéro a été repris, l'ancien contact ne se réactive pas (\S\ref{sec:archiver-contact}). % R140 % R141
     \item Un numéro long s'imprime raccourci à une vingtaine de caractères, suivi de «~\ldots~». La fiche et la recherche gardent la valeur complète. % R142
 \end{itemize}
 
@@ -838,7 +838,7 @@ Kesh envoie une facture validée à votre client, sans votre messagerie, avec le
 \begin{itemize}
     \item Seuls le \emph{Comptable} et l'\emph{Administrateur} envoient une facture. % R227
     \item Le bouton n'existe que sur une facture validée. Une facture annulée ne s'envoie plus. % R228
-    \item Le destinataire, affiché mais verrouillé, est l'e-mail de la fiche du contact~: pour une autre adresse, modifiez la fiche. Un contact sans e-mail ou archivé ne reçoit rien. % R229 % R230
+    \item Le destinataire, affiché mais verrouillé, est l'e-mail de la fiche du contact~: pour une autre adresse, modifiez la fiche. Un contact sans e-mail ou archivé ne reçoit rien. Un contact archivé se réactive d'abord (\S\ref{sec:archiver-contact}). % R229 % R230
     \item L'objet et le message sont pré-remplis dans la langue de correspondance du client (\S\ref{sec:langue-civilite}). Ce que vous voyez part~; Kesh refuse un objet ou un message vide. % R231 % R232
     \item La pièce jointe est le PDF figé du téléchargement. Le premier envoi fige la facture, même s'il échoue. % R233 % R234
     \item Si la langue du client a changé depuis le figeage, le message suit la nouvelle, la pièce jointe garde la sienne. % R235
