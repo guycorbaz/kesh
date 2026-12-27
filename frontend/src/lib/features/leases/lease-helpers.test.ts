@@ -510,6 +510,8 @@ describe('corps envoyé et contrôles de l’écran', () => {
 		expect(validateLeaseForm(v).referenceRate).toBe('rate-format');
 		v.referenceRate = '1,75';
 		expect(validateLeaseForm(v).referenceRate).toBeUndefined();
+		// La virgule passe la validation : le corps envoyé porte le point qu'attend le serveur.
+		expect(buildLeaseCreateBody(v).referenceRate).toBe('1.75');
 	});
 	it('date illisible (80-1d, AC 3) : « date-format » pour chaque clé reçue, prioritaire sur « required »', () => {
 		const v = valide();
