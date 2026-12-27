@@ -597,6 +597,10 @@ Mutations (appliquer, constater le rouge, restaurer, **toucher le fichier**) :
   du bail archivé joué de bout en bout (L4), le refus du compte du loyer archivé testé (L5). Au même commit, **R2060 et
   R2061 deviennent R2130 et R2131** : la 116-6 a pris les deux premiers numéros.
 
+- 2026-12-27 — **Clôture liée à la 80-5a-bis**, qui contient cette story : le gate complet de la 80-5a-bis
+  vaut pour les deux. Cinq tests de `kesh-db` que la migration `20261226000001` rompait (`grouped_settlements`, trois de
+  `lettering_documents_backfill`, `open_items`) y sont corrigés, en un commit de tests séparé, assertions inchangées.
+
 ## Dev Agent Record
 
 ### Agent Model Used
