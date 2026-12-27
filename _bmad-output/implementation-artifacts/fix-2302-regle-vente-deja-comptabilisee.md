@@ -262,7 +262,7 @@ Fichier : `docs/manual/fr/chapitres/utilisateur/comptes-prestataires.tex`. Base 
 
   ```latex
   \item Kesh reconnaît une écriture que vous n'avez pas encore rattachée, si son libellé porte l'identifiant de la transaction, sous la forme donnée plus haut. Le compte, le montant et le sens doivent être les mêmes. % R055
-  \item Sinon, Kesh ne la voit pas. C'est le cas d'une écriture sans identifiant, d'une vente passée au net des frais, de plusieurs ventes passées en une écriture, d'une vente passée par un autre compte, ou du règlement d'une facture. N'acceptez pas la proposition~: elle compterait l'opération deux fois. Si l'identifiant manque, ajoutez-le au libellé. % R055a
+  \item Sinon, Kesh ne la voit pas. C'est le cas d'une écriture sans identifiant, d'une vente passée au net des frais, de plusieurs ventes passées en une écriture, d'une vente passée par un autre compte, ou du règlement d'une facture. N'acceptez pas la proposition~: elle compterait l'opération deux fois. Si l'identifiant manque et que l'écriture se modifie, ajoutez-le au libellé. % R055a
   ```
 
 - **Neuves**, dans la même liste :
@@ -288,7 +288,7 @@ Fichier : `docs/manual/fr/chapitres/utilisateur/comptes-prestataires.tex`. Base 
 - **Neuve**, chercher un double (R063b disparaît) :
 
   ```latex
-  \item \textbf{Contrôlez vos livres} si vous passez des écritures à la main sur un compte PayPal, Wise ou Stripe~: une opération a pu être comptée deux fois. Comparez vos écritures au relevé du prestataire. Un paiement et ses frais font deux écritures, sans être un double. Si deux écritures du même montant et dans le même sens portent sur la même opération, gardez celle de votre vente, de votre achat ou de votre facture. Annulez les rapprochements de l'autre, ou contre-passez-la si elle n'en a pas. Mettez l'identifiant au libellé de l'écriture gardée, sous la forme donnée plus haut (\S\ref{sec:modifier-ecriture}), puis rattachez-y la transaction, sans accepter de nouvelle proposition. Les deux écritures peuvent aussi différer, par exemple une vente passée au net ou par un autre compte~: dans ce cas, demandez conseil à votre comptable avant de corriger. % R063a
+  \item \textbf{Contrôlez vos livres} si vous passez des écritures à la main sur un compte PayPal, Wise ou Stripe~: une opération a pu être comptée deux fois. Comparez vos écritures au relevé du prestataire. Un paiement et ses frais font deux écritures, sans être un double. Si le compte porte, pour la même opération, deux écritures du même montant et dans le même sens, gardez celle de votre vente, de votre achat ou de votre facture. Annulez le rapprochement de celle que Kesh a écrite~: il la contre-passe. N'acceptez pas la proposition qui revient ensuite~: traitez la ligne comme ci-dessus. Les deux écritures peuvent aussi différer, par exemple une vente passée au net ou par un autre compte~: dans ce cas, demandez conseil à votre comptable avant de corriger. % R063a
   ```
 
 - **R069**, facture fournisseur : **inchangée**. Pour le solde en CHF, l'écriture ne reçoit pas d'identifiant. Pour le solde en devise, l'étape existante « Mettez au libellé l'identifiant » suffit.
@@ -341,7 +341,7 @@ Fichier : `docs/manual/fr/chapitres/utilisateur/comptes-prestataires.tex`. Base 
 >
 > La ligne passe *À examiner*, « Déjà comptabilisée », et l'acceptation est refusée. Avant, une règle d'affectation pouvait compter une vente ou un achat deux fois sans avertissement ; des frais, un retrait ou un versement de même. **API** : la revue rend `already_posted`, et l'acceptation `PROVIDER_TRANSACTION_ALREADY_POSTED`, à la place d'une proposition ou d'un autre motif ; aucun champ ni code ne change.
 >
-> **Contrôlez vos livres** si vous passez des écritures à la main sur un compte PayPal, Wise ou Stripe : une opération a pu être comptée deux fois. Comparez vos écritures au relevé du prestataire. Un paiement et ses frais font deux écritures, sans être un double. Si deux écritures du même montant et dans le même sens portent sur la même opération, gardez celle de votre vente, de votre achat ou de votre facture. Annulez les rapprochements de l'autre, ou contre-passez-la si elle n'en a pas. Mettez l'identifiant au libellé de l'écriture gardée, puis rattachez-y la transaction, sans accepter de nouvelle proposition. Les deux écritures peuvent aussi différer, par exemple une vente passée au net ou par un autre compte : dans ce cas, demandez conseil à votre comptable avant de corriger.
+> **Contrôlez vos livres** si vous passez des écritures à la main sur un compte PayPal, Wise ou Stripe : une opération a pu être comptée deux fois. Comparez vos écritures au relevé du prestataire. Un paiement et ses frais font deux écritures, sans être un double. Si le compte porte, pour la même opération, deux écritures du même montant et dans le même sens, gardez celle de votre vente, de votre achat ou de votre facture. Annulez le rapprochement de celle que Kesh a écrite : il la contre-passe. N'acceptez pas la proposition qui revient ensuite : le chapitre « Comptes PayPal, Stripe et Wise » du manuel dit comment rattacher la ligne. Les deux écritures peuvent aussi différer, par exemple une vente passée au net ou par un autre compte : dans ce cas, demandez conseil à votre comptable avant de corriger.
 
 ## Change Log
 
@@ -356,6 +356,7 @@ Fichier : `docs/manual/fr/chapitres/utilisateur/comptes-prestataires.tex`. Base 
 - 2026-12-27 — revue de code, remédiation de la passe 1, complément (« main ») : les notes de version et R063a disent qu'un double peut porter des montants différents, et renvoient à la comparaison des soldes. À relire à la passe 2.
 - 2026-12-27 — revue de code, passe 2 (Opus 5.6, complète, `d739ad788..f71be69af`) : 0/0/2/5, aucun défaut de code. M1 et M2 visaient la consigne « Contrôlez vos livres », née des remédiations précédentes : **simplifiée au lieu d'être étendue** (« main »), même texte aux notes et à R063a ; ni définition du double, ni comparaison des soldes ; deux écritures qui diffèrent vont au comptable. L1 disparaît avec elle. L2 : R055a, règlement client compris. L3 : phrase de l'API. L4 : borne de l'acceptation à 30 s. L5 : commentaire de `accept_payout`.
 - 2026-12-27 — revue de code, complément (« main ») : la consigne dit de mettre l'identifiant au libellé avant de rattacher, sans quoi la ligne revient comme proposition, sans bouton de rattachement.
+- 2026-12-27 — revue de code, passe 3 (Sonnet, ciblée sur les textes de `f71be69af..57c798ed4`) : 0/0/1/3. M1 : la consigne bloquait quand l'écriture gardée est le règlement d'une facture. Le mode d'emploi est **retiré** des notes et de R063a, qui renvoient aux gestes déjà décrits (R060 à R063, R067 à R069). L1 : « le compte porte ». L2 disparaît. L3 : R055a.
 
 ## Dev Agent Record
 
