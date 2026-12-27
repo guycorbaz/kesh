@@ -738,3 +738,40 @@ describe('panneau de l’objet (AC-5, AC-8)', () => {
 		expect(document.activeElement).toBe(r.getByTestId(ouvreur));
 	});
 });
+
+describe('de l’objet à ses baux (80-4c-bis, AC-8)', () => {
+	it('« Voir les baux » pour tous ; « Nouveau bail » pour un objet actif d’un immeuble actif, hors Consultation', async () => {
+		const r = await monter();
+		await fireEvent.click(r.getByTestId('units-include-archived'));
+		await r.findByTestId('unit-row-2');
+		expect(r.getByTestId('unit-leases-1').getAttribute('href')).toBe('/leases?unitId=1&includeArchived=true');
+		expect(r.getByTestId('unit-leases-2')).toBeTruthy();
+		expect(r.getByTestId('unit-new-lease-1').getAttribute('href')).toBe('/leases/new?unitId=1');
+		expect(r.queryByTestId('unit-new-lease-2')).toBeNull();
+		// Panneau ouvert : ce sont des départs de page, que la garde couvre ; ils restent.
+		await ouvrirPanneau(r);
+		expect(r.getByTestId('unit-leases-1').getAttribute('href')).not.toBeNull();
+		expect(r.getByTestId('unit-new-lease-1').getAttribute('href')).not.toBeNull();
+		cleanup();
+		const s = await monter(immeuble(DEUX(), { active: false }));
+		expect(s.getByTestId('unit-leases-1')).toBeTruthy();
+		expect(s.queryByTestId('unit-new-lease-1')).toBeNull();
+		cleanup();
+		auth.currentUser.role = 'Consultation';
+		const c = await monter();
+		expect(c.getByTestId('unit-leases-1')).toBeTruthy();
+		expect(c.queryByTestId('unit-new-lease-1')).toBeNull();
+	});
+
+	it('suppression d’un objet loué : le refus mène au bail, dans un nouvel onglet', async () => {
+		const r = await monter();
+		api.deleteUnit.mockRejectedValue(refus('BUILDING_UNIT_IN_USE', { details: { leaseId: 4 } }));
+		await fireEvent.click(r.getByTestId('unit-delete-1'));
+		await fireEvent.click(await r.findByTestId('unit-delete-confirm'));
+		const lien = await r.findByTestId('unit-delete-lease-link');
+		expect(r.getByTestId('unit-delete-error').contains(lien)).toBe(true);
+		expect(lien.getAttribute('href')).toBe('/leases/4');
+		expect(lien.getAttribute('target')).toBe('_blank');
+		expect(lien.getAttribute('rel')).toBe('noopener');
+	});
+});

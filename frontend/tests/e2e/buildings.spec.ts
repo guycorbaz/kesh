@@ -1,7 +1,7 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { authedApiContext, clearAuthStorage, disposeContextSafe, seedTestState } from './helpers/test-state';
-import { createUser, USER_PASSWORD } from './helpers/api-fixtures';
+import { createContactWithAddressViaApi, createUser, USER_PASSWORD } from './helpers/api-fixtures';
 import { ouvrirLesImmeubles } from './helpers/menu';
 
 /**
@@ -243,6 +243,84 @@ test('accessibilité (axe) : la liste, la fenêtre, la fiche et le panneau', asy
 		await page.getByTestId('unit-new').click();
 		await expect(page.locator('#unit-f-label')).toBeVisible();
 		expect(await violations('main')).toEqual([]);
+	} finally {
+		await disposeContextSafe(ctx);
+	}
+});
+
+/** Un compte de produit et un contact, pour un bail. */
+async function piecesDuBail(page: Page, ctx: APIRequestContext) {
+	const contact = `Locataire ${uniq()}`;
+	const contactId = await createContactWithAddressViaApi(page, contact);
+	const number = `R${uniq()}`;
+	const res = await ctx.post('/api/v1/accounts', { data: { number, name: 'Loyers', accountType: 'Revenue' } });
+	expect(res.ok(), `compte : ${res.status()} ${await res.text()}`).toBeTruthy();
+	return { contact, contactId, number, rentAccountId: ((await res.json()) as { id: number }).id };
+}
+
+test('de l’immeuble au bail (80-4c-bis) : un immeuble, deux objets, puis le bail depuis l’objet, et retour à ses baux', async ({ page }) => {
+	await login(page);
+	const ctx = await authedApiContext(page);
+	try {
+		const { contact, number } = await piecesDuBail(page, ctx);
+		const nom = `Parcours ${uniq()}`;
+		await ouvrirLesImmeubles(page);
+		await page.getByTestId('building-new').click();
+		await page.locator('#building-f-name').fill(nom);
+		await page.getByTestId('building-save').click();
+		for (const label of ['Appartement', 'Cave']) {
+			await page.getByTestId('unit-new').click();
+			await page.locator('#unit-f-label').fill(label);
+			await page.getByTestId('unit-save').click();
+			await expect(page.getByTestId('unit-form-panel')).toHaveCount(0);
+		}
+		const ligne = page.locator('[data-testid^="unit-row-"]').filter({ hasText: 'Appartement' });
+		await ligne.locator('[data-testid^="unit-new-lease-"]').click();
+
+		await expect(page).toHaveURL(/\/leases\/new\?unitId=\d+$/);
+		await expect(page.locator('#lease-f-building option:checked')).toHaveText(nom);
+		await expect(page.locator('#lease-f-unitId option:checked')).toHaveText('Appartement');
+		await page.locator('#lease-f-contactId').fill(contact);
+		await page.getByRole('listbox').getByRole('option').filter({ hasText: contact }).first().click();
+		await page.locator('#lease-f-startDate').fill('01.01.2026');
+		await page.locator('#lease-f-rent-0-rentAmount').fill('1200.00');
+		await page.locator('#lease-f-rentAccountId').fill(number);
+		await page.getByRole('listbox').getByRole('option').filter({ hasText: number }).first().click();
+		await page.getByTestId('lease-save').click();
+		await expect(page.getByTestId('lease-unit')).toHaveText(`${nom}, Appartement`);
+		const id = page.url().split('/').pop();
+
+		await ouvrirLesImmeubles(page);
+		await page.getByRole('link', { name: nom }).click();
+		await ligne.locator('[data-testid^="unit-leases-"]').click();
+		await expect(page).toHaveURL(/unitId=\d+/);
+		await expect(page.getByTestId(`lease-row-${id}`)).toBeVisible();
+		await expect(page.locator('[data-testid^="lease-row-"]')).toHaveCount(1);
+	} finally {
+		await disposeContextSafe(ctx);
+	}
+});
+
+test('suppression refusée pour un objet loué (80-4c-bis) : le refus mène au bail', async ({ page }) => {
+	await login(page);
+	const ctx = await authedApiContext(page);
+	try {
+		const { contactId, rentAccountId } = await piecesDuBail(page, ctx);
+		const id = await buildingViaApi(ctx, `Loué ${uniq()}`);
+		const unitId = await unitViaApi(ctx, id, 'Rez');
+		const res = await ctx.post('/api/v1/leases', {
+			data: { contactId, unitId, rentAccountId, startDate: '2026-01-01', amounts: [{ validFrom: '2026-01-01', rentAmount: '1000.00' }] },
+		});
+		expect(res.ok(), `bail : ${res.status()} ${await res.text()}`).toBeTruthy();
+		const bail = ((await res.json()) as { id: number }).id;
+
+		await page.goto(`/leases/buildings/${id}`);
+		await page.getByTestId(`unit-delete-${unitId}`).click();
+		await page.getByTestId('unit-delete-confirm').click();
+		const lien = page.getByTestId('unit-delete-error').getByTestId('unit-delete-lease-link');
+		await expect(lien).toHaveAttribute('href', `/leases/${bail}`);
+		await expect(lien).toHaveAttribute('target', '_blank');
+		await expect(page.getByTestId(`unit-row-${unitId}`)).toBeAttached();
 	} finally {
 		await disposeContextSafe(ctx);
 	}

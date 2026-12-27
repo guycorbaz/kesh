@@ -42,7 +42,7 @@ const EMPLOIS: Record<string, number> = {
 	'routes/(app)/settings/+page.svelte': 1,
 	// Story 80-1d (#2219, charte TA7, ME4) : l'erreur de chargement de la liste des baux, et le refus
 	// général de la fiche (création et modification), qui remplace le bandeau écrit à la main.
-	'routes/(app)/leases/+page.svelte': 1,
+	'routes/(app)/leases/+page.svelte': 2,
 	'routes/(app)/leases/[id]/+page.svelte': 1,
 	'routes/(app)/leases/new/+page.svelte': 1,
 	// Story 80-4c (#223) : les immeubles. L'erreur de lecture de la liste ; celle de la fiche et son
@@ -51,6 +51,8 @@ const EMPLOIS: Record<string, number> = {
 	'routes/(app)/leases/buildings/[id]/+page.svelte': 2,
 	'lib/features/buildings/FormAlert.svelte': 1,
 	'lib/features/buildings/DeleteDialog.svelte': 1,
+	// Story 80-4c-bis : la lecture des objets en échec, au formulaire du bail et aux filtres de la liste.
+	'lib/features/leases/LeaseForm.svelte': 1,
 };
 
 function fichiersSvelte(dir: string): string[] {
