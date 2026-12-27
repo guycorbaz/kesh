@@ -27,7 +27,7 @@ afin de ne pas payer deux fois ni envoyer un document abîmé.
 | #1411 | P4 | `kesh-api/src/helpers.rs`, `address_input.rs` | retenue, à reproduire d'abord |
 | #2178 | P4 | `kesh-qrbill/src/pdf.rs` | retenue |
 | #1229 | P4 | même fichier | retenue |
-| *numéro à venir* | P2 | `kesh-payment/src/pain001/mod.rs` | ajoutée par la validation P1 ; **#942 ne part pas sans elle** |
+| #2296 | P2 | `kesh-payment/src/pain001/mod.rs` | ajoutée par la validation P1 ; **#942 ne part pas sans elle** |
 | #1400 | P3 | `kesh-qrbill/src/pdf.rs` | retenue **en partie** : le grec et le cyrillique restent ; hors de l'objectif |
 | #942 | P3 | `kesh-qrbill/src/texte.rs`, `validation.rs` | retenue **sauf « … »**, qui reste refusé ; la moins simple du lot |
 
@@ -142,7 +142,7 @@ Rien à ajouter sur les paires déjà saisies : les règles écrites restent jus
 
 **Manuel (§ 7 et § 8).** `facturation.tex`, § *Ce que le PDF imprime* : « Le numéro de client et les coordonnées de l'entreprise trop larges pour leur colonne s'impriment coupés, suivis de « … » ; les fiches gardent la valeur entière. »
 
-## § 9 — issue neuve (numéro à venir) : un signe typographique rend le fichier pain.001 non conforme
+## § 9 — #2296 (issue neuve) : un signe typographique rend le fichier pain.001 non conforme
 
 *Bug P2, trouvé par la validation P1. L'orchestrateur ouvre l'issue ; le commit la cite. **§ 11 (#942) ne part jamais sans cette section** : elle laisserait entrer plus de noms fautifs dans le fichier.*
 
