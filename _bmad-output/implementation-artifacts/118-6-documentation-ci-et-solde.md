@@ -273,7 +273,7 @@ for m, d in ("user-manual", "utilisateur"), ("admin-manual", "administration"):
 
 **Mutations** : M1 à M5 et M7, toutes rouges (M4 en deux formes), plus une faute semée après « 100 % » dans `website/index.html`, rouge. M6 est au lot B. Rouge avant le code : quatre cas du filtre ; le test de `pdf.rs` pour #1822.
 
-**Ce qui a tourné.** @@RUN@@ `ci-seuls-artefacts.test.sh`, aucune assertion en échec. `make fr` hors du dépôt, avant et après ; PDF d'administration aplati : « même s'il a été changé dans Kesh » y est.
+**Ce qui a tourné.** `kesh-qrbill` 237/237 (8 ignorés), `kesh-api` : tests de `bootstrap` 20/20 et `textes_coherents` 81/81 ; `cargo fmt --check` et clippy de tout l'espace de travail sans avertissement. Message de D1 et phrases de D6 comparés par script à la fiche, au code et au manuel : identiques. `ci-seuls-artefacts.test.sh`, aucune assertion en échec. `make fr` hors du dépôt, avant et après ; PDF d'administration aplati : « même s'il a été changé dans Kesh » y est.
 
 **Ce qui n'a pas tourné.** Ni le gate complet, ni l'E2E complet (T6). Aucun PDF commité. #1447 et #1943 ne se ferment pas à la fusion (§ *Gestes de l'orchestrateur*).
 
