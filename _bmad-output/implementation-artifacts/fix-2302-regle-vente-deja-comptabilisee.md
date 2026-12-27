@@ -262,7 +262,7 @@ Fichier : `docs/manual/fr/chapitres/utilisateur/comptes-prestataires.tex`. Base 
 
   ```latex
   \item Kesh reconnaît une écriture que vous n'avez pas encore rattachée, si son libellé porte l'identifiant de la transaction, sous la forme donnée plus haut. Le compte, le montant et le sens doivent être les mêmes. % R055
-  \item Sinon, Kesh ne la voit pas. C'est le cas d'une écriture sans identifiant, d'une vente passée au net des frais, de plusieurs ventes passées en une écriture, d'une vente passée par un autre compte, ou du règlement d'une facture fournisseur. N'acceptez pas la proposition~: elle compterait l'opération deux fois. Si l'identifiant manque, ajoutez-le au libellé. % R055a
+  \item Sinon, Kesh ne la voit pas. C'est le cas d'une écriture sans identifiant, d'une vente passée au net des frais, de plusieurs ventes passées en une écriture, d'une vente passée par un autre compte, ou du règlement d'une facture. N'acceptez pas la proposition~: elle compterait l'opération deux fois. Si l'identifiant manque, ajoutez-le au libellé. % R055a
   ```
 
 - **Neuves**, dans la même liste :
@@ -288,7 +288,7 @@ Fichier : `docs/manual/fr/chapitres/utilisateur/comptes-prestataires.tex`. Base 
 - **Neuve**, chercher un double (R063b disparaît) :
 
   ```latex
-  \item \textbf{Une opération comptée deux fois}~: une opération est comptée deux fois quand le compte porte pour elle deux écritures, non contre-passées, du même montant et dans le même sens. Les frais s'écrivent à part du montant brut~: un paiement et ses frais font deux écritures, sans être un double. Deux opérations différentes peuvent aussi avoir le même montant~: comparez les identifiants, ou le relevé s'il en manque un. Un double peut aussi porter des montants différents, par exemple une vente passée au net puis écrite au brut avec ses frais~: quand toutes les lignes du relevé sont traitées, comparez le solde du compte dans Kesh à celui du relevé. Gardez l'écriture de votre vente, de votre achat ou de votre facture. Annulez les rapprochements de l'autre, ou contre-passez-la si elle n'en a pas. Rattachez ensuite la transaction à l'écriture gardée, sans accepter de nouvelle proposition. Si son libellé n'a pas l'identifiant sous la forme donnée plus haut, ajoutez-le (\S\ref{sec:modifier-ecriture}). % R063a
+  \item \textbf{Contrôlez vos livres} si vous passez des écritures à la main sur un compte PayPal, Wise ou Stripe~: une opération a pu être comptée deux fois. Comparez vos écritures au relevé du prestataire. Un paiement et ses frais font deux écritures, sans être un double. Si deux écritures du même montant et dans le même sens portent sur la même opération, gardez celle de votre vente, de votre achat ou de votre facture. Annulez les rapprochements de l'autre, ou contre-passez-la si elle n'en a pas. Rattachez ensuite la transaction à l'écriture gardée, sans accepter de nouvelle proposition. Si son libellé n'a pas l'identifiant sous la forme donnée plus haut, ajoutez-le (\S\ref{sec:modifier-ecriture}). Les deux écritures peuvent aussi différer, par exemple une vente passée au net ou par un autre compte~: dans ce cas, demandez conseil à votre comptable avant de corriger. % R063a
   ```
 
 - **R069**, facture fournisseur : **inchangée**. Pour le solde en CHF, l'écriture ne reçoit pas d'identifiant. Pour le solde en devise, l'étape existante « Mettez au libellé l'identifiant » suffit.
@@ -312,7 +312,7 @@ Fichier : `docs/manual/fr/chapitres/utilisateur/comptes-prestataires.tex`. Base 
 ## Angles morts assumés
 
 - **Écriture sans identifiant** : invisible, comme le dit l'issue (R055a).
-- **Règlement fournisseur passé depuis la fiche** : sans identifiant, et non modifiable ; invisible (R055a, R069).
+- **Règlement d'une facture, client ou fournisseur, passé depuis sa fiche** : libellé fixe, sans identifiant, et non modifiable ; invisible (R055a, R069).
 - **Frais Stripe passés à la main avec le `txn_…` ou le `po_…`** du rapport : ces identifiants ne sont pas leur clé (R050) ; Kesh les écrit une seconde fois.
 - **Mouvement différent** : vente passée au net des frais ; plusieurs ventes en une écriture ; paiement par carte et ses frais en une écriture (R055a).
 - **Autre compte du plan** : vente passée par un compte de passage ou un compte débiteurs, sans ligne sur le compte du solde (R055a).
@@ -322,7 +322,7 @@ Fichier : `docs/manual/fr/chapitres/utilisateur/comptes-prestataires.tex`. Base 
 - **Écriture désignée par supposition** (rang 3, inchangé ; atteint aussi, depuis AC-24, par un versement Stripe reçu sur Wise au-delà de cinq jours) : l'écran dit « une écriture porte déjà cette transaction » alors que Kesh n'a que le montant et le sens. Le motif ne porte que l'écriture, et aucun texte existant ne dit la supposition : R056 et R217 la disent. Au pire, deux versements du même montant sont rattachés l'un à la place de l'autre ; les comptes restent justes.
 - **`ambiguous_link` de Wise** : quand deux écritures sont candidates et qu'une troisième, libre, nomme le virement, la ligne ne cite que les deux premières. Kesh n'écrit rien, et la fenêtre de rattachement montre la troisième (R215).
 - **Retrait de 100 reçu 99 à la banque**, frais bancaires dans la même écriture, déjà rapprochée de la banque : la ligne du prestataire est retenue à juste titre, mais ne se rattache pas (l'autre côté n'a pas le montant opposé). Elle reste *À examiner* ; les livres sont justes (R055g).
-- **Double que la consigne de contrôle ne montre pas** : les deux écritures n'ont pas le même montant, ou pas le même compte. Vente passée au net, puis réécrite au brut avec ses frais ; plusieurs ventes en une écriture ; paiement Wise par carte converti, que Kesh écrit frais compris ; vente passée par un autre compte.
+- **Double dont les deux écritures diffèrent** : vente passée au net, puis réécrite au brut avec ses frais ; plusieurs ventes en une écriture ; paiement Wise par carte converti, que Kesh écrit frais compris ; vente passée par un autre compte. La consigne ne donne pas de réparation : elle renvoie au comptable.
 - **Doublons déjà écrits** : le correctif ne les répare pas. Les notes de version et R063a disent comment les trouver.
 - **Double dans un exercice clos ou une période verrouillée** : l'annulation d'un rapprochement y est refusée, la contre-passation directe se date du jour, et un règlement de facture ne se contre-passe que depuis sa fiche. L'écran dit alors quoi faire ; exercice clos : voir avec qui tient les comptes.
 
@@ -339,9 +339,9 @@ Fichier : `docs/manual/fr/chapitres/utilisateur/comptes-prestataires.tex`. Base 
 > - **Wise** : l'identifiant entier, début compris. Exemples : « Repas CARD-90000001 », « Frais FEE-CARD-90000001 ».
 > - **Stripe** : `po_…` pour un versement, exemple « Versement po_1Exemple » ; celui de la charge, `ch_…` ou `py_…`, pour ses frais, exemple « Frais ch_3Exemple ». Respectez les majuscules. Le `txn_…` du rapport n'est pas lu.
 >
-> La ligne passe *À examiner*, « Déjà comptabilisée », et l'acceptation est refusée. Avant, une règle d'affectation pouvait compter une vente ou un achat deux fois sans avertissement ; des frais, un retrait ou un versement de même. **API** : la revue rend `already_posted`, et l'acceptation `PROVIDER_TRANSACTION_ALREADY_POSTED`, dans ces cas où une proposition était rendue et acceptée ; aucun champ ni code ne change.
+> La ligne passe *À examiner*, « Déjà comptabilisée », et l'acceptation est refusée. Avant, une règle d'affectation pouvait compter une vente ou un achat deux fois sans avertissement ; des frais, un retrait ou un versement de même. **API** : la revue rend `already_posted`, et l'acceptation `PROVIDER_TRANSACTION_ALREADY_POSTED`, à la place d'une proposition ou d'un autre motif ; aucun champ ni code ne change.
 >
-> **Contrôlez vos livres** si vous passez des écritures à la main sur un compte PayPal, Wise ou Stripe. Une opération est comptée deux fois quand le compte porte pour elle deux écritures, non contre-passées, du même montant et dans le même sens. Les frais s'écrivent à part du montant brut : un paiement et ses frais font deux écritures, sans être un double. Deux opérations différentes peuvent aussi avoir le même montant : comparez les identifiants, ou le relevé s'il en manque un. Un double peut aussi porter des montants différents, par exemple une vente passée au net puis écrite au brut avec ses frais : quand toutes les lignes du relevé sont traitées, comparez le solde du compte dans Kesh à celui du relevé. Gardez l'écriture de votre vente, de votre achat ou de votre facture. Annulez les rapprochements de l'autre, ou contre-passez-la si elle n'en a pas. Rattachez ensuite la transaction à l'écriture gardée, sans accepter de nouvelle proposition.
+> **Contrôlez vos livres** si vous passez des écritures à la main sur un compte PayPal, Wise ou Stripe : une opération a pu être comptée deux fois. Comparez vos écritures au relevé du prestataire. Un paiement et ses frais font deux écritures, sans être un double. Si deux écritures du même montant et dans le même sens portent sur la même opération, gardez celle de votre vente, de votre achat ou de votre facture. Annulez les rapprochements de l'autre, ou contre-passez-la si elle n'en a pas. Rattachez ensuite la transaction à l'écriture gardée, sans accepter de nouvelle proposition. Les deux écritures peuvent aussi différer, par exemple une vente passée au net ou par un autre compte : dans ce cas, demandez conseil à votre comptable avant de corriger.
 
 ## Change Log
 
@@ -354,6 +354,7 @@ Fichier : `docs/manual/fr/chapitres/utilisateur/comptes-prestataires.tex`. Base 
 
 - 2026-12-27 — revue de code, passe 1 (Sonnet, complète) : 0/1/2/5. Remédiée en un lot (Opus 5.6), sans changer l'algorithme. **H1** : consigne de contrôle réécrite aux notes et à R063a (deux écritures du même montant et du même sens ; un paiement et ses frais n'en sont pas un double) ; les doubles qu'elle ne montre pas sont aux angles morts. **M1** : forme de l'identifiant et exemple par prestataire, aux notes et à R049 à R051, où R055, R059 et R063a renvoient ; exemples tenus par le test `exemples_de_libelles_du_manuel`. **M2** : textes du manuel recalés sur la 77-10b à `16abed556`, à reporter quand elle sera dans `main`. **L1 à L3** : R056, R215 à R217, R055g et angles morts ; l'affirmation « aucun geste juste n'est bloqué » corrigée. **L4** : plan relevé, déduction non confirmée. **L5** : phrase Stripe du guide de l'API récrite.
 - 2026-12-27 — revue de code, remédiation de la passe 1, complément (« main ») : les notes de version et R063a disent qu'un double peut porter des montants différents, et renvoient à la comparaison des soldes. À relire à la passe 2.
+- 2026-12-27 — revue de code, passe 2 (Opus 5.6, complète, `d739ad788..f71be69af`) : 0/0/2/5, aucun défaut de code. M1 et M2 visaient la consigne « Contrôlez vos livres », née des remédiations précédentes : **simplifiée au lieu d'être étendue** (« main »), même texte aux notes et à R063a ; ni définition du double, ni comparaison des soldes ; deux écritures qui diffèrent vont au comptable. L1 disparaît avec elle. L2 : R055a, règlement client compris. L3 : phrase de l'API. L4 : borne de l'acceptation à 30 s. L5 : commentaire de `accept_payout`.
 
 ## Dev Agent Record
 
@@ -385,5 +386,7 @@ Fichier : `docs/manual/fr/chapitres/utilisateur/comptes-prestataires.tex`. Base 
 **Ce qui a tourné** au dernier état du code (un commentaire de `page_entry_rows` réécrit ensuite) : `fmt`, `clippy --workspace --all-targets -D warnings`, tests ciblés (`kesh-reconciliation`, `kesh-i18n`, les tests de `reconciliation_link`, `reconciliation_received_elsewhere`, `reconciliation_link_entry_e2e`, `paypal_`, `wise_` et `stripe_reconciliation_e2e`, `contrepartie_tva_e2e`, `textes_coherents`) : 501 verts, 0 rouge. Aucun test existant n'a changé d'attente. Sur `ea360d614`, avant le `+ 0` de `own_linked` : les dix mutations et l'E2E ciblé `paypal-import.spec.ts`, 9 verts. Sur `eac269c28` : `npm run check`, `lint-i18n-ownership`, vitest ciblé (76 fichiers, 1189 tests), `npm run build`. **Pas tourné** : le gate complet, la suite E2E complète, la mesure `#[ignore]` de `reconciliation_received_elsewhere.rs`.
 
 **Après la revue P1** : `fmt`, `clippy` et les 134 tests de `kesh-reconciliation`, verts ; ailleurs, seuls un commentaire et des textes changent.
+
+**Après la revue P2** : `fmt`, et `paypal_reconciliation_e2e` entier, 55 verts (acceptation 6,3 s, borne 30 s).
 
 **Captures** (`kesh-gate-logs/fix-2302/captures/`) : 14 à 19 — règle proposée, règle refusée, ligne « Déjà comptabilisée », fenêtre de rattachement, après rattachement.
