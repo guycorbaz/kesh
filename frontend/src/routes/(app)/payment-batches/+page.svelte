@@ -149,7 +149,10 @@
 		if (pageLoading) return;
 		await goToPage(pageErrorOffset);
 		await tick();
-		if (pageError === '' && document.activeElement === document.body) tableEl?.focus();
+		if (pageError === '' && document.activeElement === document.body) {
+			// Sans défilement : l'en-tête fixe cacherait les premiers lots, dont le lot éventuel.
+			tableEl?.focus({ preventScroll: true });
+		}
 	}
 
 	/**

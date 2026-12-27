@@ -200,7 +200,7 @@ Aucune. Q1 (attendre la 116-6 ?) est tranchée : non, voir § *Base de développ
 - 2026-12-27 : passe 3 ciblée (Sonnet) sur `509204ca5`, 0/0/0/1 : phrase du manuel (§ 6) corrigée, Échap n'efface pas le texte. **Validation terminée** : 0/0/1/4, puis 0/0/1/1, puis 0/0/0/1 (Sonnet, Opus, Sonnet).
 - 2026-12-27 : développement (Opus 5.6). Tâche 14 partielle : gate et E2E complets à la clôture. Une ligne ajoutée aux Notes de version (#947).
 - 2026-12-27 : revue P1 (Sonnet), 0/0/0/5, remédiée en un lot.
-  - L1 : *Réessayer* reste affiché et garde le focus pendant la lecture (`aria-disabled`, non `disabled`, qui retire le focus) ; la lecture réussie passe le focus à la liste.
+  - L1 : *Réessayer* reste affiché et garde le focus pendant la lecture (`aria-disabled`, non `disabled`, qui retire le focus) ; la lecture réussie passe le focus à la liste, sans défilement (l'en-tête fixe cachait les premiers lots). Vérifié dans Chromium.
   - L2 : tant que le formulaire est figé, un second échec redit « un lot créé peut ne pas y figurer ».
   - L3 : phrase fausse du § 8 corrigée, angle mort écrit.
   - L4 : le clic à côté est testé dans les trois fenêtres ; mutation rouge dans chacune.
