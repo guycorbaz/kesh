@@ -99,10 +99,10 @@ Mesures de `scripts/langage-clair.py`, sur `7a97441b3` puis sur la branche :
 | Chapitre | Phrases trop longues | Mots par phrase | Plus longue |
 |---|---|---|---|
 | Agent IA | 9 → 0 | 24.4 → 10.0 | 61 → 22 |
-| FAQ | 26 → 1 | 25.5 → 8.5 | 103 → 28 |
+| FAQ | 26 → 0 | 25.5 → 8.5 | 103 → 22 |
 
 Contrôles : `glossaire` et `structure` à 0 erreur sur les deux chapitres ; `make user` sans référence indéfinie ; pages relues dans le PDF.
-`textes_coherents` : @@G@@
+`textes_coherents` : 81 passed; 0 failed, un seul passage (`kesh-gate-logs/77-15-textes.log`).
 
 ## Change Log
 
