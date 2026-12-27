@@ -1532,3 +1532,8 @@ Modifiés : `kesh-core` (`accounting/mod.rs`, `vat_concordance.rs`, `vat_form.rs
   geste régularisé suivent une seule règle, la somme nette des écritures d'avant par geste et par code, contre-passations
   comprises (`suivre_les_gestes`) ; M-3 et L-2 — trois motifs hors méthode au lieu de deux, avec le montant ; M-4 (part
   sans impôt soldée en perte) et L-1 (geste replié sans code) : écrits au manuel, non corrigés ; L-3, L-4 en tests.
+- 2026-12-27 — **Même correctif, passes ciblées P3** : calculs 0/0/0/5, intégrité 0/0/0/3, sans rien au-dessus de LOW.
+  Une seule règle pour une pièce écartée : la TVA est due sur ce qui a été encaissé, et sur cela seulement ; sans montant
+  à corriger (perte du reçu au convenu, pièce sans impôt), le motif n'en annonce aucun. L'avis de reconfirmation ne sort
+  plus tant qu'un autre geste écarte encore la facture. `suivre_les_gestes` a ses tests unitaires. Un geste passé sous une
+  transition contre-passée depuis, avant un geste hors méthode, et l'effet admis aux chiffres 200 et 235 : au manuel.

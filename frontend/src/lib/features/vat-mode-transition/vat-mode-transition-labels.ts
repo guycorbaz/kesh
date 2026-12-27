@@ -142,7 +142,7 @@ export function ignoredReasonLabel(ignoree: VatTransitionIgnored): string {
 		case 'settled_outside_method':
 			return i18nMsg(
 				'vat-mode-transition-ignored-settled-outside-method',
-				'encaissée ou payée depuis, à une date sans TVA par écriture (taux net, taux forfaitaire ou hors inscription) : sa TVA reste déclarée à sa facturation, rien ne manque à vos décomptes et vous n’avez rien à faire',
+				'réglée, soldée ou annulée depuis, à une date sans TVA par écriture (taux net, taux forfaitaire ou hors inscription) : cette transition ne la corrige pas, et aucune TVA n’est à corriger pour elle',
 			);
 		case 'written_off_outside_method':
 			return i18nMsg(
@@ -153,7 +153,7 @@ export function ignoredReasonLabel(ignoree: VatTransitionIgnored): string {
 		case 'settled_outside_method_undeclared':
 			return i18nMsg(
 				'vat-mode-transition-ignored-settled-outside-method-undeclared',
-				'réglée, soldée ou annulée depuis, à une date sans TVA par écriture (taux net, taux forfaitaire ou hors inscription) : une part de sa TVA n’est dans aucun décompte — { $amounts }. Faites vérifier ce point : la TVA due est à déclarer, l’impôt préalable à déduire, par une écriture à la première période de l’année de cette transition',
+				'encaissée ou payée depuis, à une date sans TVA par écriture (taux net, taux forfaitaire ou hors inscription) : une part de sa TVA n’est dans aucun décompte — { $amounts }. Faites vérifier ce point : la TVA due est à déclarer, l’impôt préalable à déduire, par une écriture à la première période de l’année de cette transition',
 				{ amounts: montantsAVerifier(ignoree) },
 			);
 		default:

@@ -3393,3 +3393,123 @@ fn le_marqueur_du_depot_tait_l_avertissement_de_taux() {
         f.warnings
     );
 }
+
+// ---------------------------------------------------------------------------
+// Les gestes régularisés (`suivre_les_gestes`)
+// ---------------------------------------------------------------------------
+
+/// Les chiffres 200 et 235 d'écritures d'un code de vente au taux normal, chacune
+/// `(écriture, geste, code, crédit − débit, contre-passation)`, d'un même jour ; un geste
+/// nul est une écriture hors de toute famille.
+fn chiffres_des_gestes(ecritures: &[(i64, i64, i64, Decimal, bool)]) -> (Decimal, Decimal) {
+    let mut lignes: Vec<LigneCodeeLue> = ecritures
+        .iter()
+        .zip(1..)
+        .map(|((ecriture, _, code, s, contre), id)| {
+            let (debit, credit) = ((-*s).max(Decimal::ZERO), (*s).max(Decimal::ZERO));
+            let mut l = base(id, *ecriture, d(2024, 5, 10), *code, debit, credit);
+            l.est_contre_passation = *contre;
+            l
+        })
+        .collect();
+    let familles = ecritures
+        .iter()
+        .filter(|e| e.1 != 0)
+        .map(|e| (e.0, e.1))
+        .collect();
+    suivre_les_gestes(&mut lignes, &familles);
+    lignes
+        .iter()
+        .flat_map(|l| {
+            let s = l.credit - l.debit;
+            contributions_de_vente(None, 303, dec!(8.1), s, l)
+        })
+        .fold(Default::default(), |(ca, dim), c| match c.chiffre {
+            CHIFFRE_CONTRE_PRESTATIONS => (ca + c.amount, dim),
+            CHIFFRE_DIMINUTIONS => (ca, dim + c.amount),
+            _ => (ca, dim),
+        })
+}
+
+/// Chaque suite donne les chiffres d'une transition confirmée à temps.
+#[test]
+fn les_gestes_regularises_au_200_et_au_235() {
+    let z = Decimal::ZERO;
+    for (cas, ecritures, attendu) in [
+        (
+            "règlement au reçu, régularisé au convenu : ni l'un ni l'autre",
+            vec![
+                (10, 10, 1, dec!(1000), false),
+                (20, 10, 1, dec!(-1000), false),
+            ],
+            (z, z),
+        ),
+        (
+            "avoir au convenu, régularisé au reçu : il ne diminue plus rien",
+            vec![
+                (10, 10, 1, dec!(-1000), false),
+                (20, 10, 1, dec!(1000), false),
+            ],
+            (z, z),
+        ),
+        (
+            "avoir régularisé deux fois : la diminution revient au 235",
+            vec![
+                (10, 10, 1, dec!(-1000), false),
+                (20, 10, 1, dec!(1000), false),
+                (30, 10, 1, dec!(-1000), false),
+            ],
+            (z, dec!(1000)),
+        ),
+        (
+            "deux codes : une somme par code",
+            vec![
+                (10, 10, 1, dec!(1000), false),
+                (10, 10, 2, dec!(-300), false),
+                (20, 10, 1, dec!(-1000), false),
+            ],
+            (z, dec!(300)),
+        ),
+        (
+            "règlement groupé, une seule pièce régularisée",
+            vec![
+                (10, 10, 1, dec!(1500), false),
+                (20, 10, 1, dec!(-1000), false),
+            ],
+            (dec!(500), z),
+        ),
+        (
+            "deux gestes le même jour : aucun effet de l'un sur l'autre",
+            vec![
+                (10, 10, 1, dec!(1000), false),
+                (11, 11, 1, dec!(-500), false),
+                (20, 10, 1, dec!(-1000), false),
+            ],
+            (z, dec!(500)),
+        ),
+        (
+            "un reste d'arrondi ne compte pas",
+            vec![
+                (10, 10, 1, dec!(1000), false),
+                (20, 10, 1, dec!(-999.98), false),
+                (30, 10, 1, dec!(-1000), false),
+            ],
+            (dec!(0.02), dec!(1000)),
+        ),
+        (
+            "régularisation seule au 200, règlement annulé avec elle : effet admis, 0 et 0",
+            vec![
+                (20, 10, 1, dec!(1000), false),
+                (31, 10, 1, dec!(-1000), true),
+            ],
+            (z, z),
+        ),
+        (
+            "hors d'une famille, la contre-passation d'une vente reste au 235",
+            vec![(10, 0, 1, dec!(1000), false), (20, 0, 1, dec!(-1000), true)],
+            (dec!(1000), dec!(1000)),
+        ),
+    ] {
+        assert_eq!(chiffres_des_gestes(&ecritures), attendu, "{cas}");
+    }
+}

@@ -2660,7 +2660,9 @@ pub(crate) async fn avis_de_l_annulation_in(
 /// `pieces` — codée et antérieure à l'année. Un règlement passé pendant une transition
 /// de cette année contre-passée depuis est déjà compté dans la correction. Vaut aussi
 /// pour un règlement postérieur daté d'un jour sans TVA par écriture : la transition
-/// avait écarté sa pièce, que l'annulation rend corrigible.
+/// avait écarté sa pièce, que l'annulation rend corrigible. Pas d'avis pour une facture
+/// qu'un autre règlement, solde ou avoir d'un tel jour écarte encore : confirmer de
+/// nouveau n'y changerait rien.
 async fn transition_a_reprendre_in(
     conn: &mut MySqlConnection,
     company_id: i64,
@@ -2688,9 +2690,9 @@ async fn transition_a_reprendre_in(
             .and_then(|a| a.reglage())
             .and_then(|r| vat_form::periode(annee, r.periodicity, 1))
             .map(|p| p.au);
-        if fin.is_none_or(|fin| date > fin && !hors_methode) {
+        let Some(fin) = fin.filter(|fin| hors_methode || date <= *fin) else {
             continue;
-        }
+        };
         let premiere = transition_active_in(conn, company_id, annee)
             .await?
             .and_then(|t| t.entries.iter().map(|e| e.journal_entry_id).min());
@@ -2700,11 +2702,12 @@ async fn transition_a_reprendre_in(
         let intervalles =
             transitions_contre_passees_in(conn, company_id, i64::from(annee), &transitions).await?;
         for piece in pieces {
-            let deja = intervalles.get(piece).is_some_and(|v| {
-                v.iter()
-                    .any(|(a, b)| (*a..*b).contains(&settlement_entry_id))
-            });
-            if deja {
+            let deja = |ecriture: i64| {
+                intervalles
+                    .get(piece)
+                    .is_some_and(|v| v.iter().any(|(a, b)| (*a..*b).contains(&ecriture)))
+            };
+            if deja(settlement_entry_id) {
                 continue;
             }
             let (table, colonne) = match piece {
@@ -2723,7 +2726,19 @@ async fn transition_a_reprendre_in(
             .fetch_one(&mut *conn)
             .await
             .map_err(map_db_error)?;
-            if codee > 0 {
+            if codee == 0 {
+                continue;
+            }
+            let mut ecartee = false;
+            if let PieceRef::Invoice(id) = piece {
+                let gestes = gestes_des_factures_in(conn, company_id, fin).await?;
+                for g in gestes.get(id).into_iter().flatten() {
+                    ecartee |= !deja(g.entry_id)
+                        && !super::vat_settings::tva_par_ecriture_on(conn, company_id, g.date)
+                            .await?;
+                }
+            }
+            if !ecartee {
                 return Ok(Some(annee));
             }
         }

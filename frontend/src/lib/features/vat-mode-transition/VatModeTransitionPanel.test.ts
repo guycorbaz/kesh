@@ -235,10 +235,10 @@ describe('VatModeTransitionPanel — les régularisations', () => {
 		expect(screen.queryByTestId('vat-mode-transition-pending-years')).toBeNull();
 	});
 
-	it('réglée hors méthode : le motif dit s’il manque un montant', async () => {
+	it('réglée hors méthode : le motif dit s’il y a un montant à corriger', async () => {
 		const ignoree = (reason: string) => ({ kind: 'invoice', id: 5, label: 'F-5', reason, taxDue: '81.00', inputTax: '0.00' });
 		for (const [reason, attendu] of [
-			['settled_outside_method', 'rien ne manque à vos décomptes'],
+			['settled_outside_method', 'aucune TVA n’est à corriger'],
 			['written_off_outside_method', 'l’est en trop — TVA due 81.00. Faites'],
 			['settled_outside_method_undeclared', 'dans aucun décompte — TVA due 81.00. Faites'],
 		]) {

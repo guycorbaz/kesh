@@ -1017,6 +1017,13 @@ fn ecarter_une_piece_reglee_hors_methode() {
             "settled_outside_method_undeclared",
             tout,
         ),
+        // Rien n'a été reçu : rien à déclarer.
+        (
+            SensTransition::RecuVersConvenu,
+            false,
+            "settled_outside_method",
+            None,
+        ),
     ] {
         let etat = |ecriture, mois| EtatApres {
             encaisse,
@@ -1049,6 +1056,41 @@ fn ecarter_une_piece_reglee_hors_methode() {
         assert_eq!(p.ignorees[0].piece, facture(9));
         assert_eq!(p.ignorees[0].motif.as_str(), motif);
         assert_eq!(p.ignorees[0].impots, impots);
+    }
+}
+
+/// Une pièce sans impôt (exportation) écartée ne donne aucun montant à vérifier, quel
+/// que soit le geste : le motif est celui qui n'en porte pas.
+#[test]
+fn ecarter_une_piece_sans_impot() {
+    for sens in [
+        SensTransition::ConvenuVersRecu,
+        SensTransition::RecuVersConvenu,
+    ] {
+        for encaisse in [true, false] {
+            let mut p = Proposition::default();
+            p.pieces.push(CorrectionDePiece {
+                piece: facture(9),
+                label: "F-9".to_string(),
+                du: dec!(1000),
+                lots: Vec::new(),
+                regularisations: vec![Regularisation {
+                    ecriture: 72,
+                    date: d(2027, 8, 10),
+                    encaisse,
+                    lots: vec![LotDeParts {
+                        cote: Cote::Vente,
+                        compte_tva_origine: None,
+                        parts_imposees: Vec::new(),
+                        parts_sans_impot: Vec::new(),
+                    }],
+                }],
+            });
+            let p = p.ecarter(sens, &BTreeSet::from([d(2027, 8, 10)]));
+            assert!(p.est_vide());
+            assert_eq!(p.ignorees[0].motif, MotifIgnore::HorsMethode);
+            assert_eq!(p.ignorees[0].impots, None);
+        }
     }
 }
 

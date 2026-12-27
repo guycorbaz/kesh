@@ -508,16 +508,18 @@ pub enum MotifIgnore {
     DejaDifferee,
     /// Reste incohérent (refus de 87-2a) : l'écart se voit à la concordance.
     ResteIncoherent,
-    /// Convenu → reçu : la pièce a été encaissée, ou payée, après la première période,
-    /// un jour où aucune TVA ne s'écrit ligne à ligne (taux net, taux forfaitaire, hors
-    /// inscription) : elle garde la TVA déclarée à sa facturation, rien ne manque.
+    /// La pièce a été réglée, soldée ou annulée après la première période, un jour où
+    /// aucune TVA ne s'écrit ligne à ligne (taux net, taux forfaitaire, hors
+    /// inscription), sans laisser de TVA à corriger : convenu → reçu et encaissée ou
+    /// payée (déclarée à sa facturation) ; reçu → convenu et soldée sans encaissement ou
+    /// annulée (rien n'a été reçu) ; ou aucun impôt sur la pièce.
     HorsMethode,
-    /// Convenu → reçu : de même, mais par un escompte, une perte ou un avoir, qu'aucun
+    /// Convenu → reçu : de même, par un escompte, une perte ou un avoir, qu'aucun
     /// décompte ne compte : la TVA de sa facturation reste déclarée en trop
     /// ([`PieceIgnoree::impots`]).
     HorsMethodeEnTrop,
-    /// Reçu → convenu : de même, par tout geste ; la TVA différée de la pièce n'est
-    /// déclarée nulle part pour ce montant ([`PieceIgnoree::impots`]).
+    /// Reçu → convenu : de même, par un encaissement ou un paiement ; la TVA différée de
+    /// la pièce n'est déclarée nulle part pour ce montant ([`PieceIgnoree::impots`]).
     HorsMethodeNonDeclaree,
 }
 
@@ -631,31 +633,29 @@ impl Proposition {
             .partition(|p| p.regularisations.iter().any(|r| refusees.contains(&r.date)));
         self.pieces = dedans;
         self.ignorees.extend(dehors.into_iter().map(|p| {
-            // Au convenu, un encaissement ne change rien à ce qui a été déclaré.
-            let a_verifier: Vec<&Regularisation> = p
-                .regularisations
-                .iter()
-                .filter(|r| refusees.contains(&r.date))
-                .filter(|r| sens == SensTransition::RecuVersConvenu || !r.encaisse)
-                .collect();
+            // La TVA est due sur ce qui a été encaissé, et sur cela seulement. Au
+            // convenu, elle est déjà déclarée : est en trop ce qui ne l'a pas été. Au
+            // reçu, elle ne l'est pas : manque ce qui l'a été.
+            let encaisse_a_verifier = sens == SensTransition::RecuVersConvenu;
             let impot = |cote| {
-                a_verifier
+                p.regularisations
                     .iter()
+                    .filter(|r| refusees.contains(&r.date) && r.encaisse == encaisse_a_verifier)
                     .flat_map(|r| &r.lots)
                     .filter(|l| l.cote == cote)
                     .flat_map(|l| &l.parts_imposees)
                     .map(|x| x.impot)
                     .sum::<Decimal>()
             };
+            let impots = Some((impot(Cote::Vente), impot(Cote::Achat)))
+                .filter(|(due, prealable)| !due.is_zero() || !prealable.is_zero());
             PieceIgnoree {
                 motif: match sens {
+                    _ if impots.is_none() => MotifIgnore::HorsMethode,
                     SensTransition::RecuVersConvenu => MotifIgnore::HorsMethodeNonDeclaree,
-                    SensTransition::ConvenuVersRecu if a_verifier.is_empty() => {
-                        MotifIgnore::HorsMethode
-                    }
                     SensTransition::ConvenuVersRecu => MotifIgnore::HorsMethodeEnTrop,
                 },
-                impots: (!a_verifier.is_empty()).then(|| (impot(Cote::Vente), impot(Cote::Achat))),
+                impots,
                 piece: p.piece,
                 label: p.label,
             }

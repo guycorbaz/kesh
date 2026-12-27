@@ -1656,10 +1656,11 @@ confirme. `year` est la première année du nouveau mode (`N`).
   n'entre pas au calcul ; à corriger par une écriture, manuel d'administration, « Les factures déjà écrites sans code
   TVA »), `already_deferred` (toute la TVA du reste dû est déjà au différé), `inconsistent_remaining` (différé incohérent),
   et trois motifs d'une pièce réglée, soldée ou annulée depuis à une date sans TVA par écriture (année en TDFN ou au taux
-  forfaitaire, hors inscription), écartée en entier, les autres se corrigeant : `settled_outside_method` (convenu →
-  reçu, encaissée ou payée : sa TVA reste déclarée à sa facturation, rien ne manque), `written_off_outside_method`
+  forfaitaire, hors inscription), écartée en entier, les autres se corrigeant : `settled_outside_method` (aucune
+  TVA à corriger : convenu → reçu, encaissée ou payée ; reçu → convenu, escompte, perte ou avoir ; ou aucun impôt sur
+  la pièce), `written_off_outside_method`
   (convenu → reçu, escompte, perte ou avoir : la TVA de sa facturation reste déclarée en trop) et
-  `settled_outside_method_undeclared` (reçu → convenu : une part de sa TVA n'est dans aucun décompte) ; ces deux
+  `settled_outside_method_undeclared` (reçu → convenu, encaissée ou payée : une part de sa TVA n'est dans aucun décompte) ; ces deux
   derniers portent `taxDue` et `inputTax`, les montants à corriger par une écriture à la première période de `N`, `null`
   pour les autres motifs ;
   `totals` signés, à deux décimales : négatifs pour `agreed_to_received`, positifs pour `received_to_agreed`. Une ligne

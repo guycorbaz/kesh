@@ -8887,6 +8887,25 @@ async fn convenu_vers_recu_paiement_en_taux_net_annule(pool: MySqlPool) {
     assert!(ecarts.is_empty(), "{ecarts:?}");
 }
 
+/// Payée en deux fois en année en taux net : l'autre paiement écarte encore la pièce, et
+/// l'annulation du premier n'avertit pas ; celle du second, si.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn deux_paiements_en_taux_net_annules(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let id = facture_1081(&m, "2026-11-10").await;
+    let un = regle(&m, id, "540.50", "2028-04-10").await;
+    let deux = regle(&m, id, "540.50", "2028-05-10").await;
+    passer_en_tdfn(&pool, m.c.seeded.company_id, 2028).await;
+    facture_1081(&m, "2026-11-10").await;
+    transitionner(&m, 2027).await;
+    let (s, r) = annuler_reglement(&m, id, &un["journalEntryId"]).await;
+    assert_eq!(s, 200, "{r}");
+    assert!(avertis(&r).is_empty(), "{r}");
+    let (s, r) = annuler_reglement(&m, id, &deux["journalEntryId"]).await;
+    assert_eq!(s, 200, "{r}");
+    assert_eq!(avertis(&r), [A_CONFIRMER_DE_NOUVEAU], "{r}");
+}
+
 /// 2026 reçu, 2027 convenu, 2028 en taux net : sans l'avis, 81.00 ne seraient dans
 /// aucun décompte.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
