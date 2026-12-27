@@ -8,6 +8,8 @@
 // `ListResponse<T>` (`items`, `total`, `limit`, `offset`) vient du domaine des contacts, que
 // l'écran emploie déjà (`getContact`) : l'interface existe en sept copies, on n'en ajoute pas.
 import type { ListResponse } from '$lib/features/contacts/contacts.types';
+import type { DocumentWarning } from '$lib/features/invoices/invoice-warnings';
+import type { InvoiceStatus } from '$lib/features/invoices/invoices.types';
 
 export type { ListResponse };
 
@@ -171,4 +173,110 @@ export interface ListLeasesQuery {
 	unitId?: number | null;
 	limit?: number;
 	offset?: number;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Les loyers d'un mois (Story 80-5c) — `docs/api-external.md` § *L'état des loyers d'un mois*,
+// § *Valider les factures de loyer*, § *Le PDF des loyers d'un mois*
+// ---------------------------------------------------------------------------------------------
+
+/** La facture de loyer dont la période couvre le mois, annulée comprise. */
+export interface MonthInvoice {
+	id: number;
+	/** Se renvoie à la validation, telle qu'affichée. */
+	version: number;
+	status: InvoiceStatus;
+	invoiceNumber: string | null;
+	periodStart: string;
+	periodEnd: string;
+	/** Hors taxe, chaîne décimale. */
+	totalNet: string;
+}
+
+/** Une facture faite à la main qui semble payer la même période. */
+export interface MonthOtherInvoice {
+	id: number;
+	invoiceNumber: string | null;
+	status: InvoiceStatus;
+}
+
+/** Un bail dans l'état d'un mois. */
+export interface MonthLease {
+	leaseId: number;
+	unitLabel: string;
+	buildingName: string;
+	contact: { id: number; name: string };
+	/** Une période du bail commence ce mois-là, facturée ou non. */
+	due: boolean;
+	periodStart: string | null;
+	periodEnd: string | null;
+	nextPeriodStart: string | null;
+	/** Ce que la préparation facturerait, hors taxe ; `null` si rien ne se prépare. */
+	netAmount: string | null;
+	standingOrder: boolean;
+	archived: boolean;
+	tenantAddressIncomplete: boolean;
+	invoice: MonthInvoice | null;
+	otherInvoices: MonthOtherInvoice[];
+	vatCodeIssue: LeaseVatCodeIssue | null;
+}
+
+/** `GET /api/v1/leases/invoices?month=`. */
+export interface LeaseMonthResponse {
+	month: string;
+	vatYearNotSet: boolean;
+	leases: MonthLease[];
+}
+
+/** Un refus du lot : `message` est traduit, ou `null` pour les codes qui n'en ont pas. */
+export interface LeaseBatchRefusal {
+	errorCode: string;
+	message: string | null;
+	details: Record<string, unknown> | null;
+}
+
+/** `POST /api/v1/leases/invoices/prepare`. */
+export interface PrepareLeaseInvoicesResponse {
+	month: string;
+	accepted: {
+		leaseId: number;
+		invoiceId: number;
+		periodStart: string;
+		periodEnd: string;
+		totalNet: string;
+		standingOrder: boolean;
+		warnings: DocumentWarning[];
+	}[];
+	failed: ({ leaseId: number } & LeaseBatchRefusal)[];
+	notDue: { leaseId: number; nextPeriodStart: string | null }[];
+}
+
+/** `POST /api/v1/leases/invoices/validate`. */
+export interface ValidateLeaseInvoicesResponse {
+	accepted: {
+		invoiceId: number;
+		invoiceNumber: string;
+		contactMarkedClient: boolean;
+		warnings: DocumentWarning[];
+	}[];
+	failed: ({ invoiceId: number } & LeaseBatchRefusal)[];
+}
+
+/** Une facture validée du mois qui n'est pas dans le fichier. */
+export interface LeasePdfAbsent {
+	invoiceId: number;
+	invoiceNumber: string;
+	leaseId: number;
+	reason: 'standingOrder' | 'notPrintable';
+	errorCode: string | null;
+	message: string | null;
+}
+
+/** `GET /api/v1/leases/invoices/pdf/contents?month=`. */
+export interface LeasePdfContents {
+	month: string;
+	/** Faux dès qu'une absente est `notPrintable` ; un ordre permanent ne le rend pas faux. */
+	complete: boolean;
+	printable: { invoiceId: number; invoiceNumber: string }[];
+	absent: LeasePdfAbsent[];
 }

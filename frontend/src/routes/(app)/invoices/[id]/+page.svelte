@@ -111,6 +111,8 @@
 	import { untrack } from 'svelte';
 	import DocumentFooter from '$lib/features/invoices/DocumentFooter.svelte';
 	import InvoiceWarnings from '$lib/features/invoices/InvoiceWarnings.svelte';
+	import LeaseOtherInvoiceNotice from '$lib/components/invoices/LeaseOtherInvoiceNotice.svelte';
+	import { RemarqueDeLoyer, estBrouillonDeLoyer } from '$lib/features/leases/lease-other-invoices.svelte';
 	import { ligneDeFiche } from '$lib/features/invoices/reverse-charge';
 	import type { DocumentWarning } from '$lib/features/invoices/invoice-warnings';
 	import { clePiece, prendre, retenir } from '$lib/features/invoices/invoice-warnings.svelte';
@@ -196,6 +198,15 @@
 	}
 
 	let invoice = $state<InvoiceResponse | null>(null);
+
+	// Story 80-5c (AC-15) — un brouillon de loyer dit s'il est peut-être déjà facturé : lu une fois par
+	// facture (et de nouveau si elle redevient un brouillon), puis à l'ouverture de la validation.
+	const remarqueDeLoyer = new RemarqueDeLoyer();
+	const brouillonDeLoyer = $derived(estBrouillonDeLoyer(invoice) ? invoice.id : null);
+	$effect(() => {
+		void brouillonDeLoyer;
+		untrack(() => void remarqueDeLoyer.lire(invoice));
+	});
 
 	// =========================================================================
 	// Story 85-4b (AC-3, AC-10) — la colonne *Code* de la fiche : statut TVA et codes **à la date de
@@ -1430,6 +1441,8 @@
 						// Story 85-4b (AC-14) : le dialogue s'ouvre sans les refus d'une tentative précédente.
 						viderRefusDeValidation();
 						validateOpen = true;
+						// Story 80-5c (AC-15) : la fenêtre s'ouvre sans attendre cette relecture.
+						if (brouillonDeLoyer !== null) void remarqueDeLoyer.lire(invoice);
 					}}
 					data-testid="invoice-validate-button"
 				>
@@ -1844,6 +1857,10 @@
 		<!-- Story 85-4b (AC-8) — les avertissements de l'enregistrement ou de la validation (retenus par
 		     le geste, perdus au rechargement de la page). -->
 		<InvoiceWarnings {warnings} codes={codesDeLaFacture} country={invoice.supplyCountry ?? null} />
+
+		{#if brouillonDeLoyer !== null}
+			<LeaseOtherInvoiceNotice remarque={remarqueDeLoyer} testid="invoice-lease" />
+		{/if}
 
 		<table class="w-full border-collapse text-sm">
 			<thead>
@@ -2357,6 +2374,9 @@
 					"Une fois validée, la facture ne se modifie qu'après dévalidation, si rien ne la retient (règlement, rappel, avoir, envoi, clôture…). Elle recevra un numéro définitif et générera une écriture comptable. Continuer ?",
 				)}
 			</p>
+			{#if brouillonDeLoyer !== null}
+				<LeaseOtherInvoiceNotice remarque={remarqueDeLoyer} testid="invoice-validate-lease" />
+			{/if}
 			{#if validateError}
 				<div
 					class="rounded-md border border-destructive bg-destructive/10 px-3 py-2 text-sm text-destructive"

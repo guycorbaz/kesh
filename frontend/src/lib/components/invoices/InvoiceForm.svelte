@@ -37,6 +37,7 @@
 		type LigneFormulaire,
 	} from '$lib/features/invoices/invoice-lines';
 	import { createInvoice, getInvoice, updateInvoice, getInvoiceSettings } from '$lib/features/invoices/invoices.api';
+	import { LINK_CLASS } from '$lib/shared/navigation/link-class';
 	import { todayLocal } from '$lib/shared/utils/local-date';
 	import { getContact } from '$lib/features/contacts/contacts.api';
 	import { i18nLocale, i18nMsg } from '$lib/shared/utils/i18n.svelte';
@@ -88,11 +89,18 @@
 		noteProposeeVisible,
 		proposerAutoliquidation,
 	} from '$lib/features/invoices/reverse-charge';
+	import { champsVerrouilles } from '$lib/features/invoices/lease-lock';
 	import { typeDePrixAEnvoyer } from '$lib/features/products/price-type';
 	import { libelleTaux } from '$lib/features/vat-rates/vat-rates-at-date.svelte';
 
 	type Props = { invoice?: InvoiceResponse | null };
 	let { invoice = null }: Props = $props();
+
+	/**
+	 * Story 80-5c (AC-14) — une facture de loyer : tout vient de la fiche de bail, sauf le texte et le
+	 * prix des lignes. Lu sur `invoice`, que le rechargement d'un conflit réaffecte.
+	 */
+	const deLoyer = $derived(champsVerrouilles(invoice).facture);
 
 	// Story 7.2 (KF-003) : taux TVA chargés dynamiquement depuis le backend.
 	// Story tva1-2b (#395, AC-2) : la liste est celle de la DATE de la facture, tenue par le
@@ -883,6 +891,10 @@
 		l._codeSource = 'chosen';
 		l._provenance = null;
 		l._propositionNonPosee = null;
+		// Story 80-5c : le taux d'une ligne de loyer sans code est éteint ; retirer le code qu'on vient de
+		// choisir rend donc le taux enregistré, que le serveur exige.
+		const enregistree = deLoyer && codeId === null ? invoice?.lines[lines.indexOf(l)] : undefined;
+		if (enregistree) l.vatRate = enregistree.vatRate;
 	}
 
 	// À l'arrivée des codes d'une date (ouverture, changement de date, colonne qui apparaît) : les
@@ -1337,6 +1349,19 @@
 		</div>
 	{/if}
 
+	{#if deLoyer}
+		<!-- Story 80-5c (AC-15) — pourquoi presque tout est éteint, et comment refaire la facture. -->
+		<div class="rounded-md border border-border bg-muted/50 px-3 py-2 text-sm" data-testid="invoice-lease-note">
+			{i18nMsg(
+				'invoice-lease-note',
+				'Cette facture vient des « Loyers du mois ». Seuls le texte et le prix des lignes se modifient ; le reste vient de la fiche de bail. Elle ne suit pas les changements faits ensuite sur la fiche : pour la refaire, un administrateur la supprime, puis vous préparez de nouveau les loyers du mois.',
+			)}
+			<a href="/leases/{invoice?.leaseId}" class={LINK_CLASS} data-testid="invoice-lease-note-link">
+				{i18nMsg('invoice-lease-note-link', 'Ouvrir la fiche de bail')}
+			</a>
+		</div>
+	{/if}
+
 	<!-- Story 75-2 (D2) — UN `<fieldset disabled>` enveloppe les champs et les lignes : figé après une
 	     issue inconnue, sans rien vider (comme `JournalEntryForm`). L'avis, son bouton de reprise et
 	     « Annuler » sont hors du fieldset, donc actifs. Atténué : un champ inactif doit en avoir l'air. -->
@@ -1350,6 +1375,7 @@
 			<label class="mb-1 block text-sm font-medium" for="invoice-contact">{i18nMsg('invoice-form-contact', 'Contact')}</label>
 			<ContactPicker
 				id="invoice-contact"
+				disabled={deLoyer}
 				selected={selectedContact}
 				onSelect={onContactSelect}
 				keepDraftOnBlur
@@ -1358,11 +1384,11 @@
 		</div>
 		<div>
 			<label class="mb-1 block text-sm font-medium" for="invoice-date">{i18nMsg('invoice-form-date', 'Date')}</label>
-			<Input id="invoice-date" type="date" bind:value={date} />
+			<Input id="invoice-date" type="date" bind:value={date} disabled={deLoyer} />
 		</div>
 		<div>
 			<label class="mb-1 block text-sm font-medium" for="invoice-due-date">{i18nMsg('invoice-form-due-date', 'Échéance')}</label>
-			<Input id="invoice-due-date" type="date" bind:value={dueDate} />
+			<Input id="invoice-due-date" type="date" bind:value={dueDate} disabled={deLoyer} />
 		</div>
 		<div>
 			<label class="mb-1 block text-sm font-medium" for="invoice-payment-terms">
@@ -1372,6 +1398,7 @@
 				id="invoice-payment-terms"
 				type="text"
 				bind:value={paymentTerms}
+				disabled={deLoyer}
 				placeholder={i18nMsg('invoice-form-payment-terms-placeholder', 'ex: 30 jours net')}
 			/>
 		</div>
@@ -1384,6 +1411,7 @@
 					id="invoice-reverse-charge"
 					type="checkbox"
 					checked={autoliquidationCochee}
+					disabled={deLoyer}
 					onchange={onReverseChargeChange}
 					data-testid="invoice-reverse-charge"
 				/>
@@ -1394,7 +1422,7 @@
 					{i18nMsg('invoice-field-reverse-charge-proposed', 'Proposée d’après le code et le client.')}
 				</p>
 			{/if}
-			{#if lienRetourVisible(choixAutoliquidation, autoliquidationProposee)}
+			{#if !deLoyer && lienRetourVisible(choixAutoliquidation, autoliquidationProposee)}
 				<Button
 					type="button"
 					variant="link"
@@ -1416,6 +1444,7 @@
 				<select
 					id="invoice-project"
 					bind:value={projectId}
+					disabled={deLoyer}
 					data-testid="invoice-project"
 					class="w-full h-9 rounded-md border border-input bg-background px-2 text-sm"
 				>
@@ -1580,7 +1609,7 @@
 									class="border-input bg-background w-full rounded-md border px-3 py-2 text-sm"
 								></textarea>
 							</td>
-							<td class="py-2">{@render actionsDeLigne(line, i)}</td>
+							<td class="py-2">{#if !deLoyer}{@render actionsDeLigne(line, i)}{/if}</td>
 						</tr>
 					{:else}
 					<tr class="border-b border-border align-top">
@@ -1588,7 +1617,7 @@
 							<Input type="text" bind:value={line.description} />
 						</td>
 						<td class="py-2 pr-2">
-							<Input type="text" inputmode="decimal" bind:value={line.quantity} />
+							<Input type="text" inputmode="decimal" bind:value={line.quantity} disabled={deLoyer} />
 						</td>
 						<td class="py-2 pr-2">
 							<Input
@@ -1611,7 +1640,7 @@
 									method={vatMethod}
 									jurisdiction={JURIDICTION_SUISSE}
 									provenance={line._codeSource === 'proposed' ? (line._provenance ?? null) : null}
-									disabled={unknownOutcome}
+									disabled={unknownOutcome || champsVerrouilles(invoice, line).code}
 									label={i18nMsg('invoice-line-vat-code-label', 'Code TVA, ligne { $n }', { n: i + 1 })}
 									onchoose={(codeId) => chooseCode(line, codeId)}
 								/>
@@ -1630,7 +1659,7 @@
 							{:else}
 							<select
 								bind:value={line.vatRate}
-								disabled={!listeChargee}
+								disabled={!listeChargee || deLoyer}
 								aria-label={i18nMsg('invoice-line-vat-rate-label', 'Taux TVA')}
 								aria-describedby={horsDateRates.has(line.vatRate) && taux.date !== null
 									? `invoice-line-${i}-vat-hint`
@@ -1685,6 +1714,7 @@
 										loadError={accountsLoadError}
 										onRetry={() => void loadAccounts()}
 										allowClear
+										disabled={deLoyer}
 										markInvalid={invoiceSettings !== null}
 										requiredAccountType="Revenue"
 										postableExemptAccountId={invoiceSettings?.defaultRevenueAccountId ?? null}
@@ -1716,7 +1746,7 @@
 						<td class="py-2 pr-2 text-right font-mono">
 							{formatInvoiceTotal(lineTotal(line))}
 						</td>
-						<td class="py-2">{@render actionsDeLigne(line, i)}</td>
+						<td class="py-2">{#if !deLoyer}{@render actionsDeLigne(line, i)}{/if}</td>
 					</tr>
 					<!-- Story 85-4b (AC-4, C-4b-11) — une proposition dont le taux diffère de celui de la
 					     ligne n'est pas posée : elle se montre ici, « Appliquer » la pose comme choisie. -->
@@ -1794,6 +1824,8 @@
 			</tfoot>
 		</table>
 
+		<!-- Une facture de loyer garde ses lignes : aucun ajout (Story 80-5c, AC-14). -->
+		{#if !deLoyer}
 		<div class="mt-3 flex gap-2">
 			<Button type="button" variant="outline" onclick={addFreeLine}>
 				<Plus class="h-4 w-4" aria-hidden="true" />
@@ -1814,6 +1846,7 @@
 				{i18nMsg('invoice-line-add-comment', 'Commentaire')}
 			</Button>
 		</div>
+		{/if}
 	</div>
 	</fieldset>
 

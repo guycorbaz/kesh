@@ -46,6 +46,8 @@
 		 * parent le désigne. Distinct des ids ARIA internes (`$props.id()` ci-dessous).
 		 */
 		id?: string;
+		/** Story 80-5c — champ éteint : le client d'une facture de loyer vient du bail. */
+		disabled?: boolean;
 	};
 	let {
 		selected,
@@ -53,7 +55,8 @@
 		placeholder = 'Rechercher un contact…',
 		keepDraftOnBlur = false,
 		onDraftChange = undefined,
-		id = undefined
+		id = undefined,
+		disabled = false
 	}: Props = $props();
 
 	// ID unique par instance pour le pattern combobox ARIA (les IDs doivent
@@ -325,6 +328,7 @@
 	<Input
 		bind:ref={inputEl}
 		{id}
+		{disabled}
 		type="text"
 		value={query}
 		oninput={onInput}

@@ -828,7 +828,7 @@
 				optional
 				help={i18nMsg(
 					'leases-due-help',
-					'Information seulement : Kesh date les factures du lot du 1er du mois, quoi que dise ce champ.'
+					'Information seulement : Kesh date du 1er du mois les factures de loyer, quoi que dise ce champ.'
 				)}
 				error={errors.dueTerms}
 			>
