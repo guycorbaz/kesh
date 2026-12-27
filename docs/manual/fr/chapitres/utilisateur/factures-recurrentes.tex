@@ -283,6 +283,43 @@ Si le plan comptable n'a pas de compte de produit pour les loyers, créez-en un,
 \end{keshrefus}
 
 %%── 7 ──
+\subsection{Noter les personnes du bail}\label{sec:bail-personnes}
+
+\keshconcept
+
+Un bail lie souvent plusieurs personnes. La fiche note celles qui s'ajoutent au locataire~: un \emph{Cotitulaire}, le \emph{Conjoint ou partenaire}, un \emph{Garant}, un \emph{Occupant}. Le locataire de la fiche reste le \emph{Destinataire des factures}.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Inscrivez d'abord chaque personne au carnet d'adresses.
+    \item Dans \emph{Personnes du bail}, cliquez sur \emph{Ajouter une personne}.
+    \item Cherchez le contact, puis choisissez son rôle.
+    \item Au besoin, cochez \emph{Logement de la famille} et réglez \emph{Solidarité entre locataires}.
+    \item Cliquez sur \emph{Enregistrer}.
+\end{keshetapes}
+
+\keshregles
+
+\begin{itemize}
+    \item La facture, la QR-facture et les rappels vont au seul destinataire. Ajouter ou retirer une personne ne change aucune facture. % R2160
+    \item Kesh n'écrit à aucune des autres personnes. % R2161
+    \item Kesh ne répartit pas le loyer entre les locataires. % R2162
+    \item Un contact ne figure qu'une fois, avec un seul rôle. Une fiche admet 20 personnes au plus. % R2163
+    \item Une personne archivée au carnet d'adresses après son ajout reste sur la fiche, avec la pastille \emph{Archivé}. % R2164
+    \item \emph{Logement de la famille} et \emph{Solidarité entre locataires} sont des aide-mémoire. Kesh n'en tire ni calcul ni envoi. % R2165
+    \item Kesh ne reconnaît pas le paiement d'une autre personne à son nom~: il compare le nom du payeur à celui du destinataire (\S\ref{sec:nom-du-payeur}). Demandez d'écrire le numéro de la facture dans la communication. % R2166
+    \item Une fiche archivée garde ses personnes, sans qu'on puisse les changer. Le rôle \emph{Consultation} les voit, sans \emph{Ajouter une personne} ni \emph{Retirer}. % R2167
+\end{itemize}
+
+\begin{keshrefus}
+    le locataire de la fiche, par «~Cette personne est déjà le destinataire des factures.~» & il figure déjà sur la fiche & retirez la ligne \\ % R2168
+    un contact déjà noté, par «~Cette personne figure déjà dans la liste.~» & un contact n'a qu'un rôle & retirez la ligne en double \\ % R2169
+    un contact archivé que l'on ajoute, par un message qui commence par «~Ce contact est archivé~» & un contact archivé ne sert plus à de nouvelles saisies & choisissez un contact actif \\ % R2170
+    un contact introuvable, par «~Ce contact n'existe pas dans cette société.~» & il a pu disparaître entre-temps & rechargez la page, puis choisissez un autre contact \\ % R2171
+\end{keshrefus}
+
+%%── 8 ──
 \subsection{Noter les informations du bail}\label{sec:bail-informations}
 
 \keshconcept
@@ -328,7 +365,7 @@ La fiche garde des informations à titre de rappel~: l'échéance, le préavis, 
     un taux de référence illisible, comme «~1,7x~», par «~Saisissez un taux en pour cent, par exemple 1.75.~» & Kesh ne lit pas un taux dans ce texte & saisissez le taux en chiffres, sans le signe \% \\ % R1969
 \end{keshrefus}
 
-%%── 8 ──
+%%── 9 ──
 \subsection{Modifier, archiver et réactiver une fiche}\label{sec:bail-modifier}
 
 \keshconcept
@@ -381,7 +418,7 @@ Tout se modifie dans une fiche active, sauf le locataire et l'objet. Un changeme
     de réactiver une fiche active, par «~Cette fiche de bail est active~» & rien à réactiver & rechargez la page \\ % R580
 \end{keshrefus}
 
-%%── 9 ──
+%%── 10 ──
 \subsection{Préparer les factures du mois}\label{sec:bail-lot}
 
 \keshconcept
@@ -451,7 +488,7 @@ Le compte rendu nomme chaque bail sans brouillon et dit pourquoi. Les autres bau
 
 Une adresse de locataire incomplète n'empêche pas le brouillon~: le compte rendu avertit. Complétez-la dans le carnet d'adresses, sans relancer le lot~: elle s'imprime tant que le PDF n'est pas émis. % R2059
 
-%%── 10 ──
+%%── 11 ──
 \subsection{Voir et valider les loyers du mois}\label{sec:bail-valider}
 
 \keshconcept
@@ -509,7 +546,7 @@ Cette version n'a pas encore d'écran pour les loyers du mois~: une intégration
 
 Un brouillon au total nul, celui d'un mois offert, revient en refus à chaque validation~: laissez-le (\S\ref{sec:bail-loyer}). % R2159
 
-%%── 11 ──
+%%── 12 ──
 \subsection{Ce que la fiche ne fait pas}\label{sec:bail-limites}
 
 \keshconcept
@@ -525,7 +562,7 @@ Rien à faire dans la fiche : chaque point ci-dessous se règle ailleurs.
 \begin{itemize}
     \item Kesh ne facture pas encore les charges. Facturez à part un forfait, un acompte ou le solde d'un décompte, par des factures séparées. % R581
     \item Sur ces factures, donnez aux charges et aux frais accessoires le même code TVA qu'au loyer. % R1963
-    \item Une fiche a un seul locataire, celui de la QR-facture. Pour des colocataires solidaires, créez un contact «~A et B~». Kesh ne répartit pas le loyer. % R582
+    \item La facture et sa QR-facture n'impriment qu'un nom, celui du locataire de la fiche. Pour y voir deux noms, créez un contact «~A et B~» et choisissez-le comme locataire. Notez les autres personnes à la \S\ref{sec:bail-personnes}. % R582
     \item Kesh ne calcule pas un mois partiel~: les mois d'entrée et de sortie sont facturés entiers. Corrigez le brouillon du premier ou du dernier mois avant de le valider. % R583
     \item Les rappels suivent les règles de la facturation (\S\ref{sec:relances-user}). Réclamez des frais de rappel au locataire seulement si le bail les prévoit. Un administrateur règle ces frais sous \emph{Paramètres} → \emph{Rappels débiteurs}. % R584
     \item Une mise en demeure (art.~257d CO) s'envoie hors de Kesh, par écrit~; un envoi recommandé en garde la preuve (\S\ref{sec:relances-user}). % R585
