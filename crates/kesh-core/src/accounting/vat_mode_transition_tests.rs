@@ -79,6 +79,8 @@ fn piece(
         restes_incoherents: false,
         differees: vec![],
         passages: Passages::default(),
+        annee_en_recu: false,
+        apres: vec![],
     }
 }
 
@@ -416,6 +418,8 @@ fn differee(p: PieceTransition, du: Decimal, impot: Decimal, b: Decimal) -> Piec
         restes_incoherents: false,
         differees: vec![],
         passages: Passages::default(),
+        annee_en_recu: false,
+        apres: vec![],
     }
 }
 
@@ -626,6 +630,8 @@ fn recu_vers_convenu_seuls_codes_sans_impot_n_exige_aucun_compte() {
         restes_incoherents: false,
         differees: vec![],
         passages: Passages::default(),
+        annee_en_recu: false,
+        apres: vec![],
     };
     let prop = proposer(
         SensTransition::RecuVersConvenu,
@@ -869,4 +875,173 @@ fn acquisition_et_code_sans_impot_re_differes() {
             base: dec!(200)
         }]
     );
+}
+
+// ---------------------------------------------------------------------------
+// Les gestes postérieurs à la première période
+// ---------------------------------------------------------------------------
+
+/// L'état après un geste (`ecriture`, le 10 du mois `mois` de 2027).
+fn etat(ecriture: i64, mois: u32, du: Decimal, deja: bool) -> EtatApres {
+    EtatApres {
+        ecriture,
+        date: d(2027, mois, 10),
+        deja_dans_le_mode: deja,
+        du,
+        restes: BTreeMap::new(),
+        restes_incoherents: false,
+        passages: Passages::default(),
+    }
+}
+
+/// `(impôt, base)` de toutes les parts des lots.
+fn somme(lots: &[LotDeParts]) -> (Decimal, Decimal) {
+    lots.iter()
+        .flat_map(|l| &l.parts_imposees)
+        .fold((Decimal::ZERO, Decimal::ZERO), |(i, b), x| {
+            (i + x.impot, b + x.base)
+        })
+}
+
+/// La facture 1 081 de 2026, `du` à la fin de la première période de 2027.
+fn mille(du: Decimal, apres: Vec<EtatApres>) -> PieceOuverte {
+    PieceOuverte {
+        apres,
+        ..piece(
+            facture(1),
+            dec!(1081),
+            du,
+            vec![
+                tax(1, 2200, Cote::Vente, dec!(81)),
+                base(1, 3000, Cote::Vente, dec!(1000)),
+            ],
+        )
+    }
+}
+
+fn corriger(p: PieceOuverte) -> CorrectionDePiece {
+    let prop = proposer(SensTransition::ConvenuVersRecu, &[p], comptes());
+    assert_eq!(prop.pieces.len(), 1, "{prop:?}");
+    prop.pieces.into_iter().next().unwrap()
+}
+
+/// Deux règlements : chacun sa part, à sa date ; la correction est leur somme plus
+/// ce qui reste dû.
+#[test]
+fn chaque_geste_a_sa_regularisation() {
+    let c = corriger(mille(
+        dec!(1081),
+        vec![
+            etat(71, 5, dec!(540.50), false),
+            etat(72, 8, dec!(108.10), false),
+        ],
+    ));
+    assert_eq!(somme(&c.lots), (dec!(81), dec!(1000)));
+    let r: Vec<_> = c
+        .regularisations
+        .iter()
+        .map(|r| (r.ecriture, r.date, somme(&r.lots)))
+        .collect();
+    assert_eq!(
+        r,
+        [
+            (71, d(2027, 5, 10), (dec!(40.50), dec!(500))),
+            (72, d(2027, 8, 10), (dec!(32.40), dec!(400))),
+        ]
+    );
+}
+
+/// Les arrondis se reportent au geste suivant : quels que soient les montants, la
+/// correction moins ses régularisations est la part du reste dû.
+#[test]
+fn les_regularisations_font_la_somme_exacte() {
+    let dus = [
+        dec!(1080.95),
+        dec!(1080.90),
+        dec!(777.77),
+        dec!(333.33),
+        dec!(0.05),
+    ];
+    let etats = dus
+        .iter()
+        .zip(4..)
+        .map(|(du, mois)| etat(i64::from(mois), mois, *du, false))
+        .collect();
+    let c = corriger(mille(dec!(1081), etats));
+    let fin = somme(&lots_convenu_vers_recu(
+        &mille(dec!(0.05), vec![]),
+        comptes(),
+    ));
+    let regul = c
+        .regularisations
+        .iter()
+        .map(|r| somme(&r.lots))
+        .fold(fin, |a, x| (a.0 + x.0, a.1 + x.1));
+    assert_eq!(somme(&c.lots), regul);
+    for r in &c.regularisations {
+        let (i, b) = somme(&r.lots);
+        assert!(i > Decimal::ZERO && b > Decimal::ZERO, "{r:?}");
+    }
+}
+
+/// Un geste déjà dans le mode de `N` reste dans la correction, sans régularisation.
+#[test]
+fn un_geste_deja_dans_le_mode_ne_se_regularise_pas() {
+    let c = corriger(mille(
+        dec!(1081),
+        vec![etat(71, 2, dec!(540.50), true), etat(72, 8, dec!(0), false)],
+    ));
+    assert_eq!(somme(&c.lots), (dec!(81), dec!(1000)));
+    assert_eq!(c.regularisations.len(), 1);
+    assert_eq!(c.regularisations[0].ecriture, 72);
+    assert_eq!(somme(&c.regularisations[0].lots), (dec!(40.50), dec!(500)));
+}
+
+/// L'empreinte voit un geste, sa date et son montant.
+#[test]
+fn la_forme_canonique_voit_les_regularisations() {
+    let forme = |apres| {
+        let p = proposer(
+            SensTransition::ConvenuVersRecu,
+            &[mille(dec!(1081), apres)],
+            comptes(),
+        );
+        forme_canonique(
+            SensTransition::ConvenuVersRecu,
+            d(2027, 1, 1),
+            &p,
+            &comptes(),
+        )
+    };
+    let formes = [
+        forme(vec![]),
+        forme(vec![etat(71, 5, dec!(0), false)]),
+        forme(vec![etat(72, 5, dec!(0), false)]),
+        forme(vec![etat(71, 6, dec!(0), false)]),
+        forme(vec![etat(71, 5, dec!(540.50), false)]),
+    ];
+    for (i, a) in formes.iter().enumerate() {
+        for b in &formes[i + 1..] {
+            assert_ne!(a, b);
+        }
+    }
+}
+
+/// Non codée : le motif dépend de l'année de la pièce, dans les deux sens.
+#[test]
+fn non_codee_d_une_annee_en_recu() {
+    for sens in [
+        SensTransition::ConvenuVersRecu,
+        SensTransition::RecuVersConvenu,
+    ] {
+        for (annee_en_recu, motif) in [(false, "not_coded"), (true, "not_coded_received")] {
+            let p = PieceOuverte {
+                annee_en_recu,
+                ..piece(facture(1), dec!(1081), dec!(1081), vec![])
+            };
+            let prop = proposer(sens, &[p], comptes());
+            assert!(prop.est_vide());
+            assert_eq!(prop.ignorees[0].motif.as_str(), motif);
+        }
+    }
 }

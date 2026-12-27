@@ -2105,7 +2105,7 @@ pub struct SettlementCancellation {
     /// La TVA remise au différé après une transition reçu → convenu passée (Story
     /// 87-6a1, revue P1, M-3 ; calculée ici depuis la Story 87-6c, pour que la
     /// fiche et le dé-rapprochement la reçoivent) ; vide sinon.
-    pub deferred_restored: Vec<super::vat_mode_transitions::DiffereRemis>,
+    pub deferred_restored: Vec<super::vat_mode_transitions::AvisAnnulation>,
 }
 
 /// Annule un règlement client **dans une transaction fournie**, sans `BEGIN`
@@ -2268,6 +2268,13 @@ pub async fn cancel_settlement_in_tx(
         .await
         .map_err(map_db_error)?;
 
+    // La régularisation de ce règlement, si une transition de TVA lui en a écrit une,
+    // part avec lui (même date, même transaction) ; avant la revérification du compte.
+    let regularisations = super::vat_mode_transitions::contre_passer_les_regularisations_in_tx(
+        tx, company_id, entry_id, acteur,
+    )
+    .await?;
+
     // (6) ⛔ `paid_at` est la PROJECTION du résiduel : il retombe à `NULL` si
     //     le résiduel redevient positif, et seulement alors. Un résiduel resté
     //     ≤ 0 le laisse intact — branche défensive, que l'application ne
@@ -2338,14 +2345,14 @@ pub async fn cancel_settlement_in_tx(
     )
     .await?;
 
-    // Story 87-6c (AC-1) — lecture seule, jamais un refus. La date est celle du
-    // règlement, tenue depuis (2) (revue P1, L-2) : rien à relire.
-    let deferred_restored = super::vat_mode_transitions::signaler_differe_remis_in(
+    // Story 87-6c (AC-1) — lecture seule, jamais un refus.
+    let deferred_restored = super::vat_mode_transitions::avis_de_l_annulation_in(
         tx,
         company_id,
         super::vat_mode_transitions::COTES_CLIENT,
+        entry_id,
         reversal.entry.id,
-        settled_on,
+        regularisations,
     )
     .await;
 
@@ -2372,7 +2379,7 @@ pub struct CancelledSettlement {
     /// Story 87-6a1 (revue P1, M-3) — la TVA que l'annulation remet au différé
     /// après une transition reçu → convenu passée, et l'année de cette
     /// transition ; vide sinon. L'annulation n'est jamais refusée pour elle.
-    pub deferred_restored: Vec<super::vat_mode_transitions::DiffereRemis>,
+    pub deferred_restored: Vec<super::vat_mode_transitions::AvisAnnulation>,
 }
 
 /// Annule un règlement client (ou un solde), transaction comprise — enveloppe de

@@ -3315,7 +3315,7 @@ pub async fn validate_invoice_confirmed(
                 &mut tx,
                 company_id,
                 super::vat_mode_transitions::COTES_CLIENT,
-                je.entry.id,
+                &[je.entry.id],
                 invoice_before.date,
             )
             .await

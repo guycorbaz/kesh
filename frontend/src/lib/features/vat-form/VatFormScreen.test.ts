@@ -123,6 +123,8 @@ beforeEach(() => {
 		posted: null,
 		proposal: null,
 		blockers: [],
+		blockingYear: null,
+		filedPeriods: [],
 	}));
 });
 
@@ -910,11 +912,13 @@ describe('VatFormScreen — transition du mode de décompte (87-3b)', () => {
 			posted: null,
 			proposal: {
 				fingerprint: 'f',
-				pieces: [{ kind: 'invoice', id: 1, label: 'F-1', due: '10.00', lines: [] }],
+				pieces: [{ kind: 'invoice', id: 1, label: 'F-1', due: '10.00', lines: [], regularizations: [] }],
 				ignored: [],
 				totals: { taxDue: '-0.75', inputTax: '0.00' },
 			},
 			blockers: [],
+			blockingYear: null,
+			filedPeriods: [],
 		}));
 	});
 
@@ -958,6 +962,8 @@ describe('VatFormScreen — transition du mode de décompte (87-3b)', () => {
 			posted: { postedAt: '2025-01-05T08:00:00', postedBy: 'admin', entries: [] },
 			proposal: null,
 			blockers: [],
+			blockingYear: null,
+			filedPeriods: [],
 		});
 		const retours = await import('$lib/features/vat-returns/vat-returns.api');
 		await waitFor(() => expect(vi.mocked(retours.listVatReturns)).toHaveBeenCalled());

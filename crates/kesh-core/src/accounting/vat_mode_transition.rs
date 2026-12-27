@@ -16,6 +16,17 @@
 //!   de 87-2a, `regle = du_avant = du`, [`Issue::Encaissee`]) ; le règlement de la
 //!   pièce n'écrit ensuite aucun transfert.
 //!
+//! **La période de chaque règlement.** La transition se confirme souvent après des
+//! règlements de `N`. L'art. 106 OTVA corrige les débiteurs et créanciers
+//! « existants au moment de ce passage », et la TVA d'une contre-prestation reçue
+//! appartient à la période où elle est reçue. La correction du 1er janvier porte
+//! donc sur le reste dû **à la fin de la première période de décompte** de `N`
+//! ([`PieceOuverte::du`]) ; chaque geste postérieur (règlement, solde, avoir :
+//! [`EtatApres`]) reçoit une **régularisation** à sa date ([`Regularisation`]),
+//! l'inverse de la part qu'il a éteinte. La somme des écritures vaut la correction
+//! sur le reste dû actuel, et chaque période porte ce qu'elle porterait si la
+//! transition avait été confirmée le 1er janvier.
+//!
 //! Le module des transitions de **méthode** (art. 79, 81 et 107 OTVA) n'est pas
 //! celui-ci : [`transition_de_methode`] en est le point d'entrée nommé, non servi
 //! (C-3a-18, C-0-19). Aucune I/O.
@@ -180,7 +191,9 @@ pub struct LigneDeLaPiece {
 pub struct PieceOuverte {
     pub piece: PieceTransition,
     pub label: String,
-    /// Le reste dû actuel (facture fournisseur ouverte : le TTC).
+    /// Le reste dû à la fin de la première période de l'année `N` (facture
+    /// fournisseur ouverte alors : le TTC) ; le reste dû actuel quand aucun geste
+    /// ne la suit ([`Self::apres`]).
     pub du: Decimal,
     /// Le montant TTC.
     pub ttc: Decimal,
@@ -202,6 +215,32 @@ pub struct PieceOuverte {
     pub restes_incoherents: bool,
     /// Story 87-7b1 — ce que ses transitions vivantes ont fait ; vide pour une
     /// pièce jamais transitionnée.
+    pub passages: Passages,
+    /// `true` si l'année de la pièce est en contre-prestations reçues : le
+    /// recodage la refuse, une pièce non codée ne s'y rattrape pas ainsi.
+    pub annee_en_recu: bool,
+    /// Les gestes postérieurs à la première période de `N`, et ceux de `N` qui en ont
+    /// déjà suivi le mode, par (date, écriture), et l'état de la pièce après chacun.
+    pub apres: Vec<EtatApres>,
+}
+
+/// L'état d'une pièce après un geste (règlement, escompte, perte, avoir, paiement)
+/// postérieur à la première période de `N` ; les champs de même nom de
+/// [`PieceOuverte`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EtatApres {
+    /// L'écriture du geste.
+    pub ecriture: i64,
+    /// Sa date : celle de la régularisation.
+    pub date: NaiveDate,
+    /// `true` si le geste a été passé quand une transition de la même année, contre-
+    /// passée depuis, portait sur la pièce : il a **déjà** suivi le mode de `N`. Sa
+    /// part reste dans la correction du 1er janvier, sans régularisation. L'appelant
+    /// ne compte son écriture dans aucun reste.
+    pub deja_dans_le_mode: bool,
+    pub du: Decimal,
+    pub restes: BTreeMap<Cote, RestesDuCote>,
+    pub restes_incoherents: bool,
     pub passages: Passages,
 }
 
@@ -435,6 +474,18 @@ fn partager_la_base(
 }
 
 impl PieceOuverte {
+    /// La pièce telle qu'elle est après le geste `e`.
+    fn dans_l_etat(&self, e: &EtatApres) -> PieceOuverte {
+        PieceOuverte {
+            du: e.du,
+            restes: e.restes.clone(),
+            restes_incoherents: e.restes_incoherents,
+            passages: e.passages.clone(),
+            apres: Vec::new(),
+            ..self.clone()
+        }
+    }
+
     /// `true` si un reste différé au moins est non nul.
     pub fn a_un_reste(&self) -> bool {
         self.restes.values().any(|r| !r.est_nul())
@@ -446,6 +497,10 @@ impl PieceOuverte {
 pub enum MotifIgnore {
     /// Pièce sans code : à recoder d'abord (Epic 82).
     NonCodee,
+    /// Pièce sans code d'une année en contre-prestations reçues, que le recodage
+    /// refuse : à régulariser par une écriture (manuel d'administration). Hors du
+    /// calcul, elle n'est pas comptée une seconde fois.
+    NonCodeeEnRecu,
     /// Convenu → reçu : la TVA du reste dû est déjà toute au compte différé.
     DejaDifferee,
     /// Reste incohérent (refus de 87-2a) : l'écart se voit à la concordance.
@@ -457,6 +512,7 @@ impl MotifIgnore {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::NonCodee => "not_coded",
+            Self::NonCodeeEnRecu => "not_coded_received",
             Self::DejaDifferee => "already_deferred",
             Self::ResteIncoherent => "inconsistent_remaining",
         }
@@ -496,13 +552,29 @@ impl LotDeParts {
     }
 }
 
-/// La correction d'une pièce : ses lots, dans l'ordre d'écriture.
+/// La régularisation d'un geste postérieur à la première période de `N` : la part
+/// de la correction qu'il a éteinte, écrite **à l'inverse** de la correction, à la
+/// date du geste.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Regularisation {
+    /// L'écriture du geste régularisé : le lien écrit à l'audit.
+    pub ecriture: i64,
+    pub date: NaiveDate,
+    pub lots: Vec<LotDeParts>,
+}
+
+/// La correction d'une pièce : ses lots, dans l'ordre d'écriture, puis ses
+/// régularisations.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CorrectionDePiece {
     pub piece: PieceTransition,
     pub label: String,
     pub du: Decimal,
+    /// La correction du 1er janvier.
     pub lots: Vec<LotDeParts>,
+    /// Par (date, écriture) du geste ; vide quand aucun geste ne suit la première
+    /// période.
+    pub regularisations: Vec<Regularisation>,
 }
 
 /// La proposition d'une année.
@@ -581,40 +653,42 @@ pub fn proposer(
             label: p.label.clone(),
             motif,
         };
-        if p.restes_incoherents {
+        if p.restes_incoherents || p.apres.iter().any(|e| e.restes_incoherents) {
             sortie.ignorees.push(ignorer(MotifIgnore::ResteIncoherent));
             continue;
         }
-        let lots = match sens {
-            SensTransition::ConvenuVersRecu => {
-                if !p.codee {
-                    sortie.ignorees.push(ignorer(MotifIgnore::NonCodee));
-                    continue;
-                }
-                let lots = lots_convenu_vers_recu(p, comptes);
-                // Story 87-7b1 — aucune part ordinaire à reprendre : le reste dû
-                // est tout au différé, ou la pièce est écrite en reçu.
-                if lots.is_empty() && (p.a_un_reste() || !p.differees.is_empty()) {
-                    sortie.ignorees.push(ignorer(MotifIgnore::DejaDifferee));
-                    continue;
-                }
-                lots
-            }
-            SensTransition::RecuVersConvenu => {
-                if p.restes.is_empty() && !p.codee {
-                    sortie.ignorees.push(ignorer(MotifIgnore::NonCodee));
-                    continue;
-                }
-                match lots_recu_vers_convenu(p) {
-                    Some(lots) => lots,
-                    None => {
-                        sortie.ignorees.push(ignorer(MotifIgnore::ResteIncoherent));
-                        continue;
-                    }
-                }
-            }
+        let sans_code = match sens {
+            SensTransition::ConvenuVersRecu => !p.codee,
+            SensTransition::RecuVersConvenu => !p.codee && p.restes.is_empty(),
         };
+        if sans_code {
+            sortie.ignorees.push(ignorer(if p.annee_en_recu {
+                MotifIgnore::NonCodeeEnRecu
+            } else {
+                MotifIgnore::NonCodee
+            }));
+            continue;
+        }
+        let lots_de = |x: &PieceOuverte| match sens {
+            SensTransition::ConvenuVersRecu => Some(lots_convenu_vers_recu(x, comptes)),
+            SensTransition::RecuVersConvenu => lots_recu_vers_convenu(x),
+        };
+        let etats: Option<Vec<Vec<LotDeParts>>> = std::iter::once(lots_de(p))
+            .chain(p.apres.iter().map(|e| lots_de(&p.dans_l_etat(e))))
+            .collect();
+        let Some(etats) = etats else {
+            sortie.ignorees.push(ignorer(MotifIgnore::ResteIncoherent));
+            continue;
+        };
+        let (lots, regularisations) = repartir(sens, p, etats);
         if lots.is_empty() {
+            // Story 87-7b1 — aucune part ordinaire à reprendre : le reste dû est
+            // tout au différé, ou la pièce est écrite en reçu.
+            if sens == SensTransition::ConvenuVersRecu
+                && (p.a_un_reste() || !p.differees.is_empty())
+            {
+                sortie.ignorees.push(ignorer(MotifIgnore::DejaDifferee));
+            }
             continue;
         }
         sortie.pieces.push(CorrectionDePiece {
@@ -622,61 +696,174 @@ pub fn proposer(
             label: p.label.clone(),
             du: p.du,
             lots,
+            regularisations,
         });
     }
     sortie
 }
 
-/// Convenu → reçu : la part ordinaire du reste dû ([`parts_ordinaires`]), en lots
-/// par (côté, compte de TVA) ; les parts sans impôt vont au premier lot du côté
-/// naturel, ou dans un lot à part (`compte_tva_origine = None`).
-fn lots_convenu_vers_recu(p: &PieceOuverte, comptes: ComptesCibles) -> Vec<LotDeParts> {
+/// La place d'une part : côté, compte de TVA d'origine, compte différé (`None` :
+/// un code sans impôt), code, compte de base (`0` pour une part imposée).
+type Place = (Cote, Option<i64>, Option<i64>, i64, i64);
+
+/// Des parts, `(impôt, base)` par place.
+type Parts = BTreeMap<Place, (Decimal, Decimal)>;
+
+/// Les parts des lots.
+fn parts_par_place(lots: &[LotDeParts]) -> Parts {
+    let mut m = Parts::new();
+    for l in lots {
+        for x in &l.parts_imposees {
+            let differe = Some(x.compte_differe_id);
+            let e = m
+                .entry((l.cote, l.compte_tva_origine, differe, x.code_id, 0))
+                .or_default();
+            e.0 += x.impot;
+            e.1 += x.base;
+        }
+        for x in &l.parts_sans_impot {
+            m.entry((l.cote, None, None, x.code_id, x.compte_id))
+                .or_default()
+                .1 += x.base;
+        }
+    }
+    m
+}
+
+/// Partage la correction entre le 1er janvier et les gestes qui suivent la première
+/// période. `etats[0]` : la correction sur le reste dû à la fin de cette période ;
+/// `etats[j]` : celle d'après le geste `j`. Le geste `j` éteint
+/// `etats[j − 1] − etats[j]`, borné à une suite décroissante place par place (les
+/// arrondis ne le garantissent pas). Une part imposée ne s'écrit qu'avec un impôt
+/// **et** une base ; un centime isolé passe au geste suivant, ou n'est écrit nulle
+/// part. La part d'un geste déjà dans le mode de `N` ne se régularise pas
+/// ([`EtatApres::deja_dans_le_mode`]). La correction du 1er janvier est la dernière
+/// plus tout ce que les gestes éteignent : leur somme est exacte par construction.
+fn repartir(
+    sens: SensTransition,
+    p: &PieceOuverte,
+    mut etats: Vec<Vec<LotDeParts>>,
+) -> (Vec<LotDeParts>, Vec<Regularisation>) {
+    if p.apres.is_empty() {
+        return (etats.pop().unwrap_or_default(), Vec::new());
+    }
+    let etats: Vec<Parts> = etats.iter().map(|l| parts_par_place(l)).collect();
+    let part = |j: usize, k: &Place| etats[j].get(k).copied().unwrap_or_default();
+    let dernier = etats.len() - 1;
+    let places: BTreeSet<Place> = etats.iter().flat_map(|m| m.keys().copied()).collect();
+    let mut initiale = Parts::new();
+    let mut gestes = vec![Parts::new(); dernier];
+    for k in places {
+        let (debut, fin) = (part(0, &k), part(dernier, &k));
+        let mut reste = (debut.0.max(fin.0), debut.1.max(fin.1));
+        let mut report = (Decimal::ZERO, Decimal::ZERO);
+        let mut total = fin;
+        for (j, (geste, e)) in gestes.iter_mut().zip(&p.apres).enumerate() {
+            let x = part(j + 1, &k);
+            let suivant = (x.0.clamp(fin.0, reste.0), x.1.clamp(fin.1, reste.1));
+            report.0 += reste.0 - suivant.0;
+            report.1 += reste.1 - suivant.1;
+            reste = suivant;
+            let imposee = k.2.is_some();
+            if report.1 > Decimal::ZERO && (!imposee || report.0 > Decimal::ZERO) {
+                total.0 += report.0;
+                total.1 += report.1;
+                let eteinte = std::mem::take(&mut report);
+                if !e.deja_dans_le_mode {
+                    geste.insert(k, eteinte);
+                }
+            }
+        }
+        if !total.1.is_zero() {
+            initiale.insert(k, total);
+        }
+    }
+    let genre = p.piece.genre;
+    let regularisations = p
+        .apres
+        .iter()
+        .zip(gestes)
+        .filter(|(_, m)| !m.is_empty())
+        .map(|(e, m)| Regularisation {
+            ecriture: e.ecriture,
+            date: e.date,
+            lots: en_lots(sens, genre, m),
+        })
+        .collect();
+    (en_lots(sens, genre, initiale), regularisations)
+}
+
+/// Les lots d'un ensemble de parts : un par (côté, compte de TVA d'origine) ; les
+/// parts sans impôt au premier lot du côté naturel, ou dans un lot à part
+/// (`compte_tva_origine = None`). Ordre déterministe : (côté, compte d'origine,
+/// `None` d'abord) pour convenu → reçu, le côté naturel d'abord pour reçu →
+/// convenu.
+fn en_lots(sens: SensTransition, genre: GenrePiece, parts: Parts) -> Vec<LotDeParts> {
+    let naturel = genre.cote();
+    let lot = |cote, compte_tva_origine| LotDeParts {
+        cote,
+        compte_tva_origine,
+        parts_imposees: Vec::new(),
+        parts_sans_impot: Vec::new(),
+    };
     let mut lots: BTreeMap<(Cote, Option<i64>), LotDeParts> = BTreeMap::new();
     let mut sans_impot = Vec::new();
-    for x in parts_ordinaires(p) {
-        if x.impot.is_zero() {
-            sans_impot.push(PartSansImpot {
-                code_id: x.code_id,
-                compte_id: x.compte_id,
-                base: x.base,
-            });
-            continue;
+    for ((cote, origine, differe, code_id, compte_id), (impot, base)) in parts {
+        match differe {
+            Some(compte_differe_id) => lots
+                .entry((cote, origine))
+                .or_insert_with(|| lot(cote, origine))
+                .parts_imposees
+                .push(PartImposee {
+                    code_id,
+                    compte_differe_id,
+                    impot,
+                    base,
+                }),
+            None => sans_impot.push(PartSansImpot {
+                code_id,
+                compte_id,
+                base,
+            }),
         }
-        let differe = match x.cote {
-            Cote::Vente => comptes.differe_vente,
-            Cote::Achat => comptes.differe_achat,
-        };
-        lots.entry((x.cote, Some(x.compte_id)))
-            .or_insert_with(|| LotDeParts {
-                cote: x.cote,
-                compte_tva_origine: Some(x.compte_id),
-                parts_imposees: Vec::new(),
-                parts_sans_impot: Vec::new(),
-            })
-            .parts_imposees
-            .push(PartImposee {
-                code_id: x.code_id,
-                compte_differe_id: differe.unwrap_or(COMPTE_NON_RESOLU),
-                impot: x.impot,
-                base: x.base,
-            });
     }
-    let naturel = p.piece.genre.cote();
     let mut lots: Vec<LotDeParts> = lots.into_values().collect();
     if !sans_impot.is_empty() {
         match lots.iter_mut().find(|l| l.cote == naturel) {
             Some(l) => l.parts_sans_impot = sans_impot,
             None => lots.push(LotDeParts {
-                cote: naturel,
-                compte_tva_origine: None,
-                parts_imposees: Vec::new(),
                 parts_sans_impot: sans_impot,
+                ..lot(naturel, None)
             }),
         }
     }
-    // Ordre déterministe : (côté, compte d'origine, `None` d'abord).
-    lots.sort_by_key(|l| (l.cote, l.compte_tva_origine));
+    match sens {
+        SensTransition::ConvenuVersRecu => lots.sort_by_key(|l| (l.cote, l.compte_tva_origine)),
+        SensTransition::RecuVersConvenu => lots.sort_by_key(|l| l.cote != naturel),
+    }
     lots
+}
+
+/// Convenu → reçu : la part ordinaire du reste dû ([`parts_ordinaires`]), en lots
+/// ([`en_lots`]).
+fn lots_convenu_vers_recu(p: &PieceOuverte, comptes: ComptesCibles) -> Vec<LotDeParts> {
+    let mut parts = Parts::new();
+    for x in parts_ordinaires(p) {
+        let place = if x.impot.is_zero() {
+            (x.cote, None, None, x.code_id, x.compte_id)
+        } else {
+            let differe = match x.cote {
+                Cote::Vente => comptes.differe_vente,
+                Cote::Achat => comptes.differe_achat,
+            };
+            let differe = Some(differe.unwrap_or(COMPTE_NON_RESOLU));
+            (x.cote, Some(x.compte_id), differe, x.code_id, 0)
+        };
+        let e = parts.entry(place).or_default();
+        e.0 += x.impot;
+        e.1 += x.base;
+    }
+    en_lots(SensTransition::ConvenuVersRecu, p.piece.genre, parts)
 }
 
 /// Reçu → convenu : le reste **entier** de chaque côté, par
@@ -724,9 +911,42 @@ fn quatre(x: Decimal) -> String {
     y.to_string()
 }
 
+/// Un compte de la forme canonique, `-` s'il n'est pas résolu.
+fn compte(c: Option<i64>) -> String {
+    c.map_or_else(|| "-".to_string(), |c| c.to_string())
+}
+
+/// Les lots d'une écriture dans la forme canonique : lots et parts triés.
+fn ecrire_les_lots(s: &mut String, lots: &[LotDeParts]) {
+    let mut lots: Vec<&LotDeParts> = lots.iter().collect();
+    lots.sort_by_key(|l| (l.cote, l.compte_tva_origine));
+    for l in lots {
+        let _ = writeln!(s, "L|{}|{}", l.cote.as_str(), compte(l.compte_tva_origine));
+        let mut imp: Vec<&PartImposee> = l.parts_imposees.iter().collect();
+        imp.sort_by_key(|x| (x.code_id, x.compte_differe_id));
+        for x in imp {
+            let differe = (x.compte_differe_id != COMPTE_NON_RESOLU).then_some(x.compte_differe_id);
+            let _ = writeln!(
+                s,
+                "I|{}|{}|{}|{}",
+                x.code_id,
+                compte(differe),
+                quatre(x.impot),
+                quatre(x.base)
+            );
+        }
+        let mut sans: Vec<&PartSansImpot> = l.parts_sans_impot.iter().collect();
+        sans.sort_by_key(|x| (x.code_id, x.compte_id));
+        for x in sans {
+            let _ = writeln!(s, "B|{}|{}|{}", x.code_id, x.compte_id, quatre(x.base));
+        }
+    }
+}
+
 /// La **forme canonique** de la proposition (AC-4) : sens, date, pièces triées
 /// (genre, id), lots triés (côté, compte d'origine, `None` d'abord, le compte
-/// d'origine écrit), parts triées (code, compte), montants à quatre décimales,
+/// d'origine écrit), parts triées (code, compte), montants à quatre décimales, puis
+/// chaque régularisation (`R`, écriture du geste, date, lots),
 /// pièces ignorées, et, parmi les `comptes`, ceux que [`comptes_requis`] exige
 /// seulement (un compte exigé non résolu écrit `-`). Son SHA-256 hexadécimal est
 /// l'empreinte (calculée dans `kesh-api`).
@@ -737,7 +957,6 @@ pub fn forme_canonique(
     comptes: &ComptesCibles,
 ) -> String {
     let mut s = String::new();
-    let compte = |c: Option<i64>| c.map_or_else(|| "-".to_string(), |c| c.to_string());
     let _ = writeln!(s, "S|{}|{}", sens.as_str(), date.format("%Y-%m-%d"));
     let mut pieces: Vec<&CorrectionDePiece> = proposition.pieces.iter().collect();
     pieces.sort_by_key(|p| p.piece);
@@ -749,29 +968,10 @@ pub fn forme_canonique(
             p.piece.id,
             quatre(p.du)
         );
-        let mut lots: Vec<&LotDeParts> = p.lots.iter().collect();
-        lots.sort_by_key(|l| (l.cote, l.compte_tva_origine));
-        for l in lots {
-            let _ = writeln!(s, "L|{}|{}", l.cote.as_str(), compte(l.compte_tva_origine));
-            let mut imp: Vec<&PartImposee> = l.parts_imposees.iter().collect();
-            imp.sort_by_key(|x| (x.code_id, x.compte_differe_id));
-            for x in imp {
-                let differe =
-                    (x.compte_differe_id != COMPTE_NON_RESOLU).then_some(x.compte_differe_id);
-                let _ = writeln!(
-                    s,
-                    "I|{}|{}|{}|{}",
-                    x.code_id,
-                    compte(differe),
-                    quatre(x.impot),
-                    quatre(x.base)
-                );
-            }
-            let mut sans: Vec<&PartSansImpot> = l.parts_sans_impot.iter().collect();
-            sans.sort_by_key(|x| (x.code_id, x.compte_id));
-            for x in sans {
-                let _ = writeln!(s, "B|{}|{}|{}", x.code_id, x.compte_id, quatre(x.base));
-            }
+        ecrire_les_lots(&mut s, &p.lots);
+        for r in &p.regularisations {
+            let _ = writeln!(s, "R|{}|{}", r.ecriture, r.date.format("%Y-%m-%d"));
+            ecrire_les_lots(&mut s, &r.lots);
         }
     }
     let mut ign: Vec<&PieceIgnoree> = proposition.ignorees.iter().collect();

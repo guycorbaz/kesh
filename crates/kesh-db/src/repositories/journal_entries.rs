@@ -4883,6 +4883,9 @@ pub async fn reverse_at_next_fiscal_year_start_in_tx(
 struct ControleTransition<'a> {
     ecriture: &'a super::vat_mode_transitions::EcritureNommee,
     confirmee: bool,
+    /// L'écriture du règlement annulé, quand sa régularisation part avec lui : la
+    /// facture bouge dans le même geste, l'avis est sans objet.
+    reglement_annule: Option<i64>,
 }
 
 /// Une ligne de l'origine lue par la contre-passation : `(id, account_id,
@@ -5324,10 +5327,10 @@ async fn reverse_in_tx_inner(
     // Après l'exercice de l'origine, avant les gels et la période déposée (et
     // avant `LATER_FISCAL_YEAR_CLOSED`), que la création oppose.
     let depuis = match transition {
-        Some(t) => {
+        Some(t) if t.reglement_annule.is_none() => {
             super::vat_mode_transitions::gestes_depuis_in(tx, company_id, t.ecriture).await?
         }
-        None => None,
+        _ => None,
     };
     if let (Some(d), Some(t)) = (&depuis, transition)
         && !t.confirmee
@@ -5393,6 +5396,12 @@ async fn reverse_in_tx_inner(
     // le JSON est inchangé.
     if let (Some(d), Some(o)) = (&depuis, details.as_object_mut()) {
         o.insert("settledTransitionAcknowledged".into(), d.details());
+    }
+    if let (Some(reglement), Some(o)) = (
+        transition.and_then(|t| t.reglement_annule),
+        details.as_object_mut(),
+    ) {
+        o.insert("cancelledSettlementEntryId".into(), reglement.into());
     }
     audit_log::insert_in_tx(
         tx,
@@ -5520,6 +5529,7 @@ pub async fn reverse_confirmed(
             let transition = ControleTransition {
                 ecriture,
                 confirmee,
+                reglement_annule: None,
             };
             reverse_transition_in_tx(&mut tx, company_id, acteur, transition).await
         }
@@ -5542,7 +5552,8 @@ pub async fn reverse_confirmed(
 
 /// Story 87-7a (AC-1, AC-5) — la contre-passation d'une écriture de transition :
 /// verrou de la pièce, **première instruction** de la transaction ;
-/// contre-passation à la date de l'origine, avec l'avis ; version de la pièce
+/// contre-passation à la date de l'origine, avec l'avis, de l'écriture et de celles
+/// de la même confirmation sur la pièce, chacune à sa date ; version de la pièce
 /// incrémentée. `VatPeriodFiled` y prend son texte propre.
 async fn reverse_transition_in_tx(
     tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
@@ -5552,10 +5563,57 @@ async fn reverse_transition_in_tx(
 ) -> Result<JournalEntryWithLines, DbError> {
     let piece = transition.ecriture.piece;
     super::vat_mode_transitions::verrouiller_la_piece_in(tx, company_id, piece).await?;
-    let created = reverse_in_tx_inner(
+    let id = transition.ecriture.journal_entry_id;
+    let created = reverse_a_sa_date_in_tx(tx, company_id, id, acteur, transition).await?;
+    // Le reste du groupe : la correction du 1er janvier ne se défait pas sans ses
+    // régularisations, ni l'inverse. L'avis a porté sur le groupe entier ; une
+    // régularisation déjà contre-passée avec son règlement n'est plus vivante.
+    let autres =
+        super::vat_mode_transitions::groupe_vivant_in(tx, company_id, transition.ecriture).await?;
+    let confirmee = ControleTransition {
+        confirmee: true,
+        ..transition
+    };
+    for autre in autres {
+        reverse_a_sa_date_in_tx(tx, company_id, autre, acteur, confirmee).await?;
+    }
+    super::vat_mode_transitions::incrementer_la_version_in(tx, company_id, piece).await?;
+    Ok(created)
+}
+
+/// Contre-passe la régularisation `ecriture` avec le règlement qu'elle suivait
+/// (`settlement_entry_id`), dans la transaction de l'annulation, à sa date. L'audit
+/// `journal_entry.reversed` nomme le règlement (`cancelledSettlementEntryId`).
+pub(crate) async fn reverse_regularisation_in_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
+    company_id: i64,
+    acteur: Acteur,
+    ecriture: &super::vat_mode_transitions::EcritureNommee,
+    settlement_entry_id: i64,
+) -> Result<JournalEntryWithLines, DbError> {
+    let transition = ControleTransition {
+        ecriture,
+        confirmee: false,
+        reglement_annule: Some(settlement_entry_id),
+    };
+    let id = ecriture.journal_entry_id;
+    reverse_a_sa_date_in_tx(tx, company_id, id, acteur, transition).await
+}
+
+/// La contre-passation, à **sa** date, de l'écriture de transition `id`.
+/// `VatPeriodFiled` y prend le texte des transitions, sauf pour une régularisation
+/// qui part avec son règlement : le refus est alors celui de l'annulation.
+async fn reverse_a_sa_date_in_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
+    company_id: i64,
+    id: i64,
+    acteur: Acteur,
+    transition: ControleTransition<'_>,
+) -> Result<JournalEntryWithLines, DbError> {
+    reverse_in_tx_inner(
         tx,
         company_id,
-        transition.ecriture.journal_entry_id,
+        id,
         acteur,
         None,
         ReversalDating::OriginDate,
@@ -5568,16 +5626,14 @@ async fn reverse_transition_in_tx(
             period_start,
             period_end,
             attempted,
-        } => DbError::VatTransitionPeriodFiled {
+        } if transition.reglement_annule.is_none() => DbError::VatTransitionPeriodFiled {
             vat_return_id,
             period_start,
             period_end,
             attempted,
         },
         autre => autre,
-    })?;
-    super::vat_mode_transitions::incrementer_la_version_in(tx, company_id, piece).await?;
-    Ok(created)
+    })
 }
 
 /// Contre-passe une écriture au premier jour de l'exercice suivant,

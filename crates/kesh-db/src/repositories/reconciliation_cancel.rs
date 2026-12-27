@@ -871,7 +871,7 @@ pub struct ReconciliationCancellation {
     /// Story 87-6c — la TVA que l'annulation du règlement (unitaire ou groupé)
     /// remet au différé après une transition reçu → convenu passée ; vide sinon,
     /// et toujours pour un retrait seul, une écriture propre ou un paiement de TVA.
-    pub deferred_restored: Vec<super::vat_mode_transitions::DiffereRemis>,
+    pub deferred_restored: Vec<super::vat_mode_transitions::AvisAnnulation>,
 }
 
 /// Annule le rapprochement de `bank_transaction_id` **dans une transaction

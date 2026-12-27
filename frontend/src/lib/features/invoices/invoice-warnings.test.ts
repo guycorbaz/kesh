@@ -70,6 +70,17 @@ describe('avertissements de l’autoliquidation (AC-4)', () => {
 		);
 	});
 
+	it('VAT_TRANSITION_REGULARIZATION_REVERSED : numéro, année et date suisse', () => {
+		expect(
+			texteDAvertissement(
+				{ code: 'VAT_TRANSITION_REGULARIZATION_REVERSED', details: { entryNumber: 42, year: 2027, date: '2027-05-10' } },
+				CTX,
+			),
+		).toBe(
+			'L’écriture n° 42 de la transition TVA 2027, qui régularisait ce règlement, a été contre-passée avec lui, au 10.05.2027. Vous n’avez rien d’autre à corriger.',
+		);
+	});
+
 	// Story 87-6c (AC-11) — le côté se nomme pour une facture fournisseur, jamais pour une facture client.
 	const remis = (side?: string): DocumentWarning => ({
 		code: 'VAT_DEFERRED_RESTORED_AFTER_TRANSITION',
@@ -302,6 +313,7 @@ describe('texteDAvertissement (AC-8)', () => {
 				'REVERSE_CHARGE_WITH_SWISS_VAT',
 				// Story 87-6a1 (revue P1, M-3).
 				'VAT_DEFERRED_RESTORED_AFTER_TRANSITION',
+				'VAT_TRANSITION_REGULARIZATION_REVERSED',
 				// Story 87-6c (AC-11) : le côté, nommé pour une facture fournisseur.
 				'VAT_DEFERRED_RESTORED_AFTER_TRANSITION/purchase',
 				'VAT_DEFERRED_RESTORED_AFTER_TRANSITION/sale',

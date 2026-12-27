@@ -3,15 +3,15 @@
 //!
 //! La lecture et le calcul sont ceux de `services::transition_tva` ; la
 //! confirmation les rejoue dans **une** transaction, sous les verrous de
-//! l'AC-7, et écrit une écriture par pièce et une entrée d'audit
+//! l'AC-7, et écrit une écriture par pièce, une par geste régularisé, et une entrée d'audit
 //! `vat_transition.posted` (`kesh_db::repositories::vat_mode_transitions`).
 
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
-use kesh_db::errors::{DbError, map_db_error};
-use kesh_db::repositories::{bank_accounts, fiscal_years, vat_mode_transitions as depot};
+use kesh_db::errors::map_db_error;
+use kesh_db::repositories::{bank_accounts, vat_mode_transitions as depot};
 use serde::Deserialize;
 
 use crate::AppState;
@@ -152,6 +152,14 @@ async fn confirmer(
         debug_assert!(!p.entries.is_empty());
         return Err(AppError::VatTransitionAlreadyPosted { year, entries });
     }
+    // Les transitions se confirment dans l'ordre des années.
+    if let Some((reason, blocking_year)) = c.hors_ordre {
+        return Err(AppError::VatTransitionOutOfOrder {
+            year,
+            blocking_year,
+            reason,
+        });
+    }
     let (Some(proposition), Some(f)) = (&c.proposition, &c.fingerprint) else {
         return Err(AppError::Internal(
             "transition : proposition absente".into(),
@@ -172,35 +180,29 @@ async fn confirmer(
     if comptes != c.comptes {
         return Err(AppError::VatTransitionProposalChanged { year });
     }
-    // (5) L'exercice du 1.1.N, une fois, avant la première écriture.
-    let fy = fiscal_years::find_open_covering_date(&mut tx, company_id, c.entry_date)
-        .await?
-        .ok_or(DbError::FiscalYearInvalid)?;
-    let (du, prealable) = totaux(sens, proposition);
-    let details = serde_json::json!({
+    let mut details = serde_json::json!({
         "year": year,
         "direction": sens.as_str(),
         "fingerprint": f,
-        "totals": { "taxDue": transition_tva::deux(du), "inputTax": transition_tva::deux(prealable) },
+        "totals": totaux(sens, proposition),
         "ignored": proposition.ignorees.iter()
             .map(|i| transition_tva::IgnoreeVue::de(i).pour_l_audit())
             .collect::<Vec<_>>(),
     });
-    // (5, 6) Une écriture par pièce, puis l'audit ; le premier refus annule tout.
-    depot::ecrire_in_tx(
-        &mut tx,
+    if let Some(t) = transition_tva::totaux_des_regularisations(sens, proposition) {
+        details["regularizationTotals"] = serde_json::json!(t);
+    }
+    // (5, 6) Une écriture par pièce et par régularisation, chacune dans l'exercice de
+    // sa date, puis l'audit ; le premier refus annule tout.
+    let transition = depot::TransitionAEcrire {
         company_id,
-        fy.id,
         year,
-        c.entry_date,
         sens,
-        &proposition.pieces,
-        &comptes,
-        user.acteur(),
-        &|piece| libelle(state, langue, year, piece),
-        details,
-    )
-    .await?;
+        comptes: &comptes,
+        acteur: user.acteur(),
+        libelle: &|piece| libelle(state, langue, year, piece),
+    };
+    depot::ecrire_in_tx(&mut tx, &transition, &proposition.pieces, details).await?;
     // (7) La vue relue dans la transaction (`posted` rempli).
     let relu = calculer(&mut tx, company_id, year, aujourd_hui).await?;
     let v = vue(&mut tx, company_id, &relu).await?;

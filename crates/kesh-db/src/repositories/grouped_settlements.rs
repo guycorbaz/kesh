@@ -2170,7 +2170,7 @@ pub struct GroupedCancellation {
     /// Story 87-6c — la TVA que la contre-passation du groupe remet au différé
     /// après une transition reçu → convenu passée : un total par côté, sans
     /// répartition par pièce (C-6c-6) ; vide sinon.
-    pub deferred_restored: Vec<super::vat_mode_transitions::DiffereRemis>,
+    pub deferred_restored: Vec<super::vat_mode_transitions::AvisAnnulation>,
 }
 
 /// **Défait un règlement groupé** — appelé par
@@ -2295,6 +2295,13 @@ pub async fn cancel_in_tx(
     )
     .await?;
 
+    // La régularisation de ce règlement, si une transition de TVA lui en a écrit une,
+    // part avec lui (même date, même transaction) ; avant la revérification du compte.
+    let regularisations = super::vat_mode_transitions::contre_passer_les_regularisations_in_tx(
+        tx, company_id, entry_id, acteur,
+    )
+    .await?;
+
     // (6) Chaque facture : `paid_at` projeté, version.
     let mut invoices = Vec::with_capacity(members.len());
     let mut dues = Vec::with_capacity(members.len());
@@ -2376,12 +2383,13 @@ pub async fn cancel_in_tx(
     .await?;
 
     // Story 87-6c (AC-1) — lecture seule, jamais un refus.
-    let deferred_restored = super::vat_mode_transitions::signaler_differe_remis_par_annulation_in(
+    let deferred_restored = super::vat_mode_transitions::avis_de_l_annulation_in(
         tx,
         company_id,
         super::vat_mode_transitions::COTES_CLIENT,
         entry_id,
         reversal.entry.id,
+        regularisations,
     )
     .await;
     Ok(GroupedCancellation {
@@ -2498,6 +2506,13 @@ async fn supplier_cancel_in_tx(
     )
     .await?;
 
+    // La régularisation de ce règlement, si une transition de TVA lui en a écrit une,
+    // part avec lui (même date, même transaction) ; avant la revérification du compte.
+    let regularisations = super::vat_mode_transitions::contre_passer_les_regularisations_in_tx(
+        tx, company_id, entry_id, acteur,
+    )
+    .await?;
+
     // (6) La revérification du compte, puis l'audit.
     super::bank_accounts::recheck_open_locked_in_tx(tx, company_id, bt.bank_account_id).await?;
     for (m, (_, _, paid_at)) in members.iter().zip(&tenus) {
@@ -2542,12 +2557,13 @@ async fn supplier_cancel_in_tx(
     .await?;
 
     // Story 87-6c (AC-1, AC-2) — lecture seule, jamais un refus.
-    let deferred_restored = super::vat_mode_transitions::signaler_differe_remis_par_annulation_in(
+    let deferred_restored = super::vat_mode_transitions::avis_de_l_annulation_in(
         tx,
         company_id,
         super::vat_mode_transitions::COTES_FOURNISSEUR,
         entry_id,
         reversal.entry.id,
+        regularisations,
     )
     .await;
     Ok(GroupedCancellation {

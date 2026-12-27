@@ -2950,7 +2950,7 @@ pub async fn validate_in_tx_avec_avertissements(
             tx,
             company_id,
             super::vat_mode_transitions::COTES_FOURNISSEUR,
-            je.entry.id,
+            &[je.entry.id],
             invoice_date,
         )
         .await
@@ -4175,7 +4175,7 @@ pub struct SupplierSettlementCancellation {
     /// Story 87-6c — la TVA remise au différé après une transition reçu → convenu
     /// passée, une entrée par côté (impôt sur les acquisitions, impôt préalable) ;
     /// vide sinon. L'annulation n'est jamais refusée pour elle.
-    pub deferred_restored: Vec<super::vat_mode_transitions::DiffereRemis>,
+    pub deferred_restored: Vec<super::vat_mode_transitions::AvisAnnulation>,
 }
 
 /// Annule le règlement d'une facture fournisseur **dans une transaction
@@ -4306,6 +4306,13 @@ pub async fn cancel_settlement_in_tx(
     )
     .await?;
 
+    // La régularisation de ce règlement, si une transition de TVA lui en a écrit une,
+    // part avec lui (même date, même transaction) ; avant la revérification du compte.
+    let regularisations = super::vat_mode_transitions::contre_passer_les_regularisations_in_tx(
+        tx, company_id, entry_id, acteur,
+    )
+    .await?;
+
     // (4) Retour à `open`, colonnes de règlement vidées. Il n'y en a qu'un jeu ;
     //     le lien survit dans l'audit et au grand livre (`reverses_entry_id`).
     //     Story 43-1a (M2) : la ligne de règlement avec l'écriture, par le
@@ -4362,12 +4369,13 @@ pub async fn cancel_settlement_in_tx(
         .map_err(map_db_error)?;
     let lines = fetch_lines(tx, id).await?;
     // Story 87-6c (AC-1, AC-2) — lecture seule, jamais un refus.
-    let deferred_restored = super::vat_mode_transitions::signaler_differe_remis_par_annulation_in(
+    let deferred_restored = super::vat_mode_transitions::avis_de_l_annulation_in(
         tx,
         company_id,
         super::vat_mode_transitions::COTES_FOURNISSEUR,
         entry_id,
         reversal.entry.id,
+        regularisations,
     )
     .await;
     Ok(SupplierSettlementCancellation {
@@ -4395,7 +4403,7 @@ pub struct SupplierSettlementCancelled {
     /// L'écriture inverse, datée du paiement, dans son exercice (Story 63-1).
     pub reversal_journal_entry_id: i64,
     /// Story 87-6c — cf. [`SupplierSettlementCancellation::deferred_restored`].
-    pub deferred_restored: Vec<super::vat_mode_transitions::DiffereRemis>,
+    pub deferred_restored: Vec<super::vat_mode_transitions::AvisAnnulation>,
 }
 
 /// Annule le règlement d'une facture fournisseur, transaction comprise. Rend la

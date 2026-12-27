@@ -24,6 +24,7 @@ export type VatTransitionPieceKind = 'invoice' | 'supplierInvoice';
 /** Le motif d'une pièce ignorée (`MotifIgnoree::as_str`). */
 export type VatTransitionIgnoredReason =
 	| 'not_coded'
+	| 'not_coded_received'
 	| 'already_deferred'
 	| 'inconsistent_remaining';
 
@@ -36,6 +37,9 @@ export type VatTransitionBlocker =
 	| 'deferred_account_ambiguous'
 	| 'fiscal_year_unavailable'
 	| 'period_filed'
+	| 'regularization_period_filed'
+	| 'earlier_transition_pending'
+	| 'later_transition_posted'
 	| 'not_registered_at_date';
 
 /** Le rôle TVA d'une ligne (`VatLineRole::as_str`). */
@@ -58,13 +62,24 @@ export interface VatTransitionLine {
 	vat: VatTransitionLineVat | null;
 }
 
+/** La régularisation d'un règlement, d'un solde ou d'un avoir postérieur à la première période. */
+export interface VatTransitionRegularization {
+	/** Sa date, celle du geste régularisé. */
+	entryDate: string;
+	settlementJournalEntryId: number;
+	settlementEntryNumber: number | null;
+	lines: VatTransitionLine[];
+}
+
 /** Une pièce corrigée. */
 export interface VatTransitionPiece {
 	kind: VatTransitionPieceKind | string;
 	id: number;
 	label: string;
+	/** Le reste dû à la fin de la première période de l'année. */
 	due: string;
 	lines: VatTransitionLine[];
+	regularizations: VatTransitionRegularization[];
 }
 
 /** Une pièce que la transition ne corrige pas. */
@@ -75,18 +90,29 @@ export interface VatTransitionIgnored {
 	reason: VatTransitionIgnoredReason | string;
 }
 
+/** Des totaux signés, à deux décimales. */
+export interface VatTransitionTotals {
+	taxDue: string;
+	inputTax: string;
+}
+
 /** La proposition : signée par le sens (négative du convenu au reçu). */
 export interface VatTransitionProposal {
 	fingerprint: string;
 	pieces: VatTransitionPiece[];
 	ignored: VatTransitionIgnored[];
-	totals: { taxDue: string; inputTax: string };
+	/** Les totaux des écritures du 1er janvier. */
+	totals: VatTransitionTotals;
+	/** Ceux des régularisations ; absent sans régularisation. */
+	regularizationTotals?: VatTransitionTotals;
 }
 
 /** Une écriture d'une transition passée. */
 export interface VatTransitionPostedEntry {
 	journalEntryId: number;
 	entryNumber: number;
+	/** Le 1er janvier, ou la date du geste régularisé. */
+	entryDate: string;
 	pieceKind: VatTransitionPieceKind | string;
 	pieceId: number;
 	/** Story 87-3b (revue P1, M-1) — le numéro de la pièce ; absent si elle n'en a pas. */
@@ -109,4 +135,8 @@ export interface VatModeTransition {
 	posted: VatTransitionPosted | null;
 	proposal: VatTransitionProposal | null;
 	blockers: (VatTransitionBlocker | string)[];
+	/** L'année à traiter d'abord (`earlier_transition_pending`, `later_transition_posted`). */
+	blockingYear: number | null;
+	/** Les périodes déposées de `regularization_period_filed`. */
+	filedPeriods: { from: string; to: string }[];
 }

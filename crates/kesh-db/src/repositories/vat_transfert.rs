@@ -113,7 +113,8 @@ pub(crate) async fn restes_des_sources_de_transition(
     company_id: i64,
     piece: PieceRef,
 ) -> Result<RestesDifferes, DbError> {
-    restes_des_ecritures(conn, company_id, piece, BTreeSet::new(), Vec::new()).await
+    let rien = BTreeSet::new();
+    restes_des_ecritures(conn, company_id, piece, BTreeSet::new(), Vec::new(), &rien).await
 }
 
 /// Une ligne différée lue : `(compte, débit, crédit, code, rôle, base déclarée,
@@ -198,6 +199,18 @@ pub async fn restes_de_la_piece_in_tx(
     company_id: i64,
     piece: PieceRef,
 ) -> Result<RestesDifferes, DbError> {
+    restes_de_la_piece_sans_in_tx(conn, company_id, piece, &BTreeSet::new()).await
+}
+
+/// [`restes_de_la_piece_in_tx`] **sans** les écritures `exclues` : le reste de la
+/// pièce tel qu'il était avant elles (la transition, qui lit la pièce à la fin de
+/// sa première période, puis après chaque règlement).
+pub(crate) async fn restes_de_la_piece_sans_in_tx(
+    conn: &mut MySqlConnection,
+    company_id: i64,
+    piece: PieceRef,
+    exclues: &BTreeSet<i64>,
+) -> Result<RestesDifferes, DbError> {
     let (ecritures, groupes) = match piece {
         PieceRef::Invoice(id) => ecritures_de_la_facture(conn, company_id, id).await?,
         PieceRef::SupplierInvoice(id) => {
@@ -215,7 +228,7 @@ pub async fn restes_de_la_piece_in_tx(
             (ecritures, Vec::new())
         }
     };
-    restes_des_ecritures(conn, company_id, piece, ecritures, groupes).await
+    restes_des_ecritures(conn, company_id, piece, ecritures, groupes, exclues).await
 }
 
 /// Les écritures d'une facture client que lit [`restes_de_la_piece_in_tx`] — sa
@@ -273,15 +286,19 @@ async fn ecritures_de_la_facture(
 
 /// La lecture et la somme des lignes différées des `ecritures` de la pièce (et
 /// de ses sources de transition), puis le refus `grouped_settlement` d'une
-/// pièce différée qui porte un règlement groupé (`groupes`, facture client).
+/// pièce différée qui porte un règlement groupé (`groupes`, facture client) ;
+/// `exclues` : les écritures à ne pas compter.
 async fn restes_des_ecritures(
     conn: &mut MySqlConnection,
     company_id: i64,
     piece: PieceRef,
     mut ecritures: BTreeSet<i64>,
-    groupes: Vec<i64>,
+    mut groupes: Vec<i64>,
+    exclues: &BTreeSet<i64>,
 ) -> Result<RestesDifferes, DbError> {
     ecritures.extend(sources_de_transition(conn, company_id, piece).await?);
+    ecritures.retain(|e| !exclues.contains(e));
+    groupes.retain(|e| !exclues.contains(e));
     if ecritures.is_empty() {
         return Ok(RestesDifferes::default());
     }

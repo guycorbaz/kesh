@@ -1350,6 +1350,17 @@ pub enum AppError {
         entries: serde_json::Value,
     },
 
+    /// Les transitions se confirment dans l'ordre des années : `409
+    /// VAT_TRANSITION_OUT_OF_ORDER`, `details { year, blockingYear, reason }`
+    /// (`earlier_transition_pending` : confirmer d'abord celle de `blockingYear` ;
+    /// `later_transition_posted` : contre-passer d'abord la sienne).
+    #[error("Transition de mode de TVA hors ordre : {year}, {blocking_year}")]
+    VatTransitionOutOfOrder {
+        year: i32,
+        blocking_year: i32,
+        reason: &'static str,
+    },
+
     /// Story 87-3a (AC-7, C-3a-7) — la proposition a changé depuis sa lecture
     /// (empreinte différente) : `409 VAT_TRANSITION_PROPOSAL_CHANGED`, `details {
     /// year }`.
@@ -6436,6 +6447,42 @@ impl IntoResponse for AppError {
                 ),
                 serde_json::json!({ "year": year, "entries": entries }),
             ),
+            AppError::VatTransitionOutOfOrder {
+                year,
+                blocking_year,
+                reason,
+            } => {
+                let mut args = FluentArgs::new();
+                args.set("year", year.to_string());
+                args.set("blockingYear", blocking_year.to_string());
+                let message = if reason == crate::services::transition_tva::BLOCKER_ANTERIEURE {
+                    t_args(
+                        "vat-transitions-earlier-pending",
+                        &format!(
+                            "Les corrections du changement de mode de {blocking_year} ne sont pas passées : confirmez-les d’abord, celles de {year} en dépendent."
+                        ),
+                        &args,
+                    )
+                } else {
+                    t_args(
+                        "vat-transitions-later-posted",
+                        &format!(
+                            "Les corrections du changement de mode de {blocking_year} sont déjà passées, et elles dépendent de celles de {year} : contre-passez d’abord leurs écritures, confirmez {year}, puis confirmez de nouveau {blocking_year}."
+                        ),
+                        &args,
+                    )
+                };
+                coded_response(
+                    StatusCode::CONFLICT,
+                    "VAT_TRANSITION_OUT_OF_ORDER",
+                    message,
+                    serde_json::json!({
+                        "year": year,
+                        "blockingYear": blocking_year,
+                        "reason": reason,
+                    }),
+                )
+            }
             AppError::VatTransitionProposalChanged { year } => coded_response(
                 StatusCode::CONFLICT,
                 "VAT_TRANSITION_PROPOSAL_CHANGED",

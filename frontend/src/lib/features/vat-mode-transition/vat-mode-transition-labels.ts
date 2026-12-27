@@ -7,6 +7,7 @@
  */
 import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 import { formatSwissDate } from '$lib/shared/utils/swiss-date';
+import type { VatModeTransition } from './vat-mode-transition.types';
 
 /** Le texte générique d'une valeur inconnue, code en détail. */
 export function inconnu(code: string): string {
@@ -101,6 +102,11 @@ export function ignoredReasonLabel(reason: string): string {
 	switch (reason) {
 		case 'not_coded':
 			return i18nMsg('vat-mode-transition-ignored-not-coded', 'non codée : recodez-la d’abord');
+		case 'not_coded_received':
+			return i18nMsg(
+				'vat-mode-transition-ignored-not-coded-received',
+				'sans code TVA, dans une année en contre-prestations reçues : ni cette transition ni le recodage ne la corrigent. À corriger par une écriture (manuel d’administration, « Les factures déjà écrites sans code TVA »)',
+			);
 		case 'already_deferred':
 			return i18nMsg('vat-mode-transition-ignored-already-deferred', 'porte déjà de la TVA différée');
 		case 'inconsistent_remaining':
@@ -129,9 +135,11 @@ export function lineRoleLabel(role: string): string {
 	}
 }
 
-/** La phrase d'un blocage (AC-4), pour l'année `year` et la date de l'écriture. */
-export function blockerLabel(blocker: string, year: number, entryDate: string): string {
+/** La phrase d'un blocage (AC-4), lue dans la vue qui le porte. */
+export function blockerLabel(blocker: string, vue: VatModeTransition): string {
+	const { year, entryDate } = vue;
 	const y = String(year);
+	const annees = { year: y, blockingYear: String(vue.blockingYear ?? '') };
 	switch (blocker) {
 		case 'year_not_started':
 			return i18nMsg(
@@ -170,6 +178,24 @@ export function blockerLabel(blocker: string, year: number, entryDate: string): 
 				'vat-mode-transition-blocker-period-filed',
 				'La période qui contient le 1er janvier { $year } est déposée : rouvrez-la d’abord.',
 				{ year: y },
+			);
+		case 'regularization_period_filed':
+			return i18nMsg(
+				'vat-mode-transition-blocker-regularization-period-filed',
+				'Un règlement à régulariser tombe dans une période déposée ({ $periods }) : un administrateur la rouvre d’abord.',
+				{ periods: vue.filedPeriods.map((p) => `${formatSwissDate(p.from)} – ${formatSwissDate(p.to)}`).join(', ') },
+			);
+		case 'earlier_transition_pending':
+			return i18nMsg(
+				'vat-mode-transition-blocker-earlier-pending',
+				'La transition de { $blockingYear } n’est pas passée : confirmez-la d’abord, celle de { $year } en dépend.',
+				annees,
+			);
+		case 'later_transition_posted':
+			return i18nMsg(
+				'vat-mode-transition-blocker-later-posted',
+				'La transition de { $blockingYear } est déjà passée, et elle dépend de celle de { $year } : contre-passez d’abord ses écritures, passez celle de { $year }, puis confirmez de nouveau celle de { $blockingYear }.',
+				annees,
 			);
 		case 'not_registered_at_date':
 			return i18nMsg(

@@ -2218,6 +2218,8 @@ const MOTIFS_DYNAMIQUES: Record<string, readonly string[]> = {
 		'deferred-restored-after-transition',
 		// Story 87-6c (AC-11) : le côté de cet avertissement, pour une facture fournisseur.
 		'deferred-restored-side-purchase', 'deferred-restored-side-sale',
+		// La régularisation de transition contre-passée avec son règlement.
+		'transition-regularization-reversed',
 		// Story 87-8 : la facture validée hors inscription, ou dans une année non réglée.
 		'vat-status-not-registered', 'vat-status-year-not-set'
 	],

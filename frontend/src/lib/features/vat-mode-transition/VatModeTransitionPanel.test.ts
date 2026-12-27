@@ -153,6 +153,73 @@ describe('VatModeTransitionPanel — l’aperçu', () => {
 	});
 });
 
+describe('VatModeTransitionPanel — les régularisations', () => {
+	const regularisation = {
+		entryDate: '2027-05-10',
+		settlementJournalEntryId: 77,
+		settlementEntryNumber: 12,
+		lines: [ligne({ debit: '0.00', credit: '4.05' })],
+	};
+
+	it('sous la pièce : la date, l’écriture du règlement, ses lignes ; deux totaux séparés, et au dialogue', async () => {
+		await rendre(
+			vue({
+				proposal: proposal({
+					pieces: [piece({ regularizations: [regularisation] })],
+					regularizationTotals: { taxDue: '4.05', inputTax: '0.00' },
+				}),
+			}),
+		);
+		const rangee = screen.getByTestId('vat-mode-transition-regularization');
+		expect(rangee.textContent).toContain('Régularisation du règlement du 10.05.2027');
+		expect(rangee.querySelector('a')?.getAttribute('href')).toBe('/journal-entries/77');
+		expect(screen.getAllByTestId('vat-mode-transition-line')).toHaveLength(2);
+		expect(screen.getByTestId('vat-mode-transition-total-tax-due').textContent).toContain('-8.10');
+		expect(screen.getByTestId('vat-mode-transition-total-tax-due-regularizations').textContent).toContain('4.05');
+		await fireEvent.click(screen.getByTestId('vat-mode-transition-confirm'));
+		expect((await screen.findByTestId('vat-mode-transition-dialog-regularizations')).textContent).toContain('TVA due : 4.05');
+	});
+
+	it('aucune : ni second total, ni phrase au dialogue', async () => {
+		await rendre(vue());
+		expect(screen.queryByTestId('vat-mode-transition-regularization')).toBeNull();
+		expect(screen.queryByTestId('vat-mode-transition-total-tax-due-regularizations')).toBeNull();
+		await fireEvent.click(screen.getByTestId('vat-mode-transition-confirm'));
+		await screen.findByTestId('vat-mode-transition-dialog');
+		expect(screen.queryByTestId('vat-mode-transition-dialog-regularizations')).toBeNull();
+	});
+
+	it('passée : la date du règlement nommée, sur la seule régularisation', async () => {
+		const p = posted();
+		p.entries[1] = { ...p.entries[0], journalEntryId: 503, entryNumber: 3, entryDate: '2027-05-10' };
+		await rendre(vue({ posted: p, proposal: null }));
+		const [correction, regul] = screen.getAllByTestId('vat-mode-transition-entry');
+		expect(correction.textContent).not.toContain('Régularisation');
+		expect(regul.textContent).toContain('Régularisation du règlement du 10.05.2027');
+	});
+
+	it('les blocages d’ordre nomment les deux années ; celui de période, la période', async () => {
+		for (const [blocker, attendus] of [
+			['earlier_transition_pending', ['de 2026', 'de 2027', 'confirmez-la d’abord']],
+			['later_transition_posted', ['de 2026', 'de 2027', 'contre-passez d’abord']],
+		] as const) {
+			const r = await rendre(vue({ blockers: [blocker], blockingYear: 2026 }));
+			const t = screen.getByTestId(`vat-mode-transition-blocker-${blocker}`).textContent;
+			for (const a of attendus) expect(t).toContain(a);
+			r.unmount();
+		}
+		await rendre(vue({ blockers: ['regularization_period_filed'], filedPeriods: [{ from: '2027-04-01', to: '2027-06-30' }] }));
+		expect(screen.getByTestId('vat-mode-transition-blocker-regularization_period_filed').textContent).toContain('01.04.2027 – 30.06.2027');
+		expect(screen.getByTestId('vat-mode-transition-confirm').hasAttribute('disabled')).toBe(true);
+	});
+
+	it('sans code dans une année en reçu : renvoi au manuel, aucun lien de recodage', async () => {
+		await rendre(vue({ proposal: proposal({ ignored: [{ kind: 'invoice', id: 5, label: 'F-5', reason: 'not_coded_received' }] }) }));
+		expect(screen.getByTestId('vat-mode-transition-ignored-item').textContent).toContain('Les factures déjà écrites sans code TVA');
+		expect(screen.queryByTestId('vat-mode-transition-recoding-link')).toBeNull();
+	});
+});
+
 describe('VatModeTransitionPanel — les états', () => {
 	it('(c) `posted` → liste des écritures (deux liens), phrase d’annulation avec la limite A-7, aucun bouton (mutation 1)', async () => {
 		await rendre(vue({ posted: posted(), proposal: null }));
@@ -166,7 +233,7 @@ describe('VatModeTransitionPanel — les états', () => {
 		expect(texte(1)).toBe('Écriture n° 2 — Facture fournisseur sans numéro');
 		expect(texte(1)).not.toContain('21');
 		expect(entries[1].querySelector('a[href="/supplier-invoices/21"]')).toBeTruthy();
-		expect(screen.getByTestId('vat-mode-transition-cancel-help').textContent).toContain('la contre-passation prend leur date, le 1er janvier');
+		expect(screen.getByTestId('vat-mode-transition-cancel-help').textContent).toContain('contre-passées avec elle, chacune à sa date');
 		expect(screen.getByTestId('vat-mode-transition-posted').textContent).toContain('du convenu au reçu');
 		expect(screen.queryByTestId('vat-mode-transition-confirm')).toBeNull();
 	});

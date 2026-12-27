@@ -19,7 +19,7 @@ export function ligne(over: Partial<VatTransitionLine> = {}): VatTransitionLine 
 }
 
 export function piece(over: Partial<VatTransitionPiece> = {}): VatTransitionPiece {
-	return { kind: 'invoice', id: 11, label: 'F-2026-001', due: '108.10', lines: [ligne()], ...over };
+	return { kind: 'invoice', id: 11, label: 'F-2026-001', due: '108.10', lines: [ligne()], regularizations: [], ...over };
 }
 
 export function proposal(over: Partial<VatTransitionProposal> = {}): VatTransitionProposal {
@@ -37,8 +37,8 @@ export function posted(over: Partial<VatTransitionPosted> = {}): VatTransitionPo
 		postedAt: '2027-01-05T09:30:00',
 		postedBy: 'admin',
 		entries: [
-			{ journalEntryId: 501, entryNumber: 1, pieceKind: 'invoice', pieceId: 11, pieceLabel: 'F-2026-014' },
-			{ journalEntryId: 502, entryNumber: 2, pieceKind: 'supplierInvoice', pieceId: 21 },
+			{ journalEntryId: 501, entryNumber: 1, entryDate: '2027-01-01', pieceKind: 'invoice', pieceId: 11, pieceLabel: 'F-2026-014' },
+			{ journalEntryId: 502, entryNumber: 2, entryDate: '2027-01-01', pieceKind: 'supplierInvoice', pieceId: 21 },
 		],
 		...over,
 	};
@@ -53,6 +53,8 @@ export function vue(over: Partial<VatModeTransition> = {}): VatModeTransition {
 		posted: null,
 		proposal: proposal(),
 		blockers: [],
+		blockingYear: null,
+		filedPeriods: [],
 		...over,
 	};
 }

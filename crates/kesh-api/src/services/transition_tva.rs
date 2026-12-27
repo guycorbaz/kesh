@@ -7,18 +7,19 @@
 //! Le calcul est celui de `kesh_core::accounting::vat_mode_transition` ; les
 //! lectures sont celles de `kesh_db::repositories::vat_mode_transitions`.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{NaiveDate, NaiveDateTime};
 use kesh_core::accounting::vat_mode_transition::COMPTE_NON_RESOLU;
 use kesh_core::accounting::vat_mode_transition::{
-    ComptesCibles, NonApplicable, PieceIgnoree, Proposition, SensTransition, comptes_requis,
-    forme_canonique, proposer,
+    ComptesCibles, LotDeParts, NonApplicable, PieceIgnoree, Proposition, SensTransition,
+    comptes_requis, forme_canonique, proposer, sens_de_la_transition,
 };
-use kesh_core::accounting::vat_settings::StatutTva;
+use kesh_core::accounting::vat_settings::{ReglageAnnee, StatutTva};
 use kesh_core::accounting::vat_transfert::Cote;
 use kesh_db::repositories::vat_mode_transitions::{
-    self as depot, TransitionPassee, lignes_de_la_correction, piece_transition,
+    self as depot, TransitionPassee, lignes_de_la_correction, lignes_de_la_regularisation,
+    piece_transition,
 };
 use kesh_db::repositories::vat_settings;
 use kesh_db::snapshot::ReadSnapshot;
@@ -30,7 +31,7 @@ use crate::errors::AppError;
 use crate::exports::metadata::sha256_hex;
 use crate::services::acces::{ContexteAcces, Exigence};
 use crate::services::poignees::Lecture;
-use kesh_db::entities::Role;
+use kesh_db::entities::{NewJournalEntryLine, Role};
 
 /// Lire la transition : tout rôle, clés d'API comprises ; jamais servi au MCP
 /// (AC-18).
@@ -52,6 +53,12 @@ pub const BLOCKER_PAS_ENCORE: &str = "year_not_started";
 pub const BLOCKER_EXERCICE: &str = "fiscal_year_unavailable";
 /// La période du 1.1.N est déposée.
 pub const BLOCKER_PERIODE_DEPOSEE: &str = "period_filed";
+/// La période d'une régularisation est déposée.
+pub const BLOCKER_REGULARISATION_DEPOSEE: &str = "regularization_period_filed";
+/// La transition d'une année antérieure reste à confirmer.
+pub const BLOCKER_ANTERIEURE: &str = "earlier_transition_pending";
+/// La transition d'une année postérieure est déjà passée.
+pub const BLOCKER_POSTERIEURE: &str = "later_transition_posted";
 /// Aucune inscription au 1.1.N.
 pub const BLOCKER_NON_INSCRITE: &str = "not_registered_at_date";
 
@@ -70,6 +77,12 @@ pub struct Calcul {
     pub fingerprint: Option<String>,
     pub non_inscrite: bool,
     pub pas_encore: bool,
+    /// L'année à traiter d'abord, et pourquoi ([`BLOCKER_ANTERIEURE`],
+    /// [`BLOCKER_POSTERIEURE`]) : les transitions se confirment dans l'ordre des
+    /// années, chacune lit ce que la précédente a écrit.
+    pub hors_ordre: Option<(&'static str, i32)>,
+    /// Les périodes déposées où une régularisation serait datée.
+    pub periodes_deposees: Vec<(NaiveDate, NaiveDate)>,
 }
 
 /// Le 1er janvier de `n`.
@@ -108,11 +121,7 @@ pub async fn calculer(
             .and_then(|a| a.reglage())
     };
     let (r_n, r_p) = (reglage(year), reglage(year - 1));
-    let sens = kesh_core::accounting::vat_mode_transition::sens_de_la_transition(
-        year,
-        r_p.as_ref(),
-        r_n.as_ref(),
-    );
+    let sens = sens_de_la_transition(year, r_p.as_ref(), r_n.as_ref());
     let posted = depot::transition_active_in(conn, company_id, year).await?;
     let non_inscrite = matches!(
         vat_settings::status_at_on(conn, company_id, entry_date).await?,
@@ -130,6 +139,8 @@ pub async fn calculer(
         fingerprint: None,
         non_inscrite,
         pas_encore,
+        hors_ordre: None,
+        periodes_deposees: Vec::new(),
     };
     let Ok(sens) = calcul.sens else {
         return Ok(calcul);
@@ -137,24 +148,45 @@ pub async fn calculer(
     if calcul.posted.is_some() {
         return Ok(calcul);
     }
-    let pieces = depot::pieces_ouvertes_in(conn, company_id, year - 1, false).await?;
-    // Les montants ne dépendent d'aucun compte cible (C-3a-16) : une première
-    // proposition dit lesquels sont exigés, la seconde les porte.
-    let requis = comptes_requis(sens, &proposer(sens, &pieces, ComptesCibles::default()));
-    let (comptes, blockers_comptes) =
-        depot::comptes_cibles_conseil(conn, company_id, requis).await?;
-    let proposition = proposer(sens, &pieces, comptes);
+    let Some(r_n) = r_n else {
+        return Ok(calcul);
+    };
+    let (proposition, comptes, blockers_comptes) =
+        proposition_in(conn, company_id, sens, &r_n).await?;
+    let mut toutes: Vec<i32> = annees.iter().map(|a| i32::from(a.year)).collect();
+    toutes.sort_unstable();
+    calcul.hors_ordre =
+        annee_a_traiter_d_abord(conn, company_id, year, &toutes, &reglage, &proposition).await?;
     let mut blockers = Vec::new();
     if pas_encore {
         blockers.push(BLOCKER_PAS_ENCORE);
+    }
+    if let Some((raison, _)) = calcul.hors_ordre {
+        blockers.push(raison);
     }
     blockers.extend(blockers_comptes);
     if !proposition.est_vide() {
         if !depot::exercice_ouvert_conseil(conn, company_id, entry_date).await? {
             blockers.push(BLOCKER_EXERCICE);
         }
-        if depot::periode_deposee_conseil(conn, company_id, year).await? {
-            blockers.push(BLOCKER_PERIODE_DEPOSEE);
+        let dates: BTreeSet<NaiveDate> = std::iter::once(entry_date)
+            .chain(
+                proposition
+                    .pieces
+                    .iter()
+                    .flat_map(|p| p.regularisations.iter().map(|r| r.date)),
+            )
+            .collect();
+        let deposees = depot::periodes_deposees_conseil(conn, company_id, &dates).await?;
+        for (du, au) in deposees {
+            if (du..=au).contains(&entry_date) {
+                blockers.push(BLOCKER_PERIODE_DEPOSEE);
+            } else {
+                calcul.periodes_deposees.push((du, au));
+            }
+        }
+        if !calcul.periodes_deposees.is_empty() {
+            blockers.push(BLOCKER_REGULARISATION_DEPOSEE);
         }
     }
     if non_inscrite {
@@ -165,6 +197,71 @@ pub async fn calculer(
     calcul.blockers = blockers;
     calcul.proposition = Some(proposition);
     Ok(calcul)
+}
+
+/// La proposition de l'année réglée par `r_n`, ses comptes cibles et leurs blockers.
+/// Les pièces se lisent à la fin de la première période de décompte de l'année
+/// (mois, trimestre, semestre ou année entière).
+async fn proposition_in(
+    conn: &mut MySqlConnection,
+    company_id: i64,
+    sens: SensTransition,
+    r_n: &ReglageAnnee,
+) -> Result<(Proposition, ComptesCibles, Vec<&'static str>), AppError> {
+    let premiere = kesh_core::accounting::vat_form::periode(r_n.year, r_n.periodicity, 1)
+        .ok_or_else(|| AppError::Internal(format!("année {} hors calendrier", r_n.year)))?;
+    let pieces = depot::pieces_ouvertes_in(conn, company_id, r_n.year - 1, premiere.au).await?;
+    // Les montants ne dépendent d'aucun compte cible (C-3a-16) : une première
+    // proposition dit lesquels sont exigés, la seconde les porte.
+    let requis = comptes_requis(sens, &proposer(sens, &pieces, ComptesCibles::default()));
+    let (comptes, blockers) = depot::comptes_cibles_conseil(conn, company_id, requis).await?;
+    Ok((proposer(sens, &pieces, comptes), comptes, blockers))
+}
+
+/// L'année dont la transition se traite avant celle de `year`, et pourquoi : la
+/// première année antérieure dont la transition a quelque chose à écrire et n'est
+/// pas passée ; sinon, si `proposition` n'est pas vide, la dernière année
+/// postérieure dont la transition est passée (elle a été calculée sans celle-ci).
+async fn annee_a_traiter_d_abord(
+    conn: &mut MySqlConnection,
+    company_id: i64,
+    year: i32,
+    annees: &[i32],
+    reglage: &(dyn Fn(i32) -> Option<ReglageAnnee> + Send + Sync),
+    proposition: &Proposition,
+) -> Result<Option<(&'static str, i32)>, AppError> {
+    for &y in annees.iter().filter(|y| **y < year) {
+        let (p, n) = (reglage(y - 1), reglage(y));
+        let (Ok(sens), Some(n)) = (sens_de_la_transition(y, p.as_ref(), n.as_ref()), n) else {
+            continue;
+        };
+        // Une année où la société n'est pas inscrite ne se confirme pas : elle ne
+        // retient pas les suivantes.
+        let statut = vat_settings::status_at_on(conn, company_id, premier_janvier(y)?).await?;
+        if matches!(statut, StatutTva::NonAssujetti { .. })
+            || depot::transition_active_in(conn, company_id, y)
+                .await?
+                .is_some()
+        {
+            continue;
+        }
+        let (anterieure, _, _) = proposition_in(conn, company_id, sens, &n).await?;
+        if !anterieure.est_vide() {
+            return Ok(Some((BLOCKER_ANTERIEURE, y)));
+        }
+    }
+    if proposition.est_vide() {
+        return Ok(None);
+    }
+    for &y in annees.iter().rev().take_while(|y| **y > year) {
+        if depot::transition_active_in(conn, company_id, y)
+            .await?
+            .is_some()
+        {
+            return Ok(Some((BLOCKER_POSTERIEURE, y)));
+        }
+    }
+    Ok(None)
 }
 
 // ---------------------------------------------------------------------------
@@ -200,7 +297,22 @@ pub struct PieceVue {
     pub kind: &'static str,
     pub id: i64,
     pub label: String,
+    /// Le reste dû à la fin de la première période de l'année.
     pub due: Decimal,
+    pub lines: Vec<LigneVue>,
+    /// Les régularisations des règlements, soldes et avoirs postérieurs.
+    pub regularizations: Vec<RegularisationVue>,
+}
+
+/// La régularisation d'un règlement, d'un solde ou d'un avoir postérieur à la
+/// première période de l'année, écrite à sa date.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RegularisationVue {
+    pub entry_date: NaiveDate,
+    /// L'écriture régularisée, et son numéro.
+    pub settlement_journal_entry_id: i64,
+    pub settlement_entry_number: Option<i64>,
     pub lines: Vec<LigneVue>,
 }
 
@@ -252,7 +364,11 @@ pub struct PropositionVue {
     pub fingerprint: String,
     pub pieces: Vec<PieceVue>,
     pub ignored: Vec<IgnoreeVue>,
+    /// Les totaux des écritures du 1er janvier.
     pub totals: TotauxVue,
+    /// Ceux des régularisations ; absent sans régularisation.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub regularization_totals: Option<TotauxVue>,
 }
 
 /// Une écriture d'une transition passée.
@@ -261,6 +377,7 @@ pub struct PropositionVue {
 pub struct EcriturePasseeVue {
     pub journal_entry_id: i64,
     pub entry_number: i64,
+    pub entry_date: NaiveDate,
     pub piece_kind: &'static str,
     pub piece_id: i64,
     /// Story 87-3b (revue P1, M-1) — le numéro de la pièce (facture client, ou
@@ -289,6 +406,18 @@ pub struct VueTransition {
     pub posted: Option<PasseeVue>,
     pub proposal: Option<PropositionVue>,
     pub blockers: Vec<&'static str>,
+    /// L'année à traiter d'abord (`earlier_transition_pending`,
+    /// `later_transition_posted`).
+    pub blocking_year: Option<i32>,
+    /// Les périodes déposées de `regularization_period_filed`.
+    pub filed_periods: Vec<PeriodeVue>,
+}
+
+/// Une période de décompte.
+#[derive(Debug, Clone, Serialize)]
+pub struct PeriodeVue {
+    pub from: NaiveDate,
+    pub to: NaiveDate,
 }
 
 /// Un montant signé à deux décimales (chaîne du contrat, `totals` et audit).
@@ -298,22 +427,66 @@ pub fn deux(x: Decimal) -> String {
     y.to_string()
 }
 
-/// Les totaux d'une proposition (AC-6) : par côté du lot, impôt de chaque part
-/// imposée, signé par le sens.
-pub fn totaux(sens: SensTransition, p: &Proposition) -> (Decimal, Decimal) {
+/// Les totaux des écritures du 1er janvier (AC-6) : par côté du lot, impôt de chaque
+/// part imposée, signé par le sens.
+pub fn totaux(sens: SensTransition, p: &Proposition) -> TotauxVue {
+    totaux_des_lots(sens, p.pieces.iter().flat_map(|c| &c.lots), Decimal::ONE)
+}
+
+/// Les totaux des régularisations, de signe contraire ; `None` s'il n'y en a pas.
+pub fn totaux_des_regularisations(sens: SensTransition, p: &Proposition) -> Option<TotauxVue> {
+    let regularisations = || p.pieces.iter().flat_map(|c| &c.regularisations);
+    regularisations().next()?;
+    Some(totaux_des_lots(
+        sens,
+        regularisations().flat_map(|r| &r.lots),
+        Decimal::NEGATIVE_ONE,
+    ))
+}
+
+fn totaux_des_lots<'a>(
+    sens: SensTransition,
+    lots: impl Iterator<Item = &'a LotDeParts>,
+    facteur: Decimal,
+) -> TotauxVue {
     let signe = match sens {
-        SensTransition::RecuVersConvenu => Decimal::ONE,
-        SensTransition::ConvenuVersRecu => -Decimal::ONE,
+        SensTransition::RecuVersConvenu => facteur,
+        SensTransition::ConvenuVersRecu => -facteur,
     };
     let (mut du, mut prealable) = (Decimal::ZERO, Decimal::ZERO);
-    for lot in p.pieces.iter().flat_map(|c| &c.lots) {
+    for lot in lots {
         let s: Decimal = lot.parts_imposees.iter().map(|x| x.impot).sum();
         match lot.cote {
             Cote::Vente => du += signe * s,
             Cote::Achat => prealable += signe * s,
         }
     }
-    (du, prealable)
+    TotauxVue {
+        tax_due: deux(du),
+        input_tax: deux(prealable),
+    }
+}
+
+/// Les lignes de l'aperçu, avec le numéro de leur compte.
+fn lignes_vues(lignes: Vec<NewJournalEntryLine>, numeros: &BTreeMap<i64, String>) -> Vec<LigneVue> {
+    lignes
+        .into_iter()
+        .map(|x| {
+            let resolu = (x.account_id != COMPTE_NON_RESOLU).then_some(x.account_id);
+            LigneVue {
+                account_id: resolu,
+                account_number: resolu.and_then(|id| numeros.get(&id).cloned()),
+                debit: x.debit,
+                credit: x.credit,
+                vat: x.vat.map(|v| VatDeLigne {
+                    code_id: v.code_id,
+                    role: v.role.as_str(),
+                    group: v.group,
+                    base_amount: v.base_amount,
+                }),
+            }
+        })
+        .collect()
 }
 
 /// La vue du calcul (AC-6), sur la connexion de l'appelant (numéros des comptes).
@@ -345,6 +518,7 @@ pub async fn vue(
                 EcriturePasseeVue {
                     journal_entry_id: e.journal_entry_id,
                     entry_number: e.entry_number,
+                    entry_date: e.entry_date,
                     piece_kind: pt.genre.as_str(),
                     piece_id: pt.id,
                     piece_label: libelles.get(&pt).cloned(),
@@ -358,8 +532,10 @@ pub async fn vue(
     };
     let proposal = match (&c.sens, &c.proposition, &c.fingerprint, &c.posted) {
         (Ok(sens), Some(p), Some(f), None) => {
+            // Une régularisation passe par les mêmes comptes que sa correction.
             let mut lignes = Vec::with_capacity(p.pieces.len());
             let mut comptes: BTreeSet<i64> = BTreeSet::new();
+            let mut gestes: Vec<i64> = Vec::new();
             for piece in &p.pieces {
                 let l = lignes_de_la_correction(*sens, piece, &c.comptes)?;
                 comptes.extend(
@@ -367,48 +543,38 @@ pub async fn vue(
                         .map(|x| x.account_id)
                         .filter(|id| *id != COMPTE_NON_RESOLU),
                 );
+                gestes.extend(piece.regularisations.iter().map(|r| r.ecriture));
                 lignes.push(l);
             }
             let numeros = depot::numeros_des_comptes(conn, company_id, &comptes).await?;
-            let pieces = p
-                .pieces
-                .iter()
-                .zip(lignes)
-                .map(|(piece, l)| PieceVue {
+            let ecritures = depot::numeros_des_ecritures_in(conn, company_id, &gestes).await?;
+            let mut pieces = Vec::with_capacity(p.pieces.len());
+            for (piece, l) in p.pieces.iter().zip(lignes) {
+                let mut regularizations = Vec::with_capacity(piece.regularisations.len());
+                for r in &piece.regularisations {
+                    let l = lignes_de_la_regularisation(*sens, r, &c.comptes)?;
+                    regularizations.push(RegularisationVue {
+                        entry_date: r.date,
+                        settlement_journal_entry_id: r.ecriture,
+                        settlement_entry_number: ecritures.get(&r.ecriture).map(|(n, _)| *n),
+                        lines: lignes_vues(l, &numeros),
+                    });
+                }
+                pieces.push(PieceVue {
                     kind: piece.piece.genre.as_str(),
                     id: piece.piece.id,
                     label: piece.label.clone(),
                     due: piece.du,
-                    lines: l
-                        .into_iter()
-                        .map(|x| {
-                            let resolu =
-                                (x.account_id != COMPTE_NON_RESOLU).then_some(x.account_id);
-                            LigneVue {
-                                account_id: resolu,
-                                account_number: resolu.and_then(|id| numeros.get(&id).cloned()),
-                                debit: x.debit,
-                                credit: x.credit,
-                                vat: x.vat.map(|v| VatDeLigne {
-                                    code_id: v.code_id,
-                                    role: v.role.as_str(),
-                                    group: v.group,
-                                    base_amount: v.base_amount,
-                                }),
-                            }
-                        })
-                        .collect(),
-                })
-                .collect();
-            let (du, prealable) = totaux(*sens, p);
+                    lines: lignes_vues(l, &numeros),
+                    regularizations,
+                });
+            }
             Some(PropositionVue {
                 fingerprint: f.clone(),
                 pieces,
                 ignored: p.ignorees.iter().map(IgnoreeVue::de).collect(),
-                totals: TotauxVue {
-                    tax_due: deux(du),
-                    input_tax: deux(prealable),
-                },
+                totals: totaux(*sens, p),
+                regularization_totals: totaux_des_regularisations(*sens, p),
             })
         }
         _ => None,
@@ -419,6 +585,12 @@ pub async fn vue(
         reason,
         entry_date: c.entry_date,
         posted,
+        blocking_year: c.hors_ordre.map(|(_, y)| y),
+        filed_periods: c
+            .periodes_deposees
+            .iter()
+            .map(|(du, au)| PeriodeVue { from: *du, to: *au })
+            .collect(),
         blockers: if proposal.is_some() {
             c.blockers.clone()
         } else {

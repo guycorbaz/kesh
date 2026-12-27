@@ -488,6 +488,8 @@ describe('VatSettingsScreen — la transition du mode de décompte (Story 87-3b)
 		posted: null,
 		proposal: { fingerprint: 'f', pieces: [], ignored: [], totals: { taxDue: '0.00', inputTax: '0.00' } },
 		blockers: [],
+		blockingYear: null,
+		filedPeriods: [],
 	};
 
 	beforeEach(() => {

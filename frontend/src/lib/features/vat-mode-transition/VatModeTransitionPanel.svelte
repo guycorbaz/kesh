@@ -49,7 +49,7 @@
 		pieceKindLabel,
 		reasonLabel,
 	} from './vat-mode-transition-labels';
-	import type { VatModeTransition } from './vat-mode-transition.types';
+	import type { VatModeTransition, VatTransitionLine, VatTransitionTotals } from './vat-mode-transition.types';
 
 	interface Props {
 		year: number;
@@ -166,6 +166,12 @@
 			: i18nMsg('vat-mode-transition-confirm-ignored-other', '{ $count } pièces non corrigées.', { count: n });
 	}
 
+	function regularisationPhrase(date: string): string {
+		return i18nMsg('vat-mode-transition-regularization', 'Régularisation du règlement du { $date }', {
+			date: formatSwissDate(date),
+		});
+	}
+
 	function adresseDuDecompte(): string {
 		return `/vat?${buildVatFormSearch({ year, period: 1, box: null, rate: null })}`;
 	}
@@ -233,6 +239,45 @@
 		}
 	}
 </script>
+
+{#snippet lignes(liste: VatTransitionLine[], date: string)}
+	{#each liste as l, i (i)}
+		<Table.Row data-testid="vat-mode-transition-line">
+			<Table.Cell colspan={3}></Table.Cell>
+			<Table.Cell data-testid="vat-mode-transition-line-account">
+				{#if l.accountId !== null && l.accountNumber !== null}
+					<AccountLink accountId={l.accountId} number={l.accountNumber} at={{ date }} />
+				{:else}
+					<span class="text-warning" data-testid="vat-mode-transition-line-unresolved"
+						>{i18nMsg('vat-mode-transition-account-unresolved', 'compte à désigner')}</span
+					>
+				{/if}
+			</Table.Cell>
+			<Table.Cell class="text-right"><Amount value={montant(l.debit)} /></Table.Cell>
+			<Table.Cell class="text-right"><Amount value={montant(l.credit)} /></Table.Cell>
+			<Table.Cell>{l.vat ? lineRoleLabel(l.vat.role) : ''}</Table.Cell>
+			<Table.Cell class="text-right">
+				{#if l.vat?.baseAmount}<Amount value={montant(l.vat.baseAmount)} />{/if}
+			</Table.Cell>
+			<Table.Cell data-testid="vat-mode-transition-line-code">{l.vat ? codeDe(l.vat.codeId) : ''}</Table.Cell>
+		</Table.Row>
+	{/each}
+{/snippet}
+
+{#snippet pied(totaux: VatTransitionTotals, suffixe: string)}
+	<Table.Row>
+		<Table.Cell colspan={4} class="font-semibold">{i18nMsg('vat-mode-transition-total-tax-due', 'TVA due')}</Table.Cell>
+		<Table.Cell colspan={5} class="text-right" data-testid="vat-mode-transition-total-tax-due{suffixe}"
+			><Amount value={montant(totaux.taxDue)} strong /></Table.Cell
+		>
+	</Table.Row>
+	<Table.Row>
+		<Table.Cell colspan={4} class="font-semibold">{i18nMsg('vat-mode-transition-total-input-tax', 'Impôt préalable')}</Table.Cell>
+		<Table.Cell colspan={5} class="text-right" data-testid="vat-mode-transition-total-input-tax{suffixe}"
+			><Amount value={montant(totaux.inputTax)} strong /></Table.Cell
+		>
+	</Table.Row>
+{/snippet}
 
 <section
 	id="vat-mode-transition"
@@ -325,14 +370,14 @@
 					<li data-testid="vat-mode-transition-entry">
 						<EntryLink entryId={e.journalEntryId} label={i18nMsg('vat-mode-transition-entry-number', 'Écriture n° { $number }', { number: e.entryNumber })} testId="vat-mode-transition-entry-{e.journalEntryId}" />
 						{' — '}
-						{pieceKindLabel(e.pieceKind)}{' '}{#if href}<a class={LINK_CLASS} {href} data-testid="vat-mode-transition-entry-piece">{e.pieceLabel ?? i18nMsg('vat-mode-transition-piece-unnumbered', 'sans numéro')}</a>{:else}{e.pieceLabel ?? ''}{/if}
+						{pieceKindLabel(e.pieceKind)}{' '}{#if href}<a class={LINK_CLASS} {href} data-testid="vat-mode-transition-entry-piece">{e.pieceLabel ?? i18nMsg('vat-mode-transition-piece-unnumbered', 'sans numéro')}</a>{:else}{e.pieceLabel ?? ''}{/if}{#if e.entryDate !== vue.entryDate}{' — '}{regularisationPhrase(e.entryDate)}{/if}
 					</li>
 				{/each}
 			</ul>
 			<p class="text-sm" data-testid="vat-mode-transition-cancel-help">
 				{i18nMsg(
 					'vat-mode-transition-cancel-help',
-					'Pour l’annuler, contre-passez chacune de ces écritures : la contre-passation prend leur date, le 1er janvier. Si une facture a été réglée ou reprise depuis, Kesh vous avertit. Contre-passée en entier, la transition se propose de nouveau ; une facture réglée en entier n’entre pas dans la nouvelle transition.',
+					'Pour l’annuler, contre-passez une écriture de chaque pièce : ses autres écritures de cette transition sont contre-passées avec elle, chacune à sa date. Si une facture a été réglée ou reprise depuis, Kesh vous avertit. Contre-passée en entier, la transition se propose de nouveau et tient compte des paiements enregistrés entre-temps.',
 				)}
 			</p>
 		</div>
@@ -348,7 +393,10 @@
 				<p class="mb-1 text-sm">{directionHelp(vue.direction ?? '')}</p>
 			{/if}
 			<p class="mb-3 text-sm">
-				{i18nMsg('vat-mode-transition-help-one-entry', 'Une écriture par pièce ; rien n’est passé sans votre confirmation.')}
+				{i18nMsg(
+					'vat-mode-transition-help-one-entry',
+					'Une écriture par pièce au 1er janvier, plus une par règlement postérieur à la première période de décompte ; rien n’est passé sans votre confirmation.',
+				)}
 			</p>
 
 			{#if proposition.pieces.length === 0}
@@ -382,42 +430,34 @@
 								<Table.Cell class="text-right"><Amount value={montant(p.due)} /></Table.Cell>
 								<Table.Cell colspan={6}></Table.Cell>
 							</Table.Row>
-							{#each p.lines as l, i (i)}
-								<Table.Row data-testid="vat-mode-transition-line">
+							{@render lignes(p.lines, vue.entryDate)}
+							{#each p.regularizations as g (g.settlementJournalEntryId)}
+								<Table.Row data-testid="vat-mode-transition-regularization">
 									<Table.Cell colspan={3}></Table.Cell>
-									<Table.Cell data-testid="vat-mode-transition-line-account">
-										{#if l.accountId !== null && l.accountNumber !== null}
-											<AccountLink accountId={l.accountId} number={l.accountNumber} at={{ date: vue.entryDate }} />
-										{:else}
-											<span class="text-warning" data-testid="vat-mode-transition-line-unresolved"
-												>{i18nMsg('vat-mode-transition-account-unresolved', 'compte à désigner')}</span
-											>
+									<Table.Cell colspan={6}>
+										{regularisationPhrase(g.entryDate)}
+										{#if g.settlementEntryNumber !== null}
+											{' — '}<EntryLink entryId={g.settlementJournalEntryId} label={i18nMsg('vat-mode-transition-entry-number', 'Écriture n° { $number }', { number: g.settlementEntryNumber })} testId="vat-mode-transition-regularization-{g.settlementJournalEntryId}" />
 										{/if}
 									</Table.Cell>
-									<Table.Cell class="text-right"><Amount value={montant(l.debit)} /></Table.Cell>
-									<Table.Cell class="text-right"><Amount value={montant(l.credit)} /></Table.Cell>
-									<Table.Cell>{l.vat ? lineRoleLabel(l.vat.role) : ''}</Table.Cell>
-									<Table.Cell class="text-right">
-										{#if l.vat?.baseAmount}<Amount value={montant(l.vat.baseAmount)} />{/if}
-									</Table.Cell>
-									<Table.Cell data-testid="vat-mode-transition-line-code">{l.vat ? codeDe(l.vat.codeId) : ''}</Table.Cell>
 								</Table.Row>
+								{@render lignes(g.lines, g.entryDate)}
 							{/each}
 						{/each}
 					</Table.Body>
 					<Table.Footer>
-						<Table.Row>
-							<Table.Cell colspan={4} class="font-semibold">{i18nMsg('vat-mode-transition-total-tax-due', 'TVA due')}</Table.Cell>
-							<Table.Cell colspan={5} class="text-right" data-testid="vat-mode-transition-total-tax-due"
-								><Amount value={montant(proposition.totals.taxDue)} strong /></Table.Cell
+						{#if proposition.regularizationTotals}
+							<Table.Row><Table.Cell colspan={9} class="text-sm">{i18nMsg('vat-mode-transition-totals-january', 'Au 1er janvier')}</Table.Cell></Table.Row>
+						{/if}
+						{@render pied(proposition.totals, '')}
+						{#if proposition.regularizationTotals}
+							<Table.Row
+								><Table.Cell colspan={9} class="text-sm"
+									>{i18nMsg('vat-mode-transition-totals-regularizations', 'Régularisations, à la date des règlements')}</Table.Cell
+								></Table.Row
 							>
-						</Table.Row>
-						<Table.Row>
-							<Table.Cell colspan={4} class="font-semibold">{i18nMsg('vat-mode-transition-total-input-tax', 'Impôt préalable')}</Table.Cell>
-							<Table.Cell colspan={5} class="text-right" data-testid="vat-mode-transition-total-input-tax"
-								><Amount value={montant(proposition.totals.inputTax)} strong /></Table.Cell
-							>
-						</Table.Row>
+							{@render pied(proposition.regularizationTotals, '-regularizations')}
+						{/if}
 					</Table.Footer>
 				</Table.Root>
 			{/if}
@@ -448,7 +488,7 @@
 				<div class="mt-3 flex flex-col gap-2" data-testid="vat-mode-transition-blockers">
 					{#each vue.blockers as b (b)}
 						<Notice tone="attention" data-testid="vat-mode-transition-blocker-{b}">
-							{blockerLabel(b, year, vue.entryDate)}
+							{blockerLabel(b, vue)}
 							{#if b === 'period_filed'}
 								{' '}<a class={LINK_CLASS} href={adresseDuDecompte()} data-testid="vat-mode-transition-blocker-link"
 									>{i18nMsg('vat-mode-transition-link-return', 'Décompte de la période')}</a
@@ -512,6 +552,14 @@
 							inputTax: montant(proposition.totals.inputTax),
 						})}
 					</p>
+					{#if proposition.regularizationTotals}
+						<p data-testid="vat-mode-transition-dialog-regularizations">
+							{i18nMsg('vat-mode-transition-dialog-regularizations', 'Régularisations des règlements postérieurs à la première période, chacune à sa date — TVA due : { $taxDue } ; impôt préalable : { $inputTax }.', {
+								taxDue: montant(proposition.regularizationTotals.taxDue),
+								inputTax: montant(proposition.regularizationTotals.inputTax),
+							})}
+						</p>
+					{/if}
 					<p>
 						{i18nMsg(
 							'vat-mode-transition-dialog-once',
