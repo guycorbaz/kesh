@@ -67,7 +67,7 @@ Chaque règle a été lue au code de cette base. « dépôt » : `crates/kesh-db
 | R035 | Paramètres, lien bancaire | api `routes/company_invoice_settings.rs:324` ; dépôt `bank_accounts.rs:624` |
 | R036 | Contrôle à l'usage | dépôt `company_invoice_settings.rs:1278-1328` ; appels : `invoices.rs:3126`, `supplier_invoices.rs:2781` |
 | R037 | Avoir | dépôt `credit_notes.rs:892-897` |
-| R038 | Règlement sur la créance débitée | dépôt `invoice_settlements_write.rs:602-612` (même règle pour la TVA) |
+| R038 | Règlement sur la créance débitée | dépôt `invoice_settlements_write.rs:190-197, 693` |
 | R039 | Lien inchangé accepté | dépôt `bank_accounts.rs:609-624` |
 | R040 | Règle non proposée | api `routes/reconciliation.rs:1591, 1620` |
 | R041 | Fiche d'article | api `routes/products.rs:434-440` |
