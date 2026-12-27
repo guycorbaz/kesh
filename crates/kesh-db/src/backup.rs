@@ -73,17 +73,22 @@ pub const TABLES_TO_TRUNCATE: &[&str] = &[
     "credit_notes", // Story 12.1 — enfant de invoices/journal_entries/contacts (RESTRICT) → avant eux.
     "payment_batches", // Story 12.3 — enfant de companies + bank_accounts (RESTRICT) → avant eux.
     "invoices",
-    // Story 80-1a (#223) — l'historique daté du loyer : enfant de `leases`
+    // Story 80-1a (#223) — l'historique daté des montants (Story 80-4b) : enfant de `leases`
     // (RESTRICT), sans enfant propre ; vidé avant sa fiche. Absence admise
     // (`ABSENCES_ADMISES_EPIC_37`) : une sauvegarde antérieure s'importe sans.
-    "lease_rents",
+    "lease_amounts",
     // Story 80-1a (#223) — la fiche de bail : enfant de companies, contacts,
-    // accounts et vat_codes (RESTRICT ; code TVA du loyer, Story 80-1c) → avant
-    // eux ; **après `invoices`**, que la 80-2a
-    // reliera à `leases` (`invoices.lease_id`). Vidée à la remise à zéro
+    // building_units (Story 80-4b), accounts et vat_codes (RESTRICT) → avant
+    // eux ; **après `invoices`**, que la 80-5a reliera à `leases`
+    // (`invoices.lease_id`). Vidée à la remise à zéro
     // (absente de `RESET_PRESERVED_TABLES`). Absence admise, comme
-    // `lease_rents`.
+    // `lease_amounts`.
     "leases",
+    // Story 80-4a (#223) — les objets, enfants de `buildings` (RESTRICT), puis
+    // les immeubles, enfants de companies (RESTRICT) ; **après `leases`**, qui
+    // cite un objet. Absences admises, comme les baux.
+    "building_units",
+    "buildings",
     "invoice_number_sequences",
     "credit_note_number_sequences", // Story 12.1 — enfant de companies + fiscal_years (RESTRICT).
     // Story 25-2-c (#381) — enfant de companies + fiscal_years (RESTRICT), sans
@@ -417,13 +422,23 @@ pub const ABSENCES_ADMISES_EPIC_37: &[AbsenceAdmise] = &[
         migration: 20261224000002,
     },
     AbsenceAdmise {
-        absence: Absence::Table("lease_rents"),
+        absence: Absence::Table("lease_amounts"),
+        migration: 20261224000002,
+    },
+    // Story 80-4a — la même migration, récrite avant publication, crée aussi les
+    // immeubles et leurs objets.
+    AbsenceAdmise {
+        absence: Absence::Table("buildings"),
+        migration: 20261224000002,
+    },
+    AbsenceAdmise {
+        absence: Absence::Table("building_units"),
         migration: 20261224000002,
     },
 ];
 
 /// Première migration de l'Epic 37 : toute entrée de
-/// [`ABSENCES_ADMISES_EPIC_37`] (Epic 37, puis baux de la Story 80-1a) est
+/// [`ABSENCES_ADMISES_EPIC_37`] (Epic 37, puis baux et immeubles de l'Epic 80) est
 /// ajoutée par une migration de version supérieure ou égale.
 pub const PREMIERE_MIGRATION_EPIC_37: i64 = 20261114000001;
 
@@ -1555,7 +1570,8 @@ mod tests {
 
     /// [`table_absente_admise`] ne vaut que pour une table de la liste :
     /// `exchange_rates` depuis la Story 37-2 (37-1 n'y inscrivait que des
-    /// colonnes), `leases` et `lease_rents` depuis la Story 80-1a.
+    /// colonnes), `leases` et `lease_amounts` depuis l'Epic 80, `buildings` et
+    /// `building_units` depuis la Story 80-4a.
     #[test]
     fn table_absente_admise_ne_vaut_que_pour_la_liste() {
         for t in TABLES_TO_TRUNCATE {
@@ -1566,7 +1582,9 @@ mod tests {
         }
         assert!(table_absente_admise("exchange_rates"));
         assert!(table_absente_admise("leases"));
-        assert!(table_absente_admise("lease_rents"));
+        assert!(table_absente_admise("lease_amounts"));
+        assert!(table_absente_admise("buildings"));
+        assert!(table_absente_admise("building_units"));
         assert!(!table_absente_admise("companies"));
         assert!(!table_absente_admise("table_inconnue"));
     }

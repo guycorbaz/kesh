@@ -299,13 +299,14 @@ On ne transforme donc pas l'ancien compte en groupe~: on le remplace, en trois t
 \emph{Facturation}, compte de produit d'un article du \emph{Catalogue} ou compte du loyer d'un
 \textbf{bail} (fiche active ou archivée), doit rester imputable~:
 il ne devient pas parent, même sans écriture (\texttt{ACCOUNT\_\allowbreak PARENT\_\allowbreak
-DESIGNATED}~; le message nomme le réglage, l'article ou le bail --- son objet et son locataire ---
+DESIGNATED}~; le message nomme le réglage, l'article ou le bail --- son immeuble, son objet et son locataire ---
 et renvoie lui aussi à cette section). Kesh cherche dans cet ordre~: réglages, articles, baux~;
 le premier trouvé est nommé.
 \textbf{On change d'abord la désignation, puis on restructure}~: désignez un autre compte dans le
 réglage, ou changez le compte de produit de l'article, ou le compte du loyer du bail --- si sa
 fiche est archivée, il faut la réactiver, changer son compte, puis l'archiver de nouveau, une
-fiche archivée ne se modifiant pas~; sinon, changez simplement son compte ---, puis suivez la
+fiche archivée ne se modifiant pas (si son objet est reloué, la réactivation est refusée et le
+compte reste retenu)~; sinon, changez simplement son compte ---, puis suivez la
 marche ci-dessus --- ou, si l'ancien compte ne porte aucune écriture, choisissez-le directement
 comme parent.
 

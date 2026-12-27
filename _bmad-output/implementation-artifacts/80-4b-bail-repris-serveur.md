@@ -1,6 +1,6 @@
 # Story 80-4b : fiche de bail reprise, serveur
 
-Status: ready-for-dev (validation terminée le 2026-12-26 ; après la 80-4a)
+Status: done
 
 *Rédigée le 2026-12-26 par `bmad-create-story`, sans interaction, sur `epic/80-baux-loyers` à `9ac3502c0`. Sources : le
 fichier d'epic (§ 80-4b), le modèle de données (`modele-baux-charges.md`, § 4.1, § 5.1, § 5.4), les fiches 80-1a et
@@ -236,16 +236,16 @@ de l'objet (AC-12).
 
 ## Tâches
 
-- [ ] **T0 — Départ** : relire la 80-4a livrée, le `grep` des sites ; base `kesh_80_4b` jetable ; SQL de retour joué,
+- [x] **T0 — Départ** : relire la 80-4a livrée, le `grep` des sites ; base `kesh_80_4b` jetable ; SQL de retour joué,
   schéma comparé.
-- [ ] **T1 — Tests rouges** ; commit.
-- [ ] **T2 — Migration et ses suites** (AC-1 à AC-3) ; commit.
-- [ ] **T3 — Règles pures** (AC-4 à AC-7) ; commit.
-- [ ] **T4 — Dépôt** (AC-8 à AC-13, AC-15) ; commit.
-- [ ] **T5 — Routes, refus, textes** (AC-14, AC-17) ; commit.
-- [ ] **T6 — Sauvegarde, import, export** (AC-16) ; commit.
-- [ ] **T7 — Guide de l'API** (AC-17) et suspension de l'E2E (AC-18) ; commit.
-- [ ] **T8 — Manuel** (`.tex` seulement ; marqueurs à la suite du plus grand, recompté). Le chapitre se nomme « Loyers et
+- [x] **T1 — Tests rouges** ; commit.
+- [x] **T2 — Migration et ses suites** (AC-1 à AC-3) ; commit.
+- [x] **T3 — Règles pures** (AC-4 à AC-7) ; commit.
+- [x] **T4 — Dépôt** (AC-8 à AC-13, AC-15) ; commit.
+- [x] **T5 — Routes, refus, textes** (AC-14, AC-17) ; commit.
+- [x] **T6 — Sauvegarde, import, export** (AC-16) ; commit.
+- [x] **T7 — Guide de l'API** (AC-17) et suspension de l'E2E (AC-18) ; commit.
+- [x] **T8 — Manuel** (`.tex` seulement ; marqueurs à la suite du plus grand, recompté). Le chapitre se nomme « Loyers et
   baux » dès le lot A de la 80-6 (même fichier, même étiquette) : ne pas rétablir l'ancien nom. La 80-4c-bis le réécrit
   autour des écrans ; ici, **aucune phrase fausse ne reste** et chaque règle neuve est écrite une fois.
 
@@ -281,7 +281,7 @@ de l'objet (AC-12).
   (paragraphe « Les fiches de bail » : « le
   locataire se change sur la fiche » est faux) ; `exports-de-souverainete.tex` (`lease_amounts.csv`) ; compte des
   tables de la 80-4a inchangé. La 80-5a complète la phrase sur le bail archivé (Q5).
-- [ ] **T9 — Mutations** M1 à M10 consignées ; commit.
+- [x] **T9 — Mutations** M1 à M10 consignées ; commit.
 - [ ] **T10 — Gates** : base remise à zéro, gate complet, contrôles du frontend, E2E complet au dernier commit de code
   (`leases.spec.ts` suspendu) ; Dev Agent Record ; push de la branche `story/…`.
 
@@ -297,6 +297,13 @@ de l'objet (AC-12).
   mois, chacun facturé pour le mois entier jusqu'au prorata (Epic 117) ; le manuel renvoie à R583.
 - **Angles morts assumés** : archiver un objet loué ne prévient pas ; aucun lien entre l'ancien bail et le neuf
   (Epic 117) ; un seul locataire par bail jusqu'à l'Epic 116.
+- **Angle mort assumé, `lease_amounts.charges_amount` sans plafond en base** (revue P1, L1) : `kesh-core` refuse tout
+  montant de charges tant que `flat` et `advance` ne sont pas offerts, la valeur est donc inatteignable. **L'Epic 117, qui
+  les ouvre, doit la borner dans `kesh-core`** comme le loyer (1 000 000 000, deux décimales) ; la migration ne se récrit pas.
+- **À l'intégration de la 0.31.0** (revue P1, L4) : `mise-a-jour-de-kesh.tex`, § « Passer à la 0.31.0 », dit encore « se
+  pose sur la 0.29.0 », « retour à la 0.29.0 » et « 113 au total ». La 0.30.0 (TVA) sort entre les deux : reprendre la
+  version de départ, celle du retour, le total des migrations, et le paragraphe jumeau de
+  `sauvegarde-et-restauration.tex`.
 - **Périmètre exclu** : le lot et la facture (80-5a) ; les écrans (80-4c, 80-4c-bis) ; `lease_parties` ; `previous_lease_id` ;
   forfait, acompte, prorata ; rubriques convenues.
 - **Recoupements** : `backup.rs`, `test-schema/`, `migrations.sha384` et les catalogues avec l'Epic 70 et les epics de la
@@ -333,13 +340,14 @@ Aucune question ouverte. **Tranchées par lui le 2026-12-26** : Q1 à Q5, et la 
 ## Notes de version
 
 - **Fiches de bail** : chaque bail désigne un objet d'un immeuble ; Kesh refuse deux baux du même objet aux mêmes dates.
-  Le loyer se facture par mois, trimestre, semestre ou année. Les charges sont comprises dans le loyer, ou facturées au
-  décompte, sans acompte.
+  Le loyer se facture par mois, trimestre, semestre ou année. Les charges sont comprises dans le loyer, ou
+  se paient à part, sur votre décompte, sans acompte (Kesh ne les facture pas encore).
 - **Guide de l'API** : la fiche de bail (`/api/v1/leases`) porte `unitId`, `billingMonths`, `billingAnchorMonth`,
   `standingOrder` et `amounts`.
 
 ## Change Log
 
+- 2026-12-27 : **story close.** Tête `e87685f51` (la 80-4b contient la 80-4a) : `gate-ci` 10146 passés, 0 échec, 43 ignorés ; Vitest vert ; E2E complet 887 passés, 44 sautés, sept échecs, tous de la KF-029, aucun autre.
 - 2026-12-26 — Fiche rédigée, sur `9ac3502c0`. Quatre modules, 18 critères, 11 tâches (T0 à T10), 9 mutations,
   4 questions. Validation à lancer.
 
@@ -386,14 +394,136 @@ Aucune question ouverte. **Tranchées par lui le 2026-12-26** : Q1 à Q5, et la 
 - 2026-12-26 — **Release visée : 0.31.0** (décision du Project Lead) ; la 0.30.0 devient une release de TVA seule. Portés aussi :
   `standingOrder` dans chaque élément de la liste (AC-14), demandé par la 80-4c-bis, avec son test ; « supprimer » pour
   `BUILDING_UNIT_IN_USE` (AC-17) ; nom du chapitre et ouverture par le menu (80-6). 18 critères, 11 tâches, 10 mutations,
-  aucune question ouverte.
+  aucune question ouverte. *Repris de `ea54be82c` (branche `story/80-4-fiches`) en cours de développement.*
+- 2026-12-26 — **Développement terminé** (T0 à T9 ; T10 et le rejeu de `sidebar-navigation.spec.ts` à l'orchestrateur).
+  Dix mutations sur dix rougissent ; un écart à l'AC-18 (test unitaire du frontend), détail au Dev Agent Record.
+- 2026-12-26 — **Fusion de la 80-4a corrigée** (`81b26b436`, revue de code terminée). Quatre conflits, les deux intentions
+  gardées. Le marqueur du manuel « archiver un élément déjà archivé », R2001 à la 80-4a, devient **R2018** (R2001 est
+  pris ici, R2017 par la 80-6a). `populate` d'`onboarding_audit_e2e.rs` pose un bail et son montant sur l'objet de la
+  80-4a : `leases` et `lease_amounts` quittent `EMPTY_BEFORE_RESET`.
+- 2026-12-26 — **Revue de code, passe 1** (complète, contexte frais, Opus 5.6, sur `49a39bd32` ; rapport hors dépôt,
+  `kesh-gate-logs/e80/`). CRITICAL 0, HIGH 0, MEDIUM 2, LOW 6 ; aucun réfuté. **Corrigés** : loyer d'**un mois**, dit au
+  guide, au manuel (R2019) et aux doc-comments (M1) ; refus du locataire et de l'objet changés, qui distinguent le bail
+  neuf de l'erreur de saisie, repli, quatre catalogues et R2013 (M2 ; une fiche de bail n'a pas de suppression,
+  « archiver » reste le bon geste) ; valeurs absentes d'un `PUT` (L2) ; « dès le » (L3) ; verrou de l'objet au `PUT` et à
+  la réactivation, test `put_et_reactivation_attendent_l_objet` (L5). L6 était résolu par la fusion de la 80-4a. L1 et L4
+  sont écrits aux Dev Notes. Retirer le verrou de l'objet du `PUT`, puis de la réactivation, fait rougir le test neuf.
+  *Contrôles après la remédiation* : fmt, clippy du workspace ; kesh-core, kesh-db et kesh-i18n entiers (3768 verts,
+  3 ignorés) ; kesh-api, `lib`, `leases_e2e`, `buildings_e2e` et `textes_coherents` (1218 verts, 6 ignorés) ; 11119 tests
+  unitaires du frontend ; manuel utilisateur compilé hors dépôt. Gate complet et E2E non lancés. Passe suivante à lancer.
+- 2026-12-26 — **Revue de code, passe 2** (complète, contexte frais, Sonnet 5.6, sur `6af4e33d9`, fusion `2915f478e`
+  comprise ; rapport hors dépôt, `kesh-gate-logs/e80/`). CRITICAL 0, HIGH 0, MEDIUM 0, LOW 3, tous de texte, corrigés et
+  contrôlés par `grep`, sans passe de plus : charges « au décompte » que Kesh ne facture pas (notes de version) ; remède
+  de R2014 pour un objet ou un immeuble archivé ; commentaire de `backup.rs`, où la 80-5a remplace la 80-2a (le rapport
+  annonçait une table de lien : réfuté, la fiche 80-5a garde `invoices.lease_id`). Fusion jugée saine. Droits par rôle,
+  axe non exercé par la passe, relus par l'orchestrateur dans `lib.rs` : écritures dans `comptable_routes`, lectures à
+  tout rôle authentifié. Tendance : passe 1, 0/0/2/6 ; passe 2, 0/0/0/3. **Revue terminée** ; gate complet et E2E complet
+  à lancer.
 
 ## Dev Agent Record
 
 ### Agent Model Used
 
+Claude Opus 5.6 (`claude-opus-5-6`), 2026-12-26, `bmad-dev-story`.
+
 ### Debug Log References
+
+**T0 — étape 0 (2026-12-26, branche à `61562cd68`, `origin/main` à `d739ad788`).**
+
+- La migration reste non publiée : `git tag --contains 41c49b803` et `git ls-tree origin/main
+  crates/kesh-db/migrations/20261224000002_leases.sql` rendent une sortie vide.
+- **La 80-4a livrée garde les noms attendus** : `buildings`, `building_units`, `uq_*`, les routes et les codes
+  `BUILDING_*`. `buildings::delete_unit` passe déjà par `retry_on_deadlock` à sa route.
+- **Lignes citées relues, aucune prémisse fausse** : 113 migrations ; `TABLES_EXPORTEES` à 43 et la sauvegarde à 57 ;
+  garde des décimales `(54, 33, 18, 3)` ; seize tests dans `leases.spec.ts`, aucun `test.describe` ; seul
+  `sidebar-navigation.spec.ts` ouvre aussi la liste des baux ; plus grand marqueur du manuel : R2000 ; le `grep` des
+  sites rend vingt-trois fichiers sous `crates` et `docs`, hors squash.
+
+**T2 — migration.** 113 migrations appliquées sur `kesh_80_4b`. SQL de retour de l'en-tête joué : schéma identique à celui
+d'une base arrêtée à la 112e (`mariadb-dump --no-data`) ; migration rejouée, schéma identique au premier. Le site P6 de
+`migrations_upgrade_path.rs` résout par version : inchangé.
+
+**T9 — mutations**, jouées sur l'arbre final, chacune restaurée et son fichier touché :
+
+| | Tests rouges |
+|---|---|
+| M1 | `chevauchement_refuse`, `chevauchement_d_un_seul_jour_refuse` |
+| M2 | `deux_baux_simultanes_du_meme_objet` |
+| M3 | `chevauchement_d_un_seul_jour_refuse`, `allonger_la_fin_en_chevauchement_refuse` |
+| M4 | `reactivation_en_chevauchement_refusee` |
+| M5 | `bail_archive_ne_bloque_pas` |
+| M6 | `forfait_et_acompte_refuses` |
+| M7 | `locataire_ne_se_change_pas` |
+| M8 | `objet_d_une_autre_societe_refuse` |
+| M9 | `prochain_loyer_trimestriel_saute_au_trimestre`, `prochain_loyer_d_une_entree_en_cours_de_periode`, `prochain_loyer_aucun_si_la_fin_le_precede_au_trimestre` |
+| M10 | `reactivation_refusee_si_l_objet_ou_l_immeuble_est_archive` |
+
+Verrou de l'objet retiré **seul** : la fiche annonçait une mutation survivante ; elle **rougit**
+(`deux_baux_simultanes_du_meme_objet`), parce que le test attend nommément la requête `FOR UPDATE` de l'objet. Ce n'est
+pas une preuve que le refus manquerait sans ce verrou.
+
+**Contrôles exécutés après la restauration.** `cargo fmt --check` ; clippy `-D warnings` sur tout le workspace ; binaires
+entiers de kesh-core, kesh-db et kesh-i18n : 3766 verts, 3 ignorés ; kesh-api, `lib` et onze binaires (`leases_e2e`,
+`buildings_e2e`, `textes_coherents`, les deux registres d'audit, export et import d'installation, `exports_global_e2e`,
+`onboarding_audit_e2e`, `services_motif`, `services_rollout`) : 1536 verts, 9 ignorés. Frontend : `check` sans erreur,
+`lint-i18n-ownership`, 11119 tests unitaires, `build`. Les deux manuels compilent sur une copie hors dépôt, sans renvoi
+indéfini. **Non exécutés** : gate complet, E2E complet et `sidebar-navigation.spec.ts` (T7, T10), laissés à
+l'orchestrateur.
 
 ### Completion Notes List
 
+- AC-1 à AC-18 réalisés ; T10 reste à l'orchestrateur, et le rejeu de `sidebar-navigation.spec.ts` du T7 avec lui.
+- **Écart à l'AC-18** : trois tests unitaires de `lease-helpers.test.ts` comparent le guide de l'API à la table des refus
+  de l'écran. Aucun fichier de production ne change ; le test porte une liste close des **six** codes neufs sans place à
+  l'écran, que la **80-4c-bis** doit vider.
+- **Au-delà des tests de la fiche** : deux tests d'interblocage rejoué (création, archivage), la suppression d'un objet
+  qui attend la création de son bail, la requête de liste illisible (`400` JSON).
+- **Manuel** : règles neuves R2001 à R2016, puis R2019 ; Q3 à R1946. PDF non régénérés.
+- **Recette visuelle** : aucun écran touché, aucune capture.
+- **Bases persistantes à recréer** : la migration change d'empreinte ; toute base qui porte l'ancienne (`kesh` de dev,
+  `kesh_80_4a`, installations de démonstration de la branche) refuse de démarrer. À partir d'ici, elle ne se récrit plus
+  sans accord du Project Lead.
+- La 80-4a corrigée (`81b26b436`) est fusionnée ici.
+
 ### File List
+
+- `_bmad-output/implementation-artifacts/80-4b-bail-repris-serveur.md`
+- `_bmad-output/implementation-artifacts/sprint-status.yaml`
+- `crates/kesh-api/src/errors.rs`
+- `crates/kesh-api/src/exports/csv_tables.rs`
+- `crates/kesh-api/src/exports/global.rs`
+- `crates/kesh-api/src/pre_upgrade_backup/tests.rs`
+- `crates/kesh-api/src/routes/leases.rs`
+- `crates/kesh-api/tests/admin_full_export_e2e.rs`
+- `crates/kesh-api/tests/admin_full_import_e2e.rs`
+- `crates/kesh-api/tests/audit_route_registry.rs`
+- `crates/kesh-api/tests/exports_global_e2e.rs`
+- `crates/kesh-api/tests/leases_e2e.rs`
+- `crates/kesh-api/tests/onboarding_audit_e2e.rs`
+- `crates/kesh-api/tests/textes_coherents.rs`
+- `crates/kesh-core/src/leases/mod.rs`
+- `crates/kesh-core/src/leases/tests.rs`
+- `crates/kesh-db/migrations.sha384`
+- `crates/kesh-db/migrations/20261224000002_leases.sql`
+- `crates/kesh-db/src/backup.rs`
+- `crates/kesh-db/src/entities/lease.rs`
+- `crates/kesh-db/src/errors.rs`
+- `crates/kesh-db/src/repositories/accounts.rs`
+- `crates/kesh-db/src/repositories/buildings.rs`
+- `crates/kesh-db/src/repositories/leases.rs`
+- `crates/kesh-db/test-schema/0001_schema_squash.sql`
+- `crates/kesh-db/tests/leases_repository.rs`
+- `crates/kesh-i18n/locales/de-CH/messages.ftl`
+- `crates/kesh-i18n/locales/en-CH/messages.ftl`
+- `crates/kesh-i18n/locales/fr-CH/messages.ftl`
+- `crates/kesh-i18n/locales/it-CH/messages.ftl`
+- `docs/api-external.md`
+- `docs/manual/fr/chapitres/administration/mise-a-jour-de-kesh.tex`
+- `docs/manual/fr/chapitres/administration/sauvegarde-et-restauration.tex`
+- `docs/manual/fr/chapitres/utilisateur/annexes.tex`
+- `docs/manual/fr/chapitres/utilisateur/exports-de-souverainete.tex`
+- `docs/manual/fr/chapitres/utilisateur/factures-recurrentes.tex`
+- `docs/manual/fr/chapitres/utilisateur/plan-comptable.tex`
+- `docs/migrations-idempotence-audit.md`
+- `frontend/src/lib/features/leases/lease-helpers.test.ts`
+- `frontend/tests/e2e/leases.spec.ts`

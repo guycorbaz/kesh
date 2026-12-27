@@ -13,6 +13,7 @@ pub mod bank_account;
 pub mod bank_import;
 pub mod bank_profile;
 pub mod bank_transaction;
+pub mod building;
 pub mod company;
 pub mod company_dunning_settings;
 pub mod company_invoice_settings;

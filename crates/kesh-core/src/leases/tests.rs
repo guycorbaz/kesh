@@ -8,18 +8,18 @@ fn d(y: i32, m: u32, j: u32) -> NaiveDate {
     NaiveDate::from_ymd_opt(y, m, j).unwrap()
 }
 
-fn rent(valid_from: NaiveDate, rent_amount: Decimal) -> RentEntry {
-    RentEntry {
+fn rent(valid_from: NaiveDate, rent_amount: Decimal) -> AmountEntry {
+    AmountEntry {
         valid_from,
         rent_amount,
+        charges_regime: ChargesRegime::Included,
+        charges_amount: None,
     }
 }
 
 /// Une fiche valide : entrée le 1er avril 2024, deux lignes d'historique.
 fn draft() -> LeaseDraft {
     LeaseDraft {
-        object_label: "Appartement 3 pièces".into(),
-        object_address: Some("Rue du Lac 4, 1000 Lausanne".into()),
         start_date: d(2024, 4, 1),
         fixed_term: false,
         end_date: None,
@@ -33,7 +33,9 @@ fn draft() -> LeaseDraft {
         deposit_bank: Some("Banque cantonale".into()),
         deposit_date: Some(d(2024, 3, 15)),
         remark: Some("Clés remises le 31 mars".into()),
-        rents: vec![
+        billing_months: 1,
+        billing_anchor_month: 1,
+        amounts: vec![
             rent(d(2024, 4, 1), dec!(1500.00)),
             rent(d(2025, 4, 1), dec!(1550.00)),
         ],
@@ -52,7 +54,6 @@ fn une_fiche_complete_est_acceptee() {
 #[test]
 fn une_fiche_minimale_est_acceptee() {
     let f = LeaseDraft {
-        object_address: None,
         due_terms: None,
         notice_months: None,
         termination_terms: None,
@@ -63,7 +64,7 @@ fn une_fiche_minimale_est_acceptee() {
         deposit_bank: None,
         deposit_date: None,
         remark: None,
-        rents: vec![rent(d(2024, 4, 1), dec!(1500))],
+        amounts: vec![rent(d(2024, 4, 1), dec!(1500))],
         ..draft()
     };
     assert_eq!(validate(&f), Ok(()));
@@ -72,49 +73,9 @@ fn une_fiche_minimale_est_acceptee() {
 // ---------------------------------------------------------------- champs
 
 #[test]
-fn libelle_vide_ou_blanc_refuse() {
-    for label in ["", "   ", "\t"] {
-        let f = LeaseDraft {
-            object_label: label.into(),
-            ..draft()
-        };
-        assert_eq!(
-            refus(&f),
-            LeaseRuleError::FieldInvalid {
-                field: "objectLabel"
-            },
-            "{label:?}"
-        );
-    }
-}
-
-#[test]
-fn libelle_trop_long_refuse_a_256_accepte_a_255() {
-    let f = LeaseDraft {
-        object_label: "é".repeat(255),
-        ..draft()
-    };
-    assert_eq!(validate(&f), Ok(()), "255 caractères (non octets)");
-    let f = LeaseDraft {
-        object_label: "a".repeat(256),
-        ..draft()
-    };
-    assert_eq!(
-        refus(&f),
-        LeaseRuleError::FieldInvalid {
-            field: "objectLabel"
-        }
-    );
-}
-
-#[test]
 fn champs_texte_trop_longs_refuses() {
     type Muter = Box<dyn Fn(&mut LeaseDraft)>;
-    let cas: [(&str, Muter); 6] = [
-        (
-            "objectAddress",
-            Box::new(|f| f.object_address = Some("a".repeat(501))),
-        ),
+    let cas: [(&str, Muter); 5] = [
         (
             "dueTerms",
             Box::new(|f| f.due_terms = Some("a".repeat(256))),
@@ -143,7 +104,6 @@ fn champs_texte_trop_longs_refuses() {
 #[test]
 fn champs_texte_a_leur_borne_acceptes() {
     let f = LeaseDraft {
-        object_address: Some("a".repeat(500)),
         due_terms: Some("a".repeat(255)),
         termination_terms: Some("a".repeat(255)),
         cpi_at_signature: Some("a".repeat(64)),
@@ -221,7 +181,7 @@ fn taux_de_reference_hors_bornes_ou_a_trois_decimales_refuse() {
 fn fin_avant_l_entree_refusee() {
     let f = LeaseDraft {
         end_date: Some(d(2024, 3, 31)),
-        rents: vec![rent(d(2024, 4, 1), dec!(1500))],
+        amounts: vec![rent(d(2024, 4, 1), dec!(1500))],
         ..draft()
     };
     assert_eq!(refus(&f), LeaseRuleError::EndBeforeStart);
@@ -231,7 +191,7 @@ fn fin_avant_l_entree_refusee() {
 fn fin_egale_a_l_entree_acceptee() {
     let f = LeaseDraft {
         end_date: Some(d(2024, 4, 1)),
-        rents: vec![rent(d(2024, 4, 1), dec!(1500))],
+        amounts: vec![rent(d(2024, 4, 1), dec!(1500))],
         ..draft()
     };
     assert_eq!(validate(&f), Ok(()));
@@ -262,7 +222,7 @@ fn duree_fixe_avec_fin_acceptee() {
 #[test]
 fn historique_vide_refuse() {
     let f = LeaseDraft {
-        rents: vec![],
+        amounts: vec![],
         ..draft()
     };
     assert_eq!(refus(&f), LeaseRuleError::RentsEmpty);
@@ -270,18 +230,18 @@ fn historique_vide_refuse() {
 
 #[test]
 fn plus_de_120_lignes_refusees_120_acceptees() {
-    let lignes = |n: usize| -> Vec<RentEntry> {
+    let lignes = |n: usize| -> Vec<AmountEntry> {
         (0..n)
             .map(|i| rent(d(2024, 4, 1) + chrono::Days::new(i as u64), dec!(1500)))
             .collect()
     };
     let f = LeaseDraft {
-        rents: lignes(120),
+        amounts: lignes(120),
         ..draft()
     };
     assert_eq!(validate(&f), Ok(()));
     let f = LeaseDraft {
-        rents: lignes(121),
+        amounts: lignes(121),
         ..draft()
     };
     assert_eq!(refus(&f), LeaseRuleError::RentsTooMany);
@@ -291,7 +251,7 @@ fn plus_de_120_lignes_refusees_120_acceptees() {
 fn premiere_ligne_non_datee_de_l_entree_refusee() {
     // La plus ancienne ligne est datée après l'entrée.
     let f = LeaseDraft {
-        rents: vec![
+        amounts: vec![
             rent(d(2025, 4, 1), dec!(1550)),
             rent(d(2024, 5, 1), dec!(1500)),
         ],
@@ -309,7 +269,7 @@ fn premiere_ligne_non_datee_de_l_entree_refusee() {
 #[test]
 fn ligne_datee_avant_l_entree_refusee() {
     let f = LeaseDraft {
-        rents: vec![
+        amounts: vec![
             rent(d(2024, 4, 1), dec!(1500)),
             rent(d(2024, 3, 1), dec!(1400)),
         ],
@@ -328,7 +288,7 @@ fn ligne_datee_avant_l_entree_refusee() {
 fn premiere_ligne_jugee_sur_les_dates_non_sur_la_position() {
     // La ligne de l'entrée vient en second dans la liste : acceptée.
     let f = LeaseDraft {
-        rents: vec![
+        amounts: vec![
             rent(d(2025, 4, 1), dec!(1550)),
             rent(d(2024, 4, 1), dec!(1500)),
         ],
@@ -340,7 +300,7 @@ fn premiere_ligne_jugee_sur_les_dates_non_sur_la_position() {
 #[test]
 fn deux_lignes_a_la_meme_date_refusees() {
     let f = LeaseDraft {
-        rents: vec![
+        amounts: vec![
             rent(d(2024, 4, 1), dec!(1500)),
             rent(d(2025, 4, 1), dec!(1550)),
             rent(d(2025, 4, 1), dec!(1560)),
@@ -360,7 +320,7 @@ fn deux_lignes_a_la_meme_date_refusees() {
 fn ligne_datee_apres_la_fin_refusee() {
     let f = LeaseDraft {
         end_date: Some(d(2025, 3, 31)),
-        rents: vec![
+        amounts: vec![
             rent(d(2024, 4, 1), dec!(1500)),
             rent(d(2025, 4, 1), dec!(1550)),
         ],
@@ -388,7 +348,7 @@ fn ligne_datee_du_jour_de_la_fin_acceptee() {
 fn loyer_nul_negatif_trop_grand_ou_a_trois_decimales_refuse() {
     for montant in [dec!(0), dec!(-1), dec!(1000000000.01), dec!(1500.005)] {
         let f = LeaseDraft {
-            rents: vec![
+            amounts: vec![
                 rent(d(2024, 4, 1), dec!(1500)),
                 rent(d(2025, 4, 1), montant),
             ],
@@ -410,7 +370,7 @@ fn loyer_nul_negatif_trop_grand_ou_a_trois_decimales_refuse() {
 #[test]
 fn loyer_a_zeros_non_significatifs_accepte() {
     let f = LeaseDraft {
-        rents: vec![rent(d(2024, 4, 1), dec!(1500.000))],
+        amounts: vec![rent(d(2024, 4, 1), dec!(1500.000))],
         reference_rate: Some(dec!(1.250)),
         ..draft()
     };
@@ -420,10 +380,180 @@ fn loyer_a_zeros_non_significatifs_accepte() {
 #[test]
 fn loyer_au_plafond_accepte() {
     let f = LeaseDraft {
-        rents: vec![rent(d(2024, 4, 1), dec!(1000000000))],
+        amounts: vec![rent(d(2024, 4, 1), dec!(1000000000))],
         ..draft()
     };
     assert_eq!(validate(&f), Ok(()));
+}
+
+// ---------------------------------------------------------------- charges
+
+/// Une fiche dont la seconde ligne porte ce régime et ce montant de charges.
+fn avec_charges(regime: ChargesRegime, montant: Option<Decimal>) -> LeaseDraft {
+    let mut f = draft();
+    f.amounts[1].charges_regime = regime;
+    f.amounts[1].charges_amount = montant;
+    f
+}
+
+/// M6 — la base connaît quatre régimes, cette version n'en offre que deux ; le
+/// refus prime sur le jugement du montant.
+#[test]
+fn forfait_et_acompte_refuses() {
+    for regime in [ChargesRegime::Flat, ChargesRegime::Advance] {
+        for montant in [None, Some(dec!(150))] {
+            assert_eq!(
+                refus(&avec_charges(regime, montant)),
+                LeaseRuleError::ChargesRegimeNotAvailable {
+                    rent_index: 1,
+                    regime
+                }
+            );
+        }
+    }
+    for regime in [ChargesRegime::Included, ChargesRegime::Statement] {
+        assert_eq!(validate(&avec_charges(regime, None)), Ok(()));
+    }
+}
+
+#[test]
+fn montant_de_charges_sans_regime_refuse() {
+    for regime in [ChargesRegime::Included, ChargesRegime::Statement] {
+        for montant in [dec!(0), dec!(150)] {
+            assert_eq!(
+                refus(&avec_charges(regime, Some(montant))),
+                LeaseRuleError::AmountFieldInvalid {
+                    field: "chargesAmount",
+                    rent_index: 1
+                }
+            );
+        }
+    }
+}
+
+#[test]
+fn regimes_lus_par_leur_nom_exact() {
+    for (nom, regime) in [
+        ("included", ChargesRegime::Included),
+        ("flat", ChargesRegime::Flat),
+        ("advance", ChargesRegime::Advance),
+        ("statement", ChargesRegime::Statement),
+    ] {
+        assert_eq!(ChargesRegime::parse(nom), Some(regime));
+        assert_eq!(regime.as_str(), nom);
+    }
+    for inconnu in ["", "Included", "forfait"] {
+        assert_eq!(ChargesRegime::parse(inconnu), None, "{inconnu:?}");
+    }
+}
+
+// ---------------------------------------------------------------- périodicité
+
+#[test]
+fn periodicite_hors_liste_refusee() {
+    for mois in [-1, 0, 2, 4, 13, 24] {
+        let f = LeaseDraft {
+            billing_months: mois,
+            ..draft()
+        };
+        assert_eq!(
+            refus(&f),
+            LeaseRuleError::FieldInvalid {
+                field: "billingMonths"
+            },
+            "{mois}"
+        );
+    }
+    for ancrage in [-1, 0, 13] {
+        let f = LeaseDraft {
+            billing_anchor_month: ancrage,
+            ..draft()
+        };
+        assert_eq!(
+            refus(&f),
+            LeaseRuleError::FieldInvalid {
+                field: "billingAnchorMonth"
+            },
+            "{ancrage}"
+        );
+    }
+    for mois in [1, 3, 6, 12] {
+        for ancrage in [1, 12] {
+            let f = LeaseDraft {
+                billing_months: mois,
+                billing_anchor_month: ancrage,
+                ..draft()
+            };
+            assert_eq!(validate(&f), Ok(()), "{mois}, {ancrage}");
+        }
+    }
+}
+
+#[test]
+fn grille_trimestre_ancre_en_fevrier() {
+    // Février, mai, août, novembre : janvier tient à la période de novembre.
+    for jour in [d(2026, 11, 1), d(2026, 12, 15), d(2027, 1, 31)] {
+        assert_eq!(
+            periode_de_la_grille(jour, 3, 2),
+            (d(2026, 11, 1), d(2027, 1, 31)),
+            "{jour}"
+        );
+    }
+    assert_eq!(
+        periode_de_la_grille(d(2027, 2, 1), 3, 2),
+        (d(2027, 2, 1), d(2027, 4, 30))
+    );
+}
+
+#[test]
+fn grille_trimestre_ancre_en_janvier() {
+    assert_eq!(
+        periode_de_la_grille(d(2027, 3, 31), 3, 1),
+        (d(2027, 1, 1), d(2027, 3, 31))
+    );
+    // Un trimestre ancré en octobre est le même.
+    assert_eq!(
+        periode_de_la_grille(d(2027, 3, 31), 3, 10),
+        (d(2027, 1, 1), d(2027, 3, 31))
+    );
+}
+
+#[test]
+fn grille_semestre_ancre_en_juillet() {
+    assert_eq!(
+        periode_de_la_grille(d(2027, 6, 30), 6, 7),
+        (d(2027, 1, 1), d(2027, 6, 30))
+    );
+    assert_eq!(
+        periode_de_la_grille(d(2027, 7, 1), 6, 7),
+        (d(2027, 7, 1), d(2027, 12, 31))
+    );
+}
+
+#[test]
+fn grille_annuelle_ancree_en_octobre() {
+    assert_eq!(
+        periode_de_la_grille(d(2027, 9, 30), 12, 10),
+        (d(2026, 10, 1), d(2027, 9, 30))
+    );
+    assert_eq!(
+        periode_de_la_grille(d(2027, 10, 1), 12, 10),
+        (d(2027, 10, 1), d(2028, 9, 30))
+    );
+}
+
+#[test]
+fn grille_mensuelle_et_fevrier_bissextile() {
+    for ancrage in 1..=12 {
+        assert_eq!(
+            periode_de_la_grille(d(2028, 2, 10), 1, ancrage),
+            (d(2028, 2, 1), d(2028, 2, 29))
+        );
+    }
+    assert_eq!(
+        periode_de_la_grille(d(2028, 2, 10), 3, 12),
+        (d(2027, 12, 1), d(2028, 2, 29))
+    );
 }
 
 // ---------------------------------------------------------------- garantie
@@ -506,6 +636,20 @@ fn chaque_refus_porte_son_code() {
         (LeaseRuleError::RentsEmpty, "LEASE_RENTS_EMPTY"),
         (LeaseRuleError::RentsTooMany, "LEASE_RENTS_TOO_MANY"),
         (
+            LeaseRuleError::AmountFieldInvalid {
+                field: "chargesAmount",
+                rent_index: 0,
+            },
+            "LEASE_FIELD_INVALID",
+        ),
+        (
+            LeaseRuleError::ChargesRegimeNotAvailable {
+                rent_index: 0,
+                regime: ChargesRegime::Flat,
+            },
+            "LEASE_CHARGES_REGIME_NOT_AVAILABLE",
+        ),
+        (
             LeaseRuleError::DepositInconsistent,
             "LEASE_DEPOSIT_INCONSISTENT",
         ),
@@ -517,7 +661,7 @@ fn chaque_refus_porte_son_code() {
 
 // ---------------------------------------------------------------- rent_at
 
-fn historique() -> Vec<RentEntry> {
+fn historique() -> Vec<AmountEntry> {
     vec![
         rent(d(2024, 4, 1), dec!(1500)),
         rent(d(2025, 4, 1), dec!(1550)),
@@ -642,10 +786,15 @@ use crate::accounting::vat_settings::{
     Inscription, MotifNonAssujetti, ReglageAnnee, StatutTva, VatConsideration, VatPeriodicity,
 };
 
+/// Le prochain loyer d'un bail mensuel ; l'ancrage, sans effet, n'est pas 1.
+fn mensuel(debut: NaiveDate, fin: Option<NaiveDate>, jour: NaiveDate) -> Option<NaiveDate> {
+    prochain_loyer_facturable(debut, fin, 1, 5, jour)
+}
+
 #[test]
 fn prochain_loyer_un_premier_du_mois_est_lui_meme() {
     assert_eq!(
-        prochain_loyer_facturable(d(2024, 4, 1), None, d(2026, 12, 1)),
+        mensuel(d(2024, 4, 1), None, d(2026, 12, 1)),
         Some(d(2026, 12, 1))
     );
 }
@@ -653,11 +802,11 @@ fn prochain_loyer_un_premier_du_mois_est_lui_meme() {
 #[test]
 fn prochain_loyer_en_cours_de_mois_est_le_premier_du_mois_suivant() {
     assert_eq!(
-        prochain_loyer_facturable(d(2024, 4, 1), None, d(2026, 12, 24)),
+        mensuel(d(2024, 4, 1), None, d(2026, 12, 24)),
         Some(d(2027, 1, 1))
     );
     assert_eq!(
-        prochain_loyer_facturable(d(2024, 4, 1), None, d(2026, 1, 31)),
+        mensuel(d(2024, 4, 1), None, d(2026, 1, 31)),
         Some(d(2026, 2, 1))
     );
 }
@@ -666,7 +815,7 @@ fn prochain_loyer_en_cours_de_mois_est_le_premier_du_mois_suivant() {
 fn prochain_loyer_d_un_bail_a_venir_est_le_premier_du_mois_de_l_entree() {
     // Entrée le 15 mars, aujourd'hui en janvier : le 1er mars.
     assert_eq!(
-        prochain_loyer_facturable(d(2026, 3, 15), None, d(2026, 1, 10)),
+        mensuel(d(2026, 3, 15), None, d(2026, 1, 10)),
         Some(d(2026, 3, 1))
     );
 }
@@ -675,12 +824,12 @@ fn prochain_loyer_d_un_bail_a_venir_est_le_premier_du_mois_de_l_entree() {
 fn prochain_loyer_aucun_si_la_fin_le_precede() {
     // Fin le 31 décembre, aujourd'hui le 24 : le bail sera terminé au 1er janvier.
     assert_eq!(
-        prochain_loyer_facturable(d(2024, 4, 1), Some(d(2026, 12, 31)), d(2026, 12, 24)),
+        mensuel(d(2024, 4, 1), Some(d(2026, 12, 31)), d(2026, 12, 24)),
         None
     );
     // Bail terminé depuis longtemps.
     assert_eq!(
-        prochain_loyer_facturable(d(2024, 4, 1), Some(d(2025, 3, 31)), d(2026, 12, 24)),
+        mensuel(d(2024, 4, 1), Some(d(2025, 3, 31)), d(2026, 12, 24)),
         None
     );
 }
@@ -689,14 +838,76 @@ fn prochain_loyer_aucun_si_la_fin_le_precede() {
 fn prochain_loyer_si_la_fin_le_suit_ou_tombe_ce_jour() {
     // Fin le 15 janvier, aujourd'hui le 24 décembre : le 1er janvier se facture.
     assert_eq!(
-        prochain_loyer_facturable(d(2024, 4, 1), Some(d(2027, 1, 15)), d(2026, 12, 24)),
+        mensuel(d(2024, 4, 1), Some(d(2027, 1, 15)), d(2026, 12, 24)),
         Some(d(2027, 1, 1))
     );
     // Fin le jour même du prochain loyer.
     assert_eq!(
-        prochain_loyer_facturable(d(2024, 4, 1), Some(d(2027, 1, 1)), d(2026, 12, 24)),
+        mensuel(d(2024, 4, 1), Some(d(2027, 1, 1)), d(2026, 12, 24)),
         Some(d(2027, 1, 1))
     );
+}
+
+/// L'ancrage d'un bail mensuel est sans effet.
+#[test]
+fn prochain_loyer_d_un_bail_mensuel_inchange() {
+    for ancrage in 1..=12 {
+        for (jour, attendu) in [
+            (d(2026, 12, 1), d(2026, 12, 1)),
+            (d(2026, 12, 24), d(2027, 1, 1)),
+        ] {
+            assert_eq!(
+                prochain_loyer_facturable(d(2024, 4, 15), None, 1, ancrage, jour),
+                Some(attendu)
+            );
+        }
+    }
+}
+
+#[test]
+fn prochain_loyer_trimestriel_saute_au_trimestre() {
+    for (jour, attendu) in [
+        (d(2027, 1, 1), d(2027, 1, 1)),
+        (d(2027, 1, 2), d(2027, 4, 1)),
+        (d(2027, 3, 31), d(2027, 4, 1)),
+    ] {
+        assert_eq!(
+            prochain_loyer_facturable(d(2024, 4, 1), None, 3, 1, jour),
+            Some(attendu),
+            "{jour}"
+        );
+    }
+    assert_eq!(
+        prochain_loyer_facturable(d(2024, 4, 1), None, 12, 10, d(2026, 12, 24)),
+        Some(d(2027, 10, 1))
+    );
+}
+
+/// D8 — la première période, écourtée, commence au mois de l'entrée ; la
+/// suivante reprend la grille.
+#[test]
+fn prochain_loyer_d_une_entree_en_cours_de_periode() {
+    let entree = d(2027, 2, 15);
+    for (jour, attendu) in [
+        (d(2026, 12, 24), d(2027, 2, 1)),
+        (d(2027, 1, 20), d(2027, 2, 1)),
+        (d(2027, 2, 1), d(2027, 2, 1)),
+        (d(2027, 2, 2), d(2027, 4, 1)),
+    ] {
+        assert_eq!(
+            prochain_loyer_facturable(entree, None, 3, 1, jour),
+            Some(attendu),
+            "{jour}"
+        );
+    }
+}
+
+#[test]
+fn prochain_loyer_aucun_si_la_fin_le_precede_au_trimestre() {
+    // Une fin en mars : la période d'avril ne commence pas.
+    let prochain = |fin| prochain_loyer_facturable(d(2024, 4, 1), Some(fin), 3, 1, d(2027, 1, 2));
+    assert_eq!(prochain(d(2027, 3, 31)), None);
+    assert_eq!(prochain(d(2027, 4, 1)), Some(d(2027, 4, 1)));
 }
 
 fn code_lu(kind: VatCodeKind, categorie: Option<&str>, active: bool) -> CodeLu {
