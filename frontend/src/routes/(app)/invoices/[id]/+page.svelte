@@ -1268,17 +1268,20 @@
 			const sent = await sendInvoiceEmail(invoiceId, { subject, body });
 			// 118-7 : un corps coupé rend `undefined` ; le 200 prouve pourtant l'envoi, et la fiche
 			// affichée reste, que la relecture met à jour.
-			if (sent) invoice = sent;
+			// Cette réponse ne calcule ni le réglé, ni le reste dû, ni les frais de rappel (`null`), et
+			// l'envoi n'y change rien : garder ceux de la fiche, sans quoi une facture réglée en partie
+			// passerait pour impayée, et un règlement s'ouvrirait sans montant, jusqu'à la relecture.
+			if (sent) {
+				const { amountSettled, amountDue, unpaidReminderFees } = invoice;
+				invoice = { ...sent, amountSettled, amountDue, unpaidReminderFees };
+			}
 			sendEmailUnknown = null;
 			// Le 200 suffit : fermer et annoncer d'abord. La fenêtre, retenue pendant l'envoi, ne
 			// doit pas l'être aussi pendant la relecture, longue sur un réseau coupé.
 			sendEmailOpen = false;
 			notifySuccess(i18nMsg('invoice-send-email-success', 'Facture envoyée par e-mail'));
-			// Story 25-4-d2b : la réponse de l'envoi ne calcule pas le reste dû
-			// (`amountDue: null`) — relire la facture, sans quoi le bouton « Solder
-			// le reste » et le récapitulatif resteraient sans reste connu. Story 67-1b
-			// (D35) : avec l'historique des rappels. Échec toléré : la facture renvoyée
-			// par l'envoi reste affichée.
+			// Story 25-4-d2b : relire la facture, seule lecture qui calcule le reste dû. Story 67-1b
+			// (D35) : avec l'historique des rappels. Échec toléré : la fiche affichée reste.
 			void rereadAfterGesture();
 		} catch (err) {
 			// 118-7 (#2271) : la réponse s'est perdue, l'e-mail est peut-être parti. Laisser la fenêtre
@@ -2504,24 +2507,28 @@
 		</Dialog.Content>
 	</Dialog.Root>
 
-	<SettleInvoiceDialog
-		open={markOpen}
-		onOpenChange={(o: boolean) => {
-			markOpen = o;
-			if (!o) markError = '';
-		}}
-		invoiceDate={invoice.date}
-		amountDue={invoice.amountDue}
-		unpaidReminderFees={invoice.unpaidReminderFees ?? null}
-		{feeIncomeAccountId}
-		{isAdmin}
-		accounts={settleAccounts}
-		labelAccounts={accounts}
-		bankAccounts={settleBankAccounts}
-		submitting={markSubmitting}
-		errorMsg={markError}
-		onConfirm={handleSettleConfirm}
-	/>
+	<!-- Une saisie ne vaut que pour sa facture (Story 118-7, revue P2) : la fiche peut passer à une
+	     autre sans se remonter, et la fenêtre ne relit plus le reste dû d'elle-même. -->
+	{#key invoice.id}
+		<SettleInvoiceDialog
+			open={markOpen}
+			onOpenChange={(o: boolean) => {
+				markOpen = o;
+				if (!o) markError = '';
+			}}
+			invoiceDate={invoice.date}
+			amountDue={invoice.amountDue}
+			unpaidReminderFees={invoice.unpaidReminderFees ?? null}
+			{feeIncomeAccountId}
+			{isAdmin}
+			accounts={settleAccounts}
+			labelAccounts={accounts}
+			bankAccounts={settleBankAccounts}
+			submitting={markSubmitting}
+			errorMsg={markError}
+			onConfirm={handleSettleConfirm}
+		/>
+	{/key}
 
 	{#if reassignOpen}
 		<ProjectReassignDialog

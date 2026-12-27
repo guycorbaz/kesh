@@ -59,6 +59,8 @@ vi.mock('$lib/features/reminders/reminders.api', () => ({
 vi.mock('$lib/features/projects/projects.api', () => ({ listProjects: vi.fn(async () => []) }));
 
 import Page from './+page.svelte';
+import { fetchAccounts } from '$lib/features/accounts/accounts.api';
+import type { AccountResponse } from '$lib/features/accounts/accounts.types';
 
 /** Le jour d'un envoi antérieur, et deux instants du même jour : seule la microseconde les distingue. */
 const AVANT = '2026-03-05T09:00:00.000001';
@@ -398,5 +400,128 @@ describe('fiche facture — la fenêtre d’envoi pendant l’envoi (118-7)', ()
 				[...document.querySelectorAll('[role="alert"]')].map((e) => e.textContent?.trim()),
 			).toContain("L'objet et le corps de l'e-mail ne peuvent pas être vides."),
 		);
+	});
+});
+
+/**
+ * Revue de code P2 (M1) : une relecture lancée par l'envoi revient pendant qu'un règlement se saisit.
+ * Elle ne doit rien changer à la saisie : confirmée, celle-ci devient une écriture.
+ */
+describe('fiche facture — un règlement saisi pendant une relecture (118-7, revue P2, M1)', () => {
+	const CAISSE = {
+		id: 7,
+		number: '1000',
+		name: 'Caisse',
+		accountType: 'Asset',
+		active: true,
+		postable: true,
+		role: null,
+		currency: null,
+	} as unknown as AccountResponse;
+	const champ = (id: string) => document.getElementById(id) as HTMLInputElement;
+	const saisie = () => ({
+		montant: champ('settle-amount').value,
+		date: champ('settle-date').value,
+		mode: champ('settle-type').value,
+		compte: champ('settle-account')?.value,
+	});
+	const SAISIE = { montant: '40.00', date: '2026-03-04', mode: 'internal_account', compte: '7' };
+
+	/** Retient la prochaine lecture de la facture ; rend de quoi la rendre. */
+	function retenir() {
+		let rendre!: (f: InvoiceResponse) => void;
+		api.getInvoice.mockReturnValueOnce(new Promise((r) => (rendre = r)));
+		return (f: InvoiceResponse) => rendre(f);
+	}
+	async function ouvrirReglement() {
+		await waitFor(() => expect(bouton('settle-open')?.disabled).toBe(false));
+		await fireEvent.click(bouton('settle-open')!);
+		await waitFor(() => expect(champ('settle-amount')).not.toBeNull());
+	}
+	async function saisir() {
+		await ouvrirReglement();
+		await fireEvent.input(champ('settle-amount'), { target: { value: '40.00' } });
+		await fireEvent.input(champ('settle-date'), { target: { value: '2026-03-04' } });
+		await fireEvent.change(champ('settle-type'), { target: { value: 'internal_account' } });
+		await waitFor(() => expect(champ('settle-account')).not.toBeNull());
+		await fireEvent.change(champ('settle-account'), { target: { value: '7' } });
+		expect(saisie()).toEqual(SAISIE);
+	}
+	/** La réponse de l'envoi : le serveur n'y calcule ni le réglé, ni le reste dû, ni les frais. */
+	const reponseEnvoi = () => ({
+		...facture(APRES),
+		amountSettled: null,
+		amountDue: null,
+		unpaidReminderFees: null,
+	});
+
+	beforeEach(() => {
+		vi.mocked(fetchAccounts).mockResolvedValue([CAISSE]);
+	});
+
+	it('après un envoi réussi (M20)', async () => {
+		await preparer();
+		api.sendInvoiceEmail.mockResolvedValueOnce(reponseEnvoi());
+		const rendre = retenir();
+		await envoyer();
+		await fermee();
+		await saisir();
+		rendre({ ...facture(APRES), amountDue: '100.0000' });
+		await settle();
+		expect(saisie()).toEqual(SAISIE);
+	});
+
+	it('après une réponse perdue (M20)', async () => {
+		await preparer();
+		api.sendInvoiceEmail.mockRejectedValueOnce(TIMEOUT);
+		const rendre = retenir();
+		await envoyer();
+		await fermee();
+		await saisir();
+		rendre(facture(null));
+		await settle();
+		expect(saisie()).toEqual(SAISIE);
+	});
+
+	it('après « Relire » ; la limite suit le reste dû relu (M20)', async () => {
+		await reponsePerdue();
+		const rendre = retenir();
+		await fireEvent.click(bouton('send-email-outcome-unknown-reread')!);
+		await saisir();
+		expect(bouton('settle-confirm')?.disabled).toBe(false);
+		rendre({ ...facture(null), amountSettled: '70.00', amountDue: '30.00' });
+		await waitFor(() => expect(bouton('settle-confirm')?.disabled).toBe(true));
+		expect(document.body.textContent).toContain('Le montant dépasse ce qui reste dû');
+		expect(saisie()).toEqual(SAISIE);
+	});
+
+	it('au 200, le reste dû, le réglé et les frais affichés restent jusqu’à la relecture (M23)', async () => {
+		const reglee = { ...facture(null), amountSettled: '70.00', amountDue: '30.00', unpaidReminderFees: '20.00' };
+		api.getInvoice.mockResolvedValue(reglee);
+		render(Page);
+		await ouvrir();
+		expect(tid('write-off-open')).not.toBeNull();
+		// Des montants dont aucune somme affichée ne donne 70.00 : seul le réglé le porte.
+		const recapitulatif = () => document.body.textContent?.includes('70.00');
+		expect(recapitulatif()).toBe(true);
+		api.sendInvoiceEmail.mockResolvedValueOnce(reponseEnvoi());
+		retenir();
+		await envoyer();
+		await fermee();
+		expect(tid('write-off-open')).not.toBeNull();
+		expect(recapitulatif()).toBe(true);
+		await ouvrirReglement();
+		expect(champ('settle-amount').value).toBe('30.00');
+		expect(tid('settle-unpaid-fees')?.textContent).toContain('20.00');
+	});
+
+	it('la page passée à une autre facture : la saisie de la première ne lui reste pas (M24)', async () => {
+		await reponsePerdue();
+		const rendre = retenir();
+		await fireEvent.click(bouton('send-email-outcome-unknown-reread')!);
+		await saisir();
+		rendre({ ...facture(null), id: 6, amountDue: '55.00' });
+		await waitFor(() => expect(champ('settle-amount').value).toBe('55.00'));
+		expect(champ('settle-type').value).toBe('bank_transfer');
 	});
 });
