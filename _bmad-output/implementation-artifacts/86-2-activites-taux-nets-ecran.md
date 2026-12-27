@@ -1,6 +1,6 @@
 # Story 86-2 — Activités et taux nets, l'écran
 
-Status: review
+Status: done
 
 <!-- Fiche écrite par bmad-create-story le 2026-12-10, en autonomie (mode non interactif), sur `epic/tva-6-tdfn`
 (tête `403b05fe3` : kickoff de l'Epic 86 sur `75f6a73c5` — Epics 81, 82, 88-gels, 83 jusqu'à 83-5b, 84-1 à 84-5).
@@ -398,7 +398,7 @@ Conception finale de la TVA opposable (hors dépôt) : § 0, § 1.1, **§ 1.4**,
    charte ME5 : geste coûteux, il change le calcul des décomptes à venir ; Q-2-9, décision du mainteneur) : titre en question
    (`vat-activities-deactivate-confirm-title`, « Désactiver l'activité { $number } { $label } ? »), corps
    (`vat-activities-deactivate-confirm-body` : les codes de l'activité restent actifs, à désactiver à l'écran des codes, C-2-12 ;
-   les décomptes à venir ne compteront plus cette activité), boutons **« Annuler »** (contour, ferme sans rien écrire) puis
+   les décomptes à venir ne compteront plus cette activité — *annoté le 2026-12-27 : faux, corrigé dans les quatre langues ; les décomptes continuent de compter ses lignes*), boutons **« Annuler »** (contour, ferme sans rien écrire) puis
    **« Désactiver »** (`vat-activities-deactivate-confirm-submit`, bouton plein de la variante par défaut, **non rouge** : charte BO1 — l'action de la fenêtre est le seul bouton plein, BO2 — et BO4, le rouge plein étant réservé à l'irréversible ; le bouton *Désactiver* de la ligne, qui ouvre la fenêtre, reste en contour neutre). *Désactiver* confirmé envoie le
    `PUT`, ferme la fenêtre, annonce le succès par un simple **`notifySuccess`** (`vat-activities-deactivated`) et relit le magasin
    (M9) ; un refus (409 de version, activité disparue) reste dans la fenêtre (`refusalText`), liste relue. *Réactiver* (ligne

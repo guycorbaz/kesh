@@ -189,6 +189,13 @@ une migration, `20261219000001_vat_instalments` : une table neuve, celle des aco
 relever `kesh_version_min_required` (qui reste à 0.17.6). Le retour à la version précédente passe par cette sauvegarde :
 l'image précédente ne démarre pas sur une base migrée. Une sauvegarde d'avant la mise à jour se réimporte, sans acompte.
 
+⚠️ **Factures déjà écrites sans code TVA** — jusqu'à la 0.30.0, une facture client ou fournisseur datée d'une année en
+contre-prestations reçues s'écrivait sans code TVA. La release sert le décompte de cette
+année, mais ne réécrit aucune facture : celles d'avant n'y sont **pas comptées**. L'écran *Décompte TVA* les liste, période
+par période, sans bloquer le dépôt (`uncodedDocuments` à `GET /vat-periods/{year}/{period}/form`, ajout, omis quand il
+est vide). À corriger avant de déposer : repasser en brouillon et revalider une facture ni réglée ni envoyée ; sinon,
+passer l'écriture de régularisation donnée au manuel d'administration, « Passer à la 0.31.0 ».
+
 ⚠️ **Changement du contrat de l'API pour les années réglées en contre-prestations reçues** (méthode effective) : la
 validation d'une facture client, d'un avoir et d'une facture fournisseur écrit la base et la TVA en attente
 (`base_deferred`, `tax_deferred`) sur le compte actif, imputable, en CHF, qui porte le rôle *TVA due sur créances
@@ -212,7 +219,13 @@ comme la notice `VAT_AMOUNT_DUE_DIFFERS` (un rectificatif garde le total de sa p
 VAT_TRANSITION_POSTED_FOR_PIECE` et `409 VAT_TRANSITION_REVERSED_FOR_PIECE` sur l'avoir, la dévalidation, l'annulation et
 le repassage en brouillon d'une pièce transitionnée ; `409 VAT_TRANSITION_ENTRY` sur la modification d'une écriture de
 transition ; l'avertissement `TRANSITION_ENTRIES_NOT_PROPOSED` n'est plus émis pour un changement de mode entre deux
-années en méthode effective ; la confirmation d'une transition incrémente la `version` des pièces corrigées.
+années en méthode effective ; la confirmation d'une transition incrémente la `version` des pièces corrigées ; au
+rapprochement bancaire, un acompte de TVA est une cible payable de plus (`vatLiability.target.kind` : valeur neuve
+`vat_instalment`), et **`vatLiability.vatReturn` vaut alors `null`** (`vatInstalment` porte l'acompte) : un client qui le
+lisait toujours, ou énumérait `kind`, s'adapte ; `cancelBlockedBy` prend des valeurs neuves
+(`SUPPLIER_INVOICE_PAID_WITH_VAT_TRANSFER`, `VAT_TRANSITION_POSTED_FOR_PIECE`, `VAT_TRANSITION_REVERSED_FOR_PIECE`) ; `POST
+/payment-batches/{id}/confirm` refuse le lot **en entier** quand la TVA en attente d'une de ses factures ne peut pas être
+transférée à la date du paiement (codes ci-dessus).
 
 **Ajouté**
 - **Contre-prestations reçues** : une année réglée ainsi écrit la TVA de ses pièces en attente jusqu'au paiement, qui la
