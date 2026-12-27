@@ -20,7 +20,7 @@ pas un groupe. Il décrivait une suppression de compte qui n'existe pas et donna
 
 Toutes les étiquettes de l'ancien texte sont gardées. Neuves : `sec:lire-plan`, `sec:compte-imputable`, `sec:changer-type-compte`,
 `sec:roles-comptes`. Le titre « Réorganiser le plan comptable » est cité par six messages d'erreur : il ne change pas. R1733 et R1244 à R1259
-gardent leur numéro ; les autres vont de R001 à R179.
+gardent leur numéro ; les autres vont de R001 à R180.
 
 ## Recoupements
 
@@ -118,7 +118,7 @@ Chaque règle a été lue au code de cette base. « dépôt » : `crates/kesh-db
 | R176, R179 | Type d'un compte de change, de conversion | dépôt `accounts.rs:1103-1118, 3424-3433` |
 | R177 | Types des comptes désignés | dépôt `company_invoice_settings.rs:918-928, 985-1000` ; `company_dunning_settings.rs:228` |
 | R178 | Parent d'un groupe | feat `group-proposals.ts:488-495` |
-| R159, justificatifs | Permis sous gel complet | api `routes/imported_supplier_invoices.rs:596-760` ; dépôt `imported_supplier_invoices.rs:278, 349` (aucune lecture de gel) |
+| R180 | Justificatifs hors du gel | inventaire ci-dessous |
 | R165, compléments | Réconciliation, brouillon, lettrage | dépôt `reconciliation_cancel.rs:645-660` ; feat fournisseur `supplier-invoice-unvalidate.ts:72` (message de la réponse) ; dépôt `letterings.rs:2360-2366, 2643` |
 | R177, compléments | Produit, décompte TVA | dépôt `invoices.rs:916` ; api `routes/company_invoice_settings.rs:473-500` |
 | R166 à R169 | Comptes de clôture | plans livrés (`postable: false`) ; dépôt :169 ; contre-passation permise : dépôt `journal_entries.rs:5015-5032` |
@@ -175,9 +175,29 @@ mention de « sous-compte ». Comptes désignés d'office par les plans livrés 
 | 1040.1, 2100.1, 6950.1 | plan-comptable, rapports-comptables | aucun parent | admis |
 | 6900.1 | plan-comptable, rapports-comptables | aucun parent | admis ; sous 6900, refusé, et R094 le dit |
 | 3200.1 | facturation | à côté de 3200 | admis |
+| 100 | plan-comptable (R124) | 10 | admis |
+| compte de dette d'une carte | comptes-bancaires | 2100 | admis tant que 2100 n'a ni écriture ni lien bancaire ; aucun rôle ni désignation |
 | 1100.1 | glossaire | 1100 | **refusé** : remplacé en passe 2 |
 
 Le manuel d'administration n'a aucun exemple de sous-compte.
+
+## Justificatifs et gel : liste close
+
+Kesh n'a pas de table de pièces jointes : les justificatifs d'une écriture viennent de six colonnes (`crates/kesh-report/src/documents.rs:1-50`).
+Routes qui en ajoutent, en remplacent ou en retirent, relevées dans `crates/kesh-api/src/lib.rs` (`document`, `pdf`, `import`, `file`) :
+
+| Justificatif | Geste | Route | Sous gel complet |
+|---|---|---|---|
+| Document d'une facture fournisseur (achat, règlement) | joindre, détacher | `POST` et `DELETE /supplier-invoices/{id}/source-document` (`lib.rs:1072`) ; dépôt `imported_supplier_invoices.rs:278, 349` | permis |
+| Pièce du dépôt d'un décompte de TVA | joindre ; aucune route ne la retire | `POST /vat-returns/{id}/documents` (`lib.rs:869`) ; refus du seul brouillon (`vat_return_documents.rs:213`) | permis |
+| PDF d'une facture client (vente, règlement) | figé au premier rendu ; refigé par un administrateur | `GET /invoices/{id}/pdf`, `POST /invoices/{id}/pdf/refreeze` (`lib.rs:684, 1690`) ; dépôt `invoices.rs:3584, 3654` | permis |
+| PDF d'un avoir | rendu à la lecture | `GET /credit-notes/{id}/pdf` | sans objet |
+| Écriture | lecture seule | `GET /journal-entries/{id}/documents` (`lib.rs:1527`) | sans objet |
+| Relevé bancaire, relevé de prestataire | aucun justificatif d'écriture | — | sans objet |
+
+Aucun de ces six fichiers (`routes/{vat_return_documents,imported_supplier_invoices,invoice_pdf,credit_notes}.rs`, dépôts `vat_return_documents.rs` et
+`imported_supplier_invoices.rs`) ne lit un gel de compte (recherche de `account_frozen`, `refuse_frozen`, `freezes` : 0).
+Le manuel dit donc la règle générale, sans liste.
 
 ## Dev Agent Record
 
@@ -190,7 +210,7 @@ Le manuel d'administration n'a aucun exemple de sous-compte.
 | Paragraphes de plus de cinq phrases | 9 | 0 |
 | Erreurs de structure | 34 | 0 |
 
-- `langage-clair.py` `mesure`, `glossaire`, `structure` : verts, 0 terme à éviter, 18 sous-sections, 196 marqueurs distincts.
+- `langage-clair.py` `mesure`, `glossaire`, `structure` : verts, 0 terme à éviter, 18 sous-sections, 197 marqueurs distincts.
 - Manuel construit hors du dépôt (`make user`) : aucune référence indéfinie ; pages du chapitre regardées.
 - `textes_coherents`, premier passage : 79 réussis, 2 rouges, dus à ce chapitre (comptes 3010 et suivants absents des plans livrés ; phrase
   « Kesh fournit trois plans comptables » attendue). Texte corrigé. Le second passage n'a jamais eu de place mem-guard ;
@@ -221,3 +241,7 @@ Le manuel d'administration n'a aucun exemple de sous-compte.
     `routes/accounts.rs:612-655` et `reports.rs:1192` (R1259) ; `entities/account.rs:633` (R010 : la modification ne porte pas de numéro) ;
     `accounts.rs:318-470` (R011), `:2068` (R108), `:2366-2480` (R132, R134), `:2734` (R134) ; `AccountVatDefaultField.svelte:44` (R074) ;
     `routes/accounts.rs:851` (R103) ; `company_invoice_settings.rs:446-505` et `settings/invoicing/+page.svelte:222` (R141).
+- 2026-12-27, passe 3 (Sonnet, ciblée) : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 2 LOW ; corrigés en un lot.
+  - P3-M1 : retenu, sans reprendre le texte proposé, qui énumérait encore deux cas. L'inventaire des routes montre qu'aucun justificatif ne dépend d'un
+    gel : R180 le dit une fois, R158 ne cite plus les justificatifs, R159 perd son exception.
+  - P3-L1 : deux lignes de plus à la liste des sous-comptes. P3-L2 : « doit avoir » au lieu de « gardent ».

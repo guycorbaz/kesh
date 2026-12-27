@@ -276,7 +276,7 @@ Le type décide du rapport où le compte paraît. Un actif ou un passif va au bi
 \textbf{Un compte désigné dans \emph{Administration} → \emph{Facturation} change de type sans avertissement particulier.} Le refus vient plus tard, à la facture ou au règlement qui emploie le compte (\S\ref{sec:facturation}, «~Valider une facture~»). Désignez d'abord un autre compte. % R054
 \end{keshwarning}
 
-Ces comptes désignés gardent un type précis~: % R177
+Chacun de ces comptes désignés doit avoir un type précis~: % R177
 
 \begin{itemize}
     \item la créance et la TVA récupérable~: un actif~;
@@ -735,8 +735,9 @@ Pour lever un gel, en tant qu'administrateur~:
 \begin{itemize}
     \item Les deux gels refusent de créer ou de supprimer une écriture jusqu'à la borne. Ils refusent aussi d'en changer la date, un compte, un montant ou l'ordre des lignes. % R156
     \item Ils refusent de même d'amener une écriture dans la période gelée, ou d'y ajouter une ligne sur le compte. % R157
-    \item Le gel des montants laisse modifier le journal, le libellé, les codes TVA, les comptes analytiques, les justificatifs et le lettrage. % R158
-    \item Le gel complet refuse aussi ces changements, y compris le lettrage et le délettrage à la main. Seuls les justificatifs d'une facture fournisseur se joignent et se détachent encore. % R159
+    \item Le gel des montants laisse modifier le journal, le libellé, les codes TVA, les comptes analytiques et le lettrage. % R158
+    \item Le gel complet refuse aussi ces changements, y compris le lettrage et le délettrage à la main. % R159
+    \item Un gel ne change rien aux justificatifs~: ils se joignent et se détachent comme sans gel. % R180
     \item Une facture dont l'écriture est gelée ne revient pas en brouillon, qu'elle soit client ou fournisseur. % R160
     \item L'annulation d'un règlement, d'un paiement ou d'une facture fournisseur prend la date d'origine. Elle est donc refusée si cette date est gelée. Il en va de même d'une réconciliation qu'on défait. % R161
     \item Dans un lot de réconciliations, seule la proposition gelée est refusée. % R162
