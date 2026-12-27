@@ -24,11 +24,12 @@ vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 }));
 const getMock = vi.fn();
 const downloadMock = vi.fn();
+const confirmMock = vi.fn();
 const releaseMock = vi.fn();
 const cancelDeclaredMock = vi.fn();
 vi.mock('$lib/features/payment-batches/payment-batches.api', () => ({
 	getPaymentBatch: (id: number) => getMock(id),
-	confirmPaymentBatch: vi.fn(),
+	confirmPaymentBatch: (...a: unknown[]) => confirmMock(...a),
 	cancelPaymentBatch: vi.fn(),
 	downloadPain001: (id: number) => downloadMock(id),
 	releasePaymentBatchItem: (id: number, sid: number) => releaseMock(id, sid),
@@ -173,6 +174,31 @@ describe('fiche d’un lot — le téléchargement (M-2, M-7)', () => {
 		expect((await r.findByTestId('payment-batch-action-error')).textContent).toContain(
 			'Ce lot est annulé',
 		);
+	});
+
+	it('le refus du téléchargement se dit sous son bouton, une seule fois, et s’annonce (#2297)', async () => {
+		connecter('Comptable');
+		getMock.mockResolvedValue(lot());
+		downloadMock.mockRejectedValue({ code: 'X', message: 'Nom trop long', status: 409 });
+		confirmMock.mockRejectedValue({ code: 'Y', message: 'Date refusée', status: 400 });
+		const r = render(Page);
+		await fireEvent.click(await r.findByTestId('payment-batch-download'));
+		const refus = await r.findByTestId('payment-batch-action-error');
+		expect(refus.textContent).toContain('Nom trop long');
+		expect(refus.getAttribute('role')).toBe('alert');
+		expect(r.getByTestId('payment-batch-actions').contains(refus)).toBe(false);
+
+		// L’erreur d’une autre action reste près de son bouton, même après un téléchargement refusé.
+		await waitFor(() =>
+			expect((r.getByTestId('payment-batch-confirm') as HTMLButtonElement).disabled).toBe(false),
+		);
+		await fireEvent.click(r.getByTestId('payment-batch-confirm'));
+		await waitFor(() =>
+			expect(r.getByTestId('payment-batch-action-error').textContent).toContain('Date refusée'),
+		);
+		const erreur = r.getByTestId('payment-batch-action-error');
+		expect(erreur.getAttribute('role')).toBe('alert');
+		expect(r.getByTestId('payment-batch-actions').contains(erreur)).toBe(true);
 	});
 });
 

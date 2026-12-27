@@ -1535,7 +1535,7 @@ payment-batches-errors-file-not-downloaded = This batch's file was never downloa
 payment-batches-errors-cancelled = This batch is cancelled: its file can no longer be downloaded.
 payment-batches-errors-file-partly-released = One or more invoices of this batch have been released: this batch's file can no longer be downloaded. If you keep a copy of it, it still contains these invoices: do not submit it to your bank.
 payment-batches-errors-item-not-releasable = This invoice cannot be released from this batch.
-payment-batches-errors-creditor-name-too-long = The file cannot be produced: a supplier name exceeds 70 characters, the bank's limit ({ $names }). Shorten it in Contacts, then download again.
+payment-batches-errors-creditor-name-too-long = The file cannot be produced: a supplier name has at most 70 characters, the bank's limit. In Contacts, shorten each name listed here ({ $names }), then download again.
 payment-batches-errors-company-name-too-long = Your company name exceeds 70 characters, the bank's limit. An administrator must shorten it in Settings → Organisation, then download again.
 bank-import-errors-legacy-reread-failed = Kesh cannot check that this statement does not repeat lines already imported by an earlier version: nothing has been saved. Ask your bank for a new export of this statement; failing that, check in the account's transaction list which lines are already there, and enter the others in a statement entered by hand.
 bank-import-errors-duplicate-file = This file has already been imported for this company.
@@ -4017,7 +4017,7 @@ payment-batches-invoice-in-batch = Already in batch no. { $batch }
 payment-batches-open = open and download the file
 payment-batches-payment-date = Actual payment date
 payment-batches-rejected = Invoices not included:
-payment-batches-none-created-name-too-long = No batch was created. First shorten the name shown below, then create the batch.
+payment-batches-none-created-name-too-long = No batch was created. First shorten each name shown below, then create the batch.
 payment-batches-select-invoices = Invoices to pay by transfer
 # Story 89-1 (#1873, #1913) — the downloaded file, the release, the cancellation by an administrator.
 payment-batches-file-state-downloaded = File downloaded on { $date }. Kesh does not know whether it was sent to your bank.

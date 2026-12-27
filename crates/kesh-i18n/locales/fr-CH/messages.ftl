@@ -1618,7 +1618,7 @@ payment-batches-errors-file-not-downloaded = Le fichier de ce lot n'a jamais ét
 payment-batches-errors-cancelled = Ce lot est annulé : son fichier ne se télécharge plus.
 payment-batches-errors-file-partly-released = Une ou plusieurs factures de ce lot ont été libérées : le fichier de ce lot ne se télécharge plus. Si vous en gardez une copie, elle contient encore ces factures : ne la déposez pas à votre banque.
 payment-batches-errors-item-not-releasable = Cette facture ne peut pas être libérée de ce lot.
-payment-batches-errors-creditor-name-too-long = Le fichier ne peut pas être produit : un nom de fournisseur dépasse 70 caractères, la limite de la banque ({ $names }). Raccourcissez-le dans le carnet d'adresses, puis téléchargez de nouveau.
+payment-batches-errors-creditor-name-too-long = Le fichier ne peut pas être produit : un nom de fournisseur compte 70 caractères au plus, la limite de la banque. Raccourcissez dans le carnet d'adresses chaque nom cité ici ({ $names }), puis téléchargez de nouveau.
 payment-batches-errors-company-name-too-long = Le nom de votre société dépasse 70 caractères, la limite de la banque. Un administrateur doit le raccourcir dans Paramètres → Organisation, puis téléchargez de nouveau.
 bank-import-errors-legacy-reread-failed = Kesh ne peut pas vérifier que ce relevé ne reprend pas des lignes déjà importées par une version antérieure : il n'a rien enregistré. Demandez à votre banque un nouvel export de ce relevé ; à défaut, vérifiez dans la liste des transactions du compte quelles lignes y figurent déjà, et saisissez les autres avec un relevé saisi à la main.
 bank-import-errors-duplicate-file = Ce fichier a déjà été importé pour cette entreprise.
@@ -4096,7 +4096,7 @@ payment-batches-invoice-in-batch = Déjà dans le lot n° { $batch }
 payment-batches-open = ouvrir et télécharger le fichier
 payment-batches-payment-date = Date de règlement effective
 payment-batches-rejected = Factures non incluses :
-payment-batches-none-created-name-too-long = Aucun lot n'a été créé. Raccourcissez d'abord le nom signalé ci-dessous, puis créez le lot.
+payment-batches-none-created-name-too-long = Aucun lot n'a été créé. Raccourcissez d'abord chaque nom signalé ci-dessous, puis créez le lot.
 payment-batches-select-invoices = Factures à régler par virement
 # Story 89-1 (#1873, #1913) — le fichier téléchargé, la libération, l'annulation par un administrateur.
 payment-batches-file-state-downloaded = Fichier téléchargé le { $date }. Kesh ne sait pas s’il a été transmis à votre banque.

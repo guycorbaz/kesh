@@ -517,6 +517,24 @@ describe('page des lots de virements — nom de fournisseur trop long (#2297)', 
 		expect(coches(r)).toEqual([true, true]);
 	});
 
+	it('le refus s’annonce', async () => {
+		const r = await envoyer({ batch: null, failed: [refusNom] });
+		expect(r.getByRole('alert').textContent).toContain('« Nom long »');
+	});
+
+	it('une facture payée ou prise par un autre lot entre-temps quitte la sélection gardée', async () => {
+		listSupplierInvoicesMock.mockReset();
+		listSupplierInvoicesMock
+			.mockResolvedValueOnce({ items: [facture(1), facture(2), facture(3)], total: 3 })
+			.mockResolvedValue({ items: [facture(2), { ...facture(3), openPaymentBatchId: 5 }], total: 2 });
+		const r = await envoyer({ batch: null, failed: [refusNom] });
+		expect(coches(r)).toEqual([true, false]);
+		createPaymentBatchMock.mockResolvedValueOnce({ batch: { id: 9 }, failed: [] });
+		await fireEvent.submit(r.getByTestId('payment-batch-form'));
+		await vi.waitFor(() => expect(createPaymentBatchMock).toHaveBeenCalledTimes(2));
+		expect(createPaymentBatchMock.mock.calls[1][0].supplierInvoiceIds).toEqual([2]);
+	});
+
 	it('l’envoi suivant porte les mêmes factures, puis la sélection se vide', async () => {
 		const r = await envoyer({ batch: null, failed: [refusNom] });
 		createPaymentBatchMock.mockResolvedValueOnce({ batch: { id: 9 }, failed: [] });

@@ -391,7 +391,10 @@ pub async fn get_payment_batch(
 /// requête `HEAD` exécute ce handler (axum) : elle marque, fige et audite sans
 /// livrer de corps. Refus `409` d'un lot annulé (`PAYMENT_BATCH_CANCELLED`),
 /// puis d'un lot dont une ligne est libérée
-/// (`PAYMENT_BATCH_FILE_PARTLY_RELEASED`), sans rien écrire. La marque est
+/// (`PAYMENT_BATCH_FILE_PARTLY_RELEASED`) ; au premier téléchargement seulement,
+/// d'un nom de plus de 70 caractères (#2297), celui de la société
+/// (`PAYMENT_BATCH_COMPANY_NAME_TOO_LONG`) puis ceux des fournisseurs
+/// (`PAYMENT_BATCH_CREDITOR_NAME_TOO_LONG`). Aucun refus n'écrit rien. La marque est
 /// commise avant que le corps sorte. Rejouée sur interblocage (écriture sous
 /// `FOR UPDATE`). `Cache-Control: no-store` : le fichier porte des IBAN.
 pub async fn get_payment_batch_pain001(

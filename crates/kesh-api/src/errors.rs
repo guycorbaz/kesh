@@ -7622,7 +7622,7 @@ impl IntoResponse for AppError {
                             "code": "PAYMENT_BATCH_CREDITOR_NAME_TOO_LONG",
                             "message": t_args(
                                 "payment-batches-errors-creditor-name-too-long",
-                                &format!("Le fichier ne peut pas être produit : un nom de fournisseur dépasse 70 caractères, la limite de la banque ({names}). Raccourcissez-le dans le carnet d'adresses, puis téléchargez de nouveau."),
+                                &format!("Le fichier ne peut pas être produit : un nom de fournisseur compte 70 caractères au plus, la limite de la banque. Raccourcissez dans le carnet d'adresses chaque nom cité ici ({names}), puis téléchargez de nouveau."),
                                 &args,
                             ),
                             "details": {

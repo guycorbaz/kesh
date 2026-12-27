@@ -2,7 +2,7 @@
 
 Status: review
 
-*Fiche rédigée le 2026-12-27, code lu à `007283108` (`main`) et à `ab139dd5a` (`epic/119-bugs-simples`). Rien n'a été compilé ni exécuté. Issue #2297 (P2).* **Release visée : la prochaine version** (numéro donné au tag). Sans migration ; ⚠️ contrat de l'API, donc une release `b`. **Base : `epic/119-bugs-simples`, `main` repris d'abord** (§ *Base et conflits*). Fiche sœur : `fix-2297a-nom-trop-long-lot-de-paiement.md`, indépendante.
+*Fiche rédigée le 2026-12-27, code lu à `007283108` (`main`) et à `ab139dd5a` (`epic/119-bugs-simples`). Rien n'a été compilé ni exécuté. Issue #2297 (P2).* **Release visée : la version qui suit la 0.31.0.** Son numéro se pose à l'intégration ; d'ici là, « prochaine version » est voulu dans les textes. Sans migration ; ⚠️ contrat de l'API, donc une release `b`. **Base : `epic/119-bugs-simples`, `main` repris d'abord** (§ *Base et conflits*). Fiche sœur : `fix-2297a-nom-trop-long-lot-de-paiement.md`, indépendante.
 
 Abréviations : **RT** = `crates/kesh-api/src/routes/contacts.rs` ; **PG** = `frontend/src/routes/(app)/contacts/+page.svelte` ; **SCP** = `frontend/src/lib/features/supplier-invoices/SupplierCreatePanel.svelte`. Numéros de ligne : ceux de `main`.
 
@@ -148,3 +148,4 @@ Développée le 2026-12-27 (Opus 5.6), à la suite du lot A et sur la même base
 - 2026-12-27 : Q1 close par Guy ; validation P1, 0/0/3/6, remédiée, prémisses relues au code. M1 : `contact-form-layout.spec.ts` et les tests Vitest nommés, plus un que le rapport ne citait pas (prénom de 71, l. 1146) ; M2 : verdict sans texte ; M3 : `main` repris d'abord. L1 à L6 appliquées ; L1 réfutée en partie : un test hors du plan de base existe déjà à l'écran (l. 1222).
 - 2026-12-27 : validation P2 ciblée, 0/0/0/4, les quatre LOW vérifiés au code et portés. **Validation terminée** : 0/0/3/6, puis 0/0/0/4.
 - 2026-12-27 : développement, de la base au dernier contrôle ciblé ; écarts au Dev Agent Record. Revue de code à faire.
+- 2026-12-27 : revue de code P1 (Opus 5.6), commune aux deux lots, 0/0/1/6. Ici, L4 : bordure rouge des champs du nom au panneau *Nouveau fournisseur*. L5 sans changement. Passe ciblée à faire.

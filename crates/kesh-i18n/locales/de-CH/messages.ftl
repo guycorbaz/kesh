@@ -1535,7 +1535,7 @@ payment-batches-errors-file-not-downloaded = Die Datei dieses Stapels wurde nie 
 payment-batches-errors-cancelled = Dieser Stapel ist storniert: Seine Datei lässt sich nicht mehr herunterladen.
 payment-batches-errors-file-partly-released = Eine oder mehrere Rechnungen dieses Stapels wurden freigegeben: Die Datei dieses Stapels lässt sich nicht mehr herunterladen. Falls Sie eine Kopie davon aufbewahren, enthält sie diese Rechnungen noch: Reichen Sie sie nicht bei Ihrer Bank ein.
 payment-batches-errors-item-not-releasable = Diese Rechnung kann nicht aus diesem Stapel freigegeben werden.
-payment-batches-errors-creditor-name-too-long = Die Datei kann nicht erstellt werden: Ein Lieferantenname überschreitet 70 Zeichen, die Grenze der Bank ({ $names }). Kürzen Sie ihn unter Kontakte und laden Sie die Datei erneut herunter.
+payment-batches-errors-creditor-name-too-long = Die Datei kann nicht erstellt werden: Ein Lieferantenname darf höchstens 70 Zeichen haben, die Grenze der Bank. Kürzen Sie unter Kontakte jeden hier genannten Namen ({ $names }) und laden Sie die Datei erneut herunter.
 payment-batches-errors-company-name-too-long = Der Name Ihres Unternehmens überschreitet 70 Zeichen, die Grenze der Bank. Ein Administrator muss ihn unter Einstellungen → Organisation kürzen; laden Sie die Datei danach erneut herunter.
 bank-import-errors-legacy-reread-failed = Kesh kann nicht prüfen, ob dieser Auszug bereits von einer früheren Version importierte Zeilen wiederholt: Es wurde nichts gespeichert. Bitten Sie Ihre Bank um einen neuen Export dieses Auszugs; andernfalls prüfen Sie in der Transaktionsliste des Kontos, welche Zeilen bereits vorhanden sind, und erfassen Sie die übrigen in einem von Hand erfassten Auszug.
 bank-import-errors-duplicate-file = Diese Datei wurde bereits für dieses Unternehmen importiert.
@@ -4011,7 +4011,7 @@ payment-batches-invoice-in-batch = Bereits im Zahlungsstapel Nr. { $batch }
 payment-batches-open = Datei öffnen und herunterladen
 payment-batches-payment-date = Effektives Zahlungsdatum
 payment-batches-rejected = Nicht enthaltene Rechnungen:
-payment-batches-none-created-name-too-long = Es wurde kein Stapel erstellt. Kürzen Sie zuerst den unten genannten Namen und erstellen Sie dann den Stapel.
+payment-batches-none-created-name-too-long = Es wurde kein Stapel erstellt. Kürzen Sie zuerst jeden unten genannten Namen und erstellen Sie dann den Stapel.
 payment-batches-select-invoices = Per Überweisung zu zahlende Rechnungen
 # Story 89-1 (#1873, #1913) — die heruntergeladene Datei, die Freigabe, die Stornierung durch einen Administrator.
 payment-batches-file-state-downloaded = Datei heruntergeladen am { $date }. Kesh weiss nicht, ob sie Ihrer Bank übermittelt wurde.
