@@ -7,6 +7,7 @@
 use kesh_db::entities::Company;
 use kesh_db::repositories::companies;
 use sqlx::MySqlPool;
+use unicode_normalization::UnicodeNormalization;
 
 use crate::errors::AppError;
 use crate::middleware::auth::CurrentUser;
@@ -67,7 +68,8 @@ pub fn exceeds_len(value: &str, max: usize) -> bool {
 ///   hangûl…, #1407) → refus `400` qui nomme
 ///   `field` et dit le geste — le champ **paraît vide** à l'écran, l'utilisateur ne
 ///   voit pas ce qu'il doit corriger ;
-/// - sinon → `Ok(Some(valeur rognée))`. Un texte qui **mêle** invisible et visible
+/// - sinon → `Ok(Some(valeur rognée, accents composés))` ([`rogner_et_composer`],
+///   #1411). Un texte qui **mêle** invisible et visible
 ///   (« Jean\u{AD}Pierre ») passe inchangé, comme dans
 ///   `routes::contacts::normalize_optional`.
 ///
@@ -85,7 +87,15 @@ pub fn optional_visible(value: Option<&str>, field: &str) -> Result<Option<Strin
             "{field} : aucun caractère visible (un trait d'union conditionnel seul, par exemple) — effacez le champ et saisissez-le de nouveau"
         )));
     }
-    Ok(Some(rogne.to_string()))
+    Ok(Some(rogner_et_composer(rogne)))
+}
+
+/// Rogne un texte et compose ses accents (NFC) — un nom ou une adresse copiés d'un
+/// Mac peuvent porter « é » en deux signes, dont l'accent n'a pas de glyphe dans la
+/// police du PDF (#1411). Employé par [`optional_visible`] et par
+/// [`crate::address_input`].
+pub(crate) fn rogner_et_composer(texte: &str) -> String {
+    texte.trim().nfc().collect()
 }
 
 /// Récupère la company de l'utilisateur courant.
