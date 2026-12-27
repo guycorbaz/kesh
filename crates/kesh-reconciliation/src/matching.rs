@@ -423,13 +423,22 @@ fn includes_words(long: &[String], short: &[String]) -> bool {
     })
 }
 
+/// Compte les découpes de noms, pour le test qui borne leur nombre
+/// (Story 116-6). Hors des tests, ne fait rien.
+#[cfg(test)]
+fn count_name_words_call() {
+    tests::NAME_WORDS_CALLS.with(|n| n.set(n.get() + 1));
+}
+
+#[cfg(not(test))]
+fn count_name_words_call() {}
+
 /// Les mots d'un nom (Story 116-6, AC-1) : accents retirés, minuscules, `ß`
 /// devenu `ss`, `œ` `oe`, `æ` `ae`, puis `ae`, `oe`, `ue` ramenés à `a`, `o`,
 /// `u` — « Müller », « Mueller » et « Muller » donnent le même mot. Tout ce qui
 /// n'est ni lettre ni chiffre sépare.
 fn name_words(name: &str) -> Vec<String> {
-    #[cfg(test)]
-    tests::NAME_WORDS_CALLS.with(|n| n.set(n.get() + 1));
+    count_name_words_call();
     let mut words = Vec::new();
     let mut word = String::new();
     let mut previous = ' ';

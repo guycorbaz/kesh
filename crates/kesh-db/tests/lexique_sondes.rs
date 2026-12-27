@@ -334,6 +334,11 @@ fn chaque_item_de_test_des_sources_se_range_dans_une_forme_connue() {
         ),
         (
             "kesh-api/src/routes/reconciliation.rs",
+            "mod row_review_tests",
+            FormeItem::ModAvecCorps,
+        ),
+        (
+            "kesh-api/src/routes/reconciliation.rs",
             "mod unreject_classification_tests",
             FormeItem::ModAvecCorps,
         ),
@@ -418,6 +423,12 @@ fn chaque_item_de_test_des_sources_se_range_dans_une_forme_connue() {
         (
             "kesh-qrbill/src/texte.rs",
             "fn caracteres_4_1_1",
+            FormeItem::Fonction,
+        ),
+        // Story 116-6 : le compteur d'appels du test qui borne le coût des noms.
+        (
+            "kesh-reconciliation/src/matching.rs",
+            "fn count_name_words_call",
             FormeItem::Fonction,
         ),
         (

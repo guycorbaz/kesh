@@ -462,3 +462,4 @@ Claude Opus 5.6 (`claude-opus-5-6`).
 - `docs/api-external.md`
 - `docs/manual/fr/chapitres/utilisateur/reconciliation-bancaire.tex`, `faq-et-depannage-utilisateur.tex`
 - `_bmad-output/implementation-artifacts/sprint-status.yaml`
+- 2026-12-27 : gate-ci sur `c6e9d2b4a` 8 091 / 1 / 22, arrêté à la garde `lexique_sondes` (kesh-db) : deux items de test hors liste (`mod row_review_tests`, et un `#[cfg(test)]` posé sur une instruction de `name_words`). L'appel passe par `count_name_words_call`, vide hors des tests ; la liste est complétée. `lexique_sondes` 4/4, `kesh-reconciliation` 163/163, clippy des deux crates. Gate complet à rejouer, commun avec l'epic 80.
