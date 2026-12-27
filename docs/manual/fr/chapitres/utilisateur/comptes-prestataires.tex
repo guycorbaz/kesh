@@ -32,7 +32,7 @@ Répétez ces étapes pour chaque devise~:
     \item Le \emph{Comptable} et l'\emph{Administrateur} voient les trois pages. Le rôle \emph{Consultation} ne les voit pas. % R003
     \item Sans compte déclaré, la page le dit et mène à \emph{Comptes bancaires}. % R004
     \item Le libellé tient sur une ligne et compte 1 à 120 caractères. La casse et les accents ne distinguent pas deux libellés. Le champ propose ceux que vous avez déjà saisis. % R005
-    \item Il existe un seul compte bancaire par libellé et par devise. % R006
+    \item Chez un prestataire, un libellé n'a qu'un compte bancaire non archivé par devise. % R006
     \item Un compte bancaire sert à un seul prestataire~: cocher une case décoche les deux autres. % R007
     \item Le compte lié est obligatoire. Un compte en devise demande la comptabilité multi-devises (\S\ref{sec:multi-devises}). Sa devise se règle au plan comptable (\S\ref{sec:devise-compte}). % R008
     \item Le compte de frais est un compte de charge, actif et postable. Il est en CHF ou dans la devise du solde. Un même compte en CHF peut servir à tous vos prestataires. % R009
@@ -52,7 +52,7 @@ Répétez ces étapes pour chaque devise~:
 \begin{itemize}
     \item Ils manquent à l'import bancaire, à la saisie d'un relevé et à la réconciliation bancaire. Tout passe par la page du prestataire. Une conversion ou un frais ne s'écrit ainsi pas deux fois. % R018
     \item Ils manquent aussi au règlement d'une facture client, au paiement d'une facture fournisseur et aux lots de paiement. % R019
-    \item Pour une facture fournisseur payée par un prestataire, réglez-la par un compte interne ou une écriture à la main. Rattachez ensuite la transaction à cette écriture. % R020
+    \item Une facture client ou fournisseur payée par un prestataire se règle en deux temps (\S\ref{sec:prestataire-une-fois}). % R020
     \item Un compte déjà rapproché à la réconciliation bancaire, puis déclaré compte de prestataire, garde ses rapprochements. % R021
 \end{itemize}
 
@@ -126,7 +126,7 @@ Le cours est celui du mois de la transaction. Entre deux devises étrangères, c
 Une règle d'affectation reconnaît aussi les transactions de PayPal et de Wise (\S\ref{sec:regles-affectation}). Trois filtres facultatifs restreignent sa condition~: % R034
 
 \begin{itemize}
-    \item \emph{Type chez le prestataire (exact)}~: pour PayPal, le type écrit dans le relevé, par exemple \texttt{General Payment}. Pour Wise, le début de l'identifiant, par exemple \texttt{CARD} ou \texttt{TRANSFER}~; % R035
+    \item \emph{Type chez le prestataire (exact)}~: pour PayPal, le type écrit dans le relevé, par exemple \texttt{General Payment}. Ce type peut couvrir des ventes~: précisez aussi le sens ou l'e-mail. Pour Wise, le début de l'identifiant, par exemple \texttt{CARD} ou \texttt{TRANSFER}~; % R035
     \item \emph{E-mail exact}~: l'adresse de l'autre partie~; % R036
     \item \emph{Sens}~: les entrées, les sorties, ou les deux. % R037
 \end{itemize}
@@ -203,7 +203,7 @@ Ce motif passe avant tous les autres. Kesh refuse aussi l'acceptation, sans rien
 \noindent\textbf{Une vente déjà passée}
 
 \begin{keshwarning}
-\textbf{Ne passez jamais une vente deux fois.} Avant de créer une règle ou d'écrire un produit, cherchez si la vente est déjà aux livres. % R059
+\textbf{Ne passez jamais une vente deux fois.} Avant de créer une règle ou d'écrire un produit, cherchez si la vente est déjà aux livres. Il en va de même d'un achat déjà passé. % R059
 \end{keshwarning}
 
 Si elle y est, le geste dépend de l'endroit où paraît le paiement~:
@@ -211,33 +211,62 @@ Si elle y est, le geste dépend de l'endroit où paraît le paiement~:
 \begin{itemize}
     \item \textbf{À examiner}~: rattachez la ligne à l'écriture de la vente. % R060
     \item \textbf{Écart}, faute d'identifiant dans l'écriture~: ajoutez-le au libellé de celle-ci (\S\ref{sec:modifier-ecriture}). Rechargez la page~: Kesh propose le rattachement. % R061
-    \item \textbf{Proposition de genre \emph{Règle}}~: ne l'acceptez pas, elle compterait le produit deux fois. Restreignez ou désactivez la règle. La ligne passe \emph{À examiner}~: rattachez-la. % R062
+    \item \textbf{Proposition de genre \emph{Règle}}~: ne l'acceptez pas, elle compterait le produit deux fois. Restreignez ou désactivez la règle. La ligne passe \emph{À examiner}~: rattachez-la. Si une autre règle la reconnaît, faites de même. % R062
+    \item \textbf{Règle déjà acceptée}~: annulez ce rapprochement (\S\ref{sec:prestataire-annuler}). Kesh contre-passe l'écriture en trop. Traitez ensuite la règle comme ci-dessus. % R063
 \end{itemize}
 
-Une \textbf{facture de Kesh} payée par un prestataire est aussi une vente déjà passée. Réglez-la en deux temps~: % R063
+\Needspace{6\baselineskip}
+\noindent\textbf{Une facture client de Kesh payée par un prestataire}
+
+Kesh a déjà compté cette vente. Réglez la facture par un \textbf{compte de passage}~: un compte d'attente en CHF, qui doit revenir à zéro. % R064
 
 \begin{keshetapes}
-    \item Enregistrez le règlement (\S\ref{sec:reglement-client}), mode \emph{Espèces ou autre compte}, avec un compte de passage en CHF.
+    \item Enregistrez le règlement (\S\ref{sec:reglement-client}), mode \emph{Espèces ou autre compte}, avec le compte de passage.
     \item Passez une écriture~: compte du solde au débit, compte de passage au crédit.
+    \item Prenez le montant brut, sans déduire les frais~: Kesh les écrit à part. % R065
     \item Mettez au libellé l'identifiant du paiement.
     \item Rechargez la revue. Acceptez le rattachement proposé, ou rattachez vous-même la ligne \emph{À examiner}.
+\end{keshetapes}
+
+Si la ligne est une proposition de genre \emph{Règle}, suivez d'abord la consigne ci-dessus.
+
+\textbf{Solde en devise}~: dans l'écriture, entrez le montant reçu en devise. Remplacez ensuite le montant en CHF par celui du règlement. Sinon, un reste demeure au compte de passage. % R066
+
+\Needspace{6\baselineskip}
+\noindent\textbf{Une facture fournisseur payée par un prestataire}
+
+Une écriture à la main ne règle pas la facture~: elle resterait à payer. Enregistrez donc d'abord le paiement sur sa fiche (\S\ref{sec:regler-facture-fournisseur}). % R067
+
+\begin{keshetapes}
+    \item Sur la fiche de la facture, payez par \emph{Compte interne}.
+    \item Choisissez le compte du plan du solde.
+    \item Sur la page du prestataire, rattachez la transaction à cette écriture.
+\end{keshetapes}
+
+\textbf{Solde en devise}~: son compte n'est pas proposé sur la fiche. Faites ainsi~: % R068
+
+\begin{keshetapes}
+    \item Sur la fiche, payez par \emph{Compte interne}, avec un compte de passage en CHF.
+    \item Passez une écriture~: compte de passage au débit, compte du solde au crédit.
+    \item Entrez le montant payé en devise. Remplacez le montant en CHF par celui de la facture.
+    \item Mettez au libellé l'identifiant de la transaction, puis rattachez-la à cette écriture.
 \end{keshetapes}
 
 \Needspace{5\baselineskip}
 \noindent\textbf{La réception à la banque}
 
-À la réconciliation bancaire, Kesh refuse d'écrire deux fois la réception d'un versement de prestataire (\S\ref{sec:deja-comptabilisee}). Rattachez-la à l'écriture du versement. % R064
+À la réconciliation bancaire, Kesh refuse d'écrire deux fois la réception d'un versement de prestataire (\S\ref{sec:deja-comptabilisee}). Rattachez-la à l'écriture du versement. % R069
 
 %%── 4 ──
 \subsection{Annuler un rapprochement}\label{sec:prestataire-annuler}
 
 \keshconcept
 
-Une transaction acceptée ou rattachée par erreur se détache. Si rien d'autre n'est rapproché de son écriture, Kesh contre-passe celle-ci. Sinon, l'écriture reste, et seul le lien se retire (\S\ref{sec:annuler-rapprochement}). % R065
+Une transaction acceptée ou rattachée par erreur se détache. Si rien d'autre n'est rapproché de son écriture, Kesh contre-passe celle-ci. Sinon, l'écriture reste, et seul le lien se retire (\S\ref{sec:annuler-rapprochement}). % R070
 
 \keshmiseenoeuvre
 
-Le geste se fait dans le détail du relevé importé, non sur la page du prestataire~: % R066
+Le geste se fait dans le détail du relevé importé, non sur la page du prestataire~: % R071
 
 \begin{keshetapes}
     \item Ouvrez \emph{Quotidien} → \emph{Importer des relevés}.
@@ -249,12 +278,12 @@ Le geste se fait dans le détail du relevé importé, non sur la page du prestat
 \keshregles
 
 \begin{itemize}
-    \item Un retrait, un versement, un virement ou une règle vers un autre compte bancaire ou une carte garde son écriture, si l'autre côté est rattaché. La transaction détachée passe \emph{Déjà comptabilisée}~: rattachez-la de nouveau (\S\ref{sec:prestataire-une-fois}). % R067
-    \item De même, si vous annulez le côté de la banque, l'écriture reste au prestataire. Rattachez-y de nouveau la réception. % R068
-    \item Vente rattachée~: rien d'autre n'est rapproché de l'écriture de la boutique. L'annulation la contre-passe donc. % R069
-    \item Conversion en une écriture~: annuler un côté ne retire que son lien. Annuler le second contre-passe l'écriture. % R070
-    \item Conversion en deux écritures~: annulez chacune des deux transactions. Entre les deux, le compte de conversion n'est pas soldé. % R071
-    \item Paiement par carte converti de Wise~: annuler une ligne libère toutes les lignes du paiement (\S\ref{sec:wise-carte}). % R072
+    \item Un retrait, un versement, un virement ou une règle vers un autre compte bancaire ou une carte garde son écriture, si l'autre côté est rattaché. La transaction détachée passe \emph{Déjà comptabilisée}~: rattachez-la de nouveau (\S\ref{sec:prestataire-une-fois}). % R072
+    \item De même, si vous annulez le côté de la banque, l'écriture reste au prestataire. Rattachez-y de nouveau la réception. % R073
+    \item Vente rattachée~: rien d'autre n'est rapproché de l'écriture de la boutique. L'annulation la contre-passe donc. Repassez ensuite la vente. % R074
+    \item Conversion en une écriture~: annuler un côté ne retire que son lien. Annuler le second contre-passe l'écriture. % R075
+    \item Conversion en deux écritures~: annulez chacune des deux transactions. Entre les deux, le compte de conversion n'est pas soldé. % R076
+    \item Paiement par carte converti de Wise~: annuler une ligne libère toutes les lignes du paiement (\S\ref{sec:wise-carte}). % R077
 \end{itemize}
 
 %%── 5 ──
@@ -262,7 +291,7 @@ Le geste se fait dans le détail du relevé importé, non sur la page du prestat
 
 \keshconcept
 
-PayPal donne ses transactions dans un fichier CSV. Kesh le répartit par devise, chacune vers son compte bancaire. Si l'administrateur l'a réglé, Kesh télécharge aussi les transactions sans fichier (\S\ref{sec:paypal-telecharger}). Les ventes viennent de vos boutiques~: Kesh n'en crée aucune. % R073
+PayPal donne ses transactions dans un fichier CSV. Kesh le répartit par devise, chacune vers son compte bancaire. Si l'administrateur l'a réglé, Kesh télécharge aussi les transactions sans fichier (\S\ref{sec:paypal-telecharger}). Les ventes viennent de vos boutiques~: Kesh n'en crée aucune. % R078
 
 \keshmiseenoeuvre
 
@@ -278,21 +307,21 @@ PayPal donne ses transactions dans un fichier CSV. Kesh le répartit par devise,
 \keshregles
 
 \begin{itemize}
-    \item Kesh n'importe que les lignes au statut \texttt{Completed}. Le compte rendu montre les autres. % R074
-    \item Il écarte les lignes \texttt{Memo} et les \textbf{paires neutres}~: une retenue, puis sa libération pour le même montant. Le compte rendu les compte. % R075
-    \item Chaque ligne donne une transaction pour le montant brut et une pour les frais. PayPal rend parfois des frais~: ils font aussi une transaction. % R076
-    \item Une transaction déjà importée est ignorée et comptée. Vous pouvez donc importer des périodes qui se chevauchent. % R077
-    \item Les dates sont celles du fichier, dans le fuseau horaire de votre compte PayPal. % R078
+    \item Kesh n'importe que les lignes au statut \texttt{Completed}. Le compte rendu montre les autres. % R079
+    \item Il écarte les lignes \texttt{Memo} et les \textbf{paires neutres}~: une retenue, puis sa libération pour le même montant. Le compte rendu les compte. % R080
+    \item Chaque ligne donne une transaction pour le montant brut et une pour les frais. PayPal rend parfois des frais~: ils font aussi une transaction. % R081
+    \item Une transaction déjà importée est ignorée et comptée. Vous pouvez donc importer des périodes qui se chevauchent. % R082
+    \item Les dates sont celles du fichier, dans le fuseau horaire de votre compte PayPal. % R083
 \end{itemize}
 
 {\renewcommand{\keshtitrerefus}{Kesh refuse tout le fichier si}%
 \begin{keshrefus}
-    une devise n'a pas de compte bancaire & ses transactions n'iraient nulle part & créez les comptes que nomme le message (\S\ref{sec:prestataire-declarer}) \\ % R079
-    des colonnes manquent & Kesh lit chaque colonne à son nom anglais & exportez le bon rapport, colonnes en anglais \\ % R080
-    une ligne est illisible, ou son net ne vaut pas le brut plus les frais & le solde serait faux & exportez de nouveau. Le message donne la ligne et le champ \\ % R081
-    aucune date ne dit si le jour ou le mois vient en premier & «~03/04~» peut se lire de deux façons & exportez une période qui contient un jour après le 12, ou changez le format des dates dans PayPal \\ % R082
-    des dates suivent deux ordres différents & Kesh ne saurait lequel croire & exportez de nouveau, sans retoucher le fichier \\ % R083
-    ce fichier a déjà été importé & ses lignes sont déjà là & exportez une autre période, ou passez à la revue \\ % R084
+    une devise n'a pas de compte bancaire & ses transactions n'iraient nulle part & créez les comptes que nomme le message (\S\ref{sec:prestataire-declarer}) \\ % R084
+    des colonnes manquent & Kesh lit chaque colonne à son nom anglais & exportez le bon rapport, colonnes en anglais \\ % R085
+    une ligne est illisible, ou son net ne vaut pas le brut plus les frais & le solde serait faux & exportez de nouveau. Le message donne la ligne et le champ \\ % R086
+    aucune date ne dit si le jour ou le mois vient en premier & «~03/04~» peut se lire de deux façons & exportez une période qui contient un jour après le 12, ou changez le format des dates dans PayPal \\ % R087
+    des dates suivent deux ordres différents & Kesh ne saurait lequel croire & exportez de nouveau, sans retoucher le fichier \\ % R088
+    ce fichier a déjà été importé & ses lignes sont déjà là & exportez une autre période, ou passez à la revue \\ % R089
 \end{keshrefus}
 }
 
@@ -301,7 +330,7 @@ PayPal donne ses transactions dans un fichier CSV. Kesh le répartit par devise,
 
 \keshconcept
 
-Kesh peut lire les transactions chez PayPal, sans passer par un fichier. Un administrateur pose d'abord les identifiants d'une application. La marche à suivre est au manuel d'administration, «~Télécharger les transactions PayPal par l'API~». Le téléchargement se lance à la main~: Kesh n'en fait aucun de lui-même. % R085
+Kesh peut lire les transactions chez PayPal, sans passer par un fichier. Un administrateur pose d'abord les identifiants d'une application. La marche à suivre est au manuel d'administration, «~Télécharger les transactions PayPal par l'API~». Le téléchargement se lance à la main~: Kesh n'en fait aucun de lui-même. % R090
 
 \keshmiseenoeuvre
 
@@ -315,39 +344,39 @@ Kesh peut lire les transactions chez PayPal, sans passer par un fichier. Un admi
 \keshregles
 
 \begin{itemize}
-    \item Le bouton ne paraît que pour un compte réglé. Sinon, seul l'administrateur lit que le téléchargement n'est pas configuré. L'import du fichier reste possible. % R086
-    \item La mention «~bac à sable~» signale une installation d'essai~: ces transactions ne sont pas réelles. % R087
-    \item La période proposée est l'exercice choisi, jusqu'à aujourd'hui. Une fin future est ramenée à aujourd'hui. % R088
-    \item PayPal peut mettre trois heures à publier une transaction. Le compte rendu dit jusqu'à quand ses données sont à jour. % R089
-    \item Kesh lit la période par tranches de 30 jours. La barre avance d'une «~fenêtre~» à chaque tranche. % R090
-    \item Si PayPal demande de patienter, Kesh attend et reprend seul. % R091
-    \item Le fichier et le téléchargement se mélangent sans doublon. % R092
-    \item Les dates d'un téléchargement sont à l'heure suisse. Une transaction proche de minuit peut donc avoir une autre date que dans le fichier. % R093
-    \item Un seul téléchargement tourne à la fois par compte. En relancer un reprend le suivi de celui qui court. Kesh vous dit alors quelle période il lit. % R094
-    \item Si Kesh affiche «~Suivi perdu~», relancez votre période. Rien ne se double. % R095
+    \item Le bouton ne paraît que pour un compte réglé. Sinon, seul l'administrateur lit que le téléchargement n'est pas configuré. L'import du fichier reste possible. % R091
+    \item La mention «~bac à sable~» signale une installation d'essai~: ces transactions ne sont pas réelles. % R092
+    \item La période proposée est l'exercice choisi, jusqu'à aujourd'hui. Une fin future est ramenée à aujourd'hui. % R093
+    \item PayPal peut mettre trois heures à publier une transaction. Le compte rendu dit jusqu'à quand ses données sont à jour. % R094
+    \item Kesh lit la période par tranches de 30 jours. La barre avance d'une «~fenêtre~» à chaque tranche. % R095
+    \item Si PayPal demande de patienter, Kesh attend et reprend seul. % R096
+    \item Le fichier et le téléchargement se mélangent sans doublon. % R097
+    \item Les dates d'un téléchargement sont à l'heure suisse. Une transaction proche de minuit peut donc avoir une autre date que dans le fichier. % R098
+    \item Un seul téléchargement tourne à la fois par compte. En relancer un reprend le suivi de celui qui court. Kesh vous dit alors quelle période il lit. % R099
+    \item Si Kesh affiche «~Suivi perdu~», relancez votre période. Rien ne se double. % R100
 \end{itemize}
 
 {\renewcommand{\keshtitrerefus}{Le téléchargement est refusé ou échoue si}%
 \begin{keshrefus}
-    le début suit la fin, ou tombe dans le futur & il n'y aurait rien à lire & corrigez les dates \\ % R096
-    le début remonte à plus de trois ans & PayPal ne garde pas plus & importez un fichier, ou raccourcissez la période \\ % R097
-    PayPal refuse les identifiants ou le droit de lecture & Kesh n'a pas accès aux données & demandez à l'administrateur de les corriger \\ % R098
-    PayPal ne répond pas après six essais & le service est indisponible ou limite les demandes & relancez plus tard \\ % R099
-    la réponse du prestataire est illisible, ou les transactions d'un versement Stripe n'en font pas le montant & Kesh importerait faux & relancez plus tard. Le message donne, s'il y a lieu, la période en cause \\ % R100
-    une devise n'a pas de compte bancaire & ses transactions n'iraient nulle part & créez le compte (\S\ref{sec:prestataire-declarer}) \\ % R101
+    le début suit la fin, ou tombe dans le futur & il n'y aurait rien à lire & corrigez les dates \\ % R101
+    le début remonte à plus de trois ans & PayPal ne garde pas plus & importez un fichier, ou raccourcissez la période \\ % R102
+    PayPal refuse les identifiants ou le droit de lecture & Kesh n'a pas accès aux données & demandez à l'administrateur de les corriger \\ % R103
+    PayPal ne répond pas après six essais & le service est indisponible ou limite les demandes & relancez plus tard \\ % R104
+    la réponse du prestataire est illisible, ou les transactions d'un versement Stripe n'en font pas le montant & Kesh importerait faux & relancez plus tard. Le message donne, s'il y a lieu, la période en cause \\ % R105
+    une devise n'a pas de compte bancaire & ses transactions n'iraient nulle part & créez le compte (\S\ref{sec:prestataire-declarer}) \\ % R106
 \end{keshrefus}
 }
 
-Après un échec, rien n'est enregistré. Relancez la même période. % R102
+Après un échec, rien n'est enregistré. Relancez la même période. % R107
 
 %%── 7 ──
 \subsection{PayPal~: lire la revue}\label{sec:comptes-paypal}
 
 \keshconcept
 
-Votre boutique passe l'écriture de chaque vente, au débit du compte PayPal. Elle met «~TXN~» et l'identifiant de la transaction au libellé. Kesh rapproche ainsi le paiement de sa vente. % R103
+Votre boutique passe l'écriture de chaque vente, au débit du compte PayPal. Elle met «~TXN~» et l'identifiant de la transaction au libellé. Kesh rapproche ainsi le paiement de sa vente. % R108
 
-Il ne le fait que pour un paiement reçu de l'un de ces types~: % R104
+Il ne le fait que pour un paiement reçu de l'un de ces types~: % R109
 
 \begin{itemize}
     \item \texttt{Website Payment}~;
@@ -358,33 +387,34 @@ Il ne le fait que pour un paiement reçu de l'un de ces types~: % R104
     \item \texttt{Payment Received}.
 \end{itemize}
 
-Un paiement reçu d'un autre type, comme \texttt{General Payment}, n'est pas rapproché, même si sa vente existe. % R105
+Un paiement reçu d'un autre type, comme \texttt{General Payment}, n'est pas rapproché, même si sa vente existe. % R110
 
 \keshmiseenoeuvre
 
 Suivez les étapes de la \S\ref{sec:prestataire-revue}. Dans \emph{Genre}, vous lirez~:
 
 \begin{itemize}
-    \item \emph{Vente rattachée}~: le paiement rejoint l'écriture de la vente. Rien ne s'écrit. % R106
-    \item \emph{Frais}~: une écriture entre le compte de frais et le compte PayPal. % R107
-    \item \emph{Règle}~: une écriture à la contrepartie d'une règle d'affectation (\S\ref{sec:prestataire-revue}). % R108
-    \item \emph{Conversion}~: les deux côtés d'un change. Kesh passe une écriture si un côté est en CHF, sinon deux, par le compte de conversion. % R109
-    \item \emph{Retrait}~: un virement de PayPal vers votre banque. % R110
+    \item \emph{Vente rattachée}~: le paiement rejoint l'écriture de la vente. Rien ne s'écrit. % R111
+    \item \emph{Frais}~: une écriture entre le compte de frais et le compte PayPal. % R112
+    \item \emph{Règle}~: une écriture à la contrepartie d'une règle d'affectation (\S\ref{sec:prestataire-revue}). % R113
+    \item \emph{Conversion}~: les deux côtés d'un change. Kesh passe une écriture si un côté est en CHF, sinon deux, par le compte de conversion. % R114
+    \item \emph{Retrait}~: un virement de PayPal vers votre banque. % R115
 \end{itemize}
 
 \keshregles
 
 \begin{itemize}
-    \item Une vente se rattache si une seule écriture de l'exercice porte l'identifiant, pour le même montant brut et la même devise. % R111
-    \item Le retrait va au compte lié du compte bancaire principal, prérempli. Sans compte principal, choisissez dans la ligne le \emph{Compte de destination}, un compte d'actif en CHF. Cochez ensuite la ligne. % R112
-    \item Une destination préremplie ne se change pas. Si l'argent est arrivé sur un autre compte, n'acceptez pas~: voyez les étapes ci-dessous. % R113
-    \item Remboursements, litiges et retenues isolées demandent une règle ou une écriture à la main. % R114
+    \item Une vente se rattache si une seule écriture de l'exercice porte l'identifiant, pour le même montant brut et la même devise. % R116
+    \item Le retrait va au compte lié du compte bancaire principal, prérempli. Sans compte principal, choisissez dans la ligne le \emph{Compte de destination}, un compte d'actif en CHF. Cochez ensuite la ligne. % R117
+    \item Une destination préremplie ne se change pas. Si l'argent est arrivé sur un autre compte, n'acceptez pas~: voyez les étapes ci-dessous. % R118
+    \item Remboursements, litiges et retenues isolées demandent une règle ou une écriture à la main. % R119
 \end{itemize}
 
 Pour un retrait arrivé sur un autre compte que celui prérempli~:
 
 \begin{keshetapes}
-    \item Passez l'écriture à la main, avec «~TXN~» et l'identifiant au libellé.
+    \item Passez l'écriture à la main~: compte de l'autre banque au débit, compte du solde PayPal au crédit.
+    \item Mettez au libellé «~TXN~» et l'identifiant.
     \item Rattachez-y la réception, à la réconciliation bancaire (\S\ref{sec:rattacher-reglement}).
     \item Rechargez la page PayPal. La ligne est passée \emph{Déjà comptabilisée}.
     \item Rattachez-la à la même écriture.
@@ -392,21 +422,21 @@ Pour un retrait arrivé sur un autre compte que celui prérempli~:
 
 {\renewcommand{\keshtitrerefus}{Écart}%
 \begin{keshrefus}
-    \emph{Encaissement sans vente} & aucune écriture ne porte l'identifiant & importez la vente de la boutique, ou passez-la. Si elle est déjà passée, voyez la \S\ref{sec:prestataire-une-fois} \\ % R115
-    \emph{Vente sans encaissement} & une vente porte un identifiant absent de PayPal & importez le relevé manquant, ou corrigez la vente \\ % R116
-    \emph{Montant ou devise différents} & la vente ne concorde pas. La ligne donne l'attendu et le trouvé & corrigez l'écriture de la vente \\ % R117
-    \emph{Vente déjà rattachée à une autre transaction} & la vente a été importée deux fois, ou rattachée à la main & contrôlez l'autre rattachement \\ % R118
+    \emph{Encaissement sans vente} & aucune écriture ne porte l'identifiant & importez la vente de la boutique, ou passez-la. Si elle est déjà passée, voyez la \S\ref{sec:prestataire-une-fois} \\ % R120
+    \emph{Vente sans encaissement} & une vente porte un identifiant absent de PayPal & importez le relevé manquant, ou corrigez la vente \\ % R121
+    \emph{Montant ou devise différents} & la vente ne concorde pas. La ligne donne l'attendu et le trouvé & corrigez l'écriture de la vente \\ % R122
+    \emph{Vente déjà rattachée à une autre transaction} & la vente a été importée deux fois, ou rattachée à la main & contrôlez l'autre rattachement \\ % R123
 \end{keshrefus}
 }
 
 {\renewcommand{\keshtitrerefus}{À examiner}%
 \begin{keshrefus}
-    \emph{Plusieurs ventes portent cette TXN} & Kesh ne sait pas laquelle choisir & rattachez la bonne \\ % R119
-    \emph{Compte de frais non réglé} & le compte bancaire n'en a pas & réglez-le (\S\ref{sec:prestataire-declarer}) \\ % R120
-    \emph{Conversion sans sa paire} & l'autre côté manque & importez-le, ou passez l'écriture à la main \\ % R121
-    \emph{Retrait d'un solde en devise} & Kesh n'écrit que les retraits en CHF & passez l'écriture à la main \\ % R122
-    \emph{Aucune règle} & rien ne reconnaît la ligne & si la vente est déjà passée, rattachez la ligne à son écriture~: n'en passez pas d'autre. Sinon, créez une règle avec le type, le nom ou l'e-mail affichés, ou passez l'écriture à la main \\ % R123
-    \emph{Déjà comptabilisée} & l'écriture existe & rattachez la ligne (\S\ref{sec:prestataire-une-fois}) \\ % R124
+    \emph{Plusieurs ventes portent cette TXN} & Kesh ne sait pas laquelle choisir & rattachez la bonne \\ % R124
+    \emph{Compte de frais non réglé} & le compte bancaire n'en a pas & réglez-le (\S\ref{sec:prestataire-declarer}) \\ % R125
+    \emph{Conversion sans sa paire} & l'autre côté manque & importez-le, ou passez l'écriture à la main \\ % R126
+    \emph{Retrait d'un solde en devise} & Kesh n'écrit que les retraits en CHF & passez l'écriture à la main \\ % R127
+    \emph{Aucune règle} & rien ne reconnaît la ligne & si la vente est déjà passée, rattachez la ligne à son écriture~: n'en passez pas d'autre. Sinon, créez une règle avec le type, le nom ou l'e-mail affichés, ou passez l'écriture à la main \\ % R128
+    \emph{Déjà comptabilisée} & l'écriture existe & rattachez la ligne (\S\ref{sec:prestataire-une-fois}) \\ % R129
 \end{keshrefus}
 }
 
@@ -415,12 +445,12 @@ Pour un retrait arrivé sur un autre compte que celui prérempli~:
 
 \keshconcept
 
-Le compte du plan d'un solde Stripe est un \textbf{compte de transit}. Vos ventes y entrent. Les frais et les versements vers votre banque en sortent. Kesh lit les transactions dans le rapport des versements, ou les télécharge (\S\ref{sec:stripe-telecharger}). % R125
+Le compte du plan d'un solde Stripe est un \textbf{compte de transit}. Vos ventes y entrent. Les frais et les versements vers votre banque en sortent. Kesh lit les transactions dans le rapport des versements, ou les télécharge (\S\ref{sec:stripe-telecharger}). % R130
 
 \keshmiseenoeuvre
 
 \begin{keshetapes}
-    \item Importez d'abord dans Kesh les ventes de votre boutique. % R126
+    \item Importez d'abord dans Kesh les ventes de votre boutique. % R131
     \item Dans Stripe, ouvrez \emph{Rapports} → \emph{Rapprochement des versements}, rapport détaillé.
     \item Ajoutez la colonne \texttt{source\_id} (ou \texttt{charge\_id}).
     \item Choisissez le fuseau horaire, puis exportez en CSV.
@@ -432,23 +462,23 @@ Le compte du plan d'un solde Stripe est un \textbf{compte de transit}. Vos vente
 \keshregles
 
 \begin{itemize}
-    \item Chaque ligne donne une transaction pour le montant brut et une pour les frais. Chaque versement en donne une pour le net. % R127
-    \item Une transaction déjà importée est ignorée et comptée. % R128
-    \item Le compte rendu donne aussi les versements lus, avec leur net. % R129
-    \item La date d'une ligne est celle du fuseau choisi à l'export. % R130
+    \item Chaque ligne donne une transaction pour le montant brut et une pour les frais. Chaque versement en donne une pour le net. % R132
+    \item Une transaction déjà importée est ignorée et comptée. % R133
+    \item Le compte rendu donne aussi les versements lus, avec leur net. % R134
+    \item La date d'une ligne est celle du fuseau choisi à l'export. % R135
 \end{itemize}
 
 \begin{keshwarning}
-\textbf{Ne filtrez pas le rapport par catégorie.} Kesh calcule chaque versement à partir de toutes ses lignes. Un rapport filtré donnerait un versement faux, que votre banque n'a jamais reçu. % R131
+\textbf{Ne filtrez pas le rapport par catégorie.} Kesh calcule chaque versement à partir de toutes ses lignes. Un rapport filtré donnerait un versement faux, que votre banque n'a jamais reçu. % R136
 \end{keshwarning}
 
 {\renewcommand{\keshtitrerefus}{Kesh refuse tout le fichier si}%
 \begin{keshrefus}
-    une devise n'a pas de compte bancaire & ses transactions n'iraient nulle part & créez les comptes que nomme le message (\S\ref{sec:prestataire-declarer}) \\ % R132
-    la colonne \texttt{source\_id} ou \texttt{charge\_id} manque & elle porte l'identifiant que la vente met à son libellé & ajoutez-la à l'export \\ % R133
-    une ligne n'a pas d'identifiant de versement & Kesh ne lit que les versements automatiques & exportez le rapport des versements automatiques \\ % R134
-    un montant porte une virgule, ou le net ne vaut pas le brut moins les frais & Kesh ne lirait pas le bon montant & exportez-le de nouveau, sans le retoucher. Le message donne la ligne \\ % R135
-    ce fichier a déjà été importé & ses lignes sont déjà là & exportez une autre période, ou passez à la revue \\ % R136
+    une devise n'a pas de compte bancaire & ses transactions n'iraient nulle part & créez les comptes que nomme le message (\S\ref{sec:prestataire-declarer}) \\ % R137
+    une colonne manque, comme \texttt{source\_id} ou \texttt{charge\_id} & Kesh lit chaque colonne à son nom. Ces deux-là portent l'identifiant de la charge & ajoutez à l'export la colonne que nomme le message \\ % R138
+    une ligne n'a pas d'identifiant de versement & Kesh ne lit que les versements automatiques & exportez le rapport des versements automatiques \\ % R139
+    un montant porte une virgule, ou le net ne vaut pas le brut moins les frais & Kesh ne lirait pas le bon montant & exportez-le de nouveau, sans le retoucher. Le message donne la ligne \\ % R140
+    ce fichier a déjà été importé & ses lignes sont déjà là & exportez une autre période, ou passez à la revue \\ % R141
 \end{keshrefus}
 }
 
@@ -456,10 +486,10 @@ Le compte du plan d'un solde Stripe est un \textbf{compte de transit}. Vos vente
 \noindent\textbf{Le compte de versement}
 
 \begin{itemize}
-    \item C'est le compte où Stripe verse le solde~: une banque ou un compte Wise, dans la devise du solde. Ce n'est jamais un compte Stripe ou PayPal. % R137
-    \item Sans lui, les versements vont \emph{À examiner}. % R138
-    \item Kesh le contrôle à chaque revue et à chaque acceptation. S'il est archivé, clos ou passé à une autre devise, le versement va \emph{À examiner}. % R139
-    \item Dans \emph{Modifier}, un compte de versement archivé ou clos reste affiché et marqué. Il se vide si vous changez le compte lié. % R140
+    \item C'est le compte où Stripe verse le solde~: une banque ou un compte Wise, dans la devise du solde. Ce n'est jamais un compte Stripe ou PayPal. % R142
+    \item Sans lui, les versements vont \emph{À examiner}. % R143
+    \item Kesh le contrôle à chaque revue et à chaque acceptation. S'il est archivé, clos ou passé à une autre devise, le versement va \emph{À examiner}. % R144
+    \item Dans \emph{Modifier}, un compte de versement archivé ou clos reste affiché et marqué. Il se vide si vous changez le compte lié. % R145
 \end{itemize}
 
 %%── 9 ──
@@ -467,7 +497,7 @@ Le compte du plan d'un solde Stripe est un \textbf{compte de transit}. Vos vente
 
 \keshconcept
 
-Kesh peut lire les versements directement chez Stripe. Un administrateur pose d'abord une clé en lecture. La marche à suivre est au manuel d'administration, «~Télécharger les versements Stripe par l'API~». Les gestes et les règles sont ceux de PayPal (\S\ref{sec:paypal-telecharger}), sauf ce qui suit. % R141
+Kesh peut lire les versements directement chez Stripe. Un administrateur pose d'abord une clé en lecture. La marche à suivre est au manuel d'administration, «~Télécharger les versements Stripe par l'API~». Les gestes et les règles sont ceux de PayPal (\S\ref{sec:paypal-telecharger}), sauf ce qui suit. % R146
 
 \keshmiseenoeuvre
 
@@ -479,12 +509,12 @@ Kesh peut lire les versements directement chez Stripe. Un administrateur pose d'
 \keshregles
 
 \begin{itemize}
-    \item La période désigne les versements payés, selon leur date d'arrivée à l'heure suisse. % R142
-    \item Le début ne remonte pas à plus de trente ans. % R143
-    \item La barre avance d'un versement à la fois. % R144
-    \item Un versement récent peut tarder à paraître chez Stripe. Relancez la période plus tard. % R145
-    \item Les versements manuels ne se téléchargent pas. Le compte rendu les nomme~: passez leurs écritures à la main. % R146
-    \item Une monnaie à trois décimales, comme le dinar koweïtien, fait échouer le téléchargement. % R147
+    \item La période désigne les versements payés, selon leur date d'arrivée à l'heure suisse. % R147
+    \item Le début ne remonte pas à plus de trente ans. % R148
+    \item La barre avance d'un versement à la fois. % R149
+    \item Un versement récent peut tarder à paraître chez Stripe. Relancez la période plus tard. % R150
+    \item Les versements manuels ne se téléchargent pas. Le compte rendu les nomme~: passez leurs écritures à la main. % R151
+    \item Une monnaie à trois décimales, comme le dinar koweïtien, fait échouer le téléchargement. % R152
 \end{itemize}
 
 %%── 10 ──
@@ -492,7 +522,7 @@ Kesh peut lire les versements directement chez Stripe. Un administrateur pose d'
 
 \keshconcept
 
-Une \textbf{charge} est le paiement d'un client chez Stripe. Votre boutique passe la vente au débit du compte de transit. Elle met au libellé l'identifiant de la charge, qui commence par \texttt{ch\_} ou \texttt{py\_}. Kesh rapproche chaque charge de sa vente, puis écrit les frais et le versement. % R148
+Une \textbf{charge} est le paiement d'un client chez Stripe. Votre boutique passe la vente au débit du compte de transit. Elle met au libellé l'identifiant de la charge, qui commence par \texttt{ch\_} ou \texttt{py\_}. Kesh rapproche chaque charge de sa vente, puis écrit les frais et le versement. % R153
 
 \Needspace{5\baselineskip}
 \noindent\textbf{Un exemple}
@@ -504,43 +534,43 @@ Une vente de 100.00 EUR coûte 3.20 EUR de frais. La boutique a passé la vente.
 Suivez les étapes de la \S\ref{sec:prestataire-revue}. Dans \emph{Genre}, vous lirez~:
 
 \begin{itemize}
-    \item «~Rattachement à la vente n° …~»~: la charge rejoint l'écriture de la vente. Rien ne s'écrit. % R149
-    \item \emph{Frais}~: une écriture entre le compte de frais et le compte de transit. % R150
-    \item «~Versement vers …~»~: une écriture du compte de transit vers le compte de versement. % R151
+    \item «~Rattachement à la vente n° …~»~: la charge rejoint l'écriture de la vente. Rien ne s'écrit. % R154
+    \item \emph{Frais}~: une écriture entre le compte de frais et le compte de transit. % R155
+    \item «~Versement vers …~»~: une écriture du compte de transit vers le compte de versement. % R156
 \end{itemize}
 
 \keshregles
 
 \begin{itemize}
-    \item Une charge se rattache si une seule écriture de l'exercice porte l'identifiant, pour le même montant brut et la même devise. % R152
-    \item Aucune règle d'affectation ne s'applique à Stripe. % R153
-    \item Kesh ne convertit rien~: le versement garde la devise du solde. % R154
-    \item La vente et le versement peuvent avoir des cours différents. L'écart en CHF reste au compte de transit jusqu'à la réévaluation (\S\ref{sec:reevaluation-devises}). % R155
+    \item Une charge se rattache si une seule écriture de l'exercice porte l'identifiant, pour le même montant brut et la même devise. % R157
+    \item Aucune règle d'affectation ne s'applique à Stripe. % R158
+    \item Kesh ne convertit rien~: le versement garde la devise du solde. % R159
+    \item La vente et le versement peuvent avoir des cours différents. L'écart en CHF reste au compte de transit jusqu'à la réévaluation (\S\ref{sec:reevaluation-devises}). % R160
 \end{itemize}
 
 {\renewcommand{\keshtitrerefus}{Écart}%
 \begin{keshrefus}
-    \emph{Charge sans vente} & aucune écriture ne porte l'identifiant & importez les ventes de la boutique, ou passez la vente. Si elle est déjà passée, voyez la \S\ref{sec:prestataire-une-fois} \\ % R156
-    \emph{Vente sans charge} & une vente porte un identifiant absent de Stripe & importez le rapport manquant, ou corrigez la vente \\ % R157
-    \emph{Montant ou devise différents} & la vente ne concorde pas. La ligne donne l'attendu et le trouvé & corrigez l'écriture de la vente \\ % R158
-    \emph{Vente déjà rattachée à une autre charge} & la vente a été importée deux fois, ou rattachée à la main & contrôlez l'autre rattachement \\ % R159
-    «~Versement incomplet~» & les lignes importées ne font pas le montant du versement & importez le rapport complet de ce versement \\ % R160
-    «~Versement sans réception~» & aucune transaction de la banque ou de Wise n'est encore rattachée à l'écriture du versement & importez le relevé du compte de versement, puis rattachez la réception \\ % R161
+    \emph{Charge sans vente} & aucune écriture ne porte l'identifiant & importez les ventes de la boutique, ou passez la vente. Si elle est déjà passée, voyez la \S\ref{sec:prestataire-une-fois} \\ % R161
+    \emph{Vente sans charge} & une vente porte un identifiant absent de Stripe & importez le rapport manquant, ou corrigez la vente \\ % R162
+    \emph{Montant ou devise différents} & la vente ne concorde pas. La ligne donne l'attendu et le trouvé & corrigez l'écriture de la vente \\ % R163
+    \emph{Vente déjà rattachée à une autre charge} & la vente a été importée deux fois, ou rattachée à la main & contrôlez l'autre rattachement \\ % R164
+    «~Versement incomplet~» & les lignes importées ne font pas le montant du versement & importez le rapport complet de ce versement \\ % R165
+    «~Versement sans réception~» & aucune transaction de la banque ou de Wise n'est encore rattachée à l'écriture du versement & importez le relevé du compte de versement, puis rattachez la réception \\ % R166
 \end{keshrefus}
 }
 
 Pour le dernier écart, ne passez pas d'autre écriture. Une réception à la banque se rattache à la réconciliation bancaire (\S\ref{sec:deja-comptabilisee}). Une réception chez Wise se rattache à la page Wise (\S\ref{sec:comptes-wise}). Kesh la propose si elle suit le versement de cinq jours au plus. Au-delà, utilisez \emph{Rattacher à une écriture}.
 
-L'écart demeure jusque-là, même d'un exercice à l'autre. % R162
+L'écart demeure jusque-là, même d'un exercice à l'autre. % R167
 
 {\renewcommand{\keshtitrerefus}{À examiner}%
 \begin{keshrefus}
-    plusieurs ventes portent le même identifiant & Kesh ne sait pas laquelle choisir & rattachez la bonne \\ % R163
-    un frais sans compte de frais & le compte bancaire n'en a pas & réglez-le (\S\ref{sec:prestataire-declarer}) \\ % R164
-    un versement sans compte de versement utilisable & il manque, ou ne convient plus & réglez-le (\S\ref{sec:stripe-importer}) \\ % R165
-    un remboursement, ou une autre catégorie Stripe comme un litige & Kesh ne l'écrit pas & passez l'écriture à la main \\ % R166
-    un versement qui porte un retour de versement, ou d'un montant positif ou nul & ce n'est pas un versement ordinaire & passez l'écriture à la main \\ % R167
-    «~Déjà comptabilisée~» & l'écriture existe & rattachez la ligne (\S\ref{sec:prestataire-une-fois}) \\ % R168
+    plusieurs ventes portent le même identifiant & Kesh ne sait pas laquelle choisir & rattachez la bonne \\ % R168
+    un frais sans compte de frais & le compte bancaire n'en a pas & réglez-le (\S\ref{sec:prestataire-declarer}) \\ % R169
+    un versement sans compte de versement utilisable & il manque, ou ne convient plus & réglez-le (\S\ref{sec:stripe-importer}) \\ % R170
+    un remboursement, ou une autre catégorie Stripe comme un litige & Kesh ne l'écrit pas & passez l'écriture à la main \\ % R171
+    un versement qui porte un retour de versement, ou d'un montant positif ou nul & ce n'est pas un versement ordinaire & passez l'écriture à la main \\ % R172
+    «~Déjà comptabilisée~» & l'écriture existe & rattachez la ligne (\S\ref{sec:prestataire-une-fois}) \\ % R173
 \end{keshrefus}
 }
 
@@ -549,26 +579,26 @@ L'écart demeure jusque-là, même d'un exercice à l'autre. % R162
 
 \keshconcept
 
-Wise donne un relevé par solde. Kesh les lit au format CSV. L'export doit indiquer les frais à part, sinon Kesh ne pourrait pas les passer en charge. Il n'y a pas de téléchargement automatique depuis Wise. % R169
+Wise donne un relevé par solde. Kesh les lit au format CSV. L'export doit indiquer les frais à part, sinon Kesh ne pourrait pas les passer en charge. Il n'y a pas de téléchargement automatique depuis Wise. % R174
 
 \keshmiseenoeuvre
 
 \begin{keshetapes}
     \item Dans Wise, ouvrez l'export des relevés.
     \item Choisissez la période et le format CSV.
-    \item Cochez «~Afficher les transactions dont les frais sont indiqués séparément~». % R170
+    \item Cochez «~Afficher les transactions dont les frais sont indiqués séparément~». % R175
     \item Téléchargez le fichier zip. Ne le décompressez pas.
 \end{keshetapes}
 
 \keshregles
 
 \begin{itemize}
-    \item Exportez des périodes jointives, sans trou. Kesh vérifie que l'ouverture d'un relevé égale la clôture du précédent. % R171
-    \item Ce contrôle ne voit pas des lignes manquantes qui s'annulent, comme une recharge et une dépense du même montant. Un paiement par carte peut alors se proposer sans l'une de ses lignes. % R172
-    \item Un relevé sans aucun frais est accepté, avec ou sans l'option. % R173
-    \item La ligne de frais d'une opération peut être tombée juste avant la période. Kesh l'admet une fois par fichier. % R174
-    \item Si cette opération est la seule du relevé à porter des frais, Kesh refuse pourtant le fichier. Exportez un jour de plus. % R175
-    \item Kesh ne voit pas toujours l'oubli de l'option. Un relevé qui ne porte qu'une seule opération à frais non séparés, et une ligne de frais isolée, passe. Vérifiez que l'option était cochée. % R176
+    \item Exportez des périodes jointives, sans trou. Kesh vérifie que l'ouverture d'un relevé égale la clôture du précédent. % R176
+    \item Ce contrôle ne voit pas des lignes manquantes qui s'annulent, comme une recharge et une dépense du même montant. Un paiement par carte peut alors se proposer sans l'une de ses lignes. % R177
+    \item Un relevé sans aucun frais est accepté, avec ou sans l'option. % R178
+    \item La ligne de frais d'une opération peut être tombée juste avant la période. Kesh l'admet une fois par fichier. % R179
+    \item Si cette opération est la seule du relevé à porter des frais, Kesh refuse pourtant le fichier. Exportez un jour de plus. % R180
+    \item Kesh ne voit pas toujours l'oubli de l'option. Un relevé qui ne porte qu'une seule opération à frais non séparés, et une ligne de frais isolée, passe. Vérifiez que l'option était cochée. % R181
 \end{itemize}
 
 %%── 12 ──
@@ -576,7 +606,7 @@ Wise donne un relevé par solde. Kesh les lit au format CSV. L'export doit indiq
 
 \keshconcept
 
-Vous donnez à Kesh le zip de Wise, ou plusieurs fichiers CSV d'un coup. Chaque relevé va au compte bancaire de sa devise. L'envoi passe en entier, ou pas du tout. % R177
+Vous donnez à Kesh le zip de Wise, ou plusieurs fichiers CSV d'un coup. Chaque relevé va au compte bancaire de sa devise. L'envoi passe en entier, ou pas du tout. % R182
 
 \keshmiseenoeuvre
 
@@ -590,74 +620,74 @@ Vous donnez à Kesh le zip de Wise, ou plusieurs fichiers CSV d'un coup. Chaque 
 \keshregles
 
 \begin{itemize}
-    \item Le compte rendu donne, par fichier, les transactions insérées, les doublons et les soldes d'ouverture et de clôture. % R178
-    \item Une ligne déjà importée est ignorée et comptée. Un relevé peut donc chevaucher le précédent. % R179
-    \item Si un relevé ne commence pas où finissait le précédent, Kesh l'importe et vous en avertit. Il manque peut-être une période. % R180
-    \item Kesh ne lit que les fichiers CSV à la racine du zip. Le compte rendu nomme les autres. % R181
-    \item Les dates sont celles du relevé, sans changement de fuseau horaire. % R182
+    \item Le compte rendu donne, par fichier, les transactions insérées, les doublons et les soldes d'ouverture et de clôture. % R183
+    \item Une ligne déjà importée est ignorée et comptée. Un relevé peut donc chevaucher le précédent. % R184
+    \item Si un relevé ne commence pas où finissait le précédent, Kesh l'importe et vous en avertit. Il manque peut-être une période. % R185
+    \item Kesh ne lit que les fichiers CSV à la racine du zip. Le compte rendu nomme les autres. % R186
+    \item Les dates sont celles du relevé, sans changement de fuseau horaire. % R187
 \end{itemize}
 
 {\renewcommand{\keshtitrerefus}{Kesh refuse tout l'envoi si}%
 \begin{keshrefus}
-    une devise n'a pas de compte bancaire & ses transactions n'iraient nulle part & créez les comptes que nomme le message (\S\ref{sec:prestataire-declarer}) \\ % R183
-    un relevé n'indique pas les frais à part & le montant réel de l'opération serait perdu & exportez-le de nouveau, option cochée (\S\ref{sec:wise-export}) \\ % R184
-    une ligne est illisible, une colonne manque, ou le solde courant ne se suit pas & le relevé a été retouché ou est incomplet & exportez-le de nouveau \\ % R185
-    deux fichiers ont la même devise & Kesh prend un seul relevé par solde & importez-les l'un après l'autre \\ % R186
-    un relevé a déjà été importé & ses lignes sont déjà là & retirez-le de l'envoi \\ % R187
-    le zip est illisible, chiffré, trop gros, ou sans relevé CSV & Kesh ne peut rien y lire & exportez au format CSV, et donnez le zip tel quel \\ % R188
+    une devise n'a pas de compte bancaire & ses transactions n'iraient nulle part & créez les comptes que nomme le message (\S\ref{sec:prestataire-declarer}) \\ % R188
+    un relevé n'indique pas les frais à part & le montant réel de l'opération serait perdu & exportez-le de nouveau, option cochée (\S\ref{sec:wise-export}) \\ % R189
+    une ligne est illisible, une colonne manque, ou le solde courant ne se suit pas & le relevé a été retouché ou est incomplet & exportez-le de nouveau \\ % R190
+    deux fichiers ont la même devise & Kesh prend un seul relevé par solde & importez-les l'un après l'autre \\ % R191
+    un relevé a déjà été importé & ses lignes sont déjà là & retirez-le de l'envoi \\ % R192
+    le zip est illisible, chiffré, trop gros, ou sans relevé CSV & Kesh ne peut rien y lire & exportez au format CSV, et donnez le zip tel quel \\ % R193
 \end{keshrefus}
 }
 
-Un zip compte 64 éléments au plus, dossiers compris. % R189
+Un zip compte 64 éléments au plus, dossiers compris. % R194
 
-Le message nomme le fichier en cause. Corrigez-le, puis redonnez tout l'envoi. % R190
+Le message nomme le fichier en cause. Corrigez-le, puis redonnez tout l'envoi. % R195
 
 %%── 13 ──
 \subsection{Wise~: lire la revue}\label{sec:comptes-wise}
 
 \keshconcept
 
-Chaque ligne d'un relevé Wise a un identifiant, dont le début dit la nature. \texttt{FEE-} désigne un frais, \texttt{CARD-} un paiement par carte, \texttt{TRANSFER-} un virement. Kesh en déduit ce qu'il propose. % R191
+Chaque ligne d'un relevé Wise a un identifiant, dont le début dit la nature. \texttt{FEE-} désigne un frais, \texttt{CARD-} un paiement par carte, \texttt{TRANSFER-} un virement. Kesh en déduit ce qu'il propose. % R196
 
 \keshmiseenoeuvre
 
 Suivez les étapes de la \S\ref{sec:prestataire-revue}. Dans \emph{Genre}, vous lirez~:
 
 \begin{itemize}
-    \item \emph{Frais}~: une écriture au compte de frais du solde. % R192
-    \item \emph{Conversion}~: les deux côtés d'un change, au cours de Wise. Kesh passe une écriture si un côté est en CHF, sinon deux, par le compte de conversion. % R193
-    \item \emph{Rattachement}~: la ligne rejoint une écriture déjà passée de l'autre côté. Rien ne s'écrit. % R194
-    \item \emph{Règle}~: une écriture à la contrepartie d'une règle d'affectation (\S\ref{sec:prestataire-revue}). % R195
-    \item \emph{Paiement par carte}~: un paiement converti par Wise (\S\ref{sec:wise-carte}). % R196
+    \item \emph{Frais}~: une écriture au compte de frais du solde. % R197
+    \item \emph{Conversion}~: les deux côtés d'un change, au cours de Wise. Kesh passe une écriture si un côté est en CHF, sinon deux, par le compte de conversion. % R198
+    \item \emph{Rattachement}~: la ligne rejoint une écriture déjà passée de l'autre côté. Rien ne s'écrit. % R199
+    \item \emph{Règle}~: une écriture à la contrepartie d'une règle d'affectation (\S\ref{sec:prestataire-revue}). % R200
+    \item \emph{Paiement par carte}~: un paiement converti par Wise (\S\ref{sec:wise-carte}). % R201
 \end{itemize}
 
 \keshregles
 
 \begin{itemize}
-    \item Un \emph{Rattachement} ne vaut que pour un virement ou un versement reçu de Stripe. Il demande une écriture déjà rapprochée d'un autre compte bancaire, du même montant, à cinq jours au plus. % R197
-    \item Kesh ne propose jamais l'écriture qui nomme un autre virement. % R198
-    \item Il peut proposer une réception du même montant venue d'ailleurs. En cas de doute, contrôlez le nom avant d'accepter. % R199
-    \item Un virement entre deux de vos comptes Wise figure dans deux relevés. Acceptez un côté par une règle, vers le compte du plan de l'autre solde. Kesh propose ensuite de rattacher le second. % R200
-    \item Au-delà de cinq jours, ce second côté passe \emph{Déjà comptabilisée}~: rattachez-la (\S\ref{sec:prestataire-une-fois}). % R201
-    \item Deux virements égaux à moins de cinq jours peuvent se proposer tous les deux pour la même écriture. N'acceptez que le bon. % R202
-    \item Kesh reconnaît un versement de Stripe au nom de l'autre partie, qui contient «~stripe~». Aucune règle ne s'y applique. % R203
+    \item Un \emph{Rattachement} ne vaut que pour un virement ou un versement reçu de Stripe. Il demande une écriture déjà rapprochée d'un autre compte bancaire, du même montant, à cinq jours au plus. % R202
+    \item Kesh ne propose jamais l'écriture qui nomme un autre virement. % R203
+    \item Il peut proposer une réception du même montant venue d'ailleurs. En cas de doute, contrôlez le nom avant d'accepter. % R204
+    \item Un virement entre deux de vos comptes Wise figure dans deux relevés. Acceptez un côté par une règle, vers le compte du plan de l'autre solde. Kesh propose ensuite de rattacher le second. % R205
+    \item Au-delà de cinq jours, ce second côté passe \emph{Déjà comptabilisée}~: rattachez-la (\S\ref{sec:prestataire-une-fois}). % R206
+    \item Deux virements égaux à moins de cinq jours peuvent se proposer tous les deux pour la même écriture. N'acceptez que le bon. % R207
+    \item Kesh reconnaît un versement de Stripe au nom de l'autre partie, qui contient «~stripe~». Aucune règle ne s'y applique. % R208
 \end{itemize}
 
 {\renewcommand{\keshtitrerefus}{Écart}%
 \begin{keshrefus}
-    «~L'autre moitié de cette conversion manque~» & le relevé de l'autre devise n'est pas importé, ou l'autre moitié est déjà rapprochée & importez ce relevé, ou contrôlez l'autre moitié \\ % R204
-    un frais sans la ligne dont il vient & le relevé est incomplet & importez le relevé complet de la période \\ % R205
-    le relevé ne commence pas où finissait le précédent & une période manque peut-être & importez-la \\ % R206
+    «~L'autre moitié de cette conversion manque~» & le relevé de l'autre devise n'est pas importé, ou l'autre moitié est déjà rapprochée & importez ce relevé, ou contrôlez l'autre moitié \\ % R209
+    un frais sans la ligne dont il vient & le relevé est incomplet & importez le relevé complet de la période \\ % R210
+    le relevé ne commence pas où finissait le précédent & une période manque peut-être & importez-la \\ % R211
 \end{keshrefus}
 }
 
 {\renewcommand{\keshtitrerefus}{À examiner}%
 \begin{keshrefus}
-    un frais sans compte de frais & le compte bancaire du solde n'en a pas & réglez-le (\S\ref{sec:prestataire-declarer}) \\ % R207
-    aucune règle ne reconnaît la ligne & Kesh ne connaît pas la contrepartie & créez une règle, ou passez l'écriture à la main \\ % R208
-    plusieurs écritures possibles pour un virement & Kesh ne sait pas laquelle choisir & rattachez la bonne~: la ligne donne leurs numéros \\ % R209
-    un versement Stripe sans son écriture & le versement n'est pas accepté, ou Wise l'a reçu plus de cinq jours après & acceptez-le à la page Stripe. S'il l'est déjà, rattachez la ligne à son écriture~: n'en passez pas d'autre. Sans compte Stripe dans Kesh, passez l'écriture à la main \\ % R210
-    «~Déjà comptabilisée~» & l'écriture existe & rattachez la ligne (\S\ref{sec:prestataire-une-fois}) \\ % R211
+    un frais sans compte de frais & le compte bancaire du solde n'en a pas & réglez-le (\S\ref{sec:prestataire-declarer}) \\ % R212
+    aucune règle ne reconnaît la ligne & Kesh ne connaît pas la contrepartie & créez une règle, ou passez l'écriture à la main \\ % R213
+    plusieurs écritures possibles pour un virement & Kesh ne sait pas laquelle choisir & rattachez la bonne~: la ligne donne leurs numéros \\ % R214
+    un versement Stripe sans son écriture & le versement n'est pas accepté, ou Wise l'a reçu plus de cinq jours après & acceptez-le à la page Stripe. S'il l'est déjà, rattachez la ligne à son écriture~: n'en passez pas d'autre. Sans compte Stripe dans Kesh, passez l'écriture à la main \\ % R215
+    «~Déjà comptabilisée~» & l'écriture existe & rattachez la ligne (\S\ref{sec:prestataire-une-fois}) \\ % R216
 \end{keshrefus}
 }
 
@@ -666,7 +696,7 @@ Suivez les étapes de la \S\ref{sec:prestataire-revue}. Dans \emph{Genre}, vous 
 
 \keshconcept
 
-Un commerçant suisse vous débite en CHF. Si le solde en CHF ne suffit pas, Wise convertit le reste depuis une autre devise. Le paiement paraît alors sur plusieurs relevés. Kesh réunit ces lignes en \textbf{une seule} écriture. % R212
+Un commerçant suisse vous débite en CHF. Si le solde en CHF ne suffit pas, Wise convertit le reste depuis une autre devise. Le paiement paraît alors sur plusieurs relevés. Kesh réunit ces lignes en \textbf{une seule} écriture. % R217
 
 \Needspace{5\baselineskip}
 \noindent\textbf{Un exemple}
@@ -685,26 +715,26 @@ Un achat coûte 80.00 CHF. Wise prend 50.00 CHF sur un solde et 32.00 EUR sur l'
 \keshregles
 
 \begin{itemize}
-    \item La charge prend le montant du commerçant en CHF. Chaque solde est crédité de sa part. % R213
-    \item Les frais du paiement vont au compte de frais de leur solde. % R214
-    \item La différence de change va au compte de perte ou de gain de la société (\S\ref{sec:multi-devises-comptes}). % R215
-    \item Une ligne en CHF importée après l'acceptation de la part en devise se propose seule, par la règle. Rien n'est compté deux fois. % R216
+    \item La charge prend le montant du commerçant en CHF. Chaque solde est crédité de sa part. % R218
+    \item Les frais du paiement vont au compte de frais de leur solde. % R219
+    \item La différence de change va au compte de perte ou de gain de la société (\S\ref{sec:multi-devises-comptes}). % R220
+    \item Une ligne en CHF importée après l'acceptation de la part en devise se propose seule, par la règle. Rien n'est compté deux fois. % R221
 \end{itemize}
 
 {\renewcommand{\keshtitrerefus}{À examiner}%
 \begin{keshrefus}
-    aucune règle ne donne un compte en CHF & Kesh ne connaît pas la charge & créez la règle. La ligne donne le montant \\ % R217
-    un frais sans compte de frais & Kesh n'en devine aucun & réglez le compte de frais du solde, puis rechargez la page \\ % R218
-    une ligne du paiement peut manquer & le relevé d'un solde ne couvre pas cette date & importez-le, ou traitez les lignes à la main \\ % R219
-    une part est déjà rapprochée & le paiement aurait deux écritures & annulez ce rapprochement (\S\ref{sec:prestataire-annuler}), ou finissez à la main \\ % R220
-    une ligne est déjà comptabilisée & une écriture la porte & rattachez-la. Voyez ce que l'écriture couvre avant de traiter les autres lignes \\ % R221
-    les lignes n'ont pas la forme attendue & Kesh ne saurait calculer les parts. Le motif le précise & traitez chaque ligne à la main \\ % R222
+    aucune règle ne donne un compte en CHF & Kesh ne connaît pas la charge & créez la règle. La ligne donne le montant \\ % R222
+    un frais sans compte de frais & Kesh n'en devine aucun & réglez le compte de frais du solde, puis rechargez la page \\ % R223
+    une ligne du paiement peut manquer & le relevé d'un solde ne couvre pas cette date & importez-le, ou traitez les lignes à la main \\ % R224
+    une part est déjà rapprochée & le paiement aurait deux écritures & annulez ce rapprochement (\S\ref{sec:prestataire-annuler}), ou finissez à la main \\ % R225
+    une ligne est déjà comptabilisée & une écriture la porte & rattachez-la. Voyez ce que l'écriture couvre avant de traiter les autres lignes \\ % R226
+    les lignes n'ont pas la forme attendue & Kesh ne saurait calculer les parts. Le motif le précise & traitez chaque ligne à la main \\ % R227
 \end{keshrefus}
 }
 
 \begin{itemize}
-    \item Chaque ligne d'un paiement à examiner a son propre bouton \emph{Rattacher à une écriture}. % R223
-    \item Un solde peu employé peut retenir un paiement sans rapport avec lui, si ses relevés laissent un trou à cette date. Importez le relevé qui le comble. % R224
+    \item Chaque ligne d'un paiement à examiner a son propre bouton \emph{Rattacher à une écriture}. % R228
+    \item Un solde peu employé peut retenir un paiement sans rapport avec lui, si ses relevés laissent un trou à cette date. Importez le relevé qui le comble. % R229
 \end{itemize}
 
 %%── 15 ──
@@ -712,14 +742,14 @@ Un achat coûte 80.00 CHF. Wise prend 50.00 CHF sur un solde et 32.00 EUR sur l'
 
 \keshconcept
 
-Vous avez peut-être comptabilisé la réception d'un versement à la banque avant de traiter la revue. Accepter le versement compterait alors l'argent deux fois. La pastille bleue \emph{Montant identique} vous prévient. Elle donne le montant, la date, le compte et le numéro de l'écriture. % R225
+Vous avez peut-être comptabilisé la réception d'un versement à la banque avant de traiter la revue. Accepter le versement compterait alors l'argent deux fois. La pastille bleue \emph{Montant identique} vous prévient. Elle donne le montant, la date, le compte et le numéro de l'écriture. % R230
 
 \keshmiseenoeuvre
 
 Vérifiez d'abord s'il s'agit de la même opération. Si oui~:
 
 \begin{keshetapes}
-    \item Annulez le rapprochement de la réception (\S\ref{sec:annuler-rapprochement}). % R226
+    \item Annulez le rapprochement de la réception (\S\ref{sec:annuler-rapprochement}). % R231
     \item Acceptez la proposition.
     \item Rattachez la réception à l'écriture du versement.
 \end{keshetapes}
@@ -727,17 +757,17 @@ Vérifiez d'abord s'il s'agit de la même opération. Si oui~:
 \keshregles
 
 \begin{itemize}
-    \item La pastille ne bloque rien. Un montant égal n'est pas forcément la même opération. % R227
-    \item Elle ne vaut que pour trois propositions~: un versement Stripe, un retrait PayPal et une règle vers un compte bancaire. % R228
-    \item Elle demande une réception du même montant et de la même devise, à cinq jours au plus. Cette réception figure sur un autre compte bancaire, lié au compte du plan que la proposition débite. % R229
-    \item L'écriture de la réception n'est ni contre-passée ni partagée avec une autre transaction. % R230
-    \item Si plusieurs réceptions conviennent, Kesh montre la plus proche. Une même réception peut paraître sous deux propositions. % R231
-    \item Une écriture saisie sans transaction rapprochée n'est pas signalée. % R232
-    \item Pour un retrait, Kesh cherche sur le compte prérempli. Sans compte principal, il ne signale rien. % R233
-    \item Une réception comptabilisée après l'ouverture de la page ne paraît qu'au rechargement. % R234
-    \item Annuler la réception contre-passe son écriture. Si elle réglait une facture, celle-ci redevient à régler. % R235
-    \item Dans un exercice clos ou une période verrouillée, l'annulation est refusée. Un administrateur rouvre l'exercice ou recule le verrou. % R236
-    \item La pastille ne corrige pas un versement déjà compté deux fois. Contre-passez l'écriture en double. % R237
+    \item La pastille ne bloque rien. Un montant égal n'est pas forcément la même opération. % R232
+    \item Elle ne vaut que pour trois propositions~: un versement Stripe, un retrait PayPal et une règle vers un compte bancaire. % R233
+    \item Elle demande une réception du même montant et de la même devise, à cinq jours au plus. Cette réception figure sur un autre compte bancaire, lié au compte du plan que la proposition débite. % R234
+    \item L'écriture de la réception n'est ni contre-passée ni partagée avec une autre transaction. % R235
+    \item Si plusieurs réceptions conviennent, Kesh montre la plus proche. Une même réception peut paraître sous deux propositions. % R236
+    \item Une écriture saisie sans transaction rapprochée n'est pas signalée. % R237
+    \item Pour un retrait, Kesh cherche sur le compte prérempli. Sans compte principal, il ne signale rien. % R238
+    \item Une réception comptabilisée après l'ouverture de la page ne paraît qu'au rechargement. % R239
+    \item Annuler la réception contre-passe son écriture. Si elle réglait une facture, celle-ci redevient à régler. % R240
+    \item Dans un exercice clos ou une période verrouillée, l'annulation est refusée. Un administrateur rouvre l'exercice ou recule le verrou. % R241
+    \item La pastille ne corrige pas un versement déjà compté deux fois. Contre-passez l'écriture en double. % R242
 \end{itemize}
 
 %%── 16 ──
@@ -745,7 +775,7 @@ Vérifiez d'abord s'il s'agit de la même opération. Si oui~:
 
 \keshconcept
 
-Certaines propositions écrivent une charge ou un produit. Kesh montre alors, avant l'acceptation, le code TVA et la ligne de TVA qu'il écrira. Ce qui est écrit est ce qui est affiché. Cela vaut aussi pour les règles de la réconciliation bancaire (\S\ref{sec:regles-affectation}). % R238
+Certaines propositions écrivent une charge ou un produit. Kesh montre alors, avant l'acceptation, le code TVA et la ligne de TVA qu'il écrira. Ce qui est écrit est ce qui est affiché. Cela vaut aussi pour les règles de la réconciliation bancaire (\S\ref{sec:regles-affectation}). % R243
 
 \keshmiseenoeuvre
 
@@ -759,55 +789,55 @@ Certaines propositions écrivent une charge ou un produit. Kesh montre alors, av
 \keshregles
 
 \begin{itemize}
-    \item Trois lignes portent un code~: le compte de frais, le compte d'une règle et la charge d'un paiement par carte. % R239
-    \item Le code est celui du compte (\S\ref{sec:code-tva-defaut}), ou son équivalent pour la méthode de décompte de l'année. % R240
-    \item Un compte sans code par défaut ne propose rien. Si la société est inscrite à la TVA à cette date, vous pouvez en choisir un. % R241
-    \item La liste offre les codes de vente, d'achat et hors du champ de la TVA suisse. Si un code est proposé, elle se limite à ceux de la méthode de l'année. % R242
-    \item Pour un autre code que celui proposé, la ligne dit «~TVA calculée à l'acceptation~». % R243
-    \item \emph{Aucune} écrit la ligne sans code et sans ligne de TVA. % R244
-    \item Votre choix vaut jusqu'au rechargement de la revue. % R245
+    \item Trois lignes portent un code~: le compte de frais, le compte d'une règle et la charge d'un paiement par carte. % R244
+    \item Le code est celui du compte (\S\ref{sec:code-tva-defaut}), ou son équivalent pour la méthode de décompte de l'année. % R245
+    \item Un compte sans code par défaut ne propose rien. Si la société est inscrite à la TVA à cette date, vous pouvez en choisir un. % R246
+    \item La liste offre les codes de vente, d'achat et hors du champ de la TVA suisse. Si un code est proposé, elle se limite à ceux de la méthode de l'année. % R247
+    \item Pour un autre code que celui proposé, la ligne dit «~TVA calculée à l'acceptation~». % R248
+    \item \emph{Aucune} écrit la ligne sans code et sans ligne de TVA. % R249
+    \item Votre choix vaut jusqu'au rechargement de la revue. % R250
 \end{itemize}
 
 \Needspace{6\baselineskip}
 \noindent\textbf{Ce que Kesh écrit}
 
-Le montant payé comprend la TVA. % R246
+Le montant payé comprend la TVA. % R251
 
 \begin{itemize}
-    \item \textbf{Méthode effective}~: Kesh sépare la TVA du montant et l'écrit au compte de TVA désigné. Une part non déductible va à la charge. % R247
-    \item \textbf{Taux de la dette fiscale nette} et \textbf{taux forfaitaires}~: la ligne entière porte le code, sans ligne de TVA. % R248
-    \item \textbf{Société non assujettie à cette date}~: aucun code imposable. Seuls se posent un code hors champ, une vente non imposable et un achat sans impôt préalable. % R249
-    \item La TVA s'écrit à la date du paiement, même si l'année se décompte selon les contre-prestations reçues. % R250
-    \item Les montants sont en CHF. Une transaction en devise prend le cours du mois du paiement. % R251
+    \item \textbf{Méthode effective}~: Kesh sépare la TVA du montant et l'écrit au compte de TVA désigné. Une part non déductible va à la charge. % R252
+    \item \textbf{Taux de la dette fiscale nette} et \textbf{taux forfaitaires}~: la ligne entière porte le code, sans ligne de TVA. % R253
+    \item \textbf{Société non assujettie à cette date}~: aucun code imposable. Seuls se posent un code hors champ, une vente non imposable et un achat sans impôt préalable. % R254
+    \item La TVA s'écrit à la date du paiement, même si l'année se décompte selon les contre-prestations reçues. % R255
+    \item Les montants sont en CHF. Une transaction en devise prend le cours du mois du paiement. % R256
 \end{itemize}
 
 \begin{keshwarning}
-\textbf{L'impôt préalable d'un achat ne s'écrit que si vous choisissez le code.} Kesh le calcule du montant payé, sans avoir vu la pièce. Il présélectionne donc \emph{Aucune}. Sans votre choix, l'achat s'écrit sans code, même si le taux ou le compte d'impôt préalable manque. % R252
+\textbf{L'impôt préalable d'un achat ne s'écrit que si vous choisissez le code.} Kesh le calcule du montant payé, sans avoir vu la pièce. Il présélectionne donc \emph{Aucune}. Sans votre choix, l'achat s'écrit sans code, même si le taux ou le compte d'impôt préalable manque. % R257
 
-Si la pièce porte la TVA, passez plutôt l'achat par l'\emph{Assistant TVA} de la saisie. % R253
+Si la pièce porte la TVA, passez plutôt l'achat par l'\emph{Assistant TVA} de la saisie. % R258
 \end{keshwarning}
 
 {\renewcommand{\keshtitrerefus}{Kesh refuse l'acceptation si}%
 \begin{keshrefus}
-    aucun taux n'existe à cette date pour ce code & la TVA ne se calcule pas & un administrateur ajoute le taux dans \emph{Paramètres} → \emph{Taux de TVA}, ou choisissez \emph{Aucune} \\ % R254
-    le compte de TVA n'est pas désigné, ou ne convient plus & Kesh ne saurait où écrire & un administrateur le désigne dans \emph{Administration} → \emph{Facturation}, ou choisissez \emph{Aucune} \\ % R255
-    le code ne vaut pas pour la méthode de l'année, ou pour ce type de compte & le décompte serait faux & choisissez un autre code \\ % R256
+    aucun taux n'existe à cette date pour ce code & la TVA ne se calcule pas & un administrateur ajoute le taux dans \emph{Paramètres} → \emph{Taux de TVA}, ou choisissez \emph{Aucune} \\ % R259
+    le compte de TVA n'est pas désigné, ou ne convient plus & Kesh ne saurait où écrire & un administrateur le désigne dans \emph{Administration} → \emph{Facturation}, ou choisissez \emph{Aucune} \\ % R260
+    le code ne vaut pas pour la méthode de l'année, ou pour ce type de compte & le décompte serait faux & choisissez un autre code \\ % R261
 \end{keshrefus}
 }
 
-La revue annonce déjà les deux premiers cas. % R257
+La revue annonce déjà les deux premiers cas. % R262
 
 \Needspace{6\baselineskip}
 \noindent\textbf{Ce que Kesh ne code pas}
 
 \begin{itemize}
-    \item Une contrepartie tenue en devise. % R258
-    \item Un code d'acquisition ou de correction. % R259
-    \item Les frais et l'écart de change d'un paiement par carte converti. % R260
-    \item Les versements, conversions, retraits et rattachements. % R261
-    \item Le rapprochement à la main et l'éclatement d'une transaction bancaire. % R262
+    \item Une contrepartie tenue en devise. % R263
+    \item Un code d'acquisition ou de correction. % R264
+    \item Les frais et l'écart de change d'un paiement par carte converti. % R265
+    \item Les versements, conversions, retraits et rattachements. % R266
+    \item Le rapprochement à la main et l'éclatement d'une transaction bancaire. % R267
 \end{itemize}
 
-Une charge ou un produit resté sans code se code ensuite par le recodage (\S\ref{sec:recodage-tva}). Le recodage n'ajoute pas la ligne de TVA. % R263
+Une charge ou un produit resté sans code se code ensuite par le recodage (\S\ref{sec:recodage-tva}). Le recodage n'ajoute pas la ligne de TVA. % R268
 
 \keshfintroisparties

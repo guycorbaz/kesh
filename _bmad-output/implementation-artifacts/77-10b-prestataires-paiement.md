@@ -57,6 +57,8 @@ puce *Règle* des sections PayPal et Wise renvoie aux filtres. À repointer avec
 - La destination d'un retrait PayPal se changeait à l'acceptation : une destination préremplie ne se change pas.
 - Une société non assujettie ne posait qu'un code hors champ ou de vente non imposable : l'achat sans impôt préalable est admis aussi.
 - Un taux manquant s'ajoutait dans *Paramètres → TVA* : c'est *Paramètres → Taux de TVA*.
+- Une facture fournisseur payée par un prestataire se réglait « par une écriture à la main » : la facture restait à payer. Et « par un compte
+  interne », sans dire que le compte d'un solde en devise n'est pas offert.
 - Une ligne *Aucune règle* ou *Encaissement sans vente* se traitait par une règle ou une écriture, sans réserve : si la vente est déjà aux livres,
   le produit comptait deux fois.
 
@@ -76,11 +78,53 @@ puce *Règle* des sections PayPal et Wise renvoie aux filtres. À repointer avec
 - **Limites de Kesh** : *Rattacher à une écriture* n'existe que sur les lignes à examiner, ni sur les écarts, ni sur les propositions. Un paiement
   PayPal d'un type non reconnu comme vente (`General Payment`) n'est pas rapproché de sa vente, et rien ne le signale ; si une règle le reconnaît,
   la proposition compterait le produit deux fois. Le manuel dit le geste juste, Kesh n'avertit pas.
+  La passe 2 l'a établi par lecture : c'est un défaut du code, ouvert en issue par l'orchestrateur ; le manuel garde la mise en garde.
 - Le motif Wise d'un versement Stripe reçu après cinq jours conseille une écriture à la main, alors que l'écriture existe.
+
+## Les écritures des factures payées par un prestataire, déroulées
+
+Montants inventés. Solde en devise : 105.00 EUR, cours du mois 0.9500, facture de 100.00 CHF. Au cours proposé, 105.00 EUR valent 99.75 CHF.
+
+**Facture client, solde en CHF** (frais 3.20)
+
+| Écriture | Débit | Crédit |
+|---|---|---|
+| Règlement de la facture | compte de passage 100.00 | débiteurs 100.00 |
+| À la main, au brut, identifiant au libellé | compte du solde 100.00 | compte de passage 100.00 |
+| Frais, à l'acceptation | compte de frais 3.20 | compte du solde 3.20 |
+
+Passage : 100.00 − 100.00 = **0.00** ; débiteurs soldés ; solde 96.80, comme chez le prestataire ; produit compté une fois, à la validation.
+
+**Facture client, solde en EUR**
+
+| Écriture | Débit | Crédit |
+|---|---|---|
+| Règlement de la facture | compte de passage 100.00 CHF | débiteurs 100.00 CHF |
+| À la main, CHF remplacé | compte du solde 105.00 EUR = 100.00 CHF | compte de passage 100.00 CHF |
+
+Passage : **0.00**. Mouvement de 105.00 EUR, égal à la transaction : le rattachement passe. Sans remplacer le CHF, 99.75 au crédit : reste 0.25.
+L'écart de cours reste au compte du solde, que la réévaluation traite.
+
+**Facture fournisseur, solde en CHF**
+
+| Écriture | Débit | Crédit |
+|---|---|---|
+| Paiement par compte interne, compte du solde | créanciers 100.00 | compte du solde 100.00 |
+
+Aucun compte de passage. Mouvement de −100.00 sur le compte du solde, égal à la transaction ; facture payée.
+
+**Facture fournisseur, solde en EUR**
+
+| Écriture | Débit | Crédit |
+|---|---|---|
+| Paiement par compte interne, compte de passage | créanciers 100.00 CHF | compte de passage 100.00 CHF |
+| À la main, CHF remplacé | compte de passage 100.00 CHF | compte du solde 105.00 EUR = 100.00 CHF |
+
+Passage : **0.00** ; facture payée ; mouvement de −105.00 EUR, égal à la transaction.
 
 ## Règles de TVA à relire après l'entrée des Epics 86 et 87
 
-La section « Le code TVA à l'acceptation » (R238 à R263) décrit le code de cette branche, sans règle neuve. Surtout : les codes offerts et leur
+La section « Le code TVA à l'acceptation » (R243 à R268) décrit le code de cette branche, sans règle neuve. Surtout : les codes offerts et leur
 origine (`t-origine`, `t-offerts`), la date de la TVA quand l'année se décompte selon les contre-prestations reçues, l'achat et sa présélection
 *Aucune*, les refus, « Ce que Kesh ne code pas » et le recodage.
 
@@ -100,14 +144,14 @@ origine (`t-origine`, `t-offerts`), la date de la TVA quand l'année se décompt
 
 | Mesure | Avant | Après |
 |---|---|---|
-| Phrases | 326 | 712 |
-| Mots par phrase, moyenne | 26,7 | 8,7 |
+| Phrases | 326 | 739 |
+| Mots par phrase, moyenne | 26,7 | 8,8 |
 | Plus longue phrase | 102 mots | 25 mots |
 | Phrases au-dessus du seuil | 144 | 0 |
 | Paragraphes de plus de cinq phrases | 5 | 0 |
 | Erreurs de structure | 37 | 0 |
 
-- `langage-clair.py` : 16 sous-sections, 263 marqueurs distincts ; `glossaire` trouve « encaissement » deux fois, dans les deux libellés
+- `langage-clair.py` : 16 sous-sections, 268 marqueurs distincts ; `glossaire` trouve « encaissement » deux fois, dans les deux libellés
   d'écran admis par AC3.
 - L'ancien texte est repris phrase par phrase dans l'inventaire : 364 lignes (titres de paragraphe et points de liste compris), chacune avec son sort.
 - Manuel construit hors du dépôt (`make user`) : aucune référence indéfinie ; les pages du chapitre regardées, de nouveau après la passe 1.
@@ -127,3 +171,7 @@ origine (`t-origine`, `t-offerts`), la date de la TVA quand l'année se décompt
   repris ; L3 en partie : `reconciliation-bancaire.tex` est hors de nos bornes. L'ancien texte est refait phrase par phrase ; quatre pertes de plus
   rétablies (cours de la devise débitée, fichier en cause d'un envoi Wise, paiement par carte proposé sans une ligne, Assistant TVA). Règles non vues
   par la passe relues au code ; une correction : le recodage pose le code sans ajouter la ligne de TVA.
+- 2026-12-27 : revue de code P2 (Opus, complète) 0/0/2/6 sur `871ff5b53`, remédiée en un lot, prémisses relues. M1, M2 : deux blocs séparés, facture client
+  et facture fournisseur, le solde en CHF d'abord, la devise à part ; écritures déroulées ci-dessus. L1 à L6 repris. Règles qu'aucune passe n'avait vues,
+  relues au code (numéros de `871ff5b53`) : R005 à R017, R072, R079 à R084, R132 à R136, R142 à R147, R171 à R176, R183 à R189. Deux précisées : R006 (l'unicité
+  vaut par prestataire, hors comptes archivés) et R133 (d'autres colonnes que `source_id` sont exigées). Les autres sont exactes.
