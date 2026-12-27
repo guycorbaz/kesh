@@ -327,3 +327,40 @@ describe('Contreparties : la carte numéro → compte (AC-4)', () => {
 		);
 	});
 });
+
+describe('Story 119-5 (#1711) — grand livre : une période « début après fin » ne part pas au serveur', () => {
+	const INVERSEE = 'from=2026-12-31&to=2026-01-01';
+
+	it.each([
+		['sans compte', `tab=general-ledger&${INVERSEE}`],
+		['avec un compte', `tab=general-ledger&accountId=7&${INVERSEE}`],
+	])('adresse complète aux dates inversées, %s : aucun appel, le message, adresse inchangée', async (_nom, adresse) => {
+		const r = await monter(`/reports?${adresse}`);
+		// Mutation : `ledgerQuery` sans `ledgerPeriodValid` → une requête, rouge.
+		expect(appels(m.getGeneralLedger)).toBe(0);
+		// Mutation : `applyUrl` qui repose le drapeau à `false` → pas de message, rouge.
+		expect(r.getByTestId('report-period-invalid')).toBeTruthy();
+		expect(rechercheCourante()).toBe(adresse);
+	});
+
+	it('sans compte : Générer inactif sous le message ; dates corrigées, il redevient actif et génère', async () => {
+		const r = await monter(`/reports?tab=general-ledger&${INVERSEE}`);
+		// Mutation : `disabled` sur les seules dates vides → actif, rouge.
+		expect((r.getByTestId('ledger-generate') as HTMLButtonElement).disabled).toBe(true);
+		await datesLivre(r, '2026-01-01', '2026-12-31');
+		expect(r.queryByTestId('report-period-invalid')).toBeNull();
+		expect(appels(m.getGeneralLedger)).toBe(0);
+		expect((r.getByTestId('ledger-generate') as HTMLButtonElement).disabled).toBe(false);
+		await fireEvent.click(r.getByTestId('ledger-generate'));
+		await waitFor(() => expect(appels(m.getGeneralLedger)).toBe(1));
+	});
+
+	it('avec un compte : date corrigée puis Entrée, un appel', async () => {
+		const r = await monter(`/reports?tab=general-ledger&accountId=7&${INVERSEE}`);
+		await fireEvent.input(lDu(r), { target: { value: '2025-12-31' } });
+		await fireEvent.keyDown(lDu(r), { key: 'Enter' });
+		await waitFor(() => expect(appels(m.getGeneralLedger)).toBe(1));
+		expect(m.getGeneralLedger.mock.calls[0][0]).toMatchObject({ from: '2025-12-31', to: '2026-01-01', accountIds: [7] });
+		expect(r.queryByTestId('report-period-invalid')).toBeNull();
+	});
+});

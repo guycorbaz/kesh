@@ -526,9 +526,9 @@
 		};
 	}
 
-	/** Construit la query du grand livre (null si la période est incomplète). */
+	/** Construit la query du grand livre (null si la période est incomplète, ou si le début suit la fin). */
 	function ledgerQuery(): LedgerQuery | null {
-		if (!ledgerFrom || !ledgerTo) return null;
+		if (!ledgerPeriodValid()) return null;
 		return {
 			from: ledgerFrom,
 			to: ledgerTo,
@@ -1170,7 +1170,7 @@
 				ledgerTo = p.to;
 				ledgerAccountId = p.accountId;
 				ledgerIncludeZero = p.includeZero;
-				ledgerPeriodInvalid = false;
+				updateLedgerPeriodInvalid();
 				syncLedgerMenu();
 				requested = loadActiveIfNeeded();
 			} else {
@@ -1391,6 +1391,7 @@
 
 	/** Grand livre (24-1) — *Générer* (tous les comptes) : la demande, puis l'URL de ses champs, remplacée. */
 	function generateLedger(): void {
+		if (!ledgerPeriodValid()) return;
 		// Story 56-1 (AC-2) — *Générer* retire l'écriture surlignée.
 		ledgerTarget = null;
 		void generate();
@@ -1432,14 +1433,19 @@
 		syncLedgerMenu();
 	}
 
+	/** Signale, au grand livre, une date de début postérieure à la date de fin (sœur de `updatePeriodInvalid`). */
+	function updateLedgerPeriodInvalid(): void {
+		ledgerPeriodInvalid =
+			estDateStockable(ledgerFrom) && estDateStockable(ledgerTo) && ledgerFrom > ledgerTo;
+	}
+
 	/**
 	 * Un geste du grand livre (menu, sortie des dates, Entrée, « Exercice entier », compte, « comptes sans
 	 * mouvement ») : filtré, le rapport des champs se charge s'il a changé (`loadActiveIfNeeded` compare les
 	 * clés), et l'adresse est remplacée ; tous les comptes : rien, *Générer* attend.
 	 */
 	function commitLedger(): void {
-		ledgerPeriodInvalid =
-			estDateStockable(ledgerFrom) && estDateStockable(ledgerTo) && ledgerFrom > ledgerTo;
+		updateLedgerPeriodInvalid();
 		if (!isLedgerTab || !ledgerLoadsItself()) return;
 		if (loadActiveIfNeeded()) writeUrl(urlForTab('general-ledger'), true);
 	}
@@ -1570,7 +1576,7 @@
 							type="button"
 							class="rounded bg-primary px-3 py-1 text-sm text-white disabled:opacity-50"
 							onclick={generateLedger}
-							disabled={!ledgerFrom || !ledgerTo}
+							disabled={!ledgerPeriodValid()}
 							data-testid="ledger-generate"
 						>
 							{i18nMsg('reports-button-generate', 'Générer')}
