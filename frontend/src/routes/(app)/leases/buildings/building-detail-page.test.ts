@@ -481,7 +481,7 @@ describe('le focus après un geste (charte AC, revue P1, L7)', () => {
 		await waitFor(() => expect(document.activeElement?.id).toBe('units-title'));
 	});
 
-	it('réactiver un objet : sur sa ligne, au geste qui remplace le bouton', async () => {
+	it('réactiver un objet : au titre, jamais à *Archiver*, qu’une Entrée de plus lancerait (revue P3, P3-2)', async () => {
 		const r = await monter();
 		await fireEvent.click(r.getByTestId('units-include-archived'));
 		api.reactivateUnit.mockResolvedValue({});
@@ -490,8 +490,8 @@ describe('le focus après un geste (charte AC, revue P1, L7)', () => {
 		b.focus();
 		const focus = vi.spyOn(HTMLElement.prototype, 'focus');
 		await fireEvent.click(b);
-		// Pas le crayon : sa bulle s'ouvrirait au focus. Et sans défilement (revue P2, N2).
-		await waitFor(() => expect(document.activeElement).toBe(r.getByTestId('unit-archive-2')));
+		// Sans défilement (revue P2, N2).
+		await waitFor(() => expect(document.activeElement?.id).toBe('units-title'));
 		expect(focus).toHaveBeenCalledWith({ preventScroll: true });
 		focus.mockRestore();
 		expect(api.reactivateUnit).toHaveBeenCalledWith(2, 3);
@@ -641,9 +641,13 @@ describe('panneau de l’objet (AC-5, AC-8)', () => {
 		await waitFor(() => expect(document.activeElement?.id).toBe('units-title'));
 	});
 
-	it.each(['Échap', 'Annuler, puis Nouvel objet'])(
+	it.each([
+		['Échap', null, undefined],
+		['Annuler, puis Nouvel objet', 'unit-new', 'Nouvel objet'],
+		['Annuler, puis le même objet', 'unit-edit-1', 'Modifier l’objet Objet 1']
+	] as const)(
 		'panneau quitté (%s) pendant la lecture de *Recharger* : elle ne le rouvre ni ne le retitre (revue P2, N1)',
-		async (geste) => {
+		async (_geste, rouvrir, titre) => {
 			const r = await monter();
 			await ouvrirPanneau(r, 'unit-edit-1');
 			api.updateUnit.mockRejectedValue(refus('OPTIMISTIC_LOCK_CONFLICT'));
@@ -651,20 +655,36 @@ describe('panneau de l’objet (AC-5, AC-8)', () => {
 			let lire: (b: BuildingDetail) => void = () => {};
 			api.getBuilding.mockReturnValue(new Promise((res) => (lire = res)));
 			await fireEvent.click(await r.findByTestId('unit-form-reload'));
-			if (geste === 'Échap') await fireEvent.keyDown(champ('unit-f-label'), { key: 'Escape' });
+			if (rouvrir === null) await fireEvent.keyDown(champ('unit-f-label'), { key: 'Escape' });
 			else {
 				await fireEvent.click(r.getByTestId('unit-cancel'));
 				await waitFor(() => expect(r.queryByTestId('unit-form-panel')).toBeNull());
-				await ouvrirPanneau(r);
+				await ouvrirPanneau(r, rouvrir);
 			}
 			lire(immeuble([objet(1, { label: 'Rez gauche', version: 4 })]));
 			await waitFor(() => expect(r.getByTestId('unit-row-1').textContent).toContain('Rez gauche'));
 			await new Promise((res) => setTimeout(res, 20));
-			expect(r.queryByTestId('unit-form-panel')?.querySelector('h2')?.textContent).toBe(
-				geste === 'Échap' ? undefined : 'Nouvel objet'
-			);
+			expect(r.queryByTestId('unit-form-panel')?.querySelector('h2')?.textContent).toBe(titre);
 		}
 	);
+
+	it('objet disparu : un panneau rouvert pendant la relecture reste, avec sa saisie (revue P3, P3-1)', async () => {
+		const r = await monter();
+		await ouvrirPanneau(r, 'unit-edit-1');
+		let lire: (b: BuildingDetail) => void = () => {};
+		api.updateUnit.mockRejectedValue(refus('NOT_FOUND', { status: 404 }));
+		api.getBuilding.mockReturnValue(new Promise((res) => (lire = res)));
+		await fireEvent.click(r.getByTestId('unit-save'));
+		await waitFor(() => expect(api.getBuilding).toHaveBeenCalledTimes(2));
+		await fireEvent.click(r.getByTestId('unit-cancel'));
+		await waitFor(() => expect(r.queryByTestId('unit-form-panel')).toBeNull());
+		await ouvrirPanneau(r);
+		await saisir('unit-f-label', 'Cave');
+		lire(immeuble([]));
+		await waitFor(() => expect(r.queryByTestId('unit-row-1')).toBeNull());
+		await new Promise((res) => setTimeout(res, 20));
+		expect(champ('unit-f-label')?.value).toBe('Cave');
+	});
 
 	it('*Annuler* au clic : panneau fermé sans appel, gestes et raison de *Supprimer* de retour (L2)', async () => {
 		const r = await monter();

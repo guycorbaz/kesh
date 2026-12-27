@@ -156,19 +156,17 @@
 
 	/**
 	 * Rend le focus que le geste a perdu : le bouton pressé s'est éteint, ou sa ligne a disparu. Pour
-	 * l'immeuble, le premier bouton de l'en-tête ; pour un objet, celui de sa ligne, crayon excepté (sa bulle
-	 * s'ouvrirait au focus), ou le titre des objets. La page ne défile pas.
+	 * l'immeuble, le premier bouton de l'en-tête ; pour un objet, le titre des objets, jamais un bouton de sa
+	 * ligne : une Entrée de plus archiverait. La page ne défile pas.
 	 */
-	async function restoreFocus(unitId: number | null) {
+	async function restoreFocus(surObjet: boolean) {
 		await tick();
 		const actif = document.activeElement;
 		// Encore dans la fenêtre qui se ferme : perdu aussi.
 		if (actif !== null && actif !== document.body && !actif.closest('[data-slot="dialog-content"]')) return;
-		const boutons =
-			unitId === null
-				? '#building-actions button:not([disabled])'
-				: `#unit-actions-${unitId} button:not([disabled]):not([aria-label])`;
-		const cible = document.querySelector<HTMLElement>(boutons) ?? document.getElementById('units-title');
+		const cible = surObjet
+			? document.getElementById('units-title')
+			: document.querySelector<HTMLElement>('#building-actions button:not([disabled])');
 		cible?.focus({ preventScroll: true });
 	}
 
@@ -192,7 +190,7 @@
 		}
 	}
 
-	async function run(action: () => Promise<unknown>, unitId: number | null) {
+	async function run(action: () => Promise<unknown>, onUnit: boolean) {
 		if (busy || panelOpen) return;
 		busy = true;
 		notice = null;
@@ -200,11 +198,11 @@
 			await action();
 			await read();
 		} catch (err) {
-			await refuse(err, unitId !== null);
+			await refuse(err, onUnit);
 		} finally {
 			busy = false;
 		}
-		await restoreFocus(unitId);
+		await restoreFocus(onUnit);
 	}
 
 	function openEdit() {
@@ -273,7 +271,7 @@
 		} finally {
 			busy = false;
 			// Fenêtre fermée : son bouton d'ouverture a disparu avec la ligne.
-			if (!deleting && !notFound) await restoreFocus(unit?.id ?? null);
+			if (!deleting && !notFound) await restoreFocus(unit !== null);
 		}
 	}
 
@@ -292,16 +290,17 @@
 		if (rang >= 0) offset = Math.floor(rang / BUILDING_PAGE_SIZE) * BUILDING_PAGE_SIZE;
 		panel = null;
 		// Le bouton qui a ouvert le panneau a pu changer de page.
-		await restoreFocus(saved.id);
+		await restoreFocus(true);
 	}
 
 	async function unitGone() {
 		// Relecture en échec : l'avis de lecture est là, et la saisie reste.
-		const objet = panel?.unit?.id ?? null;
-		if ((await read()) !== 'ok') return;
+		const ouvert = panel;
+		// Quitté ou remplacé pendant la lecture : on n'y touche plus.
+		if ((await read()) !== 'ok' || panel !== ouvert) return;
 		panel = null;
 		notice = unitGoneText();
-		await restoreFocus(objet);
+		await restoreFocus(true);
 	}
 
 	/** *Recharger* du panneau : l'objet relu, ou le panneau fermé s'il ne se modifie plus. */
@@ -319,7 +318,7 @@
 		}
 		panel = null;
 		notice = frais ? changedText() : unitGoneText();
-		await restoreFocus(cible.id);
+		await restoreFocus(true);
 		return null;
 	}
 
@@ -328,7 +327,7 @@
 		if (building?.active) return building;
 		editing = false;
 		notice = changedText();
-		await restoreFocus(null);
+		await restoreFocus(false);
 		return null;
 	}
 
@@ -394,7 +393,7 @@
 								variant="outline"
 								disabled={busy || panelOpen}
 								aria-describedby={describedBy()}
-								onclick={() => void run(() => archiveBuilding(b.id, b.version), null)}
+								onclick={() => void run(() => archiveBuilding(b.id, b.version), false)}
 								data-testid="building-archive"
 							>
 								{i18nMsg('buildings-archive', 'Archiver')}
@@ -403,7 +402,7 @@
 							<Button
 								disabled={busy || panelOpen}
 								aria-describedby={describedBy()}
-								onclick={() => void run(() => reactivateBuilding(b.id, b.version), null)}
+								onclick={() => void run(() => reactivateBuilding(b.id, b.version), false)}
 								data-testid="building-reactivate"
 							>
 								{i18nMsg('buildings-reactivate', 'Réactiver')}
@@ -605,7 +604,7 @@
 													</a>
 												{/if}
 												{#if canWrite}
-												<div id="unit-actions-{u.id}" class="flex items-center gap-1">
+												<div class="flex items-center gap-1">
 													{#if u.active && canEditUnits}
 														{@const nom = i18nMsg('buildings-unit-edit', 'Modifier l’objet { $label }', { label: u.label })}
 														<Tooltip.Root delayDuration={500} disableHoverableContent>
@@ -635,7 +634,7 @@
 															size="sm"
 															disabled={busy || panelOpen}
 															aria-describedby={describedBy(u.id)}
-															onclick={() => void run(() => archiveUnit(u.id, u.version), u.id)}
+															onclick={() => void run(() => archiveUnit(u.id, u.version), true)}
 															data-testid="unit-archive-{u.id}"
 														>
 															{i18nMsg('buildings-archive', 'Archiver')}
@@ -646,7 +645,7 @@
 															size="sm"
 															disabled={busy || panelOpen}
 															aria-describedby={describedBy(u.id)}
-															onclick={() => void run(() => reactivateUnit(u.id, u.version), u.id)}
+															onclick={() => void run(() => reactivateUnit(u.id, u.version), true)}
 															data-testid="unit-reactivate-{u.id}"
 														>
 															{i18nMsg('buildings-reactivate', 'Réactiver')}

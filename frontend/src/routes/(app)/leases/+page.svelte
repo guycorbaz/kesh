@@ -180,7 +180,7 @@
 			<label class="text-sm font-medium" for="leases-filter-building">{i18nMsg('leases-filter-building', 'Immeuble')}</label>
 			<NativeSelect
 				id="leases-filter-building"
-				class="w-64"
+				class="w-80"
 				value={chosenBuilding === null ? '' : String(chosenBuilding)}
 				disabled={unitsLoad === 'pending'}
 				onchange={onBuilding}
@@ -195,7 +195,7 @@
 			<!-- Éteint sans immeuble : deux immeubles peuvent avoir un « Logement 1 ». Sa raison est dans le champ. -->
 			<NativeSelect
 				id="leases-filter-unit"
-				class="w-64"
+				class="w-80"
 				value={chosenBuilding === null || unitId === null ? '' : String(unitId)}
 				disabled={chosenBuilding === null || unitsLoad === 'pending'}
 				onchange={onUnit}

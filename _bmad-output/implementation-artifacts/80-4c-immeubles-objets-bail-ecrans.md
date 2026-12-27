@@ -457,6 +457,14 @@ Aucune ouverte.
   *Recharger*, ou une disparition, ferme le panneau ou la fenêtre. Tests d'abord, six rouges observés. **N4** : déclaré, non
   corrigé (voir le compte rendu).
 
+- 2026-12-27 — **Revue de code, passe 3** (ciblée sur la remédiation de la passe 2, contexte frais, Sonnet 5.6 ; rapport hors
+  dépôt, `kesh-gate-logs/e80/`). Findings : CRITICAL 0, HIGH 0, MEDIUM 0, LOW 2. **P3-1** (une disparition fermait un panneau
+  rouvert entre-temps) et **P3-2** (le focus se rendait à *Archiver*, qu'une Entrée de plus lançait) se corrigent dans la
+  80-4c-bis, dont la revue complète les relit. **Revue terminée.** Tendance (CRITICAL, HIGH, MEDIUM, LOW) : 0/0/1/9, 0/0/0/4,
+  0/0/0/2 ; modèles : Sonnet 5.6 (complète), Opus 5.6 (ciblée), Sonnet 5.6 (ciblée). Aucun reclassement.
+- 2026-12-27 — **Gates** : un seul gate complet et un seul E2E complet, sur la tête de la 80-4c-bis, couvrent les deux stories
+  (décision de l'orchestrateur). Ils restent à passer.
+
 ## Dev Agent Record
 
 ### Agent Model Used
