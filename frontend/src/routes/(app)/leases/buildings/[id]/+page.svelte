@@ -185,6 +185,12 @@
 		}
 	}
 
+	function openEdit() {
+		if (busy || panelOpen) return;
+		notice = null;
+		editing = true;
+	}
+
 	// --- Suppression -----------------------------------------------------------------------------
 	function askDelete(unit: UnitResponse | null) {
 		if (busy || panelOpen) return;
@@ -337,10 +343,7 @@
 								variant="outline"
 								disabled={busy || panelOpen}
 								aria-describedby={describedBy()}
-								onclick={() => {
-									notice = null;
-									editing = true;
-								}}
+								onclick={openEdit}
 								data-testid="building-edit"
 							>
 								{i18nMsg('common-edit', 'Modifier')}

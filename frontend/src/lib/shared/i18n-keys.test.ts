@@ -1906,7 +1906,8 @@ const ATTENDU = {
 	// Fusion de 114-6 dans l'Epic 114 (114-3, 114-4 et 114-5 déjà présentes) : les deux côtés gardés ; **5838**, relevé par la garde (« expected 5838 to be 0 »).
 	// Reprise de main (Epic 114) dans epic/80-baux-loyers (2026-12-26) : les deux côtés gardés ; 5848 + (5838 − 5736) = **5950**, relevé par la garde.
 	// Story 80-6, lot A (menu « Loyers et baux ») : **5950 → 5949** (−1 : le titre de section de la liste des baux, retiré ; les entrées du menu passent par `i18nKey`), relevé par la garde.
-	sitesTotal: 5949,
+	// Story 80-4c (immeubles et objets) : **5949 → 6045** (+96 : la liste, la fiche, le panneau de l'objet et les fenêtres de `features/buildings`), relevé par la garde (« expected 6045 to be 5949 »).
+	sitesTotal: 6045,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée

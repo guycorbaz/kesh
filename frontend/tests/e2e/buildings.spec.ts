@@ -83,7 +83,7 @@ test('liste vide, puis par le menu : créer un immeuble et deux objets, relus pa
 		// *Supprimer* l'immeuble est éteint, et l'immeuble est dans la liste avec ses deux objets.
 		await expect(page.getByTestId('building-delete')).toBeDisabled();
 		await page.getByTestId('building-back').click();
-		await expect(page.getByTestId(`building-row-${id}`)).toContainText('2');
+		await expect(page.getByTestId(`building-units-${id}`)).toHaveText('2');
 	} finally {
 		await disposeContextSafe(ctx);
 	}

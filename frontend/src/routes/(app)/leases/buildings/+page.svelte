@@ -143,7 +143,7 @@
 							{/if}
 						</Table.Cell>
 						<Table.Cell class="whitespace-normal break-words">{b.address ?? '—'}</Table.Cell>
-						<Table.Cell class="text-right tabular-nums">{b.unitCount}</Table.Cell>
+						<Table.Cell class="text-right tabular-nums" data-testid="building-units-{b.id}">{b.unitCount}</Table.Cell>
 					</Table.Row>
 				{/each}
 			</Table.Body>

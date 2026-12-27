@@ -81,7 +81,7 @@ describe('liste des immeubles (80-4c)', () => {
 		expect(lien.getAttribute('href')).toBe('/leases/buildings/1');
 		const ligne = r.getByTestId('building-row-1');
 		expect(ligne.textContent).toContain('Rue 1');
-		expect(ligne.textContent).toContain('3');
+		expect(r.getByTestId('building-units-1').textContent?.trim()).toBe('3');
 		expect(r.queryByTestId('building-row-2')).toBeNull();
 		// La liste entière est lue une fois, archivés compris ; aucun lien de retour (EP4).
 		expect(api.listBuildings).toHaveBeenCalledTimes(1);
