@@ -445,6 +445,10 @@ Aucune ouverte.
   bail (même mot). **L7** : le focus perdu revient au bouton qui remplace, à la ligne, ou au titre « Objets ». **L8** : un mot
   long se coupe dans le titre de page et le panneau (composants partagés), les fenêtres et les tableaux, vu à l'écran.
   **L9** : `role="status"`.
+  **Contrôles** : sur `b4c2f2ca8`, Vitest ciblé 1636 verts (103 fichiers), `check`, `lint-i18n-ownership`, build,
+  `textes_coherents`, Playwright `buildings` et `sidebar-navigation` 36 verts, captures ; sur le commit suivant `cf1e81ab3`
+  (deux classes de cellule, un test), Vitest ciblé 1305 verts (90 fichiers), `check`, build, Playwright `buildings` 8 verts,
+  captures. Ni gate complet ni E2E complet.
 
 ## Dev Agent Record
 
