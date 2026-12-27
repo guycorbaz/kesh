@@ -464,3 +464,4 @@ Claude Opus 5.6 (`claude-opus-5-6`).
 - `docs/manual/fr/chapitres/utilisateur/reconciliation-bancaire.tex`, `faq-et-depannage-utilisateur.tex`
 - `_bmad-output/implementation-artifacts/sprint-status.yaml`
 - 2026-12-27 : gate-ci sur `c6e9d2b4a` 8 091 / 1 / 22, arrêté à la garde `lexique_sondes` (kesh-db) : deux items de test hors liste (`mod row_review_tests`, et un `#[cfg(test)]` posé sur une instruction de `name_words`). L'appel passe par `count_name_words_call`, vide hors des tests ; la liste est complétée. `lexique_sondes` 4/4, `kesh-reconciliation` 163/163, clippy des deux crates. Gate complet à rejouer, commun avec l'epic 80.
+- 2026-12-27 : fronte2e complet sur `c6e9d2b4a` : 906 passés, 28 sautés, 7 échecs, exactement ceux de la KF-029. La suite du serveur se rejoue avec le lot des loyers (`story/80-lot-loyers`).
