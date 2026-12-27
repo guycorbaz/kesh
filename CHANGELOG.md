@@ -2,6 +2,8 @@
 
 Toutes les évolutions notables de **Kesh** sont consignées dans ce fichier.
 
+**Kesh est en développement actif. Avant chaque mise à jour, lisez impérativement les notes de toutes les versions que vous franchissez, puis faites une sauvegarde complète.**
+
 Le format suit la convention [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et la numérotation suit la règle écrite en fin de fichier (*Conventions de versionnage*).
 
 Le contenu est rédigé en français à destination des **fiduciaires, PME, indépendants et associations** suisses qui utilisent Kesh. Pour le détail technique commit-par-commit, consulter [l'historique Git](https://github.com/guycorbaz/kesh/commits/main) du projet.
