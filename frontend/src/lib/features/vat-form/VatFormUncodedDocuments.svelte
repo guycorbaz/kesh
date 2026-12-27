@@ -1,6 +1,6 @@
 <!--
   L'avis des factures écrites sans code TVA (`uncodedDocuments` du formulaire, revue d'intégration de
-  la 0.31.0) : surtout celles d'une année en contre-prestations reçues ou en TDFN, que Kesh écrivait sans
+  la 0.32.0) : surtout celles d'une année en contre-prestations reçues ou en TDFN, que Kesh écrivait sans
   code jusqu'à la 0.30.0. Le texte ne nomme pas la cause, que Kesh ne connaît pas. Un **avis**
   (`role="status"`) : il ne bloque ni le calcul, ni le brouillon, ni le dépôt, et Kesh ne sait pas si
   une écriture de régularisation a été passée — le texte le dit. Rien sans pièce.
@@ -37,7 +37,7 @@
 		<p class="mb-2 text-sm">
 			{i18nMsg(
 				'vat-form-uncoded-body',
-				'Leur écriture ne porte aucun code TVA, et le décompte ne compte que les lignes codées. Si vous ne les avez pas déjà corrigées, leur TVA manque à ce décompte. Une facture corrigée par une écriture à part reste dans cette liste. Cet avis ne bloque ni le calcul ni le dépôt. La marche à suivre est au manuel d’administration, « Passer à la 0.31.0 ».',
+				'Leur écriture ne porte aucun code TVA, et le décompte ne compte que les lignes codées. Si vous ne les avez pas déjà corrigées, leur TVA manque à ce décompte. Une facture corrigée par une écriture à part reste dans cette liste. Cet avis ne bloque ni le calcul ni le dépôt. La marche à suivre est au manuel d’administration, « Passer à la 0.32.0 ».',
 			)}
 		</p>
 		<ul class="ml-4 list-disc text-sm">

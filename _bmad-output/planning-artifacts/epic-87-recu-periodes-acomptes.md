@@ -196,7 +196,7 @@ contre-prestations reçues s'écrivait sans code TVA. La release sert le décomp
 année, mais ne réécrit aucune facture : celles d'avant n'y sont **pas comptées**. L'écran *Décompte TVA* les liste, période
 par période, sans bloquer le dépôt (`uncodedDocuments` à `GET /vat-periods/{year}/{period}/form`, ajout, omis quand il
 est vide). À corriger avant de déposer : repasser en brouillon et revalider une facture ni réglée ni envoyée ; sinon,
-passer l'écriture de régularisation donnée au manuel d'administration, « Passer à la 0.31.0 ».
+passer l'écriture de régularisation donnée au manuel d'administration, « Passer à la 0.32.0 ».
 
 ⚠️ **Changement du contrat de l'API pour les années réglées en contre-prestations reçues** (méthode effective) : la
 validation d'une facture client, d'un avoir et d'une facture fournisseur écrit la base et la TVA en attente

@@ -305,7 +305,7 @@ release de l'Epic 86 » se remplace au tag par son numéro.*
   année, mais ne réécrit aucune facture : celles d'avant n'y sont **pas comptées**. L'écran *Décompte TVA* les liste, période
   par période, sans bloquer le dépôt (`uncodedDocuments` à `GET /vat-periods/{year}/{period}/form`, ajout, omis quand il
   est vide). À corriger avant de déposer : repasser en brouillon et revalider une facture ni réglée ni envoyée ; sinon,
-  passer l'écriture de régularisation donnée au manuel d'administration, « Passer à la 0.31.0 ».
+  passer l'écriture de régularisation donnée au manuel d'administration, « Passer à la 0.32.0 ».
 - ⚠️ **Relancer *Installer le jeu suisse*** (*Paramètres → Codes TVA*) : le code `OPTION` (chiffre 205), resté tel que le
   jeu l'avait posé, y perd la TDFN et le taux forfaitaire (art. 77 al. 3 et 97 al. 3 OTVA).
 - ⚠️ **Changements de contrat de l'API** (sous `/api/v1`, sans nouvelle version ; détail dans `docs/api-external.md`) :

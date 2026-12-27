@@ -1,7 +1,7 @@
-//! Les pièces écrites **sans code TVA** avant la 0.31.0 (`uncodedDocuments` de
+//! Les pièces écrites **sans code TVA** avant la 0.32.0 (`uncodedDocuments` de
 //! `GET /vat-periods/{year}/{period}/form`), par HTTP : la liste, ce qu'elle
 //! laisse de côté, et les deux écritures de régularisation du manuel
-//! d'administration (« Passer à la 0.31.0 »), éprouvées contre la même pièce
+//! d'administration (« Passer à la 0.32.0 »), éprouvées contre la même pièce
 //! codée : méthode effective en contre-prestations reçues, TDFN en
 //! contre-prestations convenues.
 //!
