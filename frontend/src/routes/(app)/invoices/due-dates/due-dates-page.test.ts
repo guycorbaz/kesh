@@ -69,6 +69,8 @@ import Page from "./+page.svelte";
 import { notifyError } from "$lib/shared/utils/notify";
 import { pinClock } from "$lib/shared/utils/pin-clock.test-helper";
 import { page } from "$app/state";
+import { goto } from "$app/navigation";
+import { getContact, listContacts } from "$lib/features/contacts/contacts.api";
 
 function item(partial: Partial<DueDateItem> = {}): DueDateItem {
   return {
@@ -802,5 +804,219 @@ describe("échéancier — le tri au clavier (98-8, #2060)", () => {
     await findByTestId("due-dates-date");
     await new Promise((r) => setTimeout(r, 20));
     expect(listDueDatesMock.mock.calls.length).toBe(avant + 1);
+  });
+});
+
+// Story 119-3 (#1007, #963) — la réponse du règlement de A ne touche que le dialogue de A.
+const montant = () => document.getElementById("settle-amount") as HTMLInputElement | null;
+const souffler = () => new Promise((ok) => setTimeout(ok, 30));
+/** A envoyée et retenue ; puis, si `ouvrirB`, son dialogue fermé par Échap et B ouverte, un montant saisi. */
+async function aEnvoyee(ouvrirB: boolean) {
+  let fin!: { ok: (v: unknown) => void; ko: (e: unknown) => void };
+  settleMock.mockReset();
+  settleMock.mockReturnValue(new Promise((ok, ko) => (fin = { ok, ko })));
+  listDueDatesMock.mockReset();
+  listDueDatesMock.mockResolvedValue(
+    response([item(), item({ id: 6, invoiceNumber: "F-2026-006", amountDue: "50.00" })]),
+  );
+  const r = render(Page);
+  await fireEvent.click(await r.findByTestId("due-dates-settle-5"));
+  await fireEvent.change(await r.findByTestId("settle-type"), { target: { value: "internal_account" } });
+  await fireEvent.change(await r.findByTestId("settle-account"), { target: { value: "1" } });
+  await fireEvent.click(r.getByTestId("settle-confirm"));
+  await waitFor(() => expect(settleMock).toHaveBeenCalledTimes(1));
+  if (ouvrirB) {
+    await fireEvent.keyDown(document.querySelector('[role="dialog"]')!, { key: "Escape" });
+    await waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull());
+    await fireEvent.click(r.getByTestId("due-dates-settle-6"));
+    await waitFor(() => expect(montant()?.value).toMatch(/^50/));
+    // Une contrepartie valable : sans elle, l'erreur de saisie de B masquerait celle qui vient de A.
+    await fireEvent.change(await r.findByTestId("settle-type"), { target: { value: "internal_account" } });
+    await fireEvent.change(await r.findByTestId("settle-account"), { target: { value: "1" } });
+    await fireEvent.input(montant()!, { target: { value: "12.35" } });
+  }
+  return { r, fin };
+}
+
+describe("échéancier — la fin d'un règlement et le dialogue d'une autre facture (119-3)", () => {
+  // MUTATION : fermer sans regarder quelle facture est ouverte (une fois par fin) ; ne plus fermer A.
+  it.each([
+    { nom: "succès", ok: { fullySettled: true }, ko: null },
+    { nom: "réseau coupé", ok: null, ko: { code: "NETWORK_ERROR", status: 0, message: "x" } },
+    { nom: "conflit de version", ok: null, ko: { code: "OPTIMISTIC_LOCK_CONFLICT", status: 409, message: "x" } },
+  ])("$nom de A : B reste ouverte, montant intact ; A restée ouverte se ferme", async ({ ok, ko }) => {
+    const repondre = (fin: { ok: (v: unknown) => void; ko: (e: unknown) => void }) =>
+      ko ? fin.ko(ko) : fin.ok(ok);
+    const b = await aEnvoyee(true);
+    repondre(b.fin);
+    await waitFor(() => expect(listDueDatesMock.mock.calls.length).toBeGreaterThan(1));
+    await souffler();
+    expect(montant()?.value).toBe("12.35");
+    cleanup();
+    const a = await aEnvoyee(false);
+    repondre(a.fin);
+    await waitFor(() => expect(montant()).toBeNull());
+  });
+
+  // MUTATION : poser `markError` sans regarder quelle facture est ouverte ; taire la notification.
+  it("refus de A : aucun texte d'erreur dans le dialogue de B, la notification paraît", async () => {
+    vi.mocked(notifyError).mockClear();
+    const { fin } = await aEnvoyee(true);
+    fin.ko({ code: "VALIDATION_ERROR", status: 400, message: "Trop-perçu." });
+    await waitFor(() => expect(vi.mocked(notifyError)).toHaveBeenCalledWith("Trop-perçu."));
+    await souffler();
+    // Sans erreur de saisie chez B : elle masquerait celle de A, et le test passerait à vide.
+    expect(document.getElementById("settle-client-error")).toBeNull();
+    expect(document.querySelector('[role="dialog"]')?.textContent).not.toContain("Trop-perçu.");
+    expect(montant()?.value).toBe("12.35");
+  });
+});
+
+// Revue P1 de la 119-3 (L1) — le dialogue de B cache l'avis de A, qu'un règlement de B effacerait : A se notifie.
+describe("échéancier — l'avis de A se notifie quand B est ouverte (119-3)", () => {
+  // MUTATION : ne pas notifier ; notifier aussi quand A est restée ouverte.
+  it.each([
+    { nom: "issue inconnue", ko: { code: "NETWORK_ERROR", status: 0, message: "x" }, texte: /F-2026-005 n’est pas connue.*Vérifiez son reste dû/ },
+    {
+      nom: "conflit de version",
+      ko: { code: "OPTIMISTIC_LOCK_CONFLICT", status: 409, message: "x" },
+      texte: /F-2026-005 n’a pas été enregistré.*La liste a été relue/,
+    },
+  ])("$nom de A, B ouverte : notification ; A restée ouverte : aucune", async ({ ko, texte }) => {
+    vi.mocked(notifyError).mockClear();
+    const b = await aEnvoyee(true);
+    b.fin.ko(ko);
+    await waitFor(() =>
+      expect(vi.mocked(notifyError)).toHaveBeenCalledWith(expect.stringMatching(texte)),
+    );
+    expect(vi.mocked(notifyError)).toHaveBeenCalledTimes(1);
+    cleanup();
+    vi.mocked(notifyError).mockClear();
+    const a = await aEnvoyee(false);
+    a.fin.ko(ko);
+    await waitFor(() => expect(montant()).toBeNull());
+    await souffler();
+    expect(vi.mocked(notifyError)).not.toHaveBeenCalled();
+  });
+});
+
+// Story 119-3 (#2137) — le contact du filtre ne se lit pas : le filtre reste, l'écran le dit.
+describe("échéancier — filtre dont le contact ne se lit pas (119-3, #2137)", () => {
+  const urlParDefaut = page.url;
+  beforeEach(() => {
+    page.url = new URL("http://localhost/invoices/due-dates?contactId=7&offset=20") as typeof page.url;
+    vi.mocked(getContact).mockRejectedValue({ code: "INTERNAL_ERROR", status: 500, message: "x" });
+    listDueDatesMock.mockReset();
+  });
+  afterEach(() => {
+    page.url = urlParDefaut;
+    vi.mocked(getContact).mockReset();
+  });
+
+  // MUTATION : oublier l'identifiant dans la lecture, dans l'adresse, ou dans l'export.
+  it("la lecture, l'adresse et l'export gardent le contact ; « Voir tous les contacts » le retire", async () => {
+    listDueDatesMock.mockResolvedValue({ ...response([item()]), total: 41 });
+    const r = render(Page);
+    expect((await r.findByTestId("due-dates-contact-unread")).textContent).toContain(
+      "Le contact du filtre n'a pas pu être lu. La liste reste limitée à ses factures.",
+    );
+    await r.findByTestId("due-dates-date");
+    expect(listDueDatesMock).toHaveBeenCalledTimes(1);
+    expect(listDueDatesMock).toHaveBeenLastCalledWith(expect.objectContaining({ contactId: 7, offset: 20 }));
+    expect(String(vi.mocked(goto).mock.lastCall?.[0])).toContain("contactId=7");
+
+    exportDueDatesCsvMock.mockRejectedValueOnce(new Error("arrêt avant le téléchargement"));
+    await fireEvent.click(r.getByTestId("due-dates-export-csv"));
+    expect(exportDueDatesCsvMock).toHaveBeenLastCalledWith(expect.objectContaining({ contactId: 7 }));
+
+    await fireEvent.click(r.getByTestId("due-dates-contact-unread-clear"));
+    await waitFor(() => expect(listDueDatesMock).toHaveBeenCalledTimes(2));
+    expect(listDueDatesMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({ contactId: undefined, offset: 0 }),
+    );
+    expect(String(vi.mocked(goto).mock.lastCall?.[0])).not.toContain("contactId");
+    expect(r.queryByTestId("due-dates-contact-unread")).toBeNull();
+    // MUTATION : ne pas rendre le focus au champ Contact (le bouton disparaît avec l'avis).
+    expect(document.activeElement?.id).toBe("dd-contact");
+  });
+
+  // MUTATION : poser l'identifiant sans regarder si un contact a été choisi pendant la lecture.
+  it("un contact choisi pendant la lecture de celui de l'adresse : aucun avis quand elle échoue", async () => {
+    let echouer!: (e: unknown) => void;
+    vi.mocked(getContact).mockReturnValue(new Promise((_, ko) => (echouer = ko)) as never);
+    vi.mocked(listContacts).mockResolvedValueOnce({ items: [{ id: 9, name: "Autre SA" }], total: 1, offset: 0, limit: 50 } as never);
+    listDueDatesMock.mockResolvedValue(response([item()]));
+    const r = render(Page);
+    await fireEvent.focus(r.getByLabelText("Contact"));
+    await fireEvent.mouseDown(await r.findByRole("option", { name: "Autre SA" }));
+    echouer({ code: "INTERNAL_ERROR", status: 500, message: "x" });
+    await waitFor(() =>
+      expect(listDueDatesMock).toHaveBeenLastCalledWith(expect.objectContaining({ contactId: 9 })),
+    );
+    expect(r.queryByTestId("due-dates-contact-unread")).toBeNull();
+  });
+});
+
+// Story 119-3 (#1988) — la page affichée s'est vidée : la liste revient à la dernière qui reste.
+describe("échéancier — la dernière page vidée (119-3, #1988)", () => {
+  const urlParDefaut = page.url;
+  beforeEach(() => {
+    page.url = new URL("http://localhost/invoices/due-dates?offset=20") as typeof page.url;
+    listDueDatesMock.mockReset();
+  });
+  afterEach(() => {
+    page.url = urlParDefaut;
+  });
+  const vide20 = () => ({ ...response([]), total: 20, offset: 20 });
+  function retenir() {
+    let livrer!: (v: unknown) => void;
+    listDueDatesMock.mockReturnValueOnce(new Promise((ok) => (livrer = ok)));
+    return (v: unknown) => livrer(v);
+  }
+
+  // MUTATION : retirer le repli ; éteindre `loading` pendant le repli.
+  it("page 2 vide, total 20 : la page 1 est relue, sans jamais dire « Aucune facture »", async () => {
+    listDueDatesMock.mockResolvedValueOnce(vide20());
+    const livrer = retenir();
+    const r = render(Page);
+    await waitFor(() => expect(listDueDatesMock).toHaveBeenCalledTimes(2));
+    expect(listDueDatesMock).toHaveBeenLastCalledWith(expect.objectContaining({ offset: 0 }));
+    await tick();
+    expect(r.container.textContent).toContain("Chargement…");
+    expect(r.container.textContent).not.toContain("Aucune facture à afficher.");
+    livrer({ ...response([item()]), total: 20 });
+    await r.findByTestId("due-dates-date");
+    expect(listDueDatesMock).toHaveBeenCalledTimes(2);
+  });
+
+  // Contre-preuve : une page vide qui EST la dernière ne se relit pas sans fin.
+  it("page vide à son propre rang : une seule lecture", async () => {
+    listDueDatesMock.mockResolvedValue({ ...response([]), total: 21, offset: 20 });
+    const r = render(Page);
+    await waitFor(() => expect(r.container.textContent).toContain("Aucune facture à afficher."));
+    expect(listDueDatesMock).toHaveBeenCalledTimes(1);
+  });
+
+  // MUTATION : remettre `settleRereading` à faux pendant le repli ; lever l'état bloquant sur la page vide.
+  it("issue inconnue sur la dernière ligne : pas de « Relire » pendant le repli, puis « Vérifiez »", async () => {
+    settleMock.mockReset();
+    settleMock.mockRejectedValue({ code: "NETWORK_ERROR", status: 0, message: "x" });
+    listDueDatesMock.mockResolvedValueOnce({ ...response([item()]), total: 21, offset: 20 });
+    const r = render(Page);
+    await fireEvent.click(await r.findByTestId("due-dates-settle-5"));
+    await fireEvent.change(await r.findByTestId("settle-type"), { target: { value: "internal_account" } });
+    await fireEvent.change(await r.findByTestId("settle-account"), { target: { value: "1" } });
+    listDueDatesMock.mockResolvedValueOnce(vide20());
+    const livrer = retenir();
+    await fireEvent.click(r.getByTestId("settle-confirm"));
+    await waitFor(() => expect(listDueDatesMock).toHaveBeenCalledTimes(3));
+    await tick();
+    expect(r.getByTestId("due-dates-settle-unknown").textContent).not.toContain("Vérifiez son reste dû");
+    expect(r.queryByTestId("due-dates-settle-unknown-reread")).toBeNull();
+    livrer({ ...response([item({ id: 6 })]), total: 20 });
+    await waitFor(() =>
+      expect(r.getByTestId("due-dates-settle-unknown").textContent).toContain("Vérifiez son reste dû"),
+    );
+    expect(((await r.findByTestId("due-dates-settle-6")) as HTMLButtonElement).disabled).toBe(false);
   });
 });

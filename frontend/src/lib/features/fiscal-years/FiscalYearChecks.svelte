@@ -42,13 +42,21 @@
 		checks: ClosingChecksResponse | null;
 		/** Admin / Comptable : le lien « Créer l’exercice suivant » de K7. */
 		onCreateFiscalYear?: () => void;
+		/** Admin / Comptable : les liens vers le rapprochement et les documents à traiter, écrans réservés (#2181). */
+		canAct?: boolean;
 		/** Admin / Comptable : l'aperçu de la réévaluation et « Réévaluer » dans l'avis de K9. */
 		canRevalue?: boolean;
 		/** Relire les contrôles (après une réévaluation ou une récupération de cours). */
 		onChecksChanged?: () => void;
 	}
-	let { loadState, checks, onCreateFiscalYear, canRevalue = false, onChecksChanged }: Props =
-		$props();
+	let {
+		loadState,
+		checks,
+		onCreateFiscalYear,
+		canAct = false,
+		canRevalue = false,
+		onChecksChanged
+	}: Props = $props();
 
 	function severityClass(c: ClosingCheck): string {
 		if (c.status === 'ok') return 'text-success';
@@ -223,18 +231,18 @@
 									{#each pendingAccounts(check) as a (a.bankAccountId)}
 										<li>
 											{pendingText(a)}
-											{#if a.provider === 'paypal'}
+											{#if canAct && a.provider === 'paypal'}
 												<!-- Story 38-11d (revue P1, M1) — un compte PayPal se rapproche par sa page,
 												     la réconciliation générique ne l'offre pas. -->
 												<a class="ml-1 text-primary underline" href="/reconciliation/paypal" data-testid="fiscal-year-checks-k2-paypal-{a.bankAccountId}">
 													{i18nMsg('fiscal-years-checks-k2-link-paypal', 'Ouvrir la page PayPal')}
 												</a>
-											{:else if a.provider === 'wise'}
+											{:else if canAct && a.provider === 'wise'}
 												<!-- Story 39-11d — de même un compte Wise, par la page Wise. -->
 												<a class="ml-1 text-primary underline" href="/reconciliation/wise" data-testid="fiscal-year-checks-k2-wise-{a.bankAccountId}">
 													{i18nMsg('fiscal-years-checks-k2-link-wise', 'Ouvrir la page Wise')}
 												</a>
-											{:else if a.provider === 'stripe'}
+											{:else if canAct && a.provider === 'stripe'}
 												<!-- Story 40-7d — de même un compte Stripe, par la page Stripe. -->
 												<a class="ml-1 text-primary underline" href="/reconciliation/stripe" data-testid="fiscal-year-checks-k2-stripe-{a.bankAccountId}">
 													{i18nMsg('fiscal-years-checks-k2-link-stripe', 'Ouvrir la page Stripe')}
@@ -243,7 +251,7 @@
 										</li>
 									{/each}
 								</ul>
-								{#if pendingAccounts(check).some((a) => !a.provider)}
+								{#if canAct && pendingAccounts(check).some((a) => !a.provider)}
 									<a class="text-xs text-primary underline" href="/reconciliation" data-testid="fiscal-year-checks-link-{check.code}">
 										{i18nMsg('fiscal-years-checks-k2-link', 'Ouvrir le rapprochement')}
 									</a>
@@ -284,9 +292,11 @@
 										{ count: check.count }
 									)}
 								</p>
-								<a class="text-xs text-primary underline" href="/supplier-invoices/import" data-testid="fiscal-year-checks-link-{check.code}">
-									{i18nMsg('fiscal-years-checks-k5-link', 'Ouvrir les documents à traiter')}
-								</a>
+								{#if canAct}
+									<a class="text-xs text-primary underline" href="/supplier-invoices/import" data-testid="fiscal-year-checks-link-{check.code}">
+										{i18nMsg('fiscal-years-checks-k5-link', 'Ouvrir les documents à traiter')}
+									</a>
+								{/if}
 							{:else if check.code === 'INCONSISTENT_ENTRIES'}
 								<p>
 									{i18nMsg(

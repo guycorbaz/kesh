@@ -325,6 +325,7 @@
 		loadError = '';
 		const seq = ++loadSeq;
 		loading = true;
+		let replie = false;
 		try {
 			const query: ListContactsQuery = {
 				limit,
@@ -340,6 +341,14 @@
 
 			const result = await listContacts(query);
 			if (seq !== loadSeq) return;
+			// Story 119-3 (#1988) : la page demandée s'est vidée (sa dernière ligne a été archivée) : la dernière page
+			// qui reste, que `$effect` relit ; la liste n'est jamais dite vide. Motif de la liste des factures.
+			const derniere = Math.floor((result.total - 1) / limit) * limit;
+			if (result.items.length === 0 && result.total > 0 && derniere < offset) {
+				replie = true;
+				offset = derniere;
+				return;
+			}
 			contacts = result.items;
 			total = result.total;
 		} catch (err) {
@@ -352,7 +361,8 @@
 			contacts = [];
 			total = 0;
 		} finally {
-			if (seq === loadSeq) loading = false;
+			// Un repli relance la lecture (`offset` a changé) : le chargement ne s'éteint pas entre deux.
+			if (seq === loadSeq && !replie) loading = false;
 		}
 	}
 

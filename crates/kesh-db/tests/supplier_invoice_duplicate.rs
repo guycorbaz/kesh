@@ -1313,4 +1313,11 @@ fn pure_decision_rule_1_first_then_smallest_id() {
         (DuplicateRule::SameDateSameTotal, 3)
     );
     assert!(find_duplicate(Some("B"), d, dec!(10.01), &candidates).is_none());
+    // #1416 — « FA-12 » saisi, « FA‑12 » (trait d'union insécable) jugé : règle 1.
+    let saisie = [cand(4, Some("FA-12"), jour(2026, 3, 1), dec!(3))];
+    let f = find_duplicate(Some("FA\u{2011}12"), d, dec!(10), &saisie).unwrap();
+    assert_eq!(
+        (f.rule, f.existing.id),
+        (DuplicateRule::SameNumberSameYear, 4)
+    );
 }

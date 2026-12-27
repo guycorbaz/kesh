@@ -591,8 +591,9 @@ pub async fn previous_revaluations(
 
 /// Le libellé d'une écriture de réévaluation, en français, partagé par
 /// l'aperçu et la passation (DRY) : « Gain de change <compte> <DEVISE> <cours>
-/// au JJ.MM.AAAA (non réalisé) » ou « Perte de change … ». Cours par unité,
-/// sans zéros terminaux ; le nom du compte est tronqué pour que le libellé
+/// au JJ.MM.AAAA (non réalisé) » ou « Perte de change … ». `realise` : le
+/// compte n'a plus de solde en devise, l'écart est « (réalisé) » (#1487).
+/// Cours par unité, sans zéros terminaux ; le nom du compte est tronqué pour que le libellé
 /// tienne en [`MAX_LABEL_CHARS`] caractères.
 pub fn revaluation_label(
     side: RevaluationSide,
@@ -600,15 +601,21 @@ pub fn revaluation_label(
     currency: &str,
     rate: &Decimal,
     date: NaiveDate,
+    realise: bool,
 ) -> String {
     let head = match side {
         RevaluationSide::Gain => "Gain de change",
         RevaluationSide::Loss => "Perte de change",
     };
     let tail = format!(
-        " {currency} {} au {} (non réalisé)",
+        " {currency} {} au {} ({})",
         rate.normalize(),
-        date.format("%d.%m.%Y")
+        date.format("%d.%m.%Y"),
+        if realise {
+            "réalisé"
+        } else {
+            "non réalisé"
+        }
     );
     let fixed = head.chars().count() + 1 + tail.chars().count();
     let room = MAX_LABEL_CHARS.saturating_sub(fixed);
@@ -913,6 +920,7 @@ async fn post_in_tx(
                 &currency,
                 &rate,
                 target.end_date,
+                line.devise_net.is_zero(),
             ),
             project_id: None,
             lines: vec![
@@ -1080,12 +1088,20 @@ mod tests {
                 "PAYPAL ONLINE",
                 "USD",
                 &dec!(0.911930),
-                d
+                d,
+                false
             ),
             "Gain de change PAYPAL ONLINE USD 0.91193 au 31.12.2024 (non réalisé)"
         );
         assert_eq!(
-            revaluation_label(RevaluationSide::Loss, "Wise EUR", "EUR", &dec!(0.94947), d),
+            revaluation_label(
+                RevaluationSide::Loss,
+                "Wise EUR",
+                "EUR",
+                &dec!(0.94947),
+                d,
+                false
+            ),
             "Perte de change Wise EUR EUR 0.94947 au 31.12.2024 (non réalisé)"
         );
     }
@@ -1094,7 +1110,14 @@ mod tests {
     fn libelle_tronque_sous_cinq_cents_caracteres() {
         let d = NaiveDate::from_ymd_opt(2024, 12, 31).unwrap();
         let nom = "é".repeat(600);
-        let l = revaluation_label(RevaluationSide::Loss, &nom, "USD", &dec!(0.9123456789), d);
+        let l = revaluation_label(
+            RevaluationSide::Loss,
+            &nom,
+            "USD",
+            &dec!(0.9123456789),
+            d,
+            false,
+        );
         assert!(
             l.chars().count() <= MAX_LABEL_CHARS,
             "{}",

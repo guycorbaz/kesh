@@ -47,7 +47,7 @@ Pour corriger un contact, cliquez sur \emph{Modifier} dans sa ligne. Le même pa
 
 \begin{keshrefus}
     un prénom ou un nom de plus de 70 caractères, une raison sociale de plus de 255 & Kesh ne coupe jamais un nom & raccourcissez le champ nommé \\ % R012
-    un nom fait seulement de caractères invisibles, souvent collés d'un traitement de texte & le champ paraît vide & effacez le champ, puis saisissez-le de nouveau \\ % R013
+    un nom fait seulement de caractères invisibles (marques de direction comprises), souvent collés d'un traitement de texte & le champ paraît vide & effacez le champ, puis saisissez-le de nouveau \\ % R013
     un e-mail de plus de 320 caractères, un téléphone de plus de 50 & Kesh ne coupe rien & raccourcissez-le~; votre saisie reste \\ % R014
     un IDE ou un numéro TVA mal formé & un numéro faux désignerait une autre entité, et le numéro TVA peut s'imprimer sur la facture & corrigez-le \\ % R015
     un e-mail mal formé, d'un contact ou d'une personne de contact & aucun message ne lui parviendrait & corrigez-le \\ % R086
@@ -280,7 +280,7 @@ Le \emph{Catalogue} réunit les biens et les services que vous vendez souvent. U
     \item Le rôle \emph{Consultation} lit le \emph{Catalogue}, sans les boutons de saisie. % R1750
     \item Le nom est celui qui paraît sur les factures. La description est facultative. % R053
     \item Le champ de la description s'arrête à 1000 caractères~: un texte collé plus long est coupé. % R087
-    \item Le prix se lit comme le montant d'une écriture (\S\ref{sec:champ-compte-indisponible})~: point ou virgule, quatre décimales au plus, apostrophe des milliers. % R054
+    \item Le prix se lit comme le montant d'une écriture (\S\ref{sec:champ-compte-indisponible})~: point ou virgule, quatre décimales au plus, apostrophe des milliers. Un prix qui porte une fraction de centime s'affiche avec ses quatre décimales. % R054
     \item Le prix d'un article est hors taxe. La fiche le rappelle~: «~Prix saisis hors taxe (HT)~». % R055
     \item Le sélecteur propose les taux actifs et non échus de la société. Ils se règlent dans \emph{Paramètres} → \emph{Taux de TVA} (\S\ref{sec:parametres-tva}). % R056
     \item \textbf{Taux TVA}~: à la création de la société, Kesh pose les taux suisses de 2024, soit 0~\%, 2,6~\%, 3,8~\% et 8,1~\%. % R057

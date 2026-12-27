@@ -100,6 +100,10 @@
 	let effectiveSearch = $state('');
 	let paymentStatus = $state<PaymentStatusFilter>('unpaid');
 	let contactFilter = $state<ContactResponse | null>(null);
+	// Story 119-3 (#2137) : le contact demandé par l'adresse, quand il n'a pas pu être lu. Le filtre reste
+	// posé, sur son seul numéro, et un avis le dit ; l'oublier montrerait tous les contacts sans un mot.
+	let contactIdSansNom = $state<number | null>(null);
+	const contactIdFiltre = $derived(contactFilter?.id ?? contactIdSansNom);
 	let dueBeforeFilter = $state('');
 	let sortBy = $state<InvoiceSortBy>('DueDate');
 	let sortDirection = $state<SortDirection>('Asc');
@@ -126,6 +130,44 @@
 	let settleBlocked = $derived(
 		settleOutcome === 'blocked' || settleOutcome === 'conflict-blocked',
 	);
+
+	/** Le texte de l'avis d'un règlement non confirmé (issue inconnue ou conflit), `''` sinon. */
+	const settleNotice = $derived.by(() => {
+		switch (settleOutcome) {
+			case 'verify':
+				return i18nMsg(
+					'due-dates-settle-unknown',
+					'L’issue du règlement de la facture { $number } n’est pas connue : le serveur ne l’a pas confirmé, et il a pu être enregistré. Vérifiez son reste dû ci-dessous, ou sa fiche, avant de réessayer.',
+					{ number: settleUnknownNumber ?? '' },
+				);
+			case 'blocked':
+				return i18nMsg(
+					'due-dates-settle-unknown-reread-failed',
+					'L’issue du règlement de la facture { $number } n’est pas connue, et la liste n’a pas pu être relue. Les règlements restent indisponibles tant qu’elle n’a pas été relue.',
+					{ number: settleUnknownNumber ?? '' },
+				);
+			case 'conflict':
+				return i18nMsg(
+					'due-dates-settle-conflict',
+					'Le règlement de la facture { $number } n’a pas été enregistré : elle a été modifiée entre-temps. La liste a été relue : vérifiez son reste dû ci-dessous, ou sa fiche, avant de recommencer.',
+					{ number: settleUnknownNumber ?? '' },
+				);
+			case 'conflict-blocked':
+				return settleRereading
+					? i18nMsg(
+							'due-dates-settle-conflict-rereading',
+							'Le règlement de la facture { $number } n’a pas été enregistré : elle a changé. Relecture de la liste en cours…',
+							{ number: settleUnknownNumber ?? '' },
+						)
+					: i18nMsg(
+							'due-dates-settle-conflict-reread-failed',
+							'Le règlement de la facture { $number } n’a pas été enregistré : elle a changé, et la liste n’a pas pu être relue. Les règlements restent indisponibles tant qu’elle n’a pas été relue.',
+							{ number: settleUnknownNumber ?? '' },
+						);
+			default:
+				return '';
+		}
+	});
 
 	/**
 	 * Relit la liste : `blocking` tant qu'elle n'a pas été relue, `arrival` ensuite.
@@ -175,7 +217,8 @@
 			try {
 				contactFilter = await getContact(rawContactId);
 			} catch {
-				contactFilter = null;
+				// Un contact choisi pendant la lecture l'emporte : ni filtre sans nom, ni avis.
+				if (contactFilter === null) contactIdSansNom = rawContactId;
 			}
 		}
 		const rawSortBy = params.get('sortBy') ?? 'DueDate';
@@ -206,7 +249,7 @@
 		// exactement ce que voit le destinataire (sans dépendre du défaut
 		// backend qui pourrait évoluer).
 		p.set('paymentStatus', paymentStatus);
-		if (contactFilter) p.set('contactId', String(contactFilter.id));
+		if (contactIdFiltre !== null) p.set('contactId', String(contactIdFiltre));
 		if (dueBeforeFilter) p.set('dueBefore', dueBeforeFilter);
 		if (sortBy !== 'DueDate') p.set('sortBy', sortBy);
 		if (sortDirection !== 'Asc') p.set('sortDirection', sortDirection);
@@ -225,10 +268,11 @@
 		const seq = ++loadSeq;
 		loadError = '';
 		loading = true;
+		let replie = false;
 		try {
 			const res = await listDueDates({
 				search: effectiveSearch || undefined,
-				contactId: contactFilter?.id,
+				contactId: contactIdFiltre ?? undefined,
 				dueBefore: dueBeforeFilter || undefined,
 				paymentStatus,
 				sortBy,
@@ -237,6 +281,14 @@
 				offset,
 			});
 			if (seq !== loadSeq) return false;
+			// Story 119-3 (#1988) : la page demandée s'est vidée (sa dernière ligne a été réglée) : la dernière page
+			// qui reste, que `$effect` relit ; la liste n'est jamais dite vide. Motif de la liste des factures.
+			const derniere = Math.floor((res.total - 1) / limit) * limit;
+			if (res.items.length === 0 && res.total > 0 && derniere < offset) {
+				replie = true;
+				offset = derniere;
+				return false;
+			}
 			items = res.items;
 			total = res.total;
 			summary = res.summary;
@@ -262,8 +314,9 @@
 		} finally {
 			// Le chargement le plus récent clôt aussi la relecture d'après un règlement
 			// (C3-1) : réussi, il vient de lever l'état bloquant ; en échec, l'avis d'échec
-			// et *Relire* s'affichent seulement maintenant.
-			if (seq === loadSeq) {
+			// et *Relire* s'affichent seulement maintenant. Un repli relance la lecture (`offset` a
+			// changé) : ni le chargement ni la relecture ne s'éteignent entre deux.
+			if (seq === loadSeq && !replie) {
 				loading = false;
 				settleRereading = false;
 			}
@@ -274,7 +327,7 @@
 		if (!mounted) return;
 		effectiveSearch;
 		paymentStatus;
-		contactFilter;
+		contactIdFiltre;
 		dueBeforeFilter;
 		sortBy;
 		sortDirection;
@@ -342,6 +395,13 @@
 		markOpen = true;
 	}
 
+	/** Ferme le dialogue s'il est toujours celui de `cible` : une autre ligne a pu s'ouvrir pendant l'envoi (#1007). */
+	function fermerSi(cible: DueDateItem) {
+		if (markTarget?.id !== cible.id) return;
+		markOpen = false;
+		markTarget = null;
+	}
+
 	async function handleSettleConfirm(payload: SettlementPayload) {
 		if (!markTarget) return;
 		// Capturée avant l'envoi : une autre ligne peut s'ouvrir pendant l'attente, et
@@ -357,8 +417,7 @@
 					? i18nMsg('invoice-settle-success-full', 'Règlement enregistré — facture soldée')
 					: i18nMsg('invoice-settle-success-partial', 'Règlement partiel enregistré'),
 			);
-			markOpen = false;
-			markTarget = null;
+			fermerSi(cible);
 			settleOutcome = 'known';
 			// ⚠️ Rechargement systématique : un règlement PARTIEL laisse la facture
 			// dans la liste, avec un résiduel moindre. Ne recharger que sur solde
@@ -367,20 +426,26 @@
 		} catch (err) {
 			if (isSettlementOutcomeUnknown(err)) {
 				settleUnknownNumber = cible.invoiceNumber;
-				markOpen = false;
-				markTarget = null;
+				// Un autre dialogue ouvert cache l'avis : il se notifie aussi. La notification ne survit pas au
+				// prochain clic sur un bouton (*Régler* compris) : elle n'est là que pour être vue.
+				const cachee = markTarget?.id !== cible.id;
+				fermerSi(cible);
 				await rereadAfterSettle('blocked', 'verify');
+				if (cachee) notifyError(settleNotice);
 			} else if (isApiError(err) && err.code === 'OPTIMISTIC_LOCK_CONFLICT') {
 				// Story 34-5 (C-e343-4) : la facture a changé, rien n'a été écrit. Le
 				// dialogue se ferme et la liste est relue ; l'avis nomme la facture
 				// d'après `cible`, capturée avant l'envoi : `markTarget` peut désigner une
-				// autre ligne ouverte pendant l'attente, et il est remis à `null` ci-dessous.
+				// autre ligne ouverte pendant l'attente, dont le dialogue reste alors ouvert.
 				settleUnknownNumber = cible.invoiceNumber;
-				markOpen = false;
-				markTarget = null;
+				const cachee = markTarget?.id !== cible.id;
+				fermerSi(cible);
 				await rereadAfterSettle('conflict-blocked', 'conflict');
+				if (cachee) notifyError(settleNotice);
 			} else if (isApiError(err)) {
-				markError = err.message;
+				// Le refus de `cible` ne s'écrit pas dans le dialogue d'une autre facture (#963) ; la
+				// notification, elle, paraît toujours.
+				if (markTarget?.id === cible.id) markError = err.message;
 				notifyError(err.message);
 			}
 		} finally {
@@ -396,7 +461,7 @@
 			// G2 D). Le fichier suit l'ordre de la liste (#1929).
 			const blob = await exportDueDatesCsv({
 				search: effectiveSearch || undefined,
-				contactId: contactFilter?.id,
+				contactId: contactIdFiltre ?? undefined,
 				dueBefore: dueBeforeFilter || undefined,
 				paymentStatus,
 				sortBy,
@@ -445,19 +510,7 @@
 		role="alert"
 		data-testid="due-dates-settle-unknown"
 	>
-		<p>
-			{settleOutcome === 'verify'
-				? i18nMsg(
-						'due-dates-settle-unknown',
-						'L’issue du règlement de la facture { $number } n’est pas connue : le serveur ne l’a pas confirmé, et il a pu être enregistré. Vérifiez son reste dû ci-dessous, ou sa fiche, avant de réessayer.',
-						{ number: settleUnknownNumber ?? '' },
-					)
-				: i18nMsg(
-						'due-dates-settle-unknown-reread-failed',
-						'L’issue du règlement de la facture { $number } n’est pas connue, et la liste n’a pas pu être relue. Les règlements restent indisponibles tant qu’elle n’a pas été relue.',
-						{ number: settleUnknownNumber ?? '' },
-					)}
-		</p>
+		<p>{settleNotice}</p>
 		{#if settleOutcome === 'blocked' && !settleRereading}
 			<Button
 				variant="outline"
@@ -475,25 +528,7 @@
 		role="alert"
 		data-testid="due-dates-settle-conflict"
 	>
-		<p>
-			{settleOutcome === 'conflict'
-				? i18nMsg(
-						'due-dates-settle-conflict',
-						'Le règlement de la facture { $number } n’a pas été enregistré : elle a été modifiée entre-temps. La liste a été relue : vérifiez son reste dû ci-dessous, ou sa fiche, avant de recommencer.',
-						{ number: settleUnknownNumber ?? '' },
-					)
-				: settleRereading
-					? i18nMsg(
-							'due-dates-settle-conflict-rereading',
-							'Le règlement de la facture { $number } n’a pas été enregistré : elle a changé. Relecture de la liste en cours…',
-							{ number: settleUnknownNumber ?? '' },
-						)
-					: i18nMsg(
-							'due-dates-settle-conflict-reread-failed',
-							'Le règlement de la facture { $number } n’a pas été enregistré : elle a changé, et la liste n’a pas pu être relue. Les règlements restent indisponibles tant qu’elle n’a pas été relue.',
-							{ number: settleUnknownNumber ?? '' },
-						)}
-		</p>
+		<p>{settleNotice}</p>
 		{#if settleOutcome === 'conflict-blocked' && !settleRereading}
 			<Button
 				variant="outline"
@@ -562,6 +597,7 @@
 			selected={contactFilter}
 			onSelect={(c) => {
 				contactFilter = c;
+				contactIdSansNom = null;
 				offset = 0;
 			}}
 			placeholder={i18nMsg('due-dates-contact-placeholder', 'Tous les contacts')}
@@ -597,6 +633,32 @@
 	{/if}
 </div>
 
+{#if contactIdSansNom !== null}
+	<!-- Story 119-3 (#2137) : le filtre tient, sans le nom du contact ; l'avis le dit et permet de le retirer. -->
+	<div class="mb-4">
+		<Notice tone="erreur" data-testid="due-dates-contact-unread">
+			{i18nMsg(
+				'invoice-filter-contact-unread',
+				"Le contact du filtre n'a pas pu être lu. La liste reste limitée à ses factures.",
+			)}
+			{#snippet action()}
+				<Button
+					variant="outline"
+					size="sm"
+					data-testid="due-dates-contact-unread-clear"
+					onclick={() => {
+						contactIdSansNom = null;
+						offset = 0;
+						// Le bouton disparaît avec l'avis : le focus revient au champ du filtre.
+						document.getElementById('dd-contact')?.focus();
+					}}
+				>
+					{i18nMsg('invoice-filter-contact-clear', 'Voir tous les contacts')}
+				</Button>
+			{/snippet}
+		</Notice>
+	</div>
+{/if}
 {#if loading}
 	<p class="text-sm text-text-muted">{i18nMsg('common-loading', 'Chargement…')}</p>
 {:else if loadError}

@@ -13,7 +13,7 @@
 		<span>
 			{i18nMsg(
 				'db-unavailable-banner',
-				'Base de données temporairement indisponible. Vérifiez l’état de votre dernière opération avant de recommencer.'
+				'Kesh ne répond pas normalement. Vérifiez votre connexion et l’état de votre dernière opération avant de recommencer.'
 			)}
 		</span>
 	</div>

@@ -2465,8 +2465,8 @@ async fn send_reminder_refuses_amounts_changed_since_preview(pool: MySqlPool) {
 
 // ─── Story 35-2a (#955, AC11) — le refus du PDF nomme le champ ───────────
 
-/// Une facture prête à l'envoi dont le client habite `Ve–vey` (tiret
-/// demi-cadratin, refusé par la QR-facture) ; la facture n'est jamais figée.
+/// Une facture prête à l'envoi dont le client habite `Ve→vey` (flèche,
+/// refusée par la QR-facture) ; la facture n'est jamais figée.
 /// Rend `(admin_id, company_id, invoice_id)`, comme `seed_sendable` (Story
 /// 35-2b : le lot a besoin d'`admin_id` pour semer une seconde facture).
 async fn seed_sendable_ve_vey(pool: &MySqlPool) -> (i64, i64, i64) {
@@ -2475,7 +2475,7 @@ async fn seed_sendable_ve_vey(pool: &MySqlPool) -> (i64, i64, i64) {
         "UPDATE contacts SET address_city = ? \
          WHERE id = (SELECT contact_id FROM invoices WHERE id = ?)",
     )
-    .bind("Ve\u{2013}vey")
+    .bind("Ve\u{2192}vey")
     .bind(invoice_id)
     .execute(pool)
     .await
@@ -2491,7 +2491,7 @@ async fn assert_refus_nomme_la_localite(resp: reqwest::Response, mock: &MockMail
     assert_eq!(body["error"]["code"], "INVOICE_NOT_PDF_READY", "{body}");
     let m = body["error"]["message"].as_str().unwrap();
     assert!(m.contains("localité du client"), "{m}");
-    assert!(m.contains("U+2013"), "{m}");
+    assert!(m.contains("U+2192"), "{m}");
     assert_eq!(mock.sent_emails().len(), 0, "rien n'est parti");
 }
 
@@ -2552,7 +2552,7 @@ fn phrase_fr(cle: &str, args: Option<&kesh_i18n::FluentArgs<'_>>) -> String {
 }
 
 /// Un lot de deux factures dont le PDF est refusé pour deux causes : la localité
-/// `Ve–vey` du premier client, l'adresse absente du second. Chaque échec porte
+/// `Ve→vey` du premier client, l'adresse absente du second. Chaque échec porte
 /// `details = { message }`, la phrase de la route unitaire ; rien n'est parti.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn send_reminder_batch_refus_pdf_porte_le_message(pool: MySqlPool) {
@@ -2618,7 +2618,7 @@ async fn send_reminder_batch_refus_pdf_porte_le_message(pool: MySqlPool) {
 
     let m = message_de(ve_vey_invoice);
     assert!(m.contains("localité du client"), "{m}");
-    assert!(m.contains("U+2013"), "{m}");
+    assert!(m.contains("U+2192"), "{m}");
 
     assert_eq!(
         message_de(sans_adresse_invoice),

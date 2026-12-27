@@ -64,6 +64,10 @@
 	let effectiveSearch = $state('');
 	let statusFilter = $state<InvoiceStatus | ''>('');
 	let contactFilter = $state<ContactResponse | null>(null);
+	// Story 119-3 (#2137) : le contact demandé par l'adresse, quand il n'a pas pu être lu. Le filtre reste
+	// posé, sur son seul numéro, et un avis le dit ; l'oublier montrerait tous les contacts sans un mot.
+	let contactIdSansNom = $state<number | null>(null);
+	const contactIdFiltre = $derived(contactFilter?.id ?? contactIdSansNom);
 	let dateFromFilter = $state('');
 	let dateToFilter = $state('');
 	/** Le texte d'un champ de date est-il illisible (98-6) ? Le filtre garde alors sa dernière date (Q2) et la liste ne se relance pas (C-9). */
@@ -132,7 +136,8 @@
 			try {
 				contactFilter = await getContact(rawContactId);
 			} catch {
-				contactFilter = null;
+				// Un contact choisi pendant la lecture l'emporte : ni filtre sans nom, ni avis.
+				if (contactFilter === null) contactIdSansNom = rawContactId;
 			}
 		}
 		const rawSortBy = params.get('sortBy') ?? 'Date';
@@ -163,7 +168,7 @@
 		if (dateRangeError) {
 			if (effectiveSearch) p.set('search', effectiveSearch);
 			if (statusFilter) p.set('status', statusFilter);
-			if (contactFilter) p.set('contactId', String(contactFilter.id));
+			if (contactIdFiltre !== null) p.set('contactId', String(contactIdFiltre));
 			// Story 21-6a : `paused` doit être écrit dans les DEUX branches de
 			// syncUrl — l'omettre ici perdrait silencieusement le filtre dès
 			// qu'une plage de dates est invalide.
@@ -184,7 +189,7 @@
 		}
 		if (effectiveSearch) p.set('search', effectiveSearch);
 		if (statusFilter) p.set('status', statusFilter);
-		if (contactFilter) p.set('contactId', String(contactFilter.id));
+		if (contactIdFiltre !== null) p.set('contactId', String(contactIdFiltre));
 		if (dateFromFilter) p.set('dateFrom', dateFromFilter);
 		if (dateToFilter) p.set('dateTo', dateToFilter);
 		if (pausedFilter !== 'all') p.set('paused', pausedFilter);
@@ -235,7 +240,7 @@
 			const res = await listInvoices({
 				search: effectiveSearch || undefined,
 				status: envoi.status || undefined,
-				contactId: contactFilter?.id,
+				contactId: contactIdFiltre ?? undefined,
 				dateFrom: dateFromFilter || undefined,
 				dateTo: dateToFilter || undefined,
 				paused: pausedFilter,
@@ -276,7 +281,7 @@
 		if (!mounted) return;
 		effectiveSearch;
 		statusFilter;
-		contactFilter;
+		contactIdFiltre;
 		dateFromFilter;
 		dateToFilter;
 		pausedFilter;
@@ -454,6 +459,7 @@
 			selected={contactFilter}
 			onSelect={(c) => {
 				contactFilter = c;
+				contactIdSansNom = null;
 				offset = 0;
 			}}
 			placeholder={i18nMsg('invoice-filter-contact-all', 'Tous les contacts')}
@@ -492,12 +498,13 @@
 			</p>
 		{/if}
 	</div>
-	{#if contactFilter || dateFromFilter || dateToFilter}
+	{#if contactIdFiltre !== null || dateFromFilter || dateToFilter}
 		<Button
 			variant="outline"
 			size="sm"
 			onclick={() => {
 				contactFilter = null;
+				contactIdSansNom = null;
 				dateFromFilter = '';
 				dateToFilter = '';
 				offset = 0;
@@ -507,6 +514,32 @@
 		</Button>
 	{/if}
 </div>
+{#if contactIdSansNom !== null}
+	<!-- Story 119-3 (#2137) : le filtre tient, sans le nom du contact ; l'avis le dit et permet de le retirer. -->
+	<div class="mb-4">
+		<Notice tone="erreur" data-testid="invoice-contact-unread">
+			{i18nMsg(
+				'invoice-filter-contact-unread',
+				"Le contact du filtre n'a pas pu être lu. La liste reste limitée à ses factures.",
+			)}
+			{#snippet action()}
+				<Button
+					variant="outline"
+					size="sm"
+					data-testid="invoice-contact-unread-clear"
+					onclick={() => {
+						contactIdSansNom = null;
+						offset = 0;
+						// Le bouton disparaît avec l'avis : le focus revient au champ du filtre.
+						document.getElementById('invoice-contact-filter')?.focus();
+					}}
+				>
+					{i18nMsg('invoice-filter-contact-clear', 'Voir tous les contacts')}
+				</Button>
+			{/snippet}
+		</Notice>
+	</div>
+{/if}
 {#if dateRangeError}
 	<div
 		class="mb-4 rounded-md border border-destructive bg-destructive/10 px-3 py-2 text-sm text-destructive"

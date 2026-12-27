@@ -6,6 +6,7 @@
 use crate::types::{Address, Currency, QrBillData, QrBillError, Reference};
 use kesh_core::text::is_invisible;
 use rust_decimal::Decimal;
+use unicode_normalization::UnicodeNormalization;
 
 pub const NAME_MAX: usize = 70;
 pub const ADDR_LINE_MAX: usize = 70;
@@ -306,27 +307,29 @@ pub fn read_qrr(value: &str) -> QrrReading {
 /// § 4.1.1 de la directive (`docs/six-references/ig-qr-bill-v2.4-en.pdf`).
 ///
 /// Le jeu admet donc `&`, `<`, `>`, `"`, U+00A0 et U+00AD. Avant la Story 33-12a
-/// (#941), Kesh les refusait, au nom d'une « annexe C » qui n'est qu'un glossaire.
+/// (#941), Kesh les refusait, au nom d'une « annexe C » qui n'est qu'un glossaire. Le texte
+/// se juge accents composés, comme il entre au code (#942).
 fn check_charset(field: &'static str, value: &str) -> Result<(), QrBillError> {
-    for c in value.chars() {
-        if !est_caractere_qr(c) {
-            return Err(QrBillError::InvalidCharset {
-                field,
-                codepoint: c as u32,
-            });
-        }
+    match first_qr_refused_char(value) {
+        Some(c) => Err(QrBillError::InvalidCharset {
+            field,
+            codepoint: c as u32,
+        }),
+        None => Ok(()),
     }
-    Ok(())
 }
 
 /// Le premier caractère de `value` que la QR-facture n'admet pas : la même règle que
-/// [`validate`], pour qu'une saisie puisse être refusée avant d'échouer au PDF.
+/// [`validate`], pour qu'une saisie puisse être refusée avant d'échouer au PDF. Lu sur le
+/// texte aux accents composés (NFC).
 pub fn first_qr_refused_char(value: &str) -> Option<char> {
-    value.chars().find(|c| !est_caractere_qr(*c))
+    value.nfc().find(|c| !est_caractere_qr(*c))
 }
 
-/// Le § 4.1.1 de la directive, plus U+2019 et U+2014, deux additions de Kesh pour
-/// le copier-coller, que `crate::texte::texte_code` normalise avant le code.
+/// Le § 4.1.1 de la directive, plus neuf additions de Kesh pour le copier-coller
+/// (apostrophes, guillemets et tirets d'un traitement de texte, #942), que
+/// `crate::texte::texte_code` normalise avant le code. « … » n'en est pas : trois points
+/// allongeraient le texte.
 ///
 /// ⚠️ `\n` et `\r` restent hors du jeu : ce sont les séparateurs du code, et les
 /// admettre dans un champ décalerait silencieusement tous les suivants.
@@ -338,8 +341,9 @@ pub(crate) fn est_caractere_qr(c: char) -> bool {
             | 0x0100..=0x017F  // Latin Extended-A
             | 0x0218..=0x021B  // Ș ș Ț ț
             | 0x20AC           // €
-            | 0x2019           // addition : apostrophe typographique
-            | 0x2014 // addition : cadratin
+            // Additions : apostrophes, guillemets, tirets et signe moins.
+            | 0x2018 | 0x2019 | 0x201C | 0x201D
+            | 0x2010 | 0x2011 | 0x2013 | 0x2014 | 0x2212
     )
 }
 
@@ -757,17 +761,24 @@ mod tests {
     }
 
     /// **AC1 et AC2** (Story 33-12a, #941) — balayage U+0000–U+024F et points de
-    /// l'euro, contre les plages écrites depuis le § 4.1.1 de la directive, plus
-    /// U+2019 et U+2014, seules additions, normalisées au code.
+    /// l'euro, contre les plages écrites depuis le § 4.1.1 de la directive, plus la
+    /// ponctuation générale : seules les additions de Kesh y passent, normalisées au code.
     #[test]
     fn jeu_du_paragraphe_4_1_1_balaye() {
         let admis = |cp: u32| {
             crate::texte::PLAGES_4_1_1
                 .iter()
                 .any(|&(bas, haut)| (bas..=haut).contains(&cp))
-                || matches!(cp, 0x2014 | 0x2019)
+                || [
+                    0x2010, 0x2011, 0x2013, 0x2014, 0x2018, 0x2019, 0x201C, 0x201D, 0x2212,
+                ]
+                .contains(&cp)
         };
-        for cp in (0x0000..=0x024F).chain([0x2014, 0x2019, 0x20AB, 0x20AC, 0x20AD]) {
+        // U+2000 et U+2001 se composent en U+2002 et U+2003, refusés sous ce nom.
+        for cp in (0x0000..=0x024F)
+            .chain(0x2002..=0x206F)
+            .chain([0x20AB, 0x20AC, 0x20AD, 0x2211, 0x2212, 0x2213])
+        {
             let c = char::from_u32(cp).unwrap();
             let verdict = check_charset("champ", &c.to_string());
             assert_eq!(verdict.is_ok(), admis(cp), "U+{cp:04X} : {verdict:?}");
@@ -814,13 +825,29 @@ mod tests {
         }
     }
 
+    /// **#942** — les signes d'un traitement de texte et un accent décomposé passent ; un
+    /// accent seul, que rien ne compose, reste refusé.
+    #[test]
+    fn typographie_et_accents_decomposes_admis_942() {
+        for c in [
+            '\u{2018}', '\u{201C}', '\u{201D}', '\u{2013}', '\u{2010}', '\u{2011}', '\u{2212}',
+        ] {
+            let texte = format!("a{c}b");
+            assert!(check_charset("champ", &texte).is_ok(), "{texte:?}");
+            assert_eq!(first_qr_refused_char(&texte), None, "{texte:?}");
+        }
+        assert!(check_charset("champ", "Rene\u{301}").is_ok());
+        assert_eq!(first_qr_refused_char("Rene\u{301}"), None);
+        assert_eq!(first_qr_refused_char("x\u{301}"), Some('\u{301}'));
+    }
+
     /// **AC2** — reste refusé : les contrôles, dont les séparateurs de lignes du
-    /// code, et la typographie que la fiche laisse à #942.
+    /// code, et « … », dont les trois points allongeraient le texte (#942).
     #[test]
     fn refus_maintenus() {
         for c in [
-            '\n', '\r', '\t', '\u{7F}', '\u{80}', '\u{9F}', '\u{2018}', '\u{201C}', '\u{201D}',
-            '\u{2013}', '\u{2026}', '张',
+            '\n', '\r', '\t', '\u{7F}', '\u{80}', '\u{9F}', '\u{201A}', '\u{201E}', '\u{2039}',
+            '\u{203A}', '\u{2026}', '张',
         ] {
             assert!(
                 matches!(
@@ -865,8 +892,8 @@ mod tests {
     #[test]
     fn type_k_npa_et_localite_controles() {
         for (npa, ville, champ) in [
-            ("\u{2013}", "", "creditor.postal_code"),
-            ("", "\u{2013}", "creditor.town"),
+            ("\u{2192}", "", "creditor.postal_code"),
+            ("", "\u{2192}", "creditor.town"),
         ] {
             let addr = Address {
                 postal_code: npa.into(),

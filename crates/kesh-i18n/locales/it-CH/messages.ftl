@@ -88,7 +88,7 @@ error-email-template-unknown-variables = Il modello contiene variabili sconosciu
 # Errori di sistema
 error-internal = Errore interno
 error-service-unavailable = Servizio temporaneamente non disponibile
-db-unavailable-banner = Database temporaneamente non disponibile. Verificate lo stato della vostra ultima operazione prima di riprovare.
+db-unavailable-banner = Kesh non risponde normalmente. Verificate la connessione e lo stato della vostra ultima operazione prima di riprovare.
 
 # Errori onboarding (Story 2.2)
 error-onboarding-step-already-completed = Questo passaggio di configurazione è già stato completato
@@ -315,6 +315,7 @@ error-account-designated-in-settings = Questo conto è designato nelle impostazi
 accounts-archive-designated-intro = Questo conto è designato nelle impostazioni:
 accounts-archive-designated-effect = Finché questo conto è archiviato, ogni registrazione che lo usa è rifiutata, anche su un documento già convalidato. Per togliere il blocco, riattivarlo.
 accounts-archive-designated-link = Modificare le impostazioni di fatturazione
+accounts-archive-designated-link-dunning = Modificare le impostazioni dei solleciti
 accounts-archive-designated-admin-only = Un amministratore può modificare questa impostazione.
 accounts-archive-anyway = Archiviare comunque
 accounts-archiving = Archiviazione…
@@ -823,6 +824,8 @@ invoice-status-cancelled = Annullata
 invoice-filter-search = Cerca…
 invoice-filter-status-all = Tutti gli stati
 invoice-filter-contact-all = Tutti i contatti
+invoice-filter-contact-unread = Non è stato possibile leggere il contatto del filtro. L'elenco resta limitato alle sue fatture.
+invoice-filter-contact-clear = Mostra tutti i contatti
 invoice-filter-date-from = Da
 invoice-filter-date-to = A
 invoice-filter-search-label = Ricerca
@@ -1747,6 +1750,7 @@ bank-import-errors-unsupported-format = Formato file non supportato (CAMT.053 XM
 bank-import-profile-labels-page-title = Profili bancari CSV
 bank-import-profile-labels-page-title-new = Nuovo profilo bancario
 bank-import-profile-labels-page-title-edit = Modifica profilo bancario
+bank-import-profile-labels-page-title-view = Profilo bancario
 bank-import-profile-labels-bank-name = Nome della banca
 bank-import-profile-labels-filename-pattern = Pattern nome file (regex)
 bank-import-profile-labels-filename-pattern-help = Regex case-sensitive (usa `(?i)` per case-insensitive)
@@ -1767,6 +1771,7 @@ bank-import-profile-labels-col-currency-help = Colonna che riporta la valuta di 
 bank-import-profile-labels-create = Crea
 bank-import-profile-labels-update = Aggiorna
 bank-import-profile-labels-edit = Modifica
+bank-import-profile-labels-view = Vedi
 bank-import-profile-labels-delete = Elimina
 bank-import-profile-labels-confirm-delete = Eliminare questo profilo?
 bank-import-profile-labels-new-profile = Nuovo profilo
@@ -2079,6 +2084,11 @@ bank-accounts-conflict-merged = Conflitto di versione: i campi che non avevate m
 bank-accounts-conflict-already-saved = Questi valori erano già salvati.
 bank-accounts-conflict-reload-failed = Conflitto di versione e ricaricamento impossibile — ricaricate la pagina.
 bank-accounts-conflict-reloaded = Conflitto di versione: il conto è stato riletto, salvate di nuovo.
+# Story 119-2 (#1361) — Lier et Délier relisent le compte sur un conflit de version.
+bank-accounts-link-conflict-reloaded = Conflitto di versione: il conto è stato riletto. L'elenco mostra il collegamento salvato; ripetete la scelta se necessario.
+# Story 119-2 (#1359) — création dont la réponse n'est pas parvenue.
+bank-accounts-create-unknown-outcome = La risposta del server non è arrivata: il conto è forse stato creato. Verificate l'elenco qui sotto prima di riprovare.
+bank-accounts-create-unknown-reread-failed = La risposta del server non è arrivata: il conto è forse stato creato. Ricaricate la pagina per verificare prima di riprovare.
 bank-accounts-conflict-yes = sì
 bank-accounts-conflict-no = no
 bank-accounts-labels-loading = Caricamento…
@@ -2106,7 +2116,7 @@ error-provider-account-in-use = Questo conto ha già delle transazioni: il conto
 error-provider-account-not-found = Nessun conto bancario è il saldo del conto « { $account } »: ne crei uno per valuta nei conti bancari.
 error-provider-currency-account-missing = Il file contiene movimenti in { $currencies }, senza conto bancario di questo conto per queste valute: li crei, poi importi di nuovo. Nulla è stato importato.
 error-provider-account-length = Il nome del conto del prestatore è obbligatorio e conta al massimo 120 caratteri.
-error-provider-account-hidden-char = Il nome del conto del prestatore non può contenere né a capo né caratteri di controllo.
+error-provider-account-hidden-char = Il nome del conto del prestatore contiene un carattere non ammesso alla posizione { $position } ({ $code }): a capo, carattere di controllo o carattere invisibile.
 error-paypal-csv-invalid = Questo file non è un estratto PayPal « Balance affecting transactions » leggibile. Nulla è stato importato.
 error-provider-settings-both = Un conto bancario può essere il saldo di un solo prestatore: impostazioni di più prestatori insieme rifiutate.
 error-wise-csv-invalid = Il file « { $filename } » non è un estratto CSV di Wise leggibile. Nulla è stato importato.
@@ -3801,6 +3811,8 @@ credit-notes-status-cancelled = Annullata
 credit-notes-status-draft = Bozza
 credit-notes-status-issued = Emessa
 credit-notes-col-date = Data
+credit-notes-count-one = { $count } nota di credito
+credit-notes-count-other = { $count } note di credito
 credit-notes-col-description = Descrizione
 credit-notes-col-line-total = Totale IVA esclusa
 credit-notes-col-number = N. nota di credito
@@ -3857,6 +3869,7 @@ closing = Chiusura…
 email-templates-badge-custom = Personalizzato
 email-templates-badge-default = Predefinito
 email-templates-inherited-note = Questo livello riprende il modello generico
+email-templates-inherited-reload-error = Non è stato possibile rileggere i livelli che riprendono il modello generico: ricarica la pagina.
 email-templates-body-label = Corpo del messaggio
 email-templates-conflict = Conflitto di versione — il modello è stato ricaricato
 email-templates-load-error = Errore di caricamento
@@ -3868,6 +3881,9 @@ email-templates-restore-confirm-action = Ripristina il predefinito
 email-templates-restore-confirm-body = Il tuo testo personalizzato per questa combinazione sarà eliminato e sostituito dal modello predefinito. Questa azione è irreversibile.
 email-templates-restore-confirm-title = Ripristinare il modello predefinito?
 email-templates-restored = Modello predefinito ripristinato
+email-templates-level-restore-confirm-title = Eliminare il testo di questo livello?
+email-templates-level-restore-confirm-body = Il tuo testo personalizzato per questo livello e questa lingua sarà eliminato. Il livello riprenderà il modello generico di questa lingua se è personalizzato, altrimenti il modello fornito. Questa azione è irreversibile.
+email-templates-level-restored = Testo del livello eliminato
 email-templates-restoring = Ripristino…
 email-templates-saved = Modello salvato
 email-templates-subject-label = Oggetto
@@ -3890,6 +3906,9 @@ onboarding-setup-start-error = Errore all'avvio della configurazione
 onboarding-org-type-error = Errore nella scelta del tipo
 onboarding-accounting-lang-error = Errore nella scelta della lingua contabile
 onboarding-name-required = Nome (o nome + cognome) obbligatorio
+# Story 119-2 (#1344) — la raison sociale et le couple prénom et nom s'excluent.
+onboarding-name-disabled-by-person = Avete inserito un nome o un cognome: cancellateli per inserire una ragione sociale.
+onboarding-person-disabled-by-name = Avete inserito una ragione sociale: cancellatela per inserire un nome e un cognome.
 onboarding-address-save-error = Errore durante il salvataggio dei dati
 onboarding-finalize-error = Finalizzazione non riuscita — riprovare.
 onboarding-bank-required = Nome della banca e IBAN sono obbligatori
@@ -3898,6 +3917,11 @@ onboarding-bank-skip-error = Errore durante l'omissione del conto bancario
 # Story 34-1 (#966) — l'étape bancaire pose la description et le compte comptable lié.
 onboarding-bank-editable-later = La descrizione e il conto contabile collegato si modificano in seguito in Amministrazione → Conti bancari.
 onboarding-bank-ledger-load-error = Non è stato possibile caricare l'elenco dei conti: il conto bancario potrà essere collegato in seguito.
+# Story 119-2 (#1004) — l'étape reprend le compte principal déjà enregistré.
+onboarding-bank-stored-load-error = Kesh non è riuscito a leggere il conto bancario già salvato: in questa fase non viene salvato nulla finché la lettura non riesce.
+onboarding-bank-ledger-kept = Il conto collegato salvato non può essere mostrato qui: Kesh lo mantiene finché non ne scegliete un altro.
+# Story 119-2 (#1006) — un chargement retient l'envoi de l'étape bancaire.
+onboarding-bank-loading = Caricamento dei conti… Potrete salvare tra un istante.
 onboarding-save = Salva
 # Story 37-1 (AC-11) — il primo esercizio, sull'ultima pagina dell'assistente.
 onboarding-fiscal-year-title = Primo esercizio
@@ -3962,6 +3986,7 @@ payment-batches-field-date = Data di esecuzione desiderata
 payment-batches-form-close = Chiudi
 payment-batches-generate = Crea il lotto
 payment-batches-unknown-outcome = Il lotto potrebbe essere stato creato: verifica nell'elenco qui sotto prima di riprovare.
+payment-batches-reread-error = Non è stato possibile rileggere l'elenco dei lotti: un lotto creato potrebbe non figurarvi.
 payment-batches-resume-entry = Ho verificato, non esiste — riprendere l'inserimento
 payment-batches-item-invoice = Fattura
 payment-batches-line-amount = Importo
@@ -4076,6 +4101,7 @@ reports-fx-totals = dare { $debit } · avere { $credit }
 reports-fx-trial-balance = apertura { $opening } · dare { $debit } · avere { $credit } · chiusura { $closing }
 reports-ledger-include-zero = Includere i conti senza movimenti
 reports-ledger-instruction = Scegliete un periodo. Per tutti i conti, cliccate su Genera; un conto scelto si visualizza da solo.
+reports-ledger-period-incomplete = Completate le due date per visualizzare questo conto.
 
 # --- Journal d'audit — route, vocabulaire et export (Story 25-1c-a) ---
 # ----------------------------------------------------------------------
@@ -4600,6 +4626,7 @@ accounts-groups-kind-create = Nuovo gruppo
 accounts-groups-success = { $created } gruppo/i creato/i, { $reused } conto/i riutilizzato/i, { $moved } conto/i spostato/i.
 accounts-groups-title = Piano dei conti — Crea gruppi
 accounts-groups-load-error = Non è stato possibile caricare il piano dei conti.
+accounts-groups-banks-load-error = Non è stato possibile leggere i conti bancari: l'anteprima non segnala quelli che non possono diventare gruppi.
 accounts-groups-retry = Riprova
 accounts-groups-lead = Kesh propone conti di gruppo in base ai numeri dei conti che selezionate. Nulla viene creato né spostato prima della vostra conferma.
 accounts-groups-back = Torna al piano dei conti

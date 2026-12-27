@@ -88,7 +88,7 @@ error-email-template-unknown-variables = The template contains unknown variables
 # System errors
 error-internal = Internal error
 error-service-unavailable = Service temporarily unavailable
-db-unavailable-banner = Database temporarily unavailable. Check the status of your last operation before trying again.
+db-unavailable-banner = Kesh is not responding normally. Check your connection and the status of your last operation before trying again.
 
 # Onboarding errors (Story 2.2)
 error-onboarding-step-already-completed = This configuration step has already been completed
@@ -315,6 +315,7 @@ error-account-designated-in-settings = This account is designated in the invoici
 accounts-archive-designated-intro = This account is designated in the settings:
 accounts-archive-designated-effect = While this account is archived, any entry that uses it is refused, including on a document already validated. To lift the block, reactivate it.
 accounts-archive-designated-link = Change the invoicing settings
+accounts-archive-designated-link-dunning = Change the reminder settings
 accounts-archive-designated-admin-only = An administrator can change this setting.
 accounts-archive-anyway = Archive anyway
 accounts-archiving = Archiving…
@@ -823,6 +824,8 @@ invoice-status-cancelled = Cancelled
 invoice-filter-search = Search…
 invoice-filter-status-all = All statuses
 invoice-filter-contact-all = All contacts
+invoice-filter-contact-unread = The contact in the filter could not be read. The list stays limited to its invoices.
+invoice-filter-contact-clear = Show all contacts
 invoice-filter-date-from = From
 invoice-filter-date-to = To
 invoice-filter-search-label = Search
@@ -1747,6 +1750,7 @@ bank-import-errors-unsupported-format = File format not supported (CAMT.053 XML 
 bank-import-profile-labels-page-title = CSV bank profiles
 bank-import-profile-labels-page-title-new = New bank profile
 bank-import-profile-labels-page-title-edit = Edit bank profile
+bank-import-profile-labels-page-title-view = Bank profile
 bank-import-profile-labels-bank-name = Bank name
 bank-import-profile-labels-filename-pattern = Filename pattern (regex)
 bank-import-profile-labels-filename-pattern-help = Regex case-sensitive (use `(?i)` for case-insensitive)
@@ -1767,6 +1771,7 @@ bank-import-profile-labels-col-currency-help = Column holding each line’s curr
 bank-import-profile-labels-create = Create
 bank-import-profile-labels-update = Update
 bank-import-profile-labels-edit = Edit
+bank-import-profile-labels-view = View
 bank-import-profile-labels-delete = Delete
 bank-import-profile-labels-confirm-delete = Delete this profile?
 bank-import-profile-labels-new-profile = New profile
@@ -2079,6 +2084,11 @@ bank-accounts-conflict-merged = Version conflict: the fields you had not changed
 bank-accounts-conflict-already-saved = These values were already saved.
 bank-accounts-conflict-reload-failed = Version conflict and reload impossible — reload the page.
 bank-accounts-conflict-reloaded = Version conflict: the account was read again, save again.
+# Story 119-2 (#1361) — Lier et Délier relisent le compte sur un conflit de version.
+bank-accounts-link-conflict-reloaded = Version conflict: the account has been read again. The list shows the saved link; make your choice again if necessary.
+# Story 119-2 (#1359) — création dont la réponse n'est pas parvenue.
+bank-accounts-create-unknown-outcome = The server's response did not arrive: the account may have been created. Check the list below before trying again.
+bank-accounts-create-unknown-reread-failed = The server's response did not arrive: the account may have been created. Reload the page to check before trying again.
 bank-accounts-conflict-yes = yes
 bank-accounts-conflict-no = no
 bank-accounts-labels-loading = Loading…
@@ -2106,7 +2116,7 @@ error-provider-account-in-use = This account already has transactions: its provi
 error-provider-account-not-found = No bank account is the balance of the account « { $account } »: create one per currency under bank accounts.
 error-provider-currency-account-missing = The file has movements in { $currencies } without a bank account of this account for these currencies: create them, then import again. Nothing was imported.
 error-provider-account-length = The provider account name is required and has at most 120 characters.
-error-provider-account-hidden-char = The provider account name cannot contain a line break or a control character.
+error-provider-account-hidden-char = The provider account name contains a forbidden character at position { $position } ({ $code }): line break, control character or invisible character.
 error-paypal-csv-invalid = This file is not a readable PayPal « Balance affecting transactions » statement. Nothing was imported.
 error-provider-settings-both = A bank account can be the balance of only one provider: settings of several providers together are refused.
 error-wise-csv-invalid = The file « { $filename } » is not a readable Wise CSV statement. Nothing was imported.
@@ -3806,6 +3816,8 @@ credit-notes-status-cancelled = Cancelled
 credit-notes-status-draft = Draft
 credit-notes-status-issued = Issued
 credit-notes-col-date = Date
+credit-notes-count-one = { $count } credit note
+credit-notes-count-other = { $count } credit notes
 credit-notes-col-description = Description
 credit-notes-col-line-total = Total excl. VAT
 credit-notes-col-number = Credit note no.
@@ -3862,6 +3874,7 @@ closing = Closing…
 email-templates-badge-custom = Custom
 email-templates-badge-default = Default
 email-templates-inherited-note = This level reuses the generic template
+email-templates-inherited-reload-error = The levels that reuse the generic template could not be re-read: reload the page.
 email-templates-body-label = Message body
 email-templates-conflict = Version conflict — the template was reloaded
 email-templates-load-error = Loading error
@@ -3873,6 +3886,9 @@ email-templates-restore-confirm-action = Restore default
 email-templates-restore-confirm-body = Your custom text for this combination will be deleted and replaced by the default template. This action cannot be undone.
 email-templates-restore-confirm-title = Restore the default template?
 email-templates-restored = Default template restored
+email-templates-level-restore-confirm-title = Delete this level's text?
+email-templates-level-restore-confirm-body = Your custom text for this level and language will be deleted. The level will reuse the generic template for this language if it is customised, otherwise the supplied template. This action cannot be undone.
+email-templates-level-restored = Level text deleted
 email-templates-restoring = Restoring…
 email-templates-saved = Template saved
 email-templates-subject-label = Subject
@@ -3895,6 +3911,9 @@ onboarding-setup-start-error = Error while starting the setup
 onboarding-org-type-error = Error while choosing the type
 onboarding-accounting-lang-error = Error while choosing the accounting language
 onboarding-name-required = Name (or first name + last name) is required
+# Story 119-2 (#1344) — la raison sociale et le couple prénom et nom s'excluent.
+onboarding-name-disabled-by-person = You have entered a first name or a last name: clear them to enter a company name.
+onboarding-person-disabled-by-name = You have entered a company name: clear it to enter a first name and a last name.
 onboarding-address-save-error = Error while saving the details
 onboarding-finalize-error = Finalisation failed — please try again.
 onboarding-bank-required = Bank name and IBAN are required
@@ -3903,6 +3922,11 @@ onboarding-bank-skip-error = Error while skipping the bank account
 # Story 34-1 (#966) — l'étape bancaire pose la description et le compte comptable lié.
 onboarding-bank-editable-later = The description and the linked ledger account can be changed later in Administration → Bank accounts.
 onboarding-bank-ledger-load-error = The list of accounts could not be loaded: the bank account can be linked later.
+# Story 119-2 (#1004) — l'étape reprend le compte principal déjà enregistré.
+onboarding-bank-stored-load-error = Kesh could not read the bank account already saved: nothing is saved at this step while this reading fails.
+onboarding-bank-ledger-kept = The saved linked account cannot be shown here: Kesh keeps it as long as you do not choose another.
+# Story 119-2 (#1006) — un chargement retient l'envoi de l'étape bancaire.
+onboarding-bank-loading = Loading accounts… You will be able to save in a moment.
 onboarding-save = Save
 # Story 37-1 (AC-11) — the first fiscal year, on the last page of the wizard.
 onboarding-fiscal-year-title = First fiscal year
@@ -3967,6 +3991,7 @@ payment-batches-field-date = Requested execution date
 payment-batches-form-close = Close
 payment-batches-generate = Create batch
 payment-batches-unknown-outcome = The batch may have been created: check the list below before trying again.
+payment-batches-reread-error = The list of batches could not be reloaded: a batch that was created may be missing from it.
 payment-batches-resume-entry = I checked, it does not exist — resume the entry
 payment-batches-item-invoice = Invoice
 payment-batches-line-amount = Amount
@@ -4081,6 +4106,7 @@ reports-fx-totals = debit { $debit } · credit { $credit }
 reports-fx-trial-balance = opening { $opening } · debit { $debit } · credit { $credit } · closing { $closing }
 reports-ledger-include-zero = Include accounts with no movement
 reports-ledger-instruction = Pick a period. For all accounts, click Generate; a chosen account is shown on its own.
+reports-ledger-period-incomplete = Complete both dates to show this account.
 
 # --- Journal d'audit — route, vocabulaire et export (Story 25-1c-a) ---
 # ----------------------------------------------------------------------
@@ -4605,6 +4631,7 @@ accounts-groups-kind-create = New group
 accounts-groups-success = { $created } group(s) created, { $reused } account(s) reused, { $moved } account(s) moved.
 accounts-groups-title = Chart of accounts — Create groups
 accounts-groups-load-error = The chart of accounts could not be loaded.
+accounts-groups-banks-load-error = The bank accounts could not be read: the preview does not flag those that cannot become groups.
 accounts-groups-retry = Retry
 accounts-groups-lead = Kesh suggests group accounts from the numbers of the accounts you tick. Nothing is created or moved before you confirm.
 accounts-groups-back = Back to the chart of accounts
