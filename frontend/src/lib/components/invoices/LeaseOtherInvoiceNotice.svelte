@@ -1,6 +1,9 @@
 <!--
   « Ce loyer est peut-être déjà facturé », avec un lien par facture, ou « Kesh n'a pas pu vérifier »
   (Story 80-5c, AC-15). Rendu sur la page d'une facture de loyer et dans sa fenêtre de validation.
+
+  `data-sveltekit-reload` : le lien va d'une facture à une autre, même route. SvelteKit garderait la page,
+  qui ne lit sa facture qu'au montage : l'adresse changerait sous la facture de départ.
 -->
 <script lang="ts">
 	import MessageLinks from '$lib/shared/navigation/MessageLinks.svelte';
@@ -27,7 +30,7 @@
 </script>
 
 {#if links.length > 0}
-	<p class={CLASSE} role="status" data-testid="{testid}-other-invoice">
+	<p class={CLASSE} role="status" data-testid="{testid}-other-invoice" data-sveltekit-reload>
 		<MessageLinks
 			text={i18nMsg(
 				'invoice-lease-other-invoice',

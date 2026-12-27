@@ -386,9 +386,18 @@
 		};
 	}
 
+	/**
+	 * Ce que l'état dit encore du PDF une fois le sommaire lu. Celui-ci est plus récent : une facture qu'il
+	 * nomme, imprimée ou absente, a pu être validée ailleurs depuis ; elle ne se redit pas.
+	 */
+	const reste = $derived.by(() => {
+		if (sommaire === null) return connu;
+		const vues = new Set([...sommaire.printable, ...sommaire.absent].map((f) => f.invoiceId));
+		return pdfConnu(lignes.filter((l) => !vues.has(factureDe(l.etat)?.id ?? 0)));
+	});
 	/** Les absentes du PDF. Le sommaire, une fois lu, remplace ce que l'état disait des **validées**. */
 	const absentes = $derived.by<Absente[]>(() => {
-		const deLEtat = connu.absentes
+		const deLEtat = reste.absentes
 			.filter((a) => sommaire === null || a.facture.status === 'draft')
 			.map((a) => absenteConnue({ bail: a.ligne.bail, facture: a.facture }, a.cause));
 		return [...deLEtat, ...(sommaire?.absent ?? []).map(absenteDuSommaire)];
@@ -413,9 +422,20 @@
 	);
 	/** Le bouton ne compte que ce qui part. */
 	const validateLabel = $derived(
-		aEnvoyer.length > 1
-			? i18nMsg('leases-month-validate-other', 'Valider { $count } brouillons', { count: aEnvoyer.length })
-			: i18nMsg('leases-month-validate-one', 'Valider { $count } brouillon', { count: aEnvoyer.length })
+		aEnvoyer.length === 0
+			? i18nMsg('leases-month-validate-none', 'Aucun brouillon à valider ensemble')
+			: aEnvoyer.length > 1
+				? i18nMsg('leases-month-validate-other', 'Valider { $count } brouillons', { count: aEnvoyer.length })
+				: i18nMsg('leases-month-validate-one', 'Valider { $count } brouillon', { count: aEnvoyer.length })
+	);
+	/** Pourquoi le PDF est éteint : rien n'est validé, ou tout ce qui l'est manquerait au fichier. */
+	const pdfEteint = $derived(
+		totaux.validated.nombre > 0
+			? i18nMsg(
+					'leases-month-pdf-none-printable',
+					'Aucune facture validée ne peut s’imprimer : voyez la cause de chacune sous les boutons.'
+				)
+			: i18nMsg('leases-month-pdf-none', 'Aucune facture validée à imprimer pour ce mois.')
 	);
 	const aide = $derived(
 		etape === 'prepare'
@@ -550,10 +570,15 @@
 {/if}
 {#if issueInconnue}
 	{#snippet inconnue()}
-		{i18nMsg(
-			'leases-month-unknown',
-			'L’opération a pu aboutir en partie. Voici l’état actuel du mois ; vous pouvez la relancer, aucune facture ne sera faite deux fois.'
-		)}
+		{etat === null
+			? i18nMsg(
+					'leases-month-unknown-not-reread',
+					'L’opération a pu aboutir en partie, et l’état du mois n’a pas pu être relu. Relisez-le ; vous pourrez ensuite relancer l’opération, aucune facture ne sera faite deux fois.'
+				)
+			: i18nMsg(
+					'leases-month-unknown',
+					'L’opération a pu aboutir en partie. Voici l’état actuel du mois ; vous pouvez la relancer, aucune facture ne sera faite deux fois.'
+				)}
 	{/snippet}
 	{@render avis('month-unknown', inconnue, 'alert')}
 {/if}
@@ -647,7 +672,7 @@
 					{@render eteint(
 						'month-pdf',
 						i18nMsg('leases-month-pdf', 'Télécharger le PDF du mois'),
-						i18nMsg('leases-month-pdf-none', 'Aucune facture validée à imprimer pour ce mois.'),
+						pdfEteint,
 						etape === 'pdf'
 					)}
 				{/if}
@@ -673,7 +698,7 @@
 			{/snippet}
 			{@render avis('month-pdf-incomplete', incomplet, 'alert')}
 		{/if}
-		{#if absentes.length > 0 || connu.brouillons > 0 || connu.deCote > 0}
+		{#if absentes.length > 0 || reste.brouillons > 0 || reste.deCote > 0}
 			<div class="mb-4 space-y-1 text-sm" data-testid="month-pdf-missing">
 				{#if absentes.length > 0}
 					<p class="font-medium">{i18nMsg('leases-month-pdf-absent', 'Absentes du PDF :')}</p>
@@ -683,29 +708,29 @@
 						{/each}
 					</ul>
 				{/if}
-				{#if connu.brouillons > 0}
+				{#if reste.brouillons > 0}
 					<p data-testid="month-pdf-drafts">
-						{connu.brouillons > 1
+						{reste.brouillons > 1
 							? i18nMsg('leases-month-pdf-drafts-other', '{ $count } brouillons n’y figurent pas : validez-les d’abord.', {
-									count: connu.brouillons
+									count: reste.brouillons
 								})
 							: i18nMsg('leases-month-pdf-drafts-one', '{ $count } brouillon n’y figure pas : validez-le d’abord.', {
-									count: connu.brouillons
+									count: reste.brouillons
 								})}
 					</p>
 				{/if}
-				{#if connu.deCote > 0}
+				{#if reste.deCote > 0}
 					<p data-testid="month-pdf-aside">
-						{connu.deCote > 1
+						{reste.deCote > 1
 							? i18nMsg(
 									'leases-month-pdf-aside-other',
 									'{ $count } brouillons laissés de côté n’y figurent pas : contrôlez d’abord les autres factures.',
-									{ count: connu.deCote }
+									{ count: reste.deCote }
 								)
 							: i18nMsg(
 									'leases-month-pdf-aside-one',
 									'{ $count } brouillon laissé de côté n’y figure pas : contrôlez d’abord l’autre facture.',
-									{ count: connu.deCote }
+									{ count: reste.deCote }
 								)}
 					</p>
 				{/if}

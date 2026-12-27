@@ -1915,7 +1915,8 @@ const ATTENDU = {
 	// Story 116-6 (#223) : **5951 → 5963** — la ligne en attente d'un geste (`ReconciliationProposals.svelte`, 8) et le panneau de choix (`InvoiceChoicePanel.svelte`, 4), relevé par la garde.
 	// Réunion de l'Epic 116 dans story/80-lot-loyers (2026-12-27) : les deux côtés gardés ; 6102 + (5963 − 5950) = **6115**.
 	// Story 80-5c (loyers du mois) : **6115 → 6206** (+91 : l'écran, son compte rendu, la note et la remarque du brouillon), relevé par la garde (« expected 6206 to be 6115 »).
-	sitesTotal: 6206,
+	// Story 80-5c, revue passe 1 : **6206 → 6209** (+3 : bouton sans brouillon, cause du PDF éteint, relecture en échec), relevé par la garde (« expected 6209 to be 6206 »).
+	sitesTotal: 6209,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée

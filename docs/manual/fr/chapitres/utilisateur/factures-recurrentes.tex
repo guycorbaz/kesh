@@ -261,7 +261,7 @@ Si le plan comptable n'a pas de compte de produit pour les loyers, créez-en un,
     \item Un code par défaut est utilisable s'il est actif, de vente et sans taux. % R1952
     \item Ce qui change après le prochain loyer ne se voit que dans les loyers du mois concerné. Un bail archivé, ou terminé avant son prochain loyer, ne porte pas d'avertissement. % R1953
     \item Réglez l'année TVA avant de préparer les loyers de son premier mois : en décembre, réglez l'année suivante. % R1954
-    \item Pour une date couverte par l'inscription de la société, les loyers du mois exigent une année TVA réglée. Sinon, Kesh ne prépare aucune facture de loyer, quel que soit le code du bail : \emph{Préparer} est éteint, et un avis mène à \emph{Paramètres} → \emph{TVA}. % R1955
+    \item Pour une date couverte par l'inscription de la société, les loyers du mois exigent une année TVA réglée. Sinon, Kesh ne prépare aucune facture de loyer, quel que soit le code du bail : \emph{Préparer} est éteint, et un avis le dit. Pour un administrateur, cet avis porte un lien vers \emph{Paramètres} → \emph{TVA}~; les autres rôles n'y ont pas accès. % R1955
     \item Le taux de la facture vient du code, à la date du loyer. Un code exclu, ou un bail sans code, suppose un taux de 0\,\% actif à cette date. % R1956
     \item Un bail dont le code est refusé à la date du loyer n'a pas de brouillon : le compte rendu dit pourquoi. Un brouillon déjà préparé ne suit pas un changement de code de la fiche. % R1957
     \item Un code porté par une fiche de bail, archivée comprise, est un code employé (\S\ref{sec:codes-tva}, «~Les codes employés~»). % R1958
@@ -504,7 +504,7 @@ L'écran \emph{Loyers du mois} montre où en est chaque loyer~: à préparer, en
     \item Les rôles \emph{Comptable} et \emph{Administrateur} valident, comme une clé d'API en écriture. % R2142
     \item Vous validez 500 factures au plus à la fois, des factures de loyer seulement. S'il en reste, cliquez de nouveau. Une facture refaite à la main se valide depuis sa fiche. % R2143
     \item Le compte rendu ne se garde pas~: il disparaît quand vous changez de mois ou quittez l'écran. Ce qui est fait reste dans la liste. % R2168
-    \item Après une coupure du réseau, une partie du travail peut être faite. Kesh relit le mois et le dit~; recommencez sans crainte, aucune facture n'est faite deux fois. % R2169
+    \item Après une coupure du réseau, une partie du travail peut être faite. Kesh relit le mois et le dit~; si la lecture échoue aussi, cliquez sur \emph{Réessayer}. Ensuite, recommencez sans crainte, aucune facture n'est faite deux fois. % R2169
     \item Chaque facture est acceptée ou refusée seule. Les numéros suivent l'ordre de préparation. % R2144
     \item La validation coche la case \emph{Client} du contact comme pour une facture seule (\S\ref{sec:facturation}). % R2145
     \item Créez l'exercice avant de valider son premier mois. % R2146
@@ -515,7 +515,7 @@ L'écran \emph{Loyers du mois} montre où en est chaque loyer~: à préparer, en
 
 \begin{itemize}
     \item Kesh reconnaît une facture sans bail, en brouillon ou validée, au même locataire, dont la date \emph{ou} l'échéance tombe dans la période, et dont une ligne porte le compte de produit du loyer. Une ligne sans compte vaut le compte de produit par défaut. % R2148
-    \item Il la signale tant que le loyer n'est pas validé, et la validation du mois laisse ce brouillon de côté. Rien n'est bloqué~: le brouillon se valide toujours depuis sa facture. % R2149
+    \item Il la signale tant que le loyer n'est pas validé, et la validation du mois laisse ce brouillon de côté. S'il ne reste que des brouillons signalés, le bouton de validation est éteint. Rien n'est bloqué~: le brouillon se valide toujours depuis sa facture. % R2149
     \item La remarque se lit sur la ligne du mois, sur la page de la facture et dans sa fenêtre de validation. Sur la facture, si Kesh n'a pas pu vérifier, il le dit. Si vous validez avant la fin de la vérification, la facture est validée sans la remarque. % R2170
     \item Si les deux factures sont dues, validez le brouillon depuis sa facture. % R2150
     \item Si le brouillon est en trop, ne le validez pas~: un brouillon n'entre pas dans les comptes. Un administrateur peut l'effacer, mais la prochaine préparation du mois le recrée, toujours signalé. % R2151
@@ -555,7 +555,8 @@ Un brouillon au total nul, celui d'un mois offert, revient en refus à chaque va
 \begin{itemize}
     \item Tous les rôles téléchargent ce PDF. % R2173
     \item Le fichier reprend chaque fois toutes les factures validées qui peuvent s'imprimer, même déjà imprimées ou payées. % R2174
-    \item Sans les factures à ordre permanent (\S\ref{sec:bail-facturation}), que l'écran nomme aussi, le fichier est complet. % R2175
+    \item Le bouton est éteint tant qu'aucune facture validée du mois ne peut s'imprimer. L'écran dit pourquoi. Après une correction faite dans un autre onglet, rechargez l'écran. % R2184
+    \item Un fichier où ne manquent que des factures à ordre permanent (\S\ref{sec:bail-facturation}) est complet~: son nom ne porte pas «~incomplet~». L'écran nomme aussi ces factures. % R2175
     \item Un brouillon et une facture annulée n'y sont pas. Une facture refaite à la main après une annulation s'imprime depuis sa fiche. % R2176
     \item Une facture qui ne peut pas s'imprimer est écartée, les autres sortent quand même. L'écran la nomme avec sa cause, et le nom du fichier porte «~incomplet~». % R2177
     \item Le premier téléchargement fige chaque facture imprimée (\S\ref{sec:pdf-fige}). % R2178
