@@ -52,6 +52,24 @@ fn make_token_uuid() -> String {
     uuid::Uuid::new_v4().to_string()
 }
 
+/// La ligne du jeton `token`, fermée ou non.
+async fn ligne(pool: &MySqlPool, token: &str) -> kesh_db::entities::RefreshToken {
+    refresh_tokens::find_by_token_include_revoked(pool, token)
+        .await
+        .expect("find should not error")
+        .expect("la session existe")
+}
+
+/// Ferme la session du jeton `token` par `revoke_session_in_tx`, dans une
+/// transaction validée.
+async fn fermer(pool: &MySqlPool, token: &str, reason: &str) -> Result<bool, DbError> {
+    let session = ligne(pool, token).await;
+    let mut tx = pool.begin().await.unwrap();
+    let rendu = refresh_tokens::revoke_session_in_tx(&mut tx, &session, reason).await?;
+    tx.commit().await.unwrap();
+    Ok(rendu)
+}
+
 #[sqlx::test(migrations = "./test-schema")]
 async fn create_and_find_active_by_token(pool: MySqlPool) {
     let company_id = create_test_company(&pool).await;
@@ -143,7 +161,7 @@ async fn find_active_by_token_returns_none_for_revoked_token(pool: MySqlPool) {
     .await
     .expect("create should succeed");
 
-    let revoked = refresh_tokens::revoke_by_token(&pool, &token_value, "logout")
+    let revoked = fermer(&pool, &token_value, "logout")
         .await
         .expect("revoke should succeed");
     assert!(revoked, "first revoke should return true");
@@ -155,7 +173,7 @@ async fn find_active_by_token_returns_none_for_revoked_token(pool: MySqlPool) {
 }
 
 #[sqlx::test(migrations = "./test-schema")]
-async fn revoke_by_token_is_idempotent(pool: MySqlPool) {
+async fn revoke_session_in_tx_is_idempotent(pool: MySqlPool) {
     let company_id = create_test_company(&pool).await;
     let user_id = create_test_user(&pool, "dave", company_id).await;
     let token_value = make_token_uuid();
@@ -173,24 +191,15 @@ async fn revoke_by_token_is_idempotent(pool: MySqlPool) {
     .await
     .expect("create should succeed");
 
-    let first = refresh_tokens::revoke_by_token(&pool, &token_value, "logout")
+    let first = fermer(&pool, &token_value, "logout")
         .await
         .expect("first revoke should succeed");
     assert!(first);
 
-    let second = refresh_tokens::revoke_by_token(&pool, &token_value, "logout")
+    let second = fermer(&pool, &token_value, "logout")
         .await
         .expect("second revoke should not error");
     assert!(!second, "second revoke should return false (idempotent)");
-}
-
-#[sqlx::test(migrations = "./test-schema")]
-async fn revoke_by_token_unknown_returns_false(pool: MySqlPool) {
-    let unknown = make_token_uuid();
-    let result = refresh_tokens::revoke_by_token(&pool, &unknown, "logout")
-        .await
-        .expect("revoke should not error on unknown token");
-    assert!(!result);
 }
 
 #[sqlx::test(migrations = "./test-schema")]
@@ -693,7 +702,7 @@ async fn set_idle_deadline_refuse_ligne_marquee(pool: MySqlPool) {
     assert!(marquee.remember_device, "la marque est relue");
 
     let nouvelle = (Utc::now() + ChronoDuration::minutes(60)).naive_utc();
-    let ecrit = refresh_tokens::set_idle_deadline(&pool, &tok, user_id, nouvelle, now)
+    let ecrit = refresh_tokens::set_idle_deadline(&pool, &marquee, nouvelle, now)
         .await
         .expect("set_idle_deadline");
     assert!(!ecrit, "une ligne marquée n'est pas écrite");
@@ -708,11 +717,11 @@ async fn set_idle_deadline_refuse_ligne_marquee(pool: MySqlPool) {
 
     // Une ligne ordinaire reste déplaçable (la garde ne vise que la marque).
     let tok2 = make_token_uuid();
-    refresh_tokens::create(
+    let ordinaire = refresh_tokens::create(
         &pool,
         NewRefreshToken {
             user_id,
-            token: tok2.clone(),
+            token: tok2,
             expires_at: (Utc::now() + ChronoDuration::minutes(5)).naive_utc(),
             remember_device: false,
         },
@@ -720,7 +729,7 @@ async fn set_idle_deadline_refuse_ligne_marquee(pool: MySqlPool) {
     .await
     .unwrap();
     assert!(
-        refresh_tokens::set_idle_deadline(&pool, &tok2, user_id, nouvelle, now)
+        refresh_tokens::set_idle_deadline(&pool, &ordinaire, nouvelle, now)
             .await
             .unwrap()
     );
@@ -760,9 +769,7 @@ async fn find_active_for_user_juge_a_l_horloge_de_l_application(pool: MySqlPool)
             .is_none()
     );
     // Révoquée.
-    refresh_tokens::revoke_by_token(&pool, &tok, "logout")
-        .await
-        .unwrap();
+    fermer(&pool, &tok, "logout").await.unwrap();
     assert!(
         refresh_tokens::find_active_for_user_by_token(&pool, &tok, u1, now)
             .await
@@ -816,4 +823,314 @@ async fn revoke_remembered_in_tx_ferme_les_marquees_et_compte_les_vivantes(pool:
             .await
             .unwrap();
     assert!(revoque.is_none(), "la session ordinaire est intacte");
+}
+
+/// Story 113-6a (#958) — les trois fonctions que le renouvellement d'une session
+/// emploie dans sa transaction : les deux lectures du compte qui le retiennent
+/// jusqu'à la fin de la transaction, et la révocation d'un jeton.
+#[sqlx::test(migrations = "./test-schema")]
+async fn compte_retenu_et_jeton_revoque_dans_la_transaction_de_l_appelant(pool: MySqlPool) {
+    use kesh_db::test_fixtures::sonde_verrou_nowait;
+    const EXCLUSIVE: &str = "SELECT id FROM users WHERE id = ? FOR UPDATE NOWAIT";
+    const PARTAGEE: &str = "SELECT id FROM users WHERE id = ? LOCK IN SHARE MODE NOWAIT";
+
+    let company_id = create_test_company(&pool).await;
+    let user_id = create_test_user(&pool, "nora", company_id).await;
+
+    // Lecture partagée : rend la ligne ; le compte n'est plus modifiable, mais
+    // reste lisible de la même façon ; l'annulation le rend.
+    let mut tx = pool.begin().await.unwrap();
+    let lu = users::lock_by_id_shared_in_tx(&mut tx, user_id)
+        .await
+        .unwrap()
+        .expect("le compte existe");
+    assert_eq!(
+        (lu.id, lu.username.as_str(), lu.active),
+        (user_id, "nora", true)
+    );
+    assert!(
+        users::lock_by_id_shared_in_tx(&mut tx, user_id + 1000)
+            .await
+            .unwrap()
+            .is_none(),
+        "compte absent"
+    );
+    assert!(!sonde_verrou_nowait(&pool, EXCLUSIVE, user_id).await);
+    assert!(sonde_verrou_nowait(&pool, PARTAGEE, user_id).await);
+    tx.rollback().await.unwrap();
+    assert!(sonde_verrou_nowait(&pool, EXCLUSIVE, user_id).await);
+    assert!(sonde_verrou_nowait(&pool, PARTAGEE, user_id).await);
+
+    // Lecture en écriture : rend la ligne ; le compte n'est plus ni modifiable
+    // ni lisible de la même façon.
+    let mut tx = pool.begin().await.unwrap();
+    let lu = users::lock_by_id_in_tx(&mut tx, user_id)
+        .await
+        .unwrap()
+        .expect("le compte existe");
+    assert_eq!(lu.id, user_id);
+    assert!(
+        users::lock_by_id_in_tx(&mut tx, user_id + 1000)
+            .await
+            .unwrap()
+            .is_none(),
+        "compte absent"
+    );
+    assert!(!sonde_verrou_nowait(&pool, EXCLUSIVE, user_id).await);
+    assert!(!sonde_verrou_nowait(&pool, PARTAGEE, user_id).await);
+    tx.rollback().await.unwrap();
+    assert!(sonde_verrou_nowait(&pool, EXCLUSIVE, user_id).await);
+
+    // Révocation d'une session dans la transaction, désignée par son
+    // identifiant : `true`, puis `false` ; l'annulation laisse la ligne intacte,
+    // la validation la révoque.
+    let jeton = make_token_uuid();
+    refresh_tokens::create(
+        &pool,
+        NewRefreshToken {
+            user_id,
+            token: jeton.clone(),
+            expires_at: (Utc::now() + ChronoDuration::days(1)).naive_utc(),
+            remember_device: false,
+        },
+    )
+    .await
+    .unwrap();
+    let lue = refresh_tokens::find_by_token_include_revoked(&pool, &jeton)
+        .await
+        .unwrap()
+        .expect("la session existe");
+
+    // La ligne révoquée est celle du compte et du jeton lus : un identifiant
+    // juste avec un autre compte, ou avec un autre jeton, ne révoque rien.
+    let autre_compte = create_test_user(&pool, "otto", company_id).await;
+    let mut tx = pool.begin().await.unwrap();
+    let mut fausse = lue.clone();
+    fausse.user_id = autre_compte;
+    assert!(
+        !refresh_tokens::revoke_session_in_tx(&mut tx, &fausse, "rotation")
+            .await
+            .unwrap(),
+        "autre compte : rien n'est révoqué"
+    );
+    let mut fausse = lue.clone();
+    fausse.token_digest = refresh_tokens::token_digest(&make_token_uuid());
+    assert!(
+        !refresh_tokens::revoke_session_in_tx(&mut tx, &fausse, "rotation")
+            .await
+            .unwrap(),
+        "autre jeton : rien n'est révoqué"
+    );
+    tx.commit().await.unwrap();
+    assert!(
+        refresh_tokens::find_active_by_token(&pool, &jeton)
+            .await
+            .unwrap()
+            .is_some(),
+        "la session est intacte"
+    );
+
+    let mut tx = pool.begin().await.unwrap();
+    assert!(
+        refresh_tokens::revoke_session_in_tx(&mut tx, &lue, "rotation")
+            .await
+            .unwrap()
+    );
+    assert!(
+        !refresh_tokens::revoke_session_in_tx(&mut tx, &lue, "rotation")
+            .await
+            .unwrap()
+    );
+    tx.rollback().await.unwrap();
+    assert!(
+        refresh_tokens::find_active_by_token(&pool, &jeton)
+            .await
+            .unwrap()
+            .is_some(),
+        "annulée : la ligne est intacte"
+    );
+    let mut tx = pool.begin().await.unwrap();
+    assert!(
+        refresh_tokens::revoke_session_in_tx(&mut tx, &lue, "rotation")
+            .await
+            .unwrap()
+    );
+    tx.commit().await.unwrap();
+    let apres = refresh_tokens::find_by_token_include_revoked(&pool, &jeton)
+        .await
+        .unwrap()
+        .expect("la session existe");
+    assert!(
+        apres.revoked_at.is_some(),
+        "validée : la ligne est révoquée"
+    );
+    assert_eq!(apres.revoked_reason.as_deref(), Some("rotation"));
+
+    // L'instruction passe par la clé primaire.
+    let plan: Vec<sqlx::mysql::MySqlRow> =
+        sqlx::query(&format!("EXPLAIN {}", refresh_tokens::REVOKE_SESSION_SQL))
+            .bind("rotation")
+            .bind(lue.id)
+            .bind(lue.user_id)
+            .bind(&lue.token_digest)
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert_eq!(plan.len(), 1);
+    let cle: Option<String> = sqlx::Row::try_get(&plan[0], "key").unwrap();
+    assert_eq!(cle.as_deref(), Some("PRIMARY"));
+}
+
+/// Story 113-6b (#958) — ce que la connexion, la déconnexion et le battement
+/// emploient : la lecture du réglage et celle du motif de fermeture, qui
+/// retiennent leur ligne jusqu'à la fin de la transaction, et l'échéance écrite
+/// sur la seule session lue.
+#[sqlx::test(migrations = "./test-schema")]
+async fn reglage_motif_et_echeance_sur_la_ligne_lue(pool: MySqlPool) {
+    use kesh_db::repositories::installation_settings::{self, InstallationSettings};
+    use kesh_db::test_fixtures::sonde_verrou_nowait;
+    const REGLAGE_EXCLUSIVE: &str =
+        "SELECT id FROM _kesh_installation_settings WHERE id = ? FOR UPDATE NOWAIT";
+    const REGLAGE_PARTAGEE: &str =
+        "SELECT id FROM _kesh_installation_settings WHERE id = ? LOCK IN SHARE MODE NOWAIT";
+    const SESSION: &str = "SELECT id FROM refresh_tokens WHERE id = ? FOR UPDATE NOWAIT";
+
+    // Le réglage : les défauts sans ligne, la ligne sinon, retenue en lecture
+    // partagée jusqu'à la fin de la transaction.
+    let mut tx = pool.begin().await.unwrap();
+    assert_eq!(
+        installation_settings::get_shared_in_tx(&mut tx)
+            .await
+            .unwrap(),
+        InstallationSettings::DEFAULTS
+    );
+    tx.rollback().await.unwrap();
+    sqlx::query(
+        "INSERT INTO _kesh_installation_settings \
+         (id, session_idle_minutes, remember_device_enabled, remember_device_days, version) \
+         VALUES (1, 45, FALSE, 7, 3)",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let mut tx = pool.begin().await.unwrap();
+    assert_eq!(
+        installation_settings::get_shared_in_tx(&mut tx)
+            .await
+            .unwrap(),
+        InstallationSettings {
+            session_idle_minutes: 45,
+            version: 3,
+            remember_device_enabled: false,
+            remember_device_days: 7,
+        }
+    );
+    assert!(!sonde_verrou_nowait(&pool, REGLAGE_EXCLUSIVE, 1).await);
+    assert!(sonde_verrou_nowait(&pool, REGLAGE_PARTAGEE, 1).await);
+    tx.rollback().await.unwrap();
+    assert!(sonde_verrou_nowait(&pool, REGLAGE_EXCLUSIVE, 1).await);
+
+    let company_id = create_test_company(&pool).await;
+    let user_id = create_test_user(&pool, "rosa", company_id).await;
+    let autre_compte = create_test_user(&pool, "sven", company_id).await;
+    let jeton = make_token_uuid();
+    let lue = refresh_tokens::create(
+        &pool,
+        NewRefreshToken {
+            user_id,
+            token: jeton.clone(),
+            expires_at: (Utc::now() + ChronoDuration::hours(1)).naive_utc(),
+            remember_device: false,
+        },
+    )
+    .await
+    .unwrap();
+    let mut autre_id = lue.clone();
+    autre_id.id += 1000;
+
+    // L'échéance : écrite sur la ligne du compte et du jeton lus, sinon rien.
+    let now = Utc::now().naive_utc();
+    let nouvelle = chrono::DateTime::from_timestamp_millis(
+        (Utc::now() + ChronoDuration::hours(2)).timestamp_millis(),
+    )
+    .unwrap()
+    .naive_utc();
+    let mut d_un_autre_compte = lue.clone();
+    d_un_autre_compte.user_id = autre_compte;
+    let mut d_un_autre_jeton = lue.clone();
+    d_un_autre_jeton.token_digest = refresh_tokens::token_digest(&make_token_uuid());
+    for (fausse, cas) in [
+        (&autre_id, "autre identifiant"),
+        (&d_un_autre_compte, "autre compte"),
+        (&d_un_autre_jeton, "autre jeton"),
+    ] {
+        assert!(
+            !refresh_tokens::set_idle_deadline(&pool, fausse, nouvelle, now)
+                .await
+                .unwrap(),
+            "{cas} : rien n'est écrit"
+        );
+    }
+    assert_eq!(ligne(&pool, &jeton).await.expires_at, lue.expires_at);
+    assert!(
+        refresh_tokens::set_idle_deadline(&pool, &lue, nouvelle, now)
+            .await
+            .unwrap()
+    );
+    assert_eq!(ligne(&pool, &jeton).await.expires_at, nouvelle);
+
+    // Le motif : absent d'une session ouverte, lu d'une session fermée, et la
+    // ligne est retenue jusqu'à la fin de la transaction.
+    let mut tx = pool.begin().await.unwrap();
+    assert_eq!(
+        refresh_tokens::revoked_reason_in_tx(&mut tx, &autre_id)
+            .await
+            .unwrap(),
+        None,
+        "aucune ligne"
+    );
+    assert_eq!(
+        refresh_tokens::revoked_reason_in_tx(&mut tx, &lue)
+            .await
+            .unwrap(),
+        Some(None),
+        "session ouverte"
+    );
+    assert!(!sonde_verrou_nowait(&pool, SESSION, lue.id).await);
+    tx.rollback().await.unwrap();
+    assert!(sonde_verrou_nowait(&pool, SESSION, lue.id).await);
+    assert!(fermer(&pool, &jeton, "rotation").await.unwrap());
+    let mut tx = pool.begin().await.unwrap();
+    assert_eq!(
+        refresh_tokens::revoked_reason_in_tx(&mut tx, &lue)
+            .await
+            .unwrap(),
+        Some(Some("rotation".to_string()))
+    );
+    tx.rollback().await.unwrap();
+
+    // Une session fermée ne reçoit plus d'échéance.
+    assert!(
+        !refresh_tokens::set_idle_deadline(&pool, &lue, lue.expires_at, now)
+            .await
+            .unwrap(),
+        "session fermée : rien n'est écrit"
+    );
+
+    // L'écriture de l'échéance passe par la clé primaire.
+    let plan: Vec<sqlx::mysql::MySqlRow> = sqlx::query(&format!(
+        "EXPLAIN {}",
+        refresh_tokens::SET_IDLE_DEADLINE_SQL
+    ))
+    .bind(nouvelle)
+    .bind(lue.id)
+    .bind(lue.user_id)
+    .bind(&lue.token_digest)
+    .bind(now)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(plan.len(), 1);
+    let cle: Option<String> = sqlx::Row::try_get(&plan[0], "key").unwrap();
+    assert_eq!(cle.as_deref(), Some("PRIMARY"));
 }

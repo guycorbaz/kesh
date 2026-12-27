@@ -3254,6 +3254,10 @@ Le corps de `POST /api/v1/auth/login` accepte un booléen facultatif `rememberDe
 
 **Le jeton de renouvellement ne voyage que par le cookie** `kesh_refresh_token` (`HttpOnly`, `Path=/api/v1/auth`, en-tête `Set-Cookie`) : les réponses de `POST /auth/login`, `POST /auth/refresh`, `PUT /auth/password` et `POST /setup/admin` ne le portent pas dans leur corps (⚠️ champ `refreshToken` retiré dans la v0.29.0). Un client hors navigateur le lit dans cet en-tête et le renvoie par `Cookie:` ; `POST /auth/refresh` et `POST /auth/logout` acceptent encore le jeton dans le corps (`refreshToken`), lu après le cookie.
 
+**La connexion et la déconnexion** — `POST /auth/login` rend `401 INVALID_CREDENTIALS` quand les identifiants sont faux ou le compte désactivé. `POST /auth/logout` rend `204`, sans exiger de jeton d'accès, et ne ferme que la session présentée ; avec un jeton de renouvellement **déjà renouvelé**, elle ferme **toutes les sessions du compte**. Après un `500` sur l'une de ces deux routes, le client refait la demande : c'est sans danger. En principe rien n'a changé ; un `500` peut toutefois suivre une opération faite, si la réponse de la base se perd.
+
+**Le renouvellement refusé** — `POST /auth/refresh` rend `401 INVALID_REFRESH_TOKEN` quand le jeton est absent, inconnu, échu ou déjà renouvelé, que sa session est fermée, ou que le compte est désactivé ou supprimé : le client se reconnecte. Après un `500` sur cette route, le client refait la demande **aussitôt** ; si elle est alors refusée (`401`), il se reconnecte. En principe rien n'a changé ; un `500` peut toutefois suivre un renouvellement fait, si la réponse de la base se perd. Le jeton est alors déjà renouvelé : présenté de nouveau plus de 30 secondes après ce renouvellement, il ferme toutes les sessions du compte. Le client compte ce délai depuis l'envoi de sa première demande ; une fois passé, ou si le nouvel essai échoue encore, il se reconnecte sans refaire la demande.
+
 ### Les décomptes déposés — `/api/v1/vat-returns`
 
 *(depuis la v0.27.0.)* Un décompte de TVA se **fige** dans un brouillon,
@@ -3982,6 +3986,8 @@ Les erreurs sont renvoyées en JSON avec ce format :
 | HTTP | `code` | Cause |
 |------|--------|-------|
 | `401` | `UNAUTHENTICATED` | Clé absente, invalide, révoquée, expirée — ou créateur désactivé. |
+| `401` | `INVALID_CREDENTIALS` | `POST /auth/login` : identifiants faux ou compte désactivé ; aucune session n'est ouverte, aucun cookie n'est posé, et l'essai compte pour la limite de tentatives. `PUT /auth/password` : mot de passe courant faux. Voir « Les sessions « rester connecté » ». |
+| `401` | `INVALID_REFRESH_TOKEN` | `POST /auth/refresh` : jeton de renouvellement absent, inconnu, échu ou déjà renouvelé, session fermée, compte désactivé ou supprimé. Aucun cookie n'est posé ; le client se reconnecte. Voir « Les sessions « rester connecté » ». |
 | `403` | `API_KEY_READ_ONLY` | Méthode d'écriture (`POST`/`PUT`/`PATCH`/`DELETE`) avec une clé `read`. |
 | `403` | `API_KEY_MANAGEMENT_FORBIDDEN` | Tentative de gérer des clés (`/api/v1/settings/api-keys`) **ou de consulter le journal d'audit** (`/api/v1/audit-log`, `/audit-log/vocabulary`, `/audit-log/export.csv`) via l'API. ⚠️ Le libellé du code parle de « gestion de clés » pour des raisons historiques : sur le journal d'audit, il signifie simplement **qu'une clé API n'y a pas accès**, quel que soit son scope. Ne cherchez pas le défaut dans votre configuration de clé. |
 | `403` | `API_KEY_ADMIN_FORBIDDEN` | Route d'**administration** atteinte avec une clé API — quel que soit le rôle du créateur de la clé. Voir §4. |

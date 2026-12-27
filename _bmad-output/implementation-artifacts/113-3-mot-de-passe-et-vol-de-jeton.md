@@ -129,7 +129,7 @@ Aucun contrôle neuf ; le libellé d'une entrée du journal d'audit change (D4) 
 
 - **113-2 (passe d'abord)** : retire `refresh_token` de la construction `RefreshResponse` de `change_password_with`, juste sous les étapes 3 à 5 que réécrit la 113-3 ; change aussi les lectures de `refreshToken` dans `auth_audit_e2e.rs`, `users_e2e.rs` (8 lignes) et `tests/common/mod.rs` (32 lignes), fichiers où la 113-3 ajoute ou dont elle dépend (T0 reprend la branche après sa fusion) ; modifie aussi `refresh` (retrait de la lecture du cookie, vers `:499` et `:638`), fonction que la T4 de la 113-3 réécrit, en hunks distincts ; ajoute une ligne à `securite.tex` (vers `:62`) et deux à `docs/api-external.md` (vers `:2924`), zones distinctes de `:84`, `:106`, `:152` et `:98`. La 113-3 part de sa version ; le second arrivé résout en gardant les deux côtés.
 - **113-5** : `auth_audit_e2e.rs` et `cles_mcp_e2e.rs` figurent parmi les binaires qu'elle recompile ; aucun changement de logique attendu, rebase simple.
-- **113-6** : suit.
+- **113-6a**, **113-6b** : au-dessus de la 113-3, dans la même release.
 - **113-1**, **112-1** : `securite.tex` (zones distinctes) ; garder les deux côtés.
 - **112-2** (`tests/audit_acteur_garde.rs`) : la 113-3 garde le nom `tracer_vol_de_jeton` et son compte d'écritures (1) : aucune ligne de la garde ne change.
 

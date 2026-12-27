@@ -173,6 +173,19 @@ fn build_expired_auth_cookies(state: &AppState) -> (Cookie<'static>, Cookie<'sta
     (access, refresh)
 }
 
+/// Annule la transaction `tx` de l'opération `operation` après une erreur, au
+/// mieux : l'échec de l'annulation se journalise, et l'erreur que rend l'appelant
+/// reste celle de l'étape.
+async fn annuler_au_mieux(
+    tx: sqlx::Transaction<'_, sqlx::MySql>,
+    operation: &'static str,
+    user_id: i64,
+) {
+    if let Err(annulation) = tx.rollback().await {
+        tracing::warn!(error = %annulation, user_id, "{operation} tx rollback");
+    }
+}
+
 // === DTOs ===
 
 /// Corps de la requête `POST /api/v1/auth/login`.
@@ -254,6 +267,93 @@ impl std::fmt::Debug for LogoutRequest {
     }
 }
 
+/// Ce que la transaction de la connexion a écrit
+/// ([`ouvrir_la_session_en_transaction`]), et le compte tel qu'elle l'a lu.
+struct SessionOuverte {
+    user: kesh_db::entities::User,
+    remember: bool,
+    remember_device_days: i32,
+    deadline: SessionDeadline,
+    access_token: String,
+    refresh_token: String,
+}
+
+/// Les écritures de la connexion, dans la transaction de [`login`] (Story 113-6b,
+/// #958), dans l'ordre de la règle commune ([`refresh`]) : le réglage, lu et
+/// retenu ; le compte, lu et retenu ; la session.
+///
+/// `verifie` est le compte dont le mot de passe vient d'être vérifié. Rend
+/// `Ok(None)` pour un refus — le compte n'existe plus, est désactivé, ou son mot de
+/// passe n'est plus celui qui a été vérifié : l'appelant annule la transaction et
+/// rend 401. Une erreur de la base est rendue avec le nom de l'étape.
+async fn ouvrir_la_session_en_transaction(
+    tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
+    state: &AppState,
+    verifie: &kesh_db::entities::User,
+    remember_device: bool,
+) -> Result<Option<SessionOuverte>, AppError> {
+    // Story 2067a — « rester connecté » : demandé **et** fonction activée. La
+    // session marquée porte l'échéance absolue `now + D` (`expires_at` de la ligne
+    // et `idle_exp` du jeton, que le middleware refuse strictement) ; sinon,
+    // `now + N`. Fonction coupée : la demande est ignorée, sans erreur (un écran
+    // ouvert avant la coupure ne doit pas bloquer la connexion).
+    let settings = installation_settings::get_shared_in_tx(tx)
+        .await
+        .map_err(|e| AppError::Internal(format!("login settings: {e}")))?;
+    let remember = remember_device && settings.remember_device_enabled;
+
+    // Le compte, relu dans la transaction : toujours là, actif, et son mot de
+    // passe est encore celui qu'Argon2 vient de vérifier (même contrôle que le
+    // changement de mot de passe, Story 113-3).
+    let user = match users::lock_by_id_shared_in_tx(tx, verifie.id)
+        .await
+        .map_err(|e| AppError::Internal(format!("login account: {e}")))?
+    {
+        Some(u) if u.active && u.password_hash == verifie.password_hash => u,
+        Some(_) | None => return Ok(None),
+    };
+
+    let deadline = if remember {
+        remembered_deadline(settings.session_idle_minutes, settings.remember_device_days)
+    } else {
+        idle_deadline(settings.session_idle_minutes)
+    };
+    let refresh_token = uuid::Uuid::new_v4().to_string();
+    // La ligne de renouvellement porte l'échéance d'inactivité (ou absolue).
+    refresh_tokens::create_in_tx(
+        tx,
+        NewRefreshToken {
+            user_id: user.id,
+            token: refresh_token.clone(),
+            expires_at: deadline.expires_at,
+            remember_device: remember,
+        },
+    )
+    .await
+    .map_err(|e| AppError::Internal(format!("login create: {e}")))?;
+
+    // JWT (Story 6.2 : company_id ; Story v0172-session : la même échéance,
+    // `idle_exp`).
+    let access_token = jwt::encode_session(
+        user.id,
+        user.role,
+        user.company_id,
+        state.config.jwt_secret_bytes(),
+        state.config.jwt_expiry,
+        deadline.idle_exp,
+        remember,
+    )?;
+
+    Ok(Some(SessionOuverte {
+        user,
+        remember,
+        remember_device_days: settings.remember_device_days,
+        deadline,
+        access_token,
+        refresh_token,
+    }))
+}
+
 // === Handlers ===
 
 /// `POST /api/v1/auth/login`
@@ -265,10 +365,24 @@ impl std::fmt::Debug for LogoutRequest {
 /// 3. Timing-attack mitigation : si user inconnu OU inactif, passer par
 ///    `dummy_verify` puis retourner 401 générique.
 /// 4. Verify Argon2id (async via spawn_blocking) ; si mismatch, 401 générique.
-/// 5. Encode JWT HS256 avec claims `sub`, `role`, `iat`, `exp`.
-/// 6. Génère un refresh_token UUID v4 et le persiste (sliding expiry).
-/// 7. Retourne `{accessToken, expiresIn, …}` ; le jeton de renouvellement ne
-///    part que dans le cookie `kesh_refresh_token` (story 113-2, #2070).
+/// 5. **La session s'ouvre d'un bloc** (Story 113-6b, #958) : une seule
+///    transaction lit le réglage « rester connecté », relit le compte et le
+///    retient, crée la ligne de renouvellement (UUID v4) et encode le JWT HS256.
+///    C'est la règle commune des sessions, décrite à [`refresh`]. Compte absent,
+///    désactivé, ou dont le mot de passe n'est plus celui de l'étape 4 : 401
+///    générique, compté par le limiteur comme à l'étape 4.
+/// 6. Après le commit : entrée du journal d'une connexion marquée, remise à zéro
+///    du limiteur, cours de change, cookies.
+/// 7. Retourne `{accessToken, expiresIn, …}`, qui décrit le compte relu à
+///    l'étape 5 ; le jeton de renouvellement ne part que dans le cookie
+///    `kesh_refresh_token` (story 113-2, #2070).
+///
+/// **Erreur de la base** — `500 INTERNAL_ERROR`, aucun cookie : la transaction est
+/// annulée, aucune session. Seule exception, la réponse de la base au commit qui se
+/// perd : la session peut exister, mais personne n'en a le jeton ; refaire la
+/// demande est sans danger. Pour une erreur dans la transaction, le journal du serveur nomme l'opération et
+/// son étape (`login settings`, `login account`, `login create`, `login tx …`). La
+/// demande n'est pas rejouée par le serveur.
 pub async fn login(
     State(state): State<AppState>,
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
@@ -332,51 +446,47 @@ pub async fn login(
         return Err(AppError::InvalidCredentials);
     }
 
-    // Step 4 : JWT (Story 6.2: include company_id) — Story v0172-session :
-    // l'échéance d'inactivité de la session (`now + N`) est écrite dans la
-    // ligne de renouvellement et copiée dans le jeton (`idle_exp`).
-    //
-    // Story 2067a — « rester connecté » : demandé **et** fonction activée. La
-    // session marquée porte l'échéance absolue `now + D` (`expires_at` de la ligne
-    // et `idle_exp` du jeton, que le middleware refuse strictement) ; sinon,
-    // `now + N`. Fonction coupée : la demande est ignorée, sans erreur (un écran
-    // ouvert avant la coupure ne doit pas bloquer la connexion).
-    let settings = installation_settings::get(&state.pool).await?;
-    let remember = req.remember_device && settings.remember_device_enabled;
-    let deadline = if remember {
-        remembered_deadline(settings.session_idle_minutes, settings.remember_device_days)
-    } else {
-        idle_deadline(settings.session_idle_minutes)
-    };
-    let access_token = jwt::encode_session(
-        user.id,
-        user.role,
-        user.company_id,
-        state.config.jwt_secret_bytes(),
-        state.config.jwt_expiry,
-        deadline.idle_exp,
+    // Step 4 : la session, d'un bloc (Story 113-6b, #958) — réglage, compte
+    // relu, ligne de renouvellement et jeton d'accès dans une seule transaction.
+    let mut tx = state
+        .pool
+        .begin()
+        .await
+        .map_err(|e| AppError::Internal(format!("login tx begin: {e}")))?;
+    let ouverte =
+        match ouvrir_la_session_en_transaction(&mut tx, &state, &user, req.remember_device).await {
+            Ok(Some(ouverte)) => ouverte,
+            Ok(None) => {
+                tx.rollback()
+                    .await
+                    .map_err(|e| AppError::Internal(format!("login tx rollback: {e}")))?;
+                state.rate_limiter.record_failed_attempt(ip);
+                tracing::info!(ip = %ip, "rate limit: failed attempt (account changed)");
+                return Err(AppError::InvalidCredentials);
+            }
+            Err(e) => {
+                annuler_au_mieux(tx, "login", user.id).await;
+                return Err(e);
+            }
+        };
+    tx.commit()
+        .await
+        .map_err(|e| AppError::Internal(format!("login tx commit: {e}")))?;
+    // Tout ce qui suit décrit le compte relu dans la transaction.
+    let SessionOuverte {
+        user,
         remember,
-    )?;
-
-    // Step 5 : refresh token — sa ligne porte l'échéance d'inactivité (ou absolue).
-    let refresh_token = uuid::Uuid::new_v4().to_string();
-
-    refresh_tokens::create(
-        &state.pool,
-        NewRefreshToken {
-            user_id: user.id,
-            token: refresh_token.clone(),
-            expires_at: deadline.expires_at,
-            remember_device: remember,
-        },
-    )
-    .await?;
+        remember_device_days,
+        deadline,
+        access_token,
+        refresh_token,
+    } = ouverte;
 
     // Story 2067a (C7) — la connexion marquée s'inscrit au journal, **au mieux** :
     // la ligne de session existe déjà, un échec de l'audit se journalise sans
     // fermer la porte (angle mort A-3).
     if remember {
-        tracer_connexion_marquee(&state, user.id, settings.remember_device_days).await;
+        tracer_connexion_marquee(&state, user.id, remember_device_days).await;
     }
 
     // Rate limiter : reset après succès
@@ -412,12 +522,65 @@ pub async fn login(
     ))
 }
 
+/// Les écritures de la déconnexion, dans la transaction de [`logout`] (Story
+/// 113-6b, #958), dans l'ordre de la règle commune ([`refresh`]) : le compte,
+/// retenu en écriture ; la session présentée, fermée ; et, si son jeton était déjà
+/// renouvelé, toutes les sessions du compte.
+///
+/// Rend le nombre de sessions fermées. Un compte absent n'arrête rien. Une erreur
+/// de la base est rendue avec le nom de l'étape.
+async fn fermer_la_session_en_transaction(
+    tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
+    token: &kesh_db::entities::RefreshToken,
+) -> Result<u64, AppError> {
+    users::lock_by_id_in_tx(tx, token.user_id)
+        .await
+        .map_err(|e| AppError::Internal(format!("logout account: {e}")))?;
+    if refresh_tokens::revoke_session_in_tx(tx, token, "logout")
+        .await
+        .map_err(|e| AppError::Internal(format!("logout revoke: {e}")))?
+    {
+        return Ok(1);
+    }
+    // La session était déjà fermée : c'est le motif lu ici, dans la transaction,
+    // qui décide.
+    let motif = refresh_tokens::revoked_reason_in_tx(tx, token)
+        .await
+        .map_err(|e| AppError::Internal(format!("logout reason: {e}")))?
+        .flatten();
+    if motif.as_deref() != Some("rotation") {
+        return Ok(0);
+    }
+    let fermees = refresh_tokens::revoke_all_for_user_in_tx(tx, token.user_id, "logout")
+        .await
+        .map_err(|e| AppError::Internal(format!("logout revoke all: {e}")))?;
+    tracing::warn!(
+        user_id = token.user_id,
+        sessions_revoked = fermees,
+        "logout with an already renewed token, revoking all sessions"
+    );
+    Ok(fermees)
+}
+
 /// `POST /api/v1/auth/logout`
 ///
-/// Invalide le refresh_token en base (`revoked_at = NOW()`). Idempotent :
-/// un token déjà révoqué, expiré ou inexistant retourne aussi 204.
+/// Ferme la session du jeton de renouvellement présenté (cookie, puis corps).
+/// Idempotent : un jeton déjà révoqué, échu ou inconnu, ou absent, rend aussi 204.
 /// N'exige PAS de JWT valide — un client avec un access_token expiré doit
 /// pouvoir invalider sa session.
+///
+/// **La déconnexion s'écrit d'un bloc** (Story 113-6b, #958), sous la règle commune
+/// des sessions, décrite à [`refresh`] : une transaction retient le compte, puis
+/// ferme la session. **Un jeton déjà renouvelé ferme toutes les sessions du
+/// compte**, quel que soit l'âge du renouvellement ; un jeton d'une session fermée
+/// autrement ne ferme rien.
+///
+/// **Erreur de la base** — `500 INTERNAL_ERROR`, aucun cookie expiré : la
+/// transaction est annulée, rien n'a changé. Seule exception, la réponse de la base
+/// au commit qui se perd : la déconnexion peut être faite ; refaire la demande est
+/// sans danger. Le journal du serveur nomme l'opération et son étape (`logout find
+/// token`, `logout account`, `logout revoke`, `logout reason`, `logout revoke all`,
+/// `logout tx …`). La demande n'est pas rejouée par le serveur.
 pub async fn logout(
     State(state): State<AppState>,
     jar: CookieJar,
@@ -430,8 +593,32 @@ pub async fn logout(
     let rt = cookie_rt.or(body_rt);
 
     if let Some(rt) = rt {
-        let revoked = refresh_tokens::revoke_by_token(&state.pool, &rt, "logout").await?;
-        tracing::info!(revoked = revoked, "logout");
+        // Cette lecture ne sert qu'à trouver la session et son compte.
+        let token = refresh_tokens::find_by_token_include_revoked(&state.pool, &rt)
+            .await
+            .map_err(|e| AppError::Internal(format!("logout find token: {e}")))?;
+        let fermees = match token {
+            Some(token) => {
+                let mut tx = state
+                    .pool
+                    .begin()
+                    .await
+                    .map_err(|e| AppError::Internal(format!("logout tx begin: {e}")))?;
+                let fermees = match fermer_la_session_en_transaction(&mut tx, &token).await {
+                    Ok(fermees) => fermees,
+                    Err(e) => {
+                        annuler_au_mieux(tx, "logout", token.user_id).await;
+                        return Err(e);
+                    }
+                };
+                tx.commit()
+                    .await
+                    .map_err(|e| AppError::Internal(format!("logout tx commit: {e}")))?;
+                fermees
+            }
+            None => 0,
+        };
+        tracing::info!(sessions_revoked = fermees, "logout");
     } else {
         tracing::info!("logout without token (no cookie, no body)");
     }
@@ -488,10 +675,159 @@ pub struct RefreshResponse {
 /// onglets qui renouvellent ensemble), rend 401 sans révocation générale.
 const ROTATION_GRACE_SECS: i64 = 30;
 
+/// Ce que la transaction du renouvellement a écrit ([`renouveler_en_transaction`]).
+struct SessionRenouvelee {
+    user_id: i64,
+    /// La durée d'inactivité N (minutes) en vigueur.
+    idle_minutes: i32,
+    new_refresh_token: String,
+    access_token: String,
+}
+
+/// Les écritures du renouvellement, dans la transaction de [`refresh`] (Story
+/// 113-6a, #958), dans l'ordre de la règle commune : le réglage, lu et retenu
+/// (Story 113-6b) ; le compte, lu et retenu ; la session présentée, révoquée ; la
+/// session neuve ; le jeton d'accès, encodé depuis le compte lu ici.
+///
+/// Rend `Ok(Err(motif))` pour un refus (compte supprimé ou désactivé, session
+/// qui n'est plus à renouveler) : l'appelant annule la transaction et rend 401.
+/// Une erreur de la base est rendue avec le nom de l'étape.
+///
+/// ⚠️ Cette transaction n'écrit jamais `users` : elle ne fait que le retenir en
+/// lecture partagée.
+async fn renouveler_en_transaction(
+    tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
+    state: &AppState,
+    token: &kesh_db::entities::RefreshToken,
+) -> Result<Result<SessionRenouvelee, &'static str>, AppError> {
+    // Step 6 : le réglage, **avant** le compte (Story 113-6b, #958) et **avant**
+    // la rotation (#898, S-E5). Seul N sert ici : une session marquée que la
+    // coupure de « rester connecté » a fermée est refusée à la rotation.
+    let idle_minutes = installation_settings::get_shared_in_tx(tx)
+        .await
+        .map_err(|e| AppError::Internal(format!("refresh settings: {e}")))?
+        .session_idle_minutes;
+
+    // Step 7 : le compte, lu dans la transaction — actif, et son rôle actuel.
+    let user = match users::lock_by_id_shared_in_tx(tx, token.user_id)
+        .await
+        .map_err(|e| AppError::Internal(format!("refresh account: {e}")))?
+    {
+        Some(u) => u,
+        None => {
+            tracing::warn!(user_id = token.user_id, "refresh for deleted user");
+            return Ok(Err("user deleted"));
+        }
+    };
+    if !user.active {
+        tracing::warn!(user_id = user.id, "refresh for inactive user");
+        return Ok(Err("user inactive"));
+    }
+
+    // Step 8 : révoquer l'ancien token (rotation), désigné par l'identifiant de
+    // la ligne lue. Sans effet, la session a été fermée ou renouvelée depuis la
+    // lecture du jeton : refus simple.
+    if !refresh_tokens::revoke_session_in_tx(tx, token, "rotation")
+        .await
+        .map_err(|e| AppError::Internal(format!("refresh rotation: {e}")))?
+    {
+        tracing::info!(user_id = user.id, "refresh for a session no longer active");
+        return Ok(Err("token no longer active"));
+    }
+
+    // Step 9 : créer nouveau refresh_token + JWT — Story v0172-session (#876,
+    // C-v0172s-32) : le renouvellement n'est PAS une activité, il ne prolonge
+    // rien. La ligne neuve RECOPIE l'échéance d'inactivité de l'ancienne, et le
+    // jeton neuf la porte (`idle_exp`) ; seul le battement la prolonge.
+    let new_refresh_token = uuid::Uuid::new_v4().to_string();
+    refresh_tokens::create_in_tx(
+        tx,
+        NewRefreshToken {
+            user_id: user.id,
+            token: new_refresh_token.clone(),
+            expires_at: token.expires_at,
+            // Story 2067a (S5) : la marque se recopie comme l'échéance — jamais
+            // recalculée, c'est ce qui rend l'échéance absolue.
+            remember_device: token.remember_device,
+        },
+    )
+    .await
+    .map_err(|e| AppError::Internal(format!("refresh create: {e}")))?;
+
+    let access_token = jwt::encode_session(
+        user.id,
+        user.role,
+        user.company_id,
+        state.config.jwt_secret_bytes(),
+        state.config.jwt_expiry,
+        token.expires_at.and_utc().timestamp(),
+        token.remember_device,
+    )?;
+
+    Ok(Ok(SessionRenouvelee {
+        user_id: user.id,
+        idle_minutes,
+        new_refresh_token,
+        access_token,
+    }))
+}
+
+/// Les deux premières étapes de la transaction du rejeu (Story 113-6a, #958) :
+/// retenir le compte, puis fermer ses sessions. Rend le nombre de sessions
+/// vivantes fermées. Chaque erreur nomme son étape ; l'appelant annule la
+/// transaction.
+async fn fermer_les_sessions_du_rejeu(
+    tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
+    user_id: i64,
+) -> Result<u64, AppError> {
+    users::lock_by_id_in_tx(tx, user_id)
+        .await
+        .map_err(|e| AppError::Internal(format!("refresh replay account: {e}")))?;
+    refresh_tokens::revoke_all_for_user_counting_live_in_tx(tx, user_id, "theft_detected")
+        .await
+        .map_err(|e| AppError::Internal(format!("refresh replay revoke: {e}")))
+}
+
 /// `POST /api/v1/auth/refresh`
 ///
-/// Token rotation avec détection de vol (OWASP best practice).
-/// Séquence complète documentée dans story 1.6, Task 3.3.
+/// Rotation du jeton de renouvellement, avec détection du rejeu d'un jeton déjà
+/// renouvelé (story 1.6, Task 3.3).
+///
+/// **Le renouvellement s'écrit d'un bloc** (Story 113-6a, #958). Le jeton se lit
+/// d'abord, sur le pool ; puis **une seule transaction** lit le réglage et le
+/// retient ([`installation_settings::get_shared_in_tx`], Story 113-6b), lit le
+/// compte et le retient ([`users::lock_by_id_shared_in_tx`]), révoque la session
+/// présentée, crée la session neuve et encode le jeton d'accès — le rôle et la
+/// société viennent de la ligne lue dans la transaction. Les cookies ne se posent
+/// qu'après le commit.
+///
+/// **La règle commune** : une transaction qui crée ou ferme des sessions d'un
+/// compte retient d'abord le compte, puis écrit `refresh_tokens`. Qui ouvre une
+/// session qui peut être « rester connecté » (connexion, renouvellement) retient,
+/// en lecture partagée, le réglage puis le compte. Qui ferme des sessions du
+/// compte le retient en écriture : déconnexion, changement et réinitialisation du
+/// mot de passe, désactivation, rejeu d'un jeton déjà renouvelé. La coupure de
+/// « rester connecté » retient de même le réglage en écriture.
+///
+/// **Refus** — `401 INVALID_REFRESH_TOKEN`, sans cookie, sans session neuve :
+/// jeton absent, inconnu, échu, déjà renouvelé ou d'une session fermée, compte
+/// désactivé ou supprimé. Un refus décidé dans la transaction l'annule par un
+/// `ROLLBACK` explicite.
+///
+/// **Erreur de la base** — `500 INTERNAL_ERROR` : la transaction est annulée,
+/// rien n'a changé (la session présentée se renouvelle encore), aucun cookie. Seule
+/// exception, la réponse de la base au commit qui se perd : le renouvellement peut
+/// être fait. Refaire la demande **aussitôt** rend alors 401 ; plus de
+/// [`ROTATION_GRACE_SECS`] secondes après ce renouvellement, c'est le rejeu d'un
+/// jeton déjà renouvelé, qui ferme toutes les sessions du compte. Le délai court
+/// depuis le renouvellement, non depuis le 500 : le client le compte depuis l'envoi
+/// de sa première demande.
+/// Pour une erreur **dans la transaction**, le journal du serveur nomme
+/// l'opération et son étape (`refresh settings`, `refresh account`,
+/// `refresh rotation`, `refresh create`, `refresh tx …`, `refresh replay …`) ; une
+/// erreur hors de la transaction, sur le pool (lectures qui la précèdent, repli du
+/// rejeu), est journalisée comme toute erreur de la base. La demande n'est pas
+/// rejouée par le serveur.
 pub async fn refresh(
     State(state): State<AppState>,
     jar: CookieJar,
@@ -547,17 +883,24 @@ pub async fn refresh(
             // révocation se refait seule sur le pool : le 401 et la fermeture des
             // sessions ne dépendent pas de l'entrée, et seul le journal du serveur
             // garde alors la trace du refus.
+            //
+            // Story 113-6a (#958) — la règle commune : la transaction retient le
+            // compte avant d'écrire `refresh_tokens`. Un compte absent n'arrête
+            // rien : il n'a pas de session à fermer.
             let mut tx = state
                 .pool
                 .begin()
                 .await
                 .map_err(|e| AppError::Internal(format!("refresh replay tx begin: {e}")))?;
-            let vivantes = refresh_tokens::revoke_all_for_user_counting_live_in_tx(
-                &mut tx,
-                token.user_id,
-                "theft_detected",
-            )
-            .await?;
+            let vivantes = match fermer_les_sessions_du_rejeu(&mut tx, token.user_id).await {
+                Ok(vivantes) => vivantes,
+                Err(e) => {
+                    // Annulation explicite, comme pour le renouvellement ;
+                    // l'erreur rendue reste celle de l'étape.
+                    annuler_au_mieux(tx, "refresh replay", token.user_id).await;
+                    return Err(e);
+                }
+            };
             let entree = if vivantes > 0 {
                 tracer_vol_de_jeton(&mut tx, token.user_id, vivantes).await
             } else {
@@ -574,9 +917,7 @@ pub async fn refresh(
                         user_id = token.user_id,
                         "audit auth.session_theft_detected non enregistré"
                     );
-                    if let Err(e) = tx.rollback().await {
-                        tracing::warn!(error = %e, user_id = token.user_id, "refresh replay tx rollback");
-                    }
+                    annuler_au_mieux(tx, "refresh replay", token.user_id).await;
                     refresh_tokens::revoke_all_for_user_counting_live(
                         &state.pool,
                         token.user_id,
@@ -605,60 +946,38 @@ pub async fn refresh(
         return Err(AppError::InvalidRefreshToken("token expired".into()));
     }
 
-    // Step 6 : vérifier user actif et récupérer le rôle actuel
-    let user = match users::find_by_id(&state.pool, token.user_id).await? {
-        Some(u) => u,
-        None => {
-            tracing::warn!(user_id = token.user_id, "refresh for deleted user");
-            return Err(AppError::InvalidRefreshToken("user deleted".into()));
+    // Steps 6 à 9, d'un bloc (Story 113-6a, #958) : le réglage, le compte, la
+    // rotation, la session neuve et le jeton d'accès, dans une seule transaction.
+    let mut tx = state
+        .pool
+        .begin()
+        .await
+        .map_err(|e| AppError::Internal(format!("refresh tx begin: {e}")))?;
+    let renouvelee = match renouveler_en_transaction(&mut tx, &state, &token).await {
+        Ok(Ok(renouvelee)) => renouvelee,
+        Ok(Err(refus)) => {
+            tx.rollback()
+                .await
+                .map_err(|e| AppError::Internal(format!("refresh tx rollback: {e}")))?;
+            return Err(AppError::InvalidRefreshToken(refus.into()));
+        }
+        Err(e) => {
+            annuler_au_mieux(tx, "refresh", token.user_id).await;
+            return Err(e);
         }
     };
-
-    if !user.active {
-        tracing::warn!(user_id = user.id, "refresh for inactive user");
-        return Err(AppError::InvalidRefreshToken("user inactive".into()));
-    }
-
-    // Step 7 : lire N **avant** la rotation (#898, S-E5) — une panne de cette
-    // lecture ne laisse plus un jeton tourné sans cookie neuf.
-    let idle_minutes = installation_settings::get(&state.pool)
-        .await?
-        .session_idle_minutes;
-
-    // Step 8 : révoquer l'ancien token (rotation)
-    refresh_tokens::revoke_by_token(&state.pool, &refresh_token_input, "rotation").await?;
-
-    // Step 9 : créer nouveau refresh_token + JWT — Story v0172-session (#876,
-    // C-v0172s-32) : le renouvellement n'est PAS une activité, il ne prolonge
-    // rien. La ligne neuve RECOPIE l'échéance d'inactivité de l'ancienne, et le
-    // jeton neuf la porte (`idle_exp`) ; seul le battement la prolonge.
-    let new_refresh_token = uuid::Uuid::new_v4().to_string();
+    tx.commit()
+        .await
+        .map_err(|e| AppError::Internal(format!("refresh tx commit: {e}")))?;
+    let SessionRenouvelee {
+        user_id,
+        idle_minutes,
+        new_refresh_token,
+        access_token,
+    } = renouvelee;
     let idle_exp = token.expires_at.and_utc().timestamp();
 
-    refresh_tokens::create(
-        &state.pool,
-        NewRefreshToken {
-            user_id: user.id,
-            token: new_refresh_token.clone(),
-            expires_at: token.expires_at,
-            // Story 2067a (S5) : la marque se recopie comme l'échéance — jamais
-            // recalculée, c'est ce qui rend l'échéance absolue.
-            remember_device: token.remember_device,
-        },
-    )
-    .await?;
-
-    let access_token = jwt::encode_session(
-        user.id,
-        user.role,
-        user.company_id,
-        state.config.jwt_secret_bytes(),
-        state.config.jwt_expiry,
-        idle_exp,
-        token.remember_device,
-    )?;
-
-    tracing::info!(user_id = user.id, "refresh successful");
+    tracing::info!(user_id = user_id, "refresh successful");
 
     // Story 10-5 — émettre 2 nouveaux cookies (rotation access + refresh).
     let (access_cookie, refresh_cookie) = build_auth_cookies(
@@ -968,7 +1287,8 @@ pub struct ActivityResponse {
 /// Prolonge l'échéance d'inactivité de **cette** session (la ligne que
 /// désigne le cookie de renouvellement, reçu puisque la route est sous
 /// `/api/v1/auth/`) : `échéance = now − âge + N`, l'âge étant borné à
-/// `[0, N]`. Une requête, une écriture ; aucune rotation, aucun jeton de
+/// `[0, N]`. Une lecture de la session, puis une écriture qui la désigne par son
+/// identifiant (Story 113-6b, #958) ; aucune rotation, aucun jeton de
 /// renouvellement émis — deux onglets qui battent ensemble ne déclenchent rien.
 ///
 /// Le jeton d'accès est réémis avec les mêmes `sub`, `role`, `company_id` et
@@ -981,7 +1301,7 @@ pub struct ActivityResponse {
 /// Refus, dans cet ordre (revue de code P1, S-B4/S-E8 ; ordre corrigé à la
 /// 0.17.4, #899 S2-E2) : clé d'API ⇒ 403 ; corps illisible ⇒ 400
 /// `VALIDATION_ERROR` ; cookie absent, ligne d'un autre utilisateur, révoquée
-/// ou échue ⇒ 401. Le corps est extrait en `Result` et ne se juge **qu'après**
+/// ou échue — y compris entre la lecture et l'écriture — ⇒ 401. Le corps est extrait en `Result` et ne se juge **qu'après**
 /// `ensure_not_pat`, si bien qu'une clé d'API reçoit 403 même avec un corps
 /// illisible ; il se juge **avant** le cookie, si bien qu'une session au corps
 /// illisible et sans cookie reçoit 400.
@@ -1002,6 +1322,12 @@ pub async fn activity(
     activity_with(state, current_user, jar, req)
         .await
         .into_response()
+}
+
+/// Le refus du battement dont le cookie ne désigne pas une session vivante du
+/// compte.
+fn sans_session_vivante() -> AppError {
+    AppError::Unauthenticated("activity: no live session for this refresh cookie".into())
 }
 
 /// Le battement, une fois la clé d'API écartée et le corps lu ([`activity`]).
@@ -1026,18 +1352,17 @@ async fn activity_with(
     // par `user_id`, jugée à l'horloge du serveur, `Utc::now`, comme les
     // échéances de session), non sur la revendication du jeton. Ligne marquée
     // vivante ⇒ aucune écriture, 200 avec le temps restant jusqu'à l'échéance
-    // absolue, jeton non réémis. Ligne absente,
-    // révoquée, échue ou d'un autre utilisateur ⇒ on retombe sur l'écriture
-    // ordinaire, qui rend 401 comme avant.
-    if let Some(row) = refresh_tokens::find_active_for_user_by_token(
+    // absolue, jeton non réémis. Ligne absente, révoquée, échue ou d'un autre
+    // utilisateur ⇒ 401.
+    let row = refresh_tokens::find_active_for_user_by_token(
         &state.pool,
         &refresh_token,
         current_user.user_id,
         now.naive_utc(),
     )
     .await?
-        && row.remember_device
-    {
+    .ok_or_else(sans_session_vivante)?;
+    if row.remember_device {
         return Ok((
             jar,
             Json(ActivityResponse {
@@ -1057,18 +1382,11 @@ async fn activity_with(
     .naive_utc()
     .trunc_subsecs(3);
 
-    let written = refresh_tokens::set_idle_deadline(
-        &state.pool,
-        &refresh_token,
-        current_user.user_id,
-        deadline,
-        now.naive_utc(),
-    )
-    .await?;
+    // La session a pu être fermée ou renouvelée depuis la lecture : même refus.
+    let written =
+        refresh_tokens::set_idle_deadline(&state.pool, &row, deadline, now.naive_utc()).await?;
     if !written {
-        return Err(AppError::Unauthenticated(
-            "activity: no live session for this refresh cookie".into(),
-        ));
+        return Err(sans_session_vivante());
     }
     let idle_exp = deadline.and_utc().timestamp();
 

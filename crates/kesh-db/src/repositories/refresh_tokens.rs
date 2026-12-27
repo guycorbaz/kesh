@@ -169,33 +169,74 @@ pub async fn find_by_token_include_revoked(
         .map_err(map_db_error)
 }
 
-/// Révoque un refresh token par sa valeur avec une raison.
+/// Instruction de [`revoke_session_in_tx`] (liaisons : motif, `id`, `user_id`,
+/// empreinte du jeton). Publique pour que son plan d'exécution se teste
+/// (`refresh_tokens_repository.rs`).
 ///
-/// Retourne `true` si une ligne a été effectivement révoquée (token
-/// existait, était actif), `false` sinon (token inexistant, déjà révoqué,
-/// ou expiré). Cette sémantique rend le logout **idempotent** : un
-/// double appel ne produit pas d'erreur.
-pub async fn revoke_by_token(pool: &MySqlPool, token: &str, reason: &str) -> Result<bool, DbError> {
-    let rows_affected = sqlx::query(
-        "UPDATE refresh_tokens \
-         SET revoked_at = NOW(3), revoked_reason = ? \
-         WHERE token = ? AND revoked_at IS NULL",
-    )
-    .bind(reason)
-    .bind(token_digest(token))
-    .execute(pool)
-    .await
-    .map_err(map_db_error)?
-    .rows_affected();
+/// La session est désignée par son identifiant, et l'instruction passe par la
+/// clé primaire (`FORCE INDEX (PRIMARY)` : sans lui, l'optimiseur retient un
+/// autre index, relevé à l'`EXPLAIN`). Le compte et l'empreinte du jeton sont
+/// recontrôlés sur la ligne : un identifiant qui ne serait pas celui de la
+/// session lue ne révoque rien.
+pub const REVOKE_SESSION_SQL: &str = "UPDATE refresh_tokens \
+     FORCE INDEX (PRIMARY) \
+     SET revoked_at = NOW(3), revoked_reason = ? \
+     WHERE id = ? AND user_id = ? AND token = ? AND revoked_at IS NULL";
+
+/// Story 113-6a (#958) — révoque, **dans la transaction de l'appelant**, la
+/// session `session` telle qu'elle vient d'être lue
+/// ([`find_by_token_include_revoked`]) : la révocation est validée ou annulée
+/// avec ce qui l'accompagne (le renouvellement : la session neuve ; la
+/// déconnexion : les autres sessions du compte, quand le jeton est déjà renouvelé).
+///
+/// Rend `true` si la ligne a été révoquée, `false` si elle ne l'est pas : session
+/// déjà révoquée — y compris par une transaction validée pendant que celle-ci
+/// attendait la ligne —, ou ligne qui n'est plus celle du compte et du jeton lus.
+pub async fn revoke_session_in_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
+    session: &RefreshToken,
+    reason: &str,
+) -> Result<bool, DbError> {
+    let rows_affected = sqlx::query(REVOKE_SESSION_SQL)
+        .bind(reason)
+        .bind(session.id)
+        .bind(session.user_id)
+        .bind(&session.token_digest)
+        .execute(&mut **tx)
+        .await
+        .map_err(map_db_error)?
+        .rows_affected();
 
     Ok(rows_affected > 0)
+}
+
+/// Story 113-6b (#958) — le motif de fermeture de la session `session`, relu
+/// **dans la transaction de l'appelant**, qui retient la ligne jusqu'à la fin de
+/// celle-ci (`FOR UPDATE`, par la clé primaire) : le motif rendu est le motif
+/// courant, non celui d'une lecture antérieure.
+///
+/// `None` si la ligne n'existe plus ; `Some(None)` si la session n'a pas de motif
+/// (elle n'est pas fermée).
+pub async fn revoked_reason_in_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
+    session: &RefreshToken,
+) -> Result<Option<Option<String>>, DbError> {
+    sqlx::query_scalar::<_, Option<String>>(
+        "SELECT revoked_reason FROM refresh_tokens FORCE INDEX (PRIMARY) \
+         WHERE id = ? FOR UPDATE",
+    )
+    .bind(session.id)
+    .fetch_optional(&mut **tx)
+    .await
+    .map_err(map_db_error)
 }
 
 /// Révoque tous les refresh tokens non révoqués d'un utilisateur avec une raison,
 /// échus compris.
 ///
-/// Motifs : `password_change` (mot de passe changé ou réinitialisé) et
-/// `admin_disable` (désactivation de compte, story 1.7) ; la détection de vol passe
+/// Motifs : `password_change` (mot de passe changé ou réinitialisé),
+/// `admin_disable` (désactivation de compte, story 1.7) et `logout` (déconnexion
+/// d'un jeton déjà renouvelé, Story 113-6b) ; la détection de vol passe
 /// par [`revoke_all_for_user_counting_live`]. Sur le pool, dans sa propre
 /// transaction : un geste qui écrit aussi ailleurs appelle
 /// [`revoke_all_for_user_in_tx`] dans la sienne.
@@ -310,13 +351,28 @@ pub async fn revoke_all_for_user_counting_live_in_tx(
     Ok(vivantes)
 }
 
+/// Instruction de [`set_idle_deadline`] (liaisons : échéance, `id`, `user_id`,
+/// empreinte du jeton, instant courant). Publique pour que son plan d'exécution se
+/// teste (`refresh_tokens_repository.rs`).
+///
+/// Comme [`REVOKE_SESSION_SQL`] : la session est désignée par son identifiant,
+/// l'instruction passe par la clé primaire (`FORCE INDEX (PRIMARY)`), et le compte
+/// et l'empreinte du jeton sont recontrôlés sur la ligne.
+pub const SET_IDLE_DEADLINE_SQL: &str = "UPDATE refresh_tokens \
+     FORCE INDEX (PRIMARY) \
+     SET expires_at = ? \
+     WHERE id = ? AND user_id = ? AND token = ? AND revoked_at IS NULL AND expires_at > ? \
+       AND remember_device = FALSE";
+
 /// Story v0172-session (#876) — écrit l'échéance d'inactivité d'une session
 /// (battement d'activité, `POST /api/v1/auth/activity`).
 ///
-/// Une requête, une écriture : la ligne doit porter ce `token`, appartenir à
-/// `user_id`, n'être ni révoquée ni échue à `now` (horloge du serveur,
-/// jamais `NOW(3)`). Rend `false` si aucune ligne ne convient (cookie absent
-/// ou d'un autre utilisateur, ligne révoquée ou expirée) — l'appelant rend 401.
+/// `session` est la ligne telle qu'elle vient d'être lue
+/// ([`find_active_for_user_by_token`]). Une seule instruction, sur le pool
+/// ([`SET_IDLE_DEADLINE_SQL`]) : la ligne doit porter cet identifiant, ce compte et
+/// ce jeton, n'être ni révoquée ni échue à `now` (horloge du serveur, jamais
+/// `NOW(3)`). Rend `false` si elle ne convient plus (session fermée, renouvelée ou
+/// échue depuis la lecture) — l'appelant rend 401.
 ///
 /// **Pas de garde de monotonie, délibérément** (#898, S-B3/S-E4 (a)) : un
 /// abaissement du réglage raccourcit l'échéance à la prochaine activité
@@ -329,24 +385,20 @@ pub async fn revoke_all_for_user_counting_live_in_tx(
 /// rien ne déplace (défense en profondeur du court-circuit de `activity_with`).
 pub async fn set_idle_deadline(
     pool: &MySqlPool,
-    token: &str,
-    user_id: i64,
+    session: &RefreshToken,
     deadline: chrono::NaiveDateTime,
     now: chrono::NaiveDateTime,
 ) -> Result<bool, DbError> {
-    let rows_affected = sqlx::query(
-        "UPDATE refresh_tokens SET expires_at = ? \
-         WHERE token = ? AND user_id = ? AND revoked_at IS NULL AND expires_at > ? \
-           AND remember_device = FALSE",
-    )
-    .bind(deadline)
-    .bind(token_digest(token))
-    .bind(user_id)
-    .bind(now)
-    .execute(pool)
-    .await
-    .map_err(map_db_error)?
-    .rows_affected();
+    let rows_affected = sqlx::query(SET_IDLE_DEADLINE_SQL)
+        .bind(deadline)
+        .bind(session.id)
+        .bind(session.user_id)
+        .bind(&session.token_digest)
+        .bind(now)
+        .execute(pool)
+        .await
+        .map_err(map_db_error)?
+        .rows_affected();
     Ok(rows_affected > 0)
 }
 
@@ -354,7 +406,7 @@ pub async fn set_idle_deadline(
 /// **rotation** depuis moins de `secs` secondes ?
 ///
 /// Mesuré à l'horloge de la base, la même qui a écrit `revoked_at = NOW(3)`
-/// (`revoke_by_token`) : la grâce de rotation laisse deux onglets présenter
+/// (`revoke_session_in_tx`) : la grâce de rotation laisse deux onglets présenter
 /// le même jeton à quelques secondes d'intervalle sans déclencher la
 /// détection de vol.
 pub async fn was_rotated_within(pool: &MySqlPool, token: &str, secs: i64) -> Result<bool, DbError> {

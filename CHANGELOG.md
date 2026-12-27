@@ -10,7 +10,7 @@ Le contenu est rédigé en français à destination des **fiduciaires, PME, ind�
 
 ## [0.29.1] — 2026-12-29
 
-**Une vente PayPal, Wise ou Stripe qui ne se compte plus deux fois, des connexions à la base qui ne se perdent plus, un changement de mot de passe d'un bloc, des écrans traduits et des messages plus justes.** **Aucune migration.** Un comportement de l'API change pour PayPal, Wise et Stripe (⚠️ ci-dessous). Remplacer l'image suffit, sans nouveau compose ni nouvelle variable de `.env` ; la sauvegarde reste recommandée (la base, un `.keshbackup` et le dossier des documents). Retour possible à la 0.29.0 en remettant l'image précédente : la base n'a pas changé de schéma, et ce qui a été saisi entre-temps reste.
+**Une vente PayPal, Wise ou Stripe qui ne se compte plus deux fois, des connexions à la base qui ne se perdent plus, des mots de passe et des sessions traités d'un bloc, des écrans traduits et des messages plus justes.** **Aucune migration.** Un comportement de l'API change pour PayPal, Wise et Stripe (⚠️ ci-dessous). Remplacer l'image suffit, sans nouveau compose ni nouvelle variable de `.env` ; la sauvegarde reste recommandée (la base, un `.keshbackup` et le dossier des documents). Retour possible à la 0.29.0 en remettant l'image précédente : la base n'a pas changé de schéma, et ce qui a été saisi entre-temps reste.
 
 ⚠️ **PayPal, Wise, Stripe : une transaction déjà passée au journal n'est plus écrite une seconde fois** ([#2302](https://github.com/guycorbaz/kesh/issues/2302)). Kesh reconnaît désormais une écriture passée à la main, même pas encore rattachée, quand son libellé porte l'identifiant de la transaction, sur le même compte, pour le même montant et dans le même sens. L'identifiant s'écrit ainsi au libellé :
 
@@ -48,6 +48,9 @@ La ligne passe *À examiner*, « Déjà comptabilisée », et l'acceptation est 
 ### Sécurité
 
 - **Changement de mot de passe et sessions** ([#958](https://github.com/guycorbaz/kesh/issues/958)) — le changement de mot de passe se fait désormais d'un bloc : en cas d'erreur, rien n'est changé. La fermeture des sessions sur un jeton de session réutilisé s'inscrit au journal d'audit dans le même geste ; si l'entrée seule est refusée, les sessions sont tout de même fermées. Cette entrée s'intitule désormais « Jeton de session réutilisé, sessions fermées ».
+- **Connexion, renouvellement de la session et déconnexion** ([#958](https://github.com/guycorbaz/kesh/issues/958)) — chacun se fait désormais d'un bloc. Se déconnecter laisse ouvertes les sessions de vos autres appareils, sauf dans un cas rare où, par sécurité, Kesh ferme toutes les sessions du compte : il faut alors se reconnecter. Couper « rester connecté » ferme toutes les sessions concernées, sans exception.
+- **Réinitialisation d'urgence du mot de passe de l'administrateur, par `.env`** ([#958](https://github.com/guycorbaz/kesh/issues/958)) — elle se fait désormais d'un bloc, fermeture des sessions du compte comprise. Si une étape échoue, rien n'est changé et Kesh ne démarre pas : le journal du serveur dit pourquoi, et le manuel d'administration dit quoi faire.
+- **Pour les intégrations qui ouvrent une session** — `POST /api/v1/auth/logout` avec un jeton de renouvellement déjà renouvelé ferme toutes les sessions du compte. Le guide de l'API documente cette règle, les refus `401 INVALID_CREDENTIALS` de la connexion et `401 INVALID_REFRESH_TOKEN` du renouvellement, deux codes existants, et la conduite à tenir après un `500`. Aucune route, aucun champ ni aucun code n'est ajouté ou retiré ; les clés d'API ne sont pas concernées.
 
 ---
 
