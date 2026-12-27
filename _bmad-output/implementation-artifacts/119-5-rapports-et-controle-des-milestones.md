@@ -187,7 +187,7 @@ scripts/controle-milestones.sh <milestone> <borne>..<tête> [--pr <N>]
 
 - **A** : citées, dont le milestone n'est pas celui demandé ;
 - **B** : au milestone demandé, et ouvertes **ou** que rien ne cite ;
-- **C** : fermées depuis la borne, sans milestone, et que rien ne cite.
+- **C** : fermées depuis la borne, que rien ne cite, et sans milestone **ou à « Plus tard »**. Une issue rattachée à une autre version n'y est pas : elle a déjà sa release.
 
 « Depuis la borne » : `closedAt` après la date du commit de la borne, comparés **en secondes** (`fromdateiso8601` et `git log -1 --format=%ct`) ; les textes n'ont pas le même fuseau.
 
@@ -197,7 +197,7 @@ scripts/controle-milestones.sh <milestone> <borne>..<tête> [--pr <N>]
 
 - A : citée par `refs`, ouverte et sans milestone ; citée par le seul corps de la PR, à un autre milestone ;
 - B : ouverte et citée ; fermée et non citée. Témoin : fermée, citée, au bon milestone → dans aucune liste ;
-- C : fermée 2 secondes après la borne, date d'un autre fuseau. Témoin : fermée 2 secondes avant → absente ;
+- C : fermée 2 secondes après la borne, date d'un autre fuseau. La même à « Plus tard » → présente. Témoins : fermée 2 secondes avant → absente ; rattachée à une autre version → absente ;
 - listes à virgules, `closes: #N`, majuscules, numéro d'une PR ;
 - le milestone demandé à la seconde page ;
 - une lecture en échec, pour chacune des trois commandes `gh`, et une liste qui atteint sa limite → 2, sans liste.
@@ -244,7 +244,6 @@ Aucun fichier de production de cette fiche n'est changé par ces branches, ni pa
 - § 6 : après une déconnexion, *Précédent* puis un rechargement retiennent la page de l'utilisateur précédent ; celui qui se connecte ensuite y arrive. Les droits et la société restent contrôlés : il n'y voit que ce qui est à lui.
 - § 7 : les écritures déjà passées gardent leur libellé.
 - § 9 : un numéro cité sans mot-clé n'est pas vu.
-- § 9 : une issue fermée depuis la borne, non citée, rattachée à un autre milestone (« Plus tard » compris) n'est dans aucune liste.
 
 ## Questions au Project Lead
 
@@ -255,7 +254,7 @@ Aucune.
 - 2026-12-27 : fiche rédigée. Écarts avec le fichier d'epic : #1442 vient de la 119-1 ; § 6 refuse aussi un chemin résolu qui commence par `//` ; § 9 ajoute `jq` et la plage vide aux pannes.
 - 2026-12-27 : validation P1 (Sonnet), 0/0/1/5, remédiée. M1 : au § 6, le manuel distingue Kesh resté ouvert (accueil) d'une page rechargée ou d'un lien ouvert (retour à la page). L1 à L5 : commentaires « au pair », règle d'extraction et requêtes du script, bouton *Générer*, un angle mort. Passe ciblée à suivre.
 - 2026-12-27 : passe 2 ciblée (Opus) sur `1ef541723`, 0/0/1/2, remédiée. M1 : au § 9, le code de sortie ne compte que les listes 1 et 2 ; les issues d'une version publiée et celles que rien ne cite s'affichent sans compter, sans quoi le contrôle serait toujours rouge. L1 (déconnexion voulue au manuel) et L2 (trois commandes `gh`) : textes. Passe ciblée à suivre.
-- 2026-12-27 : passe 3 ciblée (Sonnet) sur `509204ca5`, 0/0/1/1. M1 : une issue ouverte pouvait n'être dans aucune liste, défaut né de la remédiation précédente, comme celui de la passe 2. **Règle du recyclage : l'orchestrateur retient la variante la plus simple.** § 9 récrit : trois listes montrées, sans exclusion ni jugement ; codes 0 et 2 seulement. L1 tombe avec l'exclusion des versions publiées. Dernière passe ciblée à suivre, sur le seul § 9.
+- 2026-12-27 : passe 3 ciblée (Sonnet) sur `509204ca5`, 0/0/1/1. M1 : une issue ouverte pouvait n'être dans aucune liste, défaut né de la remédiation précédente, comme celui de la passe 2. **Règle du recyclage : l'orchestrateur retient la variante la plus simple.** § 9 récrit : trois listes montrées, sans exclusion ni jugement ; codes 0 et 2 seulement ; la liste C prend aussi « Plus tard » (huit issues sur `v0.29.0..main`, dont #2200, corrigée et jamais rattachée). L1 tombe avec l'exclusion des versions publiées. Dernière passe ciblée à suivre, sur le seul § 9.
 
 ## Dev Agent Record
 
