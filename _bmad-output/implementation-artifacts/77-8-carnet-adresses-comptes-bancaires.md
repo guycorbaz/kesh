@@ -1,6 +1,6 @@
 # Story 77-8 : chapitres « Carnet d'adresses » et « Comptes bancaires » en langage clair (#1507)
 
-Status: review
+Status: done
 
 *Fiche courte du 2026-12-27, branche `docs/77-8-carnet-adresses-comptes-bancaires`, partie de `main` (`d739ad788`). Aucun code, aucune
 migration, aucune clé i18n, aucun E2E. Seuls les `.tex` se commitent.*
@@ -197,3 +197,5 @@ compte bancaire et chaque carte de crédit sont proposés.
   - Contrôles : mesure, glossaire et structure à 0 sur *Tableau de bord*, *Carnet d'adresses* et *Comptes bancaires* (*Facturation* et
     l'annexe gardent leurs dépassements antérieurs) ; `make user` code 0, aucune référence indéfinie ; textes changés relus dans le PDF ; garde
     des textes : 81 réussis, 0 échec, un seul passage.
+- 2026-12-27 : passe 3 courte (Sonnet) sur `7a97441b3`, 0/0/0/1 (R418, cas rare : échéance et conditions vidées à la main à la création ; angle mort assumé). Revue terminée. Modèles : Sonnet, Opus, Sonnet.
+- 2026-12-27 : la CI de la PR #2295 a rougi sur `le_manuel_cite_les_taux_poses_par_kesh` (kesh-db), qui cherche « \textbf{Taux TVA} » : repère rétabli à R057, le fait n'avait pas disparu. `textes_coherents` ne suffit donc pas : les autres tests qui lisent le manuel sont dans kesh-db, kesh-api (`mcp_matrice_manuel`, `configuration_transmise`, `audit_route_registry`).
