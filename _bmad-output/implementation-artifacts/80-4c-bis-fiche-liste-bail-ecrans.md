@@ -1,6 +1,6 @@
 # Story 80-4c-bis : fiche et liste de bail, écrans
 
-Status: review (développée le 2026-12-27 ; revue de code terminée en deux passes ; gate complet et E2E complet en file)
+Status: done (close le 2026-12-27)
 
 *Née le 2026-12-26 de la coupe de la 80-4c, décidée par le Project Lead le même jour. Son contenu vient de cette
 fiche, rédigée sur `story/80-4-fiches` à `c35718736` et jamais validée ; rien n'y est neuf, sauf ce que le Change
@@ -352,7 +352,7 @@ La capture du manuel, `docs/manual/fr/screenshots/baux-liste.png`, se refait.
   formulaire et aux filtres). Le titre du chapitre et ses chemins de menu sont à la 80-6. Pas de mention
   « depuis la version » dans le corps ; l'historique va à l'annexe des versions.
 - [x] **T7 — Recette visuelle** et mutations M1 à M13 ; commit.
-- [ ] **T8 — Gates** : contrôles du frontend, garde Rust `textes_coherents`, gate complet, E2E complet au dernier commit
+- [x] **T8 — Gates** : contrôles du frontend, garde Rust `textes_coherents`, gate complet, E2E complet au dernier commit
   de code ; Dev Agent Record ; push de la branche `story/…`.
 
 ## Dev Notes
@@ -474,7 +474,7 @@ pas ; le local à TVA mixte (80-4b, Q3), deux objets et deux baux, ce que D2 dit
   d'un immeuble qui a des objets actifs, loués compris. **L2** : R2011 nomme la fiche de la facture. **L3** : une assertion prouve
   que « 1,75 » part « 1.75 ». **Revue de code terminée.** Tendance (CRITICAL / HIGH / MEDIUM / LOW) : 0/0/1/6 (Sonnet 5.6),
   0/0/0/3 (Opus 5.6, ciblée). Aucun reclassement. Gate complet et E2E complet en file ; ils couvrent aussi la 80-4c.
-
+- 2026-12-27 — **clôture** : gate complet et E2E complet verts, communs à la réunion des loyers : `gate-ci.sh` 10 364 passés, 0 échec, 43 ignorés sur `c9837f7df` ; E2E 926 passés, 28 ignorés, 7 échecs, tous de la KF-029, sur `7e04451b4` (la fiche de la 80-5b seule les sépare).
 
 ## Dev Agent Record
 

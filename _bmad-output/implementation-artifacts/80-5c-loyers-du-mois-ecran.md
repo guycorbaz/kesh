@@ -1,6 +1,6 @@
 # Story 80-5c : les loyers du mois, écran
 
-Status: review (développée le 2026-12-27 ; née le 2026-12-26 de la coupe de la 80-5b ; validation terminée le même jour, boucle neuve de la décision D11 comprise ; développement après les 80-5b, 80-4c-bis et 80-6, lot A)
+Status: done (close le 2026-12-27 : gate-ci 10391/0, E2E 938 passés et les sept KF-029, tête 70ac6b0d9 ; développée le 2026-12-27 ; née le 2026-12-26 de la coupe de la 80-5b ; validation terminée le même jour, boucle neuve de la décision D11 comprise ; développement après les 80-5b, 80-4c-bis et 80-6, lot A)
 
 *Rédigée le 2026-12-26 par `bmad-create-story`, sans interaction, sur `story/80-4-fiches` à `3caae68d2`, sous le nom de
 80-5b, puis **coupée le même jour** sur décision du Project Lead : le serveur du PDF réuni est à la **80-5b**, l'écran, les

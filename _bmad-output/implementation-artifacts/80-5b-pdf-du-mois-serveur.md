@@ -1,6 +1,6 @@
 # Story 80-5b : le PDF réuni des loyers du mois, serveur
 
-Status: review (née le 2026-12-26 de la coupe de la fiche du même numéro ; validation terminée le même jour)
+Status: done (close le 2026-12-27)
 
 *Née le 2026-12-26 de la coupe de l'ancienne 80-5b, « les loyers du mois, écran et PDF », décidée par le Project Lead le
 même jour. L'écran est à la **80-5c** (`80-5c-loyers-du-mois-ecran.md`), qui garde l'historique entier et le tableau des
@@ -161,7 +161,7 @@ constater le rouge, restaurer, **toucher le fichier**) :
   0.31.0 » (les deux routes `GET`, qui figent des PDF) ; commit.
 - [x] **T5 — Recette du fichier** et les 9 mutations : trois factures dont une de deux pages, imprimées en PDF, bulletins
   comparés à ceux des PDF séparés ; données inventées, captures hors du dépôt (`kesh-gate-logs/`) ; commit.
-- [ ] **T6 — Gates** : base remise à zéro, gate complet, contrôles du frontend, E2E complet au dernier commit de code ;
+- [x] **T6 — Gates** : base remise à zéro, gate complet, contrôles du frontend, E2E complet au dernier commit de code ;
   Dev Agent Record ; push de la branche `story/…`.
 
 ## Dev Notes
@@ -237,6 +237,7 @@ constater le rouge, restaurer, **toucher le fichier**) :
   116-6) fusionnée ici (`c9837f7df`). Aucun code du PDF ne change : la 116-5 n'y touche que des commentaires et des tests. *Joué
   sur la fusion* : `fmt`, `clippy --workspace --all-targets`, 6936 tests ciblés (6936 verts ; `kesh-db` entier compris),
   contrôles du frontend et 11333 tests Vitest. *Reste* : gate complet et E2E complet.
+- 2026-12-27 — **clôture** : gate complet et E2E complet verts, communs à la réunion des loyers : `gate-ci.sh` 10 364 passés, 0 échec, 43 ignorés sur `c9837f7df` ; E2E 926 passés, 28 ignorés, 7 échecs, tous de la KF-029, sur `7e04451b4` (la fiche de la 80-5b seule les sépare).
 
 ## Dev Agent Record
 

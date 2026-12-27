@@ -1,6 +1,6 @@
 # Story 116-6 : nom du payeur, doute et ligne en attente d'un geste
 
-Status: review (validation terminée le 2026-12-26, cinq passes)
+Status: done (close le 2026-12-27)
 
 *Écrite le 2026-12-26, sans interaction, sur `epic/80-baux-loyers` à `aa1b9b50a`. Sources : décisions du Project Lead du
 même jour, `epic-116-reglement-loyers.md`, la fiche 116-5, le code relu à cette tête. Les questions portent les numéros du
@@ -243,7 +243,7 @@ avec *Accepter* grisé et sa raison.
   comme la banque ;
   les factures fournisseur ne sont pas concernées.
 - [x] **T6** — Mutations, recette visuelle.
-- [ ] **T7** — Gate complet, E2E complet, Dev Agent Record, push de la branche `story/…`.
+- [x] **T7** — Gate complet, E2E complet, Dev Agent Record, push de la branche `story/…`.
 
 ### Texte du manuel : la règle du nom
 
@@ -403,6 +403,7 @@ Aucune qui bloque. O1 est un choix de l'orchestrateur, dit au Project Lead. **Q6
   l'écart traité sur une facture choisie, gardé au rechargement, M19 (L1) ; accents décomposés aux angles morts (L2). **Revue de code
   terminée.** Tendance (CRITICAL/HIGH/MEDIUM/LOW) : boucle avant D5, 0/0/1/5 (Sonnet 5.6) ; boucle neuve, 0/0/0/5 (Opus 5.6), puis
   0/0/0/2 (Sonnet 5.6). Aucun reclassement.
+- 2026-12-27 — **clôture** : gate complet et E2E complet verts, communs à la réunion des loyers : `gate-ci.sh` 10 364 passés, 0 échec, 43 ignorés sur `c9837f7df` ; E2E 926 passés, 28 ignorés, 7 échecs, tous de la KF-029, sur `7e04451b4` (la fiche de la 80-5b seule les sépare).
 
 ## Dev Agent Record
 

@@ -1,6 +1,6 @@
 # Story 116-3 : personnes du bail
 
-Status: review (développement terminé le 2026-12-27 ; validation terminée le 2026-12-26, trois passes ; après les 80-4b et 80-4c)
+Status: done (close le 2026-12-27 : gate-ci 10391/0, E2E 938 passés et les sept KF-029, tête 70ac6b0d9 ; développement terminé le 2026-12-27 ; validation terminée le 2026-12-26, trois passes ; après les 80-4b et 80-4c)
 
 *Rédigée le 2026-12-26, sans interaction, sur `epic/80-baux-loyers` à `aa1b9b50a`. Sources :
 `epic-116-reglement-loyers.md`, `modele-baux-charges.md` (§ 4.2), les fiches 80-4b et 80-4c, le code relu à cette tête.

@@ -1,6 +1,6 @@
 # Story 80-5a : le lot par période, serveur
 
-Status: review (développée le 2026-12-26 ; gate complet et E2E complet à passer ; Q5 ouverte)
+Status: done (close le 2026-12-27)
 
 *Rédigée le 2026-12-26 par `bmad-create-story`, sans interaction, sur `epic/80-baux-loyers` à `9ac3502c0`. Elle
 **remplace la fiche 80-2a**, dont elle garde les décisions Q1 à Q11 (Q1 et Q9 à Q11, encore ouvertes dans cette fiche,
@@ -427,7 +427,7 @@ Mutations (appliquer, constater le rouge, restaurer, **toucher le fichier**) :
   du registre).
 - [x] **T8 — Mutations** M1 à M23, et recette du PDF, bornée à la désignation des lignes (facture d'un mois, d'un
   trimestre ; le message de la QR est à la 80-5a-bis) ; captures sur données inventées, hors du dépôt ; commit.
-- [ ] **T9 — Gates** : base remise à zéro, gate complet même en cours de boucle (`kesh-db`), contrôles du frontend, E2E
+- [x] **T9 — Gates** : base remise à zéro, gate complet même en cours de boucle (`kesh-db`), contrôles du frontend, E2E
   complet au dernier commit de code ; Dev Agent Record ; push de la branche `story/…`.
 
 ## Dev Notes
@@ -603,6 +603,7 @@ Mutations (appliquer, constater le rouge, restaurer, **toucher le fichier**) :
 
 - 2026-12-27 — **Revue de la 80-5a-bis terminée**, qui relit aussi les LOW portés d'ici : passe 1, 0/0/2/4 (Sonnet 5.6) ;
   passe 2, 0/0/0/3 (Opus 5.6). Gate complet en file sur la tête poussée de la 80-5a-bis ; il vaut pour les deux stories.
+- 2026-12-27 — **clôture** : gate complet et E2E complet verts, communs à la réunion des loyers : `gate-ci.sh` 10 364 passés, 0 échec, 43 ignorés sur `c9837f7df` ; E2E 926 passés, 28 ignorés, 7 échecs, tous de la KF-029, sur `7e04451b4` (la fiche de la 80-5b seule les sépare).
 
 ## Dev Agent Record
 

@@ -64,7 +64,7 @@ Un locataire a quatre mois de retard. Il paie désormais, chaque mois, le loyer 
 | **116-5** numéro dans la communication | numéro complet lu dans la communication, affichée ; fin du fragment dans la référence | `kesh-reconciliation`, `kesh-api`, `kesh-i18n`, `frontend/…/reconciliation` | non |
 | **116-6** nom du payeur | nom comparé mot à mot ; ligne en attente d'un choix ou d'une confirmation | `kesh-core`, `kesh-reconciliation`, `kesh-api`, `kesh-i18n`, `frontend/…/reconciliation` | non |
 | **116-3** personnes du bail | cotitulaires, conjoint, garant, occupant ; logement de la famille, solidarité | `kesh-db`, `kesh-api`, `kesh-i18n`, `frontend/…/leases` | **oui** : `lease_parties`, deux colonnes de `leases` |
-| **116-4** solde | dette des stories de l'epic ; plafond proposé : quatre issues, à fixer au lancement. Pas de fiche | selon la dette | non |
+| **116-4** solde | dette des stories de l'epic ; plafond : quatre issues (décision de Guy du 2026-12-26). Pas de fiche | selon la dette | non |
 
 **La 116-2 est coupée en deux.** Les deux sujets n'ont ni le même serveur ni le même écran : le premier change la
 requête des candidates et le traitement de l'écart, le second ajoute un signal et un choix dans la ligne. Ensemble, ils

@@ -1,6 +1,6 @@
 # Story 80-5a-bis : état du mois, validation en lot, QR-facture, serveur
 
-Status: review (développée le 2026-12-27 ; gate complet et E2E complet à passer, revue de code terminée)
+Status: done (close le 2026-12-27)
 
 *Née le 2026-12-26 de la coupe de la 80-5a, décidée par le Project Lead le même jour. Son contenu a été écrit et relu
 dans la 80-5a (passes 1 et 2 de sa validation) ; rien n'y est neuf, sauf ce que son Change Log déclare, dont les
@@ -273,7 +273,7 @@ Mutations (appliquer, constater le rouge, restaurer, **toucher le fichier**) :
   registre).
 - [x] **T6 — Mutations** M1 à M23, et recette du PDF (message de la QR d'une facture d'un mois, d'un trimestre et d'une
   facture ordinaire ; captures sur données inventées, hors du dépôt) ; commit.
-- [ ] **T7 — Gates** : base remise à zéro, gate complet même en cours de boucle (`kesh-db`), contrôles du frontend, E2E
+- [x] **T7 — Gates** : base remise à zéro, gate complet même en cours de boucle (`kesh-db`), contrôles du frontend, E2E
   complet au dernier commit de code ; Dev Agent Record ; push de la branche `story/…`.
 
 ## Dev Notes
@@ -405,6 +405,7 @@ Aucune ouverte. Tranchées le 2026-12-26 :
   Tendance (MEDIUM, LOW) : 2 et 4 (Sonnet 5.6), puis 0 et 3 (Opus 5.6). Contrôles ciblés : fmt, clippy du workspace,
   `kesh-api` 153 (loyers, textes), `kesh-i18n` 45, `kesh-db` 54 (loyers, baux), tous verts. **Gate complet en file sur
   la tête poussée**, qui vaut aussi pour la 80-5a.
+- 2026-12-27 — **clôture** : gate complet et E2E complet verts, communs à la réunion des loyers : `gate-ci.sh` 10 364 passés, 0 échec, 43 ignorés sur `c9837f7df` ; E2E 926 passés, 28 ignorés, 7 échecs, tous de la KF-029, sur `7e04451b4` (la fiche de la 80-5b seule les sépare).
 
 ## Dev Agent Record
 

@@ -1,6 +1,6 @@
 # Story 80-6 : le menu « Loyers et baux » et le réglage qui l'affiche
 
-Status: review (lot A terminé et fusionné dans l'epic ; lot B : revue de code terminée en une passe, gate complet et E2E complet en file, `story/80-6b-reglage-loyers-et-baux`)
+Status: done (close le 2026-12-27)
 
 *Rédigée le 2026-12-26 par `bmad-create-story`, sans interaction, sur `story/80-4-fiches` à `124fbcbbb`. Sources : la
 décision du Project Lead du 2026-12-26, le fichier d'epic, les fiches 80-4a, 80-4b, 80-4c, 80-4c-bis et 80-5b (dont l'écran est depuis la 80-5c), la charte
@@ -355,7 +355,7 @@ si la release part avant elle.
   pas. Rien dans le manuel d'administration ni au guide de l'API. Sur le site, « factures récurrentes » désigne une
   fonction à venir (les abonnements) : `website/roadmap.html` et sa jumelle ne changent pas ici. Le groupe et le nom
   neufs se disent à l'annexe des versions, à la release.
-- [ ] **A5 — Recette, gates** : contrôles du frontend, `textes_coherents`, gate complet, E2E complet au dernier commit de
+- [x] **A5 — Recette, gates** : contrôles du frontend, `textes_coherents`, gate complet, E2E complet au dernier commit de
   code ; push de la branche ; fusion dans l'epic.
 - [ ] **A5, condition de release** : si la 80-4c-bis n'est pas dans la release qui livre le lot A, refaire
   `docs/manual/fr/screenshots/baux-liste.png` avant de régénérer les PDF : elle montre encore l'ancien menu et l'ancien
@@ -394,7 +394,7 @@ si la release part avant elle.
     `securite.tex` (compte des routes tracées, recompté).
   - `docs/api-external.md` : `managesLeases` de `GET /companies/current` et la route neuve ; le réglage n'agit que sur le
     menu de l'écran, non sur l'API ; `company.csv` de l'export global gagne `manages_leases` en dernière colonne.
-- [ ] **B7 — Recette, gates** (recette et contrôles ciblés faits ; gate complet, E2E complet et fusion restent) : base remise à zéro, gate complet, contrôles du frontend, E2E complet au dernier commit de
+- [x] **B7 — Recette, gates** (recette et contrôles ciblés faits ; gate complet, E2E complet et fusion restent) : base remise à zéro, gate complet, contrôles du frontend, E2E complet au dernier commit de
   code ; push de la branche ; fusion dans l'epic.
 
 ### Si le lot B sort de la release
@@ -545,6 +545,7 @@ Aucune ouverte.
   `migrations_upgrade_path.rs` ; le refus `LEASE_PERIODICITY_NOT_AT_BOUNDARY` nomme le champ comme l'écran, dans les quatre
   langues et le repli. Un rouge de plus, trouvé par la suite Vitest entière et non par la revue : `provider-labels.test.ts`
   suit `DATABASE_ERROR` dans `database_error_de_lot`, où la 80-5a l'a déplacé.
+- 2026-12-27 — **clôture** : gate complet et E2E complet verts, communs à la réunion des loyers : `gate-ci.sh` 10 364 passés, 0 échec, 43 ignorés sur `c9837f7df` ; E2E 926 passés, 28 ignorés, 7 échecs, tous de la KF-029, sur `7e04451b4` (la fiche de la 80-5b seule les sépare).
 
 ## Dev Agent Record
 
