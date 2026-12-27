@@ -4642,6 +4642,13 @@ settings-currency-admin-only = Nur ein Administrator kann diese Einstellung änd
 settings-currency-confirm-title = Mehrwährungsbuchhaltung aktivieren?
 settings-currency-confirm-body = Die Mehrwährungsbuchhaltung kann danach nicht mehr deaktiviert werden; die offenen Geschäftsjahre werden auf mehrere Währungen umgestellt.
 settings-currency-confirm-activate = Aktivieren
+
+# Story 80-6 — section « Loyers et baux » des Paramètres.
+settings-leases-title = Mietzinse und Mietverträge
+settings-leases-label = Mietzinse und Mietverträge verwalten
+settings-leases-help = Zeigt die Gruppe «Mietzinse und Mietverträge» im Menü an. Das Deaktivieren blendet nur diese Gruppe aus: Ihre Mietverträge und Rechnungen bleiben erhalten.
+settings-leases-help-no-auto = Kesh bereitet ohne Ihre Anforderung keine Mietzinsrechnung vor.
+settings-leases-saved = Einstellung für Mietzinse und Mietverträge gespeichert
 accounts-currency-label = Währung
 accounts-currency-base = CHF (Hauptwährung)
 accounts-currency-locked = Die Währung kann nicht mehr geändert werden: Auf diesem Konto bestehen bereits Buchungen.

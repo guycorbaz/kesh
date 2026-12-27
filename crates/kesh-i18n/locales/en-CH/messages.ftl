@@ -4648,6 +4648,13 @@ settings-currency-admin-only = Only an administrator can change this setting.
 settings-currency-confirm-title = Turn on multi-currency?
 settings-currency-confirm-body = Multi-currency can no longer be turned off; open fiscal years switch to multi-currency.
 settings-currency-confirm-activate = Turn on
+
+# Story 80-6 — section « Loyers et baux » des Paramètres.
+settings-leases-title = Rents and leases
+settings-leases-label = Manage rents and leases
+settings-leases-help = Shows the “Rents and leases” group in the menu. Clearing the box only hides this group: your leases and invoices remain.
+settings-leases-help-no-auto = Kesh prepares no rent invoice unless you ask for it.
+settings-leases-saved = Rents and leases setting saved
 accounts-currency-label = Currency
 accounts-currency-base = CHF (base currency)
 accounts-currency-locked = The currency can no longer change: this account already has entries.

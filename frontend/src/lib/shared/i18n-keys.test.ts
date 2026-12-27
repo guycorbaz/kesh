@@ -1908,7 +1908,9 @@ const ATTENDU = {
 	// Story 80-6, lot A (menu « Loyers et baux ») : **5950 → 5949** (−1 : le titre de section de la liste des baux, retiré ; les entrées du menu passent par `i18nKey`), relevé par la garde.
 	// Story 80-4c (immeubles et objets) : **5949 → 6045** (+96 : la liste, la fiche, le panneau de l'objet et les fenêtres de `features/buildings`), relevé par la garde (« expected 6045 to be 5949 »).
 	// Story 80-4c-bis (fiche et liste de bail) : **6045 → 6091** (+46 : objet, périodicité, charges, filtres de la liste, liens entre objet et bail, moins les champs retirés), relevé par la garde (« expected 6091 to be 6045 »).
-	sitesTotal: 6091,
+	// **6102** (Story 80-6, lot B, 2026-12-27) : 6091 + 11, la section « Loyers et baux » des Paramètres
+	// (dix dans le composant, son titre dans la page).
+	sitesTotal: 6102,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée

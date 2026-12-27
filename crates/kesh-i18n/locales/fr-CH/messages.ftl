@@ -4728,6 +4728,13 @@ settings-currency-admin-only = Seul un administrateur peut modifier ce réglage.
 settings-currency-confirm-title = Activer le multi-devises ?
 settings-currency-confirm-body = Le multi-devises ne pourra plus être désactivé ; les exercices ouverts passent en multi-devises.
 settings-currency-confirm-activate = Activer
+
+# Story 80-6 — section « Loyers et baux » des Paramètres.
+settings-leases-title = Loyers et baux
+settings-leases-label = Gérer des loyers et des baux
+settings-leases-help = Affiche le groupe « Loyers et baux » dans le menu. Décocher la case ne fait que cacher ce groupe : vos baux et vos factures restent.
+settings-leases-help-no-auto = Kesh ne prépare aucune facture de loyer sans votre demande.
+settings-leases-saved = Réglage des loyers et des baux enregistré
 accounts-currency-label = Devise
 accounts-currency-base = CHF (devise principale)
 accounts-currency-locked = La devise ne peut plus changer : ce compte porte déjà des écritures.

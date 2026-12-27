@@ -4643,6 +4643,13 @@ settings-currency-admin-only = Solo un amministratore può modificare questa imp
 settings-currency-confirm-title = Attivare la multivaluta?
 settings-currency-confirm-body = La multivaluta non potrà più essere disattivata; gli esercizi aperti passano alla multivaluta.
 settings-currency-confirm-activate = Attiva
+
+# Story 80-6 — section « Loyers et baux » des Paramètres.
+settings-leases-title = Pigioni e contratti di locazione
+settings-leases-label = Gestire pigioni e contratti di locazione
+settings-leases-help = Mostra il gruppo «Pigioni e contratti di locazione» nel menu. Disattivare la casella nasconde solo questo gruppo: i vostri contratti di locazione e le vostre fatture restano.
+settings-leases-help-no-auto = Kesh non prepara alcuna fattura di pigione senza la vostra richiesta.
+settings-leases-saved = Impostazione di pigioni e contratti di locazione salvata
 accounts-currency-label = Valuta
 accounts-currency-base = CHF (valuta principale)
 accounts-currency-locked = La valuta non può più cambiare: questo conto ha già delle registrazioni.
