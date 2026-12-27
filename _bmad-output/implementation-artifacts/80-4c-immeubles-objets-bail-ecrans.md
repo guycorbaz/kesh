@@ -1,6 +1,6 @@
 # Story 80-4c : immeubles et objets, écrans
 
-Status: draft (passe 2 de validation remédiée le 2026-12-26 ; passe suivante à lancer)
+Status: ready-for-dev (validation terminée le 2026-12-26, en quatre passes ; développement après la 80-4a et la 80-6, lot A)
 
 *Rédigée le 2026-12-26 par `bmad-create-story`, sans interaction, sur `story/80-4-fiches` à `c35718736`, puis **coupée le
 même jour** sur décision du Project Lead : la fiche et la liste de bail sont à la **80-4c-bis**. Sources : le fichier
@@ -79,7 +79,7 @@ Les noms de clés, de `data-testid` et de fonctions sont des propositions ; un n
    (facultatif). La réussite ouvre la fiche de l'immeuble, où l'on ajoute les objets : c'est l'enchaînement du parcours.
 4. **AC-4 — Fiche de l'immeuble** (`/leases/buildings/<id>`) : nom, adresse ; *Modifier* (même fenêtre), sur un immeuble
    actif seulement ; *Archiver* ou *Réactiver* (directs, réversibles) ; *Supprimer*. *Supprimer* est désactivé tant que
-   l'immeuble a des objets, archivés compris, avec la raison en bulle ; sinon, l'immeuble fût-il archivé, il ouvre une
+   l'immeuble a des objets, archivés compris, avec la raison en bulle (`buildings-delete-blocked`, voir ci-dessous) ; sinon, l'immeuble fût-il archivé, il ouvre une
    confirmation en question, bouton rouge plein. Dessous, le tableau des objets, trié par libellé : *Libellé*, *Usage*, *Ce
    que l'objet comprend*, *Surface (m²)*, *Volume (m³)*, pastille « Archivé », actions. Les objets archivés sont masqués
    par défaut ; 50 lignes par page, par `pageDe`. La case et la page de ce tableau sont un **état local** de la fiche, **hors
@@ -87,6 +87,12 @@ Les noms de clés, de `data-testid` et de fonctions sont des propositions ; un n
    repartent du début quand on quitte la fiche. Surface et volume : à droite, à la suisse (`1’234.50`, « — » si vide).
    Objets tous archivés et masqués : une phrase le dit, et non « Aucun objet ». Lecture en échec : un avis et *Réessayer*.
    Identifiant inconnu ou illisible : « Immeuble introuvable », avec un lien vers la liste.
+
+   **La bulle d'un bouton désactivé** suit le patron du dépôt (`routes/(app)/invoices/[id]/+page.svelte:1518`,
+   `EmailTestSection.svelte:255`) : `Tooltip.Trigger` porte ses `props` sur un `<span>` qui entoure le bouton
+   (`building-delete-disabled-wrapper`). Le bouton `disabled` ne reçoit ni survol ni focus (`button.svelte:8`) ;
+   l'enveloppe, si : bits-ui lui donne `tabindex="0"` et ouvre la bulle au survol **et** au focus clavier. L'enveloppe à
+   `title` de `settings/fiscal-years` ne convient pas : elle ne répond qu'à la souris.
 5. **AC-5 — Objet** : « Nouvel objet » et l'icône *Modifier* ouvrent un **panneau de page** (`PagePanel`,
    `unit-form-panel`) à cinq champs : *Libellé*, *Usage* (Logement, Local commercial, Annexe, Autre), *Ce que l'objet
    comprend* (facultatif), *Surface (m²)* (facultatif), *Volume (m³)* (facultatif, aide « surface × hauteur »). *Libellé*
@@ -96,11 +102,20 @@ Les noms de clés, de `data-testid` et de fonctions sont des propositions ; un n
 
    **Panneau ouvert, aucun autre geste sur la fiche** : *Modifier*, *Archiver*, *Réactiver* et *Supprimer* l'immeuble,
    « Nouvel objet » et les actions de chaque ligne sont **éteints**, panneau modifié ou non : ils reliraient la fiche ou
-   remplaceraient le panneau, et la saisie serait perdue sans un mot. Ils portent `aria-disabled` et ne font rien ; ils ne
-   sont ni retirés ni `disabled`, car `PagePanel` rend le focus, à la fermeture, au bouton qui l'a ouvert. La case des
-   archivés et la pagination des objets restent actives.
+   remplaceraient le panneau, et la saisie serait perdue sans un mot.
+   - *Modifier*, *Archiver*, *Réactiver* et *Supprimer* l'immeuble, et, sur chaque ligne, *Archiver*, *Réactiver* et
+     *Supprimer* l'objet : l'attribut `disabled` ordinaire, que `Button` atténue déjà.
+   - *Les deux gestes qui ouvrent ce panneau*, « Nouvel objet » et *Modifier* un objet : `aria-disabled`, sans effet au
+     clic, et la même atténuation (`aria-disabled:opacity-50`). `PagePanel` rend le focus, à la fermeture, au bouton qui
+     l'a ouvert : un bouton `disabled` ne le prendrait pas.
+   - **Une phrase visible dit pourquoi** (`buildings-panel-open-note`), une seule fois, entre l'en-tête
+     de la fiche et le panneau ; chaque geste éteint s'y rattache par `aria-describedby`. Elle disparaît avec le panneau.
+
+   Panneau ouvert, *Supprimer* l'immeuble ne montre que cette phrase ; panneau fermé, il montre la raison de l'AC-4. La case des archivés et la
+   pagination des objets restent actives.
 6. **AC-6 — Actions d'un objet** : *Modifier* (icône), sur un objet actif seulement ; *Archiver* ou *Réactiver* ;
-   *Supprimer* (confirmation), actif ou archivé. Un refus du serveur à la suppression s'affiche **dans la fenêtre**, avec
+   *Supprimer* (confirmation), actif ou archivé. Panneau fermé, aucun de ces gestes n'est désactivé, donc aucune bulle de
+   raison : c'est le serveur qui refuse. Un refus du serveur à la suppression s'affiche **dans la fenêtre**, avec
    son message. Les liens vers les baux de l'objet, et le refus d'un objet loué avec son lien, viennent à la 80-4c-bis
    (AC-8).
 7. **AC-7 — Immeuble archivé** : ni « Nouvel objet », ni modification, ni réactivation d'objet, et une phrase dit de
@@ -126,7 +141,7 @@ Les noms de clés, de `data-testid` et de fonctions sont des propositions ; un n
    règles que celle-ci ne porte pas : plus grand que zéro, deux décimales au plus. « 82,5 » et « 82.5 » donnent `82.5` ;
    « 0 », « -1 », « abc », « 82.125 » (ambigu) et « 82.1250 » sont refusés, avec un seul message. Vide : `null`.
 9. **AC-9 — Rôles** : Consultation voit les deux écrans, sans aucun bouton d'écriture, et aucune phrase ne l'invite à un geste
-   qu'elle n'a pas : les clés `-hint` (listes vides, immeuble archivé) ne lui sont pas montrées.
+   qu'elle n'a pas : les clés `-hint` (listes vides, immeuble archivé, locaux à inscrire) ne lui sont pas montrées.
 
 ### Textes, manuel
 
@@ -175,7 +190,9 @@ bloc. « Supprimer » est le verbe de la charte (VO2). Clés neuves des immeuble
 | `buildings-detail-load-error` | L’immeuble n’a pas pu être chargé. | Die Liegenschaft konnte nicht geladen werden. | Impossibile caricare l’immobile. | The building could not be loaded. |
 | `buildings-notfound` | Immeuble introuvable | Liegenschaft nicht gefunden | Immobile non trovato | Building not found |
 | `buildings-units-title` | Objets | Objekte | Oggetti | Properties |
-| `buildings-units-help` | Un objet est ce que vous louez, prêtez ou occupez : appartement, garage, cave, local. Inscrivez aussi les locaux vides ou prêtés. | Ein Objekt ist, was Sie vermieten, ausleihen oder selbst nutzen: Wohnung, Garage, Keller, Raum. Erfassen Sie auch leere oder ausgeliehene Räume. | Un oggetto è ciò che affittate, prestate o occupate: appartamento, garage, cantina, locale. Inserite anche i locali vuoti o prestati. | A property is what you rent out, lend or occupy: flat, garage, cellar, room. Also enter empty or lent premises. |
+| `buildings-units-help` | Un objet est ce que vous louez, prêtez ou occupez : appartement, garage, cave, local. | Ein Objekt ist, was Sie vermieten, ausleihen oder selbst nutzen: Wohnung, Garage, Keller, Raum. | Un oggetto è ciò che affittate, prestate o occupate: appartamento, garage, cantina, locale. | A property is what you rent out, lend or occupy: flat, garage, cellar, room. |
+| `buildings-units-help-hint` | Inscrivez aussi les locaux vides ou prêtés. | Erfassen Sie auch leere oder ausgeliehene Räume. | Inserite anche i locali vuoti o prestati. | Also enter empty or lent premises. |
+| `buildings-panel-open-note` | Enregistrez ou annulez le formulaire pour retrouver les autres boutons de la fiche. | Speichern Sie das Formular oder brechen Sie ab, um die anderen Schaltflächen der Seite wieder zu nutzen. | Salvate il modulo o annullate per riattivare gli altri pulsanti della scheda. | Save or cancel the form to use the other buttons on this page again. |
 | `buildings-units-empty` | Aucun objet. | Kein Objekt. | Nessun oggetto. | No property. |
 | `buildings-units-empty-hint` | Ajoutez ce que vous louez, prêtez ou occupez. | Fügen Sie hinzu, was Sie vermieten, ausleihen oder selbst nutzen. | Aggiungete ciò che affittate, prestate o occupate. | Add what you rent out, lend or occupy. |
 | `buildings-units-empty-archived` | Tous les objets sont archivés. Cochez la case pour les voir. | Alle Objekte sind archiviert. Aktivieren Sie das Kontrollkästchen, um sie zu sehen. | Tutti gli oggetti sono archiviati. Attivate la casella per vederli. | All the properties are archived. Tick the box to see them. |
@@ -222,18 +239,21 @@ Tests rouges d'abord. Sélecteurs par `data-testid` ou `id`, jamais par un libel
   corps envoyé (facultatifs vides → `null`), nom et libellé vides refusés.
 - `routes/(app)/leases/buildings/buildings-list-page.test.ts` : `offset` et `includeArchived` lus dans l'adresse et écrits
   par la page et la case ; vide ; tous archivés ; erreur, réessayer ; Consultation sans bouton d'écriture ni
-  phrase `-hint`.
+  `buildings-empty-hint`.
 - `routes/(app)/leases/buildings/building-detail-page.test.ts` : « Immeuble introuvable » ; objets archivés masqués par
-  défaut, puis montrés ; tous archivés ; Consultation sans bouton d'écriture ; *Supprimer* désactivé avec des objets,
+  défaut, puis montrés ; tous archivés ; Consultation sans bouton d'écriture ; *Supprimer* désactivé avec des objets, sa
+  raison ouverte au survol puis au focus de l'enveloppe,
   offert sur un immeuble archivé sans objet ; pas de *Modifier* sur un immeuble ni sur un objet archivé ; immeuble
   archivé : ni « Nouvel objet », ni modification, ni réactivation d'objet, mais *Archiver* et *Supprimer* ;
   `BUILDING_IN_USE` dans la fenêtre et fiche relue ; refus de suppression d'un objet dans la fenêtre ; conflit de
   version : *Recharger* au clic, saisie gardée avant ; relecture sur chacun des quatre refus d'état ; départ de page retenu
   quand le panneau est modifié ; **panneau modifié, la case et la page des objets n'appellent pas `goto`** et gardent la
-  saisie ; **panneau ouvert, chaque autre geste est éteint et n'appelle rien**, puis redevient actif, le focus revenu au
-  bouton d'ouverture ; conflit à l'archivage et à la suppression : fiche relue, sans *Recharger* ; `NOT_FOUND` de l'immeuble,
+  saisie ; **panneau ouvert, chaque autre geste est éteint et n'appelle rien, la phrase est là et chacun la cite par
+  `aria-describedby`**, « Nouvel objet » et *Modifier* un objet portent `aria-disabled:opacity-50` ; panneau fermé, plus de phrase, gestes actifs, focus revenu au bouton d'ouverture (« Nouvel objet »,
+  puis *Modifier*) ; conflit à l'archivage et à la suppression : fiche relue, sans *Recharger* ; `NOT_FOUND` de l'immeuble,
   puis de l'objet ; lecture en échec, *Réessayer* ; surface à la suisse dans le tableau, brute dans le panneau ; libellé vide
-  refusé sous son champ ; Consultation sans phrase `-hint`.
+  refusé sous son champ ; Consultation sans `buildings-archived-note-hint`,
+  `buildings-units-help-hint` ni `buildings-units-empty-hint`.
 - `routes/(app)/layout-menu.test.ts` (80-6) : `le groupe loyers porte Immeubles, à sa place`, pour Comptable et
   Consultation. Gardes du menu recomptées : `COUPLES_ATTENDUS`, `FAMILLES_RESOLUES['nav-']`, `sidebar-navigation.spec.ts`.
 
@@ -257,6 +277,7 @@ suspend, la 80-4c-bis le rétablit.
 | M8 | l'entrée « Immeubles » cachée à Consultation | `layout-menu.test.ts` |
 | M9 | la case des objets archivés écrite dans l'adresse par `goto` | `building-detail-page.test.ts`, panneau modifié |
 | M10 | *Archiver* un objet laissé actif, panneau ouvert | `building-detail-page.test.ts`, gestes éteints |
+| M11 | la phrase du panneau ouvert retirée | `building-detail-page.test.ts`, gestes éteints |
 
 ## Recette visuelle
 
@@ -266,8 +287,8 @@ Dev Agent Record et au prompt de la revue. États à capturer :
 1. liste des immeubles : vide ; tous archivés ; peuplée, avec un archivé ; en erreur ; vue par Consultation ;
 2. fenêtre « Nouvel immeuble » : vide ; nom déjà pris ;
 3. fiche d'un immeuble : sans objet ; avec objets, dont un archivé ; immeuble archivé, avec ses gestes restants ;
-   *Supprimer* désactivé, bulle ouverte ;
-4. panneau de l'objet : création, les autres gestes éteints ; modification ; surface refusée ; libellé vide ;
+   *Supprimer* désactivé, bulle ouverte au survol, puis au clavier ;
+4. panneau de l'objet : création, les autres gestes **visiblement** atténués et la phrase qui dit pourquoi ; modification ; surface refusée ; libellé vide ;
 5. suppression : confirmation d'un objet ; refus d'un immeuble qui a reçu un objet entre-temps ;
 6. menu « Loyers et baux » ouvert, avec l'entrée « Immeubles » ;
 7. une largeur de 1280 px pour les tableaux.
@@ -297,7 +318,7 @@ Dev Agent Record et au prompt de la revue. États à capturer :
     la colonne *Objets* compte aussi les archivés ; créer un immeuble ouvre sa fiche ; archiver et réactiver sont
     immédiats, supprimer demande une confirmation et est définitif ; Échap ou *Annuler* ferment le panneau sans
     enregistrer ; quitter la page avec un panneau modifié demande confirmation ; **panneau ouvert, les autres
-    boutons de la fiche sont éteints** ; nom et libellé obligatoires ; surface et volume : virgule ou point, «
+    boutons de la fiche sont éteints** jusqu'à ce qu'on l'enregistre ou l'annule ; nom et libellé obligatoires ; surface et volume : virgule ou point, «
     1.250 » refusé comme ambigu ; si quelqu'un a modifié l'élément entre-temps, *Recharger* au clic dans un formulaire,
     fiche relue d'office sinon ; « Immeuble
     introuvable » ;
@@ -310,7 +331,7 @@ Dev Agent Record et au prompt de la revue. États à capturer :
   À reprendre aussi : `annexes.tex` (glossaire : immeuble, objet) ; `conseils-d-utilisation-au-quotidien.tex`,
   l'énumération des listes qui affichent *Réessayer* (la liste et la fiche des immeubles s'y ajoutent). Les phrases de
   la 80-4a qui disent « efface » passent à « supprime ». Pas de mention « depuis la version » dans le corps.
-- [ ] **T6 — Recette visuelle** et mutations M1 à M10 ; commit.
+- [ ] **T6 — Recette visuelle** et mutations M1 à M11 ; commit.
 - [ ] **T7 — Gates** : contrôles du frontend, garde Rust `textes_coherents`, gate complet, E2E complet au dernier commit
   de code ; Dev Agent Record ; push de la branche `story/…`.
 
@@ -321,7 +342,7 @@ Dev Agent Record et au prompt de la revue. États à capturer :
   l'enchaînement immeuble → objet → bail, et aux écrans vides qui disent quoi faire.
 - **Écarts à la charte, à déclarer « laissés »** : en-tête de fiche écrit à la main (TE3, déjà E-1, #2236) ; liste vide
   sans bouton de création (TA5, déjà E-4, #2239) ; actions de ligne sans `RowActions` (TA9) ; tri par défaut non dit à
-  l'écran (TA3) ; case et page du tableau des objets hors de l'adresse (TA10, qui vise les listes ; motif à l'AC-4) ; ligne non mise en évidence après l'enregistrement (NA7). Une issue par écart qui n'en a pas, ouverte par
+  l'écran (TA3) ; case et page du tableau des objets hors de l'adresse (TA10, qui vise les listes ; motif à l'AC-4) ; raison des gestes éteints, panneau ouvert, dite par une phrase visible et non par une bulle sur chacun (BO7, CO5) ; ligne non mise en évidence après l'enregistrement (NA7). Une issue par écart qui n'en a pas, ouverte par
   l'orchestrateur après recherche. FO7 vise les montants : surface et volume n'en sont pas. Les écarts de la 80-1d (#2236 à
   #2247) ne s'aggravent pas.
 - **Adresses** : `/leases/buildings` et `/leases/buildings/<id>` sont des segments fixes, que SvelteKit préfère à
@@ -331,7 +352,7 @@ Dev Agent Record et au prompt de la revue. États à capturer :
   la case au montage de `buildings.spec.ts`.
 - **Angle mort assumé** : un parc de plusieurs milliers d'objets chargerait une longue liste.
 - **Périmètre exclu** : fiche et liste de bail, liens de l'objet vers ses baux, `leases.spec.ts` (80-4c-bis) ; lot, PDF,
-  brouillon (80-5b) ; décompte de charges ; données de démonstration (80-4b, Q1) ; import d'immeubles.
+  brouillon (80-5b, 80-5c) ; décompte de charges ; données de démonstration (80-4b, Q1) ; import d'immeubles.
 - **Recoupements** : `sitesTotal`, catalogues et inventaires avec tout epic qui touche l'écran ; menu avec la 80-6 ;
   `factures-recurrentes.tex` avec la 80-4b, menée en parallèle : le second arrivé garde les deux textes.
 
@@ -385,6 +406,26 @@ Aucune ouverte.
   conflit et disparition hors d'un formulaire (N-L1) ; lecture en échec de la fiche (N-L2) ; phrases d'invite cachées à
   Consultation (N-L3) ; phrases de manuel nommées (N-L4) ; champs obligatoires et format des mesures (N-L5). Après la passe :
   deux modules, 12 critères, 8 tâches (T0 à T7), 10 mutations, aucune question ouverte.
+
+- 2026-12-26 — **Validation, passe 3** (ciblée sur la remédiation de la passe 2, contexte frais, Sonnet 5.6 ; rapport hors
+  dépôt, `kesh-gate-logs/e80/`), remédiée par Opus 5.6. Findings de cette fiche : CRITICAL 0, HIGH 0, MEDIUM 1 (T-M1), LOW 1
+  (T-L1). Prémisses relues dans `button.svelte`, `page-panel.svelte` et la charte (BO7, CO5) ; tous corrigés. **Recyclage
+  déclaré** : T-M1 naît du correctif de N-M1, dont les gestes éteints ne se voyaient pas et ne disaient rien. Variante simple
+  retenue : une phrase visible, `disabled` ordinaire partout, `aria-disabled` pour les seuls gestes qui ouvrent le panneau ;
+  M11. **T-L1** : « Inscrivez aussi les locaux vides ou prêtés. » passe dans une clé `-hint`, cachée à Consultation.
+  Tendance (MEDIUM, LOW) : passe 1, 4 et 9 ; passe 2, 1 et 5 ; passe 3, 1 et 1. Après la passe : deux modules, 12 critères,
+  8 tâches (T0 à T7), 11 mutations, aucune question ouverte.
+
+- 2026-12-26 — **Validation, passe 4** (ciblée sur la remédiation de la passe 3, contexte frais, Haiku ; rapport hors
+  dépôt, `kesh-gate-logs/e80/`), remédiée par Opus 5.6. Rendu : CRITICAL 0, HIGH 0, MEDIUM 2, LOW 4. **Reclassés LOW par
+  l'orchestrateur**, prémisses relues à la source : **P4-M1**, en deux, *a)* la phrase sur *Supprimer* visait le panneau
+  ouvert, juste mais mal dite, récrite ; *b)* un bouton `disabled` ne porte pas de bulle lui-même, mais le dépôt a déjà
+  l'enveloppe qui la porte, à la souris et au clavier : elle est citée à l'AC-4, aucune règle ne change ; **P4-M2**, T6
+  disait « M1 à M10 » pour onze mutations, un décompte. **LOW** : une seule clé pour la phrase du panneau (P4-L1) ; gestes
+  de ligne nommés (P4-L2) ; assertion sur l'atténuation, sans mutation de plus (P4-L3) ; clés cachées à Consultation
+  nommées dans les tests (P4-L4). Texte seul, contrôlé au `grep` : la boucle se clôt, **validation terminée**. Tendance
+  après reclassement (MEDIUM, LOW) : 4 et 9 ; 1 et 5 ; 1 et 1 ; 0 et 7. Deux modules, 12 critères, 8 tâches (T0 à T7), 11 mutations, aucune
+  question ouverte.
 
 ## Dev Agent Record
 

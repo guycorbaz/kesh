@@ -1,9 +1,9 @@
 # Story 80-6 : le menu « Loyers et baux » et le réglage qui l'affiche
 
-Status: lot A en revue, lot B à développer (lot B : passe 2 de validation remédiée le 2026-12-26 ; passe ciblée à lancer)
+Status: lot A terminé et fusionné dans l'epic ; lot B ready-for-dev après la fusion de la 80-4b (validation terminée le 2026-12-26)
 
 *Rédigée le 2026-12-26 par `bmad-create-story`, sans interaction, sur `story/80-4-fiches` à `124fbcbbb`. Sources : la
-décision du Project Lead du 2026-12-26, le fichier d'epic, les fiches 80-4a, 80-4b, 80-4c, 80-4c-bis et 80-5b, la charte
+décision du Project Lead du 2026-12-26, le fichier d'epic, les fiches 80-4a, 80-4b, 80-4c, 80-4c-bis et 80-5b (dont l'écran est depuis la 80-5c), la charte
 d'interface (NA1 à NA9, TE10, EP4), le code relu à cette tête.*
 
 Epic : `_bmad-output/planning-artifacts/epic-80-baux-loyers.md`. Issue : **#223** (elle reste ouverte après l'epic).
@@ -18,12 +18,12 @@ Commits : `refs #223`, aucun mot-clé de fermeture. Release visée : **v0.31.0**
 | Migration, serveur | aucun | une migration, une route |
 | Branche | `story/80-6-menu-loyers-et-baux` | `story/80-6-lot-b-reglage-loyers` |
 | Dépend de | rien : l'écran `/leases` existe | lot A ; se développe après la fusion de la 80-4b |
-| Bloque | **80-4c (T2)**, 80-4c-bis, 80-5b | rien ; se termine avant la 80-3 |
+| Bloque | **80-4c (T2)**, 80-4c-bis, 80-5c | rien ; se termine avant la 80-3 |
 
 ## Ce qui est déjà décidé (Project Lead, 2026-12-26)
 
 - **D1 — Un quatrième groupe du menu, « Loyers et baux »** : *Baux*, la liste actuelle ; *Immeubles* (80-4c) ; *Loyers du
-  mois* (80-5b) ; plus tard les acomptes et le décompte de charges.
+  mois* (80-5c) ; plus tard les acomptes et le décompte de charges.
 - **D2 — L'entrée « Factures récurrentes » du groupe « Quotidien » disparaît** : elle ne mène qu'aux baux.
 - **D3 — Chaque entrée arrive avec la story qui livre son écran.** Jamais d'entrée vers une page absente : cette story ne
   pose que *Baux*.
@@ -138,7 +138,7 @@ Les noms de clés, de routes et de `data-testid` sont des propositions ; un nom 
    locales et replis. Le **titre de section** « Baux », qui le répéterait, est retiré, avec sa clé
    `leases-section-leases` et l'`aria-labelledby` qui le vise ; « Afficher les baux archivés » vient sous l'en-tête de
    page. L'adresse `/leases` ne change pas.
-4. **AC-4 — Tout rôle voit le groupe** : la Consultation lit les baux. Les entrées des 80-4c et 80-5b seront montrées à
+4. **AC-4 — Tout rôle voit le groupe** : la Consultation lit les baux. Les entrées des 80-4c et 80-5c seront montrées à
    tout rôle, elles aussi.
 5. **AC-5 — L'ordre des entrées à venir** est écrit en commentaire au-dessus du groupe, comme décision du Project Lead :
    *Baux*, *Loyers du mois*, *Immeubles* (D9). Aucune entrée n'est posée d'avance (D3).
@@ -199,9 +199,10 @@ Les noms de clés, de routes et de `data-testid` sont des propositions ; un nom 
 15. **AC-15 — Le groupe se montre si `managesLeases` est vrai**, pour tout rôle. Pendant la lecture de la société, il est
     absent, puis paraît. Le filtre s'écrit une fois, sur le groupe (`requires: 'leases'`), non entrée par entrée.
 16. **AC-16 — Case décochée, tout le reste marche** (C3) : `/leases`, `/leases/new` et `/leases/<id>`, ouverts par leur
-    adresse ou par un lien, s'affichent et s'utilisent comme avant ; aucun `+page.ts` ne lit le réglage. Sur `/leases`,
-    le menu montre tous ses groupes repliés ; sur une fiche, il garde le dernier choix ; un clic l'ouvre. Les routes de
-    l'API des baux ne lisent pas le réglage.
+    adresse ou par un lien, s'affichent et s'utilisent comme avant ; aucun `+page.ts` ne lit le réglage. Sur une
+    page inscrite au menu de ce groupe (`/leases`, puis celles des 80-4c et 80-5c), tous les groupes sont repliés ; sur
+    les autres (nouveau bail, fiche), le menu garde le dernier choix ; un clic en ouvre un. Les routes de l'API des baux
+    ne lisent pas le réglage.
 17. **AC-17 — Changement de société** : après une remise à zéro, un import ou une reconnexion, le menu suit la société lue
     au nouveau montage du cadre, jamais la précédente.
 
@@ -241,7 +242,7 @@ dit partout *contratti di locazione*, terme du catalogue pour l'objet. Pour les 
 | Clé, posée par | fr-CH | de-CH | it-CH | en-CH |
 |---|---|---|---|---|
 | `nav-buildings` (80-4c) | Immeubles | Liegenschaften | Immobili | Buildings |
-| `nav-leases-month` (80-5b) | Loyers du mois | Mietzinse des Monats | Pigioni del mese | Rents of the month |
+| `nav-leases-month` (80-5c) | Loyers du mois | Mietzinse des Monats | Pigioni del mese | Rents of the month |
 
 ## Tests et mutations
 
@@ -283,11 +284,13 @@ Tests rouges d'abord. Sélecteurs par `data-testid` ou `id`, jamais par un libel
   si le manuel le cite).
 - Vitest : `LeasesSettingsSection.test.ts` (`enregistre et rend la société`, `Comptable : case désactivée, sans bouton`,
   `409 : relue, choix gardé`, `409, valeur relue déjà voulue : avis de succès, pas de conflit`, `une autre section
-  enregistrée : choix non enregistré gardé`, `409 et relecture en échec`) ; `company-identity.svelte.test.ts` (`load,
+  enregistrée : choix non enregistré gardé`, `valeur changée ailleurs, case non modifiée : elle suit`, `409 et
+  relecture en échec`) ; `company-identity.svelte.test.ts` (`load,
   set et clear portent le réglage`, `échec de lecture après une valeur vraie : faux`, `une réponse périmée ne rallume
   pas le menu`) ; `settings-page.test.ts` (`la société adoptée met le menu à jour`, `la lecture initiale met le menu à
   jour`) ; `layout-menu.test.ts` (`réglage faux : pas de groupe, pour les trois rôles`, `réglage vrai : le groupe`,
-  `choix mémorisé sur le groupe caché : tous fermés, un clic en ouvre un`).
+  `choix mémorisé sur le groupe caché : tous fermés, un clic en ouvre un`, `réglage faux sur /leases, choix mémorisé
+  mensuel : aucun groupe ouvert`).
 - E2E, `tests/e2e/leases-menu.spec.ts` : `cocher montre le menu sans recharger, décocher le cache` (un témoin posé sur
   `window` prouve l'absence de rechargement) ; `menu caché : un bail reste lisible et modifiable par son adresse, et sa
   facture reste dans Factures` ; `Comptable et Consultation : case en lecture` ; `axe`. La remise à
@@ -370,8 +373,9 @@ si la release part avant elle.
     facture sans votre demande ; la réinitialisation la décoche ; **si le menu manque alors que la case est cochée,
     rechargez la page**.
   - `premiers-pas.tex` : le quatrième groupe ne paraît que si la société gère des loyers, avec renvoi au
-    chapitre ; et, à la règle des pages hors du menu : quand le groupe est caché, la liste des baux, ou un dernier choix
-    qui portait sur lui, laisse tous les groupes repliés ; un clic en ouvre un.
+    chapitre ; et, à la règle des pages hors du menu, quand le groupe est
+    caché, une page de ce groupe, ou un dernier choix qui portait sur lui, laisse tous les groupes repliés ; un clic en
+    ouvre un.
   - `exports-de-souverainete.tex` : `company.csv` porte en dernière colonne `manages_leases` (`true` ou `false`), la case
     *Gérer des loyers et des baux*. Pas de phrase d'historique ici.
   - *Administration* : `mise-a-jour-de-kesh.tex`, § « Passer à la 0.31.0 » (nombre de migrations, celle-ci en une phrase,
@@ -415,7 +419,9 @@ installation réelle n'a de bail.
   3. Case décochée, un choix mémorisé sur ce groupe laisse tous les groupes fermés hors des pages du menu ; un clic en
      ouvre un. La mémoire n'est pas effacée : recochée, la case rend le groupe ouvert.
   4. Une fiche de bail n'ouvre pas le groupe d'office : défaut général du menu (#1785, #1881).
-- **Hors périmètre** : les entrées *Immeubles* et *Loyers du mois* (80-4c, 80-5b), acomptes et décompte ; un choix par
+  5. Le rejeu sur interblocage (AC-8) n'a ni test ni mutation : la case ne verrouille que la société, sans le cycle avec
+     les exercices que teste la route sœur.
+- **Hors périmètre** : les entrées *Immeubles* et *Loyers du mois* (80-4c, 80-5c), acomptes et décompte ; un choix par
   utilisateur ; toute garde des écrans ou de l'API ; une case dans l'assistant de départ ; un réglage du même genre pour
   d'autres fonctions ; le menu par domaine et sa table des droits (NA1, NA4).
 
@@ -427,7 +433,7 @@ installation réelle n'a de bail.
 | 80-4c | entrée `nav-buildings` → `/leases/buildings`, à la troisième place, au lieu du bouton ; dépend du lot A ; `COUPLES_ATTENDUS` + 1 | porté |
 | 80-4c-bis | état des lieux du menu ; `leases.spec.ts` repris par l'aide de menu ; chapitre ; `leases-section-leases`, déjà retirée par le lot A, à ôter de son AC-7 et de sa liste des clés retirées | porté, sauf `leases-section-leases` |
 | 80-5a | horodatage et total des migrations selon l'ordre de fusion | porté |
-| **80-5b** | **entrée `nav-leases-month` → `/leases/invoices`, entre *Baux* et *Immeubles*, montrée à tout rôle** ; titre de page « Loyers du mois », égal à l'entrée, dans les quatre langues ; bouton `leases-month-link` et sa clé retirés, lien de retour inutile ; dépend du lot A ; `COUPLES_ATTENDUS` + 1, `sidebar-navigation.spec.ts`, aide de menu dans `leases-month.spec.ts` ; manuel : l'écran s'ouvre par le menu | **à porter**, par l'agent qui tient la fiche |
+| 80-5c (alors 80-5b) | entrée `nav-leases-month` → `/leases/invoices`, entre *Baux* et *Immeubles*, montrée à tout rôle ; titre de page « Loyers du mois », égal à l'entrée, dans les quatre langues ; bouton `leases-month-link` et sa clé retirés, lien de retour inutile ; dépend du lot A ; `COUPLES_ATTENDUS` + 1, `sidebar-navigation.spec.ts`, aide de menu dans `leases-month.spec.ts` ; manuel : l'écran s'ouvre par le menu | porté (relu à `34cebf0b0`) |
 
 ## Questions au Project Lead
 
@@ -466,6 +472,14 @@ Aucune ouverte.
   passe : 20 critères, 14 tâches, 12 mutations (M12 neuve), aucune question ouverte. **Le lot A est prêt pour le
   développement dès ce commit.** Le lot B attend une courte passe ciblée sur ce lot de corrections, et la fusion de la
   80-4b.
+- 2026-12-26 — **Validation, passe 3** (ciblée sur la remédiation de la passe 2, contexte frais, Sonnet) : 0 CRITICAL,
+  0 HIGH, 0 MEDIUM, 4 LOW, tous du lot B, corrigés ici et contrôlés au `grep`, sans passe de plus : AC-16 et règle du manuel
+  étendues à toute page du groupe ; deux tests Vitest ajoutés ; rejeu de l'AC-8 en angle mort assumé. Ligne 80-5b du
+  tableau passée à « porté ».
+- 2026-12-26 — **Validation terminée**, en trois passes : Fable 5.2, Opus 5.6, Sonnet (ciblée). Tendance (CRITICAL / HIGH /
+  MEDIUM / LOW) : 0/0/3/12, 0/0/0/9, 0/0/0/4 ; de la première à la troisième passe, 3 MEDIUM et 25 LOW, dont un écarté
+  (prémisse fausse). 20 critères, 14 tâches, 12 mutations, aucune question ouverte. **Lot A** : en développement. **Lot B** :
+  prêt pour le développement après la fusion de la 80-4b.
 - 2026-12-26 — **Lot A développé** (Opus 5.6) : tâches A0 à A4 faites, A5 en partie (recette et contrôles ciblés ; gate
   complet, E2E complet et fusion restent). Revue de code à lancer. Lot B à développer.
 - 2026-12-26 — **Lot A, revue de code, passe 1** (complète, contexte frais, Fable 5.2, `713eb5235..8406b3158`) :
