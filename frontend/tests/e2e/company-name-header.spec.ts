@@ -5,6 +5,7 @@ import {
 	authedApiContext,
 	disposeContextSafe,
 } from './helpers/test-state';
+import { afficherLoyersEtBaux } from './helpers/menu';
 
 /**
  * Tests E2E — le nom de la comptabilité ouverte, sous le logo et dans le titre de
@@ -44,8 +45,9 @@ async function renameCompany(ctx: APIRequestContext, name: string) {
 }
 
 test.describe('nom de la comptabilité — société ordinaire', () => {
-	test.beforeAll(async () => {
+	test.beforeAll(async ({ browser }) => {
 		await seedTestState('with-company');
+		await afficherLoyersEtBaux(browser);
 	});
 
 	test('AC1/AC3 : nom sous le logo et dans le titre, une seule fois, à chaque navigation', async ({

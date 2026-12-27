@@ -13,9 +13,11 @@ import {
 	authedApiContext,
 	disposeContextSafe,
 } from './helpers/test-state';
+import { afficherLoyersEtBaux } from './helpers/menu';
 
-test.beforeAll(async () => {
+test.beforeAll(async ({ browser }) => {
 	await seedTestState('with-company');
+	await afficherLoyersEtBaux(browser);
 });
 
 test.afterEach(async ({ page }) => {

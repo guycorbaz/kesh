@@ -2,7 +2,7 @@ import { expect, test, type APIRequestContext, type Page } from '@playwright/tes
 import AxeBuilder from '@axe-core/playwright';
 import { authedApiContext, clearAuthStorage, disposeContextSafe, seedTestState } from './helpers/test-state';
 import { createContactWithAddressViaApi, createUser, USER_PASSWORD } from './helpers/api-fixtures';
-import { ouvrirLesImmeubles } from './helpers/menu';
+import { afficherLoyersEtBaux, ouvrirLesImmeubles } from './helpers/menu';
 
 /**
  * Tests E2E — Story 80-4c (refs #223) : les écrans des immeubles et de leurs objets
@@ -12,8 +12,9 @@ import { ouvrirLesImmeubles } from './helpers/menu';
  * sur une liste VIDE : il reste en tête du fichier (un seul worker, ordre du fichier).
  */
 
-test.beforeAll(async () => {
+test.beforeAll(async ({ browser }) => {
 	await seedTestState('with-company');
+	await afficherLoyersEtBaux(browser);
 });
 
 test.afterEach(async ({ page }) => {

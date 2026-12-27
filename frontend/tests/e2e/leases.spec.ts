@@ -9,7 +9,7 @@ import {
 import { createContactWithAddressViaApi, createUser, todayInZurich, USER_PASSWORD } from './helpers/api-fixtures';
 import { retirerInscriptions } from './helpers/vat-settings';
 import { aucunToast } from './helpers/toasts';
-import { ouvrirLesBaux } from './helpers/menu';
+import { afficherLoyersEtBaux, ouvrirLesBaux } from './helpers/menu';
 
 /**
  * Tests E2E — Story 80-1b : l'écran de la fiche de bail (`/leases`, `/leases/new`, `/leases/{id}`).
@@ -33,8 +33,9 @@ import { ouvrirLesBaux } from './helpers/menu';
  * `/leases/new` crée son objet lui-même : sans objet disponible, l'écran n'a pas de formulaire.
  */
 
-test.beforeAll(async () => {
+test.beforeAll(async ({ browser }) => {
 	await seedTestState('with-company');
+	await afficherLoyersEtBaux(browser);
 });
 
 test.afterEach(async ({ page }) => {
