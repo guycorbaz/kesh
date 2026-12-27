@@ -207,8 +207,13 @@ describe('étape bancaire — le compte principal enregistré (Story 119-2, #100
 		expect(alerte.textContent).toContain('MOTIF-SOCIETE');
 		expect(bouton(/Enregistrer/).disabled).toBe(true);
 		expect(bouton(/Configurer plus tard/).disabled).toBe(false);
+		// Même des valeurs posées de force (extension du navigateur) ne partent pas par Entrée.
+		await fireEvent.input(champ('bank-name'), { target: { value: 'Autre' } });
+		await fireEvent.input(champ('bank-iban'), { target: { value: 'CH9300762011623852957' } });
 		await envoyer();
+		await new Promise((r) => setTimeout(r));
 		expect(api.setBankAccount).not.toHaveBeenCalled();
+		expect(toastError).not.toHaveBeenCalled();
 
 		await fireEvent.click(bouton(/Réessayer/));
 		await waitFor(() => expect(champ('bank-name').value).toBe('Banque Exemple'));

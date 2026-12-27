@@ -1364,7 +1364,8 @@ async fn coordinates_without_first_name_keep_the_company_name_1343(pool: MySqlPo
 
 /// AC6, D5 — un « prénom nom » composé au-delà de 70 caractères est refusé :
 /// c'est le nom **composé**, celui qui part au PDF, qui est jugé (chaque moitié
-/// fait 35 caractères, le nom composé 71 avec l'espace).
+/// fait 35 caractères, le nom composé 71 avec l'espace). Story 119-2 (#1345) : le
+/// refus parle du prénom et du nom, non d'une société.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn coordinates_rejects_a_composed_name_over_70_1226(pool: MySqlPool) {
     assert_name_refused(
@@ -1376,7 +1377,7 @@ async fn coordinates_rejects_a_composed_name_over_70_1226(pool: MySqlPool) {
             "address": adresse_valide(),
             "ideNumber": null
         }),
-        &["70", "(71)"],
+        &["Le prénom et le nom", "70", "(71, espace compris)"],
     )
     .await;
 }
