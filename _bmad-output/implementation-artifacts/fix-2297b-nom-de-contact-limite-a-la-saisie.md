@@ -128,10 +128,23 @@ Aucune. Q1 (70 caractères pour tous les contacts, prénom et nom ensemble) : **
 
 ## Dev Agent Record
 
-*(à remplir au développement)*
+Développée le 2026-12-27 (Opus 5.6), à la suite du lot A et sur la même base. T0 : R012 présent, 119-1, 119-3 et 118-3 aussi.
+
+**Rouge puis vert.** `contact_field_lengths_e2e` : 6 rouges sur 16 ; Vitest : 18 rouges. Tous verts après le code. `sitesTotal` : 5881 → 5884, relevé par la garde.
+
+**Mutations (T6)** : 4 jouées sur le serveur, 4 tuées ; 8 aux écrans, 8 tuées.
+
+**`contact-form-layout.spec.ts`** : le test rougit (1401 px pour 992 admis) quand la grille prend `md:grid-cols-[1fr_1fr]` sans `min-w-0`. Retirer `min-w-0` seul ne le fait pas rougir : `md:grid-cols-2` borne déjà les colonnes.
+
+**Écarts à la fiche.** « espace compris », et non « comprise », comme le reste de Kesh. Dans le panneau, le message d'une entreprise s'affichait sous *Type* : les captures l'ont montré, il est maintenant sous le nom.
+
+**Captures** (données inventées, hors du dépôt) : entreprise, personne, ancien nom inchangé, panneau *Nouveau fournisseur*.
+
+**Contrôles ciblés, communs aux deux lots** : `fmt`, `clippy --workspace --all-targets`, 4200 tests Rust (`kesh-payment`, `kesh-i18n`, `kesh-db`, et de `kesh-api` les tests unitaires, ceux des contacts, des lots, des fournisseurs, du PDF, et les gardes de textes et de routes), `npm run check`, `lint-i18n-ownership`, `build`, verts. Vitest complet : 2 rouges de gardes i18n sur 11465, corrigés, puis rejeu ciblé vert. Playwright des écrans touchés : 46 verts, 2 sautés (`contacts.spec.ts`, déjà sautés avant). **Gate complet et E2E complet non lancés.**
 
 ## Change Log
 
 - 2026-12-27 : fiche issue du découpage de `fix-2297-nom-de-fournisseur-trop-long.md` (sept modules, plus de cinq). Trouvé en lisant : un prénom et un nom de 70 caractères chacun passent aujourd'hui, soit 141 une fois composés.
 - 2026-12-27 : Q1 close par Guy ; validation P1, 0/0/3/6, remédiée, prémisses relues au code. M1 : `contact-form-layout.spec.ts` et les tests Vitest nommés, plus un que le rapport ne citait pas (prénom de 71, l. 1146) ; M2 : verdict sans texte ; M3 : `main` repris d'abord. L1 à L6 appliquées ; L1 réfutée en partie : un test hors du plan de base existe déjà à l'écran (l. 1222).
 - 2026-12-27 : validation P2 ciblée, 0/0/0/4, les quatre LOW vérifiés au code et portés. **Validation terminée** : 0/0/3/6, puis 0/0/0/4.
+- 2026-12-27 : développement, de la base au dernier contrôle ciblé ; écarts au Dev Agent Record. Revue de code à faire.

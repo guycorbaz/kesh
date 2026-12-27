@@ -126,10 +126,23 @@ Aucune : les décisions 1 et 2 suffisent.
 
 ## Dev Agent Record
 
-*(à remplir au développement)*
+Développée le 2026-12-27 (Opus 5.6). Base : la branche de la release du 29.12 (epics 118 et 119, *Réactiver un contact*), reprise par fusion à `a5c2d2635` ; 119-1 et *Réactiver* y sont, l'étiquette `sec:archiver-contact` aussi. La fusion plutôt que le rebase : la branche était déjà poussée.
+
+**Rouge puis vert.** `kesh-db` : 2 rouges sur les 5 tests neufs, les 3 autres étant les filets annoncés ; `kesh-api` : 3 rouges ; Vitest : 4 rouges. Tous verts après le code.
+
+**Mutations (T6)** : 8 jouées sur le serveur, 8 tuées, dont le texte sans remplacement à chacun des trois sites d'appel ; 1 à l'écran (sélection vidée), tuée.
+
+**Écarts à la fiche.** Le test Playwright du refus rejoue la première réponse par `page.route` : une fois le lot B en place, l'API n'enregistre plus un nom trop long. Le refus réel est prouvé par les tests Rust, où le nom est posé par SQL, et par les captures.
+
+**Captures** (données inventées, hors du dépôt) : refus à la création, lot créé une fois le nom raccourci, refus au téléchargement.
+
+**Relevé, non traité** : sur la fiche d'un lot, le refus du téléchargement s'affiche dans le bloc *Confirmer le règlement*, loin du bouton *Télécharger*, comme toutes les erreurs de ce geste avant cette story.
+
+**Contrôles ciblés, communs aux deux lots** : `fmt`, `clippy --workspace --all-targets`, 4200 tests Rust (`kesh-payment`, `kesh-i18n`, `kesh-db`, et de `kesh-api` les tests unitaires, ceux des contacts, des lots, des fournisseurs, du PDF, et les gardes de textes et de routes), `npm run check`, `lint-i18n-ownership`, `build`, verts. Vitest complet : 2 rouges de gardes i18n sur 11465, corrigés, puis rejeu ciblé vert. Playwright des écrans touchés : 46 verts, 2 sautés (`contacts.spec.ts`, déjà sautés avant). **Gate complet et E2E complet non lancés.**
 
 ## Change Log
 
 - 2026-12-27 : fiche issue du découpage de `fix-2297-nom-de-fournisseur-trop-long.md` (sept modules, plus de cinq). Trouvé en lisant : le nom de la société donne la même erreur 500 (A3).
 - 2026-12-27 : validation P1, 0/0/2/6, remédiée, prémisses relues au code. M1 : réactiver d'abord, dépendance déclarée ; M2 : test d'intégration et mutations par site. L1 écrite en angle mort ; L2, L4 et L5 appliquées ; L6 : garde d'égalité et refus de la société à la création retirés, ce qui rend L3 sans objet (une liste vide rend toujours `200`).
 - 2026-12-27 : validation P2 ciblée, 0/0/0/4, les quatre LOW vérifiés au code et portés. **Validation terminée** : 0/0/2/6, puis 0/0/0/4.
+- 2026-12-27 : développement, de la base au dernier contrôle ciblé ; écarts au Dev Agent Record. Revue de code à faire.
