@@ -109,7 +109,7 @@ Une facture naît brouillon. Elle porte un client, des dates, des conditions de 
     \item Une facture porte de 1 à 200 lignes. % R019
     \item La QR-facture porte toujours le compte bancaire principal (case \emph{Compte principal}, \S\ref{sec:comptes-bancaires})~: le formulaire n'en demande pas. % R020
     \item Le numéro s'attribue à la validation (\S\ref{sec:numerotation-factures}). % R021
-    \item \emph{Conditions de paiement}~: 255 caractères au plus. Vide, le champ reprend celles du client choisi. % R417
+    \item \emph{Conditions de paiement}~: 255 caractères au plus. Quand vous choisissez le client, Kesh remplit le champ s'il est vide (\S\ref{sec:conditions-paiement}). % R417
     \item Le PDF les imprime sous les lignes, après «~Conditions de paiement~». Un champ vide n'imprime rien. % R418
     \item \emph{Compte analytique (optionnel)}, pour toute la facture, n'apparaît que si la société en a. Archivé, il n'est plus proposé~; une facture qui le porte affiche \emph{Compte analytique archivé}. % R419 % R420
     \item Si la réponse se perd à la création (coupure, délai dépassé, panne), la facture a peut-être été créée. % R1815
@@ -230,7 +230,7 @@ Le compte de produit d'une ligne reçoit son chiffre d'affaires. Des comptes dif
 \keshmiseenoeuvre
 Choisissez le compte dans la colonne \emph{Compte de produit}. Videz le champ pour revenir au défaut. Si la liste des comptes ne se charge pas, le champ se bloque~: il dit «~Liste des comptes indisponible~» à la place du compte par défaut, le bouton \emph{×} disparaît (la consigne «~videz le champ~» n'est plus praticable). \textbf{Kesh refuse d'enregistrer la facture}, \emph{Entrée} comprise, tant que la liste manque~; le bouton d'enregistrement reste aussi grisé tant que la liste se charge~; \emph{Réessayer} relance le chargement sans perdre la saisie (voir \S\ref{sec:champ-compte-indisponible}, chapitre \emph{Écritures comptables}).
 
-\noindent\emph{Exemple.} L'agence crée le sous-compte \texttt{3200.1 Maintenance} et y affecte la ligne 2. L'écriture crédite CHF 4'500.00 au compte 3200 et CHF 450.00 au compte 3200.1.
+\noindent\emph{Exemple.} L'agence crée, à côté du 3200, le compte \texttt{3200.1 Maintenance} et y affecte la ligne 2. L'écriture crédite CHF 4'500.00 au compte 3200 et CHF 450.00 au compte 3200.1.
 
 \keshregles
 
