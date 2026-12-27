@@ -30,7 +30,9 @@ annuler. L'ancien texte le disait trois fois. Suivent PayPal (importer, téléch
 lire la revue, paiement par carte converti), puis le montant identique et le code TVA.
 
 **Étiquettes** : les neuf anciennes sont gardées. `sec:comptes-paypal`, `sec:compte-stripe` et `sec:comptes-wise`, que les autres chapitres citent à
-propos de la revue et des filtres de règle, sont posées sur les sections « lire la revue ». Neuves : `sec:prestataire-declarer`,
+propos de la revue, sont posées sur les sections « lire la revue ». Les filtres de règle, eux, sont à `sec:prestataire-revue` ; deux phrases de
+`reconciliation-bancaire.tex` (création d'une règle, règle en devise) citent encore les anciennes : ce chapitre est pris ailleurs, si bien que la
+puce *Règle* des sections PayPal et Wise renvoie aux filtres. À repointer avec la réécriture de la réconciliation. Neuves : `sec:prestataire-declarer`,
 `sec:prestataire-revue`, `sec:prestataire-une-fois`, `sec:prestataire-annuler`, `sec:paypal-importer`, `sec:stripe-importer`,
 `sec:wise-importer`, `sec:wise-carte`.
 
@@ -52,10 +54,15 @@ propos de la revue et des filtres de règle, sont posées sur les sections « li
 - L'annulation se faisait « depuis la réconciliation » ou sur la « page Wise » : le bouton est dans le détail du relevé importé.
 - Le téléchargement Stripe n'avait « aucune limite de durée » : le début ne remonte pas à plus de trente ans.
 - « Les monnaies à trois décimales ne sont pas servies » : prouvé pour le téléchargement seulement, et dit ainsi.
+- La destination d'un retrait PayPal se changeait à l'acceptation : une destination préremplie ne se change pas.
+- Une société non assujettie ne posait qu'un code hors champ ou de vente non imposable : l'achat sans impôt préalable est admis aussi.
+- Un taux manquant s'ajoutait dans *Paramètres → TVA* : c'est *Paramètres → Taux de TVA*.
+- Une ligne *Aucune règle* ou *Encaissement sans vente* se traitait par une règle ou une écriture, sans réserve : si la vente est déjà aux livres,
+  le produit comptait deux fois.
 
 ## Angles morts assumés
 
-- Deux relevés de même nom dans un zip Wise : un seul est lu. Un relevé Wise sans l'option des frais peut passer s'il porte une ligne de frais isolée.
+- Deux relevés de même nom dans un zip Wise : un seul est lu.
 - Un frais de carte Wise passé seul avant son paiement, et le centime d'arrondi d'une conversion en deux morceaux : aucun compte n'est faux.
 - « ß » et « ss » restent distincts entre deux libellés à l'écran.
 - Les noms des rapports et des options chez PayPal, Stripe et Wise ne se prouvent pas au code ; ils viennent de l'ancien texte.
@@ -64,7 +71,18 @@ propos de la revue et des filtres de règle, sont posées sur les sections « li
 
 - L'aide du filtre *Type chez le prestataire* donne `FEE-TRANSFER` en exemple : une ligne `FEE-` est toujours un frais, jamais une règle (#1665).
 - Le lien *Écriture manuelle* d'une ligne à examiner n'ouvre que la liste des écritures.
-- Le bouton *Annuler le rapprochement* manque aux pages PayPal, Stripe et Wise, d'où l'on vient.
+- Le bouton *Annuler le rapprochement* manque aux pages PayPal, Stripe et Wise, d'où l'on vient. *Imports précédents*, par où passe l'annulation,
+  ne montre que les vingt derniers imports, sans pagination : un rapprochement ancien n'y est plus atteignable.
+- **Limites de Kesh** : *Rattacher à une écriture* n'existe que sur les lignes à examiner, ni sur les écarts, ni sur les propositions. Un paiement
+  PayPal d'un type non reconnu comme vente (`General Payment`) n'est pas rapproché de sa vente, et rien ne le signale ; si une règle le reconnaît,
+  la proposition compterait le produit deux fois. Le manuel dit le geste juste, Kesh n'avertit pas.
+- Le motif Wise d'un versement Stripe reçu après cinq jours conseille une écriture à la main, alors que l'écriture existe.
+
+## Règles de TVA à relire après l'entrée des Epics 86 et 87
+
+La section « Le code TVA à l'acceptation » (R238 à R263) décrit le code de cette branche, sans règle neuve. Surtout : les codes offerts et leur
+origine (`t-origine`, `t-offerts`), la date de la TVA quand l'année se décompte selon les contre-prestations reçues, l'achat et sa présélection
+*Aucune*, les refus, « Ce que Kesh ne code pas » et le recodage.
 
 ## Recoupements
 
@@ -82,16 +100,17 @@ propos de la revue et des filtres de règle, sont posées sur les sections « li
 
 | Mesure | Avant | Après |
 |---|---|---|
-| Phrases | 326 | 638 |
-| Mots par phrase, moyenne | 26,7 | 8,6 |
-| Plus longue phrase | 102 mots | 24 mots |
+| Phrases | 326 | 712 |
+| Mots par phrase, moyenne | 26,7 | 8,7 |
+| Plus longue phrase | 102 mots | 25 mots |
 | Phrases au-dessus du seuil | 144 | 0 |
 | Paragraphes de plus de cinq phrases | 5 | 0 |
 | Erreurs de structure | 37 | 0 |
 
-- `langage-clair.py` : 16 sous-sections, 245 marqueurs distincts ; `glossaire` trouve « encaissement » deux fois, dans les deux libellés
+- `langage-clair.py` : 16 sous-sections, 263 marqueurs distincts ; `glossaire` trouve « encaissement » deux fois, dans les deux libellés
   d'écran admis par AC3.
-- Manuel construit hors du dépôt (`make user`) : aucune référence indéfinie ; les dix-huit pages du chapitre (220 à 237) regardées.
+- L'ancien texte est repris phrase par phrase dans l'inventaire : 364 lignes (titres de paragraphe et points de liste compris), chacune avec son sort.
+- Manuel construit hors du dépôt (`make user`) : aucune référence indéfinie ; les pages du chapitre regardées, de nouveau après la passe 1.
 - Tests qui lisent le manuel : **en attente d'une place mem-guard**. Le lot est commun avec la 77-5, dont cette branche contient la tête : il lit
   l'arbre du worktree, donc les deux chapitres. Journal : `kesh-gate-logs/e77/77-5/lot-p1.log`.
 - Mesures : `kesh-gate-logs/e77/77-10b/`.
@@ -103,3 +122,8 @@ propos de la revue et des filtres de règle, sont posées sur les sections « li
 - 2026-12-09 : validation P1 (Opus) 0/1/1/4, remédiée en un lot, prémisses relues. H1 : l'Epic 82 réécrit `provider_accept.rs`, `routes/stripe.rs` et la page de revue : ligne Recoupements, T0 lit les Epics 82 et 94 à 98, **fiche mise en attente de l'Epic 82** (drafted). M1 : #1665 en refs seulement ; l'aide de l'écran porte le même exemple faux (noté, signalé à Guy). L1 : six motifs PayPal (R224), huit Stripe (R313), onze Wise (R409, sans nombre dans le chapitre). L2 : AC4, AC9 et mutation M2 par `grep` précis. L3 : P2 et P3 retirés de la table (propriété 77-10a). L4 : refus « début après la fin » (R230) et `DateOrderConflict` (R231) ajoutés ; R225 garde la valeur du filtre PayPal des deux côtés du renvoi ; 14 lignes relevées reportées. **Pas de passe suivante** tant que l'Epic 82 n'est pas entré.
 - 2026-12-27 : fiche et relevé refaits sur la base actuelle ; développement ouvert (Opus 5.6).
 - 2026-12-27 : chapitre écrit (Opus 5.6), statut `review`. Revue à lancer.
+- 2026-12-27 : revue de code P1 (Sonnet, complète) 0/1/11/8 sur `563aeb4ab`, remédiée en un lot, prémisses relues au code. H1 : bloc « Une vente
+  déjà passée » (rattacher, compléter le libellé, écarter la règle, facture de Kesh), liste fermée des six types PayPal rapprochés. M1 à M11 et L1 à L8
+  repris ; L3 en partie : `reconciliation-bancaire.tex` est hors de nos bornes. L'ancien texte est refait phrase par phrase ; quatre pertes de plus
+  rétablies (cours de la devise débitée, fichier en cause d'un envoi Wise, paiement par carte proposé sans une ligne, Assistant TVA). Règles non vues
+  par la passe relues au code ; une correction : le recodage pose le code sans ajouter la ligne de TVA.
