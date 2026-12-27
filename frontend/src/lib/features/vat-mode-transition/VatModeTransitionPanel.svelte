@@ -154,8 +154,8 @@
 
 	function piecesPhrase(n: number): string {
 		return n === 1
-			? i18nMsg('vat-mode-transition-confirm-pieces-one', '1 pièce corrigée, une écriture.')
-			: i18nMsg('vat-mode-transition-confirm-pieces-other', '{ $count } pièces corrigées, une écriture par pièce.', {
+			? i18nMsg('vat-mode-transition-confirm-pieces-one', '1 pièce corrigée par une écriture au 1er janvier.')
+			: i18nMsg('vat-mode-transition-confirm-pieces-other', '{ $count } pièces corrigées, chacune par une écriture au 1er janvier.', {
 					count: n,
 				});
 	}

@@ -153,8 +153,8 @@ pub struct EcritureDeTransition {
 enum Preuve {
     /// `entryNumber`, `entryDate`.
     Ecrite(i64, NaiveDate),
-    /// Une transition confirmée sous la 0.30.0, qui n'écrivait ni l'un ni l'autre :
-    /// toutes ses écritures sont datées du 1er janvier de l'année. Une autre écriture
+    /// Une transition confirmée par une version de développement d'avant la 0.32.0,
+    /// qui n'écrivait ni l'un ni l'autre : toutes ses écritures sont datées du 1er janvier de l'année. Une autre écriture
     /// peut l'être aussi (une contre-passation au début de l'exercice suivant) : la
     /// forme d'une correction est exigée en plus ([`EcritureTrouvee::correction`]).
     PremierJanvier(NaiveDate),

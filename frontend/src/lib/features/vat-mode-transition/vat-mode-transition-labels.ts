@@ -142,18 +142,18 @@ export function ignoredReasonLabel(ignoree: VatTransitionIgnored): string {
 		case 'settled_outside_method':
 			return i18nMsg(
 				'vat-mode-transition-ignored-settled-outside-method',
-				'réglée, soldée ou annulée depuis, à une date sans TVA par écriture (taux net, taux forfaitaire ou hors inscription) : cette transition ne la corrige pas, et aucune TVA n’est à corriger pour elle',
+				'réglée, soldée ou annulée depuis, pendant une période au taux de la dette fiscale nette, au taux forfaitaire ou sans inscription à la TVA : cette transition ne la corrige pas, et aucune TVA n’est à corriger pour elle',
 			);
 		case 'written_off_outside_method':
 			return i18nMsg(
 				'vat-mode-transition-ignored-written-off-outside-method',
-				'soldée sans encaissement (escompte, perte) ou annulée par un avoir depuis, à une date sans TVA par écriture (taux net, taux forfaitaire ou hors inscription) : la TVA déclarée à sa facturation l’est en trop — { $amounts }. Faites vérifier ce point : elle est à corriger par une écriture à la première période de l’année de cette transition',
+				'soldée sans encaissement (escompte, perte) ou annulée par un avoir depuis, pendant une période au taux de la dette fiscale nette, au taux forfaitaire ou sans inscription à la TVA : la TVA déclarée à sa facturation l’est en trop — { $amounts }. Faites vérifier ce point : elle est à corriger par une écriture à la première période de l’année de cette transition',
 				{ amounts: montantsAVerifier(ignoree) },
 			);
 		case 'settled_outside_method_undeclared':
 			return i18nMsg(
 				'vat-mode-transition-ignored-settled-outside-method-undeclared',
-				'encaissée ou payée depuis, à une date sans TVA par écriture (taux net, taux forfaitaire ou hors inscription) : une part de sa TVA n’est dans aucun décompte — { $amounts }. Faites vérifier ce point : la TVA due est à déclarer, l’impôt préalable à déduire, par une écriture à la première période de l’année de cette transition',
+				'encaissée ou payée depuis, pendant une période au taux de la dette fiscale nette, au taux forfaitaire ou sans inscription à la TVA : une part de sa TVA n’est dans aucun décompte — { $amounts }. Faites vérifier ce point : la TVA due est à déclarer, l’impôt préalable à déduire, par une écriture à la première période de l’année de cette transition',
 				{ amounts: montantsAVerifier(ignoree) },
 			);
 		default:

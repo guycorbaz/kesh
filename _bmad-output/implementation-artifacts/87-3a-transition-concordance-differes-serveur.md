@@ -1517,7 +1517,8 @@ Modifiés : `kesh-core` (`accounting/mod.rs`, `vat_concordance.rs`, `vat_form.rs
 - 2026-12-27 — **Correctif des transitions tardives** (AC-12 amendé) et remédiation de ses deux revues P1. *Intégrité*
   (0/0/4/7) : M-1, une pièce réglée depuis à une date sans TVA par écriture est écartée avec son motif, les autres
   passent (`Proposition::ecarter`) ; M-2, l'audit porte le numéro et la date de chaque écriture, et une entrée qui ne
-  concorde pas ne compte plus (`transitions_lues`) ; le format sans ces deux champs, publié en 0.30.0, n'est admis qu'au
+  concorde pas ne compte plus (`transitions_lues`) ; le format sans ces deux champs, écrit par les versions de
+  développement d'avant la 0.32.0, n'est admis qu'au
   1er janvier de l'année ; M-3 (titre du manuel d'administration), à contrôler à la fusion ; M-4, l'ordre des années
   ne retient que des transitions à pièce commune (aucun contre-exemple chiffré trouvé). *Calcul* (0/0/3/5) : M-1, la
   régularisation se retire du chiffre même de son geste (`marquer_les_regularisations`), aucune autre ligne ne change ;
@@ -1537,3 +1538,7 @@ Modifiés : `kesh-core` (`accounting/mod.rs`, `vat_concordance.rs`, `vat_form.rs
   à corriger (perte du reçu au convenu, pièce sans impôt), le motif n'en annonce aucun. L'avis de reconfirmation ne sort
   plus tant qu'un autre geste écarte encore la facture. `suivre_les_gestes` a ses tests unitaires. Un geste passé sous une
   transition contre-passée depuis, avant un geste hors méthode, et l'effet admis aux chiffres 200 et 235 : au manuel.
+- 2026-12-27 — **Relecture externe du correctif** : 0/0/0/13. Traités ici : l'origine de l'ancien format d'audit (LOW 1),
+  le verrou de période au manuel (2), un attendu chiffré à la main d'un règlement de la première période saisi après la
+  confirmation (3), les notes de version (4), la fenêtre de confirmation (10), « date sans TVA par écriture » et le
+  paragraphe de la transition en retard (11). Les autres sont traités ailleurs ou à l'intégration.

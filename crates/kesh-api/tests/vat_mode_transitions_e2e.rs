@@ -8560,6 +8560,38 @@ async fn reglement_de_la_premiere_periode_annule_apres_la_confirmation(pool: MyS
     );
 }
 
+/// Un règlement daté du T1, saisi **après** une confirmation tardive, montants qui
+/// s'arrondissent. Facture de 1 081.00 dont 81.00 de TVA, réglée de 500.00 en mai avant
+/// la confirmation. À la main :
+/// - mai : 81 × 500 / 1 081 = 37.465…, soit 37.47 ; restent 43.53 sur 581.00 ;
+/// - février, saisi ensuite : 43.53 × 333.33 / 581 = 24.973…, soit 24.97 ; restent 18.56 ;
+/// - août, le solde de 247.67 : 18.56.
+///
+/// Du convenu au reçu, le T1 porte −81.00 + 24.97 = −56.03. Du reçu au convenu, la
+/// correction de 81.00 est au T1 et aucun règlement ne déclare rien.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn reglement_de_la_premiere_periode_saisi_apres_la_confirmation(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    for (naissance, annee) in [("2026-11-10", 2027), ("2027-11-10", 2028)] {
+        let id = facture_1081(&m, naissance).await;
+        regle(&m, id, "500", &format!("{annee}-05-10")).await;
+        transitionner(&m, annee).await;
+        regle(&m, id, "333.33", &format!("{annee}-02-10")).await;
+        regle(&m, id, "247.67", &format!("{annee}-08-10")).await;
+        assert_eq!(solde(&m, m.dif).await, Z, "{annee}");
+    }
+    assert_eq!(
+        par_periode(&m).await,
+        attendu(&[
+            ((2026, 4), dec!(81)),
+            ((2027, 1), dec!(-56.03)),
+            ((2027, 2), dec!(37.47)),
+            ((2027, 3), dec!(18.56)),
+            ((2028, 1), dec!(81)),
+        ])
+    );
+}
+
 /// Le même avis pour un paiement fournisseur.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn paiement_de_la_premiere_periode_annule_apres_la_confirmation(pool: MySqlPool) {
@@ -8612,7 +8644,7 @@ async fn reglement_groupe_date_d_avant_un_partiel(pool: MySqlPool) {
 /// La sauvegarde restaurée ne remplace pas le journal d'audit : une transition d'avant
 /// peut y nommer des identifiants repris depuis par d'autres écritures. Simulé par une
 /// trace qui nomme l'écriture de vente : sous un autre numéro, ou au format sans
-/// numéro ni date de la 0.30.0, elle ne compte pas.
+/// numéro ni date, elle ne compte pas.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn trace_d_une_transition_qui_ne_concorde_pas(pool: MySqlPool) {
     let m = monter(&pool).await;
@@ -8650,9 +8682,10 @@ async fn trace_d_une_transition_qui_ne_concorde_pas(pool: MySqlPool) {
     );
 }
 
-/// Une transition confirmée sous la 0.30.0 (audit sans numéro ni date) reste active.
+/// Une transition confirmée par une version de développement d'avant la 0.32.0 (audit
+/// sans numéro ni date) reste active.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
-async fn transition_au_format_d_audit_de_la_0_30_0(pool: MySqlPool) {
+async fn transition_au_format_d_audit_sans_numero_ni_date(pool: MySqlPool) {
     let m = monter(&pool).await;
     facture_1081(&m, "2026-11-10").await;
     let v = transitionner(&m, 2027).await;
@@ -8783,7 +8816,8 @@ async fn recu_vers_convenu_partiels_de_part_et_d_autre(pool: MySqlPool) {
     assert_eq!(solde(&m, m.dif).await, Z);
 }
 
-/// Une trace au format de la 0.30.0 (sans numéro ni date) qui nomme `ecriture`.
+/// Une trace au format sans numéro ni date (versions de développement d'avant la
+/// 0.32.0) qui nomme `ecriture`.
 async fn trace_ancienne(m: &M, pool: &MySqlPool, ecriture: i64, piece: i64) {
     let entree = json!({ "journalEntryId": ecriture, "pieceKind": "invoice", "pieceId": piece });
     sqlx::query(
@@ -8801,7 +8835,7 @@ async fn trace_ancienne(m: &M, pool: &MySqlPool, ecriture: i64, piece: i64) {
     .unwrap();
 }
 
-/// Au format de la 0.30.0, une écriture datée du 1er janvier ne suffit pas : ni une
+/// Au format sans numéro ni date, une écriture du 1er janvier ne suffit pas : ni une
 /// contre-passation, ni une écriture sans ligne au différé ne passe pour une correction.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn ecriture_du_1er_janvier_qui_n_est_pas_une_correction(pool: MySqlPool) {

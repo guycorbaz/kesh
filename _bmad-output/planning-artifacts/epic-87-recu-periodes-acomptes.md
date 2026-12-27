@@ -220,7 +220,11 @@ annuelle dont des acomptes sont payés devient le reste à payer, et son échéa
 comme la notice `VAT_AMOUNT_DUE_DIFFERS` (un rectificatif garde le total de sa période) ; `409
 VAT_TRANSITION_POSTED_FOR_PIECE` sur la dévalidation, l'annulation et le repassage en brouillon d'une pièce
 transitionnée, et sur l'avoir daté d'avant la transition ou que Kesh écrirait sans code TVA ; `409 VAT_TRANSITION_ENTRY` sur la modification d'une écriture de
-transition ; l'avertissement `TRANSITION_ENTRIES_NOT_PROPOSED` n'est plus émis pour un changement de mode entre deux
+transition ; le même `409 VAT_TRANSITION_POSTED_FOR_PIECE` (avec `pieceLabel` et `notBefore`) sur un règlement, un solde
+(escompte, perte), un paiement ou un rapprochement daté d'avant la dernière transition de sa facture, `failed[]` au
+rapprochement ; `409 VAT_TRANSITION_ENTRY_SETTLED` à la contre-passation d'une écriture de transition dont la facture a
+été réglée, soldée, annulée ou reprise depuis, levé par `{ "acknowledgeSettledTransition": true }` ; l'avertissement
+`TRANSITION_ENTRIES_NOT_PROPOSED` n'est plus émis pour un changement de mode entre deux
 années en méthode effective ; la confirmation d'une transition incrémente la `version` des pièces corrigées ; au
 rapprochement bancaire, un acompte de TVA est une cible payable de plus (`vatLiability.target.kind` : valeur neuve
 `vat_instalment`), et **`vatLiability.vatReturn` vaut alors `null`** (`vatInstalment` porte l'acompte) : un client qui le
@@ -237,6 +241,9 @@ transférée à la date du paiement (codes ci-dessus).
 - **Changement de mode de décompte** : Kesh propose les corrections de l'art. 106 OTVA sur les créances et les dettes
   ouvertes au 31 décembre, pièce par pièce, et les écrit une fois, au 1er janvier, quand vous les confirmez ; la
   concordance de la TVA rapproche le solde des comptes différés des pièces ouvertes et signale une transition à passer.
+- **Transition confirmée en retard** : elle corrige les pièces encore dues à la fin de la première période, et ajoute une
+  **régularisation** à la date de chaque règlement, solde ou avoir postérieur ; chaque période porte ce qu'elle aurait
+  porté si la transition avait été confirmée le 1er janvier. Annuler un tel règlement contre-passe sa régularisation.
 - **Échéancier de la TVA** (*Mensuel → Échéancier TVA*) : les échéances de remise et de paiement de chaque période, les
   corrections de l'exercice et les acomptes du décompte annuel, avec leur statut ; Kesh dit depuis quand l'intérêt
   moratoire court, sans le calculer, et avertit quand le chiffre d'affaires approché franchit le seuil de libération.
@@ -245,7 +252,11 @@ transférée à la date du paiement (codes ci-dessus).
   montre le reste à payer, et Kesh avertit quand les acomptes paraissent trop bas (moins de 50 % de l'impôt, 35 % en
   TDFN).
 - **API** : routes `GET /api/v1/vat-calendar`, `GET|POST /api/v1/vat-transitions/{year}`, `GET|POST
-  /api/v1/vat-instalments`, `PUT|DELETE /api/v1/vat-instalments/{id}` ; `deferredAccounts` de `GET /vat-settings` ;
+  /api/v1/vat-instalments`, `PUT|DELETE /api/v1/vat-instalments/{id}` ; sur une transition, `regularizations` par pièce et
+  `regularizationTotals`, et `409 VAT_TRANSITION_OUT_OF_ORDER` quand deux transitions qui ont une pièce commune se
+  confirment dans le désordre ; avertissements `VAT_TRANSITION_REGULARIZATION_REVERSED` (la régularisation du règlement
+  annulé est contre-passée avec lui) et `VAT_TRANSITION_TO_RECONFIRM` (la part rouverte n'est pas corrigée : contre-passer
+  la transition, puis la confirmer de nouveau) ; `deferredAccounts` de `GET /vat-settings` ;
   cible `kind: "vat_instalment"` du rapprochement ; `warnings` (avec `details.side`) à l'annulation d'un règlement client, au dé-rapprochement,
   à l'annulation du paiement d'une facture fournisseur et à la validation ; l'écart
   `remaining_after_transition` de la concordance.
