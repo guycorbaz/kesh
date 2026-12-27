@@ -1246,6 +1246,7 @@ pub async fn find_posted_by_provider_for_lot(
         ledger,
         &currency,
         &amounts,
+        PageUse::All,
     )
     .await?;
     for t in linkable {
@@ -1352,6 +1353,7 @@ pub async fn count_already_booked_for_page(
         bank_ledger_account_id,
         ledger_currency,
         &amounts,
+        PageUse::All,
     )
     .await?;
 
@@ -1442,6 +1444,18 @@ struct PageEntryRow {
     provider_linked: bool,
 }
 
+/// Ce que l'appelant de [`page_entry_rows`] lit des écritures.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum PageUse {
+    /// Toutes les conditions, toutes les écritures (les décomptes du « déjà
+    /// comptabilisé », [`count_already_booked_for_page`]).
+    All,
+    /// L'écriture déjà passée ([`posted_elsewhere_for_page`]) : `posted` et
+    /// `own_linked` seuls (les autres conditions valent faux), et les seules
+    /// écritures `posted`, ou libres (`own_linked` faux).
+    Posted,
+}
+
 /// Une ligne brute de [`page_entry_rows`] : les conditions y sont des entiers.
 #[derive(sqlx::FromRow)]
 struct PageEntrySqlRow {
@@ -1471,6 +1485,11 @@ impl PageEntryRow {
 /// ([`posted_elsewhere_side`]) et le lien au compte de la page — la lecture par page, **un seul texte**, de
 /// [`count_already_booked_for_page`] et de [`posted_elsewhere_for_page`].
 /// `amounts` non vide. Lecture ordinaire, sans verrou.
+///
+/// `usage` ([`PageUse`]) : l'écriture déjà passée ([`PageUse::Posted`]) ne lit
+/// que ses deux colonnes, et écarte **en SQL** les écritures qu'elle n'emploie
+/// pas — l'acceptation d'un lot fait cette lecture une fois par proposition
+/// (#2302). ⚠️ En `HAVING` : voir [`posted_elsewhere_side`].
 async fn page_entry_rows<'e, E>(
     executor: E,
     company_id: i64,
@@ -1478,38 +1497,53 @@ async fn page_entry_rows<'e, E>(
     bank_ledger_account_id: i64,
     ledger_currency: &str,
     amounts: &[Decimal],
+    usage: PageUse,
 ) -> Result<Vec<PageEntryRow>, DbError>
 where
     E: sqlx::Executor<'e, Database = MySql>,
 {
     let placeholders = vec!["?"; amounts.len()].join(", ");
+    let (candidate, linked, provider_linked, having) = match usage {
+        PageUse::All => (linkable_side(), HAS_LINK, PROVIDER_LINK, ""),
+        PageUse::Posted => (
+            "0".to_string(),
+            "0",
+            "0",
+            "HAVING posted <> 0 OR own_linked = 0",
+        ),
+    };
     let sql = format!(
         "SELECT e.id, e.entry_date, e.description, m.movement, \
-                CAST(({}) AS SIGNED) AS candidate, \
-                CAST({HAS_LINK} AS SIGNED) AS linked, \
+                CAST(({candidate}) AS SIGNED) AS candidate, \
+                CAST({linked} AS SIGNED) AS linked, \
                 CAST({} AS SIGNED) AS posted, \
                 CAST(EXISTS (SELECT 1 FROM bank_transactions bt \
                               WHERE bt.matched_entry_id = e.id \
                                 AND bt.bank_account_id = ?) AS SIGNED) AS own_linked, \
-                CAST({PROVIDER_LINK} AS SIGNED) AS provider_linked \
+                CAST({provider_linked} AS SIGNED) AS provider_linked \
          {} \
          WHERE e.company_id = ? \
            AND m.movement IN ({placeholders}) \
            AND {ENTRY_NOT_REVERSED_NOR_SETTLEMENT} \
+         {having} \
          ORDER BY e.id",
-        linkable_side(),
         posted_elsewhere_side(),
         entry_movements(MovementKind::of(ledger_currency)),
     );
-    // Ordre des `?` dans le texte : condition 4 (compte bancaire, devise,
+    // Ordre des `?` dans le texte : condition 4, si elle est lue (compte
+    // bancaire, devise,
     // devise — la devise des transactions de la page, celle du compte du grand
     // livre après la condition 1), le lien à l'autre côté (les trois mêmes),
     // le lien au compte de la page (compte bancaire), `entry_movements` (grand
     // livre), société, montants, condition 6 (compte bancaire).
-    let mut q = sqlx::query_as::<_, PageEntrySqlRow>(&sql)
-        .bind(bank_account_id)
-        .bind(ledger_currency)
-        .bind(ledger_currency)
+    let mut q = sqlx::query_as::<_, PageEntrySqlRow>(&sql);
+    if usage == PageUse::All {
+        q = q
+            .bind(bank_account_id)
+            .bind(ledger_currency)
+            .bind(ledger_currency);
+    }
+    q = q
         .bind(bank_account_id)
         .bind(ledger_currency)
         .bind(ledger_currency)
@@ -1619,6 +1653,7 @@ where
         bank_ledger_account_id,
         ledger_currency,
         &amounts,
+        PageUse::Posted,
     )
     .await?;
     for t in linkable {

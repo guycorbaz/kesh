@@ -30,7 +30,8 @@
 //!    transaction d'un autre compte bancaire), filtrée à
 //!    [`wise::LINK_MAX_DAYS`] jours au plus **en Rust** (la lecture trie sans
 //!    filtrer) : une → `link_entry` ; plusieurs → `ambiguous_link` ; aucune →
-//!    `stripe_payout_unmatched` (versement, jamais de règle) ou les règles
+//!    `already_posted` si une écriture hors de la fenêtre la porte déjà,
+//!    sinon `stripe_payout_unmatched` (versement, jamais de règle) ou les règles
 //!    (virement : `rule`, sinon `no_rule`). Une écriture qui nomme un autre
 //!    virement n'est pas candidate (`names_another`) — sauf si le nom cité est
 //!    celui de **l'autre côté**, rapproché d'elle depuis un autre compte, et
@@ -418,15 +419,16 @@ async fn build_wise_review(
                 entries: candidates.iter().map(entry_summary).collect(),
                 ..ReviewFinding::on(wise::REVIEW_AMBIGUOUS_LINK, t)
             }),
-            [] if *tag == KIND_STRIPE_PAYOUT => {
-                review.push_to_review(ReviewFinding::on(wise::REVIEW_STRIPE_PAYOUT_UNMATCHED, t))
-            }
             // Aucune écriture à rattacher dans la fenêtre, mais une écriture
             // déjà passée qui nomme le virement (ou, par prudence, ne nomme
             // aucun virement) : « à examiner » sous `already_posted`, jamais
-            // une règle qui l'écrirait une seconde fois.
+            // une règle qui l'écrirait une seconde fois, ni « sans l'écriture de
+            // son versement », qui conseille de la passer à la main (#2302).
             [] if posted.is_some() => {
                 review.push_to_review(ReviewFinding::already_posted(t, posted.unwrap_or_default()))
+            }
+            [] if *tag == KIND_STRIPE_PAYOUT => {
+                review.push_to_review(ReviewFinding::on(wise::REVIEW_STRIPE_PAYOUT_UNMATCHED, t))
             }
             [] => match matching_rule(&rules, t, &rule_accounts, ledger) {
                 Some(rule) => review.push_proposal(common(

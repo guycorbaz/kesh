@@ -124,7 +124,7 @@ La garde s'applique où elle s'applique déjà (`writes`, PR:862) ; aucune liste
 | Versement Stripe | couvert par le moteur commun (`crates/kesh-api/src/routes/stripe.rs:414` et `decide_payout`), sans code propre |
 | Frais Stripe | vus si le libellé porte leur clé, l'objet lié (`ch_…`, `py_…`). Avec le seul `txn_…` ou `po_…` du rapport : **non vus** (*Angles morts*) |
 | Virement Wise | W:426 : sans candidate, l'écriture trouvée passe avant la règle. Le rattachement proposé vers un autre côté reste, sauf si une écriture libre nomme le virement (W:402) |
-| Versement Stripe reçu sur Wise | inchangé : `stripe_payout_unmatched`, jamais de règle |
+| Versement Stripe reçu sur Wise | jamais de règle. Sans écriture : `stripe_payout_unmatched`, inchangé. Écriture au-delà de cinq jours : `already_posted` au lieu de ce motif, qui conseillait de la passer à la main (*trouvé en développement*, AC-24) |
 | Paiement Wise par carte groupé | une ligne nommée retire le groupe (W:240), comme aujourd'hui |
 
 **Aucun geste sans issue.**
@@ -191,6 +191,8 @@ Ni code d'erreur, ni champ, ni clé nouvelle. `sitesTotal` ne bouge pas. Les deu
 **Purs** (`provider_review.rs`)
 
 - **AC-13** — l'ordre de D2 : écriture libre qui nomme avant repli prudent, après une écriture de l'autre côté qui nomme ; une écriture libre sans nom ne rend rien ; transaction sans clé, rien. `name_key` de chaque prestataire : PayPal ôte `:FEE`, les autres rendent `match_key`.
+
+- **AC-24 (rouge)** — *trouvé en développement (« main »)* : un versement Stripe reçu sur Wise dix jours après l'écriture de son versement, rapprochée du côté Stripe. La revue disait `stripe_payout_unmatched` (la branche passait avant `already_posted`, W:421) : elle dit `already_posted`, avec l'écriture. Témoin : sans écriture, l'ancien motif reste. L'acceptation de `link_entry` et le rattachement à la main passent après cinq jours.
 
 **Coût et isolement**
 
@@ -279,6 +281,8 @@ Fichier : `docs/manual/fr/chapitres/utilisateur/comptes-prestataires.tex`. Base 
 - **Facture client** (phrase après R065) : « Si la ligne reste une proposition de genre \emph{Règle}, contrôlez l'identifiant, le montant et le sens de l'écriture. N'acceptez pas la règle. »
 
 **Tableaux** : R127 (*Conversion sans sa paire*), ajouter « si la conversion est déjà passée, voyez la \S\ref{sec:prestataire-une-fois} » ; R129 (*Aucune règle*) et R130 inchangées. R111, réécrite : « Pour un paiement reçu d'un autre type, comme \texttt{General Payment}, Kesh ne propose pas de rattachement. Si l'écriture porte l'identifiant, la ligne passe \emph{Déjà comptabilisée}. Sinon, une règle peut la proposer. »
+
+**Versement Stripe reçu sur Wise** (AC-24, *trouvé en développement*), au tableau des motifs de Wise, ligne *Versement Stripe sans l'écriture de son versement* : « Si l'écriture du versement date de plus de cinq jours, la ligne passe \emph{Déjà comptabilisée}~: rattachez-la à cette écriture, n'en passez pas une autre. »
 
 `docs/api-external.md` : l. 1642 (PayPal), 2006 (Wise), 2024 (Stripe) et 4089 (table des codes) décrivent la condition « rapprochée d'une transaction d'un autre compte bancaire » ; y ajouter la seconde forme. La l. 1642 dit que les frais « ne sont jamais nommés » : à corriger.
 

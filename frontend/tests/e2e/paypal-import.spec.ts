@@ -475,7 +475,8 @@ test('9 — vente passée à la main, pas encore rattachée : la règle ne l’�
 		});
 		const columns = readFileSync(FIXTURE, 'utf-8').split(/\r?\n/)[0];
 		const values: Record<string, string> = {
-			Date: '10/03/2020',
+			// Jour > 12 : l'ordre jour-mois du relevé se lit sans doute.
+			Date: '23/03/2020',
 			Time: '09:00:00',
 			TimeZone: 'CET',
 			Name: 'Donatrice Fictive',
@@ -499,6 +500,8 @@ test('9 — vente passée à la main, pas encore rattachée : la règle ne l’�
 		const statement = join(mkdtempSync(join(tmpdir(), 'kesh-paypal-')), 'paypal-don.csv');
 		writeFileSync(statement, `${columns}\n${row}\n`);
 		await page.goto('/reconciliation/paypal');
+		await expect(page.getByTestId('paypal-account')).toHaveValue(PAYPAL);
+		await expect(page.getByTestId('paypal-proposals')).toBeVisible();
 		await page.getByTestId('paypal-file-input').setInputFiles(statement);
 		await expect(page.getByTestId('paypal-import-report-CHF')).toContainText('insérée');
 		// Sans l'écriture de vente, la règle propose d'écrire la transaction.
@@ -509,7 +512,7 @@ test('9 — vente passée à la main, pas encore rattachée : la règle ne l’�
 		// La vente, passée au journal pendant que la page est ouverte.
 		saleId = (
 			await api<{ id: number }>(ctx, 'post', '/api/v1/journal-entries', {
-				entryDate: '2020-03-10',
+				entryDate: '2020-03-23',
 				journal: 'Ventes',
 				description: `Don de la donatrice, TXN ${TXN}`,
 				lines: [

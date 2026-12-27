@@ -4167,6 +4167,46 @@ async fn s2302_l_ecriture_libre_qui_nomme_avant_l_autre_cote(pool: MySqlPool) {
     assert_eq!(ctx.etat(v).await, ("reconciled".into(), Some(nommee)));
 }
 
+/// AC-24 — un versement Stripe reçu sur Wise **plus de cinq jours** après
+/// l'écriture de son versement : hors de la fenêtre du rattachement proposé,
+/// mais déjà comptabilisé — jamais « sans l'écriture de son versement », qui
+/// conseille de la passer à la main. Témoin : sans aucune écriture, ce motif
+/// reste. Le rattachement s'accepte et se fait à la main après cinq jours.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s2302_versement_stripe_recu_apres_cinq_jours(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let t = ctx.tx("BALANCE-90000008", ctx.chf).await;
+    let m = motif(&ctx.revue().await, t).unwrap();
+    assert_eq!(m["code"], "stripe_payout_unmatched", "témoin : {m}");
+    let e = ctx
+        .ecriture(
+            "2020-03-05",
+            "Versement Stripe po_TEST2302",
+            ctx.chf,
+            ctx.stripe,
+            "1500.00",
+        )
+        .await;
+    ctx.autre_cote(ctx.ba_stripe, "2020-03-05", "-1500.00", e)
+        .await;
+    let m = motif(&ctx.revue().await, t).unwrap();
+    assert_eq!(m["code"], "already_posted", "{m}");
+    assert_eq!(m["details"], json!({ "journalEntryId": e }));
+    let (s, b) = ctx
+        .accepter(vec![json!({
+            "type": "link_entry",
+            "bankTransactionId": t,
+            "journalEntryId": e,
+        })])
+        .await;
+    assert_eq!((s, b["failed"].clone()), (200, json!([])), "{b}");
+    ctx.annuler(t).await;
+    assert_eq!(ctx.etat(t).await, ("pending".into(), None));
+    let (s, b) = ctx.rattacher(t, e).await;
+    assert_eq!(s, 200, "{b}");
+    assert_eq!(ctx.etat(t).await, ("reconciled".into(), Some(e)));
+}
+
 /// AC-21 — un paiement par carte converti passé à la main en **une** écriture,
 /// une de ses lignes (`premiere`) rattachée : l'autre reste déjà comptabilisée,
 /// sa règle refusée. Annuler ce rattachement contre-passe l'écriture ; le
