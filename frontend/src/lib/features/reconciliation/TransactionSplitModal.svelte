@@ -38,7 +38,7 @@
 	import type { ReconciliationProposal, SplitProposalLine } from './reconciliation.types';
 	import { splitTransaction } from './reconciliation.api';
 	import {
-		claimRoleOfId,
+		claimNoticeRole,
 		counterpartyAccounts,
 		keepOfferedCounterparty,
 	} from './reconciliation-counterparties';
@@ -460,12 +460,13 @@
 								</td>
 							</tr>
 							<!-- Story 34-3 (AC-4) — l'avis débiteurs / créanciers, sous la ligne concernée. -->
-							{#if claimRoleOfId(filteredAccounts, line.counterpartyAccountId) !== null}
+							{#if claimNoticeRole(filteredAccounts, line.counterpartyAccountId, proposal.transaction.amount) !== null}
 								<tr data-testid={`split-row-notice-${i}`}>
 									<td colspan={projects.length > 0 ? 5 : 4} class="pb-1">
 										<CounterpartyClaimNotice
 											accounts={filteredAccounts}
 											accountId={line.counterpartyAccountId}
+											transactionAmount={proposal.transaction.amount}
 											line={i}
 										/>
 									</td>

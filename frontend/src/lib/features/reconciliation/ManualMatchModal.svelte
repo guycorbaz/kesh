@@ -195,7 +195,11 @@
 					onSelect={(id) => (counterpartyId = id)}
 					disabled={submitting}
 				/>
-				<CounterpartyClaimNotice accounts={filteredAccounts} accountId={counterpartyId} />
+				<CounterpartyClaimNotice
+					accounts={filteredAccounts}
+					accountId={counterpartyId}
+					transactionAmount={proposal.transaction.amount}
+				/>
 			</div>
 
 			<div class="mt-2">
