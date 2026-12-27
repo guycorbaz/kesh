@@ -1,6 +1,6 @@
 # Story 77-10b : Manuel utilisateur, comptes PayPal, Stripe et Wise en langage clair (#1507)
 
-Status: in-progress
+Status: review
 
 *Fiche refaite le 2026-12-27 (Opus 5.6), à l'ouverture du développement : l'Epic 82, qu'elle attendait, est publié, et deux sections sont entrées
 depuis dans le chapitre (montant identique, code TVA à l'acceptation). La version du 2026-12-09 se lit dans l'historique du dépôt.*
@@ -80,7 +80,21 @@ propos de la revue et des filtres de règle, sont posées sur les sections « li
 
 ## Dev Agent Record
 
-À remplir avec le texte.
+| Mesure | Avant | Après |
+|---|---|---|
+| Phrases | 326 | 638 |
+| Mots par phrase, moyenne | 26,7 | 8,6 |
+| Plus longue phrase | 102 mots | 24 mots |
+| Phrases au-dessus du seuil | 144 | 0 |
+| Paragraphes de plus de cinq phrases | 5 | 0 |
+| Erreurs de structure | 37 | 0 |
+
+- `langage-clair.py` : 16 sous-sections, 245 marqueurs distincts ; `glossaire` trouve « encaissement » deux fois, dans les deux libellés
+  d'écran admis par AC3.
+- Manuel construit hors du dépôt (`make user`) : aucune référence indéfinie ; les dix-huit pages du chapitre (220 à 237) regardées.
+- Tests qui lisent le manuel : **en attente d'une place mem-guard**. Le lot est commun avec la 77-5, dont cette branche contient la tête : il lit
+  l'arbre du worktree, donc les deux chapitres. Journal : `kesh-gate-logs/e77/77-5/lot-p1.log`.
+- Mesures : `kesh-gate-logs/e77/77-10b/`.
 
 ## Change Log
 
@@ -88,3 +102,4 @@ propos de la revue et des filtres de règle, sont posées sur les sections « li
 - 2026-12-09 : passe ciblée (Sonnet) sur 903139faa, 0/0/2/5, remédiée en un lot. M1 : P3 (`FEE-TRANSFER`) est déjà retiré par la 77-10a (T0) ; reste ici P1, P2, P4, P5 et le retrait de l'encadré « À revoir » (T3). L3 : une seule branche `story/77-10-import-bancaire` pour les deux fiches. L5 : le relevé des redites est dressé par la 77-10a (T6), la 77-10b réécrit.
 - 2026-12-09 : validation P1 (Opus) 0/1/1/4, remédiée en un lot, prémisses relues. H1 : l'Epic 82 réécrit `provider_accept.rs`, `routes/stripe.rs` et la page de revue : ligne Recoupements, T0 lit les Epics 82 et 94 à 98, **fiche mise en attente de l'Epic 82** (drafted). M1 : #1665 en refs seulement ; l'aide de l'écran porte le même exemple faux (noté, signalé à Guy). L1 : six motifs PayPal (R224), huit Stripe (R313), onze Wise (R409, sans nombre dans le chapitre). L2 : AC4, AC9 et mutation M2 par `grep` précis. L3 : P2 et P3 retirés de la table (propriété 77-10a). L4 : refus « début après la fin » (R230) et `DateOrderConflict` (R231) ajoutés ; R225 garde la valeur du filtre PayPal des deux côtés du renvoi ; 14 lignes relevées reportées. **Pas de passe suivante** tant que l'Epic 82 n'est pas entré.
 - 2026-12-27 : fiche et relevé refaits sur la base actuelle ; développement ouvert (Opus 5.6).
+- 2026-12-27 : chapitre écrit (Opus 5.6), statut `review`. Revue à lancer.

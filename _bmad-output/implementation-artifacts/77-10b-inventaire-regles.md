@@ -48,7 +48,7 @@ l'ancien texte : aucun code ne les prouve, sauf les colonnes et l'option des fra
 | R027 | Les comptes rendus de l'import et de l'acceptation s'effacent quand vous changez de compte ou d'exercice. | fe `provider/ProviderReviewPage.svelte:347-353` |
 | R028 | Le lien Écriture manuelle d'une ligne ouvre la liste des écritures. | fe `provider/ProviderReviewPage.svelte:818-822` |
 | R029 | La fenêtre de rattachement montre les écritures du compte du solde, dans la devise de la transaction (§). | fe fenêtre de rattachement ; fe `provider/ProviderReviewPage.svelte:810` |
-| R030 | Une vente et sa réception de part et d'autre du 1er janvier paraissent en écarts dans les deux exercices. | db `provider_review.rs:372-410` (écritures de l'exercice seules) |
+| R030 | Une vente et son paiement de part et d'autre du 1er janvier paraissent en écarts dans les deux exercices. | db `provider_review.rs:372-410` (écritures de l'exercice seules) |
 | R031 | Kesh écrit un montant en devise au cours mensuel retenu par la société (§). Il lui faut ce cours pour : | api `provider_accept.rs:1787` (`month_rate`), `:1857` ; ftl:2222-2232 |
 | R032 | Une conversion dont un côté est en CHF n'en a pas besoin : Kesh prend le montant réel en CHF. | api `provider_accept.rs:1787` (`month_rate`), `:1857` ; ftl:2222-2232 |
 | R033 | Une règle d'affectation reconnaît aussi les transactions de PayPal et de Wise (§). Trois filtres facultatifs restreignent sa … | ftl `reconciliation-rules-help-provider-type` ; `rec/provider_review.rs:876` (`matching_rule`) |
