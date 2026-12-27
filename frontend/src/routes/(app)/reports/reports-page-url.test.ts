@@ -33,6 +33,9 @@ const m = vi.hoisted(() => ({
 	getProjectExpenses: vi.fn(),
 	downloadReport: vi.fn(async () => {}),
 	downloadProjectReport: vi.fn(async () => {}),
+	downloadGeneralLedger: vi.fn(async () => {}),
+	downloadAgedReceivables: vi.fn(async () => {}),
+	notifyError: vi.fn(),
 	listProjects: vi.fn(async () => [] as unknown[]),
 	goto: vi.fn(),
 }));
@@ -54,6 +57,10 @@ vi.mock('$lib/features/fiscal-years/fiscal-years.api', async () => ({
 		{ id: 1, companyId: 7, name: 'Exercice 2025', startDate: '2025-01-01', endDate: '2025-12-31', status: 'Open', multiCurrency: false },
 	],
 }));
+vi.mock('$lib/shared/utils/notify', async (importOriginal) => ({
+	...(await importOriginal<typeof import('$lib/shared/utils/notify')>()),
+	notifyError: m.notifyError,
+}));
 vi.mock('$lib/features/reports/reports.api', async (importOriginal) => {
 	const vrai = await importOriginal<typeof import('$lib/features/reports/reports.api')>();
 	return {
@@ -66,9 +73,12 @@ vi.mock('$lib/features/reports/reports.api', async (importOriginal) => {
 		getProjectExpenses: m.getProjectExpenses,
 		downloadReport: m.downloadReport,
 		downloadProjectReport: m.downloadProjectReport,
+		downloadGeneralLedger: m.downloadGeneralLedger,
+		downloadAgedReceivables: m.downloadAgedReceivables,
 	};
 });
 
+import { authState } from '$lib/app/stores/auth.svelte';
 import Page from './+page.svelte';
 
 const FY25 = { id: 1, companyId: 7, name: 'Exercice 2025', startDate: '2025-01-01', endDate: '2025-12-31', status: 'Open', multiCurrency: false };
@@ -1726,5 +1736,89 @@ describe('Story 83-6 (AC-4) — l’ancienne adresse de l’onglet TVA mène au 
 		const r = await monter('/reports?tab=journals&fy=2&from=2026-01-01&to=2026-12-31');
 		expect(m.goto.mock.calls.some((c) => c[0] === '/vat')).toBe(false);
 		expect(onglet(r, 'Journaux').getAttribute('aria-selected')).toBe('true');
+	});
+});
+
+describe('Story 119-5 (#1717) — l’échec d’un export ne s’affiche pas au-dessus d’un autre rapport', () => {
+	const GENERIQUE = "Impossible d'exporter le rapport. Vérifiez votre connexion et réessayez.";
+
+	/** Une branche d'export : l'adresse ou les gestes qui affichent le rapport, son bouton, sa requête. */
+	const BRANCHES = [
+		{
+			nom: 'Bilan',
+			mock: m.downloadReport,
+			ouvrir: async () => monter('/reports'),
+			bouton: (r: R) => r.getByRole('button', { name: 'Export CSV' }),
+		},
+		{
+			nom: 'Grand livre',
+			mock: m.downloadGeneralLedger,
+			ouvrir: async () => monter('/reports?tab=general-ledger&accountId=5&from=2026-01-01&to=2026-12-31'),
+			bouton: (r: R) => r.getByTestId('ledger-export-csv'),
+		},
+		{
+			nom: 'Dépenses par compte analytique',
+			mock: m.downloadProjectReport,
+			ouvrir: async () => {
+				m.listProjects.mockResolvedValue([{ id: 5, code: 'P5', name: 'Projet', parentId: null }]);
+				m.getProjectExpenses.mockImplementation(async () => ({
+					reportType: 'project-expenses',
+					project: { id: 5, code: 'P5', name: 'Projet' },
+					mode: 'fiscal_year',
+					periodLabel: '2026',
+					sections: [],
+					grandTotal: '0',
+				}));
+				const r = await monter('/reports');
+				await fireEvent.click(onglet(r, 'Dépenses par compte analytique'));
+				await fireEvent.change(r.getByTestId('project-report-project'), { target: { value: '5' } });
+				await fireEvent.click(r.getByTestId('project-report-generate'));
+				await r.findByTestId('project-expenses-view');
+				return r;
+			},
+			bouton: (r: R) => r.getByTestId('project-report-export-csv'),
+		},
+		{
+			nom: 'Balance âgée',
+			mock: m.downloadAgedReceivables,
+			ouvrir: async () => monter('/reports?tab=aged-receivables'),
+			bouton: (r: R) => r.getByTestId('aged-report-export-csv'),
+		},
+	];
+
+	beforeEach(() => {
+		// L'export de la balance âgée est réservé au Comptable et à l'Administrateur.
+		authState.login({ userId: '1', username: 'alice', role: 'Comptable', expiresIn: 900 });
+		onTestFinished(() => authState.clearSession());
+	});
+
+	/** Lance l'export, suspendu ; rend de quoi le faire échouer. */
+	async function exporter(r: R, b: (typeof BRANCHES)[number]) {
+		let echouer!: () => void;
+		b.mock.mockImplementationOnce(() => new Promise((_res, rej) => (echouer = () => rej(new Error('réseau')))));
+		await fireEvent.click(b.bouton(r));
+		expect(b.mock).toHaveBeenCalledTimes(1);
+		return () => echouer();
+	}
+
+	it.each(BRANCHES)('$nom — autre onglet avant l’échec : pas de message, une notification qui nomme le rapport', async (b) => {
+		const r = await b.ouvrir();
+		const echouer = await exporter(r, b);
+		await fireEvent.click(onglet(r, 'Journaux'));
+		await pause();
+		echouer();
+		await pause();
+		// Mutation : `errorMsg` posé sans regarder l'onglet → le message paraît, rouge.
+		expect(r.queryByText(GENERIQUE)).toBeNull();
+		expect(m.notifyError.mock.calls).toEqual([[b.nom, GENERIQUE]]);
+	});
+
+	it.each(BRANCHES)('$nom — sans changer d’onglet : le message d’aujourd’hui, pas de notification', async (b) => {
+		const r = await b.ouvrir();
+		const echouer = await exporter(r, b);
+		echouer();
+		await pause();
+		expect(r.getByRole('alert').textContent).toBe(GENERIQUE);
+		expect(m.notifyError).not.toHaveBeenCalled();
 	});
 });

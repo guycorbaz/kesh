@@ -10,6 +10,7 @@
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { isApiError } from '$lib/shared/utils/api-client';
 	import { errorMessageOf } from '$lib/shared/utils/error-message';
+	import { notifyError } from '$lib/shared/utils/notify';
 	import { estDateStockable } from '$lib/shared/utils/date-filtre';
 	import { authState } from '$lib/app/stores/auth.svelte';
 	import ReportSelector from '$lib/features/reports/ReportSelector.svelte';
@@ -937,6 +938,27 @@
 	});
 
 	/**
+	 * Story 119-5 (#1717) — l'échec d'un export lancé depuis `tab` : sous les onglets si l'on y est encore ;
+	 * sinon par une notification qui nomme le rapport, pour ne pas paraître au-dessus d'un autre. Code
+	 * structuré : le message du serveur (`formatError`) ; sinon le message générique de l'export.
+	 */
+	function exportFailed(tab: TabId, e: unknown): void {
+		const message =
+			isApiError(e) && e.code
+				? formatError(e)
+				: i18nMsg(
+						'reports-export-error-generic',
+						"Impossible d'exporter le rapport. Vérifiez votre connexion et réessayez.",
+					);
+		if (activeTab === tab) {
+			errorMsg = message;
+			return;
+		}
+		const origin = tabs.find((t) => t.id === tab);
+		notifyError(origin ? tabLabel(origin) : tab, message);
+	}
+
+	/**
 	 * Handler factorisé : déclenche le download d'un rapport au format demandé.
 	 * Flag `exporting` toujours reset dans `finally` (AC #36(b)). Pass 1 ECH-H2
 	 * closure capture : `query` est snapshot au moment du clic, donc un change de
@@ -954,6 +976,7 @@
 	async function exportReport(format: 'pdf' | 'csv'): Promise<void> {
 		// Pass 1 code-review M12 : guard re-entrancy avant TOUT await.
 		if (exporting) return;
+		const tab = activeTab;
 		// Story 24-1 — branche grand livre (query from/to, pas d'exercice).
 		if (isLedgerTab) {
 			// Story 55-1a (AC-25) — la requête du rapport affiché, non les champs.
@@ -967,12 +990,7 @@
 				const filename = `kesh-${typeSlug}-${companySlug}-${q.from}_${q.to}.${format}`;
 				await downloadGeneralLedger(q, format, filename);
 			} catch (e) {
-				if (isApiError(e) && e.code) errorMsg = formatError(e);
-				else
-					errorMsg = i18nMsg(
-						'reports-export-error-generic',
-						"Impossible d'exporter le rapport. Vérifiez votre connexion et réessayez.",
-					);
+				exportFailed(tab, e);
 			} finally {
 				exporting = false;
 			}
@@ -1006,12 +1024,7 @@
 				const filename = `kesh-${typeSlug}-${companySlug}.${format}`;
 				await downloadProjectReport(activeTab as ProjectReportType, q, format, filename);
 			} catch (e) {
-				if (isApiError(e) && e.code) errorMsg = formatError(e);
-				else
-					errorMsg = i18nMsg(
-						'reports-export-error-generic',
-						"Impossible d'exporter le rapport. Vérifiez votre connexion et réessayez.",
-					);
+				exportFailed(tab, e);
 			} finally {
 				exporting = false;
 			}
@@ -1041,16 +1054,7 @@
 				: undefined;
 			await downloadReport(activeTab as ReportType, query, format, filename, grouping);
 		} catch (e) {
-			// Pass 1 code-review M13 (AA4-F2) : code structuré → message i18n
-			// du backend (formatError) ; sinon fallback générique AC #23.
-			if (isApiError(e) && e.code) {
-				errorMsg = formatError(e);
-			} else {
-				errorMsg = i18nMsg(
-					'reports-export-error-generic',
-					"Impossible d'exporter le rapport. Vérifiez votre connexion et réessayez.",
-				);
-			}
+			exportFailed(tab, e);
 		} finally {
 			exporting = false;
 		}
@@ -1071,17 +1075,13 @@
 	 */
 	async function exportAgedCsv(): Promise<void> {
 		if (exporting) return;
+		const tab = activeTab;
 		exporting = true;
 		errorMsg = null;
 		try {
 			await downloadAgedReceivables();
 		} catch (e) {
-			if (isApiError(e) && e.code) errorMsg = formatError(e);
-			else
-				errorMsg = i18nMsg(
-					'reports-export-error-generic',
-					"Impossible d'exporter le rapport. Vérifiez votre connexion et réessayez.",
-				);
+			exportFailed(tab, e);
 		} finally {
 			exporting = false;
 		}
@@ -1105,6 +1105,11 @@
 		{ id: 'aged-receivables', labelKey: 'reports-aged-balance', fallback: 'Balance âgée' },
 		{ id: 'general-ledger', labelKey: 'reports-ledger-tab', fallback: 'Grand livre' },
 	];
+
+	/** Le nom d'un onglet, tel qu'il s'affiche. */
+	function tabLabel(tab: (typeof tabs)[number]): string {
+		return i18nMsg(tab.labelKey, tab.fallback);
+	}
 
 	// =====================================================================================
 	// Story 55-1a (D1 à D5) — l'URL décrit, pour l'onglet affiché, le rapport demandé.
@@ -1732,7 +1737,7 @@
 				onclick={() => selectTab(tab.id)}
 				onkeydown={(e) => handleTabKeydown(e, idx)}
 			>
-				{i18nMsg(tab.labelKey, tab.fallback)}
+				{tabLabel(tab)}
 			</button>
 		{/each}
 	</div>
