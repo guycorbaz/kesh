@@ -1,6 +1,6 @@
 /**
  * Story 108-3 (#2112, D-orch-3) : au rôle Consultation, la page des profils bancaires ne montre ni
- * *Nouveau profil* ni *Supprimer* ; le lien *Éditer* (lecture du détail) reste. Admin et Comptable gardent tout.
+ * *Nouveau profil* ni *Supprimer* ; le lien vers le détail reste, nommé *Voir* (119-6, #2177). Admin et Comptable gardent tout.
  *
  * ⚠️ Chaque test nomme la MUTATION qu'il attrape. `authState` est modifiable par test (`vi.hoisted`).
  */
@@ -24,6 +24,9 @@ import Page from './+page.svelte';
 
 const nombre = (id: string) => document.querySelectorAll(`[data-testid="${id}"]`).length;
 
+const libelleDuLien = () =>
+	document.querySelector('[data-testid="bank-import-profile-edit-link"]')?.textContent?.trim();
+
 async function rendre(role: string) {
 	auth.currentUser = { role, username: 'u', userId: '1' };
 	render(Page);
@@ -39,13 +42,15 @@ describe('profils bancaires — rôles (108-3, #2112)', () => {
 			await rendre(role);
 			expect(nombre('bank-import-profile-new-link')).toBe(1);
 			expect(nombre('bank-import-profile-edit-link')).toBe(1);
+			expect(libelleDuLien()).toBe('Éditer');
 			expect(nombre('bank-import-profile-delete-button')).toBe(1);
 		});
 	}
 
-	it('Consultation : ligne et Éditer présents (sondes), ni Nouveau profil ni Supprimer (M13, M15, M19)', async () => {
+	it('Consultation : ligne et Voir présents (sondes), ni Nouveau profil ni Supprimer (M13, M15, M19)', async () => {
 		await rendre('Consultation');
 		expect(nombre('bank-import-profile-edit-link')).toBe(1);
+		expect(libelleDuLien()).toBe('Voir');
 		expect(nombre('bank-import-profile-new-link')).toBe(0);
 		expect(nombre('bank-import-profile-delete-button')).toBe(0);
 	});
