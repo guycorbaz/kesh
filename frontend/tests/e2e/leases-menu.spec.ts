@@ -1,7 +1,7 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { authedApiContext, clearAuthStorage, disposeContextSafe, seedTestState } from './helpers/test-state';
-import { createContactWithAddressViaApi, createUser, USER_PASSWORD } from './helpers/api-fixtures';
+import { createContactWithAddressViaApi, createUser, todayInZurich, USER_PASSWORD } from './helpers/api-fixtures';
 import { ouvrirLesBaux, reglerLoyersEtBaux } from './helpers/menu';
 
 /**
@@ -162,6 +162,41 @@ test('menu caché : la création et la fiche d’un bail s’ouvrent et s’enre
 			.poll(async () => ((await (await ctx.get(`/api/v1/leases/${bail}`)).json()) as { remark: string }).remark)
 			.toBe('Menu caché');
 		expect(new URL(page.url()).pathname).toBe(`/leases/${bail}`);
+	} finally {
+		await disposeContextSafe(ctx);
+	}
+});
+
+test("menu caché : la facture d'un bail reste dans Factures (80-5c)", async ({ page }) => {
+	const nom = `Locataire ${Date.now()}`;
+	const ctx = await partir(page, false);
+	try {
+		const contactId = await createContactWithAddressViaApi(page, nom);
+		const rentAccountId = await creer(ctx, '/api/v1/accounts', {
+			number: `R${Date.now().toString().slice(-8)}`,
+			name: 'Produits des loyers',
+			accountType: 'Revenue',
+		});
+		const immeuble = await creer(ctx, '/api/v1/buildings', { name: `Immeuble ${Date.now()}`, address: null });
+		const unitId = await creer(ctx, `/api/v1/buildings/${immeuble}/units`, { label: 'Rez', usage: 'dwelling' });
+		const mois = todayInZurich().slice(0, 7);
+		const bail = await creer(ctx, '/api/v1/leases', {
+			contactId,
+			unitId,
+			rentAccountId,
+			startDate: `${mois}-01`,
+			amounts: [{ validFrom: `${mois}-01`, rentAmount: '1000.00' }],
+		});
+		const res = await ctx.post('/api/v1/leases/invoices/prepare', { data: { month: mois } });
+		expect(res.ok(), `${res.status()} ${await res.text()}`).toBeTruthy();
+
+		await page.goto('/invoices');
+		await menuLu(page);
+		await expect(page.getByTestId(GROUPE)).toHaveCount(0);
+		await expect(page.locator('main table')).toContainText(nom);
+		// L'écran du mois s'ouvre encore par son adresse (R2115).
+		await page.goto('/leases/invoices');
+		await expect(page.getByTestId(`month-invoice-${bail}`)).toBeVisible();
 	} finally {
 		await disposeContextSafe(ctx);
 	}

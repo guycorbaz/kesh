@@ -519,8 +519,8 @@ const MENSUEL = [
 	'nav-link-reconciliation-wise',
 	'nav-link-reconciliation-stripe',
 ];
-/** Story 80-6, lot A — « Loyers et baux », tous rôles ; Story 80-4c — « Immeubles ». */
-const LOYERS = ['nav-link-leases', 'nav-link-leases-buildings'];
+/** Story 80-6, lot A — « Loyers et baux », tous rôles ; Story 80-4c — « Immeubles » ; Story 80-5c — « Loyers du mois ». */
+const LOYERS = ['nav-link-leases', 'nav-link-leases-invoices', 'nav-link-leases-buildings'];
 const ADMINISTRATION = [
 	'nav-link-accounts',
 	'nav-link-settings-fiscal-years',
@@ -652,7 +652,7 @@ async function showBackupBanner(page: Page): Promise<void> {
 const ENTREES: Record<string, { ids: string[]; attendu: number }> = {
 	quotidien: { ids: QUOTIDIEN, attendu: 11 },
 	mensuel: { ids: MENSUEL, attendu: 8 },
-	loyers: { ids: LOYERS, attendu: 2 },
+	loyers: { ids: LOYERS, attendu: 3 },
 	administration: { ids: ADMINISTRATION, attendu: 18 },
 };
 
