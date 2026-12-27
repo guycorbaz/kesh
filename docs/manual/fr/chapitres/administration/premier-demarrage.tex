@@ -221,7 +221,7 @@ L'écran \emph{Rappels}, que lit l'utilisateur, est au manuel utilisateur, chapi
 
 \begin{itemize}
     \item Un niveau porte un délai, en jours après l'échéance, et des frais, en montant fixe. Un niveau s'ajoute à la suite des autres.
-    \item Au premier besoin, Kesh crée trois niveaux à 10 jours chacun, sans frais. % R1446
+    \item Au premier besoin, Kesh crée trois niveaux à 10 jours chacun, sans frais, sauf si un niveau existe déjà~: il n'en ajoute alors aucun. % R1446
     \item Les frais se fixent après la désignation du compte de produit (\S\ref{sec:dunning-fee-account-admin}). Le manuel utilisateur, chapitre \emph{Facturation}, dit que les frais sont nuls sur une installation neuve.
     \item La période de grâce vaut 5 jours au départ.
     \item Sans aucun niveau, Kesh ne propose plus de rappel et ne recrée pas les niveaux d'origine.
