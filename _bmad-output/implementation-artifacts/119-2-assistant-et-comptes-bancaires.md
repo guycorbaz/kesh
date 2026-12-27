@@ -1,6 +1,6 @@
 # Story 119-2 : assistant de démarrage et comptes bancaires (lot de 12 bugs simples)
 
-Status: draft
+Status: ready-for-dev
 
 *Fiche rédigée le 2026-12-27 (Opus 5.6), équivalent de `bmad-create-story` sans interaction, code lu à `51c57eb72` (branche `epic/119-bugs-simples`, code identique à `main` `d739ad788`). Fichier d'epic : `_bmad-output/planning-artifacts/epic-119-bugs-simples.md`, § *119-2*. Rien n'a été compilé ni exécuté à la rédaction : aucun test n'a été vu rouge. Release visée : v0.30.0 (provisoire). Ni migration, ni changement d'API, ni code de TVA.*
 
@@ -145,7 +145,7 @@ Pendant cette lecture, les champs de texte sont inactifs et l'envoi est retenu. 
 
 **Test rouge.** Fichier neuf `frontend/src/routes/onboarding/onboarding-bank-prefill.test.ts` : compte existant, envoi sans rien toucher → les cinq valeurs repartent à l'identique ; lien vide → `null`, pas 1020 ; aucun compte → 1020 ; compte archivé lié → champ absent du corps ; lecture en échec → rien ne part, *Réessayer* relit. `onboarding-bank-step.test.ts` ne simule pas `fetchCompanyCurrent` : lui donner une réponse sans compte, sans changer ses attentes.
 
-**Manuel.** `onboarding.tex:151` (« Kesh propose le compte 1020 s'il existe ») : « Si un compte principal existe déjà, l'étape reprend ses valeurs. » `comptes-bancaires.tex`, § *La description d'un compte* : vérifier que la phrase sur 1020 reste vraie.
+**Manuel.** `onboarding.tex:151` (« Kesh propose le compte 1020 s'il existe ») : « Si un compte principal existe déjà, l'étape reprend ses valeurs. Si Kesh ne peut pas les lire, il le dit et n'enregistre rien : cliquez sur *Réessayer*, ou sur *Configurer plus tard*. » `comptes-bancaires.tex`, § *La description d'un compte* : vérifier que la phrase sur 1020 reste vraie.
 
 ## § 8 — #1006 : Entrée ne fait rien pendant le chargement, sans explication
 
@@ -272,6 +272,7 @@ Aucune.
 
 - 2026-12-27 : fiche rédigée. Écarts avec le fichier d'epic : #1359 emploie la règle large d'issue inconnue ; #1004 préremplit aussi l'IBAN et le QR-IBAN, que l'envoi effaçait ; #1002 suit le `PUT` à la lettre (un compte archivé reste refusé). #1359 n'est pas un P1 (§ 11). #1816 et #1831 ajoutées le même jour, sur réponse de l'agent du contributeur.
 - 2026-12-27 : validation P1 (Sonnet), 0/0/0/5 ; L1 à L5 corrigés : § 10 (« relu » seulement si la relecture a réussi), § 3 (phrase au manuel), § 7 (catalogues, angle mort du compte clos), § 11 (solde nul). #1359 confirmé.
+- 2026-12-27 : validation P2 ciblée (Opus), 0/0/0/1 ; L1 corrigé (§ 7, manuel : lecture en échec). **Validation terminée.** Tendance : 0/0/0/5, 0/0/0/1 ; modèles : Sonnet, Opus.
 
 ## Dev Agent Record
 

@@ -64,7 +64,11 @@ L'ordre compte : un invisible ou une lettre pleine chasse devant un accent empê
 
 **Si § 1 sort**, § 2 garde l'étape `normalize_payment_field` à la place de l'étape 1.
 
-**Manuel (§ 1 et § 2).** `docs/manual/fr/chapitres/utilisateur/factures-fournisseurs-et-paiements.tex:45-47` : « les espaces, les majuscules et les caractères invisibles ne comptent pas ; un tiret long et un tiret court, un chiffre pleine chasse et un chiffre ordinaire, un accent composé ou décomposé sont les mêmes signes. Un exposant reste distinct : « A² » n'est pas « A2 ». Deux factures déjà saisies qui ne différaient que par un tel signe sont désormais des doublons : Kesh refuse de repasser l'une en brouillon ou d'en garder le numéro à la modification. »
+**Manuel (§ 1 et § 2).** `docs/manual/fr/chapitres/utilisateur/factures-fournisseurs-et-paiements.tex:45-47` : « les espaces, les majuscules et les caractères invisibles ne comptent pas ; un tiret long et un tiret court, un chiffre pleine chasse et un chiffre ordinaire, un accent composé ou décomposé sont les mêmes signes. Un exposant reste distinct : « A² » n'est pas « A2 ». »
+
+Rien à ajouter sur les paires déjà saisies : les règles écrites restent justes. Une facture validée repasse en brouillon sans contrôle, une annulée sur confirmation (`supplier_invoices.rs:2264-2284`), et une modification n'est contrôlée que si le fournisseur, le numéro normalisé, la date ou le total change (`:1528-1534`).
+
+**Guide de l'API.** `docs/api-external.md:2086` : « comparé sans blancs ni casse » devient « comparé sans blancs, caractères invisibles ni casse, tirets typographiques, pleine chasse et accents décomposés ramenés à leur forme ordinaire ». `:4123` : « (comparé comme ci-dessus) », sans répéter la règle.
 
 ## § 3 — #946 : MariaDB trop ancien, rien ne le dit au démarrage
 
@@ -108,7 +112,7 @@ L'ordre compte : un invisible ou une lettre pleine chasse devant un accent empê
 
 **Défaut.** Un « é » venu d'un texte copié sur macOS peut être fait de deux signes. Les articles et les lignes de facture le composent en NFC (`routes/products.rs:312`, `routes/invoices.rs:690`, `:736`) ; les noms (`helpers.rs:74-84`) et les adresses (`address_input.rs:88-96`) ne sont que rognés. L'accent isolé n'a pas de signe dans la police du PDF : il disparaît.
 
-**Étape 0.** L'issue n'a pas reproduit le défaut. Le faire par le test rouge ci-dessous ; s'il est vert sans correctif, l'issue sort, avec la preuve.
+**Étape 0.** L'issue n'a pas reproduit le défaut. Le faire au PDF, non par l'API : dans les tests de `kesh-qrbill/src/pdf.rs`, rendre par `generate_credit_note_pdf_with_date` un avoir au nom de « Rene\u{0301} » et chercher « René » à l'imprimé. S'il s'y trouve, l'issue sort, avec la preuve. Une QR-facture ne convient pas : elle **refuse** ce nom aujourd'hui (`check_charset`), elle ne l'abîme pas. C'est le § 11, qui compose à l'émission, qui rend ce test vert : il se commite avec lui, et sort avec lui. Le correctif ci-dessous se prouve par le test rouge de l'API.
 
 **Voulu.** Nom et adresse sont enregistrés composés. **Le numéro de client ne change pas** : il porte une règle d'unicité (`normalize_optional`, `contacts.rs:335`, reste intact). Un contact déjà enregistré se corrige à son prochain enregistrement.
 
@@ -157,32 +161,34 @@ L'ordre compte : un invisible ou une lettre pleine chasse devant un accent empê
 
 | Signe | Devient |
 |---|---|
-| U+2018, U+2019, U+201A, U+2039, U+203A | `'` |
-| U+201C, U+201D, U+201E | `"` |
+| U+2018 à U+201B, U+2032, U+2039, U+203A | `'` |
+| U+201C à U+201F, U+2033 | `"` |
 | U+2010 à U+2015, U+2212 | `-` |
-| U+2026 | `...` |
+| U+2026 | `.` (un seul point : aucun remplacement n'allonge le texte) |
 | tout autre blanc hors du jeu (tabulation, saut de ligne, U+202F…) | une espace |
-| autres contrôles, U+00AD, U+200B à U+200F, U+202A à U+202E, U+2060 à U+2064, U+2066 à U+2069, U+FEFF | retiré |
+| autres contrôles, U+00AD, U+034F, U+061C, U+115F, U+1160, U+17B4, U+17B5, U+180B à U+180F, U+200B à U+200F, U+202A à U+202E, U+2060 à U+206F, U+3164, U+FE00 à U+FE0F, U+FEFF, U+FFA0 | retiré |
 
 2. composer en NFC ;
 3. rogner les blancs de bord.
 
-`generate_pain001` l'applique **avant `check_len`** aux quatre textes libres : `initiating_party`, `debtor_name`, `creditor_name` et la communication (`PaymentReference::Unstructured`). La longueur se juge donc sur le texte écrit, « ... » compris. Une communication devenue vide n'écrit pas de `RmtInf`. Les identifiants, les IBAN et la référence QRR ne passent pas par là. Kesh n'écrit aucune adresse dans ce fichier.
+`generate_pain001` l'applique **avant `check_len`** aux quatre textes libres : `initiating_party`, `debtor_name`, `creditor_name` et la communication (`PaymentReference::Unstructured`). La longueur se juge donc sur le texte écrit, jamais plus long que le texte enregistré (en alphabet latin) : aucun lot qui se télécharge aujourd'hui n'est refusé demain. Une communication devenue vide n'écrit pas de `RmtInf`. Les identifiants, les IBAN et la référence QRR ne passent pas par là. Kesh n'écrit aucune adresse dans ce fichier.
 
 **La table n'est pas partagée avec `texte_code` (§ 11).** `kesh-payment` est une crate publiable sans dépendance interne (`architecture.md`, § *Validation*) : y ajouter `kesh-core` romprait cette règle. Les deux tables diffèrent d'ailleurs : la QR-facture refuse « … » et les guillemets bas, le fichier ne refuse rien. Forme la plus simple : une petite table ici, et `unicode-normalization` (déjà au `Cargo.lock`) en dépendance de `kesh-payment`. Un commentaire dans chacune nomme l'autre.
 
 **Tests.** Rouges d'abord :
 
 - `crates/kesh-payment/tests/pain001_xsd.rs`, par `xmllint` (`assert_valid`) : un lot dont les noms et la communication portent **chaque signe de la table** ; dont, nommés, les sept signes neufs du § 11 et un accent décomposé ;
-- unitaires : `texte_du_fichier` par paires littérales ; 68 lettres et « … » → `TooLong` à 71 ; 67 lettres et « … » → accepté, 70.
+- unitaires : `texte_du_fichier` par paires littérales ; 69 lettres et « … » → accepté, 70 caractères, fini par un point.
 
 `pain001_special_chars.rs` et `golden_file_matches` restent verts, non modifiés : aucun de ces signes n'y figure.
 
 **Un fichier déjà téléchargé est gardé et rendu tel quel** (`payment_batches.rs`, `pain001_xml`) : seuls les premiers téléchargements changent.
 
-**Ce que la section ne règle pas : les caractères qu'on ne sait pas remplacer** (grec, cyrillique, emoji). Aujourd'hui, Kesh les écrit tels quels, le fichier n'est pas conforme et rien ne le dit. La section garde ce comportement : voir la question au Project Lead.
+**Ce que la section ne règle pas : les caractères qu'on ne sait pas remplacer** (grec, cyrillique, emoji, « ™ », « • », « № », ligature « ﬁ », pleine chasse, vietnamien). Aujourd'hui, Kesh les écrit tels quels, le fichier n'est pas conforme et rien ne le dit. La section garde ce comportement et le dit au manuel ; la règle se décide ailleurs (§ *Question au Project Lead*).
 
-**Manuel.** `factures-fournisseurs-et-paiements.tex`, § *Paiements par fichier pain.001* : « Dans le fichier, l'apostrophe et les guillemets typographiques deviennent droits, les tirets longs un trait d'union, « … » trois points ; les caractères invisibles disparaissent. Vos fiches ne changent pas. » Et, tant que la question n'est pas tranchée : « Un nom en alphabet grec ou cyrillique y reste tel quel : votre banque peut refuser le fichier. »
+**Manuel.** `factures-fournisseurs-et-paiements.tex`, § *Paiements par fichier pain.001* : « Dans le fichier, l'apostrophe et les guillemets typographiques deviennent droits, les tirets longs un trait d'union, « … » un point ; les caractères invisibles disparaissent. Vos fiches ne changent pas. Tout autre signe hors de l'alphabet latin (grec, cyrillique, emoji, « ™ »…) y reste tel quel : votre banque peut refuser le fichier. »
+
+Et au § *Le compte débité*, second alinéa, qui dit déjà qu'un fichier gardé est rendu tel quel et ce qu'il faut faire s'il est refusé : y ajouter le cas d'un fichier téléchargé avant la mise à jour avec un signe typographique, **sans récrire la procédure**.
 
 ## § 10 — #1400 : « Remise −50 » s'imprime « Remise 50 »
 
@@ -194,9 +200,9 @@ L'ordre compte : un invisible ou une lettre pleine chasse devant un accent empê
 
 **Test rouge.** Unitaire : `lignes_de_designation("Remise \u{2212}50")` rend `["Remise -50"]`, de même les deux tirets, et `lignes_de_commentaire`. Une facture figée garde son PDF ; une facture non figée change, ce que Guy accepte.
 
-**Manuel.** `facturation.tex:704` : retirer le conseil d'écrire le signe moins au clavier, devenu faux ; R184 : les trois signes s'impriment par un trait d'union ; R185 : retirer « signe moins « − » » de la liste.
+**Manuel.** `facturation.tex:704` : retirer le conseil d'écrire le signe moins au clavier, devenu faux, **et la rubrique `\keshmiseenoeuvre` qui ne contenait que lui** ; R184 : les trois signes s'impriment par un trait d'union ; R185 : retirer « signe moins « − » » de la liste.
 
-**Reste ouvert.** Le grec et le cyrillique disparaissent toujours. L'orchestrateur ouvre une issue pour cette part **avant** de fermer #1400.
+**Reste ouvert.** Le grec et le cyrillique disparaissent toujours. L'orchestrateur ouvre une issue pour cette part (« Plus tard », numéro à reporter) **avant** de fermer #1400.
 
 ## § 11 — #942 : la QR-facture refuse les guillemets courbes et le tiret demi-cadratin
 
@@ -230,6 +236,10 @@ Les longueurs se jugent comme aujourd'hui, sur la valeur saisie : le texte repli
 - `kesh-api/tests/invoice_pdf_e2e.rs:993-1000` et `:1065-1070` ; `invoice_frozen_pdf_e2e.rs:1227`, `:1239` ; `invoice_send_email_e2e.rs:2466-2497` et `:2621` ;
 - `frontend/tests/e2e/invoice-qr-caracteres.spec.ts:84-92` et `reminder-batch-refus-pdf.spec.ts:5`, `:50`, `:64`.
 
+**Un test d'imprimé change d'attente** : `avoir_texte_ordinaire_inchange` (`kesh-qrbill/src/pdf.rs:4246-4270`) attend « Pia – Rutschmann » ; il attendra « Pia - Rutschmann », et son commentaire suit.
+
+**Commentaires à mettre à jour** : `est_caractere_qr` (« deux additions », `validation.rs:328`), `texte_code` et l'en-tête de `texte.rs`, `jeu_du_paragraphe_4_1_1_balaye` (« seules additions », `:761`), dont le balayage doit aussi couvrir les sept signes neufs ; avec § 10, celui de `texte_de_commentaire`, dont la liste gagne les trois signes imprimés « - ».
+
 Les tests qui ne font que mettre en forme un message déjà reçu (`invoice_pdf_service.rs:2428`, tests unitaires du frontend) ne changent pas.
 
 ⚠️ **Trois de ces fichiers sont changés ailleurs** : `invoice_pdf_service.rs` par la TVA (une ligne, autre endroit), la 118-8 et l'Epic 115 du contributeur (en cours, routes de la facture et du PDF), `invoice_pdf_e2e.rs` par l'Epic 41, `invoice_send_email_e2e.rs` par la 118-8. Le fichier d'epic annonçait « aucun fichier commun » : c'est faux pour cette issue. Les remplacements sont d'un caractère. **Si l'on veut tenir la promesse, #942 sort du lot.**
@@ -242,7 +252,7 @@ Les tests qui ne font que mettre en forme un message déjà reçu (`invoice_pdf_
 
 ## Tâches
 
-- [ ] 0. Rejouer les prémisses des onze sections ; reproduire #1411.
+- [ ] 0. Rejouer les prémisses des onze sections ; reproduire #1411 au PDF d'un avoir (§ 6) ; reporter les numéros des issues à venir.
 - [ ] 1 à 11. Une par section : test rouge, correctif, manuel, commit.
 - [ ] 12. Greper chaque symptôme corrigé (commentaires, manuels, tests) ; cocher la règle « manuel » de chaque section.
 - [ ] 13. Contrôle de recoupement : `git diff --name-only` de la story contre les branches de la TVA, de l'Epic 41, de l'Epic 115 et de l'Epic 118.
@@ -253,7 +263,7 @@ Les tests qui ne font que mettre en forme un message déjà reçu (`invoice_pdf_
 
 - Une facture fournisseur dont le numéro porte un caractère invisible, un tiret typographique ou des chiffres pleine chasse est reconnue comme doublon.
 - Sur le PDF, le signe moins et les tirets insécables s'impriment ; le numéro de client et les coordonnées ne débordent plus.
-- Le fichier de paiement pain.001 écrit les apostrophes, guillemets et tirets typographiques en signes ordinaires : la banque ne le rejette plus pour cela.
+- Le fichier de paiement pain.001 écrit les apostrophes, guillemets et tirets typographiques en signes ordinaires : la banque ne le rejette plus pour cela. Un fichier déjà téléchargé ne change pas : s'il a été refusé, un administrateur annule le lot.
 - La QR-facture accepte les guillemets courbes, l'apostrophe ouvrante et le tiret demi-cadratin.
 - Un niveau de rappel créé par l'API avant la première ouverture ne bloque plus la liste des rappels.
 - Kesh signale au journal une version de MariaDB trop ancienne.
@@ -262,23 +272,26 @@ Les tests qui ne font que mettre en forme un message déjà reçu (`invoice_pdf_
 
 - § 2 : ligatures, exposants, indices et chiffres encerclés restent distincts.
 - § 1 : U+00AD peut tenir la place d'un vrai trait d'union dans un PDF : « FA\u{AD}12 » égale « FA12 », non « FA-12 ».
-- § 1 et § 2 : des paires déjà saisies deviennent des doublons (dit au manuel) ; aucune donnée n'est réécrite.
 - § 4 : un niveau créé par l'API puis supprimé avant toute lecture laisse semer les trois niveaux.
 - § 9 : un nom fait des seuls caractères retirés donnerait un `Nm` vide, refusé par le schéma ; § 5 empêche d'en saisir de nouveaux.
-- § 9 : un nom que « ... » porte au-delà de 70 caractères bloque le téléchargement, comme tout nom de fournisseur de plus de 70 caractères aujourd'hui (défaut à part, signalé à l'orchestrateur).
+- § 9 : un nom de fournisseur de plus de 70 caractères bloque le téléchargement, comme aujourd'hui : défaut à part, issue à venir (numéro à reporter), v0.31.0.
 - § 7 et § 8 : une valeur coupée perd sa fin à l'imprimé ; la fiche la garde.
 - § 10 : hors des commentaires et des désignations (téléphone, conditions de paiement, unité), ces signes disparaissent toujours.
+- § 11 : un avoir n'est pas figé : réimprimé, un avoir déjà émis montre au nom et à l'adresse les signes ordinaires. Sans effet sur les comptes.
 - § 11 : les guillemets allemands bas (U+201E, U+201A) et les guillemets simples U+2039, U+203A restent refusés, avec un message qui nomme le signe.
 
 ## Question au Project Lead
 
-**Q1 (§ 9) — un nom en grec ou en cyrillique dans un fichier pain.001.** Aujourd'hui, Kesh l'écrit tel quel ; le fichier n'est pas conforme et la banque peut le rejeter, sans que Kesh ait prévenu. Trois voies : (a) garder ce comportement et le dire au manuel ; (b) écarter la facture à la création du lot, avec un motif ; (c) remplacer le caractère. La section ne tranche pas et part sans attendre la réponse ; (b) demande un code d'erreur neuf, donc une issue à part.
+**Aucune pour cette story.** Q1 en est sortie : elle est portée par l'issue à venir de la v0.31.0 sur les noms que le lot ne peut pas écrire (plus de 70 caractères), où la règle « écarter la facture du lot » est posée à Guy. Rappel de la question :
+
+**Q1 (§ 9) — un nom en grec ou en cyrillique dans un fichier pain.001.** Aujourd'hui, Kesh l'écrit tel quel ; le fichier n'est pas conforme et la banque peut le rejeter, sans que Kesh ait prévenu. Trois voies : (a) garder ce comportement et le dire au manuel ; (b) écarter la facture à la création du lot, avec un motif ; (c) remplacer le caractère. Le § 9 garde (a) et n'attend pas la réponse ; (b) demande un code d'erreur neuf.
 
 ## Change Log
 
 - 2026-12-27 : fiche rédigée. Écarts avec le fichier d'epic : #1416 sans NFKC (exposants distincts) ; #942 sans « … » et avec des fichiers de tests communs ; #1400 hors de la table `repli` ; NFC de #1411 posé dans `optional_visible` et `address_input.rs`, non dans `contacts.rs`.
 - 2026-12-27 : « … » tranché, reste refusé et dit au manuel ; ce n'est plus une question. Aucun autre changement.
 - 2026-12-27 : validation P1 (Sonnet), 0/1/1/5, remédiée. H1 : le fichier pain.001 est déjà non conforme avec un signe typographique ; § 9 neuf, dans `kesh-payment`, lié à #942. #1442 passe à la 119-5 pour tenir cinq modules. M1 : § 1 retire aussi les caractères cachés. L1 à L5 : textes seulement. Phrase fausse du § 6 corrigée (raison sociale). Q1 ouverte.
+- 2026-12-27 : validation P2 (Opus), 0/0/1/8, remédiée en un lot, textes seulement. M1, né de la remédiation P1 : phrase fausse retirée du manuel prévu. L1 à L8 : test et commentaires oubliés, « … » en un seul point, table et phrase du manuel élargies, fichier déjà gardé, guide de l'API, étape 0 du § 6, rubrique vide. Q1 sort de la story. Passe ciblée à suivre sur ce commit.
 
 ## Dev Agent Record
 
