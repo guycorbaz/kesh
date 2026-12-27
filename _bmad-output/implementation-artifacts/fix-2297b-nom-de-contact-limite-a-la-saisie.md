@@ -1,6 +1,6 @@
 # Correctif #2297, lot B : le nom d'un contact limité à 70 caractères dès la saisie
 
-Status: backlog
+Status: ready-for-dev
 
 *Fiche rédigée le 2026-12-27, code lu à `007283108` (`main`) et à `ab139dd5a` (`epic/119-bugs-simples`). Rien n'a été compilé ni exécuté. Issue #2297 (P2).* **Release visée : v0.31.0** (numéro provisoire), ou plus tôt si la story est développée, relue et verte à une coupure antérieure. Sans migration ; ⚠️ contrat de l'API, donc une release `b`. **Base : `epic/119-bugs-simples`, `main` repris d'abord** (§ *Base et conflits*). Fiche sœur : `fix-2297a-nom-trop-long-lot-de-paiement.md`, indépendante.
 
@@ -43,7 +43,7 @@ La limite vaut donc pour **tous** les contacts, pas seulement les fournisseurs.
 
 **B2. Un ancien nom se garde.** `validate_common` reçoit le nom enregistré, comme `stored_country` (RT:836). Au `PUT`, un nom long est admis s'il est **égal** au nom enregistré ; celui-ci est comparé après la même mise en forme (accents composés, 119-1). Tout nom changé doit tenir en 70.
 
-**B3. Écrans** (PG et SCP). Une fonction **pure** de `features/contacts` compose le nom, le rogne, le met en NFC et compte les points de code. Elle rend un **verdict sans texte** : rien, entreprise trop longue ou personne trop longue, avec le nombre. Elle n'appelle pas `i18nMsg`, que `lint-i18n-ownership` lui refuserait (préfixe `contact-`, dossier `contacts`). PG et SCP disent chacun le message. SCP inscrit ses deux clés `contact-error-*` dans `KNOWN_VIOLATIONS`, avec le motif #30.
+**B3. Écrans** (PG et SCP). Une fonction **pure** de `features/contacts` rogne chaque champ, comme le serveur, compose « prénom nom », le met en NFC et compte les points de code. Elle reçoit aussi le nom enregistré, facultatif, mis en forme de même : s'il est égal, il n'y a pas de refus. Elle rend un **verdict sans texte** : rien, entreprise trop longue ou personne trop longue, avec le nombre. Elle n'appelle pas `i18nMsg`, que `lint-i18n-ownership` lui refuserait (préfixe `contact-`, dossier `contacts`). PG et SCP disent chacun le message. SCP inscrit ses deux clés `contact-error-*` dans `KNOWN_VIOLATIONS`, avec le motif #30.
 
 - Message sous le champ, avec le nombre saisi ; bouton inactif. Pour une personne, un seul message sous le prénom et le nom, qui le désignent tous deux.
 - Accessibilité : `id` propre, `aria-invalid` et `aria-describedby` sur les champs, comme le numéro TVA (PG:1490).
@@ -70,18 +70,18 @@ La colonne reste `VARCHAR(255)` : aucune migration.
 ## Tâches (tests rouges d'abord)
 
 - [ ] **T0** — Contrôler la base : `main` y est repris (R012 présent dans `carnet-d-adresses.tex`), la 119-1 aussi ; noter si la 119-3 et la 118-3 y sont. Rejouer le constat.
-- [ ] **T1** — Tests rouges dans `contact_field_lengths_e2e.rs`, dont AC-1 et AC-2. Deux tests existants changent de sens et se réécrivent : `a_70_plus_70_person_is_accepted_and_saves_again_unchanged` (la fiche longue se pose par SQL) et `pdf_fields_are_refused_past_their_bound_and_accepted_at_it` (255 devient 70). Puis RT.
-- [ ] **T2** — Vitest rouges de la fonction pure, de PG et de SCP. Dans `contacts-page.test.ts`, se réécrivent les tests à 255 et 256 caractères (l. 1178-1205, 1428-1432), celui des caractères 𝔸 (l. 1222-1228) et celui du prénom de 71 caractères envoyé au serveur (l. 1146) : l'écran l'arrête désormais.
+- [ ] **T1** — Tests rouges dans `contact_field_lengths_e2e.rs`, dont AC-1 et AC-2. Trois tests existants changent de sens et se réécrivent : `a_70_plus_70_person_is_accepted_and_saves_again_unchanged` (la fiche longue se pose par SQL), `pdf_fields_are_refused_past_their_bound_and_accepted_at_it` (255 devient 70) et `multibyte_and_padded_names_are_counted_in_characters_after_trimming` (34 « é » entourés de blancs et 35 « ß », 70 avec l'espace, acceptés ; 35 et 35 refusés). Puis RT.
+- [ ] **T2** — Vitest rouges de la fonction pure, de PG et de SCP ; dont : prénom suivi d'un blanc, 70 au total, accepté ; ancien nom décomposé inchangé, bouton actif. Dans `contacts-page.test.ts`, se réécrivent les tests à 255 et 256 caractères (l. 1178-1205, 1428-1432), celui des caractères 𝔸 (l. 1222-1228) et celui du prénom de 71 caractères envoyé au serveur (l. 1146) : l'écran l'arrête désormais.
 - [ ] **T3** — La fonction, les deux écrans, `KNOWN_VIOLATIONS` ; recompter `sitesTotal` (`i18n-keys.test.ts`).
 - [ ] **T4** — Clés i18n, manuel, `docs/api-external.md`. Pas de PDF commité.
-- [ ] **T5** — Playwright, `contacts.spec.ts` : nom collé trop long, raccourci, enregistré. `contact-form-layout.spec.ts:207` crée par l'API un nom de 201 caractères : le remplacer par `'W'.repeat(70)`, sans coupure possible, et vérifier que le test rougit encore quand on retire la contrainte de largeur. Captures : entreprise, personne, panneau *Nouveau fournisseur*.
+- [ ] **T5** — Playwright, `contacts.spec.ts` : nom collé trop long, raccourci, enregistré. `contact-form-layout.spec.ts:207` crée par l'API un nom de 201 caractères : le remplacer par `'W'.repeat(70)`, sans coupure possible, ainsi que l'attente `Zxxxx` (l. 218) par `WWWWW` et le commentaire « 255 caractères au plus », et vérifier que le test rougit encore quand on retire la contrainte de largeur. Captures : entreprise, personne, panneau *Nouveau fournisseur*.
 - [ ] **T6** — Mutations : retirer la tolérance de l'ancien nom ; juger le prénom et le nom séparément ; compter en UTF-16 (tuée par 𝔸) ; retirer le contrôle de SCP, puis celui de son `create()`. Grep du symptôme : `\b255\b` près de « nom », « name », dans le code, les catalogues, le manuel et le guide.
 
 Quatre modules : `kesh-api`, `kesh-i18n`, `contacts`, `supplier-invoices`.
 
 ## Règles du manuel (texte prêt)
 
-`carnet-d-adresses.tex`, liste des règles de la fiche :
+`carnet-d-adresses.tex`, liste des règles de la fiche (numéro `% R…` neuf : le premier libre, relevé juste avant d'écrire) :
 
 > Un contact dont le nom enregistré dépasse 70 caractères se modifie tant que ce nom ne change pas. Kesh ne peut produire pour lui ni QR-facture ni fichier de paiement.
 
@@ -134,3 +134,4 @@ Aucune. Q1 (70 caractères pour tous les contacts, prénom et nom ensemble) : **
 
 - 2026-12-27 : fiche issue du découpage de `fix-2297-nom-de-fournisseur-trop-long.md` (sept modules, plus de cinq). Trouvé en lisant : un prénom et un nom de 70 caractères chacun passent aujourd'hui, soit 141 une fois composés.
 - 2026-12-27 : Q1 close par Guy ; validation P1, 0/0/3/6, remédiée, prémisses relues au code. M1 : `contact-form-layout.spec.ts` et les tests Vitest nommés, plus un que le rapport ne citait pas (prénom de 71, l. 1146) ; M2 : verdict sans texte ; M3 : `main` repris d'abord. L1 à L6 appliquées ; L1 réfutée en partie : un test hors du plan de base existe déjà à l'écran (l. 1222).
+- 2026-12-27 : validation P2 ciblée, 0/0/0/4, les quatre LOW vérifiés au code et portés. **Validation terminée** : 0/0/3/6, puis 0/0/0/4.
