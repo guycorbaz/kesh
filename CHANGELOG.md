@@ -2397,7 +2397,7 @@ Kesh est distribué sous [licence EUPL 1.2](https://joinup.ec.europa.eu/collecti
 
 ## Conventions de versionnage
 
-Les versions s'écrivent `a.b.c`.
+Les versions s'écrivent `a.b.c`. Cette règle vaut pour les versions publiées après la 0.19.1 ; les précédentes montaient le deuxième chiffre à chaque version planifiée.
 
 - **`a`** vaut 0 tant que Kesh ne tient pas complètement les comptes d'un utilisateur ordinaire.
 - **`b`** monte quand la version porte une migration de la base ou une rupture du contrat de l'API (⚠️ en tête des notes), et seulement alors. Lisez les notes de version avant de mettre à jour ; s'il y a une migration, la sauvegarde complète est obligatoire.

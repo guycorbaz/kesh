@@ -2,7 +2,7 @@
 
 Status: review
 
-*Fiche rédigée le 2026-12-27, branche `story/fix-2302-regle-vente-deja-comptabilisee`, partie de `main` à `d739ad788`. Issue #2302 (P1, `bug`), milestone v0.30.0 (décision du Project Lead du 2026-12-27 ; d'abord v0.30.0). Sans migration, sans code de TVA, sans composant d'écran neuf. Quatre passes de validation (Change Log) ; ce qui suit a été établi par lecture, avant le code.*
+*Fiche rédigée le 2026-12-27, branche `story/fix-2302-regle-vente-deja-comptabilisee`, partie de `main` à `d739ad788`. Issue #2302 (P1, `bug`), milestone v0.30.0 (décision du Project Lead du 2026-12-27 : la release la plus proche, d'abord numérotée v0.29.1). Sans migration, sans code de TVA, sans composant d'écran neuf. Quatre passes de validation (Change Log) ; ce qui suit a été établi par lecture, avant le code.*
 
 Abréviations : **PR** = `crates/kesh-reconciliation/src/provider_review.rs` ; **PA** = `crates/kesh-api/src/routes/provider_accept.rs` ; **RL** = `crates/kesh-db/src/repositories/reconciliation_link.rs` ; **W** = `crates/kesh-api/src/routes/wise.rs`.
 

@@ -2,7 +2,7 @@
 
 *Kickoff du 2026-12-24.* Branche : `epic/114-nettoyage`, partie de `origin/main` (`ba0cf653e`, après la v0.29.0).
 
-**Release visée** : v0.29.1, publiée sous le numéro 0.30.0 (release `c`, sécurité ; échéance du milestone : 2026-12-29), avec la 113-3 et la 113-6. **Sans migration, sans rupture du contrat de l'API** : aucune story ne change une règle métier, un code d'erreur, une route ou un schéma. L'epic n'entre dans `main` que terminé. Ni CHANGELOG ni PDF dans les stories.
+**Release visée** : v0.30.0 (d'abord numérotée v0.29.1 ; `b` depuis #2302 ; échéance du milestone : 2026-12-29), avec la 113-3 et la 113-6. **Sans migration, sans rupture du contrat de l'API** : aucune story ne change une règle métier, un code d'erreur, une route ou un schéma. L'epic n'entre dans `main` que terminé. Ni CHANGELOG ni PDF dans les stories.
 
 **Origine** : décision de Guy du 2026-12-24 (un epic de nettoyage joint à chaque release, quand c'est possible). Tri du 2026-12-24, sur le code de `main` : 136 issues candidates lues au code en neuf lots, notes dans `kesh-gate-logs/e114/verif-A.md` à `verif-I.md`.
 
@@ -122,7 +122,7 @@ Six stories, chacune sur ses propres fichiers, **développables en parallèle** 
 ## Dépendances
 
 - **Dépend de** : rien (part de `main` après la v0.29.0). **Ne bloque rien.**
-- Part en v0.29.1 avec la 113-3 et la 113-6. Si l'epic n'est pas prêt à la coupure, il est réduit (stories non closes sorties vers l'epic de nettoyage suivant), non retardé.
+- Part en v0.30.0 avec la 113-3 et la 113-6. Si l'epic n'est pas prêt à la coupure, il est réduit (stories non closes sorties vers l'epic de nettoyage suivant), non retardé.
 
 ## Hors du lot
 

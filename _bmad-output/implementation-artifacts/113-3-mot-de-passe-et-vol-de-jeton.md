@@ -6,7 +6,7 @@ Status: done
 
 ## Décisions de Guy (2026-12-22)
 
-- **D1** — La 113-3 part dans la **v0.29.1**, release de fin de l'Epic 113, et non dans la v0.29.0.
+- **D1** — La 113-3 part dans la **v0.29.1** (devenue la v0.30.0 le 2026-12-27), release de fin de l'Epic 113, et non dans la v0.29.0.
 - **D2** — La fiche ne dit rien au-delà de l'issue #958 : son périmètre est celui de l'issue et de son commentaire.
 - **D3** — Décision d'organisation de la story, consignée au relevé de l'orchestrateur (voir D5).
 - **D4** — Q1 (libellé « vol de jeton ») : recommandation acceptée ; la clé d'action reste, le libellé affiché change (AC10, T6).
