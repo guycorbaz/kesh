@@ -418,3 +418,31 @@ async function modifier2(r: Awaited<ReturnType<typeof monter>>, valeur: string) 
 	t.value = valeur;
 	await fireEvent.input(t);
 }
+
+// Story 119-3 — le texte modifié survit à un second rechargement (#963) et à un envoi disparu (#962).
+describe('McpSendDetail — le texte non repris (119-3)', () => {
+	const perdue = () =>
+		mockApi.decideMcpSend.mockRejectedValueOnce(erreurApi(0, 'NETWORK_ERROR', 'x'));
+
+	// MUTATION : vider `texteNonRepris` en tête de `charger`.
+	it.each(['réussi', 'en échec'])('un second Recharger %s le garde affiché', async (issue) => {
+		const r = await monter();
+		await modifier(r, 'mon texte');
+		perdue();
+		await fireEvent.click(r.getByTestId('mcp-send-approve-modified'));
+		await r.findByTestId('mcp-send-reload');
+		mockApi.getMcpSend.mockResolvedValueOnce(envoi({ version: 6 }));
+		await fireEvent.click(r.getByTestId('mcp-send-reload'));
+		expect((await r.findByTestId('mcp-send-edit-not-kept')).textContent).toContain('mon texte');
+		perdue();
+		await fireEvent.click(r.getByTestId('mcp-send-approve'));
+		await r.findByTestId('mcp-send-reload');
+		const lectures = mockApi.getMcpSend.mock.calls.length;
+		if (issue === 'réussi') mockApi.getMcpSend.mockResolvedValueOnce(envoi({ version: 7 }));
+		else mockApi.getMcpSend.mockRejectedValueOnce(erreurApi(0, 'NETWORK_ERROR', 'Injoignable.'));
+		await fireEvent.click(r.getByTestId('mcp-send-reload'));
+		expect(mockApi.getMcpSend).toHaveBeenCalledTimes(lectures + 1);
+		await new Promise((ok) => setTimeout(ok, 0));
+		expect(r.getByTestId('mcp-send-edit-not-kept').textContent).toContain('mon texte');
+	});
+});

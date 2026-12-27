@@ -66,7 +66,8 @@
 		chargement = true;
 		erreurDeChargement = null;
 		erreur = null;
-		texteNonRepris = null;
+		// `texteNonRepris` reste (#963) : ce que la personne n'a pas encore copié survit à un second
+		// rechargement ; une décision réussie le retire, et la page le perd quand on la quitte.
 		if (!Number.isSafeInteger(id) || id < 1) {
 			// Un numéro illisible (`/admin/mcp/sends/abc`) : aucun envoi ne le porte.
 			detail = null;
