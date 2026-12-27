@@ -33,6 +33,7 @@ import type {
 	LeaseBuildingRef,
 	LeaseCreateBody,
 	LeaseFieldsBody,
+	LeasePartyRole,
 	LeaseListItem,
 	LeaseResponse,
 	LeaseUnitRef,
@@ -404,6 +405,7 @@ export type RefusalPlace =
 /** Les noms JSON que `LEASE_FIELD_INVALID` peut nommer, hors les champs d'une ligne (80-1a, 80-4b). */
 const FIELD_INVALID_FIELDS: readonly string[] = [
 	'amounts',
+	'parties',
 	'billingMonths',
 	'billingAnchorMonth',
 	'dueTerms',
@@ -430,6 +432,13 @@ function rentPlace(
 	// La date de la première ligne suit l'entrée et son champ est désactivé : le refus va à l'entrée.
 	if (i === 0 && name === 'validFrom') return field('startDate');
 	return field(`rent-${i}-${name}`);
+}
+
+/** Le refus d'une personne : sa ligne, ou la section sans `partyIndex` (trop de personnes). */
+function partyPlace(name: 'contact' | 'role', details?: Record<string, unknown>): RefusalPlace {
+	const i = details?.partyIndex;
+	if (typeof i !== 'number' || !Number.isInteger(i) || i < 0) return field('parties');
+	return field(`party-${i}-${name}`);
 }
 
 /**
@@ -469,9 +478,17 @@ export function refusalPlace(
 			return field('billingMonths');
 		case 'LEASE_FIELD_INVALID': {
 			const f = details?.field;
+			if (f === 'role') return partyPlace('role', details);
 			if (f === 'chargesAmount' || f === 'chargesRegime') return rentPlace('chargesRegime', details);
 			return typeof f === 'string' && FIELD_INVALID_FIELDS.includes(f) ? field(f) : { kind: 'general' };
 		}
+		case 'LEASE_PARTY_INVALID':
+		case 'LEASE_PARTY_ARCHIVED':
+		case 'LEASE_PARTY_DUPLICATE':
+		case 'LEASE_PARTY_IS_TENANT':
+			return partyPlace('contact', details);
+		case 'LEASE_PARTY_TOO_MANY':
+			return field('parties');
 		// Le champ du code est rendu par `VatCodeSelect` : son `id` est `lease-f-vat-code`.
 		case 'VAT_CODE_NOT_FOUND':
 		case 'VAT_CODE_INACTIVE':
@@ -500,6 +517,24 @@ export function refusalPlace(
 	}
 }
 
+/** Le libellé d'un rôle ; un rôle ajouté au type sans libellé ici ne compile pas. */
+export function partyRoleLabel(role: LeasePartyRole): string {
+	switch (role) {
+		case 'tenant':
+			return i18nMsg('leases-party-role-tenant', 'Cotitulaire');
+		case 'spouse':
+			return i18nMsg('leases-party-role-spouse', 'Conjoint ou partenaire');
+		case 'guarantor':
+			return i18nMsg('leases-party-role-guarantor', 'Garant');
+		case 'occupant':
+			return i18nMsg('leases-party-role-occupant', 'Occupant');
+		default: {
+			const _exhaustif: never = role;
+			return _exhaustif;
+		}
+	}
+}
+
 /** Une réponse perdue ne se dit pas en échec : la fiche a pu être enregistrée. */
 export function leaseUnknownOutcomeText(): string {
 	return i18nMsg(
@@ -517,6 +552,12 @@ export function overlapLeaseId(code: string, details?: Record<string, unknown>):
 // ---------------------------------------------------------------------------------------------
 // Formulaire : valeurs, contrôles de l'écran, corps envoyé
 // ---------------------------------------------------------------------------------------------
+
+/** Une ligne de « Personnes du bail » (Story 116-3) ; `contact` : `null` tant que rien n'est choisi. */
+export interface LeasePartyRow {
+	contact: { id: number; name: string; active: boolean } | null;
+	role: LeasePartyRole;
+}
 
 /** Les valeurs saisies : des chaînes, comme les champs. */
 export interface LeaseFormValues {
@@ -545,6 +586,10 @@ export interface LeaseFormValues {
 	rentAccountId: number | null;
 	/** Le code TVA choisi ; `null` : aucun. */
 	vatCodeId: number | null;
+	parties: LeasePartyRow[];
+	familyHome: boolean;
+	/** `null` : non renseigné. */
+	jointLiability: boolean | null;
 	amounts: LeaseAmount[];
 }
 
@@ -573,6 +618,9 @@ export function emptyFormValues(): LeaseFormValues {
 		standingOrder: false,
 		rentAccountId: null,
 		vatCodeId: null,
+		parties: [],
+		familyHome: false,
+		jointLiability: null,
 		amounts: [{ validFrom: '', rentAmount: '', chargesRegime: 'included' }]
 	};
 }
@@ -602,6 +650,12 @@ export function formValuesFromLease(l: LeaseResponse): LeaseFormValues {
 		standingOrder: l.standingOrder,
 		rentAccountId: l.rentAccountId,
 		vatCodeId: l.vatCodeId,
+		parties: l.parties.map((p) => ({
+			contact: { id: p.contactId, name: p.name, active: p.active },
+			role: p.role
+		})),
+		familyHome: l.familyHome,
+		jointLiability: l.jointLiability,
 		amounts: sortRents(l.amounts).map((a) => ({
 			validFrom: a.validFrom,
 			rentAmount: a.rentAmount,
@@ -659,6 +713,9 @@ export function validateLeaseForm(
 	if (v.unitId === null) e.unitId = 'required';
 	if (v.startDate === '') e.startDate = 'required';
 	if (v.rentAccountId === null) e.rentAccountId = 'required';
+	v.parties.forEach((p, i) => {
+		if (p.contact === null) e[`party-${i}-contact`] = 'required';
+	});
 	v.amounts.forEach((r, i) => {
 		// La première ligne prend la date d'entrée (M15) : sa date n'est jamais saisie.
 		if (i > 0 && r.validFrom === '') e[`rent-${i}-validFrom`] = 'required';
@@ -700,7 +757,8 @@ function amountOrNull(s: string): string | null {
 
 /**
  * Les champs communs aux deux corps. La plus ancienne ligne d'historique reprend la date d'entrée
- * (M15) ; les lignes partent **dans l'ordre affiché** (`rentIndex` du serveur en dépend) ; décocher la
+ * (M15) ; les lignes et les personnes partent **dans l'ordre affiché** (`rentIndex` et `partyIndex` du
+ * serveur en dépendent) ; décocher la
  * garantie vide ses trois champs, qui ne sont pas envoyés (sinon `LEASE_DEPOSIT_INCONSISTENT` sur des
  * champs invisibles). `vatCodeId` part toujours : l'appelant y a mis la valeur de `vatCodeIdToSend`.
  */
@@ -725,6 +783,9 @@ function fieldsBody(v: LeaseFormValues): LeaseFieldsBody {
 		standingOrder: v.standingOrder,
 		rentAccountId: v.rentAccountId as number,
 		vatCodeId: v.vatCodeId,
+		parties: v.parties.map((p) => ({ contactId: p.contact?.id as number, role: p.role })),
+		familyHome: v.familyHome,
+		jointLiability: v.jointLiability,
 		amounts: syncFirstRent(v.amounts, v.startDate).map((r) => ({
 			validFrom: r.validFrom,
 			rentAmount: amountOrNull(r.rentAmount) ?? '',

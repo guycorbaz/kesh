@@ -24,7 +24,8 @@
 	import { onMount, untrack } from 'svelte';
 
 	type Props = {
-		selected: ContactResponse | null;
+		/** Le contact retenu ; son identifiant et son nom suffisent. */
+		selected: Pick<ContactResponse, 'id' | 'name'> | null;
 		onSelect: (c: ContactResponse) => void;
 		placeholder?: string;
 		/**

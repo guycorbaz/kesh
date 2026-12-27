@@ -1,7 +1,7 @@
 <!--
   La fiche de bail (Stories 80-1b et 80-4c-bis) : un seul formulaire pour `/leases/new` et `/leases/{id}`.
 
-  - Neuf sections : locataire et objet, durée, loyer (montants datés), facturation, échéance,
+  - Dix sections : locataire et objet, personnes du bail (Story 116-3), durée, loyer (montants datés), facturation, échéance,
     comptabilisation, résiliation et adaptation, garantie de loyer, remarque.
   - L'objet se choisit à la création seulement, parmi les objets disponibles, lus une fois : sans
     eux, il n'y a pas de formulaire. Une fiche existante montre le locataire et l'objet en texte,
@@ -36,6 +36,7 @@
 	import { EmptyState } from '$lib/components/ui/empty-state';
 	import { NativeSelect } from '$lib/components/ui/native-select';
 	import { Notice } from '$lib/components/ui/notice';
+	import { StatusBadge } from '$lib/components/ui/status-badge';
 	import * as Table from '$lib/components/ui/table';
 	import { LINK_CLASS } from '$lib/shared/navigation/link-class';
 	import { guardUnsavedChanges } from '$lib/shared/navigation/unsaved-changes.svelte';
@@ -65,7 +66,13 @@
 	import { isUnknownOutcome } from '$lib/shared/utils/unknown-outcome';
 	import LeaseLink from './LeaseLink.svelte';
 	import { createLease, listLeases, updateLease } from './leases.api';
-	import { BILLING_MONTHS, CHARGES_REGIMES_OFFERTS, type LeaseListItem, type LeaseResponse } from './leases.types';
+	import {
+		BILLING_MONTHS,
+		CHARGES_REGIMES_OFFERTS,
+		LEASE_PARTY_ROLES,
+		type LeaseListItem,
+		type LeaseResponse
+	} from './leases.types';
 	import {
 		LEASE_LOOKUP_LIMIT,
 		billedMonthsText,
@@ -82,6 +89,7 @@
 		monthName,
 		nextAmount,
 		overlapLeaseId,
+		partyRoleLabel,
 		periodicityLabel,
 		proposedLeaseVatCode,
 		proposedRentAccountId,
@@ -369,6 +377,22 @@
 		els[0]?.focus();
 	}
 
+	// --- Personnes du bail (Story 116-3) -----------------------------------------------------------
+	/** La borne du serveur (`LEASE_PARTY_TOO_MANY`). */
+	const MAX_PARTIES = 20;
+	/** Le destinataire des factures : le locataire de la fiche, ou celui qu'on vient de choisir. */
+	const recipientName = $derived(lease?.contact.name ?? selectedContact?.name ?? null);
+	function addParty() {
+		form.parties.push({ contact: null, role: 'tenant' });
+	}
+	function removeParty(i: number) {
+		form.parties = form.parties.filter((_, j) => j !== i);
+		// Les clés d'erreur des lignes suivantes ne désignent plus les mêmes lignes.
+		errors = Object.fromEntries(
+			Object.entries(errors).filter(([k]) => !k.startsWith('party-') && k !== 'parties')
+		);
+	}
+
 	// --- Historique du loyer ---------------------------------------------------------------------
 	const MAX_RENTS = 120;
 	function addRent() {
@@ -571,6 +595,130 @@
 				</FormField>
 				{@render lienChevauchement()}
 			{/if}
+		</section>
+
+		<!-- Personnes du bail (Story 116-3). Des lignes de champs, non un tableau : la liste de
+		     `ContactPicker` se déplie sous le champ et serait coupée par le défilement d'un tableau. -->
+		<section class="space-y-4" aria-labelledby="lease-sec-parties" data-testid="lease-parties">
+			<h2 id="lease-sec-parties" class="text-lg font-semibold text-text">
+				{i18nMsg('leases-parties-title', 'Personnes du bail')}
+				<span class="text-sm font-normal text-text-muted">{i18nMsg('common-optional', '(facultatif)')}</span>
+			</h2>
+			<p class="text-xs text-text-muted">
+				{i18nMsg(
+					'leases-parties-hint',
+					'Notez ici les cotitulaires, le conjoint et le garant ; la facture va au seul destinataire.'
+				)}
+			</p>
+			{#if recipientName !== null}
+				<dl class="grid gap-x-4 gap-y-1 text-sm sm:grid-cols-[max-content_1fr]">
+					<dt class="font-medium">{i18nMsg('leases-party-recipient', 'Destinataire des factures')}</dt>
+					<dd data-testid="lease-party-recipient">{recipientName}</dd>
+				</dl>
+			{/if}
+			{#each form.parties as party, i (party)}
+				<div
+					role="group"
+					aria-label={i18nMsg('leases-party-contact-aria', 'Personne { $n }', { n: i + 1 })}
+					class="grid items-start gap-4 sm:grid-cols-[2fr_1fr_auto]"
+					data-testid="lease-party-row-{i}"
+				>
+					<div class="space-y-1">
+						<FormField
+							id="lease-f-party-{i}-contact"
+							label={i18nMsg('leases-party-contact', 'Personne')}
+							required
+							error={errors[`party-${i}-contact`]}
+						>
+							{#snippet children(control)}
+								<ContactPicker
+									id={control.id}
+									selected={party.contact}
+									onSelect={(c) => {
+										party.contact = { id: c.id, name: c.name, active: c.active };
+										clearError(`party-${i}-contact`);
+									}}
+									placeholder={i18nMsg('leases-tenant-placeholder', 'Rechercher un contact…')}
+								/>
+							{/snippet}
+						</FormField>
+						{#if party.contact && !party.contact.active}
+							<StatusBadge
+								tone="neutral"
+								label={i18nMsg('leases-state-archived', 'Archivé')}
+								data-testid="lease-party-archived-{i}"
+							/>
+						{/if}
+					</div>
+					<FormField
+						id="lease-f-party-{i}-role"
+						label={i18nMsg('leases-party-role', 'Rôle')}
+						required
+						error={errors[`party-${i}-role`]}
+					>
+						{#snippet children(control)}
+							<NativeSelect bind:value={party.role} {...control}>
+								{#each LEASE_PARTY_ROLES as role (role)}<option value={role}>{partyRoleLabel(role)}</option>{/each}
+							</NativeSelect>
+						{/snippet}
+					</FormField>
+					{#if !readonly}
+						<Button
+							type="button"
+							variant="ghost"
+							size="sm"
+							class="sm:mt-6"
+							onclick={() => removeParty(i)}
+							aria-label={i18nMsg('leases-party-remove-aria', 'Retirer la personne { $n }', { n: i + 1 })}
+							data-testid="lease-party-remove-{i}"
+						>
+							<Trash2 class="h-4 w-4" aria-hidden="true" />
+							{i18nMsg('leases-party-remove', 'Retirer')}
+						</Button>
+					{/if}
+				</div>
+			{/each}
+			{@render fieldError('parties')}
+			{#if !readonly}
+				<Button
+					id="lease-f-parties"
+					type="button"
+					variant="outline"
+					size="sm"
+					onclick={addParty}
+					disabled={form.parties.length >= MAX_PARTIES}
+					data-testid="lease-party-add"
+				>
+					<Plus class="h-4 w-4" aria-hidden="true" />
+					{i18nMsg('leases-party-add', 'Ajouter une personne')}
+				</Button>
+			{/if}
+			<p class="text-xs text-text-muted">
+				{i18nMsg(
+					'leases-parties-memo',
+					'Ces indications sont un aide-mémoire : Kesh n’en tire aucun calcul ni aucun envoi.'
+				)}
+			</p>
+			<div class="flex items-center gap-2">
+				<input id="lease-f-familyHome" type="checkbox" bind:checked={form.familyHome} />
+				<label for="lease-f-familyHome" class="text-sm">
+					{i18nMsg('leases-family-home', 'Logement de la famille')}
+				</label>
+			</div>
+			<FormField
+				id="lease-f-jointLiability"
+				label={i18nMsg('leases-joint-liability', 'Solidarité entre locataires')}
+				optional
+				error={errors.jointLiability}
+			>
+				{#snippet children(control)}
+					<NativeSelect bind:value={form.jointLiability} {...control}>
+						<option value={null}>{i18nMsg('leases-joint-liability-unknown', 'Non renseigné')}</option>
+						<option value={true}>{i18nMsg('leases-joint-liability-yes', 'Oui')}</option>
+						<option value={false}>{i18nMsg('leases-joint-liability-no', 'Non')}</option>
+					</NativeSelect>
+				{/snippet}
+			</FormField>
 		</section>
 
 		<!-- Durée -->

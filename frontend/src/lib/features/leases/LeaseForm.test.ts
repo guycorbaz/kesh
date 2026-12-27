@@ -108,6 +108,9 @@ function lease(over: Partial<LeaseResponse> = {}): LeaseResponse {
 		rentAccountId: 9,
 		vatCodeId: null,
 		vatCodeIssue: null,
+		parties: [],
+		familyHome: false,
+		jointLiability: null,
 		amounts: [{ validFrom: '2026-01-01', rentAmount: '1000.00', chargesRegime: 'included' as const }],
 		state: 'current',
 		currentRent: '1000.00',
@@ -226,10 +229,11 @@ describe('LeaseForm — les composants de la charte (80-1d, AC 1, 6, 7)', () => 
 		}
 	});
 
-	it('dix facultatifs portent « (facultatif) », six obligatoires non ; aucun astérisque (FO2, Q7)', async () => {
+	it('onze facultatifs portent « (facultatif) », six obligatoires non ; aucun astérisque (FO2, Q7)', async () => {
 		const r = await monter();
 		await fireEvent.click(champ(r, 'depositHeld'));
 		const facultatifs = [
+			'jointLiability',
 			'endDate',
 			'dueTerms',
 			'noticeMonths',
@@ -602,5 +606,101 @@ describe('LeaseForm — montants datés et facturation (80-4c-bis, AC-3, AC-4)',
 		await fireEvent.click(r.getByTestId('lease-save'));
 		await waitFor(() => expect(api.updateLease).toHaveBeenCalledTimes(1));
 		expect(api.updateLease.mock.calls[0][1]).toMatchObject({ billingMonths: 1, billingAnchorMonth: 2, standingOrder: true });
+	});
+});
+
+describe('LeaseForm — personnes du bail (116-3)', () => {
+	const PERSONNES = [
+		{ contactId: 11, name: 'Anne Cotitulaire', role: 'tenant' as const, active: true },
+		{ contactId: 12, name: 'Bruno Garant', role: 'guarantor' as const, active: false },
+		{ contactId: 13, name: 'Carla Occupante', role: 'occupant' as const, active: true }
+	];
+	const REFUS = (partyIndex: number) => ({
+		status: 400,
+		code: 'LEASE_PARTY_IS_TENANT',
+		message: 'Cette personne est déjà le destinataire des factures.',
+		details: { field: 'contactId', partyIndex }
+	});
+
+	it('une ligne par personne, le destinataire nommé, la pastille du seul contact archivé', async () => {
+		const r = await monter({ lease: lease({ parties: PERSONNES, familyHome: true, jointLiability: true }) });
+		expect(r.getByTestId('lease-party-recipient').textContent).toBe('Dupont');
+		expect([0, 1, 2].map((i) => champ(r, `party-${i}-contact`).value)).toEqual(PERSONNES.map((p) => p.name));
+		expect([0, 1, 2].map((i) => champ(r, `party-${i}-role`).value)).toEqual(PERSONNES.map((p) => p.role));
+		expect(r.container.querySelectorAll('[data-testid^="lease-party-archived-"]')).toHaveLength(1);
+		expect(r.getByTestId('lease-party-archived-1').textContent).toContain('Archivé');
+		expect(champ(r, 'familyHome').checked).toBe(true);
+		const solidarite = r.container.querySelector('#lease-f-jointLiability') as HTMLSelectElement;
+		expect(solidarite.selectedOptions[0].textContent).toBe('Oui');
+	});
+
+	it('ajouter, choisir un contact et un rôle, régler les aide-mémoire : le corps les porte', async () => {
+		api.listContacts.mockResolvedValue({
+			items: [{ id: 21, name: 'Dora Conjointe', active: true, ideNumber: null }],
+			total: 1,
+			limit: 50,
+			offset: 0
+		});
+		const r = await monter({ lease: lease() });
+		expect(champ(r, 'party-0-contact')).toBeNull();
+		await fireEvent.click(r.getByTestId('lease-party-add'));
+		await fireEvent.focus(champ(r, 'party-0-contact'));
+		await fireEvent.mouseDown(await r.findByText('Dora Conjointe'), { button: 0 });
+		await choisir(r, 'party-0-role', 'Conjoint ou partenaire');
+		await fireEvent.click(champ(r, 'familyHome'));
+		await choisir(r, 'jointLiability', 'Non');
+		await fireEvent.click(r.getByTestId('lease-save'));
+		await waitFor(() => expect(api.updateLease).toHaveBeenCalledTimes(1));
+		expect(api.updateLease.mock.calls[0][1]).toMatchObject({
+			parties: [{ contactId: 21, role: 'spouse' }],
+			familyHome: true,
+			jointLiability: false
+		});
+	});
+
+	it('une ligne sans contact bloque l’envoi, message sous la ligne', async () => {
+		const r = await monter({ lease: lease() });
+		await fireEvent.click(r.getByTestId('lease-party-add'));
+		await fireEvent.click(r.getByTestId('lease-save'));
+		await waitFor(() =>
+			expect(r.container.querySelector('#lease-f-party-0-contact-error')?.textContent).toContain('obligatoire')
+		);
+		expect(api.updateLease).not.toHaveBeenCalled();
+	});
+
+	it('un refus du serveur se place sur sa ligne ; retirer une ligne efface les refus et garde les autres', async () => {
+		api.updateLease.mockRejectedValueOnce(REFUS(1));
+		const r = await monter({ lease: lease({ parties: PERSONNES }) });
+		await fireEvent.click(r.getByTestId('lease-save'));
+		await waitFor(() =>
+			expect(r.container.querySelector('#lease-f-party-1-contact-error')?.textContent).toContain('destinataire')
+		);
+		expect(r.container.querySelector('#lease-f-party-0-contact-error')).toBeNull();
+		expect(document.activeElement).toBe(champ(r, 'party-1-contact'));
+		await fireEvent.click(r.getByTestId('lease-party-remove-0'));
+		await waitFor(() => expect(champ(r, 'party-0-contact').value).toBe('Bruno Garant'));
+		expect(r.container.querySelector('[id^="lease-f-party-"][id$="-error"]')).toBeNull();
+		await fireEvent.click(r.getByTestId('lease-save'));
+		await waitFor(() => expect(api.updateLease).toHaveBeenCalledTimes(2));
+		expect(api.updateLease.mock.calls[1][1].parties).toEqual([
+			{ contactId: 12, role: 'guarantor' },
+			{ contactId: 13, role: 'occupant' }
+		]);
+	});
+
+	it('à vingt personnes, on n’en ajoute plus', async () => {
+		const vingt = Array.from({ length: 20 }, (_, i) => ({ ...PERSONNES[0], contactId: 100 + i, name: `P${i}` }));
+		const r = await monter({ lease: lease({ parties: vingt }) });
+		expect((r.getByTestId('lease-party-add') as HTMLButtonElement).disabled).toBe(true);
+		await fireEvent.click(r.getByTestId('lease-party-remove-19'));
+		await waitFor(() => expect((r.getByTestId('lease-party-add') as HTMLButtonElement).disabled).toBe(false));
+	});
+
+	it('lecture seule : les personnes se lisent, ni Ajouter ni Retirer', async () => {
+		const r = await monter({ lease: lease({ parties: PERSONNES }), readonly: true });
+		expect(champ(r, 'party-2-contact').value).toBe('Carla Occupante');
+		expect(champ(r, 'party-2-contact').closest('fieldset')?.disabled).toBe(true);
+		expect(r.queryByTestId('lease-party-add')).toBeNull();
+		expect(r.container.querySelectorAll('[data-testid^="lease-party-remove-"]')).toHaveLength(0);
 	});
 });

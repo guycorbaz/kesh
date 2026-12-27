@@ -65,6 +65,25 @@ export interface LeaseAmount {
 	chargesRegime: ChargesRegime;
 }
 
+/** Le rôle d'une personne du bail (Story 116-3) ; `tenant` : un cotitulaire. */
+export const LEASE_PARTY_ROLES = ['tenant', 'spouse', 'guarantor', 'occupant'] as const;
+export type LeasePartyRole = (typeof LEASE_PARTY_ROLES)[number];
+
+/** Une personne du bail, telle que le détail la rend ; la liste ne la porte pas. */
+export interface LeaseParty {
+	contactId: number;
+	name: string;
+	role: LeasePartyRole;
+	/** Faux : contact archivé depuis ; il reste admis sur la fiche. */
+	active: boolean;
+}
+
+/** Une personne telle qu'elle s'écrit. */
+export interface LeasePartyBody {
+	contactId: number;
+	role: LeasePartyRole;
+}
+
 /** Un élément de `GET /leases`. */
 export interface LeaseListItem {
 	id: number;
@@ -116,6 +135,11 @@ export interface LeaseResponse {
 	/** Le code TVA de la fiche ; `null` sans code. */
 	vatCodeId: number | null;
 	vatCodeIssue: LeaseVatCodeIssue | null;
+	/** Les personnes du bail ; le destinataire des factures (`contact`) n'y figure pas. */
+	parties: LeaseParty[];
+	familyHome: boolean;
+	/** Solidarité entre locataires ; `null` : non renseigné. */
+	jointLiability: boolean | null;
 	amounts: LeaseAmount[];
 	state: LeaseState;
 	currentRent: string | null;
@@ -161,6 +185,10 @@ export interface LeaseFieldsBody {
 	rentAccountId: number;
 	/** Toujours envoyé : absent ou `null` au `PUT`, le code s'efface (remplacement complet). */
 	vatCodeId: number | null;
+	/** Les trois champs partent toujours : le `PUT` refuse leur absence. */
+	parties: LeasePartyBody[];
+	familyHome: boolean;
+	jointLiability: boolean | null;
 	amounts: LeaseAmount[];
 }
 

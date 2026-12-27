@@ -1913,7 +1913,8 @@ const ATTENDU = {
 	// Story 116-5 (#223) : **5950 → 5951** — la communication du virement (`TransactionDetails.svelte`), relevé par la garde.
 	// Story 116-6 (#223) : **5951 → 5963** — la ligne en attente d'un geste (`ReconciliationProposals.svelte`, 8) et le panneau de choix (`InvoiceChoicePanel.svelte`, 4), relevé par la garde.
 	// Réunion de l'Epic 116 dans story/80-lot-loyers (2026-12-27) : les deux côtés gardés ; 6102 + (5963 − 5950) = **6115**.
-	sitesTotal: 6115,
+	// Story 116-3 (2026-12-27) : dix-huit appels à `LeaseForm.svelte`, quatre rôles à `partyRoleLabel` ; 6115 + 22 = **6137**.
+	sitesTotal: 6137,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée

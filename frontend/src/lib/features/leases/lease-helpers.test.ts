@@ -65,8 +65,8 @@ describe('refusalPlace — table « refus → place » contre la 80-1a', () => {
 	const codesDuGuide = [...SECTION.matchAll(/`(LEASE_[A-Z_]+)`/g)].map((m) => m[1]);
 	const codes = [...new Set(codesDuGuide)];
 
-	it('le guide de l’API nomme vingt-deux codes LEASE_* (80-1c : le refus du taux a disparu ; 80-5a-bis : la périodicité)', () => {
-		expect(codes.length).toBe(22);
+	it('le guide de l’API nomme vingt-sept codes LEASE_* (80-1c : le refus du taux a disparu ; 80-5a-bis : la périodicité ; 116-3 : cinq refus de personnes)', () => {
+		expect(codes.length).toBe(27);
 		expect(codes).toContain('LEASE_PERIODICITY_NOT_AT_BOUNDARY');
 		expect(codes).not.toContain('LEASE_VAT_RATE_INVALID');
 	});
@@ -113,6 +113,20 @@ describe('refusalPlace — table « refus → place » contre la 80-1a', () => {
 			expect(refusalPlace('LEASE_FIELD_INVALID', { field }, true)).toEqual({ kind: 'field', key: field });
 		}
 		expect(refusalPlace('LEASE_PERIODICITY_NOT_AT_BOUNDARY', undefined, false)).toEqual({ kind: 'field', key: 'billingMonths' });
+	});
+
+	it('116-3 : le refus d’une personne va à sa ligne, celui du nombre à la section', () => {
+		const contact = ['LEASE_PARTY_INVALID', 'LEASE_PARTY_ARCHIVED', 'LEASE_PARTY_DUPLICATE', 'LEASE_PARTY_IS_TENANT'];
+		for (const c of contact) {
+			expect(codes, c).toContain(c);
+			for (const creation of [true, false]) {
+				expect(refusalPlace(c, { field: 'contactId', partyIndex: 2 }, creation), c).toEqual({ kind: 'field', key: 'party-2-contact' });
+			}
+			expect(refusalPlace(c, { field: 'contactId' }, false), c).toEqual({ kind: 'field', key: 'parties' });
+		}
+		expect(refusalPlace('LEASE_FIELD_INVALID', { field: 'role', partyIndex: 0 }, false)).toEqual({ kind: 'field', key: 'party-0-role' });
+		expect(refusalPlace('LEASE_FIELD_INVALID', { field: 'parties' }, false)).toEqual({ kind: 'field', key: 'parties' });
+		expect(refusalPlace('LEASE_PARTY_TOO_MANY', { field: 'parties' }, false)).toEqual({ kind: 'field', key: 'parties' });
 	});
 
 	it('les noms JSON de LEASE_FIELD_INVALID nommés par la 80-1a placent le refus près du champ', () => {
@@ -480,6 +494,18 @@ describe('corps envoyé et contrôles de l’écran', () => {
 		expect(buildLeaseCreateBody(v).vatCodeId).toBe(12);
 		expect(buildLeaseCreateBody(v)).not.toHaveProperty('vatRate');
 	});
+	it('116-3 : les trois champs des personnes partent toujours, vides compris (le PUT refuse leur absence)', () => {
+		const b = buildLeaseUpdateBody(valide(), 3);
+		expect(b).toMatchObject({ parties: [], familyHome: false, jointLiability: null });
+	});
+	it('116-3 : une ligne sans contact choisi est refusée avant l’envoi', () => {
+		const v = valide();
+		v.parties = [
+			{ contact: { id: 5, name: 'A', active: true }, role: 'tenant' },
+			{ contact: null, role: 'spouse' }
+		];
+		expect(validateLeaseForm(v)).toEqual({ 'party-1-contact': 'required' });
+	});
 	it('validateLeaseForm : obligatoires, montant ambigu ou illisible', () => {
 		const v = emptyFormValues();
 		v.amounts = [
@@ -594,6 +620,9 @@ describe('formValuesFromLease', () => {
 		rentAccountId: 9,
 		vatCodeId: 7,
 		vatCodeIssue: null,
+		parties: [{ contactId: 12, name: 'Garant SA', role: 'guarantor', active: false }],
+		familyHome: true,
+		jointLiability: false,
 		amounts: [
 			{ validFrom: '2026-06-01', rentAmount: '1100.00', chargesRegime: 'included' },
 			{ validFrom: '2026-01-01', rentAmount: '1000.00', chargesRegime: 'included' }
@@ -612,6 +641,13 @@ describe('formValuesFromLease', () => {
 		expect(v.contactId).toBe(4);
 		expect(v.vatCodeId).toBe(7);
 		expect([v.buildingId, v.unitId, v.billingMonths]).toEqual([2, 6, 1]);
+	});
+	it('116-3 : personnes et aide-mémoire, de la fiche lue au corps envoyé', () => {
+		const v = formValuesFromLease(lease);
+		expect(v.parties).toEqual([{ contact: { id: 12, name: 'Garant SA', active: false }, role: 'guarantor' }]);
+		const b = buildLeaseUpdateBody(v, 2);
+		expect(b.parties).toEqual([{ contactId: 12, role: 'guarantor' }]);
+		expect([b.familyHome, b.jointLiability]).toEqual([true, false]);
 	});
 });
 

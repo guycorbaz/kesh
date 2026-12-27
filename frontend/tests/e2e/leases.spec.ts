@@ -106,6 +106,12 @@ async function pickContact(page: Page, name: string): Promise<void> {
 	await page.getByRole('listbox').getByRole('option').filter({ hasText: name }).first().click();
 }
 
+/** Choisit le contact de la ligne `i` des personnes du bail (116-3). */
+async function pickParty(page: Page, i: number, name: string): Promise<void> {
+	await page.locator(`#lease-f-party-${i}-contact`).fill(name);
+	await page.getByRole('listbox').getByRole('option').filter({ hasText: name }).first().click();
+}
+
 async function pickAccount(page: Page, number: string): Promise<void> {
 	await page.locator('#lease-f-rentAccountId').fill(number);
 	await page.getByRole('listbox').getByRole('option').filter({ hasText: number }).first().click();
@@ -581,6 +587,85 @@ test('modifier une fiche dont le contact a été archivé : le locataire reste a
 	}
 });
 
+test('personnes du bail (116-3) : ajouter, relire, essuyer un refus sur sa ligne, retirer, archiver', async ({ page }) => {
+	await loginAdmin(page);
+	const ctx = await authedApiContext(page);
+	try {
+		const u = uniq();
+		const destinataire = `Destinataire ${u}`;
+		const conjoint = `Conjoint ${u}`;
+		const garant = `Garant ${u}`;
+		const contactId = await createContactWithAddressViaApi(page, destinataire);
+		const conjointId = await createContactWithAddressViaApi(page, conjoint);
+		const garantId = await createContactWithAddressViaApi(page, garant);
+		const account = await revenueAccount(ctx, 'Loyers personnes');
+		const { id } = await leaseViaApi(ctx, { contactId, unitLabel: 'Personnes', rentAccountId: account.id });
+		const lire = async () => (await ctx.get(`/api/v1/leases/${id}`)).json();
+
+		// 1. Deux personnes et les deux aide-mémoire ; relus par l'API et à l'écran.
+		await page.goto(`/leases/${id}`);
+		await expect(page.getByTestId('lease-party-recipient')).toHaveText(destinataire);
+		await page.getByTestId('lease-party-add').click();
+		await pickParty(page, 0, conjoint);
+		await page.locator('#lease-f-party-0-role').selectOption('spouse');
+		await page.getByTestId('lease-party-add').click();
+		await pickParty(page, 1, garant);
+		await page.locator('#lease-f-party-1-role').selectOption('guarantor');
+		await page.locator('#lease-f-familyHome').check();
+		await page.locator('#lease-f-jointLiability').selectOption({ index: 1 });
+		await page.getByTestId('lease-save').click();
+		await expect
+			.poll(async () => (await lire()).parties.map((p: { contactId: number; role: string }) => [p.contactId, p.role]))
+			.toEqual([
+				[conjointId, 'spouse'],
+				[garantId, 'guarantor'],
+			]);
+		expect(await lire()).toMatchObject({ familyHome: true, jointLiability: true });
+		await page.reload();
+		await expect(page.locator('#lease-f-party-1-contact')).toHaveValue(garant);
+
+		// 2. Le destinataire parmi les personnes : refusé par le serveur, sur sa ligne ; rien n'est écrit.
+		await page.getByTestId('lease-party-add').click();
+		await pickParty(page, 2, destinataire);
+		await page.getByTestId('lease-save').click();
+		await expect(page.locator('#lease-f-party-2-contact-error')).toBeVisible();
+		await expect(page.locator('#lease-f-party-2-contact')).toBeFocused();
+		await expect(page.locator('#lease-f-party-0-contact-error')).toHaveCount(0);
+		expect((await lire()).parties).toHaveLength(2);
+
+		// 3. La ligne fautive et la première retirées : il reste le garant.
+		await page.getByTestId('lease-party-remove-2').click();
+		await page.getByTestId('lease-party-remove-0').click();
+		await expect(page.locator('#lease-f-party-0-contact')).toHaveValue(garant);
+		await page.getByTestId('lease-save').click();
+		await expect
+			.poll(async () => (await lire()).parties.map((p: { contactId: number }) => p.contactId))
+			.toEqual([garantId]);
+
+		// 4. Le garant archivé au carnet d'adresses reste sur la fiche, avec sa pastille.
+		const got = await (await ctx.get(`/api/v1/contacts/${garantId}`)).json();
+		const arch = await ctx.put(`/api/v1/contacts/${garantId}/archive`, { data: { version: got.version } });
+		expect(arch.ok(), `archivage du contact : ${arch.status()}`).toBeTruthy();
+		await page.reload();
+		await expect(page.getByTestId('lease-party-archived-0')).toBeVisible();
+		const axe = await new AxeBuilder({ page }).include('[data-testid="lease-parties"]').analyze();
+		expect(axe.violations).toEqual([]);
+		await page.locator('#lease-f-remark').fill('garant archivé');
+		await page.getByTestId('lease-save').click();
+		await expect.poll(async () => (await lire()).remark).toBe('garant archivé');
+		expect((await lire()).parties).toHaveLength(1);
+
+		// 5. Fiche archivée : les personnes se lisent, sans geste.
+		await page.getByTestId('lease-archive').click();
+		await expect(page.getByTestId('lease-reactivate')).toBeVisible();
+		await expect(page.locator('#lease-f-party-0-contact')).toBeDisabled();
+		await expect(page.getByTestId('lease-party-add')).toHaveCount(0);
+		await expect(page.getByTestId('lease-party-remove-0')).toHaveCount(0);
+	} finally {
+		await disposeContextSafe(ctx);
+	}
+});
+
 test('accessibilité (axe) : la liste peuplée, la fiche et la création', async ({ page }) => {
 	await loginAdmin(page);
 	const ctx = await authedApiContext(page);
@@ -628,7 +713,15 @@ test('Consultation : liste et fiche en lecture seule, /leases/new renvoie à la 
 		const name = `Locataire lecture ${uniq()}`;
 		const contactId = await createContactWithAddressViaApi(page, name);
 		const account = await revenueAccount(ctx, 'Loyers lecture');
-		id = (await leaseViaApi(ctx, { contactId, unitLabel: 'Lecture', rentAccountId: account.id })).id;
+		const autre = await createContactWithAddressViaApi(page, `Cotitulaire lecture ${uniq()}`);
+		id = (
+			await leaseViaApi(ctx, {
+				contactId,
+				unitLabel: 'Lecture',
+				rentAccountId: account.id,
+				parties: [{ contactId: autre, role: 'tenant' }],
+			})
+		).id;
 	} finally {
 		await disposeContextSafe(ctx);
 	}
@@ -646,6 +739,11 @@ test('Consultation : liste et fiche en lecture seule, /leases/new renvoie à la 
 	await expect(page.getByTestId('leases-new-button')).toHaveCount(0);
 	await page.getByTestId(`lease-link-${id}`).click();
 	await expect(page.locator('#lease-f-remark')).toBeDisabled();
+	// Les personnes du bail se lisent, sans geste (116-3).
+	await expect(page.locator('#lease-f-party-0-contact')).toHaveValue(/^Cotitulaire lecture/);
+	await expect(page.locator('#lease-f-party-0-contact')).toBeDisabled();
+	await expect(page.getByTestId('lease-party-add')).toHaveCount(0);
+	await expect(page.getByTestId('lease-party-remove-0')).toHaveCount(0);
 	await expect(page.getByTestId('lease-save')).toHaveCount(0);
 	await expect(page.getByTestId('lease-archive')).toHaveCount(0);
 	await expect(page.getByTestId('lease-reactivate')).toHaveCount(0);
