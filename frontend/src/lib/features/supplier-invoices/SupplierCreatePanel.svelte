@@ -226,7 +226,7 @@
 		<label class="block text-sm">
 			{i18nMsg('supplier-invoices-new-supplier-type', 'Type')}
 			<select
-				class="mt-1 w-full rounded border px-2 py-1 aria-invalid:border-destructive"
+				class="mt-1 w-full rounded border px-2 py-1"
 				bind:value={contactType}
 				onchange={scheduleProbe}
 				data-testid="supplier-new-type"
@@ -238,7 +238,7 @@
 		{#if contactType === 'Personne'}
 			<label class="block text-sm">
 				{i18nMsg('supplier-invoices-new-supplier-first-name', 'Prénom')}
-				<input class="mt-1 w-full rounded border px-2 py-1" bind:value={firstName} oninput={scheduleProbe} aria-invalid={!!nameTooLong} aria-describedby={nameTooLong ? 'supplier-new-name-error' : undefined} />
+				<input class="mt-1 w-full rounded border px-2 py-1 aria-invalid:border-destructive" bind:value={firstName} oninput={scheduleProbe} aria-invalid={!!nameTooLong} aria-describedby={nameTooLong ? 'supplier-new-name-error' : undefined} />
 			</label>
 			<label class="block text-sm">
 				{i18nMsg('supplier-invoices-new-supplier-last-name', 'Nom de famille')}

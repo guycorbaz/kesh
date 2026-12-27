@@ -367,7 +367,8 @@
 		</button>
 	{/if}
 
-	{#if actionError && (batch.status !== 'generated' || downloadFailed)}
+	<!-- Un lot devenu bloqué le dit déjà juste au-dessus : pas deux fois. -->
+	{#if actionError && (downloadFailed ? !pain001Blocked(batch) : batch.status !== 'generated')}
 		<p class="mb-2 text-sm text-destructive" role="alert" data-testid="payment-batch-action-error">{actionError}</p>
 	{/if}
 
