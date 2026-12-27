@@ -27,7 +27,7 @@
     champ change. Un refus général (avis, rechargement) est rendu à la page par `onFailure`.
 -->
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import { Plus, Trash2 } from '@lucide/svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
@@ -382,15 +382,21 @@
 	const MAX_PARTIES = 20;
 	/** Le destinataire des factures : le locataire de la fiche, ou celui qu'on vient de choisir. */
 	const recipientName = $derived(lease?.contact.name ?? selectedContact?.name ?? null);
-	function addParty() {
+	/** Le focus va au champ de la ligne neuve : sans cela, il resterait sous elle. */
+	async function addParty() {
 		form.parties.push({ contact: null, role: 'tenant' });
+		await tick();
+		document.getElementById(`lease-f-party-${form.parties.length - 1}-contact`)?.focus();
 	}
-	function removeParty(i: number) {
+	/** Le bouton pressé disparaît avec sa ligne : le focus va à *Ajouter une personne*. */
+	async function removeParty(i: number) {
 		form.parties = form.parties.filter((_, j) => j !== i);
 		// Les clés d'erreur des lignes suivantes ne désignent plus les mêmes lignes.
 		errors = Object.fromEntries(
 			Object.entries(errors).filter(([k]) => !k.startsWith('party-') && k !== 'parties')
 		);
+		await tick();
+		document.getElementById('lease-f-parties')?.focus();
 	}
 
 	// --- Historique du loyer ---------------------------------------------------------------------

@@ -1141,12 +1141,14 @@ async fn remplacement_en_bloc(pool: MySqlPool) {
     let anne = personne(&pool, &m, "Anne Exemple").await;
     let luc = personne(&pool, &m, "Luc Exemple").await;
     let id = creer(&pool, &m).await.lease.id;
-    let etapes: [Vec<NewLeaseParty>; 4] = [
+    let etapes: [Vec<NewLeaseParty>; 5] = [
         vec![role(anne, LeasePartyRole::Tenant)],
         vec![
             role(luc, LeasePartyRole::Guarantor),
             role(anne, LeasePartyRole::Tenant),
         ],
+        vec![role(luc, LeasePartyRole::Guarantor)],
+        // Le rôle seul change : la comparaison porte sur le couple, non sur le contact.
         vec![role(luc, LeasePartyRole::Occupant)],
         vec![],
     ];

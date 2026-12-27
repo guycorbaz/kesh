@@ -95,7 +95,9 @@ afin de savoir qui a signé, qui répond de la dette et à qui écrire.
 
 **Règles de la charte exercées** (§ 14), à vérifier en revue : FO2 (« (facultatif) », clé `common-optional`, au titre de la
 section et à la solidarité), FO8 (`ContactPicker`, et la liste de choix commune pour le rôle), BO3, BO7 (gestes cachés, non
-grisés), TA12 (`StatusBadge`), ME6, VO3. Aucun écart laissé.
+grisés), TA12 (`StatusBadge`), ME6, VO3. Un écart (revue P1) : `ContactPicker` ne
+reçoit que l'`id`, si bien que ni l'erreur ni l'obligation d'une ligne ne sont reliées à son champ. C'est l'écart E-10 de la 80-1d,
+déjà celui du champ *Locataire* ; le composant partagé n'est pas changé ici.
 
 ## Textes
 
@@ -184,7 +186,8 @@ rôle Consultation.
 
 - **Angles morts assumés** : pas d'historique des entrées et sorties de cotitulaires (l'audit garde l'avant et l'après) ;
   une personne à deux rôles n'en porte qu'un ; aucun contrôle de cohérence entre « logement de la famille » et la présence
-  d'un conjoint.
+  d'un conjoint ; tant qu'une erreur s'affiche sous un contact (*Personne* ou *Locataire*), un clic dans le champ n'ouvre pas la
+  liste, une frappe ou une flèche l'ouvre.
 - **Données personnelles** : un garant devient un contact de la société et figure dans les exports, comme tout contact.
 - **Périmètre exclu** : impression de plusieurs noms (D2), reconnaissance du payeur par ces personnes (Q6), part de
   loyer, garantie de loyer, changement de locataire (Epic 117), création d'un contact depuis la fiche.
@@ -202,6 +205,13 @@ Tranchée le 2026-12-26 : **Q5**, un seul nom sur la facture. Ouverte, sans effe
 
 - **Q6** — Reconnaître au rapprochement le nom d'un cotitulaire ou du conjoint ? **Recommandation : oui, à l'Epic 117**,
   par une issue à part. D'ici là, le numéro de la facture dans la communication (116-5) suffit à la désigner.
+
+Ouverte, posée au Project Lead le 2026-12-27 :
+
+- **Réactiver un contact** — Des textes conseillent « réactivez-le », or ni l'écran ni l'API ne réactivent un contact. Faut-il un
+  bouton *Réactiver*, ou corriger les textes ? Rien n'est changé d'ici là. Sites : `leases-party-archived` et
+  `error-lease-tenant-archived` dans les quatre langues, leurs replis de `kesh-api/src/errors.rs`, R526 au manuel. Deux
+  sites de plus, hors de cette story : R2052 (préparation du lot) et `error-contact-archived` (envoi d'une facture par e-mail).
 
 ## Notes de version
 
@@ -231,6 +241,13 @@ Tranchée le 2026-12-26 : **Q5**, un seul nom sur la facture. Ouverte, sans effe
 - 2026-12-27 — **Développement** (Opus 5.6), sur `7e04451b4`. État de départ recompté (T0) : 115 migrations, 57 tables à
   l'export ; `lease_rents` s'appelle désormais `lease_amounts`. À l'arrivée : 116 migrations, 58 tables. La T1 n'a pas eu
   son commit à part : le code et ses tests ont été écrits ensemble, le rouge se prouve par les mutations M1 à M7.
+- 2026-12-27 — **Revue de code, passe 1** (complète, contexte frais, Sonnet, sur `e1d546b6c` ; rapport hors dépôt,
+  `kesh-gate-logs/e116/revue-116-3-p1.md`). CRITICAL 0, HIGH 0, MEDIUM 0, LOW 6, aucun réfuté, traités en un lot : changement de rôle
+  seul éprouvé, mutation M8 (L1) ; écart E-10 déclaré (L2) ; focus après *Ajouter* et *Retirer* (L3) ; angle mort d'`openOnFocus`
+  (L4) ; phrase d'introduction du manuel (L5) ; art. 266m et 266n CO, R2172 (L6). Contrôles
+  ciblés : `fmt`, clippy de `kesh-db`, `leases_repository` 31/31, `textes_coherents` 81/81, `le_manuel`, `check`, lint i18n, Vitest
+  11 344/11 344, `build`, E2E `leases` 20/20, manuel compilé ; M8 (comparaison par contact seul) fait rougir `remplacement_en_bloc`.
+  Suite : passe ciblée sur cette remédiation.
 
 ## Dev Agent Record
 
@@ -266,9 +283,7 @@ Opus 5.6
 - **Écran** : des lignes de champs et non un tableau, dont le défilement couperait la liste de `ContactPicker`. Au rang 20,
   *Ajouter une personne* est désactivé, comme *Ajouter une ligne* du loyer à 120.
 - `ContactPicker`, composant partagé : `openOnFocus` (vrai par défaut) ; le type de `selected` se réduit à l'identifiant et au nom, qu'il lit seuls.
-- **À trancher par le Project Lead** : `leases-party-archived` conseille « réactivez-le », comme `error-lease-tenant-archived`
-  déjà livrée ; or ni l'écran ni l'API ne réactivent un contact. Le texte de la fiche est gardé ; le manuel (R2170) conseille
-  « choisissez un contact actif ». R526, antérieure, dit encore « réactivez le contact ».
+- **« réactivez-le »** : texte de la fiche gardé, voir les questions au Project Lead ; R2170 conseille « choisissez un contact actif ».
 
 ### File List
 

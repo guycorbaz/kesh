@@ -690,12 +690,22 @@ describe('LeaseForm — personnes du bail (116-3)', () => {
 		]);
 	});
 
+	it('clavier : après Ajouter, le focus est au contact de la ligne neuve ; après Retirer, à Ajouter', async () => {
+		const r = await monter({ lease: lease({ parties: PERSONNES }) });
+		await fireEvent.click(r.getByTestId('lease-party-add'));
+		await waitFor(() => expect(document.activeElement).toBe(champ(r, 'party-3-contact')));
+		await fireEvent.click(r.getByTestId('lease-party-remove-1'));
+		await waitFor(() => expect(document.activeElement).toBe(r.getByTestId('lease-party-add')));
+	});
+
 	it('à vingt personnes, on n’en ajoute plus', async () => {
 		const vingt = Array.from({ length: 20 }, (_, i) => ({ ...PERSONNES[0], contactId: 100 + i, name: `P${i}` }));
 		const r = await monter({ lease: lease({ parties: vingt }) });
 		expect((r.getByTestId('lease-party-add') as HTMLButtonElement).disabled).toBe(true);
 		await fireEvent.click(r.getByTestId('lease-party-remove-19'));
 		await waitFor(() => expect((r.getByTestId('lease-party-add') as HTMLButtonElement).disabled).toBe(false));
+		// Le bouton redevient actif avant de recevoir le focus.
+		await waitFor(() => expect(document.activeElement).toBe(r.getByTestId('lease-party-add')));
 	});
 
 	it('lecture seule : les personnes se lisent, ni Ajouter ni Retirer', async () => {
