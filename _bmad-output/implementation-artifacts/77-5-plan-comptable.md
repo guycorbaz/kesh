@@ -162,7 +162,11 @@ Chaque règle a été lue au code de cette base. « dépôt » : `crates/kesh-db
 
 - `langage-clair.py` `mesure`, `glossaire`, `structure` : verts, 0 terme à éviter, 18 sous-sections, 189 marqueurs distincts.
 - Manuel construit hors du dépôt (`make user`) : aucune référence indéfinie ; pages du chapitre regardées.
-- `textes_coherents` : en attente au moment de ce commit.
+- `textes_coherents`, premier passage : 79 réussis, 2 rouges, dus à ce chapitre (comptes 3010 et suivants absents des plans livrés ; phrase
+  « Kesh fournit trois plans comptables » attendue). Texte corrigé. **Second passage pas encore exécuté** : il attend une place mem-guard.
+- `mcp_matrice_manuel`, `configuration_transmise`, `audit_route_registry` : verts (51 réussis).
+- `kesh-db --lib le_manuel` : **rouge hérité de la base**. La ligne « \textbf{Taux TVA} » attendue par `vat_rates.rs:1140` manque déjà à
+  `39aa31c1f` ; elle est sortie avec `dfef86ce9` (carnet d'adresses). Non corrigé ici.
 - Journaux et PDF de recette : `kesh-gate-logs/e77/77-5/`.
 
 ## Change Log
