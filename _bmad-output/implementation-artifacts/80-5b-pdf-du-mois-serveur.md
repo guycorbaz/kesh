@@ -180,6 +180,11 @@ constater le rouge, restaurer, **toucher le fichier**) :
 - **Mémoire et durée** : 500 documents d'une centaine de kilo-octets au plus tiennent en mémoire ; la mesure du T0 le
   confirme. Le premier sommaire fige, donc écrit : la configuration de serveur frontal donnée au manuel coupe à 300 s. La
   relance adopte ce qui est déjà figé.
+- **Angles morts assumés** (revue de code, passe 1). *Mémoire* : la borne de 500 factures vaut par requête, non entre
+  requêtes ; plusieurs lots demandés en même temps s'additionnent (environ 110 Mo au plus haut pour 500, mesurés). *Recto
+  verso* : les factures se suivent sans page blanche ; imprimée des deux côtés, la première page d'une facture peut sortir
+  au dos de la précédente. L'écran et le manuel utilisateur disent d'imprimer en recto (80-5c) ; insérer une page
+  blanche serait une décision du Project Lead, à qui l'orchestrateur la soumet.
 - **Périmètre exclu** : tout écran, et ce qu'il dit des absentes (80-5c) ; envoi par e-mail ; courriers ; filigrane ou page
   de garde.
 - **Recoupements** : `kesh-qrbill` avec la story de #2218 ; `audit_route_registry.rs` et `docs/api-external.md` avec les 80-5a
@@ -220,6 +225,14 @@ constater le rouge, restaurer, **toucher le fichier**) :
 
 - 2026-12-27 — **Développée** (Opus 5.6). Aucune règle ne change ; écarts et gates au Dev Agent Record.
 
+- 2026-12-27 — **Revue de code terminée en une passe** : passe 1, complète (contexte frais, Sonnet 5.6), sur `c29cc9fdb`,
+  0/0/0/3 ; rapport hors dépôt, `kesh-gate-logs/e80/`. **L1** (recto verso) et **L3** (mémoire entre requêtes) : angles
+  morts écrits aux Dev Notes, « Imprimez en recto » ajouté à la 80-5c. **L2** (attributs hérités non éprouvés) : un test
+  neuf, vu rouge par mutation. Aucun code de production ne change depuis la passe, donc aucune passe de plus. *Joué après
+  la passe* : `fmt`, `clippy --workspace --all-targets`, `assemblage` (9), `lease_invoices_pdf_e2e` (19), les cinq tests
+  unitaires du module de la route, mutations M6, M7, M9 et H. *Reste* : gate complet, contrôles du frontend et E2E
+  complet, communs au lot des loyers.
+
 ## Dev Agent Record
 
 ### Agent Model Used
@@ -255,9 +268,9 @@ début de période.
 - Le manuel d'administration dit aussi, à la portée des clés (`securite.tex`), que ces lectures figent.
 - Aucun numéro de règle du manuel employé (R2160 à R2179 libres) : ils ne marquent que le manuel utilisateur, à la 80-5c.
 
-**Mutations** : six jouées sur neuf, toutes rouges sur leur test, source restaurée puis tests repassés au vert : M1, M2, M3,
-M4, M5 et M8. **M6, M7 et M9 n'ont pas été jouées** (demande de l'orchestrateur : station chargée, borner aux mutations qui
-touchent les comptes ou l'exactitude du PDF). Leurs tests existent et sont verts.
+**Mutations** : les neuf jouées, toutes rouges sur leur test, source restaurée et tests repassés au vert. M6, M7 et M9 l'ont
+été après la revue de code, avec une dixième hors tableau, **H** : la boucle qui rend à la page ses attributs hérités
+(`assemblage.rs`) retirée, `attributs_herites_portes_par_la_page` rougit.
 
 **Recette du fichier** (serveur réel, données inventées, QR-IBAN) : trois factures imprimables, dont une de trois pages, un
 ordre permanent et une adresse incomplète. Les cinq pages du fichier réuni sont identiques au pixel (150 ppp) à celles des
@@ -271,7 +284,7 @@ appel, fichier 0,6 s. Cinq cents : 47 Mo ; sommaire 8,3 s, fichier 3,1 s ; mémo
 erreur, que le bouchon rendait toujours), `lease_invoices_e2e` vert. Code écrit : 1725 tests ciblés (`kesh-qrbill`,
 `kesh-i18n`, unitaires de `kesh-api` et ses binaires touchés), 1724 verts et un rouge de montage
 (`aucune_facture_a_imprimer`), corrigé. À la fin : `fmt` et `clippy --workspace --all-targets` verts, `lease_invoices_e2e`
-(72), `lease_invoices_pdf_e2e` (19) et `assemblage` (8) verts. **Restent à l'orchestrateur** : gate complet, contrôles du
+(72), `lease_invoices_pdf_e2e` (19) et `assemblage` (8, puis 9 après la revue) verts. **Restent à l'orchestrateur** : gate complet, contrôles du
 frontend, E2E complet (T6). Le manuel n'a pas été composé en PDF.
 
 ### File List
