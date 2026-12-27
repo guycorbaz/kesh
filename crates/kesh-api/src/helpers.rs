@@ -92,8 +92,8 @@ pub fn optional_visible(value: Option<&str>, field: &str) -> Result<Option<Strin
 
 /// Rogne un texte et compose ses accents (NFC) — un nom ou une adresse copiés d'un
 /// Mac peuvent porter « é » en deux signes, dont l'accent n'a pas de glyphe dans la
-/// police du PDF (#1411). Employé par [`optional_visible`] et par
-/// [`crate::address_input`].
+/// police du PDF (#1411). Employé par [`optional_visible`], par
+/// [`crate::address_input`] et par le nom de la société.
 pub(crate) fn rogner_et_composer(texte: &str) -> String {
     texte.trim().nfc().collect()
 }

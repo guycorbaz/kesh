@@ -2503,8 +2503,8 @@ const COMMENTAIRE_LARGEUR: f32 = PAGE_W - 20.0 - 20.0;
 ///   U+3000…) → une espace, sans quoi deux mots se colleraient (la coupe ne sépare que sur
 ///   `' '`, et `lopdf` retire ce que WinAnsi ne porte pas) ;
 /// - U+00AD (trait d'union conditionnel) retiré ;
-/// - le signe moins U+2212 et les traits d'union U+2010 et U+2011, absents de WinAnsi → `-`
-///   (#1400) : retirés, « Remise −50 » dirait « Remise 50 » ;
+/// - le signe moins U+2212 et les tirets U+2010, U+2011, U+2012 et U+2015, absents de WinAnsi
+///   → `-` (#1400) : retirés, « Remise −50 » dirait « Remise 50 » ;
 /// - les 125 lettres du § 4.1.1 hors WinAnsi repliées sur leur base
 ///   ([`repli`](crate::texte::repli)) ;
 /// - tout caractère que WinAnsi ne porte pas (largeur nulle : CJK, émoji, U+200B…) retiré :
@@ -2522,7 +2522,7 @@ fn texte_de_commentaire(description: &str) -> String {
             }
             '\n' | '\u{0B}' | '\u{0C}' | '\u{85}' | '\u{2028}' | '\u{2029}' => texte.push('\n'),
             c if c.is_whitespace() => texte.push(' '),
-            '\u{2212}' | '\u{2010}' | '\u{2011}' => texte.push('-'),
+            '\u{2212}' | '\u{2010}'..='\u{2012}' | '\u{2015}' => texte.push('-'),
             '\u{00AD}' => {}
             c => {
                 let base = crate::texte::repli(c).map_or_else(|| c.to_string(), str::to_string);
@@ -5159,11 +5159,11 @@ mod tests {
         );
     }
 
-    /// **#1400** — le signe moins et les traits d'union absents de la police s'impriment
-    /// `-`, en désignation comme en commentaire ; les tirets que la police porte restent.
+    /// **#1400** — le signe moins et les tirets absents de la police s'impriment
+    /// `-`, en désignation comme en commentaire ; les tirets que la police porte (U+2013, U+2014) restent.
     #[test]
     fn signe_moins_et_traits_d_union_s_impriment_1400() {
-        for signe in ['\u{2212}', '\u{2010}', '\u{2011}'] {
+        for signe in ['\u{2212}', '\u{2010}', '\u{2011}', '\u{2012}', '\u{2015}'] {
             let texte = format!("Remise {signe}50");
             assert_eq!(lignes_de_designation(&texte), ["Remise -50"], "{texte:?}");
             assert_eq!(lignes_de_commentaire(&texte), ["Remise -50"], "{texte:?}");

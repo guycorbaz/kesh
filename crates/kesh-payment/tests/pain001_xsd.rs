@@ -119,7 +119,7 @@ fn lot_aux_caracteres_speciaux_valide_contre_le_schema_six() {
 
 /// Chaque signe que le fichier remplace ou retire, écrit ici à la main (points de code
 /// de la fiche 119-1, § 9) : le lot entier reste conforme au schéma, noms du fournisseur, du
-/// débiteur et communication compris. Contre-preuve : un signe sans équivalent le rompt.
+/// débiteur et communication compris.
 #[test]
 fn les_signes_typographiques_valident_contre_le_schema_six() {
     let points: Vec<u32> = [

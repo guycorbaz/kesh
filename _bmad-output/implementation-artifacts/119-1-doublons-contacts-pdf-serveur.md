@@ -202,7 +202,7 @@ Et au § *Le compte débité*, second alinéa, qui dit déjà qu'un fichier gard
 
 **Manuel.** `facturation.tex:704` : retirer le conseil d'écrire le signe moins au clavier, devenu faux, et **garder la rubrique `\keshmiseenoeuvre`**, que le guide de rédaction impose, avec une phrase : « Rien à faire : le PDF se produit tel quel. » ; R184 : les trois signes s'impriment par un trait d'union ; R185 : retirer « signe moins « − » » de la liste.
 
-**Reste ouvert.** Le grec et le cyrillique disparaissent toujours. L'orchestrateur ouvre une issue pour cette part (« Plus tard », numéro à reporter) **avant** de fermer #1400.
+**Reste ouvert.** Le grec et le cyrillique disparaissent toujours. Cette part a son issue, #2298 (« Plus tard »).
 
 ## § 11 — #942 : la QR-facture refuse les guillemets courbes et le tiret demi-cadratin
 
@@ -252,7 +252,7 @@ Les tests qui ne font que mettre en forme un message déjà reçu (`invoice_pdf_
 
 ## Tâches
 
-- [x] 0. Rejouer les prémisses des onze sections ; reproduire #1411 au PDF d'un avoir (§ 6) ; reporter les numéros des issues à venir (#2296 reportée ; les deux autres ne sont pas ouvertes).
+- [x] 0. Rejouer les prémisses des onze sections ; reproduire #1411 au PDF d'un avoir (§ 6) ; reporter les numéros des issues à venir (#2296, #2297, #2298).
 - [x] 1 à 11. Une par section : test rouge, correctif, manuel, commit.
 - [x] 12. Greper chaque symptôme corrigé (commentaires, manuels, tests) ; cocher la règle « manuel » de chaque section.
 - [x] 13. Contrôle de recoupement : `git diff --name-only` de la story contre les branches de la TVA, de l'Epic 41, de l'Epic 115 et de l'Epic 118.
@@ -276,7 +276,10 @@ Les tests qui ne font que mettre en forme un message déjà reçu (`invoice_pdf_
 - § 1 : U+00AD peut tenir la place d'un vrai trait d'union dans un PDF : « FA\u{AD}12 » égale « FA12 », non « FA-12 ».
 - § 4 : un niveau créé par l'API puis supprimé avant toute lecture laisse semer les trois niveaux.
 - § 9 : un nom fait des seuls caractères retirés donnerait un `Nm` vide, refusé par le schéma ; § 5 empêche d'en saisir de nouveaux.
-- § 9 : un nom de fournisseur de plus de 70 caractères bloque le téléchargement, comme aujourd'hui : défaut à part, issue à venir (numéro à reporter), v0.31.0.
+- § 9 : un nom de fournisseur de plus de 70 caractères bloque le téléchargement, comme aujourd'hui : défaut à part, #2297, v0.31.0.
+- § 9 : au rapprochement bancaire, la communication d'un relevé (« FA-2026 ») ne ressemble plus à une référence enregistrée avec un tiret typographique (« FA–2026 ») : la désignation ne compte plus dans la proposition ; au besoin, la facture se rattache à la main. Rien ne régresse : un tel fichier n'était pas conforme.
+- § 6 : une raison sociale de la société déjà enregistrée avec un accent décomposé le perd en tête des rapports jusqu'à ce qu'on l'enregistre de nouveau.
+- § 8 : une coordonnée de 98 à 100 mm perd sa fin, alors qu'elle s'imprimait entière sans toucher le bloc de droite. Rare (capitales larges), assumé pour garder un écart.
 - § 7 et § 8 : une valeur coupée perd sa fin à l'imprimé ; la fiche la garde.
 - § 10 : hors des commentaires et des désignations (téléphone, conditions de paiement, unité), ces signes disparaissent toujours.
 - § 11 : un avoir n'est pas figé : réimprimé, un avoir déjà émis montre au nom et à l'adresse les signes ordinaires. Sans effet sur les comptes.
@@ -284,7 +287,7 @@ Les tests qui ne font que mettre en forme un message déjà reçu (`invoice_pdf_
 
 ## Question au Project Lead
 
-**Aucune pour cette story.** Q1 en est sortie : elle est portée par l'issue à venir de la v0.31.0 sur les noms que le lot ne peut pas écrire (plus de 70 caractères), où la règle « écarter la facture du lot » est posée à Guy. Rappel de la question :
+**Aucune pour cette story.** Q1 en est sortie : elle est portée par #2297 (v0.31.0), sur les noms que le lot ne peut pas écrire (plus de 70 caractères), où la règle « écarter la facture du lot » est posée à Guy. Rappel de la question :
 
 **Q1 (§ 9) — un nom en grec ou en cyrillique dans un fichier pain.001.** Aujourd'hui, Kesh l'écrit tel quel ; le fichier n'est pas conforme et la banque peut le rejeter, sans que Kesh ait prévenu. Trois voies : (a) garder ce comportement et le dire au manuel ; (b) écarter la facture à la création du lot, avec un motif ; (c) remplacer le caractère. Le § 9 garde (a) et n'attend pas la réponse ; (b) demande un code d'erreur neuf.
 
@@ -301,6 +304,12 @@ Les tests qui ne font que mettre en forme un message déjà reçu (`invoice_pdf_
   - § 7 et § 8 : une phrase commune au manuel pour les deux coupures.
   - § 11 : une étiquette LaTeX neuve (`sec:caracteres-qr-facture`), à laquelle R187 renvoie au lieu de répéter la règle.
   - Trouvé par les contrôles : un import manquait dans `validation.rs` (corrigé dans le commit de #942) ; un retrait de « … » sans effet, révélé par une mutation qui survivait, est ôté de `tronquer_a_largeur` (commit de #2178).
+- 2026-12-27 : revue de code P1 (Sonnet 5.6, complète) sur `d87fd77ba..c756b486e`, 0/0/0/7, remédiée en un lot (Opus 5.6).
+  - L1 : le nom de la société s'enregistre composé, avant le compte de ses caractères. C'est le seul texte de la société que `kesh-report` imprime ; l'adresse l'était déjà.
+  - L7 : U+2012 s'imprime « - » ; U+2015, absent de la police lui aussi, a le même sort. Phrase du manuel (R184) élargie, devenue fausse sans cela.
+  - L3, L4, L5 : phrase fausse d'un commentaire de test, « Depuis la version 0.19.1 » et renvoi au minimum de MariaDB corrigés.
+  - L2 et L6 : angles morts écrits. #2297 et #2298 reportées.
+  - Deux tests vus rouges, puis verts. Rejoués sur le code remédié : fmt, clippy, `textes_coherents` (81), nextest ciblé (1342, 29 et 357 tests, les binaires du nom de la société et de l'assistant en plus), construction des manuels.
 
 ## Dev Agent Record
 
@@ -334,4 +343,4 @@ Modèle : Opus 5.6. Un commit par issue, sur `story/119-1-doublons-contacts-pdf`
 
 **À regarder en revue.** Une coordonnée large de peu plus de 98 mm perd désormais sa fin, alors qu'elle s'imprimait entière sans toucher le bloc de droite. Un caractère de contrôle entre deux lettres est retiré du pain.001 sans laisser d'espace.
 
-**À faire par l'orchestrateur** : ouvrir l'issue du grec et du cyrillique avant de fermer #1400, et celle des noms de plus de 70 caractères (v0.31.0).
+**Issues ouvertes pour ce qui reste** : #2298 (grec et cyrillique au PDF, « Plus tard ») et #2297 (noms de plus de 70 caractères, v0.31.0).
