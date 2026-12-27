@@ -267,7 +267,7 @@ PDF séparés ; trois codes QR lus, dans l'ordre, montants et numéros conformes
 **Mesures** (binaire de développement) : un PDF émis, 90 à 103 Ko. Cinquante factures : 4,7 Mo ; sommaire 0,7 s au premier
 appel, fichier 0,6 s. Cinq cents : 47 Mo ; sommaire 8,3 s, fichier 3,1 s ; mémoire du serveur de 138 à 247 Mo au plus haut.
 
-**Contrôles joués.** Rouge d'abord : 25 des 26 tests neufs rouges (le 26e, `objet_perdu_a_la_lecture_refuse`, attend une
+**Contrôles joués.** Rouge d'abord : 26 des 27 tests neufs rouges (le 27e, `objet_perdu_a_la_lecture_refuse`, attend une
 erreur, que le bouchon rendait toujours), `lease_invoices_e2e` vert. Code écrit : 1725 tests ciblés (`kesh-qrbill`,
 `kesh-i18n`, unitaires de `kesh-api` et ses binaires touchés), 1724 verts et un rouge de montage
 (`aucune_facture_a_imprimer`), corrigé. À la fin : `fmt` et `clippy --workspace --all-targets` verts, `lease_invoices_e2e`
