@@ -39,7 +39,7 @@ Les trois plans livrés ont neuf classes. Voici celles du plan PME~:
     \item Chaque ligne montre le type du compte et, s'il y a lieu, son rôle. Des marques signalent un compte \emph{Non postable}, archivé ou gelé. % R003
     \item Le grand livre s'ouvre sur l'exercice en cours. Si aucun exercice ne contient la date du jour, il s'ouvre sur le plus récent. % R004
     \item Un compte archivé ou non postable a aussi son grand livre, qui peut être vide. % R005
-    \item La case \emph{Afficher les comptes archivés} reste telle que vous l'avez mise après un \emph{Retour} du navigateur ou un rechargement de la page. % R006
+    \item La case \emph{Afficher les comptes archivés} reste telle que vous l'avez mise après un \emph{Retour} du navigateur ou un rechargement de la page. Un \emph{Retour} rend aussi la même hauteur de page. % R006
     \item Si la liste ne se charge pas, voir la \S\ref{sec:liste-non-chargee}. % R1733
 \end{itemize}
 
@@ -80,7 +80,7 @@ Le plan s'imprime en PDF, pour une fiduciaire ou les archives d'un exercice. Il 
     \item Le PDF porte le nom de la société, la date d'impression et une ligne qui dit s'il contient les comptes archivés. Chaque compte y a son numéro, son libellé et son type. % R1248
     \item Le PDF ne montre ni le rôle, ni le compte miroir, ni la devise d'un compte, ni la marque \emph{Non postable}. Ils se lisent à l'écran. % R1249
     \item Le PDF s'écrit dans la langue de la comptabilité de la société, réglée sur la page \emph{Société}. % R1250
-    \item Seul son pied de page reste en français. % R1251
+    \item Seul son pied de page reste en français. Les PDF du bilan, du compte de résultat, de la balance et du grand livre sont, eux, entièrement en français. % R1251
     \item Un libellé trop long finit par «~\dots~» dans le PDF. Un caractère que la police ne connaît pas, comme un emoji, y disparaît. Le CSV porte toujours le nom entier. % R1252
     \item L'en-tête des colonnes se répète sur chaque page. % R1253
     \item Un plan sans compte donne un PDF qui dit «~Aucun compte.~» et un CSV réduit à son en-tête. % R1254
@@ -95,7 +95,7 @@ Le plan s'imprime en PDF, pour une fiduciaire ou les archives d'un exercice. Il 
     \item Ces en-têtes restent en français, quelle que soit la langue. % R1256
     \item \texttt{Type} vaut \texttt{actif}, \texttt{passif}, \texttt{produit} ou \texttt{charge}. \texttt{Etat} vaut \texttt{ouvert} ou \texttt{archive}. \texttt{Niveau} vaut 0 pour un compte sans parent, 1 pour son sous-compte. % R1257
     \item Un nom qui commence par \texttt{=}, \texttt{+}, \texttt{-} ou \texttt{@} reçoit une apostrophe devant lui. Un tableur ne le prend ainsi pas pour une formule. % R1258
-    \item Le nom du fichier, PDF ou CSV, porte la société et la date du jour. Son début suit la langue de la comptabilité~: \texttt{kesh-plan-comptable} en français. % R1259
+    \item Le nom du fichier, PDF ou CSV, porte la société et la date du jour, à l'heure suisse. Son début suit la langue de la comptabilité~: \texttt{kesh-plan-comptable} en français. % R1259
 \end{itemize}
 
 %%── 3 ──
@@ -170,7 +170,8 @@ Kesh refuse de ranger un sous-compte sous les comptes suivants. Le message nomme
     \item Un compte qui porte des écritures, même si son solde est nul. Une fois groupe, il n'accepterait plus de correction. % R020
     \item Un compte lié à un compte bancaire, même clos ou archivé. Il reçoit des écritures automatiques. % R021
     \item Le compte de frais d'un compte PayPal, Wise ou Stripe, pour la même raison. % R022
-    \item Un compte désigné dans \emph{Administration} → \emph{Facturation}, par exemple la créance ou la TVA due. % R023
+    \item Les dix comptes désignés dans \emph{Administration} → \emph{Facturation}~: créance, produit, trois comptes TVA, créanciers, arrondi, escompte, frais bancaires et pertes sur créances. % R023
+    \item Le compte de produit des frais de rappel, désigné dans \emph{Paramètres} → \emph{Rappels débiteurs}. % R173
     \item Le compte de produit d'un article du catalogue, même archivé. % R024
     \item Un compte miroir (\S\ref{sec:compte-miroir}). % R025
     \item Un compte de différence de change ou de conversion (\S\ref{sec:multi-devises-comptes}). % R026
@@ -184,7 +185,7 @@ Cette liste vaut dans quatre cas~: créer un compte, changer son parent, créer 
 
 \begin{itemize}
     \item L'écriture saisie à la main, et sa modification. Toutes les lignes comptent, même celles que vous ne changez pas. Le message nomme les comptes à remplacer. % R029
-    \item La facture client~: le compte de produit de chaque ligne, à la validation. Le compte de produit par défaut y échappe. % R030
+    \item La facture client~: le compte de produit de chaque ligne, à la validation. Le compte de produit désigné dans \emph{Administration} → \emph{Facturation} y échappe. % R030
     \item La facture fournisseur~: son compte de charge. % R031
     \item Le règlement~: son compte de contrepartie. % R032
     \item La réconciliation bancaire~: le compte de contrepartie. % R033
@@ -197,6 +198,8 @@ Cette liste vaut dans quatre cas~: créer un compte, changer son parent, créer 
 
 \begin{itemize}
     \item La créance, la TVA due, les créanciers et la TVA récupérable sont contrôlés de nouveau à chaque facture. Kesh la refuse tant qu'un administrateur n'a pas désigné un autre compte (\S\ref{sec:facturation}, «~Valider une facture~»). % R036
+    \item Les comptes d'arrondi, d'escompte, de frais bancaires et de pertes sur créances sont contrôlés quand Kesh y écrit. Il refuse alors la facture arrondie, ou le règlement qui solde le reste. % R174
+    \item Le compte de produit des frais de rappel est contrôlé quand un client paie ces frais. Kesh refuse alors le règlement. % R175
     \item L'avoir n'est pas soumis à ce contrôle~: une facture émise reste annulable. % R037
     \item Le règlement solde toujours la créance sur le compte que la facture a débité. % R038
     \item Un compte bancaire déjà lié garde son compte et continue de servir. % R039
@@ -247,7 +250,7 @@ Le type décide du rapport où le compte paraît. Un actif ou un passif va au bi
 \end{keshetapes}
 
 \begin{keshwarning}
-\textbf{Le résultat d'un exercice déjà clos peut changer.} Prenez un compte de charge qui porte 1\,200.-- d'écritures de l'an dernier. Passé en actif, il sort ces 1\,200.-- du compte de résultat et les porte au bilan. Le résultat de l'an dernier augmente de 1\,200.--, et aucune écriture ne l'explique.
+\textbf{Le résultat d'un exercice déjà clos peut changer.} Prenez un compte de charge qui porte 1\,200.-- d'écritures de l'an dernier. Passé en actif, il sort ces 1\,200.-- du compte de résultat et les porte au bilan. Le résultat de l'an dernier augmente de 1\,200.--, et aucune écriture ne l'explique. Le report et le bilan d'ouverture de cette année changent avec lui.
 \end{keshwarning}
 
 \keshregles
@@ -264,12 +267,22 @@ Le type décide du rapport où le compte paraît. Un actif ou un passif va au bi
     il met le compte du même côté que son compte miroir & le miroir doit être de l'autre côté & choisissez un autre miroir, ou \emph{Aucun}, en même temps que le type \\ % R051
     le compte est lui-même un compte miroir & ses comptes ne seraient plus en face de lui & retirez d'abord le lien sur ces comptes \\ % R052
     le rôle du compte ne l'admet pas & chaque rôle a ses types (\S\ref{sec:roles-comptes}) & changez aussi le rôle \\ % R053
+    c'est un compte de différence de change ou de conversion, et il ne l'admet pas & Kesh doit pouvoir y écrire & désignez d'abord un autre compte (\S\ref{sec:multi-devises-comptes}) \\ % R176
 \end{keshrefus}
 }
 
 \begin{keshwarning}
-\textbf{Un compte désigné dans \emph{Administration} → \emph{Facturation} change de type sans avertissement particulier.} Le refus vient plus tard, à la facture suivante (\S\ref{sec:facturation}, «~Valider une facture~»). Désignez d'abord un autre compte. % R054
+\textbf{Un compte désigné dans \emph{Administration} → \emph{Facturation} change de type sans avertissement particulier.} Le refus vient plus tard, à la facture ou au règlement qui emploie le compte (\S\ref{sec:facturation}, «~Valider une facture~»). Désignez d'abord un autre compte. % R054
 \end{keshwarning}
+
+Ces comptes désignés gardent un type précis~: % R177
+
+\begin{itemize}
+    \item la créance et l'impôt préalable~: un actif~;
+    \item la TVA due et les créanciers~: un passif~;
+    \item l'arrondi, l'escompte, les frais bancaires et les pertes sur créances~: une charge ou un produit~;
+    \item les frais de rappel, désignés dans \emph{Paramètres} → \emph{Rappels débiteurs}~: un produit.
+\end{itemize}
 
 %%── 7 ──
 \subsection{Rôles des comptes}\label{sec:roles-comptes}
@@ -395,7 +408,7 @@ Quand une société commence à coder sa TVA, ses comptes n'ont pas encore de co
     \item Le bouton ne paraît que pour le \emph{Comptable} et l'\emph{Administrateur}. Il suit la même règle que le champ du code par défaut (\S\ref{sec:code-tva-defaut}). % R075
     \item La page ne liste pas les comptes qui ont déjà un code, les comptes de TVA, les non postables et les archivés. Elle en donne le nombre. % R076
     \item Une ligne décochée garde son code, grisé. Recochez-la pour le reprendre. % R077
-    \item Un compte sans proposition auquel vous choisissez un code reste affiché. S'il revient à \emph{Aucune}, il disparaît avec la case décochée. % R078
+    \item Un compte sans proposition reste affiché si vous lui choisissez un code, même après avoir décoché \emph{Afficher aussi les comptes sans proposition}. Remis sur \emph{Aucune}, il disparaît. % R078
     \item La page ne retire et ne remplace aucun code. Cela se fait compte par compte (\S\ref{sec:code-tva-defaut}). % R079
     \item Le journal d'audit inscrit chaque code posé comme une modification du compte. % R080
 \end{itemize}
@@ -424,7 +437,7 @@ Les comptes du plan livré ont une règle plus fine, tant que vous n'avez chang�
 Kesh ne propose qu'un code suisse, actif, de la méthode effective et déductible à 100~\%. Si aucun ne correspond, la ligne le dit~: choisissez un code vous-même. Une société qui décompte autrement voit chaque ligne d'écriture traduire ce code dans sa méthode. % R083
 
 \begin{keshwarning}
-\textbf{Vérifiez ces propositions pour votre activité.} Une location peut être soumise à la TVA par option. Des intérêts sont des prestations exclues, et la vente d'une immobilisation est imposable~: Kesh propose pourtant ces comptes sans code. À l'inverse, corrigez en \emph{Aucune} les comptes de différences de change, qui reçoivent la règle de leur type. % R084
+\textbf{Vérifiez ces propositions pour votre activité.} Kesh propose sans code les loyers, les produits financiers et les produits extraordinaires. Or une location peut être soumise à la TVA par option. Des intérêts sont des prestations exclues, et la vente d'une immobilisation est imposable. À l'inverse, corrigez en \emph{Aucune} les comptes de différences de change, qui reçoivent la règle de leur type. % R084
 \end{keshwarning}
 
 {\renewcommand{\keshtitrerefus}{La page refuse un compte si}%
@@ -475,7 +488,7 @@ Deux autres exemples du plan PME~:
     \item Un compte de fonds propres n'a pas de miroir~: rôles \emph{Capital}, \emph{Autres fonds propres}, \emph{Bénéfice/perte reporté} et \emph{Résultat de l'exercice}. % R092
     \item Plusieurs comptes peuvent partager un miroir, par exemple plusieurs comptes bancaires et un seul compte de découvert. % R093
     \item Ne donnez pas de parent au miroir. Créer 6900.1 sous 6900 fermerait 6900 à la saisie. % R094
-    \item En comptabilité multi-devises, désignez 6950.1 pour les gains et pour les pertes de change. Un miroir comme 6900.1 ne convient pas, car il n'est pas postable. % R095
+    \item En comptabilité multi-devises, un compte miroir ne convient pas aux différences de change, car il n'est pas postable. Si vous suivez l'exemple ci-dessus, désignez 6950.1 pour les gains et pour les pertes. % R095
 \end{itemize}
 
 {\renewcommand{\keshtitrerefus}{Tant qu'un compte est miroir, Kesh refuse de}%
@@ -515,7 +528,7 @@ Kesh peut ranger vos comptes en groupes d'après leurs numéros. Il propose, par
 \noindent\textbf{Les deux modes}
 
 \begin{itemize}
-    \item \emph{Un groupe par numéro sans son dernier chiffre}~: un groupe pour au moins deux comptes cochés de même début. Un compte seul rejoint tout de même son groupe s'il existe déjà. Sinon, la page le signale. % R101
+    \item \emph{Un groupe par numéro sans son dernier chiffre}, choisi d'avance~: un groupe pour au moins deux comptes cochés de même début. Un compte seul rejoint tout de même son groupe s'il existe déjà. Sinon, la page le signale. % R101
     \item \emph{Un seul groupe pour la sélection}~: un groupe pour tous les comptes cochés, au numéro de leur plus long début commun. Si leur parent porte déjà ce numéro, Kesh y ajoute un zéro. Si ce numéro est pris, saisissez-en un. % R102
 \end{itemize}
 
@@ -526,7 +539,7 @@ Kesh peut ranger vos comptes en groupes d'après leurs numéros. Il propose, par
     \item Un compte de groupe, en gras, ne se coche pas. Pour le déplacer, changez son parent (\S\ref{sec:modification-compte}). % R104
     \item Kesh propose pour nom les mots communs aux comptes, et pour parent leur parent commun. Sans parent commun, choisissez-en un. La racine est permise, avec un avertissement. % R105
     \item Si le numéro est celui d'un groupe, les comptes le rejoignent. Rien n'est créé. % R106
-    \item Si le numéro est celui d'un compte sans écriture, cochez \emph{Réutiliser ce compte comme groupe}, ou changez le numéro. % R107
+    \item Si le numéro est celui d'un compte sans écriture, cochez \emph{Réutiliser ce compte comme groupe}, ou changez le numéro. Un compte réutilisé n'est plus postable. % R107
     \item La confirmation est entière ou nulle. Si Kesh refuse un point, il n'écrit rien et nomme la proposition en cause. % R108
     \item \emph{Confirmer} reste grisé tant qu'aucune proposition n'est acceptée, ou qu'une proposition acceptée porte une erreur. Une proposition écartée ne bloque rien. % R109
     \item Après un refus, \emph{Recharger le plan} relit les comptes et garde vos choix. % R110
@@ -541,10 +554,11 @@ Kesh peut ranger vos comptes en groupes d'après leurs numéros. Il propose, par
     le numéro est celui d'un compte archivé, ou d'un compte qui porte des écritures & il ne peut pas devenir un groupe & saisissez un autre numéro \\ % R115
     le groupe ou son parent est lié à un compte bancaire, ou est un compte miroir & il ne reçoit pas de sous-compte (\S\ref{sec:compte-imputable}) & changez le numéro ou le parent \\ % R116
     le numéro ou le nom manque, ou est trop long & mêmes limites qu'à la création (\S\ref{sec:ajout-compte}) & corrigez-le \\ % R117
+    aucun parent n'est choisi, ou le parent porte des écritures & un groupe se range à la racine, ou sous un compte sans écriture & choisissez un autre parent \\ % R178
 \end{keshrefus}
 }
 
-La page ne signale pas d'avance un compte retenu par la facturation ou par un article. Le refus vient à la confirmation. % R118
+La page ne signale pas d'avance un compte retenu par la facturation, les rappels, un article ou les différences de change. Le refus vient à la confirmation. % R118
 
 \Needspace{6\baselineskip}
 \noindent\textbf{Quand vous changez la sélection ou le mode}
@@ -574,7 +588,7 @@ Un compte qui porte des écritures garde son numéro et ne devient pas un groupe
 Par exemple, 6500 Administration porte un solde débiteur de 1\,200.--. Vous voulez séparer les fournitures de bureau et les frais de port.
 
 \begin{keshetapes}
-    \item Créez le groupe 650 «~Administration~», de type \emph{Charge}, \emph{Postable} décoché (\S\ref{sec:ajout-compte}).
+    \item Créez, sous 6 Autres charges d'exploitation, le groupe 650 «~Administration~», de type \emph{Charge}, \emph{Postable} décoché.
     \item Créez sous 650, avec le même type, 650.1 «~Fournitures de bureau~» et 650.2 «~Frais de port~».
     \item Lisez au grand livre le solde de 6500 dans l'exercice en cours (\S\ref{sec:grand-livre}).
     \item Ouvrez \emph{Mensuel} → \emph{Écritures}, puis cliquez sur \emph{Nouvelle écriture}.
@@ -596,7 +610,7 @@ Par exemple, 6500 Administration porte un solde débiteur de 1\,200.--. Vous vou
 \noindent\textbf{Si un autre écran retient le compte}
 
 \begin{itemize}
-    \item Un compte désigné par la facturation ou par un article~: désignez-y d'abord un autre compte. L'ancien peut ensuite devenir un groupe, s'il ne porte aucune écriture. % R128
+    \item Un compte désigné par la facturation, par les rappels ou par un article~: désignez-y d'abord un autre compte. L'ancien peut ensuite devenir un groupe, s'il ne porte aucune écriture. % R128
     \item Un compte lié à un compte bancaire~: gardez-le tel quel. Rangez-le avec ses voisins sous un groupe (\S\ref{sec:creer-groupes}). % R129
     \item Un compte de bilan tenu en devise et qui porte des écritures~: créez un compte voisin (\S\ref{sec:devise-compte}). % R130
 \end{itemize}
@@ -649,7 +663,7 @@ Pour réactiver~:
 \begin{itemize}
     \item Il peut s'agir d'un compte de \emph{Administration} → \emph{Facturation}, ou du compte de produit des frais de rappel, réglé dans \emph{Paramètres} → \emph{Rappels débiteurs}. % R139
     \item La fenêtre d'archivage nomme ces paramètres. Cliquez sur \emph{Archiver quand même} pour continuer. % R140
-    \item Le compte reste désigné, marqué «~(archivé)~» dans son champ. Pour lever les refus, réactivez-le ou désignez un autre compte. % R141
+    \item Le compte reste désigné, marqué «~(archivé)~» dans son champ. Les autres paramètres s'enregistrent toujours. Pour lever les refus, réactivez-le ou désignez un autre compte. % R141
     \item Seul un administrateur change ces paramètres. % R142
 \end{itemize}
 
@@ -717,8 +731,8 @@ Pour lever un gel, en tant qu'administrateur~:
 \noindent\textbf{Ce que chaque gel refuse}
 
 \begin{itemize}
-    \item Les deux gels refusent de créer ou de supprimer une écriture jusqu'à la borne, d'en changer la date, un compte ou un montant. % R156
-    \item Ils refusent aussi d'amener une écriture dans la période gelée, ou d'y ajouter une ligne sur le compte. % R157
+    \item Les deux gels refusent de créer ou de supprimer une écriture jusqu'à la borne. Ils refusent aussi d'en changer la date, un compte, un montant ou l'ordre des lignes. % R156
+    \item Ils refusent de même d'amener une écriture dans la période gelée, ou d'y ajouter une ligne sur le compte. % R157
     \item Le gel des montants laisse modifier le journal, le libellé, les codes TVA, les comptes analytiques, les justificatifs et le lettrage. % R158
     \item Le gel complet refuse aussi ces changements, y compris le lettrage et le délettrage à la main. % R159
     \item Une facture dont l'écriture est gelée ne revient pas en brouillon, qu'elle soit client ou fournisseur. % R160
@@ -734,7 +748,7 @@ Pour lever un gel, en tant qu'administrateur~:
     \item Un règlement daté après la borne, même si la créance est gelée, et son lettrage. % R164
 \end{itemize}
 
-Pour une annulation refusée, demandez à un administrateur de lever le gel. Certains écrans n'annoncent pas le gel d'avance~: le refus vient au clic. La fiche d'une écriture, elle, dit pourquoi elle est figée (\S\ref{sec:ecriture-lecture-seule}). % R165
+Pour une annulation refusée, demandez à un administrateur de lever le gel. L'annulation d'un règlement, d'un paiement ou d'une facture fournisseur n'annonce pas le gel d'avance~: le refus vient au clic. La fiche d'une écriture, elle, dit pourquoi elle est figée (\S\ref{sec:ecriture-lecture-seule}). % R165
 
 %%── 17 ──
 \subsection{Les comptes de clôture 9000, 9100 et 9200}\label{sec:comptes-de-cloture}
@@ -768,7 +782,7 @@ Le plan livré couvre la plupart des besoins. Quelques comptes de plus suffisent
 Ajoutez les comptes voulus (\S\ref{sec:ajout-compte}). Par exemple~:
 
 \begin{itemize}
-    \item \textbf{commerce de détail}~: 3000.1 «~Ventes textile~» et 3000.2 «~Ventes accessoires~», sous 30 Produits des ventes~;
+    \item \textbf{commerce de détail}~: 3000.1 «~Ventes textile~» et 3000.2 «~Ventes accessoires~», sous 30 Produits des ventes. Au stock, 1200.1 «~Stock textile~» et 1200.2 «~Stock accessoires~», sous 10~;
     \item \textbf{prestataire de services}~: 3200.1 «~Conseil~» et 3200.2 «~Formation~», sous 30~;
     \item \textbf{artisan}~: 4000.1 «~Bois~» et 4000.2 «~Quincaillerie~», sous 40 Charges de matières et marchandises~;
     \item \textbf{agence qui sous-traite}~: suivez les sous-traitants sur 4400 Prestations de tiers, qui existe déjà~;

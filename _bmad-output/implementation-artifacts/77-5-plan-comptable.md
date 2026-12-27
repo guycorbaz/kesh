@@ -107,11 +107,17 @@ Chaque règle a été lue au code de cette base. « dépôt » : `crates/kesh-db
 | R148 | Droits du gel | api `lib.rs:619, 772` ; feat `freeze.ts:30-37` |
 | R149 à R151 | Dates, motif, audit | dépôt :4581-4745 ; feat `freeze.ts:50` |
 | R152 à R159 | Portée et effet | `crates/kesh-core/src/accounting/freezes.rs` (`level_at`, `entry_freeze`, `verdict_of`, `writer_refusal`) ; dépôt `letterings.rs:1171-1175`, `project_reassignment.rs:248-271` |
-| R160 | Retour en brouillon | dépôt `journal_entries.rs:3193-3199` ; ftl : `supplier-invoices-unvalidate-blocked-account-frozen` |
+| R160 | Retour en brouillon | client : dépôt `invoices.rs:2139` ; fournisseur : dépôt `supplier_invoices.rs:2034` (`unvalidate_in_tx`) ; tous deux par `delete_in_tx`, qui refuse les deux gels (`journal_entries.rs:3193-3199` et l'appel à `refuse_frozen` de l'étape 3-ter-ter) ; ftl : `supplier-invoices-unvalidate-blocked-account-frozen` |
 | R161 | Annulations à la date d'origine | dépôt `settlement_cancellation.rs:51-59`, `supplier_invoices.rs:3621-3629` |
 | R162 | Lot | api `routes/reconciliation.rs:4006-4020` |
 | R163, R164 | Ce qui reste permis | `freezes.rs` (`level_at`, borne incluse) ; dépôt `letterings.rs:1171-1175` (le lettrage automatique n'est pas jugé) |
-| R165 | Annonce | aucun motif de gel dans `settlement_cancellation.rs` ; dépôt `journal_entries.rs:2429` pour la fiche |
+| R165 | Annonce | les annulations de règlement, de paiement et de facture fournisseur lisent leur prévision dans `settlement_cancellation.rs` (`settlement_entry_cancel_blocker`), qui n'a aucun motif de gel de compte ; fiche d'une écriture : dépôt `journal_entries.rs:2429` (`modification_state`) |
+| R173 | Frais de rappel, parent refusé | dépôt `company_invoice_settings.rs:104, 157-161, 178-185`, lu par `accounts.rs:3755` |
+| R174 | Arrondi et soldes contrôlés à l'emploi | dépôt `company_invoice_settings.rs:851-935` ; appels `invoices.rs:2800`, `invoice_settlements_write.rs:358, 389` |
+| R175 | Frais de rappel contrôlés à l'emploi | dépôt `company_dunning_settings.rs:217-240` ; appel `invoice_settlements_write.rs:345` |
+| R176 | Type d'un compte de change | dépôt `accounts.rs:1103-1118, 3424-3433` |
+| R177 | Types des comptes désignés | dépôt `company_invoice_settings.rs:918-928, 985-1000` ; `company_dunning_settings.rs:228` |
+| R178 | Parent d'un groupe | feat `group-proposals.ts:488-495` |
 | R166 à R169 | Comptes de clôture | plans livrés (`postable: false`) ; dépôt :169 ; contre-passation permise : dépôt `journal_entries.rs:5015-5032` |
 | R170 | À côté, non sous | conséquence de R020 et R023 |
 | R049, R171, R172 | Conseils | — |
@@ -142,6 +148,7 @@ Chaque règle a été lue au code de cette base. « dépôt » : `crates/kesh-db
 - L'écran d'archivage mène à *Facturation* par *Modifier les paramètres de facturation*, même pour le compte des frais de rappel, qui se règle
   dans *Paramètres* → *Rappels débiteurs*.
 - Le crayon, la boîte d'archives et la flèche de réactivation n'ont pas d'infobulle ; le flocon et le cadenas en ont une.
+- Le refus d'un parent désigné pour les frais de rappel renvoie à *Administration* → *Facturation* (`error-account-parent-designated-settings`).
 - L'écran dit « Postable », les messages disent « imputable ».
 - La section « Valider une facture » du chapitre *Facturation* n'a pas d'étiquette : les deux renvois la nomment.
 
@@ -153,17 +160,18 @@ Chaque règle a été lue au code de cette base. « dépôt » : `crates/kesh-db
 
 | Mesure | Avant | Après |
 |---|---|---|
-| Phrases | 327 | 550 |
-| Mots par phrase, moyenne | 25,6 | 9,8 |
+| Phrases | 327 | 574 |
+| Mots par phrase, moyenne | 25,6 | 9,9 |
 | Plus longue phrase | 146 mots | 25 mots |
 | Phrases au-dessus du seuil | 129 | 0 |
 | Paragraphes de plus de cinq phrases | 9 | 0 |
 | Erreurs de structure | 34 | 0 |
 
-- `langage-clair.py` `mesure`, `glossaire`, `structure` : verts, 0 terme à éviter, 18 sous-sections, 189 marqueurs distincts.
+- `langage-clair.py` `mesure`, `glossaire`, `structure` : verts, 0 terme à éviter, 18 sous-sections, 195 marqueurs distincts.
 - Manuel construit hors du dépôt (`make user`) : aucune référence indéfinie ; pages du chapitre regardées.
 - `textes_coherents`, premier passage : 79 réussis, 2 rouges, dus à ce chapitre (comptes 3010 et suivants absents des plans livrés ; phrase
-  « Kesh fournit trois plans comptables » attendue). Texte corrigé. **Second passage pas encore exécuté** : il attend une place mem-guard.
+  « Kesh fournit trois plans comptables » attendue). Texte corrigé. Le second passage n'a jamais eu de place mem-guard ;
+  il est remplacé par celui du lot de la passe 1.
 - `mcp_matrice_manuel`, `configuration_transmise`, `audit_route_registry` : verts (51 réussis).
 - `kesh-db --lib le_manuel` : **rouge hérité de la base**. La ligne « \textbf{Taux TVA} » attendue par `vat_rates.rs:1140` manque déjà à
   `39aa31c1f` ; elle est sortie avec `dfef86ce9` (carnet d'adresses). Non corrigé ici.
@@ -172,3 +180,13 @@ Chaque règle a été lue au code de cette base. « dépôt » : `crates/kesh-db
 ## Change Log
 
 - 2026-12-27 : fiche et chapitre écrits (Opus 5.6). Revue à lancer.
+- 2026-12-27, passe 1 (Sonnet, complète) : 0 CRITICAL, 0 HIGH, 4 MEDIUM, 10 LOW ; corrigés en un lot, chaque prémisse relue au code.
+  - M1 à M4 : retenus. La désignation d'un parent (`refuse_designated_parent_in_tx`) lit onze comptes, plus le compte de produit d'un article :
+    les dix de `DESIGNATED_ACCOUNT_COLUMNS` et le compte de produit des frais de rappel. R023 les nomme tous, R173 ajoute le onzième.
+    R118 nomme aussi les rappels et le change, que la page des groupes n'annonce pas.
+  - Au-delà du rapport : le compte des frais de rappel est lui aussi contrôlé à l'emploi (R175) et doit être un produit (R177).
+  - L1 à L10 : retenus, sauf un point de L7 : « même un enregistrement sans changement » n'est pas repris, car la fiche d'une écriture gelée
+    complètement n'offre pas *Modifier* ; le cas ne se présente pas à l'écran.
+  - R160 et R165 : établis au code ; R165 nomme désormais les annulations visées.
+  - Propagation : l'exemple de `facturation.tex` créait 3200.1 comme **sous-compte** de 3200 et créditait ensuite 3200, devenu non postable ;
+    « à côté du 3200 ».
