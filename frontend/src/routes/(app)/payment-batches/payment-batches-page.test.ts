@@ -458,6 +458,85 @@ describe('page des lots de virements — réponse perdue (Story 73-1b, #1356)', 
 	});
 });
 
+// #2297 — un nom de fournisseur trop long : aucun lot, le fournisseur nommé, la sélection gardée.
+describe('page des lots de virements — nom de fournisseur trop long (#2297)', () => {
+	function facture(id: number) {
+		return {
+			id,
+			contactId: id,
+			contactName: `Fournisseur ${id}`,
+			supplierInvoiceNumber: `FF-${id}`,
+			status: 'open' as const,
+			invoiceDate: '2026-05-10',
+			dueDate: null,
+			totalAmount: '100.00',
+			openPaymentBatchId: null,
+		};
+	}
+	const refusNom = {
+		supplierInvoiceId: 2,
+		errorCode: 'SUPPLIER_INVOICE_CREDITOR_NAME_TOO_LONG',
+		details: { contactId: 2, contactName: 'Nom long', length: 83, maxLength: 70 },
+	};
+
+	beforeEach(() => {
+		vi.clearAllMocks();
+		createPaymentBatchMock.mockReset();
+		listPaymentBatchesMock.mockResolvedValue({ items: [], total: 0 });
+		listBankAccountsMock.mockResolvedValue([compte(1, 'Personnel')]);
+		listSupplierInvoicesMock.mockReset();
+		listSupplierInvoicesMock.mockResolvedValue({ items: [facture(1), facture(2)], total: 2 });
+	});
+
+	async function envoyer(reponse: unknown) {
+		createPaymentBatchMock.mockResolvedValueOnce(reponse);
+		const r = render(Page);
+		await fireEvent.click(await r.findByTestId('payment-batch-new'));
+		await fireEvent.change(await r.findByTestId('payment-batch-bank-select'), {
+			target: { value: (r.getByTestId('payment-batch-bank-select') as HTMLSelectElement).options[1].value },
+		});
+		for (const b of r.getAllByTestId('payment-batch-invoice-checkbox')) await fireEvent.click(b);
+		await fireEvent.submit(r.getByTestId('payment-batch-form'));
+		await r.findByTestId('payment-batch-result');
+		await vi.waitFor(() =>
+			expect((r.getByTestId('payment-batch-submit') as HTMLButtonElement).disabled).toBe(false),
+		);
+		return r;
+	}
+	const coches = (r: ReturnType<typeof render>) =>
+		r
+			.getAllByTestId('payment-batch-invoice-checkbox')
+			.map((b) => (b as HTMLInputElement).checked);
+
+	it('dit qu’aucun lot n’est créé, nomme le fournisseur et garde la sélection', async () => {
+		const r = await envoyer({ batch: null, failed: [refusNom] });
+		const texte = r.getByTestId('payment-batch-result').textContent ?? '';
+		expect(texte).toContain("Aucun lot n'a été créé.");
+		expect(texte).toContain('« Nom long »');
+		expect(texte).not.toContain('Factures non incluses');
+		expect(coches(r)).toEqual([true, true]);
+	});
+
+	it('l’envoi suivant porte les mêmes factures, puis la sélection se vide', async () => {
+		const r = await envoyer({ batch: null, failed: [refusNom] });
+		createPaymentBatchMock.mockResolvedValueOnce({ batch: { id: 9 }, failed: [] });
+		await fireEvent.submit(r.getByTestId('payment-batch-form'));
+		await vi.waitFor(() => expect(coches(r)).toEqual([false, false]));
+		expect(createPaymentBatchMock.mock.calls[1][0].supplierInvoiceIds).toEqual([1, 2]);
+	});
+
+	it('les autres refus s’affichent comme avant et vident la sélection', async () => {
+		const r = await envoyer({
+			batch: null,
+			failed: [{ supplierInvoiceId: 1, errorCode: 'INVALID_IBAN', details: null }],
+		});
+		const texte = r.getByTestId('payment-batch-result').textContent ?? '';
+		expect(texte).toContain('Factures non incluses');
+		expect(texte).not.toContain('Aucun lot');
+		expect(coches(r)).toEqual([false, false]);
+	});
+});
+
 // Story 96-9 (#1879, AC 3 à 5) — une facture déjà dans un lot créé reste visible, sa case
 // est inactive, et « Déjà dans le lot n° N » renvoie au lot.
 describe('page des lots de virements — factures déjà dans un lot (Story 96-9, #1879)', () => {
