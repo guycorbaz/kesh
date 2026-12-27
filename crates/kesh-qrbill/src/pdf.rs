@@ -386,12 +386,9 @@ const META_LINE_STEP: f32 = 4.5;
 /// `VARCHAR(50)` s'imprime donc sur une vingtaine de caractères. C'est un repli
 /// d'**affichage** — la valeur reste entière en base et dans la fiche contact.
 ///
-/// ⚠️ **Ce que le test de calibrage ne prouve PAS** : il montre la *cohérence*
-/// de la troncature (deux chaînes longues coupées à la même taille), jamais que
-/// la valeur *tient* dans la largeur disponible. Le calcul ci-dessus repose sur la
-/// largeur **moyenne** des capitales : 32 caractères de capitales larges (`W`, `@`)
-/// mesurent ≈ 96 mm (`W`) à 103 mm (`@`) en corps 9 et dépassent [`META_LARGEUR`] (angle mort assumé de la
-/// 108-6, jumeau de #1229 : le texte reste dans la feuille et rien ne se perd).
+/// Le calcul repose sur la largeur **moyenne** des capitales : une ligne plus large que
+/// [`META_LARGEUR`] à 32 caractères se raccourcit encore ([`ligne_bornee`], #2178). La
+/// borne en caractères reste, pour qu'un texte étroit s'imprime comme avant.
 const META_MAX_CHARS: usize = 32;
 
 /// La largeur du bloc métadonnées de droite : de `META_X` à la marge droite de 20 mm,
@@ -413,6 +410,28 @@ fn lignes_de_metadonnee(ligne: &str) -> Vec<String> {
         return vec![ligne.to_string()];
     }
     couper_ligne_a(ligne, META_LARGEUR, 9.0)
+}
+
+/// Une ligne à 9 pt qui ne se coupe pas en plusieurs : bornée à `max_chars` caractères,
+/// puis à `largeur` mm ([`tronquer_a_largeur`]). Une ligne qui tient sort inchangée (#2178).
+fn ligne_bornee(ligne: &str, max_chars: usize, largeur: f32) -> String {
+    tronquer_a_largeur(&truncate_display(ligne, max_chars), largeur, 9.0)
+}
+
+/// `texte` tel quel s'il tient dans `largeur` mm à `taille` pt (Helvetica maigre) ; sinon
+/// son début le plus long qui, suivi de « … », y tient (#2178). Un « … » déjà posé par
+/// [`truncate_display`] est le premier caractère retiré : il ne se double pas.
+fn tronquer_a_largeur(texte: &str, largeur: f32, taille: f32) -> String {
+    if largeur_mm(texte, taille, false) <= largeur {
+        return texte.to_string();
+    }
+    let mut debut = texte.to_string();
+    loop {
+        let candidat = format!("{debut}…");
+        if largeur_mm(&candidat, taille, false) <= largeur || debut.pop().is_none() {
+            return candidat;
+        }
+    }
 }
 
 /// Construit les lignes du bloc métadonnées (droite) : texte déjà formaté et
@@ -440,8 +459,8 @@ fn lignes_de_metadonnee(ligne: &str) -> Vec<String> {
 /// Les autres lignes (numéro de la pièce, date, référence d'origine, échéance) sont **coupées
 /// en largeur** par [`lignes_de_metadonnee`] quand elles dépassent [`META_LARGEUR`] (108-6,
 /// #293) : une entrée par ligne rendue, chacune un pas de `META_LINE_STEP` plus bas, rien
-/// n'est perdu. Le numéro de client, borné, reste **une seule entrée** (angle mort assumé :
-/// des capitales larges peuvent dépasser [`META_LARGEUR`], voir [`META_MAX_CHARS`]).
+/// n'est perdu. Le numéro de client, borné, reste **une seule entrée**, coupée à
+/// [`META_LARGEUR`] et finie par « … » ([`ligne_bornee`], #2178).
 fn build_meta_lines(
     inv: &InvoicePdfData,
     i18n: &QrBillI18n,
@@ -459,7 +478,7 @@ fn build_meta_lines(
         // couvrent donc nécessairement le libellé.
         let line = format!("{}: {}", i18n.get(key), value);
         let rendues = if bounded {
-            vec![truncate_display(&line, META_MAX_CHARS)]
+            vec![ligne_bornee(&line, META_MAX_CHARS, META_LARGEUR)]
         } else {
             lignes_de_metadonnee(&line)
         };
@@ -5095,8 +5114,7 @@ mod tests {
         );
     }
 
-    /// **AC6-bis** — un numéro trop long est tronqué (en largeur moyenne ; capitales larges : angle
-    /// mort, voir `META_MAX_CHARS`), et la
+    /// **AC6-bis** — un numéro trop long est tronqué, et la
     /// borne porte sur la **ligne complète**, libellé compris.
     ///
     /// C'est le piège le plus coûteux de la story : tronquer la seule valeur
@@ -5225,9 +5243,9 @@ mod tests {
         assert!(largeur_mm(&format!("{}W", lignes[1]), 9.0, false) > META_LARGEUR);
     }
 
-    /// **108-6, AC7, D3** — le numéro de client reste **une seule entrée**, tronquée à
-    /// `META_MAX_CHARS`, même si la ligne tronquée (capitales larges) dépasse `META_LARGEUR` :
-    /// elle ne passe pas par `lignes_de_metadonnee`.
+    /// **108-6, AC7, D3 ; #2178** — le numéro de client reste **une seule entrée**, coupée à
+    /// `META_LARGEUR` quand des capitales larges l'y feraient déborder : elle ne passe pas par
+    /// `lignes_de_metadonnee`, et la ligne suivante est un pas plus bas.
     #[test]
     fn une_ligne_de_client_en_capitales_larges_reste_une_seule_entree() {
         let (_, base, i18n) = invoice_fixture();
@@ -5243,9 +5261,15 @@ mod tests {
         let clients: Vec<&(String, f32)> =
             lines.iter().filter(|(t, _)| t.starts_with(label)).collect();
         assert_eq!(clients.len(), 1, "{lines:?}");
-        assert_eq!(clients[0].0.chars().count(), META_MAX_CHARS);
-        assert!(clients[0].0.ends_with('…'));
-        assert!(largeur_mm(&clients[0].0, 9.0, false) > META_LARGEUR);
+        let ligne = &clients[0].0;
+        assert!(ligne.ends_with("W…"), "« {ligne} »");
+        assert!(
+            largeur_mm(ligne, 9.0, false) <= META_LARGEUR,
+            "« {ligne} » déborde"
+        );
+        // Un caractère de plus ne tiendrait pas : la coupe est la plus longue possible.
+        let plus_longue = ligne.replace('…', "W…");
+        assert!(largeur_mm(&plus_longue, 9.0, false) > META_LARGEUR);
         let suivante = lines
             .iter()
             .find(|(t, _)| t.starts_with(i18n.get("invoice-pdf-date")))
