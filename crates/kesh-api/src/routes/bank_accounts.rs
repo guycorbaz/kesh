@@ -584,6 +584,22 @@ fn is_forbidden_in_description(c: char) -> bool {
     kesh_core::text::is_hidden_in_line(c)
 }
 
+/// Le premier caractère refusé dans une valeur d'une ligne
+/// ([`is_forbidden_in_description`]), et sa place : `(position, « U+XXXX »)` — commun à
+/// la description et au nom du compte d'un prestataire (Story 119-2, #1831).
+///
+/// Position 1-based en points de code dans le texte **reçu** : les caractères que
+/// `trim` a retirés en tête comptent, mais le prédicat ne juge que le texte rogné (#763).
+fn first_hidden_char(received: &str) -> Option<(usize, String)> {
+    let leading = received.chars().count() - received.trim_start().chars().count();
+    received
+        .trim()
+        .chars()
+        .enumerate()
+        .find(|(_, c)| is_forbidden_in_description(*c))
+        .map(|(rank, c)| (leading + rank + 1, format!("U+{:04X}", c as u32)))
+}
+
 /// Normalise et valide la description d'un compte bancaire — Story 26-2a
 /// (#622, AC3).
 ///
@@ -605,16 +621,9 @@ pub(crate) fn normalize_description(description: Option<&str>) -> Result<Option<
             "La description ne peut pas dépasser {BANK_ACCOUNT_DESCRIPTION_MAX_CHARS} caractères"
         )));
     }
-    if let Some(rang) = trimmed.chars().position(is_forbidden_in_description) {
-        // Position 1-based en points de code dans le texte **reçu** : les
-        // caractères que `trim` a retirés en tête comptent, mais le prédicat ne
-        // juge toujours que le texte rogné (#763).
-        let rognes = description.map_or(0, |d| d.chars().count() - d.trim_start().chars().count());
-        let fautif = trimmed.chars().nth(rang).unwrap_or_default();
+    if let Some((position, code)) = first_hidden_char(description.unwrap_or_default()) {
         return Err(AppError::Validation(format!(
-            "La description contient un caractère interdit à la position {} (U+{:04X}) : saut de ligne, tabulation, caractère de contrôle, invisible, de mise en page, d'usage privé ou non attribué",
-            rognes + rang + 1,
-            fautif as u32
+            "La description contient un caractère interdit à la position {position} ({code}) : saut de ligne, tabulation, caractère de contrôle, invisible, de mise en page, d'usage privé ou non attribué"
         )));
     }
     Ok(Some(trimmed.to_string()))
@@ -778,10 +787,18 @@ fn normalize_provider_settings(settings: &ProviderSettings) -> Result<ProviderSe
             "Le nom du compte du prestataire est obligatoire et compte au plus 120 caractères.",
         )));
     }
-    if account.chars().any(kesh_core::text::is_hidden_in_line) {
-        return Err(AppError::Validation(crate::errors::t(
+    if let Some((position, code)) = first_hidden_char(&settings.account) {
+        // Story 119-2 (#1831) — le refus nomme le caractère et sa place. Passés en
+        // texte : un nombre serait groupé selon la langue.
+        let mut args = kesh_i18n::FluentArgs::new();
+        args.set("position", position.to_string());
+        args.set("code", code.clone());
+        return Err(AppError::Validation(crate::errors::t_args(
             "error-provider-account-hidden-char",
-            "Le nom du compte du prestataire ne peut contenir ni saut de ligne ni caractère de contrôle.",
+            &format!(
+                "Le nom du compte du prestataire contient un caractère interdit à la position {position} ({code}) : saut de ligne, caractère de contrôle ou caractère invisible."
+            ),
+            &args,
         )));
     }
     refuse_card_number(
@@ -2840,6 +2857,31 @@ mod tests {
         // Ordre : la longueur d'abord.
         let long = format!("{}\u{200B}", "a".repeat(60));
         assert!(refus(&long).contains("dépasser"), "{}", refus(&long));
+    }
+
+    /// Story 119-2 (#1831) : le refus du nom du compte d'un prestataire nomme lui
+    /// aussi le caractère et sa place, blancs de tête comptés.
+    #[test]
+    fn compte_de_prestataire_refus_nomme_position_et_point_de_code() {
+        for (saisie, position) in [
+            ("PayPal\u{200B}www", "position 7"),
+            ("  PayPal\u{200B}www", "position 9"),
+        ] {
+            for provider in ["paypal", PROVIDER_WISE, PROVIDER_STRIPE] {
+                let settings = ProviderSettings {
+                    provider,
+                    account: saisie.into(),
+                    fee_account_id: None,
+                    payout_bank_account_id: None,
+                };
+                match normalize_provider_settings(&settings) {
+                    Err(AppError::Validation(m)) => {
+                        assert!(m.contains(position) && m.contains("U+200B"), "{m}");
+                    }
+                    autre => panic!("{saisie:?} doit être refusé : {autre:?}"),
+                }
+            }
+        }
     }
 
     /// Story 32-8b0 (AC-04), non-régression : un emoji simple est admis dans
