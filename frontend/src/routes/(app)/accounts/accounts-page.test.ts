@@ -298,6 +298,40 @@ describe('archivage d’un compte désigné — avertissement, puis confirmation
 		expect(items[0].textContent).not.toContain('dunningFeeIncome');
 	});
 
+	// Story 119-6 (#1931) — le lien mène à l'écran du réglage. MUTATION : lien fixe ; `else` au lieu des deux.
+	for (const [reglages, facturation, rappels] of [
+		[['dunningFeeIncome'], false, true],
+		[['receivable'], true, false],
+		[['receivable', 'dunningFeeIncome'], true, true],
+		[[], true, false],
+	] as const) {
+		it(`liens pour [${reglages.join(', ')}]`, async () => {
+			archiveAccountMock.mockRejectedValueOnce(designated([...reglages]));
+			render(Page);
+			await openAndConfirm();
+			await screen.findByTestId('account-archive-designated');
+			const href = (id: string) => screen.queryByTestId(id)?.getAttribute('href') ?? null;
+			expect(href('account-archive-designated-link')).toBe(facturation ? '/settings/invoicing' : null);
+			expect(href('account-archive-designated-link-dunning')).toBe(rappels ? '/settings/dunning' : null);
+			if (rappels) {
+				expect(screen.getByTestId('account-archive-designated-link-dunning').textContent).toContain(
+					'Modifier les réglages des rappels',
+				);
+			}
+		});
+	}
+
+	it('Comptable, frais de rappel : aucun des deux liens', async () => {
+		await authState.logout();
+		authState.login({ userId: '2', username: 'compta', role: 'Comptable', expiresIn: 3600 });
+		archiveAccountMock.mockRejectedValueOnce(designated(['receivable', 'dunningFeeIncome']));
+		render(Page);
+		await openAndConfirm();
+		await screen.findByTestId('account-archive-designated-admin-only');
+		expect(screen.queryByTestId('account-archive-designated-link')).toBeNull();
+		expect(screen.queryByTestId('account-archive-designated-link-dunning')).toBeNull();
+	});
+
 	it('Comptable : aucun lien, le texte « Un administrateur… », et sa confirmation archive', async () => {
 		await authState.logout();
 		authState.login({ userId: '2', username: 'compta', role: 'Comptable', expiresIn: 3600 });

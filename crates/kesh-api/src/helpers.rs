@@ -7,6 +7,7 @@
 use kesh_db::entities::Company;
 use kesh_db::repositories::companies;
 use sqlx::MySqlPool;
+use unicode_normalization::UnicodeNormalization;
 
 use crate::errors::AppError;
 use crate::middleware::auth::CurrentUser;
@@ -62,10 +63,13 @@ pub fn exceeds_len(value: &str, max: usize) -> bool {
 ///   sémantique d'un champ absent (message « obligatoire » ou repli sur un autre
 ///   champ) ;
 /// - **entièrement invisible** ([`kesh_core::text::is_invisible`] : trait d'union
-///   conditionnel U+00AD, espaces de largeur nulle, BOM…) → refus `400` qui nomme
+///   conditionnel U+00AD, espaces de largeur nulle, BOM… ; ou caché,
+///   [`kesh_core::text::is_hidden_format`] : marques de direction, remplissages
+///   hangûl…, #1407) → refus `400` qui nomme
 ///   `field` et dit le geste — le champ **paraît vide** à l'écran, l'utilisateur ne
 ///   voit pas ce qu'il doit corriger ;
-/// - sinon → `Ok(Some(valeur rognée))`. Un texte qui **mêle** invisible et visible
+/// - sinon → `Ok(Some(valeur rognée, accents composés))` ([`rogner_et_composer`],
+///   #1411). Un texte qui **mêle** invisible et visible
 ///   (« Jean\u{AD}Pierre ») passe inchangé, comme dans
 ///   `routes::contacts::normalize_optional`.
 ///
@@ -75,12 +79,23 @@ pub fn optional_visible(value: Option<&str>, field: &str) -> Result<Option<Strin
     let Some(rogne) = value.map(str::trim).filter(|v| !v.is_empty()) else {
         return Ok(None);
     };
-    if rogne.chars().all(kesh_core::text::is_invisible) {
+    if rogne
+        .chars()
+        .all(|c| kesh_core::text::is_invisible(c) || kesh_core::text::is_hidden_format(c))
+    {
         return Err(AppError::Validation(format!(
             "{field} : aucun caractère visible (un trait d'union conditionnel seul, par exemple) — effacez le champ et saisissez-le de nouveau"
         )));
     }
-    Ok(Some(rogne.to_string()))
+    Ok(Some(rogner_et_composer(rogne)))
+}
+
+/// Rogne un texte et compose ses accents (NFC) — un nom ou une adresse copiés d'un
+/// Mac peuvent porter « é » en deux signes, dont l'accent n'a pas de glyphe dans la
+/// police du PDF (#1411). Employé par [`optional_visible`], par
+/// [`crate::address_input`] et par le nom de la société.
+pub(crate) fn rogner_et_composer(texte: &str) -> String {
+    texte.trim().nfc().collect()
 }
 
 /// Récupère la company de l'utilisateur courant.
@@ -195,7 +210,18 @@ mod tests {
                 "{vide:?}"
             );
         }
-        for invisible in ["\u{AD}", "\u{200B}\u{FEFF}", " \u{AD} "] {
+        for invisible in [
+            "\u{AD}",
+            "\u{200B}\u{FEFF}",
+            " \u{AD} ",
+            // #1407 — un caractère caché par famille, puis un mélange.
+            "\u{2066}",
+            "\u{202A}",
+            "\u{180E}",
+            "\u{034F}",
+            "\u{3164}",
+            "\u{AD}\u{2066}",
+        ] {
             match optional_visible(Some(invisible), "Prénom") {
                 Err(AppError::Validation(m)) => assert_eq!(
                     m,
@@ -213,5 +239,12 @@ mod tests {
             optional_visible(Some("Jean\u{AD}Pierre"), "Prénom").unwrap(),
             Some("Jean\u{AD}Pierre".to_string())
         );
+        // #1407 — un texte qui montre quelque chose passe tel quel.
+        for visible in ["Jean\u{2066}", "\u{1F4BB}"] {
+            assert_eq!(
+                optional_visible(Some(visible), "Prénom").unwrap(),
+                Some(visible.to_string())
+            );
+        }
     }
 }

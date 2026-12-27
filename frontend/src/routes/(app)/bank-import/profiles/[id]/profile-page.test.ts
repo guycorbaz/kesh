@@ -14,6 +14,8 @@ import type { BankProfile } from '$lib/features/bank-import/bank-profile.types';
 
 const { getMock, updateMock } = vi.hoisted(() => ({ getMock: vi.fn(), updateMock: vi.fn() }));
 
+const auth = vi.hoisted(() => ({ currentUser: { role: 'Admin' } as { role: string } | null }));
+vi.mock('$lib/app/stores/auth.svelte', () => ({ authState: auth }));
 vi.mock('$app/state', async () => ({
 	page: (await import('./profile-page-state.svelte')).fakePage,
 }));
@@ -30,7 +32,25 @@ import Page from './+page.svelte';
 beforeEach(() => {
 	// Module partagé entre les tests : sans cette remise, l'ordre des tests déciderait.
 	fakePage.params = { id: '5' };
+	auth.currentUser = { role: 'Admin' };
 });
+
+function profil(id: number): BankProfile {
+	return {
+		id,
+		bankName: `Banque ${id}`,
+		filenamePattern: null,
+		columnMapping: { date: 0, amount: 1 },
+		dateFormat: '%Y-%m-%d',
+		decimalSeparator: '.',
+		fieldSeparator: ';',
+		encoding: null,
+		headerRowCount: 1,
+		debitSign: 'positive',
+		createdAt: '2026-10-01T00:00:00',
+		updatedAt: '2026-10-01T00:00:00',
+	};
+}
 
 describe('page profil bancaire — erreur de chargement (Story 28-2, A4)', () => {
 	beforeEach(() => {
@@ -62,23 +82,6 @@ describe('page profil bancaire — navigation d’un profil à l’autre (Story 
 		vi.clearAllMocks();
 		vi.spyOn(console, 'error').mockImplementation(() => {});
 	});
-
-	function profil(id: number): BankProfile {
-		return {
-			id,
-			bankName: `Banque ${id}`,
-			filenamePattern: null,
-			columnMapping: { date: 0, amount: 1 },
-			dateFormat: '%Y-%m-%d',
-			decimalSeparator: '.',
-			fieldSeparator: ';',
-			encoding: null,
-			headerRowCount: 1,
-			debitSign: 'positive',
-			createdAt: '2026-10-01T00:00:00',
-			updatedAt: '2026-10-01T00:00:00',
-		};
-	}
 
 	function deferred<T>() {
 		let resolve!: (v: T) => void;
@@ -194,4 +197,43 @@ describe('page profil bancaire — navigation d’un profil à l’autre (Story 
 		expect(updateMock).toHaveBeenCalledTimes(2);
 		expect(updateMock.mock.calls[1][0]).toBe(6);
 	});
+});
+
+// Story 119-6 (#2177) — la Consultation lit un profil, sans rien pouvoir saisir ni envoyer.
+describe('page profil bancaire — rôles (119-6, #2177)', () => {
+	beforeEach(() => {
+		vi.clearAllMocks();
+		getMock.mockImplementation((id: number) => Promise.resolve(profil(id)));
+	});
+
+	const champs = (c: HTMLElement) => [
+		...c.querySelectorAll<HTMLInputElement | HTMLSelectElement>('form input, form select'),
+	];
+
+	// MUTATION : retirer `disabled` du fieldset, le `{#if}` du bouton, la garde de `handleSubmit`, le titre.
+	it('Consultation : champs inactifs et lisibles, ni bouton ni envoi, titre « Profil bancaire »', async () => {
+		auth.currentUser = { role: 'Consultation' };
+		const { findByTestId, queryByTestId, container, getByRole } = render(Page);
+		const banque = (await findByTestId('bank-name-input')) as HTMLInputElement;
+		expect(banque.value).toBe('Banque 5');
+		expect(champs(container).length).toBeGreaterThan(8);
+		for (const c of champs(container)) expect(c.matches(':disabled'), c.id).toBe(true);
+		expect(queryByTestId('bank-import-profile-submit')).toBeNull();
+		await fireEvent.submit(await findByTestId('bank-import-profile-form'));
+		expect(updateMock).not.toHaveBeenCalled();
+		expect(getByRole('heading', { level: 1 }).textContent?.trim()).toBe('Profil bancaire');
+		expect(document.title).toBe('Profil bancaire — Kesh');
+	});
+
+	for (const role of ['Admin', 'Comptable']) {
+		it(`${role} : champs actifs, bouton, titre « Éditer le profil bancaire »`, async () => {
+			auth.currentUser = { role };
+			const { findByTestId, container, getByRole } = render(Page);
+			const bouton = (await findByTestId('bank-import-profile-submit')) as HTMLButtonElement;
+			expect(bouton.disabled).toBe(false);
+			for (const c of champs(container)) expect(c.matches(':disabled'), c.id).toBe(false);
+			expect(getByRole('heading', { level: 1 }).textContent?.trim()).toBe('Éditer le profil bancaire');
+			expect(document.title).toBe('Éditer le profil bancaire — Kesh');
+		});
+	}
 });

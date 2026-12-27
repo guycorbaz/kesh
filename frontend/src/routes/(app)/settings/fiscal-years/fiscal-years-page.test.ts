@@ -503,6 +503,27 @@ describe('Préparer la clôture — le panneau (AC5)', () => {
 		expect(list.querySelectorAll('[data-testid^="fiscal-year-checks-row-"]')).toHaveLength(9);
 	});
 
+	// Story 119-6 (#2181) — MUTATION : ne pas brancher `canAct`, ou le brancher sur `true`.
+	for (const [role, attendu] of [
+		['Consultation', false],
+		['Comptable', true],
+		['Admin', true]
+	] as const) {
+		it(`${role} : lien vers les documents à traiter ${attendu ? 'offert' : 'absent'}`, async () => {
+			authState.login({ userId: '3', username: 'u', role, expiresIn: 3600 });
+			listFiscalYearsMock.mockResolvedValue([fy({ id: 1, status: 'Open' })]);
+			getClosingChecksMock.mockResolvedValue(
+				closingChecks({ IMPORTED_SUPPLIER_INVOICES_TO_COMPLETE: { status: 'attention', count: 2 } })
+			);
+			render(Page);
+			await fireEvent.click(await screen.findByTestId('fiscal-year-checks-1'));
+			await screen.findByTestId('fiscal-year-checks-list');
+			expect(
+				screen.queryByTestId('fiscal-year-checks-link-IMPORTED_SUPPLIER_INVOICES_TO_COMPLETE') !== null
+			).toBe(attendu);
+		});
+	}
+
 	it('échec : « indisponible », jamais « Rien à signaler »', async () => {
 		authState.login({ userId: '1', username: 'admin', role: 'Admin', expiresIn: 3600 });
 		listFiscalYearsMock.mockResolvedValue([fy({ id: 1, status: 'Open' })]);

@@ -320,7 +320,9 @@ const DEFAULT_LEVELS: [(i32, &str); 3] = [(10, "0.00"), (10, "0.00"), (10, "0.00
 ///
 /// - Prend le sentinel lock company (sérialise avec les mutations CRUD dunning).
 /// - Crée la row settings si absente (`get_or_create_default_in_tx`).
-/// - **Si `seeded_at IS NULL`** : insère les 3 niveaux + pose `seeded_at = NOW()`.
+/// - **Si `seeded_at IS NULL`** : insère les 3 niveaux, **sauf si la société en a déjà
+///   un** (créé par l'API avant le premier accès, #2290) : ses niveaux ne changent pas et
+///   aucun n'est ajouté ; puis pose `seeded_at = NOW()` dans les deux cas.
 /// - **Si `seeded_at IS NOT NULL`** : no-op (déjà seedé une fois → une table `dunning_levels`
 ///   vide = désactivation VOLONTAIRE, pas de résurrection).
 ///
@@ -342,7 +344,14 @@ pub async fn ensure_seeded_in_tx(
         return Ok(settings);
     }
 
-    for (level_idx, (delay_days, fee)) in DEFAULT_LEVELS.iter().enumerate() {
+    let has_levels: bool =
+        sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM dunning_levels WHERE company_id = ?)")
+            .bind(company_id)
+            .fetch_one(&mut **tx)
+            .await
+            .map_err(map_db_error)?;
+    let to_insert: &[(i32, &str)] = if has_levels { &[] } else { &DEFAULT_LEVELS };
+    for (level_idx, (delay_days, fee)) in to_insert.iter().enumerate() {
         let level_number = (level_idx + 1) as i16;
         let fee: rust_decimal::Decimal = fee.parse().expect("frais de niveau par défaut valide");
         sqlx::query(

@@ -167,9 +167,14 @@ Pas de repli de page : un avoir ne se supprime pas.
 - § 6 : la page n'est pas dans l'adresse : revenir d'un avoir ramène à la première page.
 - § 1 : B, ouvert avant la relecture, part avec la version qu'il avait ; si elle a changé, le serveur refuse et la liste est relue.
 
-- § 1 : l'avis « à vérifier » de A, paru derrière le dialogue de B, s'efface si B est ensuite réglé, comme après tout règlement réussi. Le garder demanderait un geste pour le fermer. La liste, relue, montre l'état de A, et le serveur refuse de régler une facture soldée. Depuis la revue P1 (L1), A se notifie en plus.
+- § 1 : l'avis « à vérifier » de A, paru derrière le dialogue de B, s'efface si B est ensuite réglé, comme après tout règlement réussi. Le garder demanderait un geste pour le fermer. La liste, relue, montre l'état de A, et le serveur refuse de régler une facture soldée. Depuis la revue P1 (L1), A se notifie en plus ; la notification se ferme au prochain clic sur un bouton, *Régler* de B compris : elle n'est là que pour être vue.
+- § 1 : si B a été refermée pendant l'envoi de A, A paraît deux fois, en avis et en notification (revue P2, N1).
+- § 1 : après un retour arrière du navigateur pendant l'envoi, la notification peut reprendre le texte d'un avis antérieur, qui nomme une autre facture (N2).
+- § 1 : si la relecture est supplantée ou se replie, la notification garde « n'a pas pu être relue » ou « en cours » alors que l'avis de la page se corrige (N3).
 - § 1 : si la relecture d'après un conflit ou une issue inconnue de A échoue, les boutons *Régler* disparaissent avec la liste, mais B, déjà ouverte, se valide encore. Le serveur contrôle la version : sans effet sur les comptes (revue P1, L2).
-- § 3 : un contact choisi pendant la lecture de celui de l'adresse est encore remplacé par ce dernier si la lecture **réussit** ensuite (antérieur à la story ; la liste et le champ restent d'accord).
+- § 3 : un contact choisi pendant la lecture de celui de l'adresse est encore remplacé par ce dernier si la lecture **réussit** ensuite (antérieur à la story ; la liste et le champ restent d'accord). De même, *Réinitialiser* pendant cette lecture n'empêche pas son échec de reposer le filtre ; l'avis le dit et permet de le retirer (N5).
+- § 3 : « Voir tous les contacts » rend le focus au champ Contact, qui déplie alors sa liste, comme à tout focus (N6).
+- Italien, hors périmètre : la tournure « non ha potuto essere… » subsiste dans d'autres clés d'`it-CH`, dont les avis `due-dates-settle-*-reread-failed` (N7).
 
 ## Questions au Project Lead
 
@@ -179,7 +184,8 @@ Aucune.
 
 - 2026-12-27 : fiche rédigée. Écarts avec le fichier d'epic : #2137 garde le filtre par son identifiant et couvre aussi la liste des factures ; #2228 se corrige dans `formatPrice`, à l'identique de l'Epic 70, non à la ligne `:855`.
 - 2026-12-27 : validation P1 (Sonnet), 0/0/0/3 : textes corrigés (§ 6, § 7), un angle mort écrit (§ 1). **Validation terminée.**
-- 2026-12-27 : revue de code P1 (Sonnet), 0/0/0/9 ; les neuf LOW traités en un lot. L1 : l'avis de A se notifie quand une autre facture est ouverte. L3 : pas d'avis si un contact a été choisi pendant la lecture. L4, L9 : textes. L7 : le focus revient au champ Contact. L8 : assertion ajoutée. L2 : angle mort écrit. L5 : captures « avant » à reprendre. L6 : déplacement déclaré au § 8, avec capture. Rouge : 6 échecs sur 140 dans les deux fichiers de page avant correctif (L1, L3, L7, sur les deux pages pour les deux derniers). Contrôles après correctif : Vitest des dossiers factures, contacts, articles, gardes i18n, envois MCP, `check`, `lint-i18n-ownership`, `build`, `kesh-i18n`, `textes_coherents` (81).
+- 2026-12-27 : revue de code P1 (Sonnet), 0/0/0/9 ; les neuf LOW traités en un lot. L1 : l'avis de A se notifie quand une autre facture est ouverte. L3 : pas d'avis si un contact a été choisi pendant la lecture. L4, L9 : textes. L7 : le focus revient au champ Contact. L8 : assertion ajoutée. L2 : angle mort écrit. L5 : captures « avant » reprises. L6 : déplacement déclaré au § 8, avec capture. Rouge : 6 échecs sur 140 dans les deux fichiers de page avant correctif (L1, L3, L7, sur les deux pages pour les deux derniers). Contrôles après correctif : Vitest des dossiers factures, contacts, articles, gardes i18n, envois MCP, `check`, `lint-i18n-ownership`, `build`, `kesh-i18n`, `textes_coherents` (81).
+- 2026-12-27 : **revue de code terminée.** Passes : P1 0/0/0/9 (Sonnet), P2 ciblée 0/0/0/7 (Opus) ; aucun reclassement ; corrections de texte et de test sans passe de plus (N1, N2, N3, N5, N6 : angles morts ; N4 : commentaire, fiche, test resserré sur le texte d'après relecture ; N7 : hors périmètre).
 - 2026-12-27 : développement (Opus 5.6), les huit issues faites, aucune sortie. Précisions :
   - § 2 : le premier test passait à vide (aucune contrepartie choisie pour B : l'erreur de saisie de B masquait celle de A). Montage corrigé ; la mutation qui rétablit l'ancien code le fait alors rougir.
   - § 8 : le texte au-dessus de la version non reprise reste « L'envoi a changé », aussi quand l'envoi a disparu : la phrase « Envoi introuvable. » la précède.
@@ -198,7 +204,7 @@ Modèle : Opus 5.6. Neuf commits de code sur la branche de la story, depuis `d87
 
 **Captures** avant et après, hors du dépôt, données inventées (`kesh-gate-logs/e119/119-3/captures/`). Les réponses des avoirs, de l'envoi et du contact illisible y sont simulées.
 
-**Revue P1.** Capture `5-envoi-change.png`, avant et après, pour le bloc déplacé (L6). Les captures « avant » du filtre (blanches : prises avant le premier rendu) restent à reprendre.
+**Revue P1.** Capture `5-envoi-change.png`, avant et après, pour le bloc déplacé (L6). Les captures « avant » du filtre, d'abord blanches (prises avant le premier rendu), sont reprises ; la base de démonstration n'a pas de facture, elles montrent le champ « Tous les contacts » sans avis. Vitest entier sur l'arbre réuni au premier lot : 616 fichiers, 11090 tests.
 
 **Compteurs** : `sitesTotal` 5838 → 5844 (+ 4 pour #2137, + 2 pour #2136), confirmé par la garde ; `notice-inventory` : 2 pour chacune des deux pages.
 

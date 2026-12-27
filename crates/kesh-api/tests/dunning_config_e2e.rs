@@ -179,6 +179,31 @@ async fn get_settings_seeds_defaults(pool: MySqlPool) {
     assert_eq!(levels.len(), 3);
 }
 
+/// #2290 : un niveau créé par l'API avant toute lecture ; les réglages et la liste des
+/// rappels se lisent ensuite, et ce niveau reste seul.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn level_created_before_the_seed_blocks_nothing_2290(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    let (cid, token) = admin_company(&pool, "ApiFirst Co").await;
+    assert_eq!(post_level(&app, &token, "0.00").await.status(), 201);
+
+    for route in [
+        "/api/v1/company/dunning-settings",
+        "/api/v1/dunning/reminders",
+    ] {
+        let res = app
+            .client
+            .get(app.url(route))
+            .bearer_auth(&token)
+            .send()
+            .await
+            .unwrap();
+        let status = res.status();
+        assert_eq!(status, 200, "{route} : {}", res.text().await.unwrap());
+    }
+    assert_eq!(level_count(&pool, cid).await, 1);
+}
+
 /// Créer un niveau : Admin OK, Comptable → 403.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn create_level_rbac(pool: MySqlPool) {

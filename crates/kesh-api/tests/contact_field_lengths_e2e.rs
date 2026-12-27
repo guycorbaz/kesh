@@ -531,3 +531,27 @@ async fn empty_and_mixed_names_keep_their_behaviour_1343(pool: MySqlPool) {
     let (status, rendu) = put(&app, &token, id, &body).await;
     assert_eq!(status, 200, "réenregistré : {rendu}");
 }
+
+/// #1411 — un nom et une localité aux accents décomposés s'enregistrent composés ;
+/// le numéro de client, qui porte une règle d'unicité, reste tel que saisi.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn decomposed_accents_are_stored_composed_1411(pool: MySqlPool) {
+    let (app, token) = setup(&pool).await;
+    let adresse = json!({ "postalCode": "2000", "city": "Neucha\u{302}tel", "country": "CH" });
+
+    let mut body = personne("Rene\u{301}", "Mu\u{308}ller");
+    body["addressStructured"] = adresse.clone();
+    body["clientNumber"] = json!("CLI-e\u{301}");
+    let (status, cree) = post(&app, &token, &body).await;
+    assert_eq!(status, 201, "{cree}");
+    assert_eq!(cree["firstName"], "Ren\u{E9}");
+    assert_eq!(cree["lastName"], "M\u{FC}ller");
+    assert_eq!(cree["name"], "Ren\u{E9} M\u{FC}ller");
+    assert_eq!(cree["addressStructured"]["city"], "Neuch\u{E2}tel");
+    assert_eq!(cree["clientNumber"], "CLI-e\u{301}");
+
+    let extra = json!({ "addressStructured": adresse });
+    let (status, cree) = post(&app, &token, &entreprise("Cafe\u{301} SA", extra)).await;
+    assert_eq!(status, 201, "{cree}");
+    assert_eq!(cree["name"], "Caf\u{E9} SA");
+}

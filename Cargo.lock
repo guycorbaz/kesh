@@ -2339,6 +2339,7 @@ dependencies = [
  "rust_decimal",
  "rust_decimal_macros",
  "thiserror 2.0.21",
+ "unicode-normalization",
 ]
 
 [[package]]
@@ -2356,6 +2357,7 @@ dependencies = [
  "sha2 0.10.9",
  "thiserror 2.0.21",
  "time",
+ "unicode-normalization",
 ]
 
 [[package]]

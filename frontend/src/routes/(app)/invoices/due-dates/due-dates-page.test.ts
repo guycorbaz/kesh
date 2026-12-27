@@ -876,18 +876,18 @@ describe("échéancier — la fin d'un règlement et le dialogue d'une autre fac
 describe("échéancier — l'avis de A se notifie quand B est ouverte (119-3)", () => {
   // MUTATION : ne pas notifier ; notifier aussi quand A est restée ouverte.
   it.each([
-    { nom: "issue inconnue", ko: { code: "NETWORK_ERROR", status: 0, message: "x" }, texte: "F-2026-005 n’est pas connue" },
+    { nom: "issue inconnue", ko: { code: "NETWORK_ERROR", status: 0, message: "x" }, texte: /F-2026-005 n’est pas connue.*Vérifiez son reste dû/ },
     {
       nom: "conflit de version",
       ko: { code: "OPTIMISTIC_LOCK_CONFLICT", status: 409, message: "x" },
-      texte: "F-2026-005 n’a pas été enregistré",
+      texte: /F-2026-005 n’a pas été enregistré.*La liste a été relue/,
     },
   ])("$nom de A, B ouverte : notification ; A restée ouverte : aucune", async ({ ko, texte }) => {
     vi.mocked(notifyError).mockClear();
     const b = await aEnvoyee(true);
     b.fin.ko(ko);
     await waitFor(() =>
-      expect(vi.mocked(notifyError)).toHaveBeenCalledWith(expect.stringContaining(texte)),
+      expect(vi.mocked(notifyError)).toHaveBeenCalledWith(expect.stringMatching(texte)),
     );
     expect(vi.mocked(notifyError)).toHaveBeenCalledTimes(1);
     cleanup();

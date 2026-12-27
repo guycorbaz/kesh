@@ -426,7 +426,8 @@
 		} catch (err) {
 			if (isSettlementOutcomeUnknown(err)) {
 				settleUnknownNumber = cible.invoiceNumber;
-				// Un autre dialogue ouvert cache l'avis, et son règlement l'effacerait : il se notifie aussi.
+				// Un autre dialogue ouvert cache l'avis : il se notifie aussi. La notification ne survit pas au
+				// prochain clic sur un bouton (*Régler* compris) : elle n'est là que pour être vue.
 				const cachee = markTarget?.id !== cible.id;
 				fermerSi(cible);
 				await rereadAfterSettle('blocked', 'verify');
