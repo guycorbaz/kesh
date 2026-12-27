@@ -260,7 +260,7 @@
 		{#if nameTooLong}
 			<p
 				id="supplier-new-name-error"
-				class="col-span-2 text-xs text-destructive"
+				class="text-xs text-destructive {contactType === 'Personne' ? 'col-span-2' : 'col-start-2'}"
 				data-testid="supplier-new-name-too-long"
 			>
 				{nameTooLongMsg}
