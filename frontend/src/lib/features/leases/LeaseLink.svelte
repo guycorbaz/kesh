@@ -1,6 +1,6 @@
 <!--
   Le lien vers un bail, ouvert dans un nouvel onglet (Story 80-4c-bis, AC-5, AC-8) : il accompagne un
-  refus, et la saisie en cours reste. La mention du nouvel onglet est lue par les lecteurs d'écran.
+  refus ou un formulaire (brouillon d'une facture de loyer, 80-5c), et la saisie en cours reste. La mention du nouvel onglet est lue par les lecteurs d'écran.
 -->
 <script lang="ts">
 	import { LINK_CLASS } from '$lib/shared/navigation/link-class';

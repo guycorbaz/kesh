@@ -102,6 +102,11 @@ export interface InvoiceLineResponse {
 	 * (`entered`, `article`, `account`, `equivalence`) ; jamais rendu par un `GET`.
 	 */
 	vatCodeSource?: 'entered' | 'article' | 'account' | 'equivalence';
+	/**
+	 * Story 80-5c (AC-16) — ce que la ligne d'une facture de bail représente (`rent` ; d'autres natures
+	 * sont réservées) ; `null` sur toute autre facture. Facultative pour les réponses simulées.
+	 */
+	leaseNature?: string | null;
 	createdAt: string;
 }
 
@@ -187,6 +192,14 @@ export interface InvoiceResponse {
 	 * `true` si la validation a coché la case « Client » du contact. Absent ailleurs.
 	 */
 	contactMarkedClient?: boolean;
+	/**
+	 * Story 80-5c (AC-16) — le bail dont vient la facture, et la période qu'elle facture ; tous `null`
+	 * sur une autre facture, **absents de la liste** des factures. Lus par l'écran, jamais envoyés.
+	 */
+	leaseId?: number | null;
+	leaseKind?: string | null;
+	leasePeriodStart?: string | null;
+	leasePeriodEnd?: string | null;
 	version: number;
 	createdAt: string;
 	updatedAt: string;

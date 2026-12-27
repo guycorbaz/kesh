@@ -52,6 +52,8 @@
 		 * affiché sous le champ. Une frappe ou une flèche l'ouvre toujours.
 		 */
 		openOnFocus?: boolean;
+		/** Story 80-5c — champ éteint : le client d'une facture de loyer vient du bail. */
+		disabled?: boolean;
 	};
 	let {
 		selected,
@@ -60,7 +62,8 @@
 		keepDraftOnBlur = false,
 		onDraftChange = undefined,
 		id = undefined,
-		openOnFocus = true
+		openOnFocus = true,
+		disabled = false
 	}: Props = $props();
 
 	// ID unique par instance pour le pattern combobox ARIA (les IDs doivent
@@ -332,6 +335,7 @@
 	<Input
 		bind:ref={inputEl}
 		{id}
+		{disabled}
 		type="text"
 		value={query}
 		oninput={onInput}

@@ -97,17 +97,18 @@ describe('menu latéral — le groupe « Loyers et baux » (80-6, lot A)', () =>
 	});
 	afterEach(() => cleanup());
 
-	it('le groupe loyers porte Baux puis Immeubles, entre Mensuel et Administration (AC-1)', () => {
+	it('le groupe loyers porte Baux, Loyers du mois, Immeubles, entre Mensuel et Administration (AC-1)', () => {
 		const c = monter();
 		expect(groupes(c)).toEqual(['quotidien', 'mensuel', 'loyers', 'administration']);
 		expect(bouton(c, 'loyers')?.textContent?.trim()).toBe('⟦nav-loyers-baux⟧');
 		expect(entrees(c, 'loyers')).toEqual([
 			['/leases', '⟦nav-leases⟧'],
+			['/leases/invoices', '⟦nav-leases-month⟧'],
 			['/leases/buildings', '⟦nav-buildings⟧'],
 		]);
 	});
 
-	// Story 80-4c (AC-1) — l'ordre de la 80-6 : Baux, (Loyers du mois), Immeubles.
+	// Story 80-4c (AC-1) — l'ordre de la 80-6 : Baux, Loyers du mois (80-5c), Immeubles.
 	it.each(['Comptable', 'Consultation'])('le groupe loyers porte Immeubles, à sa place (%s)', (role) => {
 		const c = monter(role);
 		expect(entrees(c, 'loyers').at(-1)).toEqual(['/leases/buildings', '⟦nav-buildings⟧']);
@@ -130,7 +131,7 @@ describe('menu latéral — le groupe « Loyers et baux » (80-6, lot A)', () =>
 	it.each(['Consultation', 'Comptable', 'Admin'])('%s voit le groupe et ses entrées (AC-4)', (role) => {
 		const c = monter(role);
 		expect(bouton(c, 'loyers')).not.toBeNull();
-		expect(entrees(c, 'loyers').map(([href]) => href)).toEqual(['/leases', '/leases/buildings']);
+		expect(entrees(c, 'loyers').map(([href]) => href)).toEqual(['/leases', '/leases/invoices', '/leases/buildings']);
 	});
 
 	it('sur /leases, le groupe est ouvert, seul (AC-1)', () => {

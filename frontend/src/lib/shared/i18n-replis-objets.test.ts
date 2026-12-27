@@ -31,7 +31,8 @@ const RACINE_SRC = 'src';
 // Story 80-1b : 48 → 49 — l'entrée de menu des baux (`routes/(app)/+layout.svelte`).
 // Story 80-6, lot A : 49 → 50 — cette entrée quitte « Quotidien » pour « Loyers et baux » (−1, +1), et le groupe s'ajoute (+1).
 // Story 80-4c : 50 → 51 — l'entrée de menu des immeubles.
-const COUPLES_ATTENDUS = 51;
+// Story 80-5c : 51 → 52 — l'entrée de menu des loyers du mois.
+const COUPLES_ATTENDUS = 52;
 
 export interface Couple {
 	fichier: string;

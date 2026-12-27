@@ -18,6 +18,11 @@ export async function ouvrirLesBaux(page: Page): Promise<void> {
 	await ouvrirDansLoyers(page, 'nav-link-leases');
 }
 
+/** Ouvre les loyers du mois par le menu. Story 80-5c (refs #223). */
+export async function ouvrirLoyersDuMois(page: Page): Promise<void> {
+	await ouvrirDansLoyers(page, 'nav-link-leases-invoices');
+}
+
 /** Ouvre la liste des immeubles par le menu. Story 80-4c (refs #223). */
 export async function ouvrirLesImmeubles(page: Page): Promise<void> {
 	await ouvrirDansLoyers(page, 'nav-link-leases-buildings');

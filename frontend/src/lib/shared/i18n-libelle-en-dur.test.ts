@@ -711,7 +711,9 @@ const SUFFIXES = ['Label', 'Text', 'Display'];
 // **266** (Story 116-6, #223) : + 1 — `clientLabel` (`row-review.ts`), le nom d'un client, son numéro et sa localité : des données, aucun libellé ; `conforme` **240**, `ecartee` **26**, relevés par la garde (« expected 266 to be 265 »).
 // Réunion de l'Epic 116 dans story/80-lot-loyers (2026-12-27) : les deux côtés gardés ; 275 + (266 − 264) = **277**, `conforme` **251**, `ecartee` **26**.
 // Story 116-3 (2026-12-27) : `partyRoleLabel`, conforme ; **278**, `conforme` **252**.
-const CANDIDATES_ATTENDUES = 278;
+// **280** (Story 80-5c, loyers du mois) : + 3 — `prepareLabel`, `validateLabel` et `countLabel` de l'écran, en appels `i18nMsg` ; `conforme` **254**, `ecartee` **26**, relevés par la garde (« expected 280 to be 277 »).
+// Réunion des loyers (116-3 et 80-5c, 2026-12-27) : les deux côtés gardés ; **281**, `conforme` **255**, `ecartee` **26**, vérifiés par la garde.
+const CANDIDATES_ATTENDUES = 281;
 
 /** Les trois délimiteurs de littéral en JS/TS. */
 const QUOTES = ["'", '"', '`'];
@@ -1228,7 +1230,7 @@ describe('libellés en dur — l’angle mort #255', () => {
 			else if (c.retours.length > 0) classes.ecartee += 1;
 			else classes.conforme += 1;
 		}
-		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 26, conforme: 252 });
+		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 26, conforme: 255 });
 		// La somme est recalculée depuis les classes, jamais depuis le total qu'elle contrôle.
 		const somme = Object.values(classes).reduce((a, b) => a + b, 0);
 		expect(somme).toBe(CANDIDATES_ATTENDUES);
@@ -1506,9 +1508,11 @@ describe('régressions trouvées en passe 1 de revue (Sonnet ×3, 2026-08-21)', 
 	// rien ou un nombre — jamais un libellé.
 	// Story 80-4c : `BuildingFormSubmit`, l'envoi commun aux formulaires de l'immeuble et de l'objet.
 	// `run` rend un booléen ou rien ; les textes d'erreur viennent du serveur ou d'`i18nMsg`.
+	// Story 80-5c : `RemarqueDeLoyer`, l'état d'une lecture ; elle ne rend rien et n'écrit aucun texte.
 	const CLASSES_ADMISES: readonly string[] = [
 		'src/lib/features/buildings/building-form.svelte.ts',
 		'src/lib/features/journal-entries/vat-entry.svelte.ts',
+		'src/lib/features/leases/lease-other-invoices.svelte.ts',
 		'src/lib/features/mcp-server/secret-unique.svelte.ts',
 		'src/lib/features/vat-codes/vat-codes-at-date.svelte.ts',
 		'src/lib/features/vat-rates/vat-rates-at-date.svelte.ts',

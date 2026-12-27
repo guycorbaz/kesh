@@ -175,6 +175,7 @@
 			requires: 'leases',
 			items: [
 				{ i18nKey: 'nav-leases', fallback: 'Baux', href: '/leases' },
+				{ i18nKey: 'nav-leases-month', fallback: 'Loyers du mois', href: '/leases/invoices' },
 				{ i18nKey: 'nav-buildings', fallback: 'Immeubles', href: '/leases/buildings' },
 			],
 		},
