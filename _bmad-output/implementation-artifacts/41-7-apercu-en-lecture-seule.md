@@ -1,6 +1,6 @@
 # Story 41-7 : l'aperçu d'une pièce devient une lecture seule
 
-Status: in-progress
+Status: review
 
 *Fiche rédigée le 2026-12-25. Epic 41 (`planning-artifacts/epic-41-pieces-justificatives.md`), issue #235. Écran et manuel
 seulement : aucune migration, aucune route, aucun code Rust. **Variante et moment décidés par le mainteneur** : elle part avec
@@ -106,7 +106,7 @@ Décision du mainteneur, 2026-12-25 :
   d'`IntersectionObserver`, `ResizeObserver` et `clientWidth`. E2E : `session-idle-warning`, `reports-entry-documents`,
   `supplier-documents`, `entry-pieces`, `reconciliation-vat-liability`, dont le PDF n'a aucune page : prendre `PDF_SANS_QR`
   (`helpers/inbox.ts`).
-- [ ] **T7** — Manuel, guide, E2E, captures.
+- [x] **T7** — Manuel, guide, E2E, captures.
 
 ## Tests et mutations
 
@@ -117,6 +117,7 @@ Décision du mainteneur, 2026-12-25 :
 | E2E — polices non incorporées, tampon et numérisation JBIG2 (flux figé en base64) : de l'encre à l'endroit attendu ; case non cochée sans apparence `Off` : aucune ; la QR-facture se relit par `jsqr` | **M4** ne pas copier les décodeurs |
 | E2E — un vrai PDF de plusieurs pages, un champ de texte **absent de `AcroForm/Fields`** sur la dernière : aucun avis à l'ouverture ; en défilant jusqu'à lui, l'avis paraît, dans un élément `role="status"`, et reste au retour en haut. Vitest — texte, choix, case et radio le font paraître ; signature et bouton, non | **M5** détecter par la liste `Fields` du document au lieu des widgets de la page |
 | E2E — zoomer à 300 % : le contenu dépasse le cadre dans les deux sens. Molette et clavier atteignent le bord droit et le bas de la page, puis reviennent au bord gauche et en haut, chaque bord étant vu dans le cadre ; la fenêtre, elle, ne défile pas | **M9** `overflow-x: hidden` sur le cadre |
+| E2E — dans le dialogue des Rapports, à 300 % puis de retour à 100 %, le cadre garde sa largeur | **M10** retirer `contain: inline-size` |
 | Vitest — mot de passe, illisible, module non chargé, page seule en échec : la bonne phrase, et *Télécharger* | **M6** une seule phrase pour tout |
 | E2E — *Télécharger* depuis l'aperçu affiché : mêmes octets que le fichier déposé | **M7** le même tampon pour pdf.js et le téléchargement |
 | Vitest — page éloignée, fermeture, changement de pièce : dessin annulé, canevas à zéro, worker arrêté, réponse tardive ignorée | **M8** retirer la libération |
@@ -150,6 +151,9 @@ italien.
 - Ni la taille d'une image du PDF ni le nombre de pages ne sont bornés : une image refusée manquerait sans message. Un PDF
   démesuré peut donc demander beaucoup de mémoire, rendue à la fermeture.
 - Une page de Kesh restée ouverte pendant une mise à jour qui change pdf.js demande un rechargement.
+- L'avis des champs, s'il paraît quand on est tout en bas, prend une à trois lignes au cadre : un geste de plus atteint le bas.
+- Dans le dialogue des Rapports avec une liste, à fort zoom du navigateur, le cadre n'a presque plus de hauteur (la formule
+  de hauteur du dialogue est antérieure) ; *Télécharger* reste accessible.
 
 ## Fichiers
 
@@ -158,6 +162,24 @@ italien.
 aide de PDF synthétiques, `i18n-keys.test.ts`. Catalogues, manuel, guide ; commentaires de T4.
 Suivi : `sprint-status.yaml`, et le fichier d'epic (tableau des stories, fichiers communs) là où il se trouve.
 *Croisement* : la 41-5 emploie ce composant tel quel et touche aussi catalogues, `sitesTotal` et manuel ; la seconde livrée des deux adapte ses attentes d'aperçu.
+
+## Dev Agent Record
+
+Ce qui a tourné, sur `47138ed8e` sauf mention (dernier commit de code) :
+
+- **Front complet** : `check` sans erreur, `lint-i18n-ownership` vert, Vitest 11 071 passés (619 fichiers), `build` vert.
+- **E2E des écrans touchés** (six specs, 35 tests) : Chromium 35 passés ; Firefox 34 passés et un échec,
+  `entry-pieces:263` : la connexion de l'aide `createUser` dépasse 5 s, avant tout aperçu. Rejouée trois fois, la spec passe
+  21/21 dans chaque navigateur. Échec intermittent, déjà vu une fois ; cause non établie.
+- **E2E complet : à la fin de l'epic.**
+- **Mutations** : M1, M1b, M4, M5, M7, M9 rouges sous Chromium, M10 rouge dans les deux navigateurs, témoin vert. En Vitest, M2,
+  M3, M5, M6 et M8 rouges sur `99953462c` ; une garde de M8 sans effet observable a été retirée depuis.
+- **Image Docker** (étape `frontend`) : construite, 3,1 Mo sous `/pdfjs/6.5.438/` ; sans `jbig2.wasm`, la construction échoue.
+- **Backend**, sur `99953462c`, sans changement de Rust depuis : `fmt`, `kesh-i18n` (45), textes cohérents et CSP (80), verts.
+  Les E2E emploient le binaire de ce commit ; les catalogues y diffèrent d'une phrase, que ces deux gates n'ont donc pas relue.
+- **Recette** : six lieux, états et refus en français, allemand et italien sous Chromium, en français sous Firefox ; CCITT,
+  JPEG 2000, page pivotée, 200 pages (deux canevas vifs au plus, aucun worker après la fermeture). Captures regardées, hors
+  dépôt.
 
 ## Notes de version
 
@@ -194,3 +216,5 @@ l'original, inchangé.
   Deux défauts de test, mesurés : la molette n'était tournée qu'une fois, or Firefox borne un cran à une hauteur de cadre, et
   sous Chromium l'avis de la dernière page, en paraissant, raccourcit le cadre de 28 pixels ; et le canevas de la QR-facture
   passait au test en 3,8 millions de nombres (22 s), désormais en base64.
+- **2026-12-27** — Revue de code P3, ciblée sur ce correctif : 0/0/0/3, boucle terminée. Deux limites écrites, une mutation
+  ajoutée (M10 : retirer `contain: inline-size`). Aucune ligne de production changée.
