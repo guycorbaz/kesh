@@ -181,7 +181,7 @@ scripts/controle-milestones.sh <milestone> <borne>..<tête> [--pr <N>]
 - `gh api --paginate 'repos/{owner}/{repo}/milestones?state=all&per_page=100'`, pour établir que le milestone demandé existe. `state=all` va dans l'adresse : passé par `-f`, il ferait un POST. Les pages arrivent à la suite, un tableau chacune : `jq` les lit toutes ;
 - avec `--pr`, `gh pr view <N> --json body`. Sans elle, la sortie dit que le corps de la PR n'a pas été lu.
 
-**Une issue est citée** si son numéro suit `refs` ou un mot-clé de fermeture (la règle de CLAUDE.md : `close[sd]?|fix(e[sd])?|resolve[sd]?`), avec ou sans deux-points, sans égard à la casse, listes comprises (« refs #12, #13 »). « (#2250) » en fin de titre est la PR : pas pris. Un numéro cité absent de la liste des issues (PR, ou numéro inconnu) se dit à part, sur une ligne.
+**Une issue est citée** si son numéro suit `refs` ou un mot-clé de fermeture (la règle de CLAUDE.md : `close[sd]?|fix(e[sd])?|resolve[sd]?`), avec ou sans deux-points, sans égard à la casse, listes comprises, numéros séparés par une virgule **ou une espace** (« refs #12, #13 », « refs #12 #13 », la forme la plus fréquente du dépôt). « (#2250) » en fin de titre est la PR : pas pris. Un numéro cité absent de la liste des issues (PR, ou numéro inconnu) se dit à part, sur une ligne.
 
 **Trois listes**, chacune avec son nombre ; chaque issue avec son numéro, son titre, son état et son milestone, « aucun » compris :
 
@@ -197,8 +197,8 @@ scripts/controle-milestones.sh <milestone> <borne>..<tête> [--pr <N>]
 
 - A : citée par `refs`, ouverte et sans milestone ; citée par le seul corps de la PR, à un autre milestone ;
 - B : ouverte et citée ; fermée et non citée. Témoin : fermée, citée, au bon milestone → dans aucune liste ;
-- C : fermée 2 secondes après la borne, date d'un autre fuseau. La même à « Plus tard » → présente. Témoins : fermée 2 secondes avant → absente ; rattachée à une autre version → absente ;
-- listes à virgules, `closes: #N`, majuscules, numéro d'une PR ;
+- C : fermée 2 secondes après la borne, date d'un autre fuseau. La même à « Plus tard » → présente. Témoins : fermée 2 secondes avant → absente ; rattachée à une autre version → absente ; fermée depuis la borne, sans milestone, mais citée → en A, absente de C ;
+- « refs #12 #13 », où #13, ouverte et sans milestone, doit être en A ; la même liste à virgule ; `closes: #N`, majuscules, numéro d'une PR ;
 - le milestone demandé à la seconde page ;
 - une lecture en échec, pour chacune des trois commandes `gh`, et une liste qui atteint sa limite → 2, sans liste.
 
@@ -255,6 +255,7 @@ Aucune.
 - 2026-12-27 : validation P1 (Sonnet), 0/0/1/5, remédiée. M1 : au § 6, le manuel distingue Kesh resté ouvert (accueil) d'une page rechargée ou d'un lien ouvert (retour à la page). L1 à L5 : commentaires « au pair », règle d'extraction et requêtes du script, bouton *Générer*, un angle mort. Passe ciblée à suivre.
 - 2026-12-27 : passe 2 ciblée (Opus) sur `1ef541723`, 0/0/1/2, remédiée. M1 : au § 9, le code de sortie ne compte que les listes 1 et 2 ; les issues d'une version publiée et celles que rien ne cite s'affichent sans compter, sans quoi le contrôle serait toujours rouge. L1 (déconnexion voulue au manuel) et L2 (trois commandes `gh`) : textes. Passe ciblée à suivre.
 - 2026-12-27 : passe 3 ciblée (Sonnet) sur `509204ca5`, 0/0/1/1. M1 : une issue ouverte pouvait n'être dans aucune liste, défaut né de la remédiation précédente, comme celui de la passe 2. **Règle du recyclage : l'orchestrateur retient la variante la plus simple.** § 9 récrit : trois listes montrées, sans exclusion ni jugement ; codes 0 et 2 seulement ; la liste C prend aussi « Plus tard » (huit issues sur `v0.29.0..main`, dont #2200, corrigée et jamais rattachée). L1 tombe avec l'exclusion des versions publiées. Dernière passe ciblée à suivre, sur le seul § 9.
+- 2026-12-27 : passe 4 ciblée (Opus) sur `b77ec0ad0`, 0/0/1/2, § 9, textes seulement. M1 : les numéros séparés par une espace sont pris aussi. L1 : reste de l'ancienne version au critère 1 de l'epic. L2 : un témoin de plus.
 
 ## Dev Agent Record
 

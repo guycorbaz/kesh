@@ -167,7 +167,7 @@ Page délicate : #1716, #1720 et #1723, qui touchent son historique et ses geste
 
 **L'outil : `scripts/controle-milestones.sh <milestone> <borne>..<tête>`** (décision de Guy du 2026-12-27). Il sert avant chaque release et à la rétrospective. Critères :
 
-1. **Lecture seule** : aucune commande `gh` qui écrit. Il ne change rien et ne décide pas : une issue citée n'est pas forcément réglée, et sa sortie le dit.
+1. **Lecture seule** : aucune commande `gh` qui écrit. Il ne change rien et ne décide pas : une issue citée n'est pas forcément réglée.
 2. Il compare les issues citées par les commits de la plage (`refs #N`) et par le corps de la PR (`closes` et variantes) avec celles du milestone, ouvertes et fermées.
 3. Il affiche trois listes, chacune avec son nombre, chaque issue avec son titre, son état et son milestone : **A**, citées dont le milestone n'est pas celui demandé ; **B**, au milestone demandé et ouvertes ou non citées ; **C**, fermées depuis la borne, non citées, sans milestone ou à « Plus tard ». Il montre, il ne juge pas : aucun tri entre écart et cas normal (variante simple retenue à la validation, après deux défauts nés de correctifs).
 4. Une référence à une PR n'est pas prise pour une issue.
