@@ -1,6 +1,6 @@
 # Story 119-6 : réglages, rôles et bandeau (lot de 7 bugs simples)
 
-Status: ready-for-dev
+Status: review
 
 *Fiche rédigée le 2026-12-27 (Opus 5.6), équivalent de `bmad-create-story` sans interaction, code lu à `51c57eb72` (branche `epic/119-bugs-simples`, code identique à `main` `d739ad788`). Fichier d'epic : `_bmad-output/planning-artifacts/epic-119-bugs-simples.md`, § *119-6*. Rien n'a été compilé ni exécuté à la rédaction : aucun test n'a été vu rouge. Release visée : v0.30.0 (provisoire). Frontend et catalogues seulement : ni Rust, ni migration, ni changement d'API, ni code de TVA.*
 
@@ -130,17 +130,18 @@ Relus le 2026-12-27 par `git diff --name-only origin/main...<branche>`.
 
 ## Tâches
 
-- [ ] 0. Rejouer les prémisses et les lignes citées.
-- [ ] 1 à 7. Une par section : test rouge, correctif, manuel, commit.
-- [ ] 8. Greper chaque symptôme : autre lecture `.catch(() => [])` qui fait taire un avis ; autre texte « Base de données … indisponible » à l'écran ; autre lien offert à un rôle que la page visée renvoie. Un site hors des fichiers ci-dessus se relève, il ne s'ajoute pas.
-- [ ] 9. Compteurs i18n et inventaires recomptés depuis la source.
-- [ ] 10. Recette visuelle, base de démonstration, captures hors du dépôt : dialogue de restauration d'un niveau (§ 2), avis de l'aperçu (§ 3), les deux liens (§ 4), profil en lecture et liste (§ 5), panneau de clôture en Consultation (§ 6), bandeau (§ 7).
-- [ ] 11. Gate frontend et E2E complets à la clôture, et `cargo nextest` des catalogues (`kesh-i18n`) ; `textes_coherents` lancé, non modifié.
+- [x] 0. Rejouer les prémisses et les lignes citées.
+- [x] 1 à 7. Une par section : test rouge, correctif, manuel, commit.
+- [x] 8. Greper chaque symptôme : autre lecture `.catch(() => [])` qui fait taire un avis ; autre texte « Base de données … indisponible » à l'écran ; autre lien offert à un rôle que la page visée renvoie. Un site hors des fichiers ci-dessus se relève, il ne s'ajoute pas.
+- [x] 9. Compteurs i18n et inventaires recomptés depuis la source.
+- [x] 10. Recette visuelle, base de démonstration, captures hors du dépôt : dialogue de restauration d'un niveau (§ 2), avis de l'aperçu (§ 3), les deux liens (§ 4), profil en lecture et liste (§ 5), panneau de clôture en Consultation (§ 6), bandeau (§ 7).
+- [ ] 11. *(partiel : l'E2E complet revient à l'orchestrateur)* Gate frontend et E2E complets à la clôture, et `cargo nextest` des catalogues (`kesh-i18n`) ; `textes_coherents` lancé, non modifié.
 
 ## Notes de version (à reprendre au CHANGELOG)
 
 - Modèles d'e-mail : enregistrer ou restaurer le *Générique* met à jour à l'écran les niveaux qui le reprennent.
 - Modèles d'e-mail : restaurer un niveau de rappel dit ce qui le remplacera.
+- Modèles d'e-mail : changer d'onglet pendant un enregistrement ou une restauration ne remplace plus un texte en cours de saisie sur un autre onglet.
 - Groupes de comptes : l'aperçu dit quand les comptes bancaires n'ont pas pu être lus.
 - Archivage d'un compte : le lien mène au réglage qui désigne le compte, rappels compris.
 - Consultation : un profil d'import s'ouvre en lecture ; *Préparer la clôture* n'offre plus de lien vers un écran réservé.
@@ -149,6 +150,11 @@ Relus le 2026-12-27 par `git diff --name-only origin/main...<branche>`.
 ## Angles morts assumés
 
 - § 1 : un autre onglet du navigateur ne se met pas à jour ; un brouillon modifié garde son texte, tiré de l'ancien Générique.
+- Modèles d'e-mail, geste poursuivi pendant un envoi (tous antérieurs à la story, aucune donnée fausse) :
+  - restauration fermée par Échap : sa réponse ferme le dialogue ouvert entre-temps pour un autre niveau, sans que rien n'ait été envoyé pour celui-ci. Si elle échoue, l'erreur n'est vue nulle part, ou paraît dans ce second dialogue ; le badge reste « Personnalisé » ;
+  - enregistrement refusé pour une variable inconnue après un changement d'onglet : la liste « Variables inconnues » s'affiche sous un autre brouillon ;
+  - saisie poursuivie sur l'onglet envoyé : ce qui est tapé pendant l'aller-retour est remplacé à la réponse.
+- § 3 : après *Réessayer*, le focus rendu à l'aperçu y ramène aussi la page de qui a défilé pendant la lecture ; et aucun test ne tient la règle « ne pas reprendre le focus à qui l'a porté ailleurs ».
 - § 7 : le bandeau s'affiche toujours au premier échec réseau, sans attendre le sondage de `/health` ; l'issue le suggérait aussi, mais `api-client.ts` appartient à la TVA. Le texte neuf reste vrai dans ce cas.
 - § 5 et § 6 : un rôle changé pendant que la page est ouverte ne se voit qu'au rechargement ; le serveur refuse.
 
@@ -160,7 +166,38 @@ Aucune.
 
 - 2026-12-27 : fiche rédigée. Écarts avec le fichier d'epic : § 6 retire aussi un cinquième lien, vers les documents à traiter ; § 5 change aussi le libellé *Éditer* de la liste.
 - 2026-12-27 : validation P1 (Sonnet), 0/0/0/2 : textes corrigés (§ 2, *Recoupements*). **Validation terminée.**
+- 2026-12-27 : développement (Opus 5.6), les sept issues faites, aucune sortie. Écarts et précisions :
+  - § 1 : la relecture ignore aussi un niveau enregistré pendant qu'elle court, et une réponse dépassée dans la même langue. Le compte des relectures était d'abord commun aux langues : un geste en allemand faisait perdre la relecture du français. Trouvé par une mutation qui survivait, corrigé, deux cas de test.
+  - § 3 : le bouton *Réessayer* est sous le texte, non à côté : la capture montrait un texte réduit à deux mots par ligne.
+  - § 5 : clé neuve pour *Voir* ; la clé existante de ce mot appartient à un autre domaine.
+- 2026-12-27 : revue de code P1 (Sonnet), 0/0/0/4 ; lot de remédiation (Opus 5.6) :
+  - **perte de brouillon**, relevée au développement et confirmée par la revue : après un conflit 409 ou une restauration, la relecture vise la combinaison envoyée (`reloadSent`), non celle qui est affichée. Changer d'onglet pendant l'envoi, ou fermer la restauration par Échap, ne remplace plus un brouillon ;
+  - L1 : la phrase en double du manuel retirée ;
+  - L2 : les champs d'un profil en lecture prennent l'aspect inactif des autres écrans ; le manuel dit qu'ils sont grisés ;
+  - L3 : une relecture dépassée qui échoue ne dit plus rien ;
+  - L4 : après *Réessayer*, le focus va au titre de l'aperçu (réussite) ou au bouton (nouvel échec), et l'avis recréé est réannoncé. Le focus n'est pas repris à qui l'a déjà porté ailleurs.
+- 2026-12-27 : revue de code P2 ciblée (Opus), 0/0/0/5 : L5 corrigé (commentaires et note de version), L1 à L4 aux angles morts ; aucun code. **Revue terminée** : 0/0/0/4 (Sonnet), 0/0/0/5 (Opus). Gate complet en file, commun avec la 119-1.
 
 ## Dev Agent Record
 
-*(à remplir au développement)*
+Modèle : Opus 5.6. Un commit par issue sur `story/119-6-reglages-et-roles`, depuis `d87fd77ba`, plus une retouche pour #2091 et une pour #2135.
+
+**Rouge.** Tests posés sur le code de départ : 16 échecs sur 259 tests, dans 8 des 9 fichiers. Quinze pour la raison attendue ; le seizième, « une liste vide reçue : pas d'avis », n'était que la suite d'un échec voisin (contre-preuve, verte par nature, tenue par une mutation). La retouche de #2091 a aussi son rouge (cas de l'allemand).
+
+**Vert**, sur le code final : `npm run check` (0 erreur), `lint-i18n-ownership`, `test:unit` (613 fichiers, 11055 tests), `build`. Sur les catalogues et le manuel, inchangés depuis : `cargo nextest` de `kesh-i18n` (45) et de `textes_coherents` (81) ; manuels d'administration et d'utilisation construits hors du dépôt, les six phrases neuves relues dans le PDF aplati.
+
+**E2E ciblé**, base jetable : 40 tests verts (`db-resilience`, `email-templates`, `accounts-groups`, `accounts`, `fiscal-years`, `consultation-regles…` et une spec des réglages de facturation prise par le même filtre).
+
+**Mutations** : 33 jouées. À la première passe, 29 tuées sur 31 ; les deux survivantes (réponses dépassées, § 1 et § 3) ont reçu leurs tests, et ces deux-là plus deux neuves sont tuées.
+
+**Captures** avant et après, hors du dépôt, données inventées (`kesh-gate-logs/e119/119-6/captures/`). Pour le panneau de clôture, deux contrôles de la réponse du serveur sont remplacés, afin de montrer les cinq liens. Au rejeu répété, la capture des modèles a rougi une fois sur dix, à la page de connexion : « 500 Internal Error » au lieu du formulaire. La trace montre `net::ERR_NETWORK_CHANGED` au chargement des fichiers : le réseau de la station a changé pendant la lecture, sans rapport avec le lot. C'est le symptôme de la KF-053, dont `docs/testing.md` ne donne pas la cause ; la trace en propose une. Un premier rouge de la même capture, un passage plus tôt, n'a pas gardé sa trace.
+
+**Tâche 8.** Aucun autre texte n'accuse la base à l'écran ; aucun autre lien n'est offert à un rôle que la page visée renvoie. Relevé, non traité : `R/settings/invoicing/+page.svelte` lit les comptes bancaires avec `.catch(() => [])` ; choix écrit dans le code, les menus sont alors non filtrés et rien ne le dit.
+
+**Relevé au développement, corrigé à la remédiation de la P1** : `reloadCurrent()` relisait la combinaison affichée au moment de la réponse, non celle qui avait été envoyée.
+
+**Recoupement** (`git merge-tree`) : avec les Epics 80, 116 et 118 et leurs stories récentes, conflits seulement sur `i18n-keys.test.ts` (compteur) et `sprint-status.yaml`.
+
+**Remédiation de la P1.** Rouge : 4 échecs sur 102 tests, ceux des quatre comportements corrigés (deux pour le brouillon, un pour L3, un pour L4 ; ce dernier s'arrête à sa première assertion, le retour du focus n'a donc pas été vu rouge à part). Vert : les 102 tests des quatre fichiers ou groupes ciblés, `check`, `lint-i18n-ownership`, `build` ; `textes_coherents`, `mcp_matrice_manuel`, `configuration_transmise`, `audit_route_registry` (132) et `le_manuel` de `kesh-db` (1) ; captures « après » reprises. N'ont pas été rejoués : `test:unit` entier, l'E2E ciblé, les mutations, la construction du manuel.
+
+**N'a pas tourné** : l'E2E complet, le gate Rust complet, `clippy` et `fmt` (aucun fichier Rust touché).

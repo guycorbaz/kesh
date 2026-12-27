@@ -10,7 +10,7 @@
 	import type { BankProfile } from './bank-profile.types';
 
 	interface Props {
-		/** #2112 : rôle Comptable+ ; sans lui, pas de *Supprimer* (le 403 du serveur fait foi). */
+		/** #2112 : rôle Comptable+ ; sans lui, pas de *Supprimer*, et *Voir* au lieu d'*Éditer* (#2177 ; le 403 du serveur fait foi). */
 		canWrite: boolean;
 	}
 
@@ -93,7 +93,9 @@
 								class={LINK_UNDERLINE_CLASS}
 								data-testid="bank-import-profile-edit-link"
 							>
-								{i18nMsg('bank-import-profile-labels-edit', 'Éditer')}
+								{canWrite
+									? i18nMsg('bank-import-profile-labels-edit', 'Éditer')
+									: i18nMsg('bank-import-profile-labels-view', 'Voir')}
 							</a>
 							{#if canWrite}
 								<button
