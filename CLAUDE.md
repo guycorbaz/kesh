@@ -145,7 +145,7 @@ Toute story qui ajoute ou modifie un **contrôle visible** (bouton, avis, dialog
 
 ### CI et commits de documentation
 
-- Les quatre jobs (`backend`, `frontend`, `docker-build`, `e2e-smoke`) tournent sur les PR vers `main` et `epic/**` et sur `push` vers `main`, quel que soit le fichier touché — sauf une PR dont le diff ne nomme **que** `_bmad-output/` (filtre `scripts/ci-seuls-artefacts.sh`, qui échoue fermé ; `docs/ci.md`).
+- Les quatre jobs (`backend`, `frontend`, `docker-build`, `e2e-smoke`) tournent sur les PR vers `main` et `epic/**` et sur `push` vers `main`, quel que soit le fichier touché — sauf une PR dont le diff ne nomme **que** `_bmad-output/`, sans fichier de `planning-artifacts/` ni chemin de station d'un contributeur (filtre `scripts/ci-seuls-artefacts.sh`, qui échoue fermé ; `docs/ci.md`).
 - Un commit de documentation est donc gratuit en local mais coûte un cycle de CI : les regrouper, ou les faire voyager avec la PR qui les motive.
 
 ## Plafonds mémoire
