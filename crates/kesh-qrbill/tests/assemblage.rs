@@ -227,6 +227,11 @@ fn rectangle(cotes: [i64; 4]) -> Object {
     Object::Array(cotes.map(Object::from).to_vec())
 }
 
+fn cotes(fiche: &Dictionary, cle: &[u8]) -> Vec<i64> {
+    let rectangle = fiche.get(cle).and_then(Object::as_array).unwrap();
+    rectangle.iter().map(|c| c.as_i64().unwrap()).collect()
+}
+
 /// L'arbre des pages d'origine n'est pas repris : ce qu'une page en tenait lui revient, sauf
 /// ce qu'elle dit elle-même. Sans quoi elle sortirait sans police, ou à un autre format.
 #[test]
@@ -239,8 +244,8 @@ fn attributs_herites_portes_par_la_page() {
     assert_eq!(pages.len(), 3);
     for (page, format) in pages.iter().zip([[0, 0, 595, 842], [0, 0, 300, 200]]) {
         let fiche = doc.get_dictionary(*page).unwrap();
-        assert_eq!(fiche.get(b"MediaBox").unwrap(), &rectangle(format));
-        assert_eq!(fiche.get(b"CropBox").unwrap(), &rectangle([10, 10, 90, 90]));
+        assert_eq!(cotes(fiche, b"MediaBox"), format);
+        assert_eq!(cotes(fiche, b"CropBox"), [10, 10, 90, 90]);
         assert_eq!(fiche.get(b"Rotate").and_then(Object::as_i64).unwrap(), 90);
         let police = doc
             .get_dictionary(*page)
