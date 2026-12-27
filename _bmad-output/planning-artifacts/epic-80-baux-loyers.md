@@ -1,5 +1,7 @@
 # Epic 80 — Baux et loyers
 
+> **Numéros de version décalés le 2026-12-27** (décision du Project Lead). La release du 29 décembre devient la **0.30.0** (un comportement de l'API y change, #2302), la TVA et l'Epic 41 la **0.31.0**, les loyers la **0.32.0**, la release consacrée aux bugs la **0.33.0**, les Epics 72 et 62 et la file d'envoi (#1815) la **0.34.0**. Ce fichier, le registre et les fiches citent les anciens numéros : lire chacun avec cette correspondance. À l'intégration, tout texte destiné à l'utilisateur (manuels, guide de l'API, notes) qui annonce les loyers prend la 0.32.0.
+
 *Refondu le 2026-12-26 d'après les décisions du Project Lead des 25 et 26 décembre 2026 : le module « baux, loyers et
 charges » se fait en trois chantiers — **A** baux et loyers (cet epic et sa suite), **B** charges
 (`epic-charges-projet.md`), **C** décompte (`epic-decompte-projet.md`) —, sur le modèle de données
