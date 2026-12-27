@@ -1902,7 +1902,10 @@ const ATTENDU = {
 	// Story 118-1 (#2270) : **5840**, relevé par la garde (« expected 5840 to be 5838 ») — l'avis d'un envoi dont la réponse s'est perdue, et son bouton *Relire* (clé existante).
 	// Story 118-7 (#2271) : **5843**, relevé par la garde (« expected 5843 to be 5840 ») — l'avis d'un envoi de facture dont la réponse s'est perdue ; son bouton *Relire*, son message de réussite et l'erreur de sa relecture (clés existantes) ; un repli de moins dans le `catch` de l'envoi.
 	// Story 118-8 (#2272) : **5844**, relevé par la garde (« expected 5844 to be 5843 ») — l'échec d'un rappel en lot pas encore dû, avec sa date.
-	sitesTotal: 5844,
+	// Story 118-3 (#1358) : **5845**, relevé par la garde (« expected 5845 to be 5838 ») — l'avis d'une création de contact sans réponse, trois sites au carnet (deux textes neufs, *Relire*) et quatre au panneau « Nouveau fournisseur » (les mêmes, et *Retenir*, clés existantes).
+	// Story 118-3, revue P1 : **5846** — le message d'une création sans réponse dont le formulaire n'est plus à l'écran.
+	// Réunion des 118-1, 118-7 et 118-8 avec la 118-3 : les deux côtés gardés ; **5852** (5844, plus les huit sites de la 118-3), contrôlé par la garde.
+	sitesTotal: 5852,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée

@@ -82,6 +82,12 @@ export function isUnknownOutcome(err: unknown): boolean {
  * page retire : `SMTP_SEND_FAILED`, qui a sa phrase et garde la fenêtre ouverte, et
  * `PDF_GENERATION_FAILED`, rendu avant tout envoi. La règle large est nécessaire, à la différence des
  * rappels : un 500 ordinaire peut suivre un envoi réussi que Kesh n'a pas pu enregistrer.
+ *
+ * Story 118-3 (#1358) — la **création d'un contact** (carnet d'adresses, panneau « Nouveau
+ * fournisseur ») l'emploie aussi : la route enregistre le contact, puis compte ses factures
+ * avant de répondre, si bien qu'un 500 peut suivre une création réussie. Là, le formulaire
+ * reste ouvert et *Créer* actif : l'écran avertit et montre le contact du même nom, il ne
+ * bloque pas (`features/contacts/creation-inconnue.svelte.ts`).
  */
 export function isSettlementOutcomeUnknown(err: unknown): boolean {
 	if (!isApiError(err)) return true;

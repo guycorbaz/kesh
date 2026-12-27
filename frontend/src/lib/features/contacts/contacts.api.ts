@@ -27,11 +27,14 @@ function buildQueryString(q: ListContactsQuery): string {
 	return s ? `?${s}` : '';
 }
 
+/** Une page de contacts. `call` : voir {@link getContact}. */
 export async function listContacts(
-	query: ListContactsQuery = {}
+	query: ListContactsQuery = {},
+	call?: CallOptions
 ): Promise<ListResponse<ContactResponse>> {
 	return apiClient.get<ListResponse<ContactResponse>>(
-		`/api/v1/contacts${buildQueryString(query)}`
+		`/api/v1/contacts${buildQueryString(query)}`,
+		call
 	);
 }
 
