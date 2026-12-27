@@ -10,7 +10,7 @@ use kesh_qrbill::{
     Address, AddressType, Currency, InvoiceLinePdf, LinePdfKind, QrBillData, QrBillError,
     QrBillI18n, Reference, assembler, generate_qr_bill_pdf,
 };
-use printpdf::lopdf::{Dictionary, Document, Object};
+use printpdf::lopdf::{Dictionary, Document, Object, Stream, dictionary};
 use rust_decimal::Decimal;
 use rust_decimal_macros::dec;
 
@@ -180,6 +180,82 @@ fn facture_de_plusieurs_pages() {
 fn un_seul_document_rend_ses_octets() {
     let seul = facture("F-1", 2);
     assert!(assembler(std::slice::from_ref(&seul)).unwrap() == seul);
+}
+
+/// Un PDF dont les pages tiennent leurs attributs de l'arbre : la racine donne `MediaBox` et
+/// `Rotate`, le nœud du milieu `Resources` et `CropBox`. La seconde page a son propre
+/// `MediaBox`.
+fn aux_attributs_herites() -> Vec<u8> {
+    let mut doc = Document::with_version("1.5");
+    let (racine, milieu) = (doc.new_object_id(), doc.new_object_id());
+    let police = doc.add_object(dictionary! {
+        "Type" => "Font", "Subtype" => "Type1", "BaseFont" => "Helvetica",
+    });
+    let mut pages = Vec::new();
+    for texte in ["Un", "Deux"] {
+        let flux = format!("BT /F1 12 Tf 50 50 Td ({texte}) Tj ET").into_bytes();
+        let contenu = doc.add_object(Stream::new(Dictionary::new(), flux));
+        let mut page = dictionary! { "Type" => "Page", "Parent" => milieu, "Contents" => contenu };
+        if texte == "Deux" {
+            page.set("MediaBox", rectangle([0, 0, 300, 200]));
+        }
+        pages.push(doc.add_object(page).into());
+    }
+    doc.set_object(
+        milieu,
+        dictionary! {
+            "Type" => "Pages", "Parent" => racine, "Count" => 2, "Kids" => pages,
+            "Resources" => dictionary! { "Font" => dictionary! { "F1" => police } },
+            "CropBox" => rectangle([10, 10, 90, 90]),
+        },
+    );
+    doc.set_object(
+        racine,
+        dictionary! {
+            "Type" => "Pages", "Count" => 2, "Kids" => vec![milieu.into()],
+            "MediaBox" => rectangle([0, 0, 595, 842]), "Rotate" => 90,
+        },
+    );
+    let catalogue = doc.add_object(dictionary! { "Type" => "Catalog", "Pages" => racine });
+    doc.trailer.set("Root", catalogue);
+    let mut octets = Vec::new();
+    doc.save_to(&mut octets).unwrap();
+    octets
+}
+
+fn rectangle(cotes: [i64; 4]) -> Object {
+    Object::Array(cotes.map(Object::from).to_vec())
+}
+
+/// L'arbre des pages d'origine n'est pas repris : ce qu'une page en tenait lui revient, sauf
+/// ce qu'elle dit elle-même. Sans quoi elle sortirait sans police, ou à un autre format.
+#[test]
+fn attributs_herites_portes_par_la_page() {
+    let source = aux_attributs_herites();
+    let reuni = assembler(&[source.clone(), facture("F-1", 1)]).unwrap();
+    assert!(contenus(&reuni)[..2] == contenus(&source));
+    let doc = Document::load_mem(&reuni).unwrap();
+    let pages: Vec<_> = doc.page_iter().collect();
+    assert_eq!(pages.len(), 3);
+    for (page, format) in pages.iter().zip([[0, 0, 595, 842], [0, 0, 300, 200]]) {
+        let fiche = doc.get_dictionary(*page).unwrap();
+        assert_eq!(fiche.get(b"MediaBox").unwrap(), &rectangle(format));
+        assert_eq!(fiche.get(b"CropBox").unwrap(), &rectangle([10, 10, 90, 90]));
+        assert_eq!(fiche.get(b"Rotate").and_then(Object::as_i64).unwrap(), 90);
+        let police = doc
+            .get_dictionary(*page)
+            .and_then(|p| p.get_deref(b"Resources", &doc))
+            .and_then(Object::as_dict)
+            .and_then(|r| r.get_deref(b"Font", &doc))
+            .and_then(Object::as_dict)
+            .and_then(|f| f.get_deref(b"F1", &doc))
+            .and_then(Object::as_dict)
+            .unwrap();
+        assert_eq!(
+            police.get(b"BaseFont").and_then(Object::as_name).unwrap(),
+            b"Helvetica"
+        );
+    }
 }
 
 /// Le même document deux fois y est deux fois : l'assemblage ne trie ni ne fusionne.
