@@ -1,6 +1,6 @@
 # Story 77-8 : chapitres « Carnet d'adresses » et « Comptes bancaires » en langage clair (#1507)
 
-Status: ready-for-dev
+Status: review
 
 *Fiche courte du 2026-12-27, branche `docs/77-8-carnet-adresses-comptes-bancaires`, partie de `main` (`d739ad788`). Aucun code, aucune
 migration, aucune clé i18n, aucun E2E. Seuls les `.tex` se commitent.*
@@ -118,3 +118,19 @@ section en trois parties, après « Éviter un contact en double », étiquette 
 
 Manuel utilisateur : les chapitres « Carnet d'adresses » et « Comptes bancaires » sont réécrits en langage clair. Un tableau dit où chaque
 compte bancaire et chaque carte de crédit sont proposés.
+
+## Dev Agent Record
+
+- Marqueurs de règle distincts, comptés par `langage-clair.py structure` : 112 (*Carnet d'adresses*), 130 (*Comptes bancaires*). Aucun
+  marqueur de l'ancien texte n'est perdu.
+- `langage-clair.py mesure`, avant → après. *Carnet d'adresses* : 177 phrases, 18,5 mots en moyenne, 43 au-dessus de 25 → 276 phrases, 9,7
+  mots, aucune. *Comptes bancaires* : 192 phrases, 24,2 mots, 71 au-dessus → 359 phrases, 8,8 mots, aucune. Glossaire : 0 terme ; structure :
+  0 erreur.
+- `make user` sur une copie hors du dépôt : code 0, aucune référence indéfinie ni double. Pages des deux chapitres regardées.
+- `cargo test -p kesh-api --test textes_coherents` : 80 réussis, 0 échec. Ni gate complet ni E2E : aucun code touché.
+- Lignes « repris de l'ancien texte » du relevé (R008, R081 à R095) : non relues au code, à contrôler en revue.
+- Rien n'est poussé. Recette (PDF, mesures) : `kesh-gate-logs/e77/77-8/`.
+
+## Change Log
+
+- 2026-12-27 : fiche, réécriture, garde verte ; à relire.
