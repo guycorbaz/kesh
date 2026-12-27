@@ -717,7 +717,17 @@ message. L'annonce au contributeur de la TVA de la reprise d'`InvoiceForm.svelte
 **Manuel** : R2160 à R2183 ; « le lot » a disparu du chapitre ; une section neuve, « Imprimer les factures du mois » ; une
 capture. Compilation jetable du manuel utilisateur sans référence manquante.
 
-@@RESULTATS@@
+**Mutations** : M1 à M5 jouées, toutes rouges sur leur test, source restaurée ; Vitest entier vert ensuite.
+
+**Contrôles joués.** `npm run check`, `lint-i18n-ownership`, `build` ; Vitest entier (11 409 tests) ; `cargo fmt --check` ;
+`kesh-i18n` ; `textes_coherents`. E2E ciblés : `leases-month` (10) au dernier code ; `leases-menu` et `sidebar-navigation`
+verts avant le dernier correctif (atténuation du sélecteur de taux, texte de l'exercice), non rejoués depuis.
+**Restent à l'orchestrateur** (T7) : gate complet et E2E complet.
+
+**Recette visuelle** : parcours principal joué sur le serveur réel ; pour les états rares (année TVA non réglée, annulée,
+bail archivé, compte rendu aux cinq rubriques, issue inconnue, aucun imprimable, lecture en erreur), la réponse du serveur
+est composée par la recette. Non capturés : une ligne sans code TVA sur une société inscrite, une fiche dont le client
+vient d'être coché.
 
 ### File List
 
