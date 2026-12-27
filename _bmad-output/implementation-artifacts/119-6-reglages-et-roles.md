@@ -141,6 +141,7 @@ Relus le 2026-12-27 par `git diff --name-only origin/main...<branche>`.
 
 - Modèles d'e-mail : enregistrer ou restaurer le *Générique* met à jour à l'écran les niveaux qui le reprennent.
 - Modèles d'e-mail : restaurer un niveau de rappel dit ce qui le remplacera.
+- Modèles d'e-mail : changer d'onglet pendant un enregistrement ou une restauration ne remplace plus un texte en cours de saisie sur un autre onglet.
 - Groupes de comptes : l'aperçu dit quand les comptes bancaires n'ont pas pu être lus.
 - Archivage d'un compte : le lien mène au réglage qui désigne le compte, rappels compris.
 - Consultation : un profil d'import s'ouvre en lecture ; *Préparer la clôture* n'offre plus de lien vers un écran réservé.
@@ -149,6 +150,11 @@ Relus le 2026-12-27 par `git diff --name-only origin/main...<branche>`.
 ## Angles morts assumés
 
 - § 1 : un autre onglet du navigateur ne se met pas à jour ; un brouillon modifié garde son texte, tiré de l'ancien Générique.
+- Modèles d'e-mail, geste poursuivi pendant un envoi (tous antérieurs à la story, aucune donnée fausse) :
+  - restauration fermée par Échap : sa réponse ferme le dialogue ouvert entre-temps pour un autre niveau, sans que rien n'ait été envoyé pour celui-ci. Si elle échoue, l'erreur n'est vue nulle part, ou paraît dans ce second dialogue ; le badge reste « Personnalisé » ;
+  - enregistrement refusé pour une variable inconnue après un changement d'onglet : la liste « Variables inconnues » s'affiche sous un autre brouillon ;
+  - saisie poursuivie sur l'onglet envoyé : ce qui est tapé pendant l'aller-retour est remplacé à la réponse.
+- § 3 : après *Réessayer*, le focus rendu à l'aperçu y ramène aussi la page de qui a défilé pendant la lecture ; et aucun test ne tient la règle « ne pas reprendre le focus à qui l'a porté ailleurs ».
 - § 7 : le bandeau s'affiche toujours au premier échec réseau, sans attendre le sondage de `/health` ; l'issue le suggérait aussi, mais `api-client.ts` appartient à la TVA. Le texte neuf reste vrai dans ce cas.
 - § 5 et § 6 : un rôle changé pendant que la page est ouverte ne se voit qu'au rechargement ; le serveur refuse.
 
@@ -170,6 +176,7 @@ Aucune.
   - L2 : les champs d'un profil en lecture prennent l'aspect inactif des autres écrans ; le manuel dit qu'ils sont grisés ;
   - L3 : une relecture dépassée qui échoue ne dit plus rien ;
   - L4 : après *Réessayer*, le focus va au titre de l'aperçu (réussite) ou au bouton (nouvel échec), et l'avis recréé est réannoncé. Le focus n'est pas repris à qui l'a déjà porté ailleurs.
+- 2026-12-27 : revue de code P2 ciblée (Opus), 0/0/0/5 : L5 corrigé (commentaires et note de version), L1 à L4 aux angles morts ; aucun code. **Revue terminée** : 0/0/0/4 (Sonnet), 0/0/0/5 (Opus). Gate complet en file, commun avec la 119-1.
 
 ## Dev Agent Record
 

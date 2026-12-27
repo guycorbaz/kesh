@@ -115,12 +115,12 @@
 		}
 	}
 
-	/** *Réessayer* de l'avis : relit les seuls comptes bancaires ; le plan, la sélection et les choix ne bougent pas. */
-	/** Un numéro par échec de *Réessayer* : l'avis est recréé, donc relu par un lecteur d'écran. */
+	// Un numéro par échec de *Réessayer* : l'avis est recréé, donc relu par un lecteur d'écran.
 	let banksFailures = $state(0);
 	let banksRetryButton = $state<HTMLElement | null>(null);
 	let previewTitle = $state<HTMLElement | null>(null);
 
+	/** *Réessayer* de l'avis : relit les seuls comptes bancaires ; le plan, la sélection et les choix ne bougent pas. */
 	async function retryBanks() {
 		const seq = loadSeq;
 		banksLoading = true;

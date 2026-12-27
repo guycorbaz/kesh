@@ -137,7 +137,7 @@ describe("Restaurer le défaut sur un niveau hérité (#2090)", () => {
     ).toBe(false);
   });
 
-  // MUTATION M8 (retirer reloadCurrent de submitRestore).
+  // MUTATION M8 (retirer reloadSent de submitRestore).
   it("AC4 : après restauration réelle, le niveau devient hérité sans rechargement", async () => {
     restoreMock.mockResolvedValue(undefined);
     getMock.mockResolvedValue(
