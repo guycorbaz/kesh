@@ -136,13 +136,13 @@
 			<Table.Body>
 				{#each current.items as b (b.id)}
 					<Table.Row data-testid="building-row-{b.id}" class={b.active ? undefined : 'text-text-muted'}>
-						<Table.Cell class="whitespace-normal break-words">
+						<Table.Cell class="min-w-32 whitespace-normal [overflow-wrap:anywhere]">
 							<a href="/leases/buildings/{b.id}" class={LINK_CLASS} data-testid="building-link-{b.id}">{b.name}</a>
 							{#if !b.active}
 								<StatusBadge tone="neutral" label={i18nMsg('buildings-archived', 'Archivé')} />
 							{/if}
 						</Table.Cell>
-						<Table.Cell class="whitespace-normal break-words">{b.address ?? '—'}</Table.Cell>
+						<Table.Cell class="min-w-32 whitespace-normal [overflow-wrap:anywhere]">{b.address ?? '—'}</Table.Cell>
 						<Table.Cell class="text-right tabular-nums" data-testid="building-units-{b.id}">{b.unitCount}</Table.Cell>
 					</Table.Row>
 				{/each}

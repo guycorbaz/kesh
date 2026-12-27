@@ -553,14 +553,14 @@
 							<Table.Body>
 								{#each current.items as u (u.id)}
 									<Table.Row data-testid="unit-row-{u.id}" class={u.active ? undefined : 'text-text-muted'}>
-										<Table.Cell class="whitespace-normal break-words">
+										<Table.Cell class="min-w-32 whitespace-normal [overflow-wrap:anywhere]">
 											<span id="unit-label-{u.id}">{u.label}</span>
 											{#if !u.active}
 												<StatusBadge tone="neutral" label={i18nMsg('buildings-archived', 'Archivé')} />
 											{/if}
 										</Table.Cell>
 										<Table.Cell class="whitespace-normal">{unitUsageLabel(u.usage)}</Table.Cell>
-										<Table.Cell class="whitespace-normal break-words">{u.description ?? '—'}</Table.Cell>
+										<Table.Cell class="min-w-32 whitespace-normal [overflow-wrap:anywhere]">{u.description ?? '—'}</Table.Cell>
 										<Table.Cell class="text-right" data-testid="unit-area-{u.id}">
 											<Amount value={mesure(u.floorArea)} />
 										</Table.Cell>

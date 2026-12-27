@@ -396,19 +396,24 @@ describe('suppressions (AC-4, AC-6, AC-8)', () => {
 	});
 });
 
-/** Une fenêtre pendant l'envoi : ni Échap, ni le clic dehors, ni la croix ne la ferment (revue P1, M1). */
+/**
+ * Un appui hors de la fenêtre. `bits-ui` n'écoute qu'un instant après l'ouverture, ignore un appui dont les
+ * coordonnées tombent dans le cadre (tout est à 0,0 sous jsdom), et diffère la fermeture.
+ */
+async function appuiDehors() {
+	const pause = () => new Promise((res) => setTimeout(res, 40));
+	await pause();
+	const fond = document.querySelector('[data-slot="dialog-overlay"]') as HTMLElement;
+	await fireEvent.pointerDown(fond, { clientX: 500, clientY: 500, button: 0 });
+	await pause();
+}
+
+/** Une fenêtre pendant l'envoi : ni Échap, ni l'appui dehors, ni la croix ne la ferment (revue P1, M1). */
 async function resteOuverte(r: Rendu, testid: string) {
 	const fenetre = () => r.queryByTestId(testid);
 	expect(fenetre()?.querySelector('[data-slot="dialog-close"]')).toBeNull();
 	await fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
-	const fond = document.querySelector('[data-slot="dialog-overlay"]') as HTMLElement;
-	expect(fond).not.toBeNull();
-	await fireEvent.pointerDown(fond);
-	await fireEvent.pointerUp(fond);
-	await fireEvent.click(fond);
-	// La fermeture sur un clic dehors est différée par `bits-ui`.
-	await new Promise((res) => setTimeout(res, 50));
-	expect(fenetre()).not.toBeNull();
+	await appuiDehors();
 	expect(fenetre()?.getAttribute('data-state')).toBe('open');
 }
 
@@ -428,8 +433,9 @@ describe('fenêtres pendant l’envoi (revue P1, M1)', () => {
 		await resteOuverte(r, `${qui}-delete-dialog`);
 		refuser(refus('INTERNAL_ERROR', { status: 500 }));
 		expect((await r.findByTestId(`${qui}-delete-error`)).textContent).toContain('refus INTERNAL_ERROR');
-		// La réponse reçue, Échap ferme de nouveau, et la fenêtre se rouvre.
-		await fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+		// La réponse reçue, l'appui dehors et Échap ferment de nouveau, et la fenêtre se rouvre.
+		if (qui === 'building') await appuiDehors();
+		else await fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
 		await waitFor(() => expect(r.queryByTestId(`${qui}-delete-dialog`)).toBeNull());
 		await fireEvent.click(r.getByTestId(ouvrir));
 		await r.findByTestId(`${qui}-delete-dialog`);

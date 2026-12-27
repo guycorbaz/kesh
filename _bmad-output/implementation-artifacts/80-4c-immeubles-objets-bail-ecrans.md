@@ -430,6 +430,22 @@ Aucune ouverte.
 - 2026-12-27 — **Développement** (T0 à T6), de `41aae4f99` à la tête de la branche. Aucun critère, aucune règle ne change.
   Une retouche hors du domaine : `scroll-margin-top` sur `PagePanel`, voir le compte rendu.
 
+- 2026-12-27 — **Rejeu sur `0cb62467c`** : `textes_coherents` seul y avait tourné avant la revue. Le lot de rejeu a attendu son tour
+  sur la station et a été fondu dans celui de la remédiation : Vitest, `check`, build et Playwright n'ont donc **pas** tourné sur
+  ce commit-là, mais sur la remédiation ci-dessous.
+
+- 2026-12-27 — **Revue de code, passe 1** (complète, contexte frais, Sonnet 5.6 ; rapport hors dépôt, `kesh-gate-logs/e80/`),
+  remédiée par Opus 5.6. Findings : CRITICAL 0, HIGH 0, MEDIUM 1, LOW 9. Prémisses relues au code et dans `bits-ui` ; aucune
+  écartée. **M1** : pendant l'envoi, Échap, l'appui dehors et la croix ne ferment plus aucune des deux fenêtres (patron de
+  `VatReturnFileDialog`) ; tests écrits d'abord, rouge observé, puis chaque garde retirée seule fait rougir son test. **L1** :
+  gardé et déclaré aux écarts. **L2** : *Réactiver* un objet, *Recharger* sur un immeuble ou un objet archivé, *Annuler* au
+  clic, retour de la bulle : un test chacun. **L3** : R2095 et R2098 précisées. **L4** : le titre du panneau suit l'objet
+  rechargé. **L5** : « La fiche a été relue » exige une relecture réussie ; sinon le panneau et la saisie restent. **L6** :
+  en anglais, « property » et « name » partout, messages du serveur, journal et export compris, y compris les messages du
+  bail (même mot). **L7** : le focus perdu revient au bouton qui remplace, à la ligne, ou au titre « Objets ». **L8** : un mot
+  long se coupe dans le titre de page et le panneau (composants partagés), les fenêtres et les tableaux, vu à l'écran.
+  **L9** : `role="status"`.
+
 ## Dev Agent Record
 
 ### Agent Model Used
@@ -457,6 +473,8 @@ Base `kesh_80_4c`. Journaux dans le dossier temporaire de l'agent ; captures et 
   reste ; hors formulaire, la fiche est relue. Après une suppression, la relecture dit si l'élément existe encore.
 - **Manuel** : R2090 à R2099, sans collision ; les règles de la 80-4a sont gardées, non recopiées.
 - **Écarts à la charte laissés** (déjà déclarés en Dev Notes) : TE3, TA5, TA9, TA3, TA10, BO7 et CO5, NA7.
+- **Écart FO4, laissé** (revue, L1) : l'avis d'un formulaire est au bas, près du bouton qui l'a provoqué, comme au formulaire
+  des articles ; la charte le veut en tête.
 - **Constat, non traité** : sur la fiche d'un immeuble, le menu ne déplie pas « Loyers et baux » : `findGroupKeyForPath`
   compare le chemin exact. Il en va de même de toute fiche de Kesh (`/leases/<id>`, `/invoices/<id>`).
 - **Non passés par cette story** : gate complet, E2E complet (à l'orchestrateur).
@@ -471,6 +489,7 @@ Base `kesh_80_4c`. Journaux dans le dossier temporaire de l'agent ; captures et 
 - `docs/manual/fr/chapitres/utilisateur/conseils-d-utilisation-au-quotidien.tex` (M)
 - `docs/manual/fr/chapitres/utilisateur/factures-recurrentes.tex` (M)
 - `frontend/src/lib/components/ui/notice-inventory.test.ts` (M)
+- `frontend/src/lib/components/ui/page-header/page-header.svelte` (M)
 - `frontend/src/lib/components/ui/page-panel/page-panel.svelte` (M)
 - `frontend/src/lib/features/buildings/BuildingFormDialog.svelte` (A)
 - `frontend/src/lib/features/buildings/DeleteDialog.svelte` (A)
