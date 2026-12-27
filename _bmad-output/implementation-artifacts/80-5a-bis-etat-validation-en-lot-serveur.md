@@ -388,6 +388,15 @@ Aucune ouverte. Tranchées le 2026-12-26 :
   les cinq LOW de la passe 2 de la revue de la 80-5a, et cinq tests de `kesh-db` que sa migration rompait. **La 80-5a se
   clôt avec le gate complet de cette story, qui la contient.**
 
+- 2026-12-27 — **Revue de code, passe 1** (complète, contexte frais, Sonnet 5.6 ; rapport hors dépôt,
+  `kesh-gate-logs/e80/`), remédiée par Opus 5.6. CRITICAL 0, HIGH 0, MEDIUM 2, LOW 4. Prémisses relues au code, aucun
+  écarté, tous corrigés en un lot. **M1** : test du lot avec une ligne plus haute qu'une page, mutation M25. **M2** : le
+  guide annonce `INVOICE_LINES_DO_NOT_FIT_PDF`, à sa vraie place dans l'ordre des contrôles (après la version) et avec ses
+  détails ; les autres codes de ce tableau et de celui de la 80-5a, relus un à un au code, sont justes. **L1** : test de
+  concurrence de la périodicité, déterministe (il guette la requête qui attend l'objet), mutation M26. **L2** : écrit en
+  commentaire, sans code, les clés étrangères retenant le contact d'une facture. **L3** : `netAmount` à quatre décimales,
+  comme `totalNet`. **L4** : une facture annulée n'est jamais signalée, dit R2138.
+
 ## Dev Agent Record
 
 ### Agent Model Used
@@ -443,11 +452,16 @@ et R2159, `validation_melant_succes_et_refus` ; R2147, les trois `qr_*` de `invo
 le test nommé.
 
 **Recette du PDF** : un mois, un trimestre et une facture ordinaire ; message relu dans le texte des trois PDF et, pour le
-trimestre, à l'œil (`qr-1`, trimestre ; `qr-2`, mois ; `qr-3`, ordinaire). Le code QR n'a pas été lu par un lecteur : un
-test compare le message transmis. Les deux manuels se construisent en copie, hors du dépôt, sans renvoi cassé ; un seul
+trimestre, à l'œil (`qr-1`, trimestre ; `qr-2`, mois ; `qr-3`, ordinaire). Les trois codes QR ont été lus par un décodeur
+(`jsqr`, déjà présent) : message conforme. Les deux manuels se construisent en copie, hors du dépôt, sans renvoi cassé ; un seul
 nombre a changé depuis dans `securite.tex` (203 + 3 + 5 = 211).
 
-**Contrôles joués** (gates ciblés seulement). Au dernier commit de code (`9202c07d5`) : `cargo fmt --check` et
+**Remédiation de la passe 1**, gates ciblés : `cargo fmt --check` et `cargo clippy --workspace --all-targets` verts ;
+`kesh-api`, 263 tests verts (baux, loyers, validation et PDF, gardes) ; `kesh-db`, 54 verts (loyers, baux). Mutations M25
+(contrôle neutralisé, puis appel retiré) et M26 rouges ; M10 et M15, récrites sur la fonction modifiée, et M14, rejouées
+rouges. Manuel non reconstruit depuis : R2138 seule a changé, d'une incise.
+
+**Contrôles joués au développement** (gates ciblés seulement). Au dernier commit de code (`9202c07d5`) : `cargo fmt --check` et
 `cargo clippy --workspace --all-targets` ; `lease_invoices_e2e`, `leases_e2e`, `audit_route_registry`, `services_motif`,
 `textes_coherents`, `lease_invoices_repository`, `leases_repository`. À `6c94b24c4`, dernier commit de code de production :
 `kesh-api`, 502 tests des binaires de factures, de baux et des gardes, un rouge (le compte du registre) corrigé depuis ;

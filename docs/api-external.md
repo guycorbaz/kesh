@@ -2662,11 +2662,11 @@ Les factures se traitent par identifiant croissant, qui est l'ordre des numéros
 
 | `errorCode` | Cas | `details` |
 |---|---|---|
-| `INVOICE_TOO_MANY_LINES_FOR_PDF` | une ligne ne tient pas sur une page du PDF | ceux de la validation d'une facture |
 | `INVOICE_NOT_FOUND` ° | facture introuvable, ou d'une autre société | `null` |
 | `LEASE_INVOICE_NOT_FROM_LEASE` ° | ce n'est pas une facture de loyer (`leaseKind` autre que `rent`) | `null` |
 | `ILLEGAL_STATE_TRANSITION` | la facture n'est pas en brouillon, déjà validée comprise | — |
 | `OPTIMISTIC_LOCK_CONFLICT` | la facture a changé depuis la version envoyée | — |
+| `INVOICE_LINES_DO_NOT_FIT_PDF` | une ligne est plus haute qu'une page du PDF | `{ line, rowsNeeded, rowsAvailable }` |
 | `LEASE_INVOICE_SET_ASIDE` ° | une facture faite à la main semble payer la même période | `{ invoiceIds }` |
 | `FISCAL_YEAR_INVALID`, `PERIOD_LOCKED`, `VAT_CODE_REQUIRED`, et les autres refus de la validation | comme à `POST /invoices/{id}/validate` | ceux de cette route |
 | `DATABASE_ERROR` | une erreur de base propre à cette facture | `{ message }`, texte neutre |

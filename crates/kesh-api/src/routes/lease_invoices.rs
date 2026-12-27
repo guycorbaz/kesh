@@ -934,14 +934,19 @@ fn net_a_preparer(
 ) -> Result<Option<Decimal>, AppError> {
     match loyers_de(bail, periode) {
         // Le taux ne change pas le net : la TVA se juge à la préparation.
-        Ok(loyers) => Ok(Some(invoices::compute_total(&lignes_du_brouillon(
-            state,
-            company,
-            contact,
-            bail,
-            &loyers,
-            Decimal::ZERO,
-        )))),
+        Ok(loyers) => {
+            let mut net = invoices::compute_total(&lignes_du_brouillon(
+                state,
+                company,
+                contact,
+                bail,
+                &loyers,
+                Decimal::ZERO,
+            ));
+            // L'écriture d'un montant lu en base (`DECIMAL(19,4)`), comme `totalNet`.
+            net.rescale(4);
+            Ok(Some(net))
+        }
         Err(AppError::Lease(LeaseError::Rule(_))) => Ok(None),
         Err(e) => Err(e),
     }
@@ -1076,6 +1081,7 @@ pub async fn validate_rent_invoices(
             })
             .await
             .map_err(|e| match e {
+                // La facture : les clés étrangères retiennent son contact.
                 DbError::NotFound => Echec::from(RefusDuLot::FactureIntrouvable),
                 e => e.into(),
             })?;

@@ -1294,7 +1294,7 @@ async fn etat_du_mois_complet(pool: MySqlPool) {
             "leaseId": id, "unitLabel": "Appartement 1", "buildingName": "Lac 4",
             "contact": { "id": m.contact, "name": "Jean Exemple" },
             "due": true, "periodStart": "2026-12-01", "periodEnd": "2026-12-31",
-            "nextPeriodStart": "2027-01-01", "netAmount": "1500.00", "standingOrder": true,
+            "nextPeriodStart": "2027-01-01", "netAmount": "1500.0000", "standingOrder": true,
             "archived": false, "tenantAddressIncomplete": false, "invoice": null,
             "otherInvoices": [], "vatCodeIssue": null,
         }],
@@ -1899,6 +1899,38 @@ async fn validation_melant_succes_et_refus(pool: MySqlPool) {
     assert_eq!(nombre_d_ecritures(&pool).await, 1);
     let (action, ..) = common::tva::derniere_trace(&pool).await;
     assert_eq!(action, "invoice.validated");
+}
+
+/// M25 — une désignation plus haute qu'une page du PDF : refusée avant toute écriture ;
+/// les autres se valident, et la première prend le premier numéro.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn ligne_plus_haute_qu_une_page_refusee_au_lot(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let id = bail_mensuel(&m).await;
+    let mut f = Vec::new();
+    for mois in ["2026-10", "2026-11", "2026-12"] {
+        f.push(facture_preparee(&m, mois, id).await);
+    }
+    let mut corps = corps_put(&facture(&m, &json!(f[0])).await);
+    corps["lines"][0]["description"] = json!(format!("Loyer{}fin", "\n".repeat(60)));
+    let (st, b) = modifier(&m, &json!(f[0]), corps).await;
+    assert_eq!(st, 200, "{b}");
+    let b = valider(&m, &[(f[0], 2), (f[1], 1), (f[2], 1)]).await;
+    assert_eq!(validees(&b), [f[1], f[2]], "{b}");
+    let numero = b["accepted"][0]["invoiceNumber"].as_str().unwrap();
+    assert!(numero.ends_with("-0001"), "{numero}");
+    let echec = echec_de(&b, f[0]);
+    assert_eq!(echec["errorCode"], "INVOICE_LINES_DO_NOT_FIT_PDF", "{b}");
+    assert!(echec["message"].as_str().is_some_and(|m| !m.is_empty()));
+    let details = &echec["details"];
+    assert_eq!(details["line"], 1, "{b}");
+    assert!(
+        details["rowsNeeded"].as_u64() > details["rowsAvailable"].as_u64(),
+        "{b}"
+    );
+    reste_brouillon(&m, f[0]).await;
+    assert_eq!(facture(&m, &json!(f[0])).await["version"], 2);
+    assert_eq!(nombre_d_ecritures(&pool).await, 2);
 }
 
 /// D6, M14 — changé après la lecture de l'état : refusé, seul.

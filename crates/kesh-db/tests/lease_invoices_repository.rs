@@ -1119,6 +1119,34 @@ async fn periodicite_changee_a_la_limite_acceptee(pool: MySqlPool) {
     modifier(&pool, &m, &b, f).await.unwrap();
 }
 
+/// M26 — un loyer facturé dans une transaction non validée qui tient l'objet : le
+/// changement de périodicité, déjà en attente (son instantané ouvert), le voit une fois
+/// validé.
+#[sqlx::test(migrations = "./test-schema")]
+async fn periodicite_juge_la_facture_nee_pendant_l_attente(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let b = bail(&pool, &m).await;
+    let mut a = pool.begin().await.unwrap();
+    sqlx::query("SELECT id FROM building_units WHERE id = ? FOR UPDATE")
+        .bind(m.objet)
+        .fetch_one(&mut *a)
+        .await
+        .unwrap();
+    facture_sql(&mut *a, &m, b.lease.id, "rent", periode(JANVIER))
+        .await
+        .unwrap();
+    let mut f = du_au(&m, b.lease.start_date, b.lease.end_date);
+    (f.billing_months, f.billing_anchor_month) = (3, 1);
+    let (pool2, acteur, societe) = (pool.clone(), m.acteur, m.company_id);
+    let (id, version) = (b.lease.id, b.lease.version);
+    let tache =
+        tokio::spawn(async move { leases::update(&pool2, societe, id, version, acteur, f).await });
+    attendre_la_requete(&pool, "SELECT u.active FROM building_units", "FOR UPDATE").await;
+    assert!(!tache.is_finished());
+    a.commit().await.unwrap();
+    exiger_hors_limite(tache.await.unwrap(), d(2027, 1, 31));
+}
+
 /// M9 — la dernière facture, annulée par un avoir, compte comme les autres.
 #[sqlx::test(migrations = "./test-schema")]
 async fn periodicite_apres_une_facture_annulee_refusee(pool: MySqlPool) {
