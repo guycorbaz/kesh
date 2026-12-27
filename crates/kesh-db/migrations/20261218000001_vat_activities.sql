@@ -12,7 +12,8 @@
 -- (b) P7 : DDL seul, aucune ligne écrite — rien à trier (ni registre de rejeu
 --     ni exemption).
 -- (c) LE SQL QUI DÉFAIT CETTE MIGRATION (P1), dans cet ordre — perd les
---     activités, leurs taux nets et le code d'activité des codes TVA :
+--     activités, leurs taux nets et le code d'activité des codes TVA. Défaire
+--     d'abord 20261218000002, dont une clé étrangère vise vat_activities :
 --       ALTER TABLE vat_codes DROP FOREIGN KEY fk_vat_codes_activity,
 --           DROP INDEX idx_vat_codes_activity, DROP COLUMN activity_id;
 --       DROP TABLE vat_net_rates;

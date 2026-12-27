@@ -7596,7 +7596,7 @@ mod tests {
         assert_eq!(
             from_check, all_rust,
             "la liste des rôles du CHECK SQL ({from_check:?}) diverge de AccountRole::ALL ({all_rust:?}) \
-             — ajouter une migration ALTER … DROP CHECK / ADD CHECK"
+             — ajouter une migration ALTER … DROP CONSTRAINT / ADD CHECK"
         );
     }
 }

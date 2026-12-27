@@ -65,7 +65,7 @@ use crate::routes::reports::{
 use crate::routes::vat_settings::annee_du_chemin;
 use crate::services::acces::ContexteAcces;
 use crate::services::formulaire_tva::{
-    self, PeriodesDeLAnnee, cle_du_titre_d_avertissement, numero_tva_a_la_date,
+    self, FormulaireAffiche, PeriodesDeLAnnee, cle_du_titre_d_avertissement, numero_tva_a_la_date,
 };
 use crate::services::rapports::{self, Affichage, Export, FormatExport};
 use crate::services::vat_xml::{self, DemandeXml, NOM_EN_TETE_DU_COMPTE_RENDU, XmlTva};
@@ -82,18 +82,26 @@ pub async fn get_vat_periods(
     Ok(Json(periodes))
 }
 
-/// GET /api/v1/vat-periods/{year}/{period}/form
+/// GET /api/v1/vat-periods/{year}/{period}/form — le formulaire et, à côté, l'avis
+/// des pièces écrites sans code TVA (`uncodedDocuments`, omis quand il est vide),
+/// lu avant la trace : son échec n'en laisse aucune.
 pub async fn get_vat_period_form(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
     Path((year, period)): Path<(String, String)>,
-) -> Result<Json<FormulaireTva>, AppError> {
+) -> Result<Json<FormulaireAffiche>, AppError> {
     let year = annee_du_chemin(&year)?;
     let acces = ContexteAcces::depuis_api(&current_user);
     let rapport =
         rapports::formulaire_tva_rapport(&acces, &state.lecture(), year, &period, Affichage)
             .await?;
-    Ok(Json(rapport.afficher(&state.trace()).await))
+    let uncoded_documents =
+        formulaire_tva::pieces_sans_code_de_la_periode(&acces, &state.lecture(), year, &period)
+            .await?;
+    Ok(Json(FormulaireAffiche {
+        form: rapport.afficher(&state.trace()).await,
+        uncoded_documents,
+    }))
 }
 
 /// GET /api/v1/vat-periods/{year}/{period}/concordance (Story 83-3a, AC-10) :

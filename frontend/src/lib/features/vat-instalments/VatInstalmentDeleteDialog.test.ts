@@ -39,6 +39,26 @@ describe('supprimer', () => {
 		expect(m.deleteVatInstalment).toHaveBeenCalledWith(7, 4);
 	});
 
+	it('pendant l’envoi, ni Annuler, ni Échap, ni la croix ne ferment la fenêtre', async () => {
+		let finir!: () => void;
+		m.deleteVatInstalment.mockReturnValue(new Promise<void>((r) => (finir = r)));
+		supprimer();
+		await fireEvent.click(screen.getByTestId('vat-instalment-dialog-confirm'));
+		const annuler = screen.getByTestId('vat-instalment-dialog-cancel') as HTMLButtonElement;
+		await waitFor(() => expect(annuler.disabled).toBe(true));
+		expect(screen.queryByRole('button', { name: /close|fermer/i })).toBeNull();
+		await fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+		expect(onCancel).not.toHaveBeenCalled();
+		finir();
+		await waitFor(() => expect(onDeleted).toHaveBeenCalled());
+	});
+
+	it('hors envoi, Annuler ferme la fenêtre', async () => {
+		supprimer();
+		await fireEvent.click(screen.getByTestId('vat-instalment-dialog-cancel'));
+		expect(onCancel).toHaveBeenCalled();
+	});
+
 	it('409 VAT_INSTALMENT_PAID : le dialogue se ferme sur le message servi (relecture)', async () => {
 		m.deleteVatInstalment.mockRejectedValue({ status: 409, code: 'VAT_INSTALMENT_PAID', message: 'Payé (servi).' });
 		supprimer();

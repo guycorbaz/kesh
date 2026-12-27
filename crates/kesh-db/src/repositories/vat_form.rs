@@ -19,7 +19,10 @@
 //!   était à la date, taux désactivé compris
 //!   ([`vat_rates::find_for_category_at_date_historique`]), mémoïsé ;
 //! - [`historique_des_taux`] : tous les taux suisses, pour la diminution d'une
-//!   vente ancienne (décision Q-1-8).
+//!   vente ancienne (décision Q-1-8) ;
+//! - [`pieces_sans_code`] : les pièces écrites sans code TVA avant la 0.31.0, que
+//!   le formulaire ne compte pas — un avis à côté du calcul, jamais une entrée du
+//!   calcul.
 //!
 //! **Une seule connexion** : le service (`kesh-api`, `services/formulaire_tva`)
 //! passe la même connexion à chaque lecture, si bien que le réglage, les lignes,
@@ -39,6 +42,7 @@ use kesh_core::accounting::vat_form::{
 use kesh_core::accounting::vat_lines::VatLineRole;
 use kesh_core::chart_of_accounts::{AccountRole, AccountType};
 use rust_decimal::Decimal;
+use serde::Serialize;
 use sqlx::{MySql, MySqlConnection};
 
 use super::{vat_activities, vat_codes, vat_lines, vat_net_rates, vat_rates};
@@ -120,6 +124,148 @@ where
     .await
     .map_err(map_db_error)?;
     rows.into_iter().map(LigneBrute::lue).collect()
+}
+
+/// Une pièce validée **sans code TVA** alors que le décompte de son année compte
+/// aujourd'hui ses pareilles (voir [`pieces_sans_code`]).
+#[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PieceSansCode {
+    /// `invoice` (facture client) ou `supplierInvoice` (facture fournisseur).
+    pub kind: String,
+    pub id: i64,
+    /// Le numéro de la facture ; le numéro interne d'une facture fournisseur.
+    pub number: Option<String>,
+    pub contact_name: String,
+    pub document_date: NaiveDate,
+    /// L'écriture de la pièce, dont aucune ligne ne porte de code TVA.
+    pub entry_id: i64,
+    /// Le jour où la période aurait compté la pièce : le premier paiement de la
+    /// période en contre-prestations reçues, la date de la pièce sinon.
+    pub counted_on: NaiveDate,
+}
+
+/// Les pièces **écrites sans code TVA** qui manquent au décompte de la période de
+/// `du` à `au` : jusqu'à la 0.30.0, une pièce datée d'une année en
+/// contre-prestations reçues, ou en TDFN ou au taux forfaitaire, s'écrivait sans
+/// aucun code ; depuis la 0.31.0 ces années se comptent, et la pièce n'y est pas.
+///
+/// Le réglage est celui de l'année **de la pièce**, dont le jour doit être
+/// couvert par une inscription suisse :
+///
+/// - méthode effective, contre-prestations reçues : la facture client à son
+///   premier règlement de la période (un solde — escompte, perte, arrondi —
+///   n'encaisse rien), la facture fournisseur à son paiement ; une TVA
+///   d'importation (ligne à base déclarée) à la date de la facture ;
+/// - TDFN ou taux forfaitaire, contre-prestations convenues : la facture client à
+///   sa date ; la facture fournisseur à sa date, pour ses seules acquisitions
+///   (aucun impôt préalable ne se déduit).
+///
+/// Ne sont retenues que les pièces qui portent de la TVA suisse, ni en brouillon
+/// ni annulées ni créditées par un avoir. Une pièce régularisée par une écriture
+/// à part y reste : rien ne relie cette écriture à la pièce, et l'avis le dit.
+pub async fn pieces_sans_code<'e, E>(
+    executor: E,
+    company_id: i64,
+    du: NaiveDate,
+    au: NaiveDate,
+) -> Result<Vec<PieceSansCode>, DbError>
+where
+    E: sqlx::Executor<'e, Database = MySql>,
+{
+    /// La pièce tombe dans une année assujettie, et son écriture n'a aucun code.
+    macro_rules! assujettie_et_sans_code {
+        ($jour:literal, $ecriture:literal) => {
+            concat!(
+                " AND EXISTS (SELECT 1 FROM vat_registrations r \
+                   WHERE r.company_id = y.company_id AND r.jurisdiction = 'CH' \
+                     AND r.scheme = 'domestic' AND r.registered_from <= ",
+                $jour,
+                " AND (r.registered_to IS NULL OR r.registered_to >= ",
+                $jour,
+                ")) \
+                 AND NOT EXISTS (SELECT 1 FROM journal_entry_lines j \
+                   WHERE j.vat_code_id IS NOT NULL AND j.entry_id = ",
+                $ecriture,
+                ") "
+            )
+        };
+    }
+    /// La facture client porte de la TVA suisse et n'a pas d'avoir émis.
+    const VENTE_TAXEE: &str = " AND i.status = 'validated' \
+         AND EXISTS (SELECT 1 FROM invoice_lines l \
+           LEFT JOIN vat_codes c ON c.id = l.vat_code_id \
+           WHERE l.invoice_id = i.id AND l.vat_rate > 0 AND l.line_total <> 0 \
+             AND (c.id IS NULL OR c.jurisdiction = 'CH')) \
+         AND NOT EXISTS (SELECT 1 FROM credit_notes n \
+           WHERE n.invoice_id = i.id AND n.status = 'issued') ";
+    const VENTE: &str = "SELECT 'invoice' AS kind, i.id AS id, i.invoice_number AS number, \
+           t.name AS contact_name, i.date AS document_date, i.journal_entry_id AS entry_id, ";
+    const ACHAT: &str = "SELECT 'supplierInvoice' AS kind, s.id AS id, \
+           s.internal_number AS number, t.name AS contact_name, s.invoice_date AS document_date, \
+           s.purchase_journal_entry_id AS entry_id, ";
+    const RECU: &str = " AND y.method = 'effective' AND y.consideration = 'received' ";
+    const SIMPLE: &str =
+        " AND y.method IN ('net_tax_rate', 'flat_rate') AND y.consideration = 'agreed' ";
+    let vente = assujettie_et_sans_code!("i.date", "i.journal_entry_id");
+    let achat = assujettie_et_sans_code!("s.invoice_date", "s.purchase_journal_entry_id");
+    let requete = format!(
+        "SELECT p.kind, p.id, p.number, p.contact_name, p.document_date, p.entry_id, \
+                MIN(p.jour) AS counted_on \
+         FROM ( \
+           {VENTE} q.settled_on AS jour \
+           FROM invoices i \
+           JOIN contacts t ON t.id = i.contact_id \
+           JOIN vat_years y ON y.company_id = i.company_id AND y.year = YEAR(i.date) \
+           JOIN invoice_settlements q ON q.invoice_id = i.id \
+             AND q.settlement_type <> 'write_off' \
+           WHERE i.company_id = ? AND q.settled_on BETWEEN ? AND ? {RECU} {VENTE_TAXEE} {vente} \
+           UNION ALL \
+           {VENTE} i.date AS jour \
+           FROM invoices i \
+           JOIN contacts t ON t.id = i.contact_id \
+           JOIN vat_years y ON y.company_id = i.company_id AND y.year = YEAR(i.date) \
+           WHERE i.company_id = ? AND i.date BETWEEN ? AND ? {SIMPLE} {VENTE_TAXEE} {vente} \
+           UNION ALL \
+           {ACHAT} e.entry_date AS jour \
+           FROM supplier_invoices s \
+           JOIN contacts t ON t.id = s.contact_id \
+           JOIN vat_years y ON y.company_id = s.company_id AND y.year = YEAR(s.invoice_date) \
+           JOIN journal_entries e ON e.id = s.settlement_journal_entry_id \
+           WHERE s.company_id = ? AND e.entry_date BETWEEN ? AND ? {RECU} \
+             AND s.status = 'paid' \
+             AND EXISTS (SELECT 1 FROM supplier_invoice_lines l \
+               LEFT JOIN vat_codes c ON c.id = l.vat_code_id \
+               WHERE l.supplier_invoice_id = s.id AND l.declared_base_amount IS NULL \
+                 AND (c.id IS NULL OR c.jurisdiction = 'CH') \
+                 AND (c.kind = 'acquisition' \
+                   OR ((l.vat_rate > 0 OR COALESCE(l.vat_amount, 0) <> 0) \
+                     AND COALESCE(c.deductible_pct, 100) > 0))) \
+             {achat} \
+           UNION ALL \
+           {ACHAT} s.invoice_date AS jour \
+           FROM supplier_invoices s \
+           JOIN contacts t ON t.id = s.contact_id \
+           JOIN vat_years y ON y.company_id = s.company_id AND y.year = YEAR(s.invoice_date) \
+           WHERE s.company_id = ? AND s.invoice_date BETWEEN ? AND ? \
+             AND s.status IN ('open', 'paid') \
+             AND EXISTS (SELECT 1 FROM supplier_invoice_lines l \
+               JOIN vat_codes c ON c.id = l.vat_code_id AND c.jurisdiction = 'CH' \
+               WHERE l.supplier_invoice_id = s.id \
+                 AND ((y.method = 'effective' AND y.consideration = 'received' \
+                     AND l.declared_base_amount IS NOT NULL AND c.deductible_pct > 0) \
+                   OR (y.method IN ('net_tax_rate', 'flat_rate') \
+                     AND y.consideration = 'agreed' AND c.kind = 'acquisition'))) \
+             {achat} \
+         ) p \
+         GROUP BY p.kind, p.id, p.number, p.contact_name, p.document_date, p.entry_id \
+         ORDER BY counted_on, p.kind, p.id"
+    );
+    let mut q = sqlx::query_as::<_, PieceSansCode>(&requete);
+    for _ in 0..4 {
+        q = q.bind(company_id).bind(du).bind(au);
+    }
+    q.fetch_all(executor).await.map_err(map_db_error)
 }
 
 /// Une ligne telle que la requête la rend, avant la lecture des énumérations.

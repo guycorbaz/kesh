@@ -80,8 +80,14 @@
 	}
 </script>
 
-<Dialog.Root open={true} onOpenChange={(o) => !o && props.onCancel()}>
-	<Dialog.Content data-testid={props.mode === 'delete' ? 'vat-instalment-delete-dialog' : 'vat-instalment-abandon-dialog'}>
+<!-- Pendant l'envoi, la fenêtre ne se ferme pas : la demande partie irait à son terme sans que rien ne le dise. -->
+<Dialog.Root open={true} onOpenChange={(o) => !o && !busy && props.onCancel()}>
+	<Dialog.Content
+		data-testid={props.mode === 'delete' ? 'vat-instalment-delete-dialog' : 'vat-instalment-abandon-dialog'}
+		escapeKeydownBehavior={busy ? 'ignore' : 'close'}
+		interactOutsideBehavior={busy ? 'ignore' : 'close'}
+		showCloseButton={!busy}
+	>
 		<Dialog.Header>
 			<Dialog.Title>
 				{props.mode === 'delete'
@@ -103,7 +109,7 @@
 			<p class="text-sm text-destructive" role="alert" data-testid="vat-instalment-delete-error">{error}</p>
 		{/if}
 		<Dialog.Footer>
-			<Button variant="outline" onclick={props.onCancel} data-testid="vat-instalment-dialog-cancel">
+			<Button variant="outline" onclick={props.onCancel} disabled={busy} data-testid="vat-instalment-dialog-cancel">
 				{i18nMsg('vat-instalments-cancel', 'Annuler')}
 			</Button>
 			<Button variant="destructive" onclick={confirmer} disabled={busy} data-testid="vat-instalment-dialog-confirm">
