@@ -194,6 +194,8 @@ Routes qui en ajoutent, en remplacent ou en retirent, relevées dans `crates/kes
 | PDF d'un avoir | rendu à la lecture | `GET /credit-notes/{id}/pdf` | sans objet |
 | Écriture | lecture seule | `GET /journal-entries/{id}/documents` (`lib.rs:1527`) | sans objet |
 | Relevé bancaire, relevé de prestataire | aucun justificatif d'écriture | — | sans objet |
+| Par contrecoup d'un geste comptable | retour en brouillon d'une facture client (efface son PDF), annulation d'un règlement ou d'une facture fournisseur, annulation d'une écriture de décompte (vident le lien) | dépôt `invoices.rs:2109`, `supplier_invoices.rs:3797, 4119`, `vat_returns.rs:836` | le geste est refusé (R156, R160, R161) ; aucune lecture de gel propre à la pièce |
+| Par contrecoup, sans écriture gelée en cause | suppression d'un brouillon fournisseur (détache), saisie depuis un document importé (joint), envoi par courriel (fige le PDF) | dépôt `supplier_invoices.rs:1661` ; api `routes/invoice_email.rs:884` | permis |
 
 Aucun de ces six fichiers (`routes/{vat_return_documents,imported_supplier_invoices,invoice_pdf,credit_notes}.rs`, dépôts `vat_return_documents.rs` et
 `imported_supplier_invoices.rs`) ne lit un gel de compte (recherche de `account_frozen`, `refuse_frozen`, `freezes` : 0).
@@ -245,3 +247,7 @@ Le manuel dit donc la règle générale, sans liste.
   - P3-M1 : retenu, sans reprendre le texte proposé, qui énumérait encore deux cas. L'inventaire des routes montre qu'aucun justificatif ne dépend d'un
     gel : R180 le dit une fois, R158 ne cite plus les justificatifs, R159 perd son exception.
   - P3-L1 : deux lignes de plus à la liste des sous-comptes. P3-L2 : « doit avoir » au lieu de « gardent ».
+- 2026-12-27, passe 4 (Opus, ciblée) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 1 LOW, sur la fiche seule : deux lignes « par contrecoup » au tableau des
+  justificatifs.
+- **Revue terminée.** Findings par passe (CRITICAL/HIGH/MEDIUM/LOW) : 0/0/4/10 (Sonnet), 0/0/3/5 (Opus), 0/0/1/2 (Sonnet), 0/0/0/1 (Opus). Statut
+  `done` au vert du lot de tests.
