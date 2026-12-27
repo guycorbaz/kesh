@@ -43,7 +43,7 @@ Cinq modules : modèles d'e-mail, plan comptable, profils d'import, exercices, b
 
 **Test rouge** (`email-templates-page.test.ts`). Générique enregistré → *Rappel 1*, qui hérite, montre le nouveau texte. Restauré → de même. Brouillon du *Rappel 2* modifié → gardé. Niveau personnalisé (`version` non nulle) → inchangé. Relecture en échec → l'avis, et l'enregistrement reste dit réussi. Contre-preuve : enregistrer le *Rappel 1* ne relit pas la liste.
 
-**Manuel.** Rien : l'héritage y est décrit, l'écran le montre enfin.
+**Manuel.** `premier-demarrage.tex` (administration), R1551 : la « Limite connue » est retirée, le correctif la supprime (trouvé à la revue de fusion avec la 119-1, 2026-12-27).
 
 ## § 2 — #2096 : restaurer un niveau de rappel annonce « le modèle par défaut »
 
