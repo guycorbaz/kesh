@@ -470,7 +470,10 @@ fn ledger_type_refusal(
 /// (état résultant) ; un compte du plan en devise est alors admis (levée de
 /// C-37-9 pour ce seul cas). Rend la devise du compte lié (`None` = CHF ou sans
 /// lien), lue sous le même verrou, pour les gardes PayPal.
-async fn recheck_ledger_type_in_tx(
+///
+/// `pub(crate)` depuis la Story 119-2 (#1039) : l'étape bancaire de l'assistant
+/// l'appelle, à la même place (après la société, avant `bank_accounts`).
+pub(crate) async fn recheck_ledger_type_in_tx(
     tx: &mut Transaction<'_, MySql>,
     company_id: i64,
     kind: BankAccountKind,
@@ -484,6 +487,36 @@ async fn recheck_ledger_type_in_tx(
     };
     ensure_kind_admits(kind, journal_account_id, linked_type)?;
     Ok(currency)
+}
+
+/// Refuse un compte lié **actif et non imputable** (regroupement, résultat,
+/// clôture), jugé dans la transaction — Story 119-2 (#1703, #1002) : le pré-vol ne
+/// lit que le pool, un compte devenu groupe entre-temps se liait. Même code qu'au
+/// pré-vol, `400 ACCOUNT_NOT_POSTABLE`. Un compte absent ou archivé n'est pas jugé
+/// ici : [`recheck_ledger_type_in_tx`], appelée juste avant, l'a déjà refusé.
+///
+/// ⛔ Lecture **verrouillante** (`LOCK IN SHARE MODE`), et non celle, ordinaire,
+/// d'`accounts::ensure_postable_if_active_in_tx` : la création ne doit pas ouvrir
+/// son instantané avant l'écriture d'ouverture (voir [`create_once`]). Le numéro du
+/// compte n'est lu que sur le chemin du refus.
+pub(crate) async fn refuse_if_not_postable_in_tx(
+    tx: &mut Transaction<'_, MySql>,
+    company_id: i64,
+    account_id: i64,
+) -> Result<(), AppError> {
+    let facts = accounts::fee_account_facts_in_share_mode(tx, company_id, account_id).await?;
+    let Some((_, true, false, _)) = facts else {
+        return Ok(());
+    };
+    let account_number = accounts::number_in_company(tx, company_id, account_id)
+        .await?
+        .unwrap_or_default();
+    Err(AppError::Database(DbError::accounts_not_postable([
+        NonPostableAccount {
+            account_id,
+            account_number,
+        },
+    ])))
 }
 
 /// Lit sous verrou partagé le type et la devise du compte lié (`None` sans
@@ -551,6 +584,22 @@ fn is_forbidden_in_description(c: char) -> bool {
     kesh_core::text::is_hidden_in_line(c)
 }
 
+/// Le premier caractère refusé dans une valeur d'une ligne
+/// ([`is_forbidden_in_description`]), et sa place : `(position, « U+XXXX »)` — commun à
+/// la description et au nom du compte d'un prestataire (Story 119-2, #1831).
+///
+/// Position 1-based en points de code dans le texte **reçu** : les caractères que
+/// `trim` a retirés en tête comptent, mais le prédicat ne juge que le texte rogné (#763).
+fn first_hidden_char(received: &str) -> Option<(usize, String)> {
+    let leading = received.chars().count() - received.trim_start().chars().count();
+    received
+        .trim()
+        .chars()
+        .enumerate()
+        .find(|(_, c)| is_forbidden_in_description(*c))
+        .map(|(rank, c)| (leading + rank + 1, format!("U+{:04X}", c as u32)))
+}
+
 /// Normalise et valide la description d'un compte bancaire — Story 26-2a
 /// (#622, AC3).
 ///
@@ -572,16 +621,9 @@ pub(crate) fn normalize_description(description: Option<&str>) -> Result<Option<
             "La description ne peut pas dépasser {BANK_ACCOUNT_DESCRIPTION_MAX_CHARS} caractères"
         )));
     }
-    if let Some(rang) = trimmed.chars().position(is_forbidden_in_description) {
-        // Position 1-based en points de code dans le texte **reçu** : les
-        // caractères que `trim` a retirés en tête comptent, mais le prédicat ne
-        // juge toujours que le texte rogné (#763).
-        let rognes = description.map_or(0, |d| d.chars().count() - d.trim_start().chars().count());
-        let fautif = trimmed.chars().nth(rang).unwrap_or_default();
+    if let Some((position, code)) = first_hidden_char(description.unwrap_or_default()) {
         return Err(AppError::Validation(format!(
-            "La description contient un caractère interdit à la position {} (U+{:04X}) : saut de ligne, tabulation, caractère de contrôle, invisible, de mise en page, d'usage privé ou non attribué",
-            rognes + rang + 1,
-            fautif as u32
+            "La description contient un caractère interdit à la position {position} ({code}) : saut de ligne, tabulation, caractère de contrôle, invisible, de mise en page, d'usage privé ou non attribué"
         )));
     }
     Ok(Some(trimmed.to_string()))
@@ -745,10 +787,18 @@ fn normalize_provider_settings(settings: &ProviderSettings) -> Result<ProviderSe
             "Le nom du compte du prestataire est obligatoire et compte au plus 120 caractères.",
         )));
     }
-    if account.chars().any(kesh_core::text::is_hidden_in_line) {
-        return Err(AppError::Validation(crate::errors::t(
+    if let Some((position, code)) = first_hidden_char(&settings.account) {
+        // Story 119-2 (#1831) — le refus nomme le caractère et sa place. Passés en
+        // texte : un nombre serait groupé selon la langue.
+        let mut args = kesh_i18n::FluentArgs::new();
+        args.set("position", position.to_string());
+        args.set("code", code.clone());
+        return Err(AppError::Validation(crate::errors::t_args(
             "error-provider-account-hidden-char",
-            "Le nom du compte du prestataire ne peut contenir ni saut de ligne ni caractère de contrôle.",
+            &format!(
+                "Le nom du compte du prestataire contient un caractère interdit à la position {position} ({code}) : saut de ligne, caractère de contrôle ou caractère invisible."
+            ),
+            &args,
         )));
     }
     refuse_card_number(
@@ -1015,9 +1065,10 @@ async fn refuse_provider_change_in_use(
 /// `require_postable` (Story 15-5b, AC12, #427) : vrai à la **création**, où
 /// un compte non imputable (regroupement, résultat, clôture) est refusé en 400
 /// `ACCOUNT_NOT_POSTABLE` **après** les contrôles d'existence (404) et de type
-/// (400). Faux au **remplacement** (PUT) et au **lien** (PATCH) : là, la
-/// postabilité est contrôlée dans la transaction du dépôt, sous le verrou de
-/// la ligne et **seulement si la valeur change** (choix C10) — un compte lié
+/// (400) ; la transaction le rejuge sous verrou
+/// ([`refuse_if_not_postable_in_tx`], Story 119-2). Faux au **remplacement** (PUT)
+/// et au **lien** (PATCH) : là, la postabilité est contrôlée dans la transaction
+/// du dépôt, sous le verrou de la ligne et **seulement si la valeur change** (choix C10) — un compte lié
 /// devenu non imputable après coup reste accepté tel quel (D-A0, choix C6).
 ///
 /// `kind` (Story 34-11a2, C-e341-16) : une carte exige un compte lié, et un
@@ -1028,9 +1079,11 @@ async fn refuse_provider_change_in_use(
 /// compte avant sa transaction, passe `Bank` ici et contrôle la carte dedans.
 ///
 /// `pub(crate)` depuis la Story 34-1 (#966, C-e341-2) : l'étape bancaire de
-/// l'assistant l'appelle comme la création (`require_postable = true`, `kind`
-/// [`BankAccountKind::Bank`] — l'assistant ne crée pas de carte), sur le pool
-/// et avant sa transaction.
+/// l'assistant l'appelle (`kind` [`BankAccountKind::Bank`] — l'assistant ne crée
+/// pas de carte), sur le pool et avant sa transaction, où elle rejuge le type et la
+/// devise ([`recheck_ledger_type_in_tx`], Story 119-2, #1039) et, si le lien change,
+/// le caractère imputable ([`refuse_if_not_postable_in_tx`], #1002 :
+/// `require_postable = false` ici, comme au `PUT`).
 ///
 /// `provider` (Story 38-11b, AC-3) : vrai quand le compte est PayPal à l'issue
 /// du `POST` ou du `PUT` (état résultant) — un compte du plan en devise est
@@ -1067,10 +1120,8 @@ pub(crate) async fn validate_journal_account_id(
     }
 
     // Story 37-1 (AC-4) — un compte en devise ne se lie pas à un compte
-    // bancaire. Pré-vol sur le pool : les routes bancaires le rejugent sous
-    // verrou (`locked_ledger_type`) ; l'étape bancaire de l'assistant, non
-    // (limite assumée : la société d'un assistant en cours n'a aucun compte en
-    // devise).
+    // bancaire. Pré-vol sur le pool : les routes bancaires et l'étape bancaire
+    // de l'assistant le rejugent sous verrou (`locked_ledger_type`).
     if let Some(currency) = account.currency
         && !provider
     {
@@ -1485,10 +1536,11 @@ pub async fn create_bank_account(
 /// « jamais mouvementé » ne verrait pas une ligne commitée entre-temps sur le
 /// compte lié (la modification d'une écriture, qui ne prend pas `companies`).
 /// Avant le complément ne restent que des lectures verrouillantes (sentinelle
-/// `FOR UPDATE`, réglages `LOCK IN SHARE MODE`, et, pour un compte PayPal, les
-/// gardes 2 à 4 de [`check_provider_guards_in_tx`] — Story 38-11b, revue P1,
-/// M1) ; le numéro lu par
-/// `refuse_if_ledger_is_claim_account` ne l'est que sur le chemin du refus.
+/// `FOR UPDATE`, réglages, type et caractère imputable du compte lié `LOCK IN
+/// SHARE MODE`, et, pour un compte PayPal, les gardes 2 à 4 de
+/// [`check_provider_guards_in_tx`] — Story 38-11b, revue P1, M1) ; le numéro lu
+/// par `refuse_if_ledger_is_claim_account` ou `refuse_if_not_postable_in_tx` ne
+/// l'est que sur le chemin du refus.
 /// Le libellé se forme de la banque et de la description saisies : le
 /// complément n'a pas besoin de la ligne `bank_accounts`.
 async fn create_once(
@@ -1534,6 +1586,10 @@ async fn create_once(
             input.provider.is_some(),
         )
         .await?;
+        // Story 119-2 (#1703) — « imputable », rejugé sous le même verrou.
+        if let Some(account_id) = journal_account_id {
+            refuse_if_not_postable_in_tx(&mut tx, current_user.company_id, account_id).await?;
+        }
         // Story 38-11b (AC-2) — gardes PayPal 2 à 4, sur l'état résultant,
         // avant l'écriture d'ouverture, la démotion et l'`INSERT`. Toutes leurs
         // lectures sont verrouillantes (revue P1, M1) : l'instantané n'est pas
@@ -2801,6 +2857,31 @@ mod tests {
         // Ordre : la longueur d'abord.
         let long = format!("{}\u{200B}", "a".repeat(60));
         assert!(refus(&long).contains("dépasser"), "{}", refus(&long));
+    }
+
+    /// Story 119-2 (#1831) : le refus du nom du compte d'un prestataire nomme lui
+    /// aussi le caractère et sa place, blancs de tête comptés.
+    #[test]
+    fn compte_de_prestataire_refus_nomme_position_et_point_de_code() {
+        for (saisie, position) in [
+            ("PayPal\u{200B}www", "position 7"),
+            ("  PayPal\u{200B}www", "position 9"),
+        ] {
+            for provider in ["paypal", PROVIDER_WISE, PROVIDER_STRIPE] {
+                let settings = ProviderSettings {
+                    provider,
+                    account: saisie.into(),
+                    fee_account_id: None,
+                    payout_bank_account_id: None,
+                };
+                match normalize_provider_settings(&settings) {
+                    Err(AppError::Validation(m)) => {
+                        assert!(m.contains(position) && m.contains("U+200B"), "{m}");
+                    }
+                    autre => panic!("{saisie:?} doit être refusé : {autre:?}"),
+                }
+            }
+        }
     }
 
     /// Story 32-8b0 (AC-04), non-régression : un emoji simple est admis dans

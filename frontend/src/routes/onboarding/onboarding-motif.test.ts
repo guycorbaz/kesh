@@ -55,9 +55,10 @@ vi.mock('svelte-sonner', () => ({ toast: { success: vi.fn(), error: toastError }
 vi.mock('$lib/features/accounts/accounts.api', () => ({
 	fetchAccounts: vi.fn().mockResolvedValue([]),
 }));
-// Story 36-17 : la page terminée lit son récapitulatif ; lectures en attente, hors réseau.
+// Story 36-17 : la page terminée lit son récapitulatif ; exercices en attente, hors réseau.
+// Story 119-2 (#1004) : l'étape bancaire lit le compte principal enregistré : ici, aucun.
 vi.mock('$lib/features/settings/settings.api', () => ({
-	fetchCompanyCurrent: vi.fn(() => new Promise(() => {})),
+	fetchCompanyCurrent: vi.fn(async () => ({ bankAccounts: [] })),
 }));
 vi.mock('$lib/features/fiscal-years/fiscal-years.api', () => ({
 	listFiscalYears: vi.fn(() => new Promise(() => {})),

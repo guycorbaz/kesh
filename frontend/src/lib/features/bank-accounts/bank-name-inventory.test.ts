@@ -86,7 +86,8 @@ const ATTENDU: Record<string, { n: number; motif: string }> = {
 			'E1 — valeurs du formulaire de modification comparées au compte relu (saisie, pas affichage : l’écran ne montre le nom de la banque que par `bankAccountName`)',
 	},
 	'routes/onboarding/+page.svelte': {
-		n: 5,
+		// Story 119-2 (#1004) : 5 → 7, la reprise du nom enregistré dans le champ (une ligne, deux jetons).
+		n: 7,
 		motif:
 			'E2 — saisie de la banque à l’onboarding (C-26-2-2) ; depuis la 34-1, la description se saisit à côté, et le corps envoyé porte la clé `bankName:` (saisie, pas affichage)',
 	},

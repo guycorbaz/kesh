@@ -2084,6 +2084,11 @@ bank-accounts-conflict-merged = Versionskonflikt: Die Felder, die Sie nicht geä
 bank-accounts-conflict-already-saved = Diese Werte waren bereits gespeichert.
 bank-accounts-conflict-reload-failed = Versionskonflikt, und das erneute Laden ist nicht möglich — laden Sie die Seite neu.
 bank-accounts-conflict-reloaded = Versionskonflikt: Das Konto wurde neu geladen, speichern Sie erneut.
+# Story 119-2 (#1361) — Lier et Délier relisent le compte sur un conflit de version.
+bank-accounts-link-conflict-reloaded = Versionskonflikt: Das Konto wurde neu gelesen. Die Liste zeigt die gespeicherte Verknüpfung; treffen Sie Ihre Auswahl bei Bedarf erneut.
+# Story 119-2 (#1359) — création dont la réponse n'est pas parvenue.
+bank-accounts-create-unknown-outcome = Die Antwort des Servers ist nicht angekommen: Das Konto wurde möglicherweise erstellt. Prüfen Sie die Liste unten, bevor Sie es erneut versuchen.
+bank-accounts-create-unknown-reread-failed = Die Antwort des Servers ist nicht angekommen: Das Konto wurde möglicherweise erstellt. Laden Sie die Seite neu, um dies zu prüfen, bevor Sie es erneut versuchen.
 bank-accounts-conflict-yes = ja
 bank-accounts-conflict-no = nein
 bank-accounts-labels-loading = Wird geladen…
@@ -2111,7 +2116,7 @@ error-provider-account-in-use = Dieses Konto hat bereits Transaktionen: Dienstle
 error-provider-account-not-found = Kein Bankkonto ist der Saldo des Kontos « { $account } »: Erstellen Sie eines pro Währung unter den Bankkonten.
 error-provider-currency-account-missing = Die Datei enthält Bewegungen in { $currencies } ohne Bankkonto dieses Kontos für diese Währungen: Erstellen Sie sie und importieren Sie erneut. Nichts wurde importiert.
 error-provider-account-length = Der Name des Dienstleisterkontos ist obligatorisch und umfasst höchstens 120 Zeichen.
-error-provider-account-hidden-char = Der Name des Dienstleisterkontos darf weder Zeilenumbruch noch Steuerzeichen enthalten.
+error-provider-account-hidden-char = Der Name des Dienstleisterkontos enthält an Position { $position } ein unzulässiges Zeichen ({ $code }): Zeilenumbruch, Steuerzeichen oder unsichtbares Zeichen.
 error-paypal-csv-invalid = Diese Datei ist kein lesbarer PayPal-Auszug « Balance affecting transactions ». Nichts wurde importiert.
 error-provider-settings-both = Ein Bankkonto kann nur der Saldo eines einzigen Dienstleisters sein: Einstellungen mehrerer Dienstleister zusammen abgelehnt.
 error-wise-csv-invalid = Die Datei « { $filename } » ist kein lesbarer CSV-Auszug von Wise. Nichts wurde importiert.
@@ -3900,6 +3905,9 @@ onboarding-setup-start-error = Fehler beim Starten der Einrichtung
 onboarding-org-type-error = Fehler bei der Typwahl
 onboarding-accounting-lang-error = Fehler bei der Wahl der Buchhaltungssprache
 onboarding-name-required = Name (oder Vorname + Name) erforderlich
+# Story 119-2 (#1344) — la raison sociale et le couple prénom et nom s'excluent.
+onboarding-name-disabled-by-person = Sie haben einen Vornamen oder einen Namen erfasst: Löschen Sie diese Angaben, um eine Firma zu erfassen.
+onboarding-person-disabled-by-name = Sie haben eine Firma erfasst: Löschen Sie sie, um einen Vornamen und einen Namen zu erfassen.
 onboarding-address-save-error = Fehler beim Speichern der Angaben
 onboarding-finalize-error = Abschluss fehlgeschlagen — bitte erneut versuchen.
 onboarding-bank-required = Bankname und IBAN sind erforderlich
@@ -3908,6 +3916,11 @@ onboarding-bank-skip-error = Fehler beim Überspringen des Bankkontos
 # Story 34-1 (#966) — l'étape bancaire pose la description et le compte comptable lié.
 onboarding-bank-editable-later = Die Beschreibung und das verknüpfte Buchhaltungskonto lassen sich später unter Administration → Bankkonten ändern.
 onboarding-bank-ledger-load-error = Die Kontenliste konnte nicht geladen werden: Das Bankkonto kann später verknüpft werden.
+# Story 119-2 (#1004) — l'étape reprend le compte principal déjà enregistré.
+onboarding-bank-stored-load-error = Kesh konnte das bereits gespeicherte Bankkonto nicht lesen: In diesem Schritt wird nichts gespeichert, solange dies fehlschlägt.
+onboarding-bank-ledger-kept = Das gespeicherte verknüpfte Konto kann hier nicht angezeigt werden: Kesh behält es, solange Sie kein anderes wählen.
+# Story 119-2 (#1006) — un chargement retient l'envoi de l'étape bancaire.
+onboarding-bank-loading = Konten werden geladen… Sie können gleich speichern.
 onboarding-save = Speichern
 # Story 37-1 (AC-11) — das erste Geschäftsjahr, auf der letzten Seite des Assistenten.
 onboarding-fiscal-year-title = Erstes Geschäftsjahr

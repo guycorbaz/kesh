@@ -1909,7 +1909,11 @@ const ATTENDU = {
 	// d'export en échec réunis dans `exportFailed` (− 3, #1717).
 	// Réunion du lot 2 de l’Epic 119, entrée de la 119-5 : les deux côtés gardés ; **5851**, relevé par la garde (« expected 5851 to be +0 »).
 	// Réunion du lot 2 (119-4, revue P2, L3) : l’`aria-label` du tableau des lots, clé existante ; **5852**, relevé par la garde (« expected 5852 to be 5851 »).
-	sitesTotal: 5852,
+	// Story 119-2 : **5861**, relevé par la garde (« expected 5861 to be 5852 ») — #1344, + 2 (les
+	// deux motifs d’un champ grisé) ; #1004, + 3 (lecture du compte enregistré en échec, son
+	// *Réessayer*, le lien gardé) ; #1006, + 1 (chargement) ; #1361, + 1 (compte relu) ; #1359, + 2 (issue inconnue).
+	// Fusion de la 119-2 dans la réunion du lot 2 de l’Epic 119 : les deux côtés gardés ; **5861**, confirmé par la garde.
+	sitesTotal: 5861,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée

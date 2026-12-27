@@ -2175,6 +2175,11 @@ bank-accounts-conflict-merged = Conflit de version : les champs que vous n’avi
 bank-accounts-conflict-already-saved = Ces valeurs étaient déjà enregistrées.
 bank-accounts-conflict-reload-failed = Conflit de version et relecture impossible — rechargez la page.
 bank-accounts-conflict-reloaded = Conflit de version : le compte a été relu, enregistrez de nouveau.
+# Story 119-2 (#1361) — Lier et Délier relisent le compte sur un conflit de version.
+bank-accounts-link-conflict-reloaded = Conflit de version : le compte a été relu. La liste montre le lien enregistré ; refaites votre choix si nécessaire.
+# Story 119-2 (#1359) — création dont la réponse n'est pas parvenue.
+bank-accounts-create-unknown-outcome = La réponse du serveur n'est pas parvenue : le compte a peut-être été créé. Vérifiez la liste ci-dessous avant de recommencer.
+bank-accounts-create-unknown-reread-failed = La réponse du serveur n'est pas parvenue : le compte a peut-être été créé. Rechargez la page pour vérifier avant de recommencer.
 bank-accounts-conflict-yes = oui
 bank-accounts-conflict-no = non
 bank-accounts-labels-loading = Chargement…
@@ -2202,7 +2207,7 @@ error-provider-account-in-use = Ce compte porte déjà des transactions : son co
 error-provider-account-not-found = Aucun compte bancaire n'est le solde du compte « { $account } » : créez-en un par devise dans les comptes bancaires.
 error-provider-currency-account-missing = Le fichier porte des mouvements en { $currencies }, sans compte bancaire de ce compte pour ces devises : créez-les, puis importez de nouveau. Rien n'a été importé.
 error-provider-account-length = Le nom du compte du prestataire est obligatoire et compte au plus 120 caractères.
-error-provider-account-hidden-char = Le nom du compte du prestataire ne peut contenir ni saut de ligne ni caractère de contrôle.
+error-provider-account-hidden-char = Le nom du compte du prestataire contient un caractère interdit à la position { $position } ({ $code }) : saut de ligne, caractère de contrôle ou caractère invisible.
 error-paypal-csv-invalid = Ce fichier n'est pas un relevé PayPal « Balance affecting transactions » lisible. Rien n'a été importé.
 error-provider-settings-both = Un compte bancaire ne peut être le solde que d'un seul prestataire : réglages de plusieurs prestataires ensemble refusés.
 error-wise-csv-invalid = Le fichier « { $filename } » n'est pas un relevé CSV de Wise lisible. Rien n'a été importé.
@@ -3985,6 +3990,9 @@ onboarding-setup-start-error = Erreur lors du démarrage de la configuration
 onboarding-org-type-error = Erreur lors du choix du type
 onboarding-accounting-lang-error = Erreur lors du choix de la langue comptable
 onboarding-name-required = Nom (ou prénom + nom) obligatoire
+# Story 119-2 (#1344) — la raison sociale et le couple prénom et nom s'excluent.
+onboarding-name-disabled-by-person = Vous avez saisi un prénom ou un nom : effacez-les pour saisir une raison sociale.
+onboarding-person-disabled-by-name = Vous avez saisi une raison sociale : effacez-la pour saisir un prénom et un nom.
 onboarding-address-save-error = Erreur lors de la sauvegarde des coordonnées
 onboarding-finalize-error = Finalisation échouée — réessayez.
 onboarding-bank-required = Nom de banque et IBAN sont obligatoires
@@ -3993,6 +4001,11 @@ onboarding-bank-skip-error = Erreur lors du saut du compte bancaire
 # Story 34-1 (#966) — l'étape bancaire pose la description et le compte comptable lié.
 onboarding-bank-editable-later = La description et le compte comptable lié se modifient ensuite dans Administration → Comptes bancaires.
 onboarding-bank-ledger-load-error = La liste des comptes n’a pas pu être chargée : le compte bancaire peut être lié plus tard.
+# Story 119-2 (#1004) — l'étape reprend le compte principal déjà enregistré.
+onboarding-bank-stored-load-error = Kesh n’a pas pu lire le compte bancaire déjà enregistré : rien ne s’enregistre à cette étape tant que cette lecture échoue.
+onboarding-bank-ledger-kept = Le compte lié enregistré ne peut pas s’afficher ici : Kesh le garde tant que vous n’en choisissez pas un autre.
+# Story 119-2 (#1006) — un chargement retient l'envoi de l'étape bancaire.
+onboarding-bank-loading = Chargement des comptes… Vous pourrez enregistrer dans un instant.
 onboarding-save = Enregistrer
 # Story 37-1 (AC-11) — le premier exercice, sur la dernière page de l'assistant.
 onboarding-fiscal-year-title = Premier exercice

@@ -2084,6 +2084,11 @@ bank-accounts-conflict-merged = Version conflict: the fields you had not changed
 bank-accounts-conflict-already-saved = These values were already saved.
 bank-accounts-conflict-reload-failed = Version conflict and reload impossible — reload the page.
 bank-accounts-conflict-reloaded = Version conflict: the account was read again, save again.
+# Story 119-2 (#1361) — Lier et Délier relisent le compte sur un conflit de version.
+bank-accounts-link-conflict-reloaded = Version conflict: the account has been read again. The list shows the saved link; make your choice again if necessary.
+# Story 119-2 (#1359) — création dont la réponse n'est pas parvenue.
+bank-accounts-create-unknown-outcome = The server's response did not arrive: the account may have been created. Check the list below before trying again.
+bank-accounts-create-unknown-reread-failed = The server's response did not arrive: the account may have been created. Reload the page to check before trying again.
 bank-accounts-conflict-yes = yes
 bank-accounts-conflict-no = no
 bank-accounts-labels-loading = Loading…
@@ -2111,7 +2116,7 @@ error-provider-account-in-use = This account already has transactions: its provi
 error-provider-account-not-found = No bank account is the balance of the account « { $account } »: create one per currency under bank accounts.
 error-provider-currency-account-missing = The file has movements in { $currencies } without a bank account of this account for these currencies: create them, then import again. Nothing was imported.
 error-provider-account-length = The provider account name is required and has at most 120 characters.
-error-provider-account-hidden-char = The provider account name cannot contain a line break or a control character.
+error-provider-account-hidden-char = The provider account name contains a forbidden character at position { $position } ({ $code }): line break, control character or invisible character.
 error-paypal-csv-invalid = This file is not a readable PayPal « Balance affecting transactions » statement. Nothing was imported.
 error-provider-settings-both = A bank account can be the balance of only one provider: settings of several providers together are refused.
 error-wise-csv-invalid = The file « { $filename } » is not a readable Wise CSV statement. Nothing was imported.
@@ -3906,6 +3911,9 @@ onboarding-setup-start-error = Error while starting the setup
 onboarding-org-type-error = Error while choosing the type
 onboarding-accounting-lang-error = Error while choosing the accounting language
 onboarding-name-required = Name (or first name + last name) is required
+# Story 119-2 (#1344) — la raison sociale et le couple prénom et nom s'excluent.
+onboarding-name-disabled-by-person = You have entered a first name or a last name: clear them to enter a company name.
+onboarding-person-disabled-by-name = You have entered a company name: clear it to enter a first name and a last name.
 onboarding-address-save-error = Error while saving the details
 onboarding-finalize-error = Finalisation failed — please try again.
 onboarding-bank-required = Bank name and IBAN are required
@@ -3914,6 +3922,11 @@ onboarding-bank-skip-error = Error while skipping the bank account
 # Story 34-1 (#966) — l'étape bancaire pose la description et le compte comptable lié.
 onboarding-bank-editable-later = The description and the linked ledger account can be changed later in Administration → Bank accounts.
 onboarding-bank-ledger-load-error = The list of accounts could not be loaded: the bank account can be linked later.
+# Story 119-2 (#1004) — l'étape reprend le compte principal déjà enregistré.
+onboarding-bank-stored-load-error = Kesh could not read the bank account already saved: nothing is saved at this step while this reading fails.
+onboarding-bank-ledger-kept = The saved linked account cannot be shown here: Kesh keeps it as long as you do not choose another.
+# Story 119-2 (#1006) — un chargement retient l'envoi de l'étape bancaire.
+onboarding-bank-loading = Loading accounts… You will be able to save in a moment.
 onboarding-save = Save
 # Story 37-1 (AC-11) — the first fiscal year, on the last page of the wizard.
 onboarding-fiscal-year-title = First fiscal year

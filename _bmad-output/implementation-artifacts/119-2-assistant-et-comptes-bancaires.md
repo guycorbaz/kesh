@@ -1,6 +1,6 @@
 # Story 119-2 : assistant de démarrage et comptes bancaires (lot de 12 bugs simples)
 
-Status: ready-for-dev
+Status: review
 
 *Fiche rédigée le 2026-12-27 (Opus 5.6), équivalent de `bmad-create-story` sans interaction, code lu à `51c57eb72` (branche `epic/119-bugs-simples`, code identique à `main` `d739ad788`). Fichier d'epic : `_bmad-output/planning-artifacts/epic-119-bugs-simples.md`, § *119-2*. Rien n'a été compilé ni exécuté à la rédaction : aucun test n'a été vu rouge. Release visée : v0.30.0 (provisoire). Ni migration, ni changement d'API, ni code de TVA.*
 
@@ -239,12 +239,12 @@ Lu sur `origin/story/118-7-facture-email-reponse-perdue` (`a3d09fdaf`), branche 
 
 ## Tâches
 
-- [ ] 0. Reprendre la branche d'epic après l'entrée de la 118-7 ; rejouer les prémisses et les lignes citées.
-- [ ] 1 à 12. Une par section : test rouge, correctif, manuel, commit.
-- [ ] 13. Greper chaque symptôme corrigé (commentaires, manuels, tests, replis des quatre locales) ; contrôler la règle « manuel » de chaque section.
-- [ ] 14. Compteurs i18n recomptés depuis la source.
-- [ ] 15. Contrôle de recoupement : `git diff --name-only` contre la TVA, les Epics 41, 80, 115 et 118.
-- [ ] 16. Recette visuelle, base de démonstration, captures hors du dépôt : coordonnées (chaque côté grisé ; les trois remplis), étape bancaire (chargement, préremplie, lecture en échec), avis d'issue inconnue, conflit à *Lier*, avis « n'est plus affiché » après le solde d'ouverture, libellé de 121 signes.
+- [x] 0. Reprendre la branche d'epic après l'entrée de la 118-7 ; rejouer les prémisses et les lignes citées.
+- [x] 1 à 12. Une par section : test rouge, correctif, manuel, commit.
+- [x] 13. Greper chaque symptôme corrigé (commentaires, manuels, tests, replis des quatre locales) ; contrôler la règle « manuel » de chaque section.
+- [x] 14. Compteurs i18n recomptés depuis la source.
+- [x] 15. Contrôle de recoupement : `git diff --name-only` contre la TVA, les Epics 41, 80, 115 et 118.
+- [x] 16. Recette visuelle, base de démonstration, captures hors du dépôt : coordonnées (chaque côté grisé ; les trois remplis), étape bancaire (chargement, préremplie, lecture en échec), avis d'issue inconnue, conflit à *Lier*, avis « n'est plus affiché » après le solde d'ouverture, libellé de 121 signes.
 - [ ] 17. E2E complet et gate Rust complet à la clôture ; `textes_coherents` lancé, non modifié.
 
 ## Notes de version (à reprendre au CHANGELOG)
@@ -261,8 +261,9 @@ Lu sur `origin/story/118-7-facture-email-reponse-perdue` (`a3d09fdaf`), branche 
 - § 2 et § 3 : l'étape bancaire n'est pas rejouée sur interblocage, comme avant ; l'utilisateur renvoie.
 - § 6 : un appel direct à l'API avec les trois champs garde la règle d'avant (prénom et nom priment).
 - § 7 : un compte principal **clos** n'est pas rendu par `/companies/current` (`companies.rs:752`) mais serait écrasé par l'étape ; quasi inatteignable pendant l'assistant.
-- § 7 : un lien vers un compte archivé se lit « Non configuré » à l'étape ; il est gardé si l'on n'y touche pas, et se voit à la page *Comptes bancaires*.
+- § 7 : un lien vers un compte archivé se lit « Non configuré » à l'étape ; il est gardé si l'on n'y touche pas, l'écran et le manuel le disent, et il se voit à la page *Comptes bancaires*.
 - § 11 : rien n'empêche un second compte au même IBAN si l'utilisateur renvoie malgré l'avis.
+- § 3 : un lien inchangé vers un compte devenu compte débiteurs ou créanciers (rôle posé après coup) reste refusé à l'étape bancaire (`400`), là où la modification d'un compte ne juge que le changement. L'utilisateur en sort en choisissant un autre compte lié ou *Non configuré*, ou par *Configurer plus tard*. Rien n'est écrit.
 
 ## Questions au Project Lead
 
@@ -273,6 +274,31 @@ Aucune.
 - 2026-12-27 : fiche rédigée. Écarts avec le fichier d'epic : #1359 emploie la règle large d'issue inconnue ; #1004 préremplit aussi l'IBAN et le QR-IBAN, que l'envoi effaçait ; #1002 suit le `PUT` à la lettre (un compte archivé reste refusé). #1359 n'est pas un P1 (§ 11). #1816 et #1831 ajoutées le même jour, sur réponse de l'agent du contributeur.
 - 2026-12-27 : validation P1 (Sonnet), 0/0/0/5 ; L1 à L5 corrigés : § 10 (« relu » seulement si la relecture a réussi), § 3 (phrase au manuel), § 7 (catalogues, angle mort du compte clos), § 11 (solde nul). #1359 confirmé.
 - 2026-12-27 : validation P2 ciblée (Opus), 0/0/0/1 ; L1 corrigé (§ 7, manuel : lecture en échec). **Validation terminée.** Tendance : 0/0/0/5, 0/0/0/1 ; modèles : Sonnet, Opus.
+- 2026-12-27 : développée (Opus 5.6) sur `9aba5fdbb` (premier lot réuni : 119-1, 119-3, 119-6), **sans attendre la 118-7** : décision de l'orchestrateur, qui remplace l'ordre écrit en tête et la tâche 0. `pool.begin()` est laissé tel quel. Écarts à la fiche :
+  - § 10 : `refreshAfterVersionConflict` reçoit une option `silent`, employée par *Lier* et *Délier*. Sans elle, une relecture en échec remplaçait tout l'écran par l'erreur de chargement, et le message du serveur, que le cinquième test demande, ne se voyait pas.
+  - § 7 : les champs de texte restent inactifs aussi après l'échec de la lecture, pour que *Réessayer* n'écrase pas une saisie.
+  - § 11 : l'avis s'efface à l'envoi réel, non sur une saisie refusée avant de partir. Le test « B2 » de `bank-accounts-page.test.ts` attendait le message générique sur une exception : il attend l'avis.
+  - § 4 : `coordinates_rejects_a_composed_name_over_70_1226` attend le nouveau message.
+  - § 5 : la règle du libellé, écrite à PayPal, est rappelée par un renvoi à Wise et à Stripe.
+- 2026-12-27 : revue de code P1 (Sonnet), 0/0/0/9, un lot. Manuel : borne commune de 70 (L8), 1020 pour un compte neuf (L1), lien gardé (L2, dit aussi à l'écran). Sélecteur du compte lié inactif tant que le compte enregistré n'est pas lu (L3). Texte de chargement retiré quand la lecture a échoué (L5). *Annuler* inactif pendant l'envoi de la création, comme les autres dialogues (L6). Substitution éprouvée par HTTP et dans les quatre catalogues (L7). L4 : angle mort. L9 : déjà corrigé à `5f5dd5465`.
+- 2026-12-27 : réunion avec le lot 2 (119-3, 119-4, 119-5). Conflits : le registre et trois gardes i18n, les deux côtés gardés. Compteurs confirmés par leurs gardes : `sitesTotal` 5861, candidates 264 (`conforme` 238), clés du domaine 610. Verts sur l'arbre réuni : Vitest entier (626 fichiers, 11286 tests), `check`, `lint-i18n-ownership`, `build`, `fmt`, `clippy --workspace --all-targets`, 1585 tests Rust ciblés. Gate Rust complet et E2E complet à lancer.
 
 ## Dev Agent Record
 
+Modèle : Opus 5.6. Un commit par issue, un pour une phrase de manuel (#1004), un pour les compteurs, un pour deux tests. Douze issues faites, aucune sortie du lot. Ni migration, ni code de TVA, ni changement de forme de l'API.
+
+**Rouge**, sur le code de production de `9aba5fdbb`, tests neufs posés : frontend, 25 échecs sur 414 dans 6 des 24 fichiers ciblés ; Rust, 5 échecs sur 6. Le sixième est la garde du § 11, verte d'emblée comme la fiche le dit. Rouges Rust lus : `201` au lieu de `400` (§ 1), `200` au lieu de `400` (§ 2), « Le nom de la société… » (§ 4), message sans position (§ 5).
+
+**Vert** : Vitest entier (619 fichiers, 11120 tests), `check` (0 erreur), `lint-i18n-ownership`, `build` ; `fmt`, `clippy --workspace --all-targets` ; `cargo nextest` ciblé, 1572 tests (unitaires de `kesh-api`, `kesh-i18n`, comptes bancaires, assistant, `textes_coherents`, `mcp_matrice_manuel`, `configuration_transmise`, `audit_route_registry`, `le_manuel` et lexiques de `kesh-db`) : 1571 verts, un rouge, le test du § 4 ci-dessus, corrigé, puis rejoué avec les tests neufs (deux binaires, 37 tests verts). Le frontend a été rejoué en entier, E2E ciblé compris, après `npm ci` (svelte 5.57.3, vitest 4.1.12) : un premier passage employait des dépendances périmées, comme le rouge ci-dessus et 21 des 22 mutations du frontend. Manuel d'utilisation construit hors du dépôt, les dix phrases relues dans le PDF aplati.
+
+**E2E ciblé**, base jetable : 32 verts, 1 ignoré, 5 rouges, tous de la KF-029 (`onboarding-path-b` `:65` et `:92`, `onboarding` `:57`, `:77` et `:150`), nommés à `docs/testing.md`.
+
+**Mutations** : 27 jouées (22 au frontend, 5 en Rust), toutes tuées ; « envoi après une lecture en échec » a d'abord survécu, son test est renforcé et la tue. Source restaurée, `git diff` vide.
+
+**Compteurs** relevés par leurs gardes : `sitesTotal` 5852 → 5861 ; déclarations candidates 261 → 262 (`conforme` 235 → 236) ; clés du domaine 604 → 609 ; jeton `bankName` de l'assistant 5 → 7.
+
+**Captures** avant et après, hors du dépôt, données inventées (`kesh-gate-logs/e119/119-2/captures/`). La relecture en échec, le chargement et la réponse perdue y sont simulés ; le retour à l'étape 6 avec un compte enregistré aussi. Les messages du serveur (§ 4, § 5) sont ceux de la branche dans les deux jeux : seul le frontend « avant » vient de la base.
+
+**Recoupement** (`git merge-tree`) : `i18n-keys.test.ts` (compteur) avec l'intégration de la TVA, les loyers, la 119-4 et la 119-5. Avec la 118-8, qui contient la 118-7 : `bank_accounts.rs` et les catalogues se fusionnent sans conflit ; restent `i18n-keys.test.ts`, `notice-inventory.test.ts` et `sprint-status.yaml`, dont les deux derniers viennent du premier lot.
+
+**N'a pas tourné** : l'E2E complet et le gate Rust complet (tâche 17).

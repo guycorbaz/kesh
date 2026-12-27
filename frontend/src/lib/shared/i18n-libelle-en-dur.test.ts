@@ -706,7 +706,10 @@ const SUFFIXES = ['Label', 'Text', 'Display'];
 // relevés par la garde (« expected 262 to be 261 »).
 // **262** (Story 119-5, #1717) : 261 + 1, `tabLabel` (`routes/(app)/reports/+page.svelte`, le nom d'un onglet, par `i18nMsg`) ; `conforme` **236**.
 // Réunion du lot 2 de l’Epic 119 (119-4 et 119-5, 262 chacune) : les deux côtés gardés ; **263**, `conforme` **237**, relevés par la garde.
-const CANDIDATES_ATTENDUES = 263;
+// Story 119-2 (#1004) : 261 + 1 (`bankStoredLoadErrorText` de `routes/onboarding/+page.svelte`, par le
+// relais `msg` de `i18nMsg`, aucun littéral rendu) = **262**, `conforme` **236**, relevés par la garde.
+// Fusion de la 119-2 dans la réunion du lot 2 de l’Epic 119 : les deux côtés gardés ; **264**, `conforme` **238**, confirmés par la garde.
+const CANDIDATES_ATTENDUES = 264;
 
 /** Les trois délimiteurs de littéral en JS/TS. */
 const QUOTES = ["'", '"', '`'];
@@ -1223,7 +1226,7 @@ describe('libellés en dur — l’angle mort #255', () => {
 			else if (c.retours.length > 0) classes.ecartee += 1;
 			else classes.conforme += 1;
 		}
-		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 26, conforme: 237 });
+		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 26, conforme: 238 });
 		// La somme est recalculée depuis les classes, jamais depuis le total qu'elle contrôle.
 		const somme = Object.values(classes).reduce((a, b) => a + b, 0);
 		expect(somme).toBe(CANDIDATES_ATTENDUES);
