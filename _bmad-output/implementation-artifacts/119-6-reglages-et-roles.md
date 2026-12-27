@@ -177,7 +177,7 @@ Modèle : Opus 5.6. Un commit par issue sur `story/119-6-reglages-et-roles`, dep
 
 **Mutations** : 33 jouées. À la première passe, 29 tuées sur 31 ; les deux survivantes (réponses dépassées, § 1 et § 3) ont reçu leurs tests, et ces deux-là plus deux neuves sont tuées.
 
-**Captures** avant et après, hors du dépôt, données inventées (`kesh-gate-logs/e119/119-6/captures/`). Pour le panneau de clôture, deux contrôles de la réponse du serveur sont remplacés, afin de montrer les cinq liens. Au rejeu répété, la capture des modèles a rougi une fois sur dix, à la page de connexion : `net::ERR_NETWORK_CHANGED` au chargement des fichiers, signature de la KF-053, sans rapport avec le lot.
+**Captures** avant et après, hors du dépôt, données inventées (`kesh-gate-logs/e119/119-6/captures/`). Pour le panneau de clôture, deux contrôles de la réponse du serveur sont remplacés, afin de montrer les cinq liens. Au rejeu répété, la capture des modèles a rougi une fois sur dix, à la page de connexion : « 500 Internal Error » au lieu du formulaire. La trace montre `net::ERR_NETWORK_CHANGED` au chargement des fichiers : le réseau de la station a changé pendant la lecture, sans rapport avec le lot. C'est le symptôme de la KF-053, dont `docs/testing.md` ne donne pas la cause ; la trace en propose une. Un premier rouge de la même capture, un passage plus tôt, n'a pas gardé sa trace.
 
 **Tâche 8.** Aucun autre texte n'accuse la base à l'écran ; aucun autre lien n'est offert à un rôle que la page visée renvoie. Relevé, non traité : `R/settings/invoicing/+page.svelte` lit les comptes bancaires avec `.catch(() => [])` ; choix écrit dans le code, les menus sont alors non filtrés et rien ne le dit.
 
