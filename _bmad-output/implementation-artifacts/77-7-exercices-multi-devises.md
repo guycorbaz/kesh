@@ -143,7 +143,7 @@ Mesures de `scripts/langage-clair.py`, sur `0bf5a221d` puis sur la branche :
 | Multi-devises | 97 → 0 | 24.3 → 9.8 | 105 → 25 |
 
 Contrôles : `glossaire` et `structure` à 0 erreur sur les deux chapitres ; compilation sans référence indéfinie ; pages des deux chapitres
-relues dans le PDF. `textes_coherents` : passage unique en file au moment de ce commit, résultat au commit suivant.
+relues dans le PDF. `textes_coherents` : 81 passed; 0 failed, un seul passage, qui porte aussi la remédiation de la 77-15 (`kesh-gate-logs/77-7-textes.log`).
 
 ## Change Log
 

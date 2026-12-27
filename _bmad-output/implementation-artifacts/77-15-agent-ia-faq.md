@@ -143,4 +143,4 @@ Contrôles : `glossaire` et `structure` à 0 erreur sur les deux chapitres ; `ma
 - 2026-12-27, passe 1 de revue (Sonnet, complète) : 0/0/1/9. Les dix prémisses ont été relues au code et sont exactes. Corrigés : M1 (le
   paiement d'un décompte de TVA est proposé aussi, par renvoi, sans règle neuve), L1 à L9. Pour L7, R022 et R026 seules sont retirées ;
   R023 reste, car le chapitre de la traçabilité ne dit pas qu'un prompt refusé s'inscrit. Preuves du relevé refaites, chemins corrigés.
-  Contrôles : langage clair, structure et glossaire à 0 ; compilation. `textes_coherents` : au passage unique de la 77-7, qui porte ce commit.
+  Contrôles : langage clair, structure et glossaire à 0 ; compilation. `textes_coherents` : 81 passed; 0 failed, au passage unique de la 77-7, qui porte ce commit.
