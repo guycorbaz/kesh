@@ -42,7 +42,7 @@ use crate::middleware::auth::CurrentUser;
 use crate::routes::journal_entries::{GestureVerdictResponse, VatLineResponse};
 use crate::routes::vat::requete;
 
-use super::tx::begin;
+use super::tx::{begin, commit};
 
 /// Comptes au plus dans `accountIds`.
 pub const MAX_RECODING_ACCOUNT_IDS: usize = 200;
@@ -591,9 +591,7 @@ where
     let geste =
         GesteRecodage::preparer(&mut tx, company_id, acteur, may_acknowledge, acknowledge).await?;
     let sorts = vat_recoding::appliquer_lot(&mut tx, elements, id, &geste).await?;
-    tx.commit()
-        .await
-        .map_err(|e| AppError::Internal(format!("commit tx: {e}")))?;
+    commit(tx).await?;
     Ok(reponse_de_lot(sorts, |a: AppliedEntry| {
         let element = elements.iter().find(|e| id(e) == a.entry.id);
         accepter(element, a)

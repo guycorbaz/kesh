@@ -37,6 +37,8 @@ use std::collections::{BTreeSet, HashMap};
 
 use crate::errors::AppError;
 
+use super::tx::begin_sur;
+
 /// Story 49-1b (#1242, D10) — **le seul** constructeur d'une ligne du PDF, pour la facture,
 /// le rappel et l'avoir : il porte le seul `match` du type de ligne de la base vers celui de
 /// `kesh-qrbill`, **exhaustif et sans joker** — un type de ligne neuf ne compile plus tant
@@ -299,10 +301,7 @@ pub async fn reminder_amounts(
     level_number: i16,
     level_fee: Decimal,
 ) -> Result<ReminderAmounts, AppError> {
-    let mut tx = pool
-        .begin()
-        .await
-        .map_err(|e| AppError::Internal(format!("begin tx: {e}")))?;
+    let mut tx = begin_sur(pool).await?;
     let raw_due = invoice_settlements::amount_due(&mut *tx, invoice_id).await?;
     let amount_settled = invoice_settlements::amount_settled(&mut *tx, invoice_id).await?;
     // Story 67-1a (D10, D28) : la fonction commune des frais non encaissés, telle

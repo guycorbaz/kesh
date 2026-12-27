@@ -12,6 +12,7 @@ mod common;
 use axum::body::Body;
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use kesh_api::mcp::Registre;
+use kesh_api::mcp::reseau::{Decision, decider};
 use kesh_api::mcp::textes::TEXTE_NON_AUTHENTIFIE;
 use kesh_db::entities::{McpScope, SendValidation};
 use sqlx::MySqlPool;
@@ -758,6 +759,35 @@ async fn decision_journalisee_par_cas(pool: MySqlPool) {
             k.n
         );
     }
+}
+
+/// Story 118-5 (#770) — `decider` appelé avec une IPv4 mappée : la ligne de journal porte
+/// l'adresse IPv4, reconnue mandataire. Par le routeur, `transport.rs` normalise déjà le pair.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn decider_normalise_un_pair_mappe(pool: MySqlPool) {
+    let (c, _) = societe_servie(&pool).await;
+    reglages(
+        &pool,
+        c,
+        true,
+        true,
+        RESEAUX_DEFAUT,
+        r#"["127.0.0.1"]"#,
+        "[]",
+    )
+    .await;
+    let s = kesh_db::repositories::mcp_server_settings::get(&pool, c)
+        .await
+        .unwrap()
+        .expect("réglages");
+    let capture = CaptureTrace::installer();
+    let pair = "::ffff:127.0.0.1".parse().unwrap();
+    assert_eq!(decider(&s, pair, &HeaderMap::new()), Decision::Admis);
+    let attendu = Attendu {
+        pair_mandataire: true,
+        ..Attendu::refus(c, "127.0.0.1").admis()
+    };
+    assert_eq!(decisions(&capture), vec![attendu.texte()]);
 }
 
 /// AC-T2 — l'issue `Ecartee` n'a pas d'évènement de décision ; témoin : son

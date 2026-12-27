@@ -29,7 +29,7 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
-use chrono::{NaiveDate, TimeDelta};
+use chrono::{DateTime, NaiveDate, NaiveDateTime, TimeDelta, Utc};
 use kesh_api::auth::password::hash_password;
 use kesh_api::config::Config;
 use kesh_api::mail::{Mailer, MockMailer};
@@ -99,6 +99,18 @@ async fn spawn_app_avec_mailer(
     smtp_ready: bool,
     send_email_max: u32,
 ) -> TestApp {
+    spawn_app_a(pool, mailer, smtp_ready, send_email_max, None).await
+}
+
+/// Comme [`spawn_app_avec_mailer`], l'horloge de l'état arrêtée sur `instant` si présent
+/// (Story 118-5, #2052).
+async fn spawn_app_a(
+    pool: MySqlPool,
+    mailer: Arc<dyn kesh_api::mail::Mailer>,
+    smtp_ready: bool,
+    send_email_max: u32,
+    instant: Option<DateTime<Utc>>,
+) -> TestApp {
     let config = test_config();
     let rate_limiter = RateLimiter::new(&config);
     let i18n = Arc::new(
@@ -140,6 +152,10 @@ async fn spawn_app_avec_mailer(
         provider_downloads: Default::default(),
     };
 
+    let state = match instant {
+        Some(i) => common::horloge::avec_horloge(state, i),
+        None => state,
+    };
     let app = build_router(state, "nonexistent-static-dir".to_string());
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr: SocketAddr = listener.local_addr().unwrap();
@@ -297,6 +313,17 @@ async fn seed_validated_invoice_lines(
         .await
         .expect("validate_invoice");
     invoice.id
+}
+
+/// Date l'échéance de toutes les factures à 30 jours avant le jour du test : le premier rappel d'un
+/// lot est alors dû (grâce 5, délai du niveau 1 de 10 jours), quel que soit le jour où l'on
+/// teste (Story 118-8, #2272).
+async fn echues_il_y_a_30_jours(pool: &MySqlPool) {
+    sqlx::query("UPDATE invoices SET due_date = ?")
+        .bind(common::jour::jours_avant(30))
+        .execute(pool)
+        .await
+        .unwrap();
 }
 
 /// Seed complet PDF-ready + envoi-ready : contact avec e-mail, banque
@@ -1448,6 +1475,34 @@ async fn send_reminder_happy_path(pool: MySqlPool) {
     assert_eq!(n, 1);
 }
 
+/// Story 118-5 (#2052) — l'instant d'un rappel envoyé par e-mail est celui de l'horloge de
+/// l'application, non l'heure réelle.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn send_reminder_is_dated_by_the_app_clock(pool: MySqlPool) {
+    let instant: DateTime<Utc> = "2026-03-10T23:30:00Z".parse().unwrap();
+    let (_admin_id, company_id, invoice_id) = seed_sendable(&pool).await;
+    seed_dunning(&pool, company_id).await;
+    let mailer = Arc::new(MockMailer::new());
+    let app = spawn_app_a(pool.clone(), mailer, true, 20, Some(instant)).await;
+    let token = login(&app, "admin", TEST_ADMIN_PASSWORD).await;
+
+    let (s, r) = post_send(
+        &app,
+        &token,
+        invoice_id,
+        json!({ "levelNumber": 1, "subject": "R", "body": "B" }),
+    )
+    .await;
+    assert_eq!(s, 201, "{r}");
+    let sent_at: NaiveDateTime =
+        sqlx::query_scalar("SELECT sent_at FROM invoice_reminders WHERE invoice_id = ?")
+            .bind(invoice_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(sent_at, instant.naive_utc());
+}
+
 /// Gardes unitaire : facture suspendue → 422 DUNNING_PAUSED, AUCUN e-mail parti (C1).
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn send_reminder_paused_rejected_before_smtp(pool: MySqlPool) {
@@ -1673,6 +1728,7 @@ async fn send_reminder_smtp_not_configured_returns_412(pool: MySqlPool) {
     seed_dunning(&pool, company_id).await;
     let app = spawn_app(pool.clone(), mock.clone(), false, 20).await;
     let token = login(&app, "admin", TEST_ADMIN_PASSWORD).await;
+    echues_il_y_a_30_jours(&pool).await;
 
     let resp = app
         .client
@@ -1738,6 +1794,7 @@ async fn send_reminder_cross_tenant_is_invisible(pool: MySqlPool) {
 
     let app = spawn_app(pool.clone(), mock.clone(), true, 20).await;
     let token = login(&app, "admin2", "password-admin2-e2e").await;
+    echues_il_y_a_30_jours(&pool).await;
 
     // Unitaire → 404.
     let resp = app
@@ -1794,6 +1851,7 @@ async fn send_reminder_consultation_role_returns_403(pool: MySqlPool) {
 
     let app = spawn_app(pool.clone(), MockMailer::new(), true, 20).await;
     let token = login(&app, "consult", "password-consult-e2e").await;
+    echues_il_y_a_30_jours(&pool).await;
 
     let preview = app
         .client
@@ -1907,6 +1965,7 @@ async fn send_reminder_batch_smtp_failure_is_per_invoice(pool: MySqlPool) {
 
     let app = spawn_app(pool.clone(), MockMailer::failing(), true, 20).await;
     let token = login(&app, "admin", TEST_ADMIN_PASSWORD).await;
+    echues_il_y_a_30_jours(&pool).await;
 
     let resp = app
         .client
@@ -1960,6 +2019,7 @@ async fn send_reminder_batch_oversized_template_rejected_before_smtp(pool: MySql
 
     let app = spawn_app(pool.clone(), mock.clone(), true, 20).await;
     let token = login(&app, "admin", TEST_ADMIN_PASSWORD).await;
+    echues_il_y_a_30_jours(&pool).await;
 
     let resp = app
         .client
@@ -2012,6 +2072,7 @@ async fn send_reminder_batch_over_send_quota_returns_422(pool: MySqlPool) {
     // Quota d'envoi = 2, lot de 3 → impossible par construction, fenêtre vierge.
     let app = spawn_app(pool.clone(), mock.clone(), true, 2).await;
     let token = login(&app, "admin", TEST_ADMIN_PASSWORD).await;
+    echues_il_y_a_30_jours(&pool).await;
 
     let resp = app
         .client
@@ -2086,6 +2147,7 @@ async fn send_reminder_archived_contact_reports_archived_not_missing_email(pool:
         .unwrap();
     let app = spawn_app(pool.clone(), mock.clone(), true, 20).await;
     let token = login(&app, "admin", TEST_ADMIN_PASSWORD).await;
+    echues_il_y_a_30_jours(&pool).await;
 
     // Unitaire → 400 CONTACT_ARCHIVED (variante partagée Epic 20).
     let unit = app
@@ -2150,6 +2212,7 @@ async fn send_reminder_batch_capacity_precheck_returns_429(pool: MySqlPool) {
     // Seuil 2 : un envoi unitaire consomme 1 slot → il en reste 1, insuffisant pour un lot de 2.
     let app = spawn_app(pool.clone(), mock.clone(), true, 2).await;
     let token = login(&app, "admin", TEST_ADMIN_PASSWORD).await;
+    echues_il_y_a_30_jours(&pool).await;
 
     let warmup = app
         .client
@@ -2230,6 +2293,7 @@ async fn send_reminder_batch_partial_success(pool: MySqlPool) {
         .unwrap();
     let app = spawn_app(pool.clone(), mock.clone(), true, 20).await;
     let token = login(&app, "admin", TEST_ADMIN_PASSWORD).await;
+    echues_il_y_a_30_jours(&pool).await;
 
     let resp = app
         .client
@@ -2407,6 +2471,7 @@ async fn reminder_with_nothing_due_is_refused_by_name(pool: MySqlPool) {
         .unwrap();
     let app = spawn_app(pool.clone(), mock.clone(), true, 20).await;
     let token = login(&app, "admin", TEST_ADMIN_PASSWORD).await;
+    echues_il_y_a_30_jours(&pool).await;
 
     let preview = app
         .client
@@ -2639,6 +2704,7 @@ async fn send_reminder_batch_refus_pdf_porte_le_message(pool: MySqlPool) {
     seed_dunning(&pool, company_id).await;
     let app = spawn_app(pool.clone(), mock.clone(), true, 20).await;
     let token = login(&app, "admin", TEST_ADMIN_PASSWORD).await;
+    echues_il_y_a_30_jours(&pool).await;
 
     let resp = app
         .client
@@ -2717,6 +2783,7 @@ async fn send_reminder_batch_entete_qui_deborde_porte_le_message(pool: MySqlPool
     seed_dunning(&pool, company_id).await;
     let app = spawn_app(pool.clone(), mock.clone(), true, 20).await;
     let token = login(&app, "admin", TEST_ADMIN_PASSWORD).await;
+    echues_il_y_a_30_jours(&pool).await;
 
     let resp = app
         .client
@@ -2766,6 +2833,7 @@ async fn send_reminder_batch_mixte_trop_de_lignes_porte_le_message(pool: MySqlPo
     seed_dunning(&pool, company_id).await;
     let app = spawn_app(pool.clone(), mock.clone(), true, 20).await;
     let token = login(&app, "admin", TEST_ADMIN_PASSWORD).await;
+    echues_il_y_a_30_jours(&pool).await;
 
     let resp = app
         .client
@@ -2914,6 +2982,7 @@ async fn lot_serveur_muet_une_tentative_puis_les_autres_non_tentees(pool: MySqlP
     );
     let app = spawn_app_avec_mailer(pool.clone(), mailer, true, 3).await;
     let token = login(&app, "admin", TEST_ADMIN_PASSWORD).await;
+    echues_il_y_a_30_jours(&pool).await;
 
     let debut = std::time::Instant::now();
     let body = lot(&app, &token, &ids).await;
@@ -2975,6 +3044,7 @@ async fn lot_serveur_lent_les_factures_au_dela_du_budget_sont_non_tentees(pool: 
     );
     let app = spawn_app_avec_mailer(pool.clone(), mailer, true, 20).await;
     let token = login(&app, "admin", TEST_ADMIN_PASSWORD).await;
+    echues_il_y_a_30_jours(&pool).await;
 
     let body = lot(&app, &token, &ids).await;
     let acceptees = body["accepted"].as_array().unwrap().len();
@@ -3020,6 +3090,7 @@ async fn lot_les_factures_ecartees_ne_sont_ni_verrouillees_ni_rendues(pool: MySq
     );
     let app = spawn_app_avec_mailer(pool.clone(), mailer, true, 20).await;
     let token = login(&app, "admin", TEST_ADMIN_PASSWORD).await;
+    echues_il_y_a_30_jours(&pool).await;
 
     // Le test tient le verrou de ligne des deux factures qui seront écartées.
     let mut verrou = pool.begin().await.unwrap();
@@ -3061,6 +3132,7 @@ async fn lot_sain_inchange_avec_un_vrai_smtp(pool: MySqlPool) {
     let mailer = smtp_mailer_de_test(serveur.port(), Default::default());
     let app = spawn_app_avec_mailer(pool.clone(), mailer, true, 20).await;
     let token = login(&app, "admin", TEST_ADMIN_PASSWORD).await;
+    echues_il_y_a_30_jours(&pool).await;
 
     let body = lot(&app, &token, &ids).await;
     assert_eq!(body["accepted"].as_array().unwrap().len(), 3, "{body}");
@@ -3207,6 +3279,7 @@ async fn s671_reminders_write_nothing_and_snapshot_their_fees(pool: MySqlPool) {
     let batch_invoice = seed_validated_invoice(&pool, company_id, contact_id, admin_id).await;
     let app = spawn_app(pool.clone(), mock.clone(), true, 20).await;
     let token = login(&app, "admin", TEST_ADMIN_PASSWORD).await;
+    echues_il_y_a_30_jours(&pool).await;
     let ecritures = journal_count(&pool).await;
 
     // Aperçu : frais saisis, bornes servies par le serveur.
@@ -3353,6 +3426,7 @@ async fn s671_a_reissue_at_lower_fees_replaces_the_level(pool: MySqlPool) {
     seed_dunning(&pool, company_id).await;
     let app = spawn_app(pool.clone(), mock.clone(), true, 20).await;
     let token = login(&app, "admin", TEST_ADMIN_PASSWORD).await;
+    echues_il_y_a_30_jours(&pool).await;
 
     // Le niveau 1 (frais 0) d'abord : l'envoi unitaire n'admet pas de saut.
     let (s, r) = post_manual(
@@ -3429,6 +3503,14 @@ async fn s671_a_reissue_at_lower_fees_replaces_the_level(pool: MySqlPool) {
     );
 
     // De nouveau 10, puis le lot : il envoie le niveau 3 et laisse le niveau 2 à 10.
+    // Délai du niveau 3 à zéro : le lot suit aussitôt le rappel du niveau 2 (Story 118-8, #2272).
+    sqlx::query(
+        "UPDATE dunning_levels SET delay_days = 0 WHERE company_id = ? AND level_number = 3",
+    )
+    .bind(company_id)
+    .execute(&pool)
+    .await
+    .unwrap();
     let (s, _) = post_manual(
         &app,
         &token,
@@ -3452,8 +3534,8 @@ async fn s671_a_reissue_at_lower_fees_replaces_the_level(pool: MySqlPool) {
     assert_eq!(unpaid_of(&pool, company_id, invoice_id).await, dec!(50.00));
 }
 
-/// Pose un rappel par le dépôt, `sent_at` fixé (la route e-mail pose l'instant
-/// courant, qu'un test ne fixe pas).
+/// Pose un rappel par le dépôt, `sent_at` fixé (la route e-mail pose l'instant de
+/// l'horloge de l'application).
 async fn reminder_at(
     pool: &MySqlPool,
     company_id: i64,
@@ -3642,4 +3724,347 @@ async fn s671_a_manual_reminder_is_never_dated_before_the_last_of_its_level(pool
         let m = bundle.format(&locale, "error-reminder-fee-amount-invalid", Some(&args));
         assert!(m.contains("20.00"), "{locale:?} : {m}");
     }
+}
+
+// ─── Story 118-8 (#2272) — un lot respecte le délai du niveau ─────────────────
+//
+// Une seule horloge par test : celle de l'état, arrêtée sur l'instant du cas ; les rappels
+// antérieurs sont datés par `reminder_at` ou par la route manuelle. Décor : échéance au
+// 14.05.2026, grâce de 5 jours, délais des niveaux 10, 7 et 3 (différents exprès).
+
+/// Le décor de la story : niveaux semés, délais 10, 7 et 3, et `n` factures validées,
+/// échues le 14.05.2026. Rend `(company_id, factures)`.
+async fn decor_118_8(pool: &MySqlPool, n: usize) -> (i64, Vec<i64>) {
+    let (admin_id, company_id) = seed_base(pool).await;
+    let contact_id = seed_contact(
+        pool,
+        company_id,
+        admin_id,
+        Some("pia@example.ch"),
+        None,
+        Salutation::Madame,
+        Some("Rutschmann"),
+    )
+    .await;
+    seed_primary_bank(pool, company_id).await;
+    seed_dunning(pool, company_id).await;
+    sqlx::query(
+        "UPDATE dunning_levels SET delay_days = CASE level_number WHEN 1 THEN 10 WHEN 2 THEN 7 \
+         ELSE 3 END WHERE company_id = ?",
+    )
+    .bind(company_id)
+    .execute(pool)
+    .await
+    .unwrap();
+    let mut ids = Vec::new();
+    for _ in 0..n {
+        ids.push(seed_validated_invoice(pool, company_id, contact_id, admin_id).await);
+    }
+    (company_id, ids)
+}
+
+/// L'application, son horloge arrêtée sur `instant`, et un jeton d'administrateur.
+async fn app_le(
+    pool: &MySqlPool,
+    mock: &MockMailer,
+    quota: u32,
+    instant: &str,
+) -> (TestApp, String) {
+    let instant: DateTime<Utc> = instant.parse().unwrap();
+    let app = spawn_app_a(
+        pool.clone(),
+        Arc::new(mock.clone()),
+        true,
+        quota,
+        Some(instant),
+    )
+    .await;
+    let token = login(&app, "admin", TEST_ADMIN_PASSWORD).await;
+    (app, token)
+}
+
+/// Le refus `REMINDER_NOT_DUE_YET` attendu pour une facture.
+fn trop_tot(invoice_id: i64, next_level: i16, due_on: &str) -> serde_json::Value {
+    json!({
+        "invoiceId": invoice_id,
+        "errorCode": "REMINDER_NOT_DUE_YET",
+        "details": { "nextLevel": next_level, "dueOn": due_on },
+    })
+}
+
+/// Un lot d'une seule facture à `instant` : refusé pour délai, sans e-mail ni rappel.
+async fn assert_refuse_le(pool: &MySqlPool, id: i64, instant: &str, niveau: i16, due_on: &str) {
+    let mock = MockMailer::new();
+    let avant = reminder_count(pool, id).await;
+    let (app, token) = app_le(pool, &mock, 20, instant).await;
+    let body = lot(&app, &token, &[id]).await;
+    assert_eq!(body["accepted"], json!([]), "{instant} : {body}");
+    assert_eq!(
+        body["failed"],
+        json!([trop_tot(id, niveau, due_on)]),
+        "{instant}"
+    );
+    assert_eq!(mock.sent_emails().len(), 0, "{instant} : aucun e-mail");
+    assert_eq!(
+        reminder_count(pool, id).await,
+        avant,
+        "{instant} : aucun rappel"
+    );
+}
+
+/// Un lot d'une seule facture à `instant` : accepté au niveau `niveau`.
+async fn assert_accepte_le(pool: &MySqlPool, id: i64, instant: &str, niveau: i16) {
+    let mock = MockMailer::new();
+    let (app, token) = app_le(pool, &mock, 20, instant).await;
+    let body = lot(&app, &token, &[id]).await;
+    assert_eq!(body["failed"], json!([]), "{instant} : {body}");
+    assert_eq!(
+        body["accepted"][0]["levelNumber"], niveau,
+        "{instant} : {body}"
+    );
+    assert_eq!(mock.sent_emails().len(), 1, "{instant}");
+}
+
+/// AC1 — deux lots de suite : le second est refusé, avec le niveau et la date, et sans
+/// jeton de quota (quota de 2 : la seconde facture part encore). Mutations M1, M9.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s1188_deux_lots_de_suite_le_second_est_refuse(pool: MySqlPool) {
+    let (_company_id, ids) = decor_118_8(&pool, 2).await;
+    let mock = MockMailer::new();
+    let (app, token) = app_le(&pool, &mock, 2, "2026-06-09T10:00:00Z").await;
+
+    let premier = lot(&app, &token, &[ids[0]]).await;
+    assert_eq!(premier["accepted"][0]["levelNumber"], 1, "{premier}");
+    let second = lot(&app, &token, &[ids[0]]).await;
+    assert_eq!(second["accepted"], json!([]), "{second}");
+    assert_eq!(second["failed"], json!([trop_tot(ids[0], 2, "2026-06-16")]));
+    assert_eq!(mock.sent_emails().len(), 1, "un seul e-mail");
+    assert_eq!(reminder_count(&pool, ids[0]).await, 1);
+
+    let autre = lot(&app, &token, &[ids[1]]).await;
+    assert_eq!(autre["accepted"].as_array().unwrap().len(), 1, "{autre}");
+}
+
+/// AC2, AC3 — premier rappel : facture non échue, puis la veille de la date et le jour même, au
+/// jour de Zurich (l'instant du jour même est encore la veille en UTC). Mutations M2, M3, M4.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s1188_premier_rappel_avant_l_heure_puis_le_jour_meme(pool: MySqlPool) {
+    let (_company_id, ids) = decor_118_8(&pool, 1).await;
+    assert_refuse_le(&pool, ids[0], "2026-05-13T10:00:00Z", 1, "2026-05-29").await;
+    assert_refuse_le(&pool, ids[0], "2026-05-28T21:30:00Z", 1, "2026-05-29").await;
+    assert_accepte_le(&pool, ids[0], "2026-05-28T22:30:00Z", 1).await;
+}
+
+/// AC3 — niveau 2 : dernier rappel le 1er juin à 22 h 30 UTC, donc le 2 à Zurich ; le délai est
+/// celui du niveau suivant (7), non celui du courant (10). Mutations M4, M5, M6.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s1188_niveau_2_la_veille_puis_le_jour_meme(pool: MySqlPool) {
+    let (company_id, ids) = decor_118_8(&pool, 1).await;
+    reminder_at(&pool, company_id, ids[0], 1, "2026-06-01 22:30:00", false).await;
+    assert_refuse_le(&pool, ids[0], "2026-06-08T10:00:00Z", 2, "2026-06-09").await;
+    assert_accepte_le(&pool, ids[0], "2026-06-09T10:00:00Z", 2).await;
+}
+
+/// Les factures que la liste donne dues (niveau suivant connu).
+async fn factures_dues(app: &TestApp, token: &str) -> std::collections::BTreeSet<i64> {
+    let resp = app
+        .client
+        .get(app.url("/api/v1/dunning/reminders"))
+        .bearer_auth(token)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 200);
+    let body: serde_json::Value = resp.json().await.unwrap();
+    body["groups"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|g| g["invoices"].as_array().unwrap())
+        .filter(|i| !i["nextLevel"].is_null())
+        .map(|i| i["invoiceId"].as_i64().unwrap())
+        .collect()
+}
+
+/// AC4 — au même instant, le lot accepte exactement les factures que la liste donne dues.
+/// Mutations M3, M6.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s1188_le_lot_juge_comme_la_liste(pool: MySqlPool) {
+    let (company_id, ids) = decor_118_8(&pool, 4).await;
+    let [a, b, c, d] = ids[..] else {
+        unreachable!()
+    };
+    reminder_at(&pool, company_id, b, 1, "2026-06-01 22:30:00", false).await;
+    reminder_at(&pool, company_id, c, 1, "2026-06-03 10:00:00", false).await;
+    sqlx::query("UPDATE invoices SET due_date = '2026-05-26' WHERE id = ?")
+        .bind(d)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let mock = MockMailer::new();
+    let (app, token) = app_le(&pool, &mock, 20, "2026-06-09T10:00:00Z").await;
+
+    let dues = factures_dues(&app, &token).await;
+    let body = lot(&app, &token, &ids).await;
+    let acceptees: std::collections::BTreeSet<i64> = body["accepted"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| i["invoiceId"].as_i64().unwrap())
+        .collect();
+    assert_eq!(acceptees, dues, "{body}");
+    assert_eq!(acceptees, [a, b].into(), "{body}");
+    assert_eq!(
+        body["failed"],
+        json!([trop_tot(c, 2, "2026-06-10"), trop_tot(d, 1, "2026-06-10")])
+    );
+}
+
+/// AC5 — un rappel manuel compte comme dernier rappel ; un rappel annulé, non. Mutations M7, M8.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s1188_rappel_manuel_compte_rappel_annule_ignore(pool: MySqlPool) {
+    let (company_id, ids) = decor_118_8(&pool, 2).await;
+    let mock = MockMailer::new();
+    let (app, token) = app_le(&pool, &mock, 20, "2026-06-02T10:00:00Z").await;
+    let (s, r) = post_manual(
+        &app,
+        &token,
+        ids[0],
+        json!({ "levelNumber": 1, "sentAt": "2026-06-01T12:00:00" }),
+    )
+    .await;
+    assert_eq!(s, 201, "{r}");
+    assert_refuse_le(&pool, ids[0], "2026-06-02T10:00:00Z", 2, "2026-06-08").await;
+
+    reminder_at(&pool, company_id, ids[1], 1, "2026-05-30 10:00:00", false).await;
+    reminder_at(&pool, company_id, ids[1], 2, "2026-06-05 10:00:00", true).await;
+    assert_accepte_le(&pool, ids[1], "2026-06-06T10:00:00Z", 2).await;
+}
+
+/// AC6 — délai de zéro jour : le niveau suivant part le jour même. Mutation M4.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s1188_delai_zero_le_jour_meme(pool: MySqlPool) {
+    let (company_id, ids) = decor_118_8(&pool, 1).await;
+    sqlx::query(
+        "UPDATE dunning_levels SET delay_days = 0 WHERE company_id = ? AND level_number = 2",
+    )
+    .bind(company_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    reminder_at(&pool, company_id, ids[0], 1, "2026-06-02 08:00:00", false).await;
+    assert_accepte_le(&pool, ids[0], "2026-06-02T10:00:00Z", 2).await;
+}
+
+/// AC1, AC7 — lot mixte : la facture due part, l'autre est refusée, et n'a pris aucun jeton du
+/// quota (quota de 2 : une troisième facture part encore). Mutation M9.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s1188_lot_mixte_quota_intact(pool: MySqlPool) {
+    let (company_id, ids) = decor_118_8(&pool, 3).await;
+    reminder_at(&pool, company_id, ids[1], 1, "2026-06-03 10:00:00", false).await;
+    let mock = MockMailer::new();
+    let (app, token) = app_le(&pool, &mock, 2, "2026-06-09T10:00:00Z").await;
+
+    let body = lot(&app, &token, &ids[..2]).await;
+    assert_eq!(body["accepted"][0]["invoiceId"], ids[0], "{body}");
+    assert_eq!(body["failed"], json!([trop_tot(ids[1], 2, "2026-06-10")]));
+    let suivant = lot(&app, &token, &ids[2..]).await;
+    assert_eq!(
+        suivant["accepted"].as_array().unwrap().len(),
+        1,
+        "{suivant}"
+    );
+    assert_eq!(mock.sent_emails().len(), 2);
+}
+
+/// AC8 — payée, suspendue, dernier niveau atteint : ces refus l'emportent sur le délai.
+/// Mutation M10.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s1188_payee_suspendue_dernier_niveau_l_emportent(pool: MySqlPool) {
+    let (company_id, ids) = decor_118_8(&pool, 3).await;
+    for (id, colonne) in [(ids[0], "paid_at"), (ids[1], "dunning_paused_at")] {
+        sqlx::query(&format!(
+            "UPDATE invoices SET {colonne} = '2026-05-12 10:00:00' WHERE id = ?"
+        ))
+        .bind(id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+    reminder_at(&pool, company_id, ids[2], 3, "2026-05-12 10:00:00", false).await;
+    let mock = MockMailer::new();
+    let (app, token) = app_le(&pool, &mock, 20, "2026-05-13T10:00:00Z").await;
+    let codes: Vec<String> = echecs(&lot(&app, &token, &ids).await)
+        .into_iter()
+        .map(|(_, code, _)| code)
+        .collect();
+    assert_eq!(
+        codes,
+        ["INVOICE_ALREADY_PAID", "DUNNING_PAUSED", "NO_NEXT_LEVEL"]
+    );
+}
+
+/// AC9 — l'envoi d'un seul rappel et le rappel manuel n'imposent pas le délai. Mutation M11.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s1188_l_envoi_seul_et_le_manuel_passent_avant_l_heure(pool: MySqlPool) {
+    let (_company_id, ids) = decor_118_8(&pool, 2).await;
+    let mock = MockMailer::new();
+    let (app, token) = app_le(&pool, &mock, 20, "2026-05-13T10:00:00Z").await;
+    let (s, r) = post_send(
+        &app,
+        &token,
+        ids[0],
+        json!({ "levelNumber": 1, "subject": "R", "body": "B" }),
+    )
+    .await;
+    assert_eq!(s, 201, "{r}");
+    let (s, r) = post_manual(
+        &app,
+        &token,
+        ids[1],
+        json!({ "levelNumber": 1, "sentAt": "2026-05-13T08:00:00" }),
+    )
+    .await;
+    assert_eq!(s, 201, "{r}");
+}
+
+/// AC2 (D5) — sans ligne de réglages, la grâce vaut 5 jours, comme pour la liste, et le lot n'écrit
+/// pas la ligne. Mutation M13.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s1188_reglages_absents_grace_de_cinq_jours_rien_n_est_ecrit(pool: MySqlPool) {
+    let (company_id, ids) = decor_118_8(&pool, 1).await;
+    sqlx::query("DELETE FROM company_dunning_settings WHERE company_id = ?")
+        .bind(company_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_refuse_le(&pool, ids[0], "2026-05-28T21:30:00Z", 1, "2026-05-29").await;
+    let lignes: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM company_dunning_settings WHERE company_id = ?")
+            .bind(company_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(lignes, 0, "la ligne n'est pas recréée");
+}
+
+/// D3 — une facture sans échéance n'a pas de date : `dueOn` est `null`.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s1188_facture_sans_echeance_due_on_null(pool: MySqlPool) {
+    let (_company_id, ids) = decor_118_8(&pool, 1).await;
+    sqlx::query("UPDATE invoices SET due_date = NULL WHERE id = ?")
+        .bind(ids[0])
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (app, token) = app_le(&pool, &MockMailer::new(), 20, "2026-06-09T10:00:00Z").await;
+    let body = lot(&app, &token, &ids).await;
+    assert_eq!(
+        body["failed"][0]["errorCode"], "REMINDER_NOT_DUE_YET",
+        "{body}"
+    );
+    assert_eq!(
+        body["failed"][0]["details"],
+        json!({ "nextLevel": 1, "dueOn": null })
+    );
 }

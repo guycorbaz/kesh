@@ -3081,6 +3081,8 @@ invoice-send-email-subject-label = Betreff
 invoice-send-email-body-label = Nachricht
 invoice-send-email-confirm = E-Mail senden
 invoice-send-email-success = Rechnung per E-Mail gesendet
+# Story 118-7 (#2271) : la réponse de l'envoi s'est perdue ; « Relire » = invoice-settle-unknown-reread.
+invoice-send-email-outcome-unknown = Kesh hat den Versand nicht bestätigt: Die Rechnung wurde möglicherweise versandt. Warten Sie zwei Minuten und klicken Sie dann auf «Neu lesen». Bleibt dieser Hinweis stehen, kann die E-Mail trotzdem versandt worden sein: Fragen Sie beim Empfänger nach, bevor Sie erneut senden.
 invoice-send-email-error-empty = Betreff und Text der E-Mail dürfen nicht leer sein.
 invoice-detail-emailed-at-label = Gesendet am
 invoice-detail-pdf-frozen-at-label = Dokument festgeschrieben am
@@ -3244,6 +3246,8 @@ reminders-send-body-label = Nachricht
 reminders-send-empty = Betreff und Text dürfen nicht leer sein.
 reminders-send-confirm = Mahnung senden
 reminders-send-success = Mahnung gesendet
+# Story 118-1 (#2270) : la réponse d'un envoi (seul ou en lot) s'est perdue ; « Relire » = invoice-settle-unknown-reread.
+reminders-outcome-unknown = Kesh hat nicht geantwortet: Möglicherweise wurde für { $invoices } eine Mahnung versandt. Warten Sie zwei Minuten und klicken Sie dann auf «Neu lesen». Ist eine Rechnung nicht mehr in der Liste oder trägt ihre letzte Mahnung das heutige Datum, wurde die Mahnung versandt. Andernfalls kann sie trotzdem versandt worden sein: Fragen Sie beim Empfänger nach, bevor Sie erneut senden.
 reminders-manual-title = Manuelle Mahnung erfassen
 reminders-manual-open = Manuelle Mahnung
 reminders-manual-body = Erfassen Sie eine bereits ausserhalb von Kesh versandte Mahnung (Brief, Einschreiben). Es wird keine E-Mail gesendet.
@@ -3272,6 +3276,8 @@ reminders-error-database-error = Technischer Fehler
 reminders-error-smtp-failed = E-Mail-Versand fehlgeschlagen
 reminders-error-sent-but-gone = E-Mail gesendet, aber die Rechnung ist zwischenzeitlich verschwunden (nicht erfasst)
 reminders-error-sent-not-recorded = E-Mail gesendet, aber nicht erfasst (technischer Fehler)
+# Story 118-8 (#2272) : lot de rappels, facture dont le rappel n'est pas encore dû.
+reminders-error-not-due-yet = Zu früh für diese Mahnung: möglich ab { $date }
 reminders-error-unknown = Fehler ({ $code })
 # Story 21-6c — Verlauf & Aussetzung auf der Rechnungsdetailseite
 reminders-history-title = Mahnungsverlauf
@@ -5087,6 +5093,11 @@ reports-ledger-print-loaded-only = Der Druck des Browsers enthält nur die gelad
 common-unsaved-changes-title = Sie haben ungespeicherte Änderungen
 common-unsaved-changes-stay = Auf der Seite bleiben
 common-unsaved-changes-leave = Ohne Speichern verlassen
+
+# Story 118-3 (#1358) : la réponse d'une création de contact s'est perdue (carnet, panneau « Nouveau fournisseur ») ; « Relire » = invoice-settle-unknown-reread.
+common-contact-create-unknown = Kesh hat die Erstellung nicht bestätigt: Dieser Kontakt wurde möglicherweise erstellt. Warten Sie eine Minute und klicken Sie dann auf «Neu lesen», bevor Sie ihn erneut erstellen.
+common-contact-create-unknown-found = Kesh hat die Erstellung nicht bestätigt. Ein Kontakt «{ $name }» ist erfasst (erstellt am { $date }): Prüfen Sie, ob es Ihrer ist, bevor Sie einen weiteren erstellen.
+common-contact-create-unknown-elsewhere = Kesh hat die Erstellung von «{ $name }» nicht bestätigt: Dieser Kontakt wurde möglicherweise erstellt. Warten Sie eine Minute und prüfen Sie dann im Adressbuch, bevor Sie ihn erneut erstellen.
 
 # Story 39-11d — écrans Wise : réglages du compte, page Wise (import des relevés et du zip), libellés
 wise-csv-line-field-count = Zellenzahl weicht von der Kopfzeile ab

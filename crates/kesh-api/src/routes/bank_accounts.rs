@@ -57,6 +57,8 @@ use crate::errors::AppError;
 use crate::middleware::auth::CurrentUser;
 use crate::provider_env::ProviderApiStatus;
 
+use super::tx::{begin_sur, commit};
+
 // ===========================================================================
 // Payload types
 // ===========================================================================
@@ -1551,10 +1553,7 @@ async fn create_once(
     journal_account_id: Option<i64>,
     opening: Option<&OpeningRequest>,
 ) -> Result<(BankAccount, Option<JournalEntryWithLines>), AppError> {
-    let mut tx = pool
-        .begin()
-        .await
-        .map_err(|e| AppError::Internal(format!("begin tx: {e}")))?;
+    let mut tx = begin_sur(pool).await?;
     let result = async {
         // Advisory lock sentinel (L5 mitigation — FINDING-9 Pass 3 Opus).
         bank_accounts::acquire_company_sentinel_lock(&mut tx, current_user.company_id).await?;
@@ -1795,10 +1794,7 @@ async fn enter_opening_balance_once(
     locale: &Locale,
     today: chrono::NaiveDate,
 ) -> Result<JournalEntryWithLines, AppError> {
-    let mut tx = pool
-        .begin()
-        .await
-        .map_err(|e| AppError::Internal(format!("begin tx: {e}")))?;
+    let mut tx = begin_sur(pool).await?;
     let result = async {
         bank_accounts::acquire_company_sentinel_lock(&mut tx, current_user.company_id).await?;
         let account =
@@ -2036,10 +2032,7 @@ async fn update_once(
     version: i32,
     payout_unchanged: bool,
 ) -> Result<BankAccount, AppError> {
-    let mut tx = pool
-        .begin()
-        .await
-        .map_err(|e| AppError::Internal(format!("begin tx: {e}")))?;
+    let mut tx = begin_sur(pool).await?;
     let result = async {
         bank_accounts::acquire_company_sentinel_lock(&mut tx, current_user.company_id).await?;
 
@@ -2242,10 +2235,7 @@ async fn archive_once(
     id: i64,
     version: i32,
 ) -> Result<BankAccount, AppError> {
-    let mut tx = pool
-        .begin()
-        .await
-        .map_err(|e| AppError::Internal(format!("begin tx: {e}")))?;
+    let mut tx = begin_sur(pool).await?;
     let result = async {
         // Advisory lock sentinel — serialize les mutations CRUD bank_accounts d'un
         // même tenant ET protège contre une création concurrente de
@@ -2416,10 +2406,7 @@ async fn close_once(
     version: i32,
     closed_on: chrono::NaiveDate,
 ) -> Result<BankAccount, AppError> {
-    let mut tx = pool
-        .begin()
-        .await
-        .map_err(|e| AppError::Internal(format!("begin tx: {e}")))?;
+    let mut tx = begin_sur(pool).await?;
     let result = async {
         let (after, before) = match bank_accounts::close_in_tx(
             &mut tx,
@@ -2472,9 +2459,7 @@ async fn conclure<T>(
 ) -> Result<T, AppError> {
     match result {
         Ok(v) => {
-            tx.commit()
-                .await
-                .map_err(|e| AppError::Internal(format!("commit tx: {e}")))?;
+            commit(tx).await?;
             Ok(v)
         }
         Err(e) => {
@@ -2533,10 +2518,7 @@ async fn reopen_once(
     id: i64,
     version: i32,
 ) -> Result<BankAccount, AppError> {
-    let mut tx = pool
-        .begin()
-        .await
-        .map_err(|e| AppError::Internal(format!("begin tx: {e}")))?;
+    let mut tx = begin_sur(pool).await?;
     let result =
         async {
             let (after, before) =
@@ -2670,10 +2652,7 @@ async fn patch_once(
     journal_account_id: Option<i64>,
     version: i32,
 ) -> Result<BankAccount, AppError> {
-    let mut tx = pool
-        .begin()
-        .await
-        .map_err(|e| AppError::Internal(format!("begin tx: {e}")))?;
+    let mut tx = begin_sur(pool).await?;
     let result = async {
         // Story 15-6c (AC2, AC4) — première instruction de la transaction (le
         // lien ne prend pas la sentinelle), avant le `FOR UPDATE` de la ligne.

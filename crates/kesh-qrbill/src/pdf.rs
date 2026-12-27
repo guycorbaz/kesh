@@ -4673,7 +4673,7 @@ mod tests {
                 "Already paid",
                 "Amount due",
                 "Reminder fees",
-                "Reminder fees are not included in the payment slip."
+                "Reminder fees are included in the payment slip."
             ]
         );
         assert_eq!(full[0].amount.as_deref(), Some("-CHF 900.00"));

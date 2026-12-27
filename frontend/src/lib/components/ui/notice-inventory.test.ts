@@ -25,7 +25,9 @@ const EMPLOIS: Record<string, number> = {
 	// Story 119-3 (#2137) : le second avis de ces deux pages, « le contact du filtre n'a pas pu être lu ».
 	'routes/(app)/invoices/+page.svelte': 2,
 	'routes/(app)/supplier-invoices/+page.svelte': 1,
-	'routes/(app)/contacts/+page.svelte': 1,
+	// Story 118-3 (#1358) : l'erreur de chargement, et la création dont la réponse s'est perdue.
+	'routes/(app)/contacts/+page.svelte': 2,
+	'lib/features/supplier-invoices/SupplierCreatePanel.svelte': 1,
 	'routes/(app)/products/+page.svelte': 1,
 	'routes/(app)/users/+page.svelte': 1,
 	'routes/(app)/journal-entries/+page.svelte': 1,
@@ -34,7 +36,10 @@ const EMPLOIS: Record<string, number> = {
 	'routes/(app)/accounts/groups/+page.svelte': 2,
 	'routes/(app)/settings/fiscal-years/+page.svelte': 1,
 	'routes/(app)/invoices/due-dates/+page.svelte': 2,
-	'routes/(app)/invoices/reminders/+page.svelte': 1,
+	// Story 118-1 (#2270) : l'erreur de chargement, et l'envoi dont la réponse s'est perdue.
+	'routes/(app)/invoices/reminders/+page.svelte': 2,
+	// Story 118-7 (#2271) : l'envoi par e-mail dont la réponse s'est perdue.
+	'routes/(app)/invoices/[id]/+page.svelte': 1,
 	'routes/(app)/credit-notes/+page.svelte': 1,
 	'routes/(app)/payment-batches/+page.svelte': 2,
 	'routes/(app)/supplier-invoices/import/+page.svelte': 1,

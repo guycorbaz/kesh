@@ -3081,6 +3081,8 @@ invoice-send-email-subject-label = Subject
 invoice-send-email-body-label = Message
 invoice-send-email-confirm = Send the email
 invoice-send-email-success = Invoice sent by email
+# Story 118-7 (#2271) : la réponse de l'envoi s'est perdue ; « Relire » = invoice-settle-unknown-reread.
+invoice-send-email-outcome-unknown = Kesh did not confirm the sending: the invoice may have been sent. Wait two minutes, then click “Read again”. If this notice stays, the e-mail may still have been sent: ask the recipient before sending again.
 invoice-send-email-error-empty = The email subject and body cannot be empty.
 invoice-detail-emailed-at-label = Sent on
 invoice-detail-pdf-frozen-at-label = Document frozen on
@@ -3249,6 +3251,8 @@ reminders-send-body-label = Message
 reminders-send-empty = Subject and body cannot be empty.
 reminders-send-confirm = Send the reminder
 reminders-send-success = Reminder sent
+# Story 118-1 (#2270) : la réponse d'un envoi (seul ou en lot) s'est perdue ; « Relire » = invoice-settle-unknown-reread.
+reminders-outcome-unknown = Kesh did not answer: a reminder may have been sent for { $invoices }. Wait two minutes, then click “Read again”. If an invoice has left the list, or its last reminder is dated today, its reminder was sent. Otherwise it may still have been sent: ask the recipient before sending again.
 reminders-manual-title = Record a manual reminder
 reminders-manual-open = Manual reminder
 reminders-manual-body = Record a reminder already sent outside Kesh (letter, registered mail). No e-mail will be sent.
@@ -3277,6 +3281,8 @@ reminders-error-database-error = Technical error
 reminders-error-smtp-failed = E-mail sending failed
 reminders-error-sent-but-gone = E-mail sent, but the invoice vanished in the meantime (not recorded)
 reminders-error-sent-not-recorded = E-mail sent, but not recorded (technical error)
+# Story 118-8 (#2272) : lot de rappels, facture dont le rappel n'est pas encore dû.
+reminders-error-not-due-yet = Too early for this reminder: possible from { $date }
 reminders-error-unknown = Failure ({ $code })
 # Story 21-6c — History & pause on the invoice detail page
 reminders-history-title = Reminder history
@@ -5093,6 +5099,11 @@ reports-ledger-print-loaded-only = The browser's print contains only the loaded 
 common-unsaved-changes-title = You have unsaved changes
 common-unsaved-changes-stay = Stay on this page
 common-unsaved-changes-leave = Leave without saving
+
+# Story 118-3 (#1358) : la réponse d'une création de contact s'est perdue (carnet, panneau « Nouveau fournisseur ») ; « Relire » = invoice-settle-unknown-reread.
+common-contact-create-unknown = Kesh did not confirm the creation: this contact may have been created. Wait one minute, then click “Read again” before creating it again.
+common-contact-create-unknown-found = Kesh did not confirm the creation. A contact “{ $name }” is recorded (created on { $date }): check whether it is yours before creating another one.
+common-contact-create-unknown-elsewhere = Kesh did not confirm the creation of “{ $name }”: this contact may have been created. Wait one minute, then check in the address book before creating it again.
 
 # Story 39-11d — écrans Wise : réglages du compte, page Wise (import des relevés et du zip), libellés
 wise-csv-line-field-count = number of cells differs from the header

@@ -3081,6 +3081,8 @@ invoice-send-email-subject-label = Oggetto
 invoice-send-email-body-label = Messaggio
 invoice-send-email-confirm = Invia l'e-mail
 invoice-send-email-success = Fattura inviata per e-mail
+# Story 118-7 (#2271) : la réponse de l'envoi s'est perdue ; « Relire » = invoice-settle-unknown-reread.
+invoice-send-email-outcome-unknown = Kesh non ha confermato l’invio: la fattura potrebbe essere stata inviata. Attendere due minuti, poi fare clic su «Rileggere». Se questo avviso rimane, l’e-mail potrebbe essere partita comunque: chiedere al destinatario prima di inviare di nuovo.
 invoice-send-email-error-empty = L'oggetto e il corpo dell'e-mail non possono essere vuoti.
 invoice-detail-emailed-at-label = Inviata il
 invoice-detail-pdf-frozen-at-label = Documento fissato il
@@ -3242,6 +3244,8 @@ reminders-send-body-label = Messaggio
 reminders-send-empty = L'oggetto e il corpo non possono essere vuoti.
 reminders-send-confirm = Invia il sollecito
 reminders-send-success = Sollecito inviato
+# Story 118-1 (#2270) : la réponse d'un envoi (seul ou en lot) s'est perdue ; « Relire » = invoice-settle-unknown-reread.
+reminders-outcome-unknown = Kesh non ha risposto: un sollecito potrebbe essere stato inviato per { $invoices }. Attendere due minuti, poi fare clic su «Rileggere». Se una fattura non è più nell’elenco, o se il suo ultimo sollecito porta la data di oggi, il sollecito è stato inviato. Altrimenti potrebbe essere partito comunque: chiedere al destinatario prima di inviare di nuovo.
 reminders-manual-title = Registra un sollecito manuale
 reminders-manual-open = Sollecito manuale
 reminders-manual-body = Registra un sollecito già inviato fuori da Kesh (lettera, raccomandata). Nessuna e-mail verrà inviata.
@@ -3270,6 +3274,8 @@ reminders-error-database-error = Errore tecnico
 reminders-error-smtp-failed = Invio e-mail non riuscito
 reminders-error-sent-but-gone = E-mail inviata, ma la fattura è scomparsa nel frattempo (non registrato)
 reminders-error-sent-not-recorded = E-mail inviata, ma non registrata (errore tecnico)
+# Story 118-8 (#2272) : lot de rappels, facture dont le rappel n'est pas encore dû.
+reminders-error-not-due-yet = Troppo presto per questo sollecito: possibile dal { $date }
 reminders-error-unknown = Errore ({ $code })
 # Story 21-6c — Cronologia e sospensione nella scheda fattura
 reminders-history-title = Cronologia dei solleciti
@@ -5088,6 +5094,11 @@ reports-ledger-print-loaded-only = La stampa del browser contiene solo le righe 
 common-unsaved-changes-title = Ci sono modifiche non salvate
 common-unsaved-changes-stay = Rimanere sulla pagina
 common-unsaved-changes-leave = Uscire senza salvare
+
+# Story 118-3 (#1358) : la réponse d'une création de contact s'est perdue (carnet, panneau « Nouveau fournisseur ») ; « Relire » = invoice-settle-unknown-reread.
+common-contact-create-unknown = Kesh non ha confermato la creazione: questo contatto potrebbe essere stato creato. Attendere un minuto, poi fare clic su «Rileggere» prima di crearlo di nuovo.
+common-contact-create-unknown-found = Kesh non ha confermato la creazione. Un contatto «{ $name }» è registrato (creato il { $date }): verificare se è il proprio prima di crearne un altro.
+common-contact-create-unknown-elsewhere = Kesh non ha confermato la creazione di «{ $name }»: questo contatto potrebbe essere stato creato. Attendere un minuto, poi verificare nella rubrica prima di crearlo di nuovo.
 
 # Story 39-11d — écrans Wise : réglages du compte, page Wise (import des relevés et du zip), libellés
 wise-csv-line-field-count = numero di celle diverso dall’intestazione

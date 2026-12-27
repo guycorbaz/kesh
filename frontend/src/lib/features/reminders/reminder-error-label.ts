@@ -6,6 +6,7 @@
  */
 
 import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
+import { formatSwissDate } from '$lib/shared/utils/swiss-date';
 import type { FailedReminder } from './reminders.types';
 
 const LABELS: Record<string, [string, string]> = {
@@ -56,10 +57,22 @@ export function reminderErrorLabel(code: string): string {
  * langue de l'installation (`KESH_LANG`) : l'interface la prend du serveur
  * (`GET /api/v1/i18n/messages`), et le serveur résout la phrase dans la même langue ;
  * Kesh n'a pas de langue par utilisateur.
+ *
+ * Story 118-8 (#2272) : un rappel pas encore dû (`REMINDER_NOT_DUE_YET`) dit la première date
+ * admise (`details.dueOn`, jour de Zurich). Sans date — aucune ne se calcule, cas rare que la
+ * liste ne montre jamais —, le code brut.
  */
 export function reminderFailureText(
 	failed: Pick<FailedReminder, 'errorCode' | 'details'>,
 ): string {
+	const dueOn = failed.details?.dueOn;
+	if (failed.errorCode === 'REMINDER_NOT_DUE_YET' && typeof dueOn === 'string') {
+		return i18nMsg(
+			'reminders-error-not-due-yet',
+			'Trop tôt pour ce rappel : possible dès le { $date }',
+			{ date: formatSwissDate(dueOn) },
+		);
+	}
 	const libelle = reminderErrorLabel(failed.errorCode);
 	if (failed.errorCode !== 'INVOICE_NOT_PDF_READY') return libelle;
 	const message = failed.details?.message;

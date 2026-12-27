@@ -1,4 +1,5 @@
 # last_updated: 2026-12-27 (Epic 119 : fiches rédigées, validation des 119-1 à 119-4 et 119-6 terminée ; #1816, #1831 et #1487 ajoutées)
+# last_updated: 2026-12-26 (Epic 118 : kickoff ; 118-1 et 118-2 validées, ready-for-dev ; refs #2270 #2155)
 # last_updated: 2026-12-20 (Epic 111 : kickoff, décision de Guy du 2026-12-20)
 # last_updated: 2026-12-20 (Epic 112 : kickoff, décision de Guy du 2026-12-20)
 # last_updated: 2026-12-16 (Epic 107 : validation P3 ; 107-2 et 107-3 prêtes au développement, 107-1 reste drafted ; refs #1125 #1891 #1892 #1909)
@@ -2000,3 +2001,13 @@ development_status:
   119-5-rapports-et-controle-des-milestones: review  # 2026-12-27 développée ; 2026-12-27 validation terminée en cinq passes (P5 0/0/0/0) ; #1711, #1715, #1717, #1719, #1721, #1714, #1487, #1442 ; et scripts/controle-milestones.sh (décision de Guy du 2026-12-27)
   119-6-reglages-et-roles: done  # 2026-12-27 close, gate-ci 9983/0 et E2E 887 + 7 KF-029 sur 348b1294c ; 2026-12-27 développée (Opus 5.6), sept issues faites, aucune sortie, revue terminée, gate et E2E communs avec la 119-1 ; 2026-12-27 validation terminée (P1 0/0/0/2, corrigée) ; #2091, #2096, #2135, #1931, #2177, #2181, #940
   epic-119-retrospective: optional
+  # Epic 118 — Corrections : rappels, facture par e-mail, contact en double, deux lots sans risque (kickoff le 2026-12-26, décision de Guy du même jour) ; parti de main (d739ad788) ; v0.31.0, sans migration, un code d'erreur ajouté à l'API (118-8) ; fichier epic-118-corrections.md
+  epic-118: in-progress  # 2026-12-26 kickoff ; sept stories (décision de Guy du 2026-12-26 : 118-7 et 118-8 entrent, 118-4 reportée, clé non réemployée) ; objectif 15 issues sûres, hors trois déjà fermées le 2026-12-26 ; agent du contributeur : aucune objection (2026-12-26) ; une story non close à la coupure sort
+  118-1-rappel-reponse-perdue: review  # 2026-12-26 revue de code terminée (deux passes) ; développée (Opus 5.6), gate ciblé vert, gate complet et E2E complet à lancer ; 2026-12-26 validation terminée en 2 passes (Fable 0/0/2/9, Opus 0/0/0/8, LOW corrigés) ; #2270 P2
+  118-2-rappel-fermeture-pendant-envoi: review  # 2026-12-26 revue de code terminée (deux passes) ; développée (Opus 5.6) sur la tête de la 118-1, gate ciblé vert, gate complet et E2E complet à lancer ; 2026-12-26 validation terminée en 2 passes (Fable 0/0/0/5, Opus 0/0/0/2, LOW corrigés) ; #2155 P2 (reclassée le 2026-12-26) ; après la 118-1
+  118-3-contact-en-double: review  # 2026-12-26 revue de code terminée (trois passes), gate complet et E2E complet à passer ; #1358 P2 (reclassée le 2026-12-26) ; validation terminée le 2026-12-26 en 4 passes (Fable 0/0/1/7, Sonnet 0/0/1/2, Haiku 0/0/2/2, Sonnet 0/0/0/3, remédiées)
+  118-5-tests-et-dette: review  # 2026-12-26 développée (Opus 5.6), revue de code terminée (0/0/0/3), gate complet et E2E complet à passer ; 2026-12-26 validation terminée, trois passes ; onze issues ; n'attend pas la TVA
+  118-7-facture-email-reponse-perdue: review  # #2271 P2 ; après les 118-1 et 118-2 ; validation terminée le 2026-12-26 (P1 Fable 0/0/0/4, remédiée)
+  118-8-lot-de-rappels-delai: review  # #2272 P2 ; code serveur, sans migration ; après la 118-5 (#2052) ; validation terminée le 2026-12-26 (P1 Fable 0/0/1/5, P2 ciblée Sonnet 0/0/0/4, remédiées)
+  118-6-documentation-ci-et-solde: in-progress  # 2026-12-27 lot A livré (branche story/118-6a-documentation-ci, revue terminée), lot B en attente ; 2026-12-26 validation P1 (Sonnet 0/1/5/6), P2 (Opus 0/0/4/7) et P3 ciblée (Sonnet 0/0/1/4) remédiées, P4 ciblée (Haiku 0/0/0/3), validation terminée ; sept issues et le solde (plafond de quatre, décision de Guy du 2026-12-26) ; #731 sortie ; lot A sans attente, lot B : #2006 après la TVA dans main, solde après les autres stories
+  epic-118-retrospective: optional
