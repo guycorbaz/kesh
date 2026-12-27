@@ -1,6 +1,6 @@
 # Story 119-5 : rapports, retour après connexion et contrôle des milestones (lot de 8 bugs simples et un outil)
 
-Status: ready-for-dev
+Status: review
 
 *Fiche rédigée le 2026-12-27 (Opus 5.6), équivalent de `bmad-create-story` sans interaction, code lu à `51c57eb72` (branche `epic/119-bugs-simples`, code identique à `main` `d739ad788`). Fichier d'epic : `_bmad-output/planning-artifacts/epic-119-bugs-simples.md`, § *119-5*. Rien n'a été compilé ni exécuté à la rédaction : aucun test n'a été vu rouge. Release visée : v0.30.0 (provisoire). Ni migration, ni changement d'API, ni code de TVA.*
 
@@ -219,19 +219,19 @@ Aucun fichier de production de cette fiche n'est changé par ces branches, ni pa
 
 ## Tâches
 
-- [ ] 0. Rejouer les prémisses et les lignes citées.
-- [ ] 1 à 8. Une par section : test rouge, correctif, manuel, commit.
-- [ ] 9. Le script, son test, l'étape de CI, `docs/ci.md`. Le lancer une fois pour de vrai sur `v0.29.0..<tête>` et joindre sa sortie au Dev Agent Record.
-- [ ] 10. Greper chaque symptôme : autre `goto` ou `location` qui suit un paramètre d'adresse ; autre `round_dp(` d'un pourcentage affiché. Un site hors des fichiers ci-dessus se relève, il ne s'ajoute pas.
-- [ ] 11. Compteurs i18n recomptés depuis la source.
-- [ ] 12. Recette visuelle, base de démonstration, captures hors du dépôt : dates inversées et *Générer* inactif (§ 1), notification d'export (§ 3), grand livre, balance âgée et rapport analytique grisés (§ 4), invite (§ 5).
-- [ ] 13. Gates Rust et frontend complets, E2E complet à la clôture ; `textes_coherents` lancé, non modifié.
+- [x] 0. Rejouer les prémisses et les lignes citées.
+- [x] 1 à 8. Une par section : test rouge, correctif, manuel, commit.
+- [x] 9. Le script, son test, l'étape de CI, `docs/ci.md`. Le lancer une fois pour de vrai sur `v0.29.0..<tête>` et joindre sa sortie au Dev Agent Record.
+- [x] 10. Greper chaque symptôme : autre `goto` ou `location` qui suit un paramètre d'adresse ; autre `round_dp(` d'un pourcentage affiché. Un site hors des fichiers ci-dessus se relève, il ne s'ajoute pas.
+- [x] 11. Compteurs i18n recomptés depuis la source.
+- [x] 12. Recette visuelle, base de démonstration, captures hors du dépôt : dates inversées et *Générer* inactif (§ 1), notification d'export (§ 3), grand livre, balance âgée et rapport analytique grisés (§ 4), invite (§ 5).
+- [ ] 13. Gates Rust et frontend complets, E2E complet à la clôture (frontend complet et Rust ciblé faits, voir le Dev Agent Record ; le gate Rust complet reste à jouer) ; `textes_coherents` lancé, non modifié.
 
 ## Notes de version (à reprendre au CHANGELOG)
 
 - Ouvrir un lien vers une page de Kesh sans être connecté y mène après la connexion.
-- Rapports : le grand livre, la balance âgée et les rapports par compte analytique restent à l'écran, grisés, pendant leur rechargement.
-- Grand livre : une période inversée n'est plus demandée ; une date manquante est signalée.
+- Rapports : le grand livre et les rapports par compte analytique restent à l'écran, grisés, pendant leur rechargement.
+- Grand livre : une période inversée n'est plus demandée ; pour un compte choisi, une date manquante est signalée.
 - Rapports : l'échec d'un export ne s'affiche plus au-dessus d'un autre rapport.
 - Réévaluation des devises : l'écart d'un compte soldé en devise se dit « réalisé ».
 - Rendement par compte analytique : arrondi commercial.
@@ -243,6 +243,9 @@ Aucun fichier de production de cette fiche n'est changé par ces branches, ni pa
 - § 6 : une session dont Kesh, resté ouvert, constate la fin ramène à l'accueil.
 - § 6 : après une déconnexion, *Précédent* puis un rechargement retiennent la page de l'utilisateur précédent ; celui qui se connecte ensuite y arrive. Les droits et la société restent contrôlés : il n'y voit que ce qui est à lui.
 - § 7 : les écritures déjà passées gardent leur libellé.
+- § 4 : pendant le rechargement grisé du grand livre, le lien d'une pièce de l'ancien rapport reste actif ; suivi avant la réponse, le *Retour* mène au compte neuf avec l'avis « écriture absente ».
+- § 5 : l'invite « Complétez les deux dates » peut paraître au-dessus du rapport précédent du même compte, exports actifs : ils portent sur le rapport affiché.
+- § 4 : la balance âgée, une fois affichée, n'est jamais redemandée ; son état grisé n'existe donc pas.
 - § 9 : un numéro cité sans mot-clé n'est pas vu.
 
 ## Questions au Project Lead
@@ -258,6 +261,50 @@ Aucune.
 - 2026-12-27 : passe 4 ciblée (Opus) sur `b77ec0ad0`, 0/0/1/2, § 9, textes seulement. M1 : les numéros séparés par une espace sont pris aussi. L1 : reste de l'ancienne version au critère 1 de l'epic. L2 : un témoin de plus.
 - 2026-12-27 : passe 5 ciblée (Haiku) sur `9a329f63e`, 0/0/0/0. **Validation terminée**, `ready-for-dev`. Tendance au-dessus de LOW : 1, 1, 1, 1, 0 ; modèles : Sonnet, Opus, Sonnet, Opus, Haiku.
 
+- 2026-12-27 : développement (Opus 5.6), `review`. Un défaut du § 6 trouvé par l'E2E et corrigé dans la story : voir *Écarts*.
+- 2026-12-27 : revue de code P1 (Sonnet, complète) sur `d87fd77ba..c98e4d854`, 0/0/0/8 ; un lot. L2 : l'échec de « Charger les 250… » reçu pendant un rechargement grisé ne s'affiche plus (rouge vu). L3 : `returnPath` refuse aussi `/api` et `/health` seuls (sept cas rouges vus). L8 : les caractères de contrôle des titres deviennent des espaces à la sortie du script (rouge vu). L6 : note de version et manuel, « pour un compte choisi ». L7 : une phrase à `docs/ci.md`. L1 et L5 : angles morts. L4 : déjà déclaré, rien. Contrôles ciblés verts : Vitest des fichiers touchés, `check`, `build`, test du script, `shellcheck-scripts.sh`, `textes_coherents`, `le_manuel`, E2E `auth` et `reports*` (49). Passe ciblée à suivre.
+- 2026-12-27 : **citation erronée** : le message du commit `bfbb237ce`, déjà poussé, cite #2200, que cette story ne traite pas (la fiche ne la nomme qu'en exemple). Pas de réécriture de l'historique ; à écarter du message de squash, sans quoi `controle-milestones.sh` la compterait comme citée.
+
 ## Dev Agent Record
 
-*(à remplir au développement)*
+Développé le 2026-12-27 par Opus 5.6, sur la base `d87fd77ba`. Un commit par section, le test et le manuel avec le code.
+
+### Rouges et verts
+
+| § | Tests rouges avant le correctif | Ce qu'ils montraient |
+|---|---|---|
+| 1 | 4 | une demande partait, *Générer* actif |
+| 2 | 1 | la balance redemandée pendant le rechargement du bilan |
+| 3 | 4, un par branche | le message au-dessus de l'autre rapport |
+| 4 | 2 (grand livre, compte analytique) | « Chargement… » à la place du rapport |
+| 5 | 3 | ni invite, ni message au retour |
+| 6 | 2, et `return-path.test.ts` sans module | `/login` sans l'adresse ; accueil après la connexion |
+| 6, chargement des Rapports | 1 | l'API appelée avant la garde de connexion |
+| 7 et 8 | 3 | « non réalisé » (deux tests) ; 12.34 au lieu de 12.35 |
+
+**Mutations.** Script : 13 jouées, 13 rouges. Frontend : 20 jouées, 19 rouges ; la vingtième (`refreshing = false` retiré des trois `finally`) a survécu, un test a été ajouté, et elle est rouge pour le grand livre et le compte analytique. Sur la balance âgée elle reste verte : l'état grisé n'y est pas atteignable. Sources restaurées, `git diff` contrôlé vide.
+
+### Écarts à la fiche
+
+- **§ 6, défaut trouvé par l'E2E.** Le correctif de la fiche ne suffisait pas pour les Rapports, seule page de `(app)` dont le `load` appelle l'API. SvelteKit le lance en même temps que celui du layout ; son 401 menait à `/login?reason=session_expired`, sans l'adresse. `reports/+page.ts` attend maintenant `parent()`. `api-client.ts` n'est pas touché. E2E ajoutés : une page gardée par rôle et une page sans chargement propre.
+- **§ 4, balance âgée.** Une fois affichée, elle n'est jamais redemandée : pas d'état grisé à montrer. La règle commune (`markBusy`) lui est appliquée, un test établit l'absence de seconde demande, et la note de version ne la nomme plus.
+- **§ 4, centrage.** L'ancien rapport restant à l'écran, revenir à une écriture déjà centrée ne la recentrait plus. La vue du grand livre se remonte à chaque réponse (`{#key ledgerResponses}`).
+- **§ 5, manuel.** « Kesh le dit et ne charge rien », et non « n'affiche rien » : le rapport précédent reste à l'écran.
+- **§ 9.** Le test couvre plus de pannes que la fiche (outils absents, réponses illisibles).
+
+### Ce qui a tourné
+
+- Rust, ciblé : `fmt`, `clippy --workspace --all-targets`, 614 tests verts (`kesh-report`, `kesh-i18n`, réévaluation, `arrondi_centime_garde`, `textes_coherents`, `mcp_matrice_manuel`, `configuration_transmise`, `audit_route_registry`, `le_manuel`, `lexique`). **Le gate Rust complet n'a pas tourné.**
+- Frontend, complet, au dernier code : `check`, `lint-i18n-ownership`, Vitest 11135 verts sur 616 fichiers, `build`.
+- `controle-milestones.test.sh` et `shellcheck-scripts.sh` verts.
+- E2E : la suite entière a tourné une fois **avant** le dernier correctif (888 verts, 28 sautés, 8 rouges : les sept de la KF-029 et le défaut du § 6 ci-dessus). Au dernier code, les specs `auth`, `reports*`, `account-vat-default-reports` et `smoke` : 52 verts, aucun rouge. **L'E2E complet n'a pas été rejoué au dernier code.**
+
+### Tâche 9 : l'essai réel
+
+`v0.30.0 v0.29.0..HEAD`, sans `--pr`, en lecture : code 0 ; 27 commits, 1790 issues lues, 130 numéros cités ; liste A 74, B 65, C 16 ; aucun numéro inconnu. La sortie complète est jointe au dossier de gate, hors du dépôt.
+
+### Tâches 10 à 12
+
+- Aucun autre `goto` ou `location` ne suit un paramètre d'adresse ; aucun autre `round_dp(` d'un pourcentage affiché hors TVA.
+- `sitesTotal` 5838 → 5836 (une invite de plus, quatre messages d'export réunis en un) ; déclarations de libellé 261 → 262 (`tabLabel`).
+- Captures avant et après, données inventées, au dossier de gate : période inversée, notification d'export, grand livre et compte analytique grisés, invite, arrivée après la connexion.

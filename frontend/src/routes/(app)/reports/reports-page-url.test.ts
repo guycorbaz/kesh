@@ -33,6 +33,9 @@ const m = vi.hoisted(() => ({
 	getProjectExpenses: vi.fn(),
 	downloadReport: vi.fn(async () => {}),
 	downloadProjectReport: vi.fn(async () => {}),
+	downloadGeneralLedger: vi.fn(async () => {}),
+	downloadAgedReceivables: vi.fn(async () => {}),
+	notifyError: vi.fn(),
 	listProjects: vi.fn(async () => [] as unknown[]),
 	goto: vi.fn(),
 }));
@@ -54,6 +57,10 @@ vi.mock('$lib/features/fiscal-years/fiscal-years.api', async () => ({
 		{ id: 1, companyId: 7, name: 'Exercice 2025', startDate: '2025-01-01', endDate: '2025-12-31', status: 'Open', multiCurrency: false },
 	],
 }));
+vi.mock('$lib/shared/utils/notify', async (importOriginal) => ({
+	...(await importOriginal<typeof import('$lib/shared/utils/notify')>()),
+	notifyError: m.notifyError,
+}));
 vi.mock('$lib/features/reports/reports.api', async (importOriginal) => {
 	const vrai = await importOriginal<typeof import('$lib/features/reports/reports.api')>();
 	return {
@@ -66,9 +73,12 @@ vi.mock('$lib/features/reports/reports.api', async (importOriginal) => {
 		getProjectExpenses: m.getProjectExpenses,
 		downloadReport: m.downloadReport,
 		downloadProjectReport: m.downloadProjectReport,
+		downloadGeneralLedger: m.downloadGeneralLedger,
+		downloadAgedReceivables: m.downloadAgedReceivables,
 	};
 });
 
+import { authState } from '$lib/app/stores/auth.svelte';
 import Page from './+page.svelte';
 
 const FY25 = { id: 1, companyId: 7, name: 'Exercice 2025', startDate: '2025-01-01', endDate: '2025-12-31', status: 'Open', multiCurrency: false };
@@ -1536,6 +1546,45 @@ describe('56-1 — écriture surlignée et fenêtre du grand livre', () => {
 		expect(r.queryByRole('alert')).toBeNull();
 	});
 
+	// Story 119-5 (revue P1, L2) — le rapport grisé garde ses boutons « Charger » : leur échec, reçu pendant ou
+	// après le rechargement, ne doit pas rester au-dessus du rapport neuf. Mutation : `!refreshing` retiré → rouge
+	// au premier cas (le second est un témoin : `generalLedger !== shown`).
+	it.each(['pendant', 'après'])('« Charger » cliqué sur le rapport grisé, son échec reçu %s le rechargement : aucun message', async (moment) => {
+		m.getGeneralLedger.mockImplementationOnce(async (q: { from: string; to: string }) =>
+			livreCompte(q, { offset: 150, first: 151, n: 3, lineCount: 620 }),
+		);
+		const r = await monter(`/reports?${BASE}`);
+		const recharger = suspendre(m.getGeneralLedger, (q: { from: string; to: string }) => livreCompte(q));
+		naviguer('/reports?tab=general-ledger&accountId=5&from=2026-01-01&to=2026-06-30');
+		await tick();
+		await pause();
+		expect(r.getByTestId('report-content').className).toContain('opacity-60');
+		let echouer!: () => void;
+		m.getGeneralLedger.mockImplementationOnce(() => new Promise((_res, rej) => (echouer = () => rej(new Error('panne')))));
+		await fireEvent.click(r.getByTestId('ledger-load-previous-5'));
+		expect(appels(m.getGeneralLedger)).toBe(3);
+		for (const reponse of moment === 'pendant' ? [echouer, recharger] : [recharger, echouer]) {
+			reponse();
+			await pause();
+		}
+		expect(r.getByTestId('ledger-section-1020').querySelectorAll('tr[data-line-id]')).toHaveLength(3);
+		expect(r.queryByTestId('ledger-load-previous-5')).toBeNull();
+		expect(r.queryByRole('alert')).toBeNull();
+	});
+
+	it('hors rechargement, l’échec de « Charger » se dit (contre-preuve)', async () => {
+		m.getGeneralLedger.mockImplementationOnce(async (q: { from: string; to: string }) =>
+			livreCompte(q, { offset: 150, first: 151, n: 3, lineCount: 620 }),
+		);
+		const r = await monter(`/reports?${BASE}`);
+		m.getGeneralLedger.mockImplementationOnce(async () => {
+			throw new Error('panne');
+		});
+		await fireEvent.click(r.getByTestId('ledger-load-previous-5'));
+		await pause();
+		expect(r.getByRole('alert')).toBeTruthy();
+	});
+
 	it('AC-13 — la phrase de l’impression, à côté de l’export PDF', async () => {
 		const r = await monter(`/reports?${BASE}`);
 		expect(r.getByTestId('ledger-print-note').textContent).toContain(
@@ -1726,5 +1775,229 @@ describe('Story 83-6 (AC-4) — l’ancienne adresse de l’onglet TVA mène au 
 		const r = await monter('/reports?tab=journals&fy=2&from=2026-01-01&to=2026-12-31');
 		expect(m.goto.mock.calls.some((c) => c[0] === '/vat')).toBe(false);
 		expect(onglet(r, 'Journaux').getAttribute('aria-selected')).toBe('true');
+	});
+});
+
+describe('Story 119-5 (#1717) — l’échec d’un export ne s’affiche pas au-dessus d’un autre rapport', () => {
+	const GENERIQUE = "Impossible d'exporter le rapport. Vérifiez votre connexion et réessayez.";
+
+	/** Une branche d'export : l'adresse ou les gestes qui affichent le rapport, son bouton, sa requête. */
+	const BRANCHES = [
+		{
+			nom: 'Bilan',
+			mock: m.downloadReport,
+			ouvrir: async () => monter('/reports'),
+			bouton: (r: R) => r.getByRole('button', { name: 'Export CSV' }),
+		},
+		{
+			nom: 'Grand livre',
+			mock: m.downloadGeneralLedger,
+			ouvrir: async () => monter('/reports?tab=general-ledger&accountId=5&from=2026-01-01&to=2026-12-31'),
+			bouton: (r: R) => r.getByTestId('ledger-export-csv'),
+		},
+		{
+			nom: 'Dépenses par compte analytique',
+			mock: m.downloadProjectReport,
+			ouvrir: async () => {
+				m.listProjects.mockResolvedValue([{ id: 5, code: 'P5', name: 'Projet', parentId: null }]);
+				m.getProjectExpenses.mockImplementation(async () => ({
+					reportType: 'project-expenses',
+					project: { id: 5, code: 'P5', name: 'Projet' },
+					mode: 'fiscal_year',
+					periodLabel: '2026',
+					sections: [],
+					grandTotal: '0',
+				}));
+				const r = await monter('/reports');
+				await fireEvent.click(onglet(r, 'Dépenses par compte analytique'));
+				await fireEvent.change(r.getByTestId('project-report-project'), { target: { value: '5' } });
+				await fireEvent.click(r.getByTestId('project-report-generate'));
+				await r.findByTestId('project-expenses-view');
+				return r;
+			},
+			bouton: (r: R) => r.getByTestId('project-report-export-csv'),
+		},
+		{
+			nom: 'Balance âgée',
+			mock: m.downloadAgedReceivables,
+			ouvrir: async () => monter('/reports?tab=aged-receivables'),
+			bouton: (r: R) => r.getByTestId('aged-report-export-csv'),
+		},
+	];
+
+	beforeEach(() => {
+		// L'export de la balance âgée est réservé au Comptable et à l'Administrateur.
+		authState.login({ userId: '1', username: 'alice', role: 'Comptable', expiresIn: 900 });
+		onTestFinished(() => authState.clearSession());
+	});
+
+	/** Lance l'export, suspendu ; rend de quoi le faire échouer. */
+	async function exporter(r: R, b: (typeof BRANCHES)[number]) {
+		let echouer!: () => void;
+		b.mock.mockImplementationOnce(() => new Promise((_res, rej) => (echouer = () => rej(new Error('réseau')))));
+		await fireEvent.click(b.bouton(r));
+		expect(b.mock).toHaveBeenCalledTimes(1);
+		return () => echouer();
+	}
+
+	it.each(BRANCHES)('$nom — autre onglet avant l’échec : pas de message, une notification qui nomme le rapport', async (b) => {
+		const r = await b.ouvrir();
+		const echouer = await exporter(r, b);
+		await fireEvent.click(onglet(r, 'Journaux'));
+		await pause();
+		echouer();
+		await pause();
+		// Mutation : `errorMsg` posé sans regarder l'onglet → le message paraît, rouge.
+		expect(r.queryByText(GENERIQUE)).toBeNull();
+		expect(m.notifyError.mock.calls).toEqual([[b.nom, GENERIQUE]]);
+	});
+
+	it.each(BRANCHES)('$nom — sans changer d’onglet : le message d’aujourd’hui, pas de notification', async (b) => {
+		const r = await b.ouvrir();
+		const echouer = await exporter(r, b);
+		echouer();
+		await pause();
+		expect(r.getByRole('alert').textContent).toBe(GENERIQUE);
+		expect(m.notifyError).not.toHaveBeenCalled();
+	});
+});
+
+describe('Story 119-5 (#1719) — le rapport reste à l’écran, grisé, pendant son rechargement', () => {
+	/** Un grand livre d'un compte : trois lignes, à partir de l'écriture demandée (`focusEntryId`) ou de la 1. */
+	const livreAutour = (q: { from: string; to: string; focusEntryId?: number }): GeneralLedgerDto => {
+		const premiere = q.focusEntryId ?? 1;
+		return {
+			period: { from: q.from, to: q.to },
+			sections: [
+				{
+					accountId: 5,
+					accountNumber: '1020',
+					accountName: 'Banque',
+					accountType: 'Asset',
+					active: true,
+					balanceSide: 'debit',
+					opening: '0.00',
+					lines: [0, 1, 2].map((i) => ({
+						lineId: premiere + i,
+						entryId: premiere + i,
+						entryDate: q.from,
+						fiscalYearId: 2,
+						fiscalYearName: 'Exercice 2026',
+						entryNumber: premiere + i,
+						journal: 'OD',
+						description: `Écriture ${premiere + i} du ${q.from}`,
+						counterpart: ['6000'],
+						debit: '1.00',
+						credit: '0.00',
+						runningBalance: '1.00',
+						letteringCode: null,
+					})),
+					totalDebit: '0.00',
+					totalCredit: '0.00',
+					closing: '0.00',
+					unnaturalBalance: false,
+					fiscalYearBreaks: [],
+					lineCount: 1000,
+					offset: 0,
+				},
+			],
+		} as unknown as GeneralLedgerDto;
+	};
+	const LIVRE = 'tab=general-ledger&accountId=5&from=2026-01-01&to=2026-12-31';
+	const grise = (r: R) => r.getByTestId('report-content').className.includes('opacity-60');
+	const inactif = (r: R, id: string) => (r.getByTestId(id) as HTMLButtonElement).disabled;
+
+	it('grand livre : premier chargement « Chargement… » ; rechargement, l’ancien grisé, exports inactifs, puis le neuf', async () => {
+		const premier = suspendre(m.getGeneralLedger, livreAutour as never);
+		const r = await monter(`/reports?${LIVRE}`);
+		expect(r.getByTestId('report-loading')).toBeTruthy();
+		premier();
+		await r.findByText('Écriture 1 du 2026-01-01');
+		expect(grise(r)).toBe(false);
+		const second = suspendre(m.getGeneralLedger, livreAutour as never);
+		await fireEvent.input(r.getByTestId('ledger-from'), { target: { value: '2026-02-01' } });
+		await fireEvent.keyDown(r.getByTestId('ledger-from'), { key: 'Enter' });
+		await pause();
+		// Mutation : `loading = true` sans condition → « Chargement… », l'ancien disparaît, rouge.
+		expect(r.queryByTestId('report-loading')).toBeNull();
+		expect(r.getByText('Écriture 1 du 2026-01-01')).toBeTruthy();
+		expect(grise(r)).toBe(true);
+		expect([inactif(r, 'ledger-export-pdf'), inactif(r, 'ledger-export-csv')]).toEqual([true, true]);
+		second();
+		await r.findByText('Écriture 1 du 2026-02-01');
+		expect(r.queryByText('Écriture 1 du 2026-01-01')).toBeNull();
+		expect(grise(r)).toBe(false);
+		expect([inactif(r, 'ledger-export-pdf'), inactif(r, 'ledger-export-csv')]).toEqual([false, false]);
+	});
+
+	it('rapport par compte analytique : régénéré, l’ancien grisé, exports inactifs, puis le neuf', async () => {
+		m.listProjects.mockResolvedValue([{ id: 5, code: 'P5', name: 'Projet', parentId: null }]);
+		let n = 0;
+		const depenses = () => ({
+			reportType: 'project-expenses',
+			project: { id: 5, code: 'P5', name: 'Projet' },
+			mode: 'fiscal_year',
+			periodLabel: `Rapport ${++n}`,
+			sections: [],
+			grandTotal: '0',
+		});
+		const premier = suspendre(m.getProjectExpenses, depenses);
+		const r = await monter('/reports');
+		await fireEvent.click(onglet(r, 'Dépenses par compte analytique'));
+		await fireEvent.change(r.getByTestId('project-report-project'), { target: { value: '5' } });
+		await fireEvent.click(r.getByTestId('project-report-generate'));
+		expect(r.getByTestId('report-loading')).toBeTruthy();
+		premier();
+		await r.findByText(/Rapport 1/);
+		const second = suspendre(m.getProjectExpenses, depenses);
+		await fireEvent.click(r.getByTestId('project-report-generate'));
+		await pause();
+		expect(r.queryByTestId('report-loading')).toBeNull();
+		expect(r.getByText(/Rapport 1/)).toBeTruthy();
+		expect(grise(r)).toBe(true);
+		expect([inactif(r, 'project-report-export-pdf'), inactif(r, 'project-report-export-csv')]).toEqual([true, true]);
+		second();
+		await r.findByText(/Rapport 2/);
+		expect(grise(r)).toBe(false);
+		expect(inactif(r, 'project-report-export-pdf')).toBe(false);
+	});
+
+	it('balance âgée : « Chargement… » la première fois ; affichée, aucun geste ne la redemande', async () => {
+		const premier = suspendre(m.getAgedReceivables, () => ({ asOf: '2026-12-31', rows: [], totals: {} }));
+		const r = await monter('/reports?tab=aged-receivables');
+		expect(r.getByTestId('report-loading')).toBeTruthy();
+		premier();
+		await waitFor(() => expect(r.queryByTestId('report-loading')).toBeNull());
+		await fireEvent.click(onglet(r, 'Bilan'));
+		await pause();
+		await fireEvent.click(onglet(r, 'Balance âgée'));
+		await pause();
+		expect(appels(m.getAgedReceivables)).toBe(1);
+		expect(r.queryByTestId('report-loading')).toBeNull();
+	});
+
+	it('grand livre : d’une écriture surlignée à une autre du même compte, puis retour à la première : chacune est centrée', async () => {
+		const centrees: string[] = [];
+		const avant = Element.prototype.scrollIntoView;
+		Element.prototype.scrollIntoView = function (this: Element) {
+			centrees.push(/Écriture (\d+) /.exec(this.textContent ?? '')?.[1] ?? '?');
+		};
+		onTestFinished(() => {
+			Element.prototype.scrollIntoView = avant;
+		});
+		m.getGeneralLedger.mockImplementation(async (q: never) => livreAutour(q));
+		const r = await monter(`/reports?${LIVRE}&entryId=2`);
+		expect(centrees).toEqual(['2']);
+		naviguer(`/reports?${LIVRE}&entryId=900`);
+		await tick();
+		await pause();
+		expect(centrees).toEqual(['2', '900']);
+		expect(r.getAllByTestId('ledger-line-highlighted')[0].textContent).toContain('Écriture 900 ');
+		// Mutation : la vue gardée d'une réponse à l'autre (`{#key}` retiré) → la clé de la première est
+		// « déjà centrée » dans cette instance, la ligne reste hors de l'écran, rouge.
+		naviguer(`/reports?${LIVRE}&entryId=2`);
+		await tick();
+		await pause();
+		expect(centrees).toEqual(['2', '900', '2']);
 	});
 });

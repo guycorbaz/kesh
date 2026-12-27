@@ -25,6 +25,7 @@ vi.mock('$lib/app/stores/auth.svelte', () => ({
 	authState: { login: (...a: unknown[]) => loginMock(...a) },
 }));
 
+import { goto } from '$app/navigation';
 import Page from './+page.svelte';
 import { featureFlags } from '$lib/shared/utils/feature-flags.svelte';
 
@@ -201,5 +202,31 @@ describe('page de connexion — case « Rester connecté sur cet appareil » (St
 		await seConnecter(container);
 		expect(postMock.mock.calls[0][1].rememberDevice).toBe(true);
 		expect(loginMock.mock.calls[0][0].rememberDevice).toBe(false);
+	});
+});
+
+// Story 119-5 (#1714) — après la connexion, la page du lien ouvert (`?next=`), jamais un autre site.
+describe('page de connexion — retour au lien ouvert (Story 119-5)', () => {
+	beforeEach(() => {
+		vi.clearAllMocks();
+		postMock.mockResolvedValue({ accessToken: 'a', expiresIn: 900, userId: 3, username: 'alice', role: 'Admin' });
+	});
+
+	it.each([
+		['une page de Kesh', `?next=${encodeURIComponent('/reports?tab=journals&from=2026-01-01')}`, '/reports?tab=journals&from=2026-01-01'],
+		['un autre site', '?next=//site.example', '/'],
+		['un autre site, encodé', '?next=%2F%2Fsite.example', '/'],
+		['une adresse complète', '?next=https://site.example/x', '/'],
+		['aucun lien', '', '/'],
+		['fin de session constatée par Kesh', '?reason=session_expired', '/'],
+	])('%s : %s → %s', async (_nom, recherche, attendu) => {
+		at(recherche);
+		const { container } = render(Page);
+		for (const [champ, valeur] of [['#username', 'alice'], ['#password', 'secret-password']]) {
+			await fireEvent.input(container.querySelector(champ) as HTMLInputElement, { target: { value: valeur } });
+		}
+		await fireEvent.submit(container.querySelector('form') as HTMLFormElement);
+		await vi.waitFor(() => expect(goto).toHaveBeenCalled());
+		expect(vi.mocked(goto).mock.calls).toEqual([[attendu]]);
 	});
 });

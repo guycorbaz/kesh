@@ -4087,6 +4087,7 @@ reports-fx-totals = Soll { $debit } · Haben { $credit }
 reports-fx-trial-balance = Eröffnung { $opening } · Soll { $debit } · Haben { $credit } · Abschluss { $closing }
 reports-ledger-include-zero = Konten ohne Bewegung einschliessen
 reports-ledger-instruction = Wählen Sie einen Zeitraum. Für alle Konten klicken Sie auf Erstellen; ein gewähltes Konto wird von selbst angezeigt.
+reports-ledger-period-incomplete = Vervollständigen Sie beide Daten, um dieses Konto anzuzeigen.
 
 # --- Journal d'audit — route, vocabulaire et export (Story 25-1c-a) ---
 # ----------------------------------------------------------------------

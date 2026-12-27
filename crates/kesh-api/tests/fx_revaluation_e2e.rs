@@ -355,6 +355,60 @@ async fn apercu_forme_et_cours_par_defaut(pool: MySqlPool) {
     assert_eq!(l["revaluationTotalAfter"], "33.12");
 }
 
+/// #1487 : l'aperçu dit « (réalisé) » pour un compte au solde en devise nul, et
+/// l'écriture passée porte le même texte.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn apercu_et_ecriture_d_un_compte_solde_en_devise(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let c = ctx.s.company_id;
+    cours(&pool, c, "USD", "day", "2024-12-31", "0.91193", "afc").await;
+    cours(&pool, c, "EUR", "day", "2024-12-31", "0.94", "afc").await;
+    // Les 1000 USD tenus 880.00 sortent à 867.70 : reste 12.30 CHF, 0 USD.
+    let body = json!({
+        "entryDate": "2024-06-15",
+        "journal": "OD",
+        "description": "Vente de devises",
+        "lines": [
+            { "accountId": ctx.usd, "debit": "0", "credit": "867.70",
+              "foreign": { "amount": "1000", "rate": "0.8677", "rateSource": "manual" } },
+            { "accountId": ctx.s.accounts["1000"], "debit": "867.70", "credit": "0" },
+        ],
+    });
+    let r = ctx
+        .app
+        .client
+        .post(format!("{}/api/v1/journal-entries", ctx.app.base_url))
+        .bearer_auth(&ctx.jwt)
+        .json(&body)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status().as_u16(), 201, "{:?}", r.text().await);
+
+    let (st, v) = apercu(&ctx, &json!({ "accountIds": [ctx.usd, ctx.eur] })).await;
+    assert_eq!(st, 200, "{v}");
+    let l = ligne(&v, ctx.usd);
+    assert_eq!(l["deviseNet"], "0.0000");
+    assert_eq!(l["delta"], "-12.30");
+    assert_eq!(
+        l["label"],
+        "Perte de change Compte 1020 USD 0.91193 au 31.12.2024 (réalisé)"
+    );
+    assert_eq!(
+        ligne(&v, ctx.eur)["label"],
+        "Perte de change Compte 1030 EUR 0.94 au 31.12.2024 (non réalisé)"
+    );
+
+    let (st, p) = passer(&ctx, &json!({ "accountIds": [ctx.usd] })).await;
+    assert_eq!(st, 200, "{p}");
+    let desc: String = sqlx::query_scalar("SELECT description FROM journal_entries WHERE id = ?")
+        .bind(p["entryIds"][0].as_i64().unwrap())
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(desc, l["label"].as_str().unwrap());
+}
+
 /// Un cours reçu égal au défaut garde son genre ; différent → `request`,
 /// `overridden` ; une devise sans cours est signalée, ses comptes exclus.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]

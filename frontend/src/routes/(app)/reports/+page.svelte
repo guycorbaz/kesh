@@ -10,6 +10,7 @@
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { isApiError } from '$lib/shared/utils/api-client';
 	import { errorMessageOf } from '$lib/shared/utils/error-message';
+	import { notifyError } from '$lib/shared/utils/notify';
 	import { estDateStockable } from '$lib/shared/utils/date-filtre';
 	import { authState } from '$lib/app/stores/auth.svelte';
 	import ReportSelector from '$lib/features/reports/ReportSelector.svelte';
@@ -211,6 +212,12 @@
 	 * livre AFFICHÉ (`focusEntryId` de sa requête), `null` s'il ne l'a été autour d'aucune.
 	 */
 	let displayedLedgerFocus = $state<number | null>(null);
+	/**
+	 * Story 119-5 (#1719) — le nombre de réponses du grand livre affichées : la vue se remonte à chacune
+	 * (`{#key}`). L'ancien rapport restant à l'écran pendant le rechargement, la même instance servirait
+	 * sinon les deux, et une écriture déjà centrée une fois ne le serait plus au retour (56-1, AC-5).
+	 */
+	let ledgerResponses = $state(0);
 
 	/**
 	 * Story 56-1 (AC-4) — l'écriture que la vue surligne : celle de l'adresse, seulement si le rapport
@@ -271,6 +278,15 @@
 		loading = false;
 		refreshing = false;
 		return genSeq;
+	}
+
+	/**
+	 * Une demande part pour `tab` : rechargement grisé si l'affichage est gardé (par défaut, si l'onglet
+	 * affiche déjà un rapport), sinon « Chargement… ». Story 119-5 (#1719) : la même règle aux huit onglets.
+	 */
+	function markBusy(tab: TabId, keepDisplay = isDisplayed(tab)): void {
+		if (keepDisplay) refreshing = true;
+		else loading = true;
 	}
 
 	/**
@@ -381,9 +397,10 @@
 	function resyncActiveGroupedTab(): void {
 		if (!isGroupedReport(activeTab)) return;
 		const displayed = displayedReport(activeTab);
-		// Story 55-1b — ni pendant une demande de CET onglet (redemande comprise, `refreshing`) : elle
-		// est déjà partie avec la vue des contrôles, ou `loadActiveIfNeeded` l'a jugée (V6-5).
-		if (displayed && !loading && inFlightTab !== activeTab && !displayedMatchesView(activeTab)) {
+		// Story 119-5 (#1715) — ni pendant un chargement, ni pendant un rechargement grisé (`refreshing`), de
+		// quelque onglet qu'il soit : la redemande le périmerait. Celle de CET onglet est déjà partie avec la
+		// vue des contrôles, ou `loadActiveIfNeeded` l'a jugée (55-1b, V6-5) ; `afterGeneration` rattrape l'autre.
+		if (displayed && !loading && !refreshing && !displayedMatchesView(activeTab)) {
 			void generate({ keepDisplay: true, classicQuery: displayedClassic[activeTab] });
 		}
 	}
@@ -526,9 +543,9 @@
 		};
 	}
 
-	/** Construit la query du grand livre (null si la période est incomplète). */
+	/** Construit la query du grand livre (null si la période est incomplète, ou si le début suit la fin). */
 	function ledgerQuery(): LedgerQuery | null {
-		if (!ledgerFrom || !ledgerTo) return null;
+		if (!ledgerPeriodValid()) return null;
 		return {
 			from: ledgerFrom,
 			to: ledgerTo,
@@ -652,7 +669,7 @@
 			inFlightTab = myTab;
 			inFlightKey = ledgerKey(q);
 			inFlightLedgerFocus = focus;
-			loading = true;
+			markBusy(myTab);
 			errorMsg = null;
 			try {
 				const result = await getGeneralLedger(q);
@@ -660,6 +677,7 @@
 					generalLedger = result;
 					displayedLedger = base;
 					displayedLedgerFocus = focus;
+					ledgerResponses += 1;
 					displayedKeys[myTab] = ledgerKey(q);
 				}
 			} catch (e) {
@@ -667,6 +685,7 @@
 			} finally {
 				if (mySeq === genSeq) {
 					loading = false;
+					refreshing = false;
 					inFlightTab = null;
 					inFlightKey = null;
 					inFlightLedgerFocus = null;
@@ -680,7 +699,7 @@
 			const mySeq = invalidateInFlight();
 			inFlightTab = myTab;
 			inFlightKey = buildReportSearch({ tab: myTab });
-			loading = true;
+			markBusy(myTab);
 			errorMsg = null;
 			try {
 				const result = await getAgedReceivables();
@@ -693,6 +712,7 @@
 			} finally {
 				if (mySeq === genSeq) {
 					loading = false;
+					refreshing = false;
 					inFlightTab = null;
 					inFlightKey = null;
 					afterGeneration(myTab);
@@ -706,7 +726,7 @@
 			if (!q) return;
 			const mySeq = invalidateInFlight();
 			inFlightTab = myTab;
-			loading = true;
+			markBusy(myTab);
 			errorMsg = null;
 			try {
 				if (activeTab === 'project-expenses') {
@@ -729,6 +749,7 @@
 			} finally {
 				if (mySeq === genSeq) {
 					loading = false;
+					refreshing = false;
 					inFlightTab = null;
 					afterGeneration(myTab);
 				}
@@ -750,8 +771,7 @@
 		inFlightTab = myTab;
 		inFlightKey = requestKey;
 		inFlightClassic = query;
-		if (keepDisplay) refreshing = true;
-		else loading = true;
+		markBusy(myTab, keepDisplay);
 		errorMsg = null;
 		const accept = () => {
 			displayedKeys[myTab] = classicKey(myTab, query);
@@ -936,6 +956,27 @@
 	});
 
 	/**
+	 * Story 119-5 (#1717) — l'échec d'un export lancé depuis `tab` : sous les onglets si l'on y est encore ;
+	 * sinon par une notification qui nomme le rapport, pour ne pas paraître au-dessus d'un autre. Code
+	 * structuré : le message du serveur (`formatError`) ; sinon le message générique de l'export.
+	 */
+	function exportFailed(tab: TabId, e: unknown): void {
+		const message =
+			isApiError(e) && e.code
+				? formatError(e)
+				: i18nMsg(
+						'reports-export-error-generic',
+						"Impossible d'exporter le rapport. Vérifiez votre connexion et réessayez.",
+					);
+		if (activeTab === tab) {
+			errorMsg = message;
+			return;
+		}
+		const origin = tabs.find((t) => t.id === tab);
+		notifyError(origin ? tabLabel(origin) : tab, message);
+	}
+
+	/**
 	 * Handler factorisé : déclenche le download d'un rapport au format demandé.
 	 * Flag `exporting` toujours reset dans `finally` (AC #36(b)). Pass 1 ECH-H2
 	 * closure capture : `query` est snapshot au moment du clic, donc un change de
@@ -953,6 +994,7 @@
 	async function exportReport(format: 'pdf' | 'csv'): Promise<void> {
 		// Pass 1 code-review M12 : guard re-entrancy avant TOUT await.
 		if (exporting) return;
+		const tab = activeTab;
 		// Story 24-1 — branche grand livre (query from/to, pas d'exercice).
 		if (isLedgerTab) {
 			// Story 55-1a (AC-25) — la requête du rapport affiché, non les champs.
@@ -966,12 +1008,7 @@
 				const filename = `kesh-${typeSlug}-${companySlug}-${q.from}_${q.to}.${format}`;
 				await downloadGeneralLedger(q, format, filename);
 			} catch (e) {
-				if (isApiError(e) && e.code) errorMsg = formatError(e);
-				else
-					errorMsg = i18nMsg(
-						'reports-export-error-generic',
-						"Impossible d'exporter le rapport. Vérifiez votre connexion et réessayez.",
-					);
+				exportFailed(tab, e);
 			} finally {
 				exporting = false;
 			}
@@ -1005,12 +1042,7 @@
 				const filename = `kesh-${typeSlug}-${companySlug}.${format}`;
 				await downloadProjectReport(activeTab as ProjectReportType, q, format, filename);
 			} catch (e) {
-				if (isApiError(e) && e.code) errorMsg = formatError(e);
-				else
-					errorMsg = i18nMsg(
-						'reports-export-error-generic',
-						"Impossible d'exporter le rapport. Vérifiez votre connexion et réessayez.",
-					);
+				exportFailed(tab, e);
 			} finally {
 				exporting = false;
 			}
@@ -1040,16 +1072,7 @@
 				: undefined;
 			await downloadReport(activeTab as ReportType, query, format, filename, grouping);
 		} catch (e) {
-			// Pass 1 code-review M13 (AA4-F2) : code structuré → message i18n
-			// du backend (formatError) ; sinon fallback générique AC #23.
-			if (isApiError(e) && e.code) {
-				errorMsg = formatError(e);
-			} else {
-				errorMsg = i18nMsg(
-					'reports-export-error-generic',
-					"Impossible d'exporter le rapport. Vérifiez votre connexion et réessayez.",
-				);
-			}
+			exportFailed(tab, e);
 		} finally {
 			exporting = false;
 		}
@@ -1070,17 +1093,13 @@
 	 */
 	async function exportAgedCsv(): Promise<void> {
 		if (exporting) return;
+		const tab = activeTab;
 		exporting = true;
 		errorMsg = null;
 		try {
 			await downloadAgedReceivables();
 		} catch (e) {
-			if (isApiError(e) && e.code) errorMsg = formatError(e);
-			else
-				errorMsg = i18nMsg(
-					'reports-export-error-generic',
-					"Impossible d'exporter le rapport. Vérifiez votre connexion et réessayez.",
-				);
+			exportFailed(tab, e);
 		} finally {
 			exporting = false;
 		}
@@ -1104,6 +1123,11 @@
 		{ id: 'aged-receivables', labelKey: 'reports-aged-balance', fallback: 'Balance âgée' },
 		{ id: 'general-ledger', labelKey: 'reports-ledger-tab', fallback: 'Grand livre' },
 	];
+
+	/** Le nom d'un onglet, tel qu'il s'affiche. */
+	function tabLabel(tab: (typeof tabs)[number]): string {
+		return i18nMsg(tab.labelKey, tab.fallback);
+	}
 
 	// =====================================================================================
 	// Story 55-1a (D1 à D5) — l'URL décrit, pour l'onglet affiché, le rapport demandé.
@@ -1170,7 +1194,7 @@
 				ledgerTo = p.to;
 				ledgerAccountId = p.accountId;
 				ledgerIncludeZero = p.includeZero;
-				ledgerPeriodInvalid = false;
+				updateLedgerPeriodInvalid();
 				syncLedgerMenu();
 				requested = loadActiveIfNeeded();
 			} else {
@@ -1234,7 +1258,8 @@
 				),
 			};
 		} catch (e) {
-			if (mySeq === genSeq && generalLedger === shown) errorMsg = formatError(e);
+			// Story 119-5 — ni pendant un rechargement (`refreshing`) : le message resterait au-dessus du rapport neuf.
+			if (mySeq === genSeq && generalLedger === shown && !refreshing) errorMsg = formatError(e);
 		}
 	}
 
@@ -1310,6 +1335,8 @@
 		updatePeriodInvalid();
 		// Story 55-2 (AC-12) — l'arrivée sur le grand livre remplit ses deux dates vides ; filtré, il se charge.
 		if (next === 'general-ledger') prefillLedgerIfEmpty();
+		// Story 119-5 (#1721) — le grand livre a ses propres dates, quittées sans validation vers un onglet.
+		updateLedgerPeriodInvalid();
 		const requested =
 			((isClassicTab(next) || next === 'aged-receivables') && loadActiveIfNeeded({ byClick: true })) ||
 			(next === 'general-ledger' && ledgerLoadsItself() && loadActiveIfNeeded());
@@ -1391,6 +1418,7 @@
 
 	/** Grand livre (24-1) — *Générer* (tous les comptes) : la demande, puis l'URL de ses champs, remplacée. */
 	function generateLedger(): void {
+		if (!ledgerPeriodValid()) return;
 		// Story 56-1 (AC-2) — *Générer* retire l'écriture surlignée.
 		ledgerTarget = null;
 		void generate();
@@ -1404,6 +1432,11 @@
 	function ledgerPeriodValid(): boolean {
 		return estDateStockable(ledgerFrom) && estDateStockable(ledgerTo) && ledgerFrom <= ledgerTo;
 	}
+
+	/** Story 119-5 (#1721) — un compte est choisi, mais une date manque ou est incomplète : rien ne se charge. */
+	const ledgerPeriodIncomplete = $derived(
+		ledgerAccountId !== null && !(estDateStockable(ledgerFrom) && estDateStockable(ledgerTo)),
+	);
 
 	/**
 	 * Le grand livre se charge-t-il seul (D16) ? Filtré sur un compte et sur une période demandable ; le
@@ -1432,14 +1465,19 @@
 		syncLedgerMenu();
 	}
 
+	/** Signale, au grand livre, une date de début postérieure à la date de fin (sœur de `updatePeriodInvalid`). */
+	function updateLedgerPeriodInvalid(): void {
+		ledgerPeriodInvalid =
+			estDateStockable(ledgerFrom) && estDateStockable(ledgerTo) && ledgerFrom > ledgerTo;
+	}
+
 	/**
 	 * Un geste du grand livre (menu, sortie des dates, Entrée, « Exercice entier », compte, « comptes sans
 	 * mouvement ») : filtré, le rapport des champs se charge s'il a changé (`loadActiveIfNeeded` compare les
 	 * clés), et l'adresse est remplacée ; tous les comptes : rien, *Générer* attend.
 	 */
 	function commitLedger(): void {
-		ledgerPeriodInvalid =
-			estDateStockable(ledgerFrom) && estDateStockable(ledgerTo) && ledgerFrom > ledgerTo;
+		updateLedgerPeriodInvalid();
 		if (!isLedgerTab || !ledgerLoadsItself()) return;
 		if (loadActiveIfNeeded()) writeUrl(urlForTab('general-ledger'), true);
 	}
@@ -1565,12 +1603,20 @@
 					</label>
 				{/snippet}
 				{#snippet actions()}
+					{#if ledgerPeriodIncomplete}
+						<p class="basis-full text-sm text-amber-900" role="status" data-testid="ledger-period-incomplete">
+							{i18nMsg(
+								'reports-ledger-period-incomplete',
+								'Complétez les deux dates pour afficher ce compte.',
+							)}
+						</p>
+					{/if}
 					{#if ledgerAccountId === null}
 						<button
 							type="button"
 							class="rounded bg-primary px-3 py-1 text-sm text-white disabled:opacity-50"
 							onclick={generateLedger}
-							disabled={!ledgerFrom || !ledgerTo}
+							disabled={!ledgerPeriodValid()}
 							data-testid="ledger-generate"
 						>
 							{i18nMsg('reports-button-generate', 'Générer')}
@@ -1725,7 +1771,7 @@
 				onclick={() => selectTab(tab.id)}
 				onkeydown={(e) => handleTabKeydown(e, idx)}
 			>
-				{i18nMsg(tab.labelKey, tab.fallback)}
+				{tabLabel(tab)}
 			</button>
 		{/each}
 	</div>
@@ -1779,14 +1825,16 @@
 				{:else if activeTab === 'aged-receivables' && agedReceivables}
 					<AgedReceivablesView dto={agedReceivables} />
 				{:else if activeTab === 'general-ledger' && generalLedger}
-					<GeneralLedgerView
-						dto={generalLedger}
-						{highlightEntryId}
-						onLoadMore={loadMoreLedger}
-						{letterableAccountIds}
-						{accountIdByNumber}
-						fiscalYears={data.fiscalYears}
-					/>
+					{#key ledgerResponses}
+						<GeneralLedgerView
+							dto={generalLedger}
+							{highlightEntryId}
+							onLoadMore={loadMoreLedger}
+							{letterableAccountIds}
+							{accountIdByNumber}
+							fiscalYears={data.fiscalYears}
+						/>
+					{/key}
 				{:else if isLedgerTab}
 					<p class="text-sm italic text-gray-500">
 						{i18nMsg(

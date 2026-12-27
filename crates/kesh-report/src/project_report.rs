@@ -12,7 +12,7 @@
 
 use chrono::NaiveDate;
 use kesh_db::entities::project::Project;
-use rust_decimal::Decimal;
+use rust_decimal::{Decimal, RoundingStrategy};
 use serde::Serialize;
 use sqlx::MySqlPool;
 
@@ -431,11 +431,14 @@ struct ReturnAggRow {
     charges: Decimal,
 }
 
-/// Calcule le rendement % (`revenus / cout_investi × 100`, arrondi 2 décimales)
-/// si `cout_investi > 0`, sinon `None` (DC8).
+/// Calcule le rendement % (`revenus / cout_investi × 100`, arrondi commercial à
+/// 2 décimales, #1442) si `cout_investi > 0`, sinon `None` (DC8).
 fn rendement_pct(revenus: Decimal, cout_investi: Decimal) -> Option<Decimal> {
     if cout_investi > Decimal::ZERO {
-        Some((revenus / cout_investi * Decimal::from(100)).round_dp(2))
+        Some(
+            (revenus / cout_investi * Decimal::from(100))
+                .round_dp_with_strategy(2, RoundingStrategy::MidpointAwayFromZero),
+        )
     } else {
         None
     }
@@ -529,6 +532,19 @@ pub async fn generate_project_return(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rust_decimal_macros::dec;
+
+    /// #1442 : arrondi commercial (loin de zéro), non au pair.
+    #[test]
+    fn rendement_pct_arrondi_commercial() {
+        assert_eq!(
+            rendement_pct(dec!(123.45), dec!(1000)),
+            Some(dec!(12.35)),
+            "12,345 % : 12,34 au pair"
+        );
+        assert_eq!(rendement_pct(dec!(-123.45), dec!(1000)), Some(dec!(-12.35)));
+        assert_eq!(rendement_pct(dec!(123.45), Decimal::ZERO), None);
+    }
 
     #[test]
     fn in_placeholders_builds_correct_count() {

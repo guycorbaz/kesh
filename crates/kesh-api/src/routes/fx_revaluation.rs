@@ -528,6 +528,7 @@ pub async fn preview_revaluation(
                 line.account.currency.as_deref().unwrap_or_default(),
                 &rate,
                 fy.end_date,
+                line.devise_net.is_zero(),
             )),
             _ => None,
         };

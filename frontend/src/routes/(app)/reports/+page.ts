@@ -10,18 +10,18 @@ import { listFiscalYears } from '$lib/features/fiscal-years/fiscal-years.api';
 import type { FiscalYearResponse } from '$lib/features/fiscal-years/fiscal-years.types';
 import { fetchCompanyCurrent } from '$lib/features/settings/settings.api';
 import { isApiError } from '$lib/shared/utils/api-client';
+import type { PageLoad } from './$types';
 
 export const ssr = false;
 
-export async function load(): Promise<{
-	fiscalYears: FiscalYearResponse[];
-	companyName: string;
-	companyId: number | null;
-}> {
+export const load = (async ({ parent }) => {
+	// Story 119-5 (#1714) — la garde de connexion du layout d'abord : lancé en même temps qu'elle, un appel
+	// sans session rendrait 401, et le client d'API mènerait à la connexion sans l'adresse du lien ouvert.
+	await parent();
 	// Chargement en parallèle (cf. ECH3-L1 — perf marginale acceptée).
 	const [fiscalYears, company] = await Promise.all([loadFiscalYears(), loadCompany()]);
 	return { fiscalYears, companyName: company.name, companyId: company.id };
-}
+}) satisfies PageLoad;
 
 async function loadFiscalYears(): Promise<FiscalYearResponse[]> {
 	try {
