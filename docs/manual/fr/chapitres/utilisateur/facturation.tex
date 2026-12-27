@@ -701,7 +701,7 @@ Corrigez le champ que nomme le message, par exemple la fiche du client, puis té
 Le code QR porte les données exactes, lues par la banque. L'imprimé dépend de la police du PDF. Il dit la même chose que le code, sauf pour 125 lettres absentes de la police et les espaces multiples des adresses de paiement.
 
 \keshmiseenoeuvre
-Écrivez le signe moins avec le trait d'union du clavier~: «~Remise −50~» s'imprimerait «~Remise 50~».
+Rien à faire~: le PDF se produit tel quel.
 
 \keshregles
 
@@ -709,8 +709,8 @@ Le code QR porte les données exactes, lues par la banque. L'imprimé dépend de
     \item La police n'a pas 125 lettres du jeu admis (Č, ł, Ș\ldots). Au reçu et à la section de paiement, elles prennent leur lettre de base~: \emph{Čolić} s'imprime «~Colic~». Le code QR garde \emph{Čolić}. % R180 % R181
     \item Au corps d'une facture, d'un rappel ou d'un avoir, le nom et l'adresse des deux parties prennent aussi la lettre de base. % R182
     \item Ailleurs au corps (téléphone, e-mail, site), ces lettres disparaissent, sans remplacement. % R183
-    \item Un commentaire ou une désignation les imprime par leur lettre de base, et garde l'apostrophe typographique et le tiret cadratin. % R184
-    \item Les autres caractères absents de la police disparaissent d'un commentaire ou d'une désignation, sans avertissement~: signe moins «~−~», lettres grecques sauf µ, flèches, émojis, caractères invisibles. Tabulation et espace spéciale s'impriment en espace~; plusieurs espaces s'impriment comme une, celles du début et de la fin disparaissent. % R185
+    \item Un commentaire ou une désignation les imprime par leur lettre de base, et garde l'apostrophe typographique et les tirets longs. Le signe moins, le trait d'union typographique et le trait d'union insécable s'y impriment par un trait d'union ordinaire. % R184
+    \item Les autres caractères absents de la police disparaissent d'un commentaire ou d'une désignation, sans avertissement~: lettres grecques sauf µ, flèches, émojis, caractères invisibles. Tabulation et espace spéciale s'impriment en espace~; plusieurs espaces s'impriment comme une, celles du début et de la fin disparaissent. % R185
     \item Dans les adresses du reçu et de la section de paiement, plusieurs espaces s'impriment comme une. Le code QR les garde. % R186
     \item Au nom et à l'adresse du corps, l'apostrophe typographique et le tiret cadratin s'impriment droits. % R187
     \item Le numéro de client et les coordonnées de l'entreprise trop larges pour leur colonne s'impriment coupés, suivis de «~\ldots~»~; les fiches gardent la valeur entière.
