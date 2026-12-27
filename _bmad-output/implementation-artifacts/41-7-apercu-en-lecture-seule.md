@@ -1,6 +1,6 @@
 # Story 41-7 : l'aperçu d'une pièce devient une lecture seule
 
-Status: review
+Status: done
 
 *Fiche rédigée le 2026-12-25. Epic 41 (`planning-artifacts/epic-41-pieces-justificatives.md`), issue #235. Écran et manuel
 seulement : aucune migration, aucune route, aucun code Rust. **Variante et moment décidés par le mainteneur** : elle part avec
