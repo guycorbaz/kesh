@@ -512,6 +512,9 @@ test.describe('Page contacts — réactiver un archivé (#2304)', () => {
 			await page.getByTestId('contact-filter-archived').check();
 			const ligne = page.getByRole('row').filter({ hasText: nom });
 			await expect(ligne.getByTestId('contact-edit')).toHaveCount(0);
+			// La ligne est estompée, pas son bouton : il paraîtrait inactif.
+			await expect(ligne.getByRole('cell', { name: nom, exact: true })).toHaveCSS('opacity', '0.6');
+			await expect(ligne.getByRole('cell').last()).toHaveCSS('opacity', '1');
 
 			await ligne.getByRole('button', { name: `Réactiver ${nom}` }).click();
 			await expect(page.getByText(`Contact « ${nom} » réactivé`)).toBeVisible();

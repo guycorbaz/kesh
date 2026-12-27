@@ -1257,7 +1257,8 @@
 					</tr>
 				{:else}
 					{#each contacts as c (c.id)}
-						<tr class="border-t" class:opacity-60={!c.active}>
+						<!-- #2304 : la cellule des actions n'est pas estompée, *Réactiver* paraîtrait inactif. -->
+						<tr class={c.active ? 'border-t' : 'border-t [&>td:not([data-actions])]:opacity-60'}>
 							<td class="px-3 py-2">{c.name}</td>
 							<td class="px-3 py-2">
 								{i18nMsg(
@@ -1288,7 +1289,7 @@
 							<td class="px-3 py-2 font-mono text-xs">{formatIdeNumber(c.ideNumber)}</td>
 							<td class="px-3 py-2">{c.email ?? ''}</td>
 							{#if canWrite}
-								<td class="px-3 py-2 text-right">
+								<td class="px-3 py-2 text-right" data-actions>
 									{#if c.active}
 										<Button
 											variant="ghost"
