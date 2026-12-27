@@ -218,7 +218,7 @@ describe('« impôt préalable » : ensemble clos des clés du catalogue fr-CH (
 
 	it('décompte par classe', () => {
 		const n = (c: string) => Object.values(CLASSEMENT).filter((x) => x.classe === c).length;
-		expect({ a: n('a'), b: n('b'), c: n('c'), d: n('d') }).toEqual({ a: 7, b: 8, c: 11, d: 61 });
+		expect({ a: n('a'), b: n('b'), c: n('c'), d: n('d') }).toEqual({ a: 7, b: 8, c: 11, d: 64 });
 	});
 
 	it('sonde : une clé retirée de la table, une clé inventée, une variante inconnue, une condition introuvable', () => {
