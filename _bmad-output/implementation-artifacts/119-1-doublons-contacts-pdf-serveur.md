@@ -192,6 +192,8 @@ Et au § *Le compte débité*, second alinéa, qui dit déjà qu'un fichier gard
 
 ## § 10 — #1400 : « Remise −50 » s'imprime « Remise 50 »
 
+*Étendu en revue de code P1 à deux autres signes absents de la police, U+2012 et U+2015 : cinq signes en tout, dans le code comme au manuel (R184).*
+
 **Défaut.** `texte_de_commentaire` (`crates/kesh-qrbill/src/pdf.rs:2499-2525`), qui sert aux commentaires **et** aux désignations chiffrées, retire tout signe absent de la police : U+2212, U+2010 et U+2011 disparaissent. Le sens change.
 
 **Voulu (Guy).** Ces trois signes s'impriment « - ».
@@ -278,10 +280,11 @@ Les tests qui ne font que mettre en forme un message déjà reçu (`invoice_pdf_
 - § 9 : un nom fait des seuls caractères retirés donnerait un `Nm` vide, refusé par le schéma ; § 5 empêche d'en saisir de nouveaux.
 - § 9 : un nom de fournisseur de plus de 70 caractères bloque le téléchargement, comme aujourd'hui : défaut à part, #2297, v0.31.0.
 - § 9 : au rapprochement bancaire, la communication d'un relevé (« FA-2026 ») ne ressemble plus à une référence enregistrée avec un tiret typographique (« FA–2026 ») : la désignation ne compte plus dans la proposition ; au besoin, la facture se rattache à la main. Rien ne régresse : un tel fichier n'était pas conforme.
+- § 6 : l'écran des réglages compte les signes du nom de la société avant composition : un nom décomposé de 70 lettres au plus, mais de plus de 70 signes, y est refusé, alors que le serveur l'accepterait. Refus visible, rien de faux n'est enregistré.
 - § 6 : une raison sociale de la société déjà enregistrée avec un accent décomposé le perd en tête des rapports jusqu'à ce qu'on l'enregistre de nouveau.
 - § 8 : une coordonnée de 98 à 100 mm perd sa fin, alors qu'elle s'imprimait entière sans toucher le bloc de droite. Rare (capitales larges), assumé pour garder un écart.
 - § 7 et § 8 : une valeur coupée perd sa fin à l'imprimé ; la fiche la garde.
-- § 10 : hors des commentaires et des désignations (téléphone, conditions de paiement, unité), ces signes disparaissent toujours.
+- § 10 : hors des commentaires et des désignations (téléphone, conditions de paiement, unité), ces signes disparaissent toujours. De même U+2012 et U+2015 au nom et à l'adresse d'un avoir ; sur une facture, ils sont refusés avec un message.
 - § 11 : un avoir n'est pas figé : réimprimé, un avoir déjà émis montre au nom et à l'adresse les signes ordinaires. Sans effet sur les comptes.
 - § 11 : les guillemets allemands bas (U+201E, U+201A) et les guillemets simples U+2039, U+203A restent refusés, avec un message qui nomme le signe.
 
@@ -310,6 +313,7 @@ Les tests qui ne font que mettre en forme un message déjà reçu (`invoice_pdf_
   - L3, L4, L5 : phrase fausse d'un commentaire de test, « Depuis la version 0.19.1 » et renvoi au minimum de MariaDB corrigés.
   - L2 et L6 : angles morts écrits. #2297 et #2298 reportées.
   - Deux tests vus rouges, puis verts. Rejoués sur le code remédié : fmt, clippy, `textes_coherents` (81), nextest ciblé (1342, 29 et 357 tests, les binaires du nom de la société et de l'assistant en plus), construction des manuels.
+- 2026-12-27 : passe 2 ciblée (Opus 5.6) sur `8cbc50fa4`, 0/0/0/4, textes seulement : L1 et L3 en angles morts, L4 au § 10 ; L2 (grec et cyrillique du pain.001) est portée par #2297, que l'orchestrateur complète. **Revue de code terminée** : 0/0/0/7 (Sonnet), puis 0/0/0/4 (Opus).
 
 ## Dev Agent Record
 
