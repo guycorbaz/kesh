@@ -295,3 +295,25 @@ async fn creation_refuse_un_compte_devenu_groupe(pool: MySqlPool) {
             .unwrap();
     }
 }
+
+// --- § 2, #1039 : l'assistant ne relisait pas le type du compte lié ------------
+
+/// Le compte lié passe en charge entre le pré-vol et la transaction de l'étape
+/// bancaire : refusé, l'étape reste à 6, aucun compte bancaire.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn etape_bancaire_refuse_un_compte_passe_en_charge(pool: MySqlPool) {
+    let banc = a_l_etape_bancaire(&pool).await;
+    let lien = banc.numero("1020").await;
+    let (statut, reponse) = banc
+        .course(
+            "onboarding/bank-account",
+            compte(lien),
+            lien,
+            "account_type = 'Expense'",
+        )
+        .await;
+    assert_eq!(statut, 400, "{reponse}");
+    assert_eq!(code(&reponse), "INVALID_ACCOUNT_TYPE", "{reponse}");
+    assert_eq!(banc.etape().await, 6);
+    assert_eq!(banc.comptes_bancaires().await, 0);
+}

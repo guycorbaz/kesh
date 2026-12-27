@@ -470,7 +470,10 @@ fn ledger_type_refusal(
 /// (état résultant) ; un compte du plan en devise est alors admis (levée de
 /// C-37-9 pour ce seul cas). Rend la devise du compte lié (`None` = CHF ou sans
 /// lien), lue sous le même verrou, pour les gardes PayPal.
-async fn recheck_ledger_type_in_tx(
+///
+/// `pub(crate)` depuis la Story 119-2 (#1039) : l'étape bancaire de l'assistant
+/// l'appelle, à la même place (après la société, avant `bank_accounts`).
+pub(crate) async fn recheck_ledger_type_in_tx(
     tx: &mut Transaction<'_, MySql>,
     company_id: i64,
     kind: BankAccountKind,
@@ -1061,7 +1064,8 @@ async fn refuse_provider_change_in_use(
 /// `pub(crate)` depuis la Story 34-1 (#966, C-e341-2) : l'étape bancaire de
 /// l'assistant l'appelle comme la création (`require_postable = true`, `kind`
 /// [`BankAccountKind::Bank`] — l'assistant ne crée pas de carte), sur le pool
-/// et avant sa transaction.
+/// et avant sa transaction, où elle rejuge le type et la devise
+/// ([`recheck_ledger_type_in_tx`], Story 119-2, #1039).
 ///
 /// `provider` (Story 38-11b, AC-3) : vrai quand le compte est PayPal à l'issue
 /// du `POST` ou du `PUT` (état résultant) — un compte du plan en devise est
@@ -1098,10 +1102,8 @@ pub(crate) async fn validate_journal_account_id(
     }
 
     // Story 37-1 (AC-4) — un compte en devise ne se lie pas à un compte
-    // bancaire. Pré-vol sur le pool : les routes bancaires le rejugent sous
-    // verrou (`locked_ledger_type`) ; l'étape bancaire de l'assistant, non
-    // (limite assumée : la société d'un assistant en cours n'a aucun compte en
-    // devise).
+    // bancaire. Pré-vol sur le pool : les routes bancaires et l'étape bancaire
+    // de l'assistant le rejugent sous verrou (`locked_ledger_type`).
     if let Some(currency) = account.currency
         && !provider
     {

@@ -630,8 +630,9 @@ pub struct BankAccountRequest {
 /// numéro de carte complet dans la description (intégration de la 0.17.6,
 /// raccord 3), IBAN, QR-IBAN, compte lié (règle d'un compte bancaire) ; un 400
 /// de forme précède donc le refus d'étape. Dans la
-/// transaction, après `lock_state_at_step` et `lock_company`, le refus d'un
-/// compte de rôle `Receivable` / `Payable` (AC-4).
+/// transaction, après `lock_state_at_step` et `lock_company`, le type du compte
+/// lié est relu sous verrou (Story 119-2, #1039), puis vient le refus d'un compte
+/// de rôle `Receivable` / `Payable` (AC-4).
 pub async fn set_bank_account(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
@@ -706,6 +707,17 @@ pub async fn set_bank_account(
         // que la transaction tient sa connexion attendrait sous un pool saturé.
         let company = lock_company(&mut tx).await?;
         if let Some(ledger) = requested_ledger {
+            // Story 119-2 (#1039) — le type et la devise du compte lié, relus sous
+            // verrou partagé : un compte passé en charge depuis le pré-vol se liait.
+            // Avant tout verrou sur `bank_accounts`, comme les autres routes.
+            super::bank_accounts::recheck_ledger_type_in_tx(
+                &mut tx,
+                company.id,
+                kesh_db::entities::BankAccountKind::Bank,
+                Some(ledger),
+                false,
+            )
+            .await?;
             refuse_future_claim_account(&mut tx, company.id, ledger).await?;
         }
         let outcome = bank_accounts::upsert_primary_in_tx(
