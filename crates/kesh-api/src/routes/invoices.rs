@@ -1296,6 +1296,25 @@ pub async fn delete_invoice(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Refuse, avant toute écriture, un **brouillon** dont une ligne ne tient pas sur une page
+/// de son PDF, si `concerne` le retient : la validation, seule ou en lot (Story
+/// 80-5a-bis). Une facture absente ou d'un autre statut passe : la validation la juge.
+pub(crate) async fn controler_la_capacite(
+    state: &AppState,
+    company_id: i64,
+    id: i64,
+    concerne: impl Fn(&Invoice) -> bool,
+) -> Result<(), AppError> {
+    if let Some((facture, lignes)) =
+        invoices::find_by_id_with_lines(&state.pool, company_id, id).await?
+        && facture.status == "draft"
+        && concerne(&facture)
+    {
+        crate::routes::invoice_pdf_service::controler_la_capacite_du_pdf(&lignes)?;
+    }
+    Ok(())
+}
+
 /// `POST /api/v1/invoices/:id/validate` (Story 5.2 — comptable_routes).
 ///
 /// Transition atomique `draft → validated` : attribue un numéro,
@@ -1321,12 +1340,7 @@ pub async fn validate_invoice_handler(
     Path(id): Path<i64>,
 ) -> Result<Json<InvoiceResponse>, AppError> {
     let company = get_company_for(&current_user, &state.pool).await?;
-    if let Some((brouillon, lignes)) =
-        invoices::find_by_id_with_lines(&state.pool, company.id, id).await?
-        && brouillon.status == "draft"
-    {
-        crate::routes::invoice_pdf_service::controler_la_capacite_du_pdf(&lignes)?;
-    }
+    controler_la_capacite(&state, company.id, id, |_| true).await?;
     // Review P3 : utiliser directement le résultat transactionnel au lieu
     // d'un re-fetch post-commit (évite une fenêtre de race + DB roundtrip).
     let validated = kesh_db::retry::retry_on_deadlock("invoices::validate", || {

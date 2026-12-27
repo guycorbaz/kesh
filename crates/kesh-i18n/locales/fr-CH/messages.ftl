@@ -369,6 +369,7 @@ error-lease-unit-overlap-open = Cet objet est déjà loué à { $tenant } dès l
 error-lease-unit-overlap-archived = Le bail archivé de { $tenant }, entré le { $start }, occupe encore cet objet : il a une facture de loyer qui n’est pas annulée. Si ce bail est juste, réactivez-le, posez sa date de fin, puis archivez-le de nouveau. Si la facture est une erreur, faites effacer le brouillon par un administrateur, ou annulez la facture par un avoir.
 error-lease-month-not-allowed = Les factures de loyer de { $month } ne se préparent pas : le dernier mois admis est { $last }.
 error-lease-invoice-field-locked = Cette facture vient d’un bail : sur son brouillon, seuls le montant et la désignation des lignes se modifient. Une ligne sans code TVA peut aussi en recevoir un.
+error-lease-periodicity-not-at-boundary = Ce bail est facturé jusqu’au { $date } : la nouvelle périodicité doit commencer une période le lendemain. Choisissez un autre mois de départ, ou préparez d’abord les factures des mois suivants.
 error-lease-tenant-immutable = Le locataire d’un bail ne se change pas. Pour un nouveau locataire, posez la fin de ce bail et créez-en un autre ; pour une erreur de saisie, archivez la fiche et créez-en une autre.
 error-lease-unit-immutable = L’objet d’un bail ne se change pas. Pour un déménagement, posez la fin de ce bail et créez-en un autre ; pour une erreur de saisie, archivez la fiche et créez-en une autre.
 error-lease-account-invalid-unknown-or-cross-company = Le compte du loyer est introuvable.
@@ -1261,6 +1262,9 @@ invoice-qr-message-reminder-of = de la facture
 # Story 80-5a (#223) — désignation d'une ligne de loyer, dans la langue du document : le mois de la
 # ligne et « immeuble, objet ». Le code retire les marques d'isolation Fluent.
 lease-invoice-line-rent = Loyer du { $start } au { $end } — { $unit }
+# Story 80-5a-bis (#223) — la période d'un loyer dans le message libre de la QR, après le numéro.
+# ASCII seulement ; le code retire les marques d'isolation Fluent.
+lease-qr-period-rent = loyer du { $start } au { $end }
 invoice-pdf-error-contact-missing = Le contact lié à la facture est introuvable.
 invoice-pdf-error-no-primary-bank = Aucun compte bancaire principal n'est configuré pour cette entreprise.
 invoice-pdf-error-client-address-required = L'adresse du client est obligatoire pour la génération du PDF.

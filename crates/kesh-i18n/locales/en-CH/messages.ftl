@@ -369,6 +369,7 @@ error-lease-unit-overlap-open = This unit is let to { $tenant } from { $start },
 error-lease-unit-overlap-archived = The archived lease of { $tenant }, started on { $start }, still occupies this unit: it has a rent invoice that is not cancelled. If this lease is correct, reactivate it, set its end date, then archive it again. If the invoice is a mistake, have an administrator delete the draft, or cancel the invoice with a credit note.
 error-lease-month-not-allowed = The rent invoices for { $month } cannot be prepared: the last month allowed is { $last }.
 error-lease-invoice-field-locked = This invoice comes from a lease: on its draft, only the amount and the description of the lines can be changed. A line without a VAT code can also be given one.
+error-lease-periodicity-not-at-boundary = This lease is invoiced up to { $date }: with the new frequency, a period must start the next day. Choose another starting month, or prepare the invoices of the following months first.
 error-lease-tenant-immutable = The tenant of a lease cannot be changed. For a new tenant, set the end of this lease and create another one; for an entry error, archive the record and create another one.
 error-lease-unit-immutable = The unit of a lease cannot be changed. For a move, set the end of this lease and create another one; for an entry error, archive the record and create another one.
 error-lease-account-invalid-unknown-or-cross-company = The rent account cannot be found.
@@ -1187,6 +1188,9 @@ invoice-qr-message-reminder-of = for invoice
 # Story 80-5a (#223) — désignation d'une ligne de loyer, dans la langue du document : le mois de la
 # ligne et « immeuble, objet ». Le code retire les marques d'isolation Fluent.
 lease-invoice-line-rent = Rent from { $start } to { $end } — { $unit }
+# Story 80-5a-bis (#223) — la période d'un loyer dans le message libre de la QR, après le numéro.
+# ASCII seulement ; le code retire les marques d'isolation Fluent.
+lease-qr-period-rent = rent from { $start } to { $end }
 invoice-pdf-error-contact-missing = The contact linked to this invoice was not found.
 invoice-pdf-error-no-primary-bank = No primary bank account is configured for this company.
 invoice-pdf-error-client-address-required = The client address is required to generate the PDF.

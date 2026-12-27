@@ -34,6 +34,7 @@
 use std::collections::HashMap;
 
 use chrono::NaiveDate;
+use kesh_core::leases::periode_de_la_grille;
 use sqlx::mysql::MySqlPool;
 use sqlx::{MySql, MySqlConnection, QueryBuilder, Transaction};
 
@@ -411,6 +412,39 @@ async fn refuse_overlap_in_tx(
     Ok(())
 }
 
+/// Refuse une nouvelle périodicité (`billing_months`, ancrée au mois `anchor`) qui ne
+/// reprend pas au lendemain de la dernière période facturée du bail : des mois se
+/// factureraient deux fois, ou jamais (Story 80-5a-bis).
+///
+/// Une facture de loyer **annulée** compte aussi, sa période restant facturée
+/// (`create_for_lease`). Lecture verrouillante, sous le verrou de la fiche : une lecture
+/// simple manquerait une facture validée en base pendant l'attente de ce verrou.
+async fn refuse_periodicity_in_tx(
+    tx: &mut Transaction<'_, MySql>,
+    lease_id: i64,
+    billing_months: i8,
+    anchor: i8,
+) -> Result<(), DbError> {
+    let derniere: Option<NaiveDate> = sqlx::query_scalar(
+        "SELECT MAX(lease_period_end) FROM invoices FORCE INDEX (uq_invoices_lease_rent) \
+         WHERE lease_id = ? AND lease_kind = 'rent' LOCK IN SHARE MODE",
+    )
+    .bind(lease_id)
+    .fetch_one(&mut **tx)
+    .await
+    .map_err(map_db_error)?;
+    let Some(invoiced_through) = derniere else {
+        return Ok(());
+    };
+    let lendemain = invoiced_through + chrono::Duration::days(1);
+    if periode_de_la_grille(lendemain, billing_months, anchor).0 == lendemain {
+        return Ok(());
+    }
+    Err(DbError::Lease(LeaseRefusal::PeriodicityNotAtBoundary {
+        invoiced_through,
+    }))
+}
+
 /// Écrit une entrée d'audit dans la transaction ; l'annule sur erreur.
 async fn audit_in_tx(
     tx: &mut Transaction<'_, MySql>,
@@ -650,6 +684,11 @@ async fn with_all_amounts(
         .collect())
 }
 
+/// Non archivée, et en vigueur au moins un jour du mois : lie son dernier jour, puis
+/// son premier.
+const EN_VIGUEUR: &str =
+    "l.active = TRUE AND l.start_date <= ? AND (l.end_date IS NULL OR l.end_date >= ?)";
+
 /// Les fiches **non archivées** de la société, en vigueur au moins un jour du
 /// `premier` au `dernier` jour, avec leurs lignes, par identifiant (Story 80-5a).
 ///
@@ -663,10 +702,36 @@ pub async fn list_in_force(
 ) -> Result<Vec<LeaseWithAmounts>, DbError> {
     let rows = sqlx::query_as::<_, LeaseRow>(&format!(
         "SELECT {COLUMNS}, {JOINED_COLUMNS} FROM leases l {JOINS} \
-         WHERE l.company_id = ? AND l.active = TRUE \
-         AND l.start_date <= ? AND (l.end_date IS NULL OR l.end_date >= ?) ORDER BY l.id"
+         WHERE l.company_id = ? AND {EN_VIGUEUR} ORDER BY l.id"
     ))
     .bind(company_id)
+    .bind(dernier)
+    .bind(premier)
+    .fetch_all(&mut **tx)
+    .await
+    .map_err(map_db_error)?;
+    with_all_amounts(tx, rows).await
+}
+
+/// Les fiches de [`list_in_force`], et toute fiche de la société, **archivée ou non**
+/// et quelles que soient ses dates, dont une facture de loyer non annulée couvre un
+/// jour du `premier` au `dernier` ; par identifiant (Story 80-5a-bis).
+pub async fn list_for_month(
+    tx: &mut Transaction<'_, MySql>,
+    company_id: i64,
+    premier: NaiveDate,
+    dernier: NaiveDate,
+) -> Result<Vec<LeaseWithAmounts>, DbError> {
+    let rows = sqlx::query_as::<_, LeaseRow>(&format!(
+        "SELECT {COLUMNS}, {JOINED_COLUMNS} FROM leases l {JOINS} \
+         WHERE l.company_id = ? AND (({EN_VIGUEUR}) OR EXISTS (\
+             SELECT 1 FROM invoices f WHERE f.lease_id = l.id AND f.lease_kind = 'rent' \
+             AND f.status <> 'cancelled' \
+             AND f.lease_period_start <= ? AND f.lease_period_end >= ?)) ORDER BY l.id"
+    ))
+    .bind(company_id)
+    .bind(dernier)
+    .bind(premier)
     .bind(dernier)
     .bind(premier)
     .fetch_all(&mut **tx)
@@ -734,7 +799,8 @@ fn is_no_op_change(before: &LeaseWithAmounts, fields: &LeaseFields) -> bool {
 /// puis les refus, dans cet ordre : introuvable, archivée
 /// ([`LeaseRefusal::Archived`]), `version` périmée (même pour un corps identique) ;
 /// le no-op ; le compte, seulement s'il **change** (F14) ; le chevauchement
-/// ([`LeaseRefusal::UnitOverlap`]).
+/// ([`LeaseRefusal::UnitOverlap`]) ; la périodicité, seulement si elle change
+/// ([`LeaseRefusal::PeriodicityNotAtBoundary`]).
 ///
 /// Ni le locataire ni l'objet ne se changent (Story 80-4b) : la route refuse le
 /// corps qui les change. Un objet archivé depuis n'empêche pas la modification.
@@ -781,6 +847,14 @@ async fn update_in_tx(
     }
     let unit_id = before.lease.unit_id;
     refuse_overlap_in_tx(tx, unit_id, f.start_date, f.end_date, Some(id)).await?;
+    if (f.billing_months, f.billing_anchor_month)
+        != (
+            before.lease.billing_months,
+            before.lease.billing_anchor_month,
+        )
+    {
+        refuse_periodicity_in_tx(tx, id, f.billing_months, f.billing_anchor_month).await?;
+    }
 
     let rows = sqlx::query(
         "UPDATE leases SET start_date = ?, fixed_term = ?, \

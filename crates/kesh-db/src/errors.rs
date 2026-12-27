@@ -668,6 +668,13 @@ pub enum LeaseRefusal {
         /// Rang de la ligne, à partir de 1 ; `None` pour un champ d'en-tête.
         line: Option<usize>,
     },
+    /// Une autre périodicité, ou un autre mois d'ancrage, alors que le lendemain de la
+    /// dernière période facturée ne commence aucune période de la nouvelle grille
+    /// (Story 80-5a-bis, 409).
+    PeriodicityNotAtBoundary {
+        /// Dernier jour facturé, quel que soit le statut de la facture.
+        invoiced_through: chrono::NaiveDate,
+    },
 }
 
 /// Le bail qui occupe déjà l'objet ([`LeaseRefusal::UnitOverlap`]) : le premier
@@ -727,6 +734,7 @@ impl LeaseRefusal {
             Self::UnitArchived | Self::ReactivationUnitArchived { .. } => "LEASE_UNIT_ARCHIVED",
             Self::UnitOverlap(_) => "LEASE_UNIT_OVERLAP",
             Self::InvoiceFieldLocked { .. } => "LEASE_INVOICE_FIELD_LOCKED",
+            Self::PeriodicityNotAtBoundary { .. } => "LEASE_PERIODICITY_NOT_AT_BOUNDARY",
         }
     }
 }

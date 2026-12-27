@@ -1316,6 +1316,12 @@ fn les_replis_rust_suivent_le_catalogue() {
                     &[("{ $month }", "{demande}"), ("{ $last }", "{last}")],
                 ),
                 ("error-lease-invoice-field-locked", 1, &[]),
+                // Story 80-5a-bis : une périodicité changée hors d'une limite de période.
+                (
+                    "error-lease-periodicity-not-at-boundary",
+                    1,
+                    &[("{ $date }", "{date}")],
+                ),
                 (
                     "error-lease-account-invalid-unknown-or-cross-company",
                     1,

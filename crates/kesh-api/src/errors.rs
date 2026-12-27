@@ -3702,6 +3702,23 @@ fn lease_error_response(error: &LeaseError) -> Response {
             ),
             serde_json::json!({ "field": field, "line": line }),
         ),
+        LeaseError::Refused(F::PeriodicityNotAtBoundary { invoiced_through }) => {
+            let date = invoiced_through.format("%d.%m.%Y").to_string();
+            let mut args = FluentArgs::new();
+            args.set("date", date.clone());
+            (
+                StatusCode::CONFLICT,
+                "LEASE_PERIODICITY_NOT_AT_BOUNDARY",
+                t_args(
+                    "error-lease-periodicity-not-at-boundary",
+                    &format!(
+                        "Ce bail est facturé jusqu’au {date} : la nouvelle périodicité doit commencer une période le lendemain. Choisissez un autre mois de départ, ou préparez d’abord les factures des mois suivants."
+                    ),
+                    &args,
+                ),
+                serde_json::json!({ "invoicedThrough": invoiced_through }),
+            )
+        }
         LeaseError::Refused(F::Archived) => (
             StatusCode::CONFLICT,
             "LEASE_ARCHIVED",

@@ -718,8 +718,9 @@ fn new_line_total(l: &NewInvoiceLine) -> Decimal {
 }
 
 /// Somme les `line_total` d'un ensemble de `NewInvoiceLine` — des seules
-/// lignes chiffrées (Story 49-1a : une ligne non chiffrée vaut zéro).
-fn compute_total(lines: &[NewInvoiceLine]) -> Decimal {
+/// lignes chiffrées (Story 49-1a : une ligne non chiffrée vaut zéro) : le net
+/// qu'écrit `invoices.total_amount`, annoncé aussi par l'état du mois des loyers.
+pub fn compute_total(lines: &[NewInvoiceLine]) -> Decimal {
     lines
         .iter()
         .filter(|l| l.line_type.is_priced())
@@ -2855,6 +2856,50 @@ pub async fn validate_invoice(
     invoice_id: i64,
     acteur: Acteur,
 ) -> Result<ValidatedInvoice, DbError> {
+    valider(pool, company_id, invoice_id, acteur, None)
+        .await?
+        .map_err(|refus| {
+            tracing::error!(invoice_id, ?refus, "refus du lot des loyers hors du lot");
+            DbError::Invariant(format!("facture {invoice_id} : refus du lot hors du lot"))
+        })
+}
+
+/// Pourquoi la validation des loyers d'un mois laisse une facture (Story 80-5a-bis) :
+/// un refus que [`validate_invoice`] ne connaît pas.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RefusDuLotDeLoyers {
+    /// Ce n'est pas une facture de loyer.
+    PasUnLoyer,
+    /// Des factures sans bail semblent payer la même période : leurs identifiants.
+    /// L'utilisateur juge, et valide celle-ci seule si elle est due.
+    AutresFactures(Vec<i64>),
+}
+
+/// Valide une facture **de loyer** dans le lot d'un mois (Story 80-5a-bis) : le chemin
+/// de [`validate_invoice`], pour la seule `version` que l'utilisateur a vue.
+///
+/// Sous le verrou de la facture, sans aucune lecture avant lui, et dans cet ordre :
+/// introuvable, pas un loyer, statut, `version` ([`DbError::OptimisticLockConflict`]),
+/// autre facture de la même période, puis les refus de la validation.
+pub async fn validate_rent_invoice(
+    pool: &MySqlPool,
+    company_id: i64,
+    invoice_id: i64,
+    version: i32,
+    acteur: Acteur,
+) -> Result<Result<ValidatedInvoice, RefusDuLotDeLoyers>, DbError> {
+    valider(pool, company_id, invoice_id, acteur, Some(version)).await
+}
+
+/// Le corps commun de [`validate_invoice`] (`version_vue` nulle, aucun refus du lot) et
+/// de [`validate_rent_invoice`].
+async fn valider(
+    pool: &MySqlPool,
+    company_id: i64,
+    invoice_id: i64,
+    acteur: Acteur,
+    version_vue: Option<i32>,
+) -> Result<Result<ValidatedInvoice, RefusDuLotDeLoyers>, DbError> {
     use crate::entities::{Journal, NewJournalEntry};
     use crate::repositories::{
         company_invoice_settings, fiscal_years, invoice_number_sequences, journal_entries,
@@ -2875,14 +2920,29 @@ pub async fn validate_invoice(
 
         let invoice_before = match invoice_before {
             None => return Err(DbError::NotFound),
+            Some(inv) if version_vue.is_some() && inv.lease_kind != Some(LeaseKind::Rent) => {
+                return Ok(Err(RefusDuLotDeLoyers::PasUnLoyer));
+            }
             Some(inv) if inv.status != "draft" => {
                 return Err(DbError::IllegalStateTransition(format!(
                     "impossible de valider une facture de statut '{}'",
                     inv.status
                 )));
             }
+            Some(inv) if version_vue.is_some_and(|vue| vue != inv.version) => {
+                return Err(DbError::OptimisticLockConflict);
+            }
             Some(inv) => inv,
         };
+        if version_vue.is_some() {
+            let periodes =
+                lease_invoices::periodes_des_brouillons(&mut tx, &[&invoice_before]).await?;
+            let autres = lease_invoices::autres_factures(&mut tx, company_id, &periodes).await?;
+            let ids: Vec<i64> = autres.into_iter().flatten().map(|f| f.id).collect();
+            if !ids.is_empty() {
+                return Ok(Err(RefusDuLotDeLoyers::AutresFactures(ids)));
+            }
+        }
 
         let mut lines_before = fetch_lines(&mut tx, invoice_id).await?;
 
@@ -3487,24 +3547,24 @@ pub async fn validate_invoice(
         )
         .await?;
 
-        Ok(ValidatedInvoice {
+        Ok(Ok(ValidatedInvoice {
             invoice: invoice_after,
             lines: lines_before,
             journal_entry: je,
             client_role_added,
             warnings,
-        })
+        }))
     }
     .await;
 
     match result {
-        Ok(v) => {
+        Ok(Ok(v)) => {
             tx.commit().await.map_err(map_db_error)?;
-            Ok(v)
+            Ok(Ok(v))
         }
-        Err(e) => {
+        refus => {
             let _ = tx.rollback().await;
-            Err(e)
+            refus
         }
     }
 }

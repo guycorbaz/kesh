@@ -187,6 +187,7 @@ La périodicité dit combien de mois couvre une facture de loyer~: un, trois, si
     \item Une période dure 1, 3, 6 ou 12 mois. Sans choix, le bail est mensuel. % R2008
     \item Le mois de départ, dit aussi mois d'ancrage, fixe toutes les périodes de l'année~: un trimestre qui commence en février se facture en février, mai, août et novembre. Il est sans effet pour un bail mensuel. % R2009
     \item La première période commence le 1er du mois de l'entrée. Elle est plus courte si l'entrée tombe entre deux départs. % R2010
+    \item Avant de changer la périodicité, préparez les mois qui manquent. Après le changement, un mois sauté n'est plus proposé~: facturez-le à la main. % R2133
     \item L'ordre permanent est une simple note~: il ne change ni les factures ni les rappels. % R2011
     \item La date et l'échéance des factures du lot (\S\ref{sec:bail-lot}) ne suivent pas l'\emph{Échéance du loyer}, qui n'est qu'une note. % R554
     \item Kesh ne calcule ni l'adaptation du loyer ni les délais de résiliation. % R555
@@ -257,6 +258,7 @@ Tout se modifie dans une fiche active, sauf le locataire et l'objet. Un changeme
 
 \begin{keshrefus}
     de modifier ou d'archiver une fiche déjà archivée, par «~Cette fiche de bail est archivée~» & une fiche archivée est figée & réactivez-la d'abord \\ % R579
+    de changer la périodicité ou le mois de départ, par «~la nouvelle périodicité doit commencer une période le lendemain~» & des mois seraient facturés deux fois, ou jamais. Une facture annulée compte aussi & choisissez un mois de départ qui convient au lendemain du dernier jour facturé, ou préparez d'abord les factures jusqu'à la bonne limite \\ % R2132
     de changer le locataire ou l'objet, par «~Le locataire d'un bail ne se change pas~» ou «~L'objet d'un bail ne se change pas~» & les factures déjà émises ne correspondraient plus à la fiche & pour un nouveau locataire ou un déménagement, posez la fin du bail et créez-en un autre~; pour une erreur de saisie, archivez la fiche et créez-en une autre \\ % R2013
     de réactiver une fiche dont l'objet a été reloué ou archivé, par les messages de la création (\S\ref{sec:bail-creer}) & la fiche reprendrait un objet qui n'est plus libre & libérez d'abord l'objet, ou réactivez l'objet ou l'immeuble archivé~; sinon, gardez la fiche archivée \\ % R2014
     de réactiver une fiche active, par «~Cette fiche de bail est active~» & rien à réactiver & rechargez la page \\ % R580
@@ -271,7 +273,7 @@ Le lot du mois prépare d'un geste la facture de loyer de chaque bail dont une p
 
 \keshmiseenoeuvre
 
-Cette version n'a pas encore d'écran pour le lot~: une intégration le lance par l'API (\texttt{docs/api-external.md}, § \emph{Préparer les factures de loyer}). Les brouillons créés se relisent et se valident comme les autres factures (\S\ref{sec:facturation}).
+Cette version n'a pas encore d'écran pour le lot~: une intégration le lance par l'API (\texttt{docs/api-external.md}, § \emph{Préparer les factures de loyer}). Les brouillons créés se relisent comme les autres factures (\S\ref{sec:facturation}) et se valident un par un ou ensemble (\S\ref{sec:bail-valider}).
 
 \keshregles
 
@@ -302,7 +304,7 @@ Cette version n'a pas encore d'écran pour le lot~: une intégration le lance pa
 
 \begin{itemize}
     \item Relancer un mois ne refait aucune facture. Le compte rendu nomme celle qui existe~: ce n'est pas une erreur. Les baux qui manquaient sont complétés. % R2043
-    \item Un loyer facturé à la main n'empêche pas le brouillon. Le compte rendu avertit quand il reconnaît une telle facture. % R2044
+    \item Un loyer facturé à la main n'empêche pas le brouillon. Le compte rendu avertit quand il reconnaît une telle facture (\S\ref{sec:bail-valider}). % R2044
     \item Une période annulée par un avoir reste facturée. Refaites la facture à la main~; pour Kesh, elle n'est pas une facture de loyer. % R2045
     \item Une facture dévalidée garde sa période. Un brouillon effacé par un administrateur (\S\ref{sec:facturation}) la libère. % R2046
 \end{itemize}
@@ -333,6 +335,64 @@ Le compte rendu nomme chaque bail sans brouillon et dit pourquoi. Les autres bau
 Une adresse de locataire incomplète n'empêche pas le brouillon~: le compte rendu avertit. Complétez-la dans le carnet d'adresses, sans relancer le lot~: elle s'imprime tant que le PDF n'est pas émis. % R2059
 
 %%── 7 ──
+\subsection{Voir et valider les loyers du mois}\label{sec:bail-valider}
+
+\keshconcept
+
+L'état du mois montre où en est chaque loyer~: à préparer, en brouillon, validé ou annulé, avec son montant. Vous contrôlez, puis vous validez les brouillons ensemble. Kesh ne valide que ce que vous avez vu, et laisse de côté un loyer qui semble déjà facturé à la main.
+
+\keshmiseenoeuvre
+
+Cette version n'a pas encore d'écran pour les loyers du mois~: une intégration lit l'état et valide par l'API (\texttt{docs/api-external.md}, § \emph{L'état des loyers d'un mois} et § \emph{Valider les factures de loyer}).
+
+\keshregles
+
+\textbf{L'état du mois}
+
+\begin{itemize}
+    \item Tous les rôles le lisent, comme toute clé d'API. Les mois admis sont ceux de la préparation (\S\ref{sec:bail-lot}). % R2134
+    \item Il montre les baux en vigueur non archivés. Il montre aussi un bail archivé ou terminé, tant qu'une facture de loyer non annulée couvre ce mois. % R2135
+    \item Les montants sont hors taxe. Un loyer à préparer porte le montant de la fiche d'aujourd'hui~; une facture faite porte le montant qui y est inscrit. % R2136
+    \item Une facture de plusieurs mois figure dans chaque mois qu'elle couvre. Comptez-la une seule fois, dans le mois où sa période commence. % R2137
+    \item L'adresse incomplète du locataire est signalée tant que le PDF n'est pas émis. % R2138
+    \item L'état ne connaît pas une facture refaite à la main après un avoir~: le mois reste annulé. % R2139
+    \item L'état n'annonce pas tous les refus de la préparation. Si les dates du bail ont changé après une facture, le montant s'affiche encore~; le compte rendu dit pourquoi la période ne se prépare pas. Facturez alors le reste à la main. % R2140
+\end{itemize}
+
+\textbf{Valider}
+
+\begin{itemize}
+    \item Validez les loyers du mois suivant avant le 25. Un locataire peut payer dès le 25, et le rapprochement ne propose qu'une facture validée. % R2141
+    \item Les rôles \emph{Comptable} et \emph{Administrateur} valident, comme une clé d'API en écriture. % R2142
+    \item Vous validez 500 factures au plus à la fois, des factures de loyer seulement. Une facture refaite à la main se valide depuis sa fiche. % R2143
+    \item Chaque facture est acceptée ou refusée seule. Les numéros suivent l'ordre de préparation. % R2144
+    \item La validation coche la case \emph{Client} du contact comme pour une facture seule (\S\ref{sec:facturation}). % R2145
+    \item Créez l'exercice avant de valider son premier mois. % R2146
+    \item La période figure dans la communication du code QR, après le numéro de la facture. Elle ne figure ni sur un rappel, ni sur une facture refaite à la main. % R2147
+\end{itemize}
+
+\textbf{Un loyer peut-être déjà facturé à la main}
+
+\begin{itemize}
+    \item Kesh reconnaît une facture sans bail, en brouillon ou validée, au même locataire, dont la date \emph{ou} l'échéance tombe dans la période, et dont une ligne porte le compte de produit du loyer. Une ligne sans compte vaut le compte de produit par défaut. % R2148
+    \item Il la signale tant que le loyer n'est pas validé, et la validation du mois laisse ce brouillon de côté. Rien n'est bloqué~: le brouillon se valide toujours depuis sa facture. % R2149
+    \item Si les deux factures sont dues, validez le brouillon depuis sa facture. % R2150
+    \item Si le brouillon est en trop, ne le validez pas~: un brouillon n'entre pas dans les comptes. Un administrateur peut l'effacer, mais la prochaine préparation du mois le recrée, toujours signalé. % R2151
+    \item Si l'autre facture est annulée, effacée ou sort de la période, le signal disparaît. % R2152
+    \item Kesh ne reconnaît pas~: une facture à un autre contact, le conjoint par exemple, ou sur un autre compte~; une facture datée et payable avant la période, comme celle du 20~décembre, payable le 31, pour janvier~; les mois suivants d'une facture faite à la main pour plusieurs mois~; une facture faite après la validation du loyer~; un loyer noté par une simple écriture. % R2153
+    \item Kesh signale parfois à tort. Une facture datée d'un mois et payable le suivant compte pour les deux. Une seule facture à la main met de côté les deux loyers d'un locataire de deux baux au même compte, ou tout un trimestre. Le reste d'un loyer, facturé plus tard, signale le loyer du mois où il est daté ou payable. % R2154
+    \item Une place de parc facturée à la main chaque mois met le loyer de côté chaque mois. Faites-lui un bail, ou donnez-lui un autre compte de produit. % R2155
+\end{itemize}
+
+\begin{keshrefus}
+    un brouillon modifié depuis l'affichage & vous n'avez pas vu ce que vous valideriez & relisez l'état du mois, puis relancez \\ % R2156
+    un loyer d'un mois dont les écritures sont verrouillées, ou sans exercice ouvert & la préparation l'admet, la comptabilisation non & levez le verrou (\S\ref{sec:verrou-periode}) ou créez l'exercice (\S\ref{sec:exercices}), puis relancez \\ % R2157
+    une facture déjà validée & rien à valider, par exemple après une panne au milieu du mois & rien à faire \\ % R2158
+\end{keshrefus}
+
+Un brouillon au total nul, celui d'un mois offert, revient en refus à chaque validation~: laissez-le (\S\ref{sec:bail-loyer}). % R2159
+
+%%── 8 ──
 \subsection{Ce que la fiche ne fait pas}\label{sec:bail-limites}
 
 \keshconcept
@@ -354,7 +414,7 @@ Rien à faire dans la fiche : chaque point ci-dessous se règle ailleurs.
     \item Une mise en demeure (art.~257d CO) s'envoie hors de Kesh, par écrit~; un envoi recommandé en garde la preuve (\S\ref{sec:relances-user}). % R585
 \end{itemize}
 
-%%── 8 ──
+%%── 9 ──
 \subsection{Immeubles et objets}\label{sec:immeubles-objets}
 
 \keshconcept

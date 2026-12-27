@@ -569,8 +569,7 @@ async fn check_vat_code(
 ///   s'y ajoutent celles des baux à venir et des périodicités de plusieurs mois
 ///   de la page.
 ///
-/// Un code porté mais introuvable (la clé étrangère l'exclut) rend `null`, sans
-/// passer pour un « bail sans code ».
+/// Les lectures sont à [`vat_code_issues_at`].
 async fn vat_code_issues(
     state: &AppState,
     company_id: i64,
@@ -587,6 +586,21 @@ async fn vat_code_issues(
             }
         })
         .collect();
+    vat_code_issues_at(state, company_id, fiches, &jours).await
+}
+
+/// Le même avertissement, chaque fiche jugée à **sa** date de `jours` (même rang) ;
+/// aucun sans date. L'état du mois des loyers y donne le début de chaque période
+/// (Story 80-5a-bis).
+///
+/// Un code porté mais introuvable (la clé étrangère l'exclut) rend `null`, sans
+/// passer pour un « bail sans code ».
+pub(super) async fn vat_code_issues_at(
+    state: &AppState,
+    company_id: i64,
+    fiches: &[&LeaseWithAmounts],
+    jours: &[Option<NaiveDate>],
+) -> Result<Vec<Option<&'static str>>, AppError> {
     if jours.iter().all(Option::is_none) {
         return Ok(vec![None; fiches.len()]);
     }
@@ -603,7 +617,7 @@ async fn vat_code_issues(
         }
     }
     let mut issues = Vec::with_capacity(fiches.len());
-    for (l, jour) in fiches.iter().zip(&jours) {
+    for (l, jour) in fiches.iter().zip(jours) {
         let Some(jour) = jour else {
             issues.push(None);
             continue;

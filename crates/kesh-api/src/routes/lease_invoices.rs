@@ -1,4 +1,9 @@
-//! Le lot des factures de loyer (Story 80-5a, #223).
+//! Le lot des factures de loyer (Stories 80-5a et 80-5a-bis, #223).
+//!
+//! Trois routes : l'état du mois, la préparation des brouillons, leur validation.
+//!
+//! `GET /api/v1/leases/invoices?month=` : où en sont les loyers d'un mois, montants
+//! compris ([`list_month_invoices`]). Tout rôle ; n'écrit rien.
 //!
 //! `POST /api/v1/leases/invoices/prepare` : pour un mois donné, le brouillon de la
 //! facture de chaque bail dont une période commence ce mois-là. Comptable et
@@ -9,10 +14,14 @@
 //! illisible, mois non admis, droits, base injoignable). Chaque bail a sa transaction,
 //! rejouée sur interblocage : une panne au milieu du lot laisse les brouillons déjà
 //! faits, et relancer le mois le complète sans doublon.
+//!
+//! `POST /api/v1/leases/invoices/validate` : valide les brouillons que l'utilisateur a
+//! vus, à la version affichée ([`validate_rent_invoices`]). Mêmes droits, même lot.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 
-use axum::extract::State;
+use axum::extract::rejection::QueryRejection;
+use axum::extract::{Query, State};
 use axum::{Extension, Json};
 use chrono::{Datelike, Months, NaiveDate};
 use kesh_core::accounting::vat_lines::{self, CodeLu, RefusDeCodeDeVente, RefusTva};
@@ -29,13 +38,15 @@ use kesh_db::entities::audit_log::Acteur;
 use kesh_db::entities::company::Company;
 use kesh_db::entities::contact::Contact;
 use kesh_db::entities::lease::LeaseWithAmounts;
-use kesh_db::entities::{LeaseKind, LeaseLineNature, LineType, NewInvoice, NewInvoiceLine};
+use kesh_db::entities::{
+    Invoice, LeaseKind, LeaseLineNature, LineType, NewInvoice, NewInvoiceLine,
+};
 use kesh_db::errors::{DbError, FactureDeLoyer, RefusDePeriode, map_db_error};
-use kesh_db::repositories::invoices::{self, LienDeBail};
-use kesh_db::repositories::lease_invoices::{self, PeriodeDuLocataire, Verrou};
+use kesh_db::repositories::invoices::{self, LienDeBail, RefusDuLotDeLoyers};
+use kesh_db::repositories::lease_invoices::{self, AutreFacture, PeriodeDuLocataire, Verrou};
 use kesh_db::repositories::sale_documents_vat::LigneDeBrouillon;
 use kesh_db::repositories::vat_lines::LigneDePrePasse;
-use kesh_db::repositories::{leases, vat_lines as codes_tva, vat_settings};
+use kesh_db::repositories::{contacts, leases, vat_lines as codes_tva, vat_settings};
 use kesh_db::retry::retry_on_deadlock;
 use kesh_i18n::{FluentArgs, I18nBundle, Locale};
 
@@ -46,9 +57,11 @@ use crate::helpers::get_company_for;
 use crate::middleware::auth::CurrentUser;
 use crate::routes::invoice_email::resolve_language;
 use crate::routes::invoice_pdf_service::{Partie, adresse_complete};
-use crate::routes::invoices::{controler_les_taux, preparer_les_lignes};
-use crate::routes::leases::{amount_entry, check_tenant};
+use crate::routes::invoices::{controler_la_capacite, controler_les_taux, preparer_les_lignes};
+use crate::routes::issued_invoice_pdf::is_frozen;
+use crate::routes::leases::{LeaseContact, amount_entry, check_tenant, vat_code_issues_at};
 use crate::routes::reconciliation::database_error_de_lot;
+use crate::routes::vat::requete;
 
 // ---------------------------------------------------------------------------
 // DTOs
@@ -117,6 +130,163 @@ pub struct NotDueLease {
     pub next_period_start: Option<NaiveDate>,
 }
 
+/// Paramètres de `GET /leases/invoices`.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MonthQuery {
+    /// Le mois à lire, `AAAA-MM`.
+    pub month: String,
+}
+
+/// Où en sont les loyers d'un mois.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LeaseInvoicesMonth {
+    /// Le mois lu, `AAAA-MM`.
+    pub month: String,
+    /// Une inscription à la TVA couvre le 1er du mois, mais son année n'est pas réglée :
+    /// la préparation refusera chaque bail.
+    pub vat_year_not_set: bool,
+    /// Par identifiant de bail croissant, l'ordre de la préparation.
+    pub leases: Vec<MonthLease>,
+}
+
+/// Un bail dans l'état du mois.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MonthLease {
+    pub lease_id: i64,
+    pub unit_label: String,
+    pub building_name: String,
+    pub contact: LeaseContact,
+    /// Une période du bail commence ce mois-là, **facturée ou non**.
+    pub due: bool,
+    /// Premier jour de la période du bail qui contient le mois ; `null` hors de ses dates.
+    pub period_start: Option<NaiveDate>,
+    /// Son dernier jour.
+    pub period_end: Option<NaiveDate>,
+    /// Premier jour de la première période qui commence après ce mois ; `null` s'il n'y en
+    /// a plus, ou si le bail est archivé.
+    pub next_period_start: Option<NaiveDate>,
+    /// Ce que la préparation de ce mois facturerait, hors taxe ; `null` si rien n'est à
+    /// préparer, ou si le régime des charges n'est pas servi.
+    pub net_amount: Option<Decimal>,
+    pub standing_order: bool,
+    pub archived: bool,
+    /// L'adresse du locataire ne suffit pas au PDF, qui reste à émettre.
+    pub tenant_address_incomplete: bool,
+    /// La facture de loyer qui couvre le mois, quel que soit son statut.
+    pub invoice: Option<MonthInvoice>,
+    /// Les factures faites à la main qui semblent payer la même période, tant que ce loyer
+    /// est à préparer ou en brouillon.
+    pub other_invoices: Vec<OtherInvoice>,
+    /// Le défaut du code TVA du bail à la date de la période (`vatCodeIssue` de la fiche),
+    /// seulement si rien n'est facturé.
+    pub vat_code_issue: Option<&'static str>,
+}
+
+/// La facture de loyer d'un bail, telle qu'elle est.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MonthInvoice {
+    pub id: i64,
+    /// À renvoyer telle quelle à la validation en lot.
+    pub version: i32,
+    pub status: String,
+    pub invoice_number: Option<String>,
+    pub period_start: Option<NaiveDate>,
+    pub period_end: Option<NaiveDate>,
+    /// Total hors taxe inscrit sur la facture, prix modifiés compris.
+    pub total_net: Decimal,
+}
+
+impl From<Invoice> for MonthInvoice {
+    fn from(f: Invoice) -> Self {
+        Self {
+            id: f.id,
+            version: f.version,
+            status: f.status,
+            invoice_number: f.invoice_number,
+            period_start: f.lease_period_start,
+            period_end: f.lease_period_end,
+            total_net: f.total_amount,
+        }
+    }
+}
+
+/// Une facture sans bail qui semble payer la même période.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OtherInvoice {
+    pub id: i64,
+    pub invoice_number: Option<String>,
+    /// `draft` ou `validated`.
+    pub status: String,
+}
+
+impl From<AutreFacture> for OtherInvoice {
+    fn from(f: AutreFacture) -> Self {
+        Self {
+            id: f.id,
+            invoice_number: f.invoice_number,
+            status: f.status,
+        }
+    }
+}
+
+/// Le nombre de factures d'une validation en lot, au plus.
+const VALIDATION_MAX: usize = 500;
+
+/// Corps de `POST /leases/invoices/validate`.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ValidateRequest {
+    /// Une à [`VALIDATION_MAX`] factures.
+    pub invoices: Vec<SeenInvoice>,
+}
+
+/// Une facture à valider, telle que l'utilisateur l'a vue.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SeenInvoice {
+    pub invoice_id: i64,
+    /// La `version` affichée ; la facture changée depuis est refusée.
+    pub version: i32,
+}
+
+impl_validation_extractor!(ValidateBody, ValidateRequest, "invoices");
+
+/// Le compte rendu de la validation ; chaque liste par identifiant croissant.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ValidateResponse {
+    pub accepted: Vec<ValidatedRent>,
+    pub failed: Vec<FailedInvoice>,
+}
+
+/// Une facture validée.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ValidatedRent {
+    pub invoice_id: i64,
+    pub invoice_number: Option<String>,
+    /// La case « Client » du contact vient d'être cochée.
+    pub contact_marked_client: bool,
+    /// Les avertissements de la validation.
+    pub warnings: Vec<Value>,
+}
+
+/// Une facture restée telle quelle.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FailedInvoice {
+    pub invoice_id: i64,
+    pub error_code: String,
+    /// Comme [`FailedLease::message`].
+    pub message: Option<String>,
+    pub details: Option<Value>,
+}
+
 // ---------------------------------------------------------------------------
 // Refus
 // ---------------------------------------------------------------------------
@@ -132,6 +302,10 @@ enum RefusDuLot {
     PlusieursMoisAvecCode { vat_code_id: i64, months: usize },
     /// Le code du bail n'a pas de taux actif à la date de la facture.
     TauxAbsent { vat_code_id: i64, category: String },
+    /// La facture à valider n'existe pas dans la société.
+    FactureIntrouvable,
+    /// La facture à valider n'est pas un loyer, ou semble en doubler une autre.
+    Validation(RefusDuLotDeLoyers),
 }
 
 /// **La** traduction d'un refus du lot en `(code, details)` : `match` exhaustif, codes
@@ -173,10 +347,18 @@ fn code_et_details(refus: &RefusDuLot) -> (&'static str, Option<Value>) {
             "VAT_RATE_MISSING_AT_DATE",
             Some(json!({ "vatCodeId": vat_code_id, "category": category })),
         ),
+        RefusDuLot::FactureIntrouvable => ("INVOICE_NOT_FOUND", None),
+        RefusDuLot::Validation(RefusDuLotDeLoyers::PasUnLoyer) => {
+            ("LEASE_INVOICE_NOT_FROM_LEASE", None)
+        }
+        RefusDuLot::Validation(RefusDuLotDeLoyers::AutresFactures(ids)) => (
+            "LEASE_INVOICE_SET_ASIDE",
+            Some(json!({ "invoiceIds": ids })),
+        ),
     }
 }
 
-/// Pourquoi la facture d'un bail n'a pas été préparée.
+/// Pourquoi la facture d'un bail n'a pas été préparée, ou validée.
 #[derive(Debug)]
 enum Echec {
     /// Un refus propre au lot.
@@ -210,11 +392,15 @@ impl From<DbError> for Echec {
     }
 }
 
-/// Le `failed[]` d'un bail, ou l'erreur **globale** : la base injoignable et toute
-/// autre erreur du serveur arrêtent le lot ; une erreur de base propre au bail,
-/// interblocage qui survit aux rejeux compris, n'écarte que lui.
-async fn failed_de(lease_id: i64, echec: Echec) -> Result<FailedLease, AppError> {
-    let (code, message, details) = match echec {
+/// Le code, le message et les détails d'un échec dans `failed[]`.
+type Refuse = (String, Option<String>, Option<Value>);
+
+/// L'échec de l'élément `id` du lot, un `sujet` (`lease_id`, `invoice_id`), ou l'erreur
+/// **globale** : la base injoignable et toute autre erreur du serveur arrêtent le lot ;
+/// une erreur de base propre à l'élément, interblocage qui survit aux rejeux compris,
+/// n'écarte que lui.
+async fn refuse(sujet: &'static str, id: i64, echec: Echec) -> Result<Refuse, AppError> {
+    Ok(match echec {
         Echec::Refus(refus) => {
             let (code, details) = code_et_details(&refus);
             (code.to_string(), None, details)
@@ -223,8 +409,7 @@ async fn failed_de(lease_id: i64, echec: Echec) -> Result<FailedLease, AppError>
             erreur: AppError::Database(e @ (DbError::Sqlx(_) | DbError::Invariant(_))),
             ..
         } => {
-            let (code, details) =
-                database_error_de_lot("lease_id", lease_id, "facture de loyer", &e);
+            let (code, details) = database_error_de_lot(sujet, id, "facture de loyer", &e);
             (code.to_string(), None, Some(details))
         }
         Echec::Erreur {
@@ -235,7 +420,7 @@ async fn failed_de(lease_id: i64, echec: Echec) -> Result<FailedLease, AppError>
             let corps = corps_d_erreur(erreur).await;
             if corps.status.is_server_error() {
                 return Err(AppError::Internal(format!(
-                    "facture de loyer du bail {lease_id} : {}",
+                    "facture de loyer, {sujet}={id} : {}",
                     corps.code
                 )));
             }
@@ -249,10 +434,15 @@ async fn failed_de(lease_id: i64, echec: Echec) -> Result<FailedLease, AppError>
                 Some(details).filter(|d| !d.is_null()),
             )
         }
-    };
+    })
+}
+
+/// Le `failed[]` d'un bail ([`refuse`]).
+async fn failed_de(lease_id: i64, echec: Echec) -> Result<FailedLease, AppError> {
+    let (error_code, message, details) = refuse("lease_id", lease_id, echec).await?;
     Ok(FailedLease {
         lease_id,
-        error_code: code,
+        error_code,
         message,
         details,
     })
@@ -265,6 +455,21 @@ async fn failed_de(lease_id: i64, echec: Echec) -> Result<FailedLease, AppError>
 /// `AAAA-MM`, tel que l'API l'écrit.
 fn mois_json(mois: NaiveDate) -> String {
     mois.format("%Y-%m").to_string()
+}
+
+/// Le dernier jour du mois qui commence le `mois`.
+fn dernier_jour(mois: NaiveDate) -> NaiveDate {
+    mois + Months::new(1) - chrono::Duration::days(1)
+}
+
+/// L'inscription à la TVA couvre la date, mais son année n'est pas réglée.
+fn annee_non_reglee(statut: &StatutTva) -> bool {
+    matches!(
+        statut,
+        StatutTva::NonAssujetti {
+            motif: MotifNonAssujetti::AnneeNonReglee
+        }
+    )
 }
 
 /// Le premier jour du mois `AAAA-MM`, ou le refus : illisible (`VALIDATION_ERROR`),
@@ -296,6 +501,20 @@ fn mois_demande(brut: &str, aujourd_hui: NaiveDate) -> Result<NaiveDate, AppErro
 // Lectures groupées
 // ---------------------------------------------------------------------------
 
+/// La période d'un loyer à préparer, telle que la cherche
+/// [`lease_invoices::autres_factures`] : celle du bail, au compte du loyer de la fiche.
+fn periode_a_preparer(
+    bail: &LeaseWithAmounts,
+    (debut, fin): (NaiveDate, NaiveDate),
+) -> PeriodeDuLocataire {
+    PeriodeDuLocataire {
+        contact_id: bail.lease.contact_id,
+        debut,
+        fin,
+        comptes: vec![bail.lease.rent_account_id],
+    }
+}
+
 /// Un bail à facturer pour le mois, avec ce que les lectures groupées en savent.
 struct BailDuMois {
     bail: LeaseWithAmounts,
@@ -321,7 +540,7 @@ struct Lecture {
 /// lecture, jamais validée.
 async fn lire(state: &AppState, company_id: i64, mois: NaiveDate) -> Result<Lecture, AppError> {
     let mut tx = state.pool.begin().await.map_err(map_db_error)?;
-    let dernier = mois + Months::new(1) - chrono::Duration::days(1);
+    let dernier = dernier_jour(mois);
     let mut retenus = Vec::new();
     let mut not_due = Vec::new();
     for bail in leases::list_in_force(&mut tx, company_id, mois, dernier).await? {
@@ -352,12 +571,7 @@ async fn lire(state: &AppState, company_id: i64, mois: NaiveDate) -> Result<Lect
             .await?;
     let periodes: Vec<PeriodeDuLocataire> = retenus
         .iter()
-        .map(|(b, (debut, fin))| PeriodeDuLocataire {
-            contact_id: b.lease.contact_id,
-            debut: *debut,
-            fin: *fin,
-            comptes: vec![b.lease.rent_account_id],
-        })
+        .map(|(b, periode)| periode_a_preparer(b, *periode))
         .collect();
     let autres = lease_invoices::autres_factures(&mut tx, company_id, &periodes).await?;
     let _ = tx.rollback().await;
@@ -368,7 +582,7 @@ async fn lire(state: &AppState, company_id: i64, mois: NaiveDate) -> Result<Lect
             refus: lease_invoices::refus_de_periode(&factures, bail.lease.id, periode),
             bail,
             periode,
-            autres,
+            autres: autres.into_iter().map(|f| f.id).collect(),
         })
         .collect();
     Ok(Lecture {
@@ -401,6 +615,46 @@ fn designation(
     );
     i18n.format(locale, "lease-invoice-line-rent", Some(&args))
         .replace(['\u{2068}', '\u{2069}'], "")
+}
+
+/// Le loyer de chaque mois de la période, aux montants de la fiche.
+fn loyers_de(
+    bail: &LeaseWithAmounts,
+    periode: (NaiveDate, NaiveDate),
+) -> Result<Vec<LigneDeLoyer>, AppError> {
+    let montants = bail
+        .amounts
+        .iter()
+        .map(amount_entry)
+        .collect::<Result<Vec<_>, _>>()?;
+    rules::lignes_de_la_periode(&montants, bail.lease.start_date, periode)
+        .map_err(|e| AppError::Lease(LeaseError::Rule(e)))
+}
+
+/// Les lignes du brouillon, une par mois, au taux `taux` : **seule écriture** de ce que
+/// facture un loyer, pour la préparation et pour le montant que l'état du mois annonce.
+fn lignes_du_brouillon(
+    state: &AppState,
+    company: &Company,
+    contact: &Contact,
+    bail: &LeaseWithAmounts,
+    loyers: &[LigneDeLoyer],
+    taux: Decimal,
+) -> Vec<NewInvoiceLine> {
+    let locale = Locale::from(resolve_language(contact, company).as_str());
+    loyers
+        .iter()
+        .map(|l| NewInvoiceLine {
+            description: designation(&state.i18n, &locale, l, bail),
+            quantity: Decimal::ONE,
+            unit_price: l.loyer,
+            vat_rate: taux,
+            revenue_account_id: Some(bail.lease.rent_account_id),
+            line_type: LineType::Priced,
+            vat_code_id: bail.lease.vat_code_id,
+            price_type: PriceType::Net,
+        })
+        .collect()
 }
 
 /// L'adresse du locataire suffit à une facture : la règle du PDF
@@ -489,20 +743,8 @@ async fn preparer(
         return Err(RefusDuLot::Periode(refus.clone()).into());
     }
     let contact = check_tenant(state, company.id, bail.contact_id).await?;
-    let montants = du_mois
-        .bail
-        .amounts
-        .iter()
-        .map(amount_entry)
-        .collect::<Result<Vec<_>, _>>()?;
-    let loyers = rules::lignes_de_la_periode(&montants, bail.start_date, du_mois.periode)
-        .map_err(|e| AppError::Lease(LeaseError::Rule(e)))?;
-    if matches!(
-        lecture.statut,
-        StatutTva::NonAssujetti {
-            motif: MotifNonAssujetti::AnneeNonReglee
-        }
-    ) {
+    let loyers = loyers_de(&du_mois.bail, du_mois.periode)?;
+    if annee_non_reglee(&lecture.statut) {
         return Err(RefusDuLot::AnneeNonReglee { year: debut.year() }.into());
     }
     let taux = match bail.vat_code_id {
@@ -520,20 +762,10 @@ async fn preparer(
         }
     };
 
-    let locale = Locale::from(resolve_language(&contact, company).as_str());
-    let lignes = loyers
-        .iter()
-        .map(|l| LigneDeBrouillon {
-            ligne: NewInvoiceLine {
-                description: designation(&state.i18n, &locale, l, &du_mois.bail),
-                quantity: Decimal::ONE,
-                unit_price: l.loyer,
-                vat_rate: taux,
-                revenue_account_id: Some(bail.rent_account_id),
-                line_type: LineType::Priced,
-                vat_code_id: bail.vat_code_id,
-                price_type: PriceType::Net,
-            },
+    let lignes = lignes_du_brouillon(state, company, &contact, &du_mois.bail, &loyers, taux)
+        .into_iter()
+        .map(|ligne| LigneDeBrouillon {
+            ligne,
             price_type: Some(PriceType::Net),
             product_id: None,
         })
@@ -597,7 +829,284 @@ async fn preparer(
 }
 
 // ---------------------------------------------------------------------------
-// Handler
+// L'état du mois
+// ---------------------------------------------------------------------------
+
+/// Un bail du mois, avec ce que l'état en juge avant de l'écrire.
+struct BailDeLEtat {
+    bail: LeaseWithAmounts,
+    /// La période du bail qui contient le mois, `None` hors de ses dates.
+    periode: Option<(NaiveDate, NaiveDate)>,
+    /// La facture de loyer qui couvre le mois.
+    facture: Option<Invoice>,
+    autres: Vec<AutreFacture>,
+}
+
+impl BailDeLEtat {
+    /// La période commence le `mois`, facturée ou non.
+    fn du(&self, mois: NaiveDate) -> bool {
+        self.periode.is_some_and(|(debut, _)| debut == mois)
+    }
+
+    /// La période que la préparation du `mois` facturerait.
+    fn a_preparer(&self, mois: NaiveDate) -> Option<(NaiveDate, NaiveDate)> {
+        self.periode
+            .filter(|_| self.facture.is_none() && self.du(mois))
+    }
+
+    /// Le brouillon du loyer, s'il est fait et n'est pas encore validé.
+    fn brouillon(&self) -> Option<&Invoice> {
+        self.facture.as_ref().filter(|f| f.status == "draft")
+    }
+}
+
+/// Les baux de l'état du `mois`, chacun avec sa facture et les autres factures de sa
+/// période, le statut TVA au 1er du mois et les locataires. En une transaction de
+/// lecture, jamais validée.
+async fn lire_l_etat(
+    state: &AppState,
+    company_id: i64,
+    mois: NaiveDate,
+) -> Result<(Vec<BailDeLEtat>, StatutTva, HashMap<i64, Contact>), AppError> {
+    let mut tx = state.pool.begin().await.map_err(map_db_error)?;
+    let dernier = dernier_jour(mois);
+    let baux = leases::list_for_month(&mut tx, company_id, mois, dernier).await?;
+    let statut = vat_settings::status_at_on(&mut tx, company_id, mois).await?;
+    let ids: Vec<i64> = baux.iter().map(|b| b.lease.id).collect();
+    let mut factures: HashMap<i64, Invoice> =
+        lease_invoices::loyers_couvrant(&mut tx, company_id, &ids, (mois, dernier))
+            .await?
+            .into_iter()
+            .filter_map(|f| f.lease_id.map(|bail| (bail, f)))
+            .collect();
+    let mut etat: Vec<BailDeLEtat> = baux
+        .into_iter()
+        .map(|bail| BailDeLEtat {
+            periode: rules::periode_du_bail(&bail.lease.calendrier(), mois),
+            facture: factures.remove(&bail.lease.id),
+            bail,
+            autres: Vec::new(),
+        })
+        .collect();
+
+    // Les autres factures : une seule recherche, à préparer puis en brouillon ; `rangs`
+    // garde le bail de chaque période cherchée.
+    let mut rangs = Vec::new();
+    let mut periodes = Vec::new();
+    let mut brouillons = Vec::new();
+    for (rang, b) in etat.iter().enumerate() {
+        if let Some(periode) = b.a_preparer(mois) {
+            rangs.push(rang);
+            periodes.push(periode_a_preparer(&b.bail, periode));
+        }
+    }
+    for (rang, b) in etat.iter().enumerate() {
+        if let Some(brouillon) = b.brouillon() {
+            rangs.push(rang);
+            brouillons.push(brouillon);
+        }
+    }
+    periodes.extend(lease_invoices::periodes_des_brouillons(&mut tx, &brouillons).await?);
+    let autres = lease_invoices::autres_factures(&mut tx, company_id, &periodes).await?;
+    for (rang, autres) in rangs.into_iter().zip(autres) {
+        etat[rang].autres = autres;
+    }
+
+    let locataires: HashSet<i64> = etat.iter().map(|b| b.bail.lease.contact_id).collect();
+    let locataires: Vec<i64> = locataires.into_iter().collect();
+    let locataires = contacts::list_by_ids(&mut *tx, company_id, &locataires)
+        .await?
+        .into_iter()
+        .map(|c| (c.id, c))
+        .collect();
+    let _ = tx.rollback().await;
+    Ok((etat, statut, locataires))
+}
+
+/// Le net que la préparation facturerait pour `periode` ; `None` si la fiche ne se
+/// facture pas (régime de charges non servi, aucun loyer en vigueur).
+fn net_a_preparer(
+    state: &AppState,
+    company: &Company,
+    contact: &Contact,
+    bail: &LeaseWithAmounts,
+    periode: (NaiveDate, NaiveDate),
+) -> Result<Option<Decimal>, AppError> {
+    match loyers_de(bail, periode) {
+        // Le taux ne change pas le net : la TVA se juge à la préparation.
+        Ok(loyers) => Ok(Some(invoices::compute_total(&lignes_du_brouillon(
+            state,
+            company,
+            contact,
+            bail,
+            &loyers,
+            Decimal::ZERO,
+        )))),
+        Err(AppError::Lease(LeaseError::Rule(_))) => Ok(None),
+        Err(e) => Err(e),
+    }
+}
+
+/// `GET /api/v1/leases/invoices?month=` — où en sont les loyers du mois.
+///
+/// Y figurent les baux non archivés en vigueur ce mois-là, et tout bail, archivé ou non,
+/// dont une facture de loyer non annulée couvre le mois. L'état ne simule que le montant à
+/// facturer : un locataire archivé ou un taux manquant ne se voit qu'au compte rendu de la
+/// préparation.
+pub async fn list_month_invoices(
+    State(state): State<AppState>,
+    Extension(current_user): Extension<CurrentUser>,
+    query: Result<Query<MonthQuery>, QueryRejection>,
+) -> Result<Json<LeaseInvoicesMonth>, AppError> {
+    let mois = mois_demande(&requete(query)?.month, state.horloge.aujourd_hui())?;
+    let company = get_company_for(&current_user, &state.pool).await?;
+    let (etat, statut, locataires) = lire_l_etat(&state, company.id, mois).await?;
+    let fiches: Vec<&LeaseWithAmounts> = etat.iter().map(|b| &b.bail).collect();
+    let jours: Vec<Option<NaiveDate>> = etat
+        .iter()
+        .map(|b| b.periode.filter(|_| b.facture.is_none()).map(|(d, _)| d))
+        .collect();
+    let defauts = vat_code_issues_at(&state, company.id, &fiches, &jours).await?;
+    let mut leases = Vec::with_capacity(etat.len());
+    for (b, vat_code_issue) in etat.into_iter().zip(defauts) {
+        let fiche = &b.bail.lease;
+        let contact = locataires.get(&fiche.contact_id).ok_or_else(|| {
+            AppError::Internal(format!("locataire du bail {} introuvable", fiche.id))
+        })?;
+        let net_amount = match b.a_preparer(mois) {
+            Some(periode) => net_a_preparer(&state, &company, contact, &b.bail, periode)?,
+            None => None,
+        };
+        let a_imprimer = b
+            .facture
+            .as_ref()
+            .is_none_or(|f| f.status != "cancelled" && !is_frozen(f));
+        leases.push(MonthLease {
+            lease_id: fiche.id,
+            due: b.du(mois),
+            period_start: b.periode.map(|p| p.0),
+            period_end: b.periode.map(|p| p.1),
+            next_period_start: fiche
+                .active
+                .then(|| {
+                    rules::prochain_loyer_facturable(&fiche.calendrier(), mois + Months::new(1))
+                })
+                .flatten(),
+            net_amount,
+            standing_order: fiche.standing_order,
+            archived: !fiche.active,
+            tenant_address_incomplete: a_imprimer && !adresse_suffisante(contact),
+            contact: LeaseContact {
+                id: fiche.contact_id,
+                name: b.bail.contact_name,
+            },
+            unit_label: b.bail.unit_label,
+            building_name: b.bail.building_name,
+            invoice: b.facture.map(MonthInvoice::from),
+            other_invoices: b.autres.into_iter().map(OtherInvoice::from).collect(),
+            vat_code_issue,
+        });
+    }
+    Ok(Json(LeaseInvoicesMonth {
+        month: mois_json(mois),
+        vat_year_not_set: annee_non_reglee(&statut),
+        leases,
+    }))
+}
+
+// ---------------------------------------------------------------------------
+// La validation
+// ---------------------------------------------------------------------------
+
+/// Valide une facture de loyer, à la version vue ; le chemin de la validation d'une
+/// facture seule.
+async fn valider(
+    state: &AppState,
+    company_id: i64,
+    acteur: Acteur,
+    (invoice_id, version): (i64, i32),
+) -> Result<ValidatedRent, Echec> {
+    controler_la_capacite(state, company_id, invoice_id, |f| {
+        f.lease_kind == Some(LeaseKind::Rent) && f.version == version
+    })
+    .await?;
+    let validee = retry_on_deadlock("lease_invoices::validate", || {
+        invoices::validate_rent_invoice(&state.pool, company_id, invoice_id, version, acteur)
+    })
+    .await
+    .map_err(|e| match e {
+        DbError::NotFound => Echec::from(RefusDuLot::FactureIntrouvable),
+        e => e.into(),
+    })?
+    .map_err(RefusDuLot::Validation)?;
+    Ok(ValidatedRent {
+        invoice_id,
+        invoice_number: validee.invoice.invoice_number,
+        contact_marked_client: validee.client_role_added,
+        warnings: validee.warnings,
+    })
+}
+
+/// Les factures à valider, par identifiant croissant, qui est l'ordre des numéros ; deux
+/// lignes identiques n'en font qu'une, la même facture sous deux versions est un refus de
+/// toute la requête : nul ne sait laquelle a été vue.
+fn factures_demandees(req: &ValidateRequest) -> Result<BTreeMap<i64, i32>, AppError> {
+    if !(1..=VALIDATION_MAX).contains(&req.invoices.len()) {
+        return Err(AppError::Validation(format!(
+            "invoices doit porter 1 à {VALIDATION_MAX} factures"
+        )));
+    }
+    let mut demandees = BTreeMap::new();
+    for f in &req.invoices {
+        if demandees
+            .insert(f.invoice_id, f.version)
+            .is_some_and(|v| v != f.version)
+        {
+            return Err(AppError::Validation(format!(
+                "invoices porte la facture {} sous deux versions",
+                f.invoice_id
+            )));
+        }
+    }
+    Ok(demandees)
+}
+
+/// `POST /api/v1/leases/invoices/validate` — valide des factures de loyer.
+///
+/// Chacune dans sa transaction, par identifiant croissant ; une facture changée depuis
+/// l'affichage, ou qui semble doubler une facture faite à la main, est dans `failed`, et
+/// les autres se valident. Une panne au milieu du lot laisse les factures déjà validées :
+/// relancé, le lot les refuse par leur statut.
+pub async fn validate_rent_invoices(
+    State(state): State<AppState>,
+    Extension(current_user): Extension<CurrentUser>,
+    ValidateBody(req): ValidateBody,
+) -> Result<Json<ValidateResponse>, AppError> {
+    let demandees = factures_demandees(&req)?;
+    let company = get_company_for(&current_user, &state.pool).await?;
+    let acteur = Acteur::from(&current_user);
+    let mut accepted = Vec::new();
+    let mut failed = Vec::new();
+    for (invoice_id, version) in demandees {
+        match valider(&state, company.id, acteur, (invoice_id, version)).await {
+            Ok(v) => accepted.push(v),
+            Err(echec) => {
+                let (error_code, message, details) =
+                    refuse("invoice_id", invoice_id, echec).await?;
+                failed.push(FailedInvoice {
+                    invoice_id,
+                    error_code,
+                    message,
+                    details,
+                });
+            }
+        }
+    }
+    Ok(Json(ValidateResponse { accepted, failed }))
+}
+
+// ---------------------------------------------------------------------------
+// La préparation
 // ---------------------------------------------------------------------------
 
 /// `POST /api/v1/leases/invoices/prepare` — prépare les factures de loyer du mois.

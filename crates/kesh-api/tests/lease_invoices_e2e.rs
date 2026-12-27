@@ -2190,3 +2190,55 @@ async fn periodicite_hors_limite_refusee_par_la_route(pool: MySqlPool) {
     let (st, b) = envoyer(&m.c, Method::PUT, &fiche, corps(3)).await;
     assert_eq!(st, 200, "{b}");
 }
+
+/// AC-4 — le PDF d'un loyer porte la période entière dans la communication de la QR,
+/// après le numéro ; celui d'une facture ordinaire n'a que le numéro.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn qr_d_un_loyer_porte_sa_periode(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    kesh_db::repositories::bank_accounts::upsert_primary(
+        &pool,
+        kesh_db::entities::NewBankAccount {
+            company_id: m.c.seeded.company_id,
+            bank_name: "Banque Exemple".into(),
+            iban: "CH9300762011623852957".into(),
+            qr_iban: None,
+            is_primary: true,
+        },
+    )
+    .await
+    .unwrap();
+    let id = bail(&m, "Appartement 1", trimestre(&m)).await;
+    let loyer = facture_preparee(&m, "2026-10", id).await;
+    let ordinaire = facture_a_la_main(&m, ("2026-09-10", None), m.contact, None).await;
+    changer_le_prix(&m, ordinaire, "100").await;
+    for (f, periode) in [
+        (loyer, ", loyer du 01.10.2026 au 31.12.2026"),
+        (ordinaire, ""),
+    ] {
+        let numero = valider_seule(&m, f).await["invoiceNumber"].clone();
+        let r =
+            m.c.client
+                .get(format!("{}/api/v1/invoices/{f}/pdf", m.c.base_url))
+                .bearer_auth(&m.c.admin)
+                .send()
+                .await
+                .unwrap();
+        assert_eq!(r.status(), 200);
+        let pdf = r.bytes().await.unwrap();
+        let textes: Vec<String> = kesh_qrbill::empreinte::textes_par_page(&pdf)
+            .into_iter()
+            .flatten()
+            .map(|(_, _, t)| t)
+            .collect();
+        // La communication se coupe à la largeur de la section : comparée sans blancs.
+        let imprime = textes.concat().replace(' ', "");
+        let attendu = format!("Facture {}{periode}", numero.as_str().unwrap()).replace(' ', "");
+        assert!(imprime.contains(&attendu), "{attendu} : {textes:?}");
+        assert_eq!(
+            imprime.contains("loyerdu"),
+            !periode.is_empty(),
+            "{textes:?}"
+        );
+    }
+}
