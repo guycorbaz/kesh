@@ -65,7 +65,7 @@
     \keshterme{Report à nouveau}{Solde d'un compte de bilan reporté d'un exercice sur le suivant~; Kesh le calcule automatiquement, que l'exercice précédent soit clôturé ou non, sans écriture de report.}{}
     \keshterme{Reste dû}{Part d'une facture que le client n'a pas encore payée~: le total moins les règlements. Solder le reste le ramène à zéro.}{solde dû; montant restant}
     \keshterme{Solder le reste}{Éteindre le reste dû d'une facture que le client ne paiera pas, en le passant au compte d'une nature (escompte, frais, perte, arrondi).}{radier}
-    \keshterme{Sous-compte (auxiliaire)}{Compte de détail rattaché à un compte principal (ex. 1100.1 pour un client important).}{}
+    \keshterme{Sous-compte (auxiliaire)}{Compte de détail rangé sous un groupe (ex. 650.1 Fournitures de bureau, sous un groupe 650 Administration).}{}
     \keshterme{Sous-compte analytique}{Compte analytique rattaché à un autre. Un compte analytique a au plus un niveau de sous-comptes (\S\ref{sec:analytique-sous-comptes}).}{}
     \keshterme{TVA}{Taxe sur la valeur ajoutée (Loi LTVA, RS 641.20).}{}
     \keshterme{Valider}{Numéroter une facture et passer son écriture comptable. Le numéro est définitif ; la facture reste dévalidable tant que rien ne la retient.}{finaliser}
@@ -88,7 +88,7 @@ La TVA des factures neuves s'arrondit au centime par taux~; un total peut donc d
 Une transaction de carte de crédit ne règle plus une facture client. Une facture fournisseur refuse une quantité, un prix ou un total de ligne démesuré. Les étapes de l'assistant de configuration sont réservées à l'Administrateur.
 
 \paragraph{Version 0.28.0.}
-Le rôle \emph{Consultation} ne voit plus les boutons des gestes que Kesh lui refusait déjà. Cela vaut pour l'échéancier, le carnet d'adresses, le \emph{Catalogue}, les règles d'affectation, les comptes et les profils bancaires (\S\ref{sec:facturation}, \S\ref{sec:recherche-contacts}, \S\ref{sec:regles-affectation}, \S\ref{sec:comptes-bancaires}, \S\ref{sec:import-csv}). Une colonne \emph{Actions} devenue vide n'est plus affichée. Une liste de contacts ou de produits vide n'invite plus à cliquer un bouton absent.
+Le rôle \emph{Consultation} ne voit plus les boutons des gestes que Kesh lui refusait déjà. Cela vaut pour l'échéancier, le carnet d'adresses, le \emph{Catalogue}, les règles d'affectation, les comptes et les profils bancaires (\S\ref{sec:facturation}, \S\ref{sec:carnet-adresses}, \S\ref{sec:regles-affectation}, \S\ref{sec:comptes-bancaires}, \S\ref{sec:import-csv}). Une colonne \emph{Actions} devenue vide n'est plus affichée. Une liste de contacts ou de produits vide n'invite plus à cliquer un bouton absent.
 
 Pour les pages suivantes, le rôle \emph{Consultation} qui en ouvre l'adresse est renvoyé à une liste, sans message. La saisie et la modification d'une facture fournisseur, et \emph{Documents à traiter}, renvoient à la liste des factures fournisseurs (\S\ref{sec:saisie-facture-fournisseur}, \S\ref{sec:import-factures}). La saisie d'un relevé à la main renvoie à la liste des imports, la création d'un profil bancaire à celle des profils (\S\ref{sec:releve-manuel}, \S\ref{sec:import-csv}). Les rappels renvoient à l'échéancier (\S\ref{sec:relances-user}).
 
@@ -148,16 +148,23 @@ Avant cette version, il ne les comptabilisait pas et refusait un paiement qui le
 La QR-facture d'un rappel porte le reste dû plus les frais non encaissés~; avant, elle ne portait que le reste dû.
 Chaque rappel a ses propres frais, un administrateur peut annuler un rappel, et un rappel manuel ne se date plus d'avant le dernier de son niveau.
 Après la mise à jour, faites désigner le compte de produit des frais de rappel.
+À la réconciliation bancaire, Kesh refuse d'écrire une seconde fois la réception d'un versement de prestataire (\S\ref{sec:prestataire-une-fois}). Avant, il ne faisait que la signaler.
 
 \paragraph{Version 0.23.0.}
 Le titre du PDF d'un rapport par compte analytique garde en entier le nom du rapport et le code du compte (\S\ref{sec:analytique-rapports}).
 
 \paragraph{Version 0.22.0.}
 Le bouton \emph{Envoyer un e-mail d'essai} de \emph{Paramètres} vérifie la configuration de l'envoi avant le premier envoi réel. Il dit si l'e-mail a été remis au serveur d'envoi, ou pourquoi il ne l'a pas été (manuel d'administration, chapitre \emph{Premier démarrage}).
+Un compte qui porte des écritures, ou que la facturation ou un article emploie, ne reçoit plus de sous-compte (\S\ref{sec:compte-imputable}).
+
+\paragraph{Version 0.21.0.}
+Une annulation (rapprochement, règlement, paiement) contre-passe à la date de l'écriture d'origine, dans son exercice.
+Avant, l'annulation d'un rapprochement prenait la date du jour. Une telle annulation, faite après la date d'un relevé, peut laisser un écart sans cause réelle au tableau de bord (\S\ref{sec:releve-et-ecart}).
 
 \paragraph{Version 0.20.0.}
 Le journal d'audit affiche l'heure de Zurich (\S\ref{sec:tracabilite-consulter})~; avant, il affichait l'heure du poste.
 L'export des réglages de facturation écrit le plafond du règlement groupé à quatre décimales, tel que la base le garde.
+Un sous-compte réactivé rend son compte parent non postable. Il ne se réactive plus sous un compte lié à un compte bancaire (\S\ref{sec:suppression-compte}).
 
 \paragraph{Version 0.19.1.}
 Les montants ambigus sont refusés : \texttt{1.250} n'est plus lu comme un franc vingt-cinq.
@@ -166,6 +173,7 @@ Avant cette version, un prix d'article ou un montant minimal tapé ainsi était 
 Relisez donc vos articles et votre montant minimal. Relisez aussi les factures qui ont repris un tel prix.
 Écrivez \texttt{1'250} pour mille deux cent cinquante francs, ou \texttt{1.25} pour un franc vingt-cinq.
 L'assistant de démarrage contrôle le nom et l'adresse de la société comme la QR-facture. Avant cette version, un nom trop long ou un caractère refusé ne l'était qu'à la première QR-facture.
+Un contact au nom fait seulement de caractères invisibles est refusé, comme un pays saisi sans adresse (\S\ref{sec:carnet-adresses}).
 
 \subsection{Raccourcis clavier}
 
@@ -202,7 +210,7 @@ Disponibles depuis la version 0.2.0 :
 Ce que Kesh ne fait pas :
 
 \begin{itemize}
-    \item Factures, factures fournisseur et relevés bancaires en devise (la comptabilité multi-devises, ses écritures et ses rapports sont disponibles depuis la version~0.19.0, \S\ref{sec:multi-devises}~; les pièces et les relevés restent en CHF, sauf le relevé PayPal, importé dans la devise de chaque solde, \S\ref{sec:comptes-paypal}). Le lettrage manuel d'un compte en devise raisonne en CHF, et le règlement de plusieurs factures par une transaction est réservé au CHF.
+    \item Factures, factures fournisseur et relevés bancaires en devise (la comptabilité multi-devises, ses écritures et ses rapports sont disponibles depuis la version~0.19.0, \S\ref{sec:multi-devises}~; les pièces et les relevés restent en CHF, sauf ceux de PayPal, de Stripe et de Wise, importés dans la devise de chaque solde, \S\ref{sec:comptes-prestataires}). Le lettrage manuel d'un compte en devise raisonne en CHF, et le règlement de plusieurs factures par une transaction est réservé au CHF.
     \item Décompte TVA selon la méthode des taux de la dette fiscale nette ou des taux forfaitaires, ou selon les contre-prestations reçues (le décompte de la méthode effective, selon les contre-prestations convenues, et son fichier XML à importer au portail de l'AFC sont disponibles~: \S\ref{sec:decompte-tva}).
     \item Avoir \emph{partiel} et avoir sur facture \emph{déjà encaissée}, même en partie (l'avoir total sur une facture sans aucun règlement est, lui, disponible — cf. \S\ref{sec:avoirs}).
     \item Signature électronique qualifiée (QES) des exports.

@@ -1,186 +1,377 @@
 %%─────────────────────────────────────────────────────────────────────────────
 \section{Carnet d'adresses}\label{sec:carnet-adresses}
+\keshdebuttroisparties
 
-\subsection{Contacts}
+%%── 1 ──
+\subsection{Enregistrer un contact}
 
-\emph{Contacts} ou \emph{Carnet d'adresses}. La page affiche tous vos contacts (clients, fournisseurs, autres).
+\keshconcept
 
-\subsubsection{Création d'un contact}
+Le carnet d'adresses réunit vos clients, vos fournisseurs et vos autres correspondants. Une facture reprend le nom et l'adresse du contact que vous y choisissez.
+
+Un contact est une \emph{Entreprise}, connue par sa raison sociale, ou une \emph{Personne}, connue par son prénom et son nom.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Ouvrez \emph{Quotidien} → \emph{Carnet d'adresses}, puis cliquez sur \emph{Nouveau contact}.
+    \item Choisissez le \emph{Type}, puis saisissez le nom.
+    \item Cochez \emph{Client}, \emph{Fournisseur}, ou les deux.
+    \item Complétez l'adresse et le paiement, puis cliquez sur \emph{Créer}.
+\end{keshetapes}
 
 \keshscreenshot{contact-nouveau.png}{Création d'un contact client (société) dans le panneau de la page, avec IDE et numéro TVA.}
 
-\emph{Nouveau contact} ouvre le formulaire dans un \textbf{panneau} au-dessus de la liste, qui reste affichée~; \emph{Annuler} ou la touche \emph{Échap} le ferment sans rien enregistrer. \emph{Modifier}, sur une ligne, ouvre le même panneau. Renseigner :
-
-\begin{itemize}
-    \item \textbf{Type} : \textbf{Entreprise} (raison sociale) ou \textbf{Personne} (prénom + nom séparés).
-    \item \textbf{Nom} : raison sociale pour une entreprise ; \textbf{prénom et nom} pour une personne. Le prénom et le nom comptent 70 caractères au plus chacun~: plus longs, ils sont \textbf{refusés, jamais coupés}, et le message nomme le champ. Depuis la version~0.19.1, un prénom, un nom ou une raison sociale fait seulement de caractères invisibles (traits d'union conditionnels, espaces sans chasse…), souvent collés d'un traitement de texte --- le champ paraît vide ---, est refusé~; le message nomme le champ et vous invite à l'effacer, puis à le saisir de nouveau.
-    \item \textbf{IDE} (si société suisse soumise à inscription au RC).
-    \item \textbf{Numéro TVA} (facultatif) : le numéro TVA d'un client ou d'un fournisseur d'un autre pays, tel qu'il l'écrit, ou un numéro TVA suisse complet (\texttt{CHE-123.456.789 TVA}). Kesh retire espaces, points et tirets~; un numéro suisse se contrôle (forme et chiffre de contrôle) et s'affiche ensuite avec ses séparateurs et son suffixe. Un numéro mal formé est refusé, et le message s'affiche sous le champ. La validation d'une facture fige le numéro TVA du client sur la facture~: le changer ensuite ne touche plus les factures validées.
-    \item \textbf{Email}, \textbf{Téléphone} (optionnels). L'email compte 320 caractères au plus, le téléphone 50~: plus longs, même collés, ils sont \textbf{refusés, jamais coupés}, le message dit le maximum, et votre saisie reste à l'écran.
-    \item \textbf{Client} et \textbf{Fournisseur} : deux cases \emph{indépendantes}~; un contact peut être l'un, l'autre, les deux ou aucun. \emph{Fournisseur} détermine les contacts proposés à la saisie d'une facture fournisseur. \emph{Client} n'est pas exigée pour créer une facture (le sélecteur de la facture client propose tous les contacts), mais elle décide du rôle du contact au carnet~: voir «~Un client qui a des factures émises le reste~» ci-dessous.
-    \item \textbf{Langue de correspondance} (optionnelle)~: celle de la société tant que vous la laissez \emph{héritée}.
-    \item \textbf{Adresse structurée} : rue, numéro, NPA, localité, pays en \emph{champs séparés}. Ce format « structuré » (type S) est celui exigé par les banques suisses sur les QR-factures — le NPA et la localité sont requis pour générer une facture. Le NPA reste libre (adresses étrangères possibles). Le pays est un code ISO à deux lettres \textbf{connu} («~CH~», «~FR~», «~DE~»…)~: depuis la version~0.17.4, un code inconnu («~SU~» pour «~Suisse~», «~XX~») est refusé à l'enregistrement, avec un message qui le nomme. Un contact enregistré avant la~0.17.4 avec un tel code se lit toujours et \textbf{se modifie} sans toucher au pays~; l'écran signale alors le code inconnu sous le champ \emph{Pays} --- la QR-facture de ce contact ne pourra pas être produite tant qu'il n'est pas corrigé. Un pays changé doit être valide. La rue compte 70 caractères au plus, le numéro et le NPA 16, la localité 35~: un champ trop long, même collé, est \textbf{refusé, jamais coupé}, le message nomme le champ et le nombre de caractères saisis, et votre saisie reste à l'écran. Depuis la version~0.19.1, un pays saisi seul, sans NPA ni localité, est refusé (sauf «~CH~», le pays proposé par défaut, qui veut dire~: pas d'adresse)~; pour retirer l'adresse d'un contact étranger, videz aussi le pays.
-    \item \textbf{Numéro de client} (optionnel) : la référence sous laquelle \emph{vous} identifiez ce client. Elle est \textbf{libre} --- Kesh ne la génère pas et ne l'impose pas ---, doit être unique dans votre société, et figure sur le PDF de facture (voir \ref{sec:numero-client}).
-    \item \textbf{Délai de paiement} (en jours) et \textbf{conditions de paiement}~: par exemple « 30 jours net ». Avec un délai, Kesh écrit lui-même le libellé des conditions.
-\end{itemize}
-
-La fiche s'affiche dans le panneau sur \textbf{deux colonnes}. À gauche~: l'identité et les coordonnées (type, nom, client ou fournisseur, IDE, numéro TVA, e-mail, téléphone, langue). À droite~: l'adresse et le paiement (adresse, numéro de client, délai et conditions de paiement). % R493
-Sur un écran étroit, la fiche passe sur \textbf{une colonne}, dans le même ordre~: la colonne de gauche, puis celle de droite. % R494
-
-La touche \emph{Tab} suit cet ordre~: toute la colonne de gauche, puis celle de droite, puis les personnes de contact, puis les boutons. % R495
-Sur un écran peu haut, la page défile~: le bouton d'enregistrement et \emph{Annuler} restent atteignables. % R497
-
-Tant que le bouton d'enregistrement reste grisé, la ligne au-dessus de lui, ou le champ en cause, dit pourquoi~: nom manquant, adresse partielle, pays seul, numéro IDE mal formé. Une raison sociale de plus de 255 caractères et un délai de paiement hors bornes ne s'affichent que sous leur champ.
-
-\begin{keshnote}
-\textbf{Pendant que vous tapez, Kesh vous signale les contacts qui pourraient déjà
-exister.} Deux avertissements distincts, qui n'ont pas la même force :
-
-\begin{itemize}
-    \item \textbf{Un nom proche} --- Kesh liste les contacts déjà enregistrés qui
-    pourraient correspondre, avec de quoi les reconnaître : localité, numéro de
-    client, à défaut l'email. C'est une \emph{suggestion} : deux clients peuvent
-    légitimement porter des noms très proches --- deux sociétés d'un même groupe,
-    deux homonymes, un père et son fils.
-    \item \textbf{Un numéro IDE déjà pris} --- l'avertissement est franc, car un
-    IDE est un identifiant attribué par l'État : deux entités ne le partagent
-    jamais. Si le contact qui le porte est \textbf{archivé}, Kesh le dit : un IDE
-    reste réservé même après archivage, et l'enregistrement sera refusé.
-\end{itemize}
-
-\textbf{Ces avertissements n'empêchent jamais d'enregistrer.} Vous restez juge :
-si vous savez qu'il s'agit bien d'un autre contact, enregistrez. Kesh vous
-informe, il ne décide pas à votre place.
-
-\textbf{Ce que cet avertissement ne garantit pas.} Kesh examine les vingt
-premiers contacts que la recherche remonte, et vous en montre les cinq plus
-proches. Lorsqu'un très grand nombre de contacts partagent un mot du nom que
-vous saisissez --- une vingtaine de sociétés en \emph{Sàrl}, par exemple ---
-le doublon que vous cherchiez à éviter peut se trouver \emph{au-delà} de ces
-vingt, et l'avertissement ne le mentionnera pas. \textbf{L'absence
-d'avertissement ne prouve donc pas l'absence de doublon.} Dans ce cas, la
-recherche du carnet, elle, les trouve tous.
-\end{keshnote}
-
-\begin{keshnote}
-Pour un contact de type \textbf{Entreprise}, vous pouvez ajouter une ou plusieurs
-\textbf{personnes de contact} (interlocuteurs : prénom, nom, fonction, email,
-téléphone) depuis sa fiche. Les personnes d'une entreprise enregistrée figurent sous les deux colonnes, sur toute la largeur. % R496
-Ces personnes sont \emph{purement informatives} —
-elles n'apparaissent jamais sur les factures ni les paiements. Le bouton
-\emph{Supprimer} d'une personne demande confirmation~: la personne quitte la fiche,
-et aucun écran ne permet de la rétablir. Un ajout refusé --- par exemple un prénom
-fait seulement de caractères invisibles (traits d'union conditionnels, espaces sans chasse…) ---
-affiche le motif du serveur sous le titre «~Personnes de contact~», au-dessus de la liste.
-Les champs d'une personne sont bornés~: prénom et nom 70 caractères au plus, fonction 100, email 320, téléphone 50. Plus longs, même collés, ils sont \textbf{refusés, jamais coupés}, le message dit le maximum, et votre saisie reste à l'écran. % R1772
-\end{keshnote}
-
-\subsubsection{Un client qui a des factures émises le reste}
-\label{sec:client-reste-client}
-
-\begin{itemize}
-    \item Tant qu'un contact a des \textbf{factures émises}, la case \emph{Client} de sa fiche est \textbf{grisée et cochée}, et Kesh refuse de la décocher. Une phrase sous la case dit le nombre~: «~Ce contact a 3 factures émises~: il reste client.~» (« Ce contact a 1 facture émise… » au singulier).
-    \item \textbf{Comptent}~: les factures validées, payées ou non, \emph{et} les factures annulées par un avoir (toute facture remboursée, en tout ou en partie, l'est par un avoir~: elle reste une facture de ce client). \textbf{Ne comptent pas}~: les brouillons, et les avoirs à part, qui suivent leur facture.
-    \item Le refus porte le code \texttt{CONTACT\_CLIENT\_HAS\_INVOICES} et le message «~Ce contact a des factures émises~: il reste client.~»
-    \item \textbf{Pour redevenir décochable}, il faut dévalider \emph{toutes} les factures comptées~: supprimer des brouillons n'y change rien, et une facture validée ne se supprime pas. Les empêchements à la dévalidation, et la façon de les lever, sont au tableau de «~Dévalider une facture~» (\S\ref{sec:suppression-facture}) ; une facture que ce tableau ne laisse pas dévalider laisse son contact client.
-    \item La case \emph{Fournisseur} n'est pas concernée~: elle se décoche librement, et un contact peut être client \emph{et} fournisseur.
-    \item \textbf{Valider une facture coche la case \emph{Client} de son contact.} Quand vous validez une facture pour un contact dont la case n'est pas cochée (un fournisseur seul, par exemple), Kesh la coche dans la même opération, le dit à l'écran («~Le contact de cette facture n'était pas client~: Kesh a coché sa case «~Client~».~») et l'inscrit au journal d'audit. La case se grise alors, selon la règle ci-dessus.
-    \item \textbf{Rien n'est corrigé d'office.} Seule la validation d'une \emph{nouvelle} facture coche la case~: un contact décoché qui a des factures reste tel quel jusqu'à la validation de sa prochaine facture~; on peut aussi le recocher à la main. Une sauvegarde restaurée rend les contacts tels qu'ils étaient.
-    \item \textbf{Kesh ne décoche jamais la case.} Ni la dévalidation d'une facture, ni la suppression d'un brouillon, ni un avoir ne la décochent~; seul un utilisateur le fait, et seulement quand le contact n'a plus de facture émise.
-    \item \textbf{Un contact archivé} depuis qu'on a préparé un brouillon de facture reçoit quand même la case cochée à la validation de ce brouillon (la création d'une facture refuse un contact archivé~; seul un brouillon antérieur à l'archivage atteint ce cas).
-    \item \textbf{Fiche ouverte pendant une validation.} Si vous enregistrez un contact dont la fiche était ouverte avant la validation d'une de ses factures, le résultat dépend du contact. \emph{Déjà client}~: Kesh refuse la décoche à l'enregistrement, la case se recoche et se grise, la phrase s'affiche et le reste de votre saisie est conservé. \emph{Pas encore client} (la validation vient de cocher sa case)~: Kesh refuse l'enregistrement, relit le contact et garde votre saisie~; la case est désormais cochée et grisée, et vous enregistrez de nouveau (\S\ref{sec:conflit-contact}).
-    \item \textbf{Qui peut}~: les rôles qui modifient un contact (tableau des rôles du manuel d'administration, «~RBAC et permissions~»)~; une clé d'API \texttt{read-write} est soumise à la même règle.
-    \item \textbf{Par l'API}~: la modification d'un contact remplace tous ses champs, et un champ omis vaut «~faux~» ou s'efface, \texttt{isClient} comme les autres. Renvoyez \texttt{isClient: true}, sans quoi la modification d'un contact qui a des factures émises est refusée (guide de l'API, «~Modifier un contact~»).
-    \item \textbf{Cas rare}~: si une facture est validée à l'instant même où un autre utilisateur décoche la case d'un contact déjà client, la décoche peut passer~; recochez la case.
-\end{itemize}
-
-\subsubsection{Si le contact a changé entre-temps}\label{sec:conflit-contact}
-
-Un contact peut changer pendant que vous le modifiez~: un autre utilisateur, une clé d'API ou vous-même dans un autre onglet. La règle est celle de la société (\S\ref{sec:conflit-societe}) (hors les mentions qui suivent la saisie et l'annonce au lecteur d'écran, propres à l'écran de la société) et du compte bancaire (\S\ref{sec:conflit-compte-bancaire}).
-
-\begin{itemize}
-    \item Votre enregistrement est refusé, et Kesh \textbf{relit le contact} avant de vous laisser recommencer. Le formulaire reste ouvert et votre saisie n'est pas perdue. % R480
-    \item Sous chaque champ que vous aviez modifié et qu'un autre a changé, Kesh montre la valeur \emph{enregistrée entre-temps}. Enregistrer de nouveau la remplacera. Les champs que vous n'aviez pas touchés prennent la valeur enregistrée, signalée par «~Repris de l'enregistrement entre-temps~». Kesh ne renvoie rien tout seul. % R481
-    \item Si le contact porte déjà vos valeurs, la réponse à votre premier clic s'est perdue. Le formulaire se ferme sur «~Ces valeurs étaient déjà enregistrées.~» % R482
-    \item Si la relecture est impossible, l'avis demande de recharger la page. Votre saisie reste à l'écran. % R483
-    \item Un contact \textbf{archivé} entre-temps ne se modifie plus. Le formulaire reste ouvert et affiche «~Transition d'état interdite~». % R484
-    \item À l'\textbf{archivage}, un conflit de version affiche un avis qui propose \emph{Recharger}. \emph{Recharger} relit la liste. % R485
-    \item Quand le conflit ne nomme aucun champ, l'avis dit seulement que le contact a été relu. Enregistrez de nouveau. % R486
-    \item Le numéro TVA du contact suit la même règle que les autres champs~: changé ailleurs, il est repris et signalé~; changé des deux côtés, la valeur enregistrée entre-temps s'affiche sous le champ, et votre saisie n'est pas écrasée. Il se compare comme Kesh le range~: un numéro suisse saisi avec ses points, ses tirets ou son suffixe (\texttt{CHE-123.456.789 TVA}) égale le même numéro enregistré~; un numéro étranger se compare en majuscules, sans espaces, points ni tirets.
-    \item Le numéro IDE s'affiche avec ses points, le numéro TVA comme dans le formulaire (\texttt{CHE-123.456.789 TVA}, un numéro étranger tel quel). La civilité et la langue s'affichent par leur libellé, les cases par «~oui~» ou «~non~», le délai par «~N jours~». % R487
-    \item Si le type du contact (entreprise ou personne) a changé entre-temps, Kesh ne fusionne rien. Votre saisie reste à l'écran et l'avis demande de recharger la page. % R488
-    \item Le délai de paiement et le texte des conditions comptent pour un seul champ. Si vous avez tapé un texte et qu'un autre a posé un délai, l'avis s'affiche sous \emph{Délai}. L'envoi suivant écrit votre texte et retire le délai. % R489
-    \item Deux enregistrements presque simultanés se jugent par la version~: le second reçoit ce conflit. % R490
-    \item Les avertissements de doublon (IDE, nom proche) ne se relancent pas après une reprise de valeurs. Le serveur reste juge. % R491
-    \item Si vous avez changé le type du contact, une valeur enregistrée pour un champ que le nouveau type masque n'apparaît sous aucun champ. L'avis la compte quand même. % R492
-\end{itemize}
-
-\subsubsection{Recherche de contacts}\label{sec:recherche-contacts}
-
-La barre de recherche lit le \textbf{nom} par mots, et complète par une recherche sur l'\textbf{email}, le \textbf{numéro de client} et le \textbf{numéro IDE} --- y compris sur un fragment.
+Pour corriger un contact, cliquez sur \emph{Modifier} dans sa ligne. Le même panneau s'ouvre.
 
 \keshregles
 
 \begin{itemize}
-    \item Le début du dernier mot suffit, dès la première lettre~: «~Marc~» trouve «~Marcel~», «~Marcus~» et «~Marchand~». Les mots qui le précèdent se cherchent entiers, et parmi eux un mot de moins de trois lettres n'est pas cherché. Inutile d'ajouter \texttt{*}~: Kesh le prend pour une espace. % R1527
-    \item Dans le nom, les signes \texttt{+ - > < ( ) \textasciitilde{} * " \textbackslash{} @ \%} séparent les mots~: Kesh les prend pour des espaces. % R1528
-    \item Dans l'adresse e-mail et le numéro de client, la recherche prend le texte tel quel, signes compris~: \texttt{dupont@}, \texttt{exemple.ch} ou \texttt{CLI-2026-00042} se retrouvent en entier ou par fragment. Un terme avec «~@~» ne donne jamais d'erreur. Le numéro IDE, lui, se cherche sans ses séparateurs (encadré ci-dessous). % R1529
-    \item La recherche d'un nom retrouve aussi les fiches dont le nom contient l'un des mots du terme~: une adresse e-mail ramène donc, en plus du contact qui la porte, ceux dont le nom contient l'un de ses mots. % R1530
-    \item Le rôle \emph{Consultation} lit la liste des contacts, mais ne voit ni \emph{Nouveau contact} ni les icônes \emph{Modifier} et \emph{Archiver}~; dans une liste vide, il lit «~Aucun élément trouvé.~» % R1749
+    \item Le Comptable et l'Administrateur créent, modifient et archivent un contact. Le rôle \emph{Consultation} lit la liste~: il ne voit ni \emph{Nouveau contact} ni les icônes \emph{Modifier} et \emph{Archiver}. Dans une liste vide, il lit «~Aucun élément trouvé.~» % R1749
+    \item Le panneau s'ouvre au-dessus de la liste, qui reste affichée. \emph{Annuler} ou \keshkey{Échap} le ferment sans rien enregistrer. % R001
+    \item À gauche se trouvent l'identité et les coordonnées, à droite l'adresse et le paiement. % R493
+    \item Sur un écran étroit, la colonne de gauche vient d'abord, puis celle de droite. % R494
+    \item La touche \keshkey{Tab} suit cet ordre, puis passe aux personnes de contact et aux boutons. % R495
+    \item Sur un écran peu haut, la page défile jusqu'aux boutons. % R497
+    \item Un nouveau contact est proposé comme \emph{Entreprise}, avec la case \emph{Client} cochée. % R002
+    \item Les deux cases sont indépendantes. \emph{Fournisseur} décide des contacts proposés dans une facture fournisseur. Une facture client propose tous les contacts~; la valider coche la case \emph{Client} (\S\ref{sec:client-reste-client}). % R003
+    \item La \emph{Civilité} ne se règle que pour une personne~: \emph{Neutre}, \emph{Monsieur} ou \emph{Madame}. % R004
+    \item L'IDE est facultatif. Kesh contrôle sa forme et son chiffre de contrôle. % R005
+    \item Le \emph{Numéro TVA} est facultatif. C'est un numéro suisse complet, comme \texttt{CHE-123.456.789 TVA}, ou celui d'un autre pays. % R006
+    \item Kesh retire les espaces, les points et les tirets du numéro TVA. Il réécrit ensuite un numéro suisse avec ses séparateurs et son suffixe. % R007
+    \item Valider une facture y fige le numéro TVA du client. Le changer ensuite ne touche plus les factures validées. % R008
+    \item La \emph{Langue de correspondance} est celle de la société tant que vous la laissez \emph{Héritée}. % R009
+    \item Le \emph{Numéro de client} est votre référence (\S\ref{sec:numero-client}). Le délai et les conditions de paiement sont décrits à la \S\ref{sec:conditions-paiement}. % R010
+    \item Tant que \emph{Créer} ou \emph{Enregistrer} reste grisé, une phrase dit pourquoi, au-dessus du bouton ou sous le champ en cause. % R011
 \end{itemize}
 
-C'est ce qui permet de remonter d'une facture papier au contact : saisissez le numéro de client imprimé sur le document.
+\begin{keshrefus}
+    un prénom ou un nom de plus de 70 caractères, une raison sociale de plus de 255 & Kesh ne coupe jamais un nom & raccourcissez le champ nommé \\ % R012
+    un nom fait seulement de caractères invisibles, souvent collés d'un traitement de texte & le champ paraît vide & effacez le champ, puis saisissez-le de nouveau \\ % R013
+    un e-mail de plus de 320 caractères, un téléphone de plus de 50 & Kesh ne coupe rien & raccourcissez-le~; votre saisie reste \\ % R014
+    un IDE ou un numéro TVA mal formé & un numéro faux désignerait une autre entité, et le numéro TVA peut s'imprimer sur la facture & corrigez-le \\ % R015
+    un e-mail mal formé, d'un contact ou d'une personne de contact & aucun message ne lui parviendrait & corrigez-le \\ % R086
+    un IDE déjà porté par un contact, même archivé & un IDE ne désigne qu'une entité & utilisez le contact qui le porte. S'il est archivé, il ne se rétablit pas~: créez le contact sans IDE \\ % R016
+\end{keshrefus}
 
-\begin{keshwarning}
-\textbf{Le numéro IDE se cherche sans ses séparateurs.} Kesh le conserve sous sa
-forme compacte, \texttt{CHE109322551} : c'est donc celle-là qu'il faut saisir
-dans la recherche. La forme imprimée sur les documents officiels,
-\texttt{CHE-109.322.551}, ne remonte \emph{rien}.
-\end{keshwarning}
+%%── 2 ──
+\subsection{L'adresse et le pays}\label{sec:adresse-contact}
 
-Si la liste n'a pas pu être chargée, voir le \S\ref{sec:liste-non-chargee}. % R1721
+\keshconcept
 
-\subsection{Catalogue produits}\label{sec:catalogue-produits}
+L'adresse se saisit en champs séparés~: rue, numéro, NPA, localité et pays. Les banques suisses exigent cette forme sur les QR-factures.
 
-\emph{Catalogue}. Les produits sont les biens ou services que vous vendez régulièrement et que vous voulez réutiliser dans vos factures. La liste montre le taux de chaque article à la forme de la langue (\emph{8,1~\%}) et, dans une société assujettie, sa colonne \emph{Code TVA} (\emph{---} sans code).
+\keshmiseenoeuvre
 
-\subsubsection{Création d'un produit}
+\begin{keshetapes}
+    \item Saisissez le \emph{NPA} et la \emph{Localité}, puis la rue et le numéro au besoin.
+    \item Saisissez le code du \emph{Pays}~: \texttt{CH}, \texttt{FR} ou \texttt{DE}, par exemple.
+\end{keshetapes}
+
+\keshregles
+
+\begin{itemize}
+    \item L'adresse est facultative dans la fiche. Une QR-facture exige le NPA et la localité. % R017
+    \item Le NPA est libre, pour admettre les adresses étrangères. % R018
+    \item Le pays est un code ISO de deux lettres. Kesh propose \texttt{CH}. % R019
+    \item Pour retirer l'adresse d'un contact étranger, videz aussi le pays. % R020
+    \item Une fiche ancienne peut porter un code de pays inconnu. L'écran le signale sous le champ. Elle se modifie sans toucher au pays, mais sa QR-facture ne peut pas être produite. % R021
+\end{itemize}
+
+\begin{keshrefus}
+    un code de pays inconnu, comme \texttt{SU} & la QR-facture serait refusée & saisissez le code exact, ici \texttt{CH} \\ % R022
+    une adresse sans NPA ou sans localité & elle est incomplète & complétez-la, ou videz tous ses champs \\ % R023
+    un pays seul, sauf \texttt{CH} & un pays ne fait pas une adresse & saisissez le NPA et la localité, ou videz le pays \\ % R024
+    une rue de plus de 70 caractères, un numéro ou un NPA de plus de 16, une localité de plus de 35 & la QR-facture ne peut pas les porter, et Kesh ne coupe rien & abrégez le champ nommé~; votre saisie reste \\ % R025
+\end{keshrefus}
+
+%%── 3 ──
+\subsection{Éviter un contact en double}\label{sec:contact-proche}
+
+\keshconcept
+
+Pendant la saisie, Kesh signale les contacts qui pourraient déjà exister. L'avertissement vous informe~: il n'empêche jamais d'enregistrer un nom proche.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Lisez la liste \emph{Contacts déjà enregistrés qui pourraient correspondre}.
+    \item Comparez la localité, le numéro de client ou l'e-mail.
+    \item Si votre contact y figure, cliquez sur \emph{Annuler} et modifiez l'ancien. Sinon, enregistrez.
+\end{keshetapes}
+
+\keshregles
+
+\begin{itemize}
+    \item Deux contacts peuvent porter des noms très proches~: deux sociétés d'un même groupe, deux homonymes, un père et son fils. % R026
+    \item Kesh ne compare le nom qu'aux contacts actifs. Il en lit vingt et en montre cinq, puis dit combien d'autres contacts répondent à la recherche. % R027
+    \item L'absence d'avertissement ne prouve donc pas l'absence de doublon. Si le nom porte un mot courant, comme \emph{Sàrl}, cherchez dans le carnet (\S\ref{sec:recherche-contacts}). % R028
+    \item Un IDE déjà pris est signalé aussi, même si le contact qui le porte est archivé. Dans ce cas, l'enregistrement est refusé. % R029
+\end{itemize}
+
+%%── 4 ──
+\subsection{Les personnes de contact d'une entreprise}\label{sec:personnes-contact}
+
+\keshconcept
+
+Une entreprise peut avoir plusieurs interlocuteurs. Notez leur prénom, leur nom, leur fonction, leur e-mail et leur téléphone. Ces personnes n'apparaissent ni sur les factures ni dans les paiements.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Enregistrez d'abord l'entreprise, puis ouvrez-la par \emph{Modifier}.
+    \item Sous \emph{Personnes de contact}, saisissez la personne.
+    \item Cliquez sur \emph{Ajouter}.
+\end{keshetapes}
+
+\keshregles
+
+\begin{itemize}
+    \item Les personnes figurent sous les deux colonnes de la fiche, sur toute la largeur. % R496
+    \item Un contact de type \emph{Personne} n'a pas de personnes de contact. % R030
+    \item Une personne ne se modifie pas~: supprimez-la, puis ajoutez-la de nouveau. % R031
+    \item \emph{Supprimer} demande une confirmation. Aucun écran ne rétablit la personne supprimée. % R032
+\end{itemize}
+
+\begin{keshrefus}
+    un prénom ou un nom de plus de 70 caractères, une fonction de plus de 100 & Kesh ne coupe rien & raccourcissez le champ~; votre saisie reste \\ % R1772
+    un e-mail de plus de 320 caractères, un téléphone de plus de 50 & de même & de même \\ % R085
+    un ajout sans prénom ou sans nom, ou au nom fait de caractères invisibles & la personne ne serait pas nommée & lisez le motif au-dessus de la liste, puis corrigez \\ % R033
+\end{keshrefus}
+
+%%── 5 ──
+\subsection{Un client qui a des factures émises le reste}\label{sec:client-reste-client}
+
+\keshconcept
+
+Un contact qui a des factures émises reste client. Sa case \emph{Client} est cochée et grisée. Une phrase sous la case donne le nombre de factures.
+
+\keshmiseenoeuvre
+
+Pour décocher la case, dévalidez toutes les factures comptées (\S\ref{sec:suppression-facture}), puis rouvrez la fiche.
+
+\keshregles
+
+\begin{itemize}
+    \item Comptent les factures validées, payées ou non, et les factures annulées par un avoir. % R034
+    \item Ne comptent ni les brouillons, ni les avoirs eux-mêmes. % R035
+    \item Une facture qui ne peut pas être dévalidée laisse son contact client. % R036
+    \item La case \emph{Fournisseur} se décoche librement. Un contact peut être client et fournisseur. % R037
+    \item Valider une facture coche la case \emph{Client} de son contact, même archivé depuis. Kesh le dit à l'écran et l'inscrit au journal d'audit. % R038
+    \item Kesh ne décoche jamais la case. Dévalider une facture, supprimer un brouillon ou établir un avoir n'y change rien. % R039
+    \item Kesh ne corrige aucun contact d'office. Un ancien contact décoché qui a des factures le reste jusqu'à sa prochaine facture validée. Vous pouvez le recocher. % R040
+    \item Une sauvegarde restaurée rend les contacts tels qu'ils étaient. % R041
+    \item Une clé d'API suit la même règle (guide de l'API, «~Modifier un contact~»). % R042
+    \item Une facture peut être validée à l'instant même où quelqu'un décoche la case. La décoche peut alors passer~: recochez-la. % R043
+\end{itemize}
+
+\begin{keshrefus}
+    de décocher \emph{Client} dans une fiche ouverte avant la validation d'une facture & le contact a maintenant une facture émise & si le contact était déjà client, la case se recoche et votre saisie reste~: enregistrez de nouveau. Sinon, suivez la \S\ref{sec:conflit-contact} \\ % R044
+\end{keshrefus}
+
+%%── 6 ──
+\subsection{Si le contact a changé entre-temps}\label{sec:conflit-contact}
+
+\keshconcept
+
+Un contact peut changer pendant que vous le modifiez~: par un autre utilisateur, une clé d'API ou un autre onglet. Kesh refuse alors votre enregistrement, relit le contact et garde votre saisie. La règle est celle de la société (\S\ref{sec:conflit-societe}). % R480
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Lisez l'avis et les valeurs affichées sous les champs.
+    \item Corrigez votre saisie au besoin.
+    \item Cliquez de nouveau sur \emph{Enregistrer}.
+\end{keshetapes}
+
+\keshregles
+
+\begin{itemize}
+    \item Kesh ne renvoie rien tout seul. Enregistrer de nouveau remplace les valeurs affichées sous les champs. % R481
+    \item Si le contact porte déjà vos valeurs, le formulaire se ferme sur «~Ces valeurs étaient déjà enregistrées.~» % R482
+    \item Si la relecture échoue, votre saisie reste à l'écran. Rechargez la page. % R483
+    \item Si le conflit ne nomme aucun champ, l'avis dit seulement que le contact a été relu. Enregistrez de nouveau. % R486
+    \item Kesh compare le numéro TVA comme il le range~: \texttt{CHE-123.456.789 TVA} égale le même numéro sans ses séparateurs. % R045
+    \item L'IDE et le numéro TVA s'affichent avec leurs séparateurs, les cases par «~oui~» ou «~non~», le délai en jours. % R487
+    \item Si le type du contact a changé, Kesh ne reprend rien. Rechargez la page, puis refaites votre modification. % R488
+    \item Le délai et les conditions de paiement comptent pour un seul champ. Si vous avez écrit un texte et qu'un autre a posé un délai, l'avis s'affiche sous le délai. Enregistrer de nouveau écrit votre texte et retire le délai. % R489
+    \item De deux enregistrements presque simultanés, le second reçoit le conflit. % R490
+    \item Une valeur reprise ne fait pas revenir les avertissements de doublon. Kesh juge à l'enregistrement. % R491
+    \item Si vous avez changé le type, l'avis peut compter une valeur que le nouveau type n'affiche pas. % R492
+\end{itemize}
+
+\begin{keshrefus}
+    de modifier un contact archivé entre-temps~: «~Transition d'état interdite~» & un contact archivé ne se modifie plus & cliquez sur \emph{Annuler} \\ % R484
+    d'archiver un contact modifié entre-temps & vous archiveriez une fiche que vous n'avez pas vue & cliquez sur \emph{Recharger}, qui relit la liste, puis recommencez \\ % R485
+\end{keshrefus}
+
+%%── 7 ──
+\subsection{Rechercher un contact}\label{sec:recherche-contacts}
+
+\keshconcept
+
+La recherche lit le nom par mots. Elle lit aussi l'e-mail, le numéro de client et l'IDE, même sur un fragment. Vous remontez ainsi d'une facture imprimée au contact~: saisissez le numéro de client du document.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Saisissez un nom, un e-mail, un numéro de client ou un IDE dans la barre de recherche.
+    \item Réduisez la liste par le type ou par les filtres \emph{Client} et \emph{Fournisseur}.
+    \item Cochez \emph{Inclure archivés} pour voir aussi les contacts archivés.
+\end{keshetapes}
+
+\keshregles
+
+\begin{itemize}
+    \item Le début du dernier mot suffit, dès la première lettre~: «~Marc~» trouve «~Marcel~» et «~Marchand~». Les mots qui le précèdent se cherchent entiers. Parmi eux, un mot de moins de trois lettres est ignoré. % R1527
+    \item Dans le nom, Kesh prend pour des espaces les signes \texttt{+ - > < ( ) \textasciitilde{} * " \textbackslash{} @ \%}. Ajouter \texttt{*} ne sert donc à rien. % R1528
+    \item L'e-mail et le numéro de client se cherchent tels quels, signes compris~: \texttt{dupont@}, \texttt{exemple.ch} ou \texttt{CLI-2026-00042}. % R1529
+    \item Une adresse e-mail ramène aussi les contacts dont le nom contient l'un de ses mots. % R1530
+    \item L'IDE se cherche sans ses séparateurs. Saisissez \texttt{CHE123456789}~: la forme \texttt{CHE-123.456.789} ne trouve rien. % R046
+    \item \emph{Réinitialiser} efface la recherche et les filtres. % R047
+    \item La liste donne vingt contacts par page, triés par nom. % R048
+    \item Si la liste n'a pas pu être chargée, voyez la \S\ref{sec:liste-non-chargee}. % R1721
+\end{itemize}
+
+%%── 8 ──
+\subsection{Archiver un contact}\label{sec:archiver-contact}
+
+\keshconcept
+
+Un contact dont vous ne vous servez plus s'archive. Il quitte la liste, et ses factures restent.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Sur la ligne du contact, cliquez sur l'icône \emph{Archiver}.
+    \item Confirmez par \emph{Archiver}.
+\end{keshetapes}
+
+\keshregles
+
+\begin{itemize}
+    \item L'archivage est définitif~: aucun écran ne rétablit un contact archivé. % R049
+    \item \emph{Inclure archivés} montre le contact dans la liste, sans ses boutons. Il ne se modifie plus. % R050
+    \item Son IDE reste réservé. Son numéro de client redevient libre (\S\ref{sec:numero-client}). % R051
+    \item Une nouvelle facture n'accepte pas un contact archivé. % R052
+\end{itemize}
+
+%%── 9 ──
+\subsection{Créer un article du catalogue}\label{sec:catalogue-produits}
+
+\keshconcept
+
+Le \emph{Catalogue} réunit les biens et les services que vous vendez souvent. Une ligne de facture en reprend le nom, le prix et le compte de produit.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Ouvrez \emph{Quotidien} → \emph{Catalogue}, puis cliquez sur \emph{Nouveau produit}.
+    \item Saisissez le \emph{Nom} et le \emph{Prix unitaire}.
+    \item Choisissez le \emph{Code TVA}, si votre société est inscrite à la TVA, ou le \emph{Taux TVA}.
+    \item Choisissez au besoin le \emph{Compte de produit}, puis cliquez sur \emph{Créer}.
+\end{keshetapes}
 
 \keshscreenshot{produit-nouveau.png}{Création d'un article dans le panneau de la page, avec son code TVA~: le taux vient du code.}
 
-\emph{Nouveau produit} ouvre le formulaire dans un \textbf{panneau} au-dessus de la liste, qui reste affichée~; \emph{Annuler} ou la touche \emph{Échap} le ferment sans rien enregistrer. Renseigner :
+\keshregles
 
 \begin{itemize}
-    \item \textbf{Nom} : libellé qui apparaîtra sur les factures, 255~caractères au plus. Kesh refuse un nom déjà pris par un autre article de la société, même archivé.
-    \item \textbf{Description} (facultative) : 1000~caractères au plus.
-    \item \textbf{Prix unitaire}. Il se lit comme le montant d'une écriture (cf. \emph{Saisie d'une écriture en partie double})~: point ou virgule décimale, quatre décimales au plus, apostrophe des milliers (\texttt{1'250}). \textbf{\texttt{1.250} est refusé comme ambigu}~: écrivez \texttt{1'250} pour mille deux cent cinquante francs, ou \texttt{1.25} pour un franc vingt-cinq~; le message s'affiche sous le champ, l'article n'est pas enregistré et votre saisie reste. Un prix de 1 à 999~francs, sans apostrophe, à trois décimales s'écrit avec la quatrième~: \texttt{12.1250}, non \texttt{12.125}~; \texttt{0.125} et \texttt{1'234.125} ne sont pas concernés.
-    \item \textbf{Taux TVA} : le sélecteur propose les taux actifs \textbf{non échus} de la société, ceux de l'écran \emph{Paramètres} → \emph{Taux de TVA} en vigueur aujourd'hui ou plus tard. À la création de la société, Kesh y pose les taux suisses en vigueur depuis le 1\textsuperscript{er} janvier 2024 (0~\%, 2,6~\%, 3,8~\%, 8,1~\%)~; l'assujettissement et la méthode de chaque année se règlent à part (\S\ref{sec:parametres-tva})~; les codes TVA, qui disent ce qu'est chaque opération pour le décompte, sont décrits au \S\ref{sec:codes-tva}.
-    \item \textbf{Compte de produit} (facultatif) : le compte du plan comptable sur lequel le chiffre d'affaires de cet article sera crédité — par exemple 3200 \emph{Prestations de services} pour du conseil, ou un sous-compte 3200.1 \emph{Maintenance}, à créer d'abord dans le plan, pour un abonnement. Quand vous montez une facture depuis le catalogue, la ligne créée reprend ce compte automatiquement ; vous pouvez encore le changer sur la ligne. \textbf{Laissé vide}, l'article n'impose rien : la ligne suit alors le compte de produit par défaut de la société. Si la liste des comptes ne se charge pas, ce champ se bloque (il dit «~Liste des comptes indisponible~») et \textbf{Kesh refuse d'enregistrer l'article}, \emph{Entrée} comprise, tant qu'elle manque ou se charge~; le bouton d'enregistrement reste grisé pendant ce temps~; \emph{Réessayer} relance le chargement sans perdre la saisie (voir \S\ref{sec:champ-compte-indisponible}, chapitre \emph{Écritures comptables}).
-    \item \textbf{Code TVA} (facultatif, dans une société assujettie) : le code que Kesh \textbf{propose} aux lignes de facture ajoutées depuis cet article (\S\ref{sec:code-tva-ligne})~; il ne s'y recopie pas. La liste n'offre que les codes qu'une vente peut porter. Quand un code est posé, le champ \emph{Taux TVA} passe en lecture et montre le taux du code au jour~: pour changer de taux, changez de code. Si la catégorie du code n'a aucun taux actif ce jour, le taux reste à choisir. Changer le code d'un article ne touche aucune facture. Une société non inscrite à la TVA ne voit pas ce champ.
-    \item \textbf{Type de prix} : la fiche dit «~Prix saisis hors taxe (HT)~»~: pour l'instant, le prix d'un article est hors taxe. Les prix TTC viendront.
+    \item Le rôle \emph{Consultation} lit le \emph{Catalogue}, sans les boutons de saisie. % R1750
+    \item Le nom est celui qui paraît sur les factures. La description est facultative. % R053
+    \item Le champ de la description s'arrête à 1000 caractères~: un texte collé plus long est coupé. % R087
+    \item Le prix se lit comme le montant d'une écriture (\S\ref{sec:champ-compte-indisponible})~: point ou virgule, quatre décimales au plus, apostrophe des milliers. % R054
+    \item Le prix d'un article est hors taxe. La fiche le rappelle~: «~Prix saisis hors taxe (HT)~». % R055
+    \item Le sélecteur propose les taux actifs et non échus de la société. Ils se règlent dans \emph{Paramètres} → \emph{Taux de TVA} (\S\ref{sec:parametres-tva}). % R056
+    \item \textbf{Taux TVA}~: à la création de la société, Kesh pose les taux suisses de 2024, soit 0~\%, 2,6~\%, 3,8~\% et 8,1~\%. % R057
+    \item Seule une société inscrite à la TVA voit le \emph{Code TVA} (\S\ref{sec:codes-tva}). La liste n'offre que les codes d'une vente. % R058
+    \item Avec un code, le \emph{Taux TVA} ne se saisit plus~: Kesh montre le taux du code à la date du jour. Pour changer de taux, changez de code. % R059
+    \item Si le code n'a aucun taux actif ce jour, le taux reste à choisir. % R060
+    \item Le code est proposé à la ligne de facture, sans y être recopié (\S\ref{sec:code-tva-ligne}). Changer le code d'un article ne touche aucune facture. % R061
+    \item Le \emph{Compte de produit} est le compte qui reçoit la vente, par exemple 3200 \emph{Prestations de services}. La ligne de facture le reprend, et vous pouvez l'y changer. % R062
+    \item Laissé vide, il laisse la ligne suivre le compte de produit par défaut de la société. % R063
+    \item Dans la liste, le taux s'écrit à la forme de la langue (\emph{8,1~\%}). Une société inscrite à la TVA y voit une colonne \emph{Code TVA}, avec \emph{---} sans code. % R064
 \end{itemize}
 
-\subsubsection{Modification d'un produit}
+\begin{keshrefus}
+    un nom déjà pris par un article, même archivé & deux articles se confondraient & choisissez un autre nom \\ % R065
+    un nom de plus de 255 caractères & la limite est fixe & raccourcissez le nom \\ % R066
+    un prix négatif ou supérieur à un milliard & il ne peut pas être facturé & corrigez-le \\ % R067
+    un prix ambigu, comme \texttt{1.250} & mille deux cent cinquante, ou un franc vingt-cinq~? & écrivez \texttt{1'250} ou \texttt{1.25}. Pour trois décimales, ajoutez un zéro~: \texttt{12.1250} \\ % R068
+    d'enregistrer tant que la liste des comptes manque & le compte de l'article ne s'affiche pas & cliquez sur \emph{Réessayer}~; votre saisie reste (\S\ref{sec:champ-compte-indisponible}) \\ % R069
+\end{keshrefus}
 
-Le bouton \emph{Modifier} d'une ligne du \emph{Catalogue} ouvre le panneau \emph{Modifier le produit}, avec les mêmes champs et les mêmes règles. Si Kesh remplace le taux envoyé par celui du code, ou si la catégorie du code n'a pas de taux ce jour, une notification le dit. Un article archivé ne se modifie plus~: sa ligne n'a pas de bouton \emph{Modifier}.
+%%── 10 ──
+\subsection{Modifier ou archiver un article}\label{sec:modifier-article}
 
-\begin{itemize}
-    \item Si le taux d'un article a été désactivé depuis (il figure alors comme \emph{Inactif} sur l'écran \emph{Taux de TVA}, et aucun autre taux actif ne porte la même valeur~: Kesh juge un taux désactivé par sa valeur), ou s'il est échu (sa date de fin est passée), le panneau s'ouvre avec le champ \emph{Taux TVA} \textbf{vide} et un avis qui nomme ce taux (un article sans code TVA, dont le taux se choisit). Kesh ne choisit pas un autre taux à votre place~: choisissez un taux actif, sans quoi l'article ne s'enregistre pas. Kesh refuse un taux désactivé, même inchangé. Une facture n'accepte pas non plus de ligne à ce taux (\S~\ref{sec:prix-taux-ligne}).
-    \item Dans le \emph{Catalogue}, un article actif dont le taux est désactivé (ou échu) porte la marque \emph{Taux désactivé}~: ouvrez-le par le bouton \emph{Modifier} et choisissez un taux actif. Un article archivé ne porte pas la marque~: il ne se modifie plus.
-\end{itemize}
+\keshconcept
 
-\subsubsection{Recherche dans le catalogue}
+Un article se corrige à tout moment. Les factures déjà établies ne changent pas. Un article qui ne se vend plus s'archive.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Sur la ligne de l'article, cliquez sur \emph{Modifier}.
+    \item Corrigez les champs, puis cliquez sur \emph{Enregistrer}.
+\end{keshetapes}
+
+Pour le retirer, cliquez sur \emph{Archiver}, puis confirmez.
 
 \keshregles
 
 \begin{itemize}
-    \item La recherche lit le nom et la description de l'article, par mots~: le début du dernier mot suffit, et les signes \texttt{+ - > < ( ) \textasciitilde{} * " \textbackslash{} @ \%} séparent les mots, dans le nom comme dans la description. Un terme fait uniquement de ces signes ne trouve aucun article. % R1531
-    \item Le rôle \emph{Consultation} lit le \emph{Catalogue} comme la liste des contacts, selon la même règle (\S\ref{sec:recherche-contacts}). % R1750
+    \item Les champs et les refus sont ceux de la création (\S\ref{sec:catalogue-produits}). % R070
+    \item Une notification dit si Kesh a remplacé le taux par celui du code, ou si le code n'a pas de taux ce jour. % R071
+    \item Un article actif dont le taux est désactivé ou échu porte la marque \emph{Taux désactivé}. Ouvrez-le et choisissez un taux actif. % R072
+    \item Pour un tel article sans code TVA, le champ \emph{Taux TVA} s'ouvre vide, sous un avis qui nomme l'ancien taux. Kesh ne choisit pas à votre place. % R073
+    \item Kesh juge un taux par sa valeur~: un autre taux actif de même valeur suffit. % R074
+    \item L'archivage est définitif à l'écran. \emph{Inclure archivés} montre l'article, sans le bouton \emph{Modifier} ni la marque. % R075
 \end{itemize}
 
-Si la liste n'a pas pu être chargée, voir le \S\ref{sec:liste-non-chargee}. % R1722
+\begin{keshrefus}
+    un taux désactivé ou échu, même inchangé & il ne s'applique plus, et une ligne de facture le refuserait (\S\ref{sec:prix-taux-ligne}) & choisissez un taux actif \\ % R076
+    un article modifié par quelqu'un d'autre depuis son ouverture & vous écraseriez sa modification & cliquez sur \emph{Recharger}, puis refaites la vôtre~: contrairement à un contact, votre saisie est perdue \\ % R077
+\end{keshrefus}
 
-\subsection{Conditions de paiement}
+%%── 11 ──
+\subsection{Rechercher un article}
 
-Kesh n'a pas de liste de conditions de paiement à définir d'avance. Sur la fiche d'un contact, les conditions s'écrivent en texte libre (100~caractères au plus) ou se donnent par un délai de paiement de 0 à 365~jours, dont Kesh génère le libellé. Sur une facture, le champ \emph{Conditions de paiement} est un texte libre de 255~caractères au plus~; vide, il reprend celles du client choisi.
+\keshconcept
 
+La recherche du \emph{Catalogue} lit le nom et la description des articles, par mots.
+
+\keshmiseenoeuvre
+
+Saisissez un mot ou son début dans la barre de recherche.
+
+\keshregles
+
+\begin{itemize}
+    \item Le début du dernier mot suffit. Les signes de la \S\ref{sec:recherche-contacts} séparent les mots, dans la description aussi. Un terme fait seulement de ces signes ne trouve rien. % R1531
+    \item Un terme compte 100 caractères au plus. % R078
+    \item Un clic sur le titre \emph{Nom}, \emph{Prix} ou \emph{TVA} trie la liste. % R079
+    \item Si la liste n'a pas pu être chargée, voyez la \S\ref{sec:liste-non-chargee}. % R1722
+\end{itemize}
+
+%%── 12 ──
+\subsection{Le délai et les conditions de paiement}\label{sec:conditions-paiement}
+
+\keshconcept
+
+Les conditions de paiement s'impriment sur la facture, par exemple «~30 jours net~». Vous les donnez au contact par un délai ou par un texte libre.
+
+\keshmiseenoeuvre
+
+Dans la fiche du contact, saisissez le \emph{Délai de paiement (jours)}, ou écrivez les \emph{Conditions de paiement}.
+
+\keshregles
+
+\begin{itemize}
+    \item Le délai va de 0 à 365 jours. Il fixe l'échéance proposée pour les factures du contact. % R080
+    \item Avec un délai, Kesh écrit les conditions lui-même, dans la langue du contact. Zéro jour donne «~Payable au comptant~». Le champ du texte est alors bloqué, et son ancien texte est effacé. % R081
+    \item Sans délai, le texte est libre, de 100 caractères au plus. % R082
+    \item Sur une facture, le champ \emph{Conditions de paiement} est un texte libre de 255 caractères au plus. Quand vous choisissez le client, Kesh remplit ce champ, s'il est vide, avec les conditions de sa fiche. Vous pouvez ensuite les changer. % R083
+    \item Kesh n'a pas de liste de conditions à définir d'avance. % R084
+\end{itemize}
+
+\keshfintroisparties

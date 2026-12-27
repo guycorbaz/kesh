@@ -1899,13 +1899,6 @@ const MULTI_SOCIETE_ASSUME: &[(&str, &str)] = &[
         "docs/manual/fr/admin-manual.tex",
         "PUT /api/v1/companies/current/address",
     ),
-    // Le chemin d'une route, Story 37-1 (AC-10, V6) : le réglage multi-devises
-    // activé par une session d'Administrateur ; `companies` n'y promet aucune
-    // multi-société.
-    (
-        "docs/manual/fr/user-manual.tex",
-        "PUT /api/v1/companies/current/currency-settings",
-    ),
     // Dit l'absence (deux occurrences : `super-admin`, `sélecteur de société`).
     (
         "docs/manual/fr/admin-manual.tex",
@@ -2009,10 +2002,12 @@ const MULTI_SOCIETE_ASSUME: &[(&str, &str)] = &[
 /// du manuel d'administration ne décrit plus le modèle de données comme multi-société,
 /// soit 16 − 1 = 15 ; + 3 le 2026-12-21, #2044 : le motif « deux sociétés » voit les
 /// trois phrases « deux sociétés d'un même groupe » du manuel utilisateur (lettrage,
-/// carnet d'adresses, proposition de fournisseur), assumées, soit 15 + 3 = 18).
+/// carnet d'adresses, proposition de fournisseur), assumées, soit 15 + 3 = 18 ;
+/// − 1 le 2026-12-27, Story 77-7 : le chapitre « Comptabilité multi-devises » ne donne plus
+/// la route du réglage, décrite au guide de l'API, soit 18 − 1 = 17).
 /// Un motif qui cesserait de voir
 /// un site rougit (A-9, B10 : `>=` laissait passer une occurrence perdue).
-const MULTI_SOCIETE_TOTAL: usize = 18;
+const MULTI_SOCIETE_TOTAL: usize = 17;
 
 /// **G18** (#127) — une installation porte une société : la documentation
 /// utilisateur ne promet pas le contraire. Chaque occurrence de
