@@ -1522,10 +1522,11 @@
 						? i18nMsg('bank-accounts-labels-wise-account', 'Compte Wise')
 						: i18nMsg('bank-accounts-labels-paypal-account', 'Compte PayPal')}
 			</label>
+			<!-- Story 119-2 (#1816) — pas de `maxlength` : il coupait en silence un libellé collé trop
+			     long ; `validateProviderFields` le refuse avec un message. -->
 			<Input
 				id="{prefix}-{formProvider}-account"
 				bind:value={formProviderAccount}
-				maxlength={PROVIDER_ACCOUNT_MAX_CHARS}
 				list="{prefix}-{formProvider}-labels"
 				placeholder={formProvider === 'stripe' ? 'Stripe boutique' : formProvider === 'wise' ? 'Wise Pro' : 'PayPal www'}
 				data-testid="{prefix}-{formProvider}-account"
