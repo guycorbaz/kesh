@@ -42,4 +42,19 @@ describe('VatFormUncodedDocuments', () => {
 		expect(fournisseur.textContent).toBe('Facture fournisseur #12');
 		expect(avis.textContent).toContain('Client fictif SA, du 10.02.2027, à compter au 15.04.2027');
 	});
+
+	it.each([
+		[20, 20, null],
+		[21, 20, 'et 1 autre facture'],
+		[23, 20, 'et 3 autres factures'],
+	])('%i pièces : %i lignes, reste « %s »', (total, lignes, reste) => {
+		render(VatFormUncodedDocuments, {
+			documents: Array.from({ length: total }, (_, i) => piece({ id: i + 1 })),
+		});
+		expect(screen.getAllByTestId('vat-form-uncoded-entry')).toHaveLength(lignes);
+		// L'ordre du serveur : les premières restent, la suite est comptée.
+		expect(screen.getByTestId('vat-form-uncoded-link-invoice-1')).toBeTruthy();
+		expect(screen.queryByTestId('vat-form-uncoded-link-invoice-21')).toBeNull();
+		expect(screen.queryByTestId('vat-form-uncoded-others')?.textContent?.trim() ?? null).toBe(reste);
+	});
 });

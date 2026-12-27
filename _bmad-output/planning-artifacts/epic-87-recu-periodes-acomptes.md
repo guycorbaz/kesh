@@ -191,7 +191,7 @@ une migration, `20261219000001_vat_instalments` : une table neuve, celle des aco
 relever `kesh_version_min_required` (qui reste à 0.17.6). Le retour à la version précédente passe par cette sauvegarde :
 l'image précédente ne démarre pas sur une base migrée. Une sauvegarde d'avant la mise à jour se réimporte, sans acompte.
 
-⚠️ **Factures déjà écrites sans code TVA** — jusqu'à la 0.30.0, une facture client ou fournisseur datée d'une année en
+⚠️ **Factures déjà écrites sans code TVA** — jusqu'à la 0.31.0, une facture client ou fournisseur datée d'une année en
 contre-prestations reçues s'écrivait sans code TVA. La release sert le décompte de cette
 année, mais ne réécrit aucune facture : celles d'avant n'y sont **pas comptées**. L'écran *Décompte TVA* les liste, période
 par période, sans bloquer le dépôt (`uncodedDocuments` à `GET /vat-periods/{year}/{period}/form`, ajout, omis quand il
