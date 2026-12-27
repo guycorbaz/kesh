@@ -360,7 +360,15 @@
 	     caractères tronquée (R0 (g)) : `sm:max-w-4xl`, et des largeurs de colonnes qui donnent la
 	     place au compte et à la description. La largeur seule, sans `max-h` ni défilement : un
 	     ancêtre défilant rognerait la liste du champ de compte, rendue en `absolute` (#1181). -->
-	<Dialog.Content class="sm:max-w-4xl" data-testid="transaction-split-modal">
+	<!-- Pas de fermeture pendant l'envoi (Échap, clic à côté, croix), comme *Annuler* : une autre
+	     fenêtre ouverte entre-temps serait fermée par la fin de cet envoi (#1418). -->
+	<Dialog.Content
+		class="sm:max-w-4xl"
+		data-testid="transaction-split-modal"
+		escapeKeydownBehavior={submitting ? 'ignore' : 'close'}
+		interactOutsideBehavior={submitting ? 'ignore' : 'close'}
+		showCloseButton={!submitting}
+	>
 		<Dialog.Header>
 			<Dialog.Title>
 				{i18nMsg('reconciliation-split-modal-title', 'Éclater la transaction')}
