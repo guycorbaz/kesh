@@ -24,8 +24,19 @@
 </script>
 
 <Dialog.Root open onOpenChange={(o) => !o && !busy && onclose()}>
-	<Dialog.Content data-testid="{testid}-dialog">
-		<Dialog.Header>
+	<Dialog.Content
+		data-testid="{testid}-dialog"
+		showCloseButton={!busy}
+		onEscapeKeydown={(e) => {
+			if (busy) e.preventDefault();
+		}}
+		onInteractOutside={(e) => {
+			if (busy) e.preventDefault();
+		}}
+	>
+		<!-- Pendant l'envoi, rien ne ferme la fenêtre : sans `preventDefault`, `bits-ui` la fermerait avant
+		     `onOpenChange`, et le refus se perdrait (patron de `VatReturnFileDialog`). -->
+		<Dialog.Header class="[overflow-wrap:anywhere]">
 			<Dialog.Title>{title}</Dialog.Title>
 			<Dialog.Description>{i18nMsg('buildings-delete-body', 'La suppression est définitive.')}</Dialog.Description>
 		</Dialog.Header>

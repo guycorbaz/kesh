@@ -324,10 +324,10 @@ Une intégration peut faire de même par l'API~: \texttt{docs/api-external.md}, 
     \item Les immeubles sont triés par nom, les objets par libellé, 50 par page. La colonne \emph{Objets} compte aussi les objets archivés. % R2092
     \item Les éléments archivés sont masqués. Une case les montre, dans la liste des immeubles et dans chaque fiche. La liste garde sa case et sa page dans l'adresse de l'écran~; une fiche repart sans les objets archivés, à la première page. % R2093
     \item \emph{Archiver} et \emph{Réactiver} agissent tout de suite. \emph{Supprimer} demande une confirmation, et la suppression est définitive. % R2094
-    \item Tant que le formulaire d'un objet est ouvert, les autres boutons de la fiche sont éteints. Enregistrez-le ou annulez-le pour les retrouver. % R2095
+    \item Tant que le formulaire d'un objet est ouvert, les autres boutons de la fiche sont éteints, sauf ceux qui changent de page dans le tableau. Enregistrez-le ou annulez-le pour les retrouver. % R2095
     \item \emph{Annuler}, ou la touche Échap, ferme un formulaire sans enregistrer. Quitter la page avec un objet en cours de saisie demande une confirmation. % R2096
     \item Si quelqu'un a modifié le même élément entre-temps, rien n'est enregistré. Dans un formulaire, votre saisie reste~: \emph{Recharger} la remplace par la version à jour. Ailleurs, Kesh relit la fiche et vous recommencez. % R2097
-    \item Quand la réponse du serveur se perd, Kesh ne sait pas si le geste a été fait. Il le dit et relit la fiche ou la liste. Vérifiez avant de recommencer. % R2098
+    \item Quand la réponse du serveur se perd, Kesh ne sait pas si le geste a été fait. Il le dit et relit la fiche ou la liste. Vérifiez avant de recommencer. Après une suppression, cette relecture suffit~: si l'élément n'est plus là, Kesh annonce qu'il est supprimé. % R2098
     \item Une fiche supprimée, ou dont l'adresse est fausse, affiche «~Immeuble introuvable~», avec un lien vers la liste. % R2099
 \end{itemize}
 

@@ -64,7 +64,7 @@ dessous — non dans une fenêtre.
      panneau en cachait le titre, et la phrase que la page pose au-dessus. -->
 <section
 	bind:this={panneau}
-	class="max-w-3xl rounded-md border border-border bg-background shadow-sm"
+	class="max-w-3xl break-words rounded-md border border-border bg-background shadow-sm"
 	style="margin-block-end: var(--kesh-section-margin); padding: var(--kesh-padding); scroll-margin-top: 7rem;"
 	aria-labelledby={titreId}
 	data-testid={testid}

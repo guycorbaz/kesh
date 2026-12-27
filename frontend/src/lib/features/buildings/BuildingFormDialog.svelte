@@ -64,8 +64,19 @@
 </script>
 
 <Dialog.Root open onOpenChange={(o) => !o && !envoi.submitting && onclose()}>
-	<Dialog.Content data-testid="building-form-dialog">
-		<Dialog.Header>
+	<Dialog.Content
+		data-testid="building-form-dialog"
+		showCloseButton={!envoi.submitting}
+		onEscapeKeydown={(e) => {
+			if (envoi.submitting) e.preventDefault();
+		}}
+		onInteractOutside={(e) => {
+			if (envoi.submitting) e.preventDefault();
+		}}
+	>
+		<!-- Pendant l'envoi, rien ne ferme la fenêtre : sans `preventDefault`, `bits-ui` la fermerait avant
+		     `onOpenChange`, et le refus se perdrait (patron de `VatReturnFileDialog`). -->
+		<Dialog.Header class="[overflow-wrap:anywhere]">
 			<Dialog.Title>
 				{building
 					? i18nMsg('buildings-edit-title', 'Modifier l’immeuble')

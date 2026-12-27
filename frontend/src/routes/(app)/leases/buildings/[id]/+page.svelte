@@ -8,7 +8,7 @@
 	 * panneau. La case et la page des objets sont un état local, hors de l'adresse :
 	 * `guardUnsavedChanges` retient tout `goto`, même vers la même page.
 	 */
-	import { untrack } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import { ArrowLeft, Pencil, Plus } from '@lucide/svelte';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
@@ -151,6 +151,21 @@
 		);
 	const unitGoneText = () => i18nMsg('buildings-unit-gone', 'Cet objet n’existe plus. La fiche a été relue.');
 
+	/**
+	 * Rend le focus que le geste a perdu : le bouton pressé s'est éteint, ou sa ligne a disparu. Pour
+	 * l'immeuble, le premier bouton de l'en-tête ; pour un objet, celui de sa ligne, ou le titre des objets.
+	 */
+	async function restoreFocus(unitId: number | null) {
+		await tick();
+		const actif = document.activeElement;
+		// Encore dans la fenêtre qui se ferme : perdu aussi.
+		if (actif !== null && actif !== document.body && !actif.closest('[data-slot="dialog-content"]')) return;
+		const zone = unitId === null ? '#building-actions' : `#unit-actions-${unitId}`;
+		const cible =
+			document.querySelector<HTMLElement>(`${zone} button:not([disabled])`) ?? document.getElementById('units-title');
+		cible?.focus();
+	}
+
 	// --- Gestes directs --------------------------------------------------------------------------
 	/** Un refus hors d'un formulaire : relire si l'état a changé, puis le dire dans l'avis. */
 	async function refuse(err: unknown, onUnit: boolean) {
@@ -171,7 +186,7 @@
 		}
 	}
 
-	async function run(action: () => Promise<unknown>, onUnit: boolean) {
+	async function run(action: () => Promise<unknown>, unitId: number | null) {
 		if (busy || panelOpen) return;
 		busy = true;
 		notice = null;
@@ -179,10 +194,11 @@
 			await action();
 			await read();
 		} catch (err) {
-			await refuse(err, onUnit);
+			await refuse(err, unitId !== null);
 		} finally {
 			busy = false;
 		}
+		await restoreFocus(unitId);
 	}
 
 	function openEdit() {
@@ -246,6 +262,8 @@
 			await refuse(err, unit !== null);
 		} finally {
 			busy = false;
+			// Fenêtre fermée : son bouton d'ouverture a disparu avec la ligne.
+			if (!deleting && !notFound) await restoreFocus(unit?.id ?? null);
 		}
 	}
 
@@ -263,10 +281,13 @@
 		const rang = shown.findIndex((u) => u.id === saved.id);
 		if (rang >= 0) offset = Math.floor(rang / BUILDING_PAGE_SIZE) * BUILDING_PAGE_SIZE;
 		panel = null;
+		// Le bouton qui a ouvert le panneau a pu changer de page.
+		await restoreFocus(saved.id);
 	}
 
 	async function unitGone() {
-		if ((await read()) === 'gone') return;
+		// Relecture en échec : l'avis de lecture est là, et la saisie reste.
+		if ((await read()) !== 'ok') return;
 		panel = null;
 		notice = unitGoneText();
 	}
@@ -276,7 +297,11 @@
 		const cible = panel?.unit;
 		if (!cible || (await read()) !== 'ok') return null;
 		const frais = building?.units.find((u) => u.id === cible.id);
-		if (frais?.active && building?.active) return frais;
+		if (frais?.active && building?.active) {
+			// Le titre du panneau suit l'objet relu.
+			panel = { unit: frais };
+			return frais;
+		}
 		panel = null;
 		notice = frais ? changedText() : unitGoneText();
 		return null;
@@ -328,7 +353,7 @@
 	</p>
 	{#if !building}
 		{#if loading}
-			<p class="text-sm text-text-muted" data-testid="building-loading">{i18nMsg('common-loading', 'Chargement…')}</p>
+			<p class="text-sm text-text-muted" role="status" data-testid="building-loading">{i18nMsg('common-loading', 'Chargement…')}</p>
 		{:else if loadError}
 			{@render loadNotice()}
 		{/if}
@@ -337,7 +362,7 @@
 		<PageHeader title={b.name} description={b.address ?? undefined} data-testid="building-title">
 			{#snippet actions()}
 				{#if canWrite}
-					<div class="flex flex-wrap justify-end gap-2">
+					<div id="building-actions" class="flex flex-wrap justify-end gap-2">
 						{#if b.active}
 							<Button
 								variant="outline"
@@ -352,7 +377,7 @@
 								variant="outline"
 								disabled={busy || panelOpen}
 								aria-describedby={describedBy()}
-								onclick={() => void run(() => archiveBuilding(b.id, b.version), false)}
+								onclick={() => void run(() => archiveBuilding(b.id, b.version), null)}
 								data-testid="building-archive"
 							>
 								{i18nMsg('buildings-archive', 'Archiver')}
@@ -361,7 +386,7 @@
 							<Button
 								disabled={busy || panelOpen}
 								aria-describedby={describedBy()}
-								onclick={() => void run(() => reactivateBuilding(b.id, b.version), false)}
+								onclick={() => void run(() => reactivateBuilding(b.id, b.version), null)}
 								data-testid="building-reactivate"
 							>
 								{i18nMsg('buildings-reactivate', 'Réactiver')}
@@ -450,7 +475,7 @@
 		<section aria-labelledby="units-title">
 			<div class="mb-4 flex items-center justify-between gap-4">
 				<div class="min-w-0">
-					<h2 id="units-title" class="text-xl font-semibold text-text">
+					<h2 id="units-title" tabindex="-1" class="text-xl font-semibold text-text outline-none">
 						{i18nMsg('buildings-units-title', 'Objets')}
 					</h2>
 					<p class="text-sm text-text-muted">
@@ -544,7 +569,7 @@
 										</Table.Cell>
 										{#if canWrite}
 											<Table.Cell class="text-right">
-												<div class="flex items-center justify-end gap-1">
+												<div id="unit-actions-{u.id}" class="flex items-center justify-end gap-1">
 													{#if u.active && canEditUnits}
 														{@const nom = i18nMsg('buildings-unit-edit', 'Modifier l’objet { $label }', { label: u.label })}
 														<Tooltip.Root delayDuration={500} disableHoverableContent>
@@ -574,7 +599,7 @@
 															size="sm"
 															disabled={busy || panelOpen}
 															aria-describedby={describedBy(u.id)}
-															onclick={() => void run(() => archiveUnit(u.id, u.version), true)}
+															onclick={() => void run(() => archiveUnit(u.id, u.version), u.id)}
 															data-testid="unit-archive-{u.id}"
 														>
 															{i18nMsg('buildings-archive', 'Archiver')}
@@ -585,7 +610,7 @@
 															size="sm"
 															disabled={busy || panelOpen}
 															aria-describedby={describedBy(u.id)}
-															onclick={() => void run(() => reactivateUnit(u.id, u.version), true)}
+															onclick={() => void run(() => reactivateUnit(u.id, u.version), u.id)}
 															data-testid="unit-reactivate-{u.id}"
 														>
 															{i18nMsg('buildings-reactivate', 'Réactiver')}

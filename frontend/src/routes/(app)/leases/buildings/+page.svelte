@@ -99,7 +99,7 @@
 </div>
 
 {#if loading && buildings.length === 0}
-	<p class="text-sm text-text-muted" data-testid="buildings-loading">{i18nMsg('common-loading', 'Chargement…')}</p>
+	<p class="text-sm text-text-muted" role="status" data-testid="buildings-loading">{i18nMsg('common-loading', 'Chargement…')}</p>
 {:else if loadError}
 	<Notice tone="erreur" data-testid="buildings-load-error">
 		{i18nMsg('buildings-load-error', 'Les immeubles n’ont pas pu être chargés.')}
