@@ -1,8 +1,8 @@
 # Correctif : réactiver un contact archivé (#2304)
 
-Status: ready-for-dev
+Status: review
 
-*Fiche rédigée le 2026-12-27, branche `story/fix-reactiver-un-contact`, partie de `main` à `007283108`. Issue : #2304. Sans migration ; un ajout au contrat de l'API, aucune rupture. Tout ce qui suit a été établi par lecture ; rien n'a été compilé ni exécuté.*
+*Fiche rédigée le 2026-12-27, branche `story/fix-reactiver-un-contact`, partie de `main` à `007283108`. Issue : #2304. Sans migration ; un ajout au contrat de l'API, aucune rupture. La fiche a été établie par lecture ; ce qui a tourné est au Dev Agent Record.*
 
 Abréviations : **RC** = `crates/kesh-db/src/repositories/contacts.rs` ; **RT** = `crates/kesh-api/src/routes/contacts.rs` ; **PG** = `frontend/src/routes/(app)/contacts/+page.svelte` ; **CA** = `docs/manual/fr/chapitres/utilisateur/carnet-d-adresses.tex`.
 
@@ -132,14 +132,14 @@ Deux clés à corriger, avec leur repli dans PG :
 
 ## Tâches
 
-- [ ] **T1** — Tests rouges de `kesh-db` et `kesh-api`, sortie gardée, commit.
-- [ ] **T2** — RC `reactivate(pool, company_id, id, version, acteur)` ; variante `DbError` et son code ; doc de `backfill_client_number_canonical` et des tests qui disent « aucune route ne réactive » (`backfill.rs`, `client_number_canonical_backfill.rs:176`, RC:2512, `kesh-i18n/src/loader.rs:315`).
-- [ ] **T3** — RT, `lib.rs`, `errors.rs`, `audit_labels.rs`, registres.
-- [ ] **T4** — Clés des quatre langues (D5).
-- [ ] **T5** — Tests Vitest rouges, puis `contacts.api.ts` et PG.
-- [ ] **T6** — Manuel et `docs/api-external.md` (ci-dessous). Pas de PDF commité.
-- [ ] **T7** — E2E, mutations, captures (liste avec un archivé, réussite, refus, conflit, Consultation).
-- [ ] **T8** — Grep du symptôme : `rétablit`, `définitif`, `aucune route`, `désarchiv`, `ne réactive`, `à vie`, dans le code, les tests, les quatre langues, le manuel et le guide. ⚠️ Les commentaires des migrations `20260810000001` et `20260814000001` disent aussi « aucune route » : **ne pas y toucher** (P8).
+- [x] **T1** — Tests rouges de `kesh-db` et `kesh-api`, sortie gardée, commit.
+- [x] **T2** — RC `reactivate(pool, company_id, id, version, acteur)` ; variante `DbError` et son code ; doc de `backfill_client_number_canonical` et des tests qui disent « aucune route ne réactive » (`backfill.rs`, `client_number_canonical_backfill.rs:176`, RC:2512, `kesh-i18n/src/loader.rs:315`).
+- [x] **T3** — RT, `lib.rs`, `errors.rs`, `audit_labels.rs`, registres.
+- [x] **T4** — Clés des quatre langues (D5).
+- [x] **T5** — Tests Vitest rouges, puis `contacts.api.ts` et PG.
+- [x] **T6** — Manuel et `docs/api-external.md` (ci-dessous). Pas de PDF commité.
+- [x] **T7** — E2E, mutations, captures (liste avec un archivé, réussite, refus, conflit, Consultation).
+- [x] **T8** — Grep du symptôme : `rétablit`, `définitif`, `aucune route`, `désarchiv`, `ne réactive`, `à vie`, dans le code, les tests, les quatre langues, le manuel et le guide. ⚠️ Les commentaires des migrations `20260810000001` et `20260814000001` disent aussi « aucune route » : **ne pas y toucher** (P8).
 
 Gate complet avant le push de clôture : un repository de `kesh-db` change.
 
@@ -214,6 +214,31 @@ Aucune n'est bloquante.
 - **2026-12-27** — Validation P2, ciblée : 0/0/1/4, tous remédiés. M1 : focus déplacé seulement s'il est perdu. L1 : mots attendus par langue. L2 : sonde rejouée aussi après *Recharger*. L3 : R050 sans répétition. L4 : `DATA_LENGTH_OR_RANGE` au guide. Passe P3 à lancer.
 - **2026-12-27** — Validation P3, ciblée : 0/0/0/2, les deux portés (test du focus après un refus ; focus après *Recharger*). Validation terminée ; statut `ready-for-dev`.
 
+- **2026-12-27** — Développement. Revue de code P1 (Sonnet, sur `54ccdb923`) : 0/0/1/4. M1 (contrôles non rejoués, captures absentes) : levé, voir le Dev Agent Record. L1 à L3 : manuel et guide de l'API ; L4 : cas de la forme périmée ajouté au test. Défaut vu aux captures : *Réactiver*, estompé avec la ligne, paraissait inactif ; corrigé dans `0ab251548`, **après** la revue. Statut `review` ; passe ciblée à lancer sur `54ccdb923..0ab251548`.
+
 ## Dev Agent Record
 
-*(à remplir au développement)*
+**Développé le 2026-12-27.** Commits : `2ac79efab` (tests rouges, Rust), `41200a42a` (dépôt, route, langues), `cbf4dcfcb` (tests rouges, écran), `7cb098de2` (écran), `ea9944c61` (manuel, guide), `54ccdb923` (registre, numéro d'issue), `7fa25dc95` (revue P1), `0ab251548` (bouton non estompé).
+
+**Rouge**
+- Rust, sur `2ac79efab` : 14 tests sur 14 en échec. Deux d'entre eux (`reactivate_requires_accountant_and_write_key`, `reactivate_is_scoped_to_the_company`) échouaient alors sur leur montage (mot de passe factice trop court) : corrigés, puis rejoués route retirée, les cinq tests de `contact_reactivate_e2e` échouent.
+- Vitest, tests à jour sur l'écran d'avant : 12 échecs, 4 réussites.
+
+**Vert**
+- Sur `7fa25dc95` (aucun Rust changé ensuite) : `fmt`, `clippy --workspace --all-targets`, nextest ciblé 1619 sur 1619 (`kesh-i18n` ; bibliothèque de `kesh-api` ; `kesh-db` : contacts, reprise, erreurs, `le_manuel`, lexique ; binaires contacts, numéro de client, `acteur_cle_e2e`, `invoice_send_email_e2e`, `audit_route_registry`, `audit_label_registry`, `services_motif`, `mcp_matrice_manuel`, `textes_coherents`, `configuration_transmise`).
+- Sur `0ab251548` : `check`, `lint-i18n-ownership`, Vitest entier 11038 sur 11038 (614 fichiers), `build` ; Playwright ciblé (quatre fichiers) : 20 réussis, 2 ignorés par le fichier lui-même ; manuels compilés hors du dépôt, sans référence manquante.
+
+**Mutations** : 14 jouées, 14 tuées. Rust : recalcul retiré, porteur sans la société, no-op avant la version, audit retiré, clé de de-CH retirée, route retirée. Écran (sur `7fa25dc95`) : `canWrite` retiré, bouton sur un actif, sonde non relancée après la réussite, puis après *Recharger*, focus sans condition, focus jamais rendu, focus non rendu après un refus, garde du double clic retirée.
+
+**Captures**, hors du dépôt : avant (liste, avertissement IDE) et après (les mêmes, réussite, refus, conflit, après *Recharger*, confirmation d'archivage, Consultation).
+
+**Non joué** : gate complet, `gate-ci.sh`, E2E complet ; course réelle sur le numéro (la contrainte et `map_contact_error` la couvrent, sans test concurrent) ; relecture de l'allemand et de l'italien par un locuteur.
+
+**Écarts à la fiche**
+- `audit_route_registry` compte les routes et contrôle le manuel : `securite.tex` passe de « 187 des 195 » à « 188 des 196 ». La fiche ne le prévoyait pas.
+- `data-testid="contact-filter-archived"` ajouté à la case *Inclure archivés* : la garde des sélecteurs traduits l'exige.
+- Test du refus : sous jsdom, `blur()` est sans effet sur un bouton désactivé ; le focus passe par un champ.
+- `reactivate_refuses_a_stale_version_and_accepts_the_no_op` ajouté à l'API (AC-6).
+- La cellule des actions d'un archivé n'est plus estompée.
+- `facturation.tex` et R049 : un renvoi (revue P1, L1 et L2). Règles neuves : R2198 à R2200.
+- `sitesTotal` : 5838 → 5842.
