@@ -14,6 +14,7 @@
 	} from '$lib/features/payment-batches/payment-batches.api';
 	import {
 		canDebitPaymentBatch,
+		blockedByCreditorName,
 		failedItemLabel,
 		formatBatchTotal,
 		paymentBatchStatusLabel,
@@ -335,7 +336,8 @@
 			return;
 		}
 		lastResult = created;
-		fSelected = new Set();
+		// #2297 : aucun lot à cause d'un nom trop long ; la même demande se renvoie une fois le nom corrigé.
+		if (!blockedByCreditorName(created)) fSelected = new Set();
 		try {
 			await load(0);
 			// Recharger les factures validées (celles incluses sont maintenant verrouillées).
@@ -504,7 +506,14 @@
 		{/if}
 		{#if lastResult.failed.length > 0}
 			<p class="mt-2 text-sm font-medium text-destructive">
-				{i18nMsg('payment-batches-rejected', 'Factures non incluses :')}
+				{#if blockedByCreditorName(lastResult)}
+					{i18nMsg(
+						'payment-batches-none-created-name-too-long',
+						"Aucun lot n'a été créé. Raccourcissez d'abord le nom signalé ci-dessous, puis créez le lot.",
+					)}
+				{:else}
+					{i18nMsg('payment-batches-rejected', 'Factures non incluses :')}
+				{/if}
 			</p>
 			<ul class="ml-4 list-disc text-sm text-destructive">
 				{#each lastResult.failed as f (f.supplierInvoiceId)}

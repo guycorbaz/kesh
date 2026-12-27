@@ -197,7 +197,9 @@ pub struct PaymentBatchFailedItemResponse {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CreatePaymentBatchResponse {
-    /// Le lot créé, ou `null` si aucune facture n'a été acceptée.
+    /// Le lot créé, ou `null` : aucune facture acceptée, ou un fournisseur au nom trop long
+    /// pour la banque (`SUPPLIER_INVOICE_CREDITOR_NAME_TOO_LONG`, #2297). Dans ce second cas,
+    /// les factures valides de la demande ne sont ni dans un lot, ni dans `failed`.
     pub batch: Option<PaymentBatchResponse>,
     pub failed: Vec<PaymentBatchFailedItemResponse>,
 }
@@ -295,6 +297,11 @@ impl_validation_extractor!(
 /// Story 89-1 (M-3) — une facture **retenue** par un autre lot est refusée
 /// dans `failed[]`, `SUPPLIER_INVOICE_HELD_BY_PAYMENT_BATCH`,
 /// `details { paymentBatchId, releasable }`.
+///
+/// #2297 — un fournisseur au nom trop long pour la banque : `200`, `batch: null`, et
+/// tous les fournisseurs en cause dans `failed[]`
+/// (`SUPPLIER_INVOICE_CREDITOR_NAME_TOO_LONG`, `details { contactId, contactName,
+/// length, maxLength }`).
 ///
 /// [`MAX_IN_CLAUSE_IDS`]: kesh_db::repositories::reconciliation::MAX_IN_CLAUSE_IDS
 pub async fn create_payment_batch(

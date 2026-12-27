@@ -1364,6 +1364,9 @@ pub fn refus_d_element(e: &DbError) -> bool {
         | DbError::PaymentBatchCancelled { .. }
         | DbError::PaymentBatchFilePartlyReleased { .. }
         | DbError::PaymentBatchItemNotReleasable { .. }
+        // #2297 : un nom trop long pour la banque ne se juge qu'au lot de paiement.
+        | DbError::PaymentBatchCompanyNameTooLong { .. }
+        | DbError::PaymentBatchCreditorNameTooLong { .. }
         | DbError::ConnectionUnavailable(_)
         | DbError::InvalidInput(_)
         | DbError::Invariant(_)

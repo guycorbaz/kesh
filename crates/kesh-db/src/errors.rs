@@ -1734,6 +1734,16 @@ impl RefusRecodage {
     }
 }
 
+/// Un fournisseur au nom trop long pour la banque (#2297,
+/// [`DbError::PaymentBatchCreditorNameTooLong`]) : le nom de sa fiche, et sa longueur
+/// dans le fichier de paiement.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CreditorNameTooLong {
+    pub contact_id: i64,
+    pub contact_name: String,
+    pub length: usize,
+}
+
 /// Erreurs des opérations de persistance MariaDB.
 ///
 /// Les messages `Display` sont destinés au logging serveur uniquement.
@@ -3427,6 +3437,31 @@ pub enum DbError {
         released_count: i64,
     },
 
+    /// #2297 — le premier téléchargement d'un lot dont la société porte un nom
+    /// trop long pour la banque. Rien n'est écrit ni audité. Mappé vers HTTP `409`
+    /// `PAYMENT_BATCH_COMPANY_NAME_TOO_LONG`, `details { paymentBatchId, length,
+    /// maxLength }`.
+    #[error(
+        "Lot {payment_batch_id} : le nom de la société dépasse {max_length} caractères ({length})"
+    )]
+    PaymentBatchCompanyNameTooLong {
+        payment_batch_id: i64,
+        length: usize,
+        max_length: usize,
+    },
+
+    /// #2297 — le premier téléchargement d'un lot dont au moins un fournisseur
+    /// porte un nom trop long pour la banque ; chacun une fois, dans l'ordre du
+    /// lot. Rien n'est écrit ni audité. Mappé vers HTTP `409`
+    /// `PAYMENT_BATCH_CREDITOR_NAME_TOO_LONG`, `details { paymentBatchId,
+    /// maxLength, creditors: [{ contactId, contactName, length }] }`.
+    #[error("Lot {payment_batch_id} : {} nom(s) de fournisseur trop long(s)", creditors.len())]
+    PaymentBatchCreditorNameTooLong {
+        payment_batch_id: i64,
+        max_length: usize,
+        creditors: Vec<CreditorNameTooLong>,
+    },
+
     /// Story 89-1 (M-4) — la libération d'une ligne refusée. `reason`, évalué
     /// dans cet ordre : `already_released`, `not_holding`,
     /// `file_not_downloaded`, `debit_on_statement`, `invoice_not_open`. Rien
@@ -3849,6 +3884,8 @@ impl DbError {
             Self::PaymentBatchFileNotDownloaded { .. } => "PAYMENT_BATCH_FILE_NOT_DOWNLOADED",
             Self::PaymentBatchCancelled { .. } => "PAYMENT_BATCH_CANCELLED",
             Self::PaymentBatchFilePartlyReleased { .. } => "PAYMENT_BATCH_FILE_PARTLY_RELEASED",
+            Self::PaymentBatchCompanyNameTooLong { .. } => "PAYMENT_BATCH_COMPANY_NAME_TOO_LONG",
+            Self::PaymentBatchCreditorNameTooLong { .. } => "PAYMENT_BATCH_CREDITOR_NAME_TOO_LONG",
             Self::PaymentBatchItemNotReleasable { .. } => "PAYMENT_BATCH_ITEM_NOT_RELEASABLE",
             Self::ConnectionUnavailable(_) => "CONNECTION_UNAVAILABLE",
             Self::InvalidInput(_) => "INVALID_INPUT",

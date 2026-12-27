@@ -7,6 +7,7 @@ import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 import { normalizeIban, qrIbanHasValidQrIid } from '$lib/shared/utils/iban';
 import type { BankAccountSummary } from '$lib/features/bank-accounts/bank-accounts.api';
 import type {
+	CreatePaymentBatchResponse,
 	PaymentBatchItemResponse,
 	PaymentBatchResponse,
 	PaymentBatchStatus,
@@ -164,7 +165,7 @@ export function paymentBatchStatusLabel(status: PaymentBatchStatus): string {
  * pas le compte : le `failed[]` du lot n'affiche que `#id — libellé`, et le compte en cause est
  * celui du compte bancaire choisi à l'écran.
  *
- * ⚠️ **Les onze clés sont écrites en toutes lettres, jamais construites par gabarit.** Une
+ * ⚠️ **Les clés sont écrites en toutes lettres, jamais construites par gabarit.** Une
  * clé statique est vue par `i18n-keys.test.ts` dès qu'elle manque d'un catalogue ; une clé
  * dynamique demande un motif déclaré, et une carte peut grandir sans qu'aucune garde ne
  * rougisse — c'est exactement ce qui a été mesuré en passe 4 de la story 23-3.
@@ -229,7 +230,28 @@ export function failedItemLabel(code: string, details?: unknown): string {
 				{ amount: formatAmountOr(d.totalAmount, d.totalAmount ?? '', 4) },
 			);
 		}
+		// #2297 — le nom du fournisseur dépasse ce que la banque admet : aucun lot n'est créé
+		// (`blockedByCreditorName`) tant qu'il n'est pas raccourci.
+		case CREDITOR_NAME_TOO_LONG: {
+			const d = (details ?? {}) as { contactName?: string; length?: number };
+			return i18nMsg(
+				'payment-batches-failed-creditor-name-too-long',
+				"Le nom du fournisseur « { $name } » est trop long pour la banque ({ $count } caractères, 70 au plus) : raccourcissez-le dans le carnet d'adresses.",
+				{ name: d.contactName ?? '', count: d.length ?? '' },
+			);
+		}
 		default:
 			return code;
 	}
+}
+
+const CREDITOR_NAME_TOO_LONG = 'SUPPLIER_INVOICE_CREDITOR_NAME_TOO_LONG';
+
+/**
+ * #2297 — vrai si la création n'a produit **aucun** lot à cause du nom trop long d'au moins
+ * un fournisseur : les factures valides de la demande ne sont alors ni dans un lot, ni dans
+ * `failed[]`. L'écran le dit et garde la sélection.
+ */
+export function blockedByCreditorName(result: CreatePaymentBatchResponse): boolean {
+	return result.batch === null && result.failed.some((f) => f.errorCode === CREDITOR_NAME_TOO_LONG);
 }

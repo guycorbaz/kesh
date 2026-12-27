@@ -7573,6 +7573,67 @@ impl IntoResponse for AppError {
                     });
                     (StatusCode::CONFLICT, Json(body)).into_response()
                 }
+                DbError::PaymentBatchCompanyNameTooLong {
+                    payment_batch_id,
+                    length,
+                    max_length,
+                } => {
+                    let body = serde_json::json!({
+                        "error": {
+                            "code": "PAYMENT_BATCH_COMPANY_NAME_TOO_LONG",
+                            "message": t(
+                                "payment-batches-errors-company-name-too-long",
+                                "Le nom de votre société dépasse 70 caractères, la limite de la banque. Un administrateur doit le raccourcir dans Paramètres → Organisation, puis téléchargez de nouveau.",
+                            ),
+                            "details": {
+                                "paymentBatchId": payment_batch_id,
+                                "length": length,
+                                "maxLength": max_length,
+                            }
+                        }
+                    });
+                    (StatusCode::CONFLICT, Json(body)).into_response()
+                }
+                DbError::PaymentBatchCreditorNameTooLong {
+                    payment_batch_id,
+                    max_length,
+                    creditors,
+                } => {
+                    // « ; » : une raison sociale peut contenir une virgule.
+                    let names = creditors
+                        .iter()
+                        .map(|c| c.contact_name.as_str())
+                        .collect::<Vec<_>>()
+                        .join(" ; ");
+                    let mut args = FluentArgs::new();
+                    args.set("names", names.clone());
+                    let creditors: Vec<_> = creditors
+                        .iter()
+                        .map(|c| {
+                            serde_json::json!({
+                                "contactId": c.contact_id,
+                                "contactName": c.contact_name,
+                                "length": c.length,
+                            })
+                        })
+                        .collect();
+                    let body = serde_json::json!({
+                        "error": {
+                            "code": "PAYMENT_BATCH_CREDITOR_NAME_TOO_LONG",
+                            "message": t_args(
+                                "payment-batches-errors-creditor-name-too-long",
+                                &format!("Le fichier ne peut pas être produit : un nom de fournisseur dépasse 70 caractères, la limite de la banque ({names}). Raccourcissez-le dans le carnet d'adresses, puis téléchargez de nouveau."),
+                                &args,
+                            ),
+                            "details": {
+                                "paymentBatchId": payment_batch_id,
+                                "maxLength": max_length,
+                                "creditors": creditors,
+                            }
+                        }
+                    });
+                    (StatusCode::CONFLICT, Json(body)).into_response()
+                }
                 DbError::PaymentBatchItemNotReleasable {
                     payment_batch_id,
                     supplier_invoice_id,
