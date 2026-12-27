@@ -176,17 +176,14 @@ body {
 }
 
 /*
- * #2309 — un message qui n'attend rien de l'utilisateur laisse passer le clic vers ce qu'il
- * couvre : réussite, information, et avertissement sans croix ni action. L'erreur, et
- * l'avertissement qui porte une croix ou une action, gardent le comportement de la bibliothèque.
+ * #2309 — une réussite ou une information laisse passer le clic vers ce qu'elle couvre. Les
+ * avertissements et les erreurs, qui portent un texte à lire, gardent le comportement de la
+ * bibliothèque (survol, pause, pile dépliée, sélection).
  * Conséquence : le survol d'un message traversé ne suspend plus sa disparition.
- * Les boutons et liens portés restent cliquables, sauf ceux d'un message masqué ou replié
- * derrière un autre (invisibles).
+ * Ses boutons et liens restent cliquables, sauf s'il est masqué ou replié derrière un autre
+ * (invisibles).
  */
-[data-sonner-toast]:not(
-	[data-type='error'],
-	[data-type='warning']:has([data-close-button], [data-button])
-) {
+[data-sonner-toast]:is([data-type='success'], [data-type='info']) {
 	pointer-events: none;
 
 	&[data-visible='true']:not([data-expanded='false'][data-front='false']) :is(button, a[href]) {

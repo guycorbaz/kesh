@@ -1,7 +1,7 @@
 /**
- * #2309 — un message de réussite, d'information ou d'avertissement (sans croix ni action) laisse
- * passer le clic vers ce qu'il couvre ; ses boutons et ses liens restent cliquables ; le message
- * d'erreur continue d'intercepter.
+ * #2309 — un message de réussite ou d'information laisse passer le clic vers ce qu'il couvre ; ses
+ * boutons et ses liens restent cliquables. Les avertissements et les erreurs, à lire, continuent
+ * d'intercepter ; un avertissement garde la pause au survol et le dépliage de la pile.
  *
  * Le recouvrement se fabrique en réduisant la hauteur de la fenêtre jusqu'à poser le bouton
  * « Nouveau produit » (en haut à droite) sous le message (en bas à droite).
@@ -32,15 +32,20 @@ async function login(page: Page) {
 async function creerArticle(page: Page): Promise<Locator> {
 	await login(page);
 	await page.goto('/products');
+	await saisirArticle(page);
+	const toast = page.locator('[data-sonner-toast][data-type="success"]');
+	await expect(toast).toBeVisible();
+	return toast;
+}
+
+/** Depuis le catalogue : saisit un article et attend que la fiche se referme. */
+async function saisirArticle(page: Page) {
 	await page.getByTestId('product-list-new').click();
 	await page.fill('#form-name', `Article 2309 ${Date.now()}-${Math.floor(Math.random() * 1e6)}`);
 	await page.fill('#form-price', '10');
 	await page.getByTestId('product-form-submit').click();
-	const toast = page.locator('[data-sonner-toast][data-type="success"]');
-	await expect(toast).toBeVisible();
 	// La fiche (un panneau, non un dialogue) s'est refermée.
 	await expect(page.locator('#form-name')).toHaveCount(0);
-	return toast;
 }
 
 async function boite(locator: Locator) {
@@ -145,25 +150,32 @@ test('les boutons et liens d’une réussite restent cliquables', async ({ page 
 	);
 });
 
-test('un avertissement passe, sauf s’il porte une croix ou une action', async ({ page }) => {
+test('une information passe, un avertissement intercepte', async ({ page }) => {
 	const toast = await creerArticle(page);
 	const bouton = page.getByTestId('product-list-new');
 	await couvrir(page, bouton, toast);
-	// Le message réel, requalifié : la règle ne tient qu'au `data-type` et aux éléments portés.
+	// Le message réel, requalifié : la règle ne tient qu'au `data-type`.
 	const li = page.locator('[data-sonner-toast]');
+	await li.evaluate((el) => el.setAttribute('data-type', 'info'));
+	expect(await atteint(bouton), 'information').toBe(true);
 	await li.evaluate((el) => el.setAttribute('data-type', 'warning'));
-	expect(await atteint(bouton), 'avertissement nu').toBe(true);
+	expect(await atteint(bouton), 'avertissement').toBe(false);
+});
 
-	for (const attribut of ['data-close-button', 'data-button']) {
-		await li.evaluate((el, a) => {
-			const b = document.createElement('button');
-			b.setAttribute(a, '');
-			b.id = 'controle-2309';
-			el.appendChild(b);
-		}, attribut);
-		expect(await atteint(bouton), `avertissement avec ${attribut}`).toBe(false);
-		await li.evaluate((el) => el.querySelector('#controle-2309')!.remove());
-	}
+test('un avertissement garde la pause au survol et le dépliage de la pile', async ({ page }) => {
+	await creerArticle(page);
+	await saisirArticle(page);
+	const pile = page.locator('[data-sonner-toast]');
+	await expect(pile).toHaveCount(2);
+	await pile.evaluateAll((lis) => lis.forEach((li) => li.setAttribute('data-type', 'warning')));
+	const devant = page.locator('[data-sonner-toast][data-front="true"]');
+	const b = await boitePosee(devant);
+	await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+
+	await expect(pile.and(page.locator('[data-expanded="true"]'))).toHaveCount(2);
+	// Au-delà de la durée des messages (4 s) : la disparition est suspendue.
+	await page.waitForTimeout(5000);
+	await expect(pile).toHaveCount(2);
 });
 
 test('une erreur continue d’intercepter le clic, et sa croix la ferme', async ({ page }) => {
