@@ -124,6 +124,13 @@ async function preparer(page: Page): Promise<void> {
 	await expect(page.getByTestId('month-report-success')).toBeVisible();
 }
 
+/** Après un geste, le focus est au titre du compte rendu, visible, et le haut de la page aussi. */
+async function focusAuCompteRendu(page: Page): Promise<void> {
+	await expect(page.locator('#month-report-title')).toBeFocused();
+	await expect(page.locator('#month-report-title')).toBeInViewport({ ratio: 1 });
+	await expect(page.getByRole('heading', { level: 1 })).toBeInViewport({ ratio: 1 });
+}
+
 async function valider(page: Page): Promise<void> {
 	await page.getByTestId('month-validate').click();
 	await page.getByTestId('month-validate-confirm').click();
@@ -143,8 +150,10 @@ test('du mois à l’imprimé : aperçu, préparer, valider, PDF des deux factur
 	await expect(page.getByTestId('month-total')).toContainText(/2.700\.50/);
 	expect((await (await ctx.get('/api/v1/invoices')).json()).total).toBe(0);
 
-	await preparer(page);
+	await page.getByTestId('month-prepare').focus();
+	await page.keyboard.press('Enter');
 	await expect(page.getByTestId('month-report-success')).toContainText(/\b2\b/);
+	await focusAuCompteRendu(page);
 	for (const x of [a, b]) await expect(etatDe(page, x)).toHaveAttribute('data-state', 'draft');
 	await expect(page.getByTestId('month-total'), 'préparer ne change pas le total').toContainText(/2.700\.50/);
 
@@ -153,6 +162,7 @@ test('du mois à l’imprimé : aperçu, préparer, valider, PDF des deux factur
 	await page.getByTestId('month-validate-cancel').click();
 	for (const x of [a, b]) await expect(etatDe(page, x)).toHaveAttribute('data-state', 'draft');
 	await valider(page);
+	await focusAuCompteRendu(page);
 	for (const x of [a, b]) await expect(etatDe(page, x)).toHaveAttribute('data-state', 'validated');
 
 	const numeros = [];

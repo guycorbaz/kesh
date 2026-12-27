@@ -156,7 +156,10 @@ describe('le brouillon d’une facture de loyer', () => {
 		const { container, getByTestId } = await monter();
 		verrouille(container);
 		expect(getByTestId('invoice-lease-note').textContent).toContain('Cette facture vient des « Loyers du mois »');
-		expect(getByTestId('invoice-lease-note-link').getAttribute('href')).toBe('/leases/3');
+		// Nouvel onglet, et dit : le prix en cours de saisie reste.
+		const lien = getByTestId('invoice-lease-note-link');
+		expect([lien.getAttribute('href'), lien.getAttribute('target')]).toEqual(['/leases/3', '_blank']);
+		expect(lien.textContent).toContain('nouvel onglet');
 	});
 
 	it('enregistrer sans rien changer renvoie les valeurs lues, autoliquidation `null` comprise', async () => {

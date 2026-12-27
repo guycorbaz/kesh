@@ -354,6 +354,63 @@ describe('préparer', () => {
 		expect(r.queryByTestId('month-unknown')).toBeNull();
 	});
 
+	it('aucun brouillon préparé, aucune facture validée : dit sans « 0 »', async () => {
+		api.post.mockResolvedValue({ month: '2027-01', accepted: [], failed: [], notDue: [] });
+		const r = await ouvrir([bail(1), brouillon(2)]);
+		await fireEvent.click(r.getByTestId('month-prepare'));
+		expect(texte(await r.findByTestId('month-report-success'))).toBe('Aucun brouillon préparé.');
+		await fireEvent.click(r.getByTestId('month-validate'));
+		await fireEvent.click(await r.findByTestId('month-validate-confirm'));
+		await waitFor(() => expect(texte(r.getByTestId('month-report-success'))).toBe('Aucune facture validée.'));
+	});
+
+	it('la facture annulée du mois : le compte rendu dit de la refaire à la main', async () => {
+		const deja = (leaseId: number, status: string) => ({
+			leaseId,
+			errorCode: 'LEASE_PERIOD_ALREADY_INVOICED',
+			message: null,
+			details: { invoiceId: leaseId * 10, status, invoiceNumber: `F-${leaseId}` }
+		});
+		api.post.mockResolvedValue({
+			month: '2027-01',
+			accepted: [],
+			failed: [deja(1, 'cancelled'), deja(2, 'validated')],
+			notDue: []
+		});
+		const r = await ouvrir([bail(1), bail(2)]);
+		await fireEvent.click(r.getByTestId('month-prepare'));
+		const lignes = within(await r.findByTestId('month-report-already')).getAllByRole('listitem').map(texte);
+		expect(lignes[0]).toContain('La facture de cette période est annulée : refaites-la à la main si le loyer est dû.');
+		expect(lignes[1]).toContain('Cette période a déjà sa facture.');
+	});
+
+	it('le focus perdu va au titre du compte rendu, après Préparer et après la confirmation de Valider', async () => {
+		api.post.mockResolvedValue({ month: '2027-01', accepted: [], failed: [], notDue: [] });
+		const r = await ouvrir([bail(1), brouillon(2)]);
+		r.getByTestId('month-prepare').focus();
+		await fireEvent.click(r.getByTestId('month-prepare'));
+		await waitFor(() => expect(document.activeElement?.id).toBe('month-report-title'));
+		r.getByTestId('month-validate').focus();
+		await fireEvent.click(r.getByTestId('month-validate'));
+		await fireEvent.click(await r.findByTestId('month-validate-confirm'));
+		await waitFor(() => expect(texte(r.getByTestId('month-report-success'))).toContain('validée'));
+		await waitFor(() => expect(document.activeElement?.id).toBe('month-report-title'));
+	});
+
+	it('le focus posé ailleurs pendant l’envoi y reste', async () => {
+		let rendre!: (v: unknown) => void;
+		api.post.mockReturnValue(new Promise((ok) => (rendre = ok)));
+		const r = await ouvrir([bail(1)]);
+		r.getByTestId('month-prepare').focus();
+		await fireEvent.click(r.getByTestId('month-prepare'));
+		const lien = r.getByTestId('month-lease-1');
+		lien.focus();
+		rendre(REPONSE);
+		await r.findByTestId('month-report-success');
+		await waitFor(() => expect((r.getByTestId('month-prev') as HTMLButtonElement).disabled).toBe(false));
+		expect(document.activeElement).toBe(r.getByTestId('month-lease-1'));
+	});
+
 	it('changer de mois retire le compte rendu', async () => {
 		api.post.mockResolvedValue(REPONSE);
 		const r = await ouvrir([bail(1)]);
