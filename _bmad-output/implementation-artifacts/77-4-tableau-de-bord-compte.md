@@ -60,16 +60,16 @@ Préfixes : `frontend/src/lib/features/homepage/`, `frontend/src/routes/(app)/`,
 | R035, R036, R041 | Ordre, couleurs, *Autres*, liens | `ExpensePieCard.svelte:134-163, 206-227` |
 | R037, R038, R042 | Comptes créditeurs, base des parts, état vide | `homepage_summary.rs:386, 427-459` ; `ExpensePieCard.svelte:46-61, 230-250` |
 | R039, R040 | Arrondi à une décimale, part minimale 0,045 rad (0,72 %) | `homepage_summary.rs:464-469` ; `homepage-charts.ts:481` |
-| R043 | Un clic reste dans la page | `homepage-charts.ts:352-355` |
-| R044 | Cinq écritures, par date puis numéro | `+page.svelte:91` ; `kesh-core/src/listing/mod.rs:35-40, 75-80` |
+| R043 | Un clic ouvre le détail dans le même onglet | `homepage-charts.ts:352-355` ; `MonthlyBarsCard.svelte:133` ; `ExpensePieCard.svelte:101` |
+| R044 | Cinq écritures, par date puis numéro | `+page.svelte:91` ; `journal_entries.rs:1679-1683` ; `kesh-core/src/listing/mod.rs:35-40, 75-80` |
 | R045 à R047 | Factures ouvertes, échues, à rappeler ; échec muet | `OpenInvoicesCard.svelte:34-76` ; `+page.svelte:118-126` |
 | R048 à R050, R1775 | Solde du compte lié, dernière écriture, total, compte non lié | `bank_accounts.rs:2321-2383` ; `BankAccountsCard.svelte:45-69, 97-119` ; `homepage.ts:33` |
 | R051 | Compte clos hors de la tuile | `+page.svelte:110` |
 | R052 | Refus du compte débiteurs ou créanciers désigné | `routes/bank_accounts.rs:1349, 1687, 1828` |
 | R053 à R055 | Relevé de référence, relevé sans solde, compte non lié | `bank_accounts.rs:2366-2375` ; `BankAccountsCard.svelte:70-77` |
-| R056 à R058 | Dates de valeur corrigées pour les seules transactions rapprochées | `bank_accounts.rs:2332-2353, 2426-2470` |
+| R056 à R058 | Dates de valeur corrigées pour les seules transactions rapprochées ; écart si la fin du relevé tombe entre les deux dates | `bank_accounts.rs:2324-2354, 2426-2470` |
 | R059 | Compte partagé, archivés et clos compris | `bank_accounts.rs:2376-2381, 2418, 2432-2434` |
-| R060 | Annulation ancienne datée du jour | `CHANGELOG.md`, 0.21.0, *Modifié* |
+| R060 | Annulation faite avant la 0.21.0, datée du jour ; l'écart cesse avec un relevé qui couvre cette date | `CHANGELOG.md`, 0.21.0, *Modifié* ; `bank_accounts.rs:2325-2330, 2368-2375` ; `routes/reconciliation.rs:7032` (l'annulation d'aujourd'hui prend la date de l'écriture) |
 | R061 | Deux ou quatre décimales | `homepage-charts.ts:361-364` |
 
 ### Gestion de votre compte
@@ -114,10 +114,19 @@ chaque section des *Paramètres*.
   structure : 0 erreur.
 - `make user` sur une copie hors du dépôt : code 0, aucune référence indéfinie ni double. Pages des deux chapitres regardées ; un tableau
   insécable laissait une demi-page blanche, corrigé par `xltabular`.
-- `cargo test -p kesh-api --test textes_coherents` : 81 réussis, 0 échec. Ni gate complet ni E2E : aucun code touché.
+- `cargo test -p kesh-api --test textes_coherents`, rejoué après la remédiation P1 : 81 réussis, 0 échec. Ni gate complet ni E2E : aucun code touché.
 - Capture `dashboard.png` : toujours à prendre (marque `TODO` conservée).
 - Rien n'est poussé. Recette (PDF, mesures) : `kesh-gate-logs/e77/77-4/`.
 
 ## Change Log
 
 - 2026-12-27 : fiche, réécriture, garde verte ; à relire.
+- 2026-12-27 : revue de code P1 (complète, Sonnet) : 0 CRITICAL, 0 HIGH, 3 MEDIUM, 8 LOW. Les onze prémisses, relues au code, sont exactes ;
+  tout est corrigé en un lot.
+  - M1 (R044), M2 (R043), M3 (R058) : règles fausses, réécrites. L1 à L3, L5, L7, L8 : phrases corrigées.
+  - L4 : les trois renvois d'`import-bancaire.tex` visent `sec:releve-et-ecart` ; celui de `comptes-bancaires.tex` va sur la branche de la 77-8.
+  - L6 (R060) : gardée au corps, en deux phrases courtes. Une annulation faite avant la 0.21.0 reste en base à sa date ; l'écart se voit
+    encore aujourd'hui sur un compte dont le dernier relevé se termine avant elle, et la montée directe part de versions plus anciennes. Le
+    texte dit aussi quand il cesse. Le renvoi à l'annexe est retiré : son entrée sortira des quinze versions.
+  - Contrôles : mesure, glossaire et structure à 0 sur les deux chapitres ; `make user` code 0, aucune référence indéfinie ; garde des
+    textes 81 sur 81. Une passe ciblée suit.
