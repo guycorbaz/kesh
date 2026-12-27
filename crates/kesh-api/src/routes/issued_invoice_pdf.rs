@@ -322,7 +322,7 @@ async fn adopt(
 
 /// `true` si la facture porte un PDF figé (les quatre colonnes vont ensemble,
 /// CHECK `chk_invoices_frozen_pdf`).
-fn is_frozen(invoice: &Invoice) -> bool {
+pub(crate) fn is_frozen(invoice: &Invoice) -> bool {
     invoice.pdf_storage_path.is_some()
 }
 

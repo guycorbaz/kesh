@@ -383,6 +383,23 @@ pub async fn colonnes_types_de_ligne(pool: &MySqlPool, poser: bool) {
     }
 }
 
+/// Story 80-5a — pose (`true`) ou retire (`false`) le lien d'une facture à son bail
+/// (`20261226000001_invoice_lease_link`), sur une base d'**avant** cette migration : un
+/// semis qui passe par le dépôt courant l'écrit et le lit. Sans contrainte ni la colonne
+/// engendrée, que le dépôt ne lit pas. ⚠️ Le retrait est **obligatoire** avant
+/// `MIGRATOR.run()`, qui les ajoute lui-même et échouerait sinon.
+#[allow(dead_code)]
+pub async fn colonnes_du_lien_au_bail(pool: &MySqlPool, poser: bool) {
+    const COLONNES: &[(&str, &str, &str)] = &[
+        ("invoices", "lease_id", "BIGINT NULL"),
+        ("invoices", "lease_kind", "VARCHAR(16) NULL"),
+        ("invoices", "lease_period_start", "DATE NULL"),
+        ("invoices", "lease_period_end", "DATE NULL"),
+        ("invoice_lines", "lease_nature", "VARCHAR(24) NULL"),
+    ];
+    poser_ou_retirer(pool, COLONNES.iter(), poser).await;
+}
+
 /// Story 37-1 — pose (`true`) ou retire (`false`) les colonnes multi-devises
 /// sur une base d'**avant** la migration 37-1 : un semis qui passe par le dépôt
 /// courant (`companies::create`, `journal_entries::create_in_tx`…) les lit.

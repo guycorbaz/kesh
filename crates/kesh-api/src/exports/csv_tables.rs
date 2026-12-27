@@ -654,6 +654,11 @@ pub fn serialize_invoices_csv<W: Write>(rows: &[Invoice], writer: W) -> Result<(
         "customer_vat_number",
         // Story 85-6b1 : la case d'autoliquidation, en fin de ligne.
         "reverse_charge",
+        // Story 80-5a : le lien au bail, en fin de ligne.
+        "lease_id",
+        "lease_kind",
+        "lease_period_start",
+        "lease_period_end",
     ])
     .map_err(|e| map_csv_err("invoices", e))?;
     for i in rows {
@@ -691,6 +696,13 @@ pub fn serialize_invoices_csv<W: Write>(rows: &[Invoice], writer: W) -> Result<(
             fmt_opt_str(&i.customer_vat_number),
             // Story 85-6b1 : vide pour `NULL`, `true`/`false` sinon.
             fmt_opt_bool(i.reverse_charge),
+            // Story 80-5a : vides hors d'une facture de bail.
+            fmt_opt_i64(i.lease_id),
+            i.lease_kind
+                .map(|k| k.as_str().to_string())
+                .unwrap_or_default(),
+            fmt_opt_date(i.lease_period_start),
+            fmt_opt_date(i.lease_period_end),
         ])
         .map_err(|e| map_csv_err("invoices", e))?;
     }
@@ -729,6 +741,8 @@ pub fn serialize_invoice_lines_csv<W: Write>(
         // Story 85-2 : après `line_type`, même règle (fin de ligne).
         "vat_code_id",
         "price_type",
+        // Story 80-5a : même règle (fin de ligne).
+        "lease_nature",
     ])
     .map_err(|e| map_csv_err("invoice_lines", e))?;
     for il in rows {
@@ -746,6 +760,9 @@ pub fn serialize_invoice_lines_csv<W: Write>(
             il.line_type.as_str().to_string(),
             fmt_opt_i64(il.vat_code_id),
             il.price_type.as_str().to_string(),
+            il.lease_nature
+                .map(|n| n.as_str().to_string())
+                .unwrap_or_default(),
         ])
         .map_err(|e| map_csv_err("invoice_lines", e))?;
     }
@@ -2761,6 +2778,10 @@ mod tests {
             supply_country: None,
             customer_vat_number: None,
             reverse_charge: None,
+            lease_id: None,
+            lease_kind: None,
+            lease_period_start: None,
+            lease_period_end: None,
             version: 3,
             created_at: naive_dt(2026, 6, 1, 8, 0, 0),
             updated_at: naive_dt(2026, 6, 15, 14, 0, 0),
@@ -2904,7 +2925,7 @@ mod tests {
     /// Garde anti-dérive (#262) : le header DOIT lister les colonnes de la struct
     /// `Invoice`, dans l'ordre — **toutes sauf une** : `pdf_storage_path`
     /// (Story 25-6-b), exemptée parce qu'elle se dérive de `pdf_sha256` et ne
-    /// désigne qu'un fichier du serveur. 27 colonnes sur 28 (Story 85-6b1 :
+    /// désigne qu'un fichier du serveur. 31 colonnes sur 32 (Story 80-5a :
     /// recompté depuis la struct). Tout `ADD COLUMN` répercuté dans la
     /// struct force la mise à jour de l'export ET de ce test — symétrique de la
     /// discipline P5 (audit idempotence). Empêche qu'un champ (comme `emailed_*` /
@@ -2921,7 +2942,8 @@ mod tests {
              payment_terms;total_amount;rounding_amount;journal_entry_id;paid_at;emailed_at;emailed_to;\
              project_id;dunning_paused_at;dunning_paused_note;pdf_sha256;pdf_frozen_at;\
              pdf_language;version;created_at;updated_at;vat_rounding;supply_country;\
-             customer_vat_number;reverse_charge"
+             customer_vat_number;reverse_charge;lease_id;lease_kind;\
+             lease_period_start;lease_period_end"
         );
     }
 
@@ -2954,7 +2976,13 @@ mod tests {
             (
                 "invoice_lines",
                 entete(|b| serialize_invoice_lines_csv(&[], b).unwrap()),
-                &["created_at", "line_type", "vat_code_id", "price_type"],
+                &[
+                    "created_at",
+                    "line_type",
+                    "vat_code_id",
+                    "price_type",
+                    "lease_nature",
+                ],
             ),
             (
                 "credit_notes",
@@ -3000,6 +3028,10 @@ mod tests {
                     "supply_country",
                     "customer_vat_number",
                     "reverse_charge",
+                    "lease_id",
+                    "lease_kind",
+                    "lease_period_start",
+                    "lease_period_end",
                 ],
             ),
             (
@@ -4078,6 +4110,11 @@ mod tests {
             "invoices",
             "pdf_storage_path",
             "chemin du PDF figé sous `KESH_DOCUMENTS_DIR` (Story 25-6-b) : dérivé de `pdf_sha256` (exporté, `{sha256}.pdf`), il ne désigne qu'un fichier du serveur — les fichiers ne sont pas dans ce CSV",
+        ),
+        (
+            "invoices",
+            "lease_rent_key",
+            "colonne GÉNÉRÉE (unicité du loyer d'un bail par période, Story 80-5a) : recalculée de `lease_kind` et `lease_period_start`, exportés",
         ),
         (
             "accounts",

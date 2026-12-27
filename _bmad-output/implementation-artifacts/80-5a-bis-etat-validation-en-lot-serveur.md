@@ -1,6 +1,6 @@
 # Story 80-5a-bis : état du mois, validation en lot, QR-facture, serveur
 
-Status: ready-for-dev (validation terminée le 2026-12-26, boucle neuve de la décision D7 comprise ; développement après la 80-5a)
+Status: review (développée le 2026-12-27 ; gate complet et E2E complet à passer, revue de code terminée)
 
 *Née le 2026-12-26 de la coupe de la 80-5a, décidée par le Project Lead le même jour. Son contenu a été écrit et relu
 dans la 80-5a (passes 1 et 2 de sa validation) ; rien n'y est neuf, sauf ce que son Change Log déclare, dont les
@@ -217,16 +217,16 @@ Mutations (appliquer, constater le rouge, restaurer, **toucher le fichier**) :
 
 ## Tâches
 
-- [ ] **T0 — Départ** : relire la 80-5a livrée et ses noms ; vérifier que la 80-4b a bien mis `update_lease` sous
+- [x] **T0 — Départ** : relire la 80-5a livrée et ses noms ; vérifier que la 80-4b a bien mis `update_lease` sous
   `retry_on_deadlock` (absent aujourd'hui de `routes/leases.rs`), dont dépend le verrou de l'AC-3 ; contrôler que les
   lignes d'un brouillon, et la recherche d'une autre facture de loyer dans la période, sortent chacune d'une seule
   fonction, que l'état du mois et la validation peuvent appeler, et la factoriser sinon ; base
   `kesh_80_5a_bis` jetable.
-- [ ] **T1 — Tests rouges** ; commit.
-- [ ] **T2 — Périodicité** (AC-3) ; commit.
-- [ ] **T3 — État et validation en lot** (AC-1, AC-2) ; registre des routes (`LIB_ROUTES`, une route mutante) ; commit.
-- [ ] **T4 — QR-facture, textes, guide de l'API** (AC-4 à AC-6) ; commit.
-- [ ] **T5 — Manuel** (`.tex` seulement ; marqueurs à la suite du plus grand, recompté), à la suite de la sous-section
+- [x] **T1 — Tests rouges** ; commit.
+- [x] **T2 — Périodicité** (AC-3) ; commit.
+- [x] **T3 — État et validation en lot** (AC-1, AC-2) ; registre des routes (`LIB_ROUTES`, une route mutante) ; commit.
+- [x] **T4 — QR-facture, textes, guide de l'API** (AC-4 à AC-6) ; commit.
+- [x] **T5 — Manuel** (`.tex` seulement ; marqueurs à la suite du plus grand, recompté), à la suite de la sous-section
   « Préparer les factures du mois » de la 80-5a. **Chaque règle une fois**, renvoi ailleurs. Le
   manuel n'écrit pas « le lot » : il dit « les loyers du mois », nom de l'écran (80-5c, AC-1) :
   - validation des loyers du mois : factures de loyer seulement, 500 au plus, numéros par ordre de préparation, chacune
@@ -271,7 +271,7 @@ Mutations (appliquer, constater le rouge, restaurer, **toucher le fichier**) :
 
   Administration : `mise-a-jour-de-kesh.tex`, § « Passer à la 0.31.0 » (deux routes) ; `securite.tex` (compte du
   registre).
-- [ ] **T6 — Mutations** M1 à M23, et recette du PDF (message de la QR d'une facture d'un mois, d'un trimestre et d'une
+- [x] **T6 — Mutations** M1 à M23, et recette du PDF (message de la QR d'une facture d'un mois, d'un trimestre et d'une
   facture ordinaire ; captures sur données inventées, hors du dépôt) ; commit.
 - [ ] **T7 — Gates** : base remise à zéro, gate complet même en cours de boucle (`kesh-db`), contrôles du frontend, E2E
   complet au dernier commit de code ; Dev Agent Record ; push de la branche `story/…`.
@@ -383,12 +383,140 @@ Aucune ouverte. Tranchées le 2026-12-26 :
   puis 0 et 7 ; boucle D7, 2 et 3 (Opus 5.6), puis 0 et 4 (Fable 5.2). Trois modules, 7 critères, 8 tâches,
   23 mutations, aucune question ouverte.
 
+- 2026-12-27 — **Développement** (Opus 5.6). Les règles R2060 et R2061 de la 80-5a prennent R2130 et R2131, une branche
+  parallèle ayant pris les leurs ; les règles neuves vont de R2132 à R2159. Portés ici sur demande de l'orchestrateur :
+  les cinq LOW de la passe 2 de la revue de la 80-5a, et cinq tests de `kesh-db` que sa migration rompait. **La 80-5a se
+  clôt avec le gate complet de cette story, qui la contient.**
+
+- 2026-12-27 — **Revue de code, passe 1** (complète, contexte frais, Sonnet 5.6 ; rapport hors dépôt,
+  `kesh-gate-logs/e80/`), remédiée par Opus 5.6. CRITICAL 0, HIGH 0, MEDIUM 2, LOW 4. Prémisses relues au code, aucun
+  écarté, tous corrigés en un lot. **M1** : test du lot avec une ligne plus haute qu'une page, mutation M25. **M2** : le
+  guide annonce `INVOICE_LINES_DO_NOT_FIT_PDF`, à sa vraie place dans l'ordre des contrôles (après la version) et avec ses
+  détails ; les autres codes de ce tableau et de celui de la 80-5a, relus un à un au code, sont justes. **L1** : test de
+  concurrence de la périodicité, déterministe (il guette la requête qui attend l'objet), mutation M26. **L2** : écrit en
+  commentaire, sans code, les clés étrangères retenant le contact d'une facture. **L3** : `netAmount` à quatre décimales,
+  comme `totalNet`. **L4** : une facture annulée n'est jamais signalée, dit R2138.
+
+- 2026-12-27 — **Revue de code, passe 2** (ciblée sur `9a2ab307c`, contexte frais, Opus 5.6 ; même dossier de rapports).
+  CRITICAL 0, HIGH 0, MEDIUM 0, LOW 3, corrigés sans toucher au code de production : **la boucle se clôt**. **L1** : le
+  test de M25 tient aussi l'ordre des refus (version et genre avant la capacité), mutations M27 et M28 rouges. **L2** :
+  interblocage entre la suppression d'un brouillon, non rejouée, et le contrôle de la périodicité, écrit aux
+  « Interblocages connus » de `leases.rs`. **L3** : la clé italienne de la périodicité dit « voi », comme ses voisines.
+  Tendance (MEDIUM, LOW) : 2 et 4 (Sonnet 5.6), puis 0 et 3 (Opus 5.6). Contrôles ciblés : fmt, clippy du workspace,
+  `kesh-api` 153 (loyers, textes), `kesh-i18n` 45, `kesh-db` 54 (loyers, baux), tous verts. **Gate complet en file sur
+  la tête poussée**, qui vaut aussi pour la 80-5a.
+
 ## Dev Agent Record
 
 ### Agent Model Used
 
+Opus 5.6 (développement), 2026-12-26 et 2026-12-27.
+
 ### Debug Log References
+
+Journaux des contrôles ciblés et des mutations : hors dépôt. PDF et captures de la recette : `kesh-gate-logs/s80-5a-bis/`,
+données inventées.
 
 ### Completion Notes List
 
+**T0.** `update_lease` est bien sous `retry_on_deadlock`. Les lignes du brouillon et la recherche d'une autre facture sortent
+chacune d'une seule fonction (`lignes_du_brouillon`, factorisée ici ; `autres_factures`, qui rend désormais le numéro et le
+statut), que la préparation, l'état du mois et la validation appellent. Base employée : `kesh_80_5a`, non `kesh_80_5a_bis`.
+
+**Ordre du travail.** Les tests ont été écrits et commités avant le code, mais **ils n'ont pas été joués rouges** : la file
+de la station était occupée. Les mutations seules prouvent qu'ils rougissent.
+
+**Écarts à la fiche, sans effet sur le comportement voulu.**
+- La fonction interne à version facultative (`valider`) sert `validate_invoice`, inchangée, et `validate_rent_invoice`,
+  pour le lot. Celle-ci rend `Result<Result<_, RefusDuLotDeLoyers>, DbError>` : deux refus propres au lot, sans message.
+- Sous le verrou, l'ordre est : introuvable, pas un loyer, statut, version, autre facture. La capacité du PDF se contrôle
+  avant la transaction, seulement si la facture est un loyer à la version vue ; sinon le verrou donne le refus juste.
+- L'enveloppe de rejeu est écrite dans le corps du handler : la garde du registre des routes ne lit que lui.
+- La lecture verrouillante de la périodicité est un `MAX` sous `LOCK IN SHARE MODE`, tout statut compris.
+- M8 est jouée en deux (objet, puis immeuble) ; **M24 s'ajoute** : la période non transmise au PDF, qui fait rougir
+  `qr_d_un_loyer_porte_sa_periode`.
+
+**Cinq tests de la 80-5a corrigés ici**, en un commit de tests séparé, assertions inchangées. Sa migration les rompait et
+le gate ciblé de la 80-5a ne les jouait pas. `grouped_settlements` : la facture d'avant la montée naît en SQL, aux colonnes
+de l'époque. `lettering_documents_backfill` (trois tests) : colonnes de bail posées le temps du semis, retirées avant la
+montée, procédé du fichier ; un `INSERT` ne suffirait pas, le commentaire dit pourquoi. `open_items` : les deux copies de
+lignes excluent les colonnes engendrées. Balayage du workspace (schéma partiel suivi d'un appel au dépôt, copie de toutes
+les colonnes) : aucun autre site.
+
+**AC-7, phrases du manuel et leur preuve** (tests de `lease_invoices_e2e`, sauf mention) : R2132 et R2133,
+`periodicite_*` (`lease_invoices_repository` et la route) ; R2134, `droits_et_cles_de_l_etat_et_du_lot` et
+`etat_aux_bornes_de_la_preparation` ; R2135, `bail_archive_et_facture_visible_dans_l_etat` et
+`bail_hors_de_ses_dates_mais_facture_visible_dans_l_etat` ; R2136, `montant_annonce_egal_au_brouillon_prepare` et
+`total_net_suit_le_brouillon_modifie` ; R2137, `trimestre_non_facture_visible_les_mois_suivants` ; R2138,
+`adresse_incomplete_*` ; R2140, `montant_porte_malgre_un_refus_a_venir` ; R2142, `droits_et_cles_de_l_etat_et_du_lot` ;
+R2143, `facture_ordinaire_refusee_au_lot` et `validation_en_lot_liste_vide_ou_trop_longue_refusee` ; R2144 à R2146, R2157
+et R2159, `validation_melant_succes_et_refus` ; R2147, les trois `qr_*` de `invoice_pdf_service` et
+`qr_d_un_loyer_porte_sa_periode` ; R2148 à R2155, `autre_facture_*`, `brouillon_signale_*`,
+`avertissement_leve_quand_l_autre_facture_disparait`, `compte_du_bail_change_avertissement_garde` et
+`client_de_deux_baux_les_deux_brouillons_laisses` ; R2156, `brouillon_change_depuis_l_affichage_refuse` ; R2158,
+`lot_relance_ou_double_une_seule_validation`. Sans test : R2139 (facture refaite à la main après un avoir) et R2141
+(valider avant le 25), qui disent une limite et un conseil.
+
+**Mutations M1 à M24** (M8 en deux), appliquées une à une par un script, fichier restauré et touché : **toutes rouges** sur
+le test nommé.
+
+**Recette du PDF** : un mois, un trimestre et une facture ordinaire ; message relu dans le texte des trois PDF et, pour le
+trimestre, à l'œil (`qr-1`, trimestre ; `qr-2`, mois ; `qr-3`, ordinaire). Les trois codes QR ont été lus par un décodeur
+(`jsqr`, déjà présent) : message conforme. Les deux manuels se construisent en copie, hors du dépôt, sans renvoi cassé ; un seul
+nombre a changé depuis dans `securite.tex` (203 + 3 + 5 = 211).
+
+**Remédiation de la passe 1**, gates ciblés : `cargo fmt --check` et `cargo clippy --workspace --all-targets` verts ;
+`kesh-api`, 263 tests verts (baux, loyers, validation et PDF, gardes) ; `kesh-db`, 54 verts (loyers, baux). Mutations M25
+(contrôle neutralisé, puis appel retiré) et M26 rouges ; M10 et M15, récrites sur la fonction modifiée, et M14, rejouées
+rouges. Manuel non reconstruit depuis : R2138 seule a changé, d'une incise.
+
+**Contrôles joués au développement** (gates ciblés seulement). Au dernier commit de code (`9202c07d5`) : `cargo fmt --check` et
+`cargo clippy --workspace --all-targets` ; `lease_invoices_e2e`, `leases_e2e`, `audit_route_registry`, `services_motif`,
+`textes_coherents`, `lease_invoices_repository`, `leases_repository`. À `6c94b24c4`, dernier commit de code de production :
+`kesh-api`, 502 tests des binaires de factures, de baux et des gardes, un rouge (le compte du registre) corrigé depuis ;
+`kesh-db` entier, 2612 tests, cinq rouges corrigés depuis (195 verts sur les binaires touchés) ; frontend,
+`lint-i18n-ownership`, `check` et 394 tests i18n verts. Tests unitaires de `kesh-api`, import, export, sauvegarde et rejeu :
+1353 verts. `kesh-i18n` : 45 verts. Le premier passage avait quatre rouges : trois inventaires, et un code d'erreur
+mal attendu par un test.
+
+**Non joué (T7)** : gate complet, `gate-ci.sh`, E2E complet, à la charge de l'orchestrateur.
+
+**Q5 reste ouverte** (facture de plusieurs mois et TVA) : le repli de la 80-5a est inchangé.
+
+**À annoncer au contributeur** : `validate_invoice_handler` et `invoices::validate_invoice` sont remaniés (capacité du PDF
+et corps de la validation factorisés), à recouper avec les Epics 86 et 87.
+
 ### File List
+
+- `_bmad-output/implementation-artifacts/80-5a-bis-etat-validation-en-lot-serveur.md`
+- `_bmad-output/implementation-artifacts/80-5a-lot-par-periode-serveur.md`
+- `_bmad-output/implementation-artifacts/sprint-status.yaml`
+- `crates/kesh-api/src/errors.rs`
+- `crates/kesh-api/src/lib.rs`
+- `crates/kesh-api/src/routes/invoice_pdf_service.rs`
+- `crates/kesh-api/src/routes/invoices.rs`
+- `crates/kesh-api/src/routes/issued_invoice_pdf.rs`
+- `crates/kesh-api/src/routes/lease_invoices.rs`
+- `crates/kesh-api/src/routes/leases.rs`
+- `crates/kesh-api/tests/audit_route_registry.rs`
+- `crates/kesh-api/tests/lease_invoices_e2e.rs`
+- `crates/kesh-api/tests/services_motif.rs`
+- `crates/kesh-api/tests/textes_coherents.rs`
+- `crates/kesh-db/src/errors.rs`
+- `crates/kesh-db/src/repositories/contacts.rs`
+- `crates/kesh-db/src/repositories/invoices.rs`
+- `crates/kesh-db/src/repositories/lease_invoices.rs`
+- `crates/kesh-db/src/repositories/leases.rs`
+- `crates/kesh-db/tests/common/mod.rs`
+- `crates/kesh-db/tests/grouped_settlements.rs`
+- `crates/kesh-db/tests/lease_invoices_repository.rs`
+- `crates/kesh-db/tests/lettering_documents_backfill.rs`
+- `crates/kesh-db/tests/open_items.rs`
+- `crates/kesh-i18n/locales/de-CH/messages.ftl`
+- `crates/kesh-i18n/locales/en-CH/messages.ftl`
+- `crates/kesh-i18n/locales/fr-CH/messages.ftl`
+- `crates/kesh-i18n/locales/it-CH/messages.ftl`
+- `docs/api-external.md`
+- `docs/manual/fr/chapitres/administration/mise-a-jour-de-kesh.tex`
+- `docs/manual/fr/chapitres/administration/securite.tex`
+- `docs/manual/fr/chapitres/utilisateur/factures-recurrentes.tex`

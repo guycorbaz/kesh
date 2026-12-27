@@ -668,9 +668,19 @@ async fn export_global_zip_line_type_is_the_last_column(pool: MySqlPool) {
     let body = resp.bytes().await.unwrap();
     let entries = assert_zip_response(&body);
 
-    for (fichier, types) in [
-        ("invoice_lines.csv", ["priced", "comment"]),
-        ("credit_note_lines.csv", ["priced", "heading"]),
+    // `ajouts` : les colonnes neuves, dans l'ordre, après `created_at` ; 80-5a pour la
+    // dernière des lignes de facture.
+    for (fichier, types, ajouts) in [
+        (
+            "invoice_lines.csv",
+            ["priced", "comment"],
+            &["line_type", "vat_code_id", "price_type", "lease_nature"][..],
+        ),
+        (
+            "credit_note_lines.csv",
+            ["priced", "heading"],
+            &["line_type", "vat_code_id", "price_type"][..],
+        ),
     ] {
         let raw = entry_bytes(&entries, fichier);
         let text = std::str::from_utf8(&raw[3..]).unwrap(); // strip BOM
@@ -681,13 +691,14 @@ async fn export_global_zip_line_type_is_the_last_column(pool: MySqlPool) {
             .split(';')
             .map(|c| c.trim_matches('"').to_string())
             .collect();
+        let premiere = header.len() - ajouts.len();
         assert_eq!(
-            &header[header.len() - 3..],
-            ["line_type", "vat_code_id", "price_type"],
+            &header[premiere..],
+            ajouts,
             "{fichier} : `line_type`, puis les colonnes des documents codés (85-2)"
         );
         assert_eq!(
-            header[header.len() - 4],
+            header[premiere - 1],
             "created_at",
             "{fichier} : aucune colonne existante décalée"
         );
@@ -696,11 +707,11 @@ async fn export_global_zip_line_type_is_the_last_column(pool: MySqlPool) {
                 let cells: Vec<&str> = row.split(';').collect();
                 assert_eq!(cells.len(), header.len(), "{fichier} : arité de {row}");
                 assert_eq!(
-                    &cells[cells.len() - 2..],
-                    ["", "net"],
+                    &cells[premiere + 1..],
+                    &["", "net", ""][..ajouts.len() - 1],
                     "{fichier} : défauts des documents codés"
                 );
-                cells[cells.len() - 3].trim_matches('"').to_string()
+                cells[premiere].trim_matches('"').to_string()
             })
             .collect();
         assert_eq!(lus, types, "{fichier} : types exportés");
@@ -4354,6 +4365,27 @@ async fn export_global_baux_et_loyers_scopes_par_societe(pool: MySqlPool) {
                 .last_insert_id() as i64,
             );
         }
+        // Story 80-5a : une facture de loyer du bail, et sa ligne.
+        let facture = sqlx::query(
+            "INSERT INTO invoices (company_id, contact_id, date, lease_id, lease_kind, \
+             lease_period_start, lease_period_end) \
+             VALUES (?, ?, '2026-04-01', ?, 'rent', '2026-04-01', '2026-06-30')",
+        )
+        .bind(company_id)
+        .bind(contact)
+        .bind(id)
+        .execute(pool)
+        .await
+        .unwrap()
+        .last_insert_id();
+        sqlx::query(
+            "INSERT INTO invoice_lines (invoice_id, position, description, quantity, unit_price, \
+             vat_rate, line_total, lease_nature) VALUES (?, 0, 'Loyer', 1, 1500, 0, 1500, 'rent')",
+        )
+        .bind(facture)
+        .execute(pool)
+        .await
+        .unwrap();
         (id, lignes)
     }
     let (bail_a, lignes_a) = bail(&pool, a.company_id, "Appartement A").await;
@@ -4380,6 +4412,31 @@ async fn export_global_baux_et_loyers_scopes_par_societe(pool: MySqlPool) {
     let ids: Vec<&str> = rows.iter().map(|r| r[0].as_str()).collect();
     assert_eq!(ids, [bail_a.to_string().as_str()], "seul le bail de A");
     assert!(!ids.contains(&bail_b.to_string().as_str()));
+
+    // Story 80-5a (AC-3) : le lien et la nature, en fin de ligne ; la clé engendrée n'y
+    // est pas.
+    let (h, rows) = lire_csv(&entries, "invoices.csv");
+    assert_eq!(
+        h[h.len() - 4..],
+        [
+            "lease_id",
+            "lease_kind",
+            "lease_period_start",
+            "lease_period_end"
+        ]
+    );
+    assert_eq!(
+        rows[0][h.len() - 4..],
+        [
+            bail_a.to_string().as_str(),
+            "rent",
+            "2026-04-01",
+            "2026-06-30"
+        ]
+    );
+    let (h, rows) = lire_csv(&entries, "invoice_lines.csv");
+    assert_eq!(h.last().map(String::as_str), Some("lease_nature"));
+    assert_eq!(rows[0].last().map(String::as_str), Some("rent"));
 
     let (h, rows) = lire_csv(&entries, "lease_amounts.csv");
     assert_eq!(

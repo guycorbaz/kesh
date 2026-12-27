@@ -1302,6 +1302,7 @@ mod tests {
             line_type,
             vat_code_id: None,
             price_type: Default::default(),
+            lease_nature: None,
             created_at: chrono::NaiveDateTime::default(),
         }
     }
@@ -1559,6 +1560,7 @@ mod tests {
                 line_type: crate::entities::LineType::Priced,
                 vat_code_id: None,
                 price_type: Default::default(),
+                lease_nature: None,
                 created_at: chrono::NaiveDate::from_ymd_opt(2026, 1, 1)
                     .unwrap()
                     .and_hms_opt(0, 0, 0)

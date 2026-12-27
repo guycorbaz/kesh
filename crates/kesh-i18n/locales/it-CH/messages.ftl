@@ -366,6 +366,10 @@ error-lease-unit-invalid = L’oggetto da locare è introvabile.
 error-lease-unit-archived = L’oggetto del contratto, o il suo immobile, è archiviato: riattivatelo prima.
 error-lease-unit-overlap = Questo oggetto è già locato a { $tenant } dal { $start } al { $end }: due contratti dello stesso oggetto non si sovrappongono, nemmeno di un giorno.
 error-lease-unit-overlap-open = Questo oggetto è locato a { $tenant } dal { $start }, senza data di fine: il primo di questi due contratti deve finire prima che l’altro inizi.
+error-lease-unit-overlap-archived = Il contratto archiviato di { $tenant }, iniziato il { $start }, occupa ancora questo oggetto: ha una fattura della pigione non annullata. Se questo contratto è corretto, riattivatelo, inserite la sua data di fine, poi archiviatelo di nuovo. Se la fattura è un errore, fate eliminare la bozza da un amministratore, oppure annullate la fattura con una nota di credito.
+error-lease-month-not-allowed = Le fatture della pigione di { $month } non si preparano: l’ultimo mese ammesso è { $last }.
+error-lease-invoice-field-locked = Questa fattura proviene da un contratto di locazione: nella sua bozza si modificano solo l’importo e la descrizione delle righe. Una riga senza codice IVA può anche riceverne uno.
+error-lease-periodicity-not-at-boundary = Questo contratto è fatturato fino al { $date }: con la nuova periodicità, un periodo deve iniziare il giorno dopo. Scegliete un altro mese di inizio, o preparate prima le fatture dei mesi seguenti.
 error-lease-tenant-immutable = Il conduttore di un contratto non si cambia. Per un nuovo conduttore, ponete la fine di questo contratto e createne un altro; per un errore di inserimento, archiviate la scheda e createne un’altra.
 error-lease-unit-immutable = L’oggetto di un contratto non si cambia. Per un trasloco, ponete la fine di questo contratto e createne un altro; per un errore di inserimento, archiviate la scheda e createne un’altra.
 error-lease-account-invalid-unknown-or-cross-company = Il conto della pigione è introvabile.
@@ -1181,6 +1185,12 @@ invoice-qr-message-prefix = Fattura
 # Sans variable (aucune marque d'isolation Fluent dans la QR) : le niveau et le numéro sont posés par le code.
 invoice-qr-message-reminder = Sollecito
 invoice-qr-message-reminder-of = della fattura
+# Story 80-5a (#223) — désignation d'une ligne de loyer, dans la langue du document : le mois de la
+# ligne et « immeuble, objet ». Le code retire les marques d'isolation Fluent.
+lease-invoice-line-rent = Pigione dal { $start } al { $end } — { $unit }
+# Story 80-5a-bis (#223) — la période d'un loyer dans le message libre de la QR, après le numéro.
+# ASCII seulement ; le code retire les marques d'isolation Fluent.
+lease-qr-period-rent = pigione dal { $start } al { $end }
 invoice-pdf-error-contact-missing = Il contatto collegato alla fattura non è stato trovato.
 invoice-pdf-error-no-primary-bank = Nessun conto bancario principale configurato per questa azienda.
 invoice-pdf-error-client-address-required = L'indirizzo del cliente è obbligatorio per generare il PDF.

@@ -529,6 +529,12 @@ Aucune ouverte.
   nom de branche de cette fiche (L6). Hors diff : le manuel d'administration ne dit plus que la 0.31.0 suit la 0.29.0.
   Tests qui lisent le manuel rejoués. **Revue du lot B terminée** en une passe. Gate complet en file, E2E complet compris,
   commun aux 80-4c, 80-4c-bis et 80-6 (lot B), sur la tête de cette branche.
+- 2026-12-27 — **Réunion avec les 80-5a et 80-5a-bis** (`story/80-lot-loyers`, tête `22d4e743e` fusionnée par Opus 5.6), pour un
+  seul gate de l'epic, qui remplace celui prévu à l'entrée précédente. Douze fichiers en conflit. Recomptés à la source :
+  115 migrations (14 + 101 + 0 à l'audit), fenêtre `total - 81` à frontière 34 ; 212 routes, 204 tracées, 217 au registre,
+  175 sans écriture au journal, dont 56 rejouées ; 38 colonnes retirées de la sauvegarde 0.17.6. Squash régénéré. Manuel :
+  « Préparer » et « Voir et valider les loyers » après « Modifier » ; R2133 va à la facturation du loyer ; les règles de la
+  périodicité et des immeubles, réécrites par les 80-4c et 80-4c-bis, ne sont gardées que dans cette version.
 
 ## Dev Agent Record
 

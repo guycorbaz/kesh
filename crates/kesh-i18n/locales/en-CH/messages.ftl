@@ -366,6 +366,10 @@ error-lease-unit-invalid = The property to rent cannot be found.
 error-lease-unit-archived = The property of the lease, or its building, is archived: reactivate it first.
 error-lease-unit-overlap = This property is already let to { $tenant } from { $start } to { $end }: two leases of the same property cannot overlap, not even by one day.
 error-lease-unit-overlap-open = This property is let to { $tenant } from { $start }, with no end date: the first of these two leases must end before the other starts.
+error-lease-unit-overlap-archived = The archived lease of { $tenant }, started on { $start }, still occupies this property: it has a rent invoice that is not cancelled. If this lease is correct, reactivate it, set its end date, then archive it again. If the invoice is a mistake, have an administrator delete the draft, or cancel the invoice with a credit note.
+error-lease-month-not-allowed = The rent invoices for { $month } cannot be prepared: the last month allowed is { $last }.
+error-lease-invoice-field-locked = This invoice comes from a lease: on its draft, only the amount and the description of the lines can be changed. A line without a VAT code can also be given one.
+error-lease-periodicity-not-at-boundary = This lease is invoiced up to { $date }: with the new frequency, a period must start the next day. Choose another starting month, or prepare the invoices of the following months first.
 error-lease-tenant-immutable = The tenant of a lease cannot be changed. For a new tenant, set the end of this lease and create another one; for an entry error, archive the record and create another one.
 error-lease-unit-immutable = The property of a lease cannot be changed. For a move, set the end of this lease and create another one; for an entry error, archive the record and create another one.
 error-lease-account-invalid-unknown-or-cross-company = The rent account cannot be found.
@@ -1181,6 +1185,12 @@ invoice-qr-message-prefix = Invoice
 # Sans variable (aucune marque d'isolation Fluent dans la QR) : le niveau et le numéro sont posés par le code.
 invoice-qr-message-reminder = Reminder
 invoice-qr-message-reminder-of = for invoice
+# Story 80-5a (#223) — désignation d'une ligne de loyer, dans la langue du document : le mois de la
+# ligne et « immeuble, objet ». Le code retire les marques d'isolation Fluent.
+lease-invoice-line-rent = Rent from { $start } to { $end } — { $unit }
+# Story 80-5a-bis (#223) — la période d'un loyer dans le message libre de la QR, après le numéro.
+# ASCII seulement ; le code retire les marques d'isolation Fluent.
+lease-qr-period-rent = rent from { $start } to { $end }
 invoice-pdf-error-contact-missing = The contact linked to this invoice was not found.
 invoice-pdf-error-no-primary-bank = No primary bank account is configured for this company.
 invoice-pdf-error-client-address-required = The client address is required to generate the PDF.

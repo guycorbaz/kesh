@@ -240,7 +240,7 @@ Les principales ressources accessibles via l'API (liste non exhaustive — toute
 | Plan comptable | `GET /accounts` ¹⁴ ¹⁵, `GET /accounts/export` ¹⁶ | `POST /accounts` ¹⁴, `PUT /accounts/{id}` ³ ¹⁴, `POST /accounts/{id}/freeze` ¹⁵, … |
 | Contacts | `GET /contacts`, `GET /contacts/{id}`, `GET /contacts/{id}/account` (le compte d'un client, § « Le compte d'un client ») | `POST /contacts`, `PUT /contacts/{id}` (§ « Modifier un contact »), … |
 | Produits | `GET /products`, `GET /products/{id}` | `POST /products`, … |
-| Fiches de bail | `GET /leases`, `GET /leases/{id}` | `POST /leases`, `PUT /leases/{id}`, `PUT /leases/{id}/archive`, `PUT /leases/{id}/reactivate` (§ *Fiches de bail*) |
+| Fiches de bail | `GET /leases`, `GET /leases/{id}`, `GET /leases/invoices` (§ *L'état des loyers d'un mois*) | `POST /leases`, `PUT /leases/{id}`, `PUT /leases/{id}/archive`, `PUT /leases/{id}/reactivate` (§ *Fiches de bail*), `POST /leases/invoices/prepare` (§ *Préparer les factures de loyer*), `POST /leases/invoices/validate` (§ *Valider les factures de loyer*) |
 | Immeubles et objets | `GET /buildings`, `GET /buildings/{id}`, `GET /building-units` | `POST /buildings`, `PUT` et `DELETE /buildings/{id}`, `PUT /buildings/{id}/archive` et `/reactivate`, `POST /buildings/{id}/units`, `PUT` et `DELETE /building-units/{id}`, `PUT /building-units/{id}/archive` et `/reactivate` (§ *Immeubles et objets*) |
 | Factures | `GET /invoices`, `GET /invoices/{id}` | `POST /invoices`, `PUT /invoices/{id}`, … ² |
 | Écritures comptables | `GET /journal-entries`, `GET /journal-entries/{id}`, `GET /journal-entries/{id}/documents` (justificatifs, *depuis la v0.20.1*) | `POST /journal-entries` (refuse une écriture identique à une écriture de la même date, § « Saisir une écriture »), `PUT /journal-entries/{id}` ⁴, `PATCH /journal-entries/{id}/line-attributes` (codes TVA, comptes analytiques et libellé sans réécrire les lignes, *depuis la v0.27.0*, § « Modifier les attributs d'une écriture »), `DELETE /journal-entries/{id}` ⁴, `POST /journal-entries/conversions` (conversion entre devises, refuse une conversion dont une écriture est identique à une écriture de la même date, § « Écritures en devise »), `POST /journal-entries/vat-assistant` (propose les lignes codées d'un achat ou d'une vente sans rien écrire, § « Assistant de TVA », *depuis la v0.27.0*), … |
@@ -2532,17 +2532,18 @@ Un `vatRate` envoyé en **nombre** JSON (`8.125`, non `"8.125"`) n'est pas jugé
 | `LEASE_UNIT_INVALID` | `400` | `POST` : objet introuvable ou d'une autre société | `{ field: "unitId" }` |
 | `LEASE_UNIT_ARCHIVED` | `400` | `POST` : objet ou immeuble archivé | `{ field: "unitId" }` |
 | `LEASE_UNIT_ARCHIVED` | `409` | réactivation : l'objet de la fiche, ou son immeuble, est archivé | `{ unitId }` |
-| `LEASE_UNIT_OVERLAP` | `409` | `POST`, `PUT` ou réactivation : une autre fiche non archivée du même objet a un jour en commun avec celle-ci | `{ leaseId, tenantName, startDate, endDate }` de cette autre fiche, la première par date d'entrée ; `endDate` `null` sans fin |
+| `LEASE_UNIT_OVERLAP` | `409` | `POST`, `PUT` ou réactivation : une autre fiche du même objet a un jour en commun avec celle-ci ; une fiche archivée compte encore si elle a une facture de loyer non annulée | `{ leaseId, tenantName, startDate, endDate, archived, invoiceId }` de cette autre fiche, la première par date d'entrée ; `endDate` `null` sans fin ; `invoiceId` : d'une fiche archivée, la facture qui retient l'objet, sinon `null` |
 | `LEASE_TENANT_IMMUTABLE` | `409` | `PUT` dont `contactId` diffère de la fiche | `{ field: "contactId" }` |
 | `LEASE_UNIT_IMMUTABLE` | `409` | `PUT` dont `unitId` diffère de la fiche | `{ field: "unitId" }` |
+| `LEASE_PERIODICITY_NOT_AT_BOUNDARY` | `409` | `PUT` qui change `billingMonths` ou `billingAnchorMonth`, alors que le lendemain du dernier jour facturé ne commence aucune période de la nouvelle périodicité | `{ invoicedThrough }`, ce dernier jour, facture annulée comprise |
 | `LEASE_ARCHIVED` | `409` | `PUT` ou archivage d'une fiche archivée | `{}` |
 | `LEASE_NOT_ARCHIVED` | `409` | réactivation d'une fiche active | `{}` |
 
 `rentIndex` est la position de la ligne dans la liste **envoyée** (0 pour la première). Quand c'est la contrainte de la base, non la règle de la fiche, qui refuse le doublon de date (deux `PUT` simultanés), `LEASE_RENT_DATE_DUPLICATE` ne rend que `{ field: "validFrom" }`, sans `rentIndex` ni `validFrom`. Les décimales se jugent sur la valeur : `"1500.000"` vaut deux décimales et passe. `reason` de `LEASE_ACCOUNT_INVALID`, six valeurs : `UNKNOWN_OR_CROSS_COMPANY` (introuvable ou d'une autre société), `INACTIVE` (archivé), `NOT_REVENUE` (pas un compte de produit), `NOT_POSTABLE` (compte de regroupement — la fiche n'exempte aucun compte, pas même le compte de produit par défaut de la société), `FOREIGN_CURRENCY` (compte en devise : un loyer se comptabilise en CHF ; sans `currency` dans `details`), `FX_DIFFERENCE_ACCOUNT` (compte de gains ou de pertes de change, de la société ou propre à un compte en devise, archivé compris — avec `designation` `gain` \| `loss`, et `holderAccountId`, `holderNumber` pour un compte propre). Une version périmée rend `409 OPTIMISTIC_LOCK_CONFLICT`, même pour un corps identique à la fiche.
 
-**Le chevauchement.** Un objet n'a qu'un bail à la fois : deux fiches non archivées du même objet n'ont aucun jour en commun, dates d'entrée et de fin comprises, une fiche sans fin n'en ayant jamais. Un bail qui finit le 31 et un autre qui commence le 1er suivant ne se chevauchent pas.
+**Le chevauchement.** Un objet n'a qu'un bail à la fois : deux fiches non archivées du même objet n'ont aucun jour en commun, dates d'entrée et de fin comprises, une fiche sans fin n'en ayant jamais. Un bail qui finit le 31 et un autre qui commence le 1er suivant ne se chevauchent pas. Une fiche archivée qui a une facture de loyer non annulée, même en brouillon, occupe encore son objet. Si ce bail est juste, le réactiver, poser son `endDate`, puis l'archiver de nouveau ; ne supprimer le brouillon ou n'annuler la facture par un avoir que si elle est une erreur.
 
-**Ce qui se contrôle au `PUT`.** Le `PUT` remplace la fiche : `billingMonths`, `billingAnchorMonth`, `standingOrder` et le `chargesRegime` d'une ligne, s'ils sont absents, reviennent à leur défaut. Un client renvoie donc les valeurs qu'il a lues. Ni le **locataire** ni l'**objet** ne se changent : un changement de locataire est la fin d'un bail et le début d'un autre, et une erreur de saisie se corrige en archivant la fiche et en en créant une neuve. Archivés depuis, ils n'empêchent pas de modifier la fiche. Le compte du loyer ne se contrôle que **s'il change** : une fiche dont le compte a été archivé depuis se modifie encore, tant qu'on ne touche pas ce compte. Le chevauchement se contrôle à chaque `PUT` qui change quelque chose. Le **code TVA** suit la même règle : il se contrôle à la création et quand il change, jamais quand il reste — un code désactivé depuis reste sur la fiche, qui se modifie encore. Ordre des refus d'un `POST` : règles de la fiche, locataire, code TVA, compte du loyer, objet, chevauchement. Ordre des refus d'un `PUT` : fiche introuvable (`404`), archivée (`409 LEASE_ARCHIVED`), version périmée (`409`), locataire puis objet changés (`409`), règles de la fiche, code TVA s'il change, compte du loyer s'il change, chevauchement. La réactivation contrôle l'objet, son immeuble et le chevauchement ; elle ne recontrôle ni le locataire, ni le compte, ni le code TVA.
+**Ce qui se contrôle au `PUT`.** Le `PUT` remplace la fiche : `billingMonths`, `billingAnchorMonth`, `standingOrder` et le `chargesRegime` d'une ligne, s'ils sont absents, reviennent à leur défaut. Un client renvoie donc les valeurs qu'il a lues. Ni le **locataire** ni l'**objet** ne se changent : un changement de locataire est la fin d'un bail et le début d'un autre, et une erreur de saisie se corrige en archivant la fiche et en en créant une neuve. Archivés depuis, ils n'empêchent pas de modifier la fiche. Le compte du loyer ne se contrôle que **s'il change** : une fiche dont le compte a été archivé depuis se modifie encore, tant qu'on ne touche pas ce compte. Le chevauchement se contrôle à chaque `PUT` qui change quelque chose. Le **code TVA** suit la même règle : il se contrôle à la création et quand il change, jamais quand il reste — un code désactivé depuis reste sur la fiche, qui se modifie encore. Ordre des refus d'un `POST` : règles de la fiche, locataire, code TVA, compte du loyer, objet, chevauchement. Ordre des refus d'un `PUT` : fiche introuvable (`404`), archivée (`409 LEASE_ARCHIVED`), version périmée (`409`), locataire puis objet changés (`409`), règles de la fiche, code TVA s'il change, compte du loyer s'il change, chevauchement, périodicité si elle change (`409 LEASE_PERIODICITY_NOT_AT_BOUNDARY`). La **périodicité** change librement tant que le bail n'a aucune facture de loyer ; ensuite, à une limite de période seulement. Un mois jamais facturé avant le changement n'est plus à préparer pour aucun mois : préparer d'abord les mois qui manquent. La réactivation contrôle l'objet, son immeuble et le chevauchement ; elle ne recontrôle ni le locataire, ni le compte, ni le code TVA.
 
 **Le code TVA.** `vatCodeId` dit comment les factures de loyer traitent la TVA : un code de vente sans taux pour un loyer exclu de la TVA, un code de vente imposable pour un loyer imposé par option ; sans code, la fiche s'enregistre. Le loyer (`rentAmount`, `currentRent`) est toujours **hors taxe**. Au `PUT`, `vatCodeId` suit le remplacement complet du corps : **absent ou `null`, le code s'efface** (la `version` monte et l'audit `lease.updated` porte l'ancien code). Un client qui modifie une fiche **renvoie donc toujours le `vatCodeId` qu'il a lu**. L'audit porte `vatCodeId` et le code court `vatCode`. Les trois refus du code gardent les codes d'erreur des codes TVA, avec un message propre au bail ; ni l'inscription de la société à la TVA ni sa méthode de décompte ne font refuser la fiche. Un ancien champ `vatRate` envoyé dans le corps est ignoré. Un code porté par une fiche de bail, archivée comprise, est un code **employé** (`inUse`, note ¹ᶜ *Codes TVA*) : il ne se supprime pas (`409 VAT_CODE_IN_USE`). Si le code est supprimé entre le contrôle et l'enregistrement (deux requêtes simultanées), la fiche n'est pas écrite et la réponse est `400 FOREIGN_KEY_VIOLATION`.
 
@@ -2561,6 +2562,128 @@ Un seul avertissement est rendu, le premier dans l'ordre du tableau. Seul le pro
 **Le compte du loyer est protégé par le plan comptable**, fiche archivée comprise : il ne devient pas compte de regroupement (`409 ACCOUNT_PARENT_DESIGNATED`, `designation: "lease"`), ne reçoit pas de devise (`409 ACCOUNT_CURRENCY_IN_USE`, `site: "lease"`) et n'est désigné ni compte de gains ni compte de pertes de change (`400 FX_ACCOUNT_INVALID`, `revenueAccount`). Pour libérer un compte que retient une fiche archivée : la réactiver, changer son compte, l'archiver de nouveau. Si l'objet a été reloué, la réactivation est refusée (`LEASE_UNIT_OVERLAP`) : le compte reste retenu.
 
 **Export et sauvegarde.** `GET /exports/global.zip` gagne deux fichiers. `leases.csv` : `id`, `company_id`, `contact_id`, `unit_id`, `start_date`, `fixed_term`, `end_date`, `due_terms`, `notice_months`, `termination_terms`, `reference_rate`, `cpi_at_signature`, `last_adjustment_date`, `deposit_held`, `deposit_amount`, `deposit_bank`, `deposit_date`, `remark`, `billing_months`, `billing_anchor_month`, `standing_order`, `rent_account_id`, `vat_code_id` (entier, vide sans code), `active`, `version`, `created_at`, `updated_at`, fiches archivées comprises ; `lease_amounts.csv` : `id`, `lease_id`, `valid_from`, `rent_amount`, `charges_regime`, `charges_amount` (vide sous les régimes admis), `created_at`. Les loyers, les charges, la garantie et le taux de référence s'y écrivent à **deux décimales** (colonnes `DECIMAL(19,2)` et `DECIMAL(4,2)`) ; les cellules de texte libre passent par l'échappement des autres exports. Une sauvegarde d'une version antérieure **s'importe**, les baux restant vides ; une sauvegarde qui porte les baux est refusée par une version antérieure en `400 INVALID_BACKUP_STRUCTURE`, message générique (le motif n'est écrit qu'au journal du serveur) — non en `409 IMPORT_VERSION_INCOMPATIBLE` : la version minimale requise ne change pas.
+
+### Préparer les factures de loyer
+
+*Depuis la v0.31.0* (ajout sans rupture). **`POST /api/v1/leases/invoices/prepare`**, corps `{ "month": "AAAA-MM" }` : crée, pour chaque bail dont une période commence ce mois-là, le **brouillon** de sa facture de loyer. Comptable et Administrateur ; une clé d'API d'écriture agit comme un comptable, une clé de lecture reçoit `403`. Mois illisible : `400 VALIDATION_ERROR`. Mois avant `1000-01` ou après le mois **suivant** le mois courant (jour de Zurich) : `400 LEASE_MONTH_NOT_ALLOWED`, `details { month, lastMonth }`.
+
+Le lot prend les baux non archivés en vigueur au moins un jour du mois, terminés depuis ou non, que leur objet ou leur immeuble soit archivé ou non. Réponse **`200`**, même quand des baux sont refusés, chaque liste par identifiant de bail croissant :
+
+```json
+{
+  "month": "2027-01",
+  "accepted": [ { "leaseId": 3, "invoiceId": 41, "periodStart": "2027-01-01", "periodEnd": "2027-01-31",
+                  "totalNet": "1500.0000", "standingOrder": false, "warnings": [] } ],
+  "failed": [ { "leaseId": 5, "errorCode": "LEASE_VAT_YEAR_NOT_SET", "message": null, "details": { "year": 2027 } } ],
+  "notDue": [ { "leaseId": 7, "nextPeriodStart": "2027-04-01" } ]
+}
+```
+
+`notDue` : les baux dont aucune période ne commence ce mois-là ; `nextPeriodStart` est `null` si le bail finit avant. Un bail qui n'est pas en vigueur ce mois-là n'apparaît pas.
+
+**Le brouillon.** Contact du bail ; date et échéance au premier jour de la période ; conditions de paiement vides ; une ligne par mois de la période, au loyer en vigueur au 1er du mois (au jour de l'entrée pour le mois d'entrée), quantité 1, hors taxe, avec le compte du loyer et le code TVA de la fiche. La première et la dernière période se bornent aux mois d'entrée et de sortie, **entiers**.
+
+**`failed[]`**, dans l'ordre des contrôles, le premier refus seul étant rendu. `message` est traduit, ou `null` pour les codes marqués ° et pour `DATABASE_ERROR`.
+
+| `errorCode` | Cas | `details` |
+|---|---|---|
+| `LEASE_PERIOD_ALREADY_INVOICED` ° | la période a déjà sa facture de loyer, quel que soit son statut, annulée comprise | `{ invoiceId, status, invoiceNumber }`, ou `null` quand deux lots se croisent |
+| `LEASE_PERIOD_OVERLAP` ° | la période touche celle d'une autre facture de loyer du bail | `{ invoiceId, periodStart, periodEnd }` |
+| `LEASE_TENANT_ARCHIVED` | locataire archivé | `{ field: "contactId" }` |
+| `LEASE_CHARGES_REGIME_NOT_AVAILABLE` | régime de charges non servi | `{ field, rentIndex, regime }` |
+| `LEASE_VAT_YEAR_NOT_SET` ° | une inscription à la TVA couvre la date, l'année n'est pas réglée ; vaut pour tout bail, même sans code | `{ year }` |
+| `LEASE_VAT_MULTI_MONTH_UNSUPPORTED` ° | facture de plusieurs mois d'un bail qui porte un code TVA ; une période réduite à un mois passe | `{ vatCodeId, months }` |
+| `VAT_CODE_NOT_FOUND`, `VAT_CODE_INACTIVE`, `VAT_SALE_CODE_EXPECTED`, `VAT_CODE_NOT_REGISTERED`, `VAT_CODE_NOT_VALID_FOR_METHOD` | le code de la fiche ne convient pas à la date de la facture | ceux de ces codes, avec `vatCodeId` ; `reason: "option_not_allowed"` pour le chiffre 205 hors méthode effective |
+| `VAT_RATE_MISSING_AT_DATE` ° | la catégorie du code n'a pas de taux actif à la date | `{ vatCodeId, category }` |
+| `VAT_RATE_NOT_VALID_AT_DATE`, et les autres refus d'une facture codée | comme à `POST /invoices` | ceux de `POST /invoices` |
+| `OPTIMISTIC_LOCK_CONFLICT` | la fiche a été modifiée ou archivée pendant la préparation | — |
+| `INVOICE_LINE_REVENUE_ACCOUNT_INVALID` | le compte du loyer a été archivé, ou n'est plus un compte de produit imputable | `{ rejected: [{ lineNumber, accountId, accountNumber, reason }] }` |
+| `ACCOUNT_IN_FOREIGN_CURRENCY` | le compte du loyer est en devise | `{ accountId, currency }` |
+| `DATABASE_ERROR` | une erreur de base propre à ce bail | `{ message }`, texte neutre |
+
+**`warnings[]`** d'un brouillon, `{ code, details }` : ceux de `POST /invoices`, plus `LEASE_TENANT_ADDRESS_INCOMPLETE` `{ contactId }` (le PDF sera refusé tant que l'adresse n'est pas complétée ; elle se corrige dans le contact, sans relancer) et `LEASE_OTHER_INVOICE_IN_PERIOD` `{ invoiceIds }` : une facture faite à la main, en brouillon ou validée, au même contact, dont la date **ou** l'échéance tombe dans la période et dont une ligne chiffrée a pour compte celui du loyer (à défaut de compte, le compte de produit par défaut de la société).
+
+**Reprise.** Chaque bail a sa propre transaction. Après une coupure ou un `failed[]`, **relancer le même mois** : les périodes déjà facturées rendent `LEASE_PERIOD_ALREADY_INVOICED`, les autres sont complétées. Une période ne se facture qu'une fois : supprimer le brouillon la libère, dévalider ou annuler par un avoir ne la libère pas.
+
+**La facture liée.** `GET`, `POST` et `PUT /invoices` rendent `leaseId`, `leaseKind` (`rent` ; `statement` est réservé), `leasePeriodStart`, `leasePeriodEnd`, et `leaseNature` par ligne (`rent` ; `advance`, `flat`, `statement_charges`, `statement_balance`, `statement_consumption` sont réservés) ; tous `null` sur une autre facture, absents de la liste, et **ignorés en entrée**. Au `PUT` d'un brouillon lié, seuls `description` et `unitPrice` changent, et une ligne sans code peut recevoir un `vatCodeId` ; le compte analytique se change par `POST /invoices/{id}/reassign-project` ; tout autre écart rend **`409 LEASE_INVOICE_FIELD_LOCKED`**, `details { field, line }` (`line` à partir de 1, `null` pour un champ de la facture).
+
+**Export et sauvegarde.** `invoices.csv` gagne `lease_id`, `lease_kind`, `lease_period_start`, `lease_period_end`, et `invoice_lines.csv` `lease_nature`, toutes **en fin de ligne**, vides hors d'une facture de bail. Une sauvegarde d'avant la v0.31.0 s'importe, ces colonnes restant vides.
+
+### L'état des loyers d'un mois
+
+*Depuis la v0.31.0* (ajout sans rupture). **`GET /api/v1/leases/invoices?month=AAAA-MM`** (tout rôle, toute clé) : où en sont les loyers d'un mois. N'écrit rien. Mêmes bornes et mêmes refus du mois que la préparation. Réponse `200` :
+
+```json
+{
+  "month": "2027-02",
+  "vatYearNotSet": false,
+  "leases": [ {
+    "leaseId": 3, "unitLabel": "Appartement 1", "buildingName": "Rue du Lac 4",
+    "contact": { "id": 12, "name": "Jean Exemple" },
+    "due": true, "periodStart": "2027-02-01", "periodEnd": "2027-02-28", "nextPeriodStart": "2027-03-01",
+    "netAmount": null, "standingOrder": false, "archived": false, "tenantAddressIncomplete": false,
+    "invoice": { "id": 58, "version": 1, "status": "draft", "invoiceNumber": null,
+                 "periodStart": "2027-02-01", "periodEnd": "2027-02-28", "totalNet": "1500.0000" },
+    "otherInvoices": [ { "id": 57, "invoiceNumber": "F-2027-0009", "status": "validated" } ],
+    "vatCodeIssue": null
+  } ]
+}
+```
+
+`leases`, par identifiant de bail croissant : les baux non archivés en vigueur au moins un jour du mois, et tout bail, archivé ou hors de ses dates, dont une facture de loyer **non annulée** couvre le mois.
+
+| Champ | Sens |
+|---|---|
+| `vatYearNotSet` | une inscription à la TVA couvre le 1er du mois, mais l'année n'est pas réglée : la préparation refusera chaque bail (`LEASE_VAT_YEAR_NOT_SET`) |
+| `due` | une période du bail commence ce mois-là, **facturée ou non** ; il ne dit pas s'il reste quelque chose à faire |
+| `periodStart`, `periodEnd` | la période du bail qui contient le mois ; `null` hors de ses dates |
+| `nextPeriodStart` | le début de la première période après ce mois ; `null` s'il n'y en a plus, ou si le bail est archivé |
+| `netAmount` | ce que la préparation de ce mois facturerait, **hors taxe**, d'après la fiche d'aujourd'hui ; `null` si `due` est faux, si `invoice` existe, ou si le régime des charges n'est pas servi |
+| `invoice` | la facture de loyer dont la période **couvre** le mois, quel que soit son statut, annulée comprise ; `null` sinon. `version` se renvoie à la validation |
+| `invoice.totalNet` | le total hors taxe **inscrit** sur la facture, prix modifiés compris |
+| `tenantAddressIncomplete` | l'adresse du locataire, au carnet d'aujourd'hui, ne suffit pas au PDF ; toujours faux si le PDF est déjà émis, ou la facture annulée |
+| `otherInvoices` | les factures faites à la main qui semblent payer la même période, par la règle de `LEASE_OTHER_INVOICE_IN_PERIOD` ; jugées quand le loyer est à préparer (`due` vrai, `invoice` nul), avec le compte du loyer de la fiche, ou en brouillon, avec les comptes de ses lignes ; liste vide ailleurs, dès la validation comprise. `invoiceNumber` est `null` tant que la facture n'a jamais été validée ; `status` vaut `draft` ou `validated` |
+| `vatCodeIssue` | celui de la fiche, jugé au début de la période, seulement si rien n'est facturé |
+
+**Pour additionner.** Une facture de plusieurs mois revient dans l'état de chaque mois qu'elle couvre, mais ne se compte que dans celui où commence `invoice.periodStart`.
+
+L'état ne simule que `netAmount`. Un locataire archivé, un taux manquant ou une période qui en touche une autre ne se voient qu'au compte rendu de la préparation ; le bail porte quand même son montant, puisqu'il reste à facturer.
+
+### Valider les factures de loyer
+
+*Depuis la v0.31.0* (ajout sans rupture). **`POST /api/v1/leases/invoices/validate`**, corps `{ "invoices": [ { "invoiceId": 58, "version": 1 } ] }` : valide des brouillons de loyer, chacun par le chemin de `POST /invoices/{id}/validate`. Mêmes droits que la préparation. De 1 à 500 factures ; deux lignes identiques n'en font qu'une. Hors de ces bornes, ou la même facture sous deux versions : `400 VALIDATION_ERROR`, et rien n'est validé.
+
+Les factures se traitent par identifiant croissant, qui est l'ordre des numéros. Réponse **`200`**, même quand des factures sont refusées :
+
+```json
+{
+  "accepted": [ { "invoiceId": 58, "invoiceNumber": "F-2027-0010", "contactMarkedClient": false, "warnings": [] } ],
+  "failed": [ { "invoiceId": 59, "errorCode": "LEASE_INVOICE_SET_ASIDE", "message": null, "details": { "invoiceIds": [57] } } ]
+}
+```
+
+`contactMarkedClient` : la validation vient de marquer le contact comme client. `warnings` : ceux de la validation d'une facture.
+
+**`version`** est celle que l'utilisateur a **vue** (`invoice.version` de l'état du mois). Une facture modifiée depuis est refusée, seule, par `OPTIMISTIC_LOCK_CONFLICT` : relire l'état, puis relancer.
+
+**`failed[]`**, dans l'ordre des contrôles. `message` est traduit, ou `null` pour les codes marqués ° et pour `DATABASE_ERROR`.
+
+| `errorCode` | Cas | `details` |
+|---|---|---|
+| `INVOICE_NOT_FOUND` ° | facture introuvable, ou d'une autre société | `null` |
+| `LEASE_INVOICE_NOT_FROM_LEASE` ° | ce n'est pas une facture de loyer (`leaseKind` autre que `rent`) | `null` |
+| `ILLEGAL_STATE_TRANSITION` | la facture n'est pas en brouillon, déjà validée comprise | — |
+| `OPTIMISTIC_LOCK_CONFLICT` | la facture a changé depuis la version envoyée | — |
+| `INVOICE_LINES_DO_NOT_FIT_PDF` | une ligne est plus haute qu'une page du PDF | `{ line, rowsNeeded, rowsAvailable }` |
+| `LEASE_INVOICE_SET_ASIDE` ° | une facture faite à la main semble payer la même période | `{ invoiceIds }` |
+| `FISCAL_YEAR_INVALID`, `PERIOD_LOCKED`, `VAT_CODE_REQUIRED`, et les autres refus de la validation | comme à `POST /invoices/{id}/validate` | ceux de cette route |
+| `DATABASE_ERROR` | une erreur de base propre à cette facture | `{ message }`, texte neutre |
+
+**`LEASE_INVOICE_SET_ASIDE` n'est pas une erreur à corriger.** Le serveur juge lui-même, au moment de valider, par la règle d'`otherInvoices` : une facture faite depuis l'affichage est vue. Le brouillon reste tel quel. S'il est dû, le valider seul par `POST /invoices/{id}/validate`, qui ne fait pas ce contrôle.
+
+**Reprise.** Chaque facture a sa propre transaction. Après une coupure, relancer : celles qui sont déjà validées reviennent en `ILLEGAL_STATE_TRANSITION`, les autres se valident.
+
+**La QR-facture.** Le message libre d'une facture de loyer porte la période après le numéro : « Facture F-2027-0001, loyer du 01.02.2027 au 28.02.2027 », dans la langue du document, sans accent. Au-delà de 140 caractères, la période tombe ; le numéro reste entier. Un rappel et toute autre facture gardent leur message.
 
 ### Immeubles et objets
 

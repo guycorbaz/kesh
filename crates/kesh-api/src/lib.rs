@@ -996,6 +996,15 @@ pub fn build_router_avec_registre(
             "/api/v1/leases/{id}/reactivate",
             put(routes::leases::reactivate_lease),
         )
+        // Story 80-5a (#223) : les factures de loyer d'un mois (Comptable+).
+        .route(
+            "/api/v1/leases/invoices/prepare",
+            post(routes::lease_invoices::prepare_rent_invoices),
+        )
+        .route(
+            "/api/v1/leases/invoices/validate",
+            post(routes::lease_invoices::validate_rent_invoices),
+        )
         // Story 80-4a (#223) : écritures des immeubles et de leurs objets
         // (Comptable+), effacement compris.
         .route(
@@ -1618,6 +1627,11 @@ pub fn build_router_avec_registre(
         // Story 80-1a (#223) : lecture des fiches de bail (tout rôle authentifié).
         .route("/api/v1/leases", get(routes::leases::list_leases))
         .route("/api/v1/leases/{id}", get(routes::leases::get_lease))
+        // Story 80-5a-bis (#223) : l'état des loyers d'un mois (tout rôle).
+        .route(
+            "/api/v1/leases/invoices",
+            get(routes::lease_invoices::list_month_invoices),
+        )
         // Story 80-4a (#223) : lecture des immeubles et des objets (tout rôle).
         .route("/api/v1/buildings", get(routes::buildings::list_buildings))
         .route(
