@@ -1604,9 +1604,9 @@ async fn regle_vers_une_carte_detachee_ni_proposee_ni_ecrite_deux_fois(pool: MyS
 /// « déjà comptabilisées » au sens de la règle :
 /// - rapprochée d'une transaction de la banque de montant opposé, mais **sans
 ///   ligne sur le compte du plan du solde PayPal** ;
-/// - au compte du plan du solde PayPal, mais **rapprochée de rien** (une
-///   saisie manuelle : l'angle mort assumé de la fiche — la règle ne lit que
-///   les écritures déjà rapprochées de l'autre côté).
+/// - au compte du plan du solde PayPal, rapprochée de rien, et **sans
+///   identifiant** : une saisie manuelle que rien ne relie au retrait (avec
+///   son identifiant, elle le retiendrait, #2302).
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn retrait_jamais_ecrit_reste_propose(pool: MySqlPool) {
     let ctx = monter(&pool).await;

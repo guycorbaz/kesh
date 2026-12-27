@@ -368,7 +368,7 @@ impl EngineProposal for StripeProposal {
 }
 
 /// `payout` (AC-4 d) : le versement rejugé sous les verrous — pending, genre
-/// versement, **pas déjà comptabilisé** de l'autre côté (la règle commune de
+/// versement, **pas déjà comptabilisé** (la règle commune de
 /// [`rejudge_writing`] : sinon `PROVIDER_TRANSACTION_ALREADY_POSTED`, `details:
 /// { journalEntryId }`, rien n'est écrit), compte de versement réglé, **verrouillé** pour le lot (lu au
 /// pré-vol) et égal à celui que la revue a montré s'il est donné, sinon périmé

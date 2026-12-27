@@ -644,15 +644,6 @@ enum EntrySqlMode {
     /// [`HAS_LINK`] (l'écriture est déjà rapprochée). Une partie de la liste par
     /// construction : `matchedElsewhereCount ≤ entryCount`.
     MatchedElsewhere,
-    /// Correctif « une transaction de prestataire n'est écrite qu'une fois »
-    /// (#1538) — **l'écriture déjà passée** d'une transaction de prestataire :
-    /// les conditions 1 à 3, 5 et 6 de la liste, la condition 4 remplacée par
-    /// [`posted_elsewhere_side`] (l'écriture est rapprochée de l'autre côté,
-    /// quels que soient ses autres liens), **sans** plafond de lignes : le
-    /// filtre par le nom (`provider_review::first_naming_entry`, en Rust)
-    /// vient après, et un plafond pourrait écarter l'écriture qui nomme la
-    /// transaction.
-    PostedElsewhere,
     /// Story 74-2 (#1596, D2) — **l'écriture d'un versement de prestataire**
     /// rattachable à `t` : les conditions de [`EntrySqlMode::MatchedElsewhere`]
     /// (candidate, et rapprochée de l'autre côté de `t`, seul lien qu'admet
@@ -670,10 +661,8 @@ enum EntrySqlMode {
 ///
 /// Paramètres, dans l'ordre : date de paiement de `t` (proximité), compte du
 /// grand livre actuel, `company_id`, `t.amount`, `t.bank_account_id` puis
-/// `t.currency` deux fois (condition 4, [`linkable_side`] ; `PostedElsewhere` :
-/// `t.currency`, `t.amount`, `t.currency`, `t.amount` après le compte,
-/// [`posted_elsewhere_side`]), `t.bank_account_id` (condition 6), et — `One` —
-/// l'identifiant de l'écriture.
+/// `t.currency` deux fois (condition 4, [`linkable_side`]), `t.bank_account_id`
+/// (condition 6), et — `One` — l'identifiant de l'écriture.
 ///
 /// Un seul texte : les variantes n'en diffèrent que par l'ajout de
 /// [`HAS_LINK`] ou la restriction à `e.id` (tests
@@ -707,13 +696,9 @@ fn entry_sql(mode: EntrySqlMode, kind: MovementKind) -> String {
            AND m.movement = ? \
            AND {} \
            AND {ENTRY_NOT_REVERSED_NOR_SETTLEMENT}{}{} \
-         ORDER BY days_apart, e.id{}",
+         ORDER BY days_apart, e.id LIMIT {ENTRY_CANDIDATES_LIMIT}",
         entry_movements(kind),
-        if mode == EntrySqlMode::PostedElsewhere {
-            posted_elsewhere_side("?")
-        } else {
-            linkable_side()
-        },
+        linkable_side(),
         match mode {
             EntrySqlMode::MatchedElsewhere => format!(" AND {HAS_LINK}"),
             EntrySqlMode::PostedByProvider => format!(" AND {HAS_LINK} AND {PROVIDER_LINK}"),
@@ -723,11 +708,6 @@ fn entry_sql(mode: EntrySqlMode, kind: MovementKind) -> String {
             " AND e.id = ?"
         } else {
             ""
-        },
-        if mode == EntrySqlMode::PostedElsewhere {
-            String::new()
-        } else {
-            format!(" LIMIT {ENTRY_CANDIDATES_LIMIT}")
         }
     )
 }
@@ -858,26 +838,23 @@ fn linkable_side() -> String {
 }
 
 /// Correctif #1538 — l'écriture est rapprochée de **l'autre côté** de `t`
-/// ([`other_side_predicate`]), quels que soient ses autres liens : la condition
-/// 4 de [`EntrySqlMode::PostedElsewhere`]. `movement` : le mouvement de
-/// l'écriture, `m.movement` dans la lecture par page ([`page_entry_rows`] :
-/// paramètres `t.bank_account_id`, `t.currency`, `t.currency`), `?` lié à
-/// `t.amount` dans [`entry_sql`] (paramètres `t.bank_account_id`,
-/// `t.currency`, `t.amount`, `t.currency`, `t.amount`), où `m.movement =
-/// t.amount` : MariaDB refuse là `m.movement` dans ce `EXISTS`
-/// (`Unknown column 'm.movement' in 'WHERE'`, la condition étant poussée dans
-/// la table dérivée), alors qu'il l'admet dans la liste de sélection.
+/// ([`other_side_predicate`]), quels que soient ses autres liens : la colonne
+/// `posted` de la lecture par page ([`page_entry_rows`]). Paramètres :
+/// `t.bank_account_id`, `t.currency`, `t.currency`. ⚠️ Dans la **liste de
+/// sélection** seulement : MariaDB refuse `m.movement` dans cet `EXISTS` placé
+/// en `WHERE` (`Unknown column 'm.movement' in 'WHERE'`, la condition étant
+/// poussée dans la table dérivée).
 ///
 /// À la différence de [`linkable_side`] et [`HAS_LINK`], une
 /// transaction du **même** compte bancaire déjà liée à l'écriture (un
 /// rattachement fait par erreur à la place de la transaction que l'écriture
 /// nomme) ne la retire pas : la transaction qu'elle nomme reste déjà
 /// comptabilisée, jamais écrite une seconde fois.
-fn posted_elsewhere_side(movement: &str) -> String {
+fn posted_elsewhere_side() -> String {
     format!(
         "EXISTS (SELECT 1 FROM bank_transactions bt \
                   WHERE bt.matched_entry_id = e.id AND {})",
-        other_side_predicate(movement)
+        other_side_predicate("m.movement")
     )
 }
 
@@ -1028,17 +1005,12 @@ where
         .bind(bank_ledger_account_id)
         .bind(company_id)
         .bind(t.amount)
-        // Condition 4 (`linkable_side`) : compte, devise, devise — ou, pour
-        // `PostedElsewhere` (`posted_elsewhere_side("?")`), compte, devise,
-        // montant, devise, montant ; puis condition 6 : compte.
+        // Condition 4 (`linkable_side`) : compte, devise, devise ; puis
+        // condition 6 : compte.
         .bind(t.bank_account_id)
-        .bind(&t.currency);
-    if mode == EntrySqlMode::PostedElsewhere {
-        q = q.bind(t.amount).bind(&t.currency).bind(t.amount);
-    } else {
-        q = q.bind(&t.currency);
-    }
-    q = q.bind(t.bank_account_id);
+        .bind(&t.currency)
+        .bind(&t.currency)
+        .bind(t.bank_account_id);
     if let EntrySqlMode::One(id) = mode {
         q = q.bind(id);
     }
@@ -1137,42 +1109,6 @@ where
         bank_ledger_account_id,
         ledger_currency,
         EntrySqlMode::MatchedElsewhere,
-    )
-    .await
-}
-
-/// Correctif « une transaction de prestataire n'est écrite qu'une fois »
-/// (#1538) — les écritures **qui peuvent être l'écriture déjà passée** de `t`
-/// ([`EntrySqlMode::PostedElsewhere`]) : un mouvement égal à `t.amount` sur le
-/// compte du plan `bank_ledger_account_id` (le compte du plan du solde du
-/// prestataire), ni contre-passée ni contre-passation, hors règlement, et
-/// **rapprochée de l'autre côté** ([`posted_elsewhere_side`]). Triées par jours
-/// d'écart croissants puis identifiant, **sans plafond**. Ce n'est qu'une
-/// présélection : deux transactions de même montant y trouvent les mêmes
-/// écritures, et seule celle que l'écriture **nomme** est déjà comptabilisée —
-/// le filtre par le nom est fait par l'appelant
-/// (`kesh_reconciliation::provider_review::first_naming_entry`). Vide, sans
-/// requête, si la condition 1 est fausse. Lecture non verrouillante.
-pub async fn find_posted_elsewhere<'e, E>(
-    executor: E,
-    company_id: i64,
-    t: &BankTransaction,
-    bank_ledger_account_id: i64,
-    ledger_currency: &str,
-) -> Result<Vec<EntryCandidate>, DbError>
-where
-    E: sqlx::Executor<'e, Database = MySql>,
-{
-    if !transaction_can_be_linked_to_entry(t, ledger_currency) {
-        return Ok(Vec::new());
-    }
-    query_entry_sql(
-        executor,
-        company_id,
-        t,
-        bank_ledger_account_id,
-        ledger_currency,
-        EntrySqlMode::PostedElsewhere,
     )
     .await
 }
@@ -1482,7 +1418,7 @@ fn linkable_page<'t>(
 }
 
 /// Une écriture lue par [`page_entry_rows`] : son identifiant, son libellé,
-/// son mouvement `M`, et les trois conditions évaluées en SQL.
+/// son mouvement `M`, et les conditions évaluées en SQL.
 #[derive(Debug, Clone)]
 struct PageEntryRow {
     /// L'écriture.
@@ -1499,9 +1435,25 @@ struct PageEntryRow {
     linked: bool,
     /// [`posted_elsewhere_side`] : rapprochée de l'autre côté (#1538).
     posted: bool,
+    /// Rapprochée d'une transaction du compte bancaire **de la page** (#2302).
+    own_linked: bool,
     /// [`PROVIDER_LINK`] : rapprochée d'une transaction d'un compte de
     /// prestataire (Story 74-2).
     provider_linked: bool,
+}
+
+/// Une ligne brute de [`page_entry_rows`] : les conditions y sont des entiers.
+#[derive(sqlx::FromRow)]
+struct PageEntrySqlRow {
+    id: i64,
+    entry_date: NaiveDate,
+    description: String,
+    movement: Decimal,
+    candidate: i64,
+    linked: i64,
+    posted: i64,
+    own_linked: i64,
+    provider_linked: i64,
 }
 
 impl PageEntryRow {
@@ -1515,8 +1467,8 @@ impl PageEntryRow {
 
 /// Les écritures dont `M` égale l'un des montants `amounts` (conditions 2, 3,
 /// 5, 6), avec, en colonnes, la condition 4 de la liste ([`linkable_side`]),
-/// le lien existant ([`HAS_LINK`]) et le lien à l'autre côté
-/// ([`posted_elsewhere_side`]) — la lecture par page, **un seul texte**, de
+/// le lien existant ([`HAS_LINK`]), le lien à l'autre côté
+/// ([`posted_elsewhere_side`]) et le lien au compte de la page — la lecture par page, **un seul texte**, de
 /// [`count_already_booked_for_page`] et de [`posted_elsewhere_for_page`].
 /// `amounts` non vide. Lecture ordinaire, sans verrou.
 async fn page_entry_rows<'e, E>(
@@ -1536,6 +1488,9 @@ where
                 CAST(({}) AS SIGNED) AS candidate, \
                 CAST({HAS_LINK} AS SIGNED) AS linked, \
                 CAST({} AS SIGNED) AS posted, \
+                CAST(EXISTS (SELECT 1 FROM bank_transactions bt \
+                              WHERE bt.matched_entry_id = e.id \
+                                AND bt.bank_account_id = ?) AS SIGNED) AS own_linked, \
                 CAST({PROVIDER_LINK} AS SIGNED) AS provider_linked \
          {} \
          WHERE e.company_id = ? \
@@ -1543,21 +1498,22 @@ where
            AND {ENTRY_NOT_REVERSED_NOR_SETTLEMENT} \
          ORDER BY e.id",
         linkable_side(),
-        posted_elsewhere_side("m.movement"),
+        posted_elsewhere_side(),
         entry_movements(MovementKind::of(ledger_currency)),
     );
     // Ordre des `?` dans le texte : condition 4 (compte bancaire, devise,
     // devise — la devise des transactions de la page, celle du compte du grand
     // livre après la condition 1), le lien à l'autre côté (les trois mêmes),
-    // `entry_movements` (grand livre), société, montants, condition 6 (compte
-    // bancaire).
-    let mut q = sqlx::query_as::<_, (i64, NaiveDate, String, Decimal, i64, i64, i64, i64)>(&sql)
+    // le lien au compte de la page (compte bancaire), `entry_movements` (grand
+    // livre), société, montants, condition 6 (compte bancaire).
+    let mut q = sqlx::query_as::<_, PageEntrySqlRow>(&sql)
         .bind(bank_account_id)
         .bind(ledger_currency)
         .bind(ledger_currency)
         .bind(bank_account_id)
         .bind(ledger_currency)
         .bind(ledger_currency)
+        .bind(bank_account_id)
         .bind(bank_ledger_account_id)
         .bind(company_id);
     for amount in amounts {
@@ -1570,47 +1526,71 @@ where
         .map_err(map_db_error)?;
     Ok(rows
         .into_iter()
-        .map(
-            |(entry_id, entry_date, description, movement, candidate, linked, posted, provider)| {
-                PageEntryRow {
-                    entry_id,
-                    entry_date,
-                    description,
-                    movement,
-                    candidate: candidate != 0,
-                    linked: linked != 0,
-                    posted: posted != 0,
-                    provider_linked: provider != 0,
-                }
-            },
-        )
+        .map(|r| PageEntryRow {
+            entry_id: r.id,
+            entry_date: r.entry_date,
+            description: r.description,
+            movement: r.movement,
+            candidate: r.candidate != 0,
+            linked: r.linked != 0,
+            posted: r.posted != 0,
+            own_linked: r.own_linked != 0,
+            provider_linked: r.provider_linked != 0,
+        })
         .collect())
 }
 
-/// Une écriture de [`find_posted_elsewhere`] lue par page : son identifiant et
-/// son libellé (le filtre par le nom de l'appelant).
+/// Une écriture rapprochée de l'autre côté ([`posted_elsewhere_for_page`]) :
+/// son identifiant et son libellé (le filtre par le nom de l'appelant).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PostedEntry {
     pub journal_entry_id: i64,
     pub description: String,
 }
 
-/// Pour chaque transaction de `transactions` (toutes du compte bancaire
-/// `bank_account_id`, `DbError::Invariant` sinon), les écritures de
-/// [`find_posted_elsewhere`] — **les mêmes, dans le même ordre** : jours
-/// d'écart croissants, puis identifiant —, lues par page comme
-/// [`count_already_booked_for_page`] (une lecture par compte au lieu d'une par
-/// transaction). Une transaction sans écriture, ou que la condition 1 écarte
-/// ([`transaction_can_be_linked_to_entry`]), est absente.
+/// Une écriture **libre** pour le compte bancaire de la page (#2302) : aucune
+/// transaction de ce compte ne lui est rapprochée, et elle n'est pas non plus
+/// rapprochée de l'autre côté ([`PostedEntry`]). Une écriture passée à la main,
+/// pas encore rattachée, en est une ; l'appelant ne la retient que si son
+/// libellé nomme la transaction et que son mouvement en égale le montant.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FreeEntry {
+    pub journal_entry_id: i64,
+    pub entry_date: NaiveDate,
+    /// Son mouvement sur le compte du plan, signé, dans la devise du compte.
+    pub movement: Decimal,
+    pub description: String,
+}
+
+/// Les écritures qui peuvent déjà comptabiliser les transactions d'une page
+/// ([`posted_elsewhere_for_page`]).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PostedForPage {
+    /// Par transaction, les écritures rapprochées de **l'autre côté**, dans
+    /// l'ordre : jours d'écart croissants, puis identifiant. Une transaction
+    /// qui n'en a aucune est absente.
+    pub elsewhere: std::collections::HashMap<i64, Vec<PostedEntry>>,
+    /// Les écritures libres, **une fois pour toute la page** (et non par
+    /// transaction : 600 paiements et 600 ventes du même montant feraient
+    /// 360 000 libellés), par identifiant croissant.
+    pub free: Vec<FreeEntry>,
+}
+
+/// Les écritures **qui peuvent être l'écriture déjà passée** des transactions
+/// `transactions` (toutes du compte bancaire `bank_account_id`,
+/// `DbError::Invariant` sinon) : un mouvement égal au montant sur le compte du
+/// plan `bank_ledger_account_id`, ni contre-passée ni contre-passation, hors
+/// règlement, et soit rapprochée de l'autre côté ([`posted_elsewhere_side`],
+/// #1538), soit libre ([`FreeEntry`], #2302) — **sans plafond** : un plafond
+/// pourrait écarter celle qui nomme la transaction. Une lecture par compte,
+/// comme [`count_already_booked_for_page`]. Une transaction que la condition 1
+/// écarte ([`transaction_can_be_linked_to_entry`]) n'a rien.
 ///
-/// Correctif « une transaction de prestataire n'est écrite qu'une fois »
-/// (#1538) : la présélection de la revue d'un prestataire ; l'appelant ne
-/// retient que l'écriture qui **nomme** la transaction
-/// (`kesh_reconciliation::provider_review::first_naming_entry`), la même que
-/// l'acceptation. Égalité gardée par
-/// `s34_4_ac8_la_lecture_par_page_egale_les_fonctions_du_dialogue`. Lecture
-/// ordinaire, sans verrou, générique sur l'exécuteur (la revue la fait dans
-/// sa transaction de lecture).
+/// Ce n'est qu'une présélection : deux transactions de même montant y trouvent
+/// les mêmes écritures ; le filtre par le nom est fait par l'appelant
+/// (`kesh_reconciliation::provider_review::first_naming_entry`), le même à la
+/// revue d'un prestataire et à son acceptation. Lecture ordinaire, sans verrou,
+/// générique sur l'exécuteur.
 pub async fn posted_elsewhere_for_page<'e, E>(
     executor: E,
     company_id: i64,
@@ -1618,7 +1598,7 @@ pub async fn posted_elsewhere_for_page<'e, E>(
     bank_ledger_account_id: i64,
     ledger_currency: &str,
     transactions: &[BankTransaction],
-) -> Result<std::collections::HashMap<i64, Vec<PostedEntry>>, DbError>
+) -> Result<PostedForPage, DbError>
 where
     E: sqlx::Executor<'e, Database = MySql>,
 {
@@ -1628,7 +1608,7 @@ where
         ledger_currency,
         transactions,
     )?;
-    let mut out = std::collections::HashMap::new();
+    let mut out = PostedForPage::default();
     if linkable.is_empty() {
         return Ok(out);
     }
@@ -1642,7 +1622,6 @@ where
     )
     .await?;
     for t in linkable {
-        // L'ordre de [`find_posted_elsewhere`] (`days_apart, e.id`).
         let paid = payment_date(t);
         let mut found: Vec<&PageEntryRow> = rows
             .iter()
@@ -1652,7 +1631,7 @@ where
             continue;
         }
         found.sort_by_key(|r| ((r.entry_date - paid).num_days().abs(), r.entry_id));
-        out.insert(
+        out.elsewhere.insert(
             t.id,
             found
                 .into_iter()
@@ -1663,6 +1642,16 @@ where
                 .collect(),
         );
     }
+    out.free = rows
+        .into_iter()
+        .filter(|r| !r.posted && !r.own_linked)
+        .map(|r| FreeEntry {
+            journal_entry_id: r.entry_id,
+            entry_date: r.entry_date,
+            movement: r.movement,
+            description: r.description,
+        })
+        .collect();
     Ok(out)
 }
 
@@ -2312,30 +2301,6 @@ mod tests {
             assert!(!list.contains(HAS_LINK));
             assert_eq!(elsewhere.replace(&format!(" AND {HAS_LINK}"), ""), list);
             assert!(!elsewhere.contains("FOR UPDATE"), "lecture ordinaire");
-        }
-    }
-
-    /// Correctif #1538 : l'écriture déjà passée d'une transaction de
-    /// prestataire est la liste, la condition 4 remplacée par le lien à
-    /// l'autre côté (le même prédicat que l'annulation), sans plafond.
-    #[test]
-    fn the_posted_elsewhere_query_is_the_list_query_with_the_other_side_link() {
-        for kind in [MovementKind::Chf, MovementKind::Foreign] {
-            let list = entry_sql(EntrySqlMode::List, kind);
-            let posted = entry_sql(EntrySqlMode::PostedElsewhere, kind);
-            let side = posted_elsewhere_side("?");
-            assert!(side.contains(&other_side_predicate("?")));
-            assert!(
-                !posted.contains("m.movement)"),
-                "le montant lié, jamais m.movement"
-            );
-            assert!(!posted.contains(&linkable_side()));
-            assert!(!posted.contains("LIMIT"), "aucun plafond");
-            assert_eq!(
-                posted.replace(&side, &linkable_side()),
-                list.replace(&format!(" LIMIT {ENTRY_CANDIDATES_LIMIT}"), "")
-            );
-            assert!(!posted.contains("FOR UPDATE"), "lecture ordinaire");
         }
     }
 

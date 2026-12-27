@@ -58,6 +58,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use chrono::NaiveDate;
 use kesh_db::entities::{BankTransaction, ReconciliationRule};
+use kesh_db::repositories::reconciliation_link::FreeEntry;
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 
@@ -92,11 +93,17 @@ pub const REVIEW_WITHDRAWAL_FOREIGN_CURRENCY: &str = "withdrawal_foreign_currenc
 /// À examiner : aucune règle ne correspond.
 pub const REVIEW_NO_RULE: &str = "no_rule";
 /// À examiner : la transaction est **déjà comptabilisée** — une écriture
-/// vivante porte son mouvement sur le compte du plan du solde et est déjà
-/// rapprochée de **l'autre côté** (`details: { journalEntryId }`, la plus
-/// proche par date ; [`ReviewInput::already_posted`]). Typiquement : le côté
-/// prestataire d'un virement annulé seul (`reconciliation_cancel` ne retire
-/// que son lien, l'écriture reste rapprochée de la réception). L'écrire de
+/// vivante porte son mouvement sur le compte du plan du solde
+/// (`details: { journalEntryId }`, [`ReviewInput::already_posted`]), et
+///
+/// - soit elle est rapprochée de **l'autre côté** (typiquement, le côté
+///   prestataire d'un virement annulé seul : `reconciliation_cancel` ne retire
+///   que son lien, l'écriture reste rapprochée de la réception) ;
+/// - soit elle **nomme** la transaction et n'est rapprochée d'aucune
+///   transaction de son compte bancaire (#2302 : une vente ou des frais passés
+///   à la main, pas encore rattachés).
+///
+/// L'écrire de
 /// nouveau la compterait deux fois : la transaction se **rattache** à cette
 /// écriture. Remplace, pour les genres qui **écrivent** (frais, conversion,
 /// retrait, autre : voir `writes`), la proposition ou le motif qu'ils
@@ -165,6 +172,13 @@ pub struct ProviderSpec {
     /// libellés des écritures de vente) : `transaction_id` pour PayPal et Wise,
     /// `reference` pour Stripe. `None` : la transaction n'en a pas.
     pub match_key: fn(&BankTransaction) -> Option<&str>,
+    /// L'identifiant que **porte le libellé de l'écriture** d'une transaction,
+    /// en forme comparable à [`ProviderSpec::extract_ids`]. Wise et Stripe :
+    /// [`ProviderSpec::match_key`]. PayPal : `transaction_id` sans le suffixe
+    /// `:FEE` des frais, dont l'écriture se libelle `TXN <id>`. Sert au **seul**
+    /// repérage d'une écriture libre ([`FreeNames`], #2302), que le mouvement
+    /// départage ; partout ailleurs, la clé reste `match_key`.
+    pub name_key: fn(&BankTransaction) -> Option<&str>,
     /// Extraction des identifiants d'un libellé d'écriture, en forme
     /// comparable à [`ProviderSpec::match_key`].
     pub extract_ids: fn(&str) -> Vec<String>,
@@ -297,7 +311,7 @@ pub struct ReviewInput<'a> {
     pub rule_account_ids: &'a HashMap<i64, Option<String>>,
     /// Compte du plan du compte bancaire principal de la société.
     pub primary_ledger_account_id: Option<i64>,
-    /// Les transactions pending **déjà comptabilisées** de l'autre côté :
+    /// Les transactions pending **déjà comptabilisées** :
     /// identifiant de la transaction → écriture ([`REVIEW_ALREADY_POSTED`]),
     /// lues par `kesh_db::repositories::reconciliation_link::posted_elsewhere_for_page`
     /// puis [`first_naming_entry`].
@@ -995,12 +1009,12 @@ pub fn conversion_halves(a: &BankTransaction, b: &BankTransaction, spec: &Provid
 ///   ([`ProviderSpec::match_key`]) — la règle du rattachement d'une vente. Le
 ///   libellé est celui de l'acceptation ([`ProviderSpec::entry_label`] : PayPal
 ///   « … · TXN <id> » ; Wise « Wise <compte> · <type> · <id> », ses frais
-///   compris, « Frais Wise <devise> · FEE-<id> »). Les frais PayPal ont pour clé `<id>:FEE`, que leur
-///   écriture ne porte pas (« Frais PayPal … · TXN <id> ») : ils ne sont
-///   jamais nommés, par l'écriture principale ni par la leur. L'écriture des
-///   frais nomme la transaction principale, mais n'est jamais rapprochée de
-///   l'autre côté (elle n'a de ligne sur aucun autre compte bancaire) : la
-///   présélection de l'appelant l'écarte ;
+///   compris, « Frais Wise <devise> · FEE-<id> »). Les frais PayPal ont pour clé
+///   `<id>:FEE`, que leur écriture ne porte pas (« Frais PayPal … · TXN <id> ») :
+///   ils ne sont pas nommés **ici**, parmi les écritures rapprochées de l'autre
+///   côté, où un retrait du même montant porterait le même `<id>`. Leur écriture
+///   passée à la main se reconnaît parmi les écritures libres ([`FreeNames`],
+///   [`ProviderSpec::name_key`]) ;
 /// - **par sa paire de conversion** : une conversion en une écriture ne
 ///   nomme que sa moitié débitée ; l'autre moitié est nommée si l'écriture
 ///   est rapprochée (`linked` : les transactions rapprochées de l'écriture)
@@ -1130,22 +1144,25 @@ pub fn names_another(
 /// L'écriture déjà passée de `t` parmi les `candidates` (déjà triées : la plus
 /// proche par date, puis la plus ancienne), ou `None`. `linked` : les
 /// transactions rapprochées de ces écritures, toutes ensemble (chacune porte
-/// son `matched_entry_id`). Deux passes :
+/// son `matched_entry_id`). Trois rangs :
 ///
-/// 1. la première qui **nomme** `t` ([`entry_names`]) — une écriture qui nomme
-///    `t` passe toujours avant une écriture sans identifiant, même plus proche ;
-/// 2. à défaut, **par prudence**, la première sans identifiant du genre de
-///    clé de `t` dont le côté prestataire est libre ([`unnamed_and_free`]) :
-///    elle ne dit pas quelle transaction elle porte, et vaut pour toute
-///    transaction de ce montant du compte — en refuser une de trop (« à
-///    examiner », écrite à la main) coûte moins que d'en écrire une seconde
-///    fois.
+/// 1. la première candidate qui **nomme** `t` ([`entry_names`]) — une écriture
+///    qui nomme `t` passe toujours avant une écriture sans identifiant, même
+///    plus proche ;
+/// 2. `free_named`, l'écriture **libre** qui nomme `t` ([`FreeNames::nearest`],
+///    #2302) : un nom vaut mieux que la supposition du rang 3 ;
+/// 3. à défaut, **par prudence**, la première candidate sans identifiant du
+///    genre de clé de `t` dont le côté prestataire est libre
+///    ([`unnamed_and_free`]) : elle ne dit pas quelle transaction elle porte, et
+///    vaut pour toute transaction de ce montant du compte — en refuser une de
+///    trop (« à examiner », écrite à la main) coûte moins que d'en écrire une
+///    seconde fois.
 ///
 /// Une écriture qui nomme une **autre** transaction du même genre de clé n'est
 /// jamais retenue. La **seule** décision « déjà comptabilisée » d'une
-/// transaction de prestataire (#1538) : la revue (sur la lecture par page) et
-/// l'acceptation (sous les verrous du lot) l'appellent sur la même présélection
-/// (`kesh_db::repositories::reconciliation_link::find_posted_elsewhere`).
+/// transaction de prestataire (#1538) : la revue et l'acceptation (sous les
+/// verrous du lot) l'appellent sur la même présélection
+/// (`kesh_db::repositories::reconciliation_link::posted_elsewhere_for_page`).
 ///
 /// `own_keys` : les clés des transactions de `linked` que porte aussi une
 /// transaction du côté de `t` ([`ids_on_side`], #1660).
@@ -1155,6 +1172,7 @@ pub fn first_naming_entry<'a>(
     candidates: impl IntoIterator<Item = (i64, &'a str)>,
     linked: &[BankTransaction],
     own_keys: &[String],
+    free_named: Option<i64>,
 ) -> Option<i64> {
     let candidates: Vec<(i64, &str, Vec<&BankTransaction>)> = candidates
         .into_iter()
@@ -1173,7 +1191,49 @@ pub fn first_naming_entry<'a>(
             .map(|(id, _, _)| *id)
     };
     pass(&|d, on| entry_names(spec, t, d, on))
+        .or(free_named)
         .or_else(|| pass(&|d, on| unnamed_and_free(spec, t, d, on, own_keys)))
+}
+
+/// Les écritures **libres** d'un compte bancaire, rangées par l'identifiant que
+/// porte leur libellé (#2302) : une extraction par écriture, et non par couple
+/// transaction-écriture.
+#[derive(Debug)]
+pub struct FreeNames<'a> {
+    by_id: HashMap<String, Vec<&'a FreeEntry>>,
+}
+
+impl<'a> FreeNames<'a> {
+    /// Range `entries` par les identifiants de leurs libellés
+    /// ([`ProviderSpec::extract_ids`]).
+    pub fn new(spec: &ProviderSpec, entries: &'a [FreeEntry]) -> Self {
+        let mut by_id: HashMap<String, Vec<&'a FreeEntry>> = HashMap::new();
+        for e in entries {
+            for id in (spec.extract_ids)(&e.description) {
+                by_id.entry(id).or_default().push(e);
+            }
+        }
+        Self { by_id }
+    }
+
+    /// L'écriture libre **de `t`** : son libellé porte l'identifiant de `t`
+    /// ([`ProviderSpec::name_key`]) et son mouvement en égale le montant, signe
+    /// compris. La plus proche par date, puis la plus ancienne. Le mouvement
+    /// sépare un encaissement de ses frais, qui portent le même identifiant.
+    ///
+    /// La date est la date de **paiement**
+    /// (`kesh_db::repositories::reconciliation::payment_date`), celle qui trie
+    /// aussi les écritures rapprochées de l'autre côté, et non
+    /// [`payment_date`] : elles diffèrent pour Stripe.
+    pub fn nearest(&self, spec: &ProviderSpec, t: &BankTransaction) -> Option<i64> {
+        let paid = kesh_db::repositories::reconciliation::payment_date(t);
+        self.by_id
+            .get((spec.name_key)(t)?)?
+            .iter()
+            .filter(|e| e.movement == t.amount)
+            .min_by_key(|e| ((e.entry_date - paid).num_days().abs(), e.journal_entry_id))
+            .map(|e| e.journal_entry_id)
+    }
 }
 
 /// Les partenaires possibles de `t` parmi les conversions pending
@@ -1329,6 +1389,7 @@ mod tests {
         provider: "test",
         classify,
         match_key: key,
+        name_key: key,
         extract_ids: extract,
         same_key_kind: one_key_kind,
         conversion_match: conv_match,
@@ -1753,11 +1814,11 @@ mod tests {
         // La plus proche (901) nomme A ; la suivante (902) nomme B.
         let candidates = [(901, "Retrait IDA"), (902, "Retrait IDB")];
         assert_eq!(
-            first_naming_entry(&SPEC, &a, candidates, &[], &[]),
+            first_naming_entry(&SPEC, &a, candidates, &[], &[], None),
             Some(901)
         );
         assert_eq!(
-            first_naming_entry(&SPEC, &b, candidates, &[], &[]),
+            first_naming_entry(&SPEC, &b, candidates, &[], &[], None),
             Some(902)
         );
         // Une écriture qui ne nomme personne (saisie à la main), côté
@@ -1766,15 +1827,15 @@ mod tests {
         // avant elle.
         let sans_nom = (903, "Retrait sans identifiant");
         assert_eq!(
-            first_naming_entry(&SPEC, &a, [sans_nom], &[], &[]),
+            first_naming_entry(&SPEC, &a, [sans_nom], &[], &[], None),
             Some(903)
         );
         assert_eq!(
-            first_naming_entry(&SPEC, &b, [sans_nom], &[], &[]),
+            first_naming_entry(&SPEC, &b, [sans_nom], &[], &[], None),
             Some(903)
         );
         assert_eq!(
-            first_naming_entry(&SPEC, &a, [sans_nom, (901, "Retrait IDA")], &[], &[]),
+            first_naming_entry(&SPEC, &a, [sans_nom, (901, "Retrait IDA")], &[], &[], None),
             Some(901),
             "l'écriture qui nomme passe avant la plus proche sans nom"
         );
@@ -1783,18 +1844,71 @@ mod tests {
         let mut portee = typed(tx(9, 10, "-50.00", "CHF"), "wd", "IDZ");
         portee.matched_entry_id = Some(903);
         assert_eq!(
-            first_naming_entry(&SPEC, &a, [sans_nom], &[portee.clone()], &[]),
+            first_naming_entry(&SPEC, &a, [sans_nom], &[portee.clone()], &[], None),
             None
         );
         // Une transaction d'un autre compte (l'autre côté) ne l'occupe pas.
         let mut autre_cote = tx(10, 99, "50.00", "CHF");
         autre_cote.matched_entry_id = Some(903);
         assert_eq!(
-            first_naming_entry(&SPEC, &a, [sans_nom], &[autre_cote], &[]),
+            first_naming_entry(&SPEC, &a, [sans_nom], &[autre_cote], &[], None),
             Some(903)
         );
         let c = typed(tx(3, 10, "-50.00", "CHF"), "wd", "IDC");
-        assert_eq!(first_naming_entry(&SPEC, &c, candidates, &[], &[]), None);
+        assert_eq!(
+            first_naming_entry(&SPEC, &c, candidates, &[], &[], None),
+            None
+        );
+    }
+
+    /// Correctif #2302 (D2) : une écriture libre qui nomme la transaction passe
+    /// après une écriture de l'autre côté qui la nomme, et avant le repli
+    /// prudent ; sans nom, sans clé ou d'un autre montant, elle ne rend rien ;
+    /// la plus proche par date (de paiement), puis la plus ancienne.
+    #[test]
+    fn ecriture_libre_qui_nomme_entre_les_deux_rangs() {
+        let mut a = typed(tx(1, 10, "-50.00", "CHF"), "wd", "IDA");
+        let jour = |n: i64| a.booking_date + chrono::TimeDelta::days(n);
+        let libre = |id: i64, n: i64, montant: &str, libelle: &str| FreeEntry {
+            journal_entry_id: id,
+            entry_date: jour(n),
+            movement: montant.parse().unwrap(),
+            description: libelle.into(),
+        };
+        let libres = [
+            libre(950, 0, "-50.00", "Retrait à la main"),
+            libre(951, 0, "50.00", "Remboursement IDA"),
+            libre(952, 0, "-49.00", "Retrait IDA"),
+            libre(953, 9, "-50.00", "Retrait IDA"),
+            libre(954, 3, "-50.00", "Retrait IDA"),
+            libre(955, -3, "-50.00", "Retrait IDA"),
+        ];
+        let noms = FreeNames::new(&SPEC, &libres);
+        assert_eq!(noms.nearest(&SPEC, &a), Some(954), "proche, puis ancienne");
+        let b = typed(tx(2, 10, "-50.00", "CHF"), "wd", "IDB");
+        assert_eq!(noms.nearest(&SPEC, &b), None, "aucune ne la nomme");
+        let sans_cle = tx(3, 10, "-50.00", "CHF");
+        assert_eq!(noms.nearest(&SPEC, &sans_cle), None, "aucune clé");
+
+        let libre = noms.nearest(&SPEC, &a);
+        let sans_nom = (903, "Retrait sans identifiant");
+        assert_eq!(
+            first_naming_entry(&SPEC, &a, [sans_nom, (901, "Retrait IDA")], &[], &[], libre),
+            Some(901),
+            "l'autre côté qui nomme d'abord"
+        );
+        assert_eq!(
+            first_naming_entry(&SPEC, &a, [sans_nom], &[], &[], libre),
+            Some(954),
+            "un nom avant une supposition"
+        );
+        assert_eq!(
+            first_naming_entry(&SPEC, &a, [sans_nom], &[], &[], None),
+            Some(903)
+        );
+        // La date de paiement (`value_date`), et non la date comptable.
+        a.value_date = Some(a.booking_date + chrono::TimeDelta::days(9));
+        assert_eq!(noms.nearest(&SPEC, &a), Some(953));
     }
 
     /// Correctif #1538 : une conversion en une écriture ne nomme que sa
@@ -1811,24 +1925,45 @@ mod tests {
         autre.end_to_end_id = Some("REF2".into());
         let linked = [debit.clone()];
         assert_eq!(
-            first_naming_entry(&SPEC, &credit, [(901, "Conversion IDD")], &linked, &[]),
+            first_naming_entry(
+                &SPEC,
+                &credit,
+                [(901, "Conversion IDD")],
+                &linked,
+                &[],
+                None
+            ),
             Some(901)
         );
         assert_eq!(
-            first_naming_entry(&SPEC, &autre, [(901, "Conversion IDD")], &linked, &[]),
+            first_naming_entry(&SPEC, &autre, [(901, "Conversion IDD")], &linked, &[], None),
             None,
             "une autre conversion de même montant"
         );
         // La paire doit être rapprochée de CETTE écriture.
         assert_eq!(
-            first_naming_entry(&SPEC, &credit, [(902, "Conversion IDD")], &linked, &[]),
+            first_naming_entry(
+                &SPEC,
+                &credit,
+                [(902, "Conversion IDD")],
+                &linked,
+                &[],
+                None
+            ),
             None
         );
         // Une transaction qui n'est pas une conversion n'est pas nommée par une paire.
         let mut retrait = typed(tx(4, 10, "100.00", "USD"), "wd", "IDW");
         retrait.end_to_end_id = Some("REF1".into());
         assert_eq!(
-            first_naming_entry(&SPEC, &retrait, [(901, "Conversion IDD")], &linked, &[]),
+            first_naming_entry(
+                &SPEC,
+                &retrait,
+                [(901, "Conversion IDD")],
+                &linked,
+                &[],
+                None
+            ),
             None
         );
     }

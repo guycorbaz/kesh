@@ -19,6 +19,8 @@
  *    « Tout cocher », « Accepter la sélection » : aucun refus, plus de proposition.
  * 6. La ligne « à examiner » (remboursement) se rattache par la modale à une
  *    écriture en EUR passée à la main.
+ * 7. (étape 9, #2302) Une vente passée au journal, pas encore rattachée : la règle
+ *    est refusée, la ligne passe « Déjà comptabilisée » et se rattache.
  *
  * L'activation du multi-devises est irréversible : la spec reseede `with-company`
  * en fin de parcours. Captures d'écran (thème clair) dans `KESH_CAPTURES_DIR`.
@@ -26,7 +28,7 @@
 
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { join } from 'node:path';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { seedTestState, clearAuthStorage, authedApiContext, disposeContextSafe } from './helpers/test-state';
 
@@ -455,4 +457,89 @@ test('8 — retrait détaché côté PayPal, réception rattachée : « Déjà c
 	} finally {
 		await disposeContextSafe(ctx2);
 	}
+});
+
+test('9 — vente passée à la main, pas encore rattachée : la règle ne l’écrit pas une seconde fois', async ({ page }) => {
+	// Correctif #2302. Un relevé propre : les étapes 4 et 5 comptent les lignes de la fixture.
+	const TXN = '0TEST0000000230A';
+	await login(page);
+	const ctx = await authedApiContext(page);
+	let saleId = 0;
+	try {
+		await api(ctx, 'post', '/api/v1/reconciliation/rules', {
+			label: 'Dons reçus',
+			matchType: 'counterparty_contains',
+			matchValue: 'Donatrice',
+			counterpartyAccountId: ids.revenue,
+			direction: 'credit',
+		});
+		const columns = readFileSync(FIXTURE, 'utf-8').split(/\r?\n/)[0];
+		const values: Record<string, string> = {
+			Date: '10/03/2020',
+			Time: '09:00:00',
+			TimeZone: 'CET',
+			Name: 'Donatrice Fictive',
+			Type: 'General Payment',
+			Status: 'Completed',
+			Currency: 'CHF',
+			Gross: '100.00',
+			Fee: '0.00',
+			Net: '100.00',
+			'From Email Address': 'donatrice@example.invalid',
+			'To Email Address': 'compte@example.invalid',
+			'Transaction ID': TXN,
+			Balance: '100.00',
+			'Balance Impact': 'Credit',
+		};
+		const row = columns
+			.replace(/^\uFEFF/, '')
+			.split(',')
+			.map((c) => `"${values[c.replaceAll('"', '')] ?? ''}"`)
+			.join(',');
+		const statement = join(mkdtempSync(join(tmpdir(), 'kesh-paypal-')), 'paypal-don.csv');
+		writeFileSync(statement, `${columns}\n${row}\n`);
+		await page.goto('/reconciliation/paypal');
+		await page.getByTestId('paypal-file-input').setInputFiles(statement);
+		await expect(page.getByTestId('paypal-import-report-CHF')).toContainText('insérée');
+		// Sans l'écriture de vente, la règle propose d'écrire la transaction.
+		const proposal = page.getByTestId('paypal-proposals-table').locator('tbody tr').filter({ hasText: TXN });
+		await expect(proposal).toBeVisible();
+		await captureOf(page, 'paypal-proposals-table', '15-regle-proposee');
+
+		// La vente, passée au journal pendant que la page est ouverte.
+		saleId = (
+			await api<{ id: number }>(ctx, 'post', '/api/v1/journal-entries', {
+				entryDate: '2020-03-10',
+				journal: 'Ventes',
+				description: `Don de la donatrice, TXN ${TXN}`,
+				lines: [
+					{ accountId: ids.chf, debit: '100.00', credit: '0' },
+					{ accountId: ids.revenue, debit: '0', credit: '100.00' },
+				],
+			})
+		).id;
+		await proposal.locator('input[type="checkbox"]').check();
+		await page.getByTestId('paypal-accept').click();
+		await expect(page.getByTestId('paypal-accept-report')).toContainText('1 refusée(s)');
+		await expect(page.getByTestId('paypal-accept-failed')).toContainText('déjà comptabilisée par une écriture existante');
+		await captureOf(page, 'paypal-accept-report', '16-regle-refusee');
+	} finally {
+		await disposeContextSafe(ctx);
+	}
+
+	await page.goto('/reconciliation/paypal');
+	const row = page.getByTestId('paypal-to-review').locator('tbody tr').filter({ hasText: 'Donatrice Fictive' });
+	await expect(row).toContainText('Déjà comptabilisée : une écriture porte déjà cette transaction');
+	await expect(row.locator('[data-testid^="paypal-to-review-entry-"]')).toHaveAttribute('href', `/journal-entries/${saleId}`);
+	await captureOf(page, 'paypal-to-review', '17-vente-deja-comptabilisee');
+	await row.locator('[data-testid^="paypal-link-"]').click();
+	const modal = page.getByTestId('link-settlement-modal');
+	const entryRow = modal.getByTestId('entry-candidate-row').filter({ hasText: TXN });
+	await expect(entryRow).toContainText('100.00');
+	await entryRow.getByTestId('entry-candidate-radio').check();
+	await capture(page, '18-rattachement-vente');
+	await modal.getByTestId('link-submit').click();
+	await expect(modal).toHaveCount(0);
+	await expect(page.getByTestId('paypal-to-review').locator('tbody tr').filter({ hasText: 'Donatrice Fictive' })).toHaveCount(0);
+	await capture(page, '19-vente-rattachee');
 });

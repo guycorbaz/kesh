@@ -237,7 +237,7 @@ async fn build_wise_review(
     for g in &groups {
         // Règle commune « une transaction de prestataire n'est écrite qu'une
         // fois » : une ligne du paiement déjà comptabilisée (l'écriture qui la
-        // nomme, `already_posted_in_review`) n'est jamais réécrite par le
+        // nomme, `already_posted_entries`) n'est jamais réécrite par le
         // groupe ; elle est « à examiner » sous `already_posted`, et le groupe
         // n'est pas proposé (la revue commune, dont les lignes groupées sont
         // retirées, ne la montre plus).
@@ -932,7 +932,7 @@ async fn accept_card_group(
     let mut lines: Vec<BankTransaction> = Vec::with_capacity(ids.len());
     let mut ledgers: HashMap<i64, (i64, String)> = HashMap::new();
     for id in ids {
-        // `rejudge_writing` : une ligne déjà comptabilisée de l'autre côté
+        // `rejudge_writing` : une ligne déjà comptabilisée
         // n'est pas réécrite par le groupe (`PROVIDER_TRANSACTION_ALREADY_POSTED`).
         let r = rejudge_writing(tx, ctx, *id, card_or_fee)
             .await
