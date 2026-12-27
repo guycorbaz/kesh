@@ -134,7 +134,7 @@ Décisions du Project Lead des 5, 24, 25 et 26 décembre 2026 qui commandent cet
 | **80-5b-pdf-du-mois-serveur** | le PDF réuni du mois, serveur | **3** : `kesh-api`, `kesh-qrbill`, `kesh-i18n` | non |
 | **80-5c-loyers-du-mois-ecran** | l'écran « Loyers du mois », ses gestes, le brouillon né du lot | **3** : `frontend/…/leases`, `frontend/…/invoices`, `kesh-i18n` ; plus une entrée dans le cadre de l'application | non |
 | **80-6-menu-loyers-et-baux** | le menu « Loyers et baux » (lot A) et le réglage qui l'affiche (lot B) | lot A, **2** : `frontend/…/leases` (un titre), `kesh-i18n` ; lot B, **5** : `kesh-db`, `kesh-api`, `kesh-seed`, `kesh-i18n`, `frontend/…/settings` ; plus le cadre de l'application | lot B, **oui** : `<horodatage>_company_manages_leases.sql` |
-| **80-7-recto-verso-des-loyers** | ajoutée le 2026-12-27 (Project Lead) : case « Recto verso » au PDF des loyers du mois, page blanche après une facture au nombre de pages impair | **4** : `kesh-qrbill`, `kesh-api`, `frontend/…/leases`, `kesh-i18n` | non |
+| **80-7-recto-verso-des-loyers** | ajoutée le 2026-12-27 (Project Lead) : case « Recto verso » au PDF des loyers du mois, chaque facture sur ses feuilles, bulletin toujours au recto avec le dos blanc | **4** : `kesh-qrbill`, `kesh-api`, `frontend/…/leases`, `kesh-i18n` | non |
 | **80-3-solde** | dette des stories de l'epic, plafonnée à **6 issues** | selon la dette | non |
 
 Les clés 80-2a, 80-2b et 80-2c de l'ancien découpage ne sont pas réemployées : la fiche 80-2a existe, avec ses deux

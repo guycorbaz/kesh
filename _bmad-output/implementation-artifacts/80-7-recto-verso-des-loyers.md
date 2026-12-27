@@ -11,17 +11,17 @@ aucun mot-clé de fermeture. Branche : `story/80-7-recto-verso`, partie de `70ac
 
 ## Ce qui est déjà décidé
 
-- **D1** (Project Lead, 2026-12-27) : au PDF qui réunit les loyers du mois, une case « Recto verso », **décochée au
-  départ** ; cochée, chaque facture commence sur une nouvelle feuille, par l'ajout d'une page blanche après une facture au
-  nombre de pages impair. **Rien d'autre.**
-- **D2** (dérivée par la fiche, à contredire au besoin) : **pas de page blanche après la dernière facture**, qu'aucune autre
-  ne suit.
+- **D1** (Project Lead, 2026-12-27, **réécrite au soir** par sa réponse à Q1) : au PDF qui réunit les loyers du mois, une
+  case « Recto verso », **décochée au départ**. Cochée : chaque facture commence sur une nouvelle feuille et finit sur une
+  feuille entière, et sa **dernière page** (celle du bulletin) **sort toujours au recto, dos blanc**. *Motif : qui paie à la
+  poste découpe le bulletin et perdrait ce qui est imprimé au dos.* Décochée, rien ne change.
+- **D2** (dérivée par la fiche, confirmée avec D1) : **pas de page blanche après la toute dernière facture** du fichier.
 
 ## Récit
 
 En tant que petit bailleur,
 je veux imprimer des deux côtés le PDF des loyers du mois,
-afin qu'aucune page d'un locataire ne sorte au dos de celle d'un autre.
+afin qu'aucune page d'un locataire ne sorte au dos d'une autre facture, ni rien au dos de son bulletin.
 
 ## État des lieux (relu au code)
 
@@ -44,15 +44,20 @@ afin qu'aucune page d'un locataire ne sorte au dos de celle d'un autre.
 
 ## Critères d'acceptation
 
-1. **AC-1 — L'assemblage** prend un booléen `recto_verso`. Faux : octets et pages comme aujourd'hui. Vrai : après chaque
-   document **sauf le dernier** (D2) dont le nombre de pages **lues** est impair, une page blanche. Le nombre ne s'estime ni
-   des lignes ni de la facture. Un seul document rend ses propres octets, quelle que soit la case. Jamais de page blanche
-   en tête ni en fin de fichier.
+1. **AC-1 — L'assemblage** prend un booléen `recto_verso`. Faux : octets et pages comme aujourd'hui. Vrai, pour chaque
+   facture de `n` pages **lues** (le nombre ne s'estime ni des lignes ni de la facture) :
+   - `n` **pair** : une page blanche **avant sa dernière page** ;
+   - **toute facture sauf la dernière** du fichier (D2) : une page blanche après elle.
+
+   Soit : `n` impair, une blanche après ; `n` pair, une avant la dernière page et une après. La dernière page de chaque
+   facture tombe ainsi sur un rang impair du fichier. **Un document seul suit la même règle** : il rend ses propres octets
+   si la case est décochée ou `n` impair, et se réassemble si `n` est pair. Jamais de page blanche en tête ni en fin de
+   fichier.
 2. **AC-2 — La page blanche** : un objet page neuf à chaque fois, sans `Contents` (ni texte, ni filet, ni numéro de page),
    aux ressources vides, avec le `MediaBox` de la page qui la précède (A4). Des pages des factures, les **flux de contenu
    restent inchangés à l'octet**, les ressources et le format aussi (`Parent` et attributs hérités se récrivent, comme
-   aujourd'hui) : la section de paiement garde sa place au bas de la dernière page de sa facture, et la page blanche ne
-   s'intercale jamais à l'intérieur d'une facture.
+   aujourd'hui) : la section de paiement garde sa place au bas de la dernière page, et « Page n / N » ne compte pas les
+   blanches. Dans une facture, la seule page blanche possible est celle qui précède sa dernière page.
 3. **AC-3 — L'API** : `GET /api/v1/leases/invoices/pdf?month=AAAA-MM&doubleSided=true`. Paramètre facultatif ; absent ou
    `false`, comportement actuel. Seuls `true` et `false` passent : autre valeur, `400 VALIDATION_ERROR`, avant tout rendu.
    Il se lit par une structure propre à cette route, à **deux champs propres, sans `#[serde(flatten)]`** (une structure
@@ -67,7 +72,7 @@ afin qu'aucune page d'un locataire ne sorte au dos de celle d'un autre.
    de l'écran ; **non mémorisée** (ni navigateur, ni adresse, ni serveur) ; elle garde sa valeur quand on change de mois
    sans quitter l'écran. Le client n'ajoute `doubleSided=true` que cochée.
 6. **AC-6 — Accessibilité** : case native `<input type="checkbox">` avec son `<label for>`, comme celle de la liste des
-   baux ; texte `duplex-hint` (avec sa réserve) relié par `aria-describedby` ; atteinte à la
+   baux ; texte `duplex-hint` relié par `aria-describedby` ; atteinte à la
    tabulation, cochée à la barre d'espace, éteinte pendant un geste (`occupe`), le focus reste visible.
 7. **AC-7 — Le texte d'étape** (`leases-month-pdf-help`) cède la place à la clé neuve `help-duplex` quand, **à la
    fois**, l'étape est `pdf`, la case est visible (`connu.possible || geste === 'pdf'`) et cochée. Sinon il reste tel quel :
@@ -80,20 +85,21 @@ afin qu'aucune page d'un locataire ne sorte au dos de celle d'un autre.
 | Clé (`leases-month-pdf-*`) | fr-CH | de-CH | it-CH | en-CH |
 |---|---|---|---|---|
 | `duplex` | Recto verso | Doppelseitig | Fronte retro | Double-sided |
-| `duplex-hint` | Chaque facture commence sur une nouvelle feuille. Laissez la case décochée si une facture a un nombre pair de pages. | Jede Rechnung beginnt auf einem neuen Blatt. Lassen Sie das Kästchen leer, wenn eine Rechnung eine gerade Seitenzahl hat. | Ogni fattura inizia su un nuovo foglio. Lasciate la casella vuota se una fattura ha un numero pari di pagine. | Each invoice starts on a new sheet. Leave the box unchecked if an invoice has an even number of pages. |
+| `duplex-hint` | Chaque facture commence sur une nouvelle feuille, et le dos de son bulletin de paiement reste blanc. | Jede Rechnung beginnt auf einem neuen Blatt, und die Rückseite des Zahlteils bleibt weiss. | Ogni fattura inizia su un nuovo foglio e il retro della sezione pagamento resta bianco. | Each invoice starts on a new sheet, and the back of the payment part stays blank. |
 | `help-duplex` | Un seul fichier, à imprimer en recto verso. | Eine einzige Datei zum doppelseitigen Drucken. | Un solo file da stampare fronte retro. | A single file, to print double-sided. |
 
 ## Tests et mutations
 
-Tests rouges d'abord. Chaque test de parité **vérifie d'abord** le nombre de pages de ses documents (1, 2 et 3).
+Tests rouges d'abord. Chaque test d'ordre **vérifie d'abord** le nombre de pages de ses documents (1, 2, 3 et 4).
 
-- **`kesh-qrbill`**, `tests/assemblage.rs` (`B` = page blanche ; l'ordre se lit page par page) :
-  - `recto_verso_ordre_1_2_3` : `1, B, 2a, 2b, 3a, 3b, 3c` (7 pages, rien après la dernière) ;
-  - `recto_verso_ordre_3_1_2` : `3a, 3b, 3c, B, 1, B, 2a, 2b` (8 pages) ;
-  - `recto_verso_pages_paires_sans_blanc` : deux factures de 2 pages, 4 pages ;
-  - `recto_verso_un_seul_document_rend_ses_octets` (1 page) ;
-  - `page_blanche_vide_et_a4` : aucun flux de contenu, `MediaBox` A4, flux des autres pages inchangés à l'octet ; deux pages blanches d'un même fichier ont des **identifiants
-    d'objet distincts** ;
+- **`kesh-qrbill`**, `tests/assemblage.rs` (`B` = page blanche ; `2a, 2b` = pages de la facture de 2 pages ; ordre lu page
+  par page) :
+  - `recto_verso_ordre_1_2_3_4` : `1, B, 2a, B, 2b, B, 3a, 3b, 3c, B, 4a, 4b, 4c, B, 4d` (15 pages) ;
+  - `recto_verso_ordre_4_3_2_1` : `4a, 4b, 4c, B, 4d, B, 3a, 3b, 3c, B, 2a, B, 2b, B, 1` (15 pages) ;
+  - `recto_verso_un_seul_document` : 1 et 3 pages rendent leurs octets ; 2 pages : `2a, B, 2b` ; 4 pages : `4a, 4b, 4c, B,
+    4d` ;
+  - `page_blanche_vide_et_a4` : aucun flux de contenu, `MediaBox` A4, flux des autres pages inchangés à l'octet ; deux
+    pages blanches d'un même fichier ont des **identifiants d'objet distincts** ;
   - les tests existants, `recto_verso` faux, assertions inchangées.
 - **`kesh-api`**, `lease_invoices_pdf_e2e.rs` : `recto_verso_ajoute_les_pages_blanches` (deux factures d'une page : 3 pages,
   la deuxième vide) ; `sans_le_parametre_rien_ne_change` (absent et `false` : 2 pages) ; `recto_verso_illisible_refuse`
@@ -108,9 +114,11 @@ Tests rouges d'abord. Chaque test de parité **vérifie d'abord** le nombre de p
   décochée.
 
 **Mutations** (appliquer, constater le rouge, restaurer, **toucher le fichier**) : M1 page blanche aussi après le dernier
-document → `recto_verso_ordre_1_2_3` ; M2 après chaque document, quelle que soit la parité →
-`recto_verso_pages_paires_sans_blanc` ; M3 `recto_verso` vrai par défaut → `sans_le_parametre_rien_ne_change` ; M4 un même objet blanc réemployé → `page_blanche_vide_et_a4` ; M5 `MediaBox` omis →
-le même ; M6 le client n'envoie pas le paramètre → Vitest (adresse) ; M7 case non éteinte pendant l'assemblage → Vitest.
+document → `recto_verso_ordre_4_3_2_1` ; M2 pas de blanche avant la dernière page d'un document pair → `…_1_2_3_4` ; M3 la
+blanche avant la dernière page aussi quand `n` est impair (`n` > 1) → le même ; M4 un document seul de 2 pages rendu tel
+quel → `recto_verso_un_seul_document` ; M5 `recto_verso` vrai par défaut → `sans_le_parametre_rien_ne_change` ; M6 un même
+objet blanc réemployé, et M7 `MediaBox` omis → `page_blanche_vide_et_a4` ; M8 le client n'envoie pas le paramètre → Vitest
+(adresse) ; M9 case non éteinte pendant l'assemblage → Vitest.
 
 ## Tâches
 
@@ -121,16 +129,13 @@ le même ; M6 le client n'envoie pas le paramètre → Vitest (adresse) ; M7 cas
 - [ ] **T3** — écran, client, catalogues (AC-5 à AC-8), Vitest ; `sitesTotal` de `i18n-keys.test.ts` recompté ; commit.
 - [ ] **T4** — manuel utilisateur, `factures-recurrentes.tex` (`.tex` seul), et `docs/api-external.md` ; commit. Au manuel :
   - [ ] la case : décochée au départ, non mémorisée, où elle est ;
-  - [ ] page blanche après une facture au nombre de pages impair, sauf la dernière ; même nom de fichier ; borne en
-    factures ;
-  - [ ] R2172 et l'étape « imprimez-le en recto » : en recto **si la case n'est pas cochée** ;
-  - [ ] case cochée, une facture au nombre de pages pair porte sa section de paiement **au verso d'une page imprimée**,
-    alors que la norme veut ce verso blanc. La reconnaître à « Page n / N » en haut à droite, N pair (R1562). Soit laisser
-    la case décochée ce mois-là ; soit **écarter ses feuilles du tirage recto verso**, puis l'imprimer en recto depuis sa
-    fiche (un seul bulletin remis) ;
+  - [ ] chaque facture commence sur une nouvelle feuille et le dos de son bulletin reste blanc ; une facture de 2, 4…
+    pages a pour cela une page blanche avant sa dernière page ; même nom de fichier ; borne en factures ;
+  - [ ] R2172 récrit, et l'étape « imprimez-le en recto » : **sans la case, en recto ; avec la case, en recto verso** ;
   - [ ] ne pas activer l'option de l'imprimante qui ignore les pages blanches : la facture suivante sortirait au dos de la
     précédente ;
-  - [ ] relire R1214 (`facturation.tex`, « recto seul ») et renvoyer à la règle des loyers sans la redire ;
+  - [ ] relire R1214 (`facturation.tex`, « recto seul ») : elle vaut pour le PDF d'une facture ; renvoyer à la règle des
+    loyers sans la redire ;
   - [ ] guide de l'API : `doubleSided`, facultatif, et son refus, ligne `VALIDATION_ERROR` du tableau comprise (elle ne
     nomme que `month`).
 - [ ] **T5** — recette visuelle, mutations, `leases-month.spec.ts` ; commit.
@@ -138,35 +143,24 @@ le même ; M6 le client n'envoie pas le paramètre → Vitest (adresse) ; M7 cas
 
 ## Angles morts assumés
 
-- **Section de paiement au verso** d'une facture de 2, 4… pages (au-delà d'environ cinq à huit lignes imprimées, R1213) :
-  écrit au manuel et annoncé sous la case, non codé.
-- **Option « ignorer les pages blanches »** de certains pilotes d'imprimante : activée, elle retire la page ajoutée, et la
-  facture suivante sort au dos de la précédente, sans signe. Écrit au manuel, non codé.
+- **Option « ignorer les pages blanches »** de certains pilotes d'imprimante : activée, elle retire les pages ajoutées : la
+  facture suivante sort au dos de la précédente, ou un bulletin au dos d'une page imprimée, sans signe. Écrit au manuel, non codé.
 - Kesh ne pilote pas l'imprimante : la case prépare le fichier, le recto verso se choisit dans la fenêtre d'impression.
   Sens de retournement, plusieurs pages par feuille et mise à l'échelle restent à la main de l'utilisateur.
 - Un fichier préparé recto verso et imprimé en recto sort des feuilles blanches : sans conséquence.
-- Le téléchargement d'une facture depuis sa fiche n'a pas la case.
+- Le téléchargement d'**une** facture depuis sa fiche n'a pas la case : hors périmètre, question posée à part au Project
+  Lead.
 
-## Question au Project Lead
+## Questions au Project Lead
 
-**Q1 — La section de paiement au verso. OUVERTE** (posée au Project Lead, sans réponse). La règle D1 donne, pour une
-facture au nombre de pages **pair**, une dernière page (donc le bulletin) au dos de l'avant-dernière. La norme veut ce dos
-blanc, et détacher le bulletin découpe la page imprimée de l'autre côté. La fiche est écrite avec la réponse
-**recommandée** : appliquer D1 telle quelle, le dire en une phrase sous la case et au long au manuel ; un loyer tient
-d'ordinaire sur une page. Écartées : une page blanche avant le bulletin ; refuser le recto verso pour un tel lot.
-
-**Ce qui changerait avec une autre réponse** :
-
-- **page blanche avant le bulletin** : AC-1 et AC-2 (la page s'intercale dans une facture ; l'ordre des pages change) ;
-  le **document seul** ne rend plus ses octets quand une page précède son bulletin ; AC-6, AC-7 et les textes (la réserve
-  disparaît) ; les tests d'ordre et les mutations ; T4 ;
-- **refus du lot** : AC-3 (refus neuf, son code, quatre langues) ; AC-4 ; AC-6, AC-7 et les textes ; tests ; T4 ; guide
-  de l'API.
+**Q1 — La section de paiement au verso. CLOSE le 2026-12-27** (Project Lead) : la page qui porte la section de paiement est
+toujours au recto d'une feuille au dos blanc ; D1 est réécrite en ce sens. La réponse recommandée (l'écrire seulement au
+manuel) est écartée. Aucune autre question ouverte dans cette fiche.
 
 ## Notes de version
 
 - **Loyers du mois, recto verso** : une case « Recto verso », décochée au départ, fait commencer chaque facture du PDF du
-  mois sur une nouvelle feuille.
+  mois sur une nouvelle feuille et laisse blanc le dos de son bulletin de paiement.
 - **Guide de l'API** : paramètre facultatif `doubleSided` de `GET /api/v1/leases/invoices/pdf` (ajout).
 
 ## Recette visuelle
@@ -174,7 +168,7 @@ d'ordinaire sur une page. Écartées : une page blanche avant le bulletin ; refu
 Base de démonstration, données inventées, thème clair, captures hors du dépôt (`kesh-gate-logs/`), jointes au Dev Agent
 Record et au prompt de revue : case décochée ; cochée, avec le texte d'étape ; focus au clavier ; pendant l'assemblage ;
 bouton éteint (case absente) ; écran étroit ; les quatre langues pour la ligne des boutons. Plus les vignettes des pages
-d'un fichier réel aux factures de 1, 2 et 3 pages, et la lecture du fichier par `mutool` ou `gs` sans erreur.
+d'un fichier réel aux factures de 1, 2, 3 et 4 pages, et la lecture du fichier par `mutool` ou `gs` sans erreur.
 
 ## Change Log
 
@@ -182,6 +176,9 @@ d'un fichier réel aux factures de 1, 2 et 3 pages, et la lecture du fichier par
 - 2026-12-27 — **Validation, passe 1** (complète, Opus 5.6 ; rapport hors dépôt, `kesh-gate-logs/e80/`) : 0/0/2/10, tous
   corrigés en un lot. M1 : réserve sous la case, remède complet au manuel. M2 : angle mort et manuel. L9 : paramètre
   `doubleSided`. D2 déclarée ; mutations M4 à M7. Q1 reste ouverte.
+- 2026-12-27 — **Q1 tranchée** par le Project Lead : D1 réécrite (bulletin au recto, dos blanc), la réserve « nombre pair »
+  retirée. Contenu neuf décidé en cours de boucle : **la validation ouvre une boucle neuve** (CLAUDE.md). Quatre modules,
+  9 critères, 7 tâches, 9 mutations, aucune question ouverte.
 
 ## Dev Agent Record
 
