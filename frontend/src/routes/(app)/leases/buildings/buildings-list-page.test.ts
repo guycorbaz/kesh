@@ -154,6 +154,24 @@ describe('liste des immeubles (80-4c)', () => {
 	});
 
 	describe('« Nouvel immeuble » (AC-3, AC-8)', () => {
+		it('pendant l’envoi, Échap et la croix ne ferment pas ; le refus se lit ; *Annuler* ferme (revue P1, M1)', async () => {
+			let refuser: (e: unknown) => void = () => {};
+			api.createBuilding.mockReturnValue(new Promise((_, rej) => (refuser = rej)));
+			const r = render(Page);
+			await fireEvent.click(r.getByTestId('building-new'));
+			const fenetre = await r.findByTestId('building-form-dialog');
+			await fireEvent.input(document.getElementById('building-f-name') as HTMLInputElement, { target: { value: 'Tilleuls' } });
+			await fireEvent.click(r.getByTestId('building-save'));
+			expect(fenetre.querySelector('[data-slot="dialog-close"]')).toBeNull();
+			await fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+			await new Promise((res) => setTimeout(res, 50));
+			expect(r.queryByTestId('building-form-dialog')?.getAttribute('data-state')).toBe('open');
+			refuser(refus('BUILDING_NAME_TAKEN'));
+			await waitFor(() => expect(document.getElementById('building-f-name-error')?.textContent).toContain('BUILDING_NAME_TAKEN'));
+			await fireEvent.click(r.getByTestId('building-form-cancel'));
+			await waitFor(() => expect(r.queryByTestId('building-form-dialog')).toBeNull());
+		});
+
 		async function ouvrir() {
 			const r = render(Page);
 			await r.findByTestId('buildings-table');

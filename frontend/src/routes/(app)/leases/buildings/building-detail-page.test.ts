@@ -396,7 +396,119 @@ describe('suppressions (AC-4, AC-6, AC-8)', () => {
 	});
 });
 
+/** Une fenêtre pendant l'envoi : ni Échap, ni le clic dehors, ni la croix ne la ferment (revue P1, M1). */
+async function resteOuverte(r: Rendu, testid: string) {
+	const fenetre = () => r.queryByTestId(testid);
+	expect(fenetre()?.querySelector('[data-slot="dialog-close"]')).toBeNull();
+	await fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+	const fond = document.querySelector('[data-slot="dialog-overlay"]') as HTMLElement;
+	expect(fond).not.toBeNull();
+	await fireEvent.pointerDown(fond);
+	await fireEvent.pointerUp(fond);
+	await fireEvent.click(fond);
+	// La fermeture sur un clic dehors est différée par `bits-ui`.
+	await new Promise((res) => setTimeout(res, 50));
+	expect(fenetre()).not.toBeNull();
+	expect(fenetre()?.getAttribute('data-state')).toBe('open');
+}
+
+describe('fenêtres pendant l’envoi (revue P1, M1)', () => {
+	it.each([
+		['un immeuble', 'building-delete', 'building', 'deleteBuilding'],
+		['un objet', 'unit-delete-1', 'unit', 'deleteUnit']
+	] as const)('supprimer %s : la fenêtre attend la réponse, et le refus s’y lit', async (_n, ouvrir, qui, appel) => {
+		const r = await monter(immeuble(qui === 'unit' ? DEUX() : []));
+		let refuser: (e: unknown) => void = () => {};
+		api[appel].mockReturnValue(new Promise((_, rej) => (refuser = rej)));
+		await fireEvent.click(r.getByTestId(ouvrir));
+		await r.findByTestId(`${qui}-delete-dialog`);
+		// Sonde positive : sans envoi, la croix est là.
+		expect(r.getByTestId(`${qui}-delete-dialog`).querySelector('[data-slot="dialog-close"]')).not.toBeNull();
+		await fireEvent.click(r.getByTestId(`${qui}-delete-confirm`));
+		await resteOuverte(r, `${qui}-delete-dialog`);
+		refuser(refus('INTERNAL_ERROR', { status: 500 }));
+		expect((await r.findByTestId(`${qui}-delete-error`)).textContent).toContain('refus INTERNAL_ERROR');
+		// La réponse reçue, Échap ferme de nouveau, et la fenêtre se rouvre.
+		await fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+		await waitFor(() => expect(r.queryByTestId(`${qui}-delete-dialog`)).toBeNull());
+		await fireEvent.click(r.getByTestId(ouvrir));
+		await r.findByTestId(`${qui}-delete-dialog`);
+	});
+
+	it('modifier l’immeuble : la fenêtre attend la réponse, et le refus s’y lit', async () => {
+		const r = await monter();
+		let refuser: (e: unknown) => void = () => {};
+		api.updateBuilding.mockReturnValue(new Promise((_, rej) => (refuser = rej)));
+		await fireEvent.click(r.getByTestId('building-edit'));
+		await r.findByTestId('building-form-dialog');
+		await fireEvent.click(r.getByTestId('building-save'));
+		await resteOuverte(r, 'building-form-dialog');
+		refuser(refus('BUILDING_NAME_TAKEN'));
+		await waitFor(() => expect(document.getElementById('building-f-name-error')?.textContent).toContain('refus BUILDING_NAME_TAKEN'));
+	});
+});
+
+describe('le focus après un geste (charte AC, revue P1, L7)', () => {
+	it('archiver l’immeuble : à *Réactiver*, qui remplace le bouton', async () => {
+		const r = await monter();
+		api.archiveBuilding.mockResolvedValue({});
+		api.getBuilding.mockResolvedValue(immeuble(DEUX(), { active: false }));
+		r.getByTestId('building-archive').focus();
+		await fireEvent.click(r.getByTestId('building-archive'));
+		await waitFor(() => expect(document.activeElement).toBe(r.getByTestId('building-reactivate')));
+	});
+
+	it('archiver un objet, dont la ligne disparaît ; le supprimer : au titre des objets', async () => {
+		const r = await monter();
+		api.archiveUnit.mockResolvedValue({});
+		api.getBuilding.mockResolvedValue(immeuble([objet(1, { active: false }), objet(3)]));
+		r.getByTestId('unit-archive-1').focus();
+		await fireEvent.click(r.getByTestId('unit-archive-1'));
+		await waitFor(() => expect(r.queryByTestId('unit-row-1')).toBeNull());
+		await waitFor(() => expect(document.activeElement?.id).toBe('units-title'));
+		api.deleteUnit.mockResolvedValue(undefined);
+		api.getBuilding.mockResolvedValue(immeuble([]));
+		r.getByTestId('unit-delete-3').focus();
+		await fireEvent.click(r.getByTestId('unit-delete-3'));
+		await fireEvent.click(await r.findByTestId('unit-delete-confirm'));
+		await waitFor(() => expect(r.queryByTestId('unit-delete-dialog')).toBeNull());
+		await waitFor(() => expect(document.activeElement?.id).toBe('units-title'));
+	});
+
+	it('réactiver un objet : sur sa ligne, au geste qui remplace le bouton', async () => {
+		const r = await monter();
+		await fireEvent.click(r.getByTestId('units-include-archived'));
+		api.reactivateUnit.mockResolvedValue({});
+		api.getBuilding.mockResolvedValue(immeuble([objet(1), objet(2)]));
+		const b = await r.findByTestId('unit-reactivate-2');
+		b.focus();
+		await fireEvent.click(b);
+		await waitFor(() => expect(r.getByTestId('unit-row-2').contains(document.activeElement)).toBe(true));
+		expect(api.reactivateUnit).toHaveBeenCalledWith(2, 3);
+		expect(api.archiveUnit).not.toHaveBeenCalled();
+	});
+});
+
 describe('modifier l’immeuble (AC-4, AC-8)', () => {
+	it('*Annuler* ferme sans appel', async () => {
+		const r = await monter();
+		await fireEvent.click(r.getByTestId('building-edit'));
+		await fireEvent.click(await r.findByTestId('building-form-cancel'));
+		await waitFor(() => expect(r.queryByTestId('building-form-dialog')).toBeNull());
+		expect(api.updateBuilding).not.toHaveBeenCalled();
+	});
+
+	it('*Recharger* un immeuble archivé entre-temps : la fenêtre se ferme, la fiche le dit', async () => {
+		const r = await monter();
+		api.updateBuilding.mockRejectedValue(refus('OPTIMISTIC_LOCK_CONFLICT'));
+		await fireEvent.click(r.getByTestId('building-edit'));
+		await fireEvent.click(await r.findByTestId('building-save'));
+		api.getBuilding.mockResolvedValue(immeuble(DEUX(), { active: false }));
+		await fireEvent.click(await r.findByTestId('building-form-reload'));
+		await waitFor(() => expect(r.queryByTestId('building-form-dialog')).toBeNull());
+		expect(r.getByTestId('building-notice').textContent).toContain('a été modifié entre-temps');
+	});
+
 	it('conflit de version : la saisie reste jusqu’au clic sur *Recharger*, qui relit', async () => {
 		const r = await monter();
 		api.updateBuilding.mockRejectedValue(refus('OPTIMISTIC_LOCK_CONFLICT'));
@@ -487,6 +599,45 @@ describe('panneau de l’objet (AC-5, AC-8)', () => {
 		await fireEvent.click(r.getByTestId('unit-save'));
 		expect((await r.findByTestId('building-notice')).textContent).toContain('Cet objet n’existe plus');
 		expect(r.queryByTestId('unit-form-panel')).toBeNull();
+	});
+
+	it('l’objet a disparu, et la relecture échoue : le panneau reste, rien ne dit « relue » (revue P1, L5)', async () => {
+		const r = await monter();
+		await ouvrirPanneau(r, 'unit-edit-1');
+		api.updateUnit.mockRejectedValue(refus('NOT_FOUND', { status: 404 }));
+		api.getBuilding.mockRejectedValue(new Error('panne'));
+		await fireEvent.click(r.getByTestId('unit-save'));
+		await r.findByTestId('building-load-error');
+		expect(r.queryByTestId('building-notice')).toBeNull();
+		expect(r.getByTestId('unit-form-panel')).toBeTruthy();
+	});
+
+	it('*Recharger* un objet : le titre du panneau suit (L4) ; devenu archivé, le panneau se ferme et la fiche le dit (L2)', async () => {
+		const r = await monter();
+		await ouvrirPanneau(r, 'unit-edit-1');
+		api.updateUnit.mockRejectedValue(refus('OPTIMISTIC_LOCK_CONFLICT'));
+		await fireEvent.click(r.getByTestId('unit-save'));
+		api.getBuilding.mockResolvedValue(immeuble([objet(1, { label: 'Rez gauche', version: 4 })]));
+		await fireEvent.click(await r.findByTestId('unit-form-reload'));
+		await waitFor(() => expect(champ('unit-f-label').value).toBe('Rez gauche'));
+		expect(r.getByTestId('unit-form-panel').querySelector('h2')?.textContent).toBe('Modifier l’objet Rez gauche');
+		await fireEvent.click(r.getByTestId('unit-save'));
+		api.getBuilding.mockResolvedValue(immeuble([objet(1, { active: false })]));
+		await fireEvent.click(await r.findByTestId('unit-form-reload'));
+		await waitFor(() => expect(r.queryByTestId('unit-form-panel')).toBeNull());
+		expect(r.getByTestId('building-notice').textContent).toContain('a été modifié entre-temps');
+	});
+
+	it('*Annuler* au clic : panneau fermé sans appel, gestes et raison de *Supprimer* de retour (L2)', async () => {
+		const r = await monter();
+		await ouvrirPanneau(r);
+		await saisir('unit-f-label', 'Cave');
+		await fireEvent.click(r.getByTestId('unit-cancel'));
+		await waitFor(() => expect(r.queryByTestId('unit-form-panel')).toBeNull());
+		expect(api.createUnit).not.toHaveBeenCalled();
+		expect((r.getByTestId('building-archive') as HTMLButtonElement).disabled).toBe(false);
+		r.getByTestId('building-delete-disabled-wrapper').focus();
+		await waitFor(() => expect(document.querySelector('[data-slot="tooltip-content"]')?.textContent).toContain('a des objets'));
 	});
 
 	it('immeuble archivé entre-temps : le refus dans le panneau, la fiche relue, la saisie gardée', async () => {
