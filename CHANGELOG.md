@@ -8,7 +8,7 @@ Le contenu est rédigé en français à destination des **fiduciaires, PME, ind�
 
 ---
 
-## [0.29.1] — 2026-12-29
+## [0.30.0] — 2026-12-29
 
 **Une vente PayPal, Wise ou Stripe qui ne se compte plus deux fois, des connexions à la base qui ne se perdent plus, des mots de passe et des sessions traités d'un bloc, des écrans traduits et des messages plus justes.** **Aucune migration.** Un comportement de l'API change pour PayPal, Wise et Stripe (⚠️ ci-dessous). Remplacer l'image suffit, sans nouveau compose ni nouvelle variable de `.env` ; la sauvegarde reste recommandée (la base, un `.keshbackup` et le dossier des documents). Retour possible à la 0.29.0 en remettant l'image précédente : la base n'a pas changé de schéma, et ce qui a été saisi entre-temps reste.
 
@@ -2397,8 +2397,10 @@ Kesh est distribué sous [licence EUPL 1.2](https://joinup.ec.europa.eu/collecti
 
 ## Conventions de versionnage
 
-- **MAJOR** (`X.0.0`) : changement incompatible nécessitant action manuelle de l'administrateur (nouvelle migration breaking, changement d'API, refonte UI majeure).
-- **MINOR** (`0.X.0`) : nouvelle fonctionnalité rétro-compatible (nouvel epic livré, nouveau module).
-- **PATCH** (`0.0.X`) : correction de bug ou amélioration mineure rétro-compatible (sécurité, performance, ergonomie).
+Les versions s'écrivent `a.b.c`.
+
+- **`a`** vaut 0 tant que Kesh ne tient pas complètement les comptes d'un utilisateur ordinaire.
+- **`b`** monte quand la version porte une migration de la base ou une rupture du contrat de l'API (⚠️ en tête des notes), et seulement alors. Lisez les notes de version avant de mettre à jour ; s'il y a une migration, la sauvegarde complète est obligatoire.
+- **`c`** monte pour toute autre version : remplacer l'image suffit.
 
 Voir la [politique de migration breaking](https://github.com/guycorbaz/kesh/blob/main/CLAUDE.md#migration-breaking-policy) pour le détail technique des migrations DB et de la protection downgrade.
