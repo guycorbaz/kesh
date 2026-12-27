@@ -56,6 +56,20 @@ La pipeline `release.yml` se déclenche **uniquement** sur push de tag `v*.*.*` 
 - **Une exception par avis**, chacune avec sa raison « non atteint : … » et l'issue qui suit la montée ; une faille atteignable ne s'excepte pas, elle se corrige (P1). Quand une montée retire l'avis, les deux outils signalent l'exception sans objet : on la retire.
 - **En local** : `cargo deny check advisories` à la racine, `bash scripts/ci-npm-audit.sh frontend`.
 
+### Contrôle des milestones — `scripts/controle-milestones.sh`
+
+Outil lancé **à la main**, avant chaque release et à la rétrospective ; la CI n'en lance que le test (`scripts/tests/controle-milestones.test.sh`, job `backend`, `gh` factice : ni jeton ni appel à GitHub).
+
+```sh
+scripts/controle-milestones.sh <milestone> <borne>..<tête> [--pr <N>]
+scripts/controle-milestones.sh v0.30.0 v0.29.0..HEAD --pr 2300
+```
+
+Il relève les issues que citent les messages de commit de la plage (et le corps de la PR, avec `--pr`), après `refs` ou un mot-clé de fermeture, listes comprises, puis **montre** trois listes, chaque issue avec son état et son milestone : **A**, citées, dont le milestone n'est pas celui demandé ; **B**, au milestone demandé, ouvertes ou que rien ne cite ; **C**, fermées depuis la borne, que rien ne cite, sans milestone ou à « Plus tard ». **Il ne juge pas et n'écrit rien sur GitHub** : au lecteur de trier les écarts des cas normaux. Un numéro cité sans mot-clé n'est pas vu.
+
+- **Code 0** : toutes les lectures ont abouti, quel que soit le contenu des listes.
+- **Code 2** : panne, et aucune liste — argument manquant, `gh` ou `jq` absent, lecture en échec ou illisible, milestone ou plage inconnus, plage vide, liste des issues qui atteint sa limite (10000, `CONTROLE_MILESTONES_LIMITE`).
+
 ### Le smoke E2E — job `e2e-smoke` (Story 31-2, #577)
 
 Il vérifie que **le harnais Playwright est vivant**, pas les fonctionnalités : une seule spec,
