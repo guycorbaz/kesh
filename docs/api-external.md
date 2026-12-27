@@ -1,7 +1,7 @@
 # API externe de Kesh — clés d'accès PAT
 
 > Public : développeurs et intégrateurs (scripts, agents IA, ETL, dashboards BI, ERP) qui consomment l'API de Kesh au nom d'une entreprise (*company*).
-> API externe ouverte depuis la v0.2 (issue [#100](https://github.com/guycorbaz/kesh/issues/100)) ; ce guide décrit la v0.22.0.
+> API externe ouverte depuis la v0.2 (issue [#100](https://github.com/guycorbaz/kesh/issues/100)) ; ce guide décrit la v0.29.1.
 
 Kesh expose son API HTTP REST aux intégrations externes via des **clés d'accès personnelles** (PAT — *Personal Access Token*). Une clé permet à une IA externe (Claude API, ChatGPT, agent custom) ou à un logiciel tiers de lire (et, si autorisé, modifier) les données comptables d'une company **sans partager d'identifiants utilisateur**.
 
