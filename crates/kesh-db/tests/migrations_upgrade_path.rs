@@ -99,7 +99,7 @@ async fn apply_migrations_up_to(
 }
 
 /// AC #15a — cas générique upgrade path : `total - 81` migrations appliquées
-/// (**34** à ce jour) + seed + `MIGRATOR.run()` final, qui applique les **80**
+/// (**34** à ce jour) + seed + `MIGRATOR.run()` final, qui applique les **81**
 /// dernières. Assertion : seed préservé à travers la fenêtre d'upgrade.
 ///
 /// ⚠️ Les nombres ci-dessus se recomptent, ils ne se relisent pas — cf. le
@@ -223,10 +223,10 @@ async fn upgrade_path_preserves_data(pool: MySqlPool) {
     //
     // Frontière actuelle : **34**. Le test applique donc les 34 premières
     // migrations (jusqu'à `20260613000001_vat_rates_crud` incluse), seede des
-    // données, puis joue les 80 restantes comme « fenêtre d’upgrade ».
+    // données, puis joue les 81 restantes comme « fenêtre d’upgrade ».
     //
-    // ⚠️ `N` DOIT être incrémenté en même temps que `total`. Le laisser à 79
-    // avec `total = 114` porterait la frontière à 35 : le test continuerait de
+    // ⚠️ `N` DOIT être incrémenté en même temps que `total`. Le laisser à 80
+    // avec `total = 115` porterait la frontière à 35 : le test continuerait de
     // passer en testant une fenêtre plus étroite d'une migration.
     // Story 16-1a : 21 → 22, frontière inchangée (56 - 22 = 55 - 21 = 34).
     // Story 16-1a-bis : 22 → 23, frontière inchangée (57 - 23 = 34).

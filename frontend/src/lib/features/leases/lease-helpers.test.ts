@@ -48,7 +48,8 @@ import type { Lecture } from '$lib/features/accounts/vat-default';
 import type { VatRegistration } from '$lib/features/vat-settings/vat-settings.types';
 
 const DOC = readFileSync('../docs/api-external.md', 'utf-8');
-const SECTION = DOC.slice(DOC.indexOf('### Fiches de bail'), DOC.indexOf('### Notes du tableau des ressources'));
+// Bornée aux refus de la fiche : les codes du lot des loyers, qui suit, ne lui parviennent pas.
+const SECTION = DOC.slice(DOC.indexOf('### Fiches de bail'), DOC.indexOf('### Préparer les factures de loyer'));
 
 describe('leaseStateTone — les quatre états de l’API', () => {
 	it('chaque état de l’API (lu au guide) a un ton, et la table n’en a pas d’autre', () => {
@@ -64,8 +65,9 @@ describe('refusalPlace — table « refus → place » contre la 80-1a', () => {
 	const codesDuGuide = [...SECTION.matchAll(/`(LEASE_[A-Z_]+)`/g)].map((m) => m[1]);
 	const codes = [...new Set(codesDuGuide)];
 
-	it('le guide de l’API nomme vingt et un codes LEASE_* (80-1c : le refus du taux a disparu)', () => {
-		expect(codes.length).toBe(21);
+	it('le guide de l’API nomme vingt-deux codes LEASE_* (80-1c : le refus du taux a disparu ; 80-5a-bis : la périodicité)', () => {
+		expect(codes.length).toBe(22);
+		expect(codes).toContain('LEASE_PERIODICITY_NOT_AT_BOUNDARY');
 		expect(codes).not.toContain('LEASE_VAT_RATE_INVALID');
 	});
 

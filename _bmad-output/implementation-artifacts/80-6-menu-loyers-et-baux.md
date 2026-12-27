@@ -539,6 +539,12 @@ Aucune ouverte.
   conflit. `sitesTotal` 6115 ; 277 fonctions de libellé, 251 conformes. Règles de la 116-5 renumérotées. Un test de la QR
   d'un loyer vérifie que le rapprochement retrouve le numéro devant la période. R2141 dit qu'un loyer payé plus d'un jour
   avant la date de sa facture ne se rapproche pas encore : c'est l'objet de la 116-1.
+- 2026-12-27 — **Revue indépendante des deux réunions** (Opus, rapport hors dépôt, `kesh-gate-logs/e80/`) : 0 CRITICAL, 0 HIGH,
+  1 MEDIUM, 2 LOW, prémisses relues au code, puis remédiés par Opus 5.6. La section du guide de l'API que lit
+  `lease-helpers.test.ts` s'arrête avant « Préparer les factures de loyer » (22 codes) ; 81 dans deux commentaires de
+  `migrations_upgrade_path.rs` ; le refus `LEASE_PERIODICITY_NOT_AT_BOUNDARY` nomme le champ comme l'écran, dans les quatre
+  langues et le repli. Un rouge de plus, trouvé par la suite Vitest entière et non par la revue : `provider-labels.test.ts`
+  suit `DATABASE_ERROR` dans `database_error_de_lot`, où la 80-5a l'a déplacé.
 
 ## Dev Agent Record
 
