@@ -35,6 +35,7 @@
 		type StructuredAddress,
 	} from '$lib/features/contacts/contacts.types';
 	import { annoncerCreationInconnue, CreationInconnue } from '$lib/features/contacts/creation-inconnue.svelte';
+	import { contactNameTooLong } from '$lib/features/contacts/contact-helpers';
 	import { describeProches, probeTerm, rank } from '$lib/features/contacts/duplicate-probe';
 	import { Button } from '$lib/components/ui/button';
 	import { Notice } from '$lib/components/ui/notice';
@@ -122,6 +123,23 @@
 			: !name.trim();
 	}
 
+	/** #2297 : le nom complet dépasse 70 caractères (même règle que la page des contacts). */
+	const nameTooLong = $derived(contactNameTooLong(contactType, { name, firstName, lastName }));
+	const nameTooLongMsg = $derived.by(() => {
+		if (!nameTooLong) return '';
+		return nameTooLong.type === 'Personne'
+			? i18nMsg(
+					'contact-error-person-name-too-long',
+					'Le prénom et le nom comptent ensemble { $count } caractères, espace compris ; 70 au plus, la limite de la QR-facture et de la banque.',
+					{ count: nameTooLong.count },
+				)
+			: i18nMsg(
+					'contact-error-name-too-long',
+					'Le nom compte { $count } caractères ; 70 au plus, la limite de la QR-facture et de la banque.',
+					{ count: nameTooLong.count },
+				);
+	});
+
 	/**
 	 * Entrée dans un champ du panneau crée le FOURNISSEUR, jamais la facture
 	 * (revue P1 de la 30-2b, B1 = E1 = A1 ; C-30-2-41).
@@ -150,6 +168,8 @@
 	async function create() {
 		// 118-3 (D9) : le bouton grisé n'arrête pas deux envois dans le même instant.
 		if (saving) return;
+		// #2297 : Entrée arrive ici sans passer par le bouton, que le message grise déjà.
+		if (nameTooLong) return;
 		error = '';
 		if (nameMissing()) {
 			error = i18nMsg('supplier-invoices-new-supplier-err-name', 'Le nom est requis.');
@@ -218,11 +238,11 @@
 		{#if contactType === 'Personne'}
 			<label class="block text-sm">
 				{i18nMsg('supplier-invoices-new-supplier-first-name', 'Prénom')}
-				<input class="mt-1 w-full rounded border px-2 py-1" bind:value={firstName} oninput={scheduleProbe} />
+				<input class="mt-1 w-full rounded border px-2 py-1" bind:value={firstName} oninput={scheduleProbe} aria-invalid={!!nameTooLong} aria-describedby={nameTooLong ? 'supplier-new-name-error' : undefined} />
 			</label>
 			<label class="block text-sm">
 				{i18nMsg('supplier-invoices-new-supplier-last-name', 'Nom de famille')}
-				<input class="mt-1 w-full rounded border px-2 py-1" bind:value={lastName} oninput={scheduleProbe} />
+				<input class="mt-1 w-full rounded border px-2 py-1" bind:value={lastName} oninput={scheduleProbe} aria-invalid={!!nameTooLong} aria-describedby={nameTooLong ? 'supplier-new-name-error' : undefined} />
 			</label>
 		{:else}
 			<label class="block text-sm">
@@ -232,8 +252,19 @@
 					data-testid="supplier-new-name"
 					bind:value={name}
 					oninput={scheduleProbe}
+					aria-invalid={!!nameTooLong}
+					aria-describedby={nameTooLong ? 'supplier-new-name-error' : undefined}
 				/>
 			</label>
+		{/if}
+		{#if nameTooLong}
+			<p
+				id="supplier-new-name-error"
+				class="col-span-2 text-xs text-destructive"
+				data-testid="supplier-new-name-too-long"
+			>
+				{nameTooLongMsg}
+			</p>
 		{/if}
 		<label class="block text-sm">
 			{i18nMsg('supplier-invoices-new-supplier-street', 'Rue')}
@@ -325,7 +356,7 @@
 			type="button"
 			class="rounded bg-primary px-3 py-1 text-sm text-primary-foreground disabled:opacity-60"
 			data-testid="supplier-new-create"
-			disabled={saving}
+			disabled={saving || !!nameTooLong}
 			onclick={create}
 		>
 			{saving ? '…' : i18nMsg('supplier-invoices-new-supplier-create', 'Créer le fournisseur')}

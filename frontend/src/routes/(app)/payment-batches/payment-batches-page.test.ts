@@ -503,7 +503,7 @@ describe('page des lots de virements — nom de fournisseur trop long (#2297)', 
 		);
 		return r;
 	}
-	const coches = (r: ReturnType<typeof render>) =>
+	const coches = (r: { getAllByTestId: (id: string) => HTMLElement[] }) =>
 		r
 			.getAllByTestId('payment-batch-invoice-checkbox')
 			.map((b) => (b as HTMLInputElement).checked);

@@ -134,6 +134,10 @@ const KNOWN_VIOLATIONS = new Set([
   'src/lib/features/contacts/ContactPersonsManager.svelte:contact-persons-add',
   // Story 29-9 (#646) — la confirmation de la suppression ; même dette #30 (+1 entrée).
   'src/lib/features/contacts/ContactPersonsManager.svelte:contact-persons-confirm-delete',
+  // #2297 — le panneau « Nouveau fournisseur » dit le nom trop long avec les mots de la page des
+  // contacts : une clé, un texte. Même dette #30 (préfixe `contact-`, dossier `contacts/`).
+  'src/lib/features/supplier-invoices/SupplierCreatePanel.svelte:contact-error-name-too-long',
+  'src/lib/features/supplier-invoices/SupplierCreatePanel.svelte:contact-error-person-name-too-long',
 ]);
 
 function extractFeatureFromPath(filePath) {
