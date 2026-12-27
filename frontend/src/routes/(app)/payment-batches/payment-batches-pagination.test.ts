@@ -461,6 +461,36 @@ describe('réponse perdue, puis relecture en échec (#2139)', () => {
 			'un lot créé peut ne pas y figurer',
 		);
 	});
+
+	// Réunion du lot 2 (revue P2, L1) — l'avis « page 2 non lue » est déjà affiché quand la réponse du lot se
+	// perd. Mutation : `pageErrorOffset = 0` posé seulement à l'échec de la relecture → la page 2, rouge.
+	it('avis d’une page déjà affiché : Réessayer pendant la relecture automatique relit la page 1', async () => {
+		serveur({ items: descendant(120, 1) });
+		const u = await monter();
+		listPaymentBatchesMock.mockRejectedValueOnce(panne);
+		await suivant(u);
+		await u.findByTestId('payment-batches-page-error');
+		const form = await remplir(u);
+		createPaymentBatchMock.mockRejectedValueOnce(perdue);
+		listPaymentBatchesMock.mockReturnValueOnce(differe<unknown>().promise);
+		soumettre(form);
+		await u.findByTestId('payment-batch-unknown-outcome');
+		const lectures = args().length;
+		expect(args().at(-1)).toEqual({ limit: 50, offset: 0 });
+		u.getByTestId('payment-batches-page-retry').click();
+		await vi.waitFor(() => expect(args().length).toBe(lectures + 1));
+		expect(args().at(-1)).toEqual({ limit: 50, offset: 0 });
+		await vi.waitFor(() => expect(u.queryByTestId('payment-batches-page-error')).toBeNull());
+		expect(lignes(u.container)[0]).toBe('#120');
+	});
+
+	it('la liste, qui reçoit le focus, a un nom accessible', async () => {
+		serveur({ items: descendant(3, 1) });
+		const u = await monter();
+		expect(u.getByRole('table', { name: 'Paiements fournisseurs' })).toBe(
+			u.getByTestId('payment-batches-table'),
+		);
+	});
 });
 
 // Story 119-4 § 2 (#2229) — la page précédente et sa pagination restent affichées pendant la

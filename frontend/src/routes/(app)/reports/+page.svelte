@@ -1258,8 +1258,11 @@
 				),
 			};
 		} catch (e) {
-			// Story 119-5 — ni pendant un rechargement (`refreshing`) : le message resterait au-dessus du rapport neuf.
-			if (mySeq === genSeq && generalLedger === shown && !refreshing) errorMsg = formatError(e);
+			// Story 119-5 — ni pendant un rechargement (`refreshing`), ni depuis un autre onglet : le message
+			// resterait au-dessus du rapport neuf, ou d'un autre rapport.
+			if (mySeq === genSeq && generalLedger === shown && !refreshing && activeTab === 'general-ledger') {
+				errorMsg = formatError(e);
+			}
 		}
 	}
 

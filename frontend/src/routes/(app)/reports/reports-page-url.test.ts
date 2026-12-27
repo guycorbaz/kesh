@@ -1572,6 +1572,29 @@ describe('56-1 — écriture surlignée et fenêtre du grand livre', () => {
 		expect(r.queryByRole('alert')).toBeNull();
 	});
 
+	// Réunion du lot 2 — l'échec reçu alors qu'un autre onglet, déjà chargé, est affiché : aucune demande neuve ne
+	// l'a périmé. Mutation : `activeTab === 'general-ledger'` retiré → le message paraît au-dessus du bilan, rouge.
+	it('« Charger » du grand livre, son échec reçu sur un autre onglet déjà chargé : aucun message', async () => {
+		m.getGeneralLedger.mockImplementationOnce(async (q: { from: string; to: string }) =>
+			livreCompte(q, { offset: 150, first: 151, n: 3, lineCount: 620 }),
+		);
+		const r = await monter('/reports');
+		naviguer(`/reports?${BASE}`);
+		await tick();
+		await pause();
+		let echouer!: () => void;
+		m.getGeneralLedger.mockImplementationOnce(() => new Promise((_res, rej) => (echouer = () => rej(new Error('panne')))));
+		await fireEvent.click(r.getByTestId('ledger-load-previous-5'));
+		const demandes = appels(m.getBalanceSheet);
+		await fireEvent.click(onglet(r, 'Bilan'));
+		await pause();
+		expect(appels(m.getBalanceSheet)).toBe(demandes);
+		echouer();
+		await pause();
+		expect(onglet(r, 'Bilan').getAttribute('aria-selected')).toBe('true');
+		expect(r.queryByRole('alert')).toBeNull();
+	});
+
 	it('hors rechargement, l’échec de « Charger » se dit (contre-preuve)', async () => {
 		m.getGeneralLedger.mockImplementationOnce(async (q: { from: string; to: string }) =>
 			livreCompte(q, { offset: 150, first: 151, n: 3, lineCount: 620 }),

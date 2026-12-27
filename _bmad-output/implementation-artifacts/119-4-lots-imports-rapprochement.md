@@ -187,6 +187,7 @@ L'attente des en-têtes de chaque requête est bornée à 30 secondes, et *Ratta
 - § 4 : un tri lancé dans les millisecondes où la recherche part peut être écrasé ; « Aucune facture » peut paraître un instant.
 - § 2 : si deux lectures de page se croisent, la plus ancienne peut ôter `aria-busy` un instant trop tôt ; la liste affichée reste la bonne.
 - § 8 à § 10 : si le renouvellement de session ou le corps d'une réponse ne finit jamais, la fenêtre reste ouverte, sans croix ni Échap. Recharger la page la libère ; aucune donnée n'est faussée. Un délai sur `doRefresh` est un candidat à part (module partagé).
+- § 1 : l'avis reste affiché pendant la relecture ; si *Réessayer* échoue avec le même texte, un lecteur d'écran ne le réannonce probablement pas. À l'œil, le bouton redevient seulement actif.
 
 ## Questions
 

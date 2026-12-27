@@ -1908,7 +1908,8 @@ const ATTENDU = {
 	// Story 119-5 : **5836** — l'invite `reports-ledger-period-incomplete` (+ 1, #1721), et les quatre messages
 	// d'export en échec réunis dans `exportFailed` (− 3, #1717).
 	// Réunion du lot 2 de l’Epic 119, entrée de la 119-5 : les deux côtés gardés ; **5851**, relevé par la garde (« expected 5851 to be +0 »).
-	sitesTotal: 5851,
+	// Réunion du lot 2 (119-4, revue P2, L3) : l’`aria-label` du tableau des lots, clé existante ; **5852**, relevé par la garde (« expected 5852 to be 5851 »).
+	sitesTotal: 5852,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée

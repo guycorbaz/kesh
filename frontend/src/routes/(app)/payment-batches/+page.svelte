@@ -323,8 +323,9 @@
 				if (!detruit) {
 					void goto('/payment-batches', { replaceState: true, keepFocus: true, noScroll: true });
 				}
+				// Un avis de page déjà affiché garde son *Réessayer* pendant cette relecture : lui aussi relit la page 1.
+				pageErrorOffset = 0;
 				void load(0).catch(() => {
-					pageErrorOffset = 0;
 					pageError = rereadErrorText();
 				});
 			} else {
@@ -567,6 +568,7 @@
 		data-testid="payment-batches-table"
 		bind:this={tableEl}
 		tabindex="-1"
+		aria-label={i18nMsg('payment-batches-title', 'Paiements fournisseurs')}
 		aria-busy={pageLoading}
 	>
 		<thead>
