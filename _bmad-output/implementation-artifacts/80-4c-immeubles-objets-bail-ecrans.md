@@ -1,6 +1,6 @@
 # Story 80-4c : immeubles et objets, écrans
 
-Status: review (développée le 2026-12-27 ; gate complet et E2E complet à passer par l'orchestrateur)
+Status: done (close le 2026-12-27)
 
 *Rédigée le 2026-12-26 par `bmad-create-story`, sans interaction, sur `story/80-4-fiches` à `c35718736`, puis **coupée le
 même jour** sur décision du Project Lead : la fiche et la liste de bail sont à la **80-4c-bis**. Sources : le fichier
@@ -332,7 +332,7 @@ Dev Agent Record et au prompt de la revue. États à capturer :
   l'énumération des listes qui affichent *Réessayer* (la liste et la fiche des immeubles s'y ajoutent). Les phrases de
   la 80-4a qui disent « efface » passent à « supprime ». Pas de mention « depuis la version » dans le corps.
 - [x] **T6 — Recette visuelle** et mutations M1 à M11 ; commit.
-- [ ] **T7 — Gates** : contrôles du frontend, garde Rust `textes_coherents`, gate complet, E2E complet au dernier commit
+- [x] **T7 — Gates** : contrôles du frontend, garde Rust `textes_coherents`, gate complet, E2E complet au dernier commit
   de code ; Dev Agent Record ; push de la branche `story/…`.
 
 ## Dev Notes
@@ -464,6 +464,7 @@ Aucune ouverte.
   0/0/0/2 ; modèles : Sonnet 5.6 (complète), Opus 5.6 (ciblée), Sonnet 5.6 (ciblée). Aucun reclassement.
 - 2026-12-27 — **Gates** : un seul gate complet et un seul E2E complet, sur la tête de la 80-4c-bis, couvrent les deux stories
   (décision de l'orchestrateur). Ils restent à passer.
+- 2026-12-27 — **clôture** : gate complet et E2E complet verts, communs à la réunion des loyers : `gate-ci.sh` 10 364 passés, 0 échec, 43 ignorés sur `c9837f7df` ; E2E 926 passés, 28 ignorés, 7 échecs, tous de la KF-029, sur `7e04451b4` (la fiche de la 80-5b seule les sépare).
 
 ## Dev Agent Record
 
