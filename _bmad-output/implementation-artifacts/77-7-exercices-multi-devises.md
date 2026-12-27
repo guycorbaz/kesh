@@ -168,4 +168,4 @@ le Change Log.
 - 2026-12-27, passe 2 de revue (Opus, ciblée sur `f696c6c4b`) : 0/0/1/5. Les six prémisses ont été relues au code et sont exactes. M1 :
   « Le panneau ne fait que lire » était faux, *Réévaluer* y passe des écritures sans confirmation (concept, R022, R083). L1 à L5 corrigés
   (R096, R081, R080, R052, preuves). Aucune promesse voisine sur ce panneau dans les autres chapitres, l'aide, le guide de l'API ni le
-  site (`grep`). `textes_coherents` : GARDE_P2.
+  site (`grep`). `textes_coherents` : 81 passed; 0 failed (`kesh-gate-logs/77-7-textes-p2.log`).
