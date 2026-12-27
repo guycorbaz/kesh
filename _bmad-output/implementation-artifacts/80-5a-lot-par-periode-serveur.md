@@ -601,6 +601,9 @@ Mutations (appliquer, constater le rouge, restaurer, **toucher le fichier**) :
   vaut pour les deux. Cinq tests de `kesh-db` que la migration `20261226000001` rompait (`grouped_settlements`, trois de
   `lettering_documents_backfill`, `open_items`) y sont corrigés, en un commit de tests séparé, assertions inchangées.
 
+- 2026-12-27 — **Revue de la 80-5a-bis terminée**, qui relit aussi les LOW portés d'ici : passe 1, 0/0/2/4 (Sonnet 5.6) ;
+  passe 2, 0/0/0/3 (Opus 5.6). Gate complet en file sur la tête poussée de la 80-5a-bis ; il vaut pour les deux stories.
+
 ## Dev Agent Record
 
 ### Agent Model Used

@@ -30,6 +30,11 @@
 //! créations sur deux objets encore sans bail tiennent chacune l'intervalle
 //! d'index où l'autre insère ; l'archivage, qui ne prend pas l'objet, tient la
 //! fiche avant l'index que lit le contrôle.
+//!
+//! Un autre, que la fiche rejoue mais **non** la suppression d'un brouillon : `delete`
+//! tient la facture avant l'entrée d'`uq_invoices_lease_rent`, que les contrôles de la
+//! périodicité et du chevauchement lisent dans l'ordre inverse. Si la suppression en est
+//! la victime, elle échoue en `500`, sans rien écrire ; le geste se refait.
 
 use std::collections::HashMap;
 

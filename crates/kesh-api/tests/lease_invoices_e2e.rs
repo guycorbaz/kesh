@@ -1902,7 +1902,8 @@ async fn validation_melant_succes_et_refus(pool: MySqlPool) {
 }
 
 /// M25 — une désignation plus haute qu'une page du PDF : refusée avant toute écriture ;
-/// les autres se valident, et la première prend le premier numéro.
+/// les autres se valident, et la première prend le premier numéro. Le genre et la
+/// version l'emportent (M27, M28).
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn ligne_plus_haute_qu_une_page_refusee_au_lot(pool: MySqlPool) {
     let m = monter(&pool).await;
@@ -1911,10 +1912,20 @@ async fn ligne_plus_haute_qu_une_page_refusee_au_lot(pool: MySqlPool) {
     for mois in ["2026-10", "2026-11", "2026-12"] {
         f.push(facture_preparee(&m, mois, id).await);
     }
-    let mut corps = corps_put(&facture(&m, &json!(f[0])).await);
-    corps["lines"][0]["description"] = json!(format!("Loyer{}fin", "\n".repeat(60)));
-    let (st, b) = modifier(&m, &json!(f[0]), corps).await;
-    assert_eq!(st, 200, "{b}");
+    let ordinaire = facture_a_la_main(&m, ("2026-09-10", None), m.contact, None).await;
+    for id in [f[0], ordinaire] {
+        let mut corps = corps_put(&facture(&m, &json!(id)).await);
+        corps["lines"][0]["description"] = json!(format!("Loyer{}fin", "\n".repeat(60)));
+        let (st, b) = modifier(&m, &json!(id), corps).await;
+        assert_eq!(st, 200, "{b}");
+    }
+    let b = valider(&m, &[(f[0], 1), (ordinaire, 2)]).await;
+    for (id, code) in [
+        (f[0], "OPTIMISTIC_LOCK_CONFLICT"),
+        (ordinaire, "LEASE_INVOICE_NOT_FROM_LEASE"),
+    ] {
+        assert_eq!(echec_de(&b, id)["errorCode"], code, "{b}");
+    }
     let b = valider(&m, &[(f[0], 2), (f[1], 1), (f[2], 1)]).await;
     assert_eq!(validees(&b), [f[1], f[2]], "{b}");
     let numero = b["accepted"][0]["invoiceNumber"].as_str().unwrap();

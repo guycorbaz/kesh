@@ -1,6 +1,6 @@
 # Story 80-5a-bis : état du mois, validation en lot, QR-facture, serveur
 
-Status: review (développée le 2026-12-27 ; gate complet et E2E complet à passer, revue de code à lancer)
+Status: review (développée le 2026-12-27 ; gate complet et E2E complet à passer, revue de code terminée)
 
 *Née le 2026-12-26 de la coupe de la 80-5a, décidée par le Project Lead le même jour. Son contenu a été écrit et relu
 dans la 80-5a (passes 1 et 2 de sa validation) ; rien n'y est neuf, sauf ce que son Change Log déclare, dont les
@@ -396,6 +396,15 @@ Aucune ouverte. Tranchées le 2026-12-26 :
   concurrence de la périodicité, déterministe (il guette la requête qui attend l'objet), mutation M26. **L2** : écrit en
   commentaire, sans code, les clés étrangères retenant le contact d'une facture. **L3** : `netAmount` à quatre décimales,
   comme `totalNet`. **L4** : une facture annulée n'est jamais signalée, dit R2138.
+
+- 2026-12-27 — **Revue de code, passe 2** (ciblée sur `9a2ab307c`, contexte frais, Opus 5.6 ; même dossier de rapports).
+  CRITICAL 0, HIGH 0, MEDIUM 0, LOW 3, corrigés sans toucher au code de production : **la boucle se clôt**. **L1** : le
+  test de M25 tient aussi l'ordre des refus (version et genre avant la capacité), mutations M27 et M28 rouges. **L2** :
+  interblocage entre la suppression d'un brouillon, non rejouée, et le contrôle de la périodicité, écrit aux
+  « Interblocages connus » de `leases.rs`. **L3** : la clé italienne de la périodicité dit « voi », comme ses voisines.
+  Tendance (MEDIUM, LOW) : 2 et 4 (Sonnet 5.6), puis 0 et 3 (Opus 5.6). Contrôles ciblés : fmt, clippy du workspace,
+  `kesh-api` 153 (loyers, textes), `kesh-i18n` 45, `kesh-db` 54 (loyers, baux), tous verts. **Gate complet en file sur
+  la tête poussée**, qui vaut aussi pour la 80-5a.
 
 ## Dev Agent Record
 
