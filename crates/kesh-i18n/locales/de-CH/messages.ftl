@@ -2086,6 +2086,9 @@ bank-accounts-conflict-reload-failed = Versionskonflikt, und das erneute Laden i
 bank-accounts-conflict-reloaded = Versionskonflikt: Das Konto wurde neu geladen, speichern Sie erneut.
 # Story 119-2 (#1361) — Lier et Délier relisent le compte sur un conflit de version.
 bank-accounts-link-conflict-reloaded = Versionskonflikt: Das Konto wurde neu gelesen. Die Liste zeigt die gespeicherte Verknüpfung; treffen Sie Ihre Auswahl bei Bedarf erneut.
+# Story 119-2 (#1359) — création dont la réponse n'est pas parvenue.
+bank-accounts-create-unknown-outcome = Die Antwort des Servers ist nicht angekommen: Das Konto wurde möglicherweise erstellt. Prüfen Sie die Liste unten, bevor Sie es erneut versuchen.
+bank-accounts-create-unknown-reread-failed = Die Antwort des Servers ist nicht angekommen: Das Konto wurde möglicherweise erstellt. Laden Sie die Seite neu, um dies zu prüfen, bevor Sie es erneut versuchen.
 bank-accounts-conflict-yes = ja
 bank-accounts-conflict-no = nein
 bank-accounts-labels-loading = Wird geladen…

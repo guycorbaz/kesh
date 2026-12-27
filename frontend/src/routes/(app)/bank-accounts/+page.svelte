@@ -20,6 +20,7 @@
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { errorMessageOf } from '$lib/shared/utils/error-message';
 	import { isApiError } from '$lib/shared/utils/api-error';
+	import { isSettlementOutcomeUnknown } from '$lib/shared/utils/unknown-outcome';
 	// Story 30-2b (C-30-2-20) : la classification QR-IBAN est partagée avec le
 	// formulaire de facture fournisseur — une seule définition côté écran.
 	import { qrIbanHasValidQrIid } from '$lib/shared/utils/iban';
@@ -154,6 +155,12 @@
 	let formJournalAccountId = $state<number | null>(null);
 	let formVersion = $state(0);
 	let formError = $state<string | null>(null);
+	/**
+	 * Story 119-2 (#1359) — création d'issue inconnue : le compte a peut-être été créé. Rien
+	 * n'empêche deux comptes au même IBAN, et un second envoi sans solde d'ouverture en crée un
+	 * second : l'avis demande de vérifier la liste, relue (`reread`), ou de recharger la page.
+	 */
+	let createUnknown = $state<'reread' | 'not-reread' | null>(null);
 	/**
 	 * Story 73-1a (#984, D1) — la copie des valeurs enregistrées prise à l'ouverture de la
 	 * modification, **renouvelée après chaque relecture réussie** : un second 409 se juge contre
@@ -372,7 +379,7 @@
 	 * sa valeur précédente : la liste des comptes, les comptes du plan (`accounts`), les
 	 * destinations de versement (`payoutPool`) et les comptes de créance désignés
 	 * (`claimAccountIds`). Le demandent le jugement d'un conflit de version de la modification et
-	 * celui de *Lier* et *Délier* (Story 119-2, #1361).
+	 * celui de *Lier* et *Délier* (Story 119-2, #1361), et une création d'issue inconnue (#1359).
 	 * La liste des libellés (`labelAccounts`, archivés compris) garde sa valeur précédente sur échec,
 	 * que la relecture soit silencieuse ou non (Story 114-6, #1860).
 	 */
@@ -561,6 +568,7 @@
 		formJournalAccountId = null;
 		formVersion = 0;
 		formError = null;
+		createUnknown = null;
 		formBase = null;
 		editConflict = null;
 		formKind = 'bank';
@@ -1000,6 +1008,8 @@
 				return;
 			}
 		}
+		// L'avis d'une issue inconnue tombe à l'envoi, non sur une saisie refusée avant de partir.
+		createUnknown = null;
 		submitting = true;
 		try {
 			// Story 34-11a2 — une carte n'envoie ni IBAN, ni QR-IBAN, ni
@@ -1071,7 +1081,13 @@
 			await reload();
 			closeForm();
 		} catch (err) {
-			formError = errorMessageOf(err);
+			// Story 119-2 (#1359) — la règle large : une panne pendant le `COMMIT` revient en 5xx,
+			// et un second envoi doublerait le compte. Relecture silencieuse : la saisie reste.
+			if (isSettlementOutcomeUnknown(err)) {
+				createUnknown = (await reload({ silent: true })) ? 'reread' : 'not-reread';
+			} else {
+				formError = errorMessageOf(err);
+			}
 		} finally {
 			submitting = false;
 		}
@@ -1781,6 +1797,23 @@
 				</div>
 				{#if formError}
 					<p class="mt-3 text-sm text-red-600" role="alert" data-testid="form-error">{formError}</p>
+				{/if}
+				{#if createUnknown}
+					<p
+						class="mt-3 rounded border border-warning bg-warning-soft p-2 text-sm text-text"
+						role="alert"
+						data-testid="form-create-unknown"
+					>
+						{createUnknown === 'reread'
+							? i18nMsg(
+									'bank-accounts-create-unknown-outcome',
+									"La réponse du serveur n'est pas parvenue : le compte a peut-être été créé. Vérifiez la liste ci-dessous avant de recommencer.",
+								)
+							: i18nMsg(
+									'bank-accounts-create-unknown-reread-failed',
+									"La réponse du serveur n'est pas parvenue : le compte a peut-être été créé. Rechargez la page pour vérifier avant de recommencer.",
+								)}
+					</p>
 				{/if}
 				<div class="mt-4 flex gap-2">
 					<Button type="submit" disabled={submitting} data-testid="form-submit">

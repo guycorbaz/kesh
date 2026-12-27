@@ -399,3 +399,27 @@ async fn prenom_et_nom_trop_longs_se_disent_comme_tels(pool: MySqlPool) {
         .await;
     assert_eq!(statut, 200, "{reponse}");
 }
+
+// --- § 11, #1359 : garde du second envoi avec solde d'ouverture ----------------
+
+/// Une réponse perdue, puis un second clic : avec un solde d'ouverture, le second envoi
+/// identique est refusé — un compte, une écriture. Vert d'emblée : c'est ce qui borne le
+/// défaut aux créations sans solde, que l'écran couvre par son avis.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn second_envoi_identique_avec_solde_ne_double_rien(pool: MySqlPool) {
+    let banc = societe_prete(&pool).await;
+    let mut corps = compte(banc.numero("1020").await);
+    corps["openingBalance"] = json!({ "amount": "100", "side": "debit" });
+
+    let (statut, reponse) = banc.post("bank-accounts", corps.clone()).await;
+    assert_eq!(statut, 201, "{reponse}");
+    let (statut, reponse) = banc.post("bank-accounts", corps).await;
+    assert_eq!(statut, 409, "{reponse}");
+    assert_eq!(
+        code(&reponse),
+        "OPENING_COMPLEMENT_ACCOUNT_MOVED",
+        "{reponse}"
+    );
+    assert_eq!(banc.comptes_bancaires().await, 1);
+    assert_eq!(banc.ecritures().await, 1);
+}

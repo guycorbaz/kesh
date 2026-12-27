@@ -12,6 +12,8 @@ Les comptes bancaires de la société se gèrent dans \emph{Administration} → 
     \item à la création, un \textbf{solde d'ouverture} facultatif, dès qu'un compte comptable est lié (\S\ref{sec:solde-ouverture-compte-bancaire}).
 \end{itemize}
 
+Si la réponse du serveur se perd à la création, Kesh relit la liste et vous avertit~: le compte a peut-être été créé. Votre saisie reste à l'écran~; vérifiez la liste avant de recommencer, ou rechargez la page si Kesh n'a pas pu la relire. Kesh n'interdit pas deux comptes au même IBAN~: un second clic peut en créer un second.
+
 Les soldes et les écarts en CHF des comptes bancaires (tuile de l'accueil, liste des comptes, contrôles de clôture, réévaluation) s'écrivent avec l'\textbf{apostrophe des milliers}, le point décimal et deux décimales (\texttt{18’450.30 CHF}) ; un montant négatif porte son signe moins devant le chiffre (\texttt{-1’234.50 CHF}). L'aperçu et l'avis du solde d'ouverture gardent jusqu'à quatre décimales (\texttt{1’234.5675 CHF}).
 
 Dans la liste, le \textbf{compte comptable lié} ouvre le \textbf{grand livre} de ce compte sur l'exercice en cours, même s'il est archivé. Un compte archivé s'affiche «~numéro — nom (archivé)~»~; «~Non configuré~» n'est pas un lien. Si la relecture du plan comptable échoue, le libellé déjà affiché reste~; si elle échoue dès l'ouverture de la page, le compte archivé se lit «~(compte introuvable)~»~: rechargez la page. % R1982
