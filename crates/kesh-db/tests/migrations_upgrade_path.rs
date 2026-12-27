@@ -4787,7 +4787,9 @@ async fn personnes_du_bail_montee_et_retour(pool: MySqlPool) {
     let mut attendues = tables.clone();
     attendues.push("lease_parties".into());
     attendues.sort();
-    assert_eq!(application_tables(&pool).await, attendues);
+    let mut montees = application_tables(&pool).await;
+    montees.sort();
+    assert_eq!(montees, attendues);
     assert_eq!(
         table_snapshot_on(&pool, "leases", &colonnes).await,
         lignes,

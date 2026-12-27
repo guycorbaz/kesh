@@ -908,6 +908,7 @@ async fn bail_archive_et_facture_nomme_dans_le_refus(pool: MySqlPool) {
             json!({
                 "version": 3, "startDate": "2026-01-01", "endDate": "2026-12-31",
                 "rentAccountId": m.loyers,
+                "parties": [], "familyHome": false, "jointLiability": null,
                 "amounts": [{ "validFrom": "2026-01-01", "rentAmount": "1500" }],
             }),
         ),

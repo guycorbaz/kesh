@@ -2271,6 +2271,9 @@ async fn put_sans_code_ou_a_null_efface_le_code(pool: MySqlPool) {
         let id = b["id"].as_i64().unwrap();
 
         c["version"] = b["version"].clone();
+        for champ in ["parties", "familyHome", "jointLiability"] {
+            c[champ] = b[champ].clone();
+        }
         if nul_explicite {
             c["vatCodeId"] = Value::Null;
         } else {

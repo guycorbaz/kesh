@@ -40,6 +40,6 @@ CREATE TABLE lease_parties (
 
 ALTER TABLE leases
     ADD COLUMN family_home BOOLEAN NOT NULL DEFAULT FALSE
-        COMMENT 'Logement de la famille ; aide-mémoire, sans effet',
+        COMMENT 'Logement de la famille (aide-mémoire, sans effet)',
     ADD COLUMN joint_liability BOOLEAN NULL
-        COMMENT 'Solidarité entre locataires ; NULL = non renseigné ; aide-mémoire, sans effet';
+        COMMENT 'Solidarité entre locataires, NULL = non renseigné (aide-mémoire, sans effet)';
