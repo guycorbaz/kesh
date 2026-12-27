@@ -3650,7 +3650,7 @@ une entrée `report.generated` au journal d'audit (`report_type` `vat-form`, `ye
 id, number, contactName, documentDate, entryId, countedOn }]` liste les factures client
 (`kind: "invoice"`) et fournisseur (`"supplierInvoice"`, `number` : le numéro interne) dont
 l'écriture (`entryId`) ne porte **aucun** code TVA alors que la période devrait les compter :
-surtout celles que Kesh écrivait ainsi jusqu'à la v0.30.0 dans une année en contre-prestations
+surtout celles que Kesh écrivait ainsi jusqu'à la v0.31.0 dans une année en contre-prestations
 reçues, ou en TDFN. `countedOn` est le jour où la facture se compte dans la période : en contre-prestations
 reçues, son premier règlement de la période (la date de la facture pour une TVA
 d'importation) ; en TDFN, sa date — une facture fournisseur n'y est listée que pour une
