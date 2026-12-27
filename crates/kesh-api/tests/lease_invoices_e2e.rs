@@ -10,7 +10,6 @@
 
 mod common;
 
-use chrono::NaiveDate;
 use common::loyers::*;
 use common::tva::{code_erreur, d, envoyer, get, inscrire};
 use kesh_core::accounting::vat_codes::VatMethod;
