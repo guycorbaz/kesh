@@ -12,8 +12,7 @@ afin de ne pas refaire un geste déjà fait.
 
 ## Base de développement
 
-- **§ 1 à § 7** : la branche `epic/119-bugs-simples`, sans attendre.
-- **§ 8 à § 10** (#1412, #1417, #1418) : en dernier, **après la 116-6**, sauf décision contraire (Q1).
+**Les dix sections se développent sur `epic/119-bugs-simples`, sans attendre la 116-6** (décidé par l'orchestrateur le 2026-12-27). Elle sort en v0.31.0, cet epic en v0.30.0 : attendre retirerait trois bugs de l'objectif. Nos tests des trois fenêtres vont dans des fichiers neufs ; les loyers y ajouteront `details: ''` en reprenant `main`.
 
 Ce que la 116-6 change, lu à `8dbace3cd` :
 
@@ -96,9 +95,11 @@ Chemins : `R` = `frontend/src/routes/(app)` ; `L` = `R/payment-batches/+page.sve
 
 **Défaut.** `AccountAutocomplete.svelte:467-476` : Échap est absorbé dès que `open` est vrai. Or un champ qui porte déjà un compte prend le focus avec `open` vrai et une liste **vide** : rien n'est affiché, et il faut appuyer deux fois pour fermer le panneau.
 
-**Correctif.** Tester `listeVisible` (`:395`, déjà là) au lieu de `open`. Le reste de la branche ne change pas.
+**Voulu.** Un champ intact laisse passer Échap. **Un texte en cours de frappe l'absorbe**, même s'il ne correspond à aucun compte : sinon, abandonner une recherche fermerait *Éclater* ou *Écriture manuelle* avec toute leur saisie.
 
-**Test rouge** : champ avec un compte retenu, focus, Échap : l'événement passe. Témoins gardés : `AccountAutocomplete.test.ts:84-118` (liste affichée : absorbé). **À corriger** : `GapTreatmentPanel.test.ts:159-172` écrit le défaut (« un second Échap ferme le panneau » sur une liste vide) ; le même test, liste affichée après une frappe, garde son sens. La 116-6 change une autre ligne de ce fichier.
+**Correctif.** Absorber si `listeVisible || (open && draft !== null)`, au lieu de `open`. Le reste de la branche ne change pas : le second Échap passe, comme aujourd'hui. Récrire le commentaire « Liste fermée : Échap reste à qui l'attend » : c'est la liste **affichée** ou le texte en cours qui compte.
+
+**Test rouge** : champ avec un compte retenu, focus, Échap : l'événement passe. Témoins gardés : `AccountAutocomplete.test.ts:84-118` (liste affichée : absorbé). **Témoin neuf** : « zzz » tapé, aucune liste : le premier Échap est absorbé et n'atteint pas `document`, le second passe. **À corriger** : `GapTreatmentPanel.test.ts:159-172` écrit le défaut (« un second Échap ferme le panneau » sur une liste vide) ; le même test, liste affichée après une frappe, garde son sens. La 116-6 change une autre ligne de ce fichier.
 
 **Manuel** : `rapports-comptables.tex:885` reste juste.
 
@@ -112,7 +113,7 @@ Chemins : `R` = `frontend/src/routes/(app)` ; `L` = `R/payment-batches/+page.sve
 
 **Test rouge** (fichier neuf `claim-notice-sens.test.ts`) : quatre cas (débiteurs et créanciers, entrée et sortie), et *Éclater* sans rangée vide pour un remboursement.
 
-**Manuel** (`reconciliation-bancaire.tex:172-178`) : « L'avis ne s'affiche pas pour un remboursement : une sortie sur le compte débiteurs, une entrée sur le compte créanciers. »
+**Manuel** (`reconciliation-bancaire.tex:177`) : la phrase « L'avis ne suit que le rôle du compte, jamais son numéro » devient fausse. La récrire : « L'avis suit le rôle du compte, jamais son numéro, et le sens de la transaction : il ne s'affiche pas pour un remboursement, c'est-à-dire une sortie sur le compte débiteurs ou une entrée sur le compte créanciers. » La fin (« un compte … auquel ce rôle n'est pas attribué n'avertit pas ») reste.
 
 ## § 8 à § 10 — #1412, #1417, #1418 : fermer une fenêtre pendant l'envoi
 
@@ -128,9 +129,9 @@ interactOutsideBehavior={submitting ? 'ignore' : 'close'}
 showCloseButton={!submitting}
 ```
 
-L'envoi est borné à 30 secondes : personne n'est enfermé. La « relecture différée » des issues est écartée. La garde de session de `LinkSettlementModal` et ses tests restent : ils couvrent la fermeture par la page.
+Chaque requête est bornée à 30 secondes ; *Rattacher* peut en enchaîner plusieurs (relecture des candidats, session à renouveler) : l'attente est plus longue, mais elle finit. La « relecture différée » des issues est écartée. La garde de session de `LinkSettlementModal` et ses tests restent : ils couvrent la fermeture par la page.
 
-**Test rouge** (un fichier neuf par fenêtre, `<fenêtre>-close-while-sending.test.ts`) : envoi retenu, Échap : `onOpenChange` n'est pas appelé, pas de croix ; envoi terminé en erreur : Échap ferme de nouveau. Données de test : `details: ''` si la 116-6 est dans la base.
+**Test rouge** (un fichier neuf par fenêtre, `<fenêtre>-close-while-sending.test.ts`) : envoi retenu, Échap : `onOpenChange` n'est pas appelé, pas de croix ; envoi terminé en erreur : Échap ferme de nouveau.
 
 **Manuel** (`reconciliation-bancaire.tex`, une fois pour les trois) : « Pendant l'enregistrement, ces fenêtres ne se ferment pas : attendez la réponse. »
 
@@ -145,7 +146,7 @@ L'envoi est borné à 30 secondes : personne n'est enfermé. La « relecture dif
 
 ## Tâches
 
-- [ ] 0. Rejouer les prémisses et les lignes citées ; appliquer Q1.
+- [ ] 0. Rejouer les prémisses et les lignes citées.
 - [ ] 1 à 10. Une par section : test rouge, correctif, manuel, commit.
 - [ ] 11. Greper chaque symptôme : autre `.catch(() => {})` après une réponse perdue, autre fenêtre à `submitting` sans blocage d'Échap. Un site hors des fichiers ci-dessus se relève, il ne s'ajoute pas.
 - [ ] 12. Compteurs i18n (`i18n-keys.test.ts`, `notice-inventory.test.ts`) recomptés depuis la source.
@@ -157,22 +158,23 @@ L'envoi est borné à 30 secondes : personne n'est enfermé. La « relecture dif
 - Lots de paiement : si la liste ne peut pas être relue après une réponse perdue, un avis le dit.
 - Lots de paiement : le clavier garde sa place d'une page à l'autre.
 - Documents à traiter : un document retiré pendant un import est dit « retiré ».
-- Champ de compte : Échap ferme le panneau dès le premier appui quand aucune liste n'est affichée.
+- Champ de compte : Échap ferme le panneau dès le premier appui quand rien n'a été tapé et qu'aucune liste n'est affichée.
 - Réconciliation : l'avis sur les comptes débiteurs et créanciers ne s'affiche plus pour un remboursement.
 - Réconciliation : une fenêtre ne se ferme plus pendant l'enregistrement.
 
 ## Angles morts assumés
 
 - § 4 : un tri lancé dans les millisecondes où la recherche part peut être écrasé ; « Aucune facture » peut paraître un instant.
-- § 6 : avec un texte qui ne correspond à aucun compte, Échap ferme désormais le panneau du premier coup.
+- § 2 : si deux lectures de page se croisent, la plus ancienne peut ôter `aria-busy` un instant trop tôt ; la liste affichée reste la bonne.
 
-## Question
+## Questions
 
-- **Q1, à l'orchestrateur** : faut-il vraiment attendre la 116-6 pour § 8 à § 10 ? Elle sort en v0.31.0, cet epic en v0.30.0 : attendre retire trois bugs de l'objectif. Elle ne change aucune des trois fenêtres, et nos tests vont dans des fichiers neufs. **Recommandation : développer les dix sections sur la branche d'epic** ; les loyers ajouteront `details: ''` à nos trois tests en reprenant `main`.
+Aucune. Q1 (attendre la 116-6 ?) est tranchée : non, voir § *Base de développement*.
 
 ## Change Log
 
 - 2026-12-27 : fiche rédigée. Écarts avec le fichier d'epic : #916 au manuel seulement (cas rare) ; #1412, #1417 et #1418 par le blocage de la fermeture, sans jeton de session neuf.
+- 2026-12-27 : validation P1 (Sonnet), 0/0/1/4, remédiée. M1 : au § 6, Échap reste absorbé tant qu'un texte est en cours, avec un témoin. L1 à L4 : base de développement tranchée, phrase du manuel récrite (§ 7), durée de l'attente, un angle mort (§ 2). Passe ciblée à suivre.
 
 ## Dev Agent Record
 

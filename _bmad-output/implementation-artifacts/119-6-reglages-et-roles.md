@@ -1,6 +1,6 @@
 # Story 119-6 : réglages, rôles et bandeau (lot de 7 bugs simples)
 
-Status: draft
+Status: ready-for-dev
 
 *Fiche rédigée le 2026-12-27 (Opus 5.6), équivalent de `bmad-create-story` sans interaction, code lu à `51c57eb72` (branche `epic/119-bugs-simples`, code identique à `main` `d739ad788`). Fichier d'epic : `_bmad-output/planning-artifacts/epic-119-bugs-simples.md`, § *119-6*. Rien n'a été compilé ni exécuté à la rédaction : aucun test n'a été vu rouge. Release visée : v0.30.0 (provisoire). Frontend et catalogues seulement : ni Rust, ni migration, ni changement d'API, ni code de TVA.*
 
@@ -49,7 +49,7 @@ Cinq modules : modèles d'e-mail, plan comptable, profils d'import, exercices, b
 
 **Défaut.** `email-templates-restore-confirm-body` et `email-templates-restored` disent que le texte est « remplacé par le modèle par défaut ». Pour un rappel de niveau 1 ou plus, c'est le Générique qui revient s'il est personnalisé.
 
-**Correctif.** Deux clés propres à ces niveaux, quatre catalogues ; les deux clés actuelles restent pour l'envoi de facture et le *Générique* :
+**Correctif.** Trois clés propres à ces niveaux (confirmation, message d'après, titre), quatre catalogues ; les deux clés actuelles restent pour l'envoi de facture et le *Générique* :
 
 - confirmation : « Votre texte personnalisé pour ce niveau et cette langue sera supprimé. Le niveau reprendra le Générique de cette langue s'il est personnalisé, sinon le modèle fourni. Cette action est irréversible. »
 - après : « Texte du niveau supprimé ».
@@ -124,6 +124,7 @@ Relus le 2026-12-27 par `git diff --name-only origin/main...<branche>`.
 |---|---|---|
 | **118-8** (rappels) | aucun fichier de production. Elle change les réglages, niveaux et dialogues des rappels, **ni les modèles d'e-mail, ni leur page** | `facturation.tex` et catalogues : autres blocs |
 | TVA (`8e056edc9`), Epic 80 | `plan-comptable.tex` | § 3 et § 4 : deux phrases ; le second arrivé adapte |
+| Epic 41 (`08ae2848f`) | `R/settings/fiscal-years/+page.svelte` | § 6 : il ajoute l'avis des pièces à rattacher au dialogue de clôture, nous une prop au panneau ; le second arrivé résout |
 | **Epic 115** (contributeur, en cours) | aucun fichier annoncé ici | **le second arrivé adapte** ; à recontrôler à la clôture |
 | toutes | quatre catalogues, `i18n-keys.test.ts`, `notice-inventory.test.ts` | chacun son bloc ; compteurs recomptés |
 
@@ -158,6 +159,7 @@ Aucune.
 ## Change Log
 
 - 2026-12-27 : fiche rédigée. Écarts avec le fichier d'epic : § 6 retire aussi un cinquième lien, vers les documents à traiter ; § 5 change aussi le libellé *Éditer* de la liste.
+- 2026-12-27 : validation P1 (Sonnet), 0/0/0/2 : textes corrigés (§ 2, *Recoupements*). **Validation terminée.**
 
 ## Dev Agent Record
 

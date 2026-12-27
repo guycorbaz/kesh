@@ -140,7 +140,7 @@ Modules : lots de paiement, factures fournisseur (liste et import), rapprochemen
 | #1417 | P4 | `ManualMatchModal.svelte:148` : ni session ni blocage d'Échap | Même geste |
 | #1418 | P4 | `TransactionSplitModal.svelte:342` : de même | Même geste |
 | #999 (G) | P4 | `CounterpartyClaimNotice.svelte` : l'avis suit le rôle du compte, jamais le sens de l'opération | Recevoir le sens des deux fenêtres qui l'emploient ; aucun avis pour une sortie sur les débiteurs ni pour une entrée sur les créanciers |
-| #2230 | P4 | `F/journal-entries/AccountAutocomplete.svelte:467-476` : Échap absorbé dès que `open` | L'absorber seulement si la liste est visible |
+| #2230 | P4 | `F/journal-entries/AccountAutocomplete.svelte:467-476` : Échap absorbé dès que `open` | L'absorber seulement si la liste est visible ou un texte en cours de frappe |
 
 - **Contrainte** : `ReconciliationProposals.svelte` est changé par la TVA et par l'Epic 116. Le geste reste dans les trois fenêtres ; la « relecture différée » que proposent les issues est écartée. Même motif que la 118-2.
 
@@ -208,7 +208,7 @@ Recalculés le 2026-12-27 par `git diff --name-only origin/main...<commit>`.
 | 118-3 | `R/contacts/+page.svelte` | 119-3 | blocs distincts : lecture de la liste ici, création là-bas |
 | 118-5, 118-7 | `A/routes/bank_accounts.rs` | 119-2 | l'ouverture de transaction de `create_once`, à quelques lignes ; garder les deux |
 | 118-8 | `company_dunning_settings.rs` | 119-1 | une constante là-bas, le semis ici |
-| 116-5, 116-6 | `LinkSettlementModal.test.ts`, `ManualMatchModal.test.ts`, `TransactionSplitModal.test.ts` | 119-4 | tests seulement ; écrire les nôtres dans des fichiers neufs |
+| 116-5, 116-6 | `LinkSettlementModal.test.ts`, `ManualMatchModal.test.ts`, `TransactionSplitModal.test.ts` | 119-4 | tests seulement ; écrire les nôtres dans des fichiers neufs, sans attendre ces stories |
 | Epic 72 | `contacts.rs`, `pdf.rs`, `R/contacts/+page.svelte` | 119-1, 119-3 | blocs distincts |
 | Epic 70 | `R/products/+page.svelte`, `ProductPicker.svelte` | 119-3 | #2228 se corrige dans `formatPrice`, à l'identique de l'Epic 70 : pas de conflit |
 | toutes (relevé du 27.12) | `.github/workflows/ci.yml`, `scripts/controle-milestones.sh` | 119-5 | ni la TVA, ni l'Epic 41, ni nos branches ne les changent |

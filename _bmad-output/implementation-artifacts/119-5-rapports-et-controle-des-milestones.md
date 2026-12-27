@@ -47,7 +47,7 @@ Cinq modules de production : page des rapports, connexion, `kesh-db`, `kesh-api`
 
 L'adresse reçue reste telle quelle : `applyUrl` la réécrit déjà à l'identique quand `fieldsKey` rend `null`.
 
-**Test rouge.** Adresse `tab=general-ledger&from=2026-12-31&to=2026-01-01`, avec et sans compte : aucun appel, le message sous les dates, *Générer* inactif, adresse inchangée. Date corrigée : avec un compte, Entrée lance un appel ; sans compte, *Générer* redevient actif.
+**Test rouge.** Adresse `tab=general-ledger&from=2026-12-31&to=2026-01-01`, avec et sans compte : aucun appel, le message sous les dates, adresse inchangée ; sans compte, *Générer* inactif (avec un compte, le bouton n'est pas affiché). Date corrigée : avec un compte, Entrée lance un appel ; sans compte, *Générer* redevient actif.
 
 **Manuel.** Rien de neuf : le message existe déjà.
 
@@ -115,7 +115,7 @@ L'adresse reçue reste telle quelle : `applyUrl` la réécrit déjà à l'identi
    - chemin décodé (`decodeURIComponent` ; s'il lève → `/`) égal à `/login`, ou commençant par `/login/`, `/api/` ou `//`, ou contenant `\` → `/`.
 3. `handleLogin` : `await goto(returnPath($page.url.searchParams.get('next'), window.location.origin))`.
 
-**Ne changent pas** : la session expirée ou fermée pour inactivité (`api-client.ts`, `session-idle.svelte.ts`), la déconnexion, l'assistant, la restauration. Après la connexion, les gardes de rôle et de l'assistant s'appliquent comme à toute adresse.
+**Ne changent pas** : la fin de session constatée par un appel (`api-client.ts`, `?reason=session_expired`) ou par l'inactivité (`session-idle.svelte.ts`, `?reason=idle`), qui mènent à l'accueil, la déconnexion, l'assistant, la restauration. **Une session finie, puis une page rechargée ou un lien ouvert, passe en revanche par `+layout.ts`** : on y revient. Après la connexion, les gardes de rôle et de l'assistant s'appliquent comme à toute adresse.
 
 **Test rouge.** `return-path.test.ts`, une ligne par forme.
 
@@ -140,7 +140,7 @@ Une propriété, sur toutes les lignes : `new URL(rendu, origin).origin === orig
 
 Les specs qui attendent `/login` emploient une expression sans ancre de fin : elles restent vertes.
 
-**Manuel.** `premiers-pas.tex`, § *Se connecter*, règles : « Si vous ouvrez un lien vers une page de Kesh sans être connecté, Kesh vous y mène après la connexion. Après une session expirée ou fermée, vous arrivez à l'accueil. »
+**Manuel.** `premiers-pas.tex`, § *Se connecter*, règles : « Si vous ouvrez un lien vers une page de Kesh sans être connecté, Kesh vous y mène après la connexion. Il en va de même si vous rechargez une page après la fin de votre session. Mais si Kesh, resté ouvert, met lui-même fin à la session, vous arrivez à l'accueil. »
 
 ## § 7 — #1487 : la réévaluation d'un compte soldé se dit « non réalisé »
 
@@ -160,6 +160,8 @@ Les specs qui attendent `/login` emploient une expression sans ancre de fin : el
 
 **Test rouge.** Unitaire : revenus 123.45, coût 1000 → 12.35 (12.34 aujourd'hui) ; revenus −123.45 → −12.35.
 
+**Commentaires** qui disent l'arrondi « au pair » : `kesh-report/src/csv.rs:3099-3101` (exemple `12.34%` compris) et `pdf.rs:5320`.
+
 **Manuel.** `comptabilite-analytique.tex:317` (R047) : « à deux décimales, arrondi commercial ».
 
 ## § 9 — L'outil : `scripts/controle-milestones.sh`
@@ -176,16 +178,16 @@ scripts/controle-milestones.sh <milestone> <borne>..<tête> [--pr <N>]
 
 - `git log <borne>..<tête> --format=%B` ; la borne et la tête sont d'abord vérifiées par `git rev-parse --verify` ;
 - `gh issue list --state all --limit <L> --json number,title,state,closedAt,milestone`, qui ne rend pas les PR ; `L` vaut 10000, réglable par variable pour le test ;
-- `gh api --paginate` sur les milestones, ouverts et fermés, pour établir que celui demandé existe ;
+- `gh api --paginate 'repos/{owner}/{repo}/milestones?state=all&per_page=100'`, pour établir que celui demandé existe. `state=all` va dans l'adresse : passé par `-f`, il ferait un POST. Les pages arrivent à la suite, un tableau chacune : `jq` les lit toutes ;
 - avec `--pr`, `gh pr view <N> --json body`.
 
-**Ce qu'il extrait.** Les numéros qui suivent `refs`, `close(s|d)`, `fix(es|ed)` ou `resolve(s|d)`, sans égard à la casse, listes comprises (« refs #12, #13 », « closes #1666, closes #2248 »). Un numéro sans mot-clé n'est pas pris : « (#2250) » en fin de titre est la PR. Un numéro cité absent de la liste des issues est une PR ou un numéro inconnu : dit à part, jamais compté comme un écart.
+**Ce qu'il extrait.** Les numéros qui suivent `refs` ou un mot-clé de fermeture (la règle de CLAUDE.md : `close[sd]?|fix(e[sd])?|resolve[sd]?`), avec ou sans deux-points (« closes: #12 »), sans égard à la casse, listes comprises (« refs #12, #13 », « closes #1666, closes #2248 »). Un numéro sans mot-clé n'est pas pris : « (#2250) » en fin de titre est la PR. Un numéro cité absent de la liste des issues est une PR ou un numéro inconnu : dit à part, jamais compté comme un écart.
 
 **Trois listes**, chaque issue avec son titre, son état et son milestone ; une liste vide se dit « aucune » :
 
 1. **citées, mais rattachées à un autre milestone ou à aucun** ;
 2. **rattachées au milestone, mais non citées** ;
-3. **fermées depuis la borne, sans milestone ou dans un autre** (`closedAt` après la date du commit de la borne).
+3. **fermées depuis la borne, sans milestone ou dans un autre** (`closedAt` après la date du commit de la borne, les deux comparés **en secondes** : `fromdateiso8601` et `git log -1 --format=%ct` ; les textes n'ont pas le même fuseau).
 
 Sans `--pr`, la sortie dit que le corps de la PR n'a pas été lu.
 
@@ -195,7 +197,7 @@ Sans `--pr`, la sortie dit que le corps de la PR n'a pas été lu.
 
 - aucun écart → 0 ;
 - un cas par liste → 1, l'issue et son milestone affichés ;
-- liste à virgules ; PR citée ; mot-clé en majuscule ; numéro inconnu ;
+- liste à virgules ; `close #N`, `fix #N`, `closes: #N` ; PR citée ; milestones sur deux pages ; fermeture à une heure de la borne, dans un autre fuseau ; mot-clé en majuscule ; numéro inconnu ;
 - `--pr` : une issue citée par le seul corps de la PR ;
 - chaque panne → 2, sans liste.
 
@@ -237,7 +239,8 @@ Aucun fichier de production de cette fiche n'est changé par ces branches, ni pa
 
 - § 1 : le rapport affiché avant une adresse inversée reste à l'écran, avec sa propre période en tête.
 - § 6 : l'ancre (`#…`) d'un lien est perdue ; un `load` ne peut pas la lire.
-- § 6 : une session fermée pour inactivité ramène toujours à l'accueil.
+- § 6 : une session dont Kesh, resté ouvert, constate la fin ramène à l'accueil.
+- § 6 : après une déconnexion, *Précédent* puis un rechargement retiennent la page de l'utilisateur précédent ; celui qui se connecte ensuite y arrive. Les droits et la société restent contrôlés : il n'y voit que ce qui est à lui.
 - § 7 : les écritures déjà passées gardent leur libellé.
 - § 9 : une issue citée sans mot-clé n'est pas vue ; la liste 2 la montre si elle est au milestone.
 
@@ -248,6 +251,7 @@ Aucune.
 ## Change Log
 
 - 2026-12-27 : fiche rédigée. Écarts avec le fichier d'epic : #1442 vient de la 119-1 ; § 6 refuse aussi un chemin résolu qui commence par `//` ; § 9 ajoute `jq` et la plage vide aux pannes.
+- 2026-12-27 : validation P1 (Sonnet), 0/0/1/5, remédiée. M1 : au § 6, le manuel distingue Kesh resté ouvert (accueil) d'une page rechargée ou d'un lien ouvert (retour à la page). L1 à L5 : commentaires « au pair », règle d'extraction et requêtes du script, bouton *Générer*, un angle mort. Passe ciblée à suivre.
 
 ## Dev Agent Record
 

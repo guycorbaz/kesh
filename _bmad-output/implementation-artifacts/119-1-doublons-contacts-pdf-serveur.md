@@ -1,6 +1,6 @@
 # Story 119-1 : doublons de factures fournisseur, contacts, PDF et serveur (lot de 11 bugs simples)
 
-Status: draft
+Status: ready-for-dev
 
 *Fiche rédigée le 2026-12-27 (Opus 5.6), équivalent de `bmad-create-story` sans interaction, code lu à `51c57eb72` (branche `epic/119-bugs-simples`, code identique à `main` `d739ad788`). Fichier d'epic : `_bmad-output/planning-artifacts/epic-119-bugs-simples.md`, § *119-1*. Rien n'a été compilé ni exécuté à la rédaction : aucun test n'a été vu rouge. Release visée : v0.30.0 (provisoire). Ni migration, ni changement d'API, ni code de TVA.*
 
@@ -186,7 +186,7 @@ Rien à ajouter sur les paires déjà saisies : les règles écrites restent jus
 
 **Ce que la section ne règle pas : les caractères qu'on ne sait pas remplacer** (grec, cyrillique, emoji, « ™ », « • », « № », ligature « ﬁ », pleine chasse, vietnamien). Aujourd'hui, Kesh les écrit tels quels, le fichier n'est pas conforme et rien ne le dit. La section garde ce comportement et le dit au manuel ; la règle se décide ailleurs (§ *Question au Project Lead*).
 
-**Manuel.** `factures-fournisseurs-et-paiements.tex`, § *Paiements par fichier pain.001* : « Dans le fichier, l'apostrophe et les guillemets typographiques deviennent droits, les tirets longs un trait d'union, « … » un point ; les caractères invisibles disparaissent. Vos fiches ne changent pas. Tout autre signe hors de l'alphabet latin (grec, cyrillique, emoji, « ™ »…) y reste tel quel : votre banque peut refuser le fichier. »
+**Manuel.** `factures-fournisseurs-et-paiements.tex`, § *Paiements par fichier pain.001* : « Dans le fichier, l'apostrophe et les guillemets typographiques deviennent droits, les tirets longs un trait d'union, « … » un point ; les caractères invisibles disparaissent. Vos fiches ne changent pas. Tout autre signe que les lettres latines d'Europe et la ponctuation courante (grec, cyrillique, emoji, « ™ », ligature « ﬁ »…) y reste tel quel : votre banque peut refuser le fichier. »
 
 Et au § *Le compte débité*, second alinéa, qui dit déjà qu'un fichier gardé est rendu tel quel et ce qu'il faut faire s'il est refusé : y ajouter le cas d'un fichier téléchargé avant la mise à jour avec un signe typographique, **sans récrire la procédure**.
 
@@ -200,7 +200,7 @@ Et au § *Le compte débité*, second alinéa, qui dit déjà qu'un fichier gard
 
 **Test rouge.** Unitaire : `lignes_de_designation("Remise \u{2212}50")` rend `["Remise -50"]`, de même les deux tirets, et `lignes_de_commentaire`. Une facture figée garde son PDF ; une facture non figée change, ce que Guy accepte.
 
-**Manuel.** `facturation.tex:704` : retirer le conseil d'écrire le signe moins au clavier, devenu faux, **et la rubrique `\keshmiseenoeuvre` qui ne contenait que lui** ; R184 : les trois signes s'impriment par un trait d'union ; R185 : retirer « signe moins « − » » de la liste.
+**Manuel.** `facturation.tex:704` : retirer le conseil d'écrire le signe moins au clavier, devenu faux, et **garder la rubrique `\keshmiseenoeuvre`**, que le guide de rédaction impose, avec une phrase : « Rien à faire : le PDF se produit tel quel. » ; R184 : les trois signes s'impriment par un trait d'union ; R185 : retirer « signe moins « − » » de la liste.
 
 **Reste ouvert.** Le grec et le cyrillique disparaissent toujours. L'orchestrateur ouvre une issue pour cette part (« Plus tard », numéro à reporter) **avant** de fermer #1400.
 
@@ -244,7 +244,7 @@ Les tests qui ne font que mettre en forme un message déjà reçu (`invoice_pdf_
 
 ⚠️ **Trois de ces fichiers sont changés ailleurs** : `invoice_pdf_service.rs` par la TVA (une ligne, autre endroit), la 118-8 et l'Epic 115 du contributeur (en cours, routes de la facture et du PDF), `invoice_pdf_e2e.rs` par l'Epic 41, `invoice_send_email_e2e.rs` par la 118-8. Le fichier d'epic annonçait « aucun fichier commun » : c'est faux pour cette issue. Les remplacements sont d'un caractère. **Si l'on veut tenir la promesse, #942 sort du lot.**
 
-**Manuel.** `facturation.tex` : R170 (liste des signes repliés), R172 (« Kesh refuse toujours les points de suspension en un seul signe (…) : écrivez trois points »), R173 (l'exemple « – » (U+2013) devient « → » (U+2192)), R187.
+**Manuel.** `facturation.tex` : R170 (liste des signes repliés), R172 (« Kesh refuse toujours les points de suspension en un seul signe (…) : écrivez trois points ; et les guillemets „ ‚ ‹ › : écrivez " ou « » »), R173 (l'exemple « – » (U+2013) devient « → » (U+2192)), R187.
 
 ## Contrainte commune : les empreintes du rendu
 
@@ -292,6 +292,7 @@ Les tests qui ne font que mettre en forme un message déjà reçu (`invoice_pdf_
 - 2026-12-27 : « … » tranché, reste refusé et dit au manuel ; ce n'est plus une question. Aucun autre changement.
 - 2026-12-27 : validation P1 (Sonnet), 0/1/1/5, remédiée. H1 : le fichier pain.001 est déjà non conforme avec un signe typographique ; § 9 neuf, dans `kesh-payment`, lié à #942. #1442 passe à la 119-5 pour tenir cinq modules. M1 : § 1 retire aussi les caractères cachés. L1 à L5 : textes seulement. Phrase fausse du § 6 corrigée (raison sociale). Q1 ouverte.
 - 2026-12-27 : validation P2 (Opus), 0/0/1/8, remédiée en un lot, textes seulement. M1, né de la remédiation P1 : phrase fausse retirée du manuel prévu. L1 à L8 : test et commentaires oubliés, « … » en un seul point, table et phrase du manuel élargies, fichier déjà gardé, guide de l'API, étape 0 du § 6, rubrique vide. Q1 sort de la story. Passe ciblée à suivre sur ce commit.
+- 2026-12-27 : passe 3 ciblée (Sonnet) sur `63e4032f4`, 0/0/0/3 : trois phrases de manuel (§ 9, § 10, § 11), corrigées et contrôlées au grep, sans passe de plus. **Validation terminée** : 0/1/1/5, puis 0/0/1/8, puis 0/0/0/3 (Sonnet, Opus, Sonnet).
 
 ## Dev Agent Record
 

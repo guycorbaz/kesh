@@ -1,6 +1,6 @@
 # Story 119-3 : échéancier, contacts, articles, avoirs et envois MCP (lot de 8 bugs simples)
 
-Status: draft
+Status: ready-for-dev
 
 *Fiche rédigée le 2026-12-27 (Opus 5.6), équivalent de `bmad-create-story` sans interaction, code lu à `51c57eb72` (branche `epic/119-bugs-simples`, code identique à `main` `d739ad788`). Fichier d'epic : `_bmad-output/planning-artifacts/epic-119-bugs-simples.md`, § *119-3*. Rien n'a été compilé ni exécuté à la rédaction : aucun test n'a été vu rouge. Release visée : v0.30.0 (provisoire). Frontend seulement : ni Rust, ni migration, ni changement d'API, ni code de TVA.*
 
@@ -105,7 +105,7 @@ Deux commits.
 
 **Correctif.** Le composant `Pagination` (`lib/components/ui/pagination`), pages de **50** (charte d'interface). Le serveur rend déjà `total` et accepte `offset`.
 
-- `load(off)` avec un jeton de séquence : deux clics rapides se croisent désormais. Récrire le commentaire « Pas de jeton ».
+- `load(off = 0)` : `onMount` lit la première page, *Réessayer* relit la page demandée en dernier. Un jeton de séquence : deux clics rapides se croisent désormais. Récrire le commentaire « Pas de jeton ».
 - La pagination **reste montée pendant la lecture** : « Chargement… » seulement si la liste est vide (`loading && items.length === 0`), sans quoi le focus se perd (défaut de #2229).
 - Clés `credit-notes-count-one` et `credit-notes-count-other`, quatre catalogues.
 
@@ -121,7 +121,7 @@ Pas de repli de page : un avoir ne se supprime pas.
 
 **Correctif.** Ne plus l'effacer dans `charger`. Il change en deux cas seulement : une décision réussie le vide (déjà fait), et un nouveau texte non repris le remplace.
 
-**Test rouge** (`McpSendDetail.test.ts`) : texte montré, *Recharger* deux fois de suite, puis *Recharger* en échec : le texte est toujours là. Les tests existants (`:224-291`) restent verts, dont « sans texte modifié, *Recharger* ne signale rien ».
+**Test rouge** (`McpSendDetail.test.ts`) : texte montré ; une seconde décision, refusée elle aussi, fait reparaître *Recharger* (le bouton n'existe qu'après un refus qui le permet) ; *Recharger* réussi, puis de même en échec : le texte est toujours là. Les tests existants (`:224-291`) restent verts, dont « sans texte modifié, *Recharger* ne signale rien ».
 
 ## § 8 — #962 : un envoi disparu emporte le texte modifié
 
@@ -166,6 +166,8 @@ Pas de repli de page : un avoir ne se supprime pas.
 - § 6 : la page n'est pas dans l'adresse : revenir d'un avoir ramène à la première page.
 - § 1 : B, ouvert avant la relecture, part avec la version qu'il avait ; si elle a changé, le serveur refuse et la liste est relue.
 
+- § 1 : l'avis « à vérifier » de A, paru derrière le dialogue de B, s'efface si B est ensuite réglé, comme après tout règlement réussi. Le garder demanderait un geste pour le fermer. La liste, relue, montre l'état de A, et le serveur refuse de régler une facture soldée.
+
 ## Questions au Project Lead
 
 Aucune.
@@ -173,6 +175,7 @@ Aucune.
 ## Change Log
 
 - 2026-12-27 : fiche rédigée. Écarts avec le fichier d'epic : #2137 garde le filtre par son identifiant et couvre aussi la liste des factures ; #2228 se corrige dans `formatPrice`, à l'identique de l'Epic 70, non à la ligne `:855`.
+- 2026-12-27 : validation P1 (Sonnet), 0/0/0/3 : textes corrigés (§ 6, § 7), un angle mort écrit (§ 1). **Validation terminée.**
 
 ## Dev Agent Record
 
