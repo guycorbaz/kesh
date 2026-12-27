@@ -118,7 +118,7 @@ Une facture naît brouillon. Elle porte un client, des dates, des conditions de 
     \item Son lien ouvre, dans un nouvel onglet, les factures du client envoyé, la plus récemment créée en tête (un brouillon n'a pas encore de numéro). % R1818
     \item La saisie reste à l'écran pour la comparaison. % R1819
     \item Ce que vous tapez pendant l'envoi reste affiché, mais n'est pas parti~; le lien suit toujours le client envoyé. % R1820
-    \item Un bandeau de base indisponible peut s'afficher à côté de l'avis~: l'avis fait foi. % R1821
+    \item Un bandeau «~Kesh ne répond pas normalement~» peut s'afficher à côté de l'avis~: l'avis fait foi. % R1821
     \item Si la facture existe, \emph{Annuler} quitte le formulaire sans rien envoyer. % R1822
     \item Sinon, \emph{J'ai vérifié, elle n'existe pas --- reprendre la saisie} rend la saisie modifiable, sans rien envoyer. % R1823
     \item Kesh ne reconnaît pas un doublon de facture client~: reprendre la saisie sans vérifier, puis créer, crée une seconde facture. % R1824
@@ -670,7 +670,7 @@ Dans la facture validée, cliquez sur \emph{Télécharger PDF}. Imprimez-le, ou 
 \end{itemize}
 
 %%── 17 ──
-\subsection{Les caractères admis par la QR-facture}
+\subsection{Les caractères admis par la QR-facture}\label{sec:caracteres-qr-facture}
 
 \keshconcept
 
@@ -683,9 +683,9 @@ Corrigez le champ que nomme le message, par exemple la fiche du client, puis té
 
 \begin{itemize}
     \item Les lettres roumaines Ș, ș, Ț, ț sont admises. % R169
-    \item Dans le code QR, l'apostrophe typographique devient droite, le tiret cadratin un trait d'union, l'espace insécable une espace. Le trait d'union conditionnel et les blancs de bord disparaissent. % R170 % R171
-    \item Kesh refuse toujours les guillemets typographiques, le tiret demi-cadratin et les points de suspension. % R172
-    \item Le message nomme le champ et le caractère~: «~La localité du client contient un caractère refusé par la QR-facture~: «~–~» (U+2013).~» % R173
+    \item Dans le code QR, les apostrophes et les guillemets typographiques (‘ ’ “ ”) deviennent droits, les tirets longs, le signe moins et les traits d'union typographique et insécable un trait d'union ordinaire, l'espace insécable une espace. Une lettre et son accent séparés, comme en copie un Mac, sont réunis. Le trait d'union conditionnel et les blancs de bord disparaissent. % R170 % R171
+    \item Kesh refuse toujours les points de suspension en un seul signe (…)~: écrivez trois points~; et les guillemets „ ‚ ‹ ›~: écrivez \textquotedbl{} ou «~». % R172
+    \item Le message nomme le champ et le caractère~: «~La localité du client contient un caractère refusé par la QR-facture~: «~→~» (U+2192).~» % R173
     \item Pour le nom de l'entreprise, il renvoie à \emph{Paramètres} → \emph{Organisation}. % R174
     \item Un caractère invisible s'écrit échappé, comme \keshcommand{\textbackslash n}, suivi de son point de code. % R175
     \item Kesh contrôle le nom et l'adresse du client et de l'entreprise, et le numéro de facture, qui entre dans la communication du code QR. Dans ce cas, corrigez le format des factures suivantes. % R176 % R177
@@ -701,7 +701,7 @@ Corrigez le champ que nomme le message, par exemple la fiche du client, puis té
 Le code QR porte les données exactes, lues par la banque. L'imprimé dépend de la police du PDF. Il dit la même chose que le code, sauf pour 125 lettres absentes de la police et les espaces multiples des adresses de paiement.
 
 \keshmiseenoeuvre
-Écrivez le signe moins avec le trait d'union du clavier~: «~Remise −50~» s'imprimerait «~Remise 50~».
+Rien à faire~: le PDF se produit tel quel.
 
 \keshregles
 
@@ -709,10 +709,11 @@ Le code QR porte les données exactes, lues par la banque. L'imprimé dépend de
     \item La police n'a pas 125 lettres du jeu admis (Č, ł, Ș\ldots). Au reçu et à la section de paiement, elles prennent leur lettre de base~: \emph{Čolić} s'imprime «~Colic~». Le code QR garde \emph{Čolić}. % R180 % R181
     \item Au corps d'une facture, d'un rappel ou d'un avoir, le nom et l'adresse des deux parties prennent aussi la lettre de base. % R182
     \item Ailleurs au corps (téléphone, e-mail, site), ces lettres disparaissent, sans remplacement. % R183
-    \item Un commentaire ou une désignation les imprime par leur lettre de base, et garde l'apostrophe typographique et le tiret cadratin. % R184
-    \item Les autres caractères absents de la police disparaissent d'un commentaire ou d'une désignation, sans avertissement~: signe moins «~−~», lettres grecques sauf µ, flèches, émojis, caractères invisibles. Tabulation et espace spéciale s'impriment en espace~; plusieurs espaces s'impriment comme une, celles du début et de la fin disparaissent. % R185
+    \item Un commentaire ou une désignation les imprime par leur lettre de base, et garde l'apostrophe typographique et les tirets longs. Le signe moins et les tirets que la police n'a pas (traits d'union typographique et insécable, tiret numérique, barre horizontale) s'y impriment par un trait d'union ordinaire. % R184
+    \item Les autres caractères absents de la police disparaissent d'un commentaire ou d'une désignation, sans avertissement~: lettres grecques sauf µ, flèches, émojis, caractères invisibles. Tabulation et espace spéciale s'impriment en espace~; plusieurs espaces s'impriment comme une, celles du début et de la fin disparaissent. % R185
     \item Dans les adresses du reçu et de la section de paiement, plusieurs espaces s'impriment comme une. Le code QR les garde. % R186
-    \item Au nom et à l'adresse du corps, l'apostrophe typographique et le tiret cadratin s'impriment droits. % R187
+    \item Au nom et à l'adresse du corps, apostrophes, guillemets et tirets typographiques s'impriment comme au code QR (\S\ref{sec:caracteres-qr-facture}). % R187
+    \item Le numéro de client et les coordonnées de l'entreprise trop larges pour leur colonne s'impriment coupés, suivis de «~\ldots~»~; les fiches gardent la valeur entière.
     \item Limite connue~: aucun réglage ne rend à l'imprimé les lettres absentes de la police. % R188
 \end{itemize}
 

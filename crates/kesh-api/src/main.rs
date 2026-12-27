@@ -136,6 +136,18 @@ async fn main() {
         }
     };
 
+    // 3a-bis. #946 — une MariaDB trop ancienne se dit au journal, sans arrêter le
+    // démarrage. Une version illisible n'avertit pas.
+    if let Ok(version) = kesh_db::version::lire_version_mariadb(&pool).await
+        && kesh_db::version::mariadb_trop_ancienne(&version) == Some(true)
+    {
+        let (majeur, mineur) = kesh_db::version::MARIADB_MINIMUM;
+        tracing::warn!(
+            version = %version,
+            "MariaDB {version} est trop ancienne : Kesh demande la version {majeur}.{mineur} au minimum. La liste des factures fournisseur triée par numéro interne échouera."
+        );
+    }
+
     // 3b. Downgrade protection (story 10-2)
     //
     // Hypothèse mono-instance v0.1 : Kesh tourne en single-process sur NAS

@@ -29,7 +29,8 @@ const EMPLOIS: Record<string, number> = {
 	'routes/(app)/users/+page.svelte': 1,
 	'routes/(app)/journal-entries/+page.svelte': 1,
 	'routes/(app)/accounts/+page.svelte': 1,
-	'routes/(app)/accounts/groups/+page.svelte': 1,
+	// Story 119-6 (#2135) : le plan, et les comptes bancaires non lus.
+	'routes/(app)/accounts/groups/+page.svelte': 2,
 	'routes/(app)/settings/fiscal-years/+page.svelte': 1,
 	'routes/(app)/invoices/due-dates/+page.svelte': 1,
 	'routes/(app)/invoices/reminders/+page.svelte': 1,

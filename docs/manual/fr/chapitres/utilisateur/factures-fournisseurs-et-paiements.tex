@@ -43,9 +43,11 @@ version~0.20.0, l'enregistrement refuse une facture déjà saisie (\S\ref{sec:do
 factures du \textbf{même fournisseur} qui ne sont pas annulées~:
 \begin{itemize}
     \item \textbf{même numéro du fournisseur dans la même année} --- l'année civile de la date de
-          facture~; les espaces et les majuscules ne comptent pas, «~FA 2026-1~» et
-          «~fa2026-1~» sont le même numéro~: l'enregistrement est \textbf{refusé}, sans
-          exception. Si c'est la même facture, ne l'enregistrez pas une seconde fois. Deux
+          facture~; les espaces, les majuscules et les caractères invisibles ne comptent pas,
+          «~FA 2026-1~» et «~fa2026-1~» sont le même numéro~: l'enregistrement est \textbf{refusé}, sans
+          exception. Un tiret long et un tiret court, un chiffre pleine chasse et un chiffre
+          ordinaire, un accent composé ou décomposé sont les mêmes signes. Un exposant reste
+          distinct~: «~A²~» n'est pas «~A2~». Si c'est la même facture, ne l'enregistrez pas une seconde fois. Deux
           factures «~15~» de deux années différentes sont acceptées --- un fournisseur qui
           repart à un chaque année est respecté ---, et la limite d'un exercice comptable n'y
           change rien. Si le fournisseur a recommencé sa numérotation \textbf{en cours d'année}
@@ -789,9 +791,11 @@ dans l'e-banking. Le flux est en \textbf{deux temps} :
     \textbf{libérée} du lot (ci-dessous) n'est pas réglée par la confirmation.
 \end{enumerate}
 
+\paragraph{Les signes du fichier.} Dans le fichier, l'apostrophe et les guillemets typographiques deviennent droits, les tirets longs un trait d'union, «~\ldots~» un point~; les caractères invisibles disparaissent. Vos fiches ne changent pas. Tout autre signe que les lettres latines d'Europe et la ponctuation courante (grec, cyrillique, emoji, «~™~», ligature «~ﬁ~»…) y reste tel quel~: votre banque peut refuser le fichier.
+
 \paragraph{Le compte débité.}\label{sec:lot-compte-debite} Un lot ne se crée que depuis un compte dont l'IBAN commence par \texttt{CH} ou \texttt{LI}~; sinon Kesh refuse le lot (« Ce compte n'a pas d'IBAN suisse ou liechtensteinois\ldots{} »), sans rien écrire, et le compte n'est pas proposé dans la liste. Un compte dont l'IBAN est un \textbf{QR-IBAN} est refusé de même («~Ce compte a un QR-IBAN~»)~: saisissez son IBAN ordinaire. Un compte sans IBAN (une carte de crédit) est refusé. La facture d'un fournisseur dont l'IBAN est étranger figure, elle aussi, parmi les refus du lot, avec le motif «~IBAN invalide~» : les deux côtés du fichier sont suisses ou liechtensteinois. Kesh identifie la banque du compte débité par son numéro de clearing (IID), lu dans l'IBAN du compte~; vous n'avez rien à saisir. Kesh n'écrit \textbf{pas} de BIC~: les paiements à l'étranger ne sont pas pris en charge.
 
-Un fichier gardé porte l'ancienne identification de banque, que le schéma SIX n'admet pas, quand il a été téléchargé avant la mise à jour, ou quand, à son premier téléchargement, l'IBAN du compte débité n'est ni suisse ni liechtensteinois, ou est un QR-IBAN. Il est rendu tel quel. Si votre banque refuse le fichier, un administrateur annule le lot depuis sa fiche en attestant que les paiements ont été rejetés (§ «~Annuler un lot~», \S\ref{sec:lot-telecharge}). Un lot dont aucun fichier n'est gardé (dont un lot en «~téléchargement inconnu~») reçoit la nouvelle identification à son premier téléchargement, si son compte a un IBAN suisse ou liechtensteinois ordinaire.
+Un fichier gardé porte l'ancienne identification de banque, que le schéma SIX n'admet pas, quand il a été téléchargé avant la mise à jour, ou quand, à son premier téléchargement, l'IBAN du compte débité n'est ni suisse ni liechtensteinois, ou est un QR-IBAN. Un fichier téléchargé avant la mise à jour garde aussi les signes typographiques des noms et de la communication. Il est rendu tel quel. Si votre banque refuse le fichier, un administrateur annule le lot depuis sa fiche en attestant que les paiements ont été rejetés (§ «~Annuler un lot~», \S\ref{sec:lot-telecharge}). Un lot dont aucun fichier n'est gardé (dont un lot en «~téléchargement inconnu~») reçoit la nouvelle identification à son premier téléchargement, si son compte a un IBAN suisse ou liechtensteinois ordinaire.
 
 Dans la liste des factures à payer, une facture déjà dans un lot «~Créé~» est \textbf{grisée},
 que son fichier soit téléchargé ou non. Sa case est inactive~; sa ligne porte «~Déjà dans le lot

@@ -2750,7 +2750,7 @@ mod tests {
         };
         let mut champs = std::collections::BTreeSet::new();
         for (_, muter) in &muteurs {
-            for valeur in [String::new(), "x".repeat(300), "a\u{2013}b".to_string()] {
+            for valeur in [String::new(), "x".repeat(300), "a\u{2192}b".to_string()] {
                 let mut d = donnees_qr_valides();
                 muter(&mut d, valeur.clone());
                 let Err(erreur) = kesh_qrbill::validate(&d) else {

@@ -58,7 +58,7 @@ test.describe('DB resilience (Story 10.3)', () => {
 		// API, soit via le fallback FR embarqué dans i18nMsg)
 		const banner = page.locator('[data-testid=degraded-banner]');
 		await expect(banner).toBeVisible({ timeout: 10000 });
-		await expect(banner).toContainText(/Base de données temporairement indisponible/);
+		await expect(banner).toContainText(/Kesh ne répond pas normalement/);
 
 		// AC #20 : La version Kesh est visible en pied (preuve frontend servi malgré DB down)
 		const version = page.locator('[data-testid=app-version]');
