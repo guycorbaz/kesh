@@ -1,6 +1,6 @@
 # Correctif : une règle ne compte plus deux fois une transaction de prestataire déjà passée au journal (#2302)
 
-Status: in-progress
+Status: review
 
 *Fiche rédigée le 2026-12-27, branche `story/fix-2302-regle-vente-deja-comptabilisee`, partie de `main` à `d739ad788`. Issue #2302 (P1, `bug`), milestone v0.30.0. Sans migration, sans code de TVA, sans composant d'écran neuf. Quatre passes de validation (Change Log) ; ce qui suit a été établi par lecture, avant le code.*
 
@@ -323,8 +323,33 @@ Fichier : `docs/manual/fr/chapitres/utilisateur/comptes-prestataires.tex`. Base 
 - 2026-12-27 — validation, passe 1 (Sonnet, complète) : 0/1/3/6, remédiée en un lot (Opus 5.6). H1 : frais PayPal inclus. M1 : critère « aucune transaction du compte bancaire de `t` », avec `!posted`. M2 : consigne de contrôle. M3 : un test par mutation. LOW : tous.
 - 2026-12-27 — validation, passe 2 (Opus 5.6, complète) : 0/0/2/7, remédiée en un lot (Opus 5.6) ; l'algorithme ne change pas. M1 : consigne de contrôle limitée à PayPal et Wise, Stripe à part, angle mort `txn_`/`po_`, AC-22. M2 : la règle à restreindre reste en second recours, R069 inchangée, règlement fournisseur en angle mort. L1 à L7 appliqués. Retirés : comparaison avec le critère « rapprochée de rien », symétrique d'AC-20, AC-3 (numéro non réattribué).
 - 2026-12-27 — validation, passe 3 (Sonnet, ciblée sur `7b8af99d1..d678f4172`) : 0/0/1/4. Le mode d'emploi pour réparer un ancien double revenait pour la troisième fois : remplacé par une seule consigne générale (décision de « main »). Vérifié au code : une écriture rapprochée ne se contre-passe pas (`ReversalBlocker` de `DocumentKind::BankTransaction`), d'où « annulez les rapprochements, ou contre-passez-la si elle n'en a pas ». L1, L2, L4 appliqués ; L3 disparaît. L'algorithme étant validé, une passe réduite relit ces seuls textes **pendant** le développement.
+- 2026-12-27 — validation, passe 4 (Opus 5.6, ciblée sur les textes de `d678f4172..0e2396f13`) : 0/0/2/2. M1 et M2 : texte unique du rapport repris aux notes de version et à R063a ; L1 aux angles morts ; L2 dans l'en-tête. **Tendance des quatre passes** (CRITICAL/HIGH/MEDIUM/LOW) : 0/1/3/6, 0/0/2/7, 0/0/1/4, 0/0/2/2. Ces derniers textes se relisent à la première passe de la revue de code.
+- 2026-12-27 — développement (Opus 5.6). **Trouvé en développement** (par « main ») : un versement Stripe reçu sur Wise plus de cinq jours après son écriture était annoncé sans écriture ; branches inversées, AC-24, rouge puis vert. Mesure d'AC-14 : le seuil de D4 a joué (voir le Dev Agent Record), la lecture est filtrée en SQL.
 
 ## Dev Agent Record
 
-*À remplir au développement.*
-- 2026-12-27 — validation, passe 4 (Opus 5.6, ciblée sur les textes de `d678f4172..0e2396f13`) : 0/0/2/2. M1 et M2 : texte unique du rapport repris aux notes de version et à R063a ; L1 aux angles morts ; L2 dans l'en-tête. **Tendance des quatre passes** (CRITICAL/HIGH/MEDIUM/LOW) : 0/1/3/6, 0/0/2/7, 0/0/1/4, 0/0/2/2. Ces derniers textes se relisent à la première passe de la revue de code.
+**Fait** : T1 à T5, T7 (hors gate complet), `docs/api-external.md`. **Pas fait** : le manuel — la 77-10b n'est pas dans `main` ; les textes sont prêts ci-dessus.
+
+**Choix du code**
+
+- `already_posted_entries` (PA) est la seule décision ; la revue, `rejudge_writing` et `accept_link_entry` l'appellent. `accept_link_entry` ne lit plus à part que les liens de l'écriture visée, pour `names_another`.
+- L'index des écritures libres est `FreeNames` (PR) ; la présélection rend `PostedForPage { elsewhere, free }` (RL).
+- `find_posted_elsewhere`, `EntrySqlMode::PostedElsewhere` et leur test de texte sont retirés. La liste attendue du test `s34_4_ac8_…` a été comparée à l'ancienne fonction avant le retrait (vert).
+- `page_entry_rows` reçoit `PageUse` : pour l'écriture déjà passée, elle ne calcule que `posted` et `own_linked`, et écarte le reste par `HAVING`.
+
+**Rouge d'abord** : 21 tests sur le code d'avant, 15 rouges, 6 verts (les gardes AC-5, AC-5 (g), AC-15, AC-23, le coût de l'acceptation et `s34_4_ac8_…`). AC-24 : rouge avant l'inversion.
+
+**Coût** (AC-14, build de développement, une mesure chacune, station chargée)
+
+| Lecture | Avant | Sans filtre SQL | Avec filtre SQL |
+|---|---|---|---|
+| Revue, 600 paiements et 600 écritures libres | 0,25 s | 0,33 s | 0,07 s |
+| Acceptation, 500 règles et 600 écritures libres | 3,5 s | 11,8 s | 7,1 s |
+
+Avec le filtre, l'acceptation reste au double d'avant, soit 7 ms de plus par proposition dans ce cas extrême (600 écritures libres du même montant). Accepté ainsi : aller plus loin demanderait de chercher le nom en SQL. La seconde mesure avec filtre, pendant toute la suite, donne 10,8 s.
+
+**Mutations** : chacune rougit son test. (a) et (b) ne s'isolent plus, la décision étant unique : 15 rouges ensemble. (c) et (h) ont dû être rejouées : `HAVING` filtre déjà, la mutation du seul filtre Rust ne changeait rien. (d) : AC-19 et trois tests existants ou purs ; AC-5 (c) et (d) ne rougissent pas, la lecture ne rend que les écritures aux montants de la page. (e) AC-5 et deux tests existants ; (f) AC-13 et AC-11 ; (g) AC-11 et un test existant ; (i) et (k) les tests existants prévus ; (j) AC-18 à AC-20. Rejouées : (c) AC-5 (g), AC-20, AC-23 et un test existant ; (h) AC-21, dans les deux ordres.
+
+**Ce qui a tourné** au dernier état du code : `fmt`, `clippy --workspace --all-targets -D warnings`, tests ciblés (`kesh-reconciliation`, `kesh-i18n`, les tests de `reconciliation_link`, `reconciliation_received_elsewhere`, `reconciliation_link_entry_e2e`, `paypal_`, `wise_` et `stripe_reconciliation_e2e`, `contrepartie_tva_e2e`, `textes_coherents`) : 501 verts, 0 rouge. Aucun test existant n'a changé d'attente. Avant le dernier lot (Rust et guide de l'API seulement) : `npm run check`, `lint-i18n-ownership`, vitest ciblé (76 fichiers, 1189 tests), `npm run build` ; `paypal-import.spec.ts`, 9 verts. **Pas tourné** : le gate complet, la suite E2E complète, la mesure `#[ignore]` de `reconciliation_received_elsewhere.rs`.
+
+**Captures** (`kesh-gate-logs/fix-2302/captures/`) : 14 à 19 — règle proposée, règle refusée, ligne « Déjà comptabilisée », fenêtre de rattachement, après rattachement.
