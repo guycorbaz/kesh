@@ -59,6 +59,28 @@ test.describe('Login', () => {
 		await expect(page).toHaveURL(/\/login/);
 	});
 
+	// Story 119-5 (#1714) — le lien ouvert sans session se retrouve après la connexion.
+	test('lien ouvert sans session → connexion → la page du lien', async ({ page }) => {
+		await page.goto('/reports?tab=journals');
+		await expect(page).toHaveURL(/\/login\?next=/);
+
+		await page.fill('#username', 'admin');
+		await page.fill('#password', 'admin123');
+		await page.click('button[type="submit"]');
+
+		await expect(page).toHaveURL(/\/reports\?tab=journals/);
+		await expect(page.locator('#reports-tab-journals')).toHaveAttribute('aria-selected', 'true');
+	});
+
+	// Une adresse d'un autre site n'est jamais suivie : l'accueil de Kesh.
+	test('/login?next=//autre-site → accueil de Kesh', async ({ page }) => {
+		await page.goto('/login?next=//site.example/x');
+		await page.fill('#username', 'admin');
+		await page.fill('#password', 'admin123');
+		await page.click('button[type="submit"]');
+		await expect(page).toHaveURL('/');
+	});
+
 	test('raccourci Ctrl+S déclenche l\'événement kesh:save', async ({ page }) => {
 		// Se connecter d'abord
 		await page.goto('/login');
