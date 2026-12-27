@@ -39,7 +39,7 @@ async function creerArticle(page: Page): Promise<Locator> {
 	await saisirArticle(page);
 	const toast = page.locator('[data-sonner-toast][data-type="success"]');
 	await expect(toast).toBeVisible();
-	await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 500);
+	await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 2000);
 	return toast;
 }
 

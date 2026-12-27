@@ -41,7 +41,7 @@ contournement de la KF-067 (#1284) dans `opening-balances.spec.ts` est retiré.
 
 - Le survol d'une réussite ne suspend plus sa disparition ; elle ne se fait plus glisser pour la fermer et son texte ne se sélectionne plus. Des réussites empilées ne se déploient plus au survol (Alt+T les déploie toujours).
 - Une réussite empilée devant une information, un avertissement ou une erreur laisse passer le clic vers ce message, non vers le bouton dessous, qui reste couvert. Au survol de la zone commune, la pile se déplie puis se replie aussitôt, à chaque mouvement du pointeur (mesuré dans Chromium devant un avertissement et devant une erreur) : la disparition n'y est pas suspendue. Cas rare : Kesh émet la réussite avant le message qui l'accompagne, qui se retrouve devant.
-- Cas inverse, courant : à la validation d'une facture qui pose le rôle client, l'information est devant la réussite ; le survol de l'information déplie la pile comme avant.
+- Cas inverse, courant : à la validation d'une facture qui pose le rôle client, l'information est devant la réussite ; le survol de l'information déplie la pile comme avant. Quand le pointeur passe ensuite sur la réussite dépliée, la pile se replie : le numéro de facture ne se lit plus au survol (déduit du code, assumé).
 - Le message d'erreur couvre toujours ce qui est dessous (comportement voulu, inchangé).
 
 ## Manuel
@@ -53,3 +53,5 @@ Une puce ajoutée à « Conseils d'utilisation au quotidien » (manuel utilisate
 ### Corrigé
 
 - Un message de confirmation affiché en bas à droite n'empêche plus de cliquer sur le bouton qu'il couvre (#2309). En contrepartie, le survoler ne retarde plus sa disparition.
+
+**Clôture de la revue (2026-12-27)** : P1 Opus 0/0/1/6, P2 ciblée Sonnet 0/0/0/3 ; les trois LOW de P2 corrigés en un lot. La marge du test passe de 500 à 2000 ms, non rejouée : la spec repasse dans l’E2E complet de l’intégration.
