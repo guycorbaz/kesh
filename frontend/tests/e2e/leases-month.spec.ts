@@ -11,7 +11,7 @@ import {
 } from './helpers/api-fixtures';
 import { ajouterJoursIso } from './helpers/dates';
 import { ouvrirLoyersDuMois, reglerLoyersEtBaux } from './helpers/menu';
-import { contenuDuPdf, tjDe } from './helpers/pdf';
+import { contenuDuPdf, nombreDePages, tjDe } from './helpers/pdf';
 
 /**
  * Tests E2E — Story 80-5c (refs #223) : l'écran « Loyers du mois » (`/leases/invoices`), du mois à
@@ -181,6 +181,34 @@ test('du mois à l’imprimé : aperçu, préparer, valider, PDF des deux factur
 	}
 	await expect(page.getByTestId('month-pdf-incomplete')).toHaveCount(0);
 	await expect(page.getByTestId('month-pdf-absent')).toHaveCount(0);
+});
+
+test('recto verso : coché au clavier, le fichier porte sa page blanche ; rechargé, la case est décochée', async ({
+	page,
+}) => {
+	await bail(page, '1500.00');
+	await bail(page, '1200.50');
+	await ouvrirLoyersDuMois(page);
+	await preparer(page);
+	await valider(page);
+
+	const telecharger = async () => {
+		const attendu = page.waitForEvent('download');
+		await page.getByTestId('month-pdf').click();
+		return nombreDePages(readFileSync(await (await attendu).path()));
+	};
+	const rectoVerso = page.getByLabel('Recto verso');
+	await expect(rectoVerso).not.toBeChecked();
+	expect(await telecharger()).toBe(2);
+
+	await rectoVerso.focus();
+	await page.keyboard.press('Space');
+	await expect(rectoVerso).toBeChecked();
+	await expect(page.getByTestId('month-step-help')).toContainText('recto verso');
+	expect(await telecharger()).toBe(3);
+
+	await page.reload();
+	await expect(rectoVerso).not.toBeChecked();
 });
 
 test('relancer ne refait rien : seul le bail qui manquait est préparé', async ({ page }) => {

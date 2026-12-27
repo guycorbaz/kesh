@@ -1919,7 +1919,8 @@ const ATTENDU = {
 	// Story 80-5c, revue passe 1 : **6206 → 6209** (+3 : bouton sans brouillon, cause du PDF éteint, relecture en échec), relevé par la garde (« expected 6209 to be 6206 »).
 	// Story 80-5c, revue passe 2 : **6209 → 6212** (+3 : aucun brouillon préparé, aucune facture validée, facture annulée), relevé par la garde (« expected 6212 to be 6209 »).
 	// Réunion des loyers (116-3 et 80-5c, 2026-12-27) : les deux côtés gardés ; **6234**, vérifié par la garde.
-	sitesTotal: 6234,
+	// Story 80-7 (recto verso des loyers) : **6234 → 6237** (+3 : la case, son indication, le texte d'étape), relevé par la garde (« expected 6237 to be 6234 »).
+	sitesTotal: 6237,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée

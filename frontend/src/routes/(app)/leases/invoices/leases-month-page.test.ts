@@ -717,7 +717,9 @@ describe('recto verso (Story 80-7)', () => {
 		const r = await ouvrir([validee(1)]);
 		await fireEvent.click(laCase(r));
 		await fireEvent.click(r.getByTestId('month-prev'));
-		await waitFor(() => expect(r.queryByTestId('month-pdf-duplex')).toBeNull());
+		// Le mois de décembre lu : son bouton est éteint.
+		await waitFor(() => r.getByTestId('month-pdf-disabled-wrapper'));
+		expect(r.queryByTestId('month-pdf-duplex')).toBeNull();
 		expect(r.getByTestId('month-actions').getAttribute('data-step')).toBe('pdf');
 		expect(aideDe(r)).toBe(EN_RECTO);
 		await fireEvent.click(r.getByTestId('month-next'));

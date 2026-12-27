@@ -158,6 +158,8 @@
 	/** Le fichier est arrivé : l'avis d'incomplet parle d'un fichier que l'on tient. */
 	let fichierRecu = $state(false);
 	let erreurDuPdf = $state('');
+	/** La case « Recto verso » (Story 80-7) : décochée à chaque ouverture, gardée d'un mois à l'autre. */
+	let rectoVerso = $state(false);
 
 	function oublierLePdf() {
 		sommaire = null;
@@ -256,7 +258,7 @@
 			if (m !== mois) return;
 			sommaire = lu;
 			if (lu.printable.length === 0) return;
-			const { blob, filename } = await getLeaseMonthPdf(m);
+			const { blob, filename } = await getLeaseMonthPdf(m, rectoVerso);
 			if (m !== mois) return;
 			triggerDownload(blob, filename ?? `loyers-${m}${lu.complete ? '' : '-incomplet'}.pdf`);
 			fichierRecu = true;
@@ -452,6 +454,8 @@
 				)
 			: i18nMsg('leases-month-pdf-none', 'Aucune facture validée à imprimer pour ce mois.')
 	);
+	/** La case se voit avec le bouton allumé, ou pendant l'assemblage. */
+	const caseVisible = $derived(connu.possible || geste === 'pdf');
 	const aide = $derived(
 		etape === 'prepare'
 			? i18nMsg(
@@ -460,7 +464,9 @@
 				)
 			: etape === 'validate'
 				? i18nMsg('leases-month-validate-help', 'Contrôlez les brouillons, puis validez-les ensemble.')
-				: i18nMsg(
+				: caseVisible && rectoVerso
+					? i18nMsg('leases-month-pdf-help-duplex', 'Un seul fichier, à imprimer en recto verso.')
+					: i18nMsg(
 						'leases-month-pdf-help',
 						'Un seul fichier, à imprimer : une facture après l’autre. Imprimez en recto.'
 					)
@@ -676,7 +682,7 @@
 						</Button>
 					{/if}
 				{/if}
-				{#if connu.possible || geste === 'pdf'}
+				{#if caseVisible}
 					<Button
 						variant={etape === 'pdf' ? 'default' : 'outline'}
 						disabled={occupe}
@@ -687,6 +693,19 @@
 							? i18nMsg('leases-month-pdf-loading', 'Assemblage…')
 							: i18nMsg('leases-month-pdf', 'Télécharger le PDF du mois')}
 					</Button>
+					<div class="flex items-center gap-2">
+						<input
+							id="month-pdf-duplex"
+							type="checkbox"
+							bind:checked={rectoVerso}
+							disabled={occupe}
+							aria-describedby="month-pdf-duplex-hint"
+							data-testid="month-pdf-duplex"
+						/>
+						<label for="month-pdf-duplex" class="text-sm">
+							{i18nMsg('leases-month-pdf-duplex', 'Recto verso')}
+						</label>
+					</div>
 				{:else}
 					{@render eteint(
 						'month-pdf',
@@ -696,6 +715,14 @@
 					)}
 				{/if}
 			</div>
+			{#if caseVisible}
+				<p id="month-pdf-duplex-hint" class="text-sm text-text-muted">
+					{i18nMsg(
+						'leases-month-pdf-duplex-hint',
+						'Pour imprimer des deux côtés : chaque facture commence sur une nouvelle feuille, et le dos de son bulletin de paiement reste blanc.'
+					)}
+				</p>
+			{/if}
 			<p class="text-sm text-text-muted" data-testid="month-step-help">{aide}</p>
 		</div>
 
