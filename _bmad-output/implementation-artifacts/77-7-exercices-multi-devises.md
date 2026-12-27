@@ -165,4 +165,4 @@ le Change Log.
 - 2026-12-27, passe 1 de revue (Sonnet, complète) : 0/0/2/7. Les neuf prémisses ont été relues au code et sont exactes. M1 : les icônes
   n'ont pas toutes une infobulle, elles sont décrites (R080). M2 : la reprise antérieure au premier exercice est rétablie (R081, R082).
   L1 à L6 corrigés, L6 avec R083 ; L7 : la capture absente est retirée. Preuves complétées pour R003, R012, R041, R049, R050, R132, R142,
-  R147, R167 et R171 à R174 : toutes se prouvent, aucune affirmation retirée. `textes_coherents` : GARDE_P1.
+  R147, R167 et R171 à R174 : toutes se prouvent, aucune affirmation retirée. `textes_coherents` : 81 passed; 0 failed (`kesh-gate-logs/77-7-textes-p1.log`).
