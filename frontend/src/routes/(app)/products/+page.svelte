@@ -318,7 +318,7 @@
 			// Ignorer toute réponse rendue obsolète par un appel plus récent.
 			if (seq !== loadSeq) return;
 			// Story 119-3 (#1988) : la page demandée s'est vidée (sa dernière ligne a été archivée) : la dernière page
-			// qui reste, que `$effect` relit ; la liste n'est jamais dite vide. Motif de la liste des facturesult.
+			// qui reste, que `$effect` relit ; la liste n'est jamais dite vide. Motif de la liste des factures.
 			const derniere = Math.floor((result.total - 1) / limit) * limit;
 			if (result.items.length === 0 && result.total > 0 && derniere < offset) {
 				replie = true;

@@ -136,7 +136,8 @@
 			try {
 				contactFilter = await getContact(rawContactId);
 			} catch {
-				contactIdSansNom = rawContactId;
+				// Un contact choisi pendant la lecture l'emporte : ni filtre sans nom, ni avis.
+				if (contactFilter === null) contactIdSansNom = rawContactId;
 			}
 		}
 		const rawSortBy = params.get('sortBy') ?? 'Date';
@@ -529,6 +530,8 @@
 					onclick={() => {
 						contactIdSansNom = null;
 						offset = 0;
+						// Le bouton disparaît avec l'avis : le focus revient au champ du filtre.
+						document.getElementById('invoice-contact-filter')?.focus();
 					}}
 				>
 					{i18nMsg('invoice-filter-contact-clear', 'Voir tous les contacts')}

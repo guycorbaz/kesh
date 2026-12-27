@@ -70,7 +70,7 @@ import { notifyError } from "$lib/shared/utils/notify";
 import { pinClock } from "$lib/shared/utils/pin-clock.test-helper";
 import { page } from "$app/state";
 import { goto } from "$app/navigation";
-import { getContact } from "$lib/features/contacts/contacts.api";
+import { getContact, listContacts } from "$lib/features/contacts/contacts.api";
 
 function item(partial: Partial<DueDateItem> = {}): DueDateItem {
   return {
@@ -808,37 +808,37 @@ describe("échéancier — le tri au clavier (98-8, #2060)", () => {
 });
 
 // Story 119-3 (#1007, #963) — la réponse du règlement de A ne touche que le dialogue de A.
-describe("échéancier — la fin d'un règlement et le dialogue d'une autre facture (119-3)", () => {
-  const montant = () => document.getElementById("settle-amount") as HTMLInputElement | null;
-  const souffler = () => new Promise((ok) => setTimeout(ok, 30));
-  /** A envoyée et retenue ; puis, si `ouvrirB`, son dialogue fermé par Échap et B ouverte, un montant saisi. */
-  async function aEnvoyee(ouvrirB: boolean) {
-    let fin!: { ok: (v: unknown) => void; ko: (e: unknown) => void };
-    settleMock.mockReset();
-    settleMock.mockReturnValue(new Promise((ok, ko) => (fin = { ok, ko })));
-    listDueDatesMock.mockReset();
-    listDueDatesMock.mockResolvedValue(
-      response([item(), item({ id: 6, invoiceNumber: "F-2026-006", amountDue: "50.00" })]),
-    );
-    const r = render(Page);
-    await fireEvent.click(await r.findByTestId("due-dates-settle-5"));
+const montant = () => document.getElementById("settle-amount") as HTMLInputElement | null;
+const souffler = () => new Promise((ok) => setTimeout(ok, 30));
+/** A envoyée et retenue ; puis, si `ouvrirB`, son dialogue fermé par Échap et B ouverte, un montant saisi. */
+async function aEnvoyee(ouvrirB: boolean) {
+  let fin!: { ok: (v: unknown) => void; ko: (e: unknown) => void };
+  settleMock.mockReset();
+  settleMock.mockReturnValue(new Promise((ok, ko) => (fin = { ok, ko })));
+  listDueDatesMock.mockReset();
+  listDueDatesMock.mockResolvedValue(
+    response([item(), item({ id: 6, invoiceNumber: "F-2026-006", amountDue: "50.00" })]),
+  );
+  const r = render(Page);
+  await fireEvent.click(await r.findByTestId("due-dates-settle-5"));
+  await fireEvent.change(await r.findByTestId("settle-type"), { target: { value: "internal_account" } });
+  await fireEvent.change(await r.findByTestId("settle-account"), { target: { value: "1" } });
+  await fireEvent.click(r.getByTestId("settle-confirm"));
+  await waitFor(() => expect(settleMock).toHaveBeenCalledTimes(1));
+  if (ouvrirB) {
+    await fireEvent.keyDown(document.querySelector('[role="dialog"]')!, { key: "Escape" });
+    await waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull());
+    await fireEvent.click(r.getByTestId("due-dates-settle-6"));
+    await waitFor(() => expect(montant()?.value).toMatch(/^50/));
+    // Une contrepartie valable : sans elle, l'erreur de saisie de B masquerait celle qui vient de A.
     await fireEvent.change(await r.findByTestId("settle-type"), { target: { value: "internal_account" } });
     await fireEvent.change(await r.findByTestId("settle-account"), { target: { value: "1" } });
-    await fireEvent.click(r.getByTestId("settle-confirm"));
-    await waitFor(() => expect(settleMock).toHaveBeenCalledTimes(1));
-    if (ouvrirB) {
-      await fireEvent.keyDown(document.querySelector('[role="dialog"]')!, { key: "Escape" });
-      await waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull());
-      await fireEvent.click(r.getByTestId("due-dates-settle-6"));
-      await waitFor(() => expect(montant()?.value).toMatch(/^50/));
-      // Une contrepartie valable : sans elle, l'erreur de saisie de B masquerait celle qui vient de A.
-      await fireEvent.change(await r.findByTestId("settle-type"), { target: { value: "internal_account" } });
-      await fireEvent.change(await r.findByTestId("settle-account"), { target: { value: "1" } });
-      await fireEvent.input(montant()!, { target: { value: "12.35" } });
-    }
-    return { r, fin };
+    await fireEvent.input(montant()!, { target: { value: "12.35" } });
   }
+  return { r, fin };
+}
 
+describe("échéancier — la fin d'un règlement et le dialogue d'une autre facture (119-3)", () => {
   // MUTATION : fermer sans regarder quelle facture est ouverte (une fois par fin) ; ne plus fermer A.
   it.each([
     { nom: "succès", ok: { fullySettled: true }, ko: null },
@@ -865,8 +865,38 @@ describe("échéancier — la fin d'un règlement et le dialogue d'une autre fac
     fin.ko({ code: "VALIDATION_ERROR", status: 400, message: "Trop-perçu." });
     await waitFor(() => expect(vi.mocked(notifyError)).toHaveBeenCalledWith("Trop-perçu."));
     await souffler();
+    // Sans erreur de saisie chez B : elle masquerait celle de A, et le test passerait à vide.
+    expect(document.getElementById("settle-client-error")).toBeNull();
     expect(document.querySelector('[role="dialog"]')?.textContent).not.toContain("Trop-perçu.");
     expect(montant()?.value).toBe("12.35");
+  });
+});
+
+// Revue P1 de la 119-3 (L1) — le dialogue de B cache l'avis de A, qu'un règlement de B effacerait : A se notifie.
+describe("échéancier — l'avis de A se notifie quand B est ouverte (119-3)", () => {
+  // MUTATION : ne pas notifier ; notifier aussi quand A est restée ouverte.
+  it.each([
+    { nom: "issue inconnue", ko: { code: "NETWORK_ERROR", status: 0, message: "x" }, texte: "F-2026-005 n’est pas connue" },
+    {
+      nom: "conflit de version",
+      ko: { code: "OPTIMISTIC_LOCK_CONFLICT", status: 409, message: "x" },
+      texte: "F-2026-005 n’a pas été enregistré",
+    },
+  ])("$nom de A, B ouverte : notification ; A restée ouverte : aucune", async ({ ko, texte }) => {
+    vi.mocked(notifyError).mockClear();
+    const b = await aEnvoyee(true);
+    b.fin.ko(ko);
+    await waitFor(() =>
+      expect(vi.mocked(notifyError)).toHaveBeenCalledWith(expect.stringContaining(texte)),
+    );
+    expect(vi.mocked(notifyError)).toHaveBeenCalledTimes(1);
+    cleanup();
+    vi.mocked(notifyError).mockClear();
+    const a = await aEnvoyee(false);
+    a.fin.ko(ko);
+    await waitFor(() => expect(montant()).toBeNull());
+    await souffler();
+    expect(vi.mocked(notifyError)).not.toHaveBeenCalled();
   });
 });
 
@@ -905,6 +935,24 @@ describe("échéancier — filtre dont le contact ne se lit pas (119-3, #2137)",
       expect.objectContaining({ contactId: undefined, offset: 0 }),
     );
     expect(String(vi.mocked(goto).mock.lastCall?.[0])).not.toContain("contactId");
+    expect(r.queryByTestId("due-dates-contact-unread")).toBeNull();
+    // MUTATION : ne pas rendre le focus au champ Contact (le bouton disparaît avec l'avis).
+    expect(document.activeElement?.id).toBe("dd-contact");
+  });
+
+  // MUTATION : poser l'identifiant sans regarder si un contact a été choisi pendant la lecture.
+  it("un contact choisi pendant la lecture de celui de l'adresse : aucun avis quand elle échoue", async () => {
+    let echouer!: (e: unknown) => void;
+    vi.mocked(getContact).mockReturnValue(new Promise((_, ko) => (echouer = ko)) as never);
+    vi.mocked(listContacts).mockResolvedValueOnce({ items: [{ id: 9, name: "Autre SA" }], total: 1, offset: 0, limit: 50 } as never);
+    listDueDatesMock.mockResolvedValue(response([item()]));
+    const r = render(Page);
+    await fireEvent.focus(r.getByLabelText("Contact"));
+    await fireEvent.mouseDown(await r.findByRole("option", { name: "Autre SA" }));
+    echouer({ code: "INTERNAL_ERROR", status: 500, message: "x" });
+    await waitFor(() =>
+      expect(listDueDatesMock).toHaveBeenLastCalledWith(expect.objectContaining({ contactId: 9 })),
+    );
     expect(r.queryByTestId("due-dates-contact-unread")).toBeNull();
   });
 });

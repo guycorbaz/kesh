@@ -1204,6 +1204,29 @@ describe('liste des factures — filtre dont le contact ne se lit pas (119-3, #2
 		);
 		expect(adresse()).not.toContain('contactId');
 		expect(r.queryByTestId('invoice-contact-unread')).toBeNull();
+		// MUTATION : ne pas rendre le focus au champ Contact (le bouton disparaît avec l'avis).
+		expect(document.activeElement?.id).toBe('invoice-contact-filter');
+	});
+
+	// MUTATION : poser l'identifiant sans regarder si un contact a été choisi pendant la lecture.
+	it('un contact choisi pendant la lecture de celui de l’adresse : aucun avis quand elle échoue', async () => {
+		let echouer!: (e: unknown) => void;
+		page.url = new URL('http://localhost/invoices?contactId=7') as typeof page.url;
+		vi.mocked(getContact).mockReturnValueOnce(new Promise((_, ko) => (echouer = ko)) as never);
+		vi.mocked(listContacts).mockResolvedValueOnce({
+			items: [{ id: 9, name: 'Autre SA' }],
+			total: 1,
+			offset: 0,
+			limit: 50,
+		} as never);
+		const r = render(Page);
+		await fireEvent.focus(r.getByLabelText('Contact'));
+		await fireEvent.mouseDown(await r.findByRole('option', { name: 'Autre SA' }));
+		echouer({ code: 'INTERNAL_ERROR', status: 500, message: 'x' });
+		await waitFor(() =>
+			expect(vi.mocked(listInvoices)).toHaveBeenLastCalledWith(expect.objectContaining({ contactId: 9 })),
+		);
+		expect(r.queryByTestId('invoice-contact-unread')).toBeNull();
 	});
 
 	// MUTATION : l'autre branche de `syncUrl` (plage de dates inversée).
