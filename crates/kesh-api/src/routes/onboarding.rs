@@ -522,6 +522,22 @@ pub struct CoordinatesRequest {
     pub ide_number: Option<String>,
 }
 
+/// Refuse un « prénom nom » trop long pour la QR-facture, en parlant des deux
+/// champs saisis — Story 119-2 (#1345) : jugé plus loin comme nom de société, il
+/// était refusé sous « Le nom de la société », que l'utilisateur n'a pas rempli. Même
+/// borne, même compte de caractères et même code que
+/// `companies::validate_company_name_for_qr`. En français seulement, comme elle (#710).
+fn refuse_too_long_person_name(composed: &str) -> Result<(), AppError> {
+    let len = crate::helpers::rogner_et_composer(composed).chars().count();
+    let max = kesh_qrbill::validation::NAME_MAX;
+    if len > max {
+        return Err(AppError::Validation(format!(
+            "Le prénom et le nom dépassent ensemble {max} caractères ({len}, espace compris) : raccourcissez l'un ou l'autre."
+        )));
+    }
+    Ok(())
+}
+
 /// POST /api/v1/onboarding/coordinates — step 5→6
 pub async fn set_coordinates(
     State(state): State<AppState>,
@@ -547,7 +563,11 @@ pub async fn set_coordinates(
         crate::helpers::validate_text_len(l, crate::helpers::PERSON_NAME_PART_MAX, "Nom")?;
     }
     let name = match (&first_name, &last_name) {
-        (Some(f), Some(l)) => format!("{f} {l}"),
+        (Some(f), Some(l)) => {
+            let composed = format!("{f} {l}");
+            refuse_too_long_person_name(&composed)?;
+            composed
+        }
         _ => body.name.trim().to_string(),
     };
     // Story 48-13 (#1226, D5) — le nom (composé « prénom nom » pour une personne

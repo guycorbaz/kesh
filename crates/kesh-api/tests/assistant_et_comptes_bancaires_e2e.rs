@@ -365,3 +365,37 @@ async fn etape_bancaire_ne_juge_imputable_qu_un_lien_change(pool: MySqlPool) {
     assert_eq!(statut, 404, "{reponse}");
     assert_eq!(code(&reponse), "ACCOUNT_NOT_FOUND", "{reponse}");
 }
+
+// --- § 4, #1345 : le refus de longueur parlait d'une société à une personne ----
+
+/// 35 + 35 lettres : refusé en parlant du prénom et du nom, avec le compte réel ;
+/// une raison sociale trop longue garde son message ; 35 + 34 passe.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn prenom_et_nom_trop_longs_se_disent_comme_tels(pool: MySqlPool) {
+    let banc = a_l_etape_des_coordonnees(&pool).await;
+    let route = "onboarding/coordinates";
+    let (long, juste) = ("é".repeat(35), "é".repeat(34));
+
+    let (statut, reponse) = banc
+        .post(route, coordonnees("", Some((&long, &long))))
+        .await;
+    assert_eq!(statut, 400, "{reponse}");
+    assert_eq!(code(&reponse), "VALIDATION_ERROR", "{reponse}");
+    assert_eq!(
+        reponse["error"]["message"],
+        "Le prénom et le nom dépassent ensemble 70 caractères (71, espace compris) : raccourcissez l'un ou l'autre."
+    );
+
+    let (statut, reponse) = banc.post(route, coordonnees(&"é".repeat(71), None)).await;
+    assert_eq!(statut, 400, "{reponse}");
+    assert_eq!(
+        reponse["error"]["message"],
+        "Le nom de la société dépasse 70 caractères (71) : la QR-facture n'en admet pas davantage."
+    );
+    assert_eq!(banc.etape().await, 5);
+
+    let (statut, reponse) = banc
+        .post(route, coordonnees("", Some((&long, &juste))))
+        .await;
+    assert_eq!(statut, 200, "{reponse}");
+}
