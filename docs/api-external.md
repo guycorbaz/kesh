@@ -2619,7 +2619,7 @@ Le lot prend les baux non archivés en vigueur au moins un jour du mois, termin�
 | `ACCOUNT_IN_FOREIGN_CURRENCY` | le compte du loyer est en devise | `{ accountId, currency }` |
 | `DATABASE_ERROR` | une erreur de base propre à ce bail | `{ message }`, texte neutre |
 
-**`warnings[]`** d'un brouillon, `{ code, details }` : ceux de `POST /invoices`, plus `LEASE_TENANT_ADDRESS_INCOMPLETE` `{ contactId }` (le PDF sera refusé tant que l'adresse n'est pas complétée ; elle se corrige dans le contact, sans relancer) et `LEASE_OTHER_INVOICE_IN_PERIOD` `{ invoiceIds }` : une facture faite à la main, en brouillon ou validée, au même contact, dont la date **ou** l'échéance tombe dans la période et dont une ligne chiffrée a pour compte celui du loyer (à défaut de compte, le compte de produit par défaut de la société).
+**`warnings[]`** d'un brouillon, `{ code, details }` : ceux de `POST /invoices`, plus `LEASE_TENANT_ADDRESS_INCOMPLETE` `{ contactId }` (le PDF sera refusé tant que l'adresse n'est pas complétée ; elle se corrige dans le contact, sans relancer) et `LEASE_OTHER_INVOICE_IN_PERIOD` `{ invoiceIds }` : une facture faite à la main, en brouillon ou validée, au même contact (celui du bail, non les autres personnes de `parties`), dont la date **ou** l'échéance tombe dans la période et dont une ligne chiffrée a pour compte celui du loyer (à défaut de compte, le compte de produit par défaut de la société).
 
 **Reprise.** Chaque bail a sa propre transaction. Après une coupure ou un `failed[]`, **relancer le même mois** : les périodes déjà facturées rendent `LEASE_PERIOD_ALREADY_INVOICED`, les autres sont complétées. Une période ne se facture qu'une fois : supprimer le brouillon la libère, dévalider ou annuler par un avoir ne la libère pas.
 
