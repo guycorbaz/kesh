@@ -2809,15 +2809,20 @@ async fn lecture_impossible_ni_annulation_ni_validation_n_echouent(pool: MySqlPo
     let (s, v) = post(&m.c, &format!("/api/v1/invoices/{g}/validate"), json!({})).await;
     assert_eq!(s, 200, "validation : {v}");
     assert_eq!(v["warnings"], json!([]), "{v}");
-    // Une trace par geste.
-    let traces = capture
-        .evenements()
-        .iter()
-        .filter(|e| {
-            e.starts_with("WARN") && e.contains("lecture impossible") && e.contains("entry_id=")
-        })
-        .count();
-    assert_eq!(traces, 2, "{:?}", capture.evenements());
+    // La TVA remise au différé, une trace par geste ; l'annulation lit en plus la
+    // transition à reprendre.
+    for (lecture, attendu) in [
+        ("TVA portée au différé après une transition", 2),
+        ("transition à reprendre", 1),
+    ] {
+        let traces = capture
+            .evenements()
+            .iter()
+            .filter(|e| e.starts_with("WARN") && e.contains("lecture impossible"))
+            .filter(|e| e.contains(lecture))
+            .count();
+        assert_eq!(traces, attendu, "{lecture} : {:?}", capture.evenements());
+    }
     // Les deux gestes sont écrits : 40,50 rendus au différé, 81 portés par g.
     assert_eq!(solde(&m, m.dif).await, dec!(-121.50));
     let (_, fiche) = get(&m.c, &format!("/api/v1/invoices/{g}")).await;
@@ -6296,8 +6301,11 @@ async fn role_differe_deplace_apres_la_transition(pool: MySqlPool) {
     assert_eq!(solde(&m, y).await, dec!(162));
     assert_eq!(solde(&m, vy).await, dec!(-162));
     // T-15b : la transition vers le convenu sort le reste de Y ; payé ensuite, rien.
+    // Confirmée en retard, elle rend chaque période telle qu'une confirmation à temps :
+    // les trois pièces au 1er janvier, et le règlement d'août régularisé (81 − 81).
     transitionner(&m, 2029).await;
-    ajouter(&mut attendus, (2029, 1), dec!(162));
+    ajouter(&mut attendus, (2029, 1), dec!(243));
+    ajouter(&mut attendus, (2029, 2), dec!(-81));
     payer(&m, achats[1], "2029-08-11").await;
     regle(&m, ventes[1], "1081.00", "2029-08-11").await;
     assert_eq!(par_semestre_de(&m, "inputTax").await, attendus);

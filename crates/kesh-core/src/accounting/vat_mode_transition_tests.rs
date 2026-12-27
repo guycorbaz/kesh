@@ -980,15 +980,22 @@ fn les_regularisations_font_la_somme_exacte() {
         .fold(fin, |a, x| (a.0 + x.0, a.1 + x.1));
     assert_eq!(somme(&c.lots), regul);
     assert_eq!(somme(&c.lots), (dec!(81), dec!(1000)));
-    // Chacune vaut la part de ce que son geste a éteint, à deux centimes près.
-    let avant = std::iter::once(dec!(1081)).chain(dus);
-    for (r, (avant, apres)) in c.regularisations.iter().zip(avant.zip(dus)) {
+    // À chaque régularisation, le total écrit jusque-là vaut la part éteinte jusque-là
+    // (une part sans impôt au centime attend le geste suivant : seul le cumul se compare).
+    // La part du reste dû s'arrondit au centime, d'où un écart d'un demi-centime au plus ;
+    // un reste dont l'impôt s'arrondit à zéro ne porte plus de part, sa base est éteinte.
+    let demi = dec!(0.005);
+    let mut ecrit = (Decimal::ZERO, Decimal::ZERO);
+    for r in &c.regularisations {
         let (i, b) = somme(&r.lots);
         assert!(i > Decimal::ZERO && b > Decimal::ZERO, "{r:?}");
-        let eteint = avant - apres;
-        for (lu, part) in [(i, dec!(81)), (b, dec!(1000))] {
-            let attendu = eteint * part / dec!(1081);
-            assert!((lu - attendu).abs() <= dec!(0.02), "{r:?} : {attendu}");
+        ecrit = (ecrit.0 + i, ecrit.1 + b);
+        let du = dus[usize::try_from(r.ecriture - 4).unwrap()];
+        let reste = |part: Decimal| du * part / dec!(1081);
+        let porte = reste(dec!(81)) >= demi;
+        for (lu, part) in [(ecrit.0, dec!(81)), (ecrit.1, dec!(1000))] {
+            let attendu = part - if porte { reste(part) } else { Decimal::ZERO };
+            assert!((lu - attendu).abs() <= demi, "{r:?} : {attendu}");
         }
     }
 }

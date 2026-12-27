@@ -231,7 +231,7 @@ export function blockerLabel(blocker: string, vue: VatModeTransition): string {
 		case 'regularization_fiscal_year_unavailable':
 			return i18nMsg(
 				'vat-mode-transition-blocker-regularization-fiscal-year',
-				'Aucun exercice ouvert ne couvre la date d’une régularisation ({ $dates }) : créez-le, ou rouvrez-le s’il est clôturé.',
+				'Aucun exercice ouvert ne couvre la date d’une régularisation ({ $dates }) : créez-le, ou vérifiez s’il est clôturé.',
 				{ dates: vue.missingFiscalYearDates.map((d) => formatSwissDate(d)).join(', ') },
 			);
 		case 'earlier_transition_pending':
