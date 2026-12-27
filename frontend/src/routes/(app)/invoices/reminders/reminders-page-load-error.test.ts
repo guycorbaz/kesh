@@ -201,11 +201,13 @@ describe('rappels — erreur de chargement (105-4, #2118)', () => {
 		expect(nom('Chargement…')).toBe(true);
 	});
 
-	it('AC11 : le rôle Consultation lit l’accès réservé, sans « Chargement… » ni lecture', async () => {
+	it('108-4 : le rôle Consultation ne lit aucun avis, ni « Chargement… », ni lecture (M12, M13a, M13b)', async () => {
 		auth.role = 'Consultation';
 		render(Page);
 		await settle();
-		expect(tid('reminders-forbidden')).not.toBeNull();
+		expect(document.body.querySelector('h1')).not.toBeNull();
+		expect(nom('Accès réservé')).toBe(false);
+		expect(tid('reminder-batch-send')).toBeNull();
 		expect(nom('Chargement…')).toBe(false);
 		expect(api.listReminders).not.toHaveBeenCalled();
 	});

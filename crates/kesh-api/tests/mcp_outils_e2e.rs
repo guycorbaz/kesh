@@ -8,6 +8,7 @@
 
 mod common;
 
+use kesh_db::entities::Acteur;
 use std::collections::{BTreeMap, BTreeSet};
 
 use axum::http::StatusCode;
@@ -765,7 +766,7 @@ async fn fixture_tailles(pool: &MySqlPool, s: &Societe, large: bool) {
     for i in 0..71 {
         accounts::create(
             pool,
-            s.u,
+            Acteur::utilisateur(s.u),
             NewAccount::new(
                 s.c,
                 format!("00{i:03}"),
@@ -859,15 +860,17 @@ async fn fixture_tailles(pool: &MySqlPool, s: &Societe, large: bool) {
     for i in 0..76 {
         let c = contacts::create(
             pool,
-            s.u,
+            Acteur::utilisateur(s.u),
             contact_complet(s.c, texte_de(tiers, &format!("Client {i}")), true, i, large),
         )
         .await
         .unwrap();
         let (f, _) = invoices::create(
             pool,
-            s.u,
+            Acteur::utilisateur(s.u),
             NewInvoice {
+                vat_rounding: Default::default(),
+                reverse_charge: None,
                 company_id: s.c,
                 contact_id: c.id,
                 date: jour,
@@ -875,6 +878,8 @@ async fn fixture_tailles(pool: &MySqlPool, s: &Societe, large: bool) {
                 payment_terms: Some(texte_de(conditions, "30 jours net")),
                 project_id: None,
                 lines: vec![NewInvoiceLine {
+                    vat_code_id: None,
+                    price_type: Default::default(),
                     description: texte_de(libelle, "Prestation"),
                     quantity: Decimal::ONE,
                     unit_price: Decimal::new(12_345, 2),
@@ -886,14 +891,14 @@ async fn fixture_tailles(pool: &MySqlPool, s: &Societe, large: bool) {
         )
         .await
         .unwrap();
-        invoices::validate_invoice(pool, s.c, f.id, s.u)
+        invoices::validate_invoice(pool, s.c, f.id, Acteur::utilisateur(s.u))
             .await
             .unwrap();
     }
     for i in 0..71 {
         let fo = contacts::create(
             pool,
-            s.u,
+            Acteur::utilisateur(s.u),
             contact_complet(
                 s.c,
                 texte_de(tiers, &format!("Fournisseur {i}")),
@@ -907,6 +912,7 @@ async fn fixture_tailles(pool: &MySqlPool, s: &Societe, large: bool) {
         supplier_invoices::create_validated(
             pool,
             NewSupplierInvoice {
+                prices_include_vat: false,
                 company_id: s.c,
                 contact_id: fo.id,
                 supplier_invoice_number: Some(texte_de(
@@ -921,6 +927,9 @@ async fn fixture_tailles(pool: &MySqlPool, s: &Societe, large: bool) {
                 expected_payment_amount: None,
                 project_id: None,
                 lines: vec![NewSupplierInvoiceLine {
+                    vat_code_id: None,
+                    vat_amount: None,
+                    declared_base_amount: None,
                     description: texte_de(libelle, "Achat"),
                     quantity: Decimal::ONE,
                     unit_price: Decimal::new(4321, 2),
@@ -928,7 +937,7 @@ async fn fixture_tailles(pool: &MySqlPool, s: &Societe, large: bool) {
                     expense_account_id: p.compte_k2,
                 }],
             },
-            s.u,
+            Acteur::utilisateur(s.u),
         )
         .await
         .unwrap();
@@ -985,6 +994,7 @@ fn contact_complet(company_id: i64, nom: String, client: bool, n: i64, large: bo
         (16, 2, 4, 8, 22, 16, 12)
     };
     NewContact {
+        vat_number: None,
         address_street: Some(texte_de(rue, "Rue des Fixtures")),
         address_building: Some(texte_de(bat, "12")),
         address_postal_code: Some(texte_de(npa, "1000")),
@@ -1003,6 +1013,7 @@ fn contact_complet(company_id: i64, nom: String, client: bool, n: i64, large: bo
 
 fn contact(company_id: i64, nom: String, client: bool) -> NewContact {
     NewContact {
+        vat_number: None,
         company_id,
         contact_type: ContactType::Entreprise,
         name: nom,
@@ -1091,10 +1102,14 @@ async fn ids_de_contacts(b: &Banc, jeton: &str, args: Value) -> Vec<i64> {
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn filtres_de_kesh_contacts_transmis(pool: MySqlPool) {
     let a = societe_piegee(&pool, "Société A 329", 'A').await;
-    let x = contacts::create(&pool, a.u, contact(a.c, "AAA archivé 329b".into(), false))
-        .await
-        .unwrap();
-    contacts::archive(&pool, x.id, x.version, a.u)
+    let x = contacts::create(
+        &pool,
+        Acteur::utilisateur(a.u),
+        contact(a.c, "AAA archivé 329b".into(), false),
+    )
+    .await
+    .unwrap();
+    contacts::archive(&pool, x.id, x.version, Acteur::utilisateur(a.u))
         .await
         .unwrap();
     let (c, fo, x) = (a.p.client, a.p.fournisseur, x.id);
@@ -2019,13 +2034,19 @@ async fn ac5_le_mcp_lit_le_jour_suisse_la_nuit_du_nouvel_an(pool: MySqlPool) {
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn ac5_l_echeancier_du_mcp_juge_au_jour_suisse(pool: MySqlPool) {
     let (c, u, jeton) = societe_servie(&pool, "Société échéances 355b", date(2026, 3, 10)).await;
-    let client = contacts::create(&pool, u, contact(c, "Client 355b".into(), true))
-        .await
-        .unwrap();
+    let client = contacts::create(
+        &pool,
+        Acteur::utilisateur(u),
+        contact(c, "Client 355b".into(), true),
+    )
+    .await
+    .unwrap();
     let (f, _) = invoices::create(
         &pool,
-        u,
+        Acteur::utilisateur(u),
         NewInvoice {
+            vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id: c,
             contact_id: client.id,
             date: date(2026, 3, 1),
@@ -2033,6 +2054,8 @@ async fn ac5_l_echeancier_du_mcp_juge_au_jour_suisse(pool: MySqlPool) {
             payment_terms: None,
             project_id: None,
             lines: vec![NewInvoiceLine {
+                vat_code_id: None,
+                price_type: Default::default(),
                 description: "Prestation".into(),
                 quantity: Decimal::ONE,
                 unit_price: Decimal::new(10_000, 2),
@@ -2044,7 +2067,9 @@ async fn ac5_l_echeancier_du_mcp_juge_au_jour_suisse(pool: MySqlPool) {
     )
     .await
     .unwrap();
-    invoices::validate_invoice(&pool, c, f.id, u).await.unwrap();
+    invoices::validate_invoice(&pool, c, f.id, Acteur::utilisateur(u))
+        .await
+        .unwrap();
 
     let mut vues = Vec::new();
     for maintenant in ["2026-03-10T23:30:00Z", "2026-03-10T22:30:00Z"] {
@@ -2826,6 +2851,8 @@ async fn facture_typee(
         .map(|lt| {
             let priced = *lt == LineType::Priced;
             NewInvoiceLine {
+                vat_code_id: None,
+                price_type: Default::default(),
                 description: if priced { "Prestation" } else { "Note" }.into(),
                 quantity: if priced { Decimal::ONE } else { Decimal::ZERO },
                 unit_price: if priced {
@@ -2841,8 +2868,10 @@ async fn facture_typee(
         .collect();
     invoices::create(
         pool,
-        u,
+        Acteur::utilisateur(u),
         NewInvoice {
+            vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id: c,
             contact_id: client,
             date: date(2026, 3, 1),
@@ -2869,10 +2898,14 @@ async fn kesh_facture_porte_le_type_de_chaque_ligne(pool: MySqlPool) {
     use kesh_db::entities::LineType;
 
     let (c, u, jeton) = societe_servie(&pool, "Société types 49-1a", date(2026, 3, 10)).await;
-    let client = contacts::create(&pool, u, contact(c, "Client 49-1a".into(), true))
-        .await
-        .unwrap()
-        .id;
+    let client = contacts::create(
+        &pool,
+        Acteur::utilisateur(u),
+        contact(c, "Client 49-1a".into(), true),
+    )
+    .await
+    .unwrap()
+    .id;
     let b = banc(&pool);
     let types = [LineType::Priced, LineType::Comment, LineType::Heading];
     let f = facture_typee(&pool, c, u, client, &types).await;

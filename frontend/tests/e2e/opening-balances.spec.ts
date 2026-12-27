@@ -218,6 +218,7 @@ test('compléter un compte oublié après la génération', async ({ page }) => 
 	// (KF-067, #1284). Le pointeur s'éloigne d'abord (comme destructive-buttons.spec.ts),
 	// puis la notification doit partir (comme date-filtre-frappe.spec.ts).
 	await page.mouse.move(0, 0);
+	// attend la disparition d'un toast vu
 	await expect(page.locator('[data-sonner-toast]')).toHaveCount(0, { timeout: 15000 });
 
 	page.once('dialog', (d) => void d.accept());

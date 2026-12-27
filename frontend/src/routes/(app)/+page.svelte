@@ -160,8 +160,8 @@
 	<!-- Story v014-1 (AC#29) — tuile retirée s'il n'y a aucun compte bancaire ;
 	     présente, avec son message, si le chargement échoue. -->
 	{#if bankState === 'error'}
-		<BankAccountsCard state="error" accounts={[]} />
+		<BankAccountsCard state="error" accounts={[]} {canManage} />
 	{:else if bankState === 'ready' && bankAccounts.length > 0}
-		<BankAccountsCard accounts={bankAccounts} />
+		<BankAccountsCard accounts={bankAccounts} {canManage} />
 	{/if}
 </div>

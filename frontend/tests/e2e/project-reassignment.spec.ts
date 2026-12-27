@@ -32,6 +32,7 @@ import {
 	todayInZurich,
 	USER_PASSWORD,
 	wiredBankAccountViaApi,
+	caisse,
 } from './helpers/api-fixtures';
 import { ajouterJoursIso } from './helpers/dates';
 
@@ -94,16 +95,11 @@ async function createProject(ctx: Ctx, code: string): Promise<{ id: number; code
 /** Une facture de 100.— sans TVA au compte `projectId`, validée et réglée entièrement. */
 async function paidInvoice(page: Page, ctx: Ctx, projectId: number, date: string): Promise<number> {
 	const id = await validatedInvoice(page, ctx, projectId, date);
-	const accounts = (await (await ctx.get('/api/v1/accounts')).json()) as {
-		id: number;
-		number: string;
-	}[];
-	const caisse = accounts.find((a) => a.number === '1000');
-	expect(caisse, 'compte 1000 du seed').toBeTruthy();
+	const caisseId = await caisse(ctx);
 	const settled = await ctx.post(`/api/v1/invoices/${id}/settlements`, {
 		data: {
 			settlementType: 'internal_account',
-			accountId: caisse!.id,
+			accountId: caisseId,
 			amount: '100.00',
 			settledOn: date,
 			version: await invoiceVersionViaApi(ctx, id),

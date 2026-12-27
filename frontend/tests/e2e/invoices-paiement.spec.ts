@@ -103,13 +103,20 @@ async function monterJeu(page: Page): Promise<Jeu> {
 
 const ligne = (page: Page, id: number) => page.locator(`tbody a[href="/invoices/${id}"]`);
 
-/** Les factures du jeu présentes dans la liste, après avoir attendu la ligne `attendue` (sonde positive). */
-async function presentes(page: Page, j: Jeu, attendue: number): Promise<number[]> {
-	await expect(ligne(page, attendue)).toBeVisible();
+/** Les factures du jeu présentes dans la liste affichée à cet instant (lecture instantanée). */
+async function lues(page: Page, j: Jeu): Promise<number[]> {
 	const tous = [j.brouillon, j.annulee, j.nonEchue, j.echue, j.partielle, j.soldee];
 	const trouvees: number[] = [];
 	for (const id of tous) if ((await ligne(page, id).count()) > 0) trouvees.push(id);
 	return trouvees.sort((a, b) => a - b);
+}
+
+/**
+ * Attend que la liste affichée soit exactement `attendu` : la lecture se répète jusqu'à l'état
+ * voulu (#2159). Attendre une ligne déjà visible dans la liste précédente lisait trop tôt.
+ */
+async function presentes(page: Page, j: Jeu, attendu: number[]): Promise<void> {
+	await expect.poll(() => lues(page, j), { timeout: 15000 }).toEqual(attendu);
 }
 
 const ids = (...v: number[]) => [...v].sort((a, b) => a - b);
@@ -122,29 +129,25 @@ test.describe('Factures — filtre de paiement (99-4)', () => {
 		await page.goto(`/invoices?contactId=${j.contactId}`);
 		const filtre = page.getByTestId('invoice-payment-filter');
 		await expect(filtre).toHaveValue('all');
-		expect(await presentes(page, j, j.soldee)).toEqual(
-			ids(j.brouillon, j.annulee, j.nonEchue, j.echue, j.partielle, j.soldee),
-		);
+		await presentes(page, j, ids(j.brouillon, j.annulee, j.nonEchue, j.echue, j.partielle, j.soldee));
 		await expect(page.getByTestId('invoice-pagination-count')).toContainText(/^6\b/);
 		await expect(page).not.toHaveURL(/paymentStatus=/);
 
 		await filtre.selectOption('unpaid');
 		await expect(page).toHaveURL(/paymentStatus=unpaid/);
-		expect(await presentes(page, j, j.nonEchue)).toEqual(ids(j.nonEchue, j.echue, j.partielle));
+		await presentes(page, j, ids(j.nonEchue, j.echue, j.partielle));
 		await expect(page.getByTestId('invoice-pagination-count')).toContainText(/^3\b/);
 
 		await filtre.selectOption('overdue');
-		expect(await presentes(page, j, j.echue)).toEqual(ids(j.echue, j.partielle));
+		await presentes(page, j, ids(j.echue, j.partielle));
 		await expect(page.getByTestId('invoice-pagination-count')).toContainText(/^2\b/);
 
 		await filtre.selectOption('paid');
-		expect(await presentes(page, j, j.soldee)).toEqual(ids(j.soldee));
+		await presentes(page, j, ids(j.soldee));
 		await expect(page.getByTestId('invoice-pagination-count')).toContainText(/^1\b/);
 
 		await filtre.selectOption('all');
-		expect(await presentes(page, j, j.brouillon)).toEqual(
-			ids(j.brouillon, j.annulee, j.nonEchue, j.echue, j.partielle, j.soldee),
-		);
+		await presentes(page, j, ids(j.brouillon, j.annulee, j.nonEchue, j.echue, j.partielle, j.soldee));
 		await expect(page).not.toHaveURL(/paymentStatus=/);
 	});
 
@@ -153,15 +156,15 @@ test.describe('Factures — filtre de paiement (99-4)', () => {
 		const j = await monterJeu(page);
 		await page.goto(`/invoices?contactId=${j.contactId}&paymentStatus=overdue`);
 		await expect(page.getByTestId('invoice-payment-filter')).toHaveValue('overdue');
-		expect(await presentes(page, j, j.echue)).toEqual(ids(j.echue, j.partielle));
+		await presentes(page, j, ids(j.echue, j.partielle));
 		await page.reload();
 		await expect(page.getByTestId('invoice-payment-filter')).toHaveValue('overdue');
-		expect(await presentes(page, j, j.echue)).toEqual(ids(j.echue, j.partielle));
+		await presentes(page, j, ids(j.echue, j.partielle));
 		const lien = page.url();
 		const autre = await page.context().newPage();
 		await autre.goto(lien);
 		await expect(autre.getByTestId('invoice-payment-filter')).toHaveValue('overdue');
-		expect(await presentes(autre, j, j.echue)).toEqual(ids(j.echue, j.partielle));
+		await presentes(autre, j, ids(j.echue, j.partielle));
 		await autre.close();
 	});
 
@@ -171,7 +174,7 @@ test.describe('Factures — filtre de paiement (99-4)', () => {
 		await page.goto(`/invoices?contactId=${j.contactId}&status=draft&paymentStatus=paid`);
 		await expect(page.getByTestId('invoice-payment-filter')).toHaveValue('paid');
 		await expect(page.locator('#invoice-status-filter')).toHaveValue('');
-		expect(await presentes(page, j, j.soldee)).toEqual(ids(j.soldee));
+		await presentes(page, j, ids(j.soldee));
 		await expect(page).not.toHaveURL(/status=draft/);
 		await expect(page).toHaveURL(/paymentStatus=paid/);
 	});
@@ -184,7 +187,7 @@ test.describe('Factures — filtre de paiement (99-4)', () => {
 		await page.goto(`/invoices?contactId=${j.contactId}&status=draft`);
 		await expect(page.locator('#invoice-status-filter')).toHaveValue('draft');
 		await expect(page.getByTestId('invoice-payment-filter')).toHaveValue('all');
-		expect(await presentes(page, j, j.brouillon)).toEqual(ids(j.brouillon));
+		await presentes(page, j, ids(j.brouillon));
 	});
 
 	test('Statut et Paiement ne se contredisent pas : les options incompatibles sont grisées', async ({

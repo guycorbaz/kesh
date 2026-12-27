@@ -159,11 +159,17 @@
 	} from '$lib/features/vat-returns/vat-returns-labels';
 	import { MARKER, splitAroundPlaceholder } from '$lib/shared/utils/split-around-placeholder';
 	import { LINK_CLASS } from '$lib/shared/navigation/link-class';
+	import { authState } from '$lib/app/stores/auth.svelte';
 
 	type Props = {
 		bankAccountId: number;
 	};
 	let { bankAccountId }: Props = $props();
+
+	// #2114 : ces gestes sont Comptable+ ; le masquage ne protège rien, le 403 du serveur fait foi.
+	const canWrite = $derived(
+		authState.currentUser?.role === 'Admin' || authState.currentUser?.role === 'Comptable'
+	);
 
 	let proposals = $state<ReconciliationProposal[]>([]);
 	// Story 8-5a-base FR45 — manual match modal state.
@@ -874,6 +880,7 @@
 			)}
 		</p>
 	{:else}
+		{#if canWrite}
 		<div class="mb-4 flex flex-wrap items-center gap-2">
 			<button
 				type="button"
@@ -932,6 +939,7 @@
 				{/if}
 			</div>
 		</div>
+		{/if}
 
 		<!-- Story 29-3 (#527, AC5, C-29-3-14) — la priorité dite à l'écran, seulement si une
 		     ligne au moins a une candidate : sans quoi « une seule proposition est affichée »
@@ -1205,15 +1213,17 @@
 									{#if gapTreatment}
 										<p class="mt-1 text-xs">
 											<span data-testid="proposal-gap-treated">{treatedText(gapTreatment)}</span>
-											<button
-												type="button"
-												class="ml-1 text-primary underline disabled:opacity-50"
-												disabled={busy}
-												onclick={() => (openPanelTx = p.bankTransactionId)}
-												data-testid="proposal-gap-modify"
-											>
-												{i18nMsg('reconciliation-gap-modify', 'Modifier')}
-											</button>
+											{#if canWrite}
+												<button
+													type="button"
+													class="ml-1 text-primary underline disabled:opacity-50"
+													disabled={busy}
+													onclick={() => (openPanelTx = p.bankTransactionId)}
+													data-testid="proposal-gap-modify"
+												>
+													{i18nMsg('reconciliation-gap-modify', 'Modifier')}
+												</button>
+											{/if}
 										</p>
 									{:else}
 										<p class="mt-1 text-xs">
@@ -1225,15 +1235,17 @@
 													data-testid="proposal-gap-mark"
 												/>
 											</span>
-											<button
-												type="button"
-												class="ml-1 text-primary underline disabled:opacity-50"
-												disabled={busy}
-												onclick={() => (openPanelTx = p.bankTransactionId)}
-												data-testid="proposal-gap-treat"
-											>
-												{i18nMsg('reconciliation-gap-treat', 'Traiter l’écart')}
-											</button>
+											{#if canWrite}
+												<button
+													type="button"
+													class="ml-1 text-primary underline disabled:opacity-50"
+													disabled={busy}
+													onclick={() => (openPanelTx = p.bankTransactionId)}
+													data-testid="proposal-gap-treat"
+												>
+													{i18nMsg('reconciliation-gap-treat', 'Traiter l’écart')}
+												</button>
+											{/if}
 										</p>
 										{#if gapNoticeText(gapMark)}
 											<p class="text-xs text-text-muted" data-testid="proposal-gap-notice">
@@ -1248,6 +1260,7 @@
 							</td>
 						{/if}
 						<td>
+							{#if canWrite}
 							<!-- Story 8-5a-base FR45 — bouton « Écriture manuelle » (geste
 							     rebaptisé par la 34-3) disponible sur toutes les rows pending
 							     (avec ou sans candidate auto-matchée). -->
@@ -1334,6 +1347,7 @@
 										</span>
 									</Tooltip.Content>
 								</Tooltip.Root>
+							{/if}
 							{/if}
 						</td>
 					</tr>

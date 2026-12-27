@@ -443,8 +443,9 @@ test('(#1095) Entrée sur un texte sans correspondance n’enregistre pas l’an
 	// L'une des deux issues — le message (correctif) ou le dialogue refermé (le
 	// défaut : le formulaire est parti) —, puis l'assertion qui les distingue.
 	const message = page.getByTestId('account-no-match');
-	await expect(message.or(page.locator('body:not(:has([role="dialog"]))'))).toBeVisible();
-	await expect(page.getByRole('dialog')).toBeVisible();
+	// Story 85-4b (AC-19) : le formulaire est un panneau de la page, non plus une fenêtre.
+	await expect(message.or(page.locator('body:not(:has([data-testid="product-form-panel"]))'))).toBeVisible();
+	await expect(page.getByTestId('product-form-panel')).toBeVisible();
 	await expect(message).toBeVisible();
 	await expect(field).toHaveValue('zzz');
 	expect(puts).toBe(0);

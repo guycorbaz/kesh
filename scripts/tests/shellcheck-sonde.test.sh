@@ -23,5 +23,13 @@ for seuil in error warning; do
   if shellcheck --severity="$seuil" "$WORK/propre.sh" >/dev/null 2>&1; then ok "seuil $seuil : script propre accepté"; else fail "seuil $seuil : script propre refusé"; fi
 done
 
+# #1969 : la CI lance `scripts/shellcheck-scripts.sh` sans variable ; son seuil réel est donc sa valeur par défaut,
+# qui doit rester `warning`. Sonde positive : la même vérification refuse une copie qui reviendrait à `error`.
+SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/shellcheck-scripts.sh"
+DEFAUT='SEVERITE=${KESH_SHELLCHECK_SEVERITE:-warning}'
+if /usr/bin/grep -qxF "$DEFAUT" "$SCRIPT"; then ok "seuil par défaut du script : warning"; else fail "seuil par défaut du script : plus warning"; fi
+sed 's/:-warning}/:-error}/' "$SCRIPT" > "$WORK/copie.sh"
+if /usr/bin/grep -qxF "$DEFAUT" "$WORK/copie.sh"; then fail "sonde : une copie au seuil error passe pour warning"; else ok "sonde : une copie au seuil error est refusée"; fi
+
 echo
 if [ "$ECHECS" -eq 0 ]; then echo "✅ aucune assertion en échec"; else echo "❌ $ECHECS assertion(s) en échec"; exit 1; fi

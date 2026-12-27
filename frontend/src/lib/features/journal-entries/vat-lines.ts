@@ -105,8 +105,12 @@ export function isPartlyDeductible(code: Pick<VatCodeResponse, 'deductiblePct'>)
  */
 export type VatCodeSource = 'read' | 'chosen' | 'proposed';
 
-/** Provenance d'un code proposé (`GET /vat-codes/proposal`, `source`). */
-export type VatProposalProvenance = 'account' | 'equivalence' | null;
+/**
+ * Provenance d'un code proposé (`GET /vat-codes/proposal`, `source`). Story 85-4b (AC-2) : le type
+ * de la réponse admet `article` (contexte d'un document de vente) ; l'écran d'écriture, qui ne
+ * demande jamais ce contexte, ne la reçoit pas, mais son type suit celui de la réponse.
+ */
+export type VatProposalProvenance = 'article' | 'account' | 'equivalence' | null;
 
 /**
  * `vat` d'une ligne du brouillon (AC-7) : les quatre attributs envoyés, plus l'état

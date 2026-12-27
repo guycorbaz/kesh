@@ -369,7 +369,8 @@ arrêtés par leur PID. Intermédiaires : Vitest ciblé 40 fichiers 519/519 ; `k
 
 **Mutations** (`mut-r2/mutations.log`, `mutations-2.log`) : 10 appliquées, **10 tuées** au final — S1 à S9 dès la
 campagne ; S1-ftl (le seul catalogue fr-CH) **survivait**, tuée après `48b39fbd` par « les catalogues disent le fait,
-jamais « payée par ce lot », aux quatre locales (B2-1) ».
+jamais « payée par ce lot », aux quatre locales (B2-1) ». *2026-12-24 : la campagne a tourné sur l'arbre de
+travail, avant ce commit (#875 R3-4).*
 
 **Compteurs** : `sitesTotal` 2794 → **2796** (fiche 74 → 76) ; `CLES_RELEVEES` 387 → **389** (`-undated`, `-action`) ;
 Vitest 2389 → **2396** (+6 à la fiche, +1 au formulaire).

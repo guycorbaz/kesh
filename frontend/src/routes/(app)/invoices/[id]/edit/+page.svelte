@@ -30,12 +30,12 @@
 </script>
 
 <svelte:head>
-	<title>Modifier facture — Kesh</title>
+	<title>{i18nMsg('invoice-edit-title', 'Modifier la facture')} — Kesh</title>
 </svelte:head>
 
-<h1 class="mb-6 text-2xl font-semibold text-text">Modifier la facture</h1>
+<h1 class="mb-6 text-2xl font-semibold text-text">{i18nMsg('invoice-edit-title', 'Modifier la facture')}</h1>
 {#if loading}
-	<p class="text-sm text-text-muted">Chargement…</p>
+	<p class="text-sm text-text-muted">{i18nMsg('common-loading', 'Chargement…')}</p>
 {:else if errorMsg}
 	<p class="text-sm text-destructive">{errorMsg}</p>
 {:else if invoice && invoice.status !== 'draft'}

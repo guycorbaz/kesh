@@ -70,9 +70,12 @@
 
 	// B2 (review pass 1 G2 B) : export CSV gated Comptable+ — masquer le
 	// bouton pour Consultation pour éviter un 403 au clic.
-	const canExportCsv = $derived(
+	// #2108 : les mutations de l'écran (règlement) sont Comptable+ ; le masquage ne protège
+	// rien, le 403 du serveur fait foi.
+	const canWrite = $derived(
 		authState.currentUser?.role === 'Admin' || authState.currentUser?.role === 'Comptable',
 	);
+	const canExportCsv = $derived(canWrite);
 	// Story 90-1 (#1874) : `TotalTtc`, le montant de la colonne ; un favori
 	// `?sortBy=TotalAmount` (l'ancien tri sur le HT) retombe sur `DueDate`.
 	const VALID_SORT_BY: InvoiceSortBy[] = ['Date', 'DueDate', 'TotalTtc', 'ContactName'];
@@ -390,8 +393,7 @@
 		exportingCsv = true;
 		try {
 			// Propage les filtres et le tri visibles à l'écran (review pass 1
-			// G2 D). Le serveur ignore `sortBy` et `sortDirection` : l'export
-			// est toujours ordonné par échéance (#1929).
+			// G2 D). Le fichier suit l'ordre de la liste (#1929).
 			const blob = await exportDueDatesCsv({
 				search: effectiveSearch || undefined,
 				contactId: contactFilter?.id,
@@ -425,9 +427,11 @@
 	<h1 class="text-2xl font-semibold text-text">{i18nMsg('due-dates-title', 'Échéancier')}</h1>
 	<div class="flex gap-2">
 		<!-- Story 21-6c (D-c3) : lien croisé vers la page Rappels. -->
-		<Button variant="outline" href="/invoices/reminders" data-testid="due-dates-link-reminders">
-			{i18nMsg('due-dates-link-reminders', 'Voir les rappels')}
-		</Button>
+		{#if canWrite}
+			<Button variant="outline" href="/invoices/reminders" data-testid="due-dates-link-reminders">
+				{i18nMsg('due-dates-link-reminders', 'Voir les rappels')}
+			</Button>
+		{/if}
 		<!-- Story 21-7 : lien croisé vers la balance âgée (onglet adressable ?tab=). -->
 		<Button variant="outline" href="/reports?tab=aged-receivables" data-testid="due-dates-link-aged">
 			{i18nMsg('due-dates-link-aged', 'Voir la balance âgée')}
@@ -580,7 +584,13 @@
 		/>
 	</div>
 	{#if canExportCsv}
-		<Button variant="outline" size="sm" onclick={onExportCsv} disabled={exportingCsv}>
+		<Button
+			variant="outline"
+			size="sm"
+			onclick={onExportCsv}
+			disabled={exportingCsv}
+			data-testid="due-dates-export-csv"
+		>
 			<Download class="h-4 w-4" aria-hidden="true" />
 			{i18nMsg('due-dates-export-button', 'Exporter CSV')}
 		</Button>
@@ -652,7 +662,9 @@
 				<th class="py-2 pr-2">
 					{i18nMsg('due-dates-column-paid-at', 'Payée le')}
 				</th>
-				<th class="py-2 pr-2 text-right">{i18nMsg('common-actions', 'Actions')}</th>
+				{#if canWrite}
+					<th class="py-2 pr-2 text-right">{i18nMsg('common-actions', 'Actions')}</th>
+				{/if}
 			</tr>
 		</thead>
 		<tbody>
@@ -682,19 +694,21 @@
 					<td class="py-2 pr-2" data-testid="due-dates-paid-at"
 						>{inv.paidAt ? formatSwissDate(inv.paidAt.slice(0, 10)) : '—'}</td
 					>
-					<td class="py-2 pr-2 text-right">
-						{#if !inv.paidAt}
-							<Button
-								variant="outline"
-								size="sm"
-								onclick={() => openMark(inv)}
-								disabled={settleBlocked}
-								data-testid="due-dates-settle-{inv.id}"
-							>
-								{i18nMsg('invoice-settle-button-short', 'Régler')}
-							</Button>
-						{/if}
-					</td>
+					{#if canWrite}
+						<td class="py-2 pr-2 text-right">
+							{#if !inv.paidAt}
+								<Button
+									variant="outline"
+									size="sm"
+									onclick={() => openMark(inv)}
+									disabled={settleBlocked}
+									data-testid="due-dates-settle-{inv.id}"
+								>
+									{i18nMsg('invoice-settle-button-short', 'Régler')}
+								</Button>
+							{/if}
+						</td>
+					{/if}
 				</tr>
 			{/each}
 		</tbody>

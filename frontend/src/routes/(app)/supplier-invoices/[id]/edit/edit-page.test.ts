@@ -21,6 +21,7 @@ vi.mock('$app/state', () => ({
 	page: { params: { id: '9' }, url: new URL('http://localhost/supplier-invoices/9/edit') },
 }));
 vi.mock('$lib/shared/utils/i18n.svelte', () => ({
+	i18nLocale: () => 'fr-CH',
 	i18nMsg: (_k: string, fallback: string, args?: Record<string, string | number>) =>
 		args ? fallback.replace(/\{\s*\$(\w+)\s*\}/g, (_, n) => String(args[n] ?? '')) : fallback,
 }));
@@ -72,6 +73,15 @@ vi.mock('$lib/features/vat-rates/vat-rates.api', () => ({
 	listVatRates: (h?: boolean, d?: string) => listVatRatesMock(h, d),
 }));
 vi.mock('$lib/features/projects/projects.api', () => ({ listProjects: vi.fn(async () => []) }));
+// Story 85-7b (AC-1, AC-2) : le formulaire lit le statut TVA et les codes de la date ; société non
+// inscrite, sans code.
+vi.mock('$lib/features/vat-settings/vat-settings.api', () => ({
+	getVatStatus: vi.fn(async () => ({ subject: false, reason: 'not_registered', registration: null, setting: null })),
+}));
+vi.mock('$lib/features/vat-codes/vat-codes.api', () => ({
+	listVatCodes: vi.fn(async () => []),
+	proposeVatCode: vi.fn(async () => ({ vatCodeId: null, source: null, method: null })),
+}));
 
 import Page from './+page.svelte';
 import { resetVatRatesCache } from '$lib/features/vat-rates/vat-rates.store.svelte';

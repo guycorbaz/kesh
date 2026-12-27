@@ -1,5 +1,5 @@
 %%─────────────────────────────────────────────────────────────────────────────
-\section{Écritures comptables}
+\section{Écritures comptables}\label{sec:ecritures}
 
 \subsection{Saisie d'une écriture en partie double}\label{sec:champ-compte-indisponible}
 
@@ -21,6 +21,8 @@ Pour chaque ligne :
     \item \textbf{Montant} : positif uniquement (la colonne débit/crédit indique le sens)~; point ou virgule décimale, quatre décimales au plus, et l'apostrophe des milliers (\texttt{1'234,50}), par groupes de trois chiffres~; une espace entre les milliers n'est pas admise. \textbf{Un point ou une virgule suivis d'exactement trois chiffres, après une partie entière non nulle de un à trois chiffres sans apostrophe, sont refusés comme ambigus} (\texttt{1.234}~: mille deux cent trente-quatre, ou un franc vingt-trois~?)~; les zéros de tête ne comptent pas (\texttt{0001.234} est refusé) et un zéro seul n'est pas une partie entière de un chiffre (\texttt{0.500} passe). Écrivez \texttt{1'234} ou \texttt{1.2340} --- la même règle d'ambiguïté que pour le solde d'ouverture d'un compte (\S\ref{sec:solde-ouverture-compte-bancaire}). Un montant mal formé est signalé « Montant illisible ». Sous la ligne, le message du montant est le seul affiché : « Ligne incomplète » ne s'y ajoute pas. Le champ refusé prend une bordure et un halo rouges et reste aligné à droite~; un lecteur d'écran l'annonce « invalide » et lit ce message. Chaque champ de montant est annoncé « Débit, ligne~N » ou « Crédit, ligne~N » (suivi de la devise pour une ligne en devise). L'Assistant TVA applique la même règle à son montant et à la TVA facturée, avec les mêmes messages, et signale en outre un montant qui s'arrondit à 0.00 au centime.
     \item \textbf{Description ligne} : précision supplémentaire (optionnel).
 \end{itemize}
+
+Tant que sa liste de comptes est vide (pendant son chargement), un champ de compte qui porte déjà un compte affiche «~Chargement…~» en gris~; le libellé du compte revient avec la liste. % R1979
 
 \textbf{Si la liste des comptes ne peut pas se charger.} Le champ de compte est \textbf{bloqué}~: il ne se remplit plus au clavier et dit «~Liste des comptes indisponible~». Le compte déjà choisi sur la ligne est \textbf{conservé}, et aucun autre ne peut être choisi tant que la liste manque. \textbf{Kesh refuse alors d'enregistrer} (le bouton \emph{Valider} est grisé, Ctrl+S n'envoie rien)~: sans la liste, les comptes des lignes ne s'affichent pas, et un montant pourrait aller sur un compte que vous ne voyez pas. Cliquez sur \emph{Réessayer} pour relancer le chargement des comptes~: le champ redevient utilisable, l'enregistrement aussi, et la saisie en cours (les autres lignes, les montants) n'est pas perdue. Un nouvel essai peut prendre quelques secondes. Une ligne neuve, sans compte, ne peut pas être complétée avant le retour de la liste. L'assistant TVA (ci-dessous) suit la même règle pour son compte et sa contrepartie, et son bouton \emph{Insérer les lignes} reste grisé. Chaque champ de compte en échec porte son propre message et son propre bouton~; un seul \emph{Réessayer} les rouvre tous.
 
@@ -220,6 +222,13 @@ ligne de TVA en TDFN, ligne de TVA hors d'un compte de TVA ou sur un compte de T
 ligne de base sur un compte de TVA (choisissez « Aucune »), code de vente au débit d'une charge,
 deux codes dans un même groupe, ligne de TVA sans base (saisissez la base déclarée).
 
+\textbf{Un code d'achat sur un compte de produit.} Kesh ne refuse pas une ligne de base d'un compte de
+produit codée d'un code d'achat ou d'acquisition (une diminution d'achat peut être rangée dans un compte de
+produit), mais il l'\textbf{avertit}, à l'enregistrement, dans l'assistant TVA, sur la fiche de l'écriture
+et au recodage, au débit comme au crédit~: ce montant n'est pas pris en compte au chiffre~200 du décompte, et
+un code d'acquisition modifie en outre la base des acquisitions (chiffres~382/383). Vérifiez le code~: une
+vente se code d'un code de vente.
+
 \subsection{Cycle de vie d'une écriture}
 
 Une écriture enregistrée est \textbf{immédiatement comptabilisée}. Kesh ne connaît pas
@@ -299,7 +308,7 @@ des montants} d'un compte, l'écriture se modifie encore (journal, libellé, com
 analytiques) mais \textbf{ne se supprime pas}~; la fiche offre \emph{Modifier} sans
 \emph{Supprimer} (\S\ref{sec:ecriture-lecture-seule}).
 
-\textbf{La correction reste apparente.} Chaque modification est inscrite au journal
+\textbf{La correction reste apparente.} Chaque modification faite par \emph{Modifier} est inscrite au journal
 d'audit (\S\ref{sec:tracabilite}), avec l'écriture \textbf{avant et après}, lignes
 comprises, l'auteur --- ou la clé d'API --- et l'heure. C'est l'exigence de l'art.~958f CO
 et de l'Olico~: \emph{on ne demande pas de ne jamais se tromper, on demande que la
@@ -309,8 +318,9 @@ que le gel laisse corrigeable --- comptes analytiques et libellé~; le code TVA 
 déclarée y sont figés (\S\ref{sec:ecriture-lecture-seule}) --- se corrige par \emph{Modifier
 les attributs} (\S\ref{sec:modifier-attributs}). La fiche d'une écriture
 modifiée porte la mention \textbf{«~Modifiée~»}, et son lien \textbf{Historique} ouvre le
-journal d'audit filtré sur elle --- sa création, chacune de ses modifications, avant et après
-(rôles Administrateur et Comptable).
+journal d'audit filtré sur elle (rôles Administrateur et Comptable). Il montre sa création,
+chacune de ses modifications et, pour un changement de compte analytique, l'ancien et le
+nouveau compte (\S\ref{sec:reimputation-analytique}).
 
 \begin{keshwarning}
 \textbf{Modifier une écriture change les rapports déjà tirés} sur sa période --- c'est le
@@ -558,7 +568,9 @@ choisi.
           défauts des comptes (\S\ref{sec:codes-tva-defaut-proposes})~;
     \item \textbf{date hors assujettissement}~: les codes hors du champ de l'impôt sont offerts en
           tête~; un code qui suppose l'assujettissement sera refusé~;
-    \item \textbf{défaut non valide pour la méthode de l'année}~: choisissez le code à la main~;
+    \item \textbf{défaut non valide pour la méthode de l'année}~: le défaut est désactivé, ne
+          s'emploie pas dans la méthode, ou n'y est pas proposé (le code sans impôt préalable, à
+          la dette fiscale nette ou au taux forfaitaire)~; choisissez le code à la main~;
     \item \textbf{l'écriture porte déjà des lignes codées}, ou \textbf{une ligne de TVA à
           rattacher par l'appariement}~: dit une fois pour l'écriture~; un code choisi à la main
           s'applique~;
@@ -696,6 +708,8 @@ l'opération est inscrite au journal d'audit --- exactement comme la réouvertur
 clôturé.
 \end{keshtip}
 
+Si vous verrouillez pendant qu'une modification de la société est relue après un refus, l'écran peut continuer d'afficher l'ancien verrou~; la borne est pourtant posée~: rechargez la page pour la voir.
+
 \begin{keshwarning}[title={\faExclamationTriangle\ Ce que le verrou n'empêche pas, et c'est voulu}]
 \textbf{Une écriture d'une période verrouillée reste corrigeable par contre-passation.} La
 contre-passation est datée du \textbf{jour}, donc après le verrou~: elle passe. \emph{Sauf la
@@ -706,7 +720,7 @@ ce qui \textbf{entre dans le passé}, jamais ce qui \textbf{corrige depuis le pr
 cette distinction qui empêche le verrou de rendre vos livres incorrigibles --- et c'est pourquoi
 Kesh refuse de poser une borne à la date du jour ou dans le futur. La date du jour est celle de
 Zurich (\S\ref{sec:date-du-jour})~: à minuit et demi, «~jusqu'à hier~» est accepté, et l'écran
-propose cette veille --- la veille du jour de Zurich, quel que soit le fuseau de votre poste.
+propose cette veille --- la veille du jour de Zurich, quel que soit le fuseau de votre poste, relevée quand vous entrez dans le champ.
 \textbf{Une exception}~: l'annulation d'un règlement (ou d'un paiement) dont le
 \textbf{lettrage} s'est figé avec la période est refusée --- elle défairait un lettrage de la
 période verrouillée~; le verrou doit reculer pour la permettre (ci-dessus).

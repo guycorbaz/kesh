@@ -79,6 +79,12 @@ pub enum CoreError {
     #[error("Écriture invalide : le total des débits ou des crédits dépasse la valeur admise")]
     EntryTotalOutOfRange,
 
+    /// Le total d'une facture fournisseur (HT, TVA ou TTC) dépasse la valeur
+    /// représentable : refusé par addition contrôlée, jamais paniqué (Story
+    /// 111-1, #825). Même modèle que [`CoreError::EntryTotalOutOfRange`].
+    #[error("Facture fournisseur invalide : le total dépasse la valeur admise")]
+    SupplierInvoiceTotalOutOfRange,
+
     /// Le solde de clôture annoncé d'un relevé bancaire ne correspond pas
     /// à la somme `opening + Σ transactions` à la tolérance d'un centime
     /// près. Indique un fichier tronqué ou des transactions filtrées en
@@ -160,6 +166,7 @@ impl CoreError {
             Self::EntryUnbalanced { .. } => "ENTRY_UNBALANCED",
             Self::EntryZeroTotal => "ENTRY_ZERO_TOTAL",
             Self::EntryTotalOutOfRange => "ENTRY_TOTAL_OUT_OF_RANGE",
+            Self::SupplierInvoiceTotalOutOfRange => "SUPPLIER_INVOICE_TOTAL_OUT_OF_RANGE",
             Self::BankImportBalanceMismatch { .. } => "BANK_IMPORT_BALANCE_MISMATCH",
             Self::BankImportUnsupportedCurrency(_) => "BANK_IMPORT_UNSUPPORTED_CURRENCY",
             Self::BankImportUnknownVersion(_) => "BANK_IMPORT_UNKNOWN_VERSION",

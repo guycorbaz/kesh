@@ -78,3 +78,16 @@ describe("la période verrouillée (Story 63-1)", () => {
     expect(texte).not.toContain("(15.12.2025)");
   });
 });
+
+// Story 85-5 (revue de code P3, M1) — l'écriture d'achat codée dans une période de TVA
+// déposée : la contre-passation serait refusée ; la fiche le dit, période nommée.
+describe("la période de TVA déposée (Story 85-5)", () => {
+  it("le motif a son texte, mot pour mot le FTL fr-CH, et la période en dates suisses (mutation : clé échangée, période ignorée)", () => {
+    const attendu = valeurFr("supplier-invoices-cancel-blocked-vat-period-filed");
+    expect(attendu).toBeDefined();
+    expect(supplierInvoiceCancelMessage("VAT_PERIOD_FILED", null)).toBe(attendu);
+    expect(supplierInvoiceCancelMessage("VAT_PERIOD_FILED", "2026-01-01/2026-03-31")).toBe(
+      `${attendu} Période déposée : du 01.01.2026 au 31.03.2026.`,
+    );
+  });
+});

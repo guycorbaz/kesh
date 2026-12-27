@@ -18,6 +18,10 @@ import {
 	sameBlockValues,
 	adoptionDecision,
 	PENDING_FIELD_CLASS,
+	conflictLineId,
+	describedBy,
+	visibleNotice,
+	type CompanyConflictNoticeState,
 } from './company-conflict';
 
 // Revue P4 (E4-2 ; C-e346-11) : l'ordre d'adoption d'une société reçue, en fonction pure.
@@ -400,5 +404,76 @@ describe('companyEditConflict — second conflit, la copie relue (AC-5, M2)', ()
 		expect(r2.changed).toEqual([]);
 		expect(r2.merged).toEqual(['street']);
 		expect(r2.input.city).toBe('Morges');
+	});
+});
+
+// Story 110-7 (#997, #991) — l'identifiant de la ligne d'avis d'un champ, le champ qui la désigne,
+// et l'avis visible selon la saisie courante.
+describe('conflictLineId et describedBy (#997)', () => {
+	const avis: CompanyConflictNoticeState = {
+		changed: ['postalCode'],
+		merged: ['city'],
+		stored: { postalCode: '1004', city: 'Nyon' },
+	};
+
+	it('conflictLineId : kebab-case, sans le genre', () => {
+		expect(conflictLineId('settings-company-address-conflict', 'postalCode')).toBe(
+			'settings-company-address-conflict-line-postal-code',
+		);
+		expect(conflictLineId('settings-company-name-conflict', 'name')).toBe('settings-company-name-conflict-line-name');
+	});
+
+	it('describedBy : l’identifiant tant que la ligne est affichée (en conflit ou reprise), undefined sinon', () => {
+		expect(describedBy(avis, 'settings-company-address-conflict', 'postalCode')).toBe(
+			'settings-company-address-conflict-line-postal-code',
+		);
+		expect(describedBy(avis, 'settings-company-address-conflict', 'city')).toBe(
+			'settings-company-address-conflict-line-city',
+		);
+		expect(describedBy(avis, 'settings-company-address-conflict', 'street')).toBeUndefined();
+		expect(describedBy(null, 'settings-company-address-conflict', 'city')).toBeUndefined();
+	});
+});
+
+describe('visibleNotice — une ligne reste affichée tant qu’elle est vraie (#991)', () => {
+	const avis: CompanyConflictNoticeState = {
+		changed: ['street'],
+		merged: ['city', 'country'],
+		stored: { street: 'Rue Test', city: 'Nyon', country: 'CH' },
+	};
+	const courant = { street: 'Rue Perso', city: 'Nyon', country: 'CH', building: '1' };
+
+	it('rien n’a bougé : l’avis entier', () => {
+		expect(visibleNotice(avis, courant, ADDRESS_NORMALIZERS)).toEqual(avis);
+	});
+
+	it('champ repris retouché : sa ligne est retirée ; les autres restent', () => {
+		const v = visibleNotice(avis, { ...courant, city: 'Morges' }, ADDRESS_NORMALIZERS);
+		expect(v?.merged).toEqual(['country']);
+		expect(v?.changed).toEqual(['street']);
+	});
+
+	it('champ en conflit retouché vers une troisième valeur : sa ligne est GARDÉE', () => {
+		const v = visibleNotice(avis, { ...courant, street: 'Autre rue' }, ADDRESS_NORMALIZERS);
+		expect(v?.changed).toEqual(['street']);
+	});
+
+	it('champ en conflit ramené à la valeur enregistrée : sa ligne est retirée', () => {
+		const v = visibleNotice(avis, { ...courant, street: 'Rue Test' }, ADDRESS_NORMALIZERS);
+		expect(v?.changed).toEqual([]);
+		expect(v?.merged).toEqual(['city', 'country']);
+	});
+
+	it('plus rien à montrer : null', () => {
+		expect(visibleNotice(avis, { street: 'Rue Test', city: 'X', country: 'FR' }, ADDRESS_NORMALIZERS)).toBeNull();
+		expect(visibleNotice(null, courant, ADDRESS_NORMALIZERS)).toBeNull();
+	});
+
+	it('normalisation : « Rue Test␠ » égale « Rue Test », « ch » égale « CH », IDE écrit autrement égal', () => {
+		expect(visibleNotice(avis, { ...courant, street: 'Rue Test ' }, ADDRESS_NORMALIZERS)?.changed).toEqual([]);
+		expect(visibleNotice(avis, { ...courant, country: 'ch' }, ADDRESS_NORMALIZERS)?.merged).toContain('country');
+		const ide: CompanyConflictNoticeState = { changed: ['ideNumber'], merged: [], stored: { ideNumber: 'CHE-109.322.551' } };
+		expect(visibleNotice(ide, { ideNumber: 'CHE109322551' }, IDE_NORMALIZERS)).toBeNull();
+		expect(visibleNotice(ide, { ideNumber: 'CHE-109.322.552' }, IDE_NORMALIZERS)).not.toBeNull();
 	});
 });

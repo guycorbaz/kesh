@@ -180,15 +180,18 @@ pub async fn archive(
 /// export de souveraineté (CO art. 958f, conservation dix ans), non un écran.
 /// Même raison que l'`include_archived = true` verrouillé sur les comptes et
 /// les contacts dans `build_global_export`.
-pub async fn list_all_by_company(
-    pool: &MySqlPool,
+pub async fn list_all_by_company<'e, E>(
+    executor: E,
     company_id: i64,
-) -> Result<Vec<ContactPerson>, DbError> {
+) -> Result<Vec<ContactPerson>, DbError>
+where
+    E: sqlx::Executor<'e, Database = sqlx::MySql>,
+{
     sqlx::query_as::<_, ContactPerson>(&format!(
         "SELECT {COLUMNS} FROM contact_persons WHERE company_id = ? ORDER BY contact_id, id"
     ))
     .bind(company_id)
-    .fetch_all(pool)
+    .fetch_all(executor)
     .await
     .map_err(map_db_error)
 }

@@ -81,7 +81,7 @@ async fn create_fy(
 ) -> i64 {
     fiscal_years::create(
         pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         NewFiscalYear {
             company_id,
             name: name.into(),
@@ -119,7 +119,7 @@ async fn create_acc_with_role(
 ) -> i64 {
     accounts::create(
         pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         NewAccount {
             company_id,
             number: number.into(),

@@ -1021,35 +1021,22 @@ mod tests {
     /// QR-facture est celle de `render_spc_qr_png` (version basse).
     fn pdf_temoin_vectoriel() -> Vec<u8> {
         use kesh_qrbill::{InvoiceLinePdf, InvoicePdfData, LinePdfKind, QrBillI18n};
+        // Story 85-6 — par le constructeur de test unique de `kesh-qrbill`.
         let facture = InvoicePdfData {
             invoice_number: "F-TEST-1".into(),
             invoice_date: chrono::NaiveDate::from_ymd_opt(2026, 10, 31).unwrap(),
-            due_date: None,
-            payment_terms: None,
             creditor_name: "Robert Schneider SA".into(),
             creditor_address_lines: vec!["Rue du Lac 1268".into(), "2501 Biel".into()],
-            creditor_ide: None,
-            creditor_phone: None,
-            creditor_email: None,
-            creditor_website: None,
             debtor_name: "Personne Fictive".into(),
             debtor_address_lines: vec!["Chemin des Essais 7".into(), "1998 Exempleville".into()],
-            debtor_client_number: None,
-            lines: vec![InvoiceLinePdf {
+            ..kesh_qrbill::fixtures::piece_de_test(vec![InvoiceLinePdf {
                 kind: LinePdfKind::Priced,
                 description: "Prestation de test".into(),
                 quantity: dec!(1),
                 unit_price: dec!(100.00),
                 vat_rate: dec!(0),
                 line_total: dec!(100.00),
-            }],
-            subtotal_ht: dec!(100.00),
-            vat_lines: vec![],
-            rounding: rust_decimal::Decimal::ZERO,
-            total: dec!(100.00),
-            currency: Currency::Chf,
-            origin_reference: None,
-            reminder: None,
+            }])
         };
         kesh_qrbill::generate_qr_bill_pdf_with_date(
             &donnees_spc_test(),

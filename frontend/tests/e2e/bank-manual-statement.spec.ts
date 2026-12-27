@@ -461,7 +461,8 @@ test('un utilisateur Consultation ne voit pas le lien, et /bank-import/manual le
 	await expect(page.getByTestId('bank-import-list')).toBeVisible();
 	await expect(page.getByTestId('bank-import-manual-link')).toHaveCount(0);
 	await page.goto('/bank-import/manual');
-	await expect(page).toHaveURL('/');
+	await expect(page).toHaveURL('/bank-import');
+	await expect(page.getByTestId('bank-import-page-title')).toBeVisible();
 });
 
 // ---------------------------------------------------------------------------

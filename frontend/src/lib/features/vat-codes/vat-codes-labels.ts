@@ -125,13 +125,26 @@ export function formBoxDisplay(c: {
 		}
 	} else if (c.formBox !== null) {
 		return `${c.formBox} — ${formBoxLabel(c.formBox)}`;
+	} else if (c.kind === 'purchase') {
+		return absentFormBoxLabel('purchase');
 	}
 	if (aujourdhui !== null) {
 		return i18nMsg('vat-codes-form-box-derived-today', 'déduit du taux ({ $box } aujourd’hui)', {
 			box: aujourdhui,
 		});
 	}
-	return i18nMsg('vat-codes-form-box-by-rate', 'chiffre déduit du taux à la date');
+	return absentFormBoxLabel(c.kind);
+}
+
+/**
+ * Le libellé d'un chiffre absent : pour une vente, le chiffre se déduit du taux à la date ;
+ * pour un achat (Story 85-7a, registre C-0-17), l'achat sans impôt préalable ne compte à
+ * aucun chiffre. Lu par le genre, jamais par le nom d'un code.
+ */
+export function absentFormBoxLabel(kind: string): string {
+	return kind === 'purchase'
+		? i18nMsg('vat-codes-form-box-none', 'aucun chiffre (sans impôt préalable)')
+		: i18nMsg('vat-codes-form-box-by-rate', 'chiffre déduit du taux à la date');
 }
 
 /** Raison d'un taux ignoré par l'installation du jeu ; la raison brute si elle est inconnue. */

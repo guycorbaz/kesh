@@ -29,3 +29,18 @@ export function lineVatAmount(ht: string, ratePercent: string): string {
 	const rate = parseAmount(ratePercent);
 	return base.times(rate).div(100).round(2, Big.roundHalfUp).toFixed(2);
 }
+
+/**
+ * Story 85-7b (AC-10) — la TVA **contenue** dans un montant TVA comprise, en parité exacte avec
+ * le backend `vat_from_gross` (`kesh-core`, `accounting/vat.rs`) : `brut × taux ÷ (100 + taux)`,
+ * arrondie au centime demi loin de zéro, un seul arrondi.
+ *
+ * @param gross montant TVA comprise (string, virgule ou point acceptés)
+ * @param ratePercent taux en pourcent (string, ex. `"8.1"`)
+ * @returns montant TVA à 2 décimales (string, ex. `"8.10"`)
+ */
+export function vatFromGross(gross: string, ratePercent: string): string {
+	const brut = parseAmount(gross);
+	const rate = parseAmount(ratePercent);
+	return brut.times(rate).div(rate.plus(100)).round(2, Big.roundHalfUp).toFixed(2);
+}

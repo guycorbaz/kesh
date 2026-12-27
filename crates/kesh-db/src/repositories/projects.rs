@@ -17,11 +17,14 @@ const PROJECT_COLS: &str = "id, company_id, parent_id, code, name, description, 
 
 /// Liste les projets d'une company (racines puis sous-projets, tri stable). Filtre
 /// les archivés sauf si `include_archived`.
-pub async fn list_by_company(
-    pool: &MySqlPool,
+pub async fn list_by_company<'e, E>(
+    executor: E,
     company_id: i64,
     include_archived: bool,
-) -> Result<Vec<Project>, DbError> {
+) -> Result<Vec<Project>, DbError>
+where
+    E: sqlx::Executor<'e, Database = sqlx::MySql>,
+{
     // `COALESCE(parent_id, id)` regroupe chaque racine avec ses sous-projets ;
     // `parent_id IS NOT NULL` place la racine avant ses enfants ; `id` stabilise.
     let filter = if include_archived {
@@ -34,7 +37,7 @@ pub async fn list_by_company(
          ORDER BY COALESCE(parent_id, id), parent_id IS NOT NULL, id"
     ))
     .bind(company_id)
-    .fetch_all(pool)
+    .fetch_all(executor)
     .await
     .map_err(map_db_error)
 }

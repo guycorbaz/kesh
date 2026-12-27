@@ -68,6 +68,18 @@
 		})(),
 	);
 
+	// Story 110-8 (#1890) — Total passifs et capitaux propres = passifs + capitaux propres
+	// (comptes physiques + les 2 lignes calculées).
+	let totalLiabilitiesAndEquity = $derived(
+		(() => {
+			try {
+				return new Big(dto.totalLiabilities).plus(totalEquityAll).toString();
+			} catch {
+				return '0';
+			}
+		})(),
+	);
+
 	let equityBig = $derived(
 		(() => {
 			try {
@@ -300,6 +312,18 @@
 						</tr>
 					</tfoot>
 				</table>
+			</div>
+
+			<!-- Story 110-8 (#1890) : la somme qui boucle l'équation, sous les capitaux propres,
+			     dans la vue à plat comme dans la vue groupée. -->
+			<div
+				class="flex justify-between border-t border-text-muted px-2 py-1 font-semibold lg:col-span-2"
+				data-testid="balance-sheet-total-liabilities-and-equity"
+			>
+				<span
+					>{i18nMsg('reports-total-liabilities-and-equity', 'Total passifs et capitaux propres')}</span
+				>
+				<span class="font-mono">{fmt(totalLiabilitiesAndEquity)}</span>
 			</div>
 		</div>
 

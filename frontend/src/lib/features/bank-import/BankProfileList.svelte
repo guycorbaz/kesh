@@ -9,6 +9,13 @@
 	import { listBankProfiles, deleteBankProfile } from './bank-profile.api';
 	import type { BankProfile } from './bank-profile.types';
 
+	interface Props {
+		/** #2112 : rôle Comptable+ ; sans lui, pas de *Supprimer* (le 403 du serveur fait foi). */
+		canWrite: boolean;
+	}
+
+	let { canWrite }: Props = $props();
+
 	let profiles = $state<BankProfile[]>([]);
 	let isLoading = $state(true);
 	let errorMessage = $state<string | null>(null);
@@ -88,14 +95,16 @@
 							>
 								{i18nMsg('bank-import-profile-labels-edit', 'Éditer')}
 							</a>
-							<button
-								type="button"
-								onclick={() => handleDelete(profile.id)}
-								data-testid="bank-import-profile-delete-button"
-								class="ml-2 text-error"
-							>
-								{i18nMsg('bank-import-profile-labels-delete', 'Supprimer')}
-							</button>
+							{#if canWrite}
+								<button
+									type="button"
+									onclick={() => handleDelete(profile.id)}
+									data-testid="bank-import-profile-delete-button"
+									class="ml-2 text-error"
+								>
+									{i18nMsg('bank-import-profile-labels-delete', 'Supprimer')}
+								</button>
+							{/if}
 						</td>
 					</tr>
 				{/each}

@@ -1011,7 +1011,7 @@ fn archive_avec(octets: &[u8], nom: &str, contenu: &[u8]) -> Vec<u8> {
             .compression_method(zip::CompressionMethod::Stored);
         for i in 0..entree.len() {
             let mut e = entree.by_index(i).unwrap();
-            let n = e.name().to_string();
+            let n = e.name().unwrap().to_string();
             if e.is_dir() {
                 zip.add_directory(n, opts).unwrap();
                 continue;

@@ -23,6 +23,7 @@
 //! Consultation (403 sur les 3 routes), pré-check de capacité du lot (429 +
 //! `Retry-After` réel) et succès partiel (1 accepted / 2 failed + cap dur 20).
 
+use kesh_db::entities::Acteur;
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
@@ -191,8 +192,9 @@ async fn seed_contact(
 ) -> i64 {
     let contact = contacts::create(
         pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         NewContact {
+            vat_number: None,
             company_id,
             contact_type: ContactType::Personne,
             name: "Pia Rutschmann".into(),
@@ -256,6 +258,8 @@ async fn seed_validated_invoice_lines(
     trop_haute: bool,
 ) -> i64 {
     let mut lines = vec![NewInvoiceLine {
+        vat_code_id: None,
+        price_type: Default::default(),
         revenue_account_id: None,
         line_type: kesh_db::entities::LineType::Priced,
         description: "Prestation".into(),
@@ -265,6 +269,8 @@ async fn seed_validated_invoice_lines(
     }];
     if trop_haute {
         lines.push(NewInvoiceLine {
+            vat_code_id: None,
+            price_type: Default::default(),
             revenue_account_id: None,
             line_type: kesh_db::entities::LineType::Comment,
             description: format!("Début{}Fin", "\n".repeat(50)),
@@ -274,6 +280,8 @@ async fn seed_validated_invoice_lines(
         });
     }
     let new = NewInvoice {
+        vat_rounding: Default::default(),
+        reverse_charge: None,
         company_id,
         contact_id,
         date: NaiveDate::from_ymd_opt(2026, 4, 14).unwrap(),
@@ -282,8 +290,10 @@ async fn seed_validated_invoice_lines(
         lines,
         project_id: None,
     };
-    let (invoice, _lines) = invoices::create(pool, user_id, new).await.unwrap();
-    invoices::validate_invoice(pool, company_id, invoice.id, user_id)
+    let (invoice, _lines) = invoices::create(pool, Acteur::utilisateur(user_id), new)
+        .await
+        .unwrap();
+    invoices::validate_invoice(pool, company_id, invoice.id, Acteur::utilisateur(user_id))
         .await
         .expect("validate_invoice");
     invoice.id
@@ -604,14 +614,18 @@ async fn draft_invoice_returns_400_not_validated(pool: MySqlPool) {
     // Facture créée mais PAS validée.
     let (invoice, _) = invoices::create(
         &pool,
-        admin_id,
+        Acteur::utilisateur(admin_id),
         NewInvoice {
+            vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id,
             contact_id,
             date: NaiveDate::from_ymd_opt(2026, 4, 14).unwrap(),
             due_date: None,
             payment_terms: None,
             lines: vec![NewInvoiceLine {
+                vat_code_id: None,
+                price_type: Default::default(),
                 revenue_account_id: None,
                 line_type: kesh_db::entities::LineType::Priced,
                 description: "Draft".into(),

@@ -9,6 +9,7 @@
 
 mod common;
 
+use kesh_db::entities::Acteur;
 use std::net::SocketAddr;
 use std::path::Path;
 use std::sync::Arc;
@@ -105,7 +106,7 @@ fn forge_jwt(user_id: i64, role: &str, company_id: i64) -> String {
     jsonwebtoken::encode(
         &Header::new(Algorithm::HS256),
         &claims,
-        &EncodingKey::from_secret(TEST_JWT_SECRET),
+        &EncodingKey::from_secret(TEST_JWT_SECRET).expect("secret de test"),
     )
     .unwrap()
 }
@@ -275,8 +276,9 @@ impl Ctx {
     async fn contact(&self, nom: &str, fournisseur: bool) -> i64 {
         contacts::create(
             &self.pool,
-            self.seeded.admin_user_id,
+            Acteur::utilisateur(self.seeded.admin_user_id),
             NewContact {
+                vat_number: None,
                 company_id: self.seeded.company_id,
                 contact_type: ContactType::Entreprise,
                 name: nom.into(),
@@ -781,26 +783,14 @@ async fn patch_d_une_carte(pool: MySqlPool) {
 // AC-5 — concurrence : le type relu sous verrou par les routes (revue P1, B2)
 // ============================================================
 
-/// Attend (dix secondes au plus) qu'une autre connexion de la base de test
-/// exécute une requête qui répond à `motif` (`LIKE`) — bloquée sur un verrou,
-/// pour une requête qui finirait en microsecondes. Sonde `PROCESSLIST` (sans le
-/// privilège `PROCESS`, `INNODB_TRX` est fermé) ; le texte montre les `?`.
+/// Attend (dix secondes au plus, puis panique) qu'une autre connexion de la
+/// base de test exécute une requête qui répond à `motif` — bloquée sur un
+/// verrou, pour une requête qui finirait en microsecondes. Délègue à la sonde
+/// partagée `kesh_db::test_fixtures::attendre_une_requete_en_cours` (#1580) :
+/// le motif `LIKE` y passe **d'un seul tenant** (elle l'enrobe de `%…%`), si
+/// bien que l'ordre de ses morceaux reste imposé.
 async fn attendre_requete_en_cours(pool: &MySqlPool, motif: &str) {
-    for _ in 0..200 {
-        let n: i64 = sqlx::query_scalar(
-            "SELECT COUNT(*) FROM information_schema.PROCESSLIST \
-             WHERE DB = DATABASE() AND ID <> CONNECTION_ID() AND INFO LIKE ?",
-        )
-        .bind(motif)
-        .fetch_one(pool)
-        .await
-        .unwrap();
-        if n > 0 {
-            return;
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-    }
-    panic!("aucune requête en cours ne répond à {motif:?}");
+    kesh_db::test_fixtures::attendre_une_requete_en_cours(pool, &[motif], || false).await;
 }
 
 /// La relecture du type par une route, vue bloquée derrière le retypage.
@@ -1153,6 +1143,7 @@ async fn reglements_et_carte(pool: MySqlPool) {
     let ff = supplier_invoices::create_validated(
         &ctx.pool,
         NewSupplierInvoice {
+            prices_include_vat: false,
             company_id: ctx.seeded.company_id,
             contact_id: fournisseur,
             supplier_invoice_number: Some("FF-1".into()),
@@ -1164,6 +1155,9 @@ async fn reglements_et_carte(pool: MySqlPool) {
             expected_payment_amount: None,
             project_id: None,
             lines: vec![NewSupplierInvoiceLine {
+                vat_code_id: None,
+                vat_amount: None,
+                declared_base_amount: None,
                 description: "Prestation".into(),
                 quantity: dec!(1),
                 unit_price: dec!(100.00),
@@ -1171,7 +1165,7 @@ async fn reglements_et_carte(pool: MySqlPool) {
                 expense_account_id: ctx.seeded.accounts["4000"],
             }],
         },
-        ctx.seeded.admin_user_id,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
     )
     .await
     .expect("facture fournisseur")

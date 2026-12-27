@@ -21,6 +21,7 @@
 mod jour;
 
 use chrono::NaiveDate;
+use kesh_db::entities::Acteur;
 use kesh_db::entities::contact::{ContactType, NewContact};
 use kesh_db::entities::{NewCreditNote, NewInvoice, NewInvoiceLine, SettlementChoice};
 use kesh_db::repositories::invoice_settlements::{
@@ -44,8 +45,9 @@ fn d(y: i32, m: u32, day: u32) -> NaiveDate {
 async fn make_contact(pool: &MySqlPool, seeded: &SeededCompany) -> i64 {
     contacts::create(
         pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         NewContact {
+            vat_number: None,
             company_id: seeded.company_id,
             contact_type: ContactType::Entreprise,
             name: "Client Résiduel".into(),
@@ -94,6 +96,8 @@ async fn validated(
     lines: &[(Decimal, Decimal)],
 ) -> i64 {
     let new = NewInvoice {
+        vat_rounding: Default::default(),
+        reverse_charge: None,
         company_id: seeded.company_id,
         contact_id,
         date: d(2026, 6, 15),
@@ -102,6 +106,8 @@ async fn validated(
         lines: lines
             .iter()
             .map(|(rate, price)| NewInvoiceLine {
+                vat_code_id: None,
+                price_type: Default::default(),
                 revenue_account_id: None,
                 line_type: kesh_db::entities::LineType::Priced,
                 description: "Ligne".into(),
@@ -112,19 +118,24 @@ async fn validated(
             .collect(),
         project_id: None,
     };
-    let (inv, _) = invoices::create(pool, seeded.admin_user_id, new)
+    let (inv, _) = invoices::create(pool, Acteur::utilisateur(seeded.admin_user_id), new)
         .await
         .expect("create invoice");
-    invoices::validate_invoice(pool, seeded.company_id, inv.id, seeded.admin_user_id)
-        .await
-        .expect("validate invoice");
+    invoices::validate_invoice(
+        pool,
+        seeded.company_id,
+        inv.id,
+        Acteur::utilisateur(seeded.admin_user_id),
+    )
+    .await
+    .expect("validate invoice");
     inv.id
 }
 
 async fn settle(pool: &MySqlPool, seeded: &SeededCompany, invoice_id: i64, amount: Decimal) -> i64 {
     invoice_settlements_write::settle_invoice(
         pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         seeded.company_id,
         invoice_id,
         SettlementChoice::InternalAccount {
@@ -151,7 +162,7 @@ async fn credit(
             invoice_id,
             date: d(2026, 7, 1),
         },
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
     .expect("avoir")
@@ -432,10 +443,8 @@ async fn credit_note_list_ttc_matches_rust_form_and_ledger(pool: MySqlPool) {
         !cn.rounding_amount.is_zero(),
         "anti-vacuité : l'arrondi recopié est non nul"
     );
-    let rust_form = kesh_core::accounting::vat::invoice_total_ttc_rounded(
-        lines.iter().map(|l| (l.line_total, l.vat_rate)),
-        cn.rounding_amount,
-    );
+    // Story 85-3 : la forme Rust est le pied de l'avoir (règle de l'avoir).
+    let rust_form = invoices::pied_d_avoir(&cn, &lines).expect("pied").total;
     assert_eq!(listed(cn.id), rust_form, "liste (SQL) ≠ détail (Rust)");
     assert_eq!(listed(cn.id), ledger_credit, "liste ≠ crédit de la créance");
     assert_eq!(listed(cn.id), dec!(1207.70));
@@ -591,14 +600,18 @@ async fn place_3_rounding_account_precedes_designated_accounts(pool: MySqlPool) 
     let contact = make_contact(&pool, &seeded).await;
     let (inv, _) = invoices::create(
         &pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         NewInvoice {
+            vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id: seeded.company_id,
             contact_id: contact,
             date: d(2026, 6, 15),
             due_date: None,
             payment_terms: None,
             lines: vec![NewInvoiceLine {
+                vat_code_id: None,
+                price_type: Default::default(),
                 revenue_account_id: None,
                 line_type: kesh_db::entities::LineType::Priced,
                 description: "Ligne".into(),
@@ -624,7 +637,10 @@ async fn place_3_rounding_account_precedes_designated_accounts(pool: MySqlPool) 
         seeded.admin_user_id,
         inv.id,
     );
-    let tache = tokio::spawn(async move { invoices::validate_invoice(&p, c, id, u).await });
+    let tache =
+        tokio::spawn(
+            async move { invoices::validate_invoice(&p, c, id, Acteur::utilisateur(u)).await },
+        );
     let vue = attendre_une_requete_en_cours(
         &pool,
         &["FROM accounts WHERE id", "account_type IN", "FOR UPDATE"],
@@ -656,12 +672,13 @@ async fn place_3_rounding_account_precedes_designated_accounts(pool: MySqlPool) 
 /// les formes SQL scalaire et jointe comme en Rust (`kesh-core`).
 #[sqlx::test(migrations = "./test-schema")]
 async fn unpriced_lines_change_no_amount(pool: MySqlPool) {
-    use kesh_core::accounting::vat::invoice_total_ttc;
     use kesh_db::entities::LineType;
 
     let seeded = seeded_with_rounding(&pool).await;
     let contact = make_contact(&pool, &seeded).await;
     let ligne = |lt: LineType, rate: Decimal, price: Decimal| NewInvoiceLine {
+        vat_code_id: None,
+        price_type: Default::default(),
         description: "Ligne".into(),
         quantity: if lt == LineType::Priced {
             dec!(1)
@@ -688,8 +705,10 @@ async fn unpriced_lines_change_no_amount(pool: MySqlPool) {
         async move {
             let (inv, lignes) = invoices::create(
                 &pool,
-                admin,
+                Acteur::utilisateur(admin),
                 NewInvoice {
+                    vat_rounding: Default::default(),
+                    reverse_charge: None,
                     company_id: company,
                     contact_id: contact,
                     date: d(2026, 6, 15),
@@ -701,7 +720,7 @@ async fn unpriced_lines_change_no_amount(pool: MySqlPool) {
             )
             .await
             .expect("create invoice");
-            invoices::validate_invoice(&pool, company, inv.id, admin)
+            invoices::validate_invoice(&pool, company, inv.id, Acteur::utilisateur(admin))
                 .await
                 .expect("validate invoice");
             (inv.id, lignes)
@@ -720,7 +739,15 @@ async fn unpriced_lines_change_no_amount(pool: MySqlPool) {
 
     // Rust (`kesh-core`) : les lignes neutres ne comptent pour rien.
     let ttc = |l: &[kesh_db::entities::InvoiceLine]| {
-        invoice_total_ttc(l.iter().map(|x| (x.line_total, x.vat_rate)))
+        invoices::pied_des_lignes(
+            &l.iter()
+                .map(invoices::ligne_pied_de_facture)
+                .collect::<Vec<_>>(),
+            kesh_core::accounting::VatRounding::PerLine,
+            kesh_core::accounting::pied::ArrondiPied::Fige(Decimal::ZERO),
+        )
+        .expect("pied")
+        .total
     };
     assert_eq!(ttc(&l_avec), ttc(&l_sans));
     assert_eq!(

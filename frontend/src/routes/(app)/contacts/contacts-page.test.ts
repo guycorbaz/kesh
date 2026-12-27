@@ -15,13 +15,18 @@ import { render, fireEvent } from '@testing-library/svelte';
 import type { ContactResponse } from '$lib/features/contacts/contacts.types';
 
 vi.mock('$app/environment', () => ({ browser: true }));
+// 108-2 (#2109) : les gestes d'écriture ne se montrent qu'à Admin et Comptable.
+vi.mock('$lib/app/stores/auth.svelte', () => ({
+	authState: { currentUser: { role: 'Comptable', username: 'c', userId: '1' } }
+}));
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 vi.mock('$app/state', () => ({ page: { url: new URL('http://localhost/contacts') } }));
 
 vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 	// Les arguments sont interpolés comme le fait le vrai `i18nMsg`.
 	i18nMsg: (_k: string, fallback: string, args?: Record<string, string | number>) =>
-		args ? fallback.replace(/\{\s*\$(\w+)\s*\}/g, (_, n) => String(args[n] ?? '')) : fallback
+		args ? fallback.replace(/\{\s*\$(\w+)\s*\}/g, (_, n) => String(args[n] ?? '')) : fallback,
+	i18nLocale: () => 'fr-CH'
 }));
 
 vi.mock('$lib/shared/utils/notify', () => ({
@@ -1463,5 +1468,175 @@ describe('v0200 — un bouton grisé dit pourquoi, un pays seul est refusé', ()
 		expect(zone('contact-form-blocked-reason')).not.toBeNull();
 		expect(motif()).toBe('');
 		expect(bouton().disabled).toBe(false);
+	});
+});
+
+// ---------------------------------------------------------------------------
+// Story 72-6a (#2083) — un client qui a des factures émises le reste
+// ---------------------------------------------------------------------------
+
+describe('72-6a — la case « Client » grisée', () => {
+	const parTestid = (id: string) =>
+		document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+	const cc = () => parTestid('contact-form-is-client') as HTMLInputElement;
+	const phrase = () => parTestid('contact-form-is-client-locked-hint');
+
+	async function editer(contact: ContactResponse) {
+		repondre({}, [contact]);
+		render(Page);
+		await settle(30);
+		await ouvrirEdition();
+	}
+
+	it('AC 11 : 3 factures émises → case désactivée et cochée, phrase au pluriel, aria-describedby (M14)', async () => {
+		await editer(c({ id: 70, name: 'Dupont SA', clientInvoiceCount: 3 }));
+		expect(cc().disabled).toBe(true);
+		expect(cc().checked).toBe(true);
+		expect(phrase()?.textContent?.trim()).toBe('Ce contact a 3 factures émises : il reste client.');
+		expect(cc().getAttribute('aria-describedby')).toBe(phrase()?.id);
+	});
+
+	it('AC 11 : 1 facture émise → phrase au singulier (M14, clé -one)', async () => {
+		await editer(c({ id: 71, name: 'Dupont SA', clientInvoiceCount: 1 }));
+		expect(phrase()?.textContent?.trim()).toBe('Ce contact a 1 facture émise : il reste client.');
+	});
+
+	it('AC 11 : sans facture, non client à factures, ou création → case active, aucune phrase', async () => {
+		await editer(c({ id: 72, name: 'A SA', clientInvoiceCount: 0 }));
+		expect(cc().disabled).toBe(false);
+		expect(phrase()).toBeNull();
+		await fermer();
+		document.body.innerHTML = '';
+		vi.clearAllMocks();
+		await editer(c({ id: 73, name: 'B SA', isClient: false, clientInvoiceCount: 4 }));
+		expect(cc().disabled).toBe(false);
+		expect(phrase()).toBeNull();
+		await fermer();
+		await ouvrirCreation();
+		expect(cc().disabled).toBe(false);
+		expect(phrase()).toBeNull();
+	});
+
+	it('AC 12 : la charge utile d’une case grisée envoie isClient: true (M15)', async () => {
+		updateContactMock.mockResolvedValueOnce(c({ id: 74, name: 'Dupont SA' }));
+		await editer(c({ id: 74, name: 'Dupont SA', clientInvoiceCount: 2 }));
+		const form = champ('form-email').closest('form') as HTMLFormElement;
+		await fireEvent.submit(form);
+		await settle(30);
+		expect((updateContactMock.mock.calls[0][1] as { isClient: boolean }).isClient).toBe(true);
+	});
+
+	it('AC 13 : écran périmé — le 409 recoche, grise, affiche le nombre du serveur, notifie et recharge (M16)', async () => {
+		const { notifyError } = await import('$lib/shared/utils/notify');
+		updateContactMock.mockRejectedValueOnce({
+			status: 409,
+			code: 'CONTACT_CLIENT_HAS_INVOICES',
+			message: 'Ce contact a des factures émises : il reste client.',
+			details: { invoiceCount: 2 }
+		});
+		await editer(c({ id: 75, name: 'Dupont SA', clientInvoiceCount: 0 }));
+		expect(cc().disabled).toBe(false);
+		await fireEvent.click(cc());
+		expect(cc().checked).toBe(false);
+		await fireEvent.input(champ('form-phone'), { target: { value: '021 555 00 00' } });
+		const appelsListe = listContactsMock.mock.calls.length;
+		const form = champ('form-email').closest('form') as HTMLFormElement;
+		await fireEvent.submit(form);
+		await settle(50);
+		expect(cc().checked).toBe(true);
+		expect(cc().disabled).toBe(true);
+		expect(phrase()?.textContent?.trim()).toBe('Ce contact a 2 factures émises : il reste client.');
+		expect(notifyError).toHaveBeenCalledWith('Ce contact a des factures émises : il reste client.');
+		expect((champ('form-phone') as HTMLInputElement).value).toBe('021 555 00 00');
+		expect(listContactsMock.mock.calls.length).toBeGreaterThan(appelsListe);
+		expect(document.querySelector('#form-email')).not.toBeNull(); // formulaire resté ouvert
+	});
+});
+
+// Story 85-4b (AC-19) — le formulaire du contact dans un PANNEAU de la page : aucune fenêtre, la
+// liste reste montée, focus au premier champ, *Annuler* et Échap ferment.
+describe('Contact — panneau de la page (85-4b, AC-19)', () => {
+	beforeEach(() => {
+		vi.clearAllMocks();
+		repondre({}, [c({ id: 1, name: 'Démo SA' })]);
+	});
+
+	it('Nouveau : un panneau, sans fenêtre, la liste montée ; Annuler et Échap le ferment', async () => {
+		render(Page);
+		await settle(20);
+		await ouvrirCreation();
+		const panneau = () => document.querySelector('[data-testid="contact-form-panel"]');
+		expect(panneau()).not.toBeNull();
+		expect(document.querySelector('[role="dialog"]')).toBeNull();
+		expect(document.querySelector('table')).not.toBeNull();
+		expect(panneau()!.contains(document.activeElement)).toBe(true);
+		expect(document.querySelector('[data-testid="contact-form-submit"]')?.getAttribute('type')).toBe('submit');
+		// Charte FO2 (revue P1, M3) : le numéro TVA, facultatif, le dit à son libellé.
+		expect(document.querySelector('label[for="form-vat-number"]')?.textContent).toContain('(facultatif)');
+		await fermer();
+		expect(panneau()).toBeNull();
+		await ouvrirCreation();
+		await fireEvent.keyDown(champ('form-name'), { key: 'Escape' });
+		await settle(20);
+		expect(panneau()).toBeNull();
+	});
+});
+
+// Story 85-4b (AC-11) — le numéro TVA : toujours envoyé (remplacement complet), vide → `null`,
+// saisi → tel quel, relu affiché par `formatVatNumber`, refus sous le champ.
+describe('Contact — numéro TVA (85-4b, AC-11)', () => {
+	beforeEach(() => vi.clearAllMocks());
+
+	it('création : champ vide → `vatNumber: null` ; texte saisi → tel quel', async () => {
+		repondre({});
+		createContactMock.mockResolvedValue(c({ id: 9, name: 'Démo SA' }));
+		render(Page);
+		await settle(20);
+		await ouvrirCreation();
+		await saisir('form-name', 'Démo SA', 20);
+		const form = () => champ('form-email').closest('form') as HTMLFormElement;
+		await fireEvent.submit(form());
+		await settle(30);
+		expect((createContactMock.mock.calls[0][0] as { vatNumber: unknown }).vatNumber).toBeNull();
+		await ouvrirCreation();
+		await saisir('form-name', 'Gmbh', 20);
+		await saisir('form-vat-number', 'DE 123.456.789', 20);
+		await fireEvent.submit(form());
+		await settle(30);
+		expect((createContactMock.mock.calls[1][0] as { vatNumber: unknown }).vatNumber).toBe('DE 123.456.789');
+	});
+
+	it('modification d’un autre champ : le numéro relu repart (jamais effacé), affiché avec séparateurs', async () => {
+		repondre({}, [c({ id: 4, name: 'Démo SA', vatNumber: 'CHE109322551' } as never)]);
+		updateContactMock.mockResolvedValue(c({ id: 4, name: 'Démo SA' }));
+		render(Page);
+		await settle(20);
+		await ouvrirEdition();
+		expect((champ('form-vat-number') as HTMLInputElement).value).toBe('CHE-109.322.551 TVA');
+		await saisir('form-phone', '0791234567', 20);
+		await fireEvent.submit(champ('form-email').closest('form') as HTMLFormElement);
+		await settle(30);
+		expect((updateContactMock.mock.calls[0][1] as { vatNumber: unknown }).vatNumber).toBe('CHE-109.322.551 TVA');
+	});
+
+	it('refus `CONTACT_VAT_NUMBER_INVALID` : le message sous le champ, pas au pied', async () => {
+		repondre({});
+		createContactMock.mockRejectedValueOnce({
+			code: 'CONTACT_VAT_NUMBER_INVALID',
+			status: 400,
+			message: 'Numéro TVA suisse invalide : chiffre de contrôle faux.',
+			details: { field: 'vatNumber', reason: 'swiss_format' },
+		});
+		render(Page);
+		await settle(20);
+		await ouvrirCreation();
+		await saisir('form-name', 'Démo SA', 20);
+		await saisir('form-vat-number', 'CHE-109.322.552', 20);
+		await fireEvent.submit(champ('form-email').closest('form') as HTMLFormElement);
+		await settle(30);
+		expect(zone('contact-form-vat-number-error').textContent?.trim()).toBe(
+			'Numéro TVA suisse invalide : chiffre de contrôle faux.',
+		);
+		expect(document.querySelector('[data-testid="contact-form-error"]')).toBeNull();
 	});
 });

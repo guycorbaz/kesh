@@ -374,23 +374,27 @@ const REGISTRE: &[(&str, &str, Statut)] = &[
     (
         "kesh-db/src/repositories/supplier_invoices.rs",
         // Story 48-12a (#975) : le corps de `create_draft_in_tx` est passé dans
-        // `create_draft_in_tx_with_policy` ; celle-là en est l'enveloppe d'une ligne.
-        "create_draft_in_tx_with_policy",
+        // `create_draft_in_tx_with_policy` ; Story 85-7a : puis dans
+        // `create_draft_in_tx_with_options`, dont les deux autres sont l'enveloppe.
+        "create_draft_in_tx_with_options",
         Statut::SansCompteBancaire(
             "la facture naît brouillon ; l'INSERT ne nomme aucun settlement_*",
         ),
     ),
     (
         "kesh-db/src/repositories/supplier_invoices.rs",
-        "validate_in_tx",
+        // Story 85-7a : le corps de `validate_in_tx` est passé dans
+        // `validate_in_tx_avec_avertissements`.
+        "validate_in_tx_avec_avertissements",
         Statut::SansCompteBancaire(
             "brouillon seulement (statut gardé) : l'UPDATE ne nomme aucun settlement_*",
         ),
     ),
     (
         "kesh-db/src/repositories/supplier_invoices.rs",
-        // Story 48-12a (#975) : le corps est passé dans `update_draft_in_tx_with_policy`.
-        "update_draft_in_tx_with_policy",
+        // Story 48-12a (#975) : le corps est passé dans `update_draft_in_tx_with_policy` ;
+        // Story 85-7a : puis dans `update_draft_in_tx_with_options`.
+        "update_draft_in_tx_with_options",
         Statut::SansCompteBancaire(
             "brouillon seulement (statut gardé) ; l'UPDATE ne nomme aucun settlement_*",
         ),

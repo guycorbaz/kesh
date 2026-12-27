@@ -173,9 +173,36 @@ describe('écran des codes TVA', () => {
 			deductiblePct: '100.00',
 			active: false,
 			equivalences: [{ method: 'flat_rate', equivalentCodeId: 2 }],
+			// Story 85-6b2 (AC-3) : l'attribut recopié dans le corps plein (`payloadOf`).
+			reverseCharge: false,
 			version: 2,
 		});
 		await waitFor(() => expect(listMock).toHaveBeenCalledTimes(2));
+	});
+
+	// Story 85-6b2 (AC-3, M12) — l'attribut d'autoliquidation : une ligne de texte sous le libellé,
+	// et recopié dans le corps plein d'une activation ou d'une désactivation (`payloadOf`).
+	it('autoliquidation : ligne de la liste, et attribut recopié au PUT plein de la désactivation', async () => {
+		const UE = code({
+			id: 5,
+			code: 'UE',
+			label: 'Services UE',
+			formBox: 221,
+			rateCategory: null,
+			methods: ['effective', 'net_tax_rate', 'flat_rate'],
+			equivalences: [],
+			reverseCharge: true,
+		});
+		listMock.mockResolvedValue([...CODES, UE]);
+		updateMock.mockResolvedValue(UE);
+		render(Page);
+		await waitFor(() => expect(q('vat-codes-row-UE')).not.toBeNull());
+		expect(q('vat-codes-reverse-charge-UE')!.textContent).toContain('Autoliquidation par le preneur');
+		expect(q('vat-codes-reverse-charge-TVA')).toBeNull();
+		expect(q('vat-codes-reverse-charge-EXPORT')).toBeNull();
+		await fireEvent.click(q('vat-codes-toggle-UE')!);
+		await waitFor(() => expect(updateMock).toHaveBeenCalled());
+		expect(updateMock).toHaveBeenCalledWith(5, expect.objectContaining({ active: false, reverseCharge: true }));
 	});
 
 	it('supprimer : confirmation, puis DELETE avec la version', async () => {

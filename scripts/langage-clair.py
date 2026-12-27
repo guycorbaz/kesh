@@ -14,6 +14,7 @@ chapitre vit dans `docs/manual/fr/chapitres/<manuel>/<nom>.tex`) :
     python3 -I scripts/langage-clair.py glossaire docs/manual/fr/chapitres/utilisateur/facturation.tex --label sec:facturation
     python3 -I scripts/langage-clair.py structure docs/manual/fr/chapitres/utilisateur/facturation.tex --label sec:facturation
 
+Sans `--label`, le chapitre est celui du premier `\\section` du fichier, étiqueté ou non.
 `--lignes A-B` compte dans le fichier de chapitre. Un fichier maître (`user-manual.tex`,
 `admin-manual.tex`) ne porte plus de texte : le script le refuse (code 2) en nommant le
 dossier des chapitres.
@@ -91,15 +92,9 @@ def lire_lignes(chemin: str) -> list[str]:
         return f.read().split("\n")
 
 
-def bornes_label(lignes: list[str], label: str) -> tuple[int, int]:
-    """Bornes (indices 0, fin exclue) du \\section qui porte \\label{label}."""
-    cle = "\\label{" + label + "}"
-    debut = next((i for i, l in enumerate(lignes) if cle in l), None)
-    if debut is None:
-        raise SystemExit(f"étiquette introuvable : {label}")
-    # Le \section qui porte l'étiquette est sur la même ligne ou juste au-dessus.
-    while debut > 0 and not lignes[debut].lstrip().startswith(("\\section", "\\subsection")):
-        debut -= 1
+def bornes_depuis(lignes: list[str], debut: int) -> tuple[int, int]:
+    """Bornes (indices 0, fin exclue) du chapitre ouvert par la ligne `debut`, un \\section
+    ou un \\subsection."""
     niveau = "\\section" if lignes[debut].lstrip().startswith("\\section") else "\\subsection"
     fin = len(lignes)
     for j in range(debut + 1, len(lignes)):
@@ -111,6 +106,27 @@ def bornes_label(lignes: list[str], label: str) -> tuple[int, int]:
     while fin - 1 > debut and lignes[fin - 1].lstrip().startswith("%"):
         fin -= 1
     return debut, fin
+
+
+def bornes_label(lignes: list[str], label: str) -> tuple[int, int]:
+    """Bornes (indices 0, fin exclue) du \\section qui porte \\label{label}."""
+    cle = "\\label{" + label + "}"
+    debut = next((i for i, l in enumerate(lignes) if cle in l), None)
+    if debut is None:
+        raise SystemExit(f"étiquette introuvable : {label}")
+    # Le \section qui porte l'étiquette est sur la même ligne ou juste au-dessus.
+    while debut > 0 and not lignes[debut].lstrip().startswith(("\\section", "\\subsection")):
+        debut -= 1
+    return bornes_depuis(lignes, debut)
+
+
+def bornes_premier_section(lignes: list[str], fichier: str) -> tuple[int, int]:
+    """Bornes du chapitre porté par le premier \\section du fichier, étiqueté ou non."""
+    debut = next((i for i, l in enumerate(lignes) if l.lstrip().startswith("\\section")), None)
+    if debut is None:
+        print(f"aucun \\section dans {fichier} ; donnez --label ou --lignes", file=sys.stderr)
+        raise SystemExit(2)
+    return bornes_depuis(lignes, debut)
 
 
 def refuser_maitre(chemin: str, lignes: list[str]) -> None:
@@ -129,7 +145,10 @@ def extraire(args: argparse.Namespace) -> tuple[list[str], int]:
     if args.lignes:
         a, b = (int(x) for x in args.lignes.split("-"))
         return lignes[a - 1:b], a
-    d, f = bornes_label(lignes, args.label)
+    if args.label is None:
+        d, f = bornes_premier_section(lignes, args.fichier)
+    else:
+        d, f = bornes_label(lignes, args.label)
     return lignes[d:f], d + 1
 
 
@@ -408,7 +427,9 @@ def cmd_structure(args: argparse.Namespace) -> int:
         if "\\keshscreenshot" in l and partie != "\\keshmiseenoeuvre":
             erreurs.append(f"ligne {n} : capture hors de la partie « mise en œuvre »")
     clore()
-    regles = sorted(set(re.findall(r"% (R\d{3})", "\n".join(lignes))))
+    # Tous les marqueurs d'un commentaire (`% R910 R1009`), non le seul premier.
+    regles = sorted({m for l in lignes if "% R" in l
+                     for m in re.findall(r"R\d{3,}[a-z]?", l[l.index("% R"):])})
     for e in erreurs:
         print(e)
     print(f"sous-sections : {sections} ; erreurs de structure : {len(erreurs)} ; "
@@ -421,8 +442,8 @@ def main() -> int:
     p.add_argument("commande", choices=["mesure", "glossaire", "structure"])
     p.add_argument("fichier")
     g = p.add_mutually_exclusive_group()
-    g.add_argument("--label", default="sec:facturation", help="étiquette du chapitre")
-    g.add_argument("--lignes", help="bornes A-B (incluses), pour un chapitre sans étiquette")
+    g.add_argument("--label", default=None, help="étiquette du chapitre (défaut : le premier \\section du fichier)")
+    g.add_argument("--lignes", help="bornes A-B (incluses), au lieu du chapitre entier")
     p.add_argument("--detail", action="store_true", help="liste chaque dépassement")
     p.add_argument("--glossaire", help="fichier qui porte sec:glossaire-comptable (défaut : "
                    "<dossier parent>/utilisateur/annexes.tex)")

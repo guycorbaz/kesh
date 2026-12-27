@@ -23,6 +23,7 @@ import {
 	createContactWithAddressViaApi,
 	ensurePrimaryBankAccountViaApi,
 } from './helpers/api-fixtures';
+import { aucunToast } from './helpers/toasts';
 
 test.beforeAll(async () => {
 	await seedTestState('with-company');
@@ -109,7 +110,7 @@ test('création coupée après l’écriture : avis, lien vers la liste du clien
 	);
 	await expect(page.getByTestId('create-invoice-button')).toHaveCount(0);
 	await expect(page.getByTestId('invoice-form-error')).toHaveCount(0);
-	await expect(page.locator('[data-sonner-toast]')).toHaveCount(0);
+	await aucunToast(page);
 	await expect(page.locator('#invoice-payment-terms')).toBeDisabled();
 	await expect(page.getByTestId('invoice-form-cancel')).toBeEnabled();
 	await capture(page, testInfo, '2-issue-inconnue');

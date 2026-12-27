@@ -397,9 +397,12 @@ async fn expired_token_returns_generic_400(pool: MySqlPool) {
     let user = create_user(&pool, cid, "bob", Some("bob@example.ch"), true).await;
     let app = spawn_app(pool.clone(), recovery_config(), MockMailer::new(), 1000).await;
 
-    // Token fabriqué direct en DB, expiré depuis 1 h (marge large, defer D3).
+    // Token fabriqué direct en DB, expiré depuis 1 h (marge large, defer D3), posé par
+    // l'horloge de la base qui le juge (`NOW(3)`), non celle du test (#1208).
     let (token_clear, token_hash) = kesh_api::auth::api_key::generate_reset_token();
-    let expired_at = (chrono::Utc::now() - TimeDelta::hours(1)).naive_utc();
+    let expired_at = kesh_db::test_fixtures::echeance_par_la_base(&pool, -3600)
+        .await
+        .unwrap();
     password_reset_tokens::create(&pool, user.id, &token_hash, expired_at)
         .await
         .expect("create expired token");

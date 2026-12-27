@@ -50,15 +50,15 @@ Pour que la **réconciliation** puisse créer les écritures vers le bon compte 
    - `1020 Banque` pour un compte courant.
 4. Valider.
 
-**Cas multi-comptes courants** (ex. BCV + UBS) :
+**Cas multi-comptes courants** (ex. deux banques A et B) :
 
 Si vous avez plusieurs comptes courants distincts, **NE PAS** lier les deux au compte parent `1020 Banque`. Sinon les deux cartes de la page d'accueil afficheraient le même solde, celui des deux comptes ensemble, donc faux pour chacun. Le solde d'un compte bancaire est celui du compte comptable lié seul : les sous-comptes ne sont pas comptés.
 
 À la place :
 
 1. Créer des **sous-comptes auxiliaires** via Administration → Plan comptable :
-   - `1020.001 BCV CHF` (parent : `1020`).
-   - `1020.002 UBS CHF` (parent : `1020`).
+   - `1020.001 Banque A CHF` (parent : `1020`).
+   - `1020.002 Banque B CHF` (parent : `1020`).
 2. Lier chaque compte bancaire à son sous-compte respectif.
 
 Le solde affiché en page d'accueil sera alors correct pour chaque compte bancaire séparément.

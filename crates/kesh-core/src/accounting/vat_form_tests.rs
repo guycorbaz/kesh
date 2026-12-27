@@ -793,7 +793,9 @@ fn ligne_hors_de_la_periode_ignoree_sans_avertissement() {
 /// l'avertissement bloquant (aucune contribution). Story 83-4a (AC-11) : une
 /// acquisition à chiffre posé n'est plus « non résolue » (son chiffre est celui de
 /// sa déduction : `acquisition_au_chiffre_de_deduction_du_code`) ; le cas 1 est
-/// désormais une vente à chiffre d'achat.
+/// désormais une vente à chiffre d'achat. Story 85-7a (registre C-0-17) : un achat
+/// sans chiffre (cas 5) est l'achat sans impôt préalable ; sa ligne de TVA est
+/// « TVA sur un code sans impôt », non plus « non résolue » — bloquante de même.
 #[test]
 fn chiffre_fixe_etranger_au_genre_non_resolu() {
     let codes = vec![
@@ -855,7 +857,12 @@ fn chiffre_fixe_etranger_au_genre_non_resolu() {
         .iter()
         .map(|w| w.line_id.unwrap())
         .collect();
-    assert_eq!(ids, BTreeSet::from([1, 2, 3, 4, 5, 6]));
+    assert_eq!(ids, BTreeSet::from([1, 2, 3, 4, 6]));
+    let sans_impot: Vec<i64> = avert(&f, CodeAvertissementFormulaire::TaxOnUntaxedCode)
+        .iter()
+        .map(|w| w.line_id.unwrap())
+        .collect();
+    assert_eq!(sans_impot, [5]);
     assert_eq!(f.warnings.len(), 6, "{:?}", f.warnings);
     assert_eq!(f.totals.tax_due, Decimal::ZERO);
     assert_eq!(f.totals.input_tax, Decimal::ZERO);
@@ -1267,6 +1274,8 @@ fn codes_d_avertissement_dans_les_deux_sens_et_bloquants() {
         (VAT_FORM_CORRECTION_NEGATIVE, false),
         // Story 83-4a (Q-4a-1, C-4a-14) : taux d'une autre période, non bloquant.
         (VAT_FORM_RATE_OF_OTHER_PERIOD, false),
+        // Story 85-8a1 (AC-6, C-8a1-6) : code d'achat sur un produit, non bloquant.
+        (VAT_FORM_PURCHASE_CODE_ON_REVENUE, false),
     ];
     assert_eq!(CodeAvertissementFormulaire::ALL.len(), attendus.len());
     for (code, (s, bloquant)) in CodeAvertissementFormulaire::ALL.iter().zip(attendus) {
@@ -1307,6 +1316,31 @@ fn vente_220_avec_ligne_de_tva() {
         .collect();
     assert_eq!(ids, BTreeSet::from([2, 3]));
     assert!(ligne(&f, 2).contributions.is_empty());
+}
+
+/// Story 85-7a (registre C-0-17) — l'achat sans impôt préalable (genre
+/// `purchase`, sans chiffre ni catégorie) : sa base ne compte à aucun chiffre ;
+/// une ligne de TVA posée sur lui est « TVA sur un code sans impôt ».
+#[test]
+fn achat_sans_impot_prealable_hors_du_decompte() {
+    let jour = d(2024, 5, 2);
+    let f = calcul(
+        an_2024(),
+        vec![c(1, Purchase, None, None)],
+        vec![
+            base(1, 1, jour, 1, dec!(500), dec!(0)),
+            tax(2, 1, jour, 1, dec!(8), dec!(0), AccountRole::VatRecoverable),
+        ],
+    );
+    assert_eq!(non_nuls(&f), BTreeMap::new());
+    assert!(ligne(&f, 1).contributions.is_empty());
+    assert!(ligne(&f, 2).contributions.is_empty());
+    let ids: BTreeSet<i64> = avert(&f, CodeAvertissementFormulaire::TaxOnUntaxedCode)
+        .iter()
+        .map(|w| w.line_id.unwrap())
+        .collect();
+    assert_eq!(ids, BTreeSet::from([2]));
+    assert!(avert(&f, CodeAvertissementFormulaire::BoxUnresolved).is_empty());
 }
 
 // ---------------------------------------------------------------------------
@@ -1801,17 +1835,40 @@ fn proprietes(graine: u64, e: &EntreeFormulaire, f: &FormulaireTva) {
     let deductions: Decimal = CHIFFRES_DES_DEDUCTIONS.iter().map(|&b| ch(f, b)).sum();
     assert_eq!(ch(f, 289), deductions, "{}", ctx());
 
-    // Σ contributions = chiffre (chiffres fixes).
+    // Σ contributions = chiffre (chiffres fixes), au report près du 235 négatif
+    // vers le 200 (correctif #2168, AC-16) : le 235 n'est jamais négatif.
+    let somme_sans_taux = |b: u16| -> Decimal {
+        contributions
+            .iter()
+            .filter(|c| c.rate.is_none() && c.chiffre == b)
+            .map(|c| c.amount)
+            .sum()
+    };
+    // L'excédent se calcule par trimestre (périodicité du générateur) :
+    // Σ max(−s_t, 0), s_t = contributions au 235 des lignes du trimestre t.
+    let mut par_trimestre: BTreeMap<(i32, u32), Decimal> = BTreeMap::new();
+    for l in &f.lines {
+        let t = (l.entry_date.year(), (l.entry_date.month() - 1) / 3);
+        for c in l
+            .contributions
+            .iter()
+            .filter(|c| c.rate.is_none() && c.chiffre == 235)
+        {
+            *par_trimestre.entry(t).or_default() += c.amount;
+        }
+    }
+    let excedent: Decimal = par_trimestre.values().map(|s| (-*s).max(zero)).sum();
+    assert!(ch(f, 235) >= zero, "235 négatif — {}", ctx());
     for x in &f.figures {
         if [289, 299, 500, 510].contains(&x.chiffre) {
             continue;
         }
-        let s: Decimal = contributions
-            .iter()
-            .filter(|c| c.rate.is_none() && c.chiffre == x.chiffre)
-            .map(|c| c.amount)
-            .sum();
-        assert_eq!(s, x.amount, "chiffre {} — {}", x.chiffre, ctx());
+        let attendu = match x.chiffre {
+            235 => somme_sans_taux(235) + excedent,
+            200 => somme_sans_taux(200) + excedent,
+            b => somme_sans_taux(b),
+        };
+        assert_eq!(attendu, x.amount, "chiffre {} — {}", x.chiffre, ctx());
     }
     for c in contributions.iter().filter(|c| c.rate.is_none()) {
         assert!(
@@ -2771,6 +2828,14 @@ fn les_chiffres_ne_dependent_pas_de_la_part_deductible() {
 /// réellement appliqué » : la contre-passation en 2024 d'une diminution de 2023
 /// (base au crédit, TVA à 7,7 %) va au chiffre et au taux anciens, comme au débit.
 /// Story 83-4a (Q-4a-1, C-4a-14) : une contre-passation n'est pas avertie.
+///
+/// Correctif #2168 : cette contre-passation annule une **diminution** ; sa base
+/// contribue au 235 (`−1000`), non au 200. Seule dans sa période, le 235
+/// s'arrête à zéro et l'excédent est porté au 200 (AC-16, décision du décideur
+/// TVA du 2026-12-18) : les chiffres rendus sont `200 = 1000`, `235 = 0`,
+/// `289 = 0`, comme avant le correctif, mais par la règle du report et non par
+/// le défaut #2168 ; la contribution de la ligne est vérifiée. Le chiffre et le
+/// taux anciens, et le 299 (TVA-0005), ne changent pas.
 #[test]
 fn contre_passation_d_une_diminution_ancienne_au_chiffre_ancien() {
     let jour = d(2024, 3, 1);
@@ -2795,7 +2860,19 @@ fn contre_passation_d_une_diminution_ancienne_au_chiffre_ancien() {
         par_taux(&f.supplies_per_rate, ancien),
         vec![(dec!(7.7), dec!(1000), dec!(77))]
     );
-    assert_eq!(ch(&f, CHIFFRE_CONTRE_PRESTATIONS), dec!(1000));
+    // #2168 : la ligne contribue −1000 au 235 ; seule dans la période, le 235
+    // s'arrête à zéro et l'excédent est porté au 200 (AC-16).
+    assert!(
+        ligne(&f, 1)
+            .contributions
+            .iter()
+            .any(|c| c.chiffre == CHIFFRE_DIMINUTIONS && c.amount == dec!(-1000)),
+        "{:?}",
+        ligne(&f, 1).contributions
+    );
+    assert_eq!(ch(&f, CHIFFRE_DIMINUTIONS), dec!(0), "AC-16");
+    assert_eq!(ch(&f, CHIFFRE_CONTRE_PRESTATIONS), dec!(1000), "AC-16");
+    assert_eq!(ch(&f, CHIFFRE_DEDUCTIONS), dec!(0), "AC-16");
     assert_eq!(
         ch(&f, CHIFFRE_CHIFFRE_D_AFFAIRES_IMPOSABLE),
         dec!(1000),
@@ -2823,6 +2900,230 @@ fn contre_passation_d_une_diminution_ancienne_au_chiffre_ancien() {
 fn contre_passee(mut l: LigneCodeeLue) -> LigneCodeeLue {
     l.est_contre_passation = true;
     l
+}
+
+/// Correctif #2168 (U5) — une diminution codée et sa contre-passation **dans la
+/// même période** s'annulent en tout chiffre (200, 205, 235, 3xx, 289, 299, TVA
+/// due), pour un code ordinaire (base au débit, puis base déclarée d'une ligne
+/// `tax` sans base), un code d'option (205) et un code de chiffre fixe 235.
+#[test]
+fn diminution_et_sa_contre_passation_dans_la_periode_s_annulent() {
+    let jour = d(2024, 5, 2);
+    for (nom, fixe) in [
+        ("ordinaire", None),
+        ("option", Some(CHIFFRE_OPTION)),
+        ("fixe 235", Some(CHIFFRE_DIMINUTIONS)),
+    ] {
+        let codes = vec![c(1, Sale, fixe, Some("normal"))];
+        // Base au débit et TVA au débit, puis la contre-passation.
+        let f = calcul(
+            an_2024(),
+            codes.clone(),
+            vec![
+                base(1, 1, jour, 1, dec!(1000), dec!(0)),
+                tax(2, 1, jour, 1, dec!(81), dec!(0), AccountRole::VatPayable),
+                contre_passee(base(3, 2, jour, 1, dec!(0), dec!(1000))),
+                contre_passee(tax(
+                    4,
+                    2,
+                    jour,
+                    1,
+                    dec!(0),
+                    dec!(81),
+                    AccountRole::VatPayable,
+                )),
+            ],
+        );
+        assert!(non_nuls(&f).is_empty(), "{nom} : {:?}", non_nuls(&f));
+        assert!(
+            f.supplies_per_rate
+                .iter()
+                .all(|l| l.base.is_zero() && l.tax.is_zero()),
+            "{nom} : {:?}",
+            f.supplies_per_rate
+        );
+        assert_eq!(f.totals.tax_due, dec!(0), "{nom}");
+        assert!(f.warnings.is_empty(), "{nom} : {:?}", f.warnings);
+        // Une ligne `tax` seule, à base déclarée (la forme du solde codé).
+        let f = calcul(
+            an_2024(),
+            codes,
+            vec![
+                avec_base_declaree(
+                    tax(1, 1, jour, 1, dec!(81), dec!(0), AccountRole::VatPayable),
+                    dec!(1000),
+                ),
+                contre_passee(avec_base_declaree(
+                    tax(2, 2, jour, 1, dec!(0), dec!(81), AccountRole::VatPayable),
+                    dec!(1000),
+                )),
+            ],
+        );
+        assert!(
+            non_nuls(&f).is_empty(),
+            "{nom} déclarée : {:?}",
+            non_nuls(&f)
+        );
+        assert!(
+            f.supplies_per_rate
+                .iter()
+                .all(|l| l.base.is_zero() && l.tax.is_zero()),
+            "{nom} déclarée : {:?}",
+            f.supplies_per_rate
+        );
+        assert_eq!(f.totals.tax_due, dec!(0), "{nom} déclarée");
+    }
+}
+
+/// Correctif #2168, AC-14 et AC-16 (U6) — la contre-passation d'un **escompte**
+/// (ligne `tax` à base déclarée, la forme du solde codé, `b = 1000`, TVA 81)
+/// datée d'une autre période que l'escompte, **seule** dans sa période : sa
+/// ligne contribue `−b` au 235 et `+b` au 3xx, mais le 235 s'arrête à zéro et
+/// l'excédent va au 200 : `235 = 0`, `200 = b`, `289 = 0`, `299 = b`, TVA due
+/// `+81`, aucun avertissement. Avec en plus une diminution `d < b` (300) :
+/// `235 = 0`, `200 = b − d` ; avec `d > b` (1500) : `235 = d − b`, `200 = 0`,
+/// sans report.
+#[test]
+fn contre_passation_d_une_diminution_seule_dans_sa_periode() {
+    let jour = d(2024, 5, 2);
+    let contre = || {
+        contre_passee(avec_base_declaree(
+            tax(1, 1, jour, 1, dec!(0), dec!(81), AccountRole::VatPayable),
+            dec!(1000),
+        ))
+    };
+    let diminution = |d: Decimal| base(2, 2, jour, 1, d, dec!(0));
+    let calculer = |lignes| calcul(an_2024(), vec![c(1, Sale, None, Some("normal"))], lignes);
+    let f = calculer(vec![contre()]);
+    let chiffre = chiffre_du_code(Sale, None, Some("normal"), jour).unwrap();
+    assert!(
+        ligne(&f, 1)
+            .contributions
+            .iter()
+            .any(|c| c.chiffre == CHIFFRE_DIMINUTIONS && c.amount == dec!(-1000)),
+        "contribution par ligne inchangée : {:?}",
+        ligne(&f, 1).contributions
+    );
+    assert_eq!(ch(&f, CHIFFRE_DIMINUTIONS), dec!(0));
+    assert_eq!(ch(&f, CHIFFRE_CONTRE_PRESTATIONS), dec!(1000));
+    assert_eq!(ch(&f, CHIFFRE_DEDUCTIONS), dec!(0));
+    assert_eq!(ch(&f, CHIFFRE_CHIFFRE_D_AFFAIRES_IMPOSABLE), dec!(1000));
+    assert_eq!(
+        par_taux(&f.supplies_per_rate, chiffre),
+        vec![(dec!(8.1), dec!(1000), dec!(81))]
+    );
+    assert_eq!(f.totals.tax_due, dec!(81));
+    assert!(f.warnings.is_empty(), "{:?}", f.warnings);
+
+    let f = calculer(vec![contre(), diminution(dec!(300))]);
+    assert_eq!(ch(&f, CHIFFRE_DIMINUTIONS), dec!(0), "d < b");
+    assert_eq!(ch(&f, CHIFFRE_CONTRE_PRESTATIONS), dec!(700), "d < b");
+    assert_eq!(ch(&f, CHIFFRE_CHIFFRE_D_AFFAIRES_IMPOSABLE), dec!(700));
+
+    let f = calculer(vec![contre(), diminution(dec!(1500))]);
+    assert_eq!(ch(&f, CHIFFRE_DIMINUTIONS), dec!(500), "d > b");
+    assert_eq!(ch(&f, CHIFFRE_CONTRE_PRESTATIONS), dec!(0), "d > b");
+    assert_eq!(ch(&f, CHIFFRE_CHIFFRE_D_AFFAIRES_IMPOSABLE), dec!(-500));
+}
+
+/// Correctif #2168, AC-16 (U8) — une ligne d'un code de chiffre fixe 235 au
+/// **crédit**, seule dans sa période (sans contre-passation) : le même plancher,
+/// quelle que soit la source du 235 négatif — `235 = 0`, `200 = 40`, `289 = 0`,
+/// `299 = 40`.
+#[test]
+fn le_235_s_arrete_a_zero_quelle_que_soit_la_source() {
+    let f = calcul(
+        an_2024(),
+        vec![c(1, Sale, Some(235), Some("normal"))],
+        vec![base(1, 1, d(2024, 5, 2), 1, dec!(0), dec!(40))],
+    );
+    assert_eq!(
+        non_nuls(&f),
+        BTreeMap::from([(200, dec!(40)), (299, dec!(40))])
+    );
+    assert!(f.warnings.is_empty(), "{:?}", f.warnings);
+}
+
+/// Correctif #2168, AC-13 (U7) — ce que la règle ne change pas, chacun avec son
+/// attendu : une vente au crédit va au 200 ; une diminution au débit au 235 ; la
+/// contre-passation d'une **vente imposable** (base au débit, `s < 0`) va au
+/// 235 (`+b`), le 200 inchangé ; celle d'une vente au code 220 diminue le 200 et
+/// le 220 (`−b`) ; une ligne d'un code de chiffre fixe 235 contre-passée diminue
+/// le 235 (`−b`, ici à côté d'une diminution, pour que le plancher d'AC-16 ne
+/// joue pas).
+#[test]
+fn ce_que_la_regle_des_contre_passations_ne_change_pas() {
+    let jour = d(2024, 5, 2);
+    let ordinaire = || vec![c(1, Sale, None, Some("normal"))];
+    // Vente au crédit, sans contre-passation.
+    let f = calcul(
+        an_2024(),
+        ordinaire(),
+        vec![base(1, 1, jour, 1, dec!(0), dec!(1000))],
+    );
+    assert_eq!(
+        non_nuls(&f),
+        BTreeMap::from([(200, dec!(1000)), (299, dec!(1000))]),
+        "vente au crédit"
+    );
+    // La contribution de la ligne elle-même : le plancher du 235 (AC-16)
+    // masquerait, sur les seuls chiffres, une vente rangée au 235.
+    assert!(
+        ligne(&f, 1)
+            .contributions
+            .iter()
+            .any(|c| c.chiffre == CHIFFRE_CONTRE_PRESTATIONS && c.amount == dec!(1000)),
+        "vente au crédit : {:?}",
+        ligne(&f, 1).contributions
+    );
+    // Diminution au débit, sans contre-passation.
+    let f = calcul(
+        an_2024(),
+        ordinaire(),
+        vec![base(1, 1, jour, 1, dec!(100), dec!(0))],
+    );
+    assert_eq!(
+        non_nuls(&f),
+        BTreeMap::from([(235, dec!(100)), (289, dec!(100)), (299, dec!(-100))]),
+        "diminution au débit"
+    );
+    // Contre-passation d'une vente imposable.
+    let f = calcul(
+        an_2024(),
+        ordinaire(),
+        vec![contre_passee(base(1, 1, jour, 1, dec!(1000), dec!(0)))],
+    );
+    assert_eq!(
+        non_nuls(&f),
+        BTreeMap::from([(235, dec!(1000)), (289, dec!(1000)), (299, dec!(-1000))]),
+        "vente imposable contre-passée"
+    );
+    // Contre-passation d'une vente au code 220.
+    let f = calcul(
+        an_2024(),
+        vec![c(1, Sale, Some(220), None)],
+        vec![contre_passee(base(1, 1, jour, 1, dec!(500), dec!(0)))],
+    );
+    assert_eq!(
+        non_nuls(&f),
+        BTreeMap::from([(200, dec!(-500)), (220, dec!(-500)), (289, dec!(-500))]),
+        "vente 220 contre-passée"
+    );
+    // Code de chiffre fixe 235 contre-passé (base au crédit, −40 au 235), à côté
+    // d'une diminution de 100 du même code : 235 = 60 (sans report, AC-16).
+    let f = calcul(
+        an_2024(),
+        vec![c(1, Sale, Some(235), Some("normal"))],
+        vec![
+            base(1, 1, jour, 1, dec!(100), dec!(0)),
+            contre_passee(base(2, 2, jour, 1, dec!(0), dec!(40))),
+        ],
+    );
+    assert_eq!(
+        non_nuls(&f),
+        BTreeMap::from([(235, dec!(60)), (289, dec!(60)), (299, dec!(-60))]),
+        "chiffre fixe 235 contre-passé"
+    );
 }
 
 /// Story 83-4a, décision Q-4a-1 (C-4a-14) — une **vente** de 2024 au crédit dont
@@ -2923,4 +3224,75 @@ fn vente_au_nouveau_taux_avant_le_changement_signalee() {
         lignes.into_iter().map(contre_passee).collect(),
     );
     assert!(avert(&f, CodeAvertissementFormulaire::RateOfOtherPeriod).is_empty());
+}
+
+// ---------------------------------------------------------------------------
+// Story 85-8a1 (AC-6) — le code d'achat sur un compte de produit au décompte
+// ---------------------------------------------------------------------------
+
+/// Une ligne de base au crédit d'un compte de produit.
+fn base_sur_produit(
+    id: i64,
+    entry: i64,
+    jour: NaiveDate,
+    code: i64,
+    credit: Decimal,
+) -> LigneCodeeLue {
+    let mut l = base(id, entry, jour, code, dec!(0), credit);
+    l.account_type = AccountType::Revenue;
+    l
+}
+
+/// La ligne `purchase` d'un produit est signalée et non comptée ; la ligne
+/// `acquisition` signalée **et** comptée à la base du 38x, de signe débit −
+/// crédit (C-8a1-10) ; la même ligne sur une charge, un code de vente et une
+/// ligne étrangère ne sont pas signalés. Non bloquant (M-C4, M-C6).
+#[test]
+fn s8a1_un_code_d_achat_sur_un_produit_est_signale_au_decompte() {
+    let jour = d(2024, 5, 2);
+    let mut sur_charge = base(5, 5, jour, 1, dec!(0), dec!(30));
+    sur_charge.account_type = AccountType::Expense;
+    let f = calcul(
+        an_2024(),
+        vec![
+            c(1, Purchase, None, None),
+            c(2, Acquisition, None, Some("normal")),
+            c(3, Sale, None, Some("normal")),
+            code_de_fixture(4, Purchase, None, None, juridiction_etrangere()),
+        ],
+        vec![
+            base_sur_produit(1, 1, jour, 1, dec!(40)),
+            base_sur_produit(2, 2, jour, 2, dec!(100)),
+            base_sur_produit(3, 3, jour, 3, dec!(200)),
+            base_sur_produit(4, 4, jour, 4, dec!(10)),
+            sur_charge,
+        ],
+    );
+    let signales: Vec<(Option<i64>, bool)> =
+        avert(&f, CodeAvertissementFormulaire::PurchaseCodeOnRevenue)
+            .iter()
+            .map(|w| (w.line_id, w.blocking))
+            .collect();
+    assert_eq!(signales, vec![(Some(1), false), (Some(2), false)]);
+    assert!(
+        ligne(&f, 1).contributions.is_empty(),
+        "base d'un achat non comptée"
+    );
+    // L'acquisition compte à la base du 38x, de signe débit − crédit.
+    assert_eq!(
+        par_taux(&f.acquisitions, 383),
+        vec![(dec!(8.1), dec!(-100), dec!(0))]
+    );
+    // La vente du code de vente seule entre au 200.
+    assert_eq!(ch(&f, 200), dec!(200));
+    assert_eq!(
+        avert(&f, CodeAvertissementFormulaire::ForeignLineIgnored).len(),
+        1,
+        "la ligne étrangère : son seul avertissement"
+    );
+    assert!(!CodeAvertissementFormulaire::PurchaseCodeOnRevenue.est_bloquant());
+    assert_eq!(
+        CodeAvertissementFormulaire::PurchaseCodeOnRevenue.as_str(),
+        "VAT_FORM_PURCHASE_CODE_ON_REVENUE"
+    );
 }

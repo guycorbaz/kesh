@@ -5,6 +5,7 @@
 	import { Input } from '$lib/components/ui/input';
 	import { Notice } from '$lib/components/ui/notice';
 	import ContactPersonsManager from '$lib/features/contacts/ContactPersonsManager.svelte';
+	import { authState } from '$lib/app/stores/auth.svelte';
 	import CompanyConflictNotice from '$lib/features/settings/CompanyConflictNotice.svelte';
 	import {
 		companyEditConflict,
@@ -14,7 +15,7 @@
 	import { isApiError } from '$lib/shared/utils/api-client';
 	import { errorMessageOf } from '$lib/shared/utils/error-message';
 	import { notifyError, notifySuccess } from '$lib/shared/utils/notify';
-	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
+	import { i18nLocale, i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { Plus, Pencil, Archive, Search } from '@lucide/svelte';
 	import { onMount, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
@@ -54,9 +55,17 @@
 	} from '$lib/features/contacts/contacts.types';
 	import {
 		formatIdeNumber,
+		formatVatNumber,
 		normalizeIdeForApi,
 		validateIdeFormat
 	} from '$lib/features/contacts/contact-helpers';
+	import { PagePanel } from '$lib/components/ui/page-panel';
+
+	// #2109 : ces mutations sont Comptable+ ; le masquage ne protège rien, le 403 du serveur fait foi.
+	const canWrite = $derived(
+		authState.currentUser?.role === 'Admin' || authState.currentUser?.role === 'Comptable'
+	);
+	const colonnes = $derived(canWrite ? 6 : 5);
 
 	const CONTACT_TYPES: ContactType[] = ['Personne', 'Entreprise'];
 
@@ -156,6 +165,13 @@
 	let formFirstName = $state('');
 	let formLastName = $state('');
 	let formIsClient = $state(true);
+	// Story 72-6a (#2083) : nombre de factures émises appris du serveur (liste, ou
+	// `409 CONTACT_CLIENT_HAS_INVOICES`). Un seul état commande la case grisée, la
+	// phrase et sa clé : jamais `editing.clientInvoiceCount` seul (périmé après un 409).
+	let lockedInvoiceCount = $state(0);
+	let isClientLocked = $derived(
+		editing !== null && editing.isClient && lockedInvoiceCount > 0
+	);
 	let formIsSupplier = $state(false);
 	let formEmail = $state('');
 	let formPhone = $state('');
@@ -175,6 +191,12 @@
 			formCountry.trim().toUpperCase() === unknownCountryCode.trim().toUpperCase(),
 	);
 	let formIde = $state('');
+	// Story 85-4b (AC-11) — numéro TVA ('' = non renseigné, part en `null`) et son refus
+	// (`CONTACT_VAT_NUMBER_INVALID`), affiché sous le champ tant que la saisie ne change pas.
+	let formVatNumber = $state('');
+	let vatNumberError = $state('');
+	let vatNumberErrorFor = $state('');
+	const vatNumberErrorShown = $derived(vatNumberError && formVatNumber === vatNumberErrorFor ? vatNumberError : '');
 	// Story 16-3b (#151) — numéro de client ('' = non renseigné).
 	let formClientNumber = $state('');
 	let formPaymentTerms = $state('');
@@ -207,6 +229,7 @@
 			formCity,
 			formCountry,
 			formIde,
+			formVatNumber,
 			formClientNumber,
 			formPaymentTerms,
 			formPaymentTermsDays,
@@ -474,6 +497,7 @@
 		formFirstName = '';
 		formLastName = '';
 		formIsClient = true;
+		lockedInvoiceCount = 0;
 		formIsSupplier = false;
 		formEmail = '';
 		formPhone = '';
@@ -484,6 +508,8 @@
 		formCountry = 'CH';
 		unknownCountryCode = null;
 		formIde = '';
+		formVatNumber = '';
+		vatNumberError = '';
 		formClientNumber = '';
 		formPaymentTerms = '';
 		formPaymentTermsDays = '';
@@ -501,6 +527,7 @@
 		formFirstName = c.firstName ?? '';
 		formLastName = c.lastName ?? '';
 		formIsClient = c.isClient;
+		lockedInvoiceCount = c.clientInvoiceCount ?? 0;
 		formIsSupplier = c.isSupplier;
 		formEmail = c.email ?? '';
 		formPhone = c.phone ?? '';
@@ -511,6 +538,10 @@
 		formCountry = c.addressStructured?.country || 'CH';
 		unknownCountryCode = c.addressCountryKnown === false ? formCountry : null;
 		formIde = formatIdeNumber(c.ideNumber);
+		// Story 85-4b (AC-11) — relu affiché (`formatVatNumber`) : le serveur relit séparateurs et
+		// suffixe ; sans cette ligne, le `PUT` (remplacement complet) effacerait le numéro.
+		formVatNumber = formatVatNumber(c.vatNumber, i18nLocale());
+		vatNumberError = '';
 		// ⚠️ `PUT` est un FULL-REPLACE et le même payload sert à créer et à
 		// modifier : sans cette ligne, modifier un simple téléphone EFFACERAIT
 		// le numéro de client, sans qu'aucune compilation ne casse.
@@ -637,6 +668,9 @@
 					country: formCountry.trim() || 'CH'
 				},
 				ideNumber: normalizeIdeForApi(formIde),
+				// Story 85-4b (AC-11) : TOUJOURS envoyé (remplacement complet) ; vide → `null`,
+				// sinon le texte tel quel (le serveur retire espaces, points et tirets).
+				vatNumber: formVatNumber.trim() === '' ? null : formVatNumber,
 				clientNumber: formClientNumber.trim() || null,
 				// #245 (review BH-2) : quand le délai est renseigné, le texte libre
 				// est REMPLACÉ (null) — sinon un texte legacy invisible (champ
@@ -693,12 +727,29 @@
 					// revue de code.
 					ideHolder = null;
 					notifyError(formError);
+				} else if (err.code === 'CONTACT_CLIENT_HAS_INVOICES') {
+					// Écran périmé : le serveur reste maître (72-6a, D7). On recoche, on grise,
+					// on garde le reste de la saisie, on recharge la liste.
+					const details = err.details as { invoiceCount?: number } | undefined;
+					lockedInvoiceCount = details?.invoiceCount ?? 1;
+					formIsClient = true;
+					formError = '';
+					notifyError(err.message);
+					await loadContacts();
 				} else if (err.code === 'CLIENT_NUMBER_ALREADY_EXISTS') {
 					formError = i18nMsg(
 						'contact-error-client-number-duplicate',
 						'Un contact avec ce numéro de client existe déjà'
 					);
 					notifyError(formError);
+				} else if (
+					err.code === 'CONTACT_VAT_NUMBER_INVALID' &&
+					(err.details as { field?: string } | undefined)?.field === 'vatNumber'
+				) {
+					// Story 85-4b (AC-9, AC-11) : sous le champ (`details.field`), message du serveur.
+					vatNumberError = err.message;
+					vatNumberErrorFor = formVatNumber;
+					document.getElementById('form-vat-number')?.focus();
 				} else {
 					formError = err.message;
 					notifyError(err.message);
@@ -732,6 +783,8 @@
 			city: formCity.trim(),
 			country: formCountry,
 			ideNumber: formIde,
+			// Story 85-11 (AC-15) : la saisie, comparée par `normalizeVatNumber`.
+			vatNumber: formVatNumber,
 			clientNumber: formClientNumber.trim(),
 			paymentTermsDays: formPaymentTermsDays.trim(),
 			paymentTerms: formPaymentTerms.trim(),
@@ -785,6 +838,10 @@
 			case 'ideNumber':
 				formIde = formatIdeNumber(src.ideNumber);
 				break;
+			case 'vatNumber':
+				// Story 85-11 (AC-15) : le numéro relu, affiché comme au chargement du contact.
+				formVatNumber = formatVatNumber(src.vatNumber, i18nLocale());
+				break;
 			case 'clientNumber':
 				formClientNumber = src.clientNumber;
 				break;
@@ -822,6 +879,8 @@
 			isClient: yesNo(src.isClient),
 			isSupplier: yesNo(src.isSupplier),
 			ideNumber: formatIdeNumber(src.ideNumber),
+			// Story 85-11 (AC-15) : mise en forme suisse pour un numéro `CHE…`, tel quel sinon.
+			vatNumber: formatVatNumber(src.vatNumber, i18nLocale()),
 			paymentCondition:
 				src.paymentTermsDays.trim() !== ''
 					? days === 1
@@ -898,6 +957,10 @@
 		formBase = stored;
 		editing = fresh;
 		for (const field of conflict.merged) adoptStoredField(field, storedSource);
+		// 72-6a : une facture a pu être validée entre-temps. Même geste que sur
+		// `409 CONTACT_CLIENT_HAS_INVOICES` : la case se recoche et se grise.
+		lockedInvoiceCount = fresh.clientInvoiceCount ?? 0;
+		if (isClientLocked) formIsClient = true;
 		if (conflict.merged.includes('country')) {
 			unknownCountryCode = fresh.addressCountryKnown === false ? formCountry : null;
 		}
@@ -966,17 +1029,31 @@
 </script>
 
 <svelte:head>
-	<title>Contacts — Kesh</title>
+	<title>{i18nMsg('contacts-page-title', "Carnet d'adresses")} — Kesh</title>
 </svelte:head>
 
 <div class="container mx-auto py-6">
 	<div class="flex items-center justify-between mb-6">
 		<h1 class="text-2xl font-bold">{i18nMsg('contacts-page-title', "Carnet d'adresses")}</h1>
-		<Button onclick={openCreate} data-testid="contact-new">
-			<Plus class="w-4 h-4 mr-2" />
-			{i18nMsg('contact-list-new', 'Nouveau contact')}
-		</Button>
+		{#if canWrite}
+			<Button onclick={openCreate} data-testid="contact-new">
+				<Plus class="w-4 h-4 mr-2" />
+				{i18nMsg('contact-list-new', 'Nouveau contact')}
+			</Button>
+		{/if}
 	</div>
+
+	{#if formOpen}
+		<PagePanel
+			title={editing
+				? i18nMsg('contact-form-edit-title', 'Modifier le contact')
+				: i18nMsg('contact-form-create-title', 'Nouveau contact')}
+			testid="contact-form-panel"
+			onclose={() => (formOpen = false)}
+		>
+			{@render formulaireContact()}
+		</PagePanel>
+	{/if}
 
 	<!-- Filtres -->
 	<div class="flex flex-wrap gap-3 mb-4 items-end">
@@ -1030,7 +1107,7 @@
 			>
 				<option value="">—</option>
 				<option value="true">{i18nMsg('contact-form-is-client', 'Client')}</option>
-				<option value="false">Non</option>
+				<option value="false">{i18nMsg('contact-filter-no', 'Non')}</option>
 			</select>
 		</div>
 
@@ -1044,7 +1121,7 @@
 			>
 				<option value="">—</option>
 				<option value="true">{i18nMsg('contact-form-is-supplier', 'Fournisseur')}</option>
-				<option value="false">Non</option>
+				<option value="false">{i18nMsg('contact-filter-no', 'Non')}</option>
 			</select>
 		</div>
 
@@ -1058,7 +1135,7 @@
 			{i18nMsg('contact-filter-archived', 'Inclure archivés')}
 		</label>
 
-		<Button variant="outline" size="sm" onclick={resetFilters}>Réinitialiser</Button>
+		<Button variant="outline" size="sm" onclick={resetFilters}>{i18nMsg('contact-filter-reset', 'Réinitialiser')}</Button>
 	</div>
 
 	{#if loadError}
@@ -1100,19 +1177,23 @@
 					<th class="text-left px-3 py-2">{i18nMsg('contact-col-flags', 'Rôles')}</th>
 					<th class="text-left px-3 py-2">{i18nMsg('contact-col-ide', 'IDE')}</th>
 					<th class="text-left px-3 py-2">{i18nMsg('contact-col-email', 'Email')}</th>
-					<th class="text-right px-3 py-2">{i18nMsg('contact-col-actions', 'Actions')}</th>
+					{#if canWrite}
+						<th class="text-right px-3 py-2">{i18nMsg('contact-col-actions', 'Actions')}</th>
+					{/if}
 				</tr>
 			</thead>
 			<tbody>
 				{#if loading}
-					<tr><td colspan="6" class="text-center py-8 text-muted-foreground">…</td></tr>
+					<tr><td colspan={colonnes} class="text-center py-8 text-muted-foreground">…</td></tr>
 				{:else if contacts.length === 0}
 					<tr>
-						<td colspan="6" class="text-center py-8 text-muted-foreground">
-							{i18nMsg(
-								'contact-empty-list',
-								"Aucun contact. Créez votre premier contact avec le bouton « Nouveau contact »."
-							)}
+						<td colspan={colonnes} class="text-center py-8 text-muted-foreground" data-testid="contact-empty-row">
+							{canWrite
+								? i18nMsg(
+										'contact-empty-list',
+										"Aucun contact. Créez votre premier contact avec le bouton « Nouveau contact »."
+									)
+								: i18nMsg('common-empty', 'Aucun élément trouvé.')}
 						</td>
 					</tr>
 				{:else}
@@ -1147,27 +1228,30 @@
 							</td>
 							<td class="px-3 py-2 font-mono text-xs">{formatIdeNumber(c.ideNumber)}</td>
 							<td class="px-3 py-2">{c.email ?? ''}</td>
-							<td class="px-3 py-2 text-right">
-								{#if c.active}
-									<Button
-										variant="ghost"
-										size="sm"
-										onclick={() => openEdit(c)}
-										data-testid="contact-edit"
-										aria-label={i18nMsg('contact-list-edit', 'Modifier')}
-									>
-										<Pencil class="w-4 h-4" />
-									</Button>
-									<Button
-										variant="ghost"
-										size="sm"
-										onclick={() => openArchive(c)}
-										aria-label={i18nMsg('contact-list-archive', 'Archiver')}
-									>
-										<Archive class="w-4 h-4" />
-									</Button>
-								{/if}
-							</td>
+							{#if canWrite}
+								<td class="px-3 py-2 text-right">
+									{#if c.active}
+										<Button
+											variant="ghost"
+											size="sm"
+											onclick={() => openEdit(c)}
+											data-testid="contact-edit"
+											aria-label={i18nMsg('contact-list-edit', 'Modifier')}
+										>
+											<Pencil class="w-4 h-4" />
+										</Button>
+										<Button
+											variant="ghost"
+											size="sm"
+											onclick={() => openArchive(c)}
+											data-testid="contact-archive"
+											aria-label={i18nMsg('contact-list-archive', 'Archiver')}
+										>
+											<Archive class="w-4 h-4" />
+										</Button>
+									{/if}
+								</td>
+							{/if}
 						</tr>
 					{/each}
 				{/if}
@@ -1178,33 +1262,20 @@
 	<!-- Pagination -->
 	<div class="flex items-center justify-between mt-4 text-sm">
 		<div class="text-muted-foreground">
-			{pageStart}-{pageEnd} sur {total}
+			{i18nMsg('common-pagination-range', '{ $from }–{ $to } sur { $total }', { from: pageStart, to: pageEnd, total })}
 		</div>
 		<div class="flex gap-2">
-			<Button variant="outline" size="sm" disabled={!canPrev} onclick={prevPage}>Précédent</Button>
-			<Button variant="outline" size="sm" disabled={!canNext} onclick={nextPage}>Suivant</Button>
+			<Button variant="outline" size="sm" disabled={!canPrev} onclick={prevPage}>{i18nMsg('common-previous', 'Précédent')}</Button>
+			<Button variant="outline" size="sm" disabled={!canNext} onclick={nextPage}>{i18nMsg('common-next', 'Suivant')}</Button>
 		</div>
 	</div>
 	{/if}
 </div>
 
-<!-- Create/Edit dialog -->
-<Dialog.Root bind:open={formOpen}>
-	<!-- Story 20-3b2 : le formulaire a grandi (langue + civilité) — scroll
-	     interne pour que le footer reste atteignable (E2E « Créer » hors
-	     viewport sinon). -->
-	<!-- Story 99-2 (#1985) : la fiche s'ouvre à 768 px sur deux colonnes. `sm:max-w-sm` du
-	     composant partagé ne cède qu'à une classe de MÊME variante : `max-w-lg` (sans préfixe)
-	     laissait la fenêtre à 384 px dès 640 px d'écran. Le composant n'est pas modifié. -->
-	<Dialog.Content class="max-h-[90vh] overflow-y-auto sm:max-w-[min(48rem,calc(100%-2rem))]">
-		<Dialog.Header>
-			<Dialog.Title>
-				{editing
-					? i18nMsg('contact-form-edit-title', 'Modifier le contact')
-					: i18nMsg('contact-form-create-title', 'Nouveau contact')}
-			</Dialog.Title>
-		</Dialog.Header>
-
+<!-- Story 85-4b (AC-19, C-4b-13) — le formulaire du contact, rendu par le panneau de la page
+     (`PagePanel`, au-dessus de la liste) et non plus dans une fenêtre qui défile : mêmes champs,
+     mêmes gardes, même `<form>` et même bouton `type="submit"`. -->
+{#snippet formulaireContact()}
 		<form
 			class="space-y-3"
 			onsubmit={(e) => {
@@ -1333,7 +1404,14 @@
 
 			<div class="flex gap-4">
 				<label class="flex items-center gap-2">
-					<input type="checkbox" bind:checked={formIsClient} class="w-4 h-4" data-testid="contact-form-is-client" />
+					<input
+						type="checkbox"
+						bind:checked={formIsClient}
+						disabled={isClientLocked}
+						aria-describedby={isClientLocked ? 'contact-form-is-client-locked-hint' : undefined}
+						data-testid="contact-form-is-client"
+						class="w-4 h-4"
+					/>
 					{i18nMsg('contact-form-is-client', 'Client')}
 				</label>
 				<label class="flex items-center gap-2">
@@ -1343,6 +1421,24 @@
 			</div>
 			{@render conflictLine('isClient')}
 			{@render conflictLine('isSupplier')}
+			{#if isClientLocked}
+				<p
+					id="contact-form-is-client-locked-hint"
+					data-testid="contact-form-is-client-locked-hint"
+					class="text-xs text-muted-foreground -mt-2"
+				>
+					{lockedInvoiceCount === 1
+						? i18nMsg(
+								'contact-form-is-client-locked-hint-one',
+								'Ce contact a 1 facture émise : il reste client.'
+							)
+						: i18nMsg(
+								'contact-form-is-client-locked-hint',
+								'Ce contact a { $count } factures émises : il reste client.',
+								{ count: lockedInvoiceCount }
+							)}
+				</p>
+			{/if}
 
 			<div>
 				<label for="form-ide">{i18nMsg('contact-form-ide', 'Numéro IDE (CHE)')}</label>
@@ -1378,6 +1474,41 @@
 				</div>
 				<p class="text-xs text-muted-foreground mt-1">
 					{i18nMsg('contact-form-ide-help', 'Format : CHE-123.456.789')}
+				</p>
+			</div>
+
+			<!-- Story 85-4b (AC-11) — le numéro TVA, à côté de l'IDE : envoyé toujours (remplacement
+			     complet), le refus `CONTACT_VAT_NUMBER_INVALID` sous le champ. -->
+			<div>
+				<!-- Charte FO2 : le champ facultatif le dit à son libellé (revue P1, M3). -->
+				<label for="form-vat-number">{i18nMsg('contact-form-vat-number', 'Numéro TVA (facultatif)')}</label>
+				<Input
+					id="form-vat-number"
+					type="text"
+					bind:value={formVatNumber}
+					data-testid="contact-form-vat-number"
+					class={vatNumberErrorShown ? 'border-destructive' : undefined}
+					aria-invalid={!!vatNumberErrorShown}
+					aria-describedby={vatNumberErrorShown
+						? 'form-vat-number-error form-vat-number-help'
+						: 'form-vat-number-help'}
+				/>
+				{@render conflictLine('vatNumber')}
+				{#if vatNumberErrorShown}
+					<p
+						id="form-vat-number-error"
+						class="mt-1 text-xs text-destructive"
+						role="alert"
+						data-testid="contact-form-vat-number-error"
+					>
+						{vatNumberErrorShown}
+					</p>
+				{/if}
+				<p id="form-vat-number-help" class="text-xs text-muted-foreground mt-1">
+					{i18nMsg(
+						'contact-form-vat-number-help',
+						'Numéro d’un autre pays, ou numéro TVA suisse complet (CHE-123.456.789 TVA).'
+					)}
 				</p>
 			</div>
 
@@ -1602,7 +1733,12 @@
 			</p>
 
 			<div class="flex justify-end gap-2 pt-2">
-				<Button type="button" variant="outline" onclick={() => (formOpen = false)}>
+				<Button
+					type="button"
+					variant="outline"
+					onclick={() => (formOpen = false)}
+					data-testid="contact-form-cancel"
+				>
 					{i18nMsg('contact-form-cancel', 'Annuler')}
 				</Button>
 				<Button
@@ -1616,8 +1752,7 @@
 				</Button>
 			</div>
 		</form>
-	</Dialog.Content>
-</Dialog.Root>
+{/snippet}
 
 <!-- Archive confirm dialog -->
 <Dialog.Root bind:open={archiveOpen}>

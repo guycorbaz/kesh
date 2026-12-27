@@ -8,6 +8,7 @@
 <script lang="ts">
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { isApiError } from '$lib/shared/utils/api-client';
+	import { integerOf, type NumberInputValue } from '$lib/shared/utils/number-input';
 	import {
 		createBankProfile,
 		updateBankProfile,
@@ -49,16 +50,16 @@
 	let decimalSeparator = $state(existing?.decimalSeparator ?? '.');
 	let fieldSeparator = $state(existing?.fieldSeparator ?? ';');
 	let encoding = $state(existing?.encoding ?? '');
-	let headerRowCount = $state(existing?.headerRowCount ?? 1);
+	let headerRowCount = $state<NumberInputValue>(existing?.headerRowCount ?? 1);
 
 	// Column mapping (XOR amount vs debit_credit_split)
 	let useDebitCreditSplit = $state(
 		existing?.columnMapping.debit_credit_split !== undefined,
 	);
-	let dateIdx = $state(existing?.columnMapping.date ?? 0);
-	let amountIdx = $state(existing?.columnMapping.amount ?? 1);
-	let debitIdx = $state(existing?.columnMapping.debit_credit_split?.[0] ?? 1);
-	let creditIdx = $state(existing?.columnMapping.debit_credit_split?.[1] ?? 2);
+	let dateIdx = $state<NumberInputValue>(existing?.columnMapping.date ?? 0);
+	let amountIdx = $state<NumberInputValue>(existing?.columnMapping.amount ?? 1);
+	let debitIdx = $state<NumberInputValue>(existing?.columnMapping.debit_credit_split?.[0] ?? 1);
+	let creditIdx = $state<NumberInputValue>(existing?.columnMapping.debit_credit_split?.[1] ?? 2);
 	let referenceIdx = $state<number | null>(existing?.columnMapping.reference ?? null);
 	let detailsIdx = $state<number | null>(existing?.columnMapping.details ?? null);
 	// Story 27-2 (#624) : colonne Devise facultative ; un champ vidé rend `null`
@@ -71,25 +72,55 @@
 	let isLoading = $state(false);
 	let errorMessage = $state<string | null>(null);
 
+	/** Champs entiers obligatoires, chacun avec son propre avis (Story 111-10, #2199). */
+	type ChampEntier = 'headerRowCount' | 'date' | 'amount' | 'debit' | 'credit';
+	/** Un avis par champ entier obligatoire, distinct de `errorMessage` (refus du serveur). */
+	let fieldErrors = $state<Partial<Record<ChampEntier, string>>>({});
+	/** Retire l'avis du seul champ saisi ; les avis des autres champs restent. */
+	function clearFieldError(champ: ChampEntier): void {
+		fieldErrors = { ...fieldErrors, [champ]: undefined };
+	}
+
 	async function handleSubmit(event: Event): Promise<void> {
 		event.preventDefault();
 		errorMessage = null;
+
+		// Un champ vidé vaut `null` : sans ce contrôle il partirait tel quel au serveur.
+		// Seuls les champs affichés sont lus ; les colonnes facultatives restent hors contrôle.
+		const lus: Partial<Record<ChampEntier, number | null>> = {
+			headerRowCount: integerOf(headerRowCount),
+			date: integerOf(dateIdx),
+			...(useDebitCreditSplit
+				? { debit: integerOf(debitIdx), credit: integerOf(creditIdx) }
+				: { amount: integerOf(amountIdx) }),
+		};
+		const errs: Partial<Record<ChampEntier, string>> = {};
+		for (const [champ, valeur] of Object.entries(lus) as [ChampEntier, number | null][]) {
+			if (valeur === null) {
+				errs[champ] = i18nMsg(
+					'bank-import-profile-errors-integer-required',
+					'Saisissez un nombre entier.',
+				);
+			}
+		}
+		fieldErrors = errs;
+		if (Object.keys(errs).length > 0) return;
 		isLoading = true;
 
 		const unowned = keepUnownedKeys(existing?.columnMapping);
 		const columnMapping = useDebitCreditSplit
 			? {
 					...unowned,
-					date: dateIdx,
-					debit_credit_split: [debitIdx, creditIdx] as [number, number],
+					date: lus.date as number,
+					debit_credit_split: [lus.debit as number, lus.credit as number] as [number, number],
 					reference: referenceIdx ?? undefined,
 					details: detailsIdx ?? undefined,
 					currency: currencyIdx ?? undefined,
 				}
 			: {
 					...unowned,
-					date: dateIdx,
-					amount: amountIdx,
+					date: lus.date as number,
+					amount: lus.amount as number,
 					reference: referenceIdx ?? undefined,
 					details: detailsIdx ?? undefined,
 					currency: currencyIdx ?? undefined,
@@ -103,7 +134,7 @@
 			decimalSeparator,
 			fieldSeparator,
 			encoding: encoding || null,
-			headerRowCount,
+			headerRowCount: lus.headerRowCount as number,
 			// En colonne unique, le serveur refuse `negative` : on envoie
 			// toujours `positive`, quel que soit le choix resté en mémoire.
 			debitSign: useDebitCreditSplit ? debitSign : 'positive',
@@ -118,13 +149,21 @@
 			if (isApiError(err)) {
 				errorMessage = err.message;
 			} else {
-				errorMessage = 'Erreur inattendue.';
+				errorMessage = i18nMsg('error-unexpected', 'Erreur inattendue.');
 			}
 		} finally {
 			isLoading = false;
 		}
 	}
 </script>
+
+{#snippet avisChamp(champ: ChampEntier, testid: string)}
+	{#if fieldErrors[champ]}
+		<p id={testid} role="alert" class="mt-1 text-xs text-error" data-testid={testid}>
+			{fieldErrors[champ]}
+		</p>
+	{/if}
+{/snippet}
 
 <form data-testid="bank-import-profile-form" onsubmit={handleSubmit}>
 	<label class="block text-sm font-medium" for="bank-name-input">
@@ -179,9 +218,9 @@
 				bind:value={fieldSeparator}
 				class="mt-1 block w-full rounded border-border bg-surface p-2 text-text"
 			>
-				<option value=";">; (point-virgule)</option>
-				<option value=",">, (virgule)</option>
-				<option value={"\t"}>\t (tabulation)</option>
+				<option value=";">{i18nMsg('bank-import-profile-labels-field-separator-semicolon', '; (point-virgule)')}</option>
+				<option value=",">{i18nMsg('bank-import-profile-labels-field-separator-comma', ', (virgule)')}</option>
+				<option value={"\t"}>{i18nMsg('bank-import-profile-labels-field-separator-tab', '\\t (tabulation)')}</option>
 			</select>
 		</div>
 		<div>
@@ -209,7 +248,7 @@
 		bind:value={encoding}
 		class="mt-1 block w-full rounded border-border bg-surface p-2 text-text"
 	>
-		<option value="">— Auto-détection —</option>
+		<option value="">{i18nMsg('bank-import-profile-labels-encoding-auto', '— Auto-détection —')}</option>
 		<option value="UTF-8">UTF-8</option>
 		<option value="ISO-8859-1">ISO-8859-1</option>
 	</select>
@@ -222,17 +261,22 @@
 		data-testid="header-row-count-input"
 		type="number"
 		bind:value={headerRowCount}
+		oninput={() => clearFieldError('headerRowCount')}
 		min="0"
 		max="20"
-		aria-describedby="header-row-count-help"
+		aria-invalid={fieldErrors.headerRowCount ? 'true' : undefined}
+		aria-describedby={fieldErrors.headerRowCount
+			? 'header-row-count-help header-row-count-error'
+			: 'header-row-count-help'}
 		class="mt-1 block w-full rounded border-border bg-surface p-2 text-text"
 	/>
 	<p id="header-row-count-help" class="mt-1 text-xs text-text-muted">
 		{i18nMsg(
 			'bank-import-profile-labels-header-row-count-help',
-			'Ligne de titres comprise ; les lignes vides ne comptent pas. Relevé CSV d’UBS : 9.',
+			'Ligne de titres comprise ; les lignes vides ne comptent pas. Exemple : huit lignes de présentation et la ligne de titres font 9.',
 		)}
 	</p>
+	{@render avisChamp('headerRowCount', 'header-row-count-error')}
 
 	<fieldset class="mt-6 border border-border p-4">
 		<legend class="text-sm font-medium">
@@ -272,7 +316,7 @@
 					/>
 					{i18nMsg(
 						'bank-import-profile-labels-debit-sign-negative',
-						'Débits écrits avec un signe moins (−500.00), comme UBS',
+						'Débits écrits avec un signe moins (−500.00)',
 					)}
 				</label>
 			</fieldset>
@@ -280,30 +324,70 @@
 
 		<div class="mt-2 grid grid-cols-2 gap-2">
 			<div>
-				<label for="col-date-input">date</label>
-				<input id="col-date-input" data-testid="col-date-input" type="number" min="0" bind:value={dateIdx} />
+				<label for="col-date-input">{i18nMsg('bank-import-profile-labels-col-date', 'date')}</label>
+				<input
+					id="col-date-input"
+					data-testid="col-date-input"
+					type="number"
+					min="0"
+					bind:value={dateIdx}
+					oninput={() => clearFieldError('date')}
+					aria-invalid={fieldErrors.date ? 'true' : undefined}
+					aria-describedby={fieldErrors.date ? 'col-date-error' : undefined}
+				/>
+				{@render avisChamp('date', 'col-date-error')}
 			</div>
 			{#if useDebitCreditSplit}
 				<div>
-					<label for="col-debit-input">débit</label>
-					<input id="col-debit-input" data-testid="col-debit-input" type="number" min="0" bind:value={debitIdx} />
+					<label for="col-debit-input">{i18nMsg('bank-import-profile-labels-col-debit', 'débit')}</label>
+					<input
+						id="col-debit-input"
+						data-testid="col-debit-input"
+						type="number"
+						min="0"
+						bind:value={debitIdx}
+						oninput={() => clearFieldError('debit')}
+						aria-invalid={fieldErrors.debit ? 'true' : undefined}
+						aria-describedby={fieldErrors.debit ? 'col-debit-error' : undefined}
+					/>
+					{@render avisChamp('debit', 'col-debit-error')}
 				</div>
 				<div>
-					<label for="col-credit-input">crédit</label>
-					<input id="col-credit-input" data-testid="col-credit-input" type="number" min="0" bind:value={creditIdx} />
+					<label for="col-credit-input">{i18nMsg('bank-import-profile-labels-col-credit', 'crédit')}</label>
+					<input
+						id="col-credit-input"
+						data-testid="col-credit-input"
+						type="number"
+						min="0"
+						bind:value={creditIdx}
+						oninput={() => clearFieldError('credit')}
+						aria-invalid={fieldErrors.credit ? 'true' : undefined}
+						aria-describedby={fieldErrors.credit ? 'col-credit-error' : undefined}
+					/>
+					{@render avisChamp('credit', 'col-credit-error')}
 				</div>
 			{:else}
 				<div>
-					<label for="col-amount-input">montant</label>
-					<input id="col-amount-input" data-testid="col-amount-input" type="number" min="0" bind:value={amountIdx} />
+					<label for="col-amount-input">{i18nMsg('bank-import-profile-labels-col-amount', 'montant')}</label>
+					<input
+						id="col-amount-input"
+						data-testid="col-amount-input"
+						type="number"
+						min="0"
+						bind:value={amountIdx}
+						oninput={() => clearFieldError('amount')}
+						aria-invalid={fieldErrors.amount ? 'true' : undefined}
+						aria-describedby={fieldErrors.amount ? 'col-amount-error' : undefined}
+					/>
+					{@render avisChamp('amount', 'col-amount-error')}
 				</div>
 			{/if}
 			<div>
-				<label for="col-reference-input">référence</label>
+				<label for="col-reference-input">{i18nMsg('bank-import-profile-labels-col-reference', 'référence')}</label>
 				<input id="col-reference-input" data-testid="col-reference-input" type="number" min="0" bind:value={referenceIdx} />
 			</div>
 			<div>
-				<label for="col-details-input">détails</label>
+				<label for="col-details-input">{i18nMsg('bank-import-profile-labels-col-details', 'détails')}</label>
 				<input id="col-details-input" data-testid="col-details-input" type="number" min="0" bind:value={detailsIdx} />
 			</div>
 			<div>
@@ -321,7 +405,7 @@
 				<p id="col-currency-help" class="mt-1 text-xs text-text-muted">
 					{i18nMsg(
 						'bank-import-profile-labels-col-currency-help',
-						"Colonne qui porte la devise de chaque ligne. Sans elle, le relevé est supposé en francs suisses (CHF). Relevé CSV d'UBS : 4.",
+						'Colonne qui porte la devise de chaque ligne. Sans elle, le relevé est supposé en francs suisses (CHF).',
 					)}
 				</p>
 			</div>

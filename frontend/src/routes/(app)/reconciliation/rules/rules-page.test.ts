@@ -12,6 +12,10 @@ vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 	i18nMsg: (_key: string, fallback: string) => fallback,
 }));
 
+vi.mock('$lib/app/stores/auth.svelte', () => ({
+	authState: { currentUser: { role: 'Comptable', username: 'c', userId: '1' } },
+}));
+
 const listRulesMock = vi.fn();
 vi.mock('$lib/features/reconciliation/rules/rules.api', () => ({
 	listRules: (...args: unknown[]) => listRulesMock(...args),

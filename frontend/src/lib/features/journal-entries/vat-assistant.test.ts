@@ -239,6 +239,18 @@ describe('codes offerts (AC-1, C-82-1b-12)', () => {
 		expect(codeSelectorShown([], 'purchase', null)).toBe(false);
 	});
 
+	// Story 85-7b (revue P1 M1, C-82-1b-12) : le jeu réel porte l'achat « sans impôt préalable »,
+	// valable en toutes méthodes ; seul, il ne fait pas reparaître le sélecteur au taux net ni au
+	// forfait (pas d'impôt préalable), et l'ouvre en méthode effective.
+	it('le code sans impôt préalable seul n’ouvre le sélecteur d’un achat qu’en méthode effective (mutation)', () => {
+		const sansImpot = CODES.filter((c) => c.kind === 'purchase' && c.rateCategory === null && c.formBox === null);
+		expect(sansImpot).toHaveLength(1);
+		const shown = (s: VatStatusResponse) => codeSelectorShown(assistantCodes(sansImpot, 'purchase', s), 'purchase', s);
+		expect(shown(status())).toBe(true);
+		expect(shown(status({ method: 'net_tax_rate' }))).toBe(false);
+		expect(shown(status({ method: 'flat_rate' }))).toBe(false);
+	});
+
 	it('méthode : celle du statut connu et assujetti, sinon null', () => {
 		expect(assistantMethod(status({ method: 'flat_rate' }))).toBe('flat_rate');
 		expect(assistantMethod(NON_ASSUJETTIE)).toBeNull();

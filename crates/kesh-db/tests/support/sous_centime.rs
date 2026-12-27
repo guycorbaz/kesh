@@ -16,7 +16,7 @@ use sqlx::MySqlPool;
 /// Le montage, écrit une seule fois (validation P3, R7).
 const MONTAGE: &str = include_str!("montage-sous-centime.sql");
 
-/// Amène la facture `invoice_id` (créée à `1 × 100.00`, taux 0, ouverte) à
+/// Amène la facture `invoice_id` (créée à `1 × 100.00`, taux 0, validée) à
 /// `100.0040`, puis vérifie que les quatre valeurs ont bougé.
 ///
 /// `raw_sql` joue toutes les instructions sur **une** connexion : la variable de
@@ -43,6 +43,6 @@ pub async fn amener_sous_le_centime(pool: &MySqlPool, invoice_id: i64) {
     assert_eq!(
         (total, ligne, debit, credit),
         (attendu, attendu, attendu, attendu),
-        "montage : la facture {invoice_id} n'était pas à 1 × 100.00, taux 0, ouverte"
+        "montage : la facture {invoice_id} n'était pas à 1 × 100.00, taux 0, validée"
     );
 }

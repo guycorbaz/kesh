@@ -11,6 +11,7 @@
 
 mod common;
 
+use kesh_db::entities::Acteur;
 use std::net::SocketAddr;
 use std::path::Path;
 use std::sync::Arc;
@@ -124,7 +125,7 @@ fn forge_jwt(user_id: i64, role: Role, company_id: i64) -> String {
     jsonwebtoken::encode(
         &Header::new(Algorithm::HS256),
         &claims,
-        &EncodingKey::from_secret(TEST_JWT_SECRET),
+        &EncodingKey::from_secret(TEST_JWT_SECRET).expect("secret de test"),
     )
     .unwrap()
 }
@@ -215,7 +216,7 @@ async fn compte(
 ) -> i64 {
     accounts::create(
         pool,
-        ctx.user_id,
+        Acteur::utilisateur(ctx.user_id),
         NewAccount {
             company_id: ctx.company_id,
             number: numero.into(),
@@ -259,7 +260,7 @@ async fn seed_plan(pool: &MySqlPool, ctx: &Ctx) -> i64 {
     .await;
     compte(pool, ctx, "3", "Produits", AccountType::Revenue, None).await;
     let a = accounts::find_by_id(pool, ancien).await.unwrap().unwrap();
-    accounts::archive(pool, ancien, a.version, ctx.user_id)
+    accounts::archive(pool, ancien, a.version, Acteur::utilisateur(ctx.user_id))
         .await
         .unwrap();
     ancien
@@ -733,7 +734,7 @@ async fn le_pdf_suit_la_langue_comptable_et_le_pied_reste_francais(pool: MySqlPo
         compte(&pool, &ctx, "4000", "CHA", AccountType::Expense, None).await;
         let ancien = compte(&pool, &ctx, "1090", "ANC", AccountType::Asset, None).await;
         let a = accounts::find_by_id(&pool, ancien).await.unwrap().unwrap();
-        accounts::archive(&pool, ancien, a.version, ctx.user_id)
+        accounts::archive(&pool, ancien, a.version, Acteur::utilisateur(ctx.user_id))
             .await
             .unwrap();
         let app = spawn_app(pool.clone()).await;

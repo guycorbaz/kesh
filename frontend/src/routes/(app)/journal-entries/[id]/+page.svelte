@@ -679,7 +679,7 @@
 <div class="mb-6 flex items-center justify-between">
 	<Button variant="ghost" onclick={() => goto('/journal-entries')}>
 		<ArrowLeft class="h-4 w-4" aria-hidden="true" />
-		Retour
+		{i18nMsg('common-back', 'Retour')}
 	</Button>
 	<!-- ⛔ Les boutons sont ABSENTS, pas désactivés, quand le geste n'est pas
 	     possible : un bouton grisé n'explique rien. Le motif est affiché à leur
@@ -803,7 +803,7 @@
 </div>
 
 {#if loading}
-	<p class="text-sm text-text-muted">Chargement…</p>
+	<p class="text-sm text-text-muted">{i18nMsg('common-loading', 'Chargement…')}</p>
 {:else if errorMsg}
 	<div class="rounded-md border border-destructive bg-destructive/10 px-3 py-2 text-sm text-destructive">
 		{errorMsg}
@@ -956,16 +956,16 @@
 
 	<dl class="mb-6 grid grid-cols-1 gap-x-8 gap-y-2 text-sm sm:grid-cols-2">
 		<div class="flex justify-between border-b border-border py-1">
-			<dt class="text-text-muted">Date</dt>
+			<dt class="text-text-muted">{i18nMsg('journal-entries-col-date', 'Date')}</dt>
 			<!-- v0172-correctifs (#880) : date en forme suisse. -->
 			<dd class="font-medium">{formatSwissDate(entry.entryDate)}</dd>
 		</div>
 		<div class="flex justify-between border-b border-border py-1">
-			<dt class="text-text-muted">Journal</dt>
+			<dt class="text-text-muted">{i18nMsg('journal-entries-col-journal', 'Journal')}</dt>
 			<dd class="font-medium">{entry.journal}</dd>
 		</div>
 		<div class="flex justify-between border-b border-border py-1 sm:col-span-2">
-			<dt class="text-text-muted">Libellé</dt>
+			<dt class="text-text-muted">{i18nMsg('journal-entries-col-description', 'Libellé')}</dt>
 			<dd class="font-medium">{entry.description}</dd>
 		</div>
 	</dl>
@@ -973,12 +973,12 @@
 	<table class="w-full border-collapse text-sm" bind:this={entryTable}>
 		<thead>
 			<tr class="border-b border-border text-left">
-				<th class="py-2 pr-2">Compte</th>
+				<th class="py-2 pr-2">{i18nMsg('journal-entry-form-col-account', 'Compte')}</th>
 				{#if hasProjects}
-					<th class="py-2 pr-2">Compte analytique</th>
+					<th class="py-2 pr-2">{i18nMsg('journal-entry-form-col-project', 'Compte analytique')}</th>
 				{/if}
-				<th class="py-2 pr-2 w-36 text-right">Débit</th>
-				<th class="py-2 pr-2 w-36 text-right">Crédit</th>
+				<th class="py-2 pr-2 w-36 text-right">{i18nMsg('journal-entry-form-col-debit', 'Débit')}</th>
+				<th class="py-2 pr-2 w-36 text-right">{i18nMsg('journal-entry-form-col-credit', 'Crédit')}</th>
 				{#if hasVatCodes}
 					<!-- Story 81-5a (AC-10) — après le crédit, avant « Lettrage », qui reste la dernière. -->
 					<th class="py-2 pr-2">{i18nMsg('journal-entries-vat-col-code', 'Code TVA')}</th>

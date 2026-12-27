@@ -9,6 +9,7 @@
 //! écriture »).
 
 use chrono::NaiveDate;
+use kesh_db::entities::Acteur;
 use kesh_db::entities::account::AccountType;
 use kesh_db::entities::{AccountRole, JournalEntryWithLines, NewAccount};
 use kesh_db::errors::DbError;
@@ -45,7 +46,7 @@ async fn setup(pool: &MySqlPool) -> (SeededCompany, i64, i64) {
     };
     let retained = accounts::create(
         pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         mk(
             "2970",
             "Bénéfice reporté",
@@ -58,7 +59,7 @@ async fn setup(pool: &MySqlPool) -> (SeededCompany, i64, i64) {
     .id;
     let bank = accounts::create(
         pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         mk("1020", "Banque", AccountType::Asset, None),
     )
     .await
@@ -79,7 +80,7 @@ async fn complete_in_tx(
     let r = opening_complement::create_opening_complement_in_tx(
         &mut tx,
         seeded.company_id,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         &[line],
         &[account],
         "Solde d'ouverture — UBS".into(),

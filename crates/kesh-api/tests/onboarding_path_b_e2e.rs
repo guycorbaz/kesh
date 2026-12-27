@@ -453,8 +453,8 @@ async fn full_path_b_flow(pool: MySqlPool) {
         .await
         .unwrap();
     assert_eq!(
-        codes, 29,
-        "le jeu suisse de codes TVA (Story 81-1c ; 83-4a : deux familles d'acquisitions)"
+        codes, 31,
+        "le jeu suisse de codes TVA (Story 81-1c ; 83-4a : deux familles d'acquisitions ; 85-7a : l'achat sans impôt préalable ; 85-6b1 : les services à un assujetti de l'UE)"
     );
     let settings_rows: i64 =
         sqlx::query_scalar("SELECT COUNT(*) FROM company_invoice_settings WHERE company_id = ?")

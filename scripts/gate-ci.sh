@@ -27,7 +27,9 @@
 # ses crates : la CI n'en a aucun, et `dotenvy` le lirait.
 #
 # Sous `mem-guard` s'il n'y est pas déjà ; les verrous de la station restent à
-# l'appelant. Injections de test : KESH_DOCKER, KESH_CARGO, KESH_NO_MEMGUARD.
+# l'appelant. Injections de test : KESH_DOCKER, KESH_CARGO, KESH_NO_MEMGUARD. Les deux
+# premières servent aussi la seconde place de gate du serveur d'exécution (autre conteneur,
+# autre port ; `docs/testing.md` § *Les places de gate*) : ne pas les renommer.
 #
 # Codes : 2 argument ou journal refusé (le journal doit être un fichier ordinaire),
 # 3 `.env` atteignable, 4 base, migration ou seed en échec, 5 journal mal écrit ;

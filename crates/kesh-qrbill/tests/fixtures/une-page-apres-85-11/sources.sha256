@@ -1,0 +1,6 @@
+59798d9e2a358de7b7e36cb5a6e7f43b4047b85d29ce9cd0a9dcfb6890bb9019  crates/kesh-qrbill/src/pdf.rs
+a7ee8a2e890ad43395076f5f579005a53b4e0834f2834d169872c60ee1a17bc2  crates/kesh-qrbill/src/types.rs
+e8fc8884f6406236199e64a79d6f657e175fc95040ebb1cd175f73d58b8f648c  crates/kesh-qrbill/src/fixtures.rs
+5e6ee00dcb669b00df6b333fa8caff57c115b8a6d599af0da56771521da4b86b  crates/kesh-qrbill/src/largeurs.rs
+216e4a5be6749e8c5ec1bcda3334afffec6dd272c554afddea7da7cb96e6ad50  crates/kesh-qrbill/src/texte.rs
+7079a96315b242ad3330f579a5bb675e07c82c04f09707e6849cb1ab67ff70fa  crates/kesh-qrbill/src/generator.rs

@@ -7,7 +7,8 @@
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
+	import { i18nLocale, i18nMsg } from '$lib/shared/utils/i18n.svelte';
+	import { formatSwissRate } from '$lib/shared/utils/amount-format';
 	// v0172-correctifs (#880, § 24 bis) : dates de validité en forme suisse.
 	import { formatSwissDate } from '$lib/features/reports/reports.api';
 	import { isApiError } from '$lib/shared/utils/api-client';
@@ -60,9 +61,13 @@
 	let fValidFrom = $state('');
 	let fValidTo = $state('');
 
-	/** Libellé d'un taux : si `label` est une clé connue, la traduire, sinon afficher tel quel. */
+	/**
+	 * Libellé d'un taux : si `label` est une clé connue, la traduire, sinon afficher tel quel.
+	 * Story 85-4b (AC-18) : les gabarits `product-vat-*` portent le taux (`{ $rate } % — <nom>`),
+	 * écrit par `formatSwissRate`.
+	 */
 	function rateLabel(r: VatRateResponse): string {
-		return i18nMsg(r.label, r.label);
+		return i18nMsg(r.label, r.label, { rate: formatSwissRate(r.rate, i18nLocale()) });
 	}
 
 	/** Groupe les taux par catégorie, triés (actif d'abord, puis validFrom DESC). */

@@ -122,3 +122,6 @@ docs/manual/.mcp.json
 /.claude/settings.local.json
 /.claude/workflows
 **/.svelte-kit/
+
+# Python compilé
+__pycache__/

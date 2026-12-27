@@ -52,6 +52,7 @@ fn facture(
     montant: Decimal,
 ) -> NewSupplierInvoice {
     NewSupplierInvoice {
+        prices_include_vat: false,
         company_id: seeded.company_id,
         contact_id: contact,
         supplier_invoice_number: numero.map(String::from),
@@ -63,6 +64,9 @@ fn facture(
         expected_payment_amount: None,
         project_id: None,
         lines: vec![NewSupplierInvoiceLine {
+            vat_code_id: None,
+            vat_amount: None,
+            declared_base_amount: None,
             description: "Fourniture".into(),
             quantity: dec!(1),
             unit_price: montant,
@@ -78,7 +82,13 @@ async fn creer(
     new: NewSupplierInvoice,
     policy: DuplicatePolicy,
 ) -> Result<supplier_invoices::SupplierInvoiceWithLines, DbError> {
-    supplier_invoices::create_draft_with_policy(pool, new, seeded.admin_user_id, policy).await
+    supplier_invoices::create_draft_with_policy(
+        pool,
+        new,
+        Acteur::utilisateur(seeded.admin_user_id),
+        policy,
+    )
+    .await
 }
 
 async fn brouillon(
@@ -151,13 +161,18 @@ async fn annulee(
     let v = supplier_invoices::create_validated(
         pool,
         facture(seeded, f.supplier_id, numero, date, montant),
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
     .expect("validée");
-    let x = supplier_invoices::cancel(pool, seeded.company_id, v.invoice.id, seeded.admin_user_id)
-        .await
-        .expect("annulée");
+    let x = supplier_invoices::cancel(
+        pool,
+        seeded.company_id,
+        v.invoice.id,
+        Acteur::utilisateur(seeded.admin_user_id),
+    )
+    .await
+    .expect("annulée");
     (x.invoice.id, x.invoice.version)
 }
 
@@ -640,7 +655,7 @@ async fn modifier(
         d.invoice.id,
         d.invoice.version,
         new,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         policy,
     )
     .await;
@@ -990,7 +1005,7 @@ async fn entry_refusals_keep_their_precedence(pool: MySqlPool) {
         999_999,
         1,
         dup.clone(),
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         REFUSE,
     )
     .await
@@ -1002,7 +1017,7 @@ async fn entry_refusals_keep_their_precedence(pool: MySqlPool) {
         b.invoice.id,
         b.invoice.version + 7,
         dup.clone(),
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         REFUSE,
     )
     .await
@@ -1027,7 +1042,7 @@ async fn entry_refusals_keep_their_precedence(pool: MySqlPool) {
         o,
         1,
         facture(&seeded, 999_999, Some("P-1"), jour(2026, 1, 10), dec!(10)),
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         REFUSE,
     )
     .await

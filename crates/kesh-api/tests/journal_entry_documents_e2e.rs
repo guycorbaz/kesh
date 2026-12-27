@@ -186,8 +186,9 @@ async fn seed(pool: &MySqlPool, language: Option<Language>) -> Seeded {
     .unwrap();
     let contact = contacts::create(
         pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         NewContact {
+            vat_number: None,
             company_id: seeded.company_id,
             contact_type: ContactType::Personne,
             name: "Pia Rutschmann".into(),
@@ -223,6 +224,8 @@ async fn seed(pool: &MySqlPool, language: Option<Language>) -> Seeded {
 async fn seed_invoice(pool: &MySqlPool, s: &Seeded, n_lines: usize) -> i64 {
     let lines = (0..n_lines)
         .map(|i| NewInvoiceLine {
+            vat_code_id: None,
+            price_type: Default::default(),
             revenue_account_id: None,
             line_type: kesh_db::entities::LineType::Priced,
             description: format!("Ligne {}", i + 1),
@@ -233,8 +236,10 @@ async fn seed_invoice(pool: &MySqlPool, s: &Seeded, n_lines: usize) -> i64 {
         .collect();
     let (invoice, _) = invoices::create(
         pool,
-        s.admin_id,
+        Acteur::utilisateur(s.admin_id),
         NewInvoice {
+            vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id: s.company_id,
             contact_id: s.contact_id,
             date: NaiveDate::from_ymd_opt(2026, 4, 14).unwrap(),
@@ -246,9 +251,14 @@ async fn seed_invoice(pool: &MySqlPool, s: &Seeded, n_lines: usize) -> i64 {
     )
     .await
     .unwrap();
-    invoices::validate_invoice(pool, s.company_id, invoice.id, s.admin_id)
-        .await
-        .expect("validation");
+    invoices::validate_invoice(
+        pool,
+        s.company_id,
+        invoice.id,
+        Acteur::utilisateur(s.admin_id),
+    )
+    .await
+    .expect("validation");
     invoice.id
 }
 
@@ -382,7 +392,7 @@ async fn la_facture_validee_passe_de_not_frozen_a_frozen_apres_le_pdf(pool: MySq
             invoice_id: facture,
             date: NaiveDate::from_ymd_opt(2026, 4, 20).unwrap(),
         },
-        s.admin_id,
+        Acteur::utilisateur(s.admin_id),
     )
     .await
     .unwrap();

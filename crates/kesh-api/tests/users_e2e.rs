@@ -924,8 +924,8 @@ async fn update_user_deactivate_revokes_sessions(pool: MySqlPool) {
     )
     .await;
     let resp = login_as(&app, "alice", "secure-password-12chars").await;
-    let body: Value = resp.json().await.unwrap();
-    let alice_refresh = body["refreshToken"].as_str().unwrap().to_string();
+    // Story 113-2 (#2070) : le jeton de renouvellement se lit dans le cookie.
+    let alice_refresh = common::refresh_cookie(&resp);
 
     // Get alice's data
     let resp = app
@@ -1429,8 +1429,8 @@ async fn reset_password_revokes_sessions(pool: MySqlPool) {
     )
     .await;
     let resp = login_as(&app, "alice", "secure-password-12chars").await;
-    let body: Value = resp.json().await.unwrap();
-    let alice_refresh = body["refreshToken"].as_str().unwrap().to_string();
+    // Story 113-2 (#2070) : le jeton de renouvellement se lit dans le cookie.
+    let alice_refresh = common::refresh_cookie(&resp);
 
     // Get alice's ID
     let resp = app

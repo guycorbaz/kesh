@@ -48,12 +48,26 @@ describe("motifs d’annulation d’un règlement", () => {
           "LETTERING_ALL_LINES_IN_CLOSED_PERIODS",
           "MATCHED_BANK_TRANSACTION",
           "ACCOUNT_ARCHIVED",
+          "VAT_PERIOD_FILED",
           "PERIOD_LOCKED",
           "FISCAL_YEAR_INVALID",
         ] as const
       ).map((c) => settlementCancelTailMessage(c, null)),
     );
-    expect(textes.size).toBe(6);
+    expect(textes.size).toBe(7);
+  });
+
+  // Story 85-5 (revue de code P3, M1) — une écriture codée dans une période de TVA déposée.
+  it("période de TVA déposée : son texte, mot pour mot le FTL fr-CH, et la période en dates suisses (mutation : période ignorée)", () => {
+    const base =
+      "Cette écriture porte de la TVA codée dans une période de TVA déposée : elle ne s'annule pas. Corrigez par une écriture datée d'une période ouverte, ou demandez à un administrateur de rouvrir le décompte.";
+    expect(settlementCancelTailMessage("VAT_PERIOD_FILED", null)).toBe(base);
+    expect(settlementCancelTailMessage("VAT_PERIOD_FILED", "2026-01-01/2026-03-31")).toBe(
+      `${base} Période déposée : du 01.01.2026 au 31.03.2026.`,
+    );
+    expect(invoiceSettlementCancelMessage("VAT_PERIOD_FILED", "2026-01-01/2026-03-31")).toBe(
+      settlementCancelTailMessage("VAT_PERIOD_FILED", "2026-01-01/2026-03-31"),
+    );
   });
 
   // Story 63-1 (#1752, #1753, AC-13, D5) — l'annulation depuis la fiche est

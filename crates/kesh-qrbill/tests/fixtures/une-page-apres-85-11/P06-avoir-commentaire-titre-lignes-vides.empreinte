@@ -1,0 +1,63 @@
+# empreinte du rendu d'un PDF — kesh-qrbill, format 1
+pages	1
+media-box	1 [0 0 595.27563 841.88983]
+condensat-operations	3b6f386251c58bd02f700dcd54821344481d1110a4e6fffd9b5556259283fe3a
+nombre-operations	289
+police	1 /Helvetica <</BaseFont /Helvetica /Encoding /WinAnsiEncoding /Subtype /Type1 /Type /Font>>
+police	1 /Helvetica-Bold <</BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding /Subtype /Type1 /Type /Font>>
+ressources	1 <</Font <</Helvetica <</BaseFont /Helvetica /Encoding /WinAnsiEncoding /Subtype /Type1 /Type /Font>> /Helvetica-Bold <</BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding /Subtype /Type1 /Type /Font>>>> /Properties <</MC0 <</Intent [/View /Design] /Name (4C617965722031) /Type /OCG /Usage <</CreatorInfo <</Creator (41646F626520496C6C7573747261746F722031342E30) /Subtype /Artwork>> /Type /OCG>>>>>>>>
+texte	20.000002	277.00003	Atelier Exemple Sàrl
+texte	20.000002	272.00003	Rue des Essais 12
+texte	20.000002	268.00003	1000 Lausanne
+texte	20.000002	264.00003	VAT ID: CHE-999.888.777 TVA
+texte	120.000015	277.00003	Avoir
+texte	120.000015	270.00003	N° d'avoir: AV-1374-0001
+texte	120.000015	265.50003	Date: 01.12.2026
+texte	120.000015	261.00003	Original invoice: F-1374-0099
+texte	20.000002	242.00002	Recipient
+texte	20.000002	237.00003	Client Fictif SA
+texte	20.000002	232.50002	Chemin du Modèle 3
+texte	20.000002	228.50003	1200 Genève
+texte	20.000002	167.00003	Description
+texte	110.000015	167.00003	Qty
+texte	130.00002	167.00003	Unit price
+texte	160.00002	167.00003	VAT
+texte	180.00002	167.00003	Total
+texte	20.000002	159.00002	Retour de marchandise
+texte	20.000002	154.00002	Prestation 01
+texte	110.000015	154.00002	1.00
+texte	130.00002	154.00002	12.50
+texte	160.00002	154.00002	8.1 %
+texte	180.00002	154.00002	12.50
+texte	20.000002	149.00002	Prestation 02
+texte	110.000015	149.00002	2.00
+texte	130.00002	149.00002	12.50
+texte	160.00002	149.00002	2.6 %
+texte	180.00002	149.00002	25.00
+texte	20.000002	144.00002	Prestation 03
+texte	110.000015	144.00002	3.00
+texte	130.00002	144.00002	12.50
+texte	160.00002	144.00002	8.1 %
+texte	180.00002	144.00002	37.50
+texte	20.000002	139.00002	Articles retournés en bon état.
+texte	20.000002	124.00001	Crédit à valoir sur la prochaine commande.
+texte	20.000002	119.000015	Prestation 01
+texte	110.000015	119.000015	1.00
+texte	130.00002	119.000015	7.00
+texte	160.00002	119.000015	8.1 %
+texte	180.00002	119.000015	7.00
+texte	20.000002	114.00001	Prestation 02
+texte	110.000015	114.00001	2.00
+texte	130.00002	114.00001	7.00
+texte	160.00002	114.00001	8.1 %
+texte	180.00002	114.00001	14.00
+texte	110.000015	102.00001	Net
+texte	180.00002	102.00001	CHF 96.00
+texte	110.000015	97.500015	VAT 8.1 % on CHF 70.99
+texte	180.00002	97.500015	CHF 5.75
+texte	110.000015	93.00001	VAT 2.6 % on CHF 25.00
+texte	180.00002	93.00001	CHF 0.65
+texte	110.000015	88.50001	Gross
+texte	180.00002	88.50001	CHF 102.40
+texte	110.000015	83.00001	Total (incl. VAT)
+texte	180.00002	83.00001	CHF 102.40

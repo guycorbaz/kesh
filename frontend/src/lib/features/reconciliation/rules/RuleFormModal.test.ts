@@ -22,7 +22,7 @@ vi.mock('$lib/features/projects/projects.api', () => ({
 }));
 
 import RuleFormModal from './RuleFormModal.svelte';
-import { updateRule } from './rules.api';
+import { createRule, updateRule } from './rules.api';
 import type { ReconciliationRule } from './rules.types';
 
 function makeAccounts(): AccountResponse[] {
@@ -234,5 +234,164 @@ describe('RuleFormModal — champs sans maxlength (Story 71-2b, #1339)', () => {
 		const champ = await findByTestId(testid);
 		expect(champ.tagName).toBe('INPUT');
 		expect(champ.hasAttribute('maxlength')).toBe(false);
+	});
+});
+
+// Story 111-10 (#2198) — priorité vidée : refus à l'écran, avis sous le champ (motif de la 111-6).
+// Les tests soumettent par `fireEvent.submit` : ils prouvent le code de Kesh, non la bulle du navigateur.
+describe('RuleFormModal — priorité vidée ou non entière (Story 111-10, #2198)', () => {
+	beforeEach(() => {
+		vi.clearAllMocks();
+		listProjectsMock.mockResolvedValue([]);
+	});
+
+	function existingRule(): ReconciliationRule {
+		return {
+			id: 1,
+			label: 'R1',
+			matchType: 'counterparty_contains',
+			matchValue: 'X',
+			counterpartyAccountId: 10,
+			priority: 100,
+			active: true,
+			defaultProjectId: null,
+			providerType: null,
+			counterpartyEmail: null,
+			direction: null,
+			appliedCount: 0,
+			lastAppliedAt: null,
+			version: 1,
+			createdAt: '2026-10-08T00:00:00',
+			updatedAt: '2026-10-08T00:00:00',
+		};
+	}
+
+	async function monterModification(onSuccess = vi.fn()) {
+		const r = render(RuleFormModal, {
+			rule: existingRule(),
+			accounts: makeAccounts(),
+			onSuccess,
+			onCancel: () => {},
+		});
+		return { ...r, onSuccess };
+	}
+
+	async function monterCreation(onSuccess = vi.fn()) {
+		const r = render(RuleFormModal, {
+			rule: null,
+			accounts: makeAccounts(),
+			onSuccess,
+			onCancel: () => {},
+		});
+		await fireEvent.input(await r.findByTestId('rule-form-label'), { target: { value: 'Loyer' } });
+		await fireEvent.input(await r.findByTestId('rule-form-match-value'), {
+			target: { value: 'REGIE' },
+		});
+		await fireEvent.change(await r.findByTestId('rule-form-counterparty'), {
+			target: { value: '10' },
+		});
+		return { ...r, onSuccess };
+	}
+
+	// M1 (priority brut), M4 (aria-describedby retiré)
+	it('(a) modification, priorité vidée : aucun appel, avis et aria-*', async () => {
+		const { findByTestId, onSuccess } = await monterModification();
+		const champ = await findByTestId('rule-form-priority');
+		await fireEvent.input(champ, { target: { value: '' } });
+		await fireEvent.submit(await findByTestId('rule-form-modal'));
+		expect(updateRule).not.toHaveBeenCalled();
+		expect(onSuccess).not.toHaveBeenCalled();
+		const avis = await findByTestId('rule-form-priority-error');
+		expect(avis.id).toBe('rule-form-priority-error');
+		expect(avis.textContent).toContain('Priorité');
+		expect(avis.closest('label')).toBeNull();
+		expect(champ.getAttribute('aria-invalid')).toBe('true');
+		expect(champ.getAttribute('aria-describedby')).toBe('rule-form-priority-error');
+	});
+
+	// M1
+	it('(b) création, priorité vidée : createRule non appelé, même avis', async () => {
+		const { findByTestId } = await monterCreation();
+		await fireEvent.input(await findByTestId('rule-form-priority'), { target: { value: '' } });
+		await fireEvent.submit(await findByTestId('rule-form-modal'));
+		expect(createRule).not.toHaveBeenCalled();
+		expect((await findByTestId('rule-form-priority-error')).textContent).toContain('Priorité');
+		expect((await findByTestId('rule-form-priority')).getAttribute('aria-invalid')).toBe('true');
+	});
+
+	it("(b') témoin : création avec 50 envoie un number", async () => {
+		vi.mocked(createRule).mockResolvedValueOnce({} as never);
+		const { findByTestId, onSuccess } = await monterCreation();
+		await fireEvent.input(await findByTestId('rule-form-priority'), { target: { value: '50' } });
+		await fireEvent.submit(await findByTestId('rule-form-modal'));
+		expect(createRule).toHaveBeenCalledTimes(1);
+		expect(vi.mocked(createRule).mock.calls[0][0].priority).toBe(50);
+		expect(onSuccess).toHaveBeenCalled();
+	});
+
+	// M1 (code seul : en navigateur la bulle native précède)
+	it('(c) 1.5 refusé en création et en modification', async () => {
+		const m = await monterModification();
+		await fireEvent.input(await m.findByTestId('rule-form-priority'), { target: { value: '1.5' } });
+		await fireEvent.submit(await m.findByTestId('rule-form-modal'));
+		expect(updateRule).not.toHaveBeenCalled();
+		expect(await m.findByTestId('rule-form-priority-error')).toBeTruthy();
+		m.unmount();
+		const c = await monterCreation();
+		await fireEvent.input(await c.findByTestId('rule-form-priority'), { target: { value: '1.5' } });
+		await fireEvent.submit(await c.findByTestId('rule-form-modal'));
+		expect(createRule).not.toHaveBeenCalled();
+		expect(await c.findByTestId('rule-form-priority-error')).toBeTruthy();
+	});
+
+	it('(d) le code ne double pas la borne : 0 part à updateRule', async () => {
+		vi.mocked(updateRule).mockResolvedValueOnce({} as never);
+		const { findByTestId } = await monterModification();
+		await fireEvent.input(await findByTestId('rule-form-priority'), { target: { value: '0' } });
+		await fireEvent.submit(await findByTestId('rule-form-modal'));
+		expect(vi.mocked(updateRule).mock.calls[0][1].priority).toBe(0);
+	});
+
+	// M2 (oninput retiré), M4b (aria-describedby permanent)
+	it("(e) la saisie remet l'avis à zéro, puis l'appel part", async () => {
+		vi.mocked(updateRule).mockResolvedValueOnce({} as never);
+		const { findByTestId, queryByTestId } = await monterModification();
+		const champ = await findByTestId('rule-form-priority');
+		expect(champ.hasAttribute('aria-describedby')).toBe(false);
+		await fireEvent.input(champ, { target: { value: '' } });
+		await fireEvent.submit(await findByTestId('rule-form-modal'));
+		expect(await findByTestId('rule-form-priority-error')).toBeTruthy();
+		await fireEvent.input(champ, { target: { value: '50' } });
+		expect(queryByTestId('rule-form-priority-error')).toBeNull();
+		expect(champ.hasAttribute('aria-invalid')).toBe(false);
+		expect(champ.hasAttribute('aria-describedby')).toBe(false);
+		await fireEvent.submit(await findByTestId('rule-form-modal'));
+		expect(vi.mocked(updateRule).mock.calls[0][1].priority).toBe(50);
+	});
+
+	// M3 (aria-invalid dérivé de errorMsg), M4b
+	it("(e') un autre refus ne pose ni aria-invalid ni avis sur la priorité", async () => {
+		const { findByTestId, queryByTestId } = await monterModification();
+		await fireEvent.input(await findByTestId('rule-form-label'), { target: { value: '' } });
+		await fireEvent.submit(await findByTestId('rule-form-modal'));
+		expect((await findByTestId('rule-form-error')).textContent).toContain('Libellé requis');
+		const champ = await findByTestId('rule-form-priority');
+		expect(champ.hasAttribute('aria-invalid')).toBe(false);
+		expect(champ.hasAttribute('aria-describedby')).toBe(false);
+		expect(queryByTestId('rule-form-priority-error')).toBeNull();
+	});
+
+	// M3 : le refus du serveur ne pose pas aria-invalid sur la priorité
+	it('refus du serveur : priorité sans aria-invalid', async () => {
+		vi.mocked(updateRule).mockRejectedValueOnce({
+			code: 'ACCOUNT_NOT_POSTABLE',
+			status: 400,
+			message: 'Refus.',
+		});
+		const { findByTestId, queryByTestId } = await monterModification();
+		await fireEvent.submit(await findByTestId('rule-form-modal'));
+		await findByTestId('rule-form-error');
+		expect((await findByTestId('rule-form-priority')).hasAttribute('aria-invalid')).toBe(false);
+		expect(queryByTestId('rule-form-priority-error')).toBeNull();
 	});
 });

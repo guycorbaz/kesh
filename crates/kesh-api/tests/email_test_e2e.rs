@@ -8,6 +8,7 @@
 
 mod common;
 
+use kesh_db::entities::Acteur;
 use std::collections::BTreeMap;
 use std::net::SocketAddr;
 use std::path::Path;
@@ -225,8 +226,9 @@ async fn audits_essai(pool: &MySqlPool) -> Vec<(i64, String, i64, Value)> {
 async fn facture_validee(pool: &MySqlPool, company_id: i64, user_id: i64) -> i64 {
     let contact = contacts::create(
         pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         NewContact {
+            vat_number: None,
             company_id,
             contact_type: ContactType::Entreprise,
             name: "Client Court SA".into(),
@@ -254,14 +256,18 @@ async fn facture_validee(pool: &MySqlPool, company_id: i64, user_id: i64) -> i64
     .unwrap();
     let (invoice, _) = invoices::create(
         pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         NewInvoice {
+            vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id,
             contact_id: contact.id,
             date: NaiveDate::from_ymd_opt(2026, 4, 14).unwrap(),
             due_date: Some(NaiveDate::from_ymd_opt(2026, 5, 14).unwrap()),
             payment_terms: None,
             lines: vec![NewInvoiceLine {
+                vat_code_id: None,
+                price_type: Default::default(),
                 revenue_account_id: None,
                 line_type: kesh_db::entities::LineType::Priced,
                 description: "Prestation".into(),
@@ -274,7 +280,7 @@ async fn facture_validee(pool: &MySqlPool, company_id: i64, user_id: i64) -> i64
     )
     .await
     .unwrap();
-    invoices::validate_invoice(pool, company_id, invoice.id, user_id)
+    invoices::validate_invoice(pool, company_id, invoice.id, Acteur::utilisateur(user_id))
         .await
         .expect("validation");
     invoice.id

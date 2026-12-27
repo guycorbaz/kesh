@@ -14,6 +14,7 @@
 
 mod common;
 
+use kesh_db::entities::Acteur;
 use std::net::SocketAddr;
 use std::sync::Arc;
 
@@ -117,8 +118,9 @@ async fn seed(pool: &MySqlPool) -> (i64, i64, i64) {
     let (admin_id, company_id) = (seeded.admin_user_id, seeded.company_id);
     let contact_id = contacts::create(
         pool,
-        admin_id,
+        Acteur::utilisateur(admin_id),
         NewContact {
+            vat_number: None,
             company_id,
             contact_type: ContactType::Personne,
             name: "Pia Rutschmann".into(),
@@ -163,6 +165,8 @@ async fn seed(pool: &MySqlPool) -> (i64, i64, i64) {
 /// Une ligne chiffrée d'une unité.
 fn chiffree(prix: Decimal, taux: Decimal) -> NewInvoiceLine {
     NewInvoiceLine {
+        vat_code_id: None,
+        price_type: Default::default(),
         revenue_account_id: None,
         line_type: kesh_db::entities::LineType::Priced,
         description: "Prestation".into(),
@@ -181,6 +185,8 @@ fn sans_recap(n: usize) -> Vec<NewInvoiceLine> {
 /// Une ligne de commentaire, aux valeurs neutres (`chk_invoice_lines_unpriced_neutral`).
 fn commentaire(texte: &str) -> NewInvoiceLine {
     NewInvoiceLine {
+        vat_code_id: None,
+        price_type: Default::default(),
         revenue_account_id: None,
         line_type: kesh_db::entities::LineType::Comment,
         description: texte.into(),
@@ -198,8 +204,10 @@ async fn brouillon(
 ) -> i64 {
     let (inv, _) = invoices::create(
         pool,
-        admin_id,
+        Acteur::utilisateur(admin_id),
         NewInvoice {
+            vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id,
             contact_id,
             date: common::jour::aujourd_hui_test(),
@@ -428,9 +436,14 @@ async fn la_validation_refuse_une_facture_qui_ne_tient_pas(pool: MySqlPool) {
     // La pièce refusée, validée par le dépôt (sans contrôle), est refusée au rendu : c'est le
     // refus que la validation devance.
     let sans_controle = brouillon(&pool, ids, lignes_trop_hautes).await;
-    invoices::validate_invoice(&pool, company_id, sans_controle, admin_id)
-        .await
-        .expect("validate_invoice par le dépôt");
+    invoices::validate_invoice(
+        &pool,
+        company_id,
+        sans_controle,
+        Acteur::utilisateur(admin_id),
+    )
+    .await
+    .expect("validate_invoice par le dépôt");
     let resp = pdf(&app, &token, sans_controle).await;
     assert_eq!(resp.status(), 400);
     let body: serde_json::Value = resp.json().await.unwrap();
@@ -517,13 +530,14 @@ async fn la_revalidation_d_une_facture_devalidee_est_controlee(pool: MySqlPool) 
         company_id,
         id,
         version,
-        admin_id,
+        Acteur::utilisateur(admin_id),
         InvoiceUpdate {
             contact_id,
             date: common::jour::aujourd_hui_test(),
             due_date: None,
             payment_terms: Some("30 jours net".into()),
             project_id: None,
+            reverse_charge: None,
             lines: {
                 let mut lignes = sans_recap(8);
                 lignes.push(commentaire_haut(PLACE + 1));
@@ -564,7 +578,7 @@ async fn le_controle_ne_masque_ni_le_409_ni_le_404(pool: MySqlPool) {
         vec![chiffree(dec!(100.00), dec!(0)), commentaire_haut(PLACE + 1)],
     )
     .await;
-    invoices::validate_invoice(&pool, company_id, id, admin_id)
+    invoices::validate_invoice(&pool, company_id, id, Acteur::utilisateur(admin_id))
         .await
         .expect("validate_invoice par le dépôt");
     let avant = etat(&pool, id).await;

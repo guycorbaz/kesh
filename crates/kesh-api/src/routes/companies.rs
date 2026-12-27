@@ -801,7 +801,7 @@ pub async fn lock_company_books(
     let company = get_company_for(&current_user, &state.pool).await?;
     let updated = companies::lock_books(
         &state.pool,
-        current_user.user_id,
+        current_user.acteur(),
         company.id,
         req.through,
         state.horloge.aujourd_hui(),

@@ -2,9 +2,27 @@ import { describe, expect, it } from 'vitest';
 import {
 	contactTypeI18nKey,
 	formatIdeNumber,
+	formatVatNumber,
 	normalizeIdeForApi,
 	validateIdeFormat
 } from './contact-helpers';
+
+// Story 85-4b (AC-11) — la seule écriture d'un numéro TVA de contact.
+describe('formatVatNumber', () => {
+	it('numéro suisse : séparateurs de l’IDE et suffixe de la langue', () => {
+		expect(formatVatNumber('CHE109322551', 'fr-CH')).toBe('CHE-109.322.551 TVA');
+		expect(formatVatNumber('CHE109322551', 'de-CH')).toBe('CHE-109.322.551 MWST');
+		expect(formatVatNumber('CHE109322551', 'it-CH')).toBe('CHE-109.322.551 IVA');
+		expect(formatVatNumber('CHE109322551', 'en-CH')).toBe('CHE-109.322.551 VAT');
+	});
+
+	it('numéro d’un autre pays : tel quel ; vide ou absent : rien', () => {
+		expect(formatVatNumber('DE123456789', 'fr-CH')).toBe('DE123456789');
+		expect(formatVatNumber(null, 'fr-CH')).toBe('');
+		expect(formatVatNumber(undefined, 'fr-CH')).toBe('');
+		expect(formatVatNumber('', 'fr-CH')).toBe('');
+	});
+});
 
 describe('formatIdeNumber', () => {
 	it('formate une forme normalisée standard', () => {

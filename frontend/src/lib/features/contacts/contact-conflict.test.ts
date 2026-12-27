@@ -8,6 +8,7 @@ import {
 	CONTACT_CONFLICT_NORMALIZERS,
 	contactConflictValues,
 	contactEditSourceOf,
+	normalizeVatNumber,
 } from './contact-conflict';
 import type { ContactResponse } from './contacts.types';
 
@@ -60,6 +61,7 @@ describe('les champs comparés', () => {
 			'city',
 			'country',
 			'ideNumber',
+			'vatNumber',
 			'clientNumber',
 			'paymentCondition',
 			'language',
@@ -165,5 +167,57 @@ describe('la règle de la 34-6 appliquée à un contact', () => {
 		const stored = contact({ ideNumber: 'CHE109322551' });
 		const input = { ...contact(), ideNumber: 'CHE-109.322.551' };
 		expect(jug(base, stored, input).kind).toBe('already-saved');
+	});
+});
+
+// Story 85-11 (AC-15, #1370) — le numéro TVA de 85-4b entre dans la règle : changé ailleurs, il
+// est signalé et repris ; changé des deux côtés, il fait un conflit ; il se compare comme le
+// serveur le range (`normaliser_numero_tva_contact`).
+describe('le numéro TVA dans la règle de la 34-6', () => {
+	const jug = (base: ContactResponse, stored: ContactResponse, input: ContactResponse) =>
+		companyEditConflict(values(base), values(stored), values(input), CONTACT_CONFLICT_FIELDS, CONTACT_CONFLICT_NORMALIZERS);
+
+	it('suit l’IDE dans la liste des champs, à sa place d’affichage', () => {
+		const champs = [...CONTACT_CONFLICT_FIELDS];
+		expect(champs.indexOf('vatNumber')).toBe(champs.indexOf('ideNumber') + 1);
+	});
+
+	it('changé ailleurs seulement : repris et signalé, rien d’écrasé', () => {
+		const r = jug(contact({ vatNumber: null }), contact({ vatNumber: 'DE123456789' }), contact({ vatNumber: null }));
+		expect(r.merged).toEqual(['vatNumber']);
+		expect(r.changed).toEqual([]);
+		expect(r.input.vatNumber).toBe('DE123456789');
+	});
+
+	it('changé des deux côtés autrement : la saisie n’écrase pas en silence', () => {
+		const r = jug(contact({ vatNumber: null }), contact({ vatNumber: 'DE111111111' }), contact({ vatNumber: 'DE222222222' }));
+		expect(r.changed).toEqual(['vatNumber']);
+		expect(r.kind).toBe('changed');
+	});
+
+	it('un numéro suisse saisi avec ses séparateurs et son suffixe égale le numéro rangé', () => {
+		for (const saisie of ['CHE-123.456.789 TVA', 'CHE-123.456.789 MWST', 'CHE 123 456 789 VAT']) {
+			const r = jug(contact({ vatNumber: 'CHE123456789' }), contact({ vatNumber: 'CHE123456789' }), contact({ vatNumber: saisie }));
+			expect(r.merged, saisie).toEqual([]);
+			expect(r.changed, saisie).toEqual([]);
+		}
+	});
+
+	it('un numéro étranger se range comme le serveur : majuscules, sans espaces, points ni tirets', () => {
+		const r = jug(contact({ vatNumber: 'DE123456789' }), contact({ vatNumber: 'DE123456789' }), contact({ vatNumber: 'de 123.456-789' }));
+		expect(r.merged).toEqual([]);
+		expect(r.changed).toEqual([]);
+	});
+
+	it('inchangé partout : rien', () => {
+		const c = contact({ vatNumber: 'DE123456789' });
+		expect(jug(c, c, c)).toMatchObject({ kind: 'unchanged', changed: [], merged: [] });
+	});
+
+	it('normalizeVatNumber : vide ⇔ null, suffixe retiré des seuls numéros CHE', () => {
+		expect(normalizeVatNumber(null)).toBe('');
+		expect(normalizeVatNumber('  ')).toBe('');
+		expect(normalizeVatNumber('che-109.322.551 mwst')).toBe('CHE109322551');
+		expect(normalizeVatNumber('ATU12345VAT')).toBe('ATU12345VAT');
 	});
 });

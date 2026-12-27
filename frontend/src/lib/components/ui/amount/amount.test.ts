@@ -32,4 +32,12 @@ describe('Amount (98-1)', () => {
 		expect([...el.classList]).not.toContain('font-mono');
 		expect([...el.classList]).toContain('tabular-nums');
 	});
+
+	// Story 85-4b (revue P2, L-1) — le montant d'une ligne de total, demi-gras comme son libellé.
+	it('`strong` : demi-gras au lieu de la graisse moyenne, même allure sinon', () => {
+		const classes = [...rendre('308.10', { strong: true }).classList];
+		expect(classes).toContain('font-semibold');
+		expect(classes).not.toContain('font-medium');
+		expect(classes).toEqual(expect.arrayContaining(['tabular-nums', 'whitespace-nowrap']));
+	});
 });

@@ -9,7 +9,7 @@
 	import { isApiError } from '$lib/shared/utils/api-client';
 	import { isSettlementOutcomeUnknown } from '$lib/shared/utils/unknown-outcome';
 	import { goto } from '$app/navigation';
-	import { tick } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import { Plus, Trash2, Package, MessageSquareText, ArrowUp, ArrowDown } from '@lucide/svelte';
 	import Big from 'big.js';
 
@@ -23,7 +23,6 @@
 	} from '$lib/features/invoices/invoices.types';
 	import {
 		addDaysIso,
-		computeInvoiceTotal,
 		computeLineTotal,
 		formatInvoiceTotal,
 	} from '$lib/features/invoices/invoice-helpers';
@@ -71,6 +70,26 @@
 		unitPriceProblem,
 	} from '$lib/features/invoices/unit-price';
 	import { readJournalAmount } from '$lib/features/journal-entries/balance';
+	// Story 85-4b (AC-3 à AC-8) — la colonne *Code*, la proposition, le pied, les avertissements.
+	import VatCodeSelect from '$lib/features/vat-codes/VatCodeSelect.svelte';
+	import { codesDeVente, JURIDICTION_SUISSE } from '$lib/features/vat-codes/vat-code-select';
+	import { codeLabel } from '$lib/features/vat-codes/vat-codes-labels';
+	import { showVatCodeField } from '$lib/features/vat-codes/vat-code-visibility';
+	import type { VatCodeProposal } from '$lib/features/vat-codes/vat-codes.types';
+	import { VatEntry } from '$lib/features/journal-entries/vat-entry.svelte';
+	import { estDateStockable } from '$lib/shared/utils/date-filtre';
+	import { decisionDeProposition, tauxDuCodeALaDate } from '$lib/features/invoices/invoice-vat-code';
+	import DocumentFooter from '$lib/features/invoices/DocumentFooter.svelte';
+	import { piedDesLignes, REGLE_D_ARRONDI_PIECE_NEUVE } from '$lib/features/invoices/document-footer';
+	import { clePiece, retenir } from '$lib/features/invoices/invoice-warnings.svelte';
+	import {
+		codesDesLignes,
+		lienRetourVisible,
+		noteProposeeVisible,
+		proposerAutoliquidation,
+	} from '$lib/features/invoices/reverse-charge';
+	import { typeDePrixAEnvoyer } from '$lib/features/products/price-type';
+	import { libelleTaux } from '$lib/features/vat-rates/vat-rates-at-date.svelte';
 
 	type Props = { invoice?: InvoiceResponse | null };
 	let { invoice = null }: Props = $props();
@@ -150,6 +169,9 @@
 				// le champ est lu, donc l'omission était inoffensive — mais elle
 				// reposait sur cette coïncidence plutôt que sur une intention.
 				revenueAccountId: null,
+				// Story 85-4b (AC-5) : une ligne libre, sans code, hors taxe.
+				vatCodeId: null,
+				priceType: typeDePrixAEnvoyer(null),
 				_uiKey: nextUiKey(),
 			},
 		];
@@ -202,6 +224,12 @@
 	const listeAJour = $derived(listeChargee && taux.date === date);
 	let dueDate = $state<string>(initialInvoice?.dueDate ?? '');
 	let paymentTerms = $state<string>(initialInvoice?.paymentTerms ?? '');
+	/**
+	 * Story 85-6b2 (AC-1, C-6b-1) — le choix de la case « autoliquidation par le preneur » :
+	 * `null` = suivre la proposition, `true`/`false` = choix de l'utilisateur (ou valeur gardée par
+	 * la dévalidation, C-6b-6). Envoyé tel quel ; la case affichée est `choix ?? proposee`.
+	 */
+	let choixAutoliquidation = $state<boolean | null>(initialInvoice?.reverseCharge ?? null);
 	// Projet analytique document-level (Epic 19, Story 19-4).
 	let projectId = $state<number | null>(initialInvoice?.projectId ?? null);
 	// Projets actifs pour le sélecteur — échec de chargement toléré (sélecteur
@@ -546,8 +574,12 @@
 			// de la société. Une ligne libre ne vient d'AUCUN article : elle reste
 			// à `null` par construction (décision D-B3 de la Story 16-2b).
 			revenueAccountId: null,
+			// Story 85-4b (AC-4, AC-5) : sans code ; la colonne la propose (compte effectif).
+			vatCodeId: null,
+			priceType: typeDePrixAEnvoyer(null),
 			_uiKey: nextUiKey(),
 		});
+		requestProposal(lines[lines.length - 1]);
 	}
 
 	/**
@@ -564,6 +596,8 @@
 			unitPrice: '',
 			vatRate: '',
 			revenueAccountId: null,
+			vatCodeId: null,
+			priceType: 'net',
 			_uiKey: nextUiKey(),
 		});
 	}
@@ -586,8 +620,15 @@
 			// ligne. Retomber en silence sur le défaut société CACHERAIT que la
 			// fiche produit est à corriger.
 			revenueAccountId: p.defaultRevenueAccountId ?? null,
+			// Story 85-4b (AC-4, C-4b-4) — ⚠️ le code de l'article n'est JAMAIS recopié sur la ligne :
+			// la ligne garde l'article (`_productId`, parti en `productId`) et la colonne demande la
+			// proposition au serveur (rang « article », filtré, ou son équivalent pour la méthode).
+			vatCodeId: null,
+			priceType: typeDePrixAEnvoyer(p.priceType),
+			_productId: p.id,
 			_uiKey: nextUiKey(),
 		});
+		requestProposal(lines[lines.length - 1]);
 	}
 
 	/**
@@ -644,23 +685,255 @@
 		return computeLineTotal(l.quantity, unitPricePayload(l.unitPrice) ?? '0');
 	}
 
-	// Story 49-1c (D6) : `computeInvoiceTotal` écarte les lignes de texte.
-	let totalAmount = $derived(
-		computeInvoiceTotal(
-			lines.map((l) => ({
-				lineType: l.lineType,
-				quantity: l.quantity,
-				unitPrice: unitPricePayload(l.unitPrice) ?? '0',
-			})),
-		),
-	);
+	// Story 85-4b (AC-6) : le « Total HT » d'une seule ligne de pied est remplacé par le pied
+	// commun (`piedDeSaisie`, plus bas), qui somme les mêmes montants de ligne (`lineTotal`).
 
 	// Miroirs backend (`crates/kesh-api/src/routes/limits.rs` et invoices.rs).
 	const MAX_LINE_TOTAL = '1000000000000'; // 10¹²
 	const MAX_LINES = 200;
+	// =========================================================================
+	// Story 85-4b (AC-3 à AC-7) — la colonne *Code* des lignes, la proposition, le pied. Le
+	// statut TVA et les codes à la date de la facture sont tenus par `VatEntry` (le même que
+	// l'écran d'écriture, réemployé : C-4b-16) ; la règle de la proposition est dans
+	// `invoice-vat-code.ts`, le pied dans `document-footer.ts`.
+	// =========================================================================
+
+	/** Les lectures TVA en vol (statut, codes, propositions) : l'envoi les attend (AC-4). */
+	const inflight = new Set<Promise<void>>();
+	function trackInflight(p: Promise<unknown>) {
+		const done = p.then(
+			() => undefined,
+			() => undefined,
+		);
+		inflight.add(done);
+		void done.finally(() => inflight.delete(done));
+	}
+	/** Statut TVA et codes à la date de la facture ; `vat.status` est passable en prop (C-4b-16). */
+	const vat = new VatEntry(trackInflight);
+	/** Une ligne chiffrée porte déjà un code. */
+	const carriesCode = $derived(lines.some((l) => estChiffree(l) && l.vatCodeId !== null));
+	/** Les codes à la date, chargés pour la date du champ. */
+	const codesAJour = $derived(vat.codes.etat === 'loaded' && vat.codes.date === date);
+	/** Les codes qu'une ligne de vente peut porter (AC-1) : la seule liste du sélecteur. */
+	const codesDeLaVente = $derived(vat.codes.etat === 'loaded' ? codesDeVente(vat.codes.liste) : []);
+	/**
+	 * La colonne *Code* (AC-3) : le prédicat partagé `showVatCodeField`, la liste des codes de la
+	 * date reçue — en vol ou en échec, aucune colonne et aucun appel (AC-4), sauf une ligne qui
+	 * porte déjà un code (on doit le voir).
+	 */
+	const showVatColumn = $derived(
+		carriesCode ||
+			(vat.codes.etat === 'loaded' &&
+				showVatCodeField({
+					carriesCode,
+					hasActiveCode: vat.codes.liste.some((c) => c.active),
+					registration: vat.registration,
+				})),
+	);
+	/**
+	 * Story 85-6b2 (AC-1, C-6b-10) — la proposition de la case d'autoliquidation par le miroir de la
+	 * règle du serveur, recalculée à chaque changement de lignes, de code ou de client ; `null` tant
+	 * que la liste des codes ou le contact ne sont pas résolus (un code de ligne absent de la liste
+	 * compris). L'attribut ne dépend pas de la date : la liste reçue, quelle que soit sa date, suffit.
+	 */
+	const proposeeParLeMiroir = $derived.by((): boolean | null => {
+		if (vat.codes.etat !== 'loaded') return null;
+		const identifiants = lines
+			.filter((l) => estChiffree(l) && l.vatCodeId !== null)
+			.map((l) => l.vatCodeId as number);
+		const codes = codesDesLignes(identifiants, vat.codes.liste);
+		if (codes === null) return null;
+		// À la création, un client non choisi est résolu (pays et numéro inconnus) ; à l'édition,
+		// le contact se relit après coup (ou se recharge après un conflit) : non résolu tant qu'il
+		// manque.
+		if (invoice && !selectedContact) return null;
+		return proposerAutoliquidation(
+			codes,
+			selectedContact?.addressStructured?.country ?? null,
+			selectedContact?.vatNumber ?? null,
+		);
+	});
+	/** La proposition affichée : le miroir, sinon celle du serveur (`false` à la création). */
+	const autoliquidationProposee = $derived(proposeeParLeMiroir ?? invoice?.reverseChargeProposed ?? false);
+	const autoliquidationCochee = $derived(choixAutoliquidation ?? autoliquidationProposee);
+
+	/** Toucher la case pose un choix ; aucun geste pendant le gel de la saisie (75-2). */
+	function onReverseChargeChange(e: Event) {
+		const champ = e.currentTarget as HTMLInputElement;
+		if (unknownOutcome) {
+			champ.checked = autoliquidationCochee;
+			return;
+		}
+		choixAutoliquidation = champ.checked;
+	}
+
+	/** « Revenir à la proposition » : la case suit de nouveau la proposition. */
+	function revenirALaProposition() {
+		if (unknownOutcome) return;
+		choixAutoliquidation = null;
+	}
+
+	/** Le statut de la date du champ, s'il est reçu (sinon celui d'une date d'avant : ignoré). */
+	const statusNow = $derived(
+		vat.statusState === 'ok' && vat.status !== null && vat.status.date === date ? vat.status : null,
+	);
+	/** La méthode de l'année à la date, passée au sélecteur. */
+	const vatMethod = $derived(statusNow?.subject ? (statusNow.setting?.method ?? null) : null);
+
+	// La garde de date est ici, non dans `VatEntry` (AC-3) : `estDateStockable` refuse le vide et
+	// l'année à moitié tapée (`0002-…`) d'un champ `type=date`. L'effet ne lit que `date`.
+	$effect(() => {
+		const d = date;
+		untrack(() => {
+			if (estDateStockable(d)) vat.loadStatus(d);
+		});
+	});
+	// Les codes : dès que la société peut coder à cette date (inscrite, illisible) ou qu'une ligne
+	// porte un code ; jamais pour une société non inscrite sans code porté.
+	$effect(() => {
+		const d = date;
+		const besoin = vat.registration === 'registered' || vat.registration === 'unknown' || carriesCode;
+		untrack(() => {
+			if (besoin && estDateStockable(d)) vat.loadCodes(d);
+		});
+	});
+
+	/** Le taux d'une ligne codée, à la forme de la locale ; illisible : tel quel (jamais d'exception au rendu). */
+	function tauxAffiche(v: string): string {
+		try {
+			return libelleTaux(v, i18nLocale());
+		} catch {
+			return v;
+		}
+	}
+
+	/** Le taux d'un code à la date, pour une ligne (`tauxDuCodeALaDate`) ; `libre` sans code. */
+	function tauxDeLigneCodee(l: LineState) {
+		return tauxDuCodeALaDate(l.vatCodeId, codesDeLaVente);
+	}
+
+	// AC-5 : une ligne codée prend le taux de son code à la date de la facture (le serveur le
+	// remplace de même) — sauf une catégorie sans taux à cette date (champ saisissable) ou une
+	// liste non chargée (le taux de la ligne reste). Un changement de date change ce taux, et le
+	// montant de la ligne : le pied suit, sans message.
+	$effect(() => {
+		if (!codesAJour) return;
+		for (const l of lines) {
+			if (!estChiffree(l) || l.vatCodeId === null) continue;
+			const t = tauxDeLigneCodee(l);
+			if (t.etat === 'du-code' && l.vatRate !== t.taux) l.vatRate = t.taux;
+		}
+	});
+
+	/** Une ligne dont le code est choisi ou relu n'est jamais touchée par une proposition. */
+	function estProposable(l: LineState): boolean {
+		return estChiffree(l) && l._codeSource !== 'chosen' && l._codeSource !== 'read';
+	}
+
+	/**
+	 * Demande la proposition de la ligne `l` (AC-4) : contexte de vente, compte de produit
+	 * **effectif** (le sien, sinon celui des réglages ; omis s'il est inconnu, le serveur prend
+	 * celui des réglages), article de la ligne. Colonne non rendue, date illisible ou codes de la
+	 * date non reçus : aucun appel.
+	 */
+	function requestProposal(l: LineState | undefined) {
+		if (!l || !estProposable(l)) return;
+		const key = l._uiKey;
+		if (!showVatColumn || !codesAJour || !estDateStockable(date)) {
+			vat.cancel(key);
+			return;
+		}
+		const d = date;
+		vat.propose(
+			key,
+			effectiveRevenueAccountId(l.revenueAccountId),
+			d,
+			(r) => onProposal(key, d, r),
+			{ context: 'sale_document', ...(l._productId !== undefined ? { productId: l._productId } : {}) },
+		);
+	}
+
+	/** Une réponse de proposition : placée, non posée, ou rien (AC-4, C-4b-11). */
+	function onProposal(key: string, d: string, r: VatCodeProposal | null) {
+		if (unknownOutcome || d !== untrack(() => date)) return;
+		const l = lines.find((x) => x._uiKey === key);
+		if (!l || !estProposable(l)) return;
+		const decision = decisionDeProposition(r, codesDeLaVente, l.vatRate);
+		if (decision.genre === 'placer') {
+			l.vatCodeId = decision.vatCodeId;
+			l._codeSource = 'proposed';
+			l._provenance = decision.provenance;
+			l._propositionNonPosee = null;
+		} else {
+			if (l._codeSource === 'proposed') {
+				l.vatCodeId = null;
+				l._codeSource = undefined;
+				l._provenance = null;
+			}
+			l._propositionNonPosee =
+				decision.genre === 'non-posee' ? { vatCodeId: decision.vatCodeId, rate: decision.rate } : null;
+		}
+	}
+
+	/** Le choix de l'utilisateur (sélecteur, « Appliquer ») : jamais remplacé par une proposition. */
+	function chooseCode(l: LineState, codeId: number | null) {
+		if (unknownOutcome) return;
+		vat.cancel(l._uiKey);
+		l.vatCodeId = codeId;
+		l._codeSource = 'chosen';
+		l._provenance = null;
+		l._propositionNonPosee = null;
+	}
+
+	// À l'arrivée des codes d'une date (ouverture, changement de date, colonne qui apparaît) : les
+	// lignes sans code ou au code proposé sont (re)proposées ; un code choisi ou relu ne bouge pas.
+	$effect(() => {
+		const pret = showVatColumn && codesAJour;
+		void date;
+		untrack(() => {
+			if (!pret) return;
+			for (const l of lines) requestProposal(l);
+		});
+	});
+
+	/** Le compte de la ligne a changé : sa proposition se redemande (AC-4). */
+	function onRevenueAccountChange(l: LineState, id: number | null) {
+		if (unknownOutcome) return;
+		l.revenueAccountId = id;
+		requestProposal(l);
+	}
+
 	// Story 36-3b (V1-1) — colonnes du tableau des lignes (description, quantité, prix,
 	// TVA, compte, total, action) : la rangée du refus du prix les couvre toutes.
-	const LINE_TABLE_COLUMNS = 7;
+	// Story 85-4b (AC-5) : **dérivé** de la visibilité de la colonne *Code* (7 ou 8), chaque
+	// `colspan` du tableau le lit.
+	const LINE_TABLE_COLUMNS = $derived(7 + (showVatColumn ? 1 : 0));
+
+	/**
+	 * Story 85-4b (AC-6, AC-7) — le pied pendant la saisie, par le miroir frontal : la règle de la
+	 * pièce (un brouillon relu garde la sienne, une facture neuve `per_rate`), l'arrondi aux
+	 * 5 centimes du réglage. Une ligne au taux illisible (champ vide) compte à 0.
+	 */
+	const piedDeSaisie = $derived.by(() => {
+		const lisible = (v: string) => {
+			try {
+				new Big(v);
+				return true;
+			} catch {
+				return false;
+			}
+		};
+		const r = piedDesLignes(
+			lines.filter(estChiffree).map((l) => ({
+				montant: lineTotal(l),
+				taux: lisible(l.vatRate) ? l.vatRate : '0',
+				typePrix: l.priceType,
+			})),
+			invoice?.vatRounding ?? REGLE_D_ARRONDI_PIECE_NEUVE,
+			{ calcule: invoiceSettings?.roundTo5Centimes ?? false },
+		);
+		return r.ok ? r.pied : null;
+	});
 
 	/**
 	 * Story 36-3b (D1, D3) — le prix de la ligne `i` (0-based), lu comme le montant d'une
@@ -757,7 +1030,9 @@
 			// de CETTE date seulement (`listeAJour`, validation P8, L-2) — liste éventuellement
 			// vide. v0172 (#882) : le refus dit quoi faire ; « invalide » ne reste que pour une
 			// valeur vide.
-			if (listeAJour && !vatOptions.includes(l.vatRate)) {
+			// Story 85-4b (AC-5) : le taux d'une ligne CODÉE ne se juge plus ici — il vient du code, le
+			// serveur le contrôle (85-4a AC-5, AC-7) ; celui d'une ligne sans code, toujours.
+			if (l.vatCodeId === null && listeAJour && !vatOptions.includes(l.vatRate)) {
 				if (horsDateRates.has(l.vatRate) && taux.date !== null) {
 					return i18nMsg(
 						'invoice-line-vat-rate-not-valid-at-date-error',
@@ -865,6 +1140,9 @@
 		// prix est en cause (revue P1, B2). La quantité et la description retapées
 		// pendant l'attente ne sont pas revalidées ici (hors périmètre, #1190 ; le
 		// serveur les juge).
+		// Story 85-4b (AC-4) : l'envoi attend les propositions en vol (patron de l'écran d'écriture) —
+		// le code affiché est celui qui part (C-4b-10).
+		if (inflight.size > 0) await Promise.all([...inflight]);
 		// Story 49-1c (D5) : chaque ligne part par `ligneAEnvoyer` — une ligne de texte
 		// sans aucun montant, une ligne chiffrée avec son prix relu ici.
 		const payloadLines: CreateInvoiceLineRequest[] = [];
@@ -890,17 +1168,31 @@
 			paymentTerms: paymentTerms.trim() || null,
 			projectId,
 			lines: payloadLines,
+			// Story 85-6b2 (AC-1) : `null` tant que la case n'est pas touchée.
+			reverseCharge: choixAutoliquidation,
 		};
 		// Story 75-2 (D3) : le `try` ne couvre que l'appel d'écriture ; `notifySuccess` et `goto`
 		// en sortent, pour qu'une exception levée là ne se lise pas « issue inconnue ».
 		let savedId = 0;
 		try {
+			let saved: InvoiceResponse;
 			if (invoice) {
 				const req: UpdateInvoiceRequest = { ...payload, version: invoice.version };
-				savedId = (await updateInvoice(invoice.id, req)).id;
+				saved = await updateInvoice(invoice.id, req);
 			} else {
-				savedId = (await createInvoice(payload)).id;
+				saved = await createInvoice(payload);
 			}
+			savedId = saved.id;
+			// Story 85-4b (AC-8, C-4b-5) : les avertissements de la réponse sont retenus pour la fiche
+			// (`goto` les perdrait) ; elle les prend et les affiche.
+			// L'avertissement de pays porte le pays de l'adresse du client (le formulaire le connaît).
+			const pays = selectedContact?.addressStructured?.country ?? null;
+			retenir(
+				clePiece('invoice', savedId),
+				(saved.warnings ?? []).map((w) =>
+					w.code === 'VAT_CODE_COUNTRY_MISMATCH' && pays ? { ...w, country: pays } : w,
+				),
+			);
 			created = true;
 		} catch (err) {
 			if (!invoice && isSettlementOutcomeUnknown(err)) {
@@ -916,6 +1208,7 @@
 				} else {
 					errorMsg = err.message;
 					notifyError(err.message);
+					focusCodeOfRefusedLine(err.code, err.details);
 				}
 			} else {
 				errorMsg = 'Erreur inconnue';
@@ -937,6 +1230,18 @@
 				console.error('InvoiceForm : sortie du succès', err);
 			}
 		}
+	}
+
+	/**
+	 * Story 85-4b (AC-9) — un refus d'enregistrement qui nomme une ligne par son code
+	 * (`VAT_CODE_NOT_FOUND`, `VAT_SALE_CODE_EXPECTED`, `details.line` 1-based) : le focus va au
+	 * code de cette ligne, après le rendu du bandeau.
+	 */
+	const REFUS_DU_CODE_DE_LIGNE = ['VAT_CODE_NOT_FOUND', 'VAT_SALE_CODE_EXPECTED'];
+	function focusCodeOfRefusedLine(code: string, details: Record<string, unknown> | undefined) {
+		const ligne = details?.line;
+		if (!REFUS_DU_CODE_DE_LIGNE.includes(code) || typeof ligne !== 'number') return;
+		void tick().then(() => document.getElementById(`invoice-line-${ligne - 1}-vat-code`)?.focus());
 	}
 
 	/** Story 75-2 (D2) — « J'ai vérifié, elle n'existe pas » : lève le gel, rien n'est envoyé ni vidé. */
@@ -968,10 +1273,15 @@
 			dueDate = fresh.dueDate ?? '';
 			paymentTerms = fresh.paymentTerms ?? '';
 			projectId = fresh.projectId ?? null;
+			// Story 85-6b2 (AC-1, M16) : le choix de la case reprend la valeur du serveur — sans quoi
+			// le choix local périmé repartirait au `PUT` suivant, à la version fraîche.
+			choixAutoliquidation = fresh.reverseCharge ?? null;
 			// AC9-bis (16-1a) — site 4/5, LE PLUS DANGEREUX : il n'est atteint qu'après
 			// un conflit de version. Story 49-1c (D5) : la relecture passe par le même
 			// `ligneDepuisReponse` que l'ouverture du brouillon — un champ (compte, type)
 			// ne peut plus manquer à l'un des deux sites seulement.
+			// Story 85-4b (AC-4) : les propositions en vol des anciennes lignes sont périmées.
+			vat.reset();
 			lines = fresh.lines.map((l) => ligneDepuisReponse(l, nextUiKey()));
 			// Await explicite + fallback UI si le contact devient indisponible.
 			// FK RESTRICT en DB garantit qu'un contact référencé existe toujours,
@@ -1047,23 +1357,55 @@
 			/>
 		</div>
 		<div>
-			<label class="mb-1 block text-sm font-medium" for="invoice-date">Date</label>
+			<label class="mb-1 block text-sm font-medium" for="invoice-date">{i18nMsg('invoice-form-date', 'Date')}</label>
 			<Input id="invoice-date" type="date" bind:value={date} />
 		</div>
 		<div>
-			<label class="mb-1 block text-sm font-medium" for="invoice-due-date">Échéance</label>
+			<label class="mb-1 block text-sm font-medium" for="invoice-due-date">{i18nMsg('invoice-form-due-date', 'Échéance')}</label>
 			<Input id="invoice-due-date" type="date" bind:value={dueDate} />
 		</div>
 		<div>
 			<label class="mb-1 block text-sm font-medium" for="invoice-payment-terms">
-				Conditions de paiement
+				{i18nMsg('invoice-form-payment-terms', 'Conditions de paiement')}
 			</label>
 			<Input
 				id="invoice-payment-terms"
 				type="text"
 				bind:value={paymentTerms}
-				placeholder="ex: 30 jours net"
+				placeholder={i18nMsg('invoice-form-payment-terms-placeholder', 'ex: 30 jours net')}
 			/>
+		</div>
+		<!-- Story 85-6b2 (AC-1, C-6b2-3) — la case « autoliquidation par le preneur », à côté des
+		     conditions de paiement : toujours présente (jamais conditionnée à la colonne *Code*), dans
+		     le `fieldset` gelé. Proposée par le miroir ; l'utilisateur décide dans les deux sens. -->
+		<div class="md:self-end" data-testid="invoice-reverse-charge-block">
+			<label class="flex items-center gap-2 text-sm font-medium" for="invoice-reverse-charge">
+				<input
+					id="invoice-reverse-charge"
+					type="checkbox"
+					checked={autoliquidationCochee}
+					onchange={onReverseChargeChange}
+					data-testid="invoice-reverse-charge"
+				/>
+				{i18nMsg('invoice-field-reverse-charge', 'Autoliquidation par le preneur')}
+			</label>
+			{#if noteProposeeVisible(choixAutoliquidation, autoliquidationProposee)}
+				<p class="mt-1 text-xs text-text-muted" data-testid="invoice-reverse-charge-proposed">
+					{i18nMsg('invoice-field-reverse-charge-proposed', 'Proposée d’après le code et le client.')}
+				</p>
+			{/if}
+			{#if lienRetourVisible(choixAutoliquidation, autoliquidationProposee)}
+				<Button
+					type="button"
+					variant="link"
+					size="sm"
+					class="h-auto p-0 text-xs"
+					onclick={revenirALaProposition}
+					data-testid="invoice-reverse-charge-reset"
+				>
+					{i18nMsg('invoice-field-reverse-charge-reset', 'Revenir à la proposition')}
+				</Button>
+			{/if}
 		</div>
 		{#if showProjectField}
 			<div>
@@ -1100,7 +1442,7 @@
 	</div>
 
 	<div>
-		<h3 class="mb-2 text-lg font-semibold">Lignes</h3>
+		<h2 class="mb-2 text-lg font-semibold">{i18nMsg('invoice-form-lines-title', 'Lignes')}</h2>
 
 		{#if settingsError}
 			<!--
@@ -1182,6 +1524,7 @@
 					onclick={() => removeLine(i)}
 					disabled={lines.length <= 1 || verrouille}
 					aria-label={i18nMsg('invoice-line-remove', 'Supprimer la ligne { $n }', { n: i + 1 })}
+					data-testid="invoice-line-remove-{i}"
 				>
 					<Trash2 class="h-4 w-4" aria-hidden="true" />
 				</Button>
@@ -1201,20 +1544,17 @@
 		<table class="w-full border-collapse text-sm" data-testid="invoice-lines-table">
 			<thead>
 				<tr class="border-b border-border text-left">
-					<th class="py-2 pr-2">Description</th>
-					<th class="py-2 pr-2 w-24">Quantité</th>
-					<th class="py-2 pr-2 w-32">Prix unitaire</th>
-					<th class="py-2 pr-2 w-28">TVA %</th>
-					<!--
-						AC11 : les chaînes NOUVELLES passent par `i18nMsg`. Les 5 en-têtes
-						existants restent en français codé en dur — les mettre en i18n
-						imposerait de les ajouter aux 4 catalogues, hors périmètre (même
-						arbitrage qu'AC6-bis côté écran de détail).
-					-->
+					<th class="py-2 pr-2">{i18nMsg('invoice-line-description', 'Description')}</th>
+					<th class="py-2 pr-2 w-24">{i18nMsg('invoice-line-quantity', 'Quantité')}</th>
+					<th class="py-2 pr-2 w-32">{i18nMsg('invoice-line-unit-price', 'Prix unitaire')}</th>
+					{#if showVatColumn}
+						<th class="py-2 pr-2 w-64">{i18nMsg('invoice-line-col-vat-code', 'Code TVA')}</th>
+					{/if}
+					<th class="py-2 pr-2 w-28">{i18nMsg('invoice-line-vat-rate', 'TVA %')}</th>
 					<th class="py-2 pr-2 w-56">
 						{i18nMsg('invoice-line-col-revenue-account', 'Compte de produit')}
 					</th>
-					<th class="py-2 pr-2 w-32 text-right">Total</th>
+					<th class="py-2 pr-2 w-32 text-right">{i18nMsg('invoice-line-total', 'Total')}</th>
 					<th class="py-2 w-28"></th>
 				</tr>
 			</thead>
@@ -1258,25 +1598,55 @@
 								class={unitPriceProblem(line.unitPrice) ? 'border-destructive' : undefined}
 							/>
 						</td>
+						{#if showVatColumn}
+							<td class="py-2 pr-2 align-top">
+								<!-- Story 85-4b (AC-1, AC-4, AC-5) — le sélecteur unique de 81-1d : les codes
+								     d'une vente seulement, la provenance d'un code proposé. -->
+								<VatCodeSelect
+									idPrefix="invoice-line-{i}"
+									value={line.vatCodeId}
+									stored={line._codeSource === 'read' ? line.vatCodeId : null}
+									codes={codesDeLaVente}
+									accountType="Revenue"
+									method={vatMethod}
+									jurisdiction={JURIDICTION_SUISSE}
+									provenance={line._codeSource === 'proposed' ? (line._provenance ?? null) : null}
+									disabled={unknownOutcome}
+									label={i18nMsg('invoice-line-vat-code-label', 'Code TVA, ligne { $n }', { n: i + 1 })}
+									onchoose={(codeId) => chooseCode(line, codeId)}
+								/>
+							</td>
+						{/if}
 						<td class="py-2 pr-2">
+							{#if line.vatCodeId !== null && tauxDeLigneCodee(line).etat !== 'sans-taux'}
+								<!-- Story 85-4b (AC-5, C-4b-2) : le taux d'une ligne codée vient du code, en
+								     lecture ; changer de taux, c'est changer de code. -->
+								<span
+									class="inline-block pt-2 tabular-nums"
+									data-testid="invoice-line-vat-rate-from-code"
+								>
+									{tauxAffiche(line.vatRate)}
+								</span>
+							{:else}
 							<select
 								bind:value={line.vatRate}
 								disabled={!listeChargee}
-								aria-label="Taux TVA"
+								aria-label={i18nMsg('invoice-line-vat-rate-label', 'Taux TVA')}
 								aria-describedby={horsDateRates.has(line.vatRate) && taux.date !== null
 									? `invoice-line-${i}-vat-hint`
 									: undefined}
 								data-testid="invoice-line-vat-rate"
 								class="h-9 w-full rounded-md border border-border bg-background px-2 text-sm"
 							>
+								<!-- Story 85-4b (AC-18) : chaque option à la forme de la locale. -->
 								{#each vatOptions as v (v)}
-									<option value={v}>{v}%</option>
+									<option value={v}>{libelleTaux(v, i18nLocale())}</option>
 								{/each}
 								<!-- v0172 (#882), tva1-2b (#395, AC-2) : le taux de la ligne, hors de la
 								     liste de la date, reste affiché, marqué à la date de la liste. -->
 								{#if horsDateRates.has(line.vatRate)}
 									<option value={line.vatRate}>
-										{libelleTauxHorsDate(line.vatRate, taux.date)}
+										{libelleTauxHorsDate(line.vatRate, taux.date, i18nLocale())}
 									</option>
 								{/if}
 							</select>
@@ -1288,8 +1658,9 @@
 									class="mt-1 text-xs text-destructive"
 									data-testid="invoice-line-vat-hint"
 								>
-									{libelleTauxHorsDate(line.vatRate, taux.date)}
+									{libelleTauxHorsDate(line.vatRate, taux.date, i18nLocale())}
 								</p>
+							{/if}
 							{/if}
 						</td>
 						<td class="py-2 pr-2">
@@ -1321,7 +1692,8 @@
 										ariaLabel={`${i18nMsg('invoice-line-col-revenue-account', 'Compte de produit')} — ${i18nMsg('invoice-line-aria-line', 'ligne { $n }', { n: i + 1 })}`}
 										onSelect={(id) => {
 											// Story 75-2 (D2) : gelé (issue inconnue), le choix d'un compte n'écrit rien.
-											if (!unknownOutcome) line.revenueAccountId = id;
+											// Story 85-4b (AC-4) : le compte changé redemande la proposition.
+											onRevenueAccountChange(line, id);
 										}}
 									/>
 								</div>
@@ -1346,6 +1718,40 @@
 						</td>
 						<td class="py-2">{@render actionsDeLigne(line, i)}</td>
 					</tr>
+					<!-- Story 85-4b (AC-4, C-4b-11) — une proposition dont le taux diffère de celui de la
+					     ligne n'est pas posée : elle se montre ici, « Appliquer » la pose comme choisie. -->
+					{#if showVatColumn && line._propositionNonPosee && line.vatCodeId === null}
+						{@const prop = line._propositionNonPosee}
+						{@const codeProp = codesDeLaVente.find((c) => c.id === prop.vatCodeId)}
+						<tr>
+							<td
+								colspan={LINE_TABLE_COLUMNS}
+								class="pb-2 text-xs text-warning"
+								data-testid="invoice-line-vat-proposal-not-applied-{i}"
+							>
+								{i18nMsg(
+									'invoice-line-vat-proposal-not-applied',
+									'Proposé : { $label } ({ $rate } %) — non appliqué : le taux de la ligne diffère',
+									{
+										// Le nom seul : le taux est écrit une fois, par `{ $rate }` (revue P1, L1).
+										label: codeProp ? codeLabel(codeProp) : `#${prop.vatCodeId}`,
+										rate: formatSwissRate(prop.rate, i18nLocale()),
+									},
+								)}
+								<!-- `Button` variante lien (charte BO, revue P1, M3). -->
+								<Button
+									type="button"
+									variant="link"
+									size="xs"
+									class="ml-2"
+									data-testid="invoice-line-vat-proposal-apply-{i}"
+									onclick={() => chooseCode(line, prop.vatCodeId)}
+								>
+									{i18nMsg('invoice-line-vat-proposal-apply', 'Appliquer')}
+								</Button>
+							</td>
+						</tr>
+					{/if}
 					<!-- Story 36-3b (D3) — le refus du prix, sous la ligne, sur les sept
 					     colonnes du tableau (validation P1, V1-1) ; textes de la 36-3. -->
 					{#if unitPriceProblem(line.unitPrice) === 'ambiguous'}
@@ -1378,31 +1784,26 @@
 					{/if}
 				{/each}
 			</tbody>
-			<tfoot>
-				<tr>
-					<!-- Story 90-1 (#1874) : le pied montre le hors taxe ; il le dit. -->
-					<td colspan="5" class="py-3 text-right font-semibold">
-						{i18nMsg('invoice-form-total-ht', 'Total HT')}
-					</td>
-					<td class="py-3 text-right font-mono text-lg font-semibold">
-						{formatInvoiceTotal(totalAmount)}
-					</td>
-					<td></td>
-				</tr>
+			<!-- Story 85-4b (AC-6, AC-7) — le pied commun (`DocumentFooter`), par le miroir frontal
+			     pendant la saisie : Net, TVA par taux, Brut, Arrondi estimé, Total à payer ; « Total »
+			     seul sans taux positif ni arrondi. Le montant tombe sous la colonne *Total* des lignes. -->
+			<tfoot data-testid="invoice-form-footer">
+				{#if piedDeSaisie}
+					<DocumentFooter footer={piedDeSaisie} colspanLibelle={LINE_TABLE_COLUMNS - 2} colonnesApres={1} arrondiEstime />
+				{/if}
 			</tfoot>
 		</table>
 
 		<div class="mt-3 flex gap-2">
 			<Button type="button" variant="outline" onclick={addFreeLine}>
 				<Plus class="h-4 w-4" aria-hidden="true" />
-				Ligne libre
+				{i18nMsg('invoice-add-free-line', 'Ligne libre')}
 			</Button>
 			<Button type="button" variant="outline" onclick={() => { if (!unknownOutcome) productPickerOpen = true; }}>
 				<Package class="h-4 w-4" aria-hidden="true" />
-				Depuis catalogue
+				{i18nMsg('invoice-add-from-catalog', 'Depuis catalogue')}
 			</Button>
-			<!-- Story 49-1c (D1) : le troisième geste d'ajout ; les deux libellés voisins
-			     restent en dur (AC9, même arbitrage qu'AC6-bis de la 16-1b). -->
+			<!-- Story 49-1c (D1) : le troisième geste d'ajout. -->
 			<Button
 				type="button"
 				variant="outline"
@@ -1444,14 +1845,14 @@
 	{/if}
 
 	<div class="flex justify-end gap-2">
-		<Button type="button" variant="outline" data-testid="invoice-form-cancel" onclick={() => goto('/invoices')}>Annuler</Button>
+		<Button type="button" variant="outline" data-testid="invoice-form-cancel" onclick={() => goto('/invoices')}>{i18nMsg('common-cancel', 'Annuler')}</Button>
 		{#if !unknownOutcome}
 		<Button data-testid="create-invoice-button"
 			type="submit"
 			disabled={submitting || created || conflictOpen || loadingSettings || (invoiceSettings && !invoiceSettings.defaultReceivableAccountId) || (invoiceSettings && !invoiceSettings.defaultRevenueAccountId) || invalidRevenueAccountLines.length > 0 || !accountsLoaded}
 			title={loadingSettings ? i18nMsg('common-loading', 'Chargement...') : (invoiceSettings && (!invoiceSettings.defaultReceivableAccountId || !invoiceSettings.defaultRevenueAccountId) ? i18nMsg('invoice-settings-required', "Configurez d'abord les comptes de facturation dans Administration → Facturation") : (invalidRevenueAccountLines.length > 0 ? invalidLinesMessage : undefined))}
 		>
-			{invoice ? 'Enregistrer' : 'Créer la facture'}
+			{invoice ? i18nMsg('common-save', 'Enregistrer') : i18nMsg('invoice-form-create-button', 'Créer la facture')}
 		</Button>
 		{/if}
 	</div>
@@ -1473,12 +1874,13 @@
 >
 	<Dialog.Content>
 		<Dialog.Header>
-			<Dialog.Title>Conflit de version</Dialog.Title>
+			<Dialog.Title>{i18nMsg('invoice-conflict-title', 'Conflit de version')}</Dialog.Title>
 		</Dialog.Header>
 		<p class="text-sm">
-			Cette facture a été modifiée ailleurs depuis votre ouverture.
-			Rechargez la version actuelle pour continuer — vos modifications locales non
-			enregistrées seront perdues.
+			{i18nMsg(
+				'invoice-conflict-form-body',
+				"Cette facture a été modifiée ailleurs depuis que vous l'avez ouverte. Rechargez la version actuelle pour continuer — vos modifications locales non enregistrées seront perdues."
+			)}
 		</p>
 		{#if conflictError}
 			<div class="rounded-md border border-destructive bg-destructive/10 px-3 py-2 text-sm text-destructive">
@@ -1493,9 +1895,9 @@
 					conflictError = '';
 				}}
 			>
-				Annuler
+				{i18nMsg('common-cancel', 'Annuler')}
 			</Button>
-			<Button onclick={reloadFromServer} disabled={reloading}>Recharger</Button>
+			<Button onclick={reloadFromServer} disabled={reloading}>{i18nMsg('invoice-conflict-reload', 'Recharger')}</Button>
 		</Dialog.Footer>
 	</Dialog.Content>
 </Dialog.Root>

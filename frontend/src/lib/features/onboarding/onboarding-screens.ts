@@ -26,6 +26,7 @@ export type OnboardingScreen =
 	| 'done'
 	| 'demo-loading'
 	| 'demo-ready'
+	| 'admin-only'
 	| 'fallback';
 
 /** Ce que la page sait de l'assistant : l'état du store et ses propres drapeaux. */
@@ -45,6 +46,13 @@ export interface OnboardingScreenInput {
 	finalizeFailed: boolean;
 	/** Les données de démonstration se chargent (drapeau local). Lu aux étapes 0 à 2. */
 	demoLoading: boolean;
+	/**
+	 * Story 113-1 (#2072) — l'utilisateur connecté est Administrateur. Seul lui mène
+	 * l'assistant (le serveur refuse les étapes aux autres rôles, `403`) : un autre rôle
+	 * voit l'écran neutre `'admin-only'` à toute étape incomplète. Obligatoire : un appel
+	 * qui l'oublie échoue à la vérification des types.
+	 */
+	isAdmin: boolean;
 }
 
 /**
@@ -53,6 +61,24 @@ export interface OnboardingScreenInput {
  * moins, le préréglage de test `post-onboarding` pose 10).
  */
 export function onboardingScreenFor(s: OnboardingScreenInput): OnboardingScreen {
+	const screen = stepScreenFor(s);
+	// Story 113-1 (#2072) — un rôle ne voit pas ce qu'il ne peut faire : hors des états
+	// sans geste (non chargé, terminé, démonstration prête, repli), un non-administrateur
+	// voit l'écran neutre.
+	if (!s.isAdmin && !SCREENS_WITHOUT_STEP_ACTION.has(screen)) return 'admin-only';
+	return screen;
+}
+
+/** Les écrans qui n'offrent aucune étape à franchir : un non-administrateur les voit tels quels. */
+const SCREENS_WITHOUT_STEP_ACTION: ReadonlySet<OnboardingScreen> = new Set<OnboardingScreen>([
+	'unloaded',
+	'done',
+	'demo-ready',
+	'fallback',
+]);
+
+/** L'écran de l'état, sans égard au rôle. */
+function stepScreenFor(s: OnboardingScreenInput): OnboardingScreen {
 	if (!s.loaded) return 'unloaded';
 	const step = s.stepCompleted;
 	if (!Number.isInteger(step) || step < 0) return 'fallback';

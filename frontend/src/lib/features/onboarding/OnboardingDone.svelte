@@ -129,6 +129,12 @@
 					'Si vous êtes assujetti à la TVA, désignez les comptes de TVA dans Administration → Facturation avant votre première facture avec TVA.'
 				)}
 			</li>
+			<li data-testid="onboarding-done-todo-payable">
+				{i18nMsg(
+					'onboarding-done-todo-payable',
+					'Avant votre première facture fournisseur, vérifiez le compte créanciers dans Administration → Facturation.'
+				)}
+			</li>
 			{#if sansCompteBancaire}
 				<li data-testid="onboarding-done-todo-bank">
 					{i18nMsg(

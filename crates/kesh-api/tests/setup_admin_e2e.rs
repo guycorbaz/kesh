@@ -189,6 +189,10 @@ async fn setup_admin_happy_path_returns_200_and_cookies(pool: MySqlPool) {
     let body: Value = res.json().await.expect("body json");
     assert_eq!(body["username"], "first-admin");
     assert_eq!(body["role"], "Admin");
+    // Story 113-2 (#2070, AC3 ; mutation M3) : le jeton de renouvellement ne
+    // voyage que par le cookie posé ci-dessus, jamais dans le corps.
+    common::assert_no_refresh_in_body(&body, "setup/admin");
+    assert!(body["accessToken"].is_string(), "accessToken reste rendu");
 
     // Flag mémoire users_exist basculé à true post-INSERT.
     assert!(
@@ -631,15 +635,7 @@ async fn setup_admin_stores_only_the_token_digest(pool: MySqlPool) {
         .await
         .expect("setup POST");
     assert_eq!(res.status(), 200);
-    let c = res
-        .headers()
-        .get_all("set-cookie")
-        .iter()
-        .filter_map(|h| h.to_str().ok())
-        .find_map(|c| c.strip_prefix("kesh_refresh_token="))
-        .map(|c| c.split(';').next().unwrap_or("").to_string())
-        .filter(|v| !v.is_empty())
-        .expect("cookie kesh_refresh_token");
+    let c = common::refresh_cookie(&res);
 
     let clear_rows: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM refresh_tokens WHERE token = ?")
         .bind(&c)

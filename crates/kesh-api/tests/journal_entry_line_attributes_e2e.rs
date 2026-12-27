@@ -1179,3 +1179,44 @@ async fn une_ecriture_scindee_se_recode(pool: MySqlPool) {
     );
     assert_eq!(e["lines"][2]["debit"], "4.0500");
 }
+
+/// Story 85-8a1 (AC-4, AC-7 f) — le geste code la ligne de base d'un produit
+/// d'un code d'achat : `200`, `warnings` porte `VAT_PURCHASE_CODE_ON_REVENUE`,
+/// l'audit le retient. (L'écriture d'une facture : `diminutions_codees_e2e`,
+/// `sansip_jamais_herite_par_un_avoir`, nom que lui a donné la Story 85-8b.)
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s8a1_un_code_d_achat_sur_un_produit_est_signale(pool: MySqlPool) {
+    let c = setup(&pool).await;
+    assujettie_2026(&pool, &c, VatMethod::Effective).await;
+    let achat: i64 = sqlx::query_scalar(
+        "INSERT INTO vat_codes (company_id, code, label, kind, rate_category, valid_effective, \
+         valid_net_tax_rate, valid_flat_rate, deductible_pct) \
+         VALUES (?, 'AF', 'Libellé', 'purchase', NULL, TRUE, TRUE, TRUE, 100) RETURNING id",
+    )
+    .bind(c.seeded.company_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let a = &c.seeded.accounts;
+    let (s, e) = post(
+        &c,
+        json!({ "entryDate": "2026-03-02", "journal": "OD", "description": "Vente",
+            "lines": [
+                { "accountId": a["1100"], "debit": "100.00", "credit": "0" },
+                { "accountId": a["3000"], "debit": "0", "credit": "100.00" } ] }),
+    )
+    .await;
+    assert_eq!(s, 201, "{e}");
+    let (id, v, l) = ids(&e);
+    let (s, e) = patch(
+        &c,
+        id,
+        json!({ "version": v, "lines": [{ "lineId": l[1], "vat": vat(achat, "base", 1) }] }),
+    )
+    .await;
+    assert_eq!(s, 200, "jamais un refus : {e}");
+    let attendu = json!([{ "code": "VAT_PURCHASE_CODE_ON_REVENUE", "line": 2, "group": 1 }]);
+    assert_eq!(e["warnings"], attendu, "{e}");
+    let audit = &audits(&pool, id).await[0];
+    assert_eq!(audit["vatWarnings"], attendu, "{audit}");
+}

@@ -648,7 +648,14 @@ async fn la_devalidation_d_une_facture_gelee_est_refusee(pool: MySqlPool) {
         .fetch_one(&pool)
         .await
         .unwrap();
-    let r = invoices::unvalidate(&pool, s.company_id, inv, s.admin_user_id, version).await;
+    let r = invoices::unvalidate(
+        &pool,
+        s.company_id,
+        inv,
+        Acteur::utilisateur(s.admin_user_id),
+        version,
+    )
+    .await;
     gele(
         r,
         s.accounts["3000"],
@@ -1181,8 +1188,10 @@ async fn facture_validee(
     .unwrap();
     let inv = invoices::create(
         pool,
-        s.admin_user_id,
+        Acteur::utilisateur(s.admin_user_id),
         NewInvoice {
+            vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id: s.company_id,
             contact_id,
             date,
@@ -1190,6 +1199,8 @@ async fn facture_validee(
             payment_terms: None,
             project_id: None,
             lines: vec![NewInvoiceLine {
+                vat_code_id: None,
+                price_type: Default::default(),
                 description: "Prestation".into(),
                 quantity: dec!(1),
                 unit_price: amount,

@@ -580,7 +580,7 @@ fn un_format_inconnu_ou_un_code_inconnu_est_une_erreur() {
 }
 
 #[test]
-fn les_neuf_codes_d_avertissement_font_l_aller_retour() {
+fn tous_les_codes_d_avertissement_font_l_aller_retour() {
     let mut i = instantane_du_formulaire(
         &calculer_formulaire(&entree_vide()),
         &entree_vide().codes,
@@ -601,7 +601,8 @@ fn les_neuf_codes_d_avertissement_font_l_aller_retour() {
             blocking: c.est_bloquant(),
         })
         .collect();
-    assert_eq!(i.warnings.len(), 9);
+    // Dix depuis la Story 85-8a1 (`VAT_FORM_PURCHASE_CODE_ON_REVENUE`).
+    assert_eq!(i.warnings.len(), 10);
     let relu = InstantaneDecompte::depuis_json(&i.vers_json()).unwrap();
     assert_eq!(relu, i);
     let codes: Vec<_> = formulaire_de_l_instantane(&relu)
@@ -623,6 +624,23 @@ fn reproductibilite_des_chiffres_par_les_lignes() {
     for e in entrees_de_fidelite() {
         let f = calculer_formulaire(&e);
         let (i, lignes) = instantane_du_formulaire(&f, &e.codes, entete()).unwrap();
+        // Correctif #2168, AC-16 : le 235 de chaque trimestre (périodicité du
+        // générateur) s'arrête à zéro, son excédent est porté au 200 ; les lignes
+        // de l'instantané restent celles de chaque ligne.
+        let mut par_trimestre: std::collections::BTreeMap<(i32, u32), Decimal> =
+            std::collections::BTreeMap::new();
+        for l in lignes
+            .iter()
+            .filter(|l| l.form_box == Some(235) && l.rate.is_none())
+        {
+            use chrono::Datelike;
+            let t = (l.entry_date.year(), (l.entry_date.month() - 1) / 3);
+            *par_trimestre.entry(t).or_default() += l.amount + l.base_amount;
+        }
+        let excedent: Decimal = par_trimestre
+            .values()
+            .map(|s| (-*s).max(Decimal::ZERO))
+            .sum();
         for c in &i.figures {
             if derives.contains(&c.chiffre) {
                 continue;
@@ -632,7 +650,12 @@ fn reproductibilite_des_chiffres_par_les_lignes() {
                 .filter(|l| l.form_box == Some(c.chiffre) && l.rate.is_none())
                 .map(|l| l.amount + l.base_amount)
                 .sum();
-            assert_eq!(somme, c.amount, "chiffre {}", c.chiffre);
+            let report = if c.chiffre == 200 || c.chiffre == 235 {
+                excedent
+            } else {
+                Decimal::ZERO
+            };
+            assert_eq!(somme + report, c.amount, "chiffre {}", c.chiffre);
         }
         // Par (chiffre, taux, catégorie) : ventes et acquisitions.
         let mut cles: Vec<(u16, Decimal, String)> = lignes

@@ -21,6 +21,10 @@ pub mod freezes;
 pub mod fx;
 pub mod fx_revaluation;
 pub mod juridiction;
+pub mod mentions_tva;
+pub mod pied;
+#[cfg(any(test, feature = "test-support"))]
+pub mod pied_generateur;
 pub mod purchase;
 pub mod vat;
 pub mod vat_annual;
@@ -29,6 +33,7 @@ pub mod vat_chiffres;
 pub mod vat_codes;
 pub mod vat_concordance;
 pub mod vat_defaults;
+pub mod vat_documents;
 pub mod vat_form;
 #[cfg(any(test, feature = "test-support"))]
 pub mod vat_form_generateur;
@@ -56,4 +61,5 @@ pub use vat_defaults::{
     CodeCandidat, CompteAProposer, CriteresCode, DefautPropose, MotifAucun, SourceDefaut,
     choisir_code, indication_pour, proposer_defaut,
 };
+pub use vat_documents::{PriceDisplay, PriceType, UnknownVatDocumentValue, VatRounding};
 pub use vat_lines::{LineVat, VatLineRole};

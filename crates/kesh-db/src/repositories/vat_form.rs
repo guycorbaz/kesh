@@ -37,7 +37,7 @@ use kesh_core::accounting::vat_form::{
     CodeDuFormulaire, LigneCodeeLue, TauxHistorique, TauxParDate,
 };
 use kesh_core::accounting::vat_lines::VatLineRole;
-use kesh_core::chart_of_accounts::AccountRole;
+use kesh_core::chart_of_accounts::{AccountRole, AccountType};
 use rust_decimal::Decimal;
 use sqlx::{MySql, MySqlConnection};
 
@@ -68,7 +68,8 @@ where
     let rows = sqlx::query_as::<_, LigneBrute>(
         "SELECT l.id AS line_id, l.entry_id, e.entry_number, e.entry_date, e.journal, \
                 e.description, l.line_order, l.account_id, a.number AS account_number, \
-                a.name AS account_name, a.role AS account_role, l.vat_code_id, l.vat_role, \
+                a.name AS account_name, a.role AS account_role, \
+                a.account_type, l.vat_code_id, l.vat_role, \
                 l.vat_group, l.debit, l.credit, l.vat_base_amount, e.reverses_entry_id \
          FROM journal_entry_lines l \
          JOIN journal_entries e ON e.id = l.entry_id \
@@ -104,6 +105,8 @@ struct LigneBrute {
     account_number: String,
     account_name: String,
     account_role: Option<String>,
+    /// Story 85-8a1 (AC-6) — le type du compte.
+    account_type: String,
     vat_code_id: Option<i64>,
     vat_role: Option<String>,
     vat_group: Option<i16>,
@@ -142,6 +145,10 @@ impl LigneBrute {
             .map(str::parse::<AccountRole>)
             .transpose()
             .map_err(DbError::Invariant)?;
+        let account_type = self
+            .account_type
+            .parse::<AccountType>()
+            .map_err(DbError::Invariant)?;
         Ok(LigneCodeeLue {
             line_id: self.line_id,
             entry_id: self.entry_id,
@@ -154,6 +161,7 @@ impl LigneBrute {
             account_number: self.account_number,
             account_name: self.account_name,
             account_role,
+            account_type,
             vat_code_id,
             vat_role,
             vat_group,

@@ -10,6 +10,7 @@ import {
 	createContactWithAddressViaApi,
 	invoiceVersionViaApi,
 	todayInZurich,
+	caisse,
 } from './helpers/api-fixtures';
 
 /**
@@ -80,12 +81,7 @@ async function monter(page: Page, amount = uniqueAmount(), extra?: string): Prom
 		const account = (await accRes.json()) as { id: number; letterable: boolean };
 		expect(account.letterable, 'le compte créé est lettrable').toBe(true);
 
-		const accounts = (await (await ctx.get('/api/v1/accounts')).json()) as {
-			id: number;
-			number: string;
-		}[];
-		const caisse = accounts.find((a) => a.number === '1000');
-		expect(caisse, 'compte 1000 du preset').toBeTruthy();
+		const caisseId = await caisse(ctx);
 
 		const ecrire = async (debitAcc: number, creditAcc: number, value: string, label: string) => {
 			const res = await ctx.post('/api/v1/journal-entries', {
@@ -103,9 +99,9 @@ async function monter(page: Page, amount = uniqueAmount(), extra?: string): Prom
 			const entry = (await res.json()) as { id: number; lines: { id: number; accountId: number }[] };
 			return { entry: entry.id, line: entry.lines.find((l) => l.accountId === account.id)!.id };
 		};
-		const a = await ecrire(account.id, caisse!.id, amount, `Avance ${number}`);
-		const b = await ecrire(caisse!.id, account.id, amount, `Remboursement ${number}`);
-		const extraLine = extra ? (await ecrire(caisse!.id, account.id, extra, `Partiel ${number}`)).line : undefined;
+		const a = await ecrire(account.id, caisseId, amount, `Avance ${number}`);
+		const b = await ecrire(caisseId, account.id, amount, `Remboursement ${number}`);
+		const extraLine = extra ? (await ecrire(caisseId, account.id, extra, `Partiel ${number}`)).line : undefined;
 		return {
 			accountId: account.id,
 			accountNumber: number,
@@ -140,11 +136,11 @@ test.describe('Postes ouverts', () => {
 				letterable: boolean;
 			}[];
 			expect(accounts.find((a) => a.id === receivableId)?.letterable, 'créance lettrable').toBe(true);
-			const caisse = accounts.find((a) => a.number === '1000')!;
+			const caisseId = await caisse(ctx);
 			const settled = await ctx.post(`/api/v1/invoices/${invoiceId}/settlements`, {
 				data: {
 					settlementType: 'internal_account',
-					accountId: caisse.id,
+					accountId: caisseId,
 					amount: '972.90',
 					settledOn: todayInZurich(),
 					version: await invoiceVersionViaApi(ctx, invoiceId),

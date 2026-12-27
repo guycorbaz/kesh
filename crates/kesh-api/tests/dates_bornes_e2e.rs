@@ -18,6 +18,7 @@
 
 mod common;
 
+use kesh_db::entities::Acteur;
 use std::collections::HashSet;
 use std::net::SocketAddr;
 use std::path::Path;
@@ -104,7 +105,7 @@ fn forge_jwt(user_id: i64, company_id: i64) -> String {
     jsonwebtoken::encode(
         &Header::new(Algorithm::HS256),
         &claims,
-        &EncodingKey::from_secret(TEST_JWT_SECRET),
+        &EncodingKey::from_secret(TEST_JWT_SECRET).expect("secret de test"),
     )
     .unwrap()
 }
@@ -224,8 +225,9 @@ impl Monde {
     async fn contact(&self, fournisseur: bool, delai: Option<i32>) -> i64 {
         contacts::create(
             &self.pool,
-            self.societe.admin_user_id,
+            Acteur::utilisateur(self.societe.admin_user_id),
             NewContact {
+                vat_number: None,
                 company_id: self.company_id(),
                 contact_type: ContactType::Entreprise,
                 name: format!("Contact {}", seq()),
@@ -336,6 +338,7 @@ impl Monde {
         supplier_invoices::create_validated(
             &self.pool,
             NewSupplierInvoice {
+                prices_include_vat: false,
                 company_id: self.company_id(),
                 contact_id: fournisseur,
                 supplier_invoice_number: Some(format!("FF-{}", seq())),
@@ -347,6 +350,9 @@ impl Monde {
                 expected_payment_amount: None,
                 project_id: None,
                 lines: vec![NewSupplierInvoiceLine {
+                    vat_code_id: None,
+                    vat_amount: None,
+                    declared_base_amount: None,
                     description: "Fournitures".into(),
                     quantity: rust_decimal::Decimal::ONE,
                     unit_price: dec!(50.00),
@@ -354,7 +360,7 @@ impl Monde {
                     expense_account_id: self.compte("4000"),
                 }],
             },
-            self.societe.admin_user_id,
+            Acteur::utilisateur(self.societe.admin_user_id),
         )
         .await
         .expect("facture fournisseur")

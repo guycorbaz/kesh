@@ -11,6 +11,7 @@
   avant qu'*Entrée* ne désigne), pas d'effacement (la facture exige un client).
 -->
 <script lang="ts">
+	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { listContacts } from '$lib/features/contacts/contacts.api';
 	import type { ContactResponse } from '$lib/features/contacts/contacts.types';
 	import { Input } from '$lib/components/ui/input';
@@ -95,6 +96,15 @@
 
 	/** Une recherche pour la saisie affichée est encore attendue. */
 	const searching = $derived(pending || loading);
+
+	// #1238 — l'option désignée reste visible dans la liste bornée (`max-h-64`).
+	// Rien quand rien n'est désigné. `?.` sur la méthode : jsdom n'a pas
+	// `scrollIntoView`.
+	$effect(() => {
+		const c = open && !searching && highlighted >= 0 ? results[highlighted] : undefined;
+		if (!c) return;
+		document.getElementById(optionId(c.id))?.scrollIntoView?.({ block: 'nearest' });
+	});
 
 	/**
 	 * Abandon de la recherche en vol et de l'anti-rebond : la réponse tardive
@@ -219,6 +229,9 @@
 			return;
 		}
 		if (results.length === 0) {
+			// Touche maintenue (#1240) : la liste s'ouvre, sans relancer une requête
+			// par répétition ; seul l'appui simple relance.
+			if (e.repeat) return;
 			// Relance avec le texte de la frappe, non `''` d'office (P4-2).
 			runSearch((draft ?? '').trim(), direction);
 			return;
@@ -346,9 +359,9 @@
 			onmousedown={(e) => e.preventDefault()}
 		>
 			{#if searching}
-				<li class="px-3 py-2 text-sm text-text-muted">Chargement…</li>
+				<li class="px-3 py-2 text-sm text-text-muted">{i18nMsg('common-loading', 'Chargement…')}</li>
 			{:else if results.length === 0}
-				<li class="px-3 py-2 text-sm text-text-muted">Aucun contact</li>
+				<li class="px-3 py-2 text-sm text-text-muted">{i18nMsg('invoice-contact-picker-empty', 'Aucun contact')}</li>
 			{:else}
 				{#each results as c, i (c.id)}
 					<li

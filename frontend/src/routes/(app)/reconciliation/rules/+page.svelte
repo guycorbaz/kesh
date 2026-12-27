@@ -5,6 +5,7 @@
 	import { errorMessageOf } from '$lib/shared/utils/error-message';
 	import { onMount } from 'svelte';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
+	import { authState } from '$lib/app/stores/auth.svelte';
 	import { fetchAccounts } from '$lib/features/accounts/accounts.api';
 	// fx-filtre-comptes : exempté — passe les comptes à `RuleFormModal`, qui les propose
 	// tous (la devise se juge à l'application de la règle), et à `RulesList` (libellés).
@@ -13,6 +14,11 @@
 	import RuleFormModal from '$lib/features/reconciliation/rules/RuleFormModal.svelte';
 	import { listRules } from '$lib/features/reconciliation/rules/rules.api';
 	import type { ReconciliationRule } from '$lib/features/reconciliation/rules/rules.types';
+
+	// #2111 : ces mutations sont Comptable+ ; le masquage ne protège rien, le 403 du serveur fait foi.
+	const canWrite = $derived(
+		authState.currentUser?.role === 'Admin' || authState.currentUser?.role === 'Comptable'
+	);
 
 	let rules = $state<ReconciliationRule[]>([]);
 	let accounts = $state<AccountResponse[]>([]);
@@ -73,7 +79,7 @@
 		<h1 class="text-xl font-bold">
 			{i18nMsg('reconciliation-rules-page-title', 'Règles d’affectation')}
 		</h1>
-		{#if !showForm}
+		{#if canWrite && !showForm}
 			<button
 				type="button"
 				class="rounded bg-primary px-3 py-2 text-sm text-white"
@@ -103,6 +109,6 @@
 			{i18nMsg('reconciliation-rules-loading', 'Chargement…')}
 		</p>
 	{:else}
-		<RulesList {rules} {accounts} onEdit={handleEdit} onRefresh={loadAll} />
+		<RulesList {rules} {accounts} {canWrite} onEdit={handleEdit} onRefresh={loadAll} />
 	{/if}
 </div>

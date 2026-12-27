@@ -217,3 +217,57 @@ export function conflictNotice<K extends string>(
 	for (const f of [...conflict.changed, ...conflict.merged]) values[f] = normalizeCompanyValue(stored[f]);
 	return { changed: [...conflict.changed], merged: [...conflict.merged], stored: values };
 }
+
+/** Le `data-testid` d'un champ en kebab-case (`postalCode` → `postal-code`). */
+function kebab(field: string): string {
+	return field.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
+}
+
+/**
+ * Story 110-7 (#997) — l'`id` de la ligne d'avis d'un champ : `<testid>-line-<champ>`, sans le
+ * genre (« changed » ou « merged »), pour que la page n'ait pas à le connaître.
+ */
+export function conflictLineId(testid: string, field: string): string {
+	return `${testid}-line-${kebab(field)}`;
+}
+
+/**
+ * Story 110-7 (#997) — la valeur d'`aria-describedby` d'un champ : l'`id` de sa ligne **tant que
+ * la ligne est affichée** (d'après l'avis visible, {@link visibleNotice}), `undefined` sinon.
+ */
+export function describedBy(
+	notice: CompanyConflictNoticeState | null,
+	testid: string,
+	field: string,
+): string | undefined {
+	if (!notice) return undefined;
+	return notice.changed.includes(field) || notice.merged.includes(field) ? conflictLineId(testid, field) : undefined;
+}
+
+/**
+ * Story 110-7 (#991) — l'avis tel qu'il se montre pour la saisie courante : une ligne reste
+ * affichée tant qu'elle est vraie.
+ *
+ * - « Repris… » (`merged`) décrit le champ : elle reste si le champ vaut encore la valeur
+ *   reprise, disparaît dès qu'il en diffère ;
+ * - « Enregistré entre-temps » (`changed`) décrit la valeur de l'autre, que le prochain envoi
+ *   remplacera : elle reste tant que le champ ne la porte pas, disparaît s'il la porte.
+ *
+ * Aucun champ neuf dans l'état d'avis : la comparaison se fait contre `notice.stored`, aux mêmes
+ * normalisations que {@link companyEditConflict}. `null` s'il ne reste rien.
+ */
+export function visibleNotice<K extends string>(
+	notice: CompanyConflictNoticeState | null,
+	current: Record<K, CompanyFieldValue>,
+	normalizers: Partial<Record<K, CompanyFieldNormalizer>> = {},
+): CompanyConflictNoticeState | null {
+	if (!notice) return null;
+	const same = (f: string) => {
+		const norm = normalizers[f as K] ?? normalizeCompanyValue;
+		return norm(current[f as K]) === norm(notice.stored[f]);
+	};
+	const changed = notice.changed.filter((f) => !same(f));
+	const merged = notice.merged.filter(same);
+	if (changed.length === 0 && merged.length === 0) return null;
+	return { changed, merged, stored: notice.stored };
+}

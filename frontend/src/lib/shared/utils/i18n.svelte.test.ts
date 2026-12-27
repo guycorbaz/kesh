@@ -98,3 +98,12 @@ describe('i18nLocale — la locale servie (Story 25-1c-b1)', () => {
 		expect(frais.i18nLocale()).toBe('fr-CH');
 	});
 });
+
+describe('loadI18nMessages — la langue de la page (112-5b, #1992)', () => {
+	it('`<html lang>` suit la locale servie (mutation : retirer l’affectation)', async () => {
+		document.documentElement.lang = 'fr';
+		getMock.mockResolvedValue({ locale: 'de-CH', messages: {} });
+		await loadI18nMessages();
+		expect(document.documentElement.lang).toBe('de-CH');
+	});
+});

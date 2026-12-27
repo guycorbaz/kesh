@@ -8,6 +8,7 @@
 //! mutation (source de vérité = lignes).
 
 use chrono::{NaiveDate, NaiveDateTime};
+use kesh_core::accounting::{PriceType, VatRounding};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 
@@ -37,8 +38,10 @@ pub struct Invoice {
     /// `settled_on` du règlement, du passage en perte ou du rapprochement
     /// (`invoice_settlements_write.rs`, `routes/reconciliation.rs`) : une date de
     /// pièce, non un instant ; sa `.date()` est la date du règlement, sans
-    /// conversion de fuseau. Une facture marquée payée avant les lignes de
-    /// règlement (Story 5.4, avant la v0.12) peut porter l'heure de l'époque.
+    /// conversion de fuseau. Une facture marquée payée avant l'arrivée des lignes
+    /// de règlement (v0.12.0), porte l'heure qu'on lui avait donnée : l'instant UTC
+    /// du marquage par l'API sans date, l'heure envoyée par l'API avec une date,
+    /// midi (`T12:00:00`) du jour choisi par l'interface.
     /// NULL = non soldée. Ne peut être posée que sur `status = 'validated'`
     /// (CHECK DB).
     pub paid_at: Option<NaiveDateTime>,
@@ -67,6 +70,23 @@ pub struct Invoice {
     pub pdf_sha256: Option<String>,
     pub pdf_frozen_at: Option<NaiveDateTime>,
     pub pdf_language: Option<String>,
+    /// Règle d'arrondi de la TVA, **figée sur la pièce** (Story 85-2, C-0-6) :
+    /// écrite par l'`INSERT` seulement, jamais par l'`UPDATE` d'un brouillon
+    /// (`InvoiceUpdate` n'a pas ce champ, C-2-6). `per_line` pour les pièces
+    /// d'avant l'Epic 85.
+    #[sqlx(try_from = "String")]
+    #[serde(default)]
+    pub vat_rounding: VatRounding,
+    /// Pays du client ou de consommation (ISO 3166-1 alpha-2), figé à la
+    /// validation (85-4a) ; `None` pour un brouillon et les pièces d'avant.
+    pub supply_country: Option<String>,
+    /// Numéro TVA du client, figé à la validation (85-4a).
+    pub customer_vat_number: Option<String>,
+    /// Story 85-6b1 — la case « autoliquidation par le preneur » : `None` =
+    /// suivre la proposition (brouillon ; facture validée avant la story, lue
+    /// décochée) ; sinon le choix du brouillon ou la valeur **figée** à la
+    /// validation, gardée à la dévalidation (C-6b-6).
+    pub reverse_charge: Option<bool>,
     pub version: i32,
     pub created_at: NaiveDateTime,
     pub updated_at: NaiveDateTime,
@@ -104,6 +124,14 @@ pub struct InvoiceLine {
     /// `priced` ; une ligne `comment` ou `heading` porte des valeurs neutres
     /// (quantité, prix, taux, total à zéro, compte `None`), contrainte en base.
     pub line_type: LineType,
+    /// Code TVA copié sur la ligne (Story 85-2) ; `None` sur une ligne non
+    /// chiffrée (contrainte `chk_invoice_lines_unpriced_no_vat_code`) et sur
+    /// les lignes d'avant l'Epic 85.
+    pub vat_code_id: Option<i64>,
+    /// Type du prix saisi, hors taxe ou taxe comprise (Story 85-2).
+    #[sqlx(try_from = "String")]
+    #[serde(default)]
+    pub price_type: PriceType,
     pub created_at: NaiveDateTime,
 }
 
@@ -124,6 +152,13 @@ pub struct NewInvoiceLine {
     /// refuse sinon (`DbError::Invariant`, D10), sans normaliser en silence.
     #[serde(default)]
     pub line_type: LineType,
+    /// Code TVA de la ligne (Story 85-2), `None` par défaut. Aucune règle au
+    /// dépôt (proposition et contrôles : 85-4a).
+    #[serde(default)]
+    pub vat_code_id: Option<i64>,
+    /// Type du prix saisi (Story 85-2), `net` par défaut.
+    #[serde(default)]
+    pub price_type: PriceType,
 }
 
 /// Données de création d'une facture. Le caller a déjà validé/normalisé.
@@ -139,6 +174,23 @@ pub struct NewInvoice {
     /// création (projet de la company, non archivé).
     #[serde(default)]
     pub project_id: Option<i64>,
+    /// Règle d'arrondi de la TVA, figée à la création (Story 85-2, C-0-6) ;
+    /// `per_line` par défaut (la valeur des pièces d'avant l'Epic 85). Aucun
+    /// `UPDATE` ne la réécrit (C-2-6).
+    ///
+    /// ⛔ Story 85-3 (AC-9, C-3-9) : **toute création neuve de production** —
+    /// route `POST /api/v1/invoices`, données de démonstration, demain factures
+    /// récurrentes et import de ventes par l'API — y passe
+    /// `VatRounding::POUR_UNE_PIECE_NEUVE` (site unique du choix, `kesh-core`).
+    /// Le défaut ne sert qu'aux fixtures de test qui attendent un total existant ;
+    /// un garde (`kesh-db/tests/pied_regle_des_pieces_neuves.rs`) rougit si un
+    /// fichier de production construit `NewInvoice` en `PerLine`.
+    #[serde(default)]
+    pub vat_rounding: VatRounding,
+    /// Case « autoliquidation par le preneur » (Story 85-6b1) : `None` = suivre
+    /// la proposition, écrit tel quel.
+    #[serde(default)]
+    pub reverse_charge: Option<bool>,
     pub lines: Vec<NewInvoiceLine>,
 }
 
@@ -159,5 +211,9 @@ pub struct InvoiceUpdate {
     /// tag ne bloque pas l'édition des autres champs du brouillon).
     #[serde(default)]
     pub project_id: Option<i64>,
+    /// Case « autoliquidation par le preneur » (Story 85-6b1) : remplacement
+    /// complet, `None` = suivre la proposition (C-6b-7).
+    #[serde(default)]
+    pub reverse_charge: Option<bool>,
     pub lines: Vec<NewInvoiceLine>,
 }

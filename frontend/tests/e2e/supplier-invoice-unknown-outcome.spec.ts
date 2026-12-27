@@ -22,6 +22,7 @@ import {
 } from './helpers/test-state';
 import { PNG_SANS_QR, deposit, importViaApi, token, uniqueCopy } from './helpers/inbox';
 import { todayInZurich } from './helpers/api-fixtures';
+import { aucunToast } from './helpers/toasts';
 
 test.beforeAll(async () => {
 	await seedTestState('with-company');
@@ -158,7 +159,7 @@ test('fiche fournisseur : paiement coupé et relecture en échec, la fiche dit d
 	});
 	// La relecture qui suit le paiement échoue elle aussi ; le chargement de la fiche,
 	// avant, passe. Un `500` et non une coupure : le client rejoue un `GET` coupé
-	// (`NETWORK_ERROR`, retry exponentiel de ~14 s, bandeau « réessai automatique »),
+	// (`NETWORK_ERROR`, retry exponentiel de ~14 s, bandeau « base indisponible »),
 	// pas un `500`.
 	await page.route(`**/api/v1/supplier-invoices/${id}`, async (route) => {
 		if (route.request().method() !== 'GET' || !paid) return route.fallback();
@@ -312,7 +313,7 @@ test('fiche fournisseur : second rattachement refusé sur son propre document, l
 	await row.getByTestId('attach-document-submit').click();
 	// Une notification de succès, non d'avertissement (sélecteur sans libellé traduit, KF-043).
 	await expect(page.locator('[data-sonner-toast][data-type="success"]')).toBeVisible();
-	await expect(page.locator('[data-sonner-toast][data-type="warning"]')).toHaveCount(0);
+	await aucunToast(page, { type: 'warning' });
 	await expect(page.getByTestId('supplier-invoice-document-name')).toHaveText(name);
 	await capture(page, testInfo, 'e348-propre-document-joint');
 });

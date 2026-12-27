@@ -32,6 +32,7 @@
 
 mod common;
 
+use kesh_db::entities::Acteur;
 use std::sync::Arc;
 
 use chrono::{NaiveDate, TimeDelta};
@@ -149,7 +150,7 @@ async fn setup(pool: &MySqlPool) -> (TestApp, String, i64, i64) {
     let today = crate::common::jour::aujourd_hui_test();
     let fy = fiscal_years::create(
         pool,
-        1,
+        Acteur::utilisateur(1),
         NewFiscalYear {
             company_id,
             name: format!("Exercice {}", today.format("%Y")),
@@ -176,7 +177,7 @@ async fn setup(pool: &MySqlPool) -> (TestApp, String, i64, i64) {
 async fn make_account(pool: &MySqlPool, company_id: i64, number: &str, ty: AccountType) -> i64 {
     accounts::create(
         pool,
-        1,
+        Acteur::utilisateur(1),
         NewAccount {
             company_id,
             number: number.to_string(),
@@ -999,7 +1000,7 @@ async fn another_company_entry_is_not_found(pool: MySqlPool) {
     let year: i32 = today.format("%Y").to_string().parse().unwrap();
     let other_fy = fiscal_years::create(
         &pool,
-        1,
+        Acteur::utilisateur(1),
         NewFiscalYear {
             company_id: other_company,
             name: format!("Exercice {year}"),
@@ -1418,7 +1419,7 @@ fn annee_courante() -> i32 {
 async fn exercice_de(pool: &MySqlPool, company_id: i64, annee: i32, status: &str) -> i64 {
     let id = fiscal_years::create(
         pool,
-        1,
+        Acteur::utilisateur(1),
         NewFiscalYear {
             company_id,
             name: format!("Exercice {annee}"),
@@ -2781,7 +2782,7 @@ async fn put_and_delete_never_leak_the_existence_of_a_foreign_entry(pool: MySqlP
     let today = crate::common::jour::aujourd_hui_test();
     let autre_fy = fiscal_years::create(
         &pool,
-        1,
+        Acteur::utilisateur(1),
         NewFiscalYear {
             company_id: autre_company,
             name: "Exercice autre".into(),
@@ -2918,7 +2919,7 @@ async fn the_opening_entry_is_modifiable_reversable_and_deletable(pool: MySqlPoo
         &pool,
         company_id,
         fy_id,
-        1,
+        Acteur::utilisateur(1),
         NewJournalEntry {
             company_id,
             entry_date: crate::common::jour::aujourd_hui_test(),
@@ -2997,7 +2998,7 @@ async fn an_entry_of_a_closed_year_stays_correctable(pool: MySqlPool) {
     let annee: i32 = today.format("%Y").to_string().parse().unwrap();
     let passe = fiscal_years::create(
         &pool,
-        1,
+        Acteur::utilisateur(1),
         NewFiscalYear {
             company_id,
             name: format!("Exercice {}", annee - 1),
@@ -3642,7 +3643,7 @@ async fn reversal_group_survives_retyping_and_bank_attachment_and_dissolves(pool
         &pool,
         m.lettrable,
         version,
-        1,
+        Acteur::utilisateur(1),
         AccountUpdate {
             name: "Compte 1020".into(),
             account_type: AccountType::Expense,
@@ -3780,7 +3781,7 @@ async fn next_year(pool: &MySqlPool, company_id: i64) -> i64 {
     let annee = annee_courante() + 1;
     fiscal_years::create(
         pool,
-        1,
+        Acteur::utilisateur(1),
         NewFiscalYear {
             company_id,
             name: format!("Exercice {annee}"),
@@ -3853,7 +3854,7 @@ async fn the_reversal_at_next_fiscal_year_start_route(pool: MySqlPool) {
     let annee = annee_courante();
     let autre_fy = fiscal_years::create(
         &pool,
-        1,
+        Acteur::utilisateur(1),
         NewFiscalYear {
             company_id: autre_company,
             name: "Exercice autre".into(),

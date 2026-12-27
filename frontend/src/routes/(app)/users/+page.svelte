@@ -142,13 +142,13 @@
 	}
 
 	let createValidation = $derived.by(() => {
-		if (!createUsername.trim()) return 'Le nom d\'utilisateur est requis.';
+		if (!createUsername.trim()) return i18nMsg('users-username-required', "Le nom d'utilisateur est requis.");
 		const createPasswordProblem = passwordProblem(createPassword);
 		if (createPasswordProblem) return createPasswordProblem;
-		if (createPassword !== createConfirm) return 'Les mots de passe ne correspondent pas.';
+		if (createPassword !== createConfirm) return i18nMsg('users-password-mismatch', 'Les mots de passe ne correspondent pas.');
 		// Story 17-4d (DD-5, durci Pass 1 PD2) : email optionnel — vide OK,
 		// sinon pré-validation miroir du backend (autoritatif).
-		if (createEmail.trim() && !isPlausibleEmail(createEmail.trim())) return 'Format d\'email invalide.';
+		if (createEmail.trim() && !isPlausibleEmail(createEmail.trim())) return i18nMsg('users-email-invalid', "Format d'email invalide.");
 		return '';
 	});
 
@@ -168,18 +168,20 @@
 				// string vide serait rejeté 400 par la validation format).
 				email: createEmail.trim() || null,
 			});
-			toast.success(`Utilisateur « ${createUsername.trim()} » créé.`);
+			toast.success(
+				i18nMsg('users-toast-created', 'Utilisateur « { $username } » créé.', { username: createUsername.trim() }),
+			);
 			createOpen = false;
 			await loadUsers();
 		} catch (err) {
 			if (isApiError(err)) {
 				if (err.code === 'RESOURCE_CONFLICT') {
-					createError = 'Ce nom d\'utilisateur est déjà pris.';
+					createError = i18nMsg('users-username-taken', "Ce nom d'utilisateur est déjà pris.");
 				} else {
 					createError = err.message;
 				}
 			} else {
-				createError = 'Erreur inattendue.';
+				createError = i18nMsg('error-unexpected', 'Erreur inattendue.');
 			}
 		} finally {
 			createSubmitting = false;
@@ -201,7 +203,7 @@
 		if (!editUser) return;
 		// Story 17-4d (DD-5, durci Pass 1 PD2) : pré-validation si non-vide.
 		if (editEmail.trim() && !isPlausibleEmail(editEmail.trim())) {
-			toast.error('Format d\'email invalide.');
+			toast.error(i18nMsg('users-email-invalid', "Format d'email invalide."));
 			return;
 		}
 		editSubmitting = true;
@@ -215,22 +217,28 @@
 				// délibérément (sémantique remplacement du PUT backend).
 				email: editEmail.trim() || null,
 			});
-			toast.success(`Utilisateur « ${editUser.username} » modifié.`);
+			toast.success(
+				i18nMsg('users-toast-updated', 'Utilisateur « { $username } » modifié.', { username: editUser.username }),
+			);
 			editOpen = false;
 			await loadUsers();
 		} catch (err) {
 			if (isApiError(err)) {
 				if (err.code === 'OPTIMISTIC_LOCK_CONFLICT') {
-					toast.error('Les données ont été modifiées. Rechargez la page.');
+					toast.error(i18nMsg('users-conflict-reload', 'Les données ont été modifiées. Rechargez la page.'));
 				} else if (err.code === 'CANNOT_DISABLE_SELF') {
-					toast.error('Vous ne pouvez pas désactiver votre propre compte.');
+					toast.error(
+						i18nMsg('users-cannot-disable-self', 'Vous ne pouvez pas désactiver votre propre compte.'),
+					);
 				} else if (err.code === 'CANNOT_DISABLE_LAST_ADMIN') {
-					toast.error('Impossible de désactiver le dernier administrateur.');
+					toast.error(
+						i18nMsg('users-cannot-disable-last-admin', 'Impossible de désactiver le dernier administrateur.'),
+					);
 				} else {
 					toast.error(err.message);
 				}
 			} else {
-				toast.error('Erreur inattendue.');
+				toast.error(i18nMsg('error-unexpected', 'Erreur inattendue.'));
 			}
 		} finally {
 			editSubmitting = false;
@@ -248,20 +256,26 @@
 		disableSubmitting = true;
 		try {
 			await apiClient.put(`/api/v1/users/${disableUser.id}/disable`);
-			toast.success(`Utilisateur « ${disableUser.username} » désactivé.`);
+			toast.success(
+				i18nMsg('users-toast-disabled', 'Utilisateur « { $username } » désactivé.', { username: disableUser.username }),
+			);
 			disableOpen = false;
 			await loadUsers();
 		} catch (err) {
 			if (isApiError(err)) {
 				if (err.code === 'CANNOT_DISABLE_SELF') {
-					toast.error('Vous ne pouvez pas désactiver votre propre compte.');
+					toast.error(
+						i18nMsg('users-cannot-disable-self', 'Vous ne pouvez pas désactiver votre propre compte.'),
+					);
 				} else if (err.code === 'CANNOT_DISABLE_LAST_ADMIN') {
-					toast.error('Impossible de désactiver le dernier administrateur.');
+					toast.error(
+						i18nMsg('users-cannot-disable-last-admin', 'Impossible de désactiver le dernier administrateur.'),
+					);
 				} else {
 					toast.error(err.message);
 				}
 			} else {
-				toast.error('Erreur inattendue.');
+				toast.error(i18nMsg('error-unexpected', 'Erreur inattendue.'));
 			}
 		} finally {
 			disableSubmitting = false;
@@ -280,7 +294,7 @@
 	let resetValidation = $derived.by(() => {
 		const resetPasswordProblem = passwordProblem(resetPassword);
 		if (resetPasswordProblem) return resetPasswordProblem;
-		if (resetPassword !== resetConfirm) return 'Les mots de passe ne correspondent pas.';
+		if (resetPassword !== resetConfirm) return i18nMsg('users-password-mismatch', 'Les mots de passe ne correspondent pas.');
 		return '';
 	});
 
@@ -296,14 +310,16 @@
 			await apiClient.put(`/api/v1/users/${resetUser.id}/reset-password`, {
 				newPassword: resetPassword,
 			});
-			toast.success(`Mot de passe de « ${resetUser.username} » réinitialisé.`);
+			toast.success(
+				i18nMsg('users-toast-password-reset', 'Mot de passe de « { $username } » réinitialisé.', { username: resetUser.username }),
+			);
 			resetOpen = false;
 			await loadUsers();
 		} catch (err) {
 			if (isApiError(err)) {
 				resetError = err.message;
 			} else {
-				resetError = 'Erreur inattendue.';
+				resetError = i18nMsg('error-unexpected', 'Erreur inattendue.');
 			}
 		} finally {
 			resetSubmitting = false;
@@ -334,20 +350,20 @@
 </script>
 
 <svelte:head>
-	<title>Utilisateurs - Kesh</title>
+	<title>{i18nMsg('users-page-title', 'Utilisateurs')} - Kesh</title>
 </svelte:head>
 
 <div class="flex items-center justify-between mb-6">
-	<h1 class="text-2xl font-semibold text-text">Utilisateurs</h1>
+	<h1 class="text-2xl font-semibold text-text">{i18nMsg('users-page-title', 'Utilisateurs')}</h1>
 	<Button onclick={openCreate} data-testid="user-create-button">
 		<UserPlus class="mr-2 h-4 w-4" aria-hidden="true" />
-		Nouvel utilisateur
+		{i18nMsg('users-new', 'Nouvel utilisateur')}
 	</Button>
 </div>
 
 <!-- Tableau des utilisateurs -->
 {#if loading && users.length === 0}
-	<p class="text-sm text-text-muted">Chargement…</p>
+	<p class="text-sm text-text-muted">{i18nMsg('common-loading', 'Chargement…')}</p>
 {:else if loadError}
 	<!-- Story 105-2 (#2121, charte TA7) : une erreur de chargement n'est jamais une liste vide. -->
 	<Notice tone="erreur" data-testid="users-load-error">
@@ -362,11 +378,11 @@
 	<Table.Root data-testid="user-table">
 		<Table.Header>
 			<Table.Row>
-				<Table.Head>Nom d'utilisateur</Table.Head>
-				<Table.Head>Rôle</Table.Head>
-				<Table.Head>Statut</Table.Head>
-				<Table.Head>Créé le</Table.Head>
-				<Table.Head class="text-right">Actions</Table.Head>
+				<Table.Head>{i18nMsg('users-username', "Nom d'utilisateur")}</Table.Head>
+				<Table.Head>{i18nMsg('users-role', 'Rôle')}</Table.Head>
+				<Table.Head>{i18nMsg('users-col-status', 'Statut')}</Table.Head>
+				<Table.Head>{i18nMsg('users-col-created-at', 'Créé le')}</Table.Head>
+				<Table.Head class="text-right">{i18nMsg('common-actions', 'Actions')}</Table.Head>
 			</Table.Row>
 		</Table.Header>
 		<Table.Body>
@@ -376,29 +392,29 @@
 						{user.username}
 						{#if isCurrentUser(user)}
 							<span class="ml-2 inline-flex items-center rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary" data-testid="current-user-badge">
-								Vous
+								{i18nMsg('users-current-badge', 'Vous')}
 							</span>
 						{/if}
 					</Table.Cell>
 					<Table.Cell>{userRoleLabel(user.role)}</Table.Cell>
 					<Table.Cell>
 						{#if user.active}
-							<span class="text-sm text-green-700">Actif</span>
+							<span class="text-sm text-green-700">{i18nMsg('users-status-active', 'Actif')}</span>
 						{:else}
-							<span class="text-sm text-text-muted">Désactivé</span>
+							<span class="text-sm text-text-muted">{i18nMsg('users-status-disabled', 'Désactivé')}</span>
 						{/if}
 					</Table.Cell>
 					<Table.Cell>{formatDate(user.createdAt)}</Table.Cell>
 					<Table.Cell class="text-right">
 						<div class="flex items-center justify-end gap-1">
-							<Button variant="ghost" size="icon-xs" onclick={() => openEdit(user)} aria-label="Modifier {user.username}">
+							<Button variant="ghost" size="icon-xs" onclick={() => openEdit(user)} aria-label={i18nMsg('users-action-edit', 'Modifier { $username }', { username: user.username })}>
 								<Pencil class="h-4 w-4" aria-hidden="true" />
 							</Button>
-							<Button variant="ghost" size="icon-xs" onclick={() => openReset(user)} aria-label="Réinitialiser le mot de passe de {user.username}">
+							<Button variant="ghost" size="icon-xs" onclick={() => openReset(user)} aria-label={i18nMsg('users-action-reset-password', 'Réinitialiser le mot de passe de { $username }', { username: user.username })}>
 								<KeyRound class="h-4 w-4" aria-hidden="true" />
 							</Button>
 							{#if !isCurrentUser(user) && user.active}
-								<Button variant="ghost" size="icon-xs" onclick={() => openDisable(user)} aria-label="Désactiver {user.username}">
+								<Button variant="ghost" size="icon-xs" onclick={() => openDisable(user)} aria-label={i18nMsg('users-action-disable', 'Désactiver { $username }', { username: user.username })}>
 									<UserX class="h-4 w-4" aria-hidden="true" />
 								</Button>
 							{/if}
@@ -407,7 +423,7 @@
 				</Table.Row>
 			{:else}
 				<Table.Row>
-					<Table.Cell colspan={5} class="text-center text-text-muted">Aucun utilisateur trouvé.</Table.Cell>
+					<Table.Cell colspan={5} class="text-center text-text-muted">{i18nMsg('users-empty', 'Aucun utilisateur trouvé.')}</Table.Cell>
 				</Table.Row>
 			{/each}
 		</Table.Body>
@@ -416,10 +432,10 @@
 	<!-- Pagination -->
 	{#if total > PAGE_SIZE}
 		<div class="mt-4 flex items-center justify-between text-sm text-text-muted">
-			<span>{offset + 1}–{Math.min(offset + PAGE_SIZE, total)} sur {total}</span>
+			<span>{i18nMsg('common-pagination-range', '{ $from }–{ $to } sur { $total }', { from: offset + 1, to: Math.min(offset + PAGE_SIZE, total), total })}</span>
 			<div class="flex gap-2">
-				<Button variant="outline" size="sm" disabled={!hasPrev} onclick={prevPage}>Précédent</Button>
-				<Button variant="outline" size="sm" disabled={!hasNext} onclick={nextPage}>Suivant</Button>
+				<Button variant="outline" size="sm" disabled={!hasPrev} onclick={prevPage}>{i18nMsg('common-previous', 'Précédent')}</Button>
+				<Button variant="outline" size="sm" disabled={!hasNext} onclick={nextPage}>{i18nMsg('common-next', 'Suivant')}</Button>
 			</div>
 		</div>
 	{/if}
@@ -429,30 +445,30 @@
 <Dialog.Root bind:open={createOpen}>
 	<Dialog.Content>
 		<Dialog.Header>
-			<Dialog.Title>Nouvel utilisateur</Dialog.Title>
-			<Dialog.Description>Créez un nouveau compte utilisateur.</Dialog.Description>
+			<Dialog.Title>{i18nMsg('users-new', 'Nouvel utilisateur')}</Dialog.Title>
+			<Dialog.Description>{i18nMsg('users-create-description', 'Créez un nouveau compte utilisateur.')}</Dialog.Description>
 		</Dialog.Header>
 		<form onsubmit={(e) => { e.preventDefault(); submitCreate(); }} class="flex flex-col gap-4 mt-4">
 			<div>
-				<label for="create-username" class="text-sm font-medium text-text">Nom d'utilisateur</label>
+				<label for="create-username" class="text-sm font-medium text-text">{i18nMsg('users-username', "Nom d'utilisateur")}</label>
 				<Input id="create-username" bind:value={createUsername} autocomplete="off" aria-describedby={createError ? 'create-error' : undefined} />
 			</div>
 			<div>
-				<label for="create-password" class="text-sm font-medium text-text">Mot de passe</label>
+				<label for="create-password" class="text-sm font-medium text-text">{i18nMsg('users-password', 'Mot de passe')}</label>
 				<Input id="create-password" type="password" bind:value={createPassword} autocomplete="new-password" aria-describedby={createError ? 'create-error' : undefined} />
 			</div>
 			<div>
-				<label for="create-confirm" class="text-sm font-medium text-text">Confirmer le mot de passe</label>
+				<label for="create-confirm" class="text-sm font-medium text-text">{i18nMsg('users-password-confirm', 'Confirmer le mot de passe')}</label>
 				<Input id="create-confirm" type="password" bind:value={createConfirm} autocomplete="new-password" aria-describedby={createError ? 'create-error' : undefined} />
 			</div>
 			<div>
 				<!-- Story 17-4d (AC21) — email de recovery, optionnel. -->
-				<label for="create-email" class="text-sm font-medium text-text">Email (optionnel)</label>
+				<label for="create-email" class="text-sm font-medium text-text">{i18nMsg('users-email-optional', 'Email (optionnel)')}</label>
 				<Input id="create-email" data-testid="user-create-email" type="email" bind:value={createEmail} autocomplete="off" aria-describedby={createError ? 'create-error' : undefined} />
-				<p class="mt-1 text-xs text-muted-foreground">Permet la réinitialisation du mot de passe par email.</p>
+				<p class="mt-1 text-xs text-muted-foreground">{i18nMsg('users-email-help', 'Permet la réinitialisation du mot de passe par email.')}</p>
 			</div>
 			<div>
-				<label for="create-role" class="text-sm font-medium text-text">Rôle</label>
+				<label for="create-role" class="text-sm font-medium text-text">{i18nMsg('users-role', 'Rôle')}</label>
 				<Select.Root type="single" bind:value={createRole}>
 					<Select.Trigger id="create-role" class="w-full mt-1">
 						{userRoleLabel(createRole)}
@@ -469,10 +485,10 @@
 			{/if}
 			<Dialog.Footer>
 				<Dialog.Close>
-					<Button variant="outline" type="button" data-testid="user-create-dialog-cancel">Annuler</Button>
+					<Button variant="outline" type="button" data-testid="user-create-dialog-cancel">{i18nMsg('common-cancel', 'Annuler')}</Button>
 				</Dialog.Close>
 				<Button type="submit" disabled={createSubmitting} data-testid="user-create-dialog-submit">
-					{createSubmitting ? 'Création…' : 'Créer'}
+					{createSubmitting ? i18nMsg('common-creating', 'Création…') : i18nMsg('common-create', 'Créer')}
 				</Button>
 			</Dialog.Footer>
 		</form>
@@ -483,12 +499,12 @@
 <Dialog.Root bind:open={editOpen}>
 	<Dialog.Content>
 		<Dialog.Header>
-			<Dialog.Title>Modifier « {editUser?.username} »</Dialog.Title>
-			<Dialog.Description>Modifiez le rôle ou le statut de cet utilisateur.</Dialog.Description>
+			<Dialog.Title>{i18nMsg('users-edit-title', 'Modifier « { $username } »', { username: editUser?.username ?? '' })}</Dialog.Title>
+			<Dialog.Description>{i18nMsg('users-edit-description', 'Modifiez le rôle ou le statut de cet utilisateur.')}</Dialog.Description>
 		</Dialog.Header>
 		<form onsubmit={(e) => { e.preventDefault(); submitEdit(); }} class="flex flex-col gap-4 mt-4">
 			<div>
-				<label for="edit-role" class="text-sm font-medium text-text">Rôle</label>
+				<label for="edit-role" class="text-sm font-medium text-text">{i18nMsg('users-role', 'Rôle')}</label>
 				<Select.Root type="single" bind:value={editRole}>
 					<Select.Trigger id="edit-role" class="w-full mt-1">
 						{userRoleLabel(editRole)}
@@ -502,20 +518,20 @@
 			</div>
 			<div>
 				<!-- Story 17-4d (DD-4, ferme ECH2-2) — pré-rempli, TOUJOURS renvoyé au PUT. -->
-				<label for="edit-email" class="text-sm font-medium text-text">Email (optionnel)</label>
+				<label for="edit-email" class="text-sm font-medium text-text">{i18nMsg('users-email-optional', 'Email (optionnel)')}</label>
 				<Input id="edit-email" data-testid="user-edit-email" type="email" bind:value={editEmail} autocomplete="off" />
-				<p class="mt-1 text-xs text-muted-foreground">Permet la réinitialisation du mot de passe par email. Vider le champ supprime l'email.</p>
+				<p class="mt-1 text-xs text-muted-foreground">{i18nMsg('users-email-help-edit', "Permet la réinitialisation du mot de passe par email. Vider le champ supprime l'email.")}</p>
 			</div>
 			<div class="flex items-center gap-2">
 				<input id="edit-active" type="checkbox" bind:checked={editActive} class="h-4 w-4 rounded border-border" />
-				<label for="edit-active" class="text-sm font-medium text-text">Compte actif</label>
+				<label for="edit-active" class="text-sm font-medium text-text">{i18nMsg('users-active-account', 'Compte actif')}</label>
 			</div>
 			<Dialog.Footer>
 				<Dialog.Close>
-					<Button variant="outline" type="button">Annuler</Button>
+					<Button variant="outline" type="button">{i18nMsg('common-cancel', 'Annuler')}</Button>
 				</Dialog.Close>
 				<Button type="submit" disabled={editSubmitting}>
-					{editSubmitting ? 'Enregistrement…' : 'Enregistrer'}
+					{editSubmitting ? i18nMsg('common-saving', 'Enregistrement…') : i18nMsg('common-save', 'Enregistrer')}
 				</Button>
 			</Dialog.Footer>
 		</form>
@@ -526,17 +542,17 @@
 <Dialog.Root bind:open={disableOpen}>
 	<Dialog.Content>
 		<Dialog.Header>
-			<Dialog.Title>Désactiver « {disableUser?.username} » ?</Dialog.Title>
+			<Dialog.Title>{i18nMsg('users-disable-title', 'Désactiver « { $username } » ?', { username: disableUser?.username ?? '' })}</Dialog.Title>
 			<Dialog.Description>
-				Cette action désactivera le compte. Ses sessions seront révoquées et il ne pourra plus se connecter.
+				{i18nMsg('users-disable-description', 'Cette action désactivera le compte. Ses sessions seront révoquées et il ne pourra plus se connecter.')}
 			</Dialog.Description>
 		</Dialog.Header>
 		<Dialog.Footer class="mt-4">
 			<Dialog.Close>
-				<Button variant="outline" type="button" autofocus>Annuler</Button>
+				<Button variant="outline" type="button" autofocus>{i18nMsg('common-cancel', 'Annuler')}</Button>
 			</Dialog.Close>
 			<Button variant="destructive" disabled={disableSubmitting} onclick={submitDisable}>
-				{disableSubmitting ? 'Désactivation…' : 'Désactiver'}
+				{disableSubmitting ? i18nMsg('users-disabling', 'Désactivation…') : i18nMsg('users-disable-submit', 'Désactiver')}
 			</Button>
 		</Dialog.Footer>
 	</Dialog.Content>
@@ -546,16 +562,16 @@
 <Dialog.Root bind:open={resetOpen}>
 	<Dialog.Content>
 		<Dialog.Header>
-			<Dialog.Title>Réinitialiser le mot de passe de « {resetUser?.username} »</Dialog.Title>
-			<Dialog.Description>Définissez un nouveau mot de passe pour cet utilisateur.</Dialog.Description>
+			<Dialog.Title>{i18nMsg('users-reset-title', 'Réinitialiser le mot de passe de « { $username } »', { username: resetUser?.username ?? '' })}</Dialog.Title>
+			<Dialog.Description>{i18nMsg('users-reset-description', 'Définissez un nouveau mot de passe pour cet utilisateur.')}</Dialog.Description>
 		</Dialog.Header>
 		<form onsubmit={(e) => { e.preventDefault(); submitReset(); }} class="flex flex-col gap-4 mt-4">
 			<div>
-				<label for="reset-password" class="text-sm font-medium text-text">Nouveau mot de passe</label>
+				<label for="reset-password" class="text-sm font-medium text-text">{i18nMsg('users-new-password', 'Nouveau mot de passe')}</label>
 				<Input id="reset-password" type="password" bind:value={resetPassword} autocomplete="new-password" aria-describedby={resetError ? 'reset-error' : undefined} />
 			</div>
 			<div>
-				<label for="reset-confirm" class="text-sm font-medium text-text">Confirmer le mot de passe</label>
+				<label for="reset-confirm" class="text-sm font-medium text-text">{i18nMsg('users-password-confirm', 'Confirmer le mot de passe')}</label>
 				<Input id="reset-confirm" type="password" bind:value={resetConfirm} autocomplete="new-password" aria-describedby={resetError ? 'reset-error' : undefined} />
 			</div>
 			{#if resetError}
@@ -563,10 +579,10 @@
 			{/if}
 			<Dialog.Footer>
 				<Dialog.Close>
-					<Button variant="outline" type="button">Annuler</Button>
+					<Button variant="outline" type="button">{i18nMsg('common-cancel', 'Annuler')}</Button>
 				</Dialog.Close>
 				<Button type="submit" disabled={resetSubmitting}>
-					{resetSubmitting ? 'Réinitialisation…' : 'Réinitialiser'}
+					{resetSubmitting ? i18nMsg('users-resetting', 'Réinitialisation…') : i18nMsg('users-reset-submit', 'Réinitialiser')}
 				</Button>
 			</Dialog.Footer>
 		</form>

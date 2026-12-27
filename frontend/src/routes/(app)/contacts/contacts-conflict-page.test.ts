@@ -13,12 +13,17 @@ import { render, fireEvent, waitFor } from '@testing-library/svelte';
 import type { ContactResponse } from '$lib/features/contacts/contacts.types';
 
 vi.mock('$app/environment', () => ({ browser: true }));
+// 108-2 (#2109) : les gestes d'écriture ne se montrent qu'à Admin et Comptable.
+vi.mock('$lib/app/stores/auth.svelte', () => ({
+	authState: { currentUser: { role: 'Comptable', username: 'c', userId: '1' } }
+}));
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 vi.mock('$app/state', () => ({ page: { url: new URL('http://localhost/contacts') } }));
 
 vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 	i18nMsg: (_k: string, fallback: string, args?: Record<string, string | number>) =>
 		args ? fallback.replace(/\{\s*\$(\w+)\s*\}/g, (_, n) => String(args[n] ?? '')) : fallback,
+	i18nLocale: () => 'fr-CH',
 }));
 
 const notifyErrorMock = vi.hoisted(() => vi.fn());
@@ -193,6 +198,34 @@ describe('AC2 — la valeur enregistrée entre-temps est montrée sous le champ'
 		expect(champ('form-ide').value).toBe('CHE-109.322.551');
 		expect(texte('contact-conflict-notice')).toContain('remplacera');
 		expect(texte('contact-conflict-notice')).toContain('le contact');
+	});
+
+	// Story 85-11 (AC-15) — le numéro TVA de la 85-4b : signalé sous son champ, mis en forme
+	// suisse pour un numéro `CHE…`, et jamais écrasé par la saisie.
+	it('numéro TVA modifié des deux côtés : « Enregistré entre-temps », saisie conservée (85-11)', async () => {
+		mount();
+		await ouvrirEdition();
+		await saisir('form-vat-number', 'DE222222222');
+		getContactMock.mockResolvedValue({ ...A, version: 4, vatNumber: 'CHE109322551' });
+		updateContactMock.mockRejectedValueOnce(conflict409());
+		await enregistrer();
+
+		await waitFor(() => expect(tid('contact-conflict-changed-vat-number')).not.toBeNull());
+		expect(texte('contact-conflict-changed-vat-number')).toBe('Enregistré entre-temps : CHE-109.322.551 TVA');
+		expect(champ('form-vat-number').value).toBe('DE222222222');
+	});
+
+	it('numéro TVA changé ailleurs seulement : repris dans le champ et signalé (85-11)', async () => {
+		mount();
+		await ouvrirEdition();
+		await saisir('form-phone', '021 999 99 99');
+		getContactMock.mockResolvedValue({ ...A, version: 4, vatNumber: 'DE123456789' });
+		updateContactMock.mockRejectedValueOnce(conflict409());
+		await enregistrer();
+
+		await waitFor(() => expect(tid('contact-conflict-merged-vat-number')).not.toBeNull());
+		expect(texte('contact-conflict-merged-vat-number')).toBe('Repris de l’enregistrement entre-temps : DE123456789');
+		expect(champ('form-vat-number').value).toBe('DE123456789');
 	});
 
 	it('champ non touché mais changé ailleurs : repris ; non touché et inchangé : aucune ligne (M5)', async () => {
@@ -852,5 +885,47 @@ describe('AC14 — la création n’est pas touchée', () => {
 		expect(createContactMock.mock.calls[0][0]).not.toHaveProperty('version');
 		expect(getContactMock).not.toHaveBeenCalled();
 		expect(tid('contact-conflict-notice')).toBeNull();
+	});
+});
+
+describe('72-6a et conflit de version — une facture émise entre-temps grise la case « Client »', () => {
+	/** Ouvre la fiche, modifie le téléphone, rencontre un conflit dont la relecture rend `relu`. */
+	async function conflitVers(relu: Partial<ContactResponse>) {
+		await saisir('form-phone', '021 999 99 99');
+		getContactMock.mockResolvedValue({ ...A, version: 4, ...relu });
+		updateContactMock.mockRejectedValueOnce(conflict409());
+		await enregistrer();
+		await waitFor(() => expect(tid('contact-conflict-notice')).not.toBeNull());
+	}
+
+	it('pas encore client : la validation a coché la case → case cochée et grisée, phrase, saisie gardée', async () => {
+		liste({ ...A, isClient: false, clientInvoiceCount: 0 });
+		mount();
+		await ouvrirEdition();
+		await conflitVers({ isClient: true, clientInvoiceCount: 1 });
+		await waitFor(() => expect(caseA('Client').disabled).toBe(true));
+		expect(caseA('Client').checked).toBe(true);
+		expect(texte('contact-form-is-client-locked-hint')).toContain('1 facture émise');
+		expect(champ('form-phone').value).toBe('021 999 99 99');
+	});
+
+	it('déjà client et case décochée dans la saisie : recochée et grisée, jamais grisée vide', async () => {
+		liste({ ...A, clientInvoiceCount: 0 });
+		mount();
+		await ouvrirEdition();
+		await fireEvent.click(caseA('Client'));
+		await conflitVers({ clientInvoiceCount: 2 });
+		await waitFor(() => expect(caseA('Client').disabled).toBe(true));
+		expect(caseA('Client').checked).toBe(true);
+	});
+
+	it('toujours sans facture : la case reste active et garde la saisie', async () => {
+		liste({ ...A, clientInvoiceCount: 0 });
+		mount();
+		await ouvrirEdition();
+		await fireEvent.click(caseA('Client'));
+		await conflitVers({ clientInvoiceCount: 0 });
+		expect(caseA('Client').disabled).toBe(false);
+		expect(caseA('Client').checked).toBe(false);
 	});
 });

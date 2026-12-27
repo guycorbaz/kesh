@@ -22,6 +22,7 @@ vi.mock("$app/state", () => ({
   page: { params: { id: "5" }, url: new URL("http://localhost/invoices/5") },
 }));
 vi.mock("$lib/shared/utils/i18n.svelte", () => ({
+  i18nLocale: () => "fr-CH",
   i18nMsg: (
     _k: string,
     fallback: string,
@@ -34,6 +35,7 @@ vi.mock("$lib/shared/utils/i18n.svelte", () => ({
 vi.mock("$lib/shared/utils/notify", () => ({
   notifyError: vi.fn(),
   notifySuccess: vi.fn(),
+  notifyInfo: vi.fn(),
   notifyWarning: vi.fn(),
   notifyMissingFiscalYearOrFallback: vi.fn(() => false),
 }));
@@ -47,6 +49,7 @@ const listSettlementsMock = vi.fn();
 const cancelSettlementMock = vi.fn();
 const writeOffMock = vi.fn();
 const validateInvoiceMock = vi.fn();
+const unvalidateInvoiceMock = vi.fn();
 vi.mock("$lib/features/invoices/invoices.api", () => ({
   getInvoice: (id: number) => getInvoiceMock(id),
   listInvoiceSettlements: (id: number) => listSettlementsMock(id),
@@ -54,7 +57,7 @@ vi.mock("$lib/features/invoices/invoices.api", () => ({
     cancelSettlementMock(id, sid),
   deleteInvoice: vi.fn(),
   validateInvoice: (id: number) => validateInvoiceMock(id),
-  unvalidateInvoice: vi.fn(),
+  unvalidateInvoice: (id: number, v: number) => unvalidateInvoiceMock(id, v),
   settleInvoice: vi.fn(),
   getInvoiceEmailPreview: vi.fn(),
   sendInvoiceEmail: vi.fn(),
@@ -81,7 +84,7 @@ vi.mock("$lib/features/credit-notes/credit-notes.api", () => ({
 }));
 
 import Page from "./+page.svelte";
-import { notifyError } from "$lib/shared/utils/notify";
+import { notifyError, notifyInfo } from "$lib/shared/utils/notify";
 
 const MESSAGE =
   "Le compte 1100, désigné dans Administration → Facturation, n’est pas imputable (compte de regroupement, de résultat ou de clôture) : un administrateur doit y désigner à sa place un compte imputable.";
@@ -185,7 +188,7 @@ describe("fiche facture — validation refusée par le filet sous un bilan clos"
 // compte, le réglage, les deux types et dit qui agit et où ; réessayer rend le même refus.
 describe("fiche facture — validation refusée pour un compte désigné de mauvais type", () => {
   const TYPE =
-    "Le compte 1100, désigné comme compte créance client dans Administration → Facturation, est un compte de passif ; ce réglage demande un compte d’actif. Rien n’a été enregistré. Un administrateur doit corriger le réglage concerné — désigner un compte du bon type, ou rendre au compte son type d’origine —, puis l’opération pourra être relancée telle quelle.";
+    "Le compte 1100, désigné comme compte créance client dans Administration → Facturation, est un compte de passif ; ce réglage demande un compte d’actif. Rien n’a été enregistré. Un administrateur doit désigner, dans le réglage concerné, un compte du bon type — ou, si ce compte a changé de type depuis sa désignation, lui rendre son type d’origine —, puis l’opération pourra être relancée telle quelle.";
   for (const role of ["Comptable", "Admin"] as const) {
     it(`${role} : le message du serveur est affiché tel quel et le dialogue se ferme (mutation M6 : code retiré de la liste de fermeture)`, async () => {
       auth.currentUser = { role, username: "u", userId: "1" };
@@ -224,7 +227,7 @@ describe("fiche facture — validation refusée pour un compte désigné de mauv
 // serveur s'affiche tel quel et le dialogue se ferme (la page de modification corrige).
 describe("fiche facture — validation refusée pour un taux hors de la date", () => {
   const MSG =
-    "Taux de TVA hors vigueur au 15.06.2026 : 7.70 %. Choisissez un taux valide à cette date.";
+    "Taux de TVA hors vigueur au 15.06.2026 : 7,7 %. Choisissez un taux valide à cette date.";
   it("le message du serveur est affiché tel quel et le dialogue se ferme", async () => {
     auth.currentUser = { role: "Comptable", username: "u", userId: "1" };
     validateInvoiceMock.mockRejectedValue({
@@ -240,5 +243,164 @@ describe("fiche facture — validation refusée pour un taux hors de la date", (
     await waitFor(() => expect(validateInvoiceMock).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(notifyError).toHaveBeenCalledWith(MSG));
     await waitFor(() => expect(r.queryByTestId("invoice-validate-dialog")).toBeNull());
+  });
+});
+
+// Story 72-6b (#2083, AC 6) — la validation qui coche la case « Client » du contact le dit,
+// par une seconde notification d'information, lue sur la RÉPONSE de la validation.
+describe("fiche facture — validation qui pose le rôle client", () => {
+  const PHRASE =
+    "Le contact de cette facture n'était pas client : Kesh a coché sa case « Client ».";
+  const validee = (extra: Record<string, unknown>) =>
+    ({ ...brouillon(), status: "validated", invoiceNumber: "F-1", ...extra }) as unknown as InvoiceResponse;
+  async function valider() {
+    auth.currentUser = { role: "Comptable", username: "u", userId: "1" };
+    const r = render(Page);
+    await fireEvent.click(await r.findByTestId("invoice-validate-button"));
+    await r.findByTestId("invoice-validate-dialog");
+    await fireEvent.click(r.getByTestId("invoice-validate-confirm"));
+    await waitFor(() => expect(validateInvoiceMock).toHaveBeenCalledTimes(1));
+  }
+
+  it("true sur la réponse de la validation : seconde notification (mutations : jamais affichée ; lue sur getInvoice, qui n'a pas le champ)", async () => {
+    validateInvoiceMock.mockResolvedValue(validee({ contactMarkedClient: true }));
+    getInvoiceMock.mockResolvedValueOnce(brouillon()).mockResolvedValue(validee({}));
+    await valider();
+    await waitFor(() => expect(notifyInfo).toHaveBeenCalledWith(PHRASE));
+    expect(notifyInfo).toHaveBeenCalledTimes(1);
+  });
+
+  for (const [nom, extra] of [
+    ["false", { contactMarkedClient: false }],
+    ["absent", {}],
+  ] as const) {
+    it(`${nom} : aucune seconde notification (mutation : affichée quand false ou absent)`, async () => {
+      validateInvoiceMock.mockResolvedValue(validee(extra));
+      // Même si la facture relue portait le champ, seul `updated` compte.
+      getInvoiceMock
+        .mockResolvedValueOnce(brouillon())
+        .mockResolvedValue(validee({ contactMarkedClient: true }));
+      await valider();
+      await waitFor(() => expect(r_closed()).toBe(true));
+      expect(notifyInfo).not.toHaveBeenCalled();
+    });
+  }
+  function r_closed() {
+    return document.querySelector('[data-testid="invoice-validate-dialog"]') === null;
+  }
+});
+
+// Story 85-4b (AC-9, C-4b-8) — `VAT_CODE_REQUIRED` : le dialogue reste ouvert et liste les lignes
+// sans code (numéro, description) ; « Modifier la facture » ouvre l'édition, aucun « appliquer »
+// ne s'écrit sur la fiche. Un refus qui nomme une ligne la nomme dans le dialogue.
+describe("fiche facture — validation refusée faute de code TVA (85-4b, AC-9)", () => {
+  const avecLignes = () =>
+    ({
+      ...brouillon(),
+      lines: [
+        { id: 1, position: 0, description: "Conseil", quantity: "1", unitPrice: "100", vatRate: "8.10", lineTotal: "100", revenueAccountId: null },
+        { id: 2, position: 1, description: "Frais", quantity: "1", unitPrice: "10", vatRate: "8.10", lineTotal: "10", revenueAccountId: null },
+      ],
+    }) as unknown as InvoiceResponse;
+
+  it("les lignes nommées, « Modifier la facture » vers l’édition ; le dialogue reste ouvert", async () => {
+    auth.currentUser = { role: "Comptable", username: "u", userId: "1" };
+    getInvoiceMock.mockResolvedValue(avecLignes());
+    validateInvoiceMock.mockRejectedValue({
+      code: "VAT_CODE_REQUIRED",
+      status: 400,
+      message: "Une ligne chiffrée n’a pas de code TVA.",
+      details: { lines: [{ position: 2, proposedVatCodeId: null, proposedSource: null }] },
+    });
+    const r = render(Page);
+    await fireEvent.click(await r.findByTestId("invoice-validate-button"));
+    await r.findByTestId("invoice-validate-dialog");
+    await fireEvent.click(r.getByTestId("invoice-validate-confirm"));
+    const item = await r.findByTestId("invoice-validate-missing-code-2");
+    expect(item.textContent).toContain("Ligne 2");
+    expect(item.textContent).toContain("Frais");
+    expect(r.queryByTestId("invoice-validate-missing-code-1")).toBeNull();
+    expect(r.getByTestId("invoice-validate-dialog")).toBeTruthy();
+    // Revue P1, L6 : le refus se lit dans le dialogue, sans doublon en notification.
+    expect(notifyError).not.toHaveBeenCalled();
+    const { goto } = await import("$app/navigation");
+    await fireEvent.click(r.getByTestId("invoice-validate-edit"));
+    expect(goto).toHaveBeenCalledWith("/invoices/5/edit");
+  });
+
+  it("un refus qui nomme une ligne (`VAT_CODE_INACTIVE`) : message du serveur et ligne nommée", async () => {
+    auth.currentUser = { role: "Comptable", username: "u", userId: "1" };
+    getInvoiceMock.mockResolvedValue(avecLignes());
+    validateInvoiceMock.mockRejectedValue({
+      code: "VAT_CODE_INACTIVE",
+      status: 400,
+      message: "Ligne 1 : le code TVA est désactivé.",
+      details: { line: 1, vatCodeId: 4 },
+    });
+    const r = render(Page);
+    await fireEvent.click(await r.findByTestId("invoice-validate-button"));
+    await r.findByTestId("invoice-validate-dialog");
+    await fireEvent.click(r.getByTestId("invoice-validate-confirm"));
+    expect((await r.findByTestId("invoice-validate-refused-line")).textContent).toContain("Conseil");
+    expect(r.getByTestId("invoice-validate-error").textContent).toContain("le code TVA est désactivé");
+  });
+});
+
+// #1845 — la dévalidation refusée par un exercice clôturé : pour une facture, le geste
+// est l'avoir (jamais une « contre-passation »). Deux codes ont leur texte propre ;
+// tout autre refus garde le message du serveur.
+describe("fiche facture — dévalidation refusée sous un exercice clôturé (#1845)", () => {
+  function validee(): InvoiceResponse {
+    return {
+      ...brouillon(),
+      status: "validated",
+      invoiceNumber: "F-2026-0001",
+      journalEntryId: 10,
+    } as unknown as InvoiceResponse;
+  }
+  async function devalider(rejet: unknown) {
+    auth.currentUser = { role: "Comptable", username: "u", userId: "1" };
+    getInvoiceMock.mockResolvedValue(validee());
+    unvalidateInvoiceMock.mockRejectedValue(rejet);
+    const r = render(Page);
+    await fireEvent.click(await r.findByTestId("invoice-unvalidate-button"));
+    await r.findByTestId("invoice-unvalidate-dialog");
+    await fireEvent.click(r.getByTestId("invoice-unvalidate-confirm"));
+    await waitFor(() => expect(unvalidateInvoiceMock).toHaveBeenCalledTimes(1));
+    return (await r.findByTestId("invoice-unvalidate-error")).textContent ?? "";
+  }
+  afterEach(() => unvalidateInvoiceMock.mockReset());
+
+  it("exercice de la facture clôturé : l'encadré propose l'avoir, non le message du serveur (mutation : branche retirée)", async () => {
+    const texte = await devalider({
+      code: "FISCAL_YEAR_CLOSED",
+      status: 400,
+      message: "MOTIF-SERVEUR",
+    });
+    expect(texte).toContain("avoir");
+    expect(texte).not.toContain("MOTIF-SERVEUR");
+    expect(notifyError).toHaveBeenCalledWith(expect.stringContaining("avoir"));
+  });
+
+  it("exercice postérieur clôturé : l'encadré nomme l'exercice et propose l'avoir (mutation : nom perdu)", async () => {
+    const texte = await devalider({
+      code: "LATER_FISCAL_YEAR_CLOSED",
+      status: 400,
+      message: "MOTIF-SERVEUR",
+      details: { fiscalYearId: 9, fiscalYearName: "Exercice 2027" },
+    });
+    expect(texte).toContain("avoir");
+    expect(texte).toContain("Exercice 2027");
+    expect(texte).not.toContain("MOTIF-SERVEUR");
+    expect(texte).not.toContain("contre-passation");
+  });
+
+  it("un autre refus garde le message du serveur (mutation : texte propre étendu à tout code)", async () => {
+    const texte = await devalider({
+      code: "PERIOD_LOCKED",
+      status: 400,
+      message: "MOTIF-SERVEUR",
+    });
+    expect(texte).toContain("MOTIF-SERVEUR");
   });
 });

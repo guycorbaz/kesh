@@ -27,6 +27,7 @@ mod fournisseur_rapproche;
 mod jour;
 
 use chrono::NaiveDate;
+use kesh_db::entities::Acteur;
 use kesh_db::entities::imported_supplier_invoice::{
     ImportedSupplierInvoice, NewImportedSupplierInvoice,
 };
@@ -79,7 +80,7 @@ async fn document(pool: &MySqlPool, company_id: i64, hash: &str) -> ImportedSupp
     .expect("document à traiter")
 }
 
-/// Une facture fournisseur **ouverte** ; rend `(facture, écriture d'achat)`.
+/// Une facture fournisseur **validée** ; rend `(facture, écriture d'achat)`.
 async fn facture_ouverte(
     pool: &MySqlPool,
     seeded: &SeededCompany,
@@ -90,6 +91,7 @@ async fn facture_ouverte(
     let created = supplier_invoices::create_validated(
         pool,
         NewSupplierInvoice {
+            prices_include_vat: false,
             company_id: seeded.company_id,
             contact_id: f.supplier_id,
             supplier_invoice_number: Some(numero.into()),
@@ -101,6 +103,9 @@ async fn facture_ouverte(
             expected_payment_amount: None,
             project_id: None,
             lines: vec![NewSupplierInvoiceLine {
+                vat_code_id: None,
+                vat_amount: None,
+                declared_base_amount: None,
                 description: "Prestation".into(),
                 quantity: dec!(1),
                 unit_price: montant,
@@ -108,7 +113,7 @@ async fn facture_ouverte(
                 expense_account_id: seeded.accounts["4000"],
             }],
         },
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
     .expect("facture fournisseur");
@@ -421,6 +426,7 @@ async fn completer_dans(
     let created = supplier_invoices::create_draft_in_tx(
         tx,
         NewSupplierInvoice {
+            prices_include_vat: false,
             company_id: seeded.company_id,
             contact_id: f.supplier_id,
             supplier_invoice_number: Some(format!("FF-C{doc}")),
@@ -432,6 +438,9 @@ async fn completer_dans(
             expected_payment_amount: None,
             project_id: None,
             lines: vec![NewSupplierInvoiceLine {
+                vat_code_id: None,
+                vat_amount: None,
+                declared_base_amount: None,
                 description: "Complétion".into(),
                 quantity: dec!(1),
                 unit_price: dec!(100),
@@ -439,7 +448,7 @@ async fn completer_dans(
                 expense_account_id: seeded.accounts["4000"],
             }],
         },
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
     .unwrap();
@@ -523,7 +532,7 @@ async fn attachment_against_completion_of_the_same_document_one_wins(pool: MySql
 // AC24 — détacher
 // ---------------------------------------------------------------------------
 
-/// AC24 — détacher d'une facture ouverte puis d'une facture payée : le document
+/// AC24 — détacher d'une facture validée puis d'une facture payée : le document
 /// revient `to_complete` sans lien, la facture et le grand livre ne bougent pas ;
 /// sans document, ou d'une autre société : `None`. Puis joindre **un autre**
 /// document à la même facture réussit — tue M-c9 (lien laissé : l'unicité le
@@ -844,9 +853,9 @@ async fn cancelled_invoices_take_a_document_and_the_detached_settlement_loses_it
     let (seeded, f) = decor(&pool).await;
     let c = seeded.company_id;
 
-    // Ouverte puis annulée : rattacher, puis détacher.
+    // Validée puis annulée : rattacher, puis détacher.
     let (annulee, _) = facture_ouverte(&pool, &seeded, f, "FF-A", dec!(20)).await;
-    supplier_invoices::cancel(&pool, c, annulee, seeded.admin_user_id)
+    supplier_invoices::cancel(&pool, c, annulee, Acteur::utilisateur(seeded.admin_user_id))
         .await
         .expect("annulée");
     let avant = etat_facture(&pool, annulee).await;
@@ -877,7 +886,7 @@ async fn cancelled_invoices_take_a_document_and_the_detached_settlement_loses_it
     rattacher(&pool, c, doc_p.id, payee)
         .await
         .expect("rattaché");
-    supplier_invoices::cancel(&pool, c, payee, seeded.admin_user_id)
+    supplier_invoices::cancel(&pool, c, payee, Acteur::utilisateur(seeded.admin_user_id))
         .await
         .expect("payée puis annulée");
     assert_eq!(

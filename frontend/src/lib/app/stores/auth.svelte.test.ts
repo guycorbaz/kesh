@@ -613,3 +613,27 @@ describe('authState — message du canal (Story 2067b)', () => {
 		}
 	});
 });
+
+/**
+ * Story 113-1 (#2072) — `logoutAndLeave` déconnecte puis quitte pour /login. Mutation :
+ * retirer le `location.replace` fait rougir ce test.
+ */
+describe('authState.logoutAndLeave (113-1)', () => {
+	afterEach(() => {
+		vi.unstubAllGlobals();
+	});
+
+	it('appelle la déconnexion du serveur, vide la session, puis remplace la page par /login', async () => {
+		const fetchMock = vi.fn().mockResolvedValue({ ok: true });
+		vi.stubGlobal('fetch', fetchMock);
+		const replace = vi.fn();
+		vi.stubGlobal('location', { ...window.location, replace });
+		authState.login({ userId: '7', username: 'c', role: 'Comptable', expiresIn: 900 });
+
+		await authState.logoutAndLeave();
+
+		expect(fetchMock).toHaveBeenCalledWith('/api/v1/auth/logout', expect.objectContaining({ method: 'POST' }));
+		expect(authState.currentUser).toBeNull();
+		expect(replace).toHaveBeenCalledWith('/login');
+	});
+});

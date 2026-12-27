@@ -1465,3 +1465,68 @@ fn les_messages_de_ligne_de_l_assistant_n_ont_pas_de_rang() {
         }
     }
 }
+
+/// Story 85-8a2 (AC-6, AC-7 (c)) — l'assistant TVA de l'écriture, sans `vatCodeId` :
+/// dans une année en TDFN, le défaut « sans impôt préalable » du compte de charge (code du
+/// jeu suisse retrouvé par ses attributs : genre `purchase`, suisse, ni catégorie ni
+/// chiffre) n'est pas proposé — code et source nuls, lignes sans code.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn tdfn_le_code_sans_impot_prealable_n_est_pas_propose(pool: MySqlPool) {
+    let c = setup(&pool).await;
+    assujettir(&pool, c.cid(), &[annee(2026, VatMethod::NetTaxRate, false)]).await;
+    let sansip: i64 = sqlx::query_scalar(
+        "SELECT id FROM vat_codes WHERE company_id = ? AND kind = 'purchase' \
+         AND rate_category IS NULL AND form_box IS NULL AND jurisdiction = 'CH' \
+         ORDER BY id LIMIT 1",
+    )
+    .bind(c.cid())
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    defaut_du_compte(&pool, c.compte("4000"), Some(sansip)).await;
+    let p = propose(&c, achat(&c, "2026-04-01", "54")).await;
+    assert_eq!(p["vatCodeId"], Value::Null, "{p}");
+    assert_eq!(p["codeSource"], Value::Null, "{p}");
+    assert!(
+        p["lines"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|l| l.get("vat").is_none()),
+        "{p}"
+    );
+}
+
+/// Story 85-8a1 (AC-4, AC-7 b) — l'assistant avec un code d'achat sur un
+/// compte de produit : l'aperçu porte `VAT_PURCHASE_CODE_ON_REVENUE` (la ligne
+/// de base), l'écriture postée aussi ; jamais un refus. Le même achat sur une
+/// charge n'avertit pas.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s8a1_un_code_d_achat_sur_un_produit_est_signale(pool: MySqlPool) {
+    let c = setup(&pool).await;
+    assujettir(&pool, c.cid(), &[annee(2026, VatMethod::Effective, false)]).await;
+    let a = code_achat(&pool, c.cid()).await;
+    let sur_produit = avec(
+        avec(
+            achat(&c, "2026-03-10", "100"),
+            "accountId",
+            json!(c.compte("3000")),
+        ),
+        "vatCodeId",
+        json!(a),
+    );
+    let p = propose(&c, sur_produit).await;
+    assert_eq!(
+        p["warnings"],
+        json!([{ "code": "VAT_PURCHASE_CODE_ON_REVENUE", "line": 1, "group": 1 }]),
+        "{p}"
+    );
+    let e = poster(&c, "2026-03-10", &p, "achat sur un produit").await;
+    assert_eq!(e["warnings"], p["warnings"], "{e}");
+    let p = propose(
+        &c,
+        avec(achat(&c, "2026-03-10", "100"), "vatCodeId", json!(a)),
+    )
+    .await;
+    assert!(p.get("warnings").is_none(), "charge : {p}");
+}

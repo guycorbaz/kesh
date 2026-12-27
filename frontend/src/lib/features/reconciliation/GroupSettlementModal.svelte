@@ -106,8 +106,11 @@
 		onStale: () => void;
 		/**
 		 * Story 48-14 (#1262, D3) — le règlement a abouti alors que la modale avait été fermée
-		 * pendant l'envoi : le parent relit sa liste dès qu'aucune modale n'est ouverte. La modale
-		 * ne regarde pas elle-même si elle a été rouverte, ni si une autre l'est.
+		 * pendant l'envoi : le parent relit sa liste dès que rien ne retient la relecture — aucune
+		 * modale ouverte, aucun lot *Accepter* ou *Rejeter* en cours (`reloadMustWait()`). Un lot ne
+		 * lance pas de relecture différée à sa fin : sa propre relecture consomme le règlement abouti
+		 * avant elle ; sinon, celui-ci attend la relecture suivante (fermeture d'une modale, autre
+		 * geste). La modale ne regarde pas elle-même si elle a été rouverte, ni si une autre l'est.
 		 */
 		onSettledInBackground: () => void;
 	};
@@ -686,7 +689,7 @@
 					differenceAccountId !== null && differenceAccountId !== sentAccountId
 						? i18nMsg(
 								'reconciliation-group-account-check-retry',
-								'Kesh demande un compte pour l’écart : vérifiez le compte choisi, puis enregistrez de nouveau.',
+								'Kesh demande un compte pour l’écart : vérifiez le compte indiqué, puis enregistrez de nouveau.',
 							)
 						: failedProposalLabel(f.errorCode, f.details, {
 								group: true,
@@ -913,8 +916,11 @@
 				);
 				if (!session.isCurrent(mySession)) {
 					// Fermée pendant l'envoi : le règlement a eu lieu, et le toast le dit (revue P1,
-					// E-L7). Story 48-14 (#1262, D3) : le parent relit sa liste quand aucune modale
-					// n'est ouverte — aussitôt, ou à la fermeture de celle qui l'est ; une modale
+					// E-L7). Story 48-14 (#1262, D3) : le parent relit sa liste dès que rien ne
+					// retient la relecture — aucune modale ouverte, aucun lot *Accepter* ou *Rejeter* en
+					// cours (`reloadMustWait()`). Un lot ne lance pas de relecture différée à sa fin :
+					// sa propre relecture consomme le règlement abouti avant elle ; sinon, celui-ci
+					// attend la relecture suivante (fermeture d'une modale, autre geste). Une modale
 					// rouverte n'est pas touchée.
 					toast.success(successText);
 					onSettledInBackground();
@@ -973,7 +979,7 @@
 					autocomplete="off"
 					placeholder={i18nMsg(
 						'reconciliation-group-search-placeholder',
-						'Nom du tiers, numéro ou référence',
+						'Nom du tiers ou numéro de facture',
 					)}
 					value={query}
 					oninput={(e) => {

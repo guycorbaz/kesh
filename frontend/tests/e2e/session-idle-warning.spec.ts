@@ -99,14 +99,19 @@ test.describe('Avertissement avant la fermeture pour inactivité (#895)', () => 
 		await expect(page).toHaveURL(/\/login\?reason=idle&minutes=2/);
 	});
 
+	// Story 85-4b (AC-17) : le formulaire du contact est devenu un panneau de la page ; le cas se
+	// déplace sur une fenêtre qui reste modale ET porte un champ — le dialogue d'un code TVA
+	// (*Paramètres → Codes TVA → Nouveau code*). Sans ce déplacement, le test resterait vert
+	// sans plus rien tester de ce qu'il dit (aucune fenêtre au-dessus de laquelle avertir).
 	test('(c) au-dessus d’un dialogue ouvert : le dialogue et sa saisie restent', async ({ page }) => {
 		await loginWithClock(page);
-		await page.goto('/contacts');
+		await page.goto('/settings/vat-codes');
 		await page.waitForLoadState('networkidle');
-		await page.getByRole('button', { name: /Nouveau contact/ }).click();
-		const titre = page.getByRole('heading', { name: /Nouveau contact/ });
-		await expect(titre).toBeVisible();
-		await page.fill('#form-name', 'Saisie à garder E2E');
+		await page.getByTestId('vat-codes-new').click();
+		const dialogue = page.getByRole('dialog');
+		await expect(dialogue).toBeVisible();
+		const champ = page.getByTestId('vat-codes-field-label');
+		await champ.fill('Saisie à garder');
 		await page.waitForLoadState('networkidle');
 
 		await page.clock.fastForward(W - 60_000 + 500);
@@ -115,8 +120,8 @@ test.describe('Avertissement avant la fermeture pour inactivité (#895)', () => 
 		await page.getByTestId('session-idle-warning-stay').click();
 		expect((await battement).status()).toBe(200);
 		await expect(warning(page)).toHaveCount(0);
-		await expect(titre).toBeVisible();
-		await expect(page.locator('#form-name')).toHaveValue('Saisie à garder E2E');
+		await expect(dialogue).toBeVisible();
+		await expect(champ).toHaveValue('Saisie à garder');
 	});
 
 	test('(d) au-dessus de l’aperçu d’un PDF : le bouton se clique', async ({ page }) => {

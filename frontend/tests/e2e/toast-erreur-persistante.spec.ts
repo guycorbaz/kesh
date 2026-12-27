@@ -5,6 +5,7 @@ import {
 	authedApiContext,
 	disposeContextSafe
 } from './helpers/test-state';
+import { aucunToast } from './helpers/toasts';
 
 /**
  * Tests E2E — un message d'erreur reste à l'écran jusqu'à fermeture (Story 98-7, #1893).
@@ -48,7 +49,6 @@ async function attendreEntree(page: Page, toast: Locator): Promise<void> {
 		.toBe(true);
 }
 
-const TOAST = '[data-sonner-toast]';
 const TOAST_ERREUR = '[data-sonner-toast][data-type="error"]';
 
 async function login(page: Page) {
@@ -140,7 +140,7 @@ test('1a. archivage en conflit : l’erreur reste dans le dialogue, sans toast, 
 	await page.waitForTimeout(9000);
 	await expect(alerte).toBeVisible();
 	await expect(page.getByTestId('account-archive-dialog-confirm')).toBeVisible();
-	await expect(page.locator(TOAST)).toHaveCount(0);
+	await aucunToast(page);
 	await capture(page, '1a-archivage-conflit-9s');
 });
 
@@ -166,6 +166,7 @@ test('1b. hors dialogue : le toast d’erreur reste 9 s, porte « Fermer », un 
 	await expect(page.locator(TOAST_ERREUR)).toHaveCount(1);
 	await capture(page, '1b-toast-erreur-9s');
 	await fermer.click();
+	// attend la disparition d'un toast vu
 	await expect(page.locator(TOAST_ERREUR)).toHaveCount(0);
 });
 
@@ -182,6 +183,7 @@ test('2. une réussite s’efface seule', async ({ page }) => {
 	await page.mouse.move(0, 0);
 	await attendreEntree(page, succes); // visible en entier sur la capture
 	await capture(page, '4-reussite-t0');
+	// attend la disparition d'un toast vu
 	await expect(succes).toHaveCount(0, { timeout: 10000 });
 	await capture(page, '4-reussite-6s');
 });
@@ -203,6 +205,7 @@ test('3. au clavier : Alt+T, deux Tab, Entrée ferme le toast (le focus d’arri
 	await expect(fermer).toBeFocused();
 	await capture(page, '3-clavier-focus-fermer');
 	await page.keyboard.press('Enter');
+	// attend la disparition d'un toast vu
 	await expect(page.locator(TOAST_ERREUR)).toHaveCount(0);
 
 	// Consigné, non exigé (C-5) : où va le focus après la fermeture.

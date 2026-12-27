@@ -116,10 +116,38 @@ export function vatLineForm(vat: VatProposalView | undefined, choice: VatChoice)
 /** Les genres que le serveur code automatiquement (C-82-5-8). */
 const GENRES_OFFERTS: readonly VatCodeKind[] = ['sale', 'purchase', 'outside'];
 
-/** Le prédicat `exige_l_assujettissement` du serveur : tout genre hors `outside`, sauf une vente sans catégorie. */
-function exigeLAssujettissement(c: VatCodeResponse): boolean {
-	if (c.kind === 'outside') return false;
-	return !(c.kind === 'sale' && c.rateCategory === null);
+/** Une entrée de [`HORS_ASSUJETTISSEMENT`]. */
+export type HorsAssujettissement = {
+	kind: VatCodeKind;
+	category: 'none' | 'any';
+	formBox: 'none' | 'any';
+};
+
+/**
+ * Les codes que le prédicat `exige_l_assujettissement` du serveur (`CodeLu`, `kesh-core`) laisse
+ * passer à une date non assujettie : un genre, et s'il faut que sa catégorie (`category`) ou son
+ * chiffre (`formBox`) soit absent (`none`) ou quelconque (`any`). Story 85-7a (revue de code P3,
+ * MEDIUM-1) : l'achat sans impôt préalable — ni catégorie ni chiffre.
+ *
+ * ⚠️ **Forme imposée : la garde G31-bis de `crates/kesh-api/tests/textes_coherents.rs` lit ce
+ * tableau** et l'égale au prédicat du serveur : la déclaration en début de ligne, une entrée par
+ * ligne de la forme `{ kind: '<genre>', category: '<none|any>', formBox: '<none|any>' },`, fermée
+ * par `];`, sans commentaire dans le bloc.
+ */
+export const HORS_ASSUJETTISSEMENT: readonly HorsAssujettissement[] = [
+	{ kind: 'sale', category: 'none', formBox: 'any' },
+	{ kind: 'purchase', category: 'none', formBox: 'none' },
+	{ kind: 'outside', category: 'any', formBox: 'any' },
+];
+
+/** Le prédicat `exige_l_assujettissement` du serveur, lu sur [`HORS_ASSUJETTISSEMENT`]. */
+export function exigeLAssujettissement(c: VatCodeResponse): boolean {
+	return !HORS_ASSUJETTISSEMENT.some(
+		(r) =>
+			r.kind === c.kind &&
+			(r.category === 'any' || c.rateCategory === null) &&
+			(r.formBox === 'any' || c.formBox === null),
+	);
 }
 
 /**

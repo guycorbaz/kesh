@@ -34,7 +34,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt;
 use std::str::FromStr;
 
-use chrono::{Months, NaiveDate};
+use chrono::{Datelike, Months, NaiveDate};
 use kesh_vat::Amount;
 use kesh_vat::tax::{ExactAmount, Overflow, Rounding, round};
 use rust_decimal::Decimal;
@@ -46,13 +46,13 @@ use crate::accounting::vat_chiffres::{
 };
 use crate::accounting::vat_codes::{VatCodeKind, VatMethod};
 use crate::accounting::vat_lines::{
-    CodeLu, VatLineRole, est_cote_impot_prealable, tolerance_tva, tva_attendue,
+    CodeLu, VatLineRole, est_code_d_achat, est_cote_impot_prealable, tolerance_tva, tva_attendue,
 };
 use crate::accounting::vat_settings::{
     Inscription, MotifNonAssujetti, ReglageAnnee, VatConsideration, VatPeriodicity,
     inscription_a_la_date,
 };
-use crate::chart_of_accounts::AccountRole;
+use crate::chart_of_accounts::{AccountRole, AccountType};
 
 // ---------------------------------------------------------------------------
 // Les chiffres du formulaire connus par leur numéro (AC-8, AC-14 ; C-1a-6)
@@ -433,6 +433,9 @@ pub struct LigneCodeeLue {
     pub account_name: String,
     /// Le rôle du compte (classe le côté d'une ligne de TVA d'acquisition).
     pub account_role: Option<AccountRole>,
+    /// Story 85-8a1 (AC-6, C-8a1-12) — le type du compte (signale un code
+    /// d'achat sur la base d'un compte de produit).
+    pub account_type: AccountType,
     pub vat_code_id: i64,
     pub vat_role: VatLineRole,
     pub vat_group: i16,
@@ -582,6 +585,12 @@ pub enum CodeAvertissementFormulaire {
     /// n'est jamais avertie ; la diminution d'une vente ancienne à son taux non plus
     /// (Q-1-8).
     RateOfOtherPeriod,
+    /// Story 85-8a1 (AC-6) — une ligne de base d'un compte de produit porte un
+    /// code d'achat ou d'acquisition : le montant n'est pas pris en compte au
+    /// chiffre 200, au débit comme au crédit (la base d'un achat n'est comptée
+    /// nulle part, celle d'une acquisition à la base du chiffre d'acquisition de
+    /// sa date, de signe débit − crédit). Non bloquant (C-8a1-6).
+    PurchaseCodeOnRevenue,
 }
 
 /// Code `VAT_FORM_FOREIGN_LINE_IGNORED`.
@@ -602,10 +611,12 @@ pub const VAT_FORM_NON_DEDUCTIBLE_NOT_SPLIT: &str = "VAT_FORM_NON_DEDUCTIBLE_NOT
 pub const VAT_FORM_CORRECTION_NEGATIVE: &str = "VAT_FORM_CORRECTION_NEGATIVE";
 /// Code `VAT_FORM_RATE_OF_OTHER_PERIOD` (Story 83-4a, Q-4a-1).
 pub const VAT_FORM_RATE_OF_OTHER_PERIOD: &str = "VAT_FORM_RATE_OF_OTHER_PERIOD";
+/// Code `VAT_FORM_PURCHASE_CODE_ON_REVENUE` (Story 85-8a1).
+pub const VAT_FORM_PURCHASE_CODE_ON_REVENUE: &str = "VAT_FORM_PURCHASE_CODE_ON_REVENUE";
 
 impl CodeAvertissementFormulaire {
-    /// Les neuf codes, dans l'ordre de déclaration.
-    pub const ALL: [CodeAvertissementFormulaire; 9] = [
+    /// Les dix codes, dans l'ordre de déclaration.
+    pub const ALL: [CodeAvertissementFormulaire; 10] = [
         Self::ForeignLineIgnored,
         Self::DeclaredBaseIgnored,
         Self::BoxUnresolved,
@@ -615,6 +626,7 @@ impl CodeAvertissementFormulaire {
         Self::NonDeductibleNotSplit,
         Self::CorrectionNegative,
         Self::RateOfOtherPeriod,
+        Self::PurchaseCodeOnRevenue,
     ];
 
     /// La constante du code (représentation JSON).
@@ -629,11 +641,16 @@ impl CodeAvertissementFormulaire {
             Self::NonDeductibleNotSplit => VAT_FORM_NON_DEDUCTIBLE_NOT_SPLIT,
             Self::CorrectionNegative => VAT_FORM_CORRECTION_NEGATIVE,
             Self::RateOfOtherPeriod => VAT_FORM_RATE_OF_OTHER_PERIOD,
+            Self::PurchaseCodeOnRevenue => VAT_FORM_PURCHASE_CODE_ON_REVENUE,
         }
     }
 
     /// `true` si le code laisse une ligne (ou le solde) non comptée : le XML est
     /// alors refusé. **Seul endroit** où le caractère bloquant s'écrit.
+    /// Exceptions, non bloquantes bien qu'elles laissent une base non comptée :
+    /// `DeclaredBaseIgnored` (la ligne garde son impôt) et, Story 85-8a1
+    /// (C-8a1-6), `PurchaseCodeOnRevenue` — la base d'un achat sur un compte de
+    /// produit n'est comptée à aucun chiffre, et le signal ne bloque pas.
     pub fn est_bloquant(&self) -> bool {
         match self {
             // Story 83-4a (AC-6) : les deux avertissements des corrections et de la
@@ -643,7 +660,8 @@ impl CodeAvertissementFormulaire {
             | Self::DeclaredBaseIgnored
             | Self::NonDeductibleNotSplit
             | Self::CorrectionNegative
-            | Self::RateOfOtherPeriod => false,
+            | Self::RateOfOtherPeriod
+            | Self::PurchaseCodeOnRevenue => false,
             Self::BoxUnresolved
             | Self::RateMissingAtDate
             | Self::TaxOnUntaxedCode
@@ -1000,6 +1018,18 @@ pub fn calculer_formulaire(e: &EntreeFormulaire) -> FormulaireTva {
             lines.push(ligne_du_formulaire(l, code.code.clone(), Vec::new()));
             continue;
         }
+        // Story 85-8a1 (AC-6) — un code d'achat ou d'acquisition sur la base d'un
+        // compte de produit : signalé par ligne, sans changer la contribution
+        // (C-8a1-10), après le contrôle d'inscription et avant les contributions.
+        if l.vat_role == VatLineRole::Base
+            && l.account_type == AccountType::Revenue
+            && est_code_d_achat(&code.lu)
+        {
+            warnings.push(AvertissementFormulaire::de_ligne(
+                C::PurchaseCodeOnRevenue,
+                l.line_id,
+            ));
+        }
         let cle = (l.entry_id, l.vat_group);
         let groupe = Groupe {
             a_une_base: groupes_avec_base.contains(&cle),
@@ -1055,6 +1085,7 @@ pub fn calculer_formulaire(e: &EntreeFormulaire) -> FormulaireTva {
             payable
         }
     };
+    reporter_le_235_negatif(&mut fixes, sommes_235_par_periode(e, &lines));
     let fixe = |b: u16| fixes.get(&b).copied().unwrap_or_default();
     let deductions: Decimal = CHIFFRES_DES_DEDUCTIONS.iter().map(|&b| fixe(b)).sum();
     let figures = CHIFFRES_DU_FORMULAIRE
@@ -1448,19 +1479,101 @@ fn par_taux(chiffre: u16, rate: Decimal, part: PartContribution, amount: Decimal
     }
 }
 
+/// Correctif #2168, AC-16 (décision du décideur TVA du 2026-12-18) — **le 235
+/// d'une période s'arrête à zéro** : si la somme des contributions sans taux au
+/// 235 d'une période est négative (contre-passation d'une diminution d'une autre
+/// période, code de chiffre fixe 235 au crédit…), le 235 de cette période est
+/// porté à 0 et son excédent (l'opposé de la somme) **s'ajoute au 200**.
+///
+/// `sommes_235_par_periode` : la somme au 235 de chaque période de la
+/// périodicité que couvre le formulaire — une seule pour le formulaire d'une
+/// période ; pour la concordance annuelle (période `numero = 0`, C-2167-8), une
+/// par période de l'année, si bien que le formulaire de l'année est la **somme**
+/// des formulaires de ses périodes, 200 et 235 compris. Seule écriture de la
+/// règle. Appelé sur `fixes` avant le calcul du 289 et du 299 : le 299
+/// (`200 − 289`) et la TVA due ne changent pas, seuls 200, 235 et 289 se
+/// répartissent autrement. Les contributions **par ligne** restent celles de
+/// chaque ligne : pour une période reportée, la somme des contributions au 235
+/// (et au 200) diffère du chiffre de l'excédent. Aucun avertissement.
+fn reporter_le_235_negatif(
+    fixes: &mut BTreeMap<u16, Decimal>,
+    sommes_235_par_periode: impl IntoIterator<Item = Decimal>,
+) {
+    let excedent: Decimal = sommes_235_par_periode
+        .into_iter()
+        .map(|s| (-s).max(Decimal::ZERO))
+        .sum();
+    if excedent > Decimal::ZERO {
+        *fixes.entry(CHIFFRE_DIMINUTIONS).or_default() += excedent;
+        *fixes.entry(CHIFFRE_CONTRE_PRESTATIONS).or_default() += excedent;
+    }
+}
+
+/// Calcule, pour le formulaire `e`, la somme au chiffre 235 (diminutions de la
+/// contre-prestation) des contributions **sans taux** de chaque ligne comptée de
+/// `lines`, regroupée par période de la périodicité du réglage de `e` qui
+/// recoupe sa période (C-2167-8) : la période elle-même pour un formulaire de
+/// période, les périodes de l'année pour la concordance annuelle.
+///
+/// Entrées : `e` (période et réglage de périodicité), `lines` (lignes comptées,
+/// chacune avec sa date d'écriture et ses contributions). Sortie : une somme par
+/// période qui porte au moins une ligne au 235 sans taux, dans l'ordre des
+/// périodes (après la somme hors période, s'il y en a une : voir l'invariant) ;
+/// les lignes dont le total sans taux au 235 est nul sont ignorées.
+///
+/// Invariant : les lignes hors de toute période de la périodicité (inatteignable,
+/// les périodes couvrent l'année) partagent une seule somme, rendue en tête
+/// (clé `None` du `BTreeMap`), jamais perdue.
+fn sommes_235_par_periode(e: &EntreeFormulaire, lines: &[LigneDuFormulaire]) -> Vec<Decimal> {
+    let periodes: Vec<PeriodeCalendaire> = (e.periode.du.year()..=e.periode.au.year())
+        .flat_map(|annee| periodes_de_l_annee(annee, e.reglage.periodicity))
+        .filter(|p| p.du <= e.periode.au && e.periode.du <= p.au)
+        .collect();
+    let mut sommes: BTreeMap<Option<NaiveDate>, Decimal> = BTreeMap::new();
+    for l in lines {
+        let au_235: Decimal = l
+            .contributions
+            .iter()
+            .filter(|c| c.chiffre == CHIFFRE_DIMINUTIONS && c.rate.is_none())
+            .map(|c| c.amount)
+            .sum();
+        if au_235.is_zero() {
+            continue;
+        }
+        let cle = periodes
+            .iter()
+            .find(|p| p.du <= l.entry_date && l.entry_date <= p.au)
+            .map(|p| p.du);
+        *sommes.entry(cle).or_default() += au_235;
+    }
+    sommes.into_values().collect()
+}
+
 /// Les contributions d'une base `s = crédit − débit` d'un code de vente
 /// imposable, de chiffre 205 ou 235 (AC-6) ; `chiffre_par_taux` est son 3xx.
+///
+/// `contre_passation` : la ligne appartient à une contre-passation
+/// ([`LigneCodeeLue::est_contre_passation`]). Correctif #2168 : pour un code
+/// sans chiffre fixe ou d'option (205), une base **positive** portée par une
+/// contre-passation est celle d'une **diminution** annulée (sa base était au
+/// débit) ; elle compte au 235 avec `−s` (le 235 diminue), non au 200. Le 205 et
+/// le 3xx reçoivent `s` comme toute ligne. Une base négative d'une
+/// contre-passation (vente imposable annulée) reste au 235 avec `−s`, et un code
+/// de chiffre fixe 235 y va toujours : ces deux cas ne changent pas.
 fn contributions_de_vente(
     fixe: Option<u16>,
     chiffre_par_taux: u16,
     rate: Decimal,
     s: Decimal,
+    contre_passation: bool,
 ) -> Vec<Contribution> {
     let mut v = Vec::new();
     if fixe == Some(CHIFFRE_DIMINUTIONS) {
         v.push(base_sans_taux(CHIFFRE_DIMINUTIONS, -s));
     } else {
-        if s > Decimal::ZERO {
+        if contre_passation && s > Decimal::ZERO {
+            v.push(base_sans_taux(CHIFFRE_DIMINUTIONS, -s));
+        } else if s > Decimal::ZERO {
             v.push(base_sans_taux(CHIFFRE_CONTRE_PRESTATIONS, s));
         } else if s < Decimal::ZERO {
             v.push(base_sans_taux(CHIFFRE_DIMINUTIONS, -s));
@@ -1720,7 +1833,13 @@ fn contributions_de_ligne(
                     }
                 };
                 if est_base {
-                    contributions_de_vente(fixe, chiffre_par_taux, rate, l.credit - l.debit)
+                    contributions_de_vente(
+                        fixe,
+                        chiffre_par_taux,
+                        rate,
+                        l.credit - l.debit,
+                        l.est_contre_passation,
+                    )
                 } else {
                     let mut v = vec![par_taux(
                         chiffre_par_taux,
@@ -1732,7 +1851,13 @@ fn contributions_de_ligne(
                         if groupe.a_une_base {
                             base_declaree_ignoree = true;
                         } else {
-                            v.extend(contributions_de_vente(fixe, chiffre_par_taux, rate, s));
+                            v.extend(contributions_de_vente(
+                                fixe,
+                                chiffre_par_taux,
+                                rate,
+                                s,
+                                l.est_contre_passation,
+                            ));
                         }
                     }
                     v
@@ -1755,6 +1880,10 @@ fn contributions_de_ligne(
             if est_base {
                 // Sans contribution admise (`SANS_CONTRIBUTION_ADMISE`).
                 Vec::new()
+            } else if crate::accounting::vat_lines::est_sans_impot_prealable(&code.lu) {
+                // Story 85-7a (C-0-17) : un achat sans impôt préalable n'a pas
+                // d'impôt ; sa ligne de TVA ne compte à aucun chiffre.
+                return Err(sans_impot());
             } else {
                 let admis = code.lu.kind.form_boxes();
                 match fixe

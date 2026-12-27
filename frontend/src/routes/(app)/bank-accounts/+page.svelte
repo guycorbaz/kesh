@@ -36,6 +36,7 @@
 	import { toast } from 'svelte-sonner';
 	import BankAccountJournalLinkForm from '$lib/features/bank-accounts/BankAccountJournalLinkForm.svelte';
 	import AccountLink from '$lib/features/reports/AccountLink.svelte';
+	import { authState } from '$lib/app/stores/auth.svelte';
 	import { guardUnsavedChanges } from '$lib/shared/navigation/unsaved-changes.svelte';
 	// Story 73-1a (#984) — la règle du conflit de version de la 34-6, importée telle quelle ;
 	// l'avis de bloc s'écrit ici (le composant ne s'emploie qu'en mode `field`).
@@ -100,9 +101,17 @@
 		type OpeningAmountKind,
 	} from '$lib/features/bank-accounts/format';
 
+	// #2113 : ces mutations sont Comptable+ ; le masquage ne protège rien, le 403 du serveur fait foi.
+	const canWrite = $derived(
+		authState.currentUser?.role === 'Admin' || authState.currentUser?.role === 'Comptable'
+	);
+
 	let bankAccounts = $state<BankAccountSummary[]>([]);
 	let accounts = $state<AccountResponse[]>([]);
-	/** Comptes du plan, archivés compris : sert aux seuls libellés (jamais au sélecteur de compte). */
+	/**
+	 * Comptes du plan, archivés compris : sert aux seuls libellés (jamais au sélecteur de compte).
+	 * Un échec de lecture ne la vide jamais : elle garde sa valeur précédente (Story 114-6, #1860).
+	 */
 	let labelAccounts = $state<AccountResponse[]>([]);
 	// Story 15-6c (#474, AC7) : le compte débiteurs et le compte créanciers
 	// DÉSIGNÉS dans les réglages — pas les comptes de rôle. Ensemble vide si les
@@ -363,6 +372,8 @@
 	 * sa valeur précédente : la liste des comptes, les comptes du plan (`accounts`), les
 	 * destinations de versement (`payoutPool`) et les comptes de créance désignés
 	 * (`claimAccountIds`). Seul le jugement d'un conflit de version de la modification le demande.
+	 * La liste des libellés (`labelAccounts`, archivés compris) garde sa valeur précédente sur échec,
+	 * que la relecture soit silencieuse ou non (Story 114-6, #1860).
 	 */
 	async function reload(opts: { silent?: boolean } = {}): Promise<boolean> {
 		const silent = opts.silent === true;
@@ -398,10 +409,10 @@
 		} else if (!silent) {
 			accounts = [];
 		}
+		// Story 114-6 (#1860) — un échec ne vide jamais la liste des libellés : un compte archivé lié
+		// garde le nom déjà affiché, silencieuse ou non la relecture.
 		if (labelAccResult.status === 'fulfilled') {
 			labelAccounts = labelAccResult.value;
-		} else if (!silent) {
-			labelAccounts = [];
 		}
 		// Échec des réglages : aucune erreur affichée pour ce seul appel.
 		if (settingsResult.status === 'fulfilled') {
@@ -1121,8 +1132,8 @@
 			closeForm();
 		} catch (err) {
 			// Story 73-1a (#984) — le déclencheur est le code, jamais le statut : les autres `409`
-			// (`BANK_ACCOUNT_CLOSED`, `PROVIDER_ACCOUNT_IN_USE`, `PROVIDER_CURRENCY_DUPLICATE`)
-			// gardent le message du serveur, sans relecture.
+			// (`PROVIDER_ACCOUNT_IN_USE`, `PROVIDER_CURRENCY_DUPLICATE`) gardent le message du
+			// serveur, sans relecture ; `BANK_ACCOUNT_CLOSED` relit (108-5, #1820).
 			if (isApiError(err) && err.code === 'OPTIMISTIC_LOCK_CONFLICT') {
 				await resolveEditConflict(id);
 			} else {
@@ -1198,7 +1209,7 @@
 			await reload();
 		} catch (err) {
 			// Story 73-1a (#984, D2) — le message reste dans le dialogue (`archive-error`), non en
-			// toast ; la liste est relue sur un conflit de version ou un compte « introuvable ».
+			// toast ; la liste est relue sur un conflit de version, un compte « introuvable » ou clos ailleurs.
 			closeError = errorMessageOf(err);
 			await refreshAfterVersionConflict(err, true);
 		} finally {
@@ -1264,18 +1275,25 @@
 	 *
 	 * Story 73-1a (#984, D2) — **deux codes** déclenchent la relecture, jamais un statut :
 	 * `OPTIMISTIC_LOCK_CONFLICT` et `BANK_IMPORT_BANK_ACCOUNT_NOT_FOUND` (le `404` d'un compte
-	 * déjà archivé : réponse perdue, ou geste d'un autre). Avec `closeIfStale` (archivage et
+	 * déjà archivé : réponse perdue, ou geste d'un autre). Story 108-5 (#1820, D1) — un
+	 * troisième, `BANK_ACCOUNT_CLOSED`, **seulement avec `closeIfStale`** : à l'archivage et à la
+	 * modification, le serveur le rend avant la comparaison de version, donc un compte clos
+	 * ailleurs rejouait le même refus à chaque essai ; à la clôture, ce code ne se produit que
+	 * sur une version fraîche, la ligne affichée est déjà exacte, et la réouverture ne le rend
+	 * jamais (`NotClosed` donne `BANK_ACCOUNT_NOT_CLOSED`). Avec `closeIfStale` (archivage et
 	 * modification), un compte relu présent mais archivé ou clos referme aussi l'action sur
 	 * l'avis « n'est plus affiché » (`isGoneOrStale`, prédicat partagé avec D1) ; un compte relu
 	 * ouvert laisse le dialogue ou le formulaire ouvert avec le message du serveur. La clôture et
 	 * la réouverture ne le demandent pas : le compte qu'elles visent est légitimement clos ou
-	 * archivé. Un autre `409` (`BANK_ACCOUNT_CLOSED`) ou un autre `404` (`ACCOUNT_NOT_FOUND`)
+	 * archivé. Tout autre `409` (`PROVIDER_ACCOUNT_IN_USE`…) ou autre `404` (`ACCOUNT_NOT_FOUND`)
 	 * ne relit rien.
 	 */
 	async function refreshAfterVersionConflict(err: unknown, closeIfStale = false): Promise<void> {
 		if (
 			!isApiError(err) ||
-			(err.code !== 'OPTIMISTIC_LOCK_CONFLICT' && err.code !== 'BANK_IMPORT_BANK_ACCOUNT_NOT_FOUND')
+			(err.code !== 'OPTIMISTIC_LOCK_CONFLICT' &&
+				err.code !== 'BANK_IMPORT_BANK_ACCOUNT_NOT_FOUND' &&
+				!(closeIfStale && err.code === 'BANK_ACCOUNT_CLOSED'))
 		) {
 			return;
 		}
@@ -1603,9 +1621,11 @@
 				? i18nMsg('bank-accounts-actions-hide-closed', 'Masquer les comptes clos')
 				: i18nMsg('bank-accounts-actions-show-closed', 'Afficher les comptes clos')}
 		</Button>
-		<Button onclick={openCreate} data-testid="create-bank-account-button" disabled={mode.kind === 'create'}>
-			{i18nMsg('bank-accounts-actions-create', 'Nouveau compte bancaire')}
-		</Button>
+		{#if canWrite}
+			<Button onclick={openCreate} data-testid="create-bank-account-button" disabled={mode.kind === 'create'}>
+				{i18nMsg('bank-accounts-actions-create', 'Nouveau compte bancaire')}
+			</Button>
+		{/if}
 	</div>
 </div>
 
@@ -1722,7 +1742,7 @@
 							{:else}
 								{i18nMsg(
 									'bank-accounts-tooltip-journal-account',
-									'Lie ce compte bancaire à un compte du plan comptable (typiquement 1010 Poste, 1020 Banque). Permet à la réconciliation automatique de créer les écritures vers le bon compte, et l\'affichage du solde sur la page d\'accueil. Note multi-comptes : si plusieurs comptes courants distincts, lier au sous-compte spécifique (1020.001 BCV CHF), pas au parent 1020.',
+									'Lie ce compte bancaire à un compte du plan comptable (typiquement 1010 Poste, 1020 Banque). Permet à la réconciliation de proposer les écritures vers le bon compte, et l\'affichage du solde sur la page d\'accueil. Note multi-comptes : si plusieurs comptes courants distincts, lier au sous-compte spécifique (1020.001 Compte courant CHF), pas au parent 1020.',
 								)}
 							{/if}
 						</p>
@@ -1794,7 +1814,9 @@
 						<th class="py-2 pr-4 font-semibold">{i18nMsg('bank-accounts-labels-iban', 'IBAN')}</th>
 						<th class="py-2 pr-4 font-semibold text-right">{i18nMsg('bank-accounts-labels-balance', 'Solde comptable')}</th>
 						<th class="py-2 pr-4 font-semibold">{i18nMsg('bank-accounts-labels-journal-account-id', 'Compte comptable lié')}</th>
-						<th class="py-2"></th>
+						{#if canWrite}
+							<th class="py-2"></th>
+						{/if}
 					</tr>
 				</thead>
 				<tbody>
@@ -1844,6 +1866,7 @@
 									{accountLabel(ba.journalAccountId)}
 								{/if}
 							</td>
+							{#if canWrite}
 							<td class="py-2 whitespace-nowrap">
 								{#if !ba.archived && mode.kind === 'none' && ba.closedOn !== null}
 									<!-- Story 28-4b — un compte clos n'offre qu'une action : le rouvrir. -->
@@ -1917,6 +1940,7 @@
 									{/if}
 								{/if}
 							</td>
+							{/if}
 						</tr>
 						<!-- Form journal_account_id inline (legacy 8-5a-zero) -->
 						{#if mode.kind === 'edit-journal' && mode.id === ba.id}

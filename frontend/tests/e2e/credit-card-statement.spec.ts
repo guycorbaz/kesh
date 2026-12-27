@@ -118,7 +118,7 @@ async function ecritureManuelle(page: Page, ligne: Locator, numero: string, libe
 	await champ.fill(numero);
 	const option = modal.getByRole('option').filter({ hasText: numero });
 	await expect(option).toHaveCount(1);
-	await option.dispatchEvent('mousedown');
+	await option.click();
 	await modal.getByTestId('manual-match-description-input').fill(libelle);
 	await modal.getByTestId('manual-match-submit').click();
 	await expect(modal).toBeHidden();

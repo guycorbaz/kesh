@@ -1026,3 +1026,29 @@ fn la_garde_de_source_voit_un_texte_fautif() {
         ]
     );
 }
+
+/// Story 85-8a1 (AC-6, M-C6) — une vente codée d'un code d'achat sur un compte
+/// de produit : le formulaire porte `VAT_FORM_PURCHASE_CODE_ON_REVENUE`, **non
+/// bloquant**, et le XML n'est pas refusé.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s8a1_un_code_d_achat_sur_un_produit_ne_bloque_pas_le_xml(pool: MySqlPool) {
+    let c = setup(&pool).await;
+    let cid = c.seeded.company_id;
+    inscrire(&pool, cid, d(2020, 1, 1), &[effective_trimestrielle(2025)]).await;
+    uid_valide(&pool, cid).await;
+    let normal = code(&pool, cid, ("V", "CH"), "sale", None, Some("normal")).await;
+    let achat = code(&pool, cid, ("AF", "CH"), "purchase", None, None).await;
+    saisir(&c, vente(&c, "2025-05-10", normal, "100.00", "8.10")).await;
+    saisir(&c, vente_sans_tva(&c, "2025-05-11", achat, "40.00")).await;
+    let f = formulaire(&c, 2025, 2).await;
+    let w: Vec<&Value> = f["warnings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|x| x["code"] == "VAT_FORM_PURCHASE_CODE_ON_REVENUE")
+        .collect();
+    assert_eq!(w.len(), 1, "{f}");
+    assert_eq!(w[0]["blocking"], false, "{f}");
+    let r = requete(&c, &chemin_xml(2025, 2, "")).await;
+    assert_eq!(r.status, 200, "XML non refusé : {}", r.corps);
+}

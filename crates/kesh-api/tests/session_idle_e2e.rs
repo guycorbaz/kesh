@@ -158,12 +158,10 @@ async fn login(app: &TestApp, username: &str) -> (String, String, Value) {
         .await
         .unwrap();
     assert_eq!(resp.status(), 200, "login");
+    // Story 113-2 (#2070) : le jeton de renouvellement se lit dans le cookie.
+    let rt = common::refresh_cookie(&resp);
     let body: Value = resp.json().await.unwrap();
-    (
-        body["accessToken"].as_str().unwrap().to_string(),
-        body["refreshToken"].as_str().unwrap().to_string(),
-        body,
-    )
+    (body["accessToken"].as_str().unwrap().to_string(), rt, body)
 }
 
 /// Les revendications d'un jeton signé par le secret de test, sans contrôle
@@ -172,9 +170,13 @@ fn claims(token: &str) -> Value {
     let mut v = Validation::new(Algorithm::HS256);
     v.validate_exp = false;
     v.required_spec_claims = Default::default();
-    jsonwebtoken::decode::<Value>(token, &DecodingKey::from_secret(TEST_JWT_SECRET), &v)
-        .expect("décodage du jeton")
-        .claims
+    jsonwebtoken::decode::<Value>(
+        token,
+        &DecodingKey::from_secret(TEST_JWT_SECRET).expect("secret de test"),
+        &v,
+    )
+    .expect("décodage du jeton")
+    .claims
 }
 
 /// Forge un jeton d'accès : `exp = now + exp_offset`, et `idle_exp` si fourni.
@@ -193,7 +195,7 @@ fn forge(user_id: i64, role: &str, exp_offset: i64, idle_exp: Option<i64>) -> St
     jsonwebtoken::encode(
         &Header::new(Algorithm::HS256),
         &c,
-        &EncodingKey::from_secret(TEST_JWT_SECRET),
+        &EncodingKey::from_secret(TEST_JWT_SECRET).expect("secret de test"),
     )
     .unwrap()
 }
@@ -342,10 +344,10 @@ async fn refresh_copies_the_deadline(pool: MySqlPool) {
         .await
         .unwrap();
     assert_eq!(resp.status(), 200);
+    let new_rt = common::refresh_cookie(&resp);
     let body: Value = resp.json().await.unwrap();
-    let new_rt = body["refreshToken"].as_str().unwrap();
     assert_eq!(
-        row_expires_at(&pool, new_rt).await,
+        row_expires_at(&pool, &new_rt).await,
         posee,
         "le renouvellement recopie l'échéance (à la milliseconde)"
     );
@@ -602,9 +604,10 @@ async fn setup_admin_sets_exact_idle_deadline(pool: MySqlPool) {
         .await
         .unwrap();
     assert_eq!(resp.status(), 200);
+    let rt = common::refresh_cookie(&resp);
     let body: Value = resp.json().await.unwrap();
-    let rt = body["refreshToken"].as_str().unwrap();
-    let exp_at = row_expires_at(&pool, rt).await;
+    common::assert_no_refresh_in_body(&body, "setup/admin");
+    let exp_at = row_expires_at(&pool, &rt).await;
     assert_close(
         exp_at,
         before + TimeDelta::minutes(7),
@@ -635,9 +638,9 @@ async fn change_password_sets_exact_idle_deadline(pool: MySqlPool) {
         .await
         .unwrap();
     assert_eq!(resp.status(), 200);
+    let rt = common::refresh_cookie(&resp);
     let body: Value = resp.json().await.unwrap();
-    let rt = body["refreshToken"].as_str().unwrap();
-    let exp_at = row_expires_at(&pool, rt).await;
+    let exp_at = row_expires_at(&pool, &rt).await;
     assert_close(
         exp_at,
         before + TimeDelta::minutes(7),

@@ -13,6 +13,7 @@
 //! `invoices.total_amount`.
 
 use chrono::{NaiveDate, NaiveDateTime};
+use kesh_core::accounting::{PriceType, VatRounding};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 
@@ -39,6 +40,11 @@ pub struct CreditNote {
     pub rounding_amount: Decimal,
     /// Référence vers l'écriture de contre-passation. NULL seulement en `draft`.
     pub journal_entry_id: Option<i64>,
+    /// Règle d'arrondi de la TVA, **recopiée de la facture** à la création
+    /// (Story 85-2, C-0-6 : une contre-passation annule exactement).
+    #[sqlx(try_from = "String")]
+    #[serde(default)]
+    pub vat_rounding: VatRounding,
     pub version: i32,
     pub created_at: NaiveDateTime,
     pub updated_at: NaiveDateTime,
@@ -90,6 +96,13 @@ pub struct CreditNoteLine {
     /// (Story 49-1a, D7) : l'avoir reprend aussi les commentaires et les
     /// titres, à valeurs neutres.
     pub line_type: LineType,
+    /// Code TVA **recopié de la ligne de facture** (Story 85-2) ; `None` sur
+    /// une ligne non chiffrée et sur les lignes d'avant l'Epic 85.
+    pub vat_code_id: Option<i64>,
+    /// Type du prix, recopié de la ligne de facture (Story 85-2).
+    #[sqlx(try_from = "String")]
+    #[serde(default)]
+    pub price_type: PriceType,
     pub created_at: NaiveDateTime,
 }
 

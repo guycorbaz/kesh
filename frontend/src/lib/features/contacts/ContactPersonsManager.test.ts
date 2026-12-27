@@ -111,3 +111,36 @@ describe('ContactPersonsManager — le refus de l’ajout dit son motif (#1343)'
 		expect(alerte.textContent).toBe("Impossible d'ajouter la personne");
 	});
 });
+
+// Story 110-8 (#1335) — un texte collé trop long n'est jamais coupé en silence : aucun champ
+// du formulaire d'ajout ne porte de `maxlength`, le serveur refuse et dit le maximum.
+describe('ContactPersonsManager — aucun texte coupé en silence (110-8, #1335)', () => {
+	beforeEach(() => {
+		vi.clearAllMocks();
+		listMock.mockResolvedValue([]);
+	});
+
+	it.each(['Prénom', 'Nom', 'Fonction', 'Email', 'Téléphone'])(
+		'le champ « %s » ne porte pas de maxlength',
+		async (placeholder) => {
+			const vue = render(ContactPersonsManager, { contactId: 7 });
+			await vue.findByTestId('contact-persons-empty');
+			expect(vue.getByPlaceholderText(placeholder).hasAttribute('maxlength')).toBe(false);
+		},
+	);
+
+	it('un prénom de 71 caractères reste à l’écran, entier, et le refus du serveur s’affiche', async () => {
+		const REFUS = 'Prénom / nom : maximum 70 caractères';
+		createMock.mockRejectedValueOnce({ code: 'VALIDATION_ERROR', status: 400, message: REFUS });
+		const vue = render(ContactPersonsManager, { contactId: 7 });
+		await vue.findByTestId('contact-persons-empty');
+		const long = 'a'.repeat(71);
+		const champ = vue.getByPlaceholderText('Prénom') as HTMLInputElement;
+		await fireEvent.input(champ, { target: { value: long } });
+		await fireEvent.input(vue.getByPlaceholderText('Nom'), { target: { value: 'Muster' } });
+		await fireEvent.click(vue.getByTestId('contact-person-add'));
+		expect((await vue.findByRole('alert')).textContent).toBe(REFUS);
+		expect(champ.value).toBe(long);
+		expect(createMock).toHaveBeenCalledWith(7, expect.objectContaining({ firstName: long }));
+	});
+});

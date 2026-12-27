@@ -371,6 +371,32 @@ pub async fn detail(
     })
 }
 
+/// Story 85-6b1 (AC-6) — la proposition de la case « autoliquidation par le
+/// preneur » d'une fiche lue par [`detail`] : pour un **brouillon**, calculée par
+/// le dépôt (`sale_documents_vat::proposition_d_un_brouillon` : contact du moment,
+/// scopé par société, et codes des lignes) ; `None` pour une facture émise (rien
+/// ne se propose plus). [`detail`], que l'outil MCP partage, n'est pas modifié.
+pub async fn proposition_d_autoliquidation(
+    acces: &ContexteAcces,
+    lecture: &Lecture,
+    fiche: &FicheFacture,
+) -> Result<Option<bool>, AppError> {
+    acces.exiger(EXIGENCE_DETAIL)?;
+    if fiche.facture.status != "draft" {
+        return Ok(None);
+    }
+    Ok(Some(
+        kesh_db::repositories::sale_documents_vat::proposition_d_un_brouillon(
+            lecture.pool(),
+            acces.company_id(),
+            fiche.facture.contact_id,
+            &fiche.lignes,
+            fiche.facture.reverse_charge,
+        )
+        .await?,
+    ))
+}
+
 /// L'en-tête d'une facture **sans son PDF figé** (Story 32-9a, revue de code
 /// P1, A1 ; C-32-9-49) : les champs d'[`Invoice`] moins `pdf_storage_path`,
 /// `pdf_sha256`, `pdf_frozen_at` et `pdf_language` (ni `version`, `created_at`,
@@ -444,6 +470,14 @@ pub async fn detail_sans_fichier(
         pdf_sha256: _,
         pdf_frozen_at: _,
         pdf_language: _,
+        // Story 85-2 : colonnes posées sans règle ; leur exposition à l'agent
+        // se décide avec les stories qui les servent (85-4a).
+        vat_rounding: _,
+        supply_country: _,
+        customer_vat_number: _,
+        // Story 85-6b1 : la case d'autoliquidation n'est pas exposée à l'agent
+        // (service MCP non modifié, AC-6).
+        reverse_charge: _,
         version: _,
         created_at: _,
         updated_at: _,

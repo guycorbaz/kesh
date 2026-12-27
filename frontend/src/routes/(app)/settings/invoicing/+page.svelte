@@ -39,6 +39,7 @@
 		type AccountResponse,
 	} from '$lib/features/accounts/accounts.types';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
+	import { unSeulTypeServi } from '$lib/features/products/price-type';
 	import LedgerIconLink from '$lib/features/reports/LedgerIconLink.svelte';
 	import { guardUnsavedChanges } from '$lib/shared/navigation/unsaved-changes.svelte';
 	import { todayInZurich } from '$lib/shared/utils/local-date';
@@ -897,6 +898,20 @@
 					)}
 				</p>
 			</div>
+		</section>
+
+		<!-- Story 85-4b (AC-12, C-4b-3) — le type de prix des articles neufs : tant qu'un seul type
+		     est servi (`TYPES_DE_PRIX_SERVIS`), une ligne de texte et non un sélecteur ; la valeur
+		     (`defaultProductPriceType`) n'est pas envoyée (absente du corps, le serveur la garde). -->
+		<section class="space-y-3 rounded-lg border border-border bg-white p-6 shadow-sm">
+			<h2 class="text-lg font-semibold">
+				{i18nMsg('settings-invoicing-price-type-title', 'Type de prix des articles neufs')}
+			</h2>
+			{#if unSeulTypeServi()}
+				<p class="text-sm text-text-muted" data-testid="settings-price-type">
+					{i18nMsg('products-price-type-net-only', 'Prix saisis hors taxe (HT)')}
+				</p>
+			{/if}
 		</section>
 
 		<section class="space-y-3 rounded-lg border border-border bg-white p-6 shadow-sm">

@@ -7,9 +7,10 @@
 //!    même date de création figée.
 
 use chrono::NaiveDate;
+use kesh_qrbill::fixtures::piece_de_test;
 use kesh_qrbill::{
-    Address, AddressType, Currency, InvoiceLinePdf, InvoicePdfData, InvoiceVatLinePdf, LinePdfKind,
-    QrBillData, QrBillI18n, Reference, generate_qr_bill_pdf_with_date, generator::build_payload,
+    Address, AddressType, Currency, InvoiceLinePdf, InvoicePdfData, LinePdfKind, QrBillData,
+    QrBillI18n, Reference, generate_qr_bill_pdf_with_date, generator::build_payload,
 };
 use rust_decimal_macros::dec;
 use std::collections::HashMap;
@@ -50,9 +51,9 @@ fn sample_qr_data() -> QrBillData {
 }
 
 fn sample_invoice() -> InvoicePdfData {
+    // Story 85-6 — le pied par ligne de la fixture : 1234.56 HT, 95.06 de TVA, 1329.62.
     InvoicePdfData {
         invoice_number: "F-2026-0042".into(),
-        invoice_date: NaiveDate::from_ymd_opt(2026, 4, 14).unwrap(),
         due_date: Some(NaiveDate::from_ymd_opt(2026, 5, 14).unwrap()),
         payment_terms: Some("30 jours net".into()),
         creditor_name: "Robert Schneider SA".into(),
@@ -61,30 +62,16 @@ fn sample_invoice() -> InvoicePdfData {
         // Story 16-3a (#151) — la fixture de base ne porte AUCUNE coordonnée :
         // c'est le cas nominal d'une société qui n'a rien renseigné, et il doit
         // rendre le PDF d'avant la story. Les tests qui les exercent les posent.
-        creditor_phone: None,
-        creditor_email: None,
-        creditor_website: None,
         debtor_name: "Pia Rutschmann".into(),
         debtor_address_lines: vec!["Marktgasse 28".into(), "9400 Rorschach".into()],
-        debtor_client_number: None,
-        lines: vec![InvoiceLinePdf {
+        ..piece_de_test(vec![InvoiceLinePdf {
             kind: LinePdfKind::Priced,
             description: "Conseil".into(),
             quantity: dec!(1),
             unit_price: dec!(1234.56),
             vat_rate: dec!(7.70),
             line_total: dec!(1234.56),
-        }],
-        subtotal_ht: dec!(1234.56),
-        vat_lines: vec![InvoiceVatLinePdf {
-            rate_percent: dec!(7.70),
-            amount: dec!(95.06), // 1234.56 × 7.70 % arrondi
-        }],
-        rounding: rust_decimal::Decimal::ZERO,
-        total: dec!(1329.62), // 1234.56 + 95.06
-        currency: Currency::Chf,
-        origin_reference: None,
-        reminder: None,
+        }])
     }
 }
 

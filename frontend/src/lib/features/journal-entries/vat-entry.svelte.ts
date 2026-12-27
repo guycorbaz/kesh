@@ -18,11 +18,23 @@ import { getVatStatus } from '$lib/features/vat-settings/vat-settings.api';
 import type { VatStatusResponse } from '$lib/features/vat-settings/vat-settings.types';
 import { proposeVatCode } from '$lib/features/vat-codes/vat-codes.api';
 import { CodesALaDate } from '$lib/features/vat-codes/vat-codes-at-date.svelte';
-import type { VatCodeProposal } from '$lib/features/vat-codes/vat-codes.types';
+import type { ContexteDeDocument, VatCodeProposal } from '$lib/features/vat-codes/vat-codes.types';
 import { registrationOfStatus, type VatRegistrationState } from '$lib/features/vat-codes/vat-code-visibility';
 import type { LoadState } from './vat-lines';
 
-/** Orchestration TVA d'un formulaire d'écriture. */
+/**
+ * La clé d'une ligne pour la séquence des propositions : l'`uid` (nombre) de l'écriture, ou le
+ * `_uiKey` (chaîne) d'une ligne de facture (Story 85-4b, AC-2 (d)).
+ */
+export type CleDeLigne = number | string;
+
+/**
+ * Orchestration TVA d'un formulaire d'écriture — et, depuis la Story 85-4b (AC-3), du formulaire
+ * et de la fiche d'une facture client. `status` et `statusState` sont **publics** et se passent
+ * en prop (C-4b-16) : `status.date` est la date **lue**, et pendant la lecture d'une date nouvelle
+ * `status` garde la précédente ; après un échec, `status` reste celui de la date d'avant et
+ * `statusState` vaut `error`. **La garde de date est à l'appelant** : `loadStatus` lit toute chaîne.
+ */
 export class VatEntry {
 	/** Le dernier statut reçu, `date` = la date demandée. */
 	status = $state<VatStatusResponse | null>(null);
@@ -35,7 +47,8 @@ export class VatEntry {
 	#statusSeq = 0;
 	/** La date du statut reçu ou en vol ; `null` après un échec (une nouvelle demande relit). */
 	#statusDate: string | null = null;
-	#proposalSeq = new Map<number, number>();
+	/** Séquence des propositions, par clé de ligne (`uid` de l'écriture, `_uiKey` de la facture). */
+	#proposalSeq = new Map<CleDeLigne, number>();
 	#generation = 0;
 
 	constructor(track: (p: Promise<unknown>) => void) {
@@ -82,14 +95,35 @@ export class VatEntry {
 	 * Demande le code proposé pour le compte `accountId` à `date`, pour la ligne `uid` ;
 	 * `apply` reçoit la réponse (`null` sur un échec) si elle est encore la dernière demande
 	 * de cette ligne.
+	 *
+	 * Story 85-4b (AC-2 (d)) — `contexte` : le contexte de document de `proposeVatCode` (une ligne
+	 * de facture : `{ context: 'sale_document', productId? }`, `accountId` alors `null` s'il est
+	 * inconnu) ; la clé de ligne peut être une chaîne (`_uiKey` du formulaire de facture).
+	 * Séquence et péremption inchangées pour l'écran d'écriture.
 	 */
-	propose(uid: number, accountId: number, date: string, apply: (r: VatCodeProposal | null) => void): void {
+	propose(uid: CleDeLigne, accountId: number, date: string, apply: (r: VatCodeProposal | null) => void): void;
+	propose(
+		uid: CleDeLigne,
+		accountId: number | null,
+		date: string,
+		apply: (r: VatCodeProposal | null) => void,
+		contexte: ContexteDeDocument,
+	): void;
+	propose(
+		uid: CleDeLigne,
+		accountId: number | null,
+		date: string,
+		apply: (r: VatCodeProposal | null) => void,
+		contexte?: ContexteDeDocument,
+	): void {
 		const seq = (this.#proposalSeq.get(uid) ?? 0) + 1;
 		this.#proposalSeq.set(uid, seq);
 		const generation = this.#generation;
 		const current = () => generation === this.#generation && this.#proposalSeq.get(uid) === seq;
+		const requete =
+			contexte === undefined ? proposeVatCode(accountId as number, date) : proposeVatCode(accountId, date, contexte);
 		this.#track(
-			proposeVatCode(accountId, date).then(
+			requete.then(
 				(r) => {
 					if (current()) apply(r);
 				},
@@ -101,7 +135,7 @@ export class VatEntry {
 	}
 
 	/** Périme la proposition en vol de la ligne `uid` (choix de l'utilisateur, compte changé). */
-	cancel(uid: number): void {
+	cancel(uid: CleDeLigne): void {
 		this.#proposalSeq.set(uid, (this.#proposalSeq.get(uid) ?? 0) + 1);
 	}
 

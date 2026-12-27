@@ -959,7 +959,7 @@ async fn lister_rend_au_plus_deux_cents_lignes(pool: MySqlPool) {
     sqlx::query(
         "INSERT INTO mcp_sends (company_id, mcp_key_id, tool_name, state, content, modified, \
          expires_at) \
-         SELECT ?, ?, 'outil', 'pending', 'c', FALSE, NOW(3) + INTERVAL seq SECOND \
+         SELECT ?, ?, 'outil', 'pending', 'c', FALSE, NOW(3) + INTERVAL seq HOUR \
          FROM seq_1_to_201",
     )
     .bind(m.c)
@@ -973,6 +973,33 @@ async fn lister_rend_au_plus_deux_cents_lignes(pool: MySqlPool) {
     assert_eq!(LISTE_MAX, 200);
     // Les 200 plus proches échéances, croissantes.
     assert!(liste.windows(2).all(|w| w[0].expires_at <= w[1].expires_at));
+    // La 201e échéance (la plus lointaine) est la seule exclue : la dernière ligne lue est
+    // la 200e. Le montage pose des échéances **à l'heure** (`INTERVAL seq HOUR`, #1189) :
+    // à la seconde, une échéance (1 s pour la première) passait pendant le test, devenait
+    // « expirée » et passait en queue du tri, la liste n'étant plus croissante.
+    let plus_lointaine: chrono::NaiveDateTime =
+        sqlx::query_scalar("SELECT MAX(expires_at) FROM mcp_sends WHERE company_id = ?")
+            .bind(m.c)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert!(
+        liste.iter().all(|e| e.expires_at < plus_lointaine),
+        "la 201e échéance, la plus lointaine, doit être exclue"
+    );
+    let deux_centieme: chrono::NaiveDateTime = sqlx::query_scalar(
+        "SELECT expires_at FROM mcp_sends WHERE company_id = ? \
+         ORDER BY expires_at ASC LIMIT 1 OFFSET 199",
+    )
+    .bind(m.c)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        liste.last().unwrap().expires_at,
+        deux_centieme,
+        "la dernière ligne lue est la 200e échéance"
+    );
 }
 
 #[sqlx::test(migrations = "./test-schema")]

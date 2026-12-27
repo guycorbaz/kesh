@@ -6,10 +6,11 @@
 
 use chrono::NaiveDate;
 use kesh_qrbill::empreinte::{nombre_de_pages, operations_par_page, textes_par_page};
+use kesh_qrbill::fixtures::pied_du_recapitulatif;
 use kesh_qrbill::pdf::format_ch;
 use kesh_qrbill::{
-    Address, AddressType, Currency, InvoiceLinePdf, InvoicePdfData, InvoiceVatLinePdf, LinePdfKind,
-    QrBillData, QrBillI18n, Reference, ReminderPdf, generate_credit_note_pdf_with_date,
+    Address, AddressType, Currency, InvoiceLinePdf, InvoicePdfData, LinePdfKind, QrBillData,
+    QrBillI18n, Reference, ReminderPdf, generate_credit_note_pdf_with_date,
     generate_qr_bill_pdf_with_date, validation::build_qrr,
 };
 use printpdf::OffsetDateTime;
@@ -29,6 +30,12 @@ const MARGE_BASSE: f32 = 15.0;
 /// Le plancher des rangées d'une page suivie d'une page de lignes (D4).
 const PLANCHER_INTERMEDIAIRE: f32 = 27.0;
 
+/// Reprise de main (v0.27.0) dans l'Epic 85 — une ligne de TVA du récapitulatif, telle que ces
+/// tests l'écrivaient avant que la pièce ne porte son pied (`InvoicePdfData::pied`, Story 85-6).
+struct InvoiceVatLinePdf {
+    rate_percent: Decimal,
+    amount: Decimal,
+}
 fn date_figee() -> OffsetDateTime {
     OffsetDateTime::from_unix_timestamp(1_767_225_600).expect("timestamp valide")
 }
@@ -124,10 +131,16 @@ fn facture(lignes: Vec<InvoiceLinePdf>) -> (QrBillData, InvoicePdfData) {
         debtor_address_lines: vec!["Chemin du Modèle 3".into(), "1200 Genève".into()],
         debtor_client_number: None,
         lines: lignes,
-        subtotal_ht: sous_total,
-        vat_lines,
-        rounding: Decimal::ZERO,
-        total,
+        pied: pied_du_recapitulatif(
+            sous_total,
+            vat_lines.iter().map(|v| (v.rate_percent, v.amount)),
+            Decimal::ZERO,
+            total,
+        ),
+        mentions: Vec::new(),
+        creditor_vat_number: None,
+        debtor_vat_number: None,
+        supply_country: None,
         currency: Currency::Chf,
         origin_reference: None,
         reminder: None,
@@ -377,7 +390,8 @@ fn ac5_section_de_paiement_seule() {
     let pdf = rendre(&data, &inv);
     assert_eq!(nombre_de_pages(&pdf), 2);
     let pages = textes_par_page(&pdf);
-    assert!(contient(&pages[0], "Total (incl. VAT)"));
+    // Story 85-11 (C-6-23) : sans taux positif, le total s'intitule « Total ».
+    assert!(contient(&pages[0], "Total"));
     assert!(
         !contient(&pages[0], "Carried forward"),
         "pas de report vers une page sans ligne"
@@ -390,7 +404,7 @@ fn ac5_section_de_paiement_seule() {
     verifier_en_tete_court(&pages[1], 2, "Invoice");
     // La même section qu'une facture d'une page au même montant.
     let mut une_page = inv.clone();
-    une_page.lines = vec![ligne("Forfait", inv.total, Decimal::ZERO)];
+    une_page.lines = vec![ligne("Forfait", inv.pied.total, Decimal::ZERO)];
     let reference = textes_par_page(&rendre(&data, &une_page));
     assert_eq!(section(&pages[1]), section(&reference[0]));
     verifier_les_numeros(&pdf);
@@ -409,23 +423,25 @@ fn ac6_bloc_de_fin_seul_au_pire_cas() {
         })
         .collect();
     let (mut data, mut inv) = facture(lignes);
-    let arrondi = (inv.total * dec!(20)).round() / dec!(20) - inv.total;
+    let arrondi = (inv.pied.total * dec!(20)).round() / dec!(20) - inv.pied.total;
     assert!(!arrondi.is_zero());
-    inv.rounding = arrondi;
-    inv.total += arrondi;
+    inv.pied.arrondi = arrondi;
+    inv.pied.total += arrondi;
     inv.reminder = Some(ReminderPdf {
         amount_settled: dec!(100.00),
-        amount_due: inv.total - dec!(100.00),
+        amount_due: inv.pied.total - dec!(100.00),
         fees: dec!(20.00),
     });
-    data.amount = Some(inv.total - dec!(80.00));
+    data.amount = Some(inv.pied.total - dec!(80.00));
     let pdf = rendre(&data, &inv);
     assert_eq!(nombre_de_pages(&pdf), 2);
     let pages = textes_par_page(&pdf);
     assert!(contient(&pages[0], "Prestation 027"));
     assert!(!contient(&pages[0], "Total (incl. VAT)"));
+    // Story 85-11 : le pied complet (« Net » au lieu de « Subtotal », « Gross » ajouté).
     for t in [
-        "Subtotal",
+        "Net",
+        "Gross",
         "Rounding",
         "Total (incl. VAT)",
         "Already paid",
@@ -491,7 +507,7 @@ fn ac7_report_du_sous_total() {
     }
     assert_eq!(deja, 80);
     assert_eq!(
-        cumul, inv.subtotal_ht,
+        cumul, inv.pied.net,
         "dernier report + dernière page = sous-total"
     );
     assert_eq!(
@@ -580,10 +596,10 @@ fn ac9_rappel() {
     let (mut data, mut inv) = facture(prestations(40, dec!(8.10)));
     inv.reminder = Some(ReminderPdf {
         amount_settled: dec!(50.00),
-        amount_due: inv.total - dec!(50.00),
+        amount_due: inv.pied.total - dec!(50.00),
         fees: dec!(20.00),
     });
-    data.amount = Some((inv.total - dec!(30.00)).round_dp(2));
+    data.amount = Some((inv.pied.total - dec!(30.00)).round_dp(2));
     let pdf = rendre(&data, &inv);
     let pages = textes_par_page(&pdf);
     assert!(pages.len() >= 2);
@@ -609,10 +625,10 @@ fn ac9_rappel() {
     let (mut data, mut inv) = facture(prestations(8, Decimal::ZERO));
     inv.reminder = Some(ReminderPdf {
         amount_settled: dec!(10.00),
-        amount_due: inv.total - dec!(10.00),
+        amount_due: inv.pied.total - dec!(10.00),
         fees: dec!(20.00),
     });
-    data.amount = Some(inv.total + dec!(10.00));
+    data.amount = Some(inv.pied.total + dec!(10.00));
     let pdf = rendre(&data, &inv);
     assert!(nombre_de_pages(&pdf) >= 2);
     verifier_les_planchers(&pdf, true);
@@ -702,7 +718,9 @@ fn mots(n: usize) -> String {
 }
 
 /// Les rangées de désignation d'une page d'une facture d'une seule page : textes à `COL_DESC`
-/// entre l'en-tête de colonnes (« Description ») et le total, de haut en bas.
+/// entre l'en-tête de colonnes (« Description ») et le total, de haut en bas. Story 85-11
+/// (C-6-9, C-6-23) : le total est à `COL_QTY` quand le pied est imprimé, à `COL_UNIT` sinon,
+/// intitulé « Total (incl. VAT) » ou « Total » (les libellés admis de `fixtures.rs`).
 fn rangees_de_designation(page: &[Texte]) -> Vec<(f32, String)> {
     let haut = page
         .iter()
@@ -711,7 +729,12 @@ fn rangees_de_designation(page: &[Texte]) -> Vec<(f32, String)> {
         .1;
     let bas = page
         .iter()
-        .find(|(x, _, t)| proche(*x, COL_UNIT) && t == "Total (incl. VAT)")
+        .find(|(x, _, t)| {
+            (proche(*x, COL_UNIT) || proche(*x, COL_QTY))
+                && kesh_qrbill::fixtures::LIBELLES_ANGLAIS
+                    .total
+                    .contains(&t.as_str())
+        })
         .expect("total")
         .1;
     let mut rangees: Vec<(f32, String)> = page
@@ -790,7 +813,8 @@ fn montants_sur_la_premiere_rangee() {
     for (x, v) in [
         (COL_QTY, "1.00"),
         (COL_UNIT, "10.00"),
-        (COL_VAT, "8.10%"),
+        // Story 85-11 (AC-10) : le taux par `format_vat_rate` (anglais, langue du test).
+        (COL_VAT, "8.1 %"),
         (COL_TOT, "10.00"),
     ] {
         assert_eq!(a(page, x, premiere).as_deref(), Some(v), "colonne {x}");
@@ -972,10 +996,10 @@ fn rappel_imprime_la_designation_entiere() {
     let (mut data, mut inv) = facture(vec![ligne(&description, dec!(10), Decimal::ZERO)]);
     inv.reminder = Some(ReminderPdf {
         amount_settled: dec!(2.00),
-        amount_due: inv.total - dec!(2.00),
+        amount_due: inv.pied.total - dec!(2.00),
         fees: dec!(5.00),
     });
-    data.amount = Some(inv.total + dec!(3.00));
+    data.amount = Some(inv.pied.total + dec!(3.00));
     let pdf = rendre(&data, &inv);
     let pages = textes_par_page(&pdf);
     let rangees: Vec<String> = pages[0]

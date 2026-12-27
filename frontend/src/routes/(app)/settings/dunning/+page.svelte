@@ -205,7 +205,7 @@
 		void load();
 		// Story 67-1b — les comptes du sélecteur (échec toléré : sélecteur vide, le
 		// compte enregistré reste nommé `#id`, l'avertissement juge le seul `null`).
-		void fetchAccounts(false)
+		void fetchAccounts(true)
 			.then((a) => (accounts = a))
 			.catch(() => (accounts = null));
 	});

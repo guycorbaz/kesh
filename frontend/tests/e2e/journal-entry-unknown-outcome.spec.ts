@@ -19,6 +19,7 @@ import {
 	disposeContextSafe,
 } from './helpers/test-state';
 import { todayInZurich } from './helpers/api-fixtures';
+import { aucunToast } from './helpers/toasts';
 
 test.beforeAll(async () => {
 	await seedTestState('with-company');
@@ -122,7 +123,7 @@ test('saisie coupée après l’écriture : J6, puis la reprise sans requête, p
 	await expect(submit(page)).toHaveCount(0);
 	await expect(page.getByTestId('journal-entry-cancel')).toBeEnabled();
 	// Aucun toast d'échec : l'avis remplace le toast « Erreur lors de la sauvegarde ».
-	await expect(page.locator('[data-sonner-toast]')).toHaveCount(0);
+	await aucunToast(page);
 	await capture(page, testInfo, 'j6-issue-inconnue');
 
 	// Ctrl+S sans effet.

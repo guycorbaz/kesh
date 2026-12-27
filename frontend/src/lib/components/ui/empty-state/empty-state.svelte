@@ -29,7 +29,7 @@ même partout.
 
 <div
 	{...attributs}
-	class="rounded-lg border border-dashed border-border bg-surface-alt px-6 py-10 text-center text-sm text-text-muted"
+	class="rounded-lg border border-dashed border-input bg-surface-alt px-6 py-10 text-center text-sm text-text-muted"
 >
 	{@render children?.()}
 </div>

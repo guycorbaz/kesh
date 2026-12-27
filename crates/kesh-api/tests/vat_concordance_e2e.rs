@@ -27,6 +27,7 @@ mod common;
 #[path = "common/source_assainie.rs"]
 mod assainissement;
 
+use kesh_db::entities::Acteur;
 use std::collections::BTreeMap;
 
 use kesh_core::accounting::vat_codes::VatMethod;
@@ -190,8 +191,9 @@ async fn facture_validee(c: &Ctx) -> (i64, i64) {
     let s = &c.seeded;
     let contact = contacts::create(
         &c.pool,
-        s.admin_user_id,
+        Acteur::utilisateur(s.admin_user_id),
         NewContact {
+            vat_number: None,
             company_id: s.company_id,
             contact_type: ContactType::Personne,
             name: "Client fictif".into(),
@@ -221,8 +223,10 @@ async fn facture_validee(c: &Ctx) -> (i64, i64) {
     let date = d(2026, 6, 15);
     let (facture, _) = invoices::create(
         &c.pool,
-        s.admin_user_id,
+        Acteur::utilisateur(s.admin_user_id),
         NewInvoice {
+            vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id: s.company_id,
             contact_id: contact,
             date,
@@ -230,6 +234,8 @@ async fn facture_validee(c: &Ctx) -> (i64, i64) {
             payment_terms: None,
             project_id: None,
             lines: vec![NewInvoiceLine {
+                vat_code_id: None,
+                price_type: Default::default(),
                 revenue_account_id: None,
                 line_type: kesh_db::entities::LineType::Priced,
                 description: "Prestation fictive".into(),
@@ -241,9 +247,8 @@ async fn facture_validee(c: &Ctx) -> (i64, i64) {
     )
     .await
     .unwrap();
-    let validee = invoices::validate_invoice(&c.pool, s.company_id, facture.id, s.admin_user_id)
-        .await
-        .expect("validation");
+    // Story 85-4a : une vente non codée (d'avant l'Epic 85), validée sans codes.
+    let validee = valider_sans_codes(&c.pool, s.company_id, facture.id, s.admin_user_id).await;
     let ecriture = validee
         .invoice
         .journal_entry_id
@@ -285,7 +290,7 @@ async fn credit_note_vat_seen_by_concordance(pool: MySqlPool) {
             invoice_id: facture,
             date: d(2026, 7, 1),
         },
-        c.seeded.admin_user_id,
+        Acteur::utilisateur(c.seeded.admin_user_id),
     )
     .await
     .expect("avoir");

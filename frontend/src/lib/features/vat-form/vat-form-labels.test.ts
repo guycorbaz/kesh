@@ -81,7 +81,7 @@ describe('vatFormRateLineLabel', () => {
 });
 
 describe('avertissements et motifs', () => {
-	it('neuf codes, chacun son titre vat-form-warning-<suffixe> sans variable', () => {
+	it('dix codes, chacun son titre vat-form-warning-<suffixe> sans variable', () => {
 		expect(Object.keys(VAT_FORM_WARNING_LABELS)).toEqual([
 			'VAT_FORM_FOREIGN_LINE_IGNORED',
 			'VAT_FORM_DECLARED_BASE_IGNORED',
@@ -92,8 +92,13 @@ describe('avertissements et motifs', () => {
 			'VAT_FORM_NON_DEDUCTIBLE_NOT_SPLIT',
 			'VAT_FORM_CORRECTION_NEGATIVE',
 			'VAT_FORM_RATE_OF_OTHER_PERIOD',
+			'VAT_FORM_PURCHASE_CODE_ON_REVENUE',
 		]);
 		table.marque = true;
+		// Story 85-8a1 (AC-6) : le titre du code d'achat sur un produit.
+		expect(vatFormWarningTitle('VAT_FORM_PURCHASE_CODE_ON_REVENUE')).toBe(
+			'⟦vat-form-warning-purchase-code-on-revenue⟧',
+		);
 		expect(vatFormWarningTitle('VAT_RATE_MISSING_AT_DATE')).toBe(
 			'⟦vat-form-warning-rate-missing-at-date⟧',
 		);

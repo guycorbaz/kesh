@@ -272,7 +272,7 @@ const UNIQUE_SUPPLIER_INVOICE_KEY: &str = "uq_imported_supplier_invoice";
 /// Deux rattachements vers la même facture se sérialisent sur l'étape 2 ; le
 /// second est refusé à l'étape 4.
 ///
-/// Tout statut de facture est accepté (ouverte, payée, annulée) ; aucun champ de
+/// Tout statut de facture est accepté (validée, payée, annulée) ; aucun champ de
 /// la facture n'est modifié (C-30-2-12). Aucune lecture **ordinaire** : aucun
 /// instantané ne naît dans cette transaction.
 pub async fn attach_in_tx(
@@ -610,15 +610,18 @@ pub async fn list_by_status(
 ///
 /// ⚠️ **Tous statuts** — `to_complete` comme `completed` : une pièce reçue fait
 /// partie de ce qu'on emporte, qu'elle ait été transformée en facture ou non.
-pub async fn list_all_by_company(
-    pool: &MySqlPool,
+pub async fn list_all_by_company<'e, E>(
+    executor: E,
     company_id: i64,
-) -> Result<Vec<ImportedSupplierInvoice>, DbError> {
+) -> Result<Vec<ImportedSupplierInvoice>, DbError>
+where
+    E: sqlx::Executor<'e, Database = sqlx::MySql>,
+{
     sqlx::query_as::<_, ImportedSupplierInvoice>(
         "SELECT * FROM imported_supplier_invoices WHERE company_id = ? ORDER BY id",
     )
     .bind(company_id)
-    .fetch_all(pool)
+    .fetch_all(executor)
     .await
     .map_err(map_db_error)
 }

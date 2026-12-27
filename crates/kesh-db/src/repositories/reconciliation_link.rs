@@ -792,10 +792,13 @@ fn entry_sql(mode: EntrySqlMode, kind: MovementKind) -> String {
 /// critères** que le classement (`reconciliation_cancel::classify` : ligne
 /// `invoice_settlements` de l'écriture ; facture fournisseur `paid` qui la
 /// porte, `SUPPLIER_SETTLEMENT_CLASSIFY_SQL`), bornées comme lui par la
-/// société de la transaction. Un test (`the_settlement_exclusion_matches_the_classification`)
-/// rapproche les deux textes ; les tests HTTP `s34_11b_e1_3_…` et
-/// `s34_11b_b2_2_…` vérifient qu'une écriture classée règlement n'a pas
-/// d'autre côté.
+/// société de la transaction. Le **bras fournisseur** est gardé par un test
+/// (`the_settlement_exclusion_matches_the_classification`) qui compare, critère
+/// par critère, le `WHERE` de `SUPPLIER_SETTLEMENT_CLASSIFY_SQL` à la seconde
+/// sous-requête. Le **bras client**, dont le classement s'écrit en ligne dans
+/// `reconciliation_cancel`, sans constante à comparer, est gardé par les tests
+/// HTTP `s34_11b_e1_3_…` et `s34_11b_b2_2_…` (`reconciliation_link_entry_e2e.rs`),
+/// qui vérifient qu'une écriture classée règlement n'a pas d'autre côté.
 fn other_side_predicate(movement: &str) -> String {
     format!(
         "(bt.bank_account_id <> ? \
@@ -1663,6 +1666,201 @@ where
     Ok(out)
 }
 
+/// Story 110-4 (#1850) — la fenêtre du « montant identique déjà comptabilisé » :
+/// cinq jours au plus entre les dates comptables (`booking_date`) de la
+/// proposition et de la réception (décision de Guy du 2026-12-08, « 5 jours
+/// par exemple »).
+pub const SAME_AMOUNT_WINDOW_DAYS: i64 = 5;
+
+/// Une proposition de prestataire qui **débite** un compte bancaire de Kesh, vue
+/// par [`received_elsewhere_for_page`] : sa transaction (montant signé, devise,
+/// date comptable) et le compte du plan `L` qu'elle débite.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DebitedProposal {
+    /// La transaction proposée (celle du compte du prestataire).
+    pub bank_transaction_id: i64,
+    /// Sa date comptable (`booking_date`).
+    pub booking_date: NaiveDate,
+    /// Son montant signé (négatif : la proposition débite).
+    pub amount: Decimal,
+    /// Sa devise.
+    pub currency: String,
+    /// Le compte du plan que la proposition débite.
+    pub ledger_account_id: i64,
+}
+
+/// La réception déjà comptabilisée qu'a trouvée [`received_elsewhere_for_page`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReceivedElsewhere {
+    /// La transaction reçue.
+    pub bank_transaction_id: i64,
+    /// L'écriture qui la comptabilise.
+    pub journal_entry_id: i64,
+    /// Le numéro de cette écriture (séquentiel par exercice).
+    pub entry_number: i64,
+    /// La date comptable de la réception.
+    pub booking_date: NaiveDate,
+    /// Le compte bancaire de la réception.
+    pub bank_account_id: i64,
+    /// Le libellé de ce compte ([`super::bank_accounts::account_label`]).
+    pub bank_account_label: String,
+    /// Le montant reçu (positif).
+    pub amount: Decimal,
+}
+
+/// Story 110-4 (#1850) — pour chaque proposition de `proposals` (toutes d'un
+/// même compte bancaire `bank_account_id`, qui **débitent** : montant négatif),
+/// **la première réception déjà comptabilisée** : une transaction `R` qui
+///
+/// - (a) est sur **un autre compte bancaire** de la société dont le compte du
+///   plan est celui que débite la proposition ;
+/// - (b) a pour montant `-t.amount`, dans la même devise ;
+/// - (c) a une date comptable à [`SAME_AMOUNT_WINDOW_DAYS`] jours au plus de
+///   celle de `t` ;
+/// - (d) est rapprochée d'une écriture **vivante** (ni contre-passée, ni
+///   contre-passation) ;
+/// - (e) est **la seule transaction liée à cette écriture** (exclut l'écriture
+///   d'un virement rapprochée des deux côtés).
+///
+/// « Première » : la date la plus proche, puis l'identifiant le plus petit.
+/// Aucune exclusion de règlement : une réception qui a réglé une facture
+/// compte. **Deux lectures par appel** (les autres comptes bancaires du compte
+/// du plan, puis leurs transactions dans la fenêtre de dates ; un appel par
+/// compte bancaire de la revue), ordinaires, sans verrou, filtrées par
+/// `company_id` sur les trois tables ; sur la connexion de l'appelant (la revue
+/// la fait dans sa transaction de lecture, à côté de
+/// [`posted_elsewhere_for_page`]). Une proposition sans réception est absente
+/// de la table.
+///
+/// Angle mort assumé : la requête de la lecture 2 porte un `?` par montant
+/// distinct de la page ; au-delà de 65 535 paramètres d'une requête préparée,
+/// elle échouerait ; cas rare d'une revue de plusieurs dizaines de milliers de
+/// montants, non codé.
+pub async fn received_elsewhere_for_page(
+    conn: &mut sqlx::MySqlConnection,
+    company_id: i64,
+    bank_account_id: i64,
+    proposals: &[DebitedProposal],
+) -> Result<std::collections::HashMap<i64, ReceivedElsewhere>, DbError> {
+    let mut out = std::collections::HashMap::new();
+    // Une proposition qui ne débite pas n'a pas de réception à chercher.
+    let debiting: Vec<&DebitedProposal> = proposals
+        .iter()
+        .filter(|p| p.amount < Decimal::ZERO)
+        .collect();
+    let (Some(first), Some(last)) = (
+        debiting.iter().map(|p| p.booking_date).min(),
+        debiting.iter().map(|p| p.booking_date).max(),
+    ) else {
+        return Ok(out);
+    };
+    let window = chrono::TimeDelta::days(SAME_AMOUNT_WINDOW_DAYS);
+    let mut ledgers: Vec<i64> = debiting.iter().map(|p| p.ledger_account_id).collect();
+    ledgers.sort_unstable();
+    ledgers.dedup();
+    let mut amounts: Vec<Decimal> = debiting.iter().map(|p| -p.amount).collect();
+    amounts.sort_unstable();
+    amounts.dedup();
+    // 1 — les **autres** comptes bancaires de la société dont le compte du plan
+    // est l'un de ceux que les propositions débitent. Deux lectures, non une
+    // jointure : avec `r.bank_account_id <> ?` ou une jointure sur le compte, la
+    // date n'arrête plus le parcours de l'index
+    // `(company_id, bank_account_id, booking_date)` et la lecture suit tout
+    // l'historique de la société (revue P1, M3) ; avec une liste d'identifiants
+    // constants, c'est un parcours par plages de dates.
+    let sql_accounts = format!(
+        "SELECT id, journal_account_id, bank_name, description FROM bank_accounts \
+         WHERE company_id = ? AND id <> ? AND journal_account_id IN ({})",
+        vec!["?"; ledgers.len()].join(", "),
+    );
+    let mut qa = sqlx::query_as::<_, (i64, i64, String, Option<String>)>(&sql_accounts)
+        .bind(company_id)
+        .bind(bank_account_id);
+    for l in &ledgers {
+        qa = qa.bind(*l);
+    }
+    let accounts = qa.fetch_all(&mut *conn).await.map_err(map_db_error)?;
+    if accounts.is_empty() {
+        return Ok(out);
+    }
+    // 2 — leurs transactions rapprochées, dans la fenêtre de dates. La société
+    // est filtrée sur la transaction (`?`) et l'écriture (par égalité avec la
+    // transaction) ; les comptes l'ont été à la lecture 1. La réception est
+    // rapprochée d'une écriture **vivante** (ni contre-passée, ni
+    // contre-passation) qui ne porte **que** elle (aucune autre transaction
+    // liée). Aucune exclusion de règlement.
+    let sql = format!(
+        "SELECT r.id, r.bank_account_id, r.booking_date, r.amount, r.currency, \
+                e.id, e.entry_number \
+         FROM bank_transactions r \
+         JOIN journal_entries e ON e.id = r.matched_entry_id AND e.company_id = r.company_id \
+         WHERE r.company_id = ? \
+           AND r.bank_account_id IN ({}) \
+           AND r.booking_date BETWEEN ? AND ? \
+           AND r.amount IN ({}) \
+           AND e.reverses_entry_id IS NULL \
+           AND NOT EXISTS (SELECT 1 FROM journal_entries x WHERE x.reverses_entry_id = e.id) \
+           AND (SELECT COUNT(*) FROM bank_transactions o \
+                 WHERE o.company_id = r.company_id AND o.matched_entry_id = e.id) = 1 \
+         ORDER BY r.id",
+        vec!["?"; accounts.len()].join(", "),
+        vec!["?"; amounts.len()].join(", "),
+    );
+    let mut q = sqlx::query_as::<_, (i64, i64, NaiveDate, Decimal, String, i64, i64)>(&sql)
+        .bind(company_id);
+    for a in &accounts {
+        q = q.bind(a.0);
+    }
+    q = q.bind(first - window).bind(last + window);
+    for a in &amounts {
+        q = q.bind(*a);
+    }
+    let rows = q.fetch_all(&mut *conn).await.map_err(map_db_error)?;
+    let ledger_of: std::collections::HashMap<i64, i64> =
+        accounts.iter().map(|a| (a.0, a.1)).collect();
+    for p in debiting {
+        // La première : la date comptable la plus proche, puis l'identifiant.
+        let best = rows
+            .iter()
+            .filter(|r| {
+                ledger_of.get(&r.1) == Some(&p.ledger_account_id)
+                    && r.3 == -p.amount
+                    && r.4 == p.currency
+                    && (r.2 - p.booking_date).num_days().abs() <= SAME_AMOUNT_WINDOW_DAYS
+            })
+            .min_by_key(|r| ((r.2 - p.booking_date).num_days().abs(), r.0));
+        if let Some(r) = best {
+            // Inatteignable : le filtre ci-dessus a retenu `r` par `ledger_of`,
+            // donc son compte est dans `accounts`. Un repli muet cacherait une
+            // rupture de cette prémisse : on la journalise et on saute la ligne.
+            let Some(account) = accounts.iter().find(|a| a.0 == r.1) else {
+                tracing::warn!(
+                    bank_account_id = r.1,
+                    bank_transaction_id = r.0,
+                    "montant identique : compte de la réception absent de la lecture 1"
+                );
+                continue;
+            };
+            out.insert(
+                p.bank_transaction_id,
+                ReceivedElsewhere {
+                    bank_transaction_id: r.0,
+                    journal_entry_id: r.5,
+                    entry_number: r.6,
+                    booking_date: r.2,
+                    bank_account_id: r.1,
+                    bank_account_label: super::bank_accounts::account_label(
+                        &account.2,
+                        account.3.as_deref(),
+                    ),
+                    amount: r.3,
+                },
+            );
+        }
+    }
+    Ok(out)
+}
+
 /// Ce qu'on demande à [`link_entry_in_tx`].
 #[derive(Debug, Clone, Copy)]
 pub struct LinkEntryRequest<'a> {
@@ -2206,32 +2404,92 @@ mod tests {
         assert!(positions.windows(2).all(|w| w[0] < w[1]), "{positions:?}");
     }
 
-    /// Revue P2 (B2-3, E2-4) : l'exclusion des règlements suit le classement de
-    /// `reconciliation_cancel` — mêmes tables, mêmes colonnes, même statut
-    /// `paid` que `SUPPLIER_SETTLEMENT_CLASSIFY_SQL`, même borne par société.
-    /// Un critère ajouté au classement sans l'être ici rougit.
+    /// Les critères `colonne = membre` du `WHERE` d'une requête à un seul
+    /// `WHERE` et des critères joints par `AND` (#1043) : blancs normalisés,
+    /// texte après `WHERE` découpé sur ` AND `.
+    fn criteres_where(sql: &str) -> Vec<(String, String)> {
+        let normalise = sql.split_whitespace().collect::<Vec<_>>().join(" ");
+        let (_, apres) = normalise
+            .split_once(" WHERE ")
+            .expect("la requête a un WHERE");
+        apres
+            .split(" AND ")
+            .map(|critere| {
+                let (colonne, membre) = critere
+                    .split_once(" = ")
+                    .unwrap_or_else(|| panic!("critère sans `=` : {critere}"));
+                (colonne.trim().to_string(), membre.trim().to_string())
+            })
+            .collect()
+    }
+
+    /// Les critères du classement fournisseur que `predicat` ne reprend pas
+    /// sous `si2.<colonne>`, membre droit transposé : un `?` lié à la société
+    /// ou à l'écriture devient `bt.company_id` ou `bt.matched_entry_id`, un
+    /// littéral reste identique. Un `?` d'une autre colonne n'a pas de
+    /// transposition connue : il compte comme non couvert.
+    fn criteres_non_couverts(classement: &str, predicat: &str) -> Vec<(String, String)> {
+        let predicat = predicat.split_whitespace().collect::<Vec<_>>().join(" ");
+        criteres_where(classement)
+            .into_iter()
+            .filter(|(colonne, membre)| {
+                let transpose = match (colonne.as_str(), membre.as_str()) {
+                    ("company_id", "?") => Some("bt.company_id"),
+                    ("settlement_journal_entry_id", "?") => Some("bt.matched_entry_id"),
+                    (_, "?") => None,
+                    (_, litteral) => Some(litteral),
+                };
+                !transpose.is_some_and(|m| predicat.contains(&format!("si2.{colonne} = {m}")))
+            })
+            .collect()
+    }
+
+    /// Revue P2 (B2-3, E2-4), #1043 : le **bras fournisseur** de l'exclusion des
+    /// règlements reprend chacun des critères du `WHERE` de
+    /// `SUPPLIER_SETTLEMENT_CLASSIFY_SQL` (`company_id`,
+    /// `settlement_journal_entry_id`, `status = 'paid'`), sous `si2.`, membre
+    /// droit transposé. Un critère ajouté au classement rougit parce que le
+    /// prédicat ne le porte pas. Le bras client n'est pas comparé ici (son
+    /// classement s'écrit en ligne, sans constante) : les tests HTTP
+    /// `s34_11b_b2_2_…` le gardent (mutation M13b de la 34-11b).
     #[test]
     fn the_settlement_exclusion_matches_the_classification() {
         use crate::repositories::reconciliation_cancel::SUPPLIER_SETTLEMENT_CLASSIFY_SQL as FOURNISSEUR;
         let p = other_side_predicate("?");
         assert!(FOURNISSEUR.contains("FROM supplier_invoices"));
-        for critere in [
-            "settlement_journal_entry_id",
-            "status = 'paid'",
-            "company_id",
-        ] {
-            assert!(FOURNISSEUR.contains(critere), "classement : {critere}");
-            assert!(
-                p.contains(&format!("si2.{critere}")),
-                "prédicat : {critere}"
-            );
-        }
         assert_eq!(
-            FOURNISSEUR.matches(" AND ").count(),
-            2,
-            "le classement fournisseur a changé : reporter ses critères dans other_side_predicate"
+            criteres_where(FOURNISSEUR).len(),
+            3,
+            "montage : les trois critères du classement sont lus"
+        );
+        assert_eq!(
+            criteres_non_couverts(FOURNISSEUR, &p),
+            Vec::<(String, String)>::new(),
+            "critères du classement fournisseur absents d'other_side_predicate"
         );
         assert!(p.contains("s2.company_id = bt.company_id"));
         assert!(p.contains("s2.journal_entry_id = bt.matched_entry_id"));
+    }
+
+    /// #1043 (a) — la lecture des critères ne dépend pas de la mise en forme :
+    /// sauts de ligne et doubles espaces rendent les mêmes critères.
+    #[test]
+    fn criteres_where_ignores_layout() {
+        use crate::repositories::reconciliation_cancel::SUPPLIER_SETTLEMENT_CLASSIFY_SQL as FOURNISSEUR;
+        let reformate = "SELECT id, settlement_journal_entry_line_id\n  FROM supplier_invoices\n WHERE  company_id = ?\n   AND settlement_journal_entry_id = ?\n   AND  status = 'paid'";
+        assert_eq!(criteres_where(reformate), criteres_where(FOURNISSEUR));
+    }
+
+    /// #1043 (b) — sonde positive, sur une **copie locale** du classement : un
+    /// critère de plus n'est pas couvert par le prédicat, et la comparaison le
+    /// rend.
+    #[test]
+    fn an_extra_classification_criterion_is_not_covered() {
+        use crate::repositories::reconciliation_cancel::SUPPLIER_SETTLEMENT_CLASSIFY_SQL as FOURNISSEUR;
+        let augmente = format!("{FOURNISSEUR} AND x = ?");
+        assert_eq!(
+            criteres_non_couverts(&augmente, &other_side_predicate("?")),
+            vec![("x".to_string(), "?".to_string())]
+        );
     }
 }

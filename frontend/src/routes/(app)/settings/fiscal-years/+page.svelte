@@ -819,7 +819,7 @@
 
 <!-- Dialog : préparer la clôture (Story 29-1a, AC5 — tout rôle, lecture seule) -->
 <Dialog.Root bind:open={checksOpen}>
-	<Dialog.Content class="max-h-[85vh] overflow-y-auto sm:max-w-2xl" data-testid="fiscal-year-checks-dialog">
+	<Dialog.Content class="max-h-[85vh] grid-cols-[minmax(0,1fr)] overflow-y-auto sm:max-w-2xl" data-testid="fiscal-year-checks-dialog">
 		<Dialog.Header>
 			<Dialog.Title>
 				{i18nMsg('fiscal-years-checks-title', 'Préparer la clôture — { $name }', {

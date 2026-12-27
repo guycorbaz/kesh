@@ -1,0 +1,2005 @@
+{
+ "_origine": "Story 85-3 AC-14 — vecteurs du pied, attendus calculés par un oracle indépendant (decimal Python) ; lus par kesh-core (pied_tests.rs) et, en 85-4b, par le miroir frontal. Les lignes `gross` et mixtes seront ajoutées par 88-3a.",
+ "cas": [
+  {
+   "nom": "un_taux_une_ligne_per_line",
+   "regle": "per_line",
+   "arrondi": {
+    "calcule": true
+   },
+   "lignes": [
+    {
+     "montant": "100.0000",
+     "taux": "8.10",
+     "code_id": null,
+     "compte_id": null,
+     "type_prix": "net"
+    }
+   ],
+   "attendu": {
+    "net": "100.0000",
+    "par_taux": [
+     {
+      "taux": "8.10",
+      "net": "100.0000",
+      "tva": "8.10",
+      "brut": "108.1000",
+      "par_code": [
+       {
+        "compte_id": null,
+        "code_id": null,
+        "net": "100.0000",
+        "tva": "8.10"
+       }
+      ]
+     }
+    ],
+    "brut": "108.1000",
+    "arrondi": "0.0000",
+    "total": "108.1000"
+   }
+  },
+  {
+   "nom": "un_taux_une_ligne_per_rate",
+   "regle": "per_rate",
+   "arrondi": {
+    "calcule": true
+   },
+   "lignes": [
+    {
+     "montant": "100.0000",
+     "taux": "8.10",
+     "code_id": null,
+     "compte_id": null,
+     "type_prix": "net"
+    }
+   ],
+   "attendu": {
+    "net": "100.0000",
+    "par_taux": [
+     {
+      "taux": "8.10",
+      "net": "100.0000",
+      "tva": "8.10",
+      "brut": "108.1000",
+      "par_code": [
+       {
+        "compte_id": null,
+        "code_id": null,
+        "net": "100.0000",
+        "tva": "8.10"
+       }
+      ]
+     }
+    ],
+    "brut": "108.1000",
+    "arrondi": "0.0000",
+    "total": "108.1000"
+   }
+  },
+  {
+   "nom": "deux_lignes_demi_centime_per_line",
+   "regle": "per_line",
+   "arrondi": {
+    "calcule": true
+   },
+   "lignes": [
+    {
+     "montant": "4.9950",
+     "taux": "8.10",
+     "code_id": null,
+     "compte_id": null,
+     "type_prix": "net"
+    },
+    {
+     "montant": "4.9950",
+     "taux": "8.10",
+     "code_id": null,
+     "compte_id": null,
+     "type_prix": "net"
+    }
+   ],
+   "attendu": {
+    "net": "9.9900",
+    "par_taux": [
+     {
+      "taux": "8.10",
+      "net": "9.9900",
+      "tva": "0.80",
+      "brut": "10.7900",
+      "par_code": [
+       {
+        "compte_id": null,
+        "code_id": null,
+        "net": "9.9900",
+        "tva": "0.80"
+       }
+      ]
+     }
+    ],
+    "brut": "10.7900",
+    "arrondi": "0.0100",
+    "total": "10.8000"
+   }
+  },
+  {
+   "nom": "deux_lignes_demi_centime_per_rate",
+   "regle": "per_rate",
+   "arrondi": {
+    "calcule": true
+   },
+   "lignes": [
+    {
+     "montant": "4.9950",
+     "taux": "8.10",
+     "code_id": null,
+     "compte_id": null,
+     "type_prix": "net"
+    },
+    {
+     "montant": "4.9950",
+     "taux": "8.10",
+     "code_id": null,
+     "compte_id": null,
+     "type_prix": "net"
+    }
+   ],
+   "attendu": {
+    "net": "9.9900",
+    "par_taux": [
+     {
+      "taux": "8.10",
+      "net": "9.9900",
+      "tva": "0.81",
+      "brut": "10.8000",
+      "par_code": [
+       {
+        "compte_id": null,
+        "code_id": null,
+        "net": "9.9900",
+        "tva": "0.81"
+       }
+      ]
+     }
+    ],
+    "brut": "10.8000",
+    "arrondi": "0.0000",
+    "total": "10.8000"
+   }
+  },
+  {
+   "nom": "sous_centime_cumule_per_line",
+   "regle": "per_line",
+   "arrondi": {
+    "calcule": true
+   },
+   "lignes": [
+    {
+     "montant": "0.0500",
+     "taux": "8.10",
+     "code_id": null,
+     "compte_id": null,
+     "type_prix": "net"
+    },
+    {
+     "montant": "0.0500",
+     "taux": "8.10",
+     "code_id": null,
+     "compte_id": null,
+     "type_prix": "net"
+    }
+   ],
+   "attendu": {
+    "net": "0.1000",
+    "par_taux": [
+     {
+      "taux": "8.10",
+      "net": "0.1000",
+      "tva": "0.00",
+      "brut": "0.1000",
+      "par_code": [
+       {
+        "compte_id": null,
+        "code_id": null,
+        "net": "0.1000",
+        "tva": "0.00"
+       }
+      ]
+     }
+    ],
+    "brut": "0.1000",
+    "arrondi": "0.0000",
+    "total": "0.1000"
+   }
+  },
+  {
+   "nom": "sous_centime_cumule_per_rate",
+   "regle": "per_rate",
+   "arrondi": {
+    "calcule": true
+   },
+   "lignes": [
+    {
+     "montant": "0.0500",
+     "taux": "8.10",
+     "code_id": null,
+     "compte_id": null,
+     "type_prix": "net"
+    },
+    {
+     "montant": "0.0500",
+     "taux": "8.10",
+     "code_id": null,
+     "compte_id": null,
+     "type_prix": "net"
+    }
+   ],
+   "attendu": {
+    "net": "0.1000",
+    "par_taux": [
+     {
+      "taux": "8.10",
+      "net": "0.1000",
+      "tva": "0.01",
+      "brut": "0.1100",
+      "par_code": [
+       {
+        "compte_id": null,
+        "code_id": null,
+        "net": "0.1000",
+        "tva": "0.01"
+       }
+      ]
+     }
+    ],
+    "brut": "0.1100",
+    "arrondi": "-0.0100",
+    "total": "0.1000"
+   }
+  },
+  {
+   "nom": "deux_taux_et_zero_per_line",
+   "regle": "per_line",
+   "arrondi": {
+    "calcule": true
+   },
+   "lignes": [
+    {
+     "montant": "100.0000",
+     "taux": "8.10",
+     "code_id": null,
+     "compte_id": null,
+     "type_prix": "net"
+    },
+    {
+     "montant": "50.0000",
+     "taux": "2.60",
+     "code_id": null,
+     "compte_id": null,
+     "type_prix": "net"
+    },
+    {
+     "montant": "30.0000",
+     "taux": "0.00",
+     "code_id": null,
+     "compte_id": null,
+     "type_prix": "net"
+    }
+   ],
+   "attendu": {
+    "net": "180.0000",
+    "par_taux": [
+     {
+      "taux": "8.10",
+      "net": "100.0000",
+      "tva": "8.10",
+      "brut": "108.1000",
+      "par_code": [
+       {
+        "compte_id": null,
+        "code_id": null,
+        "net": "100.0000",
+        "tva": "8.10"
+       }
+      ]
+     },
+     {
+      "taux": "2.60",
+      "net": "50.0000",
+      "tva": "1.30",
+      "brut": "51.3000",
+      "par_code": [
+       {
+        "compte_id": null,
+        "code_id": null,
+        "net": "50.0000",
+        "tva": "1.30"
+       }
+      ]
+     },
+     {
+      "taux": "0.00",
+      "net": "30.0000",
+      "tva": "0.00",
+      "brut": "30.0000",
+      "par_code": [
+       {
+        "compte_id": null,
+        "code_id": null,
+        "net": "30.0000",
+        "tva": "0.00"
+       }
+      ]
+     }
+    ],
+    "brut": "189.4000",
+    "arrondi": "0.0000",
+    "total": "189.4000"
+   }
+  },
+  {
+   "nom": "deux_taux_et_zero_per_rate",
+   "regle": "per_rate",
+   "arrondi": {
+    "calcule": true
+   },
+   "lignes": [
+    {
+     "montant": "100.0000",
+     "taux": "8.10",
+     "code_id": null,
+     "compte_id": null,
+     "type_prix": "net"
+    },
+    {
+     "montant": "50.0000",
+     "taux": "2.60",
+     "code_id": null,
+     "compte_id": null,
+     "type_prix": "net"
+    },
+    {
+     "montant": "30.0000",
+     "taux": "0.00",
+     "code_id": null,
+     "compte_id": null,
+     "type_prix": "net"
+    }
+   ],
+   "attendu": {
+    "net": "180.0000",
+    "par_taux": [
+     {
+      "taux": "8.10",
+      "net": "100.0000",
+      "tva": "8.10",
+      "brut": "108.1000",
+      "par_code": [
+       {
+        "compte_id": null,
+        "code_id": null,
+        "net": "100.0000",
+        "tva": "8.10"
+       }
+      ]
+     },
+     {
+      "taux": "2.60",
+      "net": "50.0000",
+      "tva": "1.30",
+      "brut": "51.3000",
+      "par_code": [
+       {
+        "compte_id": null,
+        "code_id": null,
+        "net": "50.0000",
+        "tva": "1.30"
+       }
+      ]
+     },
+     {
+      "taux": "0.00",
+      "net": "30.0000",
+      "tva": "0.00",
+      "brut": "30.0000",
+      "par_code": [
+       {
+        "compte_id": null,
+        "code_id": null,
+        "net": "30.0000",
+        "tva": "0.00"
+       }
+      ]
+     }
+    ],
+    "brut": "189.4000",
+    "arrondi": "0.0000",
+    "total": "189.4000"
+   }
+  },
+  {
+   "nom": "deux_codes_meme_taux_per_line",
+   "regle": "per_line",
+   "arrondi": {
+    "calcule": true
+   },
+   "lignes": [
+    {
+     "montant": "33.3300",
+     "taux": "8.10",
+     "code_id": 1,
+     "compte_id": 3200,
+     "type_prix": "net"
+    },
+    {
+     "montant": "66.6700",
+     "taux": "8.10",
+     "code_id": 2,
+     "compte_id": 3200,
+     "type_prix": "net"
+    }
+   ],
+   "attendu": {
+    "net": "100.0000",
+    "par_taux": [
+     {
+      "taux": "8.10",
+      "net": "100.0000",
+      "tva": "8.10",
+      "brut": "108.1000",
+      "par_code": [
+       {
+        "compte_id": 3200,
+        "code_id": 1,
+        "net": "33.3300",
+        "tva": "2.70"
+       },
+       {
+        "compte_id": 3200,
+        "code_id": 2,
+        "net": "66.6700",
+        "tva": "5.40"
+       }
+      ]
+     }
+    ],
+    "brut": "108.1000",
+    "arrondi": "0.0000",
+    "total": "108.1000"
+   }
+  },
+  {
+   "nom": "deux_codes_meme_taux_per_rate",
+   "regle": "per_rate",
+   "arrondi": {
+    "calcule": true
+   },
+   "lignes": [
+    {
+     "montant": "33.3300",
+     "taux": "8.10",
+     "code_id": 1,
+     "compte_id": 3200,
+     "type_prix": "net"
+    },
+    {
+     "montant": "66.6700",
+     "taux": "8.10",
+     "code_id": 2,
+     "compte_id": 3200,
+     "type_prix": "net"
+    }
+   ],
+   "attendu": {
+    "net": "100.0000",
+    "par_taux": [
+     {
+      "taux": "8.10",
+      "net": "100.0000",
+      "tva": "8.10",
+      "brut": "108.1000",
+      "par_code": [
+       {
+        "compte_id": 3200,
+        "code_id": 1,
+        "net": "33.3300",
+        "tva": "2.70"
+       },
+       {
+        "compte_id": 3200,
+        "code_id": 2,
+        "net": "66.6700",
+        "tva": "5.40"
+       }
+      ]
+     }
+    ],
+    "brut": "108.1000",
+    "arrondi": "0.0000",
+    "total": "108.1000"
+   }
+  },
+  {
+   "nom": "quatre_codes_reste_negatif_per_line",
+   "regle": "per_line",
+   "arrondi": {
+    "calcule": true
+   },
+   "lignes": [
+    {
+     "montant": "0.0500",
+     "taux": "10.00",
+     "code_id": 1,
+     "compte_id": null,
+     "type_prix": "net"
+    },
+    {
+     "montant": "0.0500",
+     "taux": "10.00",
+     "code_id": 2,
+     "compte_id": null,
+     "type_prix": "net"
+    },
+    {
+     "montant": "0.0500",
+     "taux": "10.00",
+     "code_id": 3,
+     "compte_id": null,
+     "type_prix": "net"
+    },
+    {
+     "montant": "0.0500",
+     "taux": "10.00",
+     "code_id": 4,
+     "compte_id": null,
+     "type_prix": "net"
+    }
+   ],
+   "attendu": {
+    "net": "0.2000",
+    "par_taux": [
+     {
+      "taux": "10.00",
+      "net": "0.2000",
+      "tva": "0.04",
+      "brut": "0.2400",
+      "par_code": [
+       {
+        "compte_id": null,
+        "code_id": 1,
+        "net": "0.0500",
+        "tva": "0.01"
+       },
+       {
+        "compte_id": null,
+        "code_id": 2,
+        "net": "0.0500",
+        "tva": "0.01"
+       },
+       {
+        "compte_id": null,
+        "code_id": 3,
+        "net": "0.0500",
+        "tva": "0.01"
+       },
+       {
+        "compte_id": null,
+        "code_id": 4,
+        "net": "0.0500",
+        "tva": "0.01"
+       }
+      ]
+     }
+    ],
+    "brut": "0.2400",
+    "arrondi": "0.0100",
+    "total": "0.2500"
+   }
+  },
+  {
+   "nom": "quatre_codes_reste_negatif_per_rate",
+   "regle": "per_rate",
+   "arrondi": {
+    "calcule": true
+   },
+   "lignes": [
+    {
+     "montant": "0.0500",
+     "taux": "10.00",
+     "code_id": 1,
+     "compte_id": null,
+     "type_prix": "net"
+    },
+    {
+     "montant": "0.0500",
+     "taux": "10.00",
+     "code_id": 2,
+     "compte_id": null,
+     "type_prix": "net"
+    },
+    {
+     "montant": "0.0500",
+     "taux": "10.00",
+     "code_id": 3,
+     "compte_id": null,
+     "type_prix": "net"
+    },
+    {
+     "montant": "0.0500",
+     "taux": "10.00",
+     "code_id": 4,
+     "compte_id": null,
+     "type_prix": "net"
+    }
+   ],
+   "attendu": {
+    "net": "0.2000",
+    "par_taux": [
+     {
+      "taux": "10.00",
+      "net": "0.2000",
+      "tva": "0.02",
+      "brut": "0.2200",
+      "par_code": [
+       {
+        "compte_id": null,
+        "code_id": 1,
+        "net": "0.0500",
+        "tva": "0.01"
+       },
+       {
+        "compte_id": null,
+        "code_id": 2,
+        "net": "0.0500",
+        "tva": "0.01"
+       },
+       {
+        "compte_id": null,
+        "code_id": 3,
+        "net": "0.0500",
+        "tva": "0.00"
+       },
+       {
+        "compte_id": null,
+        "code_id": 4,
+        "net": "0.0500",
+        "tva": "0.00"
+       }
+      ]
+     }
+    ],
+    "brut": "0.2200",
+    "arrondi": "-0.0200",
+    "total": "0.2000"
+   }
+  },
+  {
+   "nom": "code_none_en_dernier_per_line",
+   "regle": "per_line",
+   "arrondi": {
+    "calcule": true
+   },
+   "lignes": [
+    {
+     "montant": "0.1500",
+     "taux": "8.10",
+     "code_id": null,
+     "compte_id": null,
+     "type_prix": "net"
+    },
+    {
+     "montant": "0.1500",
+     "taux": "8.10",
+     "code_id": 7,
+     "compte_id": null,
+     "type_prix": "net"
+    }
+   ],
+   "attendu": {
+    "net": "0.3000",
+    "par_taux": [
+     {
+      "taux": "8.10",
+      "net": "0.3000",
+      "tva": "0.02",
+      "brut": "0.3200",
+      "par_code": [
+       {
+        "compte_id": null,
+        "code_id": 7,
+        "net": "0.1500",
+        "tva": "0.01"
+       },
+       {
+        "compte_id": null,
+        "code_id": null,
+        "net": "0.1500",
+        "tva": "0.01"
+       }
+      ]
+     }
+    ],
+    "brut": "0.3200",
+    "arrondi": "-0.0200",
+    "total": "0.3000"
+   }
+  },
+  {
+   "nom": "code_none_en_dernier_per_rate",
+   "regle": "per_rate",
+   "arrondi": {
+    "calcule": true
+   },
+   "lignes": [
+    {
+     "montant": "0.1500",
+     "taux": "8.10",
+     "code_id": null,
+     "compte_id": null,
+     "type_prix": "net"
+    },
+    {
+     "montant": "0.1500",
+     "taux": "8.10",
+     "code_id": 7,
+     "compte_id": null,
+     "type_prix": "net"
+    }
+   ],
+   "attendu": {
+    "net": "0.3000",
+    "par_taux": [
+     {
+      "taux": "8.10",
+      "net": "0.3000",
+      "tva": "0.02",
+      "brut": "0.3200",
+      "par_code": [
+       {
+        "compte_id": null,
+        "code_id": 7,
+        "net": "0.1500",
+        "tva": "0.01"
+       },
+       {
+        "compte_id": null,
+        "code_id": null,
+        "net": "0.1500",
+        "tva": "0.01"
+       }
+      ]
+     }
+    ],
+    "brut": "0.3200",
+    "arrondi": "-0.0200",
+    "total": "0.3000"
+   }
+  },
+  {
+   "nom": "code_seul_arrondi_haut_per_line",
+   "regle": "per_line",
+   "arrondi": {
+    "calcule": true
+   },
+   "lignes": [
+    {
+     "montant": "0.2000",
+     "taux": "8.10",
+     "code_id": 5,
+     "compte_id": null,
+     "type_prix": "net"
+    }
+   ],
+   "attendu": {
+    "net": "0.2000",
+    "par_taux": [
+     {
+      "taux": "8.10",
+      "net": "0.2000",
+      "tva": "0.02",
+      "brut": "0.2200",
+      "par_code": [
+       {
+        "compte_id": null,
+        "code_id": 5,
+        "net": "0.2000",
+        "tva": "0.02"
+       }
+      ]
+     }
+    ],
+    "brut": "0.2200",
+    "arrondi": "-0.0200",
+    "total": "0.2000"
+   }
+  },
+  {
+   "nom": "code_seul_arrondi_haut_per_rate",
+   "regle": "per_rate",
+   "arrondi": {
+    "calcule": true
+   },
+   "lignes": [
+    {
+     "montant": "0.2000",
+     "taux": "8.10",
+     "code_id": 5,
+     "compte_id": null,
+     "type_prix": "net"
+    }
+   ],
+   "attendu": {
+    "net": "0.2000",
+    "par_taux": [
+     {
+      "taux": "8.10",
+      "net": "0.2000",
+      "tva": "0.02",
+      "brut": "0.2200",
+      "par_code": [
+       {
+        "compte_id": null,
+        "code_id": 5,
+        "net": "0.2000",
+        "tva": "0.02"
+       }
+      ]
+     }
+    ],
+    "brut": "0.2200",
+    "arrondi": "-0.0200",
+    "total": "0.2000"
+   }
+  },
+  {
+   "nom": "taux_zero_seul_per_line",
+   "regle": "per_line",
+   "arrondi": {
+    "calcule": true
+   },
+   "lignes": [
+    {
+     "montant": "12.3400",
+     "taux": "0.00",
+     "code_id": 9,
+     "compte_id": null,
+     "type_prix": "net"
+    }
+   ],
+   "attendu": {
+    "net": "12.3400",
+    "par_taux": [
+     {
+      "taux": "0.00",
+      "net": "12.3400",
+      "tva": "0.00",
+      "brut": "12.3400",
+      "par_code": [
+       {
+        "compte_id": null,
+        "code_id": 9,
+        "net": "12.3400",
+        "tva": "0.00"
+       }
+      ]
+     }
+    ],
+    "brut": "12.3400",
+    "arrondi": "0.0100",
+    "total": "12.3500"
+   }
+  },
+  {
+   "nom": "taux_zero_seul_per_rate",
+   "regle": "per_rate",
+   "arrondi": {
+    "calcule": true
+   },
+   "lignes": [
+    {
+     "montant": "12.3400",
+     "taux": "0.00",
+     "code_id": 9,
+     "compte_id": null,
+     "type_prix": "net"
+    }
+   ],
+   "attendu": {
+    "net": "12.3400",
+    "par_taux": [
+     {
+      "taux": "0.00",
+      "net": "12.3400",
+      "tva": "0.00",
+      "brut": "12.3400",
+      "par_code": [
+       {
+        "compte_id": null,
+        "code_id": 9,
+        "net": "12.3400",
+        "tva": "0.00"
+       }
+      ]
+     }
+    ],
+    "brut": "12.3400",
+    "arrondi": "0.0100",
+    "total": "12.3500"
+   }
+  },
+  {
+   "nom": "ligne_nulle_sans_entree_per_line",
+   "regle": "per_line",
+   "arrondi": {
+    "calcule": true
+   },
+   "lignes": [
+    {
+     "montant": "0.0000",
+     "taux": "2.60",
+     "code_id": null,
+     "compte_id": null,
+     "type_prix": "net"
+    },
+    {
+     "montant": "10.0000",
+     "taux": "8.10",
+     "code_id": null,
+     "compte_id": null,
+     "type_prix": "net"
+    }
+   ],
+   "attendu": {
+    "net": "10.0000",
+    "par_taux": [
+     {
+      "taux": "8.10",
+      "net": "10.0000",
+      "tva": "0.81",
+      "brut": "10.8100",
+      "par_code": [
+       {
+        "compte_id": null,
+        "code_id": null,
+        "net": "10.0000",
+        "tva": "0.81"
+       }
+      ]
+     }
+    ],
+    "brut": "10.8100",
+    "arrondi": "-0.0100",
+    "total": "10.8000"
+   }
+  },
+  {
+   "nom": "ligne_nulle_sans_entree_per_rate",
+   "regle": "per_rate",
+   "arrondi": {
+    "calcule": true
+   },
+   "lignes": [
+    {
+     "montant": "0.0000",
+     "taux": "2.60",
+     "code_id": null,
+     "compte_id": null,
+     "type_prix": "net"
+    },
+    {
+     "montant": "10.0000",
+     "taux": "8.10",
+     "code_id": null,
+     "compte_id": null,
+     "type_prix": "net"
+    }
+   ],
+   "attendu": {
+    "net": "10.0000",
+    "par_taux": [
+     {
+      "taux": "8.10",
+      "net": "10.0000",
+      "tva": "0.81",
+      "brut": "10.8100",
+      "par_code": [
+       {
+        "compte_id": null,
+        "code_id": null,
+        "net": "10.0000",
+        "tva": "0.81"
+       }
+      ]
+     }
+    ],
+    "brut": "10.8100",
+    "arrondi": "-0.0100",
+    "total": "10.8000"
+   }
+  },
+  {
+   "nom": "arrondi_5ct_positif_per_line",
+   "regle": "per_line",
+   "arrondi": {
+    "calcule": true
+   },
+   "lignes": [
+    {
+     "montant": "123.4400",
+     "taux": "0.00",
+     "code_id": null,
+     "compte_id": null,
+     "type_prix": "net"
+    }
+   ],
+   "attendu": {
+    "net": "123.4400",
+    "par_taux": [
+     {
+      "taux": "0.00",
+      "net": "123.4400",
+      "tva": "0.00",
+      "brut": "123.4400",
+      "par_code": [
+       {
+        "compte_id": null,
+        "code_id": null,
+        "net": "123.4400",
+        "tva": "0.00"
+       }
+      ]
+     }
+    ],
+    "brut": "123.4400",
+    "arrondi": "0.0100",
+    "total": "123.4500"
+   }
+  },
+  {
+   "nom": "arrondi_5ct_positif_per_rate",
+   "regle": "per_rate",
+   "arrondi": {
+    "calcule": true
+   },
+   "lignes": [
+    {
+     "montant": "123.4400",
+     "taux": "0.00",
+     "code_id": null,
+     "compte_id": null,
+     "type_prix": "net"
+    }
+   ],
+   "attendu": {
+    "net": "123.4400",
+    "par_taux": [
+     {
+      "taux": "0.00",
+      "net": "123.4400",
+      "tva": "0.00",
+      "brut": "123.4400",
+      "par_code": [
+       {
+        "compte_id": null,
+        "code_id": null,
+        "net": "123.4400",
+        "tva": "0.00"
+       }
+      ]
+     }
+    ],
+    "brut": "123.4400",
+    "arrondi": "0.0100",
+    "total": "123.4500"
+   }
+  },
+  {
+   "nom": "arrondi_5ct_negatif_per_line",
+   "regle": "per_line",
+   "arrondi": {
+    "calcule": true
+   },
+   "lignes": [
+    {
+     "montant": "234.5200",
+     "taux": "0.00",
+     "code_id": null,
+     "compte_id": null,
+     "type_prix": "net"
+    }
+   ],
+   "attendu": {
+    "net": "234.5200",
+    "par_taux": [
+     {
+      "taux": "0.00",
+      "net": "234.5200",
+      "tva": "0.00",
+      "brut": "234.5200",
+      "par_code": [
+       {
+        "compte_id": null,
+        "code_id": null,
+        "net": "234.5200",
+        "tva": "0.00"
+       }
+      ]
+     }
+    ],
+    "brut": "234.5200",
+    "arrondi": "-0.0200",
+    "total": "234.5000"
+   }
+  },
+  {
+   "nom": "arrondi_5ct_negatif_per_rate",
+   "regle": "per_rate",
+   "arrondi": {
+    "calcule": true
+   },
+   "lignes": [
+    {
+     "montant": "234.5200",
+     "taux": "0.00",
+     "code_id": null,
+     "compte_id": null,
+     "type_prix": "net"
+    }
+   ],
+   "attendu": {
+    "net": "234.5200",
+    "par_taux": [
+     {
+      "taux": "0.00",
+      "net": "234.5200",
+      "tva": "0.00",
+      "brut": "234.5200",
+      "par_code": [
+       {
+        "compte_id": null,
+        "code_id": null,
+        "net": "234.5200",
+        "tva": "0.00"
+       }
+      ]
+     }
+    ],
+    "brut": "234.5200",
+    "arrondi": "-0.0200",
+    "total": "234.5000"
+   }
+  },
+  {
+   "nom": "trois_taux_melanges_per_line",
+   "regle": "per_line",
+   "arrondi": {
+    "calcule": true
+   },
+   "lignes": [
+    {
+     "montant": "19.4250",
+     "taux": "8.10",
+     "code_id": 1,
+     "compte_id": null,
+     "type_prix": "net"
+    },
+    {
+     "montant": "37.0500",
+     "taux": "2.60",
+     "code_id": 2,
+     "compte_id": null,
+     "type_prix": "net"
+    },
+    {
+     "montant": "14.9925",
+     "taux": "2.60",
+     "code_id": 2,
+     "compte_id": null,
+     "type_prix": "net"
+    },
+    {
+     "montant": "40.0000",
+     "taux": "0.00",
+     "code_id": null,
+     "compte_id": null,
+     "type_prix": "net"
+    },
+    {
+     "montant": "4.9950",
+     "taux": "8.10",
+     "code_id": 1,
+     "compte_id": null,
+     "type_prix": "net"
+    }
+   ],
+   "attendu": {
+    "net": "116.4625",
+    "par_taux": [
+     {
+      "taux": "8.10",
+      "net": "24.4200",
+      "tva": "1.97",
+      "brut": "26.3900",
+      "par_code": [
+       {
+        "compte_id": null,
+        "code_id": 1,
+        "net": "24.4200",
+        "tva": "1.97"
+       }
+      ]
+     },
+     {
+      "taux": "2.60",
+      "net": "52.0425",
+      "tva": "1.35",
+      "brut": "53.3925",
+      "par_code": [
+       {
+        "compte_id": null,
+        "code_id": 2,
+        "net": "52.0425",
+        "tva": "1.35"
+       }
+      ]
+     },
+     {
+      "taux": "0.00",
+      "net": "40.0000",
+      "tva": "0.00",
+      "brut": "40.0000",
+      "par_code": [
+       {
+        "compte_id": null,
+        "code_id": null,
+        "net": "40.0000",
+        "tva": "0.00"
+       }
+      ]
+     }
+    ],
+    "brut": "119.7825",
+    "arrondi": "0.0175",
+    "total": "119.8000"
+   }
+  },
+  {
+   "nom": "trois_taux_melanges_per_rate",
+   "regle": "per_rate",
+   "arrondi": {
+    "calcule": true
+   },
+   "lignes": [
+    {
+     "montant": "19.4250",
+     "taux": "8.10",
+     "code_id": 1,
+     "compte_id": null,
+     "type_prix": "net"
+    },
+    {
+     "montant": "37.0500",
+     "taux": "2.60",
+     "code_id": 2,
+     "compte_id": null,
+     "type_prix": "net"
+    },
+    {
+     "montant": "14.9925",
+     "taux": "2.60",
+     "code_id": 2,
+     "compte_id": null,
+     "type_prix": "net"
+    },
+    {
+     "montant": "40.0000",
+     "taux": "0.00",
+     "code_id": null,
+     "compte_id": null,
+     "type_prix": "net"
+    },
+    {
+     "montant": "4.9950",
+     "taux": "8.10",
+     "code_id": 1,
+     "compte_id": null,
+     "type_prix": "net"
+    }
+   ],
+   "attendu": {
+    "net": "116.4625",
+    "par_taux": [
+     {
+      "taux": "8.10",
+      "net": "24.4200",
+      "tva": "1.98",
+      "brut": "26.4000",
+      "par_code": [
+       {
+        "compte_id": null,
+        "code_id": 1,
+        "net": "24.4200",
+        "tva": "1.98"
+       }
+      ]
+     },
+     {
+      "taux": "2.60",
+      "net": "52.0425",
+      "tva": "1.35",
+      "brut": "53.3925",
+      "par_code": [
+       {
+        "compte_id": null,
+        "code_id": 2,
+        "net": "52.0425",
+        "tva": "1.35"
+       }
+      ]
+     },
+     {
+      "taux": "0.00",
+      "net": "40.0000",
+      "tva": "0.00",
+      "brut": "40.0000",
+      "par_code": [
+       {
+        "compte_id": null,
+        "code_id": null,
+        "net": "40.0000",
+        "tva": "0.00"
+       }
+      ]
+     }
+    ],
+    "brut": "119.7925",
+    "arrondi": "0.0075",
+    "total": "119.8000"
+   }
+  },
+  {
+   "nom": "taux_normalise_per_line",
+   "regle": "per_line",
+   "arrondi": {
+    "calcule": true
+   },
+   "lignes": [
+    {
+     "montant": "10.0000",
+     "taux": "8.1",
+     "code_id": null,
+     "compte_id": null,
+     "type_prix": "net"
+    },
+    {
+     "montant": "10.0000",
+     "taux": "8.10",
+     "code_id": null,
+     "compte_id": null,
+     "type_prix": "net"
+    }
+   ],
+   "attendu": {
+    "net": "20.0000",
+    "par_taux": [
+     {
+      "taux": "8.10",
+      "net": "20.0000",
+      "tva": "1.62",
+      "brut": "21.6200",
+      "par_code": [
+       {
+        "compte_id": null,
+        "code_id": null,
+        "net": "20.0000",
+        "tva": "1.62"
+       }
+      ]
+     }
+    ],
+    "brut": "21.6200",
+    "arrondi": "-0.0200",
+    "total": "21.6000"
+   }
+  },
+  {
+   "nom": "taux_normalise_per_rate",
+   "regle": "per_rate",
+   "arrondi": {
+    "calcule": true
+   },
+   "lignes": [
+    {
+     "montant": "10.0000",
+     "taux": "8.1",
+     "code_id": null,
+     "compte_id": null,
+     "type_prix": "net"
+    },
+    {
+     "montant": "10.0000",
+     "taux": "8.10",
+     "code_id": null,
+     "compte_id": null,
+     "type_prix": "net"
+    }
+   ],
+   "attendu": {
+    "net": "20.0000",
+    "par_taux": [
+     {
+      "taux": "8.10",
+      "net": "20.0000",
+      "tva": "1.62",
+      "brut": "21.6200",
+      "par_code": [
+       {
+        "compte_id": null,
+        "code_id": null,
+        "net": "20.0000",
+        "tva": "1.62"
+       }
+      ]
+     }
+    ],
+    "brut": "21.6200",
+    "arrondi": "-0.0200",
+    "total": "21.6000"
+   }
+  },
+  {
+   "nom": "grand_montant_per_line",
+   "regle": "per_line",
+   "arrondi": {
+    "calcule": true
+   },
+   "lignes": [
+    {
+     "montant": "99999.9999",
+     "taux": "8.10",
+     "code_id": 1,
+     "compte_id": null,
+     "type_prix": "net"
+    },
+    {
+     "montant": "12345.6789",
+     "taux": "3.80",
+     "code_id": 2,
+     "compte_id": null,
+     "type_prix": "net"
+    }
+   ],
+   "attendu": {
+    "net": "112345.6788",
+    "par_taux": [
+     {
+      "taux": "8.10",
+      "net": "99999.9999",
+      "tva": "8100.00",
+      "brut": "108099.9999",
+      "par_code": [
+       {
+        "compte_id": null,
+        "code_id": 1,
+        "net": "99999.9999",
+        "tva": "8100.00"
+       }
+      ]
+     },
+     {
+      "taux": "3.80",
+      "net": "12345.6789",
+      "tva": "469.14",
+      "brut": "12814.8189",
+      "par_code": [
+       {
+        "compte_id": null,
+        "code_id": 2,
+        "net": "12345.6789",
+        "tva": "469.14"
+       }
+      ]
+     }
+    ],
+    "brut": "120914.8188",
+    "arrondi": "-0.0188",
+    "total": "120914.8000"
+   }
+  },
+  {
+   "nom": "grand_montant_per_rate",
+   "regle": "per_rate",
+   "arrondi": {
+    "calcule": true
+   },
+   "lignes": [
+    {
+     "montant": "99999.9999",
+     "taux": "8.10",
+     "code_id": 1,
+     "compte_id": null,
+     "type_prix": "net"
+    },
+    {
+     "montant": "12345.6789",
+     "taux": "3.80",
+     "code_id": 2,
+     "compte_id": null,
+     "type_prix": "net"
+    }
+   ],
+   "attendu": {
+    "net": "112345.6788",
+    "par_taux": [
+     {
+      "taux": "8.10",
+      "net": "99999.9999",
+      "tva": "8100.00",
+      "brut": "108099.9999",
+      "par_code": [
+       {
+        "compte_id": null,
+        "code_id": 1,
+        "net": "99999.9999",
+        "tva": "8100.00"
+       }
+      ]
+     },
+     {
+      "taux": "3.80",
+      "net": "12345.6789",
+      "tva": "469.14",
+      "brut": "12814.8189",
+      "par_code": [
+       {
+        "compte_id": null,
+        "code_id": 2,
+        "net": "12345.6789",
+        "tva": "469.14"
+       }
+      ]
+     }
+    ],
+    "brut": "120914.8188",
+    "arrondi": "-0.0188",
+    "total": "120914.8000"
+   }
+  },
+  {
+   "nom": "hebergement_per_line",
+   "regle": "per_line",
+   "arrondi": {
+    "calcule": true
+   },
+   "lignes": [
+    {
+     "montant": "333.3333",
+     "taux": "3.80",
+     "code_id": null,
+     "compte_id": null,
+     "type_prix": "net"
+    },
+    {
+     "montant": "333.3333",
+     "taux": "3.80",
+     "code_id": null,
+     "compte_id": null,
+     "type_prix": "net"
+    },
+    {
+     "montant": "333.3334",
+     "taux": "3.80",
+     "code_id": null,
+     "compte_id": null,
+     "type_prix": "net"
+    }
+   ],
+   "attendu": {
+    "net": "1000.0000",
+    "par_taux": [
+     {
+      "taux": "3.80",
+      "net": "1000.0000",
+      "tva": "38.01",
+      "brut": "1038.0100",
+      "par_code": [
+       {
+        "compte_id": null,
+        "code_id": null,
+        "net": "1000.0000",
+        "tva": "38.01"
+       }
+      ]
+     }
+    ],
+    "brut": "1038.0100",
+    "arrondi": "-0.0100",
+    "total": "1038.0000"
+   }
+  },
+  {
+   "nom": "hebergement_per_rate",
+   "regle": "per_rate",
+   "arrondi": {
+    "calcule": true
+   },
+   "lignes": [
+    {
+     "montant": "333.3333",
+     "taux": "3.80",
+     "code_id": null,
+     "compte_id": null,
+     "type_prix": "net"
+    },
+    {
+     "montant": "333.3333",
+     "taux": "3.80",
+     "code_id": null,
+     "compte_id": null,
+     "type_prix": "net"
+    },
+    {
+     "montant": "333.3334",
+     "taux": "3.80",
+     "code_id": null,
+     "compte_id": null,
+     "type_prix": "net"
+    }
+   ],
+   "attendu": {
+    "net": "1000.0000",
+    "par_taux": [
+     {
+      "taux": "3.80",
+      "net": "1000.0000",
+      "tva": "38.00",
+      "brut": "1038.0000",
+      "par_code": [
+       {
+        "compte_id": null,
+        "code_id": null,
+        "net": "1000.0000",
+        "tva": "38.00"
+       }
+      ]
+     }
+    ],
+    "brut": "1038.0000",
+    "arrondi": "0.0000",
+    "total": "1038.0000"
+   }
+  },
+  {
+   "nom": "deux_comptes_meme_code_per_line",
+   "regle": "per_line",
+   "arrondi": {
+    "calcule": true
+   },
+   "lignes": [
+    {
+     "montant": "0.0500",
+     "taux": "10.00",
+     "code_id": 1,
+     "compte_id": 3000,
+     "type_prix": "net"
+    },
+    {
+     "montant": "0.0500",
+     "taux": "10.00",
+     "code_id": 1,
+     "compte_id": 3200,
+     "type_prix": "net"
+    },
+    {
+     "montant": "0.0500",
+     "taux": "10.00",
+     "code_id": null,
+     "compte_id": 3000,
+     "type_prix": "net"
+    }
+   ],
+   "attendu": {
+    "net": "0.1500",
+    "par_taux": [
+     {
+      "taux": "10.00",
+      "net": "0.1500",
+      "tva": "0.03",
+      "brut": "0.1800",
+      "par_code": [
+       {
+        "compte_id": 3000,
+        "code_id": 1,
+        "net": "0.0500",
+        "tva": "0.01"
+       },
+       {
+        "compte_id": 3000,
+        "code_id": null,
+        "net": "0.0500",
+        "tva": "0.01"
+       },
+       {
+        "compte_id": 3200,
+        "code_id": 1,
+        "net": "0.0500",
+        "tva": "0.01"
+       }
+      ]
+     }
+    ],
+    "brut": "0.1800",
+    "arrondi": "0.0200",
+    "total": "0.2000"
+   }
+  },
+  {
+   "nom": "deux_comptes_meme_code_per_rate",
+   "regle": "per_rate",
+   "arrondi": {
+    "calcule": true
+   },
+   "lignes": [
+    {
+     "montant": "0.0500",
+     "taux": "10.00",
+     "code_id": 1,
+     "compte_id": 3000,
+     "type_prix": "net"
+    },
+    {
+     "montant": "0.0500",
+     "taux": "10.00",
+     "code_id": 1,
+     "compte_id": 3200,
+     "type_prix": "net"
+    },
+    {
+     "montant": "0.0500",
+     "taux": "10.00",
+     "code_id": null,
+     "compte_id": 3000,
+     "type_prix": "net"
+    }
+   ],
+   "attendu": {
+    "net": "0.1500",
+    "par_taux": [
+     {
+      "taux": "10.00",
+      "net": "0.1500",
+      "tva": "0.02",
+      "brut": "0.1700",
+      "par_code": [
+       {
+        "compte_id": 3000,
+        "code_id": 1,
+        "net": "0.0500",
+        "tva": "0.01"
+       },
+       {
+        "compte_id": 3000,
+        "code_id": null,
+        "net": "0.0500",
+        "tva": "0.01"
+       },
+       {
+        "compte_id": 3200,
+        "code_id": 1,
+        "net": "0.0500",
+        "tva": "0.00"
+       }
+      ]
+     }
+    ],
+    "brut": "0.1700",
+    "arrondi": "-0.0200",
+    "total": "0.1500"
+   }
+  },
+  {
+   "nom": "codes_et_none_trois_per_line",
+   "regle": "per_line",
+   "arrondi": {
+    "calcule": true
+   },
+   "lignes": [
+    {
+     "montant": "1.1100",
+     "taux": "7.70",
+     "code_id": 3,
+     "compte_id": null,
+     "type_prix": "net"
+    },
+    {
+     "montant": "2.2200",
+     "taux": "7.70",
+     "code_id": null,
+     "compte_id": null,
+     "type_prix": "net"
+    },
+    {
+     "montant": "3.3300",
+     "taux": "7.70",
+     "code_id": 1,
+     "compte_id": null,
+     "type_prix": "net"
+    }
+   ],
+   "attendu": {
+    "net": "6.6600",
+    "par_taux": [
+     {
+      "taux": "7.70",
+      "net": "6.6600",
+      "tva": "0.52",
+      "brut": "7.1800",
+      "par_code": [
+       {
+        "compte_id": null,
+        "code_id": 1,
+        "net": "3.3300",
+        "tva": "0.26"
+       },
+       {
+        "compte_id": null,
+        "code_id": 3,
+        "net": "1.1100",
+        "tva": "0.09"
+       },
+       {
+        "compte_id": null,
+        "code_id": null,
+        "net": "2.2200",
+        "tva": "0.17"
+       }
+      ]
+     }
+    ],
+    "brut": "7.1800",
+    "arrondi": "0.0200",
+    "total": "7.2000"
+   }
+  },
+  {
+   "nom": "codes_et_none_trois_per_rate",
+   "regle": "per_rate",
+   "arrondi": {
+    "calcule": true
+   },
+   "lignes": [
+    {
+     "montant": "1.1100",
+     "taux": "7.70",
+     "code_id": 3,
+     "compte_id": null,
+     "type_prix": "net"
+    },
+    {
+     "montant": "2.2200",
+     "taux": "7.70",
+     "code_id": null,
+     "compte_id": null,
+     "type_prix": "net"
+    },
+    {
+     "montant": "3.3300",
+     "taux": "7.70",
+     "code_id": 1,
+     "compte_id": null,
+     "type_prix": "net"
+    }
+   ],
+   "attendu": {
+    "net": "6.6600",
+    "par_taux": [
+     {
+      "taux": "7.70",
+      "net": "6.6600",
+      "tva": "0.51",
+      "brut": "7.1700",
+      "par_code": [
+       {
+        "compte_id": null,
+        "code_id": 1,
+        "net": "3.3300",
+        "tva": "0.26"
+       },
+       {
+        "compte_id": null,
+        "code_id": 3,
+        "net": "1.1100",
+        "tva": "0.08"
+       },
+       {
+        "compte_id": null,
+        "code_id": null,
+        "net": "2.2200",
+        "tva": "0.17"
+       }
+      ]
+     }
+    ],
+    "brut": "7.1700",
+    "arrondi": "-0.0200",
+    "total": "7.1500"
+   }
+  },
+  {
+   "nom": "arrondi_fige",
+   "regle": "per_rate",
+   "arrondi": {
+    "fige": "-0.02"
+   },
+   "lignes": [
+    {
+     "montant": "100.0000",
+     "taux": "8.10",
+     "code_id": null,
+     "compte_id": null,
+     "type_prix": "net"
+    }
+   ],
+   "attendu": {
+    "net": "100.0000",
+    "par_taux": [
+     {
+      "taux": "8.10",
+      "net": "100.0000",
+      "tva": "8.10",
+      "brut": "108.1000",
+      "par_code": [
+       {
+        "compte_id": null,
+        "code_id": null,
+        "net": "100.0000",
+        "tva": "8.10"
+       }
+      ]
+     }
+    ],
+    "brut": "108.1000",
+    "arrondi": "-0.02",
+    "total": "108.0800"
+   }
+  },
+  {
+   "nom": "arrondi_inactif",
+   "regle": "per_rate",
+   "arrondi": {
+    "calcule": false
+   },
+   "lignes": [
+    {
+     "montant": "123.4400",
+     "taux": "0.00",
+     "code_id": null,
+     "compte_id": null,
+     "type_prix": "net"
+    }
+   ],
+   "attendu": {
+    "net": "123.4400",
+    "par_taux": [
+     {
+      "taux": "0.00",
+      "net": "123.4400",
+      "tva": "0.00",
+      "brut": "123.4400",
+      "par_code": [
+       {
+        "compte_id": null,
+        "code_id": null,
+        "net": "123.4400",
+        "tva": "0.00"
+       }
+      ]
+     }
+    ],
+    "brut": "123.4400",
+    "arrondi": "0",
+    "total": "123.4400"
+   }
+  }
+ ]
+}

@@ -66,6 +66,8 @@ const EXPECTED_KEYS: Record<string, string> = {
 	ACCOUNT_NOT_FOUND: 'reconciliation-failed-account-not-found',
 	ACCOUNT_NOT_POSTABLE: 'reconciliation-failed-account-not-postable-generic',
 	BANK_ACCOUNT_CLOSED: 'reconciliation-failed-bank-account-closed',
+	// Story 111-9 (#1033) — la carte de crédit, refusée à la réconciliation d'une facture client.
+	SETTLEMENT_ACCOUNT_IS_CREDIT_CARD: 'reconciliation-failed-settlement-account-is-credit-card',
 	BANK_ACCOUNT_NOT_CONFIGURED: 'reconciliation-failed-bank-account-not-configured',
 	BANK_ACCOUNT_NOT_FOUND: 'reconciliation-failed-bank-account-not-found',
 	BANK_TRANSACTION_NOT_FOUND: 'reconciliation-failed-bank-transaction-not-found',
@@ -164,8 +166,8 @@ describe('failedProposalLabel', () => {
 		calls.length = 0;
 	});
 
-	it('couvre les 75 codes à libellé sans `details` (41 littéraux de `reconciliation.rs` : 36, + deux de la 67-1a, + un de la 74-2, + deux de la 84-2, + trois codes sans littéral, + deux du règlement groupé, Stories 43-2 et 43-3, + les huit de `fx_failed_proposal`, Story 37-3b, + le gel de compte, Story 88-1b, + les treize de la TVA, Story 82-5b, + les sept de `reconciliation_vat.rs`, Story tva4b-6) ; `CONFIGURATION_REQUIRED`, 76ᵉ code, ne se libelle qu’avec ses `details`', () => {
-		expect(Object.keys(EXPECTED_KEYS)).toHaveLength(75);
+	it('couvre les 76 codes à libellé sans `details` (41 littéraux `error_code: "…"` de `reconciliation.rs`, recomptés le 2026-12-21 depuis la source, tous présents ici ; les 35 autres viennent d’ailleurs : les huit de `fx_failed_proposal`, Story 37-3b, le gel de compte, Story 88-1b, les treize de la TVA, Story 82-5b, les sept de `reconciliation_vat.rs`, Story tva4b-6, et le reste du règlement groupé et des codes sans littéral) ; `CONFIGURATION_REQUIRED`, 77ᵉ code, ne se libelle qu’avec ses `details`', () => {
+		expect(Object.keys(EXPECTED_KEYS)).toHaveLength(76);
 	});
 
 	// Story tva4b-6 (AC-5) — les refus d'une proposition `vat_liability`, lus sur leurs `details`.

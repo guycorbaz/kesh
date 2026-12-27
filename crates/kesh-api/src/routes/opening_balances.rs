@@ -507,7 +507,7 @@ pub async fn generate_opening_balances(
             &state.pool,
             company.id,
             fiscal_year.id,
-            current_user.user_id,
+            current_user.acteur(),
             new.clone(),
         )
     })
@@ -685,6 +685,7 @@ pub async fn complete_opening_balances(
         .format(&locale, "opening-balances-complement-description", None);
     let today = state.horloge.aujourd_hui();
 
+    let acteur = current_user.acteur();
     let result = kesh_db::retry::retry_on_deadlock("opening_balances::complete", || {
         let pool = &state.pool;
         let lines = lines.clone();
@@ -693,7 +694,7 @@ pub async fn complete_opening_balances(
             opening_complement::create_opening_complement(
                 pool,
                 company.id,
-                current_user.user_id,
+                acteur,
                 &lines,
                 description,
                 today,
@@ -848,10 +849,13 @@ mod tests {
     ///   des seuls blancs comme `str::trim`) vaut, envoyée brute, la valeur de sa charge :
     ///   l'écran lit le souligné et `-0` comme le serveur ;
     /// - (d) une saisie non lisible ou négative de cet alphabet, sans `serverAccepts`,
-    ///   est refusée par le serveur aussi ;
+    ///   est refusée par le serveur aussi ; une saisie non lisible **hors** de cet
+    ///   alphabet, sans `serverAccepts` (`١٢٣`, `abc`), n'est pas éprouvée (voulu) ;
     /// - (e) les lignes `serverAccepts` (exposant, plus de 28 décimales), refusées à
-    ///   l'écran seulement, sont acceptées par le serveur à la valeur **épinglée** : une
-    ///   montée de `rust_decimal` qui changerait cette lecture rougit.
+    ///   l'écran seulement, sont toutes dans l'alphabet du serveur (`[0-9._+eE-]`) et
+    ///   acceptées par lui à la valeur **épinglée** : une montée de `rust_decimal` qui
+    ///   changerait cette lecture rougit ; une ligne `serverAccepts` hors de cet alphabet
+    ///   rougit au lieu d'être sautée (#1069 : `1,5e2`, que le serveur refuse).
     ///
     /// Le nombre de lignes de chaque assertion est affirmé en dur : un filtre d'alphabet
     /// trop étroit ne fait pas passer le test à vide.
@@ -907,14 +911,17 @@ mod tests {
                         );
                         d += 1;
                     }
-                    _ => {}
+                    Some(_) => {
+                        panic!("(e) {raw:?} : serverAccepts hors de l'alphabet, non éprouvée")
+                    }
+                    None => {}
                 },
                 _ => {}
             }
         }
         assert_eq!(
             (a, b, c, d, e),
-            (58, 1, 24, 13, 4),
+            (60, 1, 26, 14, 4),
             "lignes exercées (a, b, c, d, e)"
         );
     }

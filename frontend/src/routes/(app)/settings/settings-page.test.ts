@@ -10,6 +10,7 @@ import { render, fireEvent } from '@testing-library/svelte';
 import type { CompanyCurrentResponse } from '$lib/features/settings/settings.types';
 import { PENDING_FIELD_CLASS } from '$lib/features/settings/company-conflict';
 import { pinTimeZone } from '$lib/shared/utils/pin-time-zone.test-helper';
+import { malformedDefinitionListChildren } from '$lib/shared/utils/definition-list.test-helper';
 
 vi.mock('$app/environment', () => ({ browser: true }));
 vi.mock('$lib/features/onboarding/onboarding.svelte', () => ({
@@ -364,6 +365,36 @@ describe('page Paramètres — borne du verrou la nuit (Story 35-5a, AC4)', () =
 	it('à 00 h 30 le 2 juillet à Zurich (heure d’été, 22 h 30 UTC le 1er) : le 1er juillet', async () => {
 		expect(await borne('2026-07-01T22:30:00Z')).toBe('2026-07-01');
 	});
+
+	// Story 110-7 (#1129) — la borne se relit à l'entrée dans chacun des deux champs de date.
+	it('#1129 — page ouverte à 23 h 50, champ pris à 00 h 30 : la borne passe du 9 au 10 mars (verrou et déverrouillage)', async () => {
+		authState.login({ userId: '1', username: 'u', role: 'Admin', expiresIn: 900 }, { broadcast: false });
+		try {
+			fetchSessionSettingsMock.mockResolvedValue({ sessionIdleMinutes: 60, version: 0, min: 1, max: 1440, rememberDeviceEnabled: true, rememberDeviceDays: 30, rememberDaysMin: 1, rememberDaysMax: 30 });
+			vi.useFakeTimers({ toFake: ['Date'] });
+			vi.setSystemTime(new Date('2026-03-10T22:50:00Z'));
+			const base = reponse(null);
+			fetchCompanyCurrentMock.mockResolvedValue({
+				...base,
+				company: { ...base.company, booksLockedThrough: '2026-01-31' } as CompanyCurrentResponse['company'],
+			});
+			const { findByTestId, container, getByTestId } = render(Page);
+			await findByTestId('settings-books-lock');
+			const lock = container.querySelector('#books-lock-through') as HTMLInputElement;
+			expect(lock.getAttribute('max')).toBe('2026-03-09');
+			vi.setSystemTime(new Date('2026-03-10T23:30:00Z'));
+			await fireEvent.focus(lock);
+			expect(lock.getAttribute('max')).toBe('2026-03-10');
+			vi.setSystemTime(new Date('2026-03-11T23:30:00Z'));
+			await fireEvent.click(getByTestId('books-lock-release-toggle'));
+			const unlock = container.querySelector('#books-unlock-through') as HTMLInputElement;
+			expect(unlock.getAttribute('max')).toBe('2026-03-10');
+			await fireEvent.focus(unlock);
+			expect(unlock.getAttribute('max')).toBe('2026-03-11');
+		} finally {
+			authState.clearSession({ broadcast: false });
+		}
+	});
 });
 
 describe('page Paramètres — borne du verrou, poste hors de Suisse (Story 35-5a, revue P1 E1)', () => {
@@ -681,6 +712,49 @@ describe('page Paramètres — conflit de version des trois éditions (Story 34-
 			expect(
 				(await findByTestId('settings-company-address-conflict-changed-postal-code')).textContent,
 			).toContain('1004');
+		});
+
+		// Story 110-7 (#997) — chaque champ désigne sa ligne d'avis tant qu'elle est affichée.
+		it('#997 — le champ en conflit a aria-describedby égal à l’id de sa ligne ; sans conflit, aucun', async () => {
+			const { getByTestId, findByTestId } = await ouvrir(
+				relue({ addressStructured: { ...ADRESSE, postalCode: '1004' } }),
+			);
+			const npa = getByTestId('settings-company-address-postal-code-input');
+			expect(npa.getAttribute('aria-describedby')).toBeNull();
+			await saisir(getByTestId, 'settings-company-address-postal-code-input', '1003');
+			await fireEvent.click(getByTestId('settings-company-address-save'));
+			const ligne = await findByTestId('settings-company-address-conflict-changed-postal-code');
+			expect(ligne.id).not.toBe('');
+			await vi.waitFor(() => expect(npa.getAttribute('aria-describedby')).toBe(ligne.id));
+			expect(document.getElementById(ligne.id)).toBe(ligne);
+			expect(getByTestId('settings-company-address-city-input').getAttribute('aria-describedby')).toBeNull();
+		});
+
+		// Story 110-7 (#991) — « Repris… » décrit le champ ; « Enregistré entre-temps » décrit la
+		// valeur de l'autre, que le prochain envoi remplace : elle reste tant que le champ ne la porte pas.
+		it('#991 — la ligne « Repris » suit la saisie ; la ligne « Enregistré » reste jusqu’à la valeur enregistrée', async () => {
+			const { getByTestId, findByTestId, queryByTestId } = await ouvrir(
+				relue({ addressStructured: { ...ADRESSE, street: 'Avenue Neuve', city: 'Nyon' } }),
+			);
+			await saisir(getByTestId, 'settings-company-address-street-input', 'Ma rue');
+			await fireEvent.click(getByTestId('settings-company-address-save'));
+			await findByTestId('settings-company-address-conflict-changed-street');
+			await findByTestId('settings-company-address-conflict-merged-city');
+			// Retoucher le champ repris : sa ligne disparaît ; le rétablir : elle revient.
+			await saisir(getByTestId, 'settings-company-address-city-input', 'Morges');
+			expect(queryByTestId('settings-company-address-conflict-merged-city')).toBeNull();
+			await saisir(getByTestId, 'settings-company-address-city-input', 'Nyon');
+			expect(queryByTestId('settings-company-address-conflict-merged-city')).not.toBeNull();
+			// Retoucher le champ en conflit vers une autre valeur : sa ligne et l'avis « remplacera » restent.
+			await saisir(getByTestId, 'settings-company-address-street-input', 'Une troisième');
+			expect(queryByTestId('settings-company-address-conflict-changed-street')).not.toBeNull();
+			expect(queryByTestId('settings-company-address-conflict-notice')?.textContent).toContain('remplacera');
+			// Y retaper la valeur enregistrée : la ligne disparaît, et l'avis « remplacera » avec elle.
+			await saisir(getByTestId, 'settings-company-address-street-input', 'Avenue Neuve');
+			expect(queryByTestId('settings-company-address-conflict-changed-street')).toBeNull();
+			expect(queryByTestId('settings-company-address-conflict-notice')?.textContent ?? '').not.toContain('remplacera');
+			// Le champ resté « repris » garde son avis de bloc.
+			expect(queryByTestId('settings-company-address-conflict-notice')?.textContent).toContain('repris la valeur');
 		});
 
 		it('AC-3 — déjà enregistré : l’édition se ferme, la notification le dit, aucun second envoi (M3)', async () => {
@@ -1225,6 +1299,62 @@ describe('page Paramètres — conflit de version des trois éditions (Story 34-
 			);
 			expect(queryByTestId('settings-company-email-input')).not.toBeNull();
 			expect(notifySuccessMock).not.toHaveBeenCalled();
+		});
+
+		// Story 110-7 (#1014) — la liste des comptes bancaires suit sa propre séquence : une
+		// relecture refusée pour sa version de société met quand même la liste à jour.
+		const COMPTE_B = { id: 8, bankName: 'PostFinance', description: null, iban: 'CH5604835012345678009', qrIban: null, isPrimary: false };
+		function avecComptes(r: CompanyCurrentResponse, comptes: boolean): CompanyCurrentResponse {
+			return { ...r, bankAccounts: comptes ? [...r.bankAccounts, COMPTE_B as never] : r.bankAccounts };
+		}
+
+		it('#1014 — une relecture refusée pour sa version met quand même à jour la liste des comptes', async () => {
+			fetchCompanyCurrentMock.mockResolvedValueOnce(societe());
+			let relire: (v: CompanyCurrentResponse) => void = () => {};
+			fetchCompanyCurrentMock.mockReturnValueOnce(new Promise((r) => (relire = r)));
+			updateCompanyEmailMock.mockRejectedValueOnce(CONFLIT);
+			updateCompanyContactDetailsMock.mockResolvedValueOnce(
+				societe({ version: 10, website: 'https://moi.ch' }).company,
+			);
+			const { findByTestId, getByTestId, queryByTestId } = render(Page);
+			await fireEvent.click(await findByTestId('settings-company-email-edit'));
+			await fireEvent.click(getByTestId('settings-company-contact-edit'));
+			await fireEvent.click(getByTestId('settings-company-email-save'));
+			await vi.waitFor(() => expect(fetchCompanyCurrentMock).toHaveBeenCalledTimes(2));
+			await saisir(getByTestId, 'settings-company-website-input', 'https://moi.ch');
+			await fireEvent.click(getByTestId('settings-company-contact-save'));
+			await vi.waitFor(() => expect(getByTestId('settings-company-website').textContent).toBe('https://moi.ch'));
+			expect(queryByTestId('settings-bank-name-8')).toBeNull();
+			// La relecture revient, version 9 (refusée), avec un compte de plus.
+			relire(avecComptes(societe({ version: 9 }), true));
+			await findByTestId('settings-company-email-error');
+			await vi.waitFor(() => expect(queryByTestId('settings-bank-name-8')).not.toBeNull());
+			expect(queryByTestId('settings-bank-name-7')).not.toBeNull();
+		});
+
+		it('#1014 — une relecture plus ancienne n’écrase pas une liste plus fraîche', async () => {
+			fetchCompanyCurrentMock.mockResolvedValueOnce(societe());
+			let relireAncienne: (v: CompanyCurrentResponse) => void = () => {};
+			let relireRecente: (v: CompanyCurrentResponse) => void = () => {};
+			fetchCompanyCurrentMock.mockReturnValueOnce(new Promise((r) => (relireAncienne = r)));
+			fetchCompanyCurrentMock.mockReturnValueOnce(new Promise((r) => (relireRecente = r)));
+			updateCompanyEmailMock.mockRejectedValueOnce(CONFLIT);
+			updateCompanyContactDetailsMock.mockRejectedValueOnce(CONFLIT);
+			const { findByTestId, getByTestId, queryByTestId } = render(Page);
+			await fireEvent.click(await findByTestId('settings-company-email-edit'));
+			await fireEvent.click(getByTestId('settings-company-contact-edit'));
+			// Deux 409, deux relectures en vol : l'ancienne (e-mail) puis la récente (coordonnées).
+			await fireEvent.click(getByTestId('settings-company-email-save'));
+			await vi.waitFor(() => expect(fetchCompanyCurrentMock).toHaveBeenCalledTimes(2));
+			await saisir(getByTestId, 'settings-company-website-input', 'https://moi.ch');
+			await fireEvent.click(getByTestId('settings-company-contact-save'));
+			await vi.waitFor(() => expect(fetchCompanyCurrentMock).toHaveBeenCalledTimes(3));
+			// La plus récente se résout d'abord (A + B), la plus ancienne ensuite (A seul).
+			relireRecente(avecComptes(societe({ version: 9 }), true));
+			await vi.waitFor(() => expect(queryByTestId('settings-bank-name-8')).not.toBeNull());
+			relireAncienne(avecComptes(societe({ version: 9 }), false));
+			await findByTestId('settings-company-email-error');
+			expect(queryByTestId('settings-bank-name-8')).not.toBeNull();
 		});
 
 		// Revue P3 (P3-B6, E3-4) : l'avis est effacé au départ de l'envoi. Un refus d'une autre
@@ -2437,5 +2567,63 @@ describe('page Paramètres — la garde des huit hôtes (Story 56-4, AC-9 ; l’
 		expect(retenue()).toBe(true);
 		await saisir(champ, '60');
 		expect(retenue()).toBe(false);
+	});
+});
+
+// Story 114-6 (#1945, #2194) — la section Organisation : listes de définitions bien formées
+// dans tous les modes, et chaque champ de la société nommé par son intitulé.
+describe('page Paramètres — section Organisation accessible (Story 114-6)', () => {
+	function societe(): CompanyCurrentResponse {
+		const base = reponse(null);
+		return {
+			...base,
+			company: {
+				...base.company,
+				addressStructured: { street: 'Rue Test', building: '1', postalCode: '1000', city: 'Lausanne', country: 'SU' },
+				addressCountryKnown: false,
+				email: 'info@test.ch',
+				phone: '+41 21 000 00 00',
+				website: 'https://test.ch',
+			} as CompanyCurrentResponse['company'],
+		};
+	}
+
+	const EDITS = ['name', 'address', 'ide', 'email', 'contact'] as const;
+
+	beforeEach(() => {
+		vi.resetAllMocks();
+		fetchSessionSettingsMock.mockResolvedValue({ sessionIdleMinutes: 60, version: 0, min: 1, max: 1440, rememberDeviceEnabled: true, rememberDeviceDays: 30, rememberDaysMin: 1, rememberDaysMax: 30 });
+		authState.login({ userId: '1', username: 'u', role: 'Admin', expiresIn: 900 }, { broadcast: false });
+		fetchCompanyCurrentMock.mockResolvedValue(societe());
+	});
+
+	afterEach(() => {
+		authState.clearSession({ broadcast: false });
+	});
+
+	it('#1945 — les `<dl>` de la page sont bien formés en lecture et dans chaque mode édition', async () => {
+		const { container, findByTestId, getByTestId } = render(Page);
+		await findByTestId('settings-company-address-country-unknown');
+		expect(malformedDefinitionListChildren(container), 'lecture').toEqual([]);
+		for (const edit of EDITS) {
+			await fireEvent.click(getByTestId(`settings-company-${edit}-edit`));
+			expect(malformedDefinitionListChildren(container), edit).toEqual([]);
+		}
+	});
+
+	it('#2194 — les cinq champs de la société se retrouvent par leur intitulé', async () => {
+		const { findByTestId, getByTestId, getByLabelText } = render(Page);
+		await findByTestId('settings-company-name-edit');
+		for (const edit of EDITS) await fireEvent.click(getByTestId(`settings-company-${edit}-edit`));
+		const attendus = [
+			['Nom', 'name'],
+			['IDE', 'ide'],
+			['E-mail (adresse de réponse)', 'email'],
+			['Téléphone', 'phone'],
+			['Site web', 'website'],
+		] as const;
+		for (const [intitule, champ] of attendus) {
+			expect(getByLabelText(intitule).getAttribute('data-testid'), intitule).toBe(`settings-company-${champ}-input`);
+		}
 	});
 });

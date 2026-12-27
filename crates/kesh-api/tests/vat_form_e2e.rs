@@ -136,18 +136,28 @@ fn invariants(f: &Value) {
         CHIFFRE_IMPOT_DU,
         CHIFFRE_AVOIR,
     ];
+    // Correctif #2168, AC-16 : le 235 s'arrête à zéro, son excédent est porté
+    // au 200 ; les contributions par ligne restent celles des lignes.
+    let somme_sans_taux = |b: u16| -> Decimal {
+        contributions
+            .iter()
+            .filter(|c| c["rate"].is_null() && c["box"] == json!(b))
+            .map(|c| dec_de(&c["amount"]))
+            .sum()
+    };
+    let excedent = (-somme_sans_taux(CHIFFRE_DIMINUTIONS)).max(Decimal::ZERO);
     for x in f["figures"].as_array().unwrap() {
         let b = x["box"].as_u64().unwrap() as u16;
         if calcules.contains(&b) {
             continue;
         }
-        let s: Decimal = contributions
-            .iter()
-            .filter(|c| c["rate"].is_null() && c["box"] == json!(b))
-            .map(|c| dec_de(&c["amount"]))
-            .sum();
+        let s = if b == CHIFFRE_DIMINUTIONS || b == CHIFFRE_CONTRE_PRESTATIONS {
+            somme_sans_taux(b) + excedent
+        } else {
+            somme_sans_taux(b)
+        };
         assert_eq!(
-            s,
+            s.normalize(),
             dec_de(&x["amount"]),
             "Σ contributions ≠ chiffre {b} — {f}"
         );
@@ -1113,8 +1123,9 @@ async fn le_grand_livre_code_seul_compte(pool: MySqlPool) {
 
     let contact = contacts::create(
         &pool,
-        c.seeded.admin_user_id,
+        Acteur::utilisateur(c.seeded.admin_user_id),
         NewContact {
+            vat_number: None,
             company_id: cid,
             contact_type: ContactType::Entreprise,
             name: "Client Fictif SA".into(),
@@ -1143,8 +1154,10 @@ async fn le_grand_livre_code_seul_compte(pool: MySqlPool) {
     .id;
     let (facture, _) = invoices::create(
         &pool,
-        c.seeded.admin_user_id,
+        Acteur::utilisateur(c.seeded.admin_user_id),
         NewInvoice {
+            vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id: cid,
             contact_id: contact,
             date: d(2025, 5, 3),
@@ -1152,6 +1165,8 @@ async fn le_grand_livre_code_seul_compte(pool: MySqlPool) {
             payment_terms: None,
             project_id: None,
             lines: vec![NewInvoiceLine {
+                vat_code_id: None,
+                price_type: Default::default(),
                 revenue_account_id: None,
                 line_type: kesh_db::entities::LineType::Priced,
                 description: "Prestation fictive".into(),
@@ -1163,9 +1178,8 @@ async fn le_grand_livre_code_seul_compte(pool: MySqlPool) {
     )
     .await
     .unwrap();
-    invoices::validate_invoice(&pool, cid, facture.id, c.seeded.admin_user_id)
-        .await
-        .unwrap();
+    // Story 85-4a : la vente non codée d'avant l'Epic 85, validée sans codes.
+    valider_sans_codes(&pool, cid, facture.id, c.seeded.admin_user_id).await;
 
     let f = formulaire(&c, 2025, 2).await;
     assert_eq!(chiffre(&f, CHIFFRE_CONTRE_PRESTATIONS), dec!(100));

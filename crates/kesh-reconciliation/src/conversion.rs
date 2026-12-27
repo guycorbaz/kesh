@@ -59,8 +59,6 @@ pub enum PlanError {
     RateInvalid {
         /// La devise du côté en cause.
         currency: String,
-        /// Le refus du calcul.
-        message: String,
     },
 }
 
@@ -77,9 +75,17 @@ pub fn plan_conversion(
         return Err(PlanError::SameCurrency);
     }
     let derived = |side: &ConversionSide, chf: Decimal| -> Result<ConversionLeg, PlanError> {
-        let rate = rate_from_chf(&side.amount, &chf).map_err(|e| PlanError::RateInvalid {
-            currency: side.currency.clone(),
-            message: format!("{e:?}"),
+        let rate = rate_from_chf(&side.amount, &chf).map_err(|e| {
+            // Le détail va au journal (forme champ), jamais dans un texte rendu (#2175).
+            tracing::warn!(
+                error = ?e,
+                currency = %side.currency,
+                ledger_account_id = side.ledger_account_id,
+                "conversion de prestataire : cours déduit du CHF impossible"
+            );
+            PlanError::RateInvalid {
+                currency: side.currency.clone(),
+            }
         })?;
         Ok(ConversionLeg {
             ledger_account_id: side.ledger_account_id,
@@ -108,9 +114,16 @@ pub fn plan_conversion(
         rate,
         source: provenance,
     } = source_rate.ok_or(PlanError::MissingRate)?;
-    let chf = fx_chf(&source.amount, &rate).map_err(|e| PlanError::RateInvalid {
-        currency: source.currency.clone(),
-        message: format!("{e:?}"),
+    let chf = fx_chf(&source.amount, &rate).map_err(|e| {
+        tracing::warn!(
+            error = ?e,
+            currency = %source.currency,
+            ledger_account_id = source.ledger_account_id,
+            "conversion de prestataire : CHF au cours impossible"
+        );
+        PlanError::RateInvalid {
+            currency: source.currency.clone(),
+        }
     })?;
     Ok(ConversionPlan::Double {
         source: ConversionLeg {

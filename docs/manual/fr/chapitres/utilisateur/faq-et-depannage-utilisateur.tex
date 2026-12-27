@@ -1,121 +1,313 @@
 %%─────────────────────────────────────────────────────────────────────────────
-\section{FAQ et dépannage utilisateur}
+\section{FAQ et dépannage utilisateur}\label{sec:faq-utilisateur}
+\keshdebuttroisparties
 
-\subsection{Mes écritures ne se balancent pas, que faire ?}
+%%── 1 ──
+\subsection{Mon écriture ne s'enregistre pas, que faire ?}\label{sec:faq-equilibre}
 
-Vérifiez que la somme des débits égale exactement la somme des crédits (à 1 centime près). Kesh refuse d'enregistrer une écriture déséquilibrée. Si vous avez un écart d'arrondi sur de la TVA, utilisez le compte d'écart d'arrondi (6940 « Différences d'arrondi » dans les trois plans livrés).
+\keshconcept
 
-\subsection{Mon QR Bill ne s'affiche pas correctement, que faire ?}
+Une écriture s'enregistre quand le total de ses débits égale exactement celui de ses crédits. Tant qu'un écart reste, l'écran affiche «~Déséquilibré~» et \emph{Valider} est grisé.
 
-\begin{itemize}
-    \item Vérifiez que votre compte bancaire est configuré avec un IBAN suisse valide. Un IBAN étranger est refusé pour la QR-facture, et le message nomme son pays.
-    \item Si vous utilisez un QR-IBAN, assurez-vous qu'il est marqué comme tel dans \emph{Administration} → \emph{Comptes bancaires}~: saisi dans le champ IBAN, il est refusé, et le message dit de le saisir dans le champ QR-IBAN.
-    \item Testez le PDF généré avec une application e-banking suisse (PostFinance, Twint Pro, Raiffeisen) : le QR code doit être scanné en moins d'une seconde.
-\end{itemize}
+\keshmiseenoeuvre
 
-\subsection{Mon import CAMT.053 reporte 0 transactions, que faire ?}
+\begin{keshetapes}
+    \item Comparez les deux totaux sous les lignes.
+    \item Corrigez la ligne fautive.
+    \item Si l'écart vient d'un arrondi de TVA, ajoutez une ligne au compte 6940 «~Différences d'arrondi~».
+    \item Cliquez sur \emph{Valider}.
+\end{keshetapes}
 
-\begin{itemize}
-    \item Vérifiez que le fichier est bien au format CAMT.053 (extension \texttt{.xml} et balises ISO 20022 dedans).
-    \item Vérifiez que le compte bancaire cible est correctement sélectionné.
-    \item Vérifiez la date des transactions : si elles sont toutes antérieures à la date de début de votre exercice, elles sont ignorées.
-    \item Consultez les logs d'import (lien \emph{Voir détails} sur l'import) pour identifier d'éventuelles erreurs de parsing.
-\end{itemize}
-
-\subsection{Kesh refuse mon relevé CAMT.053 : il ne peut pas vérifier les lignes déjà importées, que faire ?}
-
-Kesh ne sait pas relire ce fichier comme le faisaient ses versions antérieures, et ne peut donc pas écarter les lignes qu'elles auraient déjà importées (\S\ref{sec:doublons-kesh}). Rien n'a été enregistré. Demandez à votre banque un nouvel export de ce relevé~; à défaut, vérifiez dans la liste des transactions du compte quelles lignes y figurent déjà, et saisissez les autres avec un relevé saisi à la main.
-
-\subsection{Ma banque ne propose ni CAMT.053 ni CSV, que faire ?}
-
-Pour ce compte, saisissez le relevé à la main~: \emph{Quotidien} → \emph{Importer des relevés},
-puis \emph{Saisir un relevé à la main} (\S\ref{sec:releve-manuel}). Le relevé saisi se rapproche
-comme un relevé importé, et son solde de clôture se confronte aux livres \emph{si vous en avez saisi les soldes} (facultatifs, les deux ou aucun)~; sans soldes, il n'est pas confronté. Si la banque propose
-un jour un fichier, lisez d'abord la section du relevé saisi à la main (\S\ref{sec:releve-manuel})~: une ligne déjà saisie n'y est presque jamais reconnue.
-
-\subsection{Une transaction bancaire ne propose aucun match automatique, est-ce normal ?}\label{sec:faq-aucun-match}
-
-Oui, si :
+\keshregles
 
 \begin{itemize}
-    \item Aucune facture validée et non payée n'a un \textbf{reste dû} égal au montant de la transaction --- à l'arrondi au centime près, un demi-centime au plus au-dessous ---, ou supérieur de 5 centimes au plus (\S\ref{sec:algorithme-matching}), ni un reste dû plus ses frais de rappel non encaissés égal \textbf{exactement} à ce montant (\S\ref{sec:frais-de-rappel})~: un client qui a payé trop, même de quelques centimes, n'est pas proposé, ni un client qui a payé une partie seulement des frais de rappel~; une règle d'affectation ne l'est pas non plus à la place de sa facture, si la référence du paiement ou le nom du client la désigne.
-    \item La transaction tombe \textbf{plus de 30 jours après l'échéance} de la facture (ou après sa date, si elle n'a pas d'échéance) \textbf{et plus de 30 jours après son dernier rappel}~: une facture payée tard et sans rappel récent n'est pas proposée (\S\ref{sec:algorithme-matching}). À l'inverse, une facture datée de plus d'un jour \textbf{après} le paiement n'est pas proposée (\S\ref{sec:facture-posterieure}).
-    \item La transaction n'est pas en CHF~: seules les transactions en CHF reçoivent une facture candidate. Un \textbf{débit} ne reçoit jamais une facture client, seulement une facture \textbf{fournisseur validée} et non payée --- jamais un brouillon --- dont le total est exactement son montant, datée au plus 7 jours après lui et échue au plus un an avant (\S\ref{sec:matching-fournisseur})~--- une facture enregistrée avant la version~0.17.0 avec un total à plus de deux décimales n'est jamais proposée (\S\ref{sec:facture-fournisseur-sous-centime})~; un débit dont le montant est celui d'une facture d'un lot de paiement en cours sur ce compte ne propose rien, et le dit.
-    \item Le score de la facture est nul~: la référence de la transaction ne contient pas le \textbf{numéro de la facture}, le nom de la contrepartie ne correspond pas au nom du client, et le montant n'est pas exactement le reste dû au centime, ni le reste dû plus les frais de rappel non encaissés.
-    \item Aucune règle d'affectation ne correspond --- ou la règle qui correspondrait est écartée parce que son compte de contrepartie a été archivé ou est devenu non imputable. Une règle n'est d'ailleurs affichée que s'il n'y a \textbf{aucune} facture candidate.
+    \item Kesh n'admet aucun écart, même d'un centime. % R001
+    \item Le compte 6940 figure dans les trois plans comptables livrés. % R002
+    \item \emph{Valider} reste aussi grisé sans libellé, avec une ligne incomplète ou avec moins de deux lignes. % R003
 \end{itemize}
 
-Que faire ensuite dépend de la transaction~:
+%%── 2 ──
+\subsection{Pourquoi ne puis-je pas décocher la case Client d'un contact ?}
+
+\keshconcept
+
+Ce contact a des factures émises~: il reste client.
+
+\keshmiseenoeuvre
+
+Suivez la \S\ref{sec:client-reste-client}, qui dit quelles factures comptent et comment libérer la case.
+
+\keshregles
+
+Les règles sont à la même section.
+
+%%── 3 ──
+\subsection{Kesh refuse le PDF de ma facture, que faire ?}\label{sec:faq-pdf-refuse}
+
+\keshconcept
+
+Kesh contrôle les données de la QR-facture avant de produire le PDF. S'il en trouve une fausse, il refuse le PDF. Son message nomme le champ à corriger et l'écran où le faire.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Lisez le message du refus.
+    \item Corrigez le champ qu'il nomme.
+    \item Cliquez de nouveau sur \emph{Télécharger PDF}.
+    \item Lisez le code QR avec l'application de votre banque, sans exécuter le paiement.
+\end{keshetapes}
+
+\keshregles
+
+\begin{keshrefus}
+    une facture sans compte bancaire principal & le client ne saurait pas où payer & désignez-en un dans \emph{Administration} → \emph{Comptes bancaires} \\ % R004
+    un IBAN étranger & la QR-facture n'admet que la Suisse et le Liechtenstein & saisissez un IBAN suisse ou liechtensteinois sur le compte principal \\ % R005
+    un QR-IBAN dans le champ \emph{IBAN} & il exige une référence que Kesh n'imprime qu'avec le champ QR-IBAN & déplacez-le dans le champ \emph{QR-IBAN} du compte \\ % R006
+    une adresse incomplète & la QR-facture exige le NPA et la localité & complétez la fiche du client, ou l'organisation dans \emph{Paramètres} \\ % R007
+\end{keshrefus}
+
+Les autres refus sont à la \S\ref{sec:pdf-qr-facture}.
+
+%%── 4 ──
+\subsection{Mon import CAMT.053 donne 0 transaction, que faire ?}\label{sec:faq-camt-vide}
+
+\keshconcept
+
+Kesh a lu le fichier, mais n'en a gardé aucune ligne. Le plus souvent, ces lignes étaient déjà dans Kesh. L'aperçu le dit avant l'import.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Déposez de nouveau le fichier, sans confirmer l'import.
+    \item Lisez dans l'aperçu la période, le nombre de transactions et les avertissements.
+    \item Cherchez la cause dans le tableau.
+    \item Cliquez sur \emph{Annuler}, ou confirmez l'import si l'aperçu est juste.
+\end{keshetapes}
+
+\keshregles
+
+{\renewcommand{\keshtitrerefus}{Ce que montre l'aperçu}\renewcommand{\keshtitrepourquoi}{Cause}%
+\begin{keshrefus}
+    des transactions qui chevauchent un import précédent & elles sont déjà dans Kesh, qui les ignore par défaut & rien à faire, ou voyez la \S\ref{sec:doublons-kesh} \\ % R008
+    des relevés ignorés & ils sont d'un autre compte, ou ce sont d'autres relevés du même compte & importez-les sur leur compte. Pour le même compte, demandez à la banque un fichier par relevé \\ % R009
+    aucune transaction & le relevé est vide pour sa période & vérifiez la période demandée à la banque \\ % R010
+\end{keshrefus}}
 
 \begin{itemize}
-    \item Pour un \textbf{paiement de client}, enregistrez le règlement \textbf{depuis la fiche de la facture} (\emph{Enregistrer un règlement}, \S\ref{sec:reglement-client}). N'utilisez ni \emph{Écriture manuelle} ni \emph{Éclater}~: la facture resterait due. Ne créez pas non plus de règle d'affectation pour un paiement de client~: elle porterait le paiement en produit --- le produit serait compté deux fois, et la facture resterait due, sans que rien le signale. Puis rattachez la transaction à ce règlement (\emph{Rattacher à une écriture existante} sur sa ligne, \S\ref{sec:rattacher-reglement})~: elle passe rapprochée, sans écriture.
-    \item Pour le \textbf{paiement d'un fournisseur}, \textbf{saisissez} la facture fournisseur et \textbf{validez-la} depuis sa fiche (\S\ref{sec:factures-fournisseurs}), sans y enregistrer de paiement~: le paiement est cette transaction. Revenez ici~: la facture est proposée pour le débit, et \emph{Accepter} la règle. Si la dépense est \textbf{déjà réglée} par un autre chemin --- payée depuis la fiche, par un lot confirmé, par une écriture saisie au journal, ou facture payée puis annulée ---, n'acceptez aucune proposition pour ce débit~: rattachez-le à l'écriture déjà passée (\emph{Rattacher à une écriture existante}, \S\ref{sec:rattacher-reglement}~; encadré «~Dépense déjà réglée par un autre chemin~», \S\ref{sec:matching-fournisseur}).
-    \item Pour une \textbf{charge} diverse --- ou des intérêts reçus, un virement vers un autre de vos comptes, un apport privé ---, utilisez \emph{Écriture manuelle} ou \emph{Éclater}~; pour une charge récurrente (loyer, abonnement, frais bancaires), créez une règle d'affectation.
+    \item Un fichier d'un autre compte, ou d'un autre format, est refusé avec un message. Il ne donne jamais 0 transaction (\S\ref{sec:import-dans-kesh}). % R011
+    \item Les exercices ne comptent pas~: Kesh importe aussi une transaction antérieure à votre premier exercice. % R012
+    \item Dans \emph{Imports précédents}, le nom du fichier ouvre le détail d'un import et ses transactions. % R013
 \end{itemize}
 
+%%── 5 ──
+\subsection{Kesh refuse mon relevé CAMT.053, faute de pouvoir vérifier les lignes déjà importées}\label{sec:faq-camt-refuse}
+
+\keshconcept
+
+Kesh ne sait pas relire ce fichier comme ses versions précédentes. Il ne peut donc pas écarter les lignes qu'elles auraient déjà importées. Il n'a rien enregistré.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Demandez à votre banque un nouvel export de ce relevé, puis importez-le.
+    \item À défaut, cherchez les lignes du relevé déjà présentes dans les imports du compte.
+    \item Saisissez les autres avec un relevé à la main (\S\ref{sec:releve-manuel}).
+\end{keshetapes}
+
+\keshregles
+
+Aucune confirmation ne lève ce refus. Ses causes sont à la \S\ref{sec:doublons-kesh}.
+
+%%── 6 ──
+\subsection{Ma banque ne propose ni CAMT.053 ni CSV, que faire ?}\label{sec:faq-sans-fichier}
+
+\keshconcept
+
+Vous saisissez le relevé à la main. Il se rapproche ensuite comme un relevé importé.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Ouvrez \emph{Quotidien} → \emph{Importer des relevés}.
+    \item Cliquez sur \emph{Saisir un relevé à la main}, puis suivez la \S\ref{sec:releve-manuel}.
+\end{keshetapes}
+
+\keshregles
+
+Si votre banque propose un jour un fichier, lisez d'abord la \S\ref{sec:releve-manuel}~: Kesh ne reconnaît presque jamais une ligne déjà saisie.
+
+%%── 7 ──
+\subsection{Une transaction bancaire ne reçoit aucune proposition, est-ce normal ?}\label{sec:faq-aucun-match}
+
+\keshconcept
+
+Oui. Kesh ne propose une facture que si le montant et la date s'accordent, et si un indice la relie au paiement. Il propose aussi le paiement d'un décompte de TVA déposé, dès que son montant est confirmé (\S\ref{sec:matching-tva}). Sans l'un ni l'autre, il propose une règle d'affectation, s'il en trouve une. Sinon, la ligne dit «~Aucune correspondance~».
+
+\keshmiseenoeuvre
+
+Le geste dépend de ce que paie la transaction.
+
+\Needspace{5\baselineskip}
+\noindent\textbf{Un client vous a payé une facture}
+
+\begin{keshetapes}
+    \item Ouvrez la fiche de la facture et cliquez sur \emph{Enregistrer un règlement} (\S\ref{sec:reglement-client}).
+    \item Revenez à \emph{Mensuel} → \emph{Réconciliation}.
+    \item Sur la ligne, cliquez sur \emph{Rattacher à une écriture existante} et choisissez ce règlement (\S\ref{sec:rattacher-reglement}).
+\end{keshetapes}
+
+Si le paiement diffère un peu de la facture, \emph{Régler des factures…} le traite en un seul geste (\S\ref{sec:reglement-groupe}).
+
+\Needspace{5\baselineskip}
+\noindent\textbf{Vous avez payé un fournisseur}
+
+\begin{keshetapes}
+    \item Saisissez la facture, puis validez-la depuis sa fiche (\S\ref{sec:factures-fournisseurs}). N'y enregistrez pas de paiement.
+    \item Revenez à la réconciliation, où Kesh propose la facture.
+    \item Cochez la ligne, puis cliquez sur \emph{Accepter}.
+\end{keshetapes}
+
+Si cette dépense est déjà dans vos livres, n'acceptez aucune proposition. Rattachez la transaction à son écriture (\S\ref{sec:rattacher-reglement}).
+
+\Needspace{5\baselineskip}
+\noindent\textbf{C'est une autre opération}
+
+Pour des frais, des intérêts, un virement interne ou un apport privé, cliquez sur \emph{Écriture manuelle} ou sur \emph{Éclater}. Pour une charge qui revient, créez une règle d'affectation (\S\ref{sec:regles-affectation}). Pour un paiement de TVA, suivez la \S\ref{sec:decompte-tva-payer}.
+
+\keshregles
+
+{\renewcommand{\keshtitrerefus}{Kesh ne propose pas…}\renewcommand{\keshtitrequefaire}{Détail}%
+\begin{keshrefus}
+    une facture client dont le reste dû est inférieur au paiement, ou le dépasse de plus de 5~centimes & le montant ne s'accorde pas, même en ajoutant ses frais de rappel & \S\ref{sec:algorithme-matching}, \S\ref{sec:frais-de-rappel} \\ % R014
+    une facture client payée plus de 30~jours après son échéance et son dernier rappel & le lien avec le paiement est trop incertain & \S\ref{sec:algorithme-matching} \\ % R015
+    une facture client datée de plus d'un jour après le paiement & un paiement ne précède pas sa facture & \S\ref{sec:facture-posterieure} \\ % R016
+    une facture client que ni son montant exact, ni la référence, ni le nom du payeur ne désignent & aucun indice ne la relie au paiement & \S\ref{sec:reference-qr-rapprochement} \\ % R017
+    une facture client, sur une carte de crédit & un client ne paie pas sur votre carte & \S\ref{sec:ou-compte-propose} \\ % R049
+    une facture fournisseur en brouillon, d'un autre total, ou trop éloignée du débit par sa date & ce débit ne la paie sans doute pas & \S\ref{sec:matching-fournisseur} \\ % R018
+    rien, pour un débit du montant d'une facture d'un lot de paiement en cours sur ce compte bancaire & ce débit est peut-être celui du lot & \S\ref{sec:matching-fournisseur} \\ % R019
+    une facture, pour une transaction qui n'est pas en CHF & seuls les paiements en CHF en reçoivent une & \S\ref{sec:reconciliation} \\ % R020
+    une règle, si son compte est archivé ou ne reçoit plus d'écriture & l'écriture serait impossible & \S\ref{sec:regles-affectation} \\ % R021
+\end{keshrefus}}
+
+\begin{itemize}
+    \item Une règle ne s'affiche que si aucune facture ni aucun décompte de TVA ne correspond. % R022
+    \item Kesh ne propose pas non plus de règle quand la référence ou le nom désigne une facture dont le montant diffère de quelques centimes (\S\ref{sec:algorithme-matching}). % R050
+    \item Si une proposition est refusée au moment de l'accepter, Kesh dit pourquoi sous \emph{Échecs partiels}. Si la facture a changé entre-temps, rechargez la page. % R023
+\end{itemize}
+
+\begin{keshwarning}
+Pour un paiement de client, n'employez ni \emph{Écriture manuelle}, ni \emph{Éclater}, ni une règle d'affectation. La facture resterait due, et le produit pourrait être compté deux fois, sans que rien le signale. % R024
+\end{keshwarning}
+
+%%── 8 ──
 \subsection{Kesh affiche «~Une valeur saisie est refusée~», que faire ?}\label{sec:faq-valeur-refusee}
 
-Le message complet est «~Une valeur saisie est refusée, par exemple une date hors des limites (du 01.01.1000 au 31.12.9999). Vérifiez les champs du formulaire.~» Le serveur n'a pas su lire un champ du formulaire~; une date hors de ces limites en est un exemple, pas la seule cause. Rien n'a été enregistré. Relisez les champs, corrigez la valeur, puis enregistrez de nouveau.
+\keshconcept
 
-Sur l'écran des lots de paiement (\emph{Date d'exécution souhaitée}), ces limites sont tenues par le navigateur~: une année hors des limites, ou une date vide, est refusée par une bulle du navigateur, dans sa langue, avant tout envoi. Sur l'écran des comptes analytiques, \emph{Début} et \emph{Fin} n'acceptent qu'une année à quatre chiffres, et Kesh refuse une date illisible par son propre message, sous le champ (\S\ref{sec:analytique-creer}). Dans les deux cas, ce message n'apparaît pas.
+Le serveur n'a pas su lire un champ du formulaire. Il n'a rien enregistré. Le message cite l'exemple d'une date hors des limites, du 01.01.1000 au 31.12.9999. Ce n'est pas la seule cause.
 
-\subsection{Comment changer la langue d'une facture ?}
+\keshmiseenoeuvre
 
-La langue de la facture suit la langue de communication du client (champ \emph{Langue} du contact). Pour une facture ponctuelle dans une autre langue, vous pouvez forcer la langue dans le formulaire de création de facture.
+\begin{keshetapes}
+    \item Relisez chaque champ du formulaire, les dates d'abord.
+    \item Corrigez la valeur fausse.
+    \item Enregistrez de nouveau.
+\end{keshetapes}
 
-La communication du QR-code («~Facture F-…~», «~Rechnung F-…~») suit elle aussi la langue de la facture. Une facture dont le PDF a été \textbf{figé avant la version 0.15.0} (téléchargée ou envoyée par e-mail) garde la sienne, en français, tant que ce PDF n'est pas refigé ; une facture validée avant cette version mais jamais téléchargée ni envoyée prend la communication de sa langue à son premier PDF. Les \textbf{rappels}, produits à chaque envoi, portent toujours celle de la langue du client : le rappel d'une facture figée en français peut donc porter «~Rechnung F-…~». Le rapprochement bancaire n'en est pas touché : il lit le numéro de la facture, non le mot qui le précède.
-
-\subsection{Comment exporter mes données pour migration ?}
-
-Utilisez l'\emph{Export ZIP de souveraineté} (cf. section dédiée), en tenant compte de ce qu'il ne contient pas. Seuls le Comptable et l'Administrateur le téléchargent, jamais une clé API. Le format CSV ouvert se relit dans un tableur et s'importe dans la plupart des logiciels comptables.
-
-\subsection{Comment puis-je revenir en arrière sur une action ?}
-
-Selon l'action :
+\keshregles
 
 \begin{itemize}
-    \item Écriture saisie à la main, d'un exercice ouvert~: le bouton «~Modifier~» de sa
-          fiche --- chaque modification est tracée, avant et après~; une écriture dont une
-          ligne est lettrée se délettre d'abord, depuis le lien du code que porte son motif
-          (\S\ref{sec:lettrage}). Sinon, le bouton
-          «~Contre-passer~»~: Kesh crée l'écriture inverse, garde l'origine, et lie les deux
-          --- la correction reste visible. Une écriture saisie par erreur se
-          \textbf{supprime} depuis la même fiche, dans le même cadre que la modification~:
-          son numéro n'est pas réattribué, et la suppression est tracée avec son contenu.
-          On atteint la fiche depuis la liste des écritures, en cliquant sur la ligne.
-    \item Écriture appartenant à une pièce (facture, avoir, facture fournisseur,
-          règlement, rapprochement) : elle n'est pas contre-passable directement --- passez
-          par le chemin de la pièce, que l'écran vous indique.
-    \item Écriture d'un exercice \textbf{clôturé}~: elle reste contre-passable, et la
-          contre-passation tombe dans l'exercice \textbf{courant} --- c'est la pratique
-          comptable, et il n'y a donc aucune raison de rouvrir l'exercice pour corriger une
-          écriture. \textbf{Une exception}~: un \textbf{règlement} --- de facture client
-          (\S\ref{sec:reglement-client}) comme de facture fournisseur ---, un
-          \textbf{rapprochement bancaire} (\S\ref{sec:annuler-rapprochement}) et une
-          \textbf{facture fournisseur} dont l'achat est dans un exercice clôturé
-          (\S\ref{sec:annuler-facture-fournisseur}) ne s'annulent pas~: un administrateur doit
-          d'abord rouvrir les exercices clôturés jusqu'à celui de la pièce, en commençant par
-          le plus récent. De même, un règlement, un solde, un rapprochement, un paiement ou une
-          facture fournisseur dont le \textbf{lettrage} est figé par une période close ne
-          s'annule pas tant qu'un administrateur n'a pas fait reculer le verrou et/ou rouvert
-          les exercices clôturés (\S\ref{sec:verrou-periode}).
-    \item Facture client validée~: dévalidez-la d'abord, corrigez-la, puis revalidez-la
-          (\S\ref{sec:suppression-facture}). Si quelque chose la retient, ou si votre client l'a déjà
-          reçue, émettez un avoir (\S\ref{sec:avoirs}), puis une nouvelle facture. Un règlement
-          s'annule d'abord dans les deux cas (\S\ref{sec:annuler-reglement}).
-    \item Facture fournisseur~: un brouillon se corrige, ou se supprime (administrateur)~; une
-          facture validée dont la saisie est fausse se repasse en brouillon, se corrige et se
-          revalide (\S\ref{sec:repasser-brouillon})~; une facture annulée par erreur se repasse
-          en brouillon, ses écritures d'achat et de contre-passation supprimées --- avec une
-          confirmation, depuis la version~0.20.0, si une facture équivalente est active
-          (\S\ref{sec:doublons-fournisseur})~; une facture qui n'était pas due s'annule depuis
-          sa fiche, validée ou payée (\S\ref{sec:annuler-facture-fournisseur})~; payée, son règlement reste au grand
-          livre, détaché --- un paiement sans facture. La fiche de ce paiement n'offre ni «~Modifier~» ni «~Supprimer~»~: elle affiche le motif, et la contre-passation reste disponible.
-    \item Rapprochement bancaire~: il s'annule depuis le détail de l'import bancaire, ou depuis
-          la fiche de la facture \textbf{client} qu'il a réglée (\S\ref{sec:annuler-rapprochement})~; son
-          écriture est contre-passée, et un règlement de facture qu'il avait créé est retiré ---
-          le paiement d'une facture fournisseur aussi, qui redevient validée, à payer.
+    \item Dans un lot de paiement, le navigateur refuse lui-même une \emph{Date d'exécution souhaitée} vide ou hors des limites. Il le dit dans une bulle, dans sa langue. % R025
+    \item Pour un compte analytique, Kesh refuse une date illisible par un message sous le champ (\S\ref{sec:analytique-creer}). % R026
 \end{itemize}
 
-Le journal d'audit garde toujours la trace de l'action originale ET de l'action de retour.
+%%── 9 ──
+\subsection{Comment changer la langue d'une facture ?}\label{sec:faq-langue-facture}
+
+\keshconcept
+
+La facture suit la langue de correspondance du client. Le formulaire de la facture n'a pas de choix de langue.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Ouvrez la fiche du client et choisissez sa \emph{Langue de correspondance}.
+    \item Enregistrez la fiche.
+    \item Validez la facture, puis cliquez sur \emph{Télécharger PDF}.
+    \item Pour une seule facture, rétablissez ensuite la langue du client.
+\end{keshetapes}
+
+\keshregles
+
+\begin{itemize}
+    \item La langue se fige avec le PDF, au premier téléchargement ou envoi (\S\ref{sec:pdf-fige}). Changez-la donc avant. % R027
+    \item Les conditions de paiement gardent la langue du jour où elles ont été remplies. Relisez-les dans le brouillon. % R028
+    \item Le mot qui précède le numéro dans le code QR suit la même langue~: «~Facture F-…~», «~Rechnung F-…~». % R029
+    \item Un PDF figé par une ancienne version de Kesh peut porter ce mot en français, quelle que soit la langue du client. % R030
+    \item Un rappel n'est jamais figé. Il suit la langue du client au jour de l'envoi, même si elle diffère de celle de la facture. % R031
+\end{itemize}
+
+%%── 10 ──
+\subsection{Comment exporter mes données vers un autre logiciel ?}\label{sec:faq-exporter}
+
+\keshconcept
+
+L'\emph{Export global} donne votre comptabilité en fichiers CSV, dans une archive ZIP. Un tableur les ouvre.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Lisez ce que l'export ne contient pas (\S\ref{sec:export-exclusions}).
+    \item Téléchargez l'export (\S\ref{sec:export-telecharger}).
+    \item Demandez à l'éditeur de votre autre logiciel comment il lit ces fichiers.
+\end{keshetapes}
+
+\keshregles
+
+Seuls le \emph{Comptable} et l'\emph{Administrateur} téléchargent l'export (\S\ref{sec:export-contenu}).
+
+%%── 11 ──
+\subsection{Comment revenir en arrière ?}\label{sec:faq-revenir}
+
+\keshconcept
+
+Presque tout se corrige, mais chaque opération a son propre geste. Le journal d'audit garde la trace de l'opération et de sa correction (\S\ref{sec:tracabilite}).
+
+\keshmiseenoeuvre
+
+Cherchez dans le tableau ce que vous voulez défaire, puis suivez la section citée.
+
+\keshregles
+
+{\renewcommand{\keshtitrerefus}{À défaire}\renewcommand{\keshtitrepourquoi}{Le geste}\renewcommand{\keshtitrequefaire}{Détail}%
+\begin{keshrefus}
+    une écriture saisie à la main & \emph{Modifier} ou \emph{Supprimer} sur sa fiche & \S\ref{sec:modifier-ecriture} \\ % R032
+    une écriture que Kesh ne laisse plus modifier & \emph{Contre-passer} sur sa fiche~: Kesh crée l'écriture inverse & \S\ref{sec:contre-passation} \\ % R033
+    une facture client en brouillon & \emph{Modifier}, ou \emph{Supprimer} par un administrateur & \S\ref{sec:facturation} \\ % R034
+    une facture client validée, pas encore envoyée & \emph{Dévalider}, puis corriger et valider & \S\ref{sec:suppression-facture} \\ % R035
+    une facture client déjà reçue par le client & \emph{Créer un avoir}, puis une nouvelle facture & \S\ref{sec:avoirs} \\ % R036
+    un règlement de client & \emph{Annuler le règlement} sur la fiche de la facture & \S\ref{sec:annuler-reglement} \\ % R037
+    une facture fournisseur en brouillon & \emph{Modifier}, ou \emph{Supprimer le brouillon} par un administrateur & \S\ref{sec:brouillon-fournisseur} \\ % R038
+    une facture fournisseur validée ou annulée, mal saisie & \emph{Repasser en brouillon}, puis corriger & \S\ref{sec:repasser-brouillon} \\ % R039
+    une facture fournisseur qui n'était pas due & \emph{Annuler la facture}. Si elle était payée, son paiement reste dans les livres & \S\ref{sec:annuler-facture-fournisseur} \\ % R040
+    un rapprochement bancaire & \emph{Annuler le rapprochement} dans le détail de l'import, ou sur la fiche de la facture client & \S\ref{sec:annuler-rapprochement} \\ % R041
+\end{keshrefus}}
+
+\begin{itemize}
+    \item L'écriture d'une facture, d'un avoir, d'un règlement ou d'un rapprochement ne se corrige pas depuis sa fiche. Celle-ci indique la pièce à ouvrir. % R042
+    \item Une écriture lettrée se délettre avant d'être modifiée ou supprimée (\S\ref{sec:lettrage}). % R043
+    \item Le numéro d'une écriture supprimée n'est pas réattribué. % R044
+    \item Une facture réglée ne se dévalide pas et ne reçoit pas d'avoir. Annulez d'abord ses règlements. % R045
+\end{itemize}
+
+\Needspace{6\baselineskip}
+\noindent\textbf{Dans un exercice clôturé}
+
+\begin{itemize}
+    \item Une écriture saisie à la main se contre-passe encore, à la date du jour, dans l'exercice ouvert. Inutile de rouvrir l'ancien. % R046
+    \item Un règlement, un rapprochement ou une facture fournisseur ne s'annulent pas. Un administrateur rouvre d'abord les exercices clôturés, du plus récent jusqu'au bon. % R047
+    \item Un verrou de période peut aussi empêcher leur annulation, même après la réouverture. Un administrateur le recule alors (\S\ref{sec:verrou-periode}). % R048
+\end{itemize}
+
+\keshfintroisparties
 

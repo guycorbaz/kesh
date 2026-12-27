@@ -117,7 +117,10 @@ async fn expired_token_is_not_valid(pool: MySqlPool) {
     let company_id = create_test_company(&pool).await;
     let user_id = create_user(&pool, "bob", company_id, None).await;
     let token_hash = hash("expired");
-    let expires_at = (Utc::now() - ChronoDuration::minutes(1)).naive_utc();
+    // Échue pour la base, qui juge par `NOW(3)` (#1208).
+    let expires_at = kesh_db::test_fixtures::echeance_par_la_base(&pool, -60)
+        .await
+        .unwrap();
 
     password_reset_tokens::create(&pool, user_id, &token_hash, expires_at)
         .await

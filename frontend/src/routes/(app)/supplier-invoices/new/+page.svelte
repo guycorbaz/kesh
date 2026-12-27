@@ -29,6 +29,7 @@
 	import { createSupplierInvoice } from '$lib/features/supplier-invoices/supplier-invoices.api';
 	import type { CreateSupplierInvoiceRequest } from '$lib/features/supplier-invoices/supplier-invoices.types';
 	import SupplierInvoiceForm from '$lib/features/supplier-invoices/SupplierInvoiceForm.svelte';
+	import { clePiece, retenir } from '$lib/features/invoices/invoice-warnings.svelte';
 	import {
 		proposeSuppliers,
 		searchTermsFor,
@@ -174,7 +175,12 @@
 	 * **brouillon**, sans écriture — la notification le dit.
 	 */
 	async function save(req: CreateSupplierInvoiceRequest) {
+		// Story 85-7b (AC-15) : la complétion reçoit la même requête que la création (codes,
+		// convention, TVA facturée, ligne de TVA seule) — aucun formulaire parallèle.
 		const created = doc ? await completeImport(doc.id, req) : await createSupplierInvoice(req);
+		// Story 85-7b (AC-12) : les avertissements de la réponse, retenus AVANT le `goto` ; la fiche
+		// les prend (un `GET` ne les rend pas).
+		retenir(clePiece('supplier-invoice', created.id), created.warnings);
 		notifySuccess(i18nMsg('imported-supplier-invoices-completed', 'Brouillon enregistré.'));
 		await goto(`/supplier-invoices/${created.id}`);
 	}
@@ -240,12 +246,7 @@
 </div>
 
 {#if !canWrite}
-	<p class="text-sm text-text-muted" data-testid="supplier-invoice-new-forbidden">
-		{i18nMsg(
-			'supplier-invoices-new-forbidden',
-			'Votre rôle ne permet pas de saisir une facture fournisseur.',
-		)}
-	</p>
+	<!-- 108-4 : rien à dire — la garde de route renvoie à la liste ; filet d'un rôle changé en session (le 403 règle). -->
 {:else if loading}
 	<p class="text-sm text-text-muted" data-testid="supplier-invoice-new-loading">
 		{i18nMsg('common-loading', 'Chargement…')}

@@ -316,7 +316,7 @@ pub async fn create_payment_batch(
         supplier_invoice_ids: req.supplier_invoice_ids,
     };
     let outcome = kesh_db::retry::retry_on_deadlock("payment_batches::create", || {
-        payment_batches::create_batch(&state.pool, new.clone(), current_user.user_id)
+        payment_batches::create_batch(&state.pool, new.clone(), current_user.acteur())
     })
     .await?;
 
@@ -432,7 +432,7 @@ pub async fn confirm_payment_batch(
             company.id,
             id,
             req.payment_date,
-            current_user.user_id,
+            current_user.acteur(),
         )
     })
     .await?;
@@ -454,7 +454,7 @@ pub async fn cancel_payment_batch(
 ) -> Result<Json<PaymentBatchResponse>, AppError> {
     let company = get_company_for(&current_user, &state.pool).await?;
     let b =
-        payment_batches::cancel_batch(&state.pool, company.id, id, current_user.user_id).await?;
+        payment_batches::cancel_batch(&state.pool, company.id, id, current_user.acteur()).await?;
     Ok(Json(
         PaymentBatchResponse::from_parts(&state.pool, company.id, b.batch, b.items).await,
     ))

@@ -21,6 +21,7 @@ use kesh_db::entities::Language;
 use kesh_db::entities::contact::{Contact, ContactType, ContactUpdate, NewContact, Salutation};
 use kesh_db::errors::DbError;
 use kesh_db::repositories::contacts::{self, ContactSortBy};
+use kesh_db::repositories::invoices;
 
 use crate::AppState;
 use crate::errors::AppError;
@@ -99,6 +100,11 @@ pub struct CreateContactRequest {
     pub phone: Option<String>,
     #[serde(default)]
     pub ide_number: Option<String>,
+    /// Story 85-4a (AC-11) — numéro TVA du contact (suisse `CHE…` contrôlé,
+    /// étranger de 2 à 20 lettres ou chiffres), facultatif ; au `PUT`,
+    /// remplacement complet comme les autres champs.
+    #[serde(default)]
+    pub vat_number: Option<String>,
     /// Numéro de client (Story 16-3b, #151). Absent/null/`""` = non renseigné
     /// — `normalize_optional` effondre le vide en `None`, sans quoi deux
     /// contacts soumis avec `""` percuteraient l'unicité.
@@ -142,6 +148,11 @@ pub struct UpdateContactRequest {
     pub phone: Option<String>,
     #[serde(default)]
     pub ide_number: Option<String>,
+    /// Story 85-4a (AC-11) — numéro TVA du contact (suisse `CHE…` contrôlé,
+    /// étranger de 2 à 20 lettres ou chiffres), facultatif ; au `PUT`,
+    /// remplacement complet comme les autres champs.
+    #[serde(default)]
+    pub vat_number: Option<String>,
     /// Numéro de client (Story 16-3b, #151). Absent/null/`""` = non renseigné
     /// — `normalize_optional` effondre le vide en `None`, sans quoi deux
     /// contacts soumis avec `""` percuteraient l'unicité.
@@ -192,6 +203,8 @@ pub struct ContactResponse {
     pub phone: Option<String>,
     /// Forme normalisée `"CHE109322551"`. Le frontend la formate pour l'affichage.
     pub ide_number: Option<String>,
+    /// Story 85-4a (AC-11) — numéro TVA, forme normalisée (`CHE…` sans suffixe).
+    pub vat_number: Option<String>,
     /// Numéro de client attribué par l'émetteur (Story 16-3b, #151).
     pub client_number: Option<String>,
     pub default_payment_terms: Option<String>,
@@ -209,6 +222,12 @@ pub struct ContactResponse {
     pub version: i32,
     pub created_at: NaiveDateTime,
     pub updated_at: NaiveDateTime,
+    /// Nombre de factures émises du contact — validées, ou annulées par un avoir
+    /// (Story 72-6a, #2083). Au-delà de zéro, un client le reste : la case
+    /// « Client » est grisée et `PUT` refuse de la décocher. Absent (omis) là où
+    /// la réponse se construit sans lecture (candidats fournisseur).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub client_invoice_count: Option<i64>,
 }
 
 impl From<Contact> for ContactResponse {
@@ -238,6 +257,7 @@ impl From<Contact> for ContactResponse {
             // Copie directe — déjà normalisée en base via CheNumber::new().as_str()
             // au moment de l'INSERT. Pas de re-parse CheNumber ici.
             ide_number: c.ide_number,
+            vat_number: c.vat_number,
             client_number: c.client_number,
             default_payment_terms: c.default_payment_terms,
             default_payment_terms_days: c.default_payment_terms_days,
@@ -250,6 +270,7 @@ impl From<Contact> for ContactResponse {
             version: c.version,
             created_at: c.created_at,
             updated_at: c.updated_at,
+            client_invoice_count: None,
         }
     }
 }
@@ -334,6 +355,26 @@ fn validate_optional_ide(raw: Option<String>) -> Result<Option<String>, AppError
         AppError::Validation("Numéro IDE suisse invalide (format ou checksum)".into())
     })?;
     Ok(Some(che.as_str().to_string()))
+}
+
+/// Story 85-4a (AC-11, C-4a-14) — le numéro TVA optionnel d'un contact, par la
+/// fonction pure unique de `kesh-core` (règle des inscriptions) ; vide → `None`.
+/// Refus `400 CONTACT_VAT_NUMBER_INVALID`, `details { field: "vatNumber" }`.
+fn validate_optional_vat_number(raw: Option<String>) -> Result<Option<String>, AppError> {
+    let Some(s) = raw else { return Ok(None) };
+    if s.trim().is_empty() {
+        return Ok(None);
+    }
+    // Revue de code P1 (M1), P2 (L-1) : la cause fermée vient de `kesh-core`
+    // (numéro suisse ou étranger), traduite à la réponse.
+    kesh_core::accounting::vat_settings::normaliser_numero_tva_contact(&s)
+        .map(Some)
+        .map_err(|cause| {
+            DbError::VatDocumentRefused(
+                kesh_db::errors::RefusDocumentTva::ContactVatNumberInvalid { cause },
+            )
+            .into()
+        })
 }
 
 /// Validation commune des champs métier (create + update).
@@ -540,6 +581,7 @@ fn contact_response_with_label(
     contact: Contact,
     company: &kesh_db::entities::company::Company,
     i18n: &kesh_i18n::I18nBundle,
+    client_invoice_count: i64,
 ) -> ContactResponse {
     let language = crate::routes::invoice_email::resolve_language(&contact, company);
     let label = contact
@@ -547,6 +589,7 @@ fn contact_response_with_label(
         .map(|d| payment_terms_label(d, kesh_i18n::Locale::from(language.as_str()), i18n));
     let mut resp = ContactResponse::from(contact);
     resp.default_payment_terms_label = label;
+    resp.client_invoice_count = Some(client_invoice_count);
     resp
 }
 
@@ -610,6 +653,7 @@ pub async fn list_contacts(
     let carnet::PageContacts {
         page: result,
         societe: company,
+        nb_factures: counts,
     } = carnet::lister(
         &ContexteAcces::depuis_api(&current_user),
         &state.lecture(),
@@ -621,7 +665,10 @@ pub async fn list_contacts(
         items: result
             .items
             .into_iter()
-            .map(|c| contact_response_with_label(c, &company, &state.i18n))
+            .map(|c| {
+                let n = counts.get(&c.id).copied().unwrap_or(0);
+                contact_response_with_label(c, &company, &state.i18n, n)
+            })
             .collect(),
         total: result.total,
         limit: result.limit,
@@ -641,6 +688,7 @@ pub async fn get_contact(
     let carnet::FicheContact {
         contact,
         societe: company,
+        nb_factures,
     } = carnet::detail(
         &ContexteAcces::depuis_api(&current_user),
         &state.lecture(),
@@ -651,7 +699,41 @@ pub async fn get_contact(
         contact,
         &company,
         &state.i18n,
+        nb_factures,
     )))
+}
+
+/// Paramètres de `GET /api/v1/contacts/{id}/account` (Story 72-1) : la page et
+/// le sens de la chronologie.
+#[derive(Debug, Deserialize)]
+pub struct CustomerAccountQuery {
+    pub limit: Option<i64>,
+    pub offset: Option<i64>,
+    pub order: Option<String>,
+}
+
+/// GET /api/v1/contacts/{id}/account — le compte d'un client (Story 72-1,
+/// #2083) : solde ventilé (ligne de la balance âgée), factures ouvertes, frais
+/// de rappel, chronologie. Tout rôle, lecture, sans trace ; `404` pour un
+/// contact absent ou d'une autre société. `services::comptes_clients::compte`.
+pub async fn get_customer_account(
+    State(state): State<AppState>,
+    Extension(current_user): Extension<CurrentUser>,
+    Path(id): Path<i64>,
+    Query(q): Query<CustomerAccountQuery>,
+) -> Result<Json<crate::services::comptes_clients::CompteClient>, AppError> {
+    let compte = crate::services::comptes_clients::compte(
+        &ContexteAcces::depuis_api(&current_user),
+        &state.lecture(),
+        id,
+        crate::services::comptes_clients::DemandeCompteClient {
+            limit: q.limit,
+            offset: q.offset,
+            order: q.order,
+        },
+    )
+    .await?;
+    Ok(Json(compte))
 }
 
 /// POST /api/v1/contacts — crée un contact.
@@ -699,6 +781,7 @@ pub async fn create_contact(
         email: v.email,
         phone: v.phone,
         ide_number: v.ide_number,
+        vat_number: validate_optional_vat_number(req.vat_number)?,
         client_number: v.client_number,
         default_payment_terms: v.default_payment_terms,
         default_payment_terms_days: v.default_payment_terms_days,
@@ -708,13 +791,17 @@ pub async fn create_contact(
         salutation: req.salutation.unwrap_or_default(),
     };
 
-    let contact = contacts::create(&state.pool, current_user.user_id, new)
+    let contact = contacts::create(&state.pool, current_user.acteur(), new)
         .await
         .map_err(map_contact_error)?;
 
     Ok((
         StatusCode::CREATED,
-        Json(contact_response_with_label(contact, &company, &state.i18n)),
+        Json({
+            let n = invoices::count_issued_by_contact(&state.pool, contact.company_id, contact.id)
+                .await?;
+            contact_response_with_label(contact, &company, &state.i18n, n)
+        }),
     ))
 }
 
@@ -766,6 +853,8 @@ pub async fn update_contact(
         email: v.email,
         phone: v.phone,
         ide_number: v.ide_number,
+        // Story 85-4a (AC-11) : remplacement complet, comme les autres champs.
+        vat_number: validate_optional_vat_number(req.vat_number)?,
         client_number: v.client_number,
         default_payment_terms: v.default_payment_terms,
         default_payment_terms_days: v.default_payment_terms_days,
@@ -774,17 +863,17 @@ pub async fn update_contact(
         salutation: req.salutation.unwrap_or_default(),
     };
 
-    let contact = contacts::update(&state.pool, id, req.version, current_user.user_id, changes)
+    let contact = contacts::update(&state.pool, id, req.version, current_user.acteur(), changes)
         .await
         .map_err(map_contact_error)?;
 
     // #245 : Company requise pour la langue d'instance (fallback du libellé).
     let company = get_company_for(&current_user, &state.pool).await?;
-    Ok(Json(contact_response_with_label(
-        contact,
-        &company,
-        &state.i18n,
-    )))
+    Ok(Json({
+        let n =
+            invoices::count_issued_by_contact(&state.pool, contact.company_id, contact.id).await?;
+        contact_response_with_label(contact, &company, &state.i18n, n)
+    }))
 }
 
 /// PUT /api/v1/contacts/{id}/archive — archive un contact.
@@ -800,15 +889,15 @@ pub async fn archive_contact(
         .await?
         .ok_or(AppError::Database(DbError::NotFound))?;
 
-    let contact = contacts::archive(&state.pool, id, req.version, current_user.user_id).await?;
+    let contact = contacts::archive(&state.pool, id, req.version, current_user.acteur()).await?;
 
     // #245 : uniformité API — le libellé est posé sur les 5 endpoints contacts.
     let company = get_company_for(&current_user, &state.pool).await?;
-    Ok(Json(contact_response_with_label(
-        contact,
-        &company,
-        &state.i18n,
-    )))
+    Ok(Json({
+        let n =
+            invoices::count_issued_by_contact(&state.pool, contact.company_id, contact.id).await?;
+        contact_response_with_label(contact, &company, &state.i18n, n)
+    }))
 }
 
 // ---------------------------------------------------------------------------

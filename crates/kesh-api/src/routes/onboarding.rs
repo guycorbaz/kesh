@@ -10,7 +10,14 @@
 //! - POST coordinates : step == 5
 //! - POST bank-account : step == 6
 //! - POST skip-bank : step == 6
+//! - POST finalize : step == 7
 //! - POST reset : aucun prérequis
+//!
+//! Droits (Story 113-1, #2072) : toutes les routes `POST` sont réservées à
+//! l'Administrateur en session (bloc `admin_routes` de `lib.rs` : `403 FORBIDDEN`
+//! au Comptable et au Consultation, `403 API_KEY_ADMIN_FORBIDDEN` à toute clé
+//! d'API) ; seule `GET state` est lue par tout rôle. Les gardes d'étape
+//! ci-dessus sont des états, la garde de groupe un droit.
 
 use axum::extract::State;
 use axum::{Extension, Json};
@@ -1242,7 +1249,7 @@ async fn finalize_inner(
     // (`create_if_absent_in_tx`) garantit l'idempotence sous finalize concurrent.
     // Audit log inséré uniquement si la création a effectivement eu lieu — par
     // le dépôt lui-même : `finalize` n'écrit PAS sa propre entrée d'exercice
-    // (Story 15-7a2, AC 7 ; son attribution par `::user` est la dette #431).
+    // (Story 15-7a2, AC 7).
     let new_fy = NewFiscalYear {
         company_id: company.id,
         name: exercice.nom.clone(),
@@ -1251,7 +1258,7 @@ async fn finalize_inner(
     };
     if let Err(e) = kesh_db::repositories::fiscal_years::create_if_absent_in_tx(
         &mut tx,
-        current_user.user_id,
+        current_user.acteur(),
         new_fy,
     )
     .await

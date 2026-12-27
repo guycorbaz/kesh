@@ -31,6 +31,7 @@ vi.mock('$lib/features/invoices/invoices.api', () => ({
 
 import Page from './+page.svelte';
 import { listInvoices, deleteInvoice } from '$lib/features/invoices/invoices.api';
+import { notifyError } from '$lib/shared/utils/notify';
 
 const REFUS = 'Refus simulé 105-1';
 
@@ -140,5 +141,30 @@ describe('liste des factures — Supprimer rouvert sans ancien refus (105-1, #21
 		await ouvrir(r, 0);
 		await tick();
 		expect(erreur()).toBeNull();
+	});
+
+	// 112-4 (#2161) — la suppression réussit, la relecture qui suit échoue : l'échec est celui de la
+	// liste (avis de chargement), jamais un refus de la suppression. M1 : retirer le `try`/`catch` de
+	// `load()` ; M2 : ne plus ôter la facture de `items` avant `load()`.
+	it('#2161 — suppression réussie, relecture en échec : avis de chargement, aucun refus de suppression (M1, M2)', async () => {
+		vi.mocked(deleteInvoice).mockResolvedValue(undefined as never);
+		const r = await demarrer();
+		await ouvrir(r, 0);
+		// La relecture suivante reste en attente : on regarde la liste avant qu'elle échoue.
+		let echouer: (e: unknown) => void = () => {};
+		vi.mocked(listInvoices).mockReturnValue(new Promise((_, rej) => (echouer = rej)));
+		await fireEvent.click(bouton('invoice-list-delete-confirm'));
+		await waitFor(() => expect(deleteInvoice).toHaveBeenCalledWith(1));
+		await waitFor(() => expect(dialogue()).toBeNull());
+		// (3) la facture supprimée a déjà quitté la liste affichée, avant l'issue de la relecture.
+		await waitFor(() => expect(r.getAllByTestId('invoice-list-delete-open')).toHaveLength(1));
+		expect(r.queryByText('Client 1')).toBeNull();
+		expect(r.queryByText('Client 2')).not.toBeNull();
+		echouer(new Error('Relecture simulée en échec'));
+		// (1) l'avis de chargement est affiché…
+		await waitFor(() => expect(r.queryByTestId('invoice-list-load-error')).not.toBeNull());
+		// (2) …et la suppression, elle, n'est pas annoncée en échec. Le dialogue est démonté : son avis
+		// `invoice-list-delete-dialog-error` ne pourrait pas paraître, seul `notifyError` prouve (M1b).
+		expect(notifyError).not.toHaveBeenCalled();
 	});
 });

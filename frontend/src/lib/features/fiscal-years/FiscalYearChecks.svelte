@@ -192,7 +192,7 @@
 							<Info class="h-4 w-4" />
 						{/if}
 					</span>
-					<div class="flex-1">
+					<div class="min-w-0 flex-1">
 						<p class="text-sm font-medium text-text">
 							{checkTitle(check.code)}
 							{#if check.status === 'attention'}

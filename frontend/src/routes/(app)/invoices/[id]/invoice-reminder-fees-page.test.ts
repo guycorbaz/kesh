@@ -22,6 +22,7 @@ vi.mock("$app/state", () => ({
   page: { params: { id: "5" }, url: new URL("http://localhost/invoices/5") },
 }));
 vi.mock("$lib/shared/utils/i18n.svelte", () => ({
+  i18nLocale: () => "fr-CH",
   i18nMsg: (
     _k: string,
     fallback: string,
@@ -116,6 +117,8 @@ vi.mock("$lib/features/credit-notes/credit-notes.api", () => ({
 
 import Page from "./+page.svelte";
 import { featureFlags } from "$lib/shared/utils/feature-flags.svelte";
+import { fetchAccounts } from "$lib/features/accounts/accounts.api";
+import { listBankAccounts } from "$lib/features/bank-accounts/bank-accounts.api";
 
 function invoice(partial: Partial<InvoiceResponse> = {}): InvoiceResponse {
   return {
@@ -654,5 +657,174 @@ describe("fiche facture — annuler un rappel (D30)", () => {
     await fireEvent.click(await r.findByTestId("reminder-cancel-confirm"));
     expect((await r.findByTestId("reminder-cancel-error")).textContent).toContain(message);
     expect(r.getByTestId("reminder-cancel-dialog")).toBeTruthy();
+    // AC5 : sans règlement à frais, le message seul s'affiche, sans bloc.
+    expect(r.queryByTestId("reminder-cancel-collected-by")).toBeNull();
+  });
+
+  describe("Story 111-8 (#1826) : le refus nomme les règlements qui ont encaissé les frais", () => {
+    const reglementFrais = (id: number, settledOn: string, feeAmount: string) => ({
+      id,
+      journalEntryId: 10 + id,
+      amount: "50.0000",
+      settledOn,
+      settlementType: "internal_account",
+      writeOffNature: null,
+      cancellable: true,
+      cancelBlockedBy: null,
+      cancelBlockedLabel: null,
+      cancelBlockedDocumentId: null,
+      feeAmount,
+    });
+    const chargee = async () =>
+      waitFor(() => expect(api.listInvoiceSettlements).toHaveBeenCalled());
+    const refuser = async (r: R) => {
+      api.cancelReminder.mockRejectedValue({
+        code: "REMINDER_FEE_COLLECTED",
+        message: "Des frais sont encaissés.",
+        status: 409,
+      });
+      const boutons = await r.findAllByTestId("reminder-history-cancel");
+      await fireEvent.click(boutons[0]);
+      await fireEvent.click(await r.findByTestId("reminder-cancel-confirm"));
+      await r.findByTestId("reminder-cancel-error");
+    };
+
+    it("deux règlements à frais : deux lignes (date et frais), le règlement sans frais n'est pas nommé (mutations : filtre inversé ou `>= 0`)", async () => {
+      auth.currentUser = { role: "Admin", username: "a", userId: "1" };
+      api.listInvoiceSettlements.mockResolvedValue([
+        reglementFrais(7, "2026-03-05", "20.00"),
+        reglementFrais(8, "2026-03-06", "0.00"),
+        reglementFrais(9, "2026-03-07", "5.50"),
+      ]);
+      const r = render(Page);
+      await chargee();
+      await refuser(r);
+      const lignes = await r.findAllByTestId("reminder-cancel-collected-row");
+      expect(lignes).toHaveLength(2);
+      expect(lignes[0].textContent).toContain("05.03.2026");
+      expect(lignes[0].textContent).toContain("20.00");
+      expect(lignes[1].textContent).toContain("07.03.2026");
+      expect(lignes[1].textContent).toContain("5.50");
+      expect(r.getByTestId("reminder-cancel-collected-by").textContent).not.toContain("06.03.2026");
+      expect(r.getByTestId("reminder-cancel-dialog")).toBeTruthy();
+    });
+
+    it("aucun règlement à frais : pas de bloc, le message seul (AC5)", async () => {
+      auth.currentUser = { role: "Admin", username: "a", userId: "1" };
+      api.listInvoiceSettlements.mockResolvedValue([reglementFrais(7, "2026-03-05", "0.00")]);
+      const r = render(Page);
+      await chargee();
+      await refuser(r);
+      expect(r.queryByTestId("reminder-cancel-collected-by")).toBeNull();
+      expect(r.getByTestId("reminder-cancel-error").textContent).toContain("Des frais");
+    });
+
+    it("liste en cours de relecture : pas de bloc, même si l'ancienne liste porte des frais (mutation : `settlementsLoaded` ignoré)", async () => {
+      auth.currentUser = { role: "Admin", username: "a", userId: "1" };
+      api.listInvoiceSettlements.mockResolvedValueOnce([reglementFrais(7, "2026-03-05", "20.00")]);
+      api.cancelInvoiceSettlement.mockResolvedValue({
+        invoice: invoice(),
+        reversalJournalEntryId: 12,
+      });
+      const r = render(Page);
+      await chargee();
+      // L'annulation d'un règlement réussit ; la relecture de la liste reste en suspens :
+      // `settlementsLoaded` est faux, l'ancienne liste (avec frais) est encore en mémoire.
+      api.listInvoiceSettlements.mockReturnValue(new Promise(() => {}));
+      await fireEvent.click(await r.findByTestId("invoice-settlement-cancel"));
+      await fireEvent.click(r.getByTestId("invoice-settlement-cancel-confirm"));
+      await waitFor(() => expect(api.listInvoiceSettlements).toHaveBeenCalledTimes(2));
+      await refuser(r);
+      expect(r.queryByTestId("reminder-cancel-collected-by")).toBeNull();
+    });
+
+    it("un autre refus (403) avec des règlements à frais chargés : pas de bloc (mutation : code `REMINDER_FEE_COLLECTED` retiré de la condition)", async () => {
+      auth.currentUser = { role: "Admin", username: "a", userId: "1" };
+      api.listInvoiceSettlements.mockResolvedValue([reglementFrais(7, "2026-03-05", "20.00")]);
+      const r = render(Page);
+      await chargee();
+      api.cancelReminder.mockRejectedValue({ code: "FORBIDDEN", message: "Interdit.", status: 403 });
+      const boutons = await r.findAllByTestId("reminder-history-cancel");
+      await fireEvent.click(boutons[0]);
+      await fireEvent.click(await r.findByTestId("reminder-cancel-confirm"));
+      expect((await r.findByTestId("reminder-cancel-error")).textContent).toContain("Interdit.");
+      expect(r.queryByTestId("reminder-cancel-collected-by")).toBeNull();
+    });
+
+    it("liste non chargée (échec de lecture) : pas de bloc, le message seul (AC5)", async () => {
+      auth.currentUser = { role: "Admin", username: "a", userId: "1" };
+      api.listInvoiceSettlements.mockRejectedValue(new Error("réseau"));
+      const r = render(Page);
+      await chargee();
+      await refuser(r);
+      expect(r.queryByTestId("reminder-cancel-collected-by")).toBeNull();
+      expect(r.getByTestId("reminder-cancel-error").textContent).toContain("Des frais");
+    });
+  });
+});
+
+// #2203 — le dialogue de règlement lit le libellé du compte des frais dans la liste
+// COMPLÈTE de la page (archivés compris) : un compte des frais archivé s'y lit
+// « numéro nom (archivé) », jamais « #id ». Les comptes bancaires proposés, eux, se
+// calculent toujours sur la liste des comptes actifs (`settleAccounts`).
+describe("fiche facture — compte des frais archivé au règlement (#2203)", () => {
+  const ACTIF = { id: 1, number: "1000", name: "Caisse", accountType: "Asset", active: true, postable: true, role: null };
+  const FRAIS_ARCHIVE = { id: 77, number: "3800", name: "Frais de rappel", accountType: "Revenue", active: false, postable: true, role: null };
+  const DEBITEURS_ARCHIVE = { id: 55, number: "1101", name: "Débiteurs anciens", accountType: "Asset", active: false, postable: true, role: "Receivable" };
+  const BANQUE = {
+    id: 3,
+    bankName: "Banque liée",
+    description: null,
+    iban: "CH9300762011623852957",
+    qrIban: null,
+    isPrimary: true,
+    journalAccountId: 55,
+    version: 1,
+    archived: false,
+  };
+  const comptes = vi.mocked(fetchAccounts);
+  const banques = vi.mocked(listBankAccounts);
+  let comptesAvant: ReturnType<typeof comptes.getMockImplementation>;
+  let banquesAvant: ReturnType<typeof banques.getMockImplementation>;
+  beforeEach(() => {
+    // Implémentations propres à ce bloc, rendues ensuite : le mock de module sert les
+    // autres tests du fichier (liste des banques vide).
+    comptesAvant = comptes.getMockImplementation();
+    banquesAvant = banques.getMockImplementation();
+    comptes.mockImplementation((async (all?: boolean) =>
+      all ? [ACTIF, FRAIS_ARCHIVE, DEBITEURS_ARCHIVE] : [ACTIF]) as never);
+    banques.mockImplementation((async () => [BANQUE]) as never);
+  });
+  afterEach(() => {
+    if (comptesAvant) comptes.mockImplementation(comptesAvant);
+    if (banquesAvant) banques.mockImplementation(banquesAvant);
+  });
+
+  async function ouvrirAvecFrais() {
+    const r = render(Page);
+    await fireEvent.click(await r.findByTestId("settle-open"));
+    const input = document.getElementById("settle-amount") as HTMLInputElement;
+    await fireEvent.input(input, { target: { value: "110.00" } });
+    return r;
+  }
+
+  it("la part des frais nomme le compte archivé, marqué, jamais « #77 » (mutation : câblage `labelAccounts` retiré)", async () => {
+    const r = await ouvrirAvecFrais();
+    await waitFor(() => {
+      const part = r.getByTestId("settle-fee-part").textContent ?? "";
+      expect(part).toContain("3800 Frais de rappel");
+      expect(part).toContain("(archivé)");
+      expect(part).not.toContain("#77");
+    });
+  });
+
+  it("le compte bancaire lié à un compte débiteurs archivé reste proposé (mutation : liste complète passée à `accounts`)", async () => {
+    const r = await ouvrirAvecFrais();
+    await waitFor(() => {
+      const options = Array.from(
+        (r.getByTestId("settle-bank") as HTMLSelectElement).options,
+      ).map((o) => o.value);
+      expect(options).toContain("3");
+    });
   });
 });

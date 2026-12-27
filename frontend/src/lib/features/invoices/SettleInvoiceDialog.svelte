@@ -68,6 +68,14 @@
 		/** Story 67-1b (D32) — l'avertissement offre le lien des réglages à l'Administrateur. */
 		isAdmin?: boolean;
 		accounts: AccountResponse[];
+		/**
+		 * #2203 — la liste où se lit le seul libellé du compte des frais : la liste
+		 * COMPLÈTE de la page, archivés compris, pour qu'un compte des frais archivé
+		 * s'affiche « numéro nom (archivé) ». Le compte qu'elle ne porte pas (liste absente,
+		 * vide avant son chargement ou après un échec) se cherche dans `accounts`. Elle ne
+		 * sert à aucun filtre : les comptes proposés se calculent sur `accounts`.
+		 */
+		labelAccounts?: AccountResponse[];
 		bankAccounts: BankAccountSummary[];
 		submitting?: boolean;
 		errorMsg?: string;
@@ -83,6 +91,7 @@
 		feeIncomeAccountId = undefined,
 		isAdmin = false,
 		accounts,
+		labelAccounts = undefined,
 		bankAccounts,
 		submitting = false,
 		errorMsg = '',
@@ -418,7 +427,12 @@
 						'Dont { $fee } de frais de rappel, portés au compte { $account }.',
 						{
 							fee: formatExactAmount(feePart.toFixed(2)),
-							account: feeAccountLabel(accounts, feeIncomeAccountId),
+							account: feeAccountLabel(
+								labelAccounts?.some((a) => a.id === feeIncomeAccountId)
+									? labelAccounts
+									: accounts,
+								feeIncomeAccountId,
+							),
 						},
 					)}
 				{:else}

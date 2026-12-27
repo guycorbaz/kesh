@@ -288,3 +288,75 @@ describe('VatSettingsScreen — lien « Recoder la TVA des écritures » (82-3c)
 		expect(screen.queryByTestId('vat-settings-recoding-link')).toBeNull();
 	});
 });
+
+// Story 111-10 (#2200) — année vidée ou non entière : refus à l'écran, avis sous le champ (motif de
+// la 111-6). Le dialogue n'est pas un `<form>` : le vidé comme le non entier atteignent le code.
+describe('VatSettingsScreen — année vidée ou non entière (Story 111-10, #2200)', () => {
+	async function ouvrirAnnee() {
+		render(VatSettingsScreen);
+		await fireEvent.click(await screen.findByTestId('vat-settings-year-new'));
+		return screen.getByTestId('vat-settings-year-year') as HTMLInputElement;
+	}
+
+	// M14 (garde d'enregistrer retirée)
+	it('(l) année vidée : ni simulation ni enregistrement, avis sous le champ', async () => {
+		const champ = await ouvrirAnnee();
+		await fireEvent.input(champ, { target: { value: '' } });
+		await fireEvent.click(screen.getByTestId('vat-settings-submit'));
+		expect(api.putYear).not.toHaveBeenCalled();
+		const avis = await screen.findByTestId('vat-settings-year-error');
+		expect(avis.id).toBe('vat-settings-year-error');
+		expect(avis.closest('label')).toBeNull();
+		expect(champ.getAttribute('aria-invalid')).toBe('true');
+		expect(champ.getAttribute('aria-describedby')).toBe('vat-settings-year-error');
+	});
+
+	it('(l) année non entière (1.5) : même refus', async () => {
+		const champ = await ouvrirAnnee();
+		await fireEvent.input(champ, { target: { value: '1.5' } });
+		await fireEvent.click(screen.getByTestId('vat-settings-submit'));
+		expect(api.putYear).not.toHaveBeenCalled();
+		expect(screen.getByTestId('vat-settings-year-error')).toBeTruthy();
+	});
+
+	it('(m) 2027 : simulation puis enregistrement réel', async () => {
+		api.putYear.mockResolvedValue({ warnings: [] });
+		const champ = await ouvrirAnnee();
+		await fireEvent.input(champ, { target: { value: '2027' } });
+		await fireEvent.click(screen.getByTestId('vat-settings-submit'));
+		await waitFor(() => expect(api.putYear).toHaveBeenCalledTimes(2));
+		expect(api.putYear.mock.calls[0][0]).toBe(2027);
+		expect(api.putYear.mock.calls[0][2]).toBe(true);
+		expect(api.putYear.mock.calls[1][0]).toBe(2027);
+		expect(api.putYear.mock.calls[1][2]).toBe(false);
+	});
+
+	// M15 (oninput retiré), M4c (aria-describedby permanent), M17 (aria-invalid dérivé de formError)
+	it("(n) la saisie retire l'avis ; un refus du serveur ne signale pas l'année", async () => {
+		const champ = await ouvrirAnnee();
+		expect(champ.hasAttribute('aria-describedby')).toBe(false);
+		await fireEvent.input(champ, { target: { value: '' } });
+		await fireEvent.click(screen.getByTestId('vat-settings-submit'));
+		await screen.findByTestId('vat-settings-year-error');
+		await fireEvent.input(champ, { target: { value: '2027' } });
+		expect(screen.queryByTestId('vat-settings-year-error')).toBeNull();
+		expect(champ.hasAttribute('aria-invalid')).toBe(false);
+		expect(champ.hasAttribute('aria-describedby')).toBe(false);
+		api.putYear.mockRejectedValueOnce({ code: 'VALIDATION_ERROR', status: 400, message: 'Refus.' });
+		await fireEvent.click(screen.getByTestId('vat-settings-submit'));
+		expect((await screen.findByTestId('vat-settings-error')).textContent).toBe('Refus.');
+		expect(champ.hasAttribute('aria-invalid')).toBe(false);
+		expect(screen.queryByTestId('vat-settings-year-error')).toBeNull();
+	});
+
+	// M16 (remise à zéro d'ouvrir() retirée)
+	it("(o) l'avis ne survit pas à la fermeture du dialogue", async () => {
+		const champ = await ouvrirAnnee();
+		await fireEvent.input(champ, { target: { value: '' } });
+		await fireEvent.click(screen.getByTestId('vat-settings-submit'));
+		await screen.findByTestId('vat-settings-year-error');
+		await fireEvent.click(screen.getByTestId('vat-settings-cancel'));
+		await fireEvent.click(await screen.findByTestId('vat-settings-year-new'));
+		expect(screen.queryByTestId('vat-settings-year-error')).toBeNull();
+	});
+});

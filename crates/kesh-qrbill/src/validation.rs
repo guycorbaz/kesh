@@ -173,17 +173,78 @@ pub fn validate_qrr(qrr: &str) -> Result<(), QrBillError> {
     Ok(())
 }
 
-/// Build a QRR from a customer reference + invoice id.
+/// Le **type de pièce** que portent les six premiers chiffres d'une QRR Kesh
+/// (Story 72-0, D3).
 ///
-/// Strategy: format = `{7-digit zero-padded company_id}{13-digit zero-padded invoice_id}`
-/// → 20-digit significant body + 6 leading-zero padding = 26 digits + 1 check digit = 27.
-pub fn build_qrr(company_id: u64, invoice_id: u64) -> Result<String, QrBillError> {
+/// Une QRR Kesh s'écrit `{type:6}{société:7}{pièce:13}{contrôle:1}` (27
+/// chiffres). Le type `000000` est celui de toutes les QRR imprimées avant la
+/// story : elles restent valables et reconnues, à l'octet près. Un autre
+/// préfixe ne se lit pas comme une QRR Kesh ([`QrrReading::ValidOther`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KeshQrrKind {
+    /// Facture client, préfixe `000000` (celui de [`build_qrr`]).
+    Invoice,
+    /// Relevé de compte client, préfixe `000001` : réservé, construit et lu
+    /// mais encore émis par aucun document.
+    Statement,
+}
+
+impl KeshQrrKind {
+    /// Les six premiers chiffres de la QRR.
+    fn prefix(self) -> &'static str {
+        match self {
+            KeshQrrKind::Invoice => "000000",
+            KeshQrrKind::Statement => "000001",
+        }
+    }
+
+    /// Le type d'un préfixe de six chiffres, lu **en entier** ; `None` pour un
+    /// préfixe inconnu.
+    fn from_prefix(prefix: &str) -> Option<Self> {
+        [KeshQrrKind::Invoice, KeshQrrKind::Statement]
+            .into_iter()
+            .find(|k| k.prefix() == prefix)
+    }
+}
+
+/// Une QRR Kesh relue par [`read_qrr`] : type de pièce, société, identifiant
+/// de la pièce (tous deux non nuls).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct KeshQrr {
+    pub kind: KeshQrrKind,
+    pub company_id: u64,
+    pub document_id: u64,
+}
+
+/// Ce que [`read_qrr`] lit dans une valeur (Story 72-0, D7).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum QrrReading {
+    /// Pas une QRR valide (longueur, chiffres ou contrôle faux, texte libre).
+    NotAQrr,
+    /// QRR valide ([`validate_qrr`]) qui n'est pas une QRR Kesh lisible : type
+    /// inconnu, société ou identifiant nuls (QRR d'un autre créancier, par
+    /// exemple).
+    ValidOther,
+    /// QRR Kesh : type, société, identifiant.
+    Kesh(KeshQrr),
+}
+
+/// Construit une QRR Kesh typée : `{type:6}{société:7}{pièce:13}` puis le
+/// chiffre de contrôle modulo 10 récursif (27 chiffres).
+///
+/// Refuse un identifiant nul (une QRR tout-zéro est interdite par SIX), une
+/// société au-delà de 7 chiffres et une pièce au-delà de 13.
+pub fn build_kesh_qrr(
+    kind: KeshQrrKind,
+    company_id: u64,
+    document_id: u64,
+) -> Result<String, QrBillError> {
     // C3 (review pass 1 G2 C) : refuser le QRR tout-zéro — SIX exige des
     // chiffres significatifs non-nuls. Les IDs DB démarrent à 1 dans Kesh,
     // mais une seed/test peut passer 0 par erreur.
-    if company_id == 0 || invoice_id == 0 {
+    if company_id == 0 || document_id == 0 {
         return Err(QrBillError::InvalidQrr(
-            "company_id et invoice_id doivent être > 0 (QRR tout-zéro interdit par SIX)".into(),
+            "company_id et document_id doivent être > 0 (QRR tout-zéro interdit par SIX)".into(),
         ));
     }
     if company_id > 9_999_999 {
@@ -191,15 +252,54 @@ pub fn build_qrr(company_id: u64, invoice_id: u64) -> Result<String, QrBillError
             "company_id {company_id} > 9'999'999 (7 chiffres)"
         )));
     }
-    if invoice_id > 9_999_999_999_999 {
+    if document_id > 9_999_999_999_999 {
         return Err(QrBillError::InvalidQrr(format!(
-            "invoice_id {invoice_id} > 13 chiffres"
+            "document_id {document_id} > 13 chiffres"
         )));
     }
-    let body = format!("000000{:07}{:013}", company_id, invoice_id); // 26 digits
+    let body = format!("{}{:07}{:013}", kind.prefix(), company_id, document_id); // 26 digits
     debug_assert_eq!(body.len(), 26);
     let check = compute_qrr_checksum(&body)?;
     Ok(format!("{}{}", body, check))
+}
+
+/// Build the QRR of a customer invoice: the typed QRR of kind
+/// [`KeshQrrKind::Invoice`] (prefix `000000`).
+///
+/// `build_qrr(c, i) == build_kesh_qrr(KeshQrrKind::Invoice, c, i)`, identical to
+/// the byte to the QRR printed before Story 72-0: `{000000}{7-digit company_id}
+/// {13-digit invoice_id}` + 1 check digit = 27.
+pub fn build_qrr(company_id: u64, invoice_id: u64) -> Result<String, QrBillError> {
+    build_kesh_qrr(KeshQrrKind::Invoice, company_id, invoice_id)
+}
+
+/// Relit une valeur comme une QRR (Story 72-0, D7).
+///
+/// Les blancs (au sens de [`char::is_whitespace`] : espace, U+00A0,
+/// tabulation, saut de ligne) sont retirés **ici, une seule fois** — le
+/// bulletin imprime la QRR par groupes de cinq chiffres ; tout autre caractère
+/// reste et rend [`QrrReading::NotAQrr`]. Puis [`validate_qrr`] : longueur,
+/// chiffres, contrôle. Une QRR valide se lit comme une QRR Kesh si son préfixe,
+/// lu en entier, est un [`KeshQrrKind`] connu et si société et pièce sont non
+/// nulles ; sinon [`QrrReading::ValidOther`].
+pub fn read_qrr(value: &str) -> QrrReading {
+    let compact: String = value.chars().filter(|c| !c.is_whitespace()).collect();
+    if validate_qrr(&compact).is_err() {
+        return QrrReading::NotAQrr;
+    }
+    // `validate_qrr` garantit 27 chiffres ASCII : les tranches et les
+    // conversions ci-dessous ne peuvent échouer.
+    let kind = KeshQrrKind::from_prefix(&compact[..6]);
+    let company_id = compact[6..13].parse::<u64>().unwrap_or(0);
+    let document_id = compact[13..26].parse::<u64>().unwrap_or(0);
+    match kind {
+        Some(kind) if company_id != 0 && document_id != 0 => QrrReading::Kesh(KeshQrr {
+            kind,
+            company_id,
+            document_id,
+        }),
+        _ => QrrReading::ValidOther,
+    }
 }
 
 /// Vérifie qu'une chaîne ne contient que des caractères du jeu de la QR-facture :
@@ -903,6 +1003,123 @@ mod tests {
         assert!(is_iso_3166_alpha2("AD")); // premier alphabétiquement
         assert!(!is_iso_3166_alpha2("XX"));
         assert!(!is_iso_3166_alpha2("ZZ"));
+    }
+
+    // --- Story 72-0 (#2076) : la QRR typée ---------------------------------
+    //
+    // Les littéraux sont figés et ont été recalculés indépendamment (modulo 10
+    // récursif, implantation à part) : aucune assertion n'est vraie par
+    // construction.
+
+    /// La forme imprimée d'une QRR, celle que Kesh imprime (`format_qrr`),
+    /// avec `sep` pour séparateur. Jamais réécrite ici.
+    fn grouped(qrr: &str, sep: char) -> String {
+        crate::pdf::format_qrr(qrr).replace(' ', &sep.to_string())
+    }
+
+    #[test]
+    fn grouped_test_helper_matches_the_printed_form() {
+        assert_eq!(
+            grouped("000000000004200000000001008", ' '),
+            "00 00000 00004 20000 00000 01008"
+        );
+    }
+
+    /// AC 1 — identité à l'octet : `build_qrr` est la QRR typée « facture ».
+    #[test]
+    fn build_qrr_is_unchanged_to_the_byte() {
+        assert_eq!(build_qrr(42, 100).unwrap(), "000000000004200000000001008");
+        assert_eq!(build_qrr(1, 42).unwrap(), "000000000000100000000000425");
+        for (c, i) in [
+            (1, 1),
+            (1, 42),
+            (42, 100),
+            (9_999_999, 1),
+            (1, 9_999_999_999_999),
+            (9_999_999, 9_999_999_999_999),
+        ] {
+            assert_eq!(
+                build_qrr(c, i).unwrap(),
+                build_kesh_qrr(KeshQrrKind::Invoice, c, i).unwrap(),
+                "build_qrr({c}, {i})"
+            );
+        }
+    }
+
+    /// AC 1 — mêmes refus que `build_qrr`.
+    #[test]
+    fn build_kesh_qrr_rejects_like_build_qrr() {
+        for kind in [KeshQrrKind::Invoice, KeshQrrKind::Statement] {
+            assert!(build_kesh_qrr(kind, 0, 1).is_err());
+            assert!(build_kesh_qrr(kind, 1, 0).is_err());
+            assert!(build_kesh_qrr(kind, 10_000_000, 1).is_err());
+            assert!(build_kesh_qrr(kind, 1, 10_000_000_000_000).is_err());
+        }
+    }
+
+    /// AC 2 — type relevé `000001`.
+    #[test]
+    fn build_kesh_qrr_statement_has_its_own_prefix() {
+        let q = build_kesh_qrr(KeshQrrKind::Statement, 1, 42).unwrap();
+        assert_eq!(q, "000001000000100000000000429");
+        assert!(validate_qrr(&q).is_ok());
+    }
+
+    fn kesh(kind: KeshQrrKind, company_id: u64, document_id: u64) -> QrrReading {
+        QrrReading::Kesh(KeshQrr {
+            kind,
+            company_id,
+            document_id,
+        })
+    }
+
+    /// AC 3 — lecture d'une QRR Kesh, d'un bloc ou à blancs.
+    #[test]
+    fn read_qrr_reads_a_kesh_qrr_with_or_without_blanks() {
+        let q = "000000000004200000000001008";
+        let expected = kesh(KeshQrrKind::Invoice, 42, 100);
+        assert_eq!(read_qrr(q), expected);
+        assert_eq!(read_qrr(&grouped(q, ' ')), expected);
+        assert_eq!(read_qrr(&grouped(q, '\u{00A0}')), expected);
+        assert_eq!(read_qrr(&grouped(q, '\t')), expected);
+        assert_eq!(read_qrr(&format!("  {q}\n")), expected);
+        assert_eq!(
+            read_qrr("000001000000100000000000429"),
+            kesh(KeshQrrKind::Statement, 1, 42)
+        );
+    }
+
+    /// AC 3 — ce qui n'est pas une QRR valide : le repli s'appliquera.
+    #[test]
+    fn read_qrr_rejects_what_is_not_a_valid_qrr() {
+        for v in [
+            "000000000004200000000001009",  // contrôle faux
+            "00000000004200000000001008",   // 26 chiffres
+            "0000000000004200000000001008", // 28 chiffres
+            "000000000004200000000001008X", // un caractère en plus
+            "0000000000042-00000000001008", // un tiret en plus
+            "",
+            "F-2026-011",
+            "RF18539007547034",
+        ] {
+            assert_eq!(read_qrr(v), QrrReading::NotAQrr, "{v:?}");
+        }
+    }
+
+    /// AC 3 — QRR valide qui n'est pas une QRR Kesh lisible.
+    #[test]
+    fn read_qrr_reads_other_valid_qrrs_as_valid_other() {
+        for v in [
+            "000002000000100000000000420", // type inconnu
+            "000000000000000000000001008", // société nulle
+            "000000000000100000000000002", // identifiant nul
+            "210000000003139471430009017", // QRR officielle SIX
+            "100000000000100000000000422", // préfixe lu en entier (M11)
+            "000002000000000000000000078", // type inconnu, société nulle
+        ] {
+            assert!(validate_qrr(v).is_ok(), "{v} : contrôle juste attendu");
+            assert_eq!(read_qrr(v), QrrReading::ValidOther, "{v}");
+        }
     }
 
     #[test]

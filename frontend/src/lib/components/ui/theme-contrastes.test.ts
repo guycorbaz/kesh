@@ -180,3 +180,22 @@ describe('textes de la palette de Tailwind écrits en clair', () => {
 		expect(releve).toEqual(PALES);
 	});
 });
+
+describe('112-5b (#1993, #1998) — le contour des boutons et des listes vides se voit', () => {
+	const SRC = (f: string) => readFileSync(resolve('src/lib/components/ui', f), 'utf8');
+
+	it('la variante `outline` du bouton emploie `border-input` (mutation : `border-border`)', () => {
+		const ligne = SRC('button/button.svelte')
+			.split('\n')
+			.find((l) => /^\s*outline:/.test(l));
+		expect(ligne).toBeDefined();
+		expect(ligne).toMatch(/(^|[\s"])border-input(\s|")/);
+		expect(ligne).not.toMatch(/(^|[\s"])border-border(\s|")/);
+	});
+
+	it('`EmptyState` emploie `border-input` (mutation : `border-border`)', () => {
+		const src = SRC('empty-state/empty-state.svelte');
+		expect(src).toMatch(/border-dashed border-input/);
+		expect(src).not.toMatch(/border-dashed border-border/);
+	});
+});

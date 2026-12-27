@@ -12,6 +12,7 @@
 
 mod common;
 
+use kesh_db::entities::Acteur;
 use std::collections::BTreeSet;
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -137,7 +138,7 @@ async fn setup(pool: &MySqlPool) -> Monde {
         .unwrap();
     let fy = fiscal_years::create(
         pool,
-        1,
+        Acteur::utilisateur(1),
         NewFiscalYear {
             company_id,
             name: "Exercice 2020-2030".into(),

@@ -25,7 +25,6 @@
 		try {
 			await onboardingState.resetDemo();
 			showConfirm = false;
-			goto('/onboarding');
 		} catch (e) {
 			// ⚠️ Un 403 n'est pas une panne, et deux causes le produisent : le rôle
 			// (`FORBIDDEN`, Story 25-1a #377) et le réglage du serveur absent
@@ -44,9 +43,15 @@
 			} else {
 				notifyError(msg('demo-reset-error', 'Erreur lors de la réinitialisation'));
 			}
+			// Story 114-6 (#1199) — après un refus, rien n'a été réinitialisé : pas de navigation.
+			return;
 		} finally {
 			resetting = false;
 		}
+		// Hors du `try` des refus : un échec de la navigation ne se dirait pas « Erreur lors de la
+		// réinitialisation », celle-ci ayant réussi. SvelteKit ne rejette `goto` que pour une URL
+		// externe : ce rejet n'est pas attrapé (angle mort assumé, fiche 114-6).
+		await goto('/onboarding');
 	}
 </script>
 

@@ -1336,7 +1336,7 @@ mod tests {
         // Story 84-3b : la phrase « comment corriger » du dialogue de dépôt ; Story 84-4b :
         // l'écran de la réouverture d'un DÉCOMPTE DE TVA et son remède ; Story 84-5 :
         // rouvrir une période après la concordance annuelle, même objet).
-        const EXEMPTEES: [&str; 42] = [
+        const EXEMPTEES: [&str; 45] = [
             "fiscal-year-reopen-button",
             "fiscal-year-reopen-confirmation-title",
             "fiscal-year-reopen-confirmation-action",
@@ -1392,6 +1392,11 @@ mod tests {
             "vat-recoding-remedy-vat-return-frozen",
             "vat-recoding-remedy-vat-period-filed",
             "vat-returns-reopen-description",
+            // Story 85-5 (revue de code P3, M1) : rouvrir le DÉCOMPTE de TVA déposé, non
+            // un exercice — l'ordre des exercices ne s'y applique pas.
+            "settlement-cancel-blocked-vat-period-filed",
+            "reconciliation-cancel-blocked-vat-period-filed",
+            "supplier-invoices-cancel-blocked-vat-period-filed",
         ];
         // Les six clés de #569 (anti-test-muet : nommées, elles doivent être au domaine).
         const CLES_569: [&str; 6] = [
@@ -1491,7 +1496,7 @@ mod tests {
             "fiscal-year-out-of-order-warning",
         ];
         // Même domaine et mêmes exemptions que G8 (`les_prescriptions_de_reouverture_disent_l_ordre`).
-        const EXEMPTEES: [&str; 42] = [
+        const EXEMPTEES: [&str; 45] = [
             "fiscal-year-reopen-button",
             "fiscal-year-reopen-confirmation-title",
             "fiscal-year-reopen-confirmation-action",
@@ -1543,6 +1548,11 @@ mod tests {
             "vat-recoding-remedy-vat-return-frozen",
             "vat-recoding-remedy-vat-period-filed",
             "vat-returns-reopen-description",
+            // Story 85-5 (revue de code P3, M1) : la réouverture d'un décompte de TVA,
+            // non d'un exercice — sans borne d'exercices.
+            "settlement-cancel-blocked-vat-period-filed",
+            "reconciliation-cancel-blocked-vat-period-filed",
+            "supplier-invoices-cancel-blocked-vat-period-filed",
         ];
         let verbe = regex::Regex::new(r"[Rr]ouvr|[Rr]éouv").unwrap();
         let catalogues: HashMap<&str, HashMap<String, String>> =

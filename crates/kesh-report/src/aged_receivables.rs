@@ -9,9 +9,10 @@
 //! Invariants :
 //! - **Reste dû dérivé** (`INVOICE_AMOUNT_DUE_DERIVED_SQL` sur
 //!   `amount_due_derived_joins`, Story 25-4-b1) : TTC − avoir émis − Σ
-//!   règlements, jamais le TTC seul ni `total_amount` (le HT). Le TTC y est
-//!   arrondi PAR LIGNE (DC7), asservi au helper Rust `invoice_total_ttc`
-//!   (`tests/aged_receivables.rs`) ; le reste dû joint, à `amount_due`
+//!   règlements, jamais le TTC seul ni `total_amount` (le HT). Le TTC y suit la
+//!   règle de chaque pièce (Story 85-3 : par ligne pour `per_line`, par taux pour
+//!   `per_rate`), asservi au pied Rust (`kesh_core::accounting::pied`,
+//!   `tests/aged_receivables.rs`) ; le reste dû joint, à `amount_due`
 //!   (`kesh-db/tests/invoice_amount_due_parity.rs`).
 //! - ⛔ **Concordance avec le grand livre** — le total égale le solde du compte
 //!   débiteurs **si et seulement si** ce compte n'est mouvementé que par les
@@ -26,11 +27,18 @@
 //!   balance âgée (elle ne sort que de la liste « à rappeler »).
 //! - **`as_of` bindé** (pas `UTC_DATE()` en dur) pour la testabilité.
 //! - Totaux généraux **sommés en Rust** (patron `balance_sheet`), pas en SQL.
+//! - **Une seule requête pour tous et pour un** (Story 72-1, #2083, D1) :
+//!   [`generate`] et [`generate_for_contact`] passent par la même fonction
+//!   privée, au filtre de contact facultatif ; le compte client lit ainsi le
+//!   même solde que la balance âgée, sans calcul parallèle. Le prédicat
+//!   « facture ouverte » est la constante `OPEN_RECEIVABLE_INVOICE_SQL` de
+//!   `kesh-db`, partagée avec la liste du compte client et l'échéancier.
 
 use chrono::NaiveDate;
 use kesh_db::repositories::invoice_settlements::{
     INVOICE_AMOUNT_DUE_DERIVED_SQL, amount_due_derived_joins,
 };
+use kesh_db::repositories::invoices::OPEN_RECEIVABLE_INVOICE_SQL;
 use rust_decimal::Decimal;
 use serde::Serialize;
 use sqlx::MySqlPool;
@@ -42,7 +50,10 @@ use crate::errors::ReportError;
 /// Renames serde **explicites** (piège n°2 21-7) : `rename_all = "camelCase"`
 /// sur `days_1_to_30` produirait certes `days1To30`, mais on fige le contrat
 /// vis-à-vis du miroir TypeScript par des renames nominatifs.
-#[derive(Debug, Clone, Serialize)]
+///
+/// `PartialEq` (Story 72-1) : la ligne d'un contact se compare à celle de la
+/// balance âgée entière, six montants à la fois.
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct AgedBucket {
     #[serde(rename = "notDue")]
     pub not_due: Decimal,
@@ -115,6 +126,57 @@ pub async fn generate(
     company_id: i64,
     as_of: NaiveDate,
 ) -> Result<AgedReceivables, ReportError> {
+    let rows = aged_rows(pool, company_id, None, as_of).await?;
+
+    // Totaux généraux sommés en Rust (patron balance_sheet — pas de SUM SQL global).
+    let mut totals = AgedBucket::zero();
+    for row in &rows {
+        totals.not_due += row.buckets.not_due;
+        totals.days_1_to_30 += row.buckets.days_1_to_30;
+        totals.days_31_to_60 += row.buckets.days_31_to_60;
+        totals.days_61_to_90 += row.buckets.days_61_to_90;
+        totals.days_over_90 += row.buckets.days_over_90;
+        totals.total += row.buckets.total;
+    }
+
+    Ok(AgedReceivables {
+        as_of,
+        rows,
+        totals,
+    })
+}
+
+/// La ligne de la balance âgée d'**un** contact, arrêtée à `as_of` (Story
+/// 72-1, #2083, D1) — le solde du compte client.
+///
+/// La même requête que [`generate`], filtrée par `c.id = ?` : mêmes tranches,
+/// même `HAVING`, même prédicat ; aucune tranche n'est recalculée ailleurs. Un
+/// contact qui n'a pas de ligne dans la balance âgée (aucun reste dû non nul,
+/// ou d'une autre société) rend un `AgedBucket` **à zéro** : le compte d'un
+/// client à jour montre zéro, il ne disparaît pas. ⚠️ Le zéro est à l'échelle 0
+/// (`Decimal::ZERO`) : l'appelant qui sérialise le ramène à l'échelle voulue.
+pub async fn generate_for_contact(
+    pool: &MySqlPool,
+    company_id: i64,
+    contact_id: i64,
+    as_of: NaiveDate,
+) -> Result<AgedBucket, ReportError> {
+    Ok(aged_rows(pool, company_id, Some(contact_id), as_of)
+        .await?
+        .into_iter()
+        .next()
+        .map(|r| r.buckets)
+        .unwrap_or_else(AgedBucket::zero))
+}
+
+/// Les lignes de la balance âgée — **la** requête, écrite une fois (D1) :
+/// tous les contacts de la société, ou le seul `contact_id`.
+async fn aged_rows(
+    pool: &MySqlPool,
+    company_id: i64,
+    contact_id: Option<i64>,
+    as_of: NaiveDate,
+) -> Result<Vec<AgedReceivablesRow>, ReportError> {
     // Buckets (jours de retard = as_of − due_date) :
     //   Non échu : due_date NULL OU DATEDIFF <= 0 (échéance >= as_of)
     //   1-30 / 31-60 / 61-90 : DATEDIFF dans [lo, hi]
@@ -148,25 +210,34 @@ pub async fn generate(
          FROM invoices i \
          INNER JOIN contacts c ON c.id = i.contact_id \
          {joins} \
-         WHERE i.company_id = ? AND i.status = 'validated' AND i.paid_at IS NULL \
+         WHERE i.company_id = ? AND {OPEN_RECEIVABLE_INVOICE_SQL}{contact_filter} \
          GROUP BY c.id, c.name \
          HAVING SUM(CASE WHEN {due} <> 0 THEN 1 ELSE 0 END) > 0 \
          ORDER BY c.name, c.id",
-        joins = amount_due_derived_joins()
+        joins = amount_due_derived_joins(),
+        contact_filter = if contact_id.is_some() {
+            " AND c.id = ?"
+        } else {
+            ""
+        },
     );
 
-    let sql_rows = sqlx::query_as::<_, AgedRowSql>(&sql)
+    let mut query = sqlx::query_as::<_, AgedRowSql>(&sql)
         .bind(as_of)
         .bind(as_of)
         .bind(as_of)
         .bind(as_of)
         .bind(as_of)
-        .bind(company_id)
+        .bind(company_id);
+    if let Some(id) = contact_id {
+        query = query.bind(id);
+    }
+    let sql_rows = query
         .fetch_all(pool)
         .await
         .map_err(kesh_db::errors::map_db_error)?;
 
-    let rows: Vec<AgedReceivablesRow> = sql_rows
+    Ok(sql_rows
         .into_iter()
         .map(|r| AgedReceivablesRow {
             contact_id: r.contact_id,
@@ -180,24 +251,7 @@ pub async fn generate(
                 total: r.total,
             },
         })
-        .collect();
-
-    // Totaux généraux sommés en Rust (patron balance_sheet — pas de SUM SQL global).
-    let mut totals = AgedBucket::zero();
-    for row in &rows {
-        totals.not_due += row.buckets.not_due;
-        totals.days_1_to_30 += row.buckets.days_1_to_30;
-        totals.days_31_to_60 += row.buckets.days_31_to_60;
-        totals.days_61_to_90 += row.buckets.days_61_to_90;
-        totals.days_over_90 += row.buckets.days_over_90;
-        totals.total += row.buckets.total;
-    }
-
-    Ok(AgedReceivables {
-        as_of,
-        rows,
-        totals,
-    })
+        .collect())
 }
 
 #[cfg(test)]

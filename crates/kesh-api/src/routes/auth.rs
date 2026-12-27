@@ -202,21 +202,21 @@ impl std::fmt::Debug for LoginRequest {
 
 /// Réponse de `POST /api/v1/auth/login`.
 ///
-/// **Attention** : contient `access_token` et `refresh_token` en clair.
+/// **Attention** : contient `access_token` en clair.
 /// NE JAMAIS logger cette structure en entier. Logger uniquement
 /// `user_id` et `expires_in` si besoin.
 ///
-/// Story 10-5 (D1 + D6 actés) : `access_token`/`refresh_token` conservés en
-/// body pour rétro-compat des 19+ tests `*_e2e.rs` historiques (D1 Option A).
-/// `user_id`/`username`/`role` ajoutés (D6) pour permettre au frontend de set
+/// Story 10-5 (D6) : `user_id`/`username`/`role` permettent au frontend de set
 /// directement `_currentUser` sans round-trip `/me` post-login. Les cookies
 /// `kesh_access_token`/`kesh_refresh_token` sont émis en parallèle via
 /// `Set-Cookie` headers (cf. `build_auth_cookies`).
+///
+/// Story 113-2 (#2070) : le jeton de renouvellement n'est **jamais** dans ce
+/// corps ; il ne voyage que par le cookie `HttpOnly` `kesh_refresh_token`.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LoginResponse {
     pub access_token: String,
-    pub refresh_token: String,
     pub expires_in: i64,
     pub user_id: i64,
     pub username: String,
@@ -237,7 +237,7 @@ pub struct LoginResponse {
 /// Story 10-5 (T2.3) : `refresh_token` rendu optionnel — le handler logout
 /// lit le token en priorité depuis le cookie `kesh_refresh_token` (Path=/api/v1/auth)
 /// et fallback sur le body si le cookie est absent (rétro-compat 3 tests
-/// `auth_e2e.rs:606,647,677` qui envoient `refreshToken` dans body JSON).
+/// les tests `logout_*` de `auth_e2e.rs` qui envoient `refreshToken` dans body JSON).
 ///
 /// `Debug` manuel : masque le `refresh_token`.
 #[derive(Deserialize)]
@@ -267,7 +267,8 @@ impl std::fmt::Debug for LogoutRequest {
 /// 4. Verify Argon2id (async via spawn_blocking) ; si mismatch, 401 générique.
 /// 5. Encode JWT HS256 avec claims `sub`, `role`, `iat`, `exp`.
 /// 6. Génère un refresh_token UUID v4 et le persiste (sliding expiry).
-/// 7. Retourne `{accessToken, refreshToken, expiresIn}`.
+/// 7. Retourne `{accessToken, expiresIn, …}` ; le jeton de renouvellement ne
+///    part que dans le cookie `kesh_refresh_token` (story 113-2, #2070).
 pub async fn login(
     State(state): State<AppState>,
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
@@ -400,7 +401,6 @@ pub async fn login(
         jar,
         Json(LoginResponse {
             access_token,
-            refresh_token,
             expires_in: state.config.jwt_expiry.num_seconds(),
             user_id: user.id,
             username: user.username,
@@ -464,12 +464,14 @@ impl std::fmt::Debug for RefreshRequest {
     }
 }
 
-/// Réponse de `POST /api/v1/auth/refresh`.
+/// Réponse de `POST /api/v1/auth/refresh` et de `PUT /api/v1/auth/password`.
+///
+/// Story 113-2 (#2070) : le jeton de renouvellement neuf n'est **jamais** dans
+/// ce corps ; il ne voyage que par le cookie `HttpOnly` `kesh_refresh_token`.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RefreshResponse {
     pub access_token: String,
-    pub refresh_token: String,
     pub expires_in: i64,
     /// Story v0172-session (#876) — la durée d'inactivité N (minutes).
     pub idle_timeout_minutes: i32,
@@ -637,7 +639,6 @@ pub async fn refresh(
         jar,
         Json(RefreshResponse {
             access_token,
-            refresh_token: new_refresh_token,
             expires_in: state.config.jwt_expiry.num_seconds(),
             idle_timeout_minutes: idle_minutes,
             idle_expires_in: Some(idle_expires_in(idle_exp)),
@@ -883,7 +884,6 @@ async fn change_password_with(
         jar,
         Json(RefreshResponse {
             access_token,
-            refresh_token: new_refresh_token,
             expires_in: state.config.jwt_expiry.num_seconds(),
             idle_timeout_minutes: deadline.minutes,
             idle_expires_in: Some(idle_expires_in(deadline.idle_exp)),
@@ -1493,4 +1493,54 @@ pub async fn reset_password(
     }
 
     Ok(Json(ResetPasswordResponse { status: "ok" }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{LoginResponse, RefreshResponse};
+
+    /// Les clés sérialisées d'une réponse qui contiennent `refresh`.
+    fn cles_refresh(v: &serde_json::Value) -> Vec<String> {
+        v.as_object()
+            .expect("objet JSON")
+            .keys()
+            .filter(|k| k.to_ascii_lowercase().contains("refresh"))
+            .cloned()
+            .collect()
+    }
+
+    /// Story 113-2 (#2070, AC7 ; mutations M1, M2) : aucune clé des corps de
+    /// connexion et de renouvellement ne contient `refresh` — le jeton de
+    /// renouvellement ne voyage que par le cookie. Attrape aussi un champ
+    /// rajouté plus tard sous un autre nom.
+    #[test]
+    fn les_reponses_ne_portent_aucun_jeton_de_renouvellement() {
+        let login = serde_json::to_value(LoginResponse {
+            access_token: "a".into(),
+            expires_in: 900,
+            user_id: 1,
+            username: "u".into(),
+            role: "Admin".into(),
+            idle_timeout_minutes: 60,
+            idle_expires_in: Some(3600),
+            remember_device: false,
+        })
+        .unwrap();
+        assert!(cles_refresh(&login).is_empty(), "LoginResponse : {login}");
+        assert!(login.get("accessToken").is_some());
+
+        let refresh = serde_json::to_value(RefreshResponse {
+            access_token: "a".into(),
+            expires_in: 900,
+            idle_timeout_minutes: 60,
+            idle_expires_in: Some(3600),
+            remember_device: false,
+        })
+        .unwrap();
+        assert!(
+            cles_refresh(&refresh).is_empty(),
+            "RefreshResponse : {refresh}"
+        );
+        assert!(refresh.get("accessToken").is_some());
+    }
 }

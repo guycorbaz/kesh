@@ -12,8 +12,10 @@
 	interface Props {
 		state?: 'ready' | 'error';
 		accounts: BankAccountSummary[];
+		/** Admin ou Comptable : seuls ces rôles peuvent lier un compte au plan comptable (#2180). */
+		canManage: boolean;
 	}
-	let { state = 'ready', accounts }: Props = $props();
+	let { state = 'ready', accounts, canManage }: Props = $props();
 
 	let total = $derived(ledgerTotal(accounts));
 </script>
@@ -56,9 +58,13 @@
 						{/if}
 					{:else}
 						<p class="text-xs text-text-muted" data-testid="homepage-bank-balance-unavailable-{account.id}">
-							<a class="underline" href="/bank-accounts">
-								{i18nMsg('homepage-bank-balance-unavailable', 'Solde non disponible — lier au plan comptable')}
-							</a>
+							{#if canManage}
+								<a class="underline" href="/bank-accounts">
+									{i18nMsg('homepage-bank-balance-unavailable', 'Solde non disponible — lier au plan comptable')}
+								</a>
+							{:else}
+								{i18nMsg('homepage-bank-balance-unavailable-readonly', 'Solde non disponible')}
+							{/if}
 						</p>
 					{/if}
 					{#if account.statementClosingBalance !== null && account.statementDate !== null}

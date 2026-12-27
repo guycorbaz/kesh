@@ -89,6 +89,20 @@ describe('VatFormWarnings', () => {
 		expect(screen.queryByTestId('vat-form-warning-show-uncounted-VAT_FORM_CORRECTION_NEGATIVE')).toBeNull();
 	});
 
+	it('Story 85-8a1 — un code d’achat sur un produit : non bloquant, son titre dit l’effet au chiffre 200', () => {
+		rendre([{ code: 'VAT_FORM_PURCHASE_CODE_ON_REVENUE', lineId: 2, blocking: false }]);
+		const bloc = screen.getByTestId('vat-form-warnings');
+		expect(bloc.getAttribute('role')).toBe('status');
+		expect(
+			screen.getByTestId('vat-form-warning-group-VAT_FORM_PURCHASE_CODE_ON_REVENUE').textContent,
+		).toContain('ce montant ne sera pas pris en compte au chiffre 200');
+		// Revue de code P1, L1 : texte neutre, juste au débit comme au crédit.
+		expect(
+			screen.getByTestId('vat-form-warning-group-VAT_FORM_PURCHASE_CODE_ON_REVENUE').textContent,
+		).not.toMatch(/vente|réduit/);
+		expect(screen.queryByTestId('vat-form-warning-show-uncounted-VAT_FORM_PURCHASE_CODE_ON_REVENUE')).toBeNull();
+	});
+
 	it('un code inconnu s’affiche sous son code brut, après les codes connus', () => {
 		rendre([
 			{ code: 'VAT_FORM_SOMETHING_NEW', blocking: false },

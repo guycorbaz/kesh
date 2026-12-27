@@ -76,11 +76,13 @@ test('taux désactivé : marque dans le Catalogue, champ vide et avis, choix obl
 
 	// La fiche s'ouvre avec le champ vide, l'avis, et Enregistrer désactivé.
 	await row.getByTestId('product-list-edit').click();
-	const dialog = page.getByRole('dialog');
+	// Story 85-4b (AC-19) : le formulaire est un panneau de la page, non plus une fenêtre.
+	const dialog = page.getByTestId('product-form-panel');
 	const select = page.locator('#form-vat-rate');
 	await expect(select).toHaveValue('');
+	// Story 85-4b (AC-18) : le taux par `formatSwissRate`, le « % » du gabarit (« 5,55 % »).
 	await expect(page.getByTestId('product-form-vat-disabled-help')).toHaveText(
-		`Le taux de cet article (${RATE}%) a été désactivé : choisissez-en un.`
+		`Le taux de cet article (${RATE.replace('.', ',')} %) a été désactivé : choisissez-en un.`
 	);
 	await expect(select.locator(`option[value="${RATE}"]`)).toHaveCount(0);
 	const enregistrer = dialog.getByTestId('product-form-submit');
@@ -91,7 +93,7 @@ test('taux désactivé : marque dans le Catalogue, champ vide et avis, choix obl
 	// violation `aria-allowed-attr` antérieure à la 89-7, étrangère à son objet (tracée : #1935,
 	// l'exclusion se retire à sa fermeture).
 	const axe = await new AxeBuilder({ page })
-		.include('[role="dialog"]')
+		.include('[data-testid="product-form-panel"]')
 		.exclude('#form-revenue-account')
 		.analyze();
 	expect(axe.violations).toEqual([]);

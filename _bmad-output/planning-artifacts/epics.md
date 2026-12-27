@@ -272,7 +272,7 @@ Ce document fournit le découpage complet en epics et stories pour Kesh, en déc
 
 - ARCH-9 : `kesh-core` contient la logique métier pure, sans I/O — types forts, newtypes (Money, Iban, CheNumber), validation métier
 - ARCH-10 : `kesh-db` implémente le repository pattern avec SQLx direct — contrôle total sur le SQL
-- ARCH-11 : Crates publiables (`kesh-import`, `kesh-payment`, `kesh-qrbill`) avec zéro dépendance interne — types autonomes, conversion via `From/Into` côté kesh-core/api
+- ARCH-11 : Crates publiables : `kesh-import` et `kesh-payment` sans dépendance interne, `kesh-qrbill` avec `kesh-core` seul — types autonomes, conversion via `From/Into` côté kesh-core/api
 - ARCH-12 : Migrations SQLx dans `crates/kesh-db/migrations/` — fichiers versionnés, zéro perte de données
 - ARCH-13 : `kesh-reconciliation` dédié — matching, règles d'affectation, mutex par compte bancaire
 
@@ -476,7 +476,7 @@ L'utilisateur peut gérer ses clients et fournisseurs avec validation IDE, et ma
 ### Epic 5 : Facturation QR Bill
 L'utilisateur peut créer des factures avec lignes libres ou depuis le catalogue, valider et générer des PDF QR Bill conformes SIX 2.2.
 **FRs couvertes :** FR31-FR35, FR38
-**ARCH :** kesh-qrbill (crate publiable indépendante)
+**ARCH :** kesh-qrbill (crate publiable, `kesh-core` seul)
 **UX-DR :** UX-DR11 (prévisualisation PDF), UX-DR34 (pattern Sélectionner→Vérifier→Valider→Résultat)
 
 ### Epic 6 : Qualité & CI/CD
@@ -970,7 +970,7 @@ L'utilisateur peut attacher des justificatifs aux écritures, lettrer des écrit
 - **Given** QR Bill, **When** contenu QR Code, **Then** les données de paiement sont conformes (IBAN/QR-IBAN, montant, référence, débiteur)
 - **Given** PDF généré, **When** affichage, **Then** le PDF s'ouvre dans un nouvel onglet du navigateur (FR38)
 - **Given** PDF, **When** génération, **Then** temps < 3 secondes
-- **And** kesh-qrbill est une crate publiable indépendante (zéro dépendance sur kesh-core)
+- **And** kesh-qrbill est une crate publiable qui ne dépend que de `kesh-core`
 - **And** les montants dans le PDF utilisent le format suisse (apostrophe séparateur: 1'234.56)
 - **And** tests unitaires avec les fichiers de test SIX officiels (docs/six-references/)
 

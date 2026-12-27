@@ -204,6 +204,72 @@ const COLONNES_LOTS_TELECHARGES: &[(&str, &str, &str)] = &[
     ("payment_batch_items", "released_at", "DATETIME(3) NULL"),
 ];
 
+/// Les colonnes de `20261216000001_vat_documents` (Story 85-2) que le dépôt
+/// courant **lit et écrit** (listes de colonnes et `INSERT` des articles,
+/// contacts, factures et lignes, avoirs et lignes, factures fournisseur et
+/// lignes, réglages de facturation). Sans clé étrangère ni contrainte : le
+/// semis n'écrit que les défauts. Toute base d'avant la 37-1 ou la 47-1 est
+/// aussi d'avant la 85-2 : posées et retirées avec elles.
+const COLONNES_DOCUMENTS_CODES: &[(&str, &str, &str)] = &[
+    ("products", "vat_code_id", "BIGINT NULL"),
+    (
+        "products",
+        "price_type",
+        "VARCHAR(8) NOT NULL DEFAULT 'net'",
+    ),
+    ("invoice_lines", "vat_code_id", "BIGINT NULL"),
+    (
+        "invoice_lines",
+        "price_type",
+        "VARCHAR(8) NOT NULL DEFAULT 'net'",
+    ),
+    ("credit_note_lines", "vat_code_id", "BIGINT NULL"),
+    (
+        "credit_note_lines",
+        "price_type",
+        "VARCHAR(8) NOT NULL DEFAULT 'net'",
+    ),
+    (
+        "invoices",
+        "vat_rounding",
+        "VARCHAR(10) NOT NULL DEFAULT 'per_line'",
+    ),
+    ("invoices", "supply_country", "CHAR(2) NULL"),
+    ("invoices", "customer_vat_number", "VARCHAR(32) NULL"),
+    // Story 85-6b1 (`20261217000001_invoice_reverse_charge`) : la case de la facture,
+    // que le dépôt lit et écrit ; `vat_codes.reverse_charge` n'y est pas (la table
+    // n'existe pas dans ces bases, comme pour `COLONNES_TVA`).
+    ("invoices", "reverse_charge", "BOOLEAN NULL"),
+    (
+        "credit_notes",
+        "vat_rounding",
+        "VARCHAR(10) NOT NULL DEFAULT 'per_line'",
+    ),
+    (
+        "supplier_invoices",
+        "prices_include_vat",
+        "TINYINT(1) NOT NULL DEFAULT 0",
+    ),
+    ("supplier_invoice_lines", "vat_code_id", "BIGINT NULL"),
+    ("supplier_invoice_lines", "vat_amount", "DECIMAL(19,4) NULL"),
+    (
+        "supplier_invoice_lines",
+        "declared_base_amount",
+        "DECIMAL(19,4) NULL",
+    ),
+    ("contacts", "vat_number", "VARCHAR(32) NULL"),
+    (
+        "company_invoice_settings",
+        "default_product_price_type",
+        "VARCHAR(8) NOT NULL DEFAULT 'net'",
+    ),
+    (
+        "company_invoice_settings",
+        "price_display",
+        "VARCHAR(8) NOT NULL DEFAULT 'net'",
+    ),
+];
+
 /// Story 47-1 — pose (`true`) ou retire (`false`) la colonne du compte miroir
 /// sur une base d'**avant** la migration 47-1 mais d'après la 37-1 : un semis
 /// qui passe par le dépôt courant (écritures, comptes) la lit. ⚠️ Le retrait est
@@ -219,7 +285,8 @@ pub async fn colonne_miroir(pool: &MySqlPool, poser: bool) {
             .iter()
             .chain(COLONNES_TVA.iter())
             .chain(COLONNES_GEL.iter())
-            .chain(COLONNES_LOTS_TELECHARGES.iter()),
+            .chain(COLONNES_LOTS_TELECHARGES.iter())
+            .chain(COLONNES_DOCUMENTS_CODES.iter()),
         poser,
     )
     .await;
@@ -323,7 +390,8 @@ pub async fn colonnes_multi_devises(pool: &MySqlPool, poser: bool) {
             .chain(COLONNES_MIROIR.iter())
             .chain(COLONNES_TVA.iter())
             .chain(COLONNES_GEL.iter())
-            .chain(COLONNES_LOTS_TELECHARGES.iter()),
+            .chain(COLONNES_LOTS_TELECHARGES.iter())
+            .chain(COLONNES_DOCUMENTS_CODES.iter()),
         poser,
     )
     .await;

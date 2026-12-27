@@ -18,7 +18,8 @@
  * est renseigné, sinon `text:<texte rogné>`, sinon `''`. Le délai se compare comme un nombre.
  *
  * Les comparaisons portent sur ce que le serveur range : `trim()`, vide ⇔ `null` (règle par défaut
- * de `normalizeCompanyValue`), pays comme `normalizeCountry`, IDE comme `normalizeIde`.
+ * de `normalizeCompanyValue`), pays comme `normalizeCountry`, IDE comme `normalizeIde`, numéro
+ * TVA comme {@link normalizeVatNumber} (Story 85-11, AC-15).
  */
 
 import {
@@ -46,6 +47,7 @@ export const CONTACT_CONFLICT_FIELDS = [
 	'city',
 	'country',
 	'ideNumber',
+	'vatNumber',
 	'clientNumber',
 	'paymentCondition',
 	'language',
@@ -75,6 +77,11 @@ export interface ContactEditSource {
 	country: string;
 	/** Forme normalisée du serveur (`CHE109322551`) ou saisie du formulaire ; l'affichage la formate. */
 	ideNumber: string;
+	/**
+	 * Story 85-11 (AC-15) — le numéro TVA du contact (85-4b) : forme rangée du serveur
+	 * (`CHE109322551`, ou un numéro étranger tel qu'il est rangé) ou saisie du formulaire.
+	 */
+	vatNumber: string;
 	clientNumber: string;
 	/** Délai en jours, `''` si non renseigné. */
 	paymentTermsDays: string;
@@ -103,6 +110,7 @@ export function contactEditSourceOf(c: ContactResponse): ContactEditSource {
 		city: c.addressStructured?.city ?? '',
 		country: c.addressStructured?.country || 'CH',
 		ideNumber: c.ideNumber ?? '',
+		vatNumber: c.vatNumber ?? '',
 		clientNumber: c.clientNumber ?? '',
 		paymentTermsDays: c.defaultPaymentTermsDays != null ? String(c.defaultPaymentTermsDays) : '',
 		paymentTerms: c.defaultPaymentTerms ?? '',
@@ -136,6 +144,7 @@ export function contactConflictValues(source: ContactEditSource): Record<Contact
 		city: source.city,
 		country: source.country,
 		ideNumber: source.ideNumber,
+		vatNumber: source.vatNumber,
 		clientNumber: source.clientNumber,
 		paymentCondition: paymentConditionOf(source),
 		language: source.language,
@@ -151,9 +160,27 @@ function normalizePaymentCondition(value: CompanyFieldValue): string {
 	return days !== '' && /^\d+$/.test(days) ? `days:${Number(days)}` : v;
 }
 
-/** Les normalisations propres au contact : le pays, l'IDE et les conditions de paiement. */
+/**
+ * Story 85-11 (AC-15, C-11-10) — un numéro TVA de contact sous la forme que le serveur range
+ * (`normaliser_numero_tva_contact`, `vat_settings.rs`) : vide ⇔ `null`, espaces, points et tirets
+ * retirés, majuscules ; pour un numéro `CHE…`, le suffixe `TVA`/`MWST`/`IVA`/`VAT` retiré. Le
+ * **nettoyage seul** : la forme et la clé de contrôle restent au serveur, qui valide.
+ */
+export function normalizeVatNumber(value: CompanyFieldValue): string {
+	const brut = normalizeCompanyValue(value);
+	if (brut === '') return '';
+	const range = brut.replace(/[\s.\-]/g, '').toUpperCase();
+	if (!range.startsWith('CHE')) return range;
+	for (const suffixe of ['MWST', 'TVA', 'IVA', 'VAT']) {
+		if (range.endsWith(suffixe)) return range.slice(0, -suffixe.length);
+	}
+	return range;
+}
+
+/** Les normalisations propres au contact : le pays, l'IDE, le numéro TVA et les conditions de paiement. */
 export const CONTACT_CONFLICT_NORMALIZERS: Partial<Record<ContactConflictField, CompanyFieldNormalizer>> = {
 	country: ADDRESS_NORMALIZERS.country,
 	ideNumber: IDE_NORMALIZERS.ideNumber,
+	vatNumber: normalizeVatNumber,
 	paymentCondition: normalizePaymentCondition,
 };

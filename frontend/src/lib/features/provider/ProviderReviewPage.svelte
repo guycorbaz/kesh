@@ -58,6 +58,7 @@
 	import LinkSettlementModal from '$lib/features/reconciliation/LinkSettlementModal.svelte';
 	import ProviderImportReport from './ProviderImportReport.svelte';
 	import VatProposalLine from './VatProposalLine.svelte';
+	import SameAmountReceivedLine from './SameAmountReceivedLine.svelte';
 	import VatAcceptWarnings from './VatAcceptWarnings.svelte';
 	import type { LinkTarget } from '$lib/features/reconciliation/reconciliation.types';
 	import type { AccountResponse } from '$lib/features/accounts/accounts.types';
@@ -249,6 +250,10 @@
 	let reviewLoading = $state(false);
 	let reviewError = $state<string | null>(null);
 	let reviewGen = 0;
+	/** Story 110-4 (#1850) — le signal « montant identique déjà comptabilisé » d'une proposition. */
+	function sameAmountOf(transactionId: number) {
+		return review?.sameAmountReceived?.find((b) => b.proposedTransactionId === transactionId);
+	}
 
 	// Story 82-5b (AC-1, AC-2) — le code TVA des propositions : la liste des codes et les
 	// inscriptions, lues une fois par chargement de la revue dans un lot tolérant (un échec rend
@@ -651,6 +656,7 @@
 					<tbody>
 						{#each review.proposals as p (proposalKey(p))}
 							{@const key = proposalKey(p)}
+							{@const sameAmount = sameAmountOf(proposalTransactionId(p))}
 							<tr class="border-b border-border" data-testid="{testId}-proposal-{proposalTransactionId(p)}">
 								<td class="py-2 pr-2">
 									<input
@@ -674,6 +680,9 @@
 								<td class="py-2 pr-4 font-mono text-xs">{p.transaction.transactionId ?? ''}</td>
 								<td class="py-2">
 									{@render proposalAction?.(p, key)}
+									{#if sameAmount}
+										<SameAmountReceivedLine view={sameAmount} currency={p.transaction.currency} {testId} />
+									{/if}
 									<!-- Story 82-5b (AC-1, AC-2) — le code TVA, rendu une fois ici pour les trois prestataires. -->
 									{#if isVatCodable(p.type)}
 										<VatProposalLine

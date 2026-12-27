@@ -433,6 +433,7 @@ mod tests {
             active: true,
             deductible_pct: dec!(100),
             form_box: None,
+            reverse_charge: false,
         }
     }
 

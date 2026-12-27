@@ -77,7 +77,7 @@ describe("l'extracteur résiste aux trois formes qui ont cassé", () => {
 	});
 
 	it('(e) un premier argument non littéral rend `arg === null` — il entre à l’inventaire', () => {
-		// routes/(app)/+layout.svelte:154 — la clé vit dans une table de données. Six
+		// la table `navGroups` de routes/(app)/+layout.svelte — la clé vit dans une table de données. Six
 		// clés de dette, dont quatre entrées du menu principal, étaient dans ce trou.
 		const sites = findCallSites('return i18nMsg(item.i18nKey, item.fallback);');
 		expect(sites).toHaveLength(1);
@@ -124,7 +124,7 @@ describe('le recensement des relais', () => {
 
 describe('défauts trouvés en passe 2 de revue', () => {
 	it('une regex contenant `//` ne fait pas passer la suite de la ligne pour un commentaire', () => {
-		// ⚠️ Cas RÉEL : `routes/(app)/+layout.svelte:241` écrit `href.replace(/^\\//, '')`.
+		// ⚠️ Cas RÉEL : `navTestid` de `routes/(app)/+layout.svelte` écrit `href.replace(/^\\//, '')`.
 		// Le `\\/` échappé suivi du délimiteur fermant forme deux `/` consécutifs — pris
 		// pour un `//`, ils faisaient blanchir la fin de la ligne, et tout appel qui l'y
 		// suivait disparaissait. C'est le fichier qui porte les 22 clés du menu.

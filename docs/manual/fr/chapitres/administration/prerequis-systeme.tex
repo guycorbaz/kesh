@@ -158,6 +158,8 @@ Vous pouvez remplacer 8080 par tout autre port libre.
     \item \texttt{KESH\_PORT} vaut 80 par défaut. Avec 0 ou une valeur invalide, Kesh prend le port 80 et l'écrit au journal. % R012
     \item Sous Linux, seul \texttt{root} ouvre un port inférieur à 1024, par défaut. Posez par exemple \texttt{KESH\_PORT=3000}. % R014
     \item Posez \texttt{KESH\_ADMIN\_BACKUP\_DIR} sur un dossier où Kesh peut écrire. Sinon il refuse l'import et l'export d'une installation, et la sauvegarde automatique échoue. % R015
+    \item Une mise à jour qui porte des migrations refuse de démarrer sans dossier de sauvegarde inscriptible. Kesh n'applique alors aucune migration. Les autres causes de refus (espace insuffisant, \texttt{KESH\_SKIP\_PRE\_UPGRADE\_BACKUP}) sont au \S\ref{sec:sauvegarde-avant-maj}. % R1773
+    \item \texttt{KESH\_DOCUMENTS\_DIR} et \texttt{KESH\_INBOX\_DIR} (défauts~: tableau des variables, \S\ref{sec:env-vars}) doivent exister, ou pouvoir être créés au démarrage par l'utilisateur qui lance Kesh, qui doit aussi pouvoir y écrire. % R1774
 \end{itemize}
 
 %%── 6 ──

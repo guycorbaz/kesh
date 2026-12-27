@@ -18,6 +18,8 @@
 //! `spawn_app()` global dans `auth_e2e.rs` (préserve l'isolation de session
 //! des 19+ tests existants qui utilisent Authorization: Bearer explicite).
 
+mod common;
+
 use std::net::SocketAddr;
 use std::sync::Arc;
 
@@ -372,12 +374,9 @@ async fn logout_invalidates_cookie(pool: MySqlPool) {
         .unwrap();
     assert_eq!(login_resp.status(), 200);
 
-    // Capture le refresh_token depuis le body (D1 Option A — tokens conservés en body).
-    let login_body: serde_json::Value = login_resp.json().await.unwrap();
-    let refresh_token = login_body["refreshToken"]
-        .as_str()
-        .expect("login response should contain refreshToken (D1)")
-        .to_string();
+    // Capture le refresh_token depuis l'en-tête Set-Cookie : depuis la story
+    // 113-2 (#2070), le corps de la réponse ne le porte plus.
+    let refresh_token = common::refresh_cookie(&login_resp);
 
     // Vérifier que le refresh_token est NON-révoqué avant logout (sanity check).
     let revoked_before: Option<chrono::DateTime<chrono::Utc>> =

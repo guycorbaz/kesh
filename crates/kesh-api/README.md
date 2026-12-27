@@ -84,13 +84,18 @@ de perte de connexion DB — seule la phase de démarrage est stricte.
 // Request
 { "username": "admin", "password": "changeme" }
 
-// Response 200
+// Response 200 (extrait)
 {
   "accessToken": "eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9...",
-  "refreshToken": "0a0f5c91-3df7-4d11-b661-ced79f0fa9ec",
   "expiresIn": 900
 }
 ```
+
+Le jeton de renouvellement n'est pas dans le corps : il est posé dans le cookie
+`HttpOnly` `kesh_refresh_token` (en-tête `Set-Cookie`, `Path=/api/v1/auth`). Il en
+va de même pour `refresh`, `PUT /auth/password` et `POST /setup/admin`. Un client
+hors navigateur le lit dans cet en-tête et le renvoie par `Cookie:` ou dans le
+corps de `refresh` et de `logout` (`refreshToken`).
 
 Erreurs :
 - `400 VALIDATION_ERROR` — username/password vide
@@ -102,16 +107,16 @@ Erreurs :
 // Request
 { "refreshToken": "0a0f5c91-..." }
 
-// Response 200
+// Response 200 (extrait)
 {
   "accessToken": "eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9...",
-  "refreshToken": "new-uuid-v4...",
   "expiresIn": 900
 }
 ```
 
-Token rotation : l'ancien refresh token est révoqué (`revoked_reason = "rotation"`),
-un nouveau est émis. Si un token déjà révoqué par rotation est re-présenté →
+Le jeton se lit d'abord dans le cookie `kesh_refresh_token`, à défaut dans le
+corps. Token rotation : l'ancien refresh token est révoqué (`revoked_reason = "rotation"`),
+un nouveau est émis, dans le cookie seulement. Si un token déjà révoqué par rotation est re-présenté →
 détection de vol → mass revoke de toutes les sessions de l'utilisateur.
 
 Erreurs : `401 INVALID_REFRESH_TOKEN` (code unique, anti-enumeration — couvre
@@ -123,10 +128,9 @@ token inconnu, expiré, révoqué, ou utilisateur inactif).
 // Request (nécessite Bearer JWT)
 { "currentPassword": "old-pass", "newPassword": "new-12-chars-min" }
 
-// Response 200
+// Response 200 (extrait ; le jeton de renouvellement neuf est dans le cookie)
 {
   "accessToken": "...",
-  "refreshToken": "...",
   "expiresIn": 900
 }
 ```

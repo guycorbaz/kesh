@@ -121,7 +121,7 @@ fn forge_jwt(user_id: i64, role: &str, company_id: i64) -> String {
     jsonwebtoken::encode(
         &Header::new(Algorithm::HS256),
         &claims,
-        &EncodingKey::from_secret(TEST_JWT_SECRET),
+        &EncodingKey::from_secret(TEST_JWT_SECRET).expect("secret de test"),
     )
     .unwrap()
 }
@@ -341,8 +341,10 @@ impl Ctx {
         let contact_id = self.contact(client).await;
         let inv = invoices::create(
             &self.pool,
-            s.admin_user_id,
+            Acteur::utilisateur(s.admin_user_id),
             NewInvoice {
+                vat_rounding: Default::default(),
+                reverse_charge: None,
                 company_id: s.company_id,
                 contact_id,
                 date: d(date),
@@ -352,6 +354,8 @@ impl Ctx {
                 lines: lignes
                     .iter()
                     .map(|(ht, taux)| NewInvoiceLine {
+                        vat_code_id: None,
+                        price_type: Default::default(),
                         description: "Prestation".into(),
                         quantity: Decimal::ONE,
                         unit_price: *ht,
@@ -365,7 +369,7 @@ impl Ctx {
         .await
         .expect("facture")
         .0;
-        let ttc = kesh_core::accounting::vat::invoice_total_ttc(lignes.iter().copied());
+        let ttc = pied_de(lignes).total;
         let ht: Decimal = lignes.iter().map(|(h, _)| *h).sum();
         let mut lines = vec![
             NewJournalEntryLine {
@@ -385,11 +389,11 @@ impl Ctx {
                 vat: None,
             },
         ];
-        for taux in kesh_core::accounting::vat::vat_breakdown_by_rate(lignes.iter().copied()) {
+        for taux in pied_de(lignes).par_taux.iter().filter(|t| !t.tva.is_zero()) {
             lines.push(NewJournalEntryLine {
                 account_id: s.accounts["2000"],
                 debit: Decimal::ZERO,
-                credit: taux.vat_amount,
+                credit: taux.tva,
                 project_id: None,
                 foreign: None,
                 vat: None,
@@ -683,7 +687,7 @@ async fn la_recherche_d_un_credit_rend_les_factures_de_tous_les_clients(pool: My
     assert_eq!(body["maxDifference"], "1.00");
 }
 
-/// AC5, D4 — un débit : les factures fournisseur ouvertes, aucune facture
+/// AC5, D4 — un débit : les factures fournisseur validées, aucune facture
 /// client ; le montant signé.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn la_recherche_d_un_debit_rend_les_factures_fournisseur(pool: MySqlPool) {
@@ -1017,6 +1021,160 @@ async fn une_cle_d_api_est_l_acteur_du_groupe(pool: MySqlPool) {
             ("api_key".to_string(), Some(key_id))
         ]
     );
+}
+
+/// Story 110-6 (#1142) — `supplier_invoice_group` par une clé d'API : l'audit de
+/// `reconciliation.accepted` porte la clé (site `SupplierInvoiceGroup` du dispatch).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn une_cle_d_api_est_l_acteur_du_groupe_fournisseur(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    // Deux factures fournisseur aux écritures d'achat réelles (la facture seule
+    // posée en SQL par `facture_fournisseur` ne se règle pas).
+    let s = &ctx.seeded;
+    let contact = ctx.contact("Gamma").await;
+    let mut ids = Vec::new();
+    for (interne, montant) in [("FF-1", "120.00"), ("FF-2", "80.00")] {
+        let m = dec(montant);
+        let je = journal_entries::create_with_policy(
+            &pool,
+            s.fiscal_year_id,
+            Acteur::utilisateur(s.admin_user_id),
+            NewJournalEntry {
+                company_id: s.company_id,
+                entry_date: d("2026-06-01"),
+                journal: Journal::Achats,
+                description: format!("Achat {interne}"),
+                project_id: None,
+                lines: vec![
+                    NewJournalEntryLine {
+                        account_id: s.accounts["4000"],
+                        debit: m,
+                        credit: Decimal::ZERO,
+                        project_id: None,
+                        foreign: None,
+                        vat: None,
+                    },
+                    NewJournalEntryLine {
+                        account_id: s.accounts["2000"],
+                        debit: Decimal::ZERO,
+                        credit: m,
+                        project_id: None,
+                        foreign: None,
+                        vat: None,
+                    },
+                ],
+            },
+            kesh_db::repositories::duplicate_policy::DuplicatePolicy::Confirmed,
+        )
+        .await
+        .expect("écriture d'achat");
+        let id: i64 = sqlx::query_scalar(
+            "INSERT INTO supplier_invoices (company_id, contact_id, internal_number, status, \
+             invoice_date, due_date, total_amount, purchase_journal_entry_id) \
+             VALUES (?, ?, ?, 'open', ?, ?, ?, ?) RETURNING id",
+        )
+        .bind(s.company_id)
+        .bind(contact)
+        .bind(interne)
+        .bind(d("2026-06-01"))
+        .bind(d("2026-06-01"))
+        .bind(m)
+        .bind(je.entry.id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        ids.push(id);
+    }
+    let (a, b) = (ids[0], ids[1]);
+    let tx = ctx.transaction("-200.00", "2026-06-20").await;
+    let (key_id, secret) = common::create_key_via_http(
+        &ctx.app.client,
+        &ctx.app.base_url,
+        &ctx.jwt,
+        "intégration",
+        "read-write",
+    )
+    .await;
+    let (s, body) = ctx
+        .req_as(
+            &secret,
+            reqwest::Method::POST,
+            "/api/v1/reconciliation/accept",
+            Some(json!({ "bankAccountId": ctx.bank, "proposals": [
+                { "type": "supplier_invoice_group", "bankTransactionId": tx,
+                  "supplierInvoiceIds": [a, b] }
+            ] })),
+        )
+        .await;
+    assert_eq!(s, 200, "{body}");
+    assert_eq!(body["accepted"].as_array().unwrap().len(), 1, "{body}");
+    let (actor, key): (String, Option<i64>) = sqlx::query_as(
+        "SELECT actor_type, actor_api_key_id FROM audit_log \
+         WHERE action = 'reconciliation.accepted' AND entity_id = ?",
+    )
+    .bind(tx)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!((actor.as_str(), key), ("api_key", Some(key_id)));
+}
+
+/// Story 110-6 (#1142) — une proposition `invoice` (une facture seule) par une
+/// clé d'API : l'audit de `reconciliation.accepted` et celui du paiement portent
+/// la clé (site `accept_one_invoice`).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn une_cle_d_api_est_l_acteur_d_une_facture_seule(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let f = ctx.facture("F-1", "45.00", "2026-06-01").await;
+    let tx = ctx.transaction("45.00", "2026-06-20").await;
+    let (key_id, secret) = common::create_key_via_http(
+        &ctx.app.client,
+        &ctx.app.base_url,
+        &ctx.jwt,
+        "intégration",
+        "read-write",
+    )
+    .await;
+    let (s, body) = ctx
+        .req_as(
+            &secret,
+            reqwest::Method::POST,
+            "/api/v1/reconciliation/accept",
+            Some(json!({ "bankAccountId": ctx.bank, "proposals": [
+                { "type": "invoice", "bankTransactionId": tx, "invoiceId": f }
+            ] })),
+        )
+        .await;
+    assert_eq!(s, 200, "{body}");
+    assert_eq!(body["accepted"].as_array().unwrap().len(), 1, "{body}");
+    let je = body["accepted"][0]["journalEntryId"]
+        .as_i64()
+        .expect("journalEntryId");
+    // Chaque trace est unique et porte la clé (écriture de règlement, lettrage,
+    // règlement de la facture, rapprochement).
+    let attendu = (
+        "api_key".to_string(),
+        Some(key_id),
+        ctx.seeded.admin_user_id,
+    );
+    for (action, entity_type, entity) in [
+        ("reconciliation.accepted", "bank_transaction", tx),
+        ("invoice.paid", "invoice", f),
+        ("journal_entry.created", "journal_entry", je),
+    ] {
+        assert_eq!(
+            common::audit_actor_unique(&pool, action, entity_type, entity).await,
+            attendu,
+            "{action}"
+        );
+    }
+    let lettrages: Vec<(String, Option<i64>)> = sqlx::query_as(
+        "SELECT actor_type, actor_api_key_id FROM audit_log WHERE action = 'lettering.created'",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(lettrages, vec![("api_key".to_string(), Some(key_id))]);
 }
 
 // ============================================================
@@ -1982,7 +2140,7 @@ async fn un_compte_d_ecart_en_devise_est_refuse(pool: MySqlPool) {
 }
 
 /// Revue P3, P3-4 (AC5) — un débit dont le montant exact est retenu par une
-/// facture ouverte d'un lot `generated` **de ce compte** : le `POST` refuse
+/// facture validée d'un lot `generated` **de ce compte** : le `POST` refuse
 /// tout groupe (`RECONCILIATION_SUPPLIER_PAYMENT_HOLD`, garde (d) de
 /// l'unitaire) ; la recherche n'offre donc rien et dit pourquoi
 /// (`heldByPaymentBatch`). Sans le lot, les mêmes factures sont offertes.
@@ -1999,7 +2157,7 @@ async fn la_recherche_reflete_la_retenue_d_un_lot(pool: MySqlPool) {
     // rendrait aussi `Null`).
     assert_retenue_nulle(&body);
 
-    // Une facture ouverte de 30.00 dans un lot `generated` du compte.
+    // Une facture validée de 30.00 dans un lot `generated` du compte.
     let retenue = ctx.facture_achat("FF-L", "30.00", "2026-06-01").await;
     let lot = sqlx::query(
         "INSERT INTO payment_batches (company_id, bank_account_id, status, \
@@ -2856,7 +3014,7 @@ async fn s1019b_la_perte_enchaine_reglement_rattachement_et_solde(pool: MySqlPoo
     let tva_due = ctx.seeded.accounts["2000"];
     let lignes = [(dec("92.51"), dec("8.1"))];
     assert_eq!(
-        kesh_core::accounting::vat::invoice_total_ttc(lignes.iter().copied()),
+        pied_de(&lignes).total,
         dec("100.00"),
         "montage : 100.00 TTC"
     );
@@ -2930,7 +3088,7 @@ async fn s1019b_la_perte_enchaine_reglement_rattachement_et_solde(pool: MySqlPoo
     assert_eq!(s, 200, "{solde}");
     let entree_solde = solde["journalEntryId"].as_i64().unwrap();
     let parts = kesh_core::accounting::vat::write_off_vat_shares(
-        lignes.iter().copied(),
+        &kesh_core::accounting::vat::entrees_par_taux(&pied_de(&lignes).par_taux),
         dec("100.00"),
         dec("0.40"),
     );
@@ -3024,9 +3182,14 @@ async fn s1019b_la_perte_enchaine_reglement_rattachement_et_solde(pool: MySqlPoo
     );
 }
 
-/// Story 101-9b — AC21 (côté API) et AC22. (1) Le solde refusé faute de compte
-/// de TVA due : le paiement reste écrit et rapproché, la facture ouverte de
-/// 0.40, une seule écriture ; le compte désigné, le solde passe depuis la fiche.
+/// Story 101-9b — AC21 (côté API) et AC22. (1) Le solde refusé après le
+/// paiement : le paiement reste écrit et rapproché, la facture ouverte de 0.40,
+/// une seule écriture ; le compte désigné, le solde passe depuis la fiche.
+/// *(Reprise de main v0.27.0 dans l'Epic 85 : depuis la Story 85-1 (#1198), les
+/// comptes de TVA d'un solde se lisent sur l'écriture de vente, non dans les
+/// réglages ; le compte de TVA due non désigné ne refuse plus rien. Le refus
+/// après le paiement est donc provoqué par le compte de pertes non désigné, et
+/// le solde passe sans compte de TVA due désigné.)*
 /// (2) Sans TVA (taux 0), le compte de TVA due non désigné ne bloque pas : pertes
 /// au débit 0.40, aucune ligne de TVA. (3) Le rattachement manqué : la
 /// transaction en attente porte `alreadyBooked`, *Rattacher* la rapproche.
@@ -3066,26 +3229,44 @@ async fn s1019b_les_echecs_apres_le_paiement_et_la_perte_sans_tva(pool: MySqlPoo
     let entree = r["journalEntryId"].as_i64().unwrap();
     let (s, b) = ctx.rattacher_reglement(tx, entree).await;
     assert_eq!(s, 200, "{b}");
+    let pertes_sans_designation = |id: Option<i64>| {
+        let pool = pool.clone();
+        let company_id = ctx.company_id();
+        async move {
+            sqlx::query(
+                "UPDATE company_invoice_settings SET default_bad_debt_account_id = ? \
+                 WHERE company_id = ?",
+            )
+            .bind(id)
+            .bind(company_id)
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+    };
+    pertes_sans_designation(None).await;
     let avant = ctx.empreinte().await;
     let (s, b) = ctx.solder_en_perte(inv, "2026-03-06").await;
     assert_eq!(s, 400, "{b}");
-    assert_eq!(b["error"]["code"], "CONFIGURATION_REQUIRED", "{b}");
+    assert_eq!(
+        b["error"]["code"], "WRITE_OFF_ACCOUNT_NOT_CONFIGURED",
+        "{b}"
+    );
     assert_eq!(ctx.empreinte().await, avant, "rien d'écrit par le refus");
     assert_eq!(ctx.statut_transaction(tx).await.0, "reconciled");
     let (_, f) = ctx.get(&format!("/api/v1/invoices/{inv}")).await;
     assert_eq!(num(&f["amountDue"]), dec("0.40"), "{f}");
     assert!(f["paidAt"].is_null());
-    sqlx::query(
-        "UPDATE company_invoice_settings SET default_vat_payable_account_id = ? \
-         WHERE company_id = ?",
-    )
-    .bind(tva_due)
-    .bind(ctx.company_id())
-    .execute(&pool)
-    .await
-    .unwrap();
+    pertes_sans_designation(Some(pertes)).await;
+    // Le compte de TVA due reste NON désigné : la part de TVA va au compte de la
+    // ligne de TVA de la vente (85-1).
     let (s, b) = ctx.solder_en_perte(inv, "2026-03-06").await;
     assert_eq!(s, 200, "{b}");
+    let e = b["journalEntryId"].as_i64().unwrap();
+    assert!(
+        ctx.solde_ligne(e, pertes).await.is_some(),
+        "la perte est passée : {b}"
+    );
 
     // (2) Sans TVA, compte de TVA due non désigné.
     sans_tva_due().await;
@@ -3456,4 +3637,59 @@ async fn s1019c_une_ligne_traitee_en_perte_se_paie_puis_se_solde(pool: MySqlPool
     assert_eq!(lignes[1].0, "write_off");
     assert_eq!(lignes[0].1, d("2026-06-20"), "date de paiement");
     assert_eq!(lignes[1].1, lignes[0].1, "le solde à la date du paiement");
+}
+
+/// Story 108-1 (#936, AC2) — une panne de base d'un règlement groupé
+/// (`group_error_to_failed_proposal` → `classify_db_error_to_failed_proposal`)
+/// ne recopie pas son texte dans la réponse : `DATABASE_ERROR`,
+/// `details.message` fixe ; la facture seule du même lot passe.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn une_panne_de_base_d_un_groupe_n_est_pas_recopiee(pool: MySqlPool) {
+    use common::panne_de_base;
+    let ctx = monter(&pool).await;
+    let seule = ctx.facture("F-0", "45.00", "2026-06-01").await;
+    let a = ctx.facture("F-1", "10.00", "2026-06-01").await;
+    let b = ctx.facture("F-2", "20.00", "2026-06-01").await;
+    let t1 = ctx.transaction("45.00", "2026-06-20").await;
+    let t2 = ctx.transaction("30.00", "2026-06-20").await;
+    panne_de_base::poser_sur_transaction(&pool, t2).await;
+    let (s, body) = ctx
+        .accepter(json!([
+            { "type": "invoice", "bankTransactionId": t1, "invoiceId": seule },
+            { "type": "invoice_group", "bankTransactionId": t2, "invoiceIds": [a, b] }
+        ]))
+        .await;
+    panne_de_base::retirer(&pool).await;
+    assert_eq!(s, 200, "{body}");
+    let body = panne_de_base::assert_panne_sans_fuite(&body.to_string(), panne_de_base::TEMOIN, t2);
+    assert_eq!(body["failed"].as_array().unwrap().len(), 1, "{body}");
+    let acc = body["accepted"].as_array().unwrap();
+    assert_eq!(acc.len(), 1, "{body}");
+    assert_eq!(acc[0]["bankTransactionId"], t1);
+    for facture in [a, b] {
+        let payee = ctx
+            .scalaire(
+                "SELECT COUNT(*) FROM invoices WHERE id = ? AND paid_at IS NOT NULL",
+                facture,
+            )
+            .await;
+        assert_eq!(payee, 0, "le groupe frappé ne règle rien");
+    }
+}
+
+/// Reprise de main (v0.27.0) dans l'Epic 85 — le pied des lignes `(HT, taux)` d'une facture de
+/// test, à la règle d'arrondi par défaut d'une pièce créée par le dépôt, sans arrondi aux 5
+/// centimes : `total` est le TTC, `par_taux` la TVA de chaque taux (Story 85-3, qui a remplacé
+/// `invoice_total_ttc` et `vat_breakdown_by_rate`).
+fn pied_de(lignes: &[(Decimal, Decimal)]) -> kesh_core::accounting::pied::Pied {
+    let lignes: Vec<kesh_core::accounting::pied::LignePied> = lignes
+        .iter()
+        .map(|(ht, taux)| kesh_core::accounting::pied::LignePied::net(*ht, *taux))
+        .collect();
+    kesh_core::accounting::pied::pied(
+        &lignes,
+        Default::default(),
+        kesh_core::accounting::pied::ArrondiPied::Fige(Decimal::ZERO),
+    )
+    .expect("pied d'une facture de test hors taxe")
 }

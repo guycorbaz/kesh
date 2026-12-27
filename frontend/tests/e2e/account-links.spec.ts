@@ -34,6 +34,7 @@ import {
 	wiredBankAccountViaApi,
 	type DesignatedAccounts,
 	type PlanAccount,
+	caisse,
 } from './helpers/api-fixtures';
 import { ajouterJoursIso } from './helpers/dates';
 
@@ -535,8 +536,7 @@ test.describe('56-3', () => {
 		const accRes = await ctx.post('/api/v1/accounts', { data: { number, name: `Passage 56-3 ${number}`, accountType: 'Asset' } });
 		expect(accRes.ok(), `compte : ${accRes.status()}`).toBeTruthy();
 		const accountId = ((await accRes.json()) as { id: number }).id;
-		const accounts = (await (await ctx.get('/api/v1/accounts')).json()) as Array<{ id: number; number: string }>;
-		const caisse = accounts.find((a) => a.number === '1000')!;
+		const caisseId = await caisse(ctx);
 		const ecrire = async (debit: number, credit: number, value: string, label: string) => {
 			const res = await ctx.post('/api/v1/journal-entries', {
 				data: {
@@ -553,10 +553,10 @@ test.describe('56-3', () => {
 			const e = (await res.json()) as { id: number; lines: Array<{ id: number; accountId: number }> };
 			return { entry: e.id, line: e.lines.find((l) => l.accountId === accountId)!.id };
 		};
-		const a = await ecrire(accountId, caisse.id, '563.10', `Avance ${number}`);
-		const b = await ecrire(caisse.id, accountId, '563.10', `Remboursement ${number}`);
+		const a = await ecrire(accountId, caisseId, '563.10', `Avance ${number}`);
+		const b = await ecrire(caisseId, accountId, '563.10', `Remboursement ${number}`);
 		// Des postes ouverts de plus, pour que la page défile.
-		for (let i = 0; i < 14; i++) await ecrire(accountId, caisse.id, `${10 + i}.00`, `Ouvert ${number} n° ${i + 1}`);
+		for (let i = 0; i < 14; i++) await ecrire(accountId, caisseId, `${10 + i}.00`, `Ouvert ${number} n° ${i + 1}`);
 		const lettered = await ctx.post('/api/v1/letterings', { data: { lineIds: [a.line, b.line] } });
 		expect(lettered.ok(), `lettrage : ${lettered.status()}`).toBeTruthy();
 		const code = ((await lettered.json()) as { code: string }).code;
@@ -568,9 +568,7 @@ test.describe('56-3', () => {
 		await expect(page.getByTestId(testId)).toHaveAttribute('href', new RegExp(`accountId=${accountId}&.*entryId=${b.entry}$`), {
 			timeout: 15000,
 		});
-		// Le pied de la liste (`<dl>` qui contient un `<p>`, règle `definition-list`) est un défaut antérieur à
-		// la story, hors de ce qu'elle touche : exclu, tracé en issue (Dev Agent Record de la 56-3).
-		await axe563(page, 'main', ['[data-testid="open-items-footer"]']);
+		await axe563(page, 'main');
 		await capture563(page, '2-groupe-de-lettrage');
 		// Le panneau du groupe est en tête de page : la page est défilée jusqu'en bas (le lien sort de la fenêtre,
 		// le clic est envoyé tel quel), pour que *Retour* ait une hauteur à rendre.
@@ -775,8 +773,7 @@ async function compteEtEcritures(
 		});
 		expect(accRes.ok(), `compte : ${accRes.status()}`).toBeTruthy();
 		const accountId = ((await accRes.json()) as { id: number }).id;
-		const accounts: Array<{ id: number; number: string }> = await (await ctx.get('/api/v1/accounts')).json();
-		const caisse = accounts.find((a) => a.number === '1000')!;
+		const caisseId = await caisse(ctx);
 		const lignes: Array<{ entryId: number; lineId: number }> = [];
 		for (let i = 0; i < n; i++) {
 			const montant = `${10 + i}.${String((Date.now() + i) % 97).padStart(2, '0')}`;
@@ -787,7 +784,7 @@ async function compteEtEcritures(
 					description: `E2E 56-5 ${number} n° ${i + 1}`,
 					lines: [
 						{ accountId, debit: montant, credit: '0.00', projectId },
-						{ accountId: caisse.id, debit: '0.00', credit: montant },
+						{ accountId: caisseId, debit: '0.00', credit: montant },
 					],
 				},
 			});
@@ -808,7 +805,10 @@ test.describe('56-5', () => {
 	});
 
 	test('Journaux : le numéro d’une écriture basse ouvre l’écriture ; Retour rend le rapport, sans Générer, à sa hauteur', async ({ page }) => {
-		test.setTimeout(120_000);
+		// Le rapport Journaux de tout l'exercice et `axe` sur ses lignes occupent le navigateur 70 à 80 s
+		// au calme, et plus de 120 s quand la machine est chargée (rejoué sur `main` : 2,0 min, puis deux
+		// dépassements). Le plafond laisse cette marge ; la base est au repos pendant ce temps (mesuré au calme).
+		test.setTimeout(240_000);
 		const fy = await exerciceDuJour(page);
 		const { lignes } = await compteEtEcritures(page, 'J', 12);
 		const derniere = lignes[11].entryId;
@@ -822,7 +822,7 @@ test.describe('56-5', () => {
 		await axeSansViolation(page);
 		const rapport = page.url();
 		await page.getByTestId(testId).dispatchEvent('click');
-		await expect(page).toHaveURL(new RegExp(`/journal-entries/${derniere}$`));
+		await expect(page).toHaveURL(new RegExp(`/journal-entries/${derniere}$`), { timeout: 15000 });
 		// Toujours la vue (D13) : le bouton « Modifier » d'un administrateur, aucun formulaire.
 		await expect(page.getByTestId('edit-entry')).toBeVisible({ timeout: 15000 });
 		await page.goBack();
@@ -839,8 +839,7 @@ test.describe('56-5', () => {
 		await page.goto(url);
 		const lien = page.getByTestId(`open-item-row-${cible.lineId}`).locator('a[href^="/journal-entries/"]');
 		await expect(lien).toHaveAttribute('href', `/journal-entries/${cible.entryId}?lineId=${cible.lineId}`, { timeout: 15000 });
-		// Le pied (`<p>` dans un `<dl>`, violation antérieure à l'epic) est exclu, comme au bloc `56-3`.
-		await axe563(page, 'main', ['[data-testid="open-items-footer"]']);
+		await axe563(page, 'main');
 		// L1 — l'icône « Grand livre » du compte choisi, et son focus clavier.
 		const icone = page.getByTestId('open-items-account-ledger');
 		await expect(icone).toHaveAttribute('href', new RegExp(`tab=general-ledger&accountId=${accountId}&from=`));
@@ -1069,8 +1068,7 @@ test.describe('56-4', () => {
 		let compte: PlanAccount;
 		try {
 			compte = await expenseAccount(ctx, 'E2E 56-4 charge', '68');
-			const accounts: Array<{ id: number; number: string }> = await (await ctx.get('/api/v1/accounts')).json();
-			const caisse = accounts.find((a) => a.number === '1000')!;
+			const caisseId = await caisse(ctx);
 			const res = await ctx.post('/api/v1/journal-entries', {
 				data: {
 					entryDate: todayInZurich(),
@@ -1078,7 +1076,7 @@ test.describe('56-4', () => {
 					description: `E2E 56-4 charge ${compte.number}`,
 					lines: [
 						{ accountId: compte.id, debit: '987654.00', credit: '0.00' },
-						{ accountId: caisse.id, debit: '0.00', credit: '987654.00' },
+						{ accountId: caisseId, debit: '0.00', credit: '987654.00' },
 					],
 				},
 			});

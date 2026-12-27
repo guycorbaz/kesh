@@ -1367,3 +1367,132 @@ async fn la_proposition_refuse_les_parametres_mal_formes(pool: MySqlPool) {
     .await;
     assert_eq!(s, 404);
 }
+
+/// Story 85-8a2 (AC-6, AC-7 (a) et (b), C-8a2-2, C-8a2-3) — la proposition **sans
+/// contexte** (`GET /vat-codes/proposal?accountId=…&date=…`, l'appel de la saisie d'une
+/// écriture) suit la règle de méthode du code d'achat « sans impôt préalable » (genre
+/// `purchase`, suisse, ni catégorie ni chiffre ; valable en toutes méthodes) posé en
+/// défaut d'un compte de charge : proposé en méthode effective, **non proposé** en TDFN ni
+/// au taux forfaitaire (`vatCodeId: null`), proposé hors assujettissement (il ne demande
+/// pas l'assujettissement).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn la_proposition_sans_contexte_suit_la_regle_de_methode(pool: MySqlPool) {
+    let c = setup(&pool).await;
+    let cid = c.seeded.company_id;
+    assujettir(
+        &pool,
+        cid,
+        d(2024, 1, 1),
+        &[
+            (2024, VatMethod::Effective),
+            (2025, VatMethod::NetTaxRate),
+            (2026, VatMethod::FlatRate),
+        ],
+    )
+    .await;
+    let sansip: i64 = sqlx::query_scalar(
+        "INSERT INTO vat_codes (company_id, code, label, kind, rate_category, form_box, \
+         valid_effective, valid_net_tax_rate, valid_flat_rate, deductible_pct) \
+         VALUES (?, 'SIP', 'Libellé', 'purchase', NULL, NULL, TRUE, TRUE, TRUE, 0) RETURNING id",
+    )
+    .bind(cid)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let compte = c.seeded.accounts["4000"];
+    defaut(&pool, compte, sansip).await;
+    let url = |date: &str| format!("/api/v1/vat-codes/proposal?accountId={compte}&date={date}");
+    for (date, attendu) in [
+        (
+            "2024-03-02",
+            json!({ "vatCodeId": sansip, "source": "account", "method": "effective", "acquisitionCodeId": null }),
+        ),
+        (
+            "2025-03-02",
+            json!({ "vatCodeId": null, "source": null, "method": "net_tax_rate", "acquisitionCodeId": null }),
+        ),
+        (
+            "2026-03-02",
+            json!({ "vatCodeId": null, "source": null, "method": "flat_rate", "acquisitionCodeId": null }),
+        ),
+        (
+            "2023-03-02",
+            json!({ "vatCodeId": sansip, "source": "account", "method": null, "acquisitionCodeId": null }),
+        ),
+    ] {
+        let (s, b) = get(&c, &url(date)).await;
+        assert_eq!((s, b), (200, attendu), "{date}");
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Story 85-8a1 (AC-4, AC-7 a) — un code d'achat sur un compte de produit
+// ---------------------------------------------------------------------------
+
+/// Une vente de 100 au crédit du produit 3000, sa ligne de base codée `x`,
+/// sans ligne de TVA.
+fn vente_codee_sans_tva(c: &Ctx, date: &str, x: i64) -> Value {
+    let a = &c.seeded.accounts;
+    json!({
+        "entryDate": date, "journal": "OD", "description": format!("vente {date}"),
+        "lines": [
+            { "accountId": a["1100"], "debit": "100.00", "credit": "0" },
+            { "accountId": a["3000"], "debit": "0", "credit": "100.00", "vat": vat(x, "base", 1) },
+        ],
+    })
+}
+
+/// AC-7 (a) — `POST` d'une vente dont la ligne de base d'un produit porte un
+/// code d'impôt préalable (genre `purchase`) : `201`, `warnings` porte
+/// `VAT_PURCHASE_CODE_ON_REVENUE` avec `line` et `group`, l'audit le retient ;
+/// la même vente codée d'un code de vente : aucun avertissement ; le `PUT` le
+/// rend aussi. Jamais un refus.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s8a1_un_code_d_achat_sur_un_produit_est_signale(pool: MySqlPool) {
+    let c = setup(&pool).await;
+    effective_2026(&pool, &c).await;
+    // Codes fictifs sans catégorie : aucun avertissement base × taux.
+    let achat = code(
+        &pool,
+        c.seeded.company_id,
+        "A81",
+        "purchase",
+        None,
+        (true, false),
+        "100",
+    )
+    .await;
+    let vente_hc = code(
+        &pool,
+        c.seeded.company_id,
+        "V82",
+        "sale",
+        None,
+        (true, false),
+        "100",
+    )
+    .await;
+    let attendu = json!([{ "code": "VAT_PURCHASE_CODE_ON_REVENUE", "line": 2, "group": 1 }]);
+
+    let (s, e) = post(&c, vente_codee_sans_tva(&c, "2026-03-02", achat)).await;
+    assert_eq!(s, 201, "jamais un refus : {e}");
+    assert_eq!(e["warnings"], attendu, "{e}");
+    let id = e["id"].as_i64().unwrap();
+    let details = audit(&pool, "journal_entry.created", id).await;
+    assert_eq!(details["vatWarnings"], attendu, "{details}");
+
+    // Une autre date : sinon un doublon probable (les codes n'y comptent pas).
+    let (s, e2) = post(&c, vente_codee_sans_tva(&c, "2026-03-03", vente_hc)).await;
+    assert_eq!(s, 201, "{e2}");
+    assert!(e2.get("warnings").is_none(), "code de vente : {e2}");
+
+    // PUT : une ligne, même avertissement.
+    let mut corps = vente_codee_sans_tva(&c, "2026-03-02", achat);
+    corps["description"] = json!("modifiée");
+    corps["version"] = e["version"].clone();
+    let (s, m) = put(&c, id, corps).await;
+    assert_eq!(s, 200, "{m}");
+    assert_eq!(m["warnings"], attendu, "{m}");
+    let details = audit(&pool, "journal_entry.updated", id).await;
+    assert_eq!(details["vatWarnings"], attendu, "{details}");
+}

@@ -14,7 +14,7 @@
 	import { isApiError } from '$lib/shared/utils/api-client';
 	import { triggerDownload } from '$lib/shared/utils/download';
 	import { notifyError } from '$lib/shared/utils/notify';
-	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
+	import { i18nLocale, i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { pdfErrorMessage } from '$lib/shared/utils/pdf-error';
 	import { fetchAccounts } from '$lib/features/accounts/accounts.api';
 	// fx-filtre-comptes : exempté — les comptes n'y servent qu'aux libellés des lignes.
@@ -24,14 +24,32 @@
 	import AccountLink from '$lib/features/reports/AccountLink.svelte';
 	import { formatSwissDate } from '$lib/features/reports/reports.api';
 	import { readableAmount } from '$lib/features/supplier-invoices/supplier-invoice-form';
+	// Story 85-5 (AC-11 a, c) — le code de chaque ligne (composant de 85-4b), le taux par
+	// `formatSwissRate` et le gabarit `common-vat-rate`, le bandeau des avertissements retenus.
+	import VatCodeLabel from '$lib/features/vat-codes/VatCodeLabel.svelte';
+	import { listVatCodes } from '$lib/features/vat-codes/vat-codes.api';
+	import type { VatCodeResponse } from '$lib/features/vat-codes/vat-codes.types';
+	import { libelleTaux } from '$lib/features/vat-rates/vat-rates-at-date.svelte';
+	import { getInvoice } from '$lib/features/invoices/invoices.api';
+	import InvoiceWarnings from '$lib/features/invoices/InvoiceWarnings.svelte';
+	import type { DocumentWarning } from '$lib/features/invoices/invoice-warnings';
+	import { clePiece, prendre } from '$lib/features/invoices/invoice-warnings.svelte';
 
-	/** Colonnes du tableau des lignes (six `<th>` du `<thead>`) : un commentaire les couvre toutes. */
-	const COLONNES_LIGNES = 6;
+	/**
+	 * Colonnes du tableau des lignes : les `<th>` du `<thead>`, *Code TVA* comprise (85-5). Un
+	 * commentaire les couvre toutes, le pied leur libellé (`- 1`, dérivé comme la fiche d'une
+	 * facture, C-4b-14).
+	 */
+	const COLONNES_LIGNES = 7;
 
 	let creditNote = $state<CreditNoteResponse | null>(null);
 	let loading = $state(true);
 	let errorMsg = $state('');
 	let pdfDownloading = $state(false);
+	/** Les avertissements retenus par la création de l'avoir (une fois ; un rechargement les efface). */
+	let warnings = $state<DocumentWarning[]>([]);
+	/** Les codes de la société, à la date de la facture créditée (libellés de la colonne *Code TVA*). */
+	let codes = $state<VatCodeResponse[]>([]);
 
 	let id = $derived(parseInt(page.params.id ?? '', 10));
 
@@ -41,12 +59,28 @@
 			loading = false;
 			return;
 		}
+		warnings = prendre(clePiece('credit-note', id));
 		try {
 			creditNote = await getCreditNote(id);
 		} catch (err) {
 			if (isApiError(err)) errorMsg = err.message;
 		} finally {
 			loading = false;
+		}
+		// Les libellés des codes, au taux de la date de la vente (celle de la facture créditée) ;
+		// échec toléré : la colonne retombe sur « #id ».
+		if (creditNote && creditNote.lines.some((l) => (l.vatCodeId ?? null) !== null)) {
+			try {
+				let date = creditNote.date;
+				try {
+					date = (await getInvoice(creditNote.invoiceId)).date;
+				} catch {
+					// La date de l'avoir à défaut.
+				}
+				codes = await listVatCodes(date);
+			} catch {
+				// Repli « #id ».
+			}
 		}
 		// Story 16-1b (T5-bis/AC6-bis) : référentiel comptes pour nommer le compte
 		// extourné par chaque ligne. `fetchAccounts(true)` — archivés INCLUS, un
@@ -155,6 +189,11 @@
 			creditNote.status,
 		)}
 	</p>
+	{#if warnings.length > 0}
+		<div class="mb-4">
+			<InvoiceWarnings {warnings} {codes} />
+		</div>
+	{/if}
 
 	<table class="w-full border-collapse text-sm">
 		<thead>
@@ -162,6 +201,7 @@
 				<th class="py-2 pr-2">{i18nMsg('credit-notes-col-description', 'Description')}</th>
 				<th class="py-2 pr-2 text-right">{i18nMsg('credit-notes-col-qty', 'Qté')}</th>
 				<th class="py-2 pr-2 text-right">{i18nMsg('credit-notes-col-unit-price', 'Prix unitaire')}</th>
+				<th class="py-2 pr-2">{i18nMsg('credit-notes-col-vat-code', 'Code TVA')}</th>
 				<th class="py-2 pr-2 text-right">{i18nMsg('credit-notes-col-vat', 'TVA %')}</th>
 				<!-- AC6-bis : ce fichier est i18n — la colonne suit sa convention. -->
 				<th class="py-2 pr-2">
@@ -188,7 +228,17 @@
 						{readableAmount(line.quantity, 0)}
 					</td>
 					<td class="py-2 pr-2 text-right">{formatCreditNoteTotal(line.unitPrice)}</td>
-					<td class="py-2 pr-2 text-right">{line.vatRate}</td>
+					<td class="py-2 pr-2">
+						<!-- Story 85-5 (AC-11 a) : le code recopié de la ligne de facture, en lecture seule. -->
+						<VatCodeLabel
+							codeId={line.vatCodeId ?? null}
+							{codes}
+							testid="credit-note-line-vat-code-{index}"
+						/>
+					</td>
+					<td class="py-2 pr-2 text-right" data-testid="credit-note-line-vat-rate-{index}">
+						{libelleTaux(line.vatRate, i18nLocale())}
+					</td>
 					<td class="py-2 pr-2" data-testid="credit-note-line-revenue-account">
 						<!-- Story 56-2 (F2, AC-3) — un avoir émis ou annulé porte son écriture, surlignée ;
 						     « — » (ligne à `null`) reste du texte. -->
@@ -207,14 +257,14 @@
 		</tbody>
 		<tfoot>
 			<tr class="font-semibold">
-				<td class="py-2 pr-2" colspan="5">{i18nMsg('credit-notes-col-total', 'Total HT')}</td>
+				<td class="py-2 pr-2" colspan={COLONNES_LIGNES - 1}>{i18nMsg('credit-notes-col-total', 'Total HT')}</td>
 				<td class="py-2 pr-2 text-right" data-testid="credit-note-total">
 					{formatCreditNoteTotal(creditNote.totalAmount)}
 				</td>
 			</tr>
 			<!-- Story 90-1 (#1874) : le total TVA comprise, celui que la liste et le PDF reprennent. -->
 			<tr class="font-semibold">
-				<td class="py-2 pr-2" colspan="5">{i18nMsg('credit-notes-col-total-ttc', 'Total TTC')}</td>
+				<td class="py-2 pr-2" colspan={COLONNES_LIGNES - 1}>{i18nMsg('credit-notes-col-total-ttc', 'Total TTC')}</td>
 				<td class="py-2 pr-2 text-right" data-testid="credit-note-total-ttc">
 					{formatCreditNoteTotal(creditNote.totalTtc)}
 				</td>

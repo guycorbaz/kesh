@@ -18,6 +18,7 @@
 
 mod common;
 
+use kesh_db::entities::Acteur;
 use std::net::SocketAddr;
 use std::sync::Arc;
 
@@ -119,8 +120,9 @@ async fn seed_base(pool: &MySqlPool) -> (i64, i64) {
 async fn seed_contact(pool: &MySqlPool, company_id: i64, admin_id: i64) -> i64 {
     contacts::create(
         pool,
-        admin_id,
+        Acteur::utilisateur(admin_id),
         NewContact {
+            vat_number: None,
             company_id,
             contact_type: ContactType::Personne,
             name: "Client X".into(),
@@ -177,12 +179,16 @@ async fn create_validated_invoice_on(
     date: chrono::NaiveDate,
 ) -> (i64, i64) {
     let new = NewInvoice {
+        vat_rounding: Default::default(),
+        reverse_charge: None,
         company_id,
         contact_id,
         date,
         due_date: None,
         payment_terms: None,
         lines: vec![NewInvoiceLine {
+            vat_code_id: None,
+            price_type: Default::default(),
             revenue_account_id: None,
             line_type: kesh_db::entities::LineType::Priced,
             description: "Stub".into(),
@@ -192,10 +198,13 @@ async fn create_validated_invoice_on(
         }],
         project_id: None,
     };
-    let (inv, _) = invoices::create(pool, admin_id, new).await.unwrap();
-    let validated = invoices::validate_invoice(pool, company_id, inv.id, admin_id)
+    let (inv, _) = invoices::create(pool, Acteur::utilisateur(admin_id), new)
         .await
-        .expect("validate_invoice");
+        .unwrap();
+    let validated =
+        invoices::validate_invoice(pool, company_id, inv.id, Acteur::utilisateur(admin_id))
+            .await
+            .expect("validate_invoice");
     let je_id = validated
         .invoice
         .journal_entry_id

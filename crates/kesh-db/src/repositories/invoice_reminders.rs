@@ -49,15 +49,18 @@ pub async fn list_for_invoice(
 }
 
 /// Tous les rappels d'une company (export souveraineté / backup), ordonnés stable.
-pub async fn list_all_by_company(
-    pool: &MySqlPool,
+pub async fn list_all_by_company<'e, E>(
+    executor: E,
     company_id: i64,
-) -> Result<Vec<InvoiceReminder>, DbError> {
+) -> Result<Vec<InvoiceReminder>, DbError>
+where
+    E: sqlx::Executor<'e, Database = sqlx::MySql>,
+{
     sqlx::query_as::<_, InvoiceReminder>(&format!(
         "SELECT {COLUMNS} FROM invoice_reminders WHERE company_id = ? ORDER BY id"
     ))
     .bind(company_id)
-    .fetch_all(pool)
+    .fetch_all(executor)
     .await
     .map_err(map_db_error)
 }
@@ -264,8 +267,9 @@ where
 }
 
 /// Un montant de frais à deux décimales exactement (`0.00` sans frais) : les frais
-/// sont tenus au centime, et l'API les rend sous cette forme.
-fn at_centime(mut v: rust_decimal::Decimal) -> rust_decimal::Decimal {
+/// sont tenus au centime, et l'API les rend sous cette forme. `pub(crate)` : le
+/// compte client (`customer_accounts`, Story 72-1) rend ses frais sous la même forme.
+pub(crate) fn at_centime(mut v: rust_decimal::Decimal) -> rust_decimal::Decimal {
     v.rescale(2);
     v
 }

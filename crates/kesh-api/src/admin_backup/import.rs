@@ -26,9 +26,12 @@
 //!
 //! Angle mort assumé : `ZipArchive::new` décode tout le répertoire central
 //! avant que Kesh puisse compter les entrées ; sa mémoire n'est bornée que par
-//! la taille reçue (plafond d'import). Les noms en double, que `zip` fusionne
-//! à l'ouverture, ne sont pas visibles (seule l'entrée retenue est lue, et
-//! elle est vérifiée par son empreinte).
+//! la taille reçue (plafond d'import). La table des entrées est indexée par les
+//! octets bruts du nom : un doublon exact est fusionné à l'ouverture (visible
+//! par `has_duplicate_names()`, non contrôlé), et deux noms aux octets
+//! différents mais de même nom décodé sont gardés tous deux. Sans danger : les
+//! noms attendus sont ASCII, aucun nom brut non ASCII ne se décode en ASCII, et
+//! chaque pièce est vérifiée par son empreinte.
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::io::{Read, Seek};
@@ -210,7 +213,13 @@ pub(crate) fn parse_and_verify_avec_inventaire<R: Read + Seek>(
     let format_2 = manifest.format_version >= 2;
 
     // (2) Inventaire des noms, avant toute autre lecture.
-    let noms: Vec<String> = zip.file_names().map(str::to_string).collect();
+    // `file_names()` rend des `Result` en zip 9 (erreur inatteignable : UTF-8
+    // valide pris tel quel, sinon CP437) ; un nom illisible est refusé.
+    let noms: Vec<String> = zip
+        .file_names()
+        .map(|n| n.map(|n| n.into_owned()))
+        .collect::<Result<_, _>>()
+        .map_err(|e| invalide(format!("nom d'entrée illisible dans le backup : {e}")))?;
     if format_2 {
         verifier_listes_de_pieces(&manifest, limits)?;
         let mut attendus: HashSet<String> = HashSet::new();
@@ -984,6 +993,39 @@ mod tests {
             m.contains("entrée inattendue dans le backup : files/intrus.pdf"),
             "{m}"
         );
+    }
+
+    /// Story 113-4 (AC5) — un nom d'entrée dont les octets ne sont pas de
+    /// l'UTF-8 (CP437) ou sont de l'UTF-8 **sans drapeau** (2.6.1 : CP437 ;
+    /// 9.x : UTF-8) est refusé comme toute entrée hors liste, sans panique :
+    /// « entrée inattendue dans le backup », avec un nom cité non vide. Le nom
+    /// cité dépend de la version ; le test fixe le refus, non le décodage
+    /// (`xxxx.txt` est déjà hors liste).
+    #[test]
+    fn format_2_nom_non_utf8_ou_sans_drapeau_refuse() {
+        for nouveau in [&b"xx\xE9\xE9.txt"[..], "xx\u{e9}.txt".as_bytes()] {
+            let (mut f, _) = avec_une_piece(b"nom exotique");
+            f.entrees.push(("xxxx.txt".into(), b"x".to_vec()));
+            let bytes = f.fabriquer();
+            let at: Vec<usize> = bytes
+                .windows(8)
+                .enumerate()
+                .filter(|(_, w)| *w == b"xxxx.txt")
+                .map(|(i, _)| i)
+                .collect();
+            assert_eq!(at.len(), 2);
+            let mut bytes = bytes;
+            for i in at {
+                bytes[i..i + 8].copy_from_slice(nouveau);
+            }
+            let m = message(parse(bytes).unwrap_err());
+            assert!(m.contains("entrée inattendue dans le backup : "), "{m}");
+            let nom = m
+                .split("entrée inattendue dans le backup : ")
+                .nth(1)
+                .unwrap();
+            assert!(!nom.trim().is_empty(), "{m}");
+        }
     }
 
     /// AC6 — un sous-dossier sous `files/` est refusé.

@@ -45,6 +45,9 @@ pub struct VatCode {
     pub updated_at: NaiveDateTime,
     /// Juridiction du code (`CH` = décompte suisse ; Story 81-1c).
     pub jurisdiction: String,
+    /// Attribut « autoliquidation par le preneur » (Story 85-6b1) : le code propose
+    /// la case de la facture.
+    pub reverse_charge: bool,
 }
 
 impl VatCode {
@@ -104,4 +107,6 @@ pub struct VatCodeFields {
     pub methods: MethodSet,
     pub deductible_pct: Decimal,
     pub active: bool,
+    /// Attribut d'autoliquidation (Story 85-6b1, règle de `valider_code`).
+    pub reverse_charge: bool,
 }

@@ -16,7 +16,14 @@ vi.mock('$app/state', () => ({
 	page: { params: { id: '3' }, url: new URL('http://localhost/credit-notes/3') },
 }));
 vi.mock('$lib/shared/utils/i18n.svelte', () => ({
-	i18nMsg: (_key: string, fallback: string) => fallback,
+	i18nLocale: () => 'fr-CH',
+	i18nMsg: (_key: string, fallback: string, args?: Record<string, string | number>) =>
+		args ? fallback.replace(/\{\s*\$(\w+)\s*\}/g, (_, n) => String(args[n] ?? '')) : fallback,
+}));
+// Story 85-5 : les libellés des codes et la date de la facture, lus en complément.
+vi.mock('$lib/features/vat-codes/vat-codes.api', () => ({ listVatCodes: vi.fn(async () => []) }));
+vi.mock('$lib/features/invoices/invoices.api', () => ({
+	getInvoice: vi.fn(async () => ({ date: '2026-03-01' })),
 }));
 vi.mock('$lib/shared/utils/notify', () => ({ notifyError: vi.fn() }));
 const getMock = vi.fn();
@@ -106,7 +113,8 @@ describe('fiche d’un avoir — ligne de commentaire (49-1c)', () => {
 		};
 	}
 
-	it('le commentaire et le titre tiennent une cellule colspan 6 ; la ligne chiffrée garde ses six cellules', async () => {
+	// Story 85-5 : sept colonnes, la colonne *Code TVA* comprise.
+	it('le commentaire et le titre tiennent une cellule colspan 7 ; la ligne chiffrée garde ses sept cellules', async () => {
 		getMock.mockResolvedValue(
 			avoir({
 				lines: [
@@ -120,7 +128,7 @@ describe('fiche d’un avoir — ligne de commentaire (49-1c)', () => {
 		const cellules = await findAllByTestId('credit-note-line-comment');
 		expect(cellules.map((c) => c.textContent)).toEqual(['Merci\nà bientôt', 'Travaux']);
 		for (const c of cellules) {
-			expect(c.getAttribute('colspan')).toBe('6');
+			expect(c.getAttribute('colspan')).toBe('7');
 			expect(c.className).toContain('whitespace-pre-line');
 			const rangee = c.parentElement!;
 			expect(rangee.querySelectorAll(':scope > td')).toHaveLength(1);
@@ -128,7 +136,43 @@ describe('fiche d’un avoir — ligne de commentaire (49-1c)', () => {
 		}
 		const quantites = await findAllByTestId('credit-note-line-quantity');
 		expect(quantites).toHaveLength(1);
-		expect(quantites[0].parentElement!.querySelectorAll(':scope > td')).toHaveLength(6);
+		expect(quantites[0].parentElement!.querySelectorAll(':scope > td')).toHaveLength(7);
+	});
+});
+
+// Story 85-5 (AC-11 a, c) — la colonne *Code TVA* (« — » sans code, `VatCodeLabel` sinon), le
+// taux par `formatSwissRate` et le gabarit `common-vat-rate`, le pied sous les colonnes dérivées
+// (mutation : `colspan="5"` en dur), le bandeau des avertissements retenus sous `credit-note:<id>`.
+describe('fiche d’un avoir — code TVA, taux et avertissements (85-5)', () => {
+	it('« — » pour une ligne sans code, « #id » pour un code hors de la liste, taux « 8,1 % »', async () => {
+		getMock.mockResolvedValue(
+			avoir({
+				lines: [
+					{ ...ligne(1, '1.0000'), lineType: 'priced', vatCodeId: null },
+					{ ...ligne(2, '1.0000'), lineType: 'priced', vatCodeId: 99 },
+				],
+			}),
+		);
+		const { findByTestId } = render(Page);
+		expect((await findByTestId('credit-note-line-vat-code-0')).textContent?.trim()).toBe('—');
+		expect((await findByTestId('credit-note-line-vat-code-1')).textContent?.trim()).toBe('#99');
+		expect((await findByTestId('credit-note-line-vat-rate-0')).textContent?.trim()).toBe('8,1 %');
+		const pied = (await findByTestId('credit-note-total')).previousElementSibling!;
+		expect(pied.getAttribute('colspan')).toBe('6');
+	});
+
+	it('le bandeau retenu sous `credit-note:<id>` s’affiche une fois, puis plus après un nouvel affichage', async () => {
+		const { clePiece, retenir } = await import('$lib/features/invoices/invoice-warnings.svelte');
+		retenir(clePiece('credit-note', 3), [
+			{ code: 'VAT_DOCUMENT_NOT_CODED', details: { reason: 'origin_not_coded' } },
+		]);
+		getMock.mockResolvedValue(avoir({ lines: [{ ...ligne(1, '1.0000'), lineType: 'priced' }] }));
+		const r = render(Page);
+		expect((await r.findByTestId('invoice-warnings')).textContent).toContain('n’est pas codée');
+		cleanup();
+		const r2 = render(Page);
+		await r2.findByTestId('credit-note-total');
+		expect(r2.queryByTestId('invoice-warnings')).toBeNull();
 	});
 });
 
@@ -161,8 +205,8 @@ describe('fiche d’un avoir — marge des cellules (49-5, #1466)', () => {
 			expect(cellules, selecteur).toHaveLength(attendu);
 			return cellules.filter((c) => !c.classList.contains('pr-2')).map((c) => c.outerHTML);
 		};
-		expect(sansMarge('table thead th', 6)).toEqual([]);
-		expect(sansMarge('table tbody tr:not([data-testid="credit-note-line-comment-row"]) td', 6)).toEqual([]);
+		expect(sansMarge('table thead th', 7)).toEqual([]);
+		expect(sansMarge('table tbody tr:not([data-testid="credit-note-line-comment-row"]) td', 7)).toEqual([]);
 		expect(sansMarge('table tbody tr[data-testid="credit-note-line-comment-row"] td', 1)).toEqual([]);
 		// Story 90-1 : le pied porte deux lignes, « Total HT » puis « Total TTC ».
 		expect(sansMarge('table tfoot td', 4)).toEqual([]);

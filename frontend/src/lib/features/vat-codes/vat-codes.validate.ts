@@ -11,7 +11,7 @@
  */
 
 import { decimalOf, type NumberInputValue } from '$lib/shared/utils/number-input';
-import { categoryRule, hasDeductible, isFormBoxAllowed } from './vat-codes.rules';
+import { categoryRule, hasDeductible, isFormBoxAllowed, proposedFormBoxes } from './vat-codes.rules';
 import type { VatCodeKind, VatMethod } from './vat-codes.types';
 
 /** Longueurs maximales, celles du serveur (`code VARCHAR(16)`, `label VARCHAR(128)`). */
@@ -66,9 +66,30 @@ export function validateDeductible(value: NumberInputValue): DeductibleError | n
 	return null;
 }
 
-/** La part déductible envoyée, au point ; `'100'` pour un genre qui n'en porte pas. */
-export function deductiblePayload(kind: VatCodeKind | '', value: NumberInputValue): string {
-	return hasDeductible(kind) ? deductibleInput(value) : '100';
+/**
+ * La part déductible envoyée, au point ; `'100'` pour un genre qui n'en porte pas, ou un code
+ * sans catégorie (l'achat sans impôt préalable, `formBox` `null`).
+ */
+export function deductiblePayload(
+	kind: VatCodeKind | '',
+	value: NumberInputValue,
+	formBox?: number | null,
+): string {
+	return hasDeductible(kind, formBox) ? deductibleInput(value) : '100';
+}
+
+/**
+ * Un chiffre absent, une catégorie posée, pour un genre dont d'autres chiffres exigent la
+ * catégorie (l'achat : 400, 405) : c'est le chiffre qui manque, non la catégorie qui est de trop
+ * (Story 85-7a, LOW-4) — miroir de `valider_code`.
+ */
+function chiffreOublie(kind: VatCodeKind, formBox: number | null, categorie: string): boolean {
+	return (
+		formBox === null &&
+		categorie !== '' &&
+		categoryRule(kind, null) === 'forbidden' &&
+		proposedFormBoxes(kind).some((b) => b !== null && categoryRule(kind, b) === 'required')
+	);
 }
 
 /** `null` si le dialogue peut partir ; sinon la première cause de refus. */
@@ -85,9 +106,10 @@ export function validateVatCodeForm(f: VatCodeFormInput): VatCodeFormError | nul
 	}
 	const regle = categoryRule(f.kind, f.formBox);
 	const categorie = f.rateCategory.trim();
+	if (chiffreOublie(f.kind, f.formBox, categorie)) return 'form-box-required';
 	if (regle === 'required' && categorie === '') return 'category-required';
 	if (regle === 'forbidden' && categorie !== '') return 'category-forbidden';
 	if (f.methods.length === 0) return 'methods-required';
-	if (hasDeductible(f.kind)) return validateDeductible(f.deductible);
+	if (hasDeductible(f.kind, f.formBox)) return validateDeductible(f.deductible);
 	return null;
 }

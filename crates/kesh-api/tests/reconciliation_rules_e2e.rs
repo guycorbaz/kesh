@@ -11,6 +11,7 @@
 #[path = "common/jour.rs"]
 mod jour;
 
+use kesh_db::entities::Acteur;
 use std::net::SocketAddr;
 use std::path::Path;
 use std::sync::Arc;
@@ -118,7 +119,7 @@ fn forge_jwt(user_id: i64, role: &str, company_id: i64) -> String {
     jsonwebtoken::encode(
         &Header::new(Algorithm::HS256),
         &claims,
-        &EncodingKey::from_secret(TEST_JWT_SECRET),
+        &EncodingKey::from_secret(TEST_JWT_SECRET).expect("secret de test"),
     )
     .unwrap()
 }
@@ -212,7 +213,7 @@ async fn create_account_with_type(
 ) -> i64 {
     accounts::create(
         pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         NewAccount {
             company_id,
             number: number.into(),
@@ -238,7 +239,7 @@ async fn archive_account(pool: &MySqlPool, account_id: i64, user_id: i64, _compa
         .fetch_one(pool)
         .await
         .unwrap();
-    accounts::archive(pool, account_id, version, user_id)
+    accounts::archive(pool, account_id, version, Acteur::utilisateur(user_id))
         .await
         .expect("archive account");
 }
@@ -306,7 +307,7 @@ async fn open_fiscal_year_2026(pool: &MySqlPool, company_id: i64, user_id: i64) 
     use kesh_db::repositories::fiscal_years;
     fiscal_years::create(
         pool,
-        user_id,
+        Acteur::utilisateur(user_id),
         NewFiscalYear {
             company_id,
             name: "2026".into(),
@@ -1941,7 +1942,7 @@ async fn cancelling_a_rule_reconciliation_reverses_its_entry(pool: MySqlPool) {
         let year = chrono::Datelike::year(&today);
         kesh_db::repositories::fiscal_years::create(
             &pool,
-            ctx.user_id,
+            Acteur::utilisateur(ctx.user_id),
             NewFiscalYear {
                 company_id: ctx.company_id,
                 name: format!("{year}"),
@@ -3252,4 +3253,60 @@ async fn s38_11c1_le_sens_et_le_type_au_rapprochement(pool: MySqlPool) {
         !regle_proposee(&app).await,
         "règle filtrée par type, transaction CAMT"
     );
+}
+
+/// #1512 — test de caractérisation : la valeur d'une règle *IBAN exact* est
+/// enregistrée et rendue sans espaces et en majuscules, à la création
+/// (`POST`) comme à la modification (`PATCH`). Écrit avant la mise en commun
+/// de la normalisation, vert avant et après.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn iban_exact_rule_value_is_stored_canonical_on_create_and_patch(pool: MySqlPool) {
+    let ctx = setup_ctx(&pool, "IbanCanon", "CH4431999123000889012", Role::Comptable).await;
+    let app = spawn_app(pool.clone()).await;
+    let stockee = |id: i64| {
+        let pool = pool.clone();
+        async move {
+            sqlx::query_scalar::<_, String>(
+                "SELECT match_value FROM reconciliation_rules WHERE id = ?",
+            )
+            .bind(id)
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+        }
+    };
+
+    let creee = create_rule_ok(
+        &app,
+        &ctx.jwt,
+        json!({
+            "label": "IBAN à espaces",
+            "matchType": "iban_exact",
+            "matchValue": "ch56 0483 5012 3456 7800 9",
+            "counterpartyAccountId": ctx.counterparty_account_id,
+        }),
+    )
+    .await;
+    let id = creee["id"].as_i64().unwrap();
+    assert_eq!(creee["matchValue"], "CH5604835012345678009", "{creee}");
+    assert_eq!(stockee(id).await, "CH5604835012345678009");
+
+    let resp = app
+        .client
+        .patch(app.url(&format!("/api/v1/reconciliation/rules/{id}")))
+        .bearer_auth(&ctx.jwt)
+        .json(&json!({
+            "expectedVersion": creee["version"],
+            "matchValue": "ch93 0076 2011 6238 5295 7",
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 200);
+    let modifiee: Value = resp.json().await.unwrap();
+    assert_eq!(
+        modifiee["matchValue"], "CH9300762011623852957",
+        "{modifiee}"
+    );
+    assert_eq!(stockee(id).await, "CH9300762011623852957");
 }

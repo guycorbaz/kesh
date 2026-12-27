@@ -17,7 +17,7 @@ Kesh lit trois sortes de relevés~:
     \item le relevé \textbf{saisi à la main}, pour un compte sans fichier (\S\ref{sec:releve-manuel}).
 \end{itemize}
 
-Le CAMT.053 et le relevé saisi portent le solde de clôture, que le tableau de bord confronte au solde comptable (\S\ref{sec:solde-comptable}). Un CSV n'en porte pas. % R002 % R003
+Le CAMT.053 et le relevé saisi portent le solde de clôture, que le tableau de bord confronte au solde comptable (\S\ref{sec:releve-et-ecart}). Un CSV n'en porte pas. % R002 % R003
 Si votre banque ne propose pas le CAMT.053, importez un CSV. Le libellé de l'export varie d'une banque à l'autre.
 
 \keshmiseenoeuvre
@@ -37,7 +37,7 @@ Si votre banque ne propose pas le CAMT.053, importez un CSV. Le libellé de l'ex
 
 \begin{itemize}
     \item Le Comptable et l'Administrateur importent, saisissent et suppriment un relevé. % R023
-    \item Le rôle Consultation lit la liste et le détail des relevés. % R023
+    \item Le rôle Consultation lit la liste et le détail des imports ; il ne voit ni la zone de dépôt, ni le choix du compte. % R023 R1777
     \item Kesh reconnaît le format à l'extension. Un \texttt{.xml} est un CAMT.053. Un \texttt{.csv} ou un \texttt{.txt} est un CSV. % R025
     \item Sans extension reconnue, Kesh regarde le type du fichier, puis son début. % R025
     \item Kesh ne lit pas le MT940. % R006
@@ -193,7 +193,7 @@ Après un import fait avec un mauvais profil, supprimez-le, puis réimportez-le 
     \item Le journal d'audit garde la trace \emph{Import bancaire supprimé}, avec le fichier, la période et le nombre de transactions. % R038
     \item Pour un relevé saisi, la trace porte le nom technique \texttt{saisie-manuelle-}\emph{du}\texttt{-}\emph{au}. % R038
     \item Le même fichier se réimporte sans l'avertissement «~fichier déjà importé~» s'il ne reste aucun autre import de ce fichier. % R039
-    \item La tuile du tableau de bord reprend le relevé restant (\S\ref{sec:solde-comptable}). % R039
+    \item La tuile du tableau de bord reprend le relevé restant (\S\ref{sec:releve-et-ecart}). % R039
     \item Un compte qui porte des transactions ne s'archive pas. Supprimer ses relevés peut le rendre archivable (\S\ref{sec:comptes-bancaires}).
     \item Sur un compte clos, un import dont une transaction est rapprochée ne se supprime pas. Annuler un rapprochement exige de rouvrir le compte. % R041
     \item Le refus «~compte clos~» ne vient que pour un import sans transaction rapprochée. Rouvrez le compte, supprimez l'import, puis clôturez ensuite le compte. % R041
@@ -228,7 +228,9 @@ Un CSV n'a pas de format commun~: chaque banque choisit ses colonnes, ses sépar
     \item Kesh refuse deux profils du même nom dans la société, une expression régulière invalide et un format de date invalide. % R046 % R047
     \item Deux colonnes ne portent pas le même numéro. % R054
     \item Une colonne hors du fichier refuse le fichier dès la première ligne. % R054
-    \item Le Comptable et l'Administrateur créent, modifient et suppriment un profil. Tous les rôles les lisent. % R067
+    \item Un nombre de lignes à ignorer ou un numéro de colonne obligatoire (date, montant, débit, crédit) laissé vide est refusé par l'écran, qui l'indique sous chaque champ fautif~; une colonne facultative (référence, détails, devise) se laisse vide. % R1886
+    \item Le Comptable et l'Administrateur créent, modifient et suppriment un profil. % R067
+    \item Le rôle \emph{Consultation} lit la liste des profils. Par \emph{Éditer}, il ouvre la page d'un profil, mais Kesh lui refuse \emph{Mettre à jour}. Il ne voit ni \emph{Nouveau profil} ni \emph{Supprimer}~; l'adresse de création le renvoie à la liste. % R1752
 \end{itemize}
 
 \begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.34\linewidth}>{\raggedright\arraybackslash}X@{}}
@@ -360,7 +362,7 @@ Kesh n'importe jamais partiellement ces fichiers. Il les refuse en entier, même
 \keshconcept
 
 Certaines banques ne fournissent, pour un compte, ni CAMT.053 ni CSV~: le relevé existe sur papier ou en PDF. Saisissez-le à la main. Il entre alors dans le circuit d'un relevé importé~: rapprochement, annulation, suppression. % R080
-N'employez cette voie que sans fichier. Si vous saisissez les soldes, ils sont confrontés aux livres (\S\ref{sec:solde-comptable}, \S\ref{sec:preparer-cloture}).
+N'employez cette voie que sans fichier. Si vous saisissez les soldes, ils sont confrontés aux livres (\S\ref{sec:releve-et-ecart}, \S\ref{sec:preparer-cloture}).
 
 \keshmiseenoeuvre
 
@@ -377,7 +379,7 @@ N'employez cette voie que sans fichier. Si vous saisissez les soldes, ils sont c
 \keshregles
 
 \begin{itemize}
-    \item Le Comptable et l'Administrateur saisissent un relevé. Le rôle Consultation ne voit pas le lien. % R081
+    \item Le Comptable et l'Administrateur saisissent un relevé. Le rôle \emph{Consultation} ne voit pas le lien~; s'il ouvre l'adresse, Kesh le renvoie à la liste des imports. % R081
     \item Le compte n'est ni archivé ni clos. Un compte clos refuse la saisie, comme l'import. Un compte PayPal, Stripe ou Wise n'est pas proposé (\S\ref{sec:comptes-prestataires}). % R082
     \item Le numéro du relevé compte 255 caractères au plus. % R083
     \item Un solde peut être négatif. Il compte treize chiffres avant la virgule au plus et deux décimales au plus, sans séparateur de milliers. % R083

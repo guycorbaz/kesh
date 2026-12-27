@@ -1,30 +1,111 @@
 %%─────────────────────────────────────────────────────────────────────────────
-\section{Gestion de votre compte}
+\section{Gestion de votre compte}\label{sec:gestion-compte}
+\keshdebuttroisparties
 
-Les \emph{Paramètres} regroupent, selon votre rôle, la configuration de
-l'organisation, les taux de TVA, les exercices comptables, les comptes bancaires,
-les clés API et (pour les administrateurs) les utilisateurs et les codes TVA
-(\S\ref{sec:codes-tva}). La configuration de la
-facturation (numérotation, comptes par défaut, arrondi) a son propre écran,
-\emph{Administration} → \emph{Facturation}, réservé aux administrateurs.
+%%── 1 ──
+\subsection{Votre compte utilisateur}
 
-Si la page n'a pas pu être chargée, voir le \S\ref{sec:liste-non-chargee}. % R1747
+\keshconcept
+
+Votre compte utilisateur porte votre nom d'utilisateur, votre rôle et votre adresse e-mail. L'administrateur le crée et le modifie.
+
+\keshmiseenoeuvre
+
+Pour changer un mot de passe, oublié ou non, suivez le \S\ref{sec:retrouver-mot-de-passe}. Pour changer votre rôle ou votre adresse e-mail, demandez à l'administrateur.
+
+\keshregles
+
+\begin{itemize}
+    \item Kesh n'a ni page de profil personnel ni liste des sessions ouvertes. % R001
+\end{itemize}
+
+%%── 2 ──
+\subsection{La page Paramètres}\label{sec:page-parametres}
+
+\keshconcept
+
+La page \emph{Paramètres} réunit les réglages de la société et mène aux écrans qui les détaillent. La facturation a son propre écran, \emph{Administration} → \emph{Facturation}, réservé à l'\emph{Administrateur}~: numérotation, comptes par défaut, arrondi.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Ouvrez \emph{Administration} → \emph{Paramètres}.
+    \item Dans une section, utilisez son bouton, \emph{Modifier} ou \emph{Gérer}, ou remplissez ses champs.
+\end{keshetapes}
+
+\keshregles
+
+Tous les rôles ouvrent la page. Chaque section se règle selon le rôle~:
+
+\begin{xltabular}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.23\linewidth}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{0.25\linewidth}@{}}
+    \toprule
+    \keshtableheader{Section} & \keshtableheader{Ce qu'elle règle} & \keshtableheader{Qui la règle} \\
+    \midrule
+    \endhead
+    \emph{Organisation} & nom, adresse, numéro IDE et coordonnées de la société (\S\ref{sec:corriger-adresse-nom}) & \emph{Administrateur} \\ % R002
+    \emph{Comptabilité} & le mode multi-devises (\S\ref{sec:multi-devises}) & \emph{Administrateur} \\ % R003
+    \emph{Comptes bancaires} & la liste des comptes, à gérer dans \emph{Administration} → \emph{Comptes bancaires} (\S\ref{sec:comptes-bancaires}) & \emph{Comptable}, \emph{Administrateur} \\ % R004
+    \emph{Clés API} & les clés des programmes (\S\ref{sec:cles-api}) & \emph{Comptable}, \emph{Administrateur} \\ % R005
+    \emph{Utilisateurs} & les comptes des utilisateurs (manuel d'administration, \emph{Gérer les utilisateurs}) & \emph{Administrateur} \\ % R006
+    \emph{Session} & la fermeture de la session (\S\ref{sec:se-connecter}) & \emph{Administrateur}, seul à la voir \\ % R007
+    \emph{Verrou de période} & la date jusqu'à laquelle les livres sont verrouillés (\S\ref{sec:verrou-periode}) & \emph{Comptable}, \emph{Administrateur} \\ % R008
+    \emph{Exercices comptables} & la création, le nom et la clôture des exercices (\S\ref{sec:exercices}) & \emph{Comptable}, \emph{Administrateur} \\ % R027
+    \emph{Cours de change} & les cours, en multi-devises seulement (\S\ref{sec:cours-de-change}) & \emph{Comptable}, \emph{Administrateur} \\ % R009
+    \emph{Taux de TVA}, \emph{TVA} & les taux, l'assujettissement et la méthode de chaque année (\S\ref{sec:parametres-tva}) & \emph{Administrateur} \\ % R010
+    \emph{Codes TVA} & les codes du décompte (\S\ref{sec:codes-tva}) & \emph{Administrateur}, seul à la voir \\ % R011
+    \emph{Modèles d'e-mail} & l'objet et le corps des e-mails (\S\ref{sec:envoi-email}) & \emph{Administrateur} \\ % R012
+    \emph{E-mail d'essai} & l'essai de l'envoi d'e-mails (manuel d'administration, \emph{Premier démarrage}) & \emph{Administrateur}, seul à la voir \\ % R013
+    \emph{Rappels débiteurs} & les niveaux de rappel et leurs frais (\S\ref{sec:relances-user}) & \emph{Administrateur} \\ % R014
+    \bottomrule
+\end{xltabular}
+
+\begin{itemize}
+    \item Un bouton peut s'afficher sans que votre rôle en ait l'usage. Kesh vous renvoie alors à l'accueil, ou affiche un refus. % R015
+    \item Seul l'\emph{Administrateur} fait reculer ou lève le verrou de période, ou rouvre un exercice clos. % R016
+    \item Si la page n'a pas pu être chargée, voir le \S\ref{sec:liste-non-chargee}. % R1747
+\end{itemize}
+
+%%── 3 ──
+\subsection{Les clés API}\label{sec:cles-api}
+
+\keshconcept
+
+Une clé API ouvre Kesh à un autre programme~: un script, un tableau de bord, un outil d'intelligence artificielle. Le programme la présente à chaque demande, à la place d'un nom d'utilisateur et d'un mot de passe. Un agent relié par le serveur MCP emploie une autre sorte de clé (\S\ref{sec:agent-mcp}).
+
+\keshmiseenoeuvre
+
+Pour créer une clé~:
+
+\begin{keshetapes}
+    \item Ouvrez \emph{Administration} → \emph{Paramètres}.
+    \item Dans la section \emph{Clés API}, cliquez sur \emph{Gérer}.
+    \item Cliquez sur \emph{Nouvelle clé}.
+    \item Donnez un \emph{Nom} qui dit à quoi sert la clé.
+    \item Choisissez la \emph{Portée}~: \emph{Lecture seule} ou \emph{Lecture-écriture}.
+    \item Au besoin, choisissez une date d'\emph{Expiration}.
+    \item Cliquez sur \emph{Créer la clé}.
+    \item Cliquez sur \emph{Copier}, puis collez la clé dans votre programme.
+\end{keshetapes}
+
+Pour arrêter une clé, cliquez sur \emph{Révoquer} sur sa ligne, puis confirmez.
+
+\keshregles
+
+\begin{itemize}
+    \item Seuls le \emph{Comptable} et l'\emph{Administrateur} créent, voient et révoquent les clés. % R017
+    \item Kesh n'affiche la clé qu'une fois, à sa création. Si vous la perdez, révoquez-la et créez-en une autre. % R018
+    \item Une clé en \emph{Lecture seule} ne modifie pas vos livres. Choisissez-la dès qu'elle suffit. % R019
+    \item Une clé agit au nom de son créateur, avec son rôle du moment. Si l'administrateur désactive ce compte utilisateur, la clé ne marche plus. % R020
+    \item Aucune clé ne fait ce qui est réservé à l'\emph{Administrateur}, même créée par lui. Aucune clé n'en crée d'autres. % R021
+    \item Sans date, la clé n'expire pas. Une clé datée vaut jusqu'à la fin de ce jour en temps universel. À Zurich, elle marche encore jusqu'à 1~h le lendemain, 2~h en été. % R022
+    \item La date d'expiration est au plus tôt demain. Le nom compte 255 caractères au plus. % R023
+    \item Une révocation agit aussitôt et ne se défait pas. La clé révoquée ou expirée reste dans la liste, grisée. % R024
+    \item La liste donne la date de création, la dernière utilisation et le statut. Les clés de tous les utilisateurs de la société y figurent. % R025
+    \item Une clé peut paraître révoquée sans que personne l'ait fait~: Kesh l'a révoquée en réparant l'installation. Le journal d'audit porte alors l'entrée «~Réparation de l'installation~». Créez une nouvelle clé. % R026
+\end{itemize}
 
 \begin{keshnote}
-Kesh n'a ni page de profil personnel ni liste des sessions. Pour changer son mot de passe, voir \emph{Premiers pas} (\S\ref{sec:retrouver-mot-de-passe}).
+Le guide de l'API (\keshpath{docs/api-external.md}, dans le dépôt de Kesh) décrit les demandes qu'un programme peut faire. Le manuel d'administration, chapitre \emph{Sécurité}, donne la liste des opérations fermées aux clés.
 \end{keshnote}
 
-\subsection{Récupération de mot de passe oublié}
-
-Si vous avez oublié votre mot de passe, utilisez le lien \emph{Mot de passe oublié ?} de l'écran de connexion (\S\ref{sec:retrouver-mot-de-passe}). Cette fonctionnalité nécessite qu'un serveur de messagerie (SMTP) ait été configuré par la personne qui a installé Kesh et qu'une adresse email soit associée à votre compte.
-
-\subsection{Clés API (accès programmatique)}\label{sec:cles-api}
-
-Pour connecter Kesh à un logiciel tiers ou à une intégration (script, outil d'IA, etc.), vous pouvez créer une \textbf{clé API} (jeton d'accès personnel) depuis \emph{Paramètres} → \emph{Clés API} (\keshpath{/settings/api-keys}). Chaque clé porte un périmètre (\emph{lecture seule} ou \emph{lecture-écriture}) et une date d'expiration optionnelle ; le secret n'est affiché qu'une seule fois à la création. La gestion des clés est accessible aux rôles \emph{Comptable} et \emph{Administrateur}.
-
-Une clé peut paraître « révoquée » sans que personne l'ait révoquée : Kesh l'a fait en réparant une installation touchée par le défaut \#528 (entrée \emph{Réparation de l'installation} du journal d'audit). Elle n'authentifie plus : créez-en une neuve.
-
-\begin{keshnote}
-La documentation complète de l'API externe (authentification, points d'accès, exemples) se trouve dans \keshpath{docs/api-external.md}. Les aspects d'administration (rotation, durcissement) sont décrits dans le manuel administrateur.
-\end{keshnote}
-
+\keshfintroisparties

@@ -24,6 +24,7 @@ import {
 	authedApiContext,
 	disposeContextSafe,
 } from './helpers/test-state';
+import { caisse } from './helpers/api-fixtures';
 
 const FIXTURE = path.join(
 	path.dirname(fileURLToPath(import.meta.url)),
@@ -59,9 +60,9 @@ async function reconciledTransaction(page: Page): Promise<{ importId: number; tx
 			id: number;
 			number: string;
 		}>;
-		const ledger = accounts.find((a) => a.number === '1000');
+		const ledgerId = await caisse(ctx);
 		const revenue = accounts.find((a) => a.number === '3000');
-		expect(ledger && revenue, 'comptes 1000 et 3000 du préréglage').toBeTruthy();
+		expect(revenue, 'compte 3000 du préréglage').toBeTruthy();
 
 		type Ba = { id: number; iban: string; version: number };
 		const findAccount = async (): Promise<Ba | undefined> => {
@@ -80,7 +81,7 @@ async function reconciledTransaction(page: Page): Promise<{ importId: number; tx
 		const bankAccountId = ba!.id;
 		// Le rapprochement manuel exige un compte bancaire câblé sur le grand livre.
 		const wired = await ctx.patch(`/api/v1/bank-accounts/${bankAccountId}`, {
-			data: { journalAccountId: ledger!.id, version: ba!.version },
+			data: { journalAccountId: ledgerId, version: ba!.version },
 		});
 		expect(wired.ok(), `bank-account wiring: ${wired.status()}`).toBeTruthy();
 

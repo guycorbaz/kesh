@@ -45,6 +45,7 @@ import {
 	disposeContextSafe,
 } from './helpers/test-state';
 import { retirerInscriptions } from './helpers/vat-settings';
+import { aucunToast } from './helpers/toasts';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -640,7 +641,7 @@ test('10 — la conversion ne passe pas deux fois : réponse perdue (K6), repris
 	await expect(link).toHaveAttribute('target', '_blank');
 	await expect(fields).toBeDisabled();
 	await expect(submit).toHaveCount(0);
-	await expect(page.locator('[data-sonner-toast]')).toHaveCount(0);
+	await aucunToast(page);
 	await capture(page, '13-k6-issue-inconnue');
 	expect(await ofThisConversion(), 'le COMMIT a eu lieu : deux écritures de cette conversion').toBe(2);
 

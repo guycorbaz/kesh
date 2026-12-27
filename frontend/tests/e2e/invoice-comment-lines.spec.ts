@@ -173,7 +173,8 @@ test.describe('Factures — ligne de commentaire (49-1c)', () => {
 		await expect(page).toHaveURL(/\/credit-notes\/\d+$/);
 		const avoir = page.getByTestId('credit-note-line-comment');
 		await expect(avoir).toHaveText(COMMENTAIRE);
-		await expect(avoir).toHaveAttribute('colspan', '6');
+		// Sept colonnes depuis la Story 85-5 (colonne du code TVA de l'avoir, `COLONNES_LIGNES`).
+		await expect(avoir).toHaveAttribute('colspan', '7');
 		await capture(page, '06-fiche-avoir');
 	});
 });

@@ -16,7 +16,7 @@
 
 import { expect, test, type Page } from '@playwright/test';
 import { seedTestState, clearAuthStorage, authedApiContext, disposeContextSafe } from './helpers/test-state';
-import { todayInZurich } from './helpers/api-fixtures';
+import { caisse, todayInZurich } from './helpers/api-fixtures';
 import { creerCompte, login } from './helpers/reports-groupes';
 
 test.beforeAll(async () => {
@@ -50,18 +50,14 @@ async function preparerFondsPropres(page: Page): Promise<void> {
 			accountType: 'Liability',
 			role: 'EquityOther',
 		});
-		const acc = await api.get('/api/v1/accounts?includeArchived=false');
-		const caisse = ((await acc.json()) as Array<{ id: number; number: string }>).find(
-			(a) => a.number === '1000',
-		);
-		expect(caisse, 'compte 1000 du preset').toBeTruthy();
+		const caisseId = await caisse(api);
 		const entry = await api.post('/api/v1/journal-entries', {
 			data: {
 				entryDate: todayInZurich(),
 				journal: 'OD',
 				description: 'Apport du test des capitaux propres',
 				lines: [
-					{ accountId: caisse!.id, debit: '700.00', credit: '0.00' },
+					{ accountId: caisseId, debit: '700.00', credit: '0.00' },
 					{ accountId: reserves, debit: '0.00', credit: '700.00' },
 				],
 			},

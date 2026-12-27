@@ -96,6 +96,17 @@ describe('libellés de l’écran des codes TVA', () => {
 		expect(formBoxDisplay({ kind: 'sale', formBox: null })).toBe('chiffre déduit du taux à la date');
 	});
 
+	// Story 85-7a (registre C-0-17) — l'achat sans impôt préalable ne compte à aucun chiffre :
+	// jamais « déduit du taux », même avec une valeur à la date.
+	it('chiffre absent d’un achat : aucun chiffre', () => {
+		expect(formBoxDisplay({ kind: 'purchase', formBox: null })).toBe(
+			'aucun chiffre (sans impôt préalable)',
+		);
+		expect(formBoxDisplay({ kind: 'purchase', formBox: null, atDate: { formBox: 303 } })).toBe(
+			'aucun chiffre (sans impôt préalable)',
+		);
+	});
+
 	it('chiffre d’une acquisition : dette à la date et déduction (Story 83-4a, AC-16)', () => {
 		expect(formBoxDisplay({ kind: 'acquisition', formBox: 405, atDate: { formBox: 383 } })).toBe(
 			'383 aujourd’hui, déduction au 405',

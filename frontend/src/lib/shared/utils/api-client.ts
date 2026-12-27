@@ -132,10 +132,9 @@ async function doRefresh(): Promise<boolean> {
 		} catch {
 			return false;
 		}
-		// D1 Option A acté : body conserve `accessToken/refreshToken/expiresIn`
-		// pour rétro-compat tests 19+ `*_e2e.rs` historiques. On valide
-		// uniquement `expiresIn` (les tokens sont ignorés côté JS — ils sont
-		// dans les cookies HttpOnly).
+		// Le corps porte `accessToken/expiresIn` ; le jeton de renouvellement
+		// n'y figure pas (story 113-2, #2070), il ne voyage que par le cookie
+		// HttpOnly. On valide uniquement `expiresIn`.
 		if (typeof data?.expiresIn !== 'number') {
 			return false;
 		}

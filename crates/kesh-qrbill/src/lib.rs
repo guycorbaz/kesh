@@ -17,6 +17,8 @@
 pub mod analyse_filigrane;
 #[cfg(feature = "test-support")]
 pub mod empreinte;
+#[cfg(feature = "test-support")]
+pub mod fixtures;
 pub mod generator;
 pub(crate) mod largeurs;
 pub mod parser;
@@ -35,7 +37,7 @@ pub use pdf::{
     generate_specimen_qr_bill_pdf_with_date, premiere_ligne_imprimee,
 };
 pub use types::{
-    Address, AddressType, Currency, InvoiceLinePdf, InvoicePdfData, InvoiceVatLinePdf, LinePdfKind,
-    QrBillData, QrBillError, QrBillI18n, Reference, ReminderPdf,
+    Address, AddressType, Currency, InvoiceLinePdf, InvoicePdfData, LangueTaux, LinePdfKind,
+    MentionTva, Pied, QrBillData, QrBillError, QrBillI18n, Reference, ReminderPdf,
 };
 pub use validation::{champ_vide_pour_qr, first_qr_refused_char, is_iso_3166_alpha2, validate};

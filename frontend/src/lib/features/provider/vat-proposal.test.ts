@@ -22,6 +22,7 @@ import {
 	cardGroupNoteText,
 	choiceOf,
 	counterpartyAccountOf,
+	exigeLAssujettissement,
 	selectorCodes,
 	vatChoiceOffered,
 	vatCodeIdToSend,
@@ -167,6 +168,19 @@ describe('selectorCodes — la liste privée de ce que le serveur refuserait', (
 		expect(codes.some((c) => c.id === VENTE_SANS_TAUX.id)).toBe(true);
 		expect(codes.some((c) => c.id === VENTE_NORMALE.id)).toBe(false);
 		expect(codes.some((c) => c.id === ACHAT_NORMAL.id)).toBe(false);
+	});
+
+	// Story 85-7a (revue de code P3, MEDIUM-1) — l'achat sans impôt préalable (ni catégorie ni
+	// chiffre) n'exige pas l'assujettissement, comme au serveur ; un achat sans catégorie mais à
+	// chiffre posé (hors règle) l'exige toujours.
+	it('vat sans méthode : l’achat sans impôt préalable reste offert', () => {
+		const sansIp = codeDeFixture({ id: 950, code: 'SANSIP', kind: 'purchase', formBox: null, rateCategory: null });
+		const horsRegle = codeDeFixture({ id: 951, code: 'AX', kind: 'purchase', formBox: 400, rateCategory: null });
+		const codes = selectorCodes([...liste, sansIp, horsRegle], vue({ method: undefined, taxLine: undefined }));
+		expect(codes.some((c) => c.id === sansIp.id)).toBe(true);
+		expect(codes.some((c) => c.id === horsRegle.id)).toBe(false);
+		expect(exigeLAssujettissement(sansIp)).toBe(false);
+		expect(exigeLAssujettissement(horsRegle)).toBe(true);
 	});
 
 	it('sans vat : aucun filtre de méthode (le sélecteur filtre par la méthode qu’on lui donne)', () => {

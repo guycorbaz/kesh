@@ -59,6 +59,7 @@ fn code(id: i64, kind: VatCodeKind, cat: Option<&str>, pct: Decimal) -> (VatCode
         created_at: instant(),
         updated_at: instant(),
         jurisdiction: "CH".into(),
+        reverse_charge: false,
     };
     let lu = CodeLu {
         kind,
@@ -72,6 +73,7 @@ fn code(id: i64, kind: VatCodeKind, cat: Option<&str>, pct: Decimal) -> (VatCode
         active: true,
         deductible_pct: pct,
         form_box: None,
+        reverse_charge: false,
     };
     (c, lu)
 }

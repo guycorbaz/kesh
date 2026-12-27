@@ -8,7 +8,7 @@
  */
 
 import Big from 'big.js';
-import { lineVatAmount } from '$lib/features/journal-entries/vat-amount';
+import { lineVatAmount, vatFromGross } from '$lib/features/journal-entries/vat-amount';
 import {
 	amountEntryPayload,
 	amountEntryProblem,
@@ -16,6 +16,9 @@ import {
 	parseAmount,
 	readJournalAmount,
 } from '$lib/features/journal-entries/balance';
+import { codeSansImpotPrealable, type ProvenanceDuCode } from '$lib/features/vat-codes/vat-code-select';
+import type { VatCodeResponse } from '$lib/features/vat-codes/vat-codes.types';
+import { totauxAchat, type FormeAchat, type LigneMiroir } from './purchase-totals';
 import { formatExactAmount } from '$lib/features/invoices/invoice-helpers';
 import { formatSwissDate } from '$lib/features/reports/reports.api';
 import { isApiError } from '$lib/shared/utils/api-error';
@@ -33,9 +36,255 @@ import type {
 	SupplierInvoiceResponse,
 } from './supplier-invoices.types';
 
-/** Une ligne vide, telle que le formulaire l'ajoute. */
-export function emptyLine(): CreateSupplierInvoiceLineRequest {
-	return { description: '', quantity: '1', unitPrice: '', vatRate: '0', expenseAccountId: 0 };
+// ---------------------------------------------------------------------------
+// Story 85-7b (AC-9, AC-15) — la ligne d'écran, distincte de la requête
+// ---------------------------------------------------------------------------
+
+/** La forme d'une ligne tenue par l'écran (C-7b-10) ; l'acquisition se lit au genre du code. */
+export type SupplierLineKind = 'ordinary' | 'vat_only';
+
+/**
+ * Story 85-7b (AC-15) — **la saisie d'une ligne**, telle que l'écran la tient : les champs de la
+ * requête en chaîne tels que saisis, plus l'état d'écran qui ne part **jamais** (`_uid`, `_kind`,
+ * provenance et proposition). `linesForServer` est le seul pont vers la requête.
+ */
+export interface SupplierFormLine {
+	/** Identifiant d'écran stable (AC-4) : les propositions se rangent par lui, jamais par rang. */
+	_uid: number;
+	/** La forme (AC-9) : une ligne ajoutée par *Ajouter une ligne de TVA d'importation* est `vat_only`. */
+	_kind: SupplierLineKind;
+	/** D'où vient le code : proposé (placé), choisi, relu d'un brouillon ; absent sans code. */
+	_codeSource?: 'proposed' | 'chosen' | 'read';
+	/** La provenance d'un code proposé (`account`, `equivalence`), `null` sinon. */
+	_provenance: ProvenanceDuCode;
+	/** Une proposition non posée (taux de la ligne différent), montrée avec « Appliquer ». */
+	_proposalNotApplied: { vatCodeId: number; rate: string } | null;
+	/** L'acquisition de la famille du code proposé (`acquisitionEnTete`), jamais posée. */
+	_acquisitionCodeId: number | null;
+	/**
+	 * Revue P1 M3 (Q-7b-3) — le taux a-t-il été choisi par l'utilisateur ? Une ligne neuve porte le
+	 * taux 0 par défaut, qui n'est pas une décision : tant qu'il n'est pas touché, la proposition se
+	 * place avec le taux de son code ; une ligne relue d'un brouillon compte comme touchée.
+	 */
+	_rateTouched: boolean;
+	description: string;
+	quantity: string;
+	unitPrice: string;
+	vatRate: string;
+	expenseAccountId: number;
+	/** Le code affiché (proposé et placé, ou choisi) ; `null` : colonne vide. */
+	vatCodeId: number | null;
+	/** La TVA facturée telle que saisie : vide ne part pas, « 0 » part (AC-6). */
+	vatAmountInput: string;
+	/** La valeur déclarée d'une ligne de TVA seule, telle que saisie (AC-9). */
+	declaredBaseInput: string;
+}
+
+let prochainUid = 1;
+/** Un identifiant d'écran neuf (jamais réemployé dans la page). */
+export function newLineUid(): number {
+	return prochainUid++;
+}
+
+/** Une ligne vide de la forme `kind`, telle que le formulaire l'ajoute. */
+export function emptyFormLine(kind: SupplierLineKind): SupplierFormLine {
+	return {
+		_uid: newLineUid(),
+		_kind: kind,
+		_provenance: null,
+		_proposalNotApplied: null,
+		_acquisitionCodeId: null,
+		_rateTouched: false,
+		description: '',
+		quantity: '1',
+		unitPrice: '',
+		vatRate: '0',
+		expenseAccountId: 0,
+		vatCodeId: null,
+		vatAmountInput: '',
+		declaredBaseInput: '',
+	};
+}
+
+/** Une ligne ordinaire vide, telle que le formulaire l'ajoute. */
+export function emptyLine(): SupplierFormLine {
+	return emptyFormLine('ordinary');
+}
+
+/**
+ * La forme d'une ligne (85-7a AC-2) : TVA seule par son état d'écran ; acquisition par le genre de
+ * son code (lu dans `codes`) ; ordinaire sinon.
+ */
+export function formeDeLigne(l: Pick<SupplierFormLine, '_kind' | 'vatCodeId'>, codes: readonly VatCodeResponse[]): FormeAchat {
+	if (l._kind === 'vat_only') return 'vat_only';
+	if (l.vatCodeId !== null && codes.find((c) => c.id === l.vatCodeId)?.kind === 'acquisition') return 'acquisition';
+	return 'ordinary';
+}
+
+/**
+ * Story 85-7b (registre C-0-17) — le code **sans impôt préalable** se reconnaît par le seul prédicat
+ * d'écran, `codeSansImpotPrealable` (`features/vat-codes/vat-code-select.ts`, revue P1 L2), réexporté
+ * ici pour le formulaire : l'écran ne le propose pas sur une ligne qui porte une TVA saisie, et
+ * n'offre pas le champ *TVA facturée* sous ce code (C-7b-14).
+ */
+export { codeSansImpotPrealable };
+
+/**
+ * Une ligne ordinaire qui offre le champ *TVA facturée* (AC-6) : ni acquisition, ni TVA seule, ni
+ * code sans impôt préalable.
+ */
+export function porteUneTvaFacturee(l: Pick<SupplierFormLine, '_kind' | 'vatCodeId'>, codes: readonly VatCodeResponse[]): boolean {
+	if (formeDeLigne(l, codes) !== 'ordinary') return false;
+	return !codeSansImpotPrealable(l.vatCodeId === null ? undefined : codes.find((c) => c.id === l.vatCodeId));
+}
+
+/**
+ * Story 85-7b (AC-10) — une ligne d'écran traduite vers le miroir (`purchase-totals.ts`) : le
+ * montant de ligne (quantité × prix lus par {@link quantityOf} et {@link unitPriceOf}), le taux
+ * par forme (0 pour une acquisition et une TVA seule), la TVA facturée **saisie** (ordinaire
+ * seulement : vide = attendue, « 0 » = nulle), le taux et la part déductible du code. `null` tant
+ * que la saisie ne se lit pas (prix vide, ambigu ou illisible ; TVA saisie illisible).
+ */
+export function ligneDuMiroir(l: SupplierFormLine, codes: readonly VatCodeResponse[]): LigneMiroir | null {
+	const forme = formeDeLigne(l, codes);
+	let lineTotal: string;
+	try {
+		const price = unitPriceOf(l);
+		if (price === null) return null;
+		lineTotal = (forme === 'vat_only' ? new Big(price) : quantityOf(l).times(new Big(price))).toFixed();
+	} catch {
+		return null;
+	}
+	const code = l.vatCodeId === null ? undefined : codes.find((c) => c.id === l.vatCodeId);
+	let vatAmount: string | null = null;
+	if (porteUneTvaFacturee(l, codes) && l.vatAmountInput.trim() !== '') {
+		vatAmount = amountEntryPayload(l.vatAmountInput.trim());
+		if (vatAmount === null) return null;
+	}
+	let vatRate = '0';
+	if (forme === 'ordinary') {
+		try {
+			vatRate = new Big(l.vatRate || '0').toFixed();
+		} catch {
+			vatRate = '0';
+		}
+	}
+	return {
+		form: forme,
+		lineTotal,
+		vatRate,
+		vatAmount,
+		codeRate: code?.atDate?.rate ?? null,
+		deductiblePct: code ? code.deductiblePct : null,
+	};
+}
+
+/**
+ * Story 85-7b (AC-6) — la TVA **attendue** d'une ligne ordinaire, par le miroir : `lineVatAmount`
+ * du net en HT, `vatFromGross` du brut en TTC ; `null` pour une autre forme ou une saisie illisible.
+ */
+export function expectedVat(l: SupplierFormLine, codes: readonly VatCodeResponse[], pricesIncludeVat: boolean): string | null {
+	const m = ligneDuMiroir({ ...l, vatAmountInput: '' }, codes);
+	if (m === null || m.form !== 'ordinary') return null;
+	return pricesIncludeVat ? vatFromGross(m.lineTotal, m.vatRate) : lineVatAmount(m.lineTotal, m.vatRate);
+}
+
+/**
+ * Story 85-7b (AC-6) — le refus d'une TVA facturée saisie (ligne ordinaire seulement) : ambiguë
+ * ou illisible (lue comme le prix, `amountEntryProblem`), ou, en TTC, égale ou supérieure au brut
+ * de la ligne (le serveur refuserait `SUPPLIER_LINE_VAT_NOT_BELOW_GROSS`). Bloquant.
+ */
+export function vatAmountProblem(
+	l: SupplierFormLine,
+	codes: readonly VatCodeResponse[],
+	pricesIncludeVat: boolean,
+): 'ambiguous' | 'unreadable' | 'not_below_gross' | null {
+	if (!porteUneTvaFacturee(l, codes)) return null;
+	const brut = l.vatAmountInput.trim();
+	if (brut === '') return null;
+	const problem = amountEntryProblem(brut);
+	if (problem !== null) return problem;
+	if (!pricesIncludeVat) return null;
+	const m = ligneDuMiroir({ ...l, vatAmountInput: '' }, codes);
+	const saisie = amountEntryPayload(brut);
+	if (m === null || saisie === null) return null;
+	return new Big(saisie).gte(new Big(m.lineTotal)) ? 'not_below_gross' : null;
+}
+
+/**
+ * Story 85-7b (AC-6) — l'écart d'une TVA facturée saisie à l'attendue, **signalé, jamais
+ * bloquant** : plus d'un centime (miroir de `tolerance_tva(1)`), le « 0 » saisi sur un taux non nul
+ * compris. Un champ vide n'a jamais d'écart (l'attendue est retenue).
+ */
+export function vatAmountDeviation(
+	l: SupplierFormLine,
+	codes: readonly VatCodeResponse[],
+	pricesIncludeVat: boolean,
+): { found: string; expected: string } | null {
+	if (vatAmountProblem(l, codes, pricesIncludeVat) !== null) return null;
+	const brut = l.vatAmountInput.trim();
+	if (brut === '' || !porteUneTvaFacturee(l, codes)) return null;
+	const saisie = amountEntryPayload(brut);
+	const attendue = expectedVat(l, codes, pricesIncludeVat);
+	if (saisie === null || attendue === null) return null;
+	const found = new Big(saisie);
+	return found.minus(new Big(attendue)).abs().gt(new Big('0.01')) ? { found: found.toFixed(2), expected: attendue } : null;
+}
+
+/** Story 85-7b (AC-9) — la valeur déclarée d'une ligne de TVA seule est-elle absente, illisible ou ≤ 0 ? */
+export function declaredBaseProblem(l: Pick<SupplierFormLine, 'declaredBaseInput'>): boolean {
+	const v = amountEntryPayload(l.declaredBaseInput.trim());
+	if (v === null) return true;
+	try {
+		return !new Big(v).gt(0);
+	} catch {
+		return true;
+	}
+}
+
+/**
+ * Story 85-7b (AC-9) — **le garde de l'écran** (le serveur n'en a pas, C-7a-3) : la première ligne
+ * de TVA seule (rang 0-based) sans valeur déclarée lisible et > 0, ou `null`. Sans lui, la ligne
+ * partirait ordinaire (la TVA passée en charge, rien de déduit).
+ */
+export function firstVatOnlyWithoutDeclaredBase(lines: readonly SupplierFormLine[]): number | null {
+	const i = lines.findIndex((l) => l._kind === 'vat_only' && declaredBaseProblem(l));
+	return i === -1 ? null : i;
+}
+
+/**
+ * Story 85-7b (AC-14) — un taux figure-t-il dans `details.rates` d'un `VAT_RATE_NOT_VALID_AT_DATE` ?
+ * **Par valeur décimale** : le serveur écrit `8.10` (`taux_affiche`), la ligne porte `8.1`.
+ */
+export function ratesMatch(rate: string, rates: readonly string[]): boolean {
+	try {
+		const r = new Big(rate);
+		return rates.some((x) => {
+			try {
+				return new Big(x).eq(r);
+			} catch {
+				return false;
+			}
+		});
+	} catch {
+		return false;
+	}
+}
+
+/**
+ * Story 85-7b (AC-14) — les rangs (0-based) des lignes dont le taux figure dans `rates` : au
+ * formulaire, les lignes **sans code** seulement (`codedToo: false`) ; à la fiche (validation), toutes.
+ */
+export function linesWithRatesNotValidAtDate(
+	lines: readonly Pick<SupplierFormLine, 'vatRate' | 'vatCodeId'>[],
+	rates: readonly string[],
+	opts: { codedToo: boolean },
+): number[] {
+	const out: number[] = [];
+	lines.forEach((l, i) => {
+		if ((opts.codedToo || l.vatCodeId === null) && ratesMatch(l.vatRate, rates)) out.push(i);
+	});
+	return out;
 }
 
 /**
@@ -55,6 +304,8 @@ export type SupplierInvoiceFormInitial = Pick<
 	| 'expectedPaymentAmount'
 	| 'projectId'
 	| 'lines'
+	// Story 85-7b (AC-1) : la convention du brouillon relu, jamais recopiée de l'année.
+	| 'pricesIncludeVat'
 >;
 
 /**
@@ -69,56 +320,46 @@ export function decimalForServer(raw: string): string {
 	return parseAmount(s).toFixed(decimals);
 }
 
-/** La quantité d'une ligne : vide, elle vaut 1 — au total vivant comme à l'envoi. */
-function quantityOf(l: CreateSupplierInvoiceLineRequest): Big {
+/**
+ * La quantité d'une ligne : vide, elle vaut 1 — au total vivant comme à l'envoi. Story 85-7b
+ * (AC-10) : exportée et typée sur le seul champ lu, la lecture unique du miroir et de l'envoi.
+ */
+export function quantityOf(l: Pick<SupplierFormLine, 'quantity'>): Big {
 	return l.quantity.trim() === '' ? new Big(1) : parseAmount(l.quantity.trim());
 }
 
 /**
  * Story 36-18a (#1159, D6) — le prix d'une ligne tel qu'il partira : la charge de la
  * lecture du journal sur la saisie rognée (« 1'250 » → `1250`), `null` pour un prix
- * vide, ambigu (« 1.250 ») ou illisible.
+ * vide, ambigu (« 1.250 ») ou illisible. Story 85-7b (AC-10) : exportée, typée sur le seul champ.
  */
-function unitPriceOf(l: CreateSupplierInvoiceLineRequest): string | null {
+export function unitPriceOf(l: Pick<SupplierFormLine, 'unitPrice'>): string | null {
 	return amountEntryPayload(l.unitPrice.trim());
 }
 
 /**
- * Σ TTC pleine précision, en parité avec le serveur (`Σ line_total + Σ
- * line_vat_amount`, `purchase_invoice_totals`) ; une ligne incomplète est ignorée.
- * Story v017-4b (#830) : quantité lue par `parseAmount` (virgule admise), la quantité
- * vide vaut 1, comme l'envoi. Story 36-18a (#1159) : le prix est lu comme l'envoi
- * ({@link unitPriceOf}) — un prix ambigu ou illisible n'est pas totalisé.
+ * Story 85-7b (AC-10) — le **brut** des lignes, par le miroir de `purchase_invoice_totals`
+ * (`purchase-totals.ts`) : trois formes de ligne, la convention de la pièce, la TVA facturée saisie
+ * (vide = attendue, « 0 » = nulle). Une ligne qui ne se lit pas (prix vide, ambigu ou illisible)
+ * n'est pas totalisée. Remplace l'ancien Σ TTC (`line_total + line_vat_amount`), juste en HT seul.
  */
-export function sumTtc(lines: CreateSupplierInvoiceLineRequest[]): Big {
-	let total = new Big(0);
-	for (const l of lines) {
-		let lineTotal: Big;
-		try {
-			const price = unitPriceOf(l);
-			if (price === null) continue; // prix vide, ambigu ou illisible → rien à totaliser
-			lineTotal = quantityOf(l).times(new Big(price));
-		} catch {
-			continue; // saisie incomplète → ignorée pour le total vivant
-		}
-		total = total.plus(lineTotal);
-		try {
-			total = total.plus(lineVatAmount(lineTotal.toString(), l.vatRate || '0'));
-		} catch {
-			// taux non numérique → TVA ignorée pour le total vivant
-		}
-	}
-	return total;
+export function sumGross(lines: readonly SupplierFormLine[], codes: readonly VatCodeResponse[] = [], pricesIncludeVat = false): Big {
+	return new Big(totauxAchat(pricesIncludeVat, lines.map((l) => ligneDuMiroir(l, codes))).gross);
 }
 
 /**
- * Indicateur visuel : le total TTC diffère-t-il du montant du QR (pleine précision) ?
+ * Indicateur visuel : le brut des lignes diffère-t-il du montant du QR (pleine précision) ?
  * Le serveur reste juge (`AMOUNT_MISMATCH`) : cet indicateur ne bloque rien.
  */
-export function amountMismatch(lines: CreateSupplierInvoiceLineRequest[], target: string | null): boolean {
+export function amountMismatch(
+	lines: readonly SupplierFormLine[],
+	target: string | null,
+	codes: readonly VatCodeResponse[] = [],
+	pricesIncludeVat = false,
+): boolean {
 	if (!target) return false;
 	try {
-		return !sumTtc(lines).eq(new Big(target));
+		return !sumGross(lines, codes, pricesIncludeVat).eq(new Big(target));
 	} catch {
 		return false;
 	}
@@ -137,7 +378,7 @@ export function amountMismatch(lines: CreateSupplierInvoiceLineRequest[], target
  * c'est {@link linesInvalid} qui la juge. Le montant rendu l'est par `toFixed()`,
  * jamais en notation exponentielle.
  */
-export function lineNotInCentimes(line: CreateSupplierInvoiceLineRequest): string | null {
+export function lineNotInCentimes(line: Pick<SupplierFormLine, 'quantity' | 'unitPrice'>): string | null {
 	const price = unitPriceOf(line);
 	if (price === null) return null;
 	try {
@@ -150,10 +391,11 @@ export function lineNotInCentimes(line: CreateSupplierInvoiceLineRequest): strin
 
 /** La première ligne qui n'est pas au centime (rang 0-based) et son montant, ou `null`. */
 export function firstLineNotInCentimes(
-	lines: CreateSupplierInvoiceLineRequest[],
+	lines: readonly SupplierFormLine[],
 ): { index: number; lineTotal: string } | null {
 	for (const [index, line] of lines.entries()) {
-		const lineTotal = lineNotInCentimes(line);
+		// Story 85-7b : une ligne de TVA seule part à la quantité 1, son montant est la TVA saisie.
+		const lineTotal = lineNotInCentimes(line._kind === 'vat_only' ? { ...line, quantity: '1' } : line);
 		if (lineTotal !== null) return { index, lineTotal };
 	}
 	return null;
@@ -169,13 +411,13 @@ export function firstLineNotInCentimes(
  * rendent la ligne invalide ; la quantité garde `isValidAmount` (hors de la règle,
  * C-e360-6).
  */
-export function linesInvalid(lines: CreateSupplierInvoiceLineRequest[]): boolean {
+export function linesInvalid(lines: readonly SupplierFormLine[]): boolean {
 	if (lines.length === 0) return true;
 	return lines.some(
 		(l) =>
 			!l.description.trim() ||
 			!l.expenseAccountId ||
-			!isValidAmount(l.quantity.trim()) ||
+			(l._kind !== 'vat_only' && !isValidAmount(l.quantity.trim())) ||
 			unitPriceOf(l) === null,
 	);
 }
@@ -187,7 +429,7 @@ export function linesInvalid(lines: CreateSupplierInvoiceLineRequest[]): boolean
  * pour nommer la ligne et dire comment écrire le prix.
  */
 export function firstLineUnitPriceProblem(
-	lines: CreateSupplierInvoiceLineRequest[],
+	lines: readonly Pick<SupplierFormLine, 'unitPrice'>[],
 ): { index: number; problem: 'ambiguous' | 'unreadable' } | null {
 	for (const [index, l] of lines.entries()) {
 		const problem = amountEntryProblem(l.unitPrice.trim());
@@ -204,17 +446,42 @@ export function firstLineUnitPriceProblem(
  * {@link linesInvalid}, qui garantit une charge ; appelée hors de cette garde, une ligne
  * au prix ambigu part avec un prix vide, que le serveur refuse — jamais avec « 1.250 »,
  * qu'il lirait 1,25.
+ *
+ * Story 85-7b (AC-5, AC-6, AC-9, AC-15) — **le seul pont** de la saisie vers la requête, par forme
+ * de ligne (`codes` : la liste à la date, pour lire le genre du code) :
+ * - toujours `vatCodeId` (le code affiché ; `null` : colonne vide) ;
+ * - *ordinaire* : le taux de la ligne ; `vatAmount` seulement **saisi** (« 0 » part en `"0"`, un
+ *   champ vide ne part pas : le serveur retient l'attendue) ;
+ * - *d'acquisition* : `vatRate` `0`, jamais de `vatAmount` (une saisie d'avant le changement de
+ *   code est retirée) ;
+ * - *de TVA seule* : `quantity` `1`, `unitPrice` = montant de la TVA, `vatRate` `0`,
+ *   `declaredBaseAmount` = la valeur déclarée, sans `vatAmount`.
+ * Rien de l'état d'écran ne part (`_uid`, `_kind`, provenance, saisies brutes).
  */
 export function linesForServer(
-	lines: CreateSupplierInvoiceLineRequest[],
+	lines: readonly SupplierFormLine[],
+	codes: readonly VatCodeResponse[] = [],
 ): CreateSupplierInvoiceLineRequest[] {
-	return lines.map((l) => ({
-		description: l.description.trim(),
-		quantity: l.quantity.trim() === '' ? '1' : decimalForServer(l.quantity),
-		unitPrice: unitPriceOf(l) ?? '',
-		vatRate: l.vatRate || '0',
-		expenseAccountId: Number(l.expenseAccountId),
-	}));
+	return lines.map((l) => {
+		const forme = formeDeLigne(l, codes);
+		const req: CreateSupplierInvoiceLineRequest = {
+			description: l.description.trim(),
+			quantity: forme === 'vat_only' || l.quantity.trim() === '' ? '1' : decimalForServer(l.quantity),
+			unitPrice: unitPriceOf(l) ?? '',
+			vatRate: forme === 'ordinary' ? l.vatRate || '0' : '0',
+			expenseAccountId: Number(l.expenseAccountId),
+			vatCodeId: l.vatCodeId,
+		};
+		if (porteUneTvaFacturee(l, codes) && l.vatAmountInput.trim() !== '') {
+			const v = amountEntryPayload(l.vatAmountInput.trim());
+			if (v !== null) req.vatAmount = v;
+		}
+		if (forme === 'vat_only') {
+			const d = amountEntryPayload(l.declaredBaseInput.trim());
+			if (d !== null) req.declaredBaseAmount = d;
+		}
+		return req;
+	});
 }
 
 /**
@@ -292,14 +559,26 @@ export function readableUnambiguousAmount(raw: string, minDecimals: number): str
 export function formLineFromResponse(
 	line: SupplierInvoiceLineResponse,
 	vatRates: { rate: string }[],
-): CreateSupplierInvoiceLineRequest {
+): SupplierFormLine {
 	const readable = readableAmount;
+	const declared = line.declaredBaseAmount ?? null;
+	const vatCodeId = line.vatCodeId ?? null;
+	const vatAmount = line.vatAmount ?? null;
 	return {
+		...emptyFormLine(declared !== null ? 'vat_only' : 'ordinary'),
+		// Story 85-7b (AC-9, C-7a-3) : TVA seule si et seulement si `declaredBaseAmount` est posé ;
+		// un code relu n'est jamais remplacé par une proposition (`read`).
+		...(vatCodeId !== null ? { _codeSource: 'read' as const } : {}),
+		// Revue P1 M3 : le taux d'une ligne relue est celui du brouillon, une décision gardée.
+		_rateTouched: true,
 		description: line.description,
 		quantity: readable(line.quantity, 0),
 		unitPrice: readableUnambiguousAmount(line.unitPrice, 2),
 		vatRate: alignVatRate(line.vatRate, vatRates),
 		expenseAccountId: line.expenseAccountId,
+		vatCodeId,
+		vatAmountInput: vatAmount === null ? '' : readableUnambiguousAmount(vatAmount, 2),
+		declaredBaseInput: declared === null ? '' : readableUnambiguousAmount(declared, 2),
 	};
 }
 
@@ -405,11 +684,33 @@ export function paymentReasonLabel(reason: string): string {
  * v017-3b, #687 : `line`, rang 1-based du serveur), ou en tête du formulaire.
  */
 export interface SubmitError {
-	/** Story v017-4b (#853) : `due` — sous l'échéance. */
-	field: 'iban' | 'reference' | 'line' | 'due' | null;
+	/**
+	 * Story v017-4b (#853) : `due` — sous l'échéance. Story 85-7b (AC-14) : `rates` — un
+	 * `VAT_RATE_NOT_VALID_AT_DATE`, sans numéro de ligne : le formulaire marque les lignes sans
+	 * code dont le taux figure dans `rates`, message en tête.
+	 */
+	field: 'iban' | 'reference' | 'line' | 'due' | 'rates' | null;
 	/** Le rang 1-based de la ligne désignée, quand `field === 'line'`. */
 	line?: number;
+	/** Story 85-7b (AC-14) — le champ en cause dans la ligne, où va le focus. */
+	lineField?: 'code' | 'vat' | 'amount' | 'declared';
+	/** Story 85-7b (AC-14) — les taux hors vigueur, chaînes du serveur (`8.10`). */
+	rates?: string[];
 	message: string;
+}
+
+/** Le champ de la requête nommé par `details.field`, vers le champ d'écran de la ligne. */
+function champDeLigne(field: unknown): SubmitError['lineField'] {
+	switch (field) {
+		case 'vatCodeId':
+			return 'code';
+		case 'vatAmount':
+			return 'vat';
+		case 'declaredBaseAmount':
+			return 'declared';
+		default:
+			return 'amount';
+	}
 }
 
 /**
@@ -517,6 +818,27 @@ export function describeSubmitError(err: unknown): SubmitError {
 					'Aucun exercice ouvert ne couvre cette date.',
 				),
 			};
+		// Story 85-7b (AC-14) — les refus de l'enregistrement qui nomment une ligne (`details.line`)
+		// vont sous elle, focus sur le champ en cause ; le texte est celui du serveur.
+		case 'VAT_CODE_NOT_FOUND':
+		case 'SUPPLIER_LINE_VAT_NOT_BELOW_GROSS':
+		case 'SUPPLIER_LINE_VAT_NOT_ALLOWED':
+		case 'VALIDATION_ERROR': {
+			const d = (err.details ?? {}) as { line?: unknown; field?: unknown };
+			if (typeof d.line !== 'number') return { field: null, message: err.message };
+			const lineField =
+				err.code === 'VAT_CODE_NOT_FOUND'
+					? 'code'
+					: err.code === 'SUPPLIER_LINE_VAT_NOT_BELOW_GROSS'
+						? 'vat'
+						: champDeLigne(d.field);
+			return { field: 'line', line: d.line, lineField, message: err.message };
+		}
+		case 'VAT_RATE_NOT_VALID_AT_DATE': {
+			const d = (err.details ?? {}) as { rates?: unknown };
+			const rates = Array.isArray(d.rates) ? d.rates.map(String) : [];
+			return { field: 'rates', rates, message: err.message };
+		}
 		default:
 			return { field: null, message: err.message };
 	}
@@ -687,6 +1009,8 @@ export type SupplierInvoiceField =
 	| 'iban'
 	| 'reference'
 	| 'expectedAmount'
+	// Story 85-7b (AC-1) : la convention HT / TTC de la pièce.
+	| 'pricesIncludeVat'
 	| 'lines';
 
 /**
@@ -729,6 +1053,7 @@ export type StoredSupplierInvoiceInput = Pick<
 	| 'expectedPaymentAmount'
 	| 'projectId'
 	| 'lines'
+	| 'pricesIncludeVat'
 >;
 
 /** Un texte rangé comme le serveur : rogné, chaîne vide ⇔ `null`. */
@@ -773,7 +1098,11 @@ function linesDiffer(
 			!sameDecimal(line.quantity, e.quantity) ||
 			!sameDecimal(line.unitPrice, e.unitPrice) ||
 			!sameDecimal(line.vatRate, e.vatRate) ||
-			line.expenseAccountId !== e.expenseAccountId
+			line.expenseAccountId !== e.expenseAccountId ||
+			// Story 85-7b : le code, la TVA facturée (absente ≠ « 0 ») et la valeur déclarée.
+			(line.vatCodeId ?? null) !== (e.vatCodeId ?? null) ||
+			!sameDecimal(line.vatAmount, e.vatAmount) ||
+			!sameDecimal(line.declaredBaseAmount, e.declaredBaseAmount)
 		);
 	});
 }
@@ -817,6 +1146,8 @@ export function supplierInvoiceDifferences(
 		if (!sameDecimal(stored.expectedPaymentAmount, sent.expectedPaymentAmount, 4))
 			out.push('expectedAmount');
 	}
+	// Story 85-7b (AC-1) : la convention (absente d'une réponse simulée antérieure : `false`).
+	if ((stored.pricesIncludeVat ?? false) !== sent.pricesIncludeVat) out.push('pricesIncludeVat');
 	if (linesDiffer(stored.lines, sent.lines)) out.push('lines');
 	return out;
 }

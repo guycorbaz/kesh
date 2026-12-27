@@ -97,9 +97,10 @@ use super::contrepartie_tva::{
 };
 use super::provider_accept::{
     self, AcceptBodyExtractor, AcceptContext, BatchOutcome, CounterpartyRule, EngineProposal,
-    PROVIDER_PROPOSAL_STALE, ProviderAcceptResponse, ProviderAccepted, Refusal, ReviewQuery,
-    ReviewResponse, check_counterparty, check_counterparty_account, db_refusal, entry_refusal,
-    failed, mark_reconciled, month_rate, record_rule_applied, rejudge_writing, stale,
+    FX_RATE_INVALID_MESSAGE, PROVIDER_PROPOSAL_STALE, ProviderAcceptResponse, ProviderAccepted,
+    Refusal, ReviewQuery, ReviewResponse, SameAmountReceivedView, check_counterparty,
+    check_counterparty_account, db_refusal, entry_refusal, failed, mark_reconciled, month_rate,
+    record_rule_applied, rejudge_writing, stale,
 };
 use super::reconciliation::{
     counterparty_is_bank_ledger_failed_proposal, project_error_to_failed_proposal,
@@ -160,11 +161,12 @@ pub async fn review(
     let built = build_wise_review(&mut tx, current_user.company_id, &query).await;
     // Lecture seule : rien à conclure.
     let _ = tx.rollback().await;
-    let review = built?;
+    let (review, same_amount_received) = built?;
     Ok(Json(ReviewResponse::of(
         query.account,
         query.fiscal_year_id,
         review,
+        same_amount_received,
     )))
 }
 
@@ -204,7 +206,7 @@ async fn build_wise_review(
     tx: &mut sqlx::Transaction<'_, MySql>,
     company_id: i64,
     query: &ReviewQuery,
-) -> Result<Review<WiseReviewProposal>, AppError> {
+) -> Result<(Review<WiseReviewProposal>, Vec<SameAmountReceivedView>), AppError> {
     let loaded = provider_accept::load_review_in_tx(
         tx,
         company_id,
@@ -519,6 +521,16 @@ async fn build_wise_review(
     })
     .await?;
     review.sort();
+    // Story 110-4 (#1850) — la pastille bleue, une fois toutes les propositions posées et
+    // **triées** (l'ordre des pastilles suit celui des propositions rendues) : seules
+    // les `rule` dont la contrepartie est un compte bancaire débitent ; `fee`,
+    // `conversion`, `link_entry` et `card_group` n'en portent jamais.
+    let same_amount_received =
+        provider_accept::received_elsewhere_for_review(tx, company_id, &review, |p| match p {
+            WiseProposal::Common(c) => provider_accept::contrepartie_debitee_commune(c),
+            WiseProposal::CardGroup(_) => None,
+        })
+        .await?;
     // `map_proposals` ne sait pas échouer : la première erreur est gardée
     // à part, la revue construite avec elle est jetée.
     let failure = std::cell::RefCell::new(None);
@@ -531,7 +543,7 @@ async fn build_wise_review(
     });
     match failure.into_inner() {
         Some(e) => Err(e),
-        None => Ok(mapped),
+        None => Ok((mapped, same_amount_received)),
     }
 }
 
@@ -1102,10 +1114,16 @@ async fn accept_card_group(
                 return Ok((amount, None));
             };
             let chf = kesh_core::accounting::fx::fx_chf(&amount, &rate.rate).map_err(|e| {
+                tracing::warn!(
+                    error = ?e,
+                    currency = %currency,
+                    bank_transaction_id = primary,
+                    "montant du solde en CHF impossible au cours mensuel"
+                );
                 failed(
                     primary,
                     "FX_RATE_INVALID",
-                    serde_json::json!({ "currency": currency, "message": format!("{e:?}") }),
+                    serde_json::json!({ "currency": currency, "message": FX_RATE_INVALID_MESSAGE }),
                 )
             })?;
             Ok((

@@ -58,6 +58,7 @@ fn code_de(
         active: true,
         deductible_pct: pct,
         form_box: None,
+        reverse_charge: false,
     }
 }
 

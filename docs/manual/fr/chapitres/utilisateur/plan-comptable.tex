@@ -1,546 +1,803 @@
 %%─────────────────────────────────────────────────────────────────────────────
-\section{Plan comptable}
+\section{Plan comptable}\label{sec:plan-comptable}
+\keshdebuttroisparties
 
-Le plan comptable est la colonne vertébrale de votre comptabilité. Kesh fournit trois plans comptables, dont la structure suit le plan comptable PME suisse : un pour les PME, un pour les indépendants, un pour les associations. Le plan est choisi par le type d'organisation que vous indiquez à l'onboarding ; vous l'adaptez ensuite en ajoutant, modifiant ou archivant des comptes.
+%%── 1 ──
+\subsection{Le plan et ses classes}\label{sec:lire-plan}
 
-\subsection{Visualisation}
+\keshconcept
 
-\emph{Administration} → \emph{Plan comptable}. La page affiche tous les comptes organisés selon leur structure hiérarchique :
+Le \textbf{plan comptable} est la liste ordonnée de vos comptes. Chaque écriture emploie au moins deux d'entre eux. Kesh fournit trois plans comptables~: PME, indépendant et association. Celui de votre société suit le type d'organisation choisi au premier démarrage (\S\ref{sec:onboarding}). Vous l'adaptez ensuite.
 
-\keshscreenshot{plan-comptable.png}{Plan comptable PME affiché par classes hiérarchiques.}  % TODO capture: page plan comptable
-
-Le numéro et le nom de chaque compte forment un \textbf{lien} vers son \textbf{grand livre}, sur l'exercice en cours --- ou, si aucun exercice ne contient la date du jour, sur le plus récent ---, y compris pour un compte archivé ou non imputable, dont le grand livre peut être vide. Le \emph{Retour} du navigateur ramène au plan comptable, la case \emph{Afficher les comptes archivés} telle que vous l'aviez mise, et à la même hauteur~; un rechargement de la page garde aussi la case. Un compte s'affiche sous son vrai parent, même si son numéro ne suit pas celui du groupe.
+Les trois plans livrés ont neuf classes. Voici celles du plan PME~:
 
 \begin{itemize}
-    \item Classe 1 : Actifs (1000 Caisse, 1020 Banque, 1100 Débiteurs, 1171 Impôt préalable, etc.).
-    \item Classe 2 : Passifs (2000 Créanciers, 2200 TVA due, 2800 Capital social, etc.).
-    \item Classe 3 : Produits (3000 Ventes de marchandises, 3200 Prestations de services, etc.).
-    \item Classe 4 : Charges de marchandises (4000 Achats de marchandises, 4200 Achats de matières premières, etc.).
-    \item Classe 5 : Charges de personnel (5000 Salaires, 5700 Charges sociales, etc.).
-    \item Classe 6 : Autres charges d'exploitation (6000 Loyers, 6100 Entretien et réparations, 6500 Administration, etc.).
-    \item Classe 7 : Résultat hors exploitation et impôts.
+    \item classe 1, Actifs~: 1000 Caisse, 1020 Banque, 1100 Débiteurs~;
+    \item classe 2, Passifs~: 2000 Créanciers, 2200 TVA due, 2800 Capital social~;
+    \item classe 3, Produits d'exploitation~: 3000 Ventes de marchandises, 3200 Prestations de services~;
+    \item classe 4, Charges de matières~: 4000 Achats de marchandises, 4400 Prestations de tiers~;
+    \item classe 5, Charges de personnel~: 5000 Salaires, 5700 Charges sociales~;
+    \item classe 6, Autres charges d'exploitation~: 6000 Loyers, 6500 Administration~;
+    \item classe 7, Résultats annexes~: 7000 Produits annexes, 7010 Charges annexes~;
+    \item classe 8, Résultats hors exploitation~: 8000 Produits extraordinaires, 8900 Impôts directs~;
+    \item classe 9, Clôture~: trois comptes que Kesh n'emploie pas (\S\ref{sec:comptes-de-cloture}).
 \end{itemize}
 
-Si la liste n'a pas pu être chargée, voir le \S\ref{sec:liste-non-chargee}. % R1733
+\keshmiseenoeuvre
 
-\subsection{Imprimer le plan comptable}\label{sec:plan-imprimer}
-
-Pour remettre le plan à une fiduciaire ou le joindre aux archives d'un exercice, ouvrez \emph{Administration} → \emph{Plan comptable}. En haut de la page, \emph{Imprimer (PDF)} produit le plan sur papier, et \emph{Exporter (CSV)} le donne pour un tableur. À côté, la case \emph{Inclure les comptes archivés dans l'impression} choisit ce que contient le fichier.
+\begin{keshetapes}
+    \item Ouvrez \emph{Administration} → \emph{Plan comptable}.
+    \item Cliquez sur le numéro ou le nom d'un compte pour ouvrir son grand livre.
+    \item Cochez \emph{Afficher les comptes archivés} pour voir aussi les comptes retirés de l'usage.
+\end{keshetapes}
 
 \keshregles
 
 \begin{itemize}
-    \item Kesh imprime le plan en PDF (\emph{Imprimer (PDF)}) et l'exporte en CSV (\emph{Exporter (CSV)}), depuis \emph{Administration} → \emph{Plan comptable}. % R1244
-    \item Tous les rôles peuvent le faire, y compris Consultation. L'impression ne modifie rien. % R1245
-    \item Par défaut, les comptes archivés n'y figurent pas. La case \emph{Inclure les comptes archivés dans l'impression} les ajoute, marqués «~archivé~». Cette case est décochée chaque fois que vous ouvrez la page. Elle est distincte de la case \emph{Afficher les comptes archivés} de l'écran~: l'une ne coche pas l'autre. % R1246
-    \item Le PDF suit l'ordre et les groupes de l'écran. Un compte figure sous son vrai parent, ses sous-comptes en retrait, et les comptes qui ont des sous-comptes sont en gras (seuls comptent les sous-comptes imprimés : un compte dont tous les sous-comptes sont archivés et non inclus s'imprime en maigre). Cas rare~: un compte actif dont le parent est archivé, et que vous n'avez pas inclus, figure au premier niveau. Kesh empêche cette situation~; elle ne vient que de données anciennes. % R1247
-    \item Le PDF porte le nom de la société, la date d'impression et une ligne qui dit ce qu'il contient (comptes actifs seulement, ou actifs et archivés). Pour chaque compte, il donne le numéro, le libellé et le type. % R1248
-    \item Il ne porte aucun solde~: la balance les donne. Il ne dit pas non plus les rôles particuliers d'un compte (compte miroir, compte non imputable, devise)~; ils se lisent à l'écran. % R1249
-    \item Le PDF s'écrit dans la langue de la comptabilité de la société (\emph{Société}, langue des libellés comptables), pour tous ses libellés. Ce n'est ni la langue de l'écran, ni celle des factures. Les autres rapports PDF de Kesh restent en français. % R1250
-    \item Le pied du PDF dit «~page X / Y~» en français, quelle que soit la langue du document, comme dans les autres PDF. % R1251
-    \item Un libellé trop long est abrégé par «~\dots~» dans le PDF~; le CSV le porte en entier. Un caractère que la police du PDF ne sait pas écrire (par exemple une lettre d'un autre alphabet, ou un emoji) disparaît du PDF~; le CSV porte le nom entier. % R1252
-    \item L'en-tête des colonnes se répète en haut de chaque page du PDF. % R1253
+    \item Tous les rôles voient le plan. Seuls le \emph{Comptable} et l'\emph{Administrateur} le modifient. % R001
+    \item Un compte s'affiche sous son vrai parent, même si son numéro ne suit pas celui du groupe. % R002
+    \item Chaque ligne montre le type du compte et, s'il y a lieu, son rôle. Des marques signalent un compte \emph{Non postable}, archivé ou gelé. % R003
+    \item Le grand livre s'ouvre sur l'exercice en cours. Si aucun exercice ne contient la date du jour, il s'ouvre sur le plus récent. % R004
+    \item Un compte archivé ou non postable a aussi son grand livre, qui peut être vide. % R005
+    \item La case \emph{Afficher les comptes archivés} reste telle que vous l'avez mise après un \emph{Retour} du navigateur ou un rechargement de la page. Un \emph{Retour} rend aussi la même hauteur de page. % R006
+    \item Si la liste ne se charge pas, voir la \S\ref{sec:liste-non-chargee}. % R1733
+\end{itemize}
+
+\Needspace{5\baselineskip}
+\noindent\textbf{Les icônes d'une ligne}
+
+Elles dépendent de votre rôle et de l'état du compte. % R007
+
+\begin{itemize}
+    \item Modifier~: un crayon, sur un compte actif.
+    \item Archiver~: une boîte d'archives, sur un compte actif.
+    \item Réactiver~: une flèche circulaire, sur un compte archivé.
+    \item Geler~: un flocon (\S\ref{sec:gel-compte}).
+    \item Lever un gel~: un cadenas ouvert, pour l'\emph{Administrateur} seul.
+\end{itemize}
+
+%%── 2 ──
+\subsection{Imprimer le plan comptable}\label{sec:plan-imprimer}
+
+\keshconcept
+
+Le plan s'imprime en PDF, pour une fiduciaire ou les archives d'un exercice. Il s'exporte aussi en CSV, pour un tableur. Aucun des deux ne porte de solde~: la balance les donne.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Ouvrez \emph{Administration} → \emph{Plan comptable}.
+    \item Au besoin, cochez \emph{Inclure les comptes archivés dans l'impression}.
+    \item Cliquez sur \emph{Imprimer (PDF)} ou sur \emph{Exporter (CSV)}. % R1244
+\end{keshetapes}
+
+\keshregles
+
+\begin{itemize}
+    \item Tous les rôles peuvent le faire, y compris \emph{Consultation}. L'impression et l'export ne modifient rien. Le journal d'audit ne les inscrit pas (\S\ref{sec:tracabilite}). % R1245
+    \item Sans la case, les comptes archivés manquent au fichier. Avec elle, ils y figurent, marqués «~archivé~» dans le PDF. La case est décochée à chaque ouverture de la page. Elle ne dépend pas de \emph{Afficher les comptes archivés}. % R1246
+    \item Le PDF suit l'ordre de l'écran. Les sous-comptes sont en retrait. Un compte dont au moins un sous-compte est imprimé paraît en gras. % R1247
+    \item Le PDF porte le nom de la société, la date d'impression et une ligne qui dit s'il contient les comptes archivés. Chaque compte y a son numéro, son libellé et son type. % R1248
+    \item Le PDF ne montre ni le rôle, ni le compte miroir, ni la devise d'un compte, ni la marque \emph{Non postable}. Ils se lisent à l'écran. % R1249
+    \item Le PDF s'écrit dans la langue de la comptabilité de la société, réglée sur la page \emph{Société}. % R1250
+    \item Seul son pied de page reste en français. Les PDF du bilan, du compte de résultat, de la balance et du grand livre sont, eux, entièrement en français. % R1251
+    \item Un libellé trop long finit par «~\dots~» dans le PDF. Un caractère que la police ne connaît pas, comme un emoji, y disparaît. Le CSV porte toujours le nom entier. % R1252
+    \item L'en-tête des colonnes se répète sur chaque page. % R1253
     \item Un plan sans compte donne un PDF qui dit «~Aucun compte.~» et un CSV réduit à son en-tête. % R1254
-    \item Le CSV a cinq colonnes~: \texttt{Niveau}, \texttt{NumeroCompte}, \texttt{NomCompte}, \texttt{Type} et \texttt{Etat}. Il est en UTF-8 avec BOM, séparé par des points-virgules, et il suit le même filtre que le PDF. % R1255
-    \item Les en-têtes du CSV sont fixes~: ils restent en français, sans accent, quelle que soit la langue, pour qu'un tableur ou un script les relise toujours de la même façon. Les noms de comptes y sortent tels que vous les avez saisis. % R1256
-    \item \texttt{Type} vaut \texttt{actif}, \texttt{passif}, \texttt{produit} ou \texttt{charge}. \texttt{Etat} vaut \texttt{ouvert} ou \texttt{archive}. \texttt{Niveau} est la profondeur du compte~: 0 pour un compte de premier niveau. % R1257
-    \item Un nom de compte qui commence par \texttt{=}, \texttt{+}, \texttt{-} ou \texttt{@} sort du CSV précédé d'une apostrophe, pour qu'un tableur ne le prenne pas pour une formule. % R1258
-    \item Le fichier s'appelle \texttt{kesh-plan-comptable-}\emph{société}\texttt{-}\emph{date}. Le premier mot suit la langue de la comptabilité de la société~: \texttt{kesh-plan-comptable}, \texttt{kesh-kontenplan}, \texttt{kesh-piano-dei-conti} ou \texttt{kesh-chart-of-accounts}. La date est celle du jour, à Zurich. % R1259
-    \item Kesh n'inscrit au journal d'audit ni l'impression du plan, ni son export en CSV (\S\ref{sec:tracabilite}).
-    \item Les comptes de clôture 9000, 9100 et 9200 s'impriment avec leur type enregistré, «~Charge~» (\S\ref{sec:comptes-de-cloture}).
+    \item Les comptes de clôture 9000, 9100 et 9200 s'impriment avec leur type enregistré, «~Charge~». % R008
 \end{itemize}
 
-\subsection{Ajout d'un compte}\label{sec:ajout-compte}
-
-\emph{Administration} → \emph{Plan comptable} → \emph{Nouveau compte}. Saisir :
+\Needspace{5\baselineskip}
+\noindent\textbf{Le contenu du fichier CSV}
 
 \begin{itemize}
-    \item \textbf{Numéro} : par exemple 1020.1 pour un sous-compte de la banque.
-    \item \textbf{Nom} : par exemple « UBS compte courant ».
-    \item \textbf{Type} : Actif, Passif, Produit ou Charge.
-    \item \textbf{Compte parent (optionnel)} : compte de niveau supérieur (1020 dans l'exemple). Le compte d'un compte bancaire (son compte du plan, ou le compte de frais d'un compte PayPal, Wise ou Stripe) ne reçoit pas de sous-compte : il reçoit des écritures automatiques et ne doit pas devenir un compte de regroupement --- si 1020 est le compte de votre compte bancaire, rangez plutôt 1020 et ses voisins sous un groupe (\S\ref{sec:creer-groupes}). Depuis la version~0.22.0, ne reçoit pas non plus de sous-compte un compte qui \textbf{porte des écritures} --- son solde ne se corrigerait plus ---, ni un compte que la \textbf{facturation} emploie : désigné dans \emph{Administration} → \emph{Facturation} (créance, produit, TVA, créanciers, arrondi, escompte, frais bancaires, pertes) ou compte de produit d'un \textbf{article} --- devenu compte de regroupement, il ne serait plus imputable, et la validation des factures ou des règlements qui l'emploient serait refusée. Le message nomme le réglage ou l'article ; désignez-y d'abord un autre compte, ou choisissez un autre parent (\S\ref{sec:reorganiser-plan}). Le champ ne propose pas les comptes qui portent des écritures. Il se change ensuite par \emph{Modifier le compte} (\S\ref{sec:modification-compte}).
-    \item \textbf{Rôle} : fonction du compte dans l'application (\emph{Créances clients}, \emph{TVA due}, \emph{Capital}, \emph{Résultat de l'exercice}\ldots) ou \emph{Aucun}. Voir la section \emph{Rôles des comptes} ci-dessous.
-    \item \textbf{Postable} : décocher pour un compte de regroupement (compte titre) sur lequel on ne saisit pas d'écriture.
-    \item \textbf{Compte miroir} : \emph{Aucun}, ou le compte de présentation sur lequel le solde de ce compte paraîtra s'il est de sens inverse (\S\ref{sec:compte-miroir}).
-    \item \textbf{Code TVA par défaut} : \emph{Aucune}, ou le code TVA que Kesh proposera à la saisie sur ce compte (\S\ref{sec:code-tva-defaut}). Le champ n'apparaît qu'à une société inscrite à la TVA.
+    \item Il a cinq colonnes~: \texttt{Niveau}, \texttt{NumeroCompte}, \texttt{NomCompte}, \texttt{Type} et \texttt{Etat}. Il est en UTF-8 avec BOM, séparé par des points-virgules. % R1255
+    \item Ces en-têtes restent en français, quelle que soit la langue. % R1256
+    \item \texttt{Type} vaut \texttt{actif}, \texttt{passif}, \texttt{produit} ou \texttt{charge}. \texttt{Etat} vaut \texttt{ouvert} ou \texttt{archive}. \texttt{Niveau} vaut 0 pour un compte sans parent, 1 pour son sous-compte, et ainsi de suite. % R1257
+    \item Un nom ou un numéro qui commence par \texttt{=}, \texttt{+}, \texttt{-} ou \texttt{@} reçoit une apostrophe devant lui. Un tableur ne le prend ainsi pas pour une formule. % R1258
+    \item Le nom du fichier, PDF ou CSV, porte la société et la date du jour, à l'heure suisse. Son début suit la langue de la comptabilité~: \texttt{kesh-plan-comptable} en français. % R1259
 \end{itemize}
 
-Aucune case du plan comptable ne fait d'un compte un compte bancaire. Le compte bancaire se
-déclare dans \emph{Administration} → \emph{Comptes bancaires} → \emph{Nouveau compte bancaire}
-(\textbf{Banque}, \textbf{Description (optionnelle)}, \textbf{IBAN}, \textbf{QR-IBAN (optionnel)},
-\textbf{Compte principal} ; cf. \S\ref{sec:comptes-bancaires}), et on
-lui donne son compte du plan comptable dans le champ \textbf{Compte comptable lié} --- ou, pour un
-compte bancaire déjà déclaré, par le bouton \emph{Lier au plan comptable} de sa ligne. Seuls y
-sont proposés les comptes actifs et postables de type Actif ou Passif, hors compte débiteurs et
-compte créanciers désignés dans \emph{Administration} → \emph{Facturation}. Ce lien donne au compte
-bancaire son solde comptable (\S\ref{sec:solde-comptable}) ; la réconciliation des relevés
-l'exige (\S\ref{sec:import-dans-kesh}).
+%%── 3 ──
+\subsection{Ajouter un compte}\label{sec:ajout-compte}
 
-\subsubsection{Code TVA par défaut}\label{sec:code-tva-defaut}
+\keshconcept
 
-Un compte --- hors compte de TVA --- peut porter un \textbf{code TVA par défaut} (\emph{Paramètres} →
-\emph{Codes TVA}), en pratique un compte de produit ou de charge : Kesh le \textbf{propose} quand une ligne d'écriture vise ce compte, il ne
-l'impose jamais --- la ligne garde le code que vous choisissez. Changer ou retirer le défaut d'un
-compte ne touche \textbf{aucune ligne déjà enregistrée}.
+Un nouveau compte détaille votre plan, par exemple un type de vente à suivre à part. Il a un numéro, un nom et un type. Les autres champs sont facultatifs.
+
+\keshmiseenoeuvre
+
+Par exemple, pour suivre à part les ventes d'un rayon textile~:
+
+\begin{keshetapes}
+    \item Ouvrez \emph{Administration} → \emph{Plan comptable}.
+    \item Cliquez sur \emph{Nouveau compte}.
+    \item Saisissez le \emph{Numéro}, par exemple 3000.1, puis le \emph{Nom}, par exemple «~Ventes textile~».
+    \item Choisissez le \emph{Type}~: \emph{Actif}, \emph{Passif}, \emph{Produit} ou \emph{Charge}. Ici, \emph{Produit}.
+    \item Sous \emph{Compte parent (optionnel)}, choisissez le groupe, ici 30 Produits des ventes.
+    \item Laissez \emph{Postable} coché pour un compte qui reçoit des écritures (\S\ref{sec:compte-imputable}).
+    \item Au besoin, choisissez un \emph{Rôle} (\S\ref{sec:roles-comptes}), un \emph{Compte miroir} (\S\ref{sec:compte-miroir}) ou un \emph{Code TVA par défaut} (\S\ref{sec:code-tva-defaut}).
+    \item Cliquez sur \emph{Créer}.
+\end{keshetapes}
+
+\keshregles
 
 \begin{itemize}
-    \item Le champ n'apparaît qu'à une société qui a enregistré \textbf{au moins une inscription à la
-          TVA}, de toute période, dans \emph{Paramètres} → \emph{TVA} --- ou sur un compte qui porte
-          déjà un défaut, pour le voir et le retirer. Une société non inscrite voit l'écran sans ce
-          champ, même si le jeu suisse de codes est installé.
-    \item Il se choisit par le \textbf{sélecteur de code TVA} (\S\ref{sec:selecteur-code-tva}) :
-          \emph{Aucune}, puis les codes actifs qui conviennent au \textbf{type du compte} --- ventes et
-          hors champ pour un compte de produit ; impôt préalable, acquisitions et corrections pour un
-          compte de charge ; impôt préalable et acquisitions pour un compte d'actif ; hors champ pour
-          un compte de passif ---, les autres sous \emph{Autres codes…}. Toutes les méthodes de
-          décompte y sont offertes, le défaut d'un compte n'étant pas daté. Un code désactivé depuis
-          qu'il a été posé reste offert sur ce compte, marqué «~(inactif)~» dans le champ et dans la
-          liste, même après le choix d'un autre code ; il n'est pas proposé ailleurs.
-    \item \textbf{Un compte de TVA ne porte jamais de code par défaut} : si vous choisissez l'un des
-          six rôles de TVA (\emph{TVA due}, \emph{Impôt préalable}, les deux rôles des
-          contre-prestations reçues, \S\ref{sec:roles-tva-differes}, et les deux rôles de TVA
-          étrangère, \S\ref{sec:roles-tva-etrangere}), le champ se vide et se
-          désactive ; revenir à un autre rôle ne le rétablit pas, il faut choisir le code de nouveau.
-    \item Si les codes TVA ne peuvent pas être lus, le champ n'est pas affiché et l'enregistrement ne
-          change pas le défaut du compte. Un refus du serveur (code inconnu ou désactivé, compte de
-          TVA) s'affiche au pied du formulaire.
-    \item Pour poser en une fois le défaut de tous les comptes qui n'en ont pas, la page
-          \emph{Codes TVA par défaut} du plan comptable propose un code par compte
-          (\S\ref{sec:codes-tva-defaut-proposes}).
+    \item Le numéro est obligatoire et compte 10 caractères au plus. Le nom est obligatoire et compte 255 caractères au plus. Une lettre accentuée compte pour deux. % R009
+    \item Le numéro ne change plus après la création. % R010
+    \item Le numéro est libre~: il ne doit pas forcément suivre celui du parent. % R011
+    \item Kesh refuse un numéro déjà pris, même par un compte archivé~: «~Ce numéro de compte existe déjà.~» % R012
+    \item Tous les comptes ne peuvent pas être un compte parent (\S\ref{sec:compte-imputable}). % R013
+    \item En comptabilité multi-devises, le formulaire porte aussi la devise du compte (\S\ref{sec:devise-compte}). % R014
 \end{itemize}
 
-\subsection{Modification d'un compte}\label{sec:modification-compte}
+\Needspace{4\baselineskip}
+\noindent\textbf{Le compte d'une banque}
 
-On modifie un compte actif par le bouton crayon de sa ligne (\emph{Modifier le compte}), présent pour
-les rôles Comptable et Administrateur ; aucune ligne du plan ne s'ouvre d'un clic. Vous pouvez modifier le \textbf{nom}, le \textbf{rôle},
-l'indicateur \textbf{postable}, le \textbf{compte parent}, le \textbf{compte miroir} (\S\ref{sec:compte-miroir}) et le \textbf{code TVA par défaut} (\S\ref{sec:code-tva-defaut}). Le \textbf{numéro} n'est jamais modifiable après la création
-(pour préserver le journal d'audit). Le \textbf{type} se modifie librement tant que le compte ne porte aucune écriture ; au-delà, Kesh vous avertit avant de le laisser faire (voir ci-dessous).
+Un compte du plan n'est pas un compte bancaire. Déclarez celui-ci dans \emph{Administration} → \emph{Comptes bancaires}, puis liez-le à son compte du plan (\S\ref{sec:comptes-bancaires}). % R015
 
-\paragraph{Ranger un compte sous un autre.} Le champ \textbf{Compte parent (optionnel)} range le
-compte sous un compte de groupe, ou le remet à la racine (\emph{Aucun}) --- utile pour reprendre la
-structure d'un ancien bilan sur les comptes du plan livré, même s'ils portent déjà des écritures.
-Seule la hiérarchie change : le compte garde son type, ses écritures et son solde. Comme à la
-création, le compte de groupe choisi devient \textbf{non postable} (compte de regroupement)~;
-c'est pourquoi il ne doit porter \textbf{aucune écriture} --- son solde ne se corrigerait plus.
-L'ancien parent garde son état, et redevient postable si vous cochez \textbf{Postable} une fois
-qu'il n'a plus de sous-compte actif. Le champ ne propose ni le compte lui-même, ni ses
-sous-comptes (un compte ne se range pas sous lui-même), ni les comptes qui portent des écritures.
-Kesh refuse aussi, comme à la création, un parent archivé et un compte de différence de change,
-le compte d'un compte bancaire (son compte du plan, ou le compte de frais d'un compte
-PayPal, Wise ou Stripe), qui reçoit des écritures automatiques, et --- depuis la version~0.22.0
---- un compte désigné dans \emph{Administration} → \emph{Facturation} ou compte de produit d'un
-article, qui doit rester imputable~; le message dit lequel. Depuis la version~0.22.0, la
-\emph{création} d'un compte refuse elle aussi un parent qui porte des écritures. Pour restructurer autour d'un tel compte, voir \S\ref{sec:reorganiser-plan}.
+%%── 4 ──
+\subsection{Comptes postables et groupes}\label{sec:compte-imputable}
+
+\keshconcept
+
+Un compte \textbf{postable} reçoit des écritures. Certains messages disent «~imputable~»~: c'est la même chose. Un \textbf{groupe} est un compte qui a des sous-comptes~: il les réunit et n'est pas postable. Un compte sans sous-compte peut aussi être non postable, si vous décochez \emph{Postable}.
+
+\keshmiseenoeuvre
+
+Pour fermer un compte à la saisie sans l'archiver~:
+
+\begin{keshetapes}
+    \item Dans le plan comptable, cliquez sur le crayon du compte.
+    \item Décochez \emph{Postable}.
+    \item Cliquez sur \emph{Enregistrer}.
+\end{keshetapes}
+
+\keshregles
+
+\begin{itemize}
+    \item Un compte qui reçoit son premier sous-compte devient non postable. Le journal d'audit l'inscrit (\S\ref{sec:tracabilite}). % R016
+    \item Un groupe reste non postable tant qu'il a un sous-compte actif, même si vous cochez \emph{Postable}. Il en va de même du compte de rôle \emph{Résultat de l'exercice}, dont Kesh calcule le solde. % R017
+    \item Un groupe qui n'a plus de sous-compte actif redevient postable si vous cochez \emph{Postable}. % R018
+\end{itemize}
+
+\Needspace{6\baselineskip}
+\noindent\textbf{Les comptes qui ne deviennent pas un groupe}
+
+Kesh refuse de ranger un sous-compte sous les comptes suivants. Le message nomme ce qui retient le compte. % R019
+
+\begin{itemize}
+    \item Un compte qui porte des écritures, même si son solde est nul. Une fois groupe, il n'accepterait plus de correction. % R020
+    \item Un compte lié à un compte bancaire, même clos ou archivé. Il reçoit des écritures automatiques. % R021
+    \item Le compte de frais d'un compte PayPal, Wise ou Stripe, pour la même raison. % R022
+    \item Les dix comptes désignés dans \emph{Administration} → \emph{Facturation}~: créance, produit, TVA due, TVA récupérable, décompte TVA, créanciers, arrondi, escompte, frais bancaires et pertes sur créances. % R023
+    \item Le compte de produit des frais de rappel, désigné dans \emph{Paramètres} → \emph{Rappels débiteurs}. % R173
+    \item Le compte de produit d'un article du catalogue, même archivé. % R024
+    \item Un compte miroir (\S\ref{sec:compte-miroir}). % R025
+    \item Un compte de différence de change ou de conversion (\S\ref{sec:multi-devises-comptes}). % R026
+    \item Un compte archivé. % R027
+\end{itemize}
+
+Cette liste vaut dans quatre cas~: créer un compte, changer son parent, créer des groupes et réactiver un sous-compte. Elle vaut aussi pour un compte qui est déjà un groupe. Les comptes retenus se rangent en revanche librement \emph{sous} un groupe. La marche à suivre est à la \S\ref{sec:reorganiser-plan}. % R028
+
+\Needspace{6\baselineskip}
+\noindent\textbf{Où un compte non postable est refusé}
+
+\begin{itemize}
+    \item L'écriture saisie à la main, et sa modification. Toutes les lignes comptent, même celles que vous ne changez pas. Le message nomme les comptes à remplacer. % R029
+    \item La facture client~: le compte de produit de chaque ligne, à la validation. Le compte de produit désigné dans \emph{Administration} → \emph{Facturation} y échappe. % R030
+    \item La facture fournisseur~: son compte de charge. % R031
+    \item Le règlement~: son compte de contrepartie. % R032
+    \item La réconciliation bancaire~: le compte de contrepartie. % R033
+    \item La règle d'affectation~: à sa création, au changement de son compte et à sa réactivation. % R034
+    \item Les paramètres de facturation et le lien d'un compte bancaire~: au moment où vous choisissez le compte. % R035
+\end{itemize}
+
+\Needspace{6\baselineskip}
+\noindent\textbf{Un compte choisi, puis devenu non postable}
+
+\begin{itemize}
+    \item La créance, la TVA due, les créanciers et la TVA récupérable sont contrôlés de nouveau à chaque facture. Kesh la refuse tant qu'un administrateur n'a pas désigné un autre compte (\S\ref{sec:facturation}, «~Valider une facture~»). % R036
+    \item Les comptes d'arrondi, d'escompte, de frais bancaires et de pertes sur créances sont contrôlés quand Kesh y écrit. Il refuse alors la facture arrondie, ou le règlement qui solde le reste. % R174
+    \item Le compte de produit des frais de rappel est contrôlé quand un client paie ces frais. Kesh refuse alors le règlement. % R175
+    \item L'avoir n'est pas soumis à ce contrôle~: une facture émise reste annulable. % R037
+    \item Le règlement solde toujours la créance sur le compte que la facture a débité. % R038
+    \item Un compte bancaire déjà lié garde son compte et continue de servir. % R039
+    \item Une règle d'affectation reste affichée «~Active~», mais Kesh ne la propose plus. % R040
+    \item La fiche d'un article ne signale rien. Le refus vient à la validation de la facture. % R041
+\end{itemize}
+
+%%── 5 ──
+\subsection{Modifier un compte}\label{sec:modification-compte}
+
+\keshconcept
+
+Vous changez le nom d'un compte, son type, son parent, son rôle ou ses autres champs. Le numéro reste fixe. Changer le parent range le compte ailleurs dans le plan. Le compte garde alors ses écritures et son solde.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Dans le plan comptable, cliquez sur le crayon du compte.
+    \item Changez les champs voulus.
+    \item Pour déplacer le compte, choisissez un autre \emph{Compte parent (optionnel)}, ou \emph{Aucun} pour le premier niveau.
+    \item Cliquez sur \emph{Enregistrer}.
+\end{keshetapes}
+
+\keshregles
+
+\begin{itemize}
+    \item Un compte archivé ne se modifie pas. Réactivez-le d'abord (\S\ref{sec:suppression-compte}). % R042
+    \item La liste des parents n'offre ni le compte lui-même, ni ses sous-comptes, ni les comptes qui portent des écritures. % R043
+    \item Kesh refuse les autres parents impossibles à l'enregistrement (\S\ref{sec:compte-imputable}). % R044
+    \item L'ancien parent garde son état. Pour y saisir de nouveau, cochez \emph{Postable} une fois son dernier sous-compte parti. % R045
+    \item Si un autre utilisateur a changé le compte entre-temps, Kesh affiche «~La page n'est plus à jour. Rechargez-la avant de réessayer.~» % R046
+\end{itemize}
+
+%%── 6 ──
+\subsection{Changer le type d'un compte}\label{sec:changer-type-compte}
+
+\keshconcept
+
+Le type décide du rapport où le compte paraît. Un actif ou un passif va au bilan, un produit ou une charge au compte de résultat. Les rapports lisent le type du moment, même pour les écritures passées. Changer le type d'un compte reclasse donc tout son historique.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Dans le plan comptable, cliquez sur le crayon du compte.
+    \item Choisissez un autre \emph{Type}, puis cliquez sur \emph{Enregistrer}.
+    \item Si le compte porte des écritures, lisez combien et dans quels exercices clos.
+    \item Cliquez sur \emph{Changer le type quand même}, ou sur \emph{Annuler}.
+\end{keshetapes}
 
 \begin{keshwarning}
-\textbf{Changer le type d'un compte qui porte des écritures reclasse tout son historique.} Le type — Actif, Passif, Produit, Charge — ne décrit pas seulement le compte : c'est lui qui décide dans quel état ses montants apparaissent. Les rapports le lisent \textbf{au moment où vous les demandez}, jamais au moment où l'écriture a été passée.
-
-Concrètement : un compte de charge portant 1\,200.-- d'écritures de l'an dernier, passé en Actif, fait sortir ces 1\,200.-- du compte de résultat pour les faire entrer au bilan. \textbf{Le résultat de l'exercice écoulé change}, donc le report à nouveau, donc le bilan d'ouverture de l'exercice courant --- et \textbf{aucune écriture n'explique ce mouvement}.
-
-C'est pourquoi Kesh \textbf{refuse le changement au premier essai} et vous indique combien d'écritures sont concernées, en nommant les \textbf{exercices clos} touchés s'il y en a. Le geste reste possible --- un compte mal typé à la création doit pouvoir être corrigé --- mais il exige une confirmation explicite, et il est journalisé sous son propre intitulé dans le journal d'audit.
-
-\textbf{Si l'historique est important et que le type est faux}, préférez un compte neuf correctement typé : le reclassement rétroactif d'un exercice clos est difficile à justifier devant un contrôleur.
-
-\textbf{Un compte désigné dans \emph{Administration} → \emph{Facturation} ne se retype pas sans reprendre la désignation.} La créance client et l'impôt préalable doivent rester des actifs, la TVA due et le compte créanciers des passifs. Kesh ne vous avertit pas au moment du changement de type~: c'est la \textbf{validation} suivante d'une facture --- ou d'une facture fournisseur --- qui est refusée, avec un message qui nomme le compte (voir «~Un compte des réglages devenu non imputable ou changé de type~»). Désignez d'abord un autre compte du bon type dans les réglages, puis changez le type de l'ancien.
+\textbf{Le résultat d'un exercice déjà clos peut changer.} Prenez un compte de charge qui porte 1\,200.-- d'écritures de l'an dernier. Passé en actif, il sort ces 1\,200.-- du compte de résultat et les porte au bilan. Le résultat de l'an dernier augmente de 1\,200.--, et aucune écriture ne l'explique. Le report et le bilan d'ouverture de cette année changent avec lui.
 \end{keshwarning}
 
-\paragraph{Un compte lié à un compte bancaire ou à une carte.} Un compte du plan lié à un compte bancaire \textbf{non archivé} ne change pas de type vers un type que ce lien n'admet plus : un compte bancaire se lie à un actif ou à un passif, une carte de crédit à un \textbf{passif} seulement (\S\ref{sec:carte-credit}). Le refus nomme le compte bancaire (\texttt{ACCOUNT\_LINKED\_\allowbreak TO\_BANK\_ACCOUNT}) et aucune confirmation ne le lève : changez d'abord le compte lié du compte bancaire, sur la page \emph{Comptes bancaires}. Un compte lié à un compte bancaire \textbf{archivé} se retype comme les autres.
+\keshregles
 
-\paragraph{Un compte qui a un compte miroir.} Un compte ne se retype pas vers un type qui le mettrait du même côté du rapport que son compte miroir : le refus s'affiche sous le champ \textbf{Compte miroir}. Choisissez \emph{Aucun} dans ce champ en même temps que le nouveau type (\S\ref{sec:compte-miroir}).
-
-\subsection{Compte miroir}\label{sec:compte-miroir}
-
-Un compte dont le solde change de sens --- une banque à découvert, une créance sociale devenue une dette, des gains de change que les pertes dépassent --- paraît dans les rapports \textbf{du mauvais côté}, avec un montant négatif. Le \textbf{compte miroir} règle cette présentation : vous désignez, pour ce compte, un compte de présentation de l'autre côté du même rapport, et son solde, quand il est de sens inverse, y paraît --- dans le bilan, comme le prévoit sa présentation (art.~959a CO), ou dans le compte de résultat. \textbf{Aucune écriture n'est passée et rien n'est compensé} : le compte garde ses écritures et son solde, que la balance de vérification et le grand livre montrent tels quels ; ce que montrent les rapports est décrit au \S\ref{sec:rapports-miroirs}. (Les avertissements sur la structure du bilan et du compte de résultat, au chapitre des rapports, restent valables.)
-
-\paragraph{Créer le compte de présentation, puis le choisir.} Le compte miroir est un compte \textbf{de présentation} : créez-le par \emph{Nouveau compte}, \textbf{Postable} décoché, \textbf{sans rôle} et \textbf{sans compte parent}, de l'autre côté du compte qu'il complète (un passif pour un actif et inversement, une charge pour un produit et inversement). Ne lui donnez pas de compte parent : un compte qui reçoit un premier sous-compte devient non postable, si bien que 6900.1 créé sous 6900 Charges financières rendrait 6900 non postable --- l'inverse de l'exemple de l'\emph{Ajout d'un compte}, qui pose un parent. Ouvrez ensuite le compte à compléter par \emph{Modifier le compte} (ou choisissez son miroir dès sa création) : le champ \textbf{Compte miroir}, en dernier, ne propose que les comptes qui conviennent --- actifs, de l'autre côté du type choisi, non postables, sans rôle, sans miroir eux-mêmes et \textbf{sans sous-compte} (un compte de groupe n'est jamais un compte miroir) ; Kesh refuse au moment d'enregistrer un compte qui porte des écritures, un compte de fonds propres qui désignerait un miroir, ou --- en modifiant le \textbf{type} d'un compte --- un retypage qui le mettrait du même côté du rapport que son miroir ; le message s'affiche sous le champ. Pour retyper un tel compte, choisissez \emph{Aucun} dans le champ \textbf{Compte miroir} \textbf{en même temps} que le nouveau type, puis désignez un compte de l'autre côté si vous le souhaitez. \emph{Aucun} retire le lien.
-
-Exemples, sur le plan PME livré (les comptes de présentation sont à créer, sans compte parent) :
 \begin{itemize}
-    \item 1020 Banque, à découvert : son miroir est 2100.1 « Découvert bancaire » (passif, non postable) ;
-    \item 2270 AVS/AI/APG, quand les acomptes dépassent la dette : son miroir est 1040.1 « Créances AVS/AI/APG » (actif, non postable) ;
-    \item 6950.1 « Gains de change » (produit, postable, à créer), quand les pertes l'emportent : son miroir est 6900.1 « Pertes de change » (charge, non postable).
+    \item Le type d'un compte sans écriture change sans avertissement. % R047
+    \item Avec des écritures, le journal d'audit inscrit le changement sous une action à part. % R048
+    \item Pour corriger un compte mal typé dont l'historique compte, préférez un compte neuf du bon type. % R049
 \end{itemize}
-En multi-devises, désignez 6950.1 comme compte des gains \textbf{et} des pertes de change : un compte non postable comme 6900.1 ne peut pas être un compte de différence de change.
 
-\paragraph{Plusieurs comptes, un seul miroir.} Plusieurs comptes peuvent partager le même compte miroir --- par exemple plusieurs comptes bancaires et un seul compte de découvert. Quand vous ouvrez un compte miroir, le dialogue ne montre pas de champ \textbf{Compte miroir} mais une phrase : «~Ce compte est le compte miroir de 1020.~» --- un compte miroir n'a pas lui-même de miroir. La phrase nomme les comptes que le plan \textbf{affiché} contient : si les seuls comptes qui le désignent sont archivés et que \emph{Afficher les comptes archivés} est décoché, le champ \textbf{Compte miroir} paraît à la place, et Kesh refuse alors, au moment d'enregistrer, ce que la règle ci-dessus interdit.
-
-\paragraph{Ce qui est refusé tant qu'un compte est miroir.} Tant qu'au moins un compte le désigne, un compte miroir n'accepte \textbf{aucune écriture} (il est non postable), \textbf{ne redevient pas postable}, \textbf{ne change pas de type}, \textbf{ne reçoit pas de rôle}, \textbf{ne reçoit pas de sous-compte} (ni à la création d'un compte sous lui, ni en changeant le parent d'un compte, ni par \emph{Créer des groupes}) et \textbf{ne s'archive pas} (voir \emph{Suppression d'un compte}) ; le message nomme les comptes qui le désignent. Retirez d'abord le lien (\emph{Aucun}) sur chacun d'eux.
+{\renewcommand{\keshtitrerefus}{Kesh refuse le nouveau type si}%
+\begin{keshrefus}
+    un compte bancaire lié et non archivé ne l'admet pas & un compte bancaire se lie à un actif ou à un passif, une carte de crédit à un passif seulement (\S\ref{sec:carte-credit}) & changez d'abord le compte lié, dans \emph{Comptes bancaires} \\ % R050
+    il met le compte du même côté que son compte miroir & le miroir doit être de l'autre côté & choisissez un autre miroir, ou \emph{Aucun}, en même temps que le type \\ % R051
+    le compte est lui-même un compte miroir & ses comptes ne seraient plus en face de lui & retirez d'abord le lien sur ces comptes \\ % R052
+    le rôle du compte ne l'admet pas & chaque rôle a ses types (\S\ref{sec:roles-comptes}) & changez aussi le rôle \\ % R053
+    c'est un compte de différence de change, et le type n'est ni charge ni produit & Kesh doit pouvoir y écrire & désignez d'abord un autre compte (\S\ref{sec:multi-devises-comptes}) \\ % R176
+    c'est un compte de conversion, et le type n'est ni actif ni passif & même raison & désignez d'abord un autre compte (\S\ref{sec:multi-devises-comptes}) \\ % R179
+\end{keshrefus}
+}
 
 \begin{keshwarning}
-\textbf{Ne choisissez pas comme miroir un compte que les réglages de facturation, un article ou une règle de rapprochement désignent.} Un compte miroir est non postable : le flux qui l'emploierait --- une facture, une facture fournisseur, un rapprochement --- serait refusé, et le message nommerait le compte. Désignez d'abord un autre compte dans ces réglages.
+\textbf{Un compte désigné dans \emph{Administration} → \emph{Facturation} change de type sans avertissement particulier.} Le refus vient plus tard, à la facture ou au règlement qui emploie le compte (\S\ref{sec:facturation}, «~Valider une facture~»). Désignez d'abord un autre compte. % R054
 \end{keshwarning}
-\subsection{Créer des groupes d'après les numéros}\label{sec:creer-groupes}
 
-Pour structurer un plan existant --- une banque par groupe, puis les liquidités ---, le bouton
-\textbf{Créer des groupes} de l'écran du plan (rôles Comptable et Administrateur) ouvre une page en
-trois zones. \textbf{Rien n'est créé ni déplacé avant votre confirmation.}
+Chacun de ces comptes désignés doit avoir un type précis~: % R177
 
-\begin{enumerate}
-    \item \textbf{Choisir les comptes} : cochez les comptes à ranger (\emph{Tout le plan} et
-    \emph{Aucun} sont des raccourcis). Les comptes de groupe --- ceux qui ont un sous-compte actif,
-    en gras --- ne se cochent pas : ils servent de parent.
-    \item \textbf{Propositions} : Kesh propose les groupes selon l'un de deux modes.
+\begin{itemize}
+    \item la créance et la TVA récupérable~: un actif~;
+    \item la TVA due, le décompte TVA et les créanciers~: un passif~;
+    \item le produit, et le compte de produit d'un article~: un produit~;
+    \item l'arrondi, l'escompte, les frais bancaires et les pertes sur créances~: une charge ou un produit~;
+    \item les frais de rappel, désignés dans \emph{Paramètres} → \emph{Rappels débiteurs}~: un produit.
+\end{itemize}
+
+%%── 7 ──
+\subsection{Rôles des comptes}\label{sec:roles-comptes}
+
+\keshconcept
+
+Le \textbf{rôle} dit à Kesh à quoi sert un compte~: créances clients, TVA due, capital. Kesh ne le devine jamais d'après le numéro. Vous pouvez donc numéroter votre plan comme vous voulez. Les plans livrés portent déjà leurs rôles.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Dans le plan comptable, cliquez sur le crayon du compte.
+    \item Choisissez le \emph{Rôle}, ou \emph{Aucun}.
+    \item Cliquez sur \emph{Enregistrer}.
+\end{keshetapes}
+
+\keshregles
+
+\begin{itemize}
+    \item Huit rôles sont uniques, un seul compte actif les porte~: % R055
     \begin{itemize}
-        \item \emph{Un groupe par numéro sans son dernier chiffre} (par défaut) : 1170 et 1171
-        vont au groupe 117. Un numéro qui ne réunit qu'un seul compte coché ne donne aucune
-        proposition --- sauf s'il est déjà un compte de groupe, auquel cas le compte y est rattaché ;
-        la page rappelle ces comptes seuls de leur préfixe.
-        \item \emph{Un seul groupe pour la sélection} : un groupe pour tous les comptes cochés, de
-        numéro leur plus long préfixe commun ; si ce préfixe est le numéro de leur parent commun
-        (10), Kesh propose 100, s'il est libre.
+        \item \emph{Créances clients}, \emph{Produit par défaut}, \emph{Dettes fournisseurs}~;
+        \item \emph{Impôt préalable (TVA récupérable)}, \emph{TVA due}, \emph{Décompte TVA}~;
+        \item \emph{Bénéfice/perte reporté}, \emph{Résultat de l'exercice}.
     \end{itemize}
-    Chaque proposition se modifie : numéro, et pour un groupe à créer, nom (les mots communs aux
-    noms des comptes, «~Banque A~») et parent (le parent commun des comptes ; à choisir s'ils
-    n'en ont pas ; la racine est permise, avec un avertissement). Les comptes d'une proposition se
-    décochent un par un. Quand le numéro est déjà pris, trois cas :
-    \begin{itemize}
-        \item c'est un \textbf{compte de groupe} : les comptes y sont \textbf{rattachés}, rien n'est créé ;
-        \item c'est un compte \textbf{sans écriture} ni sous-compte : il peut devenir le groupe, si vous
-        cochez \emph{Réutiliser ce compte comme groupe} --- il ne sera plus imputable ;
-        \item c'est un compte qui \textbf{porte des écritures}, ou un compte archivé : refus, saisissez un
-        autre numéro.
-    \end{itemize}
-    \textbf{Le compte d'un compte bancaire ne devient jamais un groupe} : ni groupe réutilisé ou
-    rattaché, ni parent d'un groupe créé. Cela vaut pour le compte du plan d'un compte bancaire et,
-    pour un compte PayPal, Wise ou Stripe, pour son compte de frais, même partagé par plusieurs
-    prestataires (un compte bancaire clos ou archivé compte encore : il peut être rouvert ou désarchivé). Ces comptes
-    reçoivent des écritures automatiques ; devenus groupes, ils ne seraient plus imputables. La page
-    le signale par une erreur qui nomme le compte bancaire, et ne les offre pas comme parent ; Kesh
-    le refuse aussi à la confirmation, et quand on y range un compte dessous, à la création d'un
-    compte comme à \emph{Modifier le compte}. Ranger ces comptes \emph{dans} un groupe reste possible : ils restent imputables.
-    De même, depuis la version~0.22.0, un compte désigné dans \emph{Administration} →
-    \emph{Facturation} ou compte de produit d'un article ne devient pas groupe~: la page ne le
-    signale pas d'avance, Kesh le refuse à la confirmation, avec un message qui nomme le réglage ou
-    l'article~; rangé \emph{dans} un groupe, il reste imputable.
-    \textbf{Un compte miroir ne devient jamais un groupe} non plus (\S\ref{sec:compte-miroir}) : ni groupe réutilisé, ni
-    parent d'un groupe créé ; la page le signale par une erreur qui nomme les comptes qui le désignent, et ne l'offre
-    pas comme parent.
-    Un groupe ne réunit que des comptes \textbf{d'un même type} : des types mêlés sont refusés ;
-    décochez les comptes d'un type pour lever le refus. Kesh signale aussi, sans bloquer, des devises
-    mêlées (le groupe s'affiche en CHF), les comptes de même préfixe non cochés et deux banques
-    réunies sous un même préfixe (un bloc de dix qui chevauche une dizaine).
-
-    Chaque proposition est \emph{en attente} à l'ouverture. \textbf{Accepter} la retient (le bouton
-    est inactif tant qu'elle porte une erreur), \textbf{Écarter} la désactive --- elle n'entre ni dans
-    l'aperçu ni dans la confirmation, et ses erreurs ne bloquent rien ---, \textbf{Revenir} la remet
-    en attente. Changer de sélection recalcule les propositions en gardant vos choix sur
-    celles qui restent : ce que vous avez modifié (numéro, nom, parent, comptes décochés, état) est
-    gardé, le reste suit la nouvelle sélection. Changer de mode affiche les propositions de l'autre
-    mode, avec les choix que vous y aviez faits ; ceux du premier mode vous attendent si vous y
-    revenez. Une proposition acceptée dont un changement de la
-    \textbf{sélection} modifie les comptes \textbf{repasse en attente} : acceptez-la de nouveau. Si la
-    sélection revient exactement aux comptes acceptés, elle \textbf{redevient acceptée} d'elle-même,
-    sans nouveau clic, avec les champs tels que vous les avez laissés --- l'aperçu et le pied de page
-    montrent cet état. Décocher un compte \emph{dans la proposition} ne la remet pas en attente : elle
-    reste acceptée, avec un compte de moins. Un parent choisi qui devient l'un des comptes
-    de la proposition est remis \emph{à choisir}.
-    \item \textbf{Aperçu de l'arbre} : le plan tel qu'il sera après confirmation, avec les marques
-    \emph{nouveau}, \emph{déplacé} et \emph{devient groupe} ; \emph{Montrer seulement les branches
-    modifiées} réduit l'arbre aux groupes touchés.
-\end{enumerate}
-
-Le pied de page compte les groupes à créer, les comptes réutilisés, les comptes à déplacer et les
-propositions sans réponse. \textbf{Confirmer} est inactif tant qu'aucune proposition n'est acceptée
-ou qu'une acceptée porte une erreur. La confirmation est \textbf{tout ou rien} : tous les groupes
-sont créés et tous les comptes rangés en une fois, avec une entrée du journal d'audit par compte
-créé ou déplacé --- ou, si Kesh refuse une étape, \textbf{rien n'est écrit}. Le message dit alors
-quelle proposition et quel compte sont en cause ; la page garde votre sélection et vos
-propositions. \textbf{Recharger le plan}, offert après tout refus, relit les comptes sans rien perdre
-de vos choix : c'est le geste à faire si un compte a été modifié, archivé, supprimé ou a reçu une
-écriture entre-temps. \textbf{Réessayer}, offert si le plan n'a pas pu être chargé ou rechargé (\S\ref{sec:liste-non-chargee}), n'en perd pas davantage.
-
-\paragraph{Ranger sur deux niveaux.} Pour obtenir 10, puis 100 Liquidités sous 10, puis 103 Banque A sous 100 et ses comptes sous 103,
-créez d'abord le groupe des liquidités en mode \emph{un seul groupe} (100 sous 10), confirmez,
-puis revenez créer les groupes par banque, dont le parent commun est alors 100 : un compte de
-groupe ne se range pas dans la même confirmation que ses comptes («~un niveau à la fois~»).
-
-Déplacer un groupe existant reste un geste de \emph{Modifier le compte}
-(\S\ref{sec:modification-compte}). Cette fonction n'est pas ouverte aux clés d'API.
-
-\subsection{Réorganiser le plan comptable}\label{sec:reorganiser-plan}
-
-Deux règles bornent la réorganisation d'un plan qui sert déjà. Le \textbf{numéro} d'un compte ne
-se modifie pas après sa création (\S\ref{sec:modification-compte})~: renuméroter, c'est créer un
-compte neuf. Et \textbf{un compte de regroupement ne porte pas d'écritures}~: on ne peut pas
-désigner comme parent un compte qui en a, \textbf{même si son solde est nul} --- ses écritures y
-resteraient, sur un compte non imputable où plus rien ne les corrigerait. Kesh refuse un tel
-parent à la création d'un compte, par \emph{Modifier le compte}, à la réactivation d'un
-sous-compte et à la confirmation de \emph{Créer des groupes} (\texttt{ACCOUNT\_\allowbreak
-PARENT\_\allowbreak HAS\_\allowbreak ENTRIES})~; le message renvoie à cette section. Pour un
-compte d'actif ou de passif en devise, le refus est \texttt{ACCOUNT\_\allowbreak FOREIGN\_\allowbreak
-PARENT\_\allowbreak HAS\_\allowbreak ENTRIES} (\S\ref{sec:devise-compte}).
-Le compte d'un compte bancaire a sa propre règle (\S\ref{sec:ajout-compte})~: il ne se remplace
-pas ainsi, on range plutôt ce compte et ses voisins sous un groupe.
-
-On ne transforme donc pas l'ancien compte en groupe~: on le remplace, en trois temps.
-
-\begin{enumerate}
-    \item \textbf{Créer les nouveaux comptes} (\S\ref{sec:ajout-compte})~: le compte de groupe,
-    sans écriture, puis les comptes imputables, avec ce groupe pour parent. Par exemple, pour
-    scinder 6500 \emph{Administration}, qui porte des écritures, créez le groupe 650
-    \emph{Administration}, puis 650.1 \emph{Fournitures de bureau} et 650.2 \emph{Frais de port}
-    rangés sous 650.
-    \item \textbf{Reporter le solde} par une \textbf{écriture de reclassement}
-    (\emph{Mensuel} → \emph{Écritures} → \emph{Nouvelle écriture}), datée dans un exercice ouvert
-    et hors de toute période verrouillée (\S\ref{sec:verrou-periode})~: elle solde l'ancien compte
-    et porte le montant sur le ou les nouveaux comptes, en autant de lignes qu'il le faut. Pour
-    un solde débiteur de 1\,200.-- sur 6500~: 650.1 au débit, 6500 au crédit, 1\,200.--. Le grand
-    livre de l'ancien compte (\S\ref{sec:grand-livre}) donne le solde à reporter --- pour un
-    compte de charge ou de produit, celui de l'exercice en cours. Les écritures passées restent
-    sur l'ancien compte~: l'historique ne se réécrit pas.
-    \item \textbf{Archiver l'ancien compte} (\S\ref{sec:suppression-compte})~: il n'est plus
-    proposé à la saisie et reste visible dans les écritures historiques. Kesh ne vérifie pas
-    que son solde est nul~: contrôlez-le au grand livre avant d'archiver. S'il portait un rôle
-    unique (\emph{Créances clients}, \emph{TVA due}\ldots), attribuez ce rôle au nouveau compte
-    \emph{après} l'archivage~: un rôle unique n'est porté que par un seul compte actif.
-\end{enumerate}
-
-\paragraph{Un compte désigné par la facturation.} Un compte désigné dans \emph{Administration} →
-\emph{Facturation}, ou compte de produit d'un article du \emph{Catalogue}, doit rester imputable~:
-il ne devient pas parent, même sans écriture (\texttt{ACCOUNT\_\allowbreak PARENT\_\allowbreak
-DESIGNATED}~; le message nomme le réglage ou l'article et renvoie lui aussi à cette section).
-\textbf{On change d'abord la désignation, puis on restructure}~: désignez un autre compte dans le
-réglage, ou changez le compte de produit de l'article, puis suivez la marche ci-dessus --- ou,
-si l'ancien compte ne porte aucune écriture, choisissez-le directement comme parent.
-
-\subsection{Suppression d'un compte}\label{sec:suppression-compte}
-
-Un compte ne peut être supprimé que s'il n'a aucune écriture ni sous-compte. Sinon, vous pouvez l'\textbf{archiver} (le compte reste visible dans les écritures historiques mais n'est plus proposé à la saisie).
-
-Pour retrouver un compte archivé, cocher \emph{Afficher les comptes archivés} en haut de la page. Un bouton \textbf{Réactiver} permet de le remettre en service. La réactivation est refusée si son \textbf{compte parent} est lui-même archivé (il faut le réactiver d'abord), si son \textbf{rôle} a été attribué à un autre compte pendant son archivage — le message d'erreur nomme alors le compte concerné, dont il faut retirer le rôle au préalable —, si son compte parent est un compte de différence de change désigné, ou, depuis la version~0.20.0, si son compte parent est \textbf{désigné par un compte bancaire} (son compte comptable, ou le compte de frais d'un compte PayPal, Wise ou Stripe, même clos ou archivé) : un tel compte reçoit des écritures automatiques et ne peut pas redevenir un compte de regroupement ; le sous-compte reste archivé, et le message nomme le compte parent et le compte bancaire ; de même si son compte parent est un compte d'actif ou de passif \textbf{en devise qui porte des écritures}, comme à la création d'un sous-compte. Depuis la version~0.22.0, elle est aussi refusée, comme la création d'un sous-compte, si son compte parent --- repassé imputable pendant l'archivage --- \textbf{porte des écritures}, en CHF compris, ou s'il est \textbf{désigné dans \emph{Administration} → \emph{Facturation}} ou compte de produit d'un \textbf{article}~; le sous-compte reste archivé, et le message nomme le compte parent et ce qui le retient. Réactivé, un sous-compte rend son compte parent \textbf{non imputable}, comme la création d'un sous-compte (depuis la version~0.20.0 ; auparavant, un compte parent repassé imputable pendant l'archivage de son dernier sous-compte le restait).
-
-\paragraph{Archiver un compte miroir.} Un compte qui est le compte miroir d'au moins un compte ne s'archive pas : le dialogue d'archivage le dit, nomme les comptes qui le désignent, et ne propose que \emph{Annuler}. Retirez d'abord le lien sur chacun d'eux (\emph{Modifier le compte}, \textbf{Compte miroir} : \emph{Aucun}), puis archivez. Si l'un de ces comptes est \textbf{archivé}, il ne se modifie pas : le message vous dit de le \textbf{réactiver} d'abord (\emph{Afficher les comptes archivés}, \textbf{Réactiver}), puis de retirer son lien, avant d'archiver le compte miroir.
-
-\paragraph{Une erreur à l'archivage.} Si l'archivage échoue --- données modifiées entre-temps, panne du serveur, erreur inattendue ---, le message s'affiche \textbf{dans la fenêtre d'archivage}, qui reste ouverte, et non en bas à droite de l'écran. Il disparaît à la fermeture de la fenêtre et à chaque nouvelle tentative. Quand les données ont été modifiées, le message demande de recharger la page : une nouvelle tentative rejouerait le même conflit. Pour une panne ou une erreur inattendue, vous pouvez réessayer.
-
-\label{sec:plan-comptable-archivage}
-
-\begin{keshwarning}
-\textbf{Avant d'archiver un compte de produit, pensez aux avoirs.} Un compte de produit imputé par des factures \textbf{déjà validées} reste nécessaire tant qu'un avoir peut être émis sur ces factures — ce qui n'a pas de limite de temps. Il en va de même du \textbf{compte débiteurs} et du \textbf{compte de différences d'arrondi} que ces factures ont mouvementés, ainsi que du \textbf{compte de TVA due} désigné dans les réglages --- celui du moment, non celui que la facture a crédité --- si la facture porte de la TVA. Une fois le compte archivé, l'émission d'un avoir sur ces factures est \textbf{refusée} (le motif est expliqué au \S\ref{sec:avoirs}).
-
-Ce n'est pas bloquant : la marche à suivre est de \textbf{réactiver} le compte, d'émettre l'avoir, puis de le \textbf{ré-archiver}. Les deux mouvements étant journalisés, la manœuvre reste traçable.
-\end{keshwarning}
-
-\paragraph{Archiver un compte désigné dans les paramètres.} Si le compte est désigné dans \emph{Administration} → \emph{Facturation} --- créance, produit, TVA (TVA due, TVA récupérable et décompte de TVA), créanciers, arrondi, escompte, frais bancaires, pertes --- ou, pour le compte de produit des frais de rappel, dans \emph{Paramètres} → \emph{Rappels débiteurs}, le dialogue d'archivage vous le dit, nomme les réglages concernés (le compte de produit des frais de rappel s'y lit sous ce nom) et dit ce que l'archivage entraîne. Rien n'est archivé tant que vous n'avez pas cliqué sur \textbf{Archiver quand même}. Ce choix reste possible, y compris pour un comptable, qui ne peut pas changer ces paramètres (un administrateur voit un lien pour y aller, qui mène à l'écran \emph{Facturation} --- y compris pour le compte de produit des frais de rappel, qui se règle dans \emph{Paramètres} → \emph{Rappels débiteurs})~: une société qui n'accorde pas d'escompte peut vouloir ranger ce compte, désigné d'office. \textbf{Le réglage ne bouge pas}~: le compte archivé y reste désigné. \textbf{Tant que ce compte est archivé, toute écriture qui l'emploie est refusée, y compris sur une pièce déjà validée. Pour lever le blocage, réactivez-le.} Un compte archivé n'empêche pas d'enregistrer les autres paramètres, et il reste affiché dans son champ, marqué «~(archivé)~»~: seul le fait de \emph{choisir} un compte archivé est refusé.
-
-\subsection{Geler un compte}\label{sec:gel-compte}
-
-Un compte rapproché jusqu'au dernier relevé, ou un compte dont l'exercice précédent est remis,
-ne devrait plus changer jusqu'à cette date. Le \textbf{gel} le dit, compte par compte, sans
-arrêter toute la société comme le fait le verrou de période (\S\ref{sec:verrou-periode}).
-
-Un compte porte \textbf{deux bornes}, indépendantes l'une de l'autre~:
-
-\begin{itemize}
-  \item le \textbf{gel complet}~: aucune ligne de ce compte datée jusqu'à la borne ne se crée, ne
-        se modifie, ne se supprime ni ne se recode --- son écriture est en lecture seule~;
-  \item le \textbf{gel des montants}~: jusqu'à la borne, le montant, le compte, la date, la
-        création et la suppression d'une ligne sont figés~; le journal, le libellé, le code TVA, le compte
-        analytique, le lettrage et les justificatifs restent modifiables.
+    \item Si le rôle est déjà pris, Kesh refuse et nomme le compte qui le porte. Retirez-le d'abord de ce compte. % R056
+    \item Plusieurs comptes peuvent porter \emph{Capital} ou \emph{Autres fonds propres}. % R057
+    \item \emph{Produit par défaut} va sur un compte de produit. Les autres rôles vont sur un actif ou un passif. % R058
+    \item Le rôle ne remplace pas la désignation d'un compte dans \emph{Administration} → \emph{Facturation}. Changer l'un ne change pas l'autre. % R059
+    \item \emph{Décompte TVA} désigne le compte où l'écriture d'un décompte déposé reporte la TVA. Il doit être actif, postable et au passif (\S\ref{sec:decompte-tva-comptabiliser}). % R060
 \end{itemize}
 
-On peut ainsi geler les montants du compte \texttt{1020 Banque} jusqu'au dernier relevé, et tout
-geler jusqu'à la clôture précédente. Le gel vaut pour le compte qui le porte, et lui seul~: ses
-sous-comptes ne sont pas gelés. Une contre-passation datée après la borne reste toujours
-permise.
+%%── 8 ──
+\subsection{Les rôles des contre-prestations reçues}\label{sec:roles-tva-differes}
 
-\paragraph{Poser ou avancer un gel.} Dans le plan comptable, l'icône de flocon (infobulle \emph{Geler le compte}) d'un compte
-imputable (Administrateur et Comptable) ouvre un dialogue à deux dates facultatives~: remplissez
-celle de la borne à poser, laissez l'autre vide. La date doit être \textbf{strictement
-antérieure à aujourd'hui}~: geler le jour même refuserait la contre-passation du jour. Une borne
-déjà posée ne fait qu'\textbf{avancer}~; quand elle court déjà jusqu'à hier, son champ est grisé.
-Un compte gelé porte dans la liste la marque «~Gelé jusqu'au \ldots~» ou «~Montants gelés
-jusqu'au \ldots~».
+\keshconcept
 
-\paragraph{Lever un gel.} \textbf{Seul l'Administrateur} lève un gel, avec l'icône de cadenas ouvert (infobulle \emph{Lever
-le gel du compte})~: pour chaque borne, il la garde, la recule à une date antérieure, ou la retire, et
-donne un \textbf{motif}, inscrit au journal d'audit. Lever un gel défait une garantie, comme le
-déverrouillage des livres.
+Selon les \textbf{contre-prestations reçues}, la TVA n'est due qu'une fois la facture payée. Deux rôles préparent ce décompte~: \emph{TVA due sur créances ouvertes} et \emph{Impôt préalable sur dettes ouvertes}. Kesh ne sait pas encore l'établir.
 
-\paragraph{Ce que le gel refuse.} Le gel se juge \textbf{écriture par écriture}~: une écriture
-est gelée dès qu'\textbf{une} de ses lignes porte un compte gelé et que sa \textbf{date} est au
-plus la borne (borne comprise). Kesh refuse alors, quel que soit l'écran ou la route employé, et
-pour tout utilisateur, Administrateur compris~:
+\keshmiseenoeuvre
+
+Vous pouvez déjà attribuer ces rôles, comme les autres (\S\ref{sec:roles-comptes}). Rien ne l'exige.
+
+\keshregles
 
 \begin{itemize}
-  \item sous \textbf{gel complet}~: la création d'une écriture datée jusqu'à la borne, toute
-        modification (même un enregistrement sans changement), la suppression --- y compris par la
-        dévalidation d'une facture ou le repassage en brouillon d'une facture fournisseur ---, le
-        lettrage et le délettrage \textbf{à la main} d'une ligne de l'écriture, et le changement de
-        compte analytique d'une facture quand l'une des écritures qu'il changerait est gelée~;
-  \item sous \textbf{gel des montants}~: la création, la suppression et toute modification de la
-        date, d'un compte, d'un montant ou de l'ordre des lignes~; une modification qui ne change
-        que le journal, le libellé, les codes TVA ou les comptes analytiques reste permise.
+    \item Ces rôles se posent sur un compte d'actif ou de passif. Plusieurs comptes peuvent les porter. % R061
+    \item Un tel compte ne porte pas de code TVA par défaut (\S\ref{sec:code-tva-defaut}). % R062
 \end{itemize}
 
-Déplacer une écriture \textbf{dans} la période gelée d'un compte, ou y ajouter une ligne sur un
-compte gelé, est refusé de même. Le message nomme le compte, la borne et la date en cause, et dit
-ce que le niveau laisse modifier~; les deux gels se combinent avec le verrou de période~: le gel
-complet parle avant lui, le gel des montants après lui.
+%%── 9 ──
+\subsection{Les rôles de TVA étrangère}\label{sec:roles-tva-etrangere}
 
-Ce qui \textbf{reste permis}~: la \textbf{contre-passation} datée après la borne (\emph{Contre-passer},
-datée du jour, ou au début de l'exercice suivant), et le lettrage qu'elle pose~; le
-\textbf{règlement} daté après la borne d'une facture dont la créance est gelée, et son lettrage.
-En revanche, les annulations datées de l'écriture d'origine --- l'annulation d'un règlement (groupé
-compris) ou d'un paiement fournisseur, l'annulation d'une facture fournisseur, le
-dé-rapprochement d'une transaction --- tombent sous la borne quand l'origine est gelée~: elles sont
-refusées, et il faut \textbf{lever le gel d'abord}. Le refus n'est découvert qu'au clic~: les écrans
-qui annoncent d'avance qu'une annulation ou un lettrage est impossible ne tiennent pas encore compte
-du gel, sauf la fiche d'un lettrage, qui le dit pour \emph{Délettrer}, et la fiche d'une
-écriture, qui dit pourquoi elle est figée et ce qui reste permis
-(\S\ref{sec:ecriture-lecture-seule}).
+\keshconcept
 
-Le gel s'applique aussi aux lots~: une acceptation par lot du rapprochement bancaire refuse la
-proposition dont l'écriture tomberait sur un compte gelé, et accepte les autres.
+Deux rôles désignent les comptes de la TVA due à un autre pays~: \emph{TVA étrangère due} et \emph{TVA étrangère récupérable}. Ils la séparent de la TVA suisse.
 
-\subsection{Rôles des comptes}
+\keshmiseenoeuvre
 
-Chaque compte peut porter un \textbf{rôle} qui indique à Kesh à quoi il sert : compte de créances clients, de TVA due, de capital, de résultat de l'exercice, etc. Ce rôle est \textbf{explicite et modifiable} : Kesh ne devine jamais la fonction d'un compte à partir de son \emph{numéro}. C'est ce qui vous permet de renuméroter ou de restructurer votre plan comptable sans rien casser — le plan comptable suisse est un usage, pas une obligation légale.
+Créez un compte par pays et par sens, puis donnez-lui le rôle voulu (\S\ref{sec:roles-comptes}).
 
-Certains rôles sont \textbf{uniques} : un seul compte actif à la fois peut être le compte de créances clients, de TVA due, de résultat de l'exercice, etc. D'autres peuvent être portés par plusieurs comptes (capital, autres fonds propres). Si vous attribuez un rôle unique déjà pris, Kesh refuse la modification et vous indique quel compte le détient. Le rôle \emph{Décompte TVA}, unique, désigne le compte où l'écriture de décompte d'un décompte de TVA déposé reporte la TVA due et l'impôt préalable ; il doit être actif, imputable et au passif (section~\ref{sec:decompte-tva-comptabiliser}).
+\keshregles
 
-\paragraph{Les rôles des contre-prestations reçues.}\label{sec:roles-tva-differes} Deux rôles de
-TVA s'ajoutent à la liste : \emph{TVA due sur créances ouvertes} et \emph{Impôt préalable sur dettes
-ouvertes}. Ils serviront au décompte selon les \textbf{contre-prestations reçues}, dont l'emploi
-viendra dans une version ultérieure ; vous pouvez déjà les attribuer, à un compte d'actif ou de
-passif, et plusieurs comptes peuvent les porter. Comme les deux autres rôles de TVA, ils excluent
-tout code TVA par défaut (\S\ref{sec:code-tva-defaut}).
+\begin{itemize}
+    \item Ces rôles se posent sur un compte d'actif ou de passif. Plusieurs comptes peuvent les porter. % R063
+    \item Un tel compte ne porte pas de code TVA par défaut (\S\ref{sec:code-tva-defaut}). % R064
+    \item Une ligne de TVA suisse ne se passe pas sur un compte de TVA étrangère, ni l'inverse. Kesh refuse l'écriture et nomme la ligne. % R065
+\end{itemize}
 
-\paragraph{Les rôles de TVA étrangère.}\label{sec:roles-tva-etrangere} Deux autres rôles de TVA
-préparent la TVA due à l'étranger : \emph{TVA étrangère due} et \emph{TVA étrangère récupérable}.
-Ils se posent sur un compte d'actif ou de passif, plusieurs comptes peuvent les porter (un par pays,
-par exemple), et ils excluent eux aussi tout code TVA par défaut. Une ligne de TVA d'un code suisse
-ne se passe pas sur un tel compte, ni celle d'un code étranger sur un compte de TVA suisse : Kesh
-refuse l'écriture et nomme la ligne.
+%%── 10 ──
+\subsection{Le code TVA par défaut d'un compte}\label{sec:code-tva-defaut}
 
-\begin{keshwarning}
-Lors de la mise à jour vers cette version, Kesh a \textbf{pré-attribué les rôles} d'après les numéros du plan comptable standard (1100 → créances clients, 2200 → TVA due, etc.). Si vous aviez \textbf{renuméroté} vos comptes, vérifiez la colonne \emph{Rôle} de votre plan comptable et corrigez les attributions le cas échéant.
-\end{keshwarning}
+\keshconcept
 
-\begin{keshnote}
-Dans cette version, l'indicateur \emph{postable} \textbf{bloque la saisie manuelle} : Kesh refuse une écriture saisie à la main dont une ligne vise un compte non imputable — un compte de regroupement, le compte de résultat de l'exercice ou un compte de clôture. Les autres chemins d'écriture le vérifient aussi~: la validation d'une facture contrôle le compte de produit de chaque ligne, l'enregistrement d'un règlement son compte de contrepartie, la saisie d'une facture fournisseur son compte de charge~; le rapprochement bancaire — manuel, éclaté, ou par acceptation d'une proposition — refuse un compte de contrepartie non imputable, et une règle d'affectation ne peut ni être créée sur un tel compte, ni y être déplacée, ni être réactivée s'il l'est devenu. Les réglages de facturation refusent un compte non imputable \textbf{au moment où vous le désignez}, et la fiche d'un compte bancaire refuse d'y lier un tel compte. Un compte \textbf{désigné dans les réglages de facturation} et devenu non imputable \emph{après} sa désignation --- la créance, la TVA due, le compte créanciers, la TVA récupérable --- est contrôlé \textbf{au moment où une écriture automatique veut l'utiliser}~: la validation d'une facture et l'enregistrement d'une facture fournisseur --- saisie à la main ou créée depuis un document importé --- sont alors refusés, avec un message qui nomme le compte et renvoie à \emph{Administration} → \emph{Facturation}, où un administrateur doit désigner à sa place un compte imputable --- l'un de ses sous-comptes, si vous l'avez scindé. Ces mêmes validations contrôlent aussi le \textbf{type} de ces quatre comptes \emph{(depuis la 0.17.7)}~: un compte changé de type depuis sa désignation --- une créance passée en passif ou en charge, des créanciers passés en actif --- est refusé de la même façon, et ce refus passe avant celui d'un compte non imputable. Deux exceptions, voulues~: l'\textbf{avoir} n'est pas soumis à ce contrôle, pour qu'une facture émise reste toujours annulable --- il crédite la créance que la facture a débitée, lue sur l'écriture de la facture et non dans les réglages, et relit la TVA due dans les réglages au moment de l'avoir, sans la contrôler~; et le \textbf{compte de produit par défaut} n'est pas soumis au contrôle d'\textbf{imputabilité} à l'usage --- son type et son archivage sont contrôlés à la validation pour toute ligne chiffrée qui l'utilise, qu'elle l'ait reçu par défaut ou choisi expressément (seule l'imputabilité est exemptée), et le réglage doit être renseigné pour valider, même si aucune ligne ne l'utilise. Le \textbf{solde du reste} d'un règlement en escompte ou en perte, qui corrige la TVA sur le compte \emph{TVA due} des réglages, en contrôle lui aussi le type \emph{(depuis la 0.18.0)}~: un compte \emph{TVA due} qui n'est plus un passif fait refuser le solde, sans rien écrire, avec le même message que la validation (voir «~Solder le reste~»). Enfin, le \textbf{règlement} d'une facture déjà validée continue de solder la créance sur le compte que la facture a débité, même si ce compte a changé de type depuis.
+Un compte peut porter un \textbf{code TVA par défaut}. Kesh le propose quand une ligne d'écriture emploie ce compte. Il ne l'impose jamais~: la ligne garde le code que vous choisissez.
 
-Trois cas échappent encore à ce contrôle, parce qu'un compte peut devenir non imputable \emph{après} avoir été choisi — typiquement quand vous lui créez des sous-comptes~: (1)~le compte comptable d'un compte bancaire \textbf{déjà lié} reste accepté, et continue de servir au rapprochement et aux règlements~; (2)~une règle d'affectation active dont le compte est devenu non imputable reste affichée «~Active~», mais Kesh ne la propose plus~; (3)~le compte de produit d'une \textbf{fiche article} n'est pas contrôlé sur la fiche — il l'est sur la ligne de facture, sauf s'il s'agit du compte de produit par défaut.
+\keshmiseenoeuvre
 
-Une écriture déjà enregistrée \textbf{se modifie} tant que son exercice est ouvert, sauf si l'une de ses lignes est \textbf{lettrée}~: délettrez-la d'abord (voir «~Modifier une écriture~») --- et la modification applique la \textbf{même} garde, \textbf{à toutes ses lignes, y compris celles que vous ne touchez pas}~: si un compte est devenu non imputable depuis la saisie, l'enregistrement est refusé avec un message qui \textbf{nomme} ce compte, et il faut le remplacer.
-\end{keshnote}
+\begin{keshetapes}
+    \item Dans le plan comptable, cliquez sur le crayon du compte.
+    \item Sous \emph{Code TVA par défaut}, choisissez un code, ou \emph{Aucune} pour le retirer.
+    \item Cliquez sur \emph{Enregistrer}.
+\end{keshetapes}
 
+Pour donner un code à tous les comptes d'un coup, voir la \S\ref{sec:codes-tva-defaut-proposes}.
+
+\keshregles
+
+\begin{itemize}
+    \item Changer ou retirer le code par défaut ne touche aucune ligne enregistrée. Pour recoder ces lignes, voir la \S\ref{sec:recodage-tva}. % R066
+    \item Le champ demande un code TVA actif et une inscription à la TVA dans \emph{Paramètres} → \emph{TVA}, même passée. Il paraît aussi sur un compte qui porte déjà un code. % R067
+    \item Si les codes TVA ne se chargent pas, le champ manque. L'enregistrement garde alors le code du compte. % R068
+    \item Le sélecteur (\S\ref{sec:selecteur-code-tva}) montre d'abord les codes qui conviennent au type du compte. La ligne \emph{Autres codes…} ouvre les autres. % R069
+    \item Il offre les codes de toutes les méthodes de décompte. % R070
+    \item Un code désactivé après coup reste sur le compte, marqué «~(inactif)~». Il ne s'offre pas ailleurs. % R071
+    \item Un compte de TVA ne porte pas de code par défaut. Si vous choisissez l'un des six rôles de TVA, le champ se vide et se bloque. % R072
+    \item Ces rôles sont \emph{TVA due}, \emph{Impôt préalable (TVA récupérable)} et les quatre des \S\ref{sec:roles-tva-differes} et \S\ref{sec:roles-tva-etrangere}. % R073
+    \item Revenir à un autre rôle ne rend pas le code. Choisissez-le de nouveau. % R074
+\end{itemize}
+
+%%── 11 ──
 \subsection{Codes TVA par défaut proposés}\label{sec:codes-tva-defaut-proposes}
 
-Quand une société commence à coder sa TVA, ses comptes n'ont pas encore de \textbf{code TVA par
-défaut} (\S\ref{sec:code-tva-defaut}). Le bouton \emph{Codes TVA par défaut}, dans l'en-tête du plan
-comptable, ouvre une page où Kesh \textbf{propose} un code pour chaque compte qui n'en a pas ; vous
-acceptez, corrigez ou laissez vide, puis vous appliquez. \textbf{Rien n'est posé sans votre
-envoi.} Le bouton n'apparaît qu'aux rôles qui modifient le plan (Administrateur, Comptable), et
-seulement à une société \textbf{inscrite à la TVA} (\emph{Paramètres} → \emph{TVA}) qui a au moins un
-code actif --- la même règle que le champ du code par défaut.
+\keshconcept
 
-\paragraph{Ce que Kesh propose, et d'après quoi.} La proposition se lit au \textbf{type} du compte,
-jamais à son numéro :
+Quand une société commence à coder sa TVA, ses comptes n'ont pas encore de code par défaut. Une page en propose un pour chacun. Vous acceptez, corrigez ou écartez chaque proposition. Kesh ne pose rien sans votre clic.
 
-\begin{itemize}
-    \item un compte de \textbf{produit} reçoit la vente au taux normal ;
-    \item un compte de \textbf{charge} reçoit l'impôt préalable sur le matériel et les services
-          (chiffre 400) ;
-    \item un compte d'\textbf{actif} ou de \textbf{passif} ne reçoit aucun code («~compte de bilan~») ;
-    \item un \textbf{compte de TVA} n'a jamais de défaut : il n'est pas listé.
-\end{itemize}
+\keshmiseenoeuvre
 
-Le \textbf{plan comptable livré} affine cette règle pour les comptes restés \textbf{tels qu'il les a
-posés} --- même numéro, même type et même nom (dans l'une des quatre langues) : les
-immobilisations (machines, mobilier, informatique, véhicule de l'indépendant) reçoivent l'impôt
-préalable sur les investissements (chiffre 405) ; les salaires, charges sociales, loyers,
-assurances, amortissements, charges et produits financiers, extraordinaires et impôts directs ne
-reçoivent aucun code («~sans TVA d'après le plan comptable~») ; et, pour une association, les
-\textbf{cotisations des membres} sont proposées en \textbf{prestations exclues} (chiffre 230), les
-\textbf{dons} et les \textbf{subventions} hors du champ de l'impôt (chiffres 910 et 900). Un compte
-renuméroté, retypé ou renommé reçoit la règle du type, comme un compte que vous avez créé.
+\begin{keshetapes}
+    \item Dans le plan comptable, cliquez sur \emph{Codes TVA par défaut}.
+    \item Parcourez les lignes. La colonne \emph{Source} dit d'où vient chaque proposition.
+    \item Pour corriger une ligne, choisissez un autre code dans \emph{Code retenu}.
+    \item Pour écarter une ligne, décochez \emph{Appliquer}.
+    \item Au besoin, cochez \emph{Afficher aussi les comptes sans proposition} et choisissez leur code.
+    \item Cliquez sur \emph{Appliquer}, au-dessus de la liste.
+    \item Lisez combien de codes sont posés, et les refus.
+\end{keshetapes}
 
-Le code proposé est un code \textbf{suisse}, \textbf{actif}, de la \textbf{méthode effective},
-déductible à 100~\%, retrouvé par ses caractéristiques (genre, chiffre, catégorie de taux) --- un
-code d'une autre juridiction n'est jamais proposé : un code du jeu suisse que
-vous avez renommé reste trouvé ; un code désactivé ne l'est pas. Si aucun code ne convient --- jeu
-suisse non installé, code désactivé ---, la ligne dit «~aucun code actif de la méthode effective ne
-correspond~» : choisissez-en un dans la liste. Le défaut d'un compte n'est pas daté : une société en
-méthode des taux de la dette fiscale nette (TDFN) ou des taux forfaitaires voit chaque \textbf{ligne}
-d'écriture traduire ce défaut par son équivalence dans sa méthode --- ou choisit elle-même, sur la
-page, un code de sa méthode.
-
-\paragraph{Accepter, corriger, laisser vide.} Chaque ligne porte la proposition, sa source
-(«~d'après le plan comptable~» ou «~d'après le type du compte~») et le sélecteur de code TVA
-(\S\ref{sec:selecteur-code-tva}) :
+\keshregles
 
 \begin{itemize}
-    \item \textbf{accepter} : laisser le code proposé, la case \emph{Appliquer} cochée ;
-    \item \textbf{corriger} : choisir un autre code dans le sélecteur ;
-    \item \textbf{laisser vide} : choisir \emph{Aucune}, ou décocher la case.
+    \item Le bouton ne paraît que pour le \emph{Comptable} et l'\emph{Administrateur}. Il suit la même règle que le champ du code par défaut (\S\ref{sec:code-tva-defaut}). % R075
+    \item La page ne liste pas les comptes qui ont déjà un code, les comptes de TVA, les non postables et les archivés. Elle en donne le nombre. % R076
+    \item Une ligne décochée garde son code, grisé. Recochez-la pour le reprendre. % R077
+    \item Un compte sans proposition reste affiché si vous lui choisissez un code, même après avoir décoché \emph{Afficher aussi les comptes sans proposition}. Remis sur \emph{Aucune}, il disparaît. % R078
+    \item La page ne retire et ne remplace aucun code. Cela se fait compte par compte (\S\ref{sec:code-tva-defaut}). % R079
+    \item Le journal d'audit inscrit chaque code posé comme une modification du compte. % R080
 \end{itemize}
 
-Une ligne décochée garde son code, le champ grisé : il ne sera pas posé, et recocher la case le
-reprend.
+\Needspace{6\baselineskip}
+\noindent\textbf{D'où vient la proposition}
 
-Les comptes sans proposition sont masqués ; la case \emph{Afficher aussi les comptes sans
-proposition} les montre, pour leur choisir un code à la main. Un compte sans proposition auquel vous
-avez choisi un code reste affiché quand vous refermez la case ; s'il revient à \emph{Aucune}, la
-case refermée, sa ligne disparaît aussitôt de la liste. Une phrase dit combien de comptes ne
-sont pas listés : ceux qui ont déjà un défaut, les comptes de TVA, les comptes non imputables et les
-comptes archivés. Le bouton \emph{Appliquer} pose les codes des lignes cochées ; la page dit combien
-ont été posés et liste les comptes refusés avec leur motif --- un compte modifié entre-temps
-(«~rechargez~»), un compte qui a déjà reçu un défaut, un code devenu inactif. Un refus n'empêche pas
-les autres comptes d'être posés. Chaque défaut posé s'inscrit au journal d'audit comme une
-modification du compte.
+Kesh regarde le type du compte, jamais son numéro seul~: % R081
 
-\paragraph{Ce que la page ne fait pas.} Elle \textbf{pose} des défauts sur des comptes qui n'en ont
-pas : elle n'en \textbf{retire} ni n'en \textbf{remplace} aucun --- cela se fait depuis le compte
-(\S\ref{sec:code-tva-defaut}). Et \textbf{changer le défaut d'un compte ne touche aucune ligne
-existante} : les écritures déjà saisies gardent leur code, ou leur absence de code ; leur recodage
-se fait à part, par lots, dans l'écran \emph{Recoder la TVA} des écritures, qui propose pour chaque
-ligne sans code le défaut posé ici (\S\ref{sec:recodage-tva}).
+\begin{itemize}
+    \item un produit~: la vente au taux normal~;
+    \item une charge~: l'impôt préalable sur le matériel et les services (chiffre 400)~;
+    \item un actif ou un passif~: aucun code.
+\end{itemize}
 
-\begin{keshnote}
-Les propositions sont une lecture générale, à vérifier pour votre activité. Quelques comptes y sont
-lus d'une façon qui peut ne pas vous convenir : les \textbf{loyers} sont proposés sans TVA (une
-location peut être soumise par option) ; les \textbf{comptes de différences de change}, qui sont hors
-du champ de l'impôt, reçoivent la règle de leur type --- corrigez-les en \emph{Aucune} ; les
-\textbf{produits financiers} et les \textbf{produits extraordinaires} sont proposés sans TVA, alors
-que des intérêts sont des prestations exclues et que la vente d'une immobilisation est imposable.
-\end{keshnote}
+Les comptes du plan livré ont une règle plus fine, tant que vous n'avez changé ni leur numéro, ni leur type, ni leur nom~: % R082
 
-\subsection{Les comptes de clôture 9000, 9100 et 9200}\label{sec:comptes-de-cloture}
+\begin{itemize}
+    \item machines, mobilier, informatique et véhicule de l'indépendant~: l'impôt préalable sur les investissements (chiffre 405)~;
+    \item salaires, charges sociales, loyers, assurances, amortissements et impôts directs~: aucun code~;
+    \item charges et produits financiers ou extraordinaires~: aucun code~;
+    \item cotisations des membres d'une association~: prestations exclues (chiffre 230)~;
+    \item dons et subventions d'une association~: hors du champ de l'impôt (chiffres 910 et 900).
+\end{itemize}
 
-Les plans comptables livrés avec Kesh comportent une classe~9 — \emph{Bilan d'ouverture} (9000), \emph{Compte de résultat} (9100) et \emph{Bilan de clôture} (9200). Dans les logiciels qui passent des \textbf{écritures de clôture}, ces comptes reçoivent le virement des soldes en fin d'exercice.
-
-\textbf{Kesh n'en passe aucune}~: le bilan, le compte de résultat et le report à-nouveau sont \textbf{recalculés en permanence} à partir de vos écritures. Ces trois comptes n'ont donc, ici, aucun usage — et Kesh \textbf{refuse toute écriture saisie à la main} qui les vise, exactement comme pour le compte \emph{Résultat de l'exercice}, dont il calcule aussi le solde.
-
-\begin{keshnote}
-\textbf{Cette protection ne se limite pas à la saisie manuelle}~: comme pour tout compte non imputable (voir «~Rôles des comptes~»), la validation d'une facture refuse un compte de produit non imputable — sauf s'il s'agit du compte de produit \emph{par défaut} que vous avez configuré —, l'enregistrement d'un règlement refuse un compte de contrepartie non imputable, la saisie d'une facture fournisseur refuse un compte de charge non imputable, et le rapprochement bancaire (manuel, éclaté, propositions et règles d'affectation), les réglages de facturation et le compte comptable d'un compte bancaire refusent eux aussi un compte de clôture. Ce qui se passe quand un compte devient non imputable \emph{après} avoir été choisi --- le contrôle à l'usage des comptes des réglages de facturation, et les cas qui échappent encore au contrôle --- est décrit à la section «~Rôles des comptes~».
-\end{keshnote}
+Kesh ne propose qu'un code suisse, actif, de la méthode effective et déductible à 100~\%. Si aucun ne correspond, la ligne le dit~: choisissez un code vous-même. Une société qui décompte autrement voit chaque ligne d'écriture traduire ce code dans sa méthode. % R083
 
 \begin{keshwarning}
-\textbf{Si vous arrivez d'un autre logiciel, n'utilisez pas le 9000 pour votre bilan d'ouverture.} La reprise se fait par l'écran \emph{Administration} → \emph{Soldes de départ} (voir «~Reprise de comptabilité~»), et votre report accumulé se pose sur le compte \emph{Bénéfice/perte reporté} (2970 dans les plans standards).
-
-Avant la version qui introduit cette règle, un à-nouveau passé par le 9000 partait \textbf{en charges} sans le moindre avertissement~: le bilan restait équilibré, mais le résultat de l'exercice était faux du montant du bilan, et le report à-nouveau l'était aussi.
+\textbf{Vérifiez ces propositions pour votre activité.} Kesh propose sans code les loyers, les produits financiers et les produits extraordinaires. Or une location peut être soumise à la TVA par option. Des intérêts sont des prestations exclues, et la vente d'une immobilisation est imposable. À l'inverse, corrigez en \emph{Aucune} les comptes de différences de change, qui reçoivent la règle de leur type. % R084
 \end{keshwarning}
 
-\begin{keshnote}
-La mise à jour \textbf{ferme ces comptes pour l'avenir, elle ne corrige pas le passé}. Si des écritures y ont déjà été passées, elles y restent~: les déplacer d'office serait une correction \textbf{invisible dans vos livres}, ce que la loi n'admet pas (art.~958f~CO). Consultez le \textbf{grand livre} du compte concerné, puis \textbf{contre-passez} les écritures fautives et ressaisissez-les sur les bons comptes.
+{\renewcommand{\keshtitrerefus}{La page refuse un compte si}%
+\begin{keshrefus}
+    il a changé depuis l'affichage & la proposition n'est peut-être plus juste & rechargez la page \\ % R085
+    il a reçu un code entre-temps & la page ne remplace aucun code & changez-le depuis le compte \\ % R086
+    son code est devenu inactif & un code inactif ne se pose pas & réactivez-le, ou choisissez-en un autre \\ % R087
+\end{keshrefus}
+}
 
-Si votre plan a été renuméroté et que le numéro 9000 y désigne un compte que vous utilisez, la page \emph{Plan comptable} vous permet de le rouvrir~: ouvrez sa fiche et rétablissez l'indicateur \emph{postable}.
-\end{keshnote}
+Un refus n'empêche pas Kesh de poser les autres codes. % R088
 
-\subsection{Adapter le plan à votre secteur}
+%%── 12 ──
+\subsection{Compte miroir}\label{sec:compte-miroir}
 
-Le plan PME couvre la plupart des besoins, mais chaque PME l'adapte à son activité. Quelques exemples concrets :
+\keshconcept
+
+Le solde d'un compte peut changer de sens. Une banque à découvert, par exemple, devient une dette, mais le bilan la montre en négatif dans les actifs. Le \textbf{compte miroir} corrige cette présentation~: un solde de sens inverse paraît alors de l'autre côté du bilan ou du compte de résultat (\S\ref{sec:rapports-miroirs}). Kesh ne passe aucune écriture~: le compte garde les siennes et son solde.
+
+\keshmiseenoeuvre
+
+Par exemple, pour 1020 Banque~:
+
+\begin{keshetapes}
+    \item Dans le plan comptable, cliquez sur \emph{Nouveau compte}.
+    \item Créez 2100.1 «~Découvert bancaire~», de type \emph{Passif}.
+    \item Décochez \emph{Postable}. Laissez \emph{Rôle} et \emph{Compte parent (optionnel)} sur \emph{Aucun}.
+    \item Cliquez sur \emph{Créer}.
+    \item Cliquez sur le crayon de 1020.
+    \item Sous \emph{Compte miroir}, choisissez 2100.1, puis cliquez sur \emph{Enregistrer}.
+\end{keshetapes}
+
+Pour retirer le lien, choisissez \emph{Aucun}.
+
+Deux autres exemples du plan PME~:
 
 \begin{itemize}
-    \item \textbf{Commerce de détail} (ex. \emph{Boutique Pierre Exemple Sàrl}) : créez des sous-comptes de stock sous la classe 1 (ex. 1200.1 « Stock textile », 1200.2 « Stock accessoires ») et ventilez les ventes par rayon en sous-comptes de 3000 (ex. 3000.1 « Ventes textile », 3000.2 « Ventes accessoires ») pour suivre vos marges par catégorie.
-    \item \textbf{Cabinet médical ou prestataire de services} (ex. \emph{Dr Marie Exemple}) : peu de stock, l'essentiel est dans les produits de services (3200 « Prestations de services ») et les charges de personnel (classe 5). Créez un sous-compte 3200.1 par type de prestation si vous voulez analyser votre activité.
-    \item \textbf{Agence web / indépendant} (ex. \emph{ABC Web Sàrl}) : facturation au forfait ou à l'heure via le catalogue produits ; suivez les sous-traitances en sous-compte de la classe 4 (ex. 4400 « Prestations de tiers »).
-    \item \textbf{Artisan} (ex. \emph{Menuiserie Exemple}) : distinguez achats de matières premières (classe 4) et outillage (classe 1, immobilisations) ; un sous-compte 4000.1 « Bois » / 4000.2 « Quincaillerie » facilite le suivi des coûts de matière.
-    \item \textbf{Association} (ex. \emph{Association Exemple}) : le plan association porte déjà les comptes de produits propres à une association --- 3000 « Cotisations des membres », 3100 « Dons reçus », 3200 « Subventions », 3300 « Produits des manifestations » ; créez des sous-comptes (ex. 3300.1 « Fête d'été ») si vous voulez suivre chaque manifestation à part. Pas de TVA si l'association n'est pas assujettie.
+    \item si vos acomptes dépassent la dette 2270 AVS/AI/APG~: le miroir 1040.1 «~Créances AVS/AI/APG~», de type \emph{Actif}~;
+    \item 6950.1 «~Gains de change~», un produit à créer, si les pertes l'emportent~: le miroir 6900.1 «~Pertes de change~», de type \emph{Charge}.
 \end{itemize}
 
-\begin{keshtip}
-Archivez (plutôt que supprimer) les comptes du plan que vous n'utilisez pas : ils disparaissent de la saisie tout en restant disponibles pour l'historique. C'est particulièrement utile pour un indépendant ou une petite structure dont le plan complet est surdimensionné.
-\end{keshtip}
+\keshregles
 
+\begin{itemize}
+    \item Le miroir d'un actif est un passif, et l'inverse. Le miroir d'un produit est une charge, et l'inverse. % R089
+    \item La liste n'offre que des comptes actifs, non postables, sans rôle, sans sous-compte et sans miroir à eux. % R090
+    \item Le miroir ne doit porter aucune écriture. Kesh le contrôle à l'enregistrement et affiche le refus sous le champ. % R091
+    \item Un compte de fonds propres n'a pas de miroir~: rôles \emph{Capital}, \emph{Autres fonds propres}, \emph{Bénéfice/perte reporté} et \emph{Résultat de l'exercice}. % R092
+    \item Plusieurs comptes peuvent partager un miroir, par exemple plusieurs comptes bancaires et un seul compte de découvert. % R093
+    \item Ne donnez pas de parent au miroir. Un compte ordinaire qui reçoit un sous-compte se ferme à la saisie. Kesh refuse même 6900.1 sous 6900, désigné d'office pour les frais bancaires (\S\ref{sec:compte-imputable}). % R094
+    \item En comptabilité multi-devises, un compte miroir ne convient pas aux différences de change, car il n'est pas postable. Si vous suivez l'exemple ci-dessus, désignez 6950.1 pour les gains et pour les pertes. % R095
+\end{itemize}
+
+{\renewcommand{\keshtitrerefus}{Tant qu'un compte est miroir, Kesh refuse de}%
+\begin{keshrefus}
+    lui passer une écriture ou le rendre postable & il ne sert qu'à la présentation & passez l'écriture sur le compte qu'il complète, ou retirez le lien \\ % R096
+    changer son type, lui donner un rôle ou un sous-compte & il ne conviendrait plus & retirez d'abord le lien \\ % R097
+    l'archiver & des comptes le désignent encore & retirez le lien sur chacun. Un compte archivé se réactive d'abord \\ % R098
+\end{keshrefus}
+}
+
+Le message nomme les comptes qui désignent le miroir. La fenêtre du miroir le dit aussi, à la place du champ~: «~Ce compte est le compte miroir de 1020~». Pour des comptes archivés, elle ne le dit que si \emph{Afficher les comptes archivés} est coché. % R099
+
+\begin{keshwarning}
+\textbf{Ne prenez pas pour miroir un compte déjà employé ailleurs}~: paramètres de facturation, article ou règle d'affectation. N'étant pas postable, il ferait refuser les factures ou les réconciliations qui l'emploient. Désignez-y d'abord un autre compte. % R100
+\end{keshwarning}
+
+%%── 13 ──
+\subsection{Créer des groupes d'après les numéros}\label{sec:creer-groupes}
+
+\keshconcept
+
+Kesh peut ranger vos comptes en groupes d'après leurs numéros. Il propose, par exemple, de réunir 1170 et 1171 sous 117. Vous jugez chaque proposition. Rien n'est créé ni déplacé avant votre confirmation.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Dans le plan comptable, cliquez sur \emph{Créer des groupes}.
+    \item Cochez les comptes à ranger, un par un ou par \emph{Tout le plan}.
+    \item Choisissez l'un des deux modes décrits ci-dessous.
+    \item Au besoin, corrigez le numéro, le nom ou le parent d'une proposition, ou décochez un de ses comptes.
+    \item Cliquez sur \emph{Accepter} ou sur \emph{Écarter}. \emph{Revenir} annule ce choix.
+    \item Contrôlez le résultat sous \emph{Aperçu de l'arbre}~: les comptes changés y sont marqués.
+    \item Cliquez sur \emph{Confirmer}.
+\end{keshetapes}
+
+\Needspace{5\baselineskip}
+\noindent\textbf{Les deux modes}
+
+\begin{itemize}
+    \item \emph{Un groupe par numéro sans son dernier chiffre}, choisi d'avance~: un groupe pour au moins deux comptes cochés de même début. Un compte seul rejoint tout de même son groupe s'il existe déjà. Sinon, la page le signale. % R101
+    \item \emph{Un seul groupe pour la sélection}~: un groupe pour tous les comptes cochés, au numéro de leur plus long début commun. Si leur parent porte déjà ce numéro, Kesh y ajoute un zéro. Si ce numéro est pris, saisissez-en un. % R102
+\end{itemize}
+
+\keshregles
+
+\begin{itemize}
+    \item Le \emph{Comptable} et l'\emph{Administrateur} créent des groupes. Une clé API ne le peut pas. % R103
+    \item Un compte de groupe, en gras, ne se coche pas. Pour le déplacer, changez son parent (\S\ref{sec:modification-compte}). % R104
+    \item Kesh propose pour nom les mots communs aux comptes, et pour parent leur parent commun. Sans parent commun, choisissez-en un. La racine est permise, avec un avertissement. % R105
+    \item Si le numéro est celui d'un groupe, les comptes le rejoignent. Rien n'est créé. % R106
+    \item Si le numéro est celui d'un compte sans écriture, cochez \emph{Réutiliser ce compte comme groupe}, ou changez le numéro. Un compte réutilisé n'est plus postable. % R107
+    \item La confirmation est entière ou nulle. Si Kesh refuse un point, il n'écrit rien et nomme la proposition en cause. % R108
+    \item \emph{Confirmer} reste grisé tant qu'aucune proposition n'est acceptée, ou qu'une proposition acceptée porte une erreur. Une proposition écartée ne bloque rien. % R109
+    \item Après un refus, \emph{Recharger le plan} relit les comptes et garde vos choix. % R110
+    \item Une confirmation porte sur 100 propositions et 1000 comptes déplacés au plus. % R111
+    \item Le journal d'audit inscrit chaque compte créé et chaque compte déplacé. % R112
+    \item Kesh signale, sans bloquer, des devises mêlées, des comptes de même début non cochés et deux banques réunies par leurs numéros. % R113
+\end{itemize}
+
+{\renewcommand{\keshtitrerefus}{\emph{Accepter} reste grisé si}%
+\begin{keshrefus}
+    les comptes sont de types différents & un groupe ne réunit qu'un seul type & décochez les comptes d'un des types \\ % R114
+    le numéro est celui d'un compte archivé, ou d'un compte qui porte des écritures & il ne peut pas devenir un groupe & saisissez un autre numéro \\ % R115
+    le groupe ou son parent est lié à un compte bancaire, ou est un compte miroir & il ne reçoit pas de sous-compte (\S\ref{sec:compte-imputable}) & changez le numéro ou le parent \\ % R116
+    le numéro ou le nom manque, ou est trop long & mêmes limites qu'à la création (\S\ref{sec:ajout-compte}) & corrigez-le \\ % R117
+    aucun parent n'est choisi, ou le parent porte des écritures & un groupe se range à la racine, ou sous un compte sans écriture & choisissez un autre parent \\ % R178
+\end{keshrefus}
+}
+
+La page ne signale pas d'avance un compte retenu par la facturation, les rappels, un article ou les différences de change. Le refus vient à la confirmation. % R118
+
+\Needspace{6\baselineskip}
+\noindent\textbf{Quand vous changez la sélection ou le mode}
+
+\begin{itemize}
+    \item Vos corrections restent. Le reste suit la nouvelle sélection. % R119
+    \item Une proposition acceptée dont les comptes changent repasse en attente. Acceptez-la de nouveau. Elle redevient acceptée si la sélection revient à l'identique. % R120
+    \item Décocher un compte dans une proposition acceptée ne la remet pas en attente. % R121
+    \item Si le parent choisi devient l'un des comptes à ranger, choisissez-en un autre. % R122
+    \item Chaque mode garde ses propres choix. % R123
+\end{itemize}
+
+\Needspace{4\baselineskip}
+\noindent\textbf{Ranger sur deux niveaux}
+
+Un groupe et les comptes qu'il reçoit ne se rangent pas dans la même confirmation. Créez d'abord le groupe du haut, par exemple 100 Liquidités sous 10. Confirmez, puis revenez créer les groupes du dessous. % R124
+
+%%── 14 ──
+\subsection{Réorganiser le plan comptable}\label{sec:reorganiser-plan}
+
+\keshconcept
+
+Un compte qui porte des écritures garde son numéro et ne devient pas un groupe. Pour le renuméroter ou le diviser, vous le remplacez donc. Vous créez les nouveaux comptes, vous y reportez le solde, puis vous archivez l'ancien.
+
+\keshmiseenoeuvre
+
+Par exemple, 6500 Administration porte un solde débiteur de 1\,200.--. Vous voulez séparer les fournitures de bureau et les frais de port.
+
+\begin{keshetapes}
+    \item Créez, sous 6 Autres charges d'exploitation, le groupe 650 «~Administration~», de type \emph{Charge}, \emph{Postable} décoché.
+    \item Créez sous 650, avec le même type, 650.1 «~Fournitures de bureau~» et 650.2 «~Frais de port~».
+    \item Lisez au grand livre le solde de 6500 dans l'exercice en cours (\S\ref{sec:grand-livre}).
+    \item Ouvrez \emph{Mensuel} → \emph{Écritures}, puis cliquez sur \emph{Nouvelle écriture}.
+    \item Portez au débit 900.-- sur 650.1 et 300.-- sur 650.2.
+    \item Portez 1\,200.-- au crédit de 6500, puis enregistrez.
+    \item Contrôlez au grand livre que le solde de 6500 est nul.
+    \item Archivez 6500 (\S\ref{sec:suppression-compte}).
+\end{keshetapes}
+
+\keshregles
+
+\begin{itemize}
+    \item Les anciennes écritures restent sur l'ancien compte. L'historique ne se réécrit pas. % R125
+    \item L'écriture de report se date dans un exercice ouvert, hors d'une période verrouillée (\S\ref{sec:verrou-periode}). % R126
+    \item Si l'ancien compte porte un rôle unique, donnez ce rôle au nouveau compte après l'archivage. % R127
+\end{itemize}
+
+\Needspace{5\baselineskip}
+\noindent\textbf{Si un autre écran retient le compte}
+
+\begin{itemize}
+    \item Un compte désigné par la facturation, par les rappels ou par un article~: désignez-y d'abord un autre compte. L'ancien peut ensuite devenir un groupe, s'il ne porte aucune écriture. % R128
+    \item Un compte lié à un compte bancaire~: gardez-le tel quel. Rangez-le avec ses voisins sous un groupe (\S\ref{sec:creer-groupes}). % R129
+    \item Un compte de bilan tenu en devise et qui porte des écritures~: créez un compte voisin (\S\ref{sec:devise-compte}). % R130
+\end{itemize}
+
+%%── 15 ──
+\subsection{Archiver et réactiver un compte}\label{sec:suppression-compte}\label{sec:plan-comptable-archivage}
+
+\keshconcept
+
+Un compte ne se supprime pas~: il s'\textbf{archive}. Kesh ne le propose plus à la saisie. Ses écritures restent visibles, et les rapports comptent toujours son solde. Un compte archivé se réactive à tout moment.
+
+\keshmiseenoeuvre
+
+Pour archiver~:
+
+\begin{keshetapes}
+    \item Contrôlez au grand livre que le solde du compte est nul.
+    \item Dans le plan comptable, cliquez sur la boîte d'archives du compte.
+    \item Cliquez sur \emph{Archiver}.
+\end{keshetapes}
+
+Pour réactiver~:
+
+\begin{keshetapes}
+    \item Cochez \emph{Afficher les comptes archivés}.
+    \item Cliquez sur la flèche circulaire du compte.
+\end{keshetapes}
+
+\keshregles
+
+\begin{itemize}
+    \item Kesh ne vérifie pas que le solde est nul. % R131
+    \item Kesh n'avertit pas non plus si le compte est lié à un compte bancaire. % R132
+    \item Toute écriture sur un compte archivé est refusée, même pour une facture déjà validée. % R133
+    \item Le journal d'audit inscrit l'archivage et la réactivation. % R134
+    \item Si l'archivage échoue, le message s'affiche dans la fenêtre, qui reste ouverte. S'il demande de recharger la page, faites-le avant de réessayer. % R135
+\end{itemize}
+
+{\renewcommand{\keshtitrerefus}{Kesh refuse d'archiver}%
+\begin{keshrefus}
+    un groupe qui a des sous-comptes actifs & ils n'auraient plus de parent actif & archivez-les ou déplacez-les d'abord \\ % R136
+    un compte miroir & d'autres comptes le désignent & retirez d'abord le lien (\S\ref{sec:compte-miroir}) \\ % R137
+    un compte de différence de change ou de conversion & Kesh doit pouvoir y écrire & désignez d'abord un autre compte (\S\ref{sec:multi-devises-comptes}) \\ % R138
+\end{keshrefus}
+}
+
+\Needspace{6\baselineskip}
+\noindent\textbf{Un compte désigné dans les paramètres}
+
+\begin{itemize}
+    \item Il peut s'agir d'un compte de \emph{Administration} → \emph{Facturation}, ou du compte de produit des frais de rappel, réglé dans \emph{Paramètres} → \emph{Rappels débiteurs}. % R139
+    \item La fenêtre d'archivage nomme ces paramètres. Cliquez sur \emph{Archiver quand même} pour continuer. % R140
+    \item Le compte reste désigné, marqué «~(archivé)~» dans son champ. Les autres paramètres s'enregistrent toujours. Pour lever les refus, réactivez-le ou désignez un autre compte. % R141
+    \item Seul un administrateur change ces paramètres. % R142
+\end{itemize}
+
+\begin{keshwarning}
+\textbf{Avant d'archiver un compte, pensez aux avoirs.} Un avoir reprend les comptes de la facture d'origine~: créance, produits, TVA et arrondi. Si l'un d'eux est archivé, Kesh refuse l'avoir (\S\ref{sec:avoirs}). Réactivez alors le compte, émettez l'avoir, puis archivez de nouveau. % R143
+\end{keshwarning}
+
+{\renewcommand{\keshtitrerefus}{Kesh refuse de réactiver si}%
+\begin{keshrefus}
+    le compte parent est archivé & un compte actif n'a pas de parent archivé & réactivez d'abord le parent \\ % R144
+    le parent ne peut plus être un groupe (\S\ref{sec:compte-imputable}) & il est redevenu un compte ordinaire pendant l'archivage & levez la cause que nomme le message \\ % R145
+\end{keshrefus}
+}
+
+\begin{itemize}
+    \item Si un autre compte a pris son rôle unique, Kesh offre \emph{Réactiver sans le rôle}. Le rôle reste à l'autre compte. % R146
+    \item Un sous-compte réactivé rend son parent non postable. % R147
+\end{itemize}
+
+%%── 16 ──
+\subsection{Geler un compte}\label{sec:gel-compte}
+
+\keshconcept
+
+Le \textbf{gel} fige les écritures d'un seul compte jusqu'à une date, par exemple celle du dernier relevé contrôlé. Le verrou de période, lui, fige toute la société (\S\ref{sec:verrou-periode}). Un compte a deux gels, indépendants~:
+
+\begin{itemize}
+    \item le \textbf{gel complet} met les écritures en lecture seule~;
+    \item le \textbf{gel des montants} fige la date, les comptes et les montants, et laisse modifier le reste.
+\end{itemize}
+
+\keshmiseenoeuvre
+
+Pour geler un compte~:
+
+\begin{keshetapes}
+    \item Dans le plan comptable, cliquez sur le flocon du compte.
+    \item Remplissez \emph{Gel complet jusqu'au}, \emph{Gel des montants jusqu'au}, ou les deux.
+    \item Cliquez sur \emph{Geler}.
+\end{keshetapes}
+
+Pour lever un gel, en tant qu'administrateur~:
+
+\begin{keshetapes}
+    \item Cliquez sur le cadenas ouvert du compte.
+    \item Pour chaque gel, choisissez \emph{Garder}, \emph{Reculer au…} ou \emph{Retirer}.
+    \item Donnez le motif.
+    \item Cliquez sur \emph{Lever le gel}.
+\end{keshetapes}
+
+\keshregles
+
+\begin{itemize}
+    \item Le \emph{Comptable} et l'\emph{Administrateur} posent un gel, sur un compte postable. Seul l'\emph{Administrateur} le lève. % R148
+    \item La date doit précéder aujourd'hui. Geler le jour même empêcherait une correction faite le même jour. % R149
+    \item Un gel déjà posé ne fait qu'avancer. S'il court déjà jusqu'à hier, son champ est grisé. % R150
+    \item Le motif d'une levée est obligatoire. Le journal d'audit l'inscrit, comme la pose du gel. % R151
+    \item Le gel vaut pour ce compte seul, non pour ses sous-comptes. % R152
+    \item Une écriture est gelée dès qu'une de ses lignes porte le compte gelé et que sa date tombe avant la borne ou le jour même. % R153
+    \item Le gel vaut pour tous les utilisateurs et tous les écrans, administrateur compris. % R154
+    \item Le gel s'ajoute au verrou de période~: l'écriture doit passer les deux. % R155
+\end{itemize}
+
+\Needspace{6\baselineskip}
+\noindent\textbf{Ce que chaque gel refuse}
+
+\begin{itemize}
+    \item Les deux gels refusent de créer ou de supprimer une écriture jusqu'à la borne. Ils refusent aussi d'en changer la date, un compte, un montant ou l'ordre des lignes. % R156
+    \item Ils refusent de même d'amener une écriture dans la période gelée, ou d'y ajouter une ligne sur le compte. % R157
+    \item Le gel des montants laisse modifier le journal, le libellé, les codes TVA, les comptes analytiques et le lettrage. % R158
+    \item Le gel complet refuse aussi ces changements, y compris le lettrage et le délettrage à la main. % R159
+    \item Un gel ne change rien aux justificatifs~: ils se joignent et se détachent comme sans gel. % R180
+    \item Une facture dont l'écriture est gelée ne revient pas en brouillon, qu'elle soit client ou fournisseur. % R160
+    \item L'annulation d'un règlement, d'un paiement ou d'une facture fournisseur prend la date d'origine. Elle est donc refusée si cette date est gelée. Il en va de même d'une réconciliation qu'on défait. % R161
+    \item Dans un lot de réconciliations, seule la proposition gelée est refusée. % R162
+\end{itemize}
+
+\Needspace{5\baselineskip}
+\noindent\textbf{Ce que le gel permet encore}
+
+\begin{itemize}
+    \item Une contre-passation datée après la borne, et le lettrage qu'elle pose. % R163
+    \item Un règlement daté après la borne, même si la créance est gelée, et son lettrage. % R164
+\end{itemize}
+
+Pour une annulation refusée, demandez à un administrateur de lever le gel. Le gel ne s'annonce pas d'avance pour l'annulation d'un règlement, d'un paiement, d'une facture fournisseur ou d'une réconciliation, ni pour le retour en brouillon. Le refus vient au clic. La fiche d'un lettrage, elle, l'annonce, et celle d'une écriture dit pourquoi elle est figée (\S\ref{sec:ecriture-lecture-seule}). % R165
+
+%%── 17 ──
+\subsection{Les comptes de clôture 9000, 9100 et 9200}\label{sec:comptes-de-cloture}
+
+\keshconcept
+
+Les plans livrés comptent une classe~9~: 9000 Bilan d'ouverture, 9100 Compte de résultat et 9200 Bilan de clôture. D'autres logiciels y passent leurs écritures de clôture. Kesh n'en passe aucune~: il calcule le bilan, le résultat et le report d'après vos écritures.
+
+\keshmiseenoeuvre
+
+Vous n'avez rien à faire de ces comptes. Pour reprendre une comptabilité, passez par \emph{Administration} → \emph{Soldes de départ} (\S\ref{sec:soldes-depart}).
+
+\keshregles
+
+\begin{itemize}
+    \item Ces trois comptes sont non postables~: Kesh y refuse toute saisie (\S\ref{sec:compte-imputable}). % R166
+    \item Le report des exercices précédents va sur le compte de rôle \emph{Bénéfice/perte reporté}, 2970 dans les plans livrés. % R167
+    \item Si le numéro 9000 désigne chez vous un compte d'usage, modifiez-le et cochez \emph{Postable}. % R168
+    \item Si des écritures figurent déjà sur ces comptes, Kesh ne les déplace pas. Contre-passez-les, puis ressaisissez-les sur les bons comptes. % R169
+\end{itemize}
+
+%%── 18 ──
+\subsection{Adapter le plan à votre secteur}
+
+\keshconcept
+
+Le plan livré couvre la plupart des besoins. Quelques comptes de plus suffisent souvent à suivre ce qui compte dans votre activité.
+
+\keshmiseenoeuvre
+
+Ajoutez les comptes voulus (\S\ref{sec:ajout-compte}). Par exemple~:
+
+\begin{itemize}
+    \item \textbf{commerce de détail}~: 3000.1 «~Ventes textile~» et 3000.2 «~Ventes accessoires~», sous 30 Produits des ventes. Au stock, 1200.1 «~Stock textile~» et 1200.2 «~Stock accessoires~», sous 10~;
+    \item \textbf{prestataire de services}~: 3200.1 «~Conseil~» et 3200.2 «~Formation~», sous 30~;
+    \item \textbf{artisan}~: 4000.1 «~Bois~» et 4000.2 «~Quincaillerie~», sous 40 Charges de matières et marchandises~;
+    \item \textbf{agence qui sous-traite}~: suivez les sous-traitants sur 4400 Prestations de tiers, qui existe déjà~;
+    \item \textbf{association}~: 3300.1 «~Fête d'été~» et 3300.2 «~Tombola~», sous 30 Produits d'exploitation.
+\end{itemize}
+
+\keshregles
+
+\begin{itemize}
+    \item Créez ces comptes à côté du compte existant, non sous lui, même si leur numéro reprend le sien. Celui-ci reste ainsi postable, avec ses écritures. % R170
+    \item Pour suivre un immeuble, un véhicule ou une manifestation sur plusieurs comptes, employez plutôt un compte analytique (\S\ref{sec:comptabilite-analytique}). % R171
+    \item Archivez les comptes que vous n'utilisez pas. Ils quittent la saisie et reviennent quand vous voulez. % R172
+\end{itemize}
+
+\keshfintroisparties

@@ -84,7 +84,9 @@ test.describe('Taux de TVA à la date de la facture (tva1-2b)', () => {
 		const taux = page.getByTestId('invoice-line-vat-rate').first();
 		await expect(taux).toBeEnabled();
 		await expect(taux).toHaveValue('7.70');
-		await expect(taux.locator('option[value="7.70"]')).toHaveText('7.70%');
+		// Story 85-4b (AC-18) : le taux s'écrit par `formatSwissRate` et le gabarit de la locale
+		// (« 7,7 % » en fr-CH) ; l'attente « 7.70% » datait d'avant (corrigée par 85-9).
+		await expect(taux.locator('option[value="7.70"]')).toHaveText('7,7 %');
 		await expect(taux.locator('option[value="8.10"]')).toHaveCount(0);
 
 		// Date passée en 2026 : la ligne garde 7,70, marquée à la date de la liste.

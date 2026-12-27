@@ -17,6 +17,7 @@ use kesh_api::auth::jwt::Claims;
 use kesh_api::auth::password::hash_password;
 use kesh_api::config::Config;
 use kesh_api::{AppState, build_router};
+use kesh_db::entities::Acteur;
 use kesh_db::entities::address::StructuredAddress;
 use kesh_db::entities::{
     ContactType, Language, NewBankAccount, NewCompany, NewContact, NewUser, OrgType, Role,
@@ -113,7 +114,7 @@ fn forge_jwt(user_id: i64, role: &str, company_id: i64) -> String {
     jsonwebtoken::encode(
         &Header::new(Algorithm::HS256),
         &claims,
-        &EncodingKey::from_secret(TEST_JWT_SECRET),
+        &EncodingKey::from_secret(TEST_JWT_SECRET).expect("secret de test"),
     )
     .unwrap()
 }
@@ -974,8 +975,9 @@ async fn delete_then_reenter_without_confirmation(pool: MySqlPool) {
 async fn seed_validated_invoice(c: &Ctx, pool: &MySqlPool, amount: Decimal) -> i64 {
     let contact_id = contacts_repo::create(
         pool,
-        c.user_id,
+        Acteur::utilisateur(c.user_id),
         NewContact {
+            vat_number: None,
             company_id: c.company_id,
             contact_type: ContactType::Entreprise,
             name: "Client Exemple SA".into(),

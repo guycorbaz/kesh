@@ -9,10 +9,15 @@ import { render, fireEvent, cleanup, waitFor } from '@testing-library/svelte';
 import type { ContactResponse } from '$lib/features/contacts/contacts.types';
 
 vi.mock('$app/environment', () => ({ browser: true }));
+// 108-2 (#2109) : les gestes d'écriture ne se montrent qu'à Admin et Comptable.
+vi.mock('$lib/app/stores/auth.svelte', () => ({
+	authState: { currentUser: { role: 'Comptable', username: 'c', userId: '1' } }
+}));
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 vi.mock('$app/state', () => ({ page: { url: new URL('http://localhost/contacts') } }));
 vi.mock('$lib/shared/utils/i18n.svelte', () => ({
-	i18nMsg: (_k: string, fallback: string) => fallback
+	i18nMsg: (_k: string, fallback: string) => fallback,
+	i18nLocale: () => 'fr-CH'
 }));
 
 const notifyErrorMock = vi.hoisted(() => vi.fn());

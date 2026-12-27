@@ -205,6 +205,24 @@ pub async fn settlement_entry_cancel_blocker(
         )));
     }
 
+    // Rang `VatPeriodFiled` (Story 85-5, revue de code P3, M1) — la
+    // contre-passation recopie les attributs de TVA (`reverse_in_tx`) ; datée
+    // d'une période de TVA déposée, le socle la refuserait (étape 1-tva). La
+    // fonction même de la décision des diminutions, en lecture `Conseil` ; sans
+    // ligne codée, rien n'est lu. Avant le verrou de période, comme dans le
+    // socle ; après les comptes archivés par héritage de la queue (dans le
+    // socle, l'étape 1-tva précède la validation des comptes : les deux refus
+    // existent, seul celui qui parle le premier diffère).
+    // Sous la datation de l'origine seulement, la seule que la production passe
+    // à la queue depuis la Story 63-1 (D7). Sous la datation du jour (tests de
+    // la queue seulement), le rang n'est pas annoncé ; il disparaîtra avec elle
+    // (issue #1759).
+    if dating == CancellationDating::OriginDate
+        && let Some(hit) = rang_periode_tva_deposee(conn, company_id, entry_id, entry_date).await?
+    {
+        return Ok(Some(hit));
+    }
+
     match dating {
         // Rang `PeriodLocked` (Story 53-6a, D5) — la contre-passation serait
         // datée de l'écriture examinée : sous la borne, le socle la refuserait
@@ -253,4 +271,51 @@ pub async fn settlement_entry_cancel_blocker(
     }
 
     Ok(None)
+}
+
+/// Rang `VatPeriodFiled` de la queue (Story 85-5, revue de code P3, M1) :
+/// l'écriture porte-t-elle une ligne codée, et la date de sa contre-passation
+/// (`date`, celle de l'écriture) tombe-t-elle dans une période de TVA déposée ?
+/// Jugé par **la fonction du refus** (`refuser_si_periode_tva_deposee`), en
+/// lecture `Conseil` : la lecture de `cancellable` et le refus au clic lisent le
+/// même gel. La période (`AAAA-MM-JJ/AAAA-MM-JJ`) voyage en étiquette.
+async fn rang_periode_tva_deposee(
+    conn: &mut MySqlConnection,
+    company_id: i64,
+    entry_id: i64,
+    date: NaiveDate,
+) -> Result<Option<SettlementCancelHit>, DbError> {
+    let lignes_codees: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM journal_entry_lines jel \
+         JOIN journal_entries je ON je.id = jel.entry_id \
+         WHERE jel.entry_id = ? AND je.company_id = ? AND jel.vat_code_id IS NOT NULL",
+    )
+    .bind(entry_id)
+    .bind(company_id)
+    .fetch_one(&mut *conn)
+    .await
+    .map_err(map_db_error)?;
+    let codee = lignes_codees > 0;
+    match journal_entries::refuser_si_periode_tva_deposee(
+        &mut *conn,
+        company_id,
+        date,
+        &[],
+        codee,
+        journal_entries::Lecture::Conseil,
+    )
+    .await
+    {
+        Ok(()) => Ok(None),
+        Err(DbError::VatPeriodFiled {
+            period_start,
+            period_end,
+            ..
+        }) => Ok(Some((
+            SettlementCancelBlocker::VatPeriodFiled,
+            None,
+            Some(format!("{period_start}/{period_end}")),
+        ))),
+        Err(e) => Err(e),
+    }
 }

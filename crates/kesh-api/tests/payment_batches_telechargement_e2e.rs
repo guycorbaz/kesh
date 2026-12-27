@@ -19,6 +19,7 @@ mod common {
     pub mod audit_traces;
 }
 
+use kesh_db::entities::Acteur;
 use std::net::SocketAddr;
 use std::sync::Arc;
 
@@ -163,8 +164,9 @@ async fn supplier(pool: &MySqlPool, seeded: &SeededCompany) -> i64 {
     .unwrap();
     contacts::create(
         pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         NewContact {
+            vat_number: None,
             company_id: seeded.company_id,
             contact_type: ContactType::Entreprise,
             name: "Fournisseur SA".into(),
@@ -193,11 +195,12 @@ async fn supplier(pool: &MySqlPool, seeded: &SeededCompany) -> i64 {
     .id
 }
 
-/// Une facture fournisseur de 100.00, ouverte, payable par virement.
+/// Une facture fournisseur de 100.00, validée, payable par virement.
 async fn open_invoice(pool: &MySqlPool, seeded: &SeededCompany, supplier: i64, n: &str) -> i64 {
     let id = supplier_invoices::create_validated(
         pool,
         NewSupplierInvoice {
+            prices_include_vat: false,
             company_id: seeded.company_id,
             contact_id: supplier,
             supplier_invoice_number: Some(n.into()),
@@ -209,6 +212,9 @@ async fn open_invoice(pool: &MySqlPool, seeded: &SeededCompany, supplier: i64, n
             expected_payment_amount: None,
             project_id: None,
             lines: vec![NewSupplierInvoiceLine {
+                vat_code_id: None,
+                vat_amount: None,
+                declared_base_amount: None,
                 description: "Prestation".into(),
                 quantity: dec!(1),
                 unit_price: dec!(100.00),
@@ -216,7 +222,7 @@ async fn open_invoice(pool: &MySqlPool, seeded: &SeededCompany, supplier: i64, n
                 expense_account_id: seeded.accounts["4000"],
             }],
         },
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
     )
     .await
     .expect("facture fournisseur")
@@ -263,7 +269,7 @@ async fn bank(pool: &MySqlPool, seeded: &SeededCompany) -> i64 {
 }
 
 /// Le montage commun : société, Comptable `compta`, Consultation `lecteur`,
-/// compte bancaire, fournisseur et deux factures ouvertes.
+/// compte bancaire, fournisseur et deux factures validées.
 struct Montage {
     seeded: SeededCompany,
     app: TestApp,
@@ -1045,7 +1051,7 @@ async fn une_facture_rouverte_repassee_en_brouillon_reste_retenue(pool: MySqlPoo
 }
 
 /// AC 9 — les lots inconnus : `generated` → refus de l'annulation ordinaire (`unknown`) ;
-/// `cancelled` sans motif → ses factures ouvertes sont retenues jusqu'à une libération.
+/// `cancelled` sans motif → ses factures validées sont retenues jusqu'à une libération.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn les_lots_inconnus_sont_traites_comme_telecharges(pool: MySqlPool) {
     let m = montage(&pool).await;
@@ -1736,7 +1742,7 @@ fn entrees_zip(bytes: &[u8]) -> std::collections::BTreeMap<String, Vec<u8>> {
         }
         let mut buf = Vec::new();
         e.read_to_end(&mut buf).unwrap();
-        out.insert(e.name().to_string(), buf);
+        out.insert(e.name().unwrap().to_string(), buf);
     }
     out
 }

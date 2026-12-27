@@ -1491,3 +1491,52 @@ async fn t28_le_corps(pool: MySqlPool) {
         "{b}"
     );
 }
+
+/// Story 108-1 (#936, AC2) — une panne de base du paiement d'une dette de TVA
+/// (fonction `database_error` de `reconciliation_vat.rs`, étape (9) : le
+/// rapprochement de la transaction) ne recopie pas son texte dans la réponse :
+/// `DATABASE_ERROR`, `details.message` fixe ; la règle du même lot passe.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn une_panne_de_base_n_est_pas_recopiee_dans_la_reponse(pool: MySqlPool) {
+    use common::panne_de_base;
+    let m = monter(&pool).await;
+    let du = decompte_du(&m).await;
+    let a = transaction(&m, "-81.00", Some(RF_A), "").await;
+    let charge = compte_libre(&pool, m.c.seeded.company_id, "6500", "Expense").await;
+    let (s, r) = post(
+        &m.c,
+        "/api/v1/reconciliation/rules",
+        json!({ "label": "Frais", "matchType": "counterparty_contains",
+                "matchValue": "Frais fictifs", "counterpartyAccountId": charge }),
+    )
+    .await;
+    assert_eq!(s, 201, "{r}");
+    let rule_id = r["id"].as_i64().unwrap();
+    let frais = transaction(&m, "-5.00", None, "").await;
+    sqlx::query("UPDATE bank_transactions SET counterparty_name = 'Frais fictifs SA' WHERE id = ?")
+        .bind(frais)
+        .execute(&pool)
+        .await
+        .unwrap();
+    panne_de_base::poser_sur_transaction(&pool, a).await;
+    let b = accepter(
+        &m,
+        json!([
+            vat(a, du),
+            { "type": "rule", "bankTransactionId": frais, "ruleId": rule_id,
+              "counterpartyAccountId": charge }
+        ]),
+    )
+    .await;
+    panne_de_base::retirer(&pool).await;
+    let b = panne_de_base::assert_panne_sans_fuite(&b.to_string(), panne_de_base::TEMOIN, a);
+    assert_eq!(b["failed"].as_array().unwrap().len(), 1, "{b}");
+    let acceptees: Vec<i64> = b["accepted"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|x| x["bankTransactionId"].as_i64().unwrap())
+        .collect();
+    assert_eq!(acceptees, vec![frais], "{b}");
+    assert_eq!(paiement(&pool, du).await, None, "rien de payé");
+}

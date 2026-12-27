@@ -109,6 +109,33 @@ pub async fn status_at_on(
     company_id: i64,
     date: NaiveDate,
 ) -> Result<StatutTva, DbError> {
+    Ok(status_and_number_at_on(conn, company_id, date).await?.0)
+}
+
+/// Story 85-6 (AC-11) — [`status_at`] **et** le numéro TVA de l'inscription qui
+/// couvre la date, lu sur la ligne `vat_registrations` que la même requête
+/// charge (même filtre suisse, aucune seconde requête). Le numéro n'est rendu
+/// que si la date est assujettie (inscription **et** année réglée) ; il est
+/// stocké normalisé (`CHE` + 9 chiffres), la mise en forme revient à l'appelant.
+pub async fn status_and_number_at<'a, A>(
+    acq: A,
+    company_id: i64,
+    date: NaiveDate,
+) -> Result<(StatutTva, Option<String>), DbError>
+where
+    A: Acquire<'a, Database = MySql>,
+{
+    let mut conn = acq.acquire().await.map_err(map_db_error)?;
+    status_and_number_at_on(&mut conn, company_id, date).await
+}
+
+/// [`status_and_number_at`] sur une connexion — la seule requête du statut à
+/// une date, que [`status_at_on`] réemploie.
+pub async fn status_and_number_at_on(
+    conn: &mut MySqlConnection,
+    company_id: i64,
+    date: NaiveDate,
+) -> Result<(StatutTva, Option<String>), DbError> {
     let registration = sqlx::query_as::<_, VatRegistration>(&format!(
         "SELECT {REGISTRATION_COLS} FROM vat_registrations \
          WHERE company_id = ? AND {FILTRE_SUISSE} AND registered_from <= ? \
@@ -141,7 +168,12 @@ pub async fn status_at_on(
         .transpose()?
         .into_iter()
         .collect();
-    Ok(statut_a_la_date(&inscriptions, &annees, date))
+    let statut = statut_a_la_date(&inscriptions, &annees, date);
+    let numero = match statut {
+        StatutTva::Assujetti { .. } => registration.map(|r| r.vat_number),
+        StatutTva::NonAssujetti { .. } => None,
+    };
+    Ok((statut, numero))
 }
 
 /// Point d'accroche des dépôts (AC-8 de tva1-3, branché par la Story 84-1,
@@ -204,11 +236,23 @@ where
     A: Acquire<'a, Database = MySql>,
 {
     let mut conn = acq.acquire().await.map_err(map_db_error)?;
+    list_all_registrations_by_company_on(&mut conn, company_id).await
+}
+
+/// [`list_all_registrations_by_company`] sur une connexion (celle d'un
+/// instantané : Story 110-5, #465). Forme concrète, non générique : l'export
+/// global, dont le futur doit être `Send`, ne peut pas passer `&mut
+/// MySqlConnection` à un paramètre `Acquire` (« `Acquire` is not general
+/// enough »).
+pub async fn list_all_registrations_by_company_on(
+    conn: &mut MySqlConnection,
+    company_id: i64,
+) -> Result<Vec<VatRegistration>, DbError> {
     sqlx::query_as::<_, VatRegistration>(&format!(
         "SELECT {REGISTRATION_COLS} FROM vat_registrations WHERE company_id = ? ORDER BY id"
     ))
     .bind(company_id)
-    .fetch_all(&mut *conn)
+    .fetch_all(conn)
     .await
     .map_err(map_db_error)
 }

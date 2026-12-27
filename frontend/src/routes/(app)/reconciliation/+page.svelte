@@ -1,6 +1,6 @@
 <!--
-  Story 8-4 (FR44) — Page de réconciliation automatique.
-  Sélection du compte bancaire + liste des propositions matching.
+  Story 8-4 (FR44) — Page de réconciliation : Kesh propose, l'utilisateur accepte.
+  Sélection du compte bancaire + liste des propositions de rapprochement.
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
@@ -61,7 +61,7 @@
 <p class="mt-2 text-sm text-text-muted">
 	{i18nMsg(
 		'reconciliation-page-subtitle',
-		'Propositions automatiques de matching transaction ↔ facture.',
+		'Propositions de rapprochement entre transactions et factures : rien n’est écrit tant que vous n’acceptez pas.',
 	)}
 </p>
 

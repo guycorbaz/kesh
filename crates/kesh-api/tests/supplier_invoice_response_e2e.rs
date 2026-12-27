@@ -191,7 +191,22 @@ impl Ctx {
                 None,
             )
             .await;
-        assert_eq!(response, &read, "la réponse doit égaler le GET qui la suit");
+        // Story 85-7a : les champs propres à une **écriture** — `warnings`, et par
+        // ligne `vatCodeSource` et `acquisitionCodeId` (non persistés) — ne sont
+        // jamais relus par le `GET` ; tout le reste l'est, champ à champ.
+        let mut ecrite = response.clone();
+        if let Some(o) = ecrite.as_object_mut() {
+            o.remove("warnings");
+        }
+        if let Some(lignes) = ecrite["lines"].as_array_mut() {
+            for l in lignes {
+                if let Some(o) = l.as_object_mut() {
+                    o.remove("vatCodeSource");
+                    o.remove("acquisitionCodeId");
+                }
+            }
+        }
+        assert_eq!(&ecrite, &read, "la réponse doit égaler le GET qui la suit");
         // Montage : les champs calculés le sont, et la facture porte des lignes.
         assert!(read["settlementCancellable"].is_boolean(), "{read}");
         assert!(read["cancellable"].is_boolean(), "{read}");
@@ -361,7 +376,12 @@ const NINE_HANDLERS: [(&str, &str, &str); 9] = [
         "update_supplier_invoice",
         "update_supplier_invoice_once",
     ),
-    (HANDLERS, "validate_supplier_invoice", "validate"),
+    // Story 85-7a : la route appelle la variante qui rend les avertissements.
+    (
+        HANDLERS,
+        "validate_supplier_invoice",
+        "validate_avec_avertissements",
+    ),
     // Story 48-12a (#975) : la route appelle la variante à politique anti-doublon.
     (
         HANDLERS,
@@ -391,7 +411,9 @@ const NINE_HANDLERS: [(&str, &str, &str); 9] = [
 /// Les neuf fonctions qui tiennent la transaction : les cinq enveloppes de
 /// `kesh-db` et les quatre tentatives `_once` des routes.
 const NINE_WRITERS: [(&str, &str); 9] = [
-    (WRITES, "validate"),
+    // Story 85-7a : le corps de `validate` est passé dans
+    // `validate_avec_avertissements`, qui tient la transaction.
+    (WRITES, "validate_avec_avertissements"),
     // Story 48-12a (#975) : le corps de `unvalidate` est passé dans
     // `unvalidate_with_policy`, qui tient la transaction.
     (WRITES, "unvalidate_with_policy"),

@@ -305,10 +305,11 @@ pub async fn create_fiscal_year(
     // ses antérieurs (pré-contrôles) puis ses postérieurs (garde de
     // l'invariant I) ; elle peut former un cycle avec une clôture ou une
     // contre-passation. Transaction unique, sûre à relancer.
+    let acteur = current_user.acteur();
     let fy = kesh_db::retry::retry_on_deadlock("fiscal_years::create", || {
         let new = new.clone();
         let pool = state.pool.clone();
-        async move { fiscal_years::create(&pool, current_user.user_id, new).await }
+        async move { fiscal_years::create(&pool, acteur, new).await }
     })
     .await
     .map_err(map_create_error)?;
@@ -340,22 +341,17 @@ pub async fn update_fiscal_year(
         .await?
         .ok_or(AppError::Database(DbError::NotFound))?;
 
-    let fy = kesh_db::retry::retry_on_deadlock("fiscal_years::update_name", || {
-        let name = req.name.clone();
-        let pool = state.pool.clone();
-        async move {
-            fiscal_years::update_name(
-                &pool,
-                current_user.user_id,
-                current_user.company_id,
-                id,
-                name,
-            )
-            .await
-        }
-    })
-    .await
-    .map_err(map_update_error)?;
+    let acteur = current_user.acteur();
+    let fy =
+        kesh_db::retry::retry_on_deadlock("fiscal_years::update_name", || {
+            let name = req.name.clone();
+            let pool = state.pool.clone();
+            async move {
+                fiscal_years::update_name(&pool, acteur, current_user.company_id, id, name).await
+            }
+        })
+        .await
+        .map_err(map_update_error)?;
 
     Ok(Json(FiscalYearResponse::from(fy)))
 }
@@ -522,13 +518,9 @@ pub async fn close_fiscal_year(
         .await?
         .ok_or(AppError::Database(DbError::NotFound))?;
 
+    let acteur = current_user.acteur();
     let fy = kesh_db::retry::retry_on_deadlock("fiscal_years::close", || {
-        fiscal_years::close(
-            &state.pool,
-            current_user.user_id,
-            current_user.company_id,
-            id,
-        )
+        fiscal_years::close(&state.pool, acteur, current_user.company_id, id)
     })
     .await?;
     Ok(Json(FiscalYearResponse::from(fy)))
@@ -583,19 +575,11 @@ pub async fn reopen_fiscal_year(
     // fournisseur demande désormais les autres exercices de l'année. Transaction
     // unique, audit compris, sûre à relancer ; un refus métier sort en
     // `DbError::Invariant`, qui ne se rejoue pas.
+    let acteur = current_user.acteur();
     let fy = kesh_db::retry::retry_on_deadlock("fiscal_years::reopen", || {
         let motif = motif.clone();
         let pool = state.pool.clone();
-        async move {
-            fiscal_years::reopen(
-                &pool,
-                current_user.user_id,
-                current_user.company_id,
-                id,
-                motif,
-            )
-            .await
-        }
+        async move { fiscal_years::reopen(&pool, acteur, current_user.company_id, id, motif).await }
     })
     .await
     .map_err(map_reopen_error)?;

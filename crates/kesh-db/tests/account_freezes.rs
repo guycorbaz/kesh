@@ -175,17 +175,29 @@ async fn la_modification_d_un_compte_gele_conserve_ses_bornes(pool: MySqlPool) {
         parent: Default::default(),
         default_vat_code: Default::default(),
     };
-    let apres = accounts::update(&pool, id, a.version, s.admin_user_id, changes, true)
-        .await
-        .expect("modification");
+    let apres = accounts::update(
+        &pool,
+        id,
+        a.version,
+        Acteur::utilisateur(s.admin_user_id),
+        changes,
+        true,
+    )
+    .await
+    .expect("modification");
     assert_eq!(apres.name, "Caisse renommée");
     assert_eq!(apres.frozen_full_through, Some(d(2025, 12, 31)));
     assert_eq!(apres.frozen_amounts_through, Some(d(2026, 3, 31)));
 
     // L'archivage et la réactivation ne les touchent pas non plus.
-    let archive = accounts::archive(&pool, id, apres.version, s.admin_user_id)
-        .await
-        .expect("archivage");
+    let archive = accounts::archive(
+        &pool,
+        id,
+        apres.version,
+        Acteur::utilisateur(s.admin_user_id),
+    )
+    .await
+    .expect("archivage");
     assert_eq!(archive.frozen_full_through, Some(d(2025, 12, 31)));
     assert_eq!(archive.frozen_amounts_through, Some(d(2026, 3, 31)));
 }
@@ -470,7 +482,7 @@ async fn le_gel_se_pose_sur_un_compte_archive(pool: MySqlPool) {
     let s = seed_accounting_company(&pool).await.unwrap();
     let id = caisse(&s);
     let a = lire(&pool, id).await;
-    accounts::archive(&pool, id, a.version, s.admin_user_id)
+    accounts::archive(&pool, id, a.version, Acteur::utilisateur(s.admin_user_id))
         .await
         .expect("archivage");
     let gele = accounts::freeze(

@@ -691,12 +691,12 @@ pub async fn create_account(
     // (verrou exclusif sur sa ligne) ; une écriture CHF sur ce parent le tient
     // en partage puis demande `companies` en partage à son `INSERT` — cycle.
     // Le dépôt ouvre et conclut sa propre transaction à chaque tentative.
-    let user_id = current_user.user_id;
+    let acteur = current_user.acteur();
     let account = crate::retry::retry_app_on_deadlock("accounts::create", || {
         let new = new.clone();
         let pool = state.pool.clone();
         async move {
-            accounts::create(&pool, user_id, new)
+            accounts::create(&pool, acteur, new)
                 .await
                 .map_err(AppError::from)
         }
@@ -790,16 +790,16 @@ pub async fn update_account(
     // un `PUT` ou un `PATCH` de compte bancaire tient le type en partagé et
     // l'écrivain d'un `INSERT` concurrent peut fermer un cycle avec lui. Le
     // dépôt ouvre et conclut sa propre transaction à chaque tentative.
-    let (version, user_id, confirm) = (
+    let (version, acteur, confirm) = (
         req.version,
-        current_user.user_id,
+        current_user.acteur(),
         req.confirm_account_retype,
     );
     let account = crate::retry::retry_app_on_deadlock("accounts::update", || {
         let changes = changes.clone();
         let pool = state.pool.clone();
         async move {
-            accounts::update(&pool, id, version, user_id, changes, confirm)
+            accounts::update(&pool, id, version, acteur, changes, confirm)
                 .await
                 .map_err(AppError::from)
         }
@@ -920,12 +920,12 @@ async fn apply_groups_checked(
         }
     }
 
-    let (company_id, user_id) = (company.id, current_user.user_id);
+    let (company_id, acteur) = (company.id, current_user.acteur());
     let outcome = crate::retry::retry_app_on_deadlock("accounts::apply_groups", || {
         let pool = state.pool.clone();
         let groups = groups.clone();
         async move {
-            accounts::apply_groups(&pool, company_id, user_id, &groups)
+            accounts::apply_groups(&pool, company_id, acteur, &groups)
                 .await
                 .map_err(group_step_error)
         }
@@ -1019,11 +1019,11 @@ pub async fn archive_account(
     // risque — le dépôt ouvre et conclut sa propre transaction à chaque
     // tentative et refait tous ses contrôles — et rend alors le refus métier
     // (`ACCOUNT_IS_MIRROR`) plutôt qu'un 500 (revue P1 de la 47-2, L4).
-    let (version, user_id, confirm) = (req.version, current_user.user_id, req.confirm_designated);
+    let (version, acteur, confirm) = (req.version, current_user.acteur(), req.confirm_designated);
     let account = crate::retry::retry_app_on_deadlock("accounts::archive", || {
         let pool = state.pool.clone();
         async move {
-            accounts::archive_guarded(&pool, id, version, user_id, confirm)
+            accounts::archive_guarded(&pool, id, version, acteur, confirm)
                 .await
                 .map_err(AppError::from)
         }
@@ -1058,7 +1058,7 @@ pub async fn reactivate_account(
         &state.pool,
         id,
         req.version,
-        current_user.user_id,
+        current_user.acteur(),
         req.clear_role,
     )
     .await?;
@@ -1413,7 +1413,7 @@ fn refusal(account_id: i64, e: DbError) -> RefusDefaut {
 async fn apply_one_vat_default(
     tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
     company_id: i64,
-    user_id: i64,
+    acteur: Acteur,
     item: &VatDefaultItem,
 ) -> Result<AcceptedVatDefault, RefusDefaut> {
     let id = item.account_id;
@@ -1438,7 +1438,7 @@ async fn apply_one_vat_default(
         company_id,
         id,
         item.version,
-        user_id,
+        acteur,
         item.vat_code_id,
     )
     .await
@@ -1468,7 +1468,7 @@ async fn apply_one_vat_default(
 async fn apply_vat_defaults_once(
     pool: &sqlx::MySqlPool,
     company_id: i64,
-    user_id: i64,
+    acteur: Acteur,
     items: &[VatDefaultItem],
 ) -> Result<ApplyVatDefaultsResponse, AppError> {
     let mut tx = kesh_db::pool::begin_read_committed(pool).await?;
@@ -1482,7 +1482,7 @@ async fn apply_vat_defaults_once(
             .execute(&mut *tx)
             .await
             .map_err(map_db_error)?;
-        match apply_one_vat_default(&mut tx, company_id, user_id, item).await {
+        match apply_one_vat_default(&mut tx, company_id, acteur, item).await {
             Ok(accepte) => {
                 sqlx::query(&format!("RELEASE SAVEPOINT {point}"))
                     .execute(&mut *tx)
@@ -1541,11 +1541,11 @@ pub async fn apply_vat_defaults(
         return Err(AppError::Validation("accounts: accountId en double".into()));
     }
     let company = get_company_for(&current_user, &state.pool).await?;
-    let (company_id, user_id) = (company.id, current_user.user_id);
+    let (company_id, acteur) = (company.id, current_user.acteur());
     let reponse = crate::retry::retry_app_on_deadlock("accounts::apply_vat_defaults", || {
         let pool = state.pool.clone();
         let items = items.clone();
-        async move { apply_vat_defaults_once(&pool, company_id, user_id, &items).await }
+        async move { apply_vat_defaults_once(&pool, company_id, acteur, &items).await }
     })
     .await?;
     Ok(Json(reponse))

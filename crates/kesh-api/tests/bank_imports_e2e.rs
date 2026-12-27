@@ -8,6 +8,7 @@
 
 mod common;
 
+use kesh_db::entities::Acteur;
 use std::net::SocketAddr;
 use std::path::Path;
 use std::sync::Arc;
@@ -112,7 +113,7 @@ fn forge_jwt(user_id: i64, role: &str, company_id: i64) -> String {
     jsonwebtoken::encode(
         &Header::new(Algorithm::HS256),
         &claims,
-        &EncodingKey::from_secret(TEST_JWT_SECRET),
+        &EncodingKey::from_secret(TEST_JWT_SECRET).expect("secret de test"),
     )
     .unwrap()
 }
@@ -795,10 +796,14 @@ async fn create_test_bank_profile_csv(pool: &MySqlPool, company_id: i64, user_id
         debit_sign: "positive".into(),
     };
     let mut tx = pool.begin().await.unwrap();
-    let p =
-        kesh_db::repositories::bank_profiles::create(&mut tx, company_id, &new_profile, user_id)
-            .await
-            .expect("create bank_profile");
+    let p = kesh_db::repositories::bank_profiles::create(
+        &mut tx,
+        company_id,
+        &new_profile,
+        Acteur::utilisateur(user_id),
+    )
+    .await
+    .expect("create bank_profile");
     tx.commit().await.unwrap();
     p.id
 }

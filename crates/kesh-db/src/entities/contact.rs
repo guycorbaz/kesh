@@ -191,6 +191,9 @@ pub struct Contact {
     pub email: Option<String>,
     pub phone: Option<String>,
     pub ide_number: Option<String>,
+    /// Numéro TVA du contact (Story 85-2, C-0-11) : numéro d'un autre pays, ou
+    /// numéro TVA suisse écrit en entier ; à côté de l'IDE.
+    pub vat_number: Option<String>,
     /// Numéro de client attribué par l'émetteur (Story 16-3b, #151). Saisi,
     /// jamais auto-généré (D1). Unique par société **entre contacts actifs**
     /// (un contact archivé libère son numéro, cf. migration 20260810000001).
@@ -235,6 +238,10 @@ pub struct NewContact {
     pub email: Option<String>,
     pub phone: Option<String>,
     pub ide_number: Option<String>,
+    /// Numéro TVA du contact (Story 85-2, C-0-11), `None` par défaut. Aucune
+    /// règle au dépôt (contrôle de forme : 85-4a).
+    #[serde(default)]
+    pub vat_number: Option<String>,
     /// Numéro de client attribué par l'émetteur (Story 16-3b, #151). Déjà
     /// normalisé par le caller (`normalize_optional` : trim, `""` → `None`) —
     /// `""` n'est PAS `NULL` pour un index UNIQUE et percuterait le cas
@@ -276,6 +283,10 @@ pub struct ContactUpdate {
     pub email: Option<String>,
     pub phone: Option<String>,
     pub ide_number: Option<String>,
+    /// Numéro TVA du contact (Story 85-2, C-0-11), `None` par défaut. Aucune
+    /// règle au dépôt (contrôle de forme : 85-4a).
+    #[serde(default)]
+    pub vat_number: Option<String>,
     /// Numéro de client attribué par l'émetteur (Story 16-3b, #151). Déjà
     /// normalisé par le caller (`normalize_optional` : trim, `""` → `None`) —
     /// `""` n'est PAS `NULL` pour un index UNIQUE et percuterait le cas

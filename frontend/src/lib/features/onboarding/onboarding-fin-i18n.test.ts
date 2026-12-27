@@ -43,6 +43,8 @@ const CLES = [
 	'onboarding-done-todo',
 	'onboarding-done-todo-vat',
 	'onboarding-done-todo-bank',
+	// 112-5a (#1222) : la ligne « compte créanciers », toujours affichée.
+	'onboarding-done-todo-payable',
 	'onboarding-start',
 	'onboarding-demo-loading',
 	'onboarding-demo-ready',
@@ -71,6 +73,15 @@ describe('fin de l’assistant — textes (#1187, AC9)', () => {
 
 	it('le texte neuf de la bannière (D5)', () => {
 		expect(fr.get('incomplete-banner-text')).toBe("Configuration incomplète : terminez-la avant d'utiliser Kesh.");
+	});
+
+	it('la ligne créanciers (#1222) : donnée de test, texte fr-CH et terme du catalogue', async () => {
+		expect(fr.get('onboarding-done-todo-payable')).toBe(
+			'Avant votre première facture fournisseur, vérifiez le compte créanciers dans Administration → Facturation.'
+		);
+		const { readFileSync } = await import('node:fs');
+		const src = readFileSync('src/lib/features/onboarding/OnboardingDone.svelte', 'utf8');
+		expect(src).toContain('data-testid="onboarding-done-todo-payable"');
 	});
 
 	it('les clés mortes de D2 ont disparu des catalogues et des sources', () => {

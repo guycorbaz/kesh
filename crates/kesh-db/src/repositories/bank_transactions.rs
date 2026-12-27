@@ -30,17 +30,20 @@ pub(crate) const COLUMNS: &str = "id, company_id, import_id, bank_account_id, bo
 /// Story 9-2b T3.2.7 — Liste **toutes** les transactions bancaires d'une
 /// company sans filtre `import_id`, pour l'export global ZIP. Tri stable
 /// `id ASC` (ordre d'insertion).
-pub async fn list_all_by_company(
-    pool: &MySqlPool,
+pub async fn list_all_by_company<'e, E>(
+    executor: E,
     company_id: i64,
-) -> Result<Vec<BankTransaction>, DbError> {
+) -> Result<Vec<BankTransaction>, DbError>
+where
+    E: sqlx::Executor<'e, Database = sqlx::MySql>,
+{
     sqlx::query_as::<_, BankTransaction>(&format!(
         "SELECT {COLUMNS} FROM bank_transactions \
          WHERE company_id = ? \
          ORDER BY id"
     ))
     .bind(company_id)
-    .fetch_all(pool)
+    .fetch_all(executor)
     .await
     .map_err(map_db_error)
 }
@@ -179,27 +182,4 @@ pub async fn existing_transactions_by_ids(
         }));
     }
     Ok(found)
-}
-
-/// Les identifiants de transaction, parmi `transaction_ids`, que le compte
-/// bancaire porte déjà, chacun une fois (Story 38-11b, AC-6) : lecture par
-/// identifiant seul, sans sens ni montant.
-///
-/// Même contrat qu'[`existing_transactions_by_ids`], sur laquelle elle est
-/// écrite (Story 39-13). Elle n'a plus d'appelant dans `kesh-api` depuis la
-/// Story 39-14 (le cœur commun lit `existing_transactions_by_ids`) ; elle
-/// reste publique parce qu'une branche d'epic non encore fusionnée l'appelle.
-pub async fn existing_transaction_ids(
-    conn: &mut sqlx::MySqlConnection,
-    company_id: i64,
-    bank_account_id: i64,
-    transaction_ids: &[String],
-) -> Result<std::collections::HashSet<String>, DbError> {
-    Ok(
-        existing_transactions_by_ids(conn, company_id, bank_account_id, transaction_ids)
-            .await?
-            .into_iter()
-            .map(|t| t.transaction_id)
-            .collect(),
-    )
 }

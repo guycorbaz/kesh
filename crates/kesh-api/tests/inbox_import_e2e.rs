@@ -13,6 +13,7 @@
 //! `libpdfium.so` pour les fixtures PDF (aucune ici — fixtures PNG via rxing).
 #![allow(clippy::too_many_arguments)]
 
+use kesh_db::entities::Acteur;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -154,7 +155,7 @@ fn forge_jwt_role(user_id: i64, company_id: i64, role: &str) -> String {
     jsonwebtoken::encode(
         &Header::new(Algorithm::HS256),
         &claims,
-        &EncodingKey::from_secret(TEST_JWT_SECRET),
+        &EncodingKey::from_secret(TEST_JWT_SECRET).expect("secret de test"),
     )
     .unwrap()
 }
@@ -179,8 +180,9 @@ async fn setup(pool: &MySqlPool) -> Ctx {
     .unwrap();
     let supplier_id = contacts::create(
         pool,
-        seeded.admin_user_id,
+        Acteur::utilisateur(seeded.admin_user_id),
         NewContact {
+            vat_number: None,
             company_id: seeded.company_id,
             contact_type: ContactType::Entreprise,
             name: "Fournisseur SA".into(),
@@ -1458,31 +1460,16 @@ fn assert_moved_to(app: &TestApp, entry: &Value, file_name: &str, hash8: Option<
 }
 
 /// Attend qu'une autre connexion de la base du test exécute une requête qui
-/// commence par `debut` — c'est-à-dire, dans les montages de course ci-dessous,
-/// qu'elle soit bloquée sur le verrou de ligne tenu par le test. Lu dans
-/// `information_schema.PROCESSLIST`, qui montre ses propres sessions sans le droit
-/// `PROCESS`.
+/// porte `debut` — c'est-à-dire, dans les montages de course ci-dessous,
+/// qu'elle soit bloquée sur le verrou de ligne tenu par le test. Délègue à la
+/// sonde partagée `kesh_db::test_fixtures::attendre_une_requete_en_cours`
+/// (#1580). Deux écarts avec la copie qu'elle remplace, sans effet ici : le
+/// motif est cherché **dans** le texte (non plus en tête), ce qu'aucune autre
+/// requête de la base du test ne porte ; l'attente panique au bout de **dix**
+/// secondes, non trente — les trente secondes datent de l'écriture de la copie
+/// (Story 34-9), sans besoin constaté depuis (`git log -L`).
 async fn attendre_requete_bloquee(pool: &MySqlPool, debut: &str) {
-    let motif = format!("{debut}%");
-    let limite = std::time::Instant::now() + std::time::Duration::from_secs(30);
-    loop {
-        let n: i64 = sqlx::query_scalar(
-            "SELECT COUNT(*) FROM information_schema.PROCESSLIST \
-             WHERE DB = DATABASE() AND ID <> CONNECTION_ID() AND INFO LIKE ?",
-        )
-        .bind(&motif)
-        .fetch_one(pool)
-        .await
-        .unwrap();
-        if n > 0 {
-            return;
-        }
-        assert!(
-            std::time::Instant::now() < limite,
-            "aucune requête « {debut} » en cours après 30 s : le montage n'exerce rien"
-        );
-        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
-    }
+    kesh_db::test_fixtures::attendre_une_requete_en_cours(pool, &[debut], || false).await;
 }
 
 /// Lance un import dans une tâche à part (le test garde la main pour libérer un
@@ -1958,6 +1945,16 @@ async fn complete_closed_fiscal_year_keeps_to_complete(pool: MySqlPool) {
     .await;
 
     // Date hors de tout exercice ouvert (le seed couvre 2020-2030).
+    // Story 85-7a (#396 a) : le taux se contrôle à la date de la pièce ; le
+    // taux 0 de 2015 est déclaré (le semis ne pose que ceux de 2024).
+    sqlx::query(
+        "INSERT INTO vat_rates (company_id, category, label, rate, valid_from, valid_to) \
+         VALUES (?, 'custom', 'test-custom', 0, '2010-01-01', NULL)",
+    )
+    .bind(ctx.seeded.company_id)
+    .execute(&pool)
+    .await
+    .unwrap();
     let mut body = complete_body(
         ctx.supplier_id,
         ctx.seeded.accounts["4000"],
@@ -2085,8 +2082,10 @@ async fn complete_amount_mismatch_and_sub_centime_blocked(pool: MySqlPool) {
     assert_eq!(staging_status(&pool, s2).await, "to_complete");
 
     // (c) Story v017-3b (AC-6, validation P2, R2) — la complétion passe par la
-    // MÊME passe de forme que la saisie : un produit négatif et sous le centime
-    // y reçoit le refus de positivité, comme `POST /supplier-invoices`. Tue M13.
+    // MÊME passe de forme que la saisie : une quantité négative (produit négatif
+    // et sous le centime) y reçoit le refus de positivité, comme
+    // `POST /supplier-invoices`. Tue M13. Story 111-1 : le plancher est en tête
+    // de route, donc 400 `VALIDATION_ERROR` qui nomme la ligne (non plus 409).
     let s3 = seed_staging(
         &pool,
         ctx.seeded.company_id,
@@ -2113,9 +2112,13 @@ async fn complete_amount_mismatch_and_sub_centime_blocked(pool: MySqlPool) {
         .send()
         .await
         .unwrap();
-    assert_eq!(r3.status(), 409);
+    assert_eq!(r3.status(), 400);
     let b3: Value = r3.json().await.unwrap();
-    assert_eq!(b3["error"]["code"], "ILLEGAL_STATE_TRANSITION");
+    assert_eq!(b3["error"]["code"], "VALIDATION_ERROR");
+    assert_eq!(
+        b3["error"]["message"],
+        "Ligne 1 : la quantité doit être strictement positive"
+    );
     assert_eq!(staging_status(&pool, s3).await, "to_complete");
     assert_eq!(
         supplier_invoice_count(&pool, ctx.seeded.company_id).await,
@@ -2974,8 +2977,9 @@ async fn complete_with_qr_refuses_payment_fields_in_body(pool: MySqlPool) {
 async fn make_contact(pool: &MySqlPool, ctx: &Ctx, name: &str) -> i64 {
     contacts::create(
         pool,
-        ctx.seeded.admin_user_id,
+        Acteur::utilisateur(ctx.seeded.admin_user_id),
         NewContact {
+            vat_number: None,
             company_id: ctx.seeded.company_id,
             contact_type: ContactType::Entreprise,
             name: name.into(),
@@ -3188,6 +3192,14 @@ async fn supplier_candidates_by_iban(pool: MySqlPool) {
         .map(|c| c["id"].as_i64().unwrap())
         .collect();
     assert_eq!(ids, vec![a, g, b], "ordre, filtres et plafond : {body}");
+    // 72-6a (AC 8) : le décompte de factures émises n'existe que sur les contacts
+    // du carnet ; il est absent des candidats fournisseur.
+    for c in body["candidates"].as_array().unwrap() {
+        assert!(
+            c.get("clientInvoiceCount").is_none(),
+            "clientInvoiceCount absent des candidats : {body}"
+        );
+    }
     assert!(
         !body.to_string().contains("CH93") && !body.to_string().contains("ch93"),
         "l'IBAN ne sort pas dans la réponse : {body}"

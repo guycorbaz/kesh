@@ -144,7 +144,9 @@ const SITES_INDIRECTS: &[(&str, &str, &[&str])] = &[
     (
         "crates/kesh-db/src/repositories/accounts.rs",
         "`match` sur l'ampleur du retypage : un compte MOUVEMENTÉ dont le type change \
-         est `account.retyped`, tout autre changement `account.updated` (Story 25-2-a)",
+         est `account.retyped`, tout autre changement `account.updated` (Story 25-2-a) ; \
+         le parent rendu non imputable par la création d'un enfant est aussi un \
+         `account.updated` (`mark_parent_non_postable_in_tx`, Story 111-2)",
         &["account.retyped", "account.updated"],
     ),
     (

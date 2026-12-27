@@ -516,13 +516,14 @@ async fn run_backup_and_restore(
     .map_err(|e| AppError::AdminFullImportFailed(format!("écriture des pièces : {e}")))?;
 
     // 5. Restore transactionnel (DELETE+INSERT, FK_CHECKS gérés dans kesh-db).
-    let (tables_restored, rows_restored) =
+    let (tables_restored, rows_restored, audit_entries_already_present) =
         kesh_db::backup::restore_tables_in_tx(&mut tx, &parsed.tables)
             .await
             .map_err(|e| AppError::AdminFullImportFailed(format!("restore : {e}")))?;
 
-    // Garde de cohérence : autant de lignes insérées que lues du backup, en
-    // **excluant `onboarding_state`** (non restaurée, DC11). Un écart signale
+    // Garde de cohérence : autant de lignes insérées **ou reconnues** (entrées
+    // du journal d'audit déjà présentes à l'identique, non réinsérées) que
+    // lues du backup, en **excluant `onboarding_state`** (non restaurée, DC11). Un écart signale
     // qu'un INSERT a silencieusement perdu des lignes → rollback diagnostique.
     let onboarding_rows = parsed
         .tables
@@ -532,7 +533,7 @@ async fn run_backup_and_restore(
     let expected_rows = parsed.total_rows - onboarding_rows;
     if rows_restored != expected_rows {
         return Err(AppError::AdminFullImportFailed(format!(
-            "incohérence restore : {rows_restored} lignes insérées, {expected_rows} attendues"
+            "incohérence restore : {rows_restored} lignes insérées ou reconnues, {expected_rows} attendues"
         )));
     }
 
@@ -765,6 +766,11 @@ async fn run_backup_and_restore(
         "triggered_by_user": current_user.user_id,
         "tables_restored": tables_restored,
         "rows_restored": rows_restored,
+        // Story 110-1 (#1964) — entrées du journal d'audit de l'archive
+        // reconnues (identiques, hors `id`, à une entrée déjà présente) et donc
+        // non réinsérées ; comprises dans `rows_restored`. Un appariement
+        // automatique ne doit pas être muet.
+        "audit_entries_already_present": audit_entries_already_present,
         "files_restored": files_restored,
         "files_missing": files_missing,
         // Story 16-1c — rapport de rejeu. Cette information de diagnostic vit

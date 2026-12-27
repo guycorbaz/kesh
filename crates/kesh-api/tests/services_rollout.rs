@@ -147,7 +147,7 @@ fn forge_jwt(user_id: i64, role: &str, company_id: i64) -> String {
     jsonwebtoken::encode(
         &Header::new(Algorithm::HS256),
         &claims,
-        &EncodingKey::from_secret(TEST_JWT_SECRET),
+        &EncodingKey::from_secret(TEST_JWT_SECRET).expect("secret de test"),
     )
     .unwrap()
 }
@@ -186,7 +186,7 @@ struct Livres {
     brouillon_id: i64,
     /// Une facture validée portant un règlement partiel (50.00 sur 108.10).
     facture_reglee_id: i64,
-    /// Une facture fournisseur ouverte.
+    /// Une facture fournisseur validée.
     facture_fournisseur_id: i64,
 }
 
@@ -299,14 +299,18 @@ async fn poser_facture_au_taux(
 ) -> i64 {
     let (facture, _) = invoices::create(
         pool,
-        s.admin_user_id,
+        Acteur::utilisateur(s.admin_user_id),
         NewInvoice {
+            vat_rounding: Default::default(),
+            reverse_charge: None,
             company_id: s.company_id,
             contact_id,
             date,
             due_date: Some(echeance),
             payment_terms: None,
             lines: vec![NewInvoiceLine {
+                vat_code_id: None,
+                price_type: Default::default(),
                 revenue_account_id: None,
                 line_type: kesh_db::entities::LineType::Priced,
                 description: "Prestation synthétique".into(),
@@ -320,9 +324,14 @@ async fn poser_facture_au_taux(
     .await
     .expect("facture synthétique");
     if valider {
-        invoices::validate_invoice(pool, s.company_id, facture.id, s.admin_user_id)
-            .await
-            .expect("validation synthétique");
+        invoices::validate_invoice(
+            pool,
+            s.company_id,
+            facture.id,
+            Acteur::utilisateur(s.admin_user_id),
+        )
+        .await
+        .expect("validation synthétique");
     }
     facture.id
 }
@@ -337,7 +346,7 @@ async fn regler(
 ) {
     invoice_settlements_write::settle_invoice(
         pool,
-        s.admin_user_id,
+        Acteur::utilisateur(s.admin_user_id),
         s.company_id,
         facture_id,
         SettlementChoice::InternalAccount {
@@ -379,7 +388,7 @@ async fn poser_contact_fournisseur(pool: &MySqlPool, company_id: i64, nom: &str)
     .last_insert_id() as i64
 }
 
-/// Une facture fournisseur de 100.00 (TVA 0), ouverte, au patron de
+/// Une facture fournisseur de 100.00 (TVA 0), validée, au patron de
 /// `supplier_settlement_cancel_e2e.rs` (compte fournisseurs par défaut posé à
 /// 2000, que le seed ne désigne pas) ; rend son id.
 async fn poser_facture_fournisseur(
@@ -397,9 +406,14 @@ async fn poser_facture_fournisseur(
     .execute(pool)
     .await
     .expect("compte fournisseurs");
+    // Story 85-7a (#396 a) : le taux 0 se contrôle à la date (pièces d'avant 2024).
+    kesh_db::test_fixtures::ensure_custom_vat_rate(pool, s.company_id, Decimal::ZERO)
+        .await
+        .expect("taux 0");
     supplier_invoices::create_validated(
         pool,
         NewSupplierInvoice {
+            prices_include_vat: false,
             company_id: s.company_id,
             contact_id: fournisseur,
             supplier_invoice_number: Some(numero.into()),
@@ -411,6 +425,9 @@ async fn poser_facture_fournisseur(
             expected_payment_amount: None,
             project_id: None,
             lines: vec![NewSupplierInvoiceLine {
+                vat_code_id: None,
+                vat_amount: None,
+                declared_base_amount: None,
                 description: "Prestation synthétique".into(),
                 quantity: dec!(1),
                 unit_price: dec!(100.00),
@@ -418,7 +435,7 @@ async fn poser_facture_fournisseur(
                 expense_account_id: s.accounts["4000"],
             }],
         },
-        s.admin_user_id,
+        Acteur::utilisateur(s.admin_user_id),
     )
     .await
     .expect("facture fournisseur synthétique")

@@ -15,6 +15,7 @@ use kesh_db::entities::company::Company;
 use kesh_db::entities::contact::{Contact, ContactType};
 use kesh_db::errors::DbError;
 use kesh_db::repositories::contacts::{self, ContactListQuery, ContactListResult};
+use kesh_db::repositories::invoices;
 
 /// Réexporté pour l'outil MCP `kesh_contacts` de la 32-9b (C-32-9-25) :
 /// `src/mcp/` ne nomme pas `kesh_db::repositories`.
@@ -74,6 +75,9 @@ pub struct PageContacts {
     pub page: ContactListResult,
     /// La société du contexte.
     pub societe: Company,
+    /// Le décompte des factures émises de chaque contact de la page, en une
+    /// requête groupée (Story 72-6a, D5) ; clé : identifiant du contact.
+    pub nb_factures: std::collections::HashMap<i64, i64>,
 }
 
 /// Un contact, avec la société (pour la présentation).
@@ -83,6 +87,8 @@ pub struct FicheContact {
     pub contact: Contact,
     /// La société du contexte.
     pub societe: Company,
+    /// Le décompte des factures émises du contact (Story 72-6a, D5).
+    pub nb_factures: i64,
 }
 
 /// La page de contacts de la société du contexte.
@@ -119,7 +125,16 @@ pub async fn lister(
     };
     let page =
         contacts::list_by_company_paginated(lecture.pool(), acces.company_id(), query).await?;
-    Ok(PageContacts { page, societe })
+    // Story 72-6a (D5) : le décompte des factures émises de la page, en UNE
+    // requête groupée (jamais une par contact).
+    let ids: Vec<i64> = page.items.iter().map(|c| c.id).collect();
+    let nb_factures =
+        invoices::count_issued_by_contacts(lecture.pool(), acces.company_id(), &ids).await?;
+    Ok(PageContacts {
+        page,
+        societe,
+        nb_factures,
+    })
 }
 
 /// La fiche du contact `id` de la société du contexte.
@@ -141,5 +156,11 @@ pub async fn detail(
     let societe =
         crate::helpers::company_for_ids(lecture.pool(), acces.company_id(), acces.user_id())
             .await?;
-    Ok(FicheContact { contact, societe })
+    let nb_factures =
+        invoices::count_issued_by_contact(lecture.pool(), acces.company_id(), contact.id).await?;
+    Ok(FicheContact {
+        contact,
+        societe,
+        nb_factures,
+    })
 }

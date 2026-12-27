@@ -21,6 +21,8 @@ export interface CodeTva {
 	deductiblePct: string;
 	active: boolean;
 	jurisdiction?: string;
+	/** Story 85-6b2 — l'attribut d'autoliquidation du code (85-6b1). */
+	reverseCharge?: boolean;
 }
 
 /** Crée un compte du plan. */
@@ -43,8 +45,14 @@ export async function saisir(ctx: APIRequestContext, data: Record<string, unknow
 	return ((await r.json()) as { id: number }).id;
 }
 
-/** Les codes du jeu suisse (installé s'il manque), et les trois de la recette : vente au taux normal, diminution, achat déductible. */
-export async function codesDeRecette(ctx: APIRequestContext): Promise<{ vente: CodeTva; diminution: CodeTva; achat: CodeTva }> {
+/**
+ * Les codes du jeu suisse (installé s'il manque), et ceux de la recette : vente au taux normal,
+ * diminution, achat déductible — et (Story 85-6b2) le code à l'attribut d'autoliquidation,
+ * retrouvé **par son attribut** (`reverseCharge`), jamais par son nom.
+ */
+export async function codesDeRecette(
+	ctx: APIRequestContext,
+): Promise<{ vente: CodeTva; diminution: CodeTva; achat: CodeTva; autoliquidation: CodeTva }> {
 	const jeu = await ctx.post('/api/v1/vat-codes/swiss-set');
 	expect(jeu.ok() || jeu.status() === 409, `jeu suisse : ${jeu.status()}`).toBeTruthy();
 	const codes = (await (await ctx.get('/api/v1/vat-codes')).json()) as CodeTva[];
@@ -55,7 +63,9 @@ export async function codesDeRecette(ctx: APIRequestContext): Promise<{ vente: C
 		(c) => ch(c) && c.kind === 'purchase' && c.formBox === 400 && c.rateCategory === 'normal' && Number(c.deductiblePct) === 100,
 	)!;
 	expect(vente && diminution && achat, 'codes du jeu suisse retrouvés par genre et chiffre').toBeTruthy();
-	return { vente, diminution, achat };
+	const autoliquidation = codes.find((c) => ch(c) && c.kind === 'sale' && c.reverseCharge === true)!;
+	expect(autoliquidation, 'code à l’attribut d’autoliquidation retrouvé par son attribut').toBeTruthy();
+	return { vente, diminution, achat, autoliquidation };
 }
 
 /**

@@ -18,7 +18,10 @@
  * `FISCAL_YEAR_INVALID` n'est plus produit (variante gardée, issue #1759).
  */
 import { i18nMsg } from "$lib/shared/utils/i18n.svelte";
-import { periodLockedThrough } from "$lib/shared/utils/settlement-cancel-blocked";
+import {
+  periodLockedThrough,
+  vatPeriodFiledPeriod,
+} from "$lib/shared/utils/settlement-cancel-blocked";
 
 export type SupplierInvoiceCancelCode =
   // Story v017-4b (#849, AC-25) — rang 1 du serveur (AC-13 de la 4a) : un brouillon
@@ -33,6 +36,8 @@ export type SupplierInvoiceCancelCode =
   | "ACCOUNT_ARCHIVED"
   // Story 63-1 — l'écriture d'achat est sous la borne du verrou de période.
   | "PERIOD_LOCKED"
+  // Story 85-5 (revue de code P3, M1) — écriture d'achat codée dans une période de TVA déposée.
+  | "VAT_PERIOD_FILED"
   // Inatteignable depuis la Story 63-1 ; gardé (issue #1759).
   | "FISCAL_YEAR_INVALID"
   | "SUPPLIER_INVOICE_IN_PAYMENT_BATCH";
@@ -86,6 +91,14 @@ export function supplierInvoiceCancelMessage(
         i18nMsg(
           "supplier-invoices-cancel-blocked-period-locked",
           "L'écriture d'achat de cette facture est dans une période verrouillée : pour pouvoir l'annuler, un administrateur doit faire reculer le verrou avant sa date.",
+        ),
+        label,
+      );
+    case "VAT_PERIOD_FILED":
+      return vatPeriodFiledPeriod(
+        i18nMsg(
+          "supplier-invoices-cancel-blocked-vat-period-filed",
+          "L'écriture d'achat de cette facture porte de la TVA codée dans une période de TVA déposée : elle ne s'annule pas. Corrigez par une écriture datée d'une période ouverte, ou demandez à un administrateur de rouvrir le décompte.",
         ),
         label,
       );

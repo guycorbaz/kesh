@@ -191,6 +191,37 @@ async fn colonne_posterieure(pool: &MySqlPool, poser: bool) {
     // Story 49-1a : `line_type` (`20261118000002`), écrit et lu par les gestes
     // vivants de la facture et de l'avoir.
     common::colonnes_types_de_ligne(pool, poser).await;
+    // Story 85-4a — la validation d'une facture lit le statut TVA de sa date
+    // (`vat_settings::status_at_on`) : les deux tables de `20261203000003`,
+    // postérieures à la fenêtre, posées vides le temps de la fixture (aucune
+    // inscription : société non assujettie, écriture d'avant), retirées avant la
+    // montée qui les recrée.
+    let tables: [&str; 2] = if poser {
+        [
+            "CREATE TABLE vat_registrations (id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, \
+             company_id BIGINT NOT NULL, registered_from DATE NOT NULL, registered_to DATE NULL, \
+             vat_number VARCHAR(32) NOT NULL, version INT NOT NULL DEFAULT 0, \
+             created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3), \
+             updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3), \
+             jurisdiction CHAR(2) NOT NULL DEFAULT 'CH', scheme VARCHAR(16) NOT NULL DEFAULT 'domestic')",
+            "CREATE TABLE vat_years (id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, \
+             company_id BIGINT NOT NULL, year SMALLINT NOT NULL, method VARCHAR(16) NOT NULL, \
+             periodicity VARCHAR(16) NOT NULL, consideration VARCHAR(16) NOT NULL, \
+             received_authorized_on DATE NULL, afc_reference VARCHAR(64) NULL, \
+             prices_include_vat BOOLEAN NOT NULL DEFAULT FALSE, \
+             round_payable_to_5ct BOOLEAN NOT NULL DEFAULT FALSE, version INT NOT NULL DEFAULT 0, \
+             created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3), \
+             updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3))",
+        ]
+    } else {
+        ["DROP TABLE vat_registrations", "DROP TABLE vat_years"]
+    };
+    for sql in tables {
+        sqlx::query(sql)
+            .execute(pool)
+            .await
+            .expect("tables du réglage TVA, postérieures à la fenêtre");
+    }
     // Story 38-11b — le paiement fournisseur lit `bank_accounts.provider`
     // (refus d'un compte PayPal), colonne de `20261120000001` : même geste.
     let sql = if poser {
@@ -513,14 +544,24 @@ async fn rattrapage(pool: &MySqlPool, verrou: bool) -> Rattrapage {
     .expect("paiement interne annulé");
     let payee_annulee = ff(dec!(104.00), jour(200), Some("A-1")).await;
     payer(pool, &seeded, &ach, payee_annulee, jour(140)).await;
-    supplier_invoices::cancel(pool, societe_id, payee_annulee, seeded.admin_user_id)
-        .await
-        .expect("facture payée annulée");
+    supplier_invoices::cancel(
+        pool,
+        societe_id,
+        payee_annulee,
+        Acteur::utilisateur(seeded.admin_user_id),
+    )
+    .await
+    .expect("facture payée annulée");
     let detache_cp = ff(dec!(105.00), jour(200), Some("A-2")).await;
     let detache = payer(pool, &seeded, &ach, detache_cp, jour(140)).await;
-    supplier_invoices::cancel(pool, societe_id, detache_cp, seeded.admin_user_id)
-        .await
-        .expect("facture payée annulée");
+    supplier_invoices::cancel(
+        pool,
+        societe_id,
+        detache_cp,
+        Acteur::utilisateur(seeded.admin_user_id),
+    )
+    .await
+    .expect("facture payée annulée");
     journal_entries::reverse(
         pool,
         societe_id,
@@ -531,9 +572,14 @@ async fn rattrapage(pool: &MySqlPool, verrou: bool) -> Rattrapage {
     .await
     .expect("règlement détaché contre-passé");
     let ouverte_annulee = ff(dec!(106.00), jour(200), Some("A-3")).await;
-    supplier_invoices::cancel(pool, societe_id, ouverte_annulee, seeded.admin_user_id)
-        .await
-        .expect("facture ouverte annulée");
+    supplier_invoices::cancel(
+        pool,
+        societe_id,
+        ouverte_annulee,
+        Acteur::utilisateur(seeded.admin_user_id),
+    )
+    .await
+    .expect("facture validée annulée");
     let ouverte = ff(dec!(107.00), jour(200), Some("O-1")).await;
     let sans_numero = ff(dec!(108.00), jour(200), None).await;
     payer(pool, &seeded, &ach, sans_numero, jour(140)).await;
@@ -631,7 +677,7 @@ async fn rattrapage(pool: &MySqlPool, verrou: bool) -> Rattrapage {
     if verrou {
         companies::lock_books(
             pool,
-            seeded.admin_user_id,
+            Acteur::utilisateur(seeded.admin_user_id),
             societe_id,
             jour(250),
             crate::jour::aujourd_hui_test(),
@@ -922,9 +968,14 @@ async fn backfill_pairs_reversals_by_position(pool: MySqlPool) {
         Some("X"),
     )
     .await;
-    supplier_invoices::cancel(&pool, seeded.company_id, annulee, seeded.admin_user_id)
-        .await
-        .expect("facture annulée");
+    supplier_invoices::cancel(
+        &pool,
+        seeded.company_id,
+        annulee,
+        Acteur::utilisateur(seeded.admin_user_id),
+    )
+    .await
+    .expect("facture annulée");
     let achat_annule = achat(&pool, annulee).await;
     let ligne_achat: i64 = sqlx::query_scalar(
         "SELECT id FROM journal_entry_lines WHERE entry_id = ? AND account_id = ?",

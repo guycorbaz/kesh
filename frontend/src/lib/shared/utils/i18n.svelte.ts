@@ -45,6 +45,8 @@ export async function loadI18nMessages(): Promise<void> {
 		);
 		_messages = data.messages;
 		if (data.locale) _locale = data.locale;
+		// #1992 — la page déclare la langue de l'installation aux lecteurs d'écran.
+		if (data.locale && typeof document !== 'undefined') document.documentElement.lang = data.locale;
 	} catch {
 		// Fallback silencieux — les labels par défaut sont en français
 	}

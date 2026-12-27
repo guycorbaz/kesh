@@ -145,11 +145,11 @@
 	{/if}
 
 	<div class="grid grid-cols-2 gap-2">
-		<Input placeholder={i18nMsg('field-first-name', 'Prénom')} bind:value={addFirstName} maxlength={70} />
-		<Input placeholder={i18nMsg('field-last-name', 'Nom')} bind:value={addLastName} maxlength={70} />
-		<Input placeholder={i18nMsg('contact-persons-role', 'Fonction')} bind:value={addRole} maxlength={100} />
-		<Input placeholder={i18nMsg('contact-form-email', 'Email')} bind:value={addEmail} maxlength={320} />
-		<Input placeholder={i18nMsg('contact-form-phone', 'Téléphone')} bind:value={addPhone} maxlength={50} />
+		<Input placeholder={i18nMsg('field-first-name', 'Prénom')} bind:value={addFirstName} />
+		<Input placeholder={i18nMsg('field-last-name', 'Nom')} bind:value={addLastName} />
+		<Input placeholder={i18nMsg('contact-persons-role', 'Fonction')} bind:value={addRole} />
+		<Input placeholder={i18nMsg('contact-form-email', 'Email')} bind:value={addEmail} />
+		<Input placeholder={i18nMsg('contact-form-phone', 'Téléphone')} bind:value={addPhone} />
 		<Button type="button" onclick={addPerson} disabled={adding} data-testid="contact-person-add">
 			{i18nMsg('contact-persons-add', 'Ajouter')}
 		</Button>
