@@ -150,3 +150,5 @@ Développée le 2026-12-27 (Opus 5.6), à la suite du lot A et sur la même base
 - 2026-12-27 : développement, de la base au dernier contrôle ciblé ; écarts au Dev Agent Record. Revue de code à faire.
 - 2026-12-27 : revue de code P1 (Opus 5.6), commune aux deux lots, 0/0/1/6. Ici, L4 : bordure rouge des champs du nom au panneau *Nouveau fournisseur*. L5 sans changement.
 - 2026-12-27 : revue P2 ciblée (Sonnet 5.6) sur `cdf695372`, commune aux deux lots, 0/0/0/3, corrigée en un commit. Ici, L1 : la bordure rouge manquait au champ *Prénom* et se trouvait par erreur sur la liste *Type*. Tendance : P1 Opus 0/0/1/6, P2 ciblée Sonnet 0/0/0/3. Passe ciblée finale à venir.
+
+- **2026-12-27, clôture de la revue** : P1 Opus 0/0/1/6, P2 ciblée Sonnet 0/0/0/3, P3 ciblée Haiku 0/0/0/1. Le LOW de P3 est un angle mort assumé, contrôlé au code : la fiche d’un lot bloqué masque toute erreur de téléchargement, mais son bouton n’y existe plus (`{:else}` du même bloc) et seul un 409 relit la fiche ; aucun geste n’y mène. Gate complet et E2E complet en file, communs avec #2309.
