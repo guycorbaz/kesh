@@ -405,7 +405,7 @@ n'est déclarée qu'une fois, en `N − 1`, puis retirée — net nul, comme il 
     | contre-passation de la transition d'une pièce que des règlements ont suivie | angle mort A-7 : permis ; double imposition (convenu → reçu) ou TVA perdue (reçu → convenu) ; la concordance le montre (AC-13), le manuel l'écrit |
     | règlement daté de `N − 1` créé ou annulé **après** la confirmation | angle mort A-6 : la transition reste celle de la confirmation ; le reste de la pièce suit le grand livre et le dernier règlement solde le différé ; l'écart éventuel au 1.1.N se voit à la concordance |
     | pièce datée de `N − 1` **validée après** la confirmation (facture de décembre validée en janvier) | angle mort **A-10** : hors transition, qui ne se repropose pas tant qu'elle est active (C-3a-5) ; aucune double imposition ni perte — sa TVA est déclarée une fois, selon le mode de sa date (en `N − 1` en convenu ; au règlement en reçu, par le transfert de 87-2a) — mais à une autre période que celle de l'art. 106 OTVA ; invisible à la concordance (la pièce ouverte explique ses lignes) ; le manuel recommande de valider les pièces de `N − 1` avant de confirmer, ou, tant qu'aucune pièce transitionnée n'est réglée (A-7), de contre-passer la transition et de la reconfirmer |
-    | pièces réglées entre le 1.1.N et la confirmation | **résolu par construction** (C-3a-3) : reçu → convenu, le règlement a transféré le reste (87-2a) et la pièce n'est plus proposée ; convenu → reçu, la part réglée n'est pas retirée (seule la part encore due l'est), déclarée une fois en `N − 1` |
+    | pièces réglées entre le 1.1.N et la confirmation | ~~résolu par construction (C-3a-3) : reçu → convenu, le règlement a transféré le reste (87-2a) et la pièce n'est plus proposée ; convenu → reçu, la part réglée n'est pas retirée (seule la part encore due l'est), déclarée une fois en `N − 1`~~ *amendé le 2026-12-27 (revue d'intégration) : la somme de l'année était juste, non celle de chaque période quand la confirmation suit la première. La correction du 1.1.N se calcule sur l'état à la **fin de la première période** de `N` ; chaque règlement, solde ou avoir postérieur reçoit une **régularisation** inverse à sa date, liée à lui par l'audit (`entries[].regularizes`) et contre-passée avec lui s'il est annulé* |
 
 ### D. La concordance des comptes différés
 
@@ -740,7 +740,7 @@ une au moins par volet.
   retirée et portée au différé, puis transférée au paiement ; reçu → convenu : reste différé transféré au 1.1.N).
 - **C-3a-2** — `ConvenuVersRecu` écrit l'**inverse** d'un transfert (même forme de lignes) ; `RecuVersConvenu` est un
   transfert (même fonction) : un seul module, aucune forme neuve.
-- **C-3a-3** — La transition porte sur l'état **à la confirmation** (reste dû actuel, reste différé actuel) des pièces
+- **C-3a-3** — *(Amendé le 2026-12-27, revue d'intégration : l'état lu est celui de la fin de la première période de `N`, complété des régularisations des gestes postérieurs — AC-12. Les transitions se confirment dans l'ordre des années, `409 VAT_TRANSITION_OUT_OF_ORDER`.)* La transition porte sur l'état **à la confirmation** (reste dû actuel, reste différé actuel) des pièces
   datées au plus du 31.12.`N − 1` : les pièces réglées entre le 1.1.N et la confirmation sont traitées juste par
   construction, sans date de coupure à reconstituer.
 - **C-3a-4** — **Une écriture par pièce**, retrouvée par l'audit `vat_transition.posted` (`entries[]`), sans colonne

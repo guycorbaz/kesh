@@ -1638,36 +1638,57 @@ confirme. `year` est la première année du nouveau mode (`N`).
 | reçu → convenu | le reste différé **entier** est transféré (`D` différé / `C` TVA due désignée), forme d'un transfert de règlement ; chiffres 200 et 3xx | l'impôt préalable différé est déduit | le règlement en `N` n'écrit aucun transfert |
 
 - **`GET`** — tout rôle, clés d'API comprises ; aucune écriture, aucune trace. Réponse `200` : `{ year, direction,
-  reason, entryDate, posted, proposal, blockers }`. `direction` : `agreed_to_received`, `received_to_agreed` ou
+  reason, entryDate, posted, proposal, blockers, blockingYear, filedPeriods }`. `direction` : `agreed_to_received`, `received_to_agreed` ou
   `null` ; `reason` (non nul quand aucune proposition n'est faite) : `year_not_set`, `previous_year_not_set`,
   `same_consideration` (même mode — et, quelle que soit la méthode, même méthode et même mode : rien ne change),
   `method_not_served` (TDFN ou taux forfaitaire dont la méthode ou le mode change, ou changement de méthode : non
   servis). `entryDate`
-  vaut le 1er janvier de `N`. `posted` (`{ postedAt, postedBy, entries: [{ journalEntryId, entryNumber, pieceKind,
-  pieceId, pieceLabel? }] }`, `pieceLabel` le numéro de la pièce, absent si elle n'en a pas — *ajout additif de la
+  vaut le 1er janvier de `N`. `posted` (`{ postedAt, postedBy, entries: [{ journalEntryId, entryNumber, entryDate,
+  pieceKind, pieceId, pieceLabel? }] }`, `pieceLabel` le numéro de la pièce, absent si elle n'en a pas — *ajout additif de la
   même release*) est servi dès qu'une transition est active pour l'année, quel que soit `reason` ; `proposal` est
   alors `null`. `proposal` : `{ fingerprint, pieces: [{ kind, id, label, due, lines: [{ accountId, accountNumber,
-  debit, credit, vat: { codeId, role, group, baseAmount } }] }], ignored: [{ kind, id, label, reason }], totals: {
-  taxDue, inputTax } }` — `kind` `invoice` ou `supplierInvoice` ; `ignored[].reason` : `not_coded` (pièce sans code,
-  à recoder d'abord), `already_deferred` (toute la TVA du reste dû est déjà au différé), `inconsistent_remaining` (différé incohérent) ;
+  debit, credit, vat: { codeId, role, group, baseAmount } }], regularizations: [{ entryDate, settlementJournalEntryId,
+  settlementEntryNumber, lines }] }], ignored: [{ kind, id, label, reason }], totals: { taxDue, inputTax },
+  regularizationTotals? }` — `kind` `invoice` ou `supplierInvoice` ; `due` : le reste dû à la fin de la première période
+  de `N` ; `ignored[].reason` : `not_coded` (pièce sans code, à recoder d'abord), `not_coded_received` (pièce sans code
+  d'une année en contre-prestations reçues : ni la transition ni le recodage ne la corrigent, elle ne bloque pas et
+  n'entre pas au calcul ; à corriger par une écriture, manuel d'administration, « Les factures déjà écrites sans code
+  TVA »), `already_deferred` (toute la TVA du reste dû est déjà au différé), `inconsistent_remaining` (différé incohérent) ;
   `totals` signés, à deux décimales : négatifs pour `agreed_to_received`, positifs pour `received_to_agreed`. Une ligne
-  dont le compte cible n'est pas résolu porte `accountId` et `accountNumber` à `null`. `blockers` (liste close, ordre
-  fixe ; chacun est un refus que la `POST` rendrait) : `year_not_started`, `vat_payable_account_missing`,
+  dont le compte cible n'est pas résolu porte `accountId` et `accountNumber` à `null`. `blockers` (liste close ;
+  chacun est un refus que la `POST` rendrait) : `year_not_started`, `vat_payable_account_missing`,
   `vat_recoverable_account_missing`, `deferred_account_missing`, `deferred_account_ambiguous`,
-  `fiscal_year_unavailable`, `period_filed`, `not_registered_at_date`.
+  `fiscal_year_unavailable`, `period_filed`, `not_registered_at_date`, `regularization_period_filed` (la date d'une
+  régularisation tombe dans une période déposée : `filedPeriods` `[{ from, to }]` les nomme),
+  `earlier_transition_pending` et `later_transition_posted` (`blockingYear` : l'année à traiter d'abord ; voir
+  *L'ordre des années*).
+- **Les règlements postérieurs à la première période.** La correction se calcule sur les créances et les dettes à la
+  **fin de la première période de décompte** de `N` (mois, trimestre, semestre ou année, selon le réglage), comme si la
+  transition avait été confirmée à temps. Une facture réglée, soldée, annulée par un avoir ou payée **depuis** est du
+  nombre : elle est corrigée au 1er janvier, et chaque geste postérieur reçoit une **régularisation**, l'inverse de la
+  part de la correction qu'il a éteinte, écrite à sa date. Chaque période porte ainsi ce qu'elle aurait porté si la
+  transition avait été confirmée le 1er janvier. Un geste enregistré pendant une transition de `N`, contre-passée
+  depuis, a déjà suivi le mode de `N` : il n'est pas régularisé.
+- **L'ordre des années.** Les transitions se confirment dans l'ordre : `409 VAT_TRANSITION_OUT_OF_ORDER`, `details {
+  year, blockingYear, reason }`, si celle d'une année antérieure a des corrections à écrire et n'est pas passée
+  (`earlier_transition_pending`), ou si celle d'une année postérieure est déjà passée alors que celle-ci a des
+  corrections à écrire (`later_transition_posted` : contre-passer la postérieure, confirmer celle-ci, puis la
+  postérieure de nouveau).
 - **`POST`** — Administrateur et Comptable, clé `read-write` ; corps `{ "proposalFingerprint": "…" }` (l'empreinte
   lue). Dans une transaction, sous les verrous de la société, du réglage de l'année et des pièces : refus `400
   VAT_TRANSITION_NOT_APPLICABLE` (`details { reason }`, les valeurs ci-dessus et `not_registered_at_date`), `409
   VAT_TRANSITION_NOT_YET_DUE` avant le 1er janvier de `N`, au jour de Zurich (`details { year, entryDate }`), `409
-  VAT_TRANSITION_ALREADY_POSTED` (`details { year, entries }`), `409 VAT_TRANSITION_PROPOSAL_CHANGED` (`details {
+  VAT_TRANSITION_ALREADY_POSTED` (`details { year, entries }`), `409 VAT_TRANSITION_OUT_OF_ORDER` (ci-dessus), `409
+  VAT_TRANSITION_PROPOSAL_CHANGED` (`details {
   year }` : la proposition recalculée sous les verrous n'a plus la même empreinte — relire) ; puis les refus des
   comptes (`VAT_DEFERRED_ACCOUNT_MISSING`, `VAT_DEFERRED_ACCOUNT_AMBIGUOUS`, `CONFIGURATION_REQUIRED`,
   `DESIGNATED_ACCOUNT_WRONG_TYPE`) et ceux de la création d'écriture (`400 FISCAL_YEAR_INVALID`, `409
   VAT_PERIOD_FILED`, `ACCOUNT_FROZEN`…). Le premier refus annule tout. Sinon : **une écriture par pièce**, datée du
-  1er janvier de `N`, journal OD, libellé « Transition TVA {N} (art. 106 OTVA) — {pièce} » dans la langue comptable ;
+  1er janvier de `N`, et une par régularisation, à la date du geste et dans son exercice, journal OD, libellé « Transition TVA {N} (art. 106 OTVA) — {pièce} » dans la langue comptable ;
   la `version` de chaque pièce corrigée est incrémentée (un geste préparé sur la version d'avant rend `409
   OPTIMISTIC_LOCK_CONFLICT`) ; et une entrée d'audit `vat_transition.posted` (`entity_type = vat_year`, `entity_id = N`, acteur clé comprise ;
-  `details { year, direction, fingerprint, entries, totals, ignored }`). Réponse `201` : la vue relue (`posted`
+  `details { year, direction, fingerprint, entries, totals, regularizationTotals?, ignored }` ; une régularisation y
+  porte `regularizes`, l'identifiant de l'écriture régularisée). Réponse `201` : la vue relue (`posted`
   rempli) ; une proposition vide rend `200`, rien d'écrit. Rejouée sur interblocage.
 - **Plusieurs changements de mode** : une facture passée par plusieurs changements de mode est reprise à chaque
   transition, pour la part encore due — la TVA déjà au compte différé ne bouge pas, celle d'un compte ordinaire en sort,
@@ -1676,15 +1697,22 @@ confirme. `year` est la première année du nouveau mode (`N`).
   VAT_TAX_LINE_NOT_ON_VAT_ACCOUNT`, `details { line, accountNumber, pieceLabel }`, rien d'écrit ; rendre le rôle à ce
   compte le temps de confirmer. Limite connue : si des factures ouvertes tiennent leur TVA sur deux comptes successifs,
   un seul peut avoir le rôle ; Kesh ne peut pas confirmer, à faire vérifier.
-- **Annulation** : par la contre-passation ordinaire de chaque écriture (`POST /journal-entries/{id}/reverse`). Une
+- **Annulation d'un règlement régularisé** (escompte et perte compris, dé-rapprochement compris) : Kesh contre-passe
+  avec lui, dans la même transaction et à la même date, **sa seule** régularisation ; les autres règlements de la pièce
+  gardent la leur. La réponse porte dans `warnings` `VAT_TRANSITION_REGULARIZATION_REVERSED`, `details { year, date,
+  journalEntryId, entryNumber, reversalJournalEntryId }`, et l'audit `journal_entry.reversed` de la régularisation
+  `cancelledSettlementEntryId`. Période déposée ou verrouillée, exercice clos : les refus de l'annulation, rien d'écrit.
+- **Annulation** : par la contre-passation ordinaire (`POST /journal-entries/{id}/reverse`) d'une écriture de chaque
+  pièce ; les autres écritures vivantes de la même confirmation sur cette pièce (correction du 1er janvier,
+  régularisations) sont contre-passées avec elle, chacune à sa date, tout ou rien. Une
   écriture de transition ne se modifie ni ne se supprime, et ses attributs de TVA ne se recodent pas (`PUT`, `DELETE`,
   `PATCH …/line-attributes`, lots du recodage et de l'appariement : `409 VAT_TRANSITION_ENTRY`, par élément dans
   `failed[]` pour un lot ; annoncé par `modificationBlockedBy`) ; sa contre-passation est gelée comme toute
   contre-passation (`IS_A_REVERSAL`), et ses attributs de TVA ne se recodent pas non plus (`VAT_TRANSITION_ENTRY`).
-  Une transition dont toutes les écritures sont contre-passées n'est plus active : elle se propose de nouveau ; une
-  facture réglée en entier n'entre pas dans la nouvelle transition.
-- **La date de la contre-passation** *(même release)* : celle de l'écriture de transition, le 1er janvier de l'année,
-  dans son exercice, et non le jour (audit `journal_entry.reversed` : `"dating": "originDate"`) — la transition et sa
+  Une transition dont toutes les écritures sont contre-passées n'est plus active : elle se propose de nouveau, et tient
+  compte des règlements enregistrés entre-temps.
+- **La date de la contre-passation** *(même release)* : celle de l'écriture de transition (le 1er janvier de l'année, ou la
+  date du geste d'une régularisation), dans son exercice, et non le jour (audit `journal_entry.reversed` : `"dating": "originDate"`) — la transition et sa
   contre-passation s'annulent dans la même période. Les refus s'appliquent donc à cette date : `409 VAT_PERIOD_FILED`
   si le décompte de cette période est déposé (le rouvrir, contre-passer, puis déposer un rectificatif),
   `FISCAL_YEAR_CLOSED`, `LATER_FISCAL_YEAR_CLOSED`, `PERIOD_LOCKED`, `ACCOUNT_FROZEN`, `ACCOUNT_ARCHIVED`.
@@ -5064,6 +5092,7 @@ Les erreurs sont renvoyées en JSON avec ce format :
 | `409` | `VAT_TRANSITION_NOT_YET_DUE` | `POST /vat-transitions/{year}` avant le 1er janvier de l'année. `details { year, entryDate }`. *(depuis la v0.31.0.)* |
 | `409` | `VAT_TRANSITION_ALREADY_POSTED` | `POST /vat-transitions/{year}` : une transition est déjà active pour l'année ; la contre-passer d'abord. `details { year, entries }`. *(depuis la v0.31.0.)* |
 | `409` | `VAT_TRANSITION_PROPOSAL_CHANGED` | `POST /vat-transitions/{year}` : la proposition a changé depuis sa lecture (empreinte différente). `details { year }`. *(depuis la v0.31.0.)* |
+| `409` | `VAT_TRANSITION_OUT_OF_ORDER` | `POST /vat-transitions/{year}` : la transition de `blockingYear` se traite d'abord. `details { year, blockingYear, reason }`, `reason` `earlier_transition_pending` ou `later_transition_posted`. *(depuis la v0.31.0.)* |
 | `409` | `VAT_TRANSITION_POSTED_FOR_PIECE` | Dévalidation, annulation ou repassage en brouillon d'une pièce dont une écriture de transition convenu ↔ reçu est vivante (ou, retouchée, contribue encore au différé), ou avoir que Kesh écrirait sans code TVA. `details { pieceKind, pieceId, journalEntryIds }`. Aussi un règlement, un solde ou un avoir daté d'avant la transition de sa facture (`409`, ou `failed[]` au rapprochement) ; `details` porte alors en plus `pieceLabel` et `notBefore`. *(depuis la v0.31.0.)* |
 | `409` | `VAT_TRANSITION_ENTRY_SETTLED` | `POST /journal-entries/{id}/reverse` d'une écriture de transition convenu ↔ reçu dont la facture a été réglée, soldée, annulée ou reprise depuis. `details { pieceKind, pieceId, pieceLabel, direction, entryDate, period, vat, since }` ; levé par le corps `{ "acknowledgeSettledTransition": true }` (§ « Transition convenu ↔ reçu »). Rien n'est écrit. *(depuis la v0.31.0.)* |
 | `409` | `VAT_STATUS_TO_CONFIRM` | `POST /invoices/{id}/validate` avec `{ "acknowledgeVatStatus": false }` : la facture porte de la TVA à une date sans inscription, ou l'année de sa date n'est pas réglée. `details { reason, year, vatAmount }`. Levé par `true`. Sans le booléen, un avertissement de `warnings`, non un refus. Rien n'est écrit. *(depuis la v0.31.0.)* |
