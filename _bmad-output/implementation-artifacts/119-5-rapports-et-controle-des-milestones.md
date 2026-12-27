@@ -1,6 +1,6 @@
 # Story 119-5 : rapports, retour après connexion et contrôle des milestones (lot de 8 bugs simples et un outil)
 
-Status: draft
+Status: ready-for-dev
 
 *Fiche rédigée le 2026-12-27 (Opus 5.6), équivalent de `bmad-create-story` sans interaction, code lu à `51c57eb72` (branche `epic/119-bugs-simples`, code identique à `main` `d739ad788`). Fichier d'epic : `_bmad-output/planning-artifacts/epic-119-bugs-simples.md`, § *119-5*. Rien n'a été compilé ni exécuté à la rédaction : aucun test n'a été vu rouge. Release visée : v0.30.0 (provisoire). Ni migration, ni changement d'API, ni code de TVA.*
 
@@ -256,6 +256,7 @@ Aucune.
 - 2026-12-27 : passe 2 ciblée (Opus) sur `1ef541723`, 0/0/1/2, remédiée. M1 : au § 9, le code de sortie ne compte que les listes 1 et 2 ; les issues d'une version publiée et celles que rien ne cite s'affichent sans compter, sans quoi le contrôle serait toujours rouge. L1 (déconnexion voulue au manuel) et L2 (trois commandes `gh`) : textes. Passe ciblée à suivre.
 - 2026-12-27 : passe 3 ciblée (Sonnet) sur `509204ca5`, 0/0/1/1. M1 : une issue ouverte pouvait n'être dans aucune liste, défaut né de la remédiation précédente, comme celui de la passe 2. **Règle du recyclage : l'orchestrateur retient la variante la plus simple.** § 9 récrit : trois listes montrées, sans exclusion ni jugement ; codes 0 et 2 seulement ; la liste C prend aussi « Plus tard » (huit issues sur `v0.29.0..main`, dont #2200, corrigée et jamais rattachée). L1 tombe avec l'exclusion des versions publiées. Dernière passe ciblée à suivre, sur le seul § 9.
 - 2026-12-27 : passe 4 ciblée (Opus) sur `b77ec0ad0`, 0/0/1/2, § 9, textes seulement. M1 : les numéros séparés par une espace sont pris aussi. L1 : reste de l'ancienne version au critère 1 de l'epic. L2 : un témoin de plus.
+- 2026-12-27 : passe 5 ciblée (Haiku) sur `9a329f63e`, 0/0/0/0. **Validation terminée**, `ready-for-dev`. Tendance au-dessus de LOW : 1, 1, 1, 1, 0 ; modèles : Sonnet, Opus, Sonnet, Opus, Haiku.
 
 ## Dev Agent Record
 
