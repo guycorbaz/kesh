@@ -1171,3 +1171,55 @@ describe('liste des factures — l’erreur de chargement (101-3, #1987)', () =>
 		expect(queryByTestId('invoice-list-load-error')).toBeNull();
 	});
 });
+
+// Story 119-3 (#2137) — le contact du filtre ne se lit pas : le filtre reste, l'écran le dit.
+describe('liste des factures — filtre dont le contact ne se lit pas (119-3, #2137)', () => {
+	const ouvrir = (u: string) => {
+		page.url = new URL(u) as typeof page.url;
+		vi.mocked(getContact).mockRejectedValueOnce({ code: 'INTERNAL_ERROR', status: 500, message: 'x' });
+		vi.mocked(listInvoices).mockImplementation(
+			async () => ({ items: [facture()], total: 41, offset: 0, limit: 20 }) as never,
+		);
+		return render(Page);
+	};
+	const adresse = () => String(vi.mocked(goto).mock.lastCall?.[0]);
+	afterEach(() => {
+		page.url = new URL('http://localhost/invoices') as typeof page.url;
+	});
+
+	// MUTATION : oublier l'identifiant dans la lecture ou dans l'adresse ; ne pas revenir à la première page.
+	it('la lecture et l’adresse gardent le contact ; « Voir tous les contacts » le retire', async () => {
+		const r = ouvrir('http://localhost/invoices?contactId=7&offset=20');
+		expect((await r.findByTestId('invoice-contact-unread')).textContent).toContain(
+			"Le contact du filtre n'a pas pu être lu. La liste reste limitée à ses factures.",
+		);
+		await r.findByTestId('invoice-row-date');
+		expect(vi.mocked(listInvoices)).toHaveBeenLastCalledWith(expect.objectContaining({ contactId: 7, offset: 20 }));
+		expect(adresse()).toContain('contactId=7');
+		await fireEvent.click(r.getByTestId('invoice-contact-unread-clear'));
+		await waitFor(() =>
+			expect(vi.mocked(listInvoices)).toHaveBeenLastCalledWith(
+				expect.objectContaining({ contactId: undefined, offset: 0 }),
+			),
+		);
+		expect(adresse()).not.toContain('contactId');
+		expect(r.queryByTestId('invoice-contact-unread')).toBeNull();
+	});
+
+	// MUTATION : l'autre branche de `syncUrl` (plage de dates inversée).
+	it('une plage de dates inversée garde aussi le contact dans l’adresse', async () => {
+		const r = ouvrir('http://localhost/invoices?contactId=7&dateFrom=2026-05-01&dateTo=2026-04-01');
+		await r.findByTestId('invoice-date-range-error');
+		expect(adresse()).toContain('contactId=7');
+	});
+
+	// MUTATION : *Réinitialiser* absent, ou sans effet sur ce filtre.
+	it('« Réinitialiser » est offert et retire ce filtre', async () => {
+		const r = ouvrir('http://localhost/invoices?contactId=7');
+		await fireEvent.click(await r.findByText('Réinitialiser'));
+		await waitFor(() =>
+			expect(vi.mocked(listInvoices)).toHaveBeenLastCalledWith(expect.objectContaining({ contactId: undefined })),
+		);
+		expect(r.queryByTestId('invoice-contact-unread')).toBeNull();
+	});
+});

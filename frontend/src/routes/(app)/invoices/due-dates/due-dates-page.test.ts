@@ -69,6 +69,8 @@ import Page from "./+page.svelte";
 import { notifyError } from "$lib/shared/utils/notify";
 import { pinClock } from "$lib/shared/utils/pin-clock.test-helper";
 import { page } from "$app/state";
+import { goto } from "$app/navigation";
+import { getContact } from "$lib/features/contacts/contacts.api";
 
 function item(partial: Partial<DueDateItem> = {}): DueDateItem {
   return {
@@ -865,5 +867,44 @@ describe("échéancier — la fin d'un règlement et le dialogue d'une autre fac
     await souffler();
     expect(document.querySelector('[role="dialog"]')?.textContent).not.toContain("Trop-perçu.");
     expect(montant()?.value).toBe("12.35");
+  });
+});
+
+// Story 119-3 (#2137) — le contact du filtre ne se lit pas : le filtre reste, l'écran le dit.
+describe("échéancier — filtre dont le contact ne se lit pas (119-3, #2137)", () => {
+  const urlParDefaut = page.url;
+  beforeEach(() => {
+    page.url = new URL("http://localhost/invoices/due-dates?contactId=7&offset=20") as typeof page.url;
+    vi.mocked(getContact).mockRejectedValue({ code: "INTERNAL_ERROR", status: 500, message: "x" });
+    listDueDatesMock.mockReset();
+  });
+  afterEach(() => {
+    page.url = urlParDefaut;
+    vi.mocked(getContact).mockReset();
+  });
+
+  // MUTATION : oublier l'identifiant dans la lecture, dans l'adresse, ou dans l'export.
+  it("la lecture, l'adresse et l'export gardent le contact ; « Voir tous les contacts » le retire", async () => {
+    listDueDatesMock.mockResolvedValue({ ...response([item()]), total: 41 });
+    const r = render(Page);
+    expect((await r.findByTestId("due-dates-contact-unread")).textContent).toContain(
+      "Le contact du filtre n'a pas pu être lu. La liste reste limitée à ses factures.",
+    );
+    await r.findByTestId("due-dates-date");
+    expect(listDueDatesMock).toHaveBeenCalledTimes(1);
+    expect(listDueDatesMock).toHaveBeenLastCalledWith(expect.objectContaining({ contactId: 7, offset: 20 }));
+    expect(String(vi.mocked(goto).mock.lastCall?.[0])).toContain("contactId=7");
+
+    exportDueDatesCsvMock.mockRejectedValueOnce(new Error("arrêt avant le téléchargement"));
+    await fireEvent.click(r.getByTestId("due-dates-export-csv"));
+    expect(exportDueDatesCsvMock).toHaveBeenLastCalledWith(expect.objectContaining({ contactId: 7 }));
+
+    await fireEvent.click(r.getByTestId("due-dates-contact-unread-clear"));
+    await waitFor(() => expect(listDueDatesMock).toHaveBeenCalledTimes(2));
+    expect(listDueDatesMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({ contactId: undefined, offset: 0 }),
+    );
+    expect(String(vi.mocked(goto).mock.lastCall?.[0])).not.toContain("contactId");
+    expect(r.queryByTestId("due-dates-contact-unread")).toBeNull();
   });
 });

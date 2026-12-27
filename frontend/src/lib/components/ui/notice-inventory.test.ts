@@ -22,7 +22,8 @@ const EXEMPTES = ['lib/components/ui/notice/notice.svelte', 'routes/design-syste
 
 /** Les fichiers qui emploient `Notice`, et combien de fois. */
 const EMPLOIS: Record<string, number> = {
-	'routes/(app)/invoices/+page.svelte': 1,
+	// Story 119-3 (#2137) : le second avis de ces deux pages, « le contact du filtre n'a pas pu être lu ».
+	'routes/(app)/invoices/+page.svelte': 2,
 	'routes/(app)/supplier-invoices/+page.svelte': 1,
 	'routes/(app)/contacts/+page.svelte': 1,
 	'routes/(app)/products/+page.svelte': 1,
@@ -31,7 +32,7 @@ const EMPLOIS: Record<string, number> = {
 	'routes/(app)/accounts/+page.svelte': 1,
 	'routes/(app)/accounts/groups/+page.svelte': 1,
 	'routes/(app)/settings/fiscal-years/+page.svelte': 1,
-	'routes/(app)/invoices/due-dates/+page.svelte': 1,
+	'routes/(app)/invoices/due-dates/+page.svelte': 2,
 	'routes/(app)/invoices/reminders/+page.svelte': 1,
 	'routes/(app)/credit-notes/+page.svelte': 1,
 	'routes/(app)/payment-batches/+page.svelte': 2,

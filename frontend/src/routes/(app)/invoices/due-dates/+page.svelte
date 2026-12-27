@@ -100,6 +100,10 @@
 	let effectiveSearch = $state('');
 	let paymentStatus = $state<PaymentStatusFilter>('unpaid');
 	let contactFilter = $state<ContactResponse | null>(null);
+	// Story 119-3 (#2137) : le contact demandé par l'adresse, quand il n'a pas pu être lu. Le filtre reste
+	// posé, sur son seul numéro, et un avis le dit ; l'oublier montrerait tous les contacts sans un mot.
+	let contactIdSansNom = $state<number | null>(null);
+	const contactIdFiltre = $derived(contactFilter?.id ?? contactIdSansNom);
 	let dueBeforeFilter = $state('');
 	let sortBy = $state<InvoiceSortBy>('DueDate');
 	let sortDirection = $state<SortDirection>('Asc');
@@ -175,7 +179,7 @@
 			try {
 				contactFilter = await getContact(rawContactId);
 			} catch {
-				contactFilter = null;
+				contactIdSansNom = rawContactId;
 			}
 		}
 		const rawSortBy = params.get('sortBy') ?? 'DueDate';
@@ -206,7 +210,7 @@
 		// exactement ce que voit le destinataire (sans dépendre du défaut
 		// backend qui pourrait évoluer).
 		p.set('paymentStatus', paymentStatus);
-		if (contactFilter) p.set('contactId', String(contactFilter.id));
+		if (contactIdFiltre !== null) p.set('contactId', String(contactIdFiltre));
 		if (dueBeforeFilter) p.set('dueBefore', dueBeforeFilter);
 		if (sortBy !== 'DueDate') p.set('sortBy', sortBy);
 		if (sortDirection !== 'Asc') p.set('sortDirection', sortDirection);
@@ -228,7 +232,7 @@
 		try {
 			const res = await listDueDates({
 				search: effectiveSearch || undefined,
-				contactId: contactFilter?.id,
+				contactId: contactIdFiltre ?? undefined,
 				dueBefore: dueBeforeFilter || undefined,
 				paymentStatus,
 				sortBy,
@@ -274,7 +278,7 @@
 		if (!mounted) return;
 		effectiveSearch;
 		paymentStatus;
-		contactFilter;
+		contactIdFiltre;
 		dueBeforeFilter;
 		sortBy;
 		sortDirection;
@@ -402,7 +406,7 @@
 			// G2 D). Le fichier suit l'ordre de la liste (#1929).
 			const blob = await exportDueDatesCsv({
 				search: effectiveSearch || undefined,
-				contactId: contactFilter?.id,
+				contactId: contactIdFiltre ?? undefined,
 				dueBefore: dueBeforeFilter || undefined,
 				paymentStatus,
 				sortBy,
@@ -568,6 +572,7 @@
 			selected={contactFilter}
 			onSelect={(c) => {
 				contactFilter = c;
+				contactIdSansNom = null;
 				offset = 0;
 			}}
 			placeholder={i18nMsg('due-dates-contact-placeholder', 'Tous les contacts')}
@@ -603,6 +608,30 @@
 	{/if}
 </div>
 
+{#if contactIdSansNom !== null}
+	<!-- Story 119-3 (#2137) : le filtre tient, sans le nom du contact ; l'avis le dit et permet de le retirer. -->
+	<div class="mb-4">
+		<Notice tone="erreur" data-testid="due-dates-contact-unread">
+			{i18nMsg(
+				'invoice-filter-contact-unread',
+				"Le contact du filtre n'a pas pu être lu. La liste reste limitée à ses factures.",
+			)}
+			{#snippet action()}
+				<Button
+					variant="outline"
+					size="sm"
+					data-testid="due-dates-contact-unread-clear"
+					onclick={() => {
+						contactIdSansNom = null;
+						offset = 0;
+					}}
+				>
+					{i18nMsg('invoice-filter-contact-clear', 'Voir tous les contacts')}
+				</Button>
+			{/snippet}
+		</Notice>
+	</div>
+{/if}
 {#if loading}
 	<p class="text-sm text-text-muted">{i18nMsg('common-loading', 'Chargement…')}</p>
 {:else if loadError}
