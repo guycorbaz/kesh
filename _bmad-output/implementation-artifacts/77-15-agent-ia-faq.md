@@ -1,6 +1,6 @@
 # Story 77-15 : chapitres « L'agent IA et le serveur MCP » et « FAQ et dépannage utilisateur » en langage clair (#1507)
 
-Status: review
+Status: done
 
 *Fiche courte du 2026-12-27, branche `docs/77-15-agent-ia-faq`, partie de la tête de la 77-8 (`7a97441b3`). Aucun code, aucune migration,
 aucune clé i18n, aucun E2E. Seuls les `.tex` se commitent.*
@@ -66,7 +66,7 @@ R022 et R026 sont retirées : la section `sec:tracabilite-auteur` dit déjà au 
 | R001 | Égalité exacte | `kesh-core/src/accounting/balance.rs:224` |
 | R002 | Compte 6940 | `kesh-core/assets/charts/` : `pme.json:77`, `independant.json:77`, `association.json:74` |
 | R003 | Bouton grisé | `frontend/src/lib/features/journal-entries/JournalEntryForm.svelte:1052-1068` |
-| R004 | Compte principal absent | api `routes/invoice_pdf_service.rs:456` |
+| R004 | Compte principal absent | api `routes/invoice_pdf_service.rs:374-376, 1159-1162` |
 | R005, R006 | IBAN étranger ; QR-IBAN au mauvais champ | api `routes/invoice_pdf_service.rs:1099-1108, 749` ; `kesh-qrbill/src/validation.rs:532-538` ; ftl:5278, 5279 |
 | R007 | NPA et localité du client et de l'entreprise | api `routes/invoice_pdf_service.rs:502, 696, 1188-1199` ; ftl:1231-1235 |
 | R008 | Doublons ignorés par défaut | api `routes/bank_imports.rs:1881-1900` ; ftl:1625 |
@@ -82,7 +82,7 @@ R022 et R026 sont retirées : la section `sec:tracabilite-auteur` dit déjà au 
 | R022 | Décompte de TVA et facture devant la règle | api `routes/reconciliation.rs:1877-1886, 380-389` |
 | R050 | Facture désignée à quelques centimes : règle retenue, crédit et débit | api `routes/reconciliation.rs:1762-1767, 1690-1712` ; dépôt `reconciliation.rs:977` |
 | R023 | Motif sous *Échecs partiels* | ftl:1892 |
-| R024 | Écriture manuelle, éclatement et règle ne règlent aucune facture | chacun n'écrit qu'au journal ; seul `accept_one_invoice` crée un règlement |
+| R024 | Écriture manuelle, éclatement et règle ne règlent aucune facture | chacun n'écrit qu'au journal ; aucun des trois ne crée de règlement |
 | R049 | Carte de crédit : aucune facture client | api `routes/reconciliation.rs:1512-1516, 3362-3365` |
 | R025 | Date du lot tenue par le navigateur | app `payment-batches/+page.svelte:366-374` (`min`, `max`, `required`) ; ftl:3208 |
 | R026 | Date illisible sous le champ | `frontend/src/lib/features/projects/project-form.ts:60-61` |
@@ -144,3 +144,5 @@ Contrôles : `glossaire` et `structure` à 0 erreur sur les deux chapitres ; `ma
   paiement d'un décompte de TVA est proposé aussi, par renvoi, sans règle neuve), L1 à L9. Pour L7, R022 et R026 seules sont retirées ;
   R023 reste, car le chapitre de la traçabilité ne dit pas qu'un prompt refusé s'inscrit. Preuves du relevé refaites, chemins corrigés.
   Contrôles : langage clair, structure et glossaire à 0 ; compilation. `textes_coherents` : 81 passed; 0 failed, au passage unique de la 77-7, qui porte ce commit.
+- 2026-12-27, passe 2 de revue (Opus, ciblée sur `187943dd0`) : 0/0/0/5, M1 et L1 à L9 réglés. Les cinq LOW, de texte seulement, sont
+  corrigés et contrôlés par `grep` ; aucune passe de plus. Tendance : 0/0/1/9, puis 0/0/0/5. Boucle fermée, story terminée.

@@ -141,7 +141,7 @@ Si votre banque propose un jour un fichier, lisez d'abord la \S\ref{sec:releve-m
 
 \keshconcept
 
-Oui. Kesh ne propose une facture que si le montant et la date s'accordent, et si un indice la relie au paiement. Il propose aussi le paiement d'un décompte de TVA déposé (\S\ref{sec:matching-tva}). Sans l'un ni l'autre, il propose une règle d'affectation, s'il en trouve une. Sinon, la ligne dit «~Aucune correspondance~».
+Oui. Kesh ne propose une facture que si le montant et la date s'accordent, et si un indice la relie au paiement. Il propose aussi le paiement d'un décompte de TVA déposé, dès que son montant est confirmé (\S\ref{sec:matching-tva}). Sans l'un ni l'autre, il propose une règle d'affectation, s'il en trouve une. Sinon, la ligne dit «~Aucune correspondance~».
 
 \keshmiseenoeuvre
 
@@ -191,7 +191,7 @@ Pour des frais, des intérêts, un virement interne ou un apport privé, cliquez
 
 \begin{itemize}
     \item Une règle ne s'affiche que si aucune facture ni aucun décompte de TVA ne correspond. % R022
-    \item Une facture désignée par la référence ou par le nom retient aussi la règle, si son montant diffère de quelques centimes (\S\ref{sec:algorithme-matching}). % R050
+    \item Kesh ne propose pas non plus de règle quand la référence ou le nom désigne une facture dont le montant diffère de quelques centimes (\S\ref{sec:algorithme-matching}). % R050
     \item Si une proposition est refusée au moment de l'accepter, Kesh dit pourquoi sous \emph{Échecs partiels}. Si la facture a changé entre-temps, rechargez la page. % R023
 \end{itemize}
 
@@ -306,7 +306,7 @@ Cherchez dans le tableau ce que vous voulez défaire, puis suivez la section cit
 \begin{itemize}
     \item Une écriture saisie à la main se contre-passe encore, à la date du jour, dans l'exercice ouvert. Inutile de rouvrir l'ancien. % R046
     \item Un règlement, un rapprochement ou une facture fournisseur ne s'annulent pas. Un administrateur rouvre d'abord les exercices clôturés, du plus récent jusqu'au bon. % R047
-    \item Une période verrouillée peut aussi les retenir, même après la réouverture. Un administrateur recule alors le verrou (\S\ref{sec:verrou-periode}). % R048
+    \item Un verrou de période peut aussi empêcher leur annulation, même après la réouverture. Un administrateur le recule alors (\S\ref{sec:verrou-periode}). % R048
 \end{itemize}
 
 \keshfintroisparties
