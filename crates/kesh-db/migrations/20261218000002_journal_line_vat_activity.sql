@@ -14,9 +14,10 @@
 -- (b) P7 : DDL seul, aucune ligne écrite — rien à trier (ni registre de rejeu
 --     ni exemption).
 -- (c) LE SQL QUI DÉFAIT CETTE MIGRATION (P1), dans cet ordre — perd l'activité
---     des lignes d'exportation (elles redeviennent non ventilées) :
+--     des lignes d'exportation (elles redeviennent non ventilées). MariaDB n'a
+--     pas DROP CHECK (erreur 1064) :
 --       ALTER TABLE journal_entry_lines DROP FOREIGN KEY fk_jel_vat_activity,
---           DROP CHECK chk_jel_vat_activity_on_base,
+--           DROP CONSTRAINT chk_jel_vat_activity_on_base,
 --           DROP INDEX idx_jel_vat_activity, DROP COLUMN vat_activity_id;
 --       DELETE FROM _sqlx_migrations WHERE version = 20261218000002;
 --     Le retour ordinaire reste la sauvegarde d'avant la mise à jour (base,

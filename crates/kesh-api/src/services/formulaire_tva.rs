@@ -32,6 +32,7 @@ use kesh_core::accounting::vat_form::{
 use kesh_core::accounting::vat_settings::{Inscription, ReglageAnnee, inscription_a_la_date};
 use kesh_db::entities::VatRegistration;
 use kesh_db::errors::{DbError, map_db_error};
+use kesh_db::repositories::vat_form::PieceSansCode;
 use kesh_db::repositories::{journal_entries, vat_form, vat_mode_transitions, vat_settings};
 use kesh_db::snapshot::ReadSnapshot;
 use serde::Serialize;
@@ -240,6 +241,37 @@ pub async fn formulaire_tva(
     formulaire_tva_et_entree(acces, lecture, year, period)
         .await
         .map(|(_, formulaire)| formulaire)
+}
+
+/// Les pièces dont l'écriture ne porte aucun code TVA et qui manquent au formulaire
+/// d'une période ([`vat_form::pieces_sans_code`]), sur ses bornes calendaires :
+/// un **avis** à côté du formulaire, qui n'entre ni dans le calcul, ni dans le
+/// brouillon, ni dans l'export, et ne bloque rien. Mêmes refus que le formulaire
+/// pour l'année et le numéro de période.
+pub async fn pieces_sans_code_de_la_periode(
+    acces: &ContexteAcces,
+    lecture: &Lecture,
+    year: i32,
+    period: &str,
+) -> Result<Vec<PieceSansCode>, AppError> {
+    acces.exiger(EXIGENCES_FORMULAIRE_TVA.affichage)?;
+    let mut conn = lecture.pool().acquire().await.map_err(map_db_error)?;
+    let (reglage, _) =
+        reglage_et_inscriptions(&mut conn, acces.company_id(), year, Some(period)).await?;
+    let periode = periode_du_chemin(&reglage, period)?;
+    Ok(vat_form::pieces_sans_code(&mut *conn, acces.company_id(), periode.du, periode.au).await?)
+}
+
+/// Le corps de `GET /vat-periods/{year}/{period}/form` : le formulaire tel que
+/// calculé, et l'avis des pièces sans code TVA, **omis quand il n'y en a pas** —
+/// la réponse est alors celle du formulaire seul.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FormulaireAffiche {
+    #[serde(flatten)]
+    pub form: FormulaireTva,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub uncoded_documents: Vec<PieceSansCode>,
 }
 
 /// Une période de la liste (AC-3) : bornes calendaires, bornes assujetties

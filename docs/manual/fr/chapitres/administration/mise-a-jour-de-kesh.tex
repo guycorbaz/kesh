@@ -86,6 +86,41 @@ Le numéro ne suit pas le calendrier : plusieurs versions peuvent paraître dans
 
 \paragraph{Les activités, les acomptes de TVA et les contre-prestations reçues.} \texttt{20261218000001\_vat\allowbreak\_activities} crée les tables des activités et de leurs taux de la dette fiscale nette, vides, et ajoute l'activité aux codes TVA~; \texttt{20261218000002\_journal\allowbreak\_line\allowbreak\_vat\allowbreak\_activity} ajoute l'activité aux lignes d'écriture~; \texttt{20261219000001\_vat\allowbreak\_instalments} crée la table des acomptes de TVA du décompte annuel, vide. Dans une sauvegarde d'avant la mise à jour, la société n'a ni activité, ni taux net, ni acompte. \textbf{Après la mise à jour}, un administrateur relance \emph{Installer le jeu suisse} (\emph{Paramètres} → \emph{Codes TVA})~: le code \texttt{OPTION}, s'il est resté tel que le jeu l'avait posé, y perd la TDFN et le taux forfaitaire. Aucune écriture ne change pour une année en méthode effective et en contre-prestations convenues~; une année en TDFN ou au taux forfaitaire, en contre-prestations convenues, écrit désormais ses documents TVA comprise, avec leur code et sans ligne de TVA (manuel utilisateur, \emph{Facturer en TDFN ou au taux forfaitaire})~; une année en méthode effective réglée en contre-prestations reçues écrit désormais la TVA de ses pièces en attente jusqu'au paiement (manuel utilisateur, section \emph{Les contre-prestations reçues}).
 
+\paragraph{Les factures déjà écrites sans code TVA.} \textbf{À lire si une année est réglée en contre-prestations reçues, ou au taux de la dette fiscale nette.} Jusqu'à la 0.30.0, Kesh écrivait sans code TVA les factures client et fournisseur de ces années, que le décompte ne servait pas. La 0.31.0 sert ce décompte, mais \textbf{ne réécrit aucune facture}~: celles d'avant n'y sont pas comptées, et le décompte annonce trop peu de TVA due, ou trop peu d'impôt préalable. L'écran \emph{Décompte TVA} liste, en tête du formulaire de chaque période, celles qui lui manquent~; cette liste ne bloque pas le dépôt. Corrigez-les \textbf{avant de déposer}~; ce qui est déjà déposé hors de Kesh est à comparer d'abord, pour ne rien déclarer deux fois.
+\begin{itemize}
+    \item \textbf{La facture n'est ni réglée ni envoyée par Kesh}~: repassez-la en brouillon, vérifiez le code TVA de chaque ligne et validez-la de nouveau. Elle garde son numéro, s'écrit avec son code et quitte la liste. L'exercice et la période doivent être ouverts.
+    \item \textbf{La facture fournisseur est réglée}~: annulez son paiement, repassez-la en brouillon, validez-la et payez-la de nouveau à la même date. C'est la seule voie pour une acquisition, une TVA d'importation ou un achat à déduction partielle~; un achat ordinaire se corrige aussi par l'écriture ci-dessous.
+    \item \textbf{Sinon}, passez une écriture manuelle au journal des opérations diverses, qui reprend le montant sans code et le remet avec son code TVA (tableaux ci-dessous). La facture ne change pas et reste dans la liste. Notez dans le libellé le numéro de la facture~: rien d'autre ne les relie.
+\end{itemize}
+
+L'écriture, pour une facture client de 1000.00 plus 81.00 de TVA à 8,1~\%~:
+\begin{center}
+\begin{tabular}{p{0.24\textwidth}p{0.28\textwidth}p{0.36\textwidth}}
+\textbf{Année de la facture} & \textbf{Débit, sans code} & \textbf{Crédit, avec le code de la vente} \\
+\hline
+contre-prestations reçues & produit 1000.00~; TVA due 81.00 & produit 1000.00 (rôle \emph{base})~; TVA due 81.00 (rôle \emph{TVA}) \\
+taux de la dette fiscale nette & produit 1000.00~; TVA due 81.00 & produit 1081.00 (rôle \emph{base}, code de l'activité) \\
+\end{tabular}
+\end{center}
+En contre-prestations reçues, elle ne change le solde d'aucun compte. Au taux de la dette fiscale nette, elle ajoute 81.00 au produit et les retire de la TVA due, comme si la facture avait été écrite TVA comprise~; à 5,1~\%, le décompte compte 55.13 d'impôt. Un achat ordinaire en contre-prestations reçues se corrige à l'inverse~: charge et impôt préalable au crédit sans code, puis au débit avec le code de l'achat.
+
+Sa date et son montant~:
+\begin{center}
+\begin{tabular}{p{0.42\textwidth}p{0.22\textwidth}p{0.24\textwidth}}
+\textbf{Cas} & \textbf{Date} & \textbf{Montant} \\
+\hline
+taux de la dette fiscale nette & date de la facture & toute la facture \\
+contre-prestations reçues, payée la même année ou dans une année réglée de même & date de chaque paiement & la part payée (pour la moitié~: 500.00 et 40.50) \\
+contre-prestations reçues, encore ouverte quand la société passe aux contre-prestations convenues & 1er janvier de la nouvelle année & tout le reste dû~; rien au paiement \\
+contre-prestations reçues, encore ouverte quand la société passe au taux de la dette fiscale nette & dernier jour de la dernière année en méthode effective & tout le reste dû~; rien au paiement \\
+\end{tabular}
+\end{center}
+Après un changement de mode ou de méthode, la liste ne montre la facture qu'à son paiement, trop tard~: passez en revue les factures ouvertes avant de déposer la période du 31 décembre ou celle du 1er janvier. Une écriture datée d'une période déposée dans Kesh est refusée~: rouvrez d'abord ce décompte.
+
+\textbf{Un avoir, un escompte ou une perte}, émis avant ou après l'écriture, s'écrit sans code, et le décompte ne le voit pas. Si l'écriture compte aussi la part qu'il retire, passez l'écriture inverse à sa date, pour cette part~; si elle ne compte que la part payée, il n'y a rien à faire.
+
+\textbf{Cas à faire vérifier} par votre fiduciaire ou par l'AFC~: au taux de la dette fiscale nette, Kesh refuse une ligne de TVA. L'écriture inverse d'une facture corrigée au 31 décembre n'y passe donc pas, ni celle d'un achat en contre-prestations reçues payé sous cette méthode~; revalidé avec son code, un tel achat se règle par un compte interne au 31 décembre (manuel utilisateur, \emph{Limites connues des contre-prestations reçues}).
+
 \fussy
 
 \subsubsection{Passer à la 0.30.0}\label{sec:maj-0-30-0}

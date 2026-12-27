@@ -139,6 +139,11 @@ const PROPOSITION: CodeProposal = {
 };
 
 const q = (id: string) => document.querySelector(`[data-testid="${id}"]`) as HTMLElement | null;
+/** Le champ `champ` est relié, pour un lecteur d'écran, à son message `message` présent à l'écran. */
+function relie(champ: string, message: string): void {
+	expect(q(message)!.id).toBe(message);
+	expect((q(champ)!.getAttribute('aria-describedby') ?? '').split(' ')).toContain(message);
+}
 const tous = (id: string) => Array.from(document.querySelectorAll(`[data-testid="${id}"]`)) as HTMLInputElement[];
 const ecritures = () =>
 	[api.createVatActivity, api.updateVatActivity, api.deleteVatActivity, api.putNetRate, api.deleteNetRate, api.confirmCodes]
@@ -241,6 +246,7 @@ describe('fenêtre d’activité (AC-3)', () => {
 		await fireEvent.input(q('vat-activities-label')!, { target: { value: 'X' } });
 		await fireEvent.click(q('vat-activities-dialog-submit')!);
 		expect(q('vat-activities-number-error')!.textContent).toContain('cinq chiffres');
+		relie('vat-activities-number', 'vat-activities-number-error');
 		expect(api.createVatActivity).not.toHaveBeenCalled();
 	});
 
@@ -286,6 +292,7 @@ describe('désactiver, réactiver, supprimer (AC-4, M9, M10)', () => {
 		expect(fenetre.getAttribute('role')).toBe('dialog');
 		expect(q('vat-activities-window-title')!.textContent).toBe('Désactiver l’activité 12345 Conseil ?');
 		expect(q('vat-activities-deactivate-confirm-body')!.textContent).toContain('restent actifs');
+		expect(q('vat-activities-deactivate-confirm-body')!.textContent).toContain('continuent de compter les lignes');
 		const boutons = Array.from(fenetre.querySelectorAll('button')).map((b) => b.getAttribute('data-testid'));
 		expect(boutons.indexOf('vat-activities-window-cancel')).toBeLessThan(
 			boutons.indexOf('vat-activities-deactivate-confirm-submit'),
@@ -415,6 +422,7 @@ describe('taux nets (AC-5, AC-6, AC-7, M5)', () => {
 		await fireEvent.input(q('vat-activities-rate-rate')!, { target: { value: '0' } });
 		await fireEvent.click(q('vat-activities-rate-submit')!);
 		expect(q('vat-activities-rate-rate-error')!.textContent).toContain('strictement positif');
+		relie('vat-activities-rate-rate', 'vat-activities-rate-rate-error');
 		expect(api.putNetRate).not.toHaveBeenCalled();
 	});
 
@@ -507,6 +515,7 @@ describe('taux nets (AC-5, AC-6, AC-7, M5)', () => {
 		await fireEvent.click(q('vat-activities-rate-submit')!);
 		await waitFor(() => expect(q('vat-activities-rate-granted-on-error')).not.toBeNull());
 		expect(q('vat-activities-rate-granted-on')!.getAttribute('aria-invalid')).toBe('true');
+		relie('vat-activities-rate-granted-on', 'vat-activities-rate-granted-on-error');
 		expect(api.putNetRate).not.toHaveBeenCalled();
 		expect(q('vat-activities-rate-panel')).not.toBeNull();
 

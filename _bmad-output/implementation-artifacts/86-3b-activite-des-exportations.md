@@ -1,6 +1,6 @@
 # Story 86-3b — L'activité des exportations
 
-Status: review
+Status: done
 
 <!-- Fiche écrite par bmad-create-story le 2026-12-17, en autonomie (mode non interactif), sur `epic/tva-6-tdfn`
 (tête 79e1563de), à la suite de la décision du décideur TVA sur Q-3-8 (registre, entrée « Décisions du décideur TVA
@@ -85,7 +85,7 @@ ALTER TABLE journal_entry_lines
 ```
 
 En-tête de la migration sur le modèle de `20261218000001_vat_activities.sql` : (a) non breaking ; (b) P7 : DDL seul ;
-(c) le SQL qui la défait (`DROP FOREIGN KEY`, `DROP CHECK`, `DROP INDEX`, `DROP COLUMN`, puis `DELETE FROM
+(c) le SQL qui la défait (`DROP FOREIGN KEY`, `DROP CONSTRAINT` (*corrigé le 2026-12-27 : `DROP CHECK` n'existe pas dans MariaDB*), `DROP INDEX`, `DROP COLUMN`, puis `DELETE FROM
 _sqlx_migrations WHERE version = 20261218000002`) ; (d) fenêtre d'import (AC-9) ; (e) DDL non transactionnel ; (f)
 tests de schéma. **P5** : ligne de `docs/migrations-idempotence-audit.md` (`tracked-by-sqlx`), total et partitions
 **recomptés depuis le tableau** ; **P6** : `grep -rn "migrations.len()\|apply_migrations_up_to" crates/` inspecté, chaque

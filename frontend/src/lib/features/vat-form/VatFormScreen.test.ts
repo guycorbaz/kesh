@@ -171,6 +171,20 @@ describe('VatFormScreen — formulaire peuplé', () => {
 		expect(ligneDe('vat-form-period-title').textContent).toContain('Trimestre 2 de 2025');
 		expect(screen.queryByTestId('vat-form-provisional')).toBeNull();
 		expect(screen.queryByTestId('vat-form-warnings')).toBeNull();
+		expect(screen.queryByTestId('vat-form-uncoded')).toBeNull();
+	});
+
+	it('l’avis des factures sans code TVA : montré, sans éteindre l’export ; absent du formulaire, rien', async () => {
+		m.getVatForm.mockResolvedValue(
+			formulaire({
+				uncodedDocuments: [
+					{ kind: 'invoice', id: 12, number: 'F-1', contactName: 'Client fictif SA', documentDate: '2025-04-02', entryId: 88, countedOn: '2025-05-03' },
+				],
+			}),
+		);
+		rendre('/vat?year=2025&period=2');
+		expect(await screen.findByTestId('vat-form-uncoded')).toBeTruthy();
+		expect((ligneDe('vat-form-export-pdf') as HTMLButtonElement).disabled).toBe(false);
 	});
 
 	it('510 quand 500 est nul ; arrondi en valeur absolue si roundPayableTo5ct', async () => {

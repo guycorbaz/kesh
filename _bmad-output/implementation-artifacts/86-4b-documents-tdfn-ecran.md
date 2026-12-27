@@ -1,6 +1,6 @@
 # Story 86-4b : Les documents en TDFN et au taux forfaitaire — écran
 
-Status: review
+Status: done
 
 > *(Annotation du 2026-12-24, Story 86-9 : référence légale relue au texte officiel, RS 641.201, état au 1.1.2025.)*
 > L'interdiction d'opter sous la TDFN se lit à l'**art. 77 al. 3 OTVA**, non à l'al. 2 (qui dit qui ne peut pas adopter la

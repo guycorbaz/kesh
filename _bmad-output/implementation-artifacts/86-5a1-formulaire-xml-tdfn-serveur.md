@@ -1,6 +1,6 @@
 # Story 86-5a1 — Formulaire, concordance de période et XML TDFN, côté serveur
 
-Status: review
+Status: done
 
 <!-- Fiche née le 2026-12-10 du découpage de la fiche 86-5a (`86-5a-formulaire-tdfn-serveur.md`, statut `split`),
 sur l'arbitrage C-0-18 du registre : 86-5a1 (calcul du formulaire TDFN, concordance de période, XML, instantané et sa

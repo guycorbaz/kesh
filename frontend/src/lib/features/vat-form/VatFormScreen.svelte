@@ -29,6 +29,7 @@
 	import { considerationLabel, periodicityLabel } from '$lib/features/vat-settings/vat-settings-labels';
 	import VatFormWarnings from './VatFormWarnings.svelte';
 	import VatFormBoxDetail, { detailTarget } from './VatFormBoxDetail.svelte';
+	import VatFormUncodedDocuments from './VatFormUncodedDocuments.svelte';
 	import VatFormUncounted from './VatFormUncounted.svelte';
 	import VatFormNonDeductible from './VatFormNonDeductible.svelte';
 	import VatConcordanceSection from './VatConcordanceSection.svelte';
@@ -672,6 +673,7 @@
 						{isAdmin}
 						year={form.period.year}
 					/>
+					<VatFormUncodedDocuments documents={form.uncodedDocuments ?? []} />
 					<!-- Story 86-5b (AC-9 (b)) : les parts des activités, hors du formulaire, pour une méthode simple. -->
 					<VatFormActivityShares year={form.period.year} method={form.method} />
 

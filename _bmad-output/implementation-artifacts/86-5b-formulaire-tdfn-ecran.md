@@ -1,6 +1,6 @@
 # Story 86-5b — Formulaire TDFN, l'écran
 
-Status: review
+Status: done
 
 <!-- Fiche écrite par bmad-create-story le 2026-12-10, en mode non interactif, sur `epic/tva-6-tdfn` (tête
 `403b05fe3`, partie de `epic/tva-4-depots` `75f6a73c5` : Epics 81, 82, partie « gels » de l'Epic 88, Epic 83 jusqu'à

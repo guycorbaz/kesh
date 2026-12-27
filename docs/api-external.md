@@ -3571,7 +3571,8 @@ entryNumber, entryDate, journal, description, accountId, accountNumber,
 accountName, vatCodeId, vatCode, vatRole, vatGroup, debit, credit,
 declaredBase, contributions: [{ box, rate, part, amount, activityId?,
 outsideVatAccounts? }] }], warnings: [{ code, lineId?, category?, date?, box?,
-expected?, found?, activityId?, blocking }], suppliesPerActivity? }` (les champs
+expected?, found?, activityId?, blocking }], suppliesPerActivity?,
+uncodedDocuments? }` (les champs
 marqués `?` sont omis quand ils sont vides ; `activityId`, `outsideVatAccounts` et
 `suppliesPerActivity` n'apparaissent qu'en TDFN, si bien que le JSON d'un
 formulaire en méthode effective n'a pas changé). `figures` porte
@@ -3643,6 +3644,21 @@ jour non inscrit n'est pas signalée ; une base différée non plus. Le XML n'es
 refusé pour lui. Chaque consultation écrit
 une entrée `report.generated` au journal d'audit (`report_type` `vat-form`, `year`,
 `period`, `period_start` et `period_end` : les bornes calendaires).
+
+**Les factures sans code TVA** *(ajout, depuis la v0.31.0)*. `uncodedDocuments: [{ kind,
+id, number, contactName, documentDate, entryId, countedOn }]` liste les factures client
+(`kind: "invoice"`) et fournisseur (`"supplierInvoice"`, `number` : le numéro interne) dont
+l'écriture (`entryId`) ne porte **aucun** code TVA alors que la période devrait les compter :
+surtout celles que Kesh écrivait ainsi jusqu'à la v0.30.0 dans une année en contre-prestations
+reçues, ou en TDFN. `countedOn` est le jour où la facture se compte dans la période : en contre-prestations
+reçues, son premier règlement de la période (la date de la facture pour une TVA
+d'importation) ; en TDFN, sa date — une facture fournisseur n'y est listée que pour une
+acquisition. Le réglage est celui de l'année de la facture. Ni brouillon, ni facture annulée
+ou créditée par un avoir (sauf, en TDFN, quand l'avoir est postérieur à la période), ni facture
+sans TVA. Triées par `countedOn` ; la clé est **omise**
+quand la liste est vide. C'est un **avis** : il ne change aucun chiffre, ne bloque ni le
+brouillon ni le dépôt, n'est ni à l'export ni au XML ; une facture déjà corrigée par une
+écriture à part y reste, Kesh n'ayant aucun lien entre les deux.
 
 ⚠️ **Le formulaire en TDFN** *(depuis la v0.31.0)*. Pour une année
 réglée en méthode des taux de la dette fiscale nette (`method: "net_tax_rate"`),

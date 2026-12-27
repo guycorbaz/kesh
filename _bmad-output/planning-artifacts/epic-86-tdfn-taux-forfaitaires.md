@@ -300,6 +300,12 @@ release de l'Epic 86 » se remplace au tag par son numéro.*
   `kesh_version_min_required` inchangé par elles. Kesh écrit sa propre sauvegarde dans `backup/pre-upgrade/` avant de
   migrer. L'image précédente ne démarre pas sur une base migrée : le retour passe par la sauvegarde d'avant la mise à
   jour. Une sauvegarde d'avant s'importe, sans activité ni taux net.
+- ⚠️ **Factures déjà écrites sans code TVA** — jusqu'à la 0.30.0, une facture client ou fournisseur datée d'une année en
+  TDFN s'écrivait sans code TVA. La release sert le décompte de cette
+  année, mais ne réécrit aucune facture : celles d'avant n'y sont **pas comptées**. L'écran *Décompte TVA* les liste, période
+  par période, sans bloquer le dépôt (`uncodedDocuments` à `GET /vat-periods/{year}/{period}/form`, ajout, omis quand il
+  est vide). À corriger avant de déposer : repasser en brouillon et revalider une facture ni réglée ni envoyée ; sinon,
+  passer l'écriture de régularisation donnée au manuel d'administration, « Passer à la 0.31.0 ».
 - ⚠️ **Relancer *Installer le jeu suisse*** (*Paramètres → Codes TVA*) : le code `OPTION` (chiffre 205), resté tel que le
   jeu l'avait posé, y perd la TDFN et le taux forfaitaire (art. 77 al. 3 et 97 al. 3 OTVA).
 - ⚠️ **Changements de contrat de l'API** (sous `/api/v1`, sans nouvelle version ; détail dans `docs/api-external.md`) :
@@ -327,6 +333,9 @@ release de l'Epic 86 » se remplace au tag par son numéro.*
        compte sans que Kesh permette de les corriger en l'état : le client renvoie la demande avec
        `acknowledgeLinesNotCounted`. `GET /vat-periods/{year}/{period}/xml` rend le même refus, levé par le paramètre
        `acknowledgeLinesNotCounted=true`. Ce cas était refusé plus tôt (`409 VAT_XML_FORM_NOT_FILEABLE`), sans issue.
+    10. `POST` et `PUT /vat-codes` refusent une équivalence neuve vers un code d'un autre genre ou d'une autre juridiction
+        (`400 VALIDATION_ERROR`, qui nomme l'équivalence) ; une équivalence déjà portée n'est rejugée que si le genre du
+        code change.
   - *Ajouts* : routes `/vat-activities…` (activités, taux nets, codes proposés, parts sur trois années) ; `activityId` sur
     les codes TVA et dans `vat` d'une ligne d'écriture (`400 VAT_LINE_ACTIVITY_NOT_ALLOWED`, `404
     VAT_ACTIVITY_NOT_FOUND`, `409 VAT_ACTIVITY_IN_USE`) ; `suppliesPerActivity`, `contributions[].activityId` et

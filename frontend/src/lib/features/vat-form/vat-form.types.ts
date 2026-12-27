@@ -211,6 +211,19 @@ export interface VatForm {
 	warnings: VatFormWarning[];
 	corrections?: VatFormCorrection[];
 	nonDeductible?: VatFormNonDeductible[];
+	/** Les pièces écrites sans code TVA que la période ne compte pas : un avis, omis quand il est vide. */
+	uncodedDocuments?: VatFormUncodedDocument[];
+}
+
+/** Une facture écrite sans code TVA (`uncodedDocuments`), et le jour où la période l'aurait comptée. */
+export interface VatFormUncodedDocument {
+	kind: 'invoice' | 'supplierInvoice';
+	id: number;
+	number: string | null;
+	contactName: string;
+	documentDate: string;
+	entryId: number;
+	countedOn: string;
 }
 
 /** Format d'export du formulaire. */

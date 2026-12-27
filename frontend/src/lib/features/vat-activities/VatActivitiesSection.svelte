@@ -605,7 +605,7 @@
 	const corpsDesactivation = () =>
 		i18nMsg(
 			'vat-activities-deactivate-confirm-body',
-			'Ses codes TVA restent actifs ; désactivez-les à l’écran des codes. Les décomptes à venir ne compteront plus cette activité.',
+			'Ses codes TVA restent actifs ; désactivez-les à l’écran des codes. Les décomptes continuent de compter les lignes de cette activité.',
 		);
 </script>
 
@@ -882,9 +882,9 @@
 						</label>
 						<label class="grid gap-1">
 							<span class="text-sm">{i18nMsg('vat-activities-rate-field-rate', 'Taux (%)')}</span>
-							<Input type="text" inputmode="decimal" bind:value={rRate} aria-invalid={rRateError ? true : undefined} data-testid="vat-activities-rate-rate" />
+							<Input type="text" inputmode="decimal" bind:value={rRate} aria-invalid={rRateError ? true : undefined} aria-describedby={rRateError ? 'vat-activities-rate-rate-error' : undefined} data-testid="vat-activities-rate-rate" />
 							{#if rRateError}
-								<span class="text-xs text-destructive" data-testid="vat-activities-rate-rate-error">{rRateError}</span>
+								<span id="vat-activities-rate-rate-error" class="text-xs text-destructive" data-testid="vat-activities-rate-rate-error">{rRateError}</span>
 							{/if}
 						</label>
 					</div>
@@ -905,10 +905,11 @@
 								bind:invalide={rGrantedOnInvalide}
 								bind:this={rGrantedOnRef}
 								aria-invalid={rGrantedOnInvalide ? 'true' : undefined}
+								aria-describedby={rGrantedOnInvalide ? 'vat-activities-rate-granted-on-error' : undefined}
 								data-testid="vat-activities-rate-granted-on"
 							/>
 							{#if rGrantedOnInvalide}
-								<span class="text-xs text-destructive" data-testid="vat-activities-rate-granted-on-error">
+								<span id="vat-activities-rate-granted-on-error" class="text-xs text-destructive" data-testid="vat-activities-rate-granted-on-error">
 									{i18nMsg('common-err-date-format', REPLI_ERR_DATE_FORMAT)}
 								</span>
 							{/if}
@@ -990,6 +991,7 @@
 										oninput={() => {
 											if (!codeEnvoyable(c, e.code)) e.coche = false;
 										}}
+										aria-describedby={c.codeTaken ? `vat-activities-proposal-code-taken-${i}` : undefined}
 										data-testid="vat-activities-proposal-code-input"
 									/>
 								</label>
@@ -1005,7 +1007,7 @@
 								})}
 							</p>
 							{#if c.codeTaken}
-								<p class="text-xs text-warning" data-testid="vat-activities-proposal-code-taken">
+								<p id="vat-activities-proposal-code-taken-{i}" class="text-xs text-warning" data-testid="vat-activities-proposal-code-taken">
 									{i18nMsg('vat-activities-proposal-code-taken', 'Ce code est déjà pris : changez-le pour le créer.')}
 								</p>
 							{/if}
@@ -1110,15 +1112,18 @@
 						maxlength={7}
 						disabled={f.edit?.inUse === true}
 						aria-invalid={fNumberError ? true : undefined}
+						aria-describedby={fNumberError
+							? 'vat-activities-number-help vat-activities-number-error'
+							: 'vat-activities-number-help'}
 						data-testid="vat-activities-number"
 					/>
-					<span class="text-xs text-text-muted">
+					<span id="vat-activities-number-help" class="text-xs text-text-muted">
 						{f.edit?.inUse
 							? i18nMsg('vat-activities-number-locked', 'Activité employée : son numéro ne change plus.')
 							: i18nMsg('vat-activities-field-number-help', 'Cinq chiffres, ou T suivi de quatre chiffres pour un code technique.')}
 					</span>
 					{#if fNumberError}
-						<span class="text-xs text-destructive" data-testid="vat-activities-number-error">{fNumberError}</span>
+						<span id="vat-activities-number-error" class="text-xs text-destructive" data-testid="vat-activities-number-error">{fNumberError}</span>
 					{/if}
 				</label>
 				<label class="grid gap-1">
