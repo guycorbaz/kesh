@@ -450,6 +450,13 @@ Aucune ouverte.
   (deux classes de cellule, un test), Vitest ciblé 1305 verts (90 fichiers), `check`, build, Playwright `buildings` 8 verts,
   captures. Ni gate complet ni E2E complet.
 
+- 2026-12-27 — **Revue de code, passe 2** (ciblée sur la remédiation de la passe 1, contexte frais, Opus 5.6 ; rapport hors
+  dépôt, `kesh-gate-logs/e80/`), remédiée par Opus 5.6. Findings : CRITICAL 0, HIGH 0, MEDIUM 0, LOW 4 ; à la passe 1 : 0, 0,
+  1, 9. **N1** : un panneau quitté ou remplacé pendant la lecture de *Recharger* n'est plus rouvert ni retitré. **N2** : le
+  focus se rend sans faire défiler la page, et jamais au crayon, dont la bulle s'ouvrirait. **N3** : il se rend aussi quand
+  *Recharger*, ou une disparition, ferme le panneau ou la fenêtre. Tests d'abord, six rouges observés. **N4** : déclaré, non
+  corrigé (voir le compte rendu).
+
 ## Dev Agent Record
 
 ### Agent Model Used
@@ -479,6 +486,9 @@ Base `kesh_80_4c`. Journaux dans le dossier temporaire de l'agent ; captures et 
 - **Écarts à la charte laissés** (déjà déclarés en Dev Notes) : TE3, TA5, TA9, TA3, TA10, BO7 et CO5, NA7.
 - **Écart FO4, laissé** (revue, L1) : l'avis d'un formulaire est au bas, près du bouton qui l'a provoqué, comme au formulaire
   des articles ; la charte le veut en tête.
+- **Angle mort assumé, téléphone** (revue P2, N4) : sur un écran très étroit, les trois boutons de la fiche serrent le titre, qui
+  peut se couper dans un mot ordinaire. `flex-wrap` sur `PageHeader` ferait passer les boutons sous le titre dès qu'un titre
+  ou une description est long, sur ordinateur aussi, et contredirait le test de la 98-3 : non retenu.
 - **Constat, non traité** : sur la fiche d'un immeuble, le menu ne déplie pas « Loyers et baux » : `findGroupKeyForPath`
   compare le chemin exact. Il en va de même de toute fiche de Kesh (`/leases/<id>`, `/invoices/<id>`).
 - **Non passés par cette story** : gate complet, E2E complet (à l'orchestrateur).

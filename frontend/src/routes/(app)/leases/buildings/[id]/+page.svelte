@@ -156,17 +156,20 @@
 
 	/**
 	 * Rend le focus que le geste a perdu : le bouton pressé s'est éteint, ou sa ligne a disparu. Pour
-	 * l'immeuble, le premier bouton de l'en-tête ; pour un objet, celui de sa ligne, ou le titre des objets.
+	 * l'immeuble, le premier bouton de l'en-tête ; pour un objet, celui de sa ligne, crayon excepté (sa bulle
+	 * s'ouvrirait au focus), ou le titre des objets. La page ne défile pas.
 	 */
 	async function restoreFocus(unitId: number | null) {
 		await tick();
 		const actif = document.activeElement;
 		// Encore dans la fenêtre qui se ferme : perdu aussi.
 		if (actif !== null && actif !== document.body && !actif.closest('[data-slot="dialog-content"]')) return;
-		const zone = unitId === null ? '#building-actions' : `#unit-actions-${unitId}`;
-		const cible =
-			document.querySelector<HTMLElement>(`${zone} button:not([disabled])`) ?? document.getElementById('units-title');
-		cible?.focus();
+		const boutons =
+			unitId === null
+				? '#building-actions button:not([disabled])'
+				: `#unit-actions-${unitId} button:not([disabled]):not([aria-label])`;
+		const cible = document.querySelector<HTMLElement>(boutons) ?? document.getElementById('units-title');
+		cible?.focus({ preventScroll: true });
 	}
 
 	// --- Gestes directs --------------------------------------------------------------------------
@@ -294,15 +297,20 @@
 
 	async function unitGone() {
 		// Relecture en échec : l'avis de lecture est là, et la saisie reste.
+		const objet = panel?.unit?.id ?? null;
 		if ((await read()) !== 'ok') return;
 		panel = null;
 		notice = unitGoneText();
+		await restoreFocus(objet);
 	}
 
 	/** *Recharger* du panneau : l'objet relu, ou le panneau fermé s'il ne se modifie plus. */
 	async function reloadUnit(): Promise<UnitResponse | null> {
-		const cible = panel?.unit;
+		const ouvert = panel;
+		const cible = ouvert?.unit;
 		if (!cible || (await read()) !== 'ok') return null;
+		// Quitté ou remplacé pendant la lecture : on n'y touche plus.
+		if (panel !== ouvert) return null;
 		const frais = building?.units.find((u) => u.id === cible.id);
 		if (frais?.active && building?.active) {
 			// Le titre du panneau suit l'objet relu.
@@ -311,6 +319,7 @@
 		}
 		panel = null;
 		notice = frais ? changedText() : unitGoneText();
+		await restoreFocus(cible.id);
 		return null;
 	}
 
@@ -319,6 +328,7 @@
 		if (building?.active) return building;
 		editing = false;
 		notice = changedText();
+		await restoreFocus(null);
 		return null;
 	}
 
