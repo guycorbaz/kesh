@@ -1,6 +1,6 @@
 # Correctif : réactiver un contact archivé
 
-Status: backlog
+Status: ready-for-dev
 
 *Fiche rédigée le 2026-12-27, branche `story/fix-reactiver-un-contact`, partie de `main` à `007283108`. Issue : à ouvrir (texte prêt, remis à l'orchestrateur) ; son numéro remplace `#N` partout ici. Sans migration ; un ajout au contrat de l'API, aucune rupture. Tout ce qui suit a été établi par lecture ; rien n'a été compilé ni exécuté.*
 
@@ -68,7 +68,7 @@ Le refus nomme le contact en conflit et dit quoi faire. Kesh ne propose pas « r
 - Pendant l'envoi, tous les boutons *Réactiver* sont inactifs ; un second clic n'envoie rien.
 - **Réussite** : message bref qui nomme le contact, puis la liste se relit. La relecture recrée les lignes (PG:1186) et le focus se perdrait : il va au bouton *Modifier* de la même ligne, ou à *Nouveau contact* si la ligne n'est plus affichée. Le focus ne se déplace que s'il est **perdu** (`document.activeElement` est `body` ou nul) une fois la liste relue ; si l'utilisateur est entre-temps dans un champ, il y reste. Sinon, une frappe activerait *Modifier* ou *Nouveau contact*, qui remplacent la saisie sans demander (PG:493, :523).
 - **Formulaire ouvert au-dessus de la liste** : l'avertissement IDE n'est recalculé qu'à la frappe (PG:463, :488). Après une réactivation réussie, ou après *Recharger*, si `formOpen`, `runIdeProbe()` est rejouée une fois : l'avis dit alors « déjà porté par { $name } », sans « archivé ». Ni le formulaire ni la saisie ne changent.
-- **Conflit de version** : le dialogue de l'archivage, *Recharger* (PG:1788). Son commentaire « archivage seulement » se corrige.
+- **Conflit de version** : le dialogue de l'archivage, *Recharger* (PG:1788). Son commentaire « archivage seulement » se corrige. Après *Recharger*, le focus n'est pas restitué, comme pour l'archivage.
 - **Autre refus** : message du serveur par `notifyError` ; le focus revient au bouton, à la même condition.
 - **Consultation** : la colonne *Actions* reste absente (`canWrite`, PG:65).
 
@@ -124,7 +124,7 @@ Deux clés à corriger, avec leur repli dans PG :
 
 **Registres et gardes** : `cle_reactive_un_contact` (`acteur_cle_e2e.rs`) ; `audit_route_registry.rs` (`Traced`, `SansEcritureAuJournal`) ; `audit_labels.rs` ; `services_motif.rs` ; `errors.rs` : code, statut et `details` de la variante neuve ; `mcp_matrice_manuel` et `textes_coherents` relancés.
 
-**Vitest**, fichier neuf `contacts-reactivate-page.test.ts` : boutons par état ; un seul envoi au double clic ; message et focus sur *Modifier*, puis sur *Nouveau contact* si la ligne a disparu ; dialogue de conflit et *Recharger* ; refus affiché, focus rendu ; formulaire ouvert sur l'IDE d'un archivé, réactivation, l'avis passe d'« archivé » à « déjà porté », saisie gardée, de même après *Recharger* ; formulaire ouvert, focus remis dans un champ avant la fin de la relecture, ou avant un refus : il y reste. `contacts-page-role.test.ts` : *Réactiver* par rôle. Seuls les fichiers de test de la page `contacts/` qui rendent un archivé et cliquent *Réactiver* simulent `reactivateContact`.
+**Vitest**, fichier neuf `contacts-reactivate-page.test.ts` : boutons par état ; un seul envoi au double clic ; message et focus sur *Modifier*, puis sur *Nouveau contact* si la ligne a disparu ; dialogue de conflit et *Recharger* ; refus affiché, focus rendu (le test retire le focus, `blur()`, avant de rejeter l'envoi : sous jsdom, un bouton désactivé le garde) ; formulaire ouvert sur l'IDE d'un archivé, réactivation, l'avis passe d'« archivé » à « déjà porté », saisie gardée, de même après *Recharger* ; formulaire ouvert, focus remis dans un champ avant la fin de la relecture, ou avant un refus : il y reste. `contacts-page-role.test.ts` : *Réactiver* par rôle. Seuls les fichiers de test de la page `contacts/` qui rendent un archivé et cliquent *Réactiver* simulent `reactivateContact`.
 
 **Playwright**, `contacts.spec.ts` : *archiver, inclure les archivés, réactiver, modifier* ; et le refus du numéro pris, porteur nommé.
 
@@ -212,6 +212,7 @@ Aucune n'est bloquante.
 - **2026-12-27** — Fiche rédigée.
 - **2026-12-27** — Validation P1 : 0 CRITICAL, 0 HIGH, 2 MEDIUM, 6 LOW ; tous remédiés, aucun réfuté sur le fond. M1 : sonde IDE rejouée après la réactivation. M2 : test des quatre langues. L1 : contrôle du numéro trop long retiré, écrit en angle mort (AC-5 retiré, numéros gardés) ; L2 tombe avec lui. L3, L4 : R049, R050. L5 : `clientInvoiceCount` testé. L6 : simulacres réduits aux fichiers utiles. Q1 et Q2 : choix retenus. Release renommée v0.30.0.
 - **2026-12-27** — Validation P2, ciblée : 0/0/1/4, tous remédiés. M1 : focus déplacé seulement s'il est perdu. L1 : mots attendus par langue. L2 : sonde rejouée aussi après *Recharger*. L3 : R050 sans répétition. L4 : `DATA_LENGTH_OR_RANGE` au guide. Passe P3 à lancer.
+- **2026-12-27** — Validation P3, ciblée : 0/0/0/2, les deux portés (test du focus après un refus ; focus après *Recharger*). Validation terminée ; statut `ready-for-dev`.
 
 ## Dev Agent Record
 
