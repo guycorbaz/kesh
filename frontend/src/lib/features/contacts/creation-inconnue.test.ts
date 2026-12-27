@@ -61,6 +61,15 @@ describe('chercherContactCree', () => {
 		}, { retry: false });
 	});
 
+	// Réunion des 119-1 (#1411) et 118-3 : le serveur compose les accents (NFC) avant d'enregistrer ;
+	// un nom collé d'un Mac part décomposé et se retrouve quand même.
+	it('retrouve un nom envoyé en accents décomposés, enregistré composé', async () => {
+		servir([c({ id: 1, name: 'Zo\u00e9 M\u00fcller' }), c({ id: 2, name: 'Ren\u00e9 Blanc', contactType: 'Personne', firstName: 'Ren\u00e9', lastName: 'Blanc' })]);
+		expect((await chercherContactCree('Entreprise', nom('Zoe\u0301 Mu\u0308ller')))?.id).toBe(1);
+		const personne = { name: '', firstName: 'Rene\u0301', lastName: 'Blanc' };
+		expect((await chercherContactCree('Personne', personne))?.id).toBe(2);
+	});
+
 	// M7 (tri par nom) : vingt contacts anciens précèdent le nouveau dans l'ordre alphabétique.
 	it('trouve un contact neuf que l’ordre alphabétique cacherait', async () => {
 		const anciens = Array.from({ length: 20 }, (_, i) =>

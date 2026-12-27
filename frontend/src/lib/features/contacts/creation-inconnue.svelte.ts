@@ -47,10 +47,14 @@ export async function chercherContactCree(
 		},
 		{ retry: false }
 	);
+	// Le serveur compose les accents (NFC) avant d'enregistrer (#1411) : un nom collé d'un Mac
+	// part décomposé, et la comparaison se fait sous la même forme des deux côtés.
+	const meme = (enregistre: string | null | undefined, envoye: string | null | undefined) =>
+		enregistre?.normalize('NFC') === envoye?.normalize('NFC');
 	const memeNom = (c: ContactResponse) =>
 		type === 'Personne'
-			? c.firstName === nom.firstName && c.lastName === nom.lastName
-			: c.name === nom.name;
+			? meme(c.firstName, nom.firstName) && meme(c.lastName, nom.lastName)
+			: meme(c.name, nom.name);
 	return items.find((c) => c.contactType === type && memeNom(c)) ?? null;
 }
 
