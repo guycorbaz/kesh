@@ -207,6 +207,10 @@ Aucune. Q1 (attendre la 116-6 ?) est tranchée : non, voir § *Base de développ
   - L4 : le clic à côté est testé dans les trois fenêtres ; mutation rouge dans chacune.
   - L5 : la règle d'Échap est au manuel.
   - E2E `reconciliation-already-booked-reject` : le clic unique attend la couche de bits-ui. En passages alternés, 5 échecs sur 80 avant, 0 sur 80 après.
+- 2026-12-27 : revue de code P2 ciblée (Opus 5.6) sur `7e2c73a40..68048b9a0`, 0/0/0/4, remédiée à la réunion du lot 2 (fusion dans la branche de la 119-3).
+  - L1 : *Réessayer*, déjà affiché quand la réponse du lot se perd, relit la première page (test vu rouge). L2 : angle mort. L3 : le tableau qui reçoit le focus a un nom accessible (test vu rouge). L4 : le clic à côté est au manuel.
+  - **Défaut des tests de fermeture, vu à la réunion.** Les contrôles de cette story ont tourné avec svelte 5.55.1 et vitest 4.1.3, non avec les versions du fichier de verrouillage (5.57.3 et 4.1.12). Avec celles-ci, le cas « clic à côté » échouait à chaque passage dans les trois fenêtres : le cas « Échap » finissait avant le minuteur de bits-ui, et la couche de sa fenêtre démontée restait inscrite. Échap attend maintenant la couche ; cinq passages verts, et les deux mutations (`escapeKeydownBehavior`, `interactOutsideBehavior`) rouges dans les trois fenêtres. Code de production inchangé.
+  - Contrôles sur `0d73977e8` : `check`, `lint-i18n-ownership`, `build`, `fmt`, `clippy` de l'espace de travail, test de `controle-milestones.sh`, `shellcheck` verts ; `nextest` ciblé, 3815 tests verts (crates et binaires touchés, gardes) ; E2E ciblé, 75 verts sur 75 (18 fichiers). Vitest entier : 3 échecs sur 11254 (ceux-ci), corrigés en `35959410b`, qui ne change qu'une aide de test, puis rejoué : en file, résultat à écrire ici. **N'ont pas tourné** : le gate Rust complet (`gate-ci.sh`), l'E2E complet, les captures, la construction des PDF. La revue de fusion reste à faire.
 
 ## Dev Agent Record
 
