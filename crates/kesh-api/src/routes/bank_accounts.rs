@@ -486,6 +486,36 @@ async fn recheck_ledger_type_in_tx(
     Ok(currency)
 }
 
+/// Refuse un compte lié **actif et non imputable** (regroupement, résultat,
+/// clôture), jugé dans la transaction — Story 119-2 (#1703, #1002) : le pré-vol ne
+/// lit que le pool, un compte devenu groupe entre-temps se liait. Même code qu'au
+/// pré-vol, `400 ACCOUNT_NOT_POSTABLE`. Un compte absent ou archivé n'est pas jugé
+/// ici : [`recheck_ledger_type_in_tx`], appelée juste avant, l'a déjà refusé.
+///
+/// ⛔ Lecture **verrouillante** (`LOCK IN SHARE MODE`), et non celle, ordinaire,
+/// d'`accounts::ensure_postable_if_active_in_tx` : la création ne doit pas ouvrir
+/// son instantané avant l'écriture d'ouverture (voir [`create_once`]). Le numéro du
+/// compte n'est lu que sur le chemin du refus.
+pub(crate) async fn refuse_if_not_postable_in_tx(
+    tx: &mut Transaction<'_, MySql>,
+    company_id: i64,
+    account_id: i64,
+) -> Result<(), AppError> {
+    let facts = accounts::fee_account_facts_in_share_mode(tx, company_id, account_id).await?;
+    let Some((_, true, false, _)) = facts else {
+        return Ok(());
+    };
+    let account_number = accounts::number_in_company(tx, company_id, account_id)
+        .await?
+        .unwrap_or_default();
+    Err(AppError::Database(DbError::accounts_not_postable([
+        NonPostableAccount {
+            account_id,
+            account_number,
+        },
+    ])))
+}
+
 /// Lit sous verrou partagé le type et la devise du compte lié (`None` sans
 /// lien) ; absent ou archivé → `404`, comme au pré-vol.
 ///
@@ -1015,9 +1045,10 @@ async fn refuse_provider_change_in_use(
 /// `require_postable` (Story 15-5b, AC12, #427) : vrai à la **création**, où
 /// un compte non imputable (regroupement, résultat, clôture) est refusé en 400
 /// `ACCOUNT_NOT_POSTABLE` **après** les contrôles d'existence (404) et de type
-/// (400). Faux au **remplacement** (PUT) et au **lien** (PATCH) : là, la
-/// postabilité est contrôlée dans la transaction du dépôt, sous le verrou de
-/// la ligne et **seulement si la valeur change** (choix C10) — un compte lié
+/// (400) ; la transaction le rejuge sous verrou
+/// ([`refuse_if_not_postable_in_tx`], Story 119-2). Faux au **remplacement** (PUT)
+/// et au **lien** (PATCH) : là, la postabilité est contrôlée dans la transaction
+/// du dépôt, sous le verrou de la ligne et **seulement si la valeur change** (choix C10) — un compte lié
 /// devenu non imputable après coup reste accepté tel quel (D-A0, choix C6).
 ///
 /// `kind` (Story 34-11a2, C-e341-16) : une carte exige un compte lié, et un
@@ -1485,10 +1516,11 @@ pub async fn create_bank_account(
 /// « jamais mouvementé » ne verrait pas une ligne commitée entre-temps sur le
 /// compte lié (la modification d'une écriture, qui ne prend pas `companies`).
 /// Avant le complément ne restent que des lectures verrouillantes (sentinelle
-/// `FOR UPDATE`, réglages `LOCK IN SHARE MODE`, et, pour un compte PayPal, les
-/// gardes 2 à 4 de [`check_provider_guards_in_tx`] — Story 38-11b, revue P1,
-/// M1) ; le numéro lu par
-/// `refuse_if_ledger_is_claim_account` ne l'est que sur le chemin du refus.
+/// `FOR UPDATE`, réglages, type et caractère imputable du compte lié `LOCK IN
+/// SHARE MODE`, et, pour un compte PayPal, les gardes 2 à 4 de
+/// [`check_provider_guards_in_tx`] — Story 38-11b, revue P1, M1) ; le numéro lu
+/// par `refuse_if_ledger_is_claim_account` ou `refuse_if_not_postable_in_tx` ne
+/// l'est que sur le chemin du refus.
 /// Le libellé se forme de la banque et de la description saisies : le
 /// complément n'a pas besoin de la ligne `bank_accounts`.
 async fn create_once(
@@ -1534,6 +1566,10 @@ async fn create_once(
             input.provider.is_some(),
         )
         .await?;
+        // Story 119-2 (#1703) — « imputable », rejugé sous le même verrou.
+        if let Some(account_id) = journal_account_id {
+            refuse_if_not_postable_in_tx(&mut tx, current_user.company_id, account_id).await?;
+        }
         // Story 38-11b (AC-2) — gardes PayPal 2 à 4, sur l'état résultant,
         // avant l'écriture d'ouverture, la démotion et l'`INSERT`. Toutes leurs
         // lectures sont verrouillantes (revue P1, M1) : l'instantané n'est pas
