@@ -381,6 +381,120 @@ describe('AC4 — après toute création, la page 1 est relue', () => {
 	});
 });
 
+// Story 119-4 § 1 (#2139) — la relecture qui suit une réponse perdue échoue : la liste est
+// périmée, et l'écran le dit.
+describe('réponse perdue, puis relecture en échec (#2139)', () => {
+	it('les deux avis ; Réessayer relit la page 1 et lève celui de la liste ; le formulaire reste figé', async () => {
+		const store = { items: descendant(120, 1) };
+		serveur(store);
+		const u = await monter();
+		await suivant(u);
+		await vi.waitFor(() => expect(lignes(u.container)[0]).toBe('#70'));
+		const form = await remplir(u);
+		createPaymentBatchMock.mockRejectedValueOnce(perdue);
+		listPaymentBatchesMock.mockRejectedValueOnce(panne);
+		soumettre(form);
+		await u.findByTestId('payment-batch-unknown-outcome');
+		const avis = await u.findByTestId('payment-batches-page-error');
+		expect(avis.textContent).toContain(
+			'La liste des lots n’a pas pu être relue : un lot créé peut ne pas y figurer.',
+		);
+
+		store.items = [lot(121), ...store.items];
+		u.getByTestId('payment-batches-page-retry').click();
+		await vi.waitFor(() => expect(lignes(u.container)[0]).toBe('#121'));
+		expect(args().at(-1)).toEqual({ limit: 50, offset: 0 });
+		expect(u.queryByTestId('payment-batches-page-error')).toBeNull();
+		expect(u.queryByTestId('payment-batch-unknown-outcome')).not.toBeNull();
+		expect(form.querySelector('fieldset')!.disabled).toBe(true);
+		expect(createPaymentBatchMock).toHaveBeenCalledTimes(1);
+	});
+
+	/** Depuis la page 2 : réponse perdue, relecture en échec ; rend l'avis affiché. */
+	async function relectureEnEchec() {
+		serveur({ items: descendant(120, 1) });
+		const u = await monter();
+		await suivant(u);
+		await vi.waitFor(() => expect(lignes(u.container)[0]).toBe('#70'));
+		const form = await remplir(u);
+		createPaymentBatchMock.mockRejectedValueOnce(perdue);
+		listPaymentBatchesMock.mockRejectedValueOnce(panne);
+		soumettre(form);
+		await u.findByTestId('payment-batches-page-error');
+		return u;
+	}
+
+	it('Réessayer reste affiché et garde le focus pendant la lecture, sans seconde lecture ; puis le focus passe à la liste', async () => {
+		const u = await relectureEnEchec();
+		const d = differe<unknown>();
+		listPaymentBatchesMock.mockReturnValueOnce(d.promise);
+		const lectures = args().length;
+		const reessayer = u.getByTestId('payment-batches-page-retry') as HTMLButtonElement;
+		reessayer.focus();
+		reessayer.click();
+		await vi.waitFor(() => expect(reessayer.getAttribute('aria-busy')).toBe('true'));
+		expect(reessayer.isConnected).toBe(true);
+		expect(reessayer.getAttribute('aria-disabled')).toBe('true');
+		// `disabled` retirerait le focus dans un navigateur (jsdom ne le montre pas).
+		expect(reessayer.disabled).toBe(false);
+		expect(document.activeElement).toBe(reessayer);
+		reessayer.click();
+		expect(args().length).toBe(lectures + 1);
+
+		d.resolve({ items: descendant(120, 71), total: 120, offset: 0, limit: 50 });
+		await vi.waitFor(() => expect(u.queryByTestId('payment-batches-page-error')).toBeNull());
+		await vi.waitFor(() =>
+			expect(document.activeElement).toBe(u.getByTestId('payment-batches-table')),
+		);
+	});
+
+	it('Réessayer échoue aussi, formulaire figé : l’avis dit encore qu’un lot peut manquer', async () => {
+		const u = await relectureEnEchec();
+		const d = differe<unknown>();
+		listPaymentBatchesMock.mockReturnValueOnce(d.promise);
+		u.getByTestId('payment-batches-page-retry').click();
+		d.reject(panne);
+		await vi.waitFor(() =>
+			expect(u.queryByTestId('payment-batches-page-retry')?.getAttribute('aria-busy')).toBe('false'),
+		);
+		expect(u.getByTestId('payment-batches-page-error').textContent).toContain(
+			'un lot créé peut ne pas y figurer',
+		);
+	});
+});
+
+// Story 119-4 § 2 (#2229) — la page précédente et sa pagination restent affichées pendant la
+// lecture : le bouton qui a le focus ne quitte pas l'écran.
+describe('le focus au changement de page (#2229)', () => {
+	const occupe = (c: HTMLElement) =>
+		c.querySelector('[data-testid="payment-batches-table"]')?.getAttribute('aria-busy');
+
+	it.each([
+		['une page suivante existe : le focus reste sur Suivant', 120, 'next'],
+		['dernière page, Suivant s’éteint : le focus passe à Précédent', 60, 'prev'],
+	])('%s', async (_titre, nombre, attendu) => {
+		serveur({ items: descendant(nombre, 1) });
+		const u = await monter();
+		expect(occupe(u.container)).toBe('false');
+		const d = differe<unknown>();
+		listPaymentBatchesMock.mockReturnValueOnce(d.promise);
+		bouton(u.container, 'next').focus();
+		await suivant(u);
+		await vi.waitFor(() => expect(occupe(u.container)).toBe('true'));
+		expect(lignes(u.container)[0]).toBe(`#${nombre}`);
+		expect(document.activeElement).toBe(bouton(u.container, 'next'));
+		d.resolve({
+			items: descendant(nombre - 50, Math.max(1, nombre - 99)),
+			total: nombre,
+			offset: 50,
+			limit: 50,
+		});
+		await vi.waitFor(() => expect(occupe(u.container)).toBe('false'));
+		expect(lignes(u.container)[0]).toBe(`#${nombre - 50}`);
+		expect(document.activeElement).toBe(bouton(u.container, attendu));
+	});
+});
+
 describe('AC5 — sous l’avis « réponse perdue », la pagination est bloquée', () => {
 	it.each([1, 2])('depuis la page %i', async (depart) => {
 		serveur({ items: descendant(120, 1) });
@@ -431,22 +545,22 @@ describe('AC6 — les réponses qui se croisent', () => {
 		return { u, dc };
 	}
 
-	it('(i) réponse perdue : load(0) avant load(50) : « Chargement… » jusqu’à la fin de load(50)', async () => {
+	it('(i) réponse perdue : load(0) avant load(50) : la page 1, occupée jusqu’à la fin de load(50)', async () => {
 		const { u, dc } = await enVol();
 		const d50 = differe<unknown>();
 		listPaymentBatchesMock.mockReturnValueOnce(d50.promise);
 		await suivant(u);
-		await vi.waitFor(() => expect(u.container.textContent).toContain('Chargement'));
+		const occupe = () => u.getByTestId('payment-batches-table').getAttribute('aria-busy');
+		await vi.waitFor(() => expect(occupe()).toBe('true'));
 		const d0 = differe<unknown>();
 		listPaymentBatchesMock.mockReturnValueOnce(d0.promise);
 		dc.reject(perdue);
 		await vi.waitFor(() => expect(listPaymentBatchesMock).toHaveBeenCalledTimes(3));
 		d0.resolve(page1);
 		await new Promise((r) => setTimeout(r, 0));
-		expect(u.queryByTestId('payment-batches-table')).toBeNull();
-		expect(compteur(u.container)).toBe('');
+		expect(occupe()).toBe('true');
 		d50.resolve(page2);
-		await u.findByTestId('payment-batches-table');
+		await vi.waitFor(() => expect(occupe()).toBe('false'));
 		expect(plage(u.container)).toBe('1–50 sur 120');
 		expect(lignes(u.container)[0]).toBe('#120');
 	});
@@ -499,10 +613,11 @@ describe('AC6 — les réponses qui se croisent', () => {
 		await vi.waitFor(() => expect(listPaymentBatchesMock).toHaveBeenCalledTimes(3));
 		d0.resolve(page1);
 		d50.reject(panne);
-		await u.findByTestId('payment-batches-table');
+		await vi.waitFor(() =>
+			expect(u.getByTestId('payment-batches-table').getAttribute('aria-busy')).toBe('false'),
+		);
 		expect(u.container.textContent).not.toContain('panne de lecture');
 		expect(u.queryByTestId('payment-batch-form-error')).toBeNull();
-		expect(u.container.textContent).not.toContain('Chargement');
 	});
 
 	it('(iv bis) load(0) de la création qui rejette après un nouveau changement de page', async () => {
@@ -552,7 +667,7 @@ describe('AC7 — les erreurs de lecture gardent leur sens', () => {
 		listPaymentBatchesMock.mockRejectedValueOnce(panne);
 		await suivant(u);
 		await vi.waitFor(() => expect(u.container.textContent).toContain('panne de lecture'));
-		expect(u.container.textContent).not.toContain('Chargement');
+		expect(u.getByTestId('payment-batches-table').getAttribute('aria-busy')).toBe('false');
 	});
 	it('(ii bis) M3 : l’échec d’un changement de page affiche l’avis avec Réessayer, liste et pagination gardées ; Réessayer relit la page visée', async () => {
 		serveur({ items: descendant(120, 1) });

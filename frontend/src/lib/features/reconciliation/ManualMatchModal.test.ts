@@ -435,12 +435,15 @@ describe('ManualMatchModal — avis débiteurs / créanciers (Story 34-3, AC-4)'
 		await fireEvent.mouseDown(option as HTMLElement);
 	}
 
-	function monter() {
+	/** `amount` : une sortie par défaut ; une entrée pour le paiement d'un client (#999). */
+	function monter(amount = '-150.00') {
+		const proposal = makeProposal();
+		proposal.transaction.amount = amount;
 		return render(ManualMatchModal, {
 			open: true,
 			onOpenChange: () => {},
 			bankAccountId: 17,
-			proposal: makeProposal(),
+			proposal,
 			accounts: plan(),
 			bankLedgerAccountId: 999,
 			onSuccess: () => {},
@@ -448,7 +451,7 @@ describe('ManualMatchModal — avis débiteurs / créanciers (Story 34-3, AC-4)'
 	}
 
 	it('compte débiteurs → l’avis client, complet ; il disparaît pour un autre compte', async () => {
-		const r = monter();
+		const r = monter('150.00');
 		expect(r.queryByTestId('counterparty-claim-account-notice')).toBeNull();
 		await choisir(r, '1100');
 		const avis = await r.findByTestId('counterparty-claim-account-notice');

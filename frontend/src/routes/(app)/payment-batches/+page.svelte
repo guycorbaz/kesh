@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onDestroy, onMount } from 'svelte';
+	import { onDestroy, onMount, tick } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import Pagination from '$lib/components/ui/pagination/pagination.svelte';
@@ -54,13 +54,15 @@
 	let total = $state(0);
 	/**
 	 * La lecture d'un changement de page et son échec, à part de celles du montage (105-4) : le
-	 * bouton et le formulaire restent, seule la liste dit « Chargement… » ou le message (fusion des
+	 * bouton et le formulaire restent, seule la liste dit la lecture ou son échec (fusion des
 	 * Epics 105 et 106 dans release/2026-12-18).
 	 */
 	let pageLoading = $state(false);
 	let pageError = $state('');
 	/** La page dont la lecture a échoué : *Réessayer* la relit (M3 de la revue d'intégration). */
 	let pageErrorOffset = $state(0);
+	/** La liste, qui reçoit le focus quand *Réessayer* disparaît. */
+	let tableEl = $state<HTMLTableElement>();
 	/** Le jeton de la dernière lecture : seule la réponse de la plus récente se pose. */
 	let requestSeq = 0;
 	/**
@@ -130,21 +132,51 @@
 		pageError = '';
 	}
 
-	/** Changement de page : « Chargement… » dans la liste le temps de la lecture, levé sans condition. */
+	/** L'avis d'une relecture en échec après une réponse perdue (#2139). */
+	function rereadErrorText(): string {
+		return i18nMsg(
+			'payment-batches-reread-error',
+			'La liste des lots n’a pas pu être relue : un lot créé peut ne pas y figurer.',
+		);
+	}
+
+	/**
+	 * *Réessayer* : le bouton reste affiché pendant la lecture, sans l'attribut `disabled`, qui lui
+	 * retirerait le focus. La lecture réussie retire l'avis et son bouton : le focus passe à la liste,
+	 * sauf si l'utilisateur l'a porté ailleurs entre-temps.
+	 */
+	async function retryPage() {
+		if (pageLoading) return;
+		await goToPage(pageErrorOffset);
+		await tick();
+		if (pageError === '' && document.activeElement === document.body) {
+			// Sans défilement : l'en-tête fixe cacherait les premiers lots, dont le lot éventuel.
+			tableEl?.focus({ preventScroll: true });
+		}
+	}
+
+	/**
+	 * Changement de page : la page précédente reste affichée, `aria-busy`, le temps de la lecture
+	 * (« Chargement… » seulement si la liste est vide) ; levé sans condition.
+	 */
 	async function goToPage(o: number) {
-		pageError = '';
+		// L'avis d'un échec précédent reste affiché pendant la lecture ; `load` le lève s'il réussit.
 		pageLoading = true;
 		try {
 			await load(o);
 		} catch (err) {
 			// L'avis garde la liste et la pagination affichées, avec *Réessayer* (R1720, charte TA7).
-			pageError = errorMessageOf(
-				err,
-				i18nMsg(
-					'payment-batches-load-error',
-					"Les lots de paiement et les données du formulaire n'ont pas pu être chargés.",
-				),
-			);
+			// Formulaire figé : c'est encore le lot éventuel qui manque à la liste, et l'avis le redit.
+			pageError =
+				etat === 'fige'
+					? rereadErrorText()
+					: errorMessageOf(
+							err,
+							i18nMsg(
+								'payment-batches-load-error',
+								"Les lots de paiement et les données du formulaire n'ont pas pu être chargés.",
+							),
+						);
 			pageErrorOffset = o;
 		} finally {
 			pageLoading = false;
@@ -283,15 +315,18 @@
 		} catch (err) {
 			if (isSettlementOutcomeUnknown(err)) {
 				etat = 'fige';
-				// Le lot, s'il existe, apparaît dans la liste ; un échec de la relecture
-				// laisse l'avis et la liste telle quelle.
+				// Le lot, s'il existe, apparaît dans la liste ; si la relecture échoue, la liste est
+				// périmée et l'avis de page le dit (#2139). *Réessayer* relit la première page.
 				// Story 106-4 : retour à la première page, où se trouve le lot éventuel (tri du plus
 				// récent). L'adresse perd son `offset` tout de suite : si la relecture échoue, recharger
 				// la page (geste du manuel) ramène à la page 1, où se trouve le lot éventuel.
 				if (!detruit) {
 					void goto('/payment-batches', { replaceState: true, keepFocus: true, noScroll: true });
 				}
-				void load(0).catch(() => {});
+				void load(0).catch(() => {
+					pageErrorOffset = 0;
+					pageError = rereadErrorText();
+				});
 			} else {
 				etat = 'saisie';
 				if (isApiError(err)) formError = err.message;
@@ -483,7 +518,7 @@
 	</div>
 {/if}
 
-{#if pageError && !loading && !pageLoading && !loadError}
+{#if pageError && !loading && !loadError}
 	<!-- M3 : l'échec d'un changement de page ne remplace ni la liste ni la pagination. -->
 	<Notice tone="erreur" data-testid="payment-batches-page-error">
 		{pageError}
@@ -491,8 +526,11 @@
 			<Button
 				variant="outline"
 				size="sm"
+				class="aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
 				data-testid="payment-batches-page-retry"
-				onclick={() => void goToPage(pageErrorOffset)}
+				aria-disabled={pageLoading}
+				aria-busy={pageLoading}
+				onclick={() => void retryPage()}
 			>
 				{i18nMsg('payment-batches-retry', 'Réessayer')}
 			</Button>
@@ -500,7 +538,9 @@
 	</Notice>
 {/if}
 
-{#if loading || pageLoading}
+<!-- #2229 : pendant un changement de page, la page précédente et sa pagination restent affichées
+     (`aria-busy`) : démonter le bouton cliqué ferait perdre le focus au clavier. -->
+{#if loading || (pageLoading && batches.length === 0)}
 	<p class="text-sm text-text-muted">{i18nMsg('common-loading', 'Chargement…')}</p>
 {:else if loadError}
 	<!-- 105-4 (#2130, charte TA7) : une erreur de chargement n'est jamais une liste vide. -->
@@ -522,7 +562,13 @@
 		{i18nMsg('payment-batches-empty', 'Aucun lot de paiement.')}
 	</p>
 {:else}
-	<table class="w-full border-collapse text-sm" data-testid="payment-batches-table">
+	<table
+		class="w-full border-collapse text-sm"
+		data-testid="payment-batches-table"
+		bind:this={tableEl}
+		tabindex="-1"
+		aria-busy={pageLoading}
+	>
 		<thead>
 			<tr class="border-b text-left text-text-muted">
 				<th class="py-2">{i18nMsg('payment-batches-col-id', 'Lot')}</th>

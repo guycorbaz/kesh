@@ -1903,7 +1903,9 @@ const ATTENDU = {
 	// Story 119-3 : #2137, + 4 (l’avis du contact de filtre non lu et son bouton, sur deux pages) : 5842.
 	// #2136, + 2 (le nombre d’avoirs, au singulier et au pluriel) : **5844**.
 	// Fusion du premier lot (119-6, 119-1) et de la 119-3 : les deux côtés gardés ; **5852**, confirmé par la garde.
-	sitesTotal: 5852,
+	// Story 119-4 (#2139) : `payment-batches-reread-error`, la relecture des lots en échec après une réponse perdue ; 5838 + 1 = **5839**, relevé par la garde.
+	// Réunion du lot 2 de l’Epic 119, entrée de la 119-4 : les deux côtés gardés ; **5853**, relevé par la garde (« expected 5853 to be +0 »).
+	sitesTotal: 5853,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée

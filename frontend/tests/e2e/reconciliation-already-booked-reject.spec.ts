@@ -171,6 +171,9 @@ async function monterLigneSignalee(
  * réessayés masquerait un dialogue qui ne se ferme pas au premier clic (clic traité deux fois,
  * fermeture tardive). L'attente des animations n'est qu'un indice de la pose des écouteurs de
  * bits-ui, non une mesure : c'est le rejeu `--repeat-each=10` qui l'éprouve.
+ *
+ * Story 119-4 : on attend ensuite la couche du dialogue dans `bitsDismissableLayers`, que bits-ui y
+ * inscrit dans la même tâche que ses écouteurs.
  */
 async function cliquerHors(page: Page, confirmation: ReturnType<Page['getByTestId']>) {
 	await expect
@@ -185,6 +188,15 @@ async function cliquerHors(page: Page, confirmation: ReturnType<Page['getByTestI
 			),
 		)
 		.toBe(0);
+	await expect
+		.poll(() =>
+			page.evaluate(
+				() =>
+					(globalThis as unknown as { bitsDismissableLayers?: Map<unknown, unknown> })
+						.bitsDismissableLayers?.size ?? 0,
+			),
+		)
+		.toBe(1);
 	await page.mouse.click(5, 5);
 	await expect(confirmation).toHaveCount(0);
 }

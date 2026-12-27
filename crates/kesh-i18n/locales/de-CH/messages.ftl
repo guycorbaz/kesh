@@ -3972,6 +3972,7 @@ payment-batches-field-date = Gewünschtes Ausführungsdatum
 payment-batches-form-close = Schliessen
 payment-batches-generate = Stapel erstellen
 payment-batches-unknown-outcome = Der Stapel wurde möglicherweise erstellt: Prüfen Sie in der Liste unten, bevor Sie es erneut versuchen.
+payment-batches-reread-error = Die Liste der Zahlungsstapel konnte nicht neu geladen werden: Ein erstellter Stapel fehlt möglicherweise darin.
 payment-batches-resume-entry = Geprüft, er existiert nicht — Eingabe fortsetzen
 payment-batches-item-invoice = Rechnung
 payment-batches-line-amount = Betrag

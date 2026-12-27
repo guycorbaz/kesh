@@ -120,6 +120,41 @@ describe('AccountAutocomplete — Échap (Story 85-4b, revue P1, L3)', () => {
 	});
 });
 
+// Story 119-4 § 6 (#2230) — ce qui retient Échap : une liste AFFICHÉE ou un texte en cours.
+describe('AccountAutocomplete — Échap sans liste affichée (#2230)', () => {
+	const accounts = [acc({ id: 1, number: '1000', name: 'Caisse' })];
+
+	/** Envoie Échap et dit s'il a été absorbé et s'il a atteint `document`. */
+	async function echap(champ: HTMLElement) {
+		let atteint = false;
+		const ecouteur = () => (atteint = true);
+		document.addEventListener('keydown', ecouteur);
+		const e = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+		champ.dispatchEvent(e);
+		document.removeEventListener('keydown', ecouteur);
+		await tick();
+		return { absorbe: e.defaultPrevented, atteint };
+	}
+
+	it('champ qui porte un compte, intact : le premier Échap passe', async () => {
+		const { getByRole, queryAllByRole } = render(AccountAutocomplete, { accounts, value: 1, onSelect: () => {} });
+		const champ = getByRole('textbox');
+		await fireEvent.focus(champ);
+		expect(queryAllByRole('option')).toHaveLength(0);
+		expect(await echap(champ)).toEqual({ absorbe: false, atteint: true });
+	});
+
+	it('texte en cours sans correspondance : le premier Échap est absorbé, le second passe', async () => {
+		const { getByRole, queryAllByRole } = render(AccountAutocomplete, { accounts, value: 1, onSelect: () => {} });
+		const champ = getByRole('textbox');
+		await fireEvent.focus(champ);
+		await fireEvent.input(champ, { target: { value: 'zzz' } });
+		expect(queryAllByRole('option')).toHaveLength(0);
+		expect(await echap(champ)).toEqual({ absorbe: true, atteint: false });
+		expect(await echap(champ)).toEqual({ absorbe: false, atteint: true });
+	});
+});
+
 describe('AccountAutocomplete — consommateurs stricts (Story 16-1b, AC13 ; Story 35-7)', () => {
 	// Le compte 4400 est le témoin qui rend ce bloc discriminant : `Expense` ET
 	// non-postable, donc invalide sur les DEUX critères. Sans lui, les tests

@@ -451,6 +451,27 @@ describe('liste des factures fournisseurs — le numéro interne (33-1b, #926)',
 		}
 		await waitFor(() => expect(pageState.url.searchParams.get('q')).toBe('Dupont'));
 	});
+
+	// Story 119-4 § 4 (#947) — l'adresse ne porte pas un blanc seul ; le champ, lui, le garde.
+	it('une espace tapée seule reste dans le champ, et ne filtre rien', async () => {
+		const { findByTestId } = render(Page);
+		const champ = (await findByTestId('supplier-invoices-search')) as HTMLInputElement;
+		await fireEvent.input(champ, { target: { value: ' ' } });
+		await waitFor(() => expect(goto).toHaveBeenCalledTimes(1));
+		await auDelaDeLaFrappe();
+		expect(champ.value).toBe(' ');
+		expect(pageState.url.searchParams.get('q')).toBeNull();
+		expect(lastQuery().q).toBeUndefined();
+	});
+
+	it('témoin : l’adresse qui change sans passer par le champ (Retour) le remplit et le vide', async () => {
+		const { findByTestId } = render(Page);
+		const champ = (await findByTestId('supplier-invoices-search')) as HTMLInputElement;
+		at('?q=acme');
+		await waitFor(() => expect(champ.value).toBe('acme'));
+		at('');
+		await waitFor(() => expect(champ.value).toBe(''));
+	});
 });
 
 /** L'état coché des quatre cases du filtre de statut. */
