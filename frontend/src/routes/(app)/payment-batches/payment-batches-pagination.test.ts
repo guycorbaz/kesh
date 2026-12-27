@@ -409,6 +409,58 @@ describe('réponse perdue, puis relecture en échec (#2139)', () => {
 		expect(form.querySelector('fieldset')!.disabled).toBe(true);
 		expect(createPaymentBatchMock).toHaveBeenCalledTimes(1);
 	});
+
+	/** Depuis la page 2 : réponse perdue, relecture en échec ; rend l'avis affiché. */
+	async function relectureEnEchec() {
+		serveur({ items: descendant(120, 1) });
+		const u = await monter();
+		await suivant(u);
+		await vi.waitFor(() => expect(lignes(u.container)[0]).toBe('#70'));
+		const form = await remplir(u);
+		createPaymentBatchMock.mockRejectedValueOnce(perdue);
+		listPaymentBatchesMock.mockRejectedValueOnce(panne);
+		soumettre(form);
+		await u.findByTestId('payment-batches-page-error');
+		return u;
+	}
+
+	it('Réessayer reste affiché et garde le focus pendant la lecture, sans seconde lecture ; puis le focus passe à la liste', async () => {
+		const u = await relectureEnEchec();
+		const d = differe<unknown>();
+		listPaymentBatchesMock.mockReturnValueOnce(d.promise);
+		const lectures = args().length;
+		const reessayer = u.getByTestId('payment-batches-page-retry') as HTMLButtonElement;
+		reessayer.focus();
+		reessayer.click();
+		await vi.waitFor(() => expect(reessayer.getAttribute('aria-busy')).toBe('true'));
+		expect(reessayer.isConnected).toBe(true);
+		expect(reessayer.getAttribute('aria-disabled')).toBe('true');
+		// `disabled` retirerait le focus dans un navigateur (jsdom ne le montre pas).
+		expect(reessayer.disabled).toBe(false);
+		expect(document.activeElement).toBe(reessayer);
+		reessayer.click();
+		expect(args().length).toBe(lectures + 1);
+
+		d.resolve({ items: descendant(120, 71), total: 120, offset: 0, limit: 50 });
+		await vi.waitFor(() => expect(u.queryByTestId('payment-batches-page-error')).toBeNull());
+		await vi.waitFor(() =>
+			expect(document.activeElement).toBe(u.getByTestId('payment-batches-table')),
+		);
+	});
+
+	it('Réessayer échoue aussi, formulaire figé : l’avis dit encore qu’un lot peut manquer', async () => {
+		const u = await relectureEnEchec();
+		const d = differe<unknown>();
+		listPaymentBatchesMock.mockReturnValueOnce(d.promise);
+		u.getByTestId('payment-batches-page-retry').click();
+		d.reject(panne);
+		await vi.waitFor(() =>
+			expect(u.queryByTestId('payment-batches-page-retry')?.getAttribute('aria-busy')).toBe('false'),
+		);
+		expect(u.getByTestId('payment-batches-page-error').textContent).toContain(
+			'un lot créé peut ne pas y figurer',
+		);
+	});
 });
 
 // Story 119-4 § 2 (#2229) — la page précédente et sa pagination restent affichées pendant la
