@@ -2006,7 +2006,8 @@ const ATTENDU = {
 	// Fusion de 114-6 dans l'Epic 114 (114-3, 114-4 et 114-5 déjà présentes) : les deux côtés gardés ; **5838**, relevé par la garde (« expected 5838 to be 0 »).
 	// Reprise de main (v0.30.0) : les deux côtés gardés ; 6312 + 102 = **6414**.
 	// Avis des factures sans code TVA au décompte (`VatFormUncodedDocuments.svelte`, 5 sites) : **6419**, relevé par la garde.
-	sitesTotal: 6419,
+	// Le reste de cette liste au-delà de vingt factures (deux clés, une et plusieurs) : 6419 + 2 = **6421**, confirmé par la garde.
+	sitesTotal: 6421,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée
