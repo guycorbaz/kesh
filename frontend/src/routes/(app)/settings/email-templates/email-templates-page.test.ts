@@ -267,6 +267,37 @@ describe("Niveaux hérités relus après un geste sur le Générique (#2091)", (
     expect(corps(r)).toBe("À moi");
   });
 
+  // La restauration rend la main avant la relecture : un second geste peut la devancer.
+  // MUTATION : ne plus ignorer une réponse dépassée ; compter les relectures toutes langues confondues.
+  it.each([
+    { langue: "FR", attendu: "Corps neuf" },
+    { langue: "DE", attendu: "Fourni 1" },
+  ])("Relecture tardive du français après un geste en $langue : R1 montre « $attendu »", async (c) => {
+    let rendre!: (v: EmailTemplateResponse[]) => void;
+    const deGenerique = tpl({ levelNumber: 0, language: "DE", version: 4 });
+    listMock.mockResolvedValueOnce([ENVOI, GENERIC, R1_HERITE, R2_DEFAUT, R3_PROPRE, deGenerique]);
+    listMock.mockReturnValueOnce(new Promise((ok) => (rendre = ok)));
+    listMock.mockResolvedValueOnce(RELU);
+    restoreMock.mockResolvedValue(undefined);
+    getMock.mockResolvedValue(tpl({ version: null, isDefault: true }));
+    updateMock.mockResolvedValue(
+      tpl({ levelNumber: 0, language: c.langue as "FR" | "DE", version: 5, ...NEUF }),
+    );
+    const r = await ouvrir(0);
+    await fireEvent.click(r.getByTestId("email-template-restore-button"));
+    await fireEvent.click(await r.findByTestId("email-template-restore-confirm"));
+    await waitFor(() => expect(listMock).toHaveBeenCalledTimes(2));
+    await fireEvent.click(r.getByTestId(`email-template-lang-tab-${c.langue}`));
+    await enregistrer(r);
+    await waitFor(() => expect(listMock).toHaveBeenCalledTimes(3));
+    await new Promise((ok) => setTimeout(ok, 0));
+    rendre([tpl({ levelNumber: 1, version: null, isDefault: true, body: "Fourni 1" })]);
+    await new Promise((ok) => setTimeout(ok, 0));
+    await fireEvent.click(r.getByTestId("email-template-lang-tab-FR"));
+    await aller(r, 1);
+    expect(corps(r)).toBe(c.attendu);
+  });
+
   // MUTATION : relire après tout enregistrement.
   it("Contre-preuve : enregistrer le Rappel 1 ou l'envoi de facture ne relit pas la liste", async () => {
     updateMock.mockImplementation(async (t: string, _l: string, _b: unknown, n: number) =>

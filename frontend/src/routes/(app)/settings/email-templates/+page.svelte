@@ -142,7 +142,8 @@
 		syncDraftFromTemplate(key);
 	}
 
-	let inheritedSeq = 0;
+	/** La dernière relecture lancée, par langue : une réponse dépassée dans la même langue est ignorée. */
+	const inheritedSeq: Partial<Record<EmailTemplateLanguage, number>> = {};
 	/**
 	 * Relit les rappels de niveau 1 ou plus de `lang` qui reprennent le Générique, après un geste sur
 	 * celui-ci (#2091). Un brouillon en cours reste intact ; un niveau enregistré entre-temps n'est
@@ -150,7 +151,7 @@
 	 * qui précède, lui, a réussi.
 	 */
 	async function reloadInherited(lang: EmailTemplateLanguage): Promise<void> {
-		const seq = ++inheritedSeq;
+		const seq = (inheritedSeq[lang] = (inheritedSeq[lang] ?? 0) + 1);
 		const versions = new Map(Object.entries(templatesMap).map(([key, t]) => [key, t.version]));
 		let all: EmailTemplateResponse[];
 		try {
@@ -164,7 +165,7 @@
 			);
 			return;
 		}
-		if (seq !== inheritedSeq) return;
+		if (seq !== inheritedSeq[lang]) return;
 		for (const t of all) {
 			if (t.templateType !== 'invoice_reminder' || t.levelNumber < 1) continue;
 			if (t.language !== lang || t.version !== null) continue;
