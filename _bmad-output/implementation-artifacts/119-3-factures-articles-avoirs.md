@@ -1,6 +1,6 @@
 # Story 119-3 : échéancier, contacts, articles, avoirs et envois MCP (lot de 8 bugs simples)
 
-Status: ready-for-dev
+Status: review
 
 *Fiche rédigée le 2026-12-27 (Opus 5.6), équivalent de `bmad-create-story` sans interaction, code lu à `51c57eb72` (branche `epic/119-bugs-simples`, code identique à `main` `d739ad788`). Fichier d'epic : `_bmad-output/planning-artifacts/epic-119-bugs-simples.md`, § *119-3*. Rien n'a été compilé ni exécuté à la rédaction : aucun test n'a été vu rouge. Release visée : v0.30.0 (provisoire). Frontend seulement : ni Rust, ni migration, ni changement d'API, ni code de TVA.*
 
@@ -144,11 +144,11 @@ Pas de repli de page : un avoir ne se supprime pas.
 
 ## Tâches
 
-- [ ] 0. Rejouer les prémisses et les lignes citées ; contrôler la branche de l'Epic 115 si elle est publiée.
-- [ ] 1 à 8. Une par section : test rouge, correctif, manuel, commit.
-- [ ] 9. Greper chaque symptôme : autre `contactFilter = null` dans un `catch`, autre liste paginée sans repli, autre `limit: 100` sans `total`. Un site neuf hors des fichiers ci-dessus se relève, il ne s'ajoute pas.
-- [ ] 10. Compteurs i18n (`i18n-keys.test.ts`, `notice-inventory.test.ts`) recomptés depuis la source.
-- [ ] 11. Recette visuelle, base de démonstration, captures hors du dépôt : avis du filtre sur les deux pages, prix à quatre décimales (liste et sélecteur), pagination des avoirs (première, dernière page), texte non repris sous « Envoi introuvable. ».
+- [x] 0. Rejouer les prémisses et les lignes citées ; contrôler la branche de l'Epic 115 si elle est publiée.
+- [x] 1 à 8. Une par section : test rouge, correctif, manuel, commit.
+- [x] 9. Greper chaque symptôme : autre `contactFilter = null` dans un `catch`, autre liste paginée sans repli, autre `limit: 100` sans `total`. Un site neuf hors des fichiers ci-dessus se relève, il ne s'ajoute pas.
+- [x] 10. Compteurs i18n (`i18n-keys.test.ts`, `notice-inventory.test.ts`) recomptés depuis la source.
+- [x] 11. Recette visuelle, base de démonstration, captures hors du dépôt : avis du filtre sur les deux pages, prix à quatre décimales (liste et sélecteur), pagination des avoirs (première, dernière page), texte non repris sous « Envoi introuvable. ».
 - [ ] 12. Gate frontend et E2E complets à la clôture ; `textes_coherents` lancé, non modifié.
 
 ## Notes de version (à reprendre au CHANGELOG)
@@ -163,6 +163,7 @@ Pas de repli de page : un avoir ne se supprime pas.
 ## Angles morts assumés
 
 - § 3 : un `contactId` qui n'est pas un nombre est ignoré, comme avant. Un contact inexistant donne une liste vide, sous l'avis.
+- § 3 : si le contact ne se lit qu'un instant plus tard, l'avis reste jusqu'au rechargement de la page ou au choix d'un contact.
 - § 6 : la page n'est pas dans l'adresse : revenir d'un avoir ramène à la première page.
 - § 1 : B, ouvert avant la relecture, part avec la version qu'il avait ; si elle a changé, le serveur refuse et la liste est relue.
 
@@ -176,7 +177,28 @@ Aucune.
 
 - 2026-12-27 : fiche rédigée. Écarts avec le fichier d'epic : #2137 garde le filtre par son identifiant et couvre aussi la liste des factures ; #2228 se corrige dans `formatPrice`, à l'identique de l'Epic 70, non à la ligne `:855`.
 - 2026-12-27 : validation P1 (Sonnet), 0/0/0/3 : textes corrigés (§ 6, § 7), un angle mort écrit (§ 1). **Validation terminée.**
+- 2026-12-27 : développement (Opus 5.6), les huit issues faites, aucune sortie. Précisions :
+  - § 2 : le premier test passait à vide (aucune contrepartie choisie pour B : l'erreur de saisie de B masquait celle de A). Montage corrigé ; la mutation qui rétablit l'ancien code le fait alors rougir.
+  - § 8 : le texte au-dessus de la version non reprise reste « L'envoi a changé », aussi quand l'envoi a disparu : la phrase « Envoi introuvable. » la précède.
 
 ## Dev Agent Record
 
-*(à remplir au développement)*
+Modèle : Opus 5.6. Neuf commits de code sur la branche de la story, depuis `d87fd77ba` : un par issue, deux pour #963.
+
+**Rouge.** Tests posés sur le code de départ : 26 échecs sur 539, dans 10 des 26 fichiers ciblés. Vingt-quatre pour la raison attendue ; les deux « page vide à son propre rang » (contacts, produits) sont des contre-preuves, vertes par nature, atteintes par la réponse que le test voisin n'avait pas consommée. Le test du § 2 n'a pas rougi à cette passe (voir Change Log) : son rouge vient de la mutation, identique au code de départ.
+
+**Vert** : `test:unit` (616 fichiers, 11056 tests), `lint-i18n-ownership`, `build` ; `check` (0 erreur), rejoué après la correction du montage du § 2, avec les 60 tests du fichier de l'échéancier. `cargo nextest` : `kesh-i18n` (45) ; `textes_coherents`, `mcp_matrice_manuel`, `configuration_transmise`, `audit_route_registry` (132) ; `le_manuel` de `kesh-db` (1). Manuels d'administration et d'utilisation construits hors du dépôt, les quatre phrases neuves relues dans le PDF aplati.
+
+**E2E ciblé**, base jetable : 89 tests verts (avoirs, envois MCP, échéancier, règlements de l'échéancier et des factures, listes de contacts, d'articles et de factures, rôle Consultation).
+
+**Mutations** : 37 jouées, 34 tuées. Trois survivent, équivalentes : éteindre `loading` pendant le repli des contacts et des articles (l'effet relance la lecture dans le même tour, rien ne s'affiche entre deux ; la garde reste, comme à la liste des factures), et suivre `contactFilter` au lieu de l'identifiant dans l'effet de la liste des factures (`syncUrl()`, appelée par cet effet, lit déjà l'identifiant).
+
+**Captures** avant et après, hors du dépôt, données inventées (`kesh-gate-logs/e119/119-3/captures/`). Les réponses des avoirs, de l'envoi et du contact illisible y sont simulées.
+
+**Compteurs** : `sitesTotal` 5838 → 5844 (+ 4 pour #2137, + 2 pour #2136), confirmé par la garde ; `notice-inventory` : 2 pour chacune des deux pages.
+
+**Tâche 9.** Aucun autre `catch` ne lève un filtre de contact. Listes paginées sans repli, relevées et non touchées : `R/journal-entries`, `R/payment-batches`, `R/users`, `R/audit-log`. Aucune de ces pages ne supprime elle-même une ligne : une page ne s'y vide que par un geste fait ailleurs. `limit: 100` sans total : `GroupSettlementModal.svelte`, une recherche par numéro.
+
+**Recoupement** (`git merge-tree`) : `i18n-keys.test.ts` (compteur) avec la 119-1, qui contient la 119-6, et les Epics 70, 80 et 116. Epic 70 : aussi la ligne *Prix unitaire* de `carnet-d-adresses.tex`, à garder des deux côtés ; `product-helpers` s'y fusionne sans conflit. La branche de l'Epic 115 n'est pas publiée.
+
+**N'a pas tourné** : l'E2E complet, le gate Rust complet, `clippy` et `fmt` (aucun fichier Rust touché).
