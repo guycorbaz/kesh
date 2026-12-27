@@ -1460,31 +1460,16 @@ fn assert_moved_to(app: &TestApp, entry: &Value, file_name: &str, hash8: Option<
 }
 
 /// Attend qu'une autre connexion de la base du test exécute une requête qui
-/// commence par `debut` — c'est-à-dire, dans les montages de course ci-dessous,
-/// qu'elle soit bloquée sur le verrou de ligne tenu par le test. Lu dans
-/// `information_schema.PROCESSLIST`, qui montre ses propres sessions sans le droit
-/// `PROCESS`.
+/// porte `debut` — c'est-à-dire, dans les montages de course ci-dessous,
+/// qu'elle soit bloquée sur le verrou de ligne tenu par le test. Délègue à la
+/// sonde partagée `kesh_db::test_fixtures::attendre_une_requete_en_cours`
+/// (#1580). Deux écarts avec la copie qu'elle remplace, sans effet ici : le
+/// motif est cherché **dans** le texte (non plus en tête), ce qu'aucune autre
+/// requête de la base du test ne porte ; l'attente panique au bout de **dix**
+/// secondes, non trente — les trente secondes datent de l'écriture de la copie
+/// (Story 34-9), sans besoin constaté depuis (`git log -L`).
 async fn attendre_requete_bloquee(pool: &MySqlPool, debut: &str) {
-    let motif = format!("{debut}%");
-    let limite = std::time::Instant::now() + std::time::Duration::from_secs(30);
-    loop {
-        let n: i64 = sqlx::query_scalar(
-            "SELECT COUNT(*) FROM information_schema.PROCESSLIST \
-             WHERE DB = DATABASE() AND ID <> CONNECTION_ID() AND INFO LIKE ?",
-        )
-        .bind(&motif)
-        .fetch_one(pool)
-        .await
-        .unwrap();
-        if n > 0 {
-            return;
-        }
-        assert!(
-            std::time::Instant::now() < limite,
-            "aucune requête « {debut} » en cours après 30 s : le montage n'exerce rien"
-        );
-        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
-    }
+    kesh_db::test_fixtures::attendre_une_requete_en_cours(pool, &[debut], || false).await;
 }
 
 /// Lance un import dans une tâche à part (le test garde la main pour libérer un

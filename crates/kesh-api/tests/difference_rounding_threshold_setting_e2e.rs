@@ -449,7 +449,7 @@ async fn only_an_administrator_sets_the_threshold(pool: MySqlPool) {
 // AC4 — les écritures passées ne sont jamais touchées
 // ---------------------------------------------------------------------------
 
-/// Une facture fournisseur ouverte avec son écriture d'achat `D 4000 / C 2000`
+/// Une facture fournisseur validée avec son écriture d'achat `D 4000 / C 2000`
 /// (patron de `reconciliation_group_e2e.rs`, `facture_achat`).
 async fn purchase_invoice(
     pool: &MySqlPool,

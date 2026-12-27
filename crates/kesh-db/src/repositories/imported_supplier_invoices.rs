@@ -272,7 +272,7 @@ const UNIQUE_SUPPLIER_INVOICE_KEY: &str = "uq_imported_supplier_invoice";
 /// Deux rattachements vers la même facture se sérialisent sur l'étape 2 ; le
 /// second est refusé à l'étape 4.
 ///
-/// Tout statut de facture est accepté (ouverte, payée, annulée) ; aucun champ de
+/// Tout statut de facture est accepté (validée, payée, annulée) ; aucun champ de
 /// la facture n'est modifié (C-30-2-12). Aucune lecture **ordinaire** : aucun
 /// instantané ne naît dans cette transaction.
 pub async fn attach_in_tx(

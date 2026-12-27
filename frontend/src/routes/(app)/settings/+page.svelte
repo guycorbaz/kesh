@@ -972,7 +972,7 @@
 			<dl class="grid grid-cols-2 gap-x-6 gap-y-3 text-sm">
 				<!-- Story v0190-nom-societe (#1097) : le nom se corrige ici (administrateurs). -->
 				<div class={nameEditing ? 'col-span-2' : ''}>
-					<dt class="font-medium text-text-muted">{msg('settings-field-name', 'Nom')}</dt>
+					<dt id="settings-field-name-label" class="font-medium text-text-muted">{msg('settings-field-name', 'Nom')}</dt>
 					{#if nameEditing}
 						<dd class="mt-1 flex max-w-md items-start gap-2">
 							<div class="flex-1">
@@ -980,6 +980,7 @@
 									bind:value={nameValue}
 									readonly={nameSubmitting}
 									class={PENDING_FIELD}
+									aria-labelledby="settings-field-name-label"
 									aria-describedby={describedBy(shownNameConflict, 'settings-company-name-conflict', 'name')}
 									data-testid="settings-company-name-input"
 								/>
@@ -1083,25 +1084,25 @@
 						</dd>
 					{/if}
 					{#if data.company.addressCountryKnown === false}
-						<p class="mt-1 text-xs text-warning" data-testid="settings-company-address-country-unknown">
+						<dd class="mt-1 text-xs text-warning" data-testid="settings-company-address-country-unknown">
 							{msg(
 								'settings-company-address-country-unknown',
 								'Le code pays « { $code } » de la société n’est pas un code ISO connu : ses QR-factures ne peuvent pas être produites. Un administrateur peut corriger l’adresse ici (CH, FR, DE…).',
 								{ code: data.company.addressStructured.country ?? '' },
 							)}
-						</p>
+						</dd>
 					{/if}
-					<p class="mt-1 text-xs text-text-muted">
+					<dd class="mt-1 text-xs text-text-muted">
 						{msg(
 							'settings-company-address-help',
 							'Adresse de l’émetteur et du créancier sur vos factures et leurs QR-factures. NPA et localité obligatoires ; pays en code ISO à deux lettres. Un PDF déjà figé ne change pas.',
 						)}
-					</p>
+					</dd>
 				</div>
 				<!-- Story 96-6 (#1959) : le numéro IDE se complète, se corrige et s'efface ici
 				     (administrateurs) ; la ligne se montre à tous les rôles, « — » sans numéro. -->
 				<div class={ideEditing ? 'col-span-2' : ''}>
-					<dt class="font-medium text-text-muted">{msg('settings-field-ide', 'IDE')}</dt>
+					<dt id="settings-field-ide-label" class="font-medium text-text-muted">{msg('settings-field-ide', 'IDE')}</dt>
 					{#if ideEditing}
 						<dd class="mt-1 flex max-w-md items-start gap-2">
 							<div class="flex-1">
@@ -1109,6 +1110,7 @@
 									bind:value={ideValue}
 									readonly={ideSubmitting}
 									class={PENDING_FIELD}
+									aria-labelledby="settings-field-ide-label"
 									aria-describedby={describedBy(shownIdeConflict, 'settings-company-ide-conflict', 'ideNumber')}
 									data-testid="settings-company-ide-input"
 								/>
@@ -1139,12 +1141,12 @@
 							{/if}
 						</dd>
 					{/if}
-					<p class="mt-1 text-xs text-text-muted">
+					<dd class="mt-1 text-xs text-text-muted">
 						{msg(
 							'settings-company-ide-help',
 							'Facultatif. S’imprime sur vos documents. Vide = pas de numéro imprimé. Un PDF déjà figé ne change pas.',
 						)}
-					</p>
+					</dd>
 				</div>
 				<div>
 					<dt class="font-medium text-text-muted">{msg('settings-field-instance-language', 'Langue des documents')}</dt>
@@ -1152,7 +1154,7 @@
 				</div>
 				<!-- Story 20-3b2 : e-mail de contact (Reply-To des factures envoyées). -->
 				<div class="col-span-2">
-					<dt class="font-medium text-text-muted">
+					<dt id="settings-field-company-email-label" class="font-medium text-text-muted">
 						{msg('settings-field-company-email', 'E-mail (adresse de réponse)')}
 					</dt>
 					{#if emailEditing}
@@ -1165,6 +1167,7 @@
 									bind:value={emailValue}
 									readonly={emailSubmitting}
 									class={PENDING_FIELD}
+									aria-labelledby="settings-field-company-email-label"
 									aria-describedby={describedBy(shownEmailConflict, 'settings-company-email-conflict', 'email')}
 									data-testid="settings-company-email-input"
 								/>
@@ -1202,12 +1205,12 @@
 							{/if}
 						</dd>
 					{/if}
-					<p class="mt-1 text-xs text-text-muted">
+					<dd class="mt-1 text-xs text-text-muted">
 						{msg(
 							'settings-company-email-help',
 							"Adresse de réponse (Reply-To) des factures envoyées par e-mail. Vide = pas d'adresse de réponse.",
 						)}
-					</p>
+					</dd>
 				</div>
 
 				<!-- Story 16-3a (#151) : téléphone et site web, rendus sur le PDF. -->
@@ -1227,6 +1230,7 @@
 								readonly={contactSubmitting}
 								class={PENDING_FIELD}
 								placeholder={msg('settings-field-company-phone', 'Téléphone')}
+								aria-label={msg('settings-field-company-phone', 'Téléphone')}
 								aria-describedby={describedBy(shownContactConflict, 'settings-company-contact-conflict', 'phone')}
 								data-testid="settings-company-phone-input"
 							/>
@@ -1237,6 +1241,7 @@
 								readonly={contactSubmitting}
 								class={PENDING_FIELD}
 								placeholder={msg('settings-field-company-website', 'Site web')}
+								aria-label={msg('settings-field-company-website', 'Site web')}
 								aria-describedby={describedBy(shownContactConflict, 'settings-company-contact-conflict', 'website')}
 								data-testid="settings-company-website-input"
 							/>
@@ -1282,18 +1287,18 @@
 							{/if}
 						</dd>
 					{/if}
-					<p class="mt-1 text-xs text-text-muted">
+					<dd class="mt-1 text-xs text-text-muted">
 						{msg(
 							'settings-company-phone-help',
 							'Numéro de téléphone affiché sur vos factures. Vide = ligne omise.',
 						)}
-					</p>
-					<p class="mt-1 text-xs text-text-muted">
+					</dd>
+					<dd class="mt-1 text-xs text-text-muted">
 						{msg(
 							'settings-company-website-help',
 							'Adresse de votre site, affichée sur vos factures. Vide = ligne omise.',
 						)}
-					</p>
+					</dd>
 				</div>
 			</dl>
 		</section>

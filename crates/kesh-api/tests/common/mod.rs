@@ -346,6 +346,10 @@ pub mod capture_trace;
 /// sélectif, chaîne témoin, assertion de non-fuite (Story 108-1, AC2).
 pub mod panne_de_base;
 
+/// Une barrière de test sur la création d'une session, et l'attente d'une
+/// requête en cours depuis une durée minimale (Story 113-6a, #958).
+pub mod barriere;
+
 /// Le marqueur commun des secrets de prestataire (Story 38-12a, socle S9).
 pub mod secrets_prestataire;
 

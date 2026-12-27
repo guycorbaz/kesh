@@ -13,7 +13,7 @@
 		<span>
 			{i18nMsg(
 				'db-unavailable-banner',
-				'Base de données temporairement indisponible — réessai automatique en cours'
+				'Base de données temporairement indisponible. Vérifiez l’état de votre dernière opération avant de recommencer.'
 			)}
 		</span>
 	</div>
