@@ -44,6 +44,7 @@ vi.mock('$lib/features/products/products.api', () => ({
 vi.mock('$lib/shared/utils/notify', () => ({ notifyError: vi.fn(), notifySuccess: vi.fn() }));
 
 import ProductPicker from './ProductPicker.svelte';
+import { listProducts } from '$lib/features/products/products.api';
 
 async function settle() {
 	await new Promise((r) => setTimeout(r, 50));
@@ -69,5 +70,21 @@ describe('ProductPicker — une espace avant « % » dans le taux de l’article
 		const texte = entree!.textContent ?? '';
 		expect(texte).toContain(attendu);
 		expect(texte).not.toMatch(/\d%/);
+	});
+});
+
+// Story 119-3 (#2226) — un prix à fraction de centime se lit en entier, comme la ligne le recevra.
+describe('ProductPicker — le prix d’un article (119-3, #2226)', () => {
+	// MUTATION : `formatInvoiceTotal` remis.
+	it.each([
+		['0.1250', '0.1250 CHF'],
+		['1500.0000', '1’500.00 CHF'],
+	])('%s se lit « %s »', async (unitPrice, attendu) => {
+		const r = await listProducts({});
+		vi.mocked(listProducts).mockResolvedValueOnce({ ...r, items: [{ ...r.items[0], unitPrice }] });
+		render(ProductPicker, { open: true, onOpenChange: () => {}, onSelect: () => {} });
+		await settle();
+		const texte = document.querySelector('[role="dialog"] ul li button')?.textContent ?? '';
+		expect(texte.replace(/\s+/g, ' ')).toContain(`Conseil ${attendu}`);
 	});
 });

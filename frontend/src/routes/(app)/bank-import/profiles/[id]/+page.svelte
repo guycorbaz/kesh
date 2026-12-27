@@ -4,7 +4,19 @@
 	import { getBankProfile } from '$lib/features/bank-import/bank-profile.api';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { errorMessageOf } from '$lib/shared/utils/error-message';
+	import { authState } from '$lib/app/stores/auth.svelte';
 	import type { BankProfile } from '$lib/features/bank-import/bank-profile.types';
+
+	// #2177 : modifier un profil est réservé au Comptable et à l'Administrateur, comme sur la liste ; la
+	// Consultation le lit. Le masquage ne protège rien, le 403 du serveur fait foi.
+	const canWrite = $derived(
+		authState.currentUser?.role === 'Admin' || authState.currentUser?.role === 'Comptable'
+	);
+	const titre = $derived(
+		canWrite
+			? i18nMsg('bank-import-profile-labels-page-title-edit', 'Éditer le profil bancaire')
+			: i18nMsg('bank-import-profile-labels-page-title-view', 'Profil bancaire')
+	);
 
 	let profile = $state<BankProfile | null>(null);
 	let isLoading = $state(true);
@@ -74,11 +86,11 @@
 </script>
 
 <svelte:head>
-	<title>{i18nMsg('bank-import-profile-labels-page-title-edit', 'Éditer le profil bancaire')} — Kesh</title>
+	<title>{titre} — Kesh</title>
 </svelte:head>
 
 <h1 class="text-2xl font-semibold">
-	{i18nMsg('bank-import-profile-labels-page-title-edit', 'Éditer le profil bancaire')}
+	{titre}
 </h1>
 
 {#if isLoading}
@@ -87,6 +99,6 @@
 	<p class="mt-4 text-error">{errorMessage}</p>
 {:else if profile}
 	<div class="mt-6">
-		<BankProfileForm existing={profile} onSuccess={onUpdated} />
+		<BankProfileForm existing={profile} onSuccess={onUpdated} readonly={!canWrite} />
 	</div>
 {/if}

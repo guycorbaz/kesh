@@ -14,6 +14,12 @@ Il tient vos livres en partie double, émet vos factures avec QR-facture et suit
 
 Kesh est libre et gratuit. Vous l'installez sur votre propre serveur : vos livres sont enregistrés chez vous.
 
+> [!IMPORTANT]
+> **Kesh est en développement actif : les versions se suivent vite, et certaines modifient la base de données.**
+> Avant chaque mise à jour, lisez impérativement les [notes de version](https://github.com/guycorbaz/kesh/releases) de toutes les versions que vous franchissez, puis faites une sauvegarde complète.
+>
+> *Kesh is under active development. Before every update, you must read the [release notes](https://github.com/guycorbaz/kesh/releases) of every version you go through, then make a full backup.*
+
 ![Le tableau de bord de Kesh : revenus et dépenses par mois avec le total de l’exercice, principaux postes de charges](website/img/vitrine/accueil-graphiques.png)
 
 *Le tableau de bord : les revenus et les dépenses de l'exercice, mois par mois, et les principaux postes de charges.*
@@ -101,8 +107,8 @@ La manière la plus simple d'installer Kesh est Docker : `docker compose`, avec 
 
    ```bash
    mkdir kesh && cd kesh
-   curl -fsSL https://raw.githubusercontent.com/guycorbaz/kesh/v0.29.0/docker-compose.yml -o docker-compose.yml
-   curl -fsSL https://raw.githubusercontent.com/guycorbaz/kesh/v0.29.0/.env.example -o .env
+   curl -fsSL https://raw.githubusercontent.com/guycorbaz/kesh/v0.31.0/docker-compose.yml -o docker-compose.yml
+   curl -fsSL https://raw.githubusercontent.com/guycorbaz/kesh/v0.31.0/.env.example -o .env
    ```
 
 2. Dans `.env`, remplissez le secret `KESH_JWT_SECRET`, puis décommentez et remplissez les deux mots de passe MariaDB.
@@ -112,6 +118,7 @@ La manière la plus simple d'installer Kesh est Docker : `docker compose`, avec 
    Notez ce mot de passe dans votre gestionnaire de mots de passe, puis réservez la lecture du fichier à son propriétaire : `chmod 600 .env`.
 3. Dans `docker-compose.yml`, remplacez `latest` par le numéro de version de la release, sans le `v` du tag (`gcorbaz/kesh:X.Y.Z`).
    Vous choisissez ainsi le moment des mises à jour, et vous faites votre sauvegarde avant.
+   Avant chaque mise à jour, lisez les [notes de version](https://github.com/guycorbaz/kesh/releases).
 4. Démarrez Kesh :
 
    ```bash

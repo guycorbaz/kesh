@@ -38,6 +38,10 @@ vi.mock('$lib/features/onboarding/onboarding.api', () => ({
 vi.mock('$lib/features/accounts/accounts.api', () => ({
 	fetchAccounts: vi.fn().mockResolvedValue([]),
 }));
+// Story 119-2 (#1004) — l'étape lit le compte principal enregistré : ici, aucun.
+vi.mock('$lib/features/settings/settings.api', () => ({
+	fetchCompanyCurrent: vi.fn(async () => ({ bankAccounts: [] })),
+}));
 vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 	i18nMsg: i18nMsgMock,
 	loadI18nMessages: vi.fn(),

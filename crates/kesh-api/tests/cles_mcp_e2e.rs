@@ -33,7 +33,7 @@ use kesh_api::auth::api_key::{MCP_PREFIX, PAT_PREFIX, generate_mcp_key, generate
 use kesh_api::auth::jwt::Claims;
 use kesh_api::config::Config;
 use kesh_api::errors::AppError;
-use kesh_api::services::acces::{Canal, Portee};
+use kesh_api::services::acces::{Canal, OrigineTrace, Portee};
 use kesh_api::services::cles_mcp::{ROLE_CLE_MCP, authentifier};
 use kesh_api::services::poignees::{Lecture, Trace};
 use kesh_api::{AppState, build_router};
@@ -222,9 +222,25 @@ fn pool_injoignable() -> MySqlPool {
 
 /// Succès : le contexte MCP porte la société, le créateur, les portées de la
 /// clé ; l'id et la politique sont rendus ; la dernière utilisation est posée.
+///
+/// Story 113-3 (#958), AC9 — société, utilisateur et clé valent trois valeurs
+/// distinctes (une société leurre, deux clés leurres), et le contexte rend aussi le
+/// numéro de la clé (`origine_trace`). Mutation tuée : M5 (utilisateur et clé
+/// permutés à la construction du contexte).
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn authentifier_rend_le_contexte_de_la_cle(pool: MySqlPool) {
     let (c, u) = livres(&pool).await;
+    for _ in 0..2 {
+        cle_mcp(
+            &pool,
+            c,
+            u,
+            &[McpScope::BooksRead],
+            SendValidation::Exempt,
+            None,
+        )
+        .await;
+    }
     let (id, jeton) = cle_mcp(
         &pool,
         c,
@@ -241,10 +257,12 @@ async fn authentifier_rend_le_contexte_de_la_cle(pool: MySqlPool) {
         .await
         .expect("authentifiée");
 
+    assert_eq!((c, u, id), (2, 1, 3), "montage : trois valeurs distinctes");
     assert_eq!(cle.cle_id, id);
     assert_eq!(cle.validation, SendValidation::Exempt);
     assert_eq!(cle.acces.company_id(), c);
     assert_eq!(cle.acces.user_id(), u);
+    assert_eq!(cle.acces.origine_trace(), OrigineTrace::Mcp(id));
     let attendues: BTreeSet<Portee> = [Portee::BooksRead, Portee::InvoicesRead].into();
     assert_eq!(cle.acces.canal(), &Canal::Mcp { portees: attendues });
     assert!(

@@ -88,6 +88,7 @@ vi.mock("$lib/features/credit-notes/credit-notes.api", () => ({
 }));
 
 import Page from "./+page.svelte";
+import { notifySuccess } from "$lib/shared/utils/notify";
 
 function invoice(partial: Partial<InvoiceResponse> = {}): InvoiceResponse {
   return {
@@ -531,6 +532,47 @@ describe("fiche facture — règlement à une version périmée", () => {
     expect((settleMock.mock.calls[1][1] as { version: number }).version).toBe(4);
     // Une relecture après chaque geste réussi (D35), en échec : la réponse a suffi.
     await waitFor(() => expect(getInvoiceMock).toHaveBeenCalledTimes(3));
+  });
+
+  // Story 118-7, revue de code P3 (LOW-1) — le règlement est écrit : la fenêtre n'a plus à
+  // comparer le montant saisi au reste dû que ce règlement vient de réduire.
+  it("acompte partiel, relecture lente : fenêtre fermée et succès dit au 200 ; rouverte, elle le reste (118-7, M26)", async () => {
+    vi.mocked(notifySuccess).mockClear();
+    const apres = aRegler({ version: 4, amountSettled: "60.00", amountDue: "40.00" });
+    settleMock.mockResolvedValueOnce({ invoice: apres, fullySettled: false });
+    let rendre!: (f: InvoiceResponse) => void;
+    getInvoiceMock
+      .mockResolvedValueOnce(aRegler())
+      .mockReturnValueOnce(new Promise<InvoiceResponse>((res) => (rendre = res)));
+    const montant = () => document.getElementById("settle-amount") as HTMLInputElement | null;
+    const r = render(Page);
+    await fireEvent.click(await r.findByTestId("settle-open"));
+    await fireEvent.input(montant()!, { target: { value: "60.00" } });
+    await fireEvent.change(await r.findByTestId("settle-type"), {
+      target: { value: "internal_account" },
+    });
+    await fireEvent.change(await r.findByTestId("settle-account"), { target: { value: "1" } });
+    await fireEvent.click(r.getByTestId("settle-confirm"));
+    // La relecture est partie : le 200 est traité.
+    await waitFor(() => expect(getInvoiceMock).toHaveBeenCalledTimes(2));
+    expect(document.body.textContent).not.toContain("Le montant dépasse");
+    await waitFor(() => expect(r.queryByTestId("settle-confirm")).toBeNull());
+    expect(notifySuccess).toHaveBeenCalledWith("Règlement partiel enregistré");
+
+    // Rouverte pendant la relecture : le nouveau reste dû, et la fin du geste ne la ferme pas.
+    await fireEvent.click(r.getByTestId("settle-open"));
+    await waitFor(() => expect(montant()?.value).toBe("40.00"));
+    await fireEvent.change(await r.findByTestId("settle-type"), {
+      target: { value: "internal_account" },
+    });
+    await fireEvent.change(await r.findByTestId("settle-account"), { target: { value: "1" } });
+    // Complète, elle ne se confirme pourtant qu'à la fin de la relecture.
+    const confirmer = () => r.getByTestId("settle-confirm") as HTMLButtonElement;
+    await new Promise((res) => setTimeout(res, 30));
+    expect(confirmer().disabled).toBe(true);
+    rendre(apres);
+    await waitFor(() => expect(confirmer().disabled).toBe(false));
+    expect(montant()?.value).toBe("40.00");
   });
 
   it("409 : dialogue fermé, facture et règlements relus, avis « non enregistré » (M4)", async () => {

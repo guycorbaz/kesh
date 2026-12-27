@@ -1,7 +1,9 @@
 //! Tests d'intégration du repo `company_dunning_settings` + seed (Story 21-3, #231).
 
 use kesh_db::entities::address::StructuredAddress;
-use kesh_db::entities::{CompanyDunningSettingsUpdate, Language, NewCompany, OrgType};
+use kesh_db::entities::{
+    CompanyDunningSettingsUpdate, Language, NewCompany, NewDunningLevel, OrgType,
+};
 use kesh_db::errors::DbError;
 use kesh_db::repositories::{companies, company_dunning_settings, dunning_levels};
 use sqlx::MySqlPool;
@@ -204,6 +206,38 @@ async fn seed_does_not_resurrect_after_manual_empty(pool: MySqlPool) {
     );
 }
 
+/// #2290 : un niveau créé par l'API avant le premier accès ne bloque pas le semis ;
+/// Kesh garde ce niveau, n'en ajoute aucun, et note le semis comme fait.
+#[sqlx::test(migrations = "./test-schema")]
+async fn seed_keeps_the_levels_created_before_it_2290(pool: MySqlPool) {
+    let company_id = create_test_company(&pool, "ApiFirst Co").await;
+    let mut tx = pool.begin().await.unwrap();
+    dunning_levels::create_for_company(
+        &mut tx,
+        &NewDunningLevel {
+            company_id,
+            delay_days: 20,
+            fee_amount: rust_decimal::Decimal::ZERO,
+        },
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+
+    let mut tx = pool.begin().await.unwrap();
+    let settings = company_dunning_settings::ensure_seeded_in_tx(&mut tx, company_id)
+        .await
+        .expect("le semis n'échoue pas sur un niveau existant");
+    tx.commit().await.unwrap();
+
+    assert!(settings.seeded_at.is_some(), "le semis est noté comme fait");
+    let levels = dunning_levels::list_all_by_company(&pool, company_id)
+        .await
+        .unwrap();
+    assert_eq!(levels.len(), 1, "aucun niveau ajouté : {levels:?}");
+    assert_eq!((levels[0].level_number, levels[0].delay_days), (1, 20));
+}
+
 /// H1 (code-review) : si un Admin personnalise la grâce (`update`) AVANT le 1er
 /// seed (PUT avant GET), le seed lazy NE DOIT PAS écraser cette valeur.
 #[sqlx::test(migrations = "./test-schema")]
@@ -248,5 +282,19 @@ async fn seed_preserves_grace_customized_before_seeding(pool: MySqlPool) {
             .await
             .unwrap(),
         3
+    );
+}
+
+/// Story 118-8 (#2272) — la grâce d'une société sans ligne de réglages
+/// (`DEFAULT_GRACE_PERIOD_DAYS`) est celle que la ligne prend à sa création : le `DEFAULT` de la colonne.
+#[sqlx::test(migrations = "./test-schema")]
+async fn default_grace_is_the_column_default(pool: MySqlPool) {
+    let company_id = create_test_company(&pool, "Grace Co").await;
+    let s = company_dunning_settings::get_or_create_default(&pool, company_id)
+        .await
+        .unwrap();
+    assert_eq!(
+        s.grace_period_days,
+        company_dunning_settings::DEFAULT_GRACE_PERIOD_DAYS
     );
 }

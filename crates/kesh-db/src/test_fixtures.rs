@@ -710,6 +710,24 @@ pub async fn attendre_des_requetes_en_cours(
     pool: &MySqlPool,
     motifs: &[&str],
     au_moins: i64,
+    interrompre: impl FnMut() -> bool,
+) -> bool {
+    attendre_des_requetes_en_cours_depuis(pool, motifs, au_moins, 0, interrompre).await
+}
+
+/// [`attendre_des_requetes_en_cours`], qui ne compte que les requêtes en cours
+/// **depuis `depuis_ms` millisecondes au moins** (colonne `TIME_MS` de
+/// `information_schema.PROCESSLIST`, propre à MariaDB) — Story 113-6a (#958).
+///
+/// ⚠️ **Pourquoi une durée** : un motif neutre voit toute requête en cours, y
+/// compris une lecture brève qui finit d'elle-même. Avec une durée minimale,
+/// seule compte une requête qui attend vraiment. `depuis_ms = 0` ne pose aucune
+/// condition de durée : c'est la forme historique, inchangée.
+pub async fn attendre_des_requetes_en_cours_depuis(
+    pool: &MySqlPool,
+    motifs: &[&str],
+    au_moins: i64,
+    depuis_ms: i64,
     mut interrompre: impl FnMut() -> bool,
 ) -> bool {
     let mut sql = String::from(
@@ -719,6 +737,9 @@ pub async fn attendre_des_requetes_en_cours(
     for _ in motifs {
         sql.push_str(" AND INFO LIKE CONCAT('%', ?, '%')");
     }
+    if depuis_ms > 0 {
+        sql.push_str(" AND TIME_MS >= ?");
+    }
     let debut = std::time::Instant::now();
     loop {
         if interrompre() {
@@ -727,6 +748,9 @@ pub async fn attendre_des_requetes_en_cours(
         let mut q = sqlx::query_scalar::<_, i64>(&sql);
         for m in motifs {
             q = q.bind(*m);
+        }
+        if depuis_ms > 0 {
+            q = q.bind(depuis_ms);
         }
         let n = q.fetch_one(pool).await.expect("liste des processus");
         if n >= au_moins {

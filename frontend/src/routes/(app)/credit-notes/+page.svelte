@@ -5,6 +5,7 @@
 	import { Button } from '$lib/components/ui/button';
 	import { IconLink } from '$lib/components/ui/icon-link';
 	import { Notice } from '$lib/components/ui/notice';
+	import { Pagination } from '$lib/components/ui/pagination';
 	import { listCreditNotes } from '$lib/features/credit-notes/credit-notes.api';
 	import {
 		creditNoteStatusLabel,
@@ -15,34 +16,48 @@
 	import { errorMessageOf } from '$lib/shared/utils/error-message';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 
+	/** La taille d'une page (119-3, #2136) : la liste s'arrêtait au centième avoir sans le dire. */
+	const PAR_PAGE = 50;
+
 	let items = $state<CreditNoteListItemResponse[]>([]);
+	let total = $state(0);
+	let offset = $state(0);
 	let loading = $state(true);
 	let loadError = $state('');
+	let loadSeq = 0;
 
 	/**
-	 * 105-4 (#2129) : la lecture sort de l'`onMount` pour que *Réessayer* la rejoue. Pas de jeton de
-	 * séquence : les seuls déclencheurs sont le montage et *Réessayer*, que « Chargement… » remplace
-	 * aussitôt (le bouton disparaît) : aucune lecture ne peut en croiser une autre.
+	 * Lit la page de rang `off`, retenue aussitôt : *Réessayer* (105-4, #2129) relit la page demandée en
+	 * dernier. La liste reste affichée pendant la lecture, donc deux pages peuvent se demander de suite :
+	 * le jeton de séquence écarte la réponse d'une lecture dépassée.
 	 */
-	async function load() {
+	async function load(off = 0) {
+		const seq = ++loadSeq;
+		offset = off;
 		loadError = '';
 		loading = true;
 		try {
-			const res = await listCreditNotes({ limit: 100 });
+			const res = await listCreditNotes({ limit: PAR_PAGE, offset: off });
+			if (seq !== loadSeq) return;
 			items = res.items;
+			total = res.total;
 		} catch (err) {
+			if (seq !== loadSeq) return;
 			// Toujours un texte, dans l'avis à la place de la liste (charte TA7).
 			loadError = errorMessageOf(
 				err,
 				i18nMsg('credit-notes-load-error', "Les avoirs n'ont pas pu être chargés."),
 			);
 			items = [];
+			total = 0;
 		} finally {
-			loading = false;
+			if (seq === loadSeq) loading = false;
 		}
 	}
 
-	onMount(load);
+	onMount(() => {
+		void load();
+	});
 </script>
 
 <svelte:head>
@@ -51,7 +66,8 @@
 
 <h1 class="mb-6 text-2xl font-semibold">{i18nMsg('credit-notes-title', 'Avoirs')}</h1>
 
-{#if loading}
+<!-- Le tableau et la pagination restent montés pendant une lecture : le bouton actionné garde le focus. -->
+{#if loading && items.length === 0}
 	<p class="text-sm text-text-muted">{i18nMsg('common-loading', 'Chargement…')}</p>
 {:else if loadError}
 	<Notice tone="erreur" data-testid="credit-notes-load-error">
@@ -61,7 +77,7 @@
 				variant="outline"
 				size="sm"
 				data-testid="credit-notes-retry"
-				onclick={() => void load()}
+				onclick={() => void load(offset)}
 			>
 				{i18nMsg('credit-notes-retry', 'Réessayer')}
 			</Button>
@@ -117,4 +133,14 @@
 			{/each}
 		</tbody>
 	</table>
+	<Pagination
+		{total}
+		{offset}
+		limit={PAR_PAGE}
+		count={total > 1
+			? i18nMsg('credit-notes-count-other', '{ $count } avoirs', { count: total })
+			: i18nMsg('credit-notes-count-one', '{ $count } avoir', { count: total })}
+		onoffset={(o) => void load(o)}
+		data-testid="credit-notes"
+	/>
 {/if}

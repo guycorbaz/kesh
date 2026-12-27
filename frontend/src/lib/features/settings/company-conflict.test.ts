@@ -15,6 +15,7 @@ import {
 	normalizeIde,
 	ADDRESS_NORMALIZERS,
 	IDE_NORMALIZERS,
+	NAME_NORMALIZERS,
 	sameBlockValues,
 	adoptionDecision,
 	PENDING_FIELD_CLASS,
@@ -475,5 +476,30 @@ describe('visibleNotice — une ligne reste affichée tant qu’elle est vraie (
 		const ide: CompanyConflictNoticeState = { changed: ['ideNumber'], merged: [], stored: { ideNumber: 'CHE-109.322.551' } };
 		expect(visibleNotice(ide, { ideNumber: 'CHE109322551' }, IDE_NORMALIZERS)).toBeNull();
 		expect(visibleNotice(ide, { ideNumber: 'CHE-109.322.552' }, IDE_NORMALIZERS)).not.toBeNull();
+	});
+});
+
+// Le serveur range en NFC le nom et les composants de l'adresse (#1358, #1411) : une saisie
+// décomposée relue composée est la même valeur.
+describe('les accents composés du serveur (NFC)', () => {
+	const compose = 'Genève';
+	const decompose = compose.normalize('NFD');
+
+	it('adresse : saisie décomposée, relue composée → already-saved', () => {
+		for (const champ of ['street', 'building', 'postalCode', 'city'] as const) {
+			const r = companyEditConflict(
+				adresse(),
+				adresse({ [champ]: compose }),
+				adresse({ [champ]: decompose }),
+				ADDRESS,
+				ADDRESS_NORMALIZERS,
+			);
+			expect(r.kind, champ).toBe('already-saved');
+		}
+	});
+
+	it('nom de la société : saisie décomposée, relu composé → already-saved', () => {
+		const r = companyEditConflict({ name: 'Ancien' }, { name: compose }, { name: decompose }, ['name'], NAME_NORMALIZERS);
+		expect(r.kind).toBe('already-saved');
 	});
 });

@@ -675,6 +675,22 @@ describe('page Paramètres — conflit de version des trois éditions (Story 34-
 		await fireEvent.input(getByTestId(id), { target: { value } });
 	}
 
+	// ---------------------------------------------------------------- nom
+	describe('nom', () => {
+		it('accents décomposés relus composés : déjà enregistré, l’édition se ferme (câblage de la page)', async () => {
+			fetchCompanyCurrentMock.mockResolvedValueOnce(societe());
+			fetchCompanyCurrentMock.mockResolvedValueOnce(relue({ name: 'Genève SA'.normalize('NFC') }));
+			updateCompanyNameMock.mockRejectedValueOnce(CONFLIT);
+			const { findByTestId, getByTestId, queryByTestId } = render(Page);
+			await fireEvent.click(await findByTestId('settings-company-name-edit'));
+			await saisir(getByTestId, 'settings-company-name-input', 'Genève SA'.normalize('NFD'));
+			await fireEvent.click(getByTestId('settings-company-name-save'));
+			await vi.waitFor(() => expect(queryByTestId('settings-company-name-input')).toBeNull());
+			expect(notifySuccessMock).toHaveBeenCalledWith(expect.stringContaining('déjà enregistr'));
+			expect(updateCompanyNameMock).toHaveBeenCalledTimes(1);
+		});
+	});
+
 	// ---------------------------------------------------------------- adresse
 	describe('adresse', () => {
 		async function ouvrir(apres409: CompanyCurrentResponse) {

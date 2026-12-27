@@ -72,6 +72,8 @@
 	let isDefault = $derived(current?.isDefault ?? true);
 	/** Niveau sans ligne propre qui reprend le Générique personnalisé (#2090) : `!isDefault` et `version === null`. */
 	let isInherited = $derived(!isDefault && current?.version === null);
+	/** Rappel de niveau 1 ou plus : le restaurer lui rend le Générique, pas toujours le modèle fourni (#2096). */
+	let isReminderLevel = $derived(activeType === 'invoice_reminder' && activeLevel > 0);
 	let allowedVariables = $derived(current?.allowedVariables ?? []);
 	let canSave = $derived(
 		(drafts[activeKey]?.subject.trim().length ?? 0) > 0 &&
@@ -129,15 +131,63 @@
 		}
 	});
 
-	/** Recharge la combinaison active depuis le backend et resynchronise son brouillon. */
-	async function reloadCurrent(): Promise<void> {
-		const type = activeType,
-			level = activeLevel,
-			lang = activeLang;
+	/**
+	 * Relit la combinaison ENVOYÉE et resynchronise son brouillon, elle seule : l'onglet a pu changer
+	 * pendant l'envoi, et le brouillon de celui qui est affiché ne doit rien perdre.
+	 */
+	async function reloadSent(
+		type: TemplateType,
+		level: number,
+		lang: EmailTemplateLanguage,
+	): Promise<void> {
 		const fresh = await getEmailTemplate(type, lang, level);
 		const key = ckey(type, level, lang);
 		templatesMap[key] = fresh;
 		syncDraftFromTemplate(key);
+	}
+
+	/** La dernière relecture lancée, par langue : une réponse dépassée dans la même langue est ignorée. */
+	const inheritedSeq: Partial<Record<EmailTemplateLanguage, number>> = {};
+	/**
+	 * Relit les rappels de niveau 1 ou plus de `lang` qui reprennent le Générique, après un geste sur
+	 * celui-ci (#2091). Un brouillon en cours reste intact ; un niveau enregistré entre-temps n'est
+	 * pas écrasé (sa version a changé depuis le départ de la lecture). L'échec se dit ici : le geste
+	 * qui précède, lui, a réussi.
+	 */
+	async function reloadInherited(lang: EmailTemplateLanguage): Promise<void> {
+		const seq = (inheritedSeq[lang] = (inheritedSeq[lang] ?? 0) + 1);
+		const versions = new Map(Object.entries(templatesMap).map(([key, t]) => [key, t.version]));
+		let all: EmailTemplateResponse[];
+		try {
+			all = await listEmailTemplates();
+		} catch {
+			// Une relecture plus récente a pris le relais : c'est elle qui dit ce qu'il en est.
+			if (seq !== inheritedSeq[lang]) return;
+			notifyError(
+				msg(
+					'email-templates-inherited-reload-error',
+					"Les niveaux qui reprennent le Générique n'ont pas pu être relus : rechargez la page.",
+				),
+			);
+			return;
+		}
+		if (seq !== inheritedSeq[lang]) return;
+		for (const t of all) {
+			if (t.templateType !== 'invoice_reminder' || t.levelNumber < 1) continue;
+			if (t.language !== lang || t.version !== null) continue;
+			const key = ckey(t.templateType, t.levelNumber, t.language);
+			const old = templatesMap[key];
+			if (old && old.version !== versions.get(key)) continue;
+			const draft = drafts[key];
+			const untouched = !old || !draft || (draft.subject === old.subject && draft.body === old.body);
+			templatesMap[key] = t;
+			if (untouched) syncDraftFromTemplate(key);
+		}
+	}
+
+	/** Le Générique des rappels, dont héritent les niveaux sans texte propre. */
+	function isGenericReminder(type: TemplateType, level: number): boolean {
+		return type === 'invoice_reminder' && level === 0;
 	}
 
 	async function save(): Promise<void> {
@@ -162,6 +212,7 @@
 			templatesMap[key] = updated;
 			syncDraftFromTemplate(key);
 			notifySuccess(msg('email-templates-saved', 'Modèle enregistré'));
+			if (isGenericReminder(type, level)) await reloadInherited(lang);
 		} catch (err) {
 			if (isApiError(err)) {
 				if (err.status === 422 && err.code === 'EMAIL_TEMPLATE_UNKNOWN_VARIABLES') {
@@ -173,7 +224,8 @@
 				} else if (err.status === 409) {
 					notifyError(msg('email-templates-conflict', 'Conflit de version — le modèle a été rechargé'));
 					try {
-						await reloadCurrent();
+						await reloadSent(type, level, lang);
+						if (isGenericReminder(type, level)) await reloadInherited(lang);
 					} catch {
 						// on garde le toast d'erreur
 					}
@@ -206,12 +258,17 @@
 		}
 		restoreSubmitting = false;
 		restoreOpen = false;
-		notifySuccess(msg('email-templates-restored', 'Modèle par défaut restauré'));
+		notifySuccess(
+			type === 'invoice_reminder' && level > 0
+				? msg('email-templates-level-restored', 'Texte du niveau supprimé')
+				: msg('email-templates-restored', 'Modèle par défaut restauré'),
+		);
 		try {
-			await reloadCurrent();
+			await reloadSent(type, level, lang);
 		} catch {
 			// best-effort : le serveur est déjà revenu au défaut.
 		}
+		if (isGenericReminder(type, level)) await reloadInherited(lang);
 	}
 </script>
 
@@ -437,13 +494,20 @@
 	<Dialog.Content>
 		<Dialog.Header>
 			<Dialog.Title>
-				{msg('email-templates-restore-confirm-title', 'Restaurer le modèle par défaut ?')}
+				{isReminderLevel
+					? msg('email-templates-level-restore-confirm-title', 'Supprimer le texte de ce niveau ?')
+					: msg('email-templates-restore-confirm-title', 'Restaurer le modèle par défaut ?')}
 			</Dialog.Title>
 			<Dialog.Description>
-				{msg(
-					'email-templates-restore-confirm-body',
-					'Votre texte personnalisé pour cette combinaison sera supprimé et remplacé par le modèle par défaut. Cette action est irréversible.',
-				)}
+				{isReminderLevel
+					? msg(
+							'email-templates-level-restore-confirm-body',
+							"Votre texte personnalisé pour ce niveau et cette langue sera supprimé. Le niveau reprendra le Générique de cette langue s'il est personnalisé, sinon le modèle fourni. Cette action est irréversible.",
+						)
+					: msg(
+							'email-templates-restore-confirm-body',
+							'Votre texte personnalisé pour cette combinaison sera supprimé et remplacé par le modèle par défaut. Cette action est irréversible.',
+						)}
 			</Dialog.Description>
 		</Dialog.Header>
 		{#if restoreError}
