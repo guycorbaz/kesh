@@ -582,86 +582,89 @@
 											<Amount value={mesure(u.volume)} />
 										</Table.Cell>
 										<Table.Cell class="text-right">
-											<!-- Les deux liens quittent la page : ils restent actifs, panneau ouvert (la garde
-											     des modifications retient le départ). -->
-											<div class="flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
-												<a
-													href="/leases?unitId={u.id}&includeArchived=true"
-													class={LINK_CLASS}
-													aria-describedby="unit-label-{u.id}"
-													data-testid="unit-leases-{u.id}"
-												>
-													{i18nMsg('buildings-unit-leases', 'Voir les baux')}
-												</a>
-												{#if u.active && canEditUnits}
+											<!-- Deux groupes, l'un sous l'autre : les gestes sur les baux, puis ceux sur l'objet. Les liens
+											     quittent la page : ils restent actifs, panneau ouvert (la garde des modifications retient
+											     le départ). `-mr-2` aligne le texte du dernier bouton sur celui des liens. -->
+											<div class="flex flex-col items-end gap-1">
+												<div class="flex items-center gap-3">
 													<a
-														href="/leases/new?unitId={u.id}"
+														href="/leases?unitId={u.id}&includeArchived=true"
 														class={LINK_CLASS}
 														aria-describedby="unit-label-{u.id}"
-														data-testid="unit-new-lease-{u.id}"
+														data-testid="unit-leases-{u.id}"
 													>
-														{i18nMsg('buildings-unit-new-lease', 'Nouveau bail')}
+														{i18nMsg('buildings-unit-leases', 'Voir les baux')}
 													</a>
-												{/if}
-												{#if canWrite}
-												<div class="flex items-center gap-1">
 													{#if u.active && canEditUnits}
-														{@const nom = i18nMsg('buildings-unit-edit', 'Modifier l’objet { $label }', { label: u.label })}
-														<Tooltip.Root delayDuration={500} disableHoverableContent>
-															<Tooltip.Trigger>
-																{#snippet child({ props })}
-																	<Button
-																		{...props}
-																		variant="ghost"
-																		size="icon-sm"
-																		class="aria-disabled:opacity-50"
-																		aria-label={nom}
-																		aria-disabled={panelOpen ? 'true' : undefined}
-																		aria-describedby={panelOpen ? NOTE_ID : undefined}
-																		onclick={() => openPanel(u)}
-																		data-testid="unit-edit-{u.id}"
-																	>
-																		<Pencil class="h-4 w-4" aria-hidden="true" />
-																	</Button>
-																{/snippet}
-															</Tooltip.Trigger>
-															<Tooltip.Content collisionPadding={8}>{nom}</Tooltip.Content>
-														</Tooltip.Root>
-													{/if}
-													{#if u.active}
-														<Button
-															variant="ghost"
-															size="sm"
-															disabled={busy || panelOpen}
-															aria-describedby={describedBy(u.id)}
-															onclick={() => void run(() => archiveUnit(u.id, u.version), true)}
-															data-testid="unit-archive-{u.id}"
+														<a
+															href="/leases/new?unitId={u.id}"
+															class={LINK_CLASS}
+															aria-describedby="unit-label-{u.id}"
+															data-testid="unit-new-lease-{u.id}"
 														>
-															{i18nMsg('buildings-archive', 'Archiver')}
-														</Button>
-													{:else if canEditUnits}
-														<Button
-															variant="ghost"
-															size="sm"
-															disabled={busy || panelOpen}
-															aria-describedby={describedBy(u.id)}
-															onclick={() => void run(() => reactivateUnit(u.id, u.version), true)}
-															data-testid="unit-reactivate-{u.id}"
-														>
-															{i18nMsg('buildings-reactivate', 'Réactiver')}
-														</Button>
+															{i18nMsg('buildings-unit-new-lease', 'Nouveau bail')}
+														</a>
 													{/if}
-													<Button
-														variant="ghost"
-														size="sm"
-														disabled={busy || panelOpen}
-														aria-describedby={describedBy(u.id)}
-														onclick={() => askDelete(u)}
-														data-testid="unit-delete-{u.id}"
-													>
-														{i18nMsg('buildings-delete', 'Supprimer')}
-													</Button>
 												</div>
+												{#if canWrite}
+													<div class="-mr-2 flex items-center gap-1">
+														{#if u.active && canEditUnits}
+															{@const nom = i18nMsg('buildings-unit-edit', 'Modifier l’objet { $label }', { label: u.label })}
+															<Tooltip.Root delayDuration={500} disableHoverableContent>
+																<Tooltip.Trigger>
+																	{#snippet child({ props })}
+																		<Button
+																			{...props}
+																			variant="ghost"
+																			size="icon-sm"
+																			class="aria-disabled:opacity-50"
+																			aria-label={nom}
+																			aria-disabled={panelOpen ? 'true' : undefined}
+																			aria-describedby={panelOpen ? NOTE_ID : undefined}
+																			onclick={() => openPanel(u)}
+																			data-testid="unit-edit-{u.id}"
+																		>
+																			<Pencil class="h-4 w-4" aria-hidden="true" />
+																		</Button>
+																	{/snippet}
+																</Tooltip.Trigger>
+																<Tooltip.Content collisionPadding={8}>{nom}</Tooltip.Content>
+															</Tooltip.Root>
+														{/if}
+														{#if u.active}
+															<Button
+																variant="ghost"
+																size="sm"
+																disabled={busy || panelOpen}
+																aria-describedby={describedBy(u.id)}
+																onclick={() => void run(() => archiveUnit(u.id, u.version), true)}
+																data-testid="unit-archive-{u.id}"
+															>
+																{i18nMsg('buildings-archive', 'Archiver')}
+															</Button>
+														{:else if canEditUnits}
+															<Button
+																variant="ghost"
+																size="sm"
+																disabled={busy || panelOpen}
+																aria-describedby={describedBy(u.id)}
+																onclick={() => void run(() => reactivateUnit(u.id, u.version), true)}
+																data-testid="unit-reactivate-{u.id}"
+															>
+																{i18nMsg('buildings-reactivate', 'Réactiver')}
+															</Button>
+														{/if}
+														<Button
+															variant="ghost"
+															size="sm"
+															disabled={busy || panelOpen}
+															aria-describedby={describedBy(u.id)}
+															onclick={() => askDelete(u)}
+															data-testid="unit-delete-{u.id}"
+														>
+															{i18nMsg('buildings-delete', 'Supprimer')}
+														</Button>
+													</div>
 												{/if}
 											</div>
 										</Table.Cell>

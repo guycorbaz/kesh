@@ -375,12 +375,22 @@ test('date illisible (80-1d) : refusée sous le champ, rien n’est envoyé ; co
 }) => {
 	await loginAdmin(page);
 	const ctx = await authedApiContext(page);
+	const name = `Locataire date ${uniq()}`;
+	let unit: Awaited<ReturnType<typeof unitViaApi>>;
+	let account: Awaited<ReturnType<typeof revenueAccount>>;
 	try {
-		await unitViaApi(ctx, 'Cave');
+		await createContactWithAddressViaApi(page, name);
+		account = await revenueAccount(ctx, 'Loyers date');
+		unit = await unitViaApi(ctx, 'Cave');
 	} finally {
 		await disposeContextSafe(ctx);
 	}
 	await page.goto('/leases/new');
+	// Tout le reste est bon : seule la date retient l'envoi.
+	await pickContact(page, name);
+	await pickUnit(page, unit);
+	await pickAccount(page, account.number);
+	await page.locator('#lease-f-rent-0-rentAmount').fill('100.00');
 	let posts = 0;
 	page.on('request', (req) => {
 		if (req.method() === 'POST' && /\/api\/v1\/leases$/.test(req.url())) posts += 1;
@@ -394,9 +404,13 @@ test('date illisible (80-1d) : refusée sous le champ, rien n’est envoyé ; co
 	await expect(page.locator('#lease-f-startDate')).toHaveValue('31.04.2026');
 	expect(posts).toBe(0);
 	await page.locator('#lease-f-startDate').fill('30.04.2026');
-	await page.locator('#lease-f-startDate').press('Enter');
+	await page.locator('#lease-f-startDate').blur();
 	await expect(page.locator('#lease-f-startDate')).toHaveValue('30.04.2026');
 	await expect(erreur).toHaveCount(0);
+	// La même fiche, date corrigée, part : le compteur ci-dessus comptait bien.
+	await page.getByTestId('lease-save').click();
+	await expect(page).toHaveURL(/\/leases\/\d+$/);
+	expect(posts).toBe(1);
 });
 
 test('réactivation refusée : bandeau de la fiche, relue d’office (409) ou non (500)', async ({
@@ -566,7 +580,7 @@ test('modifier une fiche dont le contact a été archivé : le locataire reste a
 	}
 });
 
-test('accessibilité (axe) : la liste peuplée et la fiche', async ({ page }) => {
+test('accessibilité (axe) : la liste peuplée, la fiche et la création', async ({ page }) => {
 	await loginAdmin(page);
 	const ctx = await authedApiContext(page);
 	try {
@@ -588,6 +602,16 @@ test('accessibilité (axe) : la liste peuplée et la fiche', async ({ page }) =>
 			.exclude('#lease-f-rentAccountId')
 			.analyze();
 		expect(fiche.violations).toEqual([]);
+
+		// La création, périodicité trimestrielle et les deux régimes affichés (revue P1, L4).
+		await page.goto('/leases/new');
+		await expect(page.locator('#lease-f-building')).toBeVisible();
+		await page.locator('#lease-f-billingMonths').selectOption({ index: 1 });
+		await page.getByTestId('lease-rent-add').click();
+		await page.locator('#lease-f-rent-1-chargesRegime').selectOption('statement');
+		await expect(page.locator('#lease-f-billingAnchorMonth')).toBeVisible();
+		const creation = await new AxeBuilder({ page }).include('main').exclude('#lease-f-rentAccountId').analyze();
+		expect(creation.violations).toEqual([]);
 	} finally {
 		await disposeContextSafe(ctx);
 	}

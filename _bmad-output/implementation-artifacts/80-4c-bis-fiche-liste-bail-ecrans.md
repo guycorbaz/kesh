@@ -454,6 +454,15 @@ pas ; le local à TVA mixte (80-4b, Q3), deux objets et deux baux, ce que D2 dit
 - 2026-12-27 — **Gates** : un seul gate complet et un seul E2E complet, sur la tête de cette branche, couvrent la 80-4c et la
   80-4c-bis (décision de l'orchestrateur). Ils restent à passer.
 
+- 2026-12-27 — **Revue de code, passe 1** (complète, contexte frais, Sonnet 5.6 ; rapport hors dépôt, `kesh-gate-logs/e80/`),
+  remédiée par Opus 5.6. Findings : CRITICAL 0, HIGH 0, MEDIUM 1, LOW 6. Prémisses relues au code ; aucune écartée. **M1** : R2011
+  dit ce que dit l'écran, la facture n'est pas imprimée avec les autres (vrai avec la 80-5b, même release) ; R2011 entre aux
+  phrases à recontrôler de la 80-5c. **L1** : sur la fiche d'un immeuble, deux groupes, gestes sur les baux puis sur l'objet,
+  alignés à droite, vus à 1280 px. **L2** : *Effacer les filtres* rend le focus au filtre *Immeuble*, ou à la case des archivés
+  s'il manque (tests d'abord, deux rouges). **L3** : R2101 parle d'un immeuble qui a des objets à louer. **L4** : `axe` passe
+  aussi sur la création. **L6** : la date illisible est seule à retenir l'envoi, et la fiche corrigée part. **L5** : texte de
+  l'issue FO8 remis à l'orchestrateur, qui l'ouvre.
+
 ## Dev Agent Record
 
 ### Agent Model Used

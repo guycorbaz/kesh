@@ -137,6 +137,13 @@
 		navigate({ includeArchived, offset: 0, buildingId: chosenBuilding, unitId: choix(e) });
 	}
 
+	/** Retour à la vue de départ. Le bouton disparaît : le focus va au filtre *Immeuble*, ou à la case s'il manque. */
+	function clearFilters() {
+		const filtre = document.querySelector<HTMLElement>('#leases-filter-building:not([disabled])');
+		(filtre ?? document.getElementById('leases-include-archived'))?.focus();
+		navigate({ includeArchived: false, offset: 0 });
+	}
+
 	const countLabel = $derived(
 		total > 1
 			? i18nMsg('leases-count-other', '{ $count } baux', { count: total })
@@ -213,7 +220,7 @@
 	{#if filtered}
 		<Button
 			variant="outline"
-			onclick={() => navigate({ includeArchived: false, offset: 0 })}
+			onclick={clearFilters}
 			data-testid="leases-filter-clear"
 		>
 			{i18nMsg('leases-filter-clear', 'Effacer les filtres')}

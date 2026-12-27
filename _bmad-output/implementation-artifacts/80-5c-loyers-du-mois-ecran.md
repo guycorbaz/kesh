@@ -480,7 +480,7 @@ Dev Agent Record et au prompt de la revue. États à capturer :
   réglée. Sinon, Kesh ne prépare aucune facture de loyer, quel que soit le code du bail : *Préparer* est éteint, et un avis
   mène à *Paramètres* → *TVA*. »
 
-  *Phrases à recontrôler* : R1957, R531, R554. Capture neuve de l'écran du mois, données inventées. Le PDF du
+  *Phrases à recontrôler* : R1957, R531, R554, R2011 (ordre permanent). Capture neuve de l'écran du mois, données inventées. Le PDF du
   manuel ne se commite pas ; brochure et fiche technique se relisent à la release, la fonction y étant neuve.
 - [ ] **T6 — Recette visuelle** et les 5 mutations du tableau ; commit.
 - [ ] **T7 — Gates** : base remise à zéro, gate complet, contrôles du frontend, E2E complet au dernier commit de code ;

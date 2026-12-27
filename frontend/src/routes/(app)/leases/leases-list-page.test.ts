@@ -269,8 +269,11 @@ describe('filtres par immeuble et par objet (80-4c-bis, AC-7)', () => {
 		expect(adresse()).toBe('/leases?buildingId=2&offset=50');
 		await fireEvent.click(r.getByTestId('leases-include-archived'));
 		expect(adresse()).toBe('/leases?buildingId=2&includeArchived=true');
+		// Le bouton disparaît sous le focus : il va au filtre *Immeuble* (revue P1, L2).
+		r.getByTestId('leases-filter-clear').focus();
 		await fireEvent.click(r.getByTestId('leases-filter-clear'));
 		expect(adresse()).toBe('/leases');
+		expect(document.activeElement?.id).toBe('leases-filter-building');
 	});
 
 	it('identifiant inconnu : envoyé tel quel ; liste vide, phrase des filtres', async () => {
@@ -301,6 +304,8 @@ describe('filtres par immeuble et par objet (80-4c-bis, AC-7)', () => {
 		await s.findByTestId('leases-units-error');
 		await fireEvent.click(s.getByTestId('leases-filter-clear'));
 		expect(adresse()).toBe('/leases');
+		// Les deux listes ne sont pas là : le focus va à la case des archivés.
+		expect(document.activeElement?.id).toBe('leases-include-archived');
 	});
 
 	it('colonnes *Immeuble* et *Loyer mensuel en vigueur* ; pastille « Ordre permanent » sur sa seule ligne', async () => {
