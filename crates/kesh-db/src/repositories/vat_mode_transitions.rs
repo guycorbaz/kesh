@@ -3288,6 +3288,7 @@ mod tests {
             label: "F".into(),
             du: dec!(100),
             lots,
+            regularisations: Vec::new(),
         }
     }
 
