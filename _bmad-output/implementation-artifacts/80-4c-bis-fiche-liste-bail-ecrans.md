@@ -462,6 +462,8 @@ pas ; le local à TVA mixte (80-4b, Q3), deux objets et deux baux, ce que D2 dit
   s'il manque (tests d'abord, deux rouges). **L3** : R2101 parle d'un immeuble qui a des objets à louer. **L4** : `axe` passe
   aussi sur la création. **L6** : la date illisible est seule à retenir l'envoi, et la fiche corrigée part. **L5** : texte de
   l'issue FO8 remis à l'orchestrateur, qui l'ouvre.
+  **Contrôles sur `660a50c09`** : Vitest ciblé 1424 verts, `check`, `lint-i18n-ownership`, build, `textes_coherents`, Playwright
+  `leases` et `buildings` 29 verts, captures en français refaites.
 
 ## Dev Agent Record
 
@@ -492,9 +494,8 @@ Base `kesh_80_4c`. Journaux dans le dossier temporaire de l'agent ; captures (23
 - **Manuel** : R2100 à R2110, sans collision ; chapitre réordonné autour des trois notions ; capture `baux-liste.png` refaite (données
   inventées).
 - **Phrase en avance sur le code** : l'aide de l'ordre permanent, « elle n'est pas imprimée avec les autres », décrit le PDF du mois,
-  que la 80-5b apporte. Le manuel (R2011) dit aujourd'hui « une simple note » : à compléter par la 80-5c. Les deux stories
-  sortent dans la même release.
-- **Fiche d'un immeuble, 1280 px** : les deux liens d'un objet passent au-dessus de ses boutons, faute de place sur une ligne.
+  que la 80-5b apporte, dans la même release. Le manuel (R2011) dit la même chose depuis la revue ; la 80-5c le recontrôle.
+- **Fiche d'un immeuble** : les gestes d'un objet tiennent en deux groupes, l'un sous l'autre, faute de place sur une ligne à 1280 px.
 - **Non passés par cette story** : gate complet, E2E complet (à l'orchestrateur).
 
 ### File List
@@ -529,4 +530,5 @@ Base `kesh_80_4c`. Journaux dans le dossier temporaire de l'agent ; captures (23
 - `frontend/src/routes/(app)/leases/new/+page.svelte` (M)
 - `frontend/tests/e2e/buildings.spec.ts` (M)
 - `frontend/tests/e2e/leases.spec.ts` (M)
+- `_bmad-output/implementation-artifacts/80-5c-loyers-du-mois-ecran.md` (M)
 - `_bmad-output/implementation-artifacts/sprint-status.yaml` (M)
