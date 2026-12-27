@@ -1,7 +1,7 @@
 # API externe de Kesh — clés d'accès PAT
 
 > Public : développeurs et intégrateurs (scripts, agents IA, ETL, dashboards BI, ERP) qui consomment l'API de Kesh au nom d'une entreprise (*company*).
-> API externe ouverte depuis la v0.2 (issue [#100](https://github.com/guycorbaz/kesh/issues/100)) ; ce guide décrit la v0.30.0.
+> API externe ouverte depuis la v0.2 (issue [#100](https://github.com/guycorbaz/kesh/issues/100)) ; ce guide décrit la v0.31.0.
 
 Kesh expose son API HTTP REST aux intégrations externes via des **clés d'accès personnelles** (PAT — *Personal Access Token*). Une clé permet à une IA externe (Claude API, ChatGPT, agent custom) ou à un logiciel tiers de lire (et, si autorisé, modifier) les données comptables d'une company **sans partager d'identifiants utilisateur**.
 
@@ -918,7 +918,7 @@ curl -H "Authorization: Bearer kesh_pat_VOTRE_CLE" -OJ \
 
 ### Archiver et réactiver un contact — `PUT /api/v1/contacts/{id}/archive` et `…/reactivate`
 
-Corps `{ "version": n }` ; réponse : le contact. `reactivate` remet en service un contact archivé, tel qu'il était. Un contact déjà actif est rendu tel quel (`200`).
+Corps `{ "version": n }` ; réponse : le contact. `reactivate` *(depuis la v0.31.0)* remet en service un contact archivé, tel qu'il était. Un contact déjà actif est rendu tel quel (`200`).
 
 - **Refus de `archive`** : `409 ILLEGAL_STATE_TRANSITION` (contact déjà archivé, rendu avant le contrôle de la version) ; `409 OPTIMISTIC_LOCK_CONFLICT` (version périmée) ; `404`.
 - **Refus de `reactivate`** : `409 OPTIMISTIC_LOCK_CONFLICT` (version périmée) ; `409 CLIENT_NUMBER_ALREADY_EXISTS` quand un contact actif porte son numéro de client, avec `details: { contactId, contactName, clientNumber }` de ce contact (sans `details` si le numéro est pris au même instant) ; `404` ; `400 DATA_LENGTH_OR_RANGE` (numéro de client de plus de 50 caractères une fois normalisé, sur une fiche ancienne).
