@@ -2167,10 +2167,9 @@ pub struct GroupedCancellation {
     pub reversal_journal_entry_id: i64,
     /// Les factures dont le règlement a été retiré (identifiant croissant).
     pub invoices: Vec<GroupedViewInvoice>,
-    /// Story 87-6c — la TVA que la contre-passation du groupe remet au différé
-    /// après une transition reçu → convenu passée : un total par côté, sans
-    /// répartition par pièce (C-6c-6) ; vide sinon.
-    pub deferred_restored: Vec<super::vat_mode_transitions::AvisAnnulation>,
+    /// Story 87-6c — ce que l'annulation dit des transitions de TVA : la TVA remise au
+    /// différé est un total par côté, sans répartition par pièce (C-6c-6) ; vide sinon.
+    pub transition_notices: Vec<super::vat_mode_transitions::AvisAnnulation>,
 }
 
 /// **Défait un règlement groupé** — appelé par
@@ -2383,11 +2382,16 @@ pub async fn cancel_in_tx(
     .await?;
 
     // Story 87-6c (AC-1) — lecture seule, jamais un refus.
-    let deferred_restored = super::vat_mode_transitions::avis_de_l_annulation_in(
+    let pieces: Vec<_> = members
+        .iter()
+        .map(|(_, invoice_id, ..)| super::vat_transfert::PieceRef::Invoice(*invoice_id))
+        .collect();
+    let transition_notices = super::vat_mode_transitions::avis_de_l_annulation_in(
         tx,
         company_id,
         super::vat_mode_transitions::COTES_CLIENT,
         entry_id,
+        &pieces,
         reversal.entry.id,
         regularisations,
     )
@@ -2395,7 +2399,7 @@ pub async fn cancel_in_tx(
     Ok(GroupedCancellation {
         reversal_journal_entry_id: reversal.entry.id,
         invoices,
-        deferred_restored,
+        transition_notices,
     })
 }
 
@@ -2557,18 +2561,23 @@ async fn supplier_cancel_in_tx(
     .await?;
 
     // Story 87-6c (AC-1, AC-2) — lecture seule, jamais un refus.
-    let deferred_restored = super::vat_mode_transitions::avis_de_l_annulation_in(
+    let pieces: Vec<_> = members
+        .iter()
+        .map(|m| super::vat_transfert::PieceRef::SupplierInvoice(m.id))
+        .collect();
+    let transition_notices = super::vat_mode_transitions::avis_de_l_annulation_in(
         tx,
         company_id,
         super::vat_mode_transitions::COTES_FOURNISSEUR,
         entry_id,
+        &pieces,
         reversal.entry.id,
         regularisations,
     )
     .await;
     Ok(GroupedCancellation {
         reversal_journal_entry_id: reversal.entry.id,
-        deferred_restored,
+        transition_notices,
         invoices: members
             .into_iter()
             .map(|m| GroupedViewInvoice {

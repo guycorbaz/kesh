@@ -7703,18 +7703,22 @@ async fn transition_posterieure_deja_passee(pool: MySqlPool) {
     let m = monter(&pool).await;
     facture_1081(&m, "2027-11-10").await;
     let t28 = transitionner(&m, 2028).await;
-    facture_1081(&m, "2026-11-10").await;
+    let ancienne = facture_1081(&m, "2026-11-10").await;
     let v = transition(&m, 2027).await;
     assert_eq!(v["blockers"], json!(["later_transition_posted"]), "{v}");
     assert_eq!(v["blockingYear"], 2028);
+    assert_eq!(v["blockingPieces"][0]["id"], ancienne, "{v}");
     let avant = empreinte_des_livres(&m).await;
     let (s, b) = tenter_la_transition(&m, 2027).await;
     assert_eq!((s, code_erreur(&b)), (409, "VAT_TRANSITION_OUT_OF_ORDER"));
     assert_eq!(
         b["error"]["details"],
-        json!({ "year": 2027, "blockingYear": 2028, "reason": "later_transition_posted" })
+        json!({ "year": 2027, "blockingYear": 2028, "reason": "later_transition_posted",
+            "pieces": v["blockingPieces"] })
     );
     assert!(message_fr(&b).contains("2028"), "{b}");
+    let nom = v["blockingPieces"][0]["label"].as_str().unwrap();
+    assert!(message_fr(&b).contains(nom), "{b}");
     assert_eq!(empreinte_des_livres(&m).await, avant);
     contre_passer(&m, ecriture_de(&t28)).await;
     transitionner(&m, 2027).await;
@@ -8175,4 +8179,473 @@ async fn seconde_periode_d_une_annee_semestrielle(pool: MySqlPool) {
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn premiere_periode_d_une_annee_annuelle(pool: MySqlPool) {
     premiere_periode(pool, "yearly", "2027-08-10", &[(2027, 1, Z)]).await;
+}
+
+const A_CONFIRMER_DE_NOUVEAU: &str = "VAT_TRANSITION_TO_RECONFIRM";
+
+/// Les chiffres 200, 235, 289 et 299 d'une période.
+async fn chiffres_du_ca(m: &M, y: i32, p: u32) -> [Decimal; 4] {
+    let (s, f) = get(&m.c, &format!("/api/v1/vat-periods/{y}/{p}/form")).await;
+    assert_eq!(s, 200, "{f}");
+    [200, 235, 289, 299].map(|b| {
+        f["figures"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|x| x["box"] == b)
+            .map(|x| dec_de(&x["amount"]))
+            .sum()
+    })
+}
+
+/// Les chiffres du chiffre d'affaires d'une transition confirmée en retard sont ceux
+/// d'une transition confirmée le 1er janvier : la régularisation se retire du chiffre
+/// du geste (200 d'un encaissement, 235 d'une perte ou d'un avoir), elle ne gonfle ni
+/// l'un ni l'autre. Encaissement de 540,50 au T2, perte du reste et avoir au T3.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn chiffres_200_235_289_299_comme_a_temps(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    for (naissance, annee) in [("2026-11-10", 2027), ("2027-11-10", 2028)] {
+        let id = facture_1081(&m, naissance).await;
+        let creditee = facture_1081(&m, naissance).await;
+        regle(&m, id, "540.50", &format!("{annee}-05-10")).await;
+        solder_ok(&m, id, "bad_debt", &format!("{annee}-08-10")).await;
+        avoir_ok(&m, creditee, &format!("{annee}-08-11")).await;
+        transitionner(&m, annee).await;
+    }
+    let mut lus = Vec::new();
+    for (y, p) in [
+        (2027, 1),
+        (2027, 2),
+        (2027, 3),
+        (2028, 1),
+        (2028, 2),
+        (2028, 3),
+    ] {
+        lus.push(chiffres_du_ca(&m, y, p).await);
+    }
+    assert_eq!(
+        lus,
+        [
+            // Convenu → reçu : 2 000 retirés au 1er janvier, 500 encaissés ; la perte et
+            // l'avoir n'éteignent que du différé.
+            [Z, dec!(2000), dec!(2000), dec!(-2000)],
+            [dec!(500), Z, Z, dec!(500)],
+            [Z, Z, Z, Z],
+            // Reçu → convenu : 2 000 imposés au 1er janvier, rien à l'encaissement ; la
+            // perte et l'avoir diminuent la contre-prestation.
+            [dec!(2000), Z, Z, dec!(2000)],
+            [Z, Z, Z, Z],
+            [Z, dec!(1500), dec!(1500), dec!(-1500)],
+        ]
+    );
+}
+
+/// Règlement régularisé puis annulé : le geste, sa régularisation et leurs contre-
+/// passations se compensent chiffre par chiffre.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn chiffres_apres_l_annulation_d_un_reglement_regularise(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let id = facture_1081(&m, "2027-11-10").await;
+    let un = regle(&m, id, "1081", "2028-04-10").await;
+    transitionner(&m, 2028).await;
+    let (s, r) = annuler_reglement(&m, id, &un["journalEntryId"]).await;
+    assert_eq!(s, 200, "{r}");
+    assert_eq!(
+        chiffres_du_ca(&m, 2028, 1).await,
+        [dec!(1000), Z, Z, dec!(1000)]
+    );
+    assert_eq!(chiffres_du_ca(&m, 2028, 2).await, [Z, Z, Z, Z]);
+}
+
+/// Un règlement d'après la première période daté d'une année sans TVA par écriture :
+/// sa pièce est écartée avec son motif, les autres sont corrigées.
+async fn ecartee_les_autres_passent(m: &M, le: &str) {
+    let ecartee = facture_1081(m, "2026-11-10").await;
+    let reprise = facture_1081(m, "2026-11-10").await;
+    regle(m, ecartee, "1081", le).await;
+    regle(m, reprise, "1081", "2027-04-10").await;
+    let v = transition(m, 2027).await;
+    assert_eq!(v["blockers"], json!([]), "{v}");
+    let ignorees = v["proposal"]["ignored"].as_array().unwrap();
+    assert_eq!(ignorees.len(), 1, "{v}");
+    assert_eq!(ignorees[0]["id"], ecartee);
+    assert_eq!(ignorees[0]["reason"], "settled_outside_method");
+    let v = transitionner(m, 2027).await;
+    for e in v["posted"]["entries"].as_array().unwrap() {
+        assert_eq!(e["pieceId"], reprise, "{v}");
+    }
+}
+
+/// 2026 convenu, 2027 reçu, 2028 en taux net.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn reglee_dans_une_annee_en_taux_net(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    passer_en_tdfn(&pool, m.c.seeded.company_id, 2028).await;
+    ecartee_les_autres_passent(&m, "2028-04-10").await;
+    let attendus = [
+        (2026, 4, dec!(162)),
+        (2027, 1, dec!(-81)),
+        (2027, 2, dec!(81)),
+    ];
+    let ecarts = ecarts_par_periode(&m, "taxDue", &attendus).await;
+    assert!(ecarts.is_empty(), "{ecarts:?}");
+}
+
+/// Réglée après la radiation.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn reglee_apres_la_radiation(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    sqlx::query("UPDATE vat_registrations SET registered_to = '2027-12-31' WHERE company_id = ?")
+        .bind(m.c.seeded.company_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    ecartee_les_autres_passent(&m, "2028-04-10").await;
+    let attendus = [
+        (2026, 4, dec!(162)),
+        (2027, 1, dec!(-81)),
+        (2027, 2, dec!(81)),
+    ];
+    let ecarts = ecarts_par_periode(&m, "taxDue", &attendus).await;
+    assert!(ecarts.is_empty(), "{ecarts:?}");
+}
+
+/// La date d'une régularisation sans exercice ouvert : l'aperçu la nomme, la
+/// confirmation est refusée, rien d'écrit.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn regularisation_dans_un_exercice_clos(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    exercices_annuels(&m).await;
+    let id = facture_1081(&m, "2026-11-10").await;
+    regle(&m, id, "1081", "2028-04-10").await;
+    statut_de_l_exercice(&m, 2028, "Closed").await;
+    let v = transition(&m, 2027).await;
+    assert_eq!(
+        v["blockers"],
+        json!(["regularization_fiscal_year_unavailable"]),
+        "{v}"
+    );
+    assert_eq!(v["missingFiscalYearDates"], json!(["2028-04-10"]));
+    let avant = empreinte_des_livres(&m).await;
+    let (s, r) = tenter_la_transition(&m, 2027).await;
+    assert!(s >= 400, "{r}");
+    assert_eq!(empreinte_des_livres(&m).await, avant);
+}
+
+/// L'ordre des années ne retient pas deux transitions qu'aucune pièce ne relie : la
+/// facture de 2026, soldée en 2027, n'est plus ouverte en 2028. 2028 se confirme
+/// d'abord, 2027 ensuite ; les périodes sont celles de l'ordre des années.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn annees_sans_piece_commune_dans_n_importe_quel_ordre(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let id = facture_1081(&m, "2026-11-10").await;
+    regle(&m, id, "1081", "2027-04-10").await;
+    facture_1081(&m, "2027-11-10").await;
+    let v = transition(&m, 2028).await;
+    assert_eq!(v["blockers"], json!([]), "{v}");
+    assert_eq!(v["pendingYears"], json!([2027]));
+    transitionner(&m, 2028).await;
+    transitionner(&m, 2027).await;
+    assert_eq!(
+        par_periode(&m).await,
+        attendu(&[
+            ((2026, 4), dec!(81)),
+            ((2027, 1), dec!(-81)),
+            ((2027, 2), dec!(81)),
+            ((2028, 1), dec!(81)),
+        ])
+    );
+}
+
+/// Une année antérieure dont la précédente n'est pas réglée, ou dont le mode n'a pas
+/// changé, ne retient pas la suivante et ne s'annonce pas.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn annee_anterieure_sans_transition(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    facture_1081(&m, "2027-11-10").await;
+    let cid = m.c.seeded.company_id;
+    for sql in [
+        "UPDATE vat_years SET consideration = 'received', received_authorized_on = '2025-11-01' \
+         WHERE company_id = ? AND year = 2026",
+        "DELETE FROM vat_years WHERE company_id = ? AND year = 2026",
+    ] {
+        sqlx::query(sql).bind(cid).execute(&pool).await.unwrap();
+        let v = transition(&m, 2028).await;
+        assert_eq!(v["blockers"], json!([]), "{sql} : {v}");
+        assert_eq!(v["pendingYears"], json!([]), "{sql}");
+    }
+    transitionner(&m, 2028).await;
+}
+
+/// Un règlement du T1 annulé **après** la confirmation : la transition ne corrige pas
+/// la part rouverte. La réponse dit de la contre-passer et de la confirmer de
+/// nouveau ; ce geste rend les périodes justes. Un règlement passé sous la
+/// transition n'avertit de rien.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn reglement_de_la_premiere_periode_annule_apres_la_confirmation(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    for (naissance, annee, solde_differe) in [
+        ("2026-11-10", 2027, dec!(-81)),
+        // Au convenu, plus rien au différé : seul reste celui de la première facture,
+        // que la transition de 2028 impose.
+        ("2027-11-10", 2028, Z),
+    ] {
+        let id = facture_1081(&m, naissance).await;
+        let un = regle(&m, id, "540.50", &format!("{annee}-02-10")).await;
+        transitionner(&m, annee).await;
+        let (s, r) = annuler_reglement(&m, id, &un["journalEntryId"]).await;
+        assert_eq!(s, 200, "{r}");
+        assert_eq!(avertis(&r), [A_CONFIRMER_DE_NOUVEAU], "{r}");
+        assert_eq!(r["warnings"][0]["details"], json!({ "year": annee }));
+        let v = transition(&m, annee).await;
+        let ecritures: Vec<i64> = v["posted"]["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|e| e["journalEntryId"].as_i64().unwrap())
+            .collect();
+        for e in ecritures {
+            let (s, r) = contre_passer_avec(&m, e, confirme()).await;
+            assert_eq!(s, 201, "{r}");
+        }
+        transitionner(&m, annee).await;
+        assert_eq!(solde(&m, m.dif).await, solde_differe, "{annee}");
+        // Passé sous la transition : rien à reprendre.
+        let deux = regle(&m, id, "540.50", &format!("{annee}-02-11")).await;
+        let (s, r) = annuler_reglement(&m, id, &deux["journalEntryId"]).await;
+        assert_eq!(s, 200, "{r}");
+        assert_eq!(avertis(&r), [""; 0], "{r}");
+    }
+    assert_eq!(
+        par_periode(&m).await,
+        attendu(&[
+            ((2026, 4), dec!(81)),
+            ((2027, 1), dec!(-81)),
+            ((2028, 1), dec!(162)),
+        ])
+    );
+}
+
+/// Le même avis pour un paiement fournisseur.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn paiement_de_la_premiere_periode_annule_apres_la_confirmation(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let id = facture_fournisseur(&m, "2026-11-10").await;
+    payer(&m, id, "2027-02-10").await;
+    // Une autre pièce : la transition a de quoi s'écrire.
+    facture_1081(&m, "2026-11-10").await;
+    let e = ecriture_de(&transitionner(&m, 2027).await);
+    let (s, r) = annuler_paiement(&m, id).await;
+    assert_eq!(s, 200, "{r}");
+    assert_eq!(avertis(&r), [A_CONFIRMER_DE_NOUVEAU], "{r}");
+    contre_passer(&m, e).await;
+    transitionner(&m, 2027).await;
+    assert_eq!(
+        par_periode_de(&m, "inputTax").await,
+        attendu(&[((2026, 4), dec!(81)), ((2027, 1), dec!(-81))])
+    );
+}
+
+/// Un règlement groupé daté d'**avant** un règlement partiel saisi avant lui : la
+/// pièce n'est pas perdue en silence, elle est corrigée et chaque période est juste.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn reglement_groupe_date_d_avant_un_partiel(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let (b, _) = banque(&m, "1020", IBAN).await;
+    let (f, g) = (
+        facture_1081(&m, "2027-12-20").await,
+        facture_540(&m, "2027-12-20").await,
+    );
+    sqlx::query("UPDATE invoices SET due_date = '2028-04-15'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    regle(&m, f, "540.50", "2028-05-10").await;
+    let t = transaction_bancaire(&m, b, dec!(1081.00), "2028-04-20").await;
+    accepter(
+        &m,
+        b,
+        json!({ "type": "invoice_group", "invoiceIds": [f, g], "bankTransactionId": t }),
+    )
+    .await;
+    let v = transitionner(&m, 2028).await;
+    // Deux corrections, trois régularisations.
+    assert_eq!(v["posted"]["entries"].as_array().unwrap().len(), 5, "{v}");
+    assert_eq!(par_periode(&m).await, attendu(&[((2028, 1), dec!(121.50))]));
+    assert_eq!(solde(&m, m.dif).await, Z);
+}
+
+/// La sauvegarde restaurée ne remplace pas le journal d'audit : une transition d'avant
+/// peut y nommer des identifiants repris depuis par d'autres écritures. Simulé par une
+/// trace qui nomme l'écriture de vente : sous un autre numéro, ou au format sans
+/// numéro ni date de la 0.30.0, elle ne compte pas.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn trace_d_une_transition_qui_ne_concorde_pas(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let id = facture_1081(&m, "2026-11-10").await;
+    let vente: i64 = sqlx::query_scalar("SELECT journal_entry_id FROM invoices WHERE id = ?")
+        .bind(id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let nommee = json!({ "journalEntryId": vente, "pieceKind": "invoice", "pieceId": id });
+    let mut autre = nommee.clone();
+    autre["entryNumber"] = json!(9999);
+    autre["entryDate"] = json!("2027-01-01");
+    for entree in [autre, nommee] {
+        sqlx::query(
+            "INSERT INTO audit_log (user_id, action, entity_type, entity_id, details_json, \
+             actor_label, company_id) \
+             SELECT user_id, 'vat_transition.posted', 'vat_year', 2027, ?, actor_label, company_id \
+             FROM audit_log WHERE company_id = ? ORDER BY id LIMIT 1",
+        )
+        .bind(
+            json!({ "year": 2027, "direction": "agreed_to_received", "entries": [entree] })
+                .to_string(),
+        )
+        .bind(m.c.seeded.company_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+        assert_eq!(transition(&m, 2027).await["posted"], Value::Null);
+    }
+    transitionner(&m, 2027).await;
+    assert_eq!(
+        par_periode(&m).await,
+        attendu(&[((2026, 4), dec!(81)), ((2027, 1), dec!(-81))])
+    );
+}
+
+/// Une transition confirmée sous la 0.30.0 (audit sans numéro ni date) reste active.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn transition_au_format_d_audit_de_la_0_30_0(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    facture_1081(&m, "2026-11-10").await;
+    let v = transitionner(&m, 2027).await;
+    let n = sqlx::query(
+        "UPDATE audit_log SET details_json = \
+         JSON_REMOVE(details_json, '$.entries[0].entryNumber', '$.entries[0].entryDate') \
+         WHERE action = 'vat_transition.posted'",
+    )
+    .execute(&pool)
+    .await
+    .unwrap()
+    .rows_affected();
+    assert_eq!(n, 1);
+    assert_eq!(transition(&m, 2027).await["posted"], v["posted"]);
+    contre_passer(&m, ecriture_de(&v)).await;
+    assert_eq!(transition(&m, 2027).await["posted"], Value::Null);
+}
+
+/// Deux taux et un code sans impôt, montants impairs, trois encaissements : chaque
+/// période vaut celle d'une transition confirmée à temps, l'année revient à zéro et
+/// le différé aussi, au centime.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn plusieurs_taux_et_montants_impairs(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let reduit = code_reduit(&m).await;
+    for (naissance, annee) in [("2026-11-10", 2027), ("2027-11-10", 2028)] {
+        // 333,33 + 27,00 ; 200 + 5,20 ; 500 : 1 065,53.
+        let id = facture(&m, naissance, lignes_mixtes(&m, reduit)).await;
+        for (montant, jour) in [
+            ("355.17", "05-10"),
+            ("355.19", "08-10"),
+            ("355.17", "11-10"),
+        ] {
+            regle(&m, id, montant, &format!("{annee}-{jour}")).await;
+        }
+        transitionner(&m, annee).await;
+        assert_eq!(solde(&m, m.dif).await, Z, "{annee}");
+        let r = restes(&m, PieceRef::Invoice(id)).await;
+        assert!(r.est_nul(), "{r:?}");
+    }
+    let lus = par_periode(&m).await;
+    let de = |y: i32, p: u32| lus.iter().find(|x| x.0 == (y, p)).unwrap().1;
+    assert_eq!(de(2026, 4), dec!(32.20));
+    assert_eq!((de(2027, 1), de(2028, 1)), (dec!(-32.20), dec!(32.20)));
+    // Convenu → reçu : le tiers de 32,20 à chaque encaissement, à deux centimes près.
+    for p in 2..=4 {
+        assert!((de(2027, p) - dec!(10.73)).abs() <= dec!(0.02), "{lus:?}");
+        assert_eq!(de(2028, p), Z, "{lus:?}");
+    }
+    assert_eq!(de(2027, 2) + de(2027, 3) + de(2027, 4), dec!(32.20));
+}
+
+/// Acquisition déductible à 40 %, payée au T2 : impôt dû et impôt préalable
+/// se déplacent chacun de son côté.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn acquisition_payee_au_deuxieme_trimestre(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let id = acquisition_partielle(&m, "2026-11-10", 40).await;
+    payer(&m, id, "2027-05-10").await;
+    transitionner(&m, 2027).await;
+    let deplace = |t: Decimal| attendu(&[((2026, 4), t), ((2027, 1), -t), ((2027, 2), t)]);
+    assert_eq!(par_periode(&m).await, deplace(dec!(81)));
+    assert_eq!(par_periode_de(&m, "inputTax").await, deplace(dec!(32.40)));
+    assert_eq!(solde(&m, m.dif).await, Z);
+    assert_eq!(solde(&m, m.dif_achat).await, Z);
+}
+
+/// Les bornes de la première période : réglée son dernier jour, rien à passer ; le
+/// lendemain, −81 à la première période et +81 à la seconde.
+async fn bornes(pool: MySqlPool, periodicite: &str, dernier: &str, lendemain: &str) {
+    let m = monter(&pool).await;
+    sqlx::query("UPDATE vat_years SET periodicity = ? WHERE company_id = ? AND year = 2027")
+        .bind(periodicite)
+        .bind(m.c.seeded.company_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let dedans = facture_1081(&m, "2026-11-10").await;
+    regle(&m, dedans, "1081", dernier).await;
+    let dehors = facture_1081(&m, "2026-11-10").await;
+    regle(&m, dehors, "1081", lendemain).await;
+    let v = transitionner(&m, 2027).await;
+    for e in v["posted"]["entries"].as_array().unwrap() {
+        assert_eq!(e["pieceId"], dehors, "{v}");
+    }
+    let attendus = [(2027, 1, dec!(-81)), (2027, 2, dec!(81))];
+    let ecarts = ecarts_par_periode(&m, "taxDue", &attendus).await;
+    assert!(ecarts.is_empty(), "{ecarts:?}");
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn bornes_d_une_annee_mensuelle(pool: MySqlPool) {
+    bornes(pool, "monthly", "2027-01-31", "2027-02-01").await;
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn bornes_d_une_annee_trimestrielle(pool: MySqlPool) {
+    bornes(pool, "quarterly", "2027-03-31", "2027-04-01").await;
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn bornes_d_une_annee_semestrielle(pool: MySqlPool) {
+    bornes(pool, "half_yearly", "2027-06-30", "2027-07-01").await;
+}
+
+/// Réglée le 31.12 ou le 1.1 : dans les deux cas, rien à passer.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn reglee_a_la_charniere_des_annees(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    for le in ["2026-12-31", "2027-01-01"] {
+        let id = facture_1081(&m, "2026-11-10").await;
+        regle(&m, id, "1081", le).await;
+    }
+    assert_eq!(transition(&m, 2027).await["proposal"]["pieces"], json!([]));
+    assert_eq!(par_periode(&m).await, attendu(&[((2026, 4), dec!(162))]));
+}
+
+/// Reçu → convenu, règlements partiels de part et d'autre de la fin du T1 : 81 au T1
+/// (40,50 encaissés, 40,50 corrigés), rien au T2.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn recu_vers_convenu_partiels_de_part_et_d_autre(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let id = facture_1081(&m, "2027-11-10").await;
+    regle(&m, id, "540.50", "2028-02-10").await;
+    regle(&m, id, "540.50", "2028-05-10").await;
+    transitionner(&m, 2028).await;
+    assert_eq!(par_periode(&m).await, attendu(&[((2028, 1), dec!(81))]));
+    assert_eq!(solde(&m, m.dif).await, Z);
 }

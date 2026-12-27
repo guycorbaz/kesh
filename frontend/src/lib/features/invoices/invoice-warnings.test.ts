@@ -77,8 +77,14 @@ describe('avertissements de l’autoliquidation (AC-4)', () => {
 				CTX,
 			),
 		).toBe(
-			'L’écriture n° 42 de la transition TVA 2027, qui régularisait ce règlement, a été contre-passée avec lui, au 10.05.2027. Vous n’avez rien d’autre à corriger.',
+			'L’écriture n° 42 de la transition TVA 2027, qui régularisait l’opération annulée, a été contre-passée avec elle, au 10.05.2027. Vous n’avez rien d’autre à corriger.',
 		);
+	});
+
+	it('VAT_TRANSITION_TO_RECONFIRM : l’année et le geste', () => {
+		const t = texteDAvertissement({ code: 'VAT_TRANSITION_TO_RECONFIRM', details: { year: 2027 } }, CTX);
+		expect(t).toContain('La transition TVA 2027 a été confirmée après ce règlement');
+		expect(t).toContain('Contre-passez toutes les écritures de cette transition, puis confirmez-la de nouveau');
 	});
 
 	// Story 87-6c (AC-11) — le côté se nomme pour une facture fournisseur, jamais pour une facture client.
@@ -314,6 +320,7 @@ describe('texteDAvertissement (AC-8)', () => {
 				// Story 87-6a1 (revue P1, M-3).
 				'VAT_DEFERRED_RESTORED_AFTER_TRANSITION',
 				'VAT_TRANSITION_REGULARIZATION_REVERSED',
+				'VAT_TRANSITION_TO_RECONFIRM',
 				// Story 87-6c (AC-11) : le côté, nommé pour une facture fournisseur.
 				'VAT_DEFERRED_RESTORED_AFTER_TRANSITION/purchase',
 				'VAT_DEFERRED_RESTORED_AFTER_TRANSITION/sale',

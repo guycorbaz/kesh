@@ -505,6 +505,13 @@ pub enum MotifIgnore {
     DejaDifferee,
     /// Reste incohérent (refus de 87-2a) : l'écart se voit à la concordance.
     ResteIncoherent,
+    /// Convenu → reçu : un geste d'après la première période est daté d'un jour où
+    /// aucune TVA ne s'écrit ligne à ligne (taux net, taux forfaitaire, hors
+    /// inscription) : la pièce garde la TVA déclarée à sa facturation, rien ne manque.
+    HorsMethode,
+    /// Reçu → convenu : de même, mais la TVA de la pièce n'est encore déclarée nulle
+    /// part ; à faire vérifier.
+    HorsMethodeNonDeclaree,
 }
 
 impl MotifIgnore {
@@ -515,6 +522,8 @@ impl MotifIgnore {
             Self::NonCodeeEnRecu => "not_coded_received",
             Self::DejaDifferee => "already_deferred",
             Self::ResteIncoherent => "inconsistent_remaining",
+            Self::HorsMethode => "settled_outside_method",
+            Self::HorsMethodeNonDeclaree => "settled_outside_method_undeclared",
         }
     }
 }
@@ -588,6 +597,37 @@ impl Proposition {
     /// `true` si aucune pièce n'est corrigée.
     pub fn est_vide(&self) -> bool {
         self.pieces.is_empty()
+    }
+
+    /// Les dates des régularisations.
+    pub fn dates_des_regularisations(&self) -> BTreeSet<NaiveDate> {
+        self.pieces
+            .iter()
+            .flat_map(|p| p.regularisations.iter().map(|r| r.date))
+            .collect()
+    }
+
+    /// Écarte, avec son motif, toute pièce dont une régularisation tombe à une date
+    /// de `refusees` (aucune ligne de TVA ne s'y écrit). La pièce entière : corriger
+    /// le 1er janvier sans la régularisation compterait sa TVA une fois de trop ou de
+    /// moins.
+    pub fn ecarter(mut self, sens: SensTransition, refusees: &BTreeSet<NaiveDate>) -> Self {
+        let motif = match sens {
+            SensTransition::ConvenuVersRecu => MotifIgnore::HorsMethode,
+            SensTransition::RecuVersConvenu => MotifIgnore::HorsMethodeNonDeclaree,
+        };
+        let (dehors, dedans): (Vec<_>, Vec<_>) = self
+            .pieces
+            .into_iter()
+            .partition(|p| p.regularisations.iter().any(|r| refusees.contains(&r.date)));
+        self.pieces = dedans;
+        self.ignorees
+            .extend(dehors.into_iter().map(|p| PieceIgnoree {
+                piece: p.piece,
+                label: p.label,
+                motif,
+            }));
+        self
     }
 }
 

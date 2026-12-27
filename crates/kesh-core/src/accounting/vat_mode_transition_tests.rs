@@ -978,9 +978,53 @@ fn les_regularisations_font_la_somme_exacte() {
         .map(|r| somme(&r.lots))
         .fold(fin, |a, x| (a.0 + x.0, a.1 + x.1));
     assert_eq!(somme(&c.lots), regul);
-    for r in &c.regularisations {
+    assert_eq!(somme(&c.lots), (dec!(81), dec!(1000)));
+    // Chacune vaut la part de ce que son geste a éteint, à deux centimes près.
+    let avant = std::iter::once(dec!(1081)).chain(dus);
+    for (r, (avant, apres)) in c.regularisations.iter().zip(avant.zip(dus)) {
         let (i, b) = somme(&r.lots);
         assert!(i > Decimal::ZERO && b > Decimal::ZERO, "{r:?}");
+        let eteint = avant - apres;
+        for (lu, part) in [(i, dec!(81)), (b, dec!(1000))] {
+            let attendu = eteint * part / dec!(1081);
+            assert!((lu - attendu).abs() <= dec!(0.02), "{r:?} : {attendu}");
+        }
+    }
+}
+
+/// Une pièce dont une régularisation tombe à une date refusée est écartée en entier,
+/// avec le motif du sens ; les autres restent.
+#[test]
+fn ecarter_une_piece_reglee_hors_methode() {
+    for (sens, motif) in [
+        (SensTransition::ConvenuVersRecu, "settled_outside_method"),
+        (
+            SensTransition::RecuVersConvenu,
+            "settled_outside_method_undeclared",
+        ),
+    ] {
+        let p = proposer(
+            SensTransition::ConvenuVersRecu,
+            &[
+                mille(dec!(1081), vec![etat(71, 5, dec!(0), false)]),
+                PieceOuverte {
+                    piece: facture(9),
+                    ..mille(dec!(1081), vec![etat(72, 8, dec!(0), false)])
+                },
+            ],
+            comptes(),
+        );
+        assert_eq!(p.pieces.len(), 2);
+        assert_eq!(
+            p.dates_des_regularisations(),
+            BTreeSet::from([d(2027, 5, 10), d(2027, 8, 10)])
+        );
+        let p = p.ecarter(sens, &BTreeSet::from([d(2027, 8, 10)]));
+        assert_eq!(p.pieces.len(), 1);
+        assert_ne!(p.pieces[0].piece, facture(9));
+        assert_eq!(p.ignorees.len(), 1);
+        assert_eq!(p.ignorees[0].piece, facture(9));
+        assert_eq!(p.ignorees[0].motif.as_str(), motif);
     }
 }
 

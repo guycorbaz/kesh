@@ -7155,7 +7155,8 @@ pub struct CancelReconciliationResponse {
     /// Story 87-6c — les avertissements de l'annulation du règlement, tableau vide
     /// si rien : `VAT_DEFERRED_RESTORED_AFTER_TRANSITION` (`details` : `tax`,
     /// `year`, `period`, `side` = `sale` | `purchase`), une entrée par côté ; pour
-    /// un groupe, le total de son écriture. Le dé-rapprochement n'est jamais refusé
+    /// un groupe, le total de son écriture ; `VAT_TRANSITION_REGULARIZATION_REVERSED`
+    /// et `VAT_TRANSITION_TO_RECONFIRM` (cf. `CancelSettlementResponse`). Le dé-rapprochement n'est jamais refusé
     /// pour lui (champ additif).
     pub warnings: Vec<serde_json::Value>,
 }
@@ -7290,7 +7291,7 @@ async fn cancel_reconciliation_once(
             Ok(CancelReconciliationResponse {
                 vat_liability,
                 warnings: done
-                    .deferred_restored
+                    .transition_notices
                     .iter()
                     .map(|r| r.avertissement())
                     .collect(),

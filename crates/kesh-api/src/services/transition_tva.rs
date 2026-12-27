@@ -12,8 +12,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use chrono::{NaiveDate, NaiveDateTime};
 use kesh_core::accounting::vat_mode_transition::COMPTE_NON_RESOLU;
 use kesh_core::accounting::vat_mode_transition::{
-    ComptesCibles, LotDeParts, NonApplicable, PieceIgnoree, Proposition, SensTransition,
-    comptes_requis, forme_canonique, proposer, sens_de_la_transition,
+    ComptesCibles, LotDeParts, NonApplicable, PieceIgnoree, PieceOuverte, PieceTransition,
+    Proposition, SensTransition, comptes_requis, forme_canonique, proposer, sens_de_la_transition,
 };
 use kesh_core::accounting::vat_settings::{ReglageAnnee, StatutTva};
 use kesh_core::accounting::vat_transfert::Cote;
@@ -55,6 +55,8 @@ pub const BLOCKER_EXERCICE: &str = "fiscal_year_unavailable";
 pub const BLOCKER_PERIODE_DEPOSEE: &str = "period_filed";
 /// La période d'une régularisation est déposée.
 pub const BLOCKER_REGULARISATION_DEPOSEE: &str = "regularization_period_filed";
+/// Aucun exercice ouvert à la date d'une régularisation.
+pub const BLOCKER_REGULARISATION_EXERCICE: &str = "regularization_fiscal_year_unavailable";
 /// La transition d'une année antérieure reste à confirmer.
 pub const BLOCKER_ANTERIEURE: &str = "earlier_transition_pending";
 /// La transition d'une année postérieure est déjà passée.
@@ -77,10 +79,13 @@ pub struct Calcul {
     pub fingerprint: Option<String>,
     pub non_inscrite: bool,
     pub pas_encore: bool,
-    /// L'année à traiter d'abord, et pourquoi ([`BLOCKER_ANTERIEURE`],
-    /// [`BLOCKER_POSTERIEURE`]) : les transitions se confirment dans l'ordre des
-    /// années, chacune lit ce que la précédente a écrit.
-    pub hors_ordre: Option<(&'static str, i32)>,
+    /// L'année à traiter d'abord ([`ordre_des_annees`]).
+    pub hors_ordre: Option<HorsOrdre>,
+    /// Les années antérieures dont la transition n'est pas passée, sans effet sur
+    /// celle-ci.
+    pub en_attente: Vec<i32>,
+    /// Les dates de régularisation sans exercice ouvert.
+    pub sans_exercice: Vec<NaiveDate>,
     /// Les périodes déposées où une régularisation serait datée.
     pub periodes_deposees: Vec<(NaiveDate, NaiveDate)>,
 }
@@ -140,6 +145,8 @@ pub async fn calculer(
         non_inscrite,
         pas_encore,
         hors_ordre: None,
+        en_attente: Vec::new(),
+        sans_exercice: Vec::new(),
         periodes_deposees: Vec::new(),
     };
     let Ok(sens) = calcul.sens else {
@@ -151,32 +158,48 @@ pub async fn calculer(
     let Some(r_n) = r_n else {
         return Ok(calcul);
     };
-    let (proposition, comptes, blockers_comptes) =
-        proposition_in(conn, company_id, sens, &r_n).await?;
+    let Proposee {
+        proposition,
+        comptes,
+        blockers: blockers_comptes,
+        ouvertes,
+    } = proposition_in(conn, company_id, sens, &r_n).await?;
     let mut toutes: Vec<i32> = annees.iter().map(|a| i32::from(a.year)).collect();
     toutes.sort_unstable();
-    calcul.hors_ordre =
-        annee_a_traiter_d_abord(conn, company_id, year, &toutes, &reglage, &proposition).await?;
+    let ordre = ordre_des_annees(
+        conn,
+        company_id,
+        year,
+        &toutes,
+        &reglage,
+        &proposition,
+        &ouvertes,
+    )
+    .await?;
+    calcul.hors_ordre = ordre.bloquant;
+    calcul.en_attente = ordre.sans_effet;
     let mut blockers = Vec::new();
     if pas_encore {
         blockers.push(BLOCKER_PAS_ENCORE);
     }
-    if let Some((raison, _)) = calcul.hors_ordre {
-        blockers.push(raison);
+    if let Some(h) = &calcul.hors_ordre {
+        blockers.push(h.raison);
     }
     blockers.extend(blockers_comptes);
     if !proposition.est_vide() {
         if !depot::exercice_ouvert_conseil(conn, company_id, entry_date).await? {
             blockers.push(BLOCKER_EXERCICE);
         }
-        let dates: BTreeSet<NaiveDate> = std::iter::once(entry_date)
-            .chain(
-                proposition
-                    .pieces
-                    .iter()
-                    .flat_map(|p| p.regularisations.iter().map(|r| r.date)),
-            )
-            .collect();
+        let mut dates = proposition.dates_des_regularisations();
+        for date in &dates {
+            if !depot::exercice_ouvert_conseil(conn, company_id, *date).await? {
+                calcul.sans_exercice.push(*date);
+            }
+        }
+        if !calcul.sans_exercice.is_empty() {
+            blockers.push(BLOCKER_REGULARISATION_EXERCICE);
+        }
+        dates.insert(entry_date);
         let deposees = depot::periodes_deposees_conseil(conn, company_id, &dates).await?;
         for (du, au) in deposees {
             if (du..=au).contains(&entry_date) {
@@ -199,37 +222,104 @@ pub async fn calculer(
     Ok(calcul)
 }
 
+/// Les pièces ouvertes à la fin de la première période de décompte de l'année
+/// réglée par `r_n` (mois, trimestre, semestre ou année entière).
+async fn pieces_de_l_annee_in(
+    conn: &mut MySqlConnection,
+    company_id: i64,
+    r_n: &ReglageAnnee,
+) -> Result<Vec<PieceOuverte>, AppError> {
+    let premiere = kesh_core::accounting::vat_form::periode(r_n.year, r_n.periodicity, 1)
+        .ok_or_else(|| AppError::Internal(format!("année {} hors calendrier", r_n.year)))?;
+    Ok(depot::pieces_ouvertes_in(conn, company_id, r_n.year - 1, premiere.au).await?)
+}
+
+/// Ce que [`proposition_in`] rend.
+struct Proposee {
+    proposition: Proposition,
+    comptes: ComptesCibles,
+    blockers: Vec<&'static str>,
+    ouvertes: BTreeSet<PieceTransition>,
+}
+
 /// La proposition de l'année réglée par `r_n`, ses comptes cibles et leurs blockers.
-/// Les pièces se lisent à la fin de la première période de décompte de l'année
-/// (mois, trimestre, semestre ou année entière).
+/// Une pièce dont un geste tombe un jour où aucune TVA ne s'écrit ligne à ligne
+/// (année en taux net ou forfaitaire, hors inscription) est écartée avec son motif ;
+/// les autres se proposent.
 async fn proposition_in(
     conn: &mut MySqlConnection,
     company_id: i64,
     sens: SensTransition,
     r_n: &ReglageAnnee,
-) -> Result<(Proposition, ComptesCibles, Vec<&'static str>), AppError> {
-    let premiere = kesh_core::accounting::vat_form::periode(r_n.year, r_n.periodicity, 1)
-        .ok_or_else(|| AppError::Internal(format!("année {} hors calendrier", r_n.year)))?;
-    let pieces = depot::pieces_ouvertes_in(conn, company_id, r_n.year - 1, premiere.au).await?;
-    // Les montants ne dépendent d'aucun compte cible (C-3a-16) : une première
-    // proposition dit lesquels sont exigés, la seconde les porte.
-    let requis = comptes_requis(sens, &proposer(sens, &pieces, ComptesCibles::default()));
+) -> Result<Proposee, AppError> {
+    let pieces = pieces_de_l_annee_in(conn, company_id, r_n).await?;
+    // Les montants et les dates ne dépendent d'aucun compte cible (C-3a-16) : une
+    // première proposition dit lesquels sont exigés, la seconde les porte.
+    let sans_comptes = proposer(sens, &pieces, ComptesCibles::default());
+    let mut refusees = BTreeSet::new();
+    for date in sans_comptes.dates_des_regularisations() {
+        let servie = match vat_settings::status_at_on(conn, company_id, date).await? {
+            StatutTva::NonAssujetti { .. } => false,
+            StatutTva::Assujetti { reglage, .. } => !reglage.method.impot_au_decompte(),
+        };
+        if !servie {
+            refusees.insert(date);
+        }
+    }
+    let requis = comptes_requis(sens, &sans_comptes.ecarter(sens, &refusees));
     let (comptes, blockers) = depot::comptes_cibles_conseil(conn, company_id, requis).await?;
-    Ok((proposer(sens, &pieces, comptes), comptes, blockers))
+    Ok(Proposee {
+        proposition: proposer(sens, &pieces, comptes).ecarter(sens, &refusees),
+        comptes,
+        blockers,
+        ouvertes: pieces.iter().map(|p| p.piece).collect(),
+    })
 }
 
-/// L'année dont la transition se traite avant celle de `year`, et pourquoi : la
-/// première année antérieure dont la transition a quelque chose à écrire et n'est
-/// pas passée ; sinon, si `proposition` n'est pas vide, la dernière année
-/// postérieure dont la transition est passée (elle a été calculée sans celle-ci).
-async fn annee_a_traiter_d_abord(
+/// Une transition d'une autre année à traiter avant celle-ci.
+#[derive(Debug, Clone)]
+pub struct HorsOrdre {
+    /// [`BLOCKER_ANTERIEURE`] ou [`BLOCKER_POSTERIEURE`].
+    pub raison: &'static str,
+    pub annee: i32,
+    /// Les pièces que les deux transitions concernent.
+    pub pieces: Vec<PieceNommee>,
+}
+
+/// Ce que [`ordre_des_annees`] rend.
+#[derive(Debug, Clone, Default)]
+struct OrdreDesAnnees {
+    bloquant: Option<HorsOrdre>,
+    sans_effet: Vec<i32>,
+}
+
+/// L'ordre des années ne compte que pour une pièce que **les deux** transitions
+/// concernent : corrigée par la plus ancienne, encore ouverte à la fin de la première
+/// période de la plus récente (`ouvertes` pour celle de `year`), dont le calcul lit
+/// alors ce que l'autre a écrit. Rend la première année antérieure non passée dans ce
+/// cas, sinon la dernière année postérieure passée ; et les années antérieures non
+/// passées qu'aucune pièce ne relie à celle-ci.
+async fn ordre_des_annees(
     conn: &mut MySqlConnection,
     company_id: i64,
     year: i32,
     annees: &[i32],
     reglage: &(dyn Fn(i32) -> Option<ReglageAnnee> + Send + Sync),
     proposition: &Proposition,
-) -> Result<Option<(&'static str, i32)>, AppError> {
+    ouvertes: &BTreeSet<PieceTransition>,
+) -> Result<OrdreDesAnnees, AppError> {
+    let mut ordre = OrdreDesAnnees::default();
+    let communes = |p: &Proposition, autres: &BTreeSet<PieceTransition>| -> Vec<PieceNommee> {
+        p.pieces
+            .iter()
+            .filter(|c| autres.contains(&c.piece))
+            .map(|c| PieceNommee {
+                kind: c.piece.genre.as_str(),
+                id: c.piece.id,
+                label: c.label.clone(),
+            })
+            .collect()
+    };
     for &y in annees.iter().filter(|y| **y < year) {
         let (p, n) = (reglage(y - 1), reglage(y));
         let (Ok(sens), Some(n)) = (sens_de_la_transition(y, p.as_ref(), n.as_ref()), n) else {
@@ -245,23 +335,54 @@ async fn annee_a_traiter_d_abord(
         {
             continue;
         }
-        let (anterieure, _, _) = proposition_in(conn, company_id, sens, &n).await?;
-        if !anterieure.est_vide() {
-            return Ok(Some((BLOCKER_ANTERIEURE, y)));
+        let anterieure = proposition_in(conn, company_id, sens, &n)
+            .await?
+            .proposition;
+        if anterieure.est_vide() {
+            continue;
+        }
+        let pieces = communes(&anterieure, ouvertes);
+        if pieces.is_empty() {
+            ordre.sans_effet.push(y);
+        } else if ordre.bloquant.is_none() {
+            ordre.bloquant = Some(HorsOrdre {
+                raison: BLOCKER_ANTERIEURE,
+                annee: y,
+                pieces,
+            });
         }
     }
-    if proposition.est_vide() {
-        return Ok(None);
+    if ordre.bloquant.is_some() || proposition.est_vide() {
+        return Ok(ordre);
     }
     for &y in annees.iter().rev().take_while(|y| **y > year) {
-        if depot::transition_active_in(conn, company_id, y)
-            .await?
-            .is_some()
-        {
-            return Ok(Some((BLOCKER_POSTERIEURE, y)));
+        let Some(passee) = depot::transition_active_in(conn, company_id, y).await? else {
+            continue;
+        };
+        let mut concernees: BTreeSet<PieceTransition> = passee
+            .entries
+            .iter()
+            .map(|e| piece_transition(e.piece))
+            .collect();
+        if let Some(n) = reglage(y) {
+            concernees.extend(
+                pieces_de_l_annee_in(conn, company_id, &n)
+                    .await?
+                    .iter()
+                    .map(|p| p.piece),
+            );
+        }
+        let pieces = communes(proposition, &concernees);
+        if !pieces.is_empty() {
+            ordre.bloquant = Some(HorsOrdre {
+                raison: BLOCKER_POSTERIEURE,
+                annee: y,
+                pieces,
+            });
+            break;
         }
     }
-    Ok(None)
+    Ok(ordre)
 }
 
 // ---------------------------------------------------------------------------
@@ -409,8 +530,23 @@ pub struct VueTransition {
     /// L'année à traiter d'abord (`earlier_transition_pending`,
     /// `later_transition_posted`).
     pub blocking_year: Option<i32>,
+    /// Les pièces que les deux transitions concernent.
+    pub blocking_pieces: Vec<PieceNommee>,
+    /// Les années antérieures dont la transition n'est pas passée, sans effet sur
+    /// celle-ci (information).
+    pub pending_years: Vec<i32>,
+    /// Les dates de `regularization_fiscal_year_unavailable`.
+    pub missing_fiscal_year_dates: Vec<NaiveDate>,
     /// Les périodes déposées de `regularization_period_filed`.
     pub filed_periods: Vec<PeriodeVue>,
+}
+
+/// Une pièce nommée.
+#[derive(Debug, Clone, Serialize)]
+pub struct PieceNommee {
+    pub kind: &'static str,
+    pub id: i64,
+    pub label: String,
 }
 
 /// Une période de décompte.
@@ -585,7 +721,14 @@ pub async fn vue(
         reason,
         entry_date: c.entry_date,
         posted,
-        blocking_year: c.hors_ordre.map(|(_, y)| y),
+        blocking_year: c.hors_ordre.as_ref().map(|h| h.annee),
+        blocking_pieces: c
+            .hors_ordre
+            .as_ref()
+            .map(|h| h.pieces.clone())
+            .unwrap_or_default(),
+        pending_years: c.en_attente.clone(),
+        missing_fiscal_year_dates: c.sans_exercice.clone(),
         filed_periods: c
             .periodes_deposees
             .iter()

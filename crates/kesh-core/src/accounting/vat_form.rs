@@ -764,6 +764,11 @@ pub struct LigneCodeeLue {
     /// et n'est donc jamais avertie pour un taux d'une autre période (Story 83-4a,
     /// décision Q-4a-1, C-4a-14).
     pub est_contre_passation: bool,
+    /// La ligne régularise un geste (encaissement, perte, avoir…) de la même période
+    /// à une transition de mode confirmée en retard, et **annule** la base que ce
+    /// geste y a portée : elle se retire du chiffre même du geste (200 ou 235).
+    /// Posé par [`marquer_les_regularisations`].
+    pub annule_un_geste: bool,
     /// Story 87-2a (AC-14, C-2a-8 ; revue de code P1, M-1) — la ligne appartient
     /// à un **groupe de transfert** (son groupe porte une ligne `tax_deferred` à
     /// base déclarée, que la lecture du formulaire ne rend pas) : comme une
@@ -2393,7 +2398,7 @@ fn contributions_de_ligne_simple(
                     CHIFFRE_PAR_ACTIVITE,
                     rate.unwrap_or_default(),
                     s,
-                    l.est_contre_passation,
+                    l,
                 );
                 for c in &mut v {
                     if !diminutions_au_235 && c.chiffre == CHIFFRE_DIMINUTIONS {
@@ -2543,6 +2548,45 @@ fn sommes_235_par_periode(e: &EntreeFormulaire, lines: &[LigneDuFormulaire]) -> 
     sommes.into_values().collect()
 }
 
+/// Marque les lignes de `lignes` qui annulent la base d'un geste
+/// ([`LigneCodeeLue::annule_un_geste`]) : celles d'une régularisation
+/// (`regularisations` : écriture → geste régularisé) dont le geste — ou une
+/// régularisation antérieure du même geste, à une autre transition — porte, sous le
+/// même code, une base de sens contraire. Une régularisation dont le geste n'a rien
+/// déclaré (convenu → reçu, un règlement) garde le chiffre de son sens : c'est elle
+/// qui déclare. Le geste est de la même date, donc des mêmes `lignes`. Les autres
+/// lignes ne changent pas.
+pub fn marquer_les_regularisations(
+    lignes: &mut [LigneCodeeLue],
+    regularisations: &BTreeMap<i64, i64>,
+) {
+    if regularisations.is_empty() {
+        return;
+    }
+    let gestes: BTreeSet<i64> = regularisations.values().copied().collect();
+    let au_credit = |l: &LigneCodeeLue| l.credit > l.debit;
+    // (geste, code, au crédit) → la première écriture qui porte cette base.
+    let mut sens: BTreeMap<(i64, i64, bool), i64> = BTreeMap::new();
+    for l in lignes.iter() {
+        let geste = match regularisations.get(&l.entry_id) {
+            Some(g) => *g,
+            None if gestes.contains(&l.entry_id) => l.entry_id,
+            None => continue,
+        };
+        let premiere = sens
+            .entry((geste, l.vat_code_id, au_credit(l)))
+            .or_insert(l.entry_id);
+        *premiere = l.entry_id.min(*premiere);
+    }
+    for l in lignes {
+        if let Some(geste) = regularisations.get(&l.entry_id) {
+            l.annule_un_geste = sens
+                .get(&(*geste, l.vat_code_id, !au_credit(l)))
+                .is_some_and(|e| *e < l.entry_id);
+        }
+    }
+}
+
 /// Les contributions d'une base `s = crédit − débit` d'un code de vente
 /// imposable, de chiffre 205 ou 235 (AC-6) ; `chiffre_par_taux` est son 3xx.
 ///
@@ -2554,20 +2598,24 @@ fn sommes_235_par_periode(e: &EntreeFormulaire, lines: &[LigneDuFormulaire]) -> 
 /// le 3xx reçoivent `s` comme toute ligne. Une base négative d'une
 /// contre-passation (vente imposable annulée) reste au 235 avec `−s`, et un code
 /// de chiffre fixe 235 y va toujours : ces deux cas ne changent pas.
+///
+/// `annule_un_geste` ([`LigneCodeeLue::annule_un_geste`]) : la base se retire du
+/// chiffre du geste de la même période — un encaissement au 200 (`s` négatif), une
+/// diminution au 235 (`−s`).
 fn contributions_de_vente(
     fixe: Option<u16>,
     chiffre_par_taux: u16,
     rate: Decimal,
     s: Decimal,
-    contre_passation: bool,
+    l: &LigneCodeeLue,
 ) -> Vec<Contribution> {
     let mut v = Vec::new();
     if fixe == Some(CHIFFRE_DIMINUTIONS) {
         v.push(base_sans_taux(CHIFFRE_DIMINUTIONS, -s));
     } else {
-        if contre_passation && s > Decimal::ZERO {
+        if (l.est_contre_passation || l.annule_un_geste) && s > Decimal::ZERO {
             v.push(base_sans_taux(CHIFFRE_DIMINUTIONS, -s));
-        } else if s > Decimal::ZERO {
+        } else if s > Decimal::ZERO || (l.annule_un_geste && s < Decimal::ZERO) {
             v.push(base_sans_taux(CHIFFRE_CONTRE_PRESTATIONS, s));
         } else if s < Decimal::ZERO {
             v.push(base_sans_taux(CHIFFRE_DIMINUTIONS, -s));
@@ -2842,13 +2890,7 @@ fn contributions_de_ligne(
                     }
                 };
                 if est_base {
-                    contributions_de_vente(
-                        fixe,
-                        chiffre_par_taux,
-                        rate,
-                        l.credit - l.debit,
-                        l.est_contre_passation,
-                    )
+                    contributions_de_vente(fixe, chiffre_par_taux, rate, l.credit - l.debit, l)
                 } else {
                     let mut v = vec![par_taux(
                         chiffre_par_taux,
@@ -2860,13 +2902,7 @@ fn contributions_de_ligne(
                         if groupe.a_une_base {
                             base_declaree_ignoree = true;
                         } else {
-                            v.extend(contributions_de_vente(
-                                fixe,
-                                chiffre_par_taux,
-                                rate,
-                                s,
-                                l.est_contre_passation,
-                            ));
+                            v.extend(contributions_de_vente(fixe, chiffre_par_taux, rate, s, l));
                         }
                     }
                     v

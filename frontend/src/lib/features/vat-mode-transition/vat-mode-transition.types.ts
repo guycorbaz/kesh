@@ -26,7 +26,9 @@ export type VatTransitionIgnoredReason =
 	| 'not_coded'
 	| 'not_coded_received'
 	| 'already_deferred'
-	| 'inconsistent_remaining';
+	| 'inconsistent_remaining'
+	| 'settled_outside_method'
+	| 'settled_outside_method_undeclared';
 
 /** Les blocages de la confirmation, liste close (87-3a, AC-6). */
 export type VatTransitionBlocker =
@@ -38,6 +40,7 @@ export type VatTransitionBlocker =
 	| 'fiscal_year_unavailable'
 	| 'period_filed'
 	| 'regularization_period_filed'
+	| 'regularization_fiscal_year_unavailable'
 	| 'earlier_transition_pending'
 	| 'later_transition_posted'
 	| 'not_registered_at_date';
@@ -137,6 +140,12 @@ export interface VatModeTransition {
 	blockers: (VatTransitionBlocker | string)[];
 	/** L'année à traiter d'abord (`earlier_transition_pending`, `later_transition_posted`). */
 	blockingYear: number | null;
+	/** Les pièces que les deux transitions concernent. */
+	blockingPieces: { kind: VatTransitionPieceKind | string; id: number; label: string }[];
+	/** Les années antérieures dont la transition n'est pas passée, sans effet sur celle-ci. */
+	pendingYears: number[];
+	/** Les dates de `regularization_fiscal_year_unavailable`. */
+	missingFiscalYearDates: string[];
 	/** Les périodes déposées de `regularization_period_filed`. */
 	filedPeriods: { from: string; to: string }[];
 }

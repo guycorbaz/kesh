@@ -4172,10 +4172,10 @@ pub struct SupplierSettlementCancellation {
     /// L'écriture inverse, datée selon la datation reçue — en production,
     /// toujours du paiement, dans son exercice (Stories 53-6a et 63-1).
     pub reversal_journal_entry_id: i64,
-    /// Story 87-6c — la TVA remise au différé après une transition reçu → convenu
-    /// passée, une entrée par côté (impôt sur les acquisitions, impôt préalable) ;
-    /// vide sinon. L'annulation n'est jamais refusée pour elle.
-    pub deferred_restored: Vec<super::vat_mode_transitions::AvisAnnulation>,
+    /// Story 87-6c — ce que l'annulation dit des transitions de TVA (une
+    /// régularisation contre-passée avec elle, la TVA remise au différé, une entrée
+    /// par côté, une transition à confirmer de nouveau) ; vide sinon. Jamais un refus.
+    pub transition_notices: Vec<super::vat_mode_transitions::AvisAnnulation>,
 }
 
 /// Annule le règlement d'une facture fournisseur **dans une transaction
@@ -4369,11 +4369,12 @@ pub async fn cancel_settlement_in_tx(
         .map_err(map_db_error)?;
     let lines = fetch_lines(tx, id).await?;
     // Story 87-6c (AC-1, AC-2) — lecture seule, jamais un refus.
-    let deferred_restored = super::vat_mode_transitions::avis_de_l_annulation_in(
+    let transition_notices = super::vat_mode_transitions::avis_de_l_annulation_in(
         tx,
         company_id,
         super::vat_mode_transitions::COTES_FOURNISSEUR,
         entry_id,
+        &[super::vat_transfert::PieceRef::SupplierInvoice(id)],
         reversal.entry.id,
         regularisations,
     )
@@ -4384,7 +4385,7 @@ pub async fn cancel_settlement_in_tx(
             lines,
         },
         reversal_journal_entry_id: reversal.entry.id,
-        deferred_restored,
+        transition_notices,
     })
 }
 
@@ -4402,8 +4403,8 @@ pub struct SupplierSettlementCancelled {
     pub invoice: SupplierInvoiceSettlementView,
     /// L'écriture inverse, datée du paiement, dans son exercice (Story 63-1).
     pub reversal_journal_entry_id: i64,
-    /// Story 87-6c — cf. [`SupplierSettlementCancellation::deferred_restored`].
-    pub deferred_restored: Vec<super::vat_mode_transitions::AvisAnnulation>,
+    /// Story 87-6c — cf. [`SupplierSettlementCancellation::transition_notices`].
+    pub transition_notices: Vec<super::vat_mode_transitions::AvisAnnulation>,
 }
 
 /// Annule le règlement d'une facture fournisseur, transaction comprise. Rend la
@@ -4435,7 +4436,7 @@ pub async fn cancel_settlement(
     Ok(SupplierSettlementCancelled {
         invoice: view,
         reversal_journal_entry_id: done.reversal_journal_entry_id,
-        deferred_restored: done.deferred_restored,
+        transition_notices: done.transition_notices,
     })
 }
 

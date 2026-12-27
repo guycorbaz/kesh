@@ -152,12 +152,13 @@ async fn confirmer(
         debug_assert!(!p.entries.is_empty());
         return Err(AppError::VatTransitionAlreadyPosted { year, entries });
     }
-    // Les transitions se confirment dans l'ordre des années.
-    if let Some((reason, blocking_year)) = c.hors_ordre {
+    // Deux transitions qui concernent une même pièce se confirment dans l'ordre.
+    if let Some(h) = c.hors_ordre {
         return Err(AppError::VatTransitionOutOfOrder {
             year,
-            blocking_year,
-            reason,
+            blocking_year: h.annee,
+            reason: h.raison,
+            pieces: h.pieces,
         });
     }
     let (Some(proposition), Some(f)) = (&c.proposition, &c.fingerprint) else {

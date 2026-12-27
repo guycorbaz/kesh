@@ -257,6 +257,7 @@ pub fn ligne_de_fixture(
         credit,
         vat_base_amount: None,
         est_contre_passation: false,
+        annule_un_geste: false,
         est_groupe_de_transfert: false,
         activity_id: None,
     }

@@ -2102,10 +2102,11 @@ pub struct SettlementCancellation {
     pub reversal_journal_entry_id: i64,
     /// Le reste dû après l'annulation.
     pub amount_due_after: Decimal,
-    /// La TVA remise au différé après une transition reçu → convenu passée (Story
-    /// 87-6a1, revue P1, M-3 ; calculée ici depuis la Story 87-6c, pour que la
-    /// fiche et le dé-rapprochement la reçoivent) ; vide sinon.
-    pub deferred_restored: Vec<super::vat_mode_transitions::AvisAnnulation>,
+    /// Ce que l'annulation dit des transitions de TVA (Story 87-6a1, revue P1, M-3 ;
+    /// calculé ici depuis la Story 87-6c, pour que la fiche et le dé-rapprochement le
+    /// reçoivent) : une régularisation contre-passée avec elle, la TVA remise au
+    /// différé, une transition à confirmer de nouveau ; vide sinon.
+    pub transition_notices: Vec<super::vat_mode_transitions::AvisAnnulation>,
 }
 
 /// Annule un règlement client **dans une transaction fournie**, sans `BEGIN`
@@ -2346,11 +2347,12 @@ pub async fn cancel_settlement_in_tx(
     .await?;
 
     // Story 87-6c (AC-1) — lecture seule, jamais un refus.
-    let deferred_restored = super::vat_mode_transitions::avis_de_l_annulation_in(
+    let transition_notices = super::vat_mode_transitions::avis_de_l_annulation_in(
         tx,
         company_id,
         super::vat_mode_transitions::COTES_CLIENT,
         entry_id,
+        &[super::vat_transfert::PieceRef::Invoice(invoice_id)],
         reversal.entry.id,
         regularisations,
     )
@@ -2359,7 +2361,7 @@ pub async fn cancel_settlement_in_tx(
     Ok(SettlementCancellation {
         reversal_journal_entry_id: reversal.entry.id,
         amount_due_after: due_after,
-        deferred_restored,
+        transition_notices,
     })
 }
 
@@ -2379,7 +2381,7 @@ pub struct CancelledSettlement {
     /// Story 87-6a1 (revue P1, M-3) — la TVA que l'annulation remet au différé
     /// après une transition reçu → convenu passée, et l'année de cette
     /// transition ; vide sinon. L'annulation n'est jamais refusée pour elle.
-    pub deferred_restored: Vec<super::vat_mode_transitions::AvisAnnulation>,
+    pub transition_notices: Vec<super::vat_mode_transitions::AvisAnnulation>,
 }
 
 /// Annule un règlement client (ou un solde), transaction comprise — enveloppe de
@@ -2424,7 +2426,7 @@ pub async fn cancel_settlement(
             invoice,
             lines,
             amount_settled,
-            deferred_restored: done.deferred_restored,
+            transition_notices: done.transition_notices,
         })
     }
     .await;

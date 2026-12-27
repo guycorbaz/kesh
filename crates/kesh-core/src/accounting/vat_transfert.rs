@@ -93,6 +93,24 @@ impl RestesDuCote {
             .all(|i| i.impot.is_zero() && i.base.is_zero())
             && self.sans_impot.iter().all(|s| s.base.is_zero())
     }
+
+    /// Ces restes moins ceux d'`autre`, code par code (et compte de base) ; `None` si
+    /// `autre` porte un code absent d'ici.
+    pub fn moins(mut self, autre: &Self) -> Option<Self> {
+        for a in &autre.imposes {
+            let i = self.imposes.iter_mut().find(|i| i.code_id == a.code_id)?;
+            i.impot -= a.impot;
+            i.base -= a.base;
+        }
+        for a in &autre.sans_impot {
+            let s = self
+                .sans_impot
+                .iter_mut()
+                .find(|s| (s.code_id, s.compte_id) == (a.code_id, a.compte_id))?;
+            s.base -= a.base;
+        }
+        Some(self)
+    }
 }
 
 /// Ce que devient la part réglée.

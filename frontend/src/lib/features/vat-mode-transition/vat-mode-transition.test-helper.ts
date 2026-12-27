@@ -55,6 +55,9 @@ export function vue(over: Partial<VatModeTransition> = {}): VatModeTransition {
 		blockers: [],
 		blockingYear: null,
 		filedPeriods: [],
+		blockingPieces: [],
+		pendingYears: [],
+		missingFiscalYearDates: [],
 		...over,
 	};
 }

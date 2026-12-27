@@ -1351,7 +1351,7 @@ pub enum AppError {
     },
 
     /// Les transitions se confirment dans l'ordre des années : `409
-    /// VAT_TRANSITION_OUT_OF_ORDER`, `details { year, blockingYear, reason }`
+    /// VAT_TRANSITION_OUT_OF_ORDER`, `details { year, blockingYear, reason, pieces }`
     /// (`earlier_transition_pending` : confirmer d'abord celle de `blockingYear` ;
     /// `later_transition_posted` : contre-passer d'abord la sienne).
     #[error("Transition de mode de TVA hors ordre : {year}, {blocking_year}")]
@@ -1359,6 +1359,8 @@ pub enum AppError {
         year: i32,
         blocking_year: i32,
         reason: &'static str,
+        /// Les pièces que les deux transitions concernent.
+        pieces: Vec<crate::services::transition_tva::PieceNommee>,
     },
 
     /// Story 87-3a (AC-7, C-3a-7) — la proposition a changé depuis sa lecture
@@ -6451,15 +6453,19 @@ impl IntoResponse for AppError {
                 year,
                 blocking_year,
                 reason,
+                pieces,
             } => {
+                let noms: Vec<&str> = pieces.iter().map(|p| p.label.as_str()).collect();
+                let noms = noms.join(", ");
                 let mut args = FluentArgs::new();
                 args.set("year", year.to_string());
                 args.set("blockingYear", blocking_year.to_string());
+                args.set("pieces", noms.clone());
                 let message = if reason == crate::services::transition_tva::BLOCKER_ANTERIEURE {
                     t_args(
                         "vat-transitions-earlier-pending",
                         &format!(
-                            "Les corrections du changement de mode de {blocking_year} ne sont pas passées : confirmez-les d’abord, celles de {year} en dépendent."
+                            "Les corrections du changement de mode de {blocking_year} ne sont pas passées, et elles concernent aussi : {noms}. Confirmez-les d’abord, celles de {year} en dépendent."
                         ),
                         &args,
                     )
@@ -6467,7 +6473,7 @@ impl IntoResponse for AppError {
                     t_args(
                         "vat-transitions-later-posted",
                         &format!(
-                            "Les corrections du changement de mode de {blocking_year} sont déjà passées, et elles dépendent de celles de {year} : contre-passez d’abord leurs écritures, confirmez {year}, puis confirmez de nouveau {blocking_year}."
+                            "Les corrections du changement de mode de {blocking_year} sont déjà passées, et elles dépendent de celles de {year} pour : {noms}. Contre-passez d’abord leurs écritures, confirmez {year}, puis confirmez de nouveau {blocking_year}."
                         ),
                         &args,
                     )
@@ -6480,6 +6486,7 @@ impl IntoResponse for AppError {
                         "year": year,
                         "blockingYear": blocking_year,
                         "reason": reason,
+                        "pieces": pieces,
                     }),
                 )
             }

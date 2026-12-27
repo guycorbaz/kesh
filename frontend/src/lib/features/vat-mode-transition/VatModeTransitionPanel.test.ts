@@ -171,7 +171,7 @@ describe('VatModeTransitionPanel — les régularisations', () => {
 			}),
 		);
 		const rangee = screen.getByTestId('vat-mode-transition-regularization');
-		expect(rangee.textContent).toContain('Régularisation du règlement du 10.05.2027');
+		expect(rangee.textContent).toContain('Régularisation d’une opération du 10.05.2027');
 		expect(rangee.querySelector('a')?.getAttribute('href')).toBe('/journal-entries/77');
 		expect(screen.getAllByTestId('vat-mode-transition-line')).toHaveLength(2);
 		expect(screen.getByTestId('vat-mode-transition-total-tax-due').textContent).toContain('-8.10');
@@ -195,15 +195,17 @@ describe('VatModeTransitionPanel — les régularisations', () => {
 		await rendre(vue({ posted: p, proposal: null }));
 		const [correction, regul] = screen.getAllByTestId('vat-mode-transition-entry');
 		expect(correction.textContent).not.toContain('Régularisation');
-		expect(regul.textContent).toContain('Régularisation du règlement du 10.05.2027');
+		expect(regul.textContent).toContain('Régularisation d’une opération du 10.05.2027');
 	});
 
 	it('les blocages d’ordre nomment les deux années ; celui de période, la période', async () => {
 		for (const [blocker, attendus] of [
-			['earlier_transition_pending', ['de 2026', 'de 2027', 'confirmez-la d’abord']],
-			['later_transition_posted', ['de 2026', 'de 2027', 'contre-passez d’abord']],
+			['earlier_transition_pending', ['de 2026', 'de 2027', 'F-2025-7', 'Confirmez-la d’abord']],
+			['later_transition_posted', ['de 2026', 'de 2027', 'F-2025-7', 'Contre-passez d’abord']],
 		] as const) {
-			const r = await rendre(vue({ blockers: [blocker], blockingYear: 2026 }));
+			const r = await rendre(
+				vue({ blockers: [blocker], blockingYear: 2026, blockingPieces: [{ kind: 'invoice', id: 3, label: 'F-2025-7' }] }),
+			);
 			const t = screen.getByTestId(`vat-mode-transition-blocker-${blocker}`).textContent;
 			for (const a of attendus) expect(t).toContain(a);
 			r.unmount();
@@ -211,6 +213,35 @@ describe('VatModeTransitionPanel — les régularisations', () => {
 		await rendre(vue({ blockers: ['regularization_period_filed'], filedPeriods: [{ from: '2027-04-01', to: '2027-06-30' }] }));
 		expect(screen.getByTestId('vat-mode-transition-blocker-regularization_period_filed').textContent).toContain('01.04.2027 – 30.06.2027');
 		expect(screen.getByTestId('vat-mode-transition-confirm').hasAttribute('disabled')).toBe(true);
+	});
+
+	it('exercice manquant à la date d’une régularisation : la date, et le bouton éteint', async () => {
+		await rendre(vue({ blockers: ['regularization_fiscal_year_unavailable'], missingFiscalYearDates: ['2028-04-10'] }));
+		expect(
+			screen.getByTestId('vat-mode-transition-blocker-regularization_fiscal_year_unavailable').textContent,
+		).toContain('10.04.2028');
+		expect(screen.getByTestId('vat-mode-transition-confirm').hasAttribute('disabled')).toBe(true);
+	});
+
+	it('une année antérieure sans pièce commune se signale et ne bloque pas', async () => {
+		const r = await rendre(vue({ pendingYears: [2025] }));
+		expect(screen.getByTestId('vat-mode-transition-pending-years').textContent).toContain('2025');
+		expect(screen.getByTestId('vat-mode-transition-confirm').hasAttribute('disabled')).toBe(false);
+		r.unmount();
+		await rendre(vue());
+		expect(screen.queryByTestId('vat-mode-transition-pending-years')).toBeNull();
+	});
+
+	it('réglée hors méthode : le motif dit s’il manque un montant', async () => {
+		const ignoree = (reason: string) => ({ kind: 'invoice', id: 5, label: 'F-5', reason });
+		for (const [reason, attendu] of [
+			['settled_outside_method', 'rien ne manque à vos décomptes'],
+			['settled_outside_method_undeclared', 'n’est dans aucun décompte'],
+		]) {
+			const r = await rendre(vue({ proposal: proposal({ ignored: [ignoree(reason)] }) }));
+			expect(screen.getByTestId('vat-mode-transition-ignored-item').textContent).toContain(attendu);
+			r.unmount();
+		}
 	});
 
 	it('sans code dans une année en reçu : renvoi au manuel, aucun lien de recodage', async () => {

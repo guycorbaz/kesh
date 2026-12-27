@@ -1168,7 +1168,7 @@
 						<!-- Story 87-7a (AC-2) — une transition TVA se contre-passe à sa date. -->
 						{i18nMsg(
 							'journal-entries-reverse-dialog-body-transition',
-							"Kesh créera une écriture inverse au { $date }, date de l'écriture, et contre-passera avec elle, chacune à sa date, les autres écritures de cette transition pour la même facture. L'écriture d'origine reste intacte dans ses montants, ses comptes, sa date et son libellé : c'est la correction qui doit se voir, pas disparaître.",
+							"Kesh créera une écriture inverse au { $date }, date de l'écriture, et contre-passera avec elle, s’il y en a, chacune à sa date, les autres écritures de cette transition pour la même facture. L'écriture d'origine reste intacte dans ses montants, ses comptes, sa date et son libellé : c'est la correction qui doit se voir, pas disparaître.",
 							{ date: formatSwissDate(entry.vatTransitionDate) }
 						)}
 					{:else}

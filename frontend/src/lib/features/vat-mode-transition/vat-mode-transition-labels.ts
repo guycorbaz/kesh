@@ -114,6 +114,16 @@ export function ignoredReasonLabel(reason: string): string {
 				'vat-mode-transition-ignored-inconsistent-remaining',
 				'reste différé incohérent : voyez la concordance',
 			);
+		case 'settled_outside_method':
+			return i18nMsg(
+				'vat-mode-transition-ignored-settled-outside-method',
+				'réglée, soldée ou annulée depuis à une date sans TVA par écriture (taux net, taux forfaitaire ou hors inscription) : sa TVA reste déclarée à sa facturation, rien ne manque à vos décomptes et vous n’avez rien à faire',
+			);
+		case 'settled_outside_method_undeclared':
+			return i18nMsg(
+				'vat-mode-transition-ignored-settled-outside-method-undeclared',
+				'réglée, soldée ou annulée depuis à une date sans TVA par écriture (taux net, taux forfaitaire ou hors inscription) : sa TVA différée n’est dans aucun décompte. Faites vérifier ce point : elle se déclare à la première période de l’année de cette transition',
+			);
 		default:
 			return inconnu(reason);
 	}
@@ -139,7 +149,11 @@ export function lineRoleLabel(role: string): string {
 export function blockerLabel(blocker: string, vue: VatModeTransition): string {
 	const { year, entryDate } = vue;
 	const y = String(year);
-	const annees = { year: y, blockingYear: String(vue.blockingYear ?? '') };
+	const annees = {
+		year: y,
+		blockingYear: String(vue.blockingYear ?? ''),
+		pieces: vue.blockingPieces.map((p) => p.label).join(', '),
+	};
 	switch (blocker) {
 		case 'year_not_started':
 			return i18nMsg(
@@ -185,16 +199,22 @@ export function blockerLabel(blocker: string, vue: VatModeTransition): string {
 				'Un règlement à régulariser tombe dans une période déposée ({ $periods }) : un administrateur la rouvre d’abord.',
 				{ periods: vue.filedPeriods.map((p) => `${formatSwissDate(p.from)} – ${formatSwissDate(p.to)}`).join(', ') },
 			);
+		case 'regularization_fiscal_year_unavailable':
+			return i18nMsg(
+				'vat-mode-transition-blocker-regularization-fiscal-year',
+				'Aucun exercice ouvert ne couvre la date d’une régularisation ({ $dates }) : créez-le, ou rouvrez-le s’il est clôturé.',
+				{ dates: vue.missingFiscalYearDates.map((d) => formatSwissDate(d)).join(', ') },
+			);
 		case 'earlier_transition_pending':
 			return i18nMsg(
 				'vat-mode-transition-blocker-earlier-pending',
-				'La transition de { $blockingYear } n’est pas passée : confirmez-la d’abord, celle de { $year } en dépend.',
+				'La transition de { $blockingYear } n’est pas passée, et elle concerne aussi : { $pieces }. Confirmez-la d’abord, celle de { $year } en dépend.',
 				annees,
 			);
 		case 'later_transition_posted':
 			return i18nMsg(
 				'vat-mode-transition-blocker-later-posted',
-				'La transition de { $blockingYear } est déjà passée, et elle dépend de celle de { $year } : contre-passez d’abord ses écritures, passez celle de { $year }, puis confirmez de nouveau celle de { $blockingYear }.',
+				'La transition de { $blockingYear } est déjà passée, et elle dépend de celle de { $year } pour : { $pieces }. Contre-passez d’abord ses écritures, passez celle de { $year }, puis confirmez de nouveau celle de { $blockingYear }.',
 				annees,
 			);
 		case 'not_registered_at_date':
@@ -225,6 +245,7 @@ export function blockerAdminLinks(blocker: string): { href: string; label: strin
 				{ href: '/settings/vat', label: i18nMsg('vat-mode-transition-link-vat-settings', 'Paramètres TVA') },
 			];
 		case 'fiscal_year_unavailable':
+		case 'regularization_fiscal_year_unavailable':
 			return [{ href: '/settings/fiscal-years', label: i18nMsg('vat-mode-transition-link-fiscal-years', 'Exercices') }];
 		default:
 			return [];

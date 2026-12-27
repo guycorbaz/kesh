@@ -2026,7 +2026,10 @@ pub struct CancelSettlementResponse {
     /// tableau vide si rien : `VAT_DEFERRED_RESTORED_AFTER_TRANSITION` (`details`
     /// : `tax`, `year`, `period`, et `side`, toujours `sale` ici — Story 87-6c)
     /// quand l'annulation remet au différé une TVA qu'une transition reçu → convenu
-    /// passée a déjà traitée. L'annulation n'est jamais refusée pour lui, même si
+    /// passée a déjà traitée ; `VAT_TRANSITION_REGULARIZATION_REVERSED`, quand la
+    /// régularisation du règlement a été contre-passée avec lui ;
+    /// `VAT_TRANSITION_TO_RECONFIRM`, quand la transition de `year` ne corrige pas la
+    /// part rouverte. L'annulation n'est jamais refusée pour lui, même si
     /// sa lecture échoue.
     pub warnings: Vec<serde_json::Value>,
 }
@@ -2072,7 +2075,7 @@ pub async fn cancel_invoice_settlement_handler(
             .with_settlement(done.amount_settled, done.amount_due_after),
         reversal_journal_entry_id: done.reversal_journal_entry_id,
         warnings: done
-            .deferred_restored
+            .transition_notices
             .iter()
             .map(|r| r.avertissement())
             .collect(),

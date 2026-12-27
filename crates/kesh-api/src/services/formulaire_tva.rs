@@ -26,13 +26,13 @@
 use chrono::{Datelike, NaiveDate};
 use kesh_core::accounting::vat_form::{
     EntreeFormulaire, FormulaireTva, MotifFormulaireIndisponible, PeriodeCalendaire,
-    bornes_assujetties, calculer_formulaire, est_provisoire, motif_d_indisponibilite, periode,
-    periodes_de_l_annee,
+    bornes_assujetties, calculer_formulaire, est_provisoire, marquer_les_regularisations,
+    motif_d_indisponibilite, periode, periodes_de_l_annee,
 };
 use kesh_core::accounting::vat_settings::{Inscription, ReglageAnnee, inscription_a_la_date};
 use kesh_db::entities::VatRegistration;
 use kesh_db::errors::{DbError, map_db_error};
-use kesh_db::repositories::{journal_entries, vat_form, vat_settings};
+use kesh_db::repositories::{journal_entries, vat_form, vat_mode_transitions, vat_settings};
 use kesh_db::snapshot::ReadSnapshot;
 use serde::Serialize;
 use sqlx::MySqlConnection;
@@ -172,8 +172,12 @@ pub(crate) async fn entree_de_la_periode_sur(
     periode: PeriodeCalendaire,
     inscriptions: Vec<Inscription>,
 ) -> Result<EntreeFormulaire, AppError> {
-    let lignes =
+    let mut lignes =
         vat_form::lignes_codees_suisses(&mut *conn, company_id, periode.du, periode.au).await?;
+    marquer_les_regularisations(
+        &mut lignes,
+        &vat_mode_transitions::regularisations_in(conn, company_id).await?,
+    );
     let codes = vat_form::codes_des_lignes(&mut *conn, company_id, &lignes).await?;
     let taux = vat_form::taux_des_lignes(conn, company_id, &lignes, &codes).await?;
     let historique_des_taux = vat_form::historique_des_taux(&mut *conn, company_id).await?;

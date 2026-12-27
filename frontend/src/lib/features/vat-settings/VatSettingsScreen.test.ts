@@ -490,6 +490,9 @@ describe('VatSettingsScreen — la transition du mode de décompte (Story 87-3b)
 		blockers: [],
 		blockingYear: null,
 		filedPeriods: [],
+		blockingPieces: [],
+		pendingYears: [],
+		missingFiscalYearDates: [],
 	};
 
 	beforeEach(() => {

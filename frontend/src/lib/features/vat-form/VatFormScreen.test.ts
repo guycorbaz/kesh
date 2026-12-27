@@ -125,6 +125,9 @@ beforeEach(() => {
 		blockers: [],
 		blockingYear: null,
 		filedPeriods: [],
+		blockingPieces: [],
+		pendingYears: [],
+		missingFiscalYearDates: [],
 	}));
 });
 
@@ -919,6 +922,9 @@ describe('VatFormScreen — transition du mode de décompte (87-3b)', () => {
 			blockers: [],
 			blockingYear: null,
 			filedPeriods: [],
+			blockingPieces: [],
+			pendingYears: [],
+			missingFiscalYearDates: [],
 		}));
 	});
 
@@ -964,6 +970,9 @@ describe('VatFormScreen — transition du mode de décompte (87-3b)', () => {
 			blockers: [],
 			blockingYear: null,
 			filedPeriods: [],
+			blockingPieces: [],
+			pendingYears: [],
+			missingFiscalYearDates: [],
 		});
 		const retours = await import('$lib/features/vat-returns/vat-returns.api');
 		await waitFor(() => expect(vi.mocked(retours.listVatReturns)).toHaveBeenCalled());

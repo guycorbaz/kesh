@@ -167,7 +167,7 @@
 	}
 
 	function regularisationPhrase(date: string): string {
-		return i18nMsg('vat-mode-transition-regularization', 'Régularisation du règlement du { $date }', {
+		return i18nMsg('vat-mode-transition-regularization', 'Régularisation d’une opération du { $date }', {
 			date: formatSwissDate(date),
 		});
 	}
@@ -479,6 +479,18 @@
 							</li>
 						{/each}
 					</ul>
+				</div>
+			{/if}
+
+			{#if vue.pendingYears.length > 0}
+				<div class="mt-3">
+					<Notice tone="attention" data-testid="vat-mode-transition-pending-years">
+						{i18nMsg(
+							'vat-mode-transition-pending-years',
+							'Transition non passée pour : { $years }. Elle est sans effet sur celle-ci, qui peut se confirmer : aucune facture n’est concernée par les deux. Si vous l’avez déjà déclarée hors de Kesh, vous n’avez rien à faire ; sinon, passez-la aussi.',
+							{ years: vue.pendingYears.join(', ') },
+						)}
+					</Notice>
 				</div>
 			{/if}
 

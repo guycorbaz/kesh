@@ -871,7 +871,7 @@ pub struct ReconciliationCancellation {
     /// Story 87-6c — la TVA que l'annulation du règlement (unitaire ou groupé)
     /// remet au différé après une transition reçu → convenu passée ; vide sinon,
     /// et toujours pour un retrait seul, une écriture propre ou un paiement de TVA.
-    pub deferred_restored: Vec<super::vat_mode_transitions::AvisAnnulation>,
+    pub transition_notices: Vec<super::vat_mode_transitions::AvisAnnulation>,
 }
 
 /// Annule le rapprochement de `bank_transaction_id` **dans une transaction
@@ -1054,7 +1054,7 @@ pub async fn cancel_in_tx(
             grouped_invoices: done.invoices,
             kind,
             vat_liability_facts: None,
-            deferred_restored: done.deferred_restored,
+            transition_notices: done.transition_notices,
         });
     }
     if let ReconciliationKind::InvoiceSettlement { invoice_id, .. } = kind {
@@ -1241,7 +1241,7 @@ pub async fn cancel_in_tx(
         _ => None,
     };
     // Story 87-6c : ce que l'annulation du règlement remet au différé, s'il y en a un.
-    let mut deferred_restored = Vec::new();
+    let mut transition_notices = Vec::new();
     let (reversal_journal_entry_id, invoice_id, settlement_id) = match kind {
         _ if unlink_only => (None, None, None),
         ReconciliationKind::InvoiceSettlement {
@@ -1257,7 +1257,7 @@ pub async fn cancel_in_tx(
                 CancellationDating::OriginDate,
             )
             .await?;
-            deferred_restored = done.deferred_restored;
+            transition_notices = done.transition_notices;
             (
                 Some(done.reversal_journal_entry_id),
                 Some(invoice_id),
@@ -1275,7 +1275,7 @@ pub async fn cancel_in_tx(
                 CancellationDating::OriginDate,
             )
             .await?;
-            deferred_restored = done.deferred_restored;
+            transition_notices = done.transition_notices;
             (Some(done.reversal_journal_entry_id), None, None)
         }
         // Aiguillé avant l'étape (3) vers `grouped_settlements::cancel_in_tx`.
@@ -1460,7 +1460,7 @@ pub async fn cancel_in_tx(
         grouped_invoices: Vec::new(),
         kind,
         vat_liability_facts,
-        deferred_restored,
+        transition_notices,
     })
 }
 
