@@ -1490,6 +1490,12 @@ impl PageEntryRow {
 /// que ses deux colonnes, et écarte **en SQL** les écritures qu'elle n'emploie
 /// pas — l'acceptation d'un lot fait cette lecture une fois par proposition
 /// (#2302). ⚠️ En `HAVING` : voir [`posted_elsewhere_side`].
+///
+/// ⚠️ `bt.bank_account_id + 0` dans `own_linked` est une précaution : la somme
+/// cache la colonne à l'optimiseur, pour qu'il prenne l'index de
+/// `matched_entry_id`. Sans elle ni le `HAVING`, la lecture a été mesurée dix
+/// fois plus lente par moments, sans doute par un parcours des transactions du
+/// compte pour chaque écriture (plan supposé, non relevé).
 async fn page_entry_rows<'e, E>(
     executor: E,
     company_id: i64,
@@ -1519,7 +1525,7 @@ where
                 CAST({} AS SIGNED) AS posted, \
                 CAST(EXISTS (SELECT 1 FROM bank_transactions bt \
                               WHERE bt.matched_entry_id = e.id \
-                                AND bt.bank_account_id = ?) AS SIGNED) AS own_linked, \
+                                AND bt.bank_account_id + 0 = ?) AS SIGNED) AS own_linked, \
                 CAST({provider_linked} AS SIGNED) AS provider_linked \
          {} \
          WHERE e.company_id = ? \

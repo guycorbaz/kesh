@@ -324,7 +324,7 @@ Fichier : `docs/manual/fr/chapitres/utilisateur/comptes-prestataires.tex`. Base 
 - 2026-12-27 — validation, passe 2 (Opus 5.6, complète) : 0/0/2/7, remédiée en un lot (Opus 5.6) ; l'algorithme ne change pas. M1 : consigne de contrôle limitée à PayPal et Wise, Stripe à part, angle mort `txn_`/`po_`, AC-22. M2 : la règle à restreindre reste en second recours, R069 inchangée, règlement fournisseur en angle mort. L1 à L7 appliqués. Retirés : comparaison avec le critère « rapprochée de rien », symétrique d'AC-20, AC-3 (numéro non réattribué).
 - 2026-12-27 — validation, passe 3 (Sonnet, ciblée sur `7b8af99d1..d678f4172`) : 0/0/1/4. Le mode d'emploi pour réparer un ancien double revenait pour la troisième fois : remplacé par une seule consigne générale (décision de « main »). Vérifié au code : une écriture rapprochée ne se contre-passe pas (`ReversalBlocker` de `DocumentKind::BankTransaction`), d'où « annulez les rapprochements, ou contre-passez-la si elle n'en a pas ». L1, L2, L4 appliqués ; L3 disparaît. L'algorithme étant validé, une passe réduite relit ces seuls textes **pendant** le développement.
 - 2026-12-27 — validation, passe 4 (Opus 5.6, ciblée sur les textes de `d678f4172..0e2396f13`) : 0/0/2/2. M1 et M2 : texte unique du rapport repris aux notes de version et à R063a ; L1 aux angles morts ; L2 dans l'en-tête. **Tendance des quatre passes** (CRITICAL/HIGH/MEDIUM/LOW) : 0/1/3/6, 0/0/2/7, 0/0/1/4, 0/0/2/2. Ces derniers textes se relisent à la première passe de la revue de code.
-- 2026-12-27 — développement (Opus 5.6). **Trouvé en développement** (par « main ») : un versement Stripe reçu sur Wise plus de cinq jours après son écriture était annoncé sans écriture ; branches inversées, AC-24, rouge puis vert. Mesure d'AC-14 : le seuil de D4 a joué (voir le Dev Agent Record), la lecture est filtrée en SQL.
+- 2026-12-27 — développement (Opus 5.6). **Trouvé en développement** (par « main ») : un versement Stripe reçu sur Wise plus de cinq jours après son écriture était annoncé sans écriture ; branches inversées, AC-24, rouge puis vert. Mesure d'AC-14 : le seuil de D4 a joué ; la lecture est filtrée en SQL, mais le seuil reste dépassé (voir le Dev Agent Record).
 
 ## Dev Agent Record
 
@@ -339,17 +339,19 @@ Fichier : `docs/manual/fr/chapitres/utilisateur/comptes-prestataires.tex`. Base 
 
 **Rouge d'abord** : 21 tests sur le code d'avant, 15 rouges, 6 verts (les gardes AC-5, AC-5 (g), AC-15, AC-23, le coût de l'acceptation et `s34_4_ac8_…`). AC-24 : rouge avant l'inversion.
 
-**Coût** (AC-14, build de développement, une mesure chacune, station chargée)
+**Coût** (AC-14, build de développement, station chargée)
 
-| Lecture | Avant | Sans filtre SQL | Avec filtre SQL |
+| Lecture | Avant | Sans filtre SQL | État final |
 |---|---|---|---|
-| Revue, 600 paiements et 600 écritures libres | 0,25 s | 0,33 s | 0,07 s |
-| Acceptation, 500 règles et 600 écritures libres | 3,5 s | 11,8 s | 7,1 s |
+| Revue, 600 paiements et 600 écritures libres (une mesure) | 0,25 s | 0,33 s | 0,05 à 0,08 s, avant le `+ 0` |
+| Acceptation, 500 règles et 600 écritures libres (test isolé, trois ou quatre passages) | 5,4 / 1,7 / 1,5 s | 66,8 / 66,7 / 6,4 s | 5,6 / 5,7 / 5,9 / 5,5 s |
 
-Avec le filtre, l'acceptation reste au double d'avant, soit 7 ms de plus par proposition dans ce cas extrême (600 écritures libres du même montant). Accepté ainsi : aller plus loin demanderait de chercher le nom en SQL. La seconde mesure avec filtre, pendant toute la suite, donne 10,8 s.
+- **Seuil de D4 encore dépassé** : l'acceptation coûte trois à quatre fois plus qu'avant (hors premier passage), soit 8 ms de plus par proposition, dans ce cas extrême où 600 écritures libres ont le même montant. SQL : 3,5 s sur 5,6 s. À juger en revue.
+- Les 66 s viennent sans doute d'un plan instable de `own_linked` ; `bank_account_id + 0` le prévient. C'est une déduction : le plan n'a pas été relevé, et ces 66 s ne sont jamais apparues avec le filtre seul (5,5 / 6,8 / 7,4 s).
+- Essayé, non retenu : trier les libellés par le nom avant d'en extraire les identifiants (4,5 à 5,3 s) ; une règle de plus pour 15 % de gain.
 
 **Mutations** : chacune rougit son test. (a) et (b) ne s'isolent plus, la décision étant unique : 15 rouges ensemble. (c) et (h) ont dû être rejouées : `HAVING` filtre déjà, la mutation du seul filtre Rust ne changeait rien. (d) : AC-19 et trois tests existants ou purs ; AC-5 (c) et (d) ne rougissent pas, la lecture ne rend que les écritures aux montants de la page. (e) AC-5 et deux tests existants ; (f) AC-13 et AC-11 ; (g) AC-11 et un test existant ; (i) et (k) les tests existants prévus ; (j) AC-18 à AC-20. Rejouées : (c) AC-5 (g), AC-20, AC-23 et un test existant ; (h) AC-21, dans les deux ordres.
 
-**Ce qui a tourné** au dernier état du code : `fmt`, `clippy --workspace --all-targets -D warnings`, tests ciblés (`kesh-reconciliation`, `kesh-i18n`, les tests de `reconciliation_link`, `reconciliation_received_elsewhere`, `reconciliation_link_entry_e2e`, `paypal_`, `wise_` et `stripe_reconciliation_e2e`, `contrepartie_tva_e2e`, `textes_coherents`) : 501 verts, 0 rouge. Aucun test existant n'a changé d'attente. Avant le dernier lot (Rust et guide de l'API seulement) : `npm run check`, `lint-i18n-ownership`, vitest ciblé (76 fichiers, 1189 tests), `npm run build` ; `paypal-import.spec.ts`, 9 verts. **Pas tourné** : le gate complet, la suite E2E complète, la mesure `#[ignore]` de `reconciliation_received_elsewhere.rs`.
+**Ce qui a tourné** au dernier état du code (un commentaire de `page_entry_rows` réécrit ensuite) : `fmt`, `clippy --workspace --all-targets -D warnings`, tests ciblés (`kesh-reconciliation`, `kesh-i18n`, les tests de `reconciliation_link`, `reconciliation_received_elsewhere`, `reconciliation_link_entry_e2e`, `paypal_`, `wise_` et `stripe_reconciliation_e2e`, `contrepartie_tva_e2e`, `textes_coherents`) : 501 verts, 0 rouge. Aucun test existant n'a changé d'attente. Sur `ea360d614`, avant le `+ 0` de `own_linked` : les dix mutations et l'E2E ciblé `paypal-import.spec.ts`, 9 verts. Sur `eac269c28` : `npm run check`, `lint-i18n-ownership`, vitest ciblé (76 fichiers, 1189 tests), `npm run build`. **Pas tourné** : le gate complet, la suite E2E complète, la mesure `#[ignore]` de `reconciliation_received_elsewhere.rs`.
 
 **Captures** (`kesh-gate-logs/fix-2302/captures/`) : 14 à 19 — règle proposée, règle refusée, ligne « Déjà comptabilisée », fenêtre de rattachement, après rattachement.
