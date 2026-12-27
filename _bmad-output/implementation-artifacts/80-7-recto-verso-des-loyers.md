@@ -1,6 +1,6 @@
 # Story 80-7 : PDF des loyers du mois, impression recto verso
 
-Status: review (développée le 2026-12-27 ; revue de code, gate complet et E2E complet à faire)
+Status: review (développée le 2026-12-27 ; revue de code close ; gate complet et E2E complet à l'intégration des loyers)
 
 *Née d'une décision du Project Lead, qui répond à l'angle mort « recto verso » de la 80-5b (revue de code, L1). Sources :
 les fiches 80-5b et 80-5c, le code relu à `70ac6b0d9` (branche des loyers réunis).*
@@ -108,8 +108,9 @@ Tests rouges d'abord. Chaque test d'ordre **vérifie d'abord** le nombre de page
   les deux autres d'une page : `1, B, 1`, 3 pages, aucune page finale). `numeros_du_fichier` exige un numéro par page et
   panique sur une blanche : il rend `None` pour une page sans texte, ses appelants actuels n'en admettant aucune.
 - **Vitest**, `leases-month-page.test.ts` : case décochée au départ, libellé et description ; adresse du fichier avec et
-  sans la case ; texte d'étape (les trois conditions de l'AC-7) ; case éteinte
-  pendant l'assemblage ; la case garde sa valeur quand on change de mois.
+  sans la case ; une seule phrase d'impression, selon la case, reliée à elle, et tenant lieu de texte d'étape à l'étape `pdf` ;
+  case éteinte pendant l'assemblage ; la case garde sa valeur quand on change de mois ; bouton éteint, ni case ni phrase
+  d'impression.
 - **Playwright**, `leases-month.spec.ts` : cocher au clavier, télécharger, lire le nombre de pages du fichier (fonction neuve
   `nombreDePages` dans `tests/e2e/helpers/pdf.ts`, qui compte les objets par le motif `/Type\s*/Page(?!s)` : `lopdf` écrit `/Type/Page`) ; après rechargement, la case est
   décochée.
@@ -120,8 +121,9 @@ blanche avant la dernière page aussi quand `n` est impair (`n` > 1) → le mêm
 quel → `recto_verso_un_seul_document` ; M5 `recto_verso` vrai par défaut → `sans_le_parametre_rien_ne_change` ; M6 un même
 objet blanc réemployé, et M7 `MediaBox` omis → `page_blanche_vide_et_a4` ; M8 le client n'envoie pas le paramètre → Vitest
 (adresse) ; M9 case non éteinte pendant l'assemblage → Vitest ; M10 pas de
-blanche après une facture → `recto_verso_ordre_1_2_3_4` ; M11 la condition de visibilité de la case retirée de l'AC-7 →
-Vitest (texte d'étape).
+blanche après une facture → `recto_verso_ordre_1_2_3_4` ; M11 la condition `caseVisible` retirée d'`aideDImpression`
+(à l'étape `pdf`, bouton éteint, le texte d'étape disparaît) → Vitest (« … un mois au bouton éteint ne la montre ni n'en
+parle »).
 
 ## Tâches
 
@@ -166,7 +168,7 @@ manuel) est écartée. Aucune autre question ouverte dans cette fiche.
 ## Notes de version
 
 - **Loyers du mois, recto verso** : une case « Recto verso », décochée au départ, fait commencer chaque facture du PDF du
-  mois sur une nouvelle feuille et laisse blanc le dos de son bulletin de paiement.
+  mois sur une nouvelle feuille et laisse blanc le dos de sa section de paiement.
 - **Guide de l'API** : paramètre facultatif `doubleSided` de `GET /api/v1/leases/invoices/pdf` (ajout).
 
 ## Recette visuelle
@@ -192,6 +194,10 @@ d'un fichier réel aux factures de 1, 2, 3 et 4 pages, et la lecture du fichier 
 - 2026-12-27 — **Revue de code, passe 1** (complète, Opus 5.6 ; rapport hors dépôt) : 0/0/1/5, corrigés en un lot. M1 : une
   seule phrase d'impression, selon la case (AC-7 et textes récrits). L1 « section de paiement » ; L2, L3 et L5 au manuel ;
   L4 écart déclaré.
+- 2026-12-27 — **Revue de code, passe 2** (ciblée sur `a60c5c782`, Sonnet ; rapport hors dépôt) : 0/0/0/3, de texte et de
+  pièces (captures de, it et en antérieures au correctif, fiche non propagée, R2232), corrigés en un lot. **Boucle close**
+  sans passe de plus (LOW de texte) : P1 complète Opus 0/0/1/5, P2 ciblée Sonnet 0/0/0/3. La story reste `review` : le gate
+  complet et l'E2E complet se jouent à l'intégration des loyers.
 
 ## Dev Agent Record
 
@@ -207,12 +213,18 @@ Vitest entier (11432, deux rouges dus à la story : `sitesTotal` et un test neuf
 corrigés, leurs deux fichiers rejoués verts) ; `leases-month.spec.ts` (11). `sitesTotal` : 6234 → 6237.
 **Non joués** : gate complet, E2E complet, `make` des manuels.
 
-**Mutations** M1 à M11 : les onze rouges, sources restaurées et touchées.
+**Mutations** M1 à M11 : les onze rouges, sources restaurées et touchées. M11 a été rejouée sous sa forme actuelle après la
+revue P1 : rouge (1 test sur 41 de la page).
 
 **Fichier réel** (serveur réel, données inventées, factures de 1, 2 et 3 pages allongées par des lignes de commentaire
 posées en base d'essai) : 6 pages sans la case, 9 avec (`1, B, 2a, B, 2b, B, 3a, 3b, 3c`), toutes A4 ; les trois blanches
 sont blanches au rendu ; les six autres sont identiques au pixel (50 ppp) à celles du fichier sans la case ; bulletins aux
 rangs 1, 5 et 9 ; `mutool` et `gs` lisent le fichier.
+
+**Rejoués pour la remédiation de la revue P1** (contenu de `a60c5c782`) : `check`, `lint-i18n-ownership`, `build`, Vitest de
+la page et de `i18n-keys` (52), `textes_coherents` (81), `kesh-i18n` (45), `le_manuel` (1), `leases-month.spec.ts` (11),
+captures françaises. **Après `a60c5c782`** (fiche, manuel, captures ; aucun code de production) : M11, captures allemandes,
+italiennes et anglaises, `textes_coherents`, `le_manuel`. Ni Vitest entier, ni `clippy`, ni gate complet depuis la remédiation.
 
 **Recette visuelle** : français (décochée, cochée, focus, assemblage, bouton éteint), allemand, italien, anglais
 (décochée, cochée, focus). L'écran étroit n'apprend rien : la mise en page de l'application ne se resserre pas à 390 px,
