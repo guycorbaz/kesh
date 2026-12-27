@@ -381,6 +381,36 @@ describe('AC4 — après toute création, la page 1 est relue', () => {
 	});
 });
 
+// Story 119-4 § 1 (#2139) — la relecture qui suit une réponse perdue échoue : la liste est
+// périmée, et l'écran le dit.
+describe('réponse perdue, puis relecture en échec (#2139)', () => {
+	it('les deux avis ; Réessayer relit la page 1 et lève celui de la liste ; le formulaire reste figé', async () => {
+		const store = { items: descendant(120, 1) };
+		serveur(store);
+		const u = await monter();
+		await suivant(u);
+		await vi.waitFor(() => expect(lignes(u.container)[0]).toBe('#70'));
+		const form = await remplir(u);
+		createPaymentBatchMock.mockRejectedValueOnce(perdue);
+		listPaymentBatchesMock.mockRejectedValueOnce(panne);
+		soumettre(form);
+		await u.findByTestId('payment-batch-unknown-outcome');
+		const avis = await u.findByTestId('payment-batches-page-error');
+		expect(avis.textContent).toContain(
+			'La liste des lots n’a pas pu être relue : un lot créé peut ne pas y figurer.',
+		);
+
+		store.items = [lot(121), ...store.items];
+		u.getByTestId('payment-batches-page-retry').click();
+		await vi.waitFor(() => expect(lignes(u.container)[0]).toBe('#121'));
+		expect(args().at(-1)).toEqual({ limit: 50, offset: 0 });
+		expect(u.queryByTestId('payment-batches-page-error')).toBeNull();
+		expect(u.queryByTestId('payment-batch-unknown-outcome')).not.toBeNull();
+		expect(form.querySelector('fieldset')!.disabled).toBe(true);
+		expect(createPaymentBatchMock).toHaveBeenCalledTimes(1);
+	});
+});
+
 describe('AC5 — sous l’avis « réponse perdue », la pagination est bloquée', () => {
 	it.each([1, 2])('depuis la page %i', async (depart) => {
 		serveur({ items: descendant(120, 1) });

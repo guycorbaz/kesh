@@ -283,15 +283,21 @@
 		} catch (err) {
 			if (isSettlementOutcomeUnknown(err)) {
 				etat = 'fige';
-				// Le lot, s'il existe, apparaît dans la liste ; un échec de la relecture
-				// laisse l'avis et la liste telle quelle.
+				// Le lot, s'il existe, apparaît dans la liste ; si la relecture échoue, la liste est
+				// périmée et l'avis de page le dit (#2139). *Réessayer* relit la première page.
 				// Story 106-4 : retour à la première page, où se trouve le lot éventuel (tri du plus
 				// récent). L'adresse perd son `offset` tout de suite : si la relecture échoue, recharger
 				// la page (geste du manuel) ramène à la page 1, où se trouve le lot éventuel.
 				if (!detruit) {
 					void goto('/payment-batches', { replaceState: true, keepFocus: true, noScroll: true });
 				}
-				void load(0).catch(() => {});
+				void load(0).catch(() => {
+					pageErrorOffset = 0;
+					pageError = i18nMsg(
+						'payment-batches-reread-error',
+						'La liste des lots n’a pas pu être relue : un lot créé peut ne pas y figurer.',
+					);
+				});
 			} else {
 				etat = 'saisie';
 				if (isApiError(err)) formError = err.message;

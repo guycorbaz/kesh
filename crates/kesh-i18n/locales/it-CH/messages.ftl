@@ -3962,6 +3962,7 @@ payment-batches-field-date = Data di esecuzione desiderata
 payment-batches-form-close = Chiudi
 payment-batches-generate = Crea il lotto
 payment-batches-unknown-outcome = Il lotto potrebbe essere stato creato: verifica nell'elenco qui sotto prima di riprovare.
+payment-batches-reread-error = Non è stato possibile rileggere l'elenco dei lotti: un lotto creato potrebbe non figurarvi.
 payment-batches-resume-entry = Ho verificato, non esiste — riprendere l'inserimento
 payment-batches-item-invoice = Fattura
 payment-batches-line-amount = Importo

@@ -3967,6 +3967,7 @@ payment-batches-field-date = Requested execution date
 payment-batches-form-close = Close
 payment-batches-generate = Create batch
 payment-batches-unknown-outcome = The batch may have been created: check the list below before trying again.
+payment-batches-reread-error = The list of batches could not be reloaded: a batch that was created may be missing from it.
 payment-batches-resume-entry = I checked, it does not exist — resume the entry
 payment-batches-item-invoice = Invoice
 payment-batches-line-amount = Amount
