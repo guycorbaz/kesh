@@ -117,6 +117,44 @@ fn lot_aux_caracteres_speciaux_valide_contre_le_schema_six() {
     assert_valid("speciaux", &generate_pain001(&b).unwrap());
 }
 
+/// Chaque signe que le fichier remplace ou retire, écrit ici à la main (points de code
+/// de la fiche 119-1, § 9) : le lot entier reste conforme au schéma, noms du fournisseur, du
+/// débiteur et communication compris. Contre-preuve : un signe sans équivalent le rompt.
+#[test]
+fn les_signes_typographiques_valident_contre_le_schema_six() {
+    let points: Vec<u32> = [
+        0x2018..=0x201F, // apostrophes et guillemets
+        0x2010..=0x2015, // tirets
+        0x0009..=0x000D, // tabulation, sauts de ligne
+        0x2000..=0x200F, // blancs typographiques, largeur nulle, marques
+        0x2028..=0x202F,
+        0x205F..=0x206F,
+        0x180B..=0x180F,
+        0xFE00..=0xFE0F,
+        0x007F..=0x009F, // contrôles
+    ]
+    .into_iter()
+    .flatten()
+    .chain([
+        0x2032, 0x2033, 0x2039, 0x203A, 0x2212, 0x2026, 0x0001, 0x001F, 0x00AD, 0x034F, 0x061C,
+        0x115F, 0x1160, 0x1680, 0x17B4, 0x17B5, 0x3000, 0x3164, 0xFEFF, 0xFFA0,
+    ])
+    .collect();
+    let transactions = points
+        .iter()
+        .enumerate()
+        .map(|(i, cp)| {
+            let texte = format!("L{}Atelier", char::from_u32(*cp).expect("point de code"));
+            tx_iban(i as u32 + 1, &texte, &texte)
+        })
+        .chain([tx_iban(900, "Rene\u{301} Mu\u{308}ller", "Pave\u{301}")])
+        .collect();
+    let mut b = lot("CH9300762011623852957", transactions);
+    b.debtor_name = "L\u{2019}Atelier \u{201C}A\u{201D} \u{2013} B\u{2212}C".into();
+    b.initiating_party = b.debtor_name.clone();
+    assert_valid("typographie", &generate_pain001(&b).unwrap());
+}
+
 #[test]
 fn debiteur_liechtensteinois_valide_contre_le_schema_six() {
     let b = lot(

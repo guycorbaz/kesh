@@ -17,6 +17,7 @@ use quick_xml::events::{BytesDecl, BytesEnd, BytesStart, BytesText, Event};
 use rust_decimal::{Decimal, RoundingStrategy};
 use std::io::Cursor;
 use thiserror::Error;
+use unicode_normalization::UnicodeNormalization;
 
 /// Namespace XSD de `pain.001.001.09` (le suffixe « ch.03 » est une version des
 /// guidelines SIX, pas un namespace distinct).
@@ -107,6 +108,68 @@ fn check_len(field: &'static str, s: &str, max: usize) -> Result<(), PaymentErro
     Ok(())
 }
 
+/// Un texte libre (nom, communication) tel que le fichier l'écrit : le schéma de SIX
+/// (`SPSText`) n'admet que le latin de base, Latin-1, le latin étendu A et « €ȘșȚț », et la
+/// banque peut rejeter le lot entier pour un autre signe.
+///
+/// Les signes typographiques deviennent leur signe ordinaire, un blanc hors du jeu une
+/// espace, les contrôles et les invisibles disparaissent ; puis les accents se composent
+/// (NFC) et les blancs de bord se rognent. Rien n'allonge le texte (en alphabet latin) :
+/// « … » donne **un** point. Un caractère sans équivalent (grec, cyrillique, emoji…) reste
+/// tel quel, et le fichier n'est alors pas conforme (limite écrite au manuel).
+///
+/// La QR-facture a sa propre table, `texte_code` (`kesh-qrbill/src/texte.rs`), voisine mais
+/// différente (elle refuse « … » et les guillemets bas) ; cette crate n'a aucune dépendance
+/// interne.
+fn texte_du_fichier(s: &str) -> String {
+    s.chars()
+        .filter_map(|c| match c {
+            '\u{2018}'..='\u{201B}' | '\u{2032}' | '\u{2039}' | '\u{203A}' => Some('\''),
+            '\u{201C}'..='\u{201F}' | '\u{2033}' => Some('"'),
+            '\u{2010}'..='\u{2015}' | '\u{2212}' => Some('-'),
+            '\u{2026}' => Some('.'),
+            '\u{00A0}' => Some(c),
+            c if c.is_whitespace() => Some(' '),
+            c if c.is_control() => None,
+            '\u{00AD}'
+            | '\u{034F}'
+            | '\u{061C}'
+            | '\u{115F}'
+            | '\u{1160}'
+            | '\u{17B4}'
+            | '\u{17B5}'
+            | '\u{180B}'..='\u{180F}'
+            | '\u{200B}'..='\u{200F}'
+            | '\u{202A}'..='\u{202E}'
+            | '\u{2060}'..='\u{206F}'
+            | '\u{3164}'
+            | '\u{FE00}'..='\u{FE0F}'
+            | '\u{FEFF}'
+            | '\u{FFA0}' => None,
+            c => Some(c),
+        })
+        .nfc()
+        .collect::<String>()
+        .trim()
+        .to_string()
+}
+
+/// Le lot dont les quatre textes libres sont ceux du fichier ([`texte_du_fichier`]) :
+/// longueurs jugées et texte écrit sont ainsi les mêmes. Identifiants, IBAN et référence
+/// QRR ne changent pas.
+fn lot_du_fichier(batch: &Pain001Batch) -> Pain001Batch {
+    let mut lot = batch.clone();
+    lot.initiating_party = texte_du_fichier(&lot.initiating_party);
+    lot.debtor_name = texte_du_fichier(&lot.debtor_name);
+    for tx in &mut lot.transactions {
+        tx.creditor_name = texte_du_fichier(&tx.creditor_name);
+        if let PaymentReference::Unstructured(r) = &mut tx.reference {
+            *r = texte_du_fichier(r);
+        }
+    }
+    lot
+}
+
 /// Élément feuille `<name>text</name>` (texte échappé automatiquement).
 fn leaf(w: &mut W, name: &str, text: &str) -> Result<(), PaymentError> {
     w.write_event(Event::Start(BytesStart::new(name)))
@@ -184,8 +247,10 @@ pub fn debtor_agent_iid(iban: &str) -> Result<&str, PaymentError> {
 }
 
 /// Génère le XML `pain.001.001.09` d'un lot. Le résultat commence par la
-/// déclaration `<?xml version="1.0" encoding="UTF-8"?>`.
+/// déclaration `<?xml version="1.0" encoding="UTF-8"?>`. Les noms et la communication
+/// s'y écrivent en signes ordinaires, avant le contrôle des longueurs.
 pub fn generate_pain001(batch: &Pain001Batch) -> Result<String, PaymentError> {
+    let batch = &lot_du_fichier(batch);
     if batch.transactions.is_empty() {
         return Err(PaymentError::EmptyBatch);
     }
@@ -546,6 +611,78 @@ mod tests {
         let xml = generate_pain001(&sample_batch(vec![tx])).unwrap();
         assert!(xml.contains("Müller &amp; Co &lt;SA&gt;"));
         assert!(!xml.contains("& Co")); // le & nu ne doit pas subsister
+    }
+
+    /// Les textes écrits pour `texte`, posé aux quatre textes libres du lot : `InitgPty`,
+    /// `Dbtr`, `Cdtr`, et la communication (`None` sans `RmtInf`).
+    fn textes_ecrits(texte: &str) -> (Vec<String>, Option<String>) {
+        let mut tx = tx_iban();
+        tx.creditor_name = texte.into();
+        tx.reference = PaymentReference::Unstructured(texte.into());
+        let mut b = sample_batch(vec![tx]);
+        b.initiating_party = texte.into();
+        b.debtor_name = texte.into();
+        let xml = generate_pain001(&b).unwrap();
+        let entre = |balise: &str| -> Vec<String> {
+            xml.split(&format!("<{balise}>"))
+                .skip(1)
+                .map(|s| s.split("</").next().unwrap().to_string())
+                .collect()
+        };
+        (entre("Nm"), entre("Ustrd").pop())
+    }
+
+    #[test]
+    fn signes_typographiques_ecrits_en_signes_ordinaires() {
+        for (saisi, ecrit) in [
+            ("L\u{2019}Atelier", "L&apos;Atelier"),
+            (
+                "\u{2018}a\u{201A}\u{201B}\u{2032}\u{2039}b\u{203A}",
+                "&apos;a&apos;&apos;&apos;&apos;b&apos;",
+            ),
+            (
+                "\u{201C}a\u{201D}\u{201E}\u{201F}\u{2033}",
+                "&quot;a&quot;&quot;&quot;&quot;",
+            ),
+            (
+                "a\u{2010}\u{2011}\u{2012}\u{2013}\u{2014}\u{2015}\u{2212}b",
+                "a-------b",
+            ),
+            ("Cie\u{2026}", "Cie."),
+            ("a\tb\nc\u{202F}d\u{2009}e\u{3000}f", "a b c d e f"),
+            (
+                "a\u{7F}\u{AD}\u{200B}\u{200E}\u{2066}\u{FE0F}\u{FEFF}b",
+                "ab",
+            ),
+            ("Rene\u{301}", "Ren\u{E9}"),
+            ("e\u{200D}\u{301}", "\u{E9}"),
+            ("\u{AD} x \t", "x"),
+            // Ce que le schéma admet, ou que Kesh ne sait pas remplacer, reste.
+            ("a\u{A0}b Œ Č ș €", "a\u{A0}b Œ Č ș €"),
+            ("Αθήνα ™", "Αθήνα ™"),
+        ] {
+            let (noms, communication) = textes_ecrits(saisi);
+            assert_eq!(noms, [ecrit, ecrit, ecrit], "{saisi:?}");
+            assert_eq!(communication.as_deref(), Some(ecrit), "{saisi:?}");
+        }
+    }
+
+    /// La longueur se juge sur le texte écrit, jamais plus long que le texte enregistré :
+    /// 69 lettres et « … » font 70 caractères, un seul point ; un invisible ne compte pas.
+    #[test]
+    fn la_longueur_se_juge_sur_le_texte_ecrit() {
+        let (noms, _) = textes_ecrits(&format!("{}\u{2026}", "x".repeat(69)));
+        assert_eq!(noms[0], format!("{}.", "x".repeat(69)));
+        let (noms, _) = textes_ecrits(&format!("{}\u{AD}", "x".repeat(70)));
+        assert_eq!(noms[0], "x".repeat(70));
+    }
+
+    #[test]
+    fn une_communication_d_invisibles_n_ecrit_pas_de_rmtinf() {
+        let mut tx = tx_iban();
+        tx.reference = PaymentReference::Unstructured("\u{AD}\u{200B} ".into());
+        let xml = generate_pain001(&sample_batch(vec![tx])).unwrap();
+        assert!(!xml.contains("<RmtInf>"), "{xml}");
     }
 
     #[test]

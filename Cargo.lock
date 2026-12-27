@@ -2339,6 +2339,7 @@ dependencies = [
  "rust_decimal",
  "rust_decimal_macros",
  "thiserror 2.0.21",
+ "unicode-normalization",
 ]
 
 [[package]]
