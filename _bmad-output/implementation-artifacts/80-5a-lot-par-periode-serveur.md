@@ -590,6 +590,13 @@ Mutations (appliquer, constater le rouge, restaurer, **toucher le fichier**) :
   `textes_coherents` et `audit_route_registry` 181/181 ; frontend : `lint-i18n-ownership`, `check`, vitest filtré sur
   « i18n » 394/394 ; manuel utilisateur construit sans renvoi cassé. Gate complet et E2E complet à venir.
 
+- 2026-12-27 — **Revue de code, passe 2** (ciblée, contexte frais, Opus 5.6, sur `80b8f423e` ; rapport hors dépôt).
+  CRITICAL 0, HIGH 0, MEDIUM 0, LOW 5 : **la boucle se clôt**. Tendance (MEDIUM, LOW) : passe 1, 2 et 4 (Sonnet 5.6) ;
+  passe 2, 0 et 5 (Opus 5.6). **LOW portés par la 80-5a-bis**, dans son premier commit, sans changer ni règle ni code de
+  production : ordre du tableau des refus au guide (L1), geste complet et champs verrouillés au manuel (L2, L3), le geste
+  du bail archivé joué de bout en bout (L4), le refus du compte du loyer archivé testé (L5). Au même commit, **R2060 et
+  R2061 deviennent R2130 et R2131** : la 116-6 a pris les deux premiers numéros.
+
 ## Dev Agent Record
 
 ### Agent Model Used

@@ -2587,9 +2587,9 @@ Le lot prend les baux non archivés en vigueur au moins un jour du mois, termin�
 | `VAT_CODE_NOT_FOUND`, `VAT_CODE_INACTIVE`, `VAT_SALE_CODE_EXPECTED`, `VAT_CODE_NOT_REGISTERED`, `VAT_CODE_NOT_VALID_FOR_METHOD` | le code de la fiche ne convient pas à la date de la facture | ceux de ces codes, avec `vatCodeId` ; `reason: "option_not_allowed"` pour le chiffre 205 hors méthode effective |
 | `VAT_RATE_MISSING_AT_DATE` ° | la catégorie du code n'a pas de taux actif à la date | `{ vatCodeId, category }` |
 | `VAT_RATE_NOT_VALID_AT_DATE`, et les autres refus d'une facture codée | comme à `POST /invoices` | ceux de `POST /invoices` |
+| `OPTIMISTIC_LOCK_CONFLICT` | la fiche a été modifiée ou archivée pendant la préparation | — |
 | `INVOICE_LINE_REVENUE_ACCOUNT_INVALID` | le compte du loyer a été archivé, ou n'est plus un compte de produit imputable | `{ rejected: [{ lineNumber, accountId, accountNumber, reason }] }` |
 | `ACCOUNT_IN_FOREIGN_CURRENCY` | le compte du loyer est en devise | `{ accountId, currency }` |
-| `OPTIMISTIC_LOCK_CONFLICT` | la fiche a été modifiée ou archivée pendant la préparation | — |
 | `DATABASE_ERROR` | une erreur de base propre à ce bail | `{ message }`, texte neutre |
 
 **`warnings[]`** d'un brouillon, `{ code, details }` : ceux de `POST /invoices`, plus `LEASE_TENANT_ADDRESS_INCOMPLETE` `{ contactId }` (le PDF sera refusé tant que l'adresse n'est pas complétée ; elle se corrige dans le contact, sans relancer) et `LEASE_OTHER_INVOICE_IN_PERIOD` `{ invoiceIds }` : une facture faite à la main, en brouillon ou validée, au même contact, dont la date **ou** l'échéance tombe dans la période et dont une ligne chiffrée a pour compte celui du loyer (à défaut de compte, le compte de produit par défaut de la société).

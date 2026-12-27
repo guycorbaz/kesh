@@ -628,6 +628,29 @@ async fn taux_zero_inactif_refuse(pool: MySqlPool) {
     refuse(&b, id, "VAT_RATE_NOT_VALID_AT_DATE");
 }
 
+/// Le compte du loyer, archivé depuis : le bail est écarté, le compte nommé.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn compte_du_loyer_archive_refuse(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let id = bail_mensuel(&m).await;
+    sql(
+        &pool,
+        &format!("UPDATE accounts SET active = FALSE WHERE id = {}", m.loyers),
+    )
+    .await;
+    let b = preparer(&m, "2026-12").await;
+    let f = refuse(&b, id, "INVOICE_LINE_REVENUE_ACCOUNT_INVALID");
+    assert_eq!(
+        f["details"]["rejected"],
+        json!([{
+            "lineNumber": 1, "accountId": m.loyers, "accountNumber": "3400",
+            "reason": "INACTIVE",
+        }])
+    );
+    assert!(f["message"].as_str().unwrap().contains("3400"), "{f}");
+    assert_eq!(nombre_de_factures(&pool).await, 0);
+}
+
 /// Rang 11 — une panne propre à un bail n'écarte que lui, sans rien d'interne.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn panne_d_un_bail_n_arrete_pas_le_lot(pool: MySqlPool) {
@@ -1056,17 +1079,13 @@ async fn bail_archive_et_facture_nomme_dans_le_refus(pool: MySqlPool) {
     let archiver = format!("/api/v1/leases/{id}/archive");
     let (st, b) = envoyer(&m.c, Method::PUT, &archiver, json!({ "version": 1 })).await;
     assert_eq!(st, 200, "{b}");
-    let (st, b) = envoyer(
-        &m.c,
-        Method::POST,
-        "/api/v1/leases",
-        json!({
-            "contactId": m.contact, "unitId": b["unit"]["id"], "startDate": "2027-01-01",
-            "rentAccountId": m.loyers,
-            "amounts": [{ "validFrom": "2027-01-01", "rentAmount": "1500" }],
-        }),
-    )
-    .await;
+    let suivant = json!({
+        "contactId": m.contact, "unitId": b["unit"]["id"], "startDate": "2027-01-01",
+        "rentAccountId": m.loyers,
+        "amounts": [{ "validFrom": "2027-01-01", "rentAmount": "1500" }],
+    });
+    let creer = || envoyer(&m.c, Method::POST, "/api/v1/leases", suivant.clone());
+    let (st, b) = creer().await;
     assert_eq!((st, code_erreur(&b)), (409, "LEASE_UNIT_OVERLAP"), "{b}");
     assert_eq!(
         b["error"]["details"],
@@ -1084,6 +1103,25 @@ async fn bail_archive_et_facture_nomme_dans_le_refus(pool: MySqlPool) {
     let juste = message.find("réactivez-le, posez sa date de fin");
     let erreur = message.find("Si la facture est une erreur");
     assert!(juste.is_some() && juste < erreur, "{message}");
+    // Le geste conseillé libère l'objet : réactiver, poser la fin, archiver.
+    let fiche = format!("/api/v1/leases/{id}");
+    for (chemin, corps) in [
+        (format!("{fiche}/reactivate"), json!({ "version": 2 })),
+        (
+            fiche,
+            json!({
+                "version": 3, "startDate": "2026-01-01", "endDate": "2026-12-31",
+                "rentAccountId": m.loyers,
+                "amounts": [{ "validFrom": "2026-01-01", "rentAmount": "1500" }],
+            }),
+        ),
+        (archiver, json!({ "version": 4 })),
+    ] {
+        let (st, b) = envoyer(&m.c, Method::PUT, &chemin, corps).await;
+        assert_eq!(st, 200, "{chemin} : {b}");
+    }
+    let (st, b) = creer().await;
+    assert_eq!(st, 201, "{b}");
 }
 
 /// Comptable et clé d'écriture préparent ; Consultation et clé de lecture, non.
