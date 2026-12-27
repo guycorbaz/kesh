@@ -363,15 +363,15 @@ si la release part avant elle.
 
 ### Lot B — la case
 
-- [ ] **B0 — Départ** : les 80-4a, 80-4b et 80-4c fusionnées ; horodatage choisi après relevé des migrations de `main` et des
+- [x] **B0 — Départ** : les 80-4a, 80-4b et 80-4c fusionnées ; horodatage choisi après relevé des migrations de `main` et des
   branches ouvertes ; base `kesh_80_6` jetable ; SQL de retour joué, schémas comparés.
-- [ ] **B1 — Tests rouges** ; commit.
-- [ ] **B2 — Migration et ses suites** (AC-6) ; commit.
-- [ ] **B3 — Dépôt, route, audit, remise à zéro, sauvegarde, export** (AC-7 à AC-11) ; commit.
-- [ ] **B4 — Section des Paramètres, magasin, menu** (AC-12 à AC-17, AC-20) ; commit.
+- [x] **B1 — Tests rouges** ; commit.
+- [x] **B2 — Migration et ses suites** (AC-6) ; commit.
+- [x] **B3 — Dépôt, route, audit, remise à zéro, sauvegarde, export** (AC-7 à AC-11) ; commit.
+- [x] **B4 — Section des Paramètres, magasin, menu** (AC-12 à AC-17, AC-20) ; commit.
 - [ ] **B5 — E2E** et mutations M3 à M12 ; commit. Si la 80-4c-bis ou la 80-5c est déjà fusionnée, le lot B ajoute à
   `leases-menu.spec.ts` le test qui lui revenait.
-- [ ] **B6 — Manuel et guide de l'API** ; commit. **Chaque règle, une fois** :
+- [x] **B6 — Manuel et guide de l'API** ; commit. **Chaque règle, une fois** :
   - *Manuel de l'utilisateur*, première sous-section du chapitre « Loyers et baux », « Afficher le menu » : où est la
     case ; **décochée au départ**, donc aussi après la mise à jour ; l'administrateur seul la change, les autres rôles
     la lisent ; l'effet est immédiat dans l'onglet, au prochain chargement ailleurs ; elle vaut pour toute la société,
@@ -522,7 +522,7 @@ Aucune ouverte.
 
 ### Agent Model Used
 
-Lot A : Opus 5.6 (2026-12-26). Lot B : non commencé.
+Lot A : Opus 5.6 (2026-12-26). Lot B : Opus 5.6 (2026-12-27).
 
 ### Debug Log References
 
@@ -580,7 +580,53 @@ passait sur deux lignes : il garde maintenant ses 16 px (`shrink-0`), mesurés d
 chargement complet de la page, quelle que soit la langue de l'installation (`routes/+layout.svelte` ne lit les textes
 qu'à son montage, session ouverte).
 
+**Lot B — étape 0 (B0)**, prémisses relues à `9b093884c` (tête de la 80-4c-bis, fiches de l'epic fusionnées) : la plus grande
+migration de toutes les branches et de tous les worktrees est `20261226000001` ; la neuve prend `20261227000001`. Bases jetables
+`kesh_80_6b*`. **SQL de retour joué** : base montée à la tête, colonne et ligne de `_sqlx_migrations` retirées ; son
+`mariadb-dump --no-data` est identique à celui d'une base arrêtée à `20261224000002` ; la migration s'y rejoue ensuite.
+
+**Lot B — ce qui est fait** :
+- AC-6 : migration, squash, empreinte, audit P5 (114 lignes, 14 + 100 + 0), fenêtre `total - 80` à frontière 34 (P6 ; les
+  autres sites se résolvent par version), P7 sans objet.
+- AC-7 à AC-11 : `Company.manages_leases`, `companies::update_leases_settings`, route sous Administrateur (83 couples),
+  audit `company.updated`, remise à zéro, absence admise à l'import, dernière colonne de `company.csv`. Registres : 210
+  routes, 202 tracées, 215 au total, 55 rejouées sans écriture au journal.
+- AC-12 à AC-17 : `LeasesSettingsSection.svelte` ; `companyIdentity.set(company)` et `managesLeases` ; groupe `requires:
+  'leases'`, filtré au seul rendu, si bien que la recherche du groupe d'un chemin garde les quatre.
+- E2E : `afficherLoyersEtBaux(browser)` dans les quatre specs qui passent par ce groupe ; `leases-menu.spec.ts`, avec le test
+  de la création et de la fiche d'un bail, menu caché, que la 80-4c-bis lui laissait (B5).
+- Manuel : R2111 à R2120, sans collision dans les autres worktrees.
+
+**Lot B — écarts et compléments, à regarder en revue** :
+1. **Réponse perdue** (l'AC-13 n'en parle pas) : la société est relue ; si elle porte la valeur voulue, l'écran annonce
+   l'enregistrement, sinon il montre l'erreur et garde le choix. Jamais d'échec annoncé à tort.
+2. Le choix non enregistré vit à part de la société (`choice`), au lieu de la recopie par effet de
+   `CurrencySettingsSection` : une autre section enregistrée ne l'efface pas, sans effet à écrire.
+3. `UPDATE` sans `AND version = ?` : la ligne est tenue `FOR UPDATE` depuis la lecture qui a jugé la version.
+
 ### File List
+
+Lot B
+- `crates/kesh-db/` : `migrations/20261227000001_company_manages_leases.sql` (neuf), `migrations.sha384`,
+  `test-schema/0001_schema_squash.sql`, `src/entities/company.rs`, `src/repositories/companies.rs`, `src/backup.rs`,
+  `tests/company_leases_setting.rs` (neuf), `tests/migrations_upgrade_path.rs`
+- `crates/kesh-api/src/` : `lib.rs`, `routes/companies.rs`, `routes/onboarding.rs`, `routes/credit_notes.rs`,
+  `routes/invoice_email.rs`, `routes/invoice_pdf_service.rs`, `exports/csv_tables.rs`, `exports/metadata.rs`
+- `crates/kesh-api/tests/` : `company_leases_setting_e2e.rs` (neuf), `admin_full_import_e2e.rs`, `admin_pat_denied_e2e.rs`,
+  `audit_acteur_garde.rs`, `audit_route_registry.rs`, `onboarding_audit_e2e.rs`
+- `crates/kesh-seed/src/lib.rs`, `crates/kesh-i18n/locales/{fr,de,it,en}-CH/messages.ftl`
+- `frontend/src/` : `lib/features/settings/LeasesSettingsSection.svelte` (neuf) et son test (neuf), `settings.api.ts`,
+  `settings.types.ts`, `CurrencySettingsSection.test.ts`, `lib/app/stores/company-identity.svelte.ts` et son test,
+  `routes/(app)/+layout.svelte`, `layout-menu.test.ts`, `layout-i18n.test.ts`, `routes/(app)/settings/+page.svelte` et son
+  test, `routes/(app)/accounts/accounts-currency.test.ts`, `routes/onboarding/onboarding-end.test.ts`,
+  `lib/shared/i18n-keys.test.ts`
+- `frontend/tests/e2e/` : `leases-menu.spec.ts` (neuf), `helpers/menu.ts`, `leases.spec.ts`, `buildings.spec.ts`,
+  `sidebar-navigation.spec.ts`, `company-name-header.spec.ts`
+- `docs/` : `api-external.md`, `migrations-idempotence-audit.md`, `manual/fr/chapitres/utilisateur/`
+  (`factures-recurrentes.tex`, `premiers-pas.tex`, `exports-de-souverainete.tex`), `manual/fr/chapitres/administration/`
+  (`mise-a-jour-de-kesh.tex`, `sauvegarde-et-restauration.tex`, `securite.tex`)
+- `_bmad-output/implementation-artifacts/` : cette fiche, `sprint-status.yaml`
+
 
 Lot A
 - `frontend/src/routes/(app)/+layout.svelte`, `frontend/src/routes/(app)/leases/+page.svelte`
