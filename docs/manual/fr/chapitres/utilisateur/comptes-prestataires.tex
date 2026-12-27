@@ -161,13 +161,11 @@ Un virement de Wise vers votre banque figure dans deux relevés. Une seule écri
 
 \keshregles
 
-Une transaction est déjà comptabilisée quand une écriture remplit ces conditions~: % R046
+Une transaction est déjà comptabilisée quand une écriture porte le même mouvement, dans le même sens, sur le compte du solde. Cette écriture n'est pas contre-passée, et elle est dans l'un de ces deux cas~: % R046
 
 \begin{itemize}
-    \item elle porte le même mouvement, sur le compte du solde~;
-    \item elle est rapprochée d'une transaction de sens contraire, sur un autre compte bancaire~;
-    \item son libellé nomme la transaction, ou n'en nomme aucune (voir plus bas)~;
-    \item elle n'est pas contre-passée.
+    \item son libellé nomme la transaction, et aucune transaction de ce solde ne lui est rattachée~;
+    \item elle est rapprochée d'une transaction de sens contraire, sur un autre compte bancaire. Son libellé nomme la transaction, ou n'en nomme aucune (voir plus bas).
 \end{itemize}
 
 Pour la seconde moitié d'une conversion, il suffit que l'écriture soit rapprochée de la première. % R047
@@ -178,9 +176,9 @@ Ce motif passe avant tous les autres. Kesh refuse aussi l'acceptation, sans rien
 \noindent\textbf{Quel identifiant mettre au libellé}
 
 \begin{itemize}
-    \item PayPal~: «~TXN~» ou «~transaction~», un espace, puis l'identifiant de la transaction. Collé au mot, il n'est pas lu. % R049
-    \item Stripe~: pour un versement, l'identifiant qui commence par \texttt{po\_}. Pour une charge ou ses frais, celui qui commence par \texttt{ch\_} ou \texttt{py\_}. Une autre ligne n'en a aucun que Kesh reconnaisse. % R050
-    \item Wise~: l'identifiant entier, qui commence par exemple par \texttt{TRANSFER-}. % R051
+    \item PayPal~: «~TXN~» ou «~transaction~», un espace, puis l'identifiant de la transaction, par exemple «~Commande 12 TXN 0TEST00000000012A~». Sans ce mot, ou collé à lui, il n'est pas lu. Pour des frais, mettez l'identifiant du paiement~: Kesh distingue les deux par le montant et le sens. % R049
+    \item Stripe~: pour un versement, l'identifiant qui commence par \texttt{po\_}, par exemple «~Versement po\_1Exemple~». Pour une charge ou ses frais, celui qui commence par \texttt{ch\_} ou \texttt{py\_}, par exemple «~Frais ch\_3Exemple~». Respectez les majuscules. Celui qui commence par \texttt{txn\_} n'est pas lu. Une autre ligne n'en a aucun que Kesh reconnaisse. % R050
+    \item Wise~: l'identifiant entier, début compris, par exemple «~Repas CARD-90000001~» ou «~Frais FEE-CARD-90000001~». % R051
     \item L'acceptation met elle-même cet identifiant au libellé. % R052
     \item Deux transactions du même montant ne se confondent donc pas~: seule celle que l'écriture nomme est déjà comptabilisée. % R053
 \end{itemize}
@@ -193,8 +191,15 @@ Ce motif passe avant tous les autres. Kesh refuse aussi l'acceptation, sans rien
 \noindent\textbf{Une écriture passée à la main}
 
 \begin{itemize}
-    \item Kesh ne voit pas une écriture que vous n'avez pas encore rattachée. Rattachez-la avant d'accepter la revue. % R055
-    \item Une écriture sans identifiant, rapprochée de l'autre compte seulement, vaut par prudence pour toute transaction du même montant sur ce solde. Un identifiant d'une autre nature, comme celui d'une carte ou d'une charge, ne compte pas. % R056
+    \item Kesh reconnaît une écriture que vous n'avez pas encore rattachée, si son libellé porte l'identifiant de la transaction, sous la forme donnée plus haut. Le compte, le montant et le sens doivent être les mêmes. % R055
+    \item Sinon, Kesh ne la voit pas. C'est le cas d'une écriture sans identifiant, d'une vente passée au net des frais ou par un autre compte. C'est aussi celui de plusieurs ventes passées en une écriture, ou du règlement d'une facture. N'acceptez pas la proposition~: elle compterait l'opération deux fois. Si l'identifiant manque et que l'écriture se modifie, ajoutez-le au libellé. % R055a
+    \item Si l'écriture trouvée n'est pas la bonne, corrigez son libellé. Ne la contre-passez que si elle est fausse. Rechargez la page~: la proposition revient. % R055b
+    \item Si un paiement sortant et ses frais ont le même montant, une seule écriture les retient tous deux. Rattachez-y la bonne ligne, puis rechargez la page~: l'autre se propose. % R055c
+    \item Conversion passée à la main~: rattachez d'abord le côté que le libellé nomme, puis rechargez la page. N'écrivez pas l'autre côté. % R055d
+    \item Paiement par carte converti passé en une écriture~: elle n'accepte que l'une des lignes. Annulez ce rapprochement, puis acceptez le paiement entier. % R055e
+    \item La même transaction importée sur deux comptes bancaires d'un même compte du plan~: la seconde ligne reste \emph{À examiner}. N'écrivez rien. % R055f
+    \item Retrait dont la banque a déduit des frais, passé en une écriture déjà rapprochée à la banque~: la ligne du prestataire ne s'y rattache pas. Elle reste \emph{À examiner}. Les livres sont justes~: n'écrivez rien. % R055g
+    \item Une écriture sans identifiant, rapprochée de l'autre compte seulement, vaut par prudence pour toute transaction du même montant sur ce solde. Un identifiant d'une autre nature, comme celui d'une carte ou d'une charge, ne compte pas. Dans ce cas, \emph{Déjà comptabilisée} est une supposition, tirée du montant. Ouvrez \emph{Écriture déjà passée}, puis contrôlez la date et le libellé. Si c'est l'écriture d'une autre transaction, rattachez-y d'abord celle-ci, puis rechargez la page. % R056
     \item Si l'une de ces transactions n'a jamais été écrite, passez son écriture à la main. % R057
     \item Si vous avez rattaché la mauvaise transaction, annulez d'abord ce rapprochement. Si l'autre compte reste rapproché de l'écriture, seul le lien se retire~: rattachez alors la bonne. Sinon, Kesh contre-passe l'écriture, même une vente de la boutique~: repassez-la. % R058
 \end{itemize}
@@ -203,7 +208,7 @@ Ce motif passe avant tous les autres. Kesh refuse aussi l'acceptation, sans rien
 \noindent\textbf{Une vente déjà passée}
 
 \begin{keshwarning}
-\textbf{Ne passez jamais une vente deux fois.} Avant d'accepter une proposition de genre \emph{Règle}, de créer une règle ou d'écrire un produit, cherchez si la vente est déjà aux livres. Il en va de même d'un achat déjà passé. % R059
+\textbf{Ne passez jamais une vente deux fois.} Kesh reconnaît la vente si son écriture porte l'identifiant du paiement, sous la forme donnée plus haut. Sinon, il ne la voit pas. Avant d'accepter une proposition de genre \emph{Règle}, de créer une règle ou d'écrire un produit, cherchez si la vente est déjà aux livres. Il en va de même d'un achat. % R059
 \end{keshwarning}
 
 Si elle y est, le geste dépend de l'endroit où paraît le paiement~:
@@ -211,9 +216,17 @@ Si elle y est, le geste dépend de l'endroit où paraît le paiement~:
 \begin{itemize}
     \item \textbf{À examiner}~: rattachez la ligne à l'écriture de la vente. % R060
     \item \textbf{Écart}, faute d'identifiant dans l'écriture~: ajoutez-le au libellé de celle-ci (\S\ref{sec:modifier-ecriture}). Rechargez la page~: Kesh propose le rattachement. % R061
-    \item \textbf{Proposition de genre \emph{Règle}}~: ne l'acceptez pas, elle compterait le produit deux fois. Restreignez ou désactivez la règle. La ligne passe \emph{À examiner}~: rattachez-la. Si une autre règle la reconnaît, faites de même. % R062
-    \item \textbf{Règle déjà acceptée}~: annulez ce rapprochement (\S\ref{sec:prestataire-annuler}). Kesh contre-passe l'écriture en trop. Traitez ensuite la règle comme ci-dessus. % R063
+    \item \textbf{Proposition de genre \emph{Règle}}~: ne l'acceptez pas, elle compterait le produit deux fois. Ajoutez l'identifiant au libellé de l'écriture (\S\ref{sec:modifier-ecriture}), puis rechargez la page. La ligne passe \emph{Déjà comptabilisée}~: rattachez-la.
+
+    Si la ligne reste une proposition, ou si l'écriture ne se modifie pas, restreignez ou désactivez la règle. La ligne passe \emph{À examiner}~: rattachez-la si le montant est le même. Si une autre règle la reconnaît, faites de même. % R062
+    \item \textbf{Règle déjà acceptée}~: annulez ce rapprochement (\S\ref{sec:prestataire-annuler}). Kesh contre-passe l'écriture de la règle, non celle de la vente. Rechargez la page, puis traitez la ligne comme ci-dessus. % R063
 \end{itemize}
+
+\textbf{Contrôlez vos livres} si vous passez des écritures à la main sur un compte PayPal, Wise ou Stripe. Une opération a pu être comptée deux fois. Comparez vos écritures au relevé du prestataire. Un paiement et ses frais font deux écritures, sans être un double.
+
+Cherchez sur le compte, pour la même opération, deux écritures non contre-passées, du même montant et dans le même sens. S'il y en a, gardez celle de votre vente, de votre achat ou de votre facture. Annulez tous les rapprochements de celle que Kesh a écrite~: il la contre-passe. N'acceptez pas la proposition qui revient ensuite~: traitez la ligne comme ci-dessus.
+
+Les deux écritures peuvent aussi différer, par exemple une vente passée au net ou par un autre compte. Dans ce cas, demandez conseil à votre comptable avant de corriger. % R063a
 
 \Needspace{6\baselineskip}
 \noindent\textbf{Une facture client de Kesh payée par un prestataire}
@@ -228,7 +241,7 @@ Kesh a déjà compté cette vente. Réglez la facture par un \textbf{compte de p
     \item Rechargez la revue. Acceptez le rattachement proposé, ou rattachez vous-même la ligne \emph{À examiner}.
 \end{keshetapes}
 
-Si la ligne est une proposition de genre \emph{Règle}, ne l'acceptez pas. Restreignez ou désactivez d'abord la règle.
+Si la ligne reste une proposition de genre \emph{Règle}, contrôlez l'identifiant, le montant et le sens de l'écriture. N'acceptez pas la règle.
 
 \textbf{Solde en devise}~: dans l'écriture, entrez le montant reçu en devise. Remplacez ensuite le montant en CHF par celui du règlement. Sinon, un reste demeure au compte de passage. % R066
 
@@ -390,7 +403,7 @@ Il ne le fait que pour un paiement reçu de l'un de ces types~: % R110
     \item \texttt{Payment Received}.
 \end{itemize}
 
-Un paiement reçu d'un autre type, comme \texttt{General Payment}, n'est pas rapproché, même si sa vente existe. % R111
+Pour un paiement reçu d'un autre type, comme \texttt{General Payment}, Kesh ne propose pas de rattachement. Si l'écriture porte l'identifiant, la ligne passe \emph{Déjà comptabilisée}. Sinon, une règle peut la proposer. % R111
 
 \keshmiseenoeuvre
 
@@ -436,7 +449,7 @@ Pour un retrait arrivé sur un autre compte que celui prérempli~:
 \begin{keshrefus}
     \emph{Plusieurs ventes portent cette TXN} & Kesh ne sait pas laquelle choisir & rattachez la bonne \\ % R125
     \emph{Compte de frais non réglé} & le compte bancaire n'en a pas & réglez-le (\S\ref{sec:prestataire-declarer}) \\ % R126
-    \emph{Conversion sans sa paire} & l'autre côté manque & importez-le, ou passez l'écriture à la main \\ % R127
+    \emph{Conversion sans sa paire} & l'autre côté manque & importez-le, ou passez l'écriture à la main. Si la conversion est déjà passée, voyez la \S\ref{sec:prestataire-une-fois} \\ % R127
     \emph{Retrait d'un solde en devise} & Kesh n'écrit que les retraits en CHF & passez l'écriture à la main \\ % R128
     \emph{Aucune règle} & rien ne reconnaît la ligne & si la vente est déjà passée, rattachez la ligne à son écriture~: n'en passez pas d'autre. Sinon, créez une règle avec le type, le nom ou l'e-mail affichés, ou passez l'écriture à la main \\ % R129
     \emph{Déjà comptabilisée} & l'écriture existe & rattachez la ligne (\S\ref{sec:prestataire-une-fois}) \\ % R130
@@ -688,9 +701,9 @@ Suivez les étapes de la \S\ref{sec:prestataire-revue}. Dans \emph{Genre}, vous 
 \begin{keshrefus}
     un frais sans compte de frais & le compte bancaire du solde n'en a pas & réglez-le (\S\ref{sec:prestataire-declarer}) \\ % R213
     aucune règle ne reconnaît la ligne & Kesh ne connaît pas la contrepartie & créez une règle, ou passez l'écriture à la main \\ % R214
-    plusieurs écritures possibles pour un virement & Kesh ne sait pas laquelle choisir & rattachez la bonne~: la ligne donne leurs numéros \\ % R215
-    un versement Stripe sans son écriture & le versement n'est pas accepté, ou Wise l'a reçu plus de cinq jours après & acceptez-le à la page Stripe. S'il l'est déjà, rattachez la ligne à son écriture~: n'en passez pas d'autre. Sans compte Stripe dans Kesh, passez l'écriture à la main \\ % R216
-    «~Déjà comptabilisée~» & l'écriture existe & rattachez la ligne (\S\ref{sec:prestataire-une-fois}) \\ % R217
+    plusieurs écritures possibles pour un virement & Kesh ne sait pas laquelle choisir & rattachez la bonne~: la ligne donne leurs numéros. Si aucune n'est la bonne, cherchez dans la fenêtre de rattachement celle dont le libellé porte l'identifiant \\ % R215
+    un versement Stripe sans son écriture & Kesh ne trouve pas l'écriture du versement & acceptez-le à la page Stripe. S'il est déjà passé, rattachez la ligne à son écriture~: n'en passez pas d'autre. Sans compte Stripe dans Kesh, passez l'écriture à la main \\ % R216
+    «~Déjà comptabilisée~» & l'écriture existe & rattachez la ligne (\S\ref{sec:prestataire-une-fois}). Pour un versement Stripe reçu plus de cinq jours après, contrôlez que l'écriture est bien la sienne \\ % R217
 \end{keshrefus}
 }
 

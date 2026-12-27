@@ -235,18 +235,18 @@ Ni code d'erreur, ni champ, ni clé nouvelle. `sitesTotal` ne bouge pas. Les deu
 
 ## Manuel (règles visibles)
 
-Fichier : `docs/manual/fr/chapitres/utilisateur/comptes-prestataires.tex`. Base : le texte de la **77-10b** (PR #2303, branche `docs/77-10b-prestataires-paiement`, relu à `16abed556`, contenu définitif). Les numéros R sont ceux de son inventaire, à mettre à jour avec le texte. Les textes ci-dessous s'y reportent dès qu'elle est dans `main`, sur le signal de « main ».
+Fichier : `docs/manual/fr/chapitres/utilisateur/comptes-prestataires.tex`. Base : le texte de la **77-10b** (PR #2303, branche `docs/77-10b-prestataires-paiement`, relu à `16abed556`, contenu définitif). Les numéros R sont ceux de son inventaire, à mettre à jour avec le texte. Entrée dans `main` à `007283108` : les textes ci-dessous y sont reportés (T6).
 
 **§ « Une transaction ne s'écrit qu'une fois » (`sec:prestataire-une-fois`)**
 
 - **R046**, les conditions, réécrites :
 
   ```latex
-  Une transaction est déjà comptabilisée quand une écriture porte le même mouvement, dans le même sens, sur le compte du solde, qu'elle n'est pas contre-passée, et qu'elle est dans l'un de ces deux cas~: % R046
+  Une transaction est déjà comptabilisée quand une écriture porte le même mouvement, dans le même sens, sur le compte du solde. Cette écriture n'est pas contre-passée, et elle est dans l'un de ces deux cas~: % R046
 
   \begin{itemize}
       \item son libellé nomme la transaction, et aucune transaction de ce solde ne lui est rattachée~;
-      \item elle est rapprochée d'une transaction de sens contraire, sur un autre compte bancaire, et son libellé nomme la transaction ou n'en nomme aucune (voir plus bas).
+      \item elle est rapprochée d'une transaction de sens contraire, sur un autre compte bancaire. Son libellé nomme la transaction, ou n'en nomme aucune (voir plus bas).
   \end{itemize}
   ```
 
@@ -262,7 +262,7 @@ Fichier : `docs/manual/fr/chapitres/utilisateur/comptes-prestataires.tex`. Base 
 
   ```latex
   \item Kesh reconnaît une écriture que vous n'avez pas encore rattachée, si son libellé porte l'identifiant de la transaction, sous la forme donnée plus haut. Le compte, le montant et le sens doivent être les mêmes. % R055
-  \item Sinon, Kesh ne la voit pas. C'est le cas d'une écriture sans identifiant, d'une vente passée au net des frais, de plusieurs ventes passées en une écriture, d'une vente passée par un autre compte, ou du règlement d'une facture. N'acceptez pas la proposition~: elle compterait l'opération deux fois. Si l'identifiant manque et que l'écriture se modifie, ajoutez-le au libellé. % R055a
+  \item Sinon, Kesh ne la voit pas. C'est le cas d'une écriture sans identifiant, d'une vente passée au net des frais ou par un autre compte. C'est aussi celui de plusieurs ventes passées en une écriture, ou du règlement d'une facture. N'acceptez pas la proposition~: elle compterait l'opération deux fois. Si l'identifiant manque et que l'écriture se modifie, ajoutez-le au libellé. % R055a
   ```
 
 - **Neuves**, dans la même liste :
@@ -273,7 +273,7 @@ Fichier : `docs/manual/fr/chapitres/utilisateur/comptes-prestataires.tex`. Base 
   \item Conversion passée à la main~: rattachez d'abord le côté que le libellé nomme, puis rechargez la page. N'écrivez pas l'autre côté. % R055d
   \item Paiement par carte converti passé en une écriture~: elle n'accepte que l'une des lignes. Annulez ce rapprochement, puis acceptez le paiement entier. % R055e
   \item La même transaction importée sur deux comptes bancaires d'un même compte du plan~: la seconde ligne reste \emph{À examiner}. N'écrivez rien. % R055f
-  \item Retrait dont la banque a déduit des frais, passé en une écriture déjà rapprochée à la banque~: la ligne du prestataire ne s'y rattache pas, et reste \emph{À examiner}. Les livres sont justes~: n'écrivez rien. % R055g
+  \item Retrait dont la banque a déduit des frais, passé en une écriture déjà rapprochée à la banque~: la ligne du prestataire ne s'y rattache pas. Elle reste \emph{À examiner}. Les livres sont justes~: n'écrivez rien. % R055g
   ```
 
 - **R056**, à compléter (l'écran dit « Déjà comptabilisée » dans les deux cas) :
@@ -282,13 +282,13 @@ Fichier : `docs/manual/fr/chapitres/utilisateur/comptes-prestataires.tex`. Base 
   Dans ce cas, \emph{Déjà comptabilisée} est une supposition, tirée du montant. Ouvrez \emph{Écriture déjà passée}, puis contrôlez la date et le libellé. Si c'est l'écriture d'une autre transaction, rattachez-y d'abord celle-ci, puis rechargez la page. % R056
   ```
 
-- **R059**, l'avertissement, adouci : « Kesh reconnaît la vente si son écriture porte l'identifiant du paiement, sous la forme donnée plus haut. Sinon, il ne la voit pas~: avant d'accepter une proposition de genre \emph{Règle}, de créer une règle ou d'écrire un produit, cherchez si la vente est déjà aux livres. Il en va de même d'un achat. »
+- **R059**, l'avertissement, adouci : « Kesh reconnaît la vente si son écriture porte l'identifiant du paiement, sous la forme donnée plus haut. Sinon, il ne la voit pas. Avant d'accepter une proposition de genre \emph{Règle}, de créer une règle ou d'écrire un produit, cherchez si la vente est déjà aux livres. Il en va de même d'un achat. »
 - **R062** : « \textbf{Proposition de genre \emph{Règle}}~: ne l'acceptez pas, elle compterait le produit deux fois. Ajoutez l'identifiant au libellé de l'écriture (\S\ref{sec:modifier-ecriture}), puis rechargez la page. La ligne passe \emph{Déjà comptabilisée}~: rattachez-la. Si la ligne reste une proposition, ou si l'écriture ne se modifie pas, restreignez ou désactivez la règle. La ligne passe \emph{À examiner}~: rattachez-la si le montant est le même. Si une autre règle la reconnaît, faites de même. »
 - **R063**, règle déjà acceptée, précisée : « annulez ce rapprochement (\S\ref{sec:prestataire-annuler}). Kesh contre-passe l'écriture de la règle, non celle de la vente. Rechargez la page, puis traitez la ligne comme ci-dessus. »
 - **Neuve**, chercher un double (R063b disparaît) :
 
   ```latex
-  \item \textbf{Contrôlez vos livres} si vous passez des écritures à la main sur un compte PayPal, Wise ou Stripe~: une opération a pu être comptée deux fois. Comparez vos écritures au relevé du prestataire. Un paiement et ses frais font deux écritures, sans être un double. Si le compte porte, pour la même opération, deux écritures non contre-passées, du même montant et dans le même sens, gardez celle de votre vente, de votre achat ou de votre facture. Annulez tous les rapprochements de celle que Kesh a écrite~: il la contre-passe. N'acceptez pas la proposition qui revient ensuite~: traitez la ligne comme ci-dessus. Les deux écritures peuvent aussi différer, par exemple une vente passée au net ou par un autre compte~: dans ce cas, demandez conseil à votre comptable avant de corriger. % R063a
+  \item \textbf{Contrôlez vos livres} si vous passez des écritures à la main sur un compte PayPal, Wise ou Stripe. Une opération a pu être comptée deux fois. Comparez vos écritures au relevé du prestataire. Un paiement et ses frais font deux écritures, sans être un double. Cherchez sur le compte, pour la même opération, deux écritures non contre-passées, du même montant et dans le même sens. S'il y en a, gardez celle de votre vente, de votre achat ou de votre facture. Annulez tous les rapprochements de celle que Kesh a écrite~: il la contre-passe. N'acceptez pas la proposition qui revient ensuite~: traitez la ligne comme ci-dessus. Les deux écritures peuvent aussi différer, par exemple une vente passée au net ou par un autre compte. Dans ce cas, demandez conseil à votre comptable avant de corriger. % R063a
   ```
 
 - **R069**, facture fournisseur : **inchangée**. Pour le solde en CHF, l'écriture ne reçoit pas d'identifiant. Pour le solde en devise, l'étape existante « Mettez au libellé l'identifiant » suffit.
@@ -358,10 +358,11 @@ Fichier : `docs/manual/fr/chapitres/utilisateur/comptes-prestataires.tex`. Base 
 - 2026-12-27 — revue de code, complément (« main ») : la consigne dit de mettre l'identifiant au libellé avant de rattacher, sans quoi la ligne revient comme proposition, sans bouton de rattachement.
 - 2026-12-27 — revue de code, passe 3 (Sonnet, ciblée sur les textes de `f71be69af..57c798ed4`) : 0/0/1/3. M1 : la consigne bloquait quand l'écriture gardée est le règlement d'une facture. Le mode d'emploi est **retiré** des notes et de R063a, qui renvoient aux gestes déjà décrits (R060 à R063, R067 à R069). L1 : « le compte porte ». L2 disparaît. L3 : R055a.
 - 2026-12-27 — revue de code, passe 4 (Opus 5.6, ciblée sur les textes de `57c798ed4..afc3509b4`) : 0/0/1/2. M1 : « non contre-passées » rétabli, perdu à la simplification. L1 : sans suite. L2 : R055a, R062 et R063a partent dans la même release que ces notes, à contrôler à l'intégration. La passe suivante relira les notes avec le manuel, une fois celui-ci écrit sur la 77-10b (T6).
+- 2026-12-27 — **T6, le manuel** (Opus 5.6), après reprise de `main` (77-10b, `007283108`). Textes de la fiche reportés dans `comptes-prestataires.tex`. Écarts : phrases de plus de 25 mots coupées, sans changer le sens (ce chapitre n'en avait aucune ; la fiche suit) ; R063a est un paragraphe après la liste R060 à R063, non un point de celle-ci. Symptôme cherché dans tout le manuel, la FAQ, le guide de l'API, la brochure, la fiche technique et le site : une seule autre phrase fausse, R1759 (`reconciliation-bancaire.tex`), corrigée. Inventaire de la 77-10b mis à jour (277 règles).
 
 ## Dev Agent Record
 
-**Fait** : T1 à T5, T7 (hors gate complet), `docs/api-external.md`. **Pas fait** : le manuel — la 77-10b n'est pas dans `main` ; les textes sont prêts ci-dessus.
+**Fait** : T1 à T6, T7 (hors gate complet et E2E complet).
 
 **Choix du code**
 
