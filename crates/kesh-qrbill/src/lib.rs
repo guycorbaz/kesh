@@ -9,12 +9,14 @@
 //! - [`generate_qr_bill_pdf`] — produce the PDF bytes for an invoice + QR bill.
 //! - [`generate_specimen_qr_bill_pdf`] — the same drawing plus a localised "specimen"
 //!   watermark in the upper part only (Story 66-1a, test e-mail); never used for an invoice.
+//! - [`assembler`] — several finished PDFs into one, pages untouched (Story 80-5b).
 //! - [`validate`] — static validation of `QrBillData` against SIX 2.2 rules.
 //! - [`build_payload`] — the raw SIX payload string (for tests / external usage).
 //! - [`parse_spc_payload`] — decode a scanned SPC payload back into typed data.
 
 #[cfg(feature = "test-support")]
 pub mod analyse_filigrane;
+pub mod assemblage;
 #[cfg(feature = "test-support")]
 pub mod empreinte;
 #[cfg(feature = "test-support")]
@@ -27,6 +29,7 @@ pub(crate) mod texte;
 pub mod types;
 pub mod validation;
 
+pub use assemblage::assembler;
 pub use generator::build_payload;
 pub use largeurs::largeur_mm;
 pub use parser::{ScannedAddress, ScannedQrBill, ScannedReference, parse_spc_payload};

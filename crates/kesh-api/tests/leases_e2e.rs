@@ -1667,7 +1667,7 @@ async fn chevauchement_nomme_le_bail_en_conflit(pool: MySqlPool) {
     let id = sans_fin["id"].as_i64().unwrap();
     let details = json!({
         "leaseId": id, "tenantName": "Jean Exemple",
-        "startDate": "2020-04-01", "endDate": null,
+        "startDate": "2020-04-01", "endDate": null, "archived": false, "invoiceId": null,
     });
     let (st, e) = creer(&ctx, corps(&ctx)).await;
     let m = e["error"]["message"].as_str().unwrap_or("").to_string();
@@ -1701,6 +1701,7 @@ async fn chevauchement_nomme_le_bail_en_conflit(pool: MySqlPool) {
     let details = json!({
         "leaseId": suivant["id"], "tenantName": "Jean Exemple",
         "startDate": "2026-04-01", "endDate": "2027-03-31",
+        "archived": false, "invoiceId": null,
     });
     c["version"] = fini["version"].clone();
     c["endDate"] = json!("2026-04-01");

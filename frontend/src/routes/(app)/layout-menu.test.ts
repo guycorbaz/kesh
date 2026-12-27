@@ -1,11 +1,12 @@
 /**
- * Story 80-6, lot A (refs #223) — la composition du menu latéral : le groupe « Loyers et baux ».
+ * Story 80-6 (refs #223) — la composition du menu latéral : le groupe « Loyers et baux » (lot A), et
+ * le réglage de la société qui le montre (lot B).
  *
  * Montage de `layout-i18n.test.ts` (coque simulée) ; ici le rôle et l'adresse varient d'un test à
  * l'autre. `i18nMsg` rend une marque `⟦clé⟧` : un libellé se vérifie par sa clé.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, cleanup } from '@testing-library/svelte';
+import { render, cleanup, fireEvent } from '@testing-library/svelte';
 import { createRawSnippet } from 'svelte';
 
 const monde = vi.hoisted(() => ({
@@ -16,6 +17,7 @@ const monde = vi.hoisted(() => ({
 		logout: () => Promise.resolve(),
 		logoutAndLeave: () => Promise.resolve(),
 	},
+	societe: { name: '', managesLeases: true, load: () => Promise.resolve(), clear: () => {} },
 }));
 
 vi.mock('$lib/shared/utils/i18n.svelte', () => ({
@@ -43,7 +45,7 @@ vi.mock('$lib/features/onboarding/onboarding-screens', () => ({
 	showIncompleteBanner: () => false,
 }));
 vi.mock('$lib/app/stores/company-identity.svelte', () => ({
-	companyIdentity: { name: '', load: vi.fn(), clear: vi.fn() },
+	companyIdentity: monde.societe,
 }));
 vi.mock('$lib/shared/utils/tab-title', () => ({ watchTabTitle: vi.fn() }));
 vi.mock('$lib/features/admin-backup/backup-schedule.svelte', () => ({
@@ -89,14 +91,31 @@ const bouton = (c: HTMLElement, groupe: string) =>
 	c.querySelector(`[data-testid="nav-group-${groupe}-toggle"]`);
 
 describe('menu latéral — le groupe « Loyers et baux » (80-6, lot A)', () => {
-	beforeEach(() => localStorage.clear());
+	beforeEach(() => {
+		localStorage.clear();
+		monde.societe.managesLeases = true;
+	});
 	afterEach(() => cleanup());
 
-	it('le groupe loyers porte Baux, entre Mensuel et Administration (AC-1)', () => {
+	it('le groupe loyers porte Baux puis Immeubles, entre Mensuel et Administration (AC-1)', () => {
 		const c = monter();
 		expect(groupes(c)).toEqual(['quotidien', 'mensuel', 'loyers', 'administration']);
 		expect(bouton(c, 'loyers')?.textContent?.trim()).toBe('⟦nav-loyers-baux⟧');
-		expect(entrees(c, 'loyers')).toEqual([['/leases', '⟦nav-leases⟧']]);
+		expect(entrees(c, 'loyers')).toEqual([
+			['/leases', '⟦nav-leases⟧'],
+			['/leases/buildings', '⟦nav-buildings⟧'],
+		]);
+	});
+
+	// Story 80-4c (AC-1) — l'ordre de la 80-6 : Baux, (Loyers du mois), Immeubles.
+	it.each(['Comptable', 'Consultation'])('le groupe loyers porte Immeubles, à sa place (%s)', (role) => {
+		const c = monter(role);
+		expect(entrees(c, 'loyers').at(-1)).toEqual(['/leases/buildings', '⟦nav-buildings⟧']);
+	});
+
+	it('sur /leases/buildings, le groupe est ouvert', () => {
+		const c = monter('Admin', '/leases/buildings');
+		expect(bouton(c, 'loyers')?.getAttribute('aria-expanded')).toBe('true');
 	});
 
 	it("Quotidien n'a plus d'entrée vers les baux (AC-2)", () => {
@@ -108,10 +127,10 @@ describe('menu latéral — le groupe « Loyers et baux » (80-6, lot A)', () =>
 		expect(c.querySelectorAll('aside nav a[href="/leases"]')).toHaveLength(1);
 	});
 
-	it.each(['Consultation', 'Comptable', 'Admin'])('%s voit le groupe et son entrée (AC-4)', (role) => {
+	it.each(['Consultation', 'Comptable', 'Admin'])('%s voit le groupe et ses entrées (AC-4)', (role) => {
 		const c = monter(role);
 		expect(bouton(c, 'loyers')).not.toBeNull();
-		expect(entrees(c, 'loyers').map(([href]) => href)).toEqual(['/leases']);
+		expect(entrees(c, 'loyers').map(([href]) => href)).toEqual(['/leases', '/leases/buildings']);
 	});
 
 	it('sur /leases, le groupe est ouvert, seul (AC-1)', () => {
@@ -125,5 +144,57 @@ describe('menu latéral — le groupe « Loyers et baux » (80-6, lot A)', () =>
 		localStorage.setItem('kesh:sidebar:open', 'loyers');
 		const c = monter('Admin', '/leases/3');
 		expect(bouton(c, 'loyers')?.getAttribute('aria-expanded')).toBe('true');
+	});
+});
+
+describe('menu latéral — le réglage « Gérer des loyers et des baux » (80-6, lot B, AC-15 et AC-16)', () => {
+	beforeEach(() => {
+		localStorage.clear();
+		monde.societe.managesLeases = false;
+	});
+	afterEach(() => cleanup());
+
+	const ouverts = (c: HTMLElement) => c.querySelectorAll('aside nav button[aria-expanded="true"]').length;
+
+	it.each(['Consultation', 'Comptable', 'Admin'])('réglage faux : pas de groupe (%s)', (role) => {
+		const c = monter(role);
+		expect(groupes(c)).toEqual(['quotidien', 'mensuel', 'administration']);
+		expect(c.querySelectorAll('aside nav a[href^="/leases"]')).toHaveLength(0);
+	});
+
+	it.each(['Consultation', 'Comptable', 'Admin'])('réglage vrai : le groupe (%s)', (role) => {
+		monde.societe.managesLeases = true;
+		expect(groupes(monter(role))).toEqual(['quotidien', 'mensuel', 'loyers', 'administration']);
+	});
+
+	it('sans le groupe, un filet sépare encore chaque groupe du précédent', () => {
+		const c = monter();
+		expect(c.querySelectorAll('aside nav > [data-testid^="nav-group-"]')).toHaveLength(3);
+		expect(c.querySelectorAll('aside nav > [data-slot="separator"]')).toHaveLength(2);
+	});
+
+	it('choix mémorisé sur le groupe caché : tous fermés, un clic en ouvre un', async () => {
+		localStorage.setItem('kesh:sidebar:open', 'loyers');
+		const c = monter('Admin', '/leases/3');
+		expect(ouverts(c)).toBe(0);
+		// La mémoire n'est pas effacée : recochée, la case rend le groupe ouvert.
+		expect(localStorage.getItem('kesh:sidebar:open')).toBe('loyers');
+		await fireEvent.click(bouton(c, 'mensuel')!);
+		expect(bouton(c, 'mensuel')?.getAttribute('aria-expanded')).toBe('true');
+		expect(ouverts(c)).toBe(1);
+	});
+
+	it.each(['/leases', '/leases/buildings'])(
+		'réglage faux sur %s, choix mémorisé mensuel : aucun groupe ouvert',
+		(adresse) => {
+			localStorage.setItem('kesh:sidebar:open', 'mensuel');
+			expect(ouverts(monter('Admin', adresse))).toBe(0);
+		},
+	);
+
+	it('réglage faux sur une fiche de bail : le menu garde le dernier choix', () => {
+		localStorage.setItem('kesh:sidebar:open', 'mensuel');
+		const c = monter('Admin', '/leases/3');
+		expect(bouton(c, 'mensuel')?.getAttribute('aria-expanded')).toBe('true');
 	});
 });

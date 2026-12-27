@@ -1,6 +1,6 @@
 # Story 80-6 : le menu « Loyers et baux » et le réglage qui l'affiche
 
-Status: lot A terminé et fusionné dans l'epic ; lot B ready-for-dev : validation terminée le 2026-12-27, prêt dès la fusion de la 80-4c, sans attendre la 80-4c-bis
+Status: done (close le 2026-12-27)
 
 *Rédigée le 2026-12-26 par `bmad-create-story`, sans interaction, sur `story/80-4-fiches` à `124fbcbbb`. Sources : la
 décision du Project Lead du 2026-12-26, le fichier d'epic, les fiches 80-4a, 80-4b, 80-4c, 80-4c-bis et 80-5b (dont l'écran est depuis la 80-5c), la charte
@@ -16,7 +16,7 @@ Commits : `refs #223`, aucun mot-clé de fermeture. Release visée : **v0.31.0**
 |---|---|---|
 | Livre | le groupe « Loyers et baux », toujours visible | le réglage de la société qui l'affiche ou le cache |
 | Migration, serveur | aucun | une migration, une route |
-| Branche | `story/80-6-menu-loyers-et-baux` | `story/80-6-lot-b-reglage-loyers` |
+| Branche | `story/80-6-menu-loyers-et-baux` | `story/80-6b-reglage-loyers-et-baux` |
 | Dépend de | rien : l'écran `/leases` existe | lot A et 80-4c ; se développe dès la fusion de la 80-4c, sans attendre la 80-4c-bis |
 | Bloque | **80-4c (T2)**, 80-4c-bis, 80-5c | rien ; se termine avant la 80-3 |
 
@@ -190,7 +190,9 @@ Les noms de clés, de routes et de `data-testid` sont des propositions ; un nom 
     enregistrer, et l'avis de succès des autres blocs le dit (« Ces valeurs étaient déjà enregistrées. »,
     `settings-company-conflict-already-saved`, réemployé), sans avis de conflit. Si la relecture échoue, l'avis invite à
     recharger la page. Textes existants `settings-currency-conflict` et `settings-currency-conflict-reload-failed`,
-    réemployés. Tout autre refus : le message du serveur, dans la section.
+    réemployés. Tout autre refus : le message du serveur, dans la section. **Écart du développement, réponse perdue**
+    (délai dépassé, réseau coupé, 502, 504) : la société est relue et adoptée ; si elle porte la valeur voulue, l'écran
+    annonce l'enregistrement ; sinon, ou si la relecture échoue, il montre l'erreur et garde le choix.
 14. **AC-14 — Effet immédiat.** `companyIdentity` porte aussi `managesLeases` (`false` tant que rien n'est lu, après
     `clear` et après un échec) ; `set` reçoit la société adoptée, et non son seul nom. Enregistrer fait donc paraître ou
     disparaître le groupe **sans recharger la page**. La lecture initiale des Paramètres (`loadCompany`) appelle `set`
@@ -353,7 +355,7 @@ si la release part avant elle.
   pas. Rien dans le manuel d'administration ni au guide de l'API. Sur le site, « factures récurrentes » désigne une
   fonction à venir (les abonnements) : `website/roadmap.html` et sa jumelle ne changent pas ici. Le groupe et le nom
   neufs se disent à l'annexe des versions, à la release.
-- [ ] **A5 — Recette, gates** : contrôles du frontend, `textes_coherents`, gate complet, E2E complet au dernier commit de
+- [x] **A5 — Recette, gates** : contrôles du frontend, `textes_coherents`, gate complet, E2E complet au dernier commit de
   code ; push de la branche ; fusion dans l'epic.
 - [ ] **A5, condition de release** : si la 80-4c-bis n'est pas dans la release qui livre le lot A, refaire
   `docs/manual/fr/screenshots/baux-liste.png` avant de régénérer les PDF : elle montre encore l'ancien menu et l'ancien
@@ -363,15 +365,15 @@ si la release part avant elle.
 
 ### Lot B — la case
 
-- [ ] **B0 — Départ** : les 80-4a, 80-4b et 80-4c fusionnées ; horodatage choisi après relevé des migrations de `main` et des
+- [x] **B0 — Départ** : les 80-4a, 80-4b et 80-4c fusionnées ; horodatage choisi après relevé des migrations de `main` et des
   branches ouvertes ; base `kesh_80_6` jetable ; SQL de retour joué, schémas comparés.
-- [ ] **B1 — Tests rouges** ; commit.
-- [ ] **B2 — Migration et ses suites** (AC-6) ; commit.
-- [ ] **B3 — Dépôt, route, audit, remise à zéro, sauvegarde, export** (AC-7 à AC-11) ; commit.
-- [ ] **B4 — Section des Paramètres, magasin, menu** (AC-12 à AC-17, AC-20) ; commit.
-- [ ] **B5 — E2E** et mutations M3 à M12 ; commit. Si la 80-4c-bis ou la 80-5c est déjà fusionnée, le lot B ajoute à
+- [x] **B1 — Tests rouges** ; commit.
+- [x] **B2 — Migration et ses suites** (AC-6) ; commit.
+- [x] **B3 — Dépôt, route, audit, remise à zéro, sauvegarde, export** (AC-7 à AC-11) ; commit.
+- [x] **B4 — Section des Paramètres, magasin, menu** (AC-12 à AC-17, AC-20) ; commit.
+- [x] **B5 — E2E** et mutations M3 à M12 ; commit. Si la 80-4c-bis ou la 80-5c est déjà fusionnée, le lot B ajoute à
   `leases-menu.spec.ts` le test qui lui revenait.
-- [ ] **B6 — Manuel et guide de l'API** ; commit. **Chaque règle, une fois** :
+- [x] **B6 — Manuel et guide de l'API** ; commit. **Chaque règle, une fois** :
   - *Manuel de l'utilisateur*, première sous-section du chapitre « Loyers et baux », « Afficher le menu » : où est la
     case ; **décochée au départ**, donc aussi après la mise à jour ; l'administrateur seul la change, les autres rôles
     la lisent ; l'effet est immédiat dans l'onglet, au prochain chargement ailleurs ; elle vaut pour toute la société,
@@ -392,7 +394,7 @@ si la release part avant elle.
     `securite.tex` (compte des routes tracées, recompté).
   - `docs/api-external.md` : `managesLeases` de `GET /companies/current` et la route neuve ; le réglage n'agit que sur le
     menu de l'écran, non sur l'API ; `company.csv` de l'export global gagne `manages_leases` en dernière colonne.
-- [ ] **B7 — Recette, gates** : base remise à zéro, gate complet, contrôles du frontend, E2E complet au dernier commit de
+- [x] **B7 — Recette, gates** (recette et contrôles ciblés faits ; gate complet, E2E complet et fusion restent) : base remise à zéro, gate complet, contrôles du frontend, E2E complet au dernier commit de
   code ; push de la branche ; fusion dans l'epic.
 
 ### Si le lot B sort de la release
@@ -428,6 +430,8 @@ installation réelle n'a de bail.
   4. Une fiche de bail n'ouvre pas le groupe d'office : défaut général du menu (#1785, #1881).
   5. Le rejeu sur interblocage (AC-8) n'a ni test ni mutation : la case ne verrouille que la société, sans le cycle avec
      les exercices que teste la route sœur.
+  6. Un choix non enregistré, devenu égal à une société adoptée d'ailleurs, reste en mémoire : si une adoption suivante
+     change de nouveau la valeur, la case reprend ce choix et *Enregistrer* se rallume. Rien ne s'écrit sans clic.
 - **Hors périmètre** : les entrées *Immeubles* et *Loyers du mois* (80-4c, 80-5c), acomptes et décompte ; un choix par
   utilisateur ; toute garde des écrans ou de l'API ; une case dans l'assistant de départ ; un réglage du même genre pour
   d'autres fonctions ; le menu par domaine et sa table des droits (NA1, NA4).
@@ -517,12 +521,37 @@ Aucune ouverte.
   (CRITICAL / HIGH / MEDIUM / LOW) : 0/0/3/12 (Fable 5.2), 0/0/0/9 (Opus 5.6), 0/0/0/4 (Sonnet, ciblée), pour les deux
   lots ; puis, pour le lot B, 0/0/2/3 (Sonnet), 0/0/0/3 (Opus 5.6, ciblée). 20 critères, 14 tâches, 12 mutations, aucune
   question ouverte.
+- 2026-12-27 — **Lot B développé** (Opus 5.6) : tâches B0 à B6 faites, B7 en partie. Revue de code à lancer, puis gate complet
+  et E2E complet.
+- 2026-12-27 — **Lot B, revue de code, passe 1** (complète, Sonnet 5.6, contexte frais ; rapport hors dépôt,
+  `kesh-gate-logs/e80/`) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 6 LOW. Remédiés par Opus 5.6, sans code de production : manuel,
+  R2116, R2118 et R2119 précisées, R2121 neuve (L1 à L3) ; guide de l'API (L4) ; angle mort n° 6 (L5) ; AC-13, captures et
+  nom de branche de cette fiche (L6). Hors diff : le manuel d'administration ne dit plus que la 0.31.0 suit la 0.29.0.
+  Tests qui lisent le manuel rejoués. **Revue du lot B terminée** en une passe. Gate complet en file, E2E complet compris,
+  commun aux 80-4c, 80-4c-bis et 80-6 (lot B), sur la tête de cette branche.
+- 2026-12-27 — **Réunion avec les 80-5a et 80-5a-bis** (`story/80-lot-loyers`, tête `22d4e743e` fusionnée par Opus 5.6), pour un
+  seul gate de l'epic, qui remplace celui prévu à l'entrée précédente. Douze fichiers en conflit. Recomptés à la source :
+  115 migrations (14 + 101 + 0 à l'audit), fenêtre `total - 81` à frontière 34 ; 212 routes, 204 tracées, 217 au registre,
+  175 sans écriture au journal, dont 56 rejouées ; 38 colonnes retirées de la sauvegarde 0.17.6. Squash régénéré. Manuel :
+  « Préparer » et « Voir et valider les loyers » après « Modifier » ; R2133 va à la facturation du loyer ; les règles de la
+  périodicité et des immeubles, réécrites par les 80-4c et 80-4c-bis, ne sont gardées que dans cette version.
+- 2026-12-27 — **Réunion avec les 116-5 et 116-6** (même branche, tête `36575ecda`), pour le même gate. Trois fichiers en
+  conflit. `sitesTotal` 6115 ; 277 fonctions de libellé, 251 conformes. Règles de la 116-5 renumérotées. Un test de la QR
+  d'un loyer vérifie que le rapprochement retrouve le numéro devant la période. R2141 dit qu'un loyer payé plus d'un jour
+  avant la date de sa facture ne se rapproche pas encore : c'est l'objet de la 116-1.
+- 2026-12-27 — **Revue indépendante des deux réunions** (Opus, rapport hors dépôt, `kesh-gate-logs/e80/`) : 0 CRITICAL, 0 HIGH,
+  1 MEDIUM, 2 LOW, prémisses relues au code, puis remédiés par Opus 5.6. La section du guide de l'API que lit
+  `lease-helpers.test.ts` s'arrête avant « Préparer les factures de loyer » (22 codes) ; 81 dans deux commentaires de
+  `migrations_upgrade_path.rs` ; le refus `LEASE_PERIODICITY_NOT_AT_BOUNDARY` nomme le champ comme l'écran, dans les quatre
+  langues et le repli. Un rouge de plus, trouvé par la suite Vitest entière et non par la revue : `provider-labels.test.ts`
+  suit `DATABASE_ERROR` dans `database_error_de_lot`, où la 80-5a l'a déplacé.
+- 2026-12-27 — **clôture** : gate complet et E2E complet verts, communs à la réunion des loyers : `gate-ci.sh` 10 364 passés, 0 échec, 43 ignorés sur `c9837f7df` ; E2E 926 passés, 28 ignorés, 7 échecs, tous de la KF-029, sur `7e04451b4` (la fiche de la 80-5b seule les sépare).
 
 ## Dev Agent Record
 
 ### Agent Model Used
 
-Lot A : Opus 5.6 (2026-12-26). Lot B : non commencé.
+Lot A : Opus 5.6 (2026-12-26). Lot B : Opus 5.6 (2026-12-27).
 
 ### Debug Log References
 
@@ -580,7 +609,69 @@ passait sur deux lignes : il garde maintenant ses 16 px (`shrink-0`), mesurés d
 chargement complet de la page, quelle que soit la langue de l'installation (`routes/+layout.svelte` ne lit les textes
 qu'à son montage, session ouverte).
 
+**Lot B — étape 0 (B0)**, prémisses relues à `9b093884c` (tête de la 80-4c-bis, fiches de l'epic fusionnées) : la plus grande
+migration de toutes les branches et de tous les worktrees est `20261226000001` ; la neuve prend `20261227000001`. Bases jetables
+`kesh_80_6b*`. **SQL de retour joué** : base montée à la tête, colonne et ligne de `_sqlx_migrations` retirées ; son
+`mariadb-dump --no-data` est identique à celui d'une base arrêtée à `20261224000002` ; la migration s'y rejoue ensuite.
+
+**Lot B — ce qui est fait** :
+- AC-6 : migration, squash, empreinte, audit P5 (114 lignes, 14 + 100 + 0), fenêtre `total - 80` à frontière 34 (P6 ; les
+  autres sites se résolvent par version), P7 sans objet.
+- AC-7 à AC-11 : `Company.manages_leases`, `companies::update_leases_settings`, route sous Administrateur (83 couples),
+  audit `company.updated`, remise à zéro, absence admise à l'import, dernière colonne de `company.csv`. Registres : 210
+  routes, 202 tracées, 215 au total, 55 rejouées sans écriture au journal.
+- AC-12 à AC-17 : `LeasesSettingsSection.svelte` ; `companyIdentity.set(company)` et `managesLeases` ; groupe `requires:
+  'leases'`, filtré au seul rendu, si bien que la recherche du groupe d'un chemin garde les quatre.
+- E2E : `afficherLoyersEtBaux(browser)` dans les quatre specs qui passent par ce groupe ; `leases-menu.spec.ts`, avec le test
+  de la création et de la fiche d'un bail, menu caché, que la 80-4c-bis lui laissait (B5).
+- Manuel : R2111 à R2121, sans collision dans les autres worktrees.
+
+**Lot B — écarts et compléments, à regarder en revue** :
+1. **Réponse perdue** : écart porté à l'AC-13.
+2. Le choix non enregistré vit à part de la société (`choice`), au lieu de la recopie par effet de
+   `CurrencySettingsSection` : une autre section enregistrée ne l'efface pas, sans effet à écrire.
+3. `UPDATE` sans `AND version = ?` : la ligne est tenue `FOR UPDATE` depuis la lecture qui a jugé la version.
+
+**Lot B — tests rouges** : frontend, code de production d'avant et tests neufs : 14 rouges sur 187, et le fichier de la section
+qui ne se charge pas (composant absent). Rust : rouge par compilation, la colonne et le dépôt n'existant pas encore.
+
+**Lot B — mutations** M3 à M12, toutes rouges sur le test que le tableau nomme. Une première M9 était un faux rouge (serveur non
+démarré, binaire de M10) ; rejouée avec un binaire reconstruit. M4 n'a été jouée que sous Vitest.
+
+**Lot B — contrôles joués** (ciblés, base `kesh_80_6b`) : `check`, `lint-i18n-ownership`, build ; Vitest 2794 verts (149 fichiers) ;
+clippy de l'espace de travail, puis de `kesh-db` et `kesh-api` après les corrections de test ; `kesh-db` 206 verts (dont toutes les
+montées et reprises qui passent par `tests/common`) ; `kesh-api` 539 joués, trois rouges corrigés (deux décomptes, une
+phrase du manuel que G18 refuse) puis rejoués verts ; `kesh-seed` et `kesh-i18n` 47 verts ; Playwright, 70 tests de cinq
+specs, 69 verts et un interrompu par `ERR_NETWORK_CHANGED` (cas de `docs/testing.md`), rejoué vert. Manuels compilés dans un
+dossier jetable. **Non joués** : gate complet et E2E complet, à l'orchestrateur.
+
+**Lot B — recette visuelle** : `kesh-gate-logs/s80-6b/avant-apres.html`, huit captures, toutes ouvertes, sans défaut visible
+(les captures 02 et 08 ne l'ont été par le développeur qu'après la revue). Sans capture : « déjà enregistré », relecture en
+échec, rôle Consultation.
+
 ### File List
+
+Lot B
+- `crates/kesh-db/` : `migrations/20261227000001_company_manages_leases.sql` (neuf), `migrations.sha384`,
+  `test-schema/0001_schema_squash.sql`, `src/entities/company.rs`, `src/repositories/companies.rs`, `src/backup.rs`,
+  `tests/company_leases_setting.rs` (neuf), `tests/migrations_upgrade_path.rs`, `tests/common/mod.rs`
+- `crates/kesh-api/src/` : `lib.rs`, `routes/companies.rs`, `routes/onboarding.rs`, `routes/credit_notes.rs`,
+  `routes/invoice_email.rs`, `routes/invoice_pdf_service.rs`, `exports/csv_tables.rs`, `exports/metadata.rs`
+- `crates/kesh-api/tests/` : `company_leases_setting_e2e.rs` (neuf), `admin_full_import_e2e.rs`, `admin_pat_denied_e2e.rs`,
+  `audit_acteur_garde.rs`, `audit_route_registry.rs`, `onboarding_audit_e2e.rs`
+- `crates/kesh-seed/src/lib.rs`, `crates/kesh-i18n/locales/{fr,de,it,en}-CH/messages.ftl`
+- `frontend/src/` : `lib/features/settings/LeasesSettingsSection.svelte` (neuf) et son test (neuf), `settings.api.ts`,
+  `settings.types.ts`, `CurrencySettingsSection.test.ts`, `lib/app/stores/company-identity.svelte.ts` et son test,
+  `routes/(app)/+layout.svelte`, `layout-menu.test.ts`, `layout-i18n.test.ts`, `routes/(app)/settings/+page.svelte` et son
+  test, `routes/(app)/accounts/accounts-currency.test.ts`, `routes/onboarding/onboarding-end.test.ts`,
+  `lib/shared/i18n-keys.test.ts`
+- `frontend/tests/e2e/` : `leases-menu.spec.ts` (neuf), `helpers/menu.ts`, `leases.spec.ts`, `buildings.spec.ts`,
+  `sidebar-navigation.spec.ts`, `company-name-header.spec.ts`
+- `docs/` : `api-external.md`, `migrations-idempotence-audit.md`, `manual/fr/chapitres/utilisateur/`
+  (`factures-recurrentes.tex`, `premiers-pas.tex`, `exports-de-souverainete.tex`), `manual/fr/chapitres/administration/`
+  (`mise-a-jour-de-kesh.tex`, `sauvegarde-et-restauration.tex`, `securite.tex`)
+- `_bmad-output/implementation-artifacts/` : cette fiche, `sprint-status.yaml`
+
 
 Lot A
 - `frontend/src/routes/(app)/+layout.svelte`, `frontend/src/routes/(app)/leases/+page.svelte`

@@ -25,8 +25,7 @@
 
 use std::collections::BTreeMap;
 
-use unicode_normalization::UnicodeNormalization;
-use unicode_normalization::char::is_combining_mark;
+use kesh_core::text::strip_accents;
 
 use crate::config::ConfigError;
 
@@ -58,12 +57,7 @@ use crate::config::ConfigError;
 /// se distinguent que par elles sont refusées par la base en 422
 /// `PROVIDER_API_NOT_CONFIGURED`.
 pub(crate) fn account_label_key(label: &str) -> String {
-    label
-        .trim()
-        .nfd()
-        .filter(|c| !is_combining_mark(*c))
-        .collect::<String>()
-        .to_lowercase()
+    strip_accents(label.trim()).to_lowercase()
 }
 
 /// Premier numéro de série.

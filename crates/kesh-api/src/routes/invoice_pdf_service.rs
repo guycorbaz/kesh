@@ -10,16 +10,19 @@
 //! qui le fige ; les rappels, par `invoice_email` (`resolve_language`).
 //!
 //! Héberge aussi les helpers PDF partagés avec `credit_notes.rs`
-//! (`build_i18n`, `map_qrbill_error`, `sanitize_filename`, `split_lines`) —
+//! (`build_i18n`, `map_qrbill_error`, `sanitize_filename`, `split_lines`,
+//! `reponse_pdf`) —
 //! couplage route→service plutôt que route→route. Le PDF se rend sur autant de
 //! pages qu'il en faut (fix-1374, #1374) : aucun pré-filtre sur le nombre de lignes.
 
+use axum::http::{HeaderValue, StatusCode, header};
+use axum::response::{IntoResponse, Response};
 use chrono::NaiveDate;
 use kesh_core::accounting::mentions_tva::{CodeDeMention, MentionTva, mentions_du_document};
 use kesh_core::accounting::vat_settings::StatutTva;
 use kesh_core::types::CheNumber;
 use kesh_db::entities::{
-    BankAccount, Company, Invoice, InvoiceLine, LineType, VatCode, contact::Contact,
+    BankAccount, Company, Invoice, InvoiceLine, LeaseKind, LineType, VatCode, contact::Contact,
 };
 use kesh_db::errors::DbError;
 use kesh_db::repositories::{
@@ -388,6 +391,7 @@ pub async fn render_document(
     // numéro ; les marques d'isolation de Fluent autour de N sont retirées (elles
     // entreraient dans la QR).
     let qr_message_prefix = qr_message_prefix_for(i18n, &locale, &document);
+    let periode = periode_du_message_qr(i18n, &locale, &document, &invoice);
     // Story 85-6 (AC-7 à AC-11) — la TVA du document, à la date de la facture : mentions,
     // numéro de l'inscription, pays et numéro TVA figés du client. Le rappel reprend ceux
     // de sa facture (AC-6) : même date, mêmes codes, même construction.
@@ -414,7 +418,10 @@ pub async fn render_document(
         &creditor_country,
         &debtor_country,
         document,
-        &qr_message_prefix,
+        MessageQr {
+            prefixe: &qr_message_prefix,
+            periode: periode.as_deref(),
+        },
         &tva,
         qr_i18n.get("invoice-pdf-vat"),
     )?;
@@ -452,14 +459,65 @@ fn qr_message_prefix_for(
     }
 }
 
+/// La période d'une facture **de loyer**, pour le message libre de sa QR (Story
+/// 80-5a-bis) : « loyer du 01.02.2027 au 28.02.2027 », dans la langue du document, sans
+/// les marques d'isolation de Fluent. `None` pour un rappel, une facture ordinaire et une
+/// facture de décompte.
+fn periode_du_message_qr(
+    i18n: &kesh_i18n::I18nBundle,
+    locale: &Locale,
+    document: &PdfDocument,
+    invoice: &Invoice,
+) -> Option<String> {
+    let (PdfDocument::Invoice, Some(LeaseKind::Rent), Some(debut), Some(fin)) = (
+        document,
+        invoice.lease_kind,
+        invoice.lease_period_start,
+        invoice.lease_period_end,
+    ) else {
+        return None;
+    };
+    let mut args = kesh_i18n::FluentArgs::new();
+    args.set("start", debut.format("%d.%m.%Y").to_string());
+    args.set("end", fin.format("%d.%m.%Y").to_string());
+    Some(
+        i18n.format(locale, "lease-qr-period-rent", Some(&args))
+            .replace(['\u{2068}', '\u{2069}'], ""),
+    )
+}
+
+/// Ce que porte le message libre de la QR autour du numéro.
+#[derive(Clone, Copy)]
+struct MessageQr<'a> {
+    /// « Facture », « Rappel 2 de la facture » ([`qr_message_prefix_for`]).
+    prefixe: &'a str,
+    /// La période d'un loyer ([`periode_du_message_qr`]).
+    periode: Option<&'a str>,
+}
+
 /// Longueur maximale du message libre d'une QR-facture (SIX 2.2, `USTRD_MAX`).
 const QR_MESSAGE_MAX_CHARS: usize = 140;
 
 /// Le message libre de la QR : « `<préfixe> <numéro>` », borné à 140 caractères
 /// **sans jamais couper le numéro** (Story 67-1a, D17) : c'est le préfixe qui se
-/// raccourcit — le rapprochement lit le numéro par contenance. Un numéro qui
+/// raccourcit — le rapprochement cherche dans la communication le numéro
+/// **complet** (`kesh_reconciliation::matching::cites_number`, Story 116-5), pour
+/// qui paie sans référence QR. Un numéro qui
 /// dépasserait seul la borne est gardé en entier jusqu'à elle.
-fn qr_unstructured_message(prefix: &str, number: &str) -> String {
+///
+/// La période d'un loyer suit le numéro, « `<préfixe> <numéro>, <période>` », **entière ou
+/// pas du tout** : au-delà de la borne, elle tombe d'abord (Story 80-5a-bis).
+fn qr_unstructured_message(message: MessageQr<'_>, number: &str) -> String {
+    let MessageQr {
+        prefixe: prefix,
+        periode,
+    } = message;
+    if let Some(periode) = periode {
+        let entier = format!("{prefix} {number}, {periode}");
+        if entier.chars().count() <= QR_MESSAGE_MAX_CHARS {
+            return entier;
+        }
+    }
     let number_len = number.chars().count();
     if number_len >= QR_MESSAGE_MAX_CHARS {
         return number.chars().take(QR_MESSAGE_MAX_CHARS).collect();
@@ -471,9 +529,9 @@ fn qr_unstructured_message(prefix: &str, number: &str) -> String {
 
 /// Convertit les entités DB en `QrBillData` + `InvoicePdfData`.
 ///
-/// `qr_message_prefix` : le préfixe de la communication de la QR
-/// (« `<préfixe> <numéro>` »), résolu par l'appelant dans la langue du document
-/// (clé `invoice-qr-message-prefix`, Story 31-5, #504). `tva` : la TVA du document
+/// `message_qr` : ce qui entoure le numéro dans la communication de la QR, résolu par
+/// l'appelant dans la langue du document (clé `invoice-qr-message-prefix`, Story 31-5,
+/// #504 ; période d'un loyer). `tva` : la TVA du document
 /// (Story 85-6), `suffixe_tva` : le suffixe des numéros TVA suisses dans la langue du
 /// document (clé `invoice-pdf-vat`).
 #[allow(clippy::too_many_arguments)]
@@ -486,7 +544,7 @@ fn build_qrbill_inputs(
     creditor_country: &str,
     debtor_country: &str,
     document: PdfDocument,
-    qr_message_prefix: &str,
+    message_qr: MessageQr<'_>,
     tva: &TvaDuDocument,
     suffixe_tva: &str,
 ) -> Result<(QrBillData, InvoicePdfData), AppError> {
@@ -557,10 +615,7 @@ fn build_qrbill_inputs(
     // du bloc imprimé. ⛔ La référence ci-dessous ne dépend PAS du document : c'est
     // ce que lit le rapprochement. Le message dépend du document (Story 67-1a, D17 :
     // « Rappel N de la facture X ») et de la LANGUE (Story 31-5, #504) ; le
-    // rapprochement lit la contenance du numéro, non le préfixe — limite assumée
-    // (L-P1-2) : avec des numéros courts, « Rappel 1 de la facture 12 » contient
-    // aussi « 1 » ; le montant exact et le `LIMIT` bornent le dégât (une
-    // proposition, jamais une création).
+    // rapprochement y cherche le numéro complet, non le préfixe (Story 116-5).
     // Story 67-1a (D10) : la QR d'un rappel porte le reste dû PLUS les frais non
     // encaissés — le paiement exact `R + frais` est proposé et encaissé (l'excédent
     // au produit des frais). Même référence que la facture ; le message, lui, dit
@@ -591,7 +646,7 @@ fn build_qrbill_inputs(
         unstructured_message: invoice
             .invoice_number
             .as_ref()
-            .map(|n| qr_unstructured_message(qr_message_prefix, n)),
+            .map(|n| qr_unstructured_message(message_qr, n)),
         billing_information: None,
     };
 
@@ -1185,7 +1240,7 @@ pub(crate) fn refus(cause: CauseRefusPdf) -> AppError {
 /// D6 (#964) — NPA et localité d'une partie, jugés par la règle de la
 /// QR-facture ; le premier vide est nommé, par la même phrase que si
 /// `kesh-qrbill` l'avait refusé.
-fn adresse_complete(partie: Partie, npa: &str, localite: &str) -> Result<(), AppError> {
+pub(crate) fn adresse_complete(partie: Partie, npa: &str, localite: &str) -> Result<(), AppError> {
     let (champ_npa, champ_localite) = match partie {
         Partie::Entreprise => ("creditor.postal_code", "creditor.town"),
         Partie::Client => ("debtor.postal_code", "debtor.town"),
@@ -1212,6 +1267,22 @@ fn pays_iso(partie: Partie, code: &str) -> Result<(), AppError> {
         partie,
         code: code.escape_debug().to_string(),
     }))
+}
+
+/// La réponse qui sert un PDF, affiché dans le navigateur sous le nom `nom` : celle d'une
+/// facture, d'un avoir et des loyers d'un mois.
+pub(crate) fn reponse_pdf(octets: Vec<u8>, nom: &str) -> Response {
+    let disposition = format!("inline; filename=\"{nom}\"");
+    let mut resp = (StatusCode::OK, octets).into_response();
+    resp.headers_mut().insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static("application/pdf"),
+    );
+    resp.headers_mut().insert(
+        header::CONTENT_DISPOSITION,
+        HeaderValue::from_str(&disposition).unwrap_or_else(|_| HeaderValue::from_static("inline")),
+    );
+    resp
 }
 
 pub(crate) fn sanitize_filename(raw: &str) -> String {
@@ -1518,6 +1589,7 @@ mod tests {
             fx_gain_account_id: None,
             fx_loss_account_id: None,
             fx_transit_account_id: None,
+            manages_leases: false,
             version: 1,
             created_at: chrono::NaiveDateTime::default(),
             updated_at: chrono::NaiveDateTime::default(),
@@ -1585,9 +1657,33 @@ mod tests {
             supply_country: None,
             customer_vat_number: None,
             reverse_charge: None,
+            lease_id: None,
+            lease_kind: None,
+            lease_period_start: None,
+            lease_period_end: None,
             version: 1,
             created_at: chrono::NaiveDateTime::default(),
             updated_at: chrono::NaiveDateTime::default(),
+        }
+    }
+
+    /// Le message libre d'un document sans période.
+    fn sans_periode(prefixe: &str) -> MessageQr<'_> {
+        MessageQr {
+            prefixe,
+            periode: None,
+        }
+    }
+
+    /// Une facture de loyer, février 2027.
+    fn loyer() -> kesh_db::entities::Invoice {
+        kesh_db::entities::Invoice {
+            invoice_number: Some("F-2027-0001".into()),
+            lease_id: Some(1),
+            lease_kind: Some(LeaseKind::Rent),
+            lease_period_start: chrono::NaiveDate::from_ymd_opt(2027, 2, 1),
+            lease_period_end: chrono::NaiveDate::from_ymd_opt(2027, 2, 28),
+            ..invoice()
         }
     }
 
@@ -1652,7 +1748,7 @@ mod tests {
                 "CH",
                 "CH",
                 doc,
-                "Facture",
+                sans_periode("Facture"),
                 &TvaDuDocument::default(),
                 "TVA",
             )
@@ -1673,7 +1769,7 @@ mod tests {
             "CH",
             "CH",
             PdfDocument::Invoice,
-            "Facture",
+            sans_periode("Facture"),
             &TvaDuDocument::default(),
             "TVA",
         )
@@ -1724,7 +1820,7 @@ mod tests {
             "CH",
             "CH",
             PdfDocument::Invoice,
-            "Facture",
+            sans_periode("Facture"),
             &TvaDuDocument::default(),
             "TVA",
         )
@@ -1755,7 +1851,7 @@ mod tests {
             "CH",
             "CH",
             PdfDocument::Invoice,
-            "Facture",
+            sans_periode("Facture"),
             &TvaDuDocument::default(),
             "TVA",
         )
@@ -1780,7 +1876,7 @@ mod tests {
             "CH",
             "CH",
             PdfDocument::Invoice,
-            "Facture",
+            sans_periode("Facture"),
             &TvaDuDocument::default(),
             "TVA",
         )
@@ -1809,7 +1905,7 @@ mod tests {
             "CH",
             "CH",
             PdfDocument::Invoice,
-            "Rechnung",
+            sans_periode("Rechnung"),
             &tva,
             "MWST",
         )
@@ -1852,6 +1948,7 @@ mod tests {
             line_type: kesh_db::entities::LineType::Priced,
             vat_code_id: None,
             price_type: Default::default(),
+            lease_nature: None,
             created_at: chrono::NaiveDateTime::default(),
         }]
     }
@@ -1876,7 +1973,7 @@ mod tests {
             "CH",
             "CH",
             document,
-            "Facture",
+            sans_periode("Facture"),
             &TvaDuDocument::default(),
             "TVA",
         )
@@ -1900,7 +1997,7 @@ mod tests {
             "CH",
             "CH",
             PdfDocument::Invoice,
-            "Facture",
+            sans_periode("Facture"),
             &TvaDuDocument::default(),
             "TVA",
         );
@@ -1922,7 +2019,7 @@ mod tests {
             "CH",
             "CH",
             PdfDocument::Invoice,
-            "Rechnung",
+            sans_periode("Rechnung"),
             &TvaDuDocument::default(),
             "MWST",
         )
@@ -1937,9 +2034,9 @@ mod tests {
     /// facture réglée en partie porte le RESTE DÛ PLUS LES FRAIS NON ENCAISSÉS ;
     /// la référence (QRR ou aucune) est celle de la facture, à l'identique — c'est
     /// ce que lit le rapprochement ; le message, lui, dit « Rappel N de la facture
-    /// X », non plus « Facture X ». Note (L-P1-2) : le rapprochement lit le numéro
-    /// par contenance ; « Rappel 1 de la facture 12 » contient aussi « 1 », limite
-    /// assumée (le montant exact et le `LIMIT` bornent le dégât).
+    /// X », non plus « Facture X ». Sans référence QR, le rapprochement y cherche
+    /// le numéro complet, d'une lettre et de six caractères au moins (Story 116-5) :
+    /// « Rappel 1 de la facture 12 » ne désigne ni la 1 ni la 12.
     #[test]
     fn reminder_qr_carries_the_amount_due_and_keeps_the_reference() {
         let amounts = ReminderAmounts {
@@ -1959,7 +2056,7 @@ mod tests {
                 "CH",
                 "CH",
                 PdfDocument::Reminder(amounts),
-                "Rappel 2 de la facture",
+                sans_periode("Rappel 2 de la facture"),
                 &TvaDuDocument::default(),
                 "TVA",
             )
@@ -2039,7 +2136,7 @@ mod tests {
                 "CH",
                 "CH",
                 PdfDocument::Reminder(nul),
-                "Facture",
+                sans_periode("Facture"),
                 &TvaDuDocument::default(),
                 "TVA",
             ),
@@ -2600,19 +2697,121 @@ mod tests {
     #[test]
     fn s671_the_qr_message_never_cuts_the_number() {
         let numero = "N".repeat(130);
-        let msg = qr_unstructured_message("Rappel 3 de la facture", &numero);
+        let msg = qr_unstructured_message(sans_periode("Rappel 3 de la facture"), &numero);
         // « Rappel 3 » (la coupe tombe sur l'espace, retiré) + espace + numéro.
         assert_eq!(msg, format!("Rappel 3 {numero}"));
         assert!(msg.chars().count() <= 140);
         assert_eq!(
-            qr_unstructured_message("Rappel 3 de la facture", "F-1"),
+            qr_unstructured_message(sans_periode("Rappel 3 de la facture"), "F-1"),
             "Rappel 3 de la facture F-1"
         );
         let enorme = "9".repeat(150);
         assert_eq!(
-            qr_unstructured_message("Rappel", &enorme).chars().count(),
+            qr_unstructured_message(sans_periode("Rappel"), &enorme)
+                .chars()
+                .count(),
             140
         );
+    }
+
+    /// Story 80-5a-bis (AC-4) — la période d'un loyer suit le numéro, dans la langue du
+    /// document, ASCII seulement : la QR n'admet pas les marques d'isolation des dates.
+    /// La plus longue des quatre langues tient, avec le plus long numéro admis (64).
+    #[test]
+    fn qr_d_un_loyer_porte_sa_periode_dans_les_quatre_langues() {
+        let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../kesh-i18n/locales");
+        let bundle = kesh_i18n::I18nBundle::load(&dir).unwrap();
+        let attendus = [
+            (
+                Locale::FrCh,
+                "Facture F-2027-0001, loyer du 01.02.2027 au 28.02.2027",
+            ),
+            (
+                Locale::DeCh,
+                "Rechnung F-2027-0001, Mietzins vom 01.02.2027 bis 28.02.2027",
+            ),
+            (
+                Locale::ItCh,
+                "Fattura F-2027-0001, pigione dal 01.02.2027 al 28.02.2027",
+            ),
+            (
+                Locale::EnCh,
+                "Invoice F-2027-0001, rent from 01.02.2027 to 28.02.2027",
+            ),
+        ];
+        for (locale, attendu) in attendus {
+            let document = PdfDocument::Invoice;
+            let prefixe = qr_message_prefix_for(&bundle, &locale, &document);
+            let periode = periode_du_message_qr(&bundle, &locale, &document, &loyer());
+            let message = MessageQr {
+                prefixe: &prefixe,
+                periode: periode.as_deref(),
+            };
+            let court = qr_unstructured_message(message, "F-2027-0001");
+            assert_eq!(court, attendu);
+            assert!(court.is_ascii(), "{court:?}");
+            // Story 116-5 — le rapprochement y retrouve le numéro, la période à sa suite.
+            assert!(
+                kesh_reconciliation::matching::cites_number(&court, "F-2027-0001"),
+                "{court}"
+            );
+            let numero = "F".repeat(64);
+            let long = qr_unstructured_message(message, &numero);
+            assert!(long.is_ascii() && long.chars().count() <= 140, "{long:?}");
+            assert!(long.ends_with(periode.as_deref().unwrap()), "{long}");
+            assert!(long.contains(&numero), "{long}");
+        }
+    }
+
+    /// Au-delà de 140 caractères, la période tombe, puis le préfixe se raccourcit ; le
+    /// numéro reste entier.
+    #[test]
+    fn qr_la_periode_tombe_avant_le_numero() {
+        let periode = "loyer du 01.02.2027 au 28.02.2027";
+        let message = MessageQr {
+            prefixe: "Facture",
+            periode: Some(periode),
+        };
+        // 7 + 1 + numéro + 2 + 33 : juste 140, puis un de trop.
+        let juste = "N".repeat(97);
+        assert_eq!(
+            qr_unstructured_message(message, &juste),
+            format!("Facture {juste}, {periode}")
+        );
+        let trop = "N".repeat(98);
+        assert_eq!(
+            qr_unstructured_message(message, &trop),
+            format!("Facture {trop}")
+        );
+        let enorme = "N".repeat(136);
+        assert_eq!(
+            qr_unstructured_message(message, &enorme),
+            format!("Fac {enorme}")
+        );
+    }
+
+    /// Un rappel, une facture ordinaire et une facture de décompte n'ont pas de période.
+    #[test]
+    fn qr_sans_periode_hors_d_un_loyer() {
+        let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../kesh-i18n/locales");
+        let bundle = kesh_i18n::I18nBundle::load(&dir).unwrap();
+        let periode = |document: PdfDocument, facture: &kesh_db::entities::Invoice| {
+            periode_du_message_qr(&bundle, &Locale::FrCh, &document, facture)
+        };
+        let rappel = PdfDocument::Reminder(ReminderAmounts {
+            amount_settled: dec!(0),
+            amount_due: dec!(100.00),
+            fees: dec!(0),
+            level_number: 1,
+        });
+        let decompte = kesh_db::entities::Invoice {
+            lease_kind: Some(LeaseKind::Statement),
+            ..loyer()
+        };
+        assert_eq!(periode(rappel, &loyer()), None);
+        assert_eq!(periode(PdfDocument::Invoice, &invoice()), None);
+        assert_eq!(periode(PdfDocument::Invoice, &decompte), None);
+        assert!(periode(PdfDocument::Invoice, &loyer()).is_some());
     }
 
     #[test]

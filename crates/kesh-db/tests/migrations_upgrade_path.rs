@@ -79,9 +79,9 @@ async fn apply_migrations_up_to(
     assert!(
         n <= all.len(),
         "apply_migrations_up_to: n={} > total={} — vérifier que le calcul \
-         `total - 79` (fenêtre d'upgrade, FRONTIÈRE figée à 34) reste \
+         `total - 81` (fenêtre d'upgrade, FRONTIÈRE figée à 34) reste \
          cohérent avec l'ajout de migrations futures. Si une migration a été ajoutée à \
-         la branche, l'assertion `total == 113` du test upgrade_path_preserves_data \
+         la branche, l'assertion `total == 115` du test upgrade_path_preserves_data \
          doit également échouer, c'est son rôle : elle signale qu'il faut décider \
          explicitement si la fenêtre s'élargit (bumper `total` seul) ou si la \
          frontière doit rester à 34 (bumper `total` ET la fenêtre). Cf. garde-fou \
@@ -98,8 +98,8 @@ async fn apply_migrations_up_to(
     sub.run(pool).await
 }
 
-/// AC #15a — cas générique upgrade path : `total - 79` migrations appliquées
-/// (**34** à ce jour) + seed + `MIGRATOR.run()` final, qui applique les **79**
+/// AC #15a — cas générique upgrade path : `total - 81` migrations appliquées
+/// (**34** à ce jour) + seed + `MIGRATOR.run()` final, qui applique les **81**
 /// dernières. Assertion : seed préservé à travers la fenêtre d'upgrade.
 ///
 /// ⚠️ Les nombres ci-dessus se recomptent, ils ne se relisent pas — cf. le
@@ -200,13 +200,15 @@ async fn upgrade_path_preserves_data(pool: MySqlPool) {
     // + leases (Story 80-1a, refs #223) = 102 sur la branche de l'Epic 80 ; reprise de main
     //   (v0.29.0) dans epic/80-baux-loyers, 2026-12-24 : les deux côtés gardés = 113
     //   (migration redatée 20261224000002, décision du Project Lead du 2026-12-24).
+    // + invoice_lease_link (Story 80-5a, refs #223) = 114.
+    // + company_manages_leases (Story 80-6, refs #223) = 115.
     let total = kesh_db::MIGRATOR.migrations.len();
     assert_eq!(
-        total, 113,
-        "113 migrations attendues (112 de la v0.29.0 + Story 80-1a : leases)"
+        total, 115,
+        "115 migrations attendues (112 de la v0.29.0 + Stories 80-1a : leases, 80-5a : invoice_lease_link, 80-6 : company_manages_leases)"
     );
 
-    // Étape 1 : applique toutes les migrations sauf les 79 dernières. La
+    // Étape 1 : applique toutes les migrations sauf les 81 dernières. La
     // fenêtre d'upgrade démarre donc à la 35ᵉ, `20260614000001_vat_accounts_config`
     // (Story 18-1a), et court jusqu'à la dernière du dépôt. Ne pas ré-énumérer
     // ici les migrations de la fenêtre : une liste nominative se périme à chaque
@@ -214,17 +216,17 @@ async fn upgrade_path_preserves_data(pool: MySqlPool) {
     // plus bas. Le seul nombre qui fait foi est celui du `total - N` ci-dessous.
     //
     // Note `total - N` : expression relative à la longueur totale, tandis que
-    // l'assertion `total == 113` ci-dessus est INTENTIONNELLEMENT codée en dur
+    // l'assertion `total == 114` ci-dessus est INTENTIONNELLEMENT codée en dur
     // pour fail-loud sur toute évolution non revue. À chaque migration ajoutée,
     // le mainteneur doit (1) bumper ce compte (2) incrémenter `N` du même pas,
     // de sorte que `total - N` — la frontière — reste **constant**.
     //
     // Frontière actuelle : **34**. Le test applique donc les 34 premières
     // migrations (jusqu'à `20260613000001_vat_rates_crud` incluse), seede des
-    // données, puis joue les 79 restantes comme « fenêtre d’upgrade ».
+    // données, puis joue les 81 restantes comme « fenêtre d’upgrade ».
     //
-    // ⚠️ `N` DOIT être incrémenté en même temps que `total`. Le laisser à 78
-    // avec `total = 113` porterait la frontière à 35 : le test continuerait de
+    // ⚠️ `N` DOIT être incrémenté en même temps que `total`. Le laisser à 80
+    // avec `total = 115` porterait la frontière à 35 : le test continuerait de
     // passer en testant une fenêtre plus étroite d'une migration.
     // Story 16-1a : 21 → 22, frontière inchangée (56 - 22 = 55 - 21 = 34).
     // Story 16-1a-bis : 22 → 23, frontière inchangée (57 - 23 = 34).
@@ -328,16 +330,18 @@ async fn upgrade_path_preserves_data(pool: MySqlPool) {
     // (112 - 78 = 34).
     // Reprise de main (v0.29.0) dans epic/80-baux-loyers (Story 80-1a : leases) : 78 → 79,
     // frontière inchangée (113 - 79 = 34).
+    // Story 80-5a : 79 → 80, frontière inchangée (114 - 80 = 34).
+    // Story 80-6 (company_manages_leases) : 80 → 81, frontière inchangée (115 - 81 = 34).
     //
     // ⚠️ J'ai d'abord porté `total` à 69 SANS toucher à ce soustracteur : le socle
     // est alors passé de 34 à 35 migrations, la fenêtre a glissé d'un cran, et le
     // test a rougi non plus sur son compteur mais sur `COUNT(accounts) : expected
     // 4, got 2` — un échec qui ne ressemble en rien à sa cause. *Les deux nombres
     // se bougent du même pas, et le commentaire ci-dessus le disait.*
-    let n_before_upgrade_window = total - 79;
+    let n_before_upgrade_window = total - 81;
     apply_migrations_up_to(&pool, n_before_upgrade_window)
         .await
-        .expect("apply_migrations_up_to(total - 79) failed");
+        .expect("apply_migrations_up_to(total - 81) failed");
 
     // Étape 2 : seed 1 company + 1 user + 2 accounts + 1 invoice + 1 contact.
     let company_id: i64 = sqlx::query_scalar(
@@ -3529,6 +3533,31 @@ async fn reglement_brut(
     .unwrap();
 }
 
+/// Les `CHECK` de `t` (`invoice_lines` ou `credit_note_lines`) après la montée
+/// jusqu'à la dernière migration, triées : celles d'origine, celles des documents
+/// codés (Story 85-2) et, pour `invoice_lines` seule, celles de la nature d'une ligne
+/// de bail (Story 80-5a).
+fn contraintes_de_lignes(t: &str) -> Vec<String> {
+    let mut noms = vec![
+        "description_not_empty",
+        "line_total_non_negative",
+        "line_type",
+        "price_type",
+        "priced_quantity",
+        "unit_price_non_negative",
+        "unpriced_neutral",
+        "unpriced_no_vat_code",
+        "vat_rate_range",
+    ];
+    if t == "invoice_lines" {
+        noms.extend(["lease_nature", "unpriced_no_lease_nature"]);
+    }
+    let mut noms: Vec<String> = noms.iter().map(|c| format!("chk_{t}_{c}")).collect();
+    // L'ordre de `information_schema` : « _ » y suit les lettres.
+    noms.sort_by_key(|n| n.to_ascii_uppercase());
+    noms
+}
+
 /// T1 (AC2, AC9 f) — une base 0.19.0 peuplée **en SQL brut de forme 0.19.0**
 /// (jamais par le dépôt, qui écrit `line_type`) : factures payée et au PDF
 /// figé, impayée à deux taux et arrondie, annulée par un avoir à huit lignes,
@@ -3866,22 +3895,7 @@ async fn line_types_migration_keeps_real_invoices(pool: MySqlPool) {
         .fetch_all(&pool)
         .await
         .unwrap();
-        let attendues: Vec<String> = [
-            "description_not_empty",
-            "line_total_non_negative",
-            "line_type",
-            "priced_quantity",
-            // Story 85-2 : les deux contraintes des documents codés, posées
-            // par la montée jusqu'à la dernière migration.
-            "price_type",
-            "unit_price_non_negative",
-            "unpriced_neutral",
-            "unpriced_no_vat_code",
-            "vat_rate_range",
-        ]
-        .iter()
-        .map(|c| format!("chk_{t}_{c}"))
-        .collect();
+        let attendues = contraintes_de_lignes(t);
         assert_eq!(checks, attendues, "{t} : contraintes CHECK");
         let unique: i64 = sqlx::query_scalar(
             "SELECT COUNT(*) FROM information_schema.TABLE_CONSTRAINTS \
@@ -4085,22 +4099,7 @@ async fn line_types_migration_resumes_after_a_half_run(pool: MySqlPool) {
         .fetch_all(&pool)
         .await
         .unwrap();
-        let attendues: Vec<String> = [
-            "description_not_empty",
-            "line_total_non_negative",
-            "line_type",
-            "priced_quantity",
-            // Story 85-2 : les deux contraintes des documents codés, posées
-            // par la montée jusqu'à la dernière migration.
-            "price_type",
-            "unit_price_non_negative",
-            "unpriced_neutral",
-            "unpriced_no_vat_code",
-            "vat_rate_range",
-        ]
-        .iter()
-        .map(|c| format!("chk_{t}_{c}"))
-        .collect();
+        let attendues = contraintes_de_lignes(t);
         assert_eq!(checks, attendues, "{t} : contraintes après la reprise");
     }
     let succes: bool = sqlx::query_scalar("SELECT success FROM _sqlx_migrations WHERE version = ?")

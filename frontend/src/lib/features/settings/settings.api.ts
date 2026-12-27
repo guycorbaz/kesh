@@ -11,6 +11,7 @@ import type {
 	UpdateCompanyIdeRequest,
 	UpdateCompanyNameRequest,
 	UpdateCurrencySettingsRequest,
+	UpdateLeasesSettingsRequest,
 	UpdateSessionSettingsRequest
 } from './settings.types';
 
@@ -24,6 +25,14 @@ export async function updateCurrencySettings(
 	req: UpdateCurrencySettingsRequest
 ): Promise<CompanyJson> {
 	return apiClient.put<CompanyJson>('/api/v1/companies/current/currency-settings', req);
+}
+
+/**
+ * Story 80-6 (AC-8) — règle « Gérer des loyers et des baux », qui montre ou cache le groupe « Loyers et
+ * baux » du menu. Administrateur seul, verrou optimiste. Rend la société à jour.
+ */
+export async function updateLeasesSettings(req: UpdateLeasesSettingsRequest): Promise<CompanyJson> {
+	return apiClient.put<CompanyJson>('/api/v1/companies/current/leases-settings', req);
 }
 
 export async function fetchCompanyCurrent(): Promise<CompanyCurrentResponse> {

@@ -1906,7 +1906,14 @@ const ATTENDU = {
 	// Fusion de 114-6 dans l'Epic 114 (114-3, 114-4 et 114-5 déjà présentes) : les deux côtés gardés ; **5838**, relevé par la garde (« expected 5838 to be 0 »).
 	// Reprise de main (Epic 114) dans epic/80-baux-loyers (2026-12-26) : les deux côtés gardés ; 5848 + (5838 − 5736) = **5950**, relevé par la garde.
 	// Story 80-6, lot A (menu « Loyers et baux ») : **5950 → 5949** (−1 : le titre de section de la liste des baux, retiré ; les entrées du menu passent par `i18nKey`), relevé par la garde.
-	sitesTotal: 5949,
+	// Story 80-4c (immeubles et objets) : **5949 → 6045** (+96 : la liste, la fiche, le panneau de l'objet et les fenêtres de `features/buildings`), relevé par la garde (« expected 6045 to be 5949 »).
+	// Story 80-4c-bis (fiche et liste de bail) : **6045 → 6091** (+46 : objet, périodicité, charges, filtres de la liste, liens entre objet et bail, moins les champs retirés), relevé par la garde (« expected 6091 to be 6045 »).
+	// **6102** (Story 80-6, lot B, 2026-12-27) : 6091 + 11, la section « Loyers et baux » des Paramètres
+	// (dix dans le composant, son titre dans la page).
+	// Story 116-5 (#223) : **5950 → 5951** — la communication du virement (`TransactionDetails.svelte`), relevé par la garde.
+	// Story 116-6 (#223) : **5951 → 5963** — la ligne en attente d'un geste (`ReconciliationProposals.svelte`, 8) et le panneau de choix (`InvoiceChoicePanel.svelte`, 4), relevé par la garde.
+	// Réunion de l'Epic 116 dans story/80-lot-loyers (2026-12-27) : les deux côtés gardés ; 6102 + (5963 − 5950) = **6115**.
+	sitesTotal: 6115,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée
@@ -2342,8 +2349,9 @@ const FAMILLES_RESOLUES: Record<string, readonly string[]> = {
 		'admin-mcp-prompts',
 		// Story 83-2b (AC-1) — l'écran Mensuel → Décompte TVA.
 		'vat-form',
-		// Story 80-6, lot A (refs #223) — le groupe « Loyers et baux » et son entrée « Baux ».
-		'loyers-baux', 'leases'
+		// Story 80-6, lot A (refs #223) — le groupe « Loyers et baux » et son entrée « Baux » ;
+		// Story 80-4c — son entrée « Immeubles ».
+		'loyers-baux', 'leases', 'buildings'
 	],
 	// routes/(app)/reports/+page.svelte:628 — table `labelKey` des onglets (Story 83-6 :
 	// l'onglet TVA retiré, sa clé de libellé avec lui)

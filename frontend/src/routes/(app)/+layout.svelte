@@ -98,7 +98,8 @@
 	// vingt entrées. Les trois clés `nav-quotidien` / `nav-mensuel` / `nav-administration`
 	// **existaient déjà, traduites dans les quatre catalogues** : elles étaient écrites et
 	// jamais câblées. (Story 23-3b, site 6.)
-	const navGroups: Array<{ key: string; i18nKey: string; fallback: string; items: NavItem[]; comptableOnly?: NavItem[]; adminOnly?: NavItem[] }> = [
+	// `requires` : le groupe ne se montre que si la société a ce réglage (story 80-6, AC-15).
+	const navGroups: Array<{ key: string; i18nKey: string; fallback: string; requires?: 'leases'; items: NavItem[]; comptableOnly?: NavItem[]; adminOnly?: NavItem[] }> = [
 		{
 			key: 'quotidien',
 			i18nKey: 'nav-quotidien',
@@ -166,12 +167,16 @@
 		// Story 80-6, lot A (refs #223) — tout ce qui touche aux loyers et aux baux, pour tout rôle
 		// (la Consultation lit les baux). Ordre décidé par le Project Lead le 2026-12-26 (D9) :
 		// Baux, Loyers du mois, Immeubles. Chaque entrée arrive avec la story qui livre son écran
-		// (D3) : aucune n'est posée d'avance.
+		// (D3) : aucune n'est posée d'avance. Le réglage de la société le montre (lot B, AC-15).
 		{
 			key: 'loyers',
 			i18nKey: 'nav-loyers-baux',
 			fallback: 'Loyers et baux',
-			items: [{ i18nKey: 'nav-leases', fallback: 'Baux', href: '/leases' }],
+			requires: 'leases',
+			items: [
+				{ i18nKey: 'nav-leases', fallback: 'Baux', href: '/leases' },
+				{ i18nKey: 'nav-buildings', fallback: 'Immeubles', href: '/leases/buildings' },
+			],
 		},
 		{
 			key: 'administration',
@@ -249,6 +254,13 @@
 			],
 		},
 	];
+
+	/**
+	 * Les groupes montrés. Le filtre ne sert qu'au rendu : la recherche du groupe d'un chemin et le choix
+	 * mémorisé gardent les quatre, si bien que sur `/leases`, menu caché, aucun autre groupe ne s'ouvre
+	 * (AC-16).
+	 */
+	const shownGroups = $derived(navGroups.filter((g) => g.requires !== 'leases' || companyIdentity.managesLeases));
 
 	function getItemLabel(item: NavItem): string {
 		if ('i18nKey' in item) {
@@ -431,7 +443,7 @@
 			class="sticky top-14 flex max-h-[calc(100vh-3.5rem)] flex-col overflow-y-auto"
 			style="padding: var(--kesh-padding); overscroll-behavior: auto;"
 		>
-			{#each navGroups as group, i}
+			{#each shownGroups as group, i (group.key)}
 				{#if i > 0}
 					<Separator class="my-2" />
 				{/if}

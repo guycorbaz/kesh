@@ -43,6 +43,7 @@ function makeProposal(amount: string = '-10700.00'): ReconciliationProposal {
 			amount,
 			currency: 'CHF',
 			counterpartyName: 'BATCH SALARIES',
+			details: '',
 		},
 		candidates: [],
 		notice: null,

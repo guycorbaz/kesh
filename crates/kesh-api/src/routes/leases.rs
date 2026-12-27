@@ -29,6 +29,7 @@ use kesh_core::leases::{
     self as rules, AmountEntry, ChargesRegime, LeaseDraft, LeaseRuleError, LeaseState,
 };
 use kesh_db::entities::audit_log::Acteur;
+use kesh_db::entities::contact::Contact;
 use kesh_db::entities::lease::{
     LeaseAmount, LeaseFields, LeaseWithAmounts, NewLease, NewLeaseAmount,
 };
@@ -281,7 +282,7 @@ pub struct LeaseResponse {
 
 /// Une ligne persistée, vue par les règles de `kesh-core`. Un régime inconnu,
 /// que la contrainte de la base exclut, est une erreur interne.
-fn amount_entry(a: &LeaseAmount) -> Result<AmountEntry, AppError> {
+pub(super) fn amount_entry(a: &LeaseAmount) -> Result<AmountEntry, AppError> {
     Ok(AmountEntry {
         valid_from: a.valid_from,
         rent_amount: a.rent_amount,
@@ -509,10 +510,15 @@ fn fields_of(req: LeaseRequest) -> Result<LeaseFields, AppError> {
 }
 
 /// Le locataire existe, est de la société et n'est pas archivé : contrôlé à la
-/// création seulement, puisqu'il ne se change pas (Story 80-4b).
-async fn check_tenant(state: &AppState, company_id: i64, contact_id: i64) -> Result<(), AppError> {
+/// création d'une fiche, puisqu'il ne se change pas (Story 80-4b), et avant chaque
+/// facture de loyer (Story 80-5a).
+pub(super) async fn check_tenant(
+    state: &AppState,
+    company_id: i64,
+    contact_id: i64,
+) -> Result<Contact, AppError> {
     match contact_of_company(&state.pool, contact_id, company_id).await? {
-        Ok(_) => Ok(()),
+        Ok(contact) => Ok(contact),
         Err(ContactRefusal::Unknown) => Err(AppError::Lease(LeaseError::TenantInvalid)),
         Err(ContactRefusal::Archived) => Err(AppError::Lease(LeaseError::TenantArchived)),
     }
@@ -563,8 +569,7 @@ async fn check_vat_code(
 ///   s'y ajoutent celles des baux à venir et des périodicités de plusieurs mois
 ///   de la page.
 ///
-/// Un code porté mais introuvable (la clé étrangère l'exclut) rend `null`, sans
-/// passer pour un « bail sans code ».
+/// Les lectures sont à [`vat_code_issues_at`].
 async fn vat_code_issues(
     state: &AppState,
     company_id: i64,
@@ -575,18 +580,27 @@ async fn vat_code_issues(
         .iter()
         .map(|l| {
             if l.lease.active {
-                rules::prochain_loyer_facturable(
-                    l.lease.start_date,
-                    l.lease.end_date,
-                    l.lease.billing_months,
-                    l.lease.billing_anchor_month,
-                    today,
-                )
+                rules::prochain_loyer_facturable(&l.lease.calendrier(), today)
             } else {
                 None
             }
         })
         .collect();
+    vat_code_issues_at(state, company_id, fiches, &jours).await
+}
+
+/// Le même avertissement, chaque fiche jugée à **sa** date de `jours` (même rang) ;
+/// aucun sans date. L'état du mois des loyers y donne le début de chaque période
+/// (Story 80-5a-bis).
+///
+/// Un code porté mais introuvable (la clé étrangère l'exclut) rend `null`, sans
+/// passer pour un « bail sans code ».
+pub(super) async fn vat_code_issues_at(
+    state: &AppState,
+    company_id: i64,
+    fiches: &[&LeaseWithAmounts],
+    jours: &[Option<NaiveDate>],
+) -> Result<Vec<Option<&'static str>>, AppError> {
     if jours.iter().all(Option::is_none) {
         return Ok(vec![None; fiches.len()]);
     }
@@ -603,7 +617,7 @@ async fn vat_code_issues(
         }
     }
     let mut issues = Vec::with_capacity(fiches.len());
-    for (l, jour) in fiches.iter().zip(&jours) {
+    for (l, jour) in fiches.iter().zip(jours) {
         let Some(jour) = jour else {
             issues.push(None);
             continue;

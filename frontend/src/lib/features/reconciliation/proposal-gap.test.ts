@@ -68,6 +68,7 @@ function ligne(
 			amount,
 			currency: 'CHF',
 			counterpartyName: 'Atelier Vermeil',
+			details: '',
 		},
 		candidates: cand === null ? [] : [candidate(cand)],
 		notice: null,

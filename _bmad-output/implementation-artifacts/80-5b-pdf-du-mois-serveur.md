@@ -1,6 +1,6 @@
 # Story 80-5b : le PDF réuni des loyers du mois, serveur
 
-Status: ready-for-dev (née le 2026-12-26 de la coupe de la fiche du même numéro ; validation terminée le même jour)
+Status: done (close le 2026-12-27)
 
 *Née le 2026-12-26 de la coupe de l'ancienne 80-5b, « les loyers du mois, écran et PDF », décidée par le Project Lead le
 même jour. L'écran est à la **80-5c** (`80-5c-loyers-du-mois-ecran.md`), qui garde l'historique entier et le tableau des
@@ -152,16 +152,16 @@ constater le rouge, restaurer, **toucher le fichier**) :
 
 ## Tâches
 
-- [ ] **T0 — Départ** : relire les 80-5a et 80-5a-bis **livrées**, en particulier le helper d'erreur et la lecture de l'état
+- [x] **T0 — Départ** : relire les 80-5a et 80-5a-bis **livrées**, en particulier le helper d'erreur et la lecture de l'état
   du mois ; mesurer la taille d'un PDF émis et celle d'un lot de cinquante, à consigner.
-- [ ] **T1 — Tests rouges** ; commit.
-- [ ] **T2 — Assemblage** dans `kesh-qrbill` (AC-4) ; commit.
-- [ ] **T3 — Sommaire et fichier du PDF** (AC-1 à AC-3), registre et guide de l'API (AC-5) ; commit.
-- [ ] **T4 — Textes et manuel d'administration** (AC-6, AC-7 ; `.tex` seulement) : `mise-a-jour-de-kesh.tex`, § « Passer à la
+- [x] **T1 — Tests rouges** ; commit.
+- [x] **T2 — Assemblage** dans `kesh-qrbill` (AC-4) ; commit.
+- [x] **T3 — Sommaire et fichier du PDF** (AC-1 à AC-3), registre et guide de l'API (AC-5) ; commit.
+- [x] **T4 — Textes et manuel d'administration** (AC-6, AC-7 ; `.tex` seulement) : `mise-a-jour-de-kesh.tex`, § « Passer à la
   0.31.0 » (les deux routes `GET`, qui figent des PDF) ; commit.
-- [ ] **T5 — Recette du fichier** et les 9 mutations : trois factures dont une de deux pages, imprimées en PDF, bulletins
+- [x] **T5 — Recette du fichier** et les 9 mutations : trois factures dont une de deux pages, imprimées en PDF, bulletins
   comparés à ceux des PDF séparés ; données inventées, captures hors du dépôt (`kesh-gate-logs/`) ; commit.
-- [ ] **T6 — Gates** : base remise à zéro, gate complet, contrôles du frontend, E2E complet au dernier commit de code ;
+- [x] **T6 — Gates** : base remise à zéro, gate complet, contrôles du frontend, E2E complet au dernier commit de code ;
   Dev Agent Record ; push de la branche `story/…`.
 
 ## Dev Notes
@@ -180,6 +180,11 @@ constater le rouge, restaurer, **toucher le fichier**) :
 - **Mémoire et durée** : 500 documents d'une centaine de kilo-octets au plus tiennent en mémoire ; la mesure du T0 le
   confirme. Le premier sommaire fige, donc écrit : la configuration de serveur frontal donnée au manuel coupe à 300 s. La
   relance adopte ce qui est déjà figé.
+- **Angles morts assumés** (revue de code, passe 1). *Mémoire* : la borne de 500 factures vaut par requête, non entre
+  requêtes ; plusieurs lots demandés en même temps s'additionnent (environ 110 Mo au plus haut pour 500, mesurés). *Recto
+  verso* : les factures se suivent sans page blanche ; imprimée des deux côtés, la première page d'une facture peut sortir
+  au dos de la précédente. L'écran et le manuel utilisateur disent d'imprimer en recto (80-5c) ; insérer une page
+  blanche serait une décision du Project Lead, à qui l'orchestrateur la soumet.
 - **Périmètre exclu** : tout écran, et ce qu'il dit des absentes (80-5c) ; envoi par e-mail ; courriers ; filigrane ou page
   de garde.
 - **Recoupements** : `kesh-qrbill` avec la story de #2218 ; `audit_route_registry.rs` et `docs/api-external.md` avec les 80-5a
@@ -218,12 +223,103 @@ constater le rouge, restaurer, **toucher le fichier**) :
   **L-e** corrigé : le test de l'assemblage en échec est situé dans `kesh-api`, où l'erreur se traduit. Texte seul,
   contrôlé au grep ; la fiche reste prête. Compte inchangé.
 
+- 2026-12-27 — **Développée** (Opus 5.6). Aucune règle ne change ; écarts et gates au Dev Agent Record.
+
+- 2026-12-27 — **Revue de code terminée en une passe** : passe 1, complète (contexte frais, Sonnet 5.6), sur `c29cc9fdb`,
+  0/0/0/3 ; rapport hors dépôt, `kesh-gate-logs/e80/`. **L1** (recto verso) et **L3** (mémoire entre requêtes) : angles
+  morts écrits aux Dev Notes, « Imprimez en recto » ajouté à la 80-5c. **L2** (attributs hérités non éprouvés) : un test
+  neuf, vu rouge par mutation. Aucun code de production ne change depuis la passe, donc aucune passe de plus. *Joué après
+  la passe* : `fmt`, `clippy --workspace --all-targets`, `assemblage` (9), `lease_invoices_pdf_e2e` (19), les cinq tests
+  unitaires du module de la route, mutations M6, M7, M9 et H. *Reste* : gate complet, contrôles du frontend et E2E
+  complet, communs au lot des loyers.
+
+- 2026-12-27 — **Réunion des loyers** : `story/80-lot-loyers` (`9a75ba4cf` : 80-4c, 80-4c-bis, 80-6, 80-5a, 80-5a-bis, 116-5,
+  116-6) fusionnée ici (`c9837f7df`). Aucun code du PDF ne change : la 116-5 n'y touche que des commentaires et des tests. *Joué
+  sur la fusion* : `fmt`, `clippy --workspace --all-targets`, 6936 tests ciblés (6936 verts ; `kesh-db` entier compris),
+  contrôles du frontend et 11333 tests Vitest. *Reste* : gate complet et E2E complet.
+- 2026-12-27 — **clôture** : gate complet et E2E complet verts, communs à la réunion des loyers : `gate-ci.sh` 10 364 passés, 0 échec, 43 ignorés sur `c9837f7df` ; E2E 926 passés, 28 ignorés, 7 échecs, tous de la KF-029, sur `7e04451b4` (la fiche de la 80-5b seule les sépare).
+
 ## Dev Agent Record
 
 ### Agent Model Used
 
+Opus 5.6 (`claude-opus-5-6`), 2026-12-27.
+
 ### Debug Log References
+
+Hors dépôt, `kesh-gate-logs/s80-5b/` : PDF réuni, PDF séparés, sommaire, images des pages, journaux.
 
 ### Completion Notes List
 
+**T0, relu au code livré.** `blocker_de` est devenu `corps_d_erreur` (`errors.rs`) ; `invoice_pdf_service.rs` est sous
+`routes/`. L'état du mois ne garde qu'une facture par bail : le PDF part donc de la liste brute, par `baux_et_loyers`,
+extraite de `lire_l_etat` et commune aux deux. `uq_invoices_lease_rent` garantit une seule facture de loyer par bail et par
+début de période.
+
+**Ce qui est livré.**
+- `kesh_qrbill::assembler` : un document neuf où chaque objet atteint depuis une page se recopie sous un identifiant neuf.
+  `lopdf` **écarte en silence** un objet illisible : un nombre de pages différent de celui annoncé, ou un objet désigné
+  et absent, refuse l'assemblage. Un seul document rend ses propres octets.
+- `routes/lease_invoices_pdf.rs` : `documents_du_mois`, seul chemin du sommaire (qui jette les octets) et du fichier (qui les
+  garde). Une erreur du client et `PDF_GENERATION_FAILED` n'écartent que leur facture ; toute autre erreur du serveur
+  arrête le lot.
+- `issued_invoice_pdf::get_or_freeze_for_batch` distingue un PDF altéré (`INVOICE_PDF_INTEGRITY`) d'une panne de lecture ;
+  `get_or_freeze` rend toujours `500` pour une facture seule.
+- Mise en commun : `PdfContext::new`, `reponse_pdf` (facture, avoir, loyers), montage des tests de loyers dans
+  `tests/common/loyers.rs` (assertions de `lease_invoices_e2e.rs` inchangées).
+
+**Écarts à la fiche.**
+- La période « commence ce mois » se juge sur le mois de `lease_period_start`, non sur l'égalité avec le 1er : le résultat
+  est le même tant que toute période commence un 1er.
+- Le manuel d'administration dit aussi, à la portée des clés (`securite.tex`), que ces lectures figent.
+- Aucun numéro de règle du manuel employé (R2160 à R2179 libres) : ils ne marquent que le manuel utilisateur, à la 80-5c.
+
+**Mutations** : les neuf jouées, toutes rouges sur leur test, source restaurée et tests repassés au vert. M6, M7 et M9 l'ont
+été après la revue de code, avec une dixième hors tableau, **H** : la boucle qui rend à la page ses attributs hérités
+(`assemblage.rs`) retirée, `attributs_herites_portes_par_la_page` rougit.
+
+**Recette du fichier** (serveur réel, données inventées, QR-IBAN) : trois factures imprimables, dont une de trois pages, un
+ordre permanent et une adresse incomplète. Les cinq pages du fichier réuni sont identiques au pixel (150 ppp) à celles des
+PDF séparés ; trois codes QR lus, dans l'ordre, montants et numéros conformes aux factures, trois références distinctes ;
+`mutool` et `gs` lisent le fichier sans erreur. Le sommaire nomme les deux absentes, le fichier se dit `-incomplet`.
+
+**Mesures** (binaire de développement) : un PDF émis, 90 à 103 Ko. Cinquante factures : 4,7 Mo ; sommaire 0,7 s au premier
+appel, fichier 0,6 s. Cinq cents : 47 Mo ; sommaire 8,3 s, fichier 3,1 s ; mémoire du serveur de 138 à 247 Mo au plus haut.
+
+**Contrôles joués.** Rouge d'abord : 26 des 27 tests neufs rouges (le 27e, `objet_perdu_a_la_lecture_refuse`, attend une
+erreur, que le bouchon rendait toujours), `lease_invoices_e2e` vert. Code écrit : 1725 tests ciblés (`kesh-qrbill`,
+`kesh-i18n`, unitaires de `kesh-api` et ses binaires touchés), 1724 verts et un rouge de montage
+(`aucune_facture_a_imprimer`), corrigé. À la fin : `fmt` et `clippy --workspace --all-targets` verts, `lease_invoices_e2e`
+(72), `lease_invoices_pdf_e2e` (19) et `assemblage` (8, puis 9 après la revue) verts. **Restent à l'orchestrateur** : gate complet, contrôles du
+frontend, E2E complet (T6). Le manuel n'a pas été composé en PDF.
+
 ### File List
+
+- `_bmad-output/implementation-artifacts/80-5b-pdf-du-mois-serveur.md`
+- `_bmad-output/implementation-artifacts/sprint-status.yaml`
+- `crates/kesh-api/src/errors.rs`
+- `crates/kesh-api/src/lib.rs`
+- `crates/kesh-api/src/routes/credit_notes.rs`
+- `crates/kesh-api/src/routes/invoice_email.rs`
+- `crates/kesh-api/src/routes/invoice_pdf.rs`
+- `crates/kesh-api/src/routes/invoice_pdf_service.rs`
+- `crates/kesh-api/src/routes/issued_invoice_pdf.rs`
+- `crates/kesh-api/src/routes/lease_invoices.rs`
+- `crates/kesh-api/src/routes/lease_invoices_pdf.rs`
+- `crates/kesh-api/src/routes/mod.rs`
+- `crates/kesh-api/tests/audit_route_registry.rs`
+- `crates/kesh-api/tests/common/loyers.rs`
+- `crates/kesh-api/tests/common/mod.rs`
+- `crates/kesh-api/tests/lease_invoices_e2e.rs`
+- `crates/kesh-api/tests/lease_invoices_pdf_e2e.rs`
+- `crates/kesh-api/tests/textes_coherents.rs`
+- `crates/kesh-i18n/locales/de-CH/messages.ftl`
+- `crates/kesh-i18n/locales/en-CH/messages.ftl`
+- `crates/kesh-i18n/locales/fr-CH/messages.ftl`
+- `crates/kesh-i18n/locales/it-CH/messages.ftl`
+- `crates/kesh-qrbill/src/assemblage.rs`
+- `crates/kesh-qrbill/src/lib.rs`
+- `crates/kesh-qrbill/tests/assemblage.rs`
+- `docs/api-external.md`
+- `docs/manual/fr/chapitres/administration/mise-a-jour-de-kesh.tex`
+- `docs/manual/fr/chapitres/administration/securite.tex`

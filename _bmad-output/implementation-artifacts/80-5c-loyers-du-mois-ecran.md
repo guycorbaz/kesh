@@ -281,7 +281,7 @@ Les noms de clés, de codes, de `data-testid` et de fonctions sont des propositi
 | `pdf` | Télécharger le PDF du mois | PDF des Monats herunterladen | Scaricare il PDF del mese | Download the PDF of the month |
 | `total` | Total du mois | Total des Monats | Totale del mese | Total for the month |
 | `total-note` | Montants hors TVA, sans les factures annulées. « À préparer » compte aussi un loyer que Kesh ne pourra pas préparer, et un loyer déjà facturé à la main tant qu’il n’est pas préparé ; le préparer crée une seconde facture, en brouillon. | Beträge ohne MWST, ohne stornierte Rechnungen. «Vorzubereiten» zählt auch einen Mietzins mit, den Kesh nicht vorbereiten kann, und einen bereits von Hand verrechneten Mietzins, solange er nicht vorbereitet ist; bereiten Sie ihn vor, entsteht eine zweite Rechnung als Entwurf. | Importi IVA esclusa, senza le fatture annullate. «Da preparare» comprende anche una pigione che Kesh non potrà preparare, e una pigione già fatturata a mano finché non è preparata; prepararla crea una seconda fattura, in bozza. | Amounts excluding VAT, without cancelled invoices. "To prepare" also counts a rent that Kesh will not be able to prepare, and a rent already invoiced by hand until it is prepared; preparing it creates a second invoice, as a draft. |
-| `pdf-help` | Un seul fichier, à imprimer : une facture après l’autre. | Eine einzige Datei zum Drucken: eine Rechnung nach der anderen. | Un solo file da stampare: una fattura dopo l’altra. | A single file to print: one invoice after another. |
+| `pdf-help` | Un seul fichier, à imprimer : une facture après l’autre. Imprimez en recto. | Eine einzige Datei zum Drucken: eine Rechnung nach der anderen. Drucken Sie einseitig. | Un solo file da stampare: una fattura dopo l’altra. Stampate solo sul fronte. | A single file to print: one invoice after another. Print single-sided. |
 | `pdf-loading` | Assemblage… | Wird zusammengestellt… | Assemblaggio… | Assembling… |
 | `pdf-none` | Aucune facture validée à imprimer pour ce mois. | Keine validierte Rechnung zum Drucken für diesen Monat. | Nessuna fattura convalidata da stampare per questo mese. | No validated invoice to print for this month. |
 | `pdf-absent` | Absentes du PDF : | Nicht im PDF: | Assenti dal PDF: | Not in the PDF: |
@@ -467,7 +467,8 @@ Dev Agent Record et au prompt de la revue. États à capturer :
     facturation) ; une facture annulée ou en brouillon n'y est pas, et **une facture refaite à la main après une
     annulation s'imprime depuis sa fiche** ; **500 factures au plus, ordres permanents non comptés : au-delà, aucun
     fichier du mois, l'écran le dit, et chaque facture se télécharge depuis sa fiche** ; un premier téléchargement long,
-    coupé par le serveur frontal, se relance : il reprend où il en était ;
+    coupé par le serveur frontal, se relance : il reprend où il en était ; **imprimez en recto** : en recto verso, la
+    première page d'une facture peut sortir au dos de la précédente, donc chez un autre locataire ;
   - facture née des loyers du mois : ce qui est éteint et pourquoi (renvoi à la règle de la 80-5a) ;
   - droits : renvoi à la règle de la 80-5a-bis ; seul ajout, tout rôle télécharge le PDF ;
   - Kesh n'envoie pas les factures du mois par e-mail en une fois et n'écrit aucun courrier ;
@@ -481,7 +482,7 @@ Dev Agent Record et au prompt de la revue. États à capturer :
   réglée. Sinon, Kesh ne prépare aucune facture de loyer, quel que soit le code du bail : *Préparer* est éteint, et un avis
   mène à *Paramètres* → *TVA*. »
 
-  *Phrases à recontrôler* : R1957, R531, R554. Capture neuve de l'écran du mois, données inventées. Le PDF du
+  *Phrases à recontrôler* : R1957, R531, R554, R2011 (ordre permanent). Capture neuve de l'écran du mois, données inventées. Le PDF du
   manuel ne se commite pas ; brochure et fiche technique se relisent à la release, la fonction y étant neuve.
 - [ ] **T6 — Recette visuelle** et les 5 mutations du tableau ; commit.
 - [ ] **T7 — Gates** : base remise à zéro, gate complet, contrôles du frontend, E2E complet au dernier commit de code ;
@@ -670,6 +671,10 @@ Jusqu'à l'entrée de la coupe, les numéros (critères, tâches, mutations) son
   boucle : Opus 0/0/2/7, Opus 0/0/1/7, Sonnet 0/0/1/6, Haiku 0/0/0/5 après reclassement. **Validation terminée** : aucun
   finding au-dessus de LOW ; ce dernier lot, texte seul, est contrôlé au grep, sans passe de plus. Trois modules,
   19 critères, 8 tâches, 5 mutations, aucune question ouverte.
+
+- 2026-12-27 — **« Imprimez en recto »** ajouté à `pdf-help` (quatre langues) et au manuel (T5), depuis la revue de code de
+  la 80-5b (L1). Texte seul, compte inchangé. Une page blanche entre les factures serait une règle neuve : la question est
+  soumise au Project Lead par l'orchestrateur, rien n'est décidé.
 
 - 2026-12-27 — **Un E2E reçu de la 80-6** (lot B, passe 3 bis, M2, tranché par l'orchestrateur) : la facture d'un bail,
   menu caché, se prouve ici, où elle existe. Aucune règle changée ; compte inchangé.

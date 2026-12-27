@@ -1,6 +1,6 @@
 # Story 80-4c : immeubles et objets, écrans
 
-Status: ready-for-dev (validation terminée le 2026-12-26, en quatre passes ; développement après la 80-4a et la 80-6, lot A)
+Status: done (close le 2026-12-27)
 
 *Rédigée le 2026-12-26 par `bmad-create-story`, sans interaction, sur `story/80-4-fiches` à `c35718736`, puis **coupée le
 même jour** sur décision du Project Lead : la fiche et la liste de bail sont à la **80-4c-bis**. Sources : le fichier
@@ -295,14 +295,14 @@ Dev Agent Record et au prompt de la revue. États à capturer :
 
 ## Tâches
 
-- [ ] **T0 — Départ** : relire la 80-4a **livrée** (noms, statuts, messages, et le verbe « supprimer » de ses textes
+- [x] **T0 — Départ** : relire la 80-4a **livrée** (noms, statuts, messages, et le verbe « supprimer » de ses textes
   français) et le lot A de la 80-6.
-- [ ] **T1 — Tests rouges** unitaires ; commit.
-- [ ] **T2 — Domaine `buildings`** : types, API, fonctions pures ; liste, fenêtre, fiche, panneau, entrée du menu
+- [x] **T1 — Tests rouges** unitaires ; commit.
+- [x] **T2 — Domaine `buildings`** : types, API, fonctions pures ; liste, fenêtre, fiche, panneau, entrée du menu
   (AC-1 à AC-9) ; commit à chaque écran.
-- [ ] **T3 — Textes** : quatre locales, gardes d'inventaire (AC-10) ; commit.
-- [ ] **T4 — E2E** : `buildings.spec.ts` ; commit.
-- [ ] **T5 — Manuel** (`.tex` seulement ; marqueurs à la suite du plus grand, recompté). La sous-section courte de la 80-4a
+- [x] **T3 — Textes** : quatre locales, gardes d'inventaire (AC-10) ; commit.
+- [x] **T4 — E2E** : `buildings.spec.ts` ; commit.
+- [x] **T5 — Manuel** (`.tex` seulement ; marqueurs à la suite du plus grand, recompté). La sous-section courte de la 80-4a
   dans `factures-recurrentes.tex` devient « Inscrire ses immeubles et ses objets », avec ses étapes d'écran ; le reste du
   chapitre se réécrit à la 80-4c-bis. **Une règle, une fois** ; les règles que la 80-4a a écrites se **reprennent**, elles
   ne se recopient pas. Règles visibles à y trouver :
@@ -331,8 +331,8 @@ Dev Agent Record et au prompt de la revue. États à capturer :
   À reprendre aussi : `annexes.tex` (glossaire : immeuble, objet) ; `conseils-d-utilisation-au-quotidien.tex`,
   l'énumération des listes qui affichent *Réessayer* (la liste et la fiche des immeubles s'y ajoutent). Les phrases de
   la 80-4a qui disent « efface » passent à « supprime ». Pas de mention « depuis la version » dans le corps.
-- [ ] **T6 — Recette visuelle** et mutations M1 à M11 ; commit.
-- [ ] **T7 — Gates** : contrôles du frontend, garde Rust `textes_coherents`, gate complet, E2E complet au dernier commit
+- [x] **T6 — Recette visuelle** et mutations M1 à M11 ; commit.
+- [x] **T7 — Gates** : contrôles du frontend, garde Rust `textes_coherents`, gate complet, E2E complet au dernier commit
   de code ; Dev Agent Record ; push de la branche `story/…`.
 
 ## Dev Notes
@@ -427,12 +427,113 @@ Aucune ouverte.
   après reclassement (MEDIUM, LOW) : 4 et 9 ; 1 et 5 ; 1 et 1 ; 0 et 7. Deux modules, 12 critères, 8 tâches (T0 à T7), 11 mutations, aucune
   question ouverte.
 
+- 2026-12-27 — **Développement** (T0 à T6), de `41aae4f99` à la tête de la branche. Aucun critère, aucune règle ne change.
+  Une retouche hors du domaine : `scroll-margin-top` sur `PagePanel`, voir le compte rendu.
+
+- 2026-12-27 — **Rejeu sur `0cb62467c`** : `textes_coherents` seul y avait tourné avant la revue. Le lot de rejeu a attendu son tour
+  sur la station et a été fondu dans celui de la remédiation : Vitest, `check`, build et Playwright n'ont donc **pas** tourné sur
+  ce commit-là, mais sur la remédiation ci-dessous.
+
+- 2026-12-27 — **Revue de code, passe 1** (complète, contexte frais, Sonnet 5.6 ; rapport hors dépôt, `kesh-gate-logs/e80/`),
+  remédiée par Opus 5.6. Findings : CRITICAL 0, HIGH 0, MEDIUM 1, LOW 9. Prémisses relues au code et dans `bits-ui` ; aucune
+  écartée. **M1** : pendant l'envoi, Échap, l'appui dehors et la croix ne ferment plus aucune des deux fenêtres (patron de
+  `VatReturnFileDialog`) ; tests écrits d'abord, rouge observé, puis chaque garde retirée seule fait rougir son test. **L1** :
+  gardé et déclaré aux écarts. **L2** : *Réactiver* un objet, *Recharger* sur un immeuble ou un objet archivé, *Annuler* au
+  clic, retour de la bulle : un test chacun. **L3** : R2095 et R2098 précisées. **L4** : le titre du panneau suit l'objet
+  rechargé. **L5** : « La fiche a été relue » exige une relecture réussie ; sinon le panneau et la saisie restent. **L6** :
+  en anglais, « property » et « name » partout, messages du serveur, journal et export compris, y compris les messages du
+  bail (même mot). **L7** : le focus perdu revient au bouton qui remplace, à la ligne, ou au titre « Objets ». **L8** : un mot
+  long se coupe dans le titre de page et le panneau (composants partagés), les fenêtres et les tableaux, vu à l'écran.
+  **L9** : `role="status"`.
+  **Contrôles** : sur `b4c2f2ca8`, Vitest ciblé 1636 verts (103 fichiers), `check`, `lint-i18n-ownership`, build,
+  `textes_coherents`, Playwright `buildings` et `sidebar-navigation` 36 verts, captures ; sur le commit suivant `cf1e81ab3`
+  (deux classes de cellule, un test), Vitest ciblé 1305 verts (90 fichiers), `check`, build, Playwright `buildings` 8 verts,
+  captures. Ni gate complet ni E2E complet.
+
+- 2026-12-27 — **Revue de code, passe 2** (ciblée sur la remédiation de la passe 1, contexte frais, Opus 5.6 ; rapport hors
+  dépôt, `kesh-gate-logs/e80/`), remédiée par Opus 5.6. Findings : CRITICAL 0, HIGH 0, MEDIUM 0, LOW 4 ; à la passe 1 : 0, 0,
+  1, 9. **N1** : un panneau quitté ou remplacé pendant la lecture de *Recharger* n'est plus rouvert ni retitré. **N2** : le
+  focus se rend sans faire défiler la page, et jamais au crayon, dont la bulle s'ouvrirait. **N3** : il se rend aussi quand
+  *Recharger*, ou une disparition, ferme le panneau ou la fenêtre. Tests d'abord, six rouges observés. **N4** : déclaré, non
+  corrigé (voir le compte rendu).
+
+- 2026-12-27 — **Revue de code, passe 3** (ciblée sur la remédiation de la passe 2, contexte frais, Sonnet 5.6 ; rapport hors
+  dépôt, `kesh-gate-logs/e80/`). Findings : CRITICAL 0, HIGH 0, MEDIUM 0, LOW 2. **P3-1** (une disparition fermait un panneau
+  rouvert entre-temps) et **P3-2** (le focus se rendait à *Archiver*, qu'une Entrée de plus lançait) se corrigent dans la
+  80-4c-bis, dont la revue complète les relit. **Revue terminée.** Tendance (CRITICAL, HIGH, MEDIUM, LOW) : 0/0/1/9, 0/0/0/4,
+  0/0/0/2 ; modèles : Sonnet 5.6 (complète), Opus 5.6 (ciblée), Sonnet 5.6 (ciblée). Aucun reclassement.
+- 2026-12-27 — **Gates** : un seul gate complet et un seul E2E complet, sur la tête de la 80-4c-bis, couvrent les deux stories
+  (décision de l'orchestrateur). Ils restent à passer.
+- 2026-12-27 — **clôture** : gate complet et E2E complet verts, communs à la réunion des loyers : `gate-ci.sh` 10 364 passés, 0 échec, 43 ignorés sur `c9837f7df` ; E2E 926 passés, 28 ignorés, 7 échecs, tous de la KF-029, sur `7e04451b4` (la fiche de la 80-5b seule les sépare).
+
 ## Dev Agent Record
 
 ### Agent Model Used
 
+Opus 5.6 (Claude Code), sous-agent de développement.
+
 ### Debug Log References
+
+Base `kesh_80_4c`. Journaux dans le dossier temporaire de l'agent ; captures et page `avant-apres.html` dans
+`kesh-gate-logs/s80-4c/`.
 
 ### Completion Notes List
 
+- **T0** : contrat de la 80-4a relu dans `routes/buildings.rs` ; codes, statuts, champs de `details` et textes « supprimer »
+  conformes à la fiche. Lot A de la 80-6 présent : le groupe « Loyers et baux » existe, l'entrée « Immeubles » s'y ajoute.
+- **Tests d'abord, avec une réserve** : le commit des tests précède celui des écrans, mais leur rouge n'a **pas** été observé
+  avant l'implémentation (les deux places de la station étaient prises). La preuve qu'ils rougissent vient des mutations.
+- **Mutations M1 à M11** : onze appliquées une à une par script, onze rouges, chacune dans le fichier que la fiche nomme ;
+  sources restaurées.
+- **Défauts trouvés par les contrôles, corrigés** : *Modifier* l'immeuble n'avait pas la garde « panneau ouvert » dans sa
+  fonction, seulement sur le bouton ; à l'ouverture du panneau, l'en-tête collant de l'application en cachait le titre et la
+  phrase des boutons éteints (vu sur les captures) : `PagePanel` gagne `scroll-margin-top`, ce qui profite aussi aux
+  contacts et aux articles ; la bulle de *Supprimer* touchait le bord de l'écran.
+- **Réponse perdue** : le motif de `unknown-outcome.ts` est repris ; dans une fenêtre ou un panneau, l'avis le dit et la saisie
+  reste ; hors formulaire, la fiche est relue. Après une suppression, la relecture dit si l'élément existe encore.
+- **Manuel** : R2090 à R2099, sans collision ; les règles de la 80-4a sont gardées, non recopiées.
+- **Écarts à la charte laissés** (déjà déclarés en Dev Notes) : TE3, TA5, TA9, TA3, TA10, BO7 et CO5, NA7.
+- **Écart FO4, laissé** (revue, L1) : l'avis d'un formulaire est au bas, près du bouton qui l'a provoqué, comme au formulaire
+  des articles ; la charte le veut en tête.
+- **Angle mort assumé, téléphone** (revue P2, N4) : sur un écran très étroit, les trois boutons de la fiche serrent le titre, qui
+  peut se couper dans un mot ordinaire. `flex-wrap` sur `PageHeader` ferait passer les boutons sous le titre dès qu'un titre
+  ou une description est long, sur ordinateur aussi, et contredirait le test de la 98-3 : non retenu.
+- **Constat, non traité** : sur la fiche d'un immeuble, le menu ne déplie pas « Loyers et baux » : `findGroupKeyForPath`
+  compare le chemin exact. Il en va de même de toute fiche de Kesh (`/leases/<id>`, `/invoices/<id>`).
+- **Non passés par cette story** : gate complet, E2E complet (à l'orchestrateur).
+
 ### File List
+
+- `crates/kesh-i18n/locales/de-CH/messages.ftl` (M)
+- `crates/kesh-i18n/locales/en-CH/messages.ftl` (M)
+- `crates/kesh-i18n/locales/fr-CH/messages.ftl` (M)
+- `crates/kesh-i18n/locales/it-CH/messages.ftl` (M)
+- `docs/manual/fr/chapitres/utilisateur/annexes.tex` (M)
+- `docs/manual/fr/chapitres/utilisateur/conseils-d-utilisation-au-quotidien.tex` (M)
+- `docs/manual/fr/chapitres/utilisateur/factures-recurrentes.tex` (M)
+- `frontend/src/lib/components/ui/notice-inventory.test.ts` (M)
+- `frontend/src/lib/components/ui/page-header/page-header.svelte` (M)
+- `frontend/src/lib/components/ui/page-panel/page-panel.svelte` (M)
+- `frontend/src/lib/features/buildings/BuildingFormDialog.svelte` (A)
+- `frontend/src/lib/features/buildings/DeleteDialog.svelte` (A)
+- `frontend/src/lib/features/buildings/FormAlert.svelte` (A)
+- `frontend/src/lib/features/buildings/UnitForm.svelte` (A)
+- `frontend/src/lib/features/buildings/building-form.svelte.ts` (A)
+- `frontend/src/lib/features/buildings/building-helpers.test.ts` (A)
+- `frontend/src/lib/features/buildings/building-helpers.ts` (A)
+- `frontend/src/lib/features/buildings/buildings.api.ts` (A)
+- `frontend/src/lib/features/buildings/buildings.types.ts` (A)
+- `frontend/src/lib/shared/i18n-keys.test.ts` (M)
+- `frontend/src/lib/shared/i18n-libelle-en-dur.test.ts` (M)
+- `frontend/src/lib/shared/i18n-replis-objets.test.ts` (M)
+- `frontend/src/routes/(app)/+layout.svelte` (M)
+- `frontend/src/routes/(app)/layout-menu.test.ts` (M)
+- `frontend/src/routes/(app)/leases/buildings/+page.svelte` (A)
+- `frontend/src/routes/(app)/leases/buildings/[id]/+page.svelte` (A)
+- `frontend/src/routes/(app)/leases/buildings/building-detail-page.test.ts` (A)
+- `frontend/src/routes/(app)/leases/buildings/buildings-list-page.test.ts` (A)
+- `frontend/src/routes/(app)/leases/buildings/page-state.test-helper.svelte.ts` (A)
+- `frontend/tests/e2e/buildings.spec.ts` (A)
+- `frontend/tests/e2e/helpers/menu.ts` (M)
+- `frontend/tests/e2e/sidebar-navigation.spec.ts` (M)
+- `_bmad-output/implementation-artifacts/80-4c-immeubles-objets-bail-ecrans.md`, `sprint-status.yaml` (M)

@@ -50,6 +50,7 @@ function proposal(
 			amount,
 			currency: 'CHF',
 			counterpartyName: 'Dubarde SàRL',
+			details: '',
 		},
 		candidates: [],
 		notice: null,
@@ -720,6 +721,7 @@ describe('LinkSettlementModal — transaction seule, en devise (Story 38-11d, AC
 				amount: '25.00',
 				currency: 'EUR',
 				counterpartyName: 'Client fictif',
+				details: '',
 			},
 		};
 		const r = render(LinkSettlementModal, {
