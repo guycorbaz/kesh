@@ -1,0 +1,188 @@
+/**
+ * #2309 — un message de réussite, d'information ou d'avertissement (sans croix ni action) laisse
+ * passer le clic vers ce qu'il couvre ; ses boutons et ses liens restent cliquables ; le message
+ * d'erreur continue d'intercepter.
+ *
+ * Le recouvrement se fabrique en réduisant la hauteur de la fenêtre jusqu'à poser le bouton
+ * « Nouveau produit » (en haut à droite) sous le message (en bas à droite).
+ *
+ * Aucun appel de l'application ne pose d'action sur une réussite : le cas se joue en ajoutant au
+ * message réel les éléments que la bibliothèque rend (`data-button`, `data-close-button`, lien).
+ */
+import { test, expect, type Locator, type Page } from '@playwright/test';
+import { seedTestState, clearAuthStorage } from './helpers/test-state';
+
+test.beforeAll(async () => {
+	await seedTestState('with-company');
+});
+
+test.afterEach(async ({ page }) => {
+	await clearAuthStorage(page);
+});
+
+async function login(page: Page) {
+	await page.goto('/login');
+	await page.fill('#username', 'admin');
+	await page.fill('#password', 'admin123');
+	await page.click('button[type="submit"]');
+	await expect(page).toHaveURL('/');
+}
+
+/** Crée un article par l'écran : la réussite « Produit créé » s'affiche. */
+async function creerArticle(page: Page): Promise<Locator> {
+	await login(page);
+	await page.goto('/products');
+	await page.getByTestId('product-list-new').click();
+	await page.fill('#form-name', `Article 2309 ${Date.now()}-${Math.floor(Math.random() * 1e6)}`);
+	await page.fill('#form-price', '10');
+	await page.getByTestId('product-form-submit').click();
+	const toast = page.locator('[data-sonner-toast][data-type="success"]');
+	await expect(toast).toBeVisible();
+	// La fiche (un panneau, non un dialogue) s'est refermée.
+	await expect(page.locator('#form-name')).toHaveCount(0);
+	return toast;
+}
+
+async function boite(locator: Locator) {
+	const box = await locator.boundingBox();
+	expect(box, 'élément rendu').not.toBeNull();
+	return box!;
+}
+
+/** La boîte du message une fois son animation d'entrée finie. */
+async function boitePosee(toast: Locator) {
+	let avant = '';
+	await expect
+		.poll(async () => {
+			const apres = JSON.stringify(await boite(toast));
+			const stable = apres === avant;
+			avant = apres;
+			return stable;
+		}, { intervals: [150] })
+		.toBe(true);
+	return boite(toast);
+}
+
+/** Réduit la fenêtre pour que le message couvre le centre du bouton. */
+async function couvrir(page: Page, bouton: Locator, toast: Locator) {
+	const t = await boitePosee(toast);
+	const b = await boite(bouton);
+	const largeur = page.viewportSize()!.width;
+	await page.setViewportSize({
+		width: largeur,
+		height: Math.round(b.y + b.height / 2 + 24 + t.height / 2),
+	});
+	await expect
+		.poll(async () => {
+			const m = await boite(toast);
+			const c = await boite(bouton);
+			const x = c.x + c.width / 2;
+			const y = c.y + c.height / 2;
+			return x > m.x && x < m.x + m.width && y > m.y && y < m.y + m.height;
+		}, { message: 'le message couvre le centre du bouton' })
+		.toBe(true);
+}
+
+/** Le centre de `cible` atteint-il `cible` (et non ce qui est posé dessus) ? */
+function atteint(cible: Locator): Promise<boolean> {
+	return cible.evaluate((el) => {
+		const r = el.getBoundingClientRect();
+		const touche = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+		return touche !== null && (touche === el || el.contains(touche));
+	});
+}
+
+test('une réussite laisse cliquer le bouton qu’elle couvre', async ({ page }, testInfo) => {
+	const toast = await creerArticle(page);
+	const bouton = page.getByTestId('product-list-new');
+	await couvrir(page, bouton, toast);
+
+	// Un clic de souris à l'endroit du bouton, comme un utilisateur : `locator.click` ferait défiler
+	// la page jusqu'à dégager le bouton et masquerait le recouvrement.
+	const b = await boite(bouton);
+	await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
+	// Recette visuelle, si le dossier des captures est posé : l'écran juste après le clic.
+	const captures = process.env.KESH_E2E_CAPTURES_DIR;
+	if (captures) {
+		await page.waitForTimeout(500);
+		const run = testInfo.project.outputDir.split('/').pop();
+		await page.screenshot({ path: `${captures}/2309-clic-${run}.png` });
+	}
+
+	await expect(page.locator('#form-name')).toBeVisible();
+	await expect(toast).toBeVisible();
+});
+
+test('les boutons et liens d’une réussite restent cliquables', async ({ page }) => {
+	const toast = await creerArticle(page);
+	await boitePosee(toast);
+	await toast.evaluate((li) => {
+		const clics: string[] = [];
+		(window as unknown as { clics2309: string[] }).clics2309 = clics;
+		const ajouter = (balise: 'button' | 'a', attribut: string, nom: string) => {
+			const el = document.createElement(balise);
+			el.setAttribute(attribut, '');
+			el.setAttribute('data-testid', nom);
+			el.textContent = nom;
+			if (balise === 'a') el.setAttribute('href', '#message');
+			el.addEventListener('click', (e) => {
+				e.preventDefault();
+				clics.push(nom);
+			});
+			li.appendChild(el);
+		};
+		ajouter('button', 'data-button', 'action');
+		ajouter('button', 'data-close-button', 'croix');
+		ajouter('a', 'data-lien', 'lien');
+	});
+
+	for (const nom of ['action', 'croix', 'lien']) {
+		await page.getByTestId(nom).click({ timeout: 1500 });
+	}
+
+	expect(await page.evaluate(() => (window as unknown as { clics2309: string[] }).clics2309)).toEqual(
+		['action', 'croix', 'lien'],
+	);
+});
+
+test('un avertissement passe, sauf s’il porte une croix ou une action', async ({ page }) => {
+	const toast = await creerArticle(page);
+	const bouton = page.getByTestId('product-list-new');
+	await couvrir(page, bouton, toast);
+	// Le message réel, requalifié : la règle ne tient qu'au `data-type` et aux éléments portés.
+	const li = page.locator('[data-sonner-toast]');
+	await li.evaluate((el) => el.setAttribute('data-type', 'warning'));
+	expect(await atteint(bouton), 'avertissement nu').toBe(true);
+
+	for (const attribut of ['data-close-button', 'data-button']) {
+		await li.evaluate((el, a) => {
+			const b = document.createElement('button');
+			b.setAttribute(a, '');
+			b.id = 'controle-2309';
+			el.appendChild(b);
+		}, attribut);
+		expect(await atteint(bouton), `avertissement avec ${attribut}`).toBe(false);
+		await li.evaluate((el) => el.querySelector('#controle-2309')!.remove());
+	}
+});
+
+test('une erreur continue d’intercepter le clic, et sa croix la ferme', async ({ page }) => {
+	await login(page);
+	await page.route('**/api/v1/accounts**', (route) =>
+		route.fulfill({
+			status: 500,
+			contentType: 'application/json',
+			body: JSON.stringify({ error: { code: 'INTERNAL_ERROR', message: 'panne' } }),
+		}),
+	);
+	await page.goto('/products');
+	const erreur = page.locator('[data-sonner-toast][data-type="error"]');
+	await expect(erreur).toBeVisible();
+	const bouton = page.getByTestId('product-list-new');
+	await couvrir(page, bouton, erreur);
+
+	expect(await atteint(bouton)).toBe(false);
+	await erreur.locator('[data-close-button]').click();
+	// attend la disparition d'un toast vu
+	await expect(erreur).toHaveCount(0);
+});
