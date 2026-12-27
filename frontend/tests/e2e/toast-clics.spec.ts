@@ -1,7 +1,10 @@
 /**
- * #2309 — un message de réussite ou d'information laisse passer le clic vers ce qu'il couvre ; ses
- * boutons et ses liens restent cliquables. Les avertissements et les erreurs, à lire, continuent
+ * #2309 — un message de réussite laisse passer le clic vers ce qu'il couvre ; ses boutons et ses
+ * liens restent cliquables. L'information, l'avertissement et l'erreur, à lire, continuent
  * d'intercepter ; un avertissement garde la pause au survol et le dépliage de la pile.
+ *
+ * L'horloge de la page est arrêtée une fois le premier message affiché : aucun message ne
+ * disparaît pendant les mesures, quelle que soit la charge de la machine.
  *
  * Le recouvrement se fabrique en réduisant la hauteur de la fenêtre jusqu'à poser le bouton
  * « Nouveau produit » (en haut à droite) sous le message (en bas à droite).
@@ -30,11 +33,13 @@ async function login(page: Page) {
 
 /** Crée un article par l'écran : la réussite « Produit créé » s'affiche. */
 async function creerArticle(page: Page): Promise<Locator> {
+	await page.clock.install();
 	await login(page);
 	await page.goto('/products');
 	await saisirArticle(page);
 	const toast = page.locator('[data-sonner-toast][data-type="success"]');
 	await expect(toast).toBeVisible();
+	await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 500);
 	return toast;
 }
 
@@ -58,12 +63,15 @@ async function boite(locator: Locator) {
 async function boitePosee(toast: Locator) {
 	let avant = '';
 	await expect
-		.poll(async () => {
-			const apres = JSON.stringify(await boite(toast));
-			const stable = apres === avant;
-			avant = apres;
-			return stable;
-		}, { intervals: [150] })
+		.poll(
+			async () => {
+				const apres = JSON.stringify(await boite(toast));
+				const stable = apres === avant;
+				avant = apres;
+				return stable;
+			},
+			{ intervals: [150] },
+		)
 		.toBe(true);
 	return boite(toast);
 }
@@ -78,13 +86,16 @@ async function couvrir(page: Page, bouton: Locator, toast: Locator) {
 		height: Math.round(b.y + b.height / 2 + 24 + t.height / 2),
 	});
 	await expect
-		.poll(async () => {
-			const m = await boite(toast);
-			const c = await boite(bouton);
-			const x = c.x + c.width / 2;
-			const y = c.y + c.height / 2;
-			return x > m.x && x < m.x + m.width && y > m.y && y < m.y + m.height;
-		}, { message: 'le message couvre le centre du bouton' })
+		.poll(
+			async () => {
+				const m = await boite(toast);
+				const c = await boite(bouton);
+				const x = c.x + c.width / 2;
+				const y = c.y + c.height / 2;
+				return x > m.x && x < m.x + m.width && y > m.y && y < m.y + m.height;
+			},
+			{ message: 'le message couvre le centre du bouton' },
+		)
 		.toBe(true);
 }
 
@@ -145,21 +156,47 @@ test('les boutons et liens d’une réussite restent cliquables', async ({ page 
 		await page.getByTestId(nom).click({ timeout: 1500 });
 	}
 
-	expect(await page.evaluate(() => (window as unknown as { clics2309: string[] }).clics2309)).toEqual(
-		['action', 'croix', 'lien'],
-	);
+	expect(
+		await page.evaluate(() => (window as unknown as { clics2309: string[] }).clics2309),
+	).toEqual(['action', 'croix', 'lien']);
 });
 
-test('une information passe, un avertissement intercepte', async ({ page }) => {
+test('une information et un avertissement interceptent', async ({ page }) => {
 	const toast = await creerArticle(page);
 	const bouton = page.getByTestId('product-list-new');
 	await couvrir(page, bouton, toast);
+	expect(await atteint(bouton), 'réussite').toBe(true);
 	// Le message réel, requalifié : la règle ne tient qu'au `data-type`.
 	const li = page.locator('[data-sonner-toast]');
-	await li.evaluate((el) => el.setAttribute('data-type', 'info'));
-	expect(await atteint(bouton), 'information').toBe(true);
-	await li.evaluate((el) => el.setAttribute('data-type', 'warning'));
-	expect(await atteint(bouton), 'avertissement').toBe(false);
+	for (const type of ['info', 'warning']) {
+		await li.evaluate((el, t) => el.setAttribute('data-type', t), type);
+		expect(await atteint(bouton), type).toBe(false);
+	}
+});
+
+test('les boutons d’une réussite repliée ou masquée ne reçoivent pas le clic', async ({ page }) => {
+	await creerArticle(page);
+	await saisirArticle(page);
+	const pile = page.locator('[data-sonner-toast]');
+	await expect(pile).toHaveCount(2);
+	const derriere = page.locator('[data-sonner-toast][data-front="false"]');
+	await expect(derriere).toHaveAttribute('data-expanded', 'false');
+	// Posé au-dessus de la pile, pour n'être couvert par aucun autre message.
+	await derriere.evaluate((li) => {
+		const b = document.createElement('button');
+		b.setAttribute('data-testid', 'cache');
+		b.style.cssText = 'position:absolute;left:0;bottom:200px;width:60px;height:20px';
+		li.appendChild(b);
+	});
+	const cache = page.getByTestId('cache');
+	await expect.poll(() => atteint(cache), { message: 'repliée' }).toBe(false);
+	// Témoin : dépliée et visible, le même bouton est atteint.
+	await derriere.evaluate((li) => li.setAttribute('data-expanded', 'true'));
+	await expect.poll(() => atteint(cache), { message: 'dépliée' }).toBe(true);
+	await page
+		.locator('[data-sonner-toast][data-front="false"]')
+		.evaluate((li) => li.setAttribute('data-visible', 'false'));
+	await expect.poll(() => atteint(cache), { message: 'masquée' }).toBe(false);
 });
 
 test('un avertissement garde la pause au survol et le dépliage de la pile', async ({ page }) => {
@@ -174,7 +211,7 @@ test('un avertissement garde la pause au survol et le dépliage de la pile', asy
 
 	await expect(pile.and(page.locator('[data-expanded="true"]'))).toHaveCount(2);
 	// Au-delà de la durée des messages (4 s) : la disparition est suspendue.
-	await page.waitForTimeout(5000);
+	await page.clock.runFor(8000);
 	await expect(pile).toHaveCount(2);
 });
 
