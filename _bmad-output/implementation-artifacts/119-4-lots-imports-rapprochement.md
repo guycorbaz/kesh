@@ -224,6 +224,6 @@ Développée le 2026-12-27 (Opus 5.6), un commit par issue sur `d87fd77ba`.
 
 **Recette visuelle et E2E.** Captures avant et après de huit états, hors du dépôt ; relevés conformes (focus gardé, avis de liste, « retiré », aucun avis sur un remboursement, Échap et clic à côté sans effet pendant l'envoi, puis fermeture permise après un refus).
 
-E2E ciblé (lots, documents à traiter, factures fournisseurs, réconciliation) : 132 verts, 2 sautés, **1 rouge**, `reconciliation-already-booked-reject.spec.ts:206`, le clic hors de la confirmation de rejet. Rejoué sur les deux builds : 7 échecs sur 127 avec la story, 1 sur 126 sur la base (`d87fd77ba`). En passages alternés, 3 sur 80 contre 1 sur 80.
+E2E ciblé (lots, documents à traiter, factures fournisseurs, réconciliation) : 132 verts, 2 sautés, **1 rouge**, `reconciliation-already-booked-reject.spec.ts:206`, le clic hors de la confirmation de rejet. Rejoué sur les deux builds : 6 échecs sur 127 avec la story (plus un délai dépassé à la connexion, sans rapport), 1 sur 126 sur la base (`d87fd77ba`). En passages alternés, 3 sur 80 contre 1 sur 80.
 - Établi : l'échec existe aussi sans la story. Le test décrit lui-même cette course (clic tiré avant la pose des écouteurs de bits-ui).
 - **Non établi** : que la story n'en augmente pas la fréquence. Le dialogue en cause n'a pas changé, et les trois fenêtres modifiées, fermées, ne rendent pas leur contenu ; mais l'écart n'est pas expliqué. À regarder en revue.
