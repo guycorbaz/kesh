@@ -3437,6 +3437,29 @@ pub enum LeaseError {
         /// Le dernier mois admis.
         last_month: chrono::NaiveDate,
     },
+    /// Un `PUT` sans un des champs des personnes du bail (Story 116-3) : `parties`,
+    /// `familyHome` ou `jointLiability`.
+    FieldMissing {
+        /// Nom JSON du champ.
+        field: &'static str,
+    },
+    /// Le rôle d'une personne du bail est inconnu (Story 116-3).
+    PartyRoleInvalid {
+        /// Rang de la personne dans la liste reçue, à partir de 0.
+        index: usize,
+    },
+    /// Une personne **ajoutée** est un contact archivé (Story 116-3).
+    PartyArchived {
+        /// Rang de la personne dans la liste reçue, à partir de 0.
+        index: usize,
+    },
+    /// Une personne est le destinataire des factures (Story 116-3).
+    PartyIsTenant {
+        /// Rang de la personne dans la liste reçue, à partir de 0.
+        index: usize,
+    },
+    /// Plus de 20 personnes (Story 116-3).
+    PartyTooMany,
     /// Aucune facture de loyer du mois ne s'imprime (Story 80-5b).
     BatchPdfEmpty,
     /// Trop de factures à réunir en un PDF (Story 80-5b).
@@ -3485,6 +3508,11 @@ fn lease_rent_details(
     valid_from: chrono::NaiveDate,
 ) -> serde_json::Value {
     serde_json::json!({ "field": field, "rentIndex": rent_index, "validFrom": valid_from })
+}
+
+/// `{ field, partyIndex }` d'un refus sur une personne du bail (Story 116-3).
+fn lease_party_details(field: &str, index: usize) -> serde_json::Value {
+    serde_json::json!({ "field": field, "partyIndex": index })
 }
 
 /// La réponse d'un refus de la fiche de bail : 409 quand l'état refuse (fiche
@@ -3697,6 +3725,76 @@ fn lease_error_response(error: &LeaseError) -> Response {
                 }),
             )
         }
+        LeaseError::FieldMissing { field: f } => {
+            let mut args = FluentArgs::new();
+            args.set("field", *f);
+            (
+                StatusCode::BAD_REQUEST,
+                "LEASE_FIELD_INVALID",
+                t_args(
+                    "error-lease-field-missing",
+                    &format!(
+                        "Le champ « {f} » est obligatoire pour modifier une fiche de bail : renvoyez la valeur lue."
+                    ),
+                    &args,
+                ),
+                field(f),
+            )
+        }
+        LeaseError::PartyRoleInvalid { index } => (
+            StatusCode::BAD_REQUEST,
+            "LEASE_FIELD_INVALID",
+            t(
+                "error-lease-party-role-invalid",
+                "Le rôle d’une personne du bail est inconnu.",
+            ),
+            lease_party_details("role", *index),
+        ),
+        LeaseError::PartyArchived { index } => (
+            StatusCode::BAD_REQUEST,
+            "LEASE_PARTY_ARCHIVED",
+            t(
+                "leases-party-archived",
+                "Ce contact est archivé : réactivez-le pour l’ajouter.",
+            ),
+            lease_party_details("contactId", *index),
+        ),
+        LeaseError::PartyIsTenant { index } => (
+            StatusCode::BAD_REQUEST,
+            "LEASE_PARTY_IS_TENANT",
+            t(
+                "leases-party-is-tenant",
+                "Cette personne est déjà le destinataire des factures.",
+            ),
+            lease_party_details("contactId", *index),
+        ),
+        LeaseError::PartyTooMany => (
+            StatusCode::BAD_REQUEST,
+            "LEASE_PARTY_TOO_MANY",
+            t(
+                "leases-party-too-many",
+                "Une fiche admet 20 personnes au plus.",
+            ),
+            field("parties"),
+        ),
+        LeaseError::Refused(F::PartyDuplicate { index }) => (
+            StatusCode::BAD_REQUEST,
+            "LEASE_PARTY_DUPLICATE",
+            t(
+                "leases-party-duplicate",
+                "Cette personne figure déjà dans la liste.",
+            ),
+            lease_party_details("contactId", *index),
+        ),
+        LeaseError::Refused(F::PartyInvalid { index }) => (
+            StatusCode::BAD_REQUEST,
+            "LEASE_PARTY_INVALID",
+            t(
+                "leases-party-invalid",
+                "Ce contact n’existe pas dans cette société.",
+            ),
+            lease_party_details("contactId", *index),
+        ),
         LeaseError::BatchPdfEmpty => (
             StatusCode::CONFLICT,
             "LEASE_BATCH_PDF_EMPTY",

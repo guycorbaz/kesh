@@ -9,7 +9,7 @@
 //! et la garde symétrique ; les messages de contact de la facture, figés avant
 //! l'extraction de la garde partagée. Story 80-4b : l'objet du bail, sa
 //! périodicité, le régime des charges, les refus de chevauchement et de
-//! changement, et le rejeu sur interblocage.
+//! changement, et le rejeu sur interblocage. Story 116-3 : les personnes du bail.
 //!
 //! Harnais repris de `account_currency_e2e.rs` (JWT forgé, `spawn_app` éphémère).
 
@@ -315,7 +315,20 @@ fn corps_put(ctx: &Ctx, fiche: &Value) -> Value {
     let mut c = corps(ctx);
     c["unitId"] = fiche["unit"]["id"].clone();
     c["version"] = fiche["version"].clone();
+    c["parties"] = parties_de(fiche);
+    c["familyHome"] = fiche["familyHome"].clone();
+    c["jointLiability"] = fiche["jointLiability"].clone();
     c
+}
+
+/// Les personnes d'une fiche lue, telles que le `PUT` les attend.
+fn parties_de(fiche: &Value) -> Value {
+    fiche["parties"]
+        .as_array()
+        .expect("parties")
+        .iter()
+        .map(|p| json!({ "contactId": p["contactId"], "role": p["role"] }))
+        .collect()
 }
 
 async fn modifier(ctx: &Ctx, id: i64, c: Value) -> (u16, Value) {
@@ -388,6 +401,9 @@ async fn creation_rend_la_fiche_entiere_aux_noms_figes(pool: MySqlPool) {
         "vatCodeId",
         "vatCodeIssue",
         "amounts",
+        "parties",
+        "familyHome",
+        "jointLiability",
         "state",
         "currentRent",
         "currentChargesRegime",
@@ -2902,4 +2918,381 @@ async fn bail_a_venir_juge_au_premier_du_mois_de_l_entree(pool: MySqlPool) {
     assert_eq!(lire(&ctx, id).await["vatCodeIssue"], "year_not_set");
     let id = en_cours["id"].as_i64().unwrap();
     assert_eq!(lire(&ctx, id).await["vatCodeIssue"], Value::Null);
+}
+
+// ============================================================
+// Story 116-3 — les personnes du bail
+// ============================================================
+
+/// Un corps de création avec les personnes `(contact, rôle)`.
+fn corps_avec(ctx: &Ctx, personnes: &[(i64, &str)]) -> Value {
+    let mut c = corps(ctx);
+    c["parties"] = personnes_json(personnes);
+    c
+}
+
+fn personnes_json(personnes: &[(i64, &str)]) -> Value {
+    personnes
+        .iter()
+        .map(|(c, r)| json!({ "contactId": c, "role": r }))
+        .collect()
+}
+
+async fn archiver_contact(ctx: &Ctx, id: i64) {
+    sqlx::query("UPDATE contacts SET active = FALSE WHERE id = ?")
+        .bind(id)
+        .execute(&ctx.pool)
+        .await
+        .unwrap();
+}
+
+/// Le même refus à la création et à la modification d'une fiche sans personne ; rien
+/// ne s'écrit.
+async fn refuse_partout(ctx: &Ctx, parties: Value, attendu: &str, details: Value) {
+    let avant = nombre_de_baux(&ctx.pool).await;
+    let mut c = corps(ctx);
+    c["unitId"] = json!(un_objet(ctx, &format!("Refus {avant}")).await);
+    c["parties"] = parties.clone();
+    refus(creer(ctx, c.clone()).await, 400, attendu, details.clone());
+    assert_eq!(nombre_de_baux(&ctx.pool).await, avant);
+    c["parties"] = json!([]);
+    let (st, fiche) = creer(ctx, c).await;
+    assert_eq!(st, 201, "{fiche}");
+    let mut c = corps_put(ctx, &fiche);
+    c["parties"] = parties;
+    let id = fiche["id"].as_i64().unwrap();
+    refus(modifier(ctx, id, c).await, 400, attendu, details);
+    let relue = lire(ctx, id).await;
+    assert_eq!(
+        (&relue["version"], &relue["parties"]),
+        (&json!(1), &json!([]))
+    );
+}
+
+/// AC-3 — les champs sont facultatifs à la création ; la réponse nomme chaque personne
+/// et dit si son contact est archivé.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn personnes_rendues_avec_la_fiche(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let b = creer_ok(&ctx).await;
+    assert_eq!(
+        (&b["parties"], &b["familyHome"], &b["jointLiability"]),
+        (&json!([]), &json!(false), &Value::Null),
+        "facultatifs à la création"
+    );
+    let anne = contact(&pool, ctx.s.company_id, "Anne Exemple").await;
+    let garant = contact(&pool, ctx.s.company_id, "Garant SA").await;
+    let id = b["id"].as_i64().unwrap();
+    let mut c = corps_put(&ctx, &b);
+    c["parties"] = personnes_json(&[(garant, "guarantor"), (anne, "tenant")]);
+    c["familyHome"] = json!(true);
+    c["jointLiability"] = json!(true);
+    let (st, v2) = modifier(&ctx, id, c).await;
+    assert_eq!(st, 200, "{v2}");
+    archiver_contact(&ctx, garant).await;
+    let relue = lire(&ctx, id).await;
+    assert_eq!(
+        relue["parties"],
+        json!([
+            { "contactId": garant, "name": "Garant SA", "role": "guarantor", "active": false },
+            { "contactId": anne, "name": "Anne Exemple", "role": "tenant", "active": true },
+        ])
+    );
+    assert_eq!(
+        (
+            &relue["familyHome"],
+            &relue["jointLiability"],
+            &relue["contact"]["id"]
+        ),
+        (&json!(true), &json!(true), &json!(ctx.contact))
+    );
+}
+
+/// AC-3 — la liste ne porte ni les personnes, ni les aide-mémoire.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn liste_sans_parties(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let anne = contact(&pool, ctx.s.company_id, "Anne Exemple").await;
+    let (st, b) = creer(&ctx, corps_avec(&ctx, &[(anne, "tenant")])).await;
+    assert_eq!(st, 201, "{b}");
+    let item = dans_la_liste(&ctx, b["id"].as_i64().unwrap()).await;
+    for champ in ["parties", "familyHome", "jointLiability"] {
+        assert!(
+            !cles(&item).contains(&champ.to_string()),
+            "{champ} : {item}"
+        );
+    }
+}
+
+/// Un `PUT` sans `champ` : refusé en le nommant, rien d'effacé.
+async fn put_sans_un_champ(ctx: &Ctx, champ: &str) {
+    let anne = contact(&ctx.pool, ctx.s.company_id, "Anne Exemple").await;
+    let mut c = corps_avec(ctx, &[(anne, "spouse")]);
+    c["familyHome"] = json!(true);
+    c["jointLiability"] = json!(true);
+    let (st, b) = creer(ctx, c).await;
+    assert_eq!(st, 201, "{b}");
+    let id = b["id"].as_i64().unwrap();
+    let mut c = corps_put(ctx, &b);
+    c.as_object_mut().unwrap().remove(champ).expect("montage");
+    c["remark"] = json!("changée");
+    let (st, e) = modifier(ctx, id, c).await;
+    let message = e["error"]["message"].as_str().unwrap_or("").to_string();
+    assert!(message.contains(champ), "le message nomme le champ : {e}");
+    refus(
+        (st, e),
+        400,
+        "LEASE_FIELD_INVALID",
+        json!({ "field": champ }),
+    );
+    assert_eq!(lire(ctx, id).await, b, "rien ne s'écrit ni ne s'efface");
+}
+
+/// AC-3, M3.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn put_sans_parties_refuse(pool: MySqlPool) {
+    put_sans_un_champ(&monter(&pool).await, "parties").await;
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn put_sans_family_home_refuse(pool: MySqlPool) {
+    put_sans_un_champ(&monter(&pool).await, "familyHome").await;
+}
+
+/// AC-3, M7 — `jointLiability` absent est refusé ; `null` efface la valeur.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn put_sans_joint_liability_refuse_et_null_admis(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    put_sans_un_champ(&ctx, "jointLiability").await;
+    let (_, l) = envoyer(&ctx, reqwest::Method::GET, "/api/v1/leases", None).await;
+    let id = l["items"][0]["id"].as_i64().unwrap();
+    let fiche = lire(&ctx, id).await;
+    assert_eq!(fiche["jointLiability"], true, "montage");
+    let mut c = corps_put(&ctx, &fiche);
+    c["jointLiability"] = Value::Null;
+    let (st, v2) = modifier(&ctx, id, c).await;
+    assert_eq!((st, &v2["jointLiability"]), (200, &Value::Null), "{v2}");
+    assert_eq!(v2["version"], 2);
+}
+
+/// AC-5 — rôle inconnu, casse comprise, avec le rang de la personne.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn role_inconnu_refuse(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let anne = contact(&pool, ctx.s.company_id, "Anne Exemple").await;
+    let luc = contact(&pool, ctx.s.company_id, "Luc Exemple").await;
+    for inconnu in ["Tenant", "owner"] {
+        refuse_partout(
+            &ctx,
+            personnes_json(&[(anne, "tenant"), (luc, inconnu)]),
+            "LEASE_FIELD_INVALID",
+            json!({ "field": "role", "partyIndex": 1 }),
+        )
+        .await;
+    }
+}
+
+/// AC-5, M1 — un contact d'une autre société, ou qui n'existe pas.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn contact_d_une_autre_societe_refuse(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let anne = contact(&pool, ctx.s.company_id, "Anne Exemple").await;
+    let b = autre_societe(&pool).await;
+    let etranger = contact(&pool, b.company_id, "Étranger").await;
+    for inconnu in [etranger, 999_999] {
+        refuse_partout(
+            &ctx,
+            personnes_json(&[(anne, "tenant"), (inconnu, "guarantor")]),
+            "LEASE_PARTY_INVALID",
+            json!({ "field": "contactId", "partyIndex": 1 }),
+        )
+        .await;
+    }
+}
+
+/// AC-5 — un contact archivé ne s'ajoute pas.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn contact_archive_ajoute_refuse(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let anne = contact(&pool, ctx.s.company_id, "Anne Exemple").await;
+    archiver_contact(&ctx, anne).await;
+    refuse_partout(
+        &ctx,
+        personnes_json(&[(anne, "tenant")]),
+        "LEASE_PARTY_ARCHIVED",
+        json!({ "field": "contactId", "partyIndex": 0 }),
+    )
+    .await;
+}
+
+/// AC-5, M5 — une personne archivée depuis reste, même quand on en ajoute une autre ou
+/// qu'on change son rôle ; retirée, elle ne revient pas.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn contact_archive_deja_lie_admis(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let anne = contact(&pool, ctx.s.company_id, "Anne Exemple").await;
+    let luc = contact(&pool, ctx.s.company_id, "Luc Exemple").await;
+    let (st, b) = creer(&ctx, corps_avec(&ctx, &[(anne, "tenant")])).await;
+    assert_eq!(st, 201, "{b}");
+    let id = b["id"].as_i64().unwrap();
+    archiver_contact(&ctx, anne).await;
+    let mut c = corps_put(&ctx, &b);
+    c["parties"] = personnes_json(&[(anne, "spouse"), (luc, "guarantor")]);
+    let (st, v2) = modifier(&ctx, id, c).await;
+    assert_eq!(st, 200, "{v2}");
+    assert_eq!(v2["parties"][0]["active"], false);
+    let mut c = corps_put(&ctx, &v2);
+    c["parties"] = personnes_json(&[(luc, "guarantor")]);
+    let (st, v3) = modifier(&ctx, id, c).await;
+    assert_eq!(st, 200, "{v3}");
+    let mut c = corps_put(&ctx, &v3);
+    c["parties"] = personnes_json(&[(luc, "guarantor"), (anne, "spouse")]);
+    refus(
+        modifier(&ctx, id, c).await,
+        400,
+        "LEASE_PARTY_ARCHIVED",
+        json!({ "field": "contactId", "partyIndex": 1 }),
+    );
+}
+
+/// AC-5 — deux fois le même contact, sous deux rôles : la seconde ligne est nommée.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn personne_en_double_refusee(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let anne = contact(&pool, ctx.s.company_id, "Anne Exemple").await;
+    let luc = contact(&pool, ctx.s.company_id, "Luc Exemple").await;
+    refuse_partout(
+        &ctx,
+        personnes_json(&[(anne, "tenant"), (luc, "guarantor"), (anne, "spouse")]),
+        "LEASE_PARTY_DUPLICATE",
+        json!({ "field": "contactId", "partyIndex": 2 }),
+    )
+    .await;
+}
+
+/// AC-5 — le destinataire des factures n'est pas une personne de la liste.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn destinataire_parmi_les_personnes_refuse(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    refuse_partout(
+        &ctx,
+        personnes_json(&[(ctx.contact, "tenant")]),
+        "LEASE_PARTY_IS_TENANT",
+        json!({ "field": "contactId", "partyIndex": 0 }),
+    )
+    .await;
+}
+
+/// AC-5 — vingt personnes passent, vingt et une non.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn plus_de_vingt_personnes_refusees(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let mut toutes = Vec::new();
+    for i in 0..21 {
+        toutes.push((
+            contact(&pool, ctx.s.company_id, &format!("Occupant {i}")).await,
+            "occupant",
+        ));
+    }
+    refuse_partout(
+        &ctx,
+        personnes_json(&toutes),
+        "LEASE_PARTY_TOO_MANY",
+        json!({ "field": "parties" }),
+    )
+    .await;
+    let (st, b) = creer(&ctx, corps_avec(&ctx, &toutes[..20])).await;
+    assert_eq!(st, 201, "{b}");
+    assert_eq!(b["parties"].as_array().unwrap().len(), 20);
+}
+
+/// AC-5 — une contrainte que la route n'a pas vue venir rend le refus de la règle, avec
+/// son rang, jamais 500. Le déclencheur joue la course : il remplace, à l'insertion, le
+/// contact reçu par `NEW.contact_id`.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn course_sur_un_doublon_refus_et_non_500(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let anne = contact(&pool, ctx.s.company_id, "Anne Exemple").await;
+    let luc = contact(&pool, ctx.s.company_id, "Luc Exemple").await;
+    let b = creer_ok(&ctx).await;
+    let id = b["id"].as_i64().unwrap();
+    for (force, attendu) in [
+        (anne, "LEASE_PARTY_DUPLICATE"),
+        (999_999, "LEASE_PARTY_INVALID"),
+    ] {
+        sqlx::raw_sql(&format!(
+            "CREATE TRIGGER t_course BEFORE INSERT ON lease_parties FOR EACH ROW \
+             SET NEW.contact_id = IF(NEW.contact_id = {luc}, {force}, NEW.contact_id)"
+        ))
+        .execute(&pool)
+        .await
+        .unwrap();
+        let mut c = corps_put(&ctx, &b);
+        c["parties"] = personnes_json(&[(anne, "tenant"), (luc, "guarantor")]);
+        refus(
+            modifier(&ctx, id, c).await,
+            400,
+            attendu,
+            json!({ "field": "contactId", "partyIndex": 1 }),
+        );
+        sqlx::raw_sql("DROP TRIGGER t_course")
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+    assert_eq!(lire(&ctx, id).await, b, "rien ne s'écrit");
+}
+
+/// AC-7 — une fiche archivée est figée, ses personnes comprises.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn fiche_archivee_figee(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let anne = contact(&pool, ctx.s.company_id, "Anne Exemple").await;
+    let (_, b) = creer(&ctx, corps_avec(&ctx, &[(anne, "tenant")])).await;
+    let id = b["id"].as_i64().unwrap();
+    let (st, archivee) = geste(&ctx, id, "archive", &b["version"]).await;
+    assert_eq!(st, 200, "{archivee}");
+    assert_eq!(archivee["parties"], b["parties"], "les personnes restent");
+    let mut c = corps_put(&ctx, &archivee);
+    c["parties"] = json!([]);
+    refus(
+        modifier(&ctx, id, c).await,
+        409,
+        "LEASE_ARCHIVED",
+        json!({}),
+    );
+    assert_eq!(lire(&ctx, id).await["parties"], b["parties"]);
+}
+
+/// AC-8 — l'avant et l'après de l'audit portent les personnes et les aide-mémoire.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn audit_porte_les_personnes(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let anne = contact(&pool, ctx.s.company_id, "Anne Exemple").await;
+    let luc = contact(&pool, ctx.s.company_id, "Luc Exemple").await;
+    let (_, b) = creer(&ctx, corps_avec(&ctx, &[(anne, "tenant")])).await;
+    let id = b["id"].as_i64().unwrap();
+    let note = |c: i64, nom: &str, role: &str| json!([{ "contactId": c, "contactName": nom, "role": role }]);
+    let (action, d) = dernier_audit(&pool, id).await;
+    assert_eq!(action, "lease.created");
+    assert_eq!(d["parties"], note(anne, "Anne Exemple", "tenant"));
+    let mut c = corps_put(&ctx, &b);
+    c["parties"] = personnes_json(&[(luc, "guarantor")]);
+    c["familyHome"] = json!(true);
+    c["jointLiability"] = json!(false);
+    let (st, v2) = modifier(&ctx, id, c).await;
+    assert_eq!(st, 200, "{v2}");
+    let (action, d) = dernier_audit(&pool, id).await;
+    assert_eq!(action, "lease.updated");
+    let (avant, apres) = (&d["before"], &d["after"]);
+    assert_eq!(avant["parties"], note(anne, "Anne Exemple", "tenant"));
+    assert_eq!(apres["parties"], note(luc, "Luc Exemple", "guarantor"));
+    assert_eq!(
+        (&avant["familyHome"], &avant["jointLiability"]),
+        (&json!(false), &Value::Null)
+    );
+    assert_eq!(
+        (&apres["familyHome"], &apres["jointLiability"]),
+        (&json!(true), &json!(false))
+    );
 }

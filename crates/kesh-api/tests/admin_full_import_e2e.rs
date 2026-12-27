@@ -9567,7 +9567,7 @@ async fn full_import_of_a_backup_without_leases_leaves_them_empty(pool: MySqlPoo
     let backup = export_backup(&app, &biz.ctx.jwt).await;
     let (mut manifest, mut data, fichiers) = ouvrir_tout(&backup);
     manifest["keshVersion"] = Value::from("0.24.1");
-    for table in ["leases", "lease_amounts"] {
+    for table in ["leases", "lease_amounts", "lease_parties"] {
         assert!(
             manifest["tables"]
                 .as_object_mut()
@@ -9780,7 +9780,13 @@ async fn full_import_of_a_backup_without_buildings_leaves_them_empty(pool: MySql
     let backup = export_backup(&app, &biz.ctx.jwt).await;
     let (mut manifest, mut data, fichiers) = ouvrir_tout(&backup);
     manifest["keshVersion"] = Value::from("0.29.0");
-    for table in ["leases", "lease_amounts", "buildings", "building_units"] {
+    for table in [
+        "leases",
+        "lease_amounts",
+        "lease_parties",
+        "buildings",
+        "building_units",
+    ] {
         assert!(
             manifest["tables"]
                 .as_object_mut()
@@ -9877,4 +9883,130 @@ async fn full_import_round_trip_keeps_the_leases_setting(pool: MySqlPool) {
     let resp = post_import(&app, &biz.ctx.jwt, backup).await;
     assert_eq!(resp.status(), 200, "{}", resp.text().await.unwrap());
     assert!(case_des_loyers(&pool, c).await);
+}
+
+// ---------------------------------------------------------------------------
+// Story 116-3 (AC-9) — les personnes du bail à l'import
+// ---------------------------------------------------------------------------
+
+/// Pose par SQL les baux de [`poser_baux`] et un troisième, trois personnes sur le
+/// premier, et les trois états de la solidarité.
+async fn poser_personnes(pool: &MySqlPool, biz: &Business) {
+    poser_baux(pool, biz).await;
+    sqlx::query(
+        "INSERT INTO leases (company_id, contact_id, unit_id, start_date, rent_account_id, active) \
+         SELECT company_id, contact_id, unit_id, '2023-01-01', rent_account_id, FALSE \
+         FROM leases ORDER BY id LIMIT 1",
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    let baux: Vec<i64> = sqlx::query_scalar("SELECT id FROM leases ORDER BY id")
+        .fetch_all(pool)
+        .await
+        .unwrap();
+    for (bail, solidaire) in baux.iter().zip([Some(true), Some(false), None]) {
+        sqlx::query("UPDATE leases SET family_home = ?, joint_liability = ? WHERE id = ?")
+            .bind(solidaire == Some(true))
+            .bind(solidaire)
+            .bind(bail)
+            .execute(pool)
+            .await
+            .unwrap();
+    }
+    for (nom, role) in [
+        ("Anne Exemple", "tenant"),
+        ("Garant SA", "guarantor"),
+        ("Luc Exemple", "occupant"),
+    ] {
+        let contact = sqlx::query(
+            "INSERT INTO contacts (company_id, contact_type, name) VALUES (?, 'Personne', ?)",
+        )
+        .bind(biz.ctx.company_id)
+        .bind(nom)
+        .execute(pool)
+        .await
+        .unwrap()
+        .last_insert_id();
+        sqlx::query("INSERT INTO lease_parties (lease_id, contact_id, role) VALUES (?, ?, ?)")
+            .bind(baux[0])
+            .bind(contact)
+            .bind(role)
+            .execute(pool)
+            .await
+            .unwrap();
+    }
+}
+
+type Aides = Vec<(i64, bool, Option<bool>)>;
+
+/// Les personnes, et les deux aide-mémoire de chaque bail.
+async fn personnes_en_base(pool: &MySqlPool) -> (Vec<(i64, i64, i64, String)>, Aides) {
+    (
+        sqlx::query_as("SELECT id, lease_id, contact_id, role FROM lease_parties ORDER BY id")
+            .fetch_all(pool)
+            .await
+            .unwrap(),
+        sqlx::query_as("SELECT id, family_home, joint_liability FROM leases ORDER BY id")
+            .fetch_all(pool)
+            .await
+            .unwrap(),
+    )
+}
+
+/// Aller-retour à l'identique : trois personnes, trois états de la solidarité.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn full_import_round_trip_keeps_the_lease_parties(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    let biz = seed_business(&pool, "Personnes").await;
+    poser_personnes(&pool, &biz).await;
+    let avant = personnes_en_base(&pool).await;
+    assert_eq!(avant.0.len(), 3, "montage : {avant:?}");
+    let etats: Vec<Option<bool>> = avant.1.iter().map(|a| a.2).collect();
+    assert_eq!(etats, [Some(true), Some(false), None], "montage");
+    let backup = export_backup(&app, &biz.ctx.jwt).await;
+    sqlx::query("DELETE FROM lease_parties")
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE leases SET family_home = NOT family_home, joint_liability = TRUE")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let resp = post_import(&app, &biz.ctx.jwt, backup).await;
+    assert_eq!(resp.status(), 200, "{}", resp.text().await.unwrap());
+    assert_eq!(personnes_en_base(&pool).await, avant);
+}
+
+/// Une sauvegarde qui porte les baux, mais ni la table ni les deux colonnes : elle
+/// s'importe, ses fiches sans personne et les aide-mémoire vides.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn full_import_of_a_backup_without_lease_parties_leaves_them_empty(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    let biz = seed_business(&pool, "Sans personnes").await;
+    poser_personnes(&pool, &biz).await;
+    let backup = export_backup(&app, &biz.ctx.jwt).await;
+    let (mut manifest, mut data, fichiers) = ouvrir_tout(&backup);
+    assert!(
+        manifest["tables"]
+            .as_object_mut()
+            .unwrap()
+            .remove("lease_parties")
+            .is_some(),
+        "montage"
+    );
+    data.remove("lease_parties");
+    for colonne in ["family_home", "joint_liability"] {
+        recrire_table(&mut manifest, &mut data, "leases", |o| {
+            assert!(o.remove(colonne).is_some(), "montage : {colonne}");
+        });
+        strip_column(&mut manifest, "leases", colonne);
+    }
+    let ancienne = rezip_tout(&manifest, &data, &fichiers);
+    let resp = post_import(&app, &biz.ctx.jwt, ancienne).await;
+    assert_eq!(resp.status(), 200, "{}", resp.text().await.unwrap());
+    let (personnes, aides) = personnes_en_base(&pool).await;
+    assert!(personnes.is_empty(), "{personnes:?}");
+    assert_eq!(aides.len(), 3, "les baux, eux, reviennent");
+    assert!(aides.iter().all(|a| !a.1 && a.2.is_none()), "{aides:?}");
 }

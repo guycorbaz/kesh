@@ -1,4 +1,4 @@
-//! Routes de la fiche de bail (Stories 80-1a et 80-4b, #223).
+//! Routes de la fiche de bail (Stories 80-1a, 80-4b et 116-3, #223).
 //!
 //! - `GET /api/v1/leases` et `GET /api/v1/leases/{id}` : tout rôle
 //!   authentifié ;
@@ -19,7 +19,7 @@ use axum::extract::rejection::QueryRejection;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::{Extension, Json};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use chrono::{NaiveDate, NaiveDateTime};
 use rust_decimal::Decimal;
@@ -31,9 +31,10 @@ use kesh_core::leases::{
 use kesh_db::entities::audit_log::Acteur;
 use kesh_db::entities::contact::Contact;
 use kesh_db::entities::lease::{
-    LeaseAmount, LeaseFields, LeaseWithAmounts, NewLease, NewLeaseAmount,
+    LeaseAmount, LeaseFields, LeasePartyRole, LeaseWithAmounts, NewLease, NewLeaseAmount,
+    NewLeaseParty,
 };
-use kesh_db::errors::DbError;
+use kesh_db::errors::{DbError, LeaseRefusal};
 use kesh_db::repositories::leases::{self, LeaseListQuery};
 use kesh_db::repositories::{vat_codes, vat_lines, vat_settings};
 use kesh_db::retry::retry_on_deadlock;
@@ -51,6 +52,8 @@ use crate::routes::vat::requete;
 const MAX_LIST_LIMIT: i64 = 100;
 /// Page par défaut.
 const DEFAULT_LIST_LIMIT: i64 = 20;
+/// Nombre de personnes qu'une fiche admet, hors du destinataire des factures.
+const MAX_PARTIES: usize = 20;
 /// Plafond anti-DoS du paramètre `search`, propre à ce fichier : celui de
 /// `routes/products.rs` (même valeur) y est privé.
 const MAX_SEARCH_LEN: usize = 100;
@@ -95,6 +98,16 @@ pub struct AmountRequest {
     pub charges_amount: Option<Decimal>,
 }
 
+/// Une personne du bail reçue (Story 116-3).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PartyRequest {
+    pub contact_id: i64,
+    /// `tenant` (cotitulaire), `spouse`, `guarantor` ou `occupant` ; un autre est
+    /// refusé par une règle, non par la lecture du corps.
+    pub role: String,
+}
+
 /// La périodicité et le mois d'ancrage par défaut : un bail mensuel, dès janvier.
 fn un() -> i32 {
     1
@@ -102,8 +115,9 @@ fn un() -> i32 {
 
 /// Le corps d'un `POST` ou d'un `PUT` de fiche : le `PUT` remplace tout,
 /// l'historique compris (F4). `contactId` et `unitId` sont obligatoires au `POST` ;
-/// au `PUT`, absents ou égaux à ceux de la fiche. `version` est obligatoire au
-/// `PUT`.
+/// au `PUT`, absents ou égaux à ceux de la fiche. `version`, `parties`, `familyHome` et
+/// `jointLiability` sont obligatoires au `PUT` : un client qui ne connaît pas ces
+/// champs est refusé, au lieu d'effacer en silence ce qu'ils portent.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LeaseRequest {
@@ -154,6 +168,14 @@ pub struct LeaseRequest {
     #[serde(default)]
     pub vat_code_id: Option<i64>,
     pub amounts: Vec<AmountRequest>,
+    /// Les personnes du bail (Story 116-3) ; absentes à la création : aucune.
+    #[serde(default)]
+    pub parties: Option<Vec<PartyRequest>>,
+    #[serde(default)]
+    pub family_home: Option<bool>,
+    /// Trois états : absent, `null` (non renseigné), ou un booléen.
+    #[serde(default, deserialize_with = "crate::helpers::double_option")]
+    pub joint_liability: Option<Option<bool>>,
     #[serde(default)]
     pub version: Option<i32>,
 }
@@ -161,7 +183,7 @@ pub struct LeaseRequest {
 impl_validation_extractor!(
     LeaseBody,
     LeaseRequest,
-    "startDate, rentAccountId, amounts ; contactId et unitId à la création ; vatCodeId facultatif ; montants en chaînes"
+    "startDate, rentAccountId, amounts ; contactId et unitId à la création ; vatCodeId facultatif ; parties, familyHome et jointLiability à la modification ; montants en chaînes"
 );
 
 /// Le corps d'un archivage ou d'une réactivation.
@@ -209,7 +231,19 @@ pub struct AmountResponse {
     pub charges_amount: Option<Decimal>,
 }
 
-/// Un élément de `GET /leases`.
+/// Une personne du bail rendue (Story 116-3).
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PartyResponse {
+    pub contact_id: i64,
+    pub name: String,
+    pub role: LeasePartyRole,
+    /// `false` : le contact est archivé.
+    pub active: bool,
+}
+
+/// Un élément de `GET /leases` ; ni les personnes du bail, ni les deux aide-mémoire
+/// n'y figurent.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LeaseListItem {
@@ -271,6 +305,11 @@ pub struct LeaseResponse {
     pub vat_code_issue: Option<&'static str>,
     /// Triées par date croissante.
     pub amounts: Vec<AmountResponse>,
+    /// Dans l'ordre de leur saisie.
+    pub parties: Vec<PartyResponse>,
+    pub family_home: bool,
+    /// `null` : non renseigné.
+    pub joint_liability: Option<bool>,
     pub state: &'static str,
     pub current_rent: Option<Decimal>,
     pub current_charges_regime: Option<&'static str>,
@@ -362,6 +401,9 @@ impl LeaseResponse {
         vat_code_issue: Option<&'static str>,
     ) -> Result<Self, AppError> {
         let (state, current) = state_and_amounts(&l, today)?;
+        let parties = l.parties.ok_or_else(|| {
+            AppError::Internal(format!("bail {} rendu sans ses personnes", l.lease.id))
+        })?;
         let f = l.lease;
         Ok(Self {
             id: f.id,
@@ -408,6 +450,17 @@ impl LeaseResponse {
                     charges_amount: a.charges_amount,
                 })
                 .collect(),
+            parties: parties
+                .into_iter()
+                .map(|p| PartyResponse {
+                    contact_id: p.contact_id,
+                    name: p.contact_name,
+                    role: p.role,
+                    active: p.contact_active,
+                })
+                .collect(),
+            family_home: f.family_home,
+            joint_liability: f.joint_liability,
             state,
             current_rent: current.map(|a| a.rent_amount),
             current_charges_regime: current.map(|a| a.charges_regime.as_str()),
@@ -428,7 +481,8 @@ fn trimmed(s: Option<String>) -> Option<String> {
     s.map(|v| v.trim().to_string()).filter(|v| !v.is_empty())
 }
 
-/// Normalise le corps, le juge par `kesh-core` et rend les champs à écrire.
+/// Normalise le corps, le juge par `kesh-core` et rend les champs à écrire. Le rôle de
+/// chaque personne se lit ici ; ses contacts se jugent à [`check_parties`].
 fn fields_of(req: LeaseRequest) -> Result<LeaseFields, AppError> {
     let rule = |e: LeaseRuleError| AppError::Lease(LeaseError::Rule(e));
     let amounts = req
@@ -472,6 +526,21 @@ fn fields_of(req: LeaseRequest) -> Result<LeaseFields, AppError> {
         amounts,
     };
     rules::validate(&draft).map_err(rule)?;
+    let parties = req
+        .parties
+        .unwrap_or_default()
+        .into_iter()
+        .enumerate()
+        .map(|(index, p)| {
+            Ok(NewLeaseParty {
+                contact_id: p.contact_id,
+                role: p
+                    .role
+                    .parse()
+                    .map_err(|_| AppError::Lease(LeaseError::PartyRoleInvalid { index }))?,
+            })
+        })
+        .collect::<Result<Vec<_>, AppError>>()?;
     Ok(LeaseFields {
         start_date: draft.start_date,
         fixed_term: draft.fixed_term,
@@ -496,6 +565,9 @@ fn fields_of(req: LeaseRequest) -> Result<LeaseFields, AppError> {
         standing_order: req.standing_order,
         rent_account_id: req.rent_account_id,
         vat_code_id: req.vat_code_id,
+        family_home: req.family_home.unwrap_or(false),
+        joint_liability: req.joint_liability.flatten(),
+        parties,
         amounts: draft
             .amounts
             .iter()
@@ -522,6 +594,48 @@ pub(super) async fn check_tenant(
         Err(ContactRefusal::Unknown) => Err(AppError::Lease(LeaseError::TenantInvalid)),
         Err(ContactRefusal::Archived) => Err(AppError::Lease(LeaseError::TenantArchived)),
     }
+}
+
+/// Les personnes du bail (Story 116-3) : 20 au plus, chacune une seule fois, sans le
+/// destinataire des factures (`contact_id`) ; un contact de la société, actif s'il est
+/// **ajouté**. Une personne déjà sur la fiche (`deja_liees`) a été contrôlée à son
+/// ajout : archivée depuis, elle reste. Le premier refus, dans l'ordre de la liste.
+///
+/// `deja_liees` se lit hors transaction : la version de la fiche, relue sous verrou
+/// par le dépôt, garantit qu'elles n'ont pas changé entre-temps.
+async fn check_parties(
+    state: &AppState,
+    company_id: i64,
+    contact_id: i64,
+    parties: &[NewLeaseParty],
+    deja_liees: &HashSet<i64>,
+) -> Result<(), AppError> {
+    let refus = |e: LeaseError| Err(AppError::Lease(e));
+    if parties.len() > MAX_PARTIES {
+        return refus(LeaseError::PartyTooMany);
+    }
+    let mut vues = HashSet::new();
+    for (index, p) in parties.iter().enumerate() {
+        if p.contact_id == contact_id {
+            return refus(LeaseError::PartyIsTenant { index });
+        }
+        if !vues.insert(p.contact_id) {
+            return refus(LeaseError::Refused(LeaseRefusal::PartyDuplicate { index }));
+        }
+        if deja_liees.contains(&p.contact_id) {
+            continue;
+        }
+        match contact_of_company(&state.pool, p.contact_id, company_id).await? {
+            Ok(_) => {}
+            Err(ContactRefusal::Unknown) => {
+                return refus(LeaseError::Refused(LeaseRefusal::PartyInvalid { index }));
+            }
+            Err(ContactRefusal::Archived) => {
+                return refus(LeaseError::PartyArchived { index });
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Le code TVA de la fiche (Story 80-1c, AC-6) : un code de la société, actif,
@@ -739,8 +853,8 @@ pub async fn get_lease(
 }
 
 /// `POST /api/v1/leases` — crée une fiche. Ordre : règles de `kesh-core`,
-/// locataire, code TVA (s'il est posé), puis, dans la transaction du dépôt, le
-/// compte du loyer, l'objet et le chevauchement.
+/// locataire, personnes du bail, code TVA (s'il est posé), puis, dans la transaction du
+/// dépôt, le compte du loyer, l'objet et le chevauchement.
 pub async fn create_lease(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
@@ -755,6 +869,14 @@ pub async fn create_lease(
     };
     let fields = fields_of(req)?;
     check_tenant(&state, company.id, contact_id).await?;
+    check_parties(
+        &state,
+        company.id,
+        contact_id,
+        &fields.parties,
+        &HashSet::new(),
+    )
+    .await?;
     if let Some(code) = fields.vat_code_id {
         check_vat_code(&state, company.id, code).await?;
     }
@@ -779,7 +901,8 @@ pub async fn create_lease(
 /// contrôles (AC-9) : fiche lue hors transaction ; archivée → 409
 /// `LEASE_ARCHIVED` ; `version` périmée → 409 (même pour un corps identique) ;
 /// `contactId` ou `unitId` présent et différent → 409, ni l'un ni l'autre ne se
-/// change (Story 80-4b) ; règles de `kesh-core` ; code TVA **seulement s'il
+/// change (Story 80-4b) ; `parties`, `familyHome` ou `jointLiability` absent → 400
+/// (Story 116-3) ; règles de `kesh-core` ; personnes du bail ; code TVA **seulement s'il
 /// change** vers une valeur non nulle (Story 80-1c ; absent ou `null`, il
 /// s'efface) ; puis, dans la transaction du dépôt, le compte du loyer s'il change
 /// (F14) et le chevauchement.
@@ -797,9 +920,7 @@ pub async fn update_lease(
         .await?
         .ok_or(DbError::NotFound)?;
     if !before.lease.active {
-        return Err(AppError::Lease(LeaseError::Refused(
-            kesh_db::errors::LeaseRefusal::Archived,
-        )));
+        return Err(AppError::Lease(LeaseError::Refused(LeaseRefusal::Archived)));
     }
     if before.lease.version != version {
         return Err(DbError::OptimisticLockConflict.into());
@@ -813,7 +934,33 @@ pub async fn update_lease(
     if req.unit_id.is_some_and(|id| id != before.lease.unit_id) {
         return Err(AppError::Lease(LeaseError::UnitImmutable));
     }
+    let manquant = if req.parties.is_none() {
+        Some("parties")
+    } else if req.family_home.is_none() {
+        Some("familyHome")
+    } else if req.joint_liability.is_none() {
+        Some("jointLiability")
+    } else {
+        None
+    };
+    if let Some(field) = manquant {
+        return Err(AppError::Lease(LeaseError::FieldMissing { field }));
+    }
     let fields = fields_of(req)?;
+    let deja_liees: HashSet<i64> = before
+        .parties
+        .iter()
+        .flatten()
+        .map(|p| p.contact_id)
+        .collect();
+    check_parties(
+        &state,
+        company.id,
+        before.lease.contact_id,
+        &fields.parties,
+        &deja_liees,
+    )
+    .await?;
     // Le code ne se contrôle que s'il change (décision du Project Lead du
     // 2026-12-24) : un code désactivé depuis reste sur la fiche, et
     // l'avertissement `vatCodeIssue` le signale.

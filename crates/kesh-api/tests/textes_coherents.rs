@@ -1278,6 +1278,14 @@ fn les_replis_rust_suivent_le_catalogue() {
                 ("error-lease-deposit-inconsistent", 1, &[]),
                 ("error-lease-tenant-invalid", 1, &[]),
                 ("error-lease-tenant-archived", 1, &[]),
+                // Story 116-3 : les personnes du bail.
+                ("error-lease-field-missing", 1, &[("{ $field }", "{f}")]),
+                ("error-lease-party-role-invalid", 1, &[]),
+                ("leases-party-archived", 1, &[]),
+                ("leases-party-is-tenant", 1, &[]),
+                ("leases-party-too-many", 1, &[]),
+                ("leases-party-duplicate", 1, &[]),
+                ("leases-party-invalid", 1, &[]),
                 // Story 80-1c : les trois refus du code TVA du bail.
                 ("error-lease-vat-code-not-found", 1, &[]),
                 ("error-lease-vat-code-inactive", 1, &[]),

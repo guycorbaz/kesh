@@ -4532,3 +4532,92 @@ async fn export_global_immeubles_et_objets_scopes_par_societe(pool: MySqlPool) {
         ("dwelling", "85.50")
     );
 }
+
+/// Story 116-3 (AC-9, M6) — `lease_parties.csv` ne porte que les personnes des baux de la
+/// société exportée, la table n'ayant pas de `company_id` ; `leases.csv` porte les deux
+/// aide-mémoire, la solidarité vide quand elle n'est pas renseignée.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn export_ignore_les_personnes_d_une_autre_societe(pool: MySqlPool) {
+    async fn inserer(pool: &MySqlPool, sql: String) -> i64 {
+        sqlx::query(&sql)
+            .execute(pool)
+            .await
+            .unwrap_or_else(|e| panic!("{sql} : {e}"))
+            .last_insert_id() as i64
+    }
+    /// Trois baux, un par état de la solidarité ; une personne sur le premier.
+    async fn poser(pool: &MySqlPool, c: i64) -> [i64; 3] {
+        let contact = |nom: &str| {
+            format!(
+                "INSERT INTO contacts (company_id, contact_type, name) VALUES ({c}, 'Personne', '{nom}')"
+            )
+        };
+        let locataire = inserer(pool, contact("Locataire")).await;
+        let garant = inserer(pool, contact("Garant")).await;
+        let compte = inserer(
+            pool,
+            format!(
+                "INSERT INTO accounts (company_id, number, name, account_type) \
+                 VALUES ({c}, '3400', 'Loyers', 'Revenue')"
+            ),
+        )
+        .await;
+        let immeuble = inserer(
+            pool,
+            format!("INSERT INTO buildings (company_id, name) VALUES ({c}, 'Lac 4')"),
+        )
+        .await;
+        let mut premier = 0;
+        for (i, (famille, solidaire)) in [("TRUE", "TRUE"), ("FALSE", "FALSE"), ("FALSE", "NULL")]
+            .into_iter()
+            .enumerate()
+        {
+            let objet = inserer(
+                pool,
+                format!("INSERT INTO building_units (building_id, label) VALUES ({immeuble}, 'Objet {i}')"),
+            )
+            .await;
+            let bail = inserer(
+                pool,
+                format!(
+                    "INSERT INTO leases (company_id, contact_id, unit_id, start_date, \
+                     rent_account_id, family_home, joint_liability) \
+                     VALUES ({c}, {locataire}, {objet}, '2026-04-01', {compte}, {famille}, {solidaire})"
+                ),
+            )
+            .await;
+            if i == 0 {
+                premier = bail;
+            }
+        }
+        let personne = inserer(
+            pool,
+            format!(
+                "INSERT INTO lease_parties (lease_id, contact_id, role) \
+                 VALUES ({premier}, {garant}, 'guarantor')"
+            ),
+        )
+        .await;
+        [personne, premier, garant]
+    }
+    let a = seed_company(&pool, "pers_a", Role::Comptable).await;
+    let b = seed_company(&pool, "pers_b", Role::Comptable).await;
+    let de_a = poser(&pool, a.company_id).await;
+    poser(&pool, b.company_id).await;
+
+    let entries = telecharger_export(pool.clone(), &a).await;
+    let (h, rows) = lire_csv(&entries, "lease_parties.csv");
+    assert_eq!(h, ["id", "lease_id", "contact_id", "role"]);
+    let mut attendue: Vec<String> = de_a.iter().map(i64::to_string).collect();
+    attendue.push("guarantor".into());
+    assert_eq!(rows, [attendue], "la seule personne de A");
+
+    let (h, rows) = lire_csv(&entries, "leases.csv");
+    let i = h.iter().position(|c| c == "family_home").expect("colonne");
+    assert_eq!(h[i + 1], "joint_liability");
+    let lus: Vec<(&str, &str)> = rows
+        .iter()
+        .map(|r| (r[i].as_str(), r[i + 1].as_str()))
+        .collect();
+    assert_eq!(lus, [("true", "true"), ("false", "false"), ("false", "")]);
+}

@@ -68,7 +68,9 @@ use crate::exports::csv_tables::{
 // Story tva4b-1 — l'historique des comptabilisations annulées.
 use crate::exports::csv_tables::serialize_vat_return_settlement_cancellations_csv;
 use crate::exports::csv_tables::{serialize_building_units_csv, serialize_buildings_csv};
-use crate::exports::csv_tables::{serialize_lease_amounts_csv, serialize_leases_csv};
+use crate::exports::csv_tables::{
+    serialize_lease_amounts_csv, serialize_lease_parties_csv, serialize_leases_csv,
+};
 use crate::exports::metadata::{TableMeta, build_metadata_json, sha256_hex};
 
 use kesh_db::entities::audit_log::AuditLogEntry;
@@ -209,6 +211,8 @@ pub const TABLES_EXPORTEES: &[&str] = &[
     // Story 80-1a : les fiches de bail et l'historique daté de leur loyer.
     "leases",
     "lease_amounts",
+    // Story 116-3 : les personnes du bail.
+    "lease_parties",
     // Story 80-4a : les immeubles et leurs objets, loués ou non.
     "buildings",
     "building_units",
@@ -225,7 +229,7 @@ pub const TABLES_EXPORTEES: &[&str] = &[
 /// vers une autre application n'a besoin que des données comptables ; seuls les
 /// backups de Kesh pour restaurer dans Kesh ont besoin de toutes les
 /// informations »*. Les quatorze ci-dessous sont **dans la sauvegarde**, qui porte
-/// les 57 tables (Story 32-5a : + `mcp_keys`, `mcp_server_settings` ; Story
+/// les 58 tables (Story 32-5a : + `mcp_keys`, `mcp_server_settings` ; Story
 /// 32-8a : + `mcp_sends` ; Story 32-10a-i : + `mcp_prompts`,
 /// `mcp_prompt_versions` ; Story 37-2 : + `exchange_rates`, exportée aussi ;
 /// Story tva1-1a : + `vat_codes`, `vat_code_equivalences`, exportées aussi ;
@@ -233,7 +237,8 @@ pub const TABLES_EXPORTEES: &[&str] = &[
 /// Story 84-1 : + `vat_returns`, `vat_return_lines`, `vat_return_documents`,
 /// exportées aussi ; Story tva4b-1 : + `vat_return_settlement_cancellations`,
 /// exportée aussi ; Story 80-1a : + `leases`, `lease_amounts`, exportées aussi ;
-/// Story 80-4a : + `buildings`, `building_units`, exportées aussi).
+/// Story 80-4a : + `buildings`, `building_units`, exportées aussi ; Story
+/// 116-3 : + `lease_parties`, exportée aussi).
 pub const TABLES_HORS_EXPORT: &[(&str, &str)] = &[
     (
         "invoice_number_sequences",
@@ -435,6 +440,7 @@ struct LignesLues {
     vat_return_settlement_cancellations_rows: Vec<VatReturnSettlementCancellationRecord>,
     leases_rows: Vec<kesh_db::entities::lease::Lease>,
     lease_amounts_rows: Vec<kesh_db::entities::lease::LeaseAmount>,
+    lease_parties_rows: Vec<kesh_db::entities::lease::LeaseParty>,
     buildings_rows: Vec<kesh_db::entities::building::Building>,
     building_units_rows: Vec<kesh_db::entities::building::BuildingUnit>,
 }
@@ -672,6 +678,11 @@ async fn build_global_export_in(
         "lease_amounts.csv",
         kesh_db::repositories::leases::list_all_amounts_by_company(snap.conn(), company_id)
     );
+    // Story 116-3 — personnes des baux, scopées de même.
+    let lease_parties_rows = lire!(
+        "lease_parties.csv",
+        kesh_db::repositories::leases::list_all_parties_by_company(snap.conn(), company_id)
+    );
     // Story 80-4a — immeubles et objets, archivés compris ; les objets, scopés
     // par jointure sur `buildings`.
     let buildings_rows = lire!(
@@ -725,6 +736,7 @@ async fn build_global_export_in(
         vat_return_settlement_cancellations_rows,
         leases_rows,
         lease_amounts_rows,
+        lease_parties_rows,
         buildings_rows,
         building_units_rows,
     })
@@ -780,6 +792,7 @@ fn assembler_le_zip(
         vat_return_settlement_cancellations_rows,
         leases_rows,
         lease_amounts_rows,
+        lease_parties_rows,
         buildings_rows,
         building_units_rows,
     } = lu;
@@ -968,6 +981,11 @@ fn assembler_le_zip(
         "lease_amounts.csv",
         lease_amounts_rows,
         serialize_lease_amounts_csv
+    );
+    push_csv!(
+        "lease_parties.csv",
+        lease_parties_rows,
+        serialize_lease_parties_csv
     );
     push_csv!("buildings.csv", buildings_rows, serialize_buildings_csv);
     push_csv!(

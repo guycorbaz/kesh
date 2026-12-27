@@ -2132,6 +2132,13 @@ async fn populate(pool: &MySqlPool, app: &TestApp, token: &str, company_id: i64)
     .execute(pool)
     .await
     .unwrap();
+    // Story 116-3 — une personne du bail, vidée avant la fiche et le contact.
+    sqlx::query("INSERT INTO lease_parties (lease_id, contact_id, role) VALUES (?, ?, 'tenant')")
+        .bind(lease_id)
+        .bind(contact_id)
+        .execute(pool)
+        .await
+        .unwrap();
     // Story 37-2 (AC-7) — un cours retenu par la société (applicatif, vidé par
     // la remise à zéro) et une valeur publiée (système, gardée).
     sqlx::query(
@@ -2228,6 +2235,7 @@ async fn reset_clears_every_company_table_and_traces_itself(pool: MySqlPool) {
         "building_units",
         "leases",
         "lease_amounts",
+        "lease_parties",
     ] {
         assert!(before[t] > 0, "montage : {t} doit être peuplée");
     }

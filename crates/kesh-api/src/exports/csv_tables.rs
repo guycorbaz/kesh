@@ -1479,6 +1479,8 @@ pub fn serialize_leases_csv<W: Write>(
         "standing_order",
         "rent_account_id",
         "vat_code_id",
+        "family_home",
+        "joint_liability",
         "active",
         "version",
         "created_at",
@@ -1510,6 +1512,9 @@ pub fn serialize_leases_csv<W: Write>(
             fmt_bool(l.standing_order),
             l.rent_account_id.to_string(),
             fmt_opt_i64(l.vat_code_id),
+            fmt_bool(l.family_home),
+            // Vide : la solidarité n'est pas renseignée.
+            l.joint_liability.map(fmt_bool).unwrap_or_default(),
             fmt_bool(l.active),
             l.version.to_string(),
             fmt_dt(l.created_at),
@@ -1553,6 +1558,29 @@ pub fn serialize_lease_amounts_csv<W: Write>(
         .map_err(|e| map_csv_err("lease_amounts", e))?;
     }
     csv.flush().map_err(|e| map_flush_err("lease_amounts", e))
+}
+
+/// Sérialise les personnes du bail (Story 116-3, `lease_parties`) : le contact, dont
+/// le nom est dans `contacts.csv`, et son rôle (`tenant` : un cotitulaire).
+pub fn serialize_lease_parties_csv<W: Write>(
+    rows: &[kesh_db::entities::lease::LeaseParty],
+    writer: W,
+) -> Result<(), AppError> {
+    let mut w = writer;
+    write_csv_bom(&mut w)?;
+    let mut csv = make_csv_writer(w);
+    csv.write_record(["id", "lease_id", "contact_id", "role"])
+        .map_err(|e| map_csv_err("lease_parties", e))?;
+    for p in rows {
+        csv.write_record([
+            p.id.to_string(),
+            p.lease_id.to_string(),
+            p.contact_id.to_string(),
+            p.role.as_str().to_string(),
+        ])
+        .map_err(|e| map_csv_err("lease_parties", e))?;
+    }
+    csv.flush().map_err(|e| map_flush_err("lease_parties", e))
 }
 
 /// Sérialise les immeubles (Story 80-4a, `buildings`), archivés compris ; nom et
@@ -3700,13 +3728,23 @@ mod tests {
             standing_order: true,
             rent_account_id: 1,
             vat_code_id: Some(7),
+            family_home: true,
+            joint_liability: None,
             active: true,
             version: 1,
             created_at: dt,
             updated_at: dt,
         };
         let mut buf = Vec::new();
-        serialize_leases_csv(&[l], &mut buf).expect("serialize ok");
+        let solidaire = |joint_liability| kesh_db::entities::lease::Lease {
+            joint_liability,
+            ..l.clone()
+        };
+        serialize_leases_csv(
+            &[l.clone(), solidaire(Some(true)), solidaire(Some(false))],
+            &mut buf,
+        )
+        .expect("serialize ok");
         let text = String::from_utf8(buf[3..].to_vec()).expect("utf8");
         let ligne = text.lines().nth(1).expect("une ligne");
         let cellules: Vec<&str> = ligne.split(';').collect();
@@ -3719,6 +3757,14 @@ mod tests {
         );
         assert_eq!(cellules[10], "1.75", "taux de référence : {ligne}");
         assert_eq!(cellules[22], "7", "code TVA, entier : {ligne}");
+        assert_eq!(cellules[23], "true", "logement de la famille : {ligne}");
+        // Story 116-3 — les trois états de la solidarité, « non renseigné » vide.
+        let solidarites: Vec<&str> = text
+            .lines()
+            .skip(1)
+            .map(|l| l.split(';').nth(24).expect("solidarité"))
+            .collect();
+        assert_eq!(solidarites, ["", "true", "false"]);
         assert_eq!(
             cellules[14], "4500.00",
             "garantie à deux décimales : {ligne}"
@@ -4026,6 +4072,10 @@ mod tests {
             (
                 "lease_amounts",
                 entete(|w| serialize_lease_amounts_csv(&[], w)),
+            ),
+            (
+                "lease_parties",
+                entete(|w| serialize_lease_parties_csv(&[], w)),
             ),
             ("buildings", entete(|w| serialize_buildings_csv(&[], w))),
             (

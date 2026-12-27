@@ -1916,6 +1916,7 @@ async fn periodicite_hors_limite_refusee_par_la_route(pool: MySqlPool) {
         json!({
             "version": 1, "startDate": "2026-01-01", "rentAccountId": m.loyers,
             "billingMonths": mois, "billingAnchorMonth": 1,
+            "parties": [], "familyHome": false, "jointLiability": null,
             "amounts": [{ "validFrom": "2026-01-01", "rentAmount": "1500" }],
         })
     };
@@ -1976,4 +1977,32 @@ async fn qr_d_un_loyer_porte_sa_periode(pool: MySqlPool) {
             "{textes:?}"
         );
     }
+}
+
+/// Story 116-3 (AC-6) — un cotitulaire ajouté après une facture n'en change rien, ni la
+/// facture suivante : le destinataire reste le locataire de la fiche.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn facture_inchangee_apres_ajout_d_un_cotitulaire(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let id = bail_mensuel(&m).await;
+    let facture = facture_preparee(&m, "2026-11", id).await;
+    let chemin = format!("/api/v1/invoices/{facture}");
+    let (st, avant) = get(&m.c, &chemin).await;
+    assert_eq!(st, 200, "{avant}");
+    let anne = locataire(&pool, m.c.seeded.company_id, "Anne Cotitulaire").await;
+    let corps = json!({
+        "version": 1, "startDate": "2026-01-01", "rentAccountId": m.loyers,
+        "parties": [{ "contactId": anne, "role": "tenant" }],
+        "familyHome": true, "jointLiability": true,
+        "amounts": [{ "validFrom": "2026-01-01", "rentAmount": "1500" }],
+    });
+    let (st, b) = envoyer(&m.c, Method::PUT, &format!("/api/v1/leases/{id}"), corps).await;
+    assert_eq!(st, 200, "{b}");
+    assert_eq!(b["parties"][0]["name"], "Anne Cotitulaire");
+    let (_, apres) = get(&m.c, &chemin).await;
+    assert_eq!(apres, avant, "la facture ne change pas");
+    let suivante = facture_preparee(&m, "2026-12", id).await;
+    let (_, f) = get(&m.c, &format!("/api/v1/invoices/{suivante}")).await;
+    assert_eq!(f["contactId"], m.contact, "{f}");
+    assert!(!f.to_string().contains("Anne"), "{f}");
 }
