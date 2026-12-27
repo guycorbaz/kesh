@@ -5,17 +5,22 @@ import { expect } from 'vitest';
 import { fireEvent, waitFor } from '@testing-library/svelte';
 
 /**
- * Un appui de souris hors de la fenêtre. bits-ui n'écoute qu'une fois sa couche inscrite dans
- * `bitsDismissableLayers` : tiré avant, l'appui ne ferme rien, et l'absence de fermeture ne
- * prouverait rien. Il traite l'appui après 10 ms.
+ * bits-ui inscrit la couche de la fenêtre dans `bitsDismissableLayers` par un minuteur, après l'ouverture.
+ * Un clic tiré avant ne ferme rien, et l'absence de fermeture ne prouverait rien. Un test qui finit avant
+ * laisse le minuteur inscrire la couche d'une fenêtre démontée : le test suivant en compte deux.
  */
-async function clicACote(): Promise<void> {
+async function coucheInscrite(): Promise<void> {
 	await waitFor(() =>
 		expect(
 			(globalThis as unknown as { bitsDismissableLayers: Map<unknown, unknown> })
 				.bitsDismissableLayers.size,
 		).toBe(1),
 	);
+}
+
+/** Un appui de souris hors de la fenêtre, que bits-ui traite après 10 ms. */
+async function clicACote(): Promise<void> {
+	await coucheInscrite();
 	await fireEvent(
 		document.body,
 		new MouseEvent('pointerdown', { bubbles: true, button: 0, clientX: 5, clientY: 5 }),
@@ -24,6 +29,7 @@ async function clicACote(): Promise<void> {
 }
 
 async function echap(fenetre: HTMLElement): Promise<void> {
+	await coucheInscrite();
 	await fireEvent.keyDown(fenetre, { key: 'Escape' });
 }
 
