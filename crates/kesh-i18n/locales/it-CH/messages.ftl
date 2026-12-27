@@ -315,6 +315,7 @@ error-account-designated-in-settings = Questo conto è designato nelle impostazi
 accounts-archive-designated-intro = Questo conto è designato nelle impostazioni:
 accounts-archive-designated-effect = Finché questo conto è archiviato, ogni registrazione che lo usa è rifiutata, anche su un documento già convalidato. Per togliere il blocco, riattivarlo.
 accounts-archive-designated-link = Modificare le impostazioni di fatturazione
+accounts-archive-designated-link-dunning = Modificare le impostazioni dei solleciti
 accounts-archive-designated-admin-only = Un amministratore può modificare questa impostazione.
 accounts-archive-anyway = Archiviare comunque
 accounts-archiving = Archiviazione…

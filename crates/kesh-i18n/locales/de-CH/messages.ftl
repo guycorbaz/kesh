@@ -315,6 +315,7 @@ error-account-designated-in-settings = Dieses Konto ist in den Rechnungseinstell
 accounts-archive-designated-intro = Dieses Konto ist in den Einstellungen festgelegt:
 accounts-archive-designated-effect = Solange dieses Konto archiviert ist, wird jede Buchung abgelehnt, die es verwendet, auch auf einem bereits validierten Beleg. Um die Sperre aufzuheben, reaktivieren Sie es.
 accounts-archive-designated-link = Rechnungseinstellungen ändern
+accounts-archive-designated-link-dunning = Mahneinstellungen ändern
 accounts-archive-designated-admin-only = Ein Administrator kann diese Einstellung ändern.
 accounts-archive-anyway = Trotzdem archivieren
 accounts-archiving = Archivierung…

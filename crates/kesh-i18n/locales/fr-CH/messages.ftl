@@ -315,6 +315,7 @@ error-account-designated-in-settings = Ce compte est désigné dans les paramèt
 accounts-archive-designated-intro = Ce compte est désigné dans les paramètres :
 accounts-archive-designated-effect = Tant que ce compte est archivé, toute écriture qui l’emploie est refusée, y compris sur une pièce déjà validée. Pour lever le blocage, réactivez-le.
 accounts-archive-designated-link = Modifier les paramètres de facturation
+accounts-archive-designated-link-dunning = Modifier les réglages des rappels
 accounts-archive-designated-admin-only = Un administrateur peut changer ce réglage.
 accounts-archive-anyway = Archiver quand même
 accounts-archiving = Archivage…

@@ -1899,8 +1899,8 @@ const ATTENDU = {
 	// Fusion de 114-5 dans l'Epic 114 (114-3 et 114-4 déjà présentes) : les deux côtés gardés ; **5827**, relevé par la garde (« expected 5827 to be 0 »).
 	// Story 114-6 : **5747**, relevé par la garde (« expected 5747 to be 5736 ») — + 11 sites, clés existantes : quatre en-têtes et cinq voisins de la fiche d'écriture (#1778), deux `aria-label` des Paramètres (#2194).
 	// Fusion de 114-6 dans l'Epic 114 (114-3, 114-4 et 114-5 déjà présentes) : les deux côtés gardés ; **5838**, relevé par la garde (« expected 5838 to be 0 »).
-	// Story 119-6 : #2091, + 1 (relecture des niveaux hérités en échec). #2096, + 3 (titre, texte et message de la restauration d’un niveau). #2135, + 2 (avis des comptes bancaires non lus et son *Réessayer*).
-	sitesTotal: 5844,
+	// Story 119-6 : #2091, + 1 (relecture des niveaux hérités en échec). #2096, + 3 (titre, texte et message de la restauration d’un niveau). #2135, + 2 (avis des comptes bancaires non lus et son *Réessayer*). #1931, + 1 (lien vers les réglages des rappels).
+	sitesTotal: 5845,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée
