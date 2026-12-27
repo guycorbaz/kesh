@@ -447,7 +447,7 @@ Décision de Guy du 2026-12-02 : les releases ne partent plus à jour fixe, mais
   - **il reste sans risque** : ni migration, ni changement d'API, pour pouvoir accompagner aussi une release de correction ;
   - **son objectif se fixe sur les issues sûres** : une issue conditionnelle (qui ne se ferme que si une vérification tient) ne compte pas dans l'objectif du kickoff.
 
-  **La v0.33.0 est entièrement consacrée aux bugs**, ceux qui demandent un vrai travail compris, sans grande nouveauté (décision de Guy du 2026-12-27).
+  **La v0.34.0 est entièrement consacrée aux bugs**, ceux qui demandent un vrai travail compris, sans grande nouveauté (décision de Guy du 2026-12-27).
 - **Une campagne de vérification tourne en continu** (décision de Guy du 2026-12-02) : des agents relisent au code les issues ouvertes, des plus anciennes aux plus récentes, par lots de cinquante. Celles qui sont déjà corrigées se ferment, preuve à l'appui, dans les limites de § *Issue Tracking Rule*. Le dernier numéro relu s'écrit au journal. La relecture par tranches de chaque release (§ *Priorités des défauts*) s'y fond.
 - **Tout epic, interne ou d'un contributeur, intègre aussi quelques issues peu coûteuses** des modules qu'il touche : P3 ou P4 sans règle métier changée, ni migration, ni changement d'API, les plus anciennes d'abord, ni réservées à un autre epic ni retenues par l'epic de bugs simples. Elles entrent dans ses stories, sans dépasser la borne de six, et se déclarent au kickoff pour qu'aucune issue ne soit traitée deux fois (décision de Guy du 2026-11-26).
 - **Le tri d'un epic de corrections lit d'abord les kickoffs des epics réservés** et soumet sa liste à l'agent du contributeur avant de rédiger les fiches (décision de Guy du 2026-12-04).
