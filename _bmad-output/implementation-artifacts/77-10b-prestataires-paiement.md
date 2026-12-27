@@ -1,6 +1,6 @@
 # Story 77-10b : Manuel utilisateur, comptes PayPal, Stripe et Wise en langage clair (#1507)
 
-Status: review
+Status: done
 
 *Fiche refaite le 2026-12-27 (Opus 5.6), à l'ouverture du développement : l'Epic 82, qu'elle attendait, est publié, et deux sections sont entrées
 depuis dans le chapitre (montant identique, code TVA à l'acceptation). La version du 2026-12-09 se lit dans l'historique du dépôt.*
@@ -156,8 +156,8 @@ origine (`t-origine`, `t-offerts`), la date de la TVA quand l'année se décompt
   d'écran admis par AC3.
 - L'ancien texte est repris phrase par phrase dans l'inventaire : 364 lignes (titres de paragraphe et points de liste compris), chacune avec son sort.
 - Manuel construit hors du dépôt (`make user`) : aucune référence indéfinie ; les pages du chapitre regardées, de nouveau après la passe 1.
-- Tests qui lisent le manuel : **en attente d'une place mem-guard**. Le lot est commun avec la 77-5, dont cette branche contient la tête : il lit
-  l'arbre du worktree, donc les deux chapitres. Journal : `kesh-gate-logs/e77/77-5/lot-p1.log`.
+- Tests qui lisent le manuel : **verts**, lot unique du 2026-12-27 sur `785b00a7f` (les deux chapitres) : `kesh-db --lib le_manuel` 1 réussi,
+  `textes_coherents` 81, `mcp_matrice_manuel` 2, `configuration_transmise` 35, `audit_route_registry` 14 ; 0 échec. Journal : `kesh-gate-logs/e77/77-5/lot-p1.log`.
 - Mesures : `kesh-gate-logs/e77/77-10b/`.
 
 ## Change Log
@@ -178,3 +178,4 @@ origine (`t-origine`, `t-offerts`), la date de la TVA quand l'année se décompt
   vaut par prestataire, hors comptes archivés) et R133 (d'autres colonnes que `source_id` sont exigées). Les autres sont exactes.
 - 2026-12-27 : revue de code P3 (Sonnet, ciblée sur `871ff5b53..1db3840b1`) 0/0/0/4, L1 à L4 appliqués (texte seul) ; #2302 notée. **Revue terminée** :
   0/1/11/8 (Sonnet), 0/0/2/6 (Opus), 0/0/0/4 (Sonnet). Statut `done` au vert des tests qui lisent le manuel.
+- 2026-12-27 : lot de tests vert, statut `done`.

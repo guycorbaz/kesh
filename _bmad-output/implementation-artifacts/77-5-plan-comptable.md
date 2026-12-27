@@ -1,6 +1,6 @@
 # Story 77-5 : chapitre « Plan comptable » en langage clair (#1507)
 
-Status: review
+Status: done
 
 *Fiche courte du 2026-12-27, branche `docs/77-5-plan-comptable`, partie de `39aa31c1f`. Aucun code de production, aucune migration, aucune
 clé i18n, aucun E2E. Seuls les `.tex` se commitent.*
@@ -219,7 +219,9 @@ Le manuel dit donc la règle générale, sans liste.
   il est remplacé par celui du lot de la passe 1.
 - `mcp_matrice_manuel`, `configuration_transmise`, `audit_route_registry` : verts (51 réussis).
 - `kesh-db --lib le_manuel` : **rouge hérité de la base**. La ligne « \textbf{Taux TVA} » attendue par `vat_rates.rs:1140` manque déjà à
-  `39aa31c1f` ; elle est sortie avec `dfef86ce9` (carnet d'adresses). Non corrigé ici.
+  `39aa31c1f` ; elle est sortie avec `dfef86ce9` (carnet d'adresses). Non corrigé ici ; vert depuis la reprise des chapitres publiés.
+- **Passage final** : lot unique du 2026-12-27 sur `785b00a7f` (les deux chapitres) : `kesh-db --lib le_manuel` 1 réussi,
+  `textes_coherents` 81, `mcp_matrice_manuel` 2, `configuration_transmise` 35, `audit_route_registry` 14 ; 0 échec.
 - Journaux et PDF de recette : `kesh-gate-logs/e77/77-5/`.
 
 ## Change Log
@@ -251,3 +253,4 @@ Le manuel dit donc la règle générale, sans liste.
   justificatifs.
 - **Revue terminée.** Findings par passe (CRITICAL/HIGH/MEDIUM/LOW) : 0/0/4/10 (Sonnet), 0/0/3/5 (Opus), 0/0/1/2 (Sonnet), 0/0/0/1 (Opus). Statut
   `done` au vert du lot de tests.
+- 2026-12-27 : lot de tests vert, statut `done`.
