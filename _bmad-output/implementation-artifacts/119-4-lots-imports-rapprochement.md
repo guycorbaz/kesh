@@ -1,6 +1,6 @@
 # Story 119-4 : lots de paiement, imports et rapprochement (lot de 10 bugs simples)
 
-Status: ready-for-dev
+Status: review
 
 *Fiche rédigée le 2026-12-27 (Opus 5.6), équivalent de `bmad-create-story` sans interaction, code lu à `51c57eb72` (branche `epic/119-bugs-simples`, code identique à `main` `d739ad788`) et à `origin/story/116-6-nom-du-payeur` (`8dbace3cd`) pour le rapprochement. Fichier d'epic : `_bmad-output/planning-artifacts/epic-119-bugs-simples.md`, § *119-4*. Rien n'a été compilé ni exécuté à la rédaction : aucun test n'a été vu rouge. Release visée : v0.30.0 (provisoire). Frontend seulement : ni Rust, ni migration, ni changement d'API, ni code de TVA.*
 
@@ -165,17 +165,18 @@ Chaque requête est bornée à 30 secondes ; *Rattacher* peut en enchaîner plus
 
 ## Tâches
 
-- [ ] 0. Rejouer les prémisses et les lignes citées.
-- [ ] 1 à 10. Une par section : test rouge, correctif, manuel, commit.
-- [ ] 11. Greper chaque symptôme : autre `.catch(() => {})` après une réponse perdue, autre fenêtre à `submitting` sans blocage d'Échap. Un site hors des fichiers ci-dessus se relève, il ne s'ajoute pas.
-- [ ] 12. Compteurs i18n (`i18n-keys.test.ts`, `notice-inventory.test.ts`) recomptés depuis la source.
-- [ ] 13. Recette visuelle, base de démonstration, captures hors du dépôt : les deux avis ensemble (§ 1), page de lots en cours de lecture (§ 2), « retiré » (§ 5), remboursement sans avis (§ 7), chaque fenêtre pendant l'envoi (§ 8 à § 10).
+- [x] 0. Rejouer les prémisses et les lignes citées.
+- [x] 1 à 10. Une par section : test rouge, correctif, manuel, commit.
+- [x] 11. Greper chaque symptôme : autre `.catch(() => {})` après une réponse perdue, autre fenêtre à `submitting` sans blocage d'Échap. Un site hors des fichiers ci-dessus se relève, il ne s'ajoute pas.
+- [x] 12. Compteurs i18n (`i18n-keys.test.ts`, `notice-inventory.test.ts`) recomptés depuis la source.
+- [x] 13. Recette visuelle, base de démonstration, captures hors du dépôt : les deux avis ensemble (§ 1), page de lots en cours de lecture (§ 2), « retiré » (§ 5), remboursement sans avis (§ 7), chaque fenêtre pendant l'envoi (§ 8 à § 10).
 - [ ] 14. Gate frontend et E2E complets à la clôture ; `textes_coherents` lancé, non modifié.
 
 ## Notes de version (à reprendre au CHANGELOG)
 
 - Lots de paiement : si la liste ne peut pas être relue après une réponse perdue, un avis le dit.
 - Lots de paiement : le clavier garde sa place d'une page à l'autre.
+- Factures fournisseurs : une espace tapée dans la recherche n'est plus effacée.
 - Documents à traiter : un document retiré pendant un import est dit « retiré ».
 - Champ de compte : Échap ferme le panneau dès le premier appui quand rien n'a été tapé et qu'aucune liste n'est affichée.
 - Réconciliation : l'avis sur les comptes débiteurs et créanciers ne s'affiche plus pour un remboursement.
@@ -196,7 +197,33 @@ Aucune. Q1 (attendre la 116-6 ?) est tranchée : non, voir § *Base de développ
 - 2026-12-27 : validation P1 (Sonnet), 0/0/1/4, remédiée. M1 : au § 6, Échap reste absorbé tant qu'un texte est en cours, avec un témoin. L1 à L4 : base de développement tranchée, phrase du manuel récrite (§ 7), durée de l'attente, un angle mort (§ 2). Passe ciblée à suivre.
 - 2026-12-27 : passe 2 ciblée (Opus) sur `1ef541723`, 0/0/1/1, remédiée. M1 : au § 6, le drapeau d'Échap de `GapTreatmentPanel` se retire, avec trois cas de test ; inventaire des dix hôtes du champ. L1 : la bonne phrase du manuel. Passe ciblée à suivre.
 - 2026-12-27 : passe 3 ciblée (Sonnet) sur `509204ca5`, 0/0/0/1 : phrase du manuel (§ 6) corrigée, Échap n'efface pas le texte. **Validation terminée** : 0/0/1/4, puis 0/0/1/1, puis 0/0/0/1 (Sonnet, Opus, Sonnet).
+- 2026-12-27 : développement (Opus 5.6). Tâche 14 partielle : gate et E2E complets à la clôture. Une ligne ajoutée aux Notes de version (#947).
 
 ## Dev Agent Record
 
-*(à remplir au développement)*
+Développée le 2026-12-27 (Opus 5.6), un commit par issue sur `d87fd77ba`.
+
+**Rouge.** Tests posés d'abord, production inchangée : 23 échecs sur 376, chacun pour la raison visée. Deux cas du § 6 (« 69 » et « zzz ») étaient déjà verts : ils tiennent le comportement gardé.
+
+**Vert.** Vitest entier 11 056 tests verts (617 fichiers) ; `check` sans erreur ; `lint-i18n-ownership` et `build` verts ; `textes_coherents`, `mcp_matrice_manuel`, `configuration_transmise`, `audit_route_registry`, `kesh-i18n` et `kesh-db --lib le_manuel` : 178 tests verts. Ni gate complet ni E2E complet : ils se font à la clôture.
+
+**Mutations.** Treize, toutes rouges, sources restaurées : § 1 avis retiré ; § 2 liste démontée, `aria-busy` figé ; § 4 recopie sans comparer, jamais de recopie ; § 5 remise à zéro retirée ; § 6 `listeVisible` seule, `open` seul ; § 7 sens inversé, rangée vide d'*Éclater* ; § 8 à § 10 `escapeKeydownBehavior` retiré. Non mutées : `interactOutsideBehavior` et `showCloseButton` (la croix est vérifiée par les tests, le clic à côté par la recette visuelle seulement).
+
+**Tests existants adaptés.**
+- `payment-batches-pagination.test.ts` : trois cas attendaient « Chargement… » pendant un changement de page ; ils lisent `aria-busy`.
+- `ManualMatchModal.test.ts` et `TransactionSplitModal.test.ts` : quatre cas montraient l'avis « débiteurs » sur une **sortie**, ce que #999 supprime ; ils portent une entrée. Le contrôle « créanciers » d'*Éclater* devient un cas à part.
+- Compteurs, relevés par leur garde : `i18n-keys` 5838 → 5839 ; `i18n-un-repli-par-cle` 604 → 605. `notice-inventory` inchangé.
+
+**Tâche 11, relevé, non corrigé.**
+- Fenêtres qui ont un état d'envoi et se ferment encore par Échap : `GroupSettlementModal`, `CancelReconciliationDialog`, `ReminderSendDialog`, `ManualReminderDialog`, `DunningPauseDialog`, `SendEmailDialog`, `SettleInvoiceDialog`, et des fenêtres des pages comptes, utilisateurs, exercices, articles et factures. L'effet sur chacune n'a pas été établi.
+- `VatCodeSelect.svelte` : même défaut d'Échap que le § 6 (TVA, non touché).
+- Aucun autre `.catch(() => {})` après une réponse perdue.
+- § 1 : après *Réessayer*, le bouton disparaît et le focus retombe sur la page.
+
+**Conflits prévus.** 116-6 (fusion simulée) : `i18n-keys.test.ts` seul. À sa fusion, les quatre tests neufs du rapprochement devront recevoir `details: ''`. Mêmes lignes de compteur avec les autres stories de l'epic (119-1, 119-3, 119-6) et les Epics 80 et 118.
+
+**Recette visuelle et E2E.** Captures avant et après de huit états, hors du dépôt ; relevés conformes (focus gardé, avis de liste, « retiré », aucun avis sur un remboursement, Échap et clic à côté sans effet pendant l'envoi, puis fermeture permise après un refus).
+
+E2E ciblé (lots, documents à traiter, factures fournisseurs, réconciliation) : 132 verts, 2 sautés, **1 rouge**, `reconciliation-already-booked-reject.spec.ts:206`, le clic hors de la confirmation de rejet. Rejoué sur les deux builds : 7 échecs sur 127 avec la story, 1 sur 126 sur la base (`d87fd77ba`). En passages alternés, 3 sur 80 contre 1 sur 80.
+- Établi : l'échec existe aussi sans la story. Le test décrit lui-même cette course (clic tiré avant la pose des écouteurs de bits-ui).
+- **Non établi** : que la story n'en augmente pas la fréquence. Le dialogue en cause n'a pas changé, et les trois fenêtres modifiées, fermées, ne rendent pas leur contenu ; mais l'écart n'est pas expliqué. À regarder en revue.
