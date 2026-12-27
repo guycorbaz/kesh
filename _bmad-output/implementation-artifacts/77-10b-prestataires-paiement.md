@@ -78,7 +78,8 @@ puce *Règle* des sections PayPal et Wise renvoie aux filtres. À repointer avec
 - **Limites de Kesh** : *Rattacher à une écriture* n'existe que sur les lignes à examiner, ni sur les écarts, ni sur les propositions. Un paiement
   PayPal d'un type non reconnu comme vente (`General Payment`) n'est pas rapproché de sa vente, et rien ne le signale ; si une règle le reconnaît,
   la proposition compterait le produit deux fois. Le manuel dit le geste juste, Kesh n'avertit pas.
-  La passe 2 l'a établi par lecture : c'est un défaut du code, ouvert en issue par l'orchestrateur ; le manuel garde la mise en garde.
+  La passe 2 l'a établi par lecture : c'est un défaut du code, suivi par l'issue #2302. Le manuel garde
+  ses mises en garde (§ « Une transaction ne s'écrit qu'une fois », tableaux PayPal, filtre de type) : la correction de #2302 devra les adoucir.
 - Le motif Wise d'un versement Stripe reçu après cinq jours conseille une écriture à la main, alors que l'écriture existe.
 
 ## Les écritures des factures payées par un prestataire, déroulées
@@ -124,7 +125,7 @@ Passage : **0.00** ; facture payée ; mouvement de −105.00 EUR, égal à la tr
 
 ## Règles de TVA à relire après l'entrée des Epics 86 et 87
 
-La section « Le code TVA à l'acceptation » (R243 à R268) décrit le code de cette branche, sans règle neuve. Surtout : les codes offerts et leur
+La section « Le code TVA à l'acceptation » (R244 à R269) décrit le code de cette branche, sans règle neuve. Surtout : les codes offerts et leur
 origine (`t-origine`, `t-offerts`), la date de la TVA quand l'année se décompte selon les contre-prestations reçues, l'achat et sa présélection
 *Aucune*, les refus, « Ce que Kesh ne code pas » et le recodage.
 
@@ -144,14 +145,14 @@ origine (`t-origine`, `t-offerts`), la date de la TVA quand l'année se décompt
 
 | Mesure | Avant | Après |
 |---|---|---|
-| Phrases | 326 | 739 |
+| Phrases | 326 | 742 |
 | Mots par phrase, moyenne | 26,7 | 8,8 |
 | Plus longue phrase | 102 mots | 25 mots |
 | Phrases au-dessus du seuil | 144 | 0 |
 | Paragraphes de plus de cinq phrases | 5 | 0 |
 | Erreurs de structure | 37 | 0 |
 
-- `langage-clair.py` : 16 sous-sections, 268 marqueurs distincts ; `glossaire` trouve « encaissement » deux fois, dans les deux libellés
+- `langage-clair.py` : 16 sous-sections, 269 marqueurs distincts ; `glossaire` trouve « encaissement » deux fois, dans les deux libellés
   d'écran admis par AC3.
 - L'ancien texte est repris phrase par phrase dans l'inventaire : 364 lignes (titres de paragraphe et points de liste compris), chacune avec son sort.
 - Manuel construit hors du dépôt (`make user`) : aucune référence indéfinie ; les pages du chapitre regardées, de nouveau après la passe 1.
@@ -175,3 +176,5 @@ origine (`t-origine`, `t-offerts`), la date de la TVA quand l'année se décompt
   et facture fournisseur, le solde en CHF d'abord, la devise à part ; écritures déroulées ci-dessus. L1 à L6 repris. Règles qu'aucune passe n'avait vues,
   relues au code (numéros de `871ff5b53`) : R005 à R017, R072, R079 à R084, R132 à R136, R142 à R147, R171 à R176, R183 à R189. Deux précisées : R006 (l'unicité
   vaut par prestataire, hors comptes archivés) et R133 (d'autres colonnes que `source_id` sont exigées). Les autres sont exactes.
+- 2026-12-27 : revue de code P3 (Sonnet, ciblée sur `871ff5b53..1db3840b1`) 0/0/0/4, L1 à L4 appliqués (texte seul) ; #2302 notée. **Revue terminée** :
+  0/1/11/8 (Sonnet), 0/0/2/6 (Opus), 0/0/0/4 (Sonnet). Statut `done` au vert des tests qui lisent le manuel.
