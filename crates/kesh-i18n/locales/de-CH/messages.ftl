@@ -3856,6 +3856,7 @@ closing = Abschluss…
 email-templates-badge-custom = Angepasst
 email-templates-badge-default = Standard
 email-templates-inherited-note = Diese Stufe übernimmt die allgemeine Vorlage
+email-templates-inherited-reload-error = Die Stufen, die die allgemeine Vorlage übernehmen, konnten nicht neu gelesen werden: Laden Sie die Seite neu.
 email-templates-body-label = Nachrichtentext
 email-templates-conflict = Versionskonflikt — die Vorlage wurde neu geladen
 email-templates-load-error = Fehler beim Laden

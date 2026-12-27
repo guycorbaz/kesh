@@ -3862,6 +3862,7 @@ closing = Closing…
 email-templates-badge-custom = Custom
 email-templates-badge-default = Default
 email-templates-inherited-note = This level reuses the generic template
+email-templates-inherited-reload-error = The levels that reuse the generic template could not be re-read: reload the page.
 email-templates-body-label = Message body
 email-templates-conflict = Version conflict — the template was reloaded
 email-templates-load-error = Loading error

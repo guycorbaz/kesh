@@ -140,6 +140,47 @@
 		syncDraftFromTemplate(key);
 	}
 
+	let inheritedSeq = 0;
+	/**
+	 * Relit les rappels de niveau 1 ou plus de `lang` qui reprennent le Générique, après un geste sur
+	 * celui-ci (#2091). Un brouillon en cours reste intact ; un niveau enregistré entre-temps n'est
+	 * pas écrasé (sa version a changé depuis le départ de la lecture). L'échec se dit ici : le geste
+	 * qui précède, lui, a réussi.
+	 */
+	async function reloadInherited(lang: EmailTemplateLanguage): Promise<void> {
+		const seq = ++inheritedSeq;
+		const versions = new Map(Object.entries(templatesMap).map(([key, t]) => [key, t.version]));
+		let all: EmailTemplateResponse[];
+		try {
+			all = await listEmailTemplates();
+		} catch {
+			notifyError(
+				msg(
+					'email-templates-inherited-reload-error',
+					"Les niveaux qui reprennent le Générique n'ont pas pu être relus : rechargez la page.",
+				),
+			);
+			return;
+		}
+		if (seq !== inheritedSeq) return;
+		for (const t of all) {
+			if (t.templateType !== 'invoice_reminder' || t.levelNumber < 1) continue;
+			if (t.language !== lang || t.version !== null) continue;
+			const key = ckey(t.templateType, t.levelNumber, t.language);
+			const old = templatesMap[key];
+			if (old && old.version !== versions.get(key)) continue;
+			const draft = drafts[key];
+			const untouched = !old || !draft || (draft.subject === old.subject && draft.body === old.body);
+			templatesMap[key] = t;
+			if (untouched) syncDraftFromTemplate(key);
+		}
+	}
+
+	/** Le Générique des rappels, dont héritent les niveaux sans texte propre. */
+	function isGenericReminder(type: TemplateType, level: number): boolean {
+		return type === 'invoice_reminder' && level === 0;
+	}
+
 	async function save(): Promise<void> {
 		if (submitting || !canSave) return;
 		submitting = true;
@@ -162,6 +203,7 @@
 			templatesMap[key] = updated;
 			syncDraftFromTemplate(key);
 			notifySuccess(msg('email-templates-saved', 'Modèle enregistré'));
+			if (isGenericReminder(type, level)) await reloadInherited(lang);
 		} catch (err) {
 			if (isApiError(err)) {
 				if (err.status === 422 && err.code === 'EMAIL_TEMPLATE_UNKNOWN_VARIABLES') {
@@ -174,6 +216,7 @@
 					notifyError(msg('email-templates-conflict', 'Conflit de version — le modèle a été rechargé'));
 					try {
 						await reloadCurrent();
+						if (isGenericReminder(type, level)) await reloadInherited(lang);
 					} catch {
 						// on garde le toast d'erreur
 					}
@@ -212,6 +255,7 @@
 		} catch {
 			// best-effort : le serveur est déjà revenu au défaut.
 		}
+		if (isGenericReminder(type, level)) await reloadInherited(lang);
 	}
 </script>
 

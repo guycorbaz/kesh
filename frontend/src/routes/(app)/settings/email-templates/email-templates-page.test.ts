@@ -35,15 +35,18 @@ vi.mock("$lib/app/stores/auth.svelte", () => ({
 const listMock = vi.hoisted(() => vi.fn());
 const getMock = vi.hoisted(() => vi.fn());
 const restoreMock = vi.hoisted(() => vi.fn());
+const updateMock = vi.hoisted(() => vi.fn());
 vi.mock("$lib/features/email-templates", () => ({
   EMAIL_TEMPLATE_LANGUAGES: ["FR", "DE", "IT", "EN"],
   listEmailTemplates: () => listMock(),
   getEmailTemplate: (t: string, l: string, n: number) => getMock(t, l, n),
-  updateEmailTemplate: vi.fn(),
+  updateEmailTemplate: (t: string, l: string, b: unknown, n: number) =>
+    updateMock(t, l, b, n),
   restoreEmailTemplateDefault: (t: string, l: string, n: number) =>
     restoreMock(t, l, n),
 }));
 
+import { notifyError, notifySuccess } from "$lib/shared/utils/notify";
 import Page from "./+page.svelte";
 
 function tpl(p: Partial<EmailTemplateResponse>): EmailTemplateResponse {
@@ -71,6 +74,9 @@ beforeEach(() => {
   listMock.mockReset();
   getMock.mockReset();
   restoreMock.mockReset();
+  updateMock.mockReset();
+  vi.mocked(notifyError).mockClear();
+  vi.mocked(notifySuccess).mockClear();
   listMock.mockResolvedValue([ENVOI, GENERIC, R1_HERITE, R2_DEFAUT, R3_PROPRE]);
 });
 afterEach(() => cleanup());
@@ -145,5 +151,133 @@ describe("Restaurer le défaut sur un niveau hérité (#2090)", () => {
     );
     expect(restoreMock).toHaveBeenCalledWith("invoice_reminder", "FR", 3);
     expect(r.getByTestId("email-template-inherited-note")).toBeTruthy();
+  });
+});
+
+// Story 119-6 (#2091) — les niveaux qui reprennent le Générique suivent son enregistrement et sa restauration.
+describe("Niveaux hérités relus après un geste sur le Générique (#2091)", () => {
+  const NEUF = { subject: "Sujet neuf", body: "Corps neuf" };
+  const GENERIC_NEUF = tpl({ levelNumber: 0, version: 5, ...NEUF });
+  const corps = (r: { getByTestId: (id: string) => HTMLElement }) =>
+    (r.getByTestId("email-template-body") as HTMLTextAreaElement).value;
+  const aller = (r: { getByTestId: (id: string) => HTMLElement }, n: number) =>
+    fireEvent.click(r.getByTestId(`email-template-level-${n}`));
+  const enregistrer = (r: { getByTestId: (id: string) => HTMLElement }) =>
+    fireEvent.click(r.getByTestId("email-template-save-button"));
+  /** Le serveur après le geste : R1 et R2 reprennent le texte neuf, R3 garde le sien. */
+  const RELU = [
+    ENVOI,
+    GENERIC_NEUF,
+    tpl({ levelNumber: 1, version: null, ...NEUF }),
+    tpl({ levelNumber: 2, version: null, ...NEUF }),
+    tpl({ levelNumber: 3, version: 9, subject: "Autre", body: "Autre" }),
+    tpl({ levelNumber: 1, language: "DE", version: null, ...NEUF }),
+  ];
+
+  // MUTATION : retirer l'appel après l'enregistrement ; ne plus comparer le brouillon ; ne plus filtrer
+  // `version === null` ; ne plus filtrer la langue.
+  it("Générique enregistré : R1 montre le texte neuf ; brouillon de R2, R3 et l'allemand intacts", async () => {
+    const deR1 = tpl({ levelNumber: 1, language: "DE", version: null });
+    listMock.mockResolvedValueOnce([ENVOI, GENERIC, R1_HERITE, R2_DEFAUT, R3_PROPRE, deR1]);
+    listMock.mockResolvedValueOnce(RELU);
+    updateMock.mockResolvedValue(GENERIC_NEUF);
+    const r = await ouvrir(2);
+    await fireEvent.input(r.getByTestId("email-template-body"), {
+      target: { value: "Brouillon en cours" },
+    });
+    await aller(r, 0);
+    await enregistrer(r);
+    await waitFor(() => expect(listMock).toHaveBeenCalledTimes(2));
+    await aller(r, 1);
+    await waitFor(() => expect(corps(r)).toBe("Corps neuf"));
+    expect((r.getByTestId("email-template-subject") as HTMLInputElement).value).toBe("Sujet neuf");
+    await aller(r, 2);
+    expect(corps(r)).toBe("Brouillon en cours");
+    // R2 lui-même est devenu hérité : la valeur du serveur est prise, seul le brouillon reste.
+    expect(r.getByTestId("email-template-inherited-note")).toBeTruthy();
+    await aller(r, 3);
+    expect(corps(r)).toBe("Corps");
+    await aller(r, 1);
+    await fireEvent.click(r.getByTestId("email-template-lang-tab-DE"));
+    expect(corps(r)).toBe("Corps");
+    expect(notifyError).not.toHaveBeenCalled();
+  });
+
+  // MUTATION : retirer l'appel après la restauration.
+  it("Générique restauré : R1 montre le modèle fourni", async () => {
+    listMock.mockResolvedValueOnce([ENVOI, GENERIC, R1_HERITE, R2_DEFAUT, R3_PROPRE]);
+    listMock.mockResolvedValueOnce([
+      tpl({ levelNumber: 1, version: null, isDefault: true, body: "Fourni 1" }),
+    ]);
+    restoreMock.mockResolvedValue(undefined);
+    getMock.mockResolvedValue(tpl({ version: null, isDefault: true, body: "Fourni 0" }));
+    const r = await ouvrir(0);
+    await fireEvent.click(r.getByTestId("email-template-restore-button"));
+    await fireEvent.click(await r.findByTestId("email-template-restore-confirm"));
+    await waitFor(() => expect(listMock).toHaveBeenCalledTimes(2));
+    await aller(r, 1);
+    await waitFor(() => expect(corps(r)).toBe("Fourni 1"));
+  });
+
+  // MUTATION : retirer l'appel après la relecture d'un 409.
+  it("Conflit sur le Générique : R1 est relu avec lui", async () => {
+    listMock.mockResolvedValueOnce([ENVOI, GENERIC, R1_HERITE, R2_DEFAUT, R3_PROPRE]);
+    listMock.mockResolvedValueOnce(RELU);
+    updateMock.mockRejectedValue({ code: "OPTIMISTIC_LOCK_CONFLICT", message: "Conflit", status: 409 });
+    getMock.mockResolvedValue(GENERIC_NEUF);
+    const r = await ouvrir(0);
+    await enregistrer(r);
+    await waitFor(() => expect(listMock).toHaveBeenCalledTimes(2));
+    await aller(r, 1);
+    await waitFor(() => expect(corps(r)).toBe("Corps neuf"));
+  });
+
+  // MUTATION : laisser l'échec de la relecture tomber dans le `catch` de l'enregistrement, ou le taire.
+  it("Relecture en échec : l'avis le dit, l'enregistrement reste réussi", async () => {
+    listMock.mockResolvedValueOnce([ENVOI, GENERIC, R1_HERITE, R2_DEFAUT, R3_PROPRE]);
+    listMock.mockRejectedValueOnce(new Error("réseau"));
+    updateMock.mockResolvedValue(GENERIC_NEUF);
+    const r = await ouvrir(0);
+    await enregistrer(r);
+    await waitFor(() => expect(notifyError).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(notifyError).mock.calls[0][0]).toBe(
+      "Les niveaux qui reprennent le Générique n'ont pas pu être relus : rechargez la page.",
+    );
+    expect(notifySuccess).toHaveBeenCalledWith("Modèle enregistré");
+  });
+
+  // Une réponse partie avant qu'un niveau ne soit personnalisé ne l'écrase pas.
+  // MUTATION : ne plus comparer la version au départ de la lecture.
+  it("Niveau enregistré pendant la relecture : il garde son texte", async () => {
+    let rendre!: (v: EmailTemplateResponse[]) => void;
+    listMock.mockResolvedValueOnce([ENVOI, GENERIC, R1_HERITE, R2_DEFAUT, R3_PROPRE]);
+    listMock.mockReturnValueOnce(new Promise((ok) => (rendre = ok)));
+    restoreMock.mockResolvedValue(undefined);
+    getMock.mockResolvedValue(tpl({ version: null, isDefault: true }));
+    updateMock.mockResolvedValue(tpl({ levelNumber: 1, version: 1, body: "À moi" }));
+    const r = await ouvrir(0);
+    await fireEvent.click(r.getByTestId("email-template-restore-button"));
+    await fireEvent.click(await r.findByTestId("email-template-restore-confirm"));
+    await waitFor(() => expect(listMock).toHaveBeenCalledTimes(2));
+    await aller(r, 1);
+    await enregistrer(r);
+    await waitFor(() => expect(corps(r)).toBe("À moi"));
+    rendre(RELU);
+    await new Promise((ok) => setTimeout(ok, 0));
+    expect(corps(r)).toBe("À moi");
+  });
+
+  // MUTATION : relire après tout enregistrement.
+  it("Contre-preuve : enregistrer le Rappel 1 ou l'envoi de facture ne relit pas la liste", async () => {
+    updateMock.mockImplementation(async (t: string, _l: string, _b: unknown, n: number) =>
+      tpl({ templateType: t, levelNumber: n, version: 1 }),
+    );
+    const r = await ouvrir(1);
+    await enregistrer(r);
+    await waitFor(() => expect(notifySuccess).toHaveBeenCalledTimes(1));
+    await fireEvent.click(r.getByTestId("email-template-type-invoice_send"));
+    await enregistrer(r);
+    await waitFor(() => expect(notifySuccess).toHaveBeenCalledTimes(2));
+    expect(listMock).toHaveBeenCalledTimes(1);
   });
 });

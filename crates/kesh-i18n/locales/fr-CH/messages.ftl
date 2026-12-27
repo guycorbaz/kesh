@@ -3941,6 +3941,7 @@ closing = Clôture…
 email-templates-badge-custom = Personnalisé
 email-templates-badge-default = Défaut
 email-templates-inherited-note = Ce niveau reprend le modèle générique
+email-templates-inherited-reload-error = Les niveaux qui reprennent le Générique n'ont pas pu être relus : rechargez la page.
 email-templates-body-label = Corps du message
 email-templates-conflict = Conflit de version — le modèle a été rechargé
 email-templates-load-error = Erreur de chargement
