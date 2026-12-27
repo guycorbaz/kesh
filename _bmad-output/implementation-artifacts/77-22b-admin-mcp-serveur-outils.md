@@ -261,4 +261,9 @@ services/{cles_mcp.rs,poignees.rs}, lib.rs}`, `crates/kesh-db/src/entities/{mcp_
 
 ## Dev Agent Record
 
-*(vide : développement non commencé)*
+**En cours, en pause depuis le 2026-12-27 (Opus 5.6). Où reprendre (vaut aussi pour la 77-22c, même chapitre, même lot) :**
+1. Fait : `origin/main` (007283108) fusionné sans conflit (`a235eccba`) ; fiches, inventaire, guide et ancien chapitre lus. **Rien n'est réécrit**, l'inventaire n'est pas à jour.
+2. Étape 0 à faire en entier : relire au code les preuves de l'inventaire (`mcp/`, routes et services MCP, écran), changées depuis `8a53d2e04` ; M09 (avis « Modification non enregistrée ») et le paragraphe *Compatibilité* (M13, M83) sont déjà dans le chapitre de `main`.
+3. Marqueurs : `R19xx` et `R20xx` ne sont plus libres (`R1900`-`R1914`, `R1974`-`R1984` dans `docs/manual/fr`, presque toute la plage sur d'autres branches) : prendre `R2300`-`R2399`, aucun relevé dans `docs/manual/fr`, à recontrôler sur les branches.
+4. Le chapitre utilisateur est réécrit : sa section « Ce que Kesh ne garantit pas » ne cite plus de titre de ce chapitre, T5c et AC15 sont à revoir (sans doute sans objet).
+5. Ensuite : T0 à T6 des deux fiches, `securite.tex` exclu ; lire d'abord les revues `kesh-gate-logs/e77/revue-77-5-p*.md` et `revue-77-10b-p*.md` ; une seule exécution groupée des gardes à la fin.
