@@ -764,6 +764,560 @@ async fn une_piece_a_rattacher_s_efface_toujours(pool: MySqlPool) {
 }
 
 // ---------------------------------------------------------------------------
+// Les pièces et un décompte de TVA déposé (41-8)
+// ---------------------------------------------------------------------------
+
+/// Une société dont le premier trimestre 2025 porte une écriture **comptée** au
+/// décompte et une écriture sans code TVA.
+struct Trimestre {
+    a: App,
+    /// Code de vente au taux normal.
+    normal: i64,
+    comptee: i64,
+    sans_tva: i64,
+}
+
+async fn trimestre(pool: &MySqlPool) -> Trimestre {
+    let docs = tempfile::tempdir().unwrap();
+    let c = setup_avec_documents(pool, instant(INSTANT), docs.path()).await;
+    let m = decompte_tva::monter_sur(pool, c).await;
+    let corps = common::tva::vente(&m.c, "2025-02-10", m.normal, "1000.00", "81.00");
+    let comptee = common::tva::saisir(&m.c, corps).await;
+    let a = App { c: m.c, docs };
+    let sans_tva = a.ecriture(d(2025, 2, 20), "Sans TVA").await;
+    Trimestre {
+        a,
+        normal: m.normal,
+        comptee,
+        sans_tva,
+    }
+}
+
+impl App {
+    /// `GET` de l'administrateur, `200` exigé : le corps tel qu'il arrive.
+    async fn brut(&self, chemin: &str) -> Vec<u8> {
+        let r = self
+            .c
+            .client
+            .get(format!("{}/api/v1{chemin}", self.c.base_url))
+            .bearer_auth(&self.c.admin)
+            .send()
+            .await
+            .unwrap();
+        let (s, b) = (r.status().as_u16(), r.bytes().await.unwrap());
+        assert_eq!(s, 200, "{chemin} : {}", String::from_utf8_lossy(&b));
+        b.to_vec()
+    }
+
+    /// Un `POST` de l'administrateur au statut attendu ; rend le corps.
+    async fn poster(&self, chemin: &str, corps: Value, attendu: u16) -> Value {
+        let (s, b) = self.req(&self.c.admin, Method::POST, chemin, corps).await;
+        assert_eq!(s, attendu, "{chemin} : {b}");
+        b
+    }
+
+    /// Les justificatifs d'une écriture : `(genre, identifiant, nom)`.
+    async fn justificatifs(&self, entry: i64) -> Vec<(String, i64, String)> {
+        let b: Value = serde_json::from_slice(
+            &self
+                .brut(&format!("/journal-entries/{entry}/documents"))
+                .await,
+        )
+        .unwrap();
+        let texte = |v: &Value| v.as_str().unwrap().to_string();
+        b.as_array()
+            .unwrap()
+            .iter()
+            .map(|j| {
+                (
+                    texte(&j["kind"]),
+                    j["id"].as_i64().unwrap(),
+                    texte(&j["fileName"]),
+                )
+            })
+            .collect()
+    }
+
+    /// Joint, relit (liste et octets), efface, relit : les deux gestes et les
+    /// deux lectures, tous permis.
+    async fn joindre_relire_effacer(&self, entry: i64, nom: &str, octets: &[u8]) {
+        let avant = self.justificatifs(entry).await;
+        let doc = self.jointe(entry, nom, octets).await;
+        let neuve = ("entryDocument".to_string(), doc, nom.to_string());
+        assert!(self.justificatifs(entry).await.contains(&neuve), "{nom}");
+        assert_eq!(
+            self.brut(&format!("/journal-entry-documents/{doc}")).await,
+            octets,
+            "{nom}"
+        );
+        let (s, b) = self.effacer(doc).await;
+        assert_eq!(s, 204, "{nom} : {b}");
+        assert_eq!(self.justificatifs(entry).await, avant, "{nom}");
+    }
+
+    /// Les gels d'une écriture, par leur code, du plus strict au moins strict.
+    async fn gels(&self, entry: i64) -> Vec<String> {
+        self.permission(entry).await["freezes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|g| g["code"].as_str().unwrap().to_string())
+            .collect()
+    }
+}
+
+/// Les sommes de contrôle des tables données : toutes les lignes, toutes les
+/// colonnes, horodatages compris.
+async fn sommes(pool: &MySqlPool, tables: &[&str]) -> Vec<(String, Vec<u8>)> {
+    use sqlx::Row;
+    let mut v = Vec::new();
+    for t in tables {
+        let ligne = sqlx::raw_sql(&format!("CHECKSUM TABLE {t}"))
+            .fetch_one(pool)
+            .await
+            .unwrap();
+        let somme: Option<i64> = ligne.try_get_unchecked(1).unwrap();
+        let somme = somme.unwrap_or_else(|| panic!("{t} : aucune somme"));
+        v.push((format!("table {t}"), somme.to_string().into_bytes()));
+    }
+    v
+}
+
+/// Tout ce qu'un décompte déposé fixe, à l'octet près : ses tables, et ce que
+/// l'API en rend — le détail et ses chiffres, l'instantané, le XML déposé, la
+/// concordance de la période et son formulaire.
+async fn depot(a: &App, decompte: i64) -> Vec<(String, Vec<u8>)> {
+    let mut v = sommes(
+        a.pool(),
+        &[
+            "vat_returns",
+            "vat_return_lines",
+            "vat_return_documents",
+            "vat_return_settlement_cancellations",
+        ],
+    )
+    .await;
+    for chemin in [
+        format!("/vat-returns/{decompte}"),
+        format!("/vat-returns/{decompte}/lines"),
+        format!("/vat-returns/{decompte}/xml"),
+        format!("/vat-returns/{decompte}/documents"),
+        "/vat-periods/2025/1/concordance".to_string(),
+        "/vat-periods/2025/1/form".to_string(),
+    ] {
+        let corps = a.brut(&chemin).await;
+        v.push((chemin, corps));
+    }
+    v
+}
+
+/// Les écritures, à l'octet près : leurs tables et le détail de chacune.
+async fn livres(a: &App, entries: &[i64]) -> Vec<(String, Vec<u8>)> {
+    let mut v = sommes(a.pool(), &["journal_entries", "journal_entry_lines"]).await;
+    for e in entries {
+        let chemin = format!("/journal-entries/{e}");
+        let corps = a.brut(&chemin).await;
+        v.push((chemin, corps));
+    }
+    v
+}
+
+/// Compare deux relevés, en nommant ce qui diffère.
+fn inchange(avant: &[(String, Vec<u8>)], apres: &[(String, Vec<u8>)], quand: &str) {
+    for ((nom, x), (_, y)) in avant.iter().zip(apres) {
+        assert!(
+            x == y,
+            "{quand} : {nom} a changé\n{}\n{}",
+            String::from_utf8_lossy(x),
+            String::from_utf8_lossy(y)
+        );
+    }
+    assert_eq!(avant.len(), apres.len());
+}
+
+/// Rouvre un décompte, saisit une vente de plus, dépose le rectificatif ; rend
+/// son identifiant. `entre` se joue tant que la période est rouverte.
+async fn rectifier(t: &Trimestre, id: i64, entre: impl AsyncFnOnce()) -> i64 {
+    let a = &t.a;
+    let v = decompte_tva::version(&a.c, id).await;
+    let b = a
+        .poster(
+            &format!("/vat-returns/{id}/reopen"),
+            json!({ "version": v, "motif": "Vente oubliée" }),
+            200,
+        )
+        .await;
+    entre().await;
+    let corps = common::tva::vente(&a.c, "2025-03-05", t.normal, "500.00", "40.50");
+    common::tva::saisir(&a.c, corps).await;
+    let r = a
+        .poster(
+            &format!("/vat-returns/{id}/corrections"),
+            json!({ "version": b["version"] }),
+            201,
+        )
+        .await;
+    let neuf = r["id"].as_i64().unwrap();
+    a.poster(
+        &format!("/vat-returns/{neuf}/file"),
+        json!({ "version": r["version"], "acknowledgeStale": true }),
+        200,
+    )
+    .await;
+    neuf
+}
+
+/// 41-8 — joindre, relire et effacer dans une période déposée, sur l'écriture
+/// comptée comme sur l'écriture sans code TVA, ne changent pas un octet du
+/// décompte, de son instantané, de ses chiffres, de son XML ni de sa
+/// concordance, ni de l'écriture. Sonde : la réouverture, elle, se voit.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn les_pieces_ne_changent_ni_le_decompte_depose_ni_l_ecriture(pool: MySqlPool) {
+    let t = trimestre(&pool).await;
+    let a = &t.a;
+    let entries = [t.comptee, t.sans_tva];
+    let id = decompte_tva::deposer_initial(&a.c, 1).await;
+    assert_eq!(
+        a.gels(t.comptee).await,
+        ["VAT_RETURN_FROZEN", "VAT_PERIOD_FILED"]
+    );
+    assert_eq!(a.gels(t.sans_tva).await, ["VAT_PERIOD_FILED"]);
+    let (depose, ecritures) = (depot(a, id).await, livres(a, &entries).await);
+
+    for (quand, entry) in [("comptée", t.comptee), ("sans code TVA", t.sans_tva)] {
+        // La pièce présente, puis effacée : les deux états se comparent.
+        let doc = a.jointe(entry, "recu.pdf", quand.as_bytes()).await;
+        inchange(&depose, &depot(a, id).await, &format!("jointe, {quand}"));
+        inchange(
+            &ecritures,
+            &livres(a, &entries).await,
+            &format!("jointe, {quand}"),
+        );
+        a.joindre_relire_effacer(entry, "releve.pdf", PDF).await;
+        assert_eq!(a.effacer(doc).await.0, 204, "{quand}");
+        inchange(&depose, &depot(a, id).await, &format!("effacée, {quand}"));
+        inchange(
+            &ecritures,
+            &livres(a, &entries).await,
+            &format!("effacée, {quand}"),
+        );
+    }
+
+    let v = decompte_tva::version(&a.c, id).await;
+    a.poster(
+        &format!("/vat-returns/{id}/reopen"),
+        json!({ "version": v, "motif": "Sonde" }),
+        200,
+    )
+    .await;
+    let rouvert = depot(a, id).await;
+    assert_ne!(
+        rouvert[0], depose[0],
+        "la somme de vat_returns ne voit rien"
+    );
+    assert_ne!(rouvert[4], depose[4], "le détail ne voit rien");
+}
+
+/// 41-8 — la réouverture et le rectificatif laissent les pièces en place et
+/// les mêmes droits ; joindre et effacer ne changent pas le rectificatif.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn les_pieces_survivent_au_rectificatif(pool: MySqlPool) {
+    let t = trimestre(&pool).await;
+    let a = &t.a;
+    let entries = [t.comptee, t.sans_tva];
+    let mut avant_depot = Vec::new();
+    for e in entries {
+        avant_depot.push(
+            a.jointe(e, "avant.pdf", format!("avant {e}").as_bytes())
+                .await,
+        );
+    }
+    let initial = decompte_tva::deposer_initial(&a.c, 1).await;
+    for e in entries {
+        a.jointe(e, "depose.pdf", format!("depose {e}").as_bytes())
+            .await;
+    }
+    let pieces = photo(&pool).await.0;
+    assert_eq!(pieces.len(), 4);
+
+    let rectificatif = rectifier(&t, initial, async || {
+        for e in entries {
+            assert_eq!(a.gels(e).await, Vec::<String>::new());
+            a.joindre_relire_effacer(e, "rouvert.pdf", b"periode rouverte")
+                .await;
+        }
+    })
+    .await;
+    assert_eq!(photo(&pool).await.0, pieces, "aucune pièce ne bouge");
+    let b: Value =
+        serde_json::from_slice(&a.brut(&format!("/vat-returns/{rectificatif}")).await).unwrap();
+    assert_eq!(
+        (&b["kind"], &b["status"]),
+        (&json!("correction"), &json!("filed"))
+    );
+
+    let (depose, ecritures) = (depot(a, rectificatif).await, livres(a, &entries).await);
+    for (e, doc) in entries.into_iter().zip(avant_depot) {
+        assert!(a.gels(e).await.contains(&"VAT_PERIOD_FILED".to_string()));
+        a.joindre_relire_effacer(e, "apres.pdf", b"apres le rectificatif")
+            .await;
+        // Celle d'avant le premier dépôt s'efface encore.
+        assert_eq!(
+            a.brut(&format!("/journal-entry-documents/{doc}")).await,
+            format!("avant {e}").as_bytes()
+        );
+        assert_eq!(a.effacer(doc).await.0, 204);
+    }
+    inchange(&depose, &depot(a, rectificatif).await, "rectificatif");
+    inchange(&ecritures, &livres(a, &entries).await, "rectificatif");
+}
+
+/// 41-8 — sur l'écriture de décompte, la pièce du dépôt et la pièce jointe à
+/// l'écriture se distinguent, même de contenu et d'identifiant égaux : effacer
+/// la seconde laisse la première, à la liste comme au téléchargement.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn la_piece_du_depot_n_est_pas_la_piece_de_l_ecriture(pool: MySqlPool) {
+    let t = trimestre(&pool).await;
+    let a = &t.a;
+    let id = decompte_tva::deposer_initial(&a.c, 1).await;
+    let (s, b) = lire(
+        a.c.client
+            .post(format!(
+                "{}/api/v1/vat-returns/{id}/documents",
+                a.c.base_url
+            ))
+            .bearer_auth(&a.c.admin)
+            .multipart(formulaire("quittance.pdf", PDF).text("kind", "portal_pdf")),
+    )
+    .await;
+    assert_eq!(s, 201, "{b}");
+    let du_depot = b["document"]["id"].as_i64().unwrap();
+    let e = decompte_tva::comptabiliser(&a.c, id, "2025-03-31").await;
+    let (depose, ecritures) = (depot(a, id).await, livres(a, &[e]).await);
+    let quittance = (
+        "vatReturnDocument".to_string(),
+        du_depot,
+        "quittance.pdf".to_string(),
+    );
+    assert_eq!(a.justificatifs(e).await, std::slice::from_ref(&quittance));
+    // La pièce du dépôt n'est pas une pièce d'écriture.
+    let (s, b) = a.effacer(du_depot).await;
+    assert_eq!(
+        (s, code_erreur(&b)),
+        (404, "JOURNAL_ENTRY_DOCUMENT_NOT_FOUND"),
+        "{b}"
+    );
+
+    let jointe = a.jointe(e, "jointe.pdf", PDF).await;
+    assert_eq!(
+        jointe, du_depot,
+        "montage : le même identifiant des deux côtés"
+    );
+    assert_eq!(
+        a.justificatifs(e).await,
+        [
+            quittance.clone(),
+            (
+                "entryDocument".to_string(),
+                jointe,
+                "jointe.pdf".to_string()
+            )
+        ]
+    );
+    inchange(&depose, &depot(a, id).await, "jointe");
+    assert_eq!(a.effacer(jointe).await.0, 204);
+    assert_eq!(a.justificatifs(e).await, [quittance]);
+    assert_eq!(
+        a.brut(&format!("/vat-returns/{id}/documents/{du_depot}"))
+            .await,
+        PDF
+    );
+    inchange(&depose, &depot(a, id).await, "effacée");
+    inchange(&ecritures, &livres(a, &[e]).await, "effacée");
+}
+
+/// 41-8 — la période déposée ne masque pas un autre gel : verrou de période,
+/// exercice clos, les deux, gel complet d'un compte. Le refus le plus fort
+/// gagne, avec sa cause ; le décompte ne change pas.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn sous_une_periode_deposee_le_refus_le_plus_fort_gagne(pool: MySqlPool) {
+    let t = trimestre(&pool).await;
+    let a = &t.a;
+    exercice_2026(a, "Open").await;
+    let fy = a.c.seeded.fiscal_year_id;
+    let id = decompte_tva::deposer_initial(&a.c, 1).await;
+    let depose = depot(a, id).await;
+
+    let geler = [
+        "UPDATE accounts SET frozen_full_through = '2025-12-31' WHERE number = '3000'",
+        "UPDATE accounts SET frozen_full_through = NULL",
+    ];
+    // (nom, cause pour joindre, cause pour effacer, ce que dit le message)
+    let cas = [
+        (
+            "déposée et verrouillée",
+            None,
+            Some("PERIOD_LOCKED"),
+            "31.03.2025",
+        ),
+        (
+            "déposée, verrouillée et close",
+            None,
+            Some("FISCAL_YEAR_CLOSED"),
+            "« Exercice CI 2020-2030 »",
+        ),
+        (
+            "déposée et close",
+            None,
+            Some("FISCAL_YEAR_CLOSED"),
+            "« Exercice CI 2020-2030 »",
+        ),
+        ("déposée seule", None, None, ""),
+        (
+            "déposée et gel complet",
+            Some("ACCOUNT_FROZEN_FULL"),
+            Some("ACCOUNT_FROZEN_FULL"),
+            "Le compte 3000",
+        ),
+    ];
+    for (i, (nom, joindre, effacer, dit)) in cas.into_iter().enumerate() {
+        let mut montages = Vec::new();
+        for (j, entry) in [t.comptee, t.sans_tva].into_iter().enumerate() {
+            if i == 0 {
+                a.jointe(entry, "j.bin", b"de depart").await;
+            }
+            let jointe: i64 = sqlx::query_scalar(
+                "SELECT MIN(id) FROM journal_entry_documents WHERE journal_entry_id = ?",
+            )
+            .bind(entry)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            let orpheline = a
+                .orpheline(nom, format!("orpheline {i} {j}").as_bytes())
+                .await;
+            montages.push((entry, jointe, orpheline));
+        }
+        match i {
+            0 => {
+                a.poster(
+                    "/companies/current/books-lock",
+                    json!({ "through": "2025-03-31" }),
+                    200,
+                )
+                .await;
+            }
+            1 => {
+                a.poster(&format!("/fiscal-years/{fy}/close"), Value::Null, 200)
+                    .await;
+            }
+            2 => {
+                a.poster(
+                    "/companies/current/books-lock/release",
+                    json!({ "through": null, "motif": "Levée du verrou" }),
+                    200,
+                )
+                .await;
+            }
+            3 => {
+                a.poster(
+                    &format!("/fiscal-years/{fy}/reopen"),
+                    json!({ "motif": "Réouverture de test" }),
+                    200,
+                )
+                .await;
+            }
+            _ => executer(&pool, geler[0]).await,
+        }
+        for (j, (entry, jointe, orpheline)) in montages.into_iter().enumerate() {
+            let gels = a.gels(entry).await;
+            assert!(
+                gels.contains(&"VAT_PERIOD_FILED".to_string()),
+                "{nom} : {gels:?}"
+            );
+            let cas = Cas {
+                nom,
+                entry,
+                jointe,
+                joindre,
+                effacer,
+                dit,
+            };
+            verifier(a, &cas, orpheline, format!("neuve {i} {j}").as_bytes()).await;
+        }
+        inchange(&depose, &depot(a, id).await, nom);
+    }
+    executer(&pool, geler[1]).await;
+}
+
+/// 41-8 — l'écriture sans code TVA d'une période déposée se supprime : sa pièce
+/// passe à rattacher, se rejoint à une écriture comptée, et s'efface, attachée
+/// ou à rattacher. L'écriture comptée, elle, ne se supprime pas et garde ses
+/// pièces. Le décompte ne change pas.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn la_piece_d_une_ecriture_supprimee_d_une_periode_deposee(pool: MySqlPool) {
+    let t = trimestre(&pool).await;
+    let a = &t.a;
+    let id = decompte_tva::deposer_initial(&a.c, 1).await;
+    let depose = depot(a, id).await;
+    let gardee = a.jointe(t.comptee, "vente.pdf", b"vente").await;
+    let rejointe = a.jointe(t.sans_tva, "bail.pdf", PDF).await;
+    let laissee = a.jointe(t.sans_tva, "note.png", PNG).await;
+
+    let (s, b) = a
+        .req(
+            &a.c.admin,
+            Method::DELETE,
+            &format!("/journal-entries/{}", t.comptee),
+            Value::Null,
+        )
+        .await;
+    assert_eq!((s, code_erreur(&b)), (409, "VAT_RETURN_FROZEN"), "{b}");
+    assert_eq!(a.justificatifs(t.comptee).await.len(), 1);
+    assert_eq!(a.a_rattacher().await, json!([]));
+
+    a.supprimer_l_ecriture(t.sans_tva).await;
+    let liste = a.a_rattacher().await;
+    let vues: Vec<_> = liste
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| {
+            (
+                p["id"].as_i64().unwrap(),
+                p["formerEntry"]["date"].as_str().unwrap(),
+                p["formerEntry"]["description"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        vues,
+        [
+            (rejointe, "2025-02-20", "Sans TVA"),
+            (laissee, "2025-02-20", "Sans TVA")
+        ]
+    );
+    inchange(&depose, &depot(a, id).await, "écriture supprimée");
+
+    // Vers une autre écriture, comptée au même décompte ; puis effacée.
+    let (s, b) = a.rattacher(rejointe, t.comptee).await;
+    assert_eq!(s, 200, "{b}");
+    let entree = |doc, nom: &str| ("entryDocument".to_string(), doc, nom.to_string());
+    assert_eq!(
+        a.justificatifs(t.comptee).await,
+        [entree(gardee, "vente.pdf"), entree(rejointe, "bail.pdf")]
+    );
+    assert_eq!(a.effacer(rejointe).await.0, 204);
+    assert_eq!(a.effacer(laissee).await.0, 204);
+    assert_eq!(a.a_rattacher().await, json!([]));
+    assert_eq!(
+        a.justificatifs(t.comptee).await,
+        [entree(gardee, "vente.pdf")]
+    );
+    inchange(&depose, &depot(a, id).await, "rejointe puis effacée");
+}
+
+// ---------------------------------------------------------------------------
 // La borne, le doublon, l'ordre des réponses
 // ---------------------------------------------------------------------------
 
