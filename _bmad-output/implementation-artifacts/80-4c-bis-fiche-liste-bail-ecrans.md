@@ -1,6 +1,6 @@
 # Story 80-4c-bis : fiche et liste de bail, écrans
 
-Status: ready-for-dev (validation terminée le 2026-12-26, en trois passes ; développement après les 80-4b, 80-4c et 80-6, lot A)
+Status: review (développée le 2026-12-27 ; revue de code terminée en deux passes ; gate complet et E2E complet en file)
 
 *Née le 2026-12-26 de la coupe de la 80-4c, décidée par le Project Lead le même jour. Son contenu vient de cette
 fiche, rédigée sur `story/80-4-fiches` à `c35718736` et jamais validée ; rien n'y est neuf, sauf ce que le Change
@@ -247,7 +247,8 @@ les gardes de saisie, un autre champ (`remark`) remplace l'objet. Aucun ne se su
 **E2E neufs**. Dans `leases.spec.ts` : `bail trimestriel et ordre permanent`, `filtres par immeuble et par objet`,
 `réactivation refusée pour chevauchement`. Dans `buildings.spec.ts` (créé par la 80-4c) : `de l'immeuble au bail`, le
 parcours entier (un immeuble, deux objets, puis un bail depuis l'objet) ; `suppression refusée pour un objet loué`, avec
-son lien.
+son lien. Dans `leases-menu.spec.ts` (créé par le lot B de la 80-6 ; le second arrivé ajoute le test) : `menu caché : un bail
+se crée, se lit et se modifie par son adresse`, `/leases/new` compris.
 
 **Reprise des seize tests de `leases.spec.ts`** (lignes à `c35718736`). L'aide `leaseViaApi` crée elle-même un immeuble et
 un objet distincts quand on ne lui en donne pas, et envoie `amounts` ; `pickUnit` choisit l'objet à l'écran ; les baux
@@ -308,16 +309,17 @@ La capture du manuel, `docs/manual/fr/screenshots/baux-liste.png`, se refait.
 
 ## Tâches
 
-- [ ] **T0 — Départ** : relire les 80-4b, 80-4c et 80-6 (lot A) **livrées** (noms, statuts, messages) ; contrôler que
+- [x] **T0 — Départ** : relire les 80-4b, 80-4c et 80-6 (lot A) **livrées** (noms, statuts, messages) ; contrôler que
   chaque élément de la **liste** des baux porte `standingOrder` (la pastille en dépend) ; contrôler que `leases.spec.ts`
   porte bien la suspension. **Si le lot B de la 80-6 est fusionné**, le groupe du menu est caché au départ : la case se coche
   au montage de `leases.spec.ts` (`reglerLoyersEtBaux`, 80-6) ; sinon, le lot B le fera en arrivant.
-- [ ] **T1 — Tests rouges** unitaires ; commit.
-- [ ] **T2 — Fiche de bail** : types et corps, choix de l'objet, périodicité, montants, refus (AC-1 à AC-6) ; commit.
-- [ ] **T3 — Liste des baux et liens de l'objet** (AC-7, AC-8) ; commit.
-- [ ] **T4 — Textes** : quatre locales, clés orphelines retirées, gardes d'inventaire (AC-10) ; commit.
-- [ ] **T5 — E2E** : `leases.spec.ts` rétabli (AC-9), `buildings.spec.ts` complété ; commit.
-- [ ] **T6 — Manuel** (`.tex` seulement ; marqueurs à la suite du plus grand, recompté). Le chapitre
+- [x] **T1 — Tests rouges** unitaires ; commit.
+- [x] **T2 — Fiche de bail** : types et corps, choix de l'objet, périodicité, montants, refus (AC-1 à AC-6) ; commit.
+- [x] **T3 — Liste des baux et liens de l'objet** (AC-7, AC-8) ; commit.
+- [x] **T4 — Textes** : quatre locales, clés orphelines retirées, gardes d'inventaire (AC-10) ; commit.
+- [x] **T5 — E2E** : `leases.spec.ts` rétabli (AC-9), `buildings.spec.ts` complété, `leases-menu.spec.ts` si le lot B de la 80-6 est
+  fusionné (sinon, le lot B ajoute le test en arrivant : c'est le cas) ; commit.
+- [x] **T6 — Manuel** (`.tex` seulement ; marqueurs à la suite du plus grand, recompté). Le chapitre
   `factures-recurrentes.tex` se réécrit autour des trois notions, dans l'ordre où l'on s'en sert : inscrire ses immeubles
   et ses objets (texte de la 80-4c, gardé), créer un bail, montants et charges, facturation du loyer, compte et TVA,
   informations, modifier et archiver, ce que la fiche ne fait pas. **Une règle, une fois** ; les règles que la 80-4b a
@@ -349,7 +351,7 @@ La capture du manuel, `docs/manual/fr/screenshots/baux-liste.png`, se refait.
   reste un texte » ; `conseils-d-utilisation-au-quotidien.tex`, § *Réessayer* (la lecture des objets, au
   formulaire et aux filtres). Le titre du chapitre et ses chemins de menu sont à la 80-6. Pas de mention
   « depuis la version » dans le corps ; l'historique va à l'annexe des versions.
-- [ ] **T7 — Recette visuelle** et mutations M1 à M13 ; commit.
+- [x] **T7 — Recette visuelle** et mutations M1 à M13 ; commit.
 - [ ] **T8 — Gates** : contrôles du frontend, garde Rust `textes_coherents`, gate complet, E2E complet au dernier commit
   de code ; Dev Agent Record ; push de la branche `story/…`.
 
@@ -444,12 +446,100 @@ pas ; le local à TVA mixte (80-4b, Q3), deux objets et deux baux, ce que D2 dit
   « Choisissez d'abord un immeuble », quatre langues (CO5). Une clé, une assertion, aucune règle changée : la validation
   reste terminée. Trois modules, 12 critères, 9 tâches, 13 mutations.
 
+- 2026-12-27 — **Un E2E reçu de la 80-6** (lot B, passe 3 bis, M2, tranché par l'orchestrateur) : la fiche d'un bail, menu
+  caché, se prouve ici, où l'écran remarche. Aucune règle changée ; compte inchangé. Passe 4 du lot B (L2) : la création par
+  `/leases/new` rejoint ce test.
+- 2026-12-27 — **Développement** (T0 à T7), de `ba812cea7` à la tête de la branche ; la remédiation des passes 2 et 3 de la 80-4c y
+  est comprise. Aucun critère, aucune règle ne change. Une largeur change à l'écran : les deux filtres passent à 320 px, la phrase
+  allemande « Wählen Sie zuerst eine Liegenschaft » se coupait à 256.
+- 2026-12-27 — **LOW de la 80-4c, passe 3, corrigés ici**, tests rouges observés d'abord. **P3-1** : l'annonce d'un objet disparu ne
+  ferme plus un panneau quitté puis rouvert pendant la relecture. **P3-2** : après un geste sur un objet, le focus perdu va au titre
+  « Objets », jamais à un bouton de la ligne. Test ajouté : le **même** objet rouvert pendant *Recharger*. La fiche du bail n'a pas
+  cette forme (ni panneau ni fenêtre) : rien à y garder.
+- 2026-12-27 — **Gates** : un seul gate complet et un seul E2E complet, sur la tête de cette branche, couvrent la 80-4c et la
+  80-4c-bis (décision de l'orchestrateur). Ils restent à passer.
+
+- 2026-12-27 — **Revue de code, passe 1** (complète, contexte frais, Sonnet 5.6 ; rapport hors dépôt, `kesh-gate-logs/e80/`),
+  remédiée par Opus 5.6. Findings : CRITICAL 0, HIGH 0, MEDIUM 1, LOW 6. Prémisses relues au code ; aucune écartée. **M1** : R2011
+  dit ce que dit l'écran, la facture n'est pas imprimée avec les autres (vrai avec la 80-5b, même release) ; R2011 entre aux
+  phrases à recontrôler de la 80-5c. **L1** : sur la fiche d'un immeuble, deux groupes, gestes sur les baux puis sur l'objet,
+  alignés à droite, vus à 1280 px. **L2** : *Effacer les filtres* rend le focus au filtre *Immeuble*, ou à la case des archivés
+  s'il manque (tests d'abord, deux rouges). **L3** : R2101 parle d'un immeuble qui a des objets à louer. **L4** : `axe` passe
+  aussi sur la création. **L6** : la date illisible est seule à retenir l'envoi, et la fiche corrigée part. **L5** : texte de
+  l'issue FO8 remis à l'orchestrateur, qui l'ouvre.
+  **Contrôles sur `660a50c09`** : Vitest ciblé 1424 verts, `check`, `lint-i18n-ownership`, build, `textes_coherents`, Playwright
+  `leases` et `buildings` 29 verts, captures en français refaites.
+- 2026-12-27 — **Revue de code, passe 2, ciblée** sur `1883bfd1a..8b4b87fbb` (contexte frais, Opus 5.6 ; rapport hors dépôt,
+  `kesh-gate-logs/e80/`) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 3 LOW, corrigés sans toucher au code de production. **L1** : R2101 parle
+  d'un immeuble qui a des objets actifs, loués compris. **L2** : R2011 nomme la fiche de la facture. **L3** : une assertion prouve
+  que « 1,75 » part « 1.75 ». **Revue de code terminée.** Tendance (CRITICAL / HIGH / MEDIUM / LOW) : 0/0/1/6 (Sonnet 5.6),
+  0/0/0/3 (Opus 5.6, ciblée). Aucun reclassement. Gate complet et E2E complet en file ; ils couvrent aussi la 80-4c.
+
+
 ## Dev Agent Record
 
 ### Agent Model Used
 
+Opus 5.6 (Claude Code), sous-agent de développement.
+
 ### Debug Log References
+
+Base `kesh_80_4c`. Journaux dans le dossier temporaire de l'agent ; captures (23) et page `avant-apres.html` dans
+`kesh-gate-logs/s80-4c-bis/`.
 
 ### Completion Notes List
 
+- **T0** : 80-4b, 80-4c et lot A de la 80-6 relus livrés ; la liste des baux porte `standingOrder` ; `leases.spec.ts` portait la
+  suspension. Le lot B de la 80-6 n'est pas fusionné : la case du menu ne se coche pas au montage de `leases.spec.ts`.
+- **Tests d'abord** : les tests unitaires ont été joués avant l'implémentation, 73 rouges. L'implémentation était déjà rédigée hors
+  du dépôt, mais non appliquée.
+- **Contrôles, sur `540c3ab90`** : Vitest ciblé 1677 verts (103 fichiers), `check`, `lint-i18n-ownership`, build, Playwright
+  `leases.spec.ts` et `buildings.spec.ts` 29 verts. `textes_coherents` est vert sur l'arbre de `6f42c42f5` ; les textes et les catalogues
+  n'ont pas changé depuis, sauf la capture du manuel.
+- **`leases.spec.ts` rétabli** : 19 tests verts, les 16 d'avant et 3 neufs ; ni `skip` ni `fixme`.
+- **Mutations M1 à M13** : treize rouges ; sources restaurées.
+- **Défauts trouvés par les contrôles, corrigés** : trois tests de l'adresse attendaient un état sans filtres ; un test de la fiche
+  remettait une mauvaise valeur d'origine ; phrase allemande coupée dans le filtre.
+- **Réponse perdue** : le motif de `unknown-outcome.ts` est repris tel quel.
+- **TVA** : aucun code de TVA changé ; le champ « code TVA » et ses avis restent tels quels.
+- **Manuel** : R2100 à R2110, sans collision ; chapitre réordonné autour des trois notions ; capture `baux-liste.png` refaite (données
+  inventées).
+- **Phrase en avance sur le code** : l'aide de l'ordre permanent, « elle n'est pas imprimée avec les autres », décrit le PDF du mois,
+  que la 80-5b apporte, dans la même release. Le manuel (R2011) dit la même chose depuis la revue ; la 80-5c le recontrôle.
+- **Fiche d'un immeuble** : les gestes d'un objet tiennent en deux groupes, l'un sous l'autre, faute de place sur une ligne à 1280 px.
+- **Non passés par cette story** : gate complet, E2E complet (à l'orchestrateur).
+
 ### File List
+
+- `_bmad-output/implementation-artifacts/80-4c-immeubles-objets-bail-ecrans.md` (M)
+- `crates/kesh-i18n/locales/de-CH/messages.ftl` (M)
+- `crates/kesh-i18n/locales/en-CH/messages.ftl` (M)
+- `crates/kesh-i18n/locales/fr-CH/messages.ftl` (M)
+- `crates/kesh-i18n/locales/it-CH/messages.ftl` (M)
+- `docs/manual/fr/chapitres/utilisateur/conseils-d-utilisation-au-quotidien.tex` (M)
+- `docs/manual/fr/chapitres/utilisateur/factures-recurrentes.tex` (M)
+- `docs/manual/fr/screenshots/baux-liste.png` (M)
+- `frontend/src/lib/components/ui/notice-inventory.test.ts` (M)
+- `frontend/src/lib/features/buildings/DeleteDialog.svelte` (M)
+- `frontend/src/lib/features/buildings/buildings.api.ts` (M)
+- `frontend/src/lib/features/leases/LeaseForm.svelte` (M)
+- `frontend/src/lib/features/leases/LeaseForm.test.ts` (M)
+- `frontend/src/lib/features/leases/LeaseLink.svelte` (A)
+- `frontend/src/lib/features/leases/lease-helpers.test.ts` (M)
+- `frontend/src/lib/features/leases/lease-helpers.ts` (M)
+- `frontend/src/lib/features/leases/leases.api.ts` (M)
+- `frontend/src/lib/features/leases/leases.types.ts` (M)
+- `frontend/src/lib/shared/i18n-keys.test.ts` (M)
+- `frontend/src/lib/shared/i18n-libelle-en-dur.test.ts` (M)
+- `frontend/src/lib/shared/utils/local-date-guard.test.ts` (M)
+- `frontend/src/routes/(app)/leases/+page.svelte` (M)
+- `frontend/src/routes/(app)/leases/[id]/+page.svelte` (M)
+- `frontend/src/routes/(app)/leases/[id]/lease-detail-page.test.ts` (M)
+- `frontend/src/routes/(app)/leases/buildings/[id]/+page.svelte` (M)
+- `frontend/src/routes/(app)/leases/buildings/building-detail-page.test.ts` (M)
+- `frontend/src/routes/(app)/leases/leases-list-page.test.ts` (M)
+- `frontend/src/routes/(app)/leases/new/+page.svelte` (M)
+- `frontend/tests/e2e/buildings.spec.ts` (M)
+- `frontend/tests/e2e/leases.spec.ts` (M)
+- `_bmad-output/implementation-artifacts/80-5c-loyers-du-mois-ecran.md` (M)
+- `_bmad-output/implementation-artifacts/sprint-status.yaml` (M)

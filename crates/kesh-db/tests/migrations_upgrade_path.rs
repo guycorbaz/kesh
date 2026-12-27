@@ -79,9 +79,9 @@ async fn apply_migrations_up_to(
     assert!(
         n <= all.len(),
         "apply_migrations_up_to: n={} > total={} — vérifier que le calcul \
-         `total - 80` (fenêtre d'upgrade, FRONTIÈRE figée à 34) reste \
+         `total - 81` (fenêtre d'upgrade, FRONTIÈRE figée à 34) reste \
          cohérent avec l'ajout de migrations futures. Si une migration a été ajoutée à \
-         la branche, l'assertion `total == 114` du test upgrade_path_preserves_data \
+         la branche, l'assertion `total == 115` du test upgrade_path_preserves_data \
          doit également échouer, c'est son rôle : elle signale qu'il faut décider \
          explicitement si la fenêtre s'élargit (bumper `total` seul) ou si la \
          frontière doit rester à 34 (bumper `total` ET la fenêtre). Cf. garde-fou \
@@ -98,8 +98,8 @@ async fn apply_migrations_up_to(
     sub.run(pool).await
 }
 
-/// AC #15a — cas générique upgrade path : `total - 80` migrations appliquées
-/// (**34** à ce jour) + seed + `MIGRATOR.run()` final, qui applique les **80**
+/// AC #15a — cas générique upgrade path : `total - 81` migrations appliquées
+/// (**34** à ce jour) + seed + `MIGRATOR.run()` final, qui applique les **81**
 /// dernières. Assertion : seed préservé à travers la fenêtre d'upgrade.
 ///
 /// ⚠️ Les nombres ci-dessus se recomptent, ils ne se relisent pas — cf. le
@@ -201,13 +201,14 @@ async fn upgrade_path_preserves_data(pool: MySqlPool) {
     //   (v0.29.0) dans epic/80-baux-loyers, 2026-12-24 : les deux côtés gardés = 113
     //   (migration redatée 20261224000002, décision du Project Lead du 2026-12-24).
     // + invoice_lease_link (Story 80-5a, refs #223) = 114.
+    // + company_manages_leases (Story 80-6, refs #223) = 115.
     let total = kesh_db::MIGRATOR.migrations.len();
     assert_eq!(
-        total, 114,
-        "114 migrations attendues (112 de la v0.29.0 + Stories 80-1a : leases, 80-5a : invoice_lease_link)"
+        total, 115,
+        "115 migrations attendues (112 de la v0.29.0 + Stories 80-1a : leases, 80-5a : invoice_lease_link, 80-6 : company_manages_leases)"
     );
 
-    // Étape 1 : applique toutes les migrations sauf les 80 dernières. La
+    // Étape 1 : applique toutes les migrations sauf les 81 dernières. La
     // fenêtre d'upgrade démarre donc à la 35ᵉ, `20260614000001_vat_accounts_config`
     // (Story 18-1a), et court jusqu'à la dernière du dépôt. Ne pas ré-énumérer
     // ici les migrations de la fenêtre : une liste nominative se périme à chaque
@@ -222,10 +223,10 @@ async fn upgrade_path_preserves_data(pool: MySqlPool) {
     //
     // Frontière actuelle : **34**. Le test applique donc les 34 premières
     // migrations (jusqu'à `20260613000001_vat_rates_crud` incluse), seede des
-    // données, puis joue les 80 restantes comme « fenêtre d’upgrade ».
+    // données, puis joue les 81 restantes comme « fenêtre d’upgrade ».
     //
-    // ⚠️ `N` DOIT être incrémenté en même temps que `total`. Le laisser à 79
-    // avec `total = 114` porterait la frontière à 35 : le test continuerait de
+    // ⚠️ `N` DOIT être incrémenté en même temps que `total`. Le laisser à 80
+    // avec `total = 115` porterait la frontière à 35 : le test continuerait de
     // passer en testant une fenêtre plus étroite d'une migration.
     // Story 16-1a : 21 → 22, frontière inchangée (56 - 22 = 55 - 21 = 34).
     // Story 16-1a-bis : 22 → 23, frontière inchangée (57 - 23 = 34).
@@ -330,16 +331,17 @@ async fn upgrade_path_preserves_data(pool: MySqlPool) {
     // Reprise de main (v0.29.0) dans epic/80-baux-loyers (Story 80-1a : leases) : 78 → 79,
     // frontière inchangée (113 - 79 = 34).
     // Story 80-5a : 79 → 80, frontière inchangée (114 - 80 = 34).
+    // Story 80-6 (company_manages_leases) : 80 → 81, frontière inchangée (115 - 81 = 34).
     //
     // ⚠️ J'ai d'abord porté `total` à 69 SANS toucher à ce soustracteur : le socle
     // est alors passé de 34 à 35 migrations, la fenêtre a glissé d'un cran, et le
     // test a rougi non plus sur son compteur mais sur `COUNT(accounts) : expected
     // 4, got 2` — un échec qui ne ressemble en rien à sa cause. *Les deux nombres
     // se bougent du même pas, et le commentaire ci-dessus le disait.*
-    let n_before_upgrade_window = total - 80;
+    let n_before_upgrade_window = total - 81;
     apply_migrations_up_to(&pool, n_before_upgrade_window)
         .await
-        .expect("apply_migrations_up_to(total - 80) failed");
+        .expect("apply_migrations_up_to(total - 81) failed");
 
     // Étape 2 : seed 1 company + 1 user + 2 accounts + 1 invoice + 1 contact.
     let company_id: i64 = sqlx::query_scalar(

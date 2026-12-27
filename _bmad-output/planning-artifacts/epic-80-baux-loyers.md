@@ -260,7 +260,7 @@ passes de validation, et une clé neuve évite de confondre l'ancienne fiche et 
 
 #### 80-6 — Le menu « Loyers et baux » et son réglage
 
-- **Objet.** Une seule story, en deux lots fusionnés séparément : A avant la 80-4c, B après la 80-4b. **Lot A** : le groupe du menu, avec l'entrée *Baux* ; retrait de « Factures
+- **Objet.** Une seule story, en deux lots fusionnés séparément : A avant la 80-4c, B dès la 80-4c fusionnée. **Lot A** : le groupe du menu, avec l'entrée *Baux* ; retrait de « Factures
   récurrentes » ; le titre de la liste et du chapitre suivent. **Lot B** : la case « Gérer des loyers et des baux », qui
   affiche ou cache le groupe.
 - **Migration** (lot B). Un fichier neuf, une colonne de `companies` : la migration des baux ne se récrit pas une troisième
@@ -269,12 +269,13 @@ passes de validation, et une clé neuve évite de confondre l'ancienne fiche et 
   change ; ce que la décocher cache, et ce qu'elle ne touche pas ; Kesh ne prépare aucune facture sans une demande.
 - **Repli.** Si le lot B ne part pas avec les baux, il devient la **80-6b**, et la 80-6 se clôt sur le lot A. Livré dans une
   release suivante, il devrait cocher la case des sociétés qui ont déjà un bail ou un immeuble.
-- **Dépend de.** Lot A : rien. Lot B : lot A et 80-4b.
+- **Dépend de.** Lot A : rien. Lot B : lot A et 80-4c, sans attendre la 80-4c-bis ; la fiche d'un bail, menu caché, se prouve à la
+  80-4c-bis, et sa facture, restée dans *Factures*, à la 80-5c.
 
 **Ordre.** 80-4a, puis 80-4b, puis 80-5a, puis 80-5a-bis, puis 80-5b, puis 80-5c : c'est le chemin critique, six stories qui
 se suivent. La 80-4c peut partir dès la 80-4a, en parallèle de la 80-4b ; la 80-4c-bis attend la 80-4b et la 80-4c, et
 avance en parallèle des 80-5a et 80-5a-bis, qui ne touchent pas l'écran. Le lot A de la 80-6 part tout de suite, et
-**précède la 80-4c** ; son lot B suit la 80-4b, en parallèle de la 80-5a. L'Epic 116 peut partir dès la 80-5a fusionnée. La
+**précède la 80-4c** ; son lot B suit la 80-4c, sans attendre la 80-4c-bis, et peut avancer en parallèle des 80-5a et 80-5a-bis. L'Epic 116 peut partir dès la 80-5a fusionnée. La
 80-3 vient en dernier. La 80-5b peut partir dès la 80-5a-bis, sans attendre la 80-4c-bis ; la 80-5c attend les deux. Les fiches des 80-4a, 80-4b, 80-5a et 80-5a-bis peuvent s'écrire et se valider ensemble, avant le
 premier développement.
 
@@ -527,7 +528,7 @@ Release `b` suivante. Les acomptes passent en tête : le Project Lead les veut s
 | Où trouver les immeubles et les loyers du mois ? | Dans un menu « Loyers et baux », qui remplace « Factures récurrentes ». |
 | Cacher ce menu à qui ne loue rien ? | **Oui** : une case de la société, décochée au départ ; elle ne cache que le menu. Le menu peut sortir sans elle. |
 | Un local en partie soumis à la TVA ? | Deux objets, un bail chacun ; le refus de chevauchement n'a aucune exception. |
-| La 80-6 en une ou deux stories ? | Une seule, en deux lots : A avant la 80-4c, B après la 80-4b. |
+| La 80-6 en une ou deux stories ? | Une seule, en deux lots : A avant la 80-4c, B après la 80-4c (réglé le 2026-12-27 ; d'abord après la 80-4b). |
 | Premier mois proposé quand un bail quitte « Mensuelle » ? | Janvier, modifiable. |
 | Loyer montré par la liste pour un bail trimestriel ou annuel ? | Celui d'un mois, sous « Loyer mensuel en vigueur ». |
 | Place du groupe « Loyers et baux » dans le menu ? | Entre « Mensuel » et « Administration » : recommandation appliquée, sans objection. |

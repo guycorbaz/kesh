@@ -11,11 +11,11 @@ vi.mock('$lib/features/settings/settings.api', () => ({
 
 import { companyIdentity } from './company-identity.svelte';
 
-function reponse(name: string): CompanyCurrentResponse {
-	return {
-		company: { id: 1, name, version: 1 } as unknown as CompanyCurrentResponse['company'],
-		bankAccounts: [],
-	};
+const societe = (name: string, managesLeases = false) =>
+	({ id: 1, name, managesLeases, version: 1 }) as unknown as CompanyCurrentResponse['company'];
+
+function reponse(name: string, managesLeases = false): CompanyCurrentResponse {
+	return { company: societe(name, managesLeases), bankAccounts: [] };
 }
 
 /** Une lecture en vol qu'on libère à la main. */
@@ -45,13 +45,13 @@ describe('companyIdentity (Story 1582)', () => {
 		fetchCompanyCurrentMock.mockResolvedValue(reponse('   '));
 		await companyIdentity.load();
 		expect(companyIdentity.name).toBeNull();
-		companyIdentity.set('X');
-		companyIdentity.set('  ');
+		companyIdentity.set(societe('X'));
+		companyIdentity.set(societe('  '));
 		expect(companyIdentity.name).toBeNull();
 	});
 
 	it('échec : null, aucune exception, console.error appelé (D9)', async () => {
-		companyIdentity.set('Avant');
+		companyIdentity.set(societe('Avant'));
 		fetchCompanyCurrentMock.mockRejectedValue(new Error('500'));
 		await expect(companyIdentity.load()).resolves.toBeUndefined();
 		expect(companyIdentity.name).toBeNull();
@@ -59,7 +59,7 @@ describe('companyIdentity (Story 1582)', () => {
 	});
 
 	it('set("A") puis load() en vol : null jusqu’à la réponse (AC8)', async () => {
-		companyIdentity.set('A');
+		companyIdentity.set(societe('A'));
 		const v = enVol();
 		fetchCompanyCurrentMock.mockReturnValue(v.promise);
 		const p = companyIdentity.load();
@@ -73,7 +73,7 @@ describe('companyIdentity (Story 1582)', () => {
 		const v = enVol();
 		fetchCompanyCurrentMock.mockReturnValue(v.promise);
 		const p = companyIdentity.load();
-		companyIdentity.set('Corrigé SA');
+		companyIdentity.set(societe('Corrigé SA'));
 		v.resolve(reponse('Ancien SA'));
 		await p;
 		expect(companyIdentity.name).toBe('Corrigé SA');
@@ -93,7 +93,7 @@ describe('companyIdentity (Story 1582)', () => {
 		let rejeter!: (e: unknown) => void;
 		fetchCompanyCurrentMock.mockReturnValue(new Promise((_, rej) => (rejeter = rej)));
 		const p = companyIdentity.load();
-		companyIdentity.set('Corrigé SA');
+		companyIdentity.set(societe('Corrigé SA'));
 		rejeter(new Error('boom'));
 		await p;
 		expect(companyIdentity.name).toBe('Corrigé SA');
@@ -106,6 +106,41 @@ describe('companyIdentity (Story 1582)', () => {
 		fetchCompanyCurrentMock.mockResolvedValueOnce(reponse('Deux SA'));
 		await companyIdentity.load();
 		expect(companyIdentity.name).toBe('Deux SA');
+	});
+
+	// Story 80-6, lot B (AC-14) — le réglage « Gérer des loyers et des baux » suit le nom.
+	it('load, set et clear portent le réglage des loyers', async () => {
+		expect(companyIdentity.managesLeases, 'rien de lu').toBe(false);
+		fetchCompanyCurrentMock.mockResolvedValue(reponse('Bailleur SA', true));
+		await companyIdentity.load();
+		expect(companyIdentity.managesLeases).toBe(true);
+		companyIdentity.set(societe('Bailleur SA', false));
+		expect(companyIdentity.managesLeases).toBe(false);
+		companyIdentity.set(societe('Bailleur SA', true));
+		expect(companyIdentity.managesLeases).toBe(true);
+		companyIdentity.clear();
+		expect(companyIdentity.managesLeases).toBe(false);
+	});
+
+	it('échec de lecture après une valeur vraie : faux, dès le départ de la lecture', async () => {
+		companyIdentity.set(societe('Bailleur SA', true));
+		let rejeter!: (e: unknown) => void;
+		fetchCompanyCurrentMock.mockReturnValue(new Promise((_, rej) => (rejeter = rej)));
+		const p = companyIdentity.load();
+		expect(companyIdentity.managesLeases, 'pendant la lecture').toBe(false);
+		rejeter(new Error('500'));
+		await p;
+		expect(companyIdentity.managesLeases, 'après l’échec').toBe(false);
+	});
+
+	it('une réponse périmée ne rallume pas le menu', async () => {
+		const v = enVol();
+		fetchCompanyCurrentMock.mockReturnValue(v.promise);
+		const p = companyIdentity.load();
+		companyIdentity.set(societe('Bailleur SA', false));
+		v.resolve(reponse('Bailleur SA', true));
+		await p;
+		expect(companyIdentity.managesLeases).toBe(false);
 	});
 
 	// M11a : une séquence en `$state` ferait dépendre l'effet de ce que `load()` écrit

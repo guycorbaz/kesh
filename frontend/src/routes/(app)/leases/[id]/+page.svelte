@@ -16,20 +16,24 @@
 	import { isApiError } from '$lib/shared/utils/api-client';
 	import { errorMessageOf } from '$lib/shared/utils/error-message';
 	import { notifyError, notifySuccess } from '$lib/shared/utils/notify';
+	import { isUnknownOutcome } from '$lib/shared/utils/unknown-outcome';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { authState } from '$lib/app/stores/auth.svelte';
 	import { LINK_CLASS } from '$lib/shared/navigation/link-class';
-	import { getContact } from '$lib/features/contacts/contacts.api';
-	import type { ContactResponse } from '$lib/features/contacts/contacts.types';
 	import LeaseForm, { type LeaseFailure } from '$lib/features/leases/LeaseForm.svelte';
 	import { archiveLease, getLease, reactivateLease } from '$lib/features/leases/leases.api';
-	import { refusalPlace } from '$lib/features/leases/lease-helpers';
+	import LeaseLink from '$lib/features/leases/LeaseLink.svelte';
+	import {
+		leaseUnitText,
+		leaseUnknownOutcomeText,
+		overlapLeaseId,
+		refusalPlace
+	} from '$lib/features/leases/lease-helpers';
 	import type { LeaseResponse } from '$lib/features/leases/leases.types';
 
 	const id = $derived(Number(page.params.id));
 
 	let lease = $state<LeaseResponse | null>(null);
-	let tenant = $state<ContactResponse | null>(null);
 	let loading = $state(true);
 	let notFound = $state(false);
 	let banner = $state<LeaseFailure | null>(null);
@@ -43,18 +47,7 @@
 		authState.currentUser?.role === 'Admin' || authState.currentUser?.role === 'Comptable'
 	);
 
-	/** Le locataire, lu par `getContact` (archivé compris) : le sélecteur attend un contact entier. */
-	async function readTenant(l: LeaseResponse) {
-		try {
-			tenant = await getContact(l.contact.id);
-		} catch {
-			// Repli : le nom de la fiche suffit au sélecteur.
-			tenant = { id: l.contact.id, name: l.contact.name } as ContactResponse;
-		}
-	}
-
-	async function apply(l: LeaseResponse) {
-		await readTenant(l);
+	function apply(l: LeaseResponse) {
 		lease = l;
 		loadCount += 1;
 	}
@@ -67,7 +60,7 @@
 			return;
 		}
 		try {
-			await apply(await getLease(id));
+			apply(await getLease(id));
 			notFound = false;
 		} catch (err) {
 			if (isApiError(err) && err.status === 404) notFound = true;
@@ -90,9 +83,9 @@
 		await load();
 	}
 
-	async function onSaved(saved: LeaseResponse) {
+	function onSaved(saved: LeaseResponse) {
 		banner = null;
-		await apply(saved);
+		apply(saved);
 	}
 
 	/** Archiver ou réactiver : aucune fenêtre ; réussite par un toast, refus à l'avis de la fiche. */
@@ -109,14 +102,20 @@
 					? i18nMsg('leases-archived-done', 'Fiche de bail archivée.')
 					: i18nMsg('leases-reactivated-done', 'Fiche de bail réactivée.')
 			);
-			await apply(res);
+			apply(res);
 		} catch (err) {
+			if (isUnknownOutcome(err)) {
+				// Le geste a peut-être abouti : la fiche relue le montre.
+				await onFailure({ message: leaseUnknownOutcomeText(), reload: 'office' });
+				return;
+			}
 			const message = errorMessageOf(err);
-			const place = isApiError(err) ? refusalPlace(err.code, err.details) : { kind: 'general' as const };
+			const place = isApiError(err) ? refusalPlace(err.code, err.details, false) : { kind: 'general' as const };
 			await onFailure({
 				message,
 				reload: place.kind === 'banner' ? place.reload : 'aucun',
-				notFound: place.kind === 'notFound'
+				notFound: place.kind === 'notFound',
+				overlapLeaseId: isApiError(err) ? overlapLeaseId(err.code, err.details) : null
 			});
 		} finally {
 			busy = false;
@@ -135,7 +134,7 @@
 </svelte:head>
 
 {#if loading}
-	<p class="text-sm text-text-muted" data-testid="leases-loading">{i18nMsg('common-loading', 'Chargement…')}</p>
+	<p class="text-sm text-text-muted" role="status" data-testid="leases-loading">{i18nMsg('common-loading', 'Chargement…')}</p>
 {:else if notFound}
 	<PageHeader title={i18nMsg('leases-notfound-title', 'Fiche introuvable')} />
 	<EmptyState data-testid="lease-notfound">
@@ -147,7 +146,7 @@
 		title={i18nMsg('leases-detail-title', 'Fiche de bail')}
 		description={i18nMsg('leases-detail-description', '{ $tenant } — { $object }', {
 			tenant: lease.contact.name,
-			object: lease.objectLabel
+			object: leaseUnitText(lease)
 		})}
 	>
 		{#snippet actions()}
@@ -199,6 +198,13 @@
 				action={banner.reload === 'invite' ? reloadAction : undefined}
 			>
 				{banner.message}
+				{#if banner.overlapLeaseId}
+					<LeaseLink
+						leaseId={banner.overlapLeaseId}
+						label={i18nMsg('leases-overlap-link', 'Ouvrir l’autre bail')}
+						data-testid="lease-overlap-link"
+					/>
+				{/if}
 			</Notice>
 		</div>
 	{/if}
@@ -215,7 +221,6 @@
 	{#key loadCount}
 		<LeaseForm
 			{lease}
-			{tenant}
 			readonly={!canWrite || !lease.active}
 			{onSaved}
 			{onFailure}

@@ -1,6 +1,6 @@
 # Story 80-4a : immeubles et objets, serveur
 
-Status: review
+Status: done
 
 *Rédigée le 2026-12-26 par `bmad-create-story`, sans interaction, sur `epic/80-baux-loyers` à `9ac3502c0`. Sources : le
 fichier d'epic (§ 80-4a et § « La migration non publiée, récrite sur place »), le modèle de données
@@ -324,6 +324,7 @@ Aucune question ouverte.
 
 ## Change Log
 
+- 2026-12-27 : **story close.** Tête `e87685f51` (la 80-4b contient la 80-4a) : `gate-ci` 10146 passés, 0 échec, 43 ignorés ; Vitest vert ; E2E complet 887 passés, 44 sautés, sept échecs, tous de la KF-029, aucun autre.
 - 2026-12-26 — Fiche rédigée, sur `9ac3502c0`. Quatre modules, 18 critères, 10 tâches (T0 à T9), 6 mutations,
   3 questions. Validation à lancer.
 

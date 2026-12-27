@@ -393,7 +393,8 @@ Tests rouges d'abord. Sélecteurs par `data-testid` ou `id`.
   « Dans les factures de janvier », lien, total sans lui) ; `brouillon changé dans un autre onglet : refusé, montant
   neuf affiché` ; `adresse incomplète et ordre permanent absents du PDF, nommés à l'écran` ; `fichier incomplet : avis
   et nom du fichier` ; `brouillon du lot : prix modifié, reste éteint` et `enregistrer sans rien changer` ;
-  `Consultation` ; `axe`.
+  `Consultation` ; `axe`. Dans `leases-menu.spec.ts` (créé par le lot B de la 80-6 ; le second arrivé ajoute le test) :
+  `menu caché : la facture d'un bail reste dans Factures`.
 
 **Mutations obligatoires**, bornées à ce qui touche l'argent (appliquer, constater le rouge, restaurer, **toucher le fichier**).
 Celles de l'isolation et du figement sont à la 80-5b.
@@ -481,7 +482,7 @@ Dev Agent Record et au prompt de la revue. États à capturer :
   réglée. Sinon, Kesh ne prépare aucune facture de loyer, quel que soit le code du bail : *Préparer* est éteint, et un avis
   mène à *Paramètres* → *TVA*. »
 
-  *Phrases à recontrôler* : R1957, R531, R554. Capture neuve de l'écran du mois, données inventées. Le PDF du
+  *Phrases à recontrôler* : R1957, R531, R554, R2011 (ordre permanent). Capture neuve de l'écran du mois, données inventées. Le PDF du
   manuel ne se commite pas ; brochure et fiche technique se relisent à la release, la fonction y étant neuve.
 - [ ] **T6 — Recette visuelle** et les 5 mutations du tableau ; commit.
 - [ ] **T7 — Gates** : base remise à zéro, gate complet, contrôles du frontend, E2E complet au dernier commit de code ;
@@ -674,6 +675,9 @@ Jusqu'à l'entrée de la coupe, les numéros (critères, tâches, mutations) son
 - 2026-12-27 — **« Imprimez en recto »** ajouté à `pdf-help` (quatre langues) et au manuel (T5), depuis la revue de code de
   la 80-5b (L1). Texte seul, compte inchangé. Une page blanche entre les factures serait une règle neuve : la question est
   soumise au Project Lead par l'orchestrateur, rien n'est décidé.
+
+- 2026-12-27 — **Un E2E reçu de la 80-6** (lot B, passe 3 bis, M2, tranché par l'orchestrateur) : la facture d'un bail,
+  menu caché, se prouve ici, où elle existe. Aucune règle changée ; compte inchangé.
 
 ## Dev Agent Record
 

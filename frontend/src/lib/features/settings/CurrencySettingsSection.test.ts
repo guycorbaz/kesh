@@ -80,6 +80,7 @@ function company(overrides: Partial<CompanyJson> = {}): CompanyJson {
 		fxGainAccountId: null,
 		fxLossAccountId: null,
 		fxTransitAccountId: null,
+		managesLeases: false,
 		baseCurrency: 'CHF',
 		version: 3,
 		...overrides,

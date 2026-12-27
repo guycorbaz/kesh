@@ -232,6 +232,9 @@ pub fn serialize_company_csv<W: Write>(rows: &[Company], writer: W) -> Result<()
         "version",
         "created_at",
         "updated_at",
+        // Story 80-6 (AC-11) : en DERNIÈRE position — un lecteur par rang garde
+        // toutes les colonnes d'avant à leur place.
+        "manages_leases",
     ])
     .map_err(|e| map_csv_err("company", e))?;
     for c in rows {
@@ -264,6 +267,7 @@ pub fn serialize_company_csv<W: Write>(rows: &[Company], writer: W) -> Result<()
             c.version.to_string(),
             fmt_dt(c.created_at),
             fmt_dt(c.updated_at),
+            fmt_bool(c.manages_leases),
         ])
         .map_err(|e| map_csv_err("company", e))?;
     }
@@ -2702,6 +2706,7 @@ mod tests {
             fx_gain_account_id: None,
             fx_loss_account_id: None,
             fx_transit_account_id: None,
+            manages_leases: false,
             version: 1,
             created_at: naive_dt(2026, 1, 1, 0, 0, 0),
             updated_at: naive_dt(2026, 1, 1, 0, 0, 0),
@@ -3252,6 +3257,27 @@ mod tests {
         assert_eq!(cellule("currency"), "USD");
         assert_eq!(cellule("fx_gain_account_id"), "7");
         assert_eq!(cellule("fx_loss_account_id"), "8");
+    }
+
+    /// Story 80-6 (AC-11) — le réglage des loyers sort, en dernière colonne : les
+    /// autres gardent leur rang.
+    #[test]
+    fn serialize_company_csv_porte_le_reglage_des_loyers_en_derniere_colonne() {
+        for (reglage, attendu) in [(true, "true"), (false, "false")] {
+            let mut societe = sample_company();
+            societe.manages_leases = reglage;
+            let mut buf = Vec::new();
+            serialize_company_csv(&[societe], &mut buf).expect("serialize ok");
+            let text = std::str::from_utf8(&buf[3..]).unwrap();
+            let mut rdr = csv::ReaderBuilder::new()
+                .delimiter(b';')
+                .from_reader(text.as_bytes());
+            let en_tete: Vec<String> = rdr.headers().unwrap().iter().map(String::from).collect();
+            let fin = en_tete.len() - 1;
+            assert_eq!(&en_tete[fin - 1..], ["updated_at", "manages_leases"]);
+            let ligne = rdr.records().next().unwrap().unwrap();
+            assert_eq!(&ligne[fin], attendu);
+        }
     }
 
     /// Story 37-1 (AC-6) — le réglage multi-devises actif de la société, et le

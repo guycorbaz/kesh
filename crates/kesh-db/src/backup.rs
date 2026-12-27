@@ -458,6 +458,12 @@ pub const ABSENCES_ADMISES_EPIC_37: &[AbsenceAdmise] = &[
         absence: Absence::Colonne("invoice_lines", "lease_nature"),
         migration: 20261226000001,
     },
+    // Story 80-6 — `20261227000001_company_manages_leases` : le réglage « Gérer des
+    // loyers et des baux ». Une sauvegarde antérieure se réimporte, la case décochée.
+    AbsenceAdmise {
+        absence: Absence::Colonne("companies", "manages_leases"),
+        migration: 20261227000001,
+    },
 ];
 
 /// Première migration de l'Epic 37 : toute entrée de

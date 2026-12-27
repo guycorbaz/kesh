@@ -2452,7 +2452,7 @@ async fn reset_keeps_mcp_keys_that_authenticate_and_disables_the_server(pool: My
 
 // --- Test 5 (15-7b2) --------------------------------------------------------
 
-/// Les 23 colonnes de `companies` que le montage du test 5 perturbe — liste
+/// Les 24 colonnes de `companies` que le montage du test 5 perturbe — liste
 /// FERMÉE : l'inventaire du schéma doit l'égaler, aux quatre exclusions près.
 const PERTURBED: &[&str] = &[
     "name",
@@ -2479,6 +2479,8 @@ const PERTURBED: &[&str] = &[
     "fx_gain_account_id",
     "fx_loss_account_id",
     "fx_transit_account_id",
+    // Story 80-6, lot B (AC-10) : la case « Gérer des loyers et des baux ».
+    "manages_leases",
 ];
 
 /// Colonnes de `companies` exclues de la comparaison au stub de référence.
@@ -2498,7 +2500,8 @@ async fn reset_restores_the_stub_columns_in_place(pool: MySqlPool) {
             address_city = 'x', address_country = 'FR', first_name = 'x', last_name = 'x', \
             email = 'x@example.ch', phone = 'x', website = 'x', \
             books_locked_through = '2024-12-31', multi_currency_enabled = TRUE, \
-            fx_gain_account_id = 1, fx_loss_account_id = 2, fx_transit_account_id = 3 \
+            fx_gain_account_id = 1, fx_loss_account_id = 2, fx_transit_account_id = 3, \
+            manages_leases = TRUE \
          WHERE id = ?",
     )
     .bind(company_id)

@@ -10,7 +10,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, fireEvent, waitFor, cleanup } from '@testing-library/svelte';
 import type { LeaseResponse } from './leases.types';
-import type { ContactResponse } from '$lib/features/contacts/contacts.types';
+import type { UnitResponse } from '$lib/features/buildings/buildings.types';
 
 vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 	i18nMsg: (_k: string, fallback: string, args?: Record<string, string | number>) =>
@@ -30,7 +30,11 @@ const api = vi.hoisted(() => ({
 	listVatCodes: vi.fn(),
 	getVatSettings: vi.fn(),
 	getVatStatus: vi.fn(),
-	listContacts: vi.fn()
+	listContacts: vi.fn(),
+	listUnits: vi.fn()
+}));
+vi.mock('$lib/features/buildings/buildings.api', () => ({
+	listUnits: (...a: unknown[]) => api.listUnits(...a)
 }));
 vi.mock('./leases.api', () => ({
 	createLease: (...a: unknown[]) => api.createLease(...a),
@@ -82,8 +86,8 @@ function lease(over: Partial<LeaseResponse> = {}): LeaseResponse {
 	return {
 		id: 1,
 		contact: { id: 4, name: 'Dupont' },
-		objectLabel: 'Studio',
-		objectAddress: null,
+		unit: { id: 6, label: 'Studio' },
+		building: { id: 2, name: 'Tilleuls', address: null },
 		startDate: '2026-01-01',
 		fixedTerm: false,
 		endDate: null,
@@ -98,10 +102,13 @@ function lease(over: Partial<LeaseResponse> = {}): LeaseResponse {
 		depositBank: null,
 		depositDate: null,
 		remark: null,
+		billingMonths: 1,
+		billingAnchorMonth: 1,
+		standingOrder: false,
 		rentAccountId: 9,
 		vatCodeId: null,
 		vatCodeIssue: null,
-		rents: [{ validFrom: '2026-01-01', rentAmount: '1000.00' }],
+		amounts: [{ validFrom: '2026-01-01', rentAmount: '1000.00', chargesRegime: 'included' as const }],
 		state: 'current',
 		currentRent: '1000.00',
 		active: true,
@@ -111,26 +118,63 @@ function lease(over: Partial<LeaseResponse> = {}): LeaseResponse {
 		...over
 	};
 }
-const TENANT = { id: 4, name: 'Dupont' } as ContactResponse;
+/** Deux immeubles : Tilleuls (2 : Studio, Garage) et Érables (3 : Rez). */
+function objet(id: number, b: number, label: string): UnitResponse {
+	return {
+		id,
+		building: { id: b, name: b === 2 ? 'Tilleuls' : 'Érables', active: true },
+		label,
+		usage: 'dwelling',
+		description: null,
+		floorArea: null,
+		volume: null,
+		active: true,
+		version: 1,
+		createdAt: '2026-01-01T00:00:00',
+		updatedAt: '2026-01-01T00:00:00'
+	};
+}
+const OBJETS = [objet(6, 2, 'Studio'), objet(7, 2, 'Garage'), objet(8, 3, 'Rez')];
 const THREE_RENTS = [
-	{ validFrom: '2026-01-01', rentAmount: '1000.00' },
-	{ validFrom: '2026-04-01', rentAmount: '1100.00' },
-	{ validFrom: '2026-07-01', rentAmount: '1200.00' }
+	{ validFrom: '2026-01-01', rentAmount: '1000.00', chargesRegime: 'included' as const },
+	{ validFrom: '2026-04-01', rentAmount: '1100.00', chargesRegime: 'included' as const },
+	{ validFrom: '2026-07-01', rentAmount: '1200.00', chargesRegime: 'included' as const }
 ];
 
-async function monter(props: { lease?: LeaseResponse | null; readonly?: boolean } = {}) {
+async function monter(props: { lease?: LeaseResponse | null; readonly?: boolean; proposedUnitId?: number } = {}) {
 	const onSaved = vi.fn();
 	const onFailure = vi.fn();
 	const r = render(LeaseForm, {
 		lease: props.lease ?? null,
-		tenant: props.lease ? TENANT : null,
+		proposedUnitId: props.proposedUnitId ?? null,
 		readonly: props.readonly ?? false,
 		onSaved,
 		onFailure
 	});
 	await waitFor(() => expect(api.fetchAccounts).toHaveBeenCalled());
+	await waitFor(() => expect(r.queryByTestId('lease-units-loading')).toBeNull());
 	return { ...r, onSaved, onFailure };
 }
+
+/** L'immeuble et l'objet choisis, par leur identifiant ; '' : aucun. */
+const choix = (r: { container: HTMLElement }) =>
+	['building', 'unitId'].map((c) => {
+		const l = r.container.querySelector(`#lease-f-${c}`) as HTMLSelectElement;
+		const id = [...OBJETS.map((o) => o.building), ...OBJETS].find(
+			(o) => ('label' in o ? o.label : o.name) === l.selectedOptions[0]?.textContent?.trim()
+		)?.id;
+		return id === undefined ? '' : String(id);
+	});
+/** Choisit l'option de ce texte. */
+async function choisir(r: { container: HTMLElement }, cle: string, texte: string) {
+	const l = r.container.querySelector(`#lease-f-${cle}`) as HTMLSelectElement;
+	const o = [...l.options].find((x) => x.textContent?.trim() === texte);
+	expect(o, texte).toBeTruthy();
+	(o as HTMLOptionElement).selected = true;
+	await fireEvent.change(l);
+}
+const options = (r: { container: HTMLElement }, cle: string) =>
+	[...(r.container.querySelector(`#lease-f-${cle}`) as HTMLSelectElement).options].map((o) => o.textContent?.trim());
 
 const champ = (r: { container: HTMLElement }, cle: string) =>
 	r.container.querySelector(`#lease-f-${cle}`) as HTMLInputElement;
@@ -161,6 +205,7 @@ beforeEach(() => {
 	api.listVatCodes.mockResolvedValue([]);
 	api.getVatSettings.mockResolvedValue({ registrations: [] });
 	api.getVatStatus.mockResolvedValue({ subject: false, setting: null });
+	api.listUnits.mockResolvedValue(OBJETS);
 	api.listContacts.mockResolvedValue({ items: [], total: 0, limit: 20, offset: 0 });
 	api.updateLease.mockImplementation(async (_id: number, body: unknown) => ({ ...lease(), ...(body as object) }));
 	api.createLease.mockImplementation(async () => lease());
@@ -171,20 +216,20 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe('LeaseForm — les composants de la charte (80-1d, AC 1, 6, 7)', () => {
-	it('aucun champ de date natif ni <select> brut (FO6, FO8)', async () => {
-		const r = await monter({ lease: lease({ depositHeld: true, rents: THREE_RENTS }) });
+	it('aucun champ de date natif ; toute liste est un `NativeSelect` (FO6, FO8)', async () => {
+		const r = await monter({ lease: lease({ depositHeld: true, amounts: THREE_RENTS }) });
 		expect(r.container.querySelectorAll('input[type="date"]').length).toBe(0);
-		expect(r.container.querySelectorAll('select').length).toBe(0);
+		for (const l of r.container.querySelectorAll('select')) expect(l.getAttribute('data-slot'), l.id).toBe('native-select');
 		// Sonde positive : les six dates sont là, en champs texte.
 		for (const cle of ['startDate', 'endDate', 'rent-0-validFrom', 'rent-1-validFrom', 'lastAdjustmentDate', 'depositDate']) {
 			expect(champ(r, cle)?.getAttribute('type'), cle).toBe('text');
 		}
 	});
 
-	it('onze facultatifs portent « (facultatif) », quatre obligatoires non ; aucun astérisque (FO2, Q7)', async () => {
-		const r = await monter({ lease: lease({ depositHeld: true }) });
+	it('dix facultatifs portent « (facultatif) », six obligatoires non ; aucun astérisque (FO2, Q7)', async () => {
+		const r = await monter();
+		await fireEvent.click(champ(r, 'depositHeld'));
 		const facultatifs = [
-			'objectAddress',
 			'endDate',
 			'dueTerms',
 			'noticeMonths',
@@ -197,12 +242,12 @@ describe('LeaseForm — les composants de la charte (80-1d, AC 1, 6, 7)', () => 
 			'depositDate'
 		];
 		for (const cle of facultatifs) expect(libelle(r, cle), cle).toContain('(facultatif)');
-		for (const cle of ['contactId', 'objectLabel', 'startDate', 'rentAccountId']) {
+		for (const cle of ['contactId', 'building', 'unitId', 'startDate', 'billingMonths', 'rentAccountId']) {
 			expect(libelle(r, cle), cle).not.toBe('');
 			expect(libelle(r, cle), cle).not.toContain('(facultatif)');
 		}
 		for (const l of r.container.querySelectorAll('label')) expect(l.textContent, l.outerHTML).not.toContain('*');
-		expect(champ(r, 'objectLabel').getAttribute('aria-required')).toBe('true');
+		expect(champ(r, 'unitId').getAttribute('aria-required')).toBe('true');
 		expect(champ(r, 'startDate').getAttribute('aria-required')).toBe('true');
 	});
 
@@ -286,16 +331,16 @@ describe('LeaseForm — dates illisibles (80-1d, AC 3)', () => {
 	});
 
 	it('date illisible dans une ligne de loyer, puis CETTE ligne retirée : l’envoi part', async () => {
-		const r = await monter({ lease: lease({ rents: THREE_RENTS }) });
+		const r = await monter({ lease: lease({ amounts: THREE_RENTS }) });
 		await taperPuisSortir(champ(r, 'rent-2-validFrom'), 'zz');
 		await fireEvent.click(r.getByTestId('lease-rent-remove-2'));
 		await fireEvent.click(r.getByTestId('lease-save'));
 		await waitFor(() => expect(api.updateLease).toHaveBeenCalledTimes(1));
-		expect(api.updateLease.mock.calls[0][1].rents).toHaveLength(2);
+		expect(api.updateLease.mock.calls[0][1].amounts).toHaveLength(2);
 	});
 
 	it('trois lignes, « 1.13.2026 » en ligne 2, ligne 3 retirée : envoi refusé, message sous la ligne 2', async () => {
-		const r = await monter({ lease: lease({ rents: THREE_RENTS }) });
+		const r = await monter({ lease: lease({ amounts: THREE_RENTS }) });
 		await taperPuisSortir(champ(r, 'rent-1-validFrom'), '1.13.2026');
 		await fireEvent.click(r.getByTestId('lease-rent-remove-2'));
 		await fireEvent.click(r.getByTestId('lease-save'));
@@ -346,7 +391,7 @@ describe('LeaseForm — le pied (80-1d, AC 9)', () => {
 describe('LeaseForm — garde des modifications non enregistrées (80-1d, AC 18)', () => {
 	it('fiche neuve, compte du loyer et code TVA proposés, aucun geste : la navigation passe', async () => {
 		api.listLeases.mockResolvedValue({
-			items: [{ id: 3, rentAccountId: 9, createdAt: '2026-01-01T00:00:00', contact: { id: 1, name: 'X' }, objectLabel: 'Y', active: true }],
+			items: [{ id: 3, rentAccountId: 9, createdAt: '2026-01-01T00:00:00', contact: { id: 1, name: 'X' }, active: true }],
 			total: 1,
 			limit: 100,
 			offset: 0
@@ -363,19 +408,32 @@ describe('LeaseForm — garde des modifications non enregistrées (80-1d, AC 18)
 		expect(naviguer()).not.toHaveBeenCalled();
 	});
 
+	it.each([
+		['immeuble unique proposé', [objet(6, 2, 'Studio')], undefined, ['2', '']],
+		['`?unitId=`', OBJETS, 8, ['3', '8']]
+	] as const)('fiche neuve, %s, aucun geste : la navigation passe', async (_cas, objets, proposedUnitId, choisis) => {
+		api.listUnits.mockResolvedValue(objets);
+		const r = await monter({ proposedUnitId });
+		await waitFor(() => expect(choix(r)).toEqual(choisis));
+		expect(naviguer()).not.toHaveBeenCalled();
+		// Sonde positive : le même formulaire, touché, retient.
+		await taper(champ(r, 'remark'), 'x');
+		expect(naviguer()).toHaveBeenCalled();
+	});
+
 	it('une modification retient la navigation ; remise à sa valeur, plus', async () => {
 		const r = await monter({ lease: lease() });
 		expect(naviguer()).not.toHaveBeenCalled();
-		await taper(champ(r, 'objectLabel'), 'Studio modifié');
+		await taper(champ(r, 'remark'), 'Remarque neuve');
 		expect(naviguer()).toHaveBeenCalled();
 		resetUnsavedChangesForTests();
-		await taper(champ(r, 'objectLabel'), 'Studio');
+		await taper(champ(r, 'remark'), '');
 		expect(naviguer()).not.toHaveBeenCalled();
 	});
 
 	it('après l’enregistrement, la navigation passe', async () => {
 		const r = await monter({ lease: lease() });
-		await taper(champ(r, 'objectLabel'), 'Studio modifié');
+		await taper(champ(r, 'remark'), 'Remarque neuve');
 		await fireEvent.click(r.getByTestId('lease-save'));
 		await waitFor(() => expect(r.onSaved).toHaveBeenCalled());
 		expect(naviguer()).not.toHaveBeenCalled();
@@ -383,7 +441,166 @@ describe('LeaseForm — garde des modifications non enregistrées (80-1d, AC 18)
 
 	it('fiche en lecture seule : jamais retenue', async () => {
 		const r = await monter({ lease: lease(), readonly: true });
-		await taper(champ(r, 'objectLabel'), 'Studio modifié');
+		await taper(champ(r, 'remark'), 'Remarque neuve');
 		expect(naviguer()).not.toHaveBeenCalled();
+	});
+});
+
+describe('LeaseForm — l’objet loué (80-4c-bis, AC-1, AC-2)', () => {
+	it('« Chargement… » seul, puis les objets bornés à l’immeuble ; changer d’immeuble vide l’objet', async () => {
+		let rendre: (v: UnitResponse[]) => void = () => {};
+		api.listUnits.mockReturnValue(new Promise((res) => (rendre = res)));
+		const r = render(LeaseForm, { onSaved: vi.fn(), onFailure: vi.fn() });
+		expect(r.getByTestId('lease-units-loading')).toBeTruthy();
+		expect(r.queryByTestId('lease-form')).toBeNull();
+		rendre(OBJETS);
+		await r.findByTestId('lease-form');
+		expect(api.listUnits).toHaveBeenCalledTimes(1);
+		expect(api.listUnits).toHaveBeenCalledWith(true);
+		expect(options(r, 'building')).toEqual(['Choisir…', 'Tilleuls', 'Érables']);
+		expect(options(r, 'unitId')).toEqual(['Choisir…']);
+		await choisir(r, 'building', 'Tilleuls');
+		expect(options(r, 'unitId')).toEqual(['Choisir…', 'Studio', 'Garage']);
+		await choisir(r, 'unitId', 'Garage');
+		expect(choix(r)).toEqual(['2', '7']);
+		await choisir(r, 'building', 'Érables');
+		expect(choix(r)).toEqual(['3', '']);
+		// Revenir à l'immeuble ne ramène pas l'ancien objet.
+		await choisir(r, 'building', 'Tilleuls');
+		expect(choix(r)).toEqual(['2', '']);
+	});
+
+	it('immeuble unique : choisi d’office ; `?unitId=` : les deux ; inconnu : ignoré', async () => {
+		const deux = await monter({ proposedUnitId: 8 });
+		expect(choix(deux)).toEqual(['3', '8']);
+		cleanup();
+		expect(choix(await monter({ proposedUnitId: 99 }))).toEqual(['', '']);
+		cleanup();
+		api.listUnits.mockResolvedValue(OBJETS.slice(0, 2));
+		expect(choix(await monter())).toEqual(['2', '']);
+	});
+
+	it('aucun objet disponible : la phrase et le lien, aucun champ ni bouton d’envoi', async () => {
+		api.listUnits.mockResolvedValue([]);
+		const r = await monter();
+		expect(r.getByTestId('lease-units-none').textContent).toContain('Inscrivez d’abord l’immeuble');
+		expect(r.getByTestId('lease-buildings-open').getAttribute('href')).toBe('/leases/buildings');
+		expect(r.queryByTestId('lease-save')).toBeNull();
+		expect(r.container.querySelectorAll('input, select, textarea, form')).toHaveLength(0);
+	});
+
+	it('lecture en échec : l’avis et *Réessayer*, sans formulaire ; relue, le formulaire vient', async () => {
+		api.listUnits.mockRejectedValueOnce(new Error('panne'));
+		const r = await monter();
+		expect(r.getByTestId('lease-units-error').textContent).toContain('n’ont pas pu être chargés');
+		expect(r.queryByTestId('lease-form')).toBeNull();
+		await fireEvent.click(r.getByTestId('lease-units-retry'));
+		await r.findByTestId('lease-form');
+	});
+
+	it('immeuble et objet obligatoires : refusés sous leur champ, sans appel ; le champ reçoit le focus', async () => {
+		const r = await monter();
+		await choisir(r, 'building', 'Tilleuls');
+		await fireEvent.click(r.getByTestId('lease-save'));
+		await waitFor(() => expect(r.container.querySelector('#lease-f-unitId-error')?.textContent).toContain('obligatoire'));
+		expect(r.container.querySelector('#lease-f-building-error')).toBeNull();
+		expect(api.createLease).not.toHaveBeenCalled();
+		// Le locataire, vide lui aussi, vient avant dans la page : il a le focus.
+		expect(document.activeElement).toBe(champ(r, 'contactId'));
+	});
+
+	it('fiche existante : locataire et objet en texte, sans lecture des objets ; le PUT ne les envoie pas', async () => {
+		const r = await monter({ lease: lease() });
+		expect(r.getByTestId('lease-tenant').textContent).toBe('Dupont');
+		expect(r.getByTestId('lease-unit').textContent).toBe('Tilleuls, Studio');
+		expect(r.getByTestId('lease-fixed-note').textContent).toContain('ne se changent');
+		for (const c of ['contactId', 'building', 'unitId']) expect(champ(r, c), c).toBeNull();
+		expect(api.listUnits).not.toHaveBeenCalled();
+		await fireEvent.click(r.getByTestId('lease-save'));
+		await waitFor(() => expect(api.updateLease).toHaveBeenCalledTimes(1));
+		expect(api.updateLease.mock.calls[0][1]).not.toHaveProperty('unitId');
+	});
+
+	it('lecture seule : pas de phrase qui dit quoi faire', async () => {
+		const r = await monter({ lease: lease(), readonly: true });
+		expect(r.getByTestId('lease-unit')).toBeTruthy();
+		expect(r.queryByTestId('lease-fixed-note')).toBeNull();
+	});
+});
+
+/** Une création prête à partir : locataire et date saisis, objet et compte proposés. */
+async function creationPrete() {
+	api.listContacts.mockResolvedValue({ items: [{ id: 4, name: 'Dupont' }], total: 1, limit: 20, offset: 0 });
+	api.listLeases.mockResolvedValue({ items: [{ id: 3, rentAccountId: 9, createdAt: '2026-01-01T00:00:00' }], total: 1, limit: 100, offset: 0 });
+	const r = await monter({ proposedUnitId: 6 });
+	await waitFor(() => expect(champ(r, 'rentAccountId').value).toContain('6000'));
+	await taper(champ(r, 'contactId'), 'Dup');
+	const option = await waitFor(() => r.getByRole('option', { name: /Dupont/ }), { timeout: 2000 });
+	await fireEvent.mouseDown(option);
+	await fireEvent.click(option);
+	await taperPuisSortir(champ(r, 'startDate'), '01.01.2026');
+	await taper(champ(r, 'rent-0-rentAmount'), '1000');
+	return r;
+}
+
+describe('LeaseForm — refus et réponse perdue (80-4c-bis, AC-5)', () => {
+	it('chevauchement à la création : sous *Objet*, avec un lien vers l’autre bail, dans un nouvel onglet', async () => {
+		const r = await creationPrete();
+		api.createLease.mockRejectedValue({ code: 'LEASE_UNIT_OVERLAP', message: 'Cet objet est déjà loué à Martin.', status: 409, details: { leaseId: 12 } });
+		await fireEvent.click(r.getByTestId('lease-save'));
+		await waitFor(() => expect(r.container.querySelector('#lease-f-unitId-error')?.textContent).toContain('déjà loué à Martin'));
+		const lien = r.getByTestId('lease-overlap-link');
+		expect(lien.getAttribute('href')).toBe('/leases/12');
+		expect(lien.getAttribute('target')).toBe('_blank');
+		expect(lien.getAttribute('rel')).toBe('noopener');
+		expect(lien.textContent).toContain('nouvel onglet');
+		expect(document.activeElement).toBe(champ(r, 'unitId'));
+		expect(r.onFailure).not.toHaveBeenCalled();
+		expect(api.createLease.mock.calls[0][0]).toMatchObject({ contactId: 4, unitId: 6 });
+	});
+
+	it('chevauchement au PUT : rendu à la page, avec le bail en conflit', async () => {
+		const r = await monter({ lease: lease() });
+		api.updateLease.mockRejectedValue({ code: 'LEASE_UNIT_OVERLAP', message: 'Déjà loué.', status: 409, details: { leaseId: 12 } });
+		await fireEvent.click(r.getByTestId('lease-save'));
+		await waitFor(() => expect(r.onFailure).toHaveBeenCalledWith({ message: 'Déjà loué.', reload: 'aucun', overlapLeaseId: 12 }));
+	});
+
+	it('réponse perdue : dite comme telle, *Recharger* offert sur une fiche existante, saisie gardée', async () => {
+		const r = await monter({ lease: lease() });
+		await taper(champ(r, 'remark'), 'Neuf');
+		api.updateLease.mockRejectedValue({ code: 'NETWORK_ERROR', message: 'Réseau', status: 0 });
+		await fireEvent.click(r.getByTestId('lease-save'));
+		await waitFor(() => expect(r.onFailure).toHaveBeenCalled());
+		expect(r.onFailure.mock.calls[0][0]).toMatchObject({ reload: 'invite', message: expect.stringContaining('a peut-être été enregistrée') });
+		expect(champ(r, 'remark').value).toBe('Neuf');
+	});
+});
+
+describe('LeaseForm — montants datés et facturation (80-4c-bis, AC-3, AC-4)', () => {
+	it('deux régimes offerts, ni forfait ni acompte ; la phrase du régime choisi ; une ligne ajoutée le reprend', async () => {
+		const r = await monter({ lease: lease() });
+		expect(options(r, 'rent-0-chargesRegime')).toEqual(['Comprises dans le loyer', 'Au décompte, sans acompte']);
+		expect(r.getByTestId('lease-rent-row-0').textContent).toContain('Rien n’est facturé à part');
+		await choisir(r, 'rent-0-chargesRegime', 'Au décompte, sans acompte');
+		expect(r.getByTestId('lease-rent-row-0').textContent).toContain('Kesh n’établit pas encore ce décompte');
+		await fireEvent.click(r.getByTestId('lease-rent-add'));
+		expect((r.container.querySelector('#lease-f-rent-1-chargesRegime') as HTMLSelectElement).selectedOptions[0].textContent?.trim()).toBe('Au décompte, sans acompte');
+	});
+
+	it('ancrage caché en mensuel ; janvier proposé ; ses mois dits ; gardé au retour à « Mensuelle »', async () => {
+		const r = await monter({ lease: lease() });
+		expect(options(r, 'billingMonths')).toEqual(['Mensuelle', 'Trimestrielle', 'Semestrielle', 'Annuelle']);
+		expect(champ(r, 'billingAnchorMonth')).toBeNull();
+		await choisir(r, 'billingMonths', 'Trimestrielle');
+		expect(r.container.textContent).toContain('Kesh facture en janvier, avril, juillet et octobre.');
+		await choisir(r, 'billingAnchorMonth', 'février');
+		expect(r.container.textContent).toContain('Kesh facture en février, mai, août et novembre.');
+		await choisir(r, 'billingMonths', 'Mensuelle');
+		expect(champ(r, 'billingAnchorMonth')).toBeNull();
+		await fireEvent.click(champ(r, 'standingOrder'));
+		await fireEvent.click(r.getByTestId('lease-save'));
+		await waitFor(() => expect(api.updateLease).toHaveBeenCalledTimes(1));
+		expect(api.updateLease.mock.calls[0][1]).toMatchObject({ billingMonths: 1, billingAnchorMonth: 2, standingOrder: true });
 	});
 });

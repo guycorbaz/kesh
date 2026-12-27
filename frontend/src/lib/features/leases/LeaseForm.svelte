@@ -1,8 +1,11 @@
 <!--
-  La fiche de bail (Story 80-1b) : un seul formulaire pour `/leases/new` et `/leases/{id}`.
+  La fiche de bail (Stories 80-1b et 80-4c-bis) : un seul formulaire pour `/leases/new` et `/leases/{id}`.
 
-  - Huit sections : locataire et objet, durée, loyer (historique daté), échéance, comptabilisation,
-    résiliation et adaptation, garantie de loyer, remarque.
+  - Neuf sections : locataire et objet, durée, loyer (montants datés), facturation, échéance,
+    comptabilisation, résiliation et adaptation, garantie de loyer, remarque.
+  - L'objet se choisit à la création seulement, parmi les objets disponibles, lus une fois : sans
+    eux, il n'y a pas de formulaire. Une fiche existante montre le locataire et l'objet en texte,
+    et ne lit pas les objets.
   - Les fonctions pures (contrôles, corps envoyé, place d'un refus, code TVA) sont dans
     `lease-helpers.ts` ; ici, le balisage et les appels.
   - À la charte d'interface (Story 80-1d) : chaque champ à libellé visible passe par `FormField`
@@ -30,7 +33,11 @@
 	import { Input } from '$lib/components/ui/input';
 	import { FormField } from '$lib/components/ui/form-field';
 	import { DateInput } from '$lib/components/ui/date-input';
+	import { EmptyState } from '$lib/components/ui/empty-state';
+	import { NativeSelect } from '$lib/components/ui/native-select';
+	import { Notice } from '$lib/components/ui/notice';
 	import * as Table from '$lib/components/ui/table';
+	import { LINK_CLASS } from '$lib/shared/navigation/link-class';
 	import { guardUnsavedChanges } from '$lib/shared/navigation/unsaved-changes.svelte';
 	import ContactPicker from '$lib/components/invoices/ContactPicker.svelte';
 	import AccountAutocomplete from '$lib/features/journal-entries/AccountAutocomplete.svelte';
@@ -38,6 +45,8 @@
 	import { fetchAccounts } from '$lib/features/accounts/accounts.api';
 	import type { AccountResponse } from '$lib/features/accounts/accounts.types';
 	import type { ContactResponse } from '$lib/features/contacts/contacts.types';
+	import { listUnits } from '$lib/features/buildings/buildings.api';
+	import type { UnitResponse } from '$lib/features/buildings/buildings.types';
 	import VatCodeSelect from '$lib/features/vat-codes/VatCodeSelect.svelte';
 	import VatCodeLabel from '$lib/features/vat-codes/VatCodeLabel.svelte';
 	import { CodesALaDate } from '$lib/features/vat-codes/vat-codes-at-date.svelte';
@@ -53,16 +62,27 @@
 	import { errorMessageOf } from '$lib/shared/utils/error-message';
 	import { notifyError, notifySuccess } from '$lib/shared/utils/notify';
 	import { i18nLocale, i18nMsg } from '$lib/shared/utils/i18n.svelte';
+	import { isUnknownOutcome } from '$lib/shared/utils/unknown-outcome';
+	import LeaseLink from './LeaseLink.svelte';
 	import { createLease, listLeases, updateLease } from './leases.api';
-	import type { LeaseListItem, LeaseResponse } from './leases.types';
+	import { BILLING_MONTHS, CHARGES_REGIMES_OFFERTS, type LeaseListItem, type LeaseResponse } from './leases.types';
 	import {
 		LEASE_LOOKUP_LIMIT,
-		buildLeaseBody,
+		billedMonthsText,
+		buildLeaseCreateBody,
+		buildLeaseUpdateBody,
+		buildingsOf,
+		chargesRegimeText,
 		emptyFormValues,
-		findDuplicateLease,
 		formValuesFromLease,
+		leaseUnitText,
+		leaseUnknownOutcomeText,
 		leaseVatCodeHelp,
 		leaseVatCodeShown,
+		monthName,
+		nextAmount,
+		overlapLeaseId,
+		periodicityLabel,
 		proposedLeaseVatCode,
 		proposedRentAccountId,
 		refusalPlace,
@@ -81,13 +101,15 @@
 		message: string;
 		reload: ReloadMode;
 		notFound?: boolean;
+		/** Le bail en conflit, sur un refus de chevauchement : la page y mène par un lien. */
+		overlapLeaseId?: number | null;
 	}
 
 	type Props = {
 		/** La fiche lue ; absente à la création. */
 		lease?: LeaseResponse | null;
-		/** Le locataire de la fiche, lu par `getContact` (archivé compris). */
-		tenant?: ContactResponse | null;
+		/** À la création : l'objet que l'adresse propose (`?unitId=`), s'il est disponible. */
+		proposedUnitId?: number | null;
 		/** Fiche archivée ou rôle Consultation : tout est désactivé, aucun bouton d'écriture. */
 		readonly?: boolean;
 		onSaved: (lease: LeaseResponse) => void;
@@ -99,7 +121,7 @@
 	};
 	let {
 		lease = null,
-		tenant = null,
+		proposedUnitId = null,
 		readonly = false,
 		onSaved,
 		onFailure,
@@ -113,7 +135,7 @@
 
 	// --- Modifications non enregistrées (charte FO11, Story 80-1d AC 18) -------------------------
 	// L'instantané de l'état initial RÉEL : la fiche relue, ou la fiche vide plus les valeurs que le
-	// formulaire propose seul (compte du loyer, code TVA), écrites aussi ici. Recalé avant `onSaved`.
+	// formulaire propose seul (immeuble, objet, compte du loyer, code TVA), écrites aussi ici. Recalé avant `onSaved`.
 	// Angle mort assumé : une date tapée et pas encore lue, ou un texte de date illisible, laisse la
 	// valeur intacte : le départ n'est pas retenu.
 	let initial = $state.raw<LeaseFormValues>($state.snapshot(form));
@@ -133,10 +155,38 @@
 	});
 	/** Les `DateInput` montés, par clé ; `null` une fois démontés (garantie décochée, ligne retirée). */
 	const dateRefs: Record<string, { commit: () => void } | null | undefined> = {};
-	// svelte-ignore state_referenced_locally
-	let selectedContact = $state<ContactResponse | null>(tenant);
+	let selectedContact = $state<ContactResponse | null>(null);
 	let errors = $state<Record<string, string>>({});
 	let submitting = $state(false);
+	/** Le bail en conflit, quand l'objet choisi est déjà loué : lien posé sous le champ *Objet*. */
+	let overlapId = $state<number | null>(null);
+
+	// --- Objet loué (création seulement, Story 80-4c-bis AC-1) --------------------------------------
+	let units = $state.raw<UnitResponse[]>([]);
+	// svelte-ignore state_referenced_locally
+	let unitsLoad = $state<'pending' | 'loaded' | 'failed'>(lease === null ? 'pending' : 'loaded');
+	const buildings = $derived(buildingsOf(units));
+	const buildingUnits = $derived(units.filter((u) => u.building.id === form.buildingId));
+
+	async function loadUnits() {
+		unitsLoad = 'pending';
+		try {
+			units = await listUnits(true);
+		} catch {
+			unitsLoad = 'failed';
+			return;
+		}
+		// L'objet de l'adresse et l'immeuble unique sont des propositions : l'instantané les prend aussi.
+		const voulu = units.find((u) => u.id === proposedUnitId);
+		const immeubles = buildingsOf(units);
+		const proposition = {
+			buildingId: voulu?.building.id ?? (immeubles.length === 1 ? immeubles[0].id : null),
+			unitId: voulu?.id ?? null
+		};
+		Object.assign(form, proposition);
+		initial = { ...initial, ...proposition };
+		unitsLoad = 'loaded';
+	}
 
 	// --- Code TVA (Story 80-1c ; patron de l'article, 85-4b) ----------------------------------------
 	// Les codes au jour de Zurich (`chargerParDefaut`), l'inscription de toute période
@@ -221,7 +271,7 @@
 		}
 	}
 
-	// --- Fiches existantes (création seulement) : compte proposé (F7) et doublon (F16) ------------
+	// --- Fiches existantes (création seulement) : compte proposé (F7) -----------------------------
 	let lookup = $state<LeaseListItem[]>([]);
 	let lookupLoaded = $state(false);
 
@@ -240,12 +290,13 @@
 			() => (vatMethodRead = true)
 		);
 		if (lease === null) {
+			void loadUnits();
 			(async () => {
 				try {
 					const res = await listLeases({ includeArchived: true, limit: LEASE_LOOKUP_LIMIT });
 					lookup = res.items;
 				} catch {
-					// Sans la liste : ni compte proposé ni avertissement de doublon, la saisie reste possible.
+					// Sans la liste : aucun compte proposé, la saisie reste possible.
 				}
 				lookupLoaded = true;
 			})();
@@ -263,10 +314,6 @@
 			}
 		}
 	});
-
-	const duplicate = $derived(
-		lease === null ? findDuplicateLease(lookup, form.contactId, form.objectLabel) : null
-	);
 
 	// --- Erreurs ---------------------------------------------------------------------------------
 	function clientMessage(kind: ClientError): string {
@@ -325,10 +372,10 @@
 	// --- Historique du loyer ---------------------------------------------------------------------
 	const MAX_RENTS = 120;
 	function addRent() {
-		form.rents = [...form.rents, { validFrom: '', rentAmount: '' }];
+		form.amounts = [...form.amounts, nextAmount(form.amounts)];
 	}
 	function removeRent(i: number) {
-		form.rents = form.rents.filter((_, j) => j !== i);
+		form.amounts = form.amounts.filter((_, j) => j !== i);
 		// Les clés d'erreur des lignes suivantes ne désignent plus les mêmes lignes.
 		errors = Object.fromEntries(Object.entries(errors).filter(([k]) => !k.startsWith('rent-')));
 	}
@@ -345,6 +392,7 @@
 		e.preventDefault();
 		if (readonly || submitting) return;
 		errors = {};
+		overlapId = null;
 		// AC 3 : l'ensemble des dates illisibles se recalcule ici, et seulement ici. Drapeaux vidés,
 		// puis chaque `DateInput` MONTÉ relit son texte : il lève le drapeau d'un texte illisible et
 		// pose la valeur d'une date tapée sans sortie du champ. Un champ masqué ou retiré n'y est pas.
@@ -366,8 +414,9 @@
 		submitting = true;
 		onSubmitStart?.();
 		try {
-			const body = buildLeaseBody(values, lease?.version);
-			const saved = lease ? await updateLease(lease.id, body) : await createLease(body);
+			const saved = lease
+				? await updateLease(lease.id, buildLeaseUpdateBody(values, lease.version))
+				: await createLease(buildLeaseCreateBody(values));
 			notifySuccess(
 				lease
 					? i18nMsg('leases-saved', 'Fiche de bail enregistrée.')
@@ -377,13 +426,22 @@
 			initial = $state.snapshot(form);
 			onSaved(saved);
 		} catch (err) {
+			if (isUnknownOutcome(err)) {
+				// La fiche a peut-être été enregistrée : ce n'est pas un échec. La saisie reste.
+				onFailure({ message: leaseUnknownOutcomeText(), reload: lease ? 'invite' : 'aucun' });
+				return;
+			}
 			const message = errorMessageOf(err);
-			const place = isApiError(err) ? refusalPlace(err.code, err.details) : { kind: 'general' as const };
+			const place = isApiError(err)
+				? refusalPlace(err.code, err.details, lease === null)
+				: { kind: 'general' as const };
+			const enConflit = isApiError(err) ? overlapLeaseId(err.code, err.details) : null;
 			if (place.kind === 'field') {
 				errors = { [place.key]: message };
+				overlapId = enConflit;
 				focusFirst([place.key]);
 			} else if (place.kind === 'banner') {
-				onFailure({ message, reload: place.reload });
+				onFailure({ message, reload: place.reload, overlapLeaseId: enConflit });
 			} else if (place.kind === 'notFound') {
 				onFailure({ message, reload: 'aucun', notFound: true });
 			} else {
@@ -403,6 +461,37 @@
 	{/if}
 {/snippet}
 
+{#snippet lienChevauchement()}
+	{#if errors.unitId && overlapId !== null}
+		<p class="text-sm">
+			<LeaseLink
+				leaseId={overlapId}
+				label={i18nMsg('leases-overlap-link', 'Ouvrir l’autre bail')}
+				data-testid="lease-overlap-link"
+			/>
+		</p>
+	{/if}
+{/snippet}
+
+{#if unitsLoad === 'pending'}
+	<p class="text-sm text-text-muted" role="status" data-testid="lease-units-loading">{i18nMsg('common-loading', 'Chargement…')}</p>
+{:else if unitsLoad === 'failed'}
+	<Notice tone="erreur" data-testid="lease-units-error">
+		{i18nMsg('leases-unit-load-error', 'Les objets n’ont pas pu être chargés.')}
+		{#snippet action()}
+			<Button variant="outline" size="sm" onclick={() => void loadUnits()} data-testid="lease-units-retry">
+				{i18nMsg('leases-list-retry', 'Réessayer')}
+			</Button>
+		{/snippet}
+	</Notice>
+{:else if lease === null && units.length === 0}
+	<EmptyState data-testid="lease-units-none">
+		{i18nMsg('leases-unit-none', 'Aucun objet disponible. Inscrivez d’abord l’immeuble et l’objet que vous louez.')}
+		<a href="/leases/buildings" class={LINK_CLASS} data-testid="lease-buildings-open">
+			{i18nMsg('leases-buildings-open', 'Ouvrir les immeubles')}
+		</a>
+	</EmptyState>
+{:else}
 <form onsubmit={submit} oninput={onFormInput} novalidate data-testid="lease-form" class="space-y-8">
 	<fieldset disabled={readonly} class="min-w-0 space-y-8">
 		<!-- Locataire et objet -->
@@ -410,46 +499,78 @@
 			<h2 id="lease-sec-tenant" class="text-lg font-semibold text-text">
 				{i18nMsg('leases-section-tenant', 'Locataire et objet')}
 			</h2>
-			<!-- `ContactPicker` ne reçoit que l'`id` (écart E-10) : son erreur s'affiche sous lui sans lui être reliée. -->
-			<FormField
-				id="lease-f-contactId"
-				label={i18nMsg('leases-field-tenant', 'Locataire')}
-				required
-				error={errors.contactId}
-			>
-				{#snippet children(control)}
-					<ContactPicker
-						id={control.id}
-						selected={selectedContact}
-						onSelect={(c) => {
-							selectedContact = c;
-							form.contactId = c.id;
-							clearError('contactId');
-						}}
-						placeholder={i18nMsg('leases-tenant-placeholder', 'Rechercher un contact…')}
-					/>
-				{/snippet}
-			</FormField>
-			<FormField
-				id="lease-f-objectLabel"
-				label={i18nMsg('leases-field-object-label', 'Objet loué')}
-				required
-				error={errors.objectLabel}
-			>
-				{#snippet children(control)}
-					<Input bind:value={form.objectLabel} maxlength={255} {...control} />
-				{/snippet}
-			</FormField>
-			<FormField
-				id="lease-f-objectAddress"
-				label={i18nMsg('leases-field-object-address', 'Adresse de l’objet')}
-				optional
-				error={errors.objectAddress}
-			>
-				{#snippet children(control)}
-					<Input bind:value={form.objectAddress} maxlength={500} {...control} />
-				{/snippet}
-			</FormField>
+			{#if lease}
+				<!-- Ni l'un ni l'autre ne se changent : du texte, non des champs. -->
+				<dl class="grid gap-x-4 gap-y-1 text-sm sm:grid-cols-[max-content_1fr]">
+					<dt class="font-medium">{i18nMsg('leases-field-tenant', 'Locataire')}</dt>
+					<dd data-testid="lease-tenant">{lease.contact.name}</dd>
+					<dt class="font-medium">{i18nMsg('leases-field-unit', 'Objet')}</dt>
+					<dd data-testid="lease-unit">{leaseUnitText(lease)}</dd>
+				</dl>
+				{#if !readonly}
+					<p class="text-xs text-text-muted" data-testid="lease-fixed-note">
+						{i18nMsg(
+							'leases-fixed-note',
+							'Ni le locataire ni l’objet d’un bail ne se changent. Pour un nouveau locataire, posez la fin de ce bail et créez-en un autre.'
+						)}
+					</p>
+				{/if}
+			{:else}
+				<!-- `ContactPicker` ne reçoit que l'`id` (écart E-10) : son erreur s'affiche sous lui sans lui être reliée. -->
+				<FormField
+					id="lease-f-contactId"
+					label={i18nMsg('leases-field-tenant', 'Locataire')}
+					required
+					error={errors.contactId}
+				>
+					{#snippet children(control)}
+						<ContactPicker
+							id={control.id}
+							selected={selectedContact}
+							onSelect={(c) => {
+								selectedContact = c;
+								form.contactId = c.id;
+								clearError('contactId');
+							}}
+							placeholder={i18nMsg('leases-tenant-placeholder', 'Rechercher un contact…')}
+						/>
+					{/snippet}
+				</FormField>
+				<FormField
+					id="lease-f-building"
+					label={i18nMsg('leases-field-building', 'Immeuble')}
+					required
+					error={errors.building}
+				>
+					{#snippet children(control)}
+						<NativeSelect
+							bind:value={form.buildingId}
+							onchange={() => {
+								form.unitId = null;
+								clearError('unitId');
+							}}
+							{...control}
+						>
+							<option value={null}>{i18nMsg('leases-unit-choose', 'Choisir…')}</option>
+							{#each buildings as b (b.id)}<option value={b.id}>{b.name}</option>{/each}
+						</NativeSelect>
+					{/snippet}
+				</FormField>
+				<FormField
+					id="lease-f-unitId"
+					label={i18nMsg('leases-field-unit', 'Objet')}
+					required
+					error={errors.unitId}
+				>
+					{#snippet children(control)}
+						<NativeSelect bind:value={form.unitId} {...control}>
+							<option value={null}>{i18nMsg('leases-unit-choose', 'Choisir…')}</option>
+							{#each buildingUnits as u (u.id)}<option value={u.id}>{u.label}</option>{/each}
+						</NativeSelect>
+					{/snippet}
+				</FormField>
+				{@render lienChevauchement()}
+			{/if}
 		</section>
 
 		<!-- Durée -->
@@ -514,23 +635,24 @@
 			</p>
 			<p class="text-xs text-text-muted">
 				{i18nMsg(
-					'leases-rent-charges-help',
-					'Les acomptes de charges ne figurent pas sur la fiche : ils se facturent à part, par des factures séparées.'
+					'leases-rent-monthly-help',
+					'Saisissez toujours le loyer d’un mois, même pour une facture par trimestre ou par an.'
 				)}
 			</p>
 			<Table.Root data-testid="lease-rents">
 				<Table.Header>
 					<Table.Row>
 						<Table.Head>{i18nMsg('leases-rent-valid-from', 'Dès le')}</Table.Head>
-						<Table.Head>{i18nMsg('leases-rent-amount', 'Loyer hors taxe (CHF)')}</Table.Head>
+						<Table.Head>{i18nMsg('leases-rent-amount', 'Loyer mensuel hors taxe (CHF)')}</Table.Head>
+						<Table.Head>{i18nMsg('leases-rent-charges', 'Charges')}</Table.Head>
 						<Table.Head class="text-right">
 							<span class="sr-only">{i18nMsg('leases-rent-actions', 'Actions')}</span>
 						</Table.Head>
 					</Table.Row>
 				</Table.Header>
 				<Table.Body>
-					{#each form.rents as rent, i (i)}
-						<Table.Row data-testid="lease-rent-row-{i}">
+					{#each form.amounts as rent, i (i)}
+						<Table.Row data-testid="lease-rent-row-{i}" class="[&>td]:align-top">
 							<Table.Cell>
 								{#if i === 0}
 									<!-- La plus ancienne ligne suit toujours la date d'entrée (Q-2). -->
@@ -563,11 +685,26 @@
 									id="lease-f-rent-{i}-rentAmount"
 									inputmode="decimal"
 									bind:value={rent.rentAmount}
-									aria-label={i18nMsg('leases-rent-amount-aria', 'Loyer hors taxe, ligne { $n }', { n: i + 1 })}
+									aria-label={i18nMsg('leases-rent-amount-aria', 'Loyer mensuel hors taxe, ligne { $n }', { n: i + 1 })}
 									aria-invalid={inv(`rent-${i}-rentAmount`)}
 									aria-describedby={desc(`rent-${i}-rentAmount`)}
 								/>
 								{@render fieldError(`rent-${i}-rentAmount`)}
+							</Table.Cell>
+							<Table.Cell class="whitespace-normal">
+								<NativeSelect
+									id="lease-f-rent-{i}-chargesRegime"
+									bind:value={rent.chargesRegime}
+									aria-label={i18nMsg('leases-rent-charges-aria', 'Charges, ligne { $n }', { n: i + 1 })}
+									aria-invalid={inv(`rent-${i}-chargesRegime`)}
+									aria-describedby={desc(`rent-${i}-chargesRegime`, `lease-rent-${i}-charges-help`)}
+								>
+									{#each CHARGES_REGIMES_OFFERTS as c (c)}<option value={c}>{chargesRegimeText(c).label}</option>{/each}
+								</NativeSelect>
+								<p id="lease-rent-{i}-charges-help" class="mt-1 text-xs text-text-muted">
+									{chargesRegimeText(rent.chargesRegime).help}
+								</p>
+								{@render fieldError(`rent-${i}-chargesRegime`)}
 							</Table.Cell>
 							<Table.Cell class="text-right">
 								{#if i > 0}
@@ -588,12 +725,12 @@
 					{/each}
 				</Table.Body>
 			</Table.Root>
-			{@render fieldError('rents')}
+			{@render fieldError('amounts')}
 			{#if rentWithVatLine}
 				<p class="text-sm text-text-muted" data-testid="lease-rent-with-vat">
 					{i18nMsg(
 						'leases-rent-with-vat',
-						'Loyer en vigueur TVA comprise : CHF { $amount } (TVA { $rate } au { $date }), à titre indicatif.',
+						'Loyer mensuel en vigueur TVA comprise : CHF { $amount } (TVA { $rate } au { $date }), à titre indicatif.',
 						{
 							amount: rentWithVatLine.amount,
 							rate: rentWithVatLine.rate,
@@ -604,18 +741,80 @@
 			{/if}
 			{#if !readonly}
 				<Button
-					id="lease-f-rents"
+					id="lease-f-amounts"
 					type="button"
 					variant="outline"
 					size="sm"
 					onclick={addRent}
-					disabled={form.rents.length >= MAX_RENTS}
+					disabled={form.amounts.length >= MAX_RENTS}
 					data-testid="lease-rent-add"
 				>
 					<Plus class="h-4 w-4" aria-hidden="true" />
 					{i18nMsg('leases-rent-add', 'Ajouter une ligne')}
 				</Button>
 			{/if}
+		</section>
+
+		<!-- Facturation du loyer (Story 80-4c-bis, AC-3) -->
+		<section class="space-y-4" aria-labelledby="lease-sec-billing">
+			<h2 id="lease-sec-billing" class="text-lg font-semibold text-text">
+				{i18nMsg('leases-section-billing', 'Facturation du loyer')}
+			</h2>
+			<FormField
+				id="lease-f-billingMonths"
+				label={i18nMsg('leases-field-periodicity', 'Périodicité')}
+				required
+				help={i18nMsg(
+					'leases-periodicity-help',
+					'Le loyer se facture d’avance, par mois, trimestre, semestre ou année.'
+				)}
+				error={errors.billingMonths}
+			>
+				{#snippet children(control)}
+					<NativeSelect bind:value={form.billingMonths} {...control}>
+						{#each BILLING_MONTHS as m (m)}<option value={m}>{periodicityLabel(m)}</option>{/each}
+					</NativeSelect>
+				{/snippet}
+			</FormField>
+			{#if form.billingMonths !== 1}
+				<!-- Le mois choisi reste quand on repasse à « Mensuelle », où il est sans effet. -->
+				<FormField
+					id="lease-f-billingAnchorMonth"
+					label={i18nMsg('leases-field-anchor', 'Premier mois d’une période')}
+					required
+					help={i18nMsg(
+						'leases-anchor-months',
+						'Kesh facture en { $months }. La première période part du mois d’entrée et peut être plus courte.',
+						{ months: billedMonthsText(form.billingMonths, form.billingAnchorMonth, i18nLocale()) }
+					)}
+					error={errors.billingAnchorMonth}
+				>
+					{#snippet children(control)}
+						<NativeSelect bind:value={form.billingAnchorMonth} {...control}>
+							{#each Array.from({ length: 12 }, (_, i) => i + 1) as m (m)}
+								<option value={m}>{monthName(m, i18nLocale())}</option>
+							{/each}
+						</NativeSelect>
+					{/snippet}
+				</FormField>
+			{/if}
+			<div class="flex items-center gap-2">
+				<input
+					id="lease-f-standingOrder"
+					type="checkbox"
+					bind:checked={form.standingOrder}
+					aria-describedby="lease-standing-order-help"
+				/>
+				<label for="lease-f-standingOrder" class="text-sm">
+					{i18nMsg('leases-field-standing-order', 'Le locataire paie par ordre permanent')}
+				</label>
+			</div>
+			<p id="lease-standing-order-help" class="text-xs text-text-muted">
+				{i18nMsg(
+					'leases-standing-order-help',
+					'La facture est préparée pour vos livres ; elle n’est pas imprimée avec les autres.'
+				)}
+			</p>
 		</section>
 
 		<!-- Échéance -->
@@ -883,15 +1082,6 @@
 		</section>
 	</fieldset>
 
-	{#if duplicate}
-		<p role="status" class="rounded bg-badge-warning px-3 py-2 text-sm text-badge-warning-text" data-testid="lease-duplicate-warning">
-			{i18nMsg(
-				'leases-duplicate-warning',
-				'Ce locataire a déjà une fiche active pour cet objet. Vous pouvez enregistrer quand même.'
-			)}
-		</p>
-	{/if}
-
 	{#if !readonly}
 		<!-- Charte BO1 : « Annuler » puis l'action, à droite ; VO2 : « Créer » enregistre une création. -->
 		<div class="flex justify-end gap-2">
@@ -910,3 +1100,4 @@
 		</div>
 	{/if}
 </form>
+{/if}

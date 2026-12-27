@@ -3734,7 +3734,7 @@ fn lease_error_response(error: &LeaseError) -> Response {
                 t_args(
                     "error-lease-periodicity-not-at-boundary",
                     &format!(
-                        "Ce bail est facturé jusqu’au {date} : la nouvelle périodicité doit commencer une période le lendemain. Choisissez un autre mois de départ, ou préparez d’abord les factures des mois suivants."
+                        "Ce bail est facturé jusqu’au {date} : la nouvelle périodicité doit commencer une période le lendemain. Choisissez une autre valeur sous « Premier mois d’une période », ou préparez d’abord les factures des mois suivants."
                     ),
                     &args,
                 ),

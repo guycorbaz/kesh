@@ -203,6 +203,10 @@ pub struct Company {
     /// Compte de conversion entre devises (Story 37-1) : compte de bilan en
     /// CHF, réglage de la société seul. Sans clé étrangère.
     pub fx_transit_account_id: Option<i64>,
+    /// Réglage « Gérer des loyers et des baux » (Story 80-6, #223) : `false` par
+    /// défaut. Il montre ou cache le groupe « Loyers et baux » du menu, et rien
+    /// d'autre : ni page, ni route, ni donnée n'en dépend.
+    pub manages_leases: bool,
     /// Version pour optimistic locking (incrémentée à chaque update).
     pub version: i32,
     pub created_at: NaiveDateTime,
