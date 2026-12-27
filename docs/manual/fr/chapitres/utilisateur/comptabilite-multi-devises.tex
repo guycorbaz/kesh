@@ -1,279 +1,700 @@
 %%─────────────────────────────────────────────────────────────────────────────
 \section{Comptabilité multi-devises}\label{sec:multi-devises}
+\keshdebuttroisparties
 
-Le franc suisse (CHF) reste la \textbf{devise principale} de Kesh~: les livres, les soldes et les rapports sont tenus en CHF. Le mode \emph{multi-devises} permet de donner \textbf{une autre devise à un compte} du plan comptable --- un compte en euros, en dollars, le solde d'un compte PayPal. Par défaut, une société est \emph{mono-devise}, et rien de ce qui suit n'y apparaît~: qui reste en mono-devise ne voit aucun changement.
-
-Cette section décrit le réglage, les comptes qu'il demande, le mode des exercices, la devise des comptes, les cours de change (\S\ref{sec:cours-de-change}) et la saisie d'écritures en devise (\S\ref{sec:ecritures-devise}). La réévaluation de fin d'exercice s'appuie sur ce réglage et sur ces cours~; ce manuel la décrira avec la version qui la livre.
-
+%%── 1 ──
 \subsection{Activer le multi-devises}
 
-\emph{Administration} → \emph{Paramètres}, section \emph{Comptabilité}, case \emph{Comptabilité multi-devises}. Le réglage est réservé à l'\textbf{Administrateur}~; les autres rôles le voient en lecture seule.
+\keshconcept
 
-\begin{enumerate}
-    \item Cochez la case~: trois sélecteurs apparaissent --- \emph{Compte de gains de change}, \emph{Compte de pertes de change} et \emph{Compte de conversion (compte de bilan)}. Les \textbf{trois} sont obligatoires pour activer (le même compte peut servir aux gains et aux pertes)~; ils sont décrits ci-dessous (\S\ref{sec:multi-devises-comptes}).
-    \item \emph{Enregistrer} ouvre une \textbf{confirmation}~: «~Le multi-devises ne pourra plus être désactivé~; les exercices ouverts passent en multi-devises.~» Seul \emph{Activer} enregistre~; \emph{Annuler} ne change rien.
-\end{enumerate}
+Kesh tient vos livres en \textbf{francs suisses} (CHF), sa devise principale. Le mode \textbf{multi-devises} donne une autre devise à un compte du plan. Il peut s'agir d'un compte en euros, ou d'un solde PayPal en dollars. Les soldes et les rapports restent en CHF.
+
+Une société est d'abord \emph{mono-devise}. Elle ne voit alors aucun des écrans de ce chapitre.
 
 \begin{keshwarning}
-\textbf{L'activation est définitive.} Une fois activé, le multi-devises \textbf{ne se désactive plus}~: la case reste cochée et grisée, et aucune voie --- écran ou API --- ne ramène la société en mono-devise (l'API répond \texttt{409 MULTI\_\allowbreak CURRENCY\_\allowbreak IRREVERSIBLE}). Seule la réinitialisation des données de démonstration, qui efface comptes, exercices et écritures, repart d'une société mono-devise. Les trois comptes restent \textbf{modifiables} --- on en choisit un autre ---, mais aucun ne peut être laissé vide.
+L'activation est définitive. Aucun écran ne ramène ensuite la société en mono-devise. % R001
 \end{keshwarning}
 
-\textbf{Ce que l'activation change aux exercices.} Tous les exercices \textbf{ouverts} de la société passent en multi-devises, l'exercice créé par l'assistant compris~; les exercices \textbf{clôturés} ne changent pas (\S\ref{sec:multi-devises-exercices}). L'activation est inscrite au journal d'audit, avec les exercices passés en multi-devises.
+\keshmiseenoeuvre
 
-\begin{sloppypar}
-\textbf{Par l'API.} Le réglage se fait par une \textbf{session d'Administrateur}~: l'écran, ou un client HTTP qui se connecte par \texttt{POST /api/v1/auth/login} (identifiant et mot de passe d'un Administrateur), reprend le jeton \texttt{accessToken} de la réponse et envoie \texttt{PUT /api/v1/companies/current/currency-settings} avec l'en-tête \texttt{Authorization: Bearer} suivi de ce jeton. Le corps porte \texttt{multiCurrencyEnabled}, \texttt{fxGainAccountId}, \texttt{fxLossAccountId}, \texttt{fxTransitAccountId} et la \texttt{version} de la société, que rend un \texttt{GET} sur le même chemin sans \texttt{/currency-settings}. \textbf{Jamais par une clé d'API}~: une clé, même créée par un Administrateur, reçoit \texttt{403 API\_\allowbreak KEY\_\allowbreak ADMIN\_\allowbreak FORBIDDEN}, comme toute route d'administration (manuel d'administration, clés d'API). Une telle session prend fin à la connexion plus la durée d'inactivité réglée, quelle que soit son activité.
-\end{sloppypar}
+\begin{keshetapes}
+    \item Préparez les comptes de change et de conversion (\S\ref{sec:multi-devises-comptes}).
+    \item Ouvrez \emph{Administration} → \emph{Paramètres}, section \emph{Comptabilité}.
+    \item Cochez \emph{Comptabilité multi-devises}.
+    \item Choisissez le \emph{Compte de gains de change} et le \emph{Compte de pertes de change}.
+    \item Choisissez le \emph{Compte de conversion (compte de bilan)}.
+    \item Cliquez sur \emph{Enregistrer}, puis sur \emph{Activer}.
+\end{keshetapes}
 
-\subsection{Comptes de différences de change et de conversion}\label{sec:multi-devises-comptes}
-
-\paragraph{Gains et pertes de change.} Ils recevront les écarts de change que Kesh passera~: l'écart d'une écriture en devise, celui d'une conversion, la réévaluation de fin d'exercice. Chacun doit être un compte de \textbf{charge ou de produit}, \textbf{imputable}, actif, tenu en \textbf{CHF} (sans devise), et \textbf{pas un compte de chiffre d'affaires}~: ni le rôle \emph{Produit par défaut}, ni le compte de produit par défaut des factures (\emph{Administration} → \emph{Facturation}) ou d'un article --- un gain de change n'est pas une vente. Les autres désignations restent admises (différences d'arrondi, frais bancaires).
-
-\textbf{Aucun plan livré n'a de compte «~Différences de change~»} (le plan PME a 6900 \emph{Charges financières}, 6940 \emph{Différences d'arrondi} et 6950 \emph{Produits financiers}). Deux possibilités~:
-\begin{itemize}
-    \item \textbf{Créer un compte dédié} (\S\ref{sec:ajout-compte}), de type \emph{Charge}, nommé par exemple «~Différences de change~», avec un numéro libre de la classe~6, \textbf{rattaché au groupe 6} \emph{Autres charges d'exploitation} --- et \textbf{non sous 6800} \emph{Amortissements}~: créer un sous-compte rend son parent non imputable, et 6800, imputable aujourd'hui, ne recevrait plus d'écriture. Un seul compte suffit pour les gains et les pertes.
-    \item \textbf{Prendre des comptes existants}, par exemple 6900 \emph{Charges financières} pour les pertes et 6950 \emph{Produits financiers} pour les gains.
-\end{itemize}
-
-\paragraph{Le compte de conversion.} Une conversion d'une devise dans une autre (des euros changés en dollars) passera par lui, en deux écritures, après lesquelles il \textbf{revient à zéro}. C'est un compte de \textbf{bilan} (actif ou passif), en CHF, imputable et actif~; il ne peut donc pas être le compte de gains ou de pertes. Aucun plan livré n'en a~: créez-le, par exemple un actif nommé «~Transferts de fonds~», rattaché au groupe 10 \emph{Actifs circulants}. Un solde qui y reste signale une conversion inachevée.
-
-\paragraph{Le grand livre d'un compte de change.} À côté de chacun des trois sélecteurs, une icône «~Grand livre~» ouvre le grand livre du compte qu'affiche le sélecteur, enregistré ou non, sur l'exercice en cours~; elle est offerte à tous les rôles, le sélecteur fût-il en lecture seule, et n'apparaît pas tant qu'aucun compte n'est choisi. Sur la page \emph{Paramètres}, une saisie modifiée et non enregistrée --- un compte de change, un bloc de la société en cours de modification, la durée de session, une date ou un motif du verrou de période --- retient tout départ de la page (l'icône, un lien, le menu, le \emph{Retour} du navigateur) par le dialogue «~Vous avez des modifications non enregistrées~»~: \emph{Rester sur la page}, le choix par défaut, garde la saisie~; \emph{Quitter sans enregistrer} part sans elle. Remise à sa valeur, ou enregistrée, elle ne retient plus rien. Fermer l'onglet ou recharger la page fait paraître l'avertissement du navigateur. Une déconnexion, demandée ou imposée (session expirée, inactivité), n'est jamais retenue~: la saisie est perdue.
-
-\paragraph{Changer de compte.} Les contrôles ne portent que sur le compte que vous \textbf{changez}~: un compte resté en place, devenu invalide entre-temps, n'empêche pas d'enregistrer l'autre. Un refus nomme le compte et le motif --- introuvable, archivé, non imputable, mauvais type, tenu en devise, compte de chiffre d'affaires.
-
-\paragraph{Un compte désigné est protégé.} Tant qu'il est désigné --- par la société, ou comme compte propre d'un compte en devise (ci-dessous) ---, un compte de différences de change ou de conversion \textbf{ne peut pas}~: être archivé, changer de type (hors \emph{Charge}/\emph{Produit}, hors \emph{Actif}/\emph{Passif} pour le compte de conversion), recevoir une devise, recevoir un sous-compte, passer non imputable, recevoir le rôle \emph{Produit par défaut}, ni être désigné compte de produit par défaut des factures ou d'un article (refus \texttt{ACCOUNT\_\allowbreak IS\_\allowbreak FX\_\allowbreak DIFFERENCE\_\allowbreak ACCOUNT}, qui dit quelle désignation le retient et, pour un compte propre, quel compte en devise le désigne). À l'archivage, ce refus est \textbf{sans confirmation possible}~: désignez d'abord un autre compte.
-
-\subsection{Les exercices mono-devise et multi-devises}\label{sec:multi-devises-exercices}
-
-Chaque exercice est \emph{mono-devise} ou \emph{multi-devises}~; son mode se pose à sa création ou à l'activation, et ne change plus ensuite --- aucun écran ni aucune route ne le bascule.
+\keshregles
 
 \begin{itemize}
-    \item Les exercices \textbf{ouverts à l'activation} passent en multi-devises~; \textbf{tout exercice créé ensuite} est multi-devises.
-    \item Un exercice \textbf{clôturé avant l'activation reste mono-devise pour toujours, même rouvert}. Dans un tel exercice, un compte en devise n'est pas utilisable~: toute ligne d'écriture sur un compte en devise y sera refusée.
-    \item \textbf{Aucun exercice ne se crée avant un exercice mono-devise}~: Kesh refuse et nomme l'exercice postérieur, mono-devise. Le rouvrir n'y change rien --- il reste mono-devise. Les exercices mono-devise restent ainsi les plus anciens.
+    \item Seul l'\emph{Administrateur} change ce réglage. Les autres rôles le lisent. % R002
+    \item Les trois comptes sont obligatoires. Vous pourrez en choisir d'autres, mais jamais en laisser un vide. % R003
+    \item Les exercices ouverts passent en multi-devises. Les exercices clôturés ne changent pas (\S\ref{sec:multi-devises-exercices}). % R004
+    \item Le journal d'audit garde l'activation et la liste des exercices passés en multi-devises (\S\ref{sec:tracabilite}). % R005
+    \item La réinitialisation des données de démonstration efface les comptes, les exercices et les écritures, et remet la société en mono-devise. % R006
+    \item Si vous quittez la page \emph{Paramètres} avec une saisie non enregistrée, Kesh demande~: \emph{Rester sur la page} ou \emph{Quitter sans enregistrer}. Une déconnexion n'est jamais retenue~: la saisie est perdue. % R007
 \end{itemize}
 
-\paragraph{Le genre des cours d'ouverture et de clôture.} Un exercice porte aussi le \textbf{genre} du cours de change retenu à son ouverture et à sa clôture --- cours journalier ou cours mensuel. À la création, le cours d'ouverture \textbf{reprend par défaut le genre du cours de clôture de l'exercice précédent} --- celui qui se termine la veille du début du nouvel exercice~; pour un premier exercice, ou un exercice précédé d'un trou, c'est le cours journalier. Le genre de clôture est d'abord le cours journalier. Les deux genres se choisissent à l'écran \emph{Cours de change} (\S\ref{sec:cours-genres}).
+Ce réglage ne se fait pas avec une clé d'API. Le guide de l'API donne les routes et leurs refus. % R008
 
-\subsection{La devise d'un compte}\label{sec:devise-compte}
+%%── 2 ──
+\subsection{Les comptes de change et de conversion}\label{sec:multi-devises-comptes}
 
-En multi-devises, \emph{Administration} → \emph{Plan comptable} affiche la devise d'un compte en devise à côté de son numéro (rien pour un compte en CHF), et le formulaire de création et de modification d'un compte un champ \emph{Devise}~: \emph{CHF (devise principale)} ou un code de devise à trois lettres (\texttt{EUR}, \texttt{USD}, \texttt{GBP}\ldots), parmi les monnaies \textbf{en cours} --- une monnaie retirée, comme le lev bulgare (\texttt{BGN}), n'est pas proposée et l'API la refuse (\texttt{400 CURRENCY\_\allowbreak UNKNOWN}). Choisir CHF revient à ne pas donner de devise. Un compte de regroupement peut porter une devise, à titre informatif~; ses sous-comptes n'en héritent pas. Un compte d'\textbf{actif ou de passif en devise qui porte déjà des écritures} ne reçoit pas de sous-compte (\texttt{409 ACCOUNT\_\allowbreak FOREIGN\_\allowbreak PARENT\_\allowbreak HAS\_\allowbreak ENTRIES})~: un compte de groupe n'est pas imputable, si bien que la réévaluation de fin d'exercice ne pourrait plus corriger son solde et que la clôture serait bloquée. Créez plutôt un compte voisin, ou le sous-compte avant la première écriture. En mono-devise, le champ n'existe pas, et une devise envoyée par l'API est refusée (\texttt{409 MULTI\_\allowbreak CURRENCY\_\allowbreak DISABLED}).
+\keshconcept
+
+Un cours de change bouge. Le même montant en euros ne vaut donc pas toujours le même montant en francs. Kesh porte cet écart sur deux comptes de \textbf{différence de change}~: le compte de gains et le compte de pertes.
+
+Le \textbf{compte de conversion} sert à changer une devise contre une autre. L'argent y entre par une écriture et en sort par une seconde. Il revient donc à zéro.
+
+\keshmiseenoeuvre
+
+Aucun plan comptable livré avec Kesh n'a de compte prêt pour cela. Créez les vôtres, ou prenez des comptes existants pour les gains et les pertes.
+
+\begin{keshetapes}
+    \item Créez un compte de type \emph{Charge}, par exemple «~Différences de change~», avec un numéro libre (\S\ref{sec:ajout-compte}).
+    \item Rattachez-le au groupe 6, et non au compte 6800 \emph{Amortissements}.
+    \item Créez un compte de type \emph{Actif}, par exemple «~Transferts de fonds~».
+    \item Rattachez-le au groupe 10 \emph{Actifs circulants}.
+    \item Choisissez ces comptes dans \emph{Paramètres}, section \emph{Comptabilité}.
+\end{keshetapes}
+
+Rattaché à 6800, le nouveau compte ferait de 6800 un compte de groupe, et 6800 ne recevrait plus d'écriture. % R009
+Sans nouveau compte, prenez par exemple 6900 \emph{Charges financières} pour les pertes et 6950 \emph{Produits financiers} pour les gains.
+
+\keshregles
+
+\begin{itemize}
+    \item Le compte de gains et le compte de pertes sont des comptes de charge ou de produit. Un même compte peut servir aux deux. % R010
+    \item Le compte de conversion est un compte de bilan, à l'actif ou au passif. % R011
+    \item Les trois comptes sont en CHF, imputables et non archivés. % R012
+    \item Un solde qui reste au compte de conversion signale une conversion inachevée. % R013
+    \item Kesh ne contrôle que le compte que vous changez. Un autre compte devenu inutilisable n'empêche pas d'enregistrer. % R014
+    \item L'icône à côté de chaque champ ouvre le grand livre du compte affiché, pour tous les rôles. % R015
+\end{itemize}
+
+\begin{keshrefus}
+    un compte de chiffre d'affaires pour les gains ou les pertes~: rôle \emph{Produit par défaut}, compte de produit par défaut des factures ou d'un article & un gain de change n'est pas une vente & choisissez un autre compte \\ % R016
+    archiver un compte désigné, le rendre non imputable, changer son type pour un type non admis, lui donner une devise ou un sous-compte & Kesh doit pouvoir y écrire en CHF & désignez d'abord un autre compte \\ % R017
+    faire d'un compte de gains ou de pertes un compte de chiffre d'affaires & la règle vaut dans les deux sens & désignez d'abord un autre compte \\ % R018
+\end{keshrefus}
+
+%%── 3 ──
+\subsection{Exercices mono-devise et multi-devises}\label{sec:multi-devises-exercices}
+
+\keshconcept
+
+Chaque exercice est mono-devise ou multi-devises. Kesh fixe ce mode à la création de l'exercice, ou à l'activation pour un exercice ouvert. Il ne change plus ensuite.
+
+\keshmiseenoeuvre
+
+Vous n'avez rien à régler. Avant d'activer, vérifiez seulement quels exercices sont encore ouverts.
+
+\begin{keshetapes}
+    \item Ouvrez \emph{Administration} → \emph{Exercices comptables}.
+    \item Si un exercice clôturé doit recevoir des écritures en devise, rouvrez-le avant l'activation (\S\ref{sec:reouverture-exercice}).
+    \item Activez le multi-devises.
+\end{keshetapes}
+
+\keshregles
+
+\begin{itemize}
+    \item Tout exercice créé après l'activation est multi-devises. % R019
+    \item Un exercice clôturé avant l'activation reste mono-devise pour toujours, même si vous le rouvrez ensuite. % R020
+\end{itemize}
+
+\begin{keshrefus}
+    une ligne sur un compte en devise, dans un exercice mono-devise & cet exercice est tenu en CHF seulement & utilisez un compte en CHF \\ % R021
+    créer un exercice avant un exercice mono-devise & les exercices mono-devise restent les plus anciens & rien à faire, même en rouvrant l'exercice \\ % R022
+\end{keshrefus}
+
+%%── 4 ──
+\subsection{Donner une devise à un compte}\label{sec:devise-compte}
+
+\keshconcept
+
+Un \textbf{compte en devise} garde deux soldes~: l'un dans sa devise, l'autre en CHF. Le premier se compare à votre relevé. Le second entre au bilan.
+
+\begin{keshwarning}
+La devise d'un compte se verrouille dès sa première écriture. Choisissez-la avant. % R023
+\end{keshwarning}
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Ouvrez \emph{Administration} → \emph{Plan comptable}.
+    \item Créez un compte, ou modifiez un compte sans écriture.
+    \item Dans \emph{Devise}, choisissez le code de la devise, par exemple \texttt{EUR}.
+    \item Enregistrez.
+\end{keshetapes}
+
+La devise s'affiche ensuite à côté du numéro du compte. Un compte en CHF n'affiche rien.
 
 \keshscreenshot{md-plan-colonne-devise.png}{Plan comptable en multi-devises : la devise des comptes en devise s'affiche à côté de leur numéro.}
 
-\begin{keshwarning}
-\textbf{La devise d'un compte se verrouille à sa première écriture, et ce verrou est définitif.} La devise d'une ligne d'écriture est celle de son compte~: c'est donc le verrou qui fixe la devise de toutes les écritures passées sur ce compte --- la changer les réinterpréterait toutes. Dès qu'un compte porte une ligne d'écriture, sa devise ne change plus (le champ est grisé, avec l'explication~; l'API répond \texttt{409 ACCOUNT\_\allowbreak CURRENCY\_\allowbreak LOCKED}), sans confirmation possible et même archivé. Le seul retour est de \textbf{supprimer toutes ses écritures}. Choisissez donc la devise \textbf{avant} la première écriture.
-\end{keshwarning}
-
 \keshscreenshot{md-devise-verrouillee.png}{Modification d'un compte déjà utilisé : le champ Devise est grisé, avec son explication.}
 
-\paragraph{Les comptes qui ne prennent pas de devise.} Kesh débite et crédite en CHF certains comptes de lui-même~; ceux-là ne reçoivent pas de devise (\texttt{409 ACCOUNT\_\allowbreak CURRENCY\_\allowbreak IN\_\allowbreak USE}, qui nomme ce qui le retient)~:
-\begin{itemize}
-    \item un compte qui porte un \textbf{rôle} (section \emph{Rôles des comptes})~;
-    \item un compte désigné dans \emph{Administration} → \emph{Facturation} (créances, TVA, créanciers, produit par défaut, arrondi, frais bancaires\ldots)~;
-    \item le compte comptable lié à un \textbf{compte bancaire}, \textbf{même archivé}~: c'est une limite assumée --- un compte lié à un compte bancaire archivé ne reçoit plus de devise~;
-    \item le compte de produit par défaut d'un \textbf{article}, même archivé~;
-    \item la contrepartie d'une \textbf{règle d'affectation} (\S\ref{sec:regles-affectation}), même supprimée~;
-\end{itemize}
-Un compte de différences de change ou de conversion désigné (ci-dessus) ne reçoit pas de devise non plus, refusé sous son propre code (\texttt{409 ACCOUNT\_\allowbreak IS\_\allowbreak FX\_\allowbreak DIFFERENCE\_\allowbreak ACCOUNT}).
-\textbf{Inversement}, un compte \textbf{en devise} ne peut pas être lié à un compte bancaire --- sauf au compte bancaire d'un compte PayPal, Stripe ou Wise (\S\ref{sec:comptes-prestataires}) ---, désigné dans \emph{Facturation}, choisi comme compte d'un article, ni recevoir un rôle (\texttt{400 ACCOUNT\_\allowbreak IN\_\allowbreak FOREIGN\_\allowbreak CURRENCY}). Retirer un rôle et poser une devise dans la même modification est admis, si rien d'autre ne retient le compte.
+\keshregles
 
-\subsection{Les comptes de différence propres}
-
-Les comptes de gains et de pertes de la société sont le \textbf{défaut}. Pour un compte \textbf{en devise}, le formulaire du compte propose \emph{Comptes de différence de change}~:
 \begin{itemize}
-    \item \emph{Par défaut (ceux de la société)} --- le compte suit le réglage de la société, \textbf{y compris quand celui-ci change}~;
-    \item \emph{Propres à ce compte} --- deux sélecteurs, gains et pertes, mêmes conditions que ceux de la société (charge ou produit, en CHF, imputable, actif, pas un compte de chiffre d'affaires~; le même compte admis pour les deux).
+    \item \emph{CHF (devise principale)} revient à ne pas donner de devise. % R024
+    \item Kesh ne propose pas les monnaies retirées, comme le lev bulgare. % R025
+    \item Un compte de groupe peut porter une devise, à titre d'information. Ses sous-comptes n'en héritent pas. % R026
+    \item Vous pouvez retirer un rôle et donner une devise dans la même modification. % R027
 \end{itemize}
+
+\begin{keshrefus}
+    changer la devise d'un compte qui porte une écriture, même archivé & toutes ses écritures changeraient de sens & supprimez toutes ses écritures, ou créez un autre compte \\ % R028
+    changer la devise d'un compte lié au solde d'un compte PayPal, Stripe ou Wise & sa devise est celle du solde & créez un autre compte \\ % R029
+    donner une devise à un compte que Kesh emploie en CHF (liste ci-dessous) & Kesh y passe lui-même des écritures en CHF & créez un autre compte \\ % R030
+    employer un compte en devise à l'un de ces usages & même raison & choisissez un compte en CHF \\ % R031
+    ajouter un sous-compte à un compte de bilan en devise qui porte des écritures & devenu compte de groupe, il ne pourrait plus être réévalué, et la clôture serait bloquée & créez un compte voisin \\ % R032
+\end{keshrefus}
+
+\Needspace{5\baselineskip}
+\noindent\textbf{Les comptes que Kesh emploie en CHF}
+
+\begin{itemize}
+    \item un compte qui porte un \emph{rôle}~; % R033
+    \item un compte choisi dans \emph{Administration} → \emph{Facturation}~; % R034
+    \item le compte lié à un compte bancaire, même archivé, sauf pour PayPal, Stripe et Wise (\S\ref{sec:comptes-prestataires})~; % R035
+    \item le compte de produit d'un article, même archivé~; % R036
+    \item la contrepartie d'une règle d'affectation, même supprimée (\S\ref{sec:regles-affectation})~; % R037
+    \item un compte de change ou de conversion (\S\ref{sec:multi-devises-comptes}). % R038
+\end{itemize}
+
+%%── 5 ──
+\subsection{Suivre à part le change d'un compte}
+
+\keshconcept
+
+Les différences de change vont d'ordinaire sur les comptes de la société. Un compte en devise peut avoir les siens. Vous voyez ainsi ce que le change vous coûte sur ce compte, par exemple sur votre solde PayPal.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Créez un compte de charge, par exemple «~Frais de change PayPal~».
+    \item Modifiez le compte en devise, dans \emph{Administration} → \emph{Plan comptable}.
+    \item Sous \emph{Comptes de différence de change}, choisissez \emph{Propres à ce compte}.
+    \item Choisissez le compte de gains et le compte de pertes.
+    \item Enregistrez.
+\end{keshetapes}
 
 \keshscreenshot{md-comptes-propres.png}{Création d'un compte en USD : choix « Propres à ce compte » et ses deux sélecteurs de comptes de différence de change.}
 
-Exemple~: pour isoler les frais de change cachés de PayPal et de Stripe, créez deux sous-comptes de charge, «~Frais de change PayPal~» et «~Frais de change Stripe~», sous un compte de regroupement de la classe~6, et désignez-les comme comptes propres du compte PayPal et du compte Stripe.
+\keshregles
 
-\textbf{Ce qu'ils changent}~: toute différence de change que Kesh passera sur ce compte --- la ligne d'écart d'une écriture en devise, celle d'une conversion, la réévaluation de fin d'exercice --- ira sur ses comptes propres au lieu de ceux de la société. Le \textbf{compte de conversion}, lui, reste celui de la société. Un compte de la société invalide n'arrête rien tant qu'aucun compte qui l'emploie n'est touché.
+\begin{itemize}
+    \item Avec \emph{Par défaut (ceux de la société)}, le compte suit le réglage de la société, même quand il change. % R039
+    \item Les comptes propres suivent les mêmes conditions et la même protection que ceux de la société (\S\ref{sec:multi-devises-comptes}). Les deux sont obligatoires. % R040
+    \item Un compte ne se désigne pas lui-même. % R041
+    \item Les comptes propres reçoivent toutes les différences de change du compte~: écriture, conversion et réévaluation. % R042
+    \item Le compte de conversion reste celui de la société. % R043
+    \item Remettre le compte en CHF retire ses comptes propres. % R044
+    \item Vous pouvez archiver le compte en devise. Il garde ses comptes propres, qui restent protégés. % R045
+\end{itemize}
 
-Repasser le champ \emph{Devise} à CHF remet le choix à \emph{Par défaut}~: un compte en CHF n'a pas de comptes de différence. Un compte désigné comme compte propre est protégé comme un compte désigné par la société (ci-dessus)~; le compte en devise qui le désigne, lui, peut être archivé --- ses désignations restent comptées, et de nouveau en vigueur s'il est réactivé.
+%%── 6 ──
+\subsection{Lire le tableau des cours de change}\label{sec:cours-de-change}
 
-\subsection{Les cours de change}\label{sec:cours-de-change}
+\keshconcept
 
-En multi-devises, \emph{Administration} → \emph{Paramètres} porte une carte \emph{Cours de change}~; son bouton \emph{Gérer} ouvre l'écran des cours. En mono-devise, la carte n'existe pas. Tous les rôles lisent l'écran~; l'\textbf{Administrateur} et le \textbf{Comptable} le modifient, le rôle \textbf{Consultation} le voit en lecture seule.
+Un \textbf{cours de change} dit combien de francs vaut une unité de devise. Kesh récupère les cours officiels de l'\textbf{Administration fédérale des contributions} (AFC). L'Office fédéral de la douane et de la sécurité des frontières les publie.
+
+Kesh en tient deux genres.
+
+\begin{itemize}
+    \item Le \textbf{cours mensuel} paraît d'avance et vaut pour tout le mois.
+    \item Le \textbf{cours journalier} paraît les jours ouvrables. Pour un samedi, un dimanche ou un jour férié, Kesh prend la dernière publication qui précède, et en affiche la date. % R046
+\end{itemize}
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Ouvrez \emph{Administration} → \emph{Paramètres}.
+    \item Sur la carte \emph{Cours de change}, cliquez sur \emph{Gérer}.
+    \item Choisissez l'exercice en haut de l'écran.
+    \item Lisez le cours à la ligne de la devise et à la colonne du mois.
+\end{keshetapes}
 
 \keshscreenshot{md-carte-cours-de-change.png}{La carte « Cours de change » d'Administration → Paramètres, avec son bouton Gérer.}
 
-\begin{sloppypar}
-\paragraph{La source.} Kesh récupère les cours officiels de l'\textbf{Administration fédérale des contributions (AFC)}, publiés par l'Office fédéral de la douane et de la sécurité des frontières (OFDF). Il en tient deux genres~:
-\end{sloppypar}
+\keshregles
+
 \begin{itemize}
-    \item le \textbf{cours mensuel AFC}, publié \textbf{d'avance} pour le mois et valable pour tout ce mois~;
-    \item le \textbf{cours journalier}, publié les jours ouvrables~; pour un samedi, un dimanche ou un jour férié, Kesh retient la dernière publication qui précède, et l'écran dit sa date («~publié le 28.06.2024~»).
+    \item Tous les rôles lisent le tableau. Seuls le \emph{Comptable} et l'\emph{Administrateur} le modifient. % R047
+    \item La liste ne propose que les exercices multi-devises. Kesh ouvre celui d'aujourd'hui, sinon le plus récent. % R048
+    \item Le tableau a une colonne par mois de l'exercice, quelle que soit sa durée. Un mois entamé compte. % R049
+    \item Les colonnes \emph{Ouverture} et \emph{Clôture} suivent (\S\ref{sec:cours-genres}). % R050
+    \item Le tableau a une ligne par devise de vos comptes. \emph{Ajouter une devise} en ajoute une, dans un exercice ouvert. % R051
+    \item \emph{Toutes les devises publiées} montre aussi les autres devises, monnaies retirées comprises. % R052
+    \item Un cours s'entend toujours en CHF pour \textbf{une} unité. L'AFC publie le yen par 100~: Kesh divise. % R053
+    \item Dans un exercice clôturé, les cours sont en lecture seule. % R054
 \end{itemize}
-Ces cours sont \textbf{indicatifs et non contraignants}~: chaque cours peut être remplacé par le vôtre (ci-dessous). Un cours s'entend toujours \textbf{en CHF pour une unité} de la devise --- l'AFC publie certaines devises par 100 (le yen, par exemple)~: Kesh les ramène à une unité.
 
-\subsubsection{Le tableau d'un exercice}
+%%── 7 ──
+\subsection{Choisir le cours retenu par la société}\label{sec:cours-retenu}
 
-L'écran montre \textbf{un tableau par exercice}~; la liste en haut de l'écran propose les exercices \textbf{multi-devises} (par défaut celui qui couvre aujourd'hui, sinon le plus récent) --- un exercice mono-devise n'a pas de cours et n'y figure pas. Le tableau a \textbf{une ligne par devise} --- celles des comptes de la société~; \emph{Ajouter une devise} en ajoute une, et la case \emph{Toutes les devises publiées} montre aussi les devises qu'aucun compte ne porte, y compris les monnaies \textbf{retirées} que l'AFC publie pour les périodes où elles avaient cours (le lev bulgare \texttt{BGN} jusqu'en mars 2026, la kuna croate \texttt{HRK}, les monnaies remplacées par l'euro\ldots)~; leurs cours se lisent et se saisissent, mais aucun compte ne s'ouvre dans une monnaie retirée --- et \textbf{une colonne par mois de l'exercice}, du premier au dernier, dans l'ordre de l'exercice~: «~juil. 2024~» à «~juin 2025~» pour un exercice au 1er juillet. Kesh n'impose aucune durée d'exercice~: un exercice raccourci ou allongé, lors d'un changement de date de clôture, a moins ou plus de douze colonnes (six pour un exercice de six mois, dix-huit pour dix-huit mois)~; un exercice qui commence en cours de mois (le 15.03.2024, par exemple) a pour premier mois ce mois-là, et treize colonnes s'il dure un an. Suivent les colonnes \textbf{Ouverture} et \textbf{Clôture} (ci-dessous). Seul le tableau défile horizontalement~; la colonne des devises reste en place.
+\keshconcept
 
-\keshscreenshot{md-cours-tableau.png}{L'écran Cours de change : un tableau par exercice, une ligne par devise ; sous chaque case, l'origine du cours (« AFC \protect\keshcoche{} » ou « AFC : 0.9300 » avec la flèche \protect$\uparrow$ pour le cours saisi).}
+Chaque case du tableau montre le \textbf{cours retenu} par votre société. C'est lui que Kesh propose dans vos écritures. Kesh y copie d'abord le cours de l'AFC. Vous pouvez le remplacer par le vôtre~: les cours de l'AFC sont indicatifs.
 
-\subsubsection{Le cours retenu par la société}\label{sec:cours-retenu}
+\keshmiseenoeuvre
 
-Chaque case montre \textbf{une seule valeur}~: le \textbf{cours retenu par la société} pour cette devise et ce mois (ou ce jour). C'est lui que Kesh proposera aux écritures en devise --- jamais directement la valeur publiée par l'AFC. Il a deux origines~:
+\begin{keshetapes}
+    \item Ouvrez le tableau des cours (\S\ref{sec:cours-de-change}).
+    \item Entrez votre cours dans la case, puis validez.
+    \item Pour revenir au cours de l'AFC, cliquez sur la flèche $\uparrow$ sous la case.
+\end{keshetapes}
+
+\keshscreenshot{md-cours-tableau.png}{L'écran Cours de change. Sous chaque case, l'origine du cours : « AFC \protect\keshcoche{} », ou « AFC : 0.9300 » avec la flèche \protect$\uparrow$ pour un cours saisi.}
+
+\Needspace{5\baselineskip}
+\noindent\textbf{La mention sous la case}
+
 \begin{itemize}
-    \item \textbf{la copie automatique}~: quand Kesh récupère un cours publié, il le copie dans les cases \textbf{vides} des exercices multi-devises ouverts de la société, pour les devises que portent ses comptes (archivés compris). Il le fait aussi à la création d'un exercice multi-devises, au changement d'un genre d'ouverture ou de clôture, et quand un compte reçoit une devise --- pour les cours déjà récupérés. La copie \textbf{ne remplace jamais} une case remplie~;
-    \item \textbf{le cours saisi}~: entrez une autre valeur dans la case et validez-la~; elle devient le cours retenu (au plus 10 décimales, strictement positif, au plus 1~000~000). Un champ vidé ne retire rien~: la valeur affichée revient.
+    \item «~AFC~\keshcoche~»~: le cours retenu est celui de l'AFC. % R055
+    \item «~AFC~: 0.8846~»~: vous avez saisi un autre cours, ou la case est vide. La mention donne le cours de l'AFC. % R056
+    \item «~AFC~\keshcoche~· saisi~»~: un programme relié à Kesh a saisi le même cours que l'AFC. % R057
+    \item «~AFC~: non publié~»~: Kesh ne connaît aucun cours de l'AFC pour cette case. % R058
+    \item «~AFC (valeur publiée non relue)~»~: la société vient d'une sauvegarde (\S\ref{sec:multi-devises-sauvegardes}). % R059
+    \item «~AFC corrigé~: 0.8850 (le 03.12.2024)~», en rouge~: l'AFC a changé ce cours (\S\ref{sec:cours-correction}). % R060
 \end{itemize}
-Sous la valeur, une mention dit d'où elle vient et ce que l'AFC a publié~:
-\begin{itemize}
-    \item «~AFC~\keshcoche~»~: le cours retenu est la valeur publiée~;
-    \item «~AFC~: 0.8846~»~: vous avez saisi un autre cours~; la valeur publiée est indiquée~;
-    \item «~AFC~\keshcoche~· saisi~»~: un cours saisi égal à la valeur publiée~;
-    \item «~AFC~: non publié~»~: aucune valeur publiée de l'AFC n'est connue de Kesh pour cette case --- cours saisi, ou case vide (pas encore publiée, ou pas encore récupérée)~;
-    \item «~AFC (valeur publiée non relue)~»~: après une restauration, avant la récupération suivante (ci-dessous)~;
-    \item «~AFC corrigé~: 0.8850 (le 03.12.2024)~», \textbf{en rouge}~: l'AFC a corrigé ce cours après que la société l'a retenu (\S\ref{sec:cours-correction}).
-\end{itemize}
-La flèche $\uparrow$ à côté de la mention reprend la valeur publiée~: elle retire un cours saisi (la case revient à la valeur publiée, ou se vide si l'AFC n'a rien publié --- \emph{Retirer le cours saisi}), remplit une case vide (\emph{Reprendre la valeur publiée}) ou reprend une correction de l'AFC (\emph{Reprendre la valeur corrigée}). Entrer à la main la valeur publiée revient à cliquer sur $\uparrow$~: l'écran n'enregistre pas de cours «~saisi~» égal à la valeur publiée (un client de l'API, lui, le peut~: la case porte alors «~AFC~\keshcoche~· saisi~»). Au survol, une case dit si elle a été copiée par Kesh ou retenue par un utilisateur, et, dans ce second cas, quand. Si un autre utilisateur a changé la case entre-temps, Kesh recharge le tableau et vous demande de vérifier puis de réessayer. Le cours saisi, la reprise par $\uparrow$, l'acquittement des corrections et la récupération manuelle sont inscrits au journal d'audit~; la copie automatique ne l'est pas.
 
-\subsubsection{Les cours d'ouverture et de clôture}\label{sec:cours-genres}
+\keshregles
 
-Au-dessus du tableau, deux choix règlent les colonnes \textbf{Ouverture} et \textbf{Clôture} de l'exercice~:
 \begin{itemize}
-    \item \emph{Cours d'ouverture}~: le «~cours journalier de la veille de l'ouverture~» (par défaut~: le 30.06.2024 pour un exercice au 1er juillet 2024) ou le «~cours mensuel du dernier mois de l'exercice précédent~» (juin 2024 pour ce même exercice). \textbf{Pourquoi le dernier mois de l'exercice précédent}~: le cours d'ouverture d'un exercice est le cours de clôture du précédent~; ainsi, les valeurs en CHF concordent d'un exercice à l'autre. À la création d'un exercice, le genre d'ouverture reprend celui de la clôture de l'exercice précédent (\S\ref{sec:multi-devises-exercices})~;
-    \item \emph{Cours de clôture}~: le «~cours journalier de la date de clôture~» (par défaut) ou le «~cours mensuel du dernier mois~».
+    \item Kesh ne copie un cours que dans une case vide. Il ne remplace jamais votre cours. % R061
+    \item Kesh copie les cours des devises de vos comptes, archivés compris, dans les exercices multi-devises ouverts. % R062
+    \item Vider une case ne retire rien~: l'ancien cours revient. Utilisez la flèche $\uparrow$. % R063
+    \item Si l'AFC n'a rien publié, la flèche vide la case. % R064
+    \item Entrer le cours de l'AFC revient à cliquer sur la flèche. % R065
+    \item Au survol, la case dit si le cours vient de Kesh ou d'un utilisateur, et quand celui-ci l'a retenu. % R066
+    \item Le journal d'audit garde vos saisies et vos reprises. La copie automatique n'y figure pas. % R067
 \end{itemize}
+
+\begin{keshrefus}
+    un cours nul, négatif, au-dessus de 1~000~000 ou de plus de 10 décimales & ce n'est pas un cours utilisable & corrigez la saisie \\ % R068
+    un cours qu'un collègue vient de changer & vous effaceriez son cours sans le voir & vérifiez le tableau, que Kesh a rechargé, puis réessayez \\ % R069
+    un cours antérieur au 1\textsuperscript{er} janvier 2000 & Kesh ne tient aucun cours avant cette date & saisissez le cours dans l'écriture \\ % R070
+\end{keshrefus}
+
+%%── 8 ──
+\subsection{Choisir les cours d'ouverture et de clôture}\label{sec:cours-genres}
+
+\keshconcept
+
+Le \textbf{cours de clôture} sert à présenter vos comptes en devise au bilan. Le \textbf{cours d'ouverture} est le cours de clôture de l'exercice précédent. Les valeurs en CHF concordent ainsi d'un exercice à l'autre. Vous choisissez pour chacun le cours d'un jour ou celui d'un mois.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Ouvrez le tableau des cours (\S\ref{sec:cours-de-change}).
+    \item Sous \emph{Cours de clôture}, choisissez le cours journalier de la date de clôture, ou le cours mensuel du dernier mois.
+    \item Si Kesh le demande, gardez cochée la case \emph{Appliquer aussi au cours d'ouverture de l'exercice suivant}.
+\end{keshetapes}
 
 \keshscreenshot{md-cours-ouverture-cloture.png}{Les deux choix de genre (cours d'ouverture et de clôture) et les colonnes Ouverture et Clôture du tableau.}
-En genre journalier, la colonne montre le cours de ce jour. En genre mensuel, la Clôture est \textbf{la même case} que la colonne du dernier mois (une seule valeur, modifiée à un seul endroit)~; l'Ouverture est une case propre quand l'exercice commence le 1er d'un mois --- la même que la colonne de ce mois dans l'exercice précédent, et que sa Clôture s'il finit la veille ---, et la même case que la première colonne quand l'exercice commence en cours de mois. De même, le jour de clôture d'un exercice est le jour d'ouverture de l'exercice suivant quand celui-ci commence le lendemain~: c'est une seule case, et la modifier depuis l'un change ce qu'affiche l'autre.
 
-\paragraph{Changer le cours de clôture.} Quand l'exercice \textbf{suivant} existe (il commence le lendemain de la clôture), changer le genre de clôture ouvre un dialogue~: la case «~Appliquer aussi au cours d'ouverture de l'exercice suivant~», cochée par défaut, applique le même genre à son ouverture. Le dialogue le dit~: entre deux exercices Kesh, \textbf{aucune écriture d'ouverture n'existe} --- les soldes de bilan sont reportés d'un exercice à l'autre~; ce choix \textbf{ne modifie donc aucune écriture}, il change le cours proposé et affiché à l'ouverture de l'exercice suivant. Si l'exercice suivant est clôturé, la case est désactivée~: son cours d'ouverture ne change plus. Sans exercice suivant, il n'y a pas de dialogue. Le changement de genre est inscrit au journal d'audit.
+\keshregles
 
-\subsubsection{La récupération des cours}\label{sec:cours-recuperation}
-
-\paragraph{Automatique.} Kesh récupère seul les cours des \textbf{exercices multi-devises ouverts}~: leurs mois, jusqu'au mois suivant le mois courant, et les jours d'ouverture et de clôture que leurs genres demandent, une fois ces jours passés. Il le fait~:
 \begin{itemize}
-    \item au \textbf{démarrage} (une minute après)~;
-    \item \textbf{chaque jour}, à minuit (heure suisse), tant que le cours du mois courant ou du mois suivant manque --- c'est-à-dire jusqu'à ce qu'il obtienne le cours du mois suivant~;
-    \item puis il fait une \textbf{pause}, jusqu'au plus tôt de «~date d'obtention + 24 jours~» et du \textbf{25 du mois obtenu}, mais \textbf{jamais avant le 1er de ce mois}~: le cours de décembre obtenu le 14 novembre fait reprendre la vérification quotidienne le 8 décembre~; obtenu le 2 novembre, le 1er décembre~;
-    \item à la \textbf{connexion} d'un utilisateur, au plus une fois par quart d'heure, si un cours utile autre que le seul mois suivant manque.
+    \item Le cours de clôture est d'abord le cours journalier. % R071
+    \item Le cours d'ouverture prend le genre du cours de clôture de l'exercice qui finit la veille. Sans un tel exercice, c'est le cours journalier. % R072
+    \item Le cours journalier d'ouverture est celui de la veille du premier jour. Le cours mensuel d'ouverture est celui du dernier mois de l'exercice précédent. % R073
+    \item Si l'exercice commence en cours de mois, le cours mensuel d'ouverture est celui de ce mois. % R074
+    \item Ce choix ne modifie aucune écriture. Kesh reporte les soldes de bilan sans passer d'écriture d'ouverture. % R075
+    \item Kesh ne pose la question que si un exercice commence le lendemain de la clôture. % R076
+    \item Si cet exercice est clôturé, son cours d'ouverture ne change plus. % R077
+    \item Un même jour ou un même mois n'a qu'un cours. Le changer dans une colonne ou un exercice le change dans l'autre. % R078
+    \item Le journal d'audit garde le changement de genre. % R079
 \end{itemize}
-Chaque passage qui a un cours à récupérer revérifie aussi le cours du \textbf{mois courant}, pour découvrir une correction de l'AFC~; quand rien ne manque, il n'y a pas de passage, donc pas de revérification. Le cours d'un mois non encore publié se redemande le lendemain. Sans exercice multi-devises ouvert, Kesh n'appelle pas la source de lui-même. La récupération automatique n'est pas inscrite au journal d'audit~; l'écran dit l'état de la dernière récupération --- automatique ou manuelle, date, statut, motif d'un échec.
 
-\keshAttention\ \emph{Limite connue~: un jour d'ouverture ou de clôture qui manque ne fait pas, à lui seul, reprendre la vérification quotidienne. Le cours journalier du 31 décembre, jour de clôture d'un exercice civil, attend ainsi la fin de la pause de janvier --- au plus tard le 25 janvier --- s'il n'y a ni connexion ni redémarrage entre-temps. «~Récupérer les cours manquants~» l'obtient tout de suite.}
+%%── 9 ──
+\subsection{Récupérer les cours}\label{sec:cours-recuperation}
 
-\paragraph{À la demande.} Deux boutons (Administrateur et Comptable)~:
+\keshconcept
+
+Kesh récupère seul les cours dont vos exercices ouverts ont besoin. Vous pouvez aussi les demander tout de suite.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Ouvrez le tableau des cours (\S\ref{sec:cours-de-change}).
+    \item Lisez en haut de l'écran l'état de la dernière récupération.
+    \item Cliquez sur \emph{Récupérer les cours manquants}.
+    \item Pour chercher une correction de l'AFC, cliquez sur \emph{Revérifier les cours publiés}.
+\end{keshetapes}
+
+\keshregles
+
 \begin{itemize}
-    \item \emph{Récupérer les cours manquants} demande, colonne par colonne, les cours qui manquent dans le tableau --- une case sans valeur publiée, ou sans cours retenu pour une devise d'un compte. Il reste offert sur un exercice clôturé, que la récupération automatique ignore. Un mois au-delà du mois suivant ou un jour qui n'est pas encore passé ne se récupèrent pas~: la raison s'affiche au survol, et la case reste saisissable. Kesh ne tient aucun cours antérieur au 1er janvier 2000~: une telle case ne se récupère ni ne se saisit. Un échec s'affiche sur les cases de sa colonne sans arrêter les suivantes~;
-    \item \emph{Revérifier les cours publiés} redemande les colonnes déjà présentes~: c'est par là qu'une correction de l'AFC sur un autre mois que le mois courant se découvre.
+    \item Kesh récupère seul les mois des exercices multi-devises ouverts, jusqu'au mois prochain. Il récupère aussi leurs jours d'ouverture et de clôture, une fois passés. % R080
+    \item Il le fait une minute après son démarrage, puis chaque nuit à minuit tant que le mois en cours ou le mois prochain manque. % R081
+    \item Quand il a le cours du mois prochain, il fait une pause. Elle dure 24 jours, mais finit au plus tôt le 1\textsuperscript{er} et au plus tard le 25 de ce mois. % R082
+    \item Il le fait aussi quand un utilisateur se connecte, si un autre cours que celui du mois prochain manque. Il laisse un quart d'heure entre deux fois. % R083
+    \item Quand un cours manque, Kesh relit aussi celui du mois en cours. Il voit ainsi une correction. % R084
+    \item Les deux boutons sont réservés au \emph{Comptable} et à l'\emph{Administrateur}. \emph{Récupérer les cours manquants} marche aussi dans un exercice clôturé. % R085
+    \item Un mois après le mois prochain ne se récupère pas encore, ni un jour qui n'est pas passé. Vous pouvez saisir le cours. % R086
+    \item Kesh ne redemande pas à l'AFC un cours demandé il y a moins d'un quart d'heure. % R087
+    \item Si une colonne échoue, Kesh le dit sur ses cases et continue avec les suivantes. % R088
+    \item Le journal d'audit garde les récupérations demandées, non les automatiques. % R089
 \end{itemize}
-Une colonne obtenue de l'AFC il y a moins d'un quart d'heure n'est pas redemandée~: Kesh rend ce qu'il en tient déjà --- et un échec ne se redemande pas non plus avant un quart d'heure. Une correction publiée entre-temps se découvre à la revérification suivante.
 
-\subsubsection{Quand l'AFC corrige un cours}\label{sec:cours-correction}
+\begin{keshnote}
+Le cours journalier du 31 décembre peut se faire attendre jusqu'au 25 janvier. Un jour manquant ne met pas fin à la pause. \emph{Récupérer les cours manquants} l'obtient tout de suite. % R090
+\end{keshnote}
 
-Il arrive que l'AFC publie de nouveau un cours, à une autre valeur. Kesh enregistre la nouvelle valeur publiée, mais \textbf{la société garde son cours retenu}~: une correction ne change le cours d'aucune société sans qu'elle le décide. L'écart ne passe pas inaperçu~:
-\begin{itemize}
-    \item la case affiche «~AFC corrigé~: \emph{valeur} (le \emph{date})~» \textbf{en rouge}, tant que la valeur corrigée n'est pas reprise~;
-    \item sa flèche $\uparrow$ \emph{Reprendre la valeur corrigée} la reprend \textbf{directement}, pour \textbf{cette société seule}~: le rouge disparaît~;
-    \item un \textbf{avertissement} s'affiche en tête de Kesh, pour l'Administrateur et le Comptable~: «~L'AFC a corrigé N cours que votre société a retenus~», avec la liste (devise, mois ou jour, cours retenu → valeur corrigée) et un lien vers l'écran des cours. Son bouton \emph{Acquitter} le fait disparaître pour la société et pour \textbf{cette valeur}~: une correction suivante avertit de nouveau. Acquitter ne reprend rien~: la case reste en rouge tant que la valeur n'est pas reprise.
-\end{itemize}
+%%── 10 ──
+\subsection{Quand l'AFC corrige un cours}\label{sec:cours-correction}
+
+\keshconcept
+
+L'AFC publie parfois un cours une seconde fois, avec une autre valeur. Votre société garde alors son cours, et Kesh vous avertit. La décision vous revient.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Dans l'avertissement en tête de Kesh, cliquez sur \emph{Voir les cours de change}.
+    \item Trouvez la case marquée «~AFC corrigé~» en rouge.
+    \item Pour prendre la nouvelle valeur, cliquez sur la flèche $\uparrow$.
+    \item Pour garder votre cours, cliquez sur \emph{Acquitter} dans l'avertissement.
+\end{keshetapes}
 
 \keshscreenshot{md-afc-corrige.png}{Correction de l'AFC : avertissement en tête de Kesh et mention « AFC corrigé » en rouge dans la case concernée.}
-\textbf{Ni la correction ni sa reprise ne modifient une écriture passée}~: une ligne d'écriture passée au cours AFC précédent garde son cours, et reste admise tant qu'on ne la modifie pas~; modifiée, elle prend le nouveau cours retenu ou devient un cours saisi.
 
-\subsubsection{Exercice clôturé et lecture seule}
+\keshregles
 
-Sur un exercice \textbf{clôturé}, les cours et les flèches sont en lecture seule et les deux choix de genre sont désactivés~; \emph{Récupérer les cours manquants} reste offert. Pour le rôle \textbf{Consultation}, tout l'écran est en lecture seule.
-
-\subsubsection{Restauration et réinitialisation}
-
-Les cours retenus par la société \textbf{et leur origine} (copie de l'AFC ou cours saisi) font partie de la sauvegarde~: après une restauration, ils sont là et valent tout de suite. Les valeurs publiées, elles, sont des données de l'installation~: une installation neuve restaurée les récupère à son prochain passage, et ses cases copiées de l'AFC disent «~AFC (valeur publiée non relue)~» jusque-là --- la récupération suivante peut alors révéler une correction survenue entre-temps, annoncée comme ci-dessus. La \textbf{réinitialisation des données de démonstration} vide les cours retenus de la société (elle la remet aussi en mono-devise) et garde les valeurs publiées.
-
-\subsection{La réévaluation de fin d'exercice}\label{sec:reevaluation-devises}
-
-À la fin de l'exercice, les comptes de \textbf{bilan} en devise (actifs et passifs) se présentent au \textbf{cours de clôture}~: Kesh propose leur réévaluation, vous la contrôlez, puis il la passe. L'écart entre le solde en CHF du compte et son solde en devise converti au cours de clôture va aux comptes de \textbf{différences de change} --- gains ou pertes non réalisés, comptabilisés comme tels (CO~960b~; Kesh ne propose pas de les neutraliser par une provision). Les comptes de résultat ne se réévaluent pas.
-
-\paragraph{Où.} \emph{Administration} → \emph{Exercices comptables}, bouton \emph{Réévaluer les devises} d'un exercice \textbf{ouvert et multi-devises}, pour l'Administrateur et le Comptable. Un exercice mono-devise --- un exercice clos avant l'activation du multi-devises, puis rouvert --- n'a pas ce bouton, et la réévaluation y est refusée. L'aperçu se montre aussi dans le panneau \emph{Préparer la clôture}, quand un compte n'est pas réévalué (\S\ref{sec:preparer-cloture}).
-
-\paragraph{Le cours de clôture.} Par devise, Kesh propose le \textbf{cours retenu par la société} (\S\ref{sec:cours-retenu}), selon le cours de clôture choisi pour l'exercice (\S\ref{sec:cours-genres})~:
 \begin{itemize}
-    \item \emph{cours journalier de la date de clôture} (par défaut)~: le cours journalier OFDF du dernier jour de l'exercice --- la pratique d'un cours de clôture~; s'il manque, le \textbf{cours mensuel AFC du mois de clôture}, que l'écran \textbf{signale} comme repli («~cours du jour de clôture indisponible~: cours mensuel de décembre 2024~»), avec le bouton \emph{Récupérer le cours du 31.12.2024} une fois ce jour passé (avant, l'écran dit «~date de clôture pas encore passée~»)~;
-    \item \emph{cours mensuel du dernier mois}~: le cours mensuel AFC du mois de clôture, seul.
+    \item Seuls le \emph{Comptable} et l'\emph{Administrateur} voient l'avertissement. % R091
+    \item \emph{Acquitter} fait disparaître l'avertissement pour toute la société. La case reste rouge. % R092
+    \item Une nouvelle correction avertit de nouveau. % R093
+    \item La reprise vaut pour cette société seule. % R094
+    \item Ni la correction ni sa reprise ne changent une écriture passée. % R095
 \end{itemize}
-L'exercice peut avoir n'importe quelle durée~: c'est toujours le dernier jour, et son mois, qui comptent. Un cours que vous avez \textbf{saisi} pour ce jour ou ce mois à l'écran \emph{Cours de change} est le cours retenu~; l'écran dit sa source --- «~AFC~» ou «~cours saisi~». Une correction de l'AFC que vous n'avez pas reprise ($\uparrow$) ne change pas le cours proposé. Sans aucun cours, la devise est signalée, sans champ de cours, et ses comptes ne sont pas proposés~: récupérez le cours, ou saisissez-le à l'écran \emph{Cours de change}, puis rouvrez la réévaluation.
 
-Le champ du cours d'une devise qui a un cours se modifie~: le cours modifié vaut \textbf{pour cette passation seulement} (source «~manuel~» à l'audit), il n'écrit aucun cours saisi~; le cours retenu par la société reste affiché sous le champ. \keshAttention\ \emph{La clôture vérifie au cours retenu par la société~: une réévaluation passée à un autre cours laisse le contrôle de clôture en attention. Pour clôturer à ce cours, saisissez-le à l'écran} Cours de change \emph{--- ou, s'il est le cours publié du jour de clôture, récupérez-le~; la passation suivante n'ajoute alors que le résidu.}
+\Needspace{5\baselineskip}
+\noindent\textbf{Modifier une écriture passée à l'ancien cours}
 
-\paragraph{L'aperçu.} Une ligne par compte~: numéro et nom (lien vers son grand livre), solde en devise, CHF actuel, cours, CHF cible, \textbf{réévaluations déjà passées} dans l'exercice (leur valeur cumulée et des liens vers leurs écritures), \textbf{nouvelle valeur cumulée} et écart~; puis l'écriture prévue et sa contrepartie --- les comptes de différence \textbf{propres} du compte s'il en a (\S\ref{sec:multi-devises-comptes}), sinon ceux de la société (\emph{comptes propres} ou \emph{réglage de la société}). Les totaux des gains et des pertes suivent. Chaque compte se coche ou se décoche~; un compte archivé est grisé. Ce que la passation refuserait (exercice antérieur ouvert, période verrouillée, compte de différence invalide) s'affiche sous le tableau, et \emph{Passer les écritures} reste désactivé. Des cours ou des cases \textbf{modifiés} et non passés retiennent tout départ de la page --- le lien d'un compte vers son grand livre, le menu, le \emph{Retour} du navigateur --- par le dialogue «~Vous avez des modifications non enregistrées~»~: \emph{Rester sur la page}, le choix par défaut (Échap aussi), garde la saisie et la réévaluation ouverte~; \emph{Quitter sans enregistrer} part sans elle. Un cours \textbf{effacé} compte comme modifié~: il retient lui aussi, la relecture de l'aperçu ne le remplit pas, et \emph{Passer les écritures} reste désactivé tant qu'un compte coché a son cours vide, ce que dit un avis sous le champ --- retapez un cours, décochez le compte, ou, si \emph{Récupérer le cours du \ldots} est proposé (cours du jour de clôture remplacé par le cours mensuel), récupérez-le~: il remplit le champ vide. Remis à leurs valeurs, ou la réévaluation passée, ils ne retiennent plus rien. Fermer la réévaluation par son bouton \emph{Fermer} n'est pas retenu~: les cours saisis sont alors perdus.
+Changer son libellé reste possible. Si vous changez une ligne au cours de l'AFC, Kesh refuse et propose deux choix. % R096
 
-\keshscreenshot{rd-reevaluation-apercu.png}{Réévaluer les devises : cours de clôture proposé, solde en devise, CHF actuel et cible, écart et écriture prévue.}
-
-\paragraph{La passation.} \emph{Passer les écritures} passe \textbf{une écriture par compte réévalué}, datée du dernier jour de l'exercice, de deux lignes~: le compte, à montant en devise nul, et la contrepartie --- le compte de gains si l'écart est positif, le compte de pertes s'il est négatif, quel que soit le sens du solde. Toutes passent, ou aucune. Une écriture n'est \textbf{jamais modifiée}~: une nouvelle passation n'ajoute que le \textbf{résidu} (après une écriture tardive, par exemple)~; sans mouvement, elle ne passe rien. Une réévaluation se corrige par la \textbf{suppression} de son écriture, ou par un nouveau passage --- sa modification est refusée. La contre-passation ne la corrige que dans un exercice \textbf{en cours}~: datée d'un jour postérieur à la clôture, l'inverse tombe dans l'exercice suivant, et la réévaluation de l'exercice reste entière. Aucune écriture de report n'est passée~: les soldes en devise se reportent d'eux-mêmes.
-
-\paragraph{La source du cours, à l'audit.} La ligne réévaluée porte la source «~réévaluation~»~; la source du cours («~AFC~», «~cours saisi~», «~manuel~») et son genre sont conservés dans le journal d'audit (\emph{Réévaluation des comptes en devise passée}).
-
-\paragraph{Postes non monétaires.} Stocks, immobilisations ou capital tenus en devise se décochent à la passation, mais \textbf{bloquent la clôture} tant que leur écart n'est pas nul~: tenez-les sur un compte \textbf{en CHF}.
-
-\paragraph{Livres tenus ailleurs.} La réévaluation de livres repris par l'API ne s'importe pas en écritures~: elle se \textbf{repasse} par cette fonction, avec les cours de clôture des livres d'origine (guide de l'API).
-
-\subsection{Les écritures en devise}\label{sec:ecritures-devise}
-
-Une ligne d'écriture sur un compte en devise se saisit \textbf{en devise}~: son montant dans la devise du compte, un cours, et Kesh en tire le montant en CHF, qui seul entre dans les débits, les crédits et les soldes. La devise d'une ligne est \textbf{toujours celle de son compte}~: elle ne se choisit pas.
-
-\subsubsection{Saisir une ligne en devise}
-
-Dans \emph{Écritures} → \emph{Nouvelle écriture}, choisissez un compte en devise~: la ligne prend deux champs de plus, sous elle.
 \begin{itemize}
-    \item \textbf{Le montant en devise} se saisit dans la colonne \emph{Débit} ou \emph{Crédit}, précédé du code de la devise~: la colonne donne le sens de la ligne.
-    \item \textbf{Le cours} est proposé~: c'est le \textbf{cours retenu par la société} pour le \textbf{mois de la date} de l'écriture (\S\ref{sec:cours-retenu}) --- le cours mensuel AFC, \textbf{fixé d'avance} pour le mois, ou le cours que votre société a saisi. Un indicateur dit lequel~: «~AFC~», «~cours saisi~» (avec la source entre parenthèses si le cours vient d'ailleurs, par exemple «~cours saisi (ecb)~»), ou «~manuel~» une fois que vous l'avez retouché. Si la société n'a encore aucun cours pour ce mois, Kesh le récupère auprès de l'AFC (Administrateur et Comptable)~; sinon, saisissez-le.
-    \item \textbf{Le montant CHF} est calculé (montant × cours, arrondi au centime). Vous pouvez saisir \textbf{soit le cours, soit le montant CHF}~: un CHF saisi --- celui de votre relevé, par exemple --- donne le cours qui le redonne exactement.
+    \item \emph{Reprendre le cours attendu}~: la ligne prend le nouveau cours, et son montant en CHF change. % R097
+    \item \emph{Garder mon cours}~: la ligne garde son cours, marqué «~manuel~», et son montant en CHF. C'est le seul choix si la société a saisi son propre cours pour ce mois. % R098
 \end{itemize}
+
+%%── 11 ──
+\subsection{Saisir une écriture en devise}\label{sec:ecritures-devise}
+
+\keshconcept
+
+Une ligne sur un compte en devise a trois valeurs~: le montant en devise, le cours et le montant en CHF. Seul le montant en CHF compte pour équilibrer l'écriture. La devise de la ligne est toujours celle de son compte.
+
+\Needspace{5\baselineskip}
+\noindent\textbf{Un exemple}
+
+Vous payez 200.00 USD de frais de logiciel, au cours de 0.8846. Kesh porte 176.92 CHF au crédit du compte en dollars. Vous portez 176.92 CHF au débit du compte de charge.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Ouvrez \emph{Écritures} → \emph{Nouvelle écriture}.
+    \item Entrez la date, puis choisissez un compte en devise.
+    \item Entrez le montant en devise, au débit ou au crédit.
+    \item Vérifiez le cours proposé.
+    \item Si vous connaissez le montant exact en CHF, entrez-le~: Kesh calcule le cours.
+    \item Complétez les autres lignes, puis cliquez sur \emph{Valider}.
+\end{keshetapes}
 
 \keshscreenshot{md-ecriture-usd.png}{Écriture en devise : le montant en USD, le cours proposé (AFC) et le montant en CHF calculé.}
-Changer la date repropose le cours des lignes dont vous n'avez pas retouché le cours. Quand le cours de la société pour le mois diffère de celui de la ligne, il s'affiche sous le champ («~AFC~: 0.8846~» ou «~Cours saisi~: 0.8846~») avec une flèche $\uparrow$, qui remet \textbf{la ligne} à ce cours~; la flèche ne touche jamais la table des cours (\S\ref{sec:cours-de-change}). La provenance enregistrée sur la ligne est «~AFC~» quand le cours est exactement le cours AFC retenu pour le mois, «~manuel~» sinon~; la fiche d'une écriture et la liste montrent, à côté du CHF, le montant en devise avec son code, le cours et cette provenance.
 
 \keshscreenshot{md-chf-saisi.png}{CHF saisi à la main : le cours devient « manuel », et le cours de la société s'affiche avec la flèche \protect$\uparrow$ qui y ramène la ligne.}
 
-\paragraph{Changer le compte d'une ligne.} La devise suit le compte~: vers un compte d'une autre devise, le montant et le cours repartent à vide et le cours de la nouvelle devise est proposé~; vers un compte CHF, la ligne redevient une ligne CHF~; vers un autre compte de la même devise, montant et cours sont gardés.
+\keshregles
 
-\paragraph{Une seule devise par écriture.} Dès qu'une ligne porte une devise, les autres lignes ne proposent plus que les comptes CHF et ceux de cette devise. Pour passer d'une devise à une autre, un lien ouvre l'assistant \emph{Conversion} (ci-dessous). L'écriture d'ouverture et son complément, qui reprennent les soldes de plusieurs comptes en devise, font exception et restent modifiables.
+\begin{itemize}
+    \item Kesh propose le cours retenu par la société pour le mois de l'écriture (\S\ref{sec:cours-retenu}). % R099
+    \item Si ce cours manque, Kesh le demande à l'AFC. S'il ne l'obtient pas, entrez le cours ou le montant en CHF. % R100
+    \item Le montant en CHF est le montant en devise multiplié par le cours, arrondi au centime. % R101
+    \item Une mention dit d'où vient le cours~: «~AFC~», «~cours saisi~», ou «~manuel~» si vous l'avez changé dans l'écriture. Une source entre parenthèses vient d'un programme relié à Kesh. % R102
+    \item Si le cours de la société est différent, Kesh l'affiche dessous. La flèche $\uparrow$ le reprend pour cette ligne, sans toucher au tableau des cours. % R103
+    \item Changer la date propose de nouveau un cours, sauf aux lignes dont vous avez changé le cours. % R104
+    \item La fiche de l'écriture et la liste montrent le montant en devise, le cours et sa source. % R105
+\end{itemize}
 
-\paragraph{La différence de change.} Les montants CHF de l'écriture, arrondis chacun au centime, ou le CHF réel d'un relevé, peuvent laisser un écart. Le bouton \emph{Ajouter la différence de change} \textbf{ajoute une ligne} à l'écriture en cours --- il n'enregistre rien ---~: au crédit du compte de gains de change si les débits l'emportent, au débit du compte de pertes sinon. Ces comptes sont ceux du compte en devise de l'écriture, \textbf{ses comptes propres} s'il en a (\S\ref{sec:devise-compte}), sinon ceux de la société~; avec plusieurs comptes en devise de paires différentes, Kesh prend le premier compte de bilan et le dit. Un texte sous le bouton dit si l'écart est un arrondi ou non~; vérifiez les montants avant d'ajouter une ligne qui n'en est pas un. La ligne reste modifiable et se retire comme toute autre.
+\Needspace{5\baselineskip}
+\noindent\textbf{Si vous changez le compte d'une ligne}
+
+\begin{itemize}
+    \item Vers une autre devise, le montant se vide et Kesh propose un autre cours. % R106
+    \item Vers un compte en CHF, la ligne redevient une ligne en CHF, à remplir. % R107
+    \item Vers un compte de la même devise, le montant et le cours restent. % R108
+\end{itemize}
+
+\begin{keshrefus}
+    deux devises étrangères dans une écriture & Kesh ne pourrait pas attribuer l'écart de change & passez une conversion (\S\ref{sec:conversion-devises}) \\ % R109
+    un montant en devise de plus de 4 décimales, ou ambigu comme \texttt{1.234} & Kesh ne devine pas un montant & écrivez \texttt{1'234} ou \texttt{1.23} \\ % R110
+    un cours nul, au-dessus de 1~000~000 ou de plus de 10 décimales & ce n'est pas un cours utilisable & corrigez le cours \\ % R111
+    un montant en CHF qui s'arrondit à zéro & la ligne ne vaudrait rien dans vos livres & vérifiez le montant et le cours \\ % R112
+    un montant en CHF qu'aucun cours à 10 décimales ne redonne & Kesh ne pourrait pas recalculer la ligne & corrigez le montant en CHF, ou entrez le cours \\ % R113
+\end{keshrefus}
+
+L'écriture des soldes de départ et son complément échappent à la règle d'une seule devise. % R114
+
+%%── 12 ──
+\subsection{Équilibrer une écriture en devise}
+
+\keshconcept
+
+Chaque ligne est arrondie au centime. Une écriture juste peut donc garder un centime d'écart en CHF. L'écart est plus grand quand vous entrez le montant réel de votre relevé. Il va alors au compte de différence de change.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Saisissez toutes les lignes de l'écriture.
+    \item Lisez le texte sous le bouton~: il dit si l'écart est un simple arrondi.
+    \item Si ce n'est pas un arrondi, vérifiez les montants et les cours.
+    \item Cliquez sur \emph{Ajouter la différence de change}.
+    \item Cliquez sur \emph{Valider}.
+\end{keshetapes}
 
 \keshscreenshot{md-ligne-ecart.png}{La ligne de différence de change, ajoutée à l'écriture sur le compte de pertes propre au compte en devise.}
 
-\paragraph{Achat ou vente avec TVA en devise.} L'\emph{Assistant TVA} passe en devise quand le compte ou la contrepartie est un compte en devise~: le montant de la pièce (et sa TVA facturée) se saisit \textbf{dans la devise}, dont le code s'affiche à côté de chacun des deux champs, la TVA est calculée par Kesh \textbf{en devise}, et chaque ligne est convertie \textbf{au même cours}~: une ligne sur un compte en devise garde son montant en devise, une ligne sur un compte CHF --- la ligne de TVA toujours --- reçoit le CHF de son montant. Les arrondis au centime peuvent laisser un écart d'un centime~: le bouton de la différence de change le solde. Le compte et la contrepartie ne peuvent pas être de deux devises différentes, et une ligne CHF qui s'arrondirait à 0.00 fait refuser l'insertion. Sans cours proposé pour le mois, le champ du cours reste vide et le bouton dit de le saisir. Un avertissement d'écart de TVA rendu par l'assistant porte des montants en devise, suivis du code de la devise. Comme en CHF, l'assistant propose le code TVA du compte à la date de l'écriture. Si vous changez la date après l'insertion, réinsérez l'assistant~: un avis le rappelle.
+\keshregles
+
+\begin{itemize}
+    \item Le bouton ajoute une ligne à l'écran. Vous pouvez encore la modifier ou la retirer. % R115
+    \item Si les débits dépassent les crédits, la ligne crédite le compte de gains. Sinon, elle débite le compte de pertes. % R116
+    \item Kesh prend les comptes propres du compte en devise s'il en a, sinon ceux de la société. % R117
+    \item Avec plusieurs comptes en devise, il suit le premier compte de bilan. S'ils n'ont pas les mêmes comptes de différence, il le dit. % R118
+\end{itemize}
+
+Si ces comptes manquent, ou sont archivés ou non imputables, Kesh n'ajoute rien et dit lequel corriger. % R119
+
+%%── 13 ──
+\subsection{Un achat ou une vente en devise avec TVA}
+
+\keshconcept
+
+L'\emph{Assistant TVA} passe en devise dès que le compte ou la contrepartie est en devise. Vous entrez les montants de la pièce tels quels. Kesh les convertit tous au même cours. L'assistant lui-même est décrit à la \S\ref{sec:champ-compte-indisponible}.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Dans une nouvelle écriture, ouvrez l'\emph{Assistant TVA}.
+    \item Choisissez le compte et la contrepartie, dont l'un est en devise.
+    \item Entrez le montant de la pièce, dans la devise.
+    \item Vérifiez le cours, par exemple \emph{Cours (USD → CHF)}.
+    \item Cliquez sur \emph{Insérer les lignes}.
+    \item S'il reste un centime d'écart, ajoutez la différence de change.
+\end{keshetapes}
 
 \keshscreenshot{md-assistant-tva-usd.png}{L'Assistant TVA en devise : montant en USD et cours USD → CHF.}
 
-\paragraph{Un cours AFC corrigé et une écriture ancienne.} Après que la société a repris un cours AFC corrigé (\S\ref{sec:cours-correction}), une écriture ancienne au cours remplacé reste admise tant qu'on ne touche pas ses lignes au cours AFC~: modifier son libellé passe. Si vous corrigez une telle ligne (son montant, par exemple), Kesh refuse et propose \emph{Reprendre le cours attendu} (la ligne prend le nouveau cours AFC, son CHF change) ou \emph{Garder mon cours} (la ligne garde son cours, enregistré «~manuel~», son CHF ne change pas), sans toucher au reste de l'écriture. Si la société a entre-temps fixé son propre cours pour ce mois, seule \emph{Garder mon cours} est offerte.
+\keshregles
 
-\paragraph{Un exercice clos avant l'activation.} Un exercice clôturé avant l'activation du multi-devises reste \textbf{mono-devise}, même rouvert~: aucun compte en devise n'y est utilisable, et Kesh refuse une ligne en devise datée dans cet exercice.
+\begin{itemize}
+    \item La TVA facturée se saisit aussi dans la devise. Un avertissement d'écart de TVA porte le code de la devise. % R120
+    \item Une ligne sur un compte en CHF reçoit le montant converti. C'est toujours le cas de la ligne de TVA. % R121
+    \item Si vous changez la date et que le cours change, réinsérez les lignes. Un avis le rappelle. % R122
+\end{itemize}
 
-\paragraph{La réévaluation.} Une écriture de réévaluation des comptes en devise ne se modifie pas~: sa fiche le dit, et elle se supprime (hors période verrouillée et lettrage) pour être refaite.
+\begin{keshrefus}
+    un compte et une contrepartie de deux devises différentes & une écriture n'a qu'une devise étrangère & prenez un compte en CHF ou de la même devise \\ % R123
+    une ligne en CHF qui s'arrondit à 0.00 & elle ne vaudrait rien dans vos livres & vérifiez le montant et le cours \\ % R124
+    un cours vide & Kesh ne peut rien convertir & entrez le cours \\ % R125
+\end{keshrefus}
 
-\subsubsection{Convertir d'une devise à une autre}\label{sec:conversion-devises}
+%%── 14 ──
+\subsection{Convertir une devise en une autre}\label{sec:conversion-devises}
 
-Une conversion entre deux devises --- des euros changés en dollars --- ne tient pas dans une écriture, qui ne porte qu'une devise. Elle passe par \textbf{votre compte de conversion} (\S\ref{sec:multi-devises-comptes}), en \textbf{deux écritures}, chacune rapprochable du relevé de son compte~:
+\keshconcept
+
+Vous changez des euros contre des dollars. Une écriture n'a qu'une devise étrangère~: il en faut donc deux, par le compte de conversion. Chacune correspond à une ligne du relevé de son compte.
+
 \begin{enumerate}
-    \item à la date du débit sur le compte en euros~: le compte en euros est crédité (montant en euros × cours), le compte de conversion débité du même CHF, moins les frais~;
-    \item à la date du crédit sur le compte en dollars~: le compte en dollars est débité (montant en dollars × cours), le compte de conversion crédité du même CHF qu'à la première écriture --- il revient à zéro --- et la \textbf{différence de change} équilibre l'écriture, sur les comptes de différence du compte en dollars.
+    \item La première sort les euros et les porte au compte de conversion.
+    \item La seconde vide le compte de conversion et fait entrer les dollars. La différence de change l'équilibre.
 \end{enumerate}
-\emph{Écritures} → \emph{Conversion de devises} (sociétés multi-devises, Administrateur et Comptable) ouvre l'assistant~: deux colonnes, \emph{Débit} (le compte débité sur son relevé) et \emph{Crédit} (le compte crédité sur son relevé), chacune avec sa date, son compte, son montant, son cours proposé (cours OU montant CHF, comme au formulaire) et ses frais. Un frais se passe au débit, en CHF ou dans la devise de sa colonne~; dans la colonne \emph{Crédit}, un frais sur un compte de charge de la devise (vos frais PayPal en dollars, par exemple) est admis et reste sur son compte, hors de la différence de change. L'aperçu montre les deux écritures, la différence calculée et le compte de conversion à zéro~; \emph{Passer les écritures} les enregistre ensemble, ou aucune. Le bouton reste désactivé, avec le motif, quand une date n'est pas dans un exercice ouvert, que les deux comptes ont la même devise, ou que les comptes de différence manquent ou sont invalides. Si la liste des comptes ne se charge pas, les champs de compte se bloquent et le bouton reste désactivé~; \emph{Réessayer} relance le chargement (voir \S\ref{sec:champ-compte-indisponible}, chapitre \emph{Écritures comptables}).
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Ouvrez \emph{Écritures}, puis cliquez sur \emph{Conversion de devises}.
+    \item Dans la colonne \emph{Débit}, entrez ce qui sort~: date, compte et montant.
+    \item Dans la colonne \emph{Crédit}, entrez ce qui arrive sur l'autre compte.
+    \item Vérifiez les deux cours, ou entrez les montants en CHF.
+    \item S'il y a des frais, cliquez sur \emph{Ajouter des frais} dans la colonne concernée.
+    \item Vérifiez dans l'aperçu que le compte de conversion revient à 0.00.
+    \item Cliquez sur \emph{Passer les écritures}.
+\end{keshetapes}
 
 \keshscreenshot{md-assistant-conversion.png}{L'assistant Conversion : colonnes Débit et Crédit, et aperçu des deux écritures avec la différence de change.}
 
-\textbf{Une conversion identique.} Comme pour la saisie d'une écriture en partie double, Kesh refuse une conversion dont \textbf{une} des deux écritures est \textbf{identique à une écriture de la même date} --- même date, même journal, même libellé et mêmes lignes. Un avis nomme la colonne concernée (\emph{Débit} ou \emph{Crédit}, celles de l'assistant), cite l'écriture existante (son numéro et sa date, avec un lien qui s'ouvre dans un nouvel onglet) et la saisie reste à l'écran, figée~; deux boutons s'offrent~: \emph{Modifier la saisie}, et \emph{Ce n'est pas un doublon, enregistrer}, qui passe les deux écritures telles quelles --- la confirmation s'inscrit au journal d'audit, une entrée par écriture. \textbf{Le libellé est calculé par l'assistant} (« Conversion EUR → USD (1/2) » et « (2/2) ») et ne se choisit pas~: deux conversions entre les mêmes devises, aux mêmes dates, comptes et montants, ne se distinguent que par la confirmation (le conseil de la saisie, « distinguez-les par le libellé », ne vaut pas ici). Les conversions que Kesh passe seul au rapprochement d'un compte de prestataire ne sont pas comparées.
+\keshregles
 
-\textbf{Si la réponse se perd.} Une coupure réseau ou un délai dépassé peut survenir une fois la conversion enregistrée. La saisie se fige alors et un avis dit que la conversion a peut-être été passée~: \emph{Passer les écritures} disparaît. Ouvrez le lien de l'avis (le journal, filtré sur la plage des deux dates, dans un nouvel onglet) et vérifiez si les deux écritures existent. Si elles n'existent pas, \emph{J'ai vérifié, elle n'a pas été passée --- reprendre la saisie}~: la saisie est intacte et rien n'est envoyé. Si vous reprenez la saisie \textbf{sans avoir vérifié}, Kesh refuse le renvoi (une conversion identique à celle qui vient de passer) et vous le dit~; ne confirmez « Ce n'est pas un doublon » qu'après avoir vérifié, la confirmation restant votre décision.
+\begin{itemize}
+    \item Le bouton n'existe qu'en multi-devises, pour le \emph{Comptable} et l'\emph{Administrateur}. % R126
+    \item \emph{Débit} et \emph{Crédit} sont ici ceux du relevé, non ceux du grand livre. % R127
+    \item Kesh passe les deux écritures ensemble, ou aucune. % R128
+    \item La différence de change va aux comptes de différence du compte qui reçoit. % R129
+    \item Un frais est en CHF, ou dans la devise de sa colonne. % R130
+    \item Les frais de la colonne \emph{Débit} réduisent la somme portée au compte de conversion. % R131
+    \item Kesh ne garde pas de lien entre les deux écritures. Chacune se modifie ensuite seule. % R132
+\end{itemize}
 
-\keshAttention\ \emph{Limite~: le lien entre les deux écritures n'est pas gardé~; chacune se modifie ensuite comme une écriture ordinaire.}
+{\renewcommand{\keshtitrerefus}{Le bouton reste grisé si}%
+\begin{keshrefus}
+    une date tombe hors d'un exercice ouvert & l'écriture n'aurait pas d'exercice & corrigez la date, ou créez l'exercice \\ % R133
+    les deux comptes ont la même devise & ce n'est pas une conversion & passez une écriture ordinaire \\ % R134
+    le compte de conversion manque, ou les comptes de différence manquent ou ne conviennent plus & Kesh ne saurait où écrire & corrigez le réglage (\S\ref{sec:multi-devises-comptes}) \\ % R135
+    les frais de la colonne \emph{Débit} atteignent le montant converti & rien n'arriverait au compte de conversion & corrigez les frais \\ % R136
+    il y a une différence de change, et un frais \emph{Crédit} est sur un autre compte en devise qui n'est pas une charge & Kesh ne saurait quels comptes de différence prendre & passez ce frais en CHF, ou sur un compte de charge de la devise \\ % R137
+\end{keshrefus}
+}
 
-\subsubsection{Soldes d'ouverture en devise}
+Si la liste des comptes ne se charge pas, cliquez sur \emph{Réessayer}. % R138
 
-Dans \emph{Soldes de départ} (\S\ref{sec:soldes-depart}), un compte en devise se saisit \textbf{en devise}~: son solde dans la colonne \emph{Débit} ou \emph{Crédit}, un cours, et le CHF, qui entre dans les totaux et l'équilibre. Le cours proposé est le \textbf{cours de clôture de l'exercice précédent} --- le solde est repris au cours de clôture, si bien que les valeurs en CHF concordent d'un exercice à l'autre~: selon le choix de l'exercice (\S\ref{sec:cours-genres}), le cours journalier de la \textbf{veille de l'ouverture} («~proposé~: cours journalier du 31.12.2025~») ou le cours mensuel du \textbf{dernier mois de l'exercice précédent} («~proposé~: AFC 12.2025~»). Saisissez plutôt le \textbf{montant CHF} de votre ancien bilan~: Kesh en déduit le cours, et le CHF repris est exact. Un complément daté du jour propose le cours mensuel du mois de sa date. Un solde en devise saisi sans CHF calculable désactive l'enregistrement, avec un message sur la ligne.
+\Needspace{5\baselineskip}
+\noindent\textbf{Une conversion déjà passée}
+
+Kesh refuse une conversion dont une écriture existe déjà à l'identique, à la même date. Il nomme la colonne et donne un lien vers cette écriture. Choisissez \emph{Modifier la saisie}, ou \emph{Ce n'est pas un doublon, enregistrer}. % R139
+
+\begin{itemize}
+    \item L'assistant fixe les libellés, comme «~Conversion EUR → USD (1/2)~». Seule votre confirmation distingue donc deux conversions identiques. % R140
+    \item Le journal d'audit garde la confirmation. % R141
+    \item Kesh ne compare pas les conversions qu'il passe pour un compte PayPal, Stripe ou Wise. % R142
+\end{itemize}
+
+\Needspace{5\baselineskip}
+\noindent\textbf{Si la connexion se coupe pendant l'envoi}
+
+La conversion est peut-être passée. Kesh fige la saisie et le dit. Renvoyée sans contrôle, la même conversion serait refusée comme doublon~: ne confirmez qu'après avoir vérifié. % R143
+
+\begin{keshetapes}
+    \item Cliquez sur \emph{Voir les écritures de ces dates}.
+    \item Cherchez les deux écritures.
+    \item Si elles n'y sont pas, cliquez sur \emph{J'ai vérifié, elle n'a pas été passée --- reprendre la saisie}.
+\end{keshetapes}
+
+%%── 15 ──
+\subsection{Les soldes de départ en devise}\label{sec:ouverture-devise}
+
+\keshconcept
+
+Dans \emph{Soldes de départ}, un compte en devise se saisit dans sa devise. Kesh garde ainsi le solde de votre relevé et sa valeur en CHF. La marche générale est à la \S\ref{sec:soldes-depart}.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Ouvrez \emph{Administration} → \emph{Soldes de départ}.
+    \item Entrez le solde du compte dans sa devise, au débit ou au crédit.
+    \item Entrez le montant en CHF de votre ancien bilan~: Kesh en déduit le cours.
+    \item Si vous n'avez pas ce montant, gardez le cours proposé.
+\end{keshetapes}
 
 \keshscreenshot{md-soldes-ouverture.png}{Soldes de départ : les comptes en devise se saisissent en devise, avec le cours de clôture de l'exercice précédent proposé.}
 
-\subsection{Sauvegardes}
+\keshregles
 
-\begin{sloppypar}
-Une sauvegarde \texttt{.keshbackup} écrite \textbf{par une version antérieure au multi-devises} se réimporte~: elle ne peut décrire qu'une comptabilité mono-devise, et la société restaurée l'est --- réglage désactivé, comptes sans devise, exercices mono-devise, aucun cours retenu. Une sauvegarde écrite par cette version conserve le réglage, ses trois comptes, la devise et les comptes propres de chaque compte, le mode et les genres de cours de chaque exercice, et les cours retenus par la société avec leur origine~; les exports CSV des comptes, de la société, des exercices et des cours les portent aussi.
-\end{sloppypar}
+\begin{itemize}
+    \item Kesh propose le cours d'ouverture de l'exercice, et dit duquel il s'agit (\S\ref{sec:cours-genres}). % R144
+    \item Pour un complément daté du jour, il propose le cours mensuel de ce mois. % R145
+    \item Seul le montant en CHF entre dans les totaux et l'équilibre. % R146
+    \item Si Kesh ne peut pas lire la liste des exercices, il ne propose aucun cours. % R147
+\end{itemize}
 
+Un solde en devise sans montant en CHF empêche d'enregistrer. Entrez son cours ou son montant en CHF. % R148
+
+%%── 16 ──
+\subsection{Réévaluer les comptes en devise}\label{sec:reevaluation-devises}
+
+\keshconcept
+
+À la fin de l'exercice, le bilan présente les comptes en devise au \textbf{cours de clôture}. La \textbf{réévaluation} corrige leur solde en CHF. L'écart est un gain ou une perte de change (art.~960b CO). Le solde en devise ne bouge pas.
+
+\Needspace{5\baselineskip}
+\noindent\textbf{Un exemple}
+
+Votre compte porte 1'000.00 EUR, inscrits pour 950.00 CHF. Au 31 décembre, l'euro vaut 0.9300 CHF. Le compte vaut donc 930.00 CHF. Kesh passe une perte de change de 20.00 CHF.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Terminez les écritures de l'exercice.
+    \item Ouvrez \emph{Administration} → \emph{Exercices comptables}.
+    \item Sur la ligne de l'exercice, cliquez sur l'icône \emph{Réévaluer les devises}.
+    \item Vérifiez le cours de chaque devise.
+    \item S'il manque, récupérez-le ou saisissez-le dans \emph{Cours de change}, puis rouvrez la réévaluation.
+    \item Vérifiez l'écart et la contrepartie de chaque compte.
+    \item Cliquez sur \emph{Passer les écritures}.
+\end{keshetapes}
+
+\keshscreenshot{rd-reevaluation-apercu.png}{Réévaluer les devises : cours de clôture proposé, solde en devise, CHF actuel et cible, écart et écriture prévue.}
+
+\keshregles
+
+\begin{itemize}
+    \item La réévaluation est réservée au \emph{Comptable} et à l'\emph{Administrateur}, dans un exercice ouvert et multi-devises. % R149
+    \item Elle porte sur les comptes d'actif et de passif. Les charges et les produits ne se réévaluent pas. % R150
+    \item Kesh passe une écriture par compte, datée du dernier jour de l'exercice. Toutes passent, ou aucune. % R151
+    \item Un écart positif va au compte de gains, un écart négatif au compte de pertes. Les comptes propres du compte passent avant ceux de la société. % R152
+    \item Une nouvelle réévaluation n'ajoute que ce qui a changé depuis la précédente. % R153
+    \item Décochez un compte pour ne pas le réévaluer maintenant. La clôture reste bloquée tant qu'il garde un écart. % R154
+    \item Kesh traite 498 comptes à la fois. Au-delà, recommencez pour les suivants. % R155
+    \item Le journal d'audit garde le cours employé, sa source et son genre. % R156
+    \item Quitter la page avec un cours ou une case modifiés demande votre accord. Le bouton \emph{Fermer}, lui, perd la saisie sans rien demander. % R157
+\end{itemize}
+
+\Needspace{5\baselineskip}
+\noindent\textbf{Le cours de clôture employé}
+
+\begin{itemize}
+    \item Kesh prend le cours retenu par la société, selon le genre choisi (\S\ref{sec:cours-genres}). % R158
+    \item Si le cours du jour de clôture manque, il prend le cours mensuel du même mois, et le dit. \emph{Récupérer le cours du…} demande le cours du jour, une fois ce jour passé. % R159
+    \item Vous pouvez changer un cours dans la réévaluation. Il ne vaut que pour cette fois. % R160
+    \item La clôture, elle, vérifie au cours retenu. Pour clôturer à votre cours, saisissez-le dans \emph{Cours de change}. % R161
+\end{itemize}
+
+\begin{keshrefus}
+    réévaluer un exercice si un exercice plus ancien est encore ouvert & ses soldes peuvent encore changer & clôturez d'abord l'exercice plus ancien \\ % R162
+    réévaluer un compte sans cours de clôture & Kesh ne peut rien calculer & récupérez ou saisissez le cours dans \emph{Cours de change} \\ % R163
+    réévaluer avec un cours vidé pour un compte coché & même raison & entrez un cours, ou décochez le compte \\ % R164
+    réévaluer un compte archivé ou non imputable qui garde un solde & Kesh n'y écrit plus & réactivez-le, ou rendez-le imputable~: il bloque aussi la clôture \\ % R165
+    réévaluer dans une période verrouillée, ou avec un compte de différence inutilisable & Kesh ne pourrait pas écrire & levez le verrou (\S\ref{sec:verrou-periode}), ou changez de compte \\ % R166
+    modifier une écriture de réévaluation & elle résulte d'un calcul & supprimez-la, puis réévaluez de nouveau \\ % R167
+\end{keshrefus}
+
+\begin{itemize}
+    \item Une contre-passation ne corrige la réévaluation que pendant l'exercice. Datée d'après la clôture, elle tombe dans l'exercice suivant. % R168
+    \item Tenez en CHF les stocks, les immobilisations et le capital. Sur un compte en devise, ils bloqueraient la clôture. % R169
+    \item Si vous reprenez des livres tenus ailleurs, refaites la réévaluation dans Kesh, avec les cours de clôture d'origine. % R170
+\end{itemize}
+
+%%── 17 ──
+\subsection{Sauvegardes et exports}\label{sec:multi-devises-sauvegardes}
+
+\keshconcept
+
+Vos cours retenus appartiennent à votre société. La sauvegarde les garde donc. Les cours publiés par l'AFC appartiennent à l'installation~: Kesh les redemande.
+
+\keshmiseenoeuvre
+
+Après la restauration d'une sauvegarde, relisez les cours de l'AFC.
+
+\begin{keshetapes}
+    \item Ouvrez le tableau des cours (\S\ref{sec:cours-de-change}).
+    \item Cliquez sur \emph{Récupérer les cours manquants}.
+\end{keshetapes}
+
+\keshregles
+
+\begin{itemize}
+    \item La sauvegarde garde le réglage, puis la devise et les comptes propres de chaque compte. Elle garde aussi le mode et les genres de cours des exercices, et les cours retenus. % R171
+    \item Les cours retenus valent tout de suite. Une case copiée de l'AFC porte «~AFC (valeur publiée non relue)~» jusqu'à la récupération. Celle-ci peut révéler une correction. % R172
+    \item Une sauvegarde d'avant le multi-devises donne une société mono-devise. % R173
+    \item L'export de souveraineté contient les mêmes données (\S\ref{sec:exports}). % R174
+\end{itemize}
+
+\keshfintroisparties
