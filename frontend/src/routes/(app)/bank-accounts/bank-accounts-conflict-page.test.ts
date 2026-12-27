@@ -35,6 +35,7 @@ const archiveBankAccountMock = vi.fn<(id: number, version: number) => Promise<un
 const closeBankAccountMock = vi.fn<(id: number, version: number, date: string) => Promise<unknown>>();
 const reopenBankAccountMock = vi.fn<(id: number, version: number) => Promise<unknown>>();
 const createBankAccountMock = vi.fn<(payload: unknown) => Promise<unknown>>();
+const linkMock = vi.fn<(id: number, accountId: number | null, version: number) => Promise<unknown>>();
 const enterOpeningBalanceMock = vi.fn<(id: number, payload: unknown) => Promise<unknown>>();
 vi.mock('$lib/features/bank-accounts/bank-accounts.api', () => ({
 	enterOpeningBalance: (id: number, payload: unknown) => enterOpeningBalanceMock(id, payload),
@@ -46,7 +47,8 @@ vi.mock('$lib/features/bank-accounts/bank-accounts.api', () => ({
 	closeBankAccount: (id: number, version: number, date: string) =>
 		closeBankAccountMock(id, version, date),
 	reopenBankAccount: (id: number, version: number) => reopenBankAccountMock(id, version),
-	updateBankAccountJournalLink: vi.fn(),
+	updateBankAccountJournalLink: (id: number, accountId: number | null, version: number) =>
+		linkMock(id, accountId, version),
 }));
 
 const getInvoiceSettingsMock = vi.fn<() => Promise<Record<string, unknown>>>();
@@ -623,6 +625,99 @@ describe('solde d’ouverture — compte clos ou archivé ailleurs (Story 119-2,
 		expect(r.getByTestId('opening-balance-dialog')).toBeTruthy();
 		expect(listCalls()).toBe(avant);
 		expect(r.queryByTestId('bank-accounts-stale-notice')).toBeNull();
+	});
+});
+
+// Story 119-2 (#1361) — *Lier* et *Délier* gardaient la version lue à l'ouverture : chaque clic
+// rendait le même 409.
+describe('Lier et Délier — conflit de version (Story 119-2, #1361)', () => {
+	const CAISSE = account({ id: 42, number: '1000', name: 'Caisse' });
+	const RELU = 'Conflit de version : le compte a été relu. La liste montre le lien enregistré';
+
+	beforeEach(() => {
+		fetchAccountsMock.mockResolvedValue([BANQUE, AUTRE, CAISSE]);
+		linkMock.mockImplementation(async () => ({ ...BA, version: 9 }));
+	});
+
+	async function ouvrir(r: Rendered) {
+		await fireEvent.click(await r.findByTestId('link-button-5'));
+		await r.findByTestId('bank-account-journal-link-form');
+	}
+	const selecteur = (r: Rendered) => r.getByTestId('journal-account-select') as HTMLSelectElement;
+	const choisir = (r: Rendered, compte: AccountResponse) =>
+		fireEvent.change(selecteur(r), { target: { value: String(compte.id) } });
+
+	it('Lier, lien changé ailleurs : le lien relu est montré et dit, le clic suivant part à la version relue', async () => {
+		const r = render(Page);
+		await ouvrir(r);
+		await choisir(r, CAISSE);
+		const avant = listCalls();
+		listBankAccountsMock.mockResolvedValue([
+			{ ...BA, version: 3, journalAccountId: AUTRE.id },
+			AUTRE_COMPTE,
+		]);
+		linkMock.mockRejectedValueOnce(conflict409());
+		await fireEvent.click(r.getByTestId('submit-link'));
+
+		expect((await r.findByTestId('form-error')).textContent).toContain(RELU);
+		expect(linkMock.mock.calls).toEqual([[5, CAISSE.id, 2]]);
+		expect(listCalls()).toBe(avant + 1);
+		expect(selecteur(r).value).toBe(String(AUTRE.id));
+
+		await choisir(r, CAISSE);
+		await fireEvent.click(r.getByTestId('submit-link'));
+		await waitFor(() => expect(linkMock).toHaveBeenLastCalledWith(5, CAISSE.id, 3));
+	});
+
+	it('Lier, seul le nom a changé ailleurs : le choix non enregistré revient au lien enregistré', async () => {
+		const r = render(Page);
+		await ouvrir(r);
+		await choisir(r, CAISSE);
+		listBankAccountsMock.mockResolvedValue([{ ...BA, version: 3, bankName: 'BCV bis' }, AUTRE_COMPTE]);
+		linkMock.mockRejectedValueOnce(conflict409());
+		await fireEvent.click(r.getByTestId('submit-link'));
+
+		expect((await r.findByTestId('form-error')).textContent).toContain(RELU);
+		expect(selecteur(r).value).toBe(String(BANQUE.id));
+		expect((r.getByTestId('submit-link') as HTMLButtonElement).disabled).toBe(true);
+	});
+
+	it('Délier : le même message, et le clic suivant part à la version relue', async () => {
+		const r = render(Page);
+		await ouvrir(r);
+		listBankAccountsMock.mockResolvedValue([{ ...BA, version: 3 }, AUTRE_COMPTE]);
+		linkMock.mockRejectedValueOnce(conflict409());
+		await fireEvent.click(r.getByTestId('unlink-button'));
+
+		expect((await r.findByTestId('form-error')).textContent).toContain(RELU);
+		await fireEvent.click(r.getByTestId('unlink-button'));
+		await waitFor(() => expect(linkMock).toHaveBeenLastCalledWith(5, null, 3));
+	});
+
+	it('compte relu clos : le formulaire se referme sur « n’est plus affiché »', async () => {
+		const r = render(Page);
+		await ouvrir(r);
+		await choisir(r, CAISSE);
+		listBankAccountsMock.mockResolvedValue([AUTRE_COMPTE]);
+		linkMock.mockRejectedValueOnce(closed409());
+		await fireEvent.click(r.getByTestId('submit-link'));
+
+		expect(await r.findByTestId('bank-accounts-stale-notice')).toBeTruthy();
+		expect(r.queryByTestId('bank-account-journal-link-form')).toBeNull();
+	});
+
+	it('relecture en échec : le message du serveur, jamais « relu », et le choix reste', async () => {
+		const r = render(Page);
+		await ouvrir(r);
+		await choisir(r, CAISSE);
+		listBankAccountsMock.mockRejectedValue({ code: 'NETWORK_ERROR', message: 'coupé', status: 0 });
+		linkMock.mockRejectedValueOnce(conflict409());
+		await fireEvent.click(r.getByTestId('submit-link'));
+
+		const erreur = await r.findByTestId('form-error');
+		expect(erreur.textContent).toContain('Conflit de version — la ressource a été modifiée');
+		expect(erreur.textContent).not.toContain('relu');
+		expect(selecteur(r).value).toBe(String(CAISSE.id));
 	});
 });
 

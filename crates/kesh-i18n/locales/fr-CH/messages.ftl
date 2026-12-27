@@ -2175,6 +2175,8 @@ bank-accounts-conflict-merged = Conflit de version : les champs que vous n’avi
 bank-accounts-conflict-already-saved = Ces valeurs étaient déjà enregistrées.
 bank-accounts-conflict-reload-failed = Conflit de version et relecture impossible — rechargez la page.
 bank-accounts-conflict-reloaded = Conflit de version : le compte a été relu, enregistrez de nouveau.
+# Story 119-2 (#1361) — Lier et Délier relisent le compte sur un conflit de version.
+bank-accounts-link-conflict-reloaded = Conflit de version : le compte a été relu. La liste montre le lien enregistré ; refaites votre choix si nécessaire.
 bank-accounts-conflict-yes = oui
 bank-accounts-conflict-no = non
 bank-accounts-labels-loading = Chargement…

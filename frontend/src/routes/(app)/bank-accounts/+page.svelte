@@ -371,7 +371,8 @@
 	 * remplacerait tout l'écran, formulaire et saisie compris) et chaque lecture qui échoue garde
 	 * sa valeur précédente : la liste des comptes, les comptes du plan (`accounts`), les
 	 * destinations de versement (`payoutPool`) et les comptes de créance désignés
-	 * (`claimAccountIds`). Seul le jugement d'un conflit de version de la modification le demande.
+	 * (`claimAccountIds`). Le demandent le jugement d'un conflit de version de la modification et
+	 * celui de *Lier* et *Délier* (Story 119-2, #1361).
 	 * La liste des libellés (`labelAccounts`, archivés compris) garde sa valeur précédente sur échec,
 	 * que la relecture soit silencieuse ou non (Story 114-6, #1860).
 	 */
@@ -1290,21 +1291,30 @@
 	 * la réouverture ne le demandent pas : le compte qu'elles visent est légitimement clos ou
 	 * archivé. Tout autre `409` (`PROVIDER_ACCOUNT_IN_USE`…) ou autre `404` (`ACCOUNT_NOT_FOUND`)
 	 * ne relit rien.
+	 *
+	 * Story 119-2 (#1361) — rend `true` si la liste a été relue. *Lier* et *Délier* le demandent,
+	 * avec `silent` : une relecture en échec ne remplace pas l'écran, et le formulaire garde le
+	 * message du serveur.
 	 */
-	async function refreshAfterVersionConflict(err: unknown, closeIfStale = false): Promise<void> {
+	async function refreshAfterVersionConflict(
+		err: unknown,
+		closeIfStale = false,
+		opts: { silent?: boolean } = {},
+	): Promise<boolean> {
 		if (
 			!isApiError(err) ||
 			(err.code !== 'OPTIMISTIC_LOCK_CONFLICT' &&
 				err.code !== 'BANK_IMPORT_BANK_ACCOUNT_NOT_FOUND' &&
 				!(closeIfStale && err.code === 'BANK_ACCOUNT_CLOSED'))
 		) {
-			return;
+			return false;
 		}
-		await reload();
+		const reread = await reload(opts);
 		if (closeIfStale && 'id' in mode && isGoneOrStale(mode.id)) {
 			closeForm();
 			staleNotice = true;
 		}
+		return reread;
 	}
 
 	/**
@@ -1955,6 +1965,7 @@
 										{claimAccountIds}
 										onSuccess={handleJournalUpdated}
 										onCancel={closeForm}
+										onConflict={(err) => refreshAfterVersionConflict(err, true, { silent: true })}
 									/>
 								</td>
 							</tr>
