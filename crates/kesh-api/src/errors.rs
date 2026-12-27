@@ -9366,9 +9366,36 @@ impl IntoResponse for AppError {
                     });
                     (StatusCode::CONFLICT, Json(body)).into_response()
                 }
-                // Réactivation d'un contact (#N) : pas encore écrit.
-                DbError::ContactClientNumberTaken { .. } => {
-                    build_response(StatusCode::CONFLICT, "CLIENT_NUMBER_ALREADY_EXISTS", "")
+                // Réactivation d'un contact archivé (#N) — un contact actif porte son
+                // numéro de client : même code que le doublon à la saisie, et le
+                // porteur nommé dans le message et dans `details`.
+                DbError::ContactClientNumberTaken {
+                    contact_id,
+                    contact_name,
+                    client_number,
+                } => {
+                    let fallback = format!(
+                        "Ce contact ne peut pas être réactivé : le contact actif « {contact_name} » porte le même numéro de client ({client_number}). Utilisez « {contact_name} », ou changez d’abord son numéro."
+                    );
+                    let mut args = FluentArgs::new();
+                    args.set("name", contact_name.clone());
+                    args.set("number", client_number.clone());
+                    let body = serde_json::json!({
+                        "error": {
+                            "code": "CLIENT_NUMBER_ALREADY_EXISTS",
+                            "message": t_args(
+                                "error-contact-reactivate-client-number-taken",
+                                &fallback,
+                                &args,
+                            ),
+                            "details": {
+                                "contactId": contact_id,
+                                "contactName": contact_name,
+                                "clientNumber": client_number,
+                            },
+                        }
+                    });
+                    (StatusCode::CONFLICT, Json(body)).into_response()
                 }
                 DbError::IllegalStateTransition(m) => {
                     tracing::warn!("illegal state: {m}");

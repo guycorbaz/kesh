@@ -370,8 +370,8 @@ pub async fn reconcile_client_numbers_tolerant(
 ///
 /// Les contacts **archivés** sont réconciliés aussi (cohérence du parc) mais
 /// ne participent pas aux collisions : la colonne générée les exclut de la
-/// contrainte, et aucune route ne réactive (cf. § Périmètre de la story). Un
-/// archivé dont la canonique est trop longue est **sauté** (Story 106-1,
+/// contrainte, et `contacts::reactivate` recalcule la canonique avant de les y
+/// remettre (#N). Un archivé dont la canonique est trop longue est **sauté** (Story 106-1,
 /// #2133) : ni refusé, ni écrit, sa canonique stockée garde sa valeur.
 ///
 /// Retourne le nombre de lignes écrites.

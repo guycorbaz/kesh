@@ -643,7 +643,7 @@ contact-duplicate-heading = Contacts déjà enregistrés qui pourraient correspo
 contact-duplicate-others-count-one = et 1 autre
 contact-duplicate-others-count = et { $count } autres
 contact-duplicate-ide-active = Ce numéro IDE est déjà porté par { $name }.
-contact-duplicate-ide-archived = Ce numéro IDE est déjà porté par { $name }, qui est archivé. Un IDE reste réservé même après archivage : l'enregistrement sera refusé.
+contact-duplicate-ide-archived = Ce numéro IDE est déjà porté par { $name }, qui est archivé : l’enregistrement sera refusé. Réactivez plutôt ce contact depuis la liste, avec « Inclure archivés ».
 contact-form-client-number = Numéro de client
 contact-form-client-number-hint = Figure sur le PDF de facture, pour que votre client rapproche de son dossier fournisseur.
 contact-type-personne = Personne
@@ -654,6 +654,10 @@ contact-form-cancel = Annuler
 contact-list-new = Nouveau contact
 contact-list-edit = Modifier
 contact-list-archive = Archiver
+# Réactivation d'un contact archivé (#N).
+contact-list-reactivate = Réactiver
+contact-list-reactivate-aria = Réactiver { $name }
+contact-reactivated-success = Contact « { $name } » réactivé
 contact-archive-confirm = Archiver
 contact-archive-cancel = Annuler
 contact-col-name = Nom
@@ -675,7 +679,7 @@ contact-created-success = Contact créé
 contact-updated-success = Contact modifié
 contact-archived-success = Contact archivé
 contact-archive-confirm-title = Archiver le contact ?
-contact-archive-confirm-body = Le contact ne sera plus visible dans la liste par défaut. Vous pourrez toujours le consulter en activant « Inclure archivés ».
+contact-archive-confirm-body = Le contact ne sera plus visible dans la liste par défaut. Vous pourrez toujours le consulter ou le réactiver en activant « Inclure archivés ».
 contact-error-name-required = Le nom est obligatoire
 contact-error-name-too-long = Le nom doit faire au plus 255 caractères
 contact-error-email-invalid = Format d'email invalide
@@ -4302,6 +4306,7 @@ audit-log-action-reconciliation-rule-updated = Règle d'affectation modifiée
 audit-log-action-reconciliation-rule-deleted = Règle d'affectation supprimée
 audit-log-action-reconciliation-rule-applied = Règle d'affectation appliquée
 audit-log-action-contact-created = Contact créé
+audit-log-action-contact-reactivated = Contact réactivé
 audit-log-action-contact-updated = Contact modifié
 audit-log-action-contact-archived = Contact archivé
 audit-log-action-contact-person-created = Personne de contact créée
@@ -6923,6 +6928,7 @@ contacts-client-number-issues-error = Les numéros de client à corriger n’ont
 
 # Story 72-6a (#2083) — un client qui a des factures émises le reste.
 error-contact-client-has-invoices = Ce contact a des factures émises : il reste client.
+error-contact-reactivate-client-number-taken = Ce contact ne peut pas être réactivé : le contact actif « { $name } » porte le même numéro de client ({ $number }). Utilisez « { $name } », ou changez d’abord son numéro.
 contact-form-is-client-locked-hint-one = Ce contact a 1 facture émise : il reste client.
 contact-form-is-client-locked-hint = Ce contact a { $count } factures émises : il reste client.
 

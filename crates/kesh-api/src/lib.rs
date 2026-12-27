@@ -958,6 +958,10 @@ pub fn build_router_avec_registre(
             "/api/v1/contacts/{id}/archive",
             put(routes::contacts::archive_contact),
         )
+        .route(
+            "/api/v1/contacts/{id}/reactivate",
+            put(routes::contacts::reactivate_contact),
+        )
         // #213 : personnes de contact d'une entreprise (CRM, informatif).
         .route(
             "/api/v1/contacts/{id}/persons",

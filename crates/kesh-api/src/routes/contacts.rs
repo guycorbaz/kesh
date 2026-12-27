@@ -178,6 +178,13 @@ pub struct ArchiveContactRequest {
     pub version: i32,
 }
 
+/// Corps de `PUT /contacts/{id}/reactivate` (#N).
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReactivateContactRequest {
+    pub version: i32,
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ContactResponse {
@@ -898,6 +905,37 @@ pub async fn archive_contact(
             invoices::count_issued_by_contact(&state.pool, contact.company_id, contact.id).await?;
         contact_response_with_label(contact, &company, &state.i18n, n)
     }))
+}
+
+/// PUT /api/v1/contacts/{id}/reactivate — réactive un contact archivé (#N).
+///
+/// Un contact déjà actif est rendu tel quel. `409 CLIENT_NUMBER_ALREADY_EXISTS`
+/// quand un contact actif porte son numéro de client, avec le porteur dans
+/// `details`. La société est filtrée par le dépôt : `404` pour celle d'un autre.
+pub async fn reactivate_contact(
+    State(state): State<AppState>,
+    Extension(current_user): Extension<CurrentUser>,
+    Path(id): Path<i64>,
+    Json(req): Json<ReactivateContactRequest>,
+) -> Result<Json<ContactResponse>, AppError> {
+    let contact = contacts::reactivate(
+        &state.pool,
+        current_user.company_id,
+        id,
+        req.version,
+        current_user.acteur(),
+    )
+    .await
+    .map_err(map_contact_error)?;
+
+    let company = get_company_for(&current_user, &state.pool).await?;
+    let n = invoices::count_issued_by_contact(&state.pool, contact.company_id, contact.id).await?;
+    Ok(Json(contact_response_with_label(
+        contact,
+        &company,
+        &state.i18n,
+        n,
+    )))
 }
 
 // ---------------------------------------------------------------------------

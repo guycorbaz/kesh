@@ -649,7 +649,7 @@ contact-duplicate-heading = Contatti già registrati che potrebbero corrisponder
 contact-duplicate-others-count-one = e 1 altro
 contact-duplicate-others-count = e altri { $count }
 contact-duplicate-ide-active = Questo numero IDI appartiene già a { $name }.
-contact-duplicate-ide-archived = Questo numero IDI appartiene già a { $name }, che è archiviato. Un IDI resta riservato anche dopo l'archiviazione: la registrazione sarà rifiutata.
+contact-duplicate-ide-archived = Questo numero IDI appartiene già a { $name }, che è archiviato: la registrazione sarà rifiutata. Riattivate piuttosto questo contatto dall’elenco, con « Includi archiviati ».
 contact-form-client-number = Numero cliente
 contact-form-client-number-hint = Appare sul PDF della fattura, affinché il cliente possa abbinarla al proprio dossier fornitori.
 contact-type-personne = Persona
@@ -660,6 +660,10 @@ contact-form-cancel = Annulla
 contact-list-new = Nuovo contatto
 contact-list-edit = Modifica
 contact-list-archive = Archivia
+# Riattivazione di un contatto archiviato (#N).
+contact-list-reactivate = Riattivare
+contact-list-reactivate-aria = Riattivare { $name }
+contact-reactivated-success = Contatto « { $name } » riattivato
 contact-archive-confirm = Archivia
 contact-archive-cancel = Annulla
 contact-col-name = Nome
@@ -681,7 +685,7 @@ contact-created-success = Contatto creato
 contact-updated-success = Contatto aggiornato
 contact-archived-success = Contatto archiviato
 contact-archive-confirm-title = Archiviare il contatto?
-contact-archive-confirm-body = Il contatto non sarà più visibile nell'elenco predefinito. Potrai comunque consultarlo attivando « Includi archiviati ».
+contact-archive-confirm-body = Il contatto non sarà più visibile nell'elenco predefinito. Potrai comunque consultarlo o riattivarlo attivando « Includi archiviati ».
 contact-error-name-required = Il nome è obbligatorio
 contact-error-name-too-long = Il nome deve contenere al massimo 255 caratteri
 contact-error-email-invalid = Formato e-mail non valido
@@ -4217,6 +4221,7 @@ audit-log-action-reconciliation-rule-updated = Regola di assegnazione aggiornata
 audit-log-action-reconciliation-rule-deleted = Regola di assegnazione eliminata
 audit-log-action-reconciliation-rule-applied = Regola di assegnazione applicata
 audit-log-action-contact-created = Contatto creato
+audit-log-action-contact-reactivated = Contatto riattivato
 audit-log-action-contact-updated = Contatto aggiornato
 audit-log-action-contact-archived = Contatto archiviato
 audit-log-action-contact-person-created = Persona di contatto creata
@@ -6820,6 +6825,7 @@ contacts-client-number-issues-error = Non è stato possibile leggere i numeri cl
 
 # Story 72-6a (#2083) — un client qui a des factures émises le reste.
 error-contact-client-has-invoices = Questo contatto ha fatture emesse: resta cliente.
+error-contact-reactivate-client-number-taken = Questo contatto non può essere riattivato: il contatto attivo « { $name } » ha lo stesso numero cliente ({ $number }). Utilizzate « { $name } », o modificate prima il suo numero.
 contact-form-is-client-locked-hint-one = Questo contatto ha 1 fattura emessa: resta cliente.
 contact-form-is-client-locked-hint = Questo contatto ha { $count } fatture emesse: resta cliente.
 

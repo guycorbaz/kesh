@@ -1,10 +1,10 @@
 //! Repository CRUD pour `Contact` (Story 4.1).
 //!
 //! Pattern strictement calqué sur `accounts.rs` post-Story 3.5 :
-//! - Toutes les mutations (`create`, `update`, `archive`) acceptent l'`Acteur`
+//! - Toutes les mutations (`create`, `update`, `archive`, `reactivate`) acceptent l'`Acteur`
 //!   (l'utilisateur et, pour une clé d'API, la clé) et insèrent une entrée `audit_log` dans la même transaction.
 //! - Rollback explicite sur erreur audit (cohérence stylistique).
-//! - Convention `details_json` : snapshot direct pour create/archive,
+//! - Convention `details_json` : snapshot direct pour create/archive/reactivate,
 //!   wrapper `{before, after}` pour update.
 //!
 //! Pagination + filtres dynamiques via `sqlx::QueryBuilder` (pattern
@@ -823,17 +823,110 @@ pub async fn archive(
     Ok(contact)
 }
 
-/// Réactive un contact archivé (#N).
+/// Réactive un contact archivé (#N) : `active = TRUE`, `version + 1`, une ligne
+/// d'audit `contact.reactivated`, dans la même transaction. Rien d'autre ne change :
+/// ni l'IDE (unique archivés compris, donc libre), ni les personnes de contact.
+///
+/// Dans l'ordre : contact absent ou d'une autre société → [`DbError::NotFound`] ;
+/// version périmée → [`DbError::OptimisticLockConflict`], **avant** le no-op (comme
+/// `accounts::reactivate`) ; déjà actif → rendu tel quel, ni version ni audit ;
+/// numéro de client porté par un contact actif → [`DbError::ContactClientNumberTaken`],
+/// qui nomme ce contact, sans rien écrire.
+///
+/// Les deux colonnes du numéro sont **recalculées**, jamais recopiées : la canonique
+/// d'un archivé peut être vide ou périmée (`backfill::backfill_client_number_canonical`
+/// saute un archivé trop long), et le contact échapperait à l'unicité.
+///
+/// Le porteur se cherche par une lecture simple : un numéro pris au même instant est
+/// refusé par la contrainte `uq_contacts_company_client_number` à l'`UPDATE`.
 pub async fn reactivate(
-    _pool: &MySqlPool,
-    _company_id: i64,
-    _id: i64,
-    _version: i32,
-    _acteur: Acteur,
+    pool: &MySqlPool,
+    company_id: i64,
+    id: i64,
+    version: i32,
+    acteur: Acteur,
 ) -> Result<Contact, DbError> {
-    Err(DbError::Invariant(
-        "réactivation : pas encore écrite".into(),
-    ))
+    let mut tx = pool.begin().await.map_err(map_db_error)?;
+
+    let before =
+        sqlx::query_as::<_, Contact>(&format!("{FIND_BY_ID_SQL} AND company_id = ? FOR UPDATE"))
+            .bind(id)
+            .bind(company_id)
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(map_db_error)?;
+    let Some(before) = before else {
+        tx.rollback().await.map_err(map_db_error)?;
+        return Err(DbError::NotFound);
+    };
+    if before.version != version {
+        tx.rollback().await.map_err(map_db_error)?;
+        return Err(DbError::OptimisticLockConflict);
+    }
+    if before.active {
+        tx.rollback().await.map_err(map_db_error)?;
+        return Ok(before);
+    }
+
+    let (client_number, client_number_canonical) =
+        client_number_columns(before.client_number.as_deref());
+    if let Some(canonical) = &client_number_canonical {
+        let holder = sqlx::query_as::<_, (i64, String, String)>(
+            "SELECT id, name, client_number FROM contacts \
+             WHERE company_id = ? AND client_number_uniq = ? AND id <> ?",
+        )
+        .bind(company_id)
+        .bind(canonical)
+        .bind(id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(map_db_error)?;
+        if let Some((contact_id, contact_name, client_number)) = holder {
+            tx.rollback().await.map_err(map_db_error)?;
+            return Err(DbError::ContactClientNumberTaken {
+                contact_id,
+                contact_name,
+                client_number,
+            });
+        }
+    }
+
+    sqlx::query(
+        "UPDATE contacts SET active = TRUE, client_number = ?, client_number_canonical = ?, \
+         version = version + 1 WHERE id = ? AND company_id = ?",
+    )
+    .bind(&client_number)
+    .bind(&client_number_canonical)
+    .bind(id)
+    .bind(company_id)
+    .execute(&mut *tx)
+    .await
+    .map_err(map_db_error)?;
+
+    let contact = sqlx::query_as::<_, Contact>(FIND_BY_ID_SQL)
+        .bind(id)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(map_db_error)?;
+
+    if let Err(e) = audit_log::insert_in_tx(
+        &mut tx,
+        NewAuditLogEntry::par(
+            acteur,
+            "contact.reactivated".to_string(),
+            "contact".to_string(),
+            id,
+            Some(contact_snapshot_json(&contact)),
+        ),
+    )
+    .await
+    {
+        tx.rollback().await.map_err(map_db_error)?;
+        return Err(e);
+    }
+
+    tx.commit().await.map_err(map_db_error)?;
+    Ok(contact)
 }
 
 // ---------------------------------------------------------------------------
@@ -2521,9 +2614,8 @@ mod tests {
     ///
     /// La contrainte porte sur la colonne générée `client_number_uniq`, nulle
     /// dès que le contact est archivé : le numéro redevient donc attribuable.
-    /// Sans cette unicité partielle, le numéro serait brûlé À VIE — un contact
-    /// archivé n'étant pas modifiable et aucune route de désarchivage
-    /// n'existant, aucun recours applicatif ne le libérerait.
+    /// Sans cette unicité partielle, il faudrait réactiver le contact archivé pour
+    /// lui retirer son numéro. La réactivation refuse, elle, un numéro repris.
     #[tokio::test]
     async fn archived_contact_releases_its_client_number() {
         let pool = test_pool().await;

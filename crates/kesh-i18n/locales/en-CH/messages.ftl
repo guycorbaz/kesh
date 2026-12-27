@@ -649,7 +649,7 @@ contact-duplicate-heading = Existing contacts that might match
 contact-duplicate-others-count-one = and 1 more
 contact-duplicate-others-count = and { $count } more
 contact-duplicate-ide-active = This UID number already belongs to { $name }.
-contact-duplicate-ide-archived = This UID number already belongs to { $name }, which is archived. A UID stays reserved even after archiving: saving will be refused.
+contact-duplicate-ide-archived = This UID number already belongs to { $name }, which is archived: saving will be refused. Reactivate that contact from the list instead, with “Include archived”.
 contact-form-client-number = Client number
 contact-form-client-number-hint = Appears on the invoice PDF so your client can match it to their supplier file.
 contact-type-personne = Person
@@ -660,6 +660,10 @@ contact-form-cancel = Cancel
 contact-list-new = New contact
 contact-list-edit = Edit
 contact-list-archive = Archive
+# Reactivating an archived contact (#N).
+contact-list-reactivate = Reactivate
+contact-list-reactivate-aria = Reactivate { $name }
+contact-reactivated-success = Contact “{ $name }” reactivated
 contact-archive-confirm = Archive
 contact-archive-cancel = Cancel
 contact-col-name = Name
@@ -681,7 +685,7 @@ contact-created-success = Contact created
 contact-updated-success = Contact updated
 contact-archived-success = Contact archived
 contact-archive-confirm-title = Archive contact?
-contact-archive-confirm-body = The contact will no longer appear in the default list. You can still view it by enabling "Include archived".
+contact-archive-confirm-body = The contact will no longer appear in the default list. You can still view or reactivate it by enabling "Include archived".
 contact-error-name-required = Name is required
 contact-error-name-too-long = Name must be at most 255 characters
 contact-error-email-invalid = Invalid email format
@@ -4222,6 +4226,7 @@ audit-log-action-reconciliation-rule-updated = Reconciliation rule updated
 audit-log-action-reconciliation-rule-deleted = Reconciliation rule deleted
 audit-log-action-reconciliation-rule-applied = Reconciliation rule applied
 audit-log-action-contact-created = Contact created
+audit-log-action-contact-reactivated = Contact reactivated
 audit-log-action-contact-updated = Contact updated
 audit-log-action-contact-archived = Contact archived
 audit-log-action-contact-person-created = Contact person created
@@ -6825,6 +6830,7 @@ contacts-client-number-issues-error = The customer numbers to correct could not 
 
 # Story 72-6a (#2083) — un client qui a des factures émises le reste.
 error-contact-client-has-invoices = This contact has issued invoices: it stays a client.
+error-contact-reactivate-client-number-taken = This contact cannot be reactivated: the active contact “{ $name }” has the same client number ({ $number }). Use “{ $name }”, or change its number first.
 contact-form-is-client-locked-hint-one = This contact has 1 issued invoice: it stays a client.
 contact-form-is-client-locked-hint = This contact has { $count } issued invoices: it stays a client.
 

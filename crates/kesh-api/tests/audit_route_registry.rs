@@ -746,6 +746,7 @@ const LIB_ROUTES: &[(&str, &str, Status, Rejeu)] = &[
     ("post", "contacts::create_contact", Traced, SansEcritureAuJournal),
     ("put", "contacts::update_contact", Traced, SansEcritureAuJournal),
     ("put", "contacts::archive_contact", Traced, SansEcritureAuJournal),
+    ("put", "contacts::reactivate_contact", Traced, SansEcritureAuJournal),
     ("post", "contact_persons::create_person", Traced, SansEcritureAuJournal),
     ("put", "contact_persons::update_person", Traced, SansEcritureAuJournal),
     ("delete", "contact_persons::delete_person", Traced, SansEcritureAuJournal),

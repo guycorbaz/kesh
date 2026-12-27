@@ -315,9 +315,8 @@ mod tests {
     /// ⚠️ `contact-duplicate-ide-archived` doit **dire autre chose** que
     /// `contact-duplicate-ide-active` : c'est ce libellé-là qui est le
     /// **recours** de l'utilisateur. Sans la mention « archivé », il reçoit un
-    /// avertissement sur un contact introuvable dans son carnet, qu'il ne
-    /// pourra ni modifier ni désarchiver, et dont il ne comprendra pas le `409`
-    /// qui suit.
+    /// avertissement sur un contact introuvable dans son carnet, sans savoir qu'il
+    /// peut le réactiver, et ne comprend pas le `409` qui suit.
     #[test]
     fn duplicate_probe_labels_are_translated_in_all_four_locales() {
         let bundle = I18nBundle::load(&locales_dir()).unwrap();
@@ -354,7 +353,7 @@ mod tests {
             assert_ne!(
                 actif, archive,
                 "en {locale:?}, l'avertissement du porteur archivé doit DIRE \
-                 autre chose — c'est lui qui explique le 409 sans recours"
+                 autre chose — c'est lui qui donne le recours"
             );
         }
     }

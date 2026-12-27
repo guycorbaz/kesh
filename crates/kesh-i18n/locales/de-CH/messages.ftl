@@ -649,7 +649,7 @@ contact-duplicate-heading = Bereits erfasste Kontakte, die passen könnten
 contact-duplicate-others-count-one = und 1 weiterer
 contact-duplicate-others-count = und { $count } weitere
 contact-duplicate-ide-active = Diese UID-Nummer gehört bereits { $name }.
-contact-duplicate-ide-archived = Diese UID-Nummer gehört bereits { $name }, archiviert. Eine UID bleibt auch nach der Archivierung reserviert: die Erfassung wird abgelehnt.
+contact-duplicate-ide-archived = Diese UID-Nummer gehört bereits { $name }, archiviert: die Erfassung wird abgelehnt. Reaktivieren Sie stattdessen diesen Kontakt in der Liste, mit „Archivierte einschliessen“.
 contact-form-client-number = Kundennummer
 contact-form-client-number-hint = Erscheint auf der Rechnungs-PDF, damit Ihr Kunde sie ihrem Lieferantendossier zuordnen kann.
 contact-type-personne = Person
@@ -660,6 +660,10 @@ contact-form-cancel = Abbrechen
 contact-list-new = Neuer Kontakt
 contact-list-edit = Bearbeiten
 contact-list-archive = Archivieren
+# Reaktivierung eines archivierten Kontakts (#N).
+contact-list-reactivate = Reaktivieren
+contact-list-reactivate-aria = { $name } reaktivieren
+contact-reactivated-success = Kontakt „{ $name }“ reaktiviert
 contact-archive-confirm = Archivieren
 contact-archive-cancel = Abbrechen
 contact-col-name = Name
@@ -681,7 +685,7 @@ contact-created-success = Kontakt erstellt
 contact-updated-success = Kontakt aktualisiert
 contact-archived-success = Kontakt archiviert
 contact-archive-confirm-title = Kontakt archivieren?
-contact-archive-confirm-body = Der Kontakt wird standardmässig nicht mehr angezeigt. Sie können ihn weiterhin über „Archivierte einschliessen" einsehen.
+contact-archive-confirm-body = Der Kontakt wird standardmässig nicht mehr angezeigt. Sie können ihn weiterhin über „Archivierte einschliessen" einsehen oder reaktivieren.
 contact-error-name-required = Der Name ist erforderlich
 contact-error-name-too-long = Der Name darf höchstens 255 Zeichen enthalten
 contact-error-email-invalid = Ungültiges E-Mail-Format
@@ -4216,6 +4220,7 @@ audit-log-action-reconciliation-rule-updated = Zuordnungsregel aktualisiert
 audit-log-action-reconciliation-rule-deleted = Zuordnungsregel gelöscht
 audit-log-action-reconciliation-rule-applied = Zuordnungsregel angewendet
 audit-log-action-contact-created = Kontakt erstellt
+audit-log-action-contact-reactivated = Kontakt reaktiviert
 audit-log-action-contact-updated = Kontakt aktualisiert
 audit-log-action-contact-archived = Kontakt archiviert
 audit-log-action-contact-person-created = Kontaktperson erstellt
@@ -6819,6 +6824,7 @@ contacts-client-number-issues-error = Die zu korrigierenden Kundennummern konnte
 
 # Story 72-6a (#2083) — un client qui a des factures émises le reste.
 error-contact-client-has-invoices = Dieser Kontakt hat ausgestellte Rechnungen: Er bleibt Kunde.
+error-contact-reactivate-client-number-taken = Dieser Kontakt kann nicht reaktiviert werden: Der aktive Kontakt „{ $name }“ hat dieselbe Kundennummer ({ $number }). Verwenden Sie „{ $name }“, oder ändern Sie zuerst dessen Nummer.
 contact-form-is-client-locked-hint-one = Dieser Kontakt hat 1 ausgestellte Rechnung: Er bleibt Kunde.
 contact-form-is-client-locked-hint = Dieser Kontakt hat { $count } ausgestellte Rechnungen: Er bleibt Kunde.
 
