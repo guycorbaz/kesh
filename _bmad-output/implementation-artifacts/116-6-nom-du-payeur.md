@@ -217,6 +217,7 @@ confermare il cliente. » / « When in doubt, Kesh asks you to choose the invoic
 | M16 : retour à la contenance de texte, ferme dans un mot (D5) | `contenance_dans_un_mot_douteuse`, `nom_dans_un_mot_reste_propose` |
 | M17 : ligne sans numéro de client ni localité ; case non reliée à la phrase tombée | `ReconciliationProposals.test.ts`, deux cas |
 | M18 : accent décomposé tenu pour une fin de mot | `contenance_dans_un_mot_douteuse` |
+| M19 : écarts traités triés avant de réappliquer les choix | `ReconciliationProposals.test.ts`, écart traité sur une facture choisie |
 | M13 : panneau fermé dès la coche | `reconciliation-payer-name.spec.ts`, au clavier ; `ReconciliationProposals.test.ts`, clic sur un bouton radio |
 
 ## Recette visuelle
@@ -300,6 +301,9 @@ client » ; les règles d'affectation, dont *Contrepartie contient* ; la notatio
   un nom que la banque coupe au milieu d'un mot demande une confirmation à chaque paiement (D5) ; collé sans espace, un nom de
   deux mots (« DUPONTMARTIN » pour « Martin Dupont ») n'est pas reconnu, comme avant, et la facture reste proposée par son
   montant ;
+  un nom dont les accents sont écrits à part (forme décomposée), dans la banque ou la fiche seulement, ne se reconnaît pas par
+  contenance, comme avant : « Müller » ainsi écrit seul pour « Anna Müller » ne compte pas ; de même, deux homonymes dont l'un est
+  écrit ainsi, ou avec une espace double, ne montrent ni numéro de client ni localité ;
   un nom réduit à un signe (« - ») est contenu dans tout nom qui porte ce signe, « Jean-Pierre Dupont » par exemple, et vaut `1.0` :
   un signe n'est pas l'intérieur d'un mot, et D5 ne change pas ce cas.
 - **#76** (KF-026, une seule candidate à l'écran) : la liste y répond pour les factures client, dans le doute seulement ; l'issue
@@ -394,6 +398,11 @@ Aucune qui bloque. O1 est un choix de l'orchestrateur, dit au Project Lead. **Q6
   homonyme est retenu, par la même fonction que la liste (L1) ; « reconnu ou douteux » au manuel (L2) ; accent décomposé (L3) ; case de
   la ligne reliée à la phrase tombée (L4) ; textes périmés, dont la 116-2a (L5). **Joint au lot** : la règle du point de la 116-5
   (son AC-1). Tendance, de la revue de code P1 à celle-ci : 0/0/1/5, puis 0/0/0/5. Suite : une passe ciblée sur ce lot.
+- 2026-12-27 — **Boucle neuve, passe 2** (complète, contexte frais, Sonnet 5.6, sur `b833087d3` ; rapport hors dépôt,
+  `kesh-gate-logs/e116/revue-116-6-neuve-p2.md`). CRITICAL 0, HIGH 0, MEDIUM 0, LOW 2, traités sans code de production : test de
+  l'écart traité sur une facture choisie, gardé au rechargement, M19 (L1) ; accents décomposés aux angles morts (L2). **Revue de code
+  terminée.** Tendance (CRITICAL/HIGH/MEDIUM/LOW) : boucle avant D5, 0/0/1/5 (Sonnet 5.6) ; boucle neuve, 0/0/0/5 (Opus 5.6), puis
+  0/0/0/2 (Sonnet 5.6). Aucun reclassement.
 
 ## Dev Agent Record
 

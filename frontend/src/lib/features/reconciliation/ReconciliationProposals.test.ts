@@ -4134,6 +4134,40 @@ describe('ReconciliationProposals — la ligne en attente d’un geste (Story 11
 		expect(accepter(view).disabled).toBe(false);
 	});
 
+	it('après rechargement, l’écart traité sur une facture choisie non première tient (AC-8)', async () => {
+		vi.mocked(fetchAccountsMock).mockResolvedValue([
+			{ id: 6960, number: '6960', name: 'Différences d’arrondi', accountType: 'Expense', active: true, postable: true },
+		] as never);
+		invoicesMock.getInvoiceSettings.mockResolvedValue({
+			defaultRoundingAccountId: 6960,
+			defaultBankFeesAccountId: null,
+			defaultBadDebtAccountId: null,
+			differenceRoundingThreshold: '0.05',
+			groupSettlementMaxDifference: '5.00',
+		});
+		const aEcart = () => ligne(1, CHOOSE, [[21, 'Marc Rossi'], [22, 'Marc Rossi', '100.05']]);
+		const view = await monter([aEcart(), ligne(3, null, [[31, 'Zoé Favre']])], [aEcart()]);
+		await choisir(view, 1, 'proposal-review-choose', 22);
+		await cocher(view, 1);
+		expect(accepter(view).disabled, 'écart non traité').toBe(true);
+		await cocher(view, 1);
+		await fireEvent.click(rangee(view, 1).getByTestId('proposal-gap-treat'));
+		const confirmer = (await view.findByTestId('gap-panel-confirm')) as HTMLButtonElement;
+		await waitFor(() => expect(confirmer.disabled).toBe(false));
+		await fireEvent.click(confirmer);
+		await waitFor(() => expect(view.queryByTestId('gap-panel')).toBeNull());
+
+		// La troisième ligne part : la liste se relit, l'ordre du serveur en tête.
+		await cocher(view, 3);
+		await fireEvent.click(accepter(view));
+		await waitFor(() => expect(mockApi.getProposals).toHaveBeenCalledTimes(2));
+		await waitFor(() => expect(view.getAllByTestId('reconciliation-row')).toHaveLength(1));
+		expect(rangee(view, 1).getByTestId('candidate-top-1').dataset.invoiceId).toBe('22');
+		await cocher(view, 1);
+		expect(view.queryByTestId('reconciliation-gap-accept-blocked')).toBeNull();
+		expect(accepter(view).disabled).toBe(false);
+	});
+
 	it('après rechargement, le geste tombe si le reste dû a changé, et la ligne le dit jusqu’au suivant', async () => {
 		const view = await repondrePuisRelire([
 			ligne(1, CHOOSE, [[21, 'Marc Rossi'], [22, 'Marc Rossi', '60.00']]),
