@@ -242,15 +242,7 @@ async fn facture(
     project_id: Option<i64>,
 ) -> i64 {
     let s = &m.s;
-    let contact_id: i64 = sqlx::query_scalar(
-        "INSERT INTO contacts (company_id, contact_type, name, is_client) \
-         VALUES (?, 'Entreprise', ?, TRUE) RETURNING id",
-    )
-    .bind(s.company_id)
-    .bind(format!("Client {numero}"))
-    .fetch_one(pool)
-    .await
-    .expect("contact");
+    let contact_id = client(pool, m, numero).await;
     let inv = invoices::create(
         pool,
         Acteur::utilisateur(s.admin_user_id),
@@ -278,6 +270,72 @@ async fn facture(
     .await
     .expect("facture créée")
     .0;
+    comptabiliser(pool, m, inv.id, numero, amount, date).await;
+    inv.id
+}
+
+/// Le client neuf d'une facture du montage.
+async fn client(pool: &MySqlPool, m: &Montage, numero: &str) -> i64 {
+    sqlx::query_scalar(
+        "INSERT INTO contacts (company_id, contact_type, name, is_client) \
+         VALUES (?, 'Entreprise', ?, TRUE) RETURNING id",
+    )
+    .bind(m.s.company_id)
+    .bind(format!("Client {numero}"))
+    .fetch_one(pool)
+    .await
+    .expect("contact")
+}
+
+/// La même facture que [`facture`], écrite **en SQL** : les seules colonnes du schéma
+/// d'avant la 43-1a. Le dépôt courant en écrit d'autres, venues de migrations
+/// postérieures ; la pièce doit naître comme elle naissait alors.
+async fn facture_d_avant(
+    pool: &MySqlPool,
+    m: &Montage,
+    numero: &str,
+    amount: Decimal,
+    date: NaiveDate,
+) -> i64 {
+    let contact_id = client(pool, m, numero).await;
+    let id = sqlx::query(
+        "INSERT INTO invoices (company_id, contact_id, status, date, due_date, total_amount) \
+         VALUES (?, ?, 'draft', ?, ?, ?)",
+    )
+    .bind(m.s.company_id)
+    .bind(contact_id)
+    .bind(date)
+    .bind(date)
+    .bind(amount)
+    .execute(pool)
+    .await
+    .expect("facture d'avant")
+    .last_insert_id() as i64;
+    sqlx::query(
+        "INSERT INTO invoice_lines (invoice_id, position, description, quantity, unit_price, \
+         vat_rate, line_total, revenue_account_id) VALUES (?, 1, 'Prestation', 1, ?, 0, ?, ?)",
+    )
+    .bind(id)
+    .bind(amount)
+    .bind(amount)
+    .bind(m.s.accounts["3000"])
+    .execute(pool)
+    .await
+    .expect("ligne d'avant");
+    comptabiliser(pool, m, id, numero, amount, date).await;
+    id
+}
+
+/// Pose l'écriture de vente d'une facture du montage, et la valide sous `numero`.
+async fn comptabiliser(
+    pool: &MySqlPool,
+    m: &Montage,
+    invoice_id: i64,
+    numero: &str,
+    amount: Decimal,
+    date: NaiveDate,
+) {
+    let s = &m.s;
     // L'exercice qui couvre la date (le seed, ou un exercice posé par le test).
     let exercice: i64 = sqlx::query_scalar(
         "SELECT id FROM fiscal_years WHERE company_id = ? AND start_date <= ? AND end_date >= ? \
@@ -330,11 +388,10 @@ async fn facture(
     )
     .bind(je.entry.id)
     .bind(numero)
-    .bind(inv.id)
+    .bind(invoice_id)
     .execute(pool)
     .await
     .expect("validation de montage");
-    inv.id
 }
 
 /// Une transaction `pending` en CHF de `amount` sur le compte du montage.
@@ -1352,12 +1409,10 @@ async fn the_upgrade_keeps_unit_settlements_and_allows_a_group(pool: MySqlPool) 
     common::colonne_miroir(&pool, true).await;
 
     // Le peuplement, au schéma d'avant : une facture réglée par une écriture
-    // unitaire, une facture fournisseur payée. Story 49-1a : le dépôt de la
-    // facture écrit `line_type`, colonne d'une migration postérieure — posée le
-    // temps du semis, retirée avant la montée.
-    common::colonnes_types_de_ligne(&pool, true).await;
+    // unitaire, une facture fournisseur payée. La facture s'écrit en SQL, aux
+    // colonnes de l'époque ([`facture_d_avant`]).
     let m = monter(&pool).await;
-    let reglee = facture(&pool, &m, "AV-1", dec!(80.00), jour(5, 1), None).await;
+    let reglee = facture_d_avant(&pool, &m, "AV-1", dec!(80.00), jour(5, 1)).await;
     let reglement = journal_entries::create(
         &pool,
         m.s.fiscal_year_id,
@@ -1422,7 +1477,6 @@ async fn the_upgrade_keeps_unit_settlements_and_allows_a_group(pool: MySqlPool) 
     );
 
     // La montée.
-    common::colonnes_types_de_ligne(&pool, false).await;
     common::colonne_miroir(&pool, false).await;
     kesh_db::MIGRATOR.run(&pool).await.expect("montée");
 
