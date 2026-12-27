@@ -328,30 +328,19 @@ const CONTENT_FLOOR_NO_QR: f32 = 15.0;
 /// Largeur utile d'une ligne du bloc identité de l'émetteur, **en caractères**.
 ///
 /// Le bloc de droite commence à `meta_x = 120.0`, la marge gauche est à `20.0` :
-/// **100 mm** disponibles.
-///
-/// ⚠️ **Helvetica est proportionnelle — ce compte est une approximation, et le
-/// calibrage vise le PIRE CAS RAISONNABLE.** Largeurs AFM Adobe, à 9 pt :
-///
-/// | Contenu | 50 car. | 46 car. |
-/// |---|---|---|
-/// | minuscules (moy. 490/1000 em) | 77,8 mm | 71,6 mm |
-/// | **capitales** (moy. 677/1000 em) | **107,5 mm — déborde** | **98,9 mm** |
-///
-/// D'où 46 et non 50 : une URL ou un e-mail en capitales dépassait encore sur
-/// le bloc de droite **après** troncature. *(Revue de code, passe 3.)*
+/// **100 mm** disponibles. 46 capitales de largeur moyenne (677/1000 em) mesurent
+/// 98,9 mm à 9 pt. Une ligne plus large que [`IDENTITY_LARGEUR`] à 46 caractères se
+/// raccourcit encore ([`ligne_bornee`], #1229) ; la borne en caractères reste, pour
+/// qu'un texte étroit s'imprime comme avant.
 ///
 /// ⚠️ La **raison sociale** n'entre pas dans ce calibrage : elle est dessinée à
 /// 14 pt, hors du dispositif de troncature. Cette borne ne régit que le bloc
 /// identité — IDE et coordonnées de contact. *(Revue de code, passe 6.)*
-///
-/// ⚠️ **Ce que cette borne ne couvre PAS** : une chaîne de 46 `W` (944/1000 em)
-/// occuperait **137,9 mm** — par la méthode du tableau ci-dessus, qui reproduit
-/// ses quatre valeurs à la décimale. Il faudrait mesurer la largeur réelle pour le garantir,
-/// ce que `printpdf` n'expose pas pour les polices intégrées. Le cas est jugé
-/// hors de portée d'un champ de coordonnées ; le documenter vaut mieux que
-/// laisser croire à une garantie exacte.
 const IDENTITY_MAX_CHARS: usize = 46;
+
+/// Largeur utile du même bloc, en mm (#1229) : de la marge gauche de 20 mm à `META_X`,
+/// moins 2 mm d'écart avec le bloc de droite, soit 98 mm.
+const IDENTITY_LARGEUR: f32 = META_X - 20.0 - 2.0;
 
 /// Pas vertical entre deux lignes du bloc métadonnées (droite), en mm.
 ///
@@ -808,9 +797,7 @@ fn dessiner_en_tete(
             //
             // Le bloc de droite (« Facture », n°, date) démarre à `meta_x`
             // (120 mm) et la marge gauche est à 20 mm : 100 mm disponibles, d'où
-            // `IDENTITY_MAX_CHARS` — **46** caractères à 9 pt, et non 50, cf. le
-            // tableau de calibrage de la constante, qui montre que 50 capitales
-            // débordent encore. Sans cette troncature, un site web de
+            // `IDENTITY_MAX_CHARS` et `IDENTITY_LARGEUR`. Sans cette troncature, un site web de
             // 255 caractères ou un e-mail de 320 (`VARCHAR(320)`, jamais borné en
             // longueur à la saisie) s'imprimait par-dessus le bloc de droite,
             // voire hors page, **rendu en 200**.
@@ -820,7 +807,11 @@ fn dessiner_en_tete(
             // disproportionné — à la différence du débordement vertical, qui
             // rend le tableau des lignes illisible.
             layer.use_text(
-                truncate_display(&format!("{}: {}", i18n.get(key), v), IDENTITY_MAX_CHARS),
+                ligne_bornee(
+                    &format!("{}: {}", i18n.get(key), v),
+                    IDENTITY_MAX_CHARS,
+                    IDENTITY_LARGEUR,
+                ),
                 9.0,
                 Mm(left),
                 Mm(y),
@@ -4407,6 +4398,40 @@ mod tests {
              à IDENTITY_MAX_CHARS. Si les tailles diffèrent, la troncature a \
              disparu et la ligne déborde sur le bloc de droite — en silence."
         );
+    }
+
+    /// **#1229** — une coordonnée en capitales larges s'imprime coupée à 98 mm, suivie
+    /// de « … », et n'atteint pas le bloc de droite ; une adresse électronique de 46
+    /// minuscules, libellé compris, sort inchangée.
+    #[test]
+    fn une_coordonnee_large_reste_dans_sa_colonne() {
+        let (data, base, i18n) = invoice_fixture();
+        let libelle = i18n.get("invoice-pdf-email");
+        let ligne_imprimee = |valeur: String| {
+            let inv = InvoicePdfData {
+                creditor_email: Some(valeur),
+                ..base.clone()
+            };
+            let pdf = generate_qr_bill_pdf_with_date(&data, &inv, &i18n, fixed_date()).unwrap();
+            let lignes: Vec<String> = textes_du_pdf(&pdf)
+                .into_iter()
+                .map(|(_, _, t)| t)
+                .filter(|t| t.starts_with(&format!("{libelle}: ")))
+                .collect();
+            assert_eq!(lignes.len(), 1, "{lignes:?}");
+            lignes[0].clone()
+        };
+
+        let large = ligne_imprimee("W".repeat(46));
+        assert!(large.ends_with("W…"), "« {large} »");
+        let largeur = largeur_mm(&large, 9.0, false);
+        assert!(largeur <= 98.0, "« {large} » : {largeur} mm");
+        assert!(largeur > 94.0, "coupée trop court : {largeur} mm");
+
+        let etroite = "m@".to_string() + &"a".repeat(46 - libelle.chars().count() - 4);
+        let attendu = format!("{libelle}: {etroite}");
+        assert_eq!(attendu.chars().count(), 46, "montage");
+        assert_eq!(ligne_imprimee(etroite), attendu);
     }
 
     /// **D2** — une société sans IDE **ni** coordonnées ne doit subir **aucun**
