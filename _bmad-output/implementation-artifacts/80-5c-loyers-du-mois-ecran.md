@@ -215,7 +215,8 @@ Les noms de clés, de codes, de `data-testid` et de fonctions sont des propositi
     (`invoice-line-vat-proposal-apply-{i}`) ne s'y affiche pas ; « Revenir à la proposition » de l'autoliquidation
     (`invoice-reverse-charge-reset`) ne s'affiche pas non plus. Une fonction
     pure (`champsVerrouilles(invoice, ligne)`) le dit ; elle vaut aussi après *Recharger* sur un conflit de version.
-15. **AC-15 — Et l'écran dit pourquoi** (`invoice-lease-note`) : une phrase en tête, avec un lien vers le bail ; elle
+15. **AC-15 — Et l'écran dit pourquoi** (`invoice-lease-note`) : une phrase en tête, avec un lien vers le bail, dans un
+    nouvel onglet (`LeaseLink`) ; elle
     dit aussi que le brouillon ne suit pas la fiche, et qu'un administrateur peut le supprimer pour le refaire.
     Enregistrer sans rien changer réussit. `LEASE_INVOICE_FIELD_LOCKED`, s'il arrive quand même, s'affiche dans l'avis
     existant. Un brouillon ordinaire est inchangé, au balisage près.
@@ -240,7 +241,8 @@ Les noms de clés, de codes, de `data-testid` et de fonctions sont des propositi
 18. **AC-18 — Manuel de l'utilisateur** : tâche T5 ; R1955 dit encore que le compte rendu demande de régler l'année TVA. Par
     l'écran, ce compte rendu n'arrive pas : *Préparer* est éteint et l'avis en tête le demande (AC-4). Elle se récrit.
 19. **AC-19 — Accessibilité** : `axe` sans violation sur l'écran du mois, avec son compte rendu et sa fenêtre, et sur le
-    brouillon verrouillé, hors du tableau des lignes (#2047, #1935, antérieurs) ; le résultat d'un geste est annoncé ; tout se fait au clavier.
+    brouillon verrouillé, hors du tableau des lignes (#2047, #1935, antérieurs) ; le résultat d'un geste est annoncé ; tout se fait au clavier. Après
+    *Préparer* et *Valider*, le focus, s'il est perdu, va au titre du compte rendu.
 
 ## Textes (fr-CH, de-CH, it-CH, en-CH)
 
@@ -262,7 +264,7 @@ Les noms de clés, de codes, de `data-testid` et de fonctions sont des propositi
 | `state-draft` | Brouillon | Entwurf | Bozza | Draft |
 | `state-validated` | Validée | Validiert | Convalidata | Validated |
 | `state-cancelled` | Annulée | Storniert | Annullata | Cancelled |
-| `state-missed` | Non facturé depuis le { $date } | Nicht verrechnet seit { $date } | Non fatturato dal { $date } | Not invoiced since { $date } |
+| `state-missed` | Non facturé depuis le { $date } | Nicht verrechnet seit { $date } | Non fatturata dal { $date } | Not invoiced since { $date } |
 | `state-other-month` | Dans les factures de { $month } | In den Rechnungen von { $month } | Nelle fatture di { $month } | In the invoices for { $month } |
 | `badge-address` | Adresse incomplète | Adresse unvollständig | Indirizzo incompleto | Incomplete address |
 | `badge-other-invoice` | Loyer peut-être déjà facturé : { $reference } | Mietzins vielleicht schon verrechnet: { $reference } | Pigione forse già fatturata: { $reference } | Rent possibly already invoiced: { $reference } |
@@ -277,7 +279,7 @@ Les noms de clés, de codes, de `data-testid` et de fonctions sont des propositi
 | `validate-help` | Contrôlez les brouillons, puis validez-les ensemble. | Prüfen Sie die Entwürfe und validieren Sie sie dann gemeinsam. | Controllate le bozze, poi convalidatele insieme. | Check the drafts, then validate them together. |
 | `validate-title-one` / `-other` | Valider { $count } facture de loyer ? / factures de loyer ? | { $count } Mietzinsrechnung / Mietzinsrechnungen validieren? | Convalidare { $count } fattura / fatture di pigione? | Validate { $count } rent invoice? / rent invoices? |
 | `validate-body` | Total net : CHF { $amount }. Chaque facture reçoit un numéro et entre dans les comptes. | Nettototal: CHF { $amount }. Jede Rechnung erhält eine Nummer und wird verbucht. | Totale netto: CHF { $amount }. Ogni fattura riceve un numero ed entra nella contabilità. | Net total: CHF { $amount }. Each invoice gets a number and enters the books. |
-| `validate-aside` | Laissé de côté, loyer peut-être déjà facturé : { $list }. À valider depuis la facture, si c’est dû. | Nicht dabei, Mietzins vielleicht schon verrechnet: { $list }. Auf der Rechnung zu validieren, wenn er geschuldet ist. | Lasciato da parte, pigione forse già fatturata: { $list }. Da convalidare dalla fattura, se è dovuta. | Left aside, rent possibly already invoiced: { $list }. To be validated from the invoice, if it is due. |
+| `validate-aside` | Laissé de côté, loyer peut-être déjà facturé : { $list }. À valider depuis la facture, si c’est dû. | Nicht dabei, Mietzins vielleicht schon verrechnet: { $list }. Auf der Rechnung zu validieren, wenn er geschuldet ist. | Lasciata da parte, pigione forse già fatturata: { $list }. Da convalidare dalla fattura, se è dovuta. | Left aside, rent possibly already invoiced: { $list }. To be validated from the invoice, if it is due. |
 | `validate-only-aside` | Les loyers restants sont peut-être déjà facturés : contrôlez-les, puis validez ceux qui sont dus depuis leur facture. | Die übrigen Mietzinse sind vielleicht schon verrechnet: Prüfen Sie sie und validieren Sie die geschuldeten auf ihrer Rechnung. | Le pigioni rimanenti sono forse già fatturate: controllatele, poi convalidate quelle dovute dalla loro fattura. | The remaining rents may already be invoiced: check them, then validate those that are due from their invoice. |
 | `validate-submit` | Valider les factures | Rechnungen validieren | Convalidare le fatture | Validate the invoices |
 | `validating` | Validation… | Wird validiert… | Convalida… | Validating… |
@@ -296,7 +298,7 @@ Les noms de clés, de codes, de `data-testid` et de fonctions sont des propositi
 | `pdf-aside-one` / `-other` | { $count } brouillon laissé de côté n’y figure pas : contrôlez d’abord l’autre facture. / { $count } brouillons laissés de côté n’y figurent pas : contrôlez d’abord les autres factures. | { $count } zurückgestellter Entwurf fehlt darin: Prüfen Sie zuerst die andere Rechnung. / { $count } zurückgestellte Entwürfe fehlen darin: Prüfen Sie zuerst die anderen Rechnungen. | { $count } bozza lasciata da parte non vi figura: controllate prima l’altra fattura. / { $count } bozze lasciate da parte non vi figurano: controllate prima le altre fatture. | { $count } draft left aside is not included: check the other invoice first. / { $count } drafts left aside are not included: check the other invoices first. |
 | `pdf-incomplete` | Fichier incomplet. Factures imprimées : { $included } sur { $total }. Corrigez les absentes, puis téléchargez chacune depuis sa fiche. | Datei unvollständig. Gedruckte Rechnungen: { $included } von { $total }. Korrigieren Sie die fehlenden Rechnungen und laden Sie dann jede auf ihrer Seite herunter. | File incompleto. Fatture stampate: { $included } su { $total }. Correggete quelle assenti, poi scaricate ognuna dalla sua scheda. | Incomplete file. Invoices printed: { $included } of { $total }. Correct the missing ones, then download each from its own page. |
 | `pdf-nothing` | Aucun fichier : aucune facture de ce mois ne peut s’imprimer. | Keine Datei: Keine Rechnung dieses Monats lässt sich drucken. | Nessun file: nessuna fattura di questo mese può essere stampata. | No file: no invoice for this month can be printed. |
-| `unknown` | L’opération a pu aboutir en partie. Voici l’état actuel du mois ; vous pouvez la relancer, aucune facture ne sera faite deux fois. | Der Vorgang wurde möglicherweise teilweise ausgeführt. Hier ist der aktuelle Stand des Monats; Sie können ihn wiederholen, keine Rechnung wird doppelt erstellt. | L’operazione può essere riuscita in parte. Ecco lo stato attuale del mese; potete rilanciarla, nessuna fattura sarà fatta due volte. | The operation may have partly succeeded. Here is the current state of the month; you can run it again, no invoice will be made twice. |
+| `unknown` | L’opération a pu aboutir en partie. Voici l’état actuel du mois ; vous pouvez la relancer, aucune facture ne sera faite deux fois. | Der Vorgang wurde möglicherweise teilweise ausgeführt. Hier ist der aktuelle Stand des Monats; Sie können den Vorgang wiederholen, keine Rechnung wird doppelt erstellt. | L’operazione può essere riuscita in parte. Ecco lo stato attuale del mese; potete rilanciarla, nessuna fattura sarà fatta due volte. | The operation may have partly succeeded. Here is the current state of the month; you can run it again, no invoice will be made twice. |
 | `unknown-not-reread` | L’opération a pu aboutir en partie, et l’état du mois n’a pas pu être relu. Cliquez sur « Réessayer » ; vous pourrez ensuite relancer l’opération, aucune facture ne sera faite deux fois. | Der Vorgang wurde möglicherweise teilweise ausgeführt, und der Stand des Monats konnte nicht neu geladen werden. Klicken Sie auf «Erneut versuchen»; danach können Sie den Vorgang wiederholen, keine Rechnung wird doppelt erstellt. | L’operazione può essere riuscita in parte e non è stato possibile rileggere lo stato del mese. Cliccate su «Riprova»; potrete poi rilanciare l’operazione, nessuna fattura sarà fatta due volte. | The operation may have partly succeeded, and the state of the month could not be read again. Click “Retry”; you can then run the operation again, no invoice will be made twice. |
 
 **Compte rendu** (préfixe `leases-report-`) :
@@ -305,11 +307,13 @@ Les noms de clés, de codes, de `data-testid` et de fonctions sont des propositi
 |---|---|---|---|---|
 | `title` | Compte rendu | Ergebnis | Resoconto | Report |
 | `prepared-one` / `-other` | { $count } brouillon préparé. / brouillons préparés. | { $count } Entwurf / Entwürfe vorbereitet. | { $count } bozza preparata. / bozze preparate. | { $count } draft / drafts prepared. |
+| `prepared-none` | Aucun brouillon préparé. | Kein Entwurf vorbereitet. | Nessuna bozza preparata. | No draft prepared. |
 | `validated-one` / `-other` | { $count } facture validée. / factures validées. | { $count } Rechnung / Rechnungen validiert. | { $count } fattura convalidata. / fatture convalidate. | { $count } invoice / invoices validated. |
+| `validated-none` | Aucune facture validée. | Keine Rechnung validiert. | Nessuna fattura convalidata. | No invoice validated. |
 | `refused` | Refusées | Abgelehnt | Rifiutate | Refused |
 | `aside` | Laissés de côté | Nicht validiert | Lasciate da parte | Left aside |
 | `warnings` | À contrôler | Zu prüfen | Da controllare | To check |
-| `already` | Déjà facturés | Bereits verrechnet | Già fatturati | Already invoiced |
+| `already` | Déjà facturés | Bereits verrechnet | Già fatturate | Already invoiced |
 | `not-due` | Pas de facture ce mois | Keine Rechnung in diesem Monat | Nessuna fattura questo mese | No invoice this month |
 | `not-due-next` | Prochaine période : { $date } | Nächste Periode: { $date } | Prossimo periodo: { $date } | Next period: { $date } |
 | `not-due-end` | Le bail se termine avant une nouvelle période. | Der Mietvertrag endet vor einer neuen Periode. | Il contratto termina prima di un nuovo periodo. | The lease ends before a new period. |
@@ -321,6 +325,7 @@ Les noms de clés, de codes, de `data-testid` et de fonctions sont des propositi
 | Code | fr-CH | de-CH | it-CH | en-CH |
 |---|---|---|---|---|
 | `LEASE_PERIOD_ALREADY_INVOICED` | Cette période a déjà sa facture. | Für diese Periode besteht bereits eine Rechnung. | Questo periodo ha già la sua fattura. | This period already has its invoice. |
+| `LEASE_PERIOD_ALREADY_INVOICED`, facture annulée (`period-invoice-cancelled`) | La facture de cette période est annulée : refaites-la à la main si le loyer est dû. | Die Rechnung dieser Periode ist storniert: Erstellen Sie sie von Hand neu, wenn der Mietzins geschuldet ist. | La fattura di questo periodo è annullata: rifatela a mano se la pigione è dovuta. | The invoice for this period is cancelled: make it again by hand if the rent is due. |
 | `LEASE_PERIOD_OVERLAP` | Une autre facture de ce bail couvre une partie de cette période : facturez le reste à la main. | Eine andere Rechnung dieses Mietvertrags deckt einen Teil dieser Periode ab: Verrechnen Sie den Rest von Hand. | Un’altra fattura di questo contratto copre una parte di questo periodo: fatturate il resto a mano. | Another invoice of this lease covers part of this period: invoice the rest by hand. |
 | `LEASE_TENANT_ARCHIVED` | Le locataire est archivé : réactivez son contact, puis relancez. | Der Mieter ist archiviert: Reaktivieren Sie den Kontakt und wiederholen Sie den Vorgang. | L’inquilino è archiviato: riattivate il contatto, poi rilanciate. | The tenant is archived: reactivate the contact, then run it again. |
 | `LEASE_CHARGES_REGIME_NOT_AVAILABLE` | Le régime des charges de ce bail n’est pas encore facturé par Kesh. | Die Nebenkostenregelung dieses Mietvertrags wird von Kesh noch nicht verrechnet. | Il regime delle spese di questo contratto non è ancora fatturato da Kesh. | Kesh does not yet invoice the service-charge scheme of this lease. |
@@ -504,6 +509,8 @@ Dev Agent Record et au prompt de la revue. États à capturer :
   signaler en haut de l'écran est décidé pour l'Epic 117 (fichier d'epic).
   Une facture validée ailleurs entre le sommaire et le fichier, et non imprimable, manque au fichier sans avis à
   l'écran ; seul le nom du fichier dit « incomplet ».
+  Quitter un brouillon modifié ne prévient pas, comme pour toute facture : la garde de sortie est l'issue #1646. Le lien
+  vers la fiche de bail, lui, s'ouvre dans un nouvel onglet.
   Tant qu'un loyer refusé reste « À préparer », *Préparer* reste en plein : cliquer de nouveau redonne le même refus au
   compte rendu, qui le nomme et mène où l'on corrige. *Valider* et le PDF restent actifs, en contour (AC-6) : aucune
   impasse, aucun effet sur les comptes. C'est la conséquence assumée du retrait du « refus durable ».
@@ -703,6 +710,17 @@ Jusqu'à l'entrée de la coupe, les numéros (critères, tâches, mutations) son
   Tests rouges commités d'abord. Aucune règle comptable changée. Trois modules, 19 critères, 5 mutations, aucune
   question ouverte. Passe 2 complète à suivre.
 
+- 2026-12-27 — **Revue de code, passe 2** (complète, contexte frais, Opus 5.6 ; rapport hors dépôt,
+  `kesh-gate-logs/e80/`), remédiée par Opus 5.6 en un lot. Findings : CRITICAL 0, HIGH 0, MEDIUM 0, LOW 7. Prémisses
+  relues, aucun écarté, tous corrigés. **L1** : « Aucun brouillon préparé. », « Aucune facture validée. », quatre langues.
+  **L2** : trois accords italiens, « pigione » étant féminin ; les autres clés `leases-month-*`, `leases-report-*` et
+  `leases-code-*` relues, aucune autre faute de genre. **L3** : « ihn » devient « den Vorgang ». **L4** : le focus perdu
+  va au titre du compte rendu (AC-19), jamais s'il a été posé ailleurs ; l'E2E le contrôle dans Chromium, au clavier, le
+  haut de la page restant visible. **L5** : la fiche de bail s'ouvre dans un nouvel onglet ; la garde de sortie est la
+  #1646, en angle mort. **L6** : la période d'une facture annulée a son texte ; le manuel le disait déjà (R2045, R2139).
+  **L7** : R2184. Tests rouges commités d'abord pour L1, L4, L5 et L6. Tendance : Sonnet 0/1/1/7, Opus 0/0/0/7. Aucune
+  règle comptable changée. Trois modules, 19 critères, 5 mutations, aucune question ouverte. Passe ciblée à suivre.
+
 ## Dev Agent Record
 
 ### Agent Model Used
@@ -734,7 +752,7 @@ message. L'annonce au contributeur de la TVA de la reprise d'`InvoiceForm.svelte
   et inscrite à son inventaire.
 - Les tests ont été écrits avec le code, sans commit rouge séparé (station saturée) ; les mutations en tiennent lieu.
 
-**Manuel** : R2160 à R2183 ; « le lot » a disparu du chapitre ; une section neuve, « Imprimer les factures du mois » ; une
+**Manuel** : R2160 à R2184 ; « le lot » a disparu du chapitre ; une section neuve, « Imprimer les factures du mois » ; une
 capture. Compilation jetable du manuel utilisateur sans référence manquante.
 
 **Mutations** : M1 à M5 jouées, toutes rouges sur leur test, source restaurée ; Vitest entier vert ensuite.

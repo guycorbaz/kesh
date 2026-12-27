@@ -12,7 +12,7 @@
 	 */
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
-	import type { Snippet } from 'svelte';
+	import { tick, type Snippet } from 'svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { Notice } from '$lib/components/ui/notice';
 	import { Amount } from '$lib/components/ui/amount';
@@ -172,6 +172,18 @@
 	}
 
 	/**
+	 * Le bouton pressé s'est éteint, ou a disparu avec sa fenêtre : le focus perdu va au titre du compte
+	 * rendu. Posé ailleurs entre-temps, il y reste. La page ne défile que si ce titre n'est pas visible.
+	 */
+	async function focusAuCompteRendu() {
+		await tick();
+		const actif = document.activeElement;
+		const perdu =
+			actif === null || actif === document.body || (actif instanceof HTMLButtonElement && actif.disabled);
+		if (perdu) document.getElementById('month-report-title')?.focus();
+	}
+
+	/**
 	 * Envoie un geste qui écrit, relit l'état du mois, puis dit ce qui s'est passé. Si l'on a quitté le
 	 * mois entre-temps, la réponse ne s'affiche pas sous un autre.
 	 */
@@ -195,8 +207,11 @@
 			if (m !== mois) return;
 			const relu = await lire(m);
 			if (m !== mois) return;
-			if (res !== undefined) compteRendu = rendu(res, relu?.leases ?? avant);
-			else if (isSettlementOutcomeUnknown(echec)) issueInconnue = true;
+			if (res !== undefined) {
+				compteRendu = rendu(res, relu?.leases ?? avant);
+				// Avant de rallumer les boutons : éteint, celui du geste compte encore comme un focus perdu.
+				await focusAuCompteRendu();
+			} else if (isSettlementOutcomeUnknown(echec)) issueInconnue = true;
 			else erreurDuGeste = errorMessageOf(echec);
 		} finally {
 			geste = null;
@@ -516,16 +531,20 @@
 	{#if compteRendu}
 		{@const cr = compteRendu}
 		<section class="mb-4 rounded-md border border-border px-4 py-3 text-sm" aria-labelledby="month-report-title">
-			<h2 id="month-report-title" class="text-base font-semibold">{i18nMsg('leases-report-title', 'Compte rendu')}</h2>
+			<h2 id="month-report-title" tabindex="-1" class="text-base font-semibold outline-none">{i18nMsg('leases-report-title', 'Compte rendu')}</h2>
 			<p class="mt-1" data-testid="month-report-success">
 				{#if cr.genre === 'prepare'}
-					{cr.reussites > 1
-						? i18nMsg('leases-report-prepared-other', '{ $count } brouillons préparés.', { count: cr.reussites })
-						: i18nMsg('leases-report-prepared-one', '{ $count } brouillon préparé.', { count: cr.reussites })}
+					{cr.reussites === 0
+						? i18nMsg('leases-report-prepared-none', 'Aucun brouillon préparé.')
+						: cr.reussites > 1
+							? i18nMsg('leases-report-prepared-other', '{ $count } brouillons préparés.', { count: cr.reussites })
+							: i18nMsg('leases-report-prepared-one', '{ $count } brouillon préparé.', { count: cr.reussites })}
 				{:else}
-					{cr.reussites > 1
-						? i18nMsg('leases-report-validated-other', '{ $count } factures validées.', { count: cr.reussites })
-						: i18nMsg('leases-report-validated-one', '{ $count } facture validée.', { count: cr.reussites })}
+					{cr.reussites === 0
+						? i18nMsg('leases-report-validated-none', 'Aucune facture validée.')
+						: cr.reussites > 1
+							? i18nMsg('leases-report-validated-other', '{ $count } factures validées.', { count: cr.reussites })
+							: i18nMsg('leases-report-validated-one', '{ $count } facture validée.', { count: cr.reussites })}
 				{/if}
 			</p>
 			{#each cr.clientsCoches as tenant, i (i)}

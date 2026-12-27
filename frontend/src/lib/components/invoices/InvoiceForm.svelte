@@ -37,7 +37,7 @@
 		type LigneFormulaire,
 	} from '$lib/features/invoices/invoice-lines';
 	import { createInvoice, getInvoice, updateInvoice, getInvoiceSettings } from '$lib/features/invoices/invoices.api';
-	import { LINK_CLASS } from '$lib/shared/navigation/link-class';
+	import LeaseLink from '$lib/features/leases/LeaseLink.svelte';
 	import { todayLocal } from '$lib/shared/utils/local-date';
 	import { getContact } from '$lib/features/contacts/contacts.api';
 	import { i18nLocale, i18nMsg } from '$lib/shared/utils/i18n.svelte';
@@ -1349,16 +1349,19 @@
 		</div>
 	{/if}
 
-	{#if deLoyer}
-		<!-- Story 80-5c (AC-15) — pourquoi presque tout est éteint, et comment refaire la facture. -->
+	{#if deLoyer && invoice?.leaseId}
+		<!-- Story 80-5c (AC-15) — pourquoi presque tout est éteint, et comment refaire la facture. Le lien
+		     s'ouvre dans un nouvel onglet : le prix en cours de saisie reste. -->
 		<div class="rounded-md border border-border bg-muted/50 px-3 py-2 text-sm" data-testid="invoice-lease-note">
 			{i18nMsg(
 				'invoice-lease-note',
 				'Cette facture vient des « Loyers du mois ». Seuls le texte et le prix des lignes se modifient ; le reste vient de la fiche de bail. Elle ne suit pas les changements faits ensuite sur la fiche : pour la refaire, un administrateur la supprime, puis vous préparez de nouveau les loyers du mois.',
 			)}
-			<a href="/leases/{invoice?.leaseId}" class={LINK_CLASS} data-testid="invoice-lease-note-link">
-				{i18nMsg('invoice-lease-note-link', 'Ouvrir la fiche de bail')}
-			</a>
+			<LeaseLink
+				leaseId={invoice.leaseId}
+				label={i18nMsg('invoice-lease-note-link', 'Ouvrir la fiche de bail')}
+				data-testid="invoice-lease-note-link"
+			/>
 		</div>
 	{/if}
 

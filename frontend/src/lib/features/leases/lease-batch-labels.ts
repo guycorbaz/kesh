@@ -51,6 +51,13 @@ function libelle(code: string, details: Record<string, unknown> | null | undefin
 
 /** Pourquoi un loyer a été refusé. */
 export function texteDeRefus(r: LeaseBatchRefusal): string {
+	// Annulée, la facture occupe toujours sa période : Kesh n'en prépare pas d'autre.
+	if (r.errorCode === 'LEASE_PERIOD_ALREADY_INVOICED' && r.details?.status === 'cancelled') {
+		return i18nMsg(
+			'leases-code-period-invoice-cancelled',
+			'La facture de cette période est annulée : refaites-la à la main si le loyer est dû.'
+		);
+	}
 	const connu = libelle(r.errorCode, r.details);
 	if (connu !== null) return connu;
 	const message = r.message?.trim();
