@@ -1,25 +1,27 @@
-# Epic 119 — Bugs simples, vague 1 (v0.30.0)
+# Epic 119 — Bugs simples, vague 1 (v0.31.0)
+
+> **Numéros de version décalés le 2026-12-27** (décision du Project Lead). La release du 29 décembre devient la **0.30.0** (un comportement de l'API y change, #2302), la TVA et l'Epic 41 la **0.31.0**, les loyers la **0.32.0**, la release consacrée aux bugs la **0.33.0**, les Epics 72 et 62 et la file d'envoi (#1815) la **0.34.0**. Ce fichier est à jour ; son Change Log et les fiches citent les anciens numéros.
 
 *Composé le 2026-12-27 (Opus 5.6), sur `main` à `d739ad788`.* Branche : `epic/119-bugs-simples`, partie de `origin/main`.
 
-**Release visée** : v0.30.0 (9-10 janvier 2027 ; numéro provisoire), celle de la TVA. Le développement commence après la v0.29.1. **Ni migration, ni changement du contrat de l'API, ni règle comptable changée.** L'epic n'entre dans `main` que terminé. Ni CHANGELOG ni PDF dans les stories.
+**Release visée** : v0.31.0 (9-10 janvier 2027 ; numéro provisoire), celle de la TVA. Le développement commence après la v0.30.0. **Ni migration, ni changement du contrat de l'API, ni règle comptable changée.** L'epic n'entre dans `main` que terminé. Ni CHANGELOG ni PDF dans les stories.
 
 **Il ne retarde jamais une release.** Une story non close à la coupure sort avec ses issues vers l'epic de bugs suivant.
 
 ## Décisions de Guy (2026-12-27)
 
 - **Le but est de baisser sérieusement le stock de bugs ouverts** : 268 ce jour.
-- **Un epic de correction de bugs simples part avec chaque release**, un seul par release. Il remplace l'epic de nettoyage : les vrais bugs d'abord, un peu de nettoyage s'il reste de la place. Les loyers (v0.31.0) gardent leur date et passent avant lui.
+- **Un epic de correction de bugs simples part avec chaque release**, un seul par release. Il remplace l'epic de nettoyage : les vrais bugs d'abord, un peu de nettoyage s'il reste de la place. Les loyers (v0.32.0) gardent leur date et passent avant lui.
 - **On ne touche pas à la TVA pour l'instant.**
 - **Neuf questions, neuf réponses** (§ *Réponses de Guy*) : six issues de plus en vague 1, cinq en vague 2.
-- **La v0.32.0 (février) est entièrement consacrée aux bugs** : les bugs qui demandent un vrai travail (annexe : 67, moins #1399 avancée à la vague 2), les plus gênants d'abord, et le reste des simples. Aucune grande nouveauté.
-- **Les Epics 72 et 62 et la file d'envoi (#1815) passent à la v0.33.0.**
+- **La v0.33.0 (février) est entièrement consacrée aux bugs** : les bugs qui demandent un vrai travail (annexe : 67, moins #1399 avancée à la vague 2), les plus gênants d'abord, et le reste des simples. Aucune grande nouveauté.
+- **Les Epics 72 et 62 et la file d'envoi (#1815) passent à la v0.34.0.**
 
 | Release | Bugs |
 |---|---|
-| v0.30.0 | **vague 1 : cet epic** |
-| v0.31.0 (loyers) | vague 2 : l'epic de bugs suivant, annoncé ci-dessous ; ni numéro ni clé au registre avant son kickoff |
-| v0.32.0 | release de bugs : l'annexe, et le reste des simples |
+| v0.31.0 | **vague 1 : cet epic** |
+| v0.32.0 (loyers) | vague 2 : l'epic de bugs suivant, annoncé ci-dessous ; ni numéro ni clé au registre avant son kickoff |
+| v0.33.0 | release de bugs : l'annexe, et le reste des simples |
 
 ## Décompte et objectif
 
@@ -73,7 +75,7 @@ Modules : kesh-core, kesh-api, kesh-db, kesh-qrbill, kesh-payment.
 
 - **#2290, condition levée** : l'issue laisse la fiche dire si les niveaux manquants se complètent. Proposition : **ne pas compléter**. S'il existe déjà un niveau, Kesh n'en ajoute aucun et note le semis comme fait : il n'invente pas de rappels que l'utilisateur n'a pas voulus.
 - **#1416** : le contrôle des doublons **refuse** ; la règle s'écrit au manuel, exposants compris.
-- **#942 et l'issue neuve #2296 sortent ou partent ensemble** : #942 seule laisserait entrer plus de noms fautifs dans le pain.001. Les caractères qu'on ne sait pas remplacer (grec, cyrillique) : question portée par #2297, v0.31.0, hors de la story ; au PDF, #2298, « Plus tard ».
+- **#942 et l'issue neuve #2296 sortent ou partent ensemble** : #942 seule laisserait entrer plus de noms fautifs dans le pain.001. Les caractères qu'on ne sait pas remplacer (grec, cyrillique) : question portée par #2297, v0.32.0, hors de la story ; au PDF, #2298, « Plus tard ».
 - **#942** : « … » deviendrait trois points, donc un texte plus long : il reste refusé, et le manuel le dit (tranché le 2026-12-27). Elle change aussi des fichiers de tests communs avec la TVA, l'Epic 41, l'Epic 115 et la 118-8 (liste à la fiche). Composer à l'émission couvre les contacts comme l'assistant, sans toucher `onboarding.rs` (119-2).
 - **#1400** : le grec et le cyrillique disparaissent toujours. Ouvrir une issue pour cette part avant de fermer #1400 : solde nul, d'où sa place hors de l'objectif.
 - **#942 et #1400** : les empreintes ne doivent pas bouger. Aucun des signes repliés n'y est saisi, relevé sur `main` et sur la TVA ; seul « … » y paraît, celui que Kesh ajoute en coupant un texte trop long (`rendu_avant_apres.rs:966`) : **ne pas replier celui-là**. Le rendu des factures non figées change, ce que Guy accepte.
@@ -217,12 +219,12 @@ Recalculés le 2026-12-27 par `git diff --name-only origin/main...<commit>`.
 | 41-7 (contributeur) | `DocumentPreview`, `EntryDocuments`, `EntryDocumentsViewer`, `session-idle.svelte.ts` | aucune | — |
 | 80-4b, Epic 91 | aucun | — | — |
 
-L'Epic 118 et les loyers visent la v0.31.0 : **ce sont eux qui reprendront la vague 1**, non l'inverse. Dans `R/invoices/reminders`, `ManualReminderDialog` et `ReminderBatchReport`, l'epic ne touche rien.
+L'Epic 118 et les loyers visent la v0.32.0 : **ce sont eux qui reprendront la vague 1**, non l'inverse. Dans `R/invoices/reminders`, `ManualReminderDialog` et `ReminderBatchReport`, l'epic ne touche rien.
 
 ## Avant de rédiger les fiches
 
 1. **Fait le 2026-12-27** : liste soumise à l'agent du contributeur (règle du 2026-12-04). Aucun des 52 bugs d'alors n'est traité ailleurs.
-2. Poser le milestone v0.30.0 sur les 56 issues (la neuve comprise, une fois ouverte), et v0.31.0 sur celles de la vague 2 à son kickoff.
+2. Poser le milestone v0.31.0 sur les 56 issues (la neuve comprise, une fois ouverte), et v0.32.0 sur celles de la vague 2 à son kickoff.
 
 ## Critères de fin
 
@@ -233,7 +235,7 @@ L'Epic 118 et les loyers visent la v0.31.0 : **ce sont eux qui reprendront la va
 5. `git diff` vide sur `crates/kesh-db/migrations/` ; aucun code d'erreur, route ni champ d'API changé.
 6. Bugs recomptés sur GitHub, avec l'écart à l'objectif et sa cause : issues fermées, issues ouvertes par l'epic, net.
 
-## Vague 2 : l'epic de bugs suivant (v0.31.0)
+## Vague 2 : l'epic de bugs suivant (v0.32.0)
 
 Annoncé, non numéroté. Il part après l'entrée de la TVA, de l'Epic 41 et de l'Epic 118 dans `main` ; ses prémisses se relisent alors au code. **36 fermes, et cinq levées par Guy** :
 
@@ -256,7 +258,7 @@ Annoncé, non numéroté. Il part après l'entrée de la TVA, de l'Epic 41 et de
 
 **#1213, borne de Guy** : seules les espaces avant et après le montant sont ôtées, comme aux autres champs ; une espace au milieu reste refusée. Le message et le manuel le disent.
 
-**Ajoutée par Guy le 2026-12-27 : #2092** (P2, déjà à v0.31.0). Prémisse vraie au code : `rule_mask_for` (`A/routes/reconciliation.rs:515`) ne connaît que trois défenses d'une règle, aucune par la référence QR. Une facture désignée par sa référence mais non candidate (paiement partiel) laisse donc proposer la règle. Elle reste simple **si** le geste se limite à ne pas proposer la règle : un refus à l'acceptation demanderait une raison neuve dans l'API. Hors de l'objectif pour ce motif. Attend la TVA et la 116-6 (même fichier).
+**Ajoutée par Guy le 2026-12-27 : #2092** (P2, déjà à v0.32.0). Prémisse vraie au code : `rule_mask_for` (`A/routes/reconciliation.rs:515`) ne connaît que trois défenses d'une règle, aucune par la référence QR. Une facture désignée par sa référence mais non candidate (paiement partiel) laisse donc proposer la règle. Elle reste simple **si** le geste se limite à ne pas proposer la règle : un refus à l'acceptation demanderait une raison neuve dans l'API. Hors de l'objectif pour ce motif. Attend la TVA et la 116-6 (même fichier).
 
 **#1888** (P3), rendue libre par le contributeur le 2026-12-27 : les entrées PayPal, Wise et Stripe du menu s'affichent sans aucun compte de ce type. Prémisse vraie (`R/+layout.svelte:159-163`), mais l'affichage constant y est **écrit comme voulu** (38-11d, AC-3). Elle va en vague 2, lot *Menu et session* : le fichier est changé par la TVA et l'Epic 80, le menu par l'Epic 91, et il faut lire les comptes à chaque ouverture. Règle proposée : l'entrée paraît dès qu'un compte non archivé de ce type existe, **clos compris**, sa revue restant utile ; si la lecture échoue, les entrées restent. Hors de l'objectif.
 
@@ -305,7 +307,7 @@ Les quatre issues qui l'attendaient sont libres : **#1816 et #1831** entrent à 
 
 **La TVA** : aucune issue.
 
-## Annexe : les 66 bugs de la v0.32.0
+## Annexe : les 66 bugs de la v0.33.0
 
 Les 66 « pas simples » du tri. #1399, soixante-septième à l'origine, passe à la vague 2 avec #1423. Les plus gênants d'abord. **Ce n'est pas la composition de la release** : elle se fera à son kickoff.
 
