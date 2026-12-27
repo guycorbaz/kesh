@@ -1494,8 +1494,8 @@ impl PageEntryRow {
 /// ⚠️ `bt.bank_account_id + 0` dans `own_linked` est une précaution : la somme
 /// cache la colonne à l'optimiseur, pour qu'il prenne l'index de
 /// `matched_entry_id`. Sans elle ni le `HAVING`, la lecture a été mesurée dix
-/// fois plus lente par moments, sans doute par un parcours des transactions du
-/// compte pour chaque écriture (plan supposé, non relevé).
+/// fois plus lente par moments. La cause n'est pas établie : au relevé du plan,
+/// la lecture prend cet index avec ou sans la somme (fiche #2302, *Coût*).
 async fn page_entry_rows<'e, E>(
     executor: E,
     company_id: i64,

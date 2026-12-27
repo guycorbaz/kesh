@@ -1861,6 +1861,35 @@ mod tests {
         );
     }
 
+    /// Les exemples de libellés que donnent les notes de version et le manuel
+    /// (#2302) sont lus par Kesh ; les formes qu'ils écartent ne le sont pas.
+    #[test]
+    fn exemples_de_libelles_du_manuel() {
+        use crate::{paypal::txn_ids_in, stripe::stripe_ids_in, wise::wise_ids_in};
+        for l in [
+            "Commande 12 TXN 0TEST00000000012A",
+            "Commande 12, transaction 0TEST00000000012A",
+        ] {
+            assert_eq!(txn_ids_in(l), ["0TEST00000000012A"], "{l}");
+        }
+        for l in [
+            "Commande 12 0TEST00000000012A",
+            "Commande 12 TXN0TEST00000000012A",
+            "Commande 12 TXN n° 0TEST00000000012A",
+        ] {
+            assert!(txn_ids_in(l).is_empty(), "{l}");
+        }
+        assert_eq!(wise_ids_in("Repas CARD-90000001"), ["CARD-90000001"]);
+        assert_eq!(
+            wise_ids_in("Frais FEE-CARD-90000001"),
+            ["FEE-CARD-90000001"]
+        );
+        assert!(wise_ids_in("Repas 90000001").is_empty());
+        assert_eq!(stripe_ids_in("Versement po_1Exemple"), ["po_1Exemple"]);
+        assert_eq!(stripe_ids_in("Frais ch_3Exemple"), ["ch_3Exemple"]);
+        assert!(stripe_ids_in("Frais txn_3Exemple").is_empty());
+    }
+
     /// Correctif #2302 (D2) : une écriture libre qui nomme la transaction passe
     /// après une écriture de l'autre côté qui la nomme, et avant le repli
     /// prudent ; sans nom, sans clé ou d'un autre montant, elle ne rend rien ;
