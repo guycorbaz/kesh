@@ -1,6 +1,6 @@
 # Story 119-6 : réglages, rôles et bandeau (lot de 7 bugs simples)
 
-Status: ready-for-dev
+Status: review
 
 *Fiche rédigée le 2026-12-27 (Opus 5.6), équivalent de `bmad-create-story` sans interaction, code lu à `51c57eb72` (branche `epic/119-bugs-simples`, code identique à `main` `d739ad788`). Fichier d'epic : `_bmad-output/planning-artifacts/epic-119-bugs-simples.md`, § *119-6*. Rien n'a été compilé ni exécuté à la rédaction : aucun test n'a été vu rouge. Release visée : v0.30.0 (provisoire). Frontend et catalogues seulement : ni Rust, ni migration, ni changement d'API, ni code de TVA.*
 
@@ -130,12 +130,12 @@ Relus le 2026-12-27 par `git diff --name-only origin/main...<branche>`.
 
 ## Tâches
 
-- [ ] 0. Rejouer les prémisses et les lignes citées.
-- [ ] 1 à 7. Une par section : test rouge, correctif, manuel, commit.
-- [ ] 8. Greper chaque symptôme : autre lecture `.catch(() => [])` qui fait taire un avis ; autre texte « Base de données … indisponible » à l'écran ; autre lien offert à un rôle que la page visée renvoie. Un site hors des fichiers ci-dessus se relève, il ne s'ajoute pas.
-- [ ] 9. Compteurs i18n et inventaires recomptés depuis la source.
-- [ ] 10. Recette visuelle, base de démonstration, captures hors du dépôt : dialogue de restauration d'un niveau (§ 2), avis de l'aperçu (§ 3), les deux liens (§ 4), profil en lecture et liste (§ 5), panneau de clôture en Consultation (§ 6), bandeau (§ 7).
-- [ ] 11. Gate frontend et E2E complets à la clôture, et `cargo nextest` des catalogues (`kesh-i18n`) ; `textes_coherents` lancé, non modifié.
+- [x] 0. Rejouer les prémisses et les lignes citées.
+- [x] 1 à 7. Une par section : test rouge, correctif, manuel, commit.
+- [x] 8. Greper chaque symptôme : autre lecture `.catch(() => [])` qui fait taire un avis ; autre texte « Base de données … indisponible » à l'écran ; autre lien offert à un rôle que la page visée renvoie. Un site hors des fichiers ci-dessus se relève, il ne s'ajoute pas.
+- [x] 9. Compteurs i18n et inventaires recomptés depuis la source.
+- [x] 10. Recette visuelle, base de démonstration, captures hors du dépôt : dialogue de restauration d'un niveau (§ 2), avis de l'aperçu (§ 3), les deux liens (§ 4), profil en lecture et liste (§ 5), panneau de clôture en Consultation (§ 6), bandeau (§ 7).
+- [ ] 11. *(partiel : l'E2E complet revient à l'orchestrateur)* Gate frontend et E2E complets à la clôture, et `cargo nextest` des catalogues (`kesh-i18n`) ; `textes_coherents` lancé, non modifié.
 
 ## Notes de version (à reprendre au CHANGELOG)
 
@@ -160,7 +160,29 @@ Aucune.
 
 - 2026-12-27 : fiche rédigée. Écarts avec le fichier d'epic : § 6 retire aussi un cinquième lien, vers les documents à traiter ; § 5 change aussi le libellé *Éditer* de la liste.
 - 2026-12-27 : validation P1 (Sonnet), 0/0/0/2 : textes corrigés (§ 2, *Recoupements*). **Validation terminée.**
+- 2026-12-27 : développement (Opus 5.6), les sept issues faites, aucune sortie. Écarts et précisions :
+  - § 1 : la relecture ignore aussi un niveau enregistré pendant qu'elle court, et une réponse dépassée dans la même langue. Le compte des relectures était d'abord commun aux langues : un geste en allemand faisait perdre la relecture du français. Trouvé par une mutation qui survivait, corrigé, deux cas de test.
+  - § 3 : le bouton *Réessayer* est sous le texte, non à côté : la capture montrait un texte réduit à deux mots par ligne.
+  - § 5 : clé neuve pour *Voir* ; la clé existante de ce mot appartient à un autre domaine.
 
 ## Dev Agent Record
 
-*(à remplir au développement)*
+Modèle : Opus 5.6. Un commit par issue sur `story/119-6-reglages-et-roles`, depuis `d87fd77ba`, plus une retouche pour #2091 et une pour #2135.
+
+**Rouge.** Tests posés sur le code de départ : 16 échecs sur 259 tests, dans 8 des 9 fichiers. Quinze pour la raison attendue ; le seizième, « une liste vide reçue : pas d'avis », n'était que la suite d'un échec voisin (contre-preuve, verte par nature, tenue par une mutation). La retouche de #2091 a aussi son rouge (cas de l'allemand).
+
+**Vert**, sur le code final : `npm run check` (0 erreur), `lint-i18n-ownership`, `test:unit` (613 fichiers, 11055 tests), `build`. Sur les catalogues et le manuel, inchangés depuis : `cargo nextest` de `kesh-i18n` (45) et de `textes_coherents` (81) ; manuels d'administration et d'utilisation construits hors du dépôt, les six phrases neuves relues dans le PDF aplati.
+
+**E2E ciblé**, base jetable : 40 tests verts (`db-resilience`, `email-templates`, `accounts-groups`, `accounts`, `fiscal-years`, `consultation-regles…` et une spec des réglages de facturation prise par le même filtre).
+
+**Mutations** : 33 jouées. À la première passe, 29 tuées sur 31 ; les deux survivantes (réponses dépassées, § 1 et § 3) ont reçu leurs tests, et ces deux-là plus deux neuves sont tuées.
+
+**Captures** avant et après, hors du dépôt, données inventées (`kesh-gate-logs/e119/119-6/captures/`). Pour le panneau de clôture, deux contrôles de la réponse du serveur sont remplacés, afin de montrer les cinq liens. Au rejeu répété, la capture des modèles a rougi une fois sur dix, à la page de connexion : `net::ERR_NETWORK_CHANGED` au chargement des fichiers, signature de la KF-053, sans rapport avec le lot.
+
+**Tâche 8.** Aucun autre texte n'accuse la base à l'écran ; aucun autre lien n'est offert à un rôle que la page visée renvoie. Relevé, non traité : `R/settings/invoicing/+page.svelte` lit les comptes bancaires avec `.catch(() => [])` ; choix écrit dans le code, les menus sont alors non filtrés et rien ne le dit.
+
+**Relevé hors périmètre** : après un conflit 409, `reloadCurrent()` relit la combinaison affichée au moment de la réponse, non celle qui a été envoyée ; qui change d'onglet pendant l'envoi peut y perdre son brouillon. Le défaut précède la story.
+
+**Recoupement** (`git merge-tree`) : avec les Epics 80, 116 et 118 et leurs stories récentes, conflits seulement sur `i18n-keys.test.ts` (compteur) et `sprint-status.yaml`.
+
+**N'a pas tourné** : l'E2E complet, le gate Rust complet, `clippy` et `fmt` (aucun fichier Rust touché).
