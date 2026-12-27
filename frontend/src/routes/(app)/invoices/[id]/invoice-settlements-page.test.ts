@@ -562,9 +562,16 @@ describe("fiche facture — règlement à une version périmée", () => {
     // Rouverte pendant la relecture : le nouveau reste dû, et la fin du geste ne la ferme pas.
     await fireEvent.click(r.getByTestId("settle-open"));
     await waitFor(() => expect(montant()?.value).toBe("40.00"));
-    rendre(apres);
-    await waitFor(() => expect(listSettlementsMock).toHaveBeenCalledTimes(2));
+    await fireEvent.change(await r.findByTestId("settle-type"), {
+      target: { value: "internal_account" },
+    });
+    await fireEvent.change(await r.findByTestId("settle-account"), { target: { value: "1" } });
+    // Complète, elle ne se confirme pourtant qu'à la fin de la relecture.
+    const confirmer = () => r.getByTestId("settle-confirm") as HTMLButtonElement;
     await new Promise((res) => setTimeout(res, 30));
+    expect(confirmer().disabled).toBe(true);
+    rendre(apres);
+    await waitFor(() => expect(confirmer().disabled).toBe(false));
     expect(montant()?.value).toBe("40.00");
   });
 

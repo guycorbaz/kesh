@@ -2553,8 +2553,8 @@
 	{/if}
 
 	<!-- Toujours monté (revue P1, lentille A) : conditionné à `amountDue`, qui
-	     passe par `null` pendant un envoi d'e-mail, il se démontait puis se
-	     rouvrait tout seul. Un reste inconnu désactive la confirmation. -->
+	     passait par `null` pendant un envoi d'e-mail (montants gardés depuis la
+	     Story 118-7), il se démontait puis se rouvrait tout seul. Un reste inconnu désactive la confirmation. -->
 	<WriteOffDialog
 		open={writeOffOpen}
 		onOpenChange={(o: boolean) => {

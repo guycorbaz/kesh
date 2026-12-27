@@ -130,6 +130,7 @@ Hors du dépôt (`kesh-gate-logs/e118/118-7/`), thème clair, base de démonstra
 - **Un autre envoi de la même facture depuis l'ouverture de la page** (un collègue, un autre onglet) change aussi `emailedAt` : Kesh annonce la facture envoyée. Elle l'a bien été, mais peut-être pas par ce clic.
 - **Quitter ou recharger la page** pendant l'envoi : aucun avis.
 - **Un second envoi à issue inconnue, avant toute relecture réussie du premier** : si le premier a été enregistré entre-temps, la relecture du second voit `emailedAt` changé, annonce la facture envoyée et retire l'avis. La facture est bien partie ; un doublon possible n'est pas signalé.
+- **La page passée à une autre facture pendant l'envoi** (historique du navigateur) : au 200, la première revient à l'écran, sans montants, jusqu'à la relecture ; si celle-ci échoue, elle y reste. Un règlement viserait la facture affichée : aucun effet sur les comptes.
 - **Un proxy qui rend un autre statut 4xx** est lu comme un refus certain.
 - La fenêtre *Suspendre les rappels*, de la même page, garde son défaut : [#2276](https://github.com/guycorbaz/kesh/issues/2276).
 
@@ -187,3 +188,4 @@ Hors du dépôt (`kesh-gate-logs/e118/118-7/`), thème clair, base de démonstra
   - **LOW-2** : au 200 d'un envoi, les montants de la fiche ne sont repris que pour la même facture.
   - Tests : trois neufs (M26, M27, M28) ; les deux premiers rouges avant le code, le troisième écrit avec le correctif et prouvé par sa mutation.
   - A tourné : les trois fichiers de tests touchés, 93/93 ; M26, M27 et M28 rouges. Vitest entier, `check`, lint i18n et build : au commit de réunion de la 118-3. Ni gate complet, ni E2E.
+- **2026-12-27** — Revue de code, passe 4 ciblée (sur `d5016b36b..7185b5d50`) et revue de la fusion `65435c316` (Opus 5.6) : 0/0/0/4. Tendance : 0/0/1/5 → 0/0/1/1 → 0/0/0/2 → 0/0/0/4. LOW-1 : le manuel (118-8). LOW-2 : cas rare, angle mort déclaré, non codé. LOW-3 : M26 affirme que la fenêtre rouverte ne se confirme qu'à la fin de la relecture. LOW-4 : commentaire. Aucun code de production changé, donc sans passe de plus. **Revue terminée** ; gate complet en file sur la tête poussée.

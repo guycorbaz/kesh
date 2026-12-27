@@ -150,3 +150,4 @@ Aucune question ouverte.
 
 - **2026-12-26 — Développement terminé, `review`** (Opus 5.6). Contrôles ciblés verts ; gate complet et E2E complet à lancer.
 - **2026-12-26 — Revue de code, passe 1 (Sonnet 5.6, complète, contexte frais, sur `e05e91b19`) : 0/0/0/3. Revue terminée.** Rapport hors dépôt, `kesh-gate-logs/e118/`. L1 : `docs/testing.md` renomme le test que #2052 a corrigé. L2 : T6 décochée, les gates complets restant à passer. L3, non retenu : la forme `tx::begin(&state)` reste une limite déclarée de l'inventaire AC12 (iii), aucun site n'y échappe. Les 47 sites de #2032 relus un par un, `vat_assistant` compris. Corrections de texte contrôlées par `grep`, sans passe de plus.
+- **2026-12-27** — Livrée avec la branche des 118-3, 118-7 et 118-8 (`65435c316`) ; revue de la fusion (Opus 5.6) : aucun finding sur cette story. **Revue terminée** ; gate complet en file sur la tête poussée.
