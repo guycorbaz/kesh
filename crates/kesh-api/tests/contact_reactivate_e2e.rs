@@ -1,4 +1,4 @@
-//! Réactiver un contact archivé (#N) : `PUT /api/v1/contacts/{id}/reactivate`,
+//! Réactiver un contact archivé (#2304) : `PUT /api/v1/contacts/{id}/reactivate`,
 //! à la frontière HTTP (AC-1, AC-2, AC-3, AC-6, AC-7).
 //!
 //! Noms et montants inventés. Les états se construisent par les routes ; seuls la
@@ -14,6 +14,7 @@ use std::sync::Arc;
 use chrono::{TimeDelta, Utc};
 use jsonwebtoken::{Algorithm, EncodingKey, Header};
 use kesh_api::auth::jwt::Claims;
+use kesh_api::auth::password::hash_password;
 use kesh_api::config::Config;
 use kesh_api::{AppState, build_router};
 use kesh_db::entities::{ApiKeyScope, NewApiKey, NewUser, Role};
@@ -300,7 +301,7 @@ async fn reactivate_requires_accountant_and_write_key(pool: MySqlPool) {
             &pool,
             NewUser {
                 username: nom.into(),
-                password_hash: "non utilisé".into(),
+                password_hash: hash_password("password-12345").unwrap(),
                 role,
                 active: true,
                 company_id,
@@ -367,7 +368,7 @@ async fn reactivate_is_scoped_to_the_company(pool: MySqlPool) {
         &pool,
         NewUser {
             username: "ailleurs".into(),
-            password_hash: "non utilisé".into(),
+            password_hash: hash_password("password-12345").unwrap(),
             role: Role::Admin,
             active: true,
             company_id: autre,

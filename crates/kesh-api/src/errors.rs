@@ -9366,7 +9366,7 @@ impl IntoResponse for AppError {
                     });
                     (StatusCode::CONFLICT, Json(body)).into_response()
                 }
-                // Réactivation d'un contact archivé (#N) — un contact actif porte son
+                // Réactivation d'un contact archivé (#2304) — un contact actif porte son
                 // numéro de client : même code que le doublon à la saisie, et le
                 // porteur nommé dans le message et dans `details`.
                 DbError::ContactClientNumberTaken {
@@ -10657,7 +10657,7 @@ mod tests {
         );
     }
 
-    /// Réactivation d'un contact (#N, AC-3) — le numéro de client pris : 409, code
+    /// Réactivation d'un contact (#2304, AC-3) — le numéro de client pris : 409, code
     /// du doublon à la saisie, message et `details` qui nomment le porteur.
     #[tokio::test]
     async fn contact_client_number_taken_rend_409_et_le_porteur() {

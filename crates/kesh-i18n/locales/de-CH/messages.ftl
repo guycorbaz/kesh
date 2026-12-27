@@ -660,7 +660,7 @@ contact-form-cancel = Abbrechen
 contact-list-new = Neuer Kontakt
 contact-list-edit = Bearbeiten
 contact-list-archive = Archivieren
-# Reaktivierung eines archivierten Kontakts (#N).
+# Reaktivierung eines archivierten Kontakts (#2304).
 contact-list-reactivate = Reaktivieren
 contact-list-reactivate-aria = { $name } reaktivieren
 contact-reactivated-success = Kontakt „{ $name }“ reaktiviert

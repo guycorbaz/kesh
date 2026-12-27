@@ -472,7 +472,7 @@ test.describe('Page contacts — CRUD', () => {
 	});
 });
 
-test.describe('Page contacts — réactiver un archivé (#N)', () => {
+test.describe('Page contacts — réactiver un archivé (#2304)', () => {
 	type Contact = { id: number; version: number; name: string; active: boolean };
 
 	async function creer(page: import('@playwright/test').Page, name: string, clientNumber?: string) {
@@ -509,7 +509,7 @@ test.describe('Page contacts — réactiver un archivé (#N)', () => {
 		try {
 			await creer(page, nom);
 			await archiver(page, nom);
-			await page.getByLabel('Inclure archivés').check();
+			await page.getByTestId('contact-filter-archived').check();
 			const ligne = page.getByRole('row').filter({ hasText: nom });
 			await expect(ligne.getByTestId('contact-edit')).toHaveCount(0);
 
@@ -523,7 +523,7 @@ test.describe('Page contacts — réactiver un archivé (#N)', () => {
 			await page.fill('#form-phone', '021 555 01 02');
 			await page.getByTestId('contact-form-submit').click();
 			await expect(page.getByTestId('contact-form-panel')).toHaveCount(0);
-			await page.getByLabel('Inclure archivés').uncheck();
+			await page.getByTestId('contact-filter-archived').uncheck();
 			await expect(page.getByRole('cell', { name: nom, exact: true })).toBeVisible();
 		} finally {
 			await ranger(page, marque);
@@ -541,7 +541,7 @@ test.describe('Page contacts — réactiver un archivé (#N)', () => {
 			await creer(page, ancien, marque);
 			await archiver(page, ancien);
 			await creer(page, porteur, marque);
-			await page.getByLabel('Inclure archivés').check();
+			await page.getByTestId('contact-filter-archived').check();
 			const ligne = page.getByRole('row').filter({ hasText: ancien });
 			await ligne.getByTestId('contact-reactivate').click();
 			await expect(

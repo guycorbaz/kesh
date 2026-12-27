@@ -3086,7 +3086,7 @@ const SITES_NON_RESOLUS: &[SiteNonResolu] = &[
         &[],
     ),
     // Story 72-1 (#2083) : 5 → 6 — le compte d'un client, lecture par un service.
-    // Réactivation d'un contact (#N) : 6 → 7, mutant qu'aucun outil ne sert.
+    // Réactivation d'un contact (#2304) : 6 → 7, mutant qu'aucun outil ne sert.
     (
         "routes/contacts.rs",
         7,

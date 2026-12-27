@@ -358,7 +358,7 @@ mod tests {
         }
     }
 
-    /// Réactivation d'un contact archivé (#N, AC-11) : les clés neuves sont
+    /// Réactivation d'un contact archivé (#2304, AC-11) : les clés neuves sont
     /// traduites dans les quatre langues, et les deux textes corrigés disent qu'un
     /// contact archivé se réactive. Sans l'assertion `!= fr`, une clé oubliée
     /// retomberait en silence sur le français.

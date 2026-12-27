@@ -1012,7 +1012,7 @@ async fn archived_contact_returns_400(pool: MySqlPool) {
     assert!(emailed_at.is_none(), "facture non marquée");
 }
 
-/// Réactivation d'un contact (#N, AC-2) : archivé, l'aperçu et l'envoi sont
+/// Réactivation d'un contact (#2304, AC-2) : archivé, l'aperçu et l'envoi sont
 /// refusés ; réactivé par la route, les deux passent.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn reactivated_contact_is_no_longer_refused_by_email(pool: MySqlPool) {

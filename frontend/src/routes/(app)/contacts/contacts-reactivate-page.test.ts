@@ -1,12 +1,13 @@
 /**
- * Réactiver un contact archivé (#N) : le bouton *Réactiver* de la liste, son envoi unique, son
+ * Réactiver un contact archivé (#2304) : le bouton *Réactiver* de la liste, son envoi unique, son
  * message, la relecture, le focus, le conflit de version, le refus, et l'avertissement IDE d'un
  * formulaire ouvert au-dessus de la liste.
  *
  * ⚠️ Chaque test nomme la mutation qu'il attrape. `i18nMsg` rend le repli de la page, arguments
  * interpolés ; les catalogues sont tenus par `kesh-i18n`.
- * ⚠️ jsdom laisse le focus à un bouton désactivé, là où un navigateur peut le perdre : les tests
- * du refus le retirent eux-mêmes (`blur`), sans quoi ils passeraient à vide.
+ * ⚠️ jsdom laisse le focus à un bouton désactivé, là où un navigateur peut le perdre, et y ignore
+ * `blur` : le test du refus fait passer le focus par un champ, puis l'en retire. Sans cela, il
+ * passerait à vide.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, fireEvent, waitFor, cleanup } from '@testing-library/svelte';
@@ -207,7 +208,8 @@ describe('le refus et le conflit', () => {
 		reactivateContactMock.mockReturnValue(envoi.promesse);
 		reactiver(2).focus();
 		await fireEvent.click(reactiver(2));
-		(document.activeElement as HTMLElement).blur();
+		champ('filter-search').focus();
+		champ('filter-search').blur();
 		expect(document.activeElement).toBe(document.body);
 		envoi.rejeter(refus);
 		await waitFor(() => expect(notifyErrorMock).toHaveBeenCalledExactlyOnceWith(refus.message));

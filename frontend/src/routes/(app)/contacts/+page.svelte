@@ -459,7 +459,7 @@
 	/**
 	 * Sonde IDE. Archivés COMPRIS (D-b5) — la contrainte est PLATE, un contact
 	 * archivé garde son IDE et provoquerait un 409 sans coupable visible.
-	 * Rejouée après une réactivation, qui change l'état du porteur (#N).
+	 * Rejouée après une réactivation, qui change l'état du porteur (#2304).
 	 * Vérification SUR LE CHAMP contre la valeur ENVOYÉE (D-a7 — décision du SOCLE, pas de la surface).
 	 */
 	async function runIdeProbe() {
@@ -1010,7 +1010,7 @@
 		}
 	}
 
-	// --- Réactivation d'un contact archivé (#N) ---
+	// --- Réactivation d'un contact archivé (#2304) ---
 	/** Le contact en cours de réactivation ; tous les boutons *Réactiver* sont alors inactifs. */
 	let reactivatingId = $state<number | null>(null);
 
@@ -1187,6 +1187,7 @@
 			<input
 				type="checkbox"
 				bind:checked={includeArchived}
+				data-testid="contact-filter-archived"
 				onchange={() => (offset = 0)}
 				class="w-4 h-4"
 			/>

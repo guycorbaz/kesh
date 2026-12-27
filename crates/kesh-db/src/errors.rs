@@ -3220,7 +3220,7 @@ pub enum DbError {
     #[error("Le contact est client et a {count} facture(s) émise(s) : il reste client")]
     ContactClientHasInvoices { count: i64 },
 
-    /// Réactivation d'un contact archivé (#N) : un contact **actif** de la même
+    /// Réactivation d'un contact archivé (#2304) : un contact **actif** de la même
     /// société porte son numéro de client ; rien n'est écrit. Les trois champs
     /// désignent ce porteur. → `409 CLIENT_NUMBER_ALREADY_EXISTS`,
     /// `details { contactId, contactName, clientNumber }`.

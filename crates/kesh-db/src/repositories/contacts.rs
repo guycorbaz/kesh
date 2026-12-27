@@ -823,7 +823,7 @@ pub async fn archive(
     Ok(contact)
 }
 
-/// Réactive un contact archivé (#N) : `active = TRUE`, `version + 1`, une ligne
+/// Réactive un contact archivé (#2304) : `active = TRUE`, `version + 1`, une ligne
 /// d'audit `contact.reactivated`, dans la même transaction. Rien d'autre ne change :
 /// ni l'IDE (unique archivés compris, donc libre), ni les personnes de contact.
 ///
@@ -2691,7 +2691,7 @@ mod tests {
         cleanup_test_contacts(&pool, company_id).await;
     }
 
-    // --- Réactivation d'un contact archivé (#N) ---
+    // --- Réactivation d'un contact archivé (#2304) ---
 
     /// Crée un contact au numéro donné, puis l'archive.
     async fn archived_contact(

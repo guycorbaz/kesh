@@ -1,8 +1,8 @@
-# Correctif : réactiver un contact archivé
+# Correctif : réactiver un contact archivé (#2304)
 
 Status: ready-for-dev
 
-*Fiche rédigée le 2026-12-27, branche `story/fix-reactiver-un-contact`, partie de `main` à `007283108`. Issue : à ouvrir (texte prêt, remis à l'orchestrateur) ; son numéro remplace `#N` partout ici. Sans migration ; un ajout au contrat de l'API, aucune rupture. Tout ce qui suit a été établi par lecture ; rien n'a été compilé ni exécuté.*
+*Fiche rédigée le 2026-12-27, branche `story/fix-reactiver-un-contact`, partie de `main` à `007283108`. Issue : #2304. Sans migration ; un ajout au contrat de l'API, aucune rupture. Tout ce qui suit a été établi par lecture ; rien n'a été compilé ni exécuté.*
 
 Abréviations : **RC** = `crates/kesh-db/src/repositories/contacts.rs` ; **RT** = `crates/kesh-api/src/routes/contacts.rs` ; **PG** = `frontend/src/routes/(app)/contacts/+page.svelte` ; **CA** = `docs/manual/fr/chapitres/utilisateur/carnet-d-adresses.tex`.
 

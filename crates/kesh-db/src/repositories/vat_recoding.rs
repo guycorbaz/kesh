@@ -1329,7 +1329,7 @@ pub fn refus_d_element(e: &DbError) -> bool {
         // Epic 72 (fusion dans release/2026-12-22) — décocher « Client » : aucun
         // geste du recodage ne modifie un contact.
         | DbError::ContactClientHasInvoices { .. }
-        // Réactivation d'un contact (#N) : idem.
+        // Réactivation d'un contact (#2304) : idem.
         | DbError::ContactClientNumberTaken { .. }
         | DbError::SupplierInvoiceNotUnvalidatable { .. }
         | DbError::SupplierInvoiceDuplicate { .. }

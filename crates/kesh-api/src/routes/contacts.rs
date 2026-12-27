@@ -178,7 +178,7 @@ pub struct ArchiveContactRequest {
     pub version: i32,
 }
 
-/// Corps de `PUT /contacts/{id}/reactivate` (#N).
+/// Corps de `PUT /contacts/{id}/reactivate` (#2304).
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ReactivateContactRequest {
@@ -907,7 +907,7 @@ pub async fn archive_contact(
     }))
 }
 
-/// PUT /api/v1/contacts/{id}/reactivate — réactive un contact archivé (#N).
+/// PUT /api/v1/contacts/{id}/reactivate — réactive un contact archivé (#2304).
 ///
 /// Un contact déjà actif est rendu tel quel. `409 CLIENT_NUMBER_ALREADY_EXISTS`
 /// quand un contact actif porte son numéro de client, avec le porteur dans
