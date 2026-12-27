@@ -173,9 +173,9 @@ Ce qui a tourné, sur le dernier commit de code sauf mention :
   21/21 dans chaque navigateur. Échec intermittent, déjà vu une fois ; cause non établie.
 - **E2E complet : à la fin de l'epic.**
 - **Mutations** : M1, M1b, M4, M5, M7, M9 rouges sous Chromium, M10 rouge dans les deux navigateurs, témoin vert. En Vitest, M2,
-  M3, M5, M6 et M8 rouges sur l'avant-dernière version du code ; une garde de M8 sans effet observable a été retirée depuis.
+  M3, M5, M6 et M8 rouges sur la première version du code ; une garde de M8 sans effet observable a été retirée depuis.
 - **Image Docker** (étape `frontend`) : construite, 3,1 Mo sous `/pdfjs/6.5.438/` ; sans `jbig2.wasm`, la construction échoue.
-- **Backend**, sur l'avant-dernière version du code, sans changement de Rust depuis : `fmt`, `kesh-i18n` (45), textes cohérents et CSP (80), verts.
+- **Backend**, sur la première version du code, sans changement de Rust depuis : `fmt`, `kesh-i18n` (45), textes cohérents et CSP (80), verts.
   Les E2E emploient le binaire de cette version ; les catalogues y diffèrent d'une phrase, que ces deux gates n'ont donc pas relue.
 - **Recette** : six lieux, états et refus en français, allemand et italien sous Chromium, en français sous Firefox ; CCITT,
   JPEG 2000, page pivotée, 200 pages (deux canevas vifs au plus, aucun worker après la fermeture). Captures regardées, hors
