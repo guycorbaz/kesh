@@ -1,6 +1,6 @@
 # Story 77-4 : chapitres « Tableau de bord » et « Gestion de votre compte » en langage clair (#1507)
 
-Status: review
+Status: done
 
 *Fiche courte du 2026-12-27, branche `docs/77-4-tableau-de-bord-compte`, partie de `main` (`d739ad788`). Aucun code, aucune migration,
 aucune clé i18n, aucun E2E. Seuls les `.tex` se commitent.*
@@ -133,3 +133,4 @@ chaque section des *Paramètres*.
 - 2026-12-27 : passe P2 (ciblée, Opus) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 2 LOW, corrigés sur la branche de la 77-8.
   - L4 : dans la définition de l'*Écart*, « ce solde à cette date, moins celui du relevé ». L5 : annexe, version 0.21.0, « peut laisser un écart ».
   - Contrôles : ceux de l'entrée P2 de la fiche 77-8, sur le même arbre.
+- 2026-12-27 : passe 3 courte (Sonnet) sur `7a97441b3`, 0/0/0/1 (R418, cas rare : échéance et conditions vidées à la main à la création ; angle mort assumé). Revue terminée. Modèles : Sonnet, Opus, Sonnet.
