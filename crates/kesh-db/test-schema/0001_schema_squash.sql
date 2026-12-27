@@ -1,6 +1,6 @@
 -- SQUASH DU SCHÉMA DE TEST — Story 22-5 (#251). GÉNÉRÉ, NE PAS ÉDITER.
 -- Régénérer : scripts/regen-test-schema.sh
--- Équivalent des 113 migrations de crates/kesh-db/migrations/,
+-- Équivalent des 114 migrations de crates/kesh-db/migrations/,
 -- rejouées en UN batch DDL par base éphémère de test.
 --
 -- Le garde-fou crates/kesh-db/tests/test_schema_guard.rs compare ce schéma
@@ -427,6 +427,7 @@ CREATE TABLE `companies` (
   `fx_gain_account_id` bigint(20) DEFAULT NULL COMMENT 'Compte des gains de change (accounts.id, sans FK : intégrité par le dépôt)',
   `fx_loss_account_id` bigint(20) DEFAULT NULL COMMENT 'Compte des pertes de change (accounts.id, sans FK : intégrité par le dépôt)',
   `fx_transit_account_id` bigint(20) DEFAULT NULL COMMENT 'Compte de conversion entre devises, de bilan, en CHF (accounts.id, sans FK)',
+  `manages_leases` tinyint(1) NOT NULL DEFAULT 0 COMMENT 'Affiche le groupe « Loyers et baux » du menu ; ne garde ni page ni route',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_companies_ide_number` (`ide_number`),
   CONSTRAINT `chk_companies_org_type` CHECK (cast(`org_type` as char charset binary) in (cast('Independant' as char charset binary),cast('Association' as char charset binary),cast('Pme' as char charset binary))),

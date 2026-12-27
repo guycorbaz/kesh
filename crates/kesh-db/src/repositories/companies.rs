@@ -25,14 +25,14 @@ use crate::repositories::{accounts, api_keys, audit_log, mcp_keys};
 const FIND_BY_ID_SQL: &str = "SELECT id, name, first_name, last_name, address, address_street, address_building, \
             address_postal_code, address_city, address_country, ide_number, org_type, \
             accounting_language, instance_language, email, phone, website, is_stub, books_locked_through, \
-            multi_currency_enabled, fx_gain_account_id, fx_loss_account_id, fx_transit_account_id, \
+            multi_currency_enabled, fx_gain_account_id, fx_loss_account_id, fx_transit_account_id, manages_leases, \
             version, created_at, updated_at \
      FROM companies WHERE id = ?";
 
 const LIST_SQL: &str = "SELECT id, name, first_name, last_name, address, address_street, address_building, \
             address_postal_code, address_city, address_country, ide_number, org_type, \
             accounting_language, instance_language, email, phone, website, is_stub, books_locked_through, \
-            multi_currency_enabled, fx_gain_account_id, fx_loss_account_id, fx_transit_account_id, \
+            multi_currency_enabled, fx_gain_account_id, fx_loss_account_id, fx_transit_account_id, manages_leases, \
             version, created_at, updated_at \
      FROM companies ORDER BY id LIMIT ? OFFSET ?";
 
@@ -226,7 +226,8 @@ where
 /// `address_*` textuelles (`NOT NULL DEFAULT ''`), `'CH'` pour
 /// `address_country` et `country`, `FALSE` pour `multi_currency_enabled` (la
 /// remise à zéro est le seul chemin qui ramène une société en mono-devise :
-/// elle vide aussi comptes, exercices et écritures). Cette énumération est **ouverte** par
+/// elle vide aussi comptes, exercices et écritures) et pour `manages_leases` (Story
+/// 80-6 : les baux sont vidés aussi). Cette énumération est **ouverte** par
 /// nature : ce qui la ferme est le test 5 de la story
 /// (`reset_restores_the_stub_columns_in_place`, `onboarding_audit_e2e.rs`), qui
 /// compare **toutes** les colonnes lues dans `information_schema.COLUMNS` à un
@@ -244,6 +245,7 @@ pub async fn reset_to_stub_in_tx(tx: &mut Transaction<'_, MySql>, id: i64) -> Re
             address_city = '', address_country = 'CH', country = 'CH', \
             multi_currency_enabled = FALSE, fx_gain_account_id = NULL, \
             fx_loss_account_id = NULL, fx_transit_account_id = NULL, \
+            manages_leases = FALSE, \
             version = version + 1 \
          WHERE id = ?",
     )
@@ -1141,6 +1143,79 @@ pub async fn update_currency_settings(
                 "before": current,
                 "after": changes,
                 "fiscalYearIds": fiscal_year_ids,
+            })),
+        ),
+    )
+    .await?;
+
+    let after = sqlx::query_as::<_, Company>(FIND_BY_ID_SQL)
+        .bind(company_id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(map_db_error)?
+        .ok_or_else(|| {
+            DbError::Invariant(format!(
+                "company {company_id} introuvable après UPDATE réussi"
+            ))
+        })?;
+    tx.commit().await.map_err(map_db_error)?;
+    Ok(after)
+}
+
+/// Écrit le réglage « Gérer des loyers et des baux » de la société (Story 80-6,
+/// refs #223), qui n'est pas un champ de [`CompanyUpdate`]. Il ne décide que de
+/// l'affichage du groupe « Loyers et baux » du menu ; aucune donnée n'en dépend.
+///
+/// # Refus, dans cet ordre
+///
+/// 1. société absente → [`DbError::NotFound`] ;
+/// 2. version différente → [`DbError::OptimisticLockConflict`], jugée **avant** le
+///    no-op : un réglage périmé est refusé même s'il porte déjà la bonne valeur ;
+/// 3. **no-op** : valeur inchangée → la société telle quelle, sans bump de
+///    `version` ni audit (KF-004).
+///
+/// Un seul verrou : la ligne `companies`, `FOR UPDATE`. L'appelant rejoue sur
+/// interblocage (`retry_on_deadlock`), la transaction étant sûre à relancer.
+pub async fn update_leases_settings(
+    pool: &MySqlPool,
+    user_id: i64,
+    company_id: i64,
+    version: i32,
+    manages_leases: bool,
+) -> Result<Company, DbError> {
+    let mut tx = pool.begin().await.map_err(map_db_error)?;
+
+    let before = sqlx::query_as::<_, Company>(&format!("{FIND_BY_ID_SQL} FOR UPDATE"))
+        .bind(company_id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(map_db_error)?
+        .ok_or(DbError::NotFound)?;
+    if before.version != version {
+        return Err(DbError::OptimisticLockConflict);
+    }
+    if before.manages_leases == manages_leases {
+        tx.rollback().await.map_err(map_db_error)?;
+        return Ok(before);
+    }
+
+    sqlx::query("UPDATE companies SET manages_leases = ?, version = version + 1 WHERE id = ?")
+        .bind(manages_leases)
+        .bind(company_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(map_db_error)?;
+
+    audit_log::insert_in_tx(
+        &mut tx,
+        NewAuditLogEntry::user(
+            user_id,
+            "company.updated",
+            "company",
+            company_id,
+            Some(json!({
+                "before": { "managesLeases": before.manages_leases },
+                "after": { "managesLeases": manages_leases },
             })),
         ),
     )

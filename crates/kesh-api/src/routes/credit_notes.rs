@@ -482,6 +482,7 @@ mod tests {
             fx_gain_account_id: None,
             fx_loss_account_id: None,
             fx_transit_account_id: None,
+            manages_leases: false,
             version: 1,
             created_at: chrono::NaiveDateTime::default(),
             updated_at: chrono::NaiveDateTime::default(),
