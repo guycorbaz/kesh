@@ -1,6 +1,6 @@
 # Story 80-4c-bis : fiche et liste de bail, écrans
 
-Status: ready-for-dev (validation terminée le 2026-12-26, en trois passes ; développement après les 80-4b, 80-4c et 80-6, lot A)
+Status: review (développée le 2026-12-27 ; revue de code, gate complet et E2E complet à passer)
 
 *Née le 2026-12-26 de la coupe de la 80-4c, décidée par le Project Lead le même jour. Son contenu vient de cette
 fiche, rédigée sur `story/80-4-fiches` à `c35718736` et jamais validée ; rien n'y est neuf, sauf ce que le Change
@@ -308,16 +308,16 @@ La capture du manuel, `docs/manual/fr/screenshots/baux-liste.png`, se refait.
 
 ## Tâches
 
-- [ ] **T0 — Départ** : relire les 80-4b, 80-4c et 80-6 (lot A) **livrées** (noms, statuts, messages) ; contrôler que
+- [x] **T0 — Départ** : relire les 80-4b, 80-4c et 80-6 (lot A) **livrées** (noms, statuts, messages) ; contrôler que
   chaque élément de la **liste** des baux porte `standingOrder` (la pastille en dépend) ; contrôler que `leases.spec.ts`
   porte bien la suspension. **Si le lot B de la 80-6 est fusionné**, le groupe du menu est caché au départ : la case se coche
   au montage de `leases.spec.ts` (`reglerLoyersEtBaux`, 80-6) ; sinon, le lot B le fera en arrivant.
-- [ ] **T1 — Tests rouges** unitaires ; commit.
-- [ ] **T2 — Fiche de bail** : types et corps, choix de l'objet, périodicité, montants, refus (AC-1 à AC-6) ; commit.
-- [ ] **T3 — Liste des baux et liens de l'objet** (AC-7, AC-8) ; commit.
-- [ ] **T4 — Textes** : quatre locales, clés orphelines retirées, gardes d'inventaire (AC-10) ; commit.
-- [ ] **T5 — E2E** : `leases.spec.ts` rétabli (AC-9), `buildings.spec.ts` complété ; commit.
-- [ ] **T6 — Manuel** (`.tex` seulement ; marqueurs à la suite du plus grand, recompté). Le chapitre
+- [x] **T1 — Tests rouges** unitaires ; commit.
+- [x] **T2 — Fiche de bail** : types et corps, choix de l'objet, périodicité, montants, refus (AC-1 à AC-6) ; commit.
+- [x] **T3 — Liste des baux et liens de l'objet** (AC-7, AC-8) ; commit.
+- [x] **T4 — Textes** : quatre locales, clés orphelines retirées, gardes d'inventaire (AC-10) ; commit.
+- [x] **T5 — E2E** : `leases.spec.ts` rétabli (AC-9), `buildings.spec.ts` complété ; commit.
+- [x] **T6 — Manuel** (`.tex` seulement ; marqueurs à la suite du plus grand, recompté). Le chapitre
   `factures-recurrentes.tex` se réécrit autour des trois notions, dans l'ordre où l'on s'en sert : inscrire ses immeubles
   et ses objets (texte de la 80-4c, gardé), créer un bail, montants et charges, facturation du loyer, compte et TVA,
   informations, modifier et archiver, ce que la fiche ne fait pas. **Une règle, une fois** ; les règles que la 80-4b a
@@ -349,7 +349,7 @@ La capture du manuel, `docs/manual/fr/screenshots/baux-liste.png`, se refait.
   reste un texte » ; `conseils-d-utilisation-au-quotidien.tex`, § *Réessayer* (la lecture des objets, au
   formulaire et aux filtres). Le titre du chapitre et ses chemins de menu sont à la 80-6. Pas de mention
   « depuis la version » dans le corps ; l'historique va à l'annexe des versions.
-- [ ] **T7 — Recette visuelle** et mutations M1 à M13 ; commit.
+- [x] **T7 — Recette visuelle** et mutations M1 à M13 ; commit.
 - [ ] **T8 — Gates** : contrôles du frontend, garde Rust `textes_coherents`, gate complet, E2E complet au dernier commit
   de code ; Dev Agent Record ; push de la branche `story/…`.
 
@@ -444,12 +444,80 @@ pas ; le local à TVA mixte (80-4b, Q3), deux objets et deux baux, ce que D2 dit
   « Choisissez d'abord un immeuble », quatre langues (CO5). Une clé, une assertion, aucune règle changée : la validation
   reste terminée. Trois modules, 12 critères, 9 tâches, 13 mutations.
 
+- 2026-12-27 — **Développement** (T0 à T7), de `ba812cea7` à la tête de la branche ; la remédiation des passes 2 et 3 de la 80-4c y
+  est comprise. Aucun critère, aucune règle ne change. Une largeur change à l'écran : les deux filtres passent à 320 px, la phrase
+  allemande « Wählen Sie zuerst eine Liegenschaft » se coupait à 256.
+- 2026-12-27 — **LOW de la 80-4c, passe 3, corrigés ici**, tests rouges observés d'abord. **P3-1** : l'annonce d'un objet disparu ne
+  ferme plus un panneau quitté puis rouvert pendant la relecture. **P3-2** : après un geste sur un objet, le focus perdu va au titre
+  « Objets », jamais à un bouton de la ligne. Test ajouté : le **même** objet rouvert pendant *Recharger*. La fiche du bail n'a pas
+  cette forme (ni panneau ni fenêtre) : rien à y garder.
+- 2026-12-27 — **Gates** : un seul gate complet et un seul E2E complet, sur la tête de cette branche, couvrent la 80-4c et la
+  80-4c-bis (décision de l'orchestrateur). Ils restent à passer.
+
 ## Dev Agent Record
 
 ### Agent Model Used
 
+Opus 5.6 (Claude Code), sous-agent de développement.
+
 ### Debug Log References
+
+Base `kesh_80_4c`. Journaux dans le dossier temporaire de l'agent ; captures (23) et page `avant-apres.html` dans
+`kesh-gate-logs/s80-4c-bis/`.
 
 ### Completion Notes List
 
+- **T0** : 80-4b, 80-4c et lot A de la 80-6 relus livrés ; la liste des baux porte `standingOrder` ; `leases.spec.ts` portait la
+  suspension. Le lot B de la 80-6 n'est pas fusionné : la case du menu ne se coche pas au montage de `leases.spec.ts`.
+- **Tests d'abord** : les tests unitaires ont été joués avant l'implémentation, 73 rouges. L'implémentation était déjà rédigée hors
+  du dépôt, mais non appliquée.
+- **Contrôles, sur `540c3ab90`** : Vitest ciblé 1677 verts (103 fichiers), `check`, `lint-i18n-ownership`, build, Playwright
+  `leases.spec.ts` et `buildings.spec.ts` 29 verts. `textes_coherents` est vert sur l'arbre de `6f42c42f5` ; les textes et les catalogues
+  n'ont pas changé depuis, sauf la capture du manuel.
+- **`leases.spec.ts` rétabli** : 19 tests verts, les 16 d'avant et 3 neufs ; ni `skip` ni `fixme`.
+- **Mutations M1 à M13** : treize rouges ; sources restaurées.
+- **Défauts trouvés par les contrôles, corrigés** : trois tests de l'adresse attendaient un état sans filtres ; un test de la fiche
+  remettait une mauvaise valeur d'origine ; phrase allemande coupée dans le filtre.
+- **Réponse perdue** : le motif de `unknown-outcome.ts` est repris tel quel.
+- **TVA** : aucun code de TVA changé ; le champ « code TVA » et ses avis restent tels quels.
+- **Manuel** : R2100 à R2110, sans collision ; chapitre réordonné autour des trois notions ; capture `baux-liste.png` refaite (données
+  inventées).
+- **Phrase en avance sur le code** : l'aide de l'ordre permanent, « elle n'est pas imprimée avec les autres », décrit le PDF du mois,
+  que la 80-5b apporte. Le manuel (R2011) dit aujourd'hui « une simple note » : à compléter par la 80-5c. Les deux stories
+  sortent dans la même release.
+- **Fiche d'un immeuble, 1280 px** : les deux liens d'un objet passent au-dessus de ses boutons, faute de place sur une ligne.
+- **Non passés par cette story** : gate complet, E2E complet (à l'orchestrateur).
+
 ### File List
+
+- `_bmad-output/implementation-artifacts/80-4c-immeubles-objets-bail-ecrans.md` (M)
+- `crates/kesh-i18n/locales/de-CH/messages.ftl` (M)
+- `crates/kesh-i18n/locales/en-CH/messages.ftl` (M)
+- `crates/kesh-i18n/locales/fr-CH/messages.ftl` (M)
+- `crates/kesh-i18n/locales/it-CH/messages.ftl` (M)
+- `docs/manual/fr/chapitres/utilisateur/conseils-d-utilisation-au-quotidien.tex` (M)
+- `docs/manual/fr/chapitres/utilisateur/factures-recurrentes.tex` (M)
+- `docs/manual/fr/screenshots/baux-liste.png` (M)
+- `frontend/src/lib/components/ui/notice-inventory.test.ts` (M)
+- `frontend/src/lib/features/buildings/DeleteDialog.svelte` (M)
+- `frontend/src/lib/features/buildings/buildings.api.ts` (M)
+- `frontend/src/lib/features/leases/LeaseForm.svelte` (M)
+- `frontend/src/lib/features/leases/LeaseForm.test.ts` (M)
+- `frontend/src/lib/features/leases/LeaseLink.svelte` (A)
+- `frontend/src/lib/features/leases/lease-helpers.test.ts` (M)
+- `frontend/src/lib/features/leases/lease-helpers.ts` (M)
+- `frontend/src/lib/features/leases/leases.api.ts` (M)
+- `frontend/src/lib/features/leases/leases.types.ts` (M)
+- `frontend/src/lib/shared/i18n-keys.test.ts` (M)
+- `frontend/src/lib/shared/i18n-libelle-en-dur.test.ts` (M)
+- `frontend/src/lib/shared/utils/local-date-guard.test.ts` (M)
+- `frontend/src/routes/(app)/leases/+page.svelte` (M)
+- `frontend/src/routes/(app)/leases/[id]/+page.svelte` (M)
+- `frontend/src/routes/(app)/leases/[id]/lease-detail-page.test.ts` (M)
+- `frontend/src/routes/(app)/leases/buildings/[id]/+page.svelte` (M)
+- `frontend/src/routes/(app)/leases/buildings/building-detail-page.test.ts` (M)
+- `frontend/src/routes/(app)/leases/leases-list-page.test.ts` (M)
+- `frontend/src/routes/(app)/leases/new/+page.svelte` (M)
+- `frontend/tests/e2e/buildings.spec.ts` (M)
+- `frontend/tests/e2e/leases.spec.ts` (M)
+- `_bmad-output/implementation-artifacts/sprint-status.yaml` (M)
