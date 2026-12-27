@@ -1,8 +1,8 @@
 # Correctif #2297, lot B : le nom d'un contact limité à 70 caractères dès la saisie
 
-Status: ready-for-dev
+Status: review
 
-*Fiche rédigée le 2026-12-27, code lu à `007283108` (`main`) et à `ab139dd5a` (`epic/119-bugs-simples`). Rien n'a été compilé ni exécuté. Issue #2297 (P2).* **Release visée : v0.31.0** (numéro provisoire), ou plus tôt si la story est développée, relue et verte à une coupure antérieure. Sans migration ; ⚠️ contrat de l'API, donc une release `b`. **Base : `epic/119-bugs-simples`, `main` repris d'abord** (§ *Base et conflits*). Fiche sœur : `fix-2297a-nom-trop-long-lot-de-paiement.md`, indépendante.
+*Fiche rédigée le 2026-12-27, code lu à `007283108` (`main`) et à `ab139dd5a` (`epic/119-bugs-simples`). Rien n'a été compilé ni exécuté. Issue #2297 (P2).* **Release visée : la prochaine version** (numéro donné au tag). Sans migration ; ⚠️ contrat de l'API, donc une release `b`. **Base : `epic/119-bugs-simples`, `main` repris d'abord** (§ *Base et conflits*). Fiche sœur : `fix-2297a-nom-trop-long-lot-de-paiement.md`, indépendante.
 
 Abréviations : **RT** = `crates/kesh-api/src/routes/contacts.rs` ; **PG** = `frontend/src/routes/(app)/contacts/+page.svelte` ; **SCP** = `frontend/src/lib/features/supplier-invoices/SupplierCreatePanel.svelte`. Numéros de ligne : ceux de `main`.
 
@@ -39,7 +39,7 @@ La limite vaut donc pour **tous** les contacts, pas seulement les fournisseurs.
 
 ## Ce qu'il faut faire
 
-**B1. Serveur.** `validate_common` refuse en `400 VALIDATION_ERROR` un nom composé de plus de `kesh_qrbill::validation::NAME_MAX` (70) caractères : « Le nom dépasse 70 caractères (83) : la QR-facture et la banque n'en admettent pas davantage. » Pour une personne : « Le prénom et le nom ensemble dépassent 70 caractères, espace comprise (83)… ». Les limites de 70 par champ restent, avant.
+**B1. Serveur.** `validate_common` refuse en `400 VALIDATION_ERROR` un nom composé de plus de `kesh_qrbill::validation::NAME_MAX` (70) caractères : « Le nom dépasse 70 caractères (83) : la QR-facture et la banque n'en admettent pas davantage. » Pour une personne : « Le prénom et le nom ensemble dépassent 70 caractères, espace compris (83)… ». Les limites de 70 par champ restent, avant.
 
 **B2. Un ancien nom se garde.** `validate_common` reçoit le nom enregistré, comme `stored_country` (RT:836). Au `PUT`, un nom long est admis s'il est **égal** au nom enregistré ; celui-ci est comparé après la même mise en forme (accents composés, 119-1). Tout nom changé doit tenir en 70.
 
@@ -58,7 +58,7 @@ La colonne reste `VARCHAR(255)` : aucune migration.
 | Clé | fr-CH | de-CH | it-CH | en-CH |
 |---|---|---|---|---|
 | `contact-error-name-too-long` (corrigée) | Le nom compte { $count } caractères ; 70 au plus, la limite de la QR-facture et de la banque. | Der Name hat { $count } Zeichen; höchstens 70, die Grenze der QR-Rechnung und der Bank. | Il nome ha { $count } caratteri; al massimo 70, il limite della QR-fattura e della banca. | The name has { $count } characters; 70 at most, the limit of the QR-bill and the bank. |
-| `contact-error-person-name-too-long` | Le prénom et le nom comptent ensemble { $count } caractères, espace comprise ; 70 au plus, la limite de la QR-facture et de la banque. | Vor- und Nachname haben zusammen { $count } Zeichen, Leerzeichen inbegriffen; höchstens 70, die Grenze der QR-Rechnung und der Bank. | Nome e cognome hanno insieme { $count } caratteri, spazio compreso; al massimo 70, il limite della QR-fattura e della banca. | First and last name have { $count } characters together, including the space; 70 at most, the limit of the QR-bill and the bank. |
+| `contact-error-person-name-too-long` | Le prénom et le nom comptent ensemble { $count } caractères, espace compris ; 70 au plus, la limite de la QR-facture et de la banque. | Vor- und Nachname haben zusammen { $count } Zeichen, Leerzeichen inbegriffen; höchstens 70, die Grenze der QR-Rechnung und der Bank. | Nome e cognome hanno insieme { $count } caratteri, spazio compreso; al massimo 70, il limite della QR-fattura e della banca. | First and last name have { $count } characters together, including the space; 70 at most, the limit of the QR-bill and the bank. |
 
 ## Critères d'acceptation
 
@@ -69,13 +69,13 @@ La colonne reste `VARCHAR(255)` : aucune migration.
 
 ## Tâches (tests rouges d'abord)
 
-- [ ] **T0** — Contrôler la base : `main` y est repris (R012 présent dans `carnet-d-adresses.tex`), la 119-1 aussi ; noter si la 119-3 et la 118-3 y sont. Rejouer le constat.
-- [ ] **T1** — Tests rouges dans `contact_field_lengths_e2e.rs`, dont AC-1 et AC-2. Trois tests existants changent de sens et se réécrivent : `a_70_plus_70_person_is_accepted_and_saves_again_unchanged` (la fiche longue se pose par SQL), `pdf_fields_are_refused_past_their_bound_and_accepted_at_it` (255 devient 70) et `multibyte_and_padded_names_are_counted_in_characters_after_trimming` (34 « é » entourés de blancs et 35 « ß », 70 avec l'espace, acceptés ; 35 et 35 refusés). Puis RT.
-- [ ] **T2** — Vitest rouges de la fonction pure, de PG et de SCP ; dont : prénom suivi d'un blanc, 70 au total, accepté ; ancien nom décomposé inchangé, bouton actif. Dans `contacts-page.test.ts`, se réécrivent les tests à 255 et 256 caractères (l. 1178-1205, 1428-1432), celui des caractères 𝔸 (l. 1222-1228) et celui du prénom de 71 caractères envoyé au serveur (l. 1146) : l'écran l'arrête désormais.
-- [ ] **T3** — La fonction, les deux écrans, `KNOWN_VIOLATIONS` ; recompter `sitesTotal` (`i18n-keys.test.ts`).
-- [ ] **T4** — Clés i18n, manuel, `docs/api-external.md`. Pas de PDF commité.
-- [ ] **T5** — Playwright, `contacts.spec.ts` : nom collé trop long, raccourci, enregistré. `contact-form-layout.spec.ts:207` crée par l'API un nom de 201 caractères : le remplacer par `'W'.repeat(70)`, sans coupure possible, ainsi que l'attente `Zxxxx` (l. 218) par `WWWWW` et le commentaire « 255 caractères au plus », et vérifier que le test rougit encore quand on retire la contrainte de largeur. Captures : entreprise, personne, panneau *Nouveau fournisseur*.
-- [ ] **T6** — Mutations : retirer la tolérance de l'ancien nom ; juger le prénom et le nom séparément ; compter en UTF-16 (tuée par 𝔸) ; retirer le contrôle de SCP, puis celui de son `create()`. Grep du symptôme : `\b255\b` près de « nom », « name », dans le code, les catalogues, le manuel et le guide.
+- [x] **T0** — Contrôler la base : `main` y est repris (R012 présent dans `carnet-d-adresses.tex`), la 119-1 aussi ; noter si la 119-3 et la 118-3 y sont. Rejouer le constat.
+- [x] **T1** — Tests rouges dans `contact_field_lengths_e2e.rs`, dont AC-1 et AC-2. Trois tests existants changent de sens et se réécrivent : `a_70_plus_70_person_is_accepted_and_saves_again_unchanged` (la fiche longue se pose par SQL), `pdf_fields_are_refused_past_their_bound_and_accepted_at_it` (255 devient 70) et `multibyte_and_padded_names_are_counted_in_characters_after_trimming` (34 « é » entourés de blancs et 35 « ß », 70 avec l'espace, acceptés ; 35 et 35 refusés). Puis RT.
+- [x] **T2** — Vitest rouges de la fonction pure, de PG et de SCP ; dont : prénom suivi d'un blanc, 70 au total, accepté ; ancien nom décomposé inchangé, bouton actif. Dans `contacts-page.test.ts`, se réécrivent les tests à 255 et 256 caractères (l. 1178-1205, 1428-1432), celui des caractères 𝔸 (l. 1222-1228) et celui du prénom de 71 caractères envoyé au serveur (l. 1146) : l'écran l'arrête désormais.
+- [x] **T3** — La fonction, les deux écrans, `KNOWN_VIOLATIONS` ; recompter `sitesTotal` (`i18n-keys.test.ts`).
+- [x] **T4** — Clés i18n, manuel, `docs/api-external.md`. Pas de PDF commité.
+- [x] **T5** — Playwright, `contacts.spec.ts` : nom collé trop long, raccourci, enregistré. `contact-form-layout.spec.ts:207` crée par l'API un nom de 201 caractères : le remplacer par `'W'.repeat(70)`, sans coupure possible, ainsi que l'attente `Zxxxx` (l. 218) par `WWWWW` et le commentaire « 255 caractères au plus », et vérifier que le test rougit encore quand on retire la contrainte de largeur. Captures : entreprise, personne, panneau *Nouveau fournisseur*.
+- [x] **T6** — Mutations : retirer la tolérance de l'ancien nom ; juger le prénom et le nom séparément ; compter en UTF-16 (tuée par 𝔸) ; retirer le contrôle de SCP, puis celui de son `create()`. Grep du symptôme : `\b255\b` près de « nom », « name », dans le code, les catalogues, le manuel et le guide.
 
 Quatre modules : `kesh-api`, `kesh-i18n`, `contacts`, `supplier-invoices`.
 

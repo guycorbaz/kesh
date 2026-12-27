@@ -1,8 +1,8 @@
 # Correctif #2297, lot A : un nom de fournisseur trop long se dit à la création du lot de paiement
 
-Status: ready-for-dev
+Status: review
 
-*Fiche rédigée le 2026-12-27, code lu à `007283108` (`main`) et à `ab139dd5a` (`epic/119-bugs-simples`). Rien n'a été compilé ni exécuté. Issue #2297 (P2).* **Release visée : v0.31.0** (numéro provisoire), ou plus tôt si la story est développée, relue et verte à une coupure antérieure. Sans migration ; ⚠️ contrat de l'API, donc une release `b`. **Base : `epic/119-bugs-simples`, `main` repris d'abord** (comme le lot B), qui porte la 119-1 (`texte_du_fichier`). Elle ne part donc jamais avant cet epic. **Dépend aussi de *Réactiver un contact*** (`fix-reactiver-un-contact`), qui sort au plus tard dans la même version. Fiche sœur : `fix-2297b-nom-de-contact-limite-a-la-saisie.md`, indépendante.
+*Fiche rédigée le 2026-12-27, code lu à `007283108` (`main`) et à `ab139dd5a` (`epic/119-bugs-simples`). Rien n'a été compilé ni exécuté. Issue #2297 (P2).* **Release visée : la prochaine version** (numéro donné au tag). Sans migration ; ⚠️ contrat de l'API, donc une release `b`. **Base : `epic/119-bugs-simples`, `main` repris d'abord** (comme le lot B), qui porte la 119-1 (`texte_du_fichier`). Elle ne part donc jamais avant cet epic. **Dépend aussi de *Réactiver un contact*** (`fix-reactiver-un-contact`), qui sort au plus tard dans la même version. Fiche sœur : `fix-2297b-nom-de-contact-limite-a-la-saisie.md`, indépendante.
 
 Abréviations : **PB** = `crates/kesh-db/src/repositories/payment_batches.rs` ; **PN** = `crates/kesh-payment/src/pain001/mod.rs` ; **PL** = `frontend/src/routes/(app)/payment-batches/+page.svelte`. Numéros de ligne : ceux de `main`.
 
@@ -73,16 +73,16 @@ Les mots des menus et du lot suivent les catalogues actuels (`nav-contacts`, `pa
 
 ## Tâches (tests rouges d'abord)
 
-- [ ] **T0** — Vérifier que la 119-1 et *Réactiver un contact* sont dans la base (sinon, l'écrire au Change Log : la release les réunira), et que l'étiquette `sec:archiver-contact`, que seul `main` porte, existe ; rejouer le constat.
-- [ ] **T1** — Tests rouges.
+- [x] **T0** — Vérifier que la 119-1 et *Réactiver un contact* sont dans la base (sinon, l'écrire au Change Log : la release les réunira), et que l'étiquette `sec:archiver-contact`, que seul `main` porte, existe ; rejouer le constat.
+- [x] **T1** — Tests rouges.
   - `kesh-payment` : 70, 71, caractère invisible retiré.
   - `kesh-db/tests/payment_batches_repository.rs` : `a_long_creditor_name_creates_no_batch_and_names_all`, `another_refusal_comes_before_the_name`, `the_batch_is_created_once_the_name_is_shortened`, `a_kept_file_ignores_a_longer_name`, `a_name_that_fits_once_cleaned_creates_and_downloads` (70 lettres accentuées et U+200B ; fournisseur aux deux étapes, société au téléchargement). Les deuxième, quatrième et cinquième sont des **filets**, verts dès le départ : seule leur mutation (T6) les prouve.
   - `kesh-api/tests/payment_batches_telechargement_e2e.rs` : AC-5 (dont deux factures du même fournisseur) et AC-6. Le nom long se pose par SQL : le lot B fermera la route.
-- [ ] **T2** — PN, PB, deux variantes `DbError` et leur réponse dans `errors.rs`. `vat_recoding.rs:1363` énumère les variantes : les y ajouter.
-- [ ] **T3** — Vitest rouges (`payment-batches-page.test.ts`, `payment-batch-helpers.test.ts`), puis `failedItemLabel` et PL.
-- [ ] **T4** — Clés i18n, manuel, `docs/api-external.md`, doc-comment de `CreatePaymentBatchResponse` (`routes/payment_batches.rs`). Pas de PDF commité.
-- [ ] **T5** — Playwright, `payment-batches.spec.ts` : refus nommé, sélection gardée, nom corrigé, lot créé. Captures : refus à la création, refus au téléchargement.
-- [ ] **T6** — Mutations : juger le nom sans remplacement, à **chacun** des sites d'appel (création, téléchargement) et non dans la fonction ; mettre le contrôle du nom en premier ; créer le lot malgré le refus ; retirer le contrôle du téléchargement ; contrôler le nom avant de lire le fichier gardé ; ne pas dédoublonner les fournisseurs ; juger la société sans remplacement. Grep du symptôme : `génération pain.001`, `Factures non incluses`, « aucune facture n'a été acceptée ».
+- [x] **T2** — PN, PB, deux variantes `DbError` et leur réponse dans `errors.rs`. `vat_recoding.rs:1363` énumère les variantes : les y ajouter.
+- [x] **T3** — Vitest rouges (`payment-batches-page.test.ts`, `payment-batch-helpers.test.ts`), puis `failedItemLabel` et PL.
+- [x] **T4** — Clés i18n, manuel, `docs/api-external.md`, doc-comment de `CreatePaymentBatchResponse` (`routes/payment_batches.rs`). Pas de PDF commité.
+- [x] **T5** — Playwright, `payment-batches.spec.ts` : refus nommé, sélection gardée, nom corrigé, lot créé. Captures : refus à la création, refus au téléchargement.
+- [x] **T6** — Mutations : juger le nom sans remplacement, à **chacun** des sites d'appel (création, téléchargement) et non dans la fonction ; mettre le contrôle du nom en premier ; créer le lot malgré le refus ; retirer le contrôle du téléchargement ; contrôler le nom avant de lire le fichier gardé ; ne pas dédoublonner les fournisseurs ; juger la société sans remplacement. Grep du symptôme : `génération pain.001`, `Factures non incluses`, « aucune facture n'a été acceptée ».
 
 Gate complet avant le push de clôture : un repository de `kesh-db` change. Cinq modules : `kesh-payment`, `kesh-db`, `kesh-api`, `kesh-i18n`, `payment-batches`.
 
