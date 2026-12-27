@@ -13,7 +13,7 @@ Un \textbf{exercice} est la période que couvrent vos comptes annuels, le bilan 
 
 \begin{keshetapes}
     \item Ouvrez \emph{Administration} → \emph{Exercices comptables}. La liste donne le nom, les dates et le statut de chaque exercice.
-    \item Survolez une icône pour lire le nom de l'action.
+    \item Repérez l'icône de l'action, à droite de la ligne (liste ci-dessous).
     \item Pour changer le nom d'un exercice, cliquez sur le crayon de sa ligne, corrigez, puis cliquez sur \emph{Enregistrer}.
 \end{keshetapes}
 
@@ -24,6 +24,19 @@ Un \textbf{exercice} est la période que couvrent vos comptes annuels, le bilan 
     \item Un exercice ne se supprime pas. % R002
     \item Tous les rôles voient la liste. Seuls le \emph{Comptable} et l'\emph{Administrateur} créent, renomment et clôturent. % R003
     \item Le journal d'audit garde la création, le changement de nom, la clôture et la réouverture (\S\ref{sec:tracabilite}). % R004
+\end{itemize}
+
+\Needspace{5\baselineskip}
+\noindent\textbf{Les icônes d'une ligne}
+
+Elles dépendent du statut de l'exercice et de votre rôle. % R080
+
+\begin{itemize}
+    \item \emph{Préparer la clôture}~: une liste cochée.
+    \item \emph{Réévaluer les devises}~: deux flèches.
+    \item \emph{Renommer}~: un crayon.
+    \item \emph{Clôturer}~: un cadenas fermé.
+    \item \emph{Réouvrir}~: un cadenas ouvert.
 \end{itemize}
 
 Si la liste ne se charge pas, voir la \S\ref{sec:liste-non-chargee}. % R1734
@@ -82,6 +95,7 @@ Le nouvel exercice reçoit les écritures de sa période. Il ne contient aucune 
 
 \begin{itemize}
     \item Tous les rôles ouvrent ce panneau. % R012
+    \item Le \emph{Comptable} et l'\emph{Administrateur} y voient aussi l'aperçu de la réévaluation. % R083
     \item Deux contrôles, marqués \emph{Bloquant}, empêchent la clôture. Les sept autres ne l'empêchent pas. % R013
 \end{itemize}
 
@@ -95,7 +109,7 @@ Le nouvel exercice reçoit les écritures de sa période. Il ne contient aucune 
     \emph{Écritures incohérentes} & une écriture est déséquilibrée, a moins de deux lignes, ou porte une date hors de son exercice & ouvrez chaque écriture par son lien, puis demandez conseil avant de corriger \\ % R019
     \emph{Exercice suivant} & aucun exercice ne commence après celui-ci & cliquez sur \emph{Créer l'exercice suivant}, puis corrigez le nom et les dates proposés \\ % R020
     \emph{Factures fournisseur en brouillon} & des factures fournisseur de l'exercice ne sont pas validées & validez-les ou supprimez-les (\S\ref{sec:brouillon-fournisseur}) \\ % R021
-    \emph{Comptes en devise à réévaluer} (\emph{Bloquant}) & un compte de bilan en devise n'est pas au cours de clôture, ou ce cours manque & réévaluez les comptes (\S\ref{sec:reevaluation-devises}) \\ % R022
+    \emph{Comptes en devise à réévaluer} (\emph{Bloquant}) & un compte de bilan en devise n'est pas au cours de clôture, ou ce cours manque & cliquez sur \emph{Réévaluer} dans le panneau, ou voir la \S\ref{sec:reevaluation-devises} \\ % R022
 \end{keshrefus}}
 
 \begin{itemize}
@@ -157,8 +171,6 @@ La clôture \textbf{verrouille} l'exercice. Elle ne passe aucune écriture. Les 
     \item Lisez les points à vérifier. Au besoin, cliquez sur \emph{Voir le détail dans «~Préparer la clôture~»}.
     \item Cliquez sur \emph{Clôturer}.
 \end{keshetapes}
-
-\keshscreenshot{exercice-cloture.png}{Écran de clôture d'un exercice comptable.}  % TODO capture: ecran cloture exercice
 
 \keshregles
 
@@ -231,8 +243,8 @@ Sinon, demandez à un administrateur de rouvrir les exercices clôturés.
 \begin{itemize}
     \item Tous les rôles voient l'avertissement. % R050
     \item Le refus vaut pour tout ce qui passe ou supprime une écriture~: saisie, facture, règlement, paiement, complément des soldes de départ, modification, suppression. % R051
-    \item Certains boutons restent affichés, puis Kesh refuse au clic. C'est le cas d'\emph{Annuler le règlement}, d'\emph{Annuler le rapprochement}, de \emph{Contre-passer} et de \emph{Compléter}. Le message nomme l'exercice clôturé, et rien n'est enregistré. % R052
-    \item C'est l'exercice où tombe la nouvelle écriture qui compte. Une contre-passation du jour reste donc possible si aucun exercice clôturé ne suit l'exercice du jour. % R053
+    \item Certains boutons restent affichés, puis Kesh refuse au clic. C'est le cas d'\emph{Annuler le règlement}, d'\emph{Annuler le rapprochement} et d'\emph{Annuler la facture}, pour une facture fournisseur. C'est aussi le cas de \emph{Contre-passer}, de \emph{Contre-passer au début de l'exercice suivant} et de \emph{Compléter}. Le message nomme l'exercice clôturé, et rien n'est enregistré. % R052
+    \item C'est l'exercice où tombe la nouvelle écriture qui compte. Une contre-passation du jour reste donc possible si aucun exercice clôturé ne suit l'exercice du jour. Une annulation, elle, porte la date de l'écriture d'origine~: c'est l'exercice de cette écriture qui compte. % R053
 \end{itemize}
 
 %%── 8 ──
@@ -250,7 +262,8 @@ Saisissez les soldes de départ avant tout solde d'ouverture d'un compte bancair
 
 \begin{keshetapes}
     \item Préparez le bilan de clôture de votre ancienne comptabilité.
-    \item Vérifiez que votre premier exercice commence le lendemain de ce bilan (\S\ref{sec:creer-exercice}).
+    \item Vérifiez que votre premier exercice commence le lendemain de ce bilan.
+    \item S'il commence plus tard, créez d'abord l'exercice voulu (\S\ref{sec:creer-exercice}). % R081
     \item Ouvrez \emph{Administration} → \emph{Soldes de départ}.
     \item Saisissez chaque solde, au débit ou au crédit.
     \item Portez le report à nouveau sur le compte 2970 «~Bénéfice/perte reporté~»~: un bénéfice au crédit, une perte au débit.
@@ -262,6 +275,7 @@ Saisissez les soldes de départ avant tout solde d'ouverture d'un compte bancair
 
 \begin{itemize}
     \item Seuls le \emph{Comptable} et l'\emph{Administrateur} ouvrent cet écran. % R054
+    \item Les dates du premier exercice se choisissent à la mise en place, et ne changent plus (\S\ref{sec:premier-exercice}). Pour un exercice décalé, choisissez-les là. % R082
     \item La grille montre les comptes d'actif et de passif en service et imputables. Les produits et les charges n'y sont pas~: ils fausseraient le résultat. % R055
     \item Un solde accepte un point ou une virgule, quatre décimales au plus, et l'apostrophe des milliers~: \texttt{1'250}. % R056
     \item Saisir une colonne vide l'autre~: un compte n'a qu'un solde. % R057

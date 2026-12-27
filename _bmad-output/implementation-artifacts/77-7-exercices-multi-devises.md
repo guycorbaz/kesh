@@ -43,7 +43,11 @@ Chaque règle a été lue au code de cette base. « api » : `crates/kesh-api/sr
 | Règle | Contenu | Preuve |
 |---|---|---|
 | R001, R002 | Seul le nom change ; pas de suppression | dépôt `fiscal_years.rs:626` (`update_name`) ; aucune route ni requête de suppression : api `lib.rs:1182-1190` |
-| R003, R012, R050 | Droits | api `lib.rs:596, 1182-1190` ; app `settings/fiscal-years/+page.svelte:110, 476, 590` |
+| R003 | Lecture par tous ; mutations par le Comptable et l'Administrateur | api `lib.rs:1486, 1764` (lecture, routes de tout rôle) ; `lib.rs:736, 1181-1191, 1482` (création, nom, clôture : `require_comptable_role`) ; app `settings/fiscal-years/+page.svelte:106, 451, 554, 567` |
+| R012 | Panneau ouvert à tous | api `lib.rs:1774` (routes de tout rôle) ; app `settings/fiscal-years/+page.svelte:528` (sans condition de rôle) |
+| R050 | Avertissement vu de tous | app `settings/fiscal-years/+page.svelte:476` (sans condition de rôle) |
+| R041 | Rapports et exports d'un exercice clôturé | api `routes/reports.rs`, `routes/exports.rs` : aucun ne lit le statut de l'exercice pour refuser |
+| R049 | Écriture de nouveau modifiable | dépôt `fiscal_years.rs:1686-1688` (statut remis à `Open`) ; `journal_entries.rs:1855, 1939` : la garde lit le statut du moment |
 | R005, R006 | Durée libre, trous admis | dépôt `fiscal_years.rs:347-470` : ni borne de durée ni contrôle de suite |
 | R007 à R009 | Nom, dates, chevauchement | dépôt `fiscal_years.rs:356, 387, 396` ; feat `fiscal-years/fiscal-years.helpers.ts:16, 27` |
 | R010, R011 | Exercice clôturé ou mono-devise postérieur | dépôt `fiscal_years.rs:412, 433` |
@@ -54,6 +58,10 @@ Chaque règle a été lue au code de cette base. « api » : `crates/kesh-api/sr
 | R043 | Contrôles illisibles : clôture possible | ftl:1421 ; feat `fiscal-years/FiscalYearChecks.svelte` |
 | R044, R045 | Refus de clôture | dépôt `fiscal_years.rs:1538, 1570` |
 | R046 à R048 | Réouverture : Administrateur, jamais une clé, motif ≤ 500, du plus récent au plus ancien | api `routes/fiscal_years.rs:541-548` ; dépôt `fiscal_years.rs:257, 1673, 1683` |
+| R080 | Icônes d'une ligne | app `settings/fiscal-years/+page.svelte:528-611` (infobulle fixe sur deux icônes seulement) |
+| R081, R082 | Reprise antérieure, dates du premier exercice | api `routes/opening_balances.rs:392-457` (date du premier exercice) ; dépôt `fiscal_years.rs:347-470` |
+| R083 | Aperçu de la réévaluation dans le panneau | feat `fiscal-years/FiscalYearChecks.svelte:395-398` ; app `settings/fiscal-years/+page.svelte:834` |
+| R052, R053 | Boutons refusés au clic, date d'une annulation | feat `journal-entries/next-year-reversal.ts:53-68` ; dépôt `supplier_invoices.rs:3621-3629`, `settlement_cancellation.rs:51-59` (`OriginDate`) |
 | R051 à R053 | Exercice clôturé postérieur | dépôt `journal_entries.rs:58-65` ; `outOfOrderState` : feat `fiscal-years/fiscal-years.helpers.ts:86` |
 | R055 à R060 | Grille, montants, report | feat `opening-balances/opening-balances-totals.ts:46, 54, 93` |
 | R062 à R065 | Refus de la génération | api `routes/opening_balances.rs:392-457, 569` |
@@ -98,16 +106,21 @@ Chaque règle a été lue au code de cette base. « api » : `crates/kesh-api/sr
 | R115 à R119 | Différence de change | feat `journal-entries/JournalEntryForm.svelte:909, 1026, 1977-1985` ; ftl:4896-4903 |
 | R120 à R125 | Assistant TVA en devise | feat `journal-entries/VatAssistant.svelte:349, 599, 676` ; `vat-assistant.ts:342` ; `JournalEntryForm.svelte:1988` |
 | R126 | Droits du bouton | app `journal-entries/+page.svelte:455` |
-| R128 à R137 | Conversion | feat `journal-entries/conversion.ts:72-80, 161-214` ; dépôt `journal_entry_conversions.rs:315, 349` ; ftl:4857-4890 |
-| R139 à R143 | Doublon, réponse perdue | dépôt `journal_entry_conversions.rs:107-118, 338-378` (prestataire : `:704`) ; ftl:5033-5046 |
-| R144 à R148 | Ouverture en devise | feat `opening-balances/opening-fx.ts:51-93` ; ftl:4919-4934 |
+| R132 | Aucun lien gardé | `crates/kesh-db/test-schema/0001_schema_squash.sql`, table `journal_entries` : aucune colonne ne relie les deux écritures ; dépôt `journal_entry_conversions.rs:315-400` |
+| R142 | Conversions d'un prestataire non comparées | dépôt `journal_entry_conversions.rs:404-407, 790-799` (`guard` à `None`) |
+| R128 à R131, R133 à R137 | Conversion | feat `journal-entries/conversion.ts:72-80, 161-214` ; dépôt `journal_entry_conversions.rs:315, 349` ; ftl:4857-4890 |
+| R139 à R141, R143 | Doublon, réponse perdue | dépôt `journal_entry_conversions.rs:107-118, 338-378` ; ftl:5033-5046 |
+| R147 | Liste illisible : aucun cours proposé | app `settings/opening-balances/+page.svelte:290-302, 1095` |
+| R144 à R146, R148 | Ouverture en devise | feat `opening-balances/opening-fx.ts:51-93` ; ftl:4919-4934 |
 | R149 à R153, R155, R156 | Réévaluation | dépôt `fx_revaluation.rs:20, 84, 109, 357, 552, 735-842` |
 | R154, R165, R169 | Ce qui bloque la clôture | dépôt `fx_revaluation.rs:100-108, 462-515` ; `fiscal_years.rs:1570` |
 | R157 | Garde de départ | feat `fiscal-years/RevaluationPanel.svelte:233` |
 | R158 à R164 | Cours de clôture | dépôt `fx_revaluation.rs:149, 872` ; feat `fiscal-years/revaluation.helpers.ts:119-160, 265-277` ; ftl:1381-1396 |
-| R167 | Réévaluation non modifiable | dépôt `journal_entries.rs:2848` ; ftl:1497 |
-| R171 à R173 | Sauvegarde | `crates/kesh-db/src/backup.rs:118, 181-245, 1407-1412` |
-| R174 | Export | api `exports/csv_tables.rs:222, 283-300, 328, 446, 2384` ; `exports/global.rs:189, 596` |
+| R167 | Réévaluation non modifiable, mais supprimable | dépôt `journal_entries.rs:2844-2849` (hors de la garde que la suppression partage) ; ftl:1497 |
+| R171 | Contenu de la sauvegarde | `crates/kesh-db/src/backup.rs:110-131` (`exchange_rates`, `accounts`, `fiscal_years`) et `companies`, tables entières ; api `admin_backup/import.rs:176-182` |
+| R172 | Valeurs de l'AFC non sauvegardées | `crates/kesh-db/src/backup.rs:1407-1412` ; mention : feat `exchange-rates/exchange-rates-grid.ts:119-120` |
+| R173 | Sauvegarde d'avant le multi-devises | `crates/kesh-db/src/backup.rs:181-242` ; colonnes à défaut mono-devise : `crates/kesh-db/migrations/20261114000001_multi_currency_settings.sql` |
+| R174 | Export | api `exports/csv_tables.rs:222-225, 283-300, 328-330, 446-448, 998-1002` ; `exports/global.rs:189, 596` |
 | R013, R168, R170 | Conséquences des règles précédentes | — |
 
 ## Retiré ou corrigé
@@ -143,8 +156,13 @@ Mesures de `scripts/langage-clair.py`, sur `0bf5a221d` puis sur la branche :
 | Multi-devises | 97 → 0 | 24.3 → 9.8 | 105 → 25 |
 
 Contrôles : `glossaire` et `structure` à 0 erreur sur les deux chapitres ; compilation sans référence indéfinie ; pages des deux chapitres
-relues dans le PDF. `textes_coherents` : 81 passed; 0 failed, un seul passage, qui porte aussi la remédiation de la 77-15 (`kesh-gate-logs/77-7-textes.log`).
+relues dans le PDF. `textes_coherents` : 81 passed; 0 failed avant la revue (`kesh-gate-logs/77-7-textes.log`) ; repassée après la remédiation, voir
+le Change Log.
 
 ## Change Log
 
 - 2026-12-27 : relevé au code, réécriture, contrôles.
+- 2026-12-27, passe 1 de revue (Sonnet, complète) : 0/0/2/7. Les neuf prémisses ont été relues au code et sont exactes. M1 : les icônes
+  n'ont pas toutes une infobulle, elles sont décrites (R080). M2 : la reprise antérieure au premier exercice est rétablie (R081, R082).
+  L1 à L6 corrigés, L6 avec R083 ; L7 : la capture absente est retirée. Preuves complétées pour R003, R012, R041, R049, R050, R132, R142,
+  R147, R167 et R171 à R174 : toutes se prouvent, aucune affirmation retirée. `textes_coherents` : GARDE_P1.
