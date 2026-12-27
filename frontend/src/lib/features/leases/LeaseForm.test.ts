@@ -677,6 +677,8 @@ describe('LeaseForm — personnes du bail (116-3)', () => {
 		);
 		expect(r.container.querySelector('#lease-f-party-0-contact-error')).toBeNull();
 		expect(document.activeElement).toBe(champ(r, 'party-1-contact'));
+		// Le focus n'ouvre pas la liste des contacts : elle couvrirait le message.
+		expect(r.queryByRole('listbox')).toBeNull();
 		await fireEvent.click(r.getByTestId('lease-party-remove-0'));
 		await waitFor(() => expect(champ(r, 'party-0-contact').value).toBe('Bruno Garant'));
 		expect(r.container.querySelector('[id^="lease-f-party-"][id$="-error"]')).toBeNull();

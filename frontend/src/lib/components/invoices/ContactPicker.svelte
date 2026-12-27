@@ -47,6 +47,11 @@
 		 * parent le désigne. Distinct des ids ARIA internes (`$props.id()` ci-dessous).
 		 */
 		id?: string;
+		/**
+		 * Story 116-3 — faux : le focus n'ouvre pas la liste, qui couvrirait le message d'erreur
+		 * affiché sous le champ. Une frappe ou une flèche l'ouvre toujours.
+		 */
+		openOnFocus?: boolean;
 	};
 	let {
 		selected,
@@ -54,7 +59,8 @@
 		placeholder = 'Rechercher un contact…',
 		keepDraftOnBlur = false,
 		onDraftChange = undefined,
-		id = undefined
+		id = undefined,
+		openOnFocus = true
 	}: Props = $props();
 
 	// ID unique par instance pour le pattern combobox ARIA (les IDs doivent
@@ -330,6 +336,7 @@
 		value={query}
 		oninput={onInput}
 		onfocus={() => {
+			if (!openOnFocus) return;
 			open = true;
 			// Ouvrir n'est pas désigner (#1165).
 			highlighted = -1;

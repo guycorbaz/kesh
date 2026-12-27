@@ -550,6 +550,7 @@
 					{#snippet children(control)}
 						<ContactPicker
 							id={control.id}
+							openOnFocus={!errors.contactId}
 							selected={selectedContact}
 							onSelect={(c) => {
 								selectedContact = c;
@@ -633,6 +634,7 @@
 							{#snippet children(control)}
 								<ContactPicker
 									id={control.id}
+									openOnFocus={!errors[`party-${i}-contact`]}
 									selected={party.contact}
 									onSelect={(c) => {
 										party.contact = { id: c.id, name: c.name, active: c.active };
@@ -667,7 +669,7 @@
 							type="button"
 							variant="ghost"
 							size="sm"
-							class="sm:mt-6"
+							class="justify-self-start sm:mt-6"
 							onclick={() => removeParty(i)}
 							aria-label={i18nMsg('leases-party-remove-aria', 'Retirer la personne { $n }', { n: i + 1 })}
 							data-testid="lease-party-remove-{i}"
@@ -693,12 +695,6 @@
 					{i18nMsg('leases-party-add', 'Ajouter une personne')}
 				</Button>
 			{/if}
-			<p class="text-xs text-text-muted">
-				{i18nMsg(
-					'leases-parties-memo',
-					'Ces indications sont un aide-mémoire : Kesh n’en tire aucun calcul ni aucun envoi.'
-				)}
-			</p>
 			<div class="flex items-center gap-2">
 				<input id="lease-f-familyHome" type="checkbox" bind:checked={form.familyHome} />
 				<label for="lease-f-familyHome" class="text-sm">
@@ -719,6 +715,12 @@
 					</NativeSelect>
 				{/snippet}
 			</FormField>
+			<p class="text-xs text-text-muted">
+				{i18nMsg(
+					'leases-parties-memo',
+					'Ces indications sont un aide-mémoire : Kesh n’en tire aucun calcul ni aucun envoi.'
+				)}
+			</p>
 		</section>
 
 		<!-- Durée -->

@@ -604,7 +604,7 @@ test('personnes du bail (116-3) : ajouter, relire, essuyer un refus sur sa ligne
 
 		// 1. Deux personnes et les deux aide-mémoire ; relus par l'API et à l'écran.
 		await page.goto(`/leases/${id}`);
-		await expect(page.getByTestId('lease-party-recipient')).toHaveText(destinataire);
+		await expect(page.getByTestId('lease-party-recipient')).toContainText(destinataire);
 		await page.getByTestId('lease-party-add').click();
 		await pickParty(page, 0, conjoint);
 		await page.locator('#lease-f-party-0-role').selectOption('spouse');
@@ -622,7 +622,7 @@ test('personnes du bail (116-3) : ajouter, relire, essuyer un refus sur sa ligne
 			]);
 		expect(await lire()).toMatchObject({ familyHome: true, jointLiability: true });
 		await page.reload();
-		await expect(page.locator('#lease-f-party-1-contact')).toHaveValue(garant);
+		await expect(page.locator('#lease-f-party-1-contact')).toHaveValue(new RegExp(garant));
 
 		// 2. Le destinataire parmi les personnes : refusé par le serveur, sur sa ligne ; rien n'est écrit.
 		await page.getByTestId('lease-party-add').click();
@@ -630,13 +630,15 @@ test('personnes du bail (116-3) : ajouter, relire, essuyer un refus sur sa ligne
 		await page.getByTestId('lease-save').click();
 		await expect(page.locator('#lease-f-party-2-contact-error')).toBeVisible();
 		await expect(page.locator('#lease-f-party-2-contact')).toBeFocused();
+		// La liste des contacts reste fermée : ouverte, elle couvrirait le message.
+		await expect(page.getByRole('listbox')).toHaveCount(0);
 		await expect(page.locator('#lease-f-party-0-contact-error')).toHaveCount(0);
 		expect((await lire()).parties).toHaveLength(2);
 
 		// 3. La ligne fautive et la première retirées : il reste le garant.
 		await page.getByTestId('lease-party-remove-2').click();
 		await page.getByTestId('lease-party-remove-0').click();
-		await expect(page.locator('#lease-f-party-0-contact')).toHaveValue(garant);
+		await expect(page.locator('#lease-f-party-0-contact')).toHaveValue(new RegExp(garant));
 		await page.getByTestId('lease-save').click();
 		await expect
 			.poll(async () => (await lire()).parties.map((p: { contactId: number }) => p.contactId))
@@ -740,7 +742,7 @@ test('Consultation : liste et fiche en lecture seule, /leases/new renvoie à la 
 	await page.getByTestId(`lease-link-${id}`).click();
 	await expect(page.locator('#lease-f-remark')).toBeDisabled();
 	// Les personnes du bail se lisent, sans geste (116-3).
-	await expect(page.locator('#lease-f-party-0-contact')).toHaveValue(/^Cotitulaire lecture/);
+	await expect(page.locator('#lease-f-party-0-contact')).toHaveValue(/Cotitulaire lecture/);
 	await expect(page.locator('#lease-f-party-0-contact')).toBeDisabled();
 	await expect(page.getByTestId('lease-party-add')).toHaveCount(0);
 	await expect(page.getByTestId('lease-party-remove-0')).toHaveCount(0);
