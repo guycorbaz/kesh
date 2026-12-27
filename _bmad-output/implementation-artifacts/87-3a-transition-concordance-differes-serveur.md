@@ -740,7 +740,7 @@ une au moins par volet.
   retirée et portée au différé, puis transférée au paiement ; reçu → convenu : reste différé transféré au 1.1.N).
 - **C-3a-2** — `ConvenuVersRecu` écrit l'**inverse** d'un transfert (même forme de lignes) ; `RecuVersConvenu` est un
   transfert (même fonction) : un seul module, aucune forme neuve.
-- **C-3a-3** — *(Amendé le 2026-12-27, revue d'intégration : l'état lu est celui de la fin de la première période de `N`, complété des régularisations des gestes postérieurs — AC-12. Les transitions se confirment dans l'ordre des années, `409 VAT_TRANSITION_OUT_OF_ORDER`.)* La transition porte sur l'état **à la confirmation** (reste dû actuel, reste différé actuel) des pièces
+- **C-3a-3** — *(Amendé le 2026-12-27, revue d'intégration : l'état lu est celui de la fin de la première période de `N`, complété des régularisations des gestes postérieurs — AC-12. Deux transitions qui concernent une même pièce se confirment dans l'ordre des années, `409 VAT_TRANSITION_OUT_OF_ORDER` ; sans pièce commune, l'ordre est libre.)* La transition porte sur l'état **à la confirmation** (reste dû actuel, reste différé actuel) des pièces
   datées au plus du 31.12.`N − 1` : les pièces réglées entre le 1.1.N et la confirmation sont traitées juste par
   construction, sans date de coupure à reconstituer.
 - **C-3a-4** — **Une écriture par pièce**, retrouvée par l'audit `vat_transition.posted` (`entries[]`), sans colonne
@@ -1514,3 +1514,13 @@ Modifiés : `kesh-core` (`accounting/mod.rs`, `vat_concordance.rs`, `vat_form.rs
   d'intégration : 0 C, 0 H, 1 M, 3 L ; M-1 (fiches 87-3b et 87-6 sans `VAT_TRANSITION_REVERSED_FOR_PIECE` ni
   `VAT_TRANSITION_ENTRY`) traité par l'étape 0 de 87-3b et les reprises de 87-6 ; LOW renvoyés à 87-6. Statut passé à
   `done`.
+- 2026-12-27 — **Correctif des transitions tardives** (AC-12 amendé) et remédiation de ses deux revues P1. *Intégrité*
+  (0/0/4/7) : M-1, une pièce réglée depuis à une date sans TVA par écriture est écartée avec son motif, les autres
+  passent (`Proposition::ecarter`) ; M-2, l'audit porte le numéro et la date de chaque écriture, et une entrée qui ne
+  concorde pas ne compte plus (`transitions_lues`) ; le format sans ces deux champs, publié en 0.30.0, n'est admis qu'au
+  1er janvier de l'année ; M-3 (titre du manuel d'administration), à contrôler à la fusion ; M-4, l'ordre des années
+  ne retient que des transitions à pièce commune (aucun contre-exemple chiffré trouvé). *Calcul* (0/0/3/5) : M-1, la
+  régularisation se retire du chiffre même de son geste (`marquer_les_regularisations`), aucune autre ligne ne change ;
+  M-2, un règlement groupé daté d'avant un partiel saisi avant lui (`restes_avec_un_groupe_in`) ; M-3, l'annulation
+  d'un règlement que la transition ne régularisait pas avertit (`VAT_TRANSITION_TO_RECONFIRM`). LOW des deux revues
+  traités. Ce qui a tourné est au compte rendu du commit.
