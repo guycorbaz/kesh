@@ -544,11 +544,12 @@
 							'accounts-groups-banks-load-error',
 							"Les comptes bancaires n'ont pas pu être lus : l'aperçu ne signale pas ceux qui ne peuvent pas devenir des groupes.",
 						)}
-						{#snippet action()}
+						<!-- Sous le texte, non à côté : la colonne de l'aperçu est étroite. -->
+						<div class="mt-2">
 							<Button variant="outline" size="sm" disabled={banksLoading} data-testid="account-groups-banks-retry" onclick={retryBanks}>
 								{i18nMsg('accounts-groups-retry', 'Réessayer')}
 							</Button>
-						{/snippet}
+						</div>
 					</Notice>
 				</div>
 			{/if}
