@@ -187,7 +187,7 @@ Modules : modèles d'e-mail, plan comptable, profils d'import, exercices, bandea
 | #2135 | P3 | `R/accounts/groups/+page.svelte:89` : `.catch(() => [])` | Avis dans l'aperçu, avec *Réessayer* |
 | #1931 | P3 | `R/accounts/+page.svelte:1278` : lien fixe `/settings/invoicing` | Lien selon le réglage ; `plan-comptable.tex` |
 | #2177 | P3 | `F/bank-import/BankProfileForm.svelte:421` : aucun contrôle de rôle | Mode lecture : champs désactivés, bouton caché |
-| #2181 | P3 | `F/fiscal-years/FiscalYearChecks.svelte:229-250` : quatre liens offerts à tout rôle | Ne pas les offrir à la Consultation |
+| #2181 | P3 | `F/fiscal-years/FiscalYearChecks.svelte:229-250` : quatre liens offerts à tout rôle, et un cinquième vers les documents à traiter (`:287`) | Ne pas les offrir à la Consultation |
 | #940 | P3 | `DegradedBanner.svelte:14` et `db-unavailable-banner` (quatre locales) : « Base de données » | Texte qui ne nomme pas la cause |
 
 ## Recoupements
