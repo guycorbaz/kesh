@@ -1822,3 +1822,143 @@ describe('Story 119-5 (#1717) — l’échec d’un export ne s’affiche pas au
 		expect(m.notifyError).not.toHaveBeenCalled();
 	});
 });
+
+describe('Story 119-5 (#1719) — le rapport reste à l’écran, grisé, pendant son rechargement', () => {
+	/** Un grand livre d'un compte : trois lignes, à partir de l'écriture demandée (`focusEntryId`) ou de la 1. */
+	const livreAutour = (q: { from: string; to: string; focusEntryId?: number }): GeneralLedgerDto => {
+		const premiere = q.focusEntryId ?? 1;
+		return {
+			period: { from: q.from, to: q.to },
+			sections: [
+				{
+					accountId: 5,
+					accountNumber: '1020',
+					accountName: 'Banque',
+					accountType: 'Asset',
+					active: true,
+					balanceSide: 'debit',
+					opening: '0.00',
+					lines: [0, 1, 2].map((i) => ({
+						lineId: premiere + i,
+						entryId: premiere + i,
+						entryDate: q.from,
+						fiscalYearId: 2,
+						fiscalYearName: 'Exercice 2026',
+						entryNumber: premiere + i,
+						journal: 'OD',
+						description: `Écriture ${premiere + i} du ${q.from}`,
+						counterpart: ['6000'],
+						debit: '1.00',
+						credit: '0.00',
+						runningBalance: '1.00',
+						letteringCode: null,
+					})),
+					totalDebit: '0.00',
+					totalCredit: '0.00',
+					closing: '0.00',
+					unnaturalBalance: false,
+					fiscalYearBreaks: [],
+					lineCount: 1000,
+					offset: 0,
+				},
+			],
+		} as unknown as GeneralLedgerDto;
+	};
+	const LIVRE = 'tab=general-ledger&accountId=5&from=2026-01-01&to=2026-12-31';
+	const grise = (r: R) => r.getByTestId('report-content').className.includes('opacity-60');
+	const inactif = (r: R, id: string) => (r.getByTestId(id) as HTMLButtonElement).disabled;
+
+	it('grand livre : premier chargement « Chargement… » ; rechargement, l’ancien grisé, exports inactifs, puis le neuf', async () => {
+		const premier = suspendre(m.getGeneralLedger, livreAutour as never);
+		const r = await monter(`/reports?${LIVRE}`);
+		expect(r.getByTestId('report-loading')).toBeTruthy();
+		premier();
+		await r.findByText('Écriture 1 du 2026-01-01');
+		expect(grise(r)).toBe(false);
+		const second = suspendre(m.getGeneralLedger, livreAutour as never);
+		await fireEvent.input(r.getByTestId('ledger-from'), { target: { value: '2026-02-01' } });
+		await fireEvent.keyDown(r.getByTestId('ledger-from'), { key: 'Enter' });
+		await pause();
+		// Mutation : `loading = true` sans condition → « Chargement… », l'ancien disparaît, rouge.
+		expect(r.queryByTestId('report-loading')).toBeNull();
+		expect(r.getByText('Écriture 1 du 2026-01-01')).toBeTruthy();
+		expect(grise(r)).toBe(true);
+		expect([inactif(r, 'ledger-export-pdf'), inactif(r, 'ledger-export-csv')]).toEqual([true, true]);
+		second();
+		await r.findByText('Écriture 1 du 2026-02-01');
+		expect(r.queryByText('Écriture 1 du 2026-01-01')).toBeNull();
+		expect(grise(r)).toBe(false);
+		expect([inactif(r, 'ledger-export-pdf'), inactif(r, 'ledger-export-csv')]).toEqual([false, false]);
+	});
+
+	it('rapport par compte analytique : régénéré, l’ancien grisé, exports inactifs, puis le neuf', async () => {
+		m.listProjects.mockResolvedValue([{ id: 5, code: 'P5', name: 'Projet', parentId: null }]);
+		let n = 0;
+		const depenses = () => ({
+			reportType: 'project-expenses',
+			project: { id: 5, code: 'P5', name: 'Projet' },
+			mode: 'fiscal_year',
+			periodLabel: `Rapport ${++n}`,
+			sections: [],
+			grandTotal: '0',
+		});
+		const premier = suspendre(m.getProjectExpenses, depenses);
+		const r = await monter('/reports');
+		await fireEvent.click(onglet(r, 'Dépenses par compte analytique'));
+		await fireEvent.change(r.getByTestId('project-report-project'), { target: { value: '5' } });
+		await fireEvent.click(r.getByTestId('project-report-generate'));
+		expect(r.getByTestId('report-loading')).toBeTruthy();
+		premier();
+		await r.findByText(/Rapport 1/);
+		const second = suspendre(m.getProjectExpenses, depenses);
+		await fireEvent.click(r.getByTestId('project-report-generate'));
+		await pause();
+		expect(r.queryByTestId('report-loading')).toBeNull();
+		expect(r.getByText(/Rapport 1/)).toBeTruthy();
+		expect(grise(r)).toBe(true);
+		expect([inactif(r, 'project-report-export-pdf'), inactif(r, 'project-report-export-csv')]).toEqual([true, true]);
+		second();
+		await r.findByText(/Rapport 2/);
+		expect(grise(r)).toBe(false);
+		expect(inactif(r, 'project-report-export-pdf')).toBe(false);
+	});
+
+	it('balance âgée : « Chargement… » la première fois ; affichée, aucun geste ne la redemande', async () => {
+		const premier = suspendre(m.getAgedReceivables, () => ({ asOf: '2026-12-31', rows: [], totals: {} }));
+		const r = await monter('/reports?tab=aged-receivables');
+		expect(r.getByTestId('report-loading')).toBeTruthy();
+		premier();
+		await waitFor(() => expect(r.queryByTestId('report-loading')).toBeNull());
+		await fireEvent.click(onglet(r, 'Bilan'));
+		await pause();
+		await fireEvent.click(onglet(r, 'Balance âgée'));
+		await pause();
+		expect(appels(m.getAgedReceivables)).toBe(1);
+		expect(r.queryByTestId('report-loading')).toBeNull();
+	});
+
+	it('grand livre : d’une écriture surlignée à une autre du même compte, puis retour à la première : chacune est centrée', async () => {
+		const centrees: string[] = [];
+		const avant = Element.prototype.scrollIntoView;
+		Element.prototype.scrollIntoView = function (this: Element) {
+			centrees.push(/Écriture (\d+) /.exec(this.textContent ?? '')?.[1] ?? '?');
+		};
+		onTestFinished(() => {
+			Element.prototype.scrollIntoView = avant;
+		});
+		m.getGeneralLedger.mockImplementation(async (q: never) => livreAutour(q));
+		const r = await monter(`/reports?${LIVRE}&entryId=2`);
+		expect(centrees).toEqual(['2']);
+		naviguer(`/reports?${LIVRE}&entryId=900`);
+		await tick();
+		await pause();
+		expect(centrees).toEqual(['2', '900']);
+		expect(r.getAllByTestId('ledger-line-highlighted')[0].textContent).toContain('Écriture 900 ');
+		// Mutation : la vue gardée d'une réponse à l'autre (`{#key}` retiré) → la clé de la première est
+		// « déjà centrée » dans cette instance, la ligne reste hors de l'écran, rouge.
+		naviguer(`/reports?${LIVRE}&entryId=2`);
+		await tick();
+		await pause();
+		expect(centrees).toEqual(['2', '900', '2']);
+	});
+});

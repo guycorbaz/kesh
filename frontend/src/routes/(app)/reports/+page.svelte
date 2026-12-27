@@ -212,6 +212,12 @@
 	 * livre AFFICHÉ (`focusEntryId` de sa requête), `null` s'il ne l'a été autour d'aucune.
 	 */
 	let displayedLedgerFocus = $state<number | null>(null);
+	/**
+	 * Story 119-5 (#1719) — le nombre de réponses du grand livre affichées : la vue se remonte à chacune
+	 * (`{#key}`). L'ancien rapport restant à l'écran pendant le rechargement, la même instance servirait
+	 * sinon les deux, et une écriture déjà centrée une fois ne le serait plus au retour (56-1, AC-5).
+	 */
+	let ledgerResponses = $state(0);
 
 	/**
 	 * Story 56-1 (AC-4) — l'écriture que la vue surligne : celle de l'adresse, seulement si le rapport
@@ -272,6 +278,15 @@
 		loading = false;
 		refreshing = false;
 		return genSeq;
+	}
+
+	/**
+	 * Une demande part pour `tab` : rechargement grisé si l'affichage est gardé (par défaut, si l'onglet
+	 * affiche déjà un rapport), sinon « Chargement… ». Story 119-5 (#1719) : la même règle aux huit onglets.
+	 */
+	function markBusy(tab: TabId, keepDisplay = isDisplayed(tab)): void {
+		if (keepDisplay) refreshing = true;
+		else loading = true;
 	}
 
 	/**
@@ -654,7 +669,7 @@
 			inFlightTab = myTab;
 			inFlightKey = ledgerKey(q);
 			inFlightLedgerFocus = focus;
-			loading = true;
+			markBusy(myTab);
 			errorMsg = null;
 			try {
 				const result = await getGeneralLedger(q);
@@ -662,6 +677,7 @@
 					generalLedger = result;
 					displayedLedger = base;
 					displayedLedgerFocus = focus;
+					ledgerResponses += 1;
 					displayedKeys[myTab] = ledgerKey(q);
 				}
 			} catch (e) {
@@ -669,6 +685,7 @@
 			} finally {
 				if (mySeq === genSeq) {
 					loading = false;
+					refreshing = false;
 					inFlightTab = null;
 					inFlightKey = null;
 					inFlightLedgerFocus = null;
@@ -682,7 +699,7 @@
 			const mySeq = invalidateInFlight();
 			inFlightTab = myTab;
 			inFlightKey = buildReportSearch({ tab: myTab });
-			loading = true;
+			markBusy(myTab);
 			errorMsg = null;
 			try {
 				const result = await getAgedReceivables();
@@ -695,6 +712,7 @@
 			} finally {
 				if (mySeq === genSeq) {
 					loading = false;
+					refreshing = false;
 					inFlightTab = null;
 					inFlightKey = null;
 					afterGeneration(myTab);
@@ -708,7 +726,7 @@
 			if (!q) return;
 			const mySeq = invalidateInFlight();
 			inFlightTab = myTab;
-			loading = true;
+			markBusy(myTab);
 			errorMsg = null;
 			try {
 				if (activeTab === 'project-expenses') {
@@ -731,6 +749,7 @@
 			} finally {
 				if (mySeq === genSeq) {
 					loading = false;
+					refreshing = false;
 					inFlightTab = null;
 					afterGeneration(myTab);
 				}
@@ -752,8 +771,7 @@
 		inFlightTab = myTab;
 		inFlightKey = requestKey;
 		inFlightClassic = query;
-		if (keepDisplay) refreshing = true;
-		else loading = true;
+		markBusy(myTab, keepDisplay);
 		errorMsg = null;
 		const accept = () => {
 			displayedKeys[myTab] = classicKey(myTab, query);
@@ -1791,14 +1809,16 @@
 				{:else if activeTab === 'aged-receivables' && agedReceivables}
 					<AgedReceivablesView dto={agedReceivables} />
 				{:else if activeTab === 'general-ledger' && generalLedger}
-					<GeneralLedgerView
-						dto={generalLedger}
-						{highlightEntryId}
-						onLoadMore={loadMoreLedger}
-						{letterableAccountIds}
-						{accountIdByNumber}
-						fiscalYears={data.fiscalYears}
-					/>
+					{#key ledgerResponses}
+						<GeneralLedgerView
+							dto={generalLedger}
+							{highlightEntryId}
+							onLoadMore={loadMoreLedger}
+							{letterableAccountIds}
+							{accountIdByNumber}
+							fiscalYears={data.fiscalYears}
+						/>
+					{/key}
 				{:else if isLedgerTab}
 					<p class="text-sm italic text-gray-500">
 						{i18nMsg(
