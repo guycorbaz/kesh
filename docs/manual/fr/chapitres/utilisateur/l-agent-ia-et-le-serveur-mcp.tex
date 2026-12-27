@@ -26,7 +26,7 @@ Le manuel d'administration décrit ces réglages, au chapitre \emph{Le serveur M
     \item Le serveur est désactivé par défaut. Seul l'\emph{Administrateur} l'active et crée ses clés. % R001
     \item Une clé du serveur MCP n'est pas une clé API (\S\ref{sec:cles-api}). L'une ne remplace pas l'autre. % R002
     \item L'agent ne modifie pas vos livres~: aucun de ses outils n'y écrit. % R003
-    \item L'agent ne voit que ce qu'ouvrent les \textbf{portées} de sa clé. % R004
+    \item Les \textbf{portées} d'une clé sont ses droits. L'agent ne lit et ne propose que ce qu'elles ouvrent. % R004
 \end{itemize}
 
 \noindent\begin{tabularx}{\linewidth}{lX}
@@ -57,6 +57,7 @@ L'administrateur décide de l'envoi~:
     \item Cliquez sur \emph{Voir} sur la ligne de l'envoi.
     \item Lisez \emph{Ce qui sera envoyé à l'agent}.
     \item Cliquez sur \emph{Envoyer tel quel}, sur \emph{Modifier} ou sur \emph{Refuser}.
+    \item Après \emph{Refuser}, confirmez par \emph{Refuser l'envoi}.
     \item Après \emph{Modifier}, corrigez le texte, puis cliquez sur \emph{Envoyer la version modifiée}.
     \item Dites à l'agent que l'envoi est validé~: il le relit par son numéro.
 \end{keshetapes}
@@ -112,11 +113,9 @@ Ouvrez \emph{Administration} → \emph{Journal d'audit}, puis suivez la \S\ref{s
 \keshregles
 
 \begin{itemize}
-    \item Chaque appel d'un outil s'inscrit au nom de l'administrateur qui a créé la clé. % R022
     \item Un prompt demandé s'inscrit aussi, même si Kesh ne l'a pas servi~: le détail le dit. % R023
     \item La liste des outils et celle des prompts, que l'agent demande aussi, ne laissent aucune trace. % R024
     \item Si Kesh ne peut pas inscrire l'appel, rien ne part vers l'agent. % R025
-    \item Un ancien «~Rapport généré~» peut ne pas nommer le serveur MCP. Cherchez alors «~Outil du serveur MCP appelé~» à la même heure. % R026
 \end{itemize}
 
 %%── 5 ──
