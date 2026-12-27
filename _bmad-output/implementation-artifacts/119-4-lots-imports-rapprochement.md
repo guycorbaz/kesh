@@ -1,6 +1,6 @@
 # Story 119-4 : lots de paiement, imports et rapprochement (lot de 10 bugs simples)
 
-Status: draft
+Status: ready-for-dev
 
 *Fiche rédigée le 2026-12-27 (Opus 5.6), équivalent de `bmad-create-story` sans interaction, code lu à `51c57eb72` (branche `epic/119-bugs-simples`, code identique à `main` `d739ad788`) et à `origin/story/116-6-nom-du-payeur` (`8dbace3cd`) pour le rapprochement. Fichier d'epic : `_bmad-output/planning-artifacts/epic-119-bugs-simples.md`, § *119-4*. Rien n'a été compilé ni exécuté à la rédaction : aucun test n'a été vu rouge. Release visée : v0.30.0 (provisoire). Frontend seulement : ni Rust, ni migration, ni changement d'API, ni code de TVA.*
 
@@ -120,7 +120,7 @@ Chemins : `R` = `frontend/src/routes/(app)` ; `L` = `R/payment-batches/+page.sve
 
 La 116-6 change une autre ligne de ce fichier de test ; ni elle, ni la TVA, ni l'Epic 41 ne changent les deux composants.
 
-**Manuel** (`reconciliation-bancaire.tex:118`) : « Échap dans la liste ouverte du choix du compte ne ferme que cette liste » devient « Échap ferme d'abord la liste ouverte du choix du compte, ou abandonne le texte en cours de frappe ; un second Échap ferme le panneau ». `rapports-comptables.tex:885` décrit le champ de code TVA : inchangé.
+**Manuel** (`reconciliation-bancaire.tex:118`) : « Échap dans la liste ouverte du choix du compte ne ferme que cette liste » devient « Échap ferme d'abord la liste ouverte du choix du compte ; si un texte est en cours de frappe, même sans liste, le premier Échap ne ferme pas le panneau ; un second le ferme ». `rapports-comptables.tex:885` décrit le champ de code TVA : inchangé.
 
 ## § 7 — #999 : l'avis « débiteurs » s'affiche sur un remboursement
 
@@ -195,6 +195,7 @@ Aucune. Q1 (attendre la 116-6 ?) est tranchée : non, voir § *Base de développ
 - 2026-12-27 : fiche rédigée. Écarts avec le fichier d'epic : #916 au manuel seulement (cas rare) ; #1412, #1417 et #1418 par le blocage de la fermeture, sans jeton de session neuf.
 - 2026-12-27 : validation P1 (Sonnet), 0/0/1/4, remédiée. M1 : au § 6, Échap reste absorbé tant qu'un texte est en cours, avec un témoin. L1 à L4 : base de développement tranchée, phrase du manuel récrite (§ 7), durée de l'attente, un angle mort (§ 2). Passe ciblée à suivre.
 - 2026-12-27 : passe 2 ciblée (Opus) sur `1ef541723`, 0/0/1/1, remédiée. M1 : au § 6, le drapeau d'Échap de `GapTreatmentPanel` se retire, avec trois cas de test ; inventaire des dix hôtes du champ. L1 : la bonne phrase du manuel. Passe ciblée à suivre.
+- 2026-12-27 : passe 3 ciblée (Sonnet) sur `509204ca5`, 0/0/0/1 : phrase du manuel (§ 6) corrigée, Échap n'efface pas le texte. **Validation terminée** : 0/0/1/4, puis 0/0/1/1, puis 0/0/0/1 (Sonnet, Opus, Sonnet).
 
 ## Dev Agent Record
 
