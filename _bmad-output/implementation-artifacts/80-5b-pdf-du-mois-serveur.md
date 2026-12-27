@@ -233,6 +233,11 @@ constater le rouge, restaurer, **toucher le fichier**) :
   unitaires du module de la route, mutations M6, M7, M9 et H. *Reste* : gate complet, contrôles du frontend et E2E
   complet, communs au lot des loyers.
 
+- 2026-12-27 — **Réunion des loyers** : `story/80-lot-loyers` (`9a75ba4cf` : 80-4c, 80-4c-bis, 80-6, 80-5a, 80-5a-bis, 116-5,
+  116-6) fusionnée ici (`c9837f7df`). Aucun code du PDF ne change : la 116-5 n'y touche que des commentaires et des tests. *Joué
+  sur la fusion* : `fmt`, `clippy --workspace --all-targets`, 6936 tests ciblés (6936 verts ; `kesh-db` entier compris),
+  contrôles du frontend et 11333 tests Vitest. *Reste* : gate complet et E2E complet.
+
 ## Dev Agent Record
 
 ### Agent Model Used
