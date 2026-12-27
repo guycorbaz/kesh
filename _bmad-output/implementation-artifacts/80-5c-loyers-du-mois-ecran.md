@@ -729,7 +729,7 @@ Opus 5.6 (`claude-opus-5-6`), 2026-12-27.
 
 ### Debug Log References
 
-Hors dépôt, `kesh-gate-logs/s80-5c/` : captures de chaque état (27 en français, 3 en allemand, à 1280 px).
+Hors dépôt, `kesh-gate-logs/s80-5c/` : captures de chaque état (28 en français, 3 en allemand, à 1280 px).
 
 ### Completion Notes List
 
@@ -761,7 +761,11 @@ capture. Compilation jetable du manuel utilisateur sans référence manquante.
 `kesh-i18n` ; `textes_coherents`. E2E ciblés : `leases-month` (10) au dernier code ; `leases-menu` et `sidebar-navigation`
 verts avant le dernier correctif (atténuation du sélecteur de taux, texte de l'exercice), non rejoués depuis.
 Après la revue, passe 1 : mêmes contrôles rejoués, Vitest entier (11 412 tests), les trois E2E ciblés ; l'E2E de H1 joué
-rouge sur l'écran d'avant, puis vert. **Restent à l'orchestrateur** (T7) : gate complet et E2E complet.
+rouge sur l'écran d'avant, puis vert.
+Après la passe 2 : mêmes contrôles, Vitest entier (11 416 tests), l'E2E du focus rouge sur l'écran d'avant, puis vert. Les
+trois E2E ciblés : un rouge au premier tirage (`sidebar-navigation.spec.ts:727`, « 17 entrées atteignables » au lieu de 18,
+code non touché par ce lot), puis 45 sur 45 au second, et le groupe AC-B5 vert dix fois de suite (50 tests) ; cause non
+établie. **Restent à l'orchestrateur** (T7) : gate complet et E2E complet.
 
 **Recette visuelle** : parcours principal joué sur le serveur réel ; pour les états rares (année TVA non réglée, annulée,
 bail archivé, compte rendu aux cinq rubriques, issue inconnue, aucun imprimable, lecture en erreur), la réponse du serveur
