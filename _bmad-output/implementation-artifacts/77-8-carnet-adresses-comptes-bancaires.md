@@ -1,6 +1,6 @@
 # Story 77-8 : chapitres « Carnet d'adresses » et « Comptes bancaires » en langage clair (#1507)
 
-Status: in-progress
+Status: review
 
 *Fiche courte du 2026-12-27, branche `docs/77-8-carnet-adresses-comptes-bancaires`, partie de `main` (`d739ad788`). Aucun code, aucune
 migration, aucune clé i18n, aucun E2E. Seuls les `.tex` se commitent.*
@@ -127,10 +127,10 @@ compte bancaire et chaque carte de crédit sont proposés.
   mots, aucune. *Comptes bancaires* : 192 phrases, 24,2 mots, 71 au-dessus → 359 phrases, 8,8 mots, aucune. Glossaire : 0 terme ; structure :
   0 erreur.
 - `make user` sur une copie hors du dépôt : code 0, aucune référence indéfinie ni double. Pages des deux chapitres regardées.
-- `cargo test -p kesh-api --test textes_coherents` : premier passage rouge (80 réussis, 1 échec : G18, phrase « deux sociétés d’un même groupe » abrégée) ; phrase rétablie ; second passage en cours. Ni gate complet ni E2E : aucun code touché.
+- `cargo test -p kesh-api --test textes_coherents` : premier passage rouge (80 réussis, 1 échec : G18, phrase « deux sociétés d’un même groupe » abrégée) ; phrase rétablie ; second passage vert (81 réussis, 0 échec). Ni gate complet ni E2E : aucun code touché.
 - Lignes « repris de l'ancien texte » du relevé (R008, R081 à R095) : non relues au code, à contrôler en revue.
 - Rien n'est poussé. Recette (PDF, mesures) : `kesh-gate-logs/e77/77-8/`.
 
 ## Change Log
 
-- 2026-12-27 : fiche, réécriture ; garde rouge au premier passage (G18), phrase rétablie. Le commit `5d3524233` la disait verte à tort.
+- 2026-12-27 : fiche, réécriture ; garde rouge au premier passage (G18), phrase rétablie, second passage vert ; à relire. Le commit `5d3524233` la disait verte à tort.
