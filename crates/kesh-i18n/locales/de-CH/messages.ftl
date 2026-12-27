@@ -3913,6 +3913,8 @@ onboarding-bank-editable-later = Die Beschreibung und das verknüpfte Buchhaltun
 onboarding-bank-ledger-load-error = Die Kontenliste konnte nicht geladen werden: Das Bankkonto kann später verknüpft werden.
 # Story 119-2 (#1004) — l'étape reprend le compte principal déjà enregistré.
 onboarding-bank-stored-load-error = Kesh konnte das bereits gespeicherte Bankkonto nicht lesen: In diesem Schritt wird nichts gespeichert, solange dies fehlschlägt.
+# Story 119-2 (#1006) — un chargement retient l'envoi de l'étape bancaire.
+onboarding-bank-loading = Konten werden geladen… Sie können gleich speichern.
 onboarding-save = Speichern
 # Story 37-1 (AC-11) — das erste Geschäftsjahr, auf der letzten Seite des Assistenten.
 onboarding-fiscal-year-title = Erstes Geschäftsjahr

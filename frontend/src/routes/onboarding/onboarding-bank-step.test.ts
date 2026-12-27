@@ -255,6 +255,23 @@ describe('étape bancaire de l’assistant — pendant le chargement de la liste
 		unmount();
 	});
 
+	it('dit pourquoi l’envoi attend pendant le chargement ; « Configurer plus tard » reste actif (Story 119-2, #1006)', async () => {
+		const livrer = listeEnAttente();
+		await atBankStep();
+		const { unmount } = render(Page);
+		await waitFor(() => expect(fetchAccountsMock).toHaveBeenCalled());
+		const avis = () => document.querySelector('[data-testid="onboarding-bank-loading"]');
+		expect(avis()?.getAttribute('role')).toBe('status');
+		expect(avis()?.textContent?.trim()).toBe(
+			'Chargement des comptes… Vous pourrez enregistrer dans un instant.'
+		);
+		const plusTard = document.querySelector('[data-testid="onboarding-skip-bank"]') as HTMLButtonElement;
+		expect(plusTard.disabled).toBe(false);
+		livrer();
+		await waitFor(() => expect(avis()).toBeNull());
+		unmount();
+	});
+
 	it('un choix fait pendant le chargement n’est pas écrasé par la présélection du 1020', async () => {
 		const livrer = listeEnAttente();
 		await atBankStep();

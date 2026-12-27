@@ -290,6 +290,8 @@
 	const storedLedgerUnresolved = $derived(
 		storedLedgerId !== null && !bankLedgerAll.some((a) => a.id === storedLedgerId)
 	);
+	/** Story 119-2 (#1006) — un chargement retient l'envoi : l'écran le dit. */
+	const bankStepLoading = $derived(bankLedgerLoading || bankStoredState === 'loading');
 
 	function bankLedgerLoadErrorText(): string {
 		return msg(
@@ -965,6 +967,11 @@
 				'La description et le compte comptable lié se modifient ensuite dans Administration → Comptes bancaires.'
 			)}
 		</p>
+		{#if bankStepLoading}
+			<p class="text-sm text-text-muted" role="status" data-testid="onboarding-bank-loading">
+				{msg('onboarding-bank-loading', 'Chargement des comptes… Vous pourrez enregistrer dans un instant.')}
+			</p>
+		{/if}
 		{#if bankStoredState === 'failed'}
 			<div class="flex flex-col items-start gap-2" role="alert" data-testid="onboarding-bank-stored-error">
 				<p class="text-sm text-destructive">

@@ -3998,6 +3998,8 @@ onboarding-bank-editable-later = La description et le compte comptable lié se m
 onboarding-bank-ledger-load-error = La liste des comptes n’a pas pu être chargée : le compte bancaire peut être lié plus tard.
 # Story 119-2 (#1004) — l'étape reprend le compte principal déjà enregistré.
 onboarding-bank-stored-load-error = Kesh n’a pas pu lire le compte bancaire déjà enregistré : rien ne s’enregistre à cette étape tant que cette lecture échoue.
+# Story 119-2 (#1006) — un chargement retient l'envoi de l'étape bancaire.
+onboarding-bank-loading = Chargement des comptes… Vous pourrez enregistrer dans un instant.
 onboarding-save = Enregistrer
 # Story 37-1 (AC-11) — le premier exercice, sur la dernière page de l'assistant.
 onboarding-fiscal-year-title = Premier exercice
