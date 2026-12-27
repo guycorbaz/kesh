@@ -181,11 +181,8 @@ export function lineRoleLabel(role: string): string {
 export function blockerLabel(blocker: string, vue: VatModeTransition): string {
 	const { year, entryDate } = vue;
 	const y = String(year);
-	const annees = {
-		year: y,
-		blockingYear: String(vue.blockingYear ?? ''),
-		pieces: nomsDesPieces(vue.blockingPieces),
-	};
+	const blockingYear = String(vue.blockingYear ?? '');
+	const pieces = nomsDesPieces(vue.blockingPieces);
 	switch (blocker) {
 		case 'year_not_started':
 			return i18nMsg(
@@ -241,13 +238,13 @@ export function blockerLabel(blocker: string, vue: VatModeTransition): string {
 			return i18nMsg(
 				'vat-mode-transition-blocker-earlier-pending',
 				'La transition de { $blockingYear } n’est pas passée, et elle concerne aussi : { $pieces }. Confirmez-la d’abord, celle de { $year } en dépend.',
-				annees,
+				{ year: y, blockingYear, pieces },
 			);
 		case 'later_transition_posted':
 			return i18nMsg(
 				'vat-mode-transition-blocker-later-posted',
 				'La transition de { $blockingYear } est déjà passée, et elle dépend de celle de { $year } pour : { $pieces }. Contre-passez d’abord ses écritures, passez celle de { $year }, puis confirmez de nouveau celle de { $blockingYear }.',
-				annees,
+				{ year: y, blockingYear, pieces },
 			);
 		case 'not_registered_at_date':
 			return i18nMsg(

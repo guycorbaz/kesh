@@ -166,6 +166,9 @@ const CLASSEMENT: Record<string, Classe> = {
 	'vat-mode-transition-blocker-vat-recoverable-account-missing': TRANSITION_DE_MODE,
 	'vat-mode-transition-total-input-tax': TRANSITION_DE_MODE,
 	'vat-mode-transition-dialog-totals': TRANSITION_DE_MODE,
+	'vat-mode-transition-dialog-regularizations': TRANSITION_DE_MODE,
+	'vat-mode-transition-ignored-amount-input-tax': TRANSITION_DE_MODE,
+	'vat-mode-transition-ignored-settled-outside-method-undeclared': TRANSITION_DE_MODE,
 };
 
 /** Les clés du catalogue et leur valeur (une ligne `clé = valeur`). */
