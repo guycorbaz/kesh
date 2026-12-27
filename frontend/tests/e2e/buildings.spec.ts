@@ -182,11 +182,9 @@ test('Échap ferme le panneau et rend le focus ; la bulle de *Supprimer* s’ouv
 		await expect(page.getByTestId('unit-form-panel')).toHaveCount(0);
 		await expect(page.getByTestId('unit-new')).toBeFocused();
 
-		// Une bulle se ferme au défilement (bits-ui) : attendre que la page soit en haut et immobile.
+		// Page relue : une bulle se ferme au défilement (bits-ui), et celui du panneau est animé.
+		await page.reload();
 		await page.getByTestId('building-archive').focus();
-		await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
-		await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
-		await page.waitForTimeout(300);
 		await page.keyboard.press('Tab');
 		await expect(page.getByTestId('building-delete-disabled-wrapper')).toBeFocused();
 		await expect(page.locator('[data-slot="tooltip-content"]')).toBeVisible();
