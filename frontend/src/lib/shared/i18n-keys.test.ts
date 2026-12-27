@@ -1903,7 +1903,10 @@ const ATTENDU = {
 	// Story 119-3 : #2137, + 4 (l’avis du contact de filtre non lu et son bouton, sur deux pages) : 5842.
 	// #2136, + 2 (le nombre d’avoirs, au singulier et au pluriel) : **5844**.
 	// Fusion du premier lot (119-6, 119-1) et de la 119-3 : les deux côtés gardés ; **5852**, confirmé par la garde.
-	sitesTotal: 5852,
+	// Story 119-2 : **5860**, relevé par la garde (« expected 5860 to be 5852 ») — #1344, + 2 (les
+	// deux motifs d’un champ grisé) ; #1004, + 2 (lecture du compte enregistré en échec et son
+	// *Réessayer*) ; #1006, + 1 (chargement) ; #1361, + 1 (compte relu) ; #1359, + 2 (issue inconnue).
+	sitesTotal: 5860,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée

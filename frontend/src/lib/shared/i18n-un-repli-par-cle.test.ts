@@ -360,7 +360,9 @@ const PREFIXES = [
 // (« expected 589 to be 0 »).
 // Reprise de main (v0.27.0) dans epic/tva-5-documents (2026-12-18) : les deux côtés gardés ; 545 + (589 − 533) = **601**, relevé par la garde (« expected 601 to be 0 »).
 // Fusion de l'Epic 85 (PR #2208) dans la release du 2026-12-23 : les deux côtés gardés ; 548 + (601 − 545) = **604**, relevé par la garde (« expected 604 to be 0 »).
-const CLES_RELEVEES = 604;
+// Story 119-2 : 604 + 4 (`onboarding-name-disabled-by-person`, `-person-disabled-by-name`,
+// `-bank-stored-load-error`, `-bank-loading`) = **608**, relevé par la garde (« expected 608 to be 604 »).
+const CLES_RELEVEES = 608;
 
 /** Relève, pour chaque clé du domaine, l'ensemble de ses replis littéraux distincts. */
 function replisParCle(): Map<string, Map<string, string[]>> {
