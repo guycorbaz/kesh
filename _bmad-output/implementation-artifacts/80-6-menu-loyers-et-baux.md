@@ -1,6 +1,6 @@
 # Story 80-6 : le menu « Loyers et baux » et le réglage qui l'affiche
 
-Status: lot A terminé et fusionné dans l'epic ; lot B ready-for-dev après la fusion de la 80-4b (validation terminée le 2026-12-26)
+Status: lot A terminé et fusionné dans l'epic ; lot B ready-for-dev après la fusion de la 80-4c, sans attendre la 80-4c-bis (passe 3 bis de validation remédiée le 2026-12-27)
 
 *Rédigée le 2026-12-26 par `bmad-create-story`, sans interaction, sur `story/80-4-fiches` à `124fbcbbb`. Sources : la
 décision du Project Lead du 2026-12-26, le fichier d'epic, les fiches 80-4a, 80-4b, 80-4c, 80-4c-bis et 80-5b (dont l'écran est depuis la 80-5c), la charte
@@ -17,7 +17,7 @@ Commits : `refs #223`, aucun mot-clé de fermeture. Release visée : **v0.31.0**
 | Livre | le groupe « Loyers et baux », toujours visible | le réglage de la société qui l'affiche ou le cache |
 | Migration, serveur | aucun | une migration, une route |
 | Branche | `story/80-6-menu-loyers-et-baux` | `story/80-6-lot-b-reglage-loyers` |
-| Dépend de | rien : l'écran `/leases` existe | lot A ; se développe après la fusion de la 80-4b |
+| Dépend de | rien : l'écran `/leases` existe | lot A et 80-4c ; se développe dès la fusion de la 80-4c, sans attendre la 80-4c-bis |
 | Bloque | **80-4c (T2)**, 80-4c-bis, 80-5c | rien ; se termine avant la 80-3 |
 
 ## Ce qui est déjà décidé (Project Lead, 2026-12-26)
@@ -202,7 +202,8 @@ Les noms de clés, de routes et de `data-testid` sont des propositions ; un nom 
     adresse ou par un lien, s'affichent et s'utilisent comme avant ; aucun `+page.ts` ne lit le réglage. Sur une
     page inscrite au menu de ce groupe (`/leases`, puis celles des 80-4c et 80-5c), tous les groupes sont repliés ; sur
     les autres (nouveau bail, fiche), le menu garde le dernier choix ; un clic en ouvre un. Les routes de l'API des baux
-    ne lisent pas le réglage.
+    ne lisent pas le réglage. **Preuve partagée** : le lot B prouve `/leases` et les immeubles ; la fiche d'un bail, que la
+    80-4c-bis rétablit, se prouve là-bas, et la facture d'un bail, restée dans *Factures*, à la 80-5c.
 17. **AC-17 — Changement de société** : après une remise à zéro, un import ou une reconnexion, le menu suit la société lue
     au nouveau montage du cadre, jamais la précédente.
 
@@ -280,7 +281,9 @@ Tests rouges d'abord. Sélecteurs par `data-testid` ou `id`, jamais par un libel
   colonnes retirées d'`admin_full_import_e2e.rs` (`assert_eq!(retirees, 32, …)`) monte à 33, recompté, et son message
   nomme la colonne.
 - Registres : `audit_route_registry.rs` (une route tracée de plus ; 209 → 210 après la 80-4a, recompté),
-  `audit_acteur_garde.rs` (le libellé du rejeu y compte pour une occurrence), `textes_coherents.rs` (chemin de la route,
+  `audit_acteur_garde.rs` (trois ajouts, sur le modèle de `update_currency_settings` : l'entrée d'inventaire de la fonction
+  neuve du dépôt, `User, 1, AdminSansCle` ; les références à cette fonction, où le libellé du rejeu compte pour une
+  occurrence et où le routeur s'ajoute si le handler porte le même nom ; celle du handler au routeur), `textes_coherents.rs` (chemin de la route,
   si le manuel le cite).
 - Vitest : `LeasesSettingsSection.test.ts` (`enregistre et rend la société`, `Comptable : case désactivée, sans bouton`,
   `409 : relue, choix gardé`, `409, valeur relue déjà voulue : avis de succès, pas de conflit`, `une autre section
@@ -292,11 +295,13 @@ Tests rouges d'abord. Sélecteurs par `data-testid` ou `id`, jamais par un libel
   `choix mémorisé sur le groupe caché : tous fermés, un clic en ouvre un`, `réglage faux sur /leases, choix mémorisé
   mensuel : aucun groupe ouvert`).
 - E2E, `tests/e2e/leases-menu.spec.ts` : `cocher montre le menu sans recharger, décocher le cache` (un témoin posé sur
-  `window` prouve l'absence de rechargement) ; `menu caché : un bail reste lisible et modifiable par son adresse, et sa
-  facture reste dans Factures` ; `Comptable et Consultation : case en lecture` ; `axe`. La remise à
-  zéro n'a pas d'E2E : le test de la colonne et celui de `clear` la couvrent.
-- Specs qui passent par le menu (`leases.spec.ts`, `sidebar-navigation.spec.ts`, `buildings.spec.ts` et
-  `leases-month.spec.ts` s'ils existent) : une aide `reglerLoyersEtBaux(ctx, true)` coche la case au montage. Le second
+  `window` prouve l'absence de rechargement) ; `menu caché : les baux et les immeubles s'ouvrent par leur
+  adresse` (`/leases`, `/leases/buildings` et la fiche d'un immeuble, chacune avec son titre et sans renvoi) ; `Comptable et Consultation : case en lecture` ; `axe`. La remise à
+  zéro n'a pas d'E2E : le test de la colonne et celui de `clear` la couvrent. La fiche d'un bail, menu caché, attend la
+  80-4c-bis (jusque-là, l'écran ne lit pas `amounts` et `leases.spec.ts` est suspendue) ; sa facture attend la 80-5c.
+- Specs qui passent par le menu (`leases.spec.ts`, `sidebar-navigation.spec.ts`, `buildings.spec.ts`,
+  `company-name-header.spec.ts`, dont l'AC5 clique `nav-group-loyers-toggle`, et `leases-month.spec.ts` s'il existe) : une
+  aide `reglerLoyersEtBaux(ctx, true)` coche la case au montage, **après** `seedTestState`, qui la remet à zéro. Le second
   arrivé l'ajoute.
 
 **Mutations** (appliquer, constater le rouge, restaurer, **toucher le fichier**) :
@@ -311,8 +316,8 @@ Tests rouges d'abord. Sélecteurs par `data-testid` ou `id`, jamais par un libel
 | M6 (B) | la colonne est retirée de `reset_to_stub_in_tx` | `reset_restores_the_stub_columns_in_place` |
 | M7 (B) | la colonne du CSV passe avant `version` | `serialize_company_csv_porte_le_reglage_des_loyers_en_derniere_colonne` |
 | M8 (B) | la garde « valeur inchangée » est retirée | `valeur_inchangee_n_ecrit_rien` |
-| M9 (B) | un `+page.ts` renvoie `/leases/<id>` à l'accueil case décochée | E2E `menu caché` |
-| M10 (B) | `DEFAULT` retiré de la colonne | import d'une sauvegarde antérieure ; garde des absences |
+| M9 (B) | un `+page.ts` renvoie `/leases`, puis `/leases/buildings`, à l'accueil case décochée | E2E `menu caché`, à chacune |
+| M10 (B) | `DEFAULT` retiré de la colonne, dans la migration **et** dans le squash `test-schema` régénéré (sinon seul `test_schema_guard` rougit) ; les deux se restaurent | import d'une sauvegarde antérieure ; garde des absences |
 | M11 (B) | `load` ne remet plus le réglage à `false`, ni avant la lecture ni après l'échec | `échec de lecture après une valeur vraie : faux` |
 | M12 (B) | `loadCompany` n'appelle plus `set` | `la lecture initiale met le menu à jour` |
 
@@ -325,7 +330,7 @@ Agent Record et au prompt de la revue.
   entrée ; la liste des baux sous son titre neuf ; le menu dans les **quatre langues** (le titre du groupe peut tenir sur
   deux lignes ; il ne se coupe pas).
 - **Lot B** : la section décochée ; cochée, avec le menu paru ; modifiée, *Enregistrer* actif ; en conflit ; vue par un
-  Comptable ; une fiche de bail ouverte par son adresse, menu caché.
+  Comptable ; la liste des baux et celle des immeubles ouvertes par leur adresse, menu caché.
 
 La capture du manuel `baux-liste.png` se refait à la 80-4c-bis, qui change toute la liste ; le lot A la refait seulement
 si la release part avant elle.
@@ -357,7 +362,7 @@ si la release part avant elle.
 
 ### Lot B — la case
 
-- [ ] **B0 — Départ** : les 80-4a et 80-4b fusionnées ; horodatage choisi après relevé des migrations de `main` et des
+- [ ] **B0 — Départ** : les 80-4a, 80-4b et 80-4c fusionnées ; horodatage choisi après relevé des migrations de `main` et des
   branches ouvertes ; base `kesh_80_6` jetable ; SQL de retour joué, schémas comparés.
 - [ ] **B1 — Tests rouges** ; commit.
 - [ ] **B2 — Migration et ses suites** (AC-6) ; commit.
@@ -401,8 +406,8 @@ installation réelle n'a de bail.
 ## Dev Notes
 
 - **Ordre dans l'epic.** Le lot A part **tout de suite**, en parallèle de la fin de la 80-4a, avant que la 80-4b ne
-  suspende `leases.spec.ts`, et **avant la 80-4c** : il lève sa question Q1. Le lot B vient après la fusion de la 80-4b,
-  en parallèle de la 80-5a, de préférence avant l'E2E de la 80-4c-bis. Aucun des deux n'est sur le chemin critique.
+  suspende `leases.spec.ts`, et **avant la 80-4c** : il lève sa question Q1. Le lot B part dès la fusion de la 80-4c,
+  sans attendre la 80-4c-bis, et de préférence avant l'E2E de celle-ci ; il peut avancer en parallèle des 80-5a et 80-5a-bis. Aucun des deux n'est sur le chemin critique.
 - **Recoupements du lot B** : la 80-5a porte aussi une migration ; la première des deux fusionnée trouve 114, la seconde
   115, sauf migration entrée d'ici là par la 0.30.0 : le nombre se recompte à la fusion. Sites :
   `migrations_upgrade_path.rs`, table d'audit, manuel, squash. À l'intégration, Epic 70 et Epics 86 et 87 : `sitesTotal`,
@@ -431,9 +436,9 @@ installation réelle n'a de bail.
 |---|---|---|
 | 80-4b | `leases.spec.ts` : aide `ouvrirLesBaux`, le second arrivé reprend ; chapitre nommé « Loyers et baux » | porté |
 | 80-4c | entrée `nav-buildings` → `/leases/buildings`, à la troisième place, au lieu du bouton ; dépend du lot A ; `COUPLES_ATTENDUS` + 1 | porté |
-| 80-4c-bis | état des lieux du menu ; `leases.spec.ts` repris par l'aide de menu ; chapitre ; `leases-section-leases`, déjà retirée par le lot A, à ôter de son AC-7 et de sa liste des clés retirées | porté, sauf `leases-section-leases` |
+| 80-4c-bis | état des lieux du menu ; `leases.spec.ts` repris par l'aide de menu ; chapitre ; `leases-section-leases`, déjà retirée par le lot A, à ôter de son AC-7 et de sa liste des clés retirées ; E2E : la fiche d'un bail, menu caché (2026-12-27) | porté |
 | 80-5a | horodatage et total des migrations selon l'ordre de fusion | porté |
-| 80-5c (alors 80-5b) | entrée `nav-leases-month` → `/leases/invoices`, entre *Baux* et *Immeubles*, montrée à tout rôle ; titre de page « Loyers du mois », égal à l'entrée, dans les quatre langues ; bouton `leases-month-link` et sa clé retirés, lien de retour inutile ; dépend du lot A ; `COUPLES_ATTENDUS` + 1, `sidebar-navigation.spec.ts`, aide de menu dans `leases-month.spec.ts` ; manuel : l'écran s'ouvre par le menu | porté (relu à `34cebf0b0`) |
+| 80-5c (alors 80-5b) | entrée `nav-leases-month` → `/leases/invoices`, entre *Baux* et *Immeubles*, montrée à tout rôle ; titre de page « Loyers du mois », égal à l'entrée, dans les quatre langues ; bouton `leases-month-link` et sa clé retirés, lien de retour inutile ; dépend du lot A ; `COUPLES_ATTENDUS` + 1, `sidebar-navigation.spec.ts`, aide de menu dans `leases-month.spec.ts` ; manuel : l'écran s'ouvre par le menu ; E2E : la facture d'un bail dans *Factures*, menu caché (2026-12-27) | porté |
 
 ## Questions au Project Lead
 
@@ -495,6 +500,14 @@ Aucune ouverte.
 - 2026-12-26 — **Lot A : gates complets verts**, sur `edca19d06`, serveur d'exécution. gate-ci : 10077 passés, 0 échec,
   43 ignorés. E2E complet : 903 passés, 28 ignorés, 8 échecs attendus (sept de la KF-029 ; KF-077,
   `supplier-invoice-vat-codes.spec.ts:323`, même message). **Lot A terminé** ; la story reste `in-progress` pour le lot B.
+- 2026-12-27 — **Lot B, validation, passe 3 bis** (Sonnet, contexte frais ; rapport hors dépôt, `kesh-gate-logs/e80/`),
+  remédiée par Opus 5.6, texte seul. Findings : 0 CRITICAL, 0 HIGH, 2 MEDIUM, 3 LOW. **M1**, fiche périmée sur la branche
+  d'epic : levé par la fusion de `story/80-4-fiches`. **M2**, E2E, M9 et capture intenables avant la 80-4c-bis et la 80-5a ;
+  tranché par l'orchestrateur : le lot B part dès la fusion de la 80-4c, son E2E, M9 et sa recette se bornent à `/leases` et
+  aux immeubles ; la fiche d'un bail, menu caché, passe à la 80-4c-bis, sa facture à la 80-5c, une ligne dans chacune.
+  **LOW** : `company-name-header.spec.ts` à la liste des specs qui cochent la case (L1) ; les trois ajouts
+  d'`audit_acteur_garde.rs` (L2) ; M10 porte aussi sur le squash (L3). Compte inchangé : 20 critères, 14 tâches,
+  12 mutations, aucune question ouverte.
 
 ## Dev Agent Record
 
