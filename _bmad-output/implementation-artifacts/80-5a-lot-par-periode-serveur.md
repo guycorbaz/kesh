@@ -586,6 +586,9 @@ Mutations (appliquer, constater le rouge, restaurer, **toucher le fichier**) :
   les champs verrouillés. L4 : code laissé ; `amount_entry` n'échoue que sur un régime hors des quatre de
   `chk_lease_amounts_regime`, les mêmes que ceux de `ChargesRegime::parse` : inatteignable. **Hors revue** : R1946
   récrite, texte relu avec le contributeur chargé de la TVA (local mixte, option sur le tout ou sur une partie délimitée).
+  Contrôles joués à `80b8f423e` : fmt, clippy (workspace), `kesh-i18n` 45/45, `lease_invoices_e2e`, `leases_e2e`,
+  `textes_coherents` et `audit_route_registry` 181/181 ; frontend : `lint-i18n-ownership`, `check`, vitest filtré sur
+  « i18n » 394/394 ; manuel utilisateur construit sans renvoi cassé. Gate complet et E2E complet à venir.
 
 ## Dev Agent Record
 
