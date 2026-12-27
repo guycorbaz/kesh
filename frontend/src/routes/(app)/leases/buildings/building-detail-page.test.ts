@@ -488,8 +488,12 @@ describe('le focus après un geste (charte AC, revue P1, L7)', () => {
 		api.getBuilding.mockResolvedValue(immeuble([objet(1), objet(2)]));
 		const b = await r.findByTestId('unit-reactivate-2');
 		b.focus();
+		const focus = vi.spyOn(HTMLElement.prototype, 'focus');
 		await fireEvent.click(b);
-		await waitFor(() => expect(r.getByTestId('unit-row-2').contains(document.activeElement)).toBe(true));
+		// Pas le crayon : sa bulle s'ouvrirait au focus. Et sans défilement (revue P2, N2).
+		await waitFor(() => expect(document.activeElement).toBe(r.getByTestId('unit-archive-2')));
+		expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+		focus.mockRestore();
 		expect(api.reactivateUnit).toHaveBeenCalledWith(2, 3);
 		expect(api.archiveUnit).not.toHaveBeenCalled();
 	});
@@ -513,6 +517,7 @@ describe('modifier l’immeuble (AC-4, AC-8)', () => {
 		await fireEvent.click(await r.findByTestId('building-form-reload'));
 		await waitFor(() => expect(r.queryByTestId('building-form-dialog')).toBeNull());
 		expect(r.getByTestId('building-notice').textContent).toContain('a été modifié entre-temps');
+		await waitFor(() => expect(document.activeElement).toBe(r.getByTestId('building-reactivate')));
 	});
 
 	it('conflit de version : la saisie reste jusqu’au clic sur *Recharger*, qui relit', async () => {
@@ -605,6 +610,7 @@ describe('panneau de l’objet (AC-5, AC-8)', () => {
 		await fireEvent.click(r.getByTestId('unit-save'));
 		expect((await r.findByTestId('building-notice')).textContent).toContain('Cet objet n’existe plus');
 		expect(r.queryByTestId('unit-form-panel')).toBeNull();
+		await waitFor(() => expect(document.activeElement?.id).toBe('units-title'));
 	});
 
 	it('l’objet a disparu, et la relecture échoue : le panneau reste, rien ne dit « relue » (revue P1, L5)', async () => {
@@ -632,7 +638,33 @@ describe('panneau de l’objet (AC-5, AC-8)', () => {
 		await fireEvent.click(await r.findByTestId('unit-form-reload'));
 		await waitFor(() => expect(r.queryByTestId('unit-form-panel')).toBeNull());
 		expect(r.getByTestId('building-notice').textContent).toContain('a été modifié entre-temps');
+		await waitFor(() => expect(document.activeElement?.id).toBe('units-title'));
 	});
+
+	it.each(['Échap', 'Annuler, puis Nouvel objet'])(
+		'panneau quitté (%s) pendant la lecture de *Recharger* : elle ne le rouvre ni ne le retitre (revue P2, N1)',
+		async (geste) => {
+			const r = await monter();
+			await ouvrirPanneau(r, 'unit-edit-1');
+			api.updateUnit.mockRejectedValue(refus('OPTIMISTIC_LOCK_CONFLICT'));
+			await fireEvent.click(r.getByTestId('unit-save'));
+			let lire: (b: BuildingDetail) => void = () => {};
+			api.getBuilding.mockReturnValue(new Promise((res) => (lire = res)));
+			await fireEvent.click(await r.findByTestId('unit-form-reload'));
+			if (geste === 'Échap') await fireEvent.keyDown(champ('unit-f-label'), { key: 'Escape' });
+			else {
+				await fireEvent.click(r.getByTestId('unit-cancel'));
+				await waitFor(() => expect(r.queryByTestId('unit-form-panel')).toBeNull());
+				await ouvrirPanneau(r);
+			}
+			lire(immeuble([objet(1, { label: 'Rez gauche', version: 4 })]));
+			await waitFor(() => expect(r.getByTestId('unit-row-1').textContent).toContain('Rez gauche'));
+			await new Promise((res) => setTimeout(res, 20));
+			expect(r.queryByTestId('unit-form-panel')?.querySelector('h2')?.textContent).toBe(
+				geste === 'Échap' ? undefined : 'Nouvel objet'
+			);
+		}
+	);
 
 	it('*Annuler* au clic : panneau fermé sans appel, gestes et raison de *Supprimer* de retour (L2)', async () => {
 		const r = await monter();
