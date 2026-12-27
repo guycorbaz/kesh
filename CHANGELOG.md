@@ -10,7 +10,17 @@ Le contenu est rédigé en français à destination des **fiduciaires, PME, ind�
 
 ## [0.29.1] — 2026-12-29
 
-**Des connexions à la base qui ne se perdent plus, un changement de mot de passe d'un bloc, des écrans traduits et des messages plus justes.** **Aucune migration, aucune rupture du contrat de l'API** : remplacer l'image suffit, sans nouveau compose ni nouvelle variable de `.env` ; la sauvegarde reste recommandée (la base, un `.keshbackup` et le dossier des documents). Retour possible à la 0.29.0 en remettant l'image précédente : la base n'a pas changé de schéma, et ce qui a été saisi entre-temps reste.
+**Une vente PayPal, Wise ou Stripe qui ne se compte plus deux fois, des connexions à la base qui ne se perdent plus, un changement de mot de passe d'un bloc, des écrans traduits et des messages plus justes.** **Aucune migration, aucune rupture du contrat de l'API** : remplacer l'image suffit, sans nouveau compose ni nouvelle variable de `.env` ; la sauvegarde reste recommandée (la base, un `.keshbackup` et le dossier des documents). Retour possible à la 0.29.0 en remettant l'image précédente : la base n'a pas changé de schéma, et ce qui a été saisi entre-temps reste.
+
+⚠️ **PayPal, Wise, Stripe : une transaction déjà passée au journal n'est plus écrite une seconde fois** ([#2302](https://github.com/guycorbaz/kesh/issues/2302)). Kesh reconnaît désormais une écriture passée à la main, même pas encore rattachée, quand son libellé porte l'identifiant de la transaction, sur le même compte, pour le même montant et dans le même sens. L'identifiant s'écrit ainsi au libellé :
+
+- **PayPal** : « TXN » ou « transaction » juste devant, séparé par une espace. Exemple : « Commande 12 TXN 0TEST00000000012A ». Sans ce mot, l'identifiant n'est pas lu. Pour des frais, c'est celui du paiement.
+- **Wise** : l'identifiant entier, début compris. Exemples : « Repas CARD-90000001 », « Frais FEE-CARD-90000001 ».
+- **Stripe** : `po_…` pour un versement, exemple « Versement po_1Exemple » ; celui de la charge, `ch_…` ou `py_…`, pour ses frais, exemple « Frais ch_3Exemple ». Respectez les majuscules. Le `txn_…` du rapport n'est pas lu.
+
+La ligne passe *À examiner*, « Déjà comptabilisée », et l'acceptation est refusée. Avant, une règle d'affectation pouvait compter une vente ou un achat deux fois sans avertissement ; des frais, un retrait ou un versement de même. **API** : la revue rend `already_posted`, et l'acceptation `PROVIDER_TRANSACTION_ALREADY_POSTED`, à la place d'une proposition ou d'un autre motif ; aucun champ ni code ne change.
+
+**Contrôlez vos livres** si vous passez des écritures à la main sur un compte PayPal, Wise ou Stripe : une opération a pu être comptée deux fois. Comparez vos écritures au relevé du prestataire. Un paiement et ses frais font deux écritures, sans être un double. Si le compte porte, pour la même opération, deux écritures non contre-passées, du même montant et dans le même sens, gardez celle de votre vente, de votre achat ou de votre facture. Annulez tous les rapprochements de celle que Kesh a écrite : il la contre-passe. N'acceptez pas la proposition qui revient ensuite : le chapitre « Comptes PayPal, Stripe et Wise » du manuel dit comment rattacher la ligne. Les deux écritures peuvent aussi différer, par exemple une vente passée au net ou par un autre compte : dans ce cas, demandez conseil à votre comptable avant de corriger.
 
 ### Corrigé
 

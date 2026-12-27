@@ -2,7 +2,7 @@
 
 Status: review
 
-*Fiche rédigée le 2026-12-27, branche `story/fix-2302-regle-vente-deja-comptabilisee`, partie de `main` à `d739ad788`. Issue #2302 (P1, `bug`), milestone v0.30.0. Sans migration, sans code de TVA, sans composant d'écran neuf. Quatre passes de validation (Change Log) ; ce qui suit a été établi par lecture, avant le code.*
+*Fiche rédigée le 2026-12-27, branche `story/fix-2302-regle-vente-deja-comptabilisee`, partie de `main` à `d739ad788`. Issue #2302 (P1, `bug`), milestone v0.29.1 (décision du Project Lead du 2026-12-27 ; d'abord v0.30.0). Sans migration, sans code de TVA, sans composant d'écran neuf. Quatre passes de validation (Change Log) ; ce qui suit a été établi par lecture, avant le code.*
 
 Abréviations : **PR** = `crates/kesh-reconciliation/src/provider_review.rs` ; **PA** = `crates/kesh-api/src/routes/provider_accept.rs` ; **RL** = `crates/kesh-db/src/repositories/reconciliation_link.rs` ; **W** = `crates/kesh-api/src/routes/wise.rs`.
 
@@ -361,6 +361,7 @@ Fichier : `docs/manual/fr/chapitres/utilisateur/comptes-prestataires.tex`. Base 
 - 2026-12-27 — **T6, le manuel** (Opus 5.6), après reprise de `main` (77-10b, `007283108`). Textes de la fiche reportés dans `comptes-prestataires.tex`. Écarts : phrases de plus de 25 mots coupées, sans changer le sens (ce chapitre n'en avait aucune ; la fiche suit) ; R063a est un paragraphe après la liste R060 à R063, non un point de celle-ci. Symptôme cherché dans tout le manuel, la FAQ, le guide de l'API, la brochure, la fiche technique et le site : une seule autre phrase fausse, R1759 (`reconciliation-bancaire.tex`), corrigée. Inventaire de la 77-10b mis à jour (277 règles). Contrôles : manuel composé hors du dépôt, sans référence indéfinie, pages relues ; `textes_coherents`, `mcp_matrice_manuel`, `configuration_transmise` et `audit_route_registry` 132 verts ; `kesh-db --lib le_manuel` 1 vert ; fmt et clippy du workspace verts. Aucun PDF commité. Gate complet et E2E complet : pas encore lancés.
 - 2026-12-27 — revue de code, passe 5 (Sonnet, ciblée sur le manuel et les notes, `33d94d752`) : 0/0/1/3. M1 : R059 et R111 promettaient la reconnaissance sur le seul identifiant ; la condition est retirée de R059 (R055 et R055a, juste au-dessus, la donnent en entier) et R111 y renvoie. LOW sans suite.
 - 2026-12-27 — **revue de code terminée** : passe 6 (Opus 5.6, ciblée sur `03438ce91`) 0/0/0/0. Tendance des six passes : 0/1/2/5, 0/0/2/5, 0/0/1/3, 0/0/1/2, 0/0/1/3, 0/0/0/0 ; aucun défaut de code depuis la première, tous les MEDIUM suivants dans la consigne et le manuel. Reste : gate complet et E2E complet.
+- 2026-12-27 — jointe à la v0.29.1 : le Project Lead la veut dès qu'elle est prête. Ni champ ni code d'API changé ; la note porte un ⚠️.
 
 ## Dev Agent Record
 
