@@ -190,6 +190,24 @@ describe('étape bancaire — le compte principal enregistré (Story 119-2, #100
 		expect(corps()).toMatchObject({ qrIban: ENREGISTRE.qrIban, description: 'Compte courant' });
 	});
 
+	it('liste des comptes en échec et lien enregistré : le lien gardé et le motif, sans « lié plus tard »', async () => {
+		fetchAccountsMock.mockRejectedValue({ code: 'INTERNAL_ERROR', message: 'MOTIF-PLAN', status: 500 });
+		avec(ENREGISTRE);
+		await etapePrete();
+		expect(garde()?.textContent).toContain('MOTIF-PLAN');
+		expect(document.querySelector('[data-testid="onboarding-bank-ledger-error"]')).toBeNull();
+	});
+
+	it('liste des comptes en échec sans lien enregistré : « lié plus tard » et le motif', async () => {
+		fetchAccountsMock.mockRejectedValue({ code: 'INTERNAL_ERROR', message: 'MOTIF-PLAN', status: 500 });
+		avec({ ...ENREGISTRE, journalAccountId: null });
+		await etapePrete();
+		expect(garde()).toBeNull();
+		const erreur = document.querySelector('[data-testid="onboarding-bank-ledger-error"]');
+		expect(erreur?.textContent).toContain('peut être lié plus tard');
+		expect(erreur?.textContent).toContain('MOTIF-PLAN');
+	});
+
 	it('pendant la lecture, les champs et le compte lié sont inactifs', async () => {
 		companyMock.mockReturnValue(new Promise(() => {}));
 		render(Page);

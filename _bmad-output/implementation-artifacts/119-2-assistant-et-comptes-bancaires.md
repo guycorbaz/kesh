@@ -282,6 +282,7 @@ Aucune.
   - § 5 : la règle du libellé, écrite à PayPal, est rappelée par un renvoi à Wise et à Stripe.
 - 2026-12-27 : revue de code P1 (Sonnet), 0/0/0/9, un lot. Manuel : borne commune de 70 (L8), 1020 pour un compte neuf (L1), lien gardé (L2, dit aussi à l'écran). Sélecteur du compte lié inactif tant que le compte enregistré n'est pas lu (L3). Texte de chargement retiré quand la lecture a échoué (L5). *Annuler* inactif pendant l'envoi de la création, comme les autres dialogues (L6). Substitution éprouvée par HTTP et dans les quatre catalogues (L7). L4 : angle mort. L9 : déjà corrigé à `5f5dd5465`.
 - 2026-12-27 : réunion avec le lot 2 (119-3, 119-4, 119-5). Conflits : le registre et trois gardes i18n, les deux côtés gardés. Compteurs confirmés par leurs gardes : `sitesTotal` 5861, candidates 264 (`conforme` 238), clés du domaine 610. Verts sur l'arbre réuni : Vitest entier (626 fichiers, 11286 tests), `check`, `lint-i18n-ownership`, `build`, `fmt`, `clippy --workspace --all-targets`, 1585 tests Rust ciblés. Gate Rust complet et E2E complet à lancer.
+- 2026-12-27 : revue de fusion P1 (Opus), 0/0/1/4, corrigée en un commit. Ici, L1 : liste des comptes en échec et lien enregistré, l'écran ne dit plus que le lien gardé, avec le motif (test rouge d'abord). M1, L4 à la fiche 119-1 et au fichier d'epic ; L2 au guide de l'API ; L3 au manuel.
 
 ## Dev Agent Record
 

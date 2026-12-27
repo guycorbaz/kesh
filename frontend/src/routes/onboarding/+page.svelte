@@ -960,16 +960,19 @@
 						'onboarding-bank-ledger-kept',
 						'Le compte lié enregistré ne peut pas s’afficher ici : Kesh le garde tant que vous n’en choisissez pas un autre.'
 					)}
+					{@render ledgerMotif()}
 				</p>
-			{/if}
-			{#if bankLedgerFailed}
+			{:else if bankLedgerFailed}
 				<p class="mt-1 text-xs text-text-muted" data-testid="onboarding-bank-ledger-error">
 					{bankLedgerLoadErrorText()}
-					{#if bankLedgerMotif}
-						<span data-testid="onboarding-bank-ledger-motif">({bankLedgerMotif})</span>
-					{/if}
+					{@render ledgerMotif()}
 				</p>
 			{/if}
+			{#snippet ledgerMotif()}
+				{#if bankLedgerMotif}
+					<span data-testid="onboarding-bank-ledger-motif">({bankLedgerMotif})</span>
+				{/if}
+			{/snippet}
 		</div>
 		<!-- Story 34-1 (AC-7) : le choix n'est pas définitif (décision de Guy). -->
 		<p class="text-sm text-text-muted" data-testid="onboarding-bank-editable-later">

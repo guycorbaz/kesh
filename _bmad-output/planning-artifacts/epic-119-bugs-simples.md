@@ -2,7 +2,7 @@
 
 *Composé le 2026-12-27 (Opus 5.6), sur `main` à `d739ad788`.* Branche : `epic/119-bugs-simples`, partie de `origin/main`.
 
-**Release visée** : v0.30.0 (9-10 janvier 2027 ; numéro provisoire), celle de la TVA. Le développement commence après la v0.29.1. **Ni migration, ni changement du contrat de l'API, ni règle comptable changée.** L'epic n'entre dans `main` que terminé. Ni CHANGELOG ni PDF dans les stories.
+**Release visée** : v0.30.0 (9-10 janvier 2027 ; numéro provisoire), celle de la TVA. Le développement commence après la v0.29.1. **Ni migration, ni règle comptable changée.** ⚠️ **Le contrat de l'API change** : la 119-1 fait refuser des appels jusqu'ici acceptés, sans code d'erreur, route ni champ neufs (Notes de version de sa fiche). L'epic n'entre dans `main` que terminé. Ni CHANGELOG ni PDF dans les stories.
 
 **Il ne retarde jamais une release.** Une story non close à la coupure sort avec ses issues vers l'epic de bugs suivant.
 

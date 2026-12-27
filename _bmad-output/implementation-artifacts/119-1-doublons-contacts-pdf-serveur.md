@@ -263,7 +263,11 @@ Les tests qui ne font que mettre en forme un message déjà reçu (`invoice_pdf_
 
 ## Notes de version (à reprendre au CHANGELOG)
 
-- Une facture fournisseur dont le numéro porte un caractère invisible, un tiret typographique ou des chiffres pleine chasse est reconnue comme doublon.
+- ⚠️ **Contrat de l'API : des appels jusqu'ici acceptés sont refusés.** Ni route, ni champ, ni code d'erreur neufs.
+  - `POST /api/v1/supplier-invoices`, `PUT /api/v1/supplier-invoices/{id}`, `POST /api/v1/imported-supplier-invoices/{id}/complete` et `POST /api/v1/supplier-invoices/{id}/unvalidate` : un numéro du fournisseur qui ne diffère de celui d'une autre facture de la même année que par un caractère invisible, un tiret typographique, un signe pleine chasse ou un accent décomposé rend `409 SUPPLIER_INVOICE_DUPLICATE`. Au repassage en brouillon d'une facture annulée (`unvalidate`), `confirmNotDuplicate: true` lève le refus ; aux trois autres, rien ne le lève : si c'est une autre facture, ajoutez un caractère visible au numéro (« 15-b »).
+  - Mêmes routes : un numéro fait seulement de caractères invisibles vaut absent. Même fournisseur, même date et même total qu'une autre facture rendent alors `409 SUPPLIER_INVOICE_PROBABLE_DUPLICATE`, que `confirmNotDuplicate: true` lève.
+  - `POST /api/v1/contacts`, `PUT /api/v1/contacts/{id}`, `POST /api/v1/contacts/{id}/persons`, `PUT /api/v1/contact-persons/{id}` et `POST /api/v1/onboarding/coordinates` : un prénom, un nom ou une raison sociale fait seulement de caractères cachés que Kesh laissait passer (marques de direction, remplissages hangûl…) rend `400 VALIDATION_ERROR`. Envoyez un nom visible.
+- La règle du même numéro de facture fournisseur s'élargit : comparé jusqu'ici sans blancs ni casse, le numéro l'est aussi sans caractères invisibles, et les tirets typographiques, les signes pleine chasse et les accents décomposés y valent leur forme ordinaire. À écrire aussi dans l'entrée de la release au manuel d'administration (`mise-a-jour-de-kesh.tex`), sans toucher à celle de l'ancienne version.
 - Sur le PDF, le signe moins et les tirets insécables s'impriment ; le numéro de client et les coordonnées ne débordent plus.
 - Le fichier de paiement pain.001 écrit les apostrophes, guillemets et tirets typographiques en signes ordinaires : la banque ne le rejette plus pour cela. Un fichier déjà téléchargé ne change pas : s'il a été refusé, un administrateur annule le lot.
 - La QR-facture accepte les guillemets courbes, l'apostrophe ouvrante et le tiret demi-cadratin.
@@ -315,6 +319,7 @@ Les tests qui ne font que mettre en forme un message déjà reçu (`invoice_pdf_
   - Deux tests vus rouges, puis verts. Rejoués sur le code remédié : fmt, clippy, `textes_coherents` (81), nextest ciblé (1342, 29 et 357 tests, les binaires du nom de la société et de l'assistant en plus), construction des manuels.
 - 2026-12-27 : passe 2 ciblée (Opus 5.6) sur `8cbc50fa4`, 0/0/0/4, textes seulement : L1 et L3 en angles morts, L4 au § 10 ; L2 (grec et cyrillique du pain.001) est portée par #2297, que l'orchestrateur complète. **Revue de code terminée** : 0/0/0/7 (Sonnet), puis 0/0/0/4 (Opus).
 - 2026-12-27 — clôture : gate complet et E2E complet verts sur `348b1294c` (119-1 et 119-6 réunies) : `gate-ci.sh` 9 983 tests passés, 0 échec ; E2E 887 passés, 28 ignorés, 7 échecs, tous de la KF-029 (`mode-expert`:26 et :41, `onboarding`:57, :77 et :150, `onboarding-path-b`:65 et :92). **Story close.**
+- 2026-12-27 : revue de fusion P1 (Opus) : le contrat de l'API change, dit aux Notes de version (M1), avec la règle du même numéro élargie (L4).
 
 ## Dev Agent Record
 
