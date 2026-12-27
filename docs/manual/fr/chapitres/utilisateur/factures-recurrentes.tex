@@ -515,7 +515,7 @@ L'écran \emph{Loyers du mois} montre où en est chaque loyer~: à préparer, en
     \item Contrôlez les montants. Un lien ouvre le bail, un autre la facture.
     \item Cliquez sur \emph{Valider}. Une fenêtre annonce le nombre de factures et leur total, et nomme les brouillons laissés de côté.
     \item Confirmez par \emph{Valider les factures}. Le compte rendu nomme les factures refusées et leur cause.
-    \item Cliquez sur \emph{Télécharger le PDF du mois}, puis imprimez-le en recto (\S\ref{sec:bail-pdf}).
+    \item Cliquez sur \emph{Télécharger le PDF du mois}, puis imprimez-le~: en recto, ou en recto verso si la case \emph{Recto verso} est cochée (\S\ref{sec:bail-pdf}).
 \end{keshetapes}
 
 \keshregles
@@ -582,9 +582,10 @@ Un brouillon au total nul, celui d'un mois offert, revient en refus à chaque va
 
 \begin{keshetapes}
     \item Dans \emph{Loyers du mois}, lisez «~Absentes du PDF~», sous le bouton.
+    \item Pour imprimer des deux côtés, cochez \emph{Recto verso}, à côté du bouton.
     \item Cliquez sur \emph{Télécharger le PDF du mois}.
     \item Si l'écran dit «~Fichier incomplet~», notez les factures absentes et leur cause~: la liste disparaît quand vous quittez l'écran. % R2171
-    \item Imprimez en recto. En recto verso, la première page d'une facture peut sortir au dos de la précédente, donc chez un autre locataire. % R2172
+    \item Sans la case, imprimez en recto~: en recto verso, la première page d'une facture peut sortir au dos de la précédente, donc chez un autre locataire. Avec la case, imprimez en recto verso. % R2172
     \item Corrigez les factures absentes, puis téléchargez chacune depuis sa fiche.
 \end{keshetapes}
 
@@ -592,6 +593,10 @@ Un brouillon au total nul, celui d'un mois offert, revient en refus à chaque va
 
 \begin{itemize}
     \item Tous les rôles téléchargent ce PDF. % R2173
+    \item La case \emph{Recto verso} est décochée à chaque ouverture de l'écran, et Kesh ne retient pas votre choix. Elle reste cochée quand vous changez de mois sans quitter l'écran. Elle ne paraît que si le bouton du PDF est allumé. % R2230
+    \item Case cochée, chaque facture commence sur une nouvelle feuille, et la page de sa section de paiement sort au recto d'une feuille au dos blanc~: qui paie à la poste découpe le bulletin sans rien perdre. Pour cela, Kesh ajoute des pages blanches~: après une facture d'une ou trois pages~; avant et après la dernière page d'une facture de deux ou quatre pages. Aucune après la dernière facture du fichier. Le nom du fichier reste le même, et la limite compte les factures, non les pages. % R2231
+    \item N'activez pas l'option de l'imprimante qui ignore les pages blanches~: une facture sortirait au dos de la précédente, ou un bulletin au dos d'une page imprimée. % R2232
+    \item La case ne vaut que pour le PDF du mois. Le PDF d'une facture, depuis sa fiche, s'imprime en recto (\S\ref{sec:facture-plusieurs-pages}). % R2233
     \item Le fichier reprend chaque fois toutes les factures validées qui peuvent s'imprimer, même déjà imprimées ou payées. % R2174
     \item Le bouton est éteint tant qu'aucune facture validée du mois ne peut s'imprimer. L'écran dit pourquoi. Après une correction faite dans un autre onglet, rechargez l'écran. % R2184
     \item Un fichier où ne manquent que des factures à ordre permanent (\S\ref{sec:bail-facturation}) est complet~: son nom ne porte pas «~incomplet~». L'écran nomme aussi ces factures. % R2175

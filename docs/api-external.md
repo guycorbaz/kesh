@@ -2714,6 +2714,8 @@ Les factures se traitent par identifiant croissant, qui est l'ordre des numéros
 
 ⚠️ **Le sommaire fige déjà les PDF**, bien qu'il ne rende que du JSON : chaque facture jamais émise l'est à ce moment, comme par `GET /invoices/{id}/pdf`, sous le nom de l'appelant (audit `invoice.pdf_frozen`). Le fichier relit ensuite les mêmes documents ; il n'est lui-même ni gardé ni figé.
 
+**Recto verso.** La route du fichier seule admet `doubleSided`, facultatif : `true` prépare le fichier pour l'impression des deux côtés ; absent ou `false`, les factures se suivent page après page. Toute autre valeur : `400 VALIDATION_ERROR`, avant tout rendu. Avec `true`, chaque facture commence sur un rang impair du fichier et sa dernière page, celle de la section de paiement, tombe aussi sur un rang impair : Kesh ajoute une page blanche après chaque facture, sauf la dernière du fichier, et une avant la dernière page d'une facture au nombre de pages pair. Le nom du fichier, la limite de 500 factures et le sommaire ne changent pas.
+
 **Les factures prises** sont les factures de loyer **validées** dont la période **commence** ce mois-là, bail archivé ou terminé compris. Une facture de plusieurs mois n'est donc que dans le PDF de son premier mois. Un brouillon ou une facture annulée n'est ni au fichier ni au sommaire. Réponse `200` du sommaire :
 
 ```json
@@ -2742,7 +2744,7 @@ Les deux listes vont par identifiant de facture croissant ; `printable` est dans
 
 | Code | Statut | Cas | `details` |
 |---|---|---|---|
-| `VALIDATION_ERROR` | `400` | `month` absent ou illisible | — |
+| `VALIDATION_ERROR` | `400` | `month` absent ou illisible ; au fichier seul, `doubleSided` autre que `true` ou `false` | — |
 | `LEASE_MONTH_NOT_ALLOWED` | `400` | mois avant `1000-01` ou après le mois suivant le mois courant | `{ month, lastMonth }` |
 | `LEASE_BATCH_PDF_TOO_LARGE` | `400` | plus de 500 factures, ordres permanents non comptés ; rien n'est rendu ni figé | `{}` |
 | `LEASE_BATCH_PDF_EMPTY` | `409` | le fichier seul : aucune facture imprimable. Le sommaire répond quand même, avec ses absentes | `{}` |
