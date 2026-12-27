@@ -2,7 +2,7 @@
 
 Status: in-progress
 
-*Fiche rédigée le 2026-12-27, branche `story/fix-2302-regle-vente-deja-comptabilisee`, partie de `main` à `d739ad788`. Issue #2302 (P1, `bug`), milestone v0.30.0. Sans migration, sans code de TVA, sans composant d'écran neuf. Révisée après les passes de validation 1 et 2 ; une passe 3 ciblée précède le code. Tout ce qui suit est établi par lecture : aucun test n'a été lancé.*
+*Fiche rédigée le 2026-12-27, branche `story/fix-2302-regle-vente-deja-comptabilisee`, partie de `main` à `d739ad788`. Issue #2302 (P1, `bug`), milestone v0.30.0. Sans migration, sans code de TVA, sans composant d'écran neuf. Quatre passes de validation (Change Log) ; ce qui suit a été établi par lecture, avant le code.*
 
 Abréviations : **PR** = `crates/kesh-reconciliation/src/provider_review.rs` ; **PA** = `crates/kesh-api/src/routes/provider_accept.rs` ; **RL** = `crates/kesh-db/src/repositories/reconciliation_link.rs` ; **W** = `crates/kesh-api/src/routes/wise.rs`.
 
@@ -272,7 +272,7 @@ Fichier : `docs/manual/fr/chapitres/utilisateur/comptes-prestataires.tex`. Base 
 - **Neuve**, chercher un double (R063b disparaît) :
 
   ```latex
-  \item \textbf{Une opération peut-être comptée deux fois}~: le compte du solde porte deux écritures du même mouvement, et son solde dans Kesh diffère de celui du prestataire. Deux frais du même montant peuvent être normaux. Gardez une seule écriture pour chaque mouvement. Annulez les rapprochements de celle de trop, ou contre-passez-la si elle n'en a pas. Vérifiez ensuite que le solde du compte égale celui du prestataire. % R063a
+  \item \textbf{Une opération comptée deux fois}~: une opération est comptée deux fois quand le compte porte pour elle plus d'écritures, non contre-passées, que le relevé du prestataire n'a de lignes. Deux opérations différentes peuvent avoir le même montant. Gardez l'écriture de votre vente, de votre achat ou de votre facture. Annulez les rapprochements de l'autre, ou contre-passez-la si elle n'en a pas. Rattachez ensuite la transaction à l'écriture gardée, sans accepter de nouvelle proposition. % R063a
   ```
 
 - **R069**, facture fournisseur : **inchangée**. Pour le solde en CHF, l'écriture ne reçoit pas d'identifiant. Pour le solde en devise, l'étape existante « Mettez au libellé l'identifiant » suffit.
@@ -300,6 +300,7 @@ Fichier : `docs/manual/fr/chapitres/utilisateur/comptes-prestataires.tex`. Base 
 - **Vente de X rattachée par erreur à Y, du même compte bancaire** : l'écriture est occupée, et la règle se propose pour X. Le critère ne le couvre pas. Le fermer voudrait dire : ignorer un lien dont la transaction n'est pas nommée par l'écriture. Écarté : il faudrait lire les liens de ces écritures, et les frais Stripe seraient pris pour un tel lien (leur écriture nomme le versement `po_…`, non leur charge), ce qui retiendrait à tort un versement du même montant. Il suppose une erreur de l'utilisateur, que R058 dit déjà comment défaire.
 - **Écriture saisie pendant l'acceptation** : la saisie au journal ne prend pas le verrou du compte bancaire ; une écriture validée après la lecture n'est pas vue.
 - **Doublons déjà écrits** : le correctif ne les répare pas. Les notes de version et R063a disent comment les trouver.
+- **Double dans un exercice clos ou une période verrouillée** : l'annulation d'un rapprochement y est refusée, la contre-passation directe se date du jour, et un règlement de facture ne se contre-passe que depuis sa fiche. L'écran dit alors quoi faire ; exercice clos : voir avec qui tient les comptes.
 
 ## Questions tranchées par « main » (2026-12-27)
 
@@ -310,7 +311,7 @@ Fichier : `docs/manual/fr/chapitres/utilisateur/comptes-prestataires.tex`. Base 
 
 > ⚠️ **PayPal, Wise, Stripe : une transaction déjà passée au journal n'est plus écrite une seconde fois** (#2302). Kesh reconnaît désormais une écriture passée à la main, même pas encore rattachée, quand son libellé porte l'identifiant de la transaction (pour des frais Stripe, celui de la charge, `ch_…` ou `py_…`), sur le même compte, pour le même montant et dans le même sens. La ligne passe *À examiner*, « Déjà comptabilisée », et l'acceptation est refusée. Avant, une règle d'affectation pouvait compter une vente ou un achat deux fois sans avertissement ; des frais, un retrait ou un versement de même. **API** : la revue rend `already_posted`, et l'acceptation `PROVIDER_TRANSACTION_ALREADY_POSTED`, dans ces cas où une proposition était rendue et acceptée ; aucun champ ni code ne change.
 >
-> **Contrôlez vos livres** si vous passez des écritures à la main sur un compte PayPal, Wise ou Stripe. Une opération est peut-être comptée deux fois quand ce compte porte deux écritures du même mouvement, et que son solde dans Kesh diffère de celui du prestataire. Deux frais du même montant peuvent être normaux. Gardez une seule écriture pour chaque mouvement : annulez les rapprochements de celle de trop, ou contre-passez-la si elle n'en a pas. Vérifiez ensuite que le solde du compte égale celui du prestataire.
+> **Contrôlez vos livres** si vous passez des écritures à la main sur un compte PayPal, Wise ou Stripe. Une opération est comptée deux fois quand le compte porte pour elle plus d'écritures, non contre-passées, que le relevé du prestataire n'a de lignes. Deux opérations différentes peuvent avoir le même montant. Gardez l'écriture de votre vente, de votre achat ou de votre facture. Annulez les rapprochements de l'autre, ou contre-passez-la si elle n'en a pas. Rattachez ensuite la transaction à l'écriture gardée, sans accepter de nouvelle proposition.
 
 ## Change Log
 
@@ -322,3 +323,4 @@ Fichier : `docs/manual/fr/chapitres/utilisateur/comptes-prestataires.tex`. Base 
 ## Dev Agent Record
 
 *À remplir au développement.*
+- 2026-12-27 — validation, passe 4 (Opus 5.6, ciblée sur les textes de `d678f4172..0e2396f13`) : 0/0/2/2. M1 et M2 : texte unique du rapport repris aux notes de version et à R063a ; L1 aux angles morts ; L2 dans l'en-tête. **Tendance des quatre passes** (CRITICAL/HIGH/MEDIUM/LOW) : 0/1/3/6, 0/0/2/7, 0/0/1/4, 0/0/2/2. Ces derniers textes se relisent à la première passe de la revue de code.
