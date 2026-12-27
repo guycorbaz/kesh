@@ -342,6 +342,13 @@
 		markOpen = true;
 	}
 
+	/** Ferme le dialogue s'il est toujours celui de `cible` : une autre ligne a pu s'ouvrir pendant l'envoi (#1007). */
+	function fermerSi(cible: DueDateItem) {
+		if (markTarget?.id !== cible.id) return;
+		markOpen = false;
+		markTarget = null;
+	}
+
 	async function handleSettleConfirm(payload: SettlementPayload) {
 		if (!markTarget) return;
 		// Capturée avant l'envoi : une autre ligne peut s'ouvrir pendant l'attente, et
@@ -357,8 +364,7 @@
 					? i18nMsg('invoice-settle-success-full', 'Règlement enregistré — facture soldée')
 					: i18nMsg('invoice-settle-success-partial', 'Règlement partiel enregistré'),
 			);
-			markOpen = false;
-			markTarget = null;
+			fermerSi(cible);
 			settleOutcome = 'known';
 			// ⚠️ Rechargement systématique : un règlement PARTIEL laisse la facture
 			// dans la liste, avec un résiduel moindre. Ne recharger que sur solde
@@ -367,17 +373,15 @@
 		} catch (err) {
 			if (isSettlementOutcomeUnknown(err)) {
 				settleUnknownNumber = cible.invoiceNumber;
-				markOpen = false;
-				markTarget = null;
+				fermerSi(cible);
 				await rereadAfterSettle('blocked', 'verify');
 			} else if (isApiError(err) && err.code === 'OPTIMISTIC_LOCK_CONFLICT') {
 				// Story 34-5 (C-e343-4) : la facture a changé, rien n'a été écrit. Le
 				// dialogue se ferme et la liste est relue ; l'avis nomme la facture
 				// d'après `cible`, capturée avant l'envoi : `markTarget` peut désigner une
-				// autre ligne ouverte pendant l'attente, et il est remis à `null` ci-dessous.
+				// autre ligne ouverte pendant l'attente, dont le dialogue reste alors ouvert.
 				settleUnknownNumber = cible.invoiceNumber;
-				markOpen = false;
-				markTarget = null;
+				fermerSi(cible);
 				await rereadAfterSettle('conflict-blocked', 'conflict');
 			} else if (isApiError(err)) {
 				markError = err.message;
