@@ -262,7 +262,13 @@ describe('page Créer des groupes — comptes désignés par un compte bancaire'
 		listBankAccountsMock.mockRejectedValueOnce(new Error('réseau'));
 		await fireEvent.click(screen.getByTestId('account-groups-banks-retry'));
 		await waitFor(() => expect(listBankAccountsMock).toHaveBeenCalledTimes(2));
-		expect(await screen.findByTestId('account-groups-banks-error')).toBeTruthy();
+		// Nouvel échec : l'avis est un élément neuf, donc relu à voix haute ; le bouton garde le focus.
+		// MUTATION : retirer la clé de l'avis ; ne plus rendre le focus au bouton.
+		await waitFor(() => {
+			const neuf = screen.getByTestId('account-groups-banks-error');
+			expect(neuf).not.toBe(avis);
+			expect(document.activeElement).toBe(screen.getByTestId('account-groups-banks-retry'));
+		});
 
 		listBankAccountsMock.mockResolvedValueOnce([
 			{ id: 9, bankName: 'Banque Test', description: null, journalAccountId: 5, archived: false, paypal: null, wise: null, stripe: null },
@@ -272,6 +278,8 @@ describe('page Créer des groupes — comptes désignés par un compte bancaire'
 		);
 		await fireEvent.click(screen.getByTestId('account-groups-banks-retry'));
 		await waitFor(() => expect(screen.queryByTestId('account-groups-banks-error')).toBeNull());
+		// MUTATION : laisser le focus se perdre avec le bouton.
+		await waitFor(() => expect(document.activeElement?.id).toBe('groups-step-3'));
 		expect(listBankAccountsMock).toHaveBeenLastCalledWith(true, true);
 		const apres = cardOf('digit:103');
 		expect(apres.querySelector('[data-code="numberBankLinked"]')).not.toBeNull();

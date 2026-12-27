@@ -355,3 +355,83 @@ describe("Textes de la restauration (#2096)", () => {
     expect(e.texte).toContain("Restaurer le modèle par défaut ?");
   });
 });
+
+// Story 119-6 (revue, passe 1) — la relecture vise la combinaison envoyée, pas celle qui est affichée.
+describe("Changer d'onglet pendant un envoi : le brouillon affiché reste", () => {
+  const corps = (r: { getByTestId: (id: string) => HTMLElement }) =>
+    (r.getByTestId("email-template-body") as HTMLTextAreaElement).value;
+  /** Le serveur : le Générique relu est en version 7, tout autre niveau rend « Texte du serveur ». */
+  const serveur = (generique: Partial<EmailTemplateResponse>) =>
+    getMock.mockImplementation(async (_t: string, _l: string, n: number) =>
+      n === 0 ? tpl(generique) : tpl({ levelNumber: n, version: 2, body: "Texte du serveur" }),
+    );
+  /** Un brouillon au Rappel 3, puis le Générique affiché. */
+  async function brouillonPuisGenerique() {
+    const r = await ouvrir(3);
+    await fireEvent.input(r.getByTestId("email-template-body"), { target: { value: "Brouillon R3" } });
+    await fireEvent.click(r.getByTestId("email-template-level-0"));
+    return r;
+  }
+
+  // MUTATION : relire la combinaison affichée au moment de la réponse.
+  it("conflit 409 : le Générique est relu, le brouillon du Rappel 3 intact", async () => {
+    let refuser!: (e: unknown) => void;
+    updateMock.mockReturnValueOnce(new Promise((_, ko) => (refuser = ko)));
+    serveur({ version: 7, body: "Générique relu" });
+    const r = await brouillonPuisGenerique();
+    await fireEvent.click(r.getByTestId("email-template-save-button"));
+    await fireEvent.click(r.getByTestId("email-template-level-3"));
+    refuser({ code: "OPTIMISTIC_LOCK_CONFLICT", message: "Conflit", status: 409 });
+    await waitFor(() => expect(listMock).toHaveBeenCalledTimes(2));
+    expect(getMock.mock.calls).toEqual([["invoice_reminder", "FR", 0]]);
+    expect(corps(r)).toBe("Brouillon R3");
+    await fireEvent.click(r.getByTestId("email-template-level-0"));
+    expect(corps(r)).toBe("Générique relu");
+    // La version relue est celle du Générique : le nouvel enregistrement ne retombe pas en conflit.
+    updateMock.mockResolvedValueOnce(tpl({ version: 8 }));
+    await waitFor(() =>
+      expect((r.getByTestId("email-template-save-button") as HTMLButtonElement).disabled).toBe(false),
+    );
+    await fireEvent.click(r.getByTestId("email-template-save-button"));
+    await waitFor(() => expect(updateMock).toHaveBeenCalledTimes(2));
+    expect(updateMock.mock.calls[1][2]).toMatchObject({ expectedVersion: 7 });
+  });
+
+  // MUTATION : la même, dans la restauration.
+  it("restauration fermée par Échap : le Générique est relu, le brouillon du Rappel 3 intact", async () => {
+    let finir!: (v?: unknown) => void;
+    restoreMock.mockReturnValueOnce(new Promise((ok) => (finir = ok)));
+    serveur({ version: null, isDefault: true, body: "Fourni" });
+    const r = await brouillonPuisGenerique();
+    await fireEvent.click(r.getByTestId("email-template-restore-button"));
+    await fireEvent.click(await r.findByTestId("email-template-restore-confirm"));
+    await fireEvent.keyDown(document.querySelector("[role=dialog]")!, { key: "Escape" });
+    await waitFor(() => expect(document.querySelector("[role=dialog]")).toBeNull());
+    await fireEvent.click(r.getByTestId("email-template-level-3"));
+    finir();
+    await waitFor(() => expect(listMock).toHaveBeenCalledTimes(2));
+    expect(getMock.mock.calls).toEqual([["invoice_reminder", "FR", 0]]);
+    expect(corps(r)).toBe("Brouillon R3");
+    await fireEvent.click(r.getByTestId("email-template-level-0"));
+    expect(corps(r)).toBe("Fourni");
+  });
+
+  // MUTATION : avertir avant de regarder si la relecture est dépassée.
+  it("relecture dépassée qui échoue après une plus récente réussie : aucun avis", async () => {
+    let refuser!: (e: unknown) => void;
+    listMock.mockResolvedValueOnce([ENVOI, GENERIC, R1_HERITE, R2_DEFAUT, R3_PROPRE]);
+    listMock.mockReturnValueOnce(new Promise((_, ko) => (refuser = ko)));
+    restoreMock.mockResolvedValue(undefined);
+    serveur({ version: null, isDefault: true });
+    updateMock.mockResolvedValue(tpl({ version: 5 }));
+    const r = await ouvrir(0);
+    await fireEvent.click(r.getByTestId("email-template-restore-button"));
+    await fireEvent.click(await r.findByTestId("email-template-restore-confirm"));
+    await waitFor(() => expect(listMock).toHaveBeenCalledTimes(2));
+    await fireEvent.click(r.getByTestId("email-template-save-button"));
+    await waitFor(() => expect(listMock).toHaveBeenCalledTimes(3));
+    refuser(new Error("réseau"));
+    await new Promise((ok) => setTimeout(ok, 0));
+    expect(notifyError).not.toHaveBeenCalled();
+  });
+});

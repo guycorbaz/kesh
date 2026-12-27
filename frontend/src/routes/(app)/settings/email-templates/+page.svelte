@@ -131,11 +131,15 @@
 		}
 	});
 
-	/** Recharge la combinaison active depuis le backend et resynchronise son brouillon. */
-	async function reloadCurrent(): Promise<void> {
-		const type = activeType,
-			level = activeLevel,
-			lang = activeLang;
+	/**
+	 * Relit la combinaison ENVOYÉE et resynchronise son brouillon, elle seule : l'onglet a pu changer
+	 * pendant l'envoi, et le brouillon de celui qui est affiché ne doit rien perdre.
+	 */
+	async function reloadSent(
+		type: TemplateType,
+		level: number,
+		lang: EmailTemplateLanguage,
+	): Promise<void> {
 		const fresh = await getEmailTemplate(type, lang, level);
 		const key = ckey(type, level, lang);
 		templatesMap[key] = fresh;
@@ -157,6 +161,8 @@
 		try {
 			all = await listEmailTemplates();
 		} catch {
+			// Une relecture plus récente a pris le relais : c'est elle qui dit ce qu'il en est.
+			if (seq !== inheritedSeq[lang]) return;
 			notifyError(
 				msg(
 					'email-templates-inherited-reload-error',
@@ -218,7 +224,7 @@
 				} else if (err.status === 409) {
 					notifyError(msg('email-templates-conflict', 'Conflit de version — le modèle a été rechargé'));
 					try {
-						await reloadCurrent();
+						await reloadSent(type, level, lang);
 						if (isGenericReminder(type, level)) await reloadInherited(lang);
 					} catch {
 						// on garde le toast d'erreur
@@ -258,7 +264,7 @@
 				: msg('email-templates-restored', 'Modèle par défaut restauré'),
 		);
 		try {
-			await reloadCurrent();
+			await reloadSent(type, level, lang);
 		} catch {
 			// best-effort : le serveur est déjà revenu au défaut.
 		}

@@ -169,7 +169,11 @@
 {/snippet}
 
 <form data-testid="bank-import-profile-form" onsubmit={handleSubmit}>
-	<fieldset class="m-0 min-w-0 border-0 p-0" disabled={readonly}>
+	<!-- En lecture seule, l'aspect des champs inactifs des autres écrans, posé une fois pour tous les champs. -->
+	<fieldset
+		class="m-0 min-w-0 border-0 p-0 [&_input:disabled]:bg-surface-alt [&_input:disabled]:text-text-muted [&_select:disabled]:bg-surface-alt [&_select:disabled]:text-text-muted"
+		disabled={readonly}
+	>
 	<label class="block text-sm font-medium" for="bank-name-input">
 		{i18nMsg('bank-import-profile-labels-bank-name', 'Nom de la banque')}
 	</label>

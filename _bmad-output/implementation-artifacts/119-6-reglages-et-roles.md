@@ -164,6 +164,12 @@ Aucune.
   - § 1 : la relecture ignore aussi un niveau enregistré pendant qu'elle court, et une réponse dépassée dans la même langue. Le compte des relectures était d'abord commun aux langues : un geste en allemand faisait perdre la relecture du français. Trouvé par une mutation qui survivait, corrigé, deux cas de test.
   - § 3 : le bouton *Réessayer* est sous le texte, non à côté : la capture montrait un texte réduit à deux mots par ligne.
   - § 5 : clé neuve pour *Voir* ; la clé existante de ce mot appartient à un autre domaine.
+- 2026-12-27 : revue de code P1 (Sonnet), 0/0/0/4 ; lot de remédiation (Opus 5.6) :
+  - **perte de brouillon**, relevée au développement et confirmée par la revue : après un conflit 409 ou une restauration, la relecture vise la combinaison envoyée (`reloadSent`), non celle qui est affichée. Changer d'onglet pendant l'envoi, ou fermer la restauration par Échap, ne remplace plus un brouillon ;
+  - L1 : la phrase en double du manuel retirée ;
+  - L2 : les champs d'un profil en lecture prennent l'aspect inactif des autres écrans ; le manuel dit qu'ils sont grisés ;
+  - L3 : une relecture dépassée qui échoue ne dit plus rien ;
+  - L4 : après *Réessayer*, le focus va au titre de l'aperçu (réussite) ou au bouton (nouvel échec), et l'avis recréé est réannoncé. Le focus n'est pas repris à qui l'a déjà porté ailleurs.
 
 ## Dev Agent Record
 
@@ -181,8 +187,10 @@ Modèle : Opus 5.6. Un commit par issue sur `story/119-6-reglages-et-roles`, dep
 
 **Tâche 8.** Aucun autre texte n'accuse la base à l'écran ; aucun autre lien n'est offert à un rôle que la page visée renvoie. Relevé, non traité : `R/settings/invoicing/+page.svelte` lit les comptes bancaires avec `.catch(() => [])` ; choix écrit dans le code, les menus sont alors non filtrés et rien ne le dit.
 
-**Relevé hors périmètre** : après un conflit 409, `reloadCurrent()` relit la combinaison affichée au moment de la réponse, non celle qui a été envoyée ; qui change d'onglet pendant l'envoi peut y perdre son brouillon. Le défaut précède la story.
+**Relevé au développement, corrigé à la remédiation de la P1** : `reloadCurrent()` relisait la combinaison affichée au moment de la réponse, non celle qui avait été envoyée.
 
 **Recoupement** (`git merge-tree`) : avec les Epics 80, 116 et 118 et leurs stories récentes, conflits seulement sur `i18n-keys.test.ts` (compteur) et `sprint-status.yaml`.
+
+**Remédiation de la P1.** Rouge : 4 échecs sur 102 tests, ceux des quatre comportements corrigés (deux pour le brouillon, un pour L3, un pour L4 ; ce dernier s'arrête à sa première assertion, le retour du focus n'a donc pas été vu rouge à part). Vert : les 102 tests des quatre fichiers ou groupes ciblés, `check`, `lint-i18n-ownership`, `build` ; `textes_coherents`, `mcp_matrice_manuel`, `configuration_transmise`, `audit_route_registry` (132) et `le_manuel` de `kesh-db` (1) ; captures « après » reprises. N'ont pas été rejoués : `test:unit` entier, l'E2E ciblé, les mutations, la construction du manuel.
 
 **N'a pas tourné** : l'E2E complet, le gate Rust complet, `clippy` et `fmt` (aucun fichier Rust touché).
