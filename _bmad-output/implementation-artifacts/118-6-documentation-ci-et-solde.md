@@ -288,7 +288,16 @@ Sonnet 5.6, complète, sur `1a884ab36..abd398162` : 0/0/2/5. Rapport hors dépô
 - **M1** : le filtre n'exempte plus que `_bmad-output/implementation-artifacts/` (D2 élargie, AC3). Trois cas de test le tiennent ; le cas `planning-artifacts-bis/`, qui figeait l'ancien comportement, est retiré. **La phrase du `CLAUDE.md` n'est pas retouchée** : elle dit encore « hors `planning-artifacts/` », et sa mise à jour attend l'accord de Guy.
 - **M2** : `docs/ci.md` dit d'abord quand le filtre saute les jobs, puis ce que cela impose aux quatre jobs.
 - **L1** : le chemin de station figure aux deux textes. **L4** : les deux fiches techniques sont à la liste des PDF joints. **L5** : commentaire de `ci.yml` replié.
-- **L2** : `le_site_et_les_textes_anglais_sont_tous_lus` compare les deux listes aux dossiers ; `website/404.html` entre à la première. Les planchers « lu à vide » de G18 et de G25 passent de 50 lignes à 1000 octets, cette page étant courte.
-- **L3** : G18 lit les pages du site sans leurs balises de mise en forme ni leurs espaces insécables. **Angle mort** : les autres entités HTML.
+- **L2** : `le_site_et_les_textes_anglais_sont_tous_lus` compare les deux listes aux dossiers, au premier niveau (un sous-dossier n'est pas lu) ; `website/404.html` entre à la première. Les planchers « lu à vide » de G18 et de G25 passent de 50 lignes à 1000 octets, cette page étant courte.
+- **L3** : G18 lit les pages du site sans leurs balises de mise en forme ni leurs espaces insécables. **Angles morts** : les attributs des balises retirées, les balises absentes de la liste, les autres entités HTML.
 
 **A tourné** : `ci-seuls-artefacts.test.sh`, aucune assertion en échec ; `kesh-api` : `textes_coherents` 82/82, `mcp_matrice_manuel` 2/2, `configuration_transmise` 35/35, `audit_route_registry` 14/14 ; `kesh-db --lib le_manuel` 1/1 ; `cargo fmt --check`. Ni clippy, ni gate complet, ni E2E.
+
+### Revue de code du lot A, passe 2 (2026-12-27)
+
+Opus 5.6, ciblée, sur `abd398162..619af5f1e` : 0/0/0/3. Tendance : 0/0/2/5 (Sonnet) → 0/0/0/3 (Opus). **Revue terminée** ; gate complet en file.
+
+- **L1, L2** : texte seul, au doc-comment et ci-dessus (angles morts de G18 ; listes contrôlées au premier niveau).
+- **L3** : la phrase du `CLAUDE.md` reste en attente de l'accord de Guy, demandé par l'orchestrateur. D'ici là, elle dit sauté un fichier de `_bmad-output/` hors des deux dossiers connus, alors qu'il joue la CI complète ; il n'en existe aucun.
+
+**A tourné** : `cargo fmt --check` et clippy de `kesh-api` (toutes cibles), sans avertissement.

@@ -1855,7 +1855,8 @@ const TEXTES_ANGLAIS: [&str; 7] = [
 ];
 
 /// **#1943** — [`SITE_FRANCAIS`] et [`TEXTES_ANGLAIS`] nomment toutes les pages du site et tous
-/// les documents anglais : une page neuve rougit ici, au lieu d'échapper à G18 et à G25.
+/// les documents anglais, au premier niveau des trois dossiers : une page neuve rougit ici, au
+/// lieu d'échapper à G18 et à G25. Un sous-dossier n'est pas lu.
 #[test]
 fn le_site_et_les_textes_anglais_sont_tous_lus() {
     let presents = |dossier: &str, extension: &str| {
@@ -1879,7 +1880,8 @@ fn le_site_et_les_textes_anglais_sont_tous_lus() {
 
 /// Le texte d'une page du site, pour G18 : les balises de mise en forme et les espaces
 /// insécables écrites en entité cèdent la place à une espace, sans quoi « another
-/// <strong>company</strong> » échappe aux motifs. Angle mort : les autres entités.
+/// <strong>company</strong> » échappe aux motifs. Angles morts : les attributs des
+/// balises retirées, les balises absentes de la liste, les autres entités.
 fn texte_de_page(html: &str) -> String {
     Regex::new(r"</?(?:a|abbr|b|br|code|em|i|small|span|strong)\b[^>]*>|&nbsp;|&#160;")
         .unwrap()
