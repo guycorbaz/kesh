@@ -1914,7 +1914,8 @@ const ATTENDU = {
 	// Story 116-5 (#223) : **5950 → 5951** — la communication du virement (`TransactionDetails.svelte`), relevé par la garde.
 	// Story 116-6 (#223) : **5951 → 5963** — la ligne en attente d'un geste (`ReconciliationProposals.svelte`, 8) et le panneau de choix (`InvoiceChoicePanel.svelte`, 4), relevé par la garde.
 	// Réunion de l'Epic 116 dans story/80-lot-loyers (2026-12-27) : les deux côtés gardés ; 6102 + (5963 − 5950) = **6115**.
-	sitesTotal: 6115,
+	// Story 80-5c (loyers du mois) : **6115 → 6206** (+91 : l'écran, son compte rendu, la note et la remarque du brouillon), relevé par la garde (« expected 6206 to be 6115 »).
+	sitesTotal: 6206,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée
@@ -1967,7 +1968,8 @@ const ATTENDU = {
 	// et `invoices-not-coded-` (les raisons de `VAT_DOCUMENT_NOT_CODED`).
 	// Story 85-7b (AC-12) : **32 → 33** — même fichier, `invoices-uncounted-` (les lignes
 	// d'acquisition et de TVA seule qu'une année non servie ne compte pas).
-	sitesGabarit: 33,
+	// Story 80-5c : **33 → 34** — la table des loyers du mois (`lease-batch-labels.ts`).
+	sitesGabarit: 34,
 	litterauxMin: 1050,
 	clesDepuisTsMin: 5
 } as const;

@@ -144,7 +144,7 @@ test('du mois à l’imprimé : aperçu, préparer, valider, PDF des deux factur
 	expect((await (await ctx.get('/api/v1/invoices')).json()).total).toBe(0);
 
 	await preparer(page);
-	await expect(page.getByTestId('month-report-success')).toContainText('2');
+	await expect(page.getByTestId('month-report-success')).toContainText(/\b2\b/);
 	for (const x of [a, b]) await expect(etatDe(page, x)).toHaveAttribute('data-state', 'draft');
 	await expect(page.getByTestId('month-total'), 'préparer ne change pas le total').toContainText(/2.700\.50/);
 
@@ -181,7 +181,7 @@ test('relancer ne refait rien : seul le bail qui manquait est préparé', async 
 	const b = await bail(page, '800.00');
 	await page.reload();
 	await preparer(page);
-	await expect(page.getByTestId('month-report-success')).toContainText('1');
+	await expect(page.getByTestId('month-report-success')).toContainText(/\b1\b/);
 	await expect(page.getByTestId('month-report-already')).toBeVisible();
 	await expect(page.getByTestId('month-report-refused')).toHaveCount(0);
 	await expect(etatDe(page, b)).toHaveAttribute('data-state', 'draft');

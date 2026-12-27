@@ -59,6 +59,9 @@ import Page from './+page.svelte';
 import { AUTRE, bail, facture } from '$lib/features/leases/lease-month.test-helper';
 import type { MonthOtherInvoice } from '$lib/features/leases/leases.types';
 
+const monterLaPage = () => render(Page);
+type Vue = ReturnType<typeof monterLaPage>;
+
 const brouillon = (over: Partial<InvoiceResponse> = {}): InvoiceResponse =>
 	({
 		id: 5,
@@ -104,7 +107,7 @@ beforeEach(() => {
 });
 afterEach(() => cleanup());
 
-const ouvrirLaFenetre = async (r: ReturnType<typeof render>) => {
+const ouvrirLaFenetre = async (r: Vue) => {
 	await fireEvent.click(r.getByTestId('invoice-validate-button'));
 	return r.findByTestId('invoice-validate-dialog');
 };
@@ -112,7 +115,7 @@ const ouvrirLaFenetre = async (r: ReturnType<typeof render>) => {
 describe('un brouillon de loyer', () => {
 	it('la remarque et ses liens, sur la page et dans la fenêtre, relue à l’ouverture ; Valider reste actif (M5)', async () => {
 		moisMock.mockResolvedValue(etat([AUTRE, { id: 58, invoiceNumber: null, status: 'draft' }]));
-		const r = render(Page);
+		const r = monterLaPage();
 		const remarque = await r.findByTestId(`${PAGE}-other-invoice`);
 		expect(remarque.textContent?.trim()).toBe(
 			'Ce loyer est peut-être déjà facturé : F-2027-0009, Brouillon. Contrôlez avant de valider.'
@@ -127,7 +130,7 @@ describe('un brouillon de loyer', () => {
 
 	it('la fenêtre s’ouvre sans attendre la lecture', async () => {
 		moisMock.mockReturnValue(new Promise(() => {}));
-		const r = render(Page);
+		const r = monterLaPage();
 		await r.findByTestId('invoice-detail');
 		await ouvrirLaFenetre(r);
 		for (const t of [PAGE, FENETRE]) {
@@ -139,7 +142,7 @@ describe('un brouillon de loyer', () => {
 
 	it('une lecture en échec se dit aux deux endroits ; une lecture réussie l’efface', async () => {
 		moisMock.mockRejectedValueOnce(PANNE).mockRejectedValueOnce(PANNE).mockResolvedValue(etat([]));
-		const r = render(Page);
+		const r = monterLaPage();
 		await r.findByTestId(`${PAGE}-other-unknown`);
 		await ouvrirLaFenetre(r);
 		await r.findByTestId(`${FENETRE}-other-unknown`);
@@ -151,7 +154,7 @@ describe('un brouillon de loyer', () => {
 
 	it('un échec ne remplace pas la remarque déjà affichée', async () => {
 		moisMock.mockResolvedValueOnce(etat([AUTRE])).mockRejectedValue(PANNE);
-		const r = render(Page);
+		const r = monterLaPage();
 		await r.findByTestId(`${PAGE}-other-invoice`);
 		await ouvrirLaFenetre(r);
 		await waitFor(() => expect(moisMock).toHaveBeenCalledTimes(2));
@@ -163,7 +166,7 @@ describe('un brouillon de loyer', () => {
 
 	it('une facture absente de l’état de son mois n’a pas été vérifiée', async () => {
 		moisMock.mockResolvedValue(etat([], 777));
-		const r = render(Page);
+		const r = monterLaPage();
 		await r.findByTestId(`${PAGE}-other-unknown`);
 	});
 });
@@ -173,7 +176,7 @@ it.each([
 	['une facture de loyer validée', { status: 'validated' as const, invoiceNumber: 'F-1' }]
 ])('%s : aucune lecture', async (_nom, over) => {
 	getInvoiceMock.mockResolvedValue(brouillon(over));
-	const r = render(Page);
+	const r = monterLaPage();
 	await r.findByTestId('invoice-detail');
 	await new Promise((ok) => setTimeout(ok, 20));
 	expect(moisMock).not.toHaveBeenCalled();

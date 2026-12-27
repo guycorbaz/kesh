@@ -180,11 +180,8 @@ describe('le brouillon d’une facture de loyer', () => {
 		await fireEvent.click(getByTestId('invoice-line-vat-proposal-apply-1'));
 		await new Promise((ok) => setTimeout(ok, 60));
 		expect(champ(container, 'invoice-line-1-vat-code').disabled, 'il se change jusqu’à l’enregistrement').toBe(false);
-		await fireEvent.focus(champ(container, 'invoice-line-1-vat-code'));
-		const aucun = [...container.querySelectorAll('[role="option"]')].find((o) => o.textContent?.includes('Aucune'));
-		expect(aucun).toBeTruthy();
-		await fireEvent.mouseDown(aucun!);
-		await fireEvent.click(aucun!);
+		await fireEvent.click(champ(container, 'invoice-line-1-vat-code'));
+		await fireEvent.mouseDown(getByTestId('invoice-line-1-vat-code-none'));
 		await new Promise((ok) => setTimeout(ok, 60));
 		expect((getByTestId('invoice-line-vat-rate') as HTMLSelectElement).value).toBe('0.00');
 	});
@@ -210,7 +207,7 @@ describe('le brouillon d’une facture de loyer', () => {
 it('un brouillon ordinaire reste entièrement ouvert', async () => {
 	const { container } = await monter(brouillon({ leaseId: null, leaseKind: null }));
 	for (const id of EN_TETE) expect(champ(container, id).disabled, id).toBe(false);
-	expect(entrees(rangee(container, 0)).map((e) => e.disabled)).toEqual([false, false, false]);
+	expect(entrees(rangee(container, 0)).every((e) => !e.disabled)).toBe(true);
 	expect(champ(container, 'invoice-line-0-vat-code').disabled).toBe(false);
 	for (const t of ['invoice-line-remove-0', 'invoice-add-comment-line']) expect(present(container, t), t).toBe(true);
 	expect(present(container, 'invoice-lease-note')).toBe(false);

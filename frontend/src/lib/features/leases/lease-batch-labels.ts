@@ -31,7 +31,7 @@ export const LEASE_BATCH_LABELS: Record<string, [string, string]> = {
 	LEASE_INVOICE_NOT_FROM_LEASE: ['invoice-not-from-lease', 'Cette facture n’est pas une facture de loyer : validez-la depuis sa fiche.'],
 	LEASE_INVOICE_SET_ASIDE: ['invoice-set-aside', 'Une autre facture du même locataire porte peut-être déjà ce loyer : contrôlez-la, puis validez ce brouillon depuis sa facture s’il est dû.'],
 	OPTIMISTIC_LOCK_CONFLICT: ['optimistic-lock-conflict', 'La fiche ou la facture a changé entre-temps : contrôlez-la, puis relancez.'],
-	ILLEGAL_STATE_TRANSITION: ['illegal-state-transition', 'Cette facture n’est plus un brouillon, ou son projet est archivé.'],
+	ILLEGAL_STATE_TRANSITION: ['illegal-state-transition', 'Cette facture n’est plus un brouillon, ou son compte analytique est archivé.'],
 	// T0 : le message du serveur (« Aucun exercice ouvert ne couvre cette date. ») ne dit pas quoi faire.
 	FISCAL_YEAR_INVALID: ['fiscal-year-invalid', 'Aucun exercice ouvert ne couvre la date de la facture : créez ou rouvrez cet exercice, puis relancez.'],
 	DATABASE_ERROR: ['database-error', 'Erreur technique : relancez.'],

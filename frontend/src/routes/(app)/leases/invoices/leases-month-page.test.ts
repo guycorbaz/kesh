@@ -47,6 +47,9 @@ import Page from './+page.svelte';
 import { LONG_OPERATION_TIMEOUT_MS } from '$lib/shared/utils/api-client';
 import { AUTRE, bail, facture, trimestreVuPlusTard } from '$lib/features/leases/lease-month.test-helper';
 
+const monterLaPage = () => render(Page);
+type Vue = ReturnType<typeof monterLaPage>;
+
 const LONG = { timeoutMs: LONG_OPERATION_TIMEOUT_MS, retry: false };
 const RACINE = '/api/v1/leases/invoices';
 const brouillon = (id: number, over: Partial<MonthLease> = {}) => bail(id, { invoice: facture(id * 10), ...over });
@@ -85,7 +88,7 @@ afterEach(() => {
 async function ouvrir(baux: MonthLease[], mois = '2027-01') {
 	etats[mois] = baux;
 	pageState.url = new URL(`http://localhost/leases/invoices?month=${mois}`);
-	const r = render(Page);
+	const r = monterLaPage();
 	await waitFor(() => expect(r.queryByTestId('month-loading')).toBeNull());
 	return r;
 }
@@ -105,7 +108,7 @@ describe('l’aperçu', () => {
 		for (const q of ['', '?month=2027-13']) {
 			api.get.mockClear();
 			pageState.url = new URL(`http://localhost/leases/invoices${q}`);
-			render(Page);
+			monterLaPage();
 			await waitFor(() => expect(lecturesDuMois()[0]?.[0]).toBe(`${RACINE}?month=2027-01`));
 			cleanup();
 		}
@@ -175,7 +178,7 @@ describe('l’aperçu', () => {
 
 	it('un mois refusé : le refus du serveur, et le chemin du mois courant', async () => {
 		api.get.mockRejectedValueOnce({ code: 'LEASE_MONTH_NOT_ALLOWED', status: 400, message: 'Mois refusé.' });
-		const r = render(Page);
+		const r = monterLaPage();
 		expect(texte(await r.findByTestId('month-load-error'))).toContain('Mois refusé.');
 		expect(r.getByTestId('month-current').getAttribute('href')).toBe('/leases/invoices?month=2027-01');
 	});
@@ -183,7 +186,7 @@ describe('l’aperçu', () => {
 	it('une lecture en échec n’est pas un mois vide, et se réessaie', async () => {
 		api.get.mockRejectedValueOnce({ code: 'NETWORK_ERROR', status: 0, message: 'x' });
 		etats['2027-01'] = [];
-		const r = render(Page);
+		const r = monterLaPage();
 		await r.findByTestId('month-load-error');
 		expect(r.queryByTestId('month-empty')).toBeNull();
 		await fireEvent.click(r.getByTestId('month-retry'));
@@ -192,7 +195,7 @@ describe('l’aperçu', () => {
 });
 
 describe('les gestes, selon le rôle et l’étape', () => {
-	const plein = (r: ReturnType<typeof render>) =>
+	const plein = (r: Vue) =>
 		['month-prepare', 'month-validate', 'month-pdf'].filter((t) => r.queryByTestId(t)?.className.includes('bg-primary'));
 
 	it('un seul bouton plein', async () => {
@@ -341,7 +344,7 @@ describe('préparer', () => {
 
 describe('valider', () => {
 	const envoyes = () => (api.post.mock.calls[0][1] as { invoices: { invoiceId: number; version: number }[] }).invoices;
-	const confirmer = async (r: ReturnType<typeof render>) => {
+	const confirmer = async (r: Vue) => {
 		await fireEvent.click(r.getByTestId('month-validate'));
 		await fireEvent.click(await r.findByTestId('month-validate-confirm'));
 	};
