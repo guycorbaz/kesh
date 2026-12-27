@@ -3,6 +3,9 @@
 //! la réponse, le brouillon écrit, les avertissements, les champs verrouillés, les
 //! droits, l'isolation par société et la relance.
 //!
+//! Story 80-5a-bis, à la fin du fichier : l'état du mois (`GET /api/v1/leases/invoices`)
+//! et la validation en lot (`POST /api/v1/leases/invoices/validate`).
+//!
 //! L'horloge est arrêtée au 24 décembre 2026 : le dernier mois admis est janvier 2027.
 
 mod common;
@@ -23,6 +26,7 @@ use serde_json::{Value, json};
 use sqlx::MySqlPool;
 
 const PREPARER: &str = "/api/v1/leases/invoices/prepare";
+const VALIDER: &str = "/api/v1/leases/invoices/validate";
 
 /// Le montage : une société, son serveur au 24 décembre 2026, un immeuble, le compte
 /// des loyers et un locataire à l'adresse complète.
@@ -709,19 +713,16 @@ async fn objet_archive_bail_encore_facture(pool: MySqlPool) {
     accepte(&preparer(&m, "2027-01").await);
 }
 
-/// M13 — les baux d'une autre société n'apparaissent dans aucune liste.
-#[sqlx::test(migrations = "../kesh-db/test-schema")]
-async fn prepare_ne_voit_pas_l_autre_societe(pool: MySqlPool) {
-    let m = monter(&pool).await;
-    bail_mensuel(&m).await;
+/// Le jeton d'un comptable d'une autre société.
+async fn autre_societe(pool: &MySqlPool) -> String {
     let autre = inserer(
-        &pool,
+        pool,
         "INSERT INTO companies (name, address, org_type, accounting_language, instance_language) \
          VALUES ('Autre SA', 'Rue 1', 'Pme', 'FR', 'FR')",
     )
     .await;
     let comptable = inserer(
-        &pool,
+        pool,
         &format!(
             "INSERT INTO users (username, password_hash, role, active, company_id) \
              VALUES ('autre', '{}', 'Comptable', TRUE, {autre})",
@@ -729,8 +730,16 @@ async fn prepare_ne_voit_pas_l_autre_societe(pool: MySqlPool) {
         ),
     )
     .await;
+    common::tva::forge_jwt(comptable, "Comptable", autre)
+}
+
+/// M13 — les baux d'une autre société n'apparaissent dans aucune liste.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn prepare_ne_voit_pas_l_autre_societe(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    bail_mensuel(&m).await;
     let mut c = m.c;
-    c.admin = common::tva::forge_jwt(comptable, "Comptable", autre);
+    c.admin = autre_societe(&pool).await;
     for mois in ["2026-12", "2027-01"] {
         let (st, b) = envoyer(&c, Method::POST, PREPARER, json!({ "month": mois })).await;
         assert_eq!(st, 200, "{b}");
@@ -1124,16 +1133,12 @@ async fn bail_archive_et_facture_nomme_dans_le_refus(pool: MySqlPool) {
     assert_eq!(st, 201, "{b}");
 }
 
-/// Comptable et clé d'écriture préparent ; Consultation et clé de lecture, non.
-#[sqlx::test(migrations = "../kesh-db/test-schema")]
-async fn droits_et_cles(pool: MySqlPool) {
-    let mut m = monter(&pool).await;
-    bail_mensuel(&m).await;
-    let admin = m.c.admin.clone();
+/// `(nom, jeton, écrit)` : deux rôles et deux clés d'API de la société.
+async fn jetons(m: &M) -> Vec<(&'static str, String, bool)> {
     let mut jetons = Vec::new();
-    for (role, attendu) in [("Consultation", 403), ("Comptable", 200)] {
+    for (role, ecrit) in [("Consultation", false), ("Comptable", true)] {
         let id = inserer(
-            &pool,
+            &m.c.pool,
             &format!(
                 "INSERT INTO users (username, password_hash, role, active, company_id) \
                  VALUES ('{role}', '{}', '{role}', TRUE, {})",
@@ -1143,27 +1148,36 @@ async fn droits_et_cles(pool: MySqlPool) {
         )
         .await;
         let jeton = common::tva::forge_jwt(id, role, m.c.seeded.company_id);
-        jetons.push((role, jeton, attendu));
+        jetons.push((role, jeton, ecrit));
     }
-    for (nom, droit, attendu) in [("lecture", "read", 403), ("ecriture", "read-write", 200)] {
+    for (nom, droit, ecrit) in [("lecture", "read", false), ("ecriture", "read-write", true)] {
         let (_, cle) = common::audit_traces::create_key_via_http(
             &m.c.client,
             &m.c.base_url,
-            &admin,
+            &m.c.admin,
             nom,
             droit,
         )
         .await;
-        jetons.push((nom, cle, attendu));
+        jetons.push((nom, cle, ecrit));
     }
-    for (mois, (nom, jeton, attendu)) in ["2026-09", "2026-10", "2026-11", "2026-12"]
+    jetons
+}
+
+/// Comptable et clé d'écriture préparent ; Consultation et clé de lecture, non.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn droits_et_cles(pool: MySqlPool) {
+    let mut m = monter(&pool).await;
+    bail_mensuel(&m).await;
+    let jetons = jetons(&m).await;
+    for (mois, (nom, jeton, ecrit)) in ["2026-09", "2026-10", "2026-11", "2026-12"]
         .into_iter()
         .zip(jetons)
     {
         m.c.admin = jeton;
         let (st, b) = envoyer(&m.c, Method::POST, PREPARER, json!({ "month": mois })).await;
-        assert_eq!(st, attendu, "{nom} : {b}");
-        if attendu == 200 {
+        assert_eq!(st, if ecrit { 200 } else { 403 }, "{nom} : {b}");
+        if ecrit {
             accepte(&b);
         }
     }
@@ -1192,4 +1206,987 @@ async fn deux_lots_en_parallele(pool: MySqlPool) {
         assert_eq!(f["errorCode"], "LEASE_PERIOD_ALREADY_INVOICED", "{f}");
     }
     assert_eq!(nombre_de_factures(&pool).await, 4);
+}
+
+// ---------------------------------------------------------------------------
+// Story 80-5a-bis — l'état du mois
+// ---------------------------------------------------------------------------
+
+async fn etat(m: &M, mois: &str) -> Value {
+    let (st, b) = get(&m.c, &format!("/api/v1/leases/invoices?month={mois}")).await;
+    assert_eq!(st, 200, "{b}");
+    b
+}
+
+/// Les baux de l'état, dans son ordre.
+async fn baux_de(m: &M, mois: &str) -> Vec<i64> {
+    etat(m, mois).await["leases"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|l| l["leaseId"].as_i64().unwrap())
+        .collect()
+}
+
+/// La ligne du bail `id` dans l'état du mois.
+async fn ligne_de(m: &M, mois: &str, id: i64) -> Value {
+    let b = etat(m, mois).await;
+    b["leases"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|l| l["leaseId"] == json!(id))
+        .unwrap_or_else(|| panic!("bail {id} : {b}"))
+        .clone()
+}
+
+/// Prépare le mois et rend la facture créée pour le bail `id`.
+async fn facture_preparee(m: &M, mois: &str, id: i64) -> i64 {
+    accepte_de(&preparer(m, mois).await, id)["invoiceId"]
+        .as_i64()
+        .unwrap()
+}
+
+/// Un trimestre civil, au loyer changé au deuxième mois de celui d'octobre.
+fn trimestre(m: &M) -> LeaseFields {
+    let mut f = champs(m, d(2026, 1, 1));
+    f.billing_months = 3;
+    f.amounts.push(NewLeaseAmount {
+        valid_from: d(2026, 11, 1),
+        rent_amount: dec!(1600.00),
+        charges_regime: ChargesRegime::Included,
+        charges_amount: None,
+    });
+    f
+}
+
+async fn valider_seule(m: &M, facture: i64) -> Value {
+    let chemin = format!("/api/v1/invoices/{facture}/validate");
+    let (st, b) = envoyer(&m.c, Method::POST, &chemin, json!({})).await;
+    assert_eq!(st, 200, "{b}");
+    b
+}
+
+/// Annule par un avoir une facture validée.
+async fn annuler_par_avoir(m: &M, facture: i64, date: &str) {
+    let corps = json!({ "invoiceId": facture, "date": date });
+    let (st, b) = envoyer(&m.c, Method::POST, "/api/v1/credit-notes", corps).await;
+    assert_eq!(st, 201, "{b}");
+}
+
+async fn archiver(m: &M, bail: i64) {
+    sql(
+        &m.c.pool,
+        &format!("UPDATE leases SET active = FALSE WHERE id = {bail}"),
+    )
+    .await;
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn etat_du_mois_complet(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let mut f = champs(&m, d(2026, 1, 1));
+    f.standing_order = true;
+    let id = bail(&m, "Appartement 1", f).await;
+    let avant = json!({
+        "month": "2026-12", "vatYearNotSet": false,
+        "leases": [{
+            "leaseId": id, "unitLabel": "Appartement 1", "buildingName": "Lac 4",
+            "contact": { "id": m.contact, "name": "Jean Exemple" },
+            "due": true, "periodStart": "2026-12-01", "periodEnd": "2026-12-31",
+            "nextPeriodStart": "2027-01-01", "netAmount": "1500.00", "standingOrder": true,
+            "archived": false, "tenantAddressIncomplete": false, "invoice": null,
+            "otherInvoices": [], "vatCodeIssue": null,
+        }],
+    });
+    assert_eq!(etat(&m, "2026-12").await, avant);
+    let facture = facture_preparee(&m, "2026-12", id).await;
+    let mut apres = avant;
+    apres["leases"][0]["netAmount"] = Value::Null;
+    apres["leases"][0]["invoice"] = json!({
+        "id": facture, "version": 1, "status": "draft", "invoiceNumber": null,
+        "periodStart": "2026-12-01", "periodEnd": "2026-12-31", "totalNet": "1500.0000",
+    });
+    assert_eq!(etat(&m, "2026-12").await, apres);
+    // Une année TVA couverte par une inscription, mais non réglée.
+    inscrite(&m, 2026, VatMethod::Effective).await;
+    assert_eq!(etat(&m, "2026-12").await["vatYearNotSet"], json!(false));
+    assert_eq!(etat(&m, "2027-01").await["vatYearNotSet"], json!(true));
+}
+
+/// Les bornes sont celles de la préparation.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn etat_aux_bornes_de_la_preparation(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    for (requete, code) in [
+        ("", "VALIDATION_ERROR"),
+        ("?month=12.2026", "VALIDATION_ERROR"),
+        ("?month=2027-02", "LEASE_MONTH_NOT_ALLOWED"),
+        ("?month=0999-12", "LEASE_MONTH_NOT_ALLOWED"),
+    ] {
+        let (st, b) = get(&m.c, &format!("/api/v1/leases/invoices{requete}")).await;
+        assert_eq!((st, code_erreur(&b)), (400, code), "{requete} : {b}");
+    }
+    assert_eq!(etat(&m, "2027-01").await["leases"], json!([]));
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn etat_par_bail_croissant(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let voisin = locataire(&pool, m.c.seeded.company_id, "Albert Exemple").await;
+    let un = bail(&m, "Z", champs(&m, d(2026, 1, 1))).await;
+    let deux = bail_de(&m, voisin, "A", champs(&m, d(2026, 1, 1)))
+        .await
+        .lease
+        .id;
+    let trois = bail(&m, "M", trimestre(&m)).await;
+    assert_eq!(baux_de(&m, "2026-12").await, [un, deux, trois]);
+}
+
+/// M17 — `due` dit que la période commence ce mois-là, facturée ou non.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn due_reste_vrai_une_fois_facture(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let id = bail_mensuel(&m).await;
+    assert_eq!(ligne_de(&m, "2026-12", id).await["due"], true);
+    let f = facture_preparee(&m, "2026-12", id).await;
+    assert_eq!(ligne_de(&m, "2026-12", id).await["due"], true);
+    valider_seule(&m, f).await;
+    assert_eq!(ligne_de(&m, "2026-12", id).await["due"], true);
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn trimestre_non_facture_visible_les_mois_suivants(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let id = bail(&m, "Appartement 1", trimestre(&m)).await;
+    for (mois, due) in [("2026-10", true), ("2026-11", false), ("2026-12", false)] {
+        let l = ligne_de(&m, mois, id).await;
+        assert_eq!(
+            (&l["due"], &l["periodStart"], &l["periodEnd"]),
+            (&json!(due), &json!("2026-10-01"), &json!("2026-12-31")),
+            "{mois}"
+        );
+        assert_eq!(l["nextPeriodStart"], "2027-01-01", "{mois}");
+        assert_eq!(l["invoice"], Value::Null);
+        assert_eq!(l["netAmount"].is_null(), !due, "{mois}");
+    }
+    let f = facture_preparee(&m, "2026-10", id).await;
+    for mois in ["2026-10", "2026-11", "2026-12"] {
+        assert_eq!(ligne_de(&m, mois, id).await["invoice"]["id"], json!(f));
+    }
+}
+
+/// M5 — l'autre société ne voit ni le bail en vigueur ni le bail archivé et facturé.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn etat_ne_montre_pas_l_autre_societe(pool: MySqlPool) {
+    let mut m = monter(&pool).await;
+    let archive = bail_mensuel(&m).await;
+    facture_preparee(&m, "2026-12", archive).await;
+    archiver(&m, archive).await;
+    let actif = bail(&m, "Appartement 2", champs(&m, d(2026, 1, 1))).await;
+    assert_eq!(baux_de(&m, "2026-12").await, [archive, actif]);
+    m.c.admin = autre_societe(&pool).await;
+    assert_eq!(
+        etat(&m, "2026-12").await,
+        json!({ "month": "2026-12", "vatYearNotSet": false, "leases": [] })
+    );
+}
+
+/// M6 — archivé, visible tant qu'une facture non annulée couvre le mois.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn bail_archive_et_facture_visible_dans_l_etat(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let id = bail_mensuel(&m).await;
+    assert_eq!(ligne_de(&m, "2026-12", id).await["archived"], false);
+    let f = facture_preparee(&m, "2026-12", id).await;
+    archiver(&m, id).await;
+    let l = ligne_de(&m, "2026-12", id).await;
+    assert_eq!(l["archived"], true);
+    assert_eq!(l["nextPeriodStart"], Value::Null);
+    assert_eq!(l["invoice"]["id"], json!(f));
+    // Sans facture ce mois-là, puis avec une facture annulée : absent.
+    assert_eq!(baux_de(&m, "2026-11").await, [] as [i64; 0]);
+    valider_seule(&m, f).await;
+    assert_eq!(baux_de(&m, "2026-12").await, [id]);
+    annuler_par_avoir(&m, f, "2026-12-01").await;
+    assert_eq!(baux_de(&m, "2026-12").await, [] as [i64; 0]);
+}
+
+/// M7 — un bail dont la fin est ramenée avant une période facturée.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn bail_hors_de_ses_dates_mais_facture_visible_dans_l_etat(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let id = bail_mensuel(&m).await;
+    let f = facture_preparee(&m, "2026-12", id).await;
+    sql(
+        &pool,
+        &format!("UPDATE leases SET end_date = '2026-10-31' WHERE id = {id}"),
+    )
+    .await;
+    let l = ligne_de(&m, "2026-12", id).await;
+    for (cle, attendu) in [
+        ("due", json!(false)),
+        ("periodStart", Value::Null),
+        ("periodEnd", Value::Null),
+        ("nextPeriodStart", Value::Null),
+        ("netAmount", Value::Null),
+        ("archived", json!(false)),
+    ] {
+        assert_eq!(l[cle], attendu, "{cle}");
+    }
+    assert_eq!(l["invoice"]["id"], json!(f));
+    assert_eq!(baux_de(&m, "2026-11").await, [] as [i64; 0]);
+}
+
+/// M8 — l'objet archivé, puis l'immeuble.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn objet_archive_bail_visible_dans_l_etat(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let id = bail_mensuel(&m).await;
+    sql(&pool, "UPDATE building_units SET active = FALSE").await;
+    assert_eq!(baux_de(&m, "2026-12").await, [id]);
+    sql(&pool, "UPDATE building_units SET active = TRUE").await;
+    sql(&pool, "UPDATE buildings SET active = FALSE").await;
+    assert_eq!(baux_de(&m, "2026-12").await, [id]);
+}
+
+/// Jugé à la date de la période, et seulement si rien n'est facturé.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn code_tva_juge_seulement_sans_facture(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    inscrite(&m, 2026, VatMethod::Effective).await;
+    let code = code_de_vente(&m, None).await;
+    let id = bail_code(&m, code, 1).await;
+    assert_eq!(
+        ligne_de(&m, "2026-12", id).await["vatCodeIssue"],
+        Value::Null
+    );
+    // 2027 n'est pas réglée ; 2026 l'est : la date jugée est celle de la période.
+    assert_eq!(
+        ligne_de(&m, "2027-01", id).await["vatCodeIssue"],
+        "year_not_set"
+    );
+    facture_preparee(&m, "2026-12", id).await;
+    sql(
+        &pool,
+        &format!("UPDATE vat_codes SET active = FALSE WHERE id = {code}"),
+    )
+    .await;
+    assert_eq!(
+        ligne_de(&m, "2026-12", id).await["vatCodeIssue"],
+        Value::Null
+    );
+    assert_eq!(
+        ligne_de(&m, "2026-11", id).await["vatCodeIssue"],
+        "inactive"
+    );
+}
+
+/// D5, M10, M15 — annoncé = préparé = inscrit : un bail mensuel, un bail à 8,1 %, un
+/// trimestre dont le loyer change au deuxième mois.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn montant_annonce_egal_au_brouillon_prepare(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    inscrite(&m, 2026, VatMethod::Effective).await;
+    let code = code_de_vente(&m, None).await;
+    let baux = [
+        (bail_mensuel(&m).await, dec!(1500)),
+        (bail_code(&m, code, 1).await, dec!(1500)),
+        (bail(&m, "Appartement 3", trimestre(&m)).await, dec!(4700)),
+    ];
+    let mut annonces = Vec::new();
+    for (id, _) in baux {
+        annonces.push(ligne_de(&m, "2026-10", id).await);
+    }
+    let b = preparer(&m, "2026-10").await;
+    assert_eq!(b["failed"], json!([]), "{b}");
+    for ((id, attendu), annonce) in baux.into_iter().zip(annonces) {
+        let apres = ligne_de(&m, "2026-10", id).await;
+        for (ou, montant) in [
+            ("annoncé", &annonce["netAmount"]),
+            ("préparé", &accepte_de(&b, id)["totalNet"]),
+            ("inscrit", &apres["invoice"]["totalNet"]),
+        ] {
+            assert_eq!(common::tva::dec_de(montant), attendu, "bail {id}, {ou}");
+        }
+    }
+}
+
+/// M11 — hors du mois où commence la période, déjà facturée, ou régime non servi.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn montant_nul_si_rien_a_preparer(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let t = bail(&m, "Appartement 1", trimestre(&m)).await;
+    let id = bail(&m, "Appartement 2", champs(&m, d(2026, 1, 1))).await;
+    assert_eq!(ligne_de(&m, "2026-11", t).await["netAmount"], Value::Null);
+    facture_preparee(&m, "2026-12", id).await;
+    assert_eq!(ligne_de(&m, "2026-12", id).await["netAmount"], Value::Null);
+    sql(
+        &pool,
+        "UPDATE lease_amounts SET charges_regime = 'flat', charges_amount = 100",
+    )
+    .await;
+    let l = ligne_de(&m, "2026-11", id).await;
+    assert_eq!((&l["due"], &l["netAmount"]), (&json!(true), &Value::Null));
+}
+
+/// Un bail que la préparation refusera reste à facturer : son montant se lit.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn montant_porte_malgre_un_refus_a_venir(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    inscrite(&m, 2026, VatMethod::Effective).await;
+    let code = code_de_vente(&m, None).await;
+    let codee = bail_code(&m, code, 1).await;
+    let parti = locataire(&pool, m.c.seeded.company_id, "Parti").await;
+    let archive = bail_de(&m, parti, "Studio", champs(&m, d(2026, 1, 1)))
+        .await
+        .lease
+        .id;
+    for requete in [
+        format!("UPDATE vat_codes SET active = FALSE WHERE id = {code}"),
+        format!("UPDATE contacts SET active = FALSE WHERE id = {parti}"),
+    ] {
+        sql(&pool, &requete).await;
+    }
+    for id in [codee, archive] {
+        let l = ligne_de(&m, "2026-12", id).await;
+        assert_eq!(common::tva::dec_de(&l["netAmount"]), dec!(1500), "{l}");
+    }
+    let b = preparer(&m, "2026-12").await;
+    assert_eq!(b["failed"].as_array().unwrap().len(), 2, "{b}");
+}
+
+/// M12 — le montant inscrit est celui de la facture, jamais recalculé.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn total_net_suit_le_brouillon_modifie(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let id = bail_mensuel(&m).await;
+    let f = facture_preparee(&m, "2026-12", id).await;
+    changer_le_prix(&m, f, "1200").await;
+    let l = ligne_de(&m, "2026-12", id).await;
+    assert_eq!(common::tva::dec_de(&l["invoice"]["totalNet"]), dec!(1200));
+    assert_eq!(l["invoice"]["version"], json!(2));
+}
+
+/// Change le prix de la première ligne du brouillon.
+async fn changer_le_prix(m: &M, f: i64, prix: &str) {
+    let mut corps = corps_put(&facture(m, &json!(f)).await);
+    corps["lines"][0]["unitPrice"] = json!(prix);
+    let (st, b) = modifier(m, &json!(f), corps).await;
+    assert_eq!(st, 200, "{b}");
+}
+
+async fn ville(m: &M, ville: &str) {
+    sql(
+        &m.c.pool,
+        &format!(
+            "UPDATE contacts SET address_city = '{ville}' WHERE id = {}",
+            m.contact
+        ),
+    )
+    .await;
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn adresse_incomplete_signalee_puis_levee(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let id = bail_mensuel(&m).await;
+    ville(&m, "").await;
+    let incomplete =
+        || async { ligne_de(&m, "2026-12", id).await["tenantAddressIncomplete"].clone() };
+    assert_eq!(incomplete().await, true);
+    let f = facture_preparee(&m, "2026-12", id).await;
+    assert_eq!(incomplete().await, true);
+    valider_seule(&m, f).await;
+    assert_eq!(incomplete().await, true);
+    ville(&m, "Wil").await;
+    assert_eq!(incomplete().await, false);
+}
+
+/// M13 — un PDF figé s'imprime tel qu'émis.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn adresse_incomplete_tue_si_le_pdf_est_fige(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let id = bail_mensuel(&m).await;
+    let f = facture_preparee(&m, "2026-12", id).await;
+    valider_seule(&m, f).await;
+    ville(&m, "").await;
+    assert_eq!(
+        ligne_de(&m, "2026-12", id).await["tenantAddressIncomplete"],
+        true
+    );
+    sql(
+        &pool,
+        &format!(
+            "UPDATE invoices SET pdf_storage_path = 'invoices/x.pdf', pdf_sha256 = REPEAT('a', 64), \
+             pdf_frozen_at = '2026-12-24 10:00:00', pdf_language = 'FR' WHERE id = {f}"
+        ),
+    )
+    .await;
+    assert_eq!(
+        ligne_de(&m, "2026-12", id).await["tenantAddressIncomplete"],
+        false
+    );
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn adresse_incomplete_tue_si_la_facture_est_annulee(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let id = bail_mensuel(&m).await;
+    let f = facture_preparee(&m, "2026-12", id).await;
+    valider_seule(&m, f).await;
+    annuler_par_avoir(&m, f, "2026-12-01").await;
+    ville(&m, "").await;
+    let l = ligne_de(&m, "2026-12", id).await;
+    assert_eq!(l["tenantAddressIncomplete"], false);
+    // L'annulée reste la facture du mois ; elle ne se refait pas.
+    assert_eq!(l["invoice"]["status"], "cancelled");
+    assert_eq!(l["netAmount"], Value::Null);
+}
+
+// ---------------------------------------------------------------------------
+// L'autre facture (D7)
+// ---------------------------------------------------------------------------
+
+/// M19 — les mêmes factures que l'avertissement de la préparation, avec leur numéro et
+/// leur statut, à préparer puis en brouillon ; plus rien une fois validé.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn autre_facture_signalee_a_preparer_puis_en_brouillon(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let id = bail_mensuel(&m).await;
+    let a = facture_a_la_main(&m, ("2026-12-10", None), m.contact, Some(m.loyers)).await;
+    let v = facture_a_la_main(&m, ("2026-12-12", None), m.contact, Some(m.loyers)).await;
+    sql(
+        &pool,
+        &format!(
+            "UPDATE invoice_lines SET unit_price = 1500, line_total = 1500 WHERE invoice_id = {v}"
+        ),
+    )
+    .await;
+    let numero = valider_seule(&m, v).await["invoiceNumber"].clone();
+    assert!(numero.is_string());
+    let attendu = json!([
+        { "id": a, "invoiceNumber": null, "status": "draft" },
+        { "id": v, "invoiceNumber": numero, "status": "validated" },
+    ]);
+    assert_eq!(ligne_de(&m, "2026-12", id).await["otherInvoices"], attendu);
+    let b = preparer(&m, "2026-12").await;
+    assert_eq!(accepte(&b)["warnings"], autre_facture(&[a, v]));
+    assert_eq!(ligne_de(&m, "2026-12", id).await["otherInvoices"], attendu);
+    valider_seule(&m, accepte(&b)["invoiceId"].as_i64().unwrap()).await;
+    assert_eq!(
+        ligne_de(&m, "2026-12", id).await["otherInvoices"],
+        json!([])
+    );
+}
+
+/// M22 — l'autre facture supprimée, ou annulée par un avoir : l'avertissement tombe, et
+/// le lot valide.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn avertissement_leve_quand_l_autre_facture_disparait(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let id = bail_mensuel(&m).await;
+    let main = facture_a_la_main(&m, ("2026-12-10", None), m.contact, Some(m.loyers)).await;
+    let loyer = facture_preparee(&m, "2026-12", id).await;
+    assert_ne!(
+        ligne_de(&m, "2026-12", id).await["otherInvoices"],
+        json!([])
+    );
+    let (st, b) = envoyer(
+        &m.c,
+        Method::DELETE,
+        &format!("/api/v1/invoices/{main}"),
+        json!({}),
+    )
+    .await;
+    assert_eq!(st, 204, "{b}");
+    assert_eq!(
+        ligne_de(&m, "2026-12", id).await["otherInvoices"],
+        json!([])
+    );
+
+    let v = facture_a_la_main(&m, ("2026-12-12", None), m.contact, Some(m.loyers)).await;
+    sql(
+        &pool,
+        &format!(
+            "UPDATE invoice_lines SET unit_price = 1500, line_total = 1500 WHERE invoice_id = {v}"
+        ),
+    )
+    .await;
+    valider_seule(&m, v).await;
+    laisse_de_cote(&valider(&m, &[(loyer, 1)]).await, loyer, &[v]);
+    annuler_par_avoir(&m, v, "2026-12-12").await;
+    assert_eq!(
+        ligne_de(&m, "2026-12", id).await["otherInvoices"],
+        json!([])
+    );
+    let b = valider(&m, &[(loyer, 1)]).await;
+    assert_eq!(validees(&b), [loyer]);
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn autre_facture_non_reconnue(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let id = bail_mensuel(&m).await;
+    let voisin = locataire(&pool, m.c.seeded.company_id, "Voisin").await;
+    let ventes = m.c.seeded.accounts["3000"];
+    let loyers = Some(m.loyers);
+    facture_a_la_main(&m, ("2026-12-10", None), voisin, loyers).await;
+    facture_a_la_main(&m, ("2026-12-10", None), m.contact, Some(ventes)).await;
+    facture_a_la_main(&m, ("2026-11-20", Some("2026-11-30")), m.contact, loyers).await;
+    assert_eq!(
+        ligne_de(&m, "2026-12", id).await["otherInvoices"],
+        json!([])
+    );
+    let f = facture_preparee(&m, "2026-12", id).await;
+    assert_eq!(
+        ligne_de(&m, "2026-12", id).await["otherInvoices"],
+        json!([])
+    );
+    assert_eq!(validees(&valider(&m, &[(f, 1)]).await), [f]);
+}
+
+/// M23 — le brouillon se juge sur le compte de ses lignes, non sur celui du bail.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn compte_du_bail_change_avertissement_garde(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let id = bail_mensuel(&m).await;
+    let main = facture_a_la_main(&m, ("2026-12-10", None), m.contact, Some(m.loyers)).await;
+    let f = facture_preparee(&m, "2026-12", id).await;
+    sql(
+        &pool,
+        &format!(
+            "UPDATE leases SET rent_account_id = {} WHERE id = {id}",
+            m.c.seeded.accounts["3000"]
+        ),
+    )
+    .await;
+    assert_eq!(
+        ligne_de(&m, "2026-12", id).await["otherInvoices"][0]["id"],
+        json!(main)
+    );
+    laisse_de_cote(&valider(&m, &[(f, 1)]).await, f, &[main]);
+}
+
+/// Un trimestre manqué, vu en février : rien à préparer ce mois, donc rien à signaler.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn trimestre_manque_sans_autre_facture(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let id = bail(&m, "Appartement 1", trimestre(&m)).await;
+    facture_a_la_main(&m, ("2026-02-10", None), m.contact, Some(m.loyers)).await;
+    let l = ligne_de(&m, "2026-02", id).await;
+    assert_eq!(
+        (&l["due"], &l["otherInvoices"]),
+        (&json!(false), &json!([]))
+    );
+    assert_ne!(
+        ligne_de(&m, "2026-01", id).await["otherInvoices"],
+        json!([])
+    );
+}
+
+// ---------------------------------------------------------------------------
+// La validation en lot
+// ---------------------------------------------------------------------------
+
+async fn envoyer_le_lot(m: &M, lot: &[(i64, i64)]) -> (u16, Value) {
+    let lot: Vec<Value> = lot
+        .iter()
+        .map(|(id, version)| json!({ "invoiceId": id, "version": version }))
+        .collect();
+    envoyer(&m.c, Method::POST, VALIDER, json!({ "invoices": lot })).await
+}
+
+async fn valider(m: &M, lot: &[(i64, i64)]) -> Value {
+    let (st, b) = envoyer_le_lot(m, lot).await;
+    assert_eq!(st, 200, "{b}");
+    b
+}
+
+/// Les factures validées par le lot, dans son ordre.
+fn validees(b: &Value) -> Vec<i64> {
+    b["accepted"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|a| a["invoiceId"].as_i64().unwrap())
+        .collect()
+}
+
+/// Le refus de la facture `id`.
+fn echec_de(b: &Value, id: i64) -> &Value {
+    b["failed"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|f| f["invoiceId"] == json!(id))
+        .unwrap_or_else(|| panic!("facture {id} : {b}"))
+}
+
+/// Exige que le lot laisse de côté la facture `id`, à cause des factures `autres`.
+#[track_caller]
+fn laisse_de_cote(b: &Value, id: i64, autres: &[i64]) {
+    assert_eq!(
+        echec_de(b, id),
+        &json!({
+            "invoiceId": id, "errorCode": "LEASE_INVOICE_SET_ASIDE", "message": null,
+            "details": { "invoiceIds": autres },
+        })
+    );
+}
+
+/// Une facture restée brouillon, sans numéro ni écriture.
+async fn reste_brouillon(m: &M, id: i64) {
+    let f: (String, Option<String>, Option<i64>) = sqlx::query_as(
+        "SELECT status, invoice_number, journal_entry_id FROM invoices WHERE id = ?",
+    )
+    .bind(id)
+    .fetch_one(&m.c.pool)
+    .await
+    .unwrap();
+    assert_eq!(f, ("draft".into(), None, None), "facture {id}");
+}
+
+async fn nombre_d_ecritures(pool: &MySqlPool) -> i64 {
+    sqlx::query_scalar("SELECT COUNT(*) FROM journal_entries")
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+/// M3, M16 — chaque refus a son code et son message ; les autres se valident.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn validation_melant_succes_et_refus(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let id = bail_mensuel(&m).await;
+    let mut f = Vec::new();
+    for mois in ["2026-09", "2026-10", "2026-11", "2026-12"] {
+        f.push(facture_preparee(&m, mois, id).await);
+    }
+    // Septembre n'a pas d'exercice, octobre est verrouillé, novembre est à zéro.
+    sql(&pool, "UPDATE fiscal_years SET start_date = '2026-10-01'").await;
+    sql(
+        &pool,
+        "UPDATE companies SET books_locked_through = '2026-10-31'",
+    )
+    .await;
+    changer_le_prix(&m, f[2], "0").await;
+    sql(&pool, "UPDATE contacts SET is_client = FALSE").await;
+    let b = valider(&m, &[(f[0], 1), (f[1], 1), (f[2], 2), (f[3], 1)]).await;
+    let numero = facture(&m, &json!(f[3])).await["invoiceNumber"].clone();
+    assert!(numero.is_string(), "{numero}");
+    assert_eq!(
+        b["accepted"],
+        json!([{
+            "invoiceId": f[3], "invoiceNumber": numero, "contactMarkedClient": true,
+            "warnings": [],
+        }])
+    );
+    assert_eq!(b["failed"].as_array().unwrap().len(), 3, "{b}");
+    for (facture, code) in [
+        (f[0], "FISCAL_YEAR_INVALID"),
+        (f[1], "PERIOD_LOCKED"),
+        (f[2], "VALIDATION_ERROR"),
+    ] {
+        let echec = echec_de(&b, facture);
+        assert_eq!(echec["errorCode"], code, "{echec}");
+        assert!(
+            echec["message"].as_str().is_some_and(|m| !m.is_empty()),
+            "{echec}"
+        );
+        reste_brouillon(&m, facture).await;
+    }
+    assert_eq!(nombre_d_ecritures(&pool).await, 1);
+    let (action, ..) = common::tva::derniere_trace(&pool).await;
+    assert_eq!(action, "invoice.validated");
+}
+
+/// D6, M14 — changé après la lecture de l'état : refusé, seul.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn brouillon_change_depuis_l_affichage_refuse(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let id = bail_mensuel(&m).await;
+    let autre = bail(&m, "Appartement 2", champs(&m, d(2026, 1, 1))).await;
+    preparer(&m, "2026-12").await;
+    let mut vues = Vec::new();
+    for bail in [id, autre] {
+        let i = ligne_de(&m, "2026-12", bail).await["invoice"].clone();
+        vues.push((i["id"].as_i64().unwrap(), i["version"].as_i64().unwrap()));
+    }
+    changer_le_prix(&m, vues[0].0, "15000").await;
+    let b = valider(&m, &vues).await;
+    assert_eq!(validees(&b), [vues[1].0]);
+    let echec = echec_de(&b, vues[0].0);
+    assert_eq!(echec["errorCode"], "OPTIMISTIC_LOCK_CONFLICT", "{b}");
+    assert!(echec["message"].is_string());
+    reste_brouillon(&m, vues[0].0).await;
+    assert_eq!(nombre_d_ecritures(&pool).await, 1);
+}
+
+/// Une facture validée deux fois : une écriture, un numéro, et un refus de statut.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn lot_relance_ou_double_une_seule_validation(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let id = bail_mensuel(&m).await;
+    let f = facture_preparee(&m, "2026-12", id).await;
+    let lot = [(f, 1)];
+    let (a, b) = tokio::join!(valider(&m, &lot), valider(&m, &lot));
+    assert_eq!(validees(&a).len() + validees(&b).len(), 1, "{a}\n{b}");
+    // Relancé, à l'ancienne version puis à la nouvelle : le statut d'abord.
+    for version in [1, 2] {
+        let b = valider(&m, &[(f, version)]).await;
+        assert_eq!(
+            echec_de(&b, f)["errorCode"],
+            "ILLEGAL_STATE_TRANSITION",
+            "{b}"
+        );
+    }
+    assert_eq!(nombre_d_ecritures(&pool).await, 1);
+}
+
+/// M18 — la version se lit sous le verrou : une transaction tient la facture et la
+/// change ; le lot attend, puis voit la version neuve.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn version_jugee_sous_le_verrou(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let id = bail_mensuel(&m).await;
+    let f = facture_preparee(&m, "2026-12", id).await;
+    let mut tx = pool.begin().await.unwrap();
+    sqlx::query("UPDATE invoices SET version = version + 1 WHERE id = ?")
+        .bind(f)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    let lot = [(f, 1)];
+    let mut appel = Box::pin(valider(&m, &lot));
+    let attente = tokio::time::timeout(std::time::Duration::from_secs(2), &mut appel).await;
+    assert!(attente.is_err(), "le lot doit attendre : {attente:?}");
+    tx.commit().await.unwrap();
+    let b = appel.await;
+    assert_eq!(echec_de(&b, f)["errorCode"], "OPTIMISTIC_LOCK_CONFLICT");
+    reste_brouillon(&m, f).await;
+}
+
+/// M2 — une facture ordinaire, puis une facture de décompte.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn facture_ordinaire_refusee_au_lot(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let id = bail_mensuel(&m).await;
+    let loyer = facture_preparee(&m, "2026-12", id).await;
+    let ordinaire = facture_a_la_main(&m, ("2026-10-10", None), m.contact, Some(m.loyers)).await;
+    let decompte = facture_preparee(&m, "2026-11", id).await;
+    sql(
+        &pool,
+        &format!("UPDATE invoices SET lease_kind = 'statement' WHERE id = {decompte}"),
+    )
+    .await;
+    let b = valider(&m, &[(loyer, 1), (ordinaire, 1), (decompte, 1)]).await;
+    assert_eq!(validees(&b), [loyer]);
+    for f in [ordinaire, decompte] {
+        assert_eq!(
+            echec_de(&b, f),
+            &json!({
+                "invoiceId": f, "errorCode": "LEASE_INVOICE_NOT_FROM_LEASE",
+                "message": null, "details": null,
+            })
+        );
+        reste_brouillon(&m, f).await;
+    }
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn facture_d_une_autre_societe_introuvable(pool: MySqlPool) {
+    let mut m = monter(&pool).await;
+    let id = bail_mensuel(&m).await;
+    let f = facture_preparee(&m, "2026-12", id).await;
+    m.c.admin = autre_societe(&pool).await;
+    let b = valider(&m, &[(f, 1), (999_999, 1)]).await;
+    assert_eq!(validees(&b), [] as [i64; 0]);
+    for id in [f, 999_999] {
+        assert_eq!(
+            echec_de(&b, id),
+            &json!({
+                "invoiceId": id, "errorCode": "INVOICE_NOT_FOUND",
+                "message": null, "details": null,
+            })
+        );
+    }
+    reste_brouillon(&m, f).await;
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn validation_en_lot_liste_vide_ou_trop_longue_refusee(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let id = bail_mensuel(&m).await;
+    let f = facture_preparee(&m, "2026-12", id).await;
+    let trop: Vec<(i64, i64)> = (0..501).map(|i| (f + i, 1)).collect();
+    for lot in [&trop[..0], &trop[..]] {
+        let (st, b) = envoyer_le_lot(&m, lot).await;
+        assert_eq!((st, code_erreur(&b)), (400, "VALIDATION_ERROR"), "{b}");
+    }
+    reste_brouillon(&m, f).await;
+    let b = valider(&m, &trop[..500]).await;
+    assert_eq!(validees(&b), [f]);
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn meme_facture_sous_deux_versions_refusee(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let id = bail_mensuel(&m).await;
+    let f = facture_preparee(&m, "2026-12", id).await;
+    let (st, b) = envoyer_le_lot(&m, &[(f, 1), (f, 2)]).await;
+    assert_eq!((st, code_erreur(&b)), (400, "VALIDATION_ERROR"), "{b}");
+    reste_brouillon(&m, f).await;
+}
+
+/// Deux lignes identiques n'en font qu'une ; les numéros suivent les identifiants.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn validation_en_lot_doublons_fusionnes(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let id = bail_mensuel(&m).await;
+    let un = facture_preparee(&m, "2026-11", id).await;
+    let deux = facture_preparee(&m, "2026-12", id).await;
+    let b = valider(&m, &[(deux, 1), (un, 1), (deux, 1)]).await;
+    assert_eq!(b["failed"], json!([]), "{b}");
+    assert_eq!(validees(&b), [un, deux]);
+    let numero = |i: usize| {
+        b["accepted"][i]["invoiceNumber"]
+            .as_str()
+            .unwrap()
+            .to_string()
+    };
+    assert!(numero(0) < numero(1), "{b}");
+}
+
+/// D7, M20 — le brouillon signalé reste de côté ; les autres se valident.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn brouillon_signale_laisse_de_cote(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let id = bail_mensuel(&m).await;
+    let novembre = facture_preparee(&m, "2026-11", id).await;
+    let main = facture_a_la_main(&m, ("2026-12-10", None), m.contact, Some(m.loyers)).await;
+    let decembre = facture_preparee(&m, "2026-12", id).await;
+    let b = valider(&m, &[(novembre, 1), (decembre, 1)]).await;
+    assert_eq!(validees(&b), [novembre]);
+    laisse_de_cote(&b, decembre, &[main]);
+    reste_brouillon(&m, decembre).await;
+}
+
+/// Une facture faite à la main entre la lecture de l'état et la validation.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn autre_facture_nee_apres_l_affichage_vue(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let id = bail_mensuel(&m).await;
+    let f = facture_preparee(&m, "2026-12", id).await;
+    assert_eq!(
+        ligne_de(&m, "2026-12", id).await["otherInvoices"],
+        json!([])
+    );
+    let main = facture_a_la_main(&m, ("2026-12-24", None), m.contact, Some(m.loyers)).await;
+    laisse_de_cote(&valider(&m, &[(f, 1)]).await, f, &[main]);
+    reste_brouillon(&m, f).await;
+}
+
+/// M21 — la validation d'une facture depuis sa fiche ne change pas.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn brouillon_signale_se_valide_depuis_sa_fiche(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let id = bail_mensuel(&m).await;
+    facture_a_la_main(&m, ("2026-12-10", None), m.contact, Some(m.loyers)).await;
+    let f = facture_preparee(&m, "2026-12", id).await;
+    assert_eq!(valider_seule(&m, f).await["status"], "validated");
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn client_de_deux_baux_les_deux_brouillons_laisses(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let un = bail_mensuel(&m).await;
+    let deux = bail(&m, "Garage", champs(&m, d(2026, 1, 1))).await;
+    let main = facture_a_la_main(&m, ("2026-12-10", None), m.contact, Some(m.loyers)).await;
+    let b = preparer(&m, "2026-12").await;
+    let ids = [un, deux].map(|id| accepte_de(&b, id)["invoiceId"].as_i64().unwrap());
+    let b = valider(&m, &ids.map(|id| (id, 1))).await;
+    for id in ids {
+        laisse_de_cote(&b, id, &[main]);
+        valider_seule(&m, id).await;
+    }
+}
+
+/// Rang 11 — une panne propre à une facture n'écarte qu'elle, sans rien d'interne.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn panne_d_une_facture_n_arrete_pas_la_validation(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let id = bail_mensuel(&m).await;
+    let malade = facture_preparee(&m, "2026-11", id).await;
+    let saine = facture_preparee(&m, "2026-12", id).await;
+    common::panne_de_base::poser(&pool, "UPDATE", "invoices", "id", &malade.to_string()).await;
+    let b = valider(&m, &[(malade, 1), (saine, 1)]).await;
+    common::panne_de_base::retirer(&pool).await;
+    assert_eq!(validees(&b), [saine]);
+    assert_eq!(
+        echec_de(&b, malade),
+        &json!({
+            "invoiceId": malade, "errorCode": "DATABASE_ERROR", "message": null,
+            "details": { "message": common::panne_de_base::MESSAGE_FIXE },
+        })
+    );
+    reste_brouillon(&m, malade).await;
+}
+
+/// Tout rôle et toute clé lisent l'état ; Comptable et clé d'écriture valident.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn droits_et_cles_de_l_etat_et_du_lot(pool: MySqlPool) {
+    let mut m = monter(&pool).await;
+    let id = bail_mensuel(&m).await;
+    let mut factures = Vec::new();
+    for mois in ["2026-09", "2026-10", "2026-11", "2026-12"] {
+        factures.push(facture_preparee(&m, mois, id).await);
+    }
+    for (f, (nom, jeton, ecrit)) in factures.into_iter().zip(jetons(&m).await) {
+        m.c.admin = jeton;
+        assert_eq!(baux_de(&m, "2026-12").await, [id], "{nom}");
+        let (st, b) = envoyer_le_lot(&m, &[(f, 1)]).await;
+        if ecrit {
+            assert_eq!((st, validees(&b)), (200, vec![f]), "{nom} : {b}");
+        } else {
+            assert_eq!(st, 403, "{nom} : {b}");
+            reste_brouillon(&m, f).await;
+        }
+    }
+    let (action, acteur, cle, _) = common::tva::derniere_trace(&pool).await;
+    assert_eq!(
+        (action.as_str(), acteur.as_str(), cle.is_some()),
+        ("invoice.validated", "api_key", true)
+    );
+}
+
+/// AC-3 — le refus de périodicité, à travers la route de la fiche.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn periodicite_hors_limite_refusee_par_la_route(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let id = bail_mensuel(&m).await;
+    facture_preparee(&m, "2026-11", id).await;
+    let corps = |mois: i64| {
+        json!({
+            "version": 1, "startDate": "2026-01-01", "rentAccountId": m.loyers,
+            "billingMonths": mois, "billingAnchorMonth": 1,
+            "amounts": [{ "validFrom": "2026-01-01", "rentAmount": "1500" }],
+        })
+    };
+    let fiche = format!("/api/v1/leases/{id}");
+    let (st, b) = envoyer(&m.c, Method::PUT, &fiche, corps(3)).await;
+    assert_eq!(
+        (st, code_erreur(&b)),
+        (409, "LEASE_PERIODICITY_NOT_AT_BOUNDARY"),
+        "{b}"
+    );
+    assert_eq!(
+        b["error"]["details"],
+        json!({ "invoicedThrough": "2026-11-30" })
+    );
+    let message = b["error"]["message"].as_str().unwrap();
+    assert!(message.contains("30.11.2026"), "{message}");
+    facture_preparee(&m, "2026-12", id).await;
+    let (st, b) = envoyer(&m.c, Method::PUT, &fiche, corps(3)).await;
+    assert_eq!(st, 200, "{b}");
 }

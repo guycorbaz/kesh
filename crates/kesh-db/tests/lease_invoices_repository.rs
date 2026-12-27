@@ -1020,3 +1020,112 @@ async fn brouillon_du_bail_archive_vu_apres_l_attente(pool: MySqlPool) {
     a.commit().await.unwrap();
     exiger_occupe(tache.await.unwrap(), archive, f);
 }
+
+// ---------------------------------------------------------------------------
+// La périodicité (Story 80-5a-bis)
+// ---------------------------------------------------------------------------
+
+/// Enregistre la fiche avec une autre périodicité.
+async fn changer_la_periodicite(
+    pool: &MySqlPool,
+    m: &Monte,
+    bail: &LeaseWithAmounts,
+    (mois, ancre): (i8, i8),
+) -> Result<LeaseWithAmounts, DbError> {
+    let mut f = du_au(m, bail.lease.start_date, bail.lease.end_date);
+    f.billing_months = mois;
+    f.billing_anchor_month = ancre;
+    modifier(pool, m, bail, f).await
+}
+
+async fn modifier(
+    pool: &MySqlPool,
+    m: &Monte,
+    bail: &LeaseWithAmounts,
+    f: LeaseFields,
+) -> Result<LeaseWithAmounts, DbError> {
+    let (id, version) = (bail.lease.id, bail.lease.version);
+    leases::update(pool, m.company_id, id, version, m.acteur, f).await
+}
+
+/// Exige le refus de périodicité, et le dernier jour facturé qu'il nomme.
+fn exiger_hors_limite(r: Result<LeaseWithAmounts, DbError>, facture_jusqu_au: NaiveDate) {
+    match r {
+        Err(DbError::Lease(refus)) => {
+            assert_eq!(refus.code(), "LEASE_PERIODICITY_NOT_AT_BOUNDARY");
+            assert!(
+                format!("{refus:?}").contains(&facture_jusqu_au.to_string()),
+                "{refus:?}"
+            );
+        }
+        autre => panic!("refus de périodicité attendu : {autre:?}"),
+    }
+}
+
+/// M1 — janvier facturé : aucune grille qui ne reprend pas au 1er février.
+#[sqlx::test(migrations = "./test-schema")]
+async fn periodicite_changee_hors_limite_refusee(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let b = bail(&pool, &m).await;
+    let (f, _) = facturer_ok(&pool, &m, b.lease.id, periode(JANVIER)).await;
+    for periodicite in [(3, 1), (6, 1), (12, 1), (3, 3)] {
+        let r = changer_la_periodicite(&pool, &m, &b, periodicite).await;
+        exiger_hors_limite(r, d(2027, 1, 31));
+    }
+    // L'ancrage seul, sur un trimestre facturé.
+    let en_trimestre = "UPDATE leases SET billing_months = 3";
+    sqlx::query(en_trimestre).execute(&pool).await.unwrap();
+    sqlx::query("UPDATE invoices SET lease_period_end = '2027-03-31' WHERE id = ?")
+        .bind(f.id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let r = changer_la_periodicite(&pool, &m, &b, (3, 2)).await;
+    exiger_hors_limite(r, d(2027, 3, 31));
+}
+
+/// Sans facture, tout changement ; après, à une limite de la nouvelle grille. Une fiche
+/// qui garde sa périodicité se modifie toujours.
+#[sqlx::test(migrations = "./test-schema")]
+async fn periodicite_changee_a_la_limite_acceptee(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let b = bail(&pool, &m).await;
+    let b = changer_la_periodicite(&pool, &m, &b, (3, 3)).await.unwrap();
+    let b = changer_la_periodicite(&pool, &m, &b, (1, 1)).await.unwrap();
+    for mois in [JANVIER, FEVRIER] {
+        facturer(&pool, &m, b.lease.id, b.lease.version, periode(mois))
+            .await
+            .unwrap()
+            .unwrap();
+    }
+    // Le 1er mars commence un trimestre ancré en décembre.
+    let b = changer_la_periodicite(&pool, &m, &b, (3, 12))
+        .await
+        .unwrap();
+    assert_eq!(
+        (b.lease.billing_months, b.lease.billing_anchor_month),
+        (3, 12)
+    );
+    // D'un trimestre au mois : toute limite convient.
+    let b = changer_la_periodicite(&pool, &m, &b, (1, 1)).await.unwrap();
+    // Un autre champ seul, dans une grille que le 1er mars ne suit pas : rien à juger.
+    sqlx::query("UPDATE leases SET billing_months = 3, billing_anchor_month = 1")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let mut f = du_au(&m, d(2027, 1, 1), None);
+    f.billing_months = 3;
+    f.remark = Some("Clé rendue".into());
+    modifier(&pool, &m, &b, f).await.unwrap();
+}
+
+/// M9 — la dernière facture, annulée par un avoir, compte comme les autres.
+#[sqlx::test(migrations = "./test-schema")]
+async fn periodicite_apres_une_facture_annulee_refusee(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let b = bail(&pool, &m).await;
+    let (f, _) = facturer_ok(&pool, &m, b.lease.id, periode(JANVIER)).await;
+    valider_puis_annuler(&pool, &m, f.id).await;
+    let r = changer_la_periodicite(&pool, &m, &b, (3, 1)).await;
+    exiger_hors_limite(r, d(2027, 1, 31));
+}
