@@ -23,7 +23,7 @@ use regex::Regex;
 
 /// Les fonctions qui écrivent une écriture (relues au code de
 /// `journal_entries.rs`, étape 0 de 86-4a).
-const ECRIVAINS: [&str; 13] = [
+const ECRIVAINS: [&str; 14] = [
     "create",
     "create_with_policy",
     "create_in_tx",
@@ -36,6 +36,7 @@ const ECRIVAINS: [&str; 13] = [
     "reverse_at_next_fiscal_year_start",
     "reverse_in_tx",
     "reverse_owned_in_tx",
+    "reverse_regularisation_in_tx",
     "reverse_at_next_fiscal_year_start_in_tx",
 ];
 
@@ -231,6 +232,14 @@ const INVENTAIRE: &[Site] = &[
         Classe::HorsDocument,
         "transition entre convenu et reçu (87-3a), datée du 1er janvier d'une année \
          en méthode effective : TDFN et taux forfaitaire rendent `method_not_served`",
+    ),
+    (
+        "kesh-db/src/repositories/vat_mode_transitions.rs",
+        "reverse_regularisation_in_tx",
+        1,
+        Classe::Copie,
+        "annulation d'un règlement : la régularisation d'une transition confirmée en \
+         retard part avec lui",
     ),
     (
         "kesh-seed/src/pieges.rs",
@@ -442,8 +451,9 @@ fn l_inventaire_des_ecritures_de_documents_est_clos() {
     let total: usize = INVENTAIRE.iter().map(|(_, _, n, _, _)| *n).sum();
     // Trente appels à 86-4a (C-4a-17), trente-trois après la reprise de
     // l'Epic 85 (v0.27.0 : décompte TVA et son paiement au rapprochement),
-    // trente-quatre avec l'écriture de transition de l'Epic 87.
-    assert_eq!(total, 34, "trente-quatre appels de production");
+    // trente-quatre avec l'écriture de transition de l'Epic 87, trente-cinq avec
+    // la contre-passation de ses régularisations.
+    assert_eq!(total, 35, "trente-cinq appels de production");
 }
 
 #[test]
