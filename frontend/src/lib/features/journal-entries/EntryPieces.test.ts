@@ -499,7 +499,7 @@ describe('effacer (AC6, AC10)', () => {
 		const texte = tid('entry-piece-delete-dialog')!.textContent ?? '';
 		expect(texte).toContain('Effacer « ticket.pdf » ?');
 		expect(texte).toContain(
-			'Kesh ne sait pas distinguer une pièce jointe par erreur d’une vraie pièce : gardez toute pièce qui prouve une écriture. Effacée, elle n’est plus dans Kesh ni dans les prochaines sauvegardes ; le fichier reste sur le disque du serveur et dans les sauvegardes déjà faites.',
+			'Kesh ne sait pas distinguer une pièce jointe par erreur d’une vraie pièce : gardez toute pièce qui prouve une écriture. Effacée, elle n’est plus dans Kesh ni dans les prochaines sauvegardes, sauf si le même fichier est joint ailleurs ; le fichier reste sur le disque du serveur et dans les sauvegardes déjà faites.',
 		);
 		await fireEvent.click(tid('entry-piece-delete-cancel')!);
 		await waitFor(() => expect(tid('entry-piece-delete-dialog')).toBeNull());

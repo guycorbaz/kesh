@@ -150,7 +150,7 @@ async fn lire_le_formulaire(
 }
 
 /// Le nom affiché : caractères de contrôle, invisibles et de sens d'écriture
-/// retirés ([`is_hidden_in_line`]), rogné, au plus
+/// retirés ([`is_hidden_in_line`]), `/` et `\` remplacés par `_`, rogné, au plus
 /// [`FILENAME_MAX_BYTES`] octets **en gardant l'extension**, coupé entre deux
 /// caractères ; vide ou fait de points, `piece.<ext>` ; réduit à une extension,
 /// `piece` la précède. Jamais un chemin : il ne sert qu'à
@@ -160,6 +160,7 @@ fn nom_de_la_piece(brut: Option<&str>, ext: &str) -> String {
         .unwrap_or("")
         .chars()
         .filter(|c| !is_hidden_in_line(*c))
+        .map(|c| if matches!(c, '/' | '\\') { '_' } else { c })
         .collect();
     let propre = propre.trim();
     let propre = if propre.chars().all(|c| c == '.') {
@@ -815,6 +816,16 @@ mod tests {
             nom_de_la_piece(Some("facture\u{202E}fdp\u{2066}.\u{200B}exe"), "bin"),
             "facturefdp.exe"
         );
+
+        // Séparateurs de chemin : le nom n'en porte aucun, où qu'ils soient.
+        for (brut, attendu) in [
+            ("../dossier/reçu.pdf", ".._dossier_reçu.pdf"),
+            (r"C:\scans\reçu.pdf", "C:_scans_reçu.pdf"),
+            ("reçu.pdf/", "reçu.pdf_"),
+            ("/", "_"),
+        ] {
+            assert_eq!(nom_de_la_piece(Some(brut), "pdf"), attendu, "{brut:?}");
+        }
 
         // 300 octets accentués : 148 « é » (296 octets) et « .pdf ».
         let long = format!("{}.pdf", "é".repeat(148));

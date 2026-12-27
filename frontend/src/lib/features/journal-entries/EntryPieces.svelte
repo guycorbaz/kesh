@@ -52,8 +52,7 @@
 	import { isolateName } from '$lib/shared/utils/isolate-name';
 	import DeletePieceDialog from './DeletePieceDialog.svelte';
 	import PieceWarning from './PieceWarning.svelte';
-	import { freezeCauseLabel } from './edit-permission-messages';
-	import { checkPieceFile, keepFocus, pieceRefusalOf } from './entry-pieces';
+	import { checkPieceFile, keepFocus, pieceRefusalOf, pieceVerdictPhrases } from './entry-pieces';
 	import { ENTRY_PIECE_MAX_BYTES, addEntryPiece } from './entry-pieces.api';
 	import type { EditPermission } from './journal-entries.types';
 
@@ -110,12 +109,8 @@
 	const canAttach = $derived(attach?.verdict === 'allowed');
 	const canDelete = $derived(remove?.verdict === 'allowed');
 	const hasPiece = $derived(phase.kind === 'ready' && phase.documents.some((d) => d.kind === 'entryDocument'));
-	/** AC7, phrase 1 — à la place du bouton. */
-	const attachRefusal = $derived(attach && !canAttach && attach.cause ? freezeCauseLabel(attach.cause) : null);
-	/** AC7, phrase 2 — avant le premier envoi ; si joindre est refusé aussi, seulement s'il y a une pièce jointe. */
-	const deleteRefusal = $derived(
-		remove && !canDelete && remove.cause && (canAttach || hasPiece) ? freezeCauseLabel(remove.cause) : null,
-	);
+	/** AC7 — `attach` à la place du bouton, `remove` avant le premier envoi. */
+	const phrases = $derived(pieceVerdictPhrases(canWrite ? editPermission : undefined, hasPiece));
 
 	/** Lit la liste ; `quiet` garde celle qui est affichée pendant la relecture. */
 	function load(quiet = false): void {
@@ -321,7 +316,7 @@
 								variant="outline"
 								size="sm"
 								disabled={!canDelete}
-								aria-describedby={!canDelete && deleteRefusal ? deleteReasonId : undefined}
+								aria-describedby={!canDelete && phrases.remove ? deleteReasonId : undefined}
 								aria-label={i18nMsg('journal-entries-pieces-delete-named', 'Effacer : { $file }', {
 									file: entryDocumentFileName(doc),
 								})}
@@ -344,21 +339,11 @@
 		</ul>
 	{/if}
 
-	{#if attachRefusal}
-		<p class="text-sm text-text-muted" data-testid="entry-pieces-attach-refused">
-			{i18nMsg('journal-entries-pieces-attach-refused', 'On ne peut pas joindre de pièce : { $cause }', {
-				cause: attachRefusal,
-			})}
-		</p>
+	{#if phrases.attach}
+		<p class="text-sm text-text-muted" data-testid="entry-pieces-attach-refused">{phrases.attach}</p>
 	{/if}
-	{#if deleteRefusal}
-		<p id={deleteReasonId} class="text-sm text-text-muted" data-testid="entry-pieces-delete-refused">
-			{i18nMsg(
-				'journal-entries-pieces-delete-refused',
-				'Une pièce jointe à cette écriture ne peut pas être effacée : { $cause }',
-				{ cause: deleteRefusal },
-			)}
-		</p>
+	{#if phrases.remove}
+		<p id={deleteReasonId} class="text-sm text-text-muted" data-testid="entry-pieces-delete-refused">{phrases.remove}</p>
 	{/if}
 	{#if canAttach}
 		<input

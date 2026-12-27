@@ -28,7 +28,8 @@ vi.mock('./entry-pieces.api', async (importOriginal) => ({
 	...api,
 }));
 const search = vi.hoisted(() => vi.fn());
-vi.mock('./journal-entries.api', () => ({ fetchJournalEntries: search }));
+const detail = vi.hoisted(() => vi.fn());
+vi.mock('./journal-entries.api', () => ({ fetchJournalEntries: search, getJournalEntry: detail }));
 
 import UnattachedPieces from './UnattachedPieces.svelte';
 import type { EntryPiece } from './entry-pieces.api';
@@ -46,6 +47,10 @@ const piece = (id: number, over: Partial<EntryPiece> = {}): EntryPiece => ({
 });
 const ecriture = (id: number) => ({ id, entryNumber: id + 100, entryDate: '2026-03-15', description: `Écriture ${id}` });
 const page = (ids: number[], total = ids.length) => ({ items: ids.map(ecriture), total, offset: 0, limit: 20 });
+const OK = { verdict: 'allowed', cause: null };
+const non = (code: string, details: object) => ({ verdict: 'refused', cause: { code, label: null, details } });
+/** Le détail d'une écriture, réduit à ses deux verdicts. */
+const gels = (attachDocument: object = OK, deleteDocument: object = OK) => ({ editPermission: { attachDocument, deleteDocument } });
 const err = (code: string, status: number, message = `refus ${code}`) => ({ code, status, message });
 const tid = (id: string) => screen.queryByTestId(id) as HTMLElement | null;
 const settle = () => new Promise((r) => setTimeout(r, 0));
@@ -65,6 +70,7 @@ async function monter(pieces: EntryPiece[], canWrite = true, fallbackFocus?: () 
 
 beforeEach(() => {
 	search.mockResolvedValue(page([1, 2]));
+	detail.mockResolvedValue(gels());
 	api.attachEntryPiece.mockResolvedValue({ document: {}, duplicate: false });
 	api.deleteEntryPiece.mockResolvedValue(undefined);
 	api.downloadEntryPiece.mockResolvedValue(undefined);
@@ -249,7 +255,95 @@ describe('rattacher (AC9)', () => {
 		expect((tid('attach-piece-entry-1') as HTMLInputElement).checked).toBe(false);
 		expect(confirmer().disabled).toBe(true);
 		await fireEvent.click(tid('attach-piece-entry-1')!);
-		expect(confirmer().disabled).toBe(false);
+		await waitFor(() => expect(confirmer().disabled).toBe(false));
+	});
+
+	const phrase = () => tid('attach-piece-delete-refused')!;
+	const CLOS = non('FISCAL_YEAR_CLOSED', { fiscalYearName: 'Exercice 2025' });
+	const VERROU = non('PERIOD_LOCKED', { through: '2026-03-31' });
+
+	it('exercice clos ou période verrouillée : la phrase et sa cause avant l’envoi, annoncées, puis rattacher passe', async () => {
+		detail.mockImplementation(async (id: number) => gels(OK, id === 1 ? CLOS : VERROU));
+		await ouvrir();
+		await waitFor(() => expect(tid('attach-piece-entry-1')).toBeTruthy());
+		// La région existe avant son texte : un lecteur d'écran le lit quand il arrive.
+		const region = phrase();
+		expect(region.getAttribute('aria-live')).toBe('polite');
+		expect(region.textContent!.trim()).toBe('');
+		await fireEvent.click(tid('attach-piece-entry-1')!);
+		await waitFor(() =>
+			expect(phrase().textContent!.trim()).toBe(
+				'Une pièce jointe à cette écriture ne peut pas être effacée : « Exercice 2025 » est clôturé.',
+			),
+		);
+		expect(phrase()).toBe(region);
+		expect(confirmer().getAttribute('aria-describedby')).toBe(region.id);
+		await fireEvent.click(tid('attach-piece-entry-2')!);
+		await waitFor(() => expect(phrase().textContent).toContain('La période est verrouillée jusqu’au 31.03.2026.'));
+		expect(api.attachEntryPiece).not.toHaveBeenCalled();
+		await fireEvent.click(confirmer());
+		await waitFor(() => expect(api.attachEntryPiece).toHaveBeenCalledWith(1, 2));
+	});
+
+	it('effacement permis : aucune phrase', async () => {
+		await ouvrir();
+		await waitFor(() => expect(tid('attach-piece-entry-1')).toBeTruthy());
+		await fireEvent.click(tid('attach-piece-entry-1')!);
+		await waitFor(() => expect(confirmer().disabled).toBe(false));
+		expect(phrase().textContent!.trim()).toBe('');
+		expect(confirmer().hasAttribute('aria-describedby')).toBe(false);
+	});
+
+	it('Rattacher attend les verdicts ; ceux d’un choix abandonné sont ignorés', async () => {
+		const lente = differe<unknown>();
+		const suivante = differe<unknown>();
+		detail.mockReturnValueOnce(lente.promise).mockReturnValueOnce(suivante.promise);
+		await ouvrir();
+		await waitFor(() => expect(tid('attach-piece-entry-1')).toBeTruthy());
+		await fireEvent.click(tid('attach-piece-entry-1')!);
+		expect(confirmer().disabled).toBe(true);
+		await fireEvent.click(tid('attach-piece-entry-2')!);
+		lente.resolve(gels(OK, CLOS));
+		await settle();
+		expect(phrase().textContent!.trim()).toBe('');
+		expect(confirmer().disabled).toBe(true);
+		suivante.resolve(gels(OK, VERROU));
+		await waitFor(() => expect(confirmer().disabled).toBe(false));
+		expect(phrase().textContent).toContain('verrouillée');
+	});
+
+	it('gel complet : la raison sur la ligne, le choix à refaire, rien n’est envoyé', async () => {
+		const complet = non('ACCOUNT_FROZEN_FULL', { accountNumber: '1000', through: '2026-06-30' });
+		detail.mockImplementation(async (id: number) => (id === 2 ? gels(complet, complet) : gels()));
+		await ouvrir();
+		await waitFor(() => expect(tid('attach-piece-entry-2')).toBeTruthy());
+		await fireEvent.click(tid('attach-piece-entry-2')!);
+		await waitFor(() =>
+			expect(tid('attach-piece-refused-2')!.textContent).toBe(
+				'On ne peut pas joindre de pièce : Le compte 1000 est gelé complètement jusqu’au 30.06.2026.',
+			),
+		);
+		expect(phrase().textContent!.trim()).toBe('');
+		expect((tid('attach-piece-entry-2') as HTMLInputElement).checked).toBe(false);
+		expect(confirmer().disabled).toBe(true);
+	});
+
+	it('verdicts illisibles : l’échec se dit et le choix est à refaire ; écriture disparue : la recherche aussi', async () => {
+		detail.mockRejectedValueOnce(err('X', 500, 'Panne.'));
+		await ouvrir();
+		await waitFor(() => expect(tid('attach-piece-entry-1')).toBeTruthy());
+		await fireEvent.click(tid('attach-piece-entry-1')!);
+		await waitFor(() => expect(tid('attach-piece-refusal')?.textContent).toContain('Panne.'));
+		expect((tid('attach-piece-entry-1') as HTMLInputElement).checked).toBe(false);
+		expect(confirmer().disabled).toBe(true);
+		expect(search).toHaveBeenCalledTimes(1);
+		await fireEvent.click(tid('attach-piece-entry-1')!);
+		await waitFor(() => expect(confirmer().disabled).toBe(false));
+		expect(tid('attach-piece-refusal')).toBeNull();
+		detail.mockRejectedValueOnce(err('NOT_FOUND', 404));
+		await fireEvent.click(tid('attach-piece-entry-2')!);
+		await waitFor(() => expect(search).toHaveBeenCalledTimes(2));
+		expect(tid('attach-piece-refusal')!.textContent).toContain('refus NOT_FOUND');
 	});
 
 	it('vingt et une écritures : vingt, et la phrase ; vingt : sans phrase', async () => {
@@ -302,11 +396,16 @@ describe('rattacher (AC9)', () => {
 		await waitFor(() => expect(tid('attach-piece-search-error')!.textContent).toContain('Panne.'));
 	});
 
+	/** *Rattacher* s'active une fois les verdicts lus. */
+	async function rattacher() {
+		await waitFor(() => expect(confirmer().disabled).toBe(false));
+		await fireEvent.click(confirmer());
+	}
 	async function choisirEtRattacher() {
 		await ouvrir();
 		await waitFor(() => expect(tid('attach-piece-entry-2')).toBeTruthy());
 		await fireEvent.click(tid('attach-piece-entry-2')!);
-		await fireEvent.click(confirmer());
+		await rattacher();
 	}
 
 	it('écriture disparue : la recherche se refait, le refus reste (L-1)', async () => {
@@ -317,7 +416,7 @@ describe('rattacher (AC9)', () => {
 		await fireEvent.click(tid('attach-piece-entry-2')!);
 		// Tapé, mais pas cherché : la recherche refaite garde les critères de la première.
 		await fireEvent.input(tid('attach-piece-description')!, { target: { value: 'autre' } });
-		await fireEvent.click(confirmer());
+		await rattacher();
 		await waitFor(() => expect(tid('attach-piece-refusal')?.textContent).toContain('refus NOT_FOUND'));
 		await waitFor(() => expect(tid('attach-piece-entry-1')).toBeTruthy());
 		expect(tid('attach-piece-entry-2')).toBeNull();
@@ -336,7 +435,7 @@ describe('rattacher (AC9)', () => {
 		// Un deuxième essai garde la raison du premier refus sur sa ligne.
 		api.attachEntryPiece.mockRejectedValue(err('FORBIDDEN', 403));
 		await fireEvent.click(tid('attach-piece-entry-1')!);
-		await fireEvent.click(confirmer());
+		await rattacher();
 		await waitFor(() => expect(tid('attach-piece-refusal')!.textContent).toContain('refus FORBIDDEN'));
 		expect(tid('attach-piece-refused-2')!.textContent).toBe('refus JOURNAL_ENTRY_DOCUMENT_FROZEN');
 		await fireEvent.click(tid('attach-piece-search-submit')!);
@@ -350,7 +449,7 @@ describe('rattacher (AC9)', () => {
 		const relue = differe<unknown>();
 		api.listUnattachedPieces.mockReturnValue(relue.promise);
 		await fireEvent.click(tid('attach-piece-entry-2')!);
-		await fireEvent.click(confirmer());
+		await rattacher();
 		await waitFor(() => expect(document.activeElement).toBe(tid('unattached-piece-attach-1')));
 		relue.resolve([piece(9)]);
 		await waitFor(() => expect(tid('unattached-piece-1')).toBeNull());
@@ -367,7 +466,7 @@ describe('rattacher (AC9)', () => {
 		const relue = differe<unknown>();
 		api.listUnattachedPieces.mockReturnValue(relue.promise);
 		await fireEvent.click(tid('attach-piece-entry-2')!);
-		await fireEvent.click(confirmer());
+		await rattacher();
 		await waitFor(() => expect(document.activeElement).toBe(tid('unattached-piece-attach-1')));
 		relue.reject(err('X', 500));
 		await waitFor(() => expect(tid('unattached-pieces-error')).toBeTruthy());
@@ -388,7 +487,7 @@ describe('rattacher (AC9)', () => {
 		await waitFor(() => expect(tid('attach-piece-entry-2')).toBeTruthy());
 		expect(tid('attach-piece-dialog')!.textContent).toContain(`Rattacher « ${isole} »`);
 		await fireEvent.click(tid('attach-piece-entry-2')!);
-		await fireEvent.click(confirmer());
+		await rattacher();
 		await waitFor(() => expect(notify.notifySuccess).toHaveBeenCalledWith(`Pièce rattachée : ${isole}`));
 	});
 

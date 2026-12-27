@@ -10,7 +10,9 @@ import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 import { isolateName } from '$lib/shared/utils/isolate-name';
 import { formatSwissDate } from '$lib/shared/utils/swiss-date';
 import { isSettlementOutcomeUnknown } from '$lib/shared/utils/unknown-outcome';
+import { freezeCauseLabel } from './edit-permission-messages';
 import { ENTRY_PIECE_MAX_BYTES, type FormerEntry } from './entry-pieces.api';
+import type { EditPermission } from './journal-entries.types';
 
 /**
  * Ce que dit un refus, tous gestes confondus :
@@ -65,6 +67,41 @@ export interface PieceWarningContent {
 export function checkPieceFile(file: { size: number }): 'ok' | 'empty' | 'tooLarge' {
 	if (file.size === 0) return 'empty';
 	return file.size > ENTRY_PIECE_MAX_BYTES ? 'tooLarge' : 'ok';
+}
+
+/** Les phrases des deux verdicts d'une écriture sur ses pièces ; `null` : rien à dire. */
+export interface PieceVerdictPhrases {
+	/** Joindre ou rattacher est refusé, et pourquoi. */
+	attach: string | null;
+	/** Une pièce jointe là ne s'effacera pas, et pourquoi : se dit **avant** l'envoi. */
+	remove: string | null;
+}
+
+/**
+ * Ce que l'écran dit des gels avant de joindre ou de rattacher, d'après les **deux verdicts** du serveur, jamais
+ * une liste de gels. Quand joindre est refusé aussi, l'effacement ne se dit que si l'écriture porte une pièce
+ * (`hasPiece`). Un verdict absent (serveur plus ancien) ne donne aucune phrase.
+ */
+export function pieceVerdictPhrases(permission: EditPermission | undefined, hasPiece = false): PieceVerdictPhrases {
+	const attach = permission?.attachDocument;
+	const remove = permission?.deleteDocument;
+	const canAttach = attach?.verdict === 'allowed';
+	return {
+		attach:
+			attach && !canAttach && attach.cause
+				? i18nMsg('journal-entries-pieces-attach-refused', 'On ne peut pas joindre de pièce : { $cause }', {
+						cause: freezeCauseLabel(attach.cause),
+					})
+				: null,
+		remove:
+			remove && remove.verdict !== 'allowed' && remove.cause && (canAttach || hasPiece)
+				? i18nMsg(
+						'journal-entries-pieces-delete-refused',
+						'Une pièce jointe à cette écriture ne peut pas être effacée : { $cause }',
+						{ cause: freezeCauseLabel(remove.cause) },
+					)
+				: null,
+	};
 }
 
 /** D'où vient une pièce à rattacher : « Écriture n° 142 du 15.03.2026, « Loyer mars » ». */

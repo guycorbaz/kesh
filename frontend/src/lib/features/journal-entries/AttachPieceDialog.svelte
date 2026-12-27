@@ -3,6 +3,10 @@
   aucune écriture n'est présélectionnée, même seule trouvée. Les dates partent de celle de l'écriture
   disparue, sa remplaçante ayant souvent la même.
 
+  Au choix d'une écriture, le dialogue lit ses deux verdicts (`editPermission`, que la liste ne porte pas) :
+  *Rattacher* attend cette lecture, et dit avant l'envoi, comme *Joindre*, que la pièce ne pourra pas être
+  effacée, et pourquoi.
+
   Rendu une fois dans le bandeau, ouvert par `openFor(pièce, bouton)`.
 -->
 <script lang="ts">
@@ -18,9 +22,9 @@
 	import { isolateName } from '$lib/shared/utils/isolate-name';
 	import { notifyError, notifyInfo, notifySuccess } from '$lib/shared/utils/notify';
 	import { formatSwissDate } from '$lib/shared/utils/swiss-date';
-	import { pieceGoneMessage, pieceOriginLabel, pieceRefusalOf } from './entry-pieces';
+	import { pieceGoneMessage, pieceOriginLabel, pieceRefusalOf, pieceVerdictPhrases } from './entry-pieces';
 	import { attachEntryPiece, type EntryPiece } from './entry-pieces.api';
-	import { fetchJournalEntries } from './journal-entries.api';
+	import { fetchJournalEntries, getJournalEntry } from './journal-entries.api';
 	import type { JournalEntryResponse } from './journal-entries.types';
 
 	interface Props {
@@ -60,6 +64,12 @@
 	/** Numéro de recherche : la réponse d'une recherche antérieure est ignorée. */
 	let searchSeq = 0;
 	let chosenId = $state<number | null>(null);
+	/** Numéro du choix : les verdicts d'une écriture qui n'est plus choisie sont ignorés. */
+	let choiceSeq = 0;
+	/** Les verdicts de l'écriture choisie ne sont pas encore lus. */
+	let reading = $state(false);
+	/** La pièce rattachée à l'écriture choisie ne pourra pas être effacée, et pourquoi. */
+	let deleteRefusal = $state<string | null>(null);
 	let sending = $state(false);
 	let refusal = $state('');
 	/** Les écritures refusées par le serveur pour cette pièce, et pourquoi : elles ne se choisissent plus, jusqu'à ce que l'utilisateur cherche de nouveau. */
@@ -90,9 +100,45 @@
 		dateTo: dateTo || undefined,
 	});
 
+	/** Pose ou retire le choix, ses verdicts à lire ; rend le numéro du choix. */
+	function choose(id: number | null): number {
+		chosenId = id;
+		reading = id !== null;
+		deleteRefusal = null;
+		return ++choiceSeq;
+	}
+
+	/** Choisit une écriture et lit ce que ses gels permettent. */
+	async function chooseEntry(id: number): Promise<void> {
+		const mySeq = choose(id);
+		refusal = '';
+		try {
+			const { editPermission } = await getJournalEntry(id);
+			if (mySeq !== choiceSeq) return;
+			const phrases = pieceVerdictPhrases(editPermission);
+			if (phrases.attach) return await refuseEntry(id, phrases.attach);
+			reading = false;
+			deleteRefusal = phrases.remove;
+		} catch (err) {
+			if (mySeq !== choiceSeq) return;
+			// Sans ses verdicts, l'écriture ne se propose pas : le choix est à refaire.
+			refusal = errorMessageOf(err);
+			if (pieceRefusalOf(err) === 'entryGone') search();
+			else choose(null);
+		}
+	}
+
+	/** Cette écriture ne convient pas : la raison se dit sur sa ligne, le choix est à refaire. */
+	async function refuseEntry(id: number, reason: string): Promise<void> {
+		refused = { ...refused, [id]: reason };
+		choose(null);
+		await tick();
+		document.getElementById(`${uid}-refused-${id}`)?.closest('li')?.scrollIntoView?.({ block: 'nearest' });
+	}
+
 	function search(): void {
 		const mySeq = ++searchSeq;
-		chosenId = null;
+		choose(null);
 		results = { kind: 'loading' };
 		fetchJournalEntries({
 			...criteria,
@@ -128,7 +174,7 @@
 	}
 
 	async function attach(): Promise<void> {
-		if (piece === null || chosenId === null || sending) return;
+		if (piece === null || chosenId === null || reading || sending) return;
 		const target = piece;
 		const entryId = chosenId;
 		sending = true;
@@ -174,11 +220,7 @@
 					break;
 				case 'frozen':
 				case 'limit':
-					// Cette écriture ne convient pas : la raison se dit sur sa ligne, le choix est à refaire.
-					refused = { ...refused, [entryId]: errorMessageOf(err) };
-					chosenId = null;
-					await tick();
-					document.getElementById(`${uid}-refused-${entryId}`)?.closest('li')?.scrollIntoView?.({ block: 'nearest' });
+					await refuseEntry(entryId, errorMessageOf(err));
 					break;
 				default:
 					refusal = errorMessageOf(err);
@@ -190,8 +232,11 @@
 
 	function onOpenChange(value: boolean): void {
 		if (!value && sending) return;
-		// Fermé : la recherche en vol devient périmée.
-		if (!value) searchSeq++;
+		// Fermé : la recherche et la lecture en vol deviennent périmées.
+		if (!value) {
+			searchSeq++;
+			choiceSeq++;
+		}
 		open = value;
 	}
 
@@ -275,7 +320,7 @@
 									checked={chosenId === e.id}
 									disabled={sending || e.id in refused}
 									data-testid="attach-piece-entry-{e.id}"
-									onchange={() => (chosenId = e.id)}
+									onchange={() => void chooseEntry(e.id)}
 								/>
 								<span class="min-w-0 flex-1 wrap-anywhere">
 									{i18nMsg('journal-entries-pieces-link-entry', 'N° { $number } du { $date } — { $description }', {
@@ -307,11 +352,26 @@
 			<Notice tone="erreur" data-testid="attach-piece-refusal">{refusal}</Notice>
 		{/if}
 
+		<!-- Toujours présente, pour que son texte soit lu à voix haute quand il arrive. -->
+		<p
+			id="{uid}-delete-refused"
+			class={deleteRefusal ? 'text-sm text-text-muted' : 'sr-only'}
+			aria-live="polite"
+			data-testid="attach-piece-delete-refused"
+		>
+			{deleteRefusal ?? ''}
+		</p>
+
 		<Dialog.Footer>
 			<Button variant="outline" disabled={sending} onclick={() => onOpenChange(false)} data-testid="attach-piece-cancel">
 				{i18nMsg('common-cancel', 'Annuler')}
 			</Button>
-			<Button disabled={chosenId === null || sending} onclick={attach} data-testid="attach-piece-confirm">
+			<Button
+				disabled={chosenId === null || reading || sending}
+				aria-describedby={deleteRefusal ? `${uid}-delete-refused` : undefined}
+				onclick={attach}
+				data-testid="attach-piece-confirm"
+			>
 				{i18nMsg('journal-entries-pieces-link', 'Rattacher')}
 			</Button>
 		</Dialog.Footer>

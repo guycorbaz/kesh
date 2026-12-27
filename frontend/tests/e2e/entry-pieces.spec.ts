@@ -60,6 +60,31 @@ async function joindreParApi(
 	return ((await res.json()) as { document: { id: number } }).document.id;
 }
 
+/** Une écriture datée de `veille`, puis la période verrouillée jusqu'à ce jour. Rend son identifiant. */
+async function ecritureSousVerrou(page: Page, ctx: APIRequestContext, libelle: string, veille: string): Promise<number> {
+	// Datée d'aujourd'hui par l'aide, puis ramenée à la veille : le verrou ne va pas jusqu'au jour même.
+	const id = await createJournalEntryViaApi(page, libelle, '41.53');
+	const e = (await (await ctx.get(`/api/v1/journal-entries/${id}`)).json()) as {
+		version: number;
+		journal: string;
+		description: string;
+		lines: { accountId: number; debit: string; credit: string }[];
+	};
+	const put = await ctx.put(`/api/v1/journal-entries/${id}`, {
+		data: {
+			entryDate: veille,
+			journal: e.journal,
+			description: e.description,
+			version: e.version,
+			lines: e.lines.map(({ accountId, debit, credit }) => ({ accountId, debit, credit })),
+		},
+	});
+	expect(put.ok(), `date : ${put.status()} ${await put.text()}`).toBeTruthy();
+	const lock = await ctx.post('/api/v1/companies/current/books-lock', { data: { through: veille } });
+	expect(lock.ok(), `verrou : ${lock.status()} ${await lock.text()}`).toBeTruthy();
+	return id;
+}
+
 const ligne = (page: Page, nom: string) => page.getByTestId('entry-pieces-list').locator('li').filter({ hasText: nom });
 
 async function numerosDuPlan(page: Page): Promise<[string, string]> {
@@ -197,26 +222,7 @@ test('période verrouillée : joindre passe, effacer est refusé avec la raison'
 	test.skip(veille.slice(0, 4) !== jour.slice(0, 4), 'le 1er janvier, la veille tombe hors de l’exercice semé');
 	const ctx = await authedApiContext(page);
 	try {
-		// Datée d'aujourd'hui par l'aide, puis ramenée à la veille : le verrou ne va pas jusqu'au jour même.
-		const id = await createJournalEntryViaApi(page, `E2E 41-5 verrou ${Date.now()}`, '41.53');
-		const e = (await (await ctx.get(`/api/v1/journal-entries/${id}`)).json()) as {
-			version: number;
-			journal: string;
-			description: string;
-			lines: { accountId: number; debit: string; credit: string }[];
-		};
-		const put = await ctx.put(`/api/v1/journal-entries/${id}`, {
-			data: {
-				entryDate: veille,
-				journal: e.journal,
-				description: e.description,
-				version: e.version,
-				lines: e.lines.map(({ accountId, debit, credit }) => ({ accountId, debit, credit })),
-			},
-		});
-		expect(put.ok(), `date : ${put.status()} ${await put.text()}`).toBeTruthy();
-		const lock = await ctx.post('/api/v1/companies/current/books-lock', { data: { through: veille } });
-		expect(lock.ok(), `verrou : ${lock.status()} ${await lock.text()}`).toBeTruthy();
+		const id = await ecritureSousVerrou(page, ctx, `E2E 41-5 verrou ${Date.now()}`, veille);
 
 		await page.goto(`/journal-entries/${id}`);
 		const phrase = page.getByTestId('entry-pieces-delete-refused');
@@ -236,6 +242,53 @@ test('période verrouillée : joindre passe, effacer est refusé avec la raison'
 		const refus = await ctx.delete(`/api/v1/journal-entry-documents/${piece.id}`);
 		expect(refus.status()).toBe(409);
 		expect(((await refus.json()) as { error: { code: string } }).error.code).toBe('JOURNAL_ENTRY_DOCUMENT_FROZEN');
+	} finally {
+		await leverLeVerrou(ctx);
+		await disposeContextSafe(ctx);
+	}
+});
+
+test('période verrouillée : rattacher le dit au choix de l’écriture, avant l’envoi, puis passe', async ({ page }) => {
+	await login(page);
+	const jour = todayInZurich();
+	const veille = ajouterJoursIso(jour, -1);
+	test.skip(veille.slice(0, 4) !== jour.slice(0, 4), 'le 1er janvier, la veille tombe hors de l’exercice semé');
+	const ctx = await authedApiContext(page);
+	try {
+		const tag = Date.now();
+		const origine = await createJournalEntryViaApi(page, `E2E origine${tag}`, '41.56');
+		const libre = await createJournalEntryViaApi(page, `E2E cible${tag} libre`, '41.57');
+		const piece = await joindreParApi(ctx, origine, pdf(`verrou-${tag}.pdf`));
+		expect((await ctx.delete(`/api/v1/journal-entries/${origine}`)).status()).toBe(204);
+		const gelee = await ecritureSousVerrou(page, ctx, `E2E cible${tag} verrouillée`, veille);
+
+		await page.goto('/journal-entries');
+		await page.getByTestId(`unattached-piece-attach-${piece}`).click();
+		await page.getByTestId('attach-piece-date-from').fill('');
+		await page.getByTestId('attach-piece-date-to').fill('');
+		await page.getByTestId('attach-piece-description').fill(`cible${tag}`);
+		await page.getByTestId('attach-piece-search-submit').click();
+		const phrase = page.getByTestId('attach-piece-delete-refused');
+		const rattacher = page.getByTestId('attach-piece-confirm');
+
+		await page.getByTestId(`attach-piece-entry-${libre}`).check();
+		await expect(rattacher).toBeEnabled();
+		await expect(phrase).toHaveText('');
+		await page.getByTestId(`attach-piece-entry-${gelee}`).check();
+		await expect(phrase).toContainText(
+			'Une pièce jointe à cette écriture ne peut pas être effacée : La période est verrouillée jusqu’au',
+		);
+		await expect(phrase).toBeInViewport();
+		await expect(rattacher).toHaveAttribute('aria-describedby', (await phrase.getAttribute('id'))!);
+		const axe = await new AxeBuilder({ page }).include('[data-testid="attach-piece-dialog"]').analyze();
+		expect(axe.violations.map((v) => v.id)).toEqual([]);
+
+		await rattacher.click();
+		await expect(page.getByTestId(`unattached-piece-${piece}`)).toHaveCount(0);
+		await page.goto(`/journal-entries/${gelee}`);
+		await expect(
+			ligne(page, `verrou-${tag}.pdf`).locator('[data-testid^="entry-pieces-delete-entryDocument-"]'),
+		).toBeDisabled();
 	} finally {
 		await leverLeVerrou(ctx);
 		await disposeContextSafe(ctx);

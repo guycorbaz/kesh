@@ -111,7 +111,7 @@
 			<Dialog.Description>
 				{i18nMsg(
 					'journal-entries-pieces-delete-message',
-					'Kesh ne sait pas distinguer une pièce jointe par erreur d’une vraie pièce : gardez toute pièce qui prouve une écriture. Effacée, elle n’est plus dans Kesh ni dans les prochaines sauvegardes ; le fichier reste sur le disque du serveur et dans les sauvegardes déjà faites.',
+					'Kesh ne sait pas distinguer une pièce jointe par erreur d’une vraie pièce : gardez toute pièce qui prouve une écriture. Effacée, elle n’est plus dans Kesh ni dans les prochaines sauvegardes, sauf si le même fichier est joint ailleurs ; le fichier reste sur le disque du serveur et dans les sauvegardes déjà faites.',
 				)}
 			</Dialog.Description>
 		</Dialog.Header>
