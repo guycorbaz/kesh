@@ -1850,8 +1850,8 @@ fn every_replayed_route_calls_an_envelope() {
         }
     }
     assert_eq!(
-        examinees, 38,
-        "les trente-huit routes Rejouee ont été examinées (tva4b-1 : + la comptabilisation d'un décompte de TVA et son annulation ; 82-4a : + le lot de l'appariement ; 82-3b : + le lot du recodage ; 82-2a : + le geste « attributs de ligne » ; 39-11c : + l'acceptation de la revue Wise ; 40-7c : + l'acceptation de la revue Stripe ; vingt-sept avant la conversion \
+        examinees, 39,
+        "les trente-neuf routes Rejouee ont été examinées (80-5a-bis : + la validation des loyers d'un mois ; tva4b-1 : + la comptabilisation d'un décompte de TVA et son annulation ; 82-4a : + le lot de l'appariement ; 82-3b : + le lot du recodage ; 82-2a : + le geste « attributs de ligne » ; 39-11c : + l'acceptation de la revue Wise ; 40-7c : + l'acceptation de la revue Stripe ; vingt-sept avant la conversion \
          entre devises, 37-3b, et la passation de la réévaluation de fin d'exercice, 37-5 ; \
          36-16a : + le changement de compte analytique d'une facture ; 38-11c2 : + \
          l'acceptation de la revue PayPal)"
