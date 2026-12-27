@@ -3911,6 +3911,8 @@ onboarding-bank-skip-error = Fehler beim Überspringen des Bankkontos
 # Story 34-1 (#966) — l'étape bancaire pose la description et le compte comptable lié.
 onboarding-bank-editable-later = Die Beschreibung und das verknüpfte Buchhaltungskonto lassen sich später unter Administration → Bankkonten ändern.
 onboarding-bank-ledger-load-error = Die Kontenliste konnte nicht geladen werden: Das Bankkonto kann später verknüpft werden.
+# Story 119-2 (#1004) — l'étape reprend le compte principal déjà enregistré.
+onboarding-bank-stored-load-error = Kesh konnte das bereits gespeicherte Bankkonto nicht lesen: In diesem Schritt wird nichts gespeichert, solange dies fehlschlägt.
 onboarding-save = Speichern
 # Story 37-1 (AC-11) — das erste Geschäftsjahr, auf der letzten Seite des Assistenten.
 onboarding-fiscal-year-title = Erstes Geschäftsjahr

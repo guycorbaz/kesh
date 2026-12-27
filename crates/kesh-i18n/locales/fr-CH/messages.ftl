@@ -3996,6 +3996,8 @@ onboarding-bank-skip-error = Erreur lors du saut du compte bancaire
 # Story 34-1 (#966) — l'étape bancaire pose la description et le compte comptable lié.
 onboarding-bank-editable-later = La description et le compte comptable lié se modifient ensuite dans Administration → Comptes bancaires.
 onboarding-bank-ledger-load-error = La liste des comptes n’a pas pu être chargée : le compte bancaire peut être lié plus tard.
+# Story 119-2 (#1004) — l'étape reprend le compte principal déjà enregistré.
+onboarding-bank-stored-load-error = Kesh n’a pas pu lire le compte bancaire déjà enregistré : rien ne s’enregistre à cette étape tant que cette lecture échoue.
 onboarding-save = Enregistrer
 # Story 37-1 (AC-11) — le premier exercice, sur la dernière page de l'assistant.
 onboarding-fiscal-year-title = Premier exercice

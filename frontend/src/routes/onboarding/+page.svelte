@@ -11,7 +11,7 @@
 	import { toast } from 'svelte-sonner';
 	import { fetchAccounts } from '$lib/features/accounts/accounts.api';
 	import type { AccountResponse } from '$lib/features/accounts/accounts.types';
-	import { accountIdsWithRole } from '$lib/features/accounts/account-options';
+	import { accountIdsWithRole, withCurrentAccount } from '$lib/features/accounts/account-options';
 	import {
 		BANK_ACCOUNT_DESCRIPTION_MAX,
 		bankAccountName,
@@ -30,6 +30,7 @@
 		clearSavedFiscalYear,
 	} from '$lib/features/onboarding/premier-exercice';
 	import { fetchCompanyCurrent } from '$lib/features/settings/settings.api';
+	import type { BankAccountJson } from '$lib/features/settings/settings.types';
 	import { listFiscalYears } from '$lib/features/fiscal-years/fiscal-years.api';
 	import { ONBOARDING_LANGUAGES, onboardingScreenFor } from '$lib/features/onboarding/onboarding-screens';
 	import OnboardingUnloaded from '$lib/features/onboarding/OnboardingUnloaded.svelte';
@@ -270,6 +271,25 @@
 	let bankLedgerLoading = $state(false);
 	let bankLedgerRequested = false;
 	let bankLedgerTouched = false;
+	/** Les comptes lus, avant tout filtre : seuls à résoudre un lien enregistré que le filtre écarte. */
+	let bankLedgerAll = $state<AccountResponse[]>([]);
+
+	// Story 119-2 (#1004) — le compte bancaire principal déjà enregistré. L'étape s'ouvrait
+	// vide et proposait le 1020 : l'envoi effaçait la description et le QR-IBAN, et
+	// remplaçait le lien. Elle montre désormais ce qui est enregistré ; la présélection du
+	// 1020 ne vaut que pour un compte neuf. Tant que cette lecture n'a pas abouti, les
+	// champs de texte sont inactifs et rien ne s'envoie : un envoi à l'aveugle écraserait.
+	let storedBankAccount = $state<BankAccountJson | null>(null);
+	let bankStoredState = $state<'loading' | 'ready' | 'failed'>('loading');
+	let bankStoredMotif = $state<string | null>(null);
+
+	const storedLedgerId = $derived(storedBankAccount?.journalAccountId ?? null);
+	/** Les options, plus le compte enregistré s'il existe dans le plan mais n'est plus proposable. */
+	const bankLedgerChoices = $derived(withCurrentAccount(bankLedgerOptions, storedLedgerId, bankLedgerAll));
+	/** Un lien enregistré que le plan lu ne résout pas : compte archivé, ou liste en échec. */
+	const storedLedgerUnresolved = $derived(
+		storedLedgerId !== null && !bankLedgerAll.some((a) => a.id === storedLedgerId)
+	);
 
 	function bankLedgerLoadErrorText(): string {
 		return msg(
@@ -278,18 +298,60 @@
 		);
 	}
 
+	function bankStoredLoadErrorText(): string {
+		return msg(
+			'onboarding-bank-stored-load-error',
+			'Kesh n’a pas pu lire le compte bancaire déjà enregistré : rien ne s’enregistre à cette étape tant que cette lecture échoue.'
+		);
+	}
+
+	/** Story 119-2 (#1004) — lit le compte principal et en préremplit l'étape. */
+	async function loadStoredBankAccount() {
+		bankStoredState = 'loading';
+		bankStoredMotif = null;
+		try {
+			const { bankAccounts } = await fetchCompanyCurrent();
+			const stored = bankAccounts.find((b) => b.isPrimary) ?? null;
+			if (stored !== null) {
+				bankName = stored.bankName;
+				bankIban = stored.iban ?? '';
+				bankQrIban = stored.qrIban ?? '';
+				bankDescription = stored.description ?? '';
+			}
+			storedBankAccount = stored;
+			bankStoredState = 'ready';
+			applyBankLedgerDefault();
+		} catch (err) {
+			const motif = errorMessageOf(err, bankStoredLoadErrorText());
+			bankStoredMotif = motif === bankStoredLoadErrorText() ? null : motif;
+			bankStoredState = 'failed';
+		}
+	}
+
+	/**
+	 * Le compte lié que l'étape montre d'elle-même, une fois les DEUX lectures finies (elles
+	 * arrivent dans n'importe quel ordre) : celui du compte enregistré — « Non configuré » s'il
+	 * n'en a pas, ou si le plan lu ne le résout pas —, sinon le 1020. Un choix déjà fait reste.
+	 */
+	function applyBankLedgerDefault() {
+		if (bankLedgerTouched || bankLedgerLoading || bankStoredState !== 'ready') return;
+		if (storedBankAccount === null) {
+			bankJournalAccountId = preselectedBankLedgerId(bankLedgerOptions);
+		} else {
+			bankJournalAccountId = storedLedgerUnresolved ? null : storedLedgerId;
+		}
+	}
+
 	async function loadBankLedgerOptions() {
 		bankLedgerLoading = true;
 		try {
 			const all = await fetchAccounts(false);
+			bankLedgerAll = all;
 			const roleIds = new Set([
 				...accountIdsWithRole(all, 'Receivable'),
 				...accountIdsWithRole(all, 'Payable'),
 			]);
 			bankLedgerOptions = linkableLedgerAccounts(all, roleIds);
-			if (!bankLedgerTouched) {
-				bankJournalAccountId = preselectedBankLedgerId(bankLedgerOptions);
-			}
 		} catch (err) {
 			// Liste indisponible : le compte se crée sans lien, et se lie ensuite
 			// dans Administration → Comptes bancaires (AC-6). Le motif s'affiche
@@ -303,6 +365,7 @@
 			bankLedgerMotif = motif === bankLedgerLoadErrorText() ? null : motif;
 		} finally {
 			bankLedgerLoading = false;
+			applyBankLedgerDefault();
 		}
 	}
 
@@ -310,6 +373,7 @@
 		if (onboardingState.stepCompleted === 6 && !bankLedgerRequested) {
 			bankLedgerRequested = true;
 			void loadBankLedgerOptions();
+			void loadStoredBankAccount();
 		}
 	});
 
@@ -484,8 +548,9 @@
 
 	async function submitBankAccount() {
 		// Revue P1 (B-2) : pas d'envoi avant la fin du chargement de la liste (le
-		// bouton est désactivé ; ce garde couvre la touche Entrée).
-		if (bankLedgerLoading || finalizing) return;
+		// bouton est désactivé ; ce garde couvre la touche Entrée), ni sans avoir lu le
+		// compte déjà enregistré (Story 119-2, #1004).
+		if (bankLedgerLoading || bankStoredState !== 'ready' || finalizing) return;
 		// Story 37-1 (AC-11) : dates du premier exercice d'abord (bouton désactivé ;
 		// ce garde couvre la touche Entrée) — rien ne s'enregistre avant.
 		if (fyProblem !== null) return;
@@ -498,13 +563,17 @@
 		finalizing = true;
 		try {
 			// Story 34-1 (AC-1) : description et compte lié toujours envoyés, `null`
-			// compris — un champ absent vaudrait « inchangé » côté serveur.
+			// compris — un champ absent vaudrait « inchangé » côté serveur. Une exception,
+			// voulue pour cela (Story 119-2, #1004) : le lien enregistré que l'écran n'a pas
+			// pu montrer, si l'utilisateur n'a pas touché au sélecteur.
 			await onboardingState.setBankAccount({
 				bankName: bankName.trim(),
 				iban: bankIban.trim(),
 				qrIban: bankQrIban.trim() || null,
 				description: bankDescription.trim() || null,
-				journalAccountId: bankJournalAccountId,
+				...(storedLedgerUnresolved && !bankLedgerTouched
+					? {}
+					: { journalAccountId: bankJournalAccountId }),
 			});
 		} catch (err) {
 			finalizing = false;
@@ -825,13 +894,13 @@
 			<label for="bank-name" class="mb-1 block text-sm font-medium">
 				{msg('onboarding-field-bank-name', 'Nom de la banque')} *
 			</label>
-			<Input id="bank-name" bind:value={bankName} required />
+			<Input id="bank-name" bind:value={bankName} required disabled={bankStoredState !== 'ready'} />
 		</div>
 		<div>
 			<label for="bank-iban" class="mb-1 block text-sm font-medium">
 				{msg('onboarding-field-iban', 'IBAN')} *
 			</label>
-			<Input id="bank-iban" bind:value={bankIban} required placeholder="CH93 0076 2011 6238 5295 7" />
+			<Input id="bank-iban" bind:value={bankIban} required placeholder="CH93 0076 2011 6238 5295 7" disabled={bankStoredState !== 'ready'} />
 		</div>
 		<div>
 			<label for="bank-qr-iban" class="mb-1 block text-sm font-medium">
@@ -842,7 +911,7 @@
 				     Réutilisée plutôt que dupliquée. (Story 23-4, AC6-bis.) -->
 				{msg('bank-accounts-labels-qr-iban', 'QR-IBAN (optionnel)')}
 			</label>
-			<Input id="bank-qr-iban" bind:value={bankQrIban} placeholder="CH44 3199 9123 0008 8901 2" />
+			<Input id="bank-qr-iban" bind:value={bankQrIban} placeholder="CH44 3199 9123 0008 8901 2" disabled={bankStoredState !== 'ready'} />
 		</div>
 		<!-- Story 34-1 (#966, AC-6) : les libellés, la limite et l'aide sont ceux de
 		     la page Comptes bancaires (clés réutilisées, mêmes locales). -->
@@ -854,6 +923,7 @@
 				id="bank-description"
 				bind:value={bankDescription}
 				maxlength={BANK_ACCOUNT_DESCRIPTION_MAX}
+				disabled={bankStoredState !== 'ready'}
 				aria-describedby="bank-description-help"
 			/>
 			<p id="bank-description-help" class="mt-1 text-xs text-text-muted">
@@ -875,7 +945,7 @@
 				data-testid="onboarding-bank-journal-account"
 			>
 				<option value={null}>{msg('bank-accounts-labels-not-configured', 'Non configuré')}</option>
-				{#each bankLedgerOptions as acc (acc.id)}
+				{#each bankLedgerChoices as acc (acc.id)}
 					<option value={acc.id}>{acc.number} — {acc.name}</option>
 				{/each}
 			</select>
@@ -895,6 +965,24 @@
 				'La description et le compte comptable lié se modifient ensuite dans Administration → Comptes bancaires.'
 			)}
 		</p>
+		{#if bankStoredState === 'failed'}
+			<div class="flex flex-col items-start gap-2" role="alert" data-testid="onboarding-bank-stored-error">
+				<p class="text-sm text-destructive">
+					{bankStoredLoadErrorText()}
+					{#if bankStoredMotif}
+						<span data-testid="onboarding-bank-stored-motif">({bankStoredMotif})</span>
+					{/if}
+				</p>
+				<Button
+					type="button"
+					variant="outline"
+					onclick={loadStoredBankAccount}
+					data-testid="onboarding-bank-stored-retry"
+				>
+					{msg('onboarding-retry', 'Réessayer')}
+				</Button>
+			</div>
+		{/if}
 		<div class="flex gap-3">
 			<Button
 				type="button"
@@ -908,7 +996,7 @@
 			</Button>
 			<Button
 				type="submit"
-				disabled={onboardingState.loading || bankLedgerLoading || finalizing || fyProblem !== null}
+				disabled={onboardingState.loading || bankLedgerLoading || bankStoredState !== 'ready' || finalizing || fyProblem !== null}
 				class="flex-1"
 				data-testid="onboarding-bank-save"
 			>

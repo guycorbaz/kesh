@@ -63,9 +63,12 @@ export async function setCoordinates(
 /**
  * Le compte bancaire de l'étape 6 de l'assistant — Story 34-1 (#966).
  *
- * `description` et `journalAccountId` sont **toujours** envoyés, `null`
- * compris : côté serveur, un champ absent vaut « inchangé » et `null` vaut
- * « effacé » (C-e341-34). L'écran envoie donc ce qu'il affiche.
+ * Côté serveur, un champ absent vaut « inchangé » et `null` vaut « effacé »
+ * (C-e341-34). L'écran envoie donc ce qu'il affiche, `null` compris :
+ * `description` **toujours**, `journalAccountId` sauf quand le compte bancaire
+ * enregistré porte un lien que l'écran n'a pas pu montrer (compte du plan archivé,
+ * ou liste non lue) et que l'utilisateur n'y a pas touché — il l'omet alors, pour
+ * ne pas l'effacer (Story 119-2, #1004).
  */
 export interface BankAccountStepPayload {
 	bankName: string;
@@ -73,8 +76,8 @@ export interface BankAccountStepPayload {
 	qrIban: string | null;
 	/** Description normalisée par l'appelant (`trim`, vide → `null`). */
 	description: string | null;
-	/** Compte comptable lié, `null` pour « Non configuré ». */
-	journalAccountId: number | null;
+	/** Compte comptable lié, `null` pour « Non configuré » ; absent : lien inchangé. */
+	journalAccountId?: number | null;
 }
 
 export async function setBankAccount(payload: BankAccountStepPayload): Promise<OnboardingState> {

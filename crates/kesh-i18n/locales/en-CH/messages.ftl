@@ -3917,6 +3917,8 @@ onboarding-bank-skip-error = Error while skipping the bank account
 # Story 34-1 (#966) — l'étape bancaire pose la description et le compte comptable lié.
 onboarding-bank-editable-later = The description and the linked ledger account can be changed later in Administration → Bank accounts.
 onboarding-bank-ledger-load-error = The list of accounts could not be loaded: the bank account can be linked later.
+# Story 119-2 (#1004) — l'étape reprend le compte principal déjà enregistré.
+onboarding-bank-stored-load-error = Kesh could not read the bank account already saved: nothing is saved at this step while this reading fails.
 onboarding-save = Save
 # Story 37-1 (AC-11) — the first fiscal year, on the last page of the wizard.
 onboarding-fiscal-year-title = First fiscal year
