@@ -2493,6 +2493,14 @@ Un `vatRate` envoyé en **nombre** JSON (`8.125`, non `"8.125"`) n'est pas jugé
 
 **Version et trace.** La pose et la levée font avancer la `version` du compte : un `PUT /accounts/{id}` ouvert sur l'ancienne version reçoit `409 OPTIMISTIC_LOCK_CONFLICT` et relit le compte. Les deux routes ne prennent pas de `version`. La pose s'inscrit au journal d'audit sous `account.frozen`, la levée sous `account.unfrozen` (avec le motif), `details` = `{ before: { fullThrough, amountsThrough }, after: { … } }`. Une restauration de sauvegarde qui fait reculer ou disparaître une borne écrit `account.freeze_restored` par compte.
 
+### Le réglage des loyers et des baux
+
+`GET /companies/current` porte `managesLeases` (booléen, toujours présent, `false` au départ) : la case *Gérer des loyers et des baux* des Paramètres. **Elle n'agit que sur le menu de l'écran** : les routes des baux et des immeubles répondent de même, qu'elle soit cochée ou non.
+
+**`PUT /api/v1/companies/current/leases-settings`** — Administrateur en **session** seulement, **jamais par une clé d'API**, comme les autres `PUT /companies/current/*`. Corps `{ "managesLeases", "version" }`, les deux exigés. Rend la société à jour. Une valeur inchangée rend la société telle quelle, sans nouvelle version ni entrée d'audit. Refus : `400` `VALIDATION_ERROR` (corps illisible ou champ manquant), `403`, `409` `OPTIMISTIC_LOCK_CONFLICT` (la version lue n'est plus la bonne, même si la valeur est déjà celle demandée). Le changement s'inscrit au journal d'audit : `company.updated`, `{ before: { managesLeases }, after: { managesLeases } }`.
+
+`company.csv`, dans l'export global, porte `manages_leases` (`true` ou `false`) en **dernière** colonne.
+
 ### Fiches de bail
 
 *Depuis la v0.31.0* (ajout sans rupture ; la release porte une migration). Une **fiche de bail** lie un locataire (un contact, qui n'a pas à être marqué client) et un **objet** d'un immeuble (§ *Immeubles et objets*) ; elle porte le loyer et le régime de ses charges avec leur **historique daté**, la périodicité de la facturation, le compte du loyer, un **code TVA** facultatif, et, pour information seulement, l'échéance, le préavis, les termes de résiliation, le taux de référence et l'IPC à la signature, la date de la dernière adaptation, la garantie et une remarque. Kesh ne calcule ni adaptation du loyer, ni délai de résiliation, et n'écrit aucune écriture pour la garantie.

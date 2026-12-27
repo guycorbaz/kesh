@@ -3,9 +3,36 @@
 \section{Loyers et baux}\label{sec:factures-recurrentes}
 \keshdebuttroisparties
 
-Vos loyers et vos baux se gèrent dans le menu, sous \emph{Loyers et baux}. Les trois rôles voient ce groupe. % R2017
+Vos loyers et vos baux se gèrent dans le menu, sous \emph{Loyers et baux}. Quand il est affiché, les trois rôles voient ce groupe. % R2017
 
 %%── 1 ──
+\subsection{Afficher le menu}\label{sec:loyers-afficher-menu}
+
+\keshconcept
+
+Toutes les sociétés n'ont pas de baux. Le groupe \emph{Loyers et baux} est donc absent du menu tant qu'une case des Paramètres n'est pas cochée. Elle est décochée au départ, aussi après la mise à jour d'une installation existante. % R2111
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Ouvrez \emph{Administration} → \emph{Paramètres}.
+    \item Sous \emph{Loyers et baux}, cochez \emph{Gérer des loyers et des baux}.
+    \item Cliquez sur \emph{Enregistrer}. Le groupe paraît dans le menu.
+\end{keshetapes}
+
+\keshregles
+
+\begin{itemize}
+    \item Seul un administrateur change cette case. Les autres rôles la voient, sans pouvoir la changer. % R2112
+    \item La case vaut pour toute la société, et non pour un utilisateur. % R2113
+    \item Le menu change aussitôt dans votre onglet. Ailleurs, il change au prochain chargement de Kesh, ou à l'ouverture des Paramètres. Si le menu manque alors que la case est cochée, rechargez la page. % R2114
+    \item Décocher la case ne fait que cacher le groupe. Rien n'est effacé~: les immeubles et les baux s'ouvrent encore par leur adresse, les factures restent dans \emph{Factures}, et le rapprochement bancaire les propose toujours. % R2115
+    \item Cochée ou non, la case ne prépare aucune facture. Une facture de loyer ne se crée que si vous la demandez. % R2116
+    \item \emph{Réinitialiser pour la production} décoche la case. % R2117
+    \item Si quelqu'un a modifié les données de la société entre-temps, rien n'est enregistré. Kesh les relit, garde votre choix, et vous enregistrez de nouveau. % R2118
+\end{itemize}
+
+%%── 2 ──
 \subsection{Inscrire ses immeubles et ses objets}\label{sec:immeubles-objets}
 
 \keshconcept
@@ -62,7 +89,7 @@ Une intégration peut faire de même par l'API~: \texttt{docs/api-external.md}, 
     de réactiver un élément actif, par «~est actif~» & il n'y a rien à réactiver & relisez l'élément, un autre l'a peut-être déjà réactivé \\ % R2000
 \end{keshrefus}
 
-%%── 2 ──
+%%── 3 ──
 \subsection{Créer une fiche de bail}\label{sec:bail-creer}
 
 \keshconcept
@@ -110,7 +137,7 @@ Une fiche de bail tient, pour un locataire et un objet de vos immeubles, le loye
     un texte illisible dans une date de la fiche, par «~Saisissez une date au format 04.12.2026.~» & Kesh ne devine pas une date & corrigez la date sous laquelle le message s'affiche \\ % R1967
 \end{keshrefus}
 
-%%── 3 ──
+%%── 4 ──
 \subsection{Saisir les loyers et les charges}\label{sec:bail-loyer}
 
 \keshconcept
@@ -160,7 +187,7 @@ Pour un bail ancien, saisissez la date d'entrée réelle avec le loyer actuel. V
     un historique vide ou de plus de 120 lignes & il faut un loyer, et pas plus de 120 changements & gardez entre 1 et 120 lignes \\ % R540
 \end{keshrefus}
 
-%%── 4 ──
+%%── 5 ──
 \subsection{Régler la facturation du loyer}\label{sec:bail-facturation}
 
 \keshconcept
@@ -186,7 +213,7 @@ Le loyer se facture d'avance. La périodicité dit combien de mois couvre une fa
     \item \emph{Le locataire paie par ordre permanent} ne change ni le montant ni la préparation de la facture, ni les rappels. La facture n'est pas imprimée avec celles des autres locataires~: elle se télécharge depuis la fiche de la facture. La liste des baux la montre par la pastille «~Ordre permanent~». % R2011
 \end{itemize}
 
-%%── 5 ──
+%%── 6 ──
 \subsection{Choisir le compte du loyer et le code TVA}\label{sec:bail-compte-tva}
 
 \keshconcept
@@ -252,7 +279,7 @@ Si le plan comptable n'a pas de compte de produit pour les loyers, créez-en un,
     un code qui n'est pas un code de vente, par «~Ce code TVA n'est pas un code de vente : un bail porte un code de vente ou hors champ.~» & un loyer est une vente & choisissez un code de vente \\ % R1962
 \end{keshrefus}
 
-%%── 6 ──
+%%── 7 ──
 \subsection{Noter les informations du bail}\label{sec:bail-informations}
 
 \keshconcept
@@ -298,7 +325,7 @@ La fiche garde des informations à titre de rappel~: l'échéance, le préavis, 
     un taux de référence illisible, comme «~1,7x~», par «~Saisissez un taux en pour cent, par exemple 1.75.~» & Kesh ne lit pas un taux dans ce texte & saisissez le taux en chiffres, sans le signe \% \\ % R1969
 \end{keshrefus}
 
-%%── 7 ──
+%%── 8 ──
 \subsection{Modifier, archiver et réactiver une fiche}\label{sec:bail-modifier}
 
 \keshconcept
@@ -350,7 +377,7 @@ Tout se modifie dans une fiche active, sauf le locataire et l'objet. Un changeme
     de réactiver une fiche active, par «~Cette fiche de bail est active~» & rien à réactiver & rechargez la page \\ % R580
 \end{keshrefus}
 
-%%── 8 ──
+%%── 9 ──
 \subsection{Ce que la fiche ne fait pas}\label{sec:bail-limites}
 
 \keshconcept
