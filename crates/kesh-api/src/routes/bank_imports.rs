@@ -940,13 +940,16 @@ fn money_to_string(m: kesh_core::types::Money) -> String {
 // Multi-statement filtering (§multi-stmt)
 // ---------------------------------------------------------------------------
 
-/// Normalise un IBAN pour comparaison stricte (espaces retirés, uppercase).
-pub(crate) fn normalize_iban(s: &str) -> String {
-    s.chars()
-        .filter(|c| !c.is_whitespace())
-        .collect::<String>()
-        .to_ascii_uppercase()
-}
+/// Normalise un IBAN pour comparaison stricte (espaces retirés, majuscules) :
+/// la normalisation unique de `kesh-qrbill` (#1512), réexportée pour
+/// `bank_import_fingerprint`.
+///
+/// Angle mort assumé : la capitalisation est celle d'Unicode, non plus
+/// seulement d'ASCII. Un IBAN de relevé CAMT portant un caractère non ASCII
+/// que cette capitalisation rend ASCII serait rapproché d'un IBAN ASCII ;
+/// aucune banque n'émet un tel IBAN, et l'IBAN du compte est ASCII par
+/// construction.
+pub(crate) use kesh_qrbill::validation::normalize_iban;
 
 struct StatementSelection {
     selected: ImportedStatement,

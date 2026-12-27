@@ -793,6 +793,6 @@ async fn mesure_500_propositions_contre_posted_elsewhere(pool: MySqlPool) {
         "MESURE AC12 : {n} réceptions, 500 propositions : bleu {d_bleu:?} ({} trouvées), \
          posted_elsewhere_for_page {d_deja:?} ({} trouvées)",
         bleu.len(),
-        deja.len()
+        deja.elsewhere.len()
     );
 }

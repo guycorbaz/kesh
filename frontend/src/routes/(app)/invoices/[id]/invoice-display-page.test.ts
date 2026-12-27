@@ -199,6 +199,25 @@ describe("fiche facture — quantité (v0171, #866)", () => {
   });
 });
 
+// #2201 — le prix unitaire s'affiche tel qu'il est enregistré : au centime, ou aux
+// quatre décimales s'il porte une fraction de centime (règle des autres montants de
+// la fiche, `formatExactAmount`).
+describe("fiche facture — prix unitaire (#2201)", () => {
+  it("`10.0049` ⇒ `10.0049`, `1500.0000` ⇒ `1’500.00` (mutation : formatInvoiceTotal remis)", async () => {
+    getInvoiceMock.mockResolvedValue(
+      invoice({
+        lines: [
+          { ...ligne(1, "1.0000"), unitPrice: "10.0049" },
+          { ...ligne(2, "1.0000"), unitPrice: "1500.0000" },
+        ],
+      } as unknown as Partial<InvoiceResponse>),
+    );
+    const { findAllByTestId } = render(Page);
+    const cells = await findAllByTestId("invoice-line-unit-price");
+    expect(cells.map((c) => c.textContent?.trim())).toEqual(["10.0049", "1’500.00"]);
+  });
+});
+
 describe("fiche facture — dates (v0171, #879)", () => {
   it("date `01.03.2026` (mutation M5 : site `invoice.date`)", async () => {
     getInvoiceMock.mockResolvedValue(invoice());

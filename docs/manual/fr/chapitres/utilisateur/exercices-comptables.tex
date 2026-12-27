@@ -1,147 +1,358 @@
 %%─────────────────────────────────────────────────────────────────────────────
 \section{Exercices comptables}\label{sec:exercices}
+\keshdebuttroisparties
 
-\subsection{Concept}
+%%── 1 ──
+\subsection{L'exercice et son état}
 
-Un exercice comptable est une période sur laquelle s'établissent les comptes annuels (bilan + compte de résultat). En Suisse, l'exercice est généralement civil (1\textsuperscript{er} janvier -- 31 décembre), mais d'autres périodes sont possibles (décalé, court, long).
+\keshconcept
 
-Si la liste des exercices n'a pas pu être chargée, voir le \S\ref{sec:liste-non-chargee}. % R1734
+Un \textbf{exercice} est la période que couvrent vos comptes annuels, le bilan et le compte de résultat. En Suisse, il va le plus souvent du 1\textsuperscript{er} janvier au 31 décembre. Un exercice est \emph{Ouvert} ou \emph{Clôturé}.
 
-\subsection{Création d'un nouvel exercice}
+\keshmiseenoeuvre
 
-\emph{Administration} → \emph{Exercices comptables} → \emph{Nouvel exercice}. Renseigner :
+\begin{keshetapes}
+    \item Ouvrez \emph{Administration} → \emph{Exercices comptables}. La liste donne le nom, les dates et le statut de chaque exercice.
+    \item Repérez l'icône de l'action, à droite de la ligne (liste ci-dessous).
+    \item Pour changer le nom d'un exercice, cliquez sur le crayon de sa ligne, corrigez, puis cliquez sur \emph{Enregistrer}.
+\end{keshetapes}
+
+\keshregles
 
 \begin{itemize}
-    \item \textbf{Date de début} et \textbf{Date de fin}.
-    \item \textbf{Libellé} : par exemple « Exercice 2026 ».
-    \item \textbf{Type} : Standard / Court / Long / Décalé.
+    \item Seul le nom d'un exercice se change, même après la clôture. Ses dates ne changent plus une fois l'exercice créé. % R001
+    \item Un exercice ne se supprime pas. % R002
+    \item Tous les rôles voient la liste. Seuls le \emph{Comptable} et l'\emph{Administrateur} créent, renomment et clôturent. % R003
+    \item Le journal d'audit garde la création, le changement de nom, la clôture et la réouverture (\S\ref{sec:tracabilite}). % R004
 \end{itemize}
 
-Le nouvel exercice s'ouvre vide. Les comptes du bilan y sont automatiquement reportés depuis l'exercice précédent, que celui-ci soit clôturé ou non~: le report est calculé depuis l'origine, à chaque lecture du bilan.
+\Needspace{5\baselineskip}
+\noindent\textbf{Les icônes d'une ligne}
 
-Un exercice \textbf{ne se crée pas avant un exercice clôturé} (depuis la v0.13.0)~: si un exercice dont la date de début est postérieure à celle demandée est déjà clôturé, Kesh refuse la création et nomme cet exercice --- son bilan, cumulatif, reprendrait tout ce que le nouvel exercice contiendrait. Pour créer malgré tout un exercice antérieur, un administrateur rouvre d'abord les exercices clôturés postérieurs, en commençant par le plus récent.
+Elles dépendent du statut de l'exercice et de votre rôle. % R080
 
-Dans une société passée en \textbf{multi-devises}, un exercice ne se crée pas non plus avant un exercice resté \textbf{mono-devise} --- un exercice clos avant l'activation, même rouvert depuis~: Kesh refuse et nomme cet exercice, et le rouvrir n'y change rien (\S\ref{sec:multi-devises-exercices}). Tout exercice créé dans une société multi-devises est multi-devises.
+\begin{itemize}
+    \item \emph{Préparer la clôture}~: une liste cochée.
+    \item \emph{Réévaluer les devises}~: deux flèches, dans un exercice multi-devises.
+    \item \emph{Renommer}~: un crayon.
+    \item \emph{Clôturer}~: un cadenas fermé.
+    \item \emph{Réouvrir}~: un cadenas ouvert.
+\end{itemize}
 
+Si la liste ne se charge pas, voir la \S\ref{sec:liste-non-chargee}. % R1734
+
+%%── 2 ──
+\subsection{Créer un exercice}\label{sec:creer-exercice}
+
+\keshconcept
+
+Le nouvel exercice reçoit les écritures de sa période. Il ne contient aucune écriture, mais son bilan reprend déjà les soldes de l'exercice précédent, clôturé ou non. Kesh les recalcule à chaque lecture, depuis votre première écriture.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Ouvrez \emph{Administration} → \emph{Exercices comptables}.
+    \item Cliquez sur \emph{Nouvel exercice}.
+    \item Corrigez le nom et les deux dates~: Kesh propose toujours l'année en cours.
+    \item Vérifiez les dates, qui ne se modifieront plus.
+    \item Cliquez sur \emph{Créer}.
+\end{keshetapes}
+
+\keshregles
+
+\begin{itemize}
+    \item Kesh ne borne pas la durée. Un exercice court, long ou décalé est admis. % R005
+    \item Kesh ne contrôle pas que les exercices se suivent. Une période sans exercice ne reçoit aucune écriture. % R006
+\end{itemize}
+
+\begin{keshrefus}
+    un nom vide, de plus de 50 caractères, ou déjà pris & le nom distingue les exercices & changez le nom \\ % R007
+    une date de fin qui ne suit pas la date de début & l'exercice serait vide ou à l'envers & corrigez les dates \\ % R008
+    des dates qui chevauchent un autre exercice & une date appartient à un seul exercice & corrigez les dates \\ % R009
+    un exercice placé avant un exercice clôturé & le bilan clôturé reprendrait ses écritures et changerait & un administrateur rouvre d'abord les exercices clôturés suivants (\S\ref{sec:reouverture-exercice}) \\ % R010
+    un exercice placé avant un exercice mono-devise, si la société est en multi-devises & les exercices mono-devise restent les plus anciens & rien à faire, même en rouvrant (\S\ref{sec:multi-devises-exercices}) \\ % R011
+\end{keshrefus}
+
+%%── 3 ──
 \subsection{Préparer la clôture}\label{sec:preparer-cloture}
 
-Avant de clôturer --- et à tout moment de l'année ---, le bouton \emph{Préparer la clôture} d'un exercice ouvert (\emph{Administration} → \emph{Exercices comptables}, colonne \emph{Actions}) ouvre un panneau qui passe l'exercice en revue~: neuf \textbf{contrôles préalables}, chacun avec son état --- \emph{Rien à signaler}, ou ce qui reste à faire --- et un lien vers l'écran où l'on agit. Le panneau est offert à \textbf{tous les rôles}, Consultation comprise~: il ne fait que lire.
+\keshconcept
 
-Le panneau ne bloque rien par lui-même~: \textbf{deux contrôles}, marqués \emph{Bloquant}, empêchent la clôture, parce que la clôture elle-même refuse dans ces cas --- l'exercice antérieur encore ouvert et, depuis la version~0.19.0, le compte en devise non réévalué. Les sept autres ne l'empêchent pas. Le dialogue de clôture en rappelle le résultat au-dessus de sa confirmation (« Aucun point à vérifier », ou la liste des points)~; une clôture se défait d'ailleurs par une réouverture motivée (\S\ref{sec:reouverture-exercice}).
+\emph{Préparer la clôture} passe l'exercice en revue. Kesh fait neuf contrôles. Pour chacun, il affiche \emph{Rien à signaler} ou ce qui reste à faire. Ouvrir le panneau ne change rien~: vous pouvez le faire toute l'année.
 
-\begin{description}
-    \item[Exercices antérieurs] Un exercice plus ancien est encore ouvert~: le panneau nomme le plus ancien, qu'il faut clôturer d'abord. Ce contrôle bloque, et c'est la clôture elle-même qui bloque (le bouton \emph{Clôturer} est alors désactivé).
-    \item[Transactions bancaires à rapprocher] Des transactions bancaires, importées ou saisies à la main, datées (date de comptabilisation bancaire) dans l'exercice, attendent leur rapprochement --- y compris celles que vous avez écartées des propositions. Lien~: \emph{Réconciliation bancaire} (\S\ref{sec:reconciliation})~; pour un compte PayPal, le lien \emph{Ouvrir la page PayPal}, à côté du compte, mène à la page PayPal (\S\ref{sec:comptes-paypal}), où ses transactions se rapprochent~; de même \emph{Ouvrir la page Stripe} pour un compte Stripe (\S\ref{sec:compte-stripe}), et \emph{Ouvrir la page Wise} pour un compte Wise (\S\ref{sec:comptes-wise}), où ses transactions se rapprochent de même.
-    \item[Relevés bancaires de fin d'exercice] Pour chaque compte bancaire, le relevé \textbf{avec solde} qui \textbf{se termine au plus tard le dernier jour de l'exercice} est comparé aux livres~: relevé manquant, relevé arrêté trop tôt, ou écart entre le solde du relevé et le solde comptable à sa date. Lien~: \emph{Comptes bancaires}.
-    \item[Factures en brouillon] Des factures client datées dans l'exercice n'ont jamais été validées~: elles ne sont pas en comptabilité. Lien~: la liste des factures, filtrée sur les brouillons de l'exercice.
-    \item[Documents fournisseur à traiter] Des documents déposés dans le dossier d'import, avec ou sans QR-code, attendent qu'une facture en soit créée, ou d'être retirés de la liste (\S\ref{sec:import-factures}). Lien~: \emph{Ouvrir les documents à traiter}.
-    \item[Écritures incohérentes] Des écritures déséquilibrées, à moins de deux lignes, datées hors de leur exercice, ou appartenant à un autre exercice mais datées dans celui-ci. Chaque écriture listée mène à sa fiche.
-    \item[Exercice suivant] Aucun exercice ne suit celui-ci~: créez-le pour y passer les écritures de l'année qui vient --- et pour contre-passer vos transitoires au début de cet exercice (\S\ref{sec:transitoires}). Bouton~: \emph{Créer l'exercice suivant}, qui ouvre la création d'un exercice (administrateur et comptable).
-    \item[Factures fournisseur en brouillon] Depuis la version~0.17.0~: des factures fournisseur datées dans l'exercice sont restées en \textbf{brouillon}~: jamais validées, leur achat n'est pas en comptabilité (\S\ref{sec:brouillon-fournisseur}). Le panneau nomme les \textbf{vingt premiers} brouillons, par leur numéro interne pour un brouillon qui en a gardé un (\S\ref{sec:numero-interne-fournisseur}), chacun menant à sa fiche, et dit «~… et N autres~» au-delà~; le lien \emph{Ouvrir les brouillons de factures fournisseurs} ouvre la liste des factures fournisseurs \textbf{filtrée sur les brouillons, de tous les exercices} (depuis la version~0.17.2)~: son compte peut donc dépasser celui du contrôle, qui ne compte que les brouillons datés dans l'exercice.
-    \item[Comptes en devise à réévaluer] Depuis la version~0.19.0, exercice multi-devises seulement~: un compte de bilan en devise a, au cours de clôture retenu par la société, un \textbf{écart} non nul --- il n'est pas (ou plus) réévalué ---, ou sa devise n'a \textbf{pas de cours de clôture} alors qu'il porte un solde. Ce contrôle \textbf{bloque}~: le bouton \emph{Clôturer} est désactivé, et la clôture refuse. Le panneau nomme les comptes concernés --- le numéro et le nom de chacun ouvrent son grand livre sur l'exercice contrôlé~; le lien ferme le panneau, que le \emph{Retour} du navigateur ne rouvre pas --- et, pour un comptable ou un administrateur, \textbf{montre directement l'aperçu} de la réévaluation (\S\ref{sec:reevaluation-devises})~; son bouton \emph{Réévaluer} passe les écritures montrées, puis le panneau relit les contrôles. Un compte \textbf{archivé} à écart non nul compte aussi~: réactivez-le pour le réévaluer. Il en va de même d'un compte rendu \textbf{non imputable} qui porte encore un solde~: l'aperçu le montre sans case à cocher, la clôture le compte~; rendez-le imputable pour le réévaluer. (Un compte en devise mouvementé ne reçoit pas de sous-compte, \S\ref{sec:devise-compte}~: il ne devient donc pas non imputable par ce chemin, d'où il ne pourrait plus revenir.) Un compte que vous ne réévaluez pas (poste non monétaire) bloque la clôture tant que son écart n'est pas nul~: tenez un tel poste sur un compte \textbf{en CHF}.
-\end{description}
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Ouvrez \emph{Administration} → \emph{Exercices comptables}.
+    \item Sur la ligne d'un exercice ouvert, cliquez sur l'icône \emph{Préparer la clôture}.
+    \item Traitez chaque point signalé, par le lien ou le bouton du contrôle quand il y en a un.
+    \item Rouvrez le panneau pour relire les contrôles.
+\end{keshetapes}
 
 \keshscreenshot{rd-controle-cloture.png}{Préparer la clôture : le contrôle bloquant « Comptes en devise à réévaluer » et son aperçu.}
 
-\paragraph{Ce que les contrôles ne disent pas.}
-\begin{itemize}
-    \item Les \textbf{documents fournisseur à traiter} ne sont pas bornés à l'exercice~: un document importé n'a pas de date comptable, seulement sa date d'import. Tous sont comptés --- y compris un document qui n'est pas une facture, tant qu'il n'est pas retiré de la liste.
-    \item Les \textbf{relevés de fin d'exercice} ne se comparent que pour les relevés qui portent un solde --- un CAMT ou un relevé saisi à la main avec ses soldes (\S\ref{sec:releve-manuel})~; un fichier CSV n'en porte pas (\S\ref{sec:import-bancaire}), ni un relevé saisi sans soldes, que ce contrôle ne lit pas. Un compte alimenté par CSV seulement, ou par des relevés saisis sans soldes seulement, un compte sans compte de grand livre lié, ou dont le compte lié est partagé avec un autre compte bancaire, est dit « non vérifiable », sans compter comme point à vérifier.
-    \item Ce contrôle n'examine que les comptes qui ont, dans l'exercice, une transaction importée ou saisie, un relevé avec solde ou une écriture sur leur compte de grand livre lié --- et ni les comptes archivés, ni ceux clôturés avant le début de l'exercice. Pour un compte clôturé pendant l'exercice, un relevé avec solde, arrêté à sa date de clôture, suffit.
-    \item Le relevé comparé est celui qui \textbf{se termine au plus tard le dernier jour de l'exercice}~: un relevé à cheval sur la fin d'année (du 15 au 15, ou une période choisie à l'export) ne compte pas, et le compte reste « relevé arrêté trop tôt » ou « relevé manquant ». Importez un relevé \textbf{arrêté au dernier jour de l'exercice}. Même cas quand un compte a un relevé avec soldes ancien et, à la fin de l'exercice, un relevé saisi \emph{sans} soldes~: ce dernier n'est pas lu, le contrôle voit un « relevé arrêté trop tôt » ou « manquant », donc un point à vérifier.
-    \item L'écart se calcule après avoir arrondi \textbf{chacun des deux soldes} (livres et relevé) au centime, un demi-centime s'arrondissant en s'éloignant de zéro~; un écart nul après cet arrondi n'est pas signalé, tout autre l'est au centime près. Ce n'est donc pas un seuil sur la différence brute~: des livres à 100,004 et un relevé à 99,996 (différence brute 0,008) ne donnent aucun écart, des livres à 100,005 et un relevé à 100,004 (différence brute 0,001) donnent 0,01 --- comme sur la page d'accueil, qui lit le même écart.
-    \item Les \textbf{factures en brouillon} et les \textbf{écritures incohérentes} sont toutes comptées, mais le panneau n'en \textbf{liste que les vingt premières} (par date). Pour les brouillons, le lien ouvre la liste complète~; pour les écritures, les suivantes apparaissent une fois les premières corrigées.
-    \item Seules les \textbf{factures client} en brouillon sont comptées, non les avoirs~: Kesh émet un avoir en une seule étape, sans brouillon (\S\ref{sec:avoirs})~; un avoir en brouillon ne pourrait venir que de données posées hors de Kesh.
-    \item L'\textbf{exercice suivant} est le premier qui commence après la fin de celui-ci, même s'il laisse un trou~: un exercice 2028 créé sans exercice 2027 compte comme suivant d'un exercice 2026, et le contrôle n'a alors rien à signaler.
-    \item Les \textbf{écritures incohérentes} ne peuvent provenir que de données héritées ou restaurées~: aucun chemin d'écriture actuel de Kesh n'en produit. Le contrôle ne vérifie pas que le compte de chaque ligne appartient bien au plan comptable du dossier de l'écriture (état que seule une intervention directe en base produirait).
-    \item Le panneau lit l'exercice \textbf{à un instant}~: il ne suit pas les saisies concurrentes. Un contrôle sans rien à signaler peut ne plus l'être une seconde plus tard (une transaction importée ou saisie entre-temps).
-    \item Aucun contrôle ne repère une \textbf{transitoire oubliée}~: une écriture de régularisation que vous n'avez pas contre-passée au début de l'exercice suivant ne se distingue d'aucune autre (\S\ref{sec:transitoires}).
-\end{itemize}
-
-\subsection{Clôture d'un exercice}
-
-\keshscreenshot{exercice-cloture.png}{Écran de clôture d'un exercice comptable.}  % TODO capture: ecran cloture exercice
-
-\emph{Administration} → \emph{Exercices comptables} → sélectionner l'exercice → \emph{Clôturer}. Le dialogue de confirmation rappelle d'abord le résultat des contrôles préalables (\S\ref{sec:preparer-cloture})~; il ne bloque la clôture que pour un compte en devise non réévalué (\emph{Réévaluez d'abord les comptes en devise}) --- un exercice antérieur ouvert, lui, désactive déjà le bouton de la ligne. Quand des \textbf{pièces à rattacher} viennent d'écritures de l'exercice (\S\ref{sec:pieces-justificatives}), il en dit le nombre et mène aux écritures comptables, sans empêcher la clôture~: après elle, une pièce se rattache encore à une écriture de l'exercice, mais ne s'en efface plus.
-
-Les exercices se clôturent \textbf{dans l'ordre} (depuis la v0.13.0)~: un exercice ne se clôture qu'après \textbf{tous ceux qui le précèdent}. Tant qu'un exercice antérieur est encore ouvert, le bouton \emph{Clôturer} est désactivé, et son infobulle nomme l'exercice à clôturer d'abord --- le plus ancien encore ouvert~; Kesh refuse de même la clôture demandée par l'API. Le bilan étant cumulatif depuis l'origine, clôturer un exercice en laissant ouvert un exercice antérieur laisserait son bilan changer après coup.
-
-La clôture est un simple \textbf{verrou} : elle ne génère aucune écriture. Le report des soldes de bilan d'un exercice à l'autre est \textbf{calculé en temps réel} depuis l'origine (report à-nouveau automatique), sans écriture de clôture ni de report à passer. La clôture :
+\keshregles
 
 \begin{itemize}
-    \item Verrouille l'exercice : plus aucune écriture ne peut y être \textbf{saisie} tant qu'il reste clôturé (immutabilité, CO art. 957-964). C'est aussi la clôture qui \textbf{ferme la modification}~: une écriture se modifie tant que son exercice est ouvert (sauf si l'une de ses lignes est lettrée~: elle se délettre d'abord). Un exercice ne se clôturant qu'après tous ceux qui le précèdent, aucun exercice postérieur n'est clôturé tant que le sien est ouvert. Si des données antérieures à la v0.13.0 (installation mise à jour, sauvegarde restaurée) portent déjà un exercice clôturé après un exercice ouvert, \textbf{rien} ne s'enregistre plus dans cet exercice ouvert --- ni saisie, ni règlement, ni modification, ni suppression~: le bilan étant cumulatif, toute écriture y changerait le bilan clos. L'écran des exercices le signale et indique comment rétablir l'ordre (\S\ref{sec:exercices-desordre}). La clôture ferme de même la \textbf{suppression} d'une écriture --- celle de l'exercice clôturé, et celle de tout exercice antérieur.
-    \item Inscrit l'opération dans le journal d'audit (\texttt{audit\_log}).
-    \item N'affecte pas le report à-nouveau, qui reste calculé automatiquement — les rapports finaux (bilan, compte de résultat, balance) demeurent consultables et exportables (CSV/PDF).
+    \item Tous les rôles ouvrent ce panneau. % R012
+    \item Si des comptes en devise sont à réévaluer, le \emph{Comptable} et l'\emph{Administrateur} voient aussi l'aperçu de la réévaluation. Le bouton \emph{Réévaluer} passe aussitôt les écritures montrées, sans autre confirmation. % R083
+    \item Deux contrôles, marqués \emph{Bloquant}, empêchent la clôture. Les sept autres ne l'empêchent pas. % R013
 \end{itemize}
 
-\begin{keshwarning}
-La clôture d'un exercice est une opération critique. Effectuez d'abord une sauvegarde complète. Une fois clôturé, l'exercice ne peut plus être modifié tant qu'il reste clôturé ; seul un administrateur peut le rouvrir (voir ci-dessous).
-\end{keshwarning}
-
-\subsection{Réouverture d'un exercice clôturé}\label{sec:reouverture-exercice}
-
-En cas d'erreur découverte après clôture, un \textbf{administrateur} peut rouvrir l'exercice directement depuis l'interface : \emph{Administration} → \emph{Exercices comptables} → bouton \emph{Réouvrir} (visible uniquement pour les administrateurs sur un exercice clôturé). Un \textbf{motif est obligatoire} ; il est conservé, avec l'auteur et l'horodatage, dans le journal d'audit (\texttt{audit\_log}). L'exercice rouvert redevient modifiable --- ses écritures saisies à la main se modifient de nouveau, si aucun exercice postérieur n'est clôturé et après délettrage pour celles dont une ligne est lettrée ---, puis pourra être re-clôturé.
-
-\begin{keshtip}
-On rouvre les exercices \textbf{du plus récent vers l'ancien} : si un exercice postérieur est encore clôturé, Kesh refuse la réouverture et indique lequel rouvrir d'abord. C'est l'ordre inverse de la clôture, qui va du plus ancien vers le plus récent~: ensemble, ils garantissent qu'aucun exercice ouvert ne précède un exercice clôturé. Effectuer cette opération avec parcimonie pour préserver l'intégrité légale.
-\end{keshtip}
-
-\subsubsection{Exercices dans le désordre --- données antérieures à la v0.13.0}\label{sec:exercices-desordre}
-
-Les exercices se clôturant désormais dans l'ordre, un exercice ouvert ne peut plus précéder un exercice clôturé. Des données plus anciennes --- une installation mise à jour, une sauvegarde restaurée --- peuvent pourtant porter cet état. Kesh le tolère sans le réparer d'office, et l'écran \emph{Exercices comptables} l'affiche dans un \textbf{bandeau d'avertissement}, visible de tous les rôles~: il nomme l'exercice ouvert le plus ancien, l'exercice clôturé qui le suit, et l'exercice clôturé le plus récent.
-
-Tant que l'ordre n'est pas rétabli, \textbf{rien ne s'enregistre} dans l'exercice ouvert concerné~: ni saisie, ni validation ou règlement de facture, ni paiement fournisseur, ni complément des soldes de départ, ni dévalidation, ni modification, ni suppression. Le bilan étant cumulatif, chacune de ces écritures changerait le bilan de l'exercice clôturé qui le suit. Le refus nomme cet exercice. Une contre-passation, datée du jour, n'est refusée que si l'exercice du jour est lui-même suivi d'un exercice clôturé~; une contre-passation au début de l'exercice suivant (\S\ref{sec:transitoires}), que si \textbf{cet} exercice est clôturé ou suivi d'un exercice clôturé~; l'annulation d'un rapprochement, d'un règlement, d'un solde, d'un paiement ou d'une facture fournisseur, datée de son écriture depuis la version~0.21.0 (\S\ref{sec:annuler-rapprochement}, \S\ref{sec:reglement-client}), que si l'exercice \textbf{de l'écriture} est suivi d'un exercice clôturé.
-
-\textbf{Des boutons offerts, puis refusés au clic.} Dans cet état, l'écran ne prévoit pas toujours le refus~: les boutons \emph{Annuler} d'un règlement client, d'un rapprochement bancaire, d'un paiement ou d'une facture fournisseur, et \emph{Contre-passer} sur une écriture, restent affichés --- de même \emph{Contre-passer au début de l'exercice suivant} quand cet exercice, ouvert, est suivi d'un exercice clôturé ---, et le complément des soldes de départ reste proposé. Le clic est alors refusé, avec un message qui nomme l'exercice clôturé~: rien n'a été enregistré. Rétablissez l'ordre ci-dessous, puis recommencez (issue \#568).
-
-Pour rétablir l'ordre, \textbf{dans cet ordre}~:
-
-\begin{enumerate}
-    \item \textbf{Si les comptes de l'exercice ouvert sont arrêtés}, clôturez-le --- c'est la réparation directe, ouverte au Comptable~: aucun exercice antérieur n'étant ouvert, Kesh l'accepte. S'il reste d'autres exercices ouverts suivis d'un exercice clôturé, clôturez-les à leur tour, \textbf{du plus ancien au plus récent}~; le bandeau disparaît quand l'ordre est rétabli.
-    \item \textbf{Sinon}, un administrateur rouvre les exercices clôturés postérieurs, \textbf{en commençant par le plus récent} (celui que le bandeau nomme en dernier) et jusqu'à celui qui suit l'exercice ouvert (\S\ref{sec:reouverture-exercice}). Rouvrir d'abord l'exercice clôturé le plus proche est refusé dès qu'un exercice plus récent est clôturé.
-\end{enumerate}
-
-\subsection{Reprise de comptabilité — soldes de départ}\label{sec:soldes-depart}
-
-Si vous migrez vers Kesh depuis un autre logiciel comptable, l'écran \emph{Administration} → \emph{Soldes de départ} (réservé aux rôles Comptable et Administrateur) vous permet de reprendre le bilan de clôture de votre ancienne comptabilité en une seule saisie :
-
-\begin{keshwarning}
-\textbf{Saisissez l'ouverture ici avant tout solde d'ouverture de compte bancaire.} Un solde saisi avec un compte bancaire (\S\ref{sec:solde-ouverture-compte-bancaire}) passe une écriture~: l'écran passe alors en mode \emph{compléter}, l'ouverture générale n'est plus proposée, et les soldes de départ des autres comptes se saisissent un à un --- le compte de la banque n'y figure plus, il est mouvementé.
-\end{keshwarning}
-
-\begin{enumerate}
-    \item \textbf{Préparez le bilan de clôture} de votre ancien logiciel (actifs, passifs, capitaux propres, report à-nouveau accumulé).
-    \item \textbf{Ouvrez l'écran} : la grille liste vos comptes de bilan actifs et postables (actifs et passifs — jamais les comptes de produits ou de charges, qui fausseraient le résultat de l'exercice).
-    \item \textbf{Saisissez les soldes} colonne Débit ou Crédit, ligne par ligne. Le total débit, le total crédit et la différence s'affichent en direct. Un solde se lit comme le montant d'une écriture (cf. \emph{Saisie d'une écriture en partie double})~: point ou virgule décimale, quatre décimales au plus, apostrophe des milliers (\texttt{1'250})~; un espace avant ou après le montant, collé depuis un tableur, est ignoré. \textbf{\texttt{1.250} est refusé comme ambigu}~: écrivez \texttt{1'250} pour mille deux cent cinquante francs, ou \texttt{1.25} pour un franc vingt-cinq~; le message s'affiche sous la ligne, et l'écriture ne se génère pas tant qu'une ligne porte un montant ambigu ou illisible. Depuis la version~0.18.0~; avant, \texttt{1.250} était lu un franc vingt-cinq sans avertissement.
-    \item \textbf{Équilibrez via le report à-nouveau} : posez votre report accumulé sur le compte de rôle \emph{Bénéfice/perte reporté} (2970 dans les plans standards) — au crédit pour un bénéfice cumulé, au \textbf{débit} pour une perte reportée.
-    \item \textbf{Générez} : le bouton \emph{Générer l'écriture d'ouverture} (actif seulement une fois la saisie équilibrée) crée \textbf{une écriture OD équilibrée datée au 1\textsuperscript{er} jour de votre premier exercice}. Votre bilan est juste dès le premier jour.
-\end{enumerate}
-
-Sous la grille, Kesh affiche aussi le total des \textbf{Actifs}, celui des \textbf{Passifs et capitaux} (compte de report exclu), et le \textbf{montant à porter au compte de report} pour équilibrer — au crédit s'il est positif, au débit s'il est négatif. Quand la saisie est équilibrée \textbf{sans rien sur le compte de report}, un avertissement le signale~: soit l'écart a été mis sur un autre compte, soit votre report vaut réellement zéro. Il ne bloque pas la génération. Deux variantes le remplacent quand aucun compte en service ne porte le rôle \emph{Bénéfice/perte reporté}, ou quand ce compte n'est pas imputable.
-
-\begin{keshwarning}
-\textbf{Le montant à porter aide la saisie, il ne contrôle rien une fois la saisie équilibrée.} Si le report a été mis par erreur sur un autre compte de passif, ce montant est compté dans les passifs, et le montant à porter vaut zéro. \textbf{Le vrai contrôle} est de comparer les totaux Actifs et Passifs affichés à ceux du bilan de votre ancienne comptabilité~: ils doivent être identiques.
-\end{keshwarning}
-
-\begin{keshnote}
-La génération n'est disponible que tant que la société ne contient \textbf{aucune écriture} (dans aucun exercice). Ensuite, l'écriture d'ouverture se \textbf{modifie} comme toute écriture saisie à la main~: si vous avez inversé débit et crédit, ouvrez sa fiche (\emph{Écritures}, première écriture du premier exercice), \emph{Modifier}, corrigez et validez --- tant que l'exercice est ouvert et hors période verrouillée, et après l'avoir délettrée si l'une de ses lignes est lettrée (ses lignes de bilan sont lettrables~: par exemple le solde d'ouverture d'un compte de passif avec l'écriture, saisie à la main, qui le règle~; les encaissements des factures, eux, se lettrent d'eux-mêmes avec leur facture, une ligne de pièce ne se lettrant pas à la main). L'écran reste en mode \emph{compléter}. Elle se \textbf{supprime} aussi, dans le même cadre~: si elle est la \textbf{seule} écriture de la société, la société redevient vierge et la \textbf{génération est de nouveau proposée} --- la nouvelle écriture d'ouverture reçoit alors le numéro~2, pas le~1, car un numéro n'est jamais réattribué (le trou s'explique par la trace de la suppression au journal d'audit). Si d'autres écritures existent, la génération reste refusée~: les comptes de l'ouverture \textbf{sans autre mouvement} redeviennent complétables, mais un compte \textbf{déjà mouvementé ailleurs} --- typiquement la banque --- ne l'est pas~; son solde de départ se ressaisit à la main, par une écriture d'OD. Un complément se supprime comme l'ouverture. \emph{Limite~: rien ne la distingue plus d'une autre écriture~; rien n'empêche donc d'y ajouter une ligne de résultat, ce que la génération refuse.}
-\end{keshnote}
-
-\subsubsection{Compléter un compte oublié}
-
-Une fois l'ouverture générée, l'écran passe en mode \emph{compléter}~: sous le rappel de ce qui a été généré, il propose les comptes de bilan --- actifs et passifs --- \textbf{jamais mouvementés}~: en service, imputables, sans aucune ligne d'écriture dans aucun exercice. Il faut pour cela un compte de rôle \emph{Bénéfice/perte reporté} en service et imputable et, pour une régularisation, un exercice ouvert qui couvre la date du jour~; à défaut, l'écran dit ce qui manque. Saisissez le solde des seuls comptes oubliés, puis \emph{Compléter}~: Kesh crée une écriture OD «~Complément des soldes de départ~», dont il \textbf{calcule lui-même la contrepartie} sur le compte de rôle \emph{Bénéfice/perte reporté}~: elle équilibre l'ensemble des lignes saisies --- au crédit quand leurs débits l'emportent (un actif oublié, saisi au débit), au débit dans le cas contraire (un passif, saisi au crédit). Si les lignes saisies s'équilibrent entre elles, il n'y a pas de contrepartie.
+{\renewcommand{\keshtitrerefus}{Le contrôle}\renewcommand{\keshtitrepourquoi}{Ce qu'il signale}\renewcommand{\keshtitrequefaire}{Que faire}%
+\begin{keshrefus}
+    \emph{Exercices antérieurs} (\emph{Bloquant}) & un exercice plus ancien est encore ouvert & clôturez d'abord celui que Kesh nomme \\ % R014
+    \emph{Transactions bancaires à rapprocher} & des transactions de l'exercice n'ont pas d'écriture, y compris celles que vous avez rejetées & rapprochez-les (\S\ref{sec:reconciliation}), ou sur la page du prestataire (\S\ref{sec:comptes-prestataires}) \\ % R015
+    \emph{Relevés bancaires de fin d'exercice} & un relevé manque, s'arrête trop tôt ou s'écarte des livres & voir la \S\ref{sec:controle-releves} \\ % R016
+    \emph{Factures en brouillon} & des factures client de l'exercice ne sont pas validées, donc pas en comptabilité & validez-les ou supprimez-les \\ % R017
+    \emph{Documents fournisseur à traiter} & des documents importés attendent une facture & traitez-les ou retirez-les de la liste (\S\ref{sec:import-factures}) \\ % R018
+    \emph{Écritures incohérentes} & une écriture est déséquilibrée, a moins de deux lignes, ou porte une date hors de son exercice & ouvrez chaque écriture par son lien, puis demandez conseil avant de corriger \\ % R019
+    \emph{Exercice suivant} & aucun exercice ne commence après celui-ci & cliquez sur \emph{Créer l'exercice suivant}, puis corrigez le nom et les dates proposés \\ % R020
+    \emph{Factures fournisseur en brouillon} & des factures fournisseur de l'exercice ne sont pas validées & validez-les ou supprimez-les (\S\ref{sec:brouillon-fournisseur}) \\ % R021
+    \emph{Comptes en devise à réévaluer} (\emph{Bloquant}) & un compte de bilan en devise n'est pas au cours de clôture, ou ce cours manque & récupérez ou saisissez le cours s'il manque, puis cliquez sur \emph{Réévaluer} (\S\ref{sec:reevaluation-devises}) \\ % R022
+\end{keshrefus}}
 
 \begin{itemize}
-    \item \textbf{La date.} Si votre premier exercice est encore ouvert et que son premier jour n'est pas dans la période verrouillée, le complément est daté de ce premier jour~: le compte oublié faisait partie de l'ouverture, et les soldes d'ouverture --- donc tout rapport déjà tiré sur cet exercice --- en sont modifiés. Si un exercice suivant est déjà clôturé --- ce qui ne se rencontre plus qu'avec des données antérieures à la v0.13.0, les exercices se clôturant désormais dans l'ordre ---, le complément est \textbf{refusé} tant qu'il l'est (\S\ref{sec:exercices-desordre})~: il changerait son bilan reporté. \keshAttention\ L'écran ne le prévoit pas et propose le complément~; le refus vient à l'enregistrement, et nomme l'exercice clôturé. Sinon, le complément est une \textbf{régularisation datée du jour}, dans l'exercice ouvert qui couvre cette date. La date annoncée par l'écran est indicative~; elle est confirmée à l'enregistrement.
-    \item \textbf{Le jour est celui de Zurich}, même entre minuit et deux heures du matin (\S\ref{sec:date-du-jour})~: le 1\textsuperscript{er} janvier à minuit et demi, une régularisation est datée du 1\textsuperscript{er} janvier, dans le nouvel exercice.
-    \item \textbf{La numérotation.} Daté du premier jour, le complément porte pourtant le numéro suivant du journal~: dans cet exercice, l'ordre des numéros cesse de suivre l'ordre des dates.
+    \item Le panneau nomme au plus vingt factures, vingt écritures ou vingt comptes en devise par contrôle. Le nombre affiché, lui, est complet. % R023
+    \item Les documents fournisseur sont comptés sans tenir compte de l'exercice, car un document importé n'a pas de date comptable. % R024
+    \item Le lien vers les brouillons fournisseur ouvre ceux de tous les exercices. La liste peut donc être plus longue que le nombre affiché. % R025
+    \item Kesh ne produit pas d'écriture incohérente. Une telle écriture vient de données anciennes ou restaurées. % R026
+    \item Kesh ne repère pas une \textbf{transitoire oubliée}, que vous n'auriez pas contre-passée au début de l'exercice suivant (\S\ref{sec:transitoires}). % R027
+    \item Le panneau décrit l'exercice au moment où vous l'ouvrez. Une saisie faite ensuite n'y paraît pas. % R028
 \end{itemize}
 
-\begin{keshnote}
-\textbf{Un montant faux sur un compte déjà saisi ne se complète pas}~: le compte est mouvementé. On le corrige dans le journal --- d'abord en \textbf{modifiant} l'écriture fautive depuis sa fiche, tant que l'exercice est ouvert (après l'avoir délettrée si l'une de ses lignes est lettrée)~; sinon en la \textbf{contre-passant}, ou par une écriture de correction. Une modification qui \textbf{retire} la ligne d'un compte le rend de nouveau complétable. Une écriture contre-passée garde ses lignes~: ses comptes restent mouvementés. En particulier, \textbf{après la contre-passation de toute l'écriture d'ouverture, plus aucun de ses comptes n'est complétable}~; les soldes justes se saisissent alors par une écriture manuelle. À l'inverse, la \textbf{dévalidation d'une facture} supprime son écriture~: un compte dont c'était le seul mouvement redevient complétable.
-\end{keshnote}
+%%── 4 ──
+\subsection{Le contrôle des relevés de fin d'exercice}\label{sec:controle-releves}
 
-\begin{keshtip}
-L'écriture d'ouverture est datée au premier jour du \textbf{premier} exercice existant. Ses dates se choisissent à l'assistant de démarrage (\S\ref{sec:premier-exercice}) et ne se modifient plus ensuite~: pour un exercice décalé, choisissez-les là. Pour une reprise antérieure à ce premier exercice, créez d'abord l'exercice voulu via \emph{Administration} → \emph{Exercices comptables}, avant de générer l'ouverture. Un exercice antérieur créé \emph{après} la génération devient à son tour le premier~: un complément serait alors daté de son premier jour, et non de celui de l'écriture d'ouverture. (Cette création est refusée si un exercice postérieur est déjà clôturé --- voir la création d'un nouvel exercice.)
-\end{keshtip}
+\keshconcept
+
+Pour chaque compte bancaire, Kesh prend le dernier relevé \textbf{avec solde} de l'exercice. Il compare ce solde à celui de vos livres, à la même date.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Demandez à la banque un relevé arrêté au dernier jour de l'exercice.
+    \item Importez-le (\S\ref{sec:import-dans-kesh}), ou saisissez-le à la main avec ses deux soldes (\S\ref{sec:releve-manuel}).
+    \item Rouvrez \emph{Préparer la clôture} et relisez le contrôle.
+\end{keshetapes}
+
+\keshregles
+
+{\renewcommand{\keshtitrerefus}{Ce que dit Kesh}\renewcommand{\keshtitrepourquoi}{Pourquoi}\renewcommand{\keshtitrequefaire}{Que faire}%
+\begin{keshrefus}
+    aucun relevé avec solde arrêté dans l'exercice & les relevés du compte finissent tous avant ou après l'exercice & importez un relevé arrêté au dernier jour \\ % R029
+    le dernier relevé avec solde s'arrête avant la fin & les derniers jours ne sont pas couverts & importez la suite, jusqu'au dernier jour \\ % R030
+    un écart entre les livres et le relevé & une opération manque ou figure deux fois & rapprochez les transactions, puis cherchez l'écart \\ % R031
+    non vérifiable, sans compte de grand livre lié ou avec un compte partagé & Kesh ne peut pas comparer & reliez le compte bancaire à son propre compte (\S\ref{sec:comptes-bancaires}) \\ % R032
+    non vérifiable, aucun relevé ne porte de solde & un fichier CSV et un relevé saisi sans soldes n'en ont pas & comparez vous-même, ou saisissez un relevé avec ses soldes \\ % R033
+\end{keshrefus}}
+
+\begin{itemize}
+    \item Un relevé à cheval sur la fin de l'exercice ne compte pas~: il doit se terminer au plus tard le dernier jour. % R034
+    \item Un compte non vérifiable n'est pas compté parmi les points à vérifier. % R035
+    \item Kesh examine les comptes qui ont une transaction, un relevé avec solde ou une écriture dans l'exercice. Il laisse de côté les comptes archivés et ceux clôturés avant l'exercice. % R036
+    \item Pour un compte clôturé pendant l'exercice, un relevé arrêté à sa date de clôture suffit. % R037
+    \item Kesh arrondit chaque solde au centime avant de les comparer, comme sur la page d'accueil. % R038
+\end{itemize}
+
+%%── 5 ──
+\subsection{Clôturer un exercice}\label{sec:cloturer-exercice}
+
+\keshconcept
+
+La clôture \textbf{verrouille} l'exercice. Elle ne passe aucune écriture. Les soldes du bilan passent d'eux-mêmes à l'exercice suivant, sans écriture de report.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Faites une \emph{Sauvegarde complète}, ou demandez-la à l'administrateur.
+    \item Ouvrez \emph{Administration} → \emph{Exercices comptables}.
+    \item Sur la ligne de l'exercice, cliquez sur l'icône \emph{Clôturer}.
+    \item Lisez les points à vérifier. Au besoin, cliquez sur \emph{Voir le détail dans «~Préparer la clôture~»}.
+    \item Cliquez sur \emph{Clôturer}.
+\end{keshetapes}
+
+\keshregles
+
+\begin{itemize}
+    \item Après la clôture, plus rien ne s'écrit, ne se modifie ni ne se supprime dans l'exercice. Il en va de même des exercices plus anciens. % R039
+    \item Une écriture saisie à la main dans un exercice clôturé se corrige encore par une contre-passation, datée du jour (\S\ref{sec:contre-passation}). % R040
+    \item Les rapports de l'exercice restent consultables et exportables. % R041
+    \item Un administrateur peut rouvrir l'exercice (\S\ref{sec:reouverture-exercice}). % R042
+    \item Si Kesh n'a pas pu lire les contrôles, \emph{Clôturer} reste actif. Kesh refait alors les deux contrôles bloquants avant de clôturer. % R043
+    \item Des \textbf{pièces à rattacher} peuvent venir d'écritures de l'exercice (\S\ref{sec:pieces-justificatives}). Le dialogue en dit le nombre et mène aux écritures comptables. Il n'empêche pas la clôture. % R1735
+    \item Après la clôture, une pièce se rattache encore à une écriture de l'exercice, mais ne s'en efface plus. % R1736
+\end{itemize}
+
+\begin{keshrefus}
+    un exercice que précède un exercice ouvert~: l'icône est grisée & le bilan se calcule depuis l'origine~: il changerait après coup & clôturez du plus ancien au plus récent. L'infobulle nomme le premier \\ % R044
+    un exercice multi-devises dont un compte n'est pas réévalué & le bilan ne serait pas au cours de clôture & réévaluez les comptes (\S\ref{sec:reevaluation-devises}) \\ % R045
+\end{keshrefus}
+
+%%── 6 ──
+\subsection{Rouvrir un exercice clôturé}\label{sec:reouverture-exercice}
+
+\keshconcept
+
+Rouvrir un exercice permet d'y corriger une erreur trouvée après la clôture. Son bilan peut alors changer. N'y recourez que si une écriture dans l'exercice en cours ne suffit pas.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Ouvrez \emph{Administration} → \emph{Exercices comptables}.
+    \item Sur la ligne de l'exercice clôturé, cliquez sur l'icône \emph{Réouvrir}.
+    \item Saisissez le \emph{Motif de la réouverture}.
+    \item Cliquez sur \emph{Rouvrir l'exercice}.
+    \item Corrigez, puis clôturez de nouveau l'exercice.
+\end{keshetapes}
+
+\keshregles
+
+\begin{itemize}
+    \item Seul l'\emph{Administrateur} rouvre un exercice. Une clé API ne le peut pas. % R046
+    \item Le motif est obligatoire et compte 500 caractères au plus. Le journal d'audit le garde, avec l'auteur et la date. % R047
+    \item Les exercices se rouvrent du plus récent au plus ancien. L'icône est grisée tant qu'un exercice plus récent est clôturé, et l'infobulle nomme celui par lequel commencer. % R048
+    \item Une écriture de l'exercice rouvert se modifie de nouveau, aux conditions habituelles (\S\ref{sec:modifier-ecriture}). % R049
+\end{itemize}
+
+%%── 7 ──
+\subsection{Quand un exercice ouvert précède un exercice clôturé}\label{sec:exercices-desordre}
+
+\keshconcept
+
+Kesh ne permet plus cet état, mais des données anciennes ou une sauvegarde restaurée peuvent le porter. Un avertissement paraît alors en haut de \emph{Exercices comptables}. Rien ne s'enregistre plus dans l'exercice ouvert~: chaque écriture changerait le bilan de l'exercice clôturé qui le suit.
+
+\keshmiseenoeuvre
+
+Si les comptes de l'exercice ouvert sont arrêtés, clôturez-le.
+
+\begin{keshetapes}
+    \item Clôturez l'exercice ouvert que nomme l'avertissement.
+    \item Clôturez de même les exercices ouverts suivants, du plus ancien au plus récent.
+    \item Arrêtez-vous quand l'avertissement disparaît.
+\end{keshetapes}
+
+\Needspace{5\baselineskip}
+Sinon, demandez à un administrateur de rouvrir les exercices clôturés.
+
+\begin{keshetapes}
+    \item Rouvrez l'exercice clôturé le plus récent, que l'avertissement nomme en dernier.
+    \item Continuez vers le plus ancien, jusqu'à celui qui suit l'exercice ouvert.
+\end{keshetapes}
+
+\keshregles
+
+\begin{itemize}
+    \item Tous les rôles voient l'avertissement. % R050
+    \item Le refus vaut pour tout ce qui passe ou supprime une écriture~: saisie, facture, règlement, paiement, complément des soldes de départ, modification, suppression. % R051
+    \item Certains boutons restent affichés, puis Kesh refuse au clic. C'est le cas d'\emph{Annuler le règlement}, d'\emph{Annuler le rapprochement} et d'\emph{Annuler la facture}, pour une facture fournisseur. C'est aussi le cas de \emph{Contre-passer} et de \emph{Compléter}. \emph{Contre-passer au début de l'exercice suivant} est refusé de même, si l'exercice clôturé vient après ce dernier. Le message nomme l'exercice clôturé, et rien n'est enregistré. % R052
+    \item C'est l'exercice où tombe la nouvelle écriture qui compte. Une contre-passation du jour reste donc possible si aucun exercice clôturé ne suit l'exercice du jour. Une annulation, elle, porte la date de l'écriture d'origine~: c'est l'exercice de cette écriture qui compte. % R053
+\end{itemize}
+
+%%── 8 ──
+\subsection{Reprendre une comptabilité existante~: les soldes de départ}\label{sec:soldes-depart}
+
+\keshconcept
+
+Vous teniez vos comptes ailleurs. L'écran \emph{Soldes de départ} reprend le bilan de clôture de votre ancienne comptabilité, en une seule écriture. Kesh la date du premier jour de votre premier exercice.
+
+\begin{keshwarning}
+Saisissez les soldes de départ avant tout solde d'ouverture d'un compte bancaire (\S\ref{sec:solde-ouverture-compte-bancaire}). Ce solde passe une écriture, et Kesh ne propose plus ensuite que de compléter les comptes un à un.
+\end{keshwarning}
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Préparez le bilan de clôture de votre ancienne comptabilité.
+    \item Vérifiez que votre premier exercice commence le lendemain de ce bilan.
+    \item S'il commence plus tard, créez d'abord un exercice qui commence ce lendemain et finit la veille du premier exercice (\S\ref{sec:creer-exercice}). % R081
+    \item Ouvrez \emph{Administration} → \emph{Soldes de départ}.
+    \item Saisissez chaque solde, au débit ou au crédit.
+    \item Portez le report à nouveau sur le compte 2970 «~Bénéfice/perte reporté~»~: un bénéfice au crédit, une perte au débit.
+    \item Comparez les totaux \emph{Actifs} et \emph{Passifs et capitaux} à ceux de l'ancien bilan.
+    \item Cliquez sur \emph{Générer l'écriture d'ouverture}.
+\end{keshetapes}
+
+\keshregles
+
+\begin{itemize}
+    \item Seuls le \emph{Comptable} et l'\emph{Administrateur} ouvrent cet écran. % R054
+    \item Les dates du premier exercice se choisissent à la mise en place, et ne changent plus (\S\ref{sec:premier-exercice}). Pour un exercice décalé, choisissez-les là. % R082
+    \item La grille montre les comptes d'actif et de passif en service et imputables. Les produits et les charges n'y sont pas~: ils fausseraient le résultat. % R055
+    \item Un solde accepte un point ou une virgule, quatre décimales au plus, et l'apostrophe des milliers~: \texttt{1'250}. % R056
+    \item Saisir une colonne vide l'autre~: un compte n'a qu'un solde. % R057
+    \item Kesh calcule le \emph{Montant à porter au compte de report}, au débit ou au crédit. % R058
+    \item Ce montant aide à équilibrer, mais ne prouve rien. Un report mis par erreur sur un autre passif donne aussi une saisie équilibrée. Seule la comparaison avec l'ancien bilan le montre. % R059
+    \item Kesh avertit, sans bloquer, si la saisie est équilibrée sans rien sur le compte de report. Il avertit aussi si aucun compte utilisable n'a le rôle \emph{Bénéfice/perte reporté}. % R060
+    \item Un compte en devise se saisit dans sa devise (\S\ref{sec:ouverture-devise}). % R061
+\end{itemize}
+
+\begin{keshrefus}
+    un montant ambigu, comme \texttt{1.250} & il peut valoir mille deux cent cinquante, ou un franc vingt-cinq & écrivez \texttt{1'250} ou \texttt{1.25} \\ % R062
+    une saisie déséquilibrée~: le bouton reste grisé & une écriture est toujours équilibrée & corrigez jusqu'à une différence nulle \\ % R063
+    la génération dans une société qui a déjà une écriture & l'ouverture ne se fait qu'une fois & complétez un compte oublié (\S\ref{sec:completer-ouverture}), ou corrigez (\S\ref{sec:corriger-ouverture}) \\ % R064
+    la génération si le premier exercice est clôturé & plus rien ne s'y écrit & un administrateur rouvre les exercices jusqu'à celui-ci (\S\ref{sec:reouverture-exercice}) \\ % R065
+\end{keshrefus}
+
+%%── 9 ──
+\subsection{Compléter un compte oublié}\label{sec:completer-ouverture}
+
+\keshconcept
+
+Un compte de bilan manquait dans les soldes de départ. Kesh passe une seconde écriture, «~Complément des soldes de départ~». Vous saisissez le solde oublié, et Kesh porte la contrepartie sur le compte \emph{Bénéfice/perte reporté}.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Ouvrez \emph{Administration} → \emph{Soldes de départ}.
+    \item Sous \emph{Compléter un compte oublié}, lisez la date que portera l'écriture.
+    \item Saisissez le solde des seuls comptes oubliés.
+    \item Lisez la contrepartie que Kesh annonce.
+    \item Cliquez sur \emph{Compléter}, puis confirmez.
+\end{keshetapes}
+
+\keshregles
+
+\begin{itemize}
+    \item Kesh propose les comptes de bilan en service, imputables et \textbf{sans aucune écriture}, dans aucun exercice. % R066
+    \item Le complément porte la date du premier jour de votre premier exercice, si cet exercice est ouvert et ce jour hors de la période verrouillée. Les rapports déjà tirés sur cet exercice changent alors. % R067
+    \item Sinon, il porte la date du jour, dans l'exercice ouvert qui la contient. Ce jour est celui de Zurich (\S\ref{sec:date-du-jour}). % R068
+    \item Il reçoit le numéro suivant du journal. Un complément daté du premier jour porte donc un numéro plus grand que des écritures plus tardives. % R069
+    \item Si les lignes saisies s'équilibrent entre elles, il n'y a pas de contrepartie. % R070
+\end{itemize}
+
+{\renewcommand{\keshtitrerefus}{L'écran ne propose rien si…}%
+\begin{keshrefus}
+    aucun compte n'a le rôle \emph{Bénéfice/perte reporté}, ou s'il n'est pas imputable & la contrepartie y va & corrigez le compte dans le plan comptable (\S\ref{sec:modification-compte}) \\ % R071
+    aucun exercice ouvert ne contient la date du jour, quand il la faut & le complément n'aurait pas d'exercice & créez ou rouvrez l'exercice \\ % R072
+    tous les comptes ont déjà un mouvement & il n'y a rien à compléter & corrigez l'écriture fautive (\S\ref{sec:corriger-ouverture}) \\ % R073
+\end{keshrefus}}
+
+%%── 10 ──
+\subsection{Corriger un solde de départ faux}\label{sec:corriger-ouverture}
+
+\keshconcept
+
+L'écriture d'ouverture et son complément se corrigent comme toute écriture saisie à la main.
+
+\keshmiseenoeuvre
+
+\begin{keshetapes}
+    \item Ouvrez l'écriture d'ouverture dans \emph{Mensuel} → \emph{Écritures}. Elle porte la date du premier jour du premier exercice.
+    \item Cliquez sur \emph{Modifier}, corrigez les montants, puis cliquez sur \emph{Valider}.
+    \item Si \emph{Modifier} n'est pas offert, lisez le motif affiché et suivez la \S\ref{sec:modifier-ecriture}.
+\end{keshetapes}
+
+\keshregles
+
+\begin{itemize}
+    \item Gardez des comptes de bilan seulement. Kesh ne refuse pas une ligne de produit ou de charge ajoutée ici. % R074
+    \item Un compte retiré de l'écriture redevient complétable, s'il n'a pas d'autre mouvement. % R075
+    \item Si l'écriture d'ouverture est la seule de la société et que vous la supprimez, Kesh propose de nouveau de la générer. Elle reçoit alors un nouveau numéro. % R076
+    \item Si d'autres écritures existent, supprimer l'ouverture ne permet pas de la générer de nouveau. Complétez les comptes sans mouvement, et saisissez les autres soldes par une écriture. % R077
+    \item Une écriture contre-passée garde ses lignes~: ses comptes ne redeviennent pas complétables. % R078
+    \item Un exercice créé ensuite avant le premier devient le premier. Un complément prend alors la date de son premier jour. % R079
+\end{itemize}
+
+\keshfintroisparties
 

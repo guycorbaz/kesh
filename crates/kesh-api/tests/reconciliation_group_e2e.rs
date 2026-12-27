@@ -687,7 +687,7 @@ async fn la_recherche_d_un_credit_rend_les_factures_de_tous_les_clients(pool: My
     assert_eq!(body["maxDifference"], "1.00");
 }
 
-/// AC5, D4 — un débit : les factures fournisseur ouvertes, aucune facture
+/// AC5, D4 — un débit : les factures fournisseur validées, aucune facture
 /// client ; le montant signé.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn la_recherche_d_un_debit_rend_les_factures_fournisseur(pool: MySqlPool) {
@@ -2140,7 +2140,7 @@ async fn un_compte_d_ecart_en_devise_est_refuse(pool: MySqlPool) {
 }
 
 /// Revue P3, P3-4 (AC5) — un débit dont le montant exact est retenu par une
-/// facture ouverte d'un lot `generated` **de ce compte** : le `POST` refuse
+/// facture validée d'un lot `generated` **de ce compte** : le `POST` refuse
 /// tout groupe (`RECONCILIATION_SUPPLIER_PAYMENT_HOLD`, garde (d) de
 /// l'unitaire) ; la recherche n'offre donc rien et dit pourquoi
 /// (`heldByPaymentBatch`). Sans le lot, les mêmes factures sont offertes.
@@ -2157,7 +2157,7 @@ async fn la_recherche_reflete_la_retenue_d_un_lot(pool: MySqlPool) {
     // rendrait aussi `Null`).
     assert_retenue_nulle(&body);
 
-    // Une facture ouverte de 30.00 dans un lot `generated` du compte.
+    // Une facture validée de 30.00 dans un lot `generated` du compte.
     let retenue = ctx.facture_achat("FF-L", "30.00", "2026-06-01").await;
     let lot = sqlx::query(
         "INSERT INTO payment_batches (company_id, bank_account_id, status, \

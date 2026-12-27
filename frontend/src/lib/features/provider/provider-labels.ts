@@ -83,7 +83,7 @@ export function providerFailedLabel(code: string, details?: unknown): string {
 		case 'PROVIDER_TRANSACTION_ALREADY_POSTED':
 			return i18nMsg(
 				'provider-failed-already-posted',
-				'La transaction est déjà comptabilisée (l’autre côté est rattaché à son écriture) : rien n’a été écrit. Rechargez la page et rattachez-la à cette écriture.',
+				'La transaction est déjà comptabilisée par une écriture existante : rien n’a été écrit. Rechargez la page et rattachez-la à cette écriture.',
 			);
 		// Story 39-11d2 (AC-4) — le cours mensuel retenu manque (frais ou règle sur un solde en
 		// devise, conversion entre deux devises étrangères, part en devise d'un paiement groupé) :
@@ -123,7 +123,7 @@ export function providerToReviewLabel(code: string): string | null {
 		case 'already_posted':
 			return i18nMsg(
 				'provider-review-already-posted',
-				'Déjà comptabilisée : l’écriture existe et l’autre côté y est rattaché. Rattachez cette transaction à l’écriture, ne l’écrivez pas une seconde fois.',
+				'Déjà comptabilisée : une écriture porte déjà cette transaction. Rattachez la transaction à cette écriture, ne l’écrivez pas une seconde fois.',
 			);
 		default:
 			return null;

@@ -33,7 +33,7 @@ jobs:
     outputs:
       code: ${{ steps.decision.outputs.code }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - name: Tests du filtre
@@ -63,7 +63,7 @@ jobs:
       # installer la chaîne figée par `rust-toolchain.toml`.
       RUSTUP_TOOLCHAIN: stable
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Tests du script d'audit npm
         run: bash scripts/tests/ci-npm-audit.test.sh
@@ -169,7 +169,7 @@ jobs:
       # de 5 connexions est largement suffisant. Si une vraie contention apparaît,
       # ajouter `pool_max_conns=N` au query string DATABASE_URL (lu par sqlx).
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # C-31-2-3 (variante B) — le script testé sur toute PR, lancé sur un fork seulement :
       # même image (chaîne de miroirs avec reprise), mêmes variables, même port, même
@@ -334,7 +334,7 @@ jobs:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-node@v4
         with:
@@ -383,7 +383,7 @@ jobs:
     env:
       HAS_DH: ${{ secrets.DOCKERHUB_TOKEN != '' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # Story 15-11a (#550) — validation des deux compose distribués par Compose
       # lui-même (clé inconnue ou en double, interpolation mal formée).
       # Story 15-13a (#551) — `docker-compose.yml` exige ses deux mots de passe
@@ -506,7 +506,7 @@ jobs:
       # C-31-2-3 (variante B) — « true » sur une PR de fork : MariaDB par `docker run`.
       EST_FORK: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # Sur un fork, MariaDB démarre ici (cf. le job `backend`) ; le conteneur publie le
       # port 3306 sur l'hôte, où le backend (`--network=host`) le joint comme le service.

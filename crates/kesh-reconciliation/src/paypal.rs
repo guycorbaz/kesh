@@ -179,10 +179,17 @@ pub fn conversion_match(a: &BankTransaction, b: &BankTransaction) -> bool {
     }
 }
 
-/// L'identifiant PayPal d'une transaction, sans le suffixe des frais.
+/// L'identifiant que porte l'écriture d'une transaction PayPal
+/// ([`ProviderSpec::name_key`]) : son `transaction_id`, sans le suffixe des
+/// frais — « TXN <id> » pour le paiement comme pour ses frais.
+fn name_key(t: &BankTransaction) -> Option<&str> {
+    let id = t.transaction_id.as_deref()?;
+    Some(id.strip_suffix(PAYPAL_FEE_SUFFIX).unwrap_or(id))
+}
+
+/// [`name_key`], vide sans identifiant.
 fn paypal_id(t: &BankTransaction) -> &str {
-    let id = t.transaction_id.as_deref().unwrap_or("");
-    id.strip_suffix(PAYPAL_FEE_SUFFIX).unwrap_or(id)
+    name_key(t).unwrap_or("")
 }
 
 /// Libellé d'une écriture PayPal (AC-8) : « Frais PayPal <devise> · TXN
@@ -203,6 +210,7 @@ pub const SPEC: ProviderSpec = ProviderSpec {
     provider: PROVIDER,
     classify,
     match_key,
+    name_key,
     extract_ids: txn_ids_in,
     same_key_kind: one_key_kind,
     conversion_match,
@@ -263,8 +271,13 @@ mod tests {
         assert!(!entry_names(&SPEC, &autre, &principal, &[]));
         assert!(!entry_names(&SPEC, &frais, &des_frais, &[]), "{des_frais}");
         // L'écriture des frais nomme le retrait (elle porte « TXN <id> ») : la
-        // présélection l'écarte, elle n'est jamais rapprochée de l'autre côté.
+        // présélection l'écarte, elle n'est jamais rapprochée de l'autre côté, et
+        // reste rapprochée des frais.
         assert!(entry_names(&SPEC, &retrait, &des_frais, &[]));
+        // #2302 : parmi les écritures libres, les frais se nomment par
+        // l'identifiant du paiement ; le mouvement les en distingue.
+        assert_eq!((SPEC.name_key)(&frais), Some("0TESTRETRAIT00003"));
+        assert_eq!((SPEC.name_key)(&retrait), Some("0TESTRETRAIT00003"));
     }
 
     #[test]

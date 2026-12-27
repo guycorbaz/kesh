@@ -1,6 +1,6 @@
 -- Montage de TEST (Story v017-3b, #687) — jamais une base réelle.
 --
--- Amène une facture fournisseur créée par Kesh à `1 × 100.00`, taux 0, OUVERTE,
+-- Amène une facture fournisseur créée par Kesh à `1 × 100.00`, taux 0, VALIDÉE (`open`),
 -- à l'état exact qu'une version 0.16.x produisait pour `1 × 100.004` : la ligne de
 -- facture, le TTC, et les deux lignes de l'écriture d'achat (charge au débit,
 -- créanciers au crédit) à `100.0040`, l'écriture restant équilibrée.

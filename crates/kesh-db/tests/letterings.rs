@@ -1382,8 +1382,8 @@ async fn violations_des_anciens_reglements(pool: &MySqlPool) -> Vec<i64> {
 /// y ajoute l'invariant des pièces clientes ([`violations_des_pieces`]), sur des
 /// pièces posées par les gestes, et ses deux contrôles négatifs ; la Story
 /// 15-1a2-ii (AC9 part ii), les pièces fournisseurs — payée, paiement annulé,
-/// facture payée annulée (règlement détaché, puis contre-passé), ouverte — et
-/// trois contrôles négatifs (achat d'une facture ouverte, ancien règlement).
+/// facture payée annulée (règlement détaché, puis contre-passé), validée — et
+/// trois contrôles négatifs (achat d'une facture validée, ancien règlement).
 #[sqlx::test(migrations = "./test-schema")]
 async fn lettering_invariants(pool: MySqlPool) {
     let m = monde(&pool).await;
@@ -1848,13 +1848,13 @@ async fn lettering_invariants(pool: MySqlPool) {
             .unwrap();
         }
     };
-    // (1) une ligne `document` sur l'achat d'une facture OUVERTE.
+    // (1) une ligne `document` sur l'achat d'une facture VALIDÉE.
     let achat_ouvert = ligne_sur_b(achat(&pool, ouverte).await).await;
     poser(achat_ouvert, Some("document")).await;
     assert_eq!(
         violations_des_pieces(&pool).await,
         vec![achat_ouvert],
-        "facture ouverte"
+        "facture validée"
     );
     poser(achat_ouvert, None).await;
     // (2) une ligne `document` sur un ANCIEN règlement — annulé, puis détaché :

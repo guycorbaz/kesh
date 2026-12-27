@@ -124,7 +124,7 @@
 
 		{ "raw": "1e3", "kind": "unreadable", "serverAccepts": "1000" },
 		{ "raw": "1E3", "kind": "unreadable", "serverAccepts": "1000" },
-		{ "raw": "1,5e2", "kind": "unreadable", "serverAccepts": "150" },
+		{ "raw": "1,5e2", "kind": "unreadable" },
 		{ "raw": "5e-1", "kind": "unreadable", "serverAccepts": "0.5" },
 
 		{ "raw": "0.00000000000000000000000000001", "kind": "unreadable", "serverAccepts": "0" },

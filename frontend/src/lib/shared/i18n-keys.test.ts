@@ -1894,7 +1894,17 @@ const ATTENDU = {
 	// pièces, le bandeau, les dialogues *Rattacher* et *Effacer*, la fiche, la saisie, la clôture, le libellé.
 	// Story 41-7 (#235, 2026-12-26) : **5812**, relevé par la garde (« expected 5812 to be 5801 ») — l'aperçu PDF :
 	// neuf clés neuves, plus un second site de *Chargement* et de *Télécharger*.
-	sitesTotal: 5812,
+	// Story 114-3 (#1845) : **5738**, relevé par la garde (« expected 5738 to be 5736 ») — les deux textes du refus de dévalidation sous un exercice clôturé.
+	// Story 114-4 : **5824**, relevé par la garde (« expected 5824 to be 5736 ») — profil bancaire CSV
+	// (séparateurs, encodage, légendes des colonnes, erreur), page Utilisateurs (balisage et messages
+	// du script, ternaires en deux appels), page Carnet d'adresses (filtres, onglet, pagination).
+	// Fusion de 114-4 dans l'Epic 114 (114-3 déjà présente) : les deux côtés gardés ; **5826**, relevé par la garde (« expected 5826 to be 0 »).
+	// Story 114-5 (#1170) : **5737** — « Chargement… » (`common-loading`) au placeholder du champ de compte dont la liste est vide.
+	// Fusion de 114-5 dans l'Epic 114 (114-3 et 114-4 déjà présentes) : les deux côtés gardés ; **5827**, relevé par la garde (« expected 5827 to be 0 »).
+	// Story 114-6 : **5747**, relevé par la garde (« expected 5747 to be 5736 ») — + 11 sites, clés existantes : quatre en-têtes et cinq voisins de la fiche d'écriture (#1778), deux `aria-label` des Paramètres (#2194).
+	// Fusion de 114-6 dans l'Epic 114 (114-3, 114-4 et 114-5 déjà présentes) : les deux côtés gardés ; **5838**, relevé par la garde (« expected 5838 to be 0 »).
+	// Reprise de main (v0.30.0) : les deux côtés gardés ; 5812 + 102 = **5914**.
+	sitesTotal: 5914,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée

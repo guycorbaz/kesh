@@ -106,10 +106,10 @@ use kesh_db::repositories::{
 use kesh_db::retry::is_deadlock_error;
 use kesh_reconciliation::conversion::{ConversionSide, PlanError, SourceRate, plan_conversion};
 use kesh_reconciliation::provider_review::{
-    ENTRY_DESCRIPTION_MAX_CHARS, EntryKind, FAILED_ALREADY_POSTED, Proposal, ProviderAccount,
-    ProviderKind, ProviderSpec, Review, ReviewFinding, ReviewInput, ReviewProposal, SaleEntry,
-    SaleMovement, admits_link, admits_rule, build_review, conversion_halves, counts,
-    first_naming_entry, names_another, payment_date,
+    ENTRY_DESCRIPTION_MAX_CHARS, EntryKind, FAILED_ALREADY_POSTED, FreeNames, Proposal,
+    ProviderAccount, ProviderKind, ProviderSpec, Review, ReviewFinding, ReviewInput,
+    ReviewProposal, SaleEntry, SaleMovement, admits_link, admits_rule, build_review,
+    conversion_halves, counts, first_naming_entry, names_another, payment_date,
 };
 use kesh_reconciliation::{ReconciliationError, rule_matches, with_account_locks};
 use rust_decimal::Decimal;
@@ -213,7 +213,7 @@ pub struct LoadedReview {
     /// Les transactions pending revues.
     pub pending: Vec<BankTransaction>,
     /// Celles qui sont **déjà comptabilisées** de l'autre côté : transaction →
-    /// écriture ([`already_posted_in_review`]). La revue commune s'en sert pour
+    /// écriture ([`already_posted_entries`]). La revue commune s'en sert pour
     /// les genres qui écrivent ; un prestataire qui décide d'un genre propre
     /// qui écrit la lit ici (`ReviewFinding::already_posted`).
     pub already_posted: HashMap<i64, i64>,
@@ -336,8 +336,14 @@ pub async fn load_review_in_tx(
     let rules = reconciliation_rules::find_active_for_company(&mut **tx, company_id).await?;
     let rule_account_ids = reads::rule_account_ids(&mut **tx, company_id).await?;
     let primary = reads::primary_ledger_account_id(&mut **tx, company_id).await?;
-    let already_posted =
-        already_posted_in_review(tx, company_id, spec, &balances, &pending).await?;
+    let already_posted = already_posted_entries(
+        tx,
+        company_id,
+        spec,
+        &balances.iter().collect::<Vec<_>>(),
+        &pending,
+    )
+    .await?;
 
     let review = build_review(
         &ReviewInput {
@@ -360,29 +366,40 @@ pub async fn load_review_in_tx(
     })
 }
 
-/// Les transactions `pending` **déjà comptabilisées** (correctif « une
-/// transaction de prestataire n'est écrite qu'une fois », #1538) : pour chaque
-/// compte bancaire du prestataire lié à un compte du plan, la présélection lue
-/// par page ([`reconciliation_link::posted_elsewhere_for_page`] : une écriture
-/// vivante, hors règlement, dont le mouvement sur ce compte du plan égale le
-/// montant de la transaction et qui est rapprochée de **l'autre côté** — un
-/// autre compte bancaire, sens contraire), puis la première écriture qui
-/// **nomme** la transaction ([`first_naming_entry`]) — la décision de
-/// l'acceptation ([`rejudge_writing`]). Dans la transaction de lecture de la
-/// revue.
-async fn already_posted_in_review(
+/// Les transactions **déjà comptabilisées** parmi `transactions` (correctif
+/// « une transaction de prestataire n'est écrite qu'une fois », #1538, #2302) :
+/// identifiant de la transaction → écriture. **La seule décision**, pour la
+/// revue (toute sa page), pour [`rejudge_writing`] et pour
+/// [`accept_link_entry`] (leur seule transaction, sous les verrous du lot).
+///
+/// Pour chaque compte bancaire de `balances` lié à un compte du plan, la
+/// présélection lue en une fois ([`reconciliation_link::posted_elsewhere_for_page`] :
+/// les écritures vivantes, hors règlement, dont le mouvement sur ce compte du
+/// plan égale le montant de la transaction), puis l'écriture retenue
+/// ([`first_naming_entry`]) : celle de **l'autre côté** qui nomme la
+/// transaction, sinon celle, **libre**, qui la nomme ([`FreeNames`]), sinon le
+/// repli prudent.
+async fn already_posted_entries(
     tx: &mut sqlx::Transaction<'_, MySql>,
     company_id: i64,
     spec: &ProviderSpec,
-    balances: &[ProviderBalance],
-    pending: &[BankTransaction],
-) -> Result<HashMap<i64, i64>, AppError> {
-    let mut found: Vec<(&BankTransaction, i64, Vec<reconciliation_link::PostedEntry>)> = Vec::new();
+    balances: &[&ProviderBalance],
+    transactions: &[BankTransaction],
+) -> Result<HashMap<i64, i64>, DbError> {
+    struct Found<'t> {
+        t: &'t BankTransaction,
+        ledger: i64,
+        /// Rapprochées de l'autre côté.
+        elsewhere: Vec<reconciliation_link::PostedEntry>,
+        /// L'écriture libre qui nomme `t`.
+        free_named: Option<i64>,
+    }
+    let mut found: Vec<Found<'_>> = Vec::new();
     for b in balances {
         let Some(ledger) = b.account.journal_account_id else {
             continue;
         };
-        let page: Vec<BankTransaction> = pending
+        let page: Vec<BankTransaction> = transactions
             .iter()
             .filter(|t| t.bank_account_id == b.account.id)
             .cloned()
@@ -399,15 +416,26 @@ async fn already_posted_in_review(
             &page,
         )
         .await?;
-        for t in pending.iter().filter(|t| t.bank_account_id == b.account.id) {
-            if let Some(entries) = posted.remove(&t.id) {
-                found.push((t, ledger, entries));
+        let free = FreeNames::new(spec, &posted.free);
+        for t in transactions
+            .iter()
+            .filter(|t| t.bank_account_id == b.account.id)
+        {
+            let elsewhere = posted.elsewhere.remove(&t.id).unwrap_or_default();
+            let free_named = free.nearest(spec, t);
+            if !elsewhere.is_empty() || free_named.is_some() {
+                found.push(Found {
+                    t,
+                    ledger,
+                    elsewhere,
+                    free_named,
+                });
             }
         }
     }
     let mut entry_ids: Vec<i64> = found
         .iter()
-        .flat_map(|(_, _, es)| es.iter().map(|e| e.journal_entry_id))
+        .flat_map(|f| f.elsewhere.iter().map(|e| e.journal_entry_id))
         .collect();
     entry_ids.sort_unstable();
     entry_ids.dedup();
@@ -417,16 +445,16 @@ async fn already_posted_in_review(
     // compte du plan, et une clé de plus, que le compte porte, n'y change
     // rien ; sur les liens de toutes les écritures présélectionnées du compte.
     let mut own_by_account: HashMap<i64, Vec<String>> = HashMap::new();
-    for (t, ledger, _) in &found {
+    for Found { t, ledger, .. } in &found {
         if own_by_account.contains_key(&t.bank_account_id) || !(spec.linkable)((spec.classify)(t)) {
             continue;
         }
         let on_account: Vec<BankTransaction> = linked
             .iter()
             .filter(|p| {
-                found.iter().any(|(u, _, es)| {
-                    u.bank_account_id == t.bank_account_id
-                        && es
+                found.iter().any(|f| {
+                    f.t.bank_account_id == t.bank_account_id
+                        && f.elsewhere
                             .iter()
                             .any(|e| p.matched_entry_id == Some(e.journal_entry_id))
                 })
@@ -437,11 +465,17 @@ async fn already_posted_in_review(
         own_by_account.insert(t.bank_account_id, own);
     }
     let mut out = HashMap::new();
-    for (t, _, entries) in found {
+    for Found {
+        t,
+        elsewhere,
+        free_named,
+        ..
+    } in found
+    {
         let on_entries: Vec<BankTransaction> = linked
             .iter()
             .filter(|p| {
-                entries
+                elsewhere
                     .iter()
                     .any(|e| p.matched_entry_id == Some(e.journal_entry_id))
             })
@@ -454,11 +488,12 @@ async fn already_posted_in_review(
         if let Some(entry_id) = first_naming_entry(
             spec,
             t,
-            entries
+            elsewhere
                 .iter()
                 .map(|e| (e.journal_entry_id, e.description.as_str())),
             &on_entries,
             own,
+            free_named,
         ) {
             out.insert(t.id, entry_id);
         }
@@ -1473,11 +1508,9 @@ pub async fn rejudge<'a>(
 /// [`rejudge`], puis la règle « écrite une seule fois », pour les genres qui
 /// **écrivent** (frais, règle, retrait, conversion ; un genre propre qui
 /// écrit, chez le prestataire qui le déclare, s'y branche de même) :
-/// une transaction **déjà comptabilisée** — une écriture de
-/// [`reconciliation_link::find_posted_elsewhere`] qui la nomme
-/// ([`first_naming_entry`]), la règle de la revue lue sous les verrous du lot
-/// → [`FAILED_ALREADY_POSTED`] (`details: { journalEntryId }`, la plus proche
-/// par date), sans rien écrire. Lecture non
+/// une transaction **déjà comptabilisée** — [`already_posted_entries`], la
+/// décision de la revue, lue sous les verrous du lot → [`FAILED_ALREADY_POSTED`]
+/// (`details: { journalEntryId }`), sans rien écrire. Lecture non
 /// verrouillante des écritures : le verrou nommé du compte de la transaction,
 /// que le lot tient, exclut une acceptation, un rattachement ou une annulation
 /// concurrents sur ce compte ; l'autre côté (la réception) peut se rattacher
@@ -1494,41 +1527,16 @@ pub async fn rejudge_writing<'a>(
     kind_ok: impl Fn(ProviderKind) -> bool,
 ) -> Result<Rejudged<'a>, Refusal> {
     let r = rejudge(tx, ctx, id, kind_ok).await?;
-    let posted = reconciliation_link::find_posted_elsewhere(
-        &mut **tx,
-        ctx.company_id,
-        &r.transaction,
-        r.ledger_account_id,
-        r.balance.currency(),
-    )
-    .await
-    .map_err(|e| db_refusal(id, e))?;
-    let entry_ids: Vec<i64> = posted.iter().map(|c| c.journal_entry_id).collect();
-    let linked = linked_to_entries(tx, ctx.company_id, &entry_ids)
-        .await
-        .map_err(|e| db_refusal(id, e))?;
-    let own = own_keys(
+    let posted = already_posted_entries(
         tx,
         ctx.company_id,
         ctx.spec,
-        &r.transaction,
-        r.ledger_account_id,
-        &linked,
+        &[r.balance],
+        std::slice::from_ref(&r.transaction),
     )
     .await
     .map_err(|e| db_refusal(id, e))?;
-    // La première qui nomme la transaction, dans l'ordre de la présélection
-    // (la plus proche par date, puis la plus ancienne) : la même que nomme la
-    // revue (`already_posted_in_review`).
-    if let Some(entry_id) = first_naming_entry(
-        ctx.spec,
-        &r.transaction,
-        posted
-            .iter()
-            .map(|c| (c.journal_entry_id, c.description.as_str())),
-        &linked,
-        &own,
-    ) {
+    if let Some(entry_id) = posted.get(&id) {
         return Err(failed(
             id,
             FAILED_ALREADY_POSTED,
@@ -2155,25 +2163,12 @@ pub async fn accept_link_entry(
         // L'autre côté déjà passé d'un virement (Wise) : jamais l'écriture qui
         // nomme une autre transaction du même genre (`names_another`), ni une
         // autre écriture que celle déjà passée de la transaction quand il y en
-        // a une (`first_naming_entry` sur la présélection) — les règles de la
+        // a une (`already_posted_entries`) — les règles de la
         // revue, rejugées ici pour une proposition forgée ou périmée.
         let description = reads::entry_description(&mut **tx, ctx.company_id, journal_entry_id)
             .await
             .map_err(|e| db_refusal(bank_transaction_id, e))?;
-        let posted = reconciliation_link::find_posted_elsewhere(
-            &mut **tx,
-            ctx.company_id,
-            &r.transaction,
-            r.ledger_account_id,
-            r.balance.currency(),
-        )
-        .await
-        .map_err(|e| db_refusal(bank_transaction_id, e))?;
-        let mut entry_ids: Vec<i64> = posted.iter().map(|c| c.journal_entry_id).collect();
-        entry_ids.push(journal_entry_id);
-        entry_ids.sort_unstable();
-        entry_ids.dedup();
-        let linked = linked_to_entries(tx, ctx.company_id, &entry_ids)
+        let on_target = linked_to_entries(tx, ctx.company_id, &[journal_entry_id])
             .await
             .map_err(|e| db_refusal(bank_transaction_id, e))?;
         let own = own_keys(
@@ -2182,28 +2177,26 @@ pub async fn accept_link_entry(
             ctx.spec,
             &r.transaction,
             r.ledger_account_id,
-            &linked,
+            &on_target,
         )
         .await
         .map_err(|e| db_refusal(bank_transaction_id, e))?;
-        let on_target: Vec<&BankTransaction> = linked
-            .iter()
-            .filter(|p| p.matched_entry_id == Some(journal_entry_id))
-            .collect();
+        let on_target: Vec<&BankTransaction> = on_target.iter().collect();
         if description
             .is_some_and(|d| names_another(ctx.spec, &r.transaction, &d, &on_target, &own))
         {
             return Err(stale(bank_transaction_id, "entry_changed"));
         }
-        let named = first_naming_entry(
+        let named = already_posted_entries(
+            tx,
+            ctx.company_id,
             ctx.spec,
-            &r.transaction,
-            posted
-                .iter()
-                .map(|c| (c.journal_entry_id, c.description.as_str())),
-            &linked,
-            &own,
-        );
+            &[r.balance],
+            std::slice::from_ref(&r.transaction),
+        )
+        .await
+        .map_err(|e| db_refusal(bank_transaction_id, e))?
+        .remove(&bank_transaction_id);
         if named.is_some_and(|e| e != journal_entry_id) {
             return Err(stale(bank_transaction_id, "entry_changed"));
         }

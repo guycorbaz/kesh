@@ -1265,7 +1265,7 @@ pub async fn pay_supplier_invoice(
 }
 
 /// `POST /api/v1/supplier-invoices/{id}/cancel` — annule une facture
-/// fournisseur, **ouverte ou payée** (Comptable+, Story 25-3-c, #454) :
+/// fournisseur, **validée ou payée** (Comptable+, Story 25-3-c, #454) :
 /// contre-passe l'écriture d'achat par le socle, **datée de l'achat, dans son
 /// exercice** (Story 63-1, #1754) ; payée, son règlement reste au grand livre,
 /// détaché, à sa date. Un achat sous la borne du verrou est refusé par le socle

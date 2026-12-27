@@ -49,6 +49,7 @@ const listSettlementsMock = vi.fn();
 const cancelSettlementMock = vi.fn();
 const writeOffMock = vi.fn();
 const validateInvoiceMock = vi.fn();
+const unvalidateInvoiceMock = vi.fn();
 vi.mock("$lib/features/invoices/invoices.api", () => ({
   getInvoice: (id: number) => getInvoiceMock(id),
   listInvoiceSettlements: (id: number) => listSettlementsMock(id),
@@ -56,7 +57,7 @@ vi.mock("$lib/features/invoices/invoices.api", () => ({
     cancelSettlementMock(id, sid),
   deleteInvoice: vi.fn(),
   validateInvoice: (id: number) => validateInvoiceMock(id),
-  unvalidateInvoice: vi.fn(),
+  unvalidateInvoice: (id: number, v: number) => unvalidateInvoiceMock(id, v),
   settleInvoice: vi.fn(),
   getInvoiceEmailPreview: vi.fn(),
   sendInvoiceEmail: vi.fn(),
@@ -187,7 +188,7 @@ describe("fiche facture — validation refusée par le filet sous un bilan clos"
 // compte, le réglage, les deux types et dit qui agit et où ; réessayer rend le même refus.
 describe("fiche facture — validation refusée pour un compte désigné de mauvais type", () => {
   const TYPE =
-    "Le compte 1100, désigné comme compte créance client dans Administration → Facturation, est un compte de passif ; ce réglage demande un compte d’actif. Rien n’a été enregistré. Un administrateur doit corriger le réglage concerné — désigner un compte du bon type, ou rendre au compte son type d’origine —, puis l’opération pourra être relancée telle quelle.";
+    "Le compte 1100, désigné comme compte créance client dans Administration → Facturation, est un compte de passif ; ce réglage demande un compte d’actif. Rien n’a été enregistré. Un administrateur doit désigner, dans le réglage concerné, un compte du bon type — ou, si ce compte a changé de type depuis sa désignation, lui rendre son type d’origine —, puis l’opération pourra être relancée telle quelle.";
   for (const role of ["Comptable", "Admin"] as const) {
     it(`${role} : le message du serveur est affiché tel quel et le dialogue se ferme (mutation M6 : code retiré de la liste de fermeture)`, async () => {
       auth.currentUser = { role, username: "u", userId: "1" };
@@ -342,5 +343,64 @@ describe("fiche facture — validation refusée faute de code TVA (85-4b, AC-9)"
     await fireEvent.click(r.getByTestId("invoice-validate-confirm"));
     expect((await r.findByTestId("invoice-validate-refused-line")).textContent).toContain("Conseil");
     expect(r.getByTestId("invoice-validate-error").textContent).toContain("le code TVA est désactivé");
+  });
+});
+
+// #1845 — la dévalidation refusée par un exercice clôturé : pour une facture, le geste
+// est l'avoir (jamais une « contre-passation »). Deux codes ont leur texte propre ;
+// tout autre refus garde le message du serveur.
+describe("fiche facture — dévalidation refusée sous un exercice clôturé (#1845)", () => {
+  function validee(): InvoiceResponse {
+    return {
+      ...brouillon(),
+      status: "validated",
+      invoiceNumber: "F-2026-0001",
+      journalEntryId: 10,
+    } as unknown as InvoiceResponse;
+  }
+  async function devalider(rejet: unknown) {
+    auth.currentUser = { role: "Comptable", username: "u", userId: "1" };
+    getInvoiceMock.mockResolvedValue(validee());
+    unvalidateInvoiceMock.mockRejectedValue(rejet);
+    const r = render(Page);
+    await fireEvent.click(await r.findByTestId("invoice-unvalidate-button"));
+    await r.findByTestId("invoice-unvalidate-dialog");
+    await fireEvent.click(r.getByTestId("invoice-unvalidate-confirm"));
+    await waitFor(() => expect(unvalidateInvoiceMock).toHaveBeenCalledTimes(1));
+    return (await r.findByTestId("invoice-unvalidate-error")).textContent ?? "";
+  }
+  afterEach(() => unvalidateInvoiceMock.mockReset());
+
+  it("exercice de la facture clôturé : l'encadré propose l'avoir, non le message du serveur (mutation : branche retirée)", async () => {
+    const texte = await devalider({
+      code: "FISCAL_YEAR_CLOSED",
+      status: 400,
+      message: "MOTIF-SERVEUR",
+    });
+    expect(texte).toContain("avoir");
+    expect(texte).not.toContain("MOTIF-SERVEUR");
+    expect(notifyError).toHaveBeenCalledWith(expect.stringContaining("avoir"));
+  });
+
+  it("exercice postérieur clôturé : l'encadré nomme l'exercice et propose l'avoir (mutation : nom perdu)", async () => {
+    const texte = await devalider({
+      code: "LATER_FISCAL_YEAR_CLOSED",
+      status: 400,
+      message: "MOTIF-SERVEUR",
+      details: { fiscalYearId: 9, fiscalYearName: "Exercice 2027" },
+    });
+    expect(texte).toContain("avoir");
+    expect(texte).toContain("Exercice 2027");
+    expect(texte).not.toContain("MOTIF-SERVEUR");
+    expect(texte).not.toContain("contre-passation");
+  });
+
+  it("un autre refus garde le message du serveur (mutation : texte propre étendu à tout code)", async () => {
+    const texte = await devalider({
+      code: "PERIOD_LOCKED",
+      status: 400,
+      message: "MOTIF-SERVEUR",
+    });
+    expect(texte).toContain("MOTIF-SERVEUR");
   });
 });

@@ -609,7 +609,7 @@
 	function confirmedBatchAction(): string {
 		return i18nMsg(
 			'supplier-invoices-unvalidate-batch-warning-action',
-			'Si la banque a exécuté le paiement de cette facture, elle a peut-être déjà été payée : vérifiez le relevé avant de changer son montant.',
+			'Si la banque a exécuté le paiement de cette facture, elle a déjà été payée : vérifiez le relevé avant de changer son montant.',
 		);
 	}
 

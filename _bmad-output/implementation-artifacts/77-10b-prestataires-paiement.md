@@ -1,136 +1,181 @@
 # Story 77-10b : Manuel utilisateur, comptes PayPal, Stripe et Wise en langage clair (#1507)
 
-Status: drafted
+Status: done
 
-> **En attente de l'Epic 82** (contributeur) : ni validation suivante ni développement avant son entrée dans `main` ou dans la branche de release.
-
-*Fiche issue de la scission de la 77-10, **décidée par Guy le 2026-12-09** (Q1 à Q5, réponses par défaut retenues). Rédigée le 2026-12-09 (Sonnet 5.5) dans le worktree `kesh-77-10`, branche `story/77-10-import-bancaire` (partie de `release/2026-12-11` à `1dda98627`).
-Epic 77, grand epic par dérogation (porteur : #1507). **Aucune migration, aucun code de production, aucun changement d'API.** Aucune compilation ni aucun gate lancé : les preuves sont des lectures de code, citées dans `77-10b-inventaire-regles.md`.
-**Dépend de la 77-10a** (`77-10a-import-bancaire.md`) : la tâche T5 de la 77-10a crée le chapitre `comptes-prestataires.tex` en y déménageant telles quelles les trois sections ; cette story le réécrit.*
+*Fiche refaite le 2026-12-27 (Opus 5.6), à l'ouverture du développement : l'Epic 82, qu'elle attendait, est publié, et deux sections sont entrées
+depuis dans le chapitre (montant identique, code TVA à l'acceptation). La version du 2026-12-09 se lit dans l'historique du dépôt.*
+Epic 77 (porteur : #1507). Documentation seule : aucune migration, aucun code de production, aucun changement d'API.
 
 ## Story
 
-En tant qu'utilisateur qui tient un compte PayPal, Stripe ou Wise, je veux que le manuel dise comment créer ces comptes, quels fichiers Kesh lit, quoi télécharger et comment rapprocher les transactions, afin de ne jamais écrire deux fois la même écriture.
+En tant qu'utilisateur qui tient un compte PayPal, Stripe ou Wise, je veux que le manuel dise comment créer ces comptes, quels fichiers Kesh lit
+et comment rapprocher les transactions, afin de ne jamais écrire deux fois la même écriture.
 
-En tant que relecteur, je veux que chaque règle de ces sections soit prouvée au code ou retirée, afin que le manuel ne promette rien que Kesh ne tient pas.
+## Périmètre
 
-## Périmètre exact
+| Fichier | Sort |
+|---|---|
+| `docs/manual/fr/chapitres/utilisateur/comptes-prestataires.tex` | réécrit : seize sections en trois parties ; l'encadré « À revoir » sort |
+| `docs/manual/fr/chapitres/utilisateur/bienvenue-dans-kesh.tex` | une ligne de plus à la note des chapitres réécrits |
+| `docs/manual/fr/chapitres/utilisateur/annexes.tex` | version 0.24.0 : la règle dont la mention de version sort du corps |
 
-Le chapitre **entier** `docs/manual/fr/chapitres/utilisateur/comptes-prestataires.tex` (créé par la 77-10a ; section « Comptes PayPal, Stripe et Wise », étiquette `sec:comptes-prestataires`), à ses lignes d'origine dans `import-bancaire.tex` : Wise 421-502, PayPal 544-603, Stripe 604-672.
-**Étiquettes à conserver** : `sec:comptes-paypal` (4 chapitres citent : annexes, exercices-comptables, reconciliation-bancaire, comptabilite-multi-devises), `sec:comptes-wise` (2), `sec:compte-stripe` (2) ; sans renvoi extérieur, gardées : `sec:wise-export`, `sec:paypal-telecharger`, `sec:stripe-telecharger`.
-`docs/manual/chapitres.txt`, les `\input` de `user-manual.tex` et la garde G29 sont **posés par la 77-10a (T0)** ; cette story ne les change que si le plan ajoute ou retire un chapitre (non prévu). Plus : annexe de l'utilisateur (mentions retirées dans la fenêtre), **une ligne** dans la note « chapitres réécrits », `77-10b-inventaire-regles.md`.
-**Hors périmètre** : le rapprochement générique, les règles d'affectation, *Déjà comptabilisée* (77-11) ; la création d'un compte bancaire (77-8) ; le compte de conversion et le cours mensuel (77-7) ; les clés et identifiants des téléchargements (manuel d'administration) ; l'import de fichiers (77-10a).
+Hors périmètre : la réconciliation bancaire, les règles d'affectation, la création d'un compte bancaire ordinaire, le multi-devises, la clé ou les
+identifiants des téléchargements (manuel d'administration). Le chapitre y renvoie. **Aucune règle de TVA neuve** : la dernière section redit
+en langage clair ce que l'ancien texte disait.
 
-## Contexte relevé (à `1dda98627`)
+## Plan
 
-- **Mesure avant** (`scripts/langage-clair.py mesure|glossaire|structure … --lignes 421-502` et `544-673` sur `import-bancaire.tex`) : **267 phrases** (102 + 165), **129 au-dessus du seuil** (49 + 80), plus longue 102 mots (ligne 444), 3 paragraphes de plus de cinq phrases, **3 termes à éviter** (« encaissement », lignes 580, 588, 596) ; sections sans partie (3 `\subsection`), 22 `\paragraph`.
-- **Mentions de version** : 3 (« depuis la version 0.24.0 », lignes 592, 656, 660) ; aucune issue. Elles sortent du corps ; entrée d'annexe selon la fenêtre.
-- **Bilan de l'inventaire** (`77-10b-inventaire-regles.md`, recompté par script) : **64 lignes** (PayPal 31, Stripe 15, Wise 18) ; **61 vraies, 2 omises**, **1 doublon** (R225, règles d'affectation, avec un exemple faux) ; sorts : garde 59, renvoi 2, retire 1 ; **20 lignes** dont la ligne de code reste « à relever ».
-- Paragraphes à 19-28 phrases : « Annuler » PayPal (R226), « Annuler » Stripe (R314), « Écrite une seule fois » Wise (R411) ; phrase de 180 mots : compte de versement Stripe (R303).
+Ce qui vaut pour les trois prestataires s'écrit une fois, en tête : déclarer un compte, traiter la revue, une transaction ne s'écrit qu'une fois,
+annuler. L'ancien texte le disait trois fois. Suivent PayPal (importer, télécharger, lire la revue), Stripe (de même), Wise (exporter, importer,
+lire la revue, paiement par carte converti), puis le montant identique et le code TVA.
 
-## Promesses, affirmations fausses et douteuses
-
-P2 (« pas encore », Wise) et P3 (`FEE-TRANSFER`, #1665) appartiennent à la **77-10a** (T0) : ni retrait ni note de version ici. **Même exemple faux hors du manuel** : l'aide de l'écran (`messages.ftl` des quatre langues, clé `reconciliation-rules-help-provider-type`, et `frontend/src/lib/features/reconciliation/rules/RuleFormModal.svelte:256`) porte `FEE-TRANSFER` ; hors périmètre de cette story (code), signalé à Guy. **#1665 en `refs` seulement** : jamais fermée par ces PR.
-
-| # | Texte actuel | Pourquoi | Sort |
-|---|---|---|---|
-| P1 | « Aucune limite de durée (un début plus de trente ans en arrière est refusé) » (Stripe, R307) | **imprécise** : durée libre, plancher de trente ans sur le début (`api/stripe/mod.rs:85-91`) | précisée |
-| P4 | « la première heure du jour le plus ancien admis n'est pas lue » (R216) | détail interne (marge d'une heure du plancher, `api/provider_download.rs:154-158`) | retiré |
-| P5 | « sans le signaler » (deux entrées de même nom, R416), limite du contrôle des frais (R417) | cas rares sans effet sur les comptes | angles morts |
-
-## Décisions de la fiche (à confirmer par la validation)
-
-- **F1 — Plan** : gabarit en trois parties, un concept par section, aucune version ni issue, aucun `\subsubsection` ni `\paragraph`. Quinze sections.
-
-  | # | Section | Contenu |
-  |---|---|---|
-  | P1-P4 | PayPal | créer les comptes ; exporter et importer le relevé ; télécharger depuis PayPal ; rapprocher (propositions, écarts, « à examiner » en tableau, « déjà comptabilisée » et annulation en liste de règles, limites) |
-  | S1-S4 | Stripe | créer les comptes (compte de versement en cinq règles) ; exporter et importer le rapport ; télécharger depuis Stripe ; rapprocher (schéma comptable, propositions, écarts, annulation, limites) |
-  | W1-W3 | Wise | créer les comptes ; exporter (option des frais séparés) et importer ; rapprocher (propositions, cours mensuel, motifs « à examiner » en tableau, « écrite une seule fois » en six règles, limites) |
-  | | | `\keshfintroisparties` après W3 |
-
-- **F2 — Les tableaux** : motifs « à examiner » et écarts de chaque prestataire (`keshrefus`, guide, point 15, « motif, cause, remède ») ; la liste vient de `messages.ftl` (`wise-review-*`, `provider-review-*`, `paypal-*`, `stripe-*`) à l'étape 0, jamais d'un nombre recopié.
-- **F3 — Noms de services** : PayPal, Stripe et Wise sont des **libellés d'écran** (menu *Mensuel*, cases *Compte PayPal*…), jamais une recommandation (Q3 de la 77-10a, tranchée). La garde G26 ne les refuse pas (aucune empreinte de ces noms) ; la phrase au guide qui l'admet reste à décider par Guy.
-- **F4 — Renvois** : le motif des refus d'annulation et *Déjà comptabilisée* (77-11), les règles d'affectation (R225), le compte de conversion et le cours mensuel (77-7, R403, R408), la création d'un compte (77-8), le téléchargement configuré par l'administrateur (manuel d'administration). Aucun `\ref` vers un autre manuel.
-- **F5 — Cas rares** (CLAUDE.md, 2026-12-04) : R416 et R417 sont des angles morts ; la fermeture de la fenêtre et le suivi perdu d'un téléchargement (R220, six phrases) se réduisent à trois phrases.
-- **F6 — Marqueurs** `% R###` : R201-R231, R301-R315, R401-R418 ; un renvoi n'en a pas ; `structure` les compte.
-- **F7 — Captures** : aucune capture n'existe aujourd'hui dans ces sections. Une capture par page (revue PayPal, Stripe, Wise), dans la partie (b), base de démonstration, thème clair, données inventées ; **à décider en T0** si on les prend (le guide les autorise, ne les impose pas).
-
-## Recoupements
-
-| Avec | Quoi | Traitement |
-|---|---|---|
-| **77-10a** | crée le chapitre, y déménage le texte, pose `chapitres.txt` et `\input` | dépendance : à fusionner avant |
-| **77-11** | *Déjà comptabilisée* (`sec:deja-comptabilisee`), règles d'affectation, annulation d'un rapprochement ; la 77-11 cite `sec:comptes-paypal`, `sec:compte-stripe`, `sec:comptes-wise` | renvois ; la 77-10b possède ce qui est propre aux pages |
-| **77-8** | création d'un compte PayPal, Stripe ou Wise (R201-R207, R302, R402) | renvoi ; les cases ne sont décrites que dans leur effet |
-| **77-7** | compte de conversion, cours mensuel, écritures en devise (R403, R408) ; `comptabilite-multi-devises.tex:78` (exception du lien, corrigée par la 77-10a) | renvois |
-| **Epic 82** (contributeur) | `provider_accept.rs`, `routes/stripe.rs`, page de revue réécrite (96-2:150) ; porte R222-R226, R310-R314, R407-R413, R227, R315 | la 77-10b se valide et se développe **après l'entrée de l'Epic 82 dans `main`**, ou sur la branche de release qui le porte ; T0 relève l'inventaire sur cette tête |
-| Issues | **#1665** (exemple `FEE-TRANSFER`, P3) ; **#1888** (menu PayPal, Wise, Stripe sans compte : R202) ; **96-2** (Epic 96, versement de prestataire écrit deux fois, v0.27.0 : R226, R314) | citées au Dev Agent Record |
-| Chapitres qui citent les étiquettes | `annexes.tex`, `exercices-comptables.tex`, `reconciliation-bancaire.tex`, `comptabilite-multi-devises.tex` | étiquettes gardées |
+**Étiquettes** : les neuf anciennes sont gardées. `sec:comptes-paypal`, `sec:compte-stripe` et `sec:comptes-wise`, que les autres chapitres citent à
+propos de la revue, sont posées sur les sections « lire la revue ». Les filtres de règle, eux, sont à `sec:prestataire-revue` ; deux phrases de
+`reconciliation-bancaire.tex` (création d'une règle, règle en devise) citent encore les anciennes : ce chapitre est pris ailleurs, si bien que la
+puce *Règle* des sections PayPal et Wise renvoie aux filtres. À repointer avec la réécriture de la réconciliation. Neuves : `sec:prestataire-declarer`,
+`sec:prestataire-revue`, `sec:prestataire-une-fois`, `sec:prestataire-annuler`, `sec:paypal-importer`, `sec:stripe-importer`,
+`sec:wise-importer`, `sec:wise-carte`.
 
 ## Critères d'acceptation
 
-- **AC1 — Aucune règle sans preuve.** Chaque règle possédée est à l'inventaire avec fichier et ligne ; **zéro ligne « à relever »** à la fin de l'étape 0 ; les marqueurs égalent les lignes « garde ».
-- **AC2 — Pas de promesse.** `grep -niE "pas encore|aucune limite de durée|FEE-TRANSFER|cette version|première heure"` sur le chapitre : usages justifiés seulement.
-- **AC3 — Trois parties, langage clair.** `mesure` : aucune phrase au-dessus de 25 mots (20 dans une étape), aucun paragraphe de plus de cinq phrases ; `glossaire` : aucun terme à éviter (« encaissement ») ; `structure` : aucune partie manquante, aucun `\subsubsection` ni `\paragraph`.
-- **AC4 — Aucune version, aucune issue** dans le corps : `grep -nE 'version~?[0-9]|\\#[0-9]{3,}'` sur le chapitre, vide ; entrée d'annexe pour les mentions retirées dans la fenêtre.
-- **AC5 — Toute règle visible s'écrit** : refus (devise sans compte, fichier refusé en entier, option des frais, versement sans compte), bornes (trois ans, trente jours, trente ans, six essais, 500 par lot, 64 entrées d'un zip, cinq jours de rattachement), droits (Comptable et Administrateur), comptes refusés à l'import, à la saisie et à la réconciliation générique.
-- **AC6 — Le manuel, PDF compris.** Le PDF régénéré hors dépôt, lu aplati (`pdftotext f.pdf - | tr '\n' ' ' | tr -s ' '`), ne dit plus « pas encore » ni l'exemple `FEE-TRANSFER` ; les quatre chapitres qui citent les étiquettes ne disent rien de contraire (`grep` du symptôme).
-- **AC7 — Étiquettes.** Les trois étiquettes citées de l'extérieur et les trois autres résolvent ; aucun `\ref` vers un autre manuel.
-- **AC8 — Gardes.** `textes_coherents` vert : G2, G4/G5/G20, G19, G25, G26, G29 (le chapitre est dans `chapitres.txt`, cité par un seul `\input`, un seul `\section`).
-- **AC9 — Compilation.** `make -C docs/manual user` compile hors dépôt, `grep -c 'undefined' user-manual.log` égal à 0, sans `Overfull \hbox` nouveau ; aucun PDF commité.
-- **AC10 — La note** « chapitres réécrits » liste le chapitre. **AC11 — Pas d'E2E** : documentation seule.
+- **AC1** : chaque règle porte un marqueur et sa preuve au code dans `77-10b-inventaire-regles.md` ; rien « à relever ».
+- **AC2** : aucune règle utile de l'ancien texte perdue ; le sort de chaque passage est au même fichier.
+- **AC3** : `langage-clair.py` : aucune phrase au-dessus du seuil, aucune erreur de structure ; « encaissement » admis dans les deux seuls libellés
+  d'écran *Encaissement sans vente* et *Vente sans encaissement*.
+- **AC4** : ni version, ni issue, ni code d'erreur dans le corps.
+- **AC5** : le manuel se construit hors du dépôt, sans référence indéfinie ; pages regardées ; aucun PDF commité.
+- **AC6** : tests qui lisent le manuel verts.
 
-## Tâches
+## Affirmations fausses ou imprécises de l'ancien texte
 
-- [ ] **T0 — Étape 0** : vérifier que la 77-10a est fusionnée dans la branche (chapitre neuf, étiquettes, encadré « À revoir ») ; relever les lignes « à relever » (`provider_accept.rs`, `wise.rs`, `paypal.rs`, `stripe.rs`, `bank_accounts.rs`, `paypal_downloads.rs`, `stripe_downloads.rs`) ; lister au catalogue les motifs et écarts ; fixer la fenêtre de l'annexe ; décider les captures (F7) ; lire les Epics 82 et 94 à 98 (`sprint-status.yaml`, fichiers d'epic) et relever l'inventaire sur la tête qui porte l'Epic 82.
-- [ ] **T1 — PayPal** (quatre sections), mesure, commit.
-- [ ] **T2 — Stripe** (quatre sections), commit.
-- [ ] **T3 — Wise** (trois sections), `\keshfintroisparties` après W3, **retrait de l'encadré « À revoir »**, commit.
-- [ ] **T4 — Annexe, note, inventaire final** (marqueurs et décomptes recomptés), commit.
-- [ ] **T5 — Manuel** : lire le relevé des redites dressé par la 77-10a (T6) pour `annexes.tex`, `exercices-comptables.tex`, `reconciliation-bancaire.tex` et `comptabilite-multi-devises.tex` ; réécrire ce que ce relevé désigne comme possédé par ce chapitre ; ne pas refaire le relevé ; aucune modification du texte de ces chapitres.
-- [ ] **T6 — Captures** (si décidées), gardes ciblées, compilation hors dépôt, mesure après, PDF aplati (AC6) ; poussée à chaque étape.
-
-## Gates
-
-Documentation seule : entre deux étapes `cargo nextest run -E 'binary(textes_coherents)'` par la place de la station et `scripts/mem-guard.sh` ; `make -C docs/manual user` sur une copie de travail ; au dernier commit, le même gate ciblé vert sur la tête. **Ni E2E ni gate complet.** Revue : `bmad-code-review`, règle d'itération, prompt citant le guide et le manuel utilisateur **PDF compris**. Prompt de la validation P1 : `77-10b-validate-prompt-p1.md`.
-
-## Mutations (vérification que les gardes mordent)
-
-Documentation seule, aucun code : les « mutations » sont des essais sur une copie de travail, rejoués puis restaurés (la copie, jamais le dépôt) : M1 retirer une étiquette citée (`sec:comptes-wise`) → G29 ou la compilation rougit ; M2 ajouter « depuis la version 0.24.0 » au corps → le `grep` d'AC4 le trouve ; M3 écrire « encaissement » → `glossaire` rougit ; M4 laisser un `\paragraph` → `structure` rougit ; M5 retirer le chapitre de `chapitres.txt` → G29 rougit ; M6 ajouter un nom de banque connu → G26 (selon ses empreintes). Après chaque essai, toucher le fichier restauré (cargo garde sinon le binaire muté).
+- Un compte du plan en devise « n'est offert qu'au compte PayPal » : Wise et Stripe l'admettent aussi.
+- La case *Compte Stripe* « exclut la case *Compte PayPal* » : elle exclut aussi *Compte Wise*.
+- Un virement Wise au-delà de cinq jours se rattachait « depuis la réconciliation » : un compte Wise n'y est pas proposé. Le bouton est sur la page Wise.
+- L'annulation se faisait « depuis la réconciliation » ou sur la « page Wise » : le bouton est dans le détail du relevé importé.
+- Le téléchargement Stripe n'avait « aucune limite de durée » : le début ne remonte pas à plus de trente ans.
+- « Les monnaies à trois décimales ne sont pas servies » : prouvé pour le téléchargement seulement, et dit ainsi.
+- La destination d'un retrait PayPal se changeait à l'acceptation : une destination préremplie ne se change pas.
+- Une société non assujettie ne posait qu'un code hors champ ou de vente non imposable : l'achat sans impôt préalable est admis aussi.
+- Un taux manquant s'ajoutait dans *Paramètres → TVA* : c'est *Paramètres → Taux de TVA*.
+- Une facture fournisseur payée par un prestataire se réglait « par une écriture à la main » : la facture restait à payer. Et « par un compte
+  interne », sans dire que le compte d'un solde en devise n'est pas offert.
+- Une ligne *Aucune règle* ou *Encaissement sans vente* se traitait par une règle ou une écriture, sans réserve : si la vente est déjà aux livres,
+  le produit comptait deux fois.
 
 ## Angles morts assumés
 
-Deux entrées de même nom dans un zip Wise, dont une seule est lue (R416) ; relevé Wise sans l'option des frais mais qui paraît complet (R417) ; écriture passée à la main et non rattachée, que Kesh ne voit pas ; petit écart de change laissé au compte de transit Stripe.
+- Deux relevés de même nom dans un zip Wise : un seul est lu.
+- Un frais de carte Wise passé seul avant son paiement, et le centime d'arrondi d'une conversion en deux morceaux : aucun compte n'est faux.
+- « ß » et « ss » restent distincts entre deux libellés à l'écran.
+- Les noms des rapports et des options chez PayPal, Stripe et Wise ne se prouvent pas au code ; ils viennent de l'ancien texte.
 
-## Notes de version (à reprendre au CHANGELOG à l'intégration)
+## Constats hors périmètre (textes d'écran, non corrigés)
 
-### Documentation
+- L'aide du filtre *Type chez le prestataire* donne `FEE-TRANSFER` en exemple : une ligne `FEE-` est toujours un frais, jamais une règle (#1665).
+- Le lien *Écriture manuelle* d'une ligne à examiner n'ouvre que la liste des écritures.
+- Le bouton *Annuler le rapprochement* manque aux pages PayPal, Stripe et Wise, d'où l'on vient. *Imports précédents*, par où passe l'annulation,
+  ne montre que les vingt derniers imports, sans pagination : un rapprochement ancien n'y est plus atteignable.
+- **Limites de Kesh** : *Rattacher à une écriture* n'existe que sur les lignes à examiner, ni sur les écarts, ni sur les propositions. Un paiement
+  PayPal d'un type non reconnu comme vente (`General Payment`) n'est pas rapproché de sa vente, et rien ne le signale ; si une règle le reconnaît,
+  la proposition compterait le produit deux fois. Le manuel dit le geste juste, Kesh n'avertit pas.
+  La passe 2 l'a établi par lecture : c'est un défaut du code, suivi par l'issue #2302. Le manuel garde
+  ses mises en garde (§ « Une transaction ne s'écrit qu'une fois », tableaux PayPal, filtre de type) : la correction de #2302 devra les adoucir.
+- Le motif Wise d'un versement Stripe reçu après cinq jours conseille une écriture à la main, alors que l'écriture existe.
 
-- Le manuel utilisateur : les comptes PayPal, Stripe et Wise forment un chapitre à part, réécrit en langage clair, section par section.
-- La durée d'un téléchargement Stripe est décrite exactement.
+## Les écritures des factures payées par un prestataire, déroulées
 
-## Questions pour Guy
+Montants inventés. Solde en devise : 105.00 EUR, cours du mois 0.9500, facture de 100.00 CHF. Au cours proposé, 105.00 EUR valent 99.75 CHF.
 
-Aucune nouvelle. Le défaut de la Q3 de la 77-10a (noms de services comme libellés d'écran) vaut ici ; la phrase correspondante au guide de rédaction reste à décider par Guy.
+**Facture client, solde en CHF** (frais 3.20)
 
-## Dev Notes
+| Écriture | Débit | Crédit |
+|---|---|---|
+| Règlement de la facture | compte de passage 100.00 | débiteurs 100.00 |
+| À la main, au brut, identifiant au libellé | compte du solde 100.00 | compte de passage 100.00 |
+| Frais, à l'acceptation | compte de frais 3.20 | compte du solde 3.20 |
 
-### Modules touchés (règle de splitting)
+Passage : 100.00 − 100.00 = **0.00** ; débiteurs soldés ; solde 96.80, comme chez le prestataire ; produit compté une fois, à la validation.
 
-Aucun module de production. Fichiers : `comptes-prestataires.tex`, la note de `a-propos-de-ce-manuel.tex`, `utilisateur/annexes.tex`, `77-10b-inventaire-regles.md`. **Quinze sections pour un chapitre** : si la validation recycle ses défauts, scinder par prestataire.
+**Facture client, solde en EUR**
 
-### Ce qui doit rester vrai
+| Écriture | Débit | Crédit |
+|---|---|---|
+| Règlement de la facture | compte de passage 100.00 CHF | débiteurs 100.00 CHF |
+| À la main, CHF remplacé | compte du solde 105.00 EUR = 100.00 CHF | compte de passage 100.00 CHF |
 
-Les six étiquettes ; `chapitres.txt` et `user-manual.tex` tels que la 77-10a les a posés ; aucune version ni issue dans le corps ; aucune donnée réelle (IBAN fictifs, « Acme SA »).
+Passage : **0.00**. Mouvement de 105.00 EUR, égal à la transaction : le rattachement passe. Sans remplacer le CHF, 99.75 au crédit : reste 0.25.
+L'écart de cours reste au compte du solde, que la réévaluation traite.
 
-### Références
+**Facture fournisseur, solde en CHF**
 
-`docs/manual/guide-de-redaction.md`, `docs/manual/shared/gabarit-section.tex`, `77-10a-import-bancaire.md`, `crates/kesh-api/src/routes/{wise,wise_imports,paypal,paypal_imports,paypal_downloads,stripe,stripe_imports,stripe_downloads,provider_accept,provider_imports,bank_accounts}.rs`,
-`crates/kesh-api/src/{provider_download.rs,paypal_api/,stripe/}`, `crates/kesh-import/src/{paypal,stripe,wise,paypal_api}.rs`, `crates/kesh-reconciliation/src/{wise,provider_review}.rs`, `crates/kesh-i18n/locales/fr-CH/messages.ftl`.
+| Écriture | Débit | Crédit |
+|---|---|---|
+| Paiement par compte interne, compte du solde | créanciers 100.00 | compte du solde 100.00 |
+
+Aucun compte de passage. Mouvement de −100.00 sur le compte du solde, égal à la transaction ; facture payée.
+
+**Facture fournisseur, solde en EUR**
+
+| Écriture | Débit | Crédit |
+|---|---|---|
+| Paiement par compte interne, compte de passage | créanciers 100.00 CHF | compte de passage 100.00 CHF |
+| À la main, CHF remplacé | compte de passage 100.00 CHF | compte du solde 105.00 EUR = 100.00 CHF |
+
+Passage : **0.00** ; facture payée ; mouvement de −105.00 EUR, égal à la transaction.
+
+## Règles de TVA à relire après l'entrée des Epics 86 et 87
+
+La section « Le code TVA à l'acceptation » (R244 à R269) décrit le code de cette branche, sans règle neuve. Surtout : les codes offerts et leur
+origine (`t-origine`, `t-offerts`), la date de la TVA quand l'année se décompte selon les contre-prestations reçues, l'achat et sa présélection
+*Aucune*, les refus, « Ce que Kesh ne code pas » et le recodage.
+
+## Recoupements
+
+- **`essai/0300-tva-41`** change deux paragraphes de `sec:tva-acceptation`, *Les refus* et *Les limites*. À la fusion : garder la présente rédaction ;
+  dire à la règle « *Aucune* » qu'elle ne convient qu'à une opération sans TVA ou à un achat non déduit, et qu'une vente sans code sort du chiffre
+  d'affaires déclaré ; dire à « Ce que Kesh ne code pas » que les codes d'acquisition et de correction ne comptent pas au décompte.
+- **`epic/80-baux-loyers`** et **`story/116-6-nom-du-payeur`** ne touchent pas ce chapitre.
+- La note de `bienvenue-dans-kesh.tex` : garder les lignes des deux côtés.
+
+## Notes de version
+
+- Manuel utilisateur : le chapitre « Comptes PayPal, Stripe et Wise » est réécrit en langage clair (refs #1507).
+
+## Dev Agent Record
+
+| Mesure | Avant | Après |
+|---|---|---|
+| Phrases | 326 | 742 |
+| Mots par phrase, moyenne | 26,7 | 8,8 |
+| Plus longue phrase | 102 mots | 25 mots |
+| Phrases au-dessus du seuil | 144 | 0 |
+| Paragraphes de plus de cinq phrases | 5 | 0 |
+| Erreurs de structure | 37 | 0 |
+
+- `langage-clair.py` : 16 sous-sections, 269 marqueurs distincts ; `glossaire` trouve « encaissement » deux fois, dans les deux libellés
+  d'écran admis par AC3.
+- L'ancien texte est repris phrase par phrase dans l'inventaire : 364 lignes (titres de paragraphe et points de liste compris), chacune avec son sort.
+- Manuel construit hors du dépôt (`make user`) : aucune référence indéfinie ; les pages du chapitre regardées, de nouveau après la passe 1.
+- Tests qui lisent le manuel : **verts**, lot unique du 2026-12-27 sur `785b00a7f` (les deux chapitres) : `kesh-db --lib le_manuel` 1 réussi,
+  `textes_coherents` 81, `mcp_matrice_manuel` 2, `configuration_transmise` 35, `audit_route_registry` 14 ; 0 échec. Journal : `kesh-gate-logs/e77/77-5/lot-p1.log`.
+- Mesures : `kesh-gate-logs/e77/77-10b/`.
 
 ## Change Log
 
 - 2026-12-09 : fiche rédigée (Sonnet 5.5) par scission de la 77-10 décidée par Guy ; inventaire de 62 lignes repris de l'inventaire de la 77-10 (déjà remédié par les validations P1 et P2 de la 77-10 : #1665, 41 lignes « à relever » dont 33 ici). **Ce qui diffère de la 77-10** : la 77-10b ne crée ni le chapitre ni G29 (la 77-10a s'en charge) ; AC, tâches et mutations propres. Validation non commencée ; P1 (Opus) : `77-10b-validate-prompt-p1.md`.
 - 2026-12-09 : passe ciblée (Sonnet) sur 903139faa, 0/0/2/5, remédiée en un lot. M1 : P3 (`FEE-TRANSFER`) est déjà retiré par la 77-10a (T0) ; reste ici P1, P2, P4, P5 et le retrait de l'encadré « À revoir » (T3). L3 : une seule branche `story/77-10-import-bancaire` pour les deux fiches. L5 : le relevé des redites est dressé par la 77-10a (T6), la 77-10b réécrit.
 - 2026-12-09 : validation P1 (Opus) 0/1/1/4, remédiée en un lot, prémisses relues. H1 : l'Epic 82 réécrit `provider_accept.rs`, `routes/stripe.rs` et la page de revue : ligne Recoupements, T0 lit les Epics 82 et 94 à 98, **fiche mise en attente de l'Epic 82** (drafted). M1 : #1665 en refs seulement ; l'aide de l'écran porte le même exemple faux (noté, signalé à Guy). L1 : six motifs PayPal (R224), huit Stripe (R313), onze Wise (R409, sans nombre dans le chapitre). L2 : AC4, AC9 et mutation M2 par `grep` précis. L3 : P2 et P3 retirés de la table (propriété 77-10a). L4 : refus « début après la fin » (R230) et `DateOrderConflict` (R231) ajoutés ; R225 garde la valeur du filtre PayPal des deux côtés du renvoi ; 14 lignes relevées reportées. **Pas de passe suivante** tant que l'Epic 82 n'est pas entré.
+- 2026-12-27 : fiche et relevé refaits sur la base actuelle ; développement ouvert (Opus 5.6).
+- 2026-12-27 : chapitre écrit (Opus 5.6), statut `review`. Revue à lancer.
+- 2026-12-27 : revue de code P1 (Sonnet, complète) 0/1/11/8 sur `563aeb4ab`, remédiée en un lot, prémisses relues au code. H1 : bloc « Une vente
+  déjà passée » (rattacher, compléter le libellé, écarter la règle, facture de Kesh), liste fermée des six types PayPal rapprochés. M1 à M11 et L1 à L8
+  repris ; L3 en partie : `reconciliation-bancaire.tex` est hors de nos bornes. L'ancien texte est refait phrase par phrase ; quatre pertes de plus
+  rétablies (cours de la devise débitée, fichier en cause d'un envoi Wise, paiement par carte proposé sans une ligne, Assistant TVA). Règles non vues
+  par la passe relues au code ; une correction : le recodage pose le code sans ajouter la ligne de TVA.
+- 2026-12-27 : revue de code P2 (Opus, complète) 0/0/2/6 sur `871ff5b53`, remédiée en un lot, prémisses relues. M1, M2 : deux blocs séparés, facture client
+  et facture fournisseur, le solde en CHF d'abord, la devise à part ; écritures déroulées ci-dessus. L1 à L6 repris. Règles qu'aucune passe n'avait vues,
+  relues au code (numéros de `871ff5b53`) : R005 à R017, R072, R079 à R084, R132 à R136, R142 à R147, R171 à R176, R183 à R189. Deux précisées : R006 (l'unicité
+  vaut par prestataire, hors comptes archivés) et R133 (d'autres colonnes que `source_id` sont exigées). Les autres sont exactes.
+- 2026-12-27 : revue de code P3 (Sonnet, ciblée sur `871ff5b53..1db3840b1`) 0/0/0/4, L1 à L4 appliqués (texte seul) ; #2302 notée. **Revue terminée** :
+  0/1/11/8 (Sonnet), 0/0/2/6 (Opus), 0/0/0/4 (Sonnet). Statut `done` au vert des tests qui lisent le manuel.
+- 2026-12-27 : lot de tests vert, statut `done`.

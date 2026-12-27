@@ -210,6 +210,41 @@ test.describe('Factures fournisseurs', () => {
 		await expect(rows).toHaveCount(50);
 	});
 
+	// Story 114-5 (#2063) : au clavier, quand « Suivant » s'éteint à la dernière page, le focus passe
+	// sur « Précédent » au lieu de retomber sur la page. Jumeau du test de la liste des factures : ici,
+	// l'offset vient de l'adresse et la navigation garde le focus (`keepFocus`).
+	test('le focus passe sur Précédent quand Suivant s’éteint (#2063)', async ({ page }) => {
+		await login(page);
+		const { expenseAccountId } = await ensureConfigAndAccounts(page);
+		const supplierId = await createSupplierViaApi(page, uniq('Focus pagination'));
+		await createSupplierInvoiceViaApi(page, supplierId, expenseAccountId, false);
+		// 120 factures simulées, pages de 50 : depuis offset 50, « Suivant » mène à la dernière page.
+		await page.route(
+			(url) => url.pathname === '/api/v1/supplier-invoices',
+			async (route) => {
+				const url = new URL(route.request().url());
+				const offset = Number(url.searchParams.get('offset') ?? '0');
+				url.searchParams.set('offset', '0');
+				const res = await route.fetch({ url: url.toString() });
+				await route.fulfill({ response: res, json: { ...(await res.json()), offset, total: 120 } });
+			},
+		);
+		await page.goto('/supplier-invoices?offset=50');
+		const next = page.getByTestId('supplier-invoices-next');
+		await expect(next).toBeEnabled();
+		await next.focus();
+		// Sans attendre la relecture offset=100, le test finirait avec une requête interceptée en vol.
+		const relue = page.waitForResponse((r) => {
+			const url = new URL(r.url());
+			return url.pathname === '/api/v1/supplier-invoices' && url.searchParams.get('offset') === '100';
+		});
+		await page.keyboard.press('Enter');
+		await expect(page).toHaveURL(/offset=100/);
+		await relue;
+		await expect(next).toBeDisabled();
+		await expect(page.getByTestId('supplier-invoices-prev')).toBeFocused();
+	});
+
 	// Story 25-3-a-2 (#414) — payer, puis annuler le RÈGLEMENT : la facture
 	// redevient « validée », à payer, et l'écriture inverse est passée (Story v017-4b :
 	// l'état `open` se nomme « Validée », décision Q4).

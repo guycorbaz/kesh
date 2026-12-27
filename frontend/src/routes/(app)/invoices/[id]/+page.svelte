@@ -82,6 +82,7 @@
 		paymentStatusOf,
 	} from '$lib/features/invoices/invoice-helpers';
 	import { isApiError } from '$lib/shared/utils/api-client';
+	import type { ApiError } from '$lib/shared/types/api';
 	import { triggerDownload } from '$lib/shared/utils/download';
 	import {
 		cancelRefusalMessage,
@@ -670,6 +671,28 @@
 		}
 	}
 
+	/**
+	 * #1845 — le texte du refus de dévalidation : sous un exercice clôturé
+	 * (`FISCAL_YEAR_CLOSED`) ou suivi d'un exercice clôturé (`LATER_FISCAL_YEAR_CLOSED`),
+	 * il propose l'avoir ; tout autre refus garde le message du serveur.
+	 */
+	function unvalidateRefusal(err: ApiError): string {
+		if (err.code === 'FISCAL_YEAR_CLOSED') {
+			return i18nMsg(
+				'invoice-unvalidate-error-fiscal-year-closed',
+				"Cette facture appartient à un exercice clôturé : elle ne peut plus repasser en brouillon. Corrigez-la par un avoir.",
+			);
+		}
+		if (err.code === 'LATER_FISCAL_YEAR_CLOSED') {
+			return i18nMsg(
+				'invoice-unvalidate-error-later-fiscal-year-closed',
+				"« { $name } », postérieur, est clôturé et son bilan reprend cette facture : elle ne peut plus repasser en brouillon. Corrigez-la par un avoir, ou demandez à un administrateur de rouvrir les exercices postérieurs clôturés, en commençant par le plus récent.",
+				{ name: String(err.details?.fiscalYearName ?? '') },
+			);
+		}
+		return err.message;
+	}
+
 	async function confirmUnvalidate() {
 		if (!invoice) return;
 		unvalidateSubmitting = true;
@@ -694,11 +717,12 @@
 			);
 		} catch (err) {
 			// ⛔ Le refus NOMME son motif : les neuf empêchements ont chacun leur
-			// code et leur message traduit. L'afficher tel quel vaut mieux que
-			// de le réécrire ici.
+			// code et leur message traduit, affiché tel quel — sauf deux (#1845) :
+			// sous un exercice clôturé, le message du serveur parle d'écriture
+			// (« contre-passation »), alors que pour une facture le geste est l'avoir.
 			if (isApiError(err)) {
-				unvalidateError = err.message;
-				notifyError(err.message);
+				unvalidateError = unvalidateRefusal(err);
+				notifyError(unvalidateError);
 			} else {
 				unvalidateError = i18nMsg(
 					'invoice-unvalidate-error',
@@ -1852,7 +1876,7 @@
 						<td class="py-2 pr-2">{l.description}</td>
 						<!-- Story v0171 (#866) : la quantité lisible, `1.0000` → `1`. -->
 						<td class="py-2 pr-2" data-testid="invoice-line-quantity">{readableAmount(l.quantity, 0)}</td>
-						<td class="py-2 pr-2 font-mono">{formatInvoiceTotal(l.unitPrice)}</td>
+						<td class="py-2 pr-2 font-mono" data-testid="invoice-line-unit-price">{formatExactAmount(l.unitPrice)}</td>
 						{#if showVatColumn}
 							<!-- Story 85-4b (AC-10) : le code de la ligne, en lecture seule (`VatCodeLabel`). -->
 							<td class="py-2 pr-2">
@@ -2409,6 +2433,7 @@
 		{feeIncomeAccountId}
 		{isAdmin}
 		accounts={settleAccounts}
+		labelAccounts={accounts}
 		bankAccounts={settleBankAccounts}
 		submitting={markSubmitting}
 		errorMsg={markError}

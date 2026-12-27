@@ -75,10 +75,13 @@ impl ReadSnapshot {
     /// [`crate::pool::begin_avec_niveau`] (revue de code 82-3a P2, L-2).
     /// Échec du `SET TRANSACTION` : la connexion est marquée pour fermeture,
     /// elle ne revient pas au pool dans un état incertain. Échec du `START`
-    /// (connexion déjà cédée à sqlx) ou annulation entre les deux : résidu
-    /// assumé, le niveau « pour la prochaine transaction » peut rester posé —
-    /// `REPEATABLE READ`, le niveau de session par défaut (C-28-3-19,
-    /// C-28-3-30).
+    /// (connexion déjà cédée à sqlx) ou annulation entre les deux : la
+    /// connexion revient au pool avec le niveau « pour la prochaine
+    /// transaction » posé. Sur le pool de l'API, le `ROLLBACK` en tête du
+    /// crochet de restitution ([`crate::pool::avec_remise_a_zero_de_session`])
+    /// le consomme ; sur un pool sans crochet (tests), il reste posé, sans
+    /// effet : c'est `REPEATABLE READ`, le niveau de session par défaut
+    /// (C-28-3-19, C-28-3-30).
     pub(crate) async fn begin_on(conn: PoolConnection<MySql>) -> Result<Self, DbError> {
         let tx = crate::pool::begin_avec_niveau(conn, SET_ISOLATION, Some(START_SNAPSHOT)).await?;
         Ok(Self { tx })

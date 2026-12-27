@@ -78,13 +78,13 @@ Kesh s'arrête aussi pour des causes qui ne viennent pas de la configuration~: l
 \keshregles
 
 \begin{itemize}
-    \item Chacun de ces messages relève de la règle de la \S\ref{sec:depannage-donnees}. La \S\ref{sec:refus-demarrage} les distingue des refus de configuration.
+    \item Chacun de ces messages, sauf l'exception indiquée, relève de la règle de la \S\ref{sec:depannage-donnees}. La \S\ref{sec:refus-demarrage} les distingue des refus de configuration.
     \item « FATAL : La base a été migrée par Kesh » suivi de deux versions.
     \item « Vérification de version DB échouée ». Le message propose parfois une commande SQL. Ne la lancez pas.
     \item « Échec des migrations », suivi de \texttt{previously applied but is missing}, \texttt{previously applied but has been modified}, \texttt{partially applied} ou d'un autre texte. Ne modifiez pas la table \texttt{\_sqlx\_migrations}.
     \item « Backfill client\_number\_canonical : erreur de base de données pendant le traitement ».
     \item « Backfill client\_number\_canonical : connexion impossible ».
-    \item « Échec du bootstrap admin ».
+    \item « Échec du bootstrap admin ». Exception~: si \texttt{KESH\_ADMIN\_PASSWORD} est posé dans \keshpath{.env} pour réinitialiser un mot de passe, suivez d'abord \S\ref{sec:break-glass}.
     \item « Échec du chargement i18n ».
     \item « Erreur serveur » ou « Tâche serveur interrompue », écrits après le démarrage.
 \end{itemize}

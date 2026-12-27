@@ -117,6 +117,8 @@ vi.mock("$lib/features/credit-notes/credit-notes.api", () => ({
 
 import Page from "./+page.svelte";
 import { featureFlags } from "$lib/shared/utils/feature-flags.svelte";
+import { fetchAccounts } from "$lib/features/accounts/accounts.api";
+import { listBankAccounts } from "$lib/features/bank-accounts/bank-accounts.api";
 
 function invoice(partial: Partial<InvoiceResponse> = {}): InvoiceResponse {
   return {
@@ -757,6 +759,72 @@ describe("fiche facture — annuler un rappel (D30)", () => {
       await refuser(r);
       expect(r.queryByTestId("reminder-cancel-collected-by")).toBeNull();
       expect(r.getByTestId("reminder-cancel-error").textContent).toContain("Des frais");
+    });
+  });
+});
+
+// #2203 — le dialogue de règlement lit le libellé du compte des frais dans la liste
+// COMPLÈTE de la page (archivés compris) : un compte des frais archivé s'y lit
+// « numéro nom (archivé) », jamais « #id ». Les comptes bancaires proposés, eux, se
+// calculent toujours sur la liste des comptes actifs (`settleAccounts`).
+describe("fiche facture — compte des frais archivé au règlement (#2203)", () => {
+  const ACTIF = { id: 1, number: "1000", name: "Caisse", accountType: "Asset", active: true, postable: true, role: null };
+  const FRAIS_ARCHIVE = { id: 77, number: "3800", name: "Frais de rappel", accountType: "Revenue", active: false, postable: true, role: null };
+  const DEBITEURS_ARCHIVE = { id: 55, number: "1101", name: "Débiteurs anciens", accountType: "Asset", active: false, postable: true, role: "Receivable" };
+  const BANQUE = {
+    id: 3,
+    bankName: "Banque liée",
+    description: null,
+    iban: "CH9300762011623852957",
+    qrIban: null,
+    isPrimary: true,
+    journalAccountId: 55,
+    version: 1,
+    archived: false,
+  };
+  const comptes = vi.mocked(fetchAccounts);
+  const banques = vi.mocked(listBankAccounts);
+  let comptesAvant: ReturnType<typeof comptes.getMockImplementation>;
+  let banquesAvant: ReturnType<typeof banques.getMockImplementation>;
+  beforeEach(() => {
+    // Implémentations propres à ce bloc, rendues ensuite : le mock de module sert les
+    // autres tests du fichier (liste des banques vide).
+    comptesAvant = comptes.getMockImplementation();
+    banquesAvant = banques.getMockImplementation();
+    comptes.mockImplementation((async (all?: boolean) =>
+      all ? [ACTIF, FRAIS_ARCHIVE, DEBITEURS_ARCHIVE] : [ACTIF]) as never);
+    banques.mockImplementation((async () => [BANQUE]) as never);
+  });
+  afterEach(() => {
+    if (comptesAvant) comptes.mockImplementation(comptesAvant);
+    if (banquesAvant) banques.mockImplementation(banquesAvant);
+  });
+
+  async function ouvrirAvecFrais() {
+    const r = render(Page);
+    await fireEvent.click(await r.findByTestId("settle-open"));
+    const input = document.getElementById("settle-amount") as HTMLInputElement;
+    await fireEvent.input(input, { target: { value: "110.00" } });
+    return r;
+  }
+
+  it("la part des frais nomme le compte archivé, marqué, jamais « #77 » (mutation : câblage `labelAccounts` retiré)", async () => {
+    const r = await ouvrirAvecFrais();
+    await waitFor(() => {
+      const part = r.getByTestId("settle-fee-part").textContent ?? "";
+      expect(part).toContain("3800 Frais de rappel");
+      expect(part).toContain("(archivé)");
+      expect(part).not.toContain("#77");
+    });
+  });
+
+  it("le compte bancaire lié à un compte débiteurs archivé reste proposé (mutation : liste complète passée à `accounts`)", async () => {
+    const r = await ouvrirAvecFrais();
+    await waitFor(() => {
+      const options = Array.from(
+        (r.getByTestId("settle-bank") as HTMLSelectElement).options,
+      ).map((o) => o.value);
+      expect(options).toContain("3");
     });
   });
 });

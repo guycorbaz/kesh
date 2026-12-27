@@ -1127,29 +1127,6 @@ async fn ac7_le_remede_reste_ouvert(pool: MySqlPool) {
 /// La lecture verrouillante du rejugement, vue en attente (`LIKE`).
 const REJUGEMENT: &str = "%SELECT provider FROM bank_accounts%LOCK IN SHARE MODE%";
 
-/// Attend (dix secondes au plus) qu'une autre connexion de la base de test
-/// exécute une requête qui répond à `motif` — bloquée sur un verrou, pour une
-/// requête qui finirait en microsecondes. Sonde `PROCESSLIST` (sans le
-/// privilège `PROCESS`, `INNODB_TRX` est fermé ; patron de `credit_card_e2e.rs`).
-/// Rend `false` si rien n'est vu : la contre-épreuve de chaque course.
-async fn requete_vue_en_attente(pool: &MySqlPool, motif: &str) -> bool {
-    for _ in 0..200 {
-        let n: i64 = sqlx::query_scalar(
-            "SELECT COUNT(*) FROM information_schema.PROCESSLIST \
-             WHERE DB = DATABASE() AND ID <> CONNECTION_ID() AND INFO LIKE ?",
-        )
-        .bind(motif)
-        .fetch_one(pool)
-        .await
-        .unwrap();
-        if n > 0 {
-            return true;
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-    }
-    false
-}
-
 /// Le `PUT` de #1476 **tenu ouvert** : la ligne du compte prise `FOR UPDATE`,
 /// puis le compte converti en compte PayPal, sans commit. Le pré-vol d'une
 /// route, sur le pool, y voit encore un compte ordinaire.
@@ -1194,7 +1171,16 @@ async fn course_vue_sur(
 ) -> (bool, u16, Value) {
     let tenue = conversion_tenue(&ctx.pool, ctx.temoin).await;
     let requete = ctx.lancer(methode, chemin, corps);
-    let vue = requete_vue_en_attente(&ctx.pool, motif).await;
+    // Sonde partagée (#1580) : le motif `LIKE` passe d'un seul tenant (elle
+    // l'enrobe de `%…%`, l'ordre des morceaux reste imposé) ; `vue` est `false`
+    // si la requête a fini sans attendre. Écart résiduel avec la copie
+    // remplacée : ni vue ni finie au bout de dix secondes, la sonde **panique**
+    // (message nommant le motif) au lieu de rendre `false` — même verdict
+    // (échec), aucune assertion ne dépend de ce chemin.
+    let vue = kesh_db::test_fixtures::attendre_une_requete_en_cours(&ctx.pool, &[motif], || {
+        requete.is_finished()
+    })
+    .await;
     tenue.commit().await.unwrap();
     let (s, b) = requete.await.expect("tâche de la requête");
     (vue, s, b)

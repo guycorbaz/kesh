@@ -697,12 +697,13 @@ pub(crate) fn restore_document(
 mod tests {
     use super::*;
 
-    fn temp_dir(tag: &str) -> std::path::PathBuf {
-        let mut p = std::env::temp_dir();
-        // Nom déterministe par test (pas de Math.random / Date dispo) ; nettoyé en début de test.
-        p.push(format!("kesh-doc-store-test-{tag}"));
-        let _ = std::fs::remove_dir_all(&p);
-        p
+    /// Un répertoire temporaire propre au test (#1111) : unique par exécution,
+    /// effacé à la chute du [`tempfile::TempDir`]. Le sous-chemin `docs`
+    /// n'existe pas encore : `store_document` le crée.
+    fn temp_dir() -> (tempfile::TempDir, std::path::PathBuf) {
+        let tmp = tempfile::tempdir().unwrap();
+        let docs = tmp.path().join("docs");
+        (tmp, docs)
     }
 
     /// Story 41-1 (AC3, M1) — la réponse de téléchargement pose le type,
@@ -729,7 +730,8 @@ mod tests {
     /// sans paniquer.
     #[test]
     fn sync_documents_dir_absent_rend_une_erreur() {
-        let dir = temp_dir("sync-absent").join("inexistant");
+        let (_tmp, dossier) = temp_dir();
+        let dir = dossier.join("inexistant");
         assert!(sync_documents_dir(&dir).is_err());
     }
 
@@ -738,7 +740,7 @@ mod tests {
     /// (lu à la source : son effet ne s'observe pas).
     #[test]
     fn store_document_synchronise_le_dossier() {
-        let dir = temp_dir("sync-store");
+        let (_tmp, dir) = temp_dir();
         let vus = std::cell::RefCell::new(Vec::new());
         store_document_avec(&dir, b"octets", "pdf", "a.pdf", "application/pdf", |d| {
             let fichiers = std::fs::read_dir(d).unwrap().count();
@@ -760,7 +762,7 @@ mod tests {
 
     #[test]
     fn store_then_read_roundtrip() {
-        let dir = temp_dir("roundtrip");
+        let (_tmp, dir) = temp_dir();
         let bytes = b"%PDF-1.4 fake content";
         let meta = store_document(&dir, bytes, "pdf", "facture.pdf", "application/pdf").unwrap();
 
@@ -773,32 +775,28 @@ mod tests {
 
         let read = read_document(&dir, &meta.storage_path).unwrap();
         assert_eq!(read, bytes);
-
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn same_content_yields_same_path() {
-        let dir = temp_dir("idempotent");
+        let (_tmp, dir) = temp_dir();
         let a = store_document(&dir, b"abc", "png", "a.png", "image/png").unwrap();
         let b = store_document(&dir, b"abc", "png", "b.png", "image/png").unwrap();
         assert_eq!(a.storage_path, b.storage_path);
         assert_eq!(a.sha256, b.sha256);
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn read_missing_file_yields_not_found() {
-        let dir = temp_dir("missing");
-        std::fs::create_dir_all(&dir).unwrap();
-        let err = read_document(&dir, "deadbeef.pdf").unwrap_err();
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        let err = read_document(dir, "deadbeef.pdf").unwrap_err();
         assert!(matches!(err, ReadDocumentError::NotFound));
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn read_rejects_traversal() {
-        let dir = temp_dir("traversal");
+        let (_tmp, dir) = temp_dir();
         assert!(matches!(
             read_document(&dir, "../etc/passwd"),
             Err(ReadDocumentError::InvalidPath)
@@ -811,14 +809,14 @@ mod tests {
 
     #[test]
     fn store_rejects_unsafe_ext() {
-        let dir = temp_dir("badext");
+        let (_tmp, dir) = temp_dir();
         assert!(store_document(&dir, b"x", "../p", "x", "x").is_err());
         assert!(store_document(&dir, b"x", "", "x", "x").is_err());
     }
 
     #[test]
     fn store_rejects_empty_content() {
-        let dir = temp_dir("empty");
+        let (_tmp, dir) = temp_dir();
         let err = store_document(&dir, b"", "pdf", "vide.pdf", "application/pdf").unwrap_err();
         assert_eq!(err.kind(), std::io::ErrorKind::InvalidInput);
     }

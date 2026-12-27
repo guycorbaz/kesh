@@ -59,7 +59,7 @@ test.describe('nom de la comptabilité — société ordinaire', () => {
 			await expect(page.getByTestId('company-name')).toHaveText(nom);
 			await expect(page).toHaveTitle(new RegExp(`^Kesh — ${escapeRe(nom)}( — .+)?$`));
 			for (const [href, page_] of [
-				['/contacts', 'Contacts'],
+				['/contacts', "Carnet d'adresses"],
 				['/settings', 'Paramètres'],
 			]) {
 				await page.goto(href);

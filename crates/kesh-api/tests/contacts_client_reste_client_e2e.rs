@@ -289,7 +289,8 @@ async fn ac6_le_refus_rendu(pool: MySqlPool) {
     );
 }
 
-/// AC 7 — le `PUT` qui omet `isClient` : constaté, non approuvé (#2106).
+/// AC 7 — le `PUT` qui omet `isClient` : remplacement complet, comportement documenté
+/// au guide de l'API (§ « Modifier un contact »).
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn ac7_put_sans_is_client(pool: MySqlPool) {
     let s = seed_accounting_company(&pool).await.unwrap();
@@ -311,8 +312,8 @@ async fn ac7_put_sans_is_client(pool: MySqlPool) {
         (409, Some("CONTACT_CLIENT_HAS_INVOICES"))
     );
 
-    // Comportement actuel du champ omis, que la 72-6a ne modifie pas : voir #2106
-    // (à retirer de ce test quand elle sera traitée).
+    // Le champ omis vaut `false` (remplacement complet) : comportement voulu,
+    // documenté au guide de l'API (§ « Modifier un contact »).
     let (st, b) = app
         .put(
             &jwt,

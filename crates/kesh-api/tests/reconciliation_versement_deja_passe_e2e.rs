@@ -766,26 +766,6 @@ async fn ac6_sondes_positives(pool: MySqlPool) {
 // AC7 — la course, sous le verrou nommé du compte
 // ============================================================
 
-/// Attend (dix secondes au plus) qu'une autre connexion de la base exécute une
-/// requête qui répond à `motif` (sonde `PROCESSLIST`, patron de la 74-1).
-async fn requete_vue_en_attente(pool: &MySqlPool, motif: &str) -> bool {
-    for _ in 0..200 {
-        let n: i64 = sqlx::query_scalar(
-            "SELECT COUNT(*) FROM information_schema.PROCESSLIST \
-             WHERE DB = DATABASE() AND ID <> CONNECTION_ID() AND INFO LIKE ?",
-        )
-        .bind(motif)
-        .fetch_one(pool)
-        .await
-        .unwrap();
-        if n > 0 {
-            return true;
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-    }
-    false
-}
-
 /// Joue la course : (1) une connexion du test prend le verrou nommé de la
 /// banque — nom recopié de `account_lock_name`
 /// (`kesh-reconciliation/src/mutex.rs`, privée) : `reconcile:{base}:{société}:
@@ -815,7 +795,17 @@ async fn course(
         .unwrap();
     assert_eq!(pris, 1, "verrou du test");
     let requete = ctx.lancer(chemin, corps);
-    let vue = requete_vue_en_attente(&ctx.pool, "%GET_LOCK%").await;
+    // Sonde partagée (#1580) : le motif passe tel quel (elle l'enrobe de
+    // `%…%`) ; `vue` est `false` si la requête a fini sans attendre. Écart
+    // résiduel avec la copie remplacée : ni vue ni finie au bout de dix
+    // secondes, la sonde **panique** (message nommant le motif) au lieu de
+    // rendre `false` — même verdict (échec), aucune assertion ne dépend de ce
+    // chemin.
+    let vue =
+        kesh_db::test_fixtures::attendre_une_requete_en_cours(&ctx.pool, &["%GET_LOCK%"], || {
+            requete.is_finished()
+        })
+        .await;
     if rapprocher {
         sqlx::query(
             "UPDATE bank_transactions SET status = 'reconciled', matched_entry_id = ?, \

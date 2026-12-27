@@ -97,6 +97,15 @@
 	/** Une recherche pour la saisie affichée est encore attendue. */
 	const searching = $derived(pending || loading);
 
+	// #1238 — l'option désignée reste visible dans la liste bornée (`max-h-64`).
+	// Rien quand rien n'est désigné. `?.` sur la méthode : jsdom n'a pas
+	// `scrollIntoView`.
+	$effect(() => {
+		const c = open && !searching && highlighted >= 0 ? results[highlighted] : undefined;
+		if (!c) return;
+		document.getElementById(optionId(c.id))?.scrollIntoView?.({ block: 'nearest' });
+	});
+
 	/**
 	 * Abandon de la recherche en vol et de l'anti-rebond : la réponse tardive
 	 * est ignorée (`searchSeq`), « Chargement… » ne survit pas, la liste d'une
@@ -220,6 +229,9 @@
 			return;
 		}
 		if (results.length === 0) {
+			// Touche maintenue (#1240) : la liste s'ouvre, sans relancer une requête
+			// par répétition ; seul l'appui simple relance.
+			if (e.repeat) return;
 			// Relance avec le texte de la frappe, non `''` d'office (P4-2).
 			runSearch((draft ?? '').trim(), direction);
 			return;

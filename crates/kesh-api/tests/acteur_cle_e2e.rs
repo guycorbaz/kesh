@@ -1239,7 +1239,7 @@ impl Ctx {
         (f["id"].as_i64().unwrap(), f["version"].as_i64().unwrap())
     }
 
-    /// Une facture fournisseur ouverte (validée par session), avec un IBAN de
+    /// Une facture fournisseur validée (par session), avec un IBAN de
     /// créancier ; rend son identifiant.
     async fn ouverte_fournisseur(&self, pool: &MySqlPool, fournisseur: i64, numero: &str) -> i64 {
         let (id, version) = self

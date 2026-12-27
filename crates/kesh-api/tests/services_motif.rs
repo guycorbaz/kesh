@@ -28,7 +28,7 @@ use kesh_api::auth::jwt::Claims;
 use kesh_api::config::Config;
 use kesh_api::errors::AppError;
 use kesh_api::middleware::auth::CurrentUser;
-use kesh_api::services::acces::{ContexteAcces, Portee};
+use kesh_api::services::acces::{ContexteAcces, IdentiteCleMcp, Portee};
 use kesh_api::services::formulaire_tva;
 use kesh_api::services::plan_comptable;
 use kesh_api::services::poignees::{Lecture, Trace};
@@ -1055,15 +1055,24 @@ const INEXISTANT: i64 = 999_999_999;
 
 fn mcp(livres: &Livres, portees: &[Portee]) -> ContexteAcces {
     ContexteAcces::mcp(
-        livres.company_id(),
-        livres.user_id(),
-        1,
+        IdentiteCleMcp {
+            company_id: livres.company_id(),
+            user_id: livres.user_id(),
+            cle_id: 1,
+        },
         portees.iter().copied().collect::<BTreeSet<_>>(),
     )
 }
 
 fn mcp_societe(company_id: i64, user_id: i64, portees: &[Portee]) -> ContexteAcces {
-    ContexteAcces::mcp(company_id, user_id, 1, portees.iter().copied().collect())
+    ContexteAcces::mcp(
+        IdentiteCleMcp {
+            company_id,
+            user_id,
+            cle_id: 1,
+        },
+        portees.iter().copied().collect(),
+    )
 }
 
 /// Les cinq portées : l'énumération unique de la base (Story 32-5b, AC-b2).
