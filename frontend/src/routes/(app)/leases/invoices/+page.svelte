@@ -573,7 +573,7 @@
 		{etat === null
 			? i18nMsg(
 					'leases-month-unknown-not-reread',
-					'L’opération a pu aboutir en partie, et l’état du mois n’a pas pu être relu. Relisez-le ; vous pourrez ensuite relancer l’opération, aucune facture ne sera faite deux fois.'
+					'L’opération a pu aboutir en partie, et l’état du mois n’a pas pu être relu. Cliquez sur « Réessayer » ; vous pourrez ensuite relancer l’opération, aucune facture ne sera faite deux fois.'
 				)
 			: i18nMsg(
 					'leases-month-unknown',

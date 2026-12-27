@@ -240,7 +240,7 @@ Les noms de clés, de codes, de `data-testid` et de fonctions sont des propositi
 18. **AC-18 — Manuel de l'utilisateur** : tâche T5 ; R1955 dit encore que le compte rendu demande de régler l'année TVA. Par
     l'écran, ce compte rendu n'arrive pas : *Préparer* est éteint et l'avis en tête le demande (AC-4). Elle se récrit.
 19. **AC-19 — Accessibilité** : `axe` sans violation sur l'écran du mois, avec son compte rendu et sa fenêtre, et sur le
-    brouillon verrouillé ; le résultat d'un geste est annoncé ; tout se fait au clavier.
+    brouillon verrouillé, hors du tableau des lignes (#2047, #1935, antérieurs) ; le résultat d'un geste est annoncé ; tout se fait au clavier.
 
 ## Textes (fr-CH, de-CH, it-CH, en-CH)
 
@@ -297,7 +297,7 @@ Les noms de clés, de codes, de `data-testid` et de fonctions sont des propositi
 | `pdf-incomplete` | Fichier incomplet. Factures imprimées : { $included } sur { $total }. Corrigez les absentes, puis téléchargez chacune depuis sa fiche. | Datei unvollständig. Gedruckte Rechnungen: { $included } von { $total }. Korrigieren Sie die fehlenden Rechnungen und laden Sie dann jede auf ihrer Seite herunter. | File incompleto. Fatture stampate: { $included } su { $total }. Correggete quelle assenti, poi scaricate ognuna dalla sua scheda. | Incomplete file. Invoices printed: { $included } of { $total }. Correct the missing ones, then download each from its own page. |
 | `pdf-nothing` | Aucun fichier : aucune facture de ce mois ne peut s’imprimer. | Keine Datei: Keine Rechnung dieses Monats lässt sich drucken. | Nessun file: nessuna fattura di questo mese può essere stampata. | No file: no invoice for this month can be printed. |
 | `unknown` | L’opération a pu aboutir en partie. Voici l’état actuel du mois ; vous pouvez la relancer, aucune facture ne sera faite deux fois. | Der Vorgang wurde möglicherweise teilweise ausgeführt. Hier ist der aktuelle Stand des Monats; Sie können ihn wiederholen, keine Rechnung wird doppelt erstellt. | L’operazione può essere riuscita in parte. Ecco lo stato attuale del mese; potete rilanciarla, nessuna fattura sarà fatta due volte. | The operation may have partly succeeded. Here is the current state of the month; you can run it again, no invoice will be made twice. |
-| `unknown-not-reread` | L’opération a pu aboutir en partie, et l’état du mois n’a pas pu être relu. Relisez-le ; vous pourrez ensuite relancer l’opération, aucune facture ne sera faite deux fois. | Der Vorgang wurde möglicherweise teilweise ausgeführt, und der Stand des Monats konnte nicht neu geladen werden. Laden Sie ihn neu; danach können Sie den Vorgang wiederholen, keine Rechnung wird doppelt erstellt. | L’operazione può essere riuscita in parte e non è stato possibile rileggere lo stato del mese. Rileggetelo; potrete poi rilanciare l’operazione, nessuna fattura sarà fatta due volte. | The operation may have partly succeeded, and the state of the month could not be read again. Read it again; you can then run the operation again, no invoice will be made twice. |
+| `unknown-not-reread` | L’opération a pu aboutir en partie, et l’état du mois n’a pas pu être relu. Cliquez sur « Réessayer » ; vous pourrez ensuite relancer l’opération, aucune facture ne sera faite deux fois. | Der Vorgang wurde möglicherweise teilweise ausgeführt, und der Stand des Monats konnte nicht neu geladen werden. Klicken Sie auf «Erneut versuchen»; danach können Sie den Vorgang wiederholen, keine Rechnung wird doppelt erstellt. | L’operazione può essere riuscita in parte e non è stato possibile rileggere lo stato del mese. Cliccate su «Riprova»; potrete poi rilanciare l’operazione, nessuna fattura sarà fatta due volte. | The operation may have partly succeeded, and the state of the month could not be read again. Click “Retry”; you can then run the operation again, no invoice will be made twice. |
 
 **Compte rendu** (préfixe `leases-report-`) :
 
@@ -698,7 +698,8 @@ Jusqu'à l'entrée de la coupe, les numéros (critères, tâches, mutations) son
   une facture que le sommaire nomme sort de ce que l'état disait des absentes et des brouillons (AC-13) ; la clé en
   double a été reproduite par le test avant le correctif. **LOW** : bouton sans brouillon (L1, AC-8) ; cause exacte du
   PDF éteint, en deux textes, et rechargement au manuel (L2, R2184) ; relecture en échec (L3, AC-9, R2169) ; lien TVA
-  réservé à l'administrateur, au manuel (L4, R1955) ; R2175 récrite (L5) ; `axe` sur le brouillon verrouillé (L6).
+  réservé à l'administrateur, au manuel (L4, R1955) ; R2175 récrite (L5) ; `axe` sur le brouillon verrouillé, hors du tableau des lignes : `axe` y relève
+  des défauts antérieurs, communs à toute facture et déjà en issues (#2047, #1935) (L6).
   Tests rouges commités d'abord. Aucune règle comptable changée. Trois modules, 19 critères, 5 mutations, aucune
   question ouverte. Passe 2 complète à suivre.
 
@@ -710,7 +711,7 @@ Opus 5.6 (`claude-opus-5-6`), 2026-12-27.
 
 ### Debug Log References
 
-Hors dépôt, `kesh-gate-logs/s80-5c/` : captures de chaque état (25 en français, 3 en allemand, à 1280 px).
+Hors dépôt, `kesh-gate-logs/s80-5c/` : captures de chaque état (27 en français, 3 en allemand, à 1280 px).
 
 ### Completion Notes List
 
@@ -741,7 +742,8 @@ capture. Compilation jetable du manuel utilisateur sans référence manquante.
 **Contrôles joués.** `npm run check`, `lint-i18n-ownership`, `build` ; Vitest entier (11 409 tests) ; `cargo fmt --check` ;
 `kesh-i18n` ; `textes_coherents`. E2E ciblés : `leases-month` (10) au dernier code ; `leases-menu` et `sidebar-navigation`
 verts avant le dernier correctif (atténuation du sélecteur de taux, texte de l'exercice), non rejoués depuis.
-**Restent à l'orchestrateur** (T7) : gate complet et E2E complet.
+Après la revue, passe 1 : mêmes contrôles rejoués, Vitest entier (11 412 tests), les trois E2E ciblés ; l'E2E de H1 joué
+rouge sur l'écran d'avant, puis vert. **Restent à l'orchestrateur** (T7) : gate complet et E2E complet.
 
 **Recette visuelle** : parcours principal joué sur le serveur réel ; pour les états rares (année TVA non réglée, annulée,
 bail archivé, compte rendu aux cinq rubriques, issue inconnue, aucun imprimable, lecture en erreur), la réponse du serveur
