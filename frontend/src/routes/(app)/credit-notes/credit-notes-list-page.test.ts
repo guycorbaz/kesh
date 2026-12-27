@@ -35,7 +35,7 @@ const UN_AVOIR = {
 } satisfies CreditNoteListItemResponse;
 beforeEach(() => {
 	vi.mocked(goto).mockClear();
-	listMock.mockResolvedValue({ items: [UN_AVOIR], total: 1, offset: 0, limit: 100 });
+	listMock.mockResolvedValue({ items: [UN_AVOIR], total: 1, offset: 0, limit: 50 });
 });
 
 import Page from './+page.svelte';
@@ -82,7 +82,7 @@ describe('liste des avoirs — la ligne au clavier (98-8, #2061)', () => {
 			items: [{ ...UN_AVOIR, id: 8, creditNoteNumber: null }],
 			total: 1,
 			offset: 0,
-			limit: 100,
+			limit: 50,
 		});
 		const { findByTestId } = render(Page);
 		const lien = await findByTestId('credit-note-open');
