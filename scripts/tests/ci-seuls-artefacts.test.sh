@@ -102,6 +102,29 @@ g -C "$d" checkout -q travail
 ecrire "$d" _bmad-output/b.md
 attendu "main avancée après la branche : trois points" false "$(lancer "$d" pull_request)"
 
+# --- Les artefacts qu'une garde de `textes_coherents.rs` lit (#2221) -----------------
+# Le chemin de station d'un contributeur, assemblé : ce fichier ne porte pas le motif.
+CHEMIN_DE_STATION="/ho""me/b"
+
+d=$(depot); ecrire "$d" _bmad-output/implementation-artifacts/a.md
+attendu "un artefact de réalisation, sans chemin de station" false "$(lancer "$d" pull_request)"
+
+d=$(depot); mkdir -p "$d/_bmad-output/implementation-artifacts"
+echo "journal : ${CHEMIN_DE_STATION}xyz/kesh" > "$d/_bmad-output/implementation-artifacts/a.md"
+g -C "$d" add -A; g -C "$d" commit -qm travail
+attendu "un chemin de station dans un artefact de la PR" true "$(lancer "$d" pull_request)"
+
+# Déjà à la base : la garde lit tout l'arbre, elle rougirait aussi à cette PR.
+g -C "$d" tag -f base >/dev/null
+ecrire "$d" _bmad-output/implementation-artifacts/b.md
+attendu "un chemin de station déjà présent à la base" true "$(lancer "$d" pull_request)"
+
+d=$(depot); ecrire "$d" _bmad-output/planning-artifacts/epic-1.md
+attendu "un fichier d'epic seul" true "$(lancer "$d" pull_request)"
+
+d=$(depot); ecrire "$d" _bmad-output/planning-artifacts-bis/a.md
+attendu "dossier voisin, planning-artifacts-bis/" false "$(lancer "$d" pull_request)"
+
 # --- Les cas qui ne filtrent pas -------------------------------------------------
 d=$(depot); ecrire "$d" _bmad-output/a.md
 attendu "push, même diff" true "$(lancer "$d" push)"
@@ -175,10 +198,12 @@ attendu "git qui rend un artefact puis sort en 1" true \
   "$(cd "$d" && PATH="$WORK/git-factice:$PATH" bash "$SCRIPT" pull_request aaa bbb 2>/dev/null)"
 
 # E-4, E-5 : une sortie qui ne finit pas par NUL est une sortie incomplète, et le dernier nom,
-# sans terminateur, se lit quand même : ni l'un ni l'autre ne retombe sur `false`.
+# sans terminateur, se lit quand même : ni l'un ni l'autre ne retombe sur `false`. Le factice
+# rend 1 à `grep` (« absent ») : 0 se lirait « chemin de station trouvé » et masquerait le cas.
 mkdir -p "$WORK/git-tronque"
 cat > "$WORK/git-tronque/git" <<'FACTICE'
 #!/usr/bin/env bash
+[ "$1" = grep ] && exit 1
 printf '_bmad-output/a.md\0_bmad-output/b.md'
 exit 0
 FACTICE
@@ -187,11 +212,24 @@ attendu "sortie de git sans NUL final : incomplète" true \
   "$(cd "$d" && PATH="$WORK/git-tronque:$PATH" bash "$SCRIPT" pull_request aaa bbb 2>/dev/null)"
 cat > "$WORK/git-tronque/git" <<'FACTICE'
 #!/usr/bin/env bash
+[ "$1" = grep ] && exit 1
 printf '_bmad-output/a.md\0crates/x.rs'
 exit 0
 FACTICE
 attendu "le dernier nom sans NUL est lu" true \
   "$(cd "$d" && PATH="$WORK/git-tronque:$PATH" bash "$SCRIPT" pull_request aaa bbb 2>/dev/null)"
+
+# Le contrôle du chemin de station échoue (code 2) : une erreur n'est pas une absence.
+mkdir -p "$WORK/git-grep-en-echec"
+cat > "$WORK/git-grep-en-echec/git" <<'FACTICE'
+#!/usr/bin/env bash
+[ "$1" = grep ] && exit 2
+printf '_bmad-output/a.md\0'
+exit 0
+FACTICE
+chmod +x "$WORK/git-grep-en-echec/git"
+attendu "git grep en échec" true \
+  "$(cd "$d" && PATH="$WORK/git-grep-en-echec:$PATH" bash "$SCRIPT" pull_request aaa bbb 2>/dev/null)"
 
 # Le script n'écrit qu'une ligne sur sa sortie, et le motif ailleurs.
 d=$(depot); ecrire "$d" _bmad-output/a.md
