@@ -3906,6 +3906,9 @@ onboarding-setup-start-error = Error while starting the setup
 onboarding-org-type-error = Error while choosing the type
 onboarding-accounting-lang-error = Error while choosing the accounting language
 onboarding-name-required = Name (or first name + last name) is required
+# Story 119-2 (#1344) — la raison sociale et le couple prénom et nom s'excluent.
+onboarding-name-disabled-by-person = You have entered a first name or a last name: clear them to enter a company name.
+onboarding-person-disabled-by-name = You have entered a company name: clear it to enter a first name and a last name.
 onboarding-address-save-error = Error while saving the details
 onboarding-finalize-error = Finalisation failed — please try again.
 onboarding-bank-required = Bank name and IBAN are required

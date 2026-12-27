@@ -193,8 +193,16 @@
 	let coordCountry = $state('CH');
 	let coordIde = $state('');
 
+	// Story 119-2 (#1344) — une raison sociale OU un prénom et un nom (dessin du Project
+	// Lead, 2026-12-27) : saisir un côté grise l'autre, le vider le rouvre. Sans quoi la
+	// raison sociale saisie avec un prénom ou un nom se perdait en silence (prénom et nom
+	// priment, ici comme au serveur). `isPerson` se juge en premier : les trois champs
+	// remplis d'un coup (remplissage automatique du navigateur) ne grisent que la raison
+	// sociale, et personne n'est bloqué.
+	const isPerson = $derived(coordFirstName.trim() !== '' || coordLastName.trim() !== '');
+	const isCompany = $derived(!isPerson && coordName.trim() !== '');
+
 	async function submitCoordinates() {
-		const isPerson = coordFirstName.trim() !== '' || coordLastName.trim() !== '';
 		const hasName = isPerson
 			? coordFirstName.trim() !== '' && coordLastName.trim() !== ''
 			: coordName.trim() !== '';
@@ -707,21 +715,52 @@
 				{msg('onboarding-field-name', 'Raison sociale')}
 				<span class="font-normal text-text-muted"> ({msg('onboarding-field-name-hint', 'entreprise — sinon remplir prénom + nom')})</span>
 			</label>
-			<Input id="coord-name" bind:value={coordName} />
+			<Input
+				id="coord-name"
+				bind:value={coordName}
+				disabled={isPerson}
+				aria-describedby={isPerson ? 'coord-name-disabled' : undefined}
+			/>
+			{#if isPerson}
+				<p id="coord-name-disabled" class="mt-1 text-xs text-text-muted" data-testid="onboarding-name-disabled">
+					{msg(
+						'onboarding-name-disabled-by-person',
+						'Vous avez saisi un prénom ou un nom : effacez-les pour saisir une raison sociale.'
+					)}
+				</p>
+			{/if}
 		</div>
 		<div class="grid grid-cols-2 gap-3">
 			<div>
 				<label for="coord-firstname" class="mb-1 block text-sm font-medium">
 					{msg('field-first-name', 'Prénom')}
 				</label>
-				<Input id="coord-firstname" bind:value={coordFirstName} />
+				<Input
+					id="coord-firstname"
+					bind:value={coordFirstName}
+					disabled={isCompany}
+					aria-describedby={isCompany ? 'coord-person-disabled' : undefined}
+				/>
 			</div>
 			<div>
 				<label for="coord-lastname" class="mb-1 block text-sm font-medium">
 					{msg('field-last-name', 'Nom')}
 				</label>
-				<Input id="coord-lastname" bind:value={coordLastName} />
+				<Input
+					id="coord-lastname"
+					bind:value={coordLastName}
+					disabled={isCompany}
+					aria-describedby={isCompany ? 'coord-person-disabled' : undefined}
+				/>
 			</div>
+			{#if isCompany}
+				<p id="coord-person-disabled" class="col-span-2 text-xs text-text-muted" data-testid="onboarding-person-disabled">
+					{msg(
+						'onboarding-person-disabled-by-name',
+						'Vous avez saisi une raison sociale : effacez-la pour saisir un prénom et un nom.'
+					)}
+				</p>
+			{/if}
 		</div>
 		<fieldset class="rounded-md border border-border p-3">
 			<legend class="px-1 text-sm font-medium">{msg('field-address', 'Adresse')} *</legend>

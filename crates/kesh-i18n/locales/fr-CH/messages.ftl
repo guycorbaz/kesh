@@ -3985,6 +3985,9 @@ onboarding-setup-start-error = Erreur lors du démarrage de la configuration
 onboarding-org-type-error = Erreur lors du choix du type
 onboarding-accounting-lang-error = Erreur lors du choix de la langue comptable
 onboarding-name-required = Nom (ou prénom + nom) obligatoire
+# Story 119-2 (#1344) — la raison sociale et le couple prénom et nom s'excluent.
+onboarding-name-disabled-by-person = Vous avez saisi un prénom ou un nom : effacez-les pour saisir une raison sociale.
+onboarding-person-disabled-by-name = Vous avez saisi une raison sociale : effacez-la pour saisir un prénom et un nom.
 onboarding-address-save-error = Erreur lors de la sauvegarde des coordonnées
 onboarding-finalize-error = Finalisation échouée — réessayez.
 onboarding-bank-required = Nom de banque et IBAN sont obligatoires

@@ -3901,6 +3901,9 @@ onboarding-setup-start-error = Errore all'avvio della configurazione
 onboarding-org-type-error = Errore nella scelta del tipo
 onboarding-accounting-lang-error = Errore nella scelta della lingua contabile
 onboarding-name-required = Nome (o nome + cognome) obbligatorio
+# Story 119-2 (#1344) — la raison sociale et le couple prénom et nom s'excluent.
+onboarding-name-disabled-by-person = Avete inserito un nome o un cognome: cancellateli per inserire una ragione sociale.
+onboarding-person-disabled-by-name = Avete inserito una ragione sociale: cancellatela per inserire un nome e un cognome.
 onboarding-address-save-error = Errore durante il salvataggio dei dati
 onboarding-finalize-error = Finalizzazione non riuscita — riprovare.
 onboarding-bank-required = Nome della banca e IBAN sono obbligatori
