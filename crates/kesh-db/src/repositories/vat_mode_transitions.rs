@@ -2589,7 +2589,7 @@ impl DiffereRemis {
 /// base**), sinon la transition qui ne corrige pas la part rouverte des `pieces`
 /// ([`transition_a_reprendre_in`]). Sans échec, comme elle : une lecture impossible
 /// laisse une trace et n'avertit de rien.
-pub(crate) async fn avis_de_l_annulation_in(
+pub async fn avis_de_l_annulation_in(
     conn: &mut MySqlConnection,
     company_id: i64,
     cotes: &[Cote],

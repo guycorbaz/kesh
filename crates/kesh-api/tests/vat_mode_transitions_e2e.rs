@@ -4327,6 +4327,7 @@ async fn date_du_reglement_illisible_l_annulation_aboutit(pool: MySqlPool) {
             m.c.seeded.company_id,
             COTES_FOURNISSEUR,
             ecriture,
+            &[],
             inverse,
             Vec::new(),
         )
@@ -4335,7 +4336,7 @@ async fn date_du_reglement_illisible_l_annulation_aboutit(pool: MySqlPool) {
             .iter()
             .map(|a| match a {
                 AvisAnnulation::Differe(d) => d.tax,
-                AvisAnnulation::Regularisation(r) => panic!("régularisation : {r:?}"),
+                autre => panic!("avis inattendu : {autre:?}"),
             })
             .collect();
         assert_eq!(montants, attendu, "écriture {ecriture}");
