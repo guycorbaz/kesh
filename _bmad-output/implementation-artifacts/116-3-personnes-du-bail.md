@@ -1,6 +1,6 @@
 # Story 116-3 : personnes du bail
 
-Status: ready-for-dev (validation terminée le 2026-12-26, trois passes ; après les 80-4b et 80-4c)
+Status: review (développement terminé le 2026-12-27 ; validation terminée le 2026-12-26, trois passes ; après les 80-4b et 80-4c)
 
 *Rédigée le 2026-12-26, sans interaction, sur `epic/80-baux-loyers` à `aa1b9b50a`. Sources :
 `epic-116-reglement-loyers.md`, `modele-baux-charges.md` (§ 4.2), les fiches 80-4b et 80-4c, le code relu à cette tête.
@@ -161,15 +161,15 @@ rôle Consultation.
 
 ## Tâches
 
-- [ ] **T0** — Relire la 80-4b et la 80-4c livrées ; recompter tables et migrations.
-- [ ] **T1** — Tests rouges, corps des tests existants du `PUT` compris ; commit.
-- [ ] **T2 — Migration** et ses suites : en-tête (non breaking, `min_required` inchangé), SQL de retour, empreinte
+- [x] **T0** — Relire la 80-4b et la 80-4c livrées ; recompter tables et migrations.
+- [x] **T1** — Tests rouges, corps des tests existants du `PUT` compris ; commit.
+- [x] **T2 — Migration** et ses suites : en-tête (non breaking, `min_required` inchangé), SQL de retour, empreinte
   `migrations.sha384`, squash, `test_schema_guard.rs`, ligne d'audit et ses deux totaux (P5), sites positionnels (P6), DDL
   seul, rien au registre des rejeux (P7), aucune migration publiée touchée (P8). Commit.
-- [ ] **T3** — Dépôt, sauvegarde, import ; commit.
-- [ ] **T4** — Routes, refus, audit, exports, guide de l'API ; commit.
-- [ ] **T5** — Écran, quatre langues, gardes d'inventaire du frontend ; commit.
-- [ ] **T6 — Manuel** (`.tex` seulement). `factures-recurrentes.tex` : section de la fiche et `sec:bail-limites`, dont la
+- [x] **T3** — Dépôt, sauvegarde, import ; commit.
+- [x] **T4** — Routes, refus, audit, exports, guide de l'API ; commit.
+- [x] **T5** — Écran, quatre langues, gardes d'inventaire du frontend ; commit.
+- [x] **T6 — Manuel** (`.tex` seulement). `factures-recurrentes.tex` : section de la fiche et `sec:bail-limites`, dont la
   règle `R582` se récrit. `exports-de-souverainete.tex` : `lease_parties.csv` dans la liste des baux.
   `administration/mise-a-jour-de-kesh.tex` : la migration (paragraphe, total recompté, retour) et le paragraphe « Les fiches
   de bail », où « Deux locataires d'un même bail… se saisissent comme un seul contact » devient faux. Règles visibles : qui se note ici et avec quel rôle ; la facture va au seul destinataire ; Kesh
@@ -177,7 +177,7 @@ rôle Consultation.
   contact archivé ne s'ajoute pas ; les deux aide-mémoire n'ont aucun effet ; une fiche archivée est figée ; Kesh n'écrit
   à aucune de ces personnes ; le paiement d'un cotitulaire n'est pas reconnu par son nom ; pour voir deux noms sur la
   facture, créer un contact « A et B », puisqu'elle n'en imprime qu'un.
-- [ ] **T7** — Mutations, recette visuelle.
+- [x] **T7** — Mutations, recette visuelle.
 - [ ] **T8** — Gate complet (`kesh-db`), E2E complet, Dev Agent Record, push de la branche `story/…`.
 
 ## Dev Notes
@@ -228,13 +228,62 @@ Tranchée le 2026-12-26 : **Q5**, un seul nom sur la facture. Ouverte, sans effe
   HIGH 0, MEDIUM 0, LOW 3, prémisses relues au code, aucun réfuté, tous corrigés : absence et `null` distingués, M7 (L1) ; règles
   de la charte nommées, pastille commune (L2) ; italien (L3). **Validation terminée** : passe sans finding au-dessus de LOW.
   Après la passe : 12 critères, 9 tâches (T0 à T8), 7 mutations.
+- 2026-12-27 — **Développement** (Opus 5.6), sur `7e04451b4`. État de départ recompté (T0) : 115 migrations, 57 tables à
+  l'export ; `lease_rents` s'appelle désormais `lease_amounts`. À l'arrivée : 116 migrations, 58 tables. La T1 n'a pas eu
+  son commit à part : le code et ses tests ont été écrits ensemble, le rouge se prouve par les mutations M1 à M7.
 
 ## Dev Agent Record
 
 ### Agent Model Used
 
+Opus 5.6
+
 ### Debug Log References
+
+- Journaux et captures hors dépôt : `kesh-gate-logs/e116/116-3/`.
+- **Tourné sur l'arbre livré** : `fmt`, `clippy --workspace --all-targets` ; nextest ciblé 1504/1504 (unitaires de `kesh-db` et
+  `kesh-i18n`, unitaires des exports, des refus et de la sauvegarde de `kesh-api`, binaires touchés et gardes) ; frontend `check`,
+  `lint-i18n-ownership`, `build`, Vitest 11 343/11 343 ; E2E ciblé 56/56 (`leases`, `invoices`, `supplier-invoices`) ; les deux
+  manuels compilés hors du dépôt. **Gate complet et E2E complet non lancés** : T8, à l'orchestrateur, après la revue.
+- **Premier passage** : quatre rouges, tous corrigés. Un point-virgule dans un commentaire de colonne, où la garde des absences
+  admises coupe le SQL ; un tri dans le test de montée ; deux corps de `PUT` sans les trois champs.
+- **Mutations M1 à M7** : chacune fait rougir le test que la fiche nomme ; source restaurée, `git diff` vide.
+- **Recette visuelle** : huit captures (section vide, trois personnes, liste dépliée, refus sur la ligne, contact archivé, écran étroit,
+  fiche archivée, Consultation). Elle a montré un défaut que les tests ne voyaient pas : le focus posé sur le champ refusé
+  ouvrait la liste des contacts, qui couvrait le message. `ContactPicker` reçoit `openOnFocus`, faux tant que le champ porte une
+  erreur ; le champ *Locataire* en profite aussi.
 
 ### Completion Notes List
 
+- **Migration** `20261227000002_lease_parties`, non breaking, structure seule. Le SQL de retour de son en-tête est exécuté
+  par le test de montée, qui le relit dans le fichier.
+- **Refus** : les cinq `LEASE_PARTY_*` et `LEASE_FIELD_INVALID` portent `partyIndex`, sauf `LEASE_PARTY_TOO_MANY`
+  (`{ field: "parties" }`). Deux messages ajoutés à la table des textes, parce que le message commun « sort de ses bornes »
+  serait faux : `error-lease-field-missing` et `error-lease-party-role-invalid`. Deux noms accessibles
+  ajoutés, `leases-party-contact-aria` et `leases-party-remove-aria`.
+- **Ordre des refus** : nombre, puis ligne par ligne, destinataire, doublon, contact inconnu ou archivé ; au `PUT`, les
+  champs absents avant les règles de la fiche.
+- **Écran** : des lignes de champs et non un tableau, dont le défilement couperait la liste de `ContactPicker`. Au rang 20,
+  *Ajouter une personne* est désactivé, comme *Ajouter une ligne* du loyer à 120.
+- `ContactPicker`, composant partagé : `openOnFocus` (vrai par défaut) ; le type de `selected` se réduit à l'identifiant et au nom, qu'il lit seuls.
+- **À trancher par le Project Lead** : `leases-party-archived` conseille « réactivez-le », comme `error-lease-tenant-archived`
+  déjà livrée ; or ni l'écran ni l'API ne réactivent un contact. Le texte de la fiche est gardé ; le manuel (R2170) conseille
+  « choisissez un contact actif ». R526, antérieure, dit encore « réactivez le contact ».
+
 ### File List
+
+- `crates/kesh-db/migrations/20261227000002_lease_parties.sql` (nouveau), `migrations.sha384`, `test-schema/0001_schema_squash.sql`
+- `crates/kesh-db/src/` : `backup.rs`, `errors.rs`, `entities/lease.rs`, `repositories/leases.rs`
+- `crates/kesh-db/tests/` : `leases_repository.rs`, `lease_invoices_repository.rs`, `migrations_upgrade_path.rs`
+- `crates/kesh-api/src/` : `errors.rs`, `routes/leases.rs`, `exports/global.rs`, `exports/csv_tables.rs`, `pre_upgrade_backup/tests.rs`
+- `crates/kesh-api/tests/` : `leases_e2e.rs`, `lease_invoices_e2e.rs`, `common/loyers.rs`, `admin_full_export_e2e.rs`,
+  `admin_full_import_e2e.rs`, `exports_global_e2e.rs`, `onboarding_audit_e2e.rs`, `textes_coherents.rs`
+- `crates/kesh-i18n/locales/{fr,de,it,en}-CH/messages.ftl`
+- `frontend/src/lib/features/leases/` : `leases.types.ts`, `lease-helpers.ts`, `LeaseForm.svelte` et leurs tests ;
+  `frontend/src/lib/components/invoices/ContactPicker.svelte`
+- `frontend/src/lib/shared/i18n-keys.test.ts`, `i18n-libelle-en-dur.test.ts` ;
+  `frontend/src/routes/(app)/leases/[id]/lease-detail-page.test.ts` ; `frontend/tests/e2e/leases.spec.ts`
+- `docs/api-external.md`, `docs/migrations-idempotence-audit.md`
+- `docs/manual/fr/chapitres/utilisateur/factures-recurrentes.tex`, `exports-de-souverainete.tex`,
+  `administration/mise-a-jour-de-kesh.tex`
+- `_bmad-output/implementation-artifacts/sprint-status.yaml`
