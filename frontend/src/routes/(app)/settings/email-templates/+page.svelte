@@ -72,6 +72,8 @@
 	let isDefault = $derived(current?.isDefault ?? true);
 	/** Niveau sans ligne propre qui reprend le Générique personnalisé (#2090) : `!isDefault` et `version === null`. */
 	let isInherited = $derived(!isDefault && current?.version === null);
+	/** Rappel de niveau 1 ou plus : le restaurer lui rend le Générique, pas toujours le modèle fourni (#2096). */
+	let isReminderLevel = $derived(activeType === 'invoice_reminder' && activeLevel > 0);
 	let allowedVariables = $derived(current?.allowedVariables ?? []);
 	let canSave = $derived(
 		(drafts[activeKey]?.subject.trim().length ?? 0) > 0 &&
@@ -249,7 +251,11 @@
 		}
 		restoreSubmitting = false;
 		restoreOpen = false;
-		notifySuccess(msg('email-templates-restored', 'Modèle par défaut restauré'));
+		notifySuccess(
+			type === 'invoice_reminder' && level > 0
+				? msg('email-templates-level-restored', 'Texte du niveau supprimé')
+				: msg('email-templates-restored', 'Modèle par défaut restauré'),
+		);
 		try {
 			await reloadCurrent();
 		} catch {
@@ -481,13 +487,20 @@
 	<Dialog.Content>
 		<Dialog.Header>
 			<Dialog.Title>
-				{msg('email-templates-restore-confirm-title', 'Restaurer le modèle par défaut ?')}
+				{isReminderLevel
+					? msg('email-templates-level-restore-confirm-title', 'Supprimer le texte de ce niveau ?')
+					: msg('email-templates-restore-confirm-title', 'Restaurer le modèle par défaut ?')}
 			</Dialog.Title>
 			<Dialog.Description>
-				{msg(
-					'email-templates-restore-confirm-body',
-					'Votre texte personnalisé pour cette combinaison sera supprimé et remplacé par le modèle par défaut. Cette action est irréversible.',
-				)}
+				{isReminderLevel
+					? msg(
+							'email-templates-level-restore-confirm-body',
+							"Votre texte personnalisé pour ce niveau et cette langue sera supprimé. Le niveau reprendra le Générique de cette langue s'il est personnalisé, sinon le modèle fourni. Cette action est irréversible.",
+						)
+					: msg(
+							'email-templates-restore-confirm-body',
+							'Votre texte personnalisé pour cette combinaison sera supprimé et remplacé par le modèle par défaut. Cette action est irréversible.',
+						)}
 			</Dialog.Description>
 		</Dialog.Header>
 		{#if restoreError}

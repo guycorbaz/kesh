@@ -281,3 +281,46 @@ describe("Niveaux hérités relus après un geste sur le Générique (#2091)", (
     expect(listMock).toHaveBeenCalledTimes(1);
   });
 });
+
+// Story 119-6 (#2096) — restaurer un niveau de rappel dit ce qui le remplacera.
+describe("Textes de la restauration (#2096)", () => {
+  async function dialogue(r: Awaited<ReturnType<typeof ouvrir>>) {
+    await fireEvent.click(r.getByTestId("email-template-restore-button"));
+    const bouton = await r.findByTestId("email-template-restore-confirm");
+    return { bouton, texte: document.querySelector("[role=dialog]")?.textContent ?? "" };
+  }
+
+  // MUTATION : garder les textes du modèle par défaut pour un niveau.
+  it("Rappel 3 : le niveau reprend le Générique s'il est personnalisé", async () => {
+    restoreMock.mockResolvedValue(undefined);
+    getMock.mockResolvedValue(tpl({ levelNumber: 3, version: null }));
+    const r = await ouvrir(3);
+    const { bouton, texte } = await dialogue(r);
+    expect(texte).toContain("Supprimer le texte de ce niveau ?");
+    expect(texte).toContain(
+      "Votre texte personnalisé pour ce niveau et cette langue sera supprimé. Le niveau reprendra le Générique de cette langue s'il est personnalisé, sinon le modèle fourni. Cette action est irréversible.",
+    );
+    expect(texte).not.toContain("modèle par défaut");
+    expect(bouton.textContent).toContain("Restaurer le défaut");
+    await fireEvent.click(bouton);
+    await waitFor(() => expect(notifySuccess).toHaveBeenCalledWith("Texte du niveau supprimé"));
+  });
+
+  // MUTATION : employer les textes du niveau partout.
+  it("Générique et envoi de facture : les textes d'aujourd'hui", async () => {
+    restoreMock.mockResolvedValue(undefined);
+    getMock.mockResolvedValue(tpl({ version: null, isDefault: true }));
+    listMock.mockResolvedValue([
+      tpl({ templateType: "invoice_send", version: 2 }), GENERIC, R1_HERITE,
+    ]);
+    const r = await ouvrir(0);
+    const g = await dialogue(r);
+    expect(g.texte).toContain("Restaurer le modèle par défaut ?");
+    expect(g.texte).toContain("remplacé par le modèle par défaut");
+    await fireEvent.click(g.bouton);
+    await waitFor(() => expect(notifySuccess).toHaveBeenCalledWith("Modèle par défaut restauré"));
+    await fireEvent.click(r.getByTestId("email-template-type-invoice_send"));
+    const e = await dialogue(r);
+    expect(e.texte).toContain("Restaurer le modèle par défaut ?");
+  });
+});
