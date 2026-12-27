@@ -60,9 +60,11 @@ dessous — non dans une fenêtre.
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+<!-- `scroll-mt-28` : l'en-tête de l'application est collant ; sans cette marge, le défilement vers le
+     panneau en cachait le titre, et la phrase que la page pose au-dessus. -->
 <section
 	bind:this={panneau}
-	class="max-w-3xl rounded-md border border-border bg-background shadow-sm"
+	class="max-w-3xl scroll-mt-28 rounded-md border border-border bg-background shadow-sm"
 	style="margin-block-end: var(--kesh-section-margin); padding: var(--kesh-padding);"
 	aria-labelledby={titreId}
 	data-testid={testid}

@@ -380,7 +380,7 @@
 										</span>
 									{/snippet}
 								</Tooltip.Trigger>
-								<Tooltip.Content class="max-w-xs">
+								<Tooltip.Content class="max-w-xs" collisionPadding={8}>
 									{i18nMsg(
 										'buildings-delete-blocked',
 										'Cet immeuble a des objets, archivés compris : il ne se supprime pas.'

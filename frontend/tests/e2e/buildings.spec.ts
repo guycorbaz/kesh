@@ -57,7 +57,8 @@ test('liste vide, puis par le menu : créer un immeuble et deux objets, relus pa
 		await page.getByTestId('building-save').click();
 		await expect(page).toHaveURL(/\/leases\/buildings\/\d+$/);
 		await expect(page.getByTestId('building-title')).toContainText(nom);
-		await expect(page).toHaveTitle(`${nom} — Kesh`);
+		// L'onglet nomme la société, puis la page (#1582).
+		await expect(page).toHaveTitle(new RegExp(`${nom}$`));
 
 		await page.getByTestId('unit-new').click();
 		await page.locator('#unit-f-label').fill('1er étage');
@@ -181,7 +182,11 @@ test('Échap ferme le panneau et rend le focus ; la bulle de *Supprimer* s’ouv
 		await expect(page.getByTestId('unit-form-panel')).toHaveCount(0);
 		await expect(page.getByTestId('unit-new')).toBeFocused();
 
+		// Une bulle se ferme au défilement (bits-ui) : attendre que la page soit en haut et immobile.
 		await page.getByTestId('building-archive').focus();
+		await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+		await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+		await page.waitForTimeout(300);
 		await page.keyboard.press('Tab');
 		await expect(page.getByTestId('building-delete-disabled-wrapper')).toBeFocused();
 		await expect(page.locator('[data-slot="tooltip-content"]')).toBeVisible();
