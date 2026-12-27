@@ -1993,6 +1993,6 @@ development_status:
   119-2-assistant-et-comptes-bancaires: ready-for-dev  # 2026-12-27 validation terminée (P1 0/0/0/5, P2 ciblée 0/0/0/1, corrigées) ; après la 118-7 ; #1002, #1039, #1703, #1345, #1344, #1004, #1006, #1359, #1361, #2183, #1816, #1831
   119-3-factures-articles-avoirs: ready-for-dev  # 2026-12-27 validation terminée (P1 0/0/0/3, corrigée) ; #1007, #963, #2137, #1988, #2228, #2226, #2136, #962
   119-4-lots-imports-rapprochement: ready-for-dev  # 2026-12-27 validation terminée (P1 0/0/1/4, P2 0/0/1/1, P3 0/0/0/1, corrigées) ; n'attend pas la 116-6 ; #2139, #2229, #916, #947, #1012, #1412, #1417, #1418, #999, #2230
-  119-5-rapports-et-controle-des-milestones: ready-for-dev  # 2026-12-27 validation terminée en cinq passes (P5 0/0/0/0) ; #1711, #1715, #1717, #1719, #1721, #1714, #1487, #1442 ; et scripts/controle-milestones.sh (décision de Guy du 2026-12-27)
+  119-5-rapports-et-controle-des-milestones: review  # 2026-12-27 développée ; 2026-12-27 validation terminée en cinq passes (P5 0/0/0/0) ; #1711, #1715, #1717, #1719, #1721, #1714, #1487, #1442 ; et scripts/controle-milestones.sh (décision de Guy du 2026-12-27)
   119-6-reglages-et-roles: ready-for-dev  # 2026-12-27 validation terminée (P1 0/0/0/2, corrigée) ; #2091, #2096, #2135, #1931, #2177, #2181, #940
   epic-119-retrospective: optional
