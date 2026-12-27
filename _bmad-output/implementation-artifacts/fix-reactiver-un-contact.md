@@ -24,7 +24,7 @@ En tant que comptable, je veux remettre en service un contact archivé, pour lui
 | Donnée | Contrainte | Peut gêner la réactivation ? |
 |---|---|---|
 | Numéro de client | unique parmi les **actifs** : colonne générée `client_number_uniq`, `NULL` si archivé (`20260814000001`) | **oui** : un autre contact actif a pu le prendre |
-| Forme normalisée du numéro | 50 caractères ; un archivé trop long est **sauté** par la réconciliation (`backfill.rs:196`, `:287`) : sa colonne peut être vide ou périmée | **oui** : la recopier telle quelle ferait échapper la fiche à l'unicité ; l'écrire trop longue donnerait une erreur SQL |
+| Forme normalisée du numéro | 50 caractères ; un archivé trop long est **sauté** par la réconciliation (`backfill.rs:196`, `:287`) : sa colonne peut être vide ou périmée | **oui** : la recopier telle quelle ferait échapper la fiche à l'unicité ; l'écrire trop longue est refusé par la base (*Angles morts*) |
 | IDE | unique, **archivés compris** : `uq_contacts_company_ide` (`20260414000001:23`) | non : personne n'a pu le prendre |
 | Nom, e-mail, numéro TVA | aucune unicité | non |
 | Personnes de contact | table à part ; `contacts::archive` n'y touche pas (RC:750-822) | non : elles reviennent telles quelles |
@@ -48,26 +48,26 @@ En tant que comptable, je veux remettre en service un contact archivé, pour lui
 ### D2 — L'ordre des contrôles
 
 1. Contact absent ou d'une autre société : `404 NOT_FOUND`.
-2. Contact archivé dont le numéro normalisé dépasse 50 caractères : `400 VALIDATION_ERROR`, message traduit. Un numéro archivé ne change pas : le contrôle se fait dans la route, sur la lecture qui sert déjà au `404`.
-3. Version périmée : `409 OPTIMISTIC_LOCK_CONFLICT`. Il passe **avant** le point 4, comme pour les comptes (`accounts.rs`, `reactivate`).
-4. Déjà actif : `200`, le contact tel quel, ni version ni audit.
-5. Numéro de client pris par un contact actif : `409 CLIENT_NUMBER_ALREADY_EXISTS`, `details: { contactId, contactName, clientNumber }` du contact **qui le porte**. Rien n'est écrit.
-6. Écriture : `active = TRUE`, `version + 1`, et **les deux colonnes du numéro recalculées** par `client_number_columns` (RC:240).
+2. Version périmée : `409 OPTIMISTIC_LOCK_CONFLICT`. Il passe **avant** le point 3, comme pour les comptes (`accounts.rs`, `reactivate`).
+3. Déjà actif : `200`, le contact tel quel, ni version ni audit.
+4. Numéro de client pris par un contact actif : `409 CLIENT_NUMBER_ALREADY_EXISTS`, `details: { contactId, contactName, clientNumber }` du contact **qui le porte**. Rien n'est écrit.
+5. Écriture : `active = TRUE`, `version + 1`, et **les deux colonnes du numéro recalculées** par `client_number_columns` (RC:240).
 
 Le dépôt lit le contact `FOR UPDATE`, filtré par société (motif d'`ensure_client_in_tx`), en première lecture de la transaction. Il cherche ensuite le porteur par `client_number_uniq = <forme recalculée>`, dans la société, par une lecture simple. Un verrou sur une clé absente poserait un verrou d'intervalle pour rien : la contrainte d'unicité garde la course. Dans ce cas rare, la violation passe par `map_contact_error` (RT:608) : `409` du même code, sans `details` ; jamais de `500`.
 
-Une variante neuve, `DbError::ContactClientNumberTaken { contact_id, contact_name, client_number }`, porte le refus du point 5.
+Une variante neuve, `DbError::ContactClientNumberTaken { contact_id, contact_name, client_number }`, porte le refus du point 4. La compilation impose son bras partout où `DbError` se traite sans repli, dont `vat_recoding.rs:1331` (`kesh-db`).
 
 ### D3 — Refuser, sans retirer le numéro d'office
 
-Le refus nomme le contact en conflit et dit quoi faire. Kesh ne propose pas « réactiver sans son numéro » (question Q1).
+Le refus nomme le contact en conflit et dit quoi faire. Kesh ne propose pas « réactiver sans son numéro » (Q1).
 
 ### D4 — L'écran
 
 - Un contact archivé porte, dans la colonne *Actions*, un **bouton texte** *Réactiver*. Charte BO5 : l'icône sert à voir et modifier, le texte aux gestes rares ; les baux et immeubles à venir font de même. Nom accessible : « Réactiver { $name } ».
 - **Pas de confirmation** : le geste se défait en archivant (charte ME5 ; comptes et comptes analytiques n'en ont pas).
 - Pendant l'envoi, tous les boutons *Réactiver* sont inactifs ; un second clic n'envoie rien.
-- **Réussite** : message bref qui nomme le contact, puis la liste se relit. La relecture recrée les lignes (PG:1186) et le focus se perdrait : il va au bouton *Modifier* de la même ligne, ou à *Nouveau contact* si la ligne n'est plus affichée.
+- **Réussite** : message bref qui nomme le contact, puis la liste se relit. La relecture recrée les lignes (PG:1186) et le focus se perdrait : il va au bouton *Modifier* de la même ligne, ou à *Nouveau contact* si la ligne n'est plus affichée. Un formulaire ouvert n'y change rien : le clic venait de la liste.
+- **Formulaire ouvert au-dessus de la liste** : l'avertissement IDE n'est recalculé qu'à la frappe (PG:463, :488). Après une réactivation réussie, si `formOpen`, `runIdeProbe()` est rejouée une fois : l'avis dit alors « déjà porté par { $name } », sans « archivé ». Ni le formulaire ni la saisie ne changent.
 - **Conflit de version** : le dialogue de l'archivage, *Recharger* (PG:1788). Son commentaire « archivage seulement » se corrige.
 - **Autre refus** : message du serveur par `notifyError` ; le focus revient au bouton.
 - **Consultation** : la colonne *Actions* reste absente (`canWrite`, PG:65).
@@ -84,12 +84,6 @@ Cinq clés neuves :
 | `audit-log-action-contact-reactivated` | Contact réactivé | Kontakt reaktiviert | Contatto riattivato | Contact reactivated |
 | `error-contact-reactivate-client-number-taken` | Ce contact ne peut pas être réactivé : le contact actif « { $name } » porte le même numéro de client ({ $number }). Utilisez « { $name } », ou changez d’abord son numéro. | Dieser Kontakt kann nicht reaktiviert werden: Der aktive Kontakt „{ $name }“ hat dieselbe Kundennummer ({ $number }). Verwenden Sie „{ $name }“, oder ändern Sie zuerst dessen Nummer. | Questo contatto non può essere riattivato: il contatto attivo « { $name } » ha lo stesso numero cliente ({ $number }). Utilizzate « { $name } », o modificate prima il suo numero. | This contact cannot be reactivated: the active contact “{ $name }” has the same client number ({ $number }). Use “{ $name }”, or change its number first. |
 
-Une sixième, pour le point 2 de D2, `error-contact-reactivate-client-number-too-long` :
-- fr : Ce contact ne peut pas être réactivé : son numéro de client est trop long (plus de 50 caractères une fois normalisé). Créez un nouveau contact.
-- de : Dieser Kontakt kann nicht reaktiviert werden: Seine Kundennummer ist zu lang (normalisiert mehr als 50 Zeichen). Erfassen Sie einen neuen Kontakt.
-- it : Questo contatto non può essere riattivato: il suo numero cliente è troppo lungo (più di 50 caratteri una volta normalizzato). Create un nuovo contatto.
-- en : This contact cannot be reactivated: its client number is too long (more than 50 characters once normalised). Create a new contact.
-
 Deux clés à corriger, avec leur repli dans PG :
 - `contact-duplicate-ide-archived`, qui ne donne aucune issue. fr : « Ce numéro IDE est déjà porté par { $name }, qui est archivé : l’enregistrement sera refusé. Réactivez plutôt ce contact depuis la liste, avec « Inclure archivés ». » ; de : « Diese UID-Nummer gehört bereits { $name }, archiviert: die Erfassung wird abgelehnt. Reaktivieren Sie stattdessen diesen Kontakt in der Liste, mit „Archivierte einschliessen“. » ; it : « Questo numero IDI appartiene già a { $name }, che è archiviato: la registrazione sarà rifiutata. Riattivate piuttosto questo contatto dall’elenco, con « Includi archiviati ». » ; en : « This UID number already belongs to { $name }, which is archived: saving will be refused. Reactivate that contact from the list instead, with “Include archived”. »
 - `contact-archive-confirm-body` : « le consulter » devient « le consulter ou le réactiver » (de : « einsehen oder reaktivieren » ; it : « consultarlo o riattivarlo » ; en : « view or reactivate it »).
@@ -102,11 +96,11 @@ Deux clés à corriger, avec leur repli dans PG :
 2. **AC-2** — Après la réactivation, une nouvelle facture l'accepte, et l'envoi par e-mail ne rend plus `CONTACT_ARCHIVED`.
 3. **AC-3** — Numéro de client pris : `409 CLIENT_NUMBER_ALREADY_EXISTS`, message et `details` nomment le porteur ; ni version ni audit. Deux graphies du même numéro se heurtent aussi. Le même numéro dans une autre société ne gêne pas.
 4. **AC-4** — Une forme normalisée vide ou périmée dans la base est recalculée : le contact réactivé participe à l'unicité.
-5. **AC-5** — Numéro trop long une fois normalisé : `400 VALIDATION_ERROR`, message clair, rien d'écrit.
+5. **AC-5** — *Retiré à la validation P1 (L1).*
 6. **AC-6** — Version périmée : `409 OPTIMISTIC_LOCK_CONFLICT`, même si le contact est déjà actif. Déjà actif à la bonne version : `200`, ni version ni audit.
 7. **AC-7** — Contact absent ou d'une autre société : `404`. Rôle Consultation et clé `read` : `403`.
 8. **AC-8** — *Réactiver* paraît sur les seuls contacts archivés, pour le Comptable et l'Administrateur ; jamais pour Consultation.
-9. **AC-9** — Un clic réactive sans confirmation ; un double clic n'envoie qu'une requête ; message, relecture et focus suivent D4.
+9. **AC-9** — Un clic réactive sans confirmation ; un double clic n'envoie qu'une requête ; message, relecture et focus suivent D4. L'avertissement IDE d'un formulaire ouvert ne dit plus « archivé ».
 10. **AC-10** — Refus et conflit de version suivent D4 ; la liste reste affichée.
 11. **AC-11** — Les textes existent dans les quatre langues. Le manuel et le guide de l'API disent la règle ; plus aucun texte ne dit qu'un contact archivé ne se rétablit pas.
 
@@ -120,20 +114,21 @@ Deux clés à corriger, avec leur repli dans PG :
 - `reactivate_checks_the_version_before_the_no_op` (AC-6).
 
 **`kesh-api`**, fichier neuf `tests/contact_reactivate_e2e.rs` :
-- `reactivated_contact_accepts_an_invoice_again` : refusée avant, acceptée après (AC-1, AC-2) ; personnes de contact et IDE relus ;
+- `reactivated_contact_accepts_an_invoice_again` : refusée avant, acceptée après (AC-1, AC-2) ; personnes de contact et IDE relus ; la réponse porte `clientInvoiceCount`, sur un contact qui a une facture émise ;
 - `reactivate_conflict_carries_the_holder_in_details` (AC-3) ;
-- `reactivate_refuses_an_overlong_number_without_500` : fiche posée par SQL (AC-5) ;
 - `reactivate_requires_accountant_and_write_key`, `reactivate_is_scoped_to_the_company` (AC-7).
 
 **`invoice_send_email_e2e.rs`** (montage du courrier déjà en place, vers la ligne 973) : `reactivated_contact_is_no_longer_refused_by_email` (AC-2).
 
+**`kesh-i18n`**, `src/loader.rs` : `contact_reactivate_labels_are_translated_in_all_four_locales` (AC-11). Les quatre clés neuves hors audit et les deux clés corrigées existent en de, it et en, et diffèrent du français ; sans ce test, une clé oubliée retombe en silence sur le français. La clé d'audit est tenue par le registre des libellés.
+
 **Registres et gardes** : `cle_reactive_un_contact` (`acteur_cle_e2e.rs`) ; `audit_route_registry.rs` (`Traced`, `SansEcritureAuJournal`) ; `audit_labels.rs` ; `services_motif.rs` ; `errors.rs` : code, statut et `details` de la variante neuve ; `mcp_matrice_manuel` et `textes_coherents` relancés.
 
-**Vitest**, fichier neuf `contacts-reactivate-page.test.ts` : boutons par état ; un seul envoi au double clic ; message et focus sur *Modifier*, puis sur *Nouveau contact* si la ligne a disparu ; dialogue de conflit et *Recharger* ; refus affiché, focus rendu. `contacts-page-role.test.ts` : *Réactiver* par rôle. Les fichiers qui simulent `contacts.api` reçoivent `reactivateContact`.
+**Vitest**, fichier neuf `contacts-reactivate-page.test.ts` : boutons par état ; un seul envoi au double clic ; message et focus sur *Modifier*, puis sur *Nouveau contact* si la ligne a disparu ; dialogue de conflit et *Recharger* ; refus affiché, focus rendu ; formulaire ouvert sur l'IDE d'un archivé, réactivation, l'avis passe d'« archivé » à « déjà porté », saisie gardée. `contacts-page-role.test.ts` : *Réactiver* par rôle. Seuls les fichiers de test de la page `contacts/` qui rendent un archivé et cliquent *Réactiver* simulent `reactivateContact`.
 
 **Playwright**, `contacts.spec.ts` : *archiver, inclure les archivés, réactiver, modifier* ; et le refus du numéro pris, porteur nommé.
 
-**Mutations à jouer** : retirer le recalcul de la forme normalisée ; chercher le porteur sans la société ; mettre le no-op avant la version ; retirer l'audit ; retirer `canWrite` ; montrer *Réactiver* sur un actif.
+**Mutations à jouer** : retirer le recalcul de la forme normalisée ; chercher le porteur sans la société ; mettre le no-op avant la version ; retirer l'audit ; retirer `canWrite` ; montrer *Réactiver* sur un actif ; retirer la relance de la sonde IDE ; retirer une clé de de-CH.
 
 ## Tâches
 
@@ -154,14 +149,13 @@ Une règle s'écrit une fois, dans CA § *Archiver un contact*, dont le titre de
 
 **CA § Archiver et réactiver un contact**
 - *Mise en œuvre*, à ajouter : « Pour le remettre en service, cochez \emph{Inclure archivés}, puis cliquez sur \emph{Réactiver} dans sa ligne. »
-- R049 : « Un contact archivé se réactive à tout moment, sans confirmation. Il revient tel qu'il était, avec ses personnes de contact. »
-- R050 : « \emph{Inclure archivés} montre le contact dans la liste, avec le seul bouton \emph{Réactiver}. Il ne se modifie pas tant qu'il est archivé. »
+- R049 : « Un contact archivé se réactive, sans confirmation. Il revient tel qu'il était, avec ses personnes de contact. »
+- R050 : « \emph{Inclure archivés} montre le contact dans la liste, sans les icônes \emph{Modifier} et \emph{Archiver}. Le Comptable et l'Administrateur y voient \emph{Réactiver}. Un contact archivé ne se modifie pas. »
 - R051 et R052 : inchangées.
 - Neuf : « Le journal d'audit inscrit l'archivage et la réactivation. »
 - Neuf : « Kesh ne signale pas, à la réactivation, un contact au nom proche. Cherchez d'abord dans le carnet (\S\ref{sec:recherche-contacts}). »
-- Refus, neufs :
+- Refus, neuf :
   - « de réactiver un contact dont un contact actif porte le numéro de client & un numéro ne désigne qu'un contact actif & utilisez le contact que le message nomme, ou changez d'abord son numéro »
-  - « de réactiver un contact au numéro de client trop long, plus de 50 caractères une fois normalisé & Kesh ne pourrait plus en contrôler l'unicité & créez un nouveau contact »
 
 **Autres phrases de CA**
 - R016 : « utilisez le contact qui le porte. S'il est archivé, réactivez-le (\S\ref{sec:archiver-contact}) ».
@@ -177,7 +171,7 @@ Une règle s'écrit une fois, dans CA § *Archiver un contact*, dont le titre de
 **`docs/api-external.md`** : ligne *Contacts* du tableau des ressources ; `clientInvoiceCount`, ajouter la route ; et une section, après « Modifier un contact » :
 
 > ### Archiver et réactiver un contact — `PUT /api/v1/contacts/{id}/archive` et `…/reactivate`
-> Corps `{ "version": n }` ; réponse : le contact. `reactivate` *(depuis la v0.X.Y)* remet en service un contact archivé, tel qu'il était. Un contact déjà actif est rendu tel quel (`200`). Refus : `409 OPTIMISTIC_LOCK_CONFLICT` (version périmée) ; `409 CLIENT_NUMBER_ALREADY_EXISTS` quand un contact actif porte son numéro de client, avec `details: { contactId, contactName, clientNumber }` de ce contact (sans `details` si le numéro est pris au même instant) ; `400 VALIDATION_ERROR` quand son numéro dépasse 50 caractères une fois normalisé ; `404`. Comptable ou Administrateur ; une clé `read` reçoit `403`.
+> Corps `{ "version": n }` ; réponse : le contact. `reactivate` *(depuis la v0.30.0)* remet en service un contact archivé, tel qu'il était. Un contact déjà actif est rendu tel quel (`200`). Refus : `409 OPTIMISTIC_LOCK_CONFLICT` (version périmée) ; `409 CLIENT_NUMBER_ALREADY_EXISTS` quand un contact actif porte son numéro de client, avec `details: { contactId, contactName, clientNumber }` de ce contact (sans `details` si le numéro est pris au même instant) ; `404`. Comptable ou Administrateur ; une clé `read` reçoit `403`.
 
 ## Recoupements
 
@@ -195,6 +189,7 @@ Relevé du 2026-12-27, par `git diff` de chaque branche contre sa base. Le secon
 
 - **Réponse perdue** : un second clic rend le conflit de version ; *Recharger* montre le contact actif.
 - **Porteur dont la forme normalisée est vide ou périmée** (fiche déjà signalée à l'administrateur) : il n'est pas vu, la réactivation passe, et le bandeau « Numéros de client à corriger » nomme les deux fiches.
+- **Numéro trop long une fois normalisé** (plus de 50 caractères ; fiche d'avant la v0.10.0, que Kesh n'accepte plus à la saisie) : le recalcul est refusé par la base (1406, mode strict, `pool.rs:43`), rendu en `400 DATA_LENGTH_OR_RANGE`, « Une valeur fournie est trop longue ou hors plage. » (`kesh-db/src/errors.rs:3893`, `kesh-api/src/errors.rs:9772`). La transaction s'annule : rien n'est écrit. La phrase de `sauvegarde-et-restauration.tex` le dit.
 - **Numéro pris au même instant** : `409` sans le nom du porteur.
 - **Contact créé sans IDE**, sur l'ancien conseil du manuel : réactiver l'ancien laisse deux contacts. La fusion est la demande #300.
 - **Pastille « Archivé »** (charte TA12) : hors de ce lot.
@@ -202,8 +197,10 @@ Relevé du 2026-12-27, par `git diff` de chaque branche contre sa base. Le secon
 
 ## Questions au Project Lead
 
-- **Q1** — Numéro de client repris par un autre contact : refuser, ou offrir aussi « Réactiver sans son numéro » (comme « Réactiver sans le rôle » pour un compte) ? **Recommandation : refuser.** Le cas courant est un contact recréé entre-temps ; c'est lui qu'il faut utiliser. Sinon, l'utilisateur change le numéro de l'autre, réactive, puis arrange les deux. Le choix s'ajoute plus tard sans rupture.
-- **Q2** — Milestone. **Recommandation : v0.29.1** si la story est close à la coupure, sinon la release suivante. Un ajout sans migration y a sa place.
+Aucune n'est bloquante.
+
+- **Q1** — Numéro de client repris par un autre contact. **Retenu : le refus seul**, sauf avis contraire du Project Lead, qui en est informé. « Réactiver sans son numéro » pourrait s'ajouter plus tard sans rupture.
+- **Q2** — Release. **Retenu : la v0.30.0** (29 décembre), si la story est close à la coupure ; sinon la suivante, et le « depuis la v0.30.0 » du guide de l'API se corrige.
 
 ## Notes de version
 
@@ -212,7 +209,8 @@ Relevé du 2026-12-27, par `git diff` de chaque branche contre sa base. Le secon
 
 ## Change Log
 
-- **2026-12-27** — Fiche rédigée. Validation à lancer.
+- **2026-12-27** — Fiche rédigée.
+- **2026-12-27** — Validation P1 : 0 CRITICAL, 0 HIGH, 2 MEDIUM, 6 LOW ; tous remédiés, aucun réfuté sur le fond. M1 : sonde IDE rejouée après la réactivation. M2 : test des quatre langues. L1 : contrôle du numéro trop long retiré, écrit en angle mort (AC-5 retiré, numéros gardés) ; L2 tombe avec lui. L3, L4 : R049, R050. L5 : `clientInvoiceCount` testé. L6 : simulacres réduits aux fichiers utiles. Q1 et Q2 : choix retenus. Release renommée v0.30.0. Passe P2 à lancer.
 
 ## Dev Agent Record
 
