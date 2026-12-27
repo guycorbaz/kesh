@@ -334,3 +334,7 @@ Fichiers de plus par les revues : `shared/utils/isolate-name.ts` et son test, `P
 - **2026-12-26** — E2E, largeurs et captures ; fiche et registre de 41-4a réunis.
 - **2026-12-26** — Revue de code P3, ciblée sur la remédiation de P2 : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 6 LOW, renvoyés à la
   41-6. **Revue terminée** : P1 0/0/1/8, P2 0/0/0/9, P3 0/0/0/6. Statut `done`.
+- **2026-12-27** — Relecture d'intégration de l'epic (0/0/1/8), puis passe ciblée (0/0/0/5). *Rattacher* lit les deux verdicts de
+  l'écriture choisie et dit avant l'envoi, avec la cause, que la pièce ne pourra pas être effacée ; sous un gel complet, la raison
+  se dit dès le choix, sur la ligne, qui reprend le focus. Dans le nom d'une pièce (41-4a), `/` et `\` deviennent `_` ; un nom fait
+  de séparateurs et de points seuls devient `piece.<ext>`.

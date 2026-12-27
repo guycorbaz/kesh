@@ -303,9 +303,12 @@ describe('rattacher (AC9)', () => {
 		await fireEvent.click(tid('attach-piece-entry-1')!);
 		expect(confirmer().disabled).toBe(true);
 		await fireEvent.click(tid('attach-piece-entry-2')!);
+		// L'attente se dit, et se voit.
+		expect(phrase().textContent!.trim()).toBe('Chargement…');
+		expect(phrase().className).not.toContain('sr-only');
 		lente.resolve(gels(OK, CLOS));
 		await settle();
-		expect(phrase().textContent!.trim()).toBe('');
+		expect(phrase().textContent!.trim()).toBe('Chargement…');
 		expect(confirmer().disabled).toBe(true);
 		suivante.resolve(gels(OK, VERROU));
 		await waitFor(() => expect(confirmer().disabled).toBe(false));
@@ -317,6 +320,7 @@ describe('rattacher (AC9)', () => {
 		detail.mockImplementation(async (id: number) => (id === 2 ? gels(complet, complet) : gels()));
 		await ouvrir();
 		await waitFor(() => expect(tid('attach-piece-entry-2')).toBeTruthy());
+		tid('attach-piece-entry-2')!.focus();
 		await fireEvent.click(tid('attach-piece-entry-2')!);
 		await waitFor(() =>
 			expect(tid('attach-piece-refused-2')!.textContent).toBe(
@@ -326,6 +330,24 @@ describe('rattacher (AC9)', () => {
 		expect(phrase().textContent!.trim()).toBe('');
 		expect((tid('attach-piece-entry-2') as HTMLInputElement).checked).toBe(false);
 		expect(confirmer().disabled).toBe(true);
+		// Le bouton radio désactivé rend le focus à sa ligne.
+		await waitFor(() => expect(document.activeElement).toBe(tid('attach-piece-row-2')));
+	});
+
+	it('gel complet lu quand le focus est déjà ailleurs : il y reste', async () => {
+		const complet = non('ACCOUNT_FROZEN_FULL', { accountNumber: '1000', through: '2026-06-30' });
+		const lente = differe<unknown>();
+		detail.mockReturnValueOnce(lente.promise);
+		await ouvrir();
+		await waitFor(() => expect(tid('attach-piece-entry-2')).toBeTruthy());
+		await fireEvent.click(tid('attach-piece-entry-2')!);
+		// Le dialogue prend le focus après son ouverture : l'attendre, puis le déplacer.
+		await waitFor(() => expect(document.activeElement).toBe(tid('attach-piece-dialog')));
+		tid('attach-piece-description')!.focus();
+		lente.resolve(gels(complet, complet));
+		await waitFor(() => expect(tid('attach-piece-refused-2')).toBeTruthy());
+		await settle();
+		expect(document.activeElement).toBe(tid('attach-piece-description'));
 	});
 
 	it('verdicts illisibles : l’échec se dit et le choix est à refaire ; écriture disparue : la recherche aussi', async () => {

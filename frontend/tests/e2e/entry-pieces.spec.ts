@@ -295,6 +295,46 @@ test('période verrouillée : rattacher le dit au choix de l’écriture, avant 
 	}
 });
 
+test('rattacher au clavier : une écriture refusée au choix rend le focus à sa ligne, Tab mène à la suivante', async ({ page }) => {
+	await login(page);
+	const ctx = await authedApiContext(page);
+	try {
+		const tag = Date.now();
+		const origine = await createJournalEntryViaApi(page, `E2E origine${tag}`, '41.58');
+		for (const n of [1, 2]) await createJournalEntryViaApi(page, `E2E clavier${tag} ${n}`, '41.59');
+		const piece = await joindreParApi(ctx, origine, pdf(`clavier-${tag}.pdf`));
+		expect((await ctx.delete(`/api/v1/journal-entries/${origine}`)).status()).toBe(204);
+
+		await page.goto('/journal-entries');
+		await page.getByTestId(`unattached-piece-attach-${piece}`).click();
+		await page.getByTestId('attach-piece-description').fill(`clavier${tag}`);
+		await page.getByTestId('attach-piece-search-submit').click();
+		const choix = page.getByTestId('attach-piece-results').locator('input[type="radio"]');
+		await expect(choix).toHaveCount(2);
+		const id = await choix.first().inputValue();
+		// Le verdict seul est simulé : c'est le focus d'un vrai navigateur qu'on éprouve ici.
+		await page.route(`**/api/v1/journal-entries/${id}`, async (route) => {
+			const res = await route.fetch();
+			const body = await res.json();
+			const cause = { code: 'ACCOUNT_FROZEN_FULL', label: '1000', details: { accountNumber: '1000', through: '2026-06-30' } };
+			body.editPermission.attachDocument = { verdict: 'refused', cause };
+			await route.fulfill({ response: res, json: body });
+		});
+		await choix.first().focus();
+		await page.keyboard.press('Space');
+		await expect(page.getByTestId(`attach-piece-refused-${id}`)).toContainText('gelé complètement');
+		await expect(choix.first()).toBeDisabled();
+		await expect(page.getByTestId(`attach-piece-row-${id}`)).toBeFocused();
+		await page.keyboard.press('Tab');
+		await expect(choix.nth(1)).toBeFocused();
+		await page.keyboard.press('Space');
+		await expect(choix.nth(1)).toBeChecked();
+		await expect(page.getByTestId('attach-piece-confirm')).toBeEnabled();
+	} finally {
+		await disposeContextSafe(ctx);
+	}
+});
+
 test('Rapports, Journal : l’icône d’une écriture qui n’a qu’une pièce jointe l’ouvre', async ({ page }) => {
 	await login(page);
 	const tag = Date.now();

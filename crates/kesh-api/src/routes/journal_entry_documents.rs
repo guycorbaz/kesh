@@ -152,7 +152,7 @@ async fn lire_le_formulaire(
 /// Le nom affiché : caractères de contrôle, invisibles et de sens d'écriture
 /// retirés ([`is_hidden_in_line`]), `/` et `\` remplacés par `_`, rogné, au plus
 /// [`FILENAME_MAX_BYTES`] octets **en gardant l'extension**, coupé entre deux
-/// caractères ; vide ou fait de points, `piece.<ext>` ; réduit à une extension,
+/// caractères ; vide ou fait de points et de séparateurs, `piece.<ext>` ; réduit à une extension,
 /// `piece` la précède. Jamais un chemin : il ne sert qu'à
 /// l'affichage et au téléchargement.
 fn nom_de_la_piece(brut: Option<&str>, ext: &str) -> String {
@@ -160,15 +160,17 @@ fn nom_de_la_piece(brut: Option<&str>, ext: &str) -> String {
         .unwrap_or("")
         .chars()
         .filter(|c| !is_hidden_in_line(*c))
-        .map(|c| if matches!(c, '/' | '\\') { '_' } else { c })
         .collect();
     let propre = propre.trim();
-    let propre = if propre.chars().all(|c| c == '.') {
+    // Avant le remplacement : un nom de séparateurs seuls ne dit rien.
+    let vide = propre.chars().all(|c| matches!(c, '.' | '/' | '\\'));
+    let propre = propre.replace(['/', '\\'], "_");
+    let propre = if vide {
         format!("piece.{ext}")
     } else if propre.rfind('.') == Some(0) {
         format!("piece{propre}")
     } else {
-        propre.to_string()
+        propre
     };
     if propre.len() <= FILENAME_MAX_BYTES {
         return propre;
@@ -822,7 +824,9 @@ mod tests {
             ("../dossier/reçu.pdf", ".._dossier_reçu.pdf"),
             (r"C:\scans\reçu.pdf", "C:_scans_reçu.pdf"),
             ("reçu.pdf/", "reçu.pdf_"),
-            ("/", "_"),
+            ("/", "piece.pdf"),
+            (r"\\", "piece.pdf"),
+            ("../", "piece.pdf"),
         ] {
             assert_eq!(nom_de_la_piece(Some(brut), "pdf"), attendu, "{brut:?}");
         }

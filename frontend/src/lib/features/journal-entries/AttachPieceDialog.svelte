@@ -128,12 +128,18 @@
 		}
 	}
 
-	/** Cette écriture ne convient pas : la raison se dit sur sa ligne, le choix est à refaire. */
+	/**
+	 * Cette écriture ne convient pas : la raison se dit sur sa ligne, le choix est à refaire. Le contrôle qui avait
+	 * le focus vient d'être désactivé : la ligne le reprend, *Tab* mène de là au choix suivant.
+	 */
 	async function refuseEntry(id: number, reason: string): Promise<void> {
 		refused = { ...refused, [id]: reason };
 		choose(null);
 		await tick();
-		document.getElementById(`${uid}-refused-${id}`)?.closest('li')?.scrollIntoView?.({ block: 'nearest' });
+		const row = document.getElementById(`${uid}-refused-${id}`)?.closest('li');
+		row?.scrollIntoView?.({ block: 'nearest' });
+		const active = document.activeElement;
+		if (active === null || active === document.body || active.matches(':disabled')) row?.focus({ preventScroll: true });
 	}
 
 	function search(): void {
@@ -310,7 +316,7 @@
 				</legend>
 				<ul class="max-h-60 divide-y divide-border overflow-y-auto rounded-md border border-border" data-testid="attach-piece-results">
 					{#each results.entries as e (e.id)}
-						<li>
+						<li tabindex="-1" data-testid="attach-piece-row-{e.id}">
 							<label class="flex items-start gap-2 px-3 py-2 text-sm">
 								<input
 									type="radio"
@@ -355,11 +361,11 @@
 		<!-- Toujours présente, pour que son texte soit lu à voix haute quand il arrive. -->
 		<p
 			id="{uid}-delete-refused"
-			class={deleteRefusal ? 'text-sm text-text-muted' : 'sr-only'}
+			class={reading || deleteRefusal ? 'text-sm text-text-muted' : 'sr-only'}
 			aria-live="polite"
 			data-testid="attach-piece-delete-refused"
 		>
-			{deleteRefusal ?? ''}
+			{reading ? i18nMsg('common-loading', 'Chargement…') : (deleteRefusal ?? '')}
 		</p>
 
 		<Dialog.Footer>
