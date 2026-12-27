@@ -384,6 +384,41 @@ test.describe('Page contacts — CRUD', () => {
 		}
 	});
 
+	// #2297 — la limite se dit sous le champ, le bouton se grise, rien n'est coupé.
+	test('un nom de plus de 70 caractères collé : refus dit sous le champ ; raccourci, il s’enregistre', async ({ page }) => {
+		await goToContacts(page);
+		await page.getByTestId('contact-new').click();
+		const base = `Nom ${Date.now()} `;
+		const long = base + 'x'.repeat(71 - base.length);
+		await page.fill('#form-name', long);
+		const refus = page.getByTestId('contact-name-too-long');
+		await expect(refus).toContainText('Le nom compte 71 caractères ; 70 au plus');
+		await expect(page.locator('#form-name')).toHaveValue(long);
+		await expect(page.locator('#form-name')).toHaveAttribute('aria-describedby', 'form-name-error');
+		await expect(page.getByTestId('contact-form-submit')).toBeDisabled();
+
+		// Une personne : le prénom et le nom comptent ensemble.
+		await page.selectOption('#form-type', 'Personne');
+		await page.fill('#form-firstname', 'P'.repeat(35));
+		await page.fill('#form-lastname', 'N'.repeat(35));
+		await expect(refus).toContainText('comptent ensemble 71 caractères');
+		await expect(page.getByTestId('contact-form-submit')).toBeDisabled();
+		await page.selectOption('#form-type', 'Entreprise');
+
+		await page.fill('#form-name', long.slice(0, 70));
+		await expect(refus).toHaveCount(0);
+		await page.getByTestId('contact-form-submit').click();
+		await expect(page.locator('tr', { hasText: long.slice(0, 70) })).toBeVisible({ timeout: 5000 });
+
+		const resp = await page.request.get(`/api/v1/contacts?search=${encodeURIComponent(base.trim())}`);
+		const { items } = (await resp.json()) as { items: { id: number; version: number; name: string }[] };
+		expect(items.map((c) => c.name)).toEqual([long.slice(0, 70)]);
+		const archive = await page.request.put(`/api/v1/contacts/${items[0].id}/archive`, {
+			data: { version: items[0].version },
+		});
+		expect(archive.ok()).toBe(true);
+	});
+
 	// Story v0200-corrections-mineures (#1336, AC5) — un e-mail de 321 caractères collé
 	// n'est plus coupé à 320 : il part entier, le serveur le refuse en le disant, la saisie
 	// reste, aucun contact n'est créé. Rouge si `maxlength={320}` revient sur `#form-email`

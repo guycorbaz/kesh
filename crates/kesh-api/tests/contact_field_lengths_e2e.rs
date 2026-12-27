@@ -7,11 +7,13 @@
 //!   composé était borné (255) : un prénom de 71 passait le contrôle et butait
 //!   sur MariaDB, `400 DATA_LENGTH_OR_RANGE` générique qui ne nomme rien. C'est
 //!   pourquoi chaque test lit `error.code`, non le seul statut.
-//! - **AC9** : la borne égale la colonne ; un contact déjà enregistré avec un
-//!   prénom et un nom de 70 se réenregistre tel quel.
+//! - **#2297** : le nom complet (raison sociale, ou prénom, espace et nom) tient
+//!   en 70 caractères, la limite de la QR-facture et de la banque ; un contact
+//!   déjà enregistré avec un nom plus long se réenregistre tant que ce nom ne
+//!   change pas.
 //! - **Filets** (AC4, AC7 : les refus existent déjà, la story retire les
 //!   `maxlength` qui les masquaient à l'écran) : rue de 71, conditions de
-//!   paiement de 101, raison sociale de 256, délai de 1000 jours.
+//!   paiement de 101, délai de 1000 jours.
 //!
 //! Harnais calqué sur `contact_client_number_e2e.rs`.
 
@@ -257,9 +259,8 @@ async fn a_71_character_last_name_is_refused_and_named(pool: MySqlPool) {
     assert_eq!(contact_count(&pool).await, 0, "rien d'écrit");
 }
 
-/// AC2 (#1334) — 100 + 100 : le nom composé (201) tient sous la borne de 255
-/// qui seule existait ; c'est le cas que le contrôle du composé laissait
-/// passer jusqu'à MariaDB.
+/// AC2 (#1334) — 100 + 100 : la borne de chaque champ se dit avant celle du nom
+/// complet.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn a_100_plus_100_person_is_refused_by_the_route(pool: MySqlPool) {
     let (app, token) = setup(&pool).await;
@@ -293,15 +294,31 @@ async fn put_refuses_a_71_character_first_or_last_name(pool: MySqlPool) {
     }
 }
 
-/// Revue P1 (B4, E3), AC9 — la borne compte des **caractères** sur la valeur
-/// **rognée**, comme la colonne `VARCHAR(70)` en `utf8mb4` : 70 « é » (140
-/// octets) entourés de blancs sont acceptés et stockés rognés, 70 « ß » aussi ;
-/// 71 « é » sont refusés. Rouge si la borne comptait en octets (mutation M21,
-/// `exceeds_len` en `len()`).
+/// Pose par SQL le nom d'un contact : seule une ancienne version ou une sauvegarde
+/// laisse encore un nom de plus de 70 caractères.
+async fn poser_nom(pool: &MySqlPool, id: i64, name: &str, person: Option<(&str, &str)>) {
+    sqlx::query("UPDATE contacts SET name = ?, first_name = ?, last_name = ? WHERE id = ?")
+        .bind(name)
+        .bind(person.map(|p| p.0))
+        .bind(person.map(|p| p.1))
+        .bind(id)
+        .execute(pool)
+        .await
+        .expect("nom posé");
+}
+
+const TROP_LONGUE: &str = "Le nom dépasse 70 caractères (71)";
+const PERSONNE_TROP_LONGUE: &str =
+    "Le prénom et le nom ensemble dépassent 70 caractères, espace compris (71)";
+
+/// Revue P1 (B4, E3), #2297 — la borne compte des **caractères** sur la valeur
+/// **rognée** : 34 « é » entourés de blancs, l'espace et 35 « ß » (70 caractères,
+/// 139 octets) sont acceptés et stockés rognés ; 35 et 35 sont refusés. Rouge si la
+/// borne comptait en octets.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn multibyte_and_padded_names_are_counted_in_characters_after_trimming(pool: MySqlPool) {
     let (app, token) = setup(&pool).await;
-    let (first, last) = ("é".repeat(70), "ß".repeat(70));
+    let (first, last) = ("é".repeat(34), "ß".repeat(35));
     let (status, created) = post(&app, &token, &personne(&format!("  {first}  "), &last)).await;
     assert_eq!(
         status, 201,
@@ -310,30 +327,105 @@ async fn multibyte_and_padded_names_are_counted_in_characters_after_trimming(poo
     assert_eq!(created["firstName"], first.as_str(), "stocké rogné, entier");
     assert_eq!(created["lastName"], last.as_str());
 
-    let (status, body) = post(&app, &token, &personne(&"é".repeat(71), "Dupont")).await;
-    assert_refus_nomme(status, &body, "Prénom : 70 caractères maximum");
+    let (status, body) = post(&app, &token, &personne(&"é".repeat(35), &last)).await;
+    assert_refus_nomme(status, &body, PERSONNE_TROP_LONGUE);
 }
 
-/// AC2 (filet) et AC9 — 70 et 70 : acceptés, stockés entiers ; le même contact
-/// se réenregistre tel quel (`200`). Une valeur déjà en base tient dans son
-/// `VARCHAR(70)` : la borne égale la colonne, aucune donnée existante n'est
-/// refusée.
+/// #2297, AC-1 — une entreprise : 70 caractères acceptés, 71 refusés avec leur nombre,
+/// en `POST` et en `PUT`. Un accent collé en deux signes et un caractère hors du plan de
+/// base comptent chacun pour un.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
-async fn a_70_plus_70_person_is_accepted_and_saves_again_unchanged(pool: MySqlPool) {
+async fn a_company_name_is_limited_to_70_characters_2297(pool: MySqlPool) {
     let (app, token) = setup(&pool).await;
-    let (first, last) = ("P".repeat(70), "N".repeat(70));
-    let (status, created) = post(&app, &token, &personne(&first, &last)).await;
-    assert_eq!(status, 201, "70 et 70 doivent être acceptés : {created}");
-    assert_eq!(created["firstName"], first.as_str());
-    assert_eq!(created["lastName"], last.as_str());
+    for signe in ["R", "e\u{301}", "𝔸"] {
+        let (status, refus) = post(&app, &token, &entreprise(&signe.repeat(71), json!({}))).await;
+        assert_refus_nomme(status, &refus, TROP_LONGUE);
+        assert_eq!(contact_count(&pool).await, 0, "rien d'écrit");
+        let (status, cree) = post(&app, &token, &entreprise(&signe.repeat(70), json!({}))).await;
+        assert_eq!(status, 201, "{cree}");
 
-    let id = created["id"].as_i64().expect("id");
+        let id = cree["id"].as_i64().expect("id");
+        let mut body = entreprise(&signe.repeat(71), json!({}));
+        body["version"] = cree["version"].clone();
+        let (status, refus) = put(&app, &token, id, &body).await;
+        assert_refus_nomme(status, &refus, TROP_LONGUE);
+        assert_eq!(get(&app, &token, id).await["version"], cree["version"]);
+        sqlx::query("DELETE FROM contacts WHERE id = ?")
+            .bind(id)
+            .execute(&pool)
+            .await
+            .expect("remise à zéro");
+    }
+}
+
+/// #2297, AC-1 — une personne : prénom, espace et nom ensemble, en `PUT` aussi.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn a_person_name_is_limited_to_70_characters_in_all_2297(pool: MySqlPool) {
+    let (app, token) = setup(&pool).await;
+    let long = personne(&"P".repeat(35), &"N".repeat(35));
+    let (status, refus) = post(&app, &token, &long).await;
+    assert_refus_nomme(status, &refus, PERSONNE_TROP_LONGUE);
+
+    let (status, cree) = post(&app, &token, &personne(&"P".repeat(34), &"N".repeat(35))).await;
+    assert_eq!(status, 201, "{cree}");
+    let mut body = long;
+    body["version"] = cree["version"].clone();
+    let id = cree["id"].as_i64().expect("id");
+    let (status, refus) = put(&app, &token, id, &body).await;
+    assert_refus_nomme(status, &refus, PERSONNE_TROP_LONGUE);
+}
+
+/// #2297, AC-2 — une personne enregistrée à 70 et 70 (141 une fois composée) se
+/// réenregistre tant que son nom ne change pas ; changé et encore trop long, il est refusé.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn a_stored_70_plus_70_person_saves_again_unchanged(pool: MySqlPool) {
+    let (app, token) = setup(&pool).await;
+    let (status, cree) = post(&app, &token, &personne("Jean", "Dupont")).await;
+    assert_eq!(status, 201, "{cree}");
+    let id = cree["id"].as_i64().expect("id");
+    let (first, last) = ("P".repeat(70), "N".repeat(70));
+    poser_nom(&pool, id, &format!("{first} {last}"), Some((&first, &last))).await;
+
     let mut body = personne(&first, &last);
-    body["version"] = created["version"].clone();
+    body["email"] = json!("demo@example.com");
+    body["version"] = cree["version"].clone();
     let (status, saved) = put(&app, &token, id, &body).await;
     assert_eq!(status, 200, "un contact existant se réenregistre : {saved}");
     assert_eq!(saved["firstName"], first.as_str());
     assert_eq!(saved["lastName"], last.as_str());
+    assert_eq!(saved["email"], "demo@example.com");
+
+    let mut body = personne(&"P".repeat(69), &last);
+    body["version"] = saved["version"].clone();
+    let (status, refus) = put(&app, &token, id, &body).await;
+    assert_refus_nomme(
+        status,
+        &refus,
+        "Le prénom et le nom ensemble dépassent 70 caractères, espace compris (140)",
+    );
+}
+
+/// #2297, AC-2 — une ancienne raison sociale trop longue, enregistrée en accents
+/// décomposés : inchangée, elle se réenregistre (composée) ; changée, elle est refusée.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn a_stored_long_decomposed_company_name_saves_again_unchanged(pool: MySqlPool) {
+    let (app, token) = setup(&pool).await;
+    let (status, cree) = post(&app, &token, &entreprise("Démo SA", json!({}))).await;
+    assert_eq!(status, 201, "{cree}");
+    let id = cree["id"].as_i64().expect("id");
+    let ancien = "e\u{301}".repeat(80);
+    poser_nom(&pool, id, &ancien, None).await;
+
+    let mut body = entreprise(&"é".repeat(79), json!({}));
+    body["version"] = cree["version"].clone();
+    let (status, refus) = put(&app, &token, id, &body).await;
+    assert_refus_nomme(status, &refus, "Le nom dépasse 70 caractères (79)");
+
+    let mut body = entreprise(&ancien, json!({}));
+    body["version"] = cree["version"].clone();
+    let (status, saved) = put(&app, &token, id, &body).await;
+    assert_eq!(status, 200, "{saved}");
+    assert_eq!(saved["name"], "é".repeat(80));
 }
 
 /// AC4 (#1331, filet) — une rue de 71 caractères est refusée par la route,
@@ -371,8 +463,8 @@ async fn pdf_fields_are_refused_past_their_bound_and_accepted_at_it(pool: MySqlP
             "Les conditions de paiement doivent faire au plus 100 caractères",
         ),
         (
-            entreprise(&"R".repeat(256), json!({})),
-            "Le nom doit faire au plus 255 caractères",
+            entreprise(&"R".repeat(71), json!({})),
+            "Le nom dépasse 70 caractères (71)",
         ),
         (
             entreprise("Démo SA", json!({ "defaultPaymentTermsDays": 1000 })),
@@ -390,7 +482,7 @@ async fn pdf_fields_are_refused_past_their_bound_and_accepted_at_it(pool: MySqlP
             "Démo SA 1",
             json!({ "defaultPaymentTerms": "c".repeat(100) }),
         ),
-        entreprise(&"R".repeat(255), json!({})),
+        entreprise(&"R".repeat(70), json!({})),
         entreprise("Démo SA 3", json!({ "defaultPaymentTermsDays": 365 })),
     ] {
         let (status, created) = post(&app, &token, &body).await;
