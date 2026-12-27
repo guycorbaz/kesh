@@ -67,7 +67,7 @@ Chaque lot a sa branche, sa revue et son gate. La story se clôt avec le lot B. 
 ## Décisions
 
 - **D1 — Le message dit ce qui se passe et quoi faire ensuite.** « ⚠️ Recovery break-glass déclenché pour user '{}' — son mot de passe est remplacé par celui de KESH_ADMIN_PASSWORD, même s'il a été changé dans Kesh. Retirez ensuite KESH_ADMIN_USERNAME et KESH_ADMIN_PASSWORD de .env, puis lancez « docker compose up -d kesh-api ». » Il ne propose plus d'annuler. Au manuel, la puce `:346` se réduit à une règle : le message précède de peu le remplacement et ne laisse pas le temps d'annuler.
-- **D2 — Le filtre échoue vers la CI complète, dans deux cas de plus** (accord du Project Lead, 2026-12-26). (a) Un fichier de `_bmad-output/` porte le motif que cherche la garde : le chemin de la station d'un contributeur (motif assemblé, jamais écrit en clair). On lit l'arbre de la tête : `git grep -qF -e <motif> <tête> -- _bmad-output/`. (b) Le diff nomme un fichier de `_bmad-output/planning-artifacts/` : G26 le contrôle par empreintes, qu'on ne recopie pas en shell.
+- **D2 — Le filtre échoue vers la CI complète, dans deux cas de plus** (accord du Project Lead, 2026-12-26). (a) Un fichier de `_bmad-output/` porte le motif que cherche la garde : le chemin de la station d'un contributeur (motif assemblé, jamais écrit en clair). On lit l'arbre de la tête : `git grep -qF -e <motif> <tête> -- _bmad-output/`. (b) Le diff nomme un fichier de `_bmad-output/planning-artifacts/` : G26 le contrôle par empreintes, qu'on ne recopie pas en shell. **Élargi à la revue de code P1 (M1, 2026-12-27)** : le filtre n'exempte plus que `_bmad-output/implementation-artifacts/`, seul dossier que G26 ne lit pas ; tout autre fichier de `_bmad-output/` joue la CI complète. C'est l'esprit de cette décision : ce qu'une garde lit ne se saute pas.
   - **Échec fermé** : `git grep` rend 0 (trouvé), 1 (absent), ou plus (erreur). **Seul le code 1 laisse `code=false`.** Un simple `if git grep` prendrait une erreur pour une absence.
   - Ni job neuf, ni compilation : la garde Rust rend le verdict.
   - Coût du (b) : une PR qui ne touche que des fichiers d'epic joue la CI complète. Depuis le 2026-11-20, deux commits de `main` sur cinq d'artefacts seuls auraient été dans ce cas.
@@ -121,7 +121,7 @@ Les 118-7 et 118-8 ne sont pas closes : leurs revues peuvent en ajouter.
 
 1. **AC1** — La couverture des deux manuels montre la version et la date en blanc.
 2. **AC2** — Le message de D1 est au code et au manuel, à l'identique. « Pour annuler » n'y figure plus.
-3. **AC3** — Une PR d'artefacts seuls joue la CI complète si elle touche `planning-artifacts/`, si la tête porte un chemin de station sous `_bmad-output/`, ou si le contrôle échoue. Les textes nommés en D2 le disent. Une PR d'`implementation-artifacts/` seuls et propres la saute toujours.
+3. **AC3** — Une PR d'artefacts seuls joue la CI complète si elle touche autre chose que `implementation-artifacts/`, si la tête porte un chemin de station sous `_bmad-output/`, ou si le contrôle échoue. Les textes nommés en D2 le disent. Une PR d'`implementation-artifacts/` seuls et propres la saute toujours.
 4. **AC4** — *(retiré avec #731.)*
 5. **AC5** — G25 et G18 lisent les documents de D4 et rougissent sur une faute semée. `make fr brochure-en datasheet-en` est écrit au `README.md` des manuels.
 6. **AC6** — Le repli anglais dit la même chose qu'`en-CH`. Aucun fichier de référence n'a changé.
@@ -280,3 +280,15 @@ for m, d in ("user-manual", "utilisateur"), ("admin-manual", "administration"):
 **Captures** (hors du dépôt, `kesh-gate-logs/s118-6/`) : couverture des deux manuels, avant et après.
 
 **Fichiers.** `scripts/ci-seuls-artefacts.sh`, `scripts/tests/ci-seuls-artefacts.test.sh`, `.github/workflows/ci.yml` (commentaire), `CLAUDE.md` (une phrase), `docs/ci.md`, `docs/guide-developpeur.md`, `docs/testing.md`, `docs/manual/README.md`, `docs/manual/shared/kesh-style.sty`, `docs/manual/fr/chapitres/administration/premier-demarrage.tex`, `crates/kesh-api/src/auth/bootstrap.rs`, `crates/kesh-api/tests/textes_coherents.rs`, `crates/kesh-qrbill/src/{types,pdf,fixtures}.rs`, `crates/kesh-qrbill/tests/{rendu_avant_apres,rendu_une_page}.rs`.
+
+### Revue de code du lot A, passe 1 (2026-12-27)
+
+Sonnet 5.6, complète, sur `1a884ab36..abd398162` : 0/0/2/5. Rapport hors dépôt, `kesh-gate-logs/e118/`. Remédiée en un lot (Opus 5.6) ; passe ciblée à venir.
+
+- **M1** : le filtre n'exempte plus que `_bmad-output/implementation-artifacts/` (D2 élargie, AC3). Trois cas de test le tiennent ; le cas `planning-artifacts-bis/`, qui figeait l'ancien comportement, est retiré. **La phrase du `CLAUDE.md` n'est pas retouchée** : elle dit encore « hors `planning-artifacts/` », et sa mise à jour attend l'accord de Guy.
+- **M2** : `docs/ci.md` dit d'abord quand le filtre saute les jobs, puis ce que cela impose aux quatre jobs.
+- **L1** : le chemin de station figure aux deux textes. **L4** : les deux fiches techniques sont à la liste des PDF joints. **L5** : commentaire de `ci.yml` replié.
+- **L2** : `le_site_et_les_textes_anglais_sont_tous_lus` compare les deux listes aux dossiers ; `website/404.html` entre à la première. Les planchers « lu à vide » de G18 et de G25 passent de 50 lignes à 1000 octets, cette page étant courte.
+- **L3** : G18 lit les pages du site sans leurs balises de mise en forme ni leurs espaces insécables. **Angle mort** : les autres entités HTML.
+
+**A tourné** : `ci-seuls-artefacts.test.sh`, aucune assertion en échec ; `kesh-api` : `textes_coherents` 82/82, `mcp_matrice_manuel` 2/2, `configuration_transmise` 35/35, `audit_route_registry` 14/14 ; `kesh-db --lib le_manuel` 1/1 ; `cargo fmt --check`. Ni clippy, ni gate complet, ni E2E.

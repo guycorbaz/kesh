@@ -1832,8 +1832,9 @@ fn le_manuel_dit_l_ordre_de_reouverture() {
     );
 }
 
-/// Les cinq pages françaises du site public (#1943), lues par G18 et G25.
-const SITE_FRANCAIS: [&str; 5] = [
+/// Les pages françaises du site public (#1943), lues par G18 et G25.
+const SITE_FRANCAIS: [&str; 6] = [
+    "website/404.html",
     "website/about.html",
     "website/index.html",
     "website/installer.html",
@@ -1852,6 +1853,39 @@ const TEXTES_ANGLAIS: [&str; 7] = [
     "website/en/issues.html",
     "website/en/roadmap.html",
 ];
+
+/// **#1943** — [`SITE_FRANCAIS`] et [`TEXTES_ANGLAIS`] nomment toutes les pages du site et tous
+/// les documents anglais : une page neuve rougit ici, au lieu d'échapper à G18 et à G25.
+#[test]
+fn le_site_et_les_textes_anglais_sont_tous_lus() {
+    let presents = |dossier: &str, extension: &str| {
+        let mut v: Vec<String> = std::fs::read_dir(racine().join(dossier))
+            .unwrap_or_else(|e| panic!("{dossier} illisible : {e}"))
+            .map(|e| e.unwrap().file_name().into_string().unwrap())
+            .filter(|n| n.ends_with(extension))
+            .map(|n| format!("{dossier}/{n}"))
+            .collect();
+        v.sort();
+        v
+    };
+    assert_eq!(presents("website", ".html"), SITE_FRANCAIS);
+    let mut anglais = presents("docs/manual/en", ".tex");
+    anglais.extend(presents("website/en", ".html"));
+    let mut lus = TEXTES_ANGLAIS;
+    lus.sort_unstable();
+    anglais.sort();
+    assert_eq!(anglais, lus);
+}
+
+/// Le texte d'une page du site, pour G18 : les balises de mise en forme et les espaces
+/// insécables écrites en entité cèdent la place à une espace, sans quoi « another
+/// <strong>company</strong> » échappe aux motifs. Angle mort : les autres entités.
+fn texte_de_page(html: &str) -> String {
+    Regex::new(r"</?(?:a|abbr|b|br|code|em|i|small|span|strong)\b[^>]*>|&nbsp;|&#160;")
+        .unwrap()
+        .replace_all(html, " ")
+        .into_owned()
+}
 
 /// Un document, sans ses commentaires LaTeX. Le site n'en a pas : `%` y est du texte.
 fn lire_document(chemin: &str) -> String {
@@ -1884,7 +1918,7 @@ fn documentation_utilisateur() -> Vec<(String, String)> {
     }
     for chemin in SITE_FRANCAIS.iter().chain(&TEXTES_ANGLAIS) {
         let texte = lire_document(chemin);
-        assert!(texte.lines().count() > 50, "G18 — {chemin} lu à vide");
+        assert!(texte.len() > 1000, "G18 — {chemin} lu à vide");
         docs.push((chemin.to_string(), texte));
     }
     assert!(
@@ -2070,7 +2104,7 @@ fn une_installation_une_societe() {
     for (nom, brut) in documentation_utilisateur() {
         // Le site n'a pas de commentaire LaTeX : `%` y est du texte (« 100 % »).
         let texte = if nom.ends_with(".html") {
-            normaliser(&brut)
+            normaliser(&texte_de_page(&brut))
         } else {
             normaliser(&manuel::sans_commentaires(&brut))
         };
@@ -2152,6 +2186,13 @@ fn sonde_deux_societes() {
         "several companies",
     ] {
         assert!(vu(oui), "{oui}");
+    }
+    for html in [
+        "another <strong>company</strong>",
+        "deux&nbsp;sociétés",
+        "several<br />companies",
+    ] {
+        assert!(vu(&normaliser(&texte_de_page(html))), "{html}");
     }
     for non in ["your company", "accompany", "one company per installation"] {
         assert!(!vu(non), "{non}");
@@ -4125,7 +4166,7 @@ fn le_vocabulaire_analytique_est_compte_analytique() {
     let mut vues = vec![0usize; G25_EXCEPTIONS.len()];
     for (chemin, motif) in documents {
         let texte = lire_document(chemin);
-        assert!(texte.lines().count() > 50, "G25 — {chemin} lu à vide");
+        assert!(texte.len() > 1000, "G25 — {chemin} lu à vide");
         let (non_excuses, vues_ici) = g25_non_excuses(motif, chemin, &texte, &G25_EXCEPTIONS);
         ecarts.extend(non_excuses);
         for (v, ici) in vues.iter_mut().zip(vues_ici) {
