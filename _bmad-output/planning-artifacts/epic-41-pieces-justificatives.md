@@ -627,9 +627,16 @@ est alors perdu.
   effacer y est refusé. Les rapports les montrent parmi les justificatifs.
 - **Les pièces à rattacher** — quand une écriture disparaît, ses pièces restent : un bandeau de la liste des écritures les
   montre, et vous les rattachez à une autre écriture ou les effacez. Kesh propose, il ne rattache jamais seul.
+- **L'aperçu des pièces est une lecture seule** — les PDF s'affichent page par page dans Kesh, avec un zoom, des barres de
+  défilement et un bouton *Télécharger*. Pour chercher, copier du texte ou imprimer, téléchargez la pièce : vous recevez
+  l'original, inchangé.
 - **API : cinq routes** pour joindre une pièce, la lire, l'effacer, lister les pièces à rattacher et les rattacher.
 - **Sauvegarde et export** — la sauvegarde complète emporte les pièces, lignes et fichiers ; l'archive CSV en donne la liste
   (`journal_entry_documents.csv`), sans les fichiers.
+
+### Modifié
+
+- **Construire le frontend depuis les sources** demande Node.js 22.13 ou plus récent. L'image Docker n'est pas concernée.
 
 ### Corrigé
 
