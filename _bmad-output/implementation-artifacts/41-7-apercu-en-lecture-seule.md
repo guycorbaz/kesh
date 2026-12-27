@@ -165,7 +165,7 @@ Suivi : `sprint-status.yaml`, et le fichier d'epic (tableau des stories, fichier
 
 ## Dev Agent Record
 
-Ce qui a tourné, sur `47138ed8e` sauf mention (dernier commit de code) :
+Ce qui a tourné, sur le dernier commit de code sauf mention :
 
 - **Front complet** : `check` sans erreur, `lint-i18n-ownership` vert, Vitest 11 071 passés (619 fichiers), `build` vert.
 - **E2E des écrans touchés** (six specs, 35 tests) : Chromium 35 passés ; Firefox 34 passés et un échec,
@@ -173,10 +173,10 @@ Ce qui a tourné, sur `47138ed8e` sauf mention (dernier commit de code) :
   21/21 dans chaque navigateur. Échec intermittent, déjà vu une fois ; cause non établie.
 - **E2E complet : à la fin de l'epic.**
 - **Mutations** : M1, M1b, M4, M5, M7, M9 rouges sous Chromium, M10 rouge dans les deux navigateurs, témoin vert. En Vitest, M2,
-  M3, M5, M6 et M8 rouges sur `99953462c` ; une garde de M8 sans effet observable a été retirée depuis.
+  M3, M5, M6 et M8 rouges sur l'avant-dernière version du code ; une garde de M8 sans effet observable a été retirée depuis.
 - **Image Docker** (étape `frontend`) : construite, 3,1 Mo sous `/pdfjs/6.5.438/` ; sans `jbig2.wasm`, la construction échoue.
-- **Backend**, sur `99953462c`, sans changement de Rust depuis : `fmt`, `kesh-i18n` (45), textes cohérents et CSP (80), verts.
-  Les E2E emploient le binaire de ce commit ; les catalogues y diffèrent d'une phrase, que ces deux gates n'ont donc pas relue.
+- **Backend**, sur l'avant-dernière version du code, sans changement de Rust depuis : `fmt`, `kesh-i18n` (45), textes cohérents et CSP (80), verts.
+  Les E2E emploient le binaire de cette version ; les catalogues y diffèrent d'une phrase, que ces deux gates n'ont donc pas relue.
 - **Recette** : six lieux, états et refus en français, allemand et italien sous Chromium, en français sous Firefox ; CCITT,
   JPEG 2000, page pivotée, 200 pages (deux canevas vifs au plus, aucun worker après la fermeture). Captures regardées, hors
   dépôt.
