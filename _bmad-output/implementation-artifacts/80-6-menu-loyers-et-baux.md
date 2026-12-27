@@ -1,6 +1,6 @@
 # Story 80-6 : le menu « Loyers et baux » et le réglage qui l'affiche
 
-Status: lot A terminé et fusionné dans l'epic ; lot B in-progress (développement ouvert le 2026-12-27 sur `story/80-6b-reglage-loyers-et-baux`)
+Status: review (lot A terminé et fusionné dans l'epic ; lot B développé, revue de code à lancer, `story/80-6b-reglage-loyers-et-baux`)
 
 *Rédigée le 2026-12-26 par `bmad-create-story`, sans interaction, sur `story/80-4-fiches` à `124fbcbbb`. Sources : la
 décision du Project Lead du 2026-12-26, le fichier d'epic, les fiches 80-4a, 80-4b, 80-4c, 80-4c-bis et 80-5b (dont l'écran est depuis la 80-5c), la charte
@@ -369,7 +369,7 @@ si la release part avant elle.
 - [x] **B2 — Migration et ses suites** (AC-6) ; commit.
 - [x] **B3 — Dépôt, route, audit, remise à zéro, sauvegarde, export** (AC-7 à AC-11) ; commit.
 - [x] **B4 — Section des Paramètres, magasin, menu** (AC-12 à AC-17, AC-20) ; commit.
-- [ ] **B5 — E2E** et mutations M3 à M12 ; commit. Si la 80-4c-bis ou la 80-5c est déjà fusionnée, le lot B ajoute à
+- [x] **B5 — E2E** et mutations M3 à M12 ; commit. Si la 80-4c-bis ou la 80-5c est déjà fusionnée, le lot B ajoute à
   `leases-menu.spec.ts` le test qui lui revenait.
 - [x] **B6 — Manuel et guide de l'API** ; commit. **Chaque règle, une fois** :
   - *Manuel de l'utilisateur*, première sous-section du chapitre « Loyers et baux », « Afficher le menu » : où est la
@@ -392,7 +392,7 @@ si la release part avant elle.
     `securite.tex` (compte des routes tracées, recompté).
   - `docs/api-external.md` : `managesLeases` de `GET /companies/current` et la route neuve ; le réglage n'agit que sur le
     menu de l'écran, non sur l'API ; `company.csv` de l'export global gagne `manages_leases` en dernière colonne.
-- [ ] **B7 — Recette, gates** : base remise à zéro, gate complet, contrôles du frontend, E2E complet au dernier commit de
+- [ ] **B7 — Recette, gates** (recette et contrôles ciblés faits ; gate complet, E2E complet et fusion restent) : base remise à zéro, gate complet, contrôles du frontend, E2E complet au dernier commit de
   code ; push de la branche ; fusion dans l'epic.
 
 ### Si le lot B sort de la release
@@ -517,6 +517,8 @@ Aucune ouverte.
   (CRITICAL / HIGH / MEDIUM / LOW) : 0/0/3/12 (Fable 5.2), 0/0/0/9 (Opus 5.6), 0/0/0/4 (Sonnet, ciblée), pour les deux
   lots ; puis, pour le lot B, 0/0/2/3 (Sonnet), 0/0/0/3 (Opus 5.6, ciblée). 20 critères, 14 tâches, 12 mutations, aucune
   question ouverte.
+- 2026-12-27 — **Lot B développé** (Opus 5.6) : tâches B0 à B6 faites, B7 en partie. Revue de code à lancer, puis gate complet
+  et E2E complet.
 
 ## Dev Agent Record
 
@@ -604,12 +606,27 @@ migration de toutes les branches et de tous les worktrees est `20261226000001` ;
    `CurrencySettingsSection` : une autre section enregistrée ne l'efface pas, sans effet à écrire.
 3. `UPDATE` sans `AND version = ?` : la ligne est tenue `FOR UPDATE` depuis la lecture qui a jugé la version.
 
+**Lot B — tests rouges** : frontend, code de production d'avant et tests neufs : 14 rouges sur 187, et le fichier de la section
+qui ne se charge pas (composant absent). Rust : rouge par compilation, la colonne et le dépôt n'existant pas encore.
+
+**Lot B — mutations** M3 à M12, toutes rouges sur le test que le tableau nomme. Une première M9 était un faux rouge (serveur non
+démarré, binaire de M10) ; rejouée avec un binaire reconstruit. M4 n'a été jouée que sous Vitest.
+
+**Lot B — contrôles joués** (ciblés, base `kesh_80_6b`) : `check`, `lint-i18n-ownership`, build ; Vitest 2794 verts (149 fichiers) ;
+clippy de l'espace de travail, puis de `kesh-db` et `kesh-api` après les corrections de test ; `kesh-db` 206 verts (dont toutes les
+montées et reprises qui passent par `tests/common`) ; `kesh-api` 539 joués, trois rouges corrigés (deux décomptes, une
+phrase du manuel que G18 refuse) puis rejoués verts ; `kesh-seed` et `kesh-i18n` 47 verts ; Playwright, 70 tests de cinq
+specs, 69 verts et un interrompu par `ERR_NETWORK_CHANGED` (cas de `docs/testing.md`), rejoué vert. Manuels compilés dans un
+dossier jetable. **Non joués** : gate complet et E2E complet, à l'orchestrateur.
+
+**Lot B — recette visuelle** : `kesh-gate-logs/s80-6b/avant-apres.html`, huit états ; relus un par un, sans défaut.
+
 ### File List
 
 Lot B
 - `crates/kesh-db/` : `migrations/20261227000001_company_manages_leases.sql` (neuf), `migrations.sha384`,
   `test-schema/0001_schema_squash.sql`, `src/entities/company.rs`, `src/repositories/companies.rs`, `src/backup.rs`,
-  `tests/company_leases_setting.rs` (neuf), `tests/migrations_upgrade_path.rs`
+  `tests/company_leases_setting.rs` (neuf), `tests/migrations_upgrade_path.rs`, `tests/common/mod.rs`
 - `crates/kesh-api/src/` : `lib.rs`, `routes/companies.rs`, `routes/onboarding.rs`, `routes/credit_notes.rs`,
   `routes/invoice_email.rs`, `routes/invoice_pdf_service.rs`, `exports/csv_tables.rs`, `exports/metadata.rs`
 - `crates/kesh-api/tests/` : `company_leases_setting_e2e.rs` (neuf), `admin_full_import_e2e.rs`, `admin_pat_denied_e2e.rs`,
