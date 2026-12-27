@@ -98,6 +98,8 @@
 				erreur = { message: errorMessageOf(err), recharger: true, aideCaracteres: false };
 				return;
 			}
+			// L'envoi a disparu : le texte modifié n'a plus de zone où rester, il se montre sous l'avis (#962).
+			if (saisie !== null) texteNonRepris = saisie;
 			detail = null;
 			erreurDeChargement =
 				isApiError(err) && err.status === 404
@@ -327,22 +329,6 @@
 			</div>
 		{/if}
 
-		{#if texteNonRepris !== null}
-			<div
-				class="space-y-2 rounded-md border border-warning bg-warning/10 px-3 py-2 text-sm"
-				role="alert"
-				data-testid="mcp-send-edit-not-kept"
-			>
-				<p>
-					{i18nMsg(
-						'mcp-sends-edit-not-kept',
-						'L’envoi a changé : votre texte modifié n’a pas été repris. Le voici, si vous en avez besoin :',
-					)}
-				</p>
-				<pre class="whitespace-pre-wrap break-words font-mono text-xs">{texteNonRepris}</pre>
-			</div>
-		{/if}
-
 		{#if detail.state === 'pending'}
 			<div class="flex flex-wrap gap-2" data-testid="mcp-send-actions">
 				{#if !enEdition}
@@ -417,5 +403,22 @@
 				</Dialog.Content>
 			</Dialog.Root>
 		{/if}
+	{/if}
+
+	<!-- Hors des branches : il se montre aussi quand l'envoi a disparu (#962). -->
+	{#if texteNonRepris !== null}
+		<div
+			class="space-y-2 rounded-md border border-warning bg-warning/10 px-3 py-2 text-sm"
+			role="alert"
+			data-testid="mcp-send-edit-not-kept"
+		>
+			<p>
+				{i18nMsg(
+					'mcp-sends-edit-not-kept',
+					'L’envoi a changé : votre texte modifié n’a pas été repris. Le voici, si vous en avez besoin :',
+				)}
+			</p>
+			<pre class="whitespace-pre-wrap break-words font-mono text-xs">{texteNonRepris}</pre>
+		</div>
 	{/if}
 </div>

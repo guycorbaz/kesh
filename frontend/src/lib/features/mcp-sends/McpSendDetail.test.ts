@@ -445,4 +445,30 @@ describe('McpSendDetail — le texte non repris (119-3)', () => {
 		await new Promise((ok) => setTimeout(ok, 0));
 		expect(r.getByTestId('mcp-send-edit-not-kept').textContent).toContain('mon texte');
 	});
+
+	// MUTATION : ne pas retenir la saisie dans le `catch` du 404 ; laisser le bloc sous `detail`.
+	it('envoi disparu : « Envoi introuvable. » et le texte, en texte brut, une seule fois', async () => {
+		const r = await monter();
+		await modifier(r, 'mon <b>texte</b>');
+		perdue();
+		await fireEvent.click(r.getByTestId('mcp-send-approve-modified'));
+		await r.findByTestId('mcp-send-reload');
+		mockApi.getMcpSend.mockRejectedValueOnce(erreurApi(404, 'NOT_FOUND', 'x'));
+		await fireEvent.click(r.getByTestId('mcp-send-reload'));
+		expect((await r.findByTestId('mcp-send-load-error')).textContent).toContain('Envoi introuvable.');
+		const blocs = r.getAllByTestId('mcp-send-edit-not-kept');
+		expect(blocs).toHaveLength(1);
+		expect(blocs[0].querySelector('pre')?.textContent).toBe('mon <b>texte</b>');
+	});
+
+	it('envoi disparu sans modification : aucun bloc (contre-preuve)', async () => {
+		const r = await monter();
+		perdue();
+		await fireEvent.click(r.getByTestId('mcp-send-approve'));
+		await r.findByTestId('mcp-send-reload');
+		mockApi.getMcpSend.mockRejectedValueOnce(erreurApi(404, 'NOT_FOUND', 'x'));
+		await fireEvent.click(r.getByTestId('mcp-send-reload'));
+		await r.findByTestId('mcp-send-load-error');
+		expect(r.queryByTestId('mcp-send-edit-not-kept')).toBeNull();
+	});
 });
