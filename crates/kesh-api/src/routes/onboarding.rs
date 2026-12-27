@@ -609,8 +609,8 @@ pub struct BankAccountRequest {
     pub description: Option<Option<String>>,
     /// Story 34-1 (#966) — compte du plan lié. **Absent : inchangé** ;
     /// **`null` : effacé** ; sinon contrôlé comme à la création (existe, actif,
-    /// `Asset | Liability`, imputable) et refusé s'il porte le rôle
-    /// `Receivable` ou `Payable` (C-e341-3).
+    /// `Asset | Liability`, et, **s'il change**, imputable — Story 119-2, #1002) et
+    /// refusé s'il porte le rôle `Receivable` ou `Payable` (C-e341-3).
     #[serde(default, deserialize_with = "crate::helpers::double_option")]
     pub journal_account_id: Option<Option<i64>>,
 }
@@ -631,8 +631,9 @@ pub struct BankAccountRequest {
 /// raccord 3), IBAN, QR-IBAN, compte lié (règle d'un compte bancaire) ; un 400
 /// de forme précède donc le refus d'étape. Dans la
 /// transaction, après `lock_state_at_step` et `lock_company`, le type du compte
-/// lié est relu sous verrou (Story 119-2, #1039), puis vient le refus d'un compte
-/// de rôle `Receivable` / `Payable` (AC-4).
+/// lié est relu sous verrou (Story 119-2, #1039), son caractère imputable jugé
+/// **si le lien change** (#1002), puis vient le refus d'un compte de rôle
+/// `Receivable` / `Payable` (AC-4).
 pub async fn set_bank_account(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
@@ -678,8 +679,9 @@ pub async fn set_bank_account(
     };
 
     // Story 34-1 (AC-2) : la fonction de la création — 404 inexistant ou
-    // inactif, 400 hors `Asset | Liability`, 400 non imputable. Sur le pool,
-    // avant la transaction, comme `create_bank_account`.
+    // inactif, 400 hors `Asset | Liability`. Sur le pool, avant la transaction,
+    // comme `create_bank_account`. Story 119-2 (#1002) : « imputable » se juge dans
+    // la transaction, où l'on sait si le lien change.
     let requested_ledger = body.journal_account_id.flatten();
     // Story 34-11a2 (#972) : l'assistant ne crée qu'un compte bancaire — la
     // règle d'avant (actif ou passif, lien facultatif).
@@ -688,7 +690,7 @@ pub async fn set_bank_account(
         current_user.company_id,
         kesh_db::entities::BankAccountKind::Bank,
         requested_ledger,
-        true,
+        false,
         // Story 38-11b (AC-3) — l'assistant ne crée jamais un compte PayPal.
         false,
     )
@@ -718,6 +720,13 @@ pub async fn set_bank_account(
                 false,
             )
             .await?;
+            // Story 119-2 (#1002) — « imputable » n'est jugé que si le lien change,
+            // comme au `PUT` d'un compte bancaire : renvoyer le lien enregistré d'un
+            // compte devenu groupe ne se refuse pas.
+            if primary_link_for_update(&mut tx, company.id).await? != Some(ledger) {
+                super::bank_accounts::refuse_if_not_postable_in_tx(&mut tx, company.id, ledger)
+                    .await?;
+            }
             refuse_future_claim_account(&mut tx, company.id, ledger).await?;
         }
         let outcome = bank_accounts::upsert_primary_in_tx(
@@ -744,6 +753,24 @@ pub async fn set_bank_account(
     }
     .await;
     conclude_step(&state.pool, tx, result).await
+}
+
+/// Le compte du plan lié au compte bancaire **principal** de la société, lu
+/// `FOR UPDATE` au filtre d'`upsert_primary_in_tx`, qui reprend la même ligne —
+/// Story 119-2 (#1002). `None` sans compte principal, ou s'il n'est pas lié.
+async fn primary_link_for_update(
+    tx: &mut Tx<'_>,
+    company_id: i64,
+) -> Result<Option<i64>, AppError> {
+    let link: Option<Option<i64>> = sqlx::query_scalar(
+        "SELECT journal_account_id FROM bank_accounts \
+         WHERE company_id = ? AND is_primary = TRUE AND archived = FALSE LIMIT 1 FOR UPDATE",
+    )
+    .bind(company_id)
+    .fetch_optional(&mut **tx)
+    .await
+    .map_err(map_db_error)?;
+    Ok(link.flatten())
 }
 
 /// Refuse de lier le compte bancaire de l'assistant à un **futur compte de

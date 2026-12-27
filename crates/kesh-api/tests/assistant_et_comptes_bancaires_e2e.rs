@@ -317,3 +317,51 @@ async fn etape_bancaire_refuse_un_compte_passe_en_charge(pool: MySqlPool) {
     assert_eq!(banc.etape().await, 6);
     assert_eq!(banc.comptes_bancaires().await, 0);
 }
+
+// --- § 3, #1002 : un lien inchangé était refusé --------------------------------
+
+/// Le compte lié est devenu un groupe : renvoyer le même lien, avec un autre nom de
+/// banque, est accepté ; en changer pour un groupe reste refusé, et un lien archivé,
+/// changé ou non, reste introuvable (comme au `PUT` d'un compte bancaire).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn etape_bancaire_ne_juge_imputable_qu_un_lien_change(pool: MySqlPool) {
+    let banc = a_l_etape_bancaire(&pool).await;
+    let lien = banc.numero("1020").await;
+    let groupe = banc.numero("10").await;
+    let route = "onboarding/bank-account";
+    let (statut, reponse) = banc.post(route, compte(lien)).await;
+    assert_eq!(statut, 200, "{reponse}");
+    let revenir = "UPDATE onboarding_state SET step_completed = 6";
+    sqlx::query(revenir).execute(&pool).await.unwrap();
+    sqlx::query("UPDATE accounts SET postable = FALSE WHERE id = ?")
+        .bind(lien)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let (statut, reponse) = banc.post(route, compte(groupe)).await;
+    assert_eq!(statut, 400, "{reponse}");
+    assert_eq!(code(&reponse), "ACCOUNT_NOT_POSTABLE", "{reponse}");
+    assert_eq!(banc.etape().await, 6);
+
+    let mut autre_nom = compte(lien);
+    autre_nom["bankName"] = json!("Banque Exemple");
+    let (statut, reponse) = banc.post(route, autre_nom).await;
+    assert_eq!(statut, 200, "{reponse}");
+    let ligne: (String, Option<i64>) =
+        sqlx::query_as("SELECT bank_name, journal_account_id FROM bank_accounts")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(ligne, ("Banque Exemple".to_string(), Some(lien)));
+
+    sqlx::query(revenir).execute(&pool).await.unwrap();
+    sqlx::query("UPDATE accounts SET active = FALSE WHERE id = ?")
+        .bind(lien)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (statut, reponse) = banc.post(route, compte(lien)).await;
+    assert_eq!(statut, 404, "{reponse}");
+    assert_eq!(code(&reponse), "ACCOUNT_NOT_FOUND", "{reponse}");
+}

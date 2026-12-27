@@ -1062,10 +1062,11 @@ async fn refuse_provider_change_in_use(
 /// compte avant sa transaction, passe `Bank` ici et contrôle la carte dedans.
 ///
 /// `pub(crate)` depuis la Story 34-1 (#966, C-e341-2) : l'étape bancaire de
-/// l'assistant l'appelle comme la création (`require_postable = true`, `kind`
-/// [`BankAccountKind::Bank`] — l'assistant ne crée pas de carte), sur le pool
-/// et avant sa transaction, où elle rejuge le type et la devise
-/// ([`recheck_ledger_type_in_tx`], Story 119-2, #1039).
+/// l'assistant l'appelle (`kind` [`BankAccountKind::Bank`] — l'assistant ne crée
+/// pas de carte), sur le pool et avant sa transaction, où elle rejuge le type et la
+/// devise ([`recheck_ledger_type_in_tx`], Story 119-2, #1039) et, si le lien change,
+/// le caractère imputable ([`refuse_if_not_postable_in_tx`], #1002 :
+/// `require_postable = false` ici, comme au `PUT`).
 ///
 /// `provider` (Story 38-11b, AC-3) : vrai quand le compte est PayPal à l'issue
 /// du `POST` ou du `PUT` (état résultant) — un compte du plan en devise est
