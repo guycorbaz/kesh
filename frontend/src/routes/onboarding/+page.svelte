@@ -270,7 +270,7 @@
 	// présélection (drapeau non réactif, posé par `onchange`).
 	let bankLedgerLoading = $state(false);
 	let bankLedgerRequested = false;
-	let bankLedgerTouched = false;
+	let bankLedgerTouched = $state(false);
 	/** Les comptes lus, avant tout filtre : seuls à résoudre un lien enregistré que le filtre écarte. */
 	let bankLedgerAll = $state<AccountResponse[]>([]);
 
@@ -291,7 +291,9 @@
 		storedLedgerId !== null && !bankLedgerAll.some((a) => a.id === storedLedgerId)
 	);
 	/** Story 119-2 (#1006) — un chargement retient l'envoi : l'écran le dit. */
-	const bankStepLoading = $derived(bankLedgerLoading || bankStoredState === 'loading');
+	const bankStepLoading = $derived(
+		bankStoredState === 'loading' || (bankLedgerLoading && bankStoredState === 'ready')
+	);
 
 	function bankLedgerLoadErrorText(): string {
 		return msg(
@@ -943,6 +945,7 @@
 				id="bank-journal-account"
 				bind:value={bankJournalAccountId}
 				onchange={() => (bankLedgerTouched = true)}
+				disabled={bankStoredState !== 'ready'}
 				class="w-full rounded border border-border px-3 py-2 text-sm"
 				data-testid="onboarding-bank-journal-account"
 			>
@@ -951,6 +954,14 @@
 					<option value={acc.id}>{acc.number} — {acc.name}</option>
 				{/each}
 			</select>
+			{#if storedLedgerUnresolved && !bankLedgerTouched && !bankLedgerLoading}
+				<p class="mt-1 text-xs text-text-muted" data-testid="onboarding-bank-ledger-kept">
+					{msg(
+						'onboarding-bank-ledger-kept',
+						'Le compte lié enregistré ne peut pas s’afficher ici : Kesh le garde tant que vous n’en choisissez pas un autre.'
+					)}
+				</p>
+			{/if}
 			{#if bankLedgerFailed}
 				<p class="mt-1 text-xs text-text-muted" data-testid="onboarding-bank-ledger-error">
 					{bankLedgerLoadErrorText()}

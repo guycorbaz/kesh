@@ -50,20 +50,23 @@ fn test_config() -> Config {
     )
 }
 
+/// Les quatre catalogues du dépôt.
+fn catalogues() -> kesh_i18n::I18nBundle {
+    kesh_i18n::I18nBundle::load(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .unwrap()
+            .join("kesh-i18n/locales")
+            .as_path(),
+    )
+    .expect("catalogues")
+}
+
 /// Démarre le serveur et connecte `admin`.
 async fn demarrer(pool: &MySqlPool, mot_de_passe: &str) -> Banc {
     let config = test_config();
     let limiteur = kesh_api::middleware::rate_limit::RateLimiter::new(&config);
-    let i18n = Arc::new(
-        kesh_i18n::I18nBundle::load(
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                .parent()
-                .unwrap()
-                .join("kesh-i18n/locales")
-                .as_path(),
-        )
-        .expect("catalogues"),
-    );
+    let i18n = Arc::new(catalogues());
     kesh_api::errors::init_error_i18n(i18n.clone(), config.locale);
     let etat = AppState::new_for_tests(pool.clone(), Arc::new(config), Arc::new(limiteur), i18n);
     let app = build_router(etat, "nonexistent-static-dir".to_string());
@@ -422,4 +425,41 @@ async fn second_envoi_identique_avec_solde_ne_double_rien(pool: MySqlPool) {
     );
     assert_eq!(banc.comptes_bancaires().await, 1);
     assert_eq!(banc.ecritures().await, 1);
+}
+
+// --- § 5, #1831 : le refus d'un caractère caché, catalogue chargé --------------
+
+/// Par HTTP, le message vient du catalogue et porte la position et le code ; les quatre
+/// langues les reprennent toutes deux (le test unitaire ne lit que le repli écrit en Rust).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn caractere_cache_d_un_prestataire_nomme_dans_les_quatre_langues(pool: MySqlPool) {
+    let banc = societe_prete(&pool).await;
+    let mut corps = compte(banc.numero("1020").await);
+    corps["paypal"] = json!({ "account": "PayPal\u{200B}www", "feeAccountId": null });
+    let (statut, reponse) = banc.post("bank-accounts", corps).await;
+    assert_eq!(statut, 400, "{reponse}");
+    assert_eq!(
+        reponse["error"]["message"],
+        "Le nom du compte du prestataire contient un caractère interdit à la position 7 (U+200B) : saut de ligne, caractère de contrôle ou caractère invisible."
+    );
+
+    let catalogues = catalogues();
+    let mut args = kesh_i18n::FluentArgs::new();
+    args.set("position", "1234");
+    args.set("code", "U+200B");
+    let mut vus = std::collections::HashSet::new();
+    for langue in [
+        kesh_i18n::Locale::FrCh,
+        kesh_i18n::Locale::DeCh,
+        kesh_i18n::Locale::ItCh,
+        kesh_i18n::Locale::EnCh,
+    ] {
+        let texte = catalogues.format(&langue, "error-provider-account-hidden-char", Some(&args));
+        assert!(
+            texte.contains("1234") && texte.contains("U+200B"),
+            "{langue:?} : {texte}"
+        );
+        vus.insert(texte);
+    }
+    assert_eq!(vus.len(), 4, "une langue retombe sur une autre : {vus:?}");
 }

@@ -154,4 +154,17 @@ describe('création d’un compte bancaire — issue inconnue (Story 119-2, #135
 		await r.findByTestId('form-bank-name');
 		expect(r.queryByTestId('form-create-unknown')).toBeNull();
 	});
+
+	it('Annuler est inactif pendant l’envoi : l’avis ne peut pas se perdre', async () => {
+		const r = monter();
+		await remplir(r);
+		let rejeter: (e: unknown) => void = () => {};
+		createMock.mockReturnValueOnce(new Promise((_ok, ko) => (rejeter = ko)));
+		await fireEvent.click(r.getByTestId('form-submit'));
+		const annuler = r.getByTestId('form-cancel') as HTMLButtonElement;
+		expect(annuler.disabled).toBe(true);
+		rejeter(PERDUE);
+		await r.findByTestId('form-create-unknown');
+		await waitFor(() => expect(annuler.disabled).toBe(false));
+	});
 });

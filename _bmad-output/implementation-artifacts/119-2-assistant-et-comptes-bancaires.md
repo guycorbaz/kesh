@@ -261,8 +261,9 @@ Lu sur `origin/story/118-7-facture-email-reponse-perdue` (`a3d09fdaf`), branche 
 - § 2 et § 3 : l'étape bancaire n'est pas rejouée sur interblocage, comme avant ; l'utilisateur renvoie.
 - § 6 : un appel direct à l'API avec les trois champs garde la règle d'avant (prénom et nom priment).
 - § 7 : un compte principal **clos** n'est pas rendu par `/companies/current` (`companies.rs:752`) mais serait écrasé par l'étape ; quasi inatteignable pendant l'assistant.
-- § 7 : un lien vers un compte archivé se lit « Non configuré » à l'étape ; il est gardé si l'on n'y touche pas, et se voit à la page *Comptes bancaires*.
+- § 7 : un lien vers un compte archivé se lit « Non configuré » à l'étape ; il est gardé si l'on n'y touche pas, l'écran et le manuel le disent, et il se voit à la page *Comptes bancaires*.
 - § 11 : rien n'empêche un second compte au même IBAN si l'utilisateur renvoie malgré l'avis.
+- § 3 : un lien inchangé vers un compte devenu compte débiteurs ou créanciers (rôle posé après coup) reste refusé à l'étape bancaire (`400`), là où la modification d'un compte ne juge que le changement. L'utilisateur en sort en choisissant un autre compte lié ou *Non configuré*, ou par *Configurer plus tard*. Rien n'est écrit.
 
 ## Questions au Project Lead
 
@@ -279,6 +280,7 @@ Aucune.
   - § 11 : l'avis s'efface à l'envoi réel, non sur une saisie refusée avant de partir. Le test « B2 » de `bank-accounts-page.test.ts` attendait le message générique sur une exception : il attend l'avis.
   - § 4 : `coordinates_rejects_a_composed_name_over_70_1226` attend le nouveau message.
   - § 5 : la règle du libellé, écrite à PayPal, est rappelée par un renvoi à Wise et à Stripe.
+- 2026-12-27 : revue de code P1 (Sonnet), 0/0/0/9, un lot. Manuel : borne commune de 70 (L8), 1020 pour un compte neuf (L1), lien gardé (L2, dit aussi à l'écran). Sélecteur du compte lié inactif tant que le compte enregistré n'est pas lu (L3). Texte de chargement retiré quand la lecture a échoué (L5). *Annuler* inactif pendant l'envoi de la création, comme les autres dialogues (L6). Substitution éprouvée par HTTP et dans les quatre catalogues (L7). L4 : angle mort. L9 : déjà corrigé à `5f5dd5465`.
 
 ## Dev Agent Record
 
@@ -292,7 +294,7 @@ Modèle : Opus 5.6. Un commit par issue, un pour une phrase de manuel (#1004), u
 
 **Mutations** : 27 jouées (22 au frontend, 5 en Rust), toutes tuées ; « envoi après une lecture en échec » a d'abord survécu, son test est renforcé et la tue. Source restaurée, `git diff` vide.
 
-**Compteurs** relevés par leurs gardes : `sitesTotal` 5852 → 5860 ; déclarations candidates 261 → 262 (`conforme` 235 → 236) ; clés du domaine 604 → 608 ; jeton `bankName` de l'assistant 5 → 7.
+**Compteurs** relevés par leurs gardes : `sitesTotal` 5852 → 5861 ; déclarations candidates 261 → 262 (`conforme` 235 → 236) ; clés du domaine 604 → 609 ; jeton `bankName` de l'assistant 5 → 7.
 
 **Captures** avant et après, hors du dépôt, données inventées (`kesh-gate-logs/e119/119-2/captures/`). La relecture en échec, le chargement et la réponse perdue y sont simulés ; le retour à l'étape 6 avec un compte enregistré aussi. Les messages du serveur (§ 4, § 5) sont ceux de la branche dans les deux jeux : seul le frontend « avant » vient de la base.
 

@@ -3924,6 +3924,7 @@ onboarding-bank-editable-later = The description and the linked ledger account c
 onboarding-bank-ledger-load-error = The list of accounts could not be loaded: the bank account can be linked later.
 # Story 119-2 (#1004) — l'étape reprend le compte principal déjà enregistré.
 onboarding-bank-stored-load-error = Kesh could not read the bank account already saved: nothing is saved at this step while this reading fails.
+onboarding-bank-ledger-kept = The saved linked account cannot be shown here: Kesh keeps it as long as you do not choose another.
 # Story 119-2 (#1006) — un chargement retient l'envoi de l'étape bancaire.
 onboarding-bank-loading = Loading accounts… You will be able to save in a moment.
 onboarding-save = Save

@@ -83,6 +83,8 @@ const lien = () => document.getElementById('bank-journal-account') as HTMLSelect
 const lienAffiche = () => lien().selectedOptions[0]?.textContent?.trim();
 const bouton = (motif: RegExp) =>
 	Array.from(document.querySelectorAll('button')).find((b) => motif.test(b.textContent ?? '')) as HTMLButtonElement;
+/** La phrase d'un lien enregistré que l'écran ne peut pas montrer. */
+const garde = () => document.querySelector('[data-testid="onboarding-bank-ledger-kept"]');
 const envoyer = () => fireEvent.submit(document.querySelector('form') as HTMLFormElement);
 const corps = () => vi.mocked(api.setBankAccount).mock.calls[0][0];
 
@@ -107,6 +109,7 @@ describe('étape bancaire — le compte principal enregistré (Story 119-2, #100
 		await etapePrete();
 		expect(champ('bank-name').value).toBe('Banque Exemple');
 		expect(champ('bank-description').value).toBe('Compte courant');
+		expect(garde()).toBeNull();
 		await envoyer();
 		await waitFor(() => expect(api.setBankAccount).toHaveBeenCalledTimes(1));
 		expect(corps()).toEqual({
@@ -161,6 +164,7 @@ describe('étape bancaire — le compte principal enregistré (Story 119-2, #100
 		avec({ ...ENREGISTRE, journalAccountId: 99 });
 		await etapePrete();
 		expect(lienAffiche()).toBe('Non configuré');
+		expect(garde()?.textContent).toContain('Kesh le garde tant que vous n’en choisissez pas un autre');
 		await envoyer();
 		await waitFor(() => expect(api.setBankAccount).toHaveBeenCalledTimes(1));
 		expect(corps()).not.toHaveProperty('journalAccountId');
@@ -170,6 +174,7 @@ describe('étape bancaire — le compte principal enregistré (Story 119-2, #100
 		avec({ ...ENREGISTRE, journalAccountId: 99 });
 		await etapePrete();
 		await fireEvent.change(lien(), { target: { value: '12' } });
+		expect(garde()).toBeNull();
 		await envoyer();
 		await waitFor(() => expect(api.setBankAccount).toHaveBeenCalledTimes(1));
 		expect(corps()).toHaveProperty('journalAccountId', 12);
@@ -185,12 +190,13 @@ describe('étape bancaire — le compte principal enregistré (Story 119-2, #100
 		expect(corps()).toMatchObject({ qrIban: ENREGISTRE.qrIban, description: 'Compte courant' });
 	});
 
-	it('pendant la lecture, les champs de texte sont inactifs', async () => {
+	it('pendant la lecture, les champs et le compte lié sont inactifs', async () => {
 		companyMock.mockReturnValue(new Promise(() => {}));
 		render(Page);
 		for (const id of ['bank-name', 'bank-iban', 'bank-qr-iban', 'bank-description']) {
 			expect(champ(id).disabled, id).toBe(true);
 		}
+		expect(lien().disabled).toBe(true);
 	});
 
 	it('lecture en échec : motif, rien ne part, « Configurer plus tard » actif ; Réessayer relit et préremplit', async () => {
@@ -206,6 +212,7 @@ describe('étape bancaire — le compte principal enregistré (Story 119-2, #100
 		expect(alerte.textContent).toContain('n’a pas pu lire le compte bancaire');
 		expect(alerte.textContent).toContain('MOTIF-SOCIETE');
 		expect(bouton(/Enregistrer/).disabled).toBe(true);
+		expect(lien().disabled).toBe(true);
 		expect(bouton(/Configurer plus tard/).disabled).toBe(false);
 		// Même des valeurs posées de force (extension du navigateur) ne partent pas par Entrée.
 		await fireEvent.input(champ('bank-name'), { target: { value: 'Autre' } });
@@ -219,6 +226,17 @@ describe('étape bancaire — le compte principal enregistré (Story 119-2, #100
 		await waitFor(() => expect(champ('bank-name').value).toBe('Banque Exemple'));
 		expect(document.querySelector('[data-testid="onboarding-bank-stored-error"]')).toBeNull();
 		expect(lien().value).toBe('13');
+		expect(lien().disabled).toBe(false);
 		expect(companyMock).toHaveBeenCalledTimes(2);
+	});
+
+	it('lecture en échec pendant que la liste charge : pas de « dans un instant »', async () => {
+		fetchAccountsMock.mockReturnValue(new Promise(() => {}));
+		companyMock.mockRejectedValue({ code: 'INTERNAL_ERROR', message: 'MOTIF-SOCIETE', status: 500 });
+		render(Page);
+		await waitFor(() =>
+			expect(document.querySelector('[data-testid="onboarding-bank-stored-error"]')).not.toBeNull()
+		);
+		expect(document.querySelector('[data-testid="onboarding-bank-loading"]')).toBeNull();
 	});
 });

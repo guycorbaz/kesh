@@ -3919,6 +3919,7 @@ onboarding-bank-editable-later = La descrizione e il conto contabile collegato s
 onboarding-bank-ledger-load-error = Non è stato possibile caricare l'elenco dei conti: il conto bancario potrà essere collegato in seguito.
 # Story 119-2 (#1004) — l'étape reprend le compte principal déjà enregistré.
 onboarding-bank-stored-load-error = Kesh non è riuscito a leggere il conto bancario già salvato: in questa fase non viene salvato nulla finché la lettura non riesce.
+onboarding-bank-ledger-kept = Il conto collegato salvato non può essere mostrato qui: Kesh lo mantiene finché non ne scegliete un altro.
 # Story 119-2 (#1006) — un chargement retient l'envoi de l'étape bancaire.
 onboarding-bank-loading = Caricamento dei conti… Potrete salvare tra un istante.
 onboarding-save = Salva

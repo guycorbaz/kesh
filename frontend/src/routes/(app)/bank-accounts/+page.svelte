@@ -1820,7 +1820,7 @@
 					<Button type="submit" disabled={submitting} data-testid="form-submit">
 						{i18nMsg('bank-accounts-actions-submit-create', 'Créer')}
 					</Button>
-					<Button type="button" variant="ghost" onclick={closeForm} data-testid="form-cancel">
+					<Button type="button" variant="ghost" onclick={closeForm} disabled={submitting} data-testid="form-cancel">
 						{i18nMsg('bank-accounts-actions-cancel', 'Annuler')}
 					</Button>
 				</div>
