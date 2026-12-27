@@ -88,7 +88,7 @@ error-email-template-unknown-variables = Die Vorlage enthält unbekannte Variabl
 # Systemfehler
 error-internal = Interner Fehler
 error-service-unavailable = Dienst vorübergehend nicht verfügbar
-db-unavailable-banner = Datenbank vorübergehend nicht verfügbar. Prüfen Sie den Stand Ihres letzten Vorgangs, bevor Sie es erneut versuchen.
+db-unavailable-banner = Kesh antwortet nicht normal. Prüfen Sie Ihre Verbindung und den Stand Ihres letzten Vorgangs, bevor Sie es erneut versuchen.
 
 # Onboarding-Fehler (Story 2.2)
 error-onboarding-step-already-completed = Dieser Konfigurationsschritt wurde bereits abgeschlossen

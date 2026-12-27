@@ -88,7 +88,7 @@ error-email-template-unknown-variables = The template contains unknown variables
 # System errors
 error-internal = Internal error
 error-service-unavailable = Service temporarily unavailable
-db-unavailable-banner = Database temporarily unavailable. Check the status of your last operation before trying again.
+db-unavailable-banner = Kesh is not responding normally. Check your connection and the status of your last operation before trying again.
 
 # Onboarding errors (Story 2.2)
 error-onboarding-step-already-completed = This configuration step has already been completed
