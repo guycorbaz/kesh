@@ -381,9 +381,10 @@
 	function resyncActiveGroupedTab(): void {
 		if (!isGroupedReport(activeTab)) return;
 		const displayed = displayedReport(activeTab);
-		// Story 55-1b — ni pendant une demande de CET onglet (redemande comprise, `refreshing`) : elle
-		// est déjà partie avec la vue des contrôles, ou `loadActiveIfNeeded` l'a jugée (V6-5).
-		if (displayed && !loading && inFlightTab !== activeTab && !displayedMatchesView(activeTab)) {
+		// Story 119-5 (#1715) — ni pendant un chargement, ni pendant un rechargement grisé (`refreshing`), de
+		// quelque onglet qu'il soit : la redemande le périmerait. Celle de CET onglet est déjà partie avec la
+		// vue des contrôles, ou `loadActiveIfNeeded` l'a jugée (55-1b, V6-5) ; `afterGeneration` rattrape l'autre.
+		if (displayed && !loading && !refreshing && !displayedMatchesView(activeTab)) {
 			void generate({ keepDisplay: true, classicQuery: displayedClassic[activeTab] });
 		}
 	}

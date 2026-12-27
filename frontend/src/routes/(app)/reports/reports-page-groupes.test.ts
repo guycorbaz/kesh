@@ -465,6 +465,43 @@ describe('page des rapports — demandes périmées et vue affichée (Story 46-2
 		expect(getBalanceSheetMock).toHaveBeenCalledTimes(3);
 	});
 
+	// Story 119-5 (#1715) — mutation : la condition d'origine de `resyncActiveGroupedTab`
+	// (`!loading && inFlightTab !== activeTab`) redemande la balance au clic et jette le bilan.
+	it('clic sur la balance désaccordée PENDANT le rechargement grisé du bilan : redemandée à sa fin, le bilan est gardé', async () => {
+		getBalanceSheetMock.mockImplementation(async (_q, p?: GroupingParams) => bilan(p, p?.detailLevel !== 1));
+		getTrialBalanceMock.mockImplementation(async (_q, p?: GroupingParams) => balance(p, p?.detailLevel !== 1));
+		const r = render(Page, { data });
+		await generer(r);
+		await r.findByTestId('grouped-group-10');
+		await fireEvent.click(r.getByRole('tab', { name: 'Balance des comptes' }));
+		await waitFor(() => expect(r.getByRole('tabpanel').getAttribute('aria-busy')).toBe('false'));
+		// la vue de la balance change, sa redemande échoue : l'écran et les contrôles diffèrent
+		getTrialBalanceMock.mockImplementationOnce(async () => {
+			throw new Error('réseau');
+		});
+		await fireEvent.change(r.getByTestId('grouping-level'), { target: { value: '1' } });
+		await r.findByRole('alert');
+		expect(getTrialBalanceMock).toHaveBeenCalledTimes(2);
+		await fireEvent.click(r.getByRole('tab', { name: 'Bilan' }));
+		const enVol = bilanSuspendu();
+		await fireEvent.change(r.getByTestId('grouping-level'), { target: { value: '1' } });
+		expect(getBalanceSheetMock).toHaveBeenCalledTimes(2);
+		await fireEvent.click(r.getByRole('tab', { name: 'Balance des comptes' }));
+		await pause();
+		expect(getTrialBalanceMock).toHaveBeenCalledTimes(2);
+		enVol.resoudre(false);
+		await waitFor(() => expect(getTrialBalanceMock).toHaveBeenCalledTimes(3));
+		expect(getTrialBalanceMock.mock.calls[2][1]).toMatchObject({ detailLevel: 1 });
+		await waitFor(() => expect(r.getByRole('tabpanel').getAttribute('aria-busy')).toBe('false'));
+		expect(getTrialBalanceMock).toHaveBeenCalledTimes(3);
+		// la réponse du bilan, au niveau 1, a été gardée : le retour ne redemande rien
+		await fireEvent.click(r.getByRole('tab', { name: 'Bilan' }));
+		await pause();
+		expect(getBalanceSheetMock).toHaveBeenCalledTimes(2);
+		expect(r.queryByTestId('grouped-group-10')).not.toBeNull();
+		expect(r.queryByTestId('grouped-account-1000')).toBeNull();
+	});
+
 	// Revue P3 L1 : le `finally` de chaque branche appelle `afterGeneration` ; X1 ne garde que celle des rapports
 	// classiques. Même scénario avec la balance âgée, le grand livre et un rapport par projet comme « autre chargement ».
 	describe.each([
