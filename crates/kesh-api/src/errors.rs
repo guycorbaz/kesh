@@ -9366,6 +9366,10 @@ impl IntoResponse for AppError {
                     });
                     (StatusCode::CONFLICT, Json(body)).into_response()
                 }
+                // Réactivation d'un contact (#N) : pas encore écrit.
+                DbError::ContactClientNumberTaken { .. } => {
+                    build_response(StatusCode::CONFLICT, "CLIENT_NUMBER_ALREADY_EXISTS", "")
+                }
                 DbError::IllegalStateTransition(m) => {
                     tracing::warn!("illegal state: {m}");
                     build_response(
@@ -10624,6 +10628,30 @@ mod tests {
                 .as_str()
                 .is_some_and(|m| !m.is_empty())
         );
+    }
+
+    /// Réactivation d'un contact (#N, AC-3) — le numéro de client pris : 409, code
+    /// du doublon à la saisie, message et `details` qui nomment le porteur.
+    #[tokio::test]
+    async fn contact_client_number_taken_rend_409_et_le_porteur() {
+        let resp = AppError::Database(DbError::ContactClientNumberTaken {
+            contact_id: 42,
+            contact_name: "Atelier Exemple".into(),
+            client_number: "CLI-7".into(),
+        })
+        .into_response();
+        let (status, body) = response_body(resp).await;
+        assert_eq!(status, StatusCode::CONFLICT);
+        assert_eq!(body["error"]["code"], "CLIENT_NUMBER_ALREADY_EXISTS");
+        assert_eq!(
+            body["error"]["details"],
+            serde_json::json!({
+                "contactId": 42, "contactName": "Atelier Exemple", "clientNumber": "CLI-7",
+            })
+        );
+        let message = body["error"]["message"].as_str().unwrap();
+        assert!(message.contains("Atelier Exemple"), "{message}");
+        assert!(message.contains("CLI-7"), "{message}");
     }
 
     /// Story 50-solde (#1492, AC-2) — le refus de doublon que la couche base

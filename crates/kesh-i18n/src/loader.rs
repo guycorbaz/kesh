@@ -359,6 +359,46 @@ mod tests {
         }
     }
 
+    /// Réactivation d'un contact archivé (#N, AC-11) : les clés neuves sont
+    /// traduites dans les quatre langues, et les deux textes corrigés disent qu'un
+    /// contact archivé se réactive. Sans l'assertion `!= fr`, une clé oubliée
+    /// retomberait en silence sur le français.
+    #[test]
+    fn contact_reactivate_labels_are_translated_in_all_four_locales() {
+        let bundle = I18nBundle::load(&locales_dir()).unwrap();
+        for key in [
+            "contact-list-reactivate",
+            "contact-list-reactivate-aria",
+            "contact-reactivated-success",
+            "error-contact-reactivate-client-number-taken",
+        ] {
+            let fr = bundle.format(&Locale::FrCh, key, None);
+            assert_ne!(fr, key, "{key} doit exister en fr-CH");
+            for locale in [Locale::DeCh, Locale::ItCh, Locale::EnCh] {
+                let msg = bundle.format(&locale, key, None);
+                assert_ne!(msg, key, "{key} doit exister en {locale:?}");
+                assert_ne!(msg, fr, "{key} en {locale:?} replie sur le français");
+            }
+        }
+        for (locale, mot) in [
+            (Locale::FrCh, "réactiv"),
+            (Locale::DeCh, "reaktiv"),
+            (Locale::ItCh, "riattiv"),
+            (Locale::EnCh, "reactivate"),
+        ] {
+            for key in [
+                "contact-duplicate-ide-archived",
+                "contact-archive-confirm-body",
+            ] {
+                let msg = bundle.format(&locale, key, None);
+                assert!(
+                    msg.to_lowercase().contains(mot),
+                    "{key} en {locale:?} doit dire « {mot} » : {msg}"
+                );
+            }
+        }
+    }
+
     /// Les clés à **sélecteur Fluent** que le dépôt s'autorise, et pour lesquelles
     /// quelqu'un a vérifié qu'elles sont résolues **côté serveur, avec arguments**.
     ///

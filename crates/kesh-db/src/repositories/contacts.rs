@@ -823,6 +823,19 @@ pub async fn archive(
     Ok(contact)
 }
 
+/// Réactive un contact archivé (#N).
+pub async fn reactivate(
+    _pool: &MySqlPool,
+    _company_id: i64,
+    _id: i64,
+    _version: i32,
+    _acteur: Acteur,
+) -> Result<Contact, DbError> {
+    Err(DbError::Invariant(
+        "réactivation : pas encore écrite".into(),
+    ))
+}
+
 // ---------------------------------------------------------------------------
 // Tests d'intégration DB (Story 4.1)
 // ---------------------------------------------------------------------------
@@ -2582,6 +2595,216 @@ mod tests {
             Some("CLI-AUD-2"),
             "le snapshot 'after' doit porter le nouveau numéro"
         );
+
+        cleanup_test_contacts(&pool, company_id).await;
+    }
+
+    // --- Réactivation d'un contact archivé (#N) ---
+
+    /// Crée un contact au numéro donné, puis l'archive.
+    async fn archived_contact(
+        pool: &MySqlPool,
+        company_id: i64,
+        acteur: Acteur,
+        name: &str,
+        client_number: Option<&str>,
+    ) -> Contact {
+        let mut new = new_contact(company_id, name);
+        new.client_number = client_number.map(Into::into);
+        let c = create(pool, acteur, new).await.unwrap();
+        archive(pool, c.id, c.version, acteur).await.unwrap()
+    }
+
+    async fn reactivation_audits(pool: &MySqlPool, id: i64) -> Vec<serde_json::Value> {
+        audit_log::find_by_entity(pool, "contact", id, 20)
+            .await
+            .unwrap()
+            .into_iter()
+            .filter(|e| e.action == "contact.reactivated")
+            .map(|e| e.details_json.expect("détail d'audit"))
+            .collect()
+    }
+
+    /// AC-1 : le contact revient tel qu'il était, `version + 1`, une ligne d'audit.
+    #[tokio::test]
+    async fn reactivate_restores_the_contact_and_writes_the_audit() {
+        let pool = test_pool().await;
+        let company_id = get_company_id(&pool).await;
+        let acteur = Acteur::utilisateur(get_admin_user_id(&pool).await);
+        cleanup_test_contacts(&pool, company_id).await;
+
+        let mut new = new_contact(company_id, "TestContact Reac");
+        new.client_number = Some("CLI-REAC-1".into());
+        new.email = Some("reac@exemple.example".into());
+        let created = create(&pool, acteur, new).await.unwrap();
+        let archived = archive(&pool, created.id, created.version, acteur)
+            .await
+            .unwrap();
+
+        let back = reactivate(&pool, company_id, archived.id, archived.version, acteur)
+            .await
+            .unwrap();
+        assert!(back.active);
+        assert_eq!(back.version, archived.version + 1);
+        assert_eq!(back.name, created.name);
+        assert_eq!(back.email, created.email);
+        assert_eq!(back.client_number.as_deref(), Some("CLI-REAC-1"));
+
+        let audits = reactivation_audits(&pool, back.id).await;
+        assert_eq!(audits.len(), 1, "une seule ligne contact.reactivated");
+        assert_eq!(audits[0]["active"], true);
+        assert_eq!(audits[0]["version"], back.version);
+
+        cleanup_test_contacts(&pool, company_id).await;
+    }
+
+    /// AC-3 : le refus nomme le porteur, dans une autre graphie du même numéro ; rien
+    /// n'est écrit.
+    #[tokio::test]
+    async fn reactivate_names_the_holder_of_the_client_number() {
+        let pool = test_pool().await;
+        let company_id = get_company_id(&pool).await;
+        let acteur = Acteur::utilisateur(get_admin_user_id(&pool).await);
+        cleanup_test_contacts(&pool, company_id).await;
+
+        let archived = archived_contact(
+            &pool,
+            company_id,
+            acteur,
+            "TestContact Reac Ancien",
+            Some("CLI-REAC-2"),
+        )
+        .await;
+        let mut new = new_contact(company_id, "TestContact Reac Porteur");
+        new.client_number = Some("cli-\u{200B}reac-2".into());
+        let holder = create(&pool, acteur, new).await.unwrap();
+
+        match reactivate(&pool, company_id, archived.id, archived.version, acteur).await {
+            Err(DbError::ContactClientNumberTaken {
+                contact_id,
+                contact_name,
+                client_number,
+            }) => {
+                assert_eq!(contact_id, holder.id);
+                assert_eq!(contact_name, "TestContact Reac Porteur");
+                assert_eq!(client_number, "cli-\u{200B}reac-2", "la graphie du porteur");
+            }
+            other => panic!("refus attendu, obtenu {other:?}"),
+        }
+
+        let after = find_by_id(&pool, archived.id).await.unwrap().unwrap();
+        assert!(!after.active);
+        assert_eq!(after.version, archived.version);
+        assert!(reactivation_audits(&pool, archived.id).await.is_empty());
+
+        cleanup_test_contacts(&pool, company_id).await;
+    }
+
+    /// AC-3 : le même numéro dans une autre société ne gêne pas.
+    #[tokio::test]
+    async fn reactivate_ignores_the_same_number_in_another_company() {
+        const OTHER: &str = "TestCompany Reactivation";
+        let pool = test_pool().await;
+        let company_id = get_company_id(&pool).await;
+        let acteur = Acteur::utilisateur(get_admin_user_id(&pool).await);
+        let nettoie = || async {
+            cleanup_test_contacts(&pool, company_id).await;
+            for sql in [
+                "DELETE FROM contacts WHERE company_id IN (SELECT id FROM companies WHERE name = ?)",
+                "DELETE FROM companies WHERE name = ?",
+            ] {
+                sqlx::query(sql).bind(OTHER).execute(&pool).await.ok();
+            }
+        };
+        nettoie().await;
+        let other_id = sqlx::query(
+            "INSERT INTO companies (name, address, org_type, accounting_language, instance_language) \
+             VALUES (?, 'Rue Test 1\n1000 Lausanne', 'Independant', 'FR', 'FR')",
+        )
+        .bind(OTHER)
+        .execute(&pool)
+        .await
+        .unwrap()
+        .last_insert_id() as i64;
+
+        let archived = archived_contact(
+            &pool,
+            company_id,
+            acteur,
+            "TestContact Reac Ici",
+            Some("CLI-REAC-3"),
+        )
+        .await;
+        let mut new = new_contact(other_id, "TestContact Reac Ailleurs");
+        new.client_number = Some("CLI-REAC-3".into());
+        create(&pool, acteur, new).await.unwrap();
+
+        let back = reactivate(&pool, company_id, archived.id, archived.version, acteur).await;
+        nettoie().await;
+        assert!(back.expect("aucun conflit entre sociétés").active);
+    }
+
+    /// AC-4 : une forme normalisée vide dans la base est recalculée ; le contact
+    /// réactivé participe à l'unicité.
+    #[tokio::test]
+    async fn reactivate_recomputes_the_canonical_client_number() {
+        let pool = test_pool().await;
+        let company_id = get_company_id(&pool).await;
+        let acteur = Acteur::utilisateur(get_admin_user_id(&pool).await);
+        cleanup_test_contacts(&pool, company_id).await;
+
+        let archived = archived_contact(
+            &pool,
+            company_id,
+            acteur,
+            "TestContact Reac Vide",
+            Some("CLI-REAC-4"),
+        )
+        .await;
+        sqlx::query("UPDATE contacts SET client_number_canonical = NULL WHERE id = ?")
+            .bind(archived.id)
+            .execute(&pool)
+            .await
+            .unwrap();
+        reactivate(&pool, company_id, archived.id, archived.version, acteur)
+            .await
+            .unwrap();
+
+        let mut new = new_contact(company_id, "TestContact Reac Second");
+        new.client_number = Some("CLI-REAC-4".into());
+        let second = create(&pool, acteur, new).await;
+        cleanup_test_contacts(&pool, company_id).await;
+        assert!(
+            matches!(second, Err(DbError::UniqueConstraintViolation(_))),
+            "le second contact au même numéro doit être refusé, obtenu {second:?}"
+        );
+    }
+
+    /// AC-6 : la version périmée passe avant le no-op ; déjà actif à la bonne
+    /// version, le contact revient tel quel, sans version ni audit.
+    #[tokio::test]
+    async fn reactivate_checks_the_version_before_the_no_op() {
+        let pool = test_pool().await;
+        let company_id = get_company_id(&pool).await;
+        let acteur = Acteur::utilisateur(get_admin_user_id(&pool).await);
+        cleanup_test_contacts(&pool, company_id).await;
+
+        let c = create(
+            &pool,
+            acteur,
+            new_contact(company_id, "TestContact Reac Actif"),
+        )
+        .await
+        .unwrap();
+        assert!(matches!(
+            reactivate(&pool, company_id, c.id, c.version + 1, acteur).await,
+            Err(DbError::OptimisticLockConflict)
+        ));
+        let same = reactivate(&pool, company_id, c.id, c.version, acteur)
+            .await
+            .unwrap();
+        assert_eq!(contact_snapshot_json(&same), contact_snapshot_json(&c));
+        assert!(reactivation_audits(&pool, c.id).await.is_empty());
 
         cleanup_test_contacts(&pool, company_id).await;
     }

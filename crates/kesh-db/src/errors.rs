@@ -3220,6 +3220,17 @@ pub enum DbError {
     #[error("Le contact est client et a {count} facture(s) émise(s) : il reste client")]
     ContactClientHasInvoices { count: i64 },
 
+    /// Réactivation d'un contact archivé (#N) : un contact **actif** de la même
+    /// société porte son numéro de client ; rien n'est écrit. Les trois champs
+    /// désignent ce porteur. → `409 CLIENT_NUMBER_ALREADY_EXISTS`,
+    /// `details { contactId, contactName, clientNumber }`.
+    #[error("Le contact actif {contact_id} ({contact_name}) porte déjà ce numéro de client")]
+    ContactClientNumberTaken {
+        contact_id: i64,
+        contact_name: String,
+        client_number: String,
+    },
+
     // --- Lettrage (Story 15-1a-i, #518) — refus de la primitive unique ---
     //
     // ⚠️ L'ordre des variantes ci-dessous suit les RANGS des refus de
@@ -3815,6 +3826,7 @@ impl DbError {
                 "PROJECT_REASSIGNMENT_GROUPED_SETTLEMENT"
             }
             Self::ContactClientHasInvoices { .. } => "CONTACT_CLIENT_HAS_INVOICES",
+            Self::ContactClientNumberTaken { .. } => "CLIENT_NUMBER_ALREADY_EXISTS",
             Self::LetteringTooFewLines => "LETTERING_TOO_FEW_LINES",
             Self::LetteringTooManyLines { .. } => "LETTERING_TOO_MANY_LINES",
             Self::LetteringAccountsDiffer => "LETTERING_ACCOUNTS_DIFFER",

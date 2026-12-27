@@ -1012,6 +1012,62 @@ async fn archived_contact_returns_400(pool: MySqlPool) {
     assert!(emailed_at.is_none(), "facture non marquée");
 }
 
+/// Réactivation d'un contact (#N, AC-2) : archivé, l'aperçu et l'envoi sont
+/// refusés ; réactivé par la route, les deux passent.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn reactivated_contact_is_no_longer_refused_by_email(pool: MySqlPool) {
+    let mock = MockMailer::new();
+    let (_, company_id, invoice_id) = seed_sendable(&pool).await;
+    sqlx::query("UPDATE contacts SET active = FALSE WHERE company_id = ?")
+        .bind(company_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (contact_id, version): (i64, i32) = sqlx::query_as(
+        "SELECT c.id, c.version FROM contacts c JOIN invoices i ON i.contact_id = c.id \
+         WHERE i.id = ?",
+    )
+    .bind(invoice_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let app = spawn_app(pool.clone(), mock.clone(), true, 20).await;
+    let token = login(&app, "admin", TEST_ADMIN_PASSWORD).await;
+    let apercu = || async {
+        app.client
+            .get(app.url(&format!("/api/v1/invoices/{invoice_id}/email-preview")))
+            .bearer_auth(&token)
+            .send()
+            .await
+            .unwrap()
+            .status()
+            .as_u16()
+    };
+    assert_eq!(apercu().await, 400, "archivé : aperçu refusé");
+
+    let resp = app
+        .client
+        .put(app.url(&format!("/api/v1/contacts/{contact_id}/reactivate")))
+        .bearer_auth(&token)
+        .json(&json!({ "version": version }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 200, "réactivation");
+
+    assert_eq!(apercu().await, 200, "réactivé : aperçu rendu");
+    let resp = app
+        .client
+        .post(app.url(&format!("/api/v1/invoices/{invoice_id}/send-email")))
+        .bearer_auth(&token)
+        .json(&json!({ "subject": "Facture", "body": "Bonjour" }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 200, "envoi accepté");
+    assert_eq!(mock.sent_emails().len(), 1);
+}
+
 /// `mark_emailed` marque même une facture passée `cancelled` mid-flight
 /// (review Pass 1 ECH-1 : l'e-mail est PARTI — un avoir émis entre l'envoi
 /// SMTP et le marquage ne doit pas faire perdre la trace emailed_at/audit).
