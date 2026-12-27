@@ -171,7 +171,7 @@ Saisissez \texttt{1'234.50}, puis comparez l'aperçu à votre relevé.
 \begin{keshrefus}
     un à trois chiffres, un point ou une virgule, puis trois chiffres~: \texttt{1.234}, \texttt{1,234}, \texttt{100.250} & le signe peut séparer les milliers ou les décimales & écrivez \texttt{1'234}, ou \texttt{1.2340} \\ % R050
     plusieurs points ou virgules, comme \texttt{1.234,56} & le montant n'a pas de lecture sûre & écrivez \texttt{1'234.56} \\ % R051
-    une cinquième décimale, comme \texttt{1.23456} & Kesh garde quatre décimales & arrondissez le montant \\ % R052
+    une cinquième décimale non nulle, comme \texttt{1.23456} & Kesh garde quatre décimales & arrondissez le montant \\ % R052
     une espace ou une apostrophe après le point (\texttt{1.~234}), ou un exposant (\texttt{1e3}) & le montant n'a pas de lecture sûre & écrivez le nombre en entier \\ % R053
     un montant négatif & le sens est choisi à part & saisissez le montant positif, avec le sens \emph{Dette} \\ % R054
 \end{keshrefus}
@@ -223,7 +223,7 @@ Si Kesh affiche «~Ce texte ressemble à un numéro de carte complet~», retirez
 
 \begin{itemize}
     \item Le contrôle vaut pour les comptes bancaires, les cartes et l'assistant de démarrage. % R063
-    \item Kesh reconnaît un numéro de 13 à 19 chiffres au début et au chiffre de contrôle justes. Ses groupes sont séparés par des espaces ou des tirets. % R064
+    \item Kesh reconnaît un numéro de 13 à 19 chiffres qui ressemble à celui d'une vraie carte. Il le reconnaît écrit d'un bloc, ou en groupes séparés par des espaces ou des tirets. % R064
     \item Un IBAN valide, une référence QR, un téléphone ou une date ne sont pas refusés. % R065
     \item Certains numéros passent~: suivis d'une date d'expiration, écrits avec des points, collés à une lettre, ou coupés entre le nom et la description. % R066
     \item Un ancien compte qui porte un tel numéro est refusé au prochain \emph{Enregistrer}~: retirez le numéro. Son lien au plan comptable reste modifiable. % R067
@@ -286,7 +286,8 @@ L'exemple est inventé. La carte porte une dette de 1'000.00 à son ouverture.
     \item Recopiez le relevé de mai par \emph{Saisir un relevé à la main} (\S\ref{sec:releve-manuel}). Suivez les signes du tableau.
     \item Dans \emph{Réconciliation}, passez chaque achat par \emph{Écriture manuelle} sur son compte de charge (\S\ref{sec:ecriture-manuelle}).
     \item Sur le compte bancaire, passez le prélèvement par \emph{Écriture manuelle} sur le compte de dette de la carte.
-    \item Sur la carte, cliquez sur \emph{Rattacher à une écriture existante} pour le paiement reçu, puis choisissez l'écriture du prélèvement.
+    \item Sur la carte, cliquez sur \emph{Rattacher à une écriture existante} pour le paiement reçu.
+    \item Choisissez l'écriture du prélèvement, puis cliquez sur \emph{Rattacher}.
     \item Dans \emph{Comptes bancaires}, vérifiez le solde de la carte~: \texttt{-200.00}, comme le relevé.
 \end{keshetapes}
 
@@ -307,12 +308,12 @@ Solde d'arrivée & \texttt{-200.00} & \emph{Solde d'arrivée}, négatif \\ % R08
 \begin{itemize}
     \item L'écriture d'un achat débite la charge et crédite la dette de la carte. Une règle d'affectation peut aussi le passer (\S\ref{sec:regles-affectation}). % R085
     \item Un achat qui paie une facture fournisseur déjà saisie se règle comme cette facture (\S\ref{sec:regler-facture-fournisseur}). % R086
-    \item Ne passez qu'\textbf{une} écriture pour le prélèvement, sinon il compte deux fois. L'ordre des deux côtés est libre. % R087
+    \item Ne passez qu'\textbf{une} écriture pour le prélèvement, sinon il compte deux fois. Vous pouvez aussi commencer par la carte~: \emph{Écriture manuelle} sur le compte de la banque, puis \emph{Rattacher} côté banque. % R087
     \item La fenêtre de rattachement propose l'écriture de même montant et de sens contraire (\S\ref{sec:rattacher-reglement}). Kesh ne rattache jamais seul. Un avertissement sous la ligne vous y invite (\S\ref{sec:deja-comptabilisee}). % R088
     \item Tout virement entre deux de vos comptes se traite ainsi, entre un compte courant et une épargne aussi. % R089
-    \item Si la carte affiche un écart, un achat ou le prélèvement manque, ou un signe est inversé. % R090
+    \item Si la carte affiche un écart (\S\ref{sec:releve-et-ecart}), un achat ou le prélèvement manque, ou un signe est inversé. % R090
     \item Kesh ne lit pas un relevé PDF et ne le joint pas au relevé saisi. Notez sa référence dans \emph{Numéro du relevé}. % R091
-    \item Un relevé CSV s'importe avec un profil (\S\ref{sec:import-csv}). Les achats y sont dans une colonne \emph{Débit}, ou négatifs dans une colonne unique. % R092
+    \item Un relevé CSV s'importe avec un profil (\S\ref{sec:import-csv}). Les achats y sont dans une colonne \emph{Débit}, ou négatifs dans une colonne unique. Avec une colonne \emph{Débit}, réglez son sens dans le profil (\S\ref{sec:sens-montants}). % R092
     \item Un CSV à colonne unique où les achats sont positifs s'importerait à l'envers~: saisissez ce relevé à la main. % R093
 \end{itemize}
 
@@ -367,7 +368,7 @@ Pour défaire la clôture, cliquez sur \emph{Afficher les comptes clos}, puis su
 \begin{keshrefus}
     de clore le compte principal & la QR-facture le porte & désignez d'abord un autre compte principal \\ % R100
     de clore un compte qui a des transactions non rapprochées & elles resteraient sans suite & rapprochez-les, ou supprimez le relevé si aucune n'est rapprochée (\S\ref{sec:supprimer-import}) \\ % R101
-    de clore un compte qui a une transaction rejetée & elle compte comme non rapprochée & passez-la en écriture manuelle, rattachez-la (\S\ref{sec:rattacher-reglement}), ou supprimez son relevé \\ % R102
+    de clore un compte qui a une transaction rejetée & elle compte comme non rapprochée & ouvrez le détail de son relevé et cliquez sur \emph{Annuler le rejet}. Passez-la ensuite en écriture manuelle, ou rattachez-la (\S\ref{sec:rattacher-reglement}). Vous pouvez aussi supprimer son relevé \\ % R102
     de clore un compte qui a un lot de paiement ni confirmé ni annulé & la banque peut encore l'exécuter & confirmez-le, ou annulez-le. Un lot téléchargé se traite avec un administrateur (\S\ref{sec:lot-telecharge}) \\ % R103
 \end{keshrefus}
 
@@ -388,7 +389,7 @@ Pour enregistrer une opération sur un compte clos, rouvrez-le, passez l'opérat
     \item L'historique des relevés, les écritures, les rapports, l'export CSV et la sauvegarde gardent le compte. L'export donne la date de clôture. % R104
     \item Le compte du plan s'archive à part (\S\ref{sec:plan-comptable-archivage}). % R105
     \item Le compte quitte tous les sélecteurs, la tuile de l'accueil et \emph{Paramètres}, même avec un solde. \emph{Afficher les comptes clos} le montre, avec sa date de clôture. % R106
-    \item Un lot de paiement déjà généré peut encore être annulé, son fichier téléchargé et ses factures libérées. % R107
+    \item Un lot de paiement confirmé reste lisible. Son fichier se télécharge encore, et un administrateur peut encore libérer une facture qu'il retient (\S\ref{sec:lot-telecharge}). % R107
     \item Des boutons comme \emph{Supprimer l'import} ou \emph{Annuler le règlement} restent affichés. C'est l'enregistrement qui est refusé. % R108
     \item Une opération en cours au moment de la clôture se termine avant elle, ou est refusée. Pour un relevé refusé ainsi, rouvrez le compte, puis recommencez. % R109
 \end{itemize}
@@ -446,6 +447,7 @@ Quelqu'un peut modifier un compte pendant que vous le corrigez. Kesh refuse alor
 \keshregles
 
 \begin{itemize}
+    \item Si la relecture échoue, votre saisie reste à l'écran. Rechargez la page. % R127
     \item Le compte lié s'affiche par son numéro et son nom, le compte principal par «~oui~» ou «~non~». % R121
     \item Pour un compte PayPal, Wise ou Stripe, l'avis peut compter un QR-IBAN que le formulaire n'affiche pas. % R122
     \item «~Le compte visé n'est plus affiché~»~: le compte a été archivé, clos ou masqué. Kesh a fermé l'action en cours. Un formulaire de création reste ouvert. % R123

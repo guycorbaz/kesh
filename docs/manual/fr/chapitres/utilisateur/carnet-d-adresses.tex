@@ -49,8 +49,9 @@ Pour corriger un contact, cliquez sur \emph{Modifier} dans sa ligne. Le même pa
     un prénom ou un nom de plus de 70 caractères, une raison sociale de plus de 255 & Kesh ne coupe jamais un nom & raccourcissez le champ nommé \\ % R012
     un nom fait seulement de caractères invisibles, souvent collés d'un traitement de texte & le champ paraît vide & effacez le champ, puis saisissez-le de nouveau \\ % R013
     un e-mail de plus de 320 caractères, un téléphone de plus de 50 & Kesh ne coupe rien & raccourcissez-le~; votre saisie reste \\ % R014
-    un IDE ou un numéro TVA mal formé & une facture le reprendrait & corrigez-le \\ % R015
-    un IDE déjà porté par un contact, même archivé & un IDE ne désigne qu'une entité & ouvrez le contact qui le porte \\ % R016
+    un IDE ou un numéro TVA mal formé & un numéro faux désignerait une autre entité, et le numéro TVA peut s'imprimer sur la facture & corrigez-le \\ % R015
+    un e-mail mal formé, d'un contact ou d'une personne de contact & aucun message ne lui parviendrait & corrigez-le \\ % R086
+    un IDE déjà porté par un contact, même archivé & un IDE ne désigne qu'une entité & utilisez le contact qui le porte. S'il est archivé, il ne se rétablit pas~: créez le contact sans IDE \\ % R016
 \end{keshrefus}
 
 %%── 2 ──
@@ -103,7 +104,7 @@ Pendant la saisie, Kesh signale les contacts qui pourraient déjà exister. L'av
 
 \begin{itemize}
     \item Deux contacts peuvent porter des noms très proches~: deux sociétés d'un même groupe, deux homonymes, un père et son fils. % R026
-    \item Kesh ne compare le nom qu'aux contacts actifs. Il en lit vingt et en montre cinq, puis dit combien d'autres il a trouvés parmi eux. % R027
+    \item Kesh ne compare le nom qu'aux contacts actifs. Il en lit vingt et en montre cinq, puis dit combien d'autres contacts répondent à la recherche. % R027
     \item L'absence d'avertissement ne prouve donc pas l'absence de doublon. Si le nom porte un mot courant, comme \emph{Sàrl}, cherchez dans le carnet (\S\ref{sec:recherche-contacts}). % R028
     \item Un IDE déjà pris est signalé aussi, même si le contact qui le porte est archivé. Dans ce cas, l'enregistrement est refusé. % R029
 \end{itemize}
@@ -134,7 +135,7 @@ Une entreprise peut avoir plusieurs interlocuteurs. Notez leur prénom, leur nom
 
 \begin{keshrefus}
     un prénom ou un nom de plus de 70 caractères, une fonction de plus de 100 & Kesh ne coupe rien & raccourcissez le champ~; votre saisie reste \\ % R1772
-    un e-mail de plus de 320 caractères, un téléphone de plus de 50 & de même & de même \\ % R1772
+    un e-mail de plus de 320 caractères, un téléphone de plus de 50 & de même & de même \\ % R085
     un ajout sans prénom ou sans nom, ou au nom fait de caractères invisibles & la personne ne serait pas nommée & lisez le motif au-dessus de la liste, puis corrigez \\ % R033
 \end{keshrefus}
 
@@ -278,6 +279,7 @@ Le \emph{Catalogue} réunit les biens et les services que vous vendez souvent. U
 \begin{itemize}
     \item Le rôle \emph{Consultation} lit le \emph{Catalogue}, sans les boutons de saisie. % R1750
     \item Le nom est celui qui paraît sur les factures. La description est facultative. % R053
+    \item Le champ de la description s'arrête à 1000 caractères~: un texte collé plus long est coupé. % R087
     \item Le prix se lit comme le montant d'une écriture (\S\ref{sec:champ-compte-indisponible})~: point ou virgule, quatre décimales au plus, apostrophe des milliers. % R054
     \item Le prix d'un article est hors taxe. La fiche le rappelle~: «~Prix saisis hors taxe (HT)~». % R055
     \item Le sélecteur propose les taux actifs et non échus de la société. Ils se règlent dans \emph{Paramètres} → \emph{Taux de TVA} (\S\ref{sec:parametres-tva}). % R056
@@ -293,7 +295,7 @@ Le \emph{Catalogue} réunit les biens et les services que vous vendez souvent. U
 
 \begin{keshrefus}
     un nom déjà pris par un article, même archivé & deux articles se confondraient & choisissez un autre nom \\ % R065
-    un nom de plus de 255 caractères, une description de plus de 1000 & la limite est fixe & raccourcissez le texte \\ % R066
+    un nom de plus de 255 caractères & la limite est fixe & raccourcissez le nom \\ % R066
     un prix négatif ou supérieur à un milliard & il ne peut pas être facturé & corrigez-le \\ % R067
     un prix ambigu, comme \texttt{1.250} & mille deux cent cinquante, ou un franc vingt-cinq~? & écrivez \texttt{1'250} ou \texttt{1.25}. Pour trois décimales, ajoutez un zéro~: \texttt{12.1250} \\ % R068
     d'enregistrer tant que la liste des comptes manque & le compte de l'article ne s'affiche pas & cliquez sur \emph{Réessayer}~; votre saisie reste (\S\ref{sec:champ-compte-indisponible}) \\ % R069
@@ -368,7 +370,7 @@ Dans la fiche du contact, saisissez le \emph{Délai de paiement (jours)}, ou éc
     \item Le délai va de 0 à 365 jours. Il fixe l'échéance proposée pour les factures du contact. % R080
     \item Avec un délai, Kesh écrit les conditions lui-même, dans la langue du contact. Zéro jour donne «~Payable au comptant~». Le champ du texte est alors bloqué, et son ancien texte est effacé. % R081
     \item Sans délai, le texte est libre, de 100 caractères au plus. % R082
-    \item Sur une facture, le champ \emph{Conditions de paiement} est un texte libre de 255 caractères au plus. Vide, il reprend celles du client. % R083
+    \item Sur une facture, le champ \emph{Conditions de paiement} est un texte libre de 255 caractères au plus. Au choix du client, Kesh remplit un champ vide avec les conditions de sa fiche. Vous pouvez ensuite les changer. % R083
     \item Kesh n'a pas de liste de conditions à définir d'avance. % R084
 \end{itemize}
 

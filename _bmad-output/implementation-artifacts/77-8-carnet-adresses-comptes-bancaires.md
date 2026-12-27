@@ -18,6 +18,7 @@ trois parties du guide. Mesures avant et après : Dev Agent Record.
 | `comptes-bancaires.tex` | réécrit : quatorze sections |
 | `bienvenue-dans-kesh.tex` | deux lignes de plus à la note des chapitres réécrits |
 | `annexes.tex` | « Version 0.19.1 » reçoit deux mentions de version sorties du corps |
+| `annexes.tex`, `reconciliation-bancaire.tex` | un renvoi repointé chacun (`sec:carnet-adresses`, `sec:ou-compte-propose`), rien d'autre |
 
 Étiquettes gardées, toutes citées ailleurs : `sec:carnet-adresses`, `sec:client-reste-client`, `sec:conflit-contact`,
 `sec:recherche-contacts`, `sec:catalogue-produits`, `sec:comptes-bancaires`, `sec:solde-ouverture-compte-bancaire`, `sec:carte-credit`,
@@ -45,18 +46,18 @@ section en trois parties, après « Éviter un contact en double », étiquette 
 | R002, R004 | Type et *Client* par défaut ; civilité d'une personne seulement (absente de l'ancien texte) | page `contacts:499, 686, 1339-1347` |
 | R003, R034 à R044 | Rôles, client verrouillé | `contacts.rs:695` et suivantes ; page `contacts:735, 963` |
 | R005 à R007, R015 | IDE et numéro TVA | `contacts.rs:348-376` |
-| R008 | Numéro TVA figé à la validation | repris de l'ancien texte ; `sec:facturation` |
+| R008 | Numéro TVA figé à la validation | dépôt `invoices.rs:3037-3059` |
 | R009 | Langue héritée : celle de la société | `invoice_email.rs:71` |
 | R011 | Motif du bouton grisé | page `contacts:633` |
-| R012 à R014 | Longueurs et caractères invisibles | `contacts.rs:38-50, 419-448` |
+| R012 à R014, R086 | Longueurs, caractères invisibles, e-mail mal formé | `contacts.rs:38-50, 419-468` ; `contact_persons.rs:107-112` |
 | R016, R029 | IDE unique, archivés compris | `contacts.rs:608-626` ; page `contacts:473` |
 | R017 à R025 | Adresse et pays | `address_input.rs:163-193` ; `contacts.rs:455-457` |
 | R026 à R028 | Noms proches : vingt lus, cinq montrés, actifs seuls | page `contacts:437-440` |
-| R1772, R030 à R033 | Personnes de contact | `contact_persons.rs:23-26, 96-119` ; `ContactPersonsManager.svelte` |
+| R1772, R085, R030 à R033 | Personnes de contact | `contact_persons.rs:23-26, 96-119` ; `ContactPersonsManager.svelte` |
 | R480 à R492, R045 | Conflit de version | page `contacts:780-1000` ; dépôt `contacts.rs:561, 772` |
 | R1527 à R1530, R046 à R048 | Recherche, filtres, page de vingt | `kesh-db/src/util/search.rs` ; dépôt `contacts.rs:152-230` ; page `contacts:88, 386-395` |
 | R049 à R052 | Archivage définitif | `kesh-api/src/lib.rs:952-967` (aucune route de réactivation) ; `invoices.rs:917` |
-| R053 à R069 | Article : longueurs, prix, taux, code, compte | `products.rs:136-141, 316-347` ; page `products` |
+| R053 à R069, R087 | Article : longueurs, prix, taux, code, compte | `products.rs:136-141, 316-347` ; page `products` (`:947`, description coupée) |
 | R070 à R077 | Modification, taux désactivé, conflit, archivage | `products.rs:654` ; page `products:642, 683, 701, 1159-1175` |
 | R1531, R078, R079 | Recherche et tri du catalogue | `products.rs:388` ; page `products:374, 802-821` |
 | R080 à R084 | Délai et conditions | `contacts.rs:44-50, 493, 554-575` ; `invoices.rs:891, 1050-1083` |
@@ -80,12 +81,55 @@ section en trois parties, après « Éviter un contact en double », étiquette 
 | R068, R069 | CAMT.053 par IBAN | `bank_imports.rs:971-978, 1095` |
 | R071, R1810, R078 à R080 | Jamais un règlement client sur une carte | dépôt `invoice_settlements_write.rs:246` ; `reconciliation.rs:1515, 3365` ; `reconciliation_group.rs:983` ; `credit-card.ts:39` |
 | R073, R077 | Comptes qui débitent un lot | `payment-batch-helpers.ts:24` |
-| R081 à R093 | Carte pas à pas | repris de l'ancien texte ; `sec:releve-manuel`, `sec:rattacher-reglement`, `sec:import-csv` |
-| R094, R095 | Défaire le prélèvement | repris de l'ancien texte ; `sec:annuler-rapprochement` |
+| R081 à R084, R087 à R093 | Carte pas à pas | `sec:releve-manuel`, `sec:rattacher-reglement`, `sec:import-csv` ; `LinkSettlementModal.svelte:456-460` ; relus par la revue P1 |
+| R085, R086 | Écriture d'un achat, règlement d'une facture fournisseur | voir *Relecture au code de la passe P1* |
+| R094, R095 | Défaire le prélèvement | dépôt `reconciliation_cancel.rs:521-597` |
 | R096 à R103 | Clôture | dépôt `bank_accounts.rs:1500-1581` ; `bank_accounts.rs:2317-2412` ; page `bank-accounts:913, 1930` |
 | R104 à R115 | Compte clos | `bank_imports.rs:1075, 1263` ; `bank_statements_manual.rs:464` ; `reconciliation.rs:2242, 5487, 5910, 6395` ; dépôts `invoice_settlements_write.rs:243`, `supplier_invoices.rs:3147`, `payment_batches.rs:351, 817` ; `docs/api-external.md:286` |
 | R116 à R120 | Archivage | `bank_accounts.rs:2127-2240` ; dépôt `bank_accounts.rs:2070` |
-| R121 à R126 | Conflit de version | page `bank-accounts:338, 1154, 1291` ; `BankAccountJournalLinkForm.svelte` |
+| R121 à R127 | Conflit de version | page `bank-accounts:338, 1154, 1291` ; `BankAccountJournalLinkForm.svelte` |
+
+### Relecture au code de la passe P1
+
+Règles que la revue P1 n'avait pas relues, relues une à une par le développeur. « faux » : corrigé.
+
+| Règle (carnet) | Preuve | Verdict |
+|---|---|---|
+| R007 | `kesh-core/src/accounting/vat_settings.rs:955-969` ; page `contacts:541-543` | exact |
+| R009 | `invoice_email.rs:71` | exact |
+| R025 | `address_input.rs:14-17, 62-65` | exact |
+| R040, R041 | dépôt `contacts.rs:690-745` ; aucun rattrapage dans `post_restore.rs` | exact |
+| R042 | `docs/api-external.md:906-913` | exact |
+| R043 | dépôt `contacts.rs:584-597` (décompte lu sans verrou) | exact |
+| R045 | `contact-conflict.ts:181-186` | exact |
+| R052 | `invoices.rs:906-922` | exact |
+| R056, R057 | `vat.rs:147-177` ; dépôt `vat_rates.rs:133, 854-859` | exact |
+| R062, R063 | `InvoiceForm.svelte:368-369, 622, 900-902` ; page `products:1083-1107` | exact |
+| R083 | `InvoiceForm.svelte:555-560` ; `invoices.rs:66, 1050-1095` | **faux** : la reprise se fait au choix du client, non pour tout champ vide |
+| R491, R492 | page `contacts:796-863, 930-975` | exact |
+| R493 à R497 | page `contacts:1286-1290, 1551, 1664-1668` ; `page-panel.svelte` | exact |
+| R1721, R1722 | page `contacts:1141-1150`, `products:780-792` | exact |
+
+| Règle (comptes) | Preuve | Verdict |
+|---|---|---|
+| R015, R016 | `bank_accounts.rs:565-590` (aucune unicité) ; ni `payment_batches.rs` ni `invoice_pdf_service.rs` ne lisent la description | exact |
+| R021, R067 | `bank_accounts.rs:565-590, 623-627` | exact |
+| R033 | page `bank-accounts:647-655, 1039-1062` | exact |
+| R035 à R037 | `bank_accounts.rs:1795-1815` ; `onboarding.rs` (aucun solde) | exact |
+| R038 à R040, R043 | dépôt `opening_complement.rs:298-306, 749-786` ; `bank_accounts.rs:1774-1789` | exact |
+| R041, R042 | dépôt `opening_complement.rs:263-295` ; dépôt `journal_entries.rs:806, 3301` | exact |
+| R068 à R070 | `bank_imports.rs:971-980, 1084-1095` ; `credit-card.ts` | exact |
+| R072, R086 | dépôt `supplier_invoices.rs:3095-3270` (débit créanciers, crédit du compte lié) ; `reconciliation.rs:4126-4260` | exact |
+| R074 | `invoice_pdf_service.rs:374` ; dépôt `bank_accounts.rs:106-114` | exact |
+| R077 | `payment-batch-helpers.ts:27-34` | exact |
+| R078, R085 | `kesh-reconciliation/src/manual.rs:85-131` (débit : charge au débit, dette au crédit ; crédit : l'inverse) ; `reconciliation.rs:4948`, règle d'affectation | exact |
+| R079, R080, R1810 | dépôt `reconciliation_link.rs:380-418` (aucun contrôle du type) ; `reconciliation.rs:1515, 3365` | exact |
+| R099 | `bank_accounts.rs:2395, 2435` | exact |
+| R104, R105 | `csv_tables.rs:750-799` ; dépôt `accounts.rs:2331-2470` (aucun refus pour un compte lié) | exact |
+| R107 | dépôt `bank_accounts.rs:1535-1548`, `payment_batches.rs:1024-1045, 1067-1100` | **faux** : un compte clos n'a aucun lot « généré » à annuler ; restent le fichier et la libération |
+| R108, R109 | aucun composant hors de la page ne lit `closedOn` ; dépôt `bank_accounts.rs:1012-1059, 1226-1280` | exact |
+| R110 à R114 | `bank_imports.rs:1075, 1263` ; dépôts `bank_imports.rs:757`, `reconciliation_cancel.rs:1119`, `invoice_settlements_write.rs:244, 1641`, `supplier_invoices.rs:3740, 4059`, `payment_batches.rs:351, 817` | exact |
+| R122 | `bank-account-conflict.ts:26-40` ; page `bank-accounts:1700, 2003` | exact |
 
 ## Retiré ou corrigé
 
@@ -121,16 +165,26 @@ compte bancaire et chaque carte de crédit sont proposés.
 
 ## Dev Agent Record
 
-- Marqueurs de règle distincts, comptés par `langage-clair.py structure` : 112 (*Carnet d'adresses*), 130 (*Comptes bancaires*). Aucun
+- Marqueurs de règle distincts, comptés par `langage-clair.py structure` : 115 (*Carnet d'adresses*), 131 (*Comptes bancaires*). Aucun
   marqueur de l'ancien texte n'est perdu.
-- `langage-clair.py mesure`, avant → après. *Carnet d'adresses* : 177 phrases, 18,5 mots en moyenne, 43 au-dessus de 25 → 276 phrases, 9,7
-  mots, aucune. *Comptes bancaires* : 192 phrases, 24,2 mots, 71 au-dessus → 359 phrases, 8,8 mots, aucune. Glossaire : 0 terme ; structure :
+- `langage-clair.py mesure`, avant → après. *Carnet d'adresses* : 177 phrases, 18,5 mots en moyenne, 43 au-dessus de 25 → 282 phrases, 9,8
+  mots, aucune. *Comptes bancaires* : 192 phrases, 24,2 mots, 71 au-dessus → 366 phrases, 8,9 mots, aucune. Glossaire : 0 terme ; structure :
   0 erreur.
 - `make user` sur une copie hors du dépôt : code 0, aucune référence indéfinie ni double. Pages des deux chapitres regardées.
-- `cargo test -p kesh-api --test textes_coherents` : premier passage rouge (80 réussis, 1 échec : G18, phrase « deux sociétés d’un même groupe » abrégée) ; phrase rétablie ; second passage vert (81 réussis, 0 échec). Ni gate complet ni E2E : aucun code touché.
-- Lignes « repris de l'ancien texte » du relevé (R008, R081 à R095) : non relues au code, à contrôler en revue.
+- `cargo test -p kesh-api --test textes_coherents` : premier passage rouge (80 réussis, 1 échec : G18, phrase « deux sociétés d’un même groupe » abrégée) ; phrase rétablie ; second passage vert (81 réussis, 0 échec). Rejoué après la remédiation P1, sur l'arbre qui porte aussi la 77-4 : 81 réussis, 0 échec. Ni gate complet ni E2E : aucun code touché.
+- Toutes les règles sont relues au code, par la revue P1 ou par le développeur (tableaux ci-dessus).
 - Rien n'est poussé. Recette (PDF, mesures) : `kesh-gate-logs/e77/77-8/`.
 
 ## Change Log
 
 - 2026-12-27 : fiche, réécriture ; garde rouge au premier passage (G18), phrase rétablie, second passage vert ; à relire. Le commit `5d3524233` la disait verte à tort.
+- 2026-12-27 : la branche de la 77-4 est fusionnée dans celle-ci (une seule PR pour les deux) ; seul conflit, la note de
+  `bienvenue-dans-kesh.tex`, les deux côtés gardés.
+- 2026-12-27 : revue de code P1 (complète, Sonnet) : 0 CRITICAL, 0 HIGH, 2 MEDIUM, 12 LOW. Les quatorze prémisses, relues au code, sont
+  exactes ; tout est corrigé en un lot.
+  - M1 (R102), M2 (R127, règle rétablie). L1 à L5, L7 à L12 : corrigés. L4 de la 77-4 : R090 renvoie à `sec:releve-et-ecart`.
+  - L6 : les deux R1772 étaient dans le carnet, aucun autre chapitre ne le porte ; la seconde ligne devient R085.
+  - L9 (R107) : réécrite plutôt que retirée, car le fichier d'un lot confirmé se télécharge encore et ses factures se libèrent encore.
+  - Règles non relues par la revue : toutes relues au code. Une fausse de plus, R083 (carnet), corrigée.
+  - Contrôles : mesure, glossaire et structure à 0 ; `make user` code 0, aucune référence indéfinie ; garde des textes 81 sur 81 ; pages
+    touchées regardées. Une passe ciblée suit.
