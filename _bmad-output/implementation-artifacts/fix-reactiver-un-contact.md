@@ -66,10 +66,10 @@ Le refus nomme le contact en conflit et dit quoi faire. Kesh ne propose pas « r
 - Un contact archivé porte, dans la colonne *Actions*, un **bouton texte** *Réactiver*. Charte BO5 : l'icône sert à voir et modifier, le texte aux gestes rares ; les baux et immeubles à venir font de même. Nom accessible : « Réactiver { $name } ».
 - **Pas de confirmation** : le geste se défait en archivant (charte ME5 ; comptes et comptes analytiques n'en ont pas).
 - Pendant l'envoi, tous les boutons *Réactiver* sont inactifs ; un second clic n'envoie rien.
-- **Réussite** : message bref qui nomme le contact, puis la liste se relit. La relecture recrée les lignes (PG:1186) et le focus se perdrait : il va au bouton *Modifier* de la même ligne, ou à *Nouveau contact* si la ligne n'est plus affichée. Un formulaire ouvert n'y change rien : le clic venait de la liste.
-- **Formulaire ouvert au-dessus de la liste** : l'avertissement IDE n'est recalculé qu'à la frappe (PG:463, :488). Après une réactivation réussie, si `formOpen`, `runIdeProbe()` est rejouée une fois : l'avis dit alors « déjà porté par { $name } », sans « archivé ». Ni le formulaire ni la saisie ne changent.
+- **Réussite** : message bref qui nomme le contact, puis la liste se relit. La relecture recrée les lignes (PG:1186) et le focus se perdrait : il va au bouton *Modifier* de la même ligne, ou à *Nouveau contact* si la ligne n'est plus affichée. Le focus ne se déplace que s'il est **perdu** (`document.activeElement` est `body` ou nul) une fois la liste relue ; si l'utilisateur est entre-temps dans un champ, il y reste. Sinon, une frappe activerait *Modifier* ou *Nouveau contact*, qui remplacent la saisie sans demander (PG:493, :523).
+- **Formulaire ouvert au-dessus de la liste** : l'avertissement IDE n'est recalculé qu'à la frappe (PG:463, :488). Après une réactivation réussie, ou après *Recharger*, si `formOpen`, `runIdeProbe()` est rejouée une fois : l'avis dit alors « déjà porté par { $name } », sans « archivé ». Ni le formulaire ni la saisie ne changent.
 - **Conflit de version** : le dialogue de l'archivage, *Recharger* (PG:1788). Son commentaire « archivage seulement » se corrige.
-- **Autre refus** : message du serveur par `notifyError` ; le focus revient au bouton.
+- **Autre refus** : message du serveur par `notifyError` ; le focus revient au bouton, à la même condition.
 - **Consultation** : la colonne *Actions* reste absente (`canWrite`, PG:65).
 
 ### D5 — Textes (quatre langues)
@@ -100,7 +100,7 @@ Deux clés à corriger, avec leur repli dans PG :
 6. **AC-6** — Version périmée : `409 OPTIMISTIC_LOCK_CONFLICT`, même si le contact est déjà actif. Déjà actif à la bonne version : `200`, ni version ni audit.
 7. **AC-7** — Contact absent ou d'une autre société : `404`. Rôle Consultation et clé `read` : `403`.
 8. **AC-8** — *Réactiver* paraît sur les seuls contacts archivés, pour le Comptable et l'Administrateur ; jamais pour Consultation.
-9. **AC-9** — Un clic réactive sans confirmation ; un double clic n'envoie qu'une requête ; message, relecture et focus suivent D4. L'avertissement IDE d'un formulaire ouvert ne dit plus « archivé ».
+9. **AC-9** — Un clic réactive sans confirmation ; un double clic n'envoie qu'une requête ; message, relecture et focus suivent D4. L'avertissement IDE d'un formulaire ouvert ne dit plus « archivé ». Le focus n'est jamais pris à un champ en cours de saisie.
 10. **AC-10** — Refus et conflit de version suivent D4 ; la liste reste affichée.
 11. **AC-11** — Les textes existent dans les quatre langues. Le manuel et le guide de l'API disent la règle ; plus aucun texte ne dit qu'un contact archivé ne se rétablit pas.
 
@@ -120,15 +120,15 @@ Deux clés à corriger, avec leur repli dans PG :
 
 **`invoice_send_email_e2e.rs`** (montage du courrier déjà en place, vers la ligne 973) : `reactivated_contact_is_no_longer_refused_by_email` (AC-2).
 
-**`kesh-i18n`**, `src/loader.rs` : `contact_reactivate_labels_are_translated_in_all_four_locales` (AC-11). Les quatre clés neuves hors audit et les deux clés corrigées existent en de, it et en, et diffèrent du français ; sans ce test, une clé oubliée retombe en silence sur le français. La clé d'audit est tenue par le registre des libellés.
+**`kesh-i18n`**, `src/loader.rs` : `contact_reactivate_labels_are_translated_in_all_four_locales` (AC-11). Les quatre clés neuves hors audit existent en de, it et en, et diffèrent du français ; les deux clés corrigées contiennent, sans tenir compte de la casse, « réactiv » (fr), « reaktiv » (de), « riattiv » (it), « reactivate » (en) ; sans ce test, une clé oubliée retombe en silence sur le français. La clé d'audit est tenue par le registre des libellés.
 
 **Registres et gardes** : `cle_reactive_un_contact` (`acteur_cle_e2e.rs`) ; `audit_route_registry.rs` (`Traced`, `SansEcritureAuJournal`) ; `audit_labels.rs` ; `services_motif.rs` ; `errors.rs` : code, statut et `details` de la variante neuve ; `mcp_matrice_manuel` et `textes_coherents` relancés.
 
-**Vitest**, fichier neuf `contacts-reactivate-page.test.ts` : boutons par état ; un seul envoi au double clic ; message et focus sur *Modifier*, puis sur *Nouveau contact* si la ligne a disparu ; dialogue de conflit et *Recharger* ; refus affiché, focus rendu ; formulaire ouvert sur l'IDE d'un archivé, réactivation, l'avis passe d'« archivé » à « déjà porté », saisie gardée. `contacts-page-role.test.ts` : *Réactiver* par rôle. Seuls les fichiers de test de la page `contacts/` qui rendent un archivé et cliquent *Réactiver* simulent `reactivateContact`.
+**Vitest**, fichier neuf `contacts-reactivate-page.test.ts` : boutons par état ; un seul envoi au double clic ; message et focus sur *Modifier*, puis sur *Nouveau contact* si la ligne a disparu ; dialogue de conflit et *Recharger* ; refus affiché, focus rendu ; formulaire ouvert sur l'IDE d'un archivé, réactivation, l'avis passe d'« archivé » à « déjà porté », saisie gardée, de même après *Recharger* ; formulaire ouvert, focus remis dans un champ avant la fin de la relecture, ou avant un refus : il y reste. `contacts-page-role.test.ts` : *Réactiver* par rôle. Seuls les fichiers de test de la page `contacts/` qui rendent un archivé et cliquent *Réactiver* simulent `reactivateContact`.
 
 **Playwright**, `contacts.spec.ts` : *archiver, inclure les archivés, réactiver, modifier* ; et le refus du numéro pris, porteur nommé.
 
-**Mutations à jouer** : retirer le recalcul de la forme normalisée ; chercher le porteur sans la société ; mettre le no-op avant la version ; retirer l'audit ; retirer `canWrite` ; montrer *Réactiver* sur un actif ; retirer la relance de la sonde IDE ; retirer une clé de de-CH.
+**Mutations à jouer** : retirer le recalcul de la forme normalisée ; chercher le porteur sans la société ; mettre le no-op avant la version ; retirer l'audit ; retirer `canWrite` ; montrer *Réactiver* sur un actif ; retirer la relance de la sonde IDE ; déplacer le focus sans condition ; retirer une clé de de-CH.
 
 ## Tâches
 
@@ -150,7 +150,7 @@ Une règle s'écrit une fois, dans CA § *Archiver un contact*, dont le titre de
 **CA § Archiver et réactiver un contact**
 - *Mise en œuvre*, à ajouter : « Pour le remettre en service, cochez \emph{Inclure archivés}, puis cliquez sur \emph{Réactiver} dans sa ligne. »
 - R049 : « Un contact archivé se réactive, sans confirmation. Il revient tel qu'il était, avec ses personnes de contact. »
-- R050 : « \emph{Inclure archivés} montre le contact dans la liste, sans les icônes \emph{Modifier} et \emph{Archiver}. Le Comptable et l'Administrateur y voient \emph{Réactiver}. Un contact archivé ne se modifie pas. »
+- R050 : « \emph{Inclure archivés} montre le contact dans la liste, sans les icônes \emph{Modifier} et \emph{Archiver}. Un contact archivé ne se modifie pas. »
 - R051 et R052 : inchangées.
 - Neuf : « Le journal d'audit inscrit l'archivage et la réactivation. »
 - Neuf : « Kesh ne signale pas, à la réactivation, un contact au nom proche. Cherchez d'abord dans le carnet (\S\ref{sec:recherche-contacts}). »
@@ -171,7 +171,7 @@ Une règle s'écrit une fois, dans CA § *Archiver un contact*, dont le titre de
 **`docs/api-external.md`** : ligne *Contacts* du tableau des ressources ; `clientInvoiceCount`, ajouter la route ; et une section, après « Modifier un contact » :
 
 > ### Archiver et réactiver un contact — `PUT /api/v1/contacts/{id}/archive` et `…/reactivate`
-> Corps `{ "version": n }` ; réponse : le contact. `reactivate` *(depuis la v0.30.0)* remet en service un contact archivé, tel qu'il était. Un contact déjà actif est rendu tel quel (`200`). Refus : `409 OPTIMISTIC_LOCK_CONFLICT` (version périmée) ; `409 CLIENT_NUMBER_ALREADY_EXISTS` quand un contact actif porte son numéro de client, avec `details: { contactId, contactName, clientNumber }` de ce contact (sans `details` si le numéro est pris au même instant) ; `404`. Comptable ou Administrateur ; une clé `read` reçoit `403`.
+> Corps `{ "version": n }` ; réponse : le contact. `reactivate` *(depuis la v0.30.0)* remet en service un contact archivé, tel qu'il était. Un contact déjà actif est rendu tel quel (`200`). Refus : `409 OPTIMISTIC_LOCK_CONFLICT` (version périmée) ; `409 CLIENT_NUMBER_ALREADY_EXISTS` quand un contact actif porte son numéro de client, avec `details: { contactId, contactName, clientNumber }` de ce contact (sans `details` si le numéro est pris au même instant) ; `404` ; `400 DATA_LENGTH_OR_RANGE` (numéro de client de plus de 50 caractères une fois normalisé, sur une fiche ancienne). Comptable ou Administrateur ; une clé `read` reçoit `403`.
 
 ## Recoupements
 
@@ -210,7 +210,8 @@ Aucune n'est bloquante.
 ## Change Log
 
 - **2026-12-27** — Fiche rédigée.
-- **2026-12-27** — Validation P1 : 0 CRITICAL, 0 HIGH, 2 MEDIUM, 6 LOW ; tous remédiés, aucun réfuté sur le fond. M1 : sonde IDE rejouée après la réactivation. M2 : test des quatre langues. L1 : contrôle du numéro trop long retiré, écrit en angle mort (AC-5 retiré, numéros gardés) ; L2 tombe avec lui. L3, L4 : R049, R050. L5 : `clientInvoiceCount` testé. L6 : simulacres réduits aux fichiers utiles. Q1 et Q2 : choix retenus. Release renommée v0.30.0. Passe P2 à lancer.
+- **2026-12-27** — Validation P1 : 0 CRITICAL, 0 HIGH, 2 MEDIUM, 6 LOW ; tous remédiés, aucun réfuté sur le fond. M1 : sonde IDE rejouée après la réactivation. M2 : test des quatre langues. L1 : contrôle du numéro trop long retiré, écrit en angle mort (AC-5 retiré, numéros gardés) ; L2 tombe avec lui. L3, L4 : R049, R050. L5 : `clientInvoiceCount` testé. L6 : simulacres réduits aux fichiers utiles. Q1 et Q2 : choix retenus. Release renommée v0.30.0.
+- **2026-12-27** — Validation P2, ciblée : 0/0/1/4, tous remédiés. M1 : focus déplacé seulement s'il est perdu. L1 : mots attendus par langue. L2 : sonde rejouée aussi après *Recharger*. L3 : R050 sans répétition. L4 : `DATA_LENGTH_OR_RANGE` au guide. Passe P3 à lancer.
 
 ## Dev Agent Record
 
