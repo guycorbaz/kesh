@@ -123,7 +123,7 @@ Aucun contrôle neuf ; le libellé d'une entrée du journal d'audit change (D4) 
 
 ## Version, modules, splitting
 
-**v0.29.1** (D1), sans migration ; contrat inchangé (les codes 401 et 500 existaient sur ces routes). **Modules à code de production** : `kesh-api` (`routes/auth.rs`, `services/acces.rs`, `services/cles_mcp.rs`), `kesh-db` (`repositories/refresh_tokens.rs`, `repositories/users.rs`), `kesh-i18n` : **trois**, sous la borne de cinq. Règle de splitting : non déclenchée ; si la validation **recycle** (passe N+1 de sévérité égale ou supérieure, défauts nés du correctif précédent), le signal se déclare au Project Lead avec deux moitiés possibles, dans la même release : 113-3a (A1, A2 : `kesh-db`, `auth.rs`, R1878, R1880) et 113-3b (A3 à A6 : tests des clés, structure de contexte, garde d'emploi, libellé).
+**v0.30.0** (D1, numéro décalé le 2026-12-27), sans migration ; contrat inchangé (les codes 401 et 500 existaient sur ces routes). **Modules à code de production** : `kesh-api` (`routes/auth.rs`, `services/acces.rs`, `services/cles_mcp.rs`), `kesh-db` (`repositories/refresh_tokens.rs`, `repositories/users.rs`), `kesh-i18n` : **trois**, sous la borne de cinq. Règle de splitting : non déclenchée ; si la validation **recycle** (passe N+1 de sévérité égale ou supérieure, défauts nés du correctif précédent), le signal se déclare au Project Lead avec deux moitiés possibles, dans la même release : 113-3a (A1, A2 : `kesh-db`, `auth.rs`, R1878, R1880) et 113-3b (A3 à A6 : tests des clés, structure de contexte, garde d'emploi, libellé).
 
 ## Recoupements
 
@@ -135,7 +135,7 @@ Aucun contrôle neuf ; le libellé d'une entrée du journal d'audit change (D4) 
 
 ## Notes de version
 
-v0.29.1 — Le changement de mot de passe se fait désormais d'un bloc : en cas d'erreur, rien n'est changé. La fermeture des sessions sur un jeton de session réutilisé s'inscrit au journal dans le même geste ; si l'entrée seule est refusée, les sessions sont tout de même fermées. L'entrée du journal s'intitule désormais « Jeton de session réutilisé, sessions fermées ». Correction de #958.
+v0.30.0 — Le changement de mot de passe se fait désormais d'un bloc : en cas d'erreur, rien n'est changé. La fermeture des sessions sur un jeton de session réutilisé s'inscrit au journal dans le même geste ; si l'entrée seule est refusée, les sessions sont tout de même fermées. L'entrée du journal s'intitule désormais « Jeton de session réutilisé, sessions fermées ». Correction de #958.
 
 ## Dev Notes
 

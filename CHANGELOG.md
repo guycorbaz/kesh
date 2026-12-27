@@ -2,7 +2,7 @@
 
 Toutes les évolutions notables de **Kesh** sont consignées dans ce fichier.
 
-Le format suit la convention [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et la numérotation respecte [Semantic Versioning](https://semver.org/lang/fr/).
+Le format suit la convention [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et la numérotation suit la règle écrite en fin de fichier (*Conventions de versionnage*).
 
 Le contenu est rédigé en français à destination des **fiduciaires, PME, indépendants et associations** suisses qui utilisent Kesh. Pour le détail technique commit-par-commit, consulter [l'historique Git](https://github.com/guycorbaz/kesh/commits/main) du projet.
 
@@ -10,7 +10,7 @@ Le contenu est rédigé en français à destination des **fiduciaires, PME, ind�
 
 ## [0.30.0] — 2026-12-29
 
-**Une vente PayPal, Wise ou Stripe qui ne se compte plus deux fois, des connexions à la base qui ne se perdent plus, des mots de passe et des sessions traités d'un bloc, des écrans traduits et des messages plus justes.** **Aucune migration.** Un comportement de l'API change pour PayPal, Wise et Stripe (⚠️ ci-dessous). Remplacer l'image suffit, sans nouveau compose ni nouvelle variable de `.env` ; la sauvegarde reste recommandée (la base, un `.keshbackup` et le dossier des documents). Retour possible à la 0.29.0 en remettant l'image précédente : la base n'a pas changé de schéma, et ce qui a été saisi entre-temps reste.
+**Une vente PayPal, Wise ou Stripe qui ne se compte plus deux fois, des connexions à la base qui ne se perdent plus, des mots de passe et des sessions traités d'un bloc, des écrans traduits et des messages plus justes.** **Aucune migration.** Le deuxième chiffre monte parce qu'un comportement de l'API change pour PayPal, Wise et Stripe (⚠️ ci-dessous) : lisez cet avis avant la mise à jour. Remplacer l'image suffit, sans nouveau compose ni nouvelle variable de `.env` ; la sauvegarde reste recommandée (la base, un `.keshbackup` et le dossier des documents). Retour possible à la 0.29.0 en remettant l'image précédente : la base n'a pas changé de schéma, et ce qui a été saisi entre-temps reste.
 
 ⚠️ **PayPal, Wise, Stripe : une transaction déjà passée au journal n'est plus écrite une seconde fois** ([#2302](https://github.com/guycorbaz/kesh/issues/2302)). Kesh reconnaît désormais une écriture passée à la main, même pas encore rattachée, quand son libellé porte l'identifiant de la transaction, sur le même compte, pour le même montant et dans le même sens. L'identifiant s'écrit ainsi au libellé :
 

@@ -1,8 +1,8 @@
-# Epic 114 — Nettoyage : issues sans risque (v0.29.1)
+# Epic 114 — Nettoyage : issues sans risque (v0.30.0)
 
 *Kickoff du 2026-12-24.* Branche : `epic/114-nettoyage`, partie de `origin/main` (`ba0cf653e`, après la v0.29.0).
 
-**Release visée** : v0.29.1 (release `c`, sécurité ; échéance du milestone : 2026-12-29), avec la 113-3 et la 113-6. **Sans migration, sans rupture du contrat de l'API** : aucune story ne change une règle métier, un code d'erreur, une route ou un schéma. L'epic n'entre dans `main` que terminé. Ni CHANGELOG ni PDF dans les stories.
+**Release visée** : v0.29.1, publiée sous le numéro 0.30.0 (release `c`, sécurité ; échéance du milestone : 2026-12-29), avec la 113-3 et la 113-6. **Sans migration, sans rupture du contrat de l'API** : aucune story ne change une règle métier, un code d'erreur, une route ou un schéma. L'epic n'entre dans `main` que terminé. Ni CHANGELOG ni PDF dans les stories.
 
 **Origine** : décision de Guy du 2026-12-24 (un epic de nettoyage joint à chaque release, quand c'est possible). Tri du 2026-12-24, sur le code de `main` : 136 issues candidates lues au code en neuf lots, notes dans `kesh-gate-logs/e114/verif-A.md` à `verif-I.md`.
 

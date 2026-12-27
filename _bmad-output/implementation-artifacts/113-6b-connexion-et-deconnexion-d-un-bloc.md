@@ -2,7 +2,7 @@
 
 Status: done
 
-*Epic 113 (sécurité), story 113-6b ; issue de rattachement [#958](https://github.com/guycorbaz/kesh/issues/958) (`bug`, **P1**). **Release : v0.29.1**, avec la 113-3 et la 113-6a, dont elle dépend. **Sans migration.** **Contrat de l'API : sans rupture** (D2, D3).*
+*Epic 113 (sécurité), story 113-6b ; issue de rattachement [#958](https://github.com/guycorbaz/kesh/issues/958) (`bug`, **P1**). **Release : v0.30.0**, avec la 113-3 et la 113-6a, dont elle dépend. **Sans migration.** **Contrat de l'API : sans rupture** (D2, D3).*
 
 ## Décisions du Project Lead
 
