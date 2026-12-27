@@ -1334,6 +1334,8 @@
 		updatePeriodInvalid();
 		// Story 55-2 (AC-12) — l'arrivée sur le grand livre remplit ses deux dates vides ; filtré, il se charge.
 		if (next === 'general-ledger') prefillLedgerIfEmpty();
+		// Story 119-5 (#1721) — le grand livre a ses propres dates, quittées sans validation vers un onglet.
+		updateLedgerPeriodInvalid();
 		const requested =
 			((isClassicTab(next) || next === 'aged-receivables') && loadActiveIfNeeded({ byClick: true })) ||
 			(next === 'general-ledger' && ledgerLoadsItself() && loadActiveIfNeeded());
@@ -1429,6 +1431,11 @@
 	function ledgerPeriodValid(): boolean {
 		return estDateStockable(ledgerFrom) && estDateStockable(ledgerTo) && ledgerFrom <= ledgerTo;
 	}
+
+	/** Story 119-5 (#1721) — un compte est choisi, mais une date manque ou est incomplète : rien ne se charge. */
+	const ledgerPeriodIncomplete = $derived(
+		ledgerAccountId !== null && !(estDateStockable(ledgerFrom) && estDateStockable(ledgerTo)),
+	);
 
 	/**
 	 * Le grand livre se charge-t-il seul (D16) ? Filtré sur un compte et sur une période demandable ; le
@@ -1595,6 +1602,14 @@
 					</label>
 				{/snippet}
 				{#snippet actions()}
+					{#if ledgerPeriodIncomplete}
+						<p class="basis-full text-sm text-amber-900" role="status" data-testid="ledger-period-incomplete">
+							{i18nMsg(
+								'reports-ledger-period-incomplete',
+								'Complétez les deux dates pour afficher ce compte.',
+							)}
+						</p>
+					{/if}
 					{#if ledgerAccountId === null}
 						<button
 							type="button"

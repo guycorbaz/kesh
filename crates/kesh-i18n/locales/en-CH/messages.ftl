@@ -4081,6 +4081,7 @@ reports-fx-totals = debit { $debit } · credit { $credit }
 reports-fx-trial-balance = opening { $opening } · debit { $debit } · credit { $credit } · closing { $closing }
 reports-ledger-include-zero = Include accounts with no movement
 reports-ledger-instruction = Pick a period. For all accounts, click Generate; a chosen account is shown on its own.
+reports-ledger-period-incomplete = Complete both dates to show this account.
 
 # --- Journal d'audit — route, vocabulaire et export (Story 25-1c-a) ---
 # ----------------------------------------------------------------------

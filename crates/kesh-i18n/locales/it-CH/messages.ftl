@@ -4076,6 +4076,7 @@ reports-fx-totals = dare { $debit } · avere { $credit }
 reports-fx-trial-balance = apertura { $opening } · dare { $debit } · avere { $credit } · chiusura { $closing }
 reports-ledger-include-zero = Includere i conti senza movimenti
 reports-ledger-instruction = Scegliete un periodo. Per tutti i conti, cliccate su Genera; un conto scelto si visualizza da solo.
+reports-ledger-period-incomplete = Completate le due date per visualizzare questo conto.
 
 # --- Journal d'audit — route, vocabulaire et export (Story 25-1c-a) ---
 # ----------------------------------------------------------------------
