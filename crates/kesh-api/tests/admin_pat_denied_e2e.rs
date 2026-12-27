@@ -956,7 +956,9 @@ async fn read_only_pat_is_stopped_by_the_right_guard_on_each_couple(pool: MySqlP
         // dans release/2026-12-18 — le `GET` des numéros de client à corriger atteint la couche.
         // (16, 56) → (16, 66) : Story 113-1 (refs #2072) — les dix `POST` des étapes de
         // l'assistant de configuration sont arrêtés par le gate de portée.
-        (16, 66),
+        // (16, 66) → (16, 67) : Story 80-6 (refs #223) — le `PUT` de la case des loyers et
+        // des baux est arrêté par le gate de portée.
+        (16, 67),
         "la répartition attendue entre la couche et le gate de portée a changé"
     );
 }

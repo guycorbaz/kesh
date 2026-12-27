@@ -204,6 +204,15 @@ const COLONNES_LOTS_TELECHARGES: &[(&str, &str, &str)] = &[
     ("payment_batch_items", "released_at", "DATETIME(3) NULL"),
 ];
 
+/// La colonne de `20261227000001_company_manages_leases` (Story 80-6) que le dépôt
+/// courant **lit** (listes de colonnes de `Company`). Toute base d'avant la 37-1 ou
+/// la 47-1 est aussi d'avant la 80-6 : posée et retirée avec elles.
+const COLONNES_LOYERS: &[(&str, &str, &str)] = &[(
+    "companies",
+    "manages_leases",
+    "BOOLEAN NOT NULL DEFAULT FALSE",
+)];
+
 /// Les colonnes de `20261216000001_vat_documents` (Story 85-2) que le dépôt
 /// courant **lit et écrit** (listes de colonnes et `INSERT` des articles,
 /// contacts, factures et lignes, avoirs et lignes, factures fournisseur et
@@ -286,7 +295,8 @@ pub async fn colonne_miroir(pool: &MySqlPool, poser: bool) {
             .chain(COLONNES_TVA.iter())
             .chain(COLONNES_GEL.iter())
             .chain(COLONNES_LOTS_TELECHARGES.iter())
-            .chain(COLONNES_DOCUMENTS_CODES.iter()),
+            .chain(COLONNES_DOCUMENTS_CODES.iter())
+            .chain(COLONNES_LOYERS.iter()),
         poser,
     )
     .await;
@@ -391,7 +401,8 @@ pub async fn colonnes_multi_devises(pool: &MySqlPool, poser: bool) {
             .chain(COLONNES_TVA.iter())
             .chain(COLONNES_GEL.iter())
             .chain(COLONNES_LOTS_TELECHARGES.iter())
-            .chain(COLONNES_DOCUMENTS_CODES.iter()),
+            .chain(COLONNES_DOCUMENTS_CODES.iter())
+            .chain(COLONNES_LOYERS.iter()),
         poser,
     )
     .await;
