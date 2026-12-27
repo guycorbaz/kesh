@@ -8,7 +8,7 @@ Le contenu est rédigé en français à destination des **fiduciaires, PME, ind�
 
 ---
 
-## [0.30.0] — 2026-12-29
+## [0.30.0] — 2026-12-27
 
 **Une vente PayPal, Wise ou Stripe qui ne se compte plus deux fois, des connexions à la base qui ne se perdent plus, des mots de passe et des sessions traités d'un bloc, des écrans traduits et des messages plus justes.** **Aucune migration.** Le deuxième chiffre monte parce qu'un comportement de l'API change pour PayPal, Wise et Stripe (⚠️ ci-dessous) : lisez cet avis avant la mise à jour. Remplacer l'image suffit, sans nouveau compose ni nouvelle variable de `.env` ; la sauvegarde reste recommandée (la base, un `.keshbackup` et le dossier des documents). Retour possible à la 0.29.0 en remettant l'image précédente : la base n'a pas changé de schéma, et ce qui a été saisi entre-temps reste.
 
