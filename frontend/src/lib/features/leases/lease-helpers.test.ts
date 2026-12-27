@@ -630,15 +630,15 @@ describe('pagination de la liste — Q-5 (décision de Guy du 2026-12-10), 50 pa
 describe('la vue de la liste dans l’adresse (80-1d, AC 12, charte TA10)', () => {
 	const lire = (s: string) => leaseListStateFromUrl(new URLSearchParams(s));
 	it('défauts : archives masquées, première page', () => {
-		expect(lire('')).toEqual({ includeArchived: false, offset: 0 });
+		expect(lire('')).toEqual({ includeArchived: false, offset: 0, buildingId: null, unitId: null });
 	});
 	it('lit les noms de l’API', () => {
-		expect(lire('includeArchived=true&offset=50')).toEqual({ includeArchived: true, offset: 50 });
+		expect(lire('includeArchived=true&offset=50')).toEqual({ includeArchived: true, offset: 50, buildingId: null, unitId: null });
 	});
 	it('une valeur illisible retombe sur le défaut ; un offset négatif sur 0', () => {
-		expect(lire('includeArchived=oui&offset=abc')).toEqual({ includeArchived: false, offset: 0 });
-		expect(lire('offset=-50')).toEqual({ includeArchived: false, offset: 0 });
-		expect(lire('offset=12.5')).toEqual({ includeArchived: false, offset: 0 });
+		expect(lire('includeArchived=oui&offset=abc')).toEqual({ includeArchived: false, offset: 0, buildingId: null, unitId: null });
+		expect(lire('offset=-50')).toEqual({ includeArchived: false, offset: 0, buildingId: null, unitId: null });
+		expect(lire('offset=12.5')).toEqual({ includeArchived: false, offset: 0, buildingId: null, unitId: null });
 	});
 	it('écrit l’adresse sans les valeurs par défaut', () => {
 		expect(leaseListSearch({ includeArchived: false, offset: 0 })).toBe('');

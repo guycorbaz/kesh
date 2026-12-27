@@ -4,6 +4,7 @@
   s'affiche ici, avec son message.
 -->
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import { Button } from '$lib/components/ui/button';
 	import { Notice } from '$lib/components/ui/notice';
@@ -19,8 +20,10 @@
 		testid: string;
 		onconfirm: () => void;
 		onclose: () => void;
+		/** Ce qui suit le refus, par exemple un lien vers ce qui le cause. */
+		detail?: Snippet;
 	}
-	let { title, error, busy, testid, onconfirm, onclose }: Props = $props();
+	let { title, error, busy, testid, onconfirm, onclose, detail }: Props = $props();
 </script>
 
 <Dialog.Root open onOpenChange={(o) => !o && !busy && onclose()}>
@@ -41,7 +44,7 @@
 			<Dialog.Description>{i18nMsg('buildings-delete-body', 'La suppression est définitive.')}</Dialog.Description>
 		</Dialog.Header>
 		{#if error}
-			<Notice tone="erreur" data-testid="{testid}-error">{error}</Notice>
+			<Notice tone="erreur" data-testid="{testid}-error">{error} {@render detail?.()}</Notice>
 		{/if}
 		<Dialog.Footer>
 			<Button variant="outline" onclick={onclose} disabled={busy} data-testid="{testid}-cancel">

@@ -9,6 +9,14 @@ import type { BuildingBody, BuildingDetail, BuildingResponse, UnitBody, UnitResp
 const BUILDINGS = '/api/v1/buildings';
 const UNITS = '/api/v1/building-units';
 
+/**
+ * Les objets de la société, triés par immeuble puis par libellé ; `available` : les seuls objets actifs
+ * d'un immeuble actif, ceux qu'un nouveau bail peut désigner, loués compris.
+ */
+export async function listUnits(available = false): Promise<UnitResponse[]> {
+	return apiClient.get<UnitResponse[]>(`${UNITS}${available ? '?available=true' : ''}`);
+}
+
 /** Tous les immeubles de la société, archivés compris, triés par nom. */
 export async function listBuildings(): Promise<BuildingResponse[]> {
 	return apiClient.get<BuildingResponse[]>(`${BUILDINGS}?includeArchived=true`);

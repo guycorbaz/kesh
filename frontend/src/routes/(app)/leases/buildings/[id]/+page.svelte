@@ -34,6 +34,7 @@
 	import BuildingFormDialog from '$lib/features/buildings/BuildingFormDialog.svelte';
 	import DeleteDialog from '$lib/features/buildings/DeleteDialog.svelte';
 	import UnitForm from '$lib/features/buildings/UnitForm.svelte';
+	import LeaseLink from '$lib/features/leases/LeaseLink.svelte';
 	import {
 		BUILDING_PAGE_SIZE,
 		buildingRefusalPlace,
@@ -72,6 +73,8 @@
 	/** La suppression à confirmer : l'immeuble, ou un objet. */
 	let deleting = $state.raw<{ unit: UnitResponse | null } | null>(null);
 	let deleteError = $state<string | null>(null);
+	/** Le bail qui empêche de supprimer un objet : la fenêtre y mène. */
+	let deleteLeaseId = $state<number | null>(null);
 
 	let includeArchived = $state(false);
 	let offset = $state(0);
@@ -211,6 +214,7 @@
 	function askDelete(unit: UnitResponse | null) {
 		if (busy || panelOpen) return;
 		deleteError = null;
+		deleteLeaseId = null;
 		deleting = { unit };
 	}
 
@@ -231,6 +235,7 @@
 		const { id: buildingId, name, version } = building;
 		busy = true;
 		deleteError = null;
+		deleteLeaseId = null;
 		notice = null;
 		try {
 			if (unit) {
@@ -254,6 +259,8 @@
 			const place = isApiError(err) ? buildingRefusalPlace(err.code, err.details).kind : 'general';
 			if (place === 'dialog' || place === 'general') {
 				deleteError = errorMessageOf(err);
+				const bail = isApiError(err) && err.code === 'BUILDING_UNIT_IN_USE' ? err.details?.leaseId : null;
+				deleteLeaseId = typeof bail === 'number' ? bail : null;
 				if (place === 'dialog') await read();
 				return;
 			}
@@ -543,11 +550,9 @@
 									<Table.Head>{i18nMsg('buildings-unit-description', 'Ce que l’objet comprend')}</Table.Head>
 									<Table.Head class="text-right">{i18nMsg('buildings-unit-area', 'Surface (m²)')}</Table.Head>
 									<Table.Head class="text-right">{i18nMsg('buildings-unit-volume', 'Volume (m³)')}</Table.Head>
-									{#if canWrite}
-										<Table.Head class="text-right">
-											<span class="sr-only">{i18nMsg('common-actions', 'Actions')}</span>
-										</Table.Head>
-									{/if}
+									<Table.Head class="text-right">
+										<span class="sr-only">{i18nMsg('common-actions', 'Actions')}</span>
+									</Table.Head>
 								</Table.Row>
 							</Table.Header>
 							<Table.Body>
@@ -567,9 +572,30 @@
 										<Table.Cell class="text-right" data-testid="unit-volume-{u.id}">
 											<Amount value={mesure(u.volume)} />
 										</Table.Cell>
-										{#if canWrite}
-											<Table.Cell class="text-right">
-												<div id="unit-actions-{u.id}" class="flex items-center justify-end gap-1">
+										<Table.Cell class="text-right">
+											<!-- Les deux liens quittent la page : ils restent actifs, panneau ouvert (la garde
+											     des modifications retient le départ). -->
+											<div class="flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
+												<a
+													href="/leases?unitId={u.id}&includeArchived=true"
+													class={LINK_CLASS}
+													aria-describedby="unit-label-{u.id}"
+													data-testid="unit-leases-{u.id}"
+												>
+													{i18nMsg('buildings-unit-leases', 'Voir les baux')}
+												</a>
+												{#if u.active && canEditUnits}
+													<a
+														href="/leases/new?unitId={u.id}"
+														class={LINK_CLASS}
+														aria-describedby="unit-label-{u.id}"
+														data-testid="unit-new-lease-{u.id}"
+													>
+														{i18nMsg('buildings-unit-new-lease', 'Nouveau bail')}
+													</a>
+												{/if}
+												{#if canWrite}
+												<div id="unit-actions-{u.id}" class="flex items-center gap-1">
 													{#if u.active && canEditUnits}
 														{@const nom = i18nMsg('buildings-unit-edit', 'Modifier l’objet { $label }', { label: u.label })}
 														<Tooltip.Root delayDuration={500} disableHoverableContent>
@@ -627,8 +653,9 @@
 														{i18nMsg('buildings-delete', 'Supprimer')}
 													</Button>
 												</div>
-											</Table.Cell>
-										{/if}
+												{/if}
+											</div>
+										</Table.Cell>
 									</Table.Row>
 								{/each}
 							</Table.Body>
@@ -670,7 +697,17 @@
 				testid={cible ? 'unit-delete' : 'building-delete'}
 				onconfirm={() => void confirmDelete()}
 				onclose={() => (deleting = null)}
-			/>
+			>
+				{#snippet detail()}
+					{#if deleteLeaseId !== null}
+						<LeaseLink
+							leaseId={deleteLeaseId}
+							label={i18nMsg('buildings-unit-open-lease', 'Ouvrir le bail')}
+							data-testid="unit-delete-lease-link"
+						/>
+					{/if}
+				{/snippet}
+			</DeleteDialog>
 		{/if}
 	{/if}
 {/if}

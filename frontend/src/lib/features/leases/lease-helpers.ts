@@ -5,10 +5,10 @@
  * que du balisage.
  *
  * - (a) `proposedRentAccountId` — le compte proposé (F7) ;
- * - (b) `findDuplicateLease` — l'avertissement de doublon (F16) ;
+ * - (b) la périodicité et les montants datés (Story 80-4c-bis) ;
  * - (c) `syncFirstRent` — la première ligne suit l'entrée (M15, Q-2) ;
- * - (d) `refusalPlace` — la table « refus du serveur → place à l'écran » (M4), contre les quinze
- *   codes `LEASE_*` du guide et les trois refus du code TVA ;
+ * - (d) `refusalPlace` — la table « refus du serveur → place à l'écran » (M4), contre les codes
+ *   `LEASE_*` du guide et les trois refus du code TVA ;
  * - (e) le code TVA du bail (Story 80-1c) : proposition, affichage du champ, valeur envoyée,
  *   texte des avertissements, loyer TVA comprise ;
  * - (f) `leaseStateTone` (`lease-status-tone.ts`).
@@ -17,6 +17,8 @@
 import Big from 'big.js';
 import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 import { integerOf } from '$lib/shared/utils/number-input';
+import { parsePositiveSafeInt } from '$lib/shared/navigation/positive-int';
+import type { UnitResponse } from '$lib/features/buildings/buildings.types';
 // Couplage transverse assumé (fiche 80-1b) : la grammaire d'un montant saisi est celle de
 // l'article (48-10, `classifyPriceInput`), importée telle quelle, jamais recopiée.
 import { classifyPriceInput, normalizePriceInput } from '$lib/features/products/product-helpers';
@@ -25,10 +27,16 @@ import { JURIDICTION_SUISSE, codesDeVente, juridictionDe } from '$lib/features/v
 import type { VatCodeResponse, VatMethod } from '$lib/features/vat-codes/vat-codes.types';
 import type { VatSettingsResponse } from '$lib/features/vat-settings/vat-settings.types';
 import type {
+	BillingMonths,
+	ChargesRegime,
+	LeaseAmount,
+	LeaseBuildingRef,
+	LeaseCreateBody,
+	LeaseFieldsBody,
 	LeaseListItem,
-	LeaseRent,
-	LeaseRequestBody,
 	LeaseResponse,
+	LeaseUnitRef,
+	LeaseUpdateBody,
 	LeaseVatCodeIssue
 } from './leases.types';
 
@@ -47,35 +55,39 @@ export const LEASE_PAGE_SIZE = 50;
 export interface LeaseListState {
 	includeArchived: boolean;
 	offset: number;
+	/** Les filtres de la liste des baux (Story 80-4c-bis) ; `null` ou absent : aucun. */
+	buildingId?: number | null;
+	unitId?: number | null;
 }
 
 /**
  * Lit la vue de la liste dans l'adresse : `includeArchived=true` affiche les archives, `offset` un
- * entier positif ou nul. Une valeur illisible retombe sur le défaut (archives masquées, page 1).
+ * entier positif ou nul, `buildingId` et `unitId` des entiers positifs. Une valeur illisible retombe
+ * sur le défaut (archives masquées, page 1, aucun filtre) ; un identifiant inconnu est gardé.
  */
 export function leaseListStateFromUrl(params: URLSearchParams): LeaseListState {
 	const brut = params.get('offset') ?? '';
 	const offset = /^\d+$/.test(brut) ? Number(brut) : 0;
 	return {
 		includeArchived: params.get('includeArchived') === 'true',
-		offset: Number.isSafeInteger(offset) ? offset : 0
+		offset: Number.isSafeInteger(offset) ? offset : 0,
+		buildingId: parsePositiveSafeInt(params.get('buildingId')),
+		unitId: parsePositiveSafeInt(params.get('unitId'))
 	};
 }
 
 /** La partie `?…` de l'adresse d'une vue ; les valeurs par défaut ne s'écrivent pas (`''` sinon). */
 export function leaseListSearch(s: LeaseListState): string {
 	const p = new URLSearchParams();
+	if (s.buildingId) p.set('buildingId', String(s.buildingId));
+	if (s.unitId) p.set('unitId', String(s.unitId));
 	if (s.includeArchived) p.set('includeArchived', 'true');
 	if (s.offset > 0) p.set('offset', String(s.offset));
 	const q = p.toString();
 	return q === '' ? '' : `?${q}`;
 }
 
-/**
- * Lecture du formulaire pour F7 (compte proposé) et F16 (doublon) : la route donne au plus 100
- * fiches. Angle mort assumé : au-delà, l'avertissement de doublon peut ne pas voir un doublon
- * (sans effet sur les comptes).
- */
+/** Lecture du formulaire pour F7 (compte du loyer proposé) : la route donne au plus 100 fiches. */
 export const LEASE_LOOKUP_LIMIT = 100;
 
 /** L'`offset` de la dernière page non vide : où revenir quand la page courante s'est vidée. */
@@ -130,29 +142,80 @@ export function proposedRentAccountId(
 }
 
 // ---------------------------------------------------------------------------------------------
-// (b) Doublon — F16
+// (b) Objet, périodicité et charges — Story 80-4c-bis
 // ---------------------------------------------------------------------------------------------
 
-function sameObject(a: string, b: string): boolean {
-	return a.trim().toLowerCase() === b.trim().toLowerCase();
+/** L'objet d'un bail à l'écran : « immeuble, objet ». */
+export function leaseUnitText(l: { building: Pick<LeaseBuildingRef, 'name'>; unit: Pick<LeaseUnitRef, 'label'> }): string {
+	return `${l.building.name}, ${l.unit.label}`;
+}
+
+/** Les immeubles des objets lus, une fois chacun, dans l'ordre reçu (nom de l'immeuble, puis libellé). */
+export function buildingsOf(units: readonly UnitResponse[]): UnitResponse['building'][] {
+	return [...new Map(units.map((u) => [u.building.id, u.building])).values()];
+}
+
+/** Les mois (1 à 12, croissants) où Kesh facture : le mois d'ancrage, puis tous les `billingMonths`. */
+export function moisFactures(billingMonths: BillingMonths, anchor: number): number[] {
+	return Array.from({ length: 12 }, (_, i) => i + 1).filter((m) => (m - anchor + 12) % billingMonths === 0);
+}
+
+/** Le nom d'un mois (1 à 12) dans la langue de l'interface. */
+export function monthName(month: number, locale: string): string {
+	return new Intl.DateTimeFormat(locale, { month: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(2026, month - 1, 1)));
+}
+
+/** « janvier, avril, juillet et octobre » : les mois facturés, joints à la manière de la langue. */
+export function billedMonthsText(billingMonths: BillingMonths, anchor: number, locale: string): string {
+	return new Intl.ListFormat(locale, { type: 'conjunction' }).format(
+		moisFactures(billingMonths, anchor).map((m) => monthName(m, locale))
+	);
+}
+
+/** Le mot d'une périodicité. */
+export function periodicityLabel(m: BillingMonths): string {
+	switch (m) {
+		case 1:
+			return i18nMsg('leases-periodicity-1', 'Mensuelle');
+		case 3:
+			return i18nMsg('leases-periodicity-3', 'Trimestrielle');
+		case 6:
+			return i18nMsg('leases-periodicity-6', 'Semestrielle');
+		case 12:
+			return i18nMsg('leases-periodicity-12', 'Annuelle');
+	}
+}
+
+/** Le mot d'un régime de charges, et sa phrase ; un régime que l'écran n'offre pas s'affiche tel quel. */
+export function chargesRegimeText(r: ChargesRegime): { label: string; help: string } {
+	switch (r) {
+		case 'included':
+			return {
+				label: i18nMsg('leases-charges-included', 'Comprises dans le loyer'),
+				help: i18nMsg('leases-charges-included-help', 'Rien n’est facturé à part : les charges sont dans le loyer.')
+			};
+		case 'statement':
+			return {
+				label: i18nMsg('leases-charges-statement', 'Au décompte, sans acompte'),
+				help: i18nMsg(
+					'leases-charges-statement-help',
+					'Rien ne s’ajoute au loyer ; le locataire paie sa part une fois les frais connus. Kesh n’établit pas encore ce décompte.'
+				)
+			};
+		default:
+			return { label: r, help: '' };
+	}
 }
 
 /**
- * Une fiche ACTIVE du même contact portant le même objet (comparé sans les blancs de tête et de
- * fin, sans la casse). Avertissement non bloquant, à la création seulement : la fiche éditée n'a
- * donc pas à s'exclure. Angle mort assumé : la liste lue s'arrête à 100 fiches.
+ * Une ligne ajoutée à l'historique : elle reprend le régime de la ligne la plus récente. Une ligne pas
+ * encore datée vient d'être ajoutée : elle compte pour la plus récente (la première, elle, suit l'entrée).
  */
-export function findDuplicateLease<T extends Pick<LeaseListItem, 'contact' | 'objectLabel' | 'active'>>(
-	leases: T[],
-	contactId: number | null,
-	objectLabel: string
-): T | null {
-	if (contactId === null || objectLabel.trim() === '') return null;
-	return (
-		leases.find(
-			(l) => l.active && l.contact.id === contactId && sameObject(l.objectLabel, objectLabel)
-		) ?? null
-	);
+export function nextAmount(amounts: readonly LeaseAmount[]): LeaseAmount {
+	const rang = (a: LeaseAmount): string => a.validFrom || '9999';
+	const [premiere, ...suivantes] = amounts;
+	const recente = suivantes.length === 0 ? premiere : suivantes.reduce((r, a) => (rang(a) >= rang(r) ? a : r));
+	return { validFrom: '', rentAmount: '', chargesRegime: recente?.chargesRegime ?? 'included' };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -338,10 +401,11 @@ export type RefusalPlace =
 	| { kind: 'notFound' }
 	| { kind: 'general' };
 
-/** Les dix noms JSON que `LEASE_FIELD_INVALID` peut nommer (80-1a, AC-9). */
+/** Les noms JSON que `LEASE_FIELD_INVALID` peut nommer, hors les champs d'une ligne (80-1a, 80-4b). */
 const FIELD_INVALID_FIELDS: readonly string[] = [
-	'objectLabel',
-	'objectAddress',
+	'amounts',
+	'billingMonths',
+	'billingAnchorMonth',
 	'dueTerms',
 	'terminationTerms',
 	'noticeMonths',
@@ -357,20 +421,30 @@ function field(key: string): RefusalPlace {
 }
 
 /** Le refus d'une ligne : la ligne désignée, ou le tableau sans `rentIndex` (doublon de la base). */
-function rentPlace(name: 'rentAmount' | 'validFrom', details?: Record<string, unknown>): RefusalPlace {
+function rentPlace(
+	name: 'rentAmount' | 'validFrom' | 'chargesRegime',
+	details?: Record<string, unknown>
+): RefusalPlace {
 	const i = details?.rentIndex;
-	if (typeof i !== 'number' || !Number.isInteger(i) || i < 0) return field('rents');
+	if (typeof i !== 'number' || !Number.isInteger(i) || i < 0) return field('amounts');
 	// La date de la première ligne suit l'entrée et son champ est désactivé : le refus va à l'entrée.
 	if (i === 0 && name === 'validFrom') return field('startDate');
 	return field(`rent-${i}-${name}`);
 }
 
 /**
- * Table close des refus : les quinze codes `LEASE_*` du guide, les trois refus du code TVA
- * (Story 80-1c), plus `NOT_FOUND`, `OPTIMISTIC_LOCK_CONFLICT` et le repli. Un code ou un `field` absent retombe sur le message
- * général.
+ * Table close des refus : les codes `LEASE_*` du guide, les trois refus du code TVA (Story 80-1c), plus
+ * `NOT_FOUND`, `OPTIMISTIC_LOCK_CONFLICT` et le repli. Un code ou un `field` absent retombe sur le
+ * message général.
+ *
+ * `creation` : le locataire et l'objet n'ont un champ qu'à la création. Ensuite, leur refus va à
+ * l'avis de la fiche, sans rechargement ; un chevauchement peut y venir de l'entrée comme de la fin.
  */
-export function refusalPlace(code: string, details?: Record<string, unknown>): RefusalPlace {
+export function refusalPlace(
+	code: string,
+	details: Record<string, unknown> | undefined,
+	creation: boolean
+): RefusalPlace {
 	switch (code) {
 		case 'LEASE_END_BEFORE_START':
 		case 'LEASE_FIXED_TERM_WITHOUT_END':
@@ -387,9 +461,15 @@ export function refusalPlace(code: string, details?: Record<string, unknown>): R
 			return rentPlace('validFrom', details);
 		case 'LEASE_RENTS_EMPTY':
 		case 'LEASE_RENTS_TOO_MANY':
-			return field('rents');
+			return field('amounts');
+		case 'LEASE_CHARGES_REGIME_NOT_AVAILABLE':
+			return rentPlace('chargesRegime', details);
+		// Envoyé quand la périodicité change ailleurs qu'à la fin d'une période facturée.
+		case 'LEASE_PERIODICITY_NOT_AT_BOUNDARY':
+			return field('billingMonths');
 		case 'LEASE_FIELD_INVALID': {
 			const f = details?.field;
+			if (f === 'chargesAmount' || f === 'chargesRegime') return rentPlace('chargesRegime', details);
 			return typeof f === 'string' && FIELD_INVALID_FIELDS.includes(f) ? field(f) : { kind: 'general' };
 		}
 		// Le champ du code est rendu par `VatCodeSelect` : son `id` est `lease-f-vat-code`.
@@ -399,7 +479,15 @@ export function refusalPlace(code: string, details?: Record<string, unknown>): R
 			return field('vat-code');
 		case 'LEASE_TENANT_INVALID':
 		case 'LEASE_TENANT_ARCHIVED':
-			return field('contactId');
+			return creation ? field('contactId') : { kind: 'general' };
+		case 'LEASE_UNIT_INVALID':
+		case 'LEASE_UNIT_ARCHIVED':
+		case 'LEASE_UNIT_OVERLAP':
+			return creation ? field('unitId') : { kind: 'banner', reload: 'aucun' };
+		// Inatteignables par l'écran, qui n'envoie ni l'un ni l'autre au `PUT`.
+		case 'LEASE_TENANT_IMMUTABLE':
+		case 'LEASE_UNIT_IMMUTABLE':
+			return { kind: 'general' };
 		case 'LEASE_ARCHIVED':
 		case 'LEASE_NOT_ARCHIVED':
 			return { kind: 'banner', reload: 'office' };
@@ -412,6 +500,20 @@ export function refusalPlace(code: string, details?: Record<string, unknown>): R
 	}
 }
 
+/** Une réponse perdue ne se dit pas en échec : la fiche a pu être enregistrée. */
+export function leaseUnknownOutcomeText(): string {
+	return i18nMsg(
+		'leases-unknown-outcome',
+		'La réponse du serveur n’est pas parvenue : la fiche a peut-être été enregistrée. Vérifiez avant de recommencer.'
+	);
+}
+
+/** Le bail avec lequel un refus de chevauchement est en conflit ; `null` pour tout autre refus. */
+export function overlapLeaseId(code: string, details?: Record<string, unknown>): number | null {
+	const id = details?.leaseId;
+	return code === 'LEASE_UNIT_OVERLAP' && typeof id === 'number' ? id : null;
+}
+
 // ---------------------------------------------------------------------------------------------
 // Formulaire : valeurs, contrôles de l'écran, corps envoyé
 // ---------------------------------------------------------------------------------------------
@@ -419,8 +521,9 @@ export function refusalPlace(code: string, details?: Record<string, unknown>): R
 /** Les valeurs saisies : des chaînes, comme les champs. */
 export interface LeaseFormValues {
 	contactId: number | null;
-	objectLabel: string;
-	objectAddress: string;
+	/** L'immeuble choisi : il borne la liste des objets, et ne part pas au serveur. */
+	buildingId: number | null;
+	unitId: number | null;
 	startDate: string;
 	fixedTerm: boolean;
 	endDate: string;
@@ -435,18 +538,22 @@ export interface LeaseFormValues {
 	depositBank: string;
 	depositDate: string;
 	remark: string;
+	billingMonths: BillingMonths;
+	/** Premier mois d'une période, 1 à 12 ; sans effet pour un bail mensuel, mais gardé. */
+	billingAnchorMonth: number;
+	standingOrder: boolean;
 	rentAccountId: number | null;
 	/** Le code TVA choisi ; `null` : aucun. */
 	vatCodeId: number | null;
-	rents: LeaseRent[];
+	amounts: LeaseAmount[];
 }
 
 /** Une fiche vide : une ligne d'historique, datée de l'entrée (encore vide). */
 export function emptyFormValues(): LeaseFormValues {
 	return {
 		contactId: null,
-		objectLabel: '',
-		objectAddress: '',
+		buildingId: null,
+		unitId: null,
 		startDate: '',
 		fixedTerm: false,
 		endDate: '',
@@ -461,9 +568,12 @@ export function emptyFormValues(): LeaseFormValues {
 		depositBank: '',
 		depositDate: '',
 		remark: '',
+		billingMonths: 1,
+		billingAnchorMonth: 1,
+		standingOrder: false,
 		rentAccountId: null,
 		vatCodeId: null,
-		rents: [{ validFrom: '', rentAmount: '' }]
+		amounts: [{ validFrom: '', rentAmount: '', chargesRegime: 'included' }]
 	};
 }
 
@@ -471,8 +581,8 @@ export function emptyFormValues(): LeaseFormValues {
 export function formValuesFromLease(l: LeaseResponse): LeaseFormValues {
 	return {
 		contactId: l.contact.id,
-		objectLabel: l.objectLabel,
-		objectAddress: l.objectAddress ?? '',
+		buildingId: l.building.id,
+		unitId: l.unit.id,
 		startDate: l.startDate,
 		fixedTerm: l.fixedTerm,
 		endDate: l.endDate ?? '',
@@ -487,9 +597,16 @@ export function formValuesFromLease(l: LeaseResponse): LeaseFormValues {
 		depositBank: l.depositBank ?? '',
 		depositDate: l.depositDate ?? '',
 		remark: l.remark ?? '',
+		billingMonths: l.billingMonths,
+		billingAnchorMonth: l.billingAnchorMonth,
+		standingOrder: l.standingOrder,
 		rentAccountId: l.rentAccountId,
 		vatCodeId: l.vatCodeId,
-		rents: sortRents(l.rents).map((r) => ({ ...r }))
+		amounts: sortRents(l.amounts).map((a) => ({
+			validFrom: a.validFrom,
+			rentAmount: a.rentAmount,
+			chargesRegime: a.chargesRegime
+		}))
 	};
 }
 
@@ -538,10 +655,11 @@ export function validateLeaseForm(
 ): Record<string, ClientError> {
 	const e: Record<string, ClientError> = {};
 	if (v.contactId === null) e.contactId = 'required';
-	if (v.objectLabel.trim() === '') e.objectLabel = 'required';
+	if (v.buildingId === null) e.building = 'required';
+	if (v.unitId === null) e.unitId = 'required';
 	if (v.startDate === '') e.startDate = 'required';
 	if (v.rentAccountId === null) e.rentAccountId = 'required';
-	v.rents.forEach((r, i) => {
+	v.amounts.forEach((r, i) => {
 		// La première ligne prend la date d'entrée (M15) : sa date n'est jamais saisie.
 		if (i > 0 && r.validFrom === '') e[`rent-${i}-validFrom`] = 'required';
 		const a = amountError(r.rentAmount);
@@ -581,31 +699,20 @@ function amountOrNull(s: string): string | null {
 }
 
 /**
- * Le corps du `POST`/`PUT`. La plus ancienne ligne d'historique reprend la date d'entrée (M15) ;
- * les lignes partent **dans l'ordre affiché** (`rentIndex` du serveur en dépend) ; décocher la
- * garantie vide ses trois champs, qui ne sont pas envoyés (sinon `LEASE_DEPOSIT_INCONSISTENT` sur
- * des champs invisibles). `contactId` doit être choisi (contrôlé avant l'appel). `vatCodeId` part
- * toujours : l'appelant y a mis la valeur de `vatCodeIdToSend`.
+ * Les champs communs aux deux corps. La plus ancienne ligne d'historique reprend la date d'entrée
+ * (M15) ; les lignes partent **dans l'ordre affiché** (`rentIndex` du serveur en dépend) ; décocher la
+ * garantie vide ses trois champs, qui ne sont pas envoyés (sinon `LEASE_DEPOSIT_INCONSISTENT` sur des
+ * champs invisibles). `vatCodeId` part toujours : l'appelant y a mis la valeur de `vatCodeIdToSend`.
  */
-export function buildLeaseBody(v: LeaseFormValues, version?: number): LeaseRequestBody {
-	const rents = syncFirstRent(v.rents, v.startDate).map((r) => ({
-		validFrom: r.validFrom,
-		rentAmount: amountOrNull(r.rentAmount) ?? ''
-	}));
-	const body: LeaseRequestBody = {
-		contactId: v.contactId as number,
-		objectLabel: v.objectLabel.trim(),
-		objectAddress: textOrNull(v.objectAddress),
+function fieldsBody(v: LeaseFormValues): LeaseFieldsBody {
+	return {
 		startDate: v.startDate,
 		fixedTerm: v.fixedTerm,
 		endDate: dateOrNull(v.endDate),
 		dueTerms: textOrNull(v.dueTerms),
 		noticeMonths: integerOf(v.noticeMonths),
 		terminationTerms: textOrNull(v.terminationTerms),
-		referenceRate: (() => {
-			const t = textOrNull(v.referenceRate);
-			return t === null ? null : t.replace(',', '.');
-		})(),
+		referenceRate: textOrNull(v.referenceRate)?.replace(',', '.') ?? null,
 		cpiAtSignature: textOrNull(v.cpiAtSignature),
 		lastAdjustmentDate: dateOrNull(v.lastAdjustmentDate),
 		depositHeld: v.depositHeld,
@@ -613,10 +720,25 @@ export function buildLeaseBody(v: LeaseFormValues, version?: number): LeaseReque
 		depositBank: v.depositHeld ? textOrNull(v.depositBank) : null,
 		depositDate: v.depositHeld ? dateOrNull(v.depositDate) : null,
 		remark: textOrNull(v.remark),
+		billingMonths: v.billingMonths,
+		billingAnchorMonth: v.billingAnchorMonth,
+		standingOrder: v.standingOrder,
 		rentAccountId: v.rentAccountId as number,
 		vatCodeId: v.vatCodeId,
-		rents
+		amounts: syncFirstRent(v.amounts, v.startDate).map((r) => ({
+			validFrom: r.validFrom,
+			rentAmount: amountOrNull(r.rentAmount) ?? '',
+			chargesRegime: r.chargesRegime
+		}))
 	};
-	if (version !== undefined) body.version = version;
-	return body;
+}
+
+/** Le corps du `POST` ; le locataire et l'objet doivent être choisis (contrôlés avant l'appel). */
+export function buildLeaseCreateBody(v: LeaseFormValues): LeaseCreateBody {
+	return { contactId: v.contactId as number, unitId: v.unitId as number, ...fieldsBody(v) };
+}
+
+/** Le corps du `PUT` : sans le locataire ni l'objet, qui ne se changent pas. */
+export function buildLeaseUpdateBody(v: LeaseFormValues, version: number): LeaseUpdateBody {
+	return { ...fieldsBody(v), version };
 }

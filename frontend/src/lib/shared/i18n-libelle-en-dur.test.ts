@@ -706,7 +706,8 @@ const SUFFIXES = ['Label', 'Text', 'Display'];
 // Reprise de main (v0.29.0) dans epic/80-baux-loyers (2026-12-24) : les deux côtés gardés ; 261 + 2 (80-1b) = **263**, `conforme` **237**, `ecartee` **26**, relevés par la garde (Vitest vert le 2026-12-24).
 // **264** (Story 80-1c, code TVA du bail) : + 1 — `vatCodeIssueText` (`lease-helpers.ts`), un `switch` exhaustif d'appels `i18nMsg` littéraux ; `conforme` **238**, `ecartee` **26**, relevés par la garde (« expected 264 to be 263 »).
 // **270** (Story 80-4c, immeubles et objets) : + 6 — `unitUsageLabel` et `unknownOutcomeText` (`building-helpers.ts`), `countLabel` des deux pages, `changedText` et `unitGoneText` de la fiche, tous en appels `i18nMsg` ; `conforme` **244**, `ecartee` **26**, relevés par la garde (« expected 270 to be 264 »).
-const CANDIDATES_ATTENDUES = 270;
+// **275** (Story 80-4c-bis, fiche et liste de bail) : + 5 fonctions de libellés des baux et des filtres, toutes en appels `i18nMsg` ; `conforme` **249**, `ecartee` **26**, relevés par la garde (« expected 275 to be 270 »).
+const CANDIDATES_ATTENDUES = 275;
 
 /** Les trois délimiteurs de littéral en JS/TS. */
 const QUOTES = ["'", '"', '`'];
@@ -1223,7 +1224,7 @@ describe('libellés en dur — l’angle mort #255', () => {
 			else if (c.retours.length > 0) classes.ecartee += 1;
 			else classes.conforme += 1;
 		}
-		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 26, conforme: 244 });
+		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 26, conforme: 249 });
 		// La somme est recalculée depuis les classes, jamais depuis le total qu'elle contrôle.
 		const somme = Object.values(classes).reduce((a, b) => a + b, 0);
 		expect(somme).toBe(CANDIDATES_ATTENDUES);

@@ -145,6 +145,7 @@ describe('fiche d’un bail à la charte (80-1d)', () => {
 			expect(el).not.toBeNull();
 			return el;
 		})) as HTMLInputElement;
+		const avant = remarque.value;
 		await fireEvent.input(remarque, { target: { value: 'Remarque neuve' } });
 		const archiver = await waitFor(() => {
 			const b = r.getByTestId('lease-archive') as HTMLButtonElement;
@@ -164,7 +165,7 @@ describe('fiche d’un bail à la charte (80-1d)', () => {
 		await fireEvent.click(archiver);
 		expect(api.archiveLease).not.toHaveBeenCalled();
 		// Remise à sa valeur : *Archiver* revient.
-		await fireEvent.input(remarque, { target: { value: 'Studio' } });
+		await fireEvent.input(remarque, { target: { value: avant } });
 		await waitFor(() => expect((r.getByTestId('lease-archive') as HTMLButtonElement).disabled).toBe(false));
 	});
 });
