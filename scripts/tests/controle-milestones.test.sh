@@ -59,7 +59,8 @@ git -C "$DEPOT" tag v1.0.0
 commit '2026-07-02T12:00:00+0200' 'Un correctif (#91)
 
 refs #1 #13
-refs #2, #14'
+refs #2, #14
+refs #18'
 commit '2026-07-03T12:00:00+0200' 'Un autre (#92)
 
 Closes: #15
@@ -91,6 +92,8 @@ issue() { # <numéro> <OPEN|CLOSED> <closedAt|-> <milestone|->
   issue 22 CLOSED 2026-07-01T09:59:58Z -            # 2 secondes avant : absente
   issue 23 CLOSED 2026-07-01T10:00:02Z v1.2.0       # rattachée à une autre version : absente
   issue 60 OPEN - v1.2.0                            # citée avant la borne seulement : absente
+  # Un titre à caractères de contrôle (ESC, BEL, saut de ligne, CSI sur un octet C1) : cité, donc en A.
+  issue 18 OPEN - v1.2.0 | jq -c '.title = "Rouge\u001b[31m\u0007 suite\nligne\u009b2J"'
 } | jq -s . > "$FAUX/issues.json"
 # Le milestone demandé est à la seconde page : un tableau par page, à la suite.
 printf '%s%s\n' '[{"title":"v1.2.0"},{"title":"Plus tard"}]' '[{"title":"v1.1.0"}]' > "$FAUX/milestones.json"
@@ -116,18 +119,19 @@ contient() { # <nom> <motif>
 echo "controle-milestones.sh"
 lancer v1.1.0 v1.0.0..HEAD
 egal "sans --pr : code 0" 0 "$CODE"
-egal "A : refs (espace, virgule), Closes:, majuscules" "3 13 14 15 16" "$(numeros A)"
+egal "A : refs (espace, virgule), Closes:, majuscules" "3 13 14 15 16 18" "$(numeros A)"
 egal "B : ouverte et citée, fermée et non citée" "2 4" "$(numeros B)"
 egal "C : 2 s après la borne, sans milestone ou à « Plus tard »" "20 21" "$(numeros C)"
-contient "nombre de la liste A" "ou à aucun : 5"
+contient "nombre de la liste A" "ou à aucun : 6"
 contient "une ligne : numéro, état, milestone, titre" "  #13  ouverte  [aucun]  Titre 13"
 contient "une ligne à un autre milestone" "  #15  fermée  [v1.2.0]  Titre 15"
+contient "les caractères de contrôle d'un titre deviennent des espaces" "  #18  ouverte  [v1.2.0]  Rouge [31m  suite ligne 2J"
 contient "le numéro d'une PR se dit à part" "(PR ou numéros inconnus) : #92"
 contient "la PR non lue est dite" "Corps de la PR non lu"
 
 lancer v1.1.0 v1.0.0..HEAD --pr 91
 egal "avec --pr : code 0" 0 "$CODE"
-egal "A : citée par le seul corps de la PR" "3 5 13 14 15 16" "$(numeros A)"
+egal "A : citée par le seul corps de la PR" "3 5 13 14 15 16 18" "$(numeros A)"
 contient "la PR lue est dite" "Corps de la PR #91 lu."
 
 # panne <nom> <motif de l'erreur> <args…> : code 2, une erreur dite, rien sur la sortie standard.

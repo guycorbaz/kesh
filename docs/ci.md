@@ -65,7 +65,7 @@ scripts/controle-milestones.sh <milestone> <borne>..<tête> [--pr <N>]
 scripts/controle-milestones.sh v0.30.0 v0.29.0..HEAD --pr 2300
 ```
 
-Il relève les issues que citent les messages de commit de la plage (et le corps de la PR, avec `--pr`), après `refs` ou un mot-clé de fermeture, listes comprises, puis **montre** trois listes, chaque issue avec son état et son milestone : **A**, citées, dont le milestone n'est pas celui demandé ; **B**, au milestone demandé, ouvertes ou que rien ne cite ; **C**, fermées depuis la borne, que rien ne cite, sans milestone ou à « Plus tard ». **Il ne juge pas et n'écrit rien sur GitHub** : au lecteur de trier les écarts des cas normaux. Un numéro cité sans mot-clé n'est pas vu.
+Il relève les issues que citent les messages de commit de la plage (et le corps de la PR, avec `--pr`), après `refs` ou un mot-clé de fermeture, listes comprises, puis **montre** trois listes, chaque issue avec son état et son milestone : **A**, citées, dont le milestone n'est pas celui demandé ; **B**, au milestone demandé, ouvertes ou que rien ne cite ; **C**, fermées depuis la borne, que rien ne cite, sans milestone ou à « Plus tard ». **Il ne juge pas et n'écrit rien sur GitHub** : au lecteur de trier les écarts des cas normaux. Un numéro cité sans mot-clé n'est pas vu, ni le second de « refs #1 et #2 » ou d'une liste coupée par un retour à la ligne : écrire un `refs` par numéro.
 
 - **Code 0** : toutes les lectures ont abouti, quel que soit le contenu des listes.
 - **Code 2** : panne, et aucune liste — argument manquant, `gh` ou `jq` absent, lecture en échec ou illisible, milestone ou plage inconnus, plage vide, liste des issues qui atteint sa limite (10000, `CONTROLE_MILESTONES_LIMITE`).

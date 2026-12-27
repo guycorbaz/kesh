@@ -231,7 +231,7 @@ Aucun fichier de production de cette fiche n'est changé par ces branches, ni pa
 
 - Ouvrir un lien vers une page de Kesh sans être connecté y mène après la connexion.
 - Rapports : le grand livre et les rapports par compte analytique restent à l'écran, grisés, pendant leur rechargement.
-- Grand livre : une période inversée n'est plus demandée ; une date manquante est signalée.
+- Grand livre : une période inversée n'est plus demandée ; pour un compte choisi, une date manquante est signalée.
 - Rapports : l'échec d'un export ne s'affiche plus au-dessus d'un autre rapport.
 - Réévaluation des devises : l'écart d'un compte soldé en devise se dit « réalisé ».
 - Rendement par compte analytique : arrondi commercial.
@@ -243,6 +243,8 @@ Aucun fichier de production de cette fiche n'est changé par ces branches, ni pa
 - § 6 : une session dont Kesh, resté ouvert, constate la fin ramène à l'accueil.
 - § 6 : après une déconnexion, *Précédent* puis un rechargement retiennent la page de l'utilisateur précédent ; celui qui se connecte ensuite y arrive. Les droits et la société restent contrôlés : il n'y voit que ce qui est à lui.
 - § 7 : les écritures déjà passées gardent leur libellé.
+- § 4 : pendant le rechargement grisé du grand livre, le lien d'une pièce de l'ancien rapport reste actif ; suivi avant la réponse, le *Retour* mène au compte neuf avec l'avis « écriture absente ».
+- § 5 : l'invite « Complétez les deux dates » peut paraître au-dessus du rapport précédent du même compte, exports actifs : ils portent sur le rapport affiché.
 - § 4 : la balance âgée, une fois affichée, n'est jamais redemandée ; son état grisé n'existe donc pas.
 - § 9 : un numéro cité sans mot-clé n'est pas vu.
 
@@ -260,6 +262,8 @@ Aucune.
 - 2026-12-27 : passe 5 ciblée (Haiku) sur `9a329f63e`, 0/0/0/0. **Validation terminée**, `ready-for-dev`. Tendance au-dessus de LOW : 1, 1, 1, 1, 0 ; modèles : Sonnet, Opus, Sonnet, Opus, Haiku.
 
 - 2026-12-27 : développement (Opus 5.6), `review`. Un défaut du § 6 trouvé par l'E2E et corrigé dans la story : voir *Écarts*.
+- 2026-12-27 : revue de code P1 (Sonnet, complète) sur `d87fd77ba..c98e4d854`, 0/0/0/8 ; un lot. L2 : l'échec de « Charger les 250… » reçu pendant un rechargement grisé ne s'affiche plus (rouge vu). L3 : `returnPath` refuse aussi `/api` et `/health` seuls (sept cas rouges vus). L8 : les caractères de contrôle des titres deviennent des espaces à la sortie du script (rouge vu). L6 : note de version et manuel, « pour un compte choisi ». L7 : une phrase à `docs/ci.md`. L1 et L5 : angles morts. L4 : déjà déclaré, rien. Contrôles ciblés verts : Vitest des fichiers touchés, `check`, `build`, test du script, `shellcheck-scripts.sh`, `textes_coherents`, `le_manuel`, E2E `auth` et `reports*` (49). Passe ciblée à suivre.
+- 2026-12-27 : **citation erronée** : le message du commit `bfbb237ce`, déjà poussé, cite #2200, que cette story ne traite pas (la fiche ne la nomme qu'en exemple). Pas de réécriture de l'historique ; à écarter du message de squash, sans quoi `controle-milestones.sh` la compterait comme citée.
 
 ## Dev Agent Record
 

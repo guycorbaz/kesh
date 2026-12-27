@@ -12,7 +12,8 @@ const HOME = '/';
  *
  * Refusés : une adresse vide ou qui ne commence pas par `/` (`https:site` se résoudrait en page de Kesh) ;
  * une autre origine ; un chemin résolu en `//…` (`/.//site` reste sur l'origine, mais `//site`, une fois
- * rendu, sortirait de Kesh) ; et, chemin décodé, la page de connexion, l'API, `//` et toute contre-oblique.
+ * rendu, sortirait de Kesh) ; et, chemin décodé, la page de connexion, l'API, `/health` (du JSON
+ * du serveur), `//` et toute contre-oblique.
  */
 export function returnPath(raw: string | null, origin: string): string {
 	if (!raw || !raw.startsWith('/')) return HOME;
@@ -28,7 +29,9 @@ export function returnPath(raw: string | null, origin: string): string {
 	if (
 		decoded === '/login' ||
 		decoded.startsWith('/login/') ||
+		decoded === '/api' ||
 		decoded.startsWith('/api/') ||
+		decoded === '/health' ||
 		decoded.startsWith('//') ||
 		decoded.includes('\\')
 	) {

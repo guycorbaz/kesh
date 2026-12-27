@@ -111,7 +111,8 @@ cites=$(jq -Rn '[inputs | ltrimstr("#") | select(length > 0) | tonumber] | uniqu
 # --- Les listes, composées en entier avant d'être écrites ----------------------------------------
 rapport=$(jq -r --argjson cites "$cites" --argjson borne "$borne_s" --arg m "$MILESTONE" '
   def titre_m: .milestone.title // null;
-  def ligne: "  #\(.number)  \(if .state == "OPEN" then "ouverte" else "fermée" end)  [\(titre_m // "aucun")]  \(.title)";
+  # Les titres viennent de GitHub : un caractère de contrôle agirait sur le terminal.
+  def ligne: "  #\(.number)  \(if .state == "OPEN" then "ouverte" else "fermée" end)  [\(titre_m // "aucun")]  \(.title)" | gsub("[[:cntrl:]]"; " ");
   def liste($nom): "\($nom) : \(length)", (sort_by(.number)[] | ligne), "";
   ($cites | map({key: tostring, value: true}) | from_entries) as $c
   | def citee: $c[.number | tostring] == true;

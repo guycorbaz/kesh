@@ -1546,6 +1546,45 @@ describe('56-1 — écriture surlignée et fenêtre du grand livre', () => {
 		expect(r.queryByRole('alert')).toBeNull();
 	});
 
+	// Story 119-5 (revue P1, L2) — le rapport grisé garde ses boutons « Charger » : leur échec, reçu pendant ou
+	// après le rechargement, ne doit pas rester au-dessus du rapport neuf. Mutation : `!refreshing` retiré → rouge
+	// au premier cas (le second est un témoin : `generalLedger !== shown`).
+	it.each(['pendant', 'après'])('« Charger » cliqué sur le rapport grisé, son échec reçu %s le rechargement : aucun message', async (moment) => {
+		m.getGeneralLedger.mockImplementationOnce(async (q: { from: string; to: string }) =>
+			livreCompte(q, { offset: 150, first: 151, n: 3, lineCount: 620 }),
+		);
+		const r = await monter(`/reports?${BASE}`);
+		const recharger = suspendre(m.getGeneralLedger, (q: { from: string; to: string }) => livreCompte(q));
+		naviguer('/reports?tab=general-ledger&accountId=5&from=2026-01-01&to=2026-06-30');
+		await tick();
+		await pause();
+		expect(r.getByTestId('report-content').className).toContain('opacity-60');
+		let echouer!: () => void;
+		m.getGeneralLedger.mockImplementationOnce(() => new Promise((_res, rej) => (echouer = () => rej(new Error('panne')))));
+		await fireEvent.click(r.getByTestId('ledger-load-previous-5'));
+		expect(appels(m.getGeneralLedger)).toBe(3);
+		for (const reponse of moment === 'pendant' ? [echouer, recharger] : [recharger, echouer]) {
+			reponse();
+			await pause();
+		}
+		expect(r.getByTestId('ledger-section-1020').querySelectorAll('tr[data-line-id]')).toHaveLength(3);
+		expect(r.queryByTestId('ledger-load-previous-5')).toBeNull();
+		expect(r.queryByRole('alert')).toBeNull();
+	});
+
+	it('hors rechargement, l’échec de « Charger » se dit (contre-preuve)', async () => {
+		m.getGeneralLedger.mockImplementationOnce(async (q: { from: string; to: string }) =>
+			livreCompte(q, { offset: 150, first: 151, n: 3, lineCount: 620 }),
+		);
+		const r = await monter(`/reports?${BASE}`);
+		m.getGeneralLedger.mockImplementationOnce(async () => {
+			throw new Error('panne');
+		});
+		await fireEvent.click(r.getByTestId('ledger-load-previous-5'));
+		await pause();
+		expect(r.getByRole('alert')).toBeTruthy();
+	});
+
 	it('AC-13 — la phrase de l’impression, à côté de l’export PDF', async () => {
 		const r = await monter(`/reports?${BASE}`);
 		expect(r.getByTestId('ledger-print-note').textContent).toContain(

@@ -1258,7 +1258,8 @@
 				),
 			};
 		} catch (e) {
-			if (mySeq === genSeq && generalLedger === shown) errorMsg = formatError(e);
+			// Story 119-5 — ni pendant un rechargement (`refreshing`) : le message resterait au-dessus du rapport neuf.
+			if (mySeq === genSeq && generalLedger === shown && !refreshing) errorMsg = formatError(e);
 		}
 	}
 
