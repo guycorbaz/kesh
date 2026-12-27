@@ -93,8 +93,8 @@ Le plan s'imprime en PDF, pour une fiduciaire ou les archives d'un exercice. Il 
 \begin{itemize}
     \item Il a cinq colonnes~: \texttt{Niveau}, \texttt{NumeroCompte}, \texttt{NomCompte}, \texttt{Type} et \texttt{Etat}. Il est en UTF-8 avec BOM, séparé par des points-virgules. % R1255
     \item Ces en-têtes restent en français, quelle que soit la langue. % R1256
-    \item \texttt{Type} vaut \texttt{actif}, \texttt{passif}, \texttt{produit} ou \texttt{charge}. \texttt{Etat} vaut \texttt{ouvert} ou \texttt{archive}. \texttt{Niveau} vaut 0 pour un compte sans parent, 1 pour son sous-compte. % R1257
-    \item Un nom qui commence par \texttt{=}, \texttt{+}, \texttt{-} ou \texttt{@} reçoit une apostrophe devant lui. Un tableur ne le prend ainsi pas pour une formule. % R1258
+    \item \texttt{Type} vaut \texttt{actif}, \texttt{passif}, \texttt{produit} ou \texttt{charge}. \texttt{Etat} vaut \texttt{ouvert} ou \texttt{archive}. \texttt{Niveau} vaut 0 pour un compte sans parent, 1 pour son sous-compte, et ainsi de suite. % R1257
+    \item Un nom ou un numéro qui commence par \texttt{=}, \texttt{+}, \texttt{-} ou \texttt{@} reçoit une apostrophe devant lui. Un tableur ne le prend ainsi pas pour une formule. % R1258
     \item Le nom du fichier, PDF ou CSV, porte la société et la date du jour, à l'heure suisse. Son début suit la langue de la comptabilité~: \texttt{kesh-plan-comptable} en français. % R1259
 \end{itemize}
 
@@ -170,7 +170,7 @@ Kesh refuse de ranger un sous-compte sous les comptes suivants. Le message nomme
     \item Un compte qui porte des écritures, même si son solde est nul. Une fois groupe, il n'accepterait plus de correction. % R020
     \item Un compte lié à un compte bancaire, même clos ou archivé. Il reçoit des écritures automatiques. % R021
     \item Le compte de frais d'un compte PayPal, Wise ou Stripe, pour la même raison. % R022
-    \item Les dix comptes désignés dans \emph{Administration} → \emph{Facturation}~: créance, produit, trois comptes TVA, créanciers, arrondi, escompte, frais bancaires et pertes sur créances. % R023
+    \item Les dix comptes désignés dans \emph{Administration} → \emph{Facturation}~: créance, produit, TVA due, TVA récupérable, décompte TVA, créanciers, arrondi, escompte, frais bancaires et pertes sur créances. % R023
     \item Le compte de produit des frais de rappel, désigné dans \emph{Paramètres} → \emph{Rappels débiteurs}. % R173
     \item Le compte de produit d'un article du catalogue, même archivé. % R024
     \item Un compte miroir (\S\ref{sec:compte-miroir}). % R025
@@ -267,7 +267,8 @@ Le type décide du rapport où le compte paraît. Un actif ou un passif va au bi
     il met le compte du même côté que son compte miroir & le miroir doit être de l'autre côté & choisissez un autre miroir, ou \emph{Aucun}, en même temps que le type \\ % R051
     le compte est lui-même un compte miroir & ses comptes ne seraient plus en face de lui & retirez d'abord le lien sur ces comptes \\ % R052
     le rôle du compte ne l'admet pas & chaque rôle a ses types (\S\ref{sec:roles-comptes}) & changez aussi le rôle \\ % R053
-    c'est un compte de différence de change ou de conversion, et il ne l'admet pas & Kesh doit pouvoir y écrire & désignez d'abord un autre compte (\S\ref{sec:multi-devises-comptes}) \\ % R176
+    c'est un compte de différence de change, et le type n'est ni charge ni produit & Kesh doit pouvoir y écrire & désignez d'abord un autre compte (\S\ref{sec:multi-devises-comptes}) \\ % R176
+    c'est un compte de conversion, et le type n'est ni actif ni passif & même raison & désignez d'abord un autre compte (\S\ref{sec:multi-devises-comptes}) \\ % R179
 \end{keshrefus}
 }
 
@@ -278,8 +279,9 @@ Le type décide du rapport où le compte paraît. Un actif ou un passif va au bi
 Ces comptes désignés gardent un type précis~: % R177
 
 \begin{itemize}
-    \item la créance et l'impôt préalable~: un actif~;
-    \item la TVA due et les créanciers~: un passif~;
+    \item la créance et la TVA récupérable~: un actif~;
+    \item la TVA due, le décompte TVA et les créanciers~: un passif~;
+    \item le produit, et le compte de produit d'un article~: un produit~;
     \item l'arrondi, l'escompte, les frais bancaires et les pertes sur créances~: une charge ou un produit~;
     \item les frais de rappel, désignés dans \emph{Paramètres} → \emph{Rappels débiteurs}~: un produit.
 \end{itemize}
@@ -475,7 +477,7 @@ Pour retirer le lien, choisissez \emph{Aucun}.
 Deux autres exemples du plan PME~:
 
 \begin{itemize}
-    \item si vos acomptes dépassent la dette 2270 AVS/AI/APG~: le miroir 1040.1 «~Créances sociales~», de type \emph{Actif}~;
+    \item si vos acomptes dépassent la dette 2270 AVS/AI/APG~: le miroir 1040.1 «~Créances AVS/AI/APG~», de type \emph{Actif}~;
     \item 6950.1 «~Gains de change~», un produit à créer, si les pertes l'emportent~: le miroir 6900.1 «~Pertes de change~», de type \emph{Charge}.
 \end{itemize}
 
@@ -487,7 +489,7 @@ Deux autres exemples du plan PME~:
     \item Le miroir ne doit porter aucune écriture. Kesh le contrôle à l'enregistrement et affiche le refus sous le champ. % R091
     \item Un compte de fonds propres n'a pas de miroir~: rôles \emph{Capital}, \emph{Autres fonds propres}, \emph{Bénéfice/perte reporté} et \emph{Résultat de l'exercice}. % R092
     \item Plusieurs comptes peuvent partager un miroir, par exemple plusieurs comptes bancaires et un seul compte de découvert. % R093
-    \item Ne donnez pas de parent au miroir. Créer 6900.1 sous 6900 fermerait 6900 à la saisie. % R094
+    \item Ne donnez pas de parent au miroir. Un compte ordinaire qui reçoit un sous-compte se ferme à la saisie. Kesh refuse même 6900.1 sous 6900, désigné d'office pour les frais bancaires (\S\ref{sec:compte-imputable}). % R094
     \item En comptabilité multi-devises, un compte miroir ne convient pas aux différences de change, car il n'est pas postable. Si vous suivez l'exemple ci-dessus, désignez 6950.1 pour les gains et pour les pertes. % R095
 \end{itemize}
 
@@ -734,7 +736,7 @@ Pour lever un gel, en tant qu'administrateur~:
     \item Les deux gels refusent de créer ou de supprimer une écriture jusqu'à la borne. Ils refusent aussi d'en changer la date, un compte, un montant ou l'ordre des lignes. % R156
     \item Ils refusent de même d'amener une écriture dans la période gelée, ou d'y ajouter une ligne sur le compte. % R157
     \item Le gel des montants laisse modifier le journal, le libellé, les codes TVA, les comptes analytiques, les justificatifs et le lettrage. % R158
-    \item Le gel complet refuse aussi ces changements, y compris le lettrage et le délettrage à la main. % R159
+    \item Le gel complet refuse aussi ces changements, y compris le lettrage et le délettrage à la main. Seuls les justificatifs d'une facture fournisseur se joignent et se détachent encore. % R159
     \item Une facture dont l'écriture est gelée ne revient pas en brouillon, qu'elle soit client ou fournisseur. % R160
     \item L'annulation d'un règlement, d'un paiement ou d'une facture fournisseur prend la date d'origine. Elle est donc refusée si cette date est gelée. Il en va de même d'une réconciliation qu'on défait. % R161
     \item Dans un lot de réconciliations, seule la proposition gelée est refusée. % R162
@@ -748,7 +750,7 @@ Pour lever un gel, en tant qu'administrateur~:
     \item Un règlement daté après la borne, même si la créance est gelée, et son lettrage. % R164
 \end{itemize}
 
-Pour une annulation refusée, demandez à un administrateur de lever le gel. L'annulation d'un règlement, d'un paiement ou d'une facture fournisseur n'annonce pas le gel d'avance~: le refus vient au clic. La fiche d'une écriture, elle, dit pourquoi elle est figée (\S\ref{sec:ecriture-lecture-seule}). % R165
+Pour une annulation refusée, demandez à un administrateur de lever le gel. Le gel ne s'annonce pas d'avance pour l'annulation d'un règlement, d'un paiement, d'une facture fournisseur ou d'une réconciliation, ni pour le retour en brouillon. Le refus vient au clic. La fiche d'un lettrage, elle, l'annonce, et celle d'une écriture dit pourquoi elle est figée (\S\ref{sec:ecriture-lecture-seule}). % R165
 
 %%── 17 ──
 \subsection{Les comptes de clôture 9000, 9100 et 9200}\label{sec:comptes-de-cloture}

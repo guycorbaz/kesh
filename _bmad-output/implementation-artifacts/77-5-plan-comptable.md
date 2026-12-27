@@ -20,7 +20,7 @@ pas un groupe. Il décrivait une suppression de compte qui n'existe pas et donna
 
 Toutes les étiquettes de l'ancien texte sont gardées. Neuves : `sec:lire-plan`, `sec:compte-imputable`, `sec:changer-type-compte`,
 `sec:roles-comptes`. Le titre « Réorganiser le plan comptable » est cité par six messages d'erreur : il ne change pas. R1733 et R1244 à R1259
-gardent leur numéro ; les autres vont de R001 à R172.
+gardent leur numéro ; les autres vont de R001 à R179.
 
 ## Recoupements
 
@@ -115,9 +115,12 @@ Chaque règle a été lue au code de cette base. « dépôt » : `crates/kesh-db
 | R173 | Frais de rappel, parent refusé | dépôt `company_invoice_settings.rs:104, 157-161, 178-185`, lu par `accounts.rs:3755` |
 | R174 | Arrondi et soldes contrôlés à l'emploi | dépôt `company_invoice_settings.rs:851-935` ; appels `invoices.rs:2800`, `invoice_settlements_write.rs:358, 389` |
 | R175 | Frais de rappel contrôlés à l'emploi | dépôt `company_dunning_settings.rs:217-240` ; appel `invoice_settlements_write.rs:345` |
-| R176 | Type d'un compte de change | dépôt `accounts.rs:1103-1118, 3424-3433` |
+| R176, R179 | Type d'un compte de change, de conversion | dépôt `accounts.rs:1103-1118, 3424-3433` |
 | R177 | Types des comptes désignés | dépôt `company_invoice_settings.rs:918-928, 985-1000` ; `company_dunning_settings.rs:228` |
 | R178 | Parent d'un groupe | feat `group-proposals.ts:488-495` |
+| R159, justificatifs | Permis sous gel complet | api `routes/imported_supplier_invoices.rs:596-760` ; dépôt `imported_supplier_invoices.rs:278, 349` (aucune lecture de gel) |
+| R165, compléments | Réconciliation, brouillon, lettrage | dépôt `reconciliation_cancel.rs:645-660` ; feat fournisseur `supplier-invoice-unvalidate.ts:72` (message de la réponse) ; dépôt `letterings.rs:2360-2366, 2643` |
+| R177, compléments | Produit, décompte TVA | dépôt `invoices.rs:916` ; api `routes/company_invoice_settings.rs:473-500` |
 | R166 à R169 | Comptes de clôture | plans livrés (`postable: false`) ; dépôt :169 ; contre-passation permise : dépôt `journal_entries.rs:5015-5032` |
 | R170 | À côté, non sous | conséquence de R020 et R023 |
 | R049, R171, R172 | Conseils | — |
@@ -132,7 +135,7 @@ Chaque règle a été lue au code de cette base. « dépôt » : `crates/kesh-db
 - **Incomplet** : pour un rôle repris pendant l'archivage, l'ancien texte demandait de le retirer à l'autre compte. Kesh offre
   *Réactiver sans le rôle*.
 - **Faux** : un bouton « Réactiver » nommé. C'est une icône sans infobulle, comme le crayon et la boîte d'archives.
-- **Faux** : seules la fiche d'un lettrage et celle d'une écriture annoncent un gel. La fiche d'une facture fournisseur l'annonce aussi.
+- La fiche d'un lettrage annonce un gel d'avance ; celle d'une facture fournisseur, non : son message ne vient qu'au refus du serveur (corrigé en passe 2).
 - Mentions de version, codes d'erreur et nom d'une banque réelle : retirés. L'encadré sur les rôles pré-attribués à une ancienne mise à jour
   et celui sur les à-nouveaux passés par le 9000 sont retirés.
 - Cas rare non repris : un compte actif au parent archivé, issu de données anciennes, s'imprime au premier niveau (ancien R1247).
@@ -156,18 +159,38 @@ Chaque règle a été lue au code de cette base. « dépôt » : `crates/kesh-db
 
 - Manuel utilisateur : le chapitre « Plan comptable » est réécrit en langage clair (refs #1507).
 
+## Exemples de sous-comptes : liste close
+
+Recherche : tout `NNN.N` ou `NNNN.N` des chapitres utilisateur et administration, montants, dates et adresses écartés à la main ; puis toute
+mention de « sous-compte ». Comptes désignés d'office par les plans livrés : 1100, 1171, 2000, 2200, 2206, 3000, 3800, 3805, 6900, 6940
+(rôles, `writeOffNature`, `roundingDifference` ; 3800 manque au plan association).
+
+| Exemple | Endroit | Rangé sous | Verdict |
+|---|---|---|---|
+| 3000.1, 3000.2 | plan-comptable | 30 | admis : 3000 reste à côté |
+| 1200.1, 1200.2 | plan-comptable | 10 | admis |
+| 3200.1, 3200.2, 3300.1, 3300.2 | plan-comptable | 30 | admis |
+| 4000.1, 4000.2 | plan-comptable | 40 | admis |
+| 650.1, 650.2 | plan-comptable, glossaire | 650, groupe à créer | admis |
+| 1040.1, 2100.1, 6950.1 | plan-comptable, rapports-comptables | aucun parent | admis |
+| 6900.1 | plan-comptable, rapports-comptables | aucun parent | admis ; sous 6900, refusé, et R094 le dit |
+| 3200.1 | facturation | à côté de 3200 | admis |
+| 1100.1 | glossaire | 1100 | **refusé** : remplacé en passe 2 |
+
+Le manuel d'administration n'a aucun exemple de sous-compte.
+
 ## Dev Agent Record
 
 | Mesure | Avant | Après |
 |---|---|---|
-| Phrases | 327 | 574 |
+| Phrases | 327 | 581 |
 | Mots par phrase, moyenne | 25,6 | 9,9 |
 | Plus longue phrase | 146 mots | 25 mots |
 | Phrases au-dessus du seuil | 129 | 0 |
 | Paragraphes de plus de cinq phrases | 9 | 0 |
 | Erreurs de structure | 34 | 0 |
 
-- `langage-clair.py` `mesure`, `glossaire`, `structure` : verts, 0 terme à éviter, 18 sous-sections, 195 marqueurs distincts.
+- `langage-clair.py` `mesure`, `glossaire`, `structure` : verts, 0 terme à éviter, 18 sous-sections, 196 marqueurs distincts.
 - Manuel construit hors du dépôt (`make user`) : aucune référence indéfinie ; pages du chapitre regardées.
 - `textes_coherents`, premier passage : 79 réussis, 2 rouges, dus à ce chapitre (comptes 3010 et suivants absents des plans livrés ; phrase
   « Kesh fournit trois plans comptables » attendue). Texte corrigé. Le second passage n'a jamais eu de place mem-guard ;
@@ -190,3 +213,11 @@ Chaque règle a été lue au code de cette base. « dépôt » : `crates/kesh-db
   - R160 et R165 : établis au code ; R165 nomme désormais les annulations visées.
   - Propagation : l'exemple de `facturation.tex` créait 3200.1 comme **sous-compte** de 3200 et créditait ensuite 3200, devenu non postable ;
     « à côté du 3200 ».
+- 2026-12-27, passe 2 (Opus, ciblée) : 0 CRITICAL, 0 HIGH, 3 MEDIUM, 5 LOW ; tous retenus, prémisses relues au code, corrigés en un lot.
+  - Règles jamais contrôlées en revue, relues au code : R002, R005, R008, R010, R011, R014, R015, R049, R074, R103, R108, R132, R134, R135,
+    R141, R1244 à R1259, R1733. Toutes conformes ; deux précisées : R1257 (niveaux suivants) et R1258 (un numéro aussi).
+  - Preuves : `account-options.ts:216` (R002) ; `accounts/+page.svelte:735-757, 868-880, 898-905` (R005, R1245, R1246, R1733) ;
+    `pdf/plan.rs:100-185` et `pdf.rs:56, 657` (R008, R1247 à R1254) ; `csv.rs:1248-1275` et `kesh-core/src/csv.rs:34` (R1255 à R1258) ;
+    `routes/accounts.rs:612-655` et `reports.rs:1192` (R1259) ; `entities/account.rs:633` (R010 : la modification ne porte pas de numéro) ;
+    `accounts.rs:318-470` (R011), `:2068` (R108), `:2366-2480` (R132, R134), `:2734` (R134) ; `AccountVatDefaultField.svelte:44` (R074) ;
+    `routes/accounts.rs:851` (R103) ; `company_invoice_settings.rs:446-505` et `settings/invoicing/+page.svelte:222` (R141).
