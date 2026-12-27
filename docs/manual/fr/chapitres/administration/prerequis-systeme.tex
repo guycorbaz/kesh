@@ -46,7 +46,7 @@ docker compose version
 
 \begin{itemize}
     \item Il faut le plugin Compose, celui de la commande \texttt{docker compose}. Les fichiers fournis emploient cette commande. % R003
-    \item Le fichier \keshpath{docker-compose.yml} fournit la base, MariaDB~10.11. Sur un NAS Synology, vous fournissez la vôtre, en version 10.11 ou plus récente (\S\ref{sec:synology}). % R004
+    \item Le fichier \keshpath{docker-compose.yml} fournit la base, MariaDB~10.11. Sur un NAS Synology, vous fournissez la vôtre, en version 10.11 ou plus récente (\S\ref{sec:synology}). Sous une version plus ancienne que le minimum (\S\ref{sec:maj-0-17-5}), Kesh démarre, l'écrit au journal, et la liste des factures fournisseur triée par numéro interne échoue. % R004
     \item En production, il faut un proxy HTTPS, comme Nginx ou Caddy (\S\ref{sec:servir-https}). % R005
     \item Prévoyez aussi la sauvegarde de la base (\S\ref{sec:script-sauvegarde}). Répéter une clôture sur une copie demande en plus une version récente de Compose (\S\ref{sec:repetition-cloture}).
 \end{itemize}

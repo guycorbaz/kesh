@@ -94,6 +94,28 @@ impl VersionError {
     }
 }
 
+/// La plus ancienne version de MariaDB qui porte tout ce que Kesh emploie :
+/// `NATURAL_SORT_KEY` (tri des factures fournisseur par numéro interne) date de la
+/// 10.7 (#946).
+pub const MARIADB_MINIMUM: (u32, u32) = (10, 7);
+
+/// Vrai si la version rendue par `SELECT VERSION()` est sous [`MARIADB_MINIMUM`] ;
+/// `None` si son début ne se lit pas comme `majeur.mineur`.
+pub fn mariadb_trop_ancienne(version: &str) -> Option<bool> {
+    let debut = version
+        .split(|c: char| !c.is_ascii_digit() && c != '.')
+        .next()?;
+    let mut nombres = debut.split('.').map(str::parse::<u32>);
+    let majeur = nombres.next()?.ok()?;
+    let mineur = nombres.next()?.ok()?;
+    Some((majeur, mineur) < MARIADB_MINIMUM)
+}
+
+/// La version du serveur, telle que `SELECT VERSION()` la rend.
+pub async fn lire_version_mariadb(pool: &MySqlPool) -> Result<String, sqlx::Error> {
+    sqlx::query_scalar("SELECT VERSION()").fetch_one(pool).await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -129,6 +151,33 @@ mod tests {
             }
             _ => panic!("expected InvalidSemver variant"),
         }
+    }
+
+    // --- #946 : version minimale de MariaDB ---
+
+    /// `10.11` et `10.7` : la comparaison est numérique, non textuelle.
+    #[test]
+    fn mariadb_trop_ancienne_946() {
+        for (version, attendu) in [
+            ("10.6.18-MariaDB", Some(true)),
+            ("10.3.39-MariaDB-log", Some(true)),
+            ("9.9.9", Some(true)),
+            ("10.7.0", Some(false)),
+            ("10.11.6-MariaDB-ubu2204", Some(false)),
+            ("11.4.2-MariaDB", Some(false)),
+            ("", None),
+            ("abc", None),
+            ("10", None),
+        ] {
+            assert_eq!(mariadb_trop_ancienne(version), attendu, "{version:?}");
+        }
+    }
+
+    /// Le serveur de test a une version lisible, et elle suffit.
+    #[sqlx::test(migrations = "./test-schema")]
+    async fn le_serveur_de_test_suffit_946(pool: MySqlPool) {
+        let version = lire_version_mariadb(&pool).await.expect("SELECT VERSION()");
+        assert_eq!(mariadb_trop_ancienne(&version), Some(false), "{version}");
     }
 
     // --- Story 17-3c : check_import_version_compat (pure, pas de DB) ---
