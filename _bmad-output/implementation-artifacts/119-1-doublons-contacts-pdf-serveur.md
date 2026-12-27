@@ -1,6 +1,6 @@
 # Story 119-1 : doublons de factures fournisseur, contacts, PDF et serveur (lot de 11 bugs simples)
 
-Status: review
+Status: done
 
 *Fiche rédigée le 2026-12-27 (Opus 5.6), équivalent de `bmad-create-story` sans interaction, code lu à `51c57eb72` (branche `epic/119-bugs-simples`, code identique à `main` `d739ad788`). Fichier d'epic : `_bmad-output/planning-artifacts/epic-119-bugs-simples.md`, § *119-1*. Rien n'a été compilé ni exécuté à la rédaction : aucun test n'a été vu rouge. Release visée : v0.30.0 (provisoire). Ni migration, ni changement d'API, ni code de TVA.*
 
@@ -258,7 +258,7 @@ Les tests qui ne font que mettre en forme un message déjà reçu (`invoice_pdf_
 - [x] 1 à 11. Une par section : test rouge, correctif, manuel, commit.
 - [x] 12. Greper chaque symptôme corrigé (commentaires, manuels, tests) ; cocher la règle « manuel » de chaque section.
 - [x] 13. Contrôle de recoupement : `git diff --name-only` de la story contre les branches de la TVA, de l'Epic 41, de l'Epic 115 et de l'Epic 118.
-- [ ] 14. Gate Rust complet et E2E complet à la clôture ; `textes_coherents` lancé, non modifié.
+- [x] 14. Gate Rust complet et E2E complet à la clôture ; `textes_coherents` lancé, non modifié.
 - [x] 15. PDF avant et après (désignation « −50 », numéro de client en capitales, coordonnées larges, nom entre guillemets courbes), et un pain.001 au nom « L’Atelier », validé par `xmllint`, hors du dépôt, données inventées.
 
 ## Notes de version (à reprendre au CHANGELOG)
@@ -314,6 +314,7 @@ Les tests qui ne font que mettre en forme un message déjà reçu (`invoice_pdf_
   - L2 et L6 : angles morts écrits. #2297 et #2298 reportées.
   - Deux tests vus rouges, puis verts. Rejoués sur le code remédié : fmt, clippy, `textes_coherents` (81), nextest ciblé (1342, 29 et 357 tests, les binaires du nom de la société et de l'assistant en plus), construction des manuels.
 - 2026-12-27 : passe 2 ciblée (Opus 5.6) sur `8cbc50fa4`, 0/0/0/4, textes seulement : L1 et L3 en angles morts, L4 au § 10 ; L2 (grec et cyrillique du pain.001) est portée par #2297, que l'orchestrateur complète. **Revue de code terminée** : 0/0/0/7 (Sonnet), puis 0/0/0/4 (Opus).
+- 2026-12-27 — clôture : gate complet et E2E complet verts sur `348b1294c` (119-1 et 119-6 réunies) : `gate-ci.sh` 9 983 tests passés, 0 échec ; E2E 887 passés, 28 ignorés, 7 échecs, tous de la KF-029 (`mode-expert`:26 et :41, `onboarding`:57, :77 et :150, `onboarding-path-b`:65 et :92). **Story close.**
 
 ## Dev Agent Record
 
