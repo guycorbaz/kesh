@@ -26,7 +26,7 @@
 //! | 2 | 0     | true          | INSERT stub + admin (bootstrap déclaratif, ≡ v011-2)           |
 //! | 3 | > 0   | false         | no-op (régime nominal ; la réparation l'a précédé)             |
 //! | 4 | > 0   | true, match user, hash identique | no-op silencieux + warn « retirer les vars » |
-//! | 5 | > 0   | true, match user, hash diff | **RECOVERY** : warn préventif + tx atomique UPDATE+audit_log + revoke_all + error! |
+//! | 5 | > 0   | true, match user, hash diff | **RECOVERY** : warn préventif + une transaction (UPDATE + audit_log + revoke_all) + error! ; une étape échoue : rien ne change, erreur rendue |
 //! | 6 | > 0   | true, no match  | no-op + warn « no user matches KESH_ADMIN_USERNAME=<x> »      |
 //!
 //! Retourne le `user_count` post-bootstrap (utilisé par `main.rs` pour
@@ -310,8 +310,14 @@ pub async fn ensure_admin_user(pool: &MySqlPool, config: &Config) -> Result<i64,
                         // Hash du nouveau password (hors transaction, calcul CPU).
                         let new_hash = hash_password_async(admin_password).await?;
 
-                        // Transaction atomique : UPDATE password + INSERT audit_log.
-                        // Rollback si l'un des deux échoue → password inchangé.
+                        // Une seule transaction (Story 113-6a, #958) : le mot de
+                        // passe, l'entrée d'audit et la fermeture des sessions du
+                        // compte. Si une étape échoue, la transaction est annulée
+                        // et l'erreur remonte : rien n'a changé — l'ancien mot de
+                        // passe vaut, aucune entrée, les sessions restent
+                        // ouvertes — et `main.rs` arrête le démarrage. Le compte
+                        // est écrit en premier, avant `refresh_tokens` (la règle
+                        // commune, cf. `routes::auth::refresh`).
                         let mut tx = pool
                             .begin()
                             .await
@@ -342,16 +348,6 @@ pub async fn ensure_admin_user(pool: &MySqlPool, config: &Config) -> Result<i64,
                         )
                         .await?;
 
-                        tx.commit()
-                            .await
-                            .map_err(|e| AppError::Internal(format!("recovery tx commit: {e}")))?;
-
-                        // Post-commit best-effort : revoke refresh tokens + error! log final.
-                        // `let _ = ...` ignore l'erreur (limitation L2 documentée).
-                        // Best-effort revoke (cf. L2 limitation v0.2). On loggue
-                        // l'erreur pour traçabilité plutôt que `let _ = ...` qui
-                        // ferait perdre le diagnostic en cas de revoke fail.
-                        //
                         // **Reason `"password_change"`** : la contrainte CHECK
                         // `chk_refresh_tokens_revoked_reason` (migration
                         // `20260406000001`) limite à 5 valeurs whitelist
@@ -361,18 +357,24 @@ pub async fn ensure_admin_user(pool: &MySqlPool, config: &Config) -> Result<i64,
                         // Le motif détaillé est dans `audit_log.action = "admin_break_glass_reset"`
                         // (VARCHAR libre). Évite une migration `ALTER CHECK`
                         // dédiée pour v0.1.2.
-                        match refresh_tokens::revoke_all_for_user(pool, u.id, "password_change")
+                        let revoked_count = refresh_tokens::revoke_all_for_user_in_tx(
+                            &mut tx,
+                            u.id,
+                            "password_change",
+                        )
+                        .await
+                        .map_err(|e| {
+                            AppError::Internal(format!("recovery revoke sessions: {e}"))
+                        })?;
+
+                        tx.commit()
                             .await
-                        {
-                            Ok(count) => tracing::info!(
-                                revoked_count = count,
-                                "bootstrap: refresh tokens révoqués post-recovery"
-                            ),
-                            Err(e) => tracing::warn!(
-                                error = %e,
-                                "bootstrap: échec revoke refresh tokens post-recovery (non-fatal)"
-                            ),
-                        }
+                            .map_err(|e| AppError::Internal(format!("recovery tx commit: {e}")))?;
+
+                        tracing::info!(
+                            revoked_count,
+                            "bootstrap: refresh tokens révoqués avec le recovery"
+                        );
 
                         tracing::error!(
                             username = %u.username,
@@ -865,6 +867,15 @@ mod tests {
             "both refresh tokens must be revoked, full state: {:?}",
             all_tokens
         );
+        // Story 113-6a (#958) : le compte n'a plus aucune session non révoquée.
+        let restantes: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM refresh_tokens WHERE user_id = ? AND revoked_at IS NULL",
+        )
+        .bind(admin_id)
+        .fetch_one(&pool)
+        .await
+        .expect("remaining count");
+        assert_eq!(restantes, 0, "no live session must remain");
     }
 
     /// Cas 6 (NEW v011-5) — env set, no match username : no-op + warn.
@@ -958,6 +969,11 @@ mod tests {
     /// Pour un test rollback réel : il faudrait soit injecter un trait mockable,
     /// soit casser le schéma audit_log temporairement (TRUNCATE puis ré-INSERT
     /// admin avec un id désaligné). Hors scope v011-5 — limitation documentée.
+    ///
+    /// Depuis la Story 113-6a (#958), l'annulation réelle est testée sur la
+    /// fermeture des sessions :
+    /// `reinitialisation_d_urgence_inchangee_si_la_fermeture_echoue`
+    /// (`tests/auth_audit_e2e.rs`).
     #[sqlx::test(migrations = "../kesh-db/test-schema")]
     async fn bootstrap_recovery_atomicity_smoke(pool: MySqlPool) {
         sqlx::query(

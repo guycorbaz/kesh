@@ -81,6 +81,15 @@ Ce manuel décrit la dernière version de Kesh. Si votre installation est plus a
 Les chapitres réécrits ne citent aucune version : ils disent la règle d'aujourd'hui.
 L'annexe porte au plus les quinze dernières versions, et se complète au fil de la réécriture des chapitres. Pour le reste, lisez les notes de version publiées sur GitHub.
 
+\paragraph{Version 0.30.0.}
+Sur un compte PayPal, Wise ou Stripe, Kesh ne propose plus une transaction déjà passée au journal, et refuse de l'écrire. Il faut que le libellé de l'écriture porte son identifiant, sur le même compte, pour le même montant et dans le même sens (\S\ref{sec:prestataire-une-fois}). Si vous passez des écritures à la main sur un tel compte, contrôlez vos livres~: la même section dit comment.
+Sur la fiche d'une facture, le prix unitaire s'affiche avec ses quatre décimales quand il porte une fraction de centime (\S\ref{sec:facturation})~; avant, il était arrondi à l'affichage.
+Quand une facture d'un exercice clôturé ne peut pas repasser en brouillon, le message propose l'avoir. Le bandeau qui signale une base indisponible ne promet plus de réessai~: il invite à vérifier votre dernière opération.
+Le journal d'audit refuse d'exporter une période inversée, avec le même message que la liste (\S\ref{sec:tracabilite-consulter}). L'entrée «~Vol de jeton détecté, sessions révoquées~» s'intitule désormais «~Jeton de session réutilisé, sessions fermées~».
+Le formulaire de profil bancaire, les pages \emph{Utilisateurs} et \emph{Carnet d'adresses} et la fiche d'une écriture suivent la langue de l'installation.
+Le nom d'un fichier exporté ne commence plus par un tiret.
+Dans un cas rare, par sécurité, se déconnecter ferme aussi vos sessions sur d'autres appareils (\S\ref{sec:se-connecter}).
+
 \paragraph{Version 0.29.0.}
 Les factures, les avoirs, les articles et les factures fournisseur portent un code TVA par ligne, que le décompte de TVA compte directement (\S\ref{sec:codes-tva}, \S\ref{sec:code-tva-facture-fournisseur}). Kesh propose le code, sans l'imposer~; mais dans une année assujettie en méthode effective, une ligne chiffrée sans code est refusée à la validation. Avant cette version, la TVA des pièces ne se comptait que par taux.
 Un avoir ou un solde (escompte, perte) reprend le code de la vente qu'il diminue et compte dans sa période. Le contact porte un numéro TVA. Une case \emph{Autoliquidation par le preneur} figure sur la facture, qui imprime alors la mention (\S\ref{sec:facture-plusieurs-pages}). Le PDF d'une facture montre le net, la TVA par taux et le brut.
@@ -160,20 +169,6 @@ Un compte qui porte des écritures, ou que la facturation ou un article emploie,
 \paragraph{Version 0.21.0.}
 Une annulation (rapprochement, règlement, paiement) contre-passe à la date de l'écriture d'origine, dans son exercice.
 Avant, l'annulation d'un rapprochement prenait la date du jour. Une telle annulation, faite après la date d'un relevé, peut laisser un écart sans cause réelle au tableau de bord (\S\ref{sec:releve-et-ecart}).
-
-\paragraph{Version 0.20.0.}
-Le journal d'audit affiche l'heure de Zurich (\S\ref{sec:tracabilite-consulter})~; avant, il affichait l'heure du poste.
-L'export des réglages de facturation écrit le plafond du règlement groupé à quatre décimales, tel que la base le garde.
-Un sous-compte réactivé rend son compte parent non postable. Il ne se réactive plus sous un compte lié à un compte bancaire (\S\ref{sec:suppression-compte}).
-
-\paragraph{Version 0.19.1.}
-Les montants ambigus sont refusés : \texttt{1.250} n'est plus lu comme un franc vingt-cinq.
-Cela vaut pour le prix d'un article, les frais d'un niveau de rappel, le montant minimal d'une facture et les bornes du filtre des écritures.
-Avant cette version, un prix d'article ou un montant minimal tapé ainsi était lu comme un franc vingt-cinq, sans avertissement.
-Relisez donc vos articles et votre montant minimal. Relisez aussi les factures qui ont repris un tel prix.
-Écrivez \texttt{1'250} pour mille deux cent cinquante francs, ou \texttt{1.25} pour un franc vingt-cinq.
-L'assistant de démarrage contrôle le nom et l'adresse de la société comme la QR-facture. Avant cette version, un nom trop long ou un caractère refusé ne l'était qu'à la première QR-facture.
-Un contact au nom fait seulement de caractères invisibles est refusé, comme un pays saisi sans adresse (\S\ref{sec:carnet-adresses}).
 
 \subsection{Raccourcis clavier}
 

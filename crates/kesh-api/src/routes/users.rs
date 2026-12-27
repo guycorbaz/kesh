@@ -355,16 +355,15 @@ pub async fn update_user(
         )
         .await?;
     }
+
+    // Story 113-3 : une désactivation ferme les sessions du compte dans la même
+    // transaction que le changement et son entrée d'audit — une panne annule tout.
+    if is_deactivating {
+        refresh_tokens::revoke_all_for_user_in_tx(&mut tx, id, "admin_disable").await?;
+    }
     tx.commit()
         .await
         .map_err(|e| AppError::Database(map_db_error(e)))?;
-
-    // Révoquer les sessions si désactivation.
-    // ⚠️ Story 25-1b : cet appel reste HORS de la transaction — il prend le pool,
-    // donc une seconde connexion sur les cinq. Le découplage est assumé.
-    if is_deactivating {
-        refresh_tokens::revoke_all_for_user(&state.pool, id, "admin_disable").await?;
-    }
 
     tracing::info!(user_id = id, role = ?updated.role, active = updated.active, "user updated");
 
@@ -434,12 +433,11 @@ pub async fn disable_user(
         )
         .await?;
     }
+    // Invalider toutes les sessions, dans la même transaction (cf. `update_user`).
+    refresh_tokens::revoke_all_for_user_in_tx(&mut tx, id, "admin_disable").await?;
     tx.commit()
         .await
         .map_err(|e| AppError::Database(map_db_error(e)))?;
-
-    // Invalider toutes les sessions (hors transaction, cf. `update_user`).
-    refresh_tokens::revoke_all_for_user(&state.pool, id, "admin_disable").await?;
     tracing::info!(user_id = id, "user disabled + sessions revoked");
 
     Ok(Json(UserResponse::from(updated)))
@@ -485,12 +483,11 @@ pub async fn reset_password(
         ),
     )
     .await?;
+    // Invalider toutes les sessions de l'utilisateur cible, dans la même transaction.
+    refresh_tokens::revoke_all_for_user_in_tx(&mut tx, id, "password_change").await?;
     tx.commit()
         .await
         .map_err(|e| AppError::Database(map_db_error(e)))?;
-
-    // Invalider toutes les sessions de l'utilisateur cible
-    refresh_tokens::revoke_all_for_user(&state.pool, id, "password_change").await?;
 
     // Re-fetch pour avoir la version mise à jour
     let user = users::find_by_id_in_company(&state.pool, id, current_user.company_id)

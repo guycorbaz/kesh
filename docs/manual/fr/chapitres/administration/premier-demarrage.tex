@@ -340,10 +340,10 @@ KESH_ADMIN_PASSWORD=<nouveau mot de passe>
     \item Kesh écrit deux messages au journal~: % R1339
     \begin{itemize}
         \item un avertissement, précédé d'un symbole d'avertissement~: «~Recovery break-glass déclenché pour user '<nom>' --- si vous avez changé votre mot de passe via l'UI, votre mdp sera écrasé par KESH\_ADMIN\_PASSWORD. Pour annuler : Ctrl-C + retirer la var de .env + redémarrer.~»~;
-        \item une erreur, précédée d'un symbole de cadenas ouvert~: «~Recovery effectué --- RETIRER LES VARS DE .ENV~».
+        \item quand la réinitialisation aboutit, une erreur, précédée d'un symbole de cadenas ouvert~: «~Recovery effectué --- RETIRER LES VARS DE .ENV~».
     \end{itemize}
-    \item La fin du premier message ne convient pas à un conteneur lancé par \texttt{up -d}. Ce message précède de peu le remplacement. Il ne laisse pas le temps d'annuler~: Kesh a déjà écrit le nouveau mot de passe quand vous le lisez. Après coup, retirez les variables de \keshpath{.env} et appliquez comme aux deux dernières étapes. Aucun remplacement n'a alors lieu au démarrage suivant~: un \texttt{restart} ne relit pas \keshpath{.env} (\S\ref{sec:fermer-acces}).
-    \item Si Kesh ne peut pas révoquer les sessions du compte, il avertit au journal et remplace quand même le mot de passe. Les sessions et la trace d'audit sont au \S\ref{sec:admin-reset}. % R1341
+    \item La fin du premier message ne convient pas à un conteneur lancé par \texttt{up -d}. Ce message précède de peu le remplacement. Il ne laisse pas le temps d'annuler~: quand la réinitialisation aboutit, Kesh a déjà écrit le nouveau mot de passe quand vous le lisez. Après coup, retirez les variables de \keshpath{.env} et appliquez comme aux deux dernières étapes. Aucun remplacement n'a alors lieu au démarrage suivant~: un \texttt{restart} ne relit pas \keshpath{.env} (\S\ref{sec:fermer-acces}).
+    \item La réinitialisation se fait d'un bloc (\S\ref{sec:admin-reset})~: si une étape échoue, rien n'est changé~; Kesh écrit au journal une erreur qui commence par «~Échec du bootstrap admin~» et ne démarre pas. Lancé par Docker, le conteneur redémarre et rejoue la procédure jusqu'à ce que la cause soit levée. Corrigez la cause, ou retirez les variables de \keshpath{.env} et appliquez pour démarrer sans réinitialiser~: l'ancien mot de passe vaut alors toujours. % R1341
     \item Tant que les variables restent dans \keshpath{.env}, Kesh écrit à chaque démarrage «~bootstrap: vars .env présentes mais hash inchangé --- RETIRER LES VARS DE .ENV~». Il ne change rien à la base. % R1342
     \item Tant que \texttt{KESH\_ADMIN\_PASSWORD} reste dans \keshpath{.env}, qui lit ce fichier connaît le mot de passe que Kesh donne à l'administrateur, et peut s'en servir. Qui peut écrire ce fichier peut le remplacer~: Kesh l'applique au démarrage suivant. Réservez le fichier à son propriétaire (\S\ref{sec:poser-secrets}). % R1344
     \item Un mot de passe changé dans Kesh est écrasé au démarrage suivant tant que les variables restent posées (\S\ref{sec:fermer-acces}).
@@ -470,9 +470,9 @@ Un administrateur crée, modifie et désactive les utilisateurs de sa société.
 \begin{itemize}
     \item Kesh ne désactive ni ne rétrograde le dernier administrateur actif. % R1519
     \item Un administrateur ne peut pas désactiver son propre compte. % R1520
-    \item Un administrateur réinitialise le mot de passe de tout utilisateur de sa société, le sien compris~; les sessions du compte ne se renouvellent plus et se ferment au plus tard à l'échéance de leur jeton d'accès. Le mot de passe respecte la longueur minimale (\S\ref{sec:configuration}). % R1521
+    \item Un administrateur réinitialise le mot de passe de tout utilisateur de sa société, le sien compris~; les sessions du compte ne se renouvellent plus et se ferment au plus tard à l'échéance de leur jeton d'accès (\S\ref{sec:auth-jwt}). Le mot de passe respecte la longueur minimale (\S\ref{sec:configuration}). % R1521
     \item Kesh refuse le caractère \texttt{@} dans un nom d'utilisateur, comme à l'écran \keshpath{/setup}. % R1522
-    \item Un utilisateur désactivé garde sa session jusqu'à l'échéance de son jeton d'accès. Ses clés d'API s'arrêtent aussitôt (\S\ref{sec:api-keys}). % R1523
+    \item Un utilisateur désactivé garde sa session jusqu'à l'échéance de son jeton d'accès (\S\ref{sec:auth-jwt}). Ses clés d'API s'arrêtent aussitôt (\S\ref{sec:api-keys}). % R1523
     \item Le nom d'utilisateur compte de 1 à 64 caractères. Le mot de passe respecte la longueur minimale (\S\ref{sec:configuration}) et l'e-mail, facultatif, doit avoir un format valide. % R1524
     \item Le nom d'utilisateur est unique pour toute l'installation, sans distinction de majuscule ou de minuscule. % R1525
     \item Le mot de passe et sa confirmation doivent être identiques, à la création comme à la réinitialisation. % R1977

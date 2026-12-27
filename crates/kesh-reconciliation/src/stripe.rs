@@ -182,13 +182,13 @@ pub fn stripe_ids_in(text: &str) -> Vec<String> {
 ///   qu'ils accompagnent. Le libellé de leur écriture, la ligne du rapport
 ///   (`Frais Stripe · … BRUT - txn_… (…) - po_…`), ne le porte pas, sauf si
 ///   la description de la vente le cite, et nomme le **versement** (`po_…`) ;
-///   le garde est la **présélection**, non le nom : l'écriture des frais n'a
-///   de ligne sur aucun autre compte bancaire, et la présélection « déjà
-///   comptabilisée » exige une transaction d'un autre compte qui lui soit
-///   rapprochée, et un mouvement sur le compte du solde égal au montant de la
-///   transaction, comme pour les frais PayPal (`…/link-entry` refuse d'y
-///   rattacher une réception : l'écriture des frais n'a pas de mouvement sur
-///   le compte de la banque) ;
+///   le garde est la **présélection**, non le nom : la décision « déjà
+///   comptabilisée » exige un mouvement sur le compte du solde égal au montant
+///   de la transaction, et une écriture soit rapprochée de l'autre côté — celle
+///   des frais n'a de ligne sur aucun autre compte bancaire —, soit libre de
+///   toute transaction du solde — celle des frais est rapprochée d'eux (#2302 ;
+///   `…/link-entry` refuse d'y rattacher une réception : elle n'a pas de
+///   mouvement sur le compte de la banque) ;
 /// - remboursement, autre catégorie : l'objet lié (`re_…`…), ou aucune ; ces
 ///   genres n'écrivent pas.
 fn match_key(t: &BankTransaction) -> Option<&str> {
@@ -283,6 +283,7 @@ pub const SPEC: ProviderSpec = ProviderSpec {
     provider: PROVIDER,
     classify,
     match_key,
+    name_key: match_key,
     extract_ids: stripe_ids_in,
     same_key_kind,
     conversion_match: no_conversion,
@@ -440,7 +441,7 @@ pub struct StripeReviewInput<'a> {
     /// Les versements de l'exercice rapprochés dont l'écriture n'est pointée
     /// par aucune transaction d'un autre compte bancaire.
     pub unreceived_payouts: &'a [BankTransaction],
-    /// Les transactions pending **déjà comptabilisées** de l'autre côté :
+    /// Les transactions pending **déjà comptabilisées** :
     /// transaction → écriture, lues par la revue commune
     /// (`LoadedReview::already_posted` de la route). Un versement qui y figure
     /// va « à examiner » sous [`crate::provider_review::REVIEW_ALREADY_POSTED`],
@@ -513,7 +514,9 @@ pub fn complete_review(
 /// été détaché (annulation du seul côté Stripe, qui ne retire que le lien), et
 /// qui le **nomme** (son libellé porte son `po_…`, [`match_key`]) ou, par
 /// prudence, ne porte aucun `po_…` (un `ch_…` ou un `py_…` cité ne compte
-/// pas : [`same_key_kind`] ; `first_naming_entry` de la revue commune) — va
+/// pas : [`same_key_kind`] ; `first_naming_entry` de la revue commune) ; ou une
+/// écriture passée à la main qui le nomme, rapprochée d'aucune transaction du
+/// solde (#2302) — va
 /// « à examiner » sous `already_posted`, l'écriture nommée
 /// ([`ReviewFinding::already_posted`]) : jamais proposé, jamais sous un motif
 /// qui conseillerait de l'écrire de nouveau. La route rejuge la même règle à
@@ -813,7 +816,8 @@ mod tests {
         assert!(!entry_names(&SPEC, &frais, &du_versement, &[]));
         assert!(!entry_names(&SPEC, &frais, &des_frais, &[]), "{des_frais}");
         // L'écriture des frais nomme le versement (« … - po_1 ») : la
-        // présélection l'écarte, elle n'a de ligne sur aucun autre compte bancaire.
+        // présélection l'écarte, elle n'a de ligne sur aucun autre compte bancaire
+        // et reste rapprochée des frais.
         assert!(entry_names(&SPEC, &versement, &des_frais, &[]));
         // Sans libellé importé, le libellé de repli porte aussi le `po_…`.
         let mut nu = payout(4, "-96.80", "po_4");
@@ -827,15 +831,15 @@ mod tests {
             (902, "Versement Stripe po_2 96.80 CHF"),
         ];
         assert_eq!(
-            first_naming_entry(&SPEC, &versement, candidats, &[], &[]),
+            first_naming_entry(&SPEC, &versement, candidats, &[], &[], None),
             Some(901)
         );
         assert_eq!(
-            first_naming_entry(&SPEC, &autre, candidats, &[], &[]),
+            first_naming_entry(&SPEC, &autre, candidats, &[], &[], None),
             Some(902)
         );
         assert_eq!(
-            first_naming_entry(&SPEC, &nu, [candidats[0]], &[], &[]),
+            first_naming_entry(&SPEC, &nu, [candidats[0]], &[], &[], None),
             None
         );
         // #1539 : un libellé qui ne porte qu'une charge ou un paiement, sans le
@@ -848,7 +852,7 @@ mod tests {
             for v in [&versement, &autre] {
                 assert!(!entry_names(&SPEC, v, &seul, &[]), "{seul}");
                 assert_eq!(
-                    first_naming_entry(&SPEC, v, [(904, seul.as_str())], &[], &[]),
+                    first_naming_entry(&SPEC, v, [(904, seul.as_str())], &[], &[], None),
                     Some(904),
                     "{seul}"
                 );
@@ -856,14 +860,28 @@ mod tests {
             let mut porte = payout(5, "-96.80", "po_5");
             porte.matched_entry_id = Some(904);
             assert_eq!(
-                first_naming_entry(&SPEC, &versement, [(904, seul.as_str())], &[porte], &[]),
+                first_naming_entry(
+                    &SPEC,
+                    &versement,
+                    [(904, seul.as_str())],
+                    &[porte],
+                    &[],
+                    None
+                ),
                 None,
                 "{seul}"
             );
             // Un `po_…` d'un autre versement, même à côté de la charge : exclu.
             let autre_po = format!("Versement Stripe po_2 {jeton} 96.80 CHF");
             assert_eq!(
-                first_naming_entry(&SPEC, &versement, [(905, autre_po.as_str())], &[], &[]),
+                first_naming_entry(
+                    &SPEC,
+                    &versement,
+                    [(905, autre_po.as_str())],
+                    &[],
+                    &[],
+                    None
+                ),
                 None,
                 "{autre_po}"
             );
@@ -885,14 +903,22 @@ mod tests {
                 &frais_egaux,
                 [(906, du_versement.as_str())],
                 &[],
-                &[]
+                &[],
+                None
             ),
             None,
             "{du_versement}"
         );
         // Sans aucun identifiant : le repli prudent vaut aussi pour des frais.
         assert_eq!(
-            first_naming_entry(&SPEC, &frais_egaux, [(907, "Saisie à la main")], &[], &[]),
+            first_naming_entry(
+                &SPEC,
+                &frais_egaux,
+                [(907, "Saisie à la main")],
+                &[],
+                &[],
+                None
+            ),
             Some(907)
         );
         let mut sans_cle = payout(6, "-1.00", "po_6");
@@ -903,12 +929,12 @@ mod tests {
         for jeton in ["ch_TEST0002", "py_TEST0003"] {
             let mixte = format!("Versement Stripe po_1 96.80 CHF {jeton}");
             assert_eq!(
-                first_naming_entry(&SPEC, &versement, [(903, mixte.as_str())], &[], &[]),
+                first_naming_entry(&SPEC, &versement, [(903, mixte.as_str())], &[], &[], None),
                 Some(903),
                 "{mixte}"
             );
             assert_eq!(
-                first_naming_entry(&SPEC, &autre, [(903, mixte.as_str())], &[], &[]),
+                first_naming_entry(&SPEC, &autre, [(903, mixte.as_str())], &[], &[], None),
                 None,
                 "{mixte}"
             );
