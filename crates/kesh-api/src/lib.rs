@@ -1626,6 +1626,16 @@ pub fn build_router_avec_registre(
             "/api/v1/leases/invoices",
             get(routes::lease_invoices::list_month_invoices),
         )
+        // Story 80-5b (#223) : le PDF réuni des loyers d'un mois, son sommaire puis le
+        // fichier (tout rôle, comme le PDF d'une facture ; ⚠️ figent les PDF).
+        .route(
+            "/api/v1/leases/invoices/pdf/contents",
+            get(routes::lease_invoices_pdf::get_month_pdf_contents),
+        )
+        .route(
+            "/api/v1/leases/invoices/pdf",
+            get(routes::lease_invoices_pdf::get_month_pdf),
+        )
         // Story 80-4a (#223) : lecture des immeubles et des objets (tout rôle).
         .route("/api/v1/buildings", get(routes::buildings::list_buildings))
         .route(

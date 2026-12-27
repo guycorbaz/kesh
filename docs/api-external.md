@@ -240,7 +240,7 @@ Les principales ressources accessibles via l'API (liste non exhaustive — toute
 | Plan comptable | `GET /accounts` ¹⁴ ¹⁵, `GET /accounts/export` ¹⁶ | `POST /accounts` ¹⁴, `PUT /accounts/{id}` ³ ¹⁴, `POST /accounts/{id}/freeze` ¹⁵, … |
 | Contacts | `GET /contacts`, `GET /contacts/{id}`, `GET /contacts/{id}/account` (le compte d'un client, § « Le compte d'un client ») | `POST /contacts`, `PUT /contacts/{id}` (§ « Modifier un contact »), … |
 | Produits | `GET /products`, `GET /products/{id}` | `POST /products`, … |
-| Fiches de bail | `GET /leases`, `GET /leases/{id}`, `GET /leases/invoices` (§ *L'état des loyers d'un mois*) | `POST /leases`, `PUT /leases/{id}`, `PUT /leases/{id}/archive`, `PUT /leases/{id}/reactivate` (§ *Fiches de bail*), `POST /leases/invoices/prepare` (§ *Préparer les factures de loyer*), `POST /leases/invoices/validate` (§ *Valider les factures de loyer*) |
+| Fiches de bail | `GET /leases`, `GET /leases/{id}`, `GET /leases/invoices` (§ *L'état des loyers d'un mois*), `GET /leases/invoices/pdf/contents` et `GET /leases/invoices/pdf` (§ *Le PDF des loyers d'un mois* ; ⚠️ figent les PDF) | `POST /leases`, `PUT /leases/{id}`, `PUT /leases/{id}/archive`, `PUT /leases/{id}/reactivate` (§ *Fiches de bail*), `POST /leases/invoices/prepare` (§ *Préparer les factures de loyer*), `POST /leases/invoices/validate` (§ *Valider les factures de loyer*) |
 | Immeubles et objets | `GET /buildings`, `GET /buildings/{id}`, `GET /building-units` | `POST /buildings`, `PUT` et `DELETE /buildings/{id}`, `PUT /buildings/{id}/archive` et `/reactivate`, `POST /buildings/{id}/units`, `PUT` et `DELETE /building-units/{id}`, `PUT /building-units/{id}/archive` et `/reactivate` (§ *Immeubles et objets*) |
 | Factures | `GET /invoices`, `GET /invoices/{id}` | `POST /invoices`, `PUT /invoices/{id}`, … ² |
 | Écritures comptables | `GET /journal-entries`, `GET /journal-entries/{id}`, `GET /journal-entries/{id}/documents` (justificatifs, *depuis la v0.20.1*) | `POST /journal-entries` (refuse une écriture identique à une écriture de la même date, § « Saisir une écriture »), `PUT /journal-entries/{id}` ⁴, `PATCH /journal-entries/{id}/line-attributes` (codes TVA, comptes analytiques et libellé sans réécrire les lignes, *depuis la v0.27.0*, § « Modifier les attributs d'une écriture »), `DELETE /journal-entries/{id}` ⁴, `POST /journal-entries/conversions` (conversion entre devises, refuse une conversion dont une écriture est identique à une écriture de la même date, § « Écritures en devise »), `POST /journal-entries/vat-assistant` (propose les lignes codées d'un achat ou d'une vente sans rien écrire, § « Assistant de TVA », *depuis la v0.27.0*), … |
@@ -2676,6 +2676,54 @@ Les factures se traitent par identifiant croissant, qui est l'ordre des numéros
 **Reprise.** Chaque facture a sa propre transaction. Après une coupure, relancer : celles qui sont déjà validées reviennent en `ILLEGAL_STATE_TRANSITION`, les autres se valident.
 
 **La QR-facture.** Le message libre d'une facture de loyer porte la période après le numéro : « Facture F-2027-0001, loyer du 01.02.2027 au 28.02.2027 », dans la langue du document, sans accent. Au-delà de 140 caractères, la période tombe ; le numéro reste entier. Un rappel et toute autre facture gardent leur message.
+
+### Le PDF des loyers d'un mois
+
+*Depuis la v0.31.0* (ajout sans rupture). Deux lectures, à appeler **dans cet ordre**, ouvertes à tout rôle et à toute clé, comme `GET /invoices/{id}/pdf` :
+
+1. **`GET /api/v1/leases/invoices/pdf/contents?month=AAAA-MM`**, le **sommaire** : ce que porte le fichier, et ce qui y manque ;
+2. **`GET /api/v1/leases/invoices/pdf?month=AAAA-MM`**, le **fichier** (`application/pdf`) : les factures imprimables, réunies.
+
+⚠️ **Lire le sommaire avant le fichier.** Le fichier ne porte que les factures imprimables et ne dit pas lesquelles manquent. Son nom, dans `Content-Disposition`, dit seulement s'il est complet : `loyers-2027-02.pdf`, ou `loyers-2027-02-incomplet.pdf`.
+
+⚠️ **Le sommaire fige déjà les PDF**, bien qu'il ne rende que du JSON : chaque facture jamais émise l'est à ce moment, comme par `GET /invoices/{id}/pdf`, sous le nom de l'appelant (audit `invoice.pdf_frozen`). Le fichier relit ensuite les mêmes documents ; il n'est lui-même ni gardé ni figé.
+
+**Les factures prises** sont les factures de loyer **validées** dont la période **commence** ce mois-là, bail archivé ou terminé compris. Une facture de plusieurs mois n'est donc que dans le PDF de son premier mois. Un brouillon ou une facture annulée n'est ni au fichier ni au sommaire. Réponse `200` du sommaire :
+
+```json
+{
+  "month": "2027-02",
+  "complete": false,
+  "printable": [ { "invoiceId": 58, "invoiceNumber": "F-2027-0010" } ],
+  "absent": [
+    { "invoiceId": 60, "invoiceNumber": "F-2027-0011", "leaseId": 4, "reason": "standingOrder", "errorCode": null, "message": null },
+    { "invoiceId": 61, "invoiceNumber": "F-2027-0012", "leaseId": 5, "reason": "notPrintable",
+      "errorCode": "INVOICE_NOT_PDF_READY", "message": "…" }
+  ]
+}
+```
+
+Les deux listes vont par identifiant de facture croissant ; `printable` est dans l'ordre des pages. `complete` est faux dès qu'une absente est `notPrintable`.
+
+| `reason` | Cas | `errorCode`, `message` |
+|---|---|---|
+| `standingOrder` | le locataire paie par ordre permanent (`standingOrder` de la fiche, lu aujourd'hui) : pas de bulletin à lui remettre. La facture n'est ni rendue ni figée | `null` |
+| `notPrintable` | le PDF de cette facture est refusé | ceux de `GET /invoices/{id}/pdf` : `INVOICE_NOT_PDF_READY` (adresse incomplète, caractère refusé, compte bancaire absent…), `INVOICE_TOO_MANY_LINES_FOR_PDF`, `INVOICE_PDF_GONE`, `PDF_GENERATION_FAILED`… ; et `INVOICE_PDF_INTEGRITY` pour un fichier figé **altéré**, que cette route-là rend en `500 INTERNAL_ERROR` |
+
+`message` est traduit et destiné à l'utilisateur. Une facture dont le PDF est déjà émis s'imprime telle quelle, quels que soient l'adresse et le nom d'aujourd'hui.
+
+**Refus**, à la place du sommaire ou du fichier :
+
+| Code | Statut | Cas | `details` |
+|---|---|---|---|
+| `VALIDATION_ERROR` | `400` | `month` absent ou illisible | — |
+| `LEASE_MONTH_NOT_ALLOWED` | `400` | mois avant `1000-01` ou après le mois suivant le mois courant | `{ month, lastMonth }` |
+| `LEASE_BATCH_PDF_TOO_LARGE` | `400` | plus de 500 factures, ordres permanents non comptés ; rien n'est rendu ni figé | `{}` |
+| `LEASE_BATCH_PDF_EMPTY` | `409` | le fichier seul : aucune facture imprimable. Le sommaire répond quand même, avec ses absentes | `{}` |
+| `PDF_GENERATION_FAILED` | `500` | le fichier seul : l'assemblage a échoué | — |
+| `INTERNAL_ERROR` et les autres erreurs `5xx` | `5xx` | une panne qui ne tient pas à une facture (base, dossier des documents) : ni sommaire ni fichier. Relancer reprend les PDF déjà figés | — |
+
+**Durée.** Le premier sommaire d'un mois rend chaque PDF : prévoir un délai d'attente long pour un grand lot. Entre les deux lectures, une facture validée, corrigée ou annulée fait différer le fichier du sommaire ; le nom du fichier, lui, est jugé quand il se fait.
 
 ### Immeubles et objets
 

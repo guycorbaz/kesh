@@ -17,6 +17,8 @@
 //!
 //! `POST /api/v1/leases/invoices/validate` : valide les brouillons que l'utilisateur a
 //! vus, à la version affichée ([`validate_rent_invoices`]). Mêmes droits, même lot.
+//!
+//! Le PDF réuni du mois est à [`super::lease_invoices_pdf`].
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -33,6 +35,7 @@ use kesh_core::leases::{self as rules, LigneDeLoyer};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
+use sqlx::{MySql, Transaction};
 
 use kesh_db::entities::audit_log::Acteur;
 use kesh_db::entities::company::Company;
@@ -453,7 +456,7 @@ async fn failed_de(lease_id: i64, echec: Echec) -> Result<FailedLease, AppError>
 // ---------------------------------------------------------------------------
 
 /// `AAAA-MM`, tel que l'API l'écrit.
-fn mois_json(mois: NaiveDate) -> String {
+pub(super) fn mois_json(mois: NaiveDate) -> String {
     mois.format("%Y-%m").to_string()
 }
 
@@ -474,7 +477,7 @@ fn annee_non_reglee(statut: &StatutTva) -> bool {
 
 /// Le premier jour du mois `AAAA-MM`, ou le refus : illisible (`VALIDATION_ERROR`),
 /// avant l'an 1000 ou après le mois qui suit `aujourd_hui` (`LEASE_MONTH_NOT_ALLOWED`).
-fn mois_demande(brut: &str, aujourd_hui: NaiveDate) -> Result<NaiveDate, AppError> {
+pub(super) fn mois_demande(brut: &str, aujourd_hui: NaiveDate) -> Result<NaiveDate, AppError> {
     let forme = brut.len() == 7
         && brut.bytes().enumerate().all(|(i, b)| {
             if i == 4 {
@@ -860,6 +863,20 @@ impl BailDeLEtat {
     }
 }
 
+/// Les baux du `mois` ([`leases::list_for_month`]) et leurs factures de loyer qui couvrent
+/// ce mois, **quel que soit leur statut** : la lecture commune de l'état du mois et de son PDF.
+pub(super) async fn baux_et_loyers(
+    tx: &mut Transaction<'_, MySql>,
+    company_id: i64,
+    mois: NaiveDate,
+) -> Result<(Vec<LeaseWithAmounts>, Vec<Invoice>), AppError> {
+    let dernier = dernier_jour(mois);
+    let baux = leases::list_for_month(tx, company_id, mois, dernier).await?;
+    let ids: Vec<i64> = baux.iter().map(|b| b.lease.id).collect();
+    let factures = lease_invoices::loyers_couvrant(tx, company_id, &ids, (mois, dernier)).await?;
+    Ok((baux, factures))
+}
+
 /// Les baux de l'état du `mois`, chacun avec sa facture et les autres factures de sa
 /// période, le statut TVA au 1er du mois et les locataires. En une transaction de
 /// lecture, jamais validée.
@@ -869,16 +886,12 @@ async fn lire_l_etat(
     mois: NaiveDate,
 ) -> Result<(Vec<BailDeLEtat>, StatutTva, HashMap<i64, Contact>), AppError> {
     let mut tx = state.pool.begin().await.map_err(map_db_error)?;
-    let dernier = dernier_jour(mois);
-    let baux = leases::list_for_month(&mut tx, company_id, mois, dernier).await?;
+    let (baux, factures) = baux_et_loyers(&mut tx, company_id, mois).await?;
     let statut = vat_settings::status_at_on(&mut tx, company_id, mois).await?;
-    let ids: Vec<i64> = baux.iter().map(|b| b.lease.id).collect();
-    let mut factures: HashMap<i64, Invoice> =
-        lease_invoices::loyers_couvrant(&mut tx, company_id, &ids, (mois, dernier))
-            .await?
-            .into_iter()
-            .filter_map(|f| f.lease_id.map(|bail| (bail, f)))
-            .collect();
+    let mut factures: HashMap<i64, Invoice> = factures
+        .into_iter()
+        .filter_map(|f| f.lease_id.map(|bail| (bail, f)))
+        .collect();
     let mut etat: Vec<BailDeLEtat> = baux
         .into_iter()
         .map(|bail| BailDeLEtat {

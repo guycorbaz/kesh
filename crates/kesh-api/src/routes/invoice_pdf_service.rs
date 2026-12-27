@@ -10,10 +10,13 @@
 //! qui le fige ; les rappels, par `invoice_email` (`resolve_language`).
 //!
 //! Héberge aussi les helpers PDF partagés avec `credit_notes.rs`
-//! (`build_i18n`, `map_qrbill_error`, `sanitize_filename`, `split_lines`) —
+//! (`build_i18n`, `map_qrbill_error`, `sanitize_filename`, `split_lines`,
+//! `reponse_pdf`) —
 //! couplage route→service plutôt que route→route. Le PDF se rend sur autant de
 //! pages qu'il en faut (fix-1374, #1374) : aucun pré-filtre sur le nombre de lignes.
 
+use axum::http::{HeaderValue, StatusCode, header};
+use axum::response::{IntoResponse, Response};
 use chrono::NaiveDate;
 use kesh_core::accounting::mentions_tva::{CodeDeMention, MentionTva, mentions_du_document};
 use kesh_core::accounting::vat_settings::StatutTva;
@@ -1265,6 +1268,22 @@ fn pays_iso(partie: Partie, code: &str) -> Result<(), AppError> {
         partie,
         code: code.escape_debug().to_string(),
     }))
+}
+
+/// La réponse qui sert un PDF, affiché dans le navigateur sous le nom `nom` : celle d'une
+/// facture, d'un avoir et des loyers d'un mois.
+pub(crate) fn reponse_pdf(octets: Vec<u8>, nom: &str) -> Response {
+    let disposition = format!("inline; filename=\"{nom}\"");
+    let mut resp = (StatusCode::OK, octets).into_response();
+    resp.headers_mut().insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static("application/pdf"),
+    );
+    resp.headers_mut().insert(
+        header::CONTENT_DISPOSITION,
+        HeaderValue::from_str(&disposition).unwrap_or_else(|_| HeaderValue::from_static("inline")),
+    );
+    resp
 }
 
 pub(crate) fn sanitize_filename(raw: &str) -> String {

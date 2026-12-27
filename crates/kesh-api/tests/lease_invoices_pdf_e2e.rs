@@ -493,7 +493,8 @@ async fn aucune_facture_a_imprimer(pool: MySqlPool) {
     exiger_vide(&m, DECEMBRE).await;
     // Une facture faite à la main au même locataire n'est pas un loyer.
     let f = facture_a_la_main(&m, ("2026-12-01", None), m.contact, Some(m.loyers)).await;
-    sql(&pool, "UPDATE invoice_lines SET unit_price = 1500").await;
+    sql(&pool, "UPDATE invoice_lines SET unit_price = 1500, line_total = 1500").await;
+    sql(&pool, "UPDATE invoices SET total_amount = 1500").await;
     valider_seule(&m, f).await;
     exiger_vide(&m, DECEMBRE).await;
     let (_, b) = get(&m.c, &format!("{FICHIER}?month={DECEMBRE}")).await;

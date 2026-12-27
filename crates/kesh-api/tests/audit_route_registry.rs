@@ -173,12 +173,14 @@
 //! - **(v)** quoi que ce soit d'une route `GET` : l'extracteur ne balaie que
 //!   `post`, `put`, `delete` et `patch`. Des routes `GET` écrivent pourtant au
 //!   journal (`report.generated` et `report.exported` pour les rapports,
-//!   `exports.global`, `invoice.pdf_frozen` au premier PDF d'une facture,
+//!   `exports.global`, `invoice.pdf_frozen` au premier PDF d'une facture, seule ou
+//!   dans le PDF réuni des loyers d'un mois — Story 80-5b, son sommaire compris —,
 //!   `payment_batch.pain001_downloaded` à **chaque** téléchargement du fichier d'un
 //!   lot de paiement, `HEAD` compris — Story 89-1, son audit tenu par
 //!   `payment_batches::download_pain001`, qui ne rend rien sans sa trace) : elles
 //!   restent hors de l'extracteur, angle mort assumé et du même ordre que celui de
-//!   l'audit (`GET /invoices/{id}/pdf`, plus bas).
+//!   l'audit (`GET /invoices/{id}/pdf`, `GET /leases/invoices/pdf` et
+//!   `GET /leases/invoices/pdf/contents`, plus bas).
 //! - **(vi)** **cinquante-cinq routes `SansEcritureAuJournal` sont rejouées quand
 //!   même** (Story 80-5a : + 1, `lease_invoices::prepare_rent_invoices`, enveloppe
 //!   `DbError`, opération `lease_invoices::create`, un rejeu par bail — la création
@@ -850,6 +852,10 @@ const LIB_ROUTES: &[(&str, &str, Status, Rejeu)] = &[
     // servant par le handler `get`. Ce registre ne balaie que les méthodes
     // d'écriture : cette route mutante lui échappe. Son audit est tenu par
     // `invoices::freeze_pdf`, qui ne pose rien sans sa trace.
+    // Story 80-5b (#223) — de même `GET /api/v1/leases/invoices/pdf/contents`
+    // (`lease_invoices_pdf::get_month_pdf_contents`) et `GET /api/v1/leases/invoices/pdf`
+    // (`lease_invoices_pdf::get_month_pdf`), par le même chemin : une trace par
+    // facture figée.
     ("post", "invoice_pdf::refreeze_invoice_pdf", Traced, SansEcritureAuJournal),
     ("post", "invoices::settle_invoice_handler", Traced, Rejouee),
     ("post", "invoices::write_off_invoice_handler", Traced, Rejouee),

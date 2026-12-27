@@ -3437,6 +3437,10 @@ pub enum LeaseError {
         /// Le dernier mois admis.
         last_month: chrono::NaiveDate,
     },
+    /// Aucune facture de loyer du mois ne s'imprime (Story 80-5b).
+    BatchPdfEmpty,
+    /// Trop de factures à réunir en un PDF (Story 80-5b).
+    BatchPdfTooLarge,
     /// Un refus du dépôt (fiche archivée ou active, ligne en double, compte du
     /// loyer ou objet refusé, chevauchement, champ d'une facture de bail).
     Refused(kesh_db::errors::LeaseRefusal),
@@ -3693,6 +3697,24 @@ fn lease_error_response(error: &LeaseError) -> Response {
                 }),
             )
         }
+        LeaseError::BatchPdfEmpty => (
+            StatusCode::CONFLICT,
+            "LEASE_BATCH_PDF_EMPTY",
+            t(
+                "error-lease-batch-pdf-empty",
+                "Aucune facture de loyer à imprimer pour ce mois.",
+            ),
+            serde_json::json!({}),
+        ),
+        LeaseError::BatchPdfTooLarge => (
+            StatusCode::BAD_REQUEST,
+            "LEASE_BATCH_PDF_TOO_LARGE",
+            t(
+                "error-lease-batch-pdf-too-large",
+                "Le PDF du mois porte au plus 500 factures : téléchargez chaque facture depuis sa fiche.",
+            ),
+            serde_json::json!({}),
+        ),
         LeaseError::Refused(F::InvoiceFieldLocked { field, line }) => (
             StatusCode::CONFLICT,
             "LEASE_INVOICE_FIELD_LOCKED",

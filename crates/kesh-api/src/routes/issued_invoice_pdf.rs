@@ -29,8 +29,10 @@ use kesh_db::errors::DbError;
 use kesh_db::repositories::{contacts, invoices};
 use sha2::{Digest, Sha256};
 
+use crate::AppState;
 use crate::document_storage::{self, ReadDocumentError};
 use crate::errors::AppError;
+use crate::middleware::auth::CurrentUser;
 use crate::routes::invoice_email::resolve_language;
 use crate::routes::invoice_pdf_service::{self, PdfDocument};
 
@@ -46,6 +48,24 @@ pub struct PdfContext<'a> {
     pub company: &'a Company,
     pub user_id: i64,
     pub actor_api_key_id: Option<i64>,
+}
+
+impl<'a> PdfContext<'a> {
+    /// Le contexte d'une requête : `current_user` agit dans `company`, déjà autorisée.
+    pub(crate) fn new(
+        state: &'a AppState,
+        company: &'a Company,
+        current_user: &CurrentUser,
+    ) -> Self {
+        Self {
+            pool: &state.pool,
+            i18n: &state.i18n,
+            documents_dir: Path::new(state.config.documents_dir.as_str()),
+            company,
+            user_id: current_user.user_id,
+            actor_api_key_id: current_user.api_key_id,
+        }
+    }
 }
 
 /// Le PDF émis d'une facture.
@@ -93,6 +113,27 @@ pub enum Usage {
 ///   suite pendant le rendu ; [`AppError::InvoiceCancelled`] si un avoir
 ///   l'annule pendant le rendu.
 pub async fn get_or_freeze(
+    ctx: &PdfContext<'_>,
+    invoice_id: i64,
+    usage: Usage,
+) -> Result<IssuedPdf, AppError> {
+    get_or_freeze_for_batch(ctx, invoice_id, usage)
+        .await
+        .map_err(|e| match e {
+            AppError::InvoicePdfIntegrity => AppError::Internal(format!(
+                "facture {invoice_id} : le PDF figé ne correspond plus à son empreinte"
+            )),
+            e => e,
+        })
+}
+
+/// [`get_or_freeze`] pour un lot (Story 80-5b), où un PDF figé **altéré** n'écarte que sa
+/// facture : il y sort en [`AppError::InvoicePdfIntegrity`], distinct d'une panne de lecture,
+/// qui arrête le lot.
+///
+/// # Errors
+/// Celles de [`get_or_freeze`], à cette différence près.
+pub(crate) async fn get_or_freeze_for_batch(
     ctx: &PdfContext<'_>,
     invoice_id: i64,
     usage: Usage,
@@ -346,7 +387,8 @@ async fn client_language(ctx: &PdfContext<'_>, invoice: &Invoice) -> Result<Lang
     )
 }
 
-/// Sert le document figé, après en avoir vérifié l'empreinte.
+/// Sert le document figé, après en avoir vérifié l'empreinte ; altéré,
+/// [`AppError::InvoicePdfIntegrity`], que [`get_or_freeze`] rend en `Internal`.
 async fn serve_frozen(ctx: &PdfContext<'_>, invoice: &Invoice) -> Result<IssuedPdf, AppError> {
     let (Some(storage_path), Some(sha256)) = (
         invoice.pdf_storage_path.as_deref(),
@@ -377,10 +419,7 @@ async fn serve_frozen(ctx: &PdfContext<'_>, invoice: &Invoice) -> Result<IssuedP
                 expected_sha256 = sha256,
                 "PDF de facture figé ALTÉRÉ — empreinte différente, document non servi"
             );
-            Err(AppError::Internal(format!(
-                "facture {} : le PDF figé ne correspond plus à son empreinte",
-                invoice.id
-            )))
+            Err(AppError::InvoicePdfIntegrity)
         }
     }
 }

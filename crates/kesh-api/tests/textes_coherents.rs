@@ -1315,6 +1315,9 @@ fn les_replis_rust_suivent_le_catalogue() {
                     1,
                     &[("{ $month }", "{demande}"), ("{ $last }", "{last}")],
                 ),
+                // Story 80-5b : le PDF réuni des loyers d'un mois.
+                ("error-lease-batch-pdf-empty", 1, &[]),
+                ("error-lease-batch-pdf-too-large", 1, &[]),
                 ("error-lease-invoice-field-locked", 1, &[]),
                 // Story 80-5a-bis : une périodicité changée hors d'une limite de période.
                 (

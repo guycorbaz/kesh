@@ -36,6 +36,7 @@ pub mod invoices;
 pub mod issued_invoice_pdf;
 pub mod journal_entries;
 pub mod lease_invoices;
+pub mod lease_invoices_pdf;
 pub mod leases;
 pub mod letterings;
 pub mod limits;

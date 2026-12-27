@@ -872,14 +872,7 @@ pub async fn send_invoice_email(
     // produit, la facture n'est simplement pas marquée envoyée. Le corps
     // suit la langue ACTUELLE du contact ; la pièce jointe, la langue figée.
     // Erreurs de rendu héritées 20-3a inchangées.
-    let ctx = PdfContext {
-        pool: &state.pool,
-        i18n: &state.i18n,
-        documents_dir: std::path::Path::new(state.config.documents_dir.as_str()),
-        company: &company,
-        user_id: current_user.user_id,
-        actor_api_key_id: current_user.api_key_id,
-    };
+    let ctx = PdfContext::new(&state, &company, &current_user);
     let rendered =
         issued_invoice_pdf::get_or_freeze(&ctx, id, issued_invoice_pdf::Usage::Send).await?;
 
