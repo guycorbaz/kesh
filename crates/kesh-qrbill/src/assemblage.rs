@@ -25,7 +25,8 @@ const ATTRIBUTS_HERITES: [&[u8]; 4] = [b"Resources", b"MediaBox", b"CropBox", b"
 /// # Errors
 /// [`QrBillError::PdfGeneration`] : aucun document, ou un document illisible ou incomplet ;
 /// jamais un fichier auquel il manquerait une page.
-pub fn assembler(documents: &[Vec<u8>]) -> Result<Vec<u8>, QrBillError> {
+pub fn assembler(documents: &[Vec<u8>], recto_verso: bool) -> Result<Vec<u8>, QrBillError> {
+    let _ = recto_verso;
     match documents {
         [] => Err(echec(0, "aucun document")),
         [seul] => lire(seul)

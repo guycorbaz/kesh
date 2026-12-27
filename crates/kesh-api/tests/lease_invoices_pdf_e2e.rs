@@ -107,9 +107,18 @@ async fn numero(m: &M, facture: i64) -> String {
         .unwrap()
 }
 
-/// Le numéro de la facture de chaque page, lu dans son texte, parmi **tous** ceux de la
-/// base : une facture en trop ou en double se voit.
+/// Le numéro de la facture de chaque page : aucune page blanche n'est admise.
 async fn numeros_du_fichier(m: &M, octets: &[u8]) -> Vec<String> {
+    pages_du_fichier(m, octets)
+        .await
+        .into_iter()
+        .map(|page| page.expect("page sans texte"))
+        .collect()
+}
+
+/// Le numéro de la facture de chaque page, lu dans son texte, parmi **tous** ceux de la
+/// base : une facture en trop ou en double se voit. `None` pour une page sans texte.
+async fn pages_du_fichier(m: &M, octets: &[u8]) -> Vec<Option<String>> {
     let connus: Vec<String> =
         sqlx::query_scalar("SELECT invoice_number FROM invoices WHERE invoice_number IS NOT NULL")
             .fetch_all(&m.c.pool)
@@ -118,12 +127,15 @@ async fn numeros_du_fichier(m: &M, octets: &[u8]) -> Vec<String> {
     textes_par_page(octets)
         .into_iter()
         .map(|page| {
+            if page.is_empty() {
+                return None;
+            }
             let lus: Vec<&String> = connus
                 .iter()
                 .filter(|n| page.iter().any(|(_, _, t)| t.contains(n.as_str())))
                 .collect();
             assert_eq!(lus.len(), 1, "numéros d'une page : {lus:?}");
-            lus[0].clone()
+            Some(lus[0].clone())
         })
         .collect()
 }
@@ -681,4 +693,69 @@ async fn mois_du_pdf_aux_bornes_de_l_etat(pool: MySqlPool) {
         }
     }
     exiger_vide(&m, "2027-01").await;
+}
+
+// ---------------------------------------------------------------------------
+// Story 80-7 (#223) — `doubleSided`
+// ---------------------------------------------------------------------------
+
+/// Le fichier demandé recto verso ; le nom ne change pas.
+async fn fichier_recto_verso(m: &M, mois: &str) -> Fichier {
+    fichier(m, &format!("{mois}&doubleSided=true")).await
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn recto_verso_ajoute_les_pages_blanches(pool: MySqlPool) {
+    let (m, _dossier) = montage(&pool).await;
+    let (_, a) = loyer_valide(&m, m.contact, "Appartement 1").await;
+    let (_, _, b) = autre_locataire(&m, "Léa Modèle").await;
+    let f = fichier_recto_verso(&m, DECEMBRE).await;
+    assert_eq!(f.nom, "inline; filename=\"loyers-2026-12.pdf\"");
+    let attendu = [Some(numero(&m, a).await), None, Some(numero(&m, b).await)];
+    assert_eq!(pages_du_fichier(&m, &f.octets).await, attendu);
+}
+
+/// M5 — absent ou `false`, rien ne change.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn sans_le_parametre_rien_ne_change(pool: MySqlPool) {
+    let (m, _dossier) = montage(&pool).await;
+    let (_, a) = loyer_valide(&m, m.contact, "Appartement 1").await;
+    let (_, _, b) = autre_locataire(&m, "Léa Modèle").await;
+    let attendu = numeros(&m, &[a, b]).await;
+    for requete in ["", "&doubleSided=false"] {
+        let f = fichier(&m, &format!("{DECEMBRE}{requete}")).await;
+        assert_eq!(
+            numeros_du_fichier(&m, &f.octets).await,
+            attendu,
+            "{requete}"
+        );
+    }
+}
+
+/// Seuls `true` et `false` passent, et le refus précède tout rendu.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn recto_verso_illisible_refuse(pool: MySqlPool) {
+    let (m, _dossier) = montage(&pool).await;
+    let (_, a) = loyer_valide(&m, m.contact, "Appartement 1").await;
+    for valeur in ["oui", "1", "", "TRUE"] {
+        let chemin = format!("{FICHIER}?month={DECEMBRE}&doubleSided={valeur}");
+        let (st, b) = get(&m.c, &chemin).await;
+        assert_eq!((st, code_erreur(&b)), (400, "VALIDATION_ERROR"), "{valeur}");
+    }
+    assert_eq!(fige(&m, a).await, None);
+}
+
+/// « La dernière » est la dernière facture **réunie** : la dernière du mois écartée, le
+/// fichier ne finit pas sur une page blanche.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn recto_verso_absente_ignoree(pool: MySqlPool) {
+    let (m, _dossier) = montage(&pool).await;
+    let (_, a) = loyer_valide(&m, m.contact, "Appartement 1").await;
+    let (_, _, b) = autre_locataire(&m, "Léa Modèle").await;
+    let (_, bail, c) = autre_locataire(&m, "Max Essai").await;
+    assert!(a < b && b < c);
+    ordre_permanent(&m, bail).await;
+    let f = fichier_recto_verso(&m, DECEMBRE).await;
+    let attendu = [Some(numero(&m, a).await), None, Some(numero(&m, b).await)];
+    assert_eq!(pages_du_fichier(&m, &f.octets).await, attendu);
 }

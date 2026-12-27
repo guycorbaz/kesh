@@ -231,7 +231,7 @@ async fn documents_du_mois(
 /// Le fichier des `documents`, assemblé hors du fil asynchrone. Un échec n'est plus propre à
 /// une facture : `500 PDF_GENERATION_FAILED`, sans fichier.
 async fn reunir(documents: Vec<Vec<u8>>) -> Result<Vec<u8>, AppError> {
-    tokio::task::spawn_blocking(move || kesh_qrbill::assembler(&documents))
+    tokio::task::spawn_blocking(move || kesh_qrbill::assembler(&documents, false))
         .await
         .map_err(|e| AppError::PdfGenerationFailed(format!("assemblage : {e}")))?
         .map_err(map_qrbill_error)
