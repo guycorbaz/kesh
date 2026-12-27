@@ -55,7 +55,7 @@ export function texteDeRefus(r: LeaseBatchRefusal): string {
 	if (r.errorCode === 'LEASE_PERIOD_ALREADY_INVOICED' && r.details?.status === 'cancelled') {
 		return i18nMsg(
 			'leases-code-period-invoice-cancelled',
-			'La facture de cette période est annulée : refaites-la à la main si le loyer est dû.'
+			'La facture de cette période est annulée : refaites-la à la main si le loyer est dû et pas encore refacturé.'
 		);
 	}
 	const connu = libelle(r.errorCode, r.details);

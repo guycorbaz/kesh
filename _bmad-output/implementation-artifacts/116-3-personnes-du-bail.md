@@ -187,7 +187,9 @@ rôle Consultation.
 - **Angles morts assumés** : pas d'historique des entrées et sorties de cotitulaires (l'audit garde l'avant et l'après) ;
   une personne à deux rôles n'en porte qu'un ; aucun contrôle de cohérence entre « logement de la famille » et la présence
   d'un conjoint ; tant qu'une erreur s'affiche sous un contact (*Personne* ou *Locataire*), un clic dans le champ n'ouvre pas la
-  liste, une frappe ou une flèche l'ouvre.
+  liste, une frappe ou une flèche l'ouvre ; *Ajouter une personne* pose le focus sur le contact neuf, ce qui déplie sa liste
+  par-dessus le bouton et les aide-mémoire, jusqu'à un choix, Échap ou la sortie du champ ; *Retirer* porte le focus à
+  *Ajouter une personne*, sous la dernière ligne : qui retire plusieurs personnes d'une longue liste doit remonter.
 - **Données personnelles** : un garant devient un contact de la société et figure dans les exports, comme tout contact.
 - **Périmètre exclu** : impression de plusieurs noms (D2), reconnaissance du payeur par ces personnes (Q6), part de
   loyer, garantie de loyer, changement de locataire (Epic 117), création d'un contact depuis la fiche.
@@ -244,10 +246,17 @@ Ouverte, posée au Project Lead le 2026-12-27 :
 - 2026-12-27 — **Revue de code, passe 1** (complète, contexte frais, Sonnet, sur `e1d546b6c` ; rapport hors dépôt,
   `kesh-gate-logs/e116/revue-116-3-p1.md`). CRITICAL 0, HIGH 0, MEDIUM 0, LOW 6, aucun réfuté, traités en un lot : changement de rôle
   seul éprouvé, mutation M8 (L1) ; écart E-10 déclaré (L2) ; focus après *Ajouter* et *Retirer* (L3) ; angle mort d'`openOnFocus`
-  (L4) ; phrase d'introduction du manuel (L5) ; art. 266m et 266n CO, R2172 (L6). Contrôles
+  (L4) ; phrase d'introduction du manuel (L5) ; art. 266m et 266n CO, R2172, devenue R2197 à la réunion du même jour (L6). Contrôles
   ciblés : `fmt`, clippy de `kesh-db`, `leases_repository` 31/31, `textes_coherents` 81/81, `le_manuel`, `check`, lint i18n, Vitest
   11 344/11 344, `build`, E2E `leases` 20/20, manuel compilé ; M8 (comparaison par contact seul) fait rougir `remplacement_en_bloc`.
   Suite : passe ciblée sur cette remédiation.
+- 2026-12-27 — **Revue de code, passe 2** (ciblée, contexte frais, Opus 5.6, sur `e1d546b6c..5e36cc163` ; rapport hors dépôt,
+  `kesh-gate-logs/e116/revue-116-3-p2.md`). CRITICAL 0, HIGH 0, MEDIUM 0, LOW 3 ; **revue terminée**. Tendance : 0/0/0/6,
+  0/0/0/3. Corrigés à la réunion : liste dépliée par *Ajouter* (L1) et focus après *Retirer* (L3), en angles morts ; recours au
+  juge de l'art. 266m al. 2 CO au manuel (L2).
+- 2026-12-27 — **Réunion avec la 80-5c** (`6ad5d4eb3`) sur cette branche. Les deux stories avaient pris les mêmes numéros de
+  règle : ceux de la 116-3, R2160 à R2172, deviennent R2185 à R2197, dans le même ordre. `ContactPicker` garde `openOnFocus`
+  et `disabled`. Compteurs relevés par leur garde : `sitesTotal` 6234, candidates 281, `conforme` 255.
 
 ## Dev Agent Record
 
@@ -283,7 +292,7 @@ Opus 5.6
 - **Écran** : des lignes de champs et non un tableau, dont le défilement couperait la liste de `ContactPicker`. Au rang 20,
   *Ajouter une personne* est désactivé, comme *Ajouter une ligne* du loyer à 120.
 - `ContactPicker`, composant partagé : `openOnFocus` (vrai par défaut) ; le type de `selected` se réduit à l'identifiant et au nom, qu'il lit seuls.
-- **« réactivez-le »** : texte de la fiche gardé, voir les questions au Project Lead ; R2170 conseille « choisissez un contact actif ».
+- **« réactivez-le »** : texte de la fiche gardé, voir les questions au Project Lead ; R2195 conseille « choisissez un contact actif ».
 
 ### File List
 

@@ -380,7 +380,7 @@ describe('préparer', () => {
 		const r = await ouvrir([bail(1), bail(2)]);
 		await fireEvent.click(r.getByTestId('month-prepare'));
 		const lignes = within(await r.findByTestId('month-report-already')).getAllByRole('listitem').map(texte);
-		expect(lignes[0]).toContain('La facture de cette période est annulée : refaites-la à la main si le loyer est dû.');
+		expect(lignes[0]).toContain('La facture de cette période est annulée : refaites-la à la main si le loyer est dû et pas encore refacturé.');
 		expect(lignes[1]).toContain('Cette période a déjà sa facture.');
 	});
 

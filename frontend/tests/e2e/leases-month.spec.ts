@@ -154,6 +154,8 @@ test('du mois à l’imprimé : aperçu, préparer, valider, PDF des deux factur
 	await page.keyboard.press('Enter');
 	await expect(page.getByTestId('month-report-success')).toContainText(/\b2\b/);
 	await focusAuCompteRendu(page);
+	// Au clavier, un anneau montre où est le focus (revue 80-5c, passe 3, L2).
+	await expect(page.locator('#month-report-title')).toHaveCSS('box-shadow', /0px 0px 0px 2px/);
 	for (const x of [a, b]) await expect(etatDe(page, x)).toHaveAttribute('data-state', 'draft');
 	await expect(page.getByTestId('month-total'), 'préparer ne change pas le total').toContainText(/2.700\.50/);
 

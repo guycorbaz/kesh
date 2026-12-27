@@ -531,7 +531,7 @@
 	{#if compteRendu}
 		{@const cr = compteRendu}
 		<section class="mb-4 rounded-md border border-border px-4 py-3 text-sm" aria-labelledby="month-report-title">
-			<h2 id="month-report-title" tabindex="-1" class="text-base font-semibold outline-none">{i18nMsg('leases-report-title', 'Compte rendu')}</h2>
+			<h2 id="month-report-title" tabindex="-1" class="rounded text-base font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring/50">{i18nMsg('leases-report-title', 'Compte rendu')}</h2>
 			<p class="mt-1" data-testid="month-report-success">
 				{#if cr.genre === 'prepare'}
 					{cr.reussites === 0

@@ -325,7 +325,7 @@ Les noms de clés, de codes, de `data-testid` et de fonctions sont des propositi
 | Code | fr-CH | de-CH | it-CH | en-CH |
 |---|---|---|---|---|
 | `LEASE_PERIOD_ALREADY_INVOICED` | Cette période a déjà sa facture. | Für diese Periode besteht bereits eine Rechnung. | Questo periodo ha già la sua fattura. | This period already has its invoice. |
-| `LEASE_PERIOD_ALREADY_INVOICED`, facture annulée (`period-invoice-cancelled`) | La facture de cette période est annulée : refaites-la à la main si le loyer est dû. | Die Rechnung dieser Periode ist storniert: Erstellen Sie sie von Hand neu, wenn der Mietzins geschuldet ist. | La fattura di questo periodo è annullata: rifatela a mano se la pigione è dovuta. | The invoice for this period is cancelled: make it again by hand if the rent is due. |
+| `LEASE_PERIOD_ALREADY_INVOICED`, facture annulée (`period-invoice-cancelled`) | La facture de cette période est annulée : refaites-la à la main si le loyer est dû et pas encore refacturé. | Die Rechnung dieser Periode ist storniert: Erstellen Sie sie von Hand neu, wenn der Mietzins geschuldet und noch nicht neu verrechnet ist. | La fattura di questo periodo è annullata: rifatela a mano se la pigione è dovuta e non ancora rifatturata. | The invoice for this period is cancelled: make it again by hand if the rent is due and not yet invoiced again. |
 | `LEASE_PERIOD_OVERLAP` | Une autre facture de ce bail couvre une partie de cette période : facturez le reste à la main. | Eine andere Rechnung dieses Mietvertrags deckt einen Teil dieser Periode ab: Verrechnen Sie den Rest von Hand. | Un’altra fattura di questo contratto copre una parte di questo periodo: fatturate il resto a mano. | Another invoice of this lease covers part of this period: invoice the rest by hand. |
 | `LEASE_TENANT_ARCHIVED` | Le locataire est archivé : réactivez son contact, puis relancez. | Der Mieter ist archiviert: Reaktivieren Sie den Kontakt und wiederholen Sie den Vorgang. | L’inquilino è archiviato: riattivate il contatto, poi rilanciate. | The tenant is archived: reactivate the contact, then run it again. |
 | `LEASE_CHARGES_REGIME_NOT_AVAILABLE` | Le régime des charges de ce bail n’est pas encore facturé par Kesh. | Die Nebenkostenregelung dieses Mietvertrags wird von Kesh noch nicht verrechnet. | Il regime delle spese di questo contratto non è ancora fatturato da Kesh. | Kesh does not yet invoice the service-charge scheme of this lease. |
@@ -514,6 +514,9 @@ Dev Agent Record et au prompt de la revue. États à capturer :
   Tant qu'un loyer refusé reste « À préparer », *Préparer* reste en plein : cliquer de nouveau redonne le même refus au
   compte rendu, qui le nomme et mène où l'on corrige. *Valider* et le PDF restent actifs, en contour (AC-6) : aucune
   impasse, aucun effet sur les comptes. C'est la conséquence assumée du retrait du « refus durable ».
+  Le focus ne va au titre que s'il y a un compte rendu : après une issue inconnue ou une erreur du geste, un focus perdu
+  reste sur la page, l'avis étant annoncé. Un clic sur une zone vide pendant l'envoi compte comme un focus perdu : il va au
+  titre, et la page y remonte s'il est hors de l'écran. Sans effet sur les comptes ni les données.
 - **Périmètre exclu** : envoi du lot par e-mail ; courriers ; règlement et rapprochement (Epic 116) ; prorata, forfait,
   acompte (Epic 117) ; choix des baux ou des brouillons un par un ; mention du bail sur la fiche d'une facture
   validée ; filtre « loyers » dans la liste des factures ; tableau de bord ; serveur du PDF (80-5b).
@@ -720,6 +723,13 @@ Jusqu'à l'entrée de la coupe, les numéros (critères, tâches, mutations) son
   #1646, en angle mort. **L6** : la période d'une facture annulée a son texte ; le manuel le disait déjà (R2045, R2139).
   **L7** : R2184. Tests rouges commités d'abord pour L1, L4, L5 et L6. Tendance : Sonnet 0/1/1/7, Opus 0/0/0/7. Aucune
   règle comptable changée. Trois modules, 19 critères, 5 mutations, aucune question ouverte. Passe ciblée à suivre.
+
+- 2026-12-27 — **Revue de code, passe 3** (ciblée, contexte frais, Sonnet 5.6, sur `13b433930..6ad5d4eb3` ; rapport hors
+  dépôt, `kesh-gate-logs/e80/`). Findings : CRITICAL 0, HIGH 0, MEDIUM 0, LOW 3 ; **revue terminée**. Tendance : 0/1/1/7,
+  0/0/0/7, 0/0/0/3. Corrigés à la réunion avec la 116-3 : « … et pas encore refacturé », quatre langues (L1) ; anneau de
+  focus au titre du compte rendu, contrôlé par l'E2E (L2) ; deux cas de focus en angle mort (L3).
+- 2026-12-27 — **Réunie avec la 116-3** sur `story/116-3-personnes-du-bail`. Aucun numéro de règle changé ici. R2153 dit
+  désormais qu'une facture faite à une autre personne du bail n'est pas reconnue. À relire par la revue de fusion.
 
 ## Dev Agent Record
 
