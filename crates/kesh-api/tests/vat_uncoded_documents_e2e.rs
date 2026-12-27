@@ -487,7 +487,7 @@ async fn tdfn_listees_a_leur_date_et_regularisees_tva_comprise(pool: MySqlPool) 
         &pool,
         "2026-08-15T10:00:00Z",
         &[tdfn_semestrielle(2026)],
-        (2026, 2),
+        (2026, 1),
     )
     .await;
     let cid = m.c.seeded.company_id;
@@ -513,8 +513,16 @@ async fn tdfn_listees_a_leur_date_et_regularisees_tva_comprise(pool: MySqlPool) 
     )
     .await;
 
-    let (id, entry) = facture_sans_code(&m, "2026-03-10", "1000.00", "8.10", x).await;
+    // La facture d'avant l'inscription : Kesh refuse d'en valider une dont le code est
+    // imposable ; l'inscription est donc reculée au 1er février après sa validation.
     facture_sans_code(&m, "2026-01-15", "1000.00", "8.10", x).await;
+    sqlx::query("UPDATE vat_registrations SET registered_from = ? WHERE company_id = ?")
+        .bind(d(2026, 2, 1))
+        .bind(cid)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (id, entry) = facture_sans_code(&m, "2026-03-10", "1000.00", "8.10", x).await;
     let (creditee, _) = facture_sans_code(&m, "2026-03-11", "100.00", "8.10", x).await;
     let (s, b) = post(
         &m,
