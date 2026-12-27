@@ -1,6 +1,6 @@
 # Story 77-7 : chapitres « Exercices comptables » et « Comptabilité multi-devises » en langage clair (#1507)
 
-Status: review
+Status: done
 
 *Fiche courte du 2026-12-27, branche `docs/77-7-exercices-multi-devises`, partie de la tête de la 77-15 (`0bf5a221d`), remédiation de la
 77-15 (`187943dd0`) fusionnée. Aucun code de production, aucune migration, aucune clé i18n, aucun E2E. Seuls les `.tex` se commitent.*
@@ -60,9 +60,8 @@ Chaque règle a été lue au code de cette base. « api » : `crates/kesh-api/sr
 | R046 à R048 | Réouverture : Administrateur, jamais une clé, motif ≤ 500, du plus récent au plus ancien | api `routes/fiscal_years.rs:541-548` ; dépôt `fiscal_years.rs:257, 1673, 1683` |
 | R080 | Icônes d'une ligne | app `settings/fiscal-years/+page.svelte:528-611` (infobulle fixe sur deux icônes seulement) |
 | R081, R082 | Reprise antérieure, dates du premier exercice | api `routes/opening_balances.rs:392-457` (date du premier exercice) ; dépôt `fiscal_years.rs:347-470` |
-| R083 | Aperçu de la réévaluation dans le panneau | feat `fiscal-years/FiscalYearChecks.svelte:395-398` ; app `settings/fiscal-years/+page.svelte:834` |
-| R052, R053 | Boutons refusés au clic, date d'une annulation | feat `journal-entries/next-year-reversal.ts:53-68` ; dépôt `supplier_invoices.rs:3621-3629`, `settlement_cancellation.rs:51-59` (`OriginDate`) |
-| R051 à R053 | Exercice clôturé postérieur | dépôt `journal_entries.rs:58-65` ; `outOfOrderState` : feat `fiscal-years/fiscal-years.helpers.ts:86` |
+| R083 | Aperçu de la réévaluation dans le panneau | feat `fiscal-years/FiscalYearChecks.svelte:198, 370, 395-398` (contrôle en attention), `fiscal-years/RevaluationPanel.svelte:191-197, 523-533` (écrit au premier clic) ; app `settings/fiscal-years/+page.svelte:834` |
+| R051 à R053 | Exercice clôturé postérieur : refus, boutons refusés au clic, date d'une annulation | dépôt `journal_entries.rs:58-65`, `settlement_cancellation.rs:51-59` (`OriginDate`), `:75-94` (refus au clic), `supplier_invoices.rs:3621-3629` ; feat `journal-entries/next-year-reversal.ts:38-50`, `fiscal-years/fiscal-years.helpers.ts:86` ; app `journal-entries/[id]/+page.svelte:737, 796` |
 | R055 à R060 | Grille, montants, report | feat `opening-balances/opening-balances-totals.ts:46, 54, 93` |
 | R062 à R065 | Refus de la génération | api `routes/opening_balances.rs:392-457, 569` |
 | R066 à R073 | Complément : comptes, date, contrepartie, refus | dépôt `opening_complement.rs:73-117, 263-292, 298, 565-588` |
@@ -117,7 +116,7 @@ Chaque règle a été lue au code de cette base. « api » : `crates/kesh-api/sr
 | R157 | Garde de départ | feat `fiscal-years/RevaluationPanel.svelte:233` |
 | R158 à R164 | Cours de clôture | dépôt `fx_revaluation.rs:149, 872` ; feat `fiscal-years/revaluation.helpers.ts:119-160, 265-277` ; ftl:1381-1396 |
 | R167 | Réévaluation non modifiable, mais supprimable | dépôt `journal_entries.rs:2844-2849` (hors de la garde que la suppression partage) ; ftl:1497 |
-| R171 | Contenu de la sauvegarde | `crates/kesh-db/src/backup.rs:110-131` (`exchange_rates`, `accounts`, `fiscal_years`) et `companies`, tables entières ; api `admin_backup/import.rs:176-182` |
+| R171 | Contenu de la sauvegarde | `crates/kesh-db/src/backup.rs:110-144` (`exchange_rates`, `accounts`, `fiscal_years`, `companies`), tables entières ; api `admin_backup/import.rs:176-182` |
 | R172 | Valeurs de l'AFC non sauvegardées | `crates/kesh-db/src/backup.rs:1407-1412` ; mention : feat `exchange-rates/exchange-rates-grid.ts:119-120` |
 | R173 | Sauvegarde d'avant le multi-devises | `crates/kesh-db/src/backup.rs:181-242` ; colonnes à défaut mono-devise : `crates/kesh-db/migrations/20261114000001_multi_currency_settings.sql` |
 | R174 | Export | api `exports/csv_tables.rs:222-225, 283-300, 328-330, 446-448, 998-1002` ; `exports/global.rs:189, 596` |
@@ -166,3 +165,9 @@ le Change Log.
   n'ont pas toutes une infobulle, elles sont décrites (R080). M2 : la reprise antérieure au premier exercice est rétablie (R081, R082).
   L1 à L6 corrigés, L6 avec R083 ; L7 : la capture absente est retirée. Preuves complétées pour R003, R012, R041, R049, R050, R132, R142,
   R147, R167 et R171 à R174 : toutes se prouvent, aucune affirmation retirée. `textes_coherents` : 81 passed; 0 failed (`kesh-gate-logs/77-7-textes-p1.log`).
+- 2026-12-27, passe 2 de revue (Opus, ciblée sur `f696c6c4b`) : 0/0/1/5. Les six prémisses ont été relues au code et sont exactes. M1 :
+  « Le panneau ne fait que lire » était faux, *Réévaluer* y passe des écritures sans confirmation (concept, R022, R083). L1 à L5 corrigés
+  (R096, R081, R080, R052, preuves). Aucune promesse voisine sur ce panneau dans les autres chapitres, l'aide, le guide de l'API ni le
+  site (`grep`). `textes_coherents` : 81 passed; 0 failed (`kesh-gate-logs/77-7-textes-p2.log`).
+- 2026-12-27, passe 3 courte (Sonnet, `675ea4033`) : 0/0/0/1, corrigé (R081 : « la veille du premier exercice », sans trou entre les deux).
+  Revue terminée : 0/0/2/7, 0/0/1/5, 0/0/0/1 ; Sonnet, Opus, Sonnet.
