@@ -1,46 +1,47 @@
-# Story 80-4c : immeubles, objets et fiche de bail, écrans
+# Story 80-4c : immeubles et objets, écrans
 
-Status: draft (fiche rédigée ; validation à ouvrir)
+Status: done (close le 2026-12-27)
 
-*Rédigée le 2026-12-26 par `bmad-create-story`, sans interaction, sur `story/80-4-fiches` à `c35718736`. Sources : le
-fichier d'epic (§ 80-4c), le modèle (`modele-baux-charges.md`, § 2 et § 4.1), les contrats des fiches 80-4a, 80-4b, 80-5a
-et 80-5a-bis, la charte d'interface, les fiches 80-1b et 80-1d, le code du frontend relu à cette tête. Le serveur des
-80-4a et 80-4b n'est pas encore livré : ses noms sont repris des fiches et se recontrôlent au T0.*
+*Rédigée le 2026-12-26 par `bmad-create-story`, sans interaction, sur `story/80-4-fiches` à `c35718736`, puis **coupée le
+même jour** sur décision du Project Lead : la fiche et la liste de bail sont à la **80-4c-bis**. Sources : le fichier
+d'epic (§ 80-4c), le modèle (`modele-baux-charges.md`, § 2 et § 4.1), le contrat de la fiche 80-4a, la charte
+d'interface, les fiches 80-1b et 80-1d, le code du frontend relu à cette tête. Le serveur de la 80-4a n'est pas encore
+livré : ses noms sont repris de sa fiche et se recontrôlent au T0. La clé de la story garde son nom d'avant la coupe.*
 
 Epic : `_bmad-output/planning-artifacts/epic-80-baux-loyers.md`. Issue : **#223** (elle reste ouverte après l'epic).
-Commits : `refs #223`, aucun mot-clé de fermeture. Release visée : **v0.30.0** (numéro provisoire jusqu'au tag). Branche :
-`story/80-4c-immeubles-objets-bail-ecrans`, partie de `epic/80-baux-loyers` après la 80-4b. **Aucune migration, aucun
-code serveur.** Dépend de : 80-4a, 80-4b. Bloque : 80-5b, et la publication de l'epic (l'écran des baux ne fonctionne pas
-entre la 80-4b et cette story).
+Commits : `refs #223`, aucun mot-clé de fermeture. Release visée : **v0.31.0** (numéro provisoire jusqu'au tag). Branche :
+`story/80-4c-immeubles-objets-bail-ecrans`, partie de `epic/80-baux-loyers` après la 80-4a et le lot A de la 80-6.
+**Aucune migration, aucun code serveur.** Dépend de : 80-4a, et 80-6 (lot A, le menu). Bloque : 80-4c-bis. Elle peut se
+mener en même temps que la 80-4b, qui n'a pas d'écran.
 
 ## Ce qui est déjà décidé
 
-- **D1 — Trois notions à l'écran** : l'immeuble, l'objet, le bail. Chacune tient en une phrase, celle du modèle (§ 2).
-- **D2 — Un bail porte un seul objet** ; deux objets, deux baux. Les places de parc se décrivent dans l'objet.
-- **D3 — Ni le locataire ni l'objet d'un bail ne se changent** (80-4b, AC-11).
-- **D4 — Deux régimes de charges offerts** : « comprises » et « au décompte, sans acompte ». Forfait et acompte
-  n'apparaissent pas : ils viennent avec l'Epic 117.
+Les numéros « D » sont ceux d'avant la coupe ; D3, D4, D6 et D7 sont à la 80-4c-bis.
+
+- **D1 — Trois notions à l'écran** : l'immeuble et l'objet (ici), le bail (80-4c-bis). Chacune tient en une phrase, celle
+  du modèle (§ 2).
+- **D2 — Les places de parc se décrivent dans l'objet** ; deux objets feront deux baux.
 - **D5 — Une aide au petit bailleur**, guidée et simple : une phrase par choix ; plus de trois données se saisissent dans
   un panneau de page ; un rôle ne voit pas ce qu'il ne peut pas faire ; 50 lignes par page ; un seul thème, clair.
-- **D6 — Le sélecteur de code TVA du bail** reste celui du contributeur, sans changement.
-- **D7 — `frontend/tests/e2e/leases.spec.ts` est rétabli ici** : la 80-4b le suspend en entier.
+- **D8 — Les immeubles s'ouvrent par l'entrée « Immeubles » du menu « Loyers et baux »** (Project Lead, 2026-12-26). Le
+  groupe, sa place, l'ordre de ses entrées et la case qui l'affiche sont à la **fiche 80-6** ; cette story n'y pose que
+  son entrée.
+- **D9 — L'écran offre exactement ce que le serveur de la 80-4a admet**, ni plus ni moins (AC-4, AC-6, AC-7).
 
 ## Story
 
 En tant que petit bailleur,
-je veux inscrire mes immeubles et leurs objets, puis créer un bail en choisissant l'objet dans une liste,
-afin que Kesh sache ce que je loue, à qui, et à quel rythme je facture.
+je veux inscrire mes immeubles et leurs objets,
+afin que Kesh sache ce que je loue, prête ou occupe, avant d'y rattacher mes baux.
 
 ## État des lieux (relu au code le 2026-12-26, `c35718736`)
 
-- **Domaine des baux** — `frontend/src/lib/features/leases/` : `LeaseForm.svelte` (huit sections, `id` `lease-f-<clé>`),
-  `lease-helpers.ts` (`leaseListStateFromUrl`, `leaseListSearch`, `findDuplicateLease`, `syncFirstRent`, `refusalPlace`,
-  `FIELD_INVALID_FIELDS`, `validateLeaseForm`, `buildLeaseBody`), `leases.api.ts`, `leases.types.ts` (`objectLabel`,
-  `rents`), `LeaseForm.test.ts`, `lease-helpers.test.ts`.
-- **Pages** — `frontend/src/routes/(app)/leases/` : la liste, `new/` (`+page.ts` renvoie Consultation à la liste),
-  `[id]/`. La liste n'a ni filtre ni recherche ; la case des archivés et la page vivent dans l'adresse.
-- **Menu** — `routes/(app)/+layout.svelte` : « Factures récurrentes » → `/leases`, groupe « Quotidien », qui dépasse déjà
-  les sept entrées de NA2.
+- **Menu** — `routes/(app)/+layout.svelte`, `navGroups` : le groupe « Loyers et baux » et son entrée *Baux* viennent du
+  lot A de la 80-6, à relire au T0. Le domaine des baux n'est pas touché ici.
+- **Serveur** — `crates/kesh-db/src/repositories/buildings.rs`, relu sur la branche de la 80-4a (`2649dce41`) : dans un
+  immeuble archivé, `create_unit`, `update_unit` et la réactivation d'un objet sont refusés ; **archiver** et
+  **effacer** un objet y sont admis. Un élément archivé ne se modifie pas, mais s'efface. Un immeuble archivé sans objet
+  s'efface aussi.
 - **Composants présents** : `PageHeader`, `PagePanel`, `Dialog`, `FormField`, `DateInput`, `NativeSelect`, `Table`,
   `Pagination`, `EmptyState` (texte seul), `StatusBadge`, `Amount`, `IconLink`, `Tooltip`, `Notice` (un seul ton, erreur),
   `guardUnsavedChanges`. **Absents** : `NavTabs`, `DetailHeader`, `ConfirmDialog`, `FormDialog`, `FormFooter`,
@@ -55,9 +56,8 @@ afin que Kesh sache ce que je loue, à qui, et à quel rythme je facture.
 
 ## Modules touchés (règle de splitting préventif)
 
-**Trois** : `frontend/src/lib/features/buildings` (neuf, avec `routes/(app)/leases/buildings/`),
-`frontend/src/lib/features/leases` (avec `routes/(app)/leases/`), `kesh-i18n`. Sous la borne de cinq. La story reste
-lourde : voir Q2.
+**Deux** : `frontend/src/lib/features/buildings` (neuf, avec `routes/(app)/leases/buildings/`) et `kesh-i18n` ; plus le
+cadre (`+layout.svelte`, une entrée de menu), qui n'est d'aucun domaine. Sous la borne de cinq.
 
 ## Critères d'acceptation
 
@@ -65,133 +65,147 @@ Les noms de clés, de `data-testid` et de fonctions sont des propositions ; un n
 
 ### Immeubles et objets
 
-1. **AC-1 — Accès.** La liste des baux porte dans son en-tête un bouton en contour « Immeubles et objets »
-   (`leases-buildings-link`) vers `/leases/buildings`, montré à **tout rôle** : Consultation lit. Aucune entrée de menu neuve
-   (Q1). La liste et la fiche d'un immeuble portent un lien de retour, vers les baux et vers la liste des immeubles.
-2. **AC-2 — Liste des immeubles** (`/leases/buildings`) : titre « Immeubles et objets », phrase de l'immeuble ; tableau *Nom*
-   (lien, `building-link-{id}`), *Adresse*, *Objets* (nombre), pastille « Archivé » ; case « Afficher les immeubles
-   archivés » ; 50 lignes par page. L'API rend la liste entière : la page se découpe **à l'écran**, par une fonction pure
-   (`pageDe(items, offset)`), l'`offset` et `includeArchived` dans l'adresse comme pour les baux. Chargement, erreur avec
-   *Réessayer* et liste vide selon TA5 à TA7.
+1. **AC-1 — Accès.** Le groupe « Loyers et baux » du menu gagne l'entrée « Immeubles » (`nav-buildings`) →
+   `/leases/buildings`, à la place que la 80-6 lui donne (AC-5), montrée à **tout rôle** : Consultation lit. La liste
+   n'a pas de lien de retour (EP4) ; la fiche d'un immeuble en porte un, vers la liste.
+2. **AC-2 — Liste des immeubles** (`/leases/buildings`) : titre « Immeubles », comme l'entrée du menu, et la phrase de
+   l'immeuble ; tableau *Nom* (lien, `building-link-{id}`), *Adresse*, *Objets* (nombre, archivés compris), pastille
+   « Archivé » ; case « Afficher les immeubles archivés » ; tri par nom ; 50 lignes par page. L'écran lit la liste entière,
+   archivés compris (`includeArchived=true`) ; le filtre et la page se font **à l'écran**, par une fonction pure
+   `pageDe(items, offset)`, qui ramène un `offset` trop grand à la **dernière page** (`lastPageOffset`, réemployée).
+   L'`offset` et `includeArchived` vivent dans l'adresse, comme pour les baux. Chargement et erreur avec *Réessayer* selon
+   TA6 et TA7. Liste vide : une phrase s'il n'y a aucun immeuble, une autre si tous sont archivés et cachés.
 3. **AC-3 — Créer un immeuble** : « Nouvel immeuble » (`building-new`), fenêtre à deux champs, *Nom* et *Adresse*
    (facultatif). La réussite ouvre la fiche de l'immeuble, où l'on ajoute les objets : c'est l'enchaînement du parcours.
-4. **AC-4 — Fiche de l'immeuble** (`/leases/buildings/<id>`) : nom, adresse ; *Modifier* (même fenêtre), *Archiver* ou
-   *Réactiver* (directs, réversibles), *Effacer*. *Effacer* est désactivé tant que l'immeuble a des objets, archivés
-   compris, avec la raison en bulle ; sinon il ouvre une confirmation en question, bouton rouge plein. Dessous, le tableau
-   des objets : *Objet*, *Usage*, *Ce qu'il comprend*, *Surface*, *Volume*, pastille « Archivé », actions. Les objets
-   archivés sont masqués par défaut (`includeArchived` dans l'adresse) ; 50 lignes par page. Identifiant inconnu ou
-   illisible : « Immeuble introuvable », avec un lien vers la liste.
+4. **AC-4 — Fiche de l'immeuble** (`/leases/buildings/<id>`) : nom, adresse ; *Modifier* (même fenêtre), sur un immeuble
+   actif seulement ; *Archiver* ou *Réactiver* (directs, réversibles) ; *Supprimer*. *Supprimer* est désactivé tant que
+   l'immeuble a des objets, archivés compris, avec la raison en bulle (`buildings-delete-blocked`, voir ci-dessous) ; sinon, l'immeuble fût-il archivé, il ouvre une
+   confirmation en question, bouton rouge plein. Dessous, le tableau des objets, trié par libellé : *Libellé*, *Usage*, *Ce
+   que l'objet comprend*, *Surface (m²)*, *Volume (m³)*, pastille « Archivé », actions. Les objets archivés sont masqués
+   par défaut ; 50 lignes par page, par `pageDe`. La case et la page de ce tableau sont un **état local** de la fiche, **hors
+   de l'adresse** : `guardUnsavedChanges` retient tout `goto`, même celui qui ne change que l'adresse de la même page. Elles
+   repartent du début quand on quitte la fiche. Surface et volume : à droite, à la suisse (`1’234.50`, « — » si vide).
+   Objets tous archivés et masqués : une phrase le dit, et non « Aucun objet ». Lecture en échec : un avis et *Réessayer*.
+   Identifiant inconnu ou illisible : « Immeuble introuvable », avec un lien vers la liste.
+
+   **La bulle d'un bouton désactivé** suit le patron du dépôt (`routes/(app)/invoices/[id]/+page.svelte:1518`,
+   `EmailTestSection.svelte:255`) : `Tooltip.Trigger` porte ses `props` sur un `<span>` qui entoure le bouton
+   (`building-delete-disabled-wrapper`). Le bouton `disabled` ne reçoit ni survol ni focus (`button.svelte:8`) ;
+   l'enveloppe, si : bits-ui lui donne `tabindex="0"` et ouvre la bulle au survol **et** au focus clavier. L'enveloppe à
+   `title` de `settings/fiscal-years` ne convient pas : elle ne répond qu'à la souris.
 5. **AC-5 — Objet** : « Nouvel objet » et l'icône *Modifier* ouvrent un **panneau de page** (`PagePanel`,
    `unit-form-panel`) à cinq champs : *Libellé*, *Usage* (Logement, Local commercial, Annexe, Autre), *Ce que l'objet
-   comprend* (facultatif), *Surface (m²)* (facultatif), *Volume (m³)* (facultatif, aide « surface × hauteur »). Un seul
-   panneau à la fois ; Échap et *Annuler* ferment sans enregistrer ; `guardUnsavedChanges` retient un départ de page.
-   Après l'enregistrement, le panneau se ferme et la ligne apparaît.
-6. **AC-6 — Actions d'un objet** : *Modifier* (icône), *Archiver* ou *Réactiver*, *Effacer* (confirmation), « Voir les
-   baux » (`/leases?unitId=<id>&includeArchived=true`) et, pour un objet actif d'un immeuble actif, « Nouveau bail »
-   (`/leases/new?unitId=<id>`). Effacer un objet cité par un bail : le refus du serveur (`BUILDING_UNIT_IN_USE`) s'affiche
-   **dans la fenêtre**, avec le lien vers le bail (`details.leaseId`).
-7. **AC-7 — Immeuble archivé** : ni « Nouvel objet », ni modification, ni réactivation d'objet ; une phrase dit de
-   réactiver d'abord l'immeuble. Ses objets gardent leur propre état.
+   comprend* (facultatif), *Surface (m²)* (facultatif), *Volume (m³)* (facultatif, aide « surface × hauteur »). *Libellé*
+   est obligatoire (AC-8) ; à la modification, surface et volume reprennent la valeur de l'API. Échap et *Annuler* ferment
+   sans enregistrer ; `guardUnsavedChanges` retient un départ de page. Après l'enregistrement, le panneau se ferme et la
+   ligne apparaît.
+
+   **Panneau ouvert, aucun autre geste sur la fiche** : *Modifier*, *Archiver*, *Réactiver* et *Supprimer* l'immeuble,
+   « Nouvel objet » et les actions de chaque ligne sont **éteints**, panneau modifié ou non : ils reliraient la fiche ou
+   remplaceraient le panneau, et la saisie serait perdue sans un mot.
+   - *Modifier*, *Archiver*, *Réactiver* et *Supprimer* l'immeuble, et, sur chaque ligne, *Archiver*, *Réactiver* et
+     *Supprimer* l'objet : l'attribut `disabled` ordinaire, que `Button` atténue déjà.
+   - *Les deux gestes qui ouvrent ce panneau*, « Nouvel objet » et *Modifier* un objet : `aria-disabled`, sans effet au
+     clic, et la même atténuation (`aria-disabled:opacity-50`). `PagePanel` rend le focus, à la fermeture, au bouton qui
+     l'a ouvert : un bouton `disabled` ne le prendrait pas.
+   - **Une phrase visible dit pourquoi** (`buildings-panel-open-note`), une seule fois, entre l'en-tête
+     de la fiche et le panneau ; chaque geste éteint s'y rattache par `aria-describedby`. Elle disparaît avec le panneau.
+
+   Panneau ouvert, *Supprimer* l'immeuble ne montre que cette phrase ; panneau fermé, il montre la raison de l'AC-4. La case des archivés et la
+   pagination des objets restent actives.
+6. **AC-6 — Actions d'un objet** : *Modifier* (icône), sur un objet actif seulement ; *Archiver* ou *Réactiver* ;
+   *Supprimer* (confirmation), actif ou archivé. Panneau fermé, aucun de ces gestes n'est désactivé, donc aucune bulle de
+   raison : c'est le serveur qui refuse. Un refus du serveur à la suppression s'affiche **dans la fenêtre**, avec
+   son message. Les liens vers les baux de l'objet, et le refus d'un objet loué avec son lien, viennent à la 80-4c-bis
+   (AC-8).
+7. **AC-7 — Immeuble archivé** : ni « Nouvel objet », ni modification, ni réactivation d'objet, et une phrase dit de
+   réactiver d'abord l'immeuble. *Archiver* un objet actif et *Supprimer* un objet restent offerts, comme au serveur. Ses
+   objets gardent leur propre état.
 8. **AC-8 — Refus à leur place** : `BUILDING_FIELD_INVALID`, `BUILDING_UNIT_FIELD_INVALID` (`details.field`),
    `BUILDING_NAME_TAKEN` et `BUILDING_UNIT_LABEL_TAKEN` s'affichent **sous leur champ**, avec le message du serveur ;
    `OPTIMISTIC_LOCK_CONFLICT` propose *Recharger* sans perdre la saisie avant le clic ; `BUILDING_ARCHIVED`,
-   `BUILDING_UNIT_ARCHIVED`, `BUILDING_NOT_ARCHIVED`, `BUILDING_UNIT_NOT_ARCHIVED` relisent la fiche et le disent. Une
-   surface ou un volume illisible est refusé sous le champ, à l'envoi, sans appel. La grammaire d'un nombre saisi est
-   celle du dépôt (`classifyPriceInput`, déjà employée par les baux), non une copie.
-9. **AC-9 — Rôles** : Consultation voit les deux écrans et « Voir les baux », sans aucun bouton d'écriture.
+   `BUILDING_UNIT_ARCHIVED`, `BUILDING_NOT_ARCHIVED`, `BUILDING_UNIT_NOT_ARCHIVED` relisent la fiche et le disent ;
+   `BUILDING_IN_USE` (un objet ajouté depuis un autre onglet) s'affiche **dans la fenêtre de confirmation**, et la fiche se
+   relit derrière elle.
 
-### Fiche de bail
+   **Hors d'un formulaire**, *Archiver*, *Réactiver* ou *Supprimer* sur `OPTIMISTIC_LOCK_CONFLICT` relit la fiche aussitôt et le
+   dit (il n'y a aucune saisie à garder ; la fenêtre de suppression se ferme, sa version étant périmée). `NOT_FOUND` :
+   l'immeuble a disparu, « Immeuble introuvable » ; l'objet a disparu, la fiche se relit et le dit, le panneau ou la fenêtre
+   se ferme.
 
-10. **AC-10 — Choisir l'objet** (création) : deux listes, *Immeuble* (`#lease-f-building`) puis *Objet*
-    (`#lease-f-unitId`), nourries par **un seul** `GET /api/v1/building-units?available=true`. Un immeuble unique est
-    choisi d'office. `?unitId=` présélectionne les deux ; une valeur inconnue est ignorée. Aucun objet disponible : une
-    phrase remplace les deux listes, avec un lien vers `/leases/buildings` ; le reste du formulaire est là. Lecture en échec :
-    phrase d'erreur et *Réessayer* à la même place. *Objet loué* et *Adresse de l'objet* disparaissent.
-11. **AC-11 — Fiche existante** : le locataire et l'objet s'affichent en **texte** (`lease-tenant`, `lease-unit` :
-    « immeuble, objet »), avec la phrase qui dit pourquoi ils ne se changent pas et quoi faire. Le `PUT` ne les envoie pas.
-12. **AC-12 — Périodicité et ordre permanent** : section « Facturation du loyer ». *Périodicité* : Mensuelle (défaut),
-    Trimestrielle, Semestrielle, Annuelle. Hors « Mensuelle », la liste *Premier mois d'une période* apparaît, avec la
-    phrase des mois facturés, par exemple « Kesh facture en janvier, avril, juillet et octobre. », tirée d'une fonction
-    pure (`moisFactures(billingMonths, anchor)`). Repasser à « Mensuelle » **garde** l'ancrage saisi, sans effet. Case
-    *Le locataire paie par ordre permanent*.
-13. **AC-13 — Montants datés** : chaque ligne porte *Dès le*, *Loyer mensuel hors taxe (CHF)* et *Charges* (« Comprises
-    dans le loyer » par défaut, « Au décompte, sans acompte ») ; la phrase du régime choisi s'affiche sous la ligne. Une
-    ligne ajoutée reprend le régime de la ligne la plus récente. Le corps envoyé porte `amounts`, sans `chargesAmount`.
-    Le loyer saisi est toujours celui **d'un mois**, même pour un bail trimestriel ou annuel : l'aide le dit.
-14. **AC-14 — Refus neufs à leur place** (`refusalPlace`) : `LEASE_UNIT_INVALID`, `LEASE_UNIT_ARCHIVED` (400),
-    `LEASE_UNIT_OVERLAP` (création) → objet ; `LEASE_CHARGES_REGIME_NOT_AVAILABLE` et `LEASE_FIELD_INVALID` de champ
-    `chargesAmount` ou `chargesRegime` → la ligne `rentIndex` ; champs `billingMonths` et `billingAnchorMonth` ;
-    `LEASE_PERIODICITY_NOT_AT_BOUNDARY` → *Périodicité* (le serveur l'envoie dès la 80-5a-bis ; la place se pose ici, avec
-    son test unitaire) ; refus de l'historique au champ `amounts`. `LEASE_UNIT_OVERLAP` ajoute un lien vers le bail en
-    conflit (`details.leaseId`). Au `PUT`, où seules les dates peuvent le causer, il se place sous *Fin du bail*, avec le
-    même lien ; à la réactivation, comme `LEASE_UNIT_ARCHIVED` (409), dans l'avis de la fiche. `LEASE_TENANT_IMMUTABLE` et
-    `LEASE_UNIT_IMMUTABLE` : avis général, inatteignables par l'écran.
-15. **AC-15 — L'avertissement de doublon disparaît** (`findDuplicateLease`, `LEASE_LOOKUP_LIMIT`, sa clé, ses tests) : le
-    refus de chevauchement le remplace. La lecture qui propose le compte du loyer de la fiche la plus récente
-    (`proposedRentAccountId`) **reste**, avec sa borne.
-16. **AC-16 — Liste des baux par immeuble et par objet** : colonnes *Locataire*, *Immeuble*, *Objet*, *Entrée*, *Fin*,
-    *État*, *Loyer en vigueur* ; deux filtres au-dessus du tableau, *Immeuble* puis *Objet* (`leases-filter-building`,
-    `leases-filter-unit`), archivés compris, dans l'adresse (`buildingId`, `unitId`) ; « Effacer les filtres » dès qu'un
-    filtre est posé ; changer un filtre ramène à la première page. Vide sous filtre : « Aucun bail pour ces filtres. ».
-    Une ligne à ordre permanent porte la pastille « Ordre permanent ». La case des archivés reste le **dernier** contrôle
-    avant le tableau (un test au clavier s'y appuie).
+   ***Nom* et *Libellé*** vides sont refusés sous leur champ, à l'envoi, sans appel (`buildings-required`), et le champ reçoit
+   le focus.
 
-### E2E, textes, manuel
+   **Surface et volume** se lisent par une fonction pure, `lireMesure`, sous le champ, à l'envoi, sans appel. Elle
+   réemploie la grammaire du dépôt (`classifyPriceInput` et `normalizePriceInput`), sans copie, et y ajoute les deux
+   règles que celle-ci ne porte pas : plus grand que zéro, deux décimales au plus. « 82,5 » et « 82.5 » donnent `82.5` ;
+   « 0 », « -1 », « abc », « 82.125 » (ambigu) et « 82.1250 » sont refusés, avec un seul message. Vide : `null`.
+9. **AC-9 — Rôles** : Consultation voit les deux écrans, sans aucun bouton d'écriture, et aucune phrase ne l'invite à un geste
+   qu'elle n'a pas : les clés `-hint` (listes vides, immeuble archivé, locaux à inscrire) ne lui sont pas montrées.
 
-17. **AC-17 — `leases.spec.ts` est rétabli.** Le `test.skip` posé en tête par la 80-4b est **retiré** ; les seize tests
-    tournent au contrat neuf, aucun n'est supprimé ni sauté : `grep -n "skip\|fixme" frontend/tests/e2e/leases.spec.ts` ne
-    rend rien, et le compte rendu de Playwright en montre seize, plus les neufs. Table de reprise au § *Tests*.
-18. **AC-18 — Textes** : quatre locales, aucune chaîne en dur, aucune clé orpheline (celles des champs retirés partent).
-19. **AC-19 — Manuel** : tâche T7. Chaque règle visible y figure une fois, et aucune phrase fausse ne reste.
-20. **AC-20 — Charte et accessibilité** : `axe` sans violation sur les deux écrans neufs, la fenêtre et le panneau
-    ouverts, et la fiche de bail ; chaque champ a son libellé et son erreur reliée ; tout se fait au clavier.
+### Textes, manuel
+
+10. **AC-10 — Textes** : quatre locales, aucune chaîne en dur, aucune clé orpheline.
+11. **AC-11 — Manuel** : tâche T5. Chaque règle visible y figure une fois, et aucune phrase fausse ne reste.
+12. **AC-12 — Charte et accessibilité** : `axe` sans violation sur les deux écrans, la fenêtre et le panneau ouverts ;
+    chaque champ a son libellé et son erreur reliée ; tout se fait au clavier.
 
 ## Textes (fr-CH, de-CH, it-CH, en-CH)
 
 Les catalogues suivent la convention du bloc `leases-*` (apostrophe typographique en français, « Mietvertragsblatt »,
-« scheda di locazione », « property »). Clés neuves des immeubles :
+« scheda di locazione », « property ») ; en italien, un bouton est à l'impératif (« Archivia », « Riprova »), comme dans ce
+bloc. « Supprimer » est le verbe de la charte (VO2). Clés neuves des immeubles :
 
 | Clé | fr-CH | de-CH | it-CH | en-CH |
 |---|---|---|---|---|
-| `buildings-page-title` | Immeubles et objets | Liegenschaften und Objekte | Immobili e oggetti | Buildings and properties |
+| `buildings-page-title` | Immeubles | Liegenschaften | Immobili | Buildings |
 | `buildings-page-description` | Un immeuble réunit les objets qui partagent les mêmes factures de charges. | Eine Liegenschaft umfasst die Objekte, die dieselben Nebenkostenrechnungen teilen. | Un immobile riunisce gli oggetti che condividono le stesse fatture di spese. | A building groups the properties that share the same expense invoices. |
-| `buildings-back-leases` | Retour aux baux | Zurück zu den Mietverträgen | Torna ai contratti | Back to leases |
 | `buildings-back` | Retour aux immeubles | Zurück zu den Liegenschaften | Torna agli immobili | Back to buildings |
 | `buildings-new` | Nouvel immeuble | Neue Liegenschaft | Nuovo immobile | New building |
-| `buildings-create` | Créer l’immeuble | Liegenschaft anlegen | Creare l’immobile | Create building |
-| `buildings-edit-title` | Modifier l’immeuble | Liegenschaft ändern | Modificare l’immobile | Edit building |
-| `buildings-include-archived` | Afficher les immeubles archivés | Archivierte Liegenschaften anzeigen | Mostrare gli immobili archiviati | Show archived buildings |
-| `buildings-empty` | Aucun immeuble. Créez le premier, puis ajoutez-y vos objets. | Keine Liegenschaft. Legen Sie die erste an und fügen Sie dann Ihre Objekte hinzu. | Nessun immobile. Create il primo, poi aggiungete i vostri oggetti. | No building. Create the first one, then add your properties. |
+| `buildings-create` | Créer l’immeuble | Liegenschaft erstellen | Crea l’immobile | Create building |
+| `buildings-edit-title` | Modifier l’immeuble | Liegenschaft bearbeiten | Modifica l’immobile | Edit building |
+| `buildings-include-archived` | Afficher les immeubles archivés | Archivierte Liegenschaften anzeigen | Mostra gli immobili archiviati | Show archived buildings |
+| `buildings-empty` | Aucun immeuble. | Keine Liegenschaft. | Nessun immobile. | No building. |
+| `buildings-empty-hint` | Créez le premier, puis ajoutez-y vos objets. | Legen Sie die erste an und fügen Sie dann Ihre Objekte hinzu. | Create il primo, poi aggiungete i vostri oggetti. | Create the first one, then add your properties. |
+| `buildings-empty-archived` | Tous vos immeubles sont archivés. Cochez la case pour les voir. | Alle Liegenschaften sind archiviert. Aktivieren Sie das Kontrollkästchen, um sie zu sehen. | Tutti gli immobili sono archiviati. Attivate la casella per vederli. | All your buildings are archived. Tick the box to see them. |
 | `buildings-load-error` | Les immeubles n’ont pas pu être chargés. | Die Liegenschaften konnten nicht geladen werden. | Impossibile caricare gli immobili. | The buildings could not be loaded. |
-| `buildings-retry` | Réessayer | Erneut versuchen | Riprovare | Retry |
-| `buildings-reload` | Recharger | Neu laden | Ricaricare | Reload |
+| `buildings-retry` | Réessayer | Erneut versuchen | Riprova | Retry |
+| `buildings-reload` | Recharger | Neu laden | Ricarica | Reload |
 | `buildings-count-one` / `-other` | { $count } immeuble / { $count } immeubles | { $count } Liegenschaft / { $count } Liegenschaften | { $count } immobile / { $count } immobili | { $count } building / { $count } buildings |
 | `buildings-col-name` | Nom | Name | Nome | Name |
 | `buildings-col-address` | Adresse | Adresse | Indirizzo | Address |
 | `buildings-col-units` | Objets | Objekte | Oggetti | Properties |
 | `buildings-archived` | Archivé | Archiviert | Archiviato | Archived |
-| `buildings-archive` / `-reactivate` | Archiver / Réactiver | Archivieren / Reaktivieren | Archiviare / Riattivare | Archive / Reactivate |
-| `buildings-delete` | Effacer | Löschen | Eliminare | Delete |
-| `buildings-delete-blocked` | Cet immeuble a des objets : archivez-le. | Diese Liegenschaft hat Objekte: Archivieren Sie sie. | Questo immobile ha degli oggetti: archiviatelo. | This building has properties: archive it instead. |
-| `buildings-delete-title` | Effacer l’immeuble « { $name } » ? | Liegenschaft «{ $name }» löschen? | Eliminare l’immobile «{ $name }»? | Delete the building "{ $name }"? |
-| `buildings-delete-body` | L’effacement est définitif. | Das Löschen ist endgültig. | L’eliminazione è definitiva. | Deletion is permanent. |
+| `buildings-archive` / `-reactivate` | Archiver / Réactiver | Archivieren / Reaktivieren | Archivia / Riattiva | Archive / Reactivate |
+| `buildings-delete` | Supprimer | Löschen | Elimina | Delete |
+| `buildings-delete-blocked` | Cet immeuble a des objets, archivés compris : il ne se supprime pas. | Diese Liegenschaft hat Objekte, archivierte inbegriffen: Sie lässt sich nicht löschen. | Questo immobile ha degli oggetti, compresi quelli archiviati: non si può eliminare. | This building has properties, archived ones included: it cannot be deleted. |
+| `buildings-delete-title` | Supprimer l’immeuble « { $name } » ? | Liegenschaft «{ $name }» löschen? | Eliminare l’immobile «{ $name }»? | Delete the building "{ $name }"? |
+| `buildings-delete-body` | La suppression est définitive. | Das Löschen ist endgültig. | L’eliminazione è definitiva. | Deletion is permanent. |
 | `buildings-saved` | Immeuble « { $name } » enregistré. | Liegenschaft «{ $name }» gespeichert. | Immobile «{ $name }» salvato. | Building "{ $name }" saved. |
-| `buildings-deleted` | Immeuble « { $name } » effacé. | Liegenschaft «{ $name }» gelöscht. | Immobile «{ $name }» eliminato. | Building "{ $name }" deleted. |
-| `buildings-archived-note` | Cet immeuble est archivé. Réactivez-le pour ajouter ou modifier un objet. | Diese Liegenschaft ist archiviert. Reaktivieren Sie sie, um ein Objekt hinzuzufügen oder zu ändern. | Questo immobile è archiviato. Riattivatelo per aggiungere o modificare un oggetto. | This building is archived. Reactivate it to add or edit a property. |
+| `buildings-deleted` | Immeuble « { $name } » supprimé. | Liegenschaft «{ $name }» gelöscht. | Immobile «{ $name }» eliminato. | Building "{ $name }" deleted. |
+| `buildings-archived-note` | Cet immeuble est archivé. | Diese Liegenschaft ist archiviert. | Questo immobile è archiviato. | This building is archived. |
+| `buildings-archived-note-hint` | Réactivez-le pour ajouter, modifier ou réactiver un objet. | Reaktivieren Sie sie, um ein Objekt hinzuzufügen, zu ändern oder zu reaktivieren. | Riattivatelo per aggiungere, modificare o riattivare un oggetto. | Reactivate it to add, edit or reactivate a property. |
+| `buildings-changed` | Cet élément a été modifié entre-temps. La fiche a été relue : recommencez. | Dieses Element wurde inzwischen geändert. Die Seite wurde neu geladen: Versuchen Sie es erneut. | Questo elemento è stato modificato nel frattempo. La scheda è stata riletta: riprovate. | This item has been changed in the meantime. The page was reloaded: try again. |
+| `buildings-unit-gone` | Cet objet n’existe plus. La fiche a été relue. | Dieses Objekt existiert nicht mehr. Die Seite wurde neu geladen. | Questo oggetto non esiste più. La scheda è stata riletta. | This property no longer exists. The page was reloaded. |
+| `buildings-detail-load-error` | L’immeuble n’a pas pu être chargé. | Die Liegenschaft konnte nicht geladen werden. | Impossibile caricare l’immobile. | The building could not be loaded. |
 | `buildings-notfound` | Immeuble introuvable | Liegenschaft nicht gefunden | Immobile non trovato | Building not found |
 | `buildings-units-title` | Objets | Objekte | Oggetti | Properties |
-| `buildings-units-help` | Un objet est ce que vous louez, prêtez ou occupez : appartement, garage, cave, local. Inscrivez aussi les locaux vides ou prêtés. | Ein Objekt ist, was Sie vermieten, ausleihen oder selbst nutzen: Wohnung, Garage, Keller, Raum. Erfassen Sie auch leere oder ausgeliehene Räume. | Un oggetto è ciò che affittate, prestate o occupate: appartamento, garage, cantina, locale. Inserite anche i locali vuoti o prestati. | A property is what you rent out, lend or occupy: flat, garage, cellar, room. Also enter empty or lent premises. |
-| `buildings-units-empty` | Aucun objet. Ajoutez ce que vous louez, prêtez ou occupez. | Kein Objekt. Fügen Sie hinzu, was Sie vermieten, ausleihen oder selbst nutzen. | Nessun oggetto. Aggiungete ciò che affittate, prestate o occupate. | No property. Add what you rent out, lend or occupy. |
-| `buildings-units-include-archived` | Afficher les objets archivés | Archivierte Objekte anzeigen | Mostrare gli oggetti archiviati | Show archived properties |
+| `buildings-units-help` | Un objet est ce que vous louez, prêtez ou occupez : appartement, garage, cave, local. | Ein Objekt ist, was Sie vermieten, ausleihen oder selbst nutzen: Wohnung, Garage, Keller, Raum. | Un oggetto è ciò che affittate, prestate o occupate: appartamento, garage, cantina, locale. | A property is what you rent out, lend or occupy: flat, garage, cellar, room. |
+| `buildings-units-help-hint` | Inscrivez aussi les locaux vides ou prêtés. | Erfassen Sie auch leere oder ausgeliehene Räume. | Inserite anche i locali vuoti o prestati. | Also enter empty or lent premises. |
+| `buildings-panel-open-note` | Enregistrez ou annulez le formulaire pour retrouver les autres boutons de la fiche. | Speichern Sie das Formular oder brechen Sie ab, um die anderen Schaltflächen der Seite wieder zu nutzen. | Salvate il modulo o annullate per riattivare gli altri pulsanti della scheda. | Save or cancel the form to use the other buttons on this page again. |
+| `buildings-units-empty` | Aucun objet. | Kein Objekt. | Nessun oggetto. | No property. |
+| `buildings-units-empty-hint` | Ajoutez ce que vous louez, prêtez ou occupez. | Fügen Sie hinzu, was Sie vermieten, ausleihen oder selbst nutzen. | Aggiungete ciò che affittate, prestate o occupate. | Add what you rent out, lend or occupy. |
+| `buildings-units-empty-archived` | Tous les objets sont archivés. Cochez la case pour les voir. | Alle Objekte sind archiviert. Aktivieren Sie das Kontrollkästchen, um sie zu sehen. | Tutti gli oggetti sono archiviati. Attivate la casella per vederli. | All the properties are archived. Tick the box to see them. |
+| `buildings-units-include-archived` | Afficher les objets archivés | Archivierte Objekte anzeigen | Mostra gli oggetti archiviati | Show archived properties |
 | `buildings-units-count-one` / `-other` | { $count } objet / { $count } objets | { $count } Objekt / { $count } Objekte | { $count } oggetto / { $count } oggetti | { $count } property / { $count } properties |
 | `buildings-unit-new` | Nouvel objet | Neues Objekt | Nuovo oggetto | New property |
-| `buildings-unit-create` | Créer l’objet | Objekt anlegen | Creare l’oggetto | Create property |
-| `buildings-unit-edit` | Modifier l’objet { $label } | Objekt { $label } ändern | Modificare l’oggetto { $label } | Edit property { $label } |
+| `buildings-unit-create` | Créer l’objet | Objekt erstellen | Crea l’oggetto | Create property |
+| `buildings-unit-edit` | Modifier l’objet { $label } | Objekt { $label } bearbeiten | Modifica l’oggetto { $label } | Edit property { $label } |
 | `buildings-unit-label` | Libellé | Bezeichnung | Denominazione | Name |
 | `buildings-unit-label-help` | Par exemple « 2e étage gauche » ou « Garage 3 ». | Zum Beispiel «2. Stock links» oder «Garage 3». | Per esempio «2° piano a sinistra» o «Garage 3». | For example "2nd floor left" or "Garage 3". |
 | `buildings-unit-usage` | Usage | Nutzung | Uso | Use |
 | `buildings-unit-usage-help` | L’usage est une indication : il ne change aucun calcul. | Die Nutzung ist ein Hinweis: Sie ändert keine Berechnung. | L’uso è un’indicazione: non cambia alcun calcolo. | The use is for information: it changes no calculation. |
-| `buildings-usage-dwelling` | Logement | Wohnung | Abitazione | Dwelling |
+| `buildings-usage-dwelling` | Logement | Wohnraum | Abitazione | Dwelling |
 | `buildings-usage-commercial` | Local commercial | Geschäftsraum | Locale commerciale | Commercial premises |
 | `buildings-usage-annex` | Annexe (garage, cave, place de parc) | Nebenraum (Garage, Keller, Parkplatz) | Locale accessorio (garage, cantina, posteggio) | Annex (garage, cellar, parking space) |
 | `buildings-usage-other` | Autre | Andere | Altro | Other |
@@ -202,59 +216,17 @@ Les catalogues suivent la convention du bloc `leases-*` (apostrophe typographiqu
 | `buildings-unit-volume-help` | Surface multipliée par la hauteur. | Fläche mal Höhe. | Superficie moltiplicata per l’altezza. | Floor area multiplied by height. |
 | `buildings-unit-number-error` | Saisissez un nombre supérieur à zéro, avec deux décimales au plus. | Geben Sie eine Zahl grösser als null mit höchstens zwei Dezimalstellen ein. | Inserite un numero maggiore di zero, con al massimo due decimali. | Enter a number greater than zero, with at most two decimals. |
 | `buildings-required` | Ce champ est obligatoire. | Dieses Feld ist obligatorisch. | Questo campo è obbligatorio. | This field is required. |
-| `buildings-unit-leases` | Voir les baux | Mietverträge anzeigen | Vedere i contratti | View leases |
-| `buildings-unit-new-lease` | Nouveau bail | Neuer Mietvertrag | Nuovo contratto | New lease |
-| `buildings-unit-delete-title` | Effacer l’objet « { $label } » ? | Objekt «{ $label }» löschen? | Eliminare l’oggetto «{ $label }»? | Delete the property "{ $label }"? |
-| `buildings-unit-open-lease` | Ouvrir le bail | Mietvertrag öffnen | Aprire il contratto | Open the lease |
+| `buildings-unit-delete-title` | Supprimer l’objet « { $label } » ? | Objekt «{ $label }» löschen? | Eliminare l’oggetto «{ $label }»? | Delete the property "{ $label }"? |
 | `buildings-unit-saved` | Objet « { $label } » enregistré. | Objekt «{ $label }» gespeichert. | Oggetto «{ $label }» salvato. | Property "{ $label }" saved. |
-| `buildings-unit-deleted` | Objet « { $label } » effacé. | Objekt «{ $label }» gelöscht. | Oggetto «{ $label }» eliminato. | Property "{ $label }" deleted. |
+| `buildings-unit-deleted` | Objet « { $label } » supprimé. | Objekt «{ $label }» gelöscht. | Oggetto «{ $label }» eliminato. | Property "{ $label }" deleted. |
 
 *Annuler*, *Enregistrer*, *Enregistrement…*, *Actions*, *Modifier* et « (facultatif) » viennent de `common-*`.
 
-Clés des baux, neuves ou changées (†) :
+Clé du menu, au nom proposé par la fiche 80-6 :
 
 | Clé | fr-CH | de-CH | it-CH | en-CH |
 |---|---|---|---|---|
-| `leases-buildings-link` | Immeubles et objets | Liegenschaften und Objekte | Immobili e oggetti | Buildings and properties |
-| `leases-help` | Un bail lie un objet et un locataire entre deux dates. Deux objets, deux baux. | Ein Mietvertrag verbindet ein Objekt und einen Mieter zwischen zwei Daten. Zwei Objekte, zwei Mietverträge. | Un contratto lega un oggetto e un inquilino tra due date. Due oggetti, due contratti. | A lease links one property and one tenant between two dates. Two properties, two leases. |
-| `leases-col-building` | Immeuble | Liegenschaft | Immobile | Building |
-| `leases-filter-building` | Immeuble | Liegenschaft | Immobile | Building |
-| `leases-filter-unit` | Objet | Objekt | Oggetto | Property |
-| `leases-filter-all-buildings` | Tous les immeubles | Alle Liegenschaften | Tutti gli immobili | All buildings |
-| `leases-filter-all-units` | Tous les objets | Alle Objekte | Tutti gli oggetti | All properties |
-| `leases-filter-clear` | Effacer les filtres | Filter zurücksetzen | Cancellare i filtri | Clear filters |
-| `leases-empty-filtered` | Aucun bail pour ces filtres. | Kein Mietvertrag für diese Filter. | Nessun contratto per questi filtri. | No lease for these filters. |
-| `leases-standing-badge` | Ordre permanent | Dauerauftrag | Ordine permanente | Standing order |
-| `leases-field-building` | Immeuble | Liegenschaft | Immobile | Building |
-| `leases-field-unit` | Objet | Objekt | Oggetto | Property |
-| `leases-unit-choose` | Choisir… | Auswählen… | Scegliere… | Choose… |
-| `leases-unit-none` | Aucun objet disponible. Inscrivez d’abord l’immeuble et l’objet que vous louez. | Kein Objekt verfügbar. Erfassen Sie zuerst die Liegenschaft und das Objekt, das Sie vermieten. | Nessun oggetto disponibile. Inserite prima l’immobile e l’oggetto che affittate. | No property available. First enter the building and the property you rent out. |
-| `leases-unit-load-error` | Les objets n’ont pas pu être chargés. | Die Objekte konnten nicht geladen werden. | Impossibile caricare gli oggetti. | The properties could not be loaded. |
-| `leases-fixed-note` | Ni le locataire ni l’objet d’un bail ne se changent. Pour un nouveau locataire, posez la fin de ce bail et créez-en un autre. | Weder Mieter noch Objekt eines Mietvertrags lassen sich ändern. Setzen Sie für einen neuen Mieter das Ende dieses Vertrags und erstellen Sie einen neuen. | Né l’inquilino né l’oggetto di un contratto si modificano. Per un nuovo inquilino, impostate la fine di questo contratto e createne un altro. | Neither the tenant nor the property of a lease can be changed. For a new tenant, set the end of this lease and create another one. |
-| `leases-overlap-link` | Ouvrir l’autre bail | Den anderen Mietvertrag öffnen | Aprire l’altro contratto | Open the other lease |
-| `leases-section-billing` | Facturation du loyer | Verrechnung des Mietzinses | Fatturazione della pigione | Rent invoicing |
-| `leases-field-periodicity` | Périodicité | Periodizität | Periodicità | Billing period |
-| `leases-periodicity-help` | Le loyer se facture d’avance, par mois, trimestre, semestre ou année. | Der Mietzins wird im Voraus verrechnet: pro Monat, Quartal, Halbjahr oder Jahr. | La pigione si fattura in anticipo, per mese, trimestre, semestre o anno. | The rent is invoiced in advance, by month, quarter, half-year or year. |
-| `leases-periodicity-1` / `-3` / `-6` / `-12` | Mensuelle / Trimestrielle / Semestrielle / Annuelle | Monatlich / Vierteljährlich / Halbjährlich / Jährlich | Mensile / Trimestrale / Semestrale / Annuale | Monthly / Quarterly / Half-yearly / Yearly |
-| `leases-field-anchor` | Premier mois d’une période | Erster Monat einer Periode | Primo mese di un periodo | First month of a period |
-| `leases-anchor-months` | Kesh facture en { $months }. La première période part du mois d’entrée et peut être plus courte. | Kesh verrechnet im { $months }. Die erste Periode beginnt im Einzugsmonat und kann kürzer sein. | Kesh fattura in { $months }. Il primo periodo parte dal mese di entrata e può essere più breve. | Kesh invoices in { $months }. The first period starts in the move-in month and may be shorter. |
-| `leases-field-standing-order` | Le locataire paie par ordre permanent | Der Mieter zahlt per Dauerauftrag | L’inquilino paga con ordine permanente | The tenant pays by standing order |
-| `leases-standing-order-help` | La facture est préparée pour vos livres ; elle n’est pas imprimée avec les autres. | Die Rechnung wird für Ihre Bücher vorbereitet; sie wird nicht mit den anderen gedruckt. | La fattura è preparata per la vostra contabilità; non è stampata con le altre. | The invoice is prepared for your books; it is not printed with the others. |
-| `leases-rent-amount` † | Loyer mensuel hors taxe (CHF) | Monatlicher Mietzins ohne MWST (CHF) | Pigione mensile IVA esclusa (CHF) | Monthly rent excluding VAT (CHF) |
-| `leases-rent-monthly-help` | Saisissez toujours le loyer d’un mois, même pour une facture par trimestre ou par an. | Erfassen Sie immer den Mietzins eines Monats, auch bei einer Rechnung pro Quartal oder Jahr. | Inserite sempre la pigione di un mese, anche per una fattura trimestrale o annuale. | Always enter the rent for one month, even when invoicing by quarter or year. |
-| `leases-rent-charges` | Charges | Nebenkosten | Spese accessorie | Service charges |
-| `leases-rent-charges-aria` | Charges, ligne { $n } | Nebenkosten, Zeile { $n } | Spese accessorie, riga { $n } | Service charges, line { $n } |
-| `leases-charges-included` | Comprises dans le loyer | Im Mietzins inbegriffen | Comprese nella pigione | Included in the rent |
-| `leases-charges-included-help` | Rien n’est facturé à part : les charges sont dans le loyer. | Nichts wird separat verrechnet: Die Nebenkosten sind im Mietzins enthalten. | Nulla è fatturato a parte: le spese sono nella pigione. | Nothing is invoiced separately: the charges are in the rent. |
-| `leases-charges-statement` | Au décompte, sans acompte | Nach Abrechnung, ohne Akonto | A conguaglio, senza acconto | By statement, without advance |
-| `leases-charges-statement-help` | Rien ne s’ajoute au loyer ; le locataire paie sa part une fois les frais connus. Kesh n’établit pas encore ce décompte. | Nichts kommt zum Mietzins hinzu; der Mieter zahlt seinen Anteil, sobald die Kosten bekannt sind. Kesh erstellt diese Abrechnung noch nicht. | Nulla si aggiunge alla pigione; l’inquilino paga la sua quota quando le spese sono note. Kesh non allestisce ancora questo conteggio. | Nothing is added to the rent; the tenant pays their share once the costs are known. Kesh does not yet draw up this statement. |
-| `leases-empty` † | Aucun bail. Inscrivez d’abord l’immeuble et l’objet, puis créez le bail avec le bouton « Nouveau bail ». | Kein Mietvertrag. Erfassen Sie zuerst Liegenschaft und Objekt, dann den Vertrag mit der Schaltfläche «Neuer Mietvertrag». | Nessun contratto. Inserite prima l’immobile e l’oggetto, poi create il contratto con il pulsante «Nuovo contratto». | No lease. First enter the building and the property, then create the lease with the "New lease" button. |
-
-**Retirées** : `leases-field-object-label`, `leases-field-object-address`, `leases-duplicate-warning`,
-`leases-rent-charges-help`. `leases-section-tenant` reste. Les noms des mois viennent d'`Intl.DateTimeFormat`, dans la
-locale de l'interface, et se joignent par `Intl.ListFormat` : aucune clé par mois.
-
-La phrase « Kesh n'établit pas encore ce décompte » est vraie à cette release ; l'epic du décompte la retire.
+| `nav-buildings` | Immeubles | Liegenschaften | Immobili | Buildings |
 
 ## Tests et mutations
 
@@ -262,116 +234,105 @@ Tests rouges d'abord. Sélecteurs par `data-testid` ou `id`, jamais par un libel
 
 **Unitaires (Vitest)** :
 
-- `features/buildings/building-helpers.test.ts` : `pageDe` (0, 50, 51 lignes, `offset` au-delà), place de chaque refus,
-  lecture d'une surface (« 82,5 », « 82.5 », « 0 », « -1 », « abc », trois décimales), corps envoyé (facultatifs vides →
-  `null`).
-- `routes/(app)/leases/buildings/buildings-list-page.test.ts` et `building-detail-page.test.ts` : vide, erreur, réessayer ;
-  Consultation sans bouton d'écriture ; *Effacer* désactivé avec des objets ; immeuble archivé sans « Nouvel objet » ;
-  refus d'effacement avec son lien ; un seul panneau à la fois.
-- `features/leases/lease-helpers.test.ts` : `moisFactures` (mensuel ; trimestre ancré en janvier, en février ; semestre
-  ancré en juillet ; année ancrée en octobre), corps du `POST` et du `PUT` (le second sans `contactId` ni `unitId`),
-  régime repris par une ligne ajoutée, chaque refus neuf de l'AC-14 avec sa place, filtres dans l'adresse.
-- `features/leases/LeaseForm.test.ts` : objets filtrés par immeuble ; changer d'immeuble vide l'objet ; `?unitId=` ;
-  aucun objet ; ancrage caché en mensuel ; forfait et acompte absents des choix ; locataire et objet en texte sur une
-  fiche existante ; lien du chevauchement.
+- `features/buildings/building-helpers.test.ts` : `pageDe` (0, 50, 51 lignes ; `offset` au-delà ramené à la dernière page),
+  place de chaque refus de l'AC-8, `BUILDING_IN_USE` compris, `lireMesure` (les sept saisies de l'AC-8 et leur résultat),
+  corps envoyé (facultatifs vides → `null`), nom et libellé vides refusés.
+- `routes/(app)/leases/buildings/buildings-list-page.test.ts` : `offset` et `includeArchived` lus dans l'adresse et écrits
+  par la page et la case ; vide ; tous archivés ; erreur, réessayer ; Consultation sans bouton d'écriture ni
+  `buildings-empty-hint`.
+- `routes/(app)/leases/buildings/building-detail-page.test.ts` : « Immeuble introuvable » ; objets archivés masqués par
+  défaut, puis montrés ; tous archivés ; Consultation sans bouton d'écriture ; *Supprimer* désactivé avec des objets, sa
+  raison ouverte au survol puis au focus de l'enveloppe,
+  offert sur un immeuble archivé sans objet ; pas de *Modifier* sur un immeuble ni sur un objet archivé ; immeuble
+  archivé : ni « Nouvel objet », ni modification, ni réactivation d'objet, mais *Archiver* et *Supprimer* ;
+  `BUILDING_IN_USE` dans la fenêtre et fiche relue ; refus de suppression d'un objet dans la fenêtre ; conflit de
+  version : *Recharger* au clic, saisie gardée avant ; relecture sur chacun des quatre refus d'état ; départ de page retenu
+  quand le panneau est modifié ; **panneau modifié, la case et la page des objets n'appellent pas `goto`** et gardent la
+  saisie ; **panneau ouvert, chaque autre geste est éteint et n'appelle rien, la phrase est là et chacun la cite par
+  `aria-describedby`**, « Nouvel objet » et *Modifier* un objet portent `aria-disabled:opacity-50` ; panneau fermé, plus de phrase, gestes actifs, focus revenu au bouton d'ouverture (« Nouvel objet »,
+  puis *Modifier*) ; conflit à l'archivage et à la suppression : fiche relue, sans *Recharger* ; `NOT_FOUND` de l'immeuble,
+  puis de l'objet ; lecture en échec, *Réessayer* ; surface à la suisse dans le tableau, brute dans le panneau ; libellé vide
+  refusé sous son champ ; Consultation sans `buildings-archived-note-hint`,
+  `buildings-units-help-hint` ni `buildings-units-empty-hint`.
+- `routes/(app)/layout-menu.test.ts` (80-6) : `le groupe loyers porte Immeubles, à sa place`, pour Comptable et
+  Consultation. Gardes du menu recomptées : `COUPLES_ATTENDUS`, `FAMILLES_RESOLUES['nav-']`, `sidebar-navigation.spec.ts`.
 
-**E2E neufs** — `frontend/tests/e2e/buildings.spec.ts` : créer un immeuble, deux objets, puis un bail depuis l'objet
-(parcours entier) ; nom déjà pris sous son champ ; effacer un objet libre, refus pour un objet loué avec lien ; archiver un
-immeuble puis le réactiver ; Consultation en lecture ; Échap ferme le panneau ; `axe` sur la liste, la fiche, la fenêtre et
-le panneau. Dans `leases.spec.ts` : `bail trimestriel et ordre permanent`, `filtres par immeuble et par objet`,
-`réactivation refusée pour chevauchement`.
-
-**Reprise des seize tests de `leases.spec.ts`** (lignes à `c35718736`). L'aide `leaseViaApi` crée elle-même un immeuble et
-un objet distincts quand on ne lui en donne pas, et envoie `amounts` ; `pickUnit` choisit l'objet à l'écran.
-
-| Ligne | Test | Reprise |
-|---|---|---|
-| 89 | créer, relire, modifier, archiver, réactiver | objet choisi dans les listes ; assertions sur `amounts` et le régime |
-| 171 | ouverture au clavier | aide seule |
-| 194 | fin avant l'entrée | objet choisi dans les listes |
-| 236 | archivage direct | la fiche se modifie par `#lease-f-remark`, non par l'objet |
-| 290 | garde de sortie | même remplacement ; relire `remark` |
-| 340 | date illisible | le remplissage de l'objet tombe ; il n'était pas le sujet |
-| 364 | réactivation refusée | aide seule |
-| 426 | modification concurrente | l'objet se lit dans `lease-unit` |
-| 471 | compte repris, doublon signalé | le compte repris reste ; le doublon devient le **refus de chevauchement**, sous l'objet, avec son lien |
-| 498 | contact archivé depuis | le locataire se lit dans `lease-tenant` |
-| 525 | accessibilité | objet lu en texte ; exclusion de `#lease-f-rentAccountId` (#1935) inchangée |
-| 552 | Consultation | la lecture seule se prouve sur `#lease-f-remark` |
-| 588 | pagination | un objet par bail : 51 baux du même objet se chevaucheraient |
-| 655 | codes TVA illisibles | inchangé |
-| 680 | liste en échec | inchangé |
-| 716 | code TVA | reste **dernier** du fichier ; objets distincts |
+**E2E neufs** — `frontend/tests/e2e/buildings.spec.ts` : ouvrir les immeubles par le menu (`helpers/menu.ts`, 80-6) ; créer
+un immeuble et deux objets ; nom déjà pris sous son champ ; supprimer un objet libre ; archiver un immeuble puis le
+réactiver ; Consultation en lecture ; Échap ferme le panneau ; `axe` sur la liste, la fiche, la fenêtre et le panneau. Il
+prouve aussi que `/leases/buildings` n'ouvre pas une fiche de bail. `leases.spec.ts` n'est pas touché : la 80-4b le
+suspend, la 80-4c-bis le rétablit.
 
 **Mutations** (appliquer, constater le rouge, restaurer, **toucher le fichier**) :
 
 | | Mutation | Test qui rougit |
 |---|---|---|
-| M1 | « Forfait » ajouté aux choix du régime | `LeaseForm.test.ts`, régimes offerts |
-| M2 | `contactId` et `unitId` envoyés au `PUT` | `lease-helpers.test.ts`, corps du `PUT` |
-| M3 | place de `LEASE_UNIT_OVERLAP` rendue générale | unitaire de `refusalPlace` ; E2E du chevauchement |
-| M4 | place de `LEASE_PERIODICITY_NOT_AT_BOUNDARY` retirée | unitaire de `refusalPlace` |
-| M5 | changer d'immeuble garde l'ancien objet | `LeaseForm.test.ts` |
-| M6 | ancrage ignoré par `moisFactures` | `lease-helpers.test.ts` |
-| M7 | garde de rôle retirée de la fiche d'un immeuble | `building-detail-page.test.ts` |
-| M8 | *Effacer* actif avec des objets | `building-detail-page.test.ts` |
-| M9 | filtre `unitId` lu dans l'adresse, non envoyé à l'API | `leases-list-page.test.ts` ; E2E des filtres |
-| M10 | l'`offset` gardé quand un filtre change | `leases-list-page.test.ts` |
+| M1 | garde de rôle retirée de la fiche d'un immeuble | `building-detail-page.test.ts` |
+| M2 | *Supprimer* actif avec des objets | `building-detail-page.test.ts` |
+| M3 | `offset` ignoré par `pageDe` | `building-helpers.test.ts` |
+| M4 | place de `BUILDING_NAME_TAKEN` rendue générale | `building-helpers.test.ts` ; E2E du nom déjà pris |
+| M5 | « Nouvel objet » montré dans un immeuble archivé | `building-detail-page.test.ts` |
+| M6 | *Modifier* montré sur un élément archivé | `building-detail-page.test.ts` |
+| M7 | la règle des deux décimales retirée de `lireMesure` | `building-helpers.test.ts` (« 82.1250 ») |
+| M8 | l'entrée « Immeubles » cachée à Consultation | `layout-menu.test.ts` |
+| M9 | la case des objets archivés écrite dans l'adresse par `goto` | `building-detail-page.test.ts`, panneau modifié |
+| M10 | *Archiver* un objet laissé actif, panneau ouvert | `building-detail-page.test.ts`, gestes éteints |
+| M11 | la phrase du panneau ouvert retirée | `building-detail-page.test.ts`, gestes éteints |
 
 ## Recette visuelle
 
 Captures sur une base de démonstration, données inventées, hors du dépôt (`kesh-gate-logs/`), thème clair ; jointes au
 Dev Agent Record et au prompt de la revue. États à capturer :
 
-1. liste des immeubles : vide ; peuplée, avec un archivé ; en erreur ; vue par Consultation ;
+1. liste des immeubles : vide ; tous archivés ; peuplée, avec un archivé ; en erreur ; vue par Consultation ;
 2. fenêtre « Nouvel immeuble » : vide ; nom déjà pris ;
-3. fiche d'un immeuble : sans objet ; avec objets, dont un archivé ; immeuble archivé ; *Effacer* désactivé, bulle ouverte ;
-4. panneau de l'objet : création ; modification ; surface refusée ;
-5. effacement d'un objet : confirmation ; refus avec son lien ;
-6. création d'un bail : aucun objet disponible ; objet choisi ; périodicité trimestrielle avec ses mois ; les deux
-   régimes et leur phrase ; chevauchement refusé, avec son lien ;
-7. fiche existante : locataire et objet en texte ; lecture seule ;
-8. liste des baux : sans filtre ; filtrée ; filtrée sans résultat ; pastille « Ordre permanent » ;
-9. une largeur de 1280 px pour les tableaux, et le français puis l'allemand pour la fiche de bail (libellés longs).
-
-La capture du manuel, `docs/manual/fr/screenshots/baux-liste.png`, se refait.
+3. fiche d'un immeuble : sans objet ; avec objets, dont un archivé ; immeuble archivé, avec ses gestes restants ;
+   *Supprimer* désactivé, bulle ouverte au survol, puis au clavier ;
+4. panneau de l'objet : création, les autres gestes **visiblement** atténués et la phrase qui dit pourquoi ; modification ; surface refusée ; libellé vide ;
+5. suppression : confirmation d'un objet ; refus d'un immeuble qui a reçu un objet entre-temps ;
+6. menu « Loyers et baux » ouvert, avec l'entrée « Immeubles » ;
+7. une largeur de 1280 px pour les tableaux.
 
 ## Tâches
 
-- [ ] **T0 — Départ** : relire les 80-4a et 80-4b **livrées** (noms, statuts, messages) ; contrôler que `leases.spec.ts`
-  porte bien la suspension ; réponses à Q1 et Q2.
-- [ ] **T1 — Tests rouges** unitaires ; commit.
-- [ ] **T2 — Domaine `buildings`** : types, API, fonctions pures ; liste, fenêtre, fiche, panneau (AC-1 à AC-9) ; commit
-  à chaque écran.
-- [ ] **T3 — Fiche de bail** : types et corps, choix de l'objet, périodicité, montants, refus (AC-10 à AC-15) ; commit.
-- [ ] **T4 — Liste des baux** (AC-16) ; commit.
-- [ ] **T5 — Textes** : quatre locales, clés orphelines retirées, gardes d'inventaire (AC-18) ; commit.
-- [ ] **T6 — E2E** : `leases.spec.ts` rétabli (AC-17), `buildings.spec.ts` ; commit.
-- [ ] **T7 — Manuel** (`.tex` seulement ; marqueurs à la suite du plus grand, recompté). Le chapitre
-  `factures-recurrentes.tex` se réécrit autour des trois notions, dans l'ordre où l'on s'en sert : inscrire ses immeubles
-  et ses objets (remplace la sous-section courte de la 80-4a), créer un bail, montants et charges, facturation du loyer,
-  compte et TVA, informations, modifier et archiver, ce que la fiche ne fait pas. **Une règle, une fois** ; les règles que
-  la 80-4a et la 80-4b ont écrites se **déplacent**, elles ne se recopient pas. Règles visibles à y trouver :
-  - *Immeuble et objet* : la phrase de chacun ; inscrire aussi les locaux vides ou prêtés ; places de parc décrites dans
-    l'objet ; l'usage ne change aucun calcul ; nom et libellé uniques, archivés compris, sans distinguer majuscules ni
-    accents ; bornes des champs ; l'immeuble d'un objet ne se change pas ; un immeuble qui a des objets ne s'efface pas,
-    un objet cité par un bail non plus ; effacer est définitif ; archiver un immeuble ne touche pas ses objets et n'arrête
-    pas la facturation des baux ; ce qu'on ne peut plus faire dans un immeuble archivé ; où trouver l'écran.
-  - *Bail* : un objet par bail ; seuls les objets actifs d'immeubles actifs sont proposés ; un immeuble unique est choisi
-    d'office ; ni locataire ni objet ne se changent, que faire à la place ; deux baux d'un objet ne se chevauchent pas ;
-    un bail sans fin bloque le suivant.
-  - *Facturation* : quatre périodicités ; premier mois d'une période ; première période écourtée ; le loyer saisi est
-    celui d'un mois ; ordre permanent ; les deux régimes, leur phrase, et ce que Kesh ne fait pas encore.
-  - *Liste* : filtres par immeuble et par objet, gardés dans l'adresse ; tri ; pas de recherche.
-  - *Droits* : Comptable et Administrateur écrivent, effacement compris ; Consultation lit.
-  - *Limites* : garantie hors des livres, adaptation du loyer non calculée, aucun courrier.
+- [x] **T0 — Départ** : relire la 80-4a **livrée** (noms, statuts, messages, et le verbe « supprimer » de ses textes
+  français) et le lot A de la 80-6.
+- [x] **T1 — Tests rouges** unitaires ; commit.
+- [x] **T2 — Domaine `buildings`** : types, API, fonctions pures ; liste, fenêtre, fiche, panneau, entrée du menu
+  (AC-1 à AC-9) ; commit à chaque écran.
+- [x] **T3 — Textes** : quatre locales, gardes d'inventaire (AC-10) ; commit.
+- [x] **T4 — E2E** : `buildings.spec.ts` ; commit.
+- [x] **T5 — Manuel** (`.tex` seulement ; marqueurs à la suite du plus grand, recompté). La sous-section courte de la 80-4a
+  dans `factures-recurrentes.tex` devient « Inscrire ses immeubles et ses objets », avec ses étapes d'écran ; le reste du
+  chapitre se réécrit à la 80-4c-bis. **Une règle, une fois** ; les règles que la 80-4a a écrites se **reprennent**, elles
+  ne se recopient pas. Règles visibles à y trouver :
+  - *Règles de la 80-4a* : la phrase de l'immeuble et celle de l'objet ; inscrire aussi les locaux vides ou prêtés ;
+    places de parc décrites dans l'objet ; l'usage ne change aucun calcul ; nom et libellé uniques, archivés compris,
+    sans distinguer majuscules ni accents ; bornes des champs ; l'immeuble d'un objet ne se change pas ; un immeuble qui
+    a des objets ne se supprime pas ; un élément archivé ne se modifie pas, on le réactive ; archiver un immeuble ne
+    touche pas ses objets ; dans un immeuble archivé, on n'ajoute, ne modifie ni ne réactive aucun objet, mais on peut
+    en archiver ou en supprimer un ;
+  - *Règles de l'écran* : où il se trouve (*Loyers et baux* → *Immeubles*) ; tri par nom, puis par libellé ; les
+    archivés sont masqués, deux cases les montrent ; 50 lignes par page ; la page et la case de la **liste** restent
+    dans l'adresse, celles du tableau des objets repartent du début quand on quitte la fiche ;
+    la colonne *Objets* compte aussi les archivés ; créer un immeuble ouvre sa fiche ; archiver et réactiver sont
+    immédiats, supprimer demande une confirmation et est définitif ; Échap ou *Annuler* ferment le panneau sans
+    enregistrer ; quitter la page avec un panneau modifié demande confirmation ; **panneau ouvert, les autres
+    boutons de la fiche sont éteints** jusqu'à ce qu'on l'enregistre ou l'annule ; nom et libellé obligatoires ; surface et volume : virgule ou point, «
+    1.250 » refusé comme ambigu ; si quelqu'un a modifié l'élément entre-temps, *Recharger* au clic dans un formulaire,
+    fiche relue d'office sinon ; « Immeuble
+    introuvable » ;
+  - *Droits* : Comptable et Administrateur écrivent, suppression comprise ; Consultation lit.
 
-  *Phrases à reprendre ou à retirer si la 80-4b ne l'a pas fait* : R519, R521, R522 (doublon), R562 (longueurs), R568
-  (« ni recherche ni tri au clic » : ajouter les filtres), R573, R574, R575, R581. À reprendre aussi : l'étape « saisissez l'Objet
-  loué », `annexes.tex` (glossaire : immeuble, objet), `bienvenue-dans-kesh.tex` s'il décrit les baux. Pas de mention
-  « depuis la version » dans le corps ; l'historique va à l'annexe des versions.
-- [ ] **T8 — Recette visuelle** et mutations M1 à M10 ; commit.
-- [ ] **T9 — Gates** : contrôles du frontend, garde Rust `textes_coherents`, gate complet, E2E complet au dernier commit
+  *Phrases de la 80-4a que la story rend fausses*, dans la même sous-section : « cette version n'a pas d'écran pour eux » et
+  « Une intégration crée l'immeuble, puis ses objets » (l'API reste, dite après l'écran). « La fiche de bail ne les cite pas
+  encore » est à la 80-4c-bis, sauf si la 80-4b l'a déjà récrite.
+
+  À reprendre aussi : `annexes.tex` (glossaire : immeuble, objet) ; `conseils-d-utilisation-au-quotidien.tex`,
+  l'énumération des listes qui affichent *Réessayer* (la liste et la fiche des immeubles s'y ajoutent). Les phrases de
+  la 80-4a qui disent « efface » passent à « supprime ». Pas de mention « depuis la version » dans le corps.
+- [x] **T6 — Recette visuelle** et mutations M1 à M11 ; commit.
+- [x] **T7 — Gates** : contrôles du frontend, garde Rust `textes_coherents`, gate complet, E2E complet au dernier commit
   de code ; Dev Agent Record ; push de la branche `story/…`.
 
 ## Dev Notes
@@ -379,64 +340,200 @@ La capture du manuel, `docs/manual/fr/screenshots/baux-liste.png`, se refait.
 - **Variante simple retenue** : pas d'assistant à étapes. L'epic parle d'un « parcours guidé » ; la charte (TE9) réserve
   l'assistant aux gestes rares, et aucun composant n'existe. Le guidage tient à la phrase de chaque notion, à
   l'enchaînement immeuble → objet → bail, et aux écrans vides qui disent quoi faire.
-- **Écarts à la charte, à déclarer « laissés »** : listes d'immeubles et d'objets sans recherche au-delà de quinze choix
-  (FO8) ; en-tête de fiche écrit à la main (TE3, déjà E-1, #2236) ; actions de ligne sans `RowActions` (TA9). Une issue par écart qui n'en a pas, ouverte par
-  l'orchestrateur après recherche. Les écarts de la 80-1d (#2236 à #2247) ne s'aggravent pas.
+- **Écarts à la charte, à déclarer « laissés »** : en-tête de fiche écrit à la main (TE3, déjà E-1, #2236) ; liste vide
+  sans bouton de création (TA5, déjà E-4, #2239) ; actions de ligne sans `RowActions` (TA9) ; tri par défaut non dit à
+  l'écran (TA3) ; case et page du tableau des objets hors de l'adresse (TA10, qui vise les listes ; motif à l'AC-4) ; raison des gestes éteints, panneau ouvert, dite par une phrase visible et non par une bulle sur chacun (BO7, CO5) ; ligne non mise en évidence après l'enregistrement (NA7). Une issue par écart qui n'en a pas, ouverte par
+  l'orchestrateur après recherche. FO7 vise les montants : surface et volume n'en sont pas. Les écarts de la 80-1d (#2236 à
+  #2247) ne s'aggravent pas.
 - **Adresses** : `/leases/buildings` et `/leases/buildings/<id>` sont des segments fixes, que SvelteKit préfère à
-  `/leases/[id]` ; un test de page le prouve. Si l'epic du menu leur donne un autre domaine, l'adresse change sans
-  redirection (règle du 2026-12-10).
-- **Code partagé** : le domaine des baux importe la lecture des objets de `features/buildings` ; aucune seconde copie des
-  types. Les clés restent dans leur domaine (`lint-i18n-ownership`) : d'où deux clés de même texte pour « Immeubles et
-  objets ».
-- **Cas rares, écrits et non codés** : un objet archivé entre l'ouverture du formulaire et l'envoi est refusé par le
-  serveur, sous le champ ; `?unitId=` périmé est ignoré sans message.
-- **Angles morts assumés** : la liste des objets proposés ne dit pas lesquels sont déjà loués, l'API ne le donne pas — le
-  refus nomme le locataire et les dates ; un parc de plusieurs milliers d'objets chargerait une longue liste.
-- **Périmètre exclu** : lot, PDF, brouillon (80-5b) ; personnes du bail (Epic 116) ; forfait, acompte, prorata, changement
-  de locataire assisté (Epic 117) ; décompte de charges ; recherche libre dans la liste des baux, que l'API permet ;
-  données de démonstration (80-4b, Q1) ; import d'immeubles.
-- **Recoupements** : `sitesTotal`, catalogues et inventaires avec tout epic qui touche l'écran ; menu avec l'epic du menu ;
-  `factures-recurrentes.tex` avec les 80-5a, 80-5a-bis et 80-5b, menées en parallèle : le second arrivé garde les deux
-  textes.
+  `/leases/[id]` ; `buildings.spec.ts` le prouve, un test de page ne monte pas le routeur.
+- **Code partagé** : le domaine des baux importera la lecture des objets (80-4c-bis).
+- **Case décochée** (80-6, lot B) : l'écran reste ouvert par son adresse. Le second arrivé, d'elle ou de cette story, coche
+  la case au montage de `buildings.spec.ts`.
+- **Angle mort assumé** : un parc de plusieurs milliers d'objets chargerait une longue liste.
+- **Périmètre exclu** : fiche et liste de bail, liens de l'objet vers ses baux, `leases.spec.ts` (80-4c-bis) ; lot, PDF,
+  brouillon (80-5b, 80-5c) ; décompte de charges ; données de démonstration (80-4b, Q1) ; import d'immeubles.
+- **Recoupements** : `sitesTotal`, catalogues et inventaires avec tout epic qui touche l'écran ; menu avec la 80-6 ;
+  `factures-recurrentes.tex` avec la 80-4b, menée en parallèle : le second arrivé garde les deux textes.
 
 ### Écarts entre l'epic, les contrats et le code
 
 1. L'epic veut un « parcours guidé » ; aucun composant d'étapes n'existe (voir plus haut).
 2. L'API rend les immeubles et les objets sans pagination ; la règle des 50 lignes se tient à l'écran (AC-2, AC-4).
-3. `LEASE_PERIODICITY_NOT_AT_BOUNDARY` naît à la 80-5a-bis, qui n'a pas d'écran : aucune fiche ne disait où il
-   s'affiche. AC-14 le prend.
-4. Le modèle dit de la facture à ordre permanent qu'elle « n'est pas imprimée » ; elle reste téléchargeable seule depuis
-   sa fiche. Le texte d'écran dit « avec les autres ».
-5. Le modèle donne la phrase « Montants » avec acompte et forfait : elle serait fausse aujourd'hui, elle ne s'affiche pas.
 
 ## Questions au Project Lead
 
-- **Q1 — Où s'ouvrent les immeubles ?** *Recommandation* : un bouton « Immeubles et objets » dans l'en-tête des factures
-  récurrentes, sans entrée de menu ; on y va rarement, et le groupe « Quotidien » dépasse déjà sept entrées. *Variante* :
-  une entrée de menu. *Due avant le T2.*
-- **Q2 — Faut-il couper la story ?** *Recommandation* : **oui, avant la validation.** Deux moitiés se livrent et se
-  relisent séparément : **80-4c**, immeubles et objets (AC-1 à AC-9), qui ne dépend que de la 80-4a et peut partir dès
-  elle ; **80-4c-bis**, fiche et liste de bail, `leases.spec.ts` rétabli (AC-10 à AC-17), qui dépend des 80-4b et 80-4c.
-  Les textes, le manuel et la recette se partagent de même. L'epic passe à douze stories, ce qui demande votre accord.
-  *Variante* : la garder entière et ne couper que si la validation recycle, comme l'epic le prévoit.
+Aucune ouverte.
+
+- **Q1 — Où s'ouvrent les immeubles ?** **Tranchée le 2026-12-26** : par l'entrée « Immeubles » du menu « Loyers et baux »
+  (D8, fiche 80-6), et non par un bouton de la page des baux.
+- **Q2 — Faut-il couper la story ?** **Tranchée le 2026-12-26** : oui. 80-4c (cette fiche) et 80-4c-bis ; l'epic passe à
+  douze stories.
 
 ## Notes de version
 
 - **Immeubles et objets** : un écran pour inscrire ses immeubles et ce qu'on y loue, prête ou occupe.
-- **Fiche de bail** : l'objet se choisit dans une liste ; facturation par mois, trimestre, semestre ou année ; charges
-  comprises ou au décompte ; ordre permanent. Kesh refuse deux baux du même objet au même moment.
-- **Liste des baux** : filtres par immeuble et par objet.
 
 ## Change Log
 
 - 2026-12-26 — Fiche rédigée. Trois modules, 20 critères, 10 tâches (T0 à T9), 10 mutations, 2 questions ouvertes.
 
+- 2026-12-26 — **Coupe décidée par le Project Lead** (Q2 tranchée), avant toute validation. Anciens numéros → nouveaux :
+  AC-1 à AC-9 gardent le leur (AC-6 perd ses liens vers les baux, AC-9 la mention de « Voir les baux ») ; AC-10 à AC-17 →
+  80-4c-bis, AC-1 à AC-7 et AC-9 ; les liens de l'AC-6 → 80-4c-bis, AC-8 ; AC-18 à AC-20 partagés → AC-10 à AC-12 ici et
+  là. Mutations : M7 → M1, M8 → M2 ; M1 à M6, M9 et M10 → 80-4c-bis. Tâches : T2 reste ; T5 → T3, T6 → T4, T7 → T5, T8 →
+  T6, T9 → T7 ; T3 et T4 → 80-4c-bis. **Ajoutées à la coupe** : les mutations M3 à M5, dont les tests existaient déjà.
+  La story ne dépend plus que de la 80-4a. Après la coupe : trois modules, 12 critères, 8 tâches (T0 à T7), 5 mutations,
+  1 question ouverte (Q1).
+- 2026-12-26 — **Validation, passe 1** (complète, contexte frais, Fable 5.2 ; rapport hors dépôt, `kesh-gate-logs/e80/`),
+  remédiée par Opus 5.6. Findings de cette fiche : CRITICAL 0, HIGH 0, MEDIUM 4 (C-M1 à C-M4), LOW 9 (C-L1 à C-L9).
+  Prémisses relues dans le code, la charte et le serveur de la 80-4a ; tous corrigés, sauf la part de C-L7 sur FO7,
+  écartée (la règle vise les montants). **Changent** : « Supprimer » au lieu d'« Effacer » (C-M1) ; gestes offerts
+  alignés sur le serveur, `BUILDING_IN_USE` placé (C-M2, D9) ; tests d'un cas par critère (C-M3) ; règles d'écran au
+  manuel (C-M4) ; `lireMesure` (C-L8), dernière page (C-L9), deux phrases de liste vide (C-L6). **Décision du Project
+  Lead portée (D8)** : Q1 tranchée, entrée de menu ; le bouton de la liste des baux, sa clé, le lien de retour vers les
+  baux et leur test disparaissent ; le titre de la page suit le menu. La story dépend aussi du lot A de la 80-6 et ne
+  touche plus le domaine des baux. Après la passe : deux modules, 12 critères, 8 tâches (T0 à T7), 8 mutations, aucune
+  question ouverte.
+- 2026-12-26 — **Release visée : 0.31.0** (décision du Project Lead) ; la 0.30.0 devient une release de TVA seule. Rien d'autre ne
+  change ici.
+- 2026-12-26 — **Validation, passe 2** (complète, contexte frais, Opus 5.6 ; rapport hors dépôt, `kesh-gate-logs/e80/`),
+  remédiée par Opus 5.6. Findings de cette fiche : CRITICAL 0, HIGH 0, MEDIUM 1 (N-M1), LOW 5 (N-L1 à N-L5) ; à la passe 1 :
+  0, 0, 4, 9. Prémisses relues au code (`unsaved-changes.svelte.ts`, `client.js` de SvelteKit, `page-panel.svelte`,
+  `buildings.rs`) ; tous corrigés. **N-M1** : défaut d'origine, resserré par le correctif de C-L9 ; variante simple retenue,
+  qui **retire** du comportement : la case et la page des objets sortent de l'adresse, et le panneau ouvert éteint les autres
+  gestes. Écart au rapport : ils sont éteints, non cachés, sinon le focus ne revient pas au bouton d'ouverture. **LOW** :
+  conflit et disparition hors d'un formulaire (N-L1) ; lecture en échec de la fiche (N-L2) ; phrases d'invite cachées à
+  Consultation (N-L3) ; phrases de manuel nommées (N-L4) ; champs obligatoires et format des mesures (N-L5). Après la passe :
+  deux modules, 12 critères, 8 tâches (T0 à T7), 10 mutations, aucune question ouverte.
+
+- 2026-12-26 — **Validation, passe 3** (ciblée sur la remédiation de la passe 2, contexte frais, Sonnet 5.6 ; rapport hors
+  dépôt, `kesh-gate-logs/e80/`), remédiée par Opus 5.6. Findings de cette fiche : CRITICAL 0, HIGH 0, MEDIUM 1 (T-M1), LOW 1
+  (T-L1). Prémisses relues dans `button.svelte`, `page-panel.svelte` et la charte (BO7, CO5) ; tous corrigés. **Recyclage
+  déclaré** : T-M1 naît du correctif de N-M1, dont les gestes éteints ne se voyaient pas et ne disaient rien. Variante simple
+  retenue : une phrase visible, `disabled` ordinaire partout, `aria-disabled` pour les seuls gestes qui ouvrent le panneau ;
+  M11. **T-L1** : « Inscrivez aussi les locaux vides ou prêtés. » passe dans une clé `-hint`, cachée à Consultation.
+  Tendance (MEDIUM, LOW) : passe 1, 4 et 9 ; passe 2, 1 et 5 ; passe 3, 1 et 1. Après la passe : deux modules, 12 critères,
+  8 tâches (T0 à T7), 11 mutations, aucune question ouverte.
+
+- 2026-12-26 — **Validation, passe 4** (ciblée sur la remédiation de la passe 3, contexte frais, Haiku ; rapport hors
+  dépôt, `kesh-gate-logs/e80/`), remédiée par Opus 5.6. Rendu : CRITICAL 0, HIGH 0, MEDIUM 2, LOW 4. **Reclassés LOW par
+  l'orchestrateur**, prémisses relues à la source : **P4-M1**, en deux, *a)* la phrase sur *Supprimer* visait le panneau
+  ouvert, juste mais mal dite, récrite ; *b)* un bouton `disabled` ne porte pas de bulle lui-même, mais le dépôt a déjà
+  l'enveloppe qui la porte, à la souris et au clavier : elle est citée à l'AC-4, aucune règle ne change ; **P4-M2**, T6
+  disait « M1 à M10 » pour onze mutations, un décompte. **LOW** : une seule clé pour la phrase du panneau (P4-L1) ; gestes
+  de ligne nommés (P4-L2) ; assertion sur l'atténuation, sans mutation de plus (P4-L3) ; clés cachées à Consultation
+  nommées dans les tests (P4-L4). Texte seul, contrôlé au `grep` : la boucle se clôt, **validation terminée**. Tendance
+  après reclassement (MEDIUM, LOW) : 4 et 9 ; 1 et 5 ; 1 et 1 ; 0 et 7. Deux modules, 12 critères, 8 tâches (T0 à T7), 11 mutations, aucune
+  question ouverte.
+
+- 2026-12-27 — **Développement** (T0 à T6), de `41aae4f99` à la tête de la branche. Aucun critère, aucune règle ne change.
+  Une retouche hors du domaine : `scroll-margin-top` sur `PagePanel`, voir le compte rendu.
+
+- 2026-12-27 — **Rejeu sur `0cb62467c`** : `textes_coherents` seul y avait tourné avant la revue. Le lot de rejeu a attendu son tour
+  sur la station et a été fondu dans celui de la remédiation : Vitest, `check`, build et Playwright n'ont donc **pas** tourné sur
+  ce commit-là, mais sur la remédiation ci-dessous.
+
+- 2026-12-27 — **Revue de code, passe 1** (complète, contexte frais, Sonnet 5.6 ; rapport hors dépôt, `kesh-gate-logs/e80/`),
+  remédiée par Opus 5.6. Findings : CRITICAL 0, HIGH 0, MEDIUM 1, LOW 9. Prémisses relues au code et dans `bits-ui` ; aucune
+  écartée. **M1** : pendant l'envoi, Échap, l'appui dehors et la croix ne ferment plus aucune des deux fenêtres (patron de
+  `VatReturnFileDialog`) ; tests écrits d'abord, rouge observé, puis chaque garde retirée seule fait rougir son test. **L1** :
+  gardé et déclaré aux écarts. **L2** : *Réactiver* un objet, *Recharger* sur un immeuble ou un objet archivé, *Annuler* au
+  clic, retour de la bulle : un test chacun. **L3** : R2095 et R2098 précisées. **L4** : le titre du panneau suit l'objet
+  rechargé. **L5** : « La fiche a été relue » exige une relecture réussie ; sinon le panneau et la saisie restent. **L6** :
+  en anglais, « property » et « name » partout, messages du serveur, journal et export compris, y compris les messages du
+  bail (même mot). **L7** : le focus perdu revient au bouton qui remplace, à la ligne, ou au titre « Objets ». **L8** : un mot
+  long se coupe dans le titre de page et le panneau (composants partagés), les fenêtres et les tableaux, vu à l'écran.
+  **L9** : `role="status"`.
+  **Contrôles** : sur `b4c2f2ca8`, Vitest ciblé 1636 verts (103 fichiers), `check`, `lint-i18n-ownership`, build,
+  `textes_coherents`, Playwright `buildings` et `sidebar-navigation` 36 verts, captures ; sur le commit suivant `cf1e81ab3`
+  (deux classes de cellule, un test), Vitest ciblé 1305 verts (90 fichiers), `check`, build, Playwright `buildings` 8 verts,
+  captures. Ni gate complet ni E2E complet.
+
+- 2026-12-27 — **Revue de code, passe 2** (ciblée sur la remédiation de la passe 1, contexte frais, Opus 5.6 ; rapport hors
+  dépôt, `kesh-gate-logs/e80/`), remédiée par Opus 5.6. Findings : CRITICAL 0, HIGH 0, MEDIUM 0, LOW 4 ; à la passe 1 : 0, 0,
+  1, 9. **N1** : un panneau quitté ou remplacé pendant la lecture de *Recharger* n'est plus rouvert ni retitré. **N2** : le
+  focus se rend sans faire défiler la page, et jamais au crayon, dont la bulle s'ouvrirait. **N3** : il se rend aussi quand
+  *Recharger*, ou une disparition, ferme le panneau ou la fenêtre. Tests d'abord, six rouges observés. **N4** : déclaré, non
+  corrigé (voir le compte rendu).
+
+- 2026-12-27 — **Revue de code, passe 3** (ciblée sur la remédiation de la passe 2, contexte frais, Sonnet 5.6 ; rapport hors
+  dépôt, `kesh-gate-logs/e80/`). Findings : CRITICAL 0, HIGH 0, MEDIUM 0, LOW 2. **P3-1** (une disparition fermait un panneau
+  rouvert entre-temps) et **P3-2** (le focus se rendait à *Archiver*, qu'une Entrée de plus lançait) se corrigent dans la
+  80-4c-bis, dont la revue complète les relit. **Revue terminée.** Tendance (CRITICAL, HIGH, MEDIUM, LOW) : 0/0/1/9, 0/0/0/4,
+  0/0/0/2 ; modèles : Sonnet 5.6 (complète), Opus 5.6 (ciblée), Sonnet 5.6 (ciblée). Aucun reclassement.
+- 2026-12-27 — **Gates** : un seul gate complet et un seul E2E complet, sur la tête de la 80-4c-bis, couvrent les deux stories
+  (décision de l'orchestrateur). Ils restent à passer.
+- 2026-12-27 — **clôture** : gate complet et E2E complet verts, communs à la réunion des loyers : `gate-ci.sh` 10 364 passés, 0 échec, 43 ignorés sur `c9837f7df` ; E2E 926 passés, 28 ignorés, 7 échecs, tous de la KF-029, sur `7e04451b4` (la fiche de la 80-5b seule les sépare).
+
 ## Dev Agent Record
 
 ### Agent Model Used
 
+Opus 5.6 (Claude Code), sous-agent de développement.
+
 ### Debug Log References
+
+Base `kesh_80_4c`. Journaux dans le dossier temporaire de l'agent ; captures et page `avant-apres.html` dans
+`kesh-gate-logs/s80-4c/`.
 
 ### Completion Notes List
 
+- **T0** : contrat de la 80-4a relu dans `routes/buildings.rs` ; codes, statuts, champs de `details` et textes « supprimer »
+  conformes à la fiche. Lot A de la 80-6 présent : le groupe « Loyers et baux » existe, l'entrée « Immeubles » s'y ajoute.
+- **Tests d'abord, avec une réserve** : le commit des tests précède celui des écrans, mais leur rouge n'a **pas** été observé
+  avant l'implémentation (les deux places de la station étaient prises). La preuve qu'ils rougissent vient des mutations.
+- **Mutations M1 à M11** : onze appliquées une à une par script, onze rouges, chacune dans le fichier que la fiche nomme ;
+  sources restaurées.
+- **Défauts trouvés par les contrôles, corrigés** : *Modifier* l'immeuble n'avait pas la garde « panneau ouvert » dans sa
+  fonction, seulement sur le bouton ; à l'ouverture du panneau, l'en-tête collant de l'application en cachait le titre et la
+  phrase des boutons éteints (vu sur les captures) : `PagePanel` gagne `scroll-margin-top`, ce qui profite aussi aux
+  contacts et aux articles ; la bulle de *Supprimer* touchait le bord de l'écran.
+- **Réponse perdue** : le motif de `unknown-outcome.ts` est repris ; dans une fenêtre ou un panneau, l'avis le dit et la saisie
+  reste ; hors formulaire, la fiche est relue. Après une suppression, la relecture dit si l'élément existe encore.
+- **Manuel** : R2090 à R2099, sans collision ; les règles de la 80-4a sont gardées, non recopiées.
+- **Écarts à la charte laissés** (déjà déclarés en Dev Notes) : TE3, TA5, TA9, TA3, TA10, BO7 et CO5, NA7.
+- **Écart FO4, laissé** (revue, L1) : l'avis d'un formulaire est au bas, près du bouton qui l'a provoqué, comme au formulaire
+  des articles ; la charte le veut en tête.
+- **Angle mort assumé, téléphone** (revue P2, N4) : sur un écran très étroit, les trois boutons de la fiche serrent le titre, qui
+  peut se couper dans un mot ordinaire. `flex-wrap` sur `PageHeader` ferait passer les boutons sous le titre dès qu'un titre
+  ou une description est long, sur ordinateur aussi, et contredirait le test de la 98-3 : non retenu.
+- **Constat, non traité** : sur la fiche d'un immeuble, le menu ne déplie pas « Loyers et baux » : `findGroupKeyForPath`
+  compare le chemin exact. Il en va de même de toute fiche de Kesh (`/leases/<id>`, `/invoices/<id>`).
+- **Non passés par cette story** : gate complet, E2E complet (à l'orchestrateur).
+
 ### File List
+
+- `crates/kesh-i18n/locales/de-CH/messages.ftl` (M)
+- `crates/kesh-i18n/locales/en-CH/messages.ftl` (M)
+- `crates/kesh-i18n/locales/fr-CH/messages.ftl` (M)
+- `crates/kesh-i18n/locales/it-CH/messages.ftl` (M)
+- `docs/manual/fr/chapitres/utilisateur/annexes.tex` (M)
+- `docs/manual/fr/chapitres/utilisateur/conseils-d-utilisation-au-quotidien.tex` (M)
+- `docs/manual/fr/chapitres/utilisateur/factures-recurrentes.tex` (M)
+- `frontend/src/lib/components/ui/notice-inventory.test.ts` (M)
+- `frontend/src/lib/components/ui/page-header/page-header.svelte` (M)
+- `frontend/src/lib/components/ui/page-panel/page-panel.svelte` (M)
+- `frontend/src/lib/features/buildings/BuildingFormDialog.svelte` (A)
+- `frontend/src/lib/features/buildings/DeleteDialog.svelte` (A)
+- `frontend/src/lib/features/buildings/FormAlert.svelte` (A)
+- `frontend/src/lib/features/buildings/UnitForm.svelte` (A)
+- `frontend/src/lib/features/buildings/building-form.svelte.ts` (A)
+- `frontend/src/lib/features/buildings/building-helpers.test.ts` (A)
+- `frontend/src/lib/features/buildings/building-helpers.ts` (A)
+- `frontend/src/lib/features/buildings/buildings.api.ts` (A)
+- `frontend/src/lib/features/buildings/buildings.types.ts` (A)
+- `frontend/src/lib/shared/i18n-keys.test.ts` (M)
+- `frontend/src/lib/shared/i18n-libelle-en-dur.test.ts` (M)
+- `frontend/src/lib/shared/i18n-replis-objets.test.ts` (M)
+- `frontend/src/routes/(app)/+layout.svelte` (M)
+- `frontend/src/routes/(app)/layout-menu.test.ts` (M)
+- `frontend/src/routes/(app)/leases/buildings/+page.svelte` (A)
+- `frontend/src/routes/(app)/leases/buildings/[id]/+page.svelte` (A)
+- `frontend/src/routes/(app)/leases/buildings/building-detail-page.test.ts` (A)
+- `frontend/src/routes/(app)/leases/buildings/buildings-list-page.test.ts` (A)
+- `frontend/src/routes/(app)/leases/buildings/page-state.test-helper.svelte.ts` (A)
+- `frontend/tests/e2e/buildings.spec.ts` (A)
+- `frontend/tests/e2e/helpers/menu.ts` (M)
+- `frontend/tests/e2e/sidebar-navigation.spec.ts` (M)
+- `_bmad-output/implementation-artifacts/80-4c-immeubles-objets-bail-ecrans.md`, `sprint-status.yaml` (M)

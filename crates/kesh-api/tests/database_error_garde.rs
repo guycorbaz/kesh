@@ -1,11 +1,12 @@
 //! Story 108-1 (#936, AC5, D4) — garde d'architecture : toute panne de base
 //! d'une proposition de rapprochement passe par **un seul** constructeur,
-//! `database_error_failed_proposal` (`routes/reconciliation.rs`), qui écrit le
+//! `database_error_de_lot` (`routes/reconciliation.rs`), qui écrit le
 //! détail au journal et rend un `details.message` **fixe**.
 //!
 //! **Un seul verrou** : la chaîne `"DATABASE_ERROR"` (guillemets compris)
-//! apparaît **exactement une fois** dans le code de production des six
-//! fichiers qui construisent un `failed[]` de rapprochement, et cette
+//! apparaît **exactement une fois** dans le code de production des sept
+//! fichiers qui construisent un `failed[]` de rapprochement ou du lot des
+//! factures de loyer (Story 80-5a), et cette
 //! occurrence est dans `reconciliation.rs` (le constructeur). Zéro est aussi
 //! un échec : un constructeur qui rendrait un code interpolé ne compterait
 //! plus. Un fichier absent fait échouer la garde (`expect` à la lecture).
@@ -22,7 +23,7 @@
 //!   une panne provoquée par un déclencheur) ;
 //! - un site qui obtiendrait le code sans le littéral (`DbError::error_code()`
 //!   rend `"DATABASE_ERROR"` pour `DbError::Sqlx`, ou une constante d'alias) ;
-//! - un fichier hors des six (`invoice_email.rs`, autre lot, porte son propre
+//! - un fichier hors des sept (`invoice_email.rs`, autre lot, porte son propre
 //!   `"DATABASE_ERROR"` sans texte) ;
 //! - un `//` **dans une chaîne** placée avant le littéral sur la même ligne
 //!   (limite de `strip_line_comments`) ;
@@ -39,10 +40,12 @@ mod assainissement;
 
 use assainissement::{racine_crates, source_assainie};
 
-/// Les six fichiers qui construisent un `failed[]` de rapprochement, relatifs
+/// Les sept fichiers qui construisent un `failed[]` : les six du rapprochement et le
+/// lot des factures de loyer (Story 80-5a), relatifs
 /// à `crates/kesh-api/src/routes/`.
-const FICHIERS: [&str; 6] = [
+const FICHIERS: [&str; 7] = [
     "reconciliation.rs",
+    "lease_invoices.rs",
     "reconciliation_vat.rs",
     "reconciliation_group.rs",
     "provider_accept.rs",
@@ -75,7 +78,7 @@ fn database_error_n_est_construit_que_par_le_constructeur() {
     assert_eq!(
         total, 1,
         "`\"DATABASE_ERROR\"` doit apparaître exactement une fois en production \
-         (dans `reconciliation.rs`, le fichier du constructeur `database_error_failed_proposal` ; la garde compte par fichier, non par fonction) ; décompte par fichier : \
+         (dans `reconciliation.rs`, le fichier du constructeur `database_error_de_lot` ; la garde compte par fichier, non par fonction) ; décompte par fichier : \
          {par_fichier:?}. Un site de panne de base passe par le constructeur."
     );
     let (fichier, _) = par_fichier

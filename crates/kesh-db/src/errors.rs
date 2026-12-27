@@ -415,7 +415,7 @@ pub enum ParentDesignation {
 pub struct LeaseDesignation {
     /// Identifiant de la fiche de bail.
     pub lease_id: i64,
-    /// Libellé de l'objet loué, pour le message.
+    /// L'objet loué, « immeuble, objet », pour le message.
     pub object_label: String,
     /// Nom du locataire, pour distinguer deux baux du même objet.
     pub tenant_name: String,
@@ -585,6 +585,52 @@ impl LeaseAccountReason {
     }
 }
 
+/// Les refus d'un immeuble ou d'un objet que décide le dépôt, dans sa
+/// transaction (Story 80-4a) ; tous rendus en 409.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BuildingRefusal {
+    /// Un autre immeuble de la société porte ce nom (`uq_buildings_company_name`).
+    NameTaken,
+    /// Un autre objet de l'immeuble porte ce libellé
+    /// (`uq_building_units_building_label`).
+    LabelTaken,
+    /// L'immeuble est archivé : ni lui ne se modifie, ni aucun de ses objets ne
+    /// s'ajoute, ne se modifie ou ne se réactive.
+    BuildingArchived,
+    /// L'immeuble est actif : il ne se réactive pas.
+    BuildingNotArchived,
+    /// L'objet est archivé : il ne se modifie pas.
+    UnitArchived,
+    /// L'objet est actif : il ne se réactive pas.
+    UnitNotArchived,
+    /// L'immeuble a des objets, archivés compris : il ne s'efface pas.
+    InUse {
+        /// Leur nombre.
+        unit_count: i64,
+    },
+    /// Un bail, archivé compris, cite l'objet : il ne s'efface pas (Story 80-4b).
+    UnitInUse {
+        /// Le premier bail, par identifiant.
+        lease_id: i64,
+    },
+}
+
+impl BuildingRefusal {
+    /// Le code d'erreur de l'API.
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::NameTaken => "BUILDING_NAME_TAKEN",
+            Self::LabelTaken => "BUILDING_UNIT_LABEL_TAKEN",
+            Self::BuildingArchived => "BUILDING_ARCHIVED",
+            Self::BuildingNotArchived => "BUILDING_NOT_ARCHIVED",
+            Self::UnitArchived => "BUILDING_UNIT_ARCHIVED",
+            Self::UnitNotArchived => "BUILDING_UNIT_NOT_ARCHIVED",
+            Self::InUse { .. } => "BUILDING_IN_USE",
+            Self::UnitInUse { .. } => "BUILDING_UNIT_IN_USE",
+        }
+    }
+}
+
 /// Les refus d'une fiche de bail que décide le dépôt, dans sa transaction
 /// (Story 80-1a) ; la route les rend sous les codes `LEASE_*`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -595,10 +641,85 @@ pub enum LeaseRefusal {
     /// La fiche est active : elle ne se réactive pas (409 `LEASE_NOT_ARCHIVED`).
     NotArchived,
     /// Deux lignes de l'historique à la même date, vues par la contrainte
-    /// `uq_lease_rents_lease_date` (course que `kesh-core` n'a pas vue).
+    /// `uq_lease_amounts_lease_date` (course que `kesh-core` n'a pas vue).
     RentDateDuplicate,
     /// Le compte du loyer est refusé.
     AccountInvalid(LeaseAccountReason),
+    /// L'objet est introuvable, ou d'une autre société (400).
+    UnitInvalid,
+    /// L'objet, ou son immeuble, est archivé, à la création (400).
+    UnitArchived,
+    /// Le même refus à la réactivation d'une fiche (409 : l'état refuse, non un
+    /// champ du corps).
+    ReactivationUnitArchived {
+        /// L'objet de la fiche.
+        unit_id: i64,
+    },
+    /// Une autre fiche de l'objet partage un jour avec celle-ci : non archivée, ou
+    /// archivée avec une facture de loyer non annulée (409). En boîte, comme
+    /// [`ParentDesignation::Lease`].
+    UnitOverlap(Box<LeaseOverlap>),
+    /// Sur le brouillon d'une facture de bail, un champ que l'utilisateur ne change
+    /// pas (Story 80-5a) : seuls le montant et la désignation des lignes se
+    /// modifient (409).
+    InvoiceFieldLocked {
+        /// Nom JSON du champ (`lines` : une ligne ajoutée ou retirée).
+        field: &'static str,
+        /// Rang de la ligne, à partir de 1 ; `None` pour un champ d'en-tête.
+        line: Option<usize>,
+    },
+    /// Une autre périodicité, ou un autre mois d'ancrage, alors que le lendemain de la
+    /// dernière période facturée ne commence aucune période de la nouvelle grille
+    /// (Story 80-5a-bis, 409).
+    PeriodicityNotAtBoundary {
+        /// Dernier jour facturé, quel que soit le statut de la facture.
+        invoiced_through: chrono::NaiveDate,
+    },
+}
+
+/// Le bail qui occupe déjà l'objet ([`LeaseRefusal::UnitOverlap`]) : le premier
+/// par date d'entrée.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LeaseOverlap {
+    /// Identifiant de la fiche.
+    pub lease_id: i64,
+    /// Nom du locataire.
+    pub tenant_name: String,
+    /// Date d'entrée.
+    pub start_date: chrono::NaiveDate,
+    /// Date de fin, `None` sans fin.
+    pub end_date: Option<chrono::NaiveDate>,
+    /// Pour un bail **archivé**, sa facture de loyer non annulée dont la période
+    /// commence le plus tôt (Story 80-5a) ; `None` : le bail n'est pas archivé.
+    pub archived_invoice_id: Option<i64>,
+}
+
+/// Une facture de loyer d'un bail (Story 80-5a).
+#[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
+pub struct FactureDeLoyer {
+    /// Le bail.
+    pub lease_id: i64,
+    /// La facture.
+    pub invoice_id: i64,
+    /// Son statut (`draft`, `validated`, `cancelled`).
+    pub status: String,
+    /// Son numéro, `None` avant la première validation.
+    pub invoice_number: Option<String>,
+    /// Premier jour de sa période.
+    pub period_start: chrono::NaiveDate,
+    /// Dernier jour de sa période.
+    pub period_end: chrono::NaiveDate,
+}
+
+/// Pourquoi une période d'un bail ne se facture pas (Story 80-5a) : un refus propre
+/// à un bail du lot, que la route porte dans `failed[]`, jamais une erreur globale.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RefusDePeriode {
+    /// Une facture de loyer du bail commence déjà ce jour-là, quel que soit son
+    /// statut ; `None` quand c'est `uq_invoices_lease_rent` qui l'a vue.
+    DejaFacturee(Option<Box<FactureDeLoyer>>),
+    /// Une facture de loyer du bail couvre une partie de la période.
+    Chevauche(Box<FactureDeLoyer>),
 }
 
 impl LeaseRefusal {
@@ -609,6 +730,11 @@ impl LeaseRefusal {
             Self::NotArchived => "LEASE_NOT_ARCHIVED",
             Self::RentDateDuplicate => "LEASE_RENT_DATE_DUPLICATE",
             Self::AccountInvalid(_) => "LEASE_ACCOUNT_INVALID",
+            Self::UnitInvalid => "LEASE_UNIT_INVALID",
+            Self::UnitArchived | Self::ReactivationUnitArchived { .. } => "LEASE_UNIT_ARCHIVED",
+            Self::UnitOverlap(_) => "LEASE_UNIT_OVERLAP",
+            Self::InvoiceFieldLocked { .. } => "LEASE_INVOICE_FIELD_LOCKED",
+            Self::PeriodicityNotAtBoundary { .. } => "LEASE_PERIODICITY_NOT_AT_BOUNDARY",
         }
     }
 }
@@ -1876,6 +2002,11 @@ pub enum DbError {
     /// 80-1a) — rendu par la route sous un code `LEASE_*`.
     #[error("Fiche de bail refusée : {0:?}")]
     Lease(LeaseRefusal),
+
+    /// Un refus d'un immeuble ou d'un objet décidé dans la transaction du dépôt
+    /// (Story 80-4a) — rendu par la route sous un code `BUILDING_*`.
+    #[error("Immeuble ou objet refusé : {0:?}")]
+    Building(BuildingRefusal),
 
     /// Verrouillage optimiste : version en base ≠ version fournie dans l'UPDATE.
     #[error("Conflit de version — l'entité a été modifiée par un autre utilisateur")]
@@ -3808,6 +3939,7 @@ impl DbError {
         match self {
             Self::NotFound => "NOT_FOUND",
             Self::Lease(refusal) => refusal.code(),
+            Self::Building(refusal) => refusal.code(),
             Self::OptimisticLockConflict => "OPTIMISTIC_LOCK_CONFLICT",
             Self::UniqueConstraintViolation(_) => "UNIQUE_CONSTRAINT_VIOLATION",
             Self::ForeignKeyViolation(_) => "FOREIGN_KEY_VIOLATION",

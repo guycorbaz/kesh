@@ -478,6 +478,11 @@ pub async fn detail_sans_fichier(
         // Story 85-6b1 : la case d'autoliquidation n'est pas exposée à l'agent
         // (service MCP non modifié, AC-6).
         reverse_charge: _,
+        // Story 80-5a : le lien au bail n'est pas exposé à l'agent.
+        lease_id: _,
+        lease_kind: _,
+        lease_period_start: _,
+        lease_period_end: _,
         version: _,
         created_at: _,
         updated_at: _,

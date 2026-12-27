@@ -85,7 +85,8 @@
 		authState.currentUser?.role === 'Admin' || authState.currentUser?.role === 'Comptable'
 	);
 
-	// Story v014-1 : sidebar restructurée en 3 groupes (Quotidien / Mensuel / Administration).
+	// Story v014-1 : sidebar restructurée en groupes (Quotidien / Mensuel / Administration ;
+	// « Loyers et baux » s'y ajoute à la story 80-6).
 	// 4 pages orphelines pré-v014-1 ajoutées à Administration (Plan comptable, Exercices,
 	// Profils bancaires, Règles d'affectation). Entrée « Payer » supprimée
 	// (nom trompeur — c'est la configuration des comptes bancaires) et déplacée en
@@ -97,7 +98,8 @@
 	// vingt entrées. Les trois clés `nav-quotidien` / `nav-mensuel` / `nav-administration`
 	// **existaient déjà, traduites dans les quatre catalogues** : elles étaient écrites et
 	// jamais câblées. (Story 23-3b, site 6.)
-	const navGroups: Array<{ key: string; i18nKey: string; fallback: string; items: NavItem[]; comptableOnly?: NavItem[]; adminOnly?: NavItem[] }> = [
+	// `requires` : le groupe ne se montre que si la société a ce réglage (story 80-6, AC-15).
+	const navGroups: Array<{ key: string; i18nKey: string; fallback: string; requires?: 'leases'; items: NavItem[]; comptableOnly?: NavItem[]; adminOnly?: NavItem[] }> = [
 		{
 			key: 'quotidien',
 			i18nKey: 'nav-quotidien',
@@ -107,8 +109,6 @@
 				{ i18nKey: 'nav-contacts', fallback: "Carnet d'adresses", href: '/contacts' },
 				{ i18nKey: 'nav-products', fallback: 'Catalogue', href: '/products' },
 				{ i18nKey: 'nav-invoices', fallback: 'Factures', href: '/invoices' },
-				// Story 80-1b (Q-1) : « Factures récurrentes » mène à `/leases` (un seul onglet, « Baux »).
-				{ i18nKey: 'nav-recurring-invoices', fallback: 'Factures récurrentes', href: '/leases' },
 				{ i18nKey: 'nav-invoicing-due-dates', fallback: 'Échéancier', href: '/invoices/due-dates' },
 				{ i18nKey: 'nav-invoicing-reminders', fallback: 'Rappels', href: '/invoices/reminders' },
 				{ i18nKey: 'nav-credit-notes', fallback: 'Avoirs', href: '/credit-notes' },
@@ -162,6 +162,20 @@
 				{ i18nKey: 'nav-paypal', fallback: 'PayPal', href: '/reconciliation/paypal' },
 				{ i18nKey: 'nav-wise', fallback: 'Wise', href: '/reconciliation/wise' },
 				{ i18nKey: 'nav-stripe', fallback: 'Stripe', href: '/reconciliation/stripe' },
+			],
+		},
+		// Story 80-6, lot A (refs #223) — tout ce qui touche aux loyers et aux baux, pour tout rôle
+		// (la Consultation lit les baux). Ordre décidé par le Project Lead le 2026-12-26 (D9) :
+		// Baux, Loyers du mois, Immeubles. Chaque entrée arrive avec la story qui livre son écran
+		// (D3) : aucune n'est posée d'avance. Le réglage de la société le montre (lot B, AC-15).
+		{
+			key: 'loyers',
+			i18nKey: 'nav-loyers-baux',
+			fallback: 'Loyers et baux',
+			requires: 'leases',
+			items: [
+				{ i18nKey: 'nav-leases', fallback: 'Baux', href: '/leases' },
+				{ i18nKey: 'nav-buildings', fallback: 'Immeubles', href: '/leases/buildings' },
 			],
 		},
 		{
@@ -240,6 +254,13 @@
 			],
 		},
 	];
+
+	/**
+	 * Les groupes montrés. Le filtre ne sert qu'au rendu : la recherche du groupe d'un chemin et le choix
+	 * mémorisé gardent les quatre, si bien que sur `/leases`, menu caché, aucun autre groupe ne s'ouvre
+	 * (AC-16).
+	 */
+	const shownGroups = $derived(navGroups.filter((g) => g.requires !== 'leases' || companyIdentity.managesLeases));
 
 	function getItemLabel(item: NavItem): string {
 		if ('i18nKey' in item) {
@@ -422,7 +443,7 @@
 			class="sticky top-14 flex max-h-[calc(100vh-3.5rem)] flex-col overflow-y-auto"
 			style="padding: var(--kesh-padding); overscroll-behavior: auto;"
 		>
-			{#each navGroups as group, i}
+			{#each shownGroups as group, i (group.key)}
 				{#if i > 0}
 					<Separator class="my-2" />
 				{/if}
@@ -436,7 +457,7 @@
 						class="kesh-sidebar-group-toggle flex w-full cursor-pointer items-center justify-between rounded-md px-1 py-1 text-left text-xs font-medium uppercase tracking-wider text-text-muted hover:text-text"
 					>
 						<span>{getGroupLabel(group)}</span>
-						<ChevronDown class="kesh-sidebar-chevron h-4 w-4 transition-transform" aria-hidden="true" />
+						<ChevronDown class="kesh-sidebar-chevron h-4 w-4 shrink-0 transition-transform" aria-hidden="true" />
 					</button>
 					<div id={`nav-group-${group.key}-list`} hidden={openGroup !== group.key}>
 					<ul class="flex flex-col mt-1" style="gap: 2px;">

@@ -1,20 +1,22 @@
 /**
- * Client API typé pour les fiches de bail (Story 80-1b) : routes de la 80-1a,
+ * Client API typé pour les fiches de bail (Stories 80-1b et 80-4c-bis) : routes des 80-1a et 80-4b,
  * `docs/api-external.md` § *Fiches de bail*.
  */
 
 import { apiClient } from '$lib/shared/utils/api-client';
 import type {
-	LeaseRequestBody,
-	LeaseResponse,
+	LeaseCreateBody,
 	LeaseListItem,
+	LeaseResponse,
+	LeaseUpdateBody,
 	ListLeasesQuery,
 	ListResponse
 } from './leases.types';
 
 function buildQueryString(q: ListLeasesQuery): string {
 	const params = new URLSearchParams();
-	if (q.search) params.set('search', q.search);
+	if (q.buildingId) params.set('buildingId', String(q.buildingId));
+	if (q.unitId) params.set('unitId', String(q.unitId));
 	if (q.includeArchived) params.set('includeArchived', 'true');
 	if (q.limit !== undefined) params.set('limit', String(q.limit));
 	if (q.offset !== undefined) params.set('offset', String(q.offset));
@@ -32,11 +34,11 @@ export async function getLease(id: number): Promise<LeaseResponse> {
 	return apiClient.get<LeaseResponse>(`/api/v1/leases/${id}`);
 }
 
-export async function createLease(body: LeaseRequestBody): Promise<LeaseResponse> {
+export async function createLease(body: LeaseCreateBody): Promise<LeaseResponse> {
 	return apiClient.post<LeaseResponse>('/api/v1/leases', body);
 }
 
-export async function updateLease(id: number, body: LeaseRequestBody): Promise<LeaseResponse> {
+export async function updateLease(id: number, body: LeaseUpdateBody): Promise<LeaseResponse> {
 	return apiClient.put<LeaseResponse>(`/api/v1/leases/${id}`, body);
 }
 

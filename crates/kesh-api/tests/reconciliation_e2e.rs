@@ -13433,3 +13433,230 @@ async fn import_csv_avec_et_sans_colonne_de_details(pool: MySqlPool) {
     assert_eq!(read["110"], ("Facture F-2026-0011".into(), Some(1.0)));
     assert_eq!(read["120"], (String::new(), Some(0.0)));
 }
+
+// ============================================================
+// Story 116-6 (#223) — le nom du payeur
+// ============================================================
+
+/// Un client de `ctx`, avec son numéro et sa localité ; rend son identifiant.
+async fn client_1166(
+    pool: &MySqlPool,
+    ctx: &CompanyCtx,
+    name: &str,
+    number: Option<&str>,
+    city: Option<&str>,
+) -> i64 {
+    let id = create_contact(pool, ctx.company_id, ctx.user_id, name).await;
+    sqlx::query("UPDATE contacts SET client_number = ?, address_city = ? WHERE id = ?")
+        .bind(number)
+        .bind(city)
+        .bind(id)
+        .execute(pool)
+        .await
+        .unwrap();
+    id
+}
+
+/// Une facture validée du client `contact`, du 2026-05-10 ; rend son identifiant.
+async fn invoice_of_1166(
+    pool: &MySqlPool,
+    ctx: &CompanyCtx,
+    contact: i64,
+    number: &str,
+    amount: Decimal,
+) -> i64 {
+    let day = NaiveDate::from_ymd_opt(2026, 5, 10).unwrap();
+    seed_validated_invoice(pool, ctx.company_id, contact, number, day, amount)
+        .await
+        .0
+}
+
+/// AC-4, AC-9 — un nom douteux demande une confirmation, la réponse le dit, et
+/// l'acceptation, qui n'exige pas de preuve du geste, règle la facture nommée.
+/// « Müller Anna », ferme, et le numéro complet ne demandent rien.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn nom_douteux_accepte_apres_confirmation(pool: MySqlPool) {
+    let ctx = setup_company(&pool, "Nom", "CH4431999123000889012", Role::Comptable).await;
+    let anna = client_1166(&pool, &ctx, "Anna Maria Müller", None, None).await;
+    let invoice = invoice_of_1166(&pool, &ctx, anna, "F-2026-0012", dec!(250.00)).await;
+    let txs = seed_txs_1165(
+        &pool,
+        &ctx,
+        "douteux",
+        &[
+            (dec!(250.00), "", "", "Muller Anna"),
+            (dec!(250.00), "BANQUE-2", "", "Müller Anna Maria"),
+            (
+                dec!(250.00),
+                "BANQUE-3",
+                "Facture F-2026-0012",
+                "Muller Anna",
+            ),
+        ],
+    )
+    .await;
+    let app = spawn_app(pool.clone()).await;
+    let proposals = proposals_1165(&app, &ctx).await;
+    for (tx, name, review) in [
+        (
+            txs[0],
+            0.5,
+            serde_json::json!({ "kind": "confirm", "reason": "doubtful_name" }),
+        ),
+        (txs[1], 1.0, Value::Null),
+        (txs[2], 0.5, Value::Null),
+    ] {
+        let p = proposals
+            .iter()
+            .find(|p| p["bankTransactionId"] == tx)
+            .unwrap();
+        assert_eq!(p["candidates"][0]["invoiceId"], invoice, "{p}");
+        assert_eq!(p["candidates"][0]["score"]["contactScore"], name, "{p}");
+        assert_eq!(p["review"], review, "{p}");
+    }
+
+    let body = post_accept_one(&app, &ctx, txs[0], invoice).await;
+    assert!(body["failed"].as_array().unwrap().is_empty(), "{body}");
+    assert_eq!(body["accepted"][0]["score"]["contactScore"], 0.5);
+}
+
+/// AC-10 — une facture au nom douteux, que le paiement dépasse de quelques
+/// centimes, retient la règle d'affectation : ni proposée, ni acceptée. Un nom
+/// non reconnu ne la retient pas.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn nom_douteux_trop_paye_retient_la_regle(pool: MySqlPool) {
+    let ctx = setup_company(&pool, "Trop", "CH4431999123000889012", Role::Comptable).await;
+    let (_, revenue_id) = account_ids(&pool, ctx.company_id).await;
+    let anna = client_1166(&pool, &ctx, "Anna Maria Müller", None, None).await;
+    let invoice = invoice_of_1166(&pool, &ctx, anna, "F-2026-0012", dec!(100.00)).await;
+    let txs = seed_txs_1165(
+        &pool,
+        &ctx,
+        "nom-trop-paye",
+        &[
+            (dec!(100.03), "", "", "Muller Anna"),
+            (dec!(100.04), "", "", "Muller Marc"),
+        ],
+    )
+    .await;
+    let app = spawn_app(pool.clone()).await;
+    let rule = create_rule_ok(
+        &app,
+        &ctx.jwt,
+        serde_json::json!({
+            "label": "Muller",
+            "matchType": "counterparty_contains",
+            "matchValue": "Muller",
+            "counterpartyAccountId": revenue_id,
+        }),
+    )
+    .await;
+    let by_tx = candidates_by_tx_296(&app, &ctx).await;
+    assert!(
+        by_tx[&txs[0]].is_empty(),
+        "règle retenue : {:?}",
+        by_tx[&txs[0]]
+    );
+    assert_eq!(by_tx[&txs[1]][0]["candidateType"], "rule");
+
+    let resp = app
+        .client
+        .post(app.url("/api/v1/reconciliation/accept"))
+        .bearer_auth(&ctx.jwt)
+        .json(&serde_json::json!({
+            "bankAccountId": ctx.bank_account_id,
+            "proposals": [{
+                "type": "rule", "bankTransactionId": txs[0], "ruleId": rule["id"],
+                "counterpartyAccountId": revenue_id,
+            }],
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 200);
+    let body: Value = resp.json().await.unwrap();
+    assert_eq!(body["failed"][0]["errorCode"], "RECONCILIATION_RULE_MASKED");
+    assert_eq!(body["failed"][0]["details"]["invoiceId"], invoice);
+}
+
+/// AC-4 — deux clients de même nom : la ligne demande de choisir, et chaque
+/// candidate porte de quoi les distinguer. Une règle n'en porte rien.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn les_candidates_portent_echeance_numero_et_localite(pool: MySqlPool) {
+    let ctx = setup_company(&pool, "Homonymes", "CH4431999123000889012", Role::Comptable).await;
+    let (_, revenue_id) = account_ids(&pool, ctx.company_id).await;
+    let pere = client_1166(&pool, &ctx, "Marc Rossi", Some("C-7"), Some("Lausanne")).await;
+    let fils = client_1166(&pool, &ctx, "Marc Rossi", None, None).await;
+    let first = invoice_of_1166(&pool, &ctx, pere, "F-2026-0021", dec!(300.00)).await;
+    let second = invoice_of_1166(&pool, &ctx, fils, "F-2026-0022", dec!(300.00)).await;
+    sqlx::query("UPDATE invoices SET due_date = IF(id = ?, '2026-05-12', NULL) WHERE id IN (?, ?)")
+        .bind(first)
+        .bind(first)
+        .bind(second)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let txs = seed_txs_1165(
+        &pool,
+        &ctx,
+        "homonymes",
+        &[
+            (dec!(300.00), "", "", "Rossi Marc"),
+            (dec!(77.00), "", "", "Garage Bel-Air"),
+        ],
+    )
+    .await;
+    let app = spawn_app(pool.clone()).await;
+    create_rule_ok(
+        &app,
+        &ctx.jwt,
+        serde_json::json!({
+            "label": "Garage",
+            "matchType": "counterparty_contains",
+            "matchValue": "Garage",
+            "counterpartyAccountId": revenue_id,
+        }),
+    )
+    .await;
+    let proposals = proposals_1165(&app, &ctx).await;
+    let of = |tx: i64| {
+        proposals
+            .iter()
+            .find(|p| p["bankTransactionId"] == tx)
+            .unwrap()
+    };
+    let p = of(txs[0]);
+    assert_eq!(
+        p["review"],
+        serde_json::json!({ "kind": "choose", "reason": "several_customers" }),
+        "{p}"
+    );
+    let distinctive = |id: i64| {
+        let c = p["candidates"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["invoiceId"] == id)
+            .unwrap();
+        ["dueDate", "contactId", "clientNumber", "contactCity"].map(|k| c[k].clone())
+    };
+    assert_eq!(
+        distinctive(first),
+        [
+            serde_json::json!("2026-05-12"),
+            pere.into(),
+            "C-7".into(),
+            "Lausanne".into()
+        ]
+    );
+    assert_eq!(
+        distinctive(second),
+        [Value::Null, fils.into(), Value::Null, Value::Null]
+    );
+    let rule = &of(txs[1])["candidates"][0];
+    assert_eq!(rule["candidateType"], "rule");
+    for key in ["dueDate", "contactId", "clientNumber", "contactCity"] {
+        assert!(rule.as_object().unwrap().contains_key(key), "{key}");
+        assert_eq!(rule[key], Value::Null, "{key}");
+    }
+}

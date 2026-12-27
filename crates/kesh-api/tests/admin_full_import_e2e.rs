@@ -6284,11 +6284,12 @@ async fn full_import_of_a_0_17_6_backup_takes_the_multi_currency_defaults(pool: 
         }
     }
     assert_eq!(
-        retirees, 32,
+        retirees, 38,
         "les dix colonnes de la 37-1, les trois de la 37-3a (lignes d'écriture), \
          `vat_rates.jurisdiction` de la 81-1c, les dix-sept des documents codés (85-2) \
          et la case d'autoliquidation des factures (85-6b1 ; la table des codes \
-         n'existe pas dans cette sauvegarde)"
+         n'existe pas dans cette sauvegarde), les cinq du lien des factures à un bail \
+         (80-5a) et `companies.manages_leases` (80-6)"
     );
     let ancienne = rezip_tout(&manifest, &data, &fichiers);
 
@@ -9455,17 +9456,40 @@ async fn poser_baux(pool: &MySqlPool, biz: &Business) {
     .unwrap()
     .id;
     tx.commit().await.unwrap();
+    let immeuble: i64 =
+        sqlx::query("INSERT INTO buildings (company_id, name) VALUES (?, 'Immeuble des baux')")
+            .bind(c)
+            .execute(pool)
+            .await
+            .unwrap()
+            .last_insert_id() as i64;
+    let mut objets = Vec::new();
+    for libelle in ["Appartement 3 pièces", "Place de parc"] {
+        objets.push(
+            sqlx::query("INSERT INTO building_units (building_id, label) VALUES (?, ?)")
+                .bind(immeuble)
+                .bind(libelle)
+                .execute(pool)
+                .await
+                .unwrap()
+                .last_insert_id() as i64,
+        );
+    }
+    // Story 80-4b : un bail trimestriel payé par ordre permanent, ses charges « au
+    // décompte », et un bail aux valeurs par défaut.
     let pleine: i64 = sqlx::query(
-        "INSERT INTO leases (company_id, contact_id, object_label, object_address, start_date, \
+        "INSERT INTO leases (company_id, contact_id, unit_id, start_date, \
          fixed_term, end_date, due_terms, notice_months, termination_terms, reference_rate, \
          cpi_at_signature, last_adjustment_date, deposit_held, deposit_amount, deposit_bank, \
-         deposit_date, remark, rent_account_id, vat_code_id, active) \
-         VALUES (?, ?, 'Appartement 3 pièces', 'Rue du Lac 4', '2024-04-01', TRUE, '2027-03-31', \
+         deposit_date, remark, billing_months, billing_anchor_month, standing_order, \
+         rent_account_id, vat_code_id, active) \
+         VALUES (?, ?, ?, '2024-04-01', TRUE, '2027-03-31', \
          'payable d''avance', 3, 'fin de mois', 1.75, '107.1', '2025-04-01', TRUE, 4500.00, \
-         'Banque cantonale', '2024-03-15', 'Clés remises', ?, ?, TRUE)",
+         'Banque cantonale', '2024-03-15', 'Clés remises', 3, 2, TRUE, ?, ?, TRUE)",
     )
     .bind(c)
     .bind(biz.contact_id)
+    .bind(objets[0])
     .bind(compte)
     .bind(exclu)
     .execute(pool)
@@ -9473,28 +9497,33 @@ async fn poser_baux(pool: &MySqlPool, biz: &Business) {
     .unwrap()
     .last_insert_id() as i64;
     let place: i64 = sqlx::query(
-        "INSERT INTO leases (company_id, contact_id, object_label, start_date, rent_account_id, \
-         active) VALUES (?, ?, 'Place de parc', '2025-01-01', ?, FALSE)",
+        "INSERT INTO leases (company_id, contact_id, unit_id, start_date, rent_account_id, \
+         active) VALUES (?, ?, ?, '2025-01-01', ?, FALSE)",
     )
     .bind(c)
     .bind(biz.contact_id)
+    .bind(objets[1])
     .bind(compte)
     .execute(pool)
     .await
     .unwrap()
     .last_insert_id() as i64;
-    for (bail, date, montant) in [
-        (pleine, "2024-04-01", "1500.00"),
-        (pleine, "2025-04-01", "1550.00"),
-        (place, "2025-01-01", "120.00"),
+    for (bail, date, montant, regime) in [
+        (pleine, "2024-04-01", "1500.00", "included"),
+        (pleine, "2025-04-01", "1550.00", "statement"),
+        (place, "2025-01-01", "120.00", "included"),
     ] {
-        sqlx::query("INSERT INTO lease_rents (lease_id, valid_from, rent_amount) VALUES (?, ?, ?)")
-            .bind(bail)
-            .bind(date)
-            .bind(montant)
-            .execute(pool)
-            .await
-            .unwrap();
+        sqlx::query(
+            "INSERT INTO lease_amounts (lease_id, valid_from, rent_amount, charges_regime) \
+             VALUES (?, ?, ?, ?)",
+        )
+        .bind(bail)
+        .bind(date)
+        .bind(montant)
+        .bind(regime)
+        .execute(pool)
+        .await
+        .unwrap();
     }
 }
 
@@ -9502,7 +9531,8 @@ async fn poser_baux(pool: &MySqlPool, biz: &Business) {
 async fn baux_en_base(pool: &MySqlPool) -> (Vec<String>, Vec<String>) {
     let baux: Vec<String> = sqlx::query_scalar(
         "SELECT CAST(JSON_OBJECT('id', id, 'company_id', company_id, 'contact_id', contact_id, \
-         'object_label', object_label, 'object_address', object_address, 'start_date', start_date, \
+         'unit_id', unit_id, 'billing_months', billing_months, \
+         'billing_anchor_month', billing_anchor_month, 'standing_order', standing_order, 'start_date', start_date, \
          'fixed_term', fixed_term, 'end_date', end_date, 'due_terms', due_terms, \
          'notice_months', notice_months, 'termination_terms', termination_terms, \
          'reference_rate', reference_rate, 'cpi_at_signature', cpi_at_signature, \
@@ -9517,7 +9547,8 @@ async fn baux_en_base(pool: &MySqlPool) -> (Vec<String>, Vec<String>) {
     .unwrap();
     let lignes: Vec<String> = sqlx::query_scalar(
         "SELECT CAST(JSON_OBJECT('id', id, 'lease_id', lease_id, 'valid_from', valid_from, \
-         'rent_amount', rent_amount) AS CHAR) FROM lease_rents ORDER BY id",
+         'rent_amount', rent_amount, 'charges_regime', charges_regime, \
+         'charges_amount', charges_amount) AS CHAR) FROM lease_amounts ORDER BY id",
     )
     .fetch_all(pool)
     .await
@@ -9536,7 +9567,7 @@ async fn full_import_of_a_backup_without_leases_leaves_them_empty(pool: MySqlPoo
     let backup = export_backup(&app, &biz.ctx.jwt).await;
     let (mut manifest, mut data, fichiers) = ouvrir_tout(&backup);
     manifest["keshVersion"] = Value::from("0.24.1");
-    for table in ["leases", "lease_rents"] {
+    for table in ["leases", "lease_amounts"] {
         assert!(
             manifest["tables"]
                 .as_object_mut()
@@ -9564,7 +9595,7 @@ async fn full_import_of_a_backup_without_leases_leaves_them_empty(pool: MySqlPoo
 /// l'identique : export, base modifiée, import, valeurs comparées champ par
 /// champ.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
-async fn full_import_round_trip_keeps_leases_and_rents(pool: MySqlPool) {
+async fn full_import_round_trip_keeps_leases_and_amounts(pool: MySqlPool) {
     let app = spawn_app(pool.clone()).await;
     let biz = seed_business(&pool, "Avec baux").await;
     poser_baux(&pool, &biz).await;
@@ -9576,7 +9607,7 @@ async fn full_import_round_trip_keeps_leases_and_rents(pool: MySqlPool) {
     );
     let backup = export_backup(&app, &biz.ctx.jwt).await;
 
-    sqlx::query("DELETE FROM lease_rents")
+    sqlx::query("DELETE FROM lease_amounts")
         .execute(&pool)
         .await
         .unwrap();
@@ -9585,11 +9616,27 @@ async fn full_import_round_trip_keeps_leases_and_rents(pool: MySqlPool) {
             && avant.0.iter().any(|b| b.contains("\"vat_code_id\": null")),
         "montage : un bail codé et un bail sans code : {avant:?}"
     );
-    // Story 80-1c : le code du bail est effacé avant l'import, qui le rétablit.
-    sqlx::query("UPDATE leases SET remark = 'changée', vat_code_id = NULL, version = version + 1")
-        .execute(&pool)
-        .await
-        .unwrap();
+    assert!(
+        avant.0.iter().any(|b| {
+            [
+                "\"billing_months\": 3",
+                "\"billing_anchor_month\": 2",
+                "\"standing_order\": 1",
+            ]
+            .iter()
+            .all(|champ| b.contains(champ))
+        }) && avant.1.iter().any(|a| a.contains("\"statement\"")),
+        "montage : trimestre, ordre permanent, « au décompte » : {avant:?}"
+    );
+    // Story 80-1c : le code du bail est effacé avant l'import, qui le rétablit ;
+    // Story 80-4b : la périodicité et l'ordre permanent aussi.
+    sqlx::query(
+        "UPDATE leases SET remark = 'changée', vat_code_id = NULL, billing_months = 1, \
+         billing_anchor_month = 1, standing_order = FALSE, version = version + 1",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
     let resp = post_import(&app, &biz.ctx.jwt, backup).await;
     assert_eq!(resp.status(), 200, "{}", resp.text().await.unwrap());
     assert_eq!(
@@ -9597,4 +9644,237 @@ async fn full_import_round_trip_keeps_leases_and_rents(pool: MySqlPool) {
         avant,
         "aller-retour à l'identique"
     );
+}
+
+/// Story 80-5a (AC-3) — la facture trimestrielle d'un bail revient à l'identique, nature
+/// de sa ligne et clé d'unicité engendrée comprises ; la colonne engendrée n'est pas dans
+/// la sauvegarde. La même sauvegarde, privée des cinq colonnes (forme de la version
+/// précédente), s'importe : le lien revient vide.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn full_import_round_trip_keeps_the_lease_of_an_invoice(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    let biz = seed_business(&pool, "Facture de loyer").await;
+    poser_baux(&pool, &biz).await;
+    let facture = validated_invoice(&pool, &biz).await;
+    sqlx::query(
+        "UPDATE invoices SET lease_id = (SELECT MIN(id) FROM leases), lease_kind = 'rent', \
+         lease_period_start = '2026-02-01', lease_period_end = '2026-04-30' WHERE id = ?",
+    )
+    .bind(facture)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query("UPDATE invoice_lines SET lease_nature = 'rent' WHERE invoice_id = ?")
+        .bind(facture)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let colonnes = [
+        ("invoices", "lease_id"),
+        ("invoices", "lease_kind"),
+        ("invoices", "lease_period_start"),
+        ("invoices", "lease_period_end"),
+        ("invoice_lines", "lease_nature"),
+    ];
+    async fn lues(pool: &MySqlPool, colonnes: &[(&str, &str)]) -> Vec<Vec<String>> {
+        let mut v = Vec::new();
+        for (table, colonne) in colonnes {
+            v.push(valeurs_colonne(pool, table, colonne).await);
+        }
+        v.push(valeurs_colonne(pool, "invoices", "lease_rent_key").await);
+        v
+    }
+    let avant = lues(&pool, &colonnes).await;
+    assert!(
+        avant.iter().all(|v| v.iter().any(|x| x != "<NULL>")),
+        "montage : {avant:?}"
+    );
+    let backup = export_backup(&app, &biz.ctx.jwt).await;
+    let resp = post_import(&app, &biz.ctx.jwt, backup.clone()).await;
+    assert_eq!(resp.status(), 200, "{}", resp.text().await.unwrap());
+    assert_eq!(lues(&pool, &colonnes).await, avant, "aller-retour");
+
+    let (mut manifest, mut data, fichiers) = ouvrir_tout(&backup);
+    let noms = manifest["tables"]["invoices"]["columnNames"].to_string();
+    assert!(!noms.contains("lease_rent_key"), "{noms}");
+    for (table, colonne) in colonnes {
+        recrire_table(&mut manifest, &mut data, table, |o| {
+            assert!(o.remove(colonne).is_some(), "montage : {table}.{colonne}");
+        });
+        strip_column(&mut manifest, table, colonne);
+    }
+    let ancienne = rezip_tout(&manifest, &data, &fichiers);
+    let resp = post_import(&app, &biz.ctx.jwt, ancienne).await;
+    assert_eq!(resp.status(), 200, "{}", resp.text().await.unwrap());
+    let apres = lues(&pool, &colonnes).await;
+    assert!(
+        apres
+            .iter()
+            .all(|v| !v.is_empty() && v.iter().all(|x| x == "<NULL>")),
+        "{apres:?}"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// Story 80-4a (AC-14) — les immeubles et leurs objets à l'import
+// ---------------------------------------------------------------------------
+
+/// Pose par SQL direct un immeuble et un objet, tous les champs remplis, et un
+/// second immeuble archivé, sans objet.
+async fn poser_immeubles(pool: &MySqlPool, company_id: i64) {
+    let lac = sqlx::query(
+        "INSERT INTO buildings (company_id, name, address, version) \
+         VALUES (?, 'Lac 4', 'Rue du Lac 4', 3)",
+    )
+    .bind(company_id)
+    .execute(pool)
+    .await
+    .unwrap()
+    .last_insert_id();
+    sqlx::query("INSERT INTO buildings (company_id, name, active) VALUES (?, 'Gare 1', FALSE)")
+        .bind(company_id)
+        .execute(pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO building_units (building_id, label, unit_usage, description, floor_area, \
+         volume, active, version) \
+         VALUES (?, 'Rez', 'commercial', 'deux places de parc', 85.50, 213.75, FALSE, 2)",
+    )
+    .bind(lac)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+/// Les immeubles et les objets, chaque ligne en JSON (tous les champs, sauf les
+/// horodatages).
+async fn immeubles_en_base(pool: &MySqlPool) -> (Vec<String>, Vec<String>) {
+    let immeubles = sqlx::query_scalar(
+        "SELECT CAST(JSON_OBJECT('id', id, 'company_id', company_id, 'name', name, \
+         'address', address, 'active', active, 'version', version) AS CHAR) \
+         FROM buildings ORDER BY id",
+    )
+    .fetch_all(pool)
+    .await
+    .unwrap();
+    let objets = sqlx::query_scalar(
+        "SELECT CAST(JSON_OBJECT('id', id, 'building_id', building_id, 'label', label, \
+         'unit_usage', unit_usage, 'description', description, 'floor_area', floor_area, \
+         'volume', volume, 'active', active, 'version', version) AS CHAR) \
+         FROM building_units ORDER BY id",
+    )
+    .fetch_all(pool)
+    .await
+    .unwrap();
+    (immeubles, objets)
+}
+
+/// Une sauvegarde de la dernière version publiée (v0.29.0) ne porte aucune des
+/// quatre tables de la migration des baux : elle s'importe, et les immeubles
+/// posés entre-temps disparaissent (mutation M4).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn full_import_of_a_backup_without_buildings_leaves_them_empty(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    let biz = seed_business(&pool, "Sans immeubles").await;
+    let backup = export_backup(&app, &biz.ctx.jwt).await;
+    let (mut manifest, mut data, fichiers) = ouvrir_tout(&backup);
+    manifest["keshVersion"] = Value::from("0.29.0");
+    for table in ["leases", "lease_amounts", "buildings", "building_units"] {
+        assert!(
+            manifest["tables"]
+                .as_object_mut()
+                .unwrap()
+                .remove(table)
+                .is_some(),
+            "la sauvegarde courante porte {table}"
+        );
+        data.remove(table);
+    }
+    let ancienne = rezip_tout(&manifest, &data, &fichiers);
+
+    poser_immeubles(&pool, biz.ctx.company_id).await;
+    let resp = post_import(&app, &biz.ctx.jwt, ancienne).await;
+    assert_eq!(resp.status(), 200, "{}", resp.text().await.unwrap());
+    assert_eq!(immeubles_en_base(&pool).await, (Vec::new(), Vec::new()));
+}
+
+/// Une sauvegarde qui porte immeubles et objets les rend à l'identique.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn full_import_round_trip_keeps_buildings_and_units(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    let biz = seed_business(&pool, "Avec immeubles").await;
+    poser_immeubles(&pool, biz.ctx.company_id).await;
+    let avant = immeubles_en_base(&pool).await;
+    assert_eq!((avant.0.len(), avant.1.len()), (2, 1), "{avant:?}");
+    let backup = export_backup(&app, &biz.ctx.jwt).await;
+
+    sqlx::query("DELETE FROM building_units")
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE buildings SET name = CONCAT(name, ' bis'), address = NULL")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let resp = post_import(&app, &biz.ctx.jwt, backup).await;
+    assert_eq!(resp.status(), 200, "{}", resp.text().await.unwrap());
+    assert_eq!(immeubles_en_base(&pool).await, avant);
+}
+
+// ---------------------------------------------------------------------------
+// Story 80-6, lot B (AC-11) — la case « Gérer des loyers et des baux »
+// ---------------------------------------------------------------------------
+
+/// `companies.manages_leases`, lue en base.
+async fn case_des_loyers(pool: &MySqlPool, company_id: i64) -> bool {
+    sqlx::query_scalar("SELECT manages_leases FROM companies WHERE id = ?")
+        .bind(company_id)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+/// Pose la case en SQL direct.
+async fn poser_la_case(pool: &MySqlPool, company_id: i64, valeur: bool) {
+    sqlx::query("UPDATE companies SET manages_leases = ? WHERE id = ?")
+        .bind(valeur)
+        .bind(company_id)
+        .execute(pool)
+        .await
+        .unwrap();
+}
+
+/// Une sauvegarde antérieure, sans la colonne, s'importe : la case revient **décochée**, même
+/// si elle était cochée dans l'installation remplacée.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn full_import_of_a_backup_without_the_leases_setting_leaves_it_off(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    let biz = seed_business(&pool, "Avant la case").await;
+    let c = biz.ctx.company_id;
+    poser_la_case(&pool, c, true).await;
+    let backup = export_backup(&app, &biz.ctx.jwt).await;
+    let (mut manifest, mut data, fichiers) = ouvrir_tout(&backup);
+    recrire_table(&mut manifest, &mut data, "companies", |o| {
+        o.remove("manages_leases")
+            .expect("montage : la sauvegarde porte la colonne");
+    });
+    strip_column(&mut manifest, "companies", "manages_leases");
+    let resp = post_import(&app, &biz.ctx.jwt, rezip_tout(&manifest, &data, &fichiers)).await;
+    assert_eq!(resp.status(), 200, "{}", resp.text().await.unwrap());
+    assert!(!case_des_loyers(&pool, c).await);
+}
+
+/// Aller-retour : cochée à l'export, la case revient cochée.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn full_import_round_trip_keeps_the_leases_setting(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    let biz = seed_business(&pool, "Aller-retour de la case").await;
+    let c = biz.ctx.company_id;
+    poser_la_case(&pool, c, true).await;
+    let backup = export_backup(&app, &biz.ctx.jwt).await;
+    poser_la_case(&pool, c, false).await;
+    let resp = post_import(&app, &biz.ctx.jwt, backup).await;
+    assert_eq!(resp.status(), 200, "{}", resp.text().await.unwrap());
+    assert!(case_des_loyers(&pool, c).await);
 }

@@ -75,7 +75,7 @@ afin de ne rien perdre sans l'avoir décidé, ni devoir chercher la facture.
   fiche y est une ligne `write_off`. Annuler l'un ou l'autre supprime la ligne.
 - **La note de référence `0.5`** ne demande que quatre caractères communs en tête (`matching.rs`) : deux factures de la
   même année les partagent. Ce n'est pas une identité.
-- La ligne affiche le numéro et le montant de la facture, **pas le nom du client**. `ReconciliationCandidate` et
+- La ligne affiche le nom du client (116-6), le numéro et le montant de la facture : l'AC-6 n'y ajoute que la période. `ReconciliationCandidate` et
   `GroupCandidate` ne portent ni genre ni période.
 
 ## Écarts laissés (charte d'interface, § 14)
@@ -366,8 +366,8 @@ montant ni les dates », gagne l'exception du loyer.
 ## Dev Notes
 
 - **Angles morts assumés** : un virement du locataire sans rapport avec le loyer (clé, charges facturées à part) est
-  proposé en partiel, et l'écran dit ce qui restera dû ; un nom contenu dans un autre se reconnaît, comme aujourd'hui
-  (« Martin » dans « Martin Dupont »), et la ligne montre le nom, ou demande de choisir si
+  proposé en partiel, et l'écran dit ce qui restera dû ; un nom contenu en mots entiers dans un autre se reconnaît (116-6, AC-2 :
+  « Martin » dans « Martin Dupont »), et la ligne montre le nom, ou demande de choisir si
   un autre locataire correspond aussi ; quand la lecture est tronquée, un second locataire au nom proche peut manquer au
   choix ; une facture de loyer écrite à la main garde les règles ordinaires ; un
   compte d'arrondi désigné mais inutilisable se dit « non désigné » ; un seuil changé pendant que la liste est ouverte vaut au

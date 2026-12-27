@@ -18,6 +18,7 @@ use kesh_db::repositories::{audit_log, bank_accounts, companies};
 use crate::AppState;
 use crate::dates_recues::{borner, borner_opt};
 use crate::errors::AppError;
+use crate::extractors::impl_validation_extractor;
 use crate::helpers::get_company_for;
 use crate::middleware::auth::CurrentUser;
 
@@ -73,6 +74,8 @@ pub struct CompanyJson {
     pub fx_loss_account_id: Option<i64>,
     /// Compte de conversion entre devises (Story 37-1). Toujours présent.
     pub fx_transit_account_id: Option<i64>,
+    /// Réglage « Gérer des loyers et des baux » (Story 80-6). Toujours présent.
+    pub manages_leases: bool,
     /// Devise principale de la comptabilité (Story 37-1) : la constante
     /// [`kesh_core::currency::BASE_CURRENCY`] (`"CHF"`) ; elle ne change pas.
     pub base_currency: &'static str,
@@ -108,6 +111,7 @@ impl From<Company> for CompanyJson {
             fx_gain_account_id: c.fx_gain_account_id,
             fx_loss_account_id: c.fx_loss_account_id,
             fx_transit_account_id: c.fx_transit_account_id,
+            manages_leases: c.manages_leases,
             base_currency: kesh_core::currency::BASE_CURRENCY,
             version: c.version,
         }
@@ -487,6 +491,51 @@ pub async fn update_currency_settings(
                 current_user.company_id,
                 req.version,
                 changes,
+            )
+            .await
+        }
+    })
+    .await?;
+    Ok(Json(CompanyJson::from(updated)))
+}
+
+/// Payload de `PUT /api/v1/companies/current/leases-settings` (Story 80-6).
+/// Les deux clés sont exigées.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateLeasesSettingsRequest {
+    pub manages_leases: bool,
+    pub version: i32,
+}
+
+impl_validation_extractor!(
+    LeasesSettingsBody,
+    UpdateLeasesSettingsRequest,
+    "managesLeases, version"
+);
+
+/// PUT /api/v1/companies/current/leases-settings — écrit le réglage « Gérer des
+/// loyers et des baux » de la société (Story 80-6, AC-8, refs #223), qui montre
+/// ou cache le groupe « Loyers et baux » du menu et rien d'autre. Administrateur
+/// seul, par une session, jamais par une clé d'API (`require_not_pat`).
+///
+/// Les refus, le verrou et l'audit vivent dans
+/// `companies::update_leases_settings`. **Rejouée sur interblocage** :
+/// transaction unique sûre à relancer.
+pub async fn update_leases_settings(
+    State(state): State<AppState>,
+    Extension(current_user): Extension<CurrentUser>,
+    LeasesSettingsBody(req): LeasesSettingsBody,
+) -> Result<Json<CompanyJson>, AppError> {
+    let updated = kesh_db::retry::retry_on_deadlock("companies::update_leases_settings", || {
+        let pool = state.pool.clone();
+        async move {
+            companies::update_leases_settings(
+                &pool,
+                current_user.user_id,
+                current_user.company_id,
+                req.version,
+                req.manages_leases,
             )
             .await
         }

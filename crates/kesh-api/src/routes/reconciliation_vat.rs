@@ -208,6 +208,10 @@ pub(super) fn vat_liability_candidates(
                 // Epic 101 (fusion dans release/2026-12-18) : les frais de rappel
                 // ne concernent qu'une facture client.
                 unpaid_reminder_fees: None,
+                due_date: None,
+                contact_id: None,
+                client_number: None,
+                contact_city: None,
                 rule_id: None,
                 rule_label: None,
                 rule_match_type: None,

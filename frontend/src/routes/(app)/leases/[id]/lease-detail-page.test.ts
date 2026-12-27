@@ -54,7 +54,6 @@ vi.mock('$lib/features/leases/leases.api', () => ({
 	listLeases: (...a: unknown[]) => api.listLeases(...a)
 }));
 vi.mock('$lib/features/contacts/contacts.api', () => ({
-	getContact: async () => ({ id: 4, name: 'Dupont' }),
 	listContacts: async () => ({ items: [], total: 0, limit: 20, offset: 0 })
 }));
 vi.mock('$lib/features/accounts/accounts.api', () => ({ fetchAccounts: async () => [] }));
@@ -70,8 +69,8 @@ function lease(over: Partial<LeaseResponse> = {}): LeaseResponse {
 	return {
 		id: 1,
 		contact: { id: 4, name: 'Dupont' },
-		objectLabel: 'Studio',
-		objectAddress: null,
+		unit: { id: 6, label: 'Studio' },
+		building: { id: 2, name: 'Tilleuls', address: null },
 		startDate: '2026-01-01',
 		fixedTerm: false,
 		endDate: null,
@@ -86,10 +85,13 @@ function lease(over: Partial<LeaseResponse> = {}): LeaseResponse {
 		depositBank: null,
 		depositDate: null,
 		remark: null,
+		billingMonths: 1,
+		billingAnchorMonth: 1,
+		standingOrder: false,
 		rentAccountId: 9,
 		vatCodeId: null,
 		vatCodeIssue: null,
-		rents: [{ validFrom: '2026-01-01', rentAmount: '1000.00' }],
+		amounts: [{ validFrom: '2026-01-01', rentAmount: '1000.00', chargesRegime: 'included' }],
 		state: 'current',
 		currentRent: '1000.00',
 		active: true,
@@ -138,12 +140,13 @@ describe('fiche d’un bail à la charte (80-1d)', () => {
 
 	it('fiche modifiée : *Archiver* désactivé, avec sa bulle, et aucun appel (AC 17)', async () => {
 		const r = render(Page);
-		const objet = (await waitFor(() => {
-			const el = r.container.querySelector('#lease-f-objectLabel');
+		const remarque = (await waitFor(() => {
+			const el = r.container.querySelector('#lease-f-remark');
 			expect(el).not.toBeNull();
 			return el;
 		})) as HTMLInputElement;
-		await fireEvent.input(objet, { target: { value: 'Studio modifié' } });
+		const avant = remarque.value;
+		await fireEvent.input(remarque, { target: { value: 'Remarque neuve' } });
 		const archiver = await waitFor(() => {
 			const b = r.getByTestId('lease-archive') as HTMLButtonElement;
 			expect(b.disabled).toBe(true);
@@ -162,7 +165,42 @@ describe('fiche d’un bail à la charte (80-1d)', () => {
 		await fireEvent.click(archiver);
 		expect(api.archiveLease).not.toHaveBeenCalled();
 		// Remise à sa valeur : *Archiver* revient.
-		await fireEvent.input(objet, { target: { value: 'Studio' } });
+		await fireEvent.input(remarque, { target: { value: avant } });
 		await waitFor(() => expect((r.getByTestId('lease-archive') as HTMLButtonElement).disabled).toBe(false));
+	});
+});
+
+describe('immeuble, objet et chevauchement (80-4c-bis, AC-2, AC-5)', () => {
+	it('l’en-tête dit « locataire — immeuble, objet »', async () => {
+		const r = render(Page);
+		await r.findByTestId('lease-form');
+		expect(r.container.textContent).toContain('Dupont — Tilleuls, Studio');
+	});
+
+	const chevauchement = { code: 'LEASE_UNIT_OVERLAP', message: 'Cet objet est déjà loué à Martin.', status: 409, details: { leaseId: 12 } };
+	it.each(['PUT', 'réactivation'])('chevauchement au geste « %s » : dans l’avis, avec son lien, sans relecture', async (geste) => {
+		if (geste === 'PUT') api.updateLease.mockRejectedValue(chevauchement);
+		else {
+			api.getLease.mockResolvedValue(lease({ active: false, state: 'archived' }));
+			api.reactivateLease.mockRejectedValue(chevauchement);
+		}
+		const r = render(Page);
+		await fireEvent.click(await r.findByTestId(geste === 'PUT' ? 'lease-save' : 'lease-reactivate'));
+		const avis = await r.findByTestId('lease-banner');
+		expect(avis.textContent).toContain('déjà loué à Martin');
+		const lien = r.getByTestId('lease-overlap-link');
+		expect(avis.contains(lien)).toBe(true);
+		expect(lien.getAttribute('href')).toBe('/leases/12');
+		expect(lien.getAttribute('target')).toBe('_blank');
+		expect(r.queryByTestId('lease-banner-reload')).toBeNull();
+		expect(api.getLease).toHaveBeenCalledTimes(1);
+	});
+
+	it('archivage sans réponse : la fiche est relue, et l’avis ne dit pas d’échec', async () => {
+		api.archiveLease.mockRejectedValue({ code: 'TIMEOUT', message: 'délai', status: 0 });
+		const r = render(Page);
+		await fireEvent.click(await r.findByTestId('lease-archive'));
+		expect((await r.findByTestId('lease-banner')).textContent).toContain('a peut-être été enregistrée');
+		expect(api.getLease).toHaveBeenCalledTimes(2);
 	});
 });

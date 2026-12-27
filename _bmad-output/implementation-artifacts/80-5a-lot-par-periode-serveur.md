@@ -1,6 +1,6 @@
 # Story 80-5a : le lot par période, serveur
 
-Status: ready-for-dev (validation terminée le 2026-12-26, quatre passes)
+Status: done (close le 2026-12-27)
 
 *Rédigée le 2026-12-26 par `bmad-create-story`, sans interaction, sur `epic/80-baux-loyers` à `9ac3502c0`. Elle
 **remplace la fiche 80-2a**, dont elle garde les décisions Q1 à Q11 (Q1 et Q9 à Q11, encore ouvertes dans cette fiche,
@@ -11,7 +11,7 @@ modèle de données (`modele-baux-charges.md`, § 4.1, § 5.1, § 5.2, § 5.4), 
 80-4a et 80-4b fusionnées.*
 
 Epic : `_bmad-output/planning-artifacts/epic-80-baux-loyers.md`. Issue : **#223** (versant loyers ; elle reste ouverte
-après l'epic). Commits : `refs #223`, aucun mot-clé de fermeture. Release visée : **v0.30.0** (numéro provisoire jusqu'au
+après l'epic). Commits : `refs #223`, aucun mot-clé de fermeture. Release visée : **v0.31.0** (numéro provisoire jusqu'au
 tag). Branche : `story/80-5a-lot-par-periode-serveur`, partie de `epic/80-baux-loyers` après la 80-4b. **Une migration
 neuve**, `<horodatage>_invoice_lease_link.sql`, non breaking. Dépend de : 80-4b, et de la réponse du contributeur de la
 TVA sur la facture de plusieurs mois (un repli est écrit : AC-10). Bloque : 80-5a-bis, 116-1, 116-2.
@@ -53,6 +53,8 @@ Les renvois « 80-2a, Q… » désignent les questions de l'ancienne fiche ; « 
   du mois d'entrée à la fin du trimestre ; de même à la sortie (Project Lead, 2026-12-26).
 - **D15 — Un code TVA manquant peut s'ajouter** sur une ligne d'un brouillon du lot (Project Lead, 2026-12-26).
 - **D16 — Un loyer déjà facturé à la main donne un avertissement, jamais un refus** (Project Lead, 2026-12-26).
+- **D17 — La désignation d'une ligne nomme l'immeuble, puis l'objet** (« immeuble, objet »), après la période (Project
+  Lead, 2026-12-26 ; AC-12 le disait déjà).
 
 ## Story
 
@@ -112,7 +114,8 @@ Les noms de codes, de routes et de fonctions sont des propositions ; un nom chan
 ### Base
 
 1. **AC-1 — Migration `<horodatage>_invoice_lease_link.sql`**, horodatage fixé au T0, postérieur à `20261224000002` et à
-   toute migration de `main` et des branches ouvertes. Ajouts seuls :
+   toute migration de `main` et des branches ouvertes ; celle du lot B de la 80-6 (`…_company_manages_leases.sql`) prend un
+   horodatage **postérieur** à celui-ci. Ajouts seuls :
    - `invoices` : `lease_id BIGINT NULL` (`fk_invoices_lease`, `RESTRICT`) ; `lease_kind VARCHAR(16) NULL`
      (`chk_invoices_lease_kind` : `rent`, `statement`, comparés en binaire comme `chk_invoice_lines_line_type`) ;
      `lease_period_start DATE NULL`, `lease_period_end DATE NULL` ; `lease_rent_key DATE` engendrée, virtuelle :
@@ -128,8 +131,10 @@ Les noms de codes, de routes et de fonctions sont des propositions ; un nom chan
    puis colonnes, puis ligne de `_sqlx_migrations`. Ce retour se joue **avant** celui des baux : **ce seul en-tête**
    le dit, avec le manuel d'administration. La story **ne touche pas** `20261224000002_leases.sql`, dont l'empreinte ne
    change plus après la 80-4b.
-2. **AC-2 — Suites** : ligne d'audit (P5, 114 migrations), P6 (`migrations_upgrade_path.rs` : `total` 114, fenêtre
-   `total - 80`, et chaque site du `grep`), P7 (rien à trier), empreinte, squash, `test_schema_guard.rs` vert.
+2. **AC-2 — Suites** : ligne d'audit (P5), P6 (`migrations_upgrade_path.rs` : `total`, fenêtre, frontière 34 inchangée, et
+   chaque site du `grep`), P7 (rien à trier), empreinte, squash, `test_schema_guard.rs` vert.
+   **Le total suit l'ordre de fusion** : 114 si cette story entre avant le lot B de la 80-6 (fenêtre `total - 80`), 115
+   sinon, et davantage si la branche a repris les Epics 86 et 87 ; il se recompte depuis `ls crates/kesh-db/migrations`.
 3. **AC-3 — Sauvegarde, import, export** : cinq `Absence::Colonne` (quatre de `invoices`, une d'`invoice_lines`) ; la
    colonne engendrée n'est ni exportée ni attendue. Une sauvegarde de la dernière version publiée s'importe, colonnes à
    `NULL`. Une facture trimestrielle liée revient à l'identique, nature des lignes comprise. `invoices.csv` et
@@ -179,7 +184,8 @@ Les noms de codes, de routes et de fonctions sont des propositions ; un nom chan
    `{ leaseId, nextPeriodStart }` (`null` s'il n'y en a plus). Un bail sans rapport avec le mois n'apparaît pas. Un bail
    dont l'objet ou l'immeuble est **archivé** se facture comme les autres (80-4b, D8) : la jointure vers ces deux tables
    ne filtre pas sur `active`. Chaque bail a sa propre transaction.
-10. **AC-10 — Ordre des contrôles d'un bail** ; le premier refus va dans `failed[]`, `{ leaseId, errorCode, details }` :
+10. **AC-10 — Ordre des contrôles d'un bail** ; le premier refus va dans `failed[]`,
+    `{ leaseId, errorCode, message, details }` :
 
     | Rang | Contrôle | Code |
     |---|---|---|
@@ -200,9 +206,10 @@ Les noms de codes, de routes et de fonctions sont des propositions ; un nom chan
     mois » se compte sur la période réelle : un trimestre réduit à un mois par la fin du bail passe. Les rangs 7 à 10 se
     jugent à la date de la facture ; si la réponse demande un taux par mois, ces rangs se rejouent par ligne et la date de
     chaque ligne se tire d'AC-5.
-11. **AC-11 — Erreur → `(code, details)`.** Un helper partagé, extrait de `blocker_de` et réemployé par
+11. **AC-11 — Erreur → `(code, message, details)`.** Un helper partagé, extrait de `blocker_de` et réemployé par
     `fx_revaluation.rs` : toute erreur 4xx **déjà connue de l'API** (TVA, verrou optimiste, régime non servi, locataire
-    archivé) donne son code et ses détails par sa réponse HTTP existante, sans seconde table des codes. Les quatre refus
+    archivé) donne son code, son **message déjà traduit** et ses détails par sa réponse HTTP existante, sans seconde table
+    des codes ; `failed[]` porte ce `message`, nul pour les quatre refus neufs qui suivent. Les quatre refus
     **neufs** du lot (`LEASE_PERIOD_ALREADY_INVOICED`, `LEASE_PERIOD_OVERLAP`, `LEASE_VAT_YEAR_NOT_SET`,
     `LEASE_VAT_MULTI_MONTH_UNSUPPORTED`) n'existent que dans `failed[]` : ils ne passent ni par `AppError` ni par
     `lease_error_response`. Une énumération typée les porte, qu'une seule fonction au `match` exhaustif traduit en
@@ -222,10 +229,19 @@ Les noms de codes, de routes et de fonctions sont des propositions ; un nom chan
     s'imprime sur la facture**, sans relancer le lot, **tant que son PDF n'a pas été émis** : un PDF émis est figé, mais
     une adresse incomplète empêche justement de l'émettre. Il ajoute aussi `LEASE_OTHER_INVOICE_IN_PERIOD`
     `{ invoiceIds }` (D16), sur ces seules **égalités**, sans texte ni montant comparés : facture de la même société, sans
-    bail (`lease_id` nul), brouillon ou validée, au **même contact** que le bail, dont la **date tombe dans la
-    période**, et dont une ligne chiffrée porte le **compte du loyer** du bail. Le brouillon est préparé quand même. Une
-    lecture groupée pour tout le lot. Non vus : une facture datée hors de la période, et un brouillon dont la ligne n'a
-    pas de compte.
+    bail (`lease_id` nul), brouillon ou validée, au **même contact** que le bail, dont la **date ou l'échéance tombe dans
+    la période**, et dont une ligne chiffrée a pour **compte effectif** le compte du loyer. *Compte effectif* : celui de la
+    ligne ; à défaut, le compte de produit par défaut de la société, que la validation y écrirait. C'est la règle de
+    `compte_de_produit_effectif` (`sale_documents_vat.rs:52`), réemployée : appelée **une fois** sans compte de ligne, elle
+    rend le défaut de la société, qui complète les lignes chiffrées sans compte. Une ligne de texte, au compte toujours nul,
+    ne compte pas. Sans l'un ni l'autre, la facture n'est pas reconnue. Le brouillon est préparé quand même. Une lecture
+    groupée pour tout le lot, dans **une seule fonction**, que la 80-5a-bis réemploie : elle lit par la connexion de
+    l'appelant, transaction comprise, **jamais par le pool**, et reçoit pour chaque période le contact, ses deux bornes et
+    le ou les comptes du loyer. *Pourquoi l'échéance* : un loyer
+    se facture souvent avant son mois, et le but est qu'il ne soit pas compté deux fois. *Son prix* : une facture à la main
+    datée d'un mois et payable le suivant touche les deux, sans rien bloquer ; l'orchestrateur en a informé le Project Lead.
+    Non vus : une facture datée **et** payable avant la période qu'elle paie ; une facture faite à la
+    main pour plusieurs mois, hors des mois de sa date et de son échéance ; une facture faite après la validation du loyer.
 
 ### Garder la cohérence ensuite
 
@@ -262,10 +278,10 @@ Les noms de codes, de routes et de fonctions sont des propositions ; un nom chan
 18. **AC-18 — Textes** : la clé lue par le serveur `lease-invoice-line-rent` et les messages des refus **globaux** neufs
     (mois, champ verrouillé), quatre locales, et `textes_coherents.rs`. Le message de `LEASE_UNIT_OVERLAP` dit aussi le
     cas du bail archivé. Les quatre codes neufs de `failed[]` (AC-11) et ceux de `warnings` n'ont pas de message au
-    serveur : leurs libellés viennent avec l'écran, à la 80-5b. Aucune chaîne en dur.
+    serveur : leurs libellés viennent avec l'écran, à la 80-5c. Aucune chaîne en dur.
 19. **AC-19 — Manuel** : tâche T7 ; chaque phrase déjà écrite sur la **préparation** du lot est vraie à la livraison,
     preuve citée au Dev Agent Record ; celles qui parlent de la validation en lot reviennent à la 80-5a-bis. Exception
-    déclarée : « le compte rendu demande de régler l'année » (R1955) n'est vraie qu'avec l'écran de la 80-5b.
+    déclarée : « le compte rendu demande de régler l'année » (R1955) n'est vraie qu'avec l'écran de la 80-5c.
 
 ## Ce que la story donne à l'Epic 116
 
@@ -312,8 +328,13 @@ Tests rouges d'abord. Noms proposés :
   d'un trimestre ; mois hors bornes ; relance ; désignation relue en base dans les quatre langues, sans marque
   d'isolation ; `adresse_corrigee_apres_la_preparation` (facture validée ; le PDF, refusé d'abord, porte ensuite la
   nouvelle adresse) ;
-  `locataire_archive_refuse` ; `mois_apres_le_suivant_refuse` ; `facture_a_la_main_dans_la_periode_avertit` et ses
-  trois négatifs (autre compte, autre contact, date hors de la période) ; chaque champ verrouillé d'AC-14, dont
+  `locataire_archive_refuse` ; `mois_apres_le_suivant_refuse` ; `facture_a_la_main_dans_la_periode_avertit` (datée du
+  dernier jour de la période, **sans échéance**) et ses trois négatifs (autre compte ; autre contact ; date et échéance hors
+  de la période, à la veille du début puis au lendemain de la fin) ; `ligne_de_texte_sans_compte_ignoree` (une ligne
+  chiffrée sur un autre compte, un commentaire, et le compte du loyer pour défaut : non reconnue) ;
+  `echeance_dans_la_periode_avertit` (datée du 20 du mois précédent, payable le 1er) ;
+  `brouillon_sans_compte_suit_le_defaut` (ligne sans compte : reconnue si le compte par défaut est celui du loyer ; non si
+  c'est un autre, ni s'il n'y en a pas) ; chaque champ verrouillé d'AC-14, dont
   `date_d_un_brouillon_lie_verrouillee` ;
   `code_pose_sur_une_ligne_sans_code` ; droits et clés ; **isolation par société**, dont
   `prepare_ne_voit_pas_l_autre_societe` ; audit.
@@ -344,20 +365,22 @@ Mutations (appliquer, constater le rouge, restaurer, **toucher le fichier**) :
 | M19 | condition ramenée de « non annulée » à « validée » | `bail_archive_avec_brouillon_bloque_son_objet` |
 | M20 | lecture des factures du bail archivé rendue simple | `brouillon_du_bail_archive_vu_apres_l_attente` |
 | M21 | filtre `active` posé sur l'objet, puis sur l'immeuble, à la lecture des baux du mois | `objet_archive_bail_encore_facture` |
+| M22 | compte par défaut ignoré pour une ligne sans compte | `brouillon_sans_compte_suit_le_defaut` |
+| M23 | échéance ignorée, seule la date jugée | `echeance_dans_la_periode_avertit` |
 
 ## Tâches
 
-- [ ] **T0 — Départ** : relire les 80-4a et 80-4b livrées ; réponse du contributeur (Q5) ; migrations des branches
-  ouvertes, horodatage ; base `kesh_80_5a` jetable ; jouer le DDL, le SQL de retour (celui-ci, puis celui des baux),
+- [x] **T0 — Départ** : relire les 80-4a et 80-4b livrées ; réponse du contributeur (Q5) ; migrations des branches
+  ouvertes, horodatage, annoncé au lot B de la 80-6 ; code des Epics 86 et 87 relu s'il est dans `main` ; base `kesh_80_5a` jetable ; jouer le DDL, le SQL de retour (celui-ci, puis celui des baux),
   comparer le schéma. Le SQL de l'en-tête est celui qui a tourné.
-- [ ] **T1 — Tests rouges** ; commit.
-- [ ] **T2 — Migration, entités, suites** (AC-1 à AC-3, AC-8) ; commit.
-- [ ] **T3 — Règles pures** (AC-4, AC-5, fonction du rang 6) ; commit.
-- [ ] **T4 — Dépôt** (AC-6, AC-7, AC-14 à AC-16) ; commit.
-- [ ] **T5 — Préparer** (AC-9 à AC-13) ; registre des routes (`LIB_ROUTES`, une route mutante) ; commit.
-- [ ] **T6 — Réponses, textes, guide de l'API** (AC-17, AC-18) ; commit.
-- [ ] **T7 — Manuel** (`.tex` seulement ; marqueurs à la suite du plus grand, recompté) : sous-section
-  « Préparer les factures du mois », dont la 80-5b écrira les étapes d'écran. **Chaque règle une fois**, renvoi
+- [x] **T1 — Tests rouges** ; commit.
+- [x] **T2 — Migration, entités, suites** (AC-1 à AC-3, AC-8) ; commit.
+- [x] **T3 — Règles pures** (AC-4, AC-5, fonction du rang 6) ; commit.
+- [x] **T4 — Dépôt** (AC-6, AC-7, AC-14 à AC-16) ; commit.
+- [x] **T5 — Préparer** (AC-9 à AC-13) ; registre des routes (`LIB_ROUTES`, une route mutante) ; commit.
+- [x] **T6 — Réponses, textes, guide de l'API** (AC-17, AC-18) ; commit.
+- [x] **T7 — Manuel** (`.tex` seulement ; marqueurs à la suite du plus grand, recompté) : sous-section
+  « Préparer les factures du mois », dont la 80-5c écrira les étapes d'écran. **Chaque règle une fois**, renvoi
   ailleurs ; la 80-5a-bis y ajoute les siennes :
   - mois admis ; baux pris (en vigueur ce mois-là, même terminés depuis ; jamais archivés) ; un bail terminé ne s'archive
     qu'une fois ses factures préparées (écrite **ici seulement**) ; un lot relancé pour un mois passé emploie la
@@ -367,7 +390,7 @@ Mutations (appliquer, constater le rouge, restaurer, **toucher le fichier**) :
   - date et échéance au premier jour ; conditions de paiement vides ; loyer pris (complète R531) ; mois d'entrée et de
     sortie entiers (renvoi à R583) ;
   - déjà facturé : rien ne se refait, ce n'est pas une erreur ; un loyer facturé à la main n'empêche pas le
-    brouillon : le compte rendu avertit quand il le reconnaît, et à quoi (AC-13) ; une facture refaite à la main n'est pas
+    brouillon : le compte rendu avertit quand il le reconnaît (renvoi : la règle s'écrit à la 80-5a-bis, T5) ; une facture refaite à la main n'est pas
     une facture de loyer pour Kesh ;
   - période annulée par un avoir : reste facturée, à refaire à la main ; brouillon effacé par un administrateur : période
     libérée ; facture dévalidée : non ;
@@ -399,12 +422,12 @@ Mutations (appliquer, constater le rouge, restaurer, **toucher le fichier**) :
   d'un tel bail. La validation d'une facture, même préparée par le lot, ne la connaît pas encore. », à recontrôler si
   l'Epic 86 raccorde cette règle à la validation.
 
-  Administration : `mise-a-jour-de-kesh.tex`, § « Passer à la 0.30.0 » (« une migration » → le compte réel ; colonnes ;
+  Administration : `mise-a-jour-de-kesh.tex`, § « Passer à la 0.31.0 » (« une migration » → le compte réel ; colonnes ;
   routes, champs, CSV) ; `sauvegarde-et-restauration.tex`, § « Compatibilité » (colonnes neuves) ; `securite.tex` (compte
   du registre).
-- [ ] **T8 — Mutations** M1 à M21, et recette du PDF, bornée à la désignation des lignes (facture d'un mois, d'un
+- [x] **T8 — Mutations** M1 à M23, et recette du PDF, bornée à la désignation des lignes (facture d'un mois, d'un
   trimestre ; le message de la QR est à la 80-5a-bis) ; captures sur données inventées, hors du dépôt ; commit.
-- [ ] **T9 — Gates** : base remise à zéro, gate complet même en cours de boucle (`kesh-db`), contrôles du frontend, E2E
+- [x] **T9 — Gates** : base remise à zéro, gate complet même en cours de boucle (`kesh-db`), contrôles du frontend, E2E
   complet au dernier commit de code ; Dev Agent Record ; push de la branche `story/…`.
 
 ## Dev Notes
@@ -428,9 +451,10 @@ Mutations (appliquer, constater le rouge, restaurer, **toucher le fichier**) :
   `preparer_brouillon` pose le code par défaut du compte même sans taux à la date, comme pour toute facture ; un code
   imposable posé **à la main** sur les lignes d'un brouillon de plusieurs mois (D15) contourne le rang 6, et son taux est
   celui de la date de la facture : faux seulement si un taux change dans la période, comme pour toute facture ordinaire de
-  plusieurs mois ; joint à Q5.
+  plusieurs mois ; joint à Q5 ; une facture validée ancienne peut garder une ligne chiffrée sans compte (`invoices.rs`,
+  étape 2 quater) : l'AC-13 la juge sur le défaut d'aujourd'hui, un avertissement au plus.
 - **Périmètre exclu** : état du mois, validation en lot, changement de périodicité, message de la QR-facture
-  (80-5a-bis) ; écran et PDF du lot (80-5b) ; règlement et rapprochement (Epic 116) ; prorata, forfait, acompte,
+  (80-5a-bis) ; PDF du lot (80-5b) ; écran (80-5c) ; règlement et rapprochement (Epic 116) ; prorata, forfait, acompte,
   changement de locataire (Epic 117) ; facture de décompte, dont seul le genre est posé ; envoi par e-mail.
 - **Recoupements** : avec les Epics 86 et 87, cette story **modifie** `insert_lines`, `create_avec_avertissements` et
   `update_avec_avertissements` : à annoncer au contributeur par le message de synchronisation, avant le développement ;
@@ -520,12 +544,186 @@ Mutations (appliquer, constater le rouge, restaurer, **toucher le fichier**) :
   CRITICAL 0, HIGH 0, MEDIUM 0, LOW 1 (C1, texte du manuel à T7 : règlement à annuler avant l'avoir, brouillon à zéro à
   effacer), corrigé par l'orchestrateur. **Validation terminée.** Modèles : Fable 5.2, Opus 5.6, Fable 5.2, Sonnet 5.6.
 
+- 2026-12-26 — **Décision du Project Lead** : la convention « immeuble, objet » de la désignation est confirmée (D17). AC-12
+  la portait depuis la passe 3 : aucun critère, test ni mutation ne change, et la validation reste terminée. 19 critères,
+  10 tâches, 21 mutations, 1 question ouverte (Q5).
+- 2026-12-26 — **Remédiation de la passe 1 de la 80-5a-bis** (Opus 5.6, finding A2), une phrase d'AC-11 et la forme de
+  `failed[]` à l'AC-10 : le helper partagé rend aussi le `message`, que `blocker_de` lit déjà, et `failed[]` le porte ; des causes distinctes partagent un code, que
+  l'écran ne saurait dire autrement. 19 critères, 10 tâches, 21 mutations, 1 question ouverte (Q5).
+- 2026-12-26 — **Release visée : 0.31.0** (décision du Project Lead) ; la 0.30.0 devient une release de TVA seule. Conséquences
+  portées : le code des Epics 86 et 87 sera dans `main` avant la fin des baux (T0) ; ordre des migrations avec le lot B de la
+  80-6 et total selon l'ordre de fusion (AC-1, AC-2). Aucune règle ne change. 19 critères, 10 tâches, 21 mutations,
+  1 question ouverte (Q5).
+
+- 2026-12-26 — **AC-13 corrigé après la validation**, sur la boucle neuve de la 80-5a-bis (passe 1, Opus 5.6, finding A1 ;
+  remédié par Opus 5.6). C'est le défaut d'une règle déjà validée, non un contenu neuf : un brouillon fait à la main sans
+  toucher au compte n'était pas reconnu, alors que sa validation lui aurait donné le compte du loyer. Le compte **effectif**
+  se compare désormais (relu : `InvoiceForm.svelte`, ligne libre à compte nul ; `invoices.rs`, compte écrit à la
+  validation). **Aussi** : une échéance dans la période suffit, comme une date. C'est un choix de l'orchestrateur, pour
+  éviter un loyer compté deux fois, conforme à la décision du Project Lead (D16) : un avertissement de plus, jamais un
+  refus. Deux tests, M22 et M23. **La fiche repasse une passe ciblée, sur ce seul commit**, avant son développement.
+  19 critères, 10 tâches, 23 mutations, 1 question ouverte (Q5).
+
+- 2026-12-26 — **Passe ciblée sur `97a782269`** (AC-13, contexte frais, Fable 5.2 ; rapport hors dépôt,
+  `kesh-gate-logs/e80/`), remédiée par Opus 5.6. CRITICAL 0, HIGH 0, MEDIUM 0, LOW 5 (A1 à A5), aucun réfuté. Texte et
+  tests nommés, contrôlés au `grep` : ligne de texte ignorée, un test (A1) ; bornes et facture sans échéance (A2) ;
+  `compte_de_produit_effectif` réemployée, connexion de l'appelant (A3) ; ligne ancienne sans compte, angle mort (A4) ;
+  l'échéance est gardée, et l'orchestrateur a informé le Project Lead qu'une facture à la main peut toucher deux mois, sans
+  blocage (A5). La règle s'écrit au manuel par la seule 80-5a-bis. **Validation terminée.** Tendance (MEDIUM, LOW) : 4 et
+  15 ; 1 et 7 ; 0 et 6 ; 0 et 1 ; passe ciblée, 0 et 5. Modèles : Fable 5.2, Opus 5.6, Fable 5.2, Sonnet 5.6, Fable 5.2.
+  19 critères, 10 tâches, 23 mutations, 1 question ouverte (Q5).
+
+- 2026-12-26 — **Développement** (Opus 5.6), T0 à T8 ; écarts et contrôles au Dev Agent Record. Q5 ouverte : le repli de
+  l'AC-10 est en place. T9 reste à faire : gate complet, contrôles du frontend, E2E complet.
+
+- 2026-12-27 — **Revue de code, passe 1** (complète, contexte frais, Sonnet 5.6, sur `466992940` ; rapport hors dépôt,
+  `kesh-gate-logs/e80/`). CRITICAL 0, HIGH 0, MEDIUM 2, LOW 4 ; aucun réfuté. **Remédiation en un lot** (Opus 5.6), textes
+  et un test, aucune règle changée. M1 : R2039 dit le geste que l'écran permet (valider, puis « Changer le compte
+  analytique »), exception posée à R025. M2 : `error-lease-unit-overlap-archived` donne d'abord la voie du bail juste
+  (réactiver, poser la fin, archiver), dans les quatre langues et au repli ; l'ordre est tenu par
+  `bail_archive_et_facture_nomme_dans_le_refus` ; manuel (R2050 avant R2049, R2060) et guide de l'API alignés. L1 :
+  refus du compte du loyer au manuel (R2061) et au guide. L2 : exception à R051 de la facturation. L3 : R2038 nomme tous
+  les champs verrouillés. L4 : code laissé ; `amount_entry` n'échoue que sur un régime hors des quatre de
+  `chk_lease_amounts_regime`, les mêmes que ceux de `ChargesRegime::parse` : inatteignable. **Hors revue** : R1946
+  récrite, texte relu avec le contributeur chargé de la TVA (local mixte, option sur le tout ou sur une partie délimitée).
+  Contrôles joués à `80b8f423e` : fmt, clippy (workspace), `kesh-i18n` 45/45, `lease_invoices_e2e`, `leases_e2e`,
+  `textes_coherents` et `audit_route_registry` 181/181 ; frontend : `lint-i18n-ownership`, `check`, vitest filtré sur
+  « i18n » 394/394 ; manuel utilisateur construit sans renvoi cassé. Gate complet et E2E complet à venir.
+
+- 2026-12-27 — **Revue de code, passe 2** (ciblée, contexte frais, Opus 5.6, sur `80b8f423e` ; rapport hors dépôt).
+  CRITICAL 0, HIGH 0, MEDIUM 0, LOW 5 : **la boucle se clôt**. Tendance (MEDIUM, LOW) : passe 1, 2 et 4 (Sonnet 5.6) ;
+  passe 2, 0 et 5 (Opus 5.6). **LOW portés par la 80-5a-bis**, dans son premier commit, sans changer ni règle ni code de
+  production : ordre du tableau des refus au guide (L1), geste complet et champs verrouillés au manuel (L2, L3), le geste
+  du bail archivé joué de bout en bout (L4), le refus du compte du loyer archivé testé (L5). Au même commit, **R2060 et
+  R2061 deviennent R2130 et R2131** : la 116-6 a pris les deux premiers numéros.
+
+- 2026-12-27 — **Clôture liée à la 80-5a-bis**, qui contient cette story : le gate complet de la 80-5a-bis
+  vaut pour les deux. Cinq tests de `kesh-db` que la migration `20261226000001` rompait (`grouped_settlements`, trois de
+  `lettering_documents_backfill`, `open_items`) y sont corrigés, en un commit de tests séparé, assertions inchangées.
+
+- 2026-12-27 — **Revue de la 80-5a-bis terminée**, qui relit aussi les LOW portés d'ici : passe 1, 0/0/2/4 (Sonnet 5.6) ;
+  passe 2, 0/0/0/3 (Opus 5.6). Gate complet en file sur la tête poussée de la 80-5a-bis ; il vaut pour les deux stories.
+- 2026-12-27 — **clôture** : gate complet et E2E complet verts, communs à la réunion des loyers : `gate-ci.sh` 10 364 passés, 0 échec, 43 ignorés sur `c9837f7df` ; E2E 926 passés, 28 ignorés, 7 échecs, tous de la KF-029, sur `7e04451b4` (la fiche de la 80-5b seule les sépare).
+
 ## Dev Agent Record
 
 ### Agent Model Used
 
+Opus 5.6 (développement), 2026-12-26.
+
 ### Debug Log References
+
+Journaux des contrôles ciblés et des mutations : hors dépôt. PDF de recette et captures : `kesh-gate-logs/s80-5a/`,
+données inventées.
 
 ### Completion Notes List
 
+**T0.**
+- Migration `20261226000001_invoice_lease_link.sql`, 114e ; aucune autre migration dans l'arbre après
+  `20261224000002`. **Le lot B de la 80-6 prend un horodatage postérieur à `20261226000001`.** Epics 86 et 87 absents de
+  l'arbre : rien à relire. DDL et SQL de retour joués sur `kesh_80_5a`, schéma revenu égal.
+- `compte_de_produit_effectif` exige `&mut Transaction`, non une connexion quelconque. La fiche l'emploie une fois, sans
+  compte de ligne, « par la connexion de l'appelant » : `autres_factures`, `factures_de_loyer` et `leases::list_in_force`
+  prennent donc une transaction, et le lot ouvre une transaction de lecture, annulée avant toute écriture. Aucun
+  comportement n'en change ; la 80-5a-bis passe la sienne.
+- **Q5 reste ouverte** : le repli de l'AC-10 est en place, en une fonction pure (`facture_de_plusieurs_mois_admise`), un
+  appel (`preparer`), une phrase au manuel (R2054).
+
+**Écarts à la fiche, sans effet sur le comportement voulu.**
+- `VAT_RATE_MISSING_AT_DATE` n'existait que comme avertissement, sans réponse d'erreur ni message : le rang 9 est porté
+  par `RefusDuLot::TauxAbsent`, `message` nul. C'est donc un **cinquième** code sans message : la 80-5c l'écrit avec les
+  quatre autres.
+- Rang 8 : le refus passe par `DbError::VatLineRefused`, au rang de ligne 1 ; ses détails reçoivent `vatCodeId` et, hors
+  méthode, `reason`.
+- Rang 6 : la fonction reçoit le code lu, absent s'il est introuvable ; le rang 7 répond alors, comme l'ordre le veut
+  pour un code inconnu.
+- `create_for_lease` rend `Result<Result<_, RefusDePeriode>, DbError>` ; les énumérations du genre et de la nature vivent
+  dans `kesh-db`, à côté de leurs implémentations sqlx.
+- L'audit `invoice.created` porte les avertissements de TVA, non les deux avertissements de bail, qui ne vont qu'à la
+  réponse.
+- Le contrôle de chevauchement verrouille aussi, en partage, les baux archivés de l'objet, pour en lire les factures.
+- Un compte analytique inconnu se refuse avant le verrou des champs ; un compte connu, par le verrou.
+- Les commentaires de colonnes de la migration ne portent aucun `;` : `split_statements`, qui sert aux gardes et au
+  triage P7, coupe à tout point-virgule, littéraux compris.
+- `services_motif.rs` : le détecteur des aides voit aussi `pub(super)` et `pub(crate)`, deux aides de `routes/invoices.rs`
+  étant désormais partagées avec le lot.
+
+**AC-19, phrases du manuel et leur preuve** : R531, `trois_lignes_loyer_change_au_deuxieme_mois` et
+`loyer_du_jour_de_l_entree` ; R532 et R583, `date_d_un_brouillon_lie_verrouillee` (le montant se modifie) ; R545,
+`periode_qui_en_touche_une_autre_refusee` (périodicité actuelle) ; R554, `brouillon_d_un_mois` ; R1946, une facture par
+bail, `deux_lots_en_parallele` ; R1949, `code_pose_sur_une_ligne_sans_code` ; R1953 et R1957, `code_inutilisable_refuse` ;
+R1954 et R1955, `annee_non_reglee_sans_code_refusee` (sauf « le compte rendu demande », qui attend l'écran) ; R1956,
+`categorie_sans_taux_refusee` et `taux_zero_inactif_refuse` ; R1964, `option_en_tdfn_refusee`. Règles neuves : R2030 à
+R2059, dans « Préparer les factures du mois ». R521 et R2012 complétées : une fiche archivée et facturée occupe encore
+son objet.
+
+**Mutations M1 à M23** (M21 en deux : objet, puis immeuble), appliquées une à une par un script, fichier restauré et
+touché : **toutes rouges** sur le test nommé. M3 fait rougir aussi `deux_preparations_simultanees`, contrairement à ce que
+dit la fiche : ce test guette le texte de la requête `FOR UPDATE`, que la mutation retire.
+
+**Recette du PDF** : facture d'un mois et d'un trimestre, désignations relues à l'œil ; `avant-apres.html`. Le manuel
+utilisateur se construit (copie hors du dépôt), sans renvoi cassé.
+
+**Contrôles joués** (gates ciblés seulement) : `cargo fmt --check` et `cargo clippy --workspace --all-targets` verts
+au dernier commit de code (`b70b9b8b6`) ; `kesh-api`, au même commit, 2439 tests verts (factures, baux, services, gardes,
+import, export, réévaluation, rapprochement, tests unitaires) ; `kesh-db`, 1149 verts (factures, baux, migrations, squash,
+tests unitaires), et `kesh-core` avec `kesh-i18n`, 1196 verts, à `6c76ccf02`, ces trois crates n'ayant pas changé depuis.
+Le premier passage de `kesh-api` avait cinq rouges, corrigés : quatre inventaires de colonnes ou de clés, et le journal
+d'un `DATABASE_ERROR`, où l'extraction avait perdu `bank_transaction_id=…`.
+
+**Non joué** : gate complet, contrôles du frontend (aucun fichier du frontend ne change, mais trois clés d'erreur et une
+clé de désignation entrent dans les quatre catalogues), E2E complet, `gate-ci.sh`.
+
 ### File List
+
+- `crates/kesh-api/src/errors.rs`
+- `crates/kesh-api/src/exports/csv_tables.rs`
+- `crates/kesh-api/src/lib.rs`
+- `crates/kesh-api/src/routes/fx_revaluation.rs`
+- `crates/kesh-api/src/routes/invoice_email.rs`
+- `crates/kesh-api/src/routes/invoice_pdf_service.rs`
+- `crates/kesh-api/src/routes/invoices.rs`
+- `crates/kesh-api/src/routes/lease_invoices.rs`
+- `crates/kesh-api/src/routes/leases.rs`
+- `crates/kesh-api/src/routes/mod.rs`
+- `crates/kesh-api/src/routes/reconciliation.rs`
+- `crates/kesh-api/src/services/factures.rs`
+- `crates/kesh-api/tests/admin_full_import_e2e.rs`
+- `crates/kesh-api/tests/audit_route_registry.rs`
+- `crates/kesh-api/tests/database_error_garde.rs`
+- `crates/kesh-api/tests/exports_global_e2e.rs`
+- `crates/kesh-api/tests/invoice_line_types_e2e.rs`
+- `crates/kesh-api/tests/lease_invoices_e2e.rs`
+- `crates/kesh-api/tests/leases_e2e.rs`
+- `crates/kesh-api/tests/services_motif.rs`
+- `crates/kesh-api/tests/textes_coherents.rs`
+- `crates/kesh-core/src/leases/mod.rs`
+- `crates/kesh-core/src/leases/tests.rs`
+- `crates/kesh-db/migrations.sha384`
+- `crates/kesh-db/migrations/20261226000001_invoice_lease_link.sql`
+- `crates/kesh-db/src/backup.rs`
+- `crates/kesh-db/src/entities/invoice.rs`
+- `crates/kesh-db/src/entities/lease.rs`
+- `crates/kesh-db/src/entities/mcp_prompt.rs`
+- `crates/kesh-db/src/entities/mod.rs`
+- `crates/kesh-db/src/errors.rs`
+- `crates/kesh-db/src/repositories/credit_notes.rs`
+- `crates/kesh-db/src/repositories/invoices.rs`
+- `crates/kesh-db/src/repositories/lease_invoices.rs`
+- `crates/kesh-db/src/repositories/leases.rs`
+- `crates/kesh-db/src/repositories/mod.rs`
+- `crates/kesh-db/src/repositories/reconciliation.rs`
+- `crates/kesh-db/test-schema/0001_schema_squash.sql`
+- `crates/kesh-db/tests/lease_invoices_repository.rs`
+- `crates/kesh-db/tests/migrations_upgrade_path.rs`
+- `crates/kesh-i18n/locales/de-CH/messages.ftl`
+- `crates/kesh-i18n/locales/en-CH/messages.ftl`
+- `crates/kesh-i18n/locales/fr-CH/messages.ftl`
+- `crates/kesh-i18n/locales/it-CH/messages.ftl`
+- `crates/kesh-reconciliation/src/matching.rs`
+- `docs/api-external.md`
+- `docs/manual/fr/chapitres/administration/mise-a-jour-de-kesh.tex`
+- `docs/manual/fr/chapitres/administration/sauvegarde-et-restauration.tex`
+- `docs/manual/fr/chapitres/administration/securite.tex`
+- `docs/manual/fr/chapitres/utilisateur/factures-recurrentes.tex`
+- `docs/migrations-idempotence-audit.md`

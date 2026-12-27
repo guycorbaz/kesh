@@ -1,7 +1,7 @@
 /**
- * Types TS miroir des DTOs de la fiche de bail (Story 80-1b).
+ * Types TS miroir des DTOs de la fiche de bail (Stories 80-1b et 80-4c-bis).
  *
- * Noms JSON figés par la 80-1a (`docs/api-external.md` § *Fiches de bail*, serde
+ * Noms JSON figés par les 80-1a et 80-4b (`docs/api-external.md` § *Fiches de bail*, serde
  * `rename_all = "camelCase"`). Les montants voyagent en **chaînes** décimales ; le code TVA est un identifiant (Story 80-1c).
  */
 
@@ -34,23 +34,51 @@ export interface LeaseContactRef {
 	name: string;
 }
 
-/** Une ligne de l'historique du loyer. */
-export interface LeaseRent {
+/** L'objet loué et son immeuble, tels que la fiche et la liste les désignent. */
+export interface LeaseUnitRef {
+	id: number;
+	label: string;
+}
+export interface LeaseBuildingRef {
+	id: number;
+	name: string;
+	address: string | null;
+}
+
+/** Durée d'une période facturée, en mois. */
+export const BILLING_MONTHS = [1, 3, 6, 12] as const;
+export type BillingMonths = (typeof BILLING_MONTHS)[number];
+
+/**
+ * Le régime des charges d'une ligne. L'API en connaît quatre ; elle n'admet que les deux premiers
+ * (forfait et acompte viendront avec leurs montants), et l'écran n'offre que ceux-là.
+ */
+export type ChargesRegime = 'included' | 'statement' | 'flat' | 'advance';
+export const CHARGES_REGIMES_OFFERTS = ['included', 'statement'] as const satisfies readonly ChargesRegime[];
+
+/** Une ligne de l'historique des montants. */
+export interface LeaseAmount {
 	/** Date ISO `AAAA-MM-JJ`. */
 	validFrom: string;
-	/** Chaîne décimale (« 1500.00 »). */
+	/** Le loyer d'**un mois**, chaîne décimale (« 1500.00 »), quelle que soit la périodicité. */
 	rentAmount: string;
+	chargesRegime: ChargesRegime;
 }
 
 /** Un élément de `GET /leases`. */
 export interface LeaseListItem {
 	id: number;
 	contact: LeaseContactRef;
-	objectLabel: string;
+	unit: LeaseUnitRef;
+	building: LeaseBuildingRef;
 	startDate: string;
 	endDate: string | null;
+	billingMonths: BillingMonths;
+	billingAnchorMonth: number;
+	/** Le locataire paie par ordre permanent. */
+	standingOrder: boolean;
 	state: LeaseState;
-	/** Le loyer en vigueur, hors taxe ; `null` avant l'entrée seulement. */
+	/** Le loyer d'un mois en vigueur, hors taxe ; `null` avant l'entrée seulement. */
 	currentRent: string | null;
 	rentAccountId: number;
 	/** Le code TVA de la fiche ; `null` sans code. */
@@ -65,8 +93,8 @@ export interface LeaseListItem {
 export interface LeaseResponse {
 	id: number;
 	contact: LeaseContactRef;
-	objectLabel: string;
-	objectAddress: string | null;
+	unit: LeaseUnitRef;
+	building: LeaseBuildingRef;
 	startDate: string;
 	fixedTerm: boolean;
 	endDate: string | null;
@@ -81,11 +109,14 @@ export interface LeaseResponse {
 	depositBank: string | null;
 	depositDate: string | null;
 	remark: string | null;
+	billingMonths: BillingMonths;
+	billingAnchorMonth: number;
+	standingOrder: boolean;
 	rentAccountId: number;
 	/** Le code TVA de la fiche ; `null` sans code. */
 	vatCodeId: number | null;
 	vatCodeIssue: LeaseVatCodeIssue | null;
-	rents: LeaseRent[];
+	amounts: LeaseAmount[];
 	state: LeaseState;
 	currentRent: string | null;
 	active: boolean;
@@ -94,11 +125,22 @@ export interface LeaseResponse {
 	updatedAt: string;
 }
 
-/** Corps de `POST /leases` et de `PUT /leases/{id}` (le `PUT` remplace la fiche entière). */
-export interface LeaseRequestBody {
+/**
+ * Corps de `PUT /leases/{id}`, qui remplace la fiche entière : ni le locataire ni l'objet, qui ne se
+ * changent pas.
+ */
+export interface LeaseUpdateBody extends LeaseFieldsBody {
+	version: number;
+}
+
+/** Corps de `POST /leases`. */
+export interface LeaseCreateBody extends LeaseFieldsBody {
 	contactId: number;
-	objectLabel: string;
-	objectAddress: string | null;
+	unitId: number;
+}
+
+/** Les champs communs aux deux corps. */
+export interface LeaseFieldsBody {
 	startDate: string;
 	fixedTerm: boolean;
 	endDate: string | null;
@@ -113,17 +155,20 @@ export interface LeaseRequestBody {
 	depositBank: string | null;
 	depositDate: string | null;
 	remark: string | null;
+	billingMonths: BillingMonths;
+	billingAnchorMonth: number;
+	standingOrder: boolean;
 	rentAccountId: number;
 	/** Toujours envoyé : absent ou `null` au `PUT`, le code s'efface (remplacement complet). */
 	vatCodeId: number | null;
-	rents: LeaseRent[];
-	/** Obligatoire au `PUT`, absent au `POST`. */
-	version?: number;
+	amounts: LeaseAmount[];
 }
 
 export interface ListLeasesQuery {
 	includeArchived?: boolean;
-	search?: string;
+	/** Seulement les baux des objets de cet immeuble, ou de cet objet. */
+	buildingId?: number | null;
+	unitId?: number | null;
 	limit?: number;
 	offset?: number;
 }

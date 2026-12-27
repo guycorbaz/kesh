@@ -1,6 +1,6 @@
 # Story 80-4a : immeubles et objets, serveur
 
-Status: ready-for-dev (validation terminée le 2026-12-26)
+Status: done
 
 *Rédigée le 2026-12-26 par `bmad-create-story`, sans interaction, sur `epic/80-baux-loyers` à `9ac3502c0`. Sources : le
 fichier d'epic (§ 80-4a et § « La migration non publiée, récrite sur place »), le modèle de données
@@ -115,7 +115,7 @@ Les noms de codes, de routes et de clés sont des propositions de la fiche ; un 
 ### Règles et dépôt
 
 6. **AC-6 — Règles de saisie** (`kesh-core/src/buildings/`, pures) : nom et libellé, espaces de bord retirés, de 1 à 150
-   caractères ; adresse et description, 500 au plus, vides → `NULL` ; surface `> 0`, au plus 9 999 999.99, deux décimales
+   caractères, dont un visible au moins (`kesh_core::text::is_invisible`) ; adresse et description, 500 au plus, vides → `NULL` ; surface `> 0`, au plus 9 999 999.99, deux décimales
    au plus ; volume `> 0`, au plus 99 999 999.99, deux décimales au plus ; usage dans la liste. Refus :
    `BUILDING_FIELD_INVALID` et `BUILDING_UNIT_FIELD_INVALID`, `400`, `details { field }`. Les décimales se jugent sur la
    valeur (`"85.500"` vaut deux décimales), comme les loyers.
@@ -235,16 +235,16 @@ Mutations (appliquer, constater le rouge, restaurer, **toucher le fichier**) :
 
 ## Tâches
 
-- [ ] **T0 — Départ** : relire `git log` de l'epic et de `main` ; AC-1 (preuve de Q1 rejouée) ; base `kesh_80_4a`
+- [x] **T0 — Départ** : relire `git log` de l'epic et de `main` ; AC-1 (preuve de Q1 rejouée) ; base `kesh_80_4a`
   jetable (`docs/testing.md`, § *Base de dev jetable*) ; jouer le DDL et le SQL de retour, comparer les schémas (AC-3),
   rejouer.
-- [ ] **T1 — Tests rouges** ; commit.
-- [ ] **T2 — Migration et ses suites** (AC-2 à AC-5) ; commit.
-- [ ] **T3 — Cœur et dépôt** (AC-6 à AC-11) ; commit.
-- [ ] **T4 — Routes, refus, audit** (AC-12, AC-13, AC-16) ; commit.
-- [ ] **T5 — Sauvegarde, import, export** (AC-14, AC-15) ; commit.
-- [ ] **T6 — Guide de l'API** (AC-17) ; commit.
-- [ ] **T7 — Manuel** (`.tex` seulement, jamais de PDF commité ; marqueurs `% R…` à la suite du plus grand du manuel,
+- [x] **T1 — Tests rouges** ; commit.
+- [x] **T2 — Migration et ses suites** (AC-2 à AC-5) ; commit.
+- [x] **T3 — Cœur et dépôt** (AC-6 à AC-11) ; commit.
+- [x] **T4 — Routes, refus, audit** (AC-12, AC-13, AC-16) ; commit.
+- [x] **T5 — Sauvegarde, import, export** (AC-14, AC-15) ; commit.
+- [x] **T6 — Guide de l'API** (AC-17) ; commit.
+- [x] **T7 — Manuel** (`.tex` seulement, jamais de PDF commité ; marqueurs `% R…` à la suite du plus grand du manuel,
   recompté). L'écran arrive avec la 80-4c : les règles se posent dans une sous-section courte « Immeubles et objets » de
   `factures-recurrentes.tex`, que la 80-4c réécrit autour de l'écran. **Chaque règle, une fois** :
   - un immeuble réunit des objets ; un objet peut n'avoir aucun bail (vide, prêté) ;
@@ -269,7 +269,7 @@ Mutations (appliquer, constater le rouge, restaurer, **toucher le fichier**) :
   - administration : `mise-a-jour-de-kesh.tex`, § « Passer à la 0.30.0 » (« crée deux tables » → quatre, et les routes
     neuves au paragraphe des intégrations) ; `sauvegarde-et-restauration.tex`, § « Compatibilité » (« ajoute deux
     tables » → quatre) ; `securite.tex` : compte du registre, et immeubles et objets aux rôles Comptable et Consultation.
-- [ ] **T8 — Mutations** M1 à M9 consignées ; commit.
+- [x] **T8 — Mutations** M1 à M9 consignées ; commit.
 - [ ] **T9 — Gates** : base remise à zéro, gate complet, contrôles du frontend (un catalogue et un repli changent), E2E
   complet au dernier commit de code ; Dev Agent Record ; push de la branche `story/…`.
 
@@ -282,6 +282,14 @@ Mutations (appliquer, constater le rouge, restaurer, **toucher le fichier**) :
   corrigée n'a pas d'historique (le décompte des charges gèlera ses propres copies).
 - **Angles morts assumés** : aucune pagination ; aucun contrôle de vraisemblance entre surface et volume ; aucun contrôle
   de l'adresse, qui est un texte libre et ne sert pas à la QR-facture.
+- **Angles morts assumés, revue de code** : la collation `utf8mb4_unicode_ci` ignore les caractères invisibles et de
+  contrôle (« La⟨U+200B⟩c » égale « Lac ») et confond la plupart des émojis : deux noms qui ne diffèrent que par là se
+  refusent, sous un message qui ne parle que des majuscules et des accents ; un nom qui contient un caractère invisible ou
+  de contrôle **parmi des caractères visibles** (« Lac⟨saut de ligne⟩4 ») est admis ; une adresse ou une description faite
+  de seuls caractères invisibles aussi.
+- **Angle mort assumé, revue de code P2** : `is_invisible` ne couvre pas tous les signes sans dessin (U+202E, U+2066,
+  U+FE0F, U+034F, U+3164) ; un nom fait de ces seuls signes est admis et paraît vide. Aucun clavier ne les produit seuls ;
+  sans effet sur les comptes.
 - **Périmètre exclu** : `leases` et sa fiche (80-4b) ; les écrans (80-4c) ; les colonnes de charges de l'immeuble ; la
   répartition ; les données de démonstration.
 
@@ -316,6 +324,7 @@ Aucune question ouverte.
 
 ## Change Log
 
+- 2026-12-27 : **story close.** Tête `e87685f51` (la 80-4b contient la 80-4a) : `gate-ci` 10146 passés, 0 échec, 43 ignorés ; Vitest vert ; E2E complet 887 passés, 44 sautés, sept échecs, tous de la KF-029, aucun autre.
 - 2026-12-26 — Fiche rédigée, sur `9ac3502c0`. Quatre modules, 18 critères, 10 tâches (T0 à T9), 6 mutations,
   3 questions. Validation à lancer.
 
@@ -342,12 +351,166 @@ Aucune question ouverte.
   à la sauvegarde). Tendance, LOW communs compris : passe 1, 3 MEDIUM et 7 LOW ; passe 2, 0 et 3 ; passe 3, 1 et 4. Après
   la passe : 18 critères, 10 tâches, 9 mutations, aucune question ouverte.
 
+- 2026-12-26 — **Développement** (Opus 5.6) : T0 à T8 faites, 14 mutations rouges sur 14, contrôles ciblés verts ; T9
+  (gate complet, E2E) à l'orchestrateur. Interblocage signalé par la dernière relecture : réel, rejoué. Statut `review`.
+
+- 2026-12-26 — **Revue de code, passe 1** (complète, contexte frais, Fable 5.2 ; rapport hors dépôt,
+  `kesh-gate-logs/e80/revue-80-4a-p1.md`). Findings : CRITICAL 0, HIGH 0, MEDIUM 0, LOW 5 (L1 à L5). Aucun réfuté, tous
+  **remédiés en un lot** (Opus 5.6) : L1, nom de seuls caractères invisibles refusé ; L2, phrase au manuel et angle mort ;
+  L3, paramètre de requête illisible en `400 VALIDATION_ERROR` JSON sur les deux listes ; L4, un immeuble et un objet dans
+  la population du test de remise à zéro ; L5, trois règles au manuel. Dans le même lot, hors findings : « supprimer » et
+  non « effacer » dans les textes français visibles (charte, VO2). Migration inchangée. Reste une passe ciblée sur ce
+  commit.
+- **2026-12-26 — Revue de code, passe 2 (Sonnet 5.6, ciblée, sur `fe821e3e8`)** : 0/0/0/1. L1, signes sans dessin hors
+  de `is_invisible` : écrit aux angles morts, non codé. **Revue terminée**, deux passes (Fable, Sonnet), tendance 0/0/0/5 →
+  0/0/0/1. Restent le gate complet et l'E2E complet.
+
 ## Dev Agent Record
 
 ### Agent Model Used
 
+Claude Opus 5.6 (`claude-opus-5-6`), 2026-12-26, `bmad-dev-story`.
+
 ### Debug Log References
+
+**T0 — étape 0 (2026-12-26, branche à `e5b6d607f`, `origin/main` à `ad0e13c10`).**
+
+- **AC-1, Q1 rejouée** : `git tag --contains 41c49b803` → sortie vide ; `git ls-tree origin/main
+  crates/kesh-db/migrations/20261224000002_leases.sql` → sortie vide. La migration se récrit.
+- **Lignes citées relues, aucune n'a bougé** : 113 fichiers de migration ; `migrations_upgrade_path.rs` l. 204-206
+  (`total, 113`) et l. 337 (`total - 79`) ; `TABLES_EXPORTEES` : 41 ; `admin_full_export_e2e.rs` (`data_count, 55`) ;
+  `exports_global_e2e.rs` (`(52, 33, 16, 3)`, `verifiees, 52`) ; `securite.tex` l. 156 (« 191 des 199 routes », « 191 + 3
+  + 5 = 199 ») ; `audit_route_registry.rs` (`traced, 191`, 199 routes) ; `backup.rs` (`"lease_rents"`, `"leases"` après
+  `"invoices"` ; deux `Absence::Table`) ; `EMPTY_BEFORE_RESET`, `TABLES_EN_ATTENTE`, `SITES_INDIRECTS` : conformes.
+- **SQL de retour joué** (AC-3), extrait de l'en-tête même de la migration : base `kesh_80_4a_ret` montée par les 113
+  migrations, puis défaite ; `mariadb-dump --no-data` **identique** à celui de `kesh_80_4a_ref`, arrêtée à la 112e
+  (1817 lignes, 59 tables, 112 lignes de `_sqlx_migrations` des deux côtés). Migration rejouée : schéma identique à la
+  première montée. MariaDB 10.11.19.
+
+**Interblocage signalé par la validation : il est réel.** Modifier le libellé d'un objet réécrit l'index unique
+`(building_id, label)`, qui sert aussi la clé étrangère : InnoDB prend l'immeuble en partagé **après** l'objet, l'ordre
+inverse de l'effacement de l'immeuble. Sans rejeu, la route rendait un `500 INTERNAL_ERROR` (test rouge constaté). Elle
+passe donc par `retry_on_deadlock`, comme les deux `DELETE`. Deux tests déterministes de `buildings_e2e.rs`, un par
+victime : la modification rejouée rend `200`, l'effacement rejoué rend `409 BUILDING_IN_USE`. Rien d'autre n'est codé.
+
+**Mutations (T8)**, chacune appliquée seule, test nommé rouge, fichier restauré puis touché ; 14 rouges sur 14 :
+
+| Mutation | Test rougi | Constat |
+|---|---|---|
+| M1 | `deux_immeubles_de_meme_nom_refuses` | le second nom passe |
+| M2 | `objet_d_une_autre_societe_introuvable` | l'objet se lit |
+| M3 | `immeuble_avec_objet_ne_s_efface_pas` | le refus n'est plus `InUse` |
+| M4 | `full_import_of_a_backup_without_buildings_leaves_them_empty` | `400 INVALID_BACKUP_STRUCTURE` |
+| M5 | `export_couvre_toutes_les_tables` | table ni exportée ni exemptée |
+| M6, création, modification, réactivation | `objet_dans_un_immeuble_archive_refuse` | trois rouges, trois assertions distinctes |
+| M7 | `export_global_immeubles_et_objets_scopes_par_societe` | l'objet de l'autre société sort |
+| M8 | `creer_un_objet_attend_l_effacement_de_l_immeuble` | la création n'attend plus |
+| M9, `name`, `address` | `serialize_buildings_csv_neutralise_nom_et_adresse` | `=1+1`, `@SOMME` sortent tels quels |
+| M9, `label`, `description` | `serialize_building_units_csv_neutralise_libelle_et_description` | `=1+1`, `+41` sortent tels quels |
+
+M2 et M7 remplacent le filtre par une condition toujours vraie, le paramètre restant lié.
+
+**Contrôles passés** (2026-12-26, station, sous `mem-guard`) :
+
+- `cargo fmt --check` ; `cargo clippy --workspace --all-targets -- -D warnings` : verts.
+- `cargo nextest run -p kesh-db -p kesh-core -p kesh-i18n` (tous les binaires) : 3740 verts sur 3741. Le rouge,
+  `lexique_sondes::chaque_item_de_test_des_sources_se_range_dans_une_forme_connue`, demandait d'inscrire
+  `kesh-core/src/buildings/mod.rs` à sa liste close ; inscrit, `binary(lexique_sondes)` seul rejoué : 4 sur 4.
+- `kesh-api`, 1553 verts sur 1553 : tests unitaires et binaires `buildings_e2e`, `audit_route_registry`,
+  `audit_label_registry`, `textes_coherents`, `exports_global_e2e`, `admin_full_import_e2e`, `admin_full_export_e2e`,
+  `onboarding_audit_e2e`, `leases_e2e`, `services_motif`, `services_rollout`, `sauvegarde_avant_migration`,
+  `rejeu_interblocage_e2e`. Les autres binaires de `kesh-api` n'ont pas tourné.
+- Frontend : `npm run check`, `lint-i18n-ownership`, `test:unit` (617 fichiers, 11119 tests) : verts.
+- Manuels utilisateur et administrateur compilés par `xelatex` sur une copie hors dépôt : aucune erreur ; aucun PDF commité.
+- **Pas passés** : gate complet (base remise à zéro), `npm run build`, E2E Playwright, capture de la phrase de l'export.
+  Ils reviennent à l'orchestrateur (T9).
+
+**Remédiation de la revue, passe 1 (2026-12-26, branche à `2649dce41`).** Prémisses relues au code :
+
+- L1 : `required_name` ne faisait que `trim()` et compter ; `kesh_core::text::is_invisible` réemployé. Il couvre les
+  contrôles : un nom de seuls contrôles est refusé aussi.
+- L2 : sondes sur MariaDB 10.11.19, `utf8mb4_unicode_ci` : 🏠 égale 🏢 et 😀 égale 🚗, ☀ diffère de ☁ ; U+200B et U+0001
+  sont ignorés dans « Lac ».
+- L3 : les deux `GET` à paramètres prenaient `Query<…>` nu ; `routes::vat::requete` réemployé. `routes/leases.rs` a la
+  même forme : hors de la story, la 80-4b le réécrit.
+- L4 : `building_units` et `buildings` sortent de `EMPTY_BEFORE_RESET` et entrent dans les tables que le montage doit
+  peupler.
+- L5 : lu dans `set_active`, `set_unit_active`, `delete` et `delete_unit` ; règles R1986, R1990, R1992, R1994, R1999
+  complétées, R2001 ajoutée.
+- Vocabulaire : `error-building-in-use` et son repli, deux libellés d'audit fr-CH, règles du manuel, guide de l'API. Les
+  trois autres langues étaient justes. Les commentaires du code gardent « effacer ».
+
+Contrôles de ce lot (station, `mem-guard`) :
+
+- `cargo fmt --all -- --check` ; `cargo clippy --workspace --all-targets -- -D warnings` (avant une remise en forme de
+  `buildings/tests.rs` par `cargo fmt`, sans autre changement) : verts.
+- Gate ciblé, 2558 verts sur 2558 : `kesh-core` et `kesh-i18n` entiers ; `kesh-api`, tests unitaires et binaires
+  `buildings_e2e`, `onboarding_audit_e2e`, `textes_coherents`, `audit_label_registry`, `audit_route_registry`,
+  `services_motif`, `services_rollout`, `leases_e2e`, `exports_global_e2e`.
+- Frontend : `npm run check` (0 erreur), `lint-i18n-ownership`, `test:unit` (617 fichiers, 11119 tests) : verts.
+- Mutations, 3 rouges sur 3, fichiers restaurés, puis `buildings_e2e` (9) et les tests `buildings` du cœur (7) reverts :
+  contrôle des invisibles retiré → `nom_de_seuls_caracteres_invisibles_refuse` ; `Query<…>` nu remis sur
+  `GET /buildings`, puis sur `GET /building-units` → `parametre_illisible_rend_400_validation_error`.
+- Manuel utilisateur compilé par `xelatex` (une passe) sur une copie hors dépôt : aucune erreur ; aucun PDF commité.
+- **Pas passés** : `kesh-db`, dont aucun fichier ne change ; gate complet, `npm run build`, E2E Playwright (T9).
 
 ### Completion Notes List
 
+- Migration récrite sur place, avec empreinte, squash et ligne d'audit ; total inchangé (113) ; `leases` et `lease_rents`
+  inchangées.
+- Treize routes, dont dix mutantes : registre à 209 routes de `lib.rs` (201 tracées), 214 au total ; trois routes
+  rejouées ajoutées au point (vi) de `audit_route_registry.rs`.
+- **Bases (AC-5)** : `kesh_80_4a` recréée par les 113 migrations et la semence. `kesh_80_4a_ref` et `kesh_80_4a_ret`,
+  montées pour AC-3, sont effacées. Aucune base E2E montée ici. **À recréer par l'orchestrateur** : base de développement
+  commune, places de gate, installations de démonstration de la branche.
+- **Écarts à la fiche** : le rejeu couvre aussi `PUT /building-units/{id}` (AC-12 ne le demandait qu'aux `DELETE`), pour
+  la raison ci-dessus ; `lexique_sondes.rs` s'ajoute aux registres de l'état des lieux ; le manuel dit que cette version
+  n'a pas d'écran pour les immeubles, phrase que la 80-4c devra retirer.
+
 ### File List
+
+- `_bmad-output/implementation-artifacts/80-4a-immeubles-objets-serveur.md`
+- `_bmad-output/implementation-artifacts/sprint-status.yaml`
+- `crates/kesh-api/src/audit_labels.rs`
+- `crates/kesh-api/src/errors.rs`
+- `crates/kesh-api/src/exports/csv_tables.rs`
+- `crates/kesh-api/src/exports/global.rs`
+- `crates/kesh-api/src/lib.rs`
+- `crates/kesh-api/src/pre_upgrade_backup/tests.rs`
+- `crates/kesh-api/src/routes/buildings.rs`
+- `crates/kesh-api/src/routes/mod.rs`
+- `crates/kesh-api/tests/admin_full_export_e2e.rs`
+- `crates/kesh-api/tests/admin_full_import_e2e.rs`
+- `crates/kesh-api/tests/audit_label_registry.rs`
+- `crates/kesh-api/tests/audit_route_registry.rs`
+- `crates/kesh-api/tests/buildings_e2e.rs`
+- `crates/kesh-api/tests/exports_global_e2e.rs`
+- `crates/kesh-api/tests/onboarding_audit_e2e.rs`
+- `crates/kesh-api/tests/textes_coherents.rs`
+- `crates/kesh-core/src/buildings/mod.rs`
+- `crates/kesh-core/src/buildings/tests.rs`
+- `crates/kesh-core/src/lib.rs`
+- `crates/kesh-db/migrations.sha384`
+- `crates/kesh-db/migrations/20261224000002_leases.sql`
+- `crates/kesh-db/src/backup.rs`
+- `crates/kesh-db/src/entities/building.rs`
+- `crates/kesh-db/src/entities/mod.rs`
+- `crates/kesh-db/src/errors.rs`
+- `crates/kesh-db/src/repositories/buildings.rs`
+- `crates/kesh-db/src/repositories/mod.rs`
+- `crates/kesh-db/src/repositories/vat_recoding.rs`
+- `crates/kesh-db/test-schema/0001_schema_squash.sql`
+- `crates/kesh-db/tests/buildings_repository.rs`
+- `crates/kesh-db/tests/lexique_sondes.rs`
+- `crates/kesh-i18n/locales/de-CH/messages.ftl`
+- `crates/kesh-i18n/locales/en-CH/messages.ftl`
+- `crates/kesh-i18n/locales/fr-CH/messages.ftl`
+- `crates/kesh-i18n/locales/it-CH/messages.ftl`
+- `docs/api-external.md`
+- `docs/manual/fr/chapitres/administration/mise-a-jour-de-kesh.tex`
+- `docs/manual/fr/chapitres/administration/sauvegarde-et-restauration.tex`
+- `docs/manual/fr/chapitres/administration/securite.tex`
+- `docs/manual/fr/chapitres/utilisateur/exports-de-souverainete.tex`
+- `docs/manual/fr/chapitres/utilisateur/factures-recurrentes.tex`
+- `docs/migrations-idempotence-audit.md`
+- `frontend/src/routes/(app)/export/+page.svelte`

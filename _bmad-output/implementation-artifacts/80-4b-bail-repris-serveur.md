@@ -1,6 +1,6 @@
 # Story 80-4b : fiche de bail reprise, serveur
 
-Status: ready-for-dev (validation terminée le 2026-12-26 ; après la 80-4a)
+Status: done
 
 *Rédigée le 2026-12-26 par `bmad-create-story`, sans interaction, sur `epic/80-baux-loyers` à `9ac3502c0`. Sources : le
 fichier d'epic (§ 80-4b), le modèle de données (`modele-baux-charges.md`, § 4.1, § 5.1, § 5.4), les fiches 80-1a et
@@ -8,10 +8,10 @@ fichier d'epic (§ 80-4b), le modèle de données (`modele-baux-charges.md`, § 
 quels ; s'ils ont changé à son développement, ils se corrigent ici au T0.*
 
 Epic : `_bmad-output/planning-artifacts/epic-80-baux-loyers.md`. Issue : **#223** (versant loyers ; elle reste ouverte
-après l'epic). Commits : `refs #223`, aucun mot-clé de fermeture. Release visée : **v0.30.0** (numéro provisoire jusqu'au
+après l'epic). Commits : `refs #223`, aucun mot-clé de fermeture. Release visée : **v0.31.0** (numéro provisoire jusqu'au
 tag). Branche : `story/80-4b-bail-repris-serveur`, partie de `epic/80-baux-loyers` après la 80-4a. **Migration** : aucune
 neuve ; `20261224000002_leases.sql` est récrite sur place, **seconde et dernière fois**. Dépend de : 80-4a. Bloque :
-80-4c, 80-5a, Epic 116 (personnes du bail).
+80-4c-bis, 80-5a, Epic 116 (personnes du bail).
 
 ## Ce qui est déjà décidé
 
@@ -29,6 +29,8 @@ neuve ; `20261224000002_leases.sql` est récrite sur place, **seconde et derniè
 - **D8 — L'objet d'un bail ne se change pas** ; un immeuble ou un objet loué peut s'archiver, et son bail reste facturé ;
   un bail trimestriel, semestriel ou annuel commence par une période écourtée, au mois de l'entrée (Project Lead,
   2026-12-26).
+- **D9 — Un local en partie soumis à la TVA se saisit en deux objets**, avec un bail chacun (Q3, Project Lead,
+  2026-12-26). Le refus de chevauchement (AC-8) n'a donc aucune exception.
 
 ## Story
 
@@ -69,7 +71,7 @@ afin que Kesh sache quand et quoi facturer, et refuse de louer deux fois le mêm
 ## Modules touchés (règle de splitting préventif)
 
 **Quatre** : `kesh-core`, `kesh-db`, `kesh-api`, `kesh-i18n`. L'epic en comptait cinq avec `kesh-seed` ; il n'y a rien à y
-reprendre (Q1). Si le Project Lead veut des baux de démonstration, ils font une story à part. Toute autre modification de
+reprendre, et les données de démonstration ne reçoivent pas de bail pour l'instant (Q1, tranchée). Toute autre modification de
 production se déclare avant d'être faite.
 
 ## Critères d'acceptation
@@ -161,7 +163,8 @@ Les noms de codes et de champs sont des propositions ; un nom changé se change 
     chargesAmount? }`) à la place de `rents` ; `objectLabel` et `objectAddress` disparaissent. Réponses : `unit { id,
     label }`, `building { id, name, address }`, la périodicité, `standingOrder`, `amounts`, `currentRent`,
     `currentChargesRegime`. Liste : triée par locataire, immeuble, objet ; recherche sur les trois ; filtres
-    `buildingId` et `unitId` (demandés par la 80-4c). Ordre des refus, celui du code (la route
+    `buildingId` et `unitId` (demandés par la 80-4c-bis) ; **chaque élément de la liste porte `standingOrder`**, dont l'écran
+    tire une pastille. Ordre des refus, celui du code (la route
     contrôle avant la transaction, le compte ouvre celle-ci) : `POST` — règles, locataire, code TVA, compte, objet,
     chevauchement ; `PUT` — introuvable, archivée, version, immuables, règles, code TVA, compte, chevauchement.
 15. **AC-15 — Plan comptable.** `first_lease_designating_in_tx` continue de verrouiller `leases` **seule** ; le libellé
@@ -173,16 +176,19 @@ Les noms de codes et de champs sont des propositions ; un nom changé se change 
     `buildings`. Aller-retour prouvé avec un bail trimestriel, un régime `statement` et un ordre permanent.
     `serialize_leases_csv_neutralise_le_libelle_de_l_objet` perd son champ : il se reporte sur `remark`, sous un nom qui
     le dit ; il ne se supprime pas.
-17. **AC-17 — Textes et guide.** Refus neufs dans les quatre catalogues et dans `textes_coherents.rs` ;
+17. **AC-17 — Textes et guide.** Refus neufs dans les quatre catalogues (en français, `BUILDING_UNIT_IN_USE` dit
+    « supprimer », non « effacer » : charte, VO2) et dans `textes_coherents.rs` ;
     `docs/api-external.md`, § « Fiches de bail » récrit (corps, refus, « Ce qui se contrôle au `PUT` », colonnes des
     CSV, date du prochain loyer).
-18. **AC-18 — L'écran entre 80-4b et 80-4c.** Aucun fichier de production du frontend ne change. Les tests de
+18. **AC-18 — L'écran entre 80-4b et 80-4c-bis.** Aucun fichier de production du frontend ne change. Les tests de
     `frontend/tests/e2e/leases.spec.ts` parlent l'ancien contrat : les **seize** tests, tous au niveau du fichier (aucun
     `test.describe`), se suspendent par un seul `test.skip(true, '…')` en tête du fichier, avec la raison et « à rétablir
-    par la 80-4c ». **La 80-4c les rétablit** : c'est écrit au fichier d'epic. Aucun autre fichier E2E n'est suspendu :
-    seul `sidebar-navigation.spec.ts` ouvre aussi la liste des baux, vide sans `leases.spec.ts` ; le T7 le rejoue et
+    par la 80-4c-bis ». **La 80-4c-bis les rétablit** : c'est écrit au fichier d'epic. Aucun autre fichier E2E n'est suspendu :
+    seul `sidebar-navigation.spec.ts` ouvre aussi la liste des baux, vide sans `leases.spec.ts`, et, une fois le lot A de la
+    80-6 fusionné, par le groupe « Loyers et baux » ; ce lot touche aussi `leases.spec.ts` (aide `ouvrirLesBaux`), le second
+    arrivé garde les deux ; le T7 le rejoue et
     consigne le résultat. Entre les deux stories, l'écran des baux de la branche
-    d'epic ne fonctionne pas : la branche n'est pas livrable avant la 80-4c.
+    d'epic ne fonctionne pas : la branche n'est pas livrable avant la 80-4c-bis.
 
 ## Tests et mutations
 
@@ -207,7 +213,7 @@ Tests rouges d'abord. Noms proposés :
   `locataire_se_change_au_put_et_n_est_controle_que_s_il_change`), `objet_ne_se_change_pas`,
   `objet_ou_immeuble_archive_refuse_a_la_creation`, `reactivation_refusee_si_l_objet_ou_l_immeuble_est_archive`,
   `put_d_un_bail_dont_l_objet_est_archive_admis`, `objet_d_une_autre_societe_refuse`, `objet_loue_ne_s_efface_pas`,
-  chaque refus avec ses `details`, filtres et recherche de la liste.
+  chaque refus avec ses `details`, filtres et recherche de la liste, `la_liste_porte_l_ordre_permanent`.
 
 Mutations (appliquer, constater le rouge, restaurer, **toucher le fichier**) :
 
@@ -230,16 +236,17 @@ de l'objet (AC-12).
 
 ## Tâches
 
-- [ ] **T0 — Départ** : relire la 80-4a livrée, le `grep` des sites ; base `kesh_80_4b` jetable ; SQL de retour joué,
+- [x] **T0 — Départ** : relire la 80-4a livrée, le `grep` des sites ; base `kesh_80_4b` jetable ; SQL de retour joué,
   schéma comparé.
-- [ ] **T1 — Tests rouges** ; commit.
-- [ ] **T2 — Migration et ses suites** (AC-1 à AC-3) ; commit.
-- [ ] **T3 — Règles pures** (AC-4 à AC-7) ; commit.
-- [ ] **T4 — Dépôt** (AC-8 à AC-13, AC-15) ; commit.
-- [ ] **T5 — Routes, refus, textes** (AC-14, AC-17) ; commit.
-- [ ] **T6 — Sauvegarde, import, export** (AC-16) ; commit.
-- [ ] **T7 — Guide de l'API** (AC-17) et suspension de l'E2E (AC-18) ; commit.
-- [ ] **T8 — Manuel** (`.tex` seulement ; marqueurs à la suite du plus grand, recompté). La 80-4c réécrit le chapitre
+- [x] **T1 — Tests rouges** ; commit.
+- [x] **T2 — Migration et ses suites** (AC-1 à AC-3) ; commit.
+- [x] **T3 — Règles pures** (AC-4 à AC-7) ; commit.
+- [x] **T4 — Dépôt** (AC-8 à AC-13, AC-15) ; commit.
+- [x] **T5 — Routes, refus, textes** (AC-14, AC-17) ; commit.
+- [x] **T6 — Sauvegarde, import, export** (AC-16) ; commit.
+- [x] **T7 — Guide de l'API** (AC-17) et suspension de l'E2E (AC-18) ; commit.
+- [x] **T8 — Manuel** (`.tex` seulement ; marqueurs à la suite du plus grand, recompté). Le chapitre se nomme « Loyers et
+  baux » dès le lot A de la 80-6 (même fichier, même étiquette) : ne pas rétablir l'ancien nom. La 80-4c-bis le réécrit
   autour des écrans ; ici, **aucune phrase fausse ne reste** et chaque règle neuve est écrite une fois.
 
   *Règles neuves* : un bail porte un seul objet, deux objets font deux baux ; deux baux d'un même objet ne se
@@ -248,7 +255,7 @@ de l'objet (AC-12).
   corrige par une fiche neuve ; un bail **sans date de fin** bloque tout bail postérieur du même objet : poser d'abord la
   fin ; périodicités admises, mois d'ancrage, sans effet pour un bail mensuel ; archiver un objet ou un immeuble loué
   n'arrête pas la facturation de son bail ; ordre permanent ; régimes « comprises » et « au décompte, sans acompte » ;
-  régime et loyer changent par une ligne datée ; un objet loué, même par un bail archivé, ne s'efface pas. Refus au
+  régime et loyer changent par une ligne datée ; un objet loué, même par un bail archivé, ne se supprime pas. Refus au
   tableau `keshrefus`.
 
   *Phrases à reprendre* :
@@ -258,7 +265,7 @@ de l'objet (AC-12).
   | R521, R522 | l'avertissement de doublon cède la place au refus |
   | R526, R575 | le locataire ne se contrôle plus qu'à la création |
   | texte d'ouverture du § « Modifier, archiver et réactiver » | « le locataire compris : un couple se sépare… » est faux |
-  | **R1946** | « un objet en partie exclu et en partie imposé se tient en deux fiches » : deux baux du même objet se chevauchent ; il faut **deux objets** (écart 3, Q3) |
+  | **R1946** | « un objet en partie exclu et en partie imposé se tient en deux fiches » : deux baux du même objet se chevauchent ; il faut **deux objets** (écart 3, D9) |
   | R1950, R1953 | la date du prochain loyer suit la périodicité |
   | R519, R562, R568 | objet choisi, longueurs, tri de la liste |
   | étape « puis saisissez l'*Objet loué* » (§ « Créer une fiche de bail », sans marqueur) | l'objet se choisit |
@@ -269,10 +276,12 @@ de l'objet (AC-12).
   | R1950 | à compléter : pour un bail trimestriel, semestriel ou annuel, l'avis « année TVA non réglée » peut s'afficher des mois d'avance ; il suffit de régler l'année avant le lot (R1954) |
   | R581 | les acomptes n'y sont pas encore ; les régimes offerts, si |
 
-  Administration : `mise-a-jour-de-kesh.tex`, § « Passer à la 0.30.0 » (paragraphe « Les fiches de bail » : « le
+  Administration : `mise-a-jour-de-kesh.tex`, § « Passer à la 0.30.0 », **qui devient « Passer à la 0.31.0 »**, avec son
+  étiquette et les autres « 0.30.0 » qui parlent des baux (`sauvegarde-et-restauration.tex`, `docs/api-external.md`)
+  (paragraphe « Les fiches de bail » : « le
   locataire se change sur la fiche » est faux) ; `exports-de-souverainete.tex` (`lease_amounts.csv`) ; compte des
   tables de la 80-4a inchangé. La 80-5a complète la phrase sur le bail archivé (Q5).
-- [ ] **T9 — Mutations** M1 à M10 consignées ; commit.
+- [x] **T9 — Mutations** M1 à M10 consignées ; commit.
 - [ ] **T10 — Gates** : base remise à zéro, gate complet, contrôles du frontend, E2E complet au dernier commit de code
   (`leases.spec.ts` suspendu) ; Dev Agent Record ; push de la branche `story/…`.
 
@@ -288,7 +297,14 @@ de l'objet (AC-12).
   mois, chacun facturé pour le mois entier jusqu'au prorata (Epic 117) ; le manuel renvoie à R583.
 - **Angles morts assumés** : archiver un objet loué ne prévient pas ; aucun lien entre l'ancien bail et le neuf
   (Epic 117) ; un seul locataire par bail jusqu'à l'Epic 116.
-- **Périmètre exclu** : le lot et la facture (80-5a) ; les écrans (80-4c) ; `lease_parties` ; `previous_lease_id` ;
+- **Angle mort assumé, `lease_amounts.charges_amount` sans plafond en base** (revue P1, L1) : `kesh-core` refuse tout
+  montant de charges tant que `flat` et `advance` ne sont pas offerts, la valeur est donc inatteignable. **L'Epic 117, qui
+  les ouvre, doit la borner dans `kesh-core`** comme le loyer (1 000 000 000, deux décimales) ; la migration ne se récrit pas.
+- **À l'intégration de la 0.31.0** (revue P1, L4) : `mise-a-jour-de-kesh.tex`, § « Passer à la 0.31.0 », dit encore « se
+  pose sur la 0.29.0 », « retour à la 0.29.0 » et « 113 au total ». La 0.30.0 (TVA) sort entre les deux : reprendre la
+  version de départ, celle du retour, le total des migrations, et le paragraphe jumeau de
+  `sauvegarde-et-restauration.tex`.
+- **Périmètre exclu** : le lot et la facture (80-5a) ; les écrans (80-4c, 80-4c-bis) ; `lease_parties` ; `previous_lease_id` ;
   forfait, acompte, prorata ; rubriques convenues.
 - **Recoupements** : `backup.rs`, `test-schema/`, `migrations.sha384` et les catalogues avec l'Epic 70 et les epics de la
   TVA. `lease_vat_code_issue` n'est pas modifiée : seule change la date qu'on lui donne.
@@ -300,21 +316,17 @@ de l'objet (AC-12).
    livré sur la branche, son test, sa phrase au manuel et au guide.
 3. **R1946 contredit le refus de chevauchement** (voir T8). L'epic dit la 80-1c « telle quelle » : cette phrase, elle,
    change.
-4. **L'écran des baux casse** entre la 80-4b et la 80-4c (AC-18), ce que l'epic ne dit pas.
+4. **L'écran des baux casse** entre la 80-4b et la 80-4c-bis (AC-18), ce que l'epic ne dit pas.
 
 ## Questions au Project Lead
 
-**Ouvertes** : Q1 et Q3, transmises au Project Lead le 2026-12-26 ; la fiche suit la recommandation en attendant. Le
-développement peut commencer sans elles ; **la réponse à Q3 est due avant le T4** : sa variante changerait le refus de
-chevauchement (AC-8), et non la seule phrase R1946 du manuel. **Tranchées par lui le 2026-12-26** : Q2, Q4, Q5, et la première période écourtée (AC-7).
+Aucune question ouverte. **Tranchées par lui le 2026-12-26** : Q1 à Q5, et la première période écourtée (AC-7).
 
-- **Q1 — Faut-il des baux dans les données de démonstration ?** *Recommandation* : pas ici ; une petite story après la
-  80-5b, si la brochure ou les captures en ont besoin. *Variante* : dans cette story, qui passe alors à cinq modules.
+- **Q1 — Faut-il des baux dans les données de démonstration ?** **Tranchée** : non, pas pour l'instant.
 - **Q2 — L'objet d'un bail peut-il se changer ?** **Tranchée** : non, comme le locataire.
-- **Q3 — Un local en partie exclu de la TVA et en partie imposé par option.** *Recommandation* : deux objets dans
-  l'immeuble, chacun avec son bail et sa surface ; le manuel le dit. La phrase se soumet au contributeur de la TVA.
-  *Variante* : admettre le chevauchement quand le locataire est le même — plus de code, et le calcul des charges en
-  souffrirait.
+- **Q3 — Un local en partie exclu de la TVA et en partie imposé par option.** **Tranchée** : deux objets dans l'immeuble,
+  chacun avec son bail ; aucune variante, AC-8 ne change pas. Le manuel le dit (R1946) ; l'orchestrateur soumet la phrase
+  au contributeur de la TVA.
 - **Q4 — Archiver un immeuble ou un objet encore loué ?** **Tranchée** : admis ; son bail reste facturé.
 - **Q5 — Un bail archivé libère-t-il son objet ?** **Tranchée** : non, dès qu'il a une facture de loyer **non annulée**,
   brouillon compris ; oui sinon. (Cette réponse remplace « une facture validée », décidé plus tôt le même jour : deux
@@ -328,13 +340,14 @@ chevauchement (AC-8), et non la seule phrase R1946 du manuel. **Tranchées par l
 ## Notes de version
 
 - **Fiches de bail** : chaque bail désigne un objet d'un immeuble ; Kesh refuse deux baux du même objet aux mêmes dates.
-  Le loyer se facture par mois, trimestre, semestre ou année. Les charges sont comprises dans le loyer, ou facturées au
-  décompte, sans acompte.
+  Le loyer se facture par mois, trimestre, semestre ou année. Les charges sont comprises dans le loyer, ou
+  se paient à part, sur votre décompte, sans acompte (Kesh ne les facture pas encore).
 - **Guide de l'API** : la fiche de bail (`/api/v1/leases`) porte `unitId`, `billingMonths`, `billingAnchorMonth`,
   `standingOrder` et `amounts`.
 
 ## Change Log
 
+- 2026-12-27 : **story close.** Tête `e87685f51` (la 80-4b contient la 80-4a) : `gate-ci` 10146 passés, 0 échec, 43 ignorés ; Vitest vert ; E2E complet 887 passés, 44 sautés, sept échecs, tous de la KF-029, aucun autre.
 - 2026-12-26 — Fiche rédigée, sur `9ac3502c0`. Quatre modules, 18 critères, 11 tâches (T0 à T10), 9 mutations,
   4 questions. Validation à lancer.
 
@@ -372,12 +385,145 @@ chevauchement (AC-8), et non la seule phrase R1946 du manuel. **Tranchées par l
   Fable 5.2, Sonnet 5.6 (celui de la passe 1 n'est pas noté dans son rapport). 18 critères, 11 tâches, 10 mutations, 2 questions ouvertes (Q1, Q3). **Validation
   terminée.**
 
+- 2026-12-26 — **Décision du Project Lead** : Q1 tranchée, aucun bail dans les données de démonstration pour l'instant ; la
+  fiche la suivait déjà. Renvois à la 80-4c mis à jour après sa coupe : l'écran du bail et le rétablissement de
+  `leases.spec.ts` sont à la **80-4c-bis**. Aucune règle de code ne change. 18 critères, 11 tâches, 10 mutations,
+  1 question ouverte (Q3).
+- 2026-12-26 — **Décision du Project Lead** : Q3 tranchée (D9), selon la recommandation. Aucune règle de code ne change.
+  Aucune question ouverte.
+- 2026-12-26 — **Release visée : 0.31.0** (décision du Project Lead) ; la 0.30.0 devient une release de TVA seule. Portés aussi :
+  `standingOrder` dans chaque élément de la liste (AC-14), demandé par la 80-4c-bis, avec son test ; « supprimer » pour
+  `BUILDING_UNIT_IN_USE` (AC-17) ; nom du chapitre et ouverture par le menu (80-6). 18 critères, 11 tâches, 10 mutations,
+  aucune question ouverte. *Repris de `ea54be82c` (branche `story/80-4-fiches`) en cours de développement.*
+- 2026-12-26 — **Développement terminé** (T0 à T9 ; T10 et le rejeu de `sidebar-navigation.spec.ts` à l'orchestrateur).
+  Dix mutations sur dix rougissent ; un écart à l'AC-18 (test unitaire du frontend), détail au Dev Agent Record.
+- 2026-12-26 — **Fusion de la 80-4a corrigée** (`81b26b436`, revue de code terminée). Quatre conflits, les deux intentions
+  gardées. Le marqueur du manuel « archiver un élément déjà archivé », R2001 à la 80-4a, devient **R2018** (R2001 est
+  pris ici, R2017 par la 80-6a). `populate` d'`onboarding_audit_e2e.rs` pose un bail et son montant sur l'objet de la
+  80-4a : `leases` et `lease_amounts` quittent `EMPTY_BEFORE_RESET`.
+- 2026-12-26 — **Revue de code, passe 1** (complète, contexte frais, Opus 5.6, sur `49a39bd32` ; rapport hors dépôt,
+  `kesh-gate-logs/e80/`). CRITICAL 0, HIGH 0, MEDIUM 2, LOW 6 ; aucun réfuté. **Corrigés** : loyer d'**un mois**, dit au
+  guide, au manuel (R2019) et aux doc-comments (M1) ; refus du locataire et de l'objet changés, qui distinguent le bail
+  neuf de l'erreur de saisie, repli, quatre catalogues et R2013 (M2 ; une fiche de bail n'a pas de suppression,
+  « archiver » reste le bon geste) ; valeurs absentes d'un `PUT` (L2) ; « dès le » (L3) ; verrou de l'objet au `PUT` et à
+  la réactivation, test `put_et_reactivation_attendent_l_objet` (L5). L6 était résolu par la fusion de la 80-4a. L1 et L4
+  sont écrits aux Dev Notes. Retirer le verrou de l'objet du `PUT`, puis de la réactivation, fait rougir le test neuf.
+  *Contrôles après la remédiation* : fmt, clippy du workspace ; kesh-core, kesh-db et kesh-i18n entiers (3768 verts,
+  3 ignorés) ; kesh-api, `lib`, `leases_e2e`, `buildings_e2e` et `textes_coherents` (1218 verts, 6 ignorés) ; 11119 tests
+  unitaires du frontend ; manuel utilisateur compilé hors dépôt. Gate complet et E2E non lancés. Passe suivante à lancer.
+- 2026-12-26 — **Revue de code, passe 2** (complète, contexte frais, Sonnet 5.6, sur `6af4e33d9`, fusion `2915f478e`
+  comprise ; rapport hors dépôt, `kesh-gate-logs/e80/`). CRITICAL 0, HIGH 0, MEDIUM 0, LOW 3, tous de texte, corrigés et
+  contrôlés par `grep`, sans passe de plus : charges « au décompte » que Kesh ne facture pas (notes de version) ; remède
+  de R2014 pour un objet ou un immeuble archivé ; commentaire de `backup.rs`, où la 80-5a remplace la 80-2a (le rapport
+  annonçait une table de lien : réfuté, la fiche 80-5a garde `invoices.lease_id`). Fusion jugée saine. Droits par rôle,
+  axe non exercé par la passe, relus par l'orchestrateur dans `lib.rs` : écritures dans `comptable_routes`, lectures à
+  tout rôle authentifié. Tendance : passe 1, 0/0/2/6 ; passe 2, 0/0/0/3. **Revue terminée** ; gate complet et E2E complet
+  à lancer.
+
 ## Dev Agent Record
 
 ### Agent Model Used
 
+Claude Opus 5.6 (`claude-opus-5-6`), 2026-12-26, `bmad-dev-story`.
+
 ### Debug Log References
+
+**T0 — étape 0 (2026-12-26, branche à `61562cd68`, `origin/main` à `d739ad788`).**
+
+- La migration reste non publiée : `git tag --contains 41c49b803` et `git ls-tree origin/main
+  crates/kesh-db/migrations/20261224000002_leases.sql` rendent une sortie vide.
+- **La 80-4a livrée garde les noms attendus** : `buildings`, `building_units`, `uq_*`, les routes et les codes
+  `BUILDING_*`. `buildings::delete_unit` passe déjà par `retry_on_deadlock` à sa route.
+- **Lignes citées relues, aucune prémisse fausse** : 113 migrations ; `TABLES_EXPORTEES` à 43 et la sauvegarde à 57 ;
+  garde des décimales `(54, 33, 18, 3)` ; seize tests dans `leases.spec.ts`, aucun `test.describe` ; seul
+  `sidebar-navigation.spec.ts` ouvre aussi la liste des baux ; plus grand marqueur du manuel : R2000 ; le `grep` des
+  sites rend vingt-trois fichiers sous `crates` et `docs`, hors squash.
+
+**T2 — migration.** 113 migrations appliquées sur `kesh_80_4b`. SQL de retour de l'en-tête joué : schéma identique à celui
+d'une base arrêtée à la 112e (`mariadb-dump --no-data`) ; migration rejouée, schéma identique au premier. Le site P6 de
+`migrations_upgrade_path.rs` résout par version : inchangé.
+
+**T9 — mutations**, jouées sur l'arbre final, chacune restaurée et son fichier touché :
+
+| | Tests rouges |
+|---|---|
+| M1 | `chevauchement_refuse`, `chevauchement_d_un_seul_jour_refuse` |
+| M2 | `deux_baux_simultanes_du_meme_objet` |
+| M3 | `chevauchement_d_un_seul_jour_refuse`, `allonger_la_fin_en_chevauchement_refuse` |
+| M4 | `reactivation_en_chevauchement_refusee` |
+| M5 | `bail_archive_ne_bloque_pas` |
+| M6 | `forfait_et_acompte_refuses` |
+| M7 | `locataire_ne_se_change_pas` |
+| M8 | `objet_d_une_autre_societe_refuse` |
+| M9 | `prochain_loyer_trimestriel_saute_au_trimestre`, `prochain_loyer_d_une_entree_en_cours_de_periode`, `prochain_loyer_aucun_si_la_fin_le_precede_au_trimestre` |
+| M10 | `reactivation_refusee_si_l_objet_ou_l_immeuble_est_archive` |
+
+Verrou de l'objet retiré **seul** : la fiche annonçait une mutation survivante ; elle **rougit**
+(`deux_baux_simultanes_du_meme_objet`), parce que le test attend nommément la requête `FOR UPDATE` de l'objet. Ce n'est
+pas une preuve que le refus manquerait sans ce verrou.
+
+**Contrôles exécutés après la restauration.** `cargo fmt --check` ; clippy `-D warnings` sur tout le workspace ; binaires
+entiers de kesh-core, kesh-db et kesh-i18n : 3766 verts, 3 ignorés ; kesh-api, `lib` et onze binaires (`leases_e2e`,
+`buildings_e2e`, `textes_coherents`, les deux registres d'audit, export et import d'installation, `exports_global_e2e`,
+`onboarding_audit_e2e`, `services_motif`, `services_rollout`) : 1536 verts, 9 ignorés. Frontend : `check` sans erreur,
+`lint-i18n-ownership`, 11119 tests unitaires, `build`. Les deux manuels compilent sur une copie hors dépôt, sans renvoi
+indéfini. **Non exécutés** : gate complet, E2E complet et `sidebar-navigation.spec.ts` (T7, T10), laissés à
+l'orchestrateur.
 
 ### Completion Notes List
 
+- AC-1 à AC-18 réalisés ; T10 reste à l'orchestrateur, et le rejeu de `sidebar-navigation.spec.ts` du T7 avec lui.
+- **Écart à l'AC-18** : trois tests unitaires de `lease-helpers.test.ts` comparent le guide de l'API à la table des refus
+  de l'écran. Aucun fichier de production ne change ; le test porte une liste close des **six** codes neufs sans place à
+  l'écran, que la **80-4c-bis** doit vider.
+- **Au-delà des tests de la fiche** : deux tests d'interblocage rejoué (création, archivage), la suppression d'un objet
+  qui attend la création de son bail, la requête de liste illisible (`400` JSON).
+- **Manuel** : règles neuves R2001 à R2016, puis R2019 ; Q3 à R1946. PDF non régénérés.
+- **Recette visuelle** : aucun écran touché, aucune capture.
+- **Bases persistantes à recréer** : la migration change d'empreinte ; toute base qui porte l'ancienne (`kesh` de dev,
+  `kesh_80_4a`, installations de démonstration de la branche) refuse de démarrer. À partir d'ici, elle ne se récrit plus
+  sans accord du Project Lead.
+- La 80-4a corrigée (`81b26b436`) est fusionnée ici.
+
 ### File List
+
+- `_bmad-output/implementation-artifacts/80-4b-bail-repris-serveur.md`
+- `_bmad-output/implementation-artifacts/sprint-status.yaml`
+- `crates/kesh-api/src/errors.rs`
+- `crates/kesh-api/src/exports/csv_tables.rs`
+- `crates/kesh-api/src/exports/global.rs`
+- `crates/kesh-api/src/pre_upgrade_backup/tests.rs`
+- `crates/kesh-api/src/routes/leases.rs`
+- `crates/kesh-api/tests/admin_full_export_e2e.rs`
+- `crates/kesh-api/tests/admin_full_import_e2e.rs`
+- `crates/kesh-api/tests/audit_route_registry.rs`
+- `crates/kesh-api/tests/exports_global_e2e.rs`
+- `crates/kesh-api/tests/leases_e2e.rs`
+- `crates/kesh-api/tests/onboarding_audit_e2e.rs`
+- `crates/kesh-api/tests/textes_coherents.rs`
+- `crates/kesh-core/src/leases/mod.rs`
+- `crates/kesh-core/src/leases/tests.rs`
+- `crates/kesh-db/migrations.sha384`
+- `crates/kesh-db/migrations/20261224000002_leases.sql`
+- `crates/kesh-db/src/backup.rs`
+- `crates/kesh-db/src/entities/lease.rs`
+- `crates/kesh-db/src/errors.rs`
+- `crates/kesh-db/src/repositories/accounts.rs`
+- `crates/kesh-db/src/repositories/buildings.rs`
+- `crates/kesh-db/src/repositories/leases.rs`
+- `crates/kesh-db/test-schema/0001_schema_squash.sql`
+- `crates/kesh-db/tests/leases_repository.rs`
+- `crates/kesh-i18n/locales/de-CH/messages.ftl`
+- `crates/kesh-i18n/locales/en-CH/messages.ftl`
+- `crates/kesh-i18n/locales/fr-CH/messages.ftl`
+- `crates/kesh-i18n/locales/it-CH/messages.ftl`
+- `docs/api-external.md`
+- `docs/manual/fr/chapitres/administration/mise-a-jour-de-kesh.tex`
+- `docs/manual/fr/chapitres/administration/sauvegarde-et-restauration.tex`
+- `docs/manual/fr/chapitres/utilisateur/annexes.tex`
+- `docs/manual/fr/chapitres/utilisateur/exports-de-souverainete.tex`
+- `docs/manual/fr/chapitres/utilisateur/factures-recurrentes.tex`
+- `docs/manual/fr/chapitres/utilisateur/plan-comptable.tex`
+- `docs/migrations-idempotence-audit.md`
+- `frontend/src/lib/features/leases/lease-helpers.test.ts`
+- `frontend/tests/e2e/leases.spec.ts`

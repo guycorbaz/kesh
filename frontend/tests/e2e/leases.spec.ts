@@ -9,6 +9,7 @@ import {
 import { createContactWithAddressViaApi, createUser, todayInZurich, USER_PASSWORD } from './helpers/api-fixtures';
 import { retirerInscriptions } from './helpers/vat-settings';
 import { aucunToast } from './helpers/toasts';
+import { afficherLoyersEtBaux, ouvrirLesBaux } from './helpers/menu';
 
 /**
  * Tests E2E — Story 80-1b : l'écran de la fiche de bail (`/leases`, `/leases/new`, `/leases/{id}`).
@@ -27,10 +28,14 @@ import { aucunToast } from './helpers/toasts';
  * `lease-f-<champ>-error`), les dates par `DateInput` (forme suisse, lue à la sortie du champ ou à
  * Entrée), 50 baux par page et la vue dans l'adresse, l'archivage direct, les avis par `Notice`,
  * la garde de sortie d'une fiche modifiée.
+ *
+ * Story 80-4c-bis — un bail porte un objet d'un immeuble, choisi dans deux listes. Tout test qui remplit
+ * `/leases/new` crée son objet lui-même : sans objet disponible, l'écran n'a pas de formulaire.
  */
 
-test.beforeAll(async () => {
+test.beforeAll(async ({ browser }) => {
 	await seedTestState('with-company');
+	await afficherLoyersEtBaux(browser);
 });
 
 test.afterEach(async ({ page }) => {
@@ -57,19 +62,43 @@ async function revenueAccount(
 	return { ...((await res.json()) as { id: number }), number, name };
 }
 
+/** Un immeuble neuf et son objet ; `building` se nomme de façon unique. */
+async function unitViaApi(
+	ctx: APIRequestContext,
+	label: string,
+): Promise<{ id: number; label: string; buildingId: number; building: string }> {
+	rang += 1;
+	const building = `Immeuble ${uniq()}-${rang}`;
+	const b = await ctx.post('/api/v1/buildings', { data: { name: building, address: null } });
+	expect(b.ok(), `immeuble : ${b.status()} ${await b.text()}`).toBeTruthy();
+	const buildingId = ((await b.json()) as { id: number }).id;
+	const u = await ctx.post(`/api/v1/buildings/${buildingId}/units`, { data: { label, usage: 'dwelling' } });
+	expect(u.ok(), `objet : ${u.status()} ${await u.text()}`).toBeTruthy();
+	return { id: ((await u.json()) as { id: number }).id, label, buildingId, building };
+}
+let rang = 0;
+
+/** Une fiche de bail ; sans `unitId`, sur un immeuble et un objet neufs, nommé `unitLabel`. */
 async function leaseViaApi(
 	ctx: APIRequestContext,
-	data: { contactId: number; objectLabel: string; rentAccountId: number } & Record<string, unknown>,
-): Promise<{ id: number; version: number }> {
+	{ unitLabel = 'Objet', ...data }: { contactId: number; unitLabel?: string; rentAccountId: number } & Record<string, unknown>,
+): Promise<{ id: number; version: number; unit: { id: number }; building: { id: number } }> {
 	const res = await ctx.post('/api/v1/leases', {
 		data: {
 			startDate: '2026-01-01',
-			rents: [{ validFrom: '2026-01-01', rentAmount: '1000.00' }],
+			amounts: [{ validFrom: '2026-01-01', rentAmount: '1000.00' }],
+			unitId: data.unitId ?? (await unitViaApi(ctx, unitLabel)).id,
 			...data,
 		},
 	});
 	expect(res.ok(), `fiche de bail : ${res.status()} ${await res.text()}`).toBeTruthy();
-	return (await res.json()) as { id: number; version: number };
+	return (await res.json()) as { id: number; version: number; unit: { id: number }; building: { id: number } };
+}
+
+/** Choisit l'immeuble, puis l'objet, dans les deux listes du formulaire. */
+async function pickUnit(page: Page, unit: { building: string; label: string }): Promise<void> {
+	await page.locator('#lease-f-building').selectOption({ label: unit.building });
+	await page.locator('#lease-f-unitId').selectOption({ label: unit.label });
 }
 
 async function pickContact(page: Page, name: string): Promise<void> {
@@ -95,9 +124,10 @@ test('liste vide, puis créer une fiche (deux lignes, échéance, garantie), la 
 		const name = `Locataire ${uniq()}`;
 		await createContactWithAddressViaApi(page, name);
 		const account = await revenueAccount(ctx, 'Produits des loyers e2e');
+		const unit = await unitViaApi(ctx, 'Appartement 3 pièces');
 
 		// 1. Par le menu : la liste est vide et l'explique.
-		await page.getByTestId('nav-link-leases').click();
+		await ouvrirLesBaux(page);
 		await expect(page).toHaveURL(/\/leases$/);
 		await expect(page.getByTestId('leases-empty')).toBeVisible();
 
@@ -107,7 +137,7 @@ test('liste vide, puis créer une fiche (deux lignes, échéance, garantie), la 
 		await expect(page.locator('#lease-f-rent-0-rentAmount')).toBeVisible();
 		await expect(page.locator('#lease-f-vat-code')).toHaveCount(0);
 		await pickContact(page, name);
-		await page.locator('#lease-f-objectLabel').fill('Appartement 3 pièces');
+		await pickUnit(page, unit);
 		// Dates à la forme suisse (80-1d, `DateInput`) : relues et réécrites à la sortie du champ.
 		await page.locator('#lease-f-startDate').fill('1.1.2026');
 		await page.locator('#lease-f-rent-0-rentAmount').fill('1500.00');
@@ -116,6 +146,7 @@ test('liste vide, puis créer une fiche (deux lignes, échéance, garantie), la 
 		await page.getByTestId('lease-rent-add').click();
 		await page.locator('#lease-f-rent-1-validFrom').fill('01.07.2026');
 		await page.locator('#lease-f-rent-1-rentAmount').fill('1550.00');
+		await page.locator('#lease-f-rent-1-chargesRegime').selectOption('statement');
 		await expect(page.locator('#lease-f-rent-1-validFrom')).toHaveValue('01.07.2026');
 		await page.locator('#lease-f-dueTerms').fill('payable d’avance le 1er du mois');
 		await pickAccount(page, account.number);
@@ -128,8 +159,10 @@ test('liste vide, puis créer une fiche (deux lignes, échéance, garantie), la 
 		await expect(page).toHaveURL(/\/leases\/\d+$/);
 		const id = Number(page.url().split('/').pop());
 		const got = await (await ctx.get(`/api/v1/leases/${id}`)).json();
-		expect(got.rents.map((r: { rentAmount: string }) => r.rentAmount)).toEqual(['1500.00', '1550.00']);
-		expect(got.rents.map((r: { validFrom: string }) => r.validFrom)).toEqual(['2026-01-01', '2026-07-01']);
+		expect(got.unit.id).toBe(unit.id);
+		expect(got.amounts.map((r: { chargesRegime: string }) => r.chargesRegime)).toEqual(['included', 'statement']);
+		expect(got.amounts.map((r: { rentAmount: string }) => r.rentAmount)).toEqual(['1500.00', '1550.00']);
+		expect(got.amounts.map((r: { validFrom: string }) => r.validFrom)).toEqual(['2026-01-01', '2026-07-01']);
 		await expect(page.locator('#lease-f-rent-1-validFrom')).toHaveValue('01.07.2026');
 		expect(got.depositHeld).toBe(true);
 		expect(got.dueTerms).toBe('payable d’avance le 1er du mois');
@@ -143,7 +176,7 @@ test('liste vide, puis créer une fiche (deux lignes, échéance, garantie), la 
 		await page.locator('#lease-f-rent-2-rentAmount').fill('1600.00');
 		await page.getByTestId('lease-save').click();
 		await expect
-			.poll(async () => (await (await ctx.get(`/api/v1/leases/${id}`)).json()).rents.length)
+			.poll(async () => (await (await ctx.get(`/api/v1/leases/${id}`)).json()).amounts.length)
 			.toBe(3);
 
 		// 5. Archiver, sans fenêtre (80-1d, Q1) : la fiche passe en lecture seule.
@@ -151,10 +184,10 @@ test('liste vide, puis créer une fiche (deux lignes, échéance, garantie), la 
 		await expect(page.getByTestId('lease-reactivate')).toBeVisible();
 		await expect(page.getByRole('dialog')).toHaveCount(0);
 		await expect(page.getByTestId('lease-save')).toHaveCount(0);
-		await expect(page.locator('#lease-f-objectLabel')).toBeDisabled();
+		await expect(page.locator('#lease-f-remark')).toBeDisabled();
 
 		// 6. Liste : l'archivé n'y est qu'avec la case ; réactiver sans confirmation.
-		await page.getByTestId('nav-link-leases').click();
+		await ouvrirLesBaux(page);
 		await expect(page.getByTestId(`lease-row-${id}`)).toHaveCount(0);
 		await page.getByTestId('leases-include-archived').check();
 		await expect(page.getByTestId(`lease-state-${id}`)).toHaveAttribute('data-state', 'archived');
@@ -175,9 +208,9 @@ test('la liste s’ouvre au clavier : Tab jusqu’au lien du locataire, Entrée'
 		const name = `AAA Clavier ${uniq()}`;
 		const contactId = await createContactWithAddressViaApi(page, name);
 		const account = await revenueAccount(ctx, 'Loyers clavier');
-		const { id } = await leaseViaApi(ctx, { contactId, objectLabel: 'Studio', rentAccountId: account.id });
+		const { id } = await leaseViaApi(ctx, { contactId, unitLabel: 'Studio', rentAccountId: account.id });
 
-		await page.getByTestId('nav-link-leases').click();
+		await ouvrirLesBaux(page);
 		await expect(page.getByTestId(`lease-link-${id}`)).toBeVisible();
 		// Depuis le haut de page, Tab traverserait la barre latérale : on part d'un voisin du tableau.
 		await page.getByTestId('leases-include-archived').focus();
@@ -200,10 +233,11 @@ test('fin avant l’entrée : refus du serveur près du champ ; enregistrer verr
 		const name = `Locataire fin ${uniq()}`;
 		await createContactWithAddressViaApi(page, name);
 		const account = await revenueAccount(ctx, 'Loyers fin');
-		await page.getByTestId('nav-link-leases').click();
+		const unit = await unitViaApi(ctx, 'Bureau');
+		await ouvrirLesBaux(page);
 		await page.getByTestId('leases-new-button').click();
 		await pickContact(page, name);
-		await page.locator('#lease-f-objectLabel').fill('Bureau');
+		await pickUnit(page, unit);
 		await page.locator('#lease-f-startDate').fill('2026-03-01');
 		await page.locator('#lease-f-endDate').fill('2026-01-01');
 		await page.locator('#lease-f-rent-0-rentAmount').fill('800.00');
@@ -242,16 +276,16 @@ test('archivage direct (80-1d) : verrouillé pendant l’envoi ; un refus s’af
 		const name = `Locataire archivage ${uniq()}`;
 		const contactId = await createContactWithAddressViaApi(page, name);
 		const account = await revenueAccount(ctx, 'Loyers archivage');
-		const { id } = await leaseViaApi(ctx, { contactId, objectLabel: 'Local', rentAccountId: account.id });
-		await page.getByTestId('nav-link-leases').click();
+		const { id } = await leaseViaApi(ctx, { contactId, unitLabel: 'Local', rentAccountId: account.id });
+		await ouvrirLesBaux(page);
 		await page.getByTestId(`lease-link-${id}`).click();
 
 		// Fiche modifiée : *Archiver* est désactivé ; remise à sa valeur, il revient.
-		const objet = page.locator('#lease-f-objectLabel');
-		await objet.fill('Local modifié');
+		const remarque = page.locator('#lease-f-remark');
+		await remarque.fill('Local à repeindre');
 		await expect(page.getByTestId('lease-archive')).toBeDisabled();
 		await expect(page.getByTestId('lease-archive-dirty-wrapper')).toBeVisible();
-		await objet.fill('Local');
+		await remarque.fill('');
 		await expect(page.getByTestId('lease-archive')).toBeEnabled();
 
 		// Erreur (500 simulé) : aucune fenêtre ; le bouton se verrouille, puis l'avis de la fiche.
@@ -281,7 +315,7 @@ test('archivage direct (80-1d) : verrouillé pendant l’envoi ; un refus s’af
 		fail = false;
 		await page.getByTestId('lease-archive').click();
 		await expect(page.getByTestId('lease-reactivate')).toBeVisible();
-		await expect(objet).toBeDisabled();
+		await expect(remarque).toBeDisabled();
 	} finally {
 		await disposeContextSafe(ctx);
 	}
@@ -296,8 +330,8 @@ test('garde de sortie (80-1d) : une fiche modifiée retient Annuler ; Rester gar
 		const name = `Locataire garde ${uniq()}`;
 		const contactId = await createContactWithAddressViaApi(page, name);
 		const account = await revenueAccount(ctx, 'Loyers garde');
-		const { id } = await leaseViaApi(ctx, { contactId, objectLabel: 'Atelier', rentAccountId: account.id });
-		await page.getByTestId('nav-link-leases').click();
+		const { id } = await leaseViaApi(ctx, { contactId, unitLabel: 'Atelier', rentAccountId: account.id });
+		await ouvrirLesBaux(page);
 		await page.getByTestId(`lease-link-${id}`).click();
 
 		// Ouverte sans rien changer : *Annuler* part sans confirmation.
@@ -306,28 +340,28 @@ test('garde de sortie (80-1d) : une fiche modifiée retient Annuler ; Rester gar
 		await expect(page.getByTestId('unsaved-changes-dialog')).toHaveCount(0);
 
 		await page.getByTestId(`lease-link-${id}`).click();
-		const objet = page.locator('#lease-f-objectLabel');
-		await objet.fill('Atelier agrandi');
+		const remarque = page.locator('#lease-f-remark');
+		await remarque.fill('Atelier agrandi');
 		const confirmation = page.getByTestId('unsaved-changes-dialog');
 		await page.getByTestId('lease-cancel').click();
 		await expect(confirmation).toBeVisible();
 		await expect(page).toHaveURL(new RegExp(`/leases/${id}$`));
 		await page.getByTestId('unsaved-changes-stay').click();
 		await expect(confirmation).toHaveCount(0);
-		await expect(objet).toHaveValue('Atelier agrandi');
+		await expect(remarque).toHaveValue('Atelier agrandi');
 
 		await page.getByTestId('lease-cancel').click();
 		await page.getByTestId('unsaved-changes-leave').click();
 		await expect(page).toHaveURL(/\/leases$/);
 		const got = await (await ctx.get(`/api/v1/leases/${id}`)).json();
-		expect(got.objectLabel).toBe('Atelier');
+		expect(got.remark).toBeNull();
 
 		// Enregistrée : plus rien ne retient.
 		await page.getByTestId(`lease-link-${id}`).click();
-		await objet.fill('Atelier rénové');
+		await remarque.fill('Atelier rénové');
 		await page.getByTestId('lease-save').click();
 		await expect
-			.poll(async () => (await (await ctx.get(`/api/v1/leases/${id}`)).json()).objectLabel)
+			.poll(async () => (await (await ctx.get(`/api/v1/leases/${id}`)).json()).remark)
 			.toBe('Atelier rénové');
 		await page.getByTestId('lease-cancel').click();
 		await expect(page).toHaveURL(/\/leases$/);
@@ -341,12 +375,27 @@ test('date illisible (80-1d) : refusée sous le champ, rien n’est envoyé ; co
 	page,
 }) => {
 	await loginAdmin(page);
+	const ctx = await authedApiContext(page);
+	const name = `Locataire date ${uniq()}`;
+	let unit: Awaited<ReturnType<typeof unitViaApi>>;
+	let account: Awaited<ReturnType<typeof revenueAccount>>;
+	try {
+		await createContactWithAddressViaApi(page, name);
+		account = await revenueAccount(ctx, 'Loyers date');
+		unit = await unitViaApi(ctx, 'Cave');
+	} finally {
+		await disposeContextSafe(ctx);
+	}
 	await page.goto('/leases/new');
+	// Tout le reste est bon : seule la date retient l'envoi.
+	await pickContact(page, name);
+	await pickUnit(page, unit);
+	await pickAccount(page, account.number);
+	await page.locator('#lease-f-rent-0-rentAmount').fill('100.00');
 	let posts = 0;
 	page.on('request', (req) => {
 		if (req.method() === 'POST' && /\/api\/v1\/leases$/.test(req.url())) posts += 1;
 	});
-	await page.locator('#lease-f-objectLabel').fill('Cave');
 	await page.locator('#lease-f-startDate').fill('31.04.2026');
 	// Clic direct sur le bouton : la date tapée est lue à l'envoi.
 	await page.getByTestId('lease-save').click();
@@ -356,9 +405,13 @@ test('date illisible (80-1d) : refusée sous le champ, rien n’est envoyé ; co
 	await expect(page.locator('#lease-f-startDate')).toHaveValue('31.04.2026');
 	expect(posts).toBe(0);
 	await page.locator('#lease-f-startDate').fill('30.04.2026');
-	await page.locator('#lease-f-startDate').press('Enter');
+	await page.locator('#lease-f-startDate').blur();
 	await expect(page.locator('#lease-f-startDate')).toHaveValue('30.04.2026');
 	await expect(erreur).toHaveCount(0);
+	// La même fiche, date corrigée, part : le compteur ci-dessus comptait bien.
+	await page.getByTestId('lease-save').click();
+	await expect(page).toHaveURL(/\/leases\/\d+$/);
+	expect(posts).toBe(1);
 });
 
 test('réactivation refusée : bandeau de la fiche, relue d’office (409) ou non (500)', async ({
@@ -372,7 +425,7 @@ test('réactivation refusée : bandeau de la fiche, relue d’office (409) ou no
 		const account = await revenueAccount(ctx, 'Loyers réactivation');
 		const { id, version } = await leaseViaApi(ctx, {
 			contactId,
-			objectLabel: 'Cave',
+			unitLabel: 'Cave',
 			rentAccountId: account.id,
 		});
 		const arch = await ctx.put(`/api/v1/leases/${id}/archive`, { data: { version } });
@@ -399,7 +452,7 @@ test('réactivation refusée : bandeau de la fiche, relue d’office (409) ou no
 			);
 		});
 
-		await page.getByTestId('nav-link-leases').click();
+		await ouvrirLesBaux(page);
 		await page.getByTestId('leases-include-archived').check();
 		await page.getByTestId(`lease-link-${id}`).click();
 		await expect(page.getByTestId('lease-reactivate')).toBeVisible();
@@ -432,10 +485,10 @@ test('modification concurrente : le bandeau propose de recharger, rien n’est r
 		const name = `Locataire verrou ${uniq()}`;
 		const contactId = await createContactWithAddressViaApi(page, name);
 		const account = await revenueAccount(ctx, 'Loyers verrou');
-		const { id } = await leaseViaApi(ctx, { contactId, objectLabel: 'Garage', rentAccountId: account.id });
-		await page.getByTestId('nav-link-leases').click();
+		const { id } = await leaseViaApi(ctx, { contactId, unitLabel: 'Garage', rentAccountId: account.id });
+		await ouvrirLesBaux(page);
 		await page.getByTestId(`lease-link-${id}`).click();
-		await expect(page.locator('#lease-f-objectLabel')).toHaveValue('Garage');
+		await expect(page.getByTestId('lease-unit')).toContainText('Garage');
 
 		let gets = 0;
 		page.on('request', (req) => {
@@ -468,28 +521,35 @@ test('modification concurrente : le bandeau propose de recharger, rien n’est r
 	}
 });
 
-test('seconde fiche : le compte de la première est repris (F7), le doublon signalé (F16)', async ({
+test('seconde fiche : le compte de la première est repris (F7) ; le même objet aux mêmes dates est refusé, avec un lien vers l’autre bail', async ({
 	page,
 }) => {
 	await loginAdmin(page);
 	const ctx = await authedApiContext(page);
 	try {
-		const name = `Locataire doublon ${uniq()}`;
+		const name = `Locataire suivant ${uniq()}`;
 		const contactId = await createContactWithAddressViaApi(page, name);
-		const account = await revenueAccount(ctx, 'Loyers doublon');
-		await leaseViaApi(ctx, { contactId, objectLabel: 'Appartement D', rentAccountId: account.id });
+		const account = await revenueAccount(ctx, 'Loyers suivants');
+		const unit = await unitViaApi(ctx, 'Appartement D');
+		const premier = await leaseViaApi(ctx, { contactId, unitId: unit.id, rentAccountId: account.id });
 
-		await page.getByTestId('nav-link-leases').click();
-		await page.getByTestId('leases-new-button').click();
+		await page.goto(`/leases/new?unitId=${unit.id}`);
 		await expect(page.locator('#lease-f-rentAccountId')).toHaveValue(new RegExp(account.number));
+		await expect(page.locator('#lease-f-unitId option:checked')).toHaveText('Appartement D');
 		await pickContact(page, name);
-		await expect(page.getByTestId('lease-duplicate-warning')).toHaveCount(0);
-		await page.locator('#lease-f-objectLabel').fill('  appartement d ');
-		const warn = page.getByTestId('lease-duplicate-warning');
-		await expect(warn).toBeVisible();
-		await expect(warn).toHaveAttribute('role', 'status');
-		// L'avertissement ne bloque pas : l'enregistrement reste possible.
-		await expect(page.getByTestId('lease-save')).toBeEnabled();
+		await page.locator('#lease-f-startDate').fill('01.06.2026');
+		await page.locator('#lease-f-rent-0-rentAmount').fill('900.00');
+		await page.getByTestId('lease-save').click();
+		await expect(page.locator('#lease-f-unitId-error')).toContainText(name);
+		await expect(page.locator('#lease-f-unitId')).toBeFocused();
+		const [onglet] = await Promise.all([
+			page.context().waitForEvent('page'),
+			page.getByTestId('lease-overlap-link').click(),
+		]);
+		await expect(onglet).toHaveURL(new RegExp(`/leases/${premier.id}$`));
+		await onglet.close();
+		// La saisie est restée.
+		await expect(page.locator('#lease-f-rent-0-rentAmount')).toHaveValue('900.00');
 	} finally {
 		await disposeContextSafe(ctx);
 	}
@@ -504,14 +564,13 @@ test('modifier une fiche dont le contact a été archivé : le locataire reste a
 		const name = `Locataire archivé ${uniq()}`;
 		const contactId = await createContactWithAddressViaApi(page, name);
 		const account = await revenueAccount(ctx, 'Loyers contact archivé');
-		const { id } = await leaseViaApi(ctx, { contactId, objectLabel: 'Villa', rentAccountId: account.id });
+		const { id } = await leaseViaApi(ctx, { contactId, unitLabel: 'Villa', rentAccountId: account.id });
 		const got = await (await ctx.get(`/api/v1/contacts/${contactId}`)).json();
 		const arch = await ctx.put(`/api/v1/contacts/${contactId}/archive`, { data: { version: got.version } });
 		expect(arch.ok(), `archivage du contact : ${arch.status()}`).toBeTruthy();
 
 		await page.goto(`/leases/${id}`);
-		// Le sélecteur écrit le nom d'affichage du contact (prénom compris) : le nom y figure.
-		await expect(page.locator('#lease-f-contactId')).toHaveValue(new RegExp(name));
+		await expect(page.getByTestId('lease-tenant')).toContainText(name);
 		await page.locator('#lease-f-remark').fill('contact archivé depuis');
 		await page.getByTestId('lease-save').click();
 		await expect
@@ -522,21 +581,21 @@ test('modifier une fiche dont le contact a été archivé : le locataire reste a
 	}
 });
 
-test('accessibilité (axe) : la liste peuplée et la fiche', async ({ page }) => {
+test('accessibilité (axe) : la liste peuplée, la fiche et la création', async ({ page }) => {
 	await loginAdmin(page);
 	const ctx = await authedApiContext(page);
 	try {
 		const name = `Locataire axe ${uniq()}`;
 		const contactId = await createContactWithAddressViaApi(page, name);
 		const account = await revenueAccount(ctx, 'Loyers axe');
-		const { id } = await leaseViaApi(ctx, { contactId, objectLabel: 'Axe', rentAccountId: account.id });
-		await page.getByTestId('nav-link-leases').click();
+		const { id } = await leaseViaApi(ctx, { contactId, unitLabel: 'Axe', rentAccountId: account.id });
+		await ouvrirLesBaux(page);
 		await expect(page.getByTestId(`lease-row-${id}`)).toBeVisible();
 		const liste = await new AxeBuilder({ page }).include('main').analyze();
 		expect(liste.violations).toEqual([]);
 
 		await page.getByTestId(`lease-link-${id}`).click();
-		await expect(page.locator('#lease-f-objectLabel')).toHaveValue('Axe');
+		await expect(page.getByTestId('lease-unit')).toContainText('Axe');
 		// `#lease-f-rentAccountId` (AccountAutocomplete, `aria-expanded` sur un `<input>`) est exclu :
 		// violation `aria-allowed-attr` antérieure, étrangère à cette story (tracée : #1935).
 		const fiche = await new AxeBuilder({ page })
@@ -544,6 +603,16 @@ test('accessibilité (axe) : la liste peuplée et la fiche', async ({ page }) =>
 			.exclude('#lease-f-rentAccountId')
 			.analyze();
 		expect(fiche.violations).toEqual([]);
+
+		// La création, périodicité trimestrielle et les deux régimes affichés (revue P1, L4).
+		await page.goto('/leases/new');
+		await expect(page.locator('#lease-f-building')).toBeVisible();
+		await page.locator('#lease-f-billingMonths').selectOption({ index: 1 });
+		await page.getByTestId('lease-rent-add').click();
+		await page.locator('#lease-f-rent-1-chargesRegime').selectOption('statement');
+		await expect(page.locator('#lease-f-billingAnchorMonth')).toBeVisible();
+		const creation = await new AxeBuilder({ page }).include('main').exclude('#lease-f-rentAccountId').analyze();
+		expect(creation.violations).toEqual([]);
 	} finally {
 		await disposeContextSafe(ctx);
 	}
@@ -559,7 +628,7 @@ test('Consultation : liste et fiche en lecture seule, /leases/new renvoie à la 
 		const name = `Locataire lecture ${uniq()}`;
 		const contactId = await createContactWithAddressViaApi(page, name);
 		const account = await revenueAccount(ctx, 'Loyers lecture');
-		id = (await leaseViaApi(ctx, { contactId, objectLabel: 'Lecture', rentAccountId: account.id })).id;
+		id = (await leaseViaApi(ctx, { contactId, unitLabel: 'Lecture', rentAccountId: account.id })).id;
 	} finally {
 		await disposeContextSafe(ctx);
 	}
@@ -572,11 +641,11 @@ test('Consultation : liste et fiche en lecture seule, /leases/new renvoie à la 
 	await page.click('button[type="submit"]');
 	await expect(page).toHaveURL('/');
 
-	await page.getByTestId('nav-link-leases').click();
+	await ouvrirLesBaux(page);
 	await expect(page.getByTestId(`lease-row-${id}`)).toBeVisible();
 	await expect(page.getByTestId('leases-new-button')).toHaveCount(0);
 	await page.getByTestId(`lease-link-${id}`).click();
-	await expect(page.locator('#lease-f-objectLabel')).toBeDisabled();
+	await expect(page.locator('#lease-f-remark')).toBeDisabled();
 	await expect(page.getByTestId('lease-save')).toHaveCount(0);
 	await expect(page.getByTestId('lease-archive')).toHaveCount(0);
 	await expect(page.getByTestId('lease-reactivate')).toHaveCount(0);
@@ -597,14 +666,14 @@ test('pagination de la liste (80-1d) : cinquante par page, la page dans l’adre
 		// Au moins 51 fiches actives : deux pages.
 		let total = (await (await ctx.get('/api/v1/leases?limit=1')).json()).total as number;
 		for (let i = 0; total + i < 51; i += 1) {
-			await leaseViaApi(ctx, { contactId, objectLabel: `Objet page ${i}`, rentAccountId: account.id });
+			await leaseViaApi(ctx, { contactId, unitLabel: `Objet page ${i}`, rentAccountId: account.id });
 		}
 		total = (await (await ctx.get('/api/v1/leases?limit=1')).json()).total as number;
 		expect(total).toBeGreaterThan(50);
 		const lastOffset = Math.floor((total - 1) / 50) * 50;
 		const lastCount = total - lastOffset;
 
-		await page.getByTestId('nav-link-leases').click();
+		await ouvrirLesBaux(page);
 		const rows = page.locator('[data-testid^="lease-row-"]');
 		await expect(rows).toHaveCount(50);
 		await expect(page).toHaveURL(/\/leases$/);
@@ -656,6 +725,12 @@ test('codes TVA illisibles : un avis, le champ masqué ; préavis non entier ref
 	page,
 }) => {
 	await loginAdmin(page);
+	const ctx = await authedApiContext(page);
+	try {
+		await unitViaApi(ctx, 'Studio');
+	} finally {
+		await disposeContextSafe(ctx);
+	}
 	await page.route('**/api/v1/vat-codes**', (route) =>
 		route.fulfill({
 			status: 500,
@@ -712,6 +787,101 @@ test('lecture de la liste en échec : un avis avec Réessayer, jamais « Aucun b
 	await expect(page.getByTestId('lease-notfound')).toBeVisible();
 });
 
+test('bail trimestriel et ordre permanent (80-4c-bis) : enregistrés, relus, pastille dans la liste', async ({ page }) => {
+	await loginAdmin(page);
+	const ctx = await authedApiContext(page);
+	try {
+		const name = `Locataire trimestre ${uniq()}`;
+		await createContactWithAddressViaApi(page, name);
+		const account = await revenueAccount(ctx, 'Loyers trimestriels');
+		const unit = await unitViaApi(ctx, 'Local');
+		await page.goto(`/leases/new?unitId=${unit.id}`);
+		await pickContact(page, name);
+		await page.locator('#lease-f-startDate').fill('01.01.2026');
+		await page.locator('#lease-f-rent-0-rentAmount').fill('700.00');
+		await expect(page.locator('#lease-f-billingAnchorMonth')).toHaveCount(0);
+		await page.locator('#lease-f-billingMonths').selectOption({ index: 1 });
+		await page.locator('#lease-f-billingAnchorMonth').selectOption({ index: 1 });
+		await page.locator('#lease-f-standingOrder').check();
+		await pickAccount(page, account.number);
+		await page.getByTestId('lease-save').click();
+		await expect(page).toHaveURL(/\/leases\/\d+$/);
+		const id = Number(page.url().split('/').pop());
+		const lu = await (await ctx.get(`/api/v1/leases/${id}`)).json();
+		expect([lu.billingMonths, lu.billingAnchorMonth, lu.standingOrder]).toEqual([3, 2, true]);
+
+		await page.goto(`/leases?unitId=${unit.id}`);
+		await expect(page.getByTestId(`lease-standing-${id}`)).toBeVisible();
+		// Le loyer d'un mois, même pour un bail trimestriel.
+		await expect(page.getByTestId(`lease-rent-${id}`)).toHaveText('700.00');
+	} finally {
+		await disposeContextSafe(ctx);
+	}
+});
+
+test('filtres par immeuble et par objet (80-4c-bis) : dans l’adresse, gardés au Retour, effacés d’un clic', async ({ page }) => {
+	await loginAdmin(page);
+	const ctx = await authedApiContext(page);
+	try {
+		const contactId = await createContactWithAddressViaApi(page, `Locataire filtres ${uniq()}`);
+		const account = await revenueAccount(ctx, 'Loyers filtres');
+		const a = await unitViaApi(ctx, 'Logement 1');
+		const b = await unitViaApi(ctx, 'Logement 1');
+		const bailA = await leaseViaApi(ctx, { contactId, unitId: a.id, rentAccountId: account.id });
+		const bailB = await leaseViaApi(ctx, { contactId, unitId: b.id, rentAccountId: account.id });
+		const rows = page.locator('[data-testid^="lease-row-"]');
+
+		await page.goto('/leases');
+		await expect(page.getByTestId('leases-filter-unit')).toBeDisabled();
+		await page.getByTestId('leases-filter-building').selectOption({ label: a.building });
+		await expect(page).toHaveURL(new RegExp(`buildingId=${a.buildingId}$`));
+		await expect(rows).toHaveCount(1);
+		await page.getByTestId('leases-filter-unit').selectOption({ label: 'Logement 1' });
+		await expect(page).toHaveURL(new RegExp(`buildingId=${a.buildingId}&unitId=${a.id}$`));
+		await page.getByTestId(`lease-link-${bailA.id}`).click();
+		await expect(page.getByTestId('lease-unit')).toContainText(a.building);
+		await page.goBack();
+		await expect(rows).toHaveCount(1);
+		await expect(page.getByTestId('leases-filter-unit')).toHaveValue(String(a.id));
+
+		// L'autre immeuble : son bail, et lui seul.
+		await page.getByTestId('leases-filter-building').selectOption({ label: b.building });
+		await expect(page.getByTestId(`lease-row-${bailB.id}`)).toBeVisible();
+		await expect(rows).toHaveCount(1);
+		await page.getByTestId('leases-filter-clear').click();
+		await expect(page).toHaveURL(/\/leases$/);
+		await expect(page.getByTestId('leases-filter-clear')).toHaveCount(0);
+
+		await page.goto('/leases?unitId=99999999');
+		await expect(page.getByTestId('leases-empty-filtered')).toBeVisible();
+	} finally {
+		await disposeContextSafe(ctx);
+	}
+});
+
+test('réactivation refusée pour chevauchement (80-4c-bis) : dans l’avis de la fiche, avec un lien vers l’autre bail', async ({ page }) => {
+	await loginAdmin(page);
+	const ctx = await authedApiContext(page);
+	try {
+		const contactId = await createContactWithAddressViaApi(page, `Locataire chevauche ${uniq()}`);
+		const account = await revenueAccount(ctx, 'Loyers chevauchement');
+		const unit = await unitViaApi(ctx, 'Rez');
+		const ancien = await leaseViaApi(ctx, { contactId, unitId: unit.id, rentAccountId: account.id });
+		const arch = await ctx.put(`/api/v1/leases/${ancien.id}/archive`, { data: { version: ancien.version } });
+		expect(arch.ok()).toBeTruthy();
+		const neuf = await leaseViaApi(ctx, { contactId, unitId: unit.id, rentAccountId: account.id });
+
+		await page.goto(`/leases/${ancien.id}`);
+		await page.getByTestId('lease-reactivate').click();
+		const lien = page.getByTestId('lease-banner').getByTestId('lease-overlap-link');
+		await expect(lien).toHaveAttribute('href', `/leases/${neuf.id}`);
+		await expect(lien).toHaveAttribute('target', '_blank');
+		await expect(page.getByTestId('lease-reactivate')).toBeVisible();
+	} finally {
+		await disposeContextSafe(ctx);
+	}
+});
+
 // ⚠️ Dernier test du fichier : il inscrit la société (voir l'en-tête).
 test('code TVA (80-1c) : proposition du code des loyers exclus et son aide ; loyer TVA comprise au code de l’option, absent au code exclu ; bail sans code à revoir ; code désactivé : marque, avis, enregistrement, puis autre code', async ({
 	page,
@@ -750,14 +920,15 @@ test('code TVA (80-1c) : proposition du code des loyers exclus et son aide ; loy
 		const account = await revenueAccount(ctx, 'Loyers code TVA');
 
 		// --- Création : le champ s'affiche, le code des loyers exclus est proposé avec son aide.
-		await page.getByTestId('nav-link-leases').click();
+		const unit = await unitViaApi(ctx, 'Appartement code');
+		await ouvrirLesBaux(page);
 		await page.getByTestId('leases-new-button').click();
 		const champ = page.locator('#lease-f-vat-code');
 		await expect(champ).toBeVisible();
 		await expect(champ).toHaveValue(new RegExp(exclu.code));
 		await expect(page.getByTestId('lease-f-vat-code-hint')).toContainText('art. 21');
 		await pickContact(page, name);
-		await page.locator('#lease-f-objectLabel').fill('Appartement code');
+		await pickUnit(page, unit);
 		await page.locator('#lease-f-startDate').fill('2026-01-01');
 		await page.locator('#lease-f-rent-0-rentAmount').fill('1000.00');
 		await pickAccount(page, account.number);
@@ -774,11 +945,11 @@ test('code TVA (80-1c) : proposition du code des loyers exclus et son aide ; loy
 		// --- Bail au code de l'option : la ligne du loyer TVA comprise (1000.00 à 8,1 %).
 		const { id: idOption } = await leaseViaApi(ctx, {
 			contactId,
-			objectLabel: 'Local commercial code',
+			unitLabel: 'Local commercial code',
 			rentAccountId: account.id,
 			vatCodeId: option.id,
 		});
-		await page.getByTestId('nav-link-leases').click();
+		await ouvrirLesBaux(page);
 		await page.getByTestId(`lease-link-${idOption}`).click();
 		await expect(page.locator('#lease-f-vat-code')).toHaveValue(new RegExp(option.code));
 		await expect(page.getByTestId('lease-f-vat-code-hint')).toContainText('art. 22');
@@ -789,10 +960,10 @@ test('code TVA (80-1c) : proposition du code des loyers exclus et son aide ; loy
 		// de la fiche ; un code choisi et enregistré, l'avis disparaît.
 		const { id: idSansCode } = await leaseViaApi(ctx, {
 			contactId,
-			objectLabel: 'Dépôt sans code',
+			unitLabel: 'Dépôt sans code',
 			rentAccountId: account.id,
 		});
-		await page.getByTestId('nav-link-leases').click();
+		await ouvrirLesBaux(page);
 		await expect(page.getByTestId(`lease-vat-issue-${idSansCode}`)).toHaveText('Code TVA à revoir');
 		await expect(page.getByTestId(`lease-vat-issue-${idOption}`)).toHaveCount(0);
 		await page.getByTestId(`lease-link-${idSansCode}`).click();
@@ -824,12 +995,12 @@ test('code TVA (80-1c) : proposition du code des loyers exclus et son aide ; loy
 		const propre = (await cree.json()) as { id: number; version: number };
 		const { id: idPropre } = await leaseViaApi(ctx, {
 			contactId,
-			objectLabel: 'Atelier au code désactivé',
+			unitLabel: 'Atelier au code désactivé',
 			rentAccountId: account.id,
 			vatCodeId: propre.id,
 		});
 		// Code actif : ni marque, ni avis ; le loyer TVA comprise s'affiche.
-		await page.getByTestId('nav-link-leases').click();
+		await ouvrirLesBaux(page);
 		await expect(page.getByTestId(`lease-link-${idPropre}`)).toBeVisible();
 		await expect(page.getByTestId(`lease-vat-issue-${idPropre}`)).toHaveCount(0);
 		await page.getByTestId(`lease-link-${idPropre}`).click();
@@ -842,7 +1013,7 @@ test('code TVA (80-1c) : proposition du code des loyers exclus et son aide ; loy
 		expect(off.ok(), `désactivation : ${off.status()} ${await off.text()}`).toBeTruthy();
 
 		// La marque dans la liste ; sur la fiche, l'avis, et plus de loyer TVA comprise.
-		await page.getByTestId('nav-link-leases').click();
+		await ouvrirLesBaux(page);
 		await expect(page.getByTestId(`lease-vat-issue-${idPropre}`)).toHaveText('Code TVA à revoir');
 		await page.getByTestId(`lease-link-${idPropre}`).click();
 		await expect(page.getByTestId('lease-vat-code-issue')).toContainText('est désactivé');
@@ -870,7 +1041,7 @@ test('code TVA (80-1c) : proposition du code des loyers exclus et son aide ; loy
 		const change = await (await ctx.get(`/api/v1/leases/${idPropre}`)).json();
 		expect(change.vatCodeId).toBe(exclu.id);
 		expect(change.vatCodeIssue).toBeNull();
-		await page.getByTestId('nav-link-leases').click();
+		await ouvrirLesBaux(page);
 		await expect(page.getByTestId(`lease-link-${idPropre}`)).toBeVisible();
 		await expect(page.getByTestId(`lease-vat-issue-${idPropre}`)).toHaveCount(0);
 

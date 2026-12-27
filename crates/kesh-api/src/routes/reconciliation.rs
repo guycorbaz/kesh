@@ -140,6 +140,9 @@ pub struct ReconciliationProposal {
     /// versement de prestataire lui est rattachable) ; dans les autres cas, il
     /// ne refuse rien (AC-4 de la 34-4).
     pub already_booked: Option<AlreadyBooked>,
+    /// Story 116-6 (#223, AC-4) — le geste que la ligne demande avant d'être
+    /// acceptée ([`row_review`]) ; `null` si rien ne fait doute. Champ additif.
+    pub review: Option<ProposalReview>,
 }
 
 /// Story 34-4 (#828, AC-1, AC-2, AC-8) — les trois nombres du signal « déjà
@@ -256,6 +259,15 @@ pub struct ReconciliationCandidate {
     /// une facture fournisseur et une règle. Ajout au contrat, facultatif pour
     /// le client : l'écran y reconnaît un paiement « reste dû + frais exacts ».
     pub unpaid_reminder_fees: Option<String>,
+    /// Story 116-6 (#223) — l'échéance de la facture client ; `None` si elle n'en
+    /// a pas, et pour tout autre genre. Champ additif, comme les trois suivants.
+    pub due_date: Option<chrono::NaiveDate>,
+    /// Story 116-6 — le client de la facture ; `None` hors facture client.
+    pub contact_id: Option<i64>,
+    /// Story 116-6 — le numéro de client et la localité, qui départagent deux
+    /// clients de même nom ; `None` s'ils manquent, et hors facture client.
+    pub client_number: Option<String>,
+    pub contact_city: Option<String>,
     // ----- Rule candidate fields (Story 8-5b) -----
     pub rule_id: Option<i64>,
     pub rule_label: Option<String>,
@@ -389,6 +401,75 @@ fn order_candidates(candidates: &mut [ReconciliationCandidate]) {
                 .unwrap_or(std::cmp::Ordering::Equal)
         })
     });
+}
+
+// ============================================================
+// Story 116-6 (#223) — la ligne en attente d'un geste
+// ============================================================
+
+/// Le geste que demande une ligne avant son acceptation (Story 116-6, AC-4).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReviewKind {
+    /// Choisir une facture parmi les candidates.
+    Choose,
+    /// Confirmer la première candidate.
+    Confirm,
+}
+
+/// Pourquoi la ligne demande ce geste.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReviewReason {
+    /// Le nom du payeur correspond à plusieurs clients.
+    SeveralCustomers,
+    /// Le nom du payeur ne correspond pas exactement à celui du client.
+    DoubtfulName,
+}
+
+/// `{ kind, reason }` : ce que l'utilisateur doit dire avant d'accepter la ligne.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProposalReview {
+    pub kind: ReviewKind,
+    pub reason: ReviewReason,
+}
+
+/// **La seule définition** du geste que demande une ligne (Story 116-6, AC-4),
+/// lue sur ses candidates dans l'ordre servi. Rien, si la première n'est pas
+/// une facture client ou si la référence QR ou son numéro complet la désigne :
+/// le paiement dit alors quelle dette il règle.
+///
+/// - `choose` : elle est reconnue par son nom, ferme ou douteux, et une facture
+///   d'un **autre client**, reconnu lui aussi, est candidate — homonymes, ou
+///   noms contenus l'un dans l'autre. Le montant n'entre pas en compte, même
+///   exact pour une seule des deux ;
+/// - `confirm` : son nom est douteux.
+///
+/// L'acceptation n'exige pas de preuve du geste : elle exécute la facture
+/// nommée (AC-9).
+fn row_review(candidates: &[ReconciliationCandidate]) -> Option<ProposalReview> {
+    let first = candidates.first()?;
+    if first.candidate_type != CandidateType::Invoice
+        || first.score.reference_score == 1.0
+        || first.score.contact_score == 0.0
+    {
+        return None;
+    }
+    if candidates.iter().any(|c| {
+        c.candidate_type == CandidateType::Invoice
+            && c.contact_id != first.contact_id
+            && c.score.contact_score > 0.0
+    }) {
+        return Some(ProposalReview {
+            kind: ReviewKind::Choose,
+            reason: ReviewReason::SeveralCustomers,
+        });
+    }
+    (first.score.contact_score < 1.0).then_some(ProposalReview {
+        kind: ReviewKind::Confirm,
+        reason: ReviewReason::DoubtfulName,
+    })
 }
 
 // ============================================================
@@ -680,10 +761,12 @@ pub struct FailedProposal {
 pub(crate) const DATABASE_ERROR_MESSAGE: &str =
     "erreur de base de données, détail au journal du serveur";
 
-/// Story 108-1 (#936) — **le seul** constructeur d'un `DATABASE_ERROR` de
-/// `failed[]` dans les lots de rapprochement (unitaire, TVA, groupé,
-/// prestataires) : le texte de l'erreur — SQLx, contrainte, table, valeurs —
-/// va au journal (`tracing::error!`, avec la transaction et le `context`,
+/// Story 108-1 (#936), étendu par la Story 80-5a — **le seul** constructeur du
+/// `(code, details)` d'un `DATABASE_ERROR` de `failed[]` : lots de rapprochement
+/// (unitaire, TVA, groupé, prestataires), par [`database_error_failed_proposal`], et
+/// lot des factures de loyer. `sujet` nomme l'identifiant `id`, écrit `sujet=id` au
+/// journal ; le texte de l'erreur — SQLx, contrainte, table, valeurs —
+/// va au journal (`tracing::error!`, avec l'identifiant et le `context`,
 /// qui nomme le geste et l'étape), **jamais** à la réponse, dont
 /// `details.message` est [`DATABASE_ERROR_MESSAGE`]. La garde
 /// `tests/database_error_garde.rs` exige que le littéral du code n'apparaisse
@@ -696,23 +779,40 @@ pub(crate) const DATABASE_ERROR_MESSAGE: &str =
 /// (« création de l'écriture ou validation du projet analytique ») nomme alors
 /// les deux étapes possibles.
 #[track_caller]
+pub(super) fn database_error_de_lot(
+    sujet: &'static str,
+    id: i64,
+    context: &str,
+    err: &dyn std::fmt::Display,
+) -> (&'static str, serde_json::Value) {
+    let site = std::panic::Location::caller();
+    tracing::error!(
+        element = %format_args!("{sujet}={id}"),
+        context,
+        site = %site,
+        error = %err,
+        "lot : erreur de base, élément écarté"
+    );
+    (
+        "DATABASE_ERROR",
+        serde_json::json!({ "message": DATABASE_ERROR_MESSAGE }),
+    )
+}
+
+/// Le `failed[]` d'une transaction bancaire dont le rapprochement a rencontré une
+/// erreur de base ([`database_error_de_lot`]).
+#[track_caller]
 pub(super) fn database_error_failed_proposal(
     bank_transaction_id: i64,
     context: &str,
     err: &dyn std::fmt::Display,
 ) -> FailedProposal {
-    let site = std::panic::Location::caller();
-    tracing::error!(
-        bank_transaction_id,
-        context,
-        site = %site,
-        error = %err,
-        "rapprochement par lot : erreur de base, proposition écartée"
-    );
+    let (code, details) =
+        database_error_de_lot("bank_transaction_id", bank_transaction_id, context, err);
     FailedProposal {
         bank_transaction_id,
-        error_code: "DATABASE_ERROR".to_string(),
-        details: Some(serde_json::json!({ "message": DATABASE_ERROR_MESSAGE })),
+        error_code: code.to_string(),
+        details: Some(details),
     }
 }
 
@@ -1733,6 +1833,10 @@ pub async fn get_proposals(
                                     invoice_total_ttc: None,
                                     invoice_date: Some(si.invoice_date),
                                     unpaid_reminder_fees: None,
+                                    due_date: None,
+                                    contact_id: None,
+                                    client_number: None,
+                                    contact_city: None,
                                     rule_id: None,
                                     rule_label: None,
                                     rule_match_type: None,
@@ -1777,6 +1881,7 @@ pub async fn get_proposals(
                                 .iter()
                                 .find(|c| c.invoice.id == mp.document_id)?;
                             let inv = &cand.invoice;
+                            let contact = contacts_map.get(&inv.contact_id);
                             Some(ReconciliationCandidate {
                                 candidate_type: CandidateType::Invoice,
                                 invoice_id: Some(inv.id),
@@ -1810,6 +1915,10 @@ pub async fn get_proposals(
                                     cand.dunning_fees,
                                     2,
                                 )),
+                                due_date: inv.due_date,
+                                contact_id: Some(inv.contact_id),
+                                client_number: contact.and_then(|c| c.client_number.clone()),
+                                contact_city: contact.and_then(|c| c.address_city.clone()),
                                 rule_id: None,
                                 rule_label: None,
                                 rule_match_type: None,
@@ -1853,6 +1962,10 @@ pub async fn get_proposals(
                     invoice_total_ttc: None,
                     invoice_date: None,
                     unpaid_reminder_fees: None,
+                    due_date: None,
+                    contact_id: None,
+                    client_number: None,
+                    contact_city: None,
                     rule_id: Some(rule.id),
                     rule_label: Some(rule.label.clone()),
                     rule_match_type: Some(rule.match_type.as_str().to_string()),
@@ -1898,6 +2011,7 @@ pub async fn get_proposals(
                     counterparty_name: tx.counterparty_name.clone(),
                     details: tx.details.clone(),
                 },
+                review: row_review(&candidates),
                 candidates,
                 notice,
                 already_booked: already_booked_by_tx.remove(&tx.id),
@@ -8595,6 +8709,10 @@ mod candidate_order_tests {
             invoice_total_ttc: None,
             invoice_date: None,
             unpaid_reminder_fees: None,
+            due_date: None,
+            contact_id: None,
+            client_number: None,
+            contact_city: None,
             rule_id: None,
             rule_label: None,
             rule_match_type: None,
@@ -8624,6 +8742,10 @@ mod candidate_order_tests {
             invoice_total_ttc: None,
             invoice_date: None,
             unpaid_reminder_fees: None,
+            due_date: None,
+            contact_id: None,
+            client_number: None,
+            contact_city: None,
             rule_id: Some(7),
             rule_label: Some("Règle".to_string()),
             rule_match_type: Some("counterparty_contains".to_string()),
@@ -9076,5 +9198,152 @@ mod libelle_manuel_tests {
         // Une coupe qui tombe sur un blanc ne laisse pas de blanc final.
         let l = libelle_par_defaut(&format!("{} {}", "a".repeat(199), "b".repeat(50)));
         assert_eq!(l, "a".repeat(199));
+    }
+}
+
+/// Story 116-6 (#223, AC-4) — la règle de la ligne en attente d'un geste.
+#[cfg(test)]
+mod row_review_tests {
+    use super::*;
+
+    /// Une facture du client `contact`, aux sous-scores montant, référence, nom.
+    fn f(contact: i64, amount: f64, reference: f64, name: f64) -> ReconciliationCandidate {
+        ReconciliationCandidate {
+            candidate_type: CandidateType::Invoice,
+            invoice_id: Some(contact * 10),
+            supplier_invoice_id: None,
+            contact_name: None,
+            invoice_number: None,
+            internal_number: None,
+            invoice_amount: Some("100".to_string()),
+            invoice_total_ttc: None,
+            invoice_date: None,
+            unpaid_reminder_fees: None,
+            due_date: None,
+            contact_id: Some(contact),
+            client_number: None,
+            contact_city: None,
+            rule_id: None,
+            rule_label: None,
+            rule_match_type: None,
+            counterparty_account_id: None,
+            counterparty_account_name: None,
+            score: MatchScore {
+                total: 0.50 * amount + 0.40 * reference + 0.10 * name,
+                amount_score: amount,
+                reference_score: reference,
+                contact_score: name,
+            },
+            vat: None,
+            vat_liability: None,
+        }
+    }
+
+    const CONFIRM: Option<ProposalReview> = Some(ProposalReview {
+        kind: ReviewKind::Confirm,
+        reason: ReviewReason::DoubtfulName,
+    });
+    const CHOOSE: Option<ProposalReview> = Some(ProposalReview {
+        kind: ReviewKind::Choose,
+        reason: ReviewReason::SeveralCustomers,
+    });
+
+    #[test]
+    fn nom_douteux_a_confirmer() {
+        assert_eq!(row_review(&[f(1, 1.0, 0.0, 0.5)]), CONFIRM);
+        assert_eq!(row_review(&[f(1, 0.0, 0.0, 0.5)]), CONFIRM);
+        // Un fragment de numéro ne désigne pas la facture : le doute reste.
+        assert_eq!(row_review(&[f(1, 1.0, 0.5, 0.5)]), CONFIRM);
+        assert_eq!(
+            serde_json::to_value(CONFIRM).unwrap(),
+            serde_json::json!({ "kind": "confirm", "reason": "doubtful_name" })
+        );
+    }
+
+    #[test]
+    fn nom_ferme_rien() {
+        assert_eq!(row_review(&[f(1, 1.0, 0.0, 1.0)]), None);
+        assert_eq!(row_review(&[f(1, 1.0, 0.0, 0.0)]), None);
+        assert_eq!(row_review(&[]), None);
+    }
+
+    #[test]
+    fn numero_ou_qrr_leve_le_doute() {
+        assert_eq!(row_review(&[f(1, 1.0, 1.0, 0.5)]), None);
+        assert_eq!(
+            row_review(&[f(1, 1.0, 1.0, 1.0), f(2, 1.0, 0.0, 1.0)]),
+            None
+        );
+    }
+
+    #[test]
+    fn homonymes_choix() {
+        assert_eq!(
+            row_review(&[f(1, 1.0, 0.0, 0.5), f(2, 1.0, 0.0, 0.5)]),
+            CHOOSE
+        );
+        assert_eq!(
+            serde_json::to_value(CHOOSE).unwrap(),
+            serde_json::json!({ "kind": "choose", "reason": "several_customers" })
+        );
+    }
+
+    #[test]
+    fn homonymes_fermes_choix() {
+        assert_eq!(
+            row_review(&[f(1, 1.0, 0.0, 1.0), f(2, 1.0, 0.0, 1.0)]),
+            CHOOSE
+        );
+    }
+
+    /// « Martin » et « Martin Dupont » : ferme pour l'un, douteux pour l'autre,
+    /// dans les deux ordres.
+    #[test]
+    fn nom_contenu_dans_un_autre_choix() {
+        assert_eq!(
+            row_review(&[f(1, 1.0, 0.0, 1.0), f(2, 1.0, 0.0, 0.5)]),
+            CHOOSE
+        );
+        assert_eq!(
+            row_review(&[f(1, 1.0, 0.0, 0.5), f(2, 0.0, 0.0, 1.0)]),
+            CHOOSE
+        );
+    }
+
+    #[test]
+    fn autre_client_non_reconnu_rien() {
+        assert_eq!(
+            row_review(&[f(1, 1.0, 0.0, 1.0), f(2, 1.0, 0.0, 0.0)]),
+            None
+        );
+        // La première n'est pas reconnue par son nom : comme aujourd'hui.
+        assert_eq!(
+            row_review(&[f(1, 1.0, 0.0, 0.0), f(2, 0.0, 0.0, 1.0)]),
+            None
+        );
+    }
+
+    #[test]
+    fn meme_contact_deux_factures_rien() {
+        assert_eq!(
+            row_review(&[f(1, 1.0, 0.0, 1.0), f(1, 1.0, 0.0, 1.0)]),
+            None
+        );
+    }
+
+    #[test]
+    fn homonyme_d_un_autre_montant_choix() {
+        assert_eq!(
+            row_review(&[f(1, 1.0, 0.0, 1.0), f(2, 0.0, 0.0, 1.0)]),
+            CHOOSE
+        );
+    }
+
+    /// Hors facture client en tête : une facture fournisseur ne demande rien.
+    #[test]
+    fn hors_facture_client_rien() {
+        let mut supplier = f(1, 1.0, 0.0, 0.5);
+        supplier.candidate_type = CandidateType::SupplierInvoice;
+        assert_eq!(row_review(&[supplier, f(2, 1.0, 0.0, 1.0)]), None);
     }
 }

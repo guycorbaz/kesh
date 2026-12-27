@@ -44,8 +44,9 @@
 //! de la source factice des cours, à la 37-2) et sont montées par un `nest()`.
 //! *(Ces nombres sont l'historique de leur date ; les valeurs vivantes sont celles
 //! des assertions de `the_registry_partition_is_what_the_story_declares` et de
-//! `the_replay_partition_is_what_the_story_declares` : 199 routes de `lib.rs` et
-//! 204 au registre à la reprise de `main` v0.29.0 dans l'Epic 80, la fiche de bail comprise.)*
+//! `the_replay_partition_is_what_the_story_declares` : 212 routes de `lib.rs` et
+//! 217 au registre à la réunion des Stories 80-5a-bis et 80-6, la validation des loyers
+//! d'un mois et la case des loyers et des baux comprises.)*
 //! D'où :
 //!
 //! - volet « route absente du registre » → sur les **deux** fichiers, faute de
@@ -173,14 +174,35 @@
 //! - **(v)** quoi que ce soit d'une route `GET` : l'extracteur ne balaie que
 //!   `post`, `put`, `delete` et `patch`. Des routes `GET` écrivent pourtant au
 //!   journal (`report.generated` et `report.exported` pour les rapports,
-//!   `exports.global`, `invoice.pdf_frozen` au premier PDF d'une facture,
+//!   `exports.global`, `invoice.pdf_frozen` au premier PDF d'une facture, seule ou
+//!   dans le PDF réuni des loyers d'un mois — Story 80-5b, son sommaire compris —,
 //!   `payment_batch.pain001_downloaded` à **chaque** téléchargement du fichier d'un
 //!   lot de paiement, `HEAD` compris — Story 89-1, son audit tenu par
 //!   `payment_batches::download_pain001`, qui ne rend rien sans sa trace) : elles
 //!   restent hors de l'extracteur, angle mort assumé et du même ordre que celui de
-//!   l'audit (`GET /invoices/{id}/pdf`, plus bas).
-//! - **(vi)** **quarante-sept routes `SansEcritureAuJournal` sont rejouées quand
-//!   même** (Story tva4b-3 : + 1, `vat_returns::set_vat_return_payment`,
+//!   l'audit (`GET /invoices/{id}/pdf`, `GET /leases/invoices/pdf` et
+//!   `GET /leases/invoices/pdf/contents`, plus bas).
+//! - **(vi)** **cinquante-six routes `SansEcritureAuJournal` sont rejouées quand
+//!   même** (Story 80-6, lot B : + 1, `companies::update_leases_settings`, enveloppe
+//!   `DbError`, opération du même nom — la case ne verrouille que la société ; rejouée
+//!   comme sa sœur `companies::update_currency_settings`, sans preuve dynamique ;
+//!   Story 80-5a : + 1, `lease_invoices::prepare_rent_invoices`, enveloppe
+//!   `DbError`, opération `lease_invoices::create`, un rejeu par bail — la création
+//!   tient la fiche puis prend le compte du loyer, `leases::update` fait l'inverse ;
+//!   Story 80-4b : + 4, `leases::create_lease`, `leases::update_lease`,
+//!   `leases::archive_lease` et `leases::reactivate_lease`, enveloppe `DbError`,
+//!   opérations `leases::create`, `update`, `archive` et `reactivate` — le
+//!   contrôle de chevauchement lit les baux de l'objet sous verrou : deux
+//!   créations sur deux objets sans bail tiennent chacune l'intervalle où l'autre
+//!   insère, et l'archivage tient la fiche avant l'entrée d'index que lit le
+//!   contrôle ; cycles prouvés par `leases_e2e.rs`, les deux autres font la même
+//!   lecture ; Story 80-4a : + 3, `buildings::delete_building`,
+//!   `buildings::update_unit` et `buildings::delete_unit`, enveloppe `DbError`,
+//!   opérations `buildings::delete`, `buildings::update_unit` et
+//!   `buildings::delete_unit` — modifier le libellé d'un objet tient l'objet puis
+//!   prend l'immeuble en partagé par la clé étrangère, l'effacement de
+//!   l'immeuble fait l'inverse : cycle prouvé des deux côtés par
+//!   `buildings_e2e.rs` ; `delete_unit`, par défense ; Story tva4b-3 : + 1, `vat_returns::set_vat_return_payment`,
 //!   enveloppe `AppError`, opération `vat_returns::set_payment` — sa
 //!   transaction prend `lock_for_update_in_tx`, rangs 1, 2 et 4, sentinelle
 //!   comprise, cycle réel avec un écrivain du journal ; Story 84-6a : + 1, `vat_return_documents::post_document`, enveloppe
@@ -659,6 +681,9 @@ const LIB_ROUTES: &[(&str, &str, Status, Rejeu)] = &[
     ("put", "companies::update_company_contact_details", Traced, SansEcritureAuJournal),
     ("put", "companies::update_company_address", Traced, SansEcritureAuJournal),
     ("put", "companies::update_currency_settings", Traced, SansEcritureAuJournal),
+    // Story 80-6, lot B : la case « Gérer des loyers et des baux », tracée par
+    // `company.updated`. Rejouée (enveloppe `DbError`), liste (vi).
+    ("put", "companies::update_leases_settings", Traced, SansEcritureAuJournal),
     ("put", "companies::update_company_name", Traced, SansEcritureAuJournal),
     ("put", "companies::update_company_ide", Traced, SansEcritureAuJournal),
     ("post", "fiscal_years::reopen_fiscal_year", Traced, SansEcritureAuJournal),
@@ -752,11 +777,41 @@ const LIB_ROUTES: &[(&str, &str, Status, Rejeu)] = &[
     ("post", "products::create_product", Traced, SansEcritureAuJournal),
     ("put", "products::update_product", Traced, SansEcritureAuJournal),
     ("put", "products::archive_product", Traced, SansEcritureAuJournal),
-    // Story 80-1a (#223) : la fiche de bail, tracée par `lease.*`, sans écriture.
+    // Story 80-1a (#223) : la fiche de bail, tracée par `lease.*`, sans écriture ;
+    // point (vi) (Story 80-4b).
     ("post", "leases::create_lease", Traced, SansEcritureAuJournal),
     ("put", "leases::update_lease", Traced, SansEcritureAuJournal),
     ("put", "leases::archive_lease", Traced, SansEcritureAuJournal),
     ("put", "leases::reactivate_lease", Traced, SansEcritureAuJournal),
+    // Story 80-5a (#223) : le lot des factures de loyer ; chaque brouillon porte son
+    // `invoice.created`, sans écriture au journal ; point (vi).
+    (
+        "post",
+        "lease_invoices::prepare_rent_invoices",
+        Traced,
+        SansEcritureAuJournal,
+    ),
+    // Story 80-5a-bis (#223) : la validation des loyers d'un mois ; chaque facture porte
+    // son `invoice.validated` et son écriture, sous la même enveloppe que la validation
+    // d'une facture seule.
+    (
+        "post",
+        "lease_invoices::validate_rent_invoices",
+        Traced,
+        Rejouee,
+    ),
+    // Story 80-4a (#223) : les immeubles (`building.*`) et leurs objets
+    // (`building_unit.*`), sans écriture ; point (vi) pour les trois rejouées.
+    ("post", "buildings::create_building", Traced, SansEcritureAuJournal),
+    ("put", "buildings::update_building", Traced, SansEcritureAuJournal),
+    ("put", "buildings::archive_building", Traced, SansEcritureAuJournal),
+    ("put", "buildings::reactivate_building", Traced, SansEcritureAuJournal),
+    ("delete", "buildings::delete_building", Traced, SansEcritureAuJournal),
+    ("post", "buildings::create_unit", Traced, SansEcritureAuJournal),
+    ("put", "buildings::update_unit", Traced, SansEcritureAuJournal),
+    ("put", "buildings::archive_unit", Traced, SansEcritureAuJournal),
+    ("put", "buildings::reactivate_unit", Traced, SansEcritureAuJournal),
+    ("delete", "buildings::delete_unit", Traced, SansEcritureAuJournal),
     ("post", "invoices::create_invoice", Traced, SansEcritureAuJournal),
     ("put", "invoices::update_invoice", Traced, SansEcritureAuJournal),
     ("post", "credit_notes::create_credit_note", Traced, Rejouee),
@@ -804,6 +859,10 @@ const LIB_ROUTES: &[(&str, &str, Status, Rejeu)] = &[
     // servant par le handler `get`. Ce registre ne balaie que les méthodes
     // d'écriture : cette route mutante lui échappe. Son audit est tenu par
     // `invoices::freeze_pdf`, qui ne pose rien sans sa trace.
+    // Story 80-5b (#223) — de même `GET /api/v1/leases/invoices/pdf/contents`
+    // (`lease_invoices_pdf::get_month_pdf_contents`) et `GET /api/v1/leases/invoices/pdf`
+    // (`lease_invoices_pdf::get_month_pdf`), par le même chemin : une trace par
+    // facture figée.
     ("post", "invoice_pdf::refreeze_invoice_pdf", Traced, SansEcritureAuJournal),
     ("post", "invoices::settle_invoice_handler", Traced, Rejouee),
     ("post", "invoices::write_off_invoice_handler", Traced, Rejouee),
@@ -1367,8 +1426,8 @@ fn the_registry_partition_is_what_the_story_declares() {
 
     assert_eq!(
         LIB_ROUTES.len(),
-        199,
-        "l'inventaire porte sur 199 routes (+ 4 : la fiche de bail, 80-1a, unie à la reprise de main v0.29.0 ; + 1 : la référence RF et le montant à payer d'un décompte de TVA déposé, tva4b-3 ; + 2 : la comptabilisation d'un décompte de TVA déposé et son annulation, tva4b-1 ; + 1 : une pièce jointe à un décompte de TVA déposé, 84-6a ; + 1 : l'IDE de la société, 96-6, unie par la fusion de la v0.26.0 dans l'Epic 84 ; + 2 : la réouverture et le rectificatif d'un décompte de TVA, 84-4a ; + 3 : la création, le dépôt et la suppression d'un décompte de TVA, 84-3a ; + 2 : la libération d'une facture d'un lot et l'annulation d'un lot téléchargé, 89-1, unie par la fusion de la v0.25.0 ; + 1 : le lot de l'appariement, 82-4a ; + 1 : le lot du recodage, 82-3b ; + 1 : le lot des codes TVA par défaut, 82-3a ; + 1 : le geste « attributs de ligne », 82-2a ; + 1 : l'assistant de TVA, 82-1a ; + 2 : la pose et la levée d'un gel de compte, 88-1a, unie à l'Epic 81 par la fusion de l'Epic 88 ; + 5 : la création, la modification et la suppression d'une inscription au registre de la TVA, le réglage et la suppression d'une année de TVA, tva1-3 ; + 4 : la création, la modification et la suppression d'un code TVA, et l'installation du jeu suisse, tva1-1a ; + 1 : l'e-mail d'essai, 66-1a ; + 1 : la création de groupes du plan, 46-5a ; + 1 : le téléchargement par l'API Stripe, 40-8b, uni aux 39-11b et 39-11c par la propagation d'epic/40-stripe dans epic/39-wise ; + 1 : l'acceptation de la revue Wise, 39-11c, unie aux 40-7b et 40-7c à l'intégration des Epics 39 et 40 ; + 1 : l'import des relevés Wise, 39-11b, uni aux 40-7b et 40-7c à l'intégration des Epics 39 et 40 ; + 1 : l'acceptation de la revue Stripe, 40-7c ; + 1 : l'import du rapport Stripe, 40-7b ; + 1 : l'acceptation de la revue PayPal, 38-11c2 ; + 1 : le téléchargement par l'API PayPal, 38-12a ; + 1 : l'import du CSV PayPal, 38-11b ; + 1 : le changement de compte analytique d'une facture, 36-16a ; + 1 : le nom de la société, v0190-nom-societe ; + 2 : l'aperçu et la passation de la réévaluation de fin d'exercice, 37-5 ; + 1 : la conversion entre devises, 37-3b ; + 5 : la récupération des cours de change, la saisie et le ↑ d'un cours retenu, l'acquittement des corrections et les genres d'un exercice, 37-2 ; + 1 : le réglage multi-devises de la société, 37-1 ; + 1 : le solde d'ouverture d'un compte bancaire existant, 34-2 ; + 1 : l'adresse de la société, 33-5 ; + 1 : `/mcp`, 32-6a ; + 1 : la décision d'un \
+        212,
+        "l'inventaire porte sur 212 routes (+ 1 : la case des loyers et des baux, 80-6 ; + 1 : la validation des loyers d'un mois, 80-5a-bis ; + 1 : le lot des factures de loyer, 80-5a ; + 10 : les immeubles et leurs objets, 80-4a ; + 4 : la fiche de bail, 80-1a, unie à la reprise de main v0.29.0 ; + 1 : la référence RF et le montant à payer d'un décompte de TVA déposé, tva4b-3 ; + 2 : la comptabilisation d'un décompte de TVA déposé et son annulation, tva4b-1 ; + 1 : une pièce jointe à un décompte de TVA déposé, 84-6a ; + 1 : l'IDE de la société, 96-6, unie par la fusion de la v0.26.0 dans l'Epic 84 ; + 2 : la réouverture et le rectificatif d'un décompte de TVA, 84-4a ; + 3 : la création, le dépôt et la suppression d'un décompte de TVA, 84-3a ; + 2 : la libération d'une facture d'un lot et l'annulation d'un lot téléchargé, 89-1, unie par la fusion de la v0.25.0 ; + 1 : le lot de l'appariement, 82-4a ; + 1 : le lot du recodage, 82-3b ; + 1 : le lot des codes TVA par défaut, 82-3a ; + 1 : le geste « attributs de ligne », 82-2a ; + 1 : l'assistant de TVA, 82-1a ; + 2 : la pose et la levée d'un gel de compte, 88-1a, unie à l'Epic 81 par la fusion de l'Epic 88 ; + 5 : la création, la modification et la suppression d'une inscription au registre de la TVA, le réglage et la suppression d'une année de TVA, tva1-3 ; + 4 : la création, la modification et la suppression d'un code TVA, et l'installation du jeu suisse, tva1-1a ; + 1 : l'e-mail d'essai, 66-1a ; + 1 : la création de groupes du plan, 46-5a ; + 1 : le téléchargement par l'API Stripe, 40-8b, uni aux 39-11b et 39-11c par la propagation d'epic/40-stripe dans epic/39-wise ; + 1 : l'acceptation de la revue Wise, 39-11c, unie aux 40-7b et 40-7c à l'intégration des Epics 39 et 40 ; + 1 : l'import des relevés Wise, 39-11b, uni aux 40-7b et 40-7c à l'intégration des Epics 39 et 40 ; + 1 : l'acceptation de la revue Stripe, 40-7c ; + 1 : l'import du rapport Stripe, 40-7b ; + 1 : l'acceptation de la revue PayPal, 38-11c2 ; + 1 : le téléchargement par l'API PayPal, 38-12a ; + 1 : l'import du CSV PayPal, 38-11b ; + 1 : le changement de compte analytique d'une facture, 36-16a ; + 1 : le nom de la société, v0190-nom-societe ; + 2 : l'aperçu et la passation de la réévaluation de fin d'exercice, 37-5 ; + 1 : la conversion entre devises, 37-3b ; + 5 : la récupération des cours de change, la saisie et le ↑ d'un cours retenu, l'acquittement des corrections et les genres d'un exercice, 37-2 ; + 1 : le réglage multi-devises de la société, 37-1 ; + 1 : le solde d'ouverture d'un compte bancaire existant, 34-2 ; + 1 : l'adresse de la société, 33-5 ; + 1 : `/mcp`, 32-6a ; + 1 : la décision d'un \
          envoi MCP, 32-8b ; + 5 : les routes mutantes des prompts du serveur MCP, 32-10a-iii ; \
          + 1 : le rattachement d'une transaction à une écriture, v017-3a ; + 2 : l'aperçu et \
          la création d'un relevé saisi à la main, v016-2a ; + 4 : le `PUT`, le `DELETE`, la \
@@ -1461,8 +1520,16 @@ fn the_registry_partition_is_what_the_story_declares() {
     // `auth::login` quitte les exemptions).
     // Story 80-1a, unie à la reprise de main v0.29.0 dans l'Epic 80 : 187 → 191 (les
     // quatre écritures de la fiche de bail, `lease.*`).
+    // Story 80-4a (Epic 80) : 191 → 201 (les cinq écritures d'un immeuble et les
+    // cinq d'un objet, `building.*` et `building_unit.*`).
+    // Story 80-5a (Epic 80) : 201 → 202 (le lot des factures de loyer, tracé par
+    // l'`invoice.created` de chaque brouillon).
+    // Story 80-5a-bis (Epic 80) : 202 → 203 (la validation des loyers d'un mois, tracée
+    // par l'`invoice.validated` de chaque facture).
+    // Story 80-6, lot B, unie à la 80-5a-bis : 203 → 204 (la case « Gérer des loyers et
+    // des baux », tracée par `company.updated`).
     assert_eq!(
-        traced, 191,
+        traced, 204,
         "73 tracées avant la 25-1b, plus ses 14, plus la dévalidation (25-2-b-1, #440), \
          plus l'annulation d'un règlement client (25-3-a-1) et fournisseur (25-3-a-2, #414), \
          plus l'annulation d'un rapprochement (25-3-b, #418), plus le solde du reste \
@@ -1538,9 +1605,12 @@ fn the_registry_partition_is_what_the_story_declares() {
         // 84-6a (Epic 84) : 197 (une pièce jointe à un décompte déposé) ;
         // tva4b-1 (Epic TVA-4b) : 199 (comptabiliser un décompte, et annuler) ;
         // tva4b-3 (Epic TVA-4b) : 200 (la référence RF et le montant à payer) ;
-        // 80-1a (la fiche de bail), unie à la reprise de main v0.29.0 : 204.
+        // 80-1a (la fiche de bail), unie à la reprise de main v0.29.0 : 204 ;
+        // 80-4a (les immeubles et leurs objets) : 214 ;
+        // 80-5a (le lot des factures de loyer) : 215 ; 80-5a-bis (leur validation) : 216 ;
+        // 80-6 (la case des loyers et des baux) : 217.
         LIB_ROUTES.len() + TEST_ENDPOINT_ROUTES.len(),
-        204,
+        217,
         "le registre est plus large que l'inventaire, et c'est voulu"
     );
 }
@@ -1796,8 +1866,8 @@ fn every_replayed_route_calls_an_envelope() {
         }
     }
     assert_eq!(
-        examinees, 38,
-        "les trente-huit routes Rejouee ont été examinées (tva4b-1 : + la comptabilisation d'un décompte de TVA et son annulation ; 82-4a : + le lot de l'appariement ; 82-3b : + le lot du recodage ; 82-2a : + le geste « attributs de ligne » ; 39-11c : + l'acceptation de la revue Wise ; 40-7c : + l'acceptation de la revue Stripe ; vingt-sept avant la conversion \
+        examinees, 39,
+        "les trente-neuf routes Rejouee ont été examinées (80-5a-bis : + la validation des loyers d'un mois ; tva4b-1 : + la comptabilisation d'un décompte de TVA et son annulation ; 82-4a : + le lot de l'appariement ; 82-3b : + le lot du recodage ; 82-2a : + le geste « attributs de ligne » ; 39-11c : + l'acceptation de la revue Wise ; 40-7c : + l'acceptation de la revue Stripe ; vingt-sept avant la conversion \
          entre devises, 37-3b, et la passation de la réévaluation de fin d'exercice, 37-5 ; \
          36-16a : + le changement de compte analytique d'une facture ; 38-11c2 : + \
          l'acceptation de la revue PayPal)"
@@ -1937,8 +2007,8 @@ fn the_replay_partition_is_what_the_story_declares() {
         .count();
 
     assert_eq!(
-        rejouees, 38,
-        "tva4b-1 : + la comptabilisation d'un décompte de TVA et son annulation — 38 ; 82-4a : + le lot de l'appariement — 36 ; 82-3b : + le lot du recodage — 35 ; 82-2a : + le geste « attributs de ligne » — 34 ; 39-11c : + l'acceptation de la revue Wise — 33 ; 40-7c : + l'acceptation de la revue Stripe — 32 ; 38-11c2 : + l'acceptation de la revue PayPal — 31 ; 36-16a : + le changement de compte analytique d'une facture — 30 ; 37-5 : + la passation de la réévaluation — 29 ; 37-3b : + la conversion entre devises — 28 ; 5 rejouées avant la 15-5e1 (write_off, accept, cancel du rapprochement, \
+        rejouees, 39,
+        "80-5a-bis : + la validation des loyers d'un mois — 39 ; tva4b-1 : + la comptabilisation d'un décompte de TVA et son annulation — 38 ; 82-4a : + le lot de l'appariement — 36 ; 82-3b : + le lot du recodage — 35 ; 82-2a : + le geste « attributs de ligne » — 34 ; 39-11c : + l'acceptation de la revue Wise — 33 ; 40-7c : + l'acceptation de la revue Stripe — 32 ; 38-11c2 : + l'acceptation de la revue PayPal — 31 ; 36-16a : + le changement de compte analytique d'une facture — 30 ; 37-5 : + la passation de la réévaluation — 29 ; 37-3b : + la conversion entre devises — 28 ; 5 rejouées avant la 15-5e1 (write_off, accept, cancel du rapprochement, \
          complément des soldes de départ, modification d'une écriture — 15-8a) + 4 par \
          elle (validation, règlement, annulation de règlement, saisie fournisseur) + la \
          suppression d'une écriture (15-8b) + 12 par la 15-5e2 (dévalidation, avoir, \
@@ -1957,8 +2027,8 @@ fn the_replay_partition_is_what_the_story_declares() {
     );
     assert_eq!(exemptees, 3, "full_import, /seed, /reset");
     assert_eq!(
-        sans_ecriture, 163,
-        "163 avec 80-1a, unie à la reprise de main v0.29.0 (+ 4 — la fiche de bail) — 159 avec tva4b-3 (+ 1 — la référence RF et le montant à payer d'un décompte de TVA déposé) — 158 avec 84-6a (+ 1 — une pièce jointe à un décompte de TVA déposé) — 157 à la fusion de la v0.26.0 dans l'Epic 84 (96-6 : + 1 — l'IDE de la société) — 156 avec 84-4a (+ 2 — la réouverture et le rectificatif d'un décompte de TVA) — 154 avec 84-3a (+ 3 — la création, le dépôt et la suppression d'un décompte de TVA) — 151 à la fusion de la v0.25.0 (90-3 : + 1 — la route de test qui retire le compte des frais ; 89-1 : + 2 — la libération d'une facture d'un lot et l'annulation d'un lot téléchargé) — 148 avant ; 146 routes de lib.rs (82-3a : + 1 — le lot des codes TVA par défaut) — 145 avant (82-1a : + 1 — l'assistant de TVA) — 144 avant (88-1a : + 2 — la pose et la levée d'un gel de compte, unie par la fusion de l'Epic 88) — 142 avant (tva1-3 : + 5 — la création, la modification et la suppression d'une inscription au registre de la TVA, le réglage et la suppression d'une année de TVA) — 137 avant (tva1-1a : + 4 — la création, la modification et la suppression d'un code TVA, l'installation du jeu suisse) — 133 avant (66-1a : + 1 — l'e-mail d'essai) — 132 avant (46-5a : + 1 — la création de groupes du plan) — 131 avant (40-8b : + 1 — le téléchargement par l'API Stripe, uni par la propagation d'epic/40-stripe) — 130 avant (39-11b : + 1 — l'import des relevés Wise ; 40-7b : + 1 — l'import du rapport Stripe, unis à l'intégration des Epics 39 et 40) — 128 avant (38-12a : + 1 — le téléchargement par l'API PayPal) — 127 avant (38-11b : + 1 — l'import du CSV PayPal) — 126 avant (v0190-nom-societe : + 1 — le nom de la société, unie à l'Epic 37 par l'intégration de la 0.19.0) — 125 avant (37-5 : + 1 — l'aperçu de la réévaluation de fin d'exercice) — 124 avant (37-2 : + 5 — la récupération des cours de change, la saisie et le ↑ d'un cours retenu, l'acquittement des corrections, les genres d'un exercice) — 119 avant (37-1 : + 1 — le réglage multi-devises de la société) — 118 avant (34-2 : − 1 — la création d'un compte bancaire, reclassée \
+        sans_ecriture, 175,
+        "175 avec 80-6 (+ 1 — la case des loyers et des baux) — 174 avec 80-5a (+ 1 — le lot des factures de loyer) — 173 avec 80-4a (+ 10 — les immeubles et leurs objets) — 163 avec 80-1a, unie à la reprise de main v0.29.0 (+ 4 — la fiche de bail) — 159 avec tva4b-3 (+ 1 — la référence RF et le montant à payer d'un décompte de TVA déposé) — 158 avec 84-6a (+ 1 — une pièce jointe à un décompte de TVA déposé) — 157 à la fusion de la v0.26.0 dans l'Epic 84 (96-6 : + 1 — l'IDE de la société) — 156 avec 84-4a (+ 2 — la réouverture et le rectificatif d'un décompte de TVA) — 154 avec 84-3a (+ 3 — la création, le dépôt et la suppression d'un décompte de TVA) — 151 à la fusion de la v0.25.0 (90-3 : + 1 — la route de test qui retire le compte des frais ; 89-1 : + 2 — la libération d'une facture d'un lot et l'annulation d'un lot téléchargé) — 148 avant ; 146 routes de lib.rs (82-3a : + 1 — le lot des codes TVA par défaut) — 145 avant (82-1a : + 1 — l'assistant de TVA) — 144 avant (88-1a : + 2 — la pose et la levée d'un gel de compte, unie par la fusion de l'Epic 88) — 142 avant (tva1-3 : + 5 — la création, la modification et la suppression d'une inscription au registre de la TVA, le réglage et la suppression d'une année de TVA) — 137 avant (tva1-1a : + 4 — la création, la modification et la suppression d'un code TVA, l'installation du jeu suisse) — 133 avant (66-1a : + 1 — l'e-mail d'essai) — 132 avant (46-5a : + 1 — la création de groupes du plan) — 131 avant (40-8b : + 1 — le téléchargement par l'API Stripe, uni par la propagation d'epic/40-stripe) — 130 avant (39-11b : + 1 — l'import des relevés Wise ; 40-7b : + 1 — l'import du rapport Stripe, unis à l'intégration des Epics 39 et 40) — 128 avant (38-12a : + 1 — le téléchargement par l'API PayPal) — 127 avant (38-11b : + 1 — l'import du CSV PayPal) — 126 avant (v0190-nom-societe : + 1 — le nom de la société, unie à l'Epic 37 par l'intégration de la 0.19.0) — 125 avant (37-5 : + 1 — l'aperçu de la réévaluation de fin d'exercice) — 124 avant (37-2 : + 5 — la récupération des cours de change, la saisie et le ↑ d'un cours retenu, l'acquittement des corrections, les genres d'un exercice) — 119 avant (37-1 : + 1 — le réglage multi-devises de la société) — 118 avant (34-2 : − 1 — la création d'un compte bancaire, reclassée \
          `Rejouee`) — 119 avant (33-5 : + 1 — l'adresse de la société ; v0172-session : + 2 — le réglage de la durée d'inactivité \
          et le battement d'activité ; v017-4a : + 4 — la saisie fournisseur et la complétion \
          d'import reclassées, le `PUT` et le `DELETE` d'un brouillon) — 112 avant \
@@ -2032,7 +2102,11 @@ fn the_replay_partition_is_what_the_story_declares() {
     // payer d'un décompte déposé).
     // Story 80-1a, unie à la reprise de main v0.29.0 : 200 → 204 (les quatre écritures de la
     // fiche de bail).
-    assert_eq!(tout.len(), 204);
+    // Story 80-4a : 204 → 214 (les dix écritures des immeubles et de leurs objets).
+    // Story 80-5a : 214 → 215 (le lot des factures de loyer).
+    // Story 80-5a-bis : 215 → 216 (la validation des loyers d'un mois).
+    // Story 80-6, lot B, unie à la 80-5a-bis : 216 → 217 (la case des loyers et des baux).
+    assert_eq!(tout.len(), 217);
 }
 
 /// Visiteur `syn` d'un fichier de routes : relève chaque appel à la primitive
