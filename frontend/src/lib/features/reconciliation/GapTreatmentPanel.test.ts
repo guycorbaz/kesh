@@ -41,7 +41,7 @@ const ACCOUNTS = [
 function proposal(amount: string, due = '100.00', fees: string | null = '0.00'): ReconciliationProposal {
 	return {
 		bankTransactionId: 7,
-		transaction: { bookingDate: '2026-05-14', valueDate: '2026-05-15', amount, currency: 'CHF', counterpartyName: 'X' },
+		transaction: { bookingDate: '2026-05-14', valueDate: '2026-05-15', amount, currency: 'CHF', counterpartyName: 'X', details: '' },
 		candidates: [
 			{
 				candidateType: 'invoice',

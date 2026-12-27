@@ -1910,7 +1910,10 @@ const ATTENDU = {
 	// Story 80-4c-bis (fiche et liste de bail) : **6045 → 6091** (+46 : objet, périodicité, charges, filtres de la liste, liens entre objet et bail, moins les champs retirés), relevé par la garde (« expected 6091 to be 6045 »).
 	// **6102** (Story 80-6, lot B, 2026-12-27) : 6091 + 11, la section « Loyers et baux » des Paramètres
 	// (dix dans le composant, son titre dans la page).
-	sitesTotal: 6102,
+	// Story 116-5 (#223) : **5950 → 5951** — la communication du virement (`TransactionDetails.svelte`), relevé par la garde.
+	// Story 116-6 (#223) : **5951 → 5963** — la ligne en attente d'un geste (`ReconciliationProposals.svelte`, 8) et le panneau de choix (`InvoiceChoicePanel.svelte`, 4), relevé par la garde.
+	// Réunion de l'Epic 116 dans story/80-lot-loyers (2026-12-27) : les deux côtés gardés ; 6102 + (5963 − 5950) = **6115**.
+	sitesTotal: 6115,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée

@@ -1732,6 +1732,20 @@ development_status:
   80-6-menu-loyers-et-baux: review  # 2026-12-27 lot A terminé et fusionné dans l'epic (gates verts) ; lot B : revue de code terminée en une passe, gate complet et E2E complet en file, communs à la réunion story/80-lot-loyers ; story/80-6b-reglage-loyers-et-baux, sur la 80-4c-bis (migration 20261227000001) ; refs #223
   80-3-solde: backlog  # dette des stories de l'epic, plafond 6 issues
   epic-80-retrospective: optional
+  # Epic 116 — Règlement des loyers et personnes du bail (numéro provisoire, décision de Guy du 2026-12-26) ; branche
+  # epic/116-reglement-loyers, à créer depuis epic/80-baux-loyers ; v0.31.0, avec l'Epic 80 (0.30.0 : TVA seule, décision de Guy du 2026-12-26) ; deux migrations non breaking
+  # (116-1, 116-3) ; fichier planning-artifacts/epic-116-reglement-loyers.md ; refs #223. La 116-2 est coupée en 116-2a et
+  # 116-2b (deux sujets distincts) ; 116-5 ajoutée puis coupée en 116-5 et 116-6 le 2026-12-26 (décisions de Guy). Sept stories.
+  # Ordre : 116-1 et 116-5, 116-6, 116-2a, 116-2b ; 116-3 en parallèle ; 116-4 en dernier.
+  epic-116: backlog  # 2026-12-26 fichier d'epic et six fiches rédigés, validation terminée ; réponses de Guy du même jour reportées ; dépend de l'Epic 80
+  116-1-reglement-anticipe-loyer: ready-for-dev  # 2026-12-26 fiche rédigée, validation terminée (cinq passes) ; loyer réglé jusqu'à un mois avant sa facture ; migration ; repli sur la TVA en attendant le contributeur ; dépend de 80-5a et de la 0.30.0 (TVA) reprise ; refs #223
+  116-2a-loyer-paye-en-moins: ready-for-dev  # 2026-12-26 fiche rédigée, validation terminée (six passes), Q12 et Q13 portées ; reste dû, ou question jusqu'au seuil, jamais la perte ; dépend de 116-1, 116-5 et 116-6 ; refs #223
+  116-2b-loyers-ambigus: ready-for-dev  # 2026-12-26 fiche rédigée, validation terminée (quatre passes) ; reprise après les réponses de Guy : choix obligatoire, mois réglé et mois restant dus ; borne de 30 jours levée pour les loyers (Q9), pas de coupe (Q8) ; dépend de 116-2a et 116-6 ; refs #223
+  116-3-personnes-du-bail: ready-for-dev  # 2026-12-26 fiche rédigée, validation terminée (trois passes) ; migration ; dépend de 80-4b et 80-4c ; refs #223
+  116-5-numero-dans-la-communication: review  # 2026-12-26 fiche rédigée, coupée (Q11) ; numéro complet dans la communication, fin du fragment dans la référence (Q10) ; validation terminée (trois passes) ; gate complet et E2E complet en file, communs à la réunion story/80-lot-loyers ; refs #223
+  116-6-nom-du-payeur: review  # 2026-12-26 née de la coupe de la 116-5 ; nom comparé mot à mot, doute à confirmer, ligne en attente d'un geste ; dépend de 116-5 ; validation terminée (cinq passes) ; gate complet et E2E complet en file, communs à la réunion story/80-lot-loyers ; refs #223
+  116-4-solde: backlog  # dette des stories de l'epic, plafond à fixer au lancement (quatre issues proposées) ; sans fiche
+  epic-116-retrospective: optional
   # 2026-12-03 — Epic 83 (ex-TVA-3) « Le décompte tiré du grand livre, et son XML » (numéro attribué le 2026-12-04) ;
   # ébauche du 2026-12-03 (crate kesh-vat), kickoff complet le 2026-12-06 après la fusion de l'Epic 81 ; aucune migration ;
   # rupture : GET /api/v1/reports/vat remplacé ; release commune avec les Epics 81 et 82 ;

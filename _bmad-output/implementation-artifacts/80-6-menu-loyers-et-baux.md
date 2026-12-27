@@ -535,6 +535,10 @@ Aucune ouverte.
   175 sans écriture au journal, dont 56 rejouées ; 38 colonnes retirées de la sauvegarde 0.17.6. Squash régénéré. Manuel :
   « Préparer » et « Voir et valider les loyers » après « Modifier » ; R2133 va à la facturation du loyer ; les règles de la
   périodicité et des immeubles, réécrites par les 80-4c et 80-4c-bis, ne sont gardées que dans cette version.
+- 2026-12-27 — **Réunion avec les 116-5 et 116-6** (même branche, tête `36575ecda`), pour le même gate. Trois fichiers en
+  conflit. `sitesTotal` 6115 ; 277 fonctions de libellé, 251 conformes. Règles de la 116-5 renumérotées. Un test de la QR
+  d'un loyer vérifie que le rapprochement retrouve le numéro devant la période. R2141 dit qu'un loyer payé plus d'un jour
+  avant la date de sa facture ne se rapproche pas encore : c'est l'objet de la 116-1.
 
 ## Dev Agent Record
 
