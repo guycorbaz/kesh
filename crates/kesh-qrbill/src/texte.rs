@@ -8,28 +8,35 @@
 //! **en silence** à l'encodage (`Čolić` s'imprimait `oli`).
 //!
 //! Le sens est donc unique, du code vers l'imprimé :
-//! - [`texte_code`] normalise la typographie et les invisibles, sans toucher à
-//!   aucune lettre ;
+//! - [`texte_code`] compose les accents, normalise la typographie et les invisibles,
+//!   sans toucher à aucune lettre ;
 //! - [`texte_imprime`] part de ce résultat et replie les seules lettres que
 //!   WinAnsi ne porte pas sur leur base.
 //!
 //! ⚠️ L'écart qui reste à § 3.6.2 est écrit et assumé : ces 125 lettres s'impriment
 //! par leur base alors que le code les garde. Une police embarquée le lèvera (#943).
 
+use unicode_normalization::UnicodeNormalization;
+
 /// Le texte d'un champ tel qu'il entre dans le code QR, à partir d'un texte déjà
 /// validé (`validation::validate`).
 ///
-/// U+2019 devient `'`, U+2014 devient `-`, U+00A0 devient une espace, U+00AD est
+/// Les accents se composent (NFC, #942) ; U+2018 et U+2019 deviennent `'`, U+201C et
+/// U+201D `"`, U+2010, U+2011, U+2013, U+2014 et U+2212 `-`, U+00A0 une espace, U+00AD est
 /// retiré ; puis les blancs de bordure sont rognés. Le rognage ne retire que
 /// U+0020, seul blanc restant à ce stade (le § 4.1.1 n'en admet pas d'autre) : une
 /// rue d'invisibles sort vide, un NPA ne commence pas par un blanc. Aucune lettre
 /// n'est touchée, et la sortie n'est jamais plus longue que l'entrée.
+///
+/// Le fichier pain.001 a sa propre table, `texte_du_fichier`
+/// (`kesh-payment/src/pain001/mod.rs`) : cette crate-là n'a aucune dépendance interne.
 pub(crate) fn texte_code(s: &str) -> String {
     let normalise: String = s
-        .chars()
+        .nfc()
         .filter_map(|c| match c {
-            '\u{2019}' => Some('\''),
-            '\u{2014}' => Some('-'),
+            '\u{2018}' | '\u{2019}' => Some('\''),
+            '\u{201C}' | '\u{201D}' => Some('"'),
+            '\u{2010}' | '\u{2011}' | '\u{2013}' | '\u{2014}' | '\u{2212}' => Some('-'),
             '\u{00A0}' => Some(' '),
             '\u{00AD}' => None,
             autre => Some(autre),
@@ -181,6 +188,10 @@ mod tests {
         for (entree, attendu) in [
             ("Grand\u{2019}Rue", "Grand'Rue"),
             ("Paul\u{2014}Henri", "Paul-Henri"),
+            ("l\u{2018}eau", "l'eau"),
+            ("\u{201C}A\u{201D}", "\"A\""),
+            ("a\u{2013}b\u{2010}c\u{2011}d\u{2212}e", "a-b-c-d-e"),
+            ("Rene\u{301}", "Ren\u{E9}"),
             ("a\u{A0}b", "a b"),
             ("a\u{AD}b", "ab"),
             (" ", ""),

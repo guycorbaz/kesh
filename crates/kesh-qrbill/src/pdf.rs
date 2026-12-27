@@ -2497,7 +2497,7 @@ const COMMENTAIRE_LARGEUR: f32 = PAGE_W - 20.0 - 20.0;
 
 /// Le texte d'un commentaire tel qu'il s'imprime, avant la coupe (Story 49-1b, D5, revue P1
 /// E-2 à E-5) : un caractère par caractère, sans [`texte_code`](crate::texte::texte_code)
-/// (qui sert le code QR et changerait ’ en `'` et — en `-`, que WinAnsi porte) :
+/// (qui sert le code QR et changerait ’ en `'`, “ en `"`, – et — en `-`, que WinAnsi porte) :
 /// - **saut de ligne** : `\r\n`, `\r` seul, `\n`, VT, FF, U+0085, U+2028 et U+2029 → `\n` ;
 /// - **tout autre blanc** (`char::is_whitespace` : tabulation, U+00A0, U+202F, U+2009,
 ///   U+3000…) → une espace, sans quoi deux mots se colleraient (la coupe ne sépare que sur
@@ -4253,8 +4253,8 @@ mod tests {
     }
 
     /// **Revues P1 (E-M2) et P2 (P2-M1) de la Story 33-12a** — un avoir ne passe par aucune
-    /// validation de jeu. Son texte ordinaire sort inchangé ; U+2019 et U+2014 deviennent
-    /// `'` et `-`, comme au code, ce qui change bien l'imprimé d'avant ; tout autre
+    /// validation de jeu. Son texte ordinaire sort inchangé ; U+2019, U+2013 et U+2014 deviennent
+    /// `'` et `-`, comme au code, ce qui change bien l'imprimé d'avant (#942 pour U+2013) ; tout autre
     /// caractère hors du § 4.1.1 reste traité comme avant, gardé s'il est en WinAnsi, perdu
     /// par `lopdf` sinon.
     #[test]
@@ -4270,11 +4270,28 @@ mod tests {
         for attendu in [
             "Müller & Söhne SA",
             "Rue du Lac 1268",
-            "Pia – Rutschmann",
+            "Pia - Rutschmann",
             "AB",
             "L'Atelier",
             "Paul-Henri",
         ] {
+            assert!(
+                textes.iter().any(|t| t == attendu),
+                "{attendu} : {textes:#?}"
+            );
+        }
+    }
+
+    /// **#1411, #942** — un nom aux accents décomposés (copié d'un Mac) s'imprime avec ses
+    /// accents sur un avoir, qui ne passe par aucune validation de jeu.
+    #[test]
+    fn avoir_compose_les_accents_decomposes() {
+        let (_, mut invoice, i18n) = invoice_fixture();
+        invoice.debtor_name = "Rene\u{301}".into();
+        invoice.debtor_address_lines = vec!["2000 Neucha\u{302}tel".into()];
+        let pdf = generate_credit_note_pdf_with_date(&invoice, &i18n, fixed_date()).unwrap();
+        let textes: Vec<String> = textes_du_pdf(&pdf).into_iter().map(|(_, _, t)| t).collect();
+        for attendu in ["Ren\u{E9}", "2000 Neuch\u{E2}tel"] {
             assert!(
                 textes.iter().any(|t| t == attendu),
                 "{attendu} : {textes:#?}"
