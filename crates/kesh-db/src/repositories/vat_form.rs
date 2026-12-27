@@ -145,10 +145,11 @@ pub struct PieceSansCode {
     pub counted_on: NaiveDate,
 }
 
-/// Les pièces **écrites sans code TVA** qui manquent au décompte de la période de
-/// `du` à `au` : jusqu'à la 0.30.0, une pièce datée d'une année en
-/// contre-prestations reçues, ou en TDFN ou au taux forfaitaire, s'écrivait sans
-/// aucun code ; depuis la 0.31.0 ces années se comptent, et la pièce n'y est pas.
+/// Les pièces dont l'écriture ne porte **aucun code TVA** et qui manquent au
+/// décompte de la période de `du` à `au`. Surtout celles d'avant la 0.31.0 : une
+/// pièce datée d'une année en contre-prestations reçues, ou en TDFN ou au taux
+/// forfaitaire, s'écrivait alors sans code. La requête ne sait pas pourquoi le
+/// code manque (l'année ou l'inscription a pu être réglée après coup).
 ///
 /// Le réglage est celui de l'année **de la pièce**, dont le jour doit être
 /// couvert par une inscription suisse :
@@ -159,10 +160,13 @@ pub struct PieceSansCode {
 ///   d'importation (ligne à base déclarée) à la date de la facture ;
 /// - TDFN ou taux forfaitaire, contre-prestations convenues : la facture client à
 ///   sa date ; la facture fournisseur à sa date, pour ses seules acquisitions
-///   (aucun impôt préalable ne se déduit).
+///   (aucun impôt préalable ne se déduit). Le formulaire du taux forfaitaire
+///   n'est pas encore servi : sa clause ne sert que le jour où il le sera.
 ///
 /// Ne sont retenues que les pièces qui portent de la TVA suisse, ni en brouillon
-/// ni annulées ni créditées par un avoir. Une pièce régularisée par une écriture
+/// ni annulées. Une facture créditée par un avoir (complet, il l'annule) est
+/// écartée, sauf en TDFN quand l'avoir est **postérieur** à la période : la
+/// période de la vente la compte, celle de l'avoir la retire. Une pièce régularisée par une écriture
 /// à part y reste : rien ne relie cette écriture à la pièce, et l'avis le dit.
 pub async fn pieces_sans_code<'e, E>(
     executor: E,
@@ -191,14 +195,11 @@ where
             )
         };
     }
-    /// La facture client porte de la TVA suisse et n'a pas d'avoir émis.
-    const VENTE_TAXEE: &str = " AND i.status = 'validated' \
-         AND EXISTS (SELECT 1 FROM invoice_lines l \
+    /// La facture client porte de la TVA suisse.
+    const VENTE_TAXEE: &str = " AND EXISTS (SELECT 1 FROM invoice_lines l \
            LEFT JOIN vat_codes c ON c.id = l.vat_code_id \
            WHERE l.invoice_id = i.id AND l.vat_rate > 0 AND l.line_total <> 0 \
-             AND (c.id IS NULL OR c.jurisdiction = 'CH')) \
-         AND NOT EXISTS (SELECT 1 FROM credit_notes n \
-           WHERE n.invoice_id = i.id AND n.status = 'issued') ";
+             AND (c.id IS NULL OR c.jurisdiction = 'CH')) ";
     const VENTE: &str = "SELECT 'invoice' AS kind, i.id AS id, i.invoice_number AS number, \
            t.name AS contact_name, i.date AS document_date, i.journal_entry_id AS entry_id, ";
     const ACHAT: &str = "SELECT 'supplierInvoice' AS kind, s.id AS id, \
@@ -219,13 +220,17 @@ where
            JOIN vat_years y ON y.company_id = i.company_id AND y.year = YEAR(i.date) \
            JOIN invoice_settlements q ON q.invoice_id = i.id \
              AND q.settlement_type <> 'write_off' \
-           WHERE i.company_id = ? AND q.settled_on BETWEEN ? AND ? {RECU} {VENTE_TAXEE} {vente} \
+           WHERE i.company_id = ? AND q.settled_on BETWEEN ? AND ? {RECU} \
+             AND i.status = 'validated' {VENTE_TAXEE} {vente} \
            UNION ALL \
            {VENTE} i.date AS jour \
            FROM invoices i \
            JOIN contacts t ON t.id = i.contact_id \
            JOIN vat_years y ON y.company_id = i.company_id AND y.year = YEAR(i.date) \
-           WHERE i.company_id = ? AND i.date BETWEEN ? AND ? {SIMPLE} {VENTE_TAXEE} {vente} \
+           WHERE i.company_id = ? AND i.date BETWEEN ? AND ? {SIMPLE} \
+             AND (i.status = 'validated' OR EXISTS (SELECT 1 FROM credit_notes n \
+               WHERE n.invoice_id = i.id AND n.status = 'issued' AND n.date > ?)) \
+             {VENTE_TAXEE} {vente} \
            UNION ALL \
            {ACHAT} e.entry_date AS jour \
            FROM supplier_invoices s \
@@ -262,8 +267,12 @@ where
          ORDER BY counted_on, p.kind, p.id"
     );
     let mut q = sqlx::query_as::<_, PieceSansCode>(&requete);
-    for _ in 0..4 {
+    for branche in 0..4 {
         q = q.bind(company_id).bind(du).bind(au);
+        // L'avoir postérieur à la période (deuxième branche, TDFN).
+        if branche == 1 {
+            q = q.bind(au);
+        }
     }
     q.fetch_all(executor).await.map_err(map_db_error)
 }

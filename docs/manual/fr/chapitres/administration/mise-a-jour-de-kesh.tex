@@ -89,19 +89,35 @@ Le numéro ne suit pas le calendrier : plusieurs versions peuvent paraître dans
 \paragraph{Les factures déjà écrites sans code TVA.} \textbf{À lire si une année est réglée en contre-prestations reçues, ou au taux de la dette fiscale nette.} Jusqu'à la 0.30.0, Kesh écrivait sans code TVA les factures client et fournisseur de ces années, que le décompte ne servait pas. La 0.31.0 sert ce décompte, mais \textbf{ne réécrit aucune facture}~: celles d'avant n'y sont pas comptées, et le décompte annonce trop peu de TVA due, ou trop peu d'impôt préalable. L'écran \emph{Décompte TVA} liste, en tête du formulaire de chaque période, celles qui lui manquent~; cette liste ne bloque pas le dépôt. Corrigez-les \textbf{avant de déposer}~; ce qui est déjà déposé hors de Kesh est à comparer d'abord, pour ne rien déclarer deux fois.
 \begin{itemize}
     \item \textbf{La facture n'est ni réglée ni envoyée par Kesh}~: repassez-la en brouillon, vérifiez le code TVA de chaque ligne et validez-la de nouveau. Elle garde son numéro, s'écrit avec son code et quitte la liste. L'exercice et la période doivent être ouverts.
-    \item \textbf{Dans tous les autres cas}, passez une écriture manuelle au journal des opérations diverses, qui reprend le montant sans code et le remet avec son code TVA (tableau ci-dessous). La facture ne change pas et reste dans la liste. Notez dans le libellé de l'écriture le numéro de la facture~: rien d'autre ne les relie.
+    \item \textbf{La facture fournisseur est réglée}~: annulez son paiement, repassez-la en brouillon, validez-la et payez-la de nouveau à la même date. C'est la seule voie si un de ses codes est une acquisition, une TVA d'importation ou un achat à déduction partielle.
+    \item \textbf{Dans tous les autres cas}, passez une écriture manuelle au journal des opérations diverses, qui reprend le montant sans code et le remet avec son code TVA (tableaux ci-dessous). La facture ne change pas et reste dans la liste. Notez dans le libellé le numéro de la facture~: rien d'autre ne les relie.
 \end{itemize}
 
-Exemple d'une facture client de 1000.00 plus 81.00 de TVA à 8,1~\%~:
+L'écriture, pour une facture client de 1000.00 plus 81.00 de TVA à 8,1~\%~:
 \begin{center}
-\begin{tabular}{p{0.24\textwidth}p{0.32\textwidth}p{0.32\textwidth}}
+\begin{tabular}{p{0.24\textwidth}p{0.28\textwidth}p{0.36\textwidth}}
 \textbf{Année de la facture} & \textbf{Débit, sans code} & \textbf{Crédit, avec le code de la vente} \\
 \hline
-méthode effective, contre-prestations reçues~: \textbf{à la date de chaque paiement} & produit 1000.00~; TVA due 81.00 & produit 1000.00 (rôle \emph{base})~; TVA due 81.00 (rôle \emph{TVA}) \\
-taux de la dette fiscale nette, contre-prestations convenues~: \textbf{à la date de la facture} & produit 1000.00~; TVA due 81.00 & produit 1081.00 (rôle \emph{base}, code de l'activité) \\
+contre-prestations reçues & produit 1000.00~; TVA due 81.00 & produit 1000.00 (rôle \emph{base})~; TVA due 81.00 (rôle \emph{TVA}) \\
+taux de la dette fiscale nette & produit 1000.00~; TVA due 81.00 & produit 1081.00 (rôle \emph{base}, code de l'activité) \\
 \end{tabular}
 \end{center}
-En contre-prestations reçues, l'écriture ne change le solde d'aucun compte, et le décompte de la période du paiement compte 81.00. Pour un paiement partiel, réduisez les deux montants dans la même proportion~: pour la moitié encaissée, 500.00 et 40.50. Une facture fournisseur se corrige à l'inverse, à la date de son paiement~: charge et impôt préalable au crédit sans code, puis au débit avec le code de l'achat. Si elle porte un code d'acquisition, annulez plutôt son paiement, repassez-la en brouillon, validez-la et payez-la de nouveau à la même date. Au taux de la dette fiscale nette, l'écriture ajoute 81.00 au produit et les retire de la TVA due~: les comptes deviennent ceux d'une facture écrite TVA comprise, comme la 0.31.0 l'écrit, et le décompte compte 1081.00 au taux de l'activité (à 5,1~\%, 55.13 d'impôt). Une écriture datée d'une période déposée dans Kesh est refusée~: rouvrez d'abord ce décompte.
+En contre-prestations reçues, elle ne change le solde d'aucun compte. Au taux de la dette fiscale nette, elle ajoute 81.00 au produit et les retire de la TVA due, comme si la facture avait été écrite TVA comprise~; à 5,1~\%, le décompte compte 55.13 d'impôt. Un achat ordinaire en contre-prestations reçues se corrige à l'inverse~: charge et impôt préalable au crédit sans code, puis au débit avec le code de l'achat.
+
+Sa date et son montant~:
+\begin{center}
+\begin{tabular}{p{0.42\textwidth}p{0.22\textwidth}p{0.24\textwidth}}
+\textbf{Cas} & \textbf{Date} & \textbf{Montant} \\
+\hline
+taux de la dette fiscale nette & date de la facture & toute la facture \\
+contre-prestations reçues, payée la même année ou dans une année réglée de même & date de chaque paiement & la part payée (pour la moitié~: 500.00 et 40.50) \\
+contre-prestations reçues, encore ouverte quand la société passe aux contre-prestations convenues & 1er janvier de la nouvelle année & tout le reste dû~; rien au paiement \\
+contre-prestations reçues, encore ouverte quand la société passe au taux de la dette fiscale nette & dernier jour de la dernière année en méthode effective & tout le reste dû~; rien au paiement \\
+\end{tabular}
+\end{center}
+\textbf{Après un changement de mode ou de méthode, la liste ne montre la facture qu'à son paiement}, trop tard~: passez en revue les factures ouvertes avant de déposer la période de cette date. Une écriture datée d'une période déposée dans Kesh est refusée~: rouvrez d'abord ce décompte.
+
+\textbf{Un avoir, un escompte ou une perte après l'écriture.} Au taux de la dette fiscale nette, Kesh ne les relie pas à l'écriture de correction. Pour un avoir, passez aussi l'écriture inverse de la correction, avec les mêmes codes, à la date de l'avoir~; pour un escompte ou une perte, l'écriture inverse pour la même proportion de la facture. Sans elle, le décompte compte un chiffre d'affaires que vous n'avez plus.
 
 \fussy
 

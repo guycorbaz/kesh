@@ -239,7 +239,7 @@ pub async fn formulaire_tva(
         .map(|(_, formulaire)| formulaire)
 }
 
-/// Les pièces écrites sans code TVA avant la 0.31.0 qui manquent au formulaire
+/// Les pièces dont l'écriture ne porte aucun code TVA et qui manquent au formulaire
 /// d'une période ([`vat_form::pieces_sans_code`]), sur ses bornes calendaires :
 /// un **avis** à côté du formulaire, qui n'entre ni dans le calcul, ni dans le
 /// brouillon, ni dans l'export, et ne bloque rien. Mêmes refus que le formulaire

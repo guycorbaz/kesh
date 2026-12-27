@@ -32,7 +32,12 @@ struct M {
 }
 
 /// La société, ses comptes désignés et différés, son UID, l'arrondi désactivé.
-async fn monter(pool: &MySqlPool, instant_du_jour: &str, annee: Annee, inscrite: (i32, u32)) -> M {
+async fn monter(
+    pool: &MySqlPool,
+    instant_du_jour: &str,
+    annees: &[Annee],
+    inscrite: (i32, u32),
+) -> M {
     let c = setup_a(pool, Some(instant(instant_du_jour))).await;
     let cid = c.seeded.company_id;
     kesh_db::test_fixtures::disable_rounding_to_5_centimes(pool, cid)
@@ -52,7 +57,7 @@ async fn monter(pool: &MySqlPool, instant_du_jour: &str, annee: Annee, inscrite:
     .unwrap();
     compte(pool, cid, "2202", "Liability", "VatPayableDeferred").await;
     compte(pool, cid, "1172", "Asset", "VatRecoverableDeferred").await;
-    inscrire(pool, cid, d(inscrite.0, inscrite.1, 1), &[annee]).await;
+    inscrire(pool, cid, d(inscrite.0, inscrite.1, 1), annees).await;
     uid_valide(pool, cid).await;
     let client = contact(pool, cid, "Client fictif SA", true).await;
     let fournisseur = contact(pool, cid, "Fournisseur fictif SA", false).await;
@@ -61,6 +66,16 @@ async fn monter(pool: &MySqlPool, instant_du_jour: &str, annee: Annee, inscrite:
         client,
         fournisseur,
     }
+}
+
+/// Une année en méthode effective, contre-prestations reçues, trimestrielle.
+fn recue(annee: i32) -> Annee {
+    (
+        annee,
+        VatMethod::Effective,
+        VatPeriodicity::Quarterly,
+        VatConsideration::Received,
+    )
 }
 
 async fn contact(pool: &MySqlPool, cid: i64, nom: &str, client: bool) -> i64 {
@@ -289,13 +304,7 @@ async fn regulariser_en_recu(m: &M, le: &str, base: &str, tva: &str, code: i64) 
 /// d'importation, l'exonérée, et le brouillon du décompte que rien ne bloque.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn recu_listees_au_paiement_et_regularisees_au_prorata(pool: MySqlPool) {
-    let recue = (
-        2027,
-        VatMethod::Effective,
-        VatPeriodicity::Quarterly,
-        VatConsideration::Received,
-    );
-    let m = monter(&pool, "2027-10-15T10:00:00Z", recue, (2024, 1)).await;
+    let m = monter(&pool, "2027-10-15T10:00:00Z", &[recue(2027)], (2024, 1)).await;
     let cid = m.c.seeded.company_id;
     let normal = code(&pool, cid, ("VN", "CH"), "sale", None, Some("normal")).await;
     let export = code(&pool, cid, ("EX", "CH"), "sale", Some(220), None).await;
@@ -385,6 +394,27 @@ async fn recu_listees_au_paiement_et_regularisees_au_prorata(pool: MySqlPool) {
         ]
     );
 
+    // L'achat ordinaire se corrige à l'inverse, à la date de son paiement.
+    let avant = dec_de(&formulaire(&m, 2027, 2).await["totals"]["inputTax"]);
+    let (charge, prealable) = (m.c.seeded.accounts["4000"], m.c.impot_prealable);
+    let r = saisir(
+        &m.c,
+        ecriture(
+            "2027-05-05",
+            "Régularisation TVA",
+            json!([
+                { "accountId": charge, "debit": "0", "credit": "200.00" },
+                { "accountId": prealable, "debit": "0", "credit": "16.20" },
+                { "accountId": charge, "debit": "200.00", "credit": "0", "vat": vat(achat, "base", 1) },
+                { "accountId": prealable, "debit": "16.20", "credit": "0", "vat": vat(achat, "tax", 1) },
+            ]),
+        ),
+    )
+    .await;
+    assert!(mouvements(&m, &[r]).await.is_empty());
+    let apres = dec_de(&formulaire(&m, 2027, 2).await["totals"]["inputTax"]);
+    assert_eq!(apres - avant, dec!(16.2));
+
     // L'avis ne bloque ni le brouillon ni le dépôt.
     let (_, version) = deposer_periode(&m.c, 2027, 2).await;
     assert!(version > 0);
@@ -401,7 +431,7 @@ async fn tdfn_listees_a_leur_date_et_regularisees_tva_comprise(pool: MySqlPool) 
     let m = monter(
         &pool,
         "2026-08-15T10:00:00Z",
-        tdfn_semestrielle(2026),
+        &[tdfn_semestrielle(2026)],
         (2026, 2),
     )
     .await;
@@ -496,6 +526,49 @@ async fn tdfn_listees_a_leur_date_et_regularisees_tva_comprise(pool: MySqlPool) 
             .all(|p| p.1 != temoin || p.0 != "invoice")
     );
 
+    // Un avoir après la régularisation : sans l'écriture inverse, 1081.00 resteraient
+    // comptés ; avec elle, le décompte et les comptes reviennent à la seule vente codée.
+    let (s, b) = post(
+        &m,
+        "/api/v1/credit-notes",
+        json!({ "invoiceId": id, "date": "2026-03-20" }),
+    )
+    .await;
+    assert_eq!(s, 201, "{b}");
+    let avoir = b["journalEntryId"].as_i64().unwrap();
+    assert_eq!(du(&formulaire(&m, 2026, 1).await).round_dp(2), dec!(110.26));
+    let inverse = saisir(
+        &m.c,
+        ecriture(
+            "2026-03-20",
+            "Correction annulée",
+            json!([
+                { "accountId": produit, "debit": "0", "credit": "1000.00" },
+                { "accountId": due, "debit": "0", "credit": "81.00" },
+                { "accountId": produit, "debit": "1081.00", "credit": "0", "vat": vat(x, "base", 1) },
+            ]),
+        ),
+    )
+    .await;
+    assert_eq!(du(&formulaire(&m, 2026, 1).await).round_dp(2), dec!(55.13));
+    assert!(mouvements(&m, &[entry, r, avoir, inverse]).await.is_empty());
+
+    // Créditée à la période suivante, la vente manque à la première, non à la seconde.
+    let (tardive, _) = facture_sans_code(&m, "2026-05-02", "100.00", "8.10", x).await;
+    let (s, b) = post(
+        &m,
+        "/api/v1/credit-notes",
+        json!({ "invoiceId": tardive, "date": "2026-07-10" }),
+    )
+    .await;
+    assert_eq!(s, 201, "{b}");
+    let s1 = listees(&formulaire(&m, 2026, 1).await);
+    assert!(
+        s1.contains(&("invoice".into(), tardive, "2026-05-02".into())),
+        "{s1:?}"
+    );
+    assert!(listees(&formulaire(&m, 2026, 2).await).is_empty());
+
     // Dévalidée puis revalidée, la facture porte son code et quitte la liste.
     let (autre, _) = facture_sans_code(&m, "2026-04-01", "500.00", "8.10", x).await;
     assert_eq!(listees(&formulaire(&m, 2026, 1).await).len(), 3);
@@ -510,4 +583,51 @@ async fn tdfn_listees_a_leur_date_et_regularisees_tva_comprise(pool: MySqlPool) 
     let (s, b) = post(&m, &format!("/api/v1/invoices/{autre}/validate"), json!({})).await;
     assert_eq!(s, 200, "{b}");
     assert_eq!(listees(&formulaire(&m, 2026, 1).await).len(), 2);
+}
+
+/// La facture en contre-prestations reçues encore ouverte au changement : vers les
+/// contre-prestations convenues, l'écriture se date du 1er janvier et compte une
+/// fois, le paiement rien ; vers la TDFN, elle se date du dernier jour de la
+/// dernière année effective, la ligne de TVA étant refusée au paiement.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn ouverte_au_changement_de_mode_ou_de_methode(pool: MySqlPool) {
+    let m = monter(
+        &pool,
+        "2028-07-15T10:00:00Z",
+        &[recue(2027), effective_trimestrielle(2028)],
+        (2024, 1),
+    )
+    .await;
+    let cid = m.c.seeded.company_id;
+    let normal = code(&pool, cid, ("VN", "CH"), "sale", None, Some("normal")).await;
+    let (id, _) = facture_sans_code(&m, "2027-11-10", "1000.00", "8.10", normal).await;
+    regulariser_en_recu(&m, "2028-01-01", "1000.00", "81.00", normal).await;
+    regler(&m, id, "1081.00", "2028-05-10").await;
+    assert_eq!(du(&formulaire(&m, 2027, 4).await), dec!(0));
+    assert_eq!(du(&formulaire(&m, 2028, 1).await), dec!(81));
+    assert_eq!(du(&formulaire(&m, 2028, 2).await), dec!(0));
+
+    // La même société, 2028 réglée en TDFN.
+    passer_en_tdfn(&pool, cid, 2028).await;
+    let (autre, _) = facture_sans_code(&m, "2027-11-11", "1000.00", "8.10", normal).await;
+    let (produit, due) = (m.c.seeded.accounts["3000"], m.c.tva_due);
+    let (s, b) = post(
+        &m,
+        "/api/v1/journal-entries",
+        ecriture(
+            "2028-05-11",
+            "Régularisation TVA",
+            json!([
+                { "accountId": produit, "debit": "1000.00", "credit": "0" },
+                { "accountId": due, "debit": "81.00", "credit": "0" },
+                { "accountId": produit, "debit": "0", "credit": "1000.00", "vat": vat(normal, "base", 1) },
+                { "accountId": due, "debit": "0", "credit": "81.00", "vat": vat(normal, "tax", 1) },
+            ]),
+        ),
+    )
+    .await;
+    assert_eq!(s, 400, "{b}");
+    regulariser_en_recu(&m, "2027-12-31", "1000.00", "81.00", normal).await;
+    regler(&m, autre, "1081.00", "2028-05-11").await;
+    assert_eq!(du(&formulaire(&m, 2027, 4).await), dec!(81));
 }
