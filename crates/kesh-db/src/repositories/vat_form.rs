@@ -20,7 +20,7 @@
 //!   ([`vat_rates::find_for_category_at_date_historique`]), mémoïsé ;
 //! - [`historique_des_taux`] : tous les taux suisses, pour la diminution d'une
 //!   vente ancienne (décision Q-1-8) ;
-//! - [`pieces_sans_code`] : les pièces écrites sans code TVA avant la 0.31.0, que
+//! - [`pieces_sans_code`] : les pièces écrites sans code TVA avant la 0.32.0, que
 //!   le formulaire ne compte pas — un avis à côté du calcul, jamais une entrée du
 //!   calcul.
 //!
@@ -146,7 +146,7 @@ pub struct PieceSansCode {
 }
 
 /// Les pièces dont l'écriture ne porte **aucun code TVA** et qui manquent au
-/// décompte de la période de `du` à `au`. Surtout celles d'avant la 0.31.0 : une
+/// décompte de la période de `du` à `au`. Surtout celles d'avant la 0.32.0 : une
 /// pièce datée d'une année en contre-prestations reçues, ou en TDFN ou au taux
 /// forfaitaire, s'écrivait alors sans code. La requête ne sait pas pourquoi le
 /// code manque (l'année ou l'inscription a pu être réglée après coup).
