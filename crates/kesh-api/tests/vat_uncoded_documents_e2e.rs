@@ -415,6 +415,61 @@ async fn recu_listees_au_paiement_et_regularisees_au_prorata(pool: MySqlPool) {
     let apres = dec_de(&formulaire(&m, 2027, 2).await["totals"]["inputTax"]);
     assert_eq!(apres - avant, dec!(16.2));
 
+    // Une acquisition réglée : paiement annulé, repassée en brouillon, revalidée et
+    // repayée à la même date, elle porte son code, compte et quitte la liste.
+    let acq = code(
+        &pool,
+        cid,
+        ("Q1", "CH"),
+        "acquisition",
+        Some(400),
+        Some("normal"),
+    )
+    .await;
+    let (q, _) = achat_sans_code(
+        &m,
+        "2027-04-02",
+        json!({ "unitPrice": "100", "vatRate": "0", "vatCodeId": acq }),
+    )
+    .await;
+    payer(&m, q, "2027-06-05").await;
+    let avant = formulaire(&m, 2027, 2).await;
+    assert!(
+        listees(&avant)
+            .iter()
+            .any(|p| p.0 == "supplierInvoice" && p.1 == q)
+    );
+    let (s, b) = post(
+        &m,
+        &format!("/api/v1/supplier-invoices/{q}/settlement/cancel"),
+        json!({}),
+    )
+    .await;
+    assert_eq!(s, 200, "{b}");
+    for geste in ["unvalidate", "validate"] {
+        let (_, f) = get(&m.c, &format!("/api/v1/supplier-invoices/{q}")).await;
+        let version = f.get("version").unwrap_or(&f["invoice"]["version"]);
+        let (s, b) = post(
+            &m,
+            &format!("/api/v1/supplier-invoices/{q}/{geste}"),
+            json!({ "version": version }),
+        )
+        .await;
+        assert_eq!(s, 200, "{geste} : {b}");
+    }
+    payer(&m, q, "2027-06-05").await;
+    let apres = formulaire(&m, 2027, 2).await;
+    assert!(
+        !listees(&apres)
+            .iter()
+            .any(|p| p.0 == "supplierInvoice" && p.1 == q)
+    );
+    assert_eq!(
+        du(&apres) - du(&avant),
+        dec!(8.1),
+        "l'impôt sur les acquisitions"
+    );
+
     // L'avis ne bloque ni le brouillon ni le dépôt.
     let (_, version) = deposer_periode(&m.c, 2027, 2).await;
     assert!(version > 0);
@@ -626,7 +681,11 @@ async fn ouverte_au_changement_de_mode_ou_de_methode(pool: MySqlPool) {
         ),
     )
     .await;
-    assert_eq!(s, 400, "{b}");
+    assert_eq!(
+        (s, code_erreur(&b)),
+        (400, "VAT_TAX_LINE_NOT_ALLOWED"),
+        "{b}"
+    );
     regulariser_en_recu(&m, "2027-12-31", "1000.00", "81.00", normal).await;
     regler(&m, autre, "1081.00", "2028-05-11").await;
     assert_eq!(du(&formulaire(&m, 2027, 4).await), dec!(81));
