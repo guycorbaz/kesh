@@ -224,7 +224,10 @@ describe('VatModeTransitionPanel — les régularisations', () => {
 	});
 
 	it('une année antérieure sans pièce commune se signale et ne bloque pas', async () => {
-		const r = await rendre(vue({ pendingYears: [2025] }));
+		let r = await rendre(vue({ pendingYears: [2025], blockers: ['earlier_transition_pending'], blockingYear: 2026 }));
+		expect(screen.queryByTestId('vat-mode-transition-pending-years')).toBeNull();
+		r.unmount();
+		r = await rendre(vue({ pendingYears: [2025] }));
 		expect(screen.getByTestId('vat-mode-transition-pending-years').textContent).toContain('2025');
 		expect(screen.getByTestId('vat-mode-transition-confirm').hasAttribute('disabled')).toBe(false);
 		r.unmount();
@@ -233,10 +236,11 @@ describe('VatModeTransitionPanel — les régularisations', () => {
 	});
 
 	it('réglée hors méthode : le motif dit s’il manque un montant', async () => {
-		const ignoree = (reason: string) => ({ kind: 'invoice', id: 5, label: 'F-5', reason });
+		const ignoree = (reason: string) => ({ kind: 'invoice', id: 5, label: 'F-5', reason, taxDue: '81.00', inputTax: '0.00' });
 		for (const [reason, attendu] of [
 			['settled_outside_method', 'rien ne manque à vos décomptes'],
-			['settled_outside_method_undeclared', 'n’est dans aucun décompte'],
+			['written_off_outside_method', 'l’est en trop — TVA due 81.00. Faites'],
+			['settled_outside_method_undeclared', 'dans aucun décompte — TVA due 81.00. Faites'],
 		]) {
 			const r = await rendre(vue({ proposal: proposal({ ignored: [ignoree(reason)] }) }));
 			expect(screen.getByTestId('vat-mode-transition-ignored-item').textContent).toContain(attendu);

@@ -6455,8 +6455,7 @@ impl IntoResponse for AppError {
                 reason,
                 pieces,
             } => {
-                let noms: Vec<&str> = pieces.iter().map(|p| p.label.as_str()).collect();
-                let noms = noms.join(", ");
+                let noms = crate::services::transition_tva::noms_des_pieces(&pieces);
                 let mut args = FluentArgs::new();
                 args.set("year", year.to_string());
                 args.set("blockingYear", blocking_year.to_string());

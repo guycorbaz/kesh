@@ -154,15 +154,27 @@ enum Preuve {
     /// `entryNumber`, `entryDate`.
     Ecrite(i64, NaiveDate),
     /// Une transition confirmée sous la 0.30.0, qui n'écrivait ni l'un ni l'autre :
-    /// toutes ses écritures sont datées du 1er janvier de l'année.
+    /// toutes ses écritures sont datées du 1er janvier de l'année. Une autre écriture
+    /// peut l'être aussi (une contre-passation au début de l'exercice suivant) : la
+    /// forme d'une correction est exigée en plus ([`EcritureTrouvee::correction`]).
     PremierJanvier(NaiveDate),
 }
 
+/// L'écriture qu'un identifiant de l'audit désigne aujourd'hui.
+#[derive(Debug, Clone, Copy)]
+struct EcritureTrouvee {
+    numero: i64,
+    date: NaiveDate,
+    /// La forme d'une correction : journal OD, contre-passation d'aucune autre, et au
+    /// moins une ligne au différé (toute correction en porte, code sans impôt compris).
+    correction: bool,
+}
+
 impl Preuve {
-    fn concorde(self, numero: i64, date: NaiveDate) -> bool {
+    fn concorde(self, e: &EcritureTrouvee) -> bool {
         match self {
-            Self::Ecrite(n, d) => (n, d) == (numero, date),
-            Self::PremierJanvier(d) => d == date,
+            Self::Ecrite(n, d) => (n, d) == (e.numero, e.date),
+            Self::PremierJanvier(d) => d == e.date && e.correction,
         }
     }
 }
@@ -237,26 +249,36 @@ async fn transitions_lues(
         .collect::<BTreeSet<_>>()
         .into_iter()
         .collect();
-    let mut trouvees: HashMap<i64, (i64, NaiveDate)> = HashMap::new();
+    let mut trouvees: HashMap<i64, EcritureTrouvee> = HashMap::new();
     for lot in ids.chunks(LOT) {
         let sql = format!(
-            "SELECT id, entry_number, entry_date FROM journal_entries \
-             WHERE company_id = ? AND id IN ({})",
+            "SELECT je.id, je.entry_number, je.entry_date, \
+                    je.journal = 'OD' AND je.reverses_entry_id IS NULL AND EXISTS ( \
+                        SELECT 1 FROM journal_entry_lines l WHERE l.entry_id = je.id \
+                        AND l.vat_role IN ('base_deferred', 'tax_deferred')) \
+             FROM journal_entries je WHERE je.company_id = ? AND je.id IN ({})",
             vec!["?"; lot.len()].join(", ")
         );
-        let mut q = sqlx::query_as::<_, (i64, i64, NaiveDate)>(&sql).bind(company_id);
+        let mut q = sqlx::query_as::<_, (i64, i64, NaiveDate, bool)>(&sql).bind(company_id);
         for id in lot {
             q = q.bind(*id);
         }
-        for (id, numero, date) in q.fetch_all(&mut *conn).await.map_err(map_db_error)? {
-            trouvees.insert(id, (numero, date));
+        for (id, numero, date, correction) in q.fetch_all(&mut *conn).await.map_err(map_db_error)? {
+            trouvees.insert(
+                id,
+                EcritureTrouvee {
+                    numero,
+                    date,
+                    correction,
+                },
+            );
         }
     }
     for t in &mut transitions {
         t.ecritures.retain(|e| {
             trouvees
                 .get(&e.journal_entry_id)
-                .is_some_and(|(n, d)| e.preuve.concorde(*n, *d))
+                .is_some_and(|t| e.preuve.concorde(t))
         });
     }
     Ok(transitions)
@@ -1194,6 +1216,8 @@ struct GesteApres {
     montant: Decimal,
     /// [`EtatApres::deja_dans_le_mode`].
     deja: bool,
+    /// [`EtatApres::encaisse`].
+    encaisse: bool,
 }
 
 /// Story 87-7b1 (AC-2) — une pièce ouverte telle que le cœur la lit : les lignes
@@ -1338,6 +1362,21 @@ async fn lire_la_piece_in(
     })
 }
 
+/// Les restes différés de la pièce sans les écritures `exclues` ; `None` s'ils sont
+/// incohérents.
+async fn cotes_coherents_in(
+    conn: &mut MySqlConnection,
+    company_id: i64,
+    piece: PieceRef,
+    exclues: &BTreeSet<i64>,
+) -> Result<Option<BTreeMap<Cote, vat_transfert::RestesDuCote>>, DbError> {
+    match vat_transfert::restes_de_la_piece_sans_in_tx(conn, company_id, piece, exclues).await {
+        Ok(r) => Ok(Some(r.cotes)),
+        Err(DbError::VatDeferredBalanceInconsistent { .. }) => Ok(None),
+        Err(e) => Err(e),
+    }
+}
+
 /// Le reste différé d'une facture dont l'état lu compte un **règlement groupé** et
 /// laisse un reste dû : le groupe est daté d'avant un règlement saisi avant lui. Ses
 /// lignes ne disent pas la part de la facture, mais il l'a réglée **en entier** : sa
@@ -1382,17 +1421,9 @@ async fn restes_avec_un_groupe_in(
     if exclues.contains(&groupe) || regle != c.ttc {
         return Ok(None);
     }
-    let lire = async |conn: &mut MySqlConnection, exclues: &BTreeSet<i64>| {
-        match vat_transfert::restes_de_la_piece_sans_in_tx(conn, company_id, c.piece, exclues).await
-        {
-            Ok(r) => Ok(Some(r.cotes)),
-            Err(DbError::VatDeferredBalanceInconsistent { .. }) => Ok(None),
-            Err(e) => Err(e),
-        }
-    };
     let mut sans: BTreeSet<i64> = exclues.clone();
     sans.insert(groupe);
-    let Some(mut cotes) = lire(conn, &sans).await? else {
+    let Some(mut cotes) = cotes_coherents_in(conn, company_id, c.piece, &sans).await? else {
         return Ok(None);
     };
     let sources = sources_detaillees(conn, company_id, c.piece).await?;
@@ -1402,7 +1433,7 @@ async fn restes_avec_un_groupe_in(
         .chain(sources.iter().map(|(e, _)| *e))
         .filter(|e| *e >= groupe)
         .collect();
-    let Some(part) = lire(conn, &apres).await? else {
+    let Some(part) = cotes_coherents_in(conn, company_id, c.piece, &apres).await? else {
         return Ok(None);
     };
     for (cote, r) in &part {
@@ -1450,6 +1481,7 @@ async fn lire_les_etats_in(
             ecriture: g.entry_id,
             date: g.date,
             deja_dans_le_mode: g.deja,
+            encaisse: g.encaisse,
             du,
             restes: BTreeMap::new(),
             restes_incoherents: false,
@@ -1606,6 +1638,7 @@ pub async fn pieces_ouvertes_in(
             date,
             montant: ttc,
             deja: deja(PieceRef::SupplierInvoice(id), entry_id),
+            encaisse: true,
         });
         if paiement.is_some_and(|g| !g.deja && g.date <= fin_periode_1) {
             continue;
@@ -1694,13 +1727,15 @@ async fn gestes_des_factures_in(
     company_id: i64,
     fin: NaiveDate,
 ) -> Result<BTreeMap<i64, Vec<GesteApres>>, DbError> {
-    let reglements = "SELECT i.id, je.id, je.entry_date, s.amount FROM invoice_settlements s \
+    let reglements = "SELECT i.id, je.id, je.entry_date, s.amount, \
+                COALESCE(s.write_off_nature, '') NOT IN ('discount', 'bad_debt') \
+         FROM invoice_settlements s \
          JOIN invoices i ON i.id = s.invoice_id \
          JOIN journal_entries je ON je.id = s.journal_entry_id AND je.company_id = i.company_id \
          WHERE i.company_id = ? AND i.date <= ? AND je.entry_date > ?"
         .to_string();
     let avoirs = format!(
-        "SELECT i.id, je.id, je.entry_date, {} FROM credit_notes av \
+        "SELECT i.id, je.id, je.entry_date, {}, FALSE FROM credit_notes av \
          JOIN invoices i ON i.id = av.invoice_id \
          JOIN journal_entries je ON je.id = av.journal_entry_id AND je.company_id = i.company_id \
          WHERE i.company_id = ? AND i.date <= ? AND je.entry_date > ? AND av.status = 'issued'",
@@ -1708,38 +1743,50 @@ async fn gestes_des_factures_in(
     );
     let mut sortie: BTreeMap<i64, Vec<GesteApres>> = BTreeMap::new();
     for sql in [reglements, avoirs] {
-        let lus: Vec<(i64, i64, NaiveDate, Decimal)> = sqlx::query_as(&sql)
+        let lus: Vec<(i64, i64, NaiveDate, Decimal, bool)> = sqlx::query_as(&sql)
             .bind(company_id)
             .bind(fin)
             .bind(fin)
             .fetch_all(&mut *conn)
             .await
             .map_err(map_db_error)?;
-        for (facture, entry_id, date, montant) in lus {
+        for (facture, entry_id, date, montant, encaisse) in lus {
             sortie.entry(facture).or_default().push(GesteApres {
                 entry_id,
                 date,
                 montant,
                 deja: false,
+                encaisse,
             });
         }
     }
     Ok(sortie)
 }
 
-/// Toutes les régularisations de la société, contre-passées comprises : écriture →
-/// geste régularisé (le formulaire, `vat_form::marquer_les_regularisations`).
-pub async fn regularisations_in(
+/// Les familles des gestes régularisés de la société : écriture → geste, pour le geste
+/// lui-même, ses régularisations, contre-passées ou non, et toute contre-passation des
+/// unes et de l'autre (le formulaire, `vat_form::suivre_les_gestes`).
+pub async fn familles_des_gestes_in(
     conn: &mut MySqlConnection,
     company_id: i64,
 ) -> Result<BTreeMap<i64, i64>, DbError> {
     let regularise = |e: &EcritureDeTransition| e.regularise.is_some();
-    Ok(transitions_lues(conn, company_id, None, regularise)
-        .await?
-        .iter()
-        .flat_map(|t| &t.ecritures)
-        .filter_map(|e| Some((e.journal_entry_id, e.regularise?)))
-        .collect())
+    let mut familles: BTreeMap<i64, i64> = BTreeMap::new();
+    for t in transitions_lues(conn, company_id, None, regularise).await? {
+        for e in &t.ecritures {
+            if let Some(geste) = e.regularise {
+                familles.insert(e.journal_entry_id, geste);
+                familles.insert(geste, geste);
+            }
+        }
+    }
+    let ids: BTreeSet<i64> = familles.keys().copied().collect();
+    for (id, origine, _) in ecritures_et_contre_passations(conn, company_id, &ids).await? {
+        if let Some(geste) = origine.and_then(|o| familles.get(&o).copied()) {
+            familles.entry(id).or_insert(geste);
+        }
+    }
+    Ok(familles)
 }
 
 /// Les régularisations **vivantes** des `transitions` : `(écriture, geste
@@ -1765,6 +1812,9 @@ async fn regularisations_vivantes_in(
         existantes.contains(&e.journal_entry_id) && !contre_passees.contains(&e.journal_entry_id)
     });
     liees.sort_by_key(|(e, _)| e.journal_entry_id);
+    // Une transition confirmée de nouveau après une restauration peut nommer les mêmes
+    // écritures, numéro et date compris, qu'une trace d'avant.
+    liees.dedup_by_key(|(e, _)| e.journal_entry_id);
     Ok(liees)
 }
 
@@ -2608,7 +2658,9 @@ pub(crate) async fn avis_de_l_annulation_in(
 /// année dont la transition active a été confirmée **après** lui, qu'il précède la fin
 /// de sa première période, et dont elle ne corrige donc pas la part rouverte d'une des
 /// `pieces` — codée et antérieure à l'année. Un règlement passé pendant une transition
-/// de cette année contre-passée depuis est déjà compté dans la correction.
+/// de cette année contre-passée depuis est déjà compté dans la correction. Vaut aussi
+/// pour un règlement postérieur daté d'un jour sans TVA par écriture : la transition
+/// avait écarté sa pièce, que l'annulation rend corrigible.
 async fn transition_a_reprendre_in(
     conn: &mut MySqlConnection,
     company_id: i64,
@@ -2618,11 +2670,12 @@ async fn transition_a_reprendre_in(
 ) -> Result<Option<i32>, DbError> {
     use chrono::Datelike;
 
+    let hors_methode = !super::vat_settings::tva_par_ecriture_on(conn, company_id, date).await?;
     let transitions = transitions_lues(conn, company_id, None, |_| true).await?;
     let annees: BTreeSet<i32> = transitions
         .iter()
         .filter_map(|t| i32::try_from(t.year).ok())
-        .filter(|y| *y >= date.year())
+        .filter(|y| hors_methode || *y >= date.year())
         .collect();
     if annees.is_empty() {
         return Ok(None);
@@ -2635,7 +2688,7 @@ async fn transition_a_reprendre_in(
             .and_then(|a| a.reglage())
             .and_then(|r| vat_form::periode(annee, r.periodicity, 1))
             .map(|p| p.au);
-        if fin.is_none_or(|fin| date > fin) {
+        if fin.is_none_or(|fin| date > fin && !hors_methode) {
             continue;
         }
         let premiere = transition_active_in(conn, company_id, annee)
@@ -3342,21 +3395,27 @@ mod tests {
 
     #[test]
     fn details_relus() {
+        let janvier = premier_janvier(2027).unwrap();
         let d = serde_json::json!({ "entries": [
             { "journalEntryId": 7, "pieceKind": "invoice", "pieceId": 3 },
-            { "journalEntryId": 8, "pieceKind": "supplierInvoice", "pieceId": 4 },
+            { "journalEntryId": 8, "pieceKind": "supplierInvoice", "pieceId": 4,
+              "regularizes": 7, "entryNumber": 12, "entryDate": "2027-01-01" },
             { "journalEntryId": 9, "pieceKind": "x", "pieceId": 4 },
         ]});
         assert_eq!(
-            ecritures_des_details(&d),
+            ecritures_des_details(&d, 2027),
             vec![
                 EcritureDeTransition {
                     journal_entry_id: 7,
-                    piece: PieceRef::Invoice(3)
+                    piece: PieceRef::Invoice(3),
+                    regularise: None,
+                    preuve: Preuve::PremierJanvier(janvier),
                 },
                 EcritureDeTransition {
                     journal_entry_id: 8,
-                    piece: PieceRef::SupplierInvoice(4)
+                    piece: PieceRef::SupplierInvoice(4),
+                    regularise: Some(7),
+                    preuve: Preuve::Ecrite(12, janvier),
                 },
             ]
         );

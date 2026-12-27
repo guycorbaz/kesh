@@ -28,6 +28,7 @@ export type VatTransitionIgnoredReason =
 	| 'already_deferred'
 	| 'inconsistent_remaining'
 	| 'settled_outside_method'
+	| 'written_off_outside_method'
 	| 'settled_outside_method_undeclared';
 
 /** Les blocages de la confirmation, liste close (87-3a, AC-6). */
@@ -91,6 +92,9 @@ export interface VatTransitionIgnored {
 	id: number;
 	label: string;
 	reason: VatTransitionIgnoredReason | string;
+	/** La TVA due et l'impôt préalable à faire vérifier ; `null` pour un motif qui n'en laisse pas. */
+	taxDue?: string | null;
+	inputTax?: string | null;
 }
 
 /** Des totaux signés, à deux décimales. */

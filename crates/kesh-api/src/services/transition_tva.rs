@@ -258,11 +258,7 @@ async fn proposition_in(
     let sans_comptes = proposer(sens, &pieces, ComptesCibles::default());
     let mut refusees = BTreeSet::new();
     for date in sans_comptes.dates_des_regularisations() {
-        let servie = match vat_settings::status_at_on(conn, company_id, date).await? {
-            StatutTva::NonAssujetti { .. } => false,
-            StatutTva::Assujetti { reglage, .. } => !reglage.method.impot_au_decompte(),
-        };
-        if !servie {
+        if !vat_settings::tva_par_ecriture_on(conn, company_id, date).await? {
             refusees.insert(date);
         }
     }
@@ -274,6 +270,23 @@ async fn proposition_in(
         blockers,
         ouvertes: pieces.iter().map(|p| p.piece).collect(),
     })
+}
+
+/// Au plus tant de pièces nommées dans une phrase ; la réponse les porte toutes.
+const PIECES_NOMMEES: usize = 10;
+
+/// Les libellés des pièces pour une phrase, bornés : « F-1, F-2 (+3) ».
+pub fn noms_des_pieces(pieces: &[PieceNommee]) -> String {
+    let noms: Vec<&str> = pieces
+        .iter()
+        .take(PIECES_NOMMEES)
+        .map(|p| p.label.as_str())
+        .collect();
+    let noms = noms.join(", ");
+    match pieces.len().saturating_sub(PIECES_NOMMEES) {
+        0 => noms,
+        reste => format!("{noms} (+{reste})"),
+    }
 }
 
 /// Une transition d'une autre année à traiter avant celle-ci.
@@ -445,6 +458,10 @@ pub struct IgnoreeVue {
     pub id: i64,
     pub label: String,
     pub reason: &'static str,
+    /// La TVA due et l'impôt préalable à faire vérifier, à deux décimales, positifs ;
+    /// `null` pour un motif qui n'en laisse pas ([`PieceIgnoree::impots`]).
+    pub tax_due: Option<String>,
+    pub input_tax: Option<String>,
 }
 
 impl IgnoreeVue {
@@ -455,6 +472,8 @@ impl IgnoreeVue {
             id: i.piece.id,
             label: i.label.clone(),
             reason: i.motif.as_str(),
+            tax_due: i.impots.map(|(due, _)| deux(due)),
+            input_tax: i.impots.map(|(_, prealable)| deux(prealable)),
         }
     }
 

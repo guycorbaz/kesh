@@ -7,7 +7,8 @@
  */
 import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 import { formatSwissDate } from '$lib/shared/utils/swiss-date';
-import type { VatModeTransition } from './vat-mode-transition.types';
+import { formatReportAmount } from '$lib/features/reports/reports.api';
+import type { VatModeTransition, VatTransitionIgnored } from './vat-mode-transition.types';
 
 /** Le texte générique d'une valeur inconnue, code en détail. */
 export function inconnu(code: string): string {
@@ -97,8 +98,32 @@ export function pieceHref(kind: string, id: number): string | null {
 	}
 }
 
+/** La TVA à faire vérifier d'une pièce non corrigée, sans les montants nuls : « TVA due 81.00 ». */
+function montantsAVerifier(ignoree: VatTransitionIgnored): string {
+	const utile = (v: string | null | undefined): v is string => v != null && Number(v) !== 0;
+	const parts: string[] = [];
+	if (utile(ignoree.taxDue)) {
+		parts.push(i18nMsg('vat-mode-transition-ignored-amount-tax-due', 'TVA due { $amount }', { amount: formatReportAmount(ignoree.taxDue) }));
+	}
+	if (utile(ignoree.inputTax)) {
+		parts.push(i18nMsg('vat-mode-transition-ignored-amount-input-tax', 'impôt préalable { $amount }', { amount: formatReportAmount(ignoree.inputTax) }));
+	}
+	return parts.join(', ');
+}
+
+/** Au plus tant de pièces nommées dans une phrase. */
+const PIECES_NOMMEES = 10;
+
+/** Les libellés de pièces pour une phrase, bornés : « F-1, F-2 (+3) ». */
+function nomsDesPieces(pieces: readonly { label: string }[]): string {
+	const noms = pieces.slice(0, PIECES_NOMMEES).map((p) => p.label).join(', ');
+	const reste = pieces.length - PIECES_NOMMEES;
+	return reste > 0 ? `${noms} (+${reste})` : noms;
+}
+
 /** Le motif d'une pièce non corrigée (AC-3). */
-export function ignoredReasonLabel(reason: string): string {
+export function ignoredReasonLabel(ignoree: VatTransitionIgnored): string {
+	const { reason } = ignoree;
 	switch (reason) {
 		case 'not_coded':
 			return i18nMsg('vat-mode-transition-ignored-not-coded', 'non codée : recodez-la d’abord');
@@ -117,12 +142,19 @@ export function ignoredReasonLabel(reason: string): string {
 		case 'settled_outside_method':
 			return i18nMsg(
 				'vat-mode-transition-ignored-settled-outside-method',
-				'réglée, soldée ou annulée depuis à une date sans TVA par écriture (taux net, taux forfaitaire ou hors inscription) : sa TVA reste déclarée à sa facturation, rien ne manque à vos décomptes et vous n’avez rien à faire',
+				'encaissée ou payée depuis, à une date sans TVA par écriture (taux net, taux forfaitaire ou hors inscription) : sa TVA reste déclarée à sa facturation, rien ne manque à vos décomptes et vous n’avez rien à faire',
+			);
+		case 'written_off_outside_method':
+			return i18nMsg(
+				'vat-mode-transition-ignored-written-off-outside-method',
+				'soldée sans encaissement (escompte, perte) ou annulée par un avoir depuis, à une date sans TVA par écriture (taux net, taux forfaitaire ou hors inscription) : la TVA déclarée à sa facturation l’est en trop — { $amounts }. Faites vérifier ce point : elle est à corriger par une écriture à la première période de l’année de cette transition',
+				{ amounts: montantsAVerifier(ignoree) },
 			);
 		case 'settled_outside_method_undeclared':
 			return i18nMsg(
 				'vat-mode-transition-ignored-settled-outside-method-undeclared',
-				'réglée, soldée ou annulée depuis à une date sans TVA par écriture (taux net, taux forfaitaire ou hors inscription) : sa TVA différée n’est dans aucun décompte. Faites vérifier ce point : elle se déclare à la première période de l’année de cette transition',
+				'réglée, soldée ou annulée depuis, à une date sans TVA par écriture (taux net, taux forfaitaire ou hors inscription) : une part de sa TVA n’est dans aucun décompte — { $amounts }. Faites vérifier ce point : la TVA due est à déclarer, l’impôt préalable à déduire, par une écriture à la première période de l’année de cette transition',
+				{ amounts: montantsAVerifier(ignoree) },
 			);
 		default:
 			return inconnu(reason);
@@ -152,7 +184,7 @@ export function blockerLabel(blocker: string, vue: VatModeTransition): string {
 	const annees = {
 		year: y,
 		blockingYear: String(vue.blockingYear ?? ''),
-		pieces: vue.blockingPieces.map((p) => p.label).join(', '),
+		pieces: nomsDesPieces(vue.blockingPieces),
 	};
 	switch (blocker) {
 		case 'year_not_started':
@@ -196,7 +228,7 @@ export function blockerLabel(blocker: string, vue: VatModeTransition): string {
 		case 'regularization_period_filed':
 			return i18nMsg(
 				'vat-mode-transition-blocker-regularization-period-filed',
-				'Un règlement à régulariser tombe dans une période déposée ({ $periods }) : un administrateur la rouvre d’abord.',
+				'Une opération à régulariser tombe dans une période déposée ({ $periods }) : un administrateur la rouvre d’abord.',
 				{ periods: vue.filedPeriods.map((p) => `${formatSwissDate(p.from)} – ${formatSwissDate(p.to)}`).join(', ') },
 			);
 		case 'regularization_fiscal_year_unavailable':

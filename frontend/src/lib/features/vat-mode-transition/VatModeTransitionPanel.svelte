@@ -453,7 +453,7 @@
 						{#if proposition.regularizationTotals}
 							<Table.Row
 								><Table.Cell colspan={9} class="text-sm"
-									>{i18nMsg('vat-mode-transition-totals-regularizations', 'Régularisations, à la date des règlements')}</Table.Cell
+									>{i18nMsg('vat-mode-transition-totals-regularizations', 'Régularisations, à la date des opérations')}</Table.Cell
 								></Table.Row
 							>
 							{@render pied(proposition.regularizationTotals, '-regularizations')}
@@ -470,7 +470,7 @@
 							{@const href = pieceHref(g.kind, g.id)}
 							<li data-testid="vat-mode-transition-ignored-item" data-reason={g.reason}>
 								{pieceKindLabel(g.kind)}
-								{' '}{#if href}<a class={LINK_CLASS} {href}>{g.label}</a>{:else}{g.label}{/if}{' — '}{ignoredReasonLabel(g.reason)}
+								{' '}{#if href}<a class={LINK_CLASS} {href}>{g.label}</a>{:else}{g.label}{/if}{' — '}{ignoredReasonLabel(g)}
 								{#if g.reason === 'not_coded'}
 									{' '}<a class={LINK_CLASS} href="/journal-entries/vat-recoding" data-testid="vat-mode-transition-recoding-link"
 										>{i18nMsg('vat-mode-transition-recoding-link', 'Recoder la TVA des écritures')}</a
@@ -482,12 +482,12 @@
 				</div>
 			{/if}
 
-			{#if vue.pendingYears.length > 0}
+			{#if vue.pendingYears.length > 0 && vue.blockingYear === null}
 				<div class="mt-3">
 					<Notice tone="attention" data-testid="vat-mode-transition-pending-years">
 						{i18nMsg(
 							'vat-mode-transition-pending-years',
-							'Transition non passée pour : { $years }. Elle est sans effet sur celle-ci, qui peut se confirmer : aucune facture n’est concernée par les deux. Si vous l’avez déjà déclarée hors de Kesh, vous n’avez rien à faire ; sinon, passez-la aussi.',
+							'Transition non passée pour : { $years }. Elle est sans effet sur celle-ci : aucune facture n’est concernée par les deux. Si vous l’avez déjà déclarée hors de Kesh, vous n’avez rien à faire ; sinon, passez-la aussi.',
 							{ years: vue.pendingYears.join(', ') },
 						)}
 					</Notice>
@@ -566,7 +566,7 @@
 					</p>
 					{#if proposition.regularizationTotals}
 						<p data-testid="vat-mode-transition-dialog-regularizations">
-							{i18nMsg('vat-mode-transition-dialog-regularizations', 'Régularisations des règlements postérieurs à la première période, chacune à sa date — TVA due : { $taxDue } ; impôt préalable : { $inputTax }.', {
+							{i18nMsg('vat-mode-transition-dialog-regularizations', 'Régularisations des opérations postérieures à la première période, chacune à sa date — TVA due : { $taxDue } ; impôt préalable : { $inputTax }.', {
 								taxDue: montant(proposition.regularizationTotals.taxDue),
 								inputTax: montant(proposition.regularizationTotals.inputTax),
 							})}

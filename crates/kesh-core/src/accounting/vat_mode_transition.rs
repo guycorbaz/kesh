@@ -238,6 +238,9 @@ pub struct EtatApres {
     /// part reste dans la correction du 1er janvier, sans régularisation. L'appelant
     /// ne compte son écriture dans aucun reste.
     pub deja_dans_le_mode: bool,
+    /// `false` pour un geste qui éteint le dû en **diminuant la contre-prestation** :
+    /// escompte, perte, avoir ; `true` pour tout autre (la TVA reste due).
+    pub encaisse: bool,
     pub du: Decimal,
     pub restes: BTreeMap<Cote, RestesDuCote>,
     pub restes_incoherents: bool,
@@ -505,12 +508,16 @@ pub enum MotifIgnore {
     DejaDifferee,
     /// Reste incohérent (refus de 87-2a) : l'écart se voit à la concordance.
     ResteIncoherent,
-    /// Convenu → reçu : un geste d'après la première période est daté d'un jour où
-    /// aucune TVA ne s'écrit ligne à ligne (taux net, taux forfaitaire, hors
-    /// inscription) : la pièce garde la TVA déclarée à sa facturation, rien ne manque.
+    /// Convenu → reçu : la pièce a été encaissée, ou payée, après la première période,
+    /// un jour où aucune TVA ne s'écrit ligne à ligne (taux net, taux forfaitaire, hors
+    /// inscription) : elle garde la TVA déclarée à sa facturation, rien ne manque.
     HorsMethode,
-    /// Reçu → convenu : de même, mais la TVA de la pièce n'est encore déclarée nulle
-    /// part ; à faire vérifier.
+    /// Convenu → reçu : de même, mais par un escompte, une perte ou un avoir, qu'aucun
+    /// décompte ne compte : la TVA de sa facturation reste déclarée en trop
+    /// ([`PieceIgnoree::impots`]).
+    HorsMethodeEnTrop,
+    /// Reçu → convenu : de même, par tout geste ; la TVA différée de la pièce n'est
+    /// déclarée nulle part pour ce montant ([`PieceIgnoree::impots`]).
     HorsMethodeNonDeclaree,
 }
 
@@ -523,6 +530,7 @@ impl MotifIgnore {
             Self::DejaDifferee => "already_deferred",
             Self::ResteIncoherent => "inconsistent_remaining",
             Self::HorsMethode => "settled_outside_method",
+            Self::HorsMethodeEnTrop => "written_off_outside_method",
             Self::HorsMethodeNonDeclaree => "settled_outside_method_undeclared",
         }
     }
@@ -534,6 +542,9 @@ pub struct PieceIgnoree {
     pub piece: PieceTransition,
     pub label: String,
     pub motif: MotifIgnore,
+    /// `(TVA due, impôt préalable)` à faire vérifier, positifs : la part éteinte par
+    /// les gestes hors méthode. `None` pour un motif qui n'en laisse pas.
+    pub impots: Option<(Decimal, Decimal)>,
 }
 
 /// Un lot de parts = **un appel** de `lignes_de_transfert` (C-3a-20) : un côté,
@@ -569,6 +580,8 @@ pub struct Regularisation {
     /// L'écriture du geste régularisé : le lien écrit à l'audit.
     pub ecriture: i64,
     pub date: NaiveDate,
+    /// [`EtatApres::encaisse`].
+    pub encaisse: bool,
     pub lots: Vec<LotDeParts>,
 }
 
@@ -612,21 +625,41 @@ impl Proposition {
     /// le 1er janvier sans la régularisation compterait sa TVA une fois de trop ou de
     /// moins.
     pub fn ecarter(mut self, sens: SensTransition, refusees: &BTreeSet<NaiveDate>) -> Self {
-        let motif = match sens {
-            SensTransition::ConvenuVersRecu => MotifIgnore::HorsMethode,
-            SensTransition::RecuVersConvenu => MotifIgnore::HorsMethodeNonDeclaree,
-        };
         let (dehors, dedans): (Vec<_>, Vec<_>) = self
             .pieces
             .into_iter()
             .partition(|p| p.regularisations.iter().any(|r| refusees.contains(&r.date)));
         self.pieces = dedans;
-        self.ignorees
-            .extend(dehors.into_iter().map(|p| PieceIgnoree {
+        self.ignorees.extend(dehors.into_iter().map(|p| {
+            // Au convenu, un encaissement ne change rien à ce qui a été déclaré.
+            let a_verifier: Vec<&Regularisation> = p
+                .regularisations
+                .iter()
+                .filter(|r| refusees.contains(&r.date))
+                .filter(|r| sens == SensTransition::RecuVersConvenu || !r.encaisse)
+                .collect();
+            let impot = |cote| {
+                a_verifier
+                    .iter()
+                    .flat_map(|r| &r.lots)
+                    .filter(|l| l.cote == cote)
+                    .flat_map(|l| &l.parts_imposees)
+                    .map(|x| x.impot)
+                    .sum::<Decimal>()
+            };
+            PieceIgnoree {
+                motif: match sens {
+                    SensTransition::RecuVersConvenu => MotifIgnore::HorsMethodeNonDeclaree,
+                    SensTransition::ConvenuVersRecu if a_verifier.is_empty() => {
+                        MotifIgnore::HorsMethode
+                    }
+                    SensTransition::ConvenuVersRecu => MotifIgnore::HorsMethodeEnTrop,
+                },
+                impots: (!a_verifier.is_empty()).then(|| (impot(Cote::Vente), impot(Cote::Achat))),
                 piece: p.piece,
                 label: p.label,
-                motif,
-            }));
+            }
+        }));
         self
     }
 }
@@ -692,6 +725,7 @@ pub fn proposer(
             piece: p.piece,
             label: p.label.clone(),
             motif,
+            impots: None,
         };
         if p.restes_incoherents || p.apres.iter().any(|e| e.restes_incoherents) {
             sortie.ignorees.push(ignorer(MotifIgnore::ResteIncoherent));
@@ -827,6 +861,7 @@ fn repartir(
         .map(|(e, m)| Regularisation {
             ecriture: e.ecriture,
             date: e.date,
+            encaisse: e.encaisse,
             lots: en_lots(sens, genre, m),
         })
         .collect();

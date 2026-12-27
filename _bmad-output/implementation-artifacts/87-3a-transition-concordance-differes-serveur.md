@@ -1524,3 +1524,11 @@ Modifiés : `kesh-core` (`accounting/mod.rs`, `vat_concordance.rs`, `vat_form.rs
   M-2, un règlement groupé daté d'avant un partiel saisi avant lui (`restes_avec_un_groupe_in`) ; M-3, l'annulation
   d'un règlement que la transition ne régularisait pas avertit (`VAT_TRANSITION_TO_RECONFIRM`). LOW des deux revues
   traités. Ce qui a tourné est au compte rendu du commit.
+- 2026-12-27 — **Correctif des transitions tardives, passe ciblée d'intégrité P2** : 0/0/0/8, les huit LOW traités —
+  l'ancien format d'audit exige la forme d'une correction (journal OD, aucune contre-passation, une ligne au différé) ;
+  une régularisation nommée deux fois ne se contre-passe qu'une ; l'annulation d'un règlement d'une année sans TVA par
+  écriture avertit aussi (`VAT_TRANSITION_TO_RECONFIRM`) ; motif et textes.
+- 2026-12-27 — **Même correctif, passe ciblée des calculs P2** : 0/0/4/4. M-1 et M-2 — les chiffres 200 et 235 d'un
+  geste régularisé suivent une seule règle, la somme nette des écritures d'avant par geste et par code, contre-passations
+  comprises (`suivre_les_gestes`) ; M-3 et L-2 — trois motifs hors méthode au lieu de deux, avec le montant ; M-4 (part
+  sans impôt soldée en perte) et L-1 (geste replié sans code) : écrits au manuel, non corrigés ; L-3, L-4 en tests.

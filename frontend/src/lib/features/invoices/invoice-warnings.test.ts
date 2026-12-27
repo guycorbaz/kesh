@@ -77,13 +77,13 @@ describe('avertissements de l’autoliquidation (AC-4)', () => {
 				CTX,
 			),
 		).toBe(
-			'L’écriture n° 42 de la transition TVA 2027, qui régularisait l’opération annulée, a été contre-passée avec elle, au 10.05.2027. Vous n’avez rien d’autre à corriger.',
+			'L’écriture n° 42 de la transition TVA 2027, qui régularisait l’opération annulée, a été contre-passée avec elle, au 10.05.2027.',
 		);
 	});
 
 	it('VAT_TRANSITION_TO_RECONFIRM : l’année et le geste', () => {
 		const t = texteDAvertissement({ code: 'VAT_TRANSITION_TO_RECONFIRM', details: { year: 2027 } }, CTX);
-		expect(t).toContain('La transition TVA 2027 a été confirmée après ce règlement');
+		expect(t).toContain('La transition TVA 2027 a été confirmée après l’opération annulée');
 		expect(t).toContain('Contre-passez toutes les écritures de cette transition, puis confirmez-la de nouveau');
 	});
 

@@ -26,8 +26,8 @@
 use chrono::{Datelike, NaiveDate};
 use kesh_core::accounting::vat_form::{
     EntreeFormulaire, FormulaireTva, MotifFormulaireIndisponible, PeriodeCalendaire,
-    bornes_assujetties, calculer_formulaire, est_provisoire, marquer_les_regularisations,
-    motif_d_indisponibilite, periode, periodes_de_l_annee,
+    bornes_assujetties, calculer_formulaire, est_provisoire, motif_d_indisponibilite, periode,
+    periodes_de_l_annee, suivre_les_gestes,
 };
 use kesh_core::accounting::vat_settings::{Inscription, ReglageAnnee, inscription_a_la_date};
 use kesh_db::entities::VatRegistration;
@@ -174,9 +174,9 @@ pub(crate) async fn entree_de_la_periode_sur(
 ) -> Result<EntreeFormulaire, AppError> {
     let mut lignes =
         vat_form::lignes_codees_suisses(&mut *conn, company_id, periode.du, periode.au).await?;
-    marquer_les_regularisations(
+    suivre_les_gestes(
         &mut lignes,
-        &vat_mode_transitions::regularisations_in(conn, company_id).await?,
+        &vat_mode_transitions::familles_des_gestes_in(conn, company_id).await?,
     );
     let codes = vat_form::codes_des_lignes(&mut *conn, company_id, &lignes).await?;
     let taux = vat_form::taux_des_lignes(conn, company_id, &lignes, &codes).await?;

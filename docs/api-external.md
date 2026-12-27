@@ -1655,10 +1655,13 @@ confirme. `year` est la première année du nouveau mode (`N`).
   d'une année en contre-prestations reçues : ni la transition ni le recodage ne la corrigent, elle ne bloque pas et
   n'entre pas au calcul ; à corriger par une écriture, manuel d'administration, « Les factures déjà écrites sans code
   TVA »), `already_deferred` (toute la TVA du reste dû est déjà au différé), `inconsistent_remaining` (différé incohérent),
-  `settled_outside_method` et `settled_outside_method_undeclared` (réglée, soldée ou annulée depuis à une date sans
-  TVA par écriture — année en TDFN ou au taux forfaitaire, hors inscription ; la pièce entière est écartée, les autres
-  se corrigent : convenu → reçu, sa TVA reste déclarée à sa facturation, rien ne manque ; reçu → convenu, sa TVA
-  différée n'est dans aucun décompte, à déclarer à la première période de `N`) ;
+  et trois motifs d'une pièce réglée, soldée ou annulée depuis à une date sans TVA par écriture (année en TDFN ou au taux
+  forfaitaire, hors inscription), écartée en entier, les autres se corrigeant : `settled_outside_method` (convenu →
+  reçu, encaissée ou payée : sa TVA reste déclarée à sa facturation, rien ne manque), `written_off_outside_method`
+  (convenu → reçu, escompte, perte ou avoir : la TVA de sa facturation reste déclarée en trop) et
+  `settled_outside_method_undeclared` (reçu → convenu : une part de sa TVA n'est dans aucun décompte) ; ces deux
+  derniers portent `taxDue` et `inputTax`, les montants à corriger par une écriture à la première période de `N`, `null`
+  pour les autres motifs ;
   `totals` signés, à deux décimales : négatifs pour `agreed_to_received`, positifs pour `received_to_agreed`. Une ligne
   dont le compte cible n'est pas résolu porte `accountId` et `accountNumber` à `null`. `blockers` (liste close ;
   chacun est un refus que la `POST` rendrait) : `year_not_started`, `vat_payable_account_missing`,
@@ -1709,10 +1712,10 @@ confirme. `year` est la première année du nouveau mode (`N`).
   un seul peut avoir le rôle ; Kesh ne peut pas confirmer, à faire vérifier.
 - **Annulation d'un règlement régularisé** (escompte et perte compris, dé-rapprochement compris) : Kesh contre-passe
   avec lui, dans la même transaction et à la même date, **sa seule** régularisation ; les autres règlements de la pièce
-  gardent la leur. Au formulaire, une régularisation se retire du chiffre même de son geste (200 ou 235). La réponse porte dans `warnings` `VAT_TRANSITION_REGULARIZATION_REVERSED`, `details { year, date,
+  gardent la leur. Au formulaire, une régularisation, et sa contre-passation, se retirent du chiffre où se trouve ce qu'elles annulent (200 ou 235). La réponse porte dans `warnings` `VAT_TRANSITION_REGULARIZATION_REVERSED`, `details { year, date,
   journalEntryId, entryNumber, reversalJournalEntryId }`, et l'audit `journal_entry.reversed` de la régularisation
   `cancelledSettlementEntryId`. Annuler un règlement que la transition, confirmée après lui, ne régularisait pas (daté
-  au plus de la fin de la première période de `N`) rend l'avertissement `VAT_TRANSITION_TO_RECONFIRM`, `details {
+  au plus de la fin de la première période de `N`, ou d'un jour sans TVA par écriture, dont la pièce avait été écartée) rend l'avertissement `VAT_TRANSITION_TO_RECONFIRM`, `details {
   year }` : la part rouverte n'est pas corrigée ; contre-passer toutes les écritures de cette transition, puis la
   confirmer de nouveau. Une pièce contre-passée seule n'est pas reprise tant que la transition reste active. Période déposée ou verrouillée, exercice clos : les refus de l'annulation, rien d'écrit.
 - **Annulation** : par la contre-passation ordinaire (`POST /journal-entries/{id}/reverse`) d'une écriture de chaque

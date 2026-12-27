@@ -731,6 +731,18 @@ pub fn motif_d_indisponibilite(
 // Entrée du calcul (AC-14)
 // ---------------------------------------------------------------------------
 
+/// La place d'une ligne dans la suite d'un geste régularisé ([`suivre_les_gestes`]).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum SuiteDeGeste {
+    /// Aucun geste régularisé, ou sa première écriture : la règle ordinaire.
+    #[default]
+    Aucune,
+    /// Rien à annuler avant elle : au 200 si elle est au crédit, au 235 sinon.
+    Declare,
+    /// Elle retire la base que les écritures d'avant ont portée, de son chiffre même.
+    Annule,
+}
+
 /// Une ligne d'écriture codée, telle que la lecture (83-1b) la rend. Montants en
 /// CHF (devise principale) : le montant en devise n'est pas lu (AC-11).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -764,11 +776,9 @@ pub struct LigneCodeeLue {
     /// et n'est donc jamais avertie pour un taux d'une autre période (Story 83-4a,
     /// décision Q-4a-1, C-4a-14).
     pub est_contre_passation: bool,
-    /// La ligne régularise un geste (encaissement, perte, avoir…) de la même période
-    /// à une transition de mode confirmée en retard, et **annule** la base que ce
-    /// geste y a portée : elle se retire du chiffre même du geste (200 ou 235).
-    /// Posé par [`marquer_les_regularisations`].
-    pub annule_un_geste: bool,
+    /// Ce que la ligne fait de la base des écritures d'avant de son geste régularisé.
+    /// Posé par [`suivre_les_gestes`].
+    pub suite_de_geste: SuiteDeGeste,
     /// Story 87-2a (AC-14, C-2a-8 ; revue de code P1, M-1) — la ligne appartient
     /// à un **groupe de transfert** (son groupe porte une ligne `tax_deferred` à
     /// base déclarée, que la lecture du formulaire ne rend pas) : comme une
@@ -2548,41 +2558,46 @@ fn sommes_235_par_periode(e: &EntreeFormulaire, lines: &[LigneDuFormulaire]) -> 
     sommes.into_values().collect()
 }
 
-/// Marque les lignes de `lignes` qui annulent la base d'un geste
-/// ([`LigneCodeeLue::annule_un_geste`]) : celles d'une régularisation
-/// (`regularisations` : écriture → geste régularisé) dont le geste — ou une
-/// régularisation antérieure du même geste, à une autre transition — porte, sous le
-/// même code, une base de sens contraire. Une régularisation dont le geste n'a rien
-/// déclaré (convenu → reçu, un règlement) garde le chiffre de son sens : c'est elle
-/// qui déclare. Le geste est de la même date, donc des mêmes `lignes`. Les autres
-/// lignes ne changent pas.
-pub fn marquer_les_regularisations(
-    lignes: &mut [LigneCodeeLue],
-    regularisations: &BTreeMap<i64, i64>,
-) {
-    if regularisations.is_empty() {
-        return;
-    }
-    let gestes: BTreeSet<i64> = regularisations.values().copied().collect();
-    let au_credit = |l: &LigneCodeeLue| l.credit > l.debit;
-    // (geste, code, au crédit) → la première écriture qui porte cette base.
-    let mut sens: BTreeMap<(i64, i64, bool), i64> = BTreeMap::new();
+/// Dit de chaque écriture d'une **famille** ce qu'elle fait de la base des
+/// précédentes ([`SuiteDeGeste`]). Une famille (`familles` : écriture → geste) : un
+/// geste régularisé à une transition de mode confirmée en retard, ses régularisations,
+/// et leurs contre-passations, toutes de la même date.
+///
+/// Une seule règle, sur la **somme nette** des écritures d'avant, par famille et par
+/// code : de sens contraire, la base s'en retire ; sinon elle déclare. L'impôt et la
+/// base d'un code ont le même sens, la somme prend les deux ; un reste d'arrondi
+/// (moins de la moitié de la base jugée) ne compte pas. La première écriture de la
+/// famille garde la règle ordinaire, comme toute ligne hors d'une famille.
+pub fn suivre_les_gestes(lignes: &mut [LigneCodeeLue], familles: &BTreeMap<i64, i64>) {
+    // (geste, code) → écriture → somme nette, par écriture croissante.
+    let mut nettes: BTreeMap<(i64, i64), BTreeMap<i64, Decimal>> = BTreeMap::new();
     for l in lignes.iter() {
-        let geste = match regularisations.get(&l.entry_id) {
-            Some(g) => *g,
-            None if gestes.contains(&l.entry_id) => l.entry_id,
-            None => continue,
-        };
-        let premiere = sens
-            .entry((geste, l.vat_code_id, au_credit(l)))
-            .or_insert(l.entry_id);
-        *premiere = l.entry_id.min(*premiere);
+        if let Some(geste) = familles.get(&l.entry_id) {
+            *nettes
+                .entry((*geste, l.vat_code_id))
+                .or_default()
+                .entry(l.entry_id)
+                .or_default() += l.credit - l.debit;
+        }
+    }
+    let mut suites: BTreeMap<(i64, i64), SuiteDeGeste> = BTreeMap::new();
+    for ((_, code), ecritures) in &nettes {
+        let mut avant: Option<Decimal> = None;
+        for (ecriture, s) in ecritures {
+            let suite = match avant {
+                None => SuiteDeGeste::Aucune,
+                Some(n) if n * *s < Decimal::ZERO && n.abs() + n.abs() > s.abs() => {
+                    SuiteDeGeste::Annule
+                }
+                Some(_) => SuiteDeGeste::Declare,
+            };
+            suites.insert((*ecriture, *code), suite);
+            avant = Some(avant.unwrap_or_default() + *s);
+        }
     }
     for l in lignes {
-        if let Some(geste) = regularisations.get(&l.entry_id) {
-            l.annule_un_geste = sens
-                .get(&(*geste, l.vat_code_id, !au_credit(l)))
-                .is_some_and(|e| *e < l.entry_id);
+        if let Some(suite) = suites.get(&(l.entry_id, l.vat_code_id)) {
+            l.suite_de_geste = *suite;
         }
     }
 }
@@ -2599,9 +2614,9 @@ pub fn marquer_les_regularisations(
 /// contre-passation (vente imposable annulée) reste au 235 avec `−s`, et un code
 /// de chiffre fixe 235 y va toujours : ces deux cas ne changent pas.
 ///
-/// `annule_un_geste` ([`LigneCodeeLue::annule_un_geste`]) : la base se retire du
-/// chiffre du geste de la même période — un encaissement au 200 (`s` négatif), une
-/// diminution au 235 (`−s`).
+/// Une suite d'un geste régularisé ([`SuiteDeGeste`]) passe avant cette règle : elle
+/// se retire du chiffre où la base se trouve — au 200 (`s` négatif) ou au 235 (`−s`) —
+/// ou se déclare par son seul sens.
 fn contributions_de_vente(
     fixe: Option<u16>,
     chiffre_par_taux: u16,
@@ -2613,11 +2628,14 @@ fn contributions_de_vente(
     if fixe == Some(CHIFFRE_DIMINUTIONS) {
         v.push(base_sans_taux(CHIFFRE_DIMINUTIONS, -s));
     } else {
-        if (l.est_contre_passation || l.annule_un_geste) && s > Decimal::ZERO {
-            v.push(base_sans_taux(CHIFFRE_DIMINUTIONS, -s));
-        } else if s > Decimal::ZERO || (l.annule_un_geste && s < Decimal::ZERO) {
+        let au_200 = match l.suite_de_geste {
+            SuiteDeGeste::Aucune => s > Decimal::ZERO && !l.est_contre_passation,
+            SuiteDeGeste::Declare => s > Decimal::ZERO,
+            SuiteDeGeste::Annule => s < Decimal::ZERO,
+        };
+        if au_200 {
             v.push(base_sans_taux(CHIFFRE_CONTRE_PRESTATIONS, s));
-        } else if s < Decimal::ZERO {
+        } else if !s.is_zero() {
             v.push(base_sans_taux(CHIFFRE_DIMINUTIONS, -s));
         }
         if fixe == Some(CHIFFRE_OPTION) {

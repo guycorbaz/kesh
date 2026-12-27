@@ -205,7 +205,7 @@ impl LigneBrute {
             credit: self.credit,
             vat_base_amount: self.vat_base_amount,
             est_contre_passation: self.reverses_entry_id.is_some(),
-            annule_un_geste: false,
+            suite_de_geste: Default::default(),
             est_groupe_de_transfert: self.groupe_de_transfert != 0,
             activity_id: self.vat_activity_id,
         })

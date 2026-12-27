@@ -1,6 +1,6 @@
 //! Tests de la Story 87-3a — transition convenu ↔ reçu, logique pure.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::NaiveDate;
 use rust_decimal::Decimal;
@@ -887,6 +887,7 @@ fn etat(ecriture: i64, mois: u32, du: Decimal, deja: bool) -> EtatApres {
         ecriture,
         date: d(2027, mois, 10),
         deja_dans_le_mode: deja,
+        encaisse: true,
         du,
         restes: BTreeMap::new(),
         restes_incoherents: false,
@@ -993,38 +994,61 @@ fn les_regularisations_font_la_somme_exacte() {
 }
 
 /// Une pièce dont une régularisation tombe à une date refusée est écartée en entier,
-/// avec le motif du sens ; les autres restent.
+/// avec le motif du sens et du geste, et la TVA à vérifier ; les autres restent.
 #[test]
 fn ecarter_une_piece_reglee_hors_methode() {
-    for (sens, motif) in [
-        (SensTransition::ConvenuVersRecu, "settled_outside_method"),
+    let tout = Some((dec!(81), Decimal::ZERO));
+    for (sens, encaisse, motif, impots) in [
+        (
+            SensTransition::ConvenuVersRecu,
+            true,
+            "settled_outside_method",
+            None,
+        ),
+        (
+            SensTransition::ConvenuVersRecu,
+            false,
+            "written_off_outside_method",
+            tout,
+        ),
         (
             SensTransition::RecuVersConvenu,
+            true,
             "settled_outside_method_undeclared",
+            tout,
         ),
     ] {
+        let etat = |ecriture, mois| EtatApres {
+            encaisse,
+            ..etat(ecriture, mois, dec!(0), false)
+        };
+        let ouverte = |id, apres| match sens {
+            SensTransition::ConvenuVersRecu => PieceOuverte {
+                piece: facture(id),
+                ..mille(dec!(1081), apres)
+            },
+            SensTransition::RecuVersConvenu => PieceOuverte {
+                apres,
+                ..differee(facture(id), dec!(1081), dec!(81), dec!(1000))
+            },
+        };
         let p = proposer(
-            SensTransition::ConvenuVersRecu,
-            &[
-                mille(dec!(1081), vec![etat(71, 5, dec!(0), false)]),
-                PieceOuverte {
-                    piece: facture(9),
-                    ..mille(dec!(1081), vec![etat(72, 8, dec!(0), false)])
-                },
-            ],
+            sens,
+            &[ouverte(1, vec![etat(71, 5)]), ouverte(9, vec![etat(72, 8)])],
             comptes(),
         );
-        assert_eq!(p.pieces.len(), 2);
+        assert_eq!(p.pieces.len(), 2, "{p:?}");
         assert_eq!(
             p.dates_des_regularisations(),
             BTreeSet::from([d(2027, 5, 10), d(2027, 8, 10)])
         );
         let p = p.ecarter(sens, &BTreeSet::from([d(2027, 8, 10)]));
         assert_eq!(p.pieces.len(), 1);
-        assert_ne!(p.pieces[0].piece, facture(9));
+        assert_eq!(p.pieces[0].piece, facture(1));
         assert_eq!(p.ignorees.len(), 1);
         assert_eq!(p.ignorees[0].piece, facture(9));
         assert_eq!(p.ignorees[0].motif.as_str(), motif);
+        assert_eq!(p.ignorees[0].impots, impots);
     }
 }
 
