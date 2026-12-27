@@ -3486,6 +3486,15 @@ imported-supplier-invoices-preview-close = Chiudi l'anteprima
 imported-supplier-invoices-preview-loading = Caricamento del documento…
 imported-supplier-invoices-preview-error = Non è stato possibile visualizzare il documento.
 imported-supplier-invoices-preview-download = Scarica
+imported-supplier-invoices-preview-zoom-out = Riduci
+imported-supplier-invoices-preview-zoom-in = Ingrandisci
+imported-supplier-invoices-preview-page-count = Pagine: { $count }
+imported-supplier-invoices-preview-region = Anteprima di { $file }, sola lettura
+imported-supplier-invoices-preview-page = Pagina { $page } di { $count }
+imported-supplier-invoices-preview-page-error = Non è stato possibile visualizzare la pagina { $page }. Scaricate il PDF per vederla.
+imported-supplier-invoices-preview-form-fields = Questo PDF contiene campi modulo. L'anteprima potrebbe non mostrarli come sono: scaricatelo per verificarli.
+imported-supplier-invoices-preview-password = Questo PDF è protetto da una password. Scaricatelo per aprirlo.
+imported-supplier-invoices-preview-unreadable = Non è stato possibile visualizzare questo PDF. Scaricatelo per aprirlo con un altro programma.
 # Story 30-2c (#685, AC20) — allegare un documento da trattare a una fattura.
 imported-supplier-invoices-attach-title = Allegare un documento da trattare
 imported-supplier-invoices-attach-empty = Nessun documento da trattare — depositatelo nella cartella d’importazione, poi importatelo.

@@ -11,6 +11,11 @@ vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 	i18nMsg: (_k: string, fallback: string, args?: Record<string, string | number>) =>
 		fallback.replace(/\{ \$(\w+) \}/g, (_: string, k: string) => String(args?.[k] ?? '')),
 }));
+// Story 41-7 — le lecteur PDF est simulé : jsdom n'a ni canevas ni worker.
+vi.mock('$lib/features/imported-supplier-invoices/pdf-reader', () => ({
+	openPdf: () => fakePdf().opening,
+	refusalOf: () => 'unreadable',
+}));
 vi.mock('./reports.api', async (importOriginal) => ({
 	...(await importOriginal<typeof import('./reports.api')>()),
 	fetchEntryDocuments: vi.fn(),
@@ -36,6 +41,7 @@ import * as invoicesApi from '$lib/features/invoices/invoices.api';
 import * as creditNotesApi from '$lib/features/credit-notes/credit-notes.api';
 import * as supplierApi from '$lib/features/imported-supplier-invoices/imported-supplier-invoices.api';
 import * as vatDocsApi from '$lib/features/vat-returns/vat-return-documents.api';
+import { fakePdf, stubLayout } from '$lib/features/imported-supplier-invoices/pdf-test-doubles';
 import EntryDocumentsViewer from './EntryDocumentsViewer.svelte';
 import type { EntryDocument } from './reports.types';
 
@@ -71,6 +77,7 @@ const fournisseur = (over: Partial<EntryDocument> = {}): EntryDocument => ({
 beforeEach(() => {
 	vi.clearAllMocks();
 	let n = 0;
+	stubLayout();
 	vi.spyOn(URL, 'createObjectURL').mockImplementation(() => `blob:doc-${++n}`);
 	vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
 	invoicePdf.mockImplementation(async () => pdf());
@@ -79,23 +86,22 @@ beforeEach(() => {
 });
 afterEach(() => {
 	cleanup();
+	vi.unstubAllGlobals();
 	vi.restoreAllMocks();
 });
+
+/** Le nom accessible du cadre de l'aperçu PDF, une fois le document ouvert. */
+async function nomDuCadre(r: { findByTestId: (id: string) => Promise<HTMLElement> }): Promise<string | null> {
+	return (await r.findByTestId('pdf-preview-pages')).getAttribute('aria-label');
+}
 
 describe('EntryDocumentsViewer', () => {
 	it('un seul justificatif : aucune liste, la visionneuse l’ouvre directement (mutation : liste rendue à un élément)', async () => {
 		const r = render(EntryDocumentsViewer, { documents: [facture()] });
 		expect(r.queryByTestId('entry-documents-list')).toBeNull();
-		const frame = (await r.findByTestId('document-preview-frame')) as HTMLIFrameElement;
-		expect(frame.getAttribute('title')).toBe('facture-F-2026-0007.pdf');
+		expect(await nomDuCadre(r)).toBe('Aperçu de facture-F-2026-0007.pdf, lecture seule');
 		expect(invoicePdf).toHaveBeenCalledTimes(1);
 		expect(invoicePdf).toHaveBeenCalledWith(42);
-	});
-
-	it('AC-11 — le PDF s’ouvre sans le panneau des vignettes : fragment `#pagemode=none&navpanes=0` (mutation : `hideThumbnails` retiré)', async () => {
-		const r = render(EntryDocumentsViewer, { documents: [facture()] });
-		const frame = (await r.findByTestId('document-preview-frame')) as HTMLIFrameElement;
-		expect(frame.getAttribute('src')).toMatch(/^blob:doc-\d+#pagemode=none&navpanes=0$/);
 	});
 
 	it('deux justificatifs : la liste en haut, le premier affiché et marqué ; un clic sur le second ne lit que lui (mutation : sélection ignorée)', async () => {
@@ -104,15 +110,15 @@ describe('EntryDocumentsViewer', () => {
 		expect(list.querySelectorAll('li')).toHaveLength(2);
 		expect(r.getByTestId('entry-documents-item-invoice-42').getAttribute('aria-current')).toBe('true');
 		expect(r.getByTestId('entry-documents-item-creditNote-3').getAttribute('aria-current')).toBeNull();
-		await r.findByTestId('document-preview-frame');
+		await r.findByTestId('document-preview-pdf');
 		expect(invoicePdf).toHaveBeenCalledTimes(1);
 		await fireEvent.click(r.getByTestId('entry-documents-item-creditNote-3'));
 		await waitFor(() => expect(creditNotePdf).toHaveBeenCalledWith(3));
 		expect(creditNotePdf).toHaveBeenCalledTimes(1);
 		expect(invoicePdf).toHaveBeenCalledTimes(1);
 		expect(r.getByTestId('entry-documents-item-creditNote-3').getAttribute('aria-current')).toBe('true');
-		await waitFor(() =>
-			expect(r.getByTestId('document-preview-frame').getAttribute('title')).toBe('avoir-AV-2026-0001.pdf'),
+		await waitFor(async () =>
+			expect(await nomDuCadre(r)).toBe('Aperçu de avoir-AV-2026-0001.pdf, lecture seule'),
 		);
 	});
 
@@ -152,7 +158,7 @@ describe('EntryDocumentsViewer', () => {
 		it(`${cas} : aucun message « pas encore émis » (mutation : message toujours affiché)`, async () => {
 			const r = render(EntryDocumentsViewer, { documents: [doc] });
 			expect(r.queryByTestId('entry-documents-not-issued')).toBeNull();
-			await r.findByTestId('document-preview-frame');
+			await r.findByTestId('document-preview-pdf');
 		});
 	}
 
@@ -163,7 +169,7 @@ describe('EntryDocumentsViewer', () => {
 		expect(r.getByTestId('entry-documents-not-issued')).toBeTruthy();
 		await fireEvent.click(r.getByTestId('entry-documents-item-invoice-2'));
 		expect(r.queryByTestId('entry-documents-not-issued')).toBeNull();
-		await r.findByTestId('document-preview-frame');
+		await r.findByTestId('document-preview-pdf');
 		expect(invoicePdf).toHaveBeenCalledTimes(1);
 		expect(invoicePdf).toHaveBeenCalledWith(2);
 	});
@@ -177,8 +183,7 @@ describe('EntryDocumentsViewer', () => {
 		] as const) {
 			vi.clearAllMocks();
 			const r = render(EntryDocumentsViewer, { documents: [doc] });
-			const frame = await r.findByTestId('document-preview-frame');
-			expect(frame.getAttribute('title')).toBe(nom);
+			expect(await nomDuCadre(r)).toBe(`Aperçu de ${nom}, lecture seule`);
 			expect(lecteur).toHaveBeenCalledTimes(1);
 			expect(lecteur).toHaveBeenCalledWith(doc.id);
 			r.unmount();
@@ -244,7 +249,7 @@ describe('EntryDocumentsViewer', () => {
 
 	it('lecture unique : la liste remplacée par des objets égaux ne relit pas le document (mutation : sélection tenue par l’objet)', async () => {
 		const r = render(EntryDocumentsViewer, { documents: [facture(), avoir()] });
-		await r.findByTestId('document-preview-frame');
+		await r.findByTestId('document-preview-pdf');
 		await r.rerender({ documents: [facture(), avoir()] });
 		await r.rerender({ documents: [facture(), avoir()] });
 		await new Promise((res) => setTimeout(res, 10));
@@ -269,8 +274,7 @@ describe('EntryDocumentsViewer — pièces du décompte TVA (Story tva4b-6)', ()
 	it('le PDF du portail est sélectionné d’office, lu par (vatReturnId, id) (mutation : lecteur appelé avec (kind, id))', async () => {
 		vatDoc.mockImplementation(async () => pdf());
 		const r = render(EntryDocumentsViewer, { documents: [xml(), piece()] });
-		const frame = await r.findByTestId('document-preview-frame');
-		expect(frame.getAttribute('title')).toBe('portail-t2.pdf');
+		expect(await nomDuCadre(r)).toBe('Aperçu de portail-t2.pdf, lecture seule');
 		expect(vatDoc).toHaveBeenCalledTimes(1);
 		expect(vatDoc).toHaveBeenCalledWith(12, 31);
 		expect(r.getByTestId('entry-documents-item-vatReturnDocument-31').getAttribute('aria-current')).toBe('true');
@@ -289,7 +293,7 @@ describe('EntryDocumentsViewer — pièces du décompte TVA (Story tva4b-6)', ()
 
 	it('les listes sans pièce de décompte gardent leur premier élément affiché', async () => {
 		const r = render(EntryDocumentsViewer, { documents: [facture(), avoir()] });
-		await r.findByTestId('document-preview-frame');
+		await r.findByTestId('document-preview-pdf');
 		expect(invoicePdf).toHaveBeenCalledWith(42);
 		expect(vatDoc).not.toHaveBeenCalled();
 	});

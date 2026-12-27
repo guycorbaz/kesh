@@ -3530,6 +3530,15 @@ imported-supplier-invoices-preview-close = Fermer l’aperçu
 imported-supplier-invoices-preview-loading = Chargement du document…
 imported-supplier-invoices-preview-error = Le document n’a pas pu être affiché.
 imported-supplier-invoices-preview-download = Télécharger
+imported-supplier-invoices-preview-zoom-out = Réduire
+imported-supplier-invoices-preview-zoom-in = Agrandir
+imported-supplier-invoices-preview-page-count = Pages : { $count }
+imported-supplier-invoices-preview-region = Aperçu de { $file }, lecture seule
+imported-supplier-invoices-preview-page = Page { $page } sur { $count }
+imported-supplier-invoices-preview-page-error = La page { $page } n’a pas pu être affichée. Téléchargez le PDF pour la voir.
+imported-supplier-invoices-preview-form-fields = Ce PDF contient des champs de formulaire. L’aperçu peut ne pas les montrer tels qu’ils sont : téléchargez-le pour les vérifier.
+imported-supplier-invoices-preview-password = Ce PDF est protégé par un mot de passe. Téléchargez-le pour l’ouvrir.
+imported-supplier-invoices-preview-unreadable = Ce PDF n’a pas pu être affiché. Téléchargez-le pour l’ouvrir avec un autre programme.
 # Story 30-2c (#685, AC20) — joindre un document à traiter depuis la fiche d'une facture.
 imported-supplier-invoices-attach-title = Joindre un document à traiter
 imported-supplier-invoices-attach-empty = Aucun document à traiter — déposez-le dans le dossier d’import puis importez-le.

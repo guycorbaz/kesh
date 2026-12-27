@@ -3491,6 +3491,15 @@ imported-supplier-invoices-preview-close = Close preview
 imported-supplier-invoices-preview-loading = Loading the document…
 imported-supplier-invoices-preview-error = The document could not be displayed.
 imported-supplier-invoices-preview-download = Download
+imported-supplier-invoices-preview-zoom-out = Zoom out
+imported-supplier-invoices-preview-zoom-in = Zoom in
+imported-supplier-invoices-preview-page-count = Pages: { $count }
+imported-supplier-invoices-preview-region = Preview of { $file }, read-only
+imported-supplier-invoices-preview-page = Page { $page } of { $count }
+imported-supplier-invoices-preview-page-error = Page { $page } could not be displayed. Download the PDF to see it.
+imported-supplier-invoices-preview-form-fields = This PDF contains form fields. The preview may not show them as they are: download it to check them.
+imported-supplier-invoices-preview-password = This PDF is password-protected. Download it to open it.
+imported-supplier-invoices-preview-unreadable = This PDF could not be displayed. Download it to open it with another program.
 # Story 30-2c (#685, AC20) — attach a document to process to an invoice.
 imported-supplier-invoices-attach-title = Attach a document to process
 imported-supplier-invoices-attach-empty = No documents to process — drop it in the import folder, then import it.

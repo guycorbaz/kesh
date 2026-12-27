@@ -39,7 +39,8 @@
  * `touchstart`, `focus` de la fenêtre elle-même, `dragover`, `drop`, `input`
  * (dictée, collage, clavier virtuel), le retour sur l'onglet
  * (`visibilitychange` vers `visible`), et le clic qui donne le focus à un
- * `<iframe>` de la page (`blur` de la fenêtre, l'aperçu PDF). `scroll` n'est
+ * `<iframe>` de la page (`blur` de la fenêtre) — Kesh n'en affiche plus depuis la
+ * Story 41-7, l'aperçu d'un PDF étant dessiné dans la page. `scroll` n'est
  * **pas** écouté (une page qui bouge sans geste en émet). Le chargement d'une
  * page ne compte pas, ni les requêtes que Kesh fait seul.
  *
@@ -280,8 +281,8 @@ function onPointerMove(e: Event): void {
 }
 
 /**
- * #898 (Rec-e1) — le pointeur quitte la page, ou passe sur un `<iframe>` (le
- * cadre de l'aperçu, dont la page ne reçoit plus les gestes) : la position
+ * #898 (Rec-e1) — le pointeur quitte la page, ou passe sur un `<iframe>` (dont
+ * la page ne reçoit pas les gestes) : la position
  * retenue est oubliée, si bien que le retour suivant compte, même au même
  * pixel. Ce n'est **pas** un écouteur d'activité : il ne note rien.
  */

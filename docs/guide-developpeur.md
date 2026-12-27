@@ -49,7 +49,7 @@ découlent, sans exception :
 
 ## 3. Le poste de dev
 
-**Prérequis** : Rust (la version est fixée par `rust-toolchain.toml`, installée d'office par rustup), Node.js ≥ 20, `mold` (imposé par `.cargo/config.toml` ; avec `RUSTFLAGS=''`, `-fuse-ld=mold` disparaît de la ligne de commande de `cargo build -v` (un lien sans `mold` n'a pas été éprouvé), sauf avec `scripts/gate-ci.sh`, qui retire `RUSTFLAGS` (`env -i`) et exige `mold`), Docker
+**Prérequis** : Rust (la version est fixée par `rust-toolchain.toml`, installée d'office par rustup), Node.js ≥ 22.13, `mold` (imposé par `.cargo/config.toml` ; avec `RUSTFLAGS=''`, `-fuse-ld=mold` disparaît de la ligne de commande de `cargo build -v` (un lien sans `mold` n'a pas été éprouvé), sauf avec `scripts/gate-ci.sh`, qui retire `RUSTFLAGS` (`env -i`) et exige `mold`), Docker
 et Docker Compose. `cargo install cargo-nextest` est recommandé. Pour les E2E, la locale **`fr_CH.UTF-8` installée**
 (`sudo locale-gen fr_CH.UTF-8`, contrôle `locale -a | grep -i fr_ch`) : la suite se lance sous `LANG=fr_CH.UTF-8`, et une
 locale nommée mais absente fait échouer sans bruit les dépôts de fichier (`docs/testing.md` § *Prérequis Playwright local*).
@@ -126,6 +126,12 @@ effet si systemd utilisateur est absent) ; `scripts/test-fast.sh` le fait seul.
   et la note de version au CHANGELOG à la release.
 - **Qualité** : DRY, code documenté (`///` en Rust), tout ce qui se teste est testé ; un test neuf doit **rougir sans le
   correctif** (le montrer). Une fonctionnalité visible s'accompagne de captures d'écran.
+- **Les pièces et leur aperçu** (décision du mainteneur, 2026-12-25) : (1) l'aperçu de Kesh est inerte, ni lien actif ni
+  script ; (2) Kesh ne contrôle pas si une pièce est dangereuse, et ne la modifie jamais. Il peut en lire le contenu pour
+  aider à la saisie : aujourd'hui le code QR, demain davantage ; (3) la phrase du manuel : « Kesh ne vérifie pas qu'une
+  pièce est sans danger ; une pièce téléchargée s'ouvre sous la protection de votre poste. » Le contenu d'un PDF n'entre
+  donc dans la page que **dessiné sur des canevas** (`pdf-reader.ts`) : ni couche de texte, d'annotations ou de formulaire
+  de pdf.js, ni `<iframe>`. Monter pdf.js : l'en-tête de `frontend/scripts/copy-pdfjs-assets.js`.
 
 ## 6. Trois niveaux, trois lieux
 

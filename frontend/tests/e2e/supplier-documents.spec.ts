@@ -37,9 +37,8 @@ import { todayInZurich } from './helpers/api-fixtures';
  * fichier déposé, jamais sur un nombre de lignes : un résidu d'un run interrompu est
  * réimporté au suivant.
  *
- * ⚠️ **Le PDF ne se rend pas en Chromium sans tête** (pas de visionneuse) : pour un PDF, le
- * test vérifie l'`<iframe>`, son `src` en `blob:` et le type servi par l'API, non le rendu.
- * Le rendu réel d'un PDF est relevé à la main, dans un navigateur à fenêtre (AC6-bis).
+ * Pour un PDF, le test vérifie le type servi par l'API et la première page dessinée ; le rendu lui-même
+ * est à `document-preview-readonly.spec.ts` (Story 41-7).
  */
 
 test.beforeAll(async () => {
@@ -125,11 +124,11 @@ test.describe('Documents à traiter', () => {
 		await deposit(name, bytes);
 
 		const row = await importAndFindRow(page, name);
-		// Aperçu d'un PDF : l'<iframe> et son `blob:`, et le type servi par l'API.
+		// Aperçu d'un PDF : la première page dessinée, et le type servi par l'API.
 		const served = page.waitForResponse((r) => r.url().includes('/source-document'));
 		await row.getByTestId('imported-preview').click();
 		expect((await served).headers()['content-type']).toBe('application/pdf');
-		await expect(row.getByTestId('document-preview-frame')).toHaveAttribute('src', /^blob:/);
+		await expect(row.locator('[data-page="1"]')).toHaveAttribute('data-drawn', 'true');
 
 		page.once('dialog', (d) => d.accept());
 		await row.getByTestId('imported-discard').click();
@@ -560,7 +559,7 @@ test.describe('Type servi et refus à l’import (Story 41-1)', () => {
 		const resp = await served;
 		expect(resp.headers()['content-type']).toBe('application/pdf');
 		expect(resp.headers()['x-content-type-options']).toBe('nosniff');
-		await expect(row.getByTestId('document-preview-frame')).toHaveAttribute('src', /^blob:/);
+		await expect(row.locator('[data-page="1"]')).toHaveAttribute('data-drawn', 'true');
 
 		// (b) HTML et (c) SVG renommés .pdf : refusés à l'import.
 		const nomHtml = `e2e-41-1-html-${token()}.pdf`;

@@ -1892,7 +1892,9 @@ const ATTENDU = {
 	// Fusion de l'Epic 85 (PR #2208) dans la release du 2026-12-23 : les deux côtés gardés ; 5626 + (5655 − 5545) = **5736**, relevé par la garde (« expected 5736 to be 0 »).
 	// Story 41-5 (#235, 2026-12-26) : **5801**, relevé par la garde (« expected 5800 to be 5736 », puis 5801 avec l’avis gardé) — le bloc des
 	// pièces, le bandeau, les dialogues *Rattacher* et *Effacer*, la fiche, la saisie, la clôture, le libellé.
-	sitesTotal: 5801,
+	// Story 41-7 (#235, 2026-12-26) : **5812**, relevé par la garde (« expected 5812 to be 5801 ») — l'aperçu PDF :
+	// neuf clés neuves, plus un second site de *Chargement* et de *Télécharger*.
+	sitesTotal: 5812,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée

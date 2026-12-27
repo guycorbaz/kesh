@@ -131,10 +131,10 @@ test('saisir, suivre le lien, joindre deux fichiers, voir, télécharger à l’
 	await expect(ligne(page, 'ticket été.txt')).toBeVisible();
 
 	await ligne(page, 'facture.pdf').locator('[data-testid^="entry-pieces-view-"]').click();
-	await expect(page.getByTestId('document-preview-frame')).toHaveAttribute('src', /^blob:/);
+	await expect(page.locator('[data-page="1"]')).toHaveAttribute('data-drawn', 'true');
 	// Le texte ne s'affiche pas : il se télécharge, tel qu'il est parti.
 	await ligne(page, 'ticket été.txt').locator('[data-testid^="entry-pieces-view-"]').click();
-	await expect(page.getByTestId('document-preview-frame')).toHaveCount(0);
+	await expect(page.getByTestId('document-preview-pdf')).toHaveCount(0);
 	const attente = page.waitForEvent('download');
 	await page.getByTestId('document-preview-download').click();
 	const recu = await attente;
@@ -257,7 +257,7 @@ test('Rapports, Journal : l’icône d’une écriture qui n’a qu’une pièce
 	await expect(page.getByTestId(`journal-entry-header-${sans}`)).toBeVisible({ timeout: 10_000 });
 	await expect(page.getByTestId(`journal-entry-documents-${sans}`)).toHaveCount(0);
 	await page.getByTestId(`journal-entry-documents-${avec}`).click();
-	await expect(page.getByTestId('document-preview-frame')).toHaveAttribute('src', /^blob:/);
+	await expect(page.locator('[data-page="1"]')).toHaveAttribute('data-drawn', 'true');
 });
 
 test('Consultation : la liste, l’aperçu et le bandeau, aucun geste', async ({ page }) => {
@@ -277,7 +277,7 @@ test('Consultation : la liste, l’aperçu et le bandeau, aucun geste', async ({
 
 		await page.goto(`/journal-entries/${gardee}`);
 		await ligne(page, 'lecture.pdf').locator('[data-testid^="entry-pieces-view-"]').click();
-		await expect(page.getByTestId('document-preview-frame')).toHaveAttribute('src', /^blob:/);
+		await expect(page.locator('[data-page="1"]')).toHaveAttribute('data-drawn', 'true');
 		await expect(page.getByTestId('entry-pieces-attach')).toHaveCount(0);
 		await expect(page.getByTestId('entry-pieces').locator('[data-testid^="entry-pieces-delete-entryDocument-"]')).toHaveCount(0);
 

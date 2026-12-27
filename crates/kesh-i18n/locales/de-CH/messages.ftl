@@ -3485,6 +3485,15 @@ imported-supplier-invoices-preview-close = Vorschau schliessen
 imported-supplier-invoices-preview-loading = Dokument wird geladen…
 imported-supplier-invoices-preview-error = Das Dokument konnte nicht angezeigt werden.
 imported-supplier-invoices-preview-download = Herunterladen
+imported-supplier-invoices-preview-zoom-out = Verkleinern
+imported-supplier-invoices-preview-zoom-in = Vergrössern
+imported-supplier-invoices-preview-page-count = Seiten: { $count }
+imported-supplier-invoices-preview-region = Vorschau von { $file }, schreibgeschützt
+imported-supplier-invoices-preview-page = Seite { $page } von { $count }
+imported-supplier-invoices-preview-page-error = Seite { $page } konnte nicht angezeigt werden. Laden Sie das PDF herunter, um sie zu sehen.
+imported-supplier-invoices-preview-form-fields = Dieses PDF enthält Formularfelder. Die Vorschau zeigt sie möglicherweise nicht so, wie sie sind: Laden Sie es herunter, um sie zu prüfen.
+imported-supplier-invoices-preview-password = Dieses PDF ist mit einem Passwort geschützt. Laden Sie es herunter, um es zu öffnen.
+imported-supplier-invoices-preview-unreadable = Dieses PDF konnte nicht angezeigt werden. Laden Sie es herunter, um es mit einem anderen Programm zu öffnen.
 # Story 30-2c (#685, AC20) — ein zu bearbeitendes Dokument an eine Rechnung anhängen.
 imported-supplier-invoices-attach-title = Ein zu bearbeitendes Dokument anhängen
 imported-supplier-invoices-attach-empty = Keine Dokumente zu bearbeiten — legen Sie es im Importordner ab und importieren Sie es.

@@ -85,7 +85,6 @@
 			)}
 		</p>
 	{:else}
-		<!-- AC-11 — sans le panneau des vignettes (constaté dans Chromium avec tête, T0 R-9). -->
-		<DocumentPreview {load} {fileName} {errorMessage} hideThumbnails />
+		<DocumentPreview {load} {fileName} {errorMessage} />
 	{/if}
 </div>

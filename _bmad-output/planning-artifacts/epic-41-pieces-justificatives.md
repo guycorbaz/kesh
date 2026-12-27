@@ -402,6 +402,7 @@ Sans le concevoir ici ; son code attend la réunion des Epics 86 et 87.
 | **41-4b — Les justificatifs** | genre `entryDocument` dans l'union, `hasDocuments`, #1741 | non | 41-3 ; **contrat** de 41-4a | S |
 | **41-5 — Les écrans** | page d'une écriture, bandeau, clôture, manuel, E2E | non | 41-4a, 41-4b | M |
 | **41-6 — Solde** | dette de l'epic, mesure d'un gros import, manuel d'administration | non | 41-5 | S |
+| **41-7 — L'aperçu en lecture seule** | un PDF s'affiche page par page, sans rien d'actif ; commit distinct | non | — | M |
 
 ```
 41-1 ──► 41-3 ──┬──► 41-4a ──┐
@@ -558,6 +559,7 @@ jour-là.
 | `lib.rs`, `errors.rs`, `audit_labels.rs`, `tests/audit_route_registry.rs` | 41-1, 41-4a | oui | oui |
 | `routes/journal_entries.rs`, page d'une écriture | 41-2, 41-5 | oui | — |
 | `docs/api-external.md`, `docs/i18n-glossaire.md`, catalogues, `i18n-keys.test.ts` | 41-1 et 41-4b (guide), 41-2, 41-4a, 41-5, 41-6 | oui | oui |
+| `package.json` et `package-lock.json` du frontend, catalogues, `i18n-keys.test.ts` | 41-7 | oui | oui |
 | `freezes.rs`, `kesh-report/src/documents.rs`, `document_storage.rs`, `admin_backup/import.rs`, `features/reports/` | toutes | — | — |
 
 Avec la 0.29.1, annoncés par le mainteneur : 114-1 modifie `docs/api-external.md` ; 114-2 les tests de `document_storage.rs`
