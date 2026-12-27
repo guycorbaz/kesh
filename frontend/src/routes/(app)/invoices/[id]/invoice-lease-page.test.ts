@@ -124,6 +124,9 @@ describe('un brouillon de loyer', () => {
 		await ouvrirLaFenetre(r);
 		r.getByTestId(`${FENETRE}-other-invoice`);
 		expect(r.getByTestId(`${FENETRE}-other-invoice-58`).getAttribute('href')).toBe('/invoices/58');
+		// Même route : sans chargement complet, l'adresse changerait sous la facture de départ.
+		for (const t of [PAGE, FENETRE])
+			expect(r.getByTestId(`${t}-other-invoice-58`).closest('[data-sveltekit-reload]')).not.toBeNull();
 		expect(moisMock).toHaveBeenCalledTimes(2);
 		expect((r.getByTestId('invoice-validate-confirm') as HTMLButtonElement).disabled).toBe(false);
 	});

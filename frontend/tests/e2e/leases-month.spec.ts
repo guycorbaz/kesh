@@ -202,6 +202,8 @@ test('loyer déjà facturé à la main : signalé après rechargement, laissé d
 			{ description: 'Loyer', quantity: '1', unitPrice: '1000.00', vatRate: '0.00', revenueAccountId: double.compte },
 		],
 	});
+	expect((await ctx.post(`/api/v1/invoices/${aLaMain}/validate`)).ok()).toBeTruthy();
+	const numero = (await facture(aLaMain)).invoiceNumber ?? 'sans numéro';
 	await ouvrirLoyersDuMois(page);
 	await preparer(page);
 	await expect(page.getByTestId('month-report-warnings')).toBeVisible();
@@ -222,7 +224,18 @@ test('loyer déjà facturé à la main : signalé après rechargement, laissé d
 	// Depuis sa facture : la remarque se voit sur la page et dans la fenêtre, et ne bloque rien.
 	const brouillon = await factureDuBail(page, double);
 	await page.goto(`/invoices/${brouillon}`);
-	await expect(page.getByTestId(`invoice-lease-other-invoice-${aLaMain}`)).toHaveAttribute('href', `/invoices/${aLaMain}`);
+	// Suivre le lien ouvre l'autre facture, d'un endroit comme de l'autre : même route, autre fiche.
+	const enTete = page.getByTestId('invoice-detail').locator('h1 + p');
+	await page.getByTestId(`invoice-lease-other-invoice-${aLaMain}`).click();
+	await expect(enTete).toContainText(numero);
+	await expect(page).toHaveURL(new RegExp(`/invoices/${aLaMain}$`));
+	await page.goBack();
+	await expect(enTete).toContainText('Brouillon');
+	await page.getByTestId('invoice-validate-button').click();
+	await page.getByTestId(`invoice-validate-lease-other-invoice-${aLaMain}`).click();
+	await expect(enTete).toContainText(numero);
+
+	await page.goto(`/invoices/${brouillon}`);
 	await page.getByTestId('invoice-validate-button').click();
 	await expect(page.getByTestId('invoice-validate-lease-other-invoice')).toBeVisible();
 	await page.getByTestId('invoice-validate-confirm').click();
@@ -374,8 +387,8 @@ test('Consultation : l’état et le PDF, sans préparer ni valider', async ({ p
 	await attendu;
 });
 
-test('axe : le mois à préparer, la confirmation, le mois validé', async ({ page }) => {
-	await bail(page, '1000.00');
+test('axe : le mois à préparer, la confirmation, le brouillon verrouillé, le mois validé', async ({ page }) => {
+	const b = await bail(page, '1000.00');
 	await bail(page, '900.00', { sansAdresse: true });
 	await ouvrirLoyersDuMois(page);
 	await expect(page.getByTestId('month-table')).toBeVisible();
@@ -385,6 +398,10 @@ test('axe : le mois à préparer, la confirmation, le mois validé', async ({ pa
 	};
 	await sain('à préparer');
 	await preparer(page);
+	await page.goto(`/invoices/${await factureDuBail(page, b)}/edit`);
+	await expect(page.getByTestId('invoice-lease-note')).toBeVisible();
+	await sain('brouillon verrouillé');
+	await ouvrirLoyersDuMois(page);
 	await page.getByTestId('month-validate').click();
 	await expect(page.getByTestId('month-validate-dialog')).toBeVisible();
 	await page.waitForTimeout(400); // la fin de l'ouverture : axe lit la couleur composée

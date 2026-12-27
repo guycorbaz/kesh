@@ -63,6 +63,16 @@ let sommaires: unknown[];
 
 const lecturesDuMois = () => api.get.mock.calls.filter(([u]) => String(u).startsWith(`${RACINE}?month=`));
 
+/** Les bulles de `bits-ui` observent leur taille ; jsdom n’a pas de `ResizeObserver`. */
+vi.stubGlobal(
+	'ResizeObserver',
+	class {
+		observe() {}
+		unobserve() {}
+		disconnect() {}
+	}
+);
+
 beforeEach(() => {
 	pageState.url = new URL('http://localhost/leases/invoices?month=2027-01');
 	auth.currentUser.role = 'Comptable';
@@ -317,11 +327,23 @@ describe('préparer', () => {
 			api.post.mockRejectedValue(err);
 			const r = await ouvrir([bail(1)]);
 			await fireEvent.click(r.getByTestId('month-prepare'));
-			await r.findByTestId('month-unknown');
+			expect(texte(await r.findByTestId('month-unknown'))).toContain('Voici l’état actuel du mois');
 			expect(api.post).toHaveBeenCalledTimes(1);
 			expect(lecturesDuMois()).toHaveLength(2);
 			cleanup();
 		}
+	});
+
+	it('issue inconnue et relecture en échec : l’avis ne montre aucun « état actuel », jusqu’à la relecture réussie', async () => {
+		api.post.mockRejectedValue({ code: 'NETWORK_ERROR', status: 0, message: 'x' });
+		const r = await ouvrir([bail(1)]);
+		api.get.mockRejectedValueOnce({ code: 'NETWORK_ERROR', status: 0, message: 'x' });
+		await fireEvent.click(r.getByTestId('month-prepare'));
+		const avis = texte(await r.findByTestId('month-unknown'));
+		expect(avis).toContain('n’a pas pu être relu');
+		expect(avis).not.toContain('Voici');
+		await fireEvent.click(r.getByTestId('month-retry'));
+		await waitFor(() => expect(texte(r.getByTestId('month-unknown'))).toContain('Voici l’état actuel du mois'));
 	});
 
 	it('un refus certain se dit tel quel', async () => {
@@ -403,6 +425,12 @@ describe('valider', () => {
 		await fireEvent.click(r.getByTestId('month-validate-confirm'));
 		await waitFor(() => expect(api.post).toHaveBeenCalled());
 		expect(envoyes()).toHaveLength(500);
+	});
+
+	it('rien à envoyer : le bouton éteint ne compte pas « 0 brouillon »', async () => {
+		const r = await ouvrir([brouillon(1, { otherInvoices: [AUTRE] })]);
+		const b = r.getByTestId('month-validate') as HTMLButtonElement;
+		expect([b.disabled, texte(b)]).toEqual([true, 'Aucun brouillon à valider ensemble']);
 	});
 
 	it('annuler la confirmation n’envoie rien', async () => {
@@ -492,6 +520,43 @@ describe('le PDF', () => {
 		r.getByTestId('month-pdf-aside');
 	});
 
+	it('un brouillon validé ailleurs : nommé une fois, absent ou dans le fichier, plus jamais « à valider »', async () => {
+		// L'état montre encore des brouillons ; le sommaire, lu après, connaît les factures 20, 30, 40 et 50.
+		sommaires = [
+			sommaire({
+				printable: [
+					{ invoiceId: 10, invoiceNumber: 'F-1' },
+					{ invoiceId: 40, invoiceNumber: 'F-4' },
+					{ invoiceId: 50, invoiceNumber: 'F-5' }
+				],
+				absent: [
+					absente(),
+					absente({ invoiceId: 30, invoiceNumber: 'F-3', leaseId: 3, reason: 'standingOrder', errorCode: null, message: null })
+				]
+			})
+		];
+		api.getBlob.mockResolvedValue(REPONSE_FICHIER());
+		const r = await ouvrir([
+			validee(1),
+			brouillon(2, { tenantAddressIncomplete: true }),
+			brouillon(3, { standingOrder: true }),
+			brouillon(4),
+			brouillon(5, { otherInvoices: [AUTRE] }),
+			brouillon(6, { standingOrder: true }),
+			brouillon(7)
+		]);
+		expect(texte(r.getByTestId('month-pdf-drafts'))).toMatch(/^3 brouillons/);
+		await fireEvent.click(r.getByTestId('month-pdf'));
+		await r.findByTestId('month-pdf-incomplete');
+		expect(within(r.getByTestId('month-pdf-absent')).getAllByRole('listitem').map(texte)).toEqual([
+			'Locataire 6, Objet 6 : paie par ordre permanent. Brouillon',
+			'Facture F-2, Locataire 2 : Adresse incomplète.',
+			'Locataire 3, Objet 3 : paie par ordre permanent. F-3'
+		]);
+		expect(texte(r.getByTestId('month-pdf-drafts'))).toMatch(/^1 brouillon n’y figure pas/);
+		expect(r.queryByTestId('month-pdf-aside')).toBeNull();
+	});
+
 	it('un fichier complet, ordres permanents mis à part : pas d’avis', async () => {
 		sommaires = [sommaire({ complete: true, absent: [] })];
 		api.getBlob.mockResolvedValue(REPONSE_FICHIER());
@@ -523,8 +588,18 @@ describe('le PDF', () => {
 	});
 
 	it('éteint quand l’état suffit à savoir que rien ne s’imprime', async () => {
-		const r = await ouvrir([validee(1, { standingOrder: true }), brouillon(2)]);
-		expect((r.getByTestId('month-pdf') as HTMLButtonElement).disabled).toBe(true);
-		r.getByTestId('month-pdf-disabled-wrapper');
+		for (const [baux, cause] of [
+			[[brouillon(2)], 'Aucune facture validée à imprimer pour ce mois.'],
+			[
+				[validee(1, { standingOrder: true }), validee(3, { tenantAddressIncomplete: true }), brouillon(2)],
+				'Aucune facture validée ne peut s’imprimer : voyez la cause de chacune sous les boutons.'
+			]
+		] as const) {
+			const r = await ouvrir([...baux]);
+			expect((r.getByTestId('month-pdf') as HTMLButtonElement).disabled).toBe(true);
+			await fireEvent.focus(r.getByTestId('month-pdf-disabled-wrapper'));
+			await waitFor(() => expect(texte(document.body)).toContain(cause));
+			cleanup();
+		}
 	});
 });
