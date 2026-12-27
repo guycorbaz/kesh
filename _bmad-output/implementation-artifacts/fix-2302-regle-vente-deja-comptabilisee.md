@@ -1,6 +1,6 @@
 # Correctif : une règle ne compte plus deux fois une transaction de prestataire déjà passée au journal (#2302)
 
-Status: review
+Status: done (close le 2026-12-27)
 
 *Fiche rédigée le 2026-12-27, branche `story/fix-2302-regle-vente-deja-comptabilisee`, partie de `main` à `d739ad788`. Issue #2302 (P1, `bug`), milestone v0.30.0 (décision du Project Lead du 2026-12-27 : la release la plus proche, d'abord numérotée v0.29.1). Sans migration, sans code de TVA, sans composant d'écran neuf. Quatre passes de validation (Change Log) ; ce qui suit a été établi par lecture, avant le code.*
 
@@ -362,6 +362,7 @@ Fichier : `docs/manual/fr/chapitres/utilisateur/comptes-prestataires.tex`. Base 
 - 2026-12-27 — revue de code, passe 5 (Sonnet, ciblée sur le manuel et les notes, `33d94d752`) : 0/0/1/3. M1 : R059 et R111 promettaient la reconnaissance sur le seul identifiant ; la condition est retirée de R059 (R055 et R055a, juste au-dessus, la donnent en entier) et R111 y renvoie. LOW sans suite.
 - 2026-12-27 — **revue de code terminée** : passe 6 (Opus 5.6, ciblée sur `03438ce91`) 0/0/0/0. Tendance des six passes : 0/1/2/5, 0/0/2/5, 0/0/1/3, 0/0/1/2, 0/0/1/3, 0/0/0/0 ; aucun défaut de code depuis la première, tous les MEDIUM suivants dans la consigne et le manuel. Reste : gate complet et E2E complet.
 - 2026-12-27 — jointe à la v0.29.1 : le Project Lead la veut dès qu'elle est prête. Ni champ ni code d'API changé ; la note porte un ⚠️.
+- 2026-12-27 — **clôture** : `gate-ci.sh` 9 986 passés, 0 échec ; E2E 888 passés, 28 ignorés, 7 échecs, tous de la KF-029 ; tête `bbd4b2ad6`. La release prend le numéro 0.30.0.
 
 ## Dev Agent Record
 
