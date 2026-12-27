@@ -908,3 +908,67 @@ describe("échéancier — filtre dont le contact ne se lit pas (119-3, #2137)",
     expect(r.queryByTestId("due-dates-contact-unread")).toBeNull();
   });
 });
+
+// Story 119-3 (#1988) — la page affichée s'est vidée : la liste revient à la dernière qui reste.
+describe("échéancier — la dernière page vidée (119-3, #1988)", () => {
+  const urlParDefaut = page.url;
+  beforeEach(() => {
+    page.url = new URL("http://localhost/invoices/due-dates?offset=20") as typeof page.url;
+    listDueDatesMock.mockReset();
+  });
+  afterEach(() => {
+    page.url = urlParDefaut;
+  });
+  const vide20 = () => ({ ...response([]), total: 20, offset: 20 });
+  function retenir() {
+    let livrer!: (v: unknown) => void;
+    listDueDatesMock.mockReturnValueOnce(new Promise((ok) => (livrer = ok)));
+    return (v: unknown) => livrer(v);
+  }
+
+  // MUTATION : retirer le repli ; éteindre `loading` pendant le repli.
+  it("page 2 vide, total 20 : la page 1 est relue, sans jamais dire « Aucune facture »", async () => {
+    listDueDatesMock.mockResolvedValueOnce(vide20());
+    const livrer = retenir();
+    const r = render(Page);
+    await waitFor(() => expect(listDueDatesMock).toHaveBeenCalledTimes(2));
+    expect(listDueDatesMock).toHaveBeenLastCalledWith(expect.objectContaining({ offset: 0 }));
+    await tick();
+    expect(r.container.textContent).toContain("Chargement…");
+    expect(r.container.textContent).not.toContain("Aucune facture à afficher.");
+    livrer({ ...response([item()]), total: 20 });
+    await r.findByTestId("due-dates-date");
+    expect(listDueDatesMock).toHaveBeenCalledTimes(2);
+  });
+
+  // Contre-preuve : une page vide qui EST la dernière ne se relit pas sans fin.
+  it("page vide à son propre rang : une seule lecture", async () => {
+    listDueDatesMock.mockResolvedValue({ ...response([]), total: 21, offset: 20 });
+    const r = render(Page);
+    await waitFor(() => expect(r.container.textContent).toContain("Aucune facture à afficher."));
+    expect(listDueDatesMock).toHaveBeenCalledTimes(1);
+  });
+
+  // MUTATION : remettre `settleRereading` à faux pendant le repli ; lever l'état bloquant sur la page vide.
+  it("issue inconnue sur la dernière ligne : pas de « Relire » pendant le repli, puis « Vérifiez »", async () => {
+    settleMock.mockReset();
+    settleMock.mockRejectedValue({ code: "NETWORK_ERROR", status: 0, message: "x" });
+    listDueDatesMock.mockResolvedValueOnce({ ...response([item()]), total: 21, offset: 20 });
+    const r = render(Page);
+    await fireEvent.click(await r.findByTestId("due-dates-settle-5"));
+    await fireEvent.change(await r.findByTestId("settle-type"), { target: { value: "internal_account" } });
+    await fireEvent.change(await r.findByTestId("settle-account"), { target: { value: "1" } });
+    listDueDatesMock.mockResolvedValueOnce(vide20());
+    const livrer = retenir();
+    await fireEvent.click(r.getByTestId("settle-confirm"));
+    await waitFor(() => expect(listDueDatesMock).toHaveBeenCalledTimes(3));
+    await tick();
+    expect(r.getByTestId("due-dates-settle-unknown").textContent).not.toContain("Vérifiez son reste dû");
+    expect(r.queryByTestId("due-dates-settle-unknown-reread")).toBeNull();
+    livrer({ ...response([item({ id: 6 })]), total: 20 });
+    await waitFor(() =>
+      expect(r.getByTestId("due-dates-settle-unknown").textContent).toContain("Vérifiez son reste dû"),
+    );
+    expect(((await r.findByTestId("due-dates-settle-6")) as HTMLButtonElement).disabled).toBe(false);
+  });
+});

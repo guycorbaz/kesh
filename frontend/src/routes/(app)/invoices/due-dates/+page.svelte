@@ -229,6 +229,7 @@
 		const seq = ++loadSeq;
 		loadError = '';
 		loading = true;
+		let replie = false;
 		try {
 			const res = await listDueDates({
 				search: effectiveSearch || undefined,
@@ -241,6 +242,14 @@
 				offset,
 			});
 			if (seq !== loadSeq) return false;
+			// Story 119-3 (#1988) : la page demandée s'est vidée (sa dernière ligne a été réglée) : la dernière page
+			// qui reste, que `$effect` relit ; la liste n'est jamais dite vide. Motif de la liste des factures.
+			const derniere = Math.floor((res.total - 1) / limit) * limit;
+			if (res.items.length === 0 && res.total > 0 && derniere < offset) {
+				replie = true;
+				offset = derniere;
+				return false;
+			}
 			items = res.items;
 			total = res.total;
 			summary = res.summary;
@@ -266,8 +275,9 @@
 		} finally {
 			// Le chargement le plus récent clôt aussi la relecture d'après un règlement
 			// (C3-1) : réussi, il vient de lever l'état bloquant ; en échec, l'avis d'échec
-			// et *Relire* s'affichent seulement maintenant.
-			if (seq === loadSeq) {
+			// et *Relire* s'affichent seulement maintenant. Un repli relance la lecture (`offset` a
+			// changé) : ni le chargement ni la relecture ne s'éteignent entre deux.
+			if (seq === loadSeq && !replie) {
 				loading = false;
 				settleRereading = false;
 			}

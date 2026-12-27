@@ -303,6 +303,7 @@
 		loadError = '';
 		const seq = ++loadSeq;
 		loading = true;
+		let replie = false;
 		try {
 			const query: ListProductsQuery = {
 				limit,
@@ -316,6 +317,14 @@
 			const result = await listProducts(query);
 			// Ignorer toute réponse rendue obsolète par un appel plus récent.
 			if (seq !== loadSeq) return;
+			// Story 119-3 (#1988) : la page demandée s'est vidée (sa dernière ligne a été archivée) : la dernière page
+			// qui reste, que `$effect` relit ; la liste n'est jamais dite vide. Motif de la liste des facturesult.
+			const derniere = Math.floor((result.total - 1) / limit) * limit;
+			if (result.items.length === 0 && result.total > 0 && derniere < offset) {
+				replie = true;
+				offset = derniere;
+				return;
+			}
 			products = result.items;
 			total = result.total;
 		} catch (err) {
@@ -328,7 +337,8 @@
 			products = [];
 			total = 0;
 		} finally {
-			if (seq === loadSeq) loading = false;
+			// Un repli relance la lecture (`offset` a changé) : le chargement ne s'éteint pas entre deux.
+			if (seq === loadSeq && !replie) loading = false;
 		}
 	}
 
