@@ -1,6 +1,6 @@
 # Story 119-6 : réglages, rôles et bandeau (lot de 7 bugs simples)
 
-Status: review
+Status: done
 
 *Fiche rédigée le 2026-12-27 (Opus 5.6), équivalent de `bmad-create-story` sans interaction, code lu à `51c57eb72` (branche `epic/119-bugs-simples`, code identique à `main` `d739ad788`). Fichier d'epic : `_bmad-output/planning-artifacts/epic-119-bugs-simples.md`, § *119-6*. Rien n'a été compilé ni exécuté à la rédaction : aucun test n'a été vu rouge. Release visée : v0.30.0 (provisoire). Frontend et catalogues seulement : ni Rust, ni migration, ni changement d'API, ni code de TVA.*
 
@@ -135,7 +135,7 @@ Relus le 2026-12-27 par `git diff --name-only origin/main...<branche>`.
 - [x] 8. Greper chaque symptôme : autre lecture `.catch(() => [])` qui fait taire un avis ; autre texte « Base de données … indisponible » à l'écran ; autre lien offert à un rôle que la page visée renvoie. Un site hors des fichiers ci-dessus se relève, il ne s'ajoute pas.
 - [x] 9. Compteurs i18n et inventaires recomptés depuis la source.
 - [x] 10. Recette visuelle, base de démonstration, captures hors du dépôt : dialogue de restauration d'un niveau (§ 2), avis de l'aperçu (§ 3), les deux liens (§ 4), profil en lecture et liste (§ 5), panneau de clôture en Consultation (§ 6), bandeau (§ 7).
-- [ ] 11. *(partiel : l'E2E complet revient à l'orchestrateur)* Gate frontend et E2E complets à la clôture, et `cargo nextest` des catalogues (`kesh-i18n`) ; `textes_coherents` lancé, non modifié.
+- [x] 11. Gate frontend et E2E complets à la clôture, et `cargo nextest` des catalogues (`kesh-i18n`) ; `textes_coherents` lancé, non modifié.
 
 ## Notes de version (à reprendre au CHANGELOG)
 
@@ -177,6 +177,7 @@ Aucune.
   - L3 : une relecture dépassée qui échoue ne dit plus rien ;
   - L4 : après *Réessayer*, le focus va au titre de l'aperçu (réussite) ou au bouton (nouvel échec), et l'avis recréé est réannoncé. Le focus n'est pas repris à qui l'a déjà porté ailleurs.
 - 2026-12-27 : revue de code P2 ciblée (Opus), 0/0/0/5 : L5 corrigé (commentaires et note de version), L1 à L4 aux angles morts ; aucun code. **Revue terminée** : 0/0/0/4 (Sonnet), 0/0/0/5 (Opus). Gate complet en file, commun avec la 119-1.
+- 2026-12-27 — clôture : gate complet et E2E complet verts sur `348b1294c` (119-1 et 119-6 réunies) : `gate-ci.sh` 9 983 tests passés, 0 échec ; E2E 887 passés, 28 ignorés, 7 échecs, tous de la KF-029 (`mode-expert`:26 et :41, `onboarding`:57, :77 et :150, `onboarding-path-b`:65 et :92). **Story close.**
 
 ## Dev Agent Record
 
