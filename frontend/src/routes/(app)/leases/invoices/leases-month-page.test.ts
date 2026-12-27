@@ -669,19 +669,19 @@ describe('recto verso (Story 80-7)', () => {
 		printable: [{ invoiceId: 10, invoiceNumber: 'F-1' }],
 		absent: []
 	});
-	const INDICATION =
-		'Pour imprimer des deux côtés : chaque facture commence sur une nouvelle feuille, et le dos de son bulletin de paiement reste blanc.';
 	const EN_RECTO = 'Un seul fichier, à imprimer : une facture après l’autre. Imprimez en recto.';
-	const DES_DEUX_COTES = 'Un seul fichier, à imprimer en recto verso.';
+	const CASE_DECOCHEE = 'Un seul fichier, à imprimer en recto. Pour imprimer des deux côtés, cochez « Recto verso ».';
+	const CASE_COCHEE = 'Un seul fichier, à imprimer en recto verso : chaque facture commence sur une nouvelle feuille, et le dos de sa section de paiement reste blanc.';
 	const laCase = (r: Vue) => r.getByTestId('month-pdf-duplex') as HTMLInputElement;
 	const aideDe = (r: Vue) => texte(r.getByTestId('month-step-help'));
+	const decrite = (r: Vue) =>
+		texte(document.getElementById(laCase(r).getAttribute('aria-describedby') as string) as HTMLElement);
 
 	it('décochée au départ, avec son libellé et sa description', async () => {
 		const r = await ouvrir([validee(1)]);
 		expect(laCase(r).checked).toBe(false);
 		expect(laCase(r).labels?.[0]?.textContent?.trim()).toBe('Recto verso');
-		const id = laCase(r).getAttribute('aria-describedby') as string;
-		expect(texte(document.getElementById(id) as HTMLElement)).toBe(INDICATION);
+		expect(decrite(r)).toBe(CASE_DECOCHEE);
 	});
 
 	it('décochée, l’adresse ne change pas ; cochée, elle porte doubleSided', async () => {
@@ -698,17 +698,22 @@ describe('recto verso (Story 80-7)', () => {
 		expect(api.get).toHaveBeenLastCalledWith(`${RACINE}/pdf/contents?month=2027-01`, LONG);
 	});
 
-	it('le texte de l’étape ne change qu’à l’étape du PDF, case visible et cochée', async () => {
+	it('une seule phrase d’impression, celle de l’état de la case ; elle tient lieu d’aide à l’étape du PDF', async () => {
 		const r = await ouvrir([validee(1)]);
-		expect(aideDe(r)).toBe(EN_RECTO);
+		expect(aideDe(r)).toBe(CASE_DECOCHEE);
+		expect(texte(r.getByTestId('month-actions'))).not.toContain(CASE_COCHEE);
 		await fireEvent.click(laCase(r));
-		expect(aideDe(r)).toBe(DES_DEUX_COTES);
+		expect(aideDe(r)).toBe(CASE_COCHEE);
+		expect(decrite(r)).toBe(CASE_COCHEE);
+		expect(texte(r.getByTestId('month-actions'))).not.toContain(CASE_DECOCHEE);
 		cleanup();
 
-		// À une autre étape, la case se voit et le texte reste celui de l'étape.
+		// À une autre étape, l'aide reste celle de l'étape, et la case garde sa description.
 		const avecBrouillon = await ouvrir([validee(1), brouillon(2)]);
-		await fireEvent.click(laCase(avecBrouillon));
 		expect(aideDe(avecBrouillon)).toBe('Contrôlez les brouillons, puis validez-les ensemble.');
+		expect(decrite(avecBrouillon)).toBe(CASE_DECOCHEE);
+		await fireEvent.click(laCase(avecBrouillon));
+		expect(decrite(avecBrouillon)).toBe(CASE_COCHEE);
 	});
 
 	it('garde sa valeur d’un mois à l’autre ; un mois au bouton éteint ne la montre ni n’en parle', async () => {

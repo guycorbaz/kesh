@@ -73,11 +73,11 @@ afin qu'aucune page d'un locataire ne sorte au dos d'une autre facture, ni rien 
    de l'écran ; **non mémorisée** (ni navigateur, ni adresse, ni serveur) ; elle garde sa valeur quand on change de mois
    sans quitter l'écran. Le client n'ajoute `doubleSided=true` que cochée.
 6. **AC-6 — Accessibilité** : case native `<input type="checkbox">` avec son `<label for>`, comme celle de la liste des
-   baux ; texte `duplex-hint` relié par `aria-describedby` ; atteinte à la
+   baux ; phrase d'impression reliée par `aria-describedby` (AC-7) ; atteinte à la
    tabulation, cochée à la barre d'espace, éteinte pendant un geste (`occupe`), le focus reste visible.
-7. **AC-7 — Le texte d'étape** (`leases-month-pdf-help`) cède la place à la clé neuve `help-duplex` quand, **à la
-   fois**, l'étape est `pdf`, la case est visible (`connu.possible || geste === 'pdf'`) et cochée. Sinon il reste tel quel :
-   un mois au bouton éteint ne parle pas d'une case qu'il ne montre pas.
+7. **AC-7 — Une seule phrase d'impression**, celle de l'état de la case, reliée à elle par `aria-describedby` dès que la case
+   est visible : décochée `duplex-hint`, cochée `help-duplex`. À l'étape `pdf`, elle tient lieu de texte d'étape ; aux
+   autres étapes elle le suit. Bouton éteint (case absente) : `leases-month-pdf-help`, inchangé.
 8. **AC-8 — Quatre langues** : catalogues et repli français du composant, aucune chaîne en dur.
 9. **AC-9 — Manuel et guide de l'API** : tâche T4.
 
@@ -86,8 +86,8 @@ afin qu'aucune page d'un locataire ne sorte au dos d'une autre facture, ni rien 
 | Clé (`leases-month-pdf-*`) | fr-CH | de-CH | it-CH | en-CH |
 |---|---|---|---|---|
 | `duplex` | Recto verso | Doppelseitig | Fronte retro | Double-sided |
-| `duplex-hint` | Pour imprimer des deux côtés : chaque facture commence sur une nouvelle feuille, et le dos de son bulletin de paiement reste blanc. | Zum beidseitigen Drucken: Jede Rechnung beginnt auf einem neuen Blatt, und die Rückseite des Zahlteils bleibt weiss. | Per stampare su entrambi i lati: ogni fattura inizia su un nuovo foglio e il retro della sezione pagamento resta bianco. | For printing on both sides: each invoice starts on a new sheet, and the back of the payment part stays blank. |
-| `help-duplex` | Un seul fichier, à imprimer en recto verso. | Eine einzige Datei zum doppelseitigen Drucken. | Un solo file da stampare fronte retro. | A single file, to print double-sided. |
+| `duplex-hint` | Un seul fichier, à imprimer en recto. Pour imprimer des deux côtés, cochez « Recto verso ». | Eine einzige Datei, einseitig zu drucken. Um beidseitig zu drucken, kreuzen Sie «Doppelseitig» an. | Un solo file, da stampare solo sul fronte. Per stampare su entrambi i lati, selezionate «Fronte retro». | A single file, to print on one side. To print on both sides, check “Double-sided”. |
+| `help-duplex` | Un seul fichier, à imprimer en recto verso : chaque facture commence sur une nouvelle feuille, et le dos de sa section de paiement reste blanc. | Eine einzige Datei zum doppelseitigen Drucken: Jede Rechnung beginnt auf einem neuen Blatt, und die Rückseite ihres Zahlteils bleibt weiss. | Un solo file da stampare fronte retro: ogni fattura inizia su un nuovo foglio e il retro della sua sezione pagamento resta bianco. | A single file, to print double-sided: each invoice starts on a new sheet, and the back of its payment part stays blank. |
 
 ## Tests et mutations
 
@@ -146,6 +146,9 @@ Vitest (texte d'étape).
 
 ## Angles morts assumés
 
+- **Plusieurs exemplaires** : le fichier a un nombre de pages impair (D2) ; une imprimante qui n'ouvre pas une feuille neuve à
+  chaque copie mettrait la suivante au dos de la dernière page. Non éprouvé ; le manuel dit d'imprimer un exemplaire à la
+  fois.
 - **Option « ignorer les pages blanches »** de certains pilotes d'imprimante : activée, elle retire les pages ajoutées : la
   facture suivante sort au dos de la précédente, ou un bulletin au dos d'une page imprimée, sans signe. Écrit au manuel, non codé.
 - Kesh ne pilote pas l'imprimante : la case prépare le fichier, le recto verso se choisit dans la fenêtre d'impression.
@@ -186,6 +189,9 @@ d'un fichier réel aux factures de 1, 2, 3 et 4 pages, et la lecture du fichier 
   comptage des pages, perte des métadonnées dite, ressources vides contrôlées, M10 et M11, texte sous la case, test du
   changement de mois). 11 mutations. Tendance : 0/0/2/10, puis 0/0/0/6.
 - 2026-12-27 — **Développée** (Opus 5.6) : aucune règle changée ; contrôles ciblés et écarts au Dev Agent Record.
+- 2026-12-27 — **Revue de code, passe 1** (complète, Opus 5.6 ; rapport hors dépôt) : 0/0/1/5, corrigés en un lot. M1 : une
+  seule phrase d'impression, selon la case (AC-7 et textes récrits). L1 « section de paiement » ; L2, L3 et L5 au manuel ;
+  L4 écart déclaré.
 
 ## Dev Agent Record
 
@@ -213,10 +219,8 @@ rangs 1, 5 et 9 ; `mutool` et `gs` lisent le fichier.
 indépendamment de cette story.
 
 **Écarts à la fiche** : `numeros_du_fichier` garde son type, la fonction neuve `pages_du_fichier` rend `None` pour une page
-blanche ; règles du manuel R2230 à R2233 (R2198 à R2200 pris par des branches voisines).
-
-**Pour la revue** : case décochée à l'étape du PDF, l'indication « Pour imprimer des deux côtés… » voisine « Imprimez en
-recto », comme la fiche le prévoit.
+blanche ; le fichier réel s'arrête à des factures de 1, 2 et 3 pages, la facture de 4 pages n'étant éprouvée que par
+les tests de `kesh-qrbill` ; règles du manuel R2230 à R2233 (R2198 à R2200 pris par des branches voisines).
 
 **Fichiers** : `kesh-qrbill` (`assemblage.rs`, `lib.rs`, `tests/assemblage.rs`) ; `kesh-api`
 (`routes/lease_invoices_pdf.rs`, `tests/lease_invoices_pdf_e2e.rs`) ; `kesh-i18n` (quatre catalogues) ; frontend

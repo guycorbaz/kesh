@@ -464,13 +464,25 @@
 				)
 			: etape === 'validate'
 				? i18nMsg('leases-month-validate-help', 'Contrôlez les brouillons, puis validez-les ensemble.')
-				: caseVisible && rectoVerso
-					? i18nMsg('leases-month-pdf-help-duplex', 'Un seul fichier, à imprimer en recto verso.')
-					: i18nMsg(
+				: i18nMsg(
 						'leases-month-pdf-help',
 						'Un seul fichier, à imprimer : une facture après l’autre. Imprimez en recto.'
 					)
 	);
+	/** La phrase d'impression, reliée à la case : elle dit le fichier que la case prépare. */
+	const impression = $derived(
+		rectoVerso
+			? i18nMsg(
+					'leases-month-pdf-help-duplex',
+					'Un seul fichier, à imprimer en recto verso : chaque facture commence sur une nouvelle feuille, et le dos de sa section de paiement reste blanc.'
+				)
+			: i18nMsg(
+					'leases-month-pdf-duplex-hint',
+					'Un seul fichier, à imprimer en recto. Pour imprimer des deux côtés, cochez « Recto verso ».'
+				)
+	);
+	/** À l'étape du PDF, la case visible, la phrase d'impression tient lieu d'aide de l'étape. */
+	const aideDImpression = $derived(etape === 'pdf' && caseVisible);
 	const anneeTva = $derived(
 		i18nMsg(
 			'leases-month-vat-year',
@@ -715,15 +727,18 @@
 					)}
 				{/if}
 			</div>
+			{#if !aideDImpression}
+				<p class="text-sm text-text-muted" data-testid="month-step-help">{aide}</p>
+			{/if}
 			{#if caseVisible}
-				<p id="month-pdf-duplex-hint" class="text-sm text-text-muted">
-					{i18nMsg(
-						'leases-month-pdf-duplex-hint',
-						'Pour imprimer des deux côtés : chaque facture commence sur une nouvelle feuille, et le dos de son bulletin de paiement reste blanc.'
-					)}
+				<p
+					id="month-pdf-duplex-hint"
+					class="text-sm text-text-muted"
+					data-testid={aideDImpression ? 'month-step-help' : undefined}
+				>
+					{impression}
 				</p>
 			{/if}
-			<p class="text-sm text-text-muted" data-testid="month-step-help">{aide}</p>
 		</div>
 
 		<!-- Ce que dit le PDF : ce qui manque avant le clic, puis ce que le sommaire en dit. -->
