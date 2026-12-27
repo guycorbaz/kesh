@@ -54,7 +54,7 @@
 	let total = $state(0);
 	/**
 	 * La lecture d'un changement de page et son échec, à part de celles du montage (105-4) : le
-	 * bouton et le formulaire restent, seule la liste dit « Chargement… » ou le message (fusion des
+	 * bouton et le formulaire restent, seule la liste dit la lecture ou son échec (fusion des
 	 * Epics 105 et 106 dans release/2026-12-18).
 	 */
 	let pageLoading = $state(false);
@@ -130,7 +130,10 @@
 		pageError = '';
 	}
 
-	/** Changement de page : « Chargement… » dans la liste le temps de la lecture, levé sans condition. */
+	/**
+	 * Changement de page : la page précédente reste affichée, `aria-busy`, le temps de la lecture
+	 * (« Chargement… » seulement si la liste est vide) ; levé sans condition.
+	 */
 	async function goToPage(o: number) {
 		pageError = '';
 		pageLoading = true;
@@ -506,7 +509,9 @@
 	</Notice>
 {/if}
 
-{#if loading || pageLoading}
+<!-- #2229 : pendant un changement de page, la page précédente et sa pagination restent affichées
+     (`aria-busy`) : démonter le bouton cliqué ferait perdre le focus au clavier. -->
+{#if loading || (pageLoading && batches.length === 0)}
 	<p class="text-sm text-text-muted">{i18nMsg('common-loading', 'Chargement…')}</p>
 {:else if loadError}
 	<!-- 105-4 (#2130, charte TA7) : une erreur de chargement n'est jamais une liste vide. -->
@@ -528,7 +533,11 @@
 		{i18nMsg('payment-batches-empty', 'Aucun lot de paiement.')}
 	</p>
 {:else}
-	<table class="w-full border-collapse text-sm" data-testid="payment-batches-table">
+	<table
+		class="w-full border-collapse text-sm"
+		data-testid="payment-batches-table"
+		aria-busy={pageLoading}
+	>
 		<thead>
 			<tr class="border-b text-left text-text-muted">
 				<th class="py-2">{i18nMsg('payment-batches-col-id', 'Lot')}</th>
