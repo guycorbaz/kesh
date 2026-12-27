@@ -75,7 +75,7 @@ afin de ne rien perdre sans l'avoir décidé, ni devoir chercher la facture.
   fiche y est une ligne `write_off`. Annuler l'un ou l'autre supprime la ligne.
 - **La note de référence `0.5`** ne demande que quatre caractères communs en tête (`matching.rs`) : deux factures de la
   même année les partagent. Ce n'est pas une identité.
-- La ligne affiche le numéro et le montant de la facture, **pas le nom du client**. `ReconciliationCandidate` et
+- La ligne affiche le nom du client (116-6), le numéro et le montant de la facture : l'AC-6 n'y ajoute que la période. `ReconciliationCandidate` et
   `GroupCandidate` ne portent ni genre ni période.
 
 ## Écarts laissés (charte d'interface, § 14)

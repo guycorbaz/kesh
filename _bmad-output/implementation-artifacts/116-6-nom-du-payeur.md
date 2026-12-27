@@ -76,7 +76,7 @@ borne.
    porte déjà prénom et nom, dans cet ordre :
    1. un des deux noms est vide : `0.0`, comme aujourd'hui ;
    2. **contenance en mots entiers** (D2) : après `trim` et minuscules, l'un des deux noms contient l'autre tel quel, accents
-      compris, sans qu'une lettre ou un chiffre le prolonge : `1.0`. « Peter Muster » dans « Herr Peter Muster », « Martin » dans
+      compris, sans qu'une lettre (son accent compris, même écrit à part) ou un chiffre le prolonge : `1.0`. « Peter Muster » dans « Herr Peter Muster », « Martin » dans
       « Martin Dupont » ;
    3. sinon, les **mots** de l'AC-1, répétitions comprises. Si l'un des deux noms n'a aucun mot : `0.0` ;
    4. les deux noms ont **exactement les mêmes mots** : `1.0`. « Müller Anna » ou « Muller Anna » pour « Anna Müller » ;
@@ -115,7 +115,8 @@ borne.
 7. **AC-7 — Choisir** : la liste s'ouvre dans le **panneau de la ligne** (celui de l'écart, un seul ouvert à la fois,
    dont l'état porte désormais la transaction **et** le genre du panneau), par *Choisir la facture* ou *Choisir une autre
    facture*. Un bouton radio par facture (client, numéro, date, montant dû, échéance), triées par nom, puis date, puis identifiant ; le panneau défile quand
-   la liste est longue. Pour des noms identiques, le numéro de client et la localité suivent le nom, s'ils existent. Au choix
+   la liste est longue. Pour des noms identiques, le numéro de client et la localité suivent le nom, s'ils existent,
+   dans la liste comme sur la ligne une fois le choix fait. Au choix
    obligatoire, rien n'est coché ni mis en évidence ; aucune note n'est jamais affichée.
    La facture en cours n'est cochée que si un choix existe déjà ; seule exception, le loyer proposé, au choix facultatif de la
    116-2b. En tête, **une phrase visible**, `reconciliation-review-legend`, sert de légende au groupe et de raison au bouton
@@ -214,6 +215,8 @@ confermare il cliente. » / « When in doubt, Kesh asks you to choose the invoic
 | M14 : réponse tombée tue sans candidate ; phrase que la coche ne lève pas, ou lève trop tôt | `ReconciliationProposals.test.ts`, deux cas de la phrase |
 | M15 : nom du payeur découpé à chaque candidate | `noms_decoupes_une_fois` |
 | M16 : retour à la contenance de texte, ferme dans un mot (D5) | `contenance_dans_un_mot_douteuse`, `nom_dans_un_mot_reste_propose` |
+| M17 : ligne sans numéro de client ni localité ; case non reliée à la phrase tombée | `ReconciliationProposals.test.ts`, deux cas |
+| M18 : accent décomposé tenu pour une fin de mot | `contenance_dans_un_mot_douteuse` |
 | M13 : panneau fermé dès la coche | `reconciliation-payer-name.spec.ts`, au clavier ; `ReconciliationProposals.test.ts`, clic sur un bouton radio |
 
 ## Recette visuelle
@@ -318,6 +321,7 @@ Aucune qui bloque. O1 est un choix de l'orchestrateur, dit au Project Lead. **Q6
   ne valait que `0` ou `1`. Un client qui accepte `candidates[0]` ne doit pas le faire quand `review` est posé.
 - Le rapprochement reconnaît aussi le nom du payeur écrit dans un autre ordre ou sans accents ; un nom voisin peut demander une
   confirmation. Le manuel donne la règle.
+- Un numéro de facture collé à un mot par un point (« Nr.F-2026-0012 », « F-2026-0012.Merci ») est reconnu.
 - ⚠️ Un nom qui n'est contenu qu'à l'intérieur d'un mot (« Anna Rossi » dans « Joanna Rossi ») n'est plus reconnu d'office : Kesh
   demande de confirmer le client. Les factures fournisseur ne changent pas.
 - Si le nom du payeur correspond à plusieurs clients, Kesh demande de choisir la facture.
@@ -385,6 +389,11 @@ Aucune qui bloque. O1 est un choix de l'orchestrateur, dit au Project Lead. **Q6
 - 2026-12-26 — **CONTENU NEUF, BOUCLE NEUVE DE REVUE** (décision du Project Lead du 26 décembre au soir, D5) : un nom contenu
   seulement à l'intérieur d'un mot de l'autre devient douteux. AC-2 (points 2 et 5), D2 annotée, texte du manuel, angles morts, notes
   de version, tests et M16. La boucle de revue précédente s'arrête à sa passe 1 ; la première passe de la boucle neuve est complète.
+- 2026-12-27 — **Boucle neuve, passe 1** (complète, contexte frais, Opus 5.6, sur `8dbace3cd` ; rapport hors dépôt,
+  `kesh-gate-logs/e116/revue-116-6-bn-p1.md`). CRITICAL 0, HIGH 0, MEDIUM 0, LOW 5, tous corrigés en un lot : la ligne dit quel
+  homonyme est retenu, par la même fonction que la liste (L1) ; « reconnu ou douteux » au manuel (L2) ; accent décomposé (L3) ; case de
+  la ligne reliée à la phrase tombée (L4) ; textes périmés, dont la 116-2a (L5). **Joint au lot** : la règle du point de la 116-5
+  (son AC-1). Tendance, de la revue de code P1 à celle-ci : 0/0/1/5, puis 0/0/0/5. Suite : une passe ciblée sur ce lot.
 
 ## Dev Agent Record
 
@@ -424,6 +433,9 @@ Claude Opus 5.6 (`claude-opus-5-6`).
 - **Contrôles ciblés après D5** : fmt, clippy, nextest 2186/2186, Vitest 11 151/11 151, `check`, lint i18n, `build`. E2E ciblé :
   54 sur 55 ; `reconciliation-group.spec.ts` (« compte désigné inutilisable ») a dépassé son délai de 30 s, puis est passé deux fois
   de suite (22/22). Gate complet et E2E complet non lancés : T7.
+- **Boucle neuve, remédiation de la passe 1** : rouge prouvé (2 tests Rust, 2 Vitest), puis vert ; M17, M18 et M10 de la 116-5 tuées.
+  Contrôles ciblés : fmt, clippy, nextest 2187/2187, Vitest 11 153/11 153 (garde des libellés relevée à 266 pour `clientLabel`),
+  `check`, lint i18n, `build`, E2E ciblé 55/55. Gate complet et E2E complet non lancés : T7.
 - Recette visuelle : neuf captures du serveur réel sur une base jetable, hors dépôt (`s116-6/recette/`).
 
 ### File List

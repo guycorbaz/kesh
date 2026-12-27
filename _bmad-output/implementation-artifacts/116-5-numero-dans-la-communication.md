@@ -66,9 +66,11 @@ d'affichage).
    ramenées à une espace, des deux côtés. Vraie si `text` contient **au moins une**
    occurrence entière de `number` telle que, **avant comme après** :
    - le caractère voisin n'est ni une lettre ni un chiffre ;
-   - si ce voisin est l'un de `- _ / . #`, le caractère suivant dans la même direction n'est ni une lettre ni un chiffre.
+   - si ce voisin est l'un de `- _ / #`, le caractère suivant dans la même direction n'est ni une lettre ni un chiffre ;
+   - si ce voisin est un **point**, le caractère suivant n'est pas un **chiffre** *(modifié le 2026-12-27, livré avec la 116-6)*.
 
-   « F-2026-1. » cite F-2026-1 ; « F-2026-12 », « F-2026-1/2 » et « AF-2026-1 » non.
+   « F-2026-1. », « Nr.F-2026-1 » et « F-2026-1.Merci » citent F-2026-1 ; « F-2026-12 », « F-2026-1/2 », « F-2026-1.2 » et
+   « AF-2026-1 » non.
 2. **AC-2 — Numéros cherchés dans un texte libre** : **au moins une lettre** et six lettres ou chiffres en tout.
    « 2026-12 » est aussi un mois, « 20260112 » une date, « F1 » peut être n'importe quoi. Cette condition ne vaut que pour les
    champs que Kesh ne lisait pas jusqu'ici, non pour la référence retenue (AC-9).
@@ -103,7 +105,7 @@ d'affichage).
 ## Tests et mutations
 
 - **`kesh-reconciliation`**, numéro : `numero_complet_dans_la_communication` ; `numero_plus_long_non_reconnu` (F-2026-1 et
-  F-2026-12, dans les deux sens) ; `ponctuation_de_fin_admise` ; `suffixe_apres_barre_refuse` ;
+  F-2026-12, dans les deux sens) ; `ponctuation_de_fin_admise` ; `point_devant_une_lettre_ne_prolonge_pas` ; `suffixe_apres_barre_refuse` ;
   `numero_sans_lettre_non_cherche` ; `numero_court_non_cherche` ; `casse_et_blancs_indifferents` ;
   `texte_non_ascii_autour_du_numero` ; `reference_sans_rapport_ne_masque_plus` (`NOTPROVIDED`, référence bancaire) ;
   `qrr_d_une_autre_facture_prime` ; `deux_numeros_cites` (dont « F-2026-12 F-2026-1 »,
@@ -129,6 +131,7 @@ d'affichage).
 | M7 : contenance encore à la note pleine | `fragment_dans_la_reference_demi_note` |
 | M8 : lettre exigée dans la référence | `numero_complet_sans_lettre_dans_la_reference_note_pleine` |
 | M9 : première occurrence seule examinée | `deux_numeros_cites` |
+| M10 : point traité comme les autres séparateurs, ou jamais prolongeant | `point_devant_une_lettre_ne_prolonge_pas` |
 
 ## Recette visuelle
 
@@ -186,7 +189,8 @@ site et `README.md` n'en disent rien.
   désignée peut passer devant, et une règle d'affectation qu'elle écartait avec l'aide du nom (0,50 au total) redevient
   candidate, **derrière** elle. Les numéros déjà émis gardent leur valeur, avec ou sans lettre.
 - **Angles morts assumés** : une faute de frappe, ou un numéro coupé par la banque, n'est pas reconnu ; « F-2026-1/F-2026-2 »
-  sans espace non plus, ni un numéro derrière un préfixe à barre oblique (« /INV/F-2026-0012 ») ; un document d'un autre créancier peut citer un numéro identique, et le montant reste à vérifier ;
+  sans espace non plus, ni un numéro derrière un préfixe à barre oblique (« /INV/F-2026-0012 ») ; une numérotation maison à lettre après un point
+  (« F-2026-118.A ») cite aussi « F-2026-118 » (écrit au manuel, R1986) ; un document d'un autre créancier peut citer un numéro identique, et le montant reste à vérifier ;
   une QRR rangée derrière une référence non vide n'est pas lue, comme aujourd'hui ; un format réduit à un compteur (« 12 ») se
   reconnaît dans une référence qui contient ce nombre isolé, comme aujourd'hui ; un format fait d'un mot et d'un compteur
   court (« LOYER 1 ») est cité par « loyer 1 et 2 » (revue P1, L1, écrit au manuel, R1992) ; « : », admis dans un numéro,
@@ -259,6 +263,8 @@ Aucune ouverte. **Q10** (fin du fragment) et **Q11** (coupe) tranchées le 2026-
   porté ici : R1985 à R1992 sont aussi employés, pour d'autres règles, dans `factures-recurrentes.tex` de l'Epic 80 (qui va
   jusqu'à R2018) ; le second arrivé les renumérote à la fusion des deux epics, après recompte. Gate complet et E2E complet en
   file.
+- 2026-12-27 — **AC-1 modifié après la clôture**, sur une remarque de l'agent d'un contributeur, livré dans la branche de la 116-6 : un
+  point ne prolonge le numéro que devant un chiffre. Test, M10, manuel (R1986) et guide de l'API accordés.
 
 ## Dev Agent Record
 
