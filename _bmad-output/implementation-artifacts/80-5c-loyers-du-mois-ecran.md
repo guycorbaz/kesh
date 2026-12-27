@@ -730,6 +730,7 @@ Jusqu'à l'entrée de la coupe, les numéros (critères, tâches, mutations) son
   focus au titre du compte rendu, contrôlé par l'E2E (L2) ; deux cas de focus en angle mort (L3).
 - 2026-12-27 — **Réunie avec la 116-3** sur `story/116-3-personnes-du-bail`. Aucun numéro de règle changé ici. R2153 dit
   désormais qu'une facture faite à une autre personne du bail n'est pas reconnue. À relire par la revue de fusion.
+  Contrôles ciblés de l'arbre réuni : au Change Log de la 116-3. Gate complet et E2E complet non joués.
 
 ## Dev Agent Record
 

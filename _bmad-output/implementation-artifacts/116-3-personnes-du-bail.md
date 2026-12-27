@@ -257,6 +257,9 @@ Ouverte, posée au Project Lead le 2026-12-27 :
 - 2026-12-27 — **Réunion avec la 80-5c** (`6ad5d4eb3`) sur cette branche. Les deux stories avaient pris les mêmes numéros de
   règle : ceux de la 116-3, R2160 à R2172, deviennent R2185 à R2197, dans le même ordre. `ContactPicker` garde `openOnFocus`
   et `disabled`. Compteurs relevés par leur garde : `sitesTotal` 6234, candidates 281, `conforme` 255.
+  Contrôles joués sur l'arbre réuni : `fmt` ; clippy du workspace ; nextest ciblé 673/673 (binaires touchés par la 116-3, gardes,
+  `kesh-i18n`) ; `check`, lint i18n, `build`, Vitest 11 427/11 427 ; E2E ciblé 93/93 (`leases`, `leases-menu`, `leases-month`,
+  `invoices`, `sidebar-navigation`) ; les deux manuels composés hors du dépôt. Gate complet et E2E complet non joués.
 
 ## Dev Agent Record
 
