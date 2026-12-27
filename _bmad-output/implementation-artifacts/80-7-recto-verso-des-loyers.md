@@ -1,6 +1,6 @@
 # Story 80-7 : PDF des loyers du mois, impression recto verso
 
-Status: backlog (rédigée le 2026-12-27 ; à valider avant `ready-for-dev`)
+Status: ready-for-dev (rédigée et validation terminée le 2026-12-27)
 
 *Née d'une décision du Project Lead, qui répond à l'angle mort « recto verso » de la 80-5b (revue de code, L1). Sources :
 les fiches 80-5b et 80-5c, le code relu à `70ac6b0d9` (branche des loyers réunis).*
@@ -64,7 +64,8 @@ afin qu'aucune page d'un locataire ne sorte au dos d'une autre facture, ni rien 
    aplatie ne lit plus un booléen d'une requête) : `MonthQuery`, le sommaire et l'état du mois ne changent pas. Mêmes rôles, mêmes clés, aucune
    route neuve (registre des routes inchangé).
 4. **AC-4 — Fichier et bornes** : même nom (`loyers-AAAA-MM.pdf`, ou `…-incomplet.pdf`), aucune trace en plus, rien de
-   stocké ni de figé de plus. La borne reste de **500 factures**, non de pages. Une facture absente du fichier ne compte
+   stocké ni de figé de plus. Un document seul **réassemblé** perd titre, métadonnées et profil de couleur, comme tout
+   fichier de plusieurs factures aujourd'hui. La borne reste de **500 factures**, non de pages. Une facture absente du fichier ne compte
    pas pour la parité : « la dernière » est la dernière facture **réunie**. La taille ne croît que de quelques centaines
    d'octets par page blanche.
 5. **AC-5 — La case**, à côté de *Télécharger le PDF du mois* (`data-testid="month-pdf-duplex"`), libellé « Recto verso ».
@@ -85,7 +86,7 @@ afin qu'aucune page d'un locataire ne sorte au dos d'une autre facture, ni rien 
 | Clé (`leases-month-pdf-*`) | fr-CH | de-CH | it-CH | en-CH |
 |---|---|---|---|---|
 | `duplex` | Recto verso | Doppelseitig | Fronte retro | Double-sided |
-| `duplex-hint` | Chaque facture commence sur une nouvelle feuille, et le dos de son bulletin de paiement reste blanc. | Jede Rechnung beginnt auf einem neuen Blatt, und die Rückseite des Zahlteils bleibt weiss. | Ogni fattura inizia su un nuovo foglio e il retro della sezione pagamento resta bianco. | Each invoice starts on a new sheet, and the back of the payment part stays blank. |
+| `duplex-hint` | Pour imprimer des deux côtés : chaque facture commence sur une nouvelle feuille, et le dos de son bulletin de paiement reste blanc. | Zum beidseitigen Drucken: Jede Rechnung beginnt auf einem neuen Blatt, und die Rückseite des Zahlteils bleibt weiss. | Per stampare su entrambi i lati: ogni fattura inizia su un nuovo foglio e il retro della sezione pagamento resta bianco. | For printing on both sides: each invoice starts on a new sheet, and the back of the payment part stays blank. |
 | `help-duplex` | Un seul fichier, à imprimer en recto verso. | Eine einzige Datei zum doppelseitigen Drucken. | Un solo file da stampare fronte retro. | A single file, to print double-sided. |
 
 ## Tests et mutations
@@ -98,7 +99,7 @@ Tests rouges d'abord. Chaque test d'ordre **vérifie d'abord** le nombre de page
   - `recto_verso_ordre_4_3_2_1` : `4a, 4b, 4c, B, 4d, B, 3a, 3b, 3c, B, 2a, B, 2b, B, 1` (15 pages) ;
   - `recto_verso_un_seul_document` : 1 et 3 pages rendent leurs octets ; 2 pages : `2a, B, 2b` ; 4 pages : `4a, 4b, 4c, B,
     4d` ;
-  - `page_blanche_vide_et_a4` : aucun flux de contenu, `MediaBox` A4, flux des autres pages inchangés à l'octet ; deux
+  - `page_blanche_vide_et_a4` : aucun flux de contenu, ressources vides, `MediaBox` A4, flux des autres pages inchangés à l'octet ; deux
     pages blanches d'un même fichier ont des **identifiants d'objet distincts** ;
   - les tests existants, `recto_verso` faux, assertions inchangées.
 - **`kesh-api`**, `lease_invoices_pdf_e2e.rs` : `recto_verso_ajoute_les_pages_blanches` (deux factures d'une page : 3 pages,
@@ -108,9 +109,9 @@ Tests rouges d'abord. Chaque test d'ordre **vérifie d'abord** le nombre de page
   panique sur une blanche : il rend `None` pour une page sans texte, ses appelants actuels n'en admettant aucune.
 - **Vitest**, `leases-month-page.test.ts` : case décochée au départ, libellé et description ; adresse du fichier avec et
   sans la case ; texte d'étape (les trois conditions de l'AC-7) ; case éteinte
-  pendant l'assemblage.
+  pendant l'assemblage ; la case garde sa valeur quand on change de mois.
 - **Playwright**, `leases-month.spec.ts` : cocher au clavier, télécharger, lire le nombre de pages du fichier (fonction neuve
-  `nombreDePages` dans `tests/e2e/helpers/pdf.ts`, qui compte les objets `/Type /Page`) ; après rechargement, la case est
+  `nombreDePages` dans `tests/e2e/helpers/pdf.ts`, qui compte les objets par le motif `/Type\s*/Page(?!s)` : `lopdf` écrit `/Type/Page`) ; après rechargement, la case est
   décochée.
 
 **Mutations** (appliquer, constater le rouge, restaurer, **toucher le fichier**) : M1 page blanche aussi après le dernier
@@ -118,7 +119,9 @@ document → `recto_verso_ordre_4_3_2_1` ; M2 pas de blanche avant la dernière 
 blanche avant la dernière page aussi quand `n` est impair (`n` > 1) → le même ; M4 un document seul de 2 pages rendu tel
 quel → `recto_verso_un_seul_document` ; M5 `recto_verso` vrai par défaut → `sans_le_parametre_rien_ne_change` ; M6 un même
 objet blanc réemployé, et M7 `MediaBox` omis → `page_blanche_vide_et_a4` ; M8 le client n'envoie pas le paramètre → Vitest
-(adresse) ; M9 case non éteinte pendant l'assemblage → Vitest.
+(adresse) ; M9 case non éteinte pendant l'assemblage → Vitest ; M10 pas de
+blanche après une facture → `recto_verso_ordre_1_2_3_4` ; M11 la condition de visibilité de la case retirée de l'AC-7 →
+Vitest (texte d'étape).
 
 ## Tâches
 
@@ -179,6 +182,9 @@ d'un fichier réel aux factures de 1, 2, 3 et 4 pages, et la lecture du fichier 
 - 2026-12-27 — **Q1 tranchée** par le Project Lead : D1 réécrite (bulletin au recto, dos blanc), la réserve « nombre pair »
   retirée. Contenu neuf décidé en cours de boucle : **la validation ouvre une boucle neuve** (CLAUDE.md). Quatre modules,
   9 critères, 7 tâches, 9 mutations, aucune question ouverte.
+- 2026-12-27 — **Validation terminée** (boucle neuve) : passe 2 complète (Sonnet 5.6), 0/0/0/6, corrigés en un lot (motif de
+  comptage des pages, perte des métadonnées dite, ressources vides contrôlées, M10 et M11, texte sous la case, test du
+  changement de mois). 11 mutations. Tendance : 0/0/2/10, puis 0/0/0/6.
 
 ## Dev Agent Record
 
