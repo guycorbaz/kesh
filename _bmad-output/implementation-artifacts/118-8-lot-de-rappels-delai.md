@@ -145,7 +145,7 @@ Hors du dépôt (`kesh-gate-logs/e118/118-8/`), thème clair, base de démonstra
 
 ## Angles morts assumés
 
-- **Deux lots exactement simultanés** : le verrou est relâché avant l'envoi. Tous deux peuvent passer le contrôle avant que l'un ait enregistré, et le client reçoit deux fois le **même** niveau. Préexistant ; tenir le verrou pendant l'envoi bloquerait la facture jusqu'à 45 secondes.
+- **Deux lots qui se recouvrent** : le verrou est relâché avant l'envoi. Du contrôle à l'enregistrement, rendu du PDF et envoi compris, jusqu'à environ 45 secondes par facture, un second lot passe le contrôle pour la facture que le premier a en vol, et le client reçoit deux fois le **même** niveau. Deux onglets ou deux personnes à quelques secondes d'écart suffisent. Les livres sont intacts : les frais d'un niveau sont ceux de son dernier rappel. Préexistant ; tenir le verrou pendant l'envoi bloquerait la facture d'autant. Le manuel le dit (R2083) ; la file d'envoi des e-mails ([#1815](https://github.com/guycorbaz/kesh/issues/1815), v0.33.0) reprendra le sujet.
 - **Un e-mail parti sans être enregistré** ne compte pas : le lot suivant renvoie le même niveau.
 - **L'avis de la 118-1 ne se vide pas** quand un lot refuse sa facture pour délai, bien que ce refus montre qu'un rappel est enregistré. L'utilisateur le voit au compte-rendu.
 - **Un niveau créé par l'API avant toute ouverture des rappels bloque la liste elle-même** *(lu au code, non rejoué)* : en semant ses trois niveaux, elle heurte l'unicité (`uq_dunning_levels_company_level`) et rend une erreur. Défaut préexistant, hors de cette story ; le lot, lui, répond (D5).
@@ -188,6 +188,7 @@ Hors du dépôt (`kesh-gate-logs/e118/118-8/`), thème clair, base de démonstra
 ### Change Log
 
 - **2026-12-26** — Développement terminé (Opus 5.6), `review`. Revue de code à lancer.
+- **2026-12-26** — Revue de code, passe 1 (Sonnet 5.6, complète, sur `a3d09fdaf..0a7036880`) : 0/0/0/1. LOW-1 (deux lots qui se recouvrent) : prémisse relue au code (`tx.commit()` après le contrôle, enregistrement après l'envoi), exacte. Non codé, sur décision de l'orchestrateur (cas rare, livres intacts) : angle mort récrit avec sa fenêtre réelle, une phrase ajoutée à R2083. Aucun code changé.
 - **2026-12-26** — Fiche rédigée (Opus 5.6). Validation à lancer.
 - **2026-12-26** — Validation, passe 1 (Fable 5.2, complète) : 0/0/1/5, remédiée en un lot (Opus 5.6). M1 : une seule horloge, instants et dates attendus écrits ; la story passe après #2052 (118-5), qui supprime la seconde horloge et que le rapport ne citait pas. LOW : délais différents et rappel à 22 h 30 UTC pour M5 et M6 ; texte du guide de l'API écrit et placé (le guide nommait déjà la route à deux codes, contrairement au rapport) ; ⚠️ expliqué ; retouche de R1986 retirée ; lecture de la grâce nommée. Q1 devient une décision. Passe ciblée à lancer.
 - **2026-12-26** — Validation, passe 2 (Sonnet, ciblée, sur `4dd0f63f7..02eaebbf9`) : 0/0/0/4, remédiée en un lot, texte seul, contrôlée au `grep` (Opus 5.6). Prémisse 10 au futur ; #2052 à T0 ; état de départ et instants de tous les cas ; D5 corrigée : sans ligne de réglages, grâce de 5 jours, celle de la liste. La règle du délai ne change pas. Mutations : 12 → 13. **Validation terminée, `ready-for-dev`.**
