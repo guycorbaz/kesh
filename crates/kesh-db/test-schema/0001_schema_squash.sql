@@ -1,6 +1,6 @@
 -- SQUASH DU SCHÉMA DE TEST — Story 22-5 (#251). GÉNÉRÉ, NE PAS ÉDITER.
 -- Régénérer : scripts/regen-test-schema.sh
--- Équivalent des 115 migrations de crates/kesh-db/migrations/,
+-- Équivalent des 116 migrations de crates/kesh-db/migrations/,
 -- rejouées en UN batch DDL par base éphémère de test.
 --
 -- Le garde-fou crates/kesh-db/tests/test_schema_guard.rs compare ce schéma
@@ -1135,6 +1135,22 @@ CREATE TABLE `lease_amounts` (
   CONSTRAINT `chk_lease_amounts_charges` CHECK (cast(`charges_regime` as char charset binary) in ('flat','advance') and `charges_amount` is not null and `charges_amount` > 0 or cast(`charges_regime` as char charset binary) in ('included','statement') and `charges_amount` is null)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `lease_parties`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `lease_parties` (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT,
+  `lease_id` bigint(20) NOT NULL,
+  `contact_id` bigint(20) NOT NULL,
+  `role` varchar(16) NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_lease_parties_lease_contact` (`lease_id`,`contact_id`),
+  KEY `idx_lease_parties_contact` (`contact_id`),
+  CONSTRAINT `fk_lease_parties_contact` FOREIGN KEY (`contact_id`) REFERENCES `contacts` (`id`),
+  CONSTRAINT `fk_lease_parties_lease` FOREIGN KEY (`lease_id`) REFERENCES `leases` (`id`),
+  CONSTRAINT `chk_lease_parties_role` CHECK (cast(`role` as char charset binary) in ('tenant','spouse','guarantor','occupant'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `leases`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
@@ -1166,6 +1182,8 @@ CREATE TABLE `leases` (
   `version` int(11) NOT NULL DEFAULT 1,
   `created_at` datetime(3) NOT NULL DEFAULT current_timestamp(3),
   `updated_at` datetime(3) NOT NULL DEFAULT current_timestamp(3) ON UPDATE current_timestamp(3),
+  `family_home` tinyint(1) NOT NULL DEFAULT 0 COMMENT 'Logement de la famille ; aide-mémoire, sans effet',
+  `joint_liability` tinyint(1) DEFAULT NULL COMMENT 'Solidarité entre locataires ; NULL = non renseigné ; aide-mémoire, sans effet',
   PRIMARY KEY (`id`),
   KEY `idx_leases_company_active` (`company_id`,`active`),
   KEY `idx_leases_contact` (`contact_id`),

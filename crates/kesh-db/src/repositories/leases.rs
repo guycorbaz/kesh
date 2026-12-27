@@ -8,7 +8,8 @@
 //! Différences avec l'article :
 //! - l'historique des montants (`lease_amounts`) s'écrit avec la fiche : le `PUT`
 //!   remplace la liste entière (suppression puis insertion), sous le même
-//!   verrou optimiste (F4) ;
+//!   verrou optimiste (F4) ; les personnes du bail (`lease_parties`, Story 116-3)
+//!   de même ;
 //! - une fiche archivée se **réactive** (F11) ;
 //! - le compte du loyer se contrôle **dans la transaction**, par la garde du
 //!   compte de produit de l'article ([`guard_rent_account_in_tx`]), avec son
@@ -20,7 +21,8 @@
 //! écrit et à la réactivation, sous le verrou de l'objet :
 //!
 //! - ordre unique des verrous : société, compte du loyer, **objet** (`FOR UPDATE`),
-//!   fiche, lignes ; l'immeuble ne se verrouille pas ;
+//!   fiche, lignes, personnes (l'insertion prend leurs contacts en partage, par la clé
+//!   étrangère) ; l'immeuble ne se verrouille pas ;
 //! - l'objet se lit d'abord **sans** verrou (son immeuble porte la société), ce qui
 //!   ouvre l'instantané de la transaction ; ses baux se lisent donc sous verrou
 //!   ([`refuse_overlap_in_tx`]) : une lecture simple manquerait un bail validé
@@ -44,7 +46,10 @@ use sqlx::mysql::MySqlPool;
 use sqlx::{MySql, MySqlConnection, QueryBuilder, Transaction};
 
 use crate::entities::audit_log::{Acteur, NewAuditLogEntry};
-use crate::entities::lease::{Lease, LeaseAmount, LeaseFields, LeaseWithAmounts, NewLease};
+use crate::entities::lease::{
+    Lease, LeaseAmount, LeaseFields, LeaseParty, LeasePartyRead, LeaseWithAmounts, NewLease,
+    NewLeaseParty,
+};
 use crate::errors::{
     DbError, LeaseAccountReason, LeaseOverlap, LeaseRefusal, RevenueAccountRejection, map_db_error,
     revenue_account_rejection,
@@ -60,7 +65,8 @@ const COLUMNS: &str = "l.id, l.company_id, l.contact_id, l.unit_id, \
     l.start_date, l.fixed_term, l.end_date, l.due_terms, l.notice_months, l.termination_terms, \
     l.reference_rate, l.cpi_at_signature, l.last_adjustment_date, l.deposit_held, \
     l.deposit_amount, l.deposit_bank, l.deposit_date, l.remark, l.billing_months, \
-    l.billing_anchor_month, l.standing_order, l.rent_account_id, l.vat_code_id, l.active, l.version, l.created_at, l.updated_at";
+    l.billing_anchor_month, l.standing_order, l.rent_account_id, l.vat_code_id, \
+    l.family_home, l.joint_liability, l.active, l.version, l.created_at, l.updated_at";
 
 /// Colonnes de `lease_amounts`, préfixées par l'alias `r`.
 const AMOUNT_COLUMNS: &str = "r.id, r.lease_id, r.valid_from, r.rent_amount, r.charges_regime, \
@@ -81,7 +87,11 @@ struct LeaseRow {
 }
 
 impl LeaseRow {
-    fn with_amounts(self, amounts: Vec<LeaseAmount>) -> LeaseWithAmounts {
+    fn with_amounts(
+        self,
+        amounts: Vec<LeaseAmount>,
+        parties: Option<Vec<LeasePartyRead>>,
+    ) -> LeaseWithAmounts {
         LeaseWithAmounts {
             lease: self.lease,
             contact_name: self.contact_name,
@@ -92,6 +102,7 @@ impl LeaseRow {
             vat_code: self.vat_code,
             rent_account_default_vat_code_id: self.rent_account_default_vat_code_id,
             amounts,
+            parties,
         }
     }
 }
@@ -117,8 +128,8 @@ const JOINS: &str = "JOIN contacts c ON c.id = l.contact_id";
 const LIST_JOINS: &str = "JOIN contacts c ON c.id = l.contact_id \
     JOIN building_units lu ON lu.id = l.unit_id JOIN buildings lb ON lb.id = lu.building_id";
 
-/// Snapshot JSON d'une fiche **et** de ses lignes pour l'audit (montants en
-/// chaînes décimales).
+/// Snapshot JSON d'une fiche, de ses lignes **et** de ses personnes pour l'audit
+/// (montants en chaînes décimales).
 fn snapshot_json(l: &LeaseWithAmounts) -> serde_json::Value {
     let amounts: Vec<serde_json::Value> = l
         .amounts
@@ -132,6 +143,18 @@ fn snapshot_json(l: &LeaseWithAmounts) -> serde_json::Value {
             })
         })
         .collect();
+    let parties: Option<Vec<serde_json::Value>> = l.parties.as_ref().map(|parties| {
+        parties
+            .iter()
+            .map(|p| {
+                serde_json::json!({
+                    "contactId": p.contact_id,
+                    "contactName": p.contact_name,
+                    "role": p.role.as_str(),
+                })
+            })
+            .collect()
+    });
     let f = &l.lease;
     serde_json::json!({
         "id": f.id,
@@ -162,6 +185,9 @@ fn snapshot_json(l: &LeaseWithAmounts) -> serde_json::Value {
         "rentAccountId": f.rent_account_id,
         "vatCodeId": f.vat_code_id,
         "vatCode": l.vat_code,
+        "familyHome": f.family_home,
+        "jointLiability": f.joint_liability,
+        "parties": parties,
         "active": f.active,
         "version": f.version,
         "amounts": amounts,
@@ -225,7 +251,7 @@ async fn guard_rent_account_in_tx(
     )
 }
 
-/// Lit une fiche, ses lignes et le nom du locataire dans la transaction,
+/// Lit une fiche, ses lignes, ses personnes et le nom du locataire dans la transaction,
 /// scopée société ; `for_update` verrouille la ligne de la fiche.
 async fn read_in_tx(
     tx: &mut Transaction<'_, MySql>,
@@ -254,7 +280,47 @@ async fn read_in_tx(
     .fetch_all(&mut **tx)
     .await
     .map_err(map_db_error)?;
-    Ok(Some(row.with_amounts(amounts)))
+    let parties = sqlx::query_as::<_, LeasePartyRead>(
+        "SELECT p.contact_id, p.role, c.name AS contact_name, c.active AS contact_active \
+         FROM lease_parties p JOIN contacts c ON c.id = p.contact_id \
+         WHERE p.lease_id = ? ORDER BY p.id",
+    )
+    .bind(id)
+    .fetch_all(&mut **tx)
+    .await
+    .map_err(map_db_error)?;
+    Ok(Some(row.with_amounts(amounts, Some(parties))))
+}
+
+/// Insère les personnes du bail (Story 116-3). Une contrainte heurtée par une course
+/// se traduit dans le refus que la route rend d'ordinaire, avec le rang de la
+/// personne : doublon ([`LeaseRefusal::PartyDuplicate`]) ou contact disparu
+/// ([`LeaseRefusal::PartyInvalid`]).
+async fn insert_parties_in_tx(
+    tx: &mut Transaction<'_, MySql>,
+    lease_id: i64,
+    parties: &[NewLeaseParty],
+) -> Result<(), DbError> {
+    for (index, p) in parties.iter().enumerate() {
+        sqlx::query("INSERT INTO lease_parties (lease_id, contact_id, role) VALUES (?, ?, ?)")
+            .bind(lease_id)
+            .bind(p.contact_id)
+            .bind(p.role)
+            .execute(&mut **tx)
+            .await
+            .map_err(|e| match map_db_error(e) {
+                DbError::UniqueConstraintViolation(msg)
+                    if msg.contains("uq_lease_parties_lease_contact") =>
+                {
+                    DbError::Lease(LeaseRefusal::PartyDuplicate { index })
+                }
+                DbError::ForeignKeyViolation(msg) if msg.contains("fk_lease_parties_contact") => {
+                    DbError::Lease(LeaseRefusal::PartyInvalid { index })
+                }
+                other => other,
+            })?;
+    }
+    Ok(())
 }
 
 /// Insère les lignes de l'historique ; la contrainte
@@ -472,8 +538,8 @@ async fn audit_in_tx(
 /// Refus, dans cet ordre : compte du loyer ([`LeaseRefusal::AccountInvalid`]),
 /// objet introuvable ou d'une autre société ([`LeaseRefusal::UnitInvalid`]), objet
 /// ou immeuble archivé ([`LeaseRefusal::UnitArchived`]), chevauchement
-/// ([`LeaseRefusal::UnitOverlap`]). Le locataire et le code TVA se contrôlent à la
-/// route, avant la transaction.
+/// ([`LeaseRefusal::UnitOverlap`]). Le locataire, les personnes et le code TVA se
+/// contrôlent à la route, avant la transaction.
 pub async fn create(
     pool: &MySqlPool,
     acteur: Acteur,
@@ -505,8 +571,8 @@ async fn create_in_tx(
          fixed_term, end_date, due_terms, notice_months, termination_terms, reference_rate, \
          cpi_at_signature, last_adjustment_date, deposit_held, deposit_amount, deposit_bank, \
          deposit_date, remark, billing_months, billing_anchor_month, standing_order, \
-         rent_account_id, vat_code_id) \
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+         rent_account_id, vat_code_id, family_home, joint_liability) \
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(new.company_id)
     .bind(new.contact_id)
@@ -530,6 +596,8 @@ async fn create_in_tx(
     .bind(f.standing_order)
     .bind(f.rent_account_id)
     .bind(f.vat_code_id)
+    .bind(f.family_home)
+    .bind(f.joint_liability)
     .execute(&mut **tx)
     .await
     .map_err(map_db_error)?;
@@ -541,6 +609,7 @@ async fn create_in_tx(
         .ok_or_else(|| DbError::Invariant(format!("last_insert_id {last_id} invalide (leases)")))?;
 
     insert_amounts_in_tx(tx, id, f).await?;
+    insert_parties_in_tx(tx, id, &f.parties).await?;
 
     let created = read_in_tx(tx, new.company_id, id, false)
         .await?
@@ -655,7 +724,8 @@ pub async fn list_by_company(
     })
 }
 
-/// Joint à des fiches lues leurs lignes de montants, en **une** requête.
+/// Joint à des fiches lues leurs lignes de montants, en **une** requête ; leurs
+/// personnes ne se lisent pas.
 async fn with_all_amounts(
     conn: &mut MySqlConnection,
     rows: Vec<LeaseRow>,
@@ -684,7 +754,7 @@ async fn with_all_amounts(
         .into_iter()
         .map(|row| {
             let of_lease = par_bail.remove(&row.lease.id).unwrap_or_default();
-            row.with_amounts(of_lease)
+            row.with_amounts(of_lease, None)
         })
         .collect())
 }
@@ -746,7 +816,8 @@ pub async fn list_for_month(
 }
 
 /// `true` si `fields` ne change rien à `before` ; les lignes se comparent
-/// **triées par date** (deux corps aux lignes permutées sont identiques).
+/// **triées par date**, les personnes par contact (deux corps aux lignes permutées
+/// sont identiques).
 fn is_no_op_change(before: &LeaseWithAmounts, fields: &LeaseFields) -> bool {
     let b = &before.lease;
     let mut wanted: Vec<_> = fields
@@ -774,7 +845,22 @@ fn is_no_op_change(before: &LeaseWithAmounts, fields: &LeaseFields) -> bool {
             )
         })
         .collect();
+    let mut parties: Vec<NewLeaseParty> = before
+        .parties
+        .iter()
+        .flatten()
+        .map(|p| NewLeaseParty {
+            contact_id: p.contact_id,
+            role: p.role,
+        })
+        .collect();
+    parties.sort();
+    let mut wanted_parties = fields.parties.clone();
+    wanted_parties.sort();
     current == wanted
+        && parties == wanted_parties
+        && b.family_home == fields.family_home
+        && b.joint_liability == fields.joint_liability
         && b.start_date == fields.start_date
         && b.fixed_term == fields.fixed_term
         && b.end_date == fields.end_date
@@ -796,7 +882,8 @@ fn is_no_op_change(before: &LeaseWithAmounts, fields: &LeaseFields) -> bool {
         && b.vat_code_id == fields.vat_code_id
 }
 
-/// Modifie une fiche **active** et remplace son historique entier (F4), sous
+/// Modifie une fiche **active** et remplace son historique (F4) et ses personnes
+/// entiers, sous
 /// verrou optimiste ; `version` + 1 et audit `lease.updated` (`{before,
 /// after}`). Aucun changement → la fiche telle quelle, ni `version` ni audit.
 ///
@@ -867,7 +954,8 @@ async fn update_in_tx(
          reference_rate = ?, cpi_at_signature = ?, last_adjustment_date = ?, deposit_held = ?, \
          deposit_amount = ?, deposit_bank = ?, deposit_date = ?, remark = ?, \
          billing_months = ?, billing_anchor_month = ?, standing_order = ?, \
-         rent_account_id = ?, vat_code_id = ?, version = version + 1 \
+         rent_account_id = ?, vat_code_id = ?, family_home = ?, joint_liability = ?, \
+         version = version + 1 \
          WHERE id = ? AND company_id = ? AND version = ? AND active = TRUE",
     )
     .bind(f.start_date)
@@ -889,6 +977,8 @@ async fn update_in_tx(
     .bind(f.standing_order)
     .bind(f.rent_account_id)
     .bind(f.vat_code_id)
+    .bind(f.family_home)
+    .bind(f.joint_liability)
     .bind(id)
     .bind(company_id)
     .bind(version)
@@ -907,6 +997,13 @@ async fn update_in_tx(
         .await
         .map_err(map_db_error)?;
     insert_amounts_in_tx(tx, id, f).await?;
+    // Et celui des personnes (Story 116-3).
+    sqlx::query("DELETE FROM lease_parties WHERE lease_id = ?")
+        .bind(id)
+        .execute(&mut **tx)
+        .await
+        .map_err(map_db_error)?;
+    insert_parties_in_tx(tx, id, &f.parties).await?;
 
     let after = read_in_tx(tx, company_id, id, false)
         .await?
@@ -1053,6 +1150,27 @@ where
         "SELECT {AMOUNT_COLUMNS} FROM lease_amounts r JOIN leases l ON l.id = r.lease_id \
          WHERE l.company_id = ? ORDER BY r.lease_id, r.valid_from"
     ))
+    .bind(company_id)
+    .fetch_all(executor)
+    .await
+    .map_err(map_db_error)
+}
+
+/// Toutes les personnes des fiches de la société (export de souveraineté, Story
+/// 116-3), par fiche puis dans l'ordre de leur saisie — scopées par jointure sur
+/// `leases`, la table n'ayant pas de `company_id`.
+pub async fn list_all_parties_by_company<'e, E>(
+    executor: E,
+    company_id: i64,
+) -> Result<Vec<LeaseParty>, DbError>
+where
+    E: sqlx::Executor<'e, Database = MySql>,
+{
+    sqlx::query_as::<_, LeaseParty>(
+        "SELECT p.id, p.lease_id, p.contact_id, p.role \
+         FROM lease_parties p JOIN leases l ON l.id = p.lease_id \
+         WHERE l.company_id = ? ORDER BY p.lease_id, p.id",
+    )
     .bind(company_id)
     .fetch_all(executor)
     .await

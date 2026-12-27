@@ -77,6 +77,9 @@ pub const TABLES_TO_TRUNCATE: &[&str] = &[
     // (RESTRICT), sans enfant propre ; vidé avant sa fiche. Absence admise
     // (`ABSENCES_ADMISES_EPIC_37`) : une sauvegarde antérieure s'importe sans.
     "lease_amounts",
+    // Story 116-3 (#223) — les personnes du bail : enfant de `leases` et de `contacts`
+    // (RESTRICT), sans enfant propre ; vidée avant sa fiche. Absence admise.
+    "lease_parties",
     // Story 80-1a (#223) — la fiche de bail : enfant de companies, contacts,
     // building_units (Story 80-4b), accounts et vat_codes (RESTRICT) → avant
     // eux ; **après `invoices`**, qui cite `leases`
@@ -463,6 +466,21 @@ pub const ABSENCES_ADMISES_EPIC_37: &[AbsenceAdmise] = &[
     AbsenceAdmise {
         absence: Absence::Colonne("companies", "manages_leases"),
         migration: 20261227000001,
+    },
+    // Story 116-3 — `20261227000002_lease_parties` : les personnes du bail et deux
+    // aide-mémoire. Une sauvegarde antérieure se réimporte, ses fiches sans personne,
+    // le logement de la famille non coché et la solidarité non renseignée.
+    AbsenceAdmise {
+        absence: Absence::Table("lease_parties"),
+        migration: 20261227000002,
+    },
+    AbsenceAdmise {
+        absence: Absence::Colonne("leases", "family_home"),
+        migration: 20261227000002,
+    },
+    AbsenceAdmise {
+        absence: Absence::Colonne("leases", "joint_liability"),
+        migration: 20261227000002,
     },
 ];
 
@@ -1600,7 +1618,7 @@ mod tests {
     /// [`table_absente_admise`] ne vaut que pour une table de la liste :
     /// `exchange_rates` depuis la Story 37-2 (37-1 n'y inscrivait que des
     /// colonnes), `leases` et `lease_amounts` depuis l'Epic 80, `buildings` et
-    /// `building_units` depuis la Story 80-4a.
+    /// `building_units` depuis la Story 80-4a, `lease_parties` depuis la Story 116-3.
     #[test]
     fn table_absente_admise_ne_vaut_que_pour_la_liste() {
         for t in TABLES_TO_TRUNCATE {
@@ -1612,6 +1630,7 @@ mod tests {
         assert!(table_absente_admise("exchange_rates"));
         assert!(table_absente_admise("leases"));
         assert!(table_absente_admise("lease_amounts"));
+        assert!(table_absente_admise("lease_parties"));
         assert!(table_absente_admise("buildings"));
         assert!(table_absente_admise("building_units"));
         assert!(!table_absente_admise("companies"));

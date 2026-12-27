@@ -103,12 +103,15 @@ fn du_au(m: &Monte, debut: NaiveDate, fin: Option<NaiveDate>) -> LeaseFields {
         standing_order: false,
         rent_account_id: m.loyers,
         vat_code_id: None,
+        family_home: false,
+        joint_liability: None,
         amounts: vec![NewLeaseAmount {
             valid_from: debut,
             rent_amount: dec!(1500.00),
             charges_regime: ChargesRegime::Included,
             charges_amount: None,
         }],
+        parties: Vec::new(),
     }
 }
 

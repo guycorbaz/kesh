@@ -675,6 +675,18 @@ pub enum LeaseRefusal {
         /// Dernier jour facturé, quel que soit le statut de la facture.
         invoiced_through: chrono::NaiveDate,
     },
+    /// Une personne du bail figure deux fois (Story 116-3), vue par la contrainte
+    /// `uq_lease_parties_lease_contact` (course que la route n'a pas vue).
+    PartyDuplicate {
+        /// Rang de la personne dans la liste reçue, à partir de 0.
+        index: usize,
+    },
+    /// Le contact d'une personne du bail n'existe plus (Story 116-3), vu par la clé
+    /// étrangère `fk_lease_parties_contact`.
+    PartyInvalid {
+        /// Rang de la personne dans la liste reçue, à partir de 0.
+        index: usize,
+    },
 }
 
 /// Le bail qui occupe déjà l'objet ([`LeaseRefusal::UnitOverlap`]) : le premier
@@ -735,6 +747,8 @@ impl LeaseRefusal {
             Self::UnitOverlap(_) => "LEASE_UNIT_OVERLAP",
             Self::InvoiceFieldLocked { .. } => "LEASE_INVOICE_FIELD_LOCKED",
             Self::PeriodicityNotAtBoundary { .. } => "LEASE_PERIODICITY_NOT_AT_BOUNDARY",
+            Self::PartyDuplicate { .. } => "LEASE_PARTY_DUPLICATE",
+            Self::PartyInvalid { .. } => "LEASE_PARTY_INVALID",
         }
     }
 }

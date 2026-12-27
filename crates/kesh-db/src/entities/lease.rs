@@ -1,6 +1,7 @@
 //! Entités de la fiche de bail (Stories 80-1a et 80-4b, #223) : `Lease` (une
 //! fiche = un locataire et un objet d'un immeuble) et `LeaseAmount` (une ligne de
-//! l'historique daté du loyer et du régime de ses charges).
+//! l'historique daté du loyer et du régime de ses charges) ; depuis la Story 116-3,
+//! `LeaseParty` (une personne du bail, hors du destinataire des factures).
 //!
 //! - montants en `DECIMAL(19,2)` → `rust_decimal::Decimal`, sérialisés en
 //!   chaînes (feature `serde-str`) ;
@@ -56,6 +57,50 @@ enum_texte! {
     }
 }
 
+enum_texte! {
+    /// Le rôle d'une personne du bail (`lease_parties.role`, Story 116-3).
+    #[derive(PartialOrd, Ord, Serialize, Deserialize)]
+    #[serde(rename_all = "snake_case")]
+    LeasePartyRole {
+        /// Un cotitulaire. Le destinataire des factures n'est pas une personne de
+        /// cette liste : c'est `leases.contact_id`.
+        Tenant => "tenant",
+        /// Le conjoint ou le partenaire.
+        Spouse => "spouse",
+        /// Le garant.
+        Guarantor => "guarantor",
+        /// Un occupant.
+        Occupant => "occupant",
+    }
+}
+
+/// Une personne du bail persistée (Story 116-3) : une note, que ni les factures, ni
+/// les rappels, ni le rapprochement ne lisent.
+#[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
+pub struct LeaseParty {
+    pub id: i64,
+    pub lease_id: i64,
+    pub contact_id: i64,
+    pub role: LeasePartyRole,
+}
+
+/// Une personne lue avec sa fiche : son nom et l'état de son contact.
+#[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
+pub struct LeasePartyRead {
+    pub contact_id: i64,
+    pub role: LeasePartyRole,
+    pub contact_name: String,
+    /// `false` : le contact est archivé.
+    pub contact_active: bool,
+}
+
+/// Une personne à écrire.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct NewLeaseParty {
+    pub contact_id: i64,
+    pub role: LeasePartyRole,
+}
+
 /// Une fiche de bail persistée.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, sqlx::FromRow)]
 #[serde(rename_all = "camelCase")]
@@ -91,6 +136,11 @@ pub struct Lease {
     pub rent_account_id: i64,
     /// Le code TVA du loyer (Story 80-1c) : facultatif, clé vers `vat_codes`.
     pub vat_code_id: Option<i64>,
+    /// Logement de la famille (Story 116-3) ; aide-mémoire, sans effet.
+    pub family_home: bool,
+    /// Solidarité entre locataires (Story 116-3), `None` : non renseigné ;
+    /// aide-mémoire, sans effet.
+    pub joint_liability: Option<bool>,
     pub active: bool,
     pub version: i32,
     pub created_at: NaiveDateTime,
@@ -160,7 +210,13 @@ pub struct LeaseFields {
     /// Le code TVA du loyer ; `None` : la fiche n'en porte pas (au `PUT`, il
     /// s'efface).
     pub vat_code_id: Option<i64>,
+    pub family_home: bool,
+    /// `None` : non renseigné.
+    pub joint_liability: Option<bool>,
     pub amounts: Vec<NewLeaseAmount>,
+    /// Les personnes du bail, déjà contrôlées par l'appelant (contacts de la
+    /// société, sans doublon, sans le destinataire).
+    pub parties: Vec<NewLeaseParty>,
 }
 
 /// Une fiche à créer.
@@ -191,4 +247,8 @@ pub struct LeaseWithAmounts {
     /// (Story 80-1c) ; `None` si le compte n'en porte pas.
     pub rent_account_default_vat_code_id: Option<i64>,
     pub amounts: Vec<LeaseAmount>,
+    /// Les personnes du bail, dans l'ordre de leur saisie (Story 116-3) ; lues avec
+    /// **une** fiche. `None` : non lues — les lectures de plusieurs fiches (liste,
+    /// loyers du mois) n'en ont pas l'usage.
+    pub parties: Option<Vec<LeasePartyRead>>,
 }

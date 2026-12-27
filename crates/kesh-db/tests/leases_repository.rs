@@ -3,13 +3,17 @@
 //! optimiste, scoping société, contrainte d'unicité des lignes, et le verrou
 //! partagé des critères du compte du loyer (AC-8 ; mutations M9, M11, M21).
 //!
+//! Story 116-3 — les personnes du bail et les deux aide-mémoire.
+//!
 //! Story 80-4b — l'objet du bail : refus de chevauchement (création,
 //! modification, réactivation), objet introuvable ou archivé, concurrence.
 
 use chrono::NaiveDate;
 use kesh_core::leases::ChargesRegime;
 use kesh_db::entities::audit_log::Acteur;
-use kesh_db::entities::lease::{LeaseFields, LeaseWithAmounts, NewLease, NewLeaseAmount};
+use kesh_db::entities::lease::{
+    LeaseFields, LeasePartyRole, LeaseWithAmounts, NewLease, NewLeaseAmount, NewLeaseParty,
+};
 use kesh_db::errors::{DbError, LeaseAccountReason, LeaseRefusal, RevenueAccountRejection};
 use kesh_db::repositories::leases::{self, LeaseListQuery};
 use kesh_db::test_fixtures::seed_accounting_company;
@@ -115,10 +119,13 @@ fn champs(m: &Monte) -> LeaseFields {
         standing_order: false,
         rent_account_id: m.loyers,
         vat_code_id: None,
+        family_home: false,
+        joint_liability: None,
         amounts: vec![
             ligne(d(2025, 4, 1), dec!(1550.00)),
             ligne(d(2024, 4, 1), dec!(1500.00)),
         ],
+        parties: Vec::new(),
     }
 }
 
@@ -1036,4 +1043,297 @@ async fn put_et_reactivation_attendent_l_objet(pool: MySqlPool) {
         .unwrap()
         .unwrap();
     exiger_le_chevauchement(r, &autre);
+}
+
+// ============================================================
+// Story 116-3 — les personnes du bail
+// ============================================================
+
+async fn personne(pool: &MySqlPool, m: &Monte, nom: &str) -> i64 {
+    sqlx::query("INSERT INTO contacts (company_id, contact_type, name) VALUES (?, 'Personne', ?)")
+        .bind(m.company_id)
+        .bind(nom)
+        .execute(pool)
+        .await
+        .unwrap()
+        .last_insert_id() as i64
+}
+
+fn role(contact_id: i64, role: LeasePartyRole) -> NewLeaseParty {
+    NewLeaseParty { contact_id, role }
+}
+
+/// Les personnes d'une fiche lue : contact, rôle, nom.
+fn personnes(l: &LeaseWithAmounts) -> Vec<(i64, LeasePartyRole, String)> {
+    l.parties
+        .as_ref()
+        .expect("une fiche lue seule porte ses personnes")
+        .iter()
+        .map(|p| (p.contact_id, p.role, p.contact_name.clone()))
+        .collect()
+}
+
+/// AC-1, AC-2, AC-8 — trois personnes et les deux aide-mémoire, relus et audités ; la
+/// liste ne lit pas les personnes.
+#[sqlx::test(migrations = "./test-schema")]
+async fn personnes_creees_et_relues(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let anne = personne(&pool, &m, "Anne Exemple").await;
+    let garant = personne(&pool, &m, "Garant SA").await;
+    let occupant = personne(&pool, &m, "Luc Exemple").await;
+    let mut f = champs(&m);
+    f.family_home = true;
+    f.joint_liability = Some(false);
+    f.parties = vec![
+        role(garant, LeasePartyRole::Guarantor),
+        role(anne, LeasePartyRole::Spouse),
+        role(occupant, LeasePartyRole::Occupant),
+    ];
+    let l = creer_sur(&pool, &m, m.objet, f).await.unwrap();
+    assert_eq!(
+        personnes(&l),
+        [
+            (garant, LeasePartyRole::Guarantor, "Garant SA".to_string()),
+            (anne, LeasePartyRole::Spouse, "Anne Exemple".to_string()),
+            (
+                occupant,
+                LeasePartyRole::Occupant,
+                "Luc Exemple".to_string()
+            ),
+        ],
+        "dans l'ordre de la saisie"
+    );
+    assert_eq!(
+        (l.lease.family_home, l.lease.joint_liability),
+        (true, Some(false))
+    );
+    let relue = leases::find_by_id(&pool, m.company_id, l.lease.id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(relue, l);
+    let (action, details) = dernier_audit(&pool, l.lease.id).await;
+    assert_eq!(action, "lease.created");
+    assert_eq!(
+        details["parties"][1],
+        serde_json::json!({ "contactId": anne, "contactName": "Anne Exemple", "role": "spouse" })
+    );
+    assert_eq!(details["familyHome"], true);
+    assert_eq!(details["jointLiability"], false);
+    let liste = leases::list_by_company(
+        &pool,
+        m.company_id,
+        LeaseListQuery {
+            limit: 10,
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(liste.items[0].parties, None, "la liste ne les lit pas");
+}
+
+/// AC-4, M2 — un ajout **seul** s'écrit ; la liste reçue remplace l'ancienne, un rôle
+/// se change, et la liste vide retire tout. De même pour chaque aide-mémoire seul.
+#[sqlx::test(migrations = "./test-schema")]
+async fn remplacement_en_bloc(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let anne = personne(&pool, &m, "Anne Exemple").await;
+    let luc = personne(&pool, &m, "Luc Exemple").await;
+    let id = creer(&pool, &m).await.lease.id;
+    let etapes: [Vec<NewLeaseParty>; 4] = [
+        vec![role(anne, LeasePartyRole::Tenant)],
+        vec![
+            role(luc, LeasePartyRole::Guarantor),
+            role(anne, LeasePartyRole::Tenant),
+        ],
+        vec![role(luc, LeasePartyRole::Occupant)],
+        vec![],
+    ];
+    let mut version = 1;
+    for parties in etapes {
+        let mut f = champs(&m);
+        f.parties = parties.clone();
+        let l = leases::update(&pool, m.company_id, id, version, m.acteur, f)
+            .await
+            .unwrap();
+        version += 1;
+        assert_eq!(l.lease.version, version, "{parties:?} s'écrit");
+        let lues: Vec<_> = personnes(&l).iter().map(|p| role(p.0, p.1)).collect();
+        assert_eq!(lues, parties);
+    }
+    for (family_home, joint_liability) in [(true, None), (true, Some(false)), (true, Some(true))] {
+        let mut f = champs(&m);
+        f.family_home = family_home;
+        f.joint_liability = joint_liability;
+        let l = leases::update(&pool, m.company_id, id, version, m.acteur, f)
+            .await
+            .unwrap();
+        version += 1;
+        assert_eq!(l.lease.version, version);
+        assert_eq!(
+            (l.lease.family_home, l.lease.joint_liability),
+            (family_home, joint_liability)
+        );
+    }
+    let en_base: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM lease_parties")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(en_base, 0);
+}
+
+/// AC-4 — les mêmes personnes, dans un autre ordre : ni `version`, ni audit, ni ligne
+/// récrite.
+#[sqlx::test(migrations = "./test-schema")]
+async fn put_identique_n_ecrit_rien(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let anne = personne(&pool, &m, "Anne Exemple").await;
+    let luc = personne(&pool, &m, "Luc Exemple").await;
+    let mut f = champs(&m);
+    f.joint_liability = Some(true);
+    f.parties = vec![
+        role(luc, LeasePartyRole::Guarantor),
+        role(anne, LeasePartyRole::Tenant),
+    ];
+    let l = creer_sur(&pool, &m, m.objet, f.clone()).await.unwrap();
+    let ids = || async {
+        sqlx::query_scalar::<_, i64>("SELECT id FROM lease_parties ORDER BY id")
+            .fetch_all(&pool)
+            .await
+            .unwrap()
+    };
+    let avant = ids().await;
+    f.parties.reverse();
+    let apres = leases::update(&pool, m.company_id, l.lease.id, 1, m.acteur, f)
+        .await
+        .unwrap();
+    assert_eq!(apres, l);
+    assert_eq!(ids().await, avant);
+    assert_eq!(nombre_d_audits(&pool, l.lease.id).await, 1);
+}
+
+/// AC-1 — la base refuse un rôle hors de la liste, casse comprise.
+#[sqlx::test(migrations = "./test-schema")]
+async fn role_inconnu_refuse_par_la_base(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let anne = personne(&pool, &m, "Anne Exemple").await;
+    let id = creer(&pool, &m).await.lease.id;
+    let inserer = |role: &'static str| {
+        sqlx::query("INSERT INTO lease_parties (lease_id, contact_id, role) VALUES (?, ?, ?)")
+            .bind(id)
+            .bind(anne)
+            .bind(role)
+            .execute(&pool)
+    };
+    for inconnu in ["Tenant", "SPOUSE", "locataire", ""] {
+        let e = inserer(inconnu).await.unwrap_err().to_string();
+        assert!(e.contains("chk_lease_parties_role"), "« {inconnu} » : {e}");
+    }
+    for admis in ["tenant", "spouse", "guarantor", "occupant"] {
+        inserer(admis).await.expect(admis);
+        sqlx::query("DELETE FROM lease_parties")
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+}
+
+/// AC-1, AC-5 — un doublon et un contact disparu, passés au dépôt sans la route : les
+/// contraintes les refusent, le dépôt en rend le rang, rien n'est écrit.
+#[sqlx::test(migrations = "./test-schema")]
+async fn doublon_refuse_par_la_base(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let anne = personne(&pool, &m, "Anne Exemple").await;
+    let id = creer(&pool, &m).await.lease.id;
+    for (second, attendu) in [
+        (anne, LeaseRefusal::PartyDuplicate { index: 1 }),
+        (999_999, LeaseRefusal::PartyInvalid { index: 1 }),
+    ] {
+        let mut f = champs(&m);
+        f.parties = vec![
+            role(anne, LeasePartyRole::Tenant),
+            role(second, LeasePartyRole::Spouse),
+        ];
+        let e = leases::update(&pool, m.company_id, id, 1, m.acteur, f)
+            .await
+            .unwrap_err();
+        assert!(matches!(&e, DbError::Lease(r) if *r == attendu), "{e:?}");
+        let relue = leases::find_by_id(&pool, m.company_id, id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!((relue.lease.version, personnes(&relue).len()), (1, 0));
+    }
+}
+
+/// AC-9, M4 — les tables du bail se vident dans l'ordre de `TABLES_TO_TRUNCATE`, clés
+/// étrangères **actives** : les personnes avant la fiche et avant les contacts.
+#[sqlx::test(migrations = "./test-schema")]
+async fn ordre_de_vidage(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let anne = personne(&pool, &m, "Anne Exemple").await;
+    let mut f = champs(&m);
+    f.parties = vec![role(anne, LeasePartyRole::Tenant)];
+    creer_sur(&pool, &m, m.objet, f).await.unwrap();
+    let tables = ["lease_parties", "lease_amounts", "leases", "contacts"];
+    let ordre: Vec<&str> = kesh_db::backup::TABLES_TO_TRUNCATE
+        .iter()
+        .copied()
+        .filter(|t| tables.contains(t))
+        .collect();
+    assert_eq!(ordre.len(), tables.len(), "{ordre:?}");
+    for t in ordre {
+        sqlx::query(&format!("DELETE FROM {t}"))
+            .execute(&pool)
+            .await
+            .unwrap_or_else(|e| panic!("vidage de {t} : {e}"));
+    }
+}
+
+/// AC-4 — deux modifications simultanées à la même version : une seule aboutit, et la
+/// liste est la sienne, jamais un mélange.
+#[sqlx::test(migrations = "./test-schema")]
+async fn deux_modifications_des_personnes(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let mut contacts = Vec::new();
+    for nom in ["A", "B", "C", "D"] {
+        contacts.push(personne(&pool, &m, nom).await);
+    }
+    let id = creer(&pool, &m).await.lease.id;
+    let (company_id, acteur) = (m.company_id, m.acteur);
+    let modifier = |deux: &[i64]| {
+        let mut f = champs(&m);
+        f.parties = deux
+            .iter()
+            .map(|c| role(*c, LeasePartyRole::Tenant))
+            .collect();
+        let pool = pool.clone();
+        tokio::spawn(async move {
+            kesh_db::retry::retry_on_deadlock("test", || {
+                leases::update(&pool, company_id, id, 1, acteur, f.clone())
+            })
+            .await
+        })
+    };
+    let (a, b) = (modifier(&contacts[..2]), modifier(&contacts[2..]));
+    let (a, b) = (a.await.unwrap(), b.await.unwrap());
+    let (gagnant, perdant) = match (a, b) {
+        (Ok(l), Err(e)) | (Err(e), Ok(l)) => (l, e),
+        autre => panic!("une seule des deux doit aboutir : {autre:?}"),
+    };
+    assert!(
+        matches!(perdant, DbError::OptimisticLockConflict),
+        "{perdant:?}"
+    );
+    let relue = leases::find_by_id(&pool, company_id, id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(relue, gagnant);
+    let lus: Vec<i64> = personnes(&relue).iter().map(|p| p.0).collect();
+    assert!(
+        lus == contacts[..2] || lus == contacts[2..],
+        "liste mêlée : {lus:?}"
+    );
 }
