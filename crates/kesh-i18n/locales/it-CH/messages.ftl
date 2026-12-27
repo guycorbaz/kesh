@@ -7219,4 +7219,4 @@ invoice-lease-note = Questa fattura proviene da «Pigioni del mese». Si modific
 invoice-lease-other-invoice = Questa pigione è forse già fatturata: { $list }. Controllate prima di convalidare.
 invoice-lease-other-unknown = Kesh non ha potuto verificare se questa pigione è già fatturata.
 invoice-lease-note-link = Aprire la scheda di locazione
-leases-code-fiscal-year-invalid = Nessun esercizio aperto copre la data della fattura: create o riaprite questo esercizio, poi rilanciate.
+leases-code-fiscal-year-invalid = Nessun esercizio aperto copre la data della fattura: controllate i vostri esercizi, poi rilanciate.

@@ -33,7 +33,7 @@ export const LEASE_BATCH_LABELS: Record<string, [string, string]> = {
 	OPTIMISTIC_LOCK_CONFLICT: ['optimistic-lock-conflict', 'La fiche ou la facture a changé entre-temps : contrôlez-la, puis relancez.'],
 	ILLEGAL_STATE_TRANSITION: ['illegal-state-transition', 'Cette facture n’est plus un brouillon, ou son compte analytique est archivé.'],
 	// T0 : le message du serveur (« Aucun exercice ouvert ne couvre cette date. ») ne dit pas quoi faire.
-	FISCAL_YEAR_INVALID: ['fiscal-year-invalid', 'Aucun exercice ouvert ne couvre la date de la facture : créez ou rouvrez cet exercice, puis relancez.'],
+	FISCAL_YEAR_INVALID: ['fiscal-year-invalid', 'Aucun exercice ouvert ne couvre la date de la facture : contrôlez vos exercices, puis relancez.'],
 	DATABASE_ERROR: ['database-error', 'Erreur technique : relancez.'],
 	LEASE_TENANT_ADDRESS_INCOMPLETE: ['tenant-address-incomplete', 'Adresse incomplète : la facture ne pourra pas s’imprimer. Complétez le contact.'],
 	LEASE_OTHER_INVOICE_IN_PERIOD: ['other-invoice-in-period', 'Ce loyer est peut-être déjà facturé : une autre facture du même locataire est datée ou payable dans cette période. Contrôlez qu’il n’est pas facturé deux fois.'],

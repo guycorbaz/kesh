@@ -7322,4 +7322,4 @@ invoice-lease-note = Cette facture vient des « Loyers du mois ». Seuls le text
 invoice-lease-other-invoice = Ce loyer est peut-être déjà facturé : { $list }. Contrôlez avant de valider.
 invoice-lease-other-unknown = Kesh n’a pas pu vérifier si ce loyer est déjà facturé.
 invoice-lease-note-link = Ouvrir la fiche de bail
-leases-code-fiscal-year-invalid = Aucun exercice ouvert ne couvre la date de la facture : créez ou rouvrez cet exercice, puis relancez.
+leases-code-fiscal-year-invalid = Aucun exercice ouvert ne couvre la date de la facture : contrôlez vos exercices, puis relancez.

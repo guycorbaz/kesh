@@ -7218,4 +7218,4 @@ invoice-lease-note = Diese Rechnung stammt aus «Mietzinse des Monats». Nur Tex
 invoice-lease-other-invoice = Dieser Mietzins ist vielleicht schon verrechnet: { $list }. Prüfen Sie dies vor dem Validieren.
 invoice-lease-other-unknown = Kesh konnte nicht prüfen, ob dieser Mietzins schon verrechnet ist.
 invoice-lease-note-link = Mietvertragsblatt öffnen
-leases-code-fiscal-year-invalid = Kein offenes Geschäftsjahr deckt das Datum der Rechnung ab: Eröffnen Sie dieses Geschäftsjahr oder öffnen Sie es wieder und wiederholen Sie den Vorgang.
+leases-code-fiscal-year-invalid = Kein offenes Geschäftsjahr deckt das Datum der Rechnung ab: Prüfen Sie Ihre Geschäftsjahre und wiederholen Sie den Vorgang.

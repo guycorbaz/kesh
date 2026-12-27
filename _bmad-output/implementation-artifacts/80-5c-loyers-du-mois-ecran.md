@@ -1,6 +1,6 @@
 # Story 80-5c : les loyers du mois, écran
 
-Status: ready-for-dev (née le 2026-12-26 de la coupe de la 80-5b ; validation terminée le même jour, boucle neuve de la décision D11 comprise ; développement après les 80-5b, 80-4c-bis et 80-6, lot A)
+Status: review (développée le 2026-12-27 ; née le 2026-12-26 de la coupe de la 80-5b ; validation terminée le même jour, boucle neuve de la décision D11 comprise ; développement après les 80-5b, 80-4c-bis et 80-6, lot A)
 
 *Rédigée le 2026-12-26 par `bmad-create-story`, sans interaction, sur `story/80-4-fiches` à `3caae68d2`, sous le nom de
 80-5b, puis **coupée le même jour** sur décision du Project Lead : le serveur du PDF réuni est à la **80-5b**, l'écran, les
@@ -428,14 +428,14 @@ Dev Agent Record et au prompt de la revue. États à capturer :
 
 ## Tâches
 
-- [ ] **T0 — Départ** : relire les 80-5a, 80-5a-bis, 80-5b, 80-4c, 80-4c-bis et 80-6 (lot A) **livrées** ; relire les
+- [x] **T0 — Départ** : relire les 80-5a, 80-5a-bis, 80-5b, 80-4c, 80-4c-bis et 80-6 (lot A) **livrées** ; relire les
   messages qu'une validation peut rendre ; annoncer au contributeur de la TVA la reprise d'`InvoiceForm.svelte`.
-- [ ] **T1 — Tests rouges** ; commit.
-- [ ] **T2 — Entrée du menu, écran du mois**, gestes et compte rendu (AC-1 à AC-12), PDF à l'écran (AC-13) ; commit à
+- [x] **T1 — Tests rouges** ; commit.
+- [x] **T2 — Entrée du menu, écran du mois**, gestes et compte rendu (AC-1 à AC-12), PDF à l'écran (AC-13) ; commit à
   chaque étape.
-- [ ] **T3 — Brouillon né du lot** (AC-14 à AC-16) ; commit.
-- [ ] **T4 — Textes et E2E** (AC-17, AC-19) ; commit.
-- [ ] **T5 — Manuel** (utilisateur ; `.tex` seulement ; marqueurs à la suite du plus grand, recompté). Les 80-5a et 80-5a-bis ont écrit
+- [x] **T3 — Brouillon né du lot** (AC-14 à AC-16) ; commit.
+- [x] **T4 — Textes et E2E** (AC-17, AC-19) ; commit.
+- [x] **T5 — Manuel** (utilisateur ; `.tex` seulement ; marqueurs à la suite du plus grand, recompté). Les 80-5a et 80-5a-bis ont écrit
   les règles dans « Préparer les factures du mois » ; ici viennent les **étapes d'écran** et les seules règles neuves.
   **Une règle, une fois** :
   - où trouver l'écran (« Loyers et baux », *Loyers du mois*) ; mois ouvert d'abord ; ce que l'aperçu montre, et ce qu'il
@@ -484,7 +484,7 @@ Dev Agent Record et au prompt de la revue. États à capturer :
 
   *Phrases à recontrôler* : R1957, R531, R554, R2011 (ordre permanent). Capture neuve de l'écran du mois, données inventées. Le PDF du
   manuel ne se commite pas ; brochure et fiche technique se relisent à la release, la fonction y étant neuve.
-- [ ] **T6 — Recette visuelle** et les 5 mutations du tableau ; commit.
+- [x] **T6 — Recette visuelle** et les 5 mutations du tableau ; commit.
 - [ ] **T7 — Gates** : base remise à zéro, gate complet, contrôles du frontend, E2E complet au dernier commit de code ;
   Dev Agent Record ; push de la branche `story/…`.
 
@@ -679,12 +679,92 @@ Jusqu'à l'entrée de la coupe, les numéros (critères, tâches, mutations) son
 - 2026-12-27 — **Un E2E reçu de la 80-6** (lot B, passe 3 bis, M2, tranché par l'orchestrateur) : la facture d'un bail,
   menu caché, se prouve ici, où elle existe. Aucune règle changée ; compte inchangé.
 
+- 2026-12-27 — **Développée**, statut `review`. Aucune règle changée. Deux textes de la table des codes : « projet » devient
+  « compte analytique » (garde du vocabulaire), et `FISCAL_YEAR_INVALID` est ajouté (T0). Écarts au Dev Agent Record.
+
 ## Dev Agent Record
 
 ### Agent Model Used
 
+Opus 5.6 (`claude-opus-5-6`), 2026-12-27.
+
 ### Debug Log References
+
+Hors dépôt, `kesh-gate-logs/s80-5c/` : captures de chaque état (25 en français, 3 en allemand, à 1280 px).
 
 ### Completion Notes List
 
+**T0, relu au code livré.** Une validation peut rendre `FISCAL_YEAR_INVALID` avec un message qui ne dit pas quoi faire : la
+table lui donne un texte. `complete` reste vrai si seuls des ordres permanents manquent ; leur cause arrive sans code ni
+message. L'annonce au contributeur de la TVA de la reprise d'`InvoiceForm.svelte` revient à l'orchestrateur.
+
+**Choix et écarts à la fiche.**
+- Le lien « Ouvrir les paramètres TVA » n'est montré qu'à l'Administrateur : `/settings/vat` renvoie les autres rôles à
+  l'accueil. L'avis reste visible pour tous.
+- `ContactPicker` n'avait pas de propriété `disabled` : ajoutée. Le sélecteur de taux, éteint, ne se distinguait pas d'un
+  sélecteur ouvert (vu à la recette) : il s'atténue.
+- Changer de mois affiche « Chargement… » ; une relecture du même mois garde le tableau, atténué.
+- S'il ne reste que des brouillons signalés, le bouton éteint dit « Valider 0 brouillon » : il ne compte que ce qui part.
+- Un brouillon absent de l'état de son mois se dit « Kesh n'a pas pu vérifier ». Le contact à corriger s'ouvre par la liste
+  des contacts, cherchée sur son nom : il n'a pas de fiche à lui.
+- Le PDF est aussi éteint quand toutes les validées ont une adresse incomplète connue ; il faut recharger l'écran après
+  une correction faite ailleurs.
+- La fenêtre de validation est figée à l'ouverture : on envoie ce qui a été confirmé.
+- La pastille « Loyer peut-être déjà facturé » porte des liens, ce que `StatusBadge` ne fait pas : elle est écrite à la main
+  et inscrite à son inventaire.
+- Les tests ont été écrits avec le code, sans commit rouge séparé (station saturée) ; les mutations en tiennent lieu.
+
+**Manuel** : R2160 à R2183 ; « le lot » a disparu du chapitre ; une section neuve, « Imprimer les factures du mois » ; une
+capture. Compilation jetable du manuel utilisateur sans référence manquante.
+
+@@RESULTATS@@
+
 ### File List
+
+- `_bmad-output/implementation-artifacts/80-5c-loyers-du-mois-ecran.md`
+- `_bmad-output/implementation-artifacts/sprint-status.yaml`
+- `crates/kesh-i18n/locales/de-CH/messages.ftl`
+- `crates/kesh-i18n/locales/en-CH/messages.ftl`
+- `crates/kesh-i18n/locales/fr-CH/messages.ftl`
+- `crates/kesh-i18n/locales/it-CH/messages.ftl`
+- `docs/manual/fr/chapitres/utilisateur/comptabilite-analytique.tex`
+- `docs/manual/fr/chapitres/utilisateur/facturation.tex`
+- `docs/manual/fr/chapitres/utilisateur/factures-recurrentes.tex`
+- `docs/manual/fr/screenshots/loyers-du-mois.png`
+- `frontend/src/lib/components/invoices/ContactPicker.svelte`
+- `frontend/src/lib/components/invoices/InvoiceForm.lease.test.ts`
+- `frontend/src/lib/components/invoices/InvoiceForm.svelte`
+- `frontend/src/lib/components/invoices/LeaseOtherInvoiceNotice.svelte`
+- `frontend/src/lib/components/ui/notice-inventory.test.ts`
+- `frontend/src/lib/components/ui/status-badge/pastilles-inventory.test.ts`
+- `frontend/src/lib/features/invoices/invoices.types.ts`
+- `frontend/src/lib/features/invoices/lease-lock.ts`
+- `frontend/src/lib/features/leases/LeaseForm.svelte`
+- `frontend/src/lib/features/leases/LeaseReportSection.svelte`
+- `frontend/src/lib/features/leases/lease-batch-labels.test.ts`
+- `frontend/src/lib/features/leases/lease-batch-labels.ts`
+- `frontend/src/lib/features/leases/lease-month-report.ts`
+- `frontend/src/lib/features/leases/lease-month.test-helper.ts`
+- `frontend/src/lib/features/leases/lease-month.test.ts`
+- `frontend/src/lib/features/leases/lease-month.ts`
+- `frontend/src/lib/features/leases/lease-other-invoices.svelte.ts`
+- `frontend/src/lib/features/leases/leases.api.ts`
+- `frontend/src/lib/features/leases/leases.types.ts`
+- `frontend/src/lib/shared/i18n-keys.test.ts`
+- `frontend/src/lib/shared/i18n-libelle-en-dur.test.ts`
+- `frontend/src/lib/shared/i18n-replis-objets.test.ts`
+- `frontend/src/lib/shared/navigation/MessageLinks.svelte`
+- `frontend/src/lib/shared/navigation/link-class.test.ts`
+- `frontend/src/lib/shared/utils/message-links.test.ts`
+- `frontend/src/lib/shared/utils/message-links.ts`
+- `frontend/src/routes/(app)/+layout.svelte`
+- `frontend/src/routes/(app)/invoices/[id]/+page.svelte`
+- `frontend/src/routes/(app)/invoices/[id]/invoice-lease-page.test.ts`
+- `frontend/src/routes/(app)/layout-menu.test.ts`
+- `frontend/src/routes/(app)/leases/invoices/+page.svelte`
+- `frontend/src/routes/(app)/leases/invoices/leases-month-page.test.ts`
+- `frontend/src/routes/(app)/leases/invoices/page-state.test-helper.svelte.ts`
+- `frontend/tests/e2e/helpers/menu.ts`
+- `frontend/tests/e2e/leases-menu.spec.ts`
+- `frontend/tests/e2e/leases-month.spec.ts`
+- `frontend/tests/e2e/sidebar-navigation.spec.ts`

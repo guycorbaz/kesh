@@ -7224,4 +7224,4 @@ invoice-lease-note = This invoice comes from "Rents of the month". Only the text
 invoice-lease-other-invoice = This rent may already be invoiced: { $list }. Check before validating.
 invoice-lease-other-unknown = Kesh could not check whether this rent is already invoiced.
 invoice-lease-note-link = Open the lease record
-leases-code-fiscal-year-invalid = No open fiscal year covers the date of the invoice: create or reopen that year, then run it again.
+leases-code-fiscal-year-invalid = No open fiscal year covers the date of the invoice: check your fiscal years, then run it again.

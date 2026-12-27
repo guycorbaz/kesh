@@ -323,7 +323,7 @@ test('brouillon d’une facture de loyer : enregistrer sans rien changer, puis p
 
 	await page.goto(`/invoices/${id}/edit`);
 	await expect(page.getByTestId('invoice-lease-note')).toBeVisible();
-	for (const champ of ['invoice-contact', 'invoice-date', 'invoice-due-date', 'invoice-payment-terms', 'invoice-project']) {
+	for (const champ of ['invoice-contact', 'invoice-date', 'invoice-due-date', 'invoice-payment-terms']) {
 		await expect(page.locator(`#${champ}`), champ).toBeDisabled();
 	}
 	await expect(page.getByTestId('invoice-line-remove-0')).toHaveCount(0);

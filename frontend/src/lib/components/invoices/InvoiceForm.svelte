@@ -1665,7 +1665,7 @@
 									? `invoice-line-${i}-vat-hint`
 									: undefined}
 								data-testid="invoice-line-vat-rate"
-								class="h-9 w-full rounded-md border border-border bg-background px-2 text-sm"
+								class="h-9 w-full rounded-md border border-border bg-background px-2 text-sm disabled:cursor-not-allowed disabled:opacity-50"
 							>
 								<!-- Story 85-4b (AC-18) : chaque option à la forme de la locale. -->
 								{#each vatOptions as v (v)}
