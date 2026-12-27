@@ -249,3 +249,34 @@ for m, d in ("user-manual", "utilisateur"), ("admin-manual", "administration"):
   - **M1** : cinquième phrase (promesse du manuel, `:824`) ; D6 donne les cinq textes finaux. Ajout au remède : « ni nouveau format », car une version refuse un format plus récent que le sien.
   - **L1** : milestones, et sort du lot B sans la TVA. **L2** : M7 ne vise que le premier cas. **L3** : état au fichier d'epic. **L4** : chaque point signalé a son issue.
   - Aucun décompte ne change : 7 retenues, 6 sorties, 7 mutations. Passe 4, ciblée, à lancer.
+- **2026-12-27 — Lot A livré, lot B en attente** (Opus 5.6). Lot A au stade `review` ; la fiche reste ouverte pour #2006 (après la TVA) et le solde.
+
+### Dev Agent Record, lot A (2026-12-27, Opus 5.6)
+
+**Étape 0**, à `1a884ab36`. Les prémisses des six issues du lot A tiennent.
+
+**Fait.**
+
+- **#2221** : le filtre joue la CI complète pour un fichier de `planning-artifacts/`, pour un chemin de station dans l'arbre de la tête et pour une recherche en échec. Factices corrigés. Textes de D2 au même commit.
+- **#2064** : message de D1, au code et au manuel ; la puce du manuel se réduit à une règle.
+- **#2234** : version et date en blanc sur les deux couvertures.
+- **#1943** : G25 et G18 lisent la fiche technique et le site en français, et les sept textes anglais, par deux listes communes. `docs/manual/README.md` : `make fr brochure-en datasheet-en`, à l'étape de release aussi.
+- **#1822** : repli anglais aligné sur `en-CH`. Aucun fichier de référence ne change.
+- **#1447** : les cinq phrases de D6.
+
+**Écarts à la fiche.**
+
+1. Branche `story/118-6a-documentation-ci`, non `…-documentation-et-ci`.
+2. **D5** : passer l'ancienne phrase dans les libellés des tests ne suffisait pas. L'outil commun qui classe les écarts (`crates/kesh-qrbill/src/fixtures.rs`, réservé aux tests) reconnaissait la mention par le repli : il admet maintenant les deux phrases et fournit les libellés des références, au lieu d'une copie par fichier de test.
+3. Les pages du site se lisent sans le retrait des commentaires LaTeX : `%` y est du texte, et le reste de la ligne aurait échappé aux gardes.
+4. Le plancher « lu à vide » de G25 passe de 100 à 50 lignes : la fiche technique anglaise en a 102.
+
+**Mutations** : M1 à M5 et M7, toutes rouges (M4 en deux formes), plus une faute semée après « 100 % » dans `website/index.html`, rouge. M6 est au lot B. Rouge avant le code : quatre cas du filtre ; le test de `pdf.rs` pour #1822.
+
+**Ce qui a tourné.** @@RUN@@ `ci-seuls-artefacts.test.sh`, aucune assertion en échec. `make fr` hors du dépôt, avant et après ; PDF d'administration aplati : « même s'il a été changé dans Kesh » y est.
+
+**Ce qui n'a pas tourné.** Ni le gate complet, ni l'E2E complet (T6). Aucun PDF commité. #1447 et #1943 ne se ferment pas à la fusion (§ *Gestes de l'orchestrateur*).
+
+**Captures** (hors du dépôt, `kesh-gate-logs/s118-6/`) : couverture des deux manuels, avant et après.
+
+**Fichiers.** `scripts/ci-seuls-artefacts.sh`, `scripts/tests/ci-seuls-artefacts.test.sh`, `.github/workflows/ci.yml` (commentaire), `CLAUDE.md` (une phrase), `docs/ci.md`, `docs/guide-developpeur.md`, `docs/testing.md`, `docs/manual/README.md`, `docs/manual/shared/kesh-style.sty`, `docs/manual/fr/chapitres/administration/premier-demarrage.tex`, `crates/kesh-api/src/auth/bootstrap.rs`, `crates/kesh-api/tests/textes_coherents.rs`, `crates/kesh-qrbill/src/{types,pdf,fixtures}.rs`, `crates/kesh-qrbill/tests/{rendu_avant_apres,rendu_une_page}.rs`.
