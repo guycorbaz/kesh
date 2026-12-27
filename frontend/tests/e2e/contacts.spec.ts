@@ -472,6 +472,89 @@ test.describe('Page contacts — CRUD', () => {
 	});
 });
 
+test.describe('Page contacts — réactiver un archivé (#N)', () => {
+	type Contact = { id: number; version: number; name: string; active: boolean };
+
+	async function creer(page: import('@playwright/test').Page, name: string, clientNumber?: string) {
+		await page.getByTestId('contact-new').click();
+		await page.fill('#form-name', name);
+		if (clientNumber) await page.fill('#form-client-number', clientNumber);
+		await page.getByTestId('contact-form-submit').click();
+		await expect(page.getByRole('cell', { name, exact: true })).toBeVisible();
+	}
+
+	async function archiver(page: import('@playwright/test').Page, name: string) {
+		const ligne = page.getByRole('row').filter({ hasText: name });
+		await ligne.getByTestId('contact-archive').click();
+		await page.getByRole('dialog').getByRole('button', { name: 'Archiver' }).click();
+		await expect(page.getByRole('cell', { name, exact: true })).toHaveCount(0);
+	}
+
+	/** Archive ce qui reste actif, pour ne pas gêner les tests suivants. */
+	async function ranger(page: import('@playwright/test').Page, marque: string) {
+		const resp = await page.request.get(`/api/v1/contacts?search=${encodeURIComponent(marque)}`);
+		const { items } = (await resp.json()) as { items: Contact[] };
+		for (const c of items.filter((x) => x.active && x.name.includes(marque))) {
+			const r = await page.request.put(`/api/v1/contacts/${c.id}/archive`, {
+				data: { version: c.version }
+			});
+			expect(r.ok()).toBe(true);
+		}
+	}
+
+	test('archiver, inclure les archivés, réactiver, modifier', async ({ page }) => {
+		await goToContacts(page);
+		const marque = `Reac${Date.now()}`;
+		const nom = `TestContact ${marque}`;
+		try {
+			await creer(page, nom);
+			await archiver(page, nom);
+			await page.getByLabel('Inclure archivés').check();
+			const ligne = page.getByRole('row').filter({ hasText: nom });
+			await expect(ligne.getByTestId('contact-edit')).toHaveCount(0);
+
+			await ligne.getByRole('button', { name: `Réactiver ${nom}` }).click();
+			await expect(page.getByText(`Contact « ${nom} » réactivé`)).toBeVisible();
+			await expect(ligne.getByTestId('contact-reactivate')).toHaveCount(0);
+			// Le focus, perdu avec la ligne relue, va au crayon de la même ligne.
+			await expect(ligne.getByTestId('contact-edit')).toBeFocused();
+
+			await page.keyboard.press('Enter');
+			await page.fill('#form-phone', '021 555 01 02');
+			await page.getByTestId('contact-form-submit').click();
+			await expect(page.getByTestId('contact-form-panel')).toHaveCount(0);
+			await page.getByLabel('Inclure archivés').uncheck();
+			await expect(page.getByRole('cell', { name: nom, exact: true })).toBeVisible();
+		} finally {
+			await ranger(page, marque);
+		}
+	});
+
+	test('numéro de client repris : refus qui nomme le porteur, focus rendu au bouton', async ({
+		page
+	}) => {
+		await goToContacts(page);
+		const marque = `Num${Date.now()}`;
+		const ancien = `TestContact Ancien ${marque}`;
+		const porteur = `TestContact Porteur ${marque}`;
+		try {
+			await creer(page, ancien, marque);
+			await archiver(page, ancien);
+			await creer(page, porteur, marque);
+			await page.getByLabel('Inclure archivés').check();
+			const ligne = page.getByRole('row').filter({ hasText: ancien });
+			await ligne.getByTestId('contact-reactivate').click();
+			await expect(
+				page.getByText(new RegExp(`ne peut pas être réactivé.*« ${porteur} »`))
+			).toBeVisible();
+			await expect(ligne.getByTestId('contact-reactivate')).toBeFocused();
+			await expect(ligne.getByTestId('contact-reactivate')).toBeEnabled();
+		} finally {
+			await ranger(page, marque);
+		}
+	});
+});
+
 test.describe('Page contacts — accessibilité', () => {
 	test('axe-core sans violations sur la liste contacts', async ({ page }) => {
 		await goToContacts(page);
