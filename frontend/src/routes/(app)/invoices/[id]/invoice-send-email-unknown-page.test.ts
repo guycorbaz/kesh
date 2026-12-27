@@ -299,6 +299,63 @@ describe('fiche facture — la réponse d’un envoi par e-mail se perd (118-7, 
 		expect(tid('invoice-detail')?.textContent).toContain('F-2026-005');
 		expect(avis()).toBeNull();
 	});
+
+	it('200 : la fenêtre se ferme et l’envoi s’annonce sans attendre la relecture (M16)', async () => {
+		await preparer();
+		api.sendInvoiceEmail.mockResolvedValueOnce(facture(APRES));
+		api.getInvoice.mockReturnValue(new Promise(() => {}));
+		await envoyer();
+		await fermee();
+		expect(notify.notifySuccess).toHaveBeenCalledWith(REUSSITE);
+		expect(api.getInvoice).toHaveBeenCalledTimes(1);
+		// La fenêtre rouverte n'est pas retenue : plus aucun envoi n'est en vol.
+		await ouvrir();
+	});
+
+	it('Relire attend la fin d’une relecture et d’un envoi (M17)', async () => {
+		await reponsePerdue();
+		const relire = () => bouton('send-email-outcome-unknown-reread');
+		let rendre!: (f: InvoiceResponse) => void;
+		api.getInvoice.mockReturnValueOnce(new Promise((r) => (rendre = r)));
+		await fireEvent.click(relire()!);
+		await waitFor(() => expect(relire()?.disabled).toBe(true));
+		rendre(facture(null));
+		await waitFor(() => expect(relire()?.disabled).toBe(false));
+
+		await ouvrir();
+		const refuser = await lancer();
+		expect(relire()?.disabled).toBe(true);
+		refuser();
+		await waitFor(() => expect(relire()?.disabled).toBe(false));
+	});
+
+	it('une relecture dépassée par un nouvel envoi ne conclut pas (M18)', async () => {
+		await reponsePerdue();
+		let rendre!: (f: InvoiceResponse) => void;
+		api.getInvoice.mockReturnValueOnce(new Promise((r) => (rendre = r)));
+		await fireEvent.click(bouton('send-email-outcome-unknown-reread')!);
+
+		// Second envoi, réponse perdue lui aussi : l'avis est désormais le sien.
+		await ouvrir();
+		api.sendInvoiceEmail.mockRejectedValueOnce(TIMEOUT);
+		await envoyer();
+		await fermee();
+		await settle();
+		// La relecture du premier arrive, avec un `emailedAt` neuf : elle ne dit rien du second.
+		rendre(facture(APRES));
+		await settle();
+		expect(avis()).not.toBeNull();
+		expect(notify.notifySuccess).not.toHaveBeenCalled();
+	});
+
+	it('la page passée à une autre facture : ni annonce, ni avis (M19)', async () => {
+		await reponsePerdue();
+		api.getInvoice.mockResolvedValue({ ...facture(APRES), id: 6 });
+		await fireEvent.click(bouton('send-email-outcome-unknown-reread')!);
+		await waitFor(() => expect(avis()).toBeNull());
+		await settle();
+		expect(notify.notifySuccess).not.toHaveBeenCalled();
+	});
 });
 
 describe('fiche facture — la fenêtre d’envoi pendant l’envoi (118-7)', () => {

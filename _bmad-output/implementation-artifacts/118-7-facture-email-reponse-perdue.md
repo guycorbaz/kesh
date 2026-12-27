@@ -129,12 +129,13 @@ Hors du dépôt (`kesh-gate-logs/e118/118-7/`), thème clair, base de démonstra
 - **Un e-mail peut être parti sans trace** (prémisse 3, et traitement abandonné quand le client part, [#2273](https://github.com/guycorbaz/kesh/issues/2273)). L'avis le dit ; il ne le répare pas.
 - **Un autre envoi de la même facture depuis l'ouverture de la page** (un collègue, un autre onglet) change aussi `emailedAt` : Kesh annonce la facture envoyée. Elle l'a bien été, mais peut-être pas par ce clic.
 - **Quitter ou recharger la page** pendant l'envoi : aucun avis.
+- **Un second envoi à issue inconnue, avant toute relecture réussie du premier** : si le premier a été enregistré entre-temps, la relecture du second voit `emailedAt` changé, annonce la facture envoyée et retire l'avis. La facture est bien partie ; un doublon possible n'est pas signalé.
 - **Un proxy qui rend un autre statut 4xx** est lu comme un refus certain.
 - La fenêtre *Suspendre les rappels*, de la même page, garde son défaut : [#2276](https://github.com/guycorbaz/kesh/issues/2276).
 
 ## Décision du Project Lead (2026-12-26)
 
-- **Q1 — Fermer la fenêtre aussi sur une erreur 500 ou 503 : oui.** C'est la petite correction. La solution de fond est la file d'envoi des e-mails, [#1815](https://github.com/guycorbaz/kesh/issues/1815), dans son propre epic (v0.32.0). **Cette story ne prépare rien pour elle.** Aucune question ouverte.
+- **Q1 — Fermer la fenêtre aussi sur une erreur 500 ou 503 : oui.** C'est la petite correction. La solution de fond est la file d'envoi des e-mails, [#1815](https://github.com/guycorbaz/kesh/issues/1815), dans son propre epic (v0.33.0). **Cette story ne prépare rien pour elle.** Aucune question ouverte.
 
 ## Dev Agent Record / File List / Change Log
 
@@ -165,3 +166,11 @@ Hors du dépôt (`kesh-gate-logs/e118/118-7/`), thème clair, base de démonstra
 - **2026-12-26** — Validation, passe 1 (Fable 5.2, complète) : 0/0/0/4, remédiée en un lot (Opus 5.6), contrôlée au `grep`. Angle mort élargi à tout envoi depuis l'ouverture de la page ; « n'a pas confirmé l'envoi » ; `data-testid` distingué de la clé ; manuel allégé, renvoi aux rappels. Q1 devient une décision. **Validation terminée, `ready-for-dev`.**
 - **2026-12-26** — Passe 2 (Sonnet, ciblée) : 0/0/0/1, corrigée au manuel proposé : l'échec d'envoi garde la fenêtre ouverte. Reste `ready-for-dev`.
 - **2026-12-26 — Développement terminé, `review`** (Opus 5.6). Gate ciblé vert ; gate complet et E2E complet à lancer.
+- **2026-12-27** — Revue de code, passe 1 (Sonnet 5.6, complète, sur `e28b03f21..a3d09fdaf`) : 0/0/1/5. Chaque prémisse relue au code, toutes exactes ; remédiée en un lot (Opus 5.6), sur la branche de la 118-8.
+  - **M1** : R2081 dit que Kesh n'empêche pas un second envoi, quand l'avis disparaît, et que cela ne prouve rien. R1986 et R1987 ne parlent que des rappels : pas de renvoi possible.
+  - **L1** : R2082 traite le renvoi du même jour et l'absence de date ; « même section » retiré.
+  - **L2** : au 200, la fenêtre se ferme et l'envoi s'annonce ; la relecture suit, **sans être attendue** : attendue, elle aurait aussi retenu une fenêtre rouverte. Test, mutations M16 et M16b.
+  - **L3** : angle mort écrit, non codé.
+  - **L4** : l'avis retient sa facture ; il ne s'affiche et ne conclut que pour elle. Test, mutations M19a et M19b.
+  - **L5** : deux tests, mutations M17a, M17b (*Relire* désactivé) et M18 (relecture dépassée par un nouvel envoi).
+  - Contrôles : Vitest `shared`, `features/invoices`, `features/reminders` et écrans des factures 1888/1888 ; les sept variantes de mutation rouges ; `npm run check` 0 erreur ; `lint-i18n-ownership` PASS ; `npm run build` réussi ; `textes_coherents` 81/81 ; Playwright `invoice-send-email` 7 réussis, 1 sauté (sans SMTP). Captures non reprises : aucun état ne change d'aspect. Gate complet et E2E complet toujours à lancer.

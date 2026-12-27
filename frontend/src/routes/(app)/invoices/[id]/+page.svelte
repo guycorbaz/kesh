@@ -1192,8 +1192,13 @@
 	 * 118-7 (#2271) — un envoi dont la réponse s'est perdue, ou `null` : l'avis en dépend. On garde
 	 * l'`emailedAt` d'avant l'envoi, à la microseconde (la fiche n'en montre que le jour) : s'il a
 	 * changé à une relecture, un envoi a été enregistré. S'il n'a pas changé, cela ne prouve rien.
+	 * L'avis ne vaut que pour sa facture (`invoiceId`) : l'historique du navigateur peut faire passer
+	 * la page d'une facture à l'autre sans la remonter.
 	 */
-	let sendEmailUnknown = $state.raw<{ emailedAtBefore: string | null } | null>(null);
+	let sendEmailUnknown = $state.raw<{
+		invoiceId: number;
+		emailedAtBefore: string | null;
+	} | null>(null);
 	let sendEmailRereading = $state(false);
 
 	/** Les 5xx de l'envoi qui sont des refus certains : leur phrase s'affiche dans la fenêtre. */
@@ -1210,7 +1215,11 @@
 		try {
 			const relue = await rereadInvoiceAndReminders();
 			// Un autre envoi a pu, pendant la relecture, effacer ou remplacer l'avis : c'est lui qui conclut.
-			if (sendEmailUnknown === pending && relue.emailedAt !== pending.emailedAtBefore) {
+			if (
+				sendEmailUnknown === pending &&
+				relue.id === pending.invoiceId &&
+				relue.emailedAt !== pending.emailedAtBefore
+			) {
 				sendEmailUnknown = null;
 				notifySuccess(i18nMsg('invoice-send-email-success', 'Facture envoyée par e-mail'));
 			}
@@ -1254,21 +1263,23 @@
 		if (!invoice || sendEmailSubmitting) return;
 		sendEmailSubmitting = true;
 		sendEmailError = '';
-		const emailedAtBefore = invoice.emailedAt;
+		const { id: invoiceId, emailedAt: emailedAtBefore } = invoice;
 		try {
-			const sent = await sendInvoiceEmail(invoice.id, { subject, body });
+			const sent = await sendInvoiceEmail(invoiceId, { subject, body });
 			// 118-7 : un corps coupé rend `undefined` ; le 200 prouve pourtant l'envoi, et la fiche
 			// affichée reste, que la relecture met à jour.
 			if (sent) invoice = sent;
 			sendEmailUnknown = null;
+			// Le 200 suffit : fermer et annoncer d'abord. La fenêtre, retenue pendant l'envoi, ne
+			// doit pas l'être aussi pendant la relecture, longue sur un réseau coupé.
+			sendEmailOpen = false;
+			notifySuccess(i18nMsg('invoice-send-email-success', 'Facture envoyée par e-mail'));
 			// Story 25-4-d2b : la réponse de l'envoi ne calcule pas le reste dû
 			// (`amountDue: null`) — relire la facture, sans quoi le bouton « Solder
 			// le reste » et le récapitulatif resteraient sans reste connu. Story 67-1b
 			// (D35) : avec l'historique des rappels. Échec toléré : la facture renvoyée
 			// par l'envoi reste affichée.
-			await rereadAfterGesture();
-			notifySuccess(i18nMsg('invoice-send-email-success', 'Facture envoyée par e-mail'));
-			sendEmailOpen = false;
+			void rereadAfterGesture();
 		} catch (err) {
 			// 118-7 (#2271) : la réponse s'est perdue, l'e-mail est peut-être parti. Laisser la fenêtre
 			// ouverte inviterait à renvoyer : on la ferme, l'avis prend le relais. Règle large, car un
@@ -1278,7 +1289,7 @@
 				(isSettlementOutcomeUnknown(err) && !SEND_EMAIL_REFUSED_5XX.includes(err.code))
 			) {
 				sendEmailOpen = false;
-				sendEmailUnknown = { emailedAtBefore };
+				sendEmailUnknown = { invoiceId, emailedAtBefore };
 				void rereadAfterSendEmail(false);
 				return;
 			}
@@ -1778,7 +1789,7 @@
 	</div>
 {/if}
 
-{#if sendEmailUnknown}
+{#if sendEmailUnknown && sendEmailUnknown.invoiceId === invoice?.id}
 	<!-- 118-7 (#2271) : hors de la chaîne « chargement / erreur / fiche », comme les avis ci-dessus. -->
 	<div class="mb-6">
 		<Notice tone="erreur" data-testid="send-email-outcome-unknown">
