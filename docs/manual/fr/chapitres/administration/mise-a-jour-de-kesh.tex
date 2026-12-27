@@ -77,10 +77,10 @@ Le numéro de version de Kesh s'écrit \texttt{a.b.c}, et chacun de ses chiffres
 
 Le numéro ne suit pas le calendrier : plusieurs versions peuvent paraître dans la même semaine, et une version qui porte une migration paraît de préférence un vendredi.
 
-\subsubsection{Passer à la 0.31.0}\label{sec:maj-0-31-0}
+\subsubsection{Passer à la 0.32.0}\label{sec:maj-0-31-0}
 \sloppy
 
-\textbf{Prenez avant la mise à jour la sauvegarde complète} --- la base, un \keshcommand{.keshbackup} et le dossier des documents ---~: \textbf{la 0.31.0 porte une migration}, et c'est cette sauvegarde qui permet le retour à la 0.30.0. La sauvegarde que Kesh écrit seul dans \keshpath{backup/pre-upgrade/} (\S\ref{sec:sauvegarde-avant-maj}) ne la remplace pas. La 0.31.0 se pose sur la 0.30.0 sans nouveau compose ni nouvelle variable de \keshpath{.env} (\S\ref{sec:mise-a-jour})~; depuis une version antérieure, appliquez d'abord les sections suivantes, dans l'ordre.
+\textbf{Prenez avant la mise à jour la sauvegarde complète} --- la base, un \keshcommand{.keshbackup} et le dossier des documents ---~: \textbf{la 0.32.0 porte une migration}, et c'est cette sauvegarde qui permet le retour à la 0.30.0. La sauvegarde que Kesh écrit seul dans \keshpath{backup/pre-upgrade/} (\S\ref{sec:sauvegarde-avant-maj}) ne la remplace pas. La 0.32.0 se pose sur la 0.30.0 sans nouveau compose ni nouvelle variable de \keshpath{.env} (\S\ref{sec:mise-a-jour})~; depuis une version antérieure, appliquez d'abord les sections suivantes, dans l'ordre.
 
 \paragraph{La migration, et le retour.} La migration est \textbf{de structure seule} (113 au total dans Kesh à cette version)~: \textbf{aucune ligne existante n'est réécrite}, et \texttt{kesh\_version\_min\_required} reste à \texttt{0.17.6}. Le retour à la 0.30.0 passe par la sauvegarde d'avant la mise à jour, l'image précédente ne démarrant pas sur une base migrée (\S\ref{sec:revenir-version-precedente})~; elle refuse aussi une sauvegarde prise après la mise à jour. \textbf{Tout ce qui a été saisi depuis la mise à jour est alors perdu.} Dans l'autre sens, une sauvegarde d'avant la mise à jour s'importe.
 
