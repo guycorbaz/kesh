@@ -1,6 +1,6 @@
 # Story 77-4 : chapitres « Tableau de bord » et « Gestion de votre compte » en langage clair (#1507)
 
-Status: ready-for-dev
+Status: review
 
 *Fiche courte du 2026-12-27, branche `docs/77-4-tableau-de-bord-compte`, partie de `main` (`d739ad788`). Aucun code, aucune migration,
 aucune clé i18n, aucun E2E. Seuls les `.tex` se commitent.*
@@ -105,3 +105,19 @@ Préfixes : `frontend/src/lib/features/homepage/`, `frontend/src/routes/(app)/`,
 
 Manuel utilisateur : les chapitres « Tableau de bord » et « Gestion de votre compte » sont réécrits en langage clair. Un tableau dit qui règle
 chaque section des *Paramètres*.
+
+## Dev Agent Record
+
+- Marqueurs de règle distincts, comptés par `langage-clair.py structure` : 62 (*Tableau de bord*), 28 (*Gestion de votre compte*).
+- `langage-clair.py mesure`, avant → après. *Tableau de bord* : 86 phrases, 25,1 mots en moyenne, 34 au-dessus de 25 → 154 phrases, 11,7
+  mots, aucune. *Gestion de votre compte* : 14 phrases, 18,3 mots, 4 au-dessus → 95 phrases, 7,3 mots, aucune. Glossaire : 0 terme ;
+  structure : 0 erreur.
+- `make user` sur une copie hors du dépôt : code 0, aucune référence indéfinie ni double. Pages des deux chapitres regardées ; un tableau
+  insécable laissait une demi-page blanche, corrigé par `xltabular`.
+- `cargo test -p kesh-api --test textes_coherents` : 81 réussis, 0 échec. Ni gate complet ni E2E : aucun code touché.
+- Capture `dashboard.png` : toujours à prendre (marque `TODO` conservée).
+- Rien n'est poussé. Recette (PDF, mesures) : `kesh-gate-logs/e77/77-4/`.
+
+## Change Log
+
+- 2026-12-27 : fiche, réécriture, garde verte ; à relire.
