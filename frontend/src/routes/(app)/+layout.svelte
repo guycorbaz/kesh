@@ -2,7 +2,6 @@
 	import { Separator } from '$lib/components/ui/separator';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
 	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
 	import { modeState, toggleMode } from '$lib/app/stores/mode.svelte';
 	import { authState } from '$lib/app/stores/auth.svelte';
 	import { onboardingState } from '$lib/features/onboarding/onboarding.svelte';
@@ -19,8 +18,7 @@
 	import BackupScheduleBanner from '$lib/features/admin-backup/BackupScheduleBanner.svelte';
 	import ClientNumberIssuesBanner from '$lib/features/contacts/ClientNumberIssuesBanner.svelte';
 	import ExchangeRateNoticesBanner from '$lib/features/exchange-rates/ExchangeRateNoticesBanner.svelte';
-	import { Search, LogOut, User, Settings, ChevronDown } from '@lucide/svelte';
-	import { toast } from 'svelte-sonner';
+	import { LogOut, User, Settings, ChevronDown } from '@lucide/svelte';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { userRoleLabel } from '$lib/shared/utils/role-label';
 	import { appVersion } from '$lib/shared/utils/app-version.svelte';
@@ -50,14 +48,6 @@
 	let { children } = $props();
 
 	installReturnScroll();
-
-	let searchToastShown = false;
-	function handleSearchFocus() {
-		if (!searchToastShown) {
-			toast.info(i18nMsg('search-coming-soon', 'Recherche bientôt disponible'));
-			searchToastShown = true;
-		}
-	}
 
 	function handleKeydown(e: KeyboardEvent) {
 		if ((e.ctrlKey || e.metaKey) && e.key === 's') {
@@ -378,18 +368,6 @@
 	>
 		<!-- Logo et nom de la comptabilité ouverte (#1582) -->
 		<AppBrand name={companyIdentity.name} />
-
-		<!-- Zone recherche -->
-		<div class="relative ml-4 flex-1 max-w-md">
-			<Search class="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted" aria-hidden="true" />
-			<Input
-				type="search"
-				placeholder={i18nMsg('layout-search-placeholder', 'Rechercher…')}
-				class="pl-10"
-				readonly
-				onfocus={handleSearchFocus}
-			/>
-		</div>
 
 		<div class="ml-auto flex items-center" style="gap: var(--kesh-gap);">
 			<!-- Menu profil -->
