@@ -1,6 +1,6 @@
 # Story 120-7b : liste des imports et petites dettes (lot de 4)
 
-Status: draft
+Status: review
 
 *Fiche rédigée le 2026-12-28 (Opus 5.6), équivalent de `bmad-create-story` sans interaction, code lu à `35b3704f0` (branche `epic/120-bugs`). Fichier d'epic : `_bmad-output/planning-artifacts/epic-120-bugs-vague-2.md`. Rien n'a été compilé ni exécuté à la rédaction : aucun test n'a été vu rouge. Release visée : v0.32.0 (provisoire). Écran seulement, plus un commentaire de test en Rust : ni migration, ni changement d'API, ni calcul de TVA.*
 
@@ -122,9 +122,9 @@ Retirer les imports devenus inutiles. Aucun comportement ne change.
 
 ## Tâches
 
-- [ ] 0. Rejouer les prémisses et les lignes citées.
-- [ ] 1 à 4. Une par section : test rouge (sauf § 3), correctif, manuel, commit.
-- [ ] 5. Greper chaque symptôme : autre appel de liste paginée sans suite, autre copie de la condition du § 4. Un site neuf se relève, il ne s'ajoute pas.
+- [x] 0. Rejouer les prémisses et les lignes citées.
+- [x] 1 à 4. Une par section : test rouge (sauf § 3), correctif, manuel, commit.
+- [x] 5. Greper chaque symptôme : autre appel de liste paginée sans suite, autre copie de la condition du § 4. Un site neuf se relève, il ne s'ajoute pas.
 - [ ] 6. Compteurs recomptés depuis la source.
 - [ ] 7. Recette visuelle, base de démonstration, captures hors du dépôt : liste des imports (première et dernière page), panneau d'écart.
 - [ ] 8. Gate complet et E2E complet à la clôture.
@@ -138,6 +138,8 @@ Retirer les imports devenus inutiles. Aucun comportement ne change.
 
 - § 1 : la page n'est pas dans l'adresse : revenir d'un import ramène à la première page.
 - § 4 : deux écrans d'acomptes de TVA gardent leur copie de la condition.
+- Tâche 5, même défaut ailleurs, relevé sans être corrigé (issue ouverte par l'orchestrateur) : `BankProfileList.svelte` et le choix du profil à l'envoi (`BankImportUpload.svelte`) lisent cinquante profils, `reconciliation/rules/+page.svelte` deux cents règles, sans dire qu'il en manque.
+- § 1 : pendant la lecture d'une page, la plage affichée est déjà celle de la page demandée, comme aux avoirs.
 
 ## Questions au Project Lead
 
@@ -145,10 +147,33 @@ Aucune.
 
 ## Dev Agent Record
 
-*(vide)*
+**Développement** (Opus 5.6, 2026-12-28). Les quatre prémisses, relues au code, sont vraies.
+
+| § | Geste |
+|---|---|
+| 1 | cinquante par page, compteur, pagination ; import réussi : première page ; page vidée : la dernière qui reste ; après un échec, *Réessayer* montre le chargement ; manuel |
+| 2 | `Button` dans un pied à droite, *Annuler* puis *Confirmer* ; `FormField` |
+| 3 | commentaire |
+| 4 | `isUnknownOutcomeOrUnreadable`, trois écrans ; la petite fonction locale des rappels disparaît |
+
+**Écarts à la fiche.** Les tests de pagination vivent dans un fichier neuf, `bank-import-pagination.test.ts` : le mock de `bank-import-page.test.ts` rend la clé, non le texte. Le test du `FormField` est rouge lui aussi, par la classe de l'étiquette.
+
+**Exécuté au serveur, sur `b333752af`** :
+- rouge : les six fichiers de test touchés contre les sources de `bb2156603`, 21 échecs sur 261 ; vert à la tête, 261 sur 261 ;
+- 14 mutations : 13 rouges sur l'assertion visée ; `echec-garde-lignes` (lignes gardées après un échec) survivait : test ajouté ensuite ; sources restaurées, contrôlées par `cmp` ;
+- `check`, `lint-i18n-ownership`, `build`, `fmt --check`, `clippy --workspace --all-targets` : verts ;
+- Vitest entier : 12608 sur 12608, avec `sitesTotal` posé à la valeur relevée ;
+- nextest : `kesh-reconciliation` et `kesh-i18n` 192 ; `textes_coherents`, `mcp_matrice_manuel`, `configuration_transmise`, `audit_route_registry` 138 ; `kesh-db --lib le_manuel` 1.
+
+**`sitesTotal`** : la garde relève **6689** sur cette branche (6687 + les deux clés). La valeur n'est **pas** écrite ici : l'orchestrateur la recompte à la fusion. D'ici là, `i18n-keys.test.ts` est rouge sur cette seule ligne.
+
+**Pas encore établi** : E2E des écrans touchés et captures. Au premier lot, le backend n'a pas démarré (script lancé hors de la racine du dépôt, catalogues introuvables) : aucun E2E n'a tourné. Gate complet et E2E complet : sur la tête finale de la 0.32.0.
 
 ## Change Log
 
 - 2026-12-28 : fiche rédigée. Les quatre prémisses sont vraies au code ; aucune issue déjà corrigée.
 - 2026-12-28 : la 120-7 est coupée en 120-7a et 120-7b.
 - 2026-12-28 : validation P1 (Sonnet), 0/0/0/4. L1 (type de l'erreur à la sauvegarde automatique), L2 (test rouge du panneau) et L3 (liste montée) corrigés. L4 : #1280 et #1259 n'entrent pas dans cette story ; elles restent pour un autre lot.
+- 2026-12-28 : développement, quatre commits, un par issue.
+- 2026-12-28 : revue de code P1 complète (Opus), 0/0/0/5. L1 à L4 corrigés (commentaires et tests seulement) ; L5 hors du périmètre, en issue par l'orchestrateur. Boucle close.
+- 2026-12-28 : une mutation survivante, couverte par un test de plus ; aucun code de production changé depuis la revue.
