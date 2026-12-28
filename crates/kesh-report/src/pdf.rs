@@ -6157,4 +6157,137 @@ mod tests {
         let t = pdf_text(&render_trial_balance_pdf(&tb, &ctx).unwrap());
         assert!(t.iter().any(|l| l == arrondi), "{t:?}");
     }
+
+    // ------------------------------------------------------------------
+    // Story 120-6a (#1642) — un titre de groupe garde son premier compte
+    // ------------------------------------------------------------------
+
+    /// Les textes d'un PDF, de `debut` à `fin` compris (premières occurrences), dans l'ordre
+    /// d'écriture : ordonnée en points, texte.
+    fn poses_entre(bytes: &[u8], debut: &str, fin: &str) -> Vec<(f32, String)> {
+        let t = pdf_text_y(bytes);
+        let i = t.iter().position(|(_, s)| s == debut).expect(debut);
+        let j = i + t[i..].iter().position(|(_, s)| s == fin).expect(fin);
+        t[i..=j].to_vec()
+    }
+
+    /// Vrai si ces textes, écrits de haut en bas, sont sur une seule page : l'ordonnée n'y remonte
+    /// jamais.
+    fn sur_une_page(poses: &[(f32, String)]) -> bool {
+        poses.windows(2).all(|p| p[1].0 <= p[0].0 + 0.01)
+    }
+
+    /// `k` comptes racines de remplissage, puis une chaîne de `titres` groupes ouverts (90, 91, …)
+    /// et son compte `9000 Enfant`.
+    fn arbre_en_bas_de_page(k: i64, titres: i64) -> ArbreComptes {
+        let mut noeuds: Vec<NoeudCompte> = (0..k)
+            .map(|i| noeud(3000 + i, "Remplissage", None))
+            .collect();
+        for t in 0..titres {
+            noeuds.push(noeud(
+                90 + t,
+                &format!("Groupe {t}"),
+                (t > 0).then_some(89 + t),
+            ));
+        }
+        noeuds.push(noeud(9000, "Enfant", Some(89 + titres)));
+        ArbreComptes::depuis_noeuds(noeuds)
+    }
+
+    /// À la balance, un groupe ouvert en USD amené au bas de la page par un nombre variable de
+    /// lignes : du premier titre à la seconde ligne en devise du premier compte, tout est sur la
+    /// même page. Sous-totaux sur le titre, en pied, et titres emboîtés.
+    #[test]
+    fn a_la_balance_un_titre_en_devise_garde_son_premier_compte_entier() {
+        use crate::essai_groupes::{tb_ligne, tb_usd};
+        let ctx = PdfContext::fr_ch_default("Test SA");
+        let m = [dec!(1), dec!(0), dec!(0), dec!(1)];
+        for position in [PositionSousTotal::Titre, PositionSousTotal::Pied] {
+            for titres in [1, 2, 3] {
+                let mut en_haut = false;
+                for k in 30..90 {
+                    let mut lignes: Vec<TrialBalanceRow> = (0..k)
+                        .map(|i| tb_ligne(3000 + i, "Remplissage", AccountType::Asset, m))
+                        .collect();
+                    // 77.00 : la seconde ligne du compte se reconnaît, titres compris.
+                    let usd = [dec!(77), dec!(0), dec!(0), dec!(77)];
+                    lignes.push(tb_usd(9000, "Enfant", m, usd));
+                    let o = options(NiveauDetail::Tous, position, &[], &[]);
+                    let env =
+                        AvecGroupes::balance(balance(lignes), &arbre_en_bas_de_page(k, titres), &o);
+                    let bytes = render_grouped_trial_balance_pdf(&env, &ctx).unwrap();
+                    let t = pdf_text_y(&bytes);
+                    let i = t.iter().position(|(_, s)| s == "Groupe 0").unwrap();
+                    let enfant = t.iter().position(|(_, s)| s == "Enfant").unwrap();
+                    let fx = enfant
+                        + t[enfant..]
+                            .iter()
+                            .position(|(_, s)| s.starts_with("USD ouverture 77.00"))
+                            .expect("seconde ligne du compte");
+                    assert!(
+                        sur_une_page(&t[i..=fx]),
+                        "{position:?}, {titres} titre(s), k = {k} : {:?}",
+                        &t[i..=fx]
+                    );
+                    en_haut |= t[i].0 > 700.0;
+                }
+                assert!(
+                    en_haut,
+                    "{position:?}, {titres} titre(s) : aucun saut de page"
+                );
+            }
+        }
+    }
+
+    /// Au bilan, des titres emboîtés gardent de même leur premier compte.
+    #[test]
+    fn au_bilan_des_titres_emboites_gardent_leur_premier_compte() {
+        let ctx = PdfContext::fr_ch_default("Test SA");
+        for position in [PositionSousTotal::Titre, PositionSousTotal::Pied] {
+            for titres in [2, 3] {
+                let mut en_haut = false;
+                for k in 30..90 {
+                    let mut actifs: Vec<AccountBalance> = (0..k)
+                        .map(|i| ab(3000 + i, "Remplissage", dec!(1), AccountType::Asset))
+                        .collect();
+                    actifs.push(ab(9000, "Enfant", dec!(1), AccountType::Asset));
+                    let o = options(NiveauDetail::Tous, position, &[], &[]);
+                    let env = AvecGroupes::bilan(bilan(actifs), &arbre_en_bas_de_page(k, titres), &o);
+                    let bytes = render_grouped_balance_sheet_pdf(&env, &ctx).unwrap();
+                    let poses = poses_entre(&bytes, "Groupe 0", "Enfant");
+                    assert!(
+                        sur_une_page(&poses),
+                        "{position:?}, {titres} titres, k = {k} : {poses:?}"
+                    );
+                    en_haut |= poses[0].0 > 700.0;
+                }
+                assert!(en_haut, "{position:?}, {titres} titres : aucun saut de page");
+            }
+        }
+    }
+
+    /// Témoin : un groupe simple en CHF ne change pas de page plus tôt qu'avant. Son compte descend
+    /// jusqu'à la dernière ligne de la page, où la réserve de deux lignes l'admet.
+    #[test]
+    fn un_groupe_simple_en_chf_descend_jusqu_a_la_derniere_ligne() {
+        use crate::essai_groupes::tb_ligne;
+        let ctx = PdfContext::fr_ch_default("Test SA");
+        let m = [dec!(1), dec!(0), dec!(0), dec!(1)];
+        let o = options(NiveauDetail::Tous, PositionSousTotal::Titre, &[], &[]);
+        let plus_bas_mm = (30..90)
+            .map(|k| {
+                let mut lignes: Vec<TrialBalanceRow> = (0..k)
+                    .map(|i| tb_ligne(3000 + i, "Remplissage", AccountType::Asset, m))
+                    .collect();
+                lignes.push(tb_ligne(9000, "Enfant", AccountType::Asset, m));
+                let env = AvecGroupes::balance(balance(lignes), &arbre_en_bas_de_page(k, 1), &o);
+                let bytes = render_grouped_trial_balance_pdf(&env, &ctx).unwrap();
+                poses_entre(&bytes, "Groupe 0", "Enfant").last().unwrap().0 * 25.4 / 72.0
+            })
+            .fold(f32::MAX, f32::min);
+        assert!(
+            plus_bas_mm < MARGIN_BOTTOM_MM + 2.0 * LINE_HEIGHT_MM,
+            "le compte ne descend qu'à {plus_bas_mm:.1} mm"
+        );
+    }
 }
