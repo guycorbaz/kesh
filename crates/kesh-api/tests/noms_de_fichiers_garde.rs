@@ -55,7 +55,7 @@ const CAPTURES_DE_L_IMPORT: [(&str, usize, &str); 5] = [
     (
         "e",
         12,
-        "une erreur ; `errors.rs` journalise le détail en `{:?}`",
+        "une erreur : détail journalisé en `{:?}`, ou lecture du schéma, sans valeur de l'archive",
     ),
     (
         "nom",
