@@ -88,6 +88,11 @@ export function isUnknownOutcome(err: unknown): boolean {
  * avant de répondre, si bien qu'un 500 peut suivre une création réussie. Là, le formulaire
  * reste ouvert et *Créer* actif : l'écran avertit et montre le contact du même nom, il ne
  * bloque pas (`features/contacts/creation-inconnue.svelte.ts`).
+ *
+ * Story 120-6a (#2274) — l'enregistrement d'un **rappel manuel** l'emploie : c'est une écriture en
+ * base que le serveur accepte deux fois (même niveau, même jour), et un 5xx peut suivre le
+ * `COMMIT`. La fenêtre se ferme et l'avis renvoie à l'historique de la fiche. L'**envoi** d'un
+ * rappel par e-mail, lui, garde la règle étroite ({@link isUnknownOutcome}) : ne pas les unifier.
  */
 export function isSettlementOutcomeUnknown(err: unknown): boolean {
 	if (!isApiError(err)) return true;

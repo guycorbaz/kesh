@@ -7,6 +7,7 @@
   Story 118-1 (#2270) — quand la réponse d'un envoi se perd, seul ou en lot, la page
   ne dit plus « échec » : la fenêtre se ferme (ou la sélection se vide), un avis nomme
   les factures et la liste se relit. Kesh avertit, il n'empêche pas un second envoi.
+  Story 120-6a (#2274) — de même pour un rappel manuel, avec son propre avis.
 -->
 <script lang="ts">
 	import { Button } from '$lib/components/ui/button';
@@ -16,10 +17,11 @@
 
 	import { isApiError } from '$lib/shared/utils/api-client';
 	import { errorMessageOf } from '$lib/shared/utils/error-message';
-	import { isUnknownOutcome } from '$lib/shared/utils/unknown-outcome';
+	import { isSettlementOutcomeUnknown, isUnknownOutcome } from '$lib/shared/utils/unknown-outcome';
 	import { authState } from '$lib/app/stores/auth.svelte';
 	import { notifyError, notifySuccess } from '$lib/shared/utils/notify';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
+	import { LINK_UNDERLINE_CLASS } from '$lib/shared/navigation/link-class';
 	import {
 		listReminders,
 		getReminderPreview,
@@ -84,6 +86,13 @@
 	 * quitte la page, ou qu'un envoi réussi ou un rappel manuel enregistré en retire les factures.
 	 */
 	let unknownInvoices = $state<Map<number, string>>(new Map());
+
+	/**
+	 * 120-6a (#2274) — les factures dont l'enregistrement d'un rappel MANUEL n'a pas eu de réponse. À part
+	 * d'`unknownInvoices` : cet avis-là parle d'un e-mail parti et du destinataire. Une facture en sort
+	 * quand un rappel manuel réussit pour elle, et par ce seul geste.
+	 */
+	let unknownManual = $state<Map<number, string>>(new Map());
 
 	// --- Modale envoi unitaire ---
 	let sendOpen = $state(false);
@@ -389,9 +398,20 @@
 			manualOpen = false;
 			// 118-1 (D6) : c'est ce qu'on enregistre quand le destinataire a bien reçu l'e-mail.
 			clearUnknownOutcome([target.invoiceId]);
+			const restantes = new Map(unknownManual);
+			restantes.delete(target.invoiceId);
+			unknownManual = restantes;
 			await load();
 		} catch (err) {
-			if (isApiError(err)) manualError = err.message;
+			if (isSettlementOutcomeUnknown(err)) {
+				// 120-6a (#2274) : le rappel est peut-être enregistré, et le serveur en accepterait un
+				// second. La fenêtre se ferme ; l'avis, posé AVANT la relecture, renvoie à l'historique.
+				manualOpen = false;
+				unknownManual = new Map(unknownManual).set(target.invoiceId, invoiceLabel(target));
+				await load();
+			} else if (isApiError(err)) {
+				manualError = err.message;
+			}
 		} finally {
 			savingManual = false; // (C)
 		}
@@ -464,6 +484,31 @@
 							size="sm"
 							disabled={occupe}
 							data-testid="reminders-outcome-unknown-reread"
+							onclick={() => void load()}
+						>
+							{i18nMsg('invoice-settle-unknown-reread', 'Relire')}
+						</Button>
+					{/snippet}
+				</Notice>
+			</div>
+		{/if}
+
+		{#if unknownManual.size > 0}
+			<!-- 120-6a (#2274) : même place ; chaque numéro mène à la fiche, où l'historique tranche. -->
+			{@const [before, after = ''] = i18nMsg(
+				'reminders-manual-outcome-unknown',
+				'Kesh n’a pas répondu : le rappel manuel est peut-être enregistré pour { $invoices }. Ouvrez la fiche et lisez l’historique des rappels avant de recommencer.',
+				{ invoices: INVOICES_SLOT },
+			).split(INVOICES_SLOT)}
+			<div class="mb-4">
+				<Notice tone="erreur" data-testid="reminders-manual-outcome-unknown">
+					{before}{#each [...unknownManual] as [id, number], i (id)}{i > 0 ? ', ' : ''}<a class="whitespace-nowrap {LINK_UNDERLINE_CLASS}" href={`/invoices/${id}`}>{number}</a>{/each}{after}
+					{#snippet action()}
+						<Button
+							variant="outline"
+							size="sm"
+							disabled={occupe}
+							data-testid="reminders-manual-outcome-unknown-reread"
 							onclick={() => void load()}
 						>
 							{i18nMsg('invoice-settle-unknown-reread', 'Relire')}

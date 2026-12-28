@@ -2052,7 +2052,9 @@ const ATTENDU = {
 	// **6684**, relevé par la garde (« expected 6684 to be +0 »), soit 5838 + 46 + 800.
 	// Relecture de l'Epic 115 : + 3, la limite de longueur, l'envoi du PDF dit dans le dialogue, l'original manquant
 	// lu par la Consultation ; relevé par la garde (« expected 6641 to be 6638 ») = **6641** sur sa branche, **6687** ici.
-	sitesTotal: 6687,
+	// Story 120-6a : + 3 = **6690** — *Réessayer* des propositions de réconciliation (#2279, clé existante), l'avis
+	// d'un rappel manuel sans réponse et son *Relire* (#2274, clé existante).
+	sitesTotal: 6690,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée
