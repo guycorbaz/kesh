@@ -2001,15 +2001,21 @@
 		data-testid="settle-unknown-outcome"
 	>
 		<p>
+			<!-- Story 120-3 (#1835) : pendant la relecture, l'avis ne dit pas qu'elle a échoué. -->
 			{settleOutcome === 'verify'
 				? i18nMsg(
 						'invoice-settle-unknown-outcome',
 						'L’issue du règlement n’est pas connue : le serveur ne l’a pas confirmé, et il a pu être enregistré. Vérifiez les montants et la liste des règlements ci-dessous avant de réessayer.',
 					)
-				: i18nMsg(
-						'invoice-settle-unknown-reread-failed',
-						'L’issue du règlement n’est pas connue, et la facture n’a pas pu être relue. Le règlement reste indisponible tant qu’elle n’a pas été relue.',
-					)}
+				: settleRereading
+					? i18nMsg(
+							'invoice-settle-unknown-rereading',
+							'L’issue du règlement n’est pas connue. Relecture en cours…',
+						)
+					: i18nMsg(
+							'invoice-settle-unknown-reread-failed',
+							'L’issue du règlement n’est pas connue, et la facture n’a pas pu être relue. Le règlement reste indisponible tant qu’elle n’a pas été relue.',
+						)}
 		</p>
 		{#if settleOutcome === 'blocked' && !settleRereading}
 			<Button variant="outline" onclick={rereadFromBlocked} data-testid="settle-unknown-reread">

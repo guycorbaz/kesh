@@ -141,11 +141,18 @@
 					{ number: settleUnknownNumber ?? '' },
 				);
 			case 'blocked':
-				return i18nMsg(
-					'due-dates-settle-unknown-reread-failed',
-					'L’issue du règlement de la facture { $number } n’est pas connue, et la liste n’a pas pu être relue. Les règlements restent indisponibles tant qu’elle n’a pas été relue.',
-					{ number: settleUnknownNumber ?? '' },
-				);
+				// Story 120-3 (#1835) : pendant la relecture, l'avis ne dit pas qu'elle a échoué.
+				return settleRereading
+					? i18nMsg(
+							'due-dates-settle-unknown-rereading',
+							'L’issue du règlement de la facture { $number } n’est pas connue. Relecture de la liste en cours…',
+							{ number: settleUnknownNumber ?? '' },
+						)
+					: i18nMsg(
+							'due-dates-settle-unknown-reread-failed',
+							'L’issue du règlement de la facture { $number } n’est pas connue, et la liste n’a pas pu être relue. Les règlements restent indisponibles tant qu’elle n’a pas été relue.',
+							{ number: settleUnknownNumber ?? '' },
+						);
 			case 'conflict':
 				return i18nMsg(
 					'due-dates-settle-conflict',
