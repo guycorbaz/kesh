@@ -967,6 +967,22 @@ fn dessiner_numero_de_page(
     layer.use_text(texte, NUMERO_DE_PAGE_TAILLE, Mm(x), Mm(PAGE_H - 10.0), helv);
 }
 
+/// Dessine `texte` de sorte qu'il **finisse** à `bord` (mm) : la seule façon de poser un montant
+/// du tableau, du pied ou du rappel, et l'en-tête de sa colonne (Story 120-6b, #1423, #1399).
+/// `gras` est la graisse de `police`, dont dépend la largeur mesurée.
+fn texte_a_droite(
+    layer: &PdfLayerReference,
+    texte: &str,
+    taille: f32,
+    gras: bool,
+    bord: f32,
+    ty: f32,
+    police: &IndirectFontRef,
+) {
+    let x = bord - largeur_mm(texte, taille, gras);
+    layer.use_text(texte, taille, Mm(x), Mm(ty), police);
+}
+
 /// La rangée du report (fix-1374, D8) : le libellé (« À reporter » ou « Report ») dans la
 /// colonne du prix unitaire, la somme exacte des lignes chiffrées déjà posées dans la colonne
 /// du total, arrondie à l'affichage comme le sous-total, sans devise, même à 0.00.
@@ -978,7 +994,7 @@ fn dessiner_report(
     helv: &IndirectFontRef,
 ) {
     layer.use_text(libelle, 9.0, Mm(COL_UNIT), Mm(ty), helv);
-    layer.use_text(format_ch(somme, 2), 9.0, Mm(COL_TOT), Mm(ty), helv);
+    texte_a_droite(layer, &format_ch(somme, 2), 9.0, false, BORD_TOT, ty, helv);
 }
 
 /// Les en-têtes de colonnes et leur filet, à partir de `ty` ; rend l'ordonnée de la
@@ -991,9 +1007,7 @@ fn dessiner_en_tetes_de_colonnes(
 ) -> f32 {
     let col_desc = COL_DESC;
     let col_qty = COL_QTY;
-    let col_unit = COL_UNIT;
     let col_vat = COL_VAT;
-    let col_tot = COL_TOT;
 
     layer.use_text(
         i18n.get("invoice-pdf-description"),
@@ -1009,11 +1023,13 @@ fn dessiner_en_tetes_de_colonnes(
         Mm(ty),
         helv_bold,
     );
-    layer.use_text(
+    texte_a_droite(
+        layer,
         i18n.get("invoice-pdf-unit-price"),
         9.0,
-        Mm(col_unit),
-        Mm(ty),
+        true,
+        BORD_UNIT,
+        ty,
         helv_bold,
     );
     layer.use_text(
@@ -1023,11 +1039,13 @@ fn dessiner_en_tetes_de_colonnes(
         Mm(ty),
         helv_bold,
     );
-    layer.use_text(
+    texte_a_droite(
+        layer,
         i18n.get("invoice-pdf-line-total"),
         9.0,
-        Mm(col_tot),
-        Mm(ty),
+        true,
+        BORD_TOT,
+        ty,
         helv_bold,
     );
     ty -= TABLEAU_EN_TETES_PAS;
@@ -1059,9 +1077,7 @@ fn dessiner_ligne(
 ) -> Result<f32, QrBillError> {
     let col_desc = COL_DESC;
     let col_qty = COL_QTY;
-    let col_unit = COL_UNIT;
     let col_vat = COL_VAT;
-    let col_tot = COL_TOT;
     {
         match line.kind {
             LinePdfKind::Priced => {}
@@ -1099,11 +1115,13 @@ fn dessiner_ligne(
         let ty_suivante = ty - LIGNE_PAS;
         ty = ty_montants;
         layer.use_text(format_ch(line.quantity, 2), 9.0, Mm(col_qty), Mm(ty), helv);
-        layer.use_text(
-            format_ch(line.unit_price, 2),
+        texte_a_droite(
+            layer,
+            &format_ch(line.unit_price, 2),
             9.0,
-            Mm(col_unit),
-            Mm(ty),
+            false,
+            BORD_UNIT,
+            ty,
             helv,
         );
         // Story 85-6 (AC-2, C-6-12), rétablie par la story 85-11 (AC-10) — le taux par la
@@ -1116,11 +1134,13 @@ fn dessiner_ligne(
             Mm(ty),
             helv,
         );
-        layer.use_text(
-            format_ch(line.line_total, 2),
+        texte_a_droite(
+            layer,
+            &format_ch(line.line_total, 2),
             9.0,
-            Mm(col_tot),
-            Mm(ty),
+            false,
+            BORD_TOT,
+            ty,
             helv,
         );
         ty = ty_suivante;
@@ -1147,7 +1167,6 @@ fn dessiner_bloc_de_fin(
 ) {
     let col_desc = COL_DESC;
     let col_unit = COL_UNIT;
-    let col_tot = COL_TOT;
     let x_pied = fin.x_pied;
 
     // Story 85-6 (AC-4, C-6-14) — les lignes de note, sous le tableau, sur toute la largeur
@@ -1166,7 +1185,7 @@ fn dessiner_bloc_de_fin(
     // document tout à 0 %, total déjà rond) on n'affiche que le total.
     for line in &fin.pied {
         layer.use_text(&line.label, 9.0, Mm(x_pied), Mm(ty), helv);
-        layer.use_text(&line.amount, 9.0, Mm(col_tot), Mm(ty), helv);
+        texte_a_droite(layer, &line.amount, 9.0, false, BORD_TOT, ty, helv);
         ty -= PIED_PAS;
     }
     if !fin.pied.is_empty() {
@@ -1178,11 +1197,13 @@ fn dessiner_bloc_de_fin(
         .total
         .round_dp_with_strategy(2, RoundingStrategy::MidpointAwayFromZero);
     layer.use_text(&fin.libelle_du_total, 10.0, Mm(x_pied), Mm(ty), helv_bold);
-    layer.use_text(
-        format!("{} {}", inv.currency.code(), format_ch(total, 2)),
+    texte_a_droite(
+        layer,
+        &format!("{} {}", inv.currency.code(), format_ch(total, 2)),
         10.0,
-        Mm(col_tot),
-        Mm(ty),
+        true,
+        BORD_TOT,
+        ty,
         helv_bold,
     );
 
@@ -1216,7 +1237,7 @@ fn dessiner_bloc_de_fin(
         };
         layer.use_text(label, 9.0, Mm(x), Mm(ty), font);
         if let Some(amount) = &line.amount {
-            layer.use_text(amount, 9.0, Mm(col_tot), Mm(ty), font);
+            texte_a_droite(layer, amount, 9.0, line.bold, BORD_TOT, ty, font);
         }
     }
 }
@@ -1242,13 +1263,18 @@ fn garder_le_bloc_de_fin(depart: f32, plancher: f32) -> Result<(), QrBillError> 
 // ([`dessiner_pages`]) et le contrôle de la validation ([`controler_les_lignes`]), tous deux
 // par le plan de [`paginer`] ([`gabarit_de_la_piece`]).
 
-/// Colonnes du tableau, en mm depuis la gauche : désignation, quantité, prix unitaire, TVA,
-/// total.
+/// Colonnes du tableau, en mm depuis la gauche : désignation, quantité et TVA y commencent.
+/// `COL_UNIT` n'est plus que l'abscisse des libellés du report, du rappel et du total sans pied :
+/// le prix unitaire finit à [`BORD_UNIT`], le total à [`BORD_TOT`] (Story 120-6b).
 const COL_DESC: f32 = 20.0;
 const COL_QTY: f32 = COL_DESC + 90.0;
 const COL_UNIT: f32 = COL_DESC + 110.0;
 const COL_VAT: f32 = COL_DESC + 140.0;
-const COL_TOT: f32 = COL_DESC + 160.0;
+/// Bord droit des prix unitaires et de leur en-tête : 3 mm avant la colonne de la TVA.
+const BORD_UNIT: f32 = COL_VAT - 3.0;
+/// Bord droit des totaux, des montants du pied et du rappel, et de l'en-tête *Total* : le bout du
+/// filet.
+const BORD_TOT: f32 = PAGE_W - 20.0;
 /// Abscisse du bloc de droite de l'en-tête (titre, métadonnées).
 const META_X: f32 = 120.0;
 /// Taille du numéro de page, en points (fix-1374, D7).
@@ -3269,8 +3295,8 @@ const REMINDER_LINE_STEP: f32 = 4.5;
 pub const REMINDER_NOTE_MAX_CHARS: usize = 78;
 
 /// Longueur maximale des **libellés courts** du bloc de rappel (déjà réglé, reste
-/// à payer, frais de rappel), dessinés dans la colonne des libellés : 50 mm de
-/// `col_unit` à `col_tot`, soit 23 caractères au calibrage d'[`IDENTITY_MAX_CHARS`].
+/// à payer, frais de rappel), dessinés dans la colonne des libellés : 50 mm, de
+/// `COL_UNIT` à 180 mm, soit 23 caractères au calibrage d'[`IDENTITY_MAX_CHARS`].
 /// Au-delà, le libellé chevaucherait le montant (revue de code 25-4-b2, P1).
 pub const REMINDER_LABEL_MAX_CHARS: usize = 23;
 
@@ -3283,7 +3309,7 @@ struct RecapLine {
 }
 
 /// Borne d'affichage d'un libellé du pied, en caractères (Story 85-6, C-6-9) : de `COL_QTY` à
-/// `COL_TOT`, **70 mm**, au calibrage de [`META_MAX_CHARS`] — `70 / (9 × 0,677 × 0,3528) ≈
+/// 180 mm, **70 mm**, au calibrage de [`META_MAX_CHARS`] — `70 / (9 × 0,677 × 0,3528) ≈
 /// 32,6`, soit 32. Le libellé le plus long, *MWST 8.1 % auf CHF 9'999'999.99*, en fait 31 : une
 /// base n'est jamais tronquée jusqu'à dix millions (au-delà, angle mort assumé, C-6-9).
 pub(crate) const PIED_LIBELLE_MAX_CHARS: usize = 32;
@@ -4845,7 +4871,7 @@ mod tests {
         for (x, y, t) in derniere {
             if *y < SEP_Y {
                 assert!(
-                    ![COL_DESC, COL_QTY, COL_UNIT, COL_VAT, COL_TOT]
+                    ![COL_DESC, COL_QTY, COL_UNIT, COL_VAT, 180.0]
                         .iter()
                         .any(|c| (x - c).abs() < 0.01),
                     "« {t} » du tableau à ({x}, {y}), sous le séparateur"

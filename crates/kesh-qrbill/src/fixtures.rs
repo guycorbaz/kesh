@@ -954,6 +954,10 @@ fn polices_grasses(doc: &Document, page: ObjectId) -> Vec<Vec<u8>> {
 /// « Page n / N », qui finit aussi à 190 mm, ne bouge donc pas ; un libellé aligné à droite
 /// par erreur non plus, et la comparaison rougit.
 ///
+/// **Rien n'est resté à gauche** : avant de ramener quoi que ce soit, l'outil refuse (panique)
+/// un montant ou un en-tête qui part encore de l'abscisse d'avant. Un texte oublié à gauche le
+/// laisserait sans effet et l'empreinte égale : c'était le seul trou de la preuve.
+///
 /// ⛔ Ne sert qu'à **comparer** : une capture de références écrit le vrai rendu. Ne passe
 /// jamais devant un test de recouvrement ou de débord, qui doit voir le vrai rendu.
 pub fn montants_ramenes_a_gauche(pdf: &[u8], en_tetes: [&str; 2]) -> Vec<u8> {
@@ -965,6 +969,17 @@ pub fn montants_ramenes_a_gauche(pdf: &[u8], en_tetes: [&str; 2]) -> Vec<u8> {
         let poses = textes_poses(&contenu.operations, &polices_grasses(&doc, page));
         for pose in poses {
             let montant = est_un_montant(&pose.texte);
+            for ((gauche, bord), en_tete) in COLONNES_DE_MONTANTS.iter().zip(en_tetes) {
+                // Un texte qui part de `gauche` **et** finit au bord est bien aligné à droite.
+                assert!(
+                    !((montant || pose.texte == en_tete)
+                        && (pose.x - gauche).abs() < TOLERANCE_X
+                        && (pose.fin - bord).abs() >= TOLERANCE_X),
+                    "resté à gauche : « {} » part de {gauche} mm et finit à {} mm, non à {bord}",
+                    pose.texte,
+                    pose.fin
+                );
+            }
             let colonne = COLONNES_DE_MONTANTS
                 .iter()
                 .zip(en_tetes)
