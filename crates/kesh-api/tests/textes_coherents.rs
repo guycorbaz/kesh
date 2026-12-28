@@ -1968,11 +1968,6 @@ const MULTI_SOCIETE: &[&str] = &[
 /// Les occurrences **assumées** de [`MULTI_SOCIETE`] : liste fermée, un
 /// fragment normalisé par site, chacun trouvé une et une seule fois.
 const MULTI_SOCIETE_ASSUME: &[(&str, &str)] = &[
-    // Le chemin d'une route, Story 33-5 : `companies` n'y promet aucune multi-société.
-    (
-        "docs/manual/fr/admin-manual.tex",
-        "PUT /api/v1/companies/current/address",
-    ),
     // Dit l'absence (deux occurrences : `super-admin`, `sélecteur de société`).
     (
         "docs/manual/fr/admin-manual.tex",
@@ -2078,10 +2073,12 @@ const MULTI_SOCIETE_ASSUME: &[(&str, &str)] = &[
 /// trois phrases « deux sociétés d'un même groupe » du manuel utilisateur (lettrage,
 /// carnet d'adresses, proposition de fournisseur), assumées, soit 15 + 3 = 18 ;
 /// − 1 le 2026-12-27, Story 77-7 : le chapitre « Comptabilité multi-devises » ne donne plus
-/// la route du réglage, décrite au guide de l'API, soit 18 − 1 = 17).
+/// la route du réglage, décrite au guide de l'API, soit 18 − 1 = 17 ;
+/// − 1 le 2026-12-28, Story 77-21 : le chapitre « Mise à jour de Kesh » ne donne plus
+/// la route de l'adresse de la société, soit 17 − 1 = 16).
 /// Un motif qui cesserait de voir
 /// un site rougit (A-9, B10 : `>=` laissait passer une occurrence perdue).
-const MULTI_SOCIETE_TOTAL: usize = 17;
+const MULTI_SOCIETE_TOTAL: usize = 16;
 
 /// **G18** (#127) — une installation porte une société : la documentation
 /// utilisateur ne promet pas le contraire. Chaque occurrence de
