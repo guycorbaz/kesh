@@ -2092,14 +2092,14 @@ development_status:
   120-3-facture-client: in-progress
   120-4a-fournisseurs-et-champs-coupes: in-progress
   120-4b-ecritures-et-avoirs: in-progress
-  120-5a-menu: backlog
+  120-5a-menu: in-progress
   120-5b-session: in-progress
   120-6a-rappels-et-rapports: in-progress
-  120-6b-montants-a-droite: backlog
+  120-6b-montants-a-droite: in-progress
   120-7a-noms-et-documents: in-progress
   120-7b-imports-et-petites-dettes: in-progress
   120-7c-document-fournisseur: backlog
-  120-8-tests-et-dette-devises: backlog
+  120-8-tests-et-dette-devises: in-progress
   120-9-tests-et-documentation-prestataires: in-progress
   epic-120-retrospective: optional
   # Epic 118 — Corrections : rappels, facture par e-mail, contact en double, deux lots sans risque (kickoff le 2026-12-26, décision de Guy du même jour) ; parti de main (d739ad788) ; v0.31.0, sans migration, un code d'erreur ajouté à l'API (118-8) ; fichier epic-118-corrections.md
