@@ -555,9 +555,13 @@
 		} else {
 			warnings = prendre(clePiece('invoice', id));
 		}
+		// Story 120-3 (#1009) : retirer un simple lien ne change pas la facture ; l'avis d'un règlement
+		// ne part que si sa version a changé.
+		const versionAvant = invoice?.version;
 		// Story 67-1b (D35) : la facture et l'historique des rappels, ensemble.
 		try {
-			await rereadInvoiceAndReminders();
+			const relue = await rereadInvoiceAndReminders();
+			if (relue.version !== versionAvant) clearSettleNotice();
 		} catch (err) {
 			if (isApiError(err)) errorMsg = err.message;
 		}
@@ -599,6 +603,7 @@
 		try {
 			const res = await cancelInvoiceSettlement(invoice.id, cancelTarget.id);
 			invoice = garderLaVente(res.invoice);
+			clearSettleNotice();
 			// Story 87-6a2 (remédiation P1, contrat de 87-6a1 M-3) : les avertissements de l'annulation
 			// (`VAT_DEFERRED_RESTORED_AFTER_TRANSITION`), dans le bandeau de la fiche, comme ceux d'un solde.
 			retenir(clePiece('invoice', invoice.id), res.warnings ?? []);
@@ -757,6 +762,7 @@
 			acknowledge,
 		);
 		invoice = garderLaVente(res.invoice);
+		clearSettleNotice();
 		notifySuccess(i18nMsg('projects-reassign-done', 'Compte analytique changé.'));
 		// Story 67-1b (D35) : la réponse n'a pas `unpaidReminderFees` — relire.
 		await rereadAfterGesture();
@@ -824,6 +830,7 @@
 			// suit pourtant (Story 85-6b2, ci-dessous), pour la seule proposition
 			// de la case d'autoliquidation.
 			invoice = await unvalidateInvoice(invoice.id, invoice.version);
+			clearSettleNotice();
 			unvalidateOpen = false;
 			// Story 85-6b2 (AC-2, C-6b2-8) : la réponse de la dévalidation ne calcule pas la
 			// proposition de la case d'autoliquidation (`reverseChargeProposed` absent) — relire,
@@ -1019,6 +1026,15 @@
 	);
 
 	/**
+	 * Story 120-3 (#1009) — un geste réussi a changé la version de la facture : l'avis d'un règlement
+	 * incertain ou en conflit décrit un état qu'elle n'a plus. Un règlement encore en route porterait
+	 * l'ancienne version, et serait refusé. Les états bloquants restent : *Relire* est le seul geste.
+	 */
+	function clearSettleNotice() {
+		if (settleOutcome === 'verify' || settleOutcome === 'conflict') settleOutcome = 'known';
+	}
+
+	/**
 	 * Relit facture et règlements ; seule une relecture entière rouvre le geste. Tant
 	 * qu'elle n'a pas réussi, l'écran reste dans `blocking` ; réussie, il passe à `arrival`.
 	 */
@@ -1103,6 +1119,7 @@
 				version: invoice.version,
 			});
 			invoice = garderLaVente(res.invoice);
+			clearSettleNotice();
 			// Story 85-5 (AC-11 c, C-5-14) : les avertissements du solde, retenus sous la clé de la
 			// facture (l'utilisateur reste sur sa fiche) et montrés dans son bandeau.
 			retenir(clePiece('invoice', invoice.id), res.warnings);
@@ -1276,6 +1293,7 @@
 				dunningPausedAt: res.dunningPausedAt,
 				dunningPausedNote: res.dunningPausedNote,
 			};
+			clearSettleNotice();
 			pauseOpen = false;
 			notifySuccess(i18nMsg('reminders-pause-success', 'Rappels suspendus'));
 			// Story 67-1b (D35, M-P8-1) : la facture gardée par étalement a ses frais
@@ -1310,6 +1328,7 @@
 				dunningPausedAt: res.dunningPausedAt,
 				dunningPausedNote: res.dunningPausedNote,
 			};
+			clearSettleNotice();
 			notifySuccess(i18nMsg('reminders-resume-success', 'Rappels repris'));
 			// Story 67-1b (D35, M-P8-1) : la facture AVEC l'historique.
 			await rereadAfterGesture();
