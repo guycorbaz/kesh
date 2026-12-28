@@ -111,3 +111,33 @@ describe('menu — l’entrée de la page courante (#1881)', () => {
 		expect(courantes(container)).toEqual([]);
 	});
 });
+
+describe('menu — *Réconciliation* selon le rôle (#2176)', () => {
+	/** Les entrées de *Mensuel*, dans l'ordre, jusqu'aux rapports. */
+	function debutDeMensuel(container: HTMLElement): string[] {
+		return Array.from(container.querySelectorAll('#nav-group-mensuel-list a'))
+			.map((a) => a.getAttribute('data-testid') ?? '')
+			.slice(0, 3);
+	}
+
+	it('Consultation ne voit pas l’entrée', () => {
+		connecter('Consultation');
+		const { container, queryByTestId } = ouvrir('/');
+		expect(queryByTestId('nav-link-reconciliation')).toBeNull();
+		expect(debutDeMensuel(container)).toEqual([
+			'nav-link-journal-entries',
+			'nav-link-open-items',
+			'nav-link-reports',
+		]);
+	});
+
+	it.each(['Comptable', 'Admin'])('%s la voit, à sa place', (role) => {
+		connecter(role);
+		const { container } = ouvrir('/');
+		expect(debutDeMensuel(container)).toEqual([
+			'nav-link-journal-entries',
+			'nav-link-reconciliation',
+			'nav-link-open-items',
+		]);
+	});
+});
