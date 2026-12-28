@@ -404,6 +404,70 @@ describe('SettleInvoiceDialog — la contrepartie n’est pas le compte débiteu
 		expect(bank().value).toBe('3');
 	});
 
+	// Story 118-7 (revue de code P2, M1) — une relecture de la facture, fenêtre ouverte.
+	const champ = (id: string) => document.getElementById(id) as HTMLInputElement;
+	const listeBanques = () => document.getElementById('settle-bank') as HTMLSelectElement;
+	const confirmerBouton = () =>
+		document.querySelector<HTMLButtonElement>('[data-testid="settle-confirm"]')!;
+
+	it('la facture relue, fenêtre ouverte : montant, date, mode et compte restent (118-7, M20)', async () => {
+		const { getByTestId } = render(SettleInvoiceDialogHost, {
+			lateAccounts: [CAISSE, DEBITEURS],
+			bankAccounts: [compte(2, 1020, true)],
+			rereadDue: '30.00',
+		});
+		await fireEvent.click(getByTestId('host-load-accounts'));
+		await waitFor(() => expect(champ('settle-amount').value).toBe('100.00'));
+		await fireEvent.input(champ('settle-amount'), { target: { value: '40.00' } });
+		await fireEvent.input(champ('settle-date'), { target: { value: '2026-02-03' } });
+		await fireEvent.change(champ('settle-type'), { target: { value: 'internal_account' } });
+		await waitFor(() => expect(champ('settle-account')).not.toBeNull());
+		await fireEvent.change(champ('settle-account'), { target: { value: String(CAISSE.id) } });
+		await waitFor(() => expect(confirmerBouton().disabled).toBe(false));
+
+		await fireEvent.click(getByTestId('host-reread'));
+		// La borne suit le reste dû relu : 40.00 dépasse désormais 30.00.
+		await waitFor(() => expect(document.body.textContent).toContain('Le montant dépasse'));
+		expect(confirmerBouton().disabled).toBe(true);
+		expect(champ('settle-amount').value).toBe('40.00');
+		expect(champ('settle-date').value).toBe('2026-02-03');
+		expect(champ('settle-type').value).toBe('internal_account');
+		expect(champ('settle-account').value).toBe(String(CAISSE.id));
+	});
+
+	it('ouverte sans reste dû connu : la relecture ne remplit ni n’efface le montant (118-7, M20)', async () => {
+		const { getByTestId } = render(SettleInvoiceDialogHost, {
+			lateAccounts: [],
+			bankAccounts: [compte(2, 1020, true)],
+			amountDue: null,
+		});
+		expect(champ('settle-amount').value).toBe('');
+		await fireEvent.input(champ('settle-amount'), { target: { value: '40.00' } });
+		await fireEvent.click(getByTestId('host-reread'));
+		await new Promise((r) => setTimeout(r, 20));
+		expect(champ('settle-amount').value).toBe('40.00');
+	});
+
+	it('le compte bancaire choisi disparaît de la liste : aucun autre ne le remplace (118-7, M21)', async () => {
+		const { getByTestId } = render(SettleInvoiceDialogHost, {
+			lateAccounts: [],
+			bankAccounts: [compte(2, 1020, true), compte(3, 1030)],
+			lateBankAccounts: [compte(2, 1020, true), compte(4, 1040)],
+		});
+		await waitFor(() => expect(listeBanques().value).toBe('2'));
+		await fireEvent.change(listeBanques(), { target: { value: '3' } });
+		await fireEvent.click(getByTestId('host-load-banks'));
+		await waitFor(() => expect(options('settle-bank')).toEqual(['2', '4']));
+		await waitFor(() => expect(document.body.textContent).toContain('Choisissez un compte bancaire'));
+		expect(listeBanques().value).toBe('');
+		expect(confirmerBouton().disabled).toBe(true);
+
+		// Rouverte, la fenêtre présélectionne de nouveau (M22).
+		await fireEvent.click(getByTestId('host-toggle-open'));
+		await fireEvent.click(getByTestId('host-toggle-open'));
+		await waitFor(() => expect(listeBanques().value).toBe('2'));
+	});
+
 	it('le seul compte bancaire lié au 1100 → le message de liste vide', async () => {
 		const { findByText } = monter([CAISSE, DEBITEURS], [compte(1, 1100, true)]);
 		expect(await findByText(EMPTY)).toBeTruthy();

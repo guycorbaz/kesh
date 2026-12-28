@@ -240,5 +240,100 @@ describe('page Créer des groupes — comptes désignés par un compte bancaire'
 		expect(err).not.toBeNull();
 		expect((card.querySelector('[data-testid="account-groups-accept"]') as HTMLButtonElement).disabled).toBe(true);
 	});
-});
 
+	// Story 119-6 (#2135) — MUTATION : taire l'échec (`catch(() => [])`) ; relire aussi le plan.
+	it('comptes bancaires illisibles : l’avis le dit sans bloquer, Réessayer ne relit que cette liste', async () => {
+		fetchAccountsMock.mockResolvedValue(PLAN_WIDE.map((a) => (a.number === '1040' ? { ...a, currencyLocked: false } : a)));
+		listBankAccountsMock.mockRejectedValueOnce(new Error('réseau'));
+		const card = await renderWithProposal();
+		const avis = screen.getByTestId('account-groups-banks-error');
+		expect(avis.getAttribute('role')).toBe('alert');
+		expect(screen.getByTestId('account-groups-preview').contains(avis)).toBe(true);
+		expect(avis.textContent).toContain(
+			"Les comptes bancaires n'ont pas pu être lus : l'aperçu ne signale pas ceux qui ne peuvent pas devenir des groupes.",
+		);
+		await click(card, 'account-groups-accept');
+		expect((screen.getByTestId('account-groups-confirm') as HTMLButtonElement).disabled).toBe(false);
+		await click(card, 'account-groups-reset');
+		await fireEvent.input(card.querySelector('[data-testid="account-groups-number"]')!, { target: { value: '1040' } });
+		expect(card.querySelector('[data-code="numberBankLinked"]')).toBeNull();
+
+		// Nouvel échec : l'avis reste.
+		listBankAccountsMock.mockRejectedValueOnce(new Error('réseau'));
+		await fireEvent.click(screen.getByTestId('account-groups-banks-retry'));
+		await waitFor(() => expect(listBankAccountsMock).toHaveBeenCalledTimes(2));
+		// Nouvel échec : l'avis est un élément neuf, donc relu à voix haute ; le bouton garde le focus.
+		// MUTATION : retirer la clé de l'avis ; ne plus rendre le focus au bouton.
+		await waitFor(() => {
+			const neuf = screen.getByTestId('account-groups-banks-error');
+			expect(neuf).not.toBe(avis);
+			expect(document.activeElement).toBe(screen.getByTestId('account-groups-banks-retry'));
+		});
+
+		listBankAccountsMock.mockResolvedValueOnce([
+			{ id: 9, bankName: 'Banque Test', description: null, journalAccountId: 5, archived: false, paypal: null, wise: null, stripe: null },
+		]);
+		await waitFor(() =>
+			expect((screen.getByTestId('account-groups-banks-retry') as HTMLButtonElement).disabled).toBe(false),
+		);
+		await fireEvent.click(screen.getByTestId('account-groups-banks-retry'));
+		await waitFor(() => expect(screen.queryByTestId('account-groups-banks-error')).toBeNull());
+		// MUTATION : laisser le focus se perdre avec le bouton.
+		await waitFor(() => expect(document.activeElement?.id).toBe('groups-step-3'));
+		expect(listBankAccountsMock).toHaveBeenLastCalledWith(true, true);
+		const apres = cardOf('digit:103');
+		expect(apres.querySelector('[data-code="numberBankLinked"]')).not.toBeNull();
+		expect((apres.querySelector('[data-testid="account-groups-number"]') as HTMLInputElement).value).toBe('1040');
+		expect((screen.getByTestId('account-groups-check-1030') as HTMLInputElement).checked).toBe(true);
+		expect(fetchAccountsMock).toHaveBeenCalledTimes(1);
+	});
+
+	// MUTATION : retirer la garde `loadSeq` de *Réessayer*.
+	it('une réponse de Réessayer dépassée par Recharger le plan est ignorée', async () => {
+		fetchAccountsMock.mockResolvedValue(PLAN);
+		listBankAccountsMock.mockRejectedValueOnce(new Error('réseau'));
+		applyGroupsMock.mockRejectedValue({ code: 'ACCOUNT_PARENT_HAS_ENTRIES', message: 'Refus.', status: 409 });
+		const card = await renderWithProposal();
+		await click(card, 'account-groups-accept');
+		await fireEvent.click(screen.getByTestId('account-groups-confirm'));
+		await screen.findByTestId('account-groups-refusal');
+		let echouer!: (e: unknown) => void;
+		listBankAccountsMock.mockReturnValueOnce(new Promise((_ok, ko) => (echouer = ko)));
+		await fireEvent.click(screen.getByTestId('account-groups-banks-retry'));
+		listBankAccountsMock.mockResolvedValueOnce([]);
+		await fireEvent.click(screen.getByTestId('account-groups-reload'));
+		await waitFor(() => expect(screen.queryByTestId('account-groups-banks-error')).toBeNull());
+		echouer(new Error('trop tard'));
+		await new Promise((ok) => setTimeout(ok, 0));
+		expect(screen.queryByTestId('account-groups-banks-error')).toBeNull();
+	});
+
+	// MUTATION : retirer la garde `loadSeq` au succès de *Réessayer*.
+	it('un succès de Réessayer dépassé par un rechargement sans comptes bancaires laisse l’avis', async () => {
+		fetchAccountsMock.mockResolvedValue(PLAN);
+		listBankAccountsMock.mockRejectedValueOnce(new Error('réseau'));
+		applyGroupsMock.mockRejectedValue({ code: 'ACCOUNT_PARENT_HAS_ENTRIES', message: 'Refus.', status: 409 });
+		const card = await renderWithProposal();
+		await click(card, 'account-groups-accept');
+		await fireEvent.click(screen.getByTestId('account-groups-confirm'));
+		await screen.findByTestId('account-groups-refusal');
+		let reussir!: (v: unknown[]) => void;
+		listBankAccountsMock.mockReturnValueOnce(new Promise((ok) => (reussir = ok)));
+		await fireEvent.click(screen.getByTestId('account-groups-banks-retry'));
+		listBankAccountsMock.mockRejectedValueOnce(new Error('réseau'));
+		await fireEvent.click(screen.getByTestId('account-groups-reload'));
+		await waitFor(() => expect(fetchAccountsMock).toHaveBeenCalledTimes(2));
+		await new Promise((ok) => setTimeout(ok, 0));
+		reussir([]);
+		await new Promise((ok) => setTimeout(ok, 0));
+		expect(screen.getByTestId('account-groups-banks-error')).toBeTruthy();
+	});
+
+	// MUTATION : confondre « liste vide » et « non lue ».
+	it('une liste vide reçue : pas d’avis', async () => {
+		fetchAccountsMock.mockResolvedValue(PLAN);
+		listBankAccountsMock.mockResolvedValue([]);
+		await renderWithProposal();
+		expect(screen.queryByTestId('account-groups-banks-error')).toBeNull();
+	});
+});

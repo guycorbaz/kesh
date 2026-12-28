@@ -1,6 +1,6 @@
 [package]
 name = "kesh-qrbill"
-version = "0.29.0"
+version = "0.31.0"
 edition.workspace = true
 license.workspace = true
 description = "Swiss QR Bill SIX 2.2 payload builder and PDF generator"
@@ -16,6 +16,9 @@ rust_decimal = { version = "1.41", features = ["maths"] }
 chrono = "0.4"
 thiserror = "2"
 time = "0.3"
+# Composition des accents (NFC) au code et au contrôle du jeu (#942) ; déjà au graphe, même
+# version, par `kesh-core`.
+unicode-normalization = "0.1"
 # Story 49-1b (#1242, D4) — le condensat du comparateur `empreinte`, sous la seule
 # feature `test-support` : absent de toute construction de production.
 sha2 = { version = "0.10", optional = true }

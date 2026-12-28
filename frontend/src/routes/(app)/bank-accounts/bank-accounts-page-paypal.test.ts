@@ -157,6 +157,22 @@ describe('page des comptes bancaires — le compte PayPal (Story 38-11d, AC-1)',
 		expect(labels).toEqual(['PayPal www']);
 	});
 
+	// Story 119-2 (#1816) — `maxlength` coupait en silence un libellé collé trop long.
+	it('un libellé de 121 signes est gardé tel quel et refusé avec un message, sans envoi', async () => {
+		const r = render(Page);
+		await fireEvent.click(await r.findByTestId('create-bank-account-button'));
+		await fireEvent.click(await r.findByTestId('form-is-paypal'));
+		const libelle = (await r.findByTestId('form-paypal-account')) as HTMLInputElement;
+		expect(libelle.hasAttribute('maxlength')).toBe(false);
+		await fill(await r.findByTestId('form-bank-name'), 'PayPal');
+		await fill(libelle, 'x'.repeat(121));
+		await fireEvent.change(r.getByTestId('form-journal-account'), { target: { value: '21' } });
+		await fireEvent.click(r.getByTestId('form-submit'));
+		expect((await r.findByTestId('form-error')).textContent).toContain('120 caractères');
+		expect(libelle.value).toHaveLength(121);
+		expect(createBankAccountMock).not.toHaveBeenCalled();
+	});
+
 	it('décochée : un compte du plan en devise choisi est retiré', async () => {
 		const r = render(Page);
 		await fireEvent.click(await r.findByTestId('create-bank-account-button'));

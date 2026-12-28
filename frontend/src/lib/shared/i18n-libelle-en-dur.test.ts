@@ -702,7 +702,14 @@ const SUFFIXES = ['Label', 'Text', 'Display'];
 // `vat-codes-labels.ts`, le chiffre absent d'un code — « aucun chiffre » pour un achat, « déduit du
 // taux » sinon —, conforme : `i18nMsg`), `conforme` **216**, relevés par la garde (« expected 243 to be 242 »).
 // Reprise de main (v0.27.0) dans epic/tva-5-documents (2026-12-18) : les deux côtés gardés ; 260 + 1 (85-7a) = **261**, `conforme` **235**, `ecartee` **26**, relevés par la garde.
-const CANDIDATES_ATTENDUES = 261;
+// Story 119-4 (revue P1) : 261 + 1 (`rereadErrorText` de la page des lots, conforme : `i18nMsg`) = **262**, `conforme` **236**,
+// relevés par la garde (« expected 262 to be 261 »).
+// **262** (Story 119-5, #1717) : 261 + 1, `tabLabel` (`routes/(app)/reports/+page.svelte`, le nom d'un onglet, par `i18nMsg`) ; `conforme` **236**.
+// Réunion du lot 2 de l’Epic 119 (119-4 et 119-5, 262 chacune) : les deux côtés gardés ; **263**, `conforme` **237**, relevés par la garde.
+// Story 119-2 (#1004) : 261 + 1 (`bankStoredLoadErrorText` de `routes/onboarding/+page.svelte`, par le
+// relais `msg` de `i18nMsg`, aucun littéral rendu) = **262**, `conforme` **236**, relevés par la garde.
+// Fusion de la 119-2 dans la réunion du lot 2 de l’Epic 119 : les deux côtés gardés ; **264**, `conforme` **238**, confirmés par la garde.
+const CANDIDATES_ATTENDUES = 264;
 
 /** Les trois délimiteurs de littéral en JS/TS. */
 const QUOTES = ["'", '"', '`'];
@@ -1219,7 +1226,7 @@ describe('libellés en dur — l’angle mort #255', () => {
 			else if (c.retours.length > 0) classes.ecartee += 1;
 			else classes.conforme += 1;
 		}
-		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 26, conforme: 235 });
+		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 26, conforme: 238 });
 		// La somme est recalculée depuis les classes, jamais depuis le total qu'elle contrôle.
 		const somme = Object.values(classes).reduce((a, b) => a + b, 0);
 		expect(somme).toBe(CANDIDATES_ATTENDUES);
@@ -1495,7 +1502,12 @@ describe('régressions trouvées en passe 1 de revue (Sonnet ×3, 2026-08-21)', 
 	// Story 82-3c (AC-1 bis, C-82-3c-14) : `CodesParDate`, la table des chargeurs `CodesALaDate` par
 	// date d'écriture. Ses méthodes (`pour`, `reessayer`, l'accesseur `taille`) rendent un chargeur,
 	// rien ou un nombre — jamais un libellé.
+	// Story 118-3 (#1358) : `CreationInconnue`, l'état de l'avis d'une création de contact sans
+	// réponse (une instance par écran). Ses méthodes (`signaler`, `relire`, `effacer`, `#chercher`)
+	// ne rendent rien ; les textes de l'avis sont écrits par les deux écrans. Le seul libellé du
+	// fichier est passé à `notifyError` par une fonction, hors de la classe.
 	const CLASSES_ADMISES: readonly string[] = [
+		'src/lib/features/contacts/creation-inconnue.svelte.ts',
 		'src/lib/features/journal-entries/vat-entry.svelte.ts',
 		'src/lib/features/mcp-server/secret-unique.svelte.ts',
 		'src/lib/features/vat-codes/vat-codes-at-date.svelte.ts',

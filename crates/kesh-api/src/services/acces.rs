@@ -75,6 +75,19 @@ pub struct ContexteAcces {
     origine: OrigineTrace,
 }
 
+/// Les identifiants d'une clé du serveur MCP, pour [`ContexteAcces::mcp`] (Story
+/// 113-3, #958) : la société de la clé, son créateur (au nom duquel on lit) et le
+/// numéro de la clé.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct IdentiteCleMcp {
+    /// Société dont la clé lit les livres.
+    pub company_id: i64,
+    /// Créateur de la clé, utilisateur de la trace d'audit.
+    pub user_id: i64,
+    /// Numéro de la clé.
+    pub cle_id: i64,
+}
+
 /// D'où vient une lecture, pour l'écrire à sa trace d'audit (Story 33-7, #776).
 ///
 /// Distincte de [`Canal`] à dessein (C-e334-15) : le canal dit ce qu'une requête a le
@@ -104,13 +117,15 @@ impl ContexteAcces {
         }
     }
 
-    /// Contexte d'une requête du serveur MCP : la clé `cle_id`, et ses portées.
-    pub fn mcp(company_id: i64, user_id: i64, cle_id: i64, portees: BTreeSet<Portee>) -> Self {
+    /// Contexte d'une requête du serveur MCP : la clé identifiée par `id`, et ses
+    /// portées. Les trois identifiants passent par des champs nommés (Story 113-3,
+    /// #958) : ils ne s'intervertissent pas à l'appel.
+    pub fn mcp(id: IdentiteCleMcp, portees: BTreeSet<Portee>) -> Self {
         Self {
-            company_id,
-            user_id,
+            company_id: id.company_id,
+            user_id: id.user_id,
             canal: Canal::Mcp { portees },
-            origine: OrigineTrace::Mcp(cle_id),
+            origine: OrigineTrace::Mcp(id.cle_id),
         }
     }
 

@@ -18,6 +18,7 @@
 	} from '$lib/features/settings/settings.api';
 	import type { CompanyCurrentResponse, CompanyJson } from '$lib/features/settings/settings.types';
 	import {
+		NAME_NORMALIZERS,
 		ADDRESS_NORMALIZERS,
 		adoptionDecision,
 		companyEditConflict,
@@ -71,8 +72,8 @@
 	// le second clic remplaçait, sans l'avoir montrée, l'écriture concurrente.
 
 	/**
-	 * Valeurs du bloc nom (Story v0190-nom-societe, #1097). La comparaison rogne par la
-	 * règle commune (`normalizeCompanyValue`) : aucun normaliseur n'est déclaré.
+	 * Valeurs du bloc nom (Story v0190-nom-societe, #1097). La comparaison passe par
+	 * `NAME_NORMALIZERS` : rognage, et accents composés en NFC comme le serveur les range.
 	 */
 	const NAME_FIELDS = ['name'] as const;
 	function nameValuesOf(c: CompanyJson): Record<(typeof NAME_FIELDS)[number], string> {
@@ -197,7 +198,7 @@
 		// Revue P2 (C-e346-10) : une version ne recule jamais.
 		const v = company.version;
 		// Story v0190-nom-societe (#1097, C-v0190c-14) : le bloc nom suit la même règle.
-		if (nameEditing && v > nameVersion && sameBlockValues(nameBase, nameValuesOf(company), NAME_FIELDS)) {
+		if (nameEditing && v > nameVersion && sameBlockValues(nameBase, nameValuesOf(company), NAME_FIELDS, NAME_NORMALIZERS)) {
 			nameVersion = v;
 		}
 		// Story 96-6 (#1959) : le bloc IDE suit la même règle, comparé à l'écriture près.
@@ -453,6 +454,7 @@
 						{ name: nameValue },
 						NAME_FIELDS,
 						nameValuesOf,
+						NAME_NORMALIZERS,
 					);
 					if (r.status === 'reload-failed') {
 						nameConflict = null;
@@ -906,7 +908,7 @@
 	 */
 	function companyBlocksDirty(): boolean {
 		return (
-			(nameEditing && !sameBlockValues(nameBase, { name: nameValue }, NAME_FIELDS)) ||
+			(nameEditing && !sameBlockValues(nameBase, { name: nameValue }, NAME_FIELDS, NAME_NORMALIZERS)) ||
 			(ideEditing &&
 				!sameBlockValues(ideBase, { ideNumber: ideValue }, IDE_FIELDS, IDE_NORMALIZERS)) ||
 			(emailEditing && !sameBlockValues(emailBase, { email: emailValue }, EMAIL_FIELDS)) ||
@@ -923,7 +925,7 @@
 	// Story 110-7 (#991, #997, #1011) — l'avis tel qu'il se MONTRE pour la saisie courante : une ligne
 	// reste affichée tant qu'elle est vraie (`visibleNotice`). L'état d'avis (`*Conflict`) ne change pas ;
 	// ce sont ces avis visibles que reçoivent les lignes, l'avis du bloc et les `aria-describedby`.
-	let shownNameConflict = $derived(visibleNotice(nameConflict, { name: nameValue }));
+	let shownNameConflict = $derived(visibleNotice(nameConflict, { name: nameValue }, NAME_NORMALIZERS));
 	let shownIdeConflict = $derived(visibleNotice(ideConflict, { ideNumber: ideValue }, IDE_NORMALIZERS));
 	let shownEmailConflict = $derived(visibleNotice(emailConflict, { email: emailValue }));
 	let shownContactConflict = $derived(visibleNotice(contactConflict, { phone: phoneValue, website: websiteValue }));

@@ -1899,7 +1899,30 @@ const ATTENDU = {
 	// Fusion de 114-5 dans l'Epic 114 (114-3 et 114-4 déjà présentes) : les deux côtés gardés ; **5827**, relevé par la garde (« expected 5827 to be 0 »).
 	// Story 114-6 : **5747**, relevé par la garde (« expected 5747 to be 5736 ») — + 11 sites, clés existantes : quatre en-têtes et cinq voisins de la fiche d'écriture (#1778), deux `aria-label` des Paramètres (#2194).
 	// Fusion de 114-6 dans l'Epic 114 (114-3, 114-4 et 114-5 déjà présentes) : les deux côtés gardés ; **5838**, relevé par la garde (« expected 5838 to be 0 »).
-	sitesTotal: 5838,
+	// Story 119-6 : #2091, + 1 (relecture des niveaux hérités en échec). #2096, + 3 (titre, texte et message de la restauration d’un niveau). #2135, + 2 (avis des comptes bancaires non lus et son *Réessayer*). #1931, + 1 (lien vers les réglages des rappels). #2177, + 1 (lien *Voir* ; le titre se calcule une fois pour ses deux emplois).
+	// Story 119-3 : #2137, + 4 (l’avis du contact de filtre non lu et son bouton, sur deux pages) : 5842.
+	// #2136, + 2 (le nombre d’avoirs, au singulier et au pluriel) : **5844**.
+	// Fusion du premier lot (119-6, 119-1) et de la 119-3 : les deux côtés gardés ; **5852**, confirmé par la garde.
+	// Story 119-4 (#2139) : `payment-batches-reread-error`, la relecture des lots en échec après une réponse perdue ; 5838 + 1 = **5839**, relevé par la garde.
+	// Réunion du lot 2 de l’Epic 119, entrée de la 119-4 : les deux côtés gardés ; **5853**, relevé par la garde (« expected 5853 to be +0 »).
+	// Story 119-5 : **5836** — l'invite `reports-ledger-period-incomplete` (+ 1, #1721), et les quatre messages
+	// d'export en échec réunis dans `exportFailed` (− 3, #1717).
+	// Réunion du lot 2 de l’Epic 119, entrée de la 119-5 : les deux côtés gardés ; **5851**, relevé par la garde (« expected 5851 to be +0 »).
+	// Réunion du lot 2 (119-4, revue P2, L3) : l’`aria-label` du tableau des lots, clé existante ; **5852**, relevé par la garde (« expected 5852 to be 5851 »).
+	// Story 119-2 : **5861**, relevé par la garde (« expected 5861 to be 5852 ») — #1344, + 2 (les
+	// deux motifs d’un champ grisé) ; #1004, + 3 (lecture du compte enregistré en échec, son
+	// *Réessayer*, le lien gardé) ; #1006, + 1 (chargement) ; #1361, + 1 (compte relu) ; #1359, + 2 (issue inconnue).
+	// Fusion de la 119-2 dans la réunion du lot 2 de l’Epic 119 : les deux côtés gardés ; **5861**, confirmé par la garde.
+	// #2304 : **5842**, relevé par la garde (« expected 5842 to be 5838 ») — *Réactiver*, son nom accessible, son message et l'erreur inattendue.
+	// Release du 29.12 : Epic 119 et #2304 réunis, les deux côtés gardés ; recompté par la garde.
+	// Story 118-1 (#2270) : **5840**, relevé par la garde (« expected 5840 to be 5838 ») — l'avis d'un envoi dont la réponse s'est perdue, et son bouton *Relire* (clé existante).
+	// Story 118-7 (#2271) : **5843**, relevé par la garde (« expected 5843 to be 5840 ») — l'avis d'un envoi de facture dont la réponse s'est perdue ; son bouton *Relire*, son message de réussite et l'erreur de sa relecture (clés existantes) ; un repli de moins dans le `catch` de l'envoi.
+	// Story 118-8 (#2272) : **5844**, relevé par la garde (« expected 5844 to be 5843 ») — l'échec d'un rappel en lot pas encore dû, avec sa date.
+	// Story 118-3 (#1358) : **5845**, relevé par la garde (« expected 5845 to be 5838 ») — l'avis d'une création de contact sans réponse, trois sites au carnet (deux textes neufs, *Relire*) et quatre au panneau « Nouveau fournisseur » (les mêmes, et *Retenir*, clés existantes).
+	// Story 118-3, revue P1 : **5846** — le message d'une création sans réponse dont le formulaire n'est plus à l'écran.
+	// Réunion des 118-1, 118-7 et 118-8 avec la 118-3 : les deux côtés gardés ; **5852** (5844, plus les huit sites de la 118-3), contrôlé par la garde.
+	// Release du 29.12 : Epic 118 réunie, les deux côtés gardés ; recompté par la garde.
+	sitesTotal: 5879,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée

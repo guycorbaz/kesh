@@ -566,7 +566,11 @@ pub(crate) fn lire_fixture(nom: &str) -> Vec<u8> {
 /// du PDF sans pdfium : du marqueur SOI (`FF D8 FF`) au dernier EOI (`FF D9`). Chaque
 /// fixture porte une seule image (revue de code P1, B-3).
 pub(crate) fn jpeg_de_fixture(nom: &str) -> Vec<u8> {
-    let pdf = lire_fixture(nom);
+    jpeg_du_pdf(&lire_fixture(nom), nom)
+}
+
+/// Le flux JPEG des octets d'un PDF à une seule image ; `nom` ne sert qu'aux messages.
+pub(crate) fn jpeg_du_pdf(pdf: &[u8], nom: &str) -> Vec<u8> {
     let debut = pdf
         .windows(3)
         .position(|w| w == [0xFF, 0xD8, 0xFF])

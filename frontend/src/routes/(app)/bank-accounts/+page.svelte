@@ -20,6 +20,7 @@
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { errorMessageOf } from '$lib/shared/utils/error-message';
 	import { isApiError } from '$lib/shared/utils/api-error';
+	import { isSettlementOutcomeUnknown } from '$lib/shared/utils/unknown-outcome';
 	// Story 30-2b (C-30-2-20) : la classification QR-IBAN est partagée avec le
 	// formulaire de facture fournisseur — une seule définition côté écran.
 	import { qrIbanHasValidQrIid } from '$lib/shared/utils/iban';
@@ -154,6 +155,12 @@
 	let formJournalAccountId = $state<number | null>(null);
 	let formVersion = $state(0);
 	let formError = $state<string | null>(null);
+	/**
+	 * Story 119-2 (#1359) — création d'issue inconnue : le compte a peut-être été créé. Rien
+	 * n'empêche deux comptes au même IBAN, et un second envoi sans solde d'ouverture en crée un
+	 * second : l'avis demande de vérifier la liste, relue (`reread`), ou de recharger la page.
+	 */
+	let createUnknown = $state<'reread' | 'not-reread' | null>(null);
 	/**
 	 * Story 73-1a (#984, D1) — la copie des valeurs enregistrées prise à l'ouverture de la
 	 * modification, **renouvelée après chaque relecture réussie** : un second 409 se juge contre
@@ -371,7 +378,8 @@
 	 * remplacerait tout l'écran, formulaire et saisie compris) et chaque lecture qui échoue garde
 	 * sa valeur précédente : la liste des comptes, les comptes du plan (`accounts`), les
 	 * destinations de versement (`payoutPool`) et les comptes de créance désignés
-	 * (`claimAccountIds`). Seul le jugement d'un conflit de version de la modification le demande.
+	 * (`claimAccountIds`). Le demandent le jugement d'un conflit de version de la modification et
+	 * celui de *Lier* et *Délier* (Story 119-2, #1361), et une création d'issue inconnue (#1359).
 	 * La liste des libellés (`labelAccounts`, archivés compris) garde sa valeur précédente sur échec,
 	 * que la relecture soit silencieuse ou non (Story 114-6, #1860).
 	 */
@@ -560,6 +568,7 @@
 		formJournalAccountId = null;
 		formVersion = 0;
 		formError = null;
+		createUnknown = null;
 		formBase = null;
 		editConflict = null;
 		formKind = 'bank';
@@ -661,7 +670,10 @@
 			closeForm();
 			await reload();
 		} catch (err) {
+			// Story 119-2 (#2183) — compte clos ou archivé ailleurs : chaque essai rejouait le
+			// même refus. La liste est relue, et le dialogue se ferme sur « n'est plus affiché ».
 			openingError = errorMessageOf(err);
+			await refreshAfterVersionConflict(err, true);
 		} finally {
 			submitting = false;
 		}
@@ -996,6 +1008,8 @@
 				return;
 			}
 		}
+		// L'avis d'une issue inconnue tombe à l'envoi, non sur une saisie refusée avant de partir.
+		createUnknown = null;
 		submitting = true;
 		try {
 			// Story 34-11a2 — une carte n'envoie ni IBAN, ni QR-IBAN, ni
@@ -1067,7 +1081,13 @@
 			await reload();
 			closeForm();
 		} catch (err) {
-			formError = errorMessageOf(err);
+			// Story 119-2 (#1359) — la règle large : une panne pendant le `COMMIT` revient en 5xx,
+			// et un second envoi doublerait le compte. Relecture silencieuse : la saisie reste.
+			if (isSettlementOutcomeUnknown(err)) {
+				createUnknown = (await reload({ silent: true })) ? 'reread' : 'not-reread';
+			} else {
+				formError = errorMessageOf(err);
+			}
 		} finally {
 			submitting = false;
 		}
@@ -1276,32 +1296,41 @@
 	 * Story 73-1a (#984, D2) — **deux codes** déclenchent la relecture, jamais un statut :
 	 * `OPTIMISTIC_LOCK_CONFLICT` et `BANK_IMPORT_BANK_ACCOUNT_NOT_FOUND` (le `404` d'un compte
 	 * déjà archivé : réponse perdue, ou geste d'un autre). Story 108-5 (#1820, D1) — un
-	 * troisième, `BANK_ACCOUNT_CLOSED`, **seulement avec `closeIfStale`** : à l'archivage et à la
-	 * modification, le serveur le rend avant la comparaison de version, donc un compte clos
+	 * troisième, `BANK_ACCOUNT_CLOSED`, **seulement avec `closeIfStale`** : à l'archivage, à la
+	 * modification et au solde d'ouverture (Story 119-2, #2183), le serveur le rend avant la comparaison de version, donc un compte clos
 	 * ailleurs rejouait le même refus à chaque essai ; à la clôture, ce code ne se produit que
 	 * sur une version fraîche, la ligne affichée est déjà exacte, et la réouverture ne le rend
-	 * jamais (`NotClosed` donne `BANK_ACCOUNT_NOT_CLOSED`). Avec `closeIfStale` (archivage et
-	 * modification), un compte relu présent mais archivé ou clos referme aussi l'action sur
+	 * jamais (`NotClosed` donne `BANK_ACCOUNT_NOT_CLOSED`). Avec `closeIfStale` (archivage,
+	 * modification, solde d'ouverture), un compte relu présent mais archivé ou clos referme aussi l'action sur
 	 * l'avis « n'est plus affiché » (`isGoneOrStale`, prédicat partagé avec D1) ; un compte relu
 	 * ouvert laisse le dialogue ou le formulaire ouvert avec le message du serveur. La clôture et
 	 * la réouverture ne le demandent pas : le compte qu'elles visent est légitimement clos ou
 	 * archivé. Tout autre `409` (`PROVIDER_ACCOUNT_IN_USE`…) ou autre `404` (`ACCOUNT_NOT_FOUND`)
 	 * ne relit rien.
+	 *
+	 * Story 119-2 (#1361) — rend `true` si la liste a été relue. *Lier* et *Délier* le demandent,
+	 * avec `silent` : une relecture en échec ne remplace pas l'écran, et le formulaire garde le
+	 * message du serveur.
 	 */
-	async function refreshAfterVersionConflict(err: unknown, closeIfStale = false): Promise<void> {
+	async function refreshAfterVersionConflict(
+		err: unknown,
+		closeIfStale = false,
+		opts: { silent?: boolean } = {},
+	): Promise<boolean> {
 		if (
 			!isApiError(err) ||
 			(err.code !== 'OPTIMISTIC_LOCK_CONFLICT' &&
 				err.code !== 'BANK_IMPORT_BANK_ACCOUNT_NOT_FOUND' &&
 				!(closeIfStale && err.code === 'BANK_ACCOUNT_CLOSED'))
 		) {
-			return;
+			return false;
 		}
-		await reload();
+		const reread = await reload(opts);
 		if (closeIfStale && 'id' in mode && isGoneOrStale(mode.id)) {
 			closeForm();
 			staleNotice = true;
 		}
+		return reread;
 	}
 
 	/**
@@ -1493,10 +1522,11 @@
 						? i18nMsg('bank-accounts-labels-wise-account', 'Compte Wise')
 						: i18nMsg('bank-accounts-labels-paypal-account', 'Compte PayPal')}
 			</label>
+			<!-- Story 119-2 (#1816) — pas de `maxlength` : il coupait en silence un libellé collé trop
+			     long ; `validateProviderFields` le refuse avec un message. -->
 			<Input
 				id="{prefix}-{formProvider}-account"
 				bind:value={formProviderAccount}
-				maxlength={PROVIDER_ACCOUNT_MAX_CHARS}
 				list="{prefix}-{formProvider}-labels"
 				placeholder={formProvider === 'stripe' ? 'Stripe boutique' : formProvider === 'wise' ? 'Wise Pro' : 'PayPal www'}
 				data-testid="{prefix}-{formProvider}-account"
@@ -1769,11 +1799,28 @@
 				{#if formError}
 					<p class="mt-3 text-sm text-red-600" role="alert" data-testid="form-error">{formError}</p>
 				{/if}
+				{#if createUnknown}
+					<p
+						class="mt-3 rounded border border-warning bg-warning-soft p-2 text-sm text-text"
+						role="alert"
+						data-testid="form-create-unknown"
+					>
+						{createUnknown === 'reread'
+							? i18nMsg(
+									'bank-accounts-create-unknown-outcome',
+									"La réponse du serveur n'est pas parvenue : le compte a peut-être été créé. Vérifiez la liste ci-dessous avant de recommencer.",
+								)
+							: i18nMsg(
+									'bank-accounts-create-unknown-reread-failed',
+									"La réponse du serveur n'est pas parvenue : le compte a peut-être été créé. Rechargez la page pour vérifier avant de recommencer.",
+								)}
+					</p>
+				{/if}
 				<div class="mt-4 flex gap-2">
 					<Button type="submit" disabled={submitting} data-testid="form-submit">
 						{i18nMsg('bank-accounts-actions-submit-create', 'Créer')}
 					</Button>
-					<Button type="button" variant="ghost" onclick={closeForm} data-testid="form-cancel">
+					<Button type="button" variant="ghost" onclick={closeForm} disabled={submitting} data-testid="form-cancel">
 						{i18nMsg('bank-accounts-actions-cancel', 'Annuler')}
 					</Button>
 				</div>
@@ -1952,6 +1999,7 @@
 										{claimAccountIds}
 										onSuccess={handleJournalUpdated}
 										onCancel={closeForm}
+										onConflict={(err) => refreshAfterVersionConflict(err, true, { silent: true })}
 									/>
 								</td>
 							</tr>

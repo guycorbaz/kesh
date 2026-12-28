@@ -289,6 +289,30 @@ async fn cle_archive_un_contact(pool: MySqlPool) {
         .await;
 }
 
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn cle_reactive_un_contact(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let (id, version) = ctx.contact(&ctx.admin, "Client à réactiver").await;
+    let archive = ctx
+        .ok(
+            &ctx.admin,
+            Method::PUT,
+            &format!("/api/v1/contacts/{id}/archive"),
+            json!({ "version": version }),
+        )
+        .await;
+    let avant = max_audit_id(&pool).await;
+    ctx.ok(
+        &ctx.cle,
+        Method::PUT,
+        &format!("/api/v1/contacts/{id}/reactivate"),
+        json!({ "version": archive["version"] }),
+    )
+    .await;
+    ctx.assert_a_la_cle(&pool, avant, &["contact.reactivated"])
+        .await;
+}
+
 // ---------------------------------------------------------------------------
 // `accounts`
 // ---------------------------------------------------------------------------
