@@ -561,8 +561,6 @@ journal-entries-reverses-link = Reverses entry no. { $number }
 journal-entries-reversed-by-link = Reversed by entry no. { $number }
 # Story 30-2c (#685, AC21) — the entry of a supplier invoice shows its document.
 journal-entries-supplier-invoice-link = Supplier invoice { $number }
-journal-entries-document-view = View the document
-journal-entries-document-preview-close = Close the preview
 journal-entries-column-lettering = Matching
 journal-entries-reverse-blocked-is-a-reversal = This entry is itself a reversal.
 journal-entries-reverse-blocked-already-reversed = This entry has already been reversed.

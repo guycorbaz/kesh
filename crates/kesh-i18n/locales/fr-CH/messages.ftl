@@ -555,8 +555,6 @@ journal-entries-reverses-link = Contre-passe l'écriture n° { $number }
 journal-entries-reversed-by-link = Contre-passée par l'écriture n° { $number }
 # Story 30-2c (#685, AC21) — l'écriture d'une facture fournisseur montre son document.
 journal-entries-supplier-invoice-link = Facture fournisseur { $number }
-journal-entries-document-view = Voir le document
-journal-entries-document-preview-close = Fermer l’aperçu
 journal-entries-column-lettering = Lettrage
 journal-entries-reverse-blocked-is-a-reversal = Cette écriture est elle-même une contre-passation.
 journal-entries-reverse-blocked-already-reversed = Cette écriture a déjà été contre-passée.

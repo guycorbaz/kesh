@@ -561,8 +561,6 @@ journal-entries-reverses-link = Storna la scrittura n. { $number }
 journal-entries-reversed-by-link = Stornata dalla scrittura n. { $number }
 # Story 30-2c (#685, AC21) — la scrittura di una fattura fornitore mostra il suo documento.
 journal-entries-supplier-invoice-link = Fattura fornitore { $number }
-journal-entries-document-view = Vedi il documento
-journal-entries-document-preview-close = Chiudi l’anteprima
 journal-entries-column-lettering = Abbinamento
 journal-entries-reverse-blocked-is-a-reversal = Questa scrittura è essa stessa uno storno.
 journal-entries-reverse-blocked-already-reversed = Questa scrittura è già stata stornata.

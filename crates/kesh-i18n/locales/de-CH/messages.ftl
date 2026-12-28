@@ -561,8 +561,6 @@ journal-entries-reverses-link = Storniert Buchung Nr. { $number }
 journal-entries-reversed-by-link = Storniert durch Buchung Nr. { $number }
 # Story 30-2c (#685, AC21) — die Buchung einer Lieferantenrechnung zeigt ihr Dokument.
 journal-entries-supplier-invoice-link = Lieferantenrechnung { $number }
-journal-entries-document-view = Dokument anzeigen
-journal-entries-document-preview-close = Vorschau schliessen
 journal-entries-column-lettering = Ausgleich
 journal-entries-reverse-blocked-is-a-reversal = Diese Buchung ist selbst eine Stornobuchung.
 journal-entries-reverse-blocked-already-reversed = Diese Buchung wurde bereits storniert.
