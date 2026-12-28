@@ -225,7 +225,9 @@ Aucune.
 | 2026-12-28 | Rédaction (fiche 120-6, dix issues). Toutes relues au code et retenues. |
 | 2026-12-28 | Passe 1 de la 120-6 (complète) : 0 CRITICAL, 2 HIGH, 3 MEDIUM, 7 LOW. Coupée en 120-6a et 120-6b sur décision de l'orchestrateur. Remédiés ici : M2 (réserve calculée sur les lignes qui suivent, titres emboîtés et bilan compris), M3 (cinq sites, le compte en CHF à plat traité, même geste), L3, L4, L5, L6. |
 | 2026-12-28 | Passe 2 (complète) : 0 CRITICAL, 0 HIGH, 3 MEDIUM, 4 LOW, tous remédiés : M1 (place mesurée avec le code de la devise), M2 (réserve d'ouverture et garde du mouvement sur la même expression), M3 (dépenses et rendement par compte analytique, même fonction), L1 à L4. |
+| 2026-12-28 | Validation, passe 3 ciblée, Sonnet, 0 constat. |
 | 2026-12-28 | Développement, code, tests, textes et manuel écrits sans compiler ni exécuter. Reste : rouges et verts, constat du § 3 au navigateur, captures, gates. |
+| 2026-12-28 | Revue de code, passe 1 (complète, Sonnet 5.6) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 7 LOW, tous remédiés en un lot : manuel (rappel manuel, grand livre), objet et corps figés pendant l'envoi d'une facture par e-mail, refus d'un versement de prestataire nommé par sa date et son montant, *Réessayer* réservé au rôle qui peut lire, rustdoc, passe 3 inscrite. |
 
 ## Dev Agent Record
 
@@ -257,8 +259,6 @@ Aucune.
 - § 8 : la garde du saut ne s'applique qu'à partir du deuxième mouvement. Le premier a sa place par la réserve d'ouverture ; la mesurer deux fois ferait dépendre d'un arrondi de `f32` un « À reporter » avant tout mouvement (la hauteur utile vaut exactement 60 lignes). Le test vérifie que ce mouvement ne descend pas sous la marge.
 - § 8 : `la_seconde_ligne_en_devise_est_plus_pres_de_son_mouvement_que_du_suivant` prend des libellés d'une rangée, pour comparer les mêmes lignes qu'avant.
 - § 7 : une seconde ligne en devise compte pour une ligne entière (3 mm imprimés, 4,2 réservés) : un groupe en devise peut changer de page un peu tôt.
-
-**Constat** : la passe 3 de la validation, annoncée au lancement du développement (0 constat), n'est pas au Change Log ci-dessus.
 
 ## File List
 

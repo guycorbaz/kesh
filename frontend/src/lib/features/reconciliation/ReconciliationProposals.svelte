@@ -908,14 +908,17 @@
 		<Notice tone="erreur" data-testid="reconciliation-error">
 			{errorMsg}
 			{#snippet action()}
-				<Button
-					variant="outline"
-					size="sm"
-					data-testid="reconciliation-proposals-retry"
-					onclick={() => void load()}
-				>
-					{i18nMsg('reconciliation-retry', 'Réessayer')}
-				</Button>
+				<!-- La lecture est Comptable+ elle aussi : rejouée en Consultation, elle serait refusée. -->
+				{#if canWrite}
+					<Button
+						variant="outline"
+						size="sm"
+						data-testid="reconciliation-proposals-retry"
+						onclick={() => void load()}
+					>
+						{i18nMsg('reconciliation-retry', 'Réessayer')}
+					</Button>
+				{/if}
 			{/snippet}
 		</Notice>
 	{:else if proposals.length === 0}

@@ -269,9 +269,11 @@
 	// Acceptation
 	let batchProgress = $state<{ current: number; total: number } | null>(null);
 	// Story 82-5b (AC-4) — le compte rendu retient aussi les avertissements des acceptées.
+	// Story 120-6a : chaque refus porte la désignation de son mouvement, relevée avant l'envoi (la
+	// relecture qui suit peut ne plus rendre la ligne).
 	let acceptReport = $state<{
 		accepted: number;
-		failed: ProviderFailedProposal[];
+		failed: (ProviderFailedProposal & { designation: string })[];
 		warnings: { warning: VatEntryWarning; journalEntryId: number | null }[];
 	} | null>(null);
 	let acceptError = $state<string | null>(null);
@@ -409,6 +411,11 @@
 	}
 
 	/** Accepte la sélection, par paquets de 500, un à la fois, dans l'ordre des dates. */
+	/** « date · montant devise · nom », comme sur la ligne de la proposition. */
+	function designationOf(t: ProviderReviewTransaction): string {
+		return [formatSwissDate(t.date), `${t.amount} ${t.currency}`, t.name].filter(Boolean).join(' · ');
+	}
+
 	async function acceptSelection() {
 		// Le compte est figé avant la boucle (revue P1 de la 38-11d, L1) : les sélecteurs sont
 		// désactivés pendant l'acceptation, et chaque paquet part au même compte.
@@ -420,9 +427,14 @@
 		const batches = chunkProposals(bodies);
 		accepting = true;
 		acceptError = null;
+		const designations = new Map(
+			review.proposals
+				.flatMap((p) => [p.transaction, ...(p.otherTransaction ? [p.otherTransaction] : [])])
+				.map((t) => [t.id, designationOf(t)]),
+		);
 		const report = {
 			accepted: 0,
-			failed: [] as ProviderFailedProposal[],
+			failed: [] as (ProviderFailedProposal & { designation: string })[],
 			warnings: [] as { warning: VatEntryWarning; journalEntryId: number | null }[],
 		};
 		try {
@@ -430,7 +442,12 @@
 				batchProgress = { current: i + 1, total: batches.length };
 				const res = await accept(account, batches[i]);
 				report.accepted += res.accepted.length;
-				report.failed.push(...res.failed);
+				report.failed.push(
+					...res.failed.map((f) => ({
+						...f,
+						designation: designations.get(f.bankTransactionId) ?? `#${f.bankTransactionId}`,
+					})),
+				);
 				for (const a of res.accepted) {
 					for (const warning of a.warnings ?? []) {
 						report.warnings.push({ warning, journalEntryId: a.journalEntryIds[0] ?? null });
@@ -596,7 +613,7 @@
 			{#if acceptReport.failed.length > 0}
 				<ul class="mt-1 list-disc pl-5" data-testid="{testId}-accept-failed">
 					{#each acceptReport.failed as f, i (i)}
-						<li>#{f.bankTransactionId} — {failedLabel(f)}</li>
+						<li>{f.designation} — {failedLabel(f)}</li>
 					{/each}
 				</ul>
 			{/if}

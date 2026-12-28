@@ -2600,9 +2600,9 @@ pub fn premiere_ligne_imprimee(description: &str) -> Option<String> {
     lignes_de_commentaire(description).into_iter().next()
 }
 
-/// [`couper_ligne`] à la taille `taille` (pt) : la même coupe, mesurée à une autre taille.
+/// `couper_ligne` à la taille `taille` (pt) : la même coupe, mesurée à une autre taille.
 /// Sert au commentaire du tableau des lignes, à 9 pt (Story 49-1b, D5) ; la section de
-/// paiement l'appelle à [`VALEUR_TAILLE`] par [`couper_ligne`]. Une seule coupe : DRY.
+/// paiement l'appelle à `VALEUR_TAILLE` par `couper_ligne`. Une seule coupe : DRY.
 ///
 /// `ligne` se coupe entre deux mots pour tenir dans `largeur` mm, mesurée en Helvetica maigre
 /// ([`largeur_mm`]) ; un mot plus large que la place se coupe où il tient. Rien n'est tronqué.
