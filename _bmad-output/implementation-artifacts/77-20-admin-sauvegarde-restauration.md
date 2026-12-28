@@ -190,3 +190,7 @@ actuel, Kesh arrêté. **Le script `kesh-backup.sh` a changé** : qui l'emploie 
   à « Les factures déjà écrites sans code TVA », les autres endroits y renvoyant. Le M4 (`CHANGELOG.md`) se corrige sur la branche de release. Prémisses relues au
   code : `service_documents_codes`, `motif_d_indisponibilite`, `pieces_sans_code`, `sens_de_la_transition`, `parts_de_ligne` (v0.31.0 et arbre). Tests sur
   cet arbre : 164 verts sur 164 ; composition : 180 et 436 pages, aucune référence indéfinie ; tableau relu à l'image. Passe ciblée à suivre.
+- 2026-12-28 : P6 ciblée (Sonnet) 0/1/0/2. Le tableau disait « rien » en méthode effective et contre-prestations convenues : les factures validées avant la 0.29.0
+  y sont sans code, et se recodent (`vat_recoding.rs`, `raison_d_ecriture` : seuls le mode reçu et la TDFN refusent). Les deux « rien » restants tiennent : aucune
+  version ne sert ces décomptes depuis la 0.27.0, la première à les tirer du grand livre. Tests sur cet arbre : 164 verts sur 164 ; composition : 180 et
+  436 pages, aucune référence indéfinie ; tableau relu à l'image. Passe ciblée à suivre.

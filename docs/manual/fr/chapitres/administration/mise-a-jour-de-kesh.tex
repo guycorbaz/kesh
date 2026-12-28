@@ -539,7 +539,7 @@ Ce tableau dit, pour chaque réglage d'une année, quelles factures corriger. Ke
 \begin{tabular}{p{0.30\textwidth}p{0.30\textwidth}p{0.28\textwidth}}
 \textbf{Réglage de l'année} & \textbf{Ce que Kesh fait} & \textbf{À corriger} \\
 \hline
-méthode effective, contre-prestations convenues & factures codées depuis la 0.29.0 & rien \\
+méthode effective, contre-prestations convenues & factures sans code jusqu'à la 0.28.0 & les factures validées avant la 0.29.0 et pas encore recodées, par \emph{Recoder la TVA} \\
 méthode effective, contre-prestations reçues & factures sans code jusqu'à la 0.31.0 & les factures client et fournisseur, acquisitions et TVA d'importation comprises \\
 taux de la dette fiscale nette, contre-prestations convenues & factures sans code jusqu'à la 0.31.0 & les factures client et les acquisitions~; un achat ordinaire n'entre jamais au décompte \\
 taux de la dette fiscale nette, contre-prestations reçues & aucun décompte & rien \\
@@ -547,9 +547,11 @@ taux forfaitaire & aucun décompte & rien \\
 \end{tabular}
 \end{center}
 
+Le cas de la première ligne se traite au manuel utilisateur (\emph{Recoder la TVA des écritures existantes}). La liste du \emph{Décompte TVA} ne montre pas ces factures~; la concordance montre leur TVA. Le reste de cette section vaut pour les autres lignes.
+
 Après une année au taux de la dette fiscale nette ou au taux forfaitaire, Kesh ne corrige pas un changement de mode ou de méthode. Voyez avec votre fiduciaire la TVA des factures encore ouvertes.
 
-L'écran \emph{Décompte TVA} liste une partie de ces factures en tête du formulaire de chaque période~: vingt au plus, avec le nombre des suivantes. Il omet les ventes sans TVA. En contre-prestations reçues, il omet aussi les factures client marquées payées sans règlement enregistré. Contrôlez vous-même ces deux sortes de factures (manuel utilisateur, \emph{Factures sans code TVA}).
+L'écran \emph{Décompte TVA} liste une partie des factures à corriger en tête du formulaire de chaque période~: vingt au plus, avec le nombre des suivantes. Il omet les ventes sans TVA, et une acquisition saisie sans son code d'acquisition. En contre-prestations reçues, il omet aussi les factures client marquées payées sans règlement enregistré. Contrôlez vous-même toutes ces factures (manuel utilisateur, \emph{Factures sans code TVA}).
 
 Cette liste ne bloque pas le dépôt~: corrigez les factures \textbf{avant de déposer}. Pour une période déjà déposée hors de Kesh, comparez d'abord avec ce qui a été déclaré, pour ne rien déclarer deux fois.
 
@@ -614,7 +616,7 @@ Au taux de la dette fiscale nette, Kesh refuse une ligne de TVA. Deux écritures
     \item celle d'un achat en contre-prestations reçues, payé sous cette méthode. Validé de nouveau avec son code, un tel achat se règle par un compte interne au 31 décembre (manuel utilisateur, \emph{Limites connues des contre-prestations reçues}).
 \end{itemize}
 
-Au taux de la dette fiscale nette ou au taux forfaitaire, Kesh portait la TVA d'un achat ordinaire à l'impôt préalable jusqu'à la 0.31.0. En contre-prestations convenues, il la met désormais en charge. Les écritures déjà passées ne changent pas.
+Au taux de la dette fiscale nette ou au taux forfaitaire, Kesh portait la TVA d'un achat ordinaire à l'impôt préalable jusqu'à la 0.31.0. Depuis la 0.32.0, il la met en charge en contre-prestations convenues. En contre-prestations reçues, rien ne change. Les écritures déjà passées ne changent pas.
 
 \fussy
 
@@ -645,7 +647,7 @@ La 0.29.0 porte \textbf{deux migrations}~: prenez les trois copies avant la mise
 
 \begin{itemize}
     \item \textbf{Après la mise à jour}, un administrateur ouvre \emph{Paramètres} → \emph{Codes TVA} et clique sur \emph{Installer le jeu suisse}. Kesh ajoute les codes qui manquent, dont \texttt{SANSIP} et \texttt{PSETRUE}. % R2623
-    \item En méthode effective et en contre-prestations convenues, les factures, les avoirs et les factures des fournisseurs portent désormais un code TVA par ligne. % R2624
+    \item En méthode effective et en contre-prestations convenues, les factures, les avoirs et les factures des fournisseurs portent désormais un code TVA par ligne. Les anciennes se recodent (\S\ref{sec:maj-factures-sans-code}). % R2624
     \item Dans les autres cas, les écritures restent sans code jusqu'à la 0.31.0 au moins. Le tableau de la \S\ref{sec:maj-factures-sans-code} dit quoi corriger. % R2624
     \item Si la société change de méthode, lisez les limites dans les notes de version. % R2625
     \item \textbf{Pour les intégrations.} En méthode effective et en contre-prestations convenues, une ligne chiffrée sans code TVA bloque la validation. Un code d'achat est refusé sur une vente. Un avoir ou un solde est refusé si Kesh ne retrouve pas la TVA de la facture. % R2626
