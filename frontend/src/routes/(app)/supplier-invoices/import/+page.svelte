@@ -362,7 +362,7 @@
 		} catch (err) {
 			if (isApiError(err) && err.code === 'SOURCE_DOCUMENT_GONE') {
 				notifyWarning(
-					i18nMsg('imported-supplier-invoices-doc-gone', 'Le document n’a pas été restauré.'),
+					i18nMsg('imported-supplier-invoices-doc-gone', 'Le fichier de ce document manque ou n’est plus celui d’origine : un administrateur peut le recopier depuis une sauvegarde.'),
 				);
 			} else if (isApiError(err) && err.code === 'IMPORTED_INVOICE_NOT_FOUND') {
 				notifyWarning(i18nMsg('imported-supplier-invoices-err-not-found', 'Document introuvable.'));

@@ -2496,8 +2496,9 @@ pub enum AppError {
     ImportedInvoiceNotFound,
 
     /// `GET .../source-document` : la **métadonnée** existe mais le fichier sur
-    /// disque est absent (restore métadonnée-seule L1/F7) → `410 SOURCE_DOCUMENT_GONE`.
-    #[error("Justificatif non restauré")]
+    /// disque est absent (restore métadonnée-seule L1/F7), ou n'a plus l'empreinte
+    /// enregistrée (Story 120-7c, #2283) → `410 SOURCE_DOCUMENT_GONE`.
+    #[error("Fichier du justificatif absent ou altéré")]
     SourceDocumentGone,
 
     /// Story 30-2c (AC19) — `POST /supplier-invoices/{id}/source-document` vers
@@ -8530,7 +8531,7 @@ impl IntoResponse for AppError {
                 "SOURCE_DOCUMENT_GONE",
                 &t(
                     "error-source-document-gone",
-                    "Le justificatif n'a pas été restauré (métadonnées seules).",
+                    "Le fichier de ce document manque ou n’est plus celui d’origine : un administrateur peut le recopier depuis une sauvegarde.",
                 ),
             ),
 

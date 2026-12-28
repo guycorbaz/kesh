@@ -1201,8 +1201,12 @@ Quatre gestes par document~:
           lecture seule. Kesh ne vérifie pas qu'une pièce est sans danger~; une pièce téléchargée s'ouvre
           sous la protection de votre poste.} L'aperçu peut omettre un élément du PDF, ou une page
           numérisée, ou remplacer une police~: l'original fait foi. Pour chercher, copier ou imprimer dans un PDF, ou vérifier
-          un champ de formulaire, passez par \emph{Télécharger}~: vous recevez l'original. Un document dont le fichier n'a pas été restauré
-          (sauvegarde, voir plus bas) l'est dit.
+          un champ de formulaire, passez par \emph{Télécharger}~: vous recevez l'original.
+          Si le fichier d'un document manque ou n'est plus celui
+          d'origine, Kesh ne l'affiche pas et le dit~; un administrateur peut le recopier depuis une
+          sauvegarde. Si vous avez encore l'original~: détachez le document de sa facture s'il y est
+          joint, retirez-le de la liste, puis redéposez l'original (\emph{Retirer de la liste},
+          ci-dessous).
     \item[Télécharger] enregistre le fichier sous son nom d'origine, sans les caractères que Kesh en
           retire (\S\ref{sec:nom-du-fichier-recu}) --- utile pour une
           image, qui ne s'enregistre pas depuis l'aperçu.
@@ -1213,7 +1217,7 @@ Quatre gestes par document~:
           Kesh demande confirmation~; le fichier reste conservé, et le déposer de nouveau
           le fait revenir dans la liste~; s'il n'avait aucune QR-facture exploitable, Kesh
           le relit alors, et si son fichier manquait ou était altéré, Kesh le
-          rétablit. \label{sec:redeposer-document-ecarte}Si Kesh n'a pas pu le rétablir (« Lecture du
+          rétablit. Si Kesh n'a pas pu le rétablir (« Lecture du
           fichier impossible » au rapport), le fichier est dans \texttt{failed/}~: \textbf{ne le
           supprimez pas}, redéposez-le une fois le dossier des documents réparé. Pour le redéposer, \emph{Téléchargez}-le d'abord~: une fois retiré,
           il ne se télécharge plus depuis la liste. Un fichier redéposé \emph{sans} l'avoir
@@ -1378,8 +1382,8 @@ tant qu'aucune facture n'en est créée et qu'il n'est pas retiré de la liste.
 documents}~: leur fichier voyage avec la sauvegarde et revient à la restauration
 (\href{https://github.com/guycorbaz/kesh/issues/503}{\#503}). Une sauvegarde faite
 \textbf{avant} la 0.15.0 n'en contient que la trace, pas le fichier : restaurée par une
-0.15.x sur une autre machine, un document dont le fichier manque répond « Le document n'a
-pas été restauré » ; la 0.16.0, elle, ne l'importe plus (le manuel administrateur dit
+0.15.x sur une autre machine, le fichier du document manque, et Kesh le dit (\emph{Aperçu}, plus
+haut) ; la 0.16.0, elle, ne l'importe plus (le manuel administrateur dit
 pourquoi). Avec une telle sauvegarde, ou une sauvegarde de la base par un dump, le
 dossier des documents (\texttt{KESH\_DOCUMENTS\_DIR}) se sauvegarde à part, comme le décrit
 le manuel administrateur.
