@@ -3,11 +3,11 @@
 Status: in-progress
 
 *Fiche courte, branche `docs/77-21-mise-a-jour`, partie de `007283108`, `origin/main` (v0.31.0) fusionnée le 2026-12-28. Aucun code de
-production, aucune migration, aucune clé i18n, aucun E2E. Seuls les `.tex` se commitent. Marqueurs : R2550 à R2699.*
+production, aucune migration, aucune production, aucune migration, aucune clé i18n, aucun E2E. Un fichier de test change (garde G18). Marqueurs : R2550 à R2699.*
 
 ## Motif
 
-L'ancien chapitre (992 lignes) mêlait la procédure, vingt-huit sections « Passer à la… » et des comptes rendus de migration. Il commençait à la
+L'ancien chapitre (992 lignes) mêlait la procédure, trente-sept sections « Passer à la… » et des comptes rendus de migration. Il commençait à la
 0.13.0 : rien n'y disait ce que demande une montée depuis la 0.4.0 à la 0.12.1, pourtant garantie. « Appliquez d'abord les sections
 suivantes » se lisait comme une suite d'installations.
 
@@ -17,6 +17,7 @@ suivantes » se lisait comme une suite d'installations.
 |---|---|
 | `docs/manual/fr/chapitres/administration/mise-a-jour-de-kesh.tex` | réécrit : douze sous-sections en trois parties |
 | `docs/manual/fr/chapitres/administration/a-propos-de-ce-manuel.tex` | une ligne de plus à la note des chapitres réécrits |
+| `crates/kesh-api/tests/textes_coherents.rs` | garde G18 : l'exemption de la route de l'adresse de la société, que le chapitre ne cite plus, est retirée ; total 17 → 16 (même geste que la 77-7) |
 
 **Étiquettes gardées** : toutes celles que cite un autre chapitre, et celles des quinze sections. `sec:maj-0-17-0`, `0-17-4`, `0-17-5`, `0-17-6`, `0-19-0`
 et `0-20-0` mènent désormais à « Depuis une version antérieure à la 0.21.0 ». **Disparues, citées par personne** : `sec:maj-0-13-1` à
@@ -34,6 +35,7 @@ phrases au-dessus du seuil et les deux paragraphes trop longs qui restent.
 - **À chaque release** : la règle des quinze versions fait sortir la section la plus ancienne. Ses gestes encore utiles passent alors dans les deux
   tableaux de `sec:versions-anciennes`, dont le titre change de numéro. Relire aussi R2620 (« aucune version ci-dessous ne modifie une facture
   validée ») et R2619.
+- `MULTI_SOCIETE_TOTAL` (`textes_coherents.rs`) : à recompter après la fusion si une autre branche le change aussi.
 - La note d'`a-propos-de-ce-manuel.tex` : garder les lignes des deux côtés.
 
 ## Montée directe : preuve, version par version
@@ -51,7 +53,7 @@ C'est une preuve par lecture : aucune montée réelle n'a été jouée pour cett
 | 0.5.x, 0.6.0, 0.7.0 | 46, 50, 54 | les mêmes, sans l'adresse détaillée (0.5.0) |
 | 0.8.0 | 55 | les mêmes, sans les rôles des comptes (0.8.0) |
 | 0.9.0 | 60 | les mêmes, sans l'avoir sur une ancienne écriture (0.9.0) |
-| 0.10.0 à 0.12.1 | 61, 61, 69, 75 | les mêmes, sans les numéros de client (0.10.0) |
+| 0.10.0 à 0.12.1 | 61, 69, 75 | les mêmes, sans les numéros de client (0.10.0) |
 | 0.13.0 | 78 | sans `sec:maj-0-13` ; profils CSV, `kesh-restore.sh` |
 | 0.13.1 à 0.14.0 | 80, 81, 82 | colonne Devise (avant 0.13.2), place du disque, proxy |
 | 0.15.0 à 0.17.0 | 83, 86, 88 | QR à relire (avant 0.17.1), variables de session |
