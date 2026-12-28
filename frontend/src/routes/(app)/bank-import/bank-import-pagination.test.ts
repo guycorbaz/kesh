@@ -151,6 +151,20 @@ describe('imports bancaires — pages de cinquante (120-7b, #2301)', () => {
 		await waitFor(() => expect(lignes()).toEqual(['51']));
 	});
 
+	// MUTATION : les lignes gardées après un échec (la page 1 sous la plage de la page 2, sans « Chargement… »).
+	it('Réessayer après la page 2 en échec montre le chargement, pas les lignes de la page 1', async () => {
+		await ouvrir();
+		listMock.mockRejectedValueOnce(new Error('panne'));
+		await fireEvent.click(tid('bank-imports-next')!);
+		await waitFor(() => expect(tid('bank-import-list-retry')).not.toBeNull());
+		const lente = retenir();
+		await fireEvent.click(tid('bank-import-list-retry')!);
+		expect(tid('bank-import-list-loading')).not.toBeNull();
+		expect(lignes()).toEqual([]);
+		lente.livrer(lot(51));
+		await waitFor(() => expect(lignes()).toEqual(['51']));
+	});
+
 	// MUTATION : l'import réussi relit la page courante.
 	it('un import réussi depuis la page 2 ramène à la première page', async () => {
 		await ouvrir();
