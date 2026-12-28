@@ -4004,6 +4004,7 @@ credit-notes-view-entry = Voir l’écriture comptable
 credit-notes-view-invoice = Voir la facture annulée
 credit-notes-view-list = Voir les avoirs
 nav-bank-import = Importer des relevés
+nav-bank-statements = Relevés bancaires
 nav-invoicing = Facturation
 nav-journal-entries = Écritures
 nav-reconciliation = Réconciliation

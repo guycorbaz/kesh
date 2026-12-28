@@ -275,6 +275,10 @@
 	];
 
 	function getItemLabel(item: NavItem): string {
+		// #2205 — qui ne peut que lire les relevés ne se voit pas proposer d'en importer.
+		if (item.href === '/bank-import' && !isComptablePlus) {
+			return i18nMsg('nav-bank-statements', 'Relevés bancaires');
+		}
 		if ('i18nKey' in item) {
 			return i18nMsg(item.i18nKey, item.fallback);
 		}

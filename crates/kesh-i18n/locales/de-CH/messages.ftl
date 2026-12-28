@@ -3932,6 +3932,7 @@ credit-notes-view-entry = Buchung anzeigen
 credit-notes-view-invoice = Stornierte Rechnung anzeigen
 credit-notes-view-list = Gutschriften anzeigen
 nav-bank-import = Kontoauszüge importieren
+nav-bank-statements = Kontoauszüge
 nav-invoicing = Fakturierung
 nav-journal-entries = Buchungen
 nav-reconciliation = Abstimmung

@@ -3933,6 +3933,7 @@ credit-notes-view-entry = Visualizza la scrittura contabile
 credit-notes-view-invoice = Visualizza la fattura annullata
 credit-notes-view-list = Visualizza le note di credito
 nav-bank-import = Importa estratti conto
+nav-bank-statements = Estratti conto
 nav-invoicing = Fatturazione
 nav-journal-entries = Scritture
 nav-reconciliation = Riconciliazione

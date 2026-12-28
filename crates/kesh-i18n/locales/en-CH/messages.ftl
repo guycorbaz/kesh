@@ -3938,6 +3938,7 @@ credit-notes-view-entry = View journal entry
 credit-notes-view-invoice = View the cancelled invoice
 credit-notes-view-list = View credit notes
 nav-bank-import = Import statements
+nav-bank-statements = Bank statements
 nav-invoicing = Invoicing
 nav-journal-entries = Entries
 nav-reconciliation = Reconciliation
