@@ -475,7 +475,7 @@ Kesh importe les documents fournisseur (PDF, PNG ou JPEG) déposés dans un doss
     \item L'import se lance à la demande. Kesh ne balaie pas le dossier seul. % R1052
     \item Tout document entre, avec ou sans code QR lisible. Sans code, saisissez l'IBAN et la référence à la main. % R1038
     \item Après un import réussi, Kesh supprime le fichier d'origine du dossier. La copie archivée fait foi. % R1041
-    \item Kesh ne supprime ce fichier que si le disque a confirmé l'écriture de la copie archivée. Sinon, il le garde dans \texttt{failed/}, et le rapport le dit~: contrôlez le disque et le dossier des documents. Certains montages réseau ne confirment jamais~: chaque fichier importé reste alors dans \texttt{failed/}.
+    \item Si le disque signale une erreur à l'écriture de la copie archivée, Kesh garde ce fichier dans \texttt{failed/}, et le rapport le dit~: contrôlez le disque et le dossier des documents.
     \item Un fichier remplacé par un autre du même nom pendant l'import reste dans le dossier. L'import suivant le traite.
     \item L'inbox est un dossier unique par installation. % R1100
     \item Kesh refuse un fichier d'un autre type que PDF, PNG ou JPEG, ou dont le contenu ne correspond pas à l'extension. % R1039

@@ -436,9 +436,21 @@ pub fn document_response(octets: Vec<u8>, mime_type: &str, original_filename: &s
 /// L'erreur d'I/O d'ouverture ou de synchronisation (dossier absent, montage
 /// réseau ou FUSE qui refuse `fsync` d'un dossier) — rendue, jamais paniquée ;
 /// les appelants la journalisent sans rien refuser ([`sync_documents_dir_ou_journalise`]) ;
-/// l'import du dossier garde alors le fichier déposé (Story 120-7c).
+/// l'import du dossier garde alors le fichier déposé, sauf
+/// [`synchronisation_non_prise_en_charge`] (Story 120-7c).
 pub fn sync_documents_dir(documents_dir: &Path) -> std::io::Result<()> {
     File::open(documents_dir)?.sync_all()
+}
+
+/// Story 120-7c — l'échec dit-il que le système de fichiers ne **sait pas**
+/// synchroniser un dossier (EINVAL, ENOTSUP ou EOPNOTSUPP, ENOSYS : certains
+/// partages réseau ou FUSE), et non que le disque est en panne ? Toute autre
+/// erreur (EIO, ENOSPC, EACCES…) est une panne.
+pub(crate) fn synchronisation_non_prise_en_charge(e: &std::io::Error) -> bool {
+    use rustix::io::Errno;
+    Errno::from_io_error(e).is_some_and(|errno| {
+        [Errno::INVAL, Errno::NOTSUP, Errno::OPNOTSUPP, Errno::NOSYS].contains(&errno)
+    })
 }
 
 /// [`sync_documents_dir`], son échec journalisé en `warn` et **sans rien
@@ -500,10 +512,36 @@ pub fn store_document(
     )
 }
 
+/// Story 120-7c — [`store_document`] qui **rend** le résultat de la
+/// synchronisation du dossier au lieu de le journaliser : l'import en décide le
+/// sort du fichier déposé. Elle n'a lieu qu'une fois, un second appel pouvant
+/// réussir après une erreur déjà signalée au premier.
+///
+/// # Errors
+/// Celles de [`store_document`] ; l'échec de la synchronisation n'en est pas une.
+pub(crate) fn store_document_synchronise(
+    documents_dir: &Path,
+    bytes: &[u8],
+    ext: &str,
+    original_filename: &str,
+    mime_type: &str,
+) -> std::io::Result<(DocumentMeta, std::io::Result<()>)> {
+    let synchronisation = std::cell::Cell::new(Ok(()));
+    let meta = store_document_avec(
+        documents_dir,
+        bytes,
+        ext,
+        original_filename,
+        mime_type,
+        |dossier| synchronisation.set(sync_documents_dir(dossier)),
+    )?;
+    Ok((meta, synchronisation.into_inner()))
+}
+
 /// Le corps de [`store_document`], la synchronisation du dossier reçue en
-/// paramètre : le test en constate l'appel (Story 41-1, AC7), et l'import du
-/// dossier en garde le résultat (Story 120-7c).
-pub(crate) fn store_document_avec(
+/// paramètre : le test en constate l'appel (Story 41-1, AC7), et
+/// [`store_document_synchronise`] en garde le résultat.
+fn store_document_avec(
     documents_dir: &Path,
     bytes: &[u8],
     ext: &str,
@@ -1250,10 +1288,36 @@ mod tests {
         }
     }
 
+    /// Story 120-7c — seules les erreurs « non pris en charge » sont tolérées.
+    #[test]
+    fn synchronisation_non_prise_en_charge_classe_les_erreurs() {
+        use std::io::{Error, ErrorKind};
+        for (nom, code, attendu) in [
+            ("EINVAL", 22, true),
+            ("EOPNOTSUPP", 95, true),
+            ("ENOSYS", 38, true),
+            ("EIO", 5, false),
+            ("ENOSPC", 28, false),
+            ("EACCES", 13, false),
+            ("ENOENT", 2, false),
+            ("EROFS", 30, false),
+        ] {
+            assert_eq!(
+                synchronisation_non_prise_en_charge(&Error::from_raw_os_error(code)),
+                attendu,
+                "{nom}"
+            );
+        }
+        // Sans numéro du système, rien ne prouve l'absence de prise en charge.
+        assert!(!synchronisation_non_prise_en_charge(&Error::from(
+            ErrorKind::Unsupported
+        )));
+    }
+
     /// AC2 — inventaire clos des **écrivains** du dossier des documents : dans
     /// le code de production de tous les crates (`src/`, avant la première
     /// ligne `#[cfg(test)]`, lignes `//` écartées), les appelants de
-    /// `store_document(`, ou de `ecrire_le_fichier(` qui l'enveloppe pour les pièces
+    /// `store_document(` (ou `store_document_synchronise(`), ou de `ecrire_le_fichier(` qui l'enveloppe pour les pièces
     /// d'une écriture et le PDF d'origine d'une facture, sont exactement `inbox_import.rs`, depuis la Story 115-1
     /// `routes/invoice_original_pdf.rs`, `routes/issued_invoice_pdf.rs`, depuis la Story 84-6a
     /// `routes/vat_return_documents.rs` et, depuis la Story 41-4a,
@@ -1275,7 +1339,8 @@ mod tests {
             "assertion de montage : les sources des crates doivent être trouvées"
         );
         // `\b` : `restore_document(` n'est pas un appel de `store_document(`.
-        let appel = regex::Regex::new(r"\b(store_document|ecrire_le_fichier)\(").unwrap();
+        let appel =
+            regex::Regex::new(r"\b(store_document(_synchronise)?|ecrire_le_fichier)\(").unwrap();
         let mut appelants: Vec<String> = Vec::new();
         for f in fichiers {
             let texte = std::fs::read_to_string(&f).unwrap();
@@ -1324,7 +1389,7 @@ mod tests {
         let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
         let mut fichiers = Vec::new();
         sources_rust(&src, &mut fichiers);
-        let appel = regex::Regex::new(r"\bstore_document\(").unwrap();
+        let appel = regex::Regex::new(r"\bstore_document(_synchronise)?\(").unwrap();
         let mut vus: Vec<(String, bool)> = Vec::new();
         for f in fichiers {
             let texte = std::fs::read_to_string(&f).unwrap();

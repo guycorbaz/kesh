@@ -803,34 +803,26 @@ async fn process_one_file(
     // (7) Archivage du justificatif (12-5b) — nom = `{sha256hex}.{ext}`.
     let mime = mime_for_ext(&ext);
     // Story 120-7c — le résultat de la synchronisation décide, à la fin, du sort
-    // du fichier déposé ; elle n'a lieu qu'une fois, un second appel pouvant
-    // réussir après une erreur déjà signalée au premier.
-    let resultat = std::cell::Cell::new(Ok(()));
-    let doc = match document_storage::store_document_avec(
-        documents_root,
-        &bytes,
-        &ext,
-        nom,
-        mime,
-        |dossier| resultat.set(document_storage::sync_documents_dir(dossier)),
-    ) {
-        Ok(d) => d,
-        Err(e) => {
-            tracing::error!(
-                "inbox import: document impossible à enregistrer (le fichier déposé est gardé \
+    // du fichier déposé.
+    let (doc, synchronisation) =
+        match document_storage::store_document_synchronise(documents_root, &bytes, &ext, nom, mime)
+        {
+            Ok(resultat) => resultat,
+            Err(e) => {
+                tracing::error!(
+                    "inbox import: document impossible à enregistrer (le fichier déposé est gardé \
                  dans failed/) : {e}"
-            );
-            return dispose_failed(
-                path,
-                failed_dir,
-                file_name,
-                &disambig,
-                ERR_FILE_READ_ERROR,
-                Some(a_garder()),
-            );
-        }
-    };
-    let synchronisation = resultat.into_inner();
+                );
+                return dispose_failed(
+                    path,
+                    failed_dir,
+                    file_name,
+                    &disambig,
+                    ERR_FILE_READ_ERROR,
+                    Some(a_garder()),
+                );
+            }
+        };
 
     // (8) Staging : INSERT imported_supplier_invoices (status='to_complete'),
     //     avec ou sans données QR (les sept colonnes « tout ou rien »).
@@ -1173,9 +1165,9 @@ fn a_garder() -> serde_json::Value {
 ///
 /// - Un **autre** fichier porte désormais ce nom (empreinte différente, lien,
 ///   ou lecture impossible) : laissé en place, le passage suivant le traitera.
-/// - Dossier des documents synchronisé : le fichier est effacé, la copie
-///   archivée fait foi.
-/// - Synchronisation refusée : la copie archivée peut se perdre à une coupure ;
+/// - Dossier des documents synchronisé, ou système de fichiers qui ne sait pas
+///   synchroniser un dossier : le fichier est effacé, la copie archivée fait foi.
+/// - Synchronisation en panne : la copie archivée peut se perdre à une coupure ;
 ///   le fichier est gardé dans `failed/`, sous le nom rendu.
 ///
 /// Ne rend jamais d'erreur : le document est déjà validé en base. Reste, entre
@@ -1199,7 +1191,22 @@ fn ranger_apres_import(
             return None;
         }
     }
-    let Err(e) = synchronisation else {
+    let panne = match synchronisation {
+        Ok(()) => None,
+        Err(e) if document_storage::synchronisation_non_prise_en_charge(&e) => {
+            // Une fois par processus : ce montage répondra de même à chaque fichier.
+            static DIT: std::sync::Once = std::sync::Once::new();
+            DIT.call_once(|| {
+                tracing::warn!(
+                    "inbox import: le système de fichiers du dossier des documents ne sait pas \
+                     synchroniser un dossier ; les fichiers importés sont effacés normalement : {e}"
+                );
+            });
+            None
+        }
+        Err(e) => Some(e),
+    };
+    let Some(e) = panne else {
         remove_inbox_file(path);
         return None;
     };
