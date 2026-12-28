@@ -76,7 +76,7 @@ Ces méthodes s'ajoutent. En production, gardez une copie quotidienne hors du di
 
 \begin{itemize}
     \item \keshAttention\ Un dump ne contient aucun document. Copiez toujours le dossier des documents avec lui. % R2400
-    \item Le dossier des documents porte les documents des fournisseurs, les PDF des factures émises et les pièces des décomptes de TVA déposés. % R2401
+    \item Le dossier des documents porte les documents des fournisseurs et les PDF des factures émises. Il porte aussi les pièces des décomptes de TVA déposés et celles des écritures. % R2401
     \item C'est \keshpath{./documents}, à côté du fichier Compose, ou le dossier de \texttt{KESH\_DOCUMENTS\_HOST\_DIR} si vous l'avez posé. % R2402
     \item Les commandes \texttt{docker compose} se lancent dans le dossier du fichier Compose. C'est \keshpath{/opt/kesh} dans nos exemples Linux, \keshpath{/volume1/docker/kesh} sur Synology. Ailleurs, elles échouent. Sur Synology, hors session \texttt{root}, faites-les précéder de \texttt{sudo}.
     \item Le dossier \keshpath{./backup} contient des secrets, comme toute sauvegarde (\S\ref{sec:contenu-keshbackup}). % R2403
@@ -207,6 +207,8 @@ L'export lit les données sans gêner personne.
     \item Un gros fichier passe par le dossier \keshpath{./backup}~: gardez-y la place d'une sauvegarde. % R2440
     \item L'écran attend jusqu'à une heure. Réglez la même durée au proxy (\S\ref{sec:servir-https}). % R2441
     \item Si le fichier dépasse la taille d'import autorisée, l'écran le dit. Relevez alors \texttt{KESH\_ADMIN\_IMPORT\_MAX\_MB} avant d'en avoir besoin. % R2442
+    \item Le navigateur garde tout le fichier en mémoire. Cet écran n'a pas été essayé au-delà de 2~Gio.
+    \item Avec 2,4~Gio de pièces, une machine de développement a mis une minute pour l'export et une minute et demie pour l'import. Un petit serveur est plus lent.
 \end{itemize}
 
 \Needspace{4\baselineskip}
@@ -247,7 +249,8 @@ Le fichier suffit à refaire l'installation, avec \keshpath{.env}.
 
 \begin{itemize}
     \item La société, les utilisateurs, toute la comptabilité et le journal d'audit. % R2444
-    \item Les documents des fournisseurs, les PDF des factures émises et les pièces des décomptes de TVA déposés. Chacun porte son empreinte SHA-256. % R2445
+    \item Les documents des fournisseurs, les PDF des factures émises, les pièces des décomptes de TVA déposés et celles des écritures. Chacun porte son empreinte SHA-256. % R2445
+    \item Les pièces dont l'écriture a disparu depuis, et qui attendent d'être rattachées.
     \item Les réglages, les clés, les envois et les prompts du serveur MCP (\S\ref{sec:mcp}). Les envois portent des données de vos livres en clair. % R2446
     \item Les empreintes des mots de passe, des clés d'API et des jetons de session. Une sauvegarde antérieure à la 0.17.4 porte les jetons de session en clair. % R2447
 \end{itemize}
@@ -260,6 +263,17 @@ Le fichier suffit à refaire l'installation, avec \keshpath{.env}.
     \item Les documents encore en attente dans \keshpath{./inbox}, et ceux de son dossier \keshpath{failed/}. % R2449
     \item Les fichiers du dossier des documents que la base ne référence pas. % R2450
     \item Les réglages propres à l'installation~: sauvegarde automatique, durée d'inactivité, « rester connecté ». % R2451
+\end{itemize}
+
+\Needspace{4\baselineskip}
+\phantomsection\label{sec:poids-des-pieces}
+\noindent\textbf{Ce que pèsent les pièces}
+
+\begin{itemize}
+    \item Un PDF ou une photo ne se comprime presque pas. Une pièce de 10~Mio pèse 10~Mio dans le dossier des documents, et autant dans chaque sauvegarde complète.
+    \item Avec sept sauvegardes automatiques, elle occupe environ 80~Mio sur le serveur.
+    \item Le même fichier joint à plusieurs écritures n'est gardé qu'une fois.
+    \item Effacer une pièce jointe à une écriture ne libère pas de place~: Kesh ne supprime aucun fichier du dossier des documents. Les sauvegardes suivantes ne l'emportent plus, si rien d'autre ne l'emploie.
 \end{itemize}
 
 %%── 5 ──
@@ -319,7 +333,7 @@ unzip -p <fichier>.keshbackup manifest.json | jq -r .keshVersion
 
 \begin{itemize}
     \item Une donnée que la sauvegarde ne connaît pas prend sa valeur par défaut. Par exemple, une sauvegarde d'avant le multi-devises rend une société sans devise étrangère. % R2456
-    \item \keshAttention\ Une sauvegarde prise avant le dépôt d'un décompte de TVA efface ce dépôt. Si vous avez déposé un décompte, n'importez qu'une sauvegarde postérieure, et gardez le dossier des documents. % R2457
+    \item \keshAttention\ Une sauvegarde prise avant le dépôt d'un décompte de TVA, ou avant l'ajout d'une pièce à une écriture, les efface en base. N'importez donc qu'une sauvegarde postérieure, et gardez le dossier des documents. % R2457
     \item Le manuel de chaque version se trouve dans le dépôt de Kesh, au tag de cette version. % R2458
 \end{itemize}
 
@@ -671,6 +685,8 @@ Si Kesh dit que le PDF émis est introuvable ou altéré~:
     \item Le journal d'audit garde l'empreinte de l'ancien et du nouveau document. % R2525
     \item Une facture annulée ne se refige pas~: seule la copie du fichier la répare. % R2526
     \item Kesh ne sert jamais un fichier altéré, et refuse de le refiger. Faute de copie, déplacez-le hors du dossier des documents, puis refigez. % R2527
+    \item Un \emph{PDF d'origine}, émis par un autre outil, ne se refige jamais. Restaurez son fichier, ou joignez de nouveau le même à la facture (manuel utilisateur, \emph{Facturation}).
+    \item Le document d'une facture fournisseur ne se refige pas non plus. S'il manque ou s'il est altéré, Kesh ne le sert pas~: recopiez son fichier depuis une sauvegarde.
 \end{itemize}
 
 %%── 14 ──

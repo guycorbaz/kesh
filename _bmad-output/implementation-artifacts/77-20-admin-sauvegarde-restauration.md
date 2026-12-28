@@ -28,6 +28,44 @@ répétition d'une clôture).
 **Marqueurs** : R1215, R1263 à R1268 et R1776 gardés ; R2400 à R2549 tous employés. La plage est épuisée : les puces suivantes de la section
 Synology et celles des sections 18 à 21 n'ont pas de marqueur. Il faut une plage de plus.
 
+## Report de la 0.32.0 (branche `docs/77-20-sur-0320`)
+
+Base du relevé : `git diff 2e3df367f release/tva-pieces-externes` (9cfc32490) sur les deux anciens chapitres. La structure neuve est gardée.
+« S » : `sauvegarde-et-restauration.tex` ; « M » : `mise-a-jour-de-kesh.tex` ; « 0.32 » : M, `sec:maj-0-32-0` ; « Sans code » : M,
+`sec:maj-factures-sans-code`, section neuve (le manuel utilisateur cite ce titre). « Repris » : règle reportée du texte de la release, sans
+relecture au code.
+
+| Règle neuve | Preuve | Arrivée |
+|---|---|---|
+| Six migrations, de structure seule ; trois copies d'abord | les six fichiers `20261218000001` à `20270111000001` : ni `UPDATE` ni `INSERT` | 0.32 |
+| `kesh_version_min_required` inchangé (0.17.6) | absent des six migrations | non écrit : sans effet pour l'administrateur ; il reste au CHANGELOG |
+| Retour par la sauvegarde ; la 0.31.0 refuse une sauvegarde de la 0.32.0 | db `backup.rs`, tables inconnues refusées | 0.32, renvoi à `sec:revenir-version-precedente` |
+| Une sauvegarde d'avant vide pièces d'écriture, activités, taux nets, acomptes | db `backup.rs:431-471`, absences admises | 0.32 ; règle générale en S, R2457 |
+| Arrêt en 8 secondes | api `arret.rs:23` | déjà en M, `sec:arreter-kesh` (R2595, R2596) |
+| Un envoi d'e-mail dont l'utilisateur est parti n'est pas attendu | api `tache_detachee.rs:8` | M, `sec:arreter-kesh` ; les 45 secondes restent dites une fois (R2659) |
+| Refus de démarrer si documents et documents à traiter sont le même dossier | api `demarrage.rs:44-62` | détail dans `configuration.tex` (release) ; 0.32 y renvoie |
+| Pièces des écritures dans le dossier et dans la sauvegarde, même détachées | db `backup.rs:790` | S, R2401, R2445 et puce suivante |
+| Poids des pièces ; effacer ne libère pas de place | api `routes/journal_entry_documents.rs:400` : seule la ligne est effacée | S, `sec:poids-des-pieces` |
+| Durées et mémoire mesurées à 2,4 Gio | mesure de la release, reprise ; la mémoire du serveur (100 Mio) n'est pas reportée : sans geste | S, règles de l'export |
+| PDF d'origine jamais refigé | api `errors.rs`, `INVOICE_ORIGINAL_PDF_MISSING` | S, `sec:pdf-factures-sauvegarde` ; le bouton est au manuel utilisateur |
+| Document d'un fournisseur manquant **ou altéré** : non servi | api `errors.rs:2500`, `SOURCE_DOCUMENT_GONE` | S, même section |
+| Messages « Le fichier de ce document manque… » | catalogue `error-source-document-gone` | non cité : S ne citait pas l'ancien |
+| Jeu suisse relancé, `OPTION` restreint | db `repositories/vat_codes.rs:639` | 0.32 |
+| Jeu suisse : « ne modifie rien » devenu faux | même fichier | phrase retirée de la section 0.29.0 ; le détail est au manuel utilisateur |
+| Écritures en TDFN, au forfait, en contre-prestations reçues | db `repositories/sale_documents_vat.rs` ; manuel utilisateur | 0.32 ; « jusqu'à la 0.31.0 » à la section 0.29.0 |
+| Factures écrites sans code : liste, non bloquante, jour compté | db `repositories/vat_form.rs:171` | Sans code |
+| Brouillon : numéro gardé ; refus si réglée, envoyée, exercice ou période fermés | db `repositories/invoices.rs`, `unvalidate` | Sans code |
+| Ligne de TVA refusée au taux de la dette fiscale nette | core `accounting/vat_lines.rs`, `TaxLineNotAllowed` | Sans code, à faire vérifier |
+| Tableaux de correction, dates, montants, avoir, escompte, perte | repris (81.00 + 1000.00 à 5,1 % = 55.13 recalculé) | Sans code |
+| Origine du PDF, factures émises ailleurs | migrations `20270110000001`, `20270111000001` | 0.32 ; noms de colonnes non reportés |
+| Nom de contact de 70 caractères, lots de paiement | api `routes/contacts.rs:44, 469` ; `errors.rs:8705, 8744` ; `routes/payment_batches.rs:303` | 0.32 |
+| Ajouts de l'API, `nosniff`, archive CSV | repris | 0.32 |
+| Contre-passation d'une transition à sa propre date | manuel utilisateur, `ecritures-comptables.tex` | non reporté : le paragraphe « date du jour de Zurich » d'une vieille version n'est plus dans M |
+| Noms techniques des six migrations | sans objet pour l'administrateur | non reporté |
+
+« Elles couvrent les quinze dernières versions » devient « les versions depuis la 0.21.0 » : la 0.32.0 en faisait seize. Les puces neuves n'ont pas de
+marqueur `R` : aucune plage ne leur est attribuée.
+
 ## Recoupements
 
 - Numéro de version : deux occurrences de `v0.31.0` (`DEPOT`, sections Synology et répétition).
@@ -139,3 +177,4 @@ actuel, Kesh arrêté. **Le script `kesh-backup.sh` a changé** : qui l'emploie 
 - 2026-12-28 : revue terminée en trois passes, la 77-21 (571ccfcb8) étant fusionnée après la première. Findings (CRITICAL/HIGH/MEDIUM/LOW) :
   P1 complète (Opus 5.6) 0/2/5/11 ; P2 complète 0/0/2/5 ; P3 ciblée 0/0/0/4 (modèles des P2 et P3 : non dits à leurs rapports). Tout est corrigé, sauf le LOW 8 de la P1,
   angle mort assumé. Les quatre LOW de la P3, de texte seul, sont vérifiés par grep, sans passe de plus. Aucun reclassement de sévérité.
+- 2026-12-28 : release 0.32.0 fusionnée (9cfc32490) et ses règles neuves reportées, voir « Report de la 0.32.0 ». Passe ciblée à suivre.
