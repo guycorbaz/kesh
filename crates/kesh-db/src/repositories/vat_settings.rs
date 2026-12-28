@@ -112,6 +112,19 @@ pub async fn status_at_on(
     Ok(status_and_number_at_on(conn, company_id, date).await?.0)
 }
 
+/// Vrai si la TVA s'écrit ligne à ligne à `date` : société inscrite, année à la
+/// méthode effective (ni taux net, ni taux forfaitaire).
+pub async fn tva_par_ecriture_on(
+    conn: &mut MySqlConnection,
+    company_id: i64,
+    date: NaiveDate,
+) -> Result<bool, DbError> {
+    Ok(match status_at_on(conn, company_id, date).await? {
+        StatutTva::NonAssujetti { .. } => false,
+        StatutTva::Assujetti { reglage, .. } => !reglage.method.impot_au_decompte(),
+    })
+}
+
 /// Story 85-6 (AC-11) — [`status_at`] **et** le numéro TVA de l'inscription qui
 /// couvre la date, lu sur la ligne `vat_registrations` que la même requête
 /// charge (même filtre suisse, aucune seconde requête). Le numéro n'est rendu

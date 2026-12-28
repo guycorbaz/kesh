@@ -697,11 +697,20 @@ export const apiClient = {
 		return request<T>(url, { method: 'POST', body: form }, false, call);
 	},
 
-	put<T>(url: string, body?: unknown): Promise<T> {
-		return request<T>(url, {
-			method: 'PUT',
-			body: body !== undefined ? JSON.stringify(body) : undefined,
-		});
+	/**
+	 * PUT JSON. `call` (Story 87-5b) : `{ retry: false }` pour un geste qui écrit — une méthode
+	 * non idempotente n'est de toute façon jamais rejouée ; le paramètre le dit à l'appel.
+	 */
+	put<T>(url: string, body?: unknown, call?: CallOptions): Promise<T> {
+		return request<T>(
+			url,
+			{
+				method: 'PUT',
+				body: body !== undefined ? JSON.stringify(body) : undefined,
+			},
+			false,
+			call,
+		);
 	},
 
 	/**
@@ -715,10 +724,16 @@ export const apiClient = {
 		});
 	},
 
-	delete<T = void>(url: string, body?: unknown): Promise<T> {
-		return request<T>(url, {
-			method: 'DELETE',
-			body: body !== undefined ? JSON.stringify(body) : undefined,
-		});
+	/** DELETE, corps JSON facultatif. `call` : comme pour `put` (Story 87-5b). */
+	delete<T = void>(url: string, body?: unknown, call?: CallOptions): Promise<T> {
+		return request<T>(
+			url,
+			{
+				method: 'DELETE',
+				body: body !== undefined ? JSON.stringify(body) : undefined,
+			},
+			false,
+			call,
+		);
 	},
 };

@@ -9,7 +9,7 @@ use std::fmt;
 
 use crate::amount::{Amount, TaxRate};
 use crate::date::Date;
-use crate::model::{ReportingMethod, SimpleVariant, SubmissionType, VatReturn};
+use crate::model::{ActivityId, ReportingMethod, SimpleVariant, SubmissionType, VatReturn};
 use crate::xml::token;
 
 /// Taux légaux publiés par l'AFC (TVA-0007 ; source : taux de TVA publiés par l'AFC, art. 25 LTVA),
@@ -49,6 +49,19 @@ pub const TECHNICAL_ACTIVITY_IDS: [(&str, TaxRate); 20] = [
     ("T0019", TaxRate::new_const(590)),
     ("T0020", TaxRate::new_const(650)),
 ];
+
+/// Le taux fixé par la norme (tableau 15) pour un code d'activité technique ; `None` pour un code
+/// à cinq chiffres ou un code technique inconnu. Seul accès à [`TECHNICAL_ACTIVITY_IDS`] (Story
+/// 86-1a, AC-9) : le contrôle métier du XML et la règle du taux net de `kesh-core` le lisent.
+pub fn technical_rate(id: &ActivityId) -> Option<TaxRate> {
+    if !id.is_technical() {
+        return None;
+    }
+    TECHNICAL_ACTIVITY_IDS
+        .iter()
+        .find(|(code, _)| *code == id.as_str())
+        .map(|(_, rate)| *rate)
+}
 
 /// Premier jour d'une période qui peut se décompter en `simpleTaxRateMethod` (norme § 5.3.6 et
 /// tableau 1 ; date de la norme, confirmée par son texte).
@@ -473,10 +486,7 @@ pub(crate) fn business(ret: &VatReturn, errors: &mut Vec<Finding>, warnings: &mu
                     );
                 }
                 if l.activity_id.is_technical() {
-                    match TECHNICAL_ACTIVITY_IDS
-                        .iter()
-                        .find(|(id, _)| *id == l.activity_id.as_str())
-                    {
+                    match technical_rate(&l.activity_id) {
                         None => errors.push(
                             Finding::new(
                                 FindingCode::ActivityId,
@@ -485,7 +495,7 @@ pub(crate) fn business(ret: &VatReturn, errors: &mut Vec<Finding>, warnings: &mu
                             .with("activity", &l.activity_id)
                             .with("rule", "unknown_technical_id"),
                         ),
-                        Some((_, rate)) if *rate != l.tax_rate => errors.push(
+                        Some(rate) if rate != l.tax_rate => errors.push(
                             Finding::new(
                                 FindingCode::ActivityId,
                                 format!(
@@ -603,6 +613,20 @@ mod tests {
                 .collect::<Vec<_>>(),
             ["8.1", "2.6", "3.8", "7.7", "2.5", "3.7"]
         );
+    }
+
+    #[test]
+    fn technical_rate_lit_le_tableau_15() {
+        let id = |s: &str| ActivityId::parse(s).unwrap();
+        assert_eq!(technical_rate(&id("T0005")), Some(TaxRate::new_const(300)));
+        assert_eq!(technical_rate(&id("T0001")), Some(TaxRate::new_const(10)));
+        assert_eq!(technical_rate(&id("T0020")), Some(TaxRate::new_const(650)));
+        assert_eq!(technical_rate(&id("T0021")), None);
+        assert_eq!(technical_rate(&id("T0000")), None);
+        assert_eq!(technical_rate(&id("12345")), None);
+        for (code, taux) in TECHNICAL_ACTIVITY_IDS {
+            assert_eq!(technical_rate(&id(code)), Some(taux), "{code}");
+        }
     }
 
     #[test]

@@ -1,6 +1,6 @@
 /**
  * Story 101-3 (#1987) — `Notice` : l'avis standard de la charte (TA7, AC4, AC7, ME4). Une icône et un
- * texte, `role="alert"` pour l'erreur, au plus une action ; le ton `erreur` seul.
+ * texte, `role="alert"` pour l'erreur, au plus une action ; Story 87-3b : le ton `attention`, un `status`.
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, render } from '@testing-library/svelte';
@@ -50,5 +50,18 @@ describe('Notice — l’avis d’erreur (AC7)', () => {
 
 	it('un role reçu est ignoré : l’avis d’erreur reste une alerte', () => {
 		expect(rendre('x', { role: 'status' }).getAttribute('role')).toBe('alert');
+	});
+});
+
+// Story 87-3b — le ton `attention` (premier emploi : le panneau de transition TVA et la concordance) :
+// un état à connaître avant d'agir, lu poliment (`status`), aux couleurs d'avertissement.
+describe('Notice — l’avis d’attention', () => {
+	it('role="status", ton écrit, couleurs d’avertissement, une icône aria-hidden ; un role reçu est ignoré', () => {
+		const el = rendre('La transition n’est pas passée.', { tone: 'attention', role: 'alert' });
+		expect(el.getAttribute('role')).toBe('status');
+		expect(el.getAttribute('data-tone')).toBe('attention');
+		for (const c of ['bg-warning-soft', 'border-warning', 'text-warning']) expect([...el.classList]).toContain(c);
+		expect([...el.classList]).not.toContain('text-error');
+		expect(el.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
 	});
 });

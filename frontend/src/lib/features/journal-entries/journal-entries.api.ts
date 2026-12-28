@@ -51,8 +51,14 @@ export async function getJournalEntry(id: number): Promise<JournalEntryDetailRes
  * montants, comptes, date et libellé — c'est la correction qui doit se voir,
  * pas remplacer ce qu'elle corrige.
  */
-export async function reverseJournalEntry(id: number): Promise<JournalEntryResponse> {
-	return apiClient.post<JournalEntryResponse>(`/api/v1/journal-entries/${id}/reverse`, {});
+export async function reverseJournalEntry(
+	id: number,
+	acknowledgeSettledTransition = false
+): Promise<JournalEntryResponse> {
+	return apiClient.post<JournalEntryResponse>(
+		`/api/v1/journal-entries/${id}/reverse`,
+		acknowledgeSettledTransition ? { acknowledgeSettledTransition: true } : {}
+	);
 }
 
 /**

@@ -95,6 +95,7 @@
 	import { Amount } from '$lib/components/ui/amount';
 	import { i18nLocale } from '$lib/shared/utils/i18n.svelte';
 	import { VatEntry } from '$lib/features/journal-entries/vat-entry.svelte';
+	import { parTdfn } from '$lib/features/vat-settings/tdfn-method';
 	import { showVatCodeField } from '$lib/features/vat-codes/vat-code-visibility';
 	import { codesDAchat, libelleOption } from '$lib/features/vat-codes/vat-code-select';
 	import VatCodeLabel from '$lib/features/vat-codes/VatCodeLabel.svelte';
@@ -104,6 +105,11 @@
 	import { clePiece, prendre, retenir } from '$lib/features/invoices/invoice-warnings.svelte';
 	import { formatVatNumber } from '$lib/features/contacts/contact-helpers';
 	import { estDateStockable } from '$lib/shared/utils/date-filtre';
+	// Story 87-1b (AC-5, AC-6, AC-8) — la mention du mode reçu (site 5) et les liens de remède d'un
+	// refus de compte différé (V3).
+	import VatReceivedNotice from '$lib/features/vat-settings/VatReceivedNotice.svelte';
+	import VatDeferredRefusalLinks from '$lib/features/vat-settings/VatDeferredRefusalLinks.svelte';
+	import { statutRetenu } from '$lib/features/vat-settings/vat-received';
 	import {
 		estNonNul,
 		groupesDesCodes,
@@ -122,6 +128,8 @@
 	// statut lus à la date de la pièce par `VatEntry` (le même que les formulaires, réemployé).
 	// =========================================================================
 	const vat = new VatEntry(() => {});
+	/** Story 87-1b (site 5) — le statut du `VatEntry`, seulement s'il est celui de la date de la pièce. */
+	const statutDeLaPiece = $derived(statutRetenu(vat.statusState, vat.status, invoice?.invoiceDate));
 	$effect(() => {
 		const d = invoice?.invoiceDate ?? '';
 		untrack(() => {
@@ -144,6 +152,15 @@
 				})),
 	);
 	const totauxFiche = $derived(totauxDeLaFiche(invoice?.lines ?? []));
+	/**
+	 * Story 86-4b (AC-7) — la date de la pièce est en TDFN ou au taux forfaitaire convenus : les
+	 * parts déductible et non déductible et l'impôt sur les acquisitions (C-7b-13) sont masqués ; le
+	 * brut se lit « Charge (brut) ». Statut gardé sur la date de la pièce (comme le `statusNow` du
+	 * formulaire) : pendant une relecture, le statut d'une autre date ne compte pas.
+	 */
+	const enTdfn = $derived(
+		parTdfn(vat.statusState === 'ok' && vat.status?.date === invoice?.invoiceDate ? vat.status : null),
+	);
 	/**
 	 * Revue P2 L3 — le groupe de TVA d'un avertissement de l'écriture, nommé par ce que la fiche
 	 * montre : les groupes numérotent les codes de la pièce dans l'ordre de leurs identifiants
@@ -224,6 +241,8 @@
 	let validateOpen = $state(false);
 	let validating = $state(false);
 	let validateError = $state('');
+	/** Story 87-1b (AC-8, V3) — le code du refus rendu sous le bouton, effacé avec le message. */
+	let validateErrorCode = $state<string | null>(null);
 	let unvalidateOpen = $state(false);
 	let unvalidating = $state(false);
 	let unvalidateError = $state('');
@@ -444,6 +463,10 @@
 		try {
 			const res = await cancelSupplierInvoiceSettlement(id);
 			invoice = res.invoice;
+			// Story 87-6c (AC-5) : les avertissements de l'annulation (le différé remis après la transition,
+			// un par côté), au bandeau de la fiche jusqu'au geste suivant — patron de la fiche client.
+			retenir(clePiece('supplier-invoice', id), res.warnings ?? []);
+			warnings = prendre(clePiece('supplier-invoice', id));
 			notifySuccess(
 				i18nMsg(
 					'supplier-invoices-settlement-cancelled',
@@ -578,6 +601,7 @@
 	/** Les refus seuls, sans l'encadré d'issue (revue P3 de la 34-8, B-2 : `pay()`). */
 	function clearRefusals() {
 		validateError = '';
+		validateErrorCode = null;
 		unvalidateError = '';
 		clearDuplicateRefusal();
 		deleteError = '';
@@ -650,7 +674,10 @@
 			validateOpen = false;
 			// Story 34-8 (AC-8) ; ce qui reste est une `ApiError` (revue P2, B-2 = A-2).
 			if (await rereadAfterUnknownOutcome(err)) return;
-			if (isApiError(err)) validateError = err.message;
+			if (isApiError(err)) {
+				validateError = err.message;
+				validateErrorCode = err.code;
+			}
 			await reloadAfterStaleRefusal(err); // revue P2 (E-1)
 		} finally {
 			validating = false;
@@ -988,6 +1015,9 @@
 			<InvoiceWarnings {warnings} codes={codesDeLaPiece} piece="supplier-invoice" groupes={groupesDeLaPiece} />
 		</div>
 	{/if}
+	<!-- Story 87-1b (AC-6, site 5) : la mention du mode reçu, au statut lu à la date de la pièce
+	     par le `VatEntry` de la fiche (aucune requête de plus). -->
+	<VatReceivedNotice piece="purchase" status={statutDeLaPiece} class="mb-6" />
 
 	<dl class="mb-6 grid grid-cols-2 gap-2 text-sm">
 		<dt class="text-text-muted">{i18nMsg('supplier-invoices-col-internal-number', 'N° interne')}</dt>
@@ -1148,6 +1178,9 @@
 		<p class="mb-6 text-sm text-destructive" role="alert" data-testid="supplier-invoice-validate-error">
 			{validateError}
 		</p>
+		<!-- Story 87-1b (AC-8, V3) : les deux refus de compte différé ne sont pas lus par
+		     `lireRefusDeValidation` : ils ferment le dialogue et se rendent ici. -->
+		<VatDeferredRefusalLinks code={validateErrorCode} />
 	{/if}
 	{#if deleteError}
 		<p class="mb-6 text-sm text-destructive" role="alert" data-testid="supplier-invoice-delete-error">
@@ -1297,7 +1330,11 @@
 				<th scope="col" class="py-2 text-right">{i18nMsg('supplier-invoices-detail-col-rate', 'Taux')}</th>
 				<th scope="col" class="py-2 text-right">{i18nMsg('supplier-invoices-detail-col-net', 'Net')}</th>
 				<th scope="col" class="py-2 text-right">{i18nMsg('supplier-invoices-col-vat', 'TVA')}</th>
-				<th scope="col" class="py-2 text-right">{i18nMsg('supplier-invoices-detail-col-gross', 'Brut')}</th>
+				<th scope="col" class="py-2 text-right"
+					>{enTdfn
+						? i18nMsg('supplier-invoices-detail-col-gross-charge', 'Charge (brut)')
+						: i18nMsg('supplier-invoices-detail-col-gross', 'Brut')}</th
+				>
 			</tr>
 		</thead>
 		<tbody>
@@ -1334,14 +1371,14 @@
 					<td class="py-2 text-right" data-testid="supplier-invoice-detail-line-vat">
 						<Amount value={line.lineVat != null ? formatExactAmount(line.lineVat) : '—'} />
 						<!-- Revue P1 M5 (AC-2) : parts seulement avec la colonne *Code*. -->
-						{#if showVatColumn && estNonNul(line.nonDeductibleVat)}
+						{#if showVatColumn && !enTdfn && estNonNul(line.nonDeductibleVat)}
 							<span class="block text-xs text-text-muted" data-testid="supplier-line-non-deductible">
 								{i18nMsg('supplier-invoices-line-non-deductible', 'Portée à la charge : { $amount }', {
 									amount: formatExactAmount(line.nonDeductibleVat),
 								})}
 							</span>
 						{/if}
-						{#if showVatColumn && estNonNul(line.acquisitionTax)}
+						{#if showVatColumn && !enTdfn && estNonNul(line.acquisitionTax)}
 							<span class="block text-xs text-text-muted" data-testid="supplier-line-acquisition-tax">
 								{i18nMsg('supplier-invoices-detail-acquisition-tax', 'Impôt sur les acquisitions : { $amount }', {
 									amount: formatExactAmount(line.acquisitionTax),
@@ -1365,8 +1402,9 @@
 				<td class="py-2 text-right" data-testid="supplier-total-vat"><Amount value={formatExactAmount(totauxFiche.vat)} strong /></td>
 				<td class="py-2 text-right" data-testid="supplier-total-gross"><Amount value={formatExactAmount(invoice.totalAmount)} strong /></td>
 			</tr>
-			<!-- Revue P1 M5 (AC-2) : les parts seulement avec la colonne *Code*. -->
-			{#if showVatColumn}
+			<!-- Revue P1 M5 (AC-2) : les parts seulement avec la colonne *Code* ; Story 86-4b (AC-7) : ni
+			     en TDFN, où la pièce entière va à la charge. -->
+			{#if showVatColumn && !enTdfn}
 				<!-- La colonne *Code* est rendue : huit colonnes. -->
 				<tr class="text-xs font-normal text-text-muted">
 					<td colspan={8} class="py-1 text-right">

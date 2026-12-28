@@ -179,6 +179,9 @@ const PRECISIONS_ADMISES: &[(&str, usize)] = &[
     // elle complète) et quatre `f32` de géométrie en millimètres dans `mod tests` (`{bord:.3}`,
     // `{fin:.1}` et `{:.1}`, messages d'échec des tests de bords, story 71-3) : pas un `Decimal`.
     ("kesh-report/src/pdf.rs", 5),
+    // Story 87-7a : la TVA d'une écriture de transition passée, somme de lignes au centime du
+    // journal ; la précision complète.
+    ("kesh-db/src/repositories/vat_mode_transitions.rs", 1),
 ];
 
 /// Famille 2, la liste close : les deux premières n'affichent aucun montant ; les deux de la
@@ -235,7 +238,7 @@ fn sonde_positive_famille_2() {
     assert_eq!(compte(TRONCATURE, sonde), 2);
 }
 
-/// AC9 — famille 1 : 25 occurrences dans 8 fichiers, tout autre fichier compte 0.
+/// AC9 — famille 1 : 26 occurrences dans 9 fichiers, tout autre fichier compte 0.
 #[test]
 fn famille_1_precision_de_format() {
     let releve = par_fichier(PRECISION, &sources());
@@ -245,8 +248,8 @@ fn famille_1_precision_de_format() {
         PRECISIONS_ADMISES,
     );
     // Le total écrit à la main, pour que la liste ne soit pas sa propre source.
-    assert_eq!(releve.values().sum::<usize>(), 25);
-    assert_eq!(releve.len(), 8);
+    assert_eq!(releve.values().sum::<usize>(), 26);
+    assert_eq!(releve.len(), 9);
 }
 
 /// AC9 — famille 2 : quatre troncatures ; deux n'affichent aucun montant, deux sont la

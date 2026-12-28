@@ -8,8 +8,25 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+
+// Story 86-2 (M12) : les lectures serveur des deux caches de société, comptées.
+const { cachesApi } = vi.hoisted(() => ({
+	cachesApi: { listVatActivities: vi.fn(), listVatRates: vi.fn() },
+}));
+vi.mock('$lib/features/vat-activities/vat-activities.api', () => ({
+	listVatActivities: cachesApi.listVatActivities,
+}));
+vi.mock('$lib/features/vat-rates/vat-rates.api', () => ({
+	listVatRates: cachesApi.listVatRates,
+	createVatRate: vi.fn(),
+	updateVatRate: vi.fn(),
+	deactivateVatRate: vi.fn(),
+}));
+
 import { authState } from './auth.svelte';
 import { apiHealth } from '$lib/shared/utils/api-health.svelte';
+import { ActivitesDeLaSociete } from '$lib/features/vat-activities/vat-activities-store.svelte';
+import { getVatRates } from '$lib/features/vat-rates';
 
 describe('authState (Story 10-5)', () => {
 	beforeEach(async () => {
@@ -318,7 +335,9 @@ describe('authState (Story 10-5)', () => {
 	// fait un early-return si l'état est déjà hydraté, et `login()` le marque
 	// tel. Le seul chemin où `hydrate()` s'exécute sur une identité peuplée est
 	// le listener cross-tab (`auth-change`), qui remet `_hydrated = false` — il
-	// dépend de `BroadcastChannel`, que jsdom ne garantit pas. La clause « ne
+	// dépend de `BroadcastChannel` (disponible ici : le `BroadcastChannel` global de
+	// Node reste sous jsdom, et la Story 86-2 l'exerce par un second canal, plus bas ;
+	// ce cas-ci n'y est pas rejoué). La clause « ne
 	// pas effacer l'identité » de #347 sert donc ce cas-là ; au rechargement de
 	// page, `_currentUser` est de toute façon nul et c'est `setDegraded()` qui
 	// porte la correction.
@@ -531,6 +550,79 @@ describe('authState — maintien de restauration (Story 36-5)', () => {
 		authState.holdForRestore(60_000);
 		authState.login({ userId: '1', username: 'u', role: 'Admin', expiresIn: 900 }, { broadcast: false });
 		expect(authState.restoreHold).toBe(true);
+	});
+});
+
+// Story 86-2 (C-2-4, M12, #2166) — chaque changement d'identité vide le magasin des activités et le
+// cache des taux de TVA (`viderCachesDeSociete()`) : `logout()`, `clearSession()`, `login()` d'un
+// autre utilisateur, diffusion `auth-change` d'un autre onglet. Le `login()` du même utilisateur
+// (renouvellement silencieux de la session) les laisse en place.
+describe('authState — caches de société (Story 86-2)', () => {
+	const premier = { userId: '1', username: 'alice', role: 'Admin', expiresIn: 900 };
+	const second = { userId: '2', username: 'bob', role: 'Admin', expiresIn: 900 };
+
+	/** Lit les deux caches ; rend le nombre de lectures serveur de chacun depuis le dernier appel. */
+	async function lireLesCaches(): Promise<[number, number]> {
+		cachesApi.listVatActivities.mockClear();
+		cachesApi.listVatRates.mockClear();
+		await ActivitesDeLaSociete.charger();
+		await getVatRates();
+		return [cachesApi.listVatActivities.mock.calls.length, cachesApi.listVatRates.mock.calls.length];
+	}
+
+	beforeEach(async () => {
+		vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true }));
+		await authState.logout();
+		cachesApi.listVatActivities.mockResolvedValue([]);
+		cachesApi.listVatRates.mockResolvedValue([]);
+		authState.login(premier, { broadcast: false });
+		// Les caches sont remplis pour le premier utilisateur.
+		await lireLesCaches();
+		expect(await lireLesCaches()).toEqual([0, 0]);
+	});
+
+	afterEach(() => {
+		vi.unstubAllGlobals();
+	});
+
+	it('login() du même utilisateur (renouvellement) : caches gardés', async () => {
+		authState.login(premier, { broadcast: false });
+		expect(await lireLesCaches()).toEqual([0, 0]);
+	});
+
+	it('login() d’un autre utilisateur : caches vidés', async () => {
+		authState.login(second, { broadcast: false });
+		expect(await lireLesCaches()).toEqual([1, 1]);
+	});
+
+	it('logout() : caches vidés', async () => {
+		await authState.logout();
+		expect(await lireLesCaches()).toEqual([1, 1]);
+	});
+
+	it('clearSession() : caches vidés', async () => {
+		authState.clearSession();
+		expect(await lireLesCaches()).toEqual([1, 1]);
+	});
+
+	it('diffusion auth-change d’un autre onglet : caches vidés', async () => {
+		vi.stubGlobal(
+			'fetch',
+			vi.fn().mockResolvedValue({
+				ok: true,
+				status: 200,
+				json: async () => ({ userId: 2, username: 'bob', role: 'Admin', expiresIn: 900 }),
+			}),
+		);
+		const autreOnglet = new BroadcastChannel('kesh:auth');
+		try {
+			autreOnglet.postMessage({ type: 'auth-change' });
+			await vi.waitFor(async () => {
+				expect(await lireLesCaches()).toEqual([1, 1]);
+			});
+		} finally {
+			autreOnglet.close();
+		}
 	});
 });
 

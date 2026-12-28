@@ -19,6 +19,7 @@
 //! Les libellés du jeu sont des **clés i18n** (choix C-1-5) : le texte vit dans les
 //! catalogues de `kesh-i18n`, non ici.
 
+use super::juridiction::Juridiction;
 use rust_decimal::Decimal;
 use rust_decimal_macros::dec;
 use std::fmt;
@@ -141,6 +142,19 @@ impl VatMethod {
             Self::FlatRate => "flat_rate",
         }
     }
+
+    /// Story 86-4a (AC-1 ; C-3-23 de 86-3, posé ici parce que 86-3 n'est pas
+    /// encore développée) — **le** prédicat « TDFN ou taux forfaitaire » :
+    /// `true` quand l'impôt se calcule au décompte, sur le chiffre d'affaires
+    /// TVA comprise, sans ligne de TVA ni impôt préalable (art. 37 LTVA).
+    /// **Seul** test de ces deux méthodes du dépôt : tout site qui les distingue
+    /// de la méthode effective l'appelle.
+    pub fn impot_au_decompte(self) -> bool {
+        match self {
+            Self::Effective => false,
+            Self::NetTaxRate | Self::FlatRate => true,
+        }
+    }
 }
 
 impl fmt::Display for VatMethod {
@@ -246,7 +260,15 @@ pub struct VatCodeRules<'a> {
     /// code **propose** la case de la facture. Admis seulement sur une vente sans
     /// catégorie aux chiffres 220 ou 221.
     pub reverse_charge: bool,
+    /// Story 86-1b (AC-2) — le code porte une **activité** (code d'activité TDFN
+    /// ou taux forfaitaire, `vat_codes.activity_id`).
+    pub activity: bool,
 }
+
+/// Longueur maximale du libellé d'un code TVA, en caractères (`vat_codes.label`,
+/// `VARCHAR(128)`) : le contrôle des routes et la troncature du libellé proposé
+/// (Story 86-1b, AC-1) lisent cette seule valeur.
+pub const LABEL_MAX_LEN: usize = 128;
 
 /// Refus de [`valider_code`]. Chaque refus nomme le champ en cause ([`Self::champ`]).
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -290,6 +312,23 @@ pub enum VatCodeRuleError {
         "l'autoliquidation par le preneur n'est admise que pour une vente sans taux aux chiffres 220 ou 221"
     )]
     ReverseChargeNotAllowed,
+    /// Story 86-1b (AC-2.1) — une activité sur un code qui n'est pas une vente
+    /// sans chiffre.
+    #[error("une activité ne se pose que sur une vente imposable sans chiffre du formulaire")]
+    ActivityNotTaxableSale,
+    /// Story 86-1b (AC-2.2) — un code d'activité valide en méthode effective.
+    #[error(
+        "un code d'activité n'est valide qu'en TDFN ou au taux forfaitaire, jamais en méthode effective"
+    )]
+    ActivityMethods,
+    /// Story 86-1b (AC-2.3) — une vente imposable sans chiffre valide en TDFN ou
+    /// au taux forfaitaire sans activité : elle ne se calcule que par son activité.
+    #[error("une vente imposable valide en TDFN ou au taux forfaitaire exige une activité")]
+    ActivityRequired,
+    /// Story 86-1b (AC-2) — une activité sur un code d'une autre juridiction que
+    /// `CH` ([`activite_admise`]).
+    #[error("une activité ne se pose que sur un code du décompte suisse")]
+    ActivityNotSwiss,
 }
 
 impl VatCodeRuleError {
@@ -303,6 +342,10 @@ impl VatCodeRuleError {
             Self::NoMethod => "methods",
             Self::DeductibleOutOfRange | Self::DeductibleNotAllowed => "deductiblePct",
             Self::ReverseChargeNotAllowed => "reverseCharge",
+            Self::ActivityNotTaxableSale | Self::ActivityRequired | Self::ActivityNotSwiss => {
+                "activityId"
+            }
+            Self::ActivityMethods => "methods",
         }
     }
 }
@@ -321,6 +364,28 @@ fn categorie_exigee(kind: VatCodeKind, form_box: Option<u16>) -> Option<bool> {
         (Outside, Some(_)) | (Correction, Some(_)) => Some(false),
         (_, None) => None,
     }
+}
+
+/// Story 86-4c (AC-1) — **le** prédicat « vente imposable » : genre `sale` et
+/// aucun chiffre du formulaire (une exportation, une prestation exonérée, la
+/// vente à option ou une diminution portent un chiffre). Une telle vente porte
+/// toujours une catégorie de taux (`categorie_exigee(Sale, None)`), qui n'est pas
+/// retestée. **Seule écriture de la condition** : [`valider_code`], la tolérance
+/// de la route des codes et le refus de la validation d'une facture en TDFN
+/// ([`crate::accounting::vat_lines::premier_refus_de_fond`]) l'appellent.
+pub fn vente_imposable(kind: VatCodeKind, form_box: Option<u16>) -> bool {
+    kind == VatCodeKind::Sale && form_box.is_none()
+}
+
+/// Story 86-4c (AC-7, revue de code P1, LOW-3) — un code de vente **à
+/// catégorie de taux** : sa base porte la TVA légale quand la vente s'écrit TVA
+/// comprise (TDFN). Délibérément **plus large** que [`vente_imposable`] : le
+/// chiffre n'est pas filtré, parce qu'une vente à option (205) ou une diminution
+/// (235) porte elle aussi une catégorie, donc une TVA dans sa base ; seules les
+/// ventes sans catégorie (exportations, prestations exonérées : HT = TTC) en sont
+/// exclues. Lu par la forme de la vente (`diminutions_tva::forme_de_la_vente`).
+pub fn vente_a_categorie(kind: VatCodeKind, rate_category: Option<&str>) -> bool {
+    kind == VatCodeKind::Sale && rate_category.is_some()
 }
 
 /// Règle de cohérence d'un code TVA (AC-4 ; Story 81-1c, AC-10).
@@ -411,7 +476,34 @@ pub fn valider_code(c: &VatCodeRules<'_>) -> Result<(), VatCodeRuleError> {
     {
         return Err(VatCodeRuleError::ReverseChargeNotAllowed);
     }
+    // Story 86-1b (AC-2) — le code d'activité, **après** toutes les règles
+    // précédentes : un code qui viole une règle ancienne rend le refus ancien.
+    let imposable = vente_imposable(c.kind, c.form_box);
+    if c.activity && !imposable {
+        return Err(VatCodeRuleError::ActivityNotTaxableSale);
+    }
+    if c.activity && c.methods.effective {
+        return Err(VatCodeRuleError::ActivityMethods);
+    }
+    // Règle pure : la tolérance d'un code déjà dans ce cas, et l'exemption d'un
+    // code d'une autre juridiction que `CH` (C-1-11, C-1-16), sont celles de la
+    // route.
+    if !c.activity && imposable && (c.methods.net_tax_rate || c.methods.flat_rate) {
+        return Err(VatCodeRuleError::ActivityRequired);
+    }
     Ok(())
+}
+
+/// Story 86-1b (AC-2) — une activité ne se pose que sur un code de juridiction
+/// `CH` : la TDFN et le taux forfaitaire se décomptent au formulaire suisse
+/// (`ActivityNotSwiss` sinon). Contrôlé par la route, `VatCodeRules` ne portant
+/// pas la juridiction.
+pub fn activite_admise(juridiction: Juridiction) -> Result<(), VatCodeRuleError> {
+    if juridiction == Juridiction::CH {
+        Ok(())
+    } else {
+        Err(VatCodeRuleError::ActivityNotSwiss)
+    }
 }
 
 /// Un code du jeu suisse (AC-6 ; Story 81-1c, AC-8).
@@ -446,6 +538,7 @@ impl CodeDuJeu {
             methods: self.methods,
             deductible_pct: dec!(100),
             reverse_charge: self.reverse_charge,
+            activity: false,
         }
     }
 }
@@ -543,7 +636,10 @@ pub const JEU_SUISSE: &[CodeDuJeu] = &[
         K::Sale,
         Some(205),
         Some("normal"),
-        TOUTES,
+        // Story 86-4c (AC-17) : l'option n'est pas possible sous la TDFN (art. 77
+        // al. 3 OTVA) ni sous le taux forfaitaire (art. 97 al. 3 OTVA) —
+        // méthode effective seule, non par réglage.
+        EFF,
     ),
     // Diminutions de la contre-prestation.
     c(
@@ -903,6 +999,7 @@ mod tests {
             methods: MethodSet::EFFECTIVE,
             deductible_pct: dec!(100),
             reverse_charge: false,
+            activity: false,
         }
     }
 
@@ -984,6 +1081,28 @@ mod tests {
         );
         let noms: Vec<_> = VatMethod::ALL.iter().map(|m| m.as_str()).collect();
         assert_eq!(noms, ["effective", "net_tax_rate", "flat_rate"]);
+    }
+
+    /// Story 86-4c (AC-1, test 1, mutation M3) — **le** prédicat « vente
+    /// imposable » : genre `sale` et aucun chiffre du formulaire.
+    #[test]
+    fn vente_imposable_genre_sale_sans_chiffre() {
+        assert!(vente_imposable(K::Sale, None));
+        assert!(!vente_imposable(K::Sale, Some(220)));
+        assert!(!vente_imposable(K::Sale, Some(205)));
+        assert!(!vente_imposable(K::Purchase, None));
+        assert!(!vente_imposable(K::Outside, None));
+    }
+
+    /// Story 86-4c (AC-7, revue de code P1, LOW-3) — la vente à catégorie : le
+    /// chiffre n'est pas filtré (option, diminution) ; sans catégorie, non.
+    #[test]
+    fn vente_a_categorie_lit_le_genre_et_la_categorie() {
+        assert!(vente_a_categorie(K::Sale, Some("normal")));
+        assert!(vente_a_categorie(K::Sale, Some("reduced")));
+        assert!(!vente_a_categorie(K::Sale, None));
+        assert!(!vente_a_categorie(K::Purchase, Some("normal")));
+        assert!(!vente_a_categorie(K::Correction, Some("normal")));
     }
 
     // Une ligne du tableau de l'AC-4 par test.
@@ -1284,6 +1403,21 @@ mod tests {
         }
     }
 
+    /// Story 86-4c (AC-17, test 8, mutation M13) — le code à option du jeu est
+    /// unique et ne vaut que pour la méthode effective.
+    #[test]
+    fn jeu_suisse_option_en_methode_effective_seule() {
+        let options: Vec<_> = JEU_SUISSE
+            .iter()
+            .filter(|c| {
+                c.kind == VatCodeKind::Sale
+                    && c.form_box == Some(super::super::vat_form::CHIFFRE_OPTION)
+            })
+            .collect();
+        assert_eq!(options.len(), 1);
+        assert_eq!(options[0].methods, MethodSet::EFFECTIVE);
+    }
+
     #[test]
     fn jeu_suisse_trente_et_un_codes_valides_et_uniques() {
         assert_eq!(JEU_SUISSE.len(), 31);
@@ -1466,6 +1600,182 @@ mod tests {
                 t.valid_to_date(),
                 chrono::NaiveDate::from_ymd_opt(2024, 1, 1).unwrap()
             );
+        }
+    }
+
+    // --- Story 86-1b (AC-2) : le code d'activité ------------------------------
+
+    const TDFN_FORFAIT: MethodSet = MethodSet {
+        effective: false,
+        net_tax_rate: true,
+        flat_rate: true,
+    };
+
+    /// Une vente imposable (sans chiffre, catégorie `normal`), de méthodes `m`,
+    /// avec ou sans activité.
+    fn vente(m: MethodSet, activity: bool) -> VatCodeRules<'static> {
+        VatCodeRules {
+            methods: m,
+            activity,
+            ..r(VatCodeKind::Sale, None, Some("normal"))
+        }
+    }
+
+    /// AC-2 — un code d'activité : vente sans chiffre, valide en TDFN ou au taux
+    /// forfaitaire seulement, catégorie exigée, part 100.
+    #[test]
+    fn code_d_activite_admis() {
+        assert_eq!(valider_code(&vente(TDFN_FORFAIT, true)), Ok(()));
+        let ntr = MethodSet {
+            net_tax_rate: true,
+            ..MethodSet::default()
+        };
+        assert_eq!(valider_code(&vente(ntr, true)), Ok(()));
+        let fr = MethodSet {
+            flat_rate: true,
+            ..MethodSet::default()
+        };
+        assert_eq!(valider_code(&vente(fr, true)), Ok(()));
+    }
+
+    /// AC-2.1 — une activité ailleurs que sur une vente sans chiffre :
+    /// `ActivityNotTaxableSale`, champ `activityId`.
+    #[test]
+    fn activite_hors_vente_sans_chiffre_refusee() {
+        let cas: &[(VatCodeKind, Option<u16>, Option<&'static str>)] = &[
+            (VatCodeKind::Sale, Some(205), Some("normal")),
+            (VatCodeKind::Sale, Some(220), None),
+            (VatCodeKind::Sale, Some(221), None),
+            (VatCodeKind::Purchase, Some(400), Some("normal")),
+            (VatCodeKind::Purchase, None, None),
+            (VatCodeKind::Outside, Some(900), None),
+        ];
+        for (kind, fb, cat) in cas {
+            let regles = VatCodeRules {
+                methods: TDFN_FORFAIT,
+                activity: true,
+                ..r(*kind, *fb, *cat)
+            };
+            let e = valider_code(&regles).unwrap_err();
+            assert_eq!(e, VatCodeRuleError::ActivityNotTaxableSale, "{kind} {fb:?}");
+            assert_eq!(e.champ(), "activityId");
+        }
+    }
+
+    /// AC-2.2 — un code d'activité valide en `effective` : `ActivityMethods`,
+    /// champ `methods`.
+    #[test]
+    fn activite_valide_en_effective_refusee() {
+        for m in [MethodSet::EFFECTIVE, MethodSet::ALL] {
+            let e = valider_code(&vente(m, true)).unwrap_err();
+            assert_eq!(e, VatCodeRuleError::ActivityMethods, "{m:?}");
+            assert_eq!(e.champ(), "methods");
+        }
+    }
+
+    /// AC-2.3 — une vente imposable valide en TDFN ou au taux forfaitaire, sans
+    /// activité : `ActivityRequired`, champ `activityId` ; valide en `effective`
+    /// seule, rien ne change.
+    #[test]
+    fn vente_tdfn_sans_activite_refusee() {
+        for m in [
+            TDFN_FORFAIT,
+            MethodSet::ALL,
+            MethodSet {
+                effective: true,
+                net_tax_rate: true,
+                flat_rate: false,
+            },
+            MethodSet {
+                effective: false,
+                net_tax_rate: false,
+                flat_rate: true,
+            },
+        ] {
+            let e = valider_code(&vente(m, false)).unwrap_err();
+            assert_eq!(e, VatCodeRuleError::ActivityRequired, "{m:?}");
+            assert_eq!(e.champ(), "activityId");
+        }
+        assert_eq!(valider_code(&vente(MethodSet::EFFECTIVE, false)), Ok(()));
+        // Une vente à chiffre (205) valide en TDFN n'exige aucune activité.
+        let option = VatCodeRules {
+            methods: MethodSet::ALL,
+            ..r(VatCodeKind::Sale, Some(205), Some("normal"))
+        };
+        assert_eq!(valider_code(&option), Ok(()));
+    }
+
+    /// AC-2.4 — catégorie exigée et part 100 : les règles existantes, pour un code
+    /// d'activité.
+    #[test]
+    fn code_d_activite_categorie_et_part_deductible() {
+        let sans_cat = VatCodeRules {
+            rate_category: None,
+            ..vente(TDFN_FORFAIT, true)
+        };
+        assert_eq!(
+            valider_code(&sans_cat),
+            Err(VatCodeRuleError::RateCategoryRequired)
+        );
+        let part = VatCodeRules {
+            deductible_pct: dec!(50),
+            ..vente(TDFN_FORFAIT, true)
+        };
+        assert_eq!(
+            valider_code(&part),
+            Err(VatCodeRuleError::DeductibleNotAllowed)
+        );
+    }
+
+    /// AC-2 — les règles neuves viennent **après** les anciennes : un code qui
+    /// viole une règle ancienne rend le refus ancien.
+    #[test]
+    fn regles_d_activite_apres_les_anciennes() {
+        let e = valider_code(&VatCodeRules {
+            methods: MethodSet::default(),
+            ..vente(MethodSet::default(), true)
+        })
+        .unwrap_err();
+        assert_eq!(e, VatCodeRuleError::NoMethod);
+        let e = valider_code(&VatCodeRules {
+            reverse_charge: true,
+            ..vente(MethodSet::EFFECTIVE, true)
+        })
+        .unwrap_err();
+        assert_eq!(e, VatCodeRuleError::ReverseChargeNotAllowed);
+    }
+
+    /// AC-2 — une activité ne se pose que sur un code `CH` (`ActivityNotSwiss`,
+    /// champ `activityId`).
+    #[test]
+    fn activite_admise_en_suisse_seulement() {
+        use crate::accounting::juridiction::Juridiction;
+        assert_eq!(activite_admise(Juridiction::CH), Ok(()));
+        let de: Juridiction = "DE".parse().unwrap();
+        let e = activite_admise(de).unwrap_err();
+        assert_eq!(e, VatCodeRuleError::ActivityNotSwiss);
+        assert_eq!(e.champ(), "activityId");
+    }
+
+    /// AC-2 / E86-16 — les codes de l'Epic 85 (`PSETRUE` vente au chiffre 221,
+    /// `SANSIP` achat sans chiffre) restent valides sans activité, et refusent une
+    /// activité ; aucun code du jeu ne porte d'activité.
+    #[test]
+    fn jeu_suisse_sans_activite_et_ventes_a_chiffre_refusent_une_activite() {
+        for c in JEU_SUISSE {
+            assert!(!c.rules().activity, "{}", c.code);
+            let avec = VatCodeRules {
+                activity: true,
+                ..c.rules()
+            };
+            let e = valider_code(&avec).unwrap_err();
+            let sale_sans_chiffre = c.kind == VatCodeKind::Sale && c.form_box.is_none();
+            if sale_sans_chiffre {
+                // TVA, TVARED, TVAHEB : valides en `effective` seulement.
+                assert_eq!(e, VatCodeRuleError::ActivityMethods, "{}", c.code);
+            } else {
+                assert_eq!(e, VatCodeRuleError::ActivityNotTaxableSale, "{}", c.code);
+            }
         }
     }
 }

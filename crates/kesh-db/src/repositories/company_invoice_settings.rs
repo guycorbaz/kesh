@@ -897,6 +897,104 @@ pub async fn write_off_account_for_write(
         })
 }
 
+/// Story 87-2a (AC-10, C-2a-11) — le compte de **TVA** d'un transfert de
+/// règlement en contre-prestations reçues : TVA due
+/// ([`DesignatedRole::VatPayable`], factures client) ou impôt préalable
+/// ([`DesignatedRole::VatRecoverable`], factures fournisseur, 87-2b) — **une
+/// seule** fonction, paramétrée par le rôle désigné. Relu au moment d'écrire, et
+/// jugé dans cet ordre (Story 36-9 D2) :
+///
+/// 1. réglage vide, compte absent, d'une autre société ou **archivé** →
+///    `ConfigurationRequired` (le nom du réglage) ;
+/// 2. **type** autre que celui du réglage ([`DesignatedRole::expected_type`]) →
+///    [`DbError::DesignatedAccountsWrongType`], sans rôle ;
+/// 3. **rôle de compte** autre que celui du réglage (`VatPayable`,
+///    `VatRecoverable`) → [`DbError::DesignatedAccountsWrongType`] portant
+///    `role: Some(RoleRefuse { expected, actual })` — le jugement de la Story
+///    85-4a, par la fonction pure [`super::vat_lines::role_conforme`] ;
+/// 4. **non imputable** → `ConfigurationRequired`.
+///
+/// Type, état, imputabilité et rôle sont lus dans **la** requête verrouillante,
+/// en **verrou partagé** (`LOCK IN SHARE MODE`, comme la validation, Story 15-5d)
+/// et non `FOR UPDATE` : le règlement est un geste fréquent, et un verrou exclusif
+/// sur le compte de TVA sérialiserait tous les règlements de la société. Une
+/// lecture séparée, non verrouillante, manquerait un retypage validé entre-temps
+/// (D5 de la Story 35-3) : `vat_lines::role_du_compte_de_reglage`, non
+/// verrouillant, n'est donc pas employé.
+///
+/// Un autre rôle désigné (créance, créanciers) est une erreur de l'appelant
+/// ([`DbError::Invariant`]).
+pub(in crate::repositories) async fn vat_account_for_transfer(
+    conn: &mut sqlx::MySqlConnection,
+    company_id: i64,
+    role: DesignatedRole,
+) -> Result<i64, DbError> {
+    // Un littéral SQL complet par rôle — jamais de colonne interpolée.
+    let (select, setting, role_attendu) = match role {
+        DesignatedRole::VatPayable => (
+            "SELECT default_vat_payable_account_id FROM company_invoice_settings \
+             WHERE company_id = ?",
+            "default_vat_payable_account_id",
+            "VatPayable",
+        ),
+        DesignatedRole::VatRecoverable => (
+            "SELECT default_vat_recoverable_account_id FROM company_invoice_settings \
+             WHERE company_id = ?",
+            "default_vat_recoverable_account_id",
+            "VatRecoverable",
+        ),
+        DesignatedRole::Receivable | DesignatedRole::Payable => {
+            return Err(DbError::Invariant(format!(
+                "transfert : {role:?} n'est pas un rôle de compte de TVA"
+            )));
+        }
+    };
+    let missing = || DbError::ConfigurationRequired(setting.into());
+    let designated: Option<Option<i64>> = sqlx::query_scalar(select)
+        .bind(company_id)
+        .fetch_optional(&mut *conn)
+        .await
+        .map_err(map_db_error)?;
+    let account_id = designated.flatten().ok_or_else(missing)?;
+    let (id, number, postable, account_type, role_lu) =
+        sqlx::query_as::<_, (i64, String, bool, AccountType, Option<String>)>(
+            "SELECT id, number, postable, account_type, role FROM accounts WHERE id = ? \
+             AND company_id = ? AND active = TRUE LOCK IN SHARE MODE",
+        )
+        .bind(account_id)
+        .bind(company_id)
+        .fetch_optional(&mut *conn)
+        .await
+        .map_err(map_db_error)?
+        .ok_or_else(missing)?;
+    let expected = role.expected_type();
+    let refus = |role_refuse: Option<crate::errors::RoleRefuse>| {
+        DbError::DesignatedAccountsWrongType(WrongTypeDesignatedAccounts::new([
+            WrongTypeDesignatedAccount {
+                account_id: id,
+                account_number: number.clone(),
+                setting: role.setting(),
+                expected_type: expected,
+                actual_type: account_type,
+                role: role_refuse,
+            },
+        ]))
+    };
+    if account_type != expected {
+        return Err(refus(None));
+    }
+    if !super::vat_lines::role_conforme(role_lu.as_deref(), role_attendu) {
+        return Err(refus(Some(crate::errors::RoleRefuse {
+            expected: role_attendu,
+            actual: role_lu.clone(),
+        })));
+    }
+    if !postable {
+        return Err(missing());
+    }
+    Ok(id)
+}
+
 /// Le cœur commun des relectures de compte désigné : lit le réglage par
 /// `select` (un littéral de l'appelant), puis exige un compte actif, imputable,
 /// de charge ou de produit, de la société, verrouillé `FOR UPDATE`. `None` si le

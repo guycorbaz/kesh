@@ -95,11 +95,22 @@ pub(crate) fn t(key: &str, default: &str) -> String {
 /// catalogue chargé : elle choisit aussi le séparateur décimal d'un taux écrit dans
 /// un message (`kesh_core::accounting::vat::taux_court`).
 pub(crate) fn locale_de_l_installation() -> &'static str {
+    locale_des_messages().dir_name()
+}
+
+/// La [`Locale`] des messages de l'installation (celle de [`t_args`]), `FrCh`
+/// sans catalogue chargé. Elle sert à écrire un pourcentage d'une notice par
+/// [`kesh_core::accounting::vat_lines::format_vat_rate`] et
+/// [`crate::helpers::langue_taux`] (Story 87-5a, `services::acomptes_tva`), et
+/// la langue des taux du refus `VAT_NET_RATE_TECHNICAL_MISMATCH` (Story 86-1b),
+/// écrits par [`taux_d_un_message`] : le nombre seul par `taux_court`, comme les
+/// refus de taux hors vigueur (Story 85-9), le « % » au gabarit.
+pub(crate) fn locale_des_messages() -> Locale {
     I18N.read()
         .expect("I18N read lock")
         .as_ref()
-        .map(|(_, l)| l.dir_name())
-        .unwrap_or("fr-CH")
+        .map(|(_, l)| *l)
+        .unwrap_or(Locale::FrCh)
 }
 
 pub(crate) fn t_args(key: &str, default: &str, args: &FluentArgs<'_>) -> String {
@@ -109,6 +120,119 @@ pub(crate) fn t_args(key: &str, default: &str, args: &FluentArgs<'_>) -> String 
             .format(locale, key, Some(args))
             .replace(['\u{2068}', '\u{2069}'], ""),
         None => default.to_string(),
+    }
+}
+
+/// Story 87-1a (AC-12) — le message d'un refus du compte différé, qui nomme le
+/// rôle par son libellé de l'écran (`account-role-…`).
+fn message_compte_differe(
+    key: &str,
+    default: &str,
+    role: kesh_core::chart_of_accounts::AccountRole,
+) -> String {
+    let libelle = match role {
+        kesh_core::chart_of_accounts::AccountRole::VatRecoverableDeferred => t(
+            "account-role-vat-recoverable-deferred",
+            "Impôt préalable sur dettes ouvertes",
+        ),
+        _ => t(
+            "account-role-vat-payable-deferred",
+            "TVA due sur créances ouvertes",
+        ),
+    };
+    let mut args = FluentArgs::new();
+    args.set("role", libelle);
+    t_args(key, default, &args)
+}
+
+/// Story 87-2a (AC-12) — **les** `details` du refus
+/// `VAT_DEFERRED_BALANCE_INCONSISTENT`, construits une fois pour la réponse HTTP
+/// (règlement, solde), le `failed[]` du rapprochement et le refus du groupe :
+/// `{ invoiceId | supplierInvoiceId, vatCodeId, vatCode, taxRemaining,
+/// baseRemaining, reason }`, montants en chaînes décimales.
+pub(crate) fn vat_deferred_balance_details(
+    piece_key: &str,
+    piece_id: i64,
+    vat_code_id: i64,
+    vat_code: &str,
+    tax_remaining: rust_decimal::Decimal,
+    base_remaining: rust_decimal::Decimal,
+    reason: &str,
+) -> serde_json::Value {
+    let mut v = serde_json::json!({
+        "vatCodeId": vat_code_id,
+        "vatCode": vat_code,
+        "taxRemaining": tax_remaining.to_string(),
+        "baseRemaining": base_remaining.to_string(),
+        "reason": reason,
+    });
+    if let Some(o) = v.as_object_mut() {
+        o.insert(piece_key.to_string(), piece_id.into());
+    }
+    v
+}
+
+/// Story 87-6a1 (AC-1) — la clé et le repli du message de
+/// `VAT_DEFERRED_BALANCE_INCONSISTENT`, aiguillés sur la pièce **et** le motif
+/// (`MotifIncoherence::as_str`) : six motifs pour une facture client, quatre pour
+/// une facture fournisseur (`grouped_settlement` et `wrong_side` ne s'y
+/// produisent pas : `cote_de_la_ligne` range tout compte au côté de l'achat, et
+/// un paiement fournisseur n'entre pas dans les restes). Un motif inconnu rend le
+/// texte général de la pièce. `{ $code }` est le code lisible.
+pub(crate) fn texte_differe_incoherent(
+    piece: kesh_db::repositories::vat_transfert::PieceRef,
+    reason: &str,
+) -> (&'static str, &'static str) {
+    use kesh_db::repositories::vat_transfert::PieceRef;
+    match (piece, reason) {
+        (PieceRef::Invoice(_), "negative_remaining") => (
+            "invoices-settlement-vat-deferred-inconsistent-negative-remaining",
+            "Le différé de TVA de cette facture est négatif (code { $code }) : plus de TVA a été sortie du compte différé que la facture n'en portait, et Kesh ne peut pas écrire la TVA de ce règlement. Si la facture n'a encore ni règlement, ni avoir, ni rappel, ni envoi par courriel, ni rapprochement bancaire, qu'aucun changement entre contre-prestations convenues et reçues ne l'a reprise, et que son écriture n'est ni contre-passée, ni dans un exercice clos ou antérieur à un exercice clos, ni dans une période verrouillée ou déposée au décompte TVA, dévalidez-la puis revalidez-la : Kesh réécrit ses lignes différées. Sinon, ou si Kesh refuse ce geste, faites vérifier ce point avant de la régler.",
+        ),
+        (PieceRef::Invoice(_), "tax_without_base") => (
+            "invoices-settlement-vat-deferred-inconsistent-tax-without-base",
+            "Il reste de la TVA différée sans base différée sur cette facture (code { $code }) : Kesh ne peut pas écrire la TVA de ce règlement. Si la facture n'a encore ni règlement, ni avoir, ni rappel, ni envoi par courriel, ni rapprochement bancaire, qu'aucun changement entre contre-prestations convenues et reçues ne l'a reprise, et que son écriture n'est ni contre-passée, ni dans un exercice clos ou antérieur à un exercice clos, ni dans une période verrouillée ou déposée au décompte TVA, dévalidez-la puis revalidez-la : Kesh réécrit ses lignes différées. Sinon, ou si Kesh refuse ce geste, faites vérifier ce point avant de la régler.",
+        ),
+        (PieceRef::Invoice(_), "base_without_tax") => (
+            "invoices-settlement-vat-deferred-inconsistent-base-without-tax",
+            "Il reste une base différée sans TVA différée sur cette facture (code { $code }) : Kesh ne peut pas écrire la TVA de ce règlement. Si la facture n'a encore ni règlement, ni avoir, ni rappel, ni envoi par courriel, ni rapprochement bancaire, qu'aucun changement entre contre-prestations convenues et reçues ne l'a reprise, et que son écriture n'est ni contre-passée, ni dans un exercice clos ou antérieur à un exercice clos, ni dans une période verrouillée ou déposée au décompte TVA, dévalidez-la puis revalidez-la : Kesh réécrit ses lignes différées. Sinon, ou si Kesh refuse ce geste, faites vérifier ce point avant de la régler.",
+        ),
+        (PieceRef::Invoice(_), "several_deferred_accounts") => (
+            "invoices-settlement-vat-deferred-inconsistent-several-deferred-accounts",
+            "La TVA différée de cette facture (code { $code }) est portée par plusieurs comptes qui ont le rôle « TVA due sur créances ouvertes » : Kesh ne sait pas lequel solder. Dans le Plan comptable (champ Rôle du compte), gardez ce rôle au compte qui porte la TVA différée de vos autres factures et retirez-le aux autres comptes ; puis, si la facture n'a encore ni règlement, ni avoir, ni rappel, ni envoi par courriel, ni rapprochement bancaire, qu'aucun changement entre contre-prestations convenues et reçues ne l'a reprise, et que son écriture n'est ni contre-passée, ni dans un exercice clos ou antérieur à un exercice clos, ni dans une période verrouillée ou déposée au décompte TVA, dévalidez-la et revalidez-la : Kesh réécrit ses lignes différées sur ce compte. Sinon, ou si Kesh refuse ce geste, faites vérifier ce point avant de la régler.",
+        ),
+        (PieceRef::Invoice(_), "wrong_side") => (
+            "invoices-settlement-vat-deferred-inconsistent-wrong-side",
+            "Le compte de la TVA différée de cette facture (code { $code }) n'a plus le rôle « TVA due sur créances ouvertes » : Kesh ne peut pas écrire la TVA de ce règlement. Rendez ce rôle au compte dans le Plan comptable (champ Rôle du compte), puis réglez la facture.",
+        ),
+        (PieceRef::Invoice(_), "grouped_settlement") => (
+            "invoices-settlement-vat-deferred-inconsistent-grouped-settlement",
+            "Cette facture est réglée en partie par un règlement de plusieurs factures, dont Kesh ne sait pas attribuer la TVA différée (code { $code }). Défaites ce règlement de plusieurs factures avant de régler la facture.",
+        ),
+        (PieceRef::Invoice(_), _) => (
+            "invoices-settlement-vat-deferred-inconsistent",
+            "Le différé de TVA de cette facture ne se solde pas (code { $code }) : Kesh ne peut pas écrire la TVA de ce règlement. Si la facture n'a encore ni règlement, ni avoir, ni rappel, ni envoi par courriel, ni rapprochement bancaire, qu'aucun changement entre contre-prestations convenues et reçues ne l'a reprise, et que son écriture n'est ni contre-passée, ni dans un exercice clos ou antérieur à un exercice clos, ni dans une période verrouillée ou déposée au décompte TVA, dévalidez-la puis revalidez-la : Kesh réécrit ses lignes différées. Sinon, ou si Kesh refuse ce geste, faites vérifier ce point avant de la régler.",
+        ),
+        (PieceRef::SupplierInvoice(_), "negative_remaining") => (
+            "supplier-invoices-pay-vat-deferred-inconsistent-negative-remaining",
+            "Le différé de TVA de cette facture fournisseur est négatif (code { $code }) : plus d'impôt préalable a été sorti du compte différé que la facture n'en portait, et Kesh ne peut pas écrire l'impôt préalable de ce paiement. Si la facture n'est ni retenue par un lot de paiement, ni rapprochée d'une transaction bancaire, qu'aucun changement entre contre-prestations convenues et reçues ne l'a reprise, et que son écriture n'est ni dans un exercice clos ou antérieur à un exercice clos, ni dans une période verrouillée ou déposée au décompte TVA, repassez-la en brouillon puis revalidez-la : Kesh réécrit ses lignes différées. Sinon, ou si Kesh refuse ce geste, faites vérifier ce point avant de la payer.",
+        ),
+        (PieceRef::SupplierInvoice(_), "tax_without_base") => (
+            "supplier-invoices-pay-vat-deferred-inconsistent-tax-without-base",
+            "Il reste de l'impôt préalable différé sans base différée sur cette facture fournisseur (code { $code }) : Kesh ne peut pas écrire l'impôt préalable de ce paiement. Si la facture n'est ni retenue par un lot de paiement, ni rapprochée d'une transaction bancaire, qu'aucun changement entre contre-prestations convenues et reçues ne l'a reprise, et que son écriture n'est ni dans un exercice clos ou antérieur à un exercice clos, ni dans une période verrouillée ou déposée au décompte TVA, repassez-la en brouillon puis revalidez-la : Kesh réécrit ses lignes différées. Sinon, ou si Kesh refuse ce geste, faites vérifier ce point avant de la payer.",
+        ),
+        (PieceRef::SupplierInvoice(_), "base_without_tax") => (
+            "supplier-invoices-pay-vat-deferred-inconsistent-base-without-tax",
+            "Il reste une base différée sans impôt préalable différé sur cette facture fournisseur (code { $code }) : Kesh ne peut pas écrire l'impôt préalable de ce paiement. Si la facture n'est ni retenue par un lot de paiement, ni rapprochée d'une transaction bancaire, qu'aucun changement entre contre-prestations convenues et reçues ne l'a reprise, et que son écriture n'est ni dans un exercice clos ou antérieur à un exercice clos, ni dans une période verrouillée ou déposée au décompte TVA, repassez-la en brouillon puis revalidez-la : Kesh réécrit ses lignes différées. Sinon, ou si Kesh refuse ce geste, faites vérifier ce point avant de la payer.",
+        ),
+        (PieceRef::SupplierInvoice(_), "several_deferred_accounts") => (
+            "supplier-invoices-pay-vat-deferred-inconsistent-several-deferred-accounts",
+            "L'impôt préalable différé de cette facture fournisseur (code { $code }) est porté par plusieurs comptes qui ont le rôle « Impôt préalable sur dettes ouvertes » : Kesh ne sait pas lequel solder. Dans le Plan comptable (champ Rôle du compte), gardez ce rôle au compte qui porte l'impôt préalable différé de vos autres factures fournisseur et retirez-le aux autres comptes ; puis, si la facture n'est ni retenue par un lot de paiement, ni rapprochée d'une transaction bancaire, qu'aucun changement entre contre-prestations convenues et reçues ne l'a reprise, et que son écriture n'est ni dans un exercice clos ou antérieur à un exercice clos, ni dans une période verrouillée ou déposée au décompte TVA, repassez-la en brouillon et revalidez-la : Kesh réécrit ses lignes différées sur ce compte. Sinon, ou si Kesh refuse ce geste, faites vérifier ce point avant de la payer.",
+        ),
+        (PieceRef::SupplierInvoice(_), _) => (
+            "supplier-invoices-pay-vat-deferred-inconsistent",
+            "Le différé de TVA de cette facture fournisseur ne se solde pas (code { $code }) : Kesh ne peut pas écrire l'impôt préalable de ce paiement. Si la facture n'est ni retenue par un lot de paiement, ni rapprochée d'une transaction bancaire, qu'aucun changement entre contre-prestations convenues et reçues ne l'a reprise, et que son écriture n'est ni dans un exercice clos ou antérieur à un exercice clos, ni dans une période verrouillée ou déposée au décompte TVA, repassez-la en brouillon puis revalidez-la : Kesh réécrit ses lignes différées. Sinon, ou si Kesh refuse ce geste, faites vérifier ce point avant de la payer.",
+        ),
     }
 }
 
@@ -1218,10 +1342,52 @@ pub enum AppError {
     VatCodeDuplicate { code: String },
 
     /// Story tva1-1a (AC-11) — code TVA employé : il ne se supprime pas, et ne
-    /// change ni de genre, ni de chiffre, ni de catégorie, ni de méthodes → `409
-    /// VAT_CODE_IN_USE`, `details: { id }`.
+    /// change ni de genre, ni de chiffre, ni de catégorie, ni de méthodes, ni
+    /// d'activité (Story 86-1b) → `409 VAT_CODE_IN_USE`, `details: { id }`.
     #[error("Le code TVA {id} est employé")]
     VatCodeInUse { id: i64 },
+
+    /// Story 86-1b (AC-4) — activité refusée par `valider_activite` → `400
+    /// VAT_ACTIVITY_INVALID`, `details: { field, reason }`.
+    #[error("Activité TVA invalide ({field} : {reason})")]
+    VatActivityInvalid {
+        field: &'static str,
+        reason: &'static str,
+    },
+
+    /// Story 86-1b (AC-4, C-1-9) — numéro d'activité déjà pris dans la société →
+    /// `409 VAT_ACTIVITY_DUPLICATE`, `details: { activityNumber }`.
+    #[error("Le numéro d'activité {activity_number} existe déjà")]
+    VatActivityDuplicate { activity_number: String },
+
+    /// Story 86-1b (AC-4, C-1-9) — activité absente ou d'une autre société →
+    /// `404 VAT_ACTIVITY_NOT_FOUND`.
+    #[error("Activité TVA introuvable")]
+    VatActivityNotFound,
+
+    /// Story 86-1b (AC-4, Q-1-3) — `DELETE` d'une activité employée, ou `PUT`
+    /// qui change le numéro d'une activité employée → `409 VAT_ACTIVITY_IN_USE`,
+    /// `details: { id }`.
+    #[error("L'activité TVA {id} est employée")]
+    VatActivityInUse { id: i64 },
+
+    /// Story 86-1b (AC-4) — taux net refusé par `valider_taux_net` → `400
+    /// VAT_NET_RATE_INVALID`, `details: { field, reason }`.
+    #[error("Taux net invalide ({field} : {reason})")]
+    VatNetRateInvalid {
+        field: &'static str,
+        reason: &'static str,
+    },
+
+    /// Story 86-1b (AC-4, C-1-3) — taux d'un code technique différent de celui
+    /// de la norme → `400 VAT_NET_RATE_TECHNICAL_MISMATCH`, `details: {
+    /// activityNumber, expectedRate, rate }` (chaînes décimales en pour-cent).
+    #[error("Le code technique {activity_number} porte le taux {expected_rate} %")]
+    VatNetRateTechnicalMismatch {
+        activity_number: String,
+        expected_rate: rust_decimal::Decimal,
+        rate: rust_decimal::Decimal,
+    },
 
     /// Story 83-1b (AC-2, C-1-3) — le formulaire de décompte de la TVA (ou la
     /// liste des périodes) n'est pas servi pour cette année ou cette période :
@@ -1277,6 +1443,19 @@ pub enum AppError {
     #[error("Concordance annuelle : accusé d'irréversibilité requis ({year})")]
     VatAnnualIrreversible { year: i32 },
 
+    /// Story 86-9 (revue P1 du point bloquant ; **provisoire**, à confirmer par le
+    /// décideur TVA) — le décompte ne compte pas des lignes que Kesh ne sait pas
+    /// faire compter, et le dépôt n'en porte pas la confirmation : `409
+    /// VAT_RETURN_LINES_NOT_COUNTED`, `details: { lines: [avertissement],
+    /// turnoverTooLow, turnoverNotReduced }`
+    /// (`entryId`, `entryNumber`, `lineId`, `amount`, `turnoverGap`, `reason`,
+    /// `obstacles`…), `turnoverTooLow`, `turnoverNotReduced`. Le fichier XML d'une
+    /// période rend le même refus.
+    #[error("Décompte de TVA : {} ligne(s) non comptée(s) à confirmer", .lines.len())]
+    VatReturnLinesNotCounted {
+        lines: Vec<kesh_core::accounting::vat_returns::AvertissementInstantane>,
+    },
+
     /// Story 83-5b (AC-3) — le formulaire porte au moins un avertissement
     /// bloquant : `409 VAT_XML_FORM_NOT_FILEABLE`, `details: { warnings: [{
     /// code, title, lineId, count }] }` (une entrée par code).
@@ -1291,6 +1470,48 @@ pub enum AppError {
         errors: Vec<crate::services::vat_xml::ConstatRendu>,
         warnings: Vec<crate::services::vat_xml::ConstatRendu>,
     },
+
+    /// Story 87-3a (AC-7, C-3a-17) — aucune transition convenu ↔ reçu ne se
+    /// confirme pour l'année : `400 VAT_TRANSITION_NOT_APPLICABLE`, `details {
+    /// reason }` (`year_not_set`, `previous_year_not_set`, `same_consideration`,
+    /// `method_not_served`, `not_registered_at_date`).
+    #[error("Transition de mode de TVA non applicable : {reason}")]
+    VatTransitionNotApplicable { reason: &'static str },
+
+    /// Story 87-3a (AC-7, C-3a-12) — confirmation avant le 1er janvier de
+    /// l'année : `409 VAT_TRANSITION_NOT_YET_DUE`, `details { year, entryDate }`.
+    #[error("Transition de mode de TVA pas encore due : {year}")]
+    VatTransitionNotYetDue {
+        year: i32,
+        entry_date: chrono::NaiveDate,
+    },
+
+    /// Story 87-3a (AC-7, C-3a-5) — une transition est déjà active pour
+    /// l'année : `409 VAT_TRANSITION_ALREADY_POSTED`, `details { year, entries }`.
+    #[error("Transition de mode de TVA déjà passée : {year}")]
+    VatTransitionAlreadyPosted {
+        year: i32,
+        entries: serde_json::Value,
+    },
+
+    /// Les transitions se confirment dans l'ordre des années : `409
+    /// VAT_TRANSITION_OUT_OF_ORDER`, `details { year, blockingYear, reason, pieces }`
+    /// (`earlier_transition_pending` : confirmer d'abord celle de `blockingYear` ;
+    /// `later_transition_posted` : contre-passer d'abord la sienne).
+    #[error("Transition de mode de TVA hors ordre : {year}, {blocking_year}")]
+    VatTransitionOutOfOrder {
+        year: i32,
+        blocking_year: i32,
+        reason: &'static str,
+        /// Les pièces que les deux transitions concernent.
+        pieces: Vec<crate::services::transition_tva::PieceNommee>,
+    },
+
+    /// Story 87-3a (AC-7, C-3a-7) — la proposition a changé depuis sa lecture
+    /// (empreinte différente) : `409 VAT_TRANSITION_PROPOSAL_CHANGED`, `details {
+    /// year }`.
+    #[error("Proposition de transition changée : {year}")]
+    VatTransitionProposalChanged { year: i32 },
 
     /// Story 84-3a (AC-14, C-3a-15, C-0-10) — décompte de TVA introuvable, ou
     /// d'une autre société (aucune fuite d'existence) : `404
@@ -1372,6 +1593,33 @@ pub enum AppError {
     /// VAT_RETURN_PAID`, `details: { paymentEntryId }`.
     #[error("Décompte de TVA payé : {payment_entry_id}")]
     VatReturnPaid { payment_entry_id: i64 },
+
+    /// Story 87-5a (AC-9) — acompte de TVA introuvable, ou d'une autre société
+    /// (aucune fuite d'existence) : `404 VAT_INSTALMENT_NOT_FOUND`, `details:
+    /// { vatInstalmentId }`.
+    #[error("Acompte de TVA introuvable : {vat_instalment_id}")]
+    VatInstalmentNotFound { vat_instalment_id: i64 },
+
+    /// Story 87-5a (AC-9, C-5a-5) — l'acompte est payé (son paiement est
+    /// rapproché) : sa suppression et la modification de son échéance, de son
+    /// montant ou de sa référence sont refusées, la note seule reste
+    /// modifiable : `409 VAT_INSTALMENT_PAID`, `details: { vatInstalmentId,
+    /// paymentEntryId }`.
+    #[error("Acompte de TVA payé : {vat_instalment_id}")]
+    VatInstalmentPaid {
+        vat_instalment_id: i64,
+        payment_entry_id: i64,
+    },
+
+    /// Story 87-5a (AC-8, C-5a-6) — un acompte de la même année porte déjà ce
+    /// numéro : `409 VAT_INSTALMENT_SEQUENCE_TAKEN`, `details: { year,
+    /// sequence, existingId }`.
+    #[error("Acompte de TVA déjà saisi : {year} n° {sequence}")]
+    VatInstalmentSequenceTaken {
+        year: i32,
+        sequence: u32,
+        existing_id: Option<i64>,
+    },
 
     /// Story tva4b-3 (revue de code P2, L9) — un rectificatif dont la version
     /// remplacée manque (un invariant rompu) n'a pas de montant de comparaison :
@@ -1489,10 +1737,11 @@ pub enum AppError {
     },
 
     /// Story tva1-4a (AC-5, C-4-8) — rôle TVA différé (`base_deferred`,
-    /// `tax_deferred`) d'une ligne d'écriture : refusé par l'API jusqu'à TVA-7
-    /// (mode « contre-prestations reçues ») → `400
+    /// `tax_deferred`) d'une ligne d'écriture saisie ou de ses attributs : refusé
+    /// (Story 87-1a, C-1a-9 : les rôles différés ne sont écrits que par Kesh, à la
+    /// validation des pièces d'une année en contre-prestations reçues) → `400
     /// VAT_ROLE_DEFERRED_NOT_SUPPORTED`, `details: { line }` (rang 1-based).
-    #[error("Rôle TVA différé non pris en charge (ligne {line})")]
+    #[error("Rôle TVA différé refusé à la saisie (ligne {line})")]
     VatRoleDeferredNotSupported { line: usize },
 
     /// Story tva1-3 (AC-12) — refus de droit d'un réglage TVA :
@@ -2435,6 +2684,11 @@ fn line_message(key: &str, line: usize, suite: &str) -> String {
     t_args(key, &format!("Ligne {line} : {suite}"), &args)
 }
 
+/// `details.reason` de `VAT_CODE_NOT_VALID_FOR_METHOD` et de
+/// `VAT_TAX_LINE_NOT_ALLOWED` quand l'écriture refusée règle ou solde une pièce en
+/// attente (`RefusTva::piece_en_attente`) ; lu par `failed-proposal-label.ts`.
+const REASON_DEFERRED_DOCUMENT: &str = "deferred_document";
+
 /// Story tva1-4b (AC-4) — statut, code, message traduit et `details` d'un refus
 /// de fond d'une écriture codée ([`DbError::VatLineRefused`]). `None` pour
 /// toute autre variante. Une seule table pour la réponse HTTP et pour un futur
@@ -2443,7 +2697,8 @@ fn line_message(key: &str, line: usize, suite: &str) -> String {
 /// `details` : `{ line }`, plus `group` pour les refus de groupe (rangs 9 et
 /// 10) et `reason` (`not_registered` / `year_not_set`) pour le rang 3, qui a
 /// deux messages (C-4b-v1-2) : une société inscrite dont l'année n'est pas
-/// réglée ne doit pas lire qu'elle n'est pas assujettie.
+/// réglée ne doit pas lire qu'elle n'est pas assujettie ; `reason` =
+/// `deferred_document` aux rangs 4 et 5 pour une pièce en attente.
 pub(crate) fn vat_line_db_refusal(
     e: &DbError,
 ) -> Option<(StatusCode, &'static str, String, serde_json::Value)> {
@@ -2454,6 +2709,17 @@ pub(crate) fn vat_line_db_refusal(
     };
     let line = r.ligne;
     let mut details = serde_json::json!({ "line": line });
+    // Règlement ou solde d'une pièce en attente (contre-prestations reçues) dans
+    // une année en TDFN ou au taux forfaitaire : ni le code ni la ligne ne sont du
+    // ressort de l'utilisateur ; le message dit la marche à suivre. Code inchangé.
+    if r.piece_en_attente {
+        details["reason"] = REASON_DEFERRED_DOCUMENT.into();
+        let message = t(
+            "error-vat-line-deferred-document",
+            "Cette facture a été écrite en contre-prestations reçues et sa TVA attend encore son règlement : Kesh ne la règle pas et ne solde pas son reste à une date d’une année au taux de la dette fiscale nette (TDFN) ou au taux forfaitaire. Datez le règlement au plus tard du dernier jour de la dernière année en méthode effective : pour tout le reste dû, par un compte interne de bilan créé pour cela ; l’argent reçu ou payé ensuite se passe contre ce compte. Un escompte ou une perte se date de même. Une facture prise dans un lot de paiement en sort d’abord : lot annulé, ou facture libérée par un administrateur. Voir le manuel, « Limites connues des contre-prestations reçues ».",
+        );
+        return Some((StatusCode::BAD_REQUEST, r.code.as_str(), message, details));
+    }
     let par_ligne = |key: &str, suite: &str| line_message(key, line, suite);
     let message = match r.code {
         C::CodeNotFound => par_ligne(
@@ -2524,6 +2790,41 @@ pub(crate) fn vat_line_db_refusal(
                 &format!("Groupe {group}, ligne {line} : {suite}"),
                 &args,
             )
+        }
+        // Story 86-3b (AC-3) — l'activité d'une ligne d'exportation : trois
+        // raisons, un message chacune, `details.reason`.
+        C::LineActivityNotAllowed => {
+            use kesh_core::accounting::vat_lines::MotifActivite;
+            let motif = r.motif_activite.unwrap_or(MotifActivite::Code);
+            details["reason"] = motif.as_str().into();
+            match motif {
+                MotifActivite::Role => par_ligne(
+                    "error-vat-line-activity-role",
+                    "seule la ligne de base d’une exportation porte une activité.",
+                ),
+                MotifActivite::Code => par_ligne(
+                    "error-vat-line-activity-code",
+                    "une activité ne se pose que sur une vente au chiffre 220 (prestations exonérées, exportations).",
+                ),
+                MotifActivite::Methode => par_ligne(
+                    "error-vat-line-activity-method",
+                    "une activité ne se pose qu’en TDFN ou au taux forfaitaire.",
+                ),
+            }
+        }
+        // Story 86-3b (AC-3) — l'activité n'est pas une activité de la société :
+        // le code de 86-1b, en 404, `details { line, id }`.
+        C::ActivityNotFound => {
+            details["id"] = r.activite.into();
+            return Some((
+                StatusCode::NOT_FOUND,
+                r.code.as_str(),
+                par_ligne(
+                    "error-vat-line-activity-not-found",
+                    "cette activité TVA n’existe pas.",
+                ),
+                details,
+            ));
         }
     };
     Some((StatusCode::BAD_REQUEST, r.code.as_str(), message, details))
@@ -2754,6 +3055,9 @@ pub(crate) fn vat_document_refusal(
             ligne: line,
             groupe: None,
             motif_non_assujetti: None,
+            motif_activite: None,
+            activite: None,
+            piece_en_attente: false,
         });
         vat_line_db_refusal(&refus).map(|r| r.2).unwrap_or_default()
     };
@@ -2841,6 +3145,57 @@ pub(crate) fn vat_document_refusal(
                         "proposedVatCodeId": l.proposed_vat_code_id,
                         "proposedSource": l.proposed_source,
                     })).collect::<Vec<_>>(),
+                }),
+            )
+        }
+        // Story 86-4c (AC-5) — le code nommé, et le remède (où donner une
+        // activité au code).
+        R::CodeWithoutActivity {
+            line,
+            vat_code_id,
+            vat_code,
+        } => {
+            let mut args = FluentArgs::new();
+            args.set("line", *line as i64);
+            args.set("code", vat_code.clone());
+            (
+                t_args(
+                    "error-vat-line-code-without-activity",
+                    &format!(
+                        "Ligne {line} : le code TVA « {vat_code} » est une vente imposable sans activité ; au taux de la dette fiscale nette ou au taux forfaitaire, une vente imposable se comptabilise par le code de son activité. Un administrateur donne une activité à ce code dans Paramètres → Codes TVA, ou choisissez un code d’activité."
+                    ),
+                    &args,
+                ),
+                serde_json::json!({
+                    "line": line,
+                    "vatCodeId": vat_code_id,
+                    "vatCode": vat_code,
+                    "reason": "activity_missing",
+                }),
+            )
+        }
+        // Story 86-4c (AC-16, art. 77 al. 3 et 97 al. 3 OTVA) — l'option.
+        R::OptionNotAllowed {
+            line,
+            vat_code_id,
+            vat_code,
+        } => {
+            let mut args = FluentArgs::new();
+            args.set("line", *line as i64);
+            args.set("code", vat_code.clone());
+            (
+                t_args(
+                    "error-vat-line-option-not-allowed",
+                    &format!(
+                        "Ligne {line} : le code TVA « {vat_code} » est une vente imposée par option ; Kesh n’admet pas l’option sous la méthode des taux de la dette fiscale nette ni sous celle des taux forfaitaires ; choisissez un code sans option."
+                    ),
+                    &args,
+                ),
+                serde_json::json!({
+                    "line": line,
+                    "vatCodeId": vat_code_id,
+                    "vatCode": vat_code,
+                    "reason": "option_not_allowed",
                 }),
             )
         }
@@ -3266,6 +3621,8 @@ pub(crate) fn vat_assistant_refusal(
                 | C::SaleCodeOnExpenseDebit
                 | C::GroupMixedCodes
                 | C::TaxLineWithoutBase => message_81_4b,
+                // Story 86-3b : l'assistant ne pose jamais d'activité.
+                C::LineActivityNotAllowed | C::ActivityNotFound => message_81_4b,
                 // Story 81-1c (fusion dans l'Epic 82) : un code d'une autre
                 // juridiction que `CH` — qui n'existe aujourd'hui qu'en fixture —
                 // recevrait le compte de TVA suisse désigné ; le refus de 81-4b
@@ -3432,11 +3789,11 @@ pub fn message_formulaire_indisponible(
         ),
         M::MethodNotServed => (
             "error-vat-form-unavailable-method-not-served",
-            "Le formulaire de décompte n’est servi qu’en méthode effective : la méthode réglée pour cette année n’est pas encore prise en charge.",
+            "Le décompte selon la méthode des taux forfaitaires n’est pas encore pris en charge : Kesh établit le décompte selon la méthode effective et selon la méthode des taux de la dette fiscale nette (TDFN).",
         ),
         M::ConsiderationNotServed => (
             "error-vat-form-unavailable-consideration-not-served",
-            "Le formulaire de décompte n’est servi que selon les contre-prestations convenues : le décompte selon les contre-prestations reçues n’est pas encore pris en charge.",
+            "Le décompte selon la méthode des taux de la dette fiscale nette (TDFN) n’est établi que selon les contre-prestations convenues : selon les contre-prestations reçues, il n’est pas encore pris en charge.",
         ),
     }
 }
@@ -3548,6 +3905,12 @@ pub(crate) fn vat_freeze_details(e: &DbError) -> Option<serde_json::Value> {
             period_start,
             period_end,
             attempted,
+        }
+        | DbError::VatTransitionPeriodFiled {
+            vat_return_id,
+            period_start,
+            period_end,
+            attempted,
         } => Some(serde_json::json!({
             "vatReturnId": vat_return_id,
             "periodStart": period_start.to_string(),
@@ -3616,6 +3979,27 @@ fn vat_freeze_message(e: &DbError) -> Option<String> {
                 "journal-entries-vat-period-filed",
                 &format!(
                     "La période de TVA du {debut} au {fin} est déposée : aucune ligne codée datée du {tentee} ne s'y crée, ne s'y modifie, ne s'y supprime ni ne s'y recode. Datez la correction dans une période ouverte, ou faites rouvrir le décompte par un administrateur."
+                ),
+                &args,
+            ))
+        }
+        // Story 87-7a (AC-1) — au contre-passer d'une transition, dater la
+        // correction ailleurs n'est pas possible : le texte dit la réouverture.
+        DbError::VatTransitionPeriodFiled {
+            period_start,
+            period_end,
+            ..
+        } => {
+            let (debut, fin) = (
+                kesh_i18n::format_date(period_start),
+                kesh_i18n::format_date(period_end),
+            );
+            args.set("periodStart", debut.clone());
+            args.set("periodEnd", fin.clone());
+            Some(t_args(
+                "journal-entries-reverse-transition-period-filed",
+                &format!(
+                    "Le décompte de la période du {debut} au {fin} est déposé. Un administrateur doit d'abord le rouvrir ; contre-passez ensuite la transition, puis déposez un rectificatif."
                 ),
                 &args,
             ))
@@ -4309,6 +4693,30 @@ fn designated_account_wrong_type_response(
         }
     });
     (StatusCode::BAD_REQUEST, Json(body)).into_response()
+}
+
+/// Les taux d'un message, **le nombre seul**, écrits chacun par
+/// [`kesh_core::accounting::vat::taux_court`] au séparateur décimal de la
+/// langue du message (« 8,1 » en français, « 8.1 » ailleurs, sans zéro final),
+/// et joints par « ; » en français (la virgule y est décimale), par « , »
+/// ailleurs. Le « % » est au gabarit, précédé d'une espace, dans les quatre
+/// langues : la forme de la Story 85-9 (#2053), celle des refus de taux hors
+/// vigueur. Employé par le refus `VAT_NET_RATE_TECHNICAL_MISMATCH` (Story
+/// 86-1b ; forme alignée sur 85-9, C-0-30 révisé).
+fn taux_d_un_message(rates: &[rust_decimal::Decimal], locale: Locale) -> String {
+    rates
+        .iter()
+        .map(|r| kesh_core::accounting::vat::taux_court(*r, locale.dir_name()))
+        .collect::<Vec<_>>()
+        .join(if locale == Locale::FrCh { " ; " } else { ", " })
+}
+
+/// Un taux en pour-cent, chaîne décimale à deux décimales (`"3.00"`, `"7.80"`),
+/// forme des taux nets de l'API (Story 86-1b, AC-4).
+pub(crate) fn pourcent_deux_decimales(d: &rust_decimal::Decimal) -> String {
+    let mut x = d.round_dp(2);
+    x.rescale(2);
+    x.to_string()
 }
 
 /// Réponse **400 `VAT_RATE_NOT_VALID_AT_DATE`** (Story tva1-2a, #395) : un ou
@@ -5954,12 +6362,107 @@ impl IntoResponse for AppError {
                         "code": "VAT_CODE_IN_USE",
                         "message": t(
                             "error-vat-code-in-use",
-                            "Ce code TVA est employé : il ne se supprime pas, et ne change ni de genre, ni de chiffre, ni de catégorie, ni de méthodes (il se désactive).",
+                            "Ce code TVA est employé : il ne se supprime pas, et ne change ni de genre, ni de chiffre, ni de catégorie, ni de méthodes, ni d'activité (il se désactive).",
                         ),
                         "details": { "id": id }
                     }
                 });
                 (StatusCode::CONFLICT, Json(body)).into_response()
+            }
+            // ----- Story 86-1b — les activités TVA et leurs taux nets -----
+            AppError::VatActivityInvalid { field, reason } => {
+                let mut args = FluentArgs::new();
+                args.set("reason", reason);
+                coded_response(
+                    StatusCode::BAD_REQUEST,
+                    "VAT_ACTIVITY_INVALID",
+                    t_args(
+                        "error-vat-activity-invalid",
+                        "L’activité TVA est invalide : le numéro a cinq chiffres (ou T suivi de quatre chiffres, code technique connu de la norme), le libellé est requis et compte au plus 128 caractères.",
+                        &args,
+                    ),
+                    serde_json::json!({ "field": field, "reason": reason }),
+                )
+            }
+            AppError::VatActivityDuplicate { activity_number } => {
+                let mut args = FluentArgs::new();
+                args.set("number", activity_number.clone());
+                coded_response(
+                    StatusCode::CONFLICT,
+                    "VAT_ACTIVITY_DUPLICATE",
+                    t_args(
+                        "error-vat-activity-duplicate",
+                        &format!(
+                            "L’activité numéro {activity_number} existe déjà dans la société."
+                        ),
+                        &args,
+                    ),
+                    serde_json::json!({ "activityNumber": activity_number }),
+                )
+            }
+            AppError::VatActivityNotFound => coded_response(
+                StatusCode::NOT_FOUND,
+                "VAT_ACTIVITY_NOT_FOUND",
+                t(
+                    "error-vat-activity-not-found",
+                    "Cette activité TVA n’existe pas.",
+                ),
+                serde_json::json!({}),
+            ),
+            AppError::VatActivityInUse { id } => coded_response(
+                StatusCode::CONFLICT,
+                "VAT_ACTIVITY_IN_USE",
+                t(
+                    "error-vat-activity-in-use",
+                    "Cette activité TVA est employée par un code TVA ou une ligne d’écriture : elle ne se supprime pas et son numéro ne change pas (elle se désactive).",
+                ),
+                serde_json::json!({ "id": id }),
+            ),
+            AppError::VatNetRateInvalid { field, reason } => {
+                let mut args = FluentArgs::new();
+                args.set("reason", reason);
+                coded_response(
+                    StatusCode::BAD_REQUEST,
+                    "VAT_NET_RATE_INVALID",
+                    t_args(
+                        "error-vat-net-rate-invalid",
+                        "Le taux net est invalide : méthode net_tax_rate ou flat_rate, taux supérieur à 0 et au plus 100, deux décimales au plus.",
+                        &args,
+                    ),
+                    serde_json::json!({ "field": field, "reason": reason }),
+                )
+            }
+            AppError::VatNetRateTechnicalMismatch {
+                activity_number,
+                expected_rate,
+                rate,
+            } => {
+                // Forme de 85-9 (C-0-30 révisé) : le nombre seul, au
+                // séparateur de la langue du message, le « % » au gabarit ;
+                // `details` garde les chaînes décimales de l'API (`"3.00"`).
+                let locale = locale_des_messages();
+                let attendu = taux_d_un_message(&[expected_rate], locale);
+                let recu = taux_d_un_message(&[rate], locale);
+                let mut args = FluentArgs::new();
+                args.set("number", activity_number.clone());
+                args.set("expected", attendu.clone());
+                args.set("rate", recu.clone());
+                coded_response(
+                    StatusCode::BAD_REQUEST,
+                    "VAT_NET_RATE_TECHNICAL_MISMATCH",
+                    t_args(
+                        "error-vat-net-rate-technical-mismatch",
+                        &format!(
+                            "Le code technique {activity_number} porte le taux fixé par la norme, {attendu} %, et non {recu} %."
+                        ),
+                        &args,
+                    ),
+                    serde_json::json!({
+                        "activityNumber": activity_number,
+                        "expectedRate": pourcent_deux_decimales(&expected_rate),
+                        "rate": pourcent_deux_decimales(&rate),
+                    }),
+                )
             }
             // ----- Story 83-1b — le formulaire de décompte -----
             AppError::VatFormUnavailable {
@@ -6065,6 +6568,31 @@ impl IntoResponse for AppError {
                     serde_json::json!({ "year": year }),
                 )
             }
+            AppError::VatReturnLinesNotCounted { lines } => {
+                let mut args = FluentArgs::new();
+                args.set("count", lines.len());
+                let omission =
+                    kesh_core::accounting::vat_form::OmissionDuChiffreDAffaires::des_ecarts(
+                        lines.iter().map(|l| l.turnover_gap),
+                    );
+                coded_response(
+                    StatusCode::CONFLICT,
+                    "VAT_RETURN_LINES_NOT_COUNTED",
+                    t_args(
+                        "error-vat-return-lines-not-counted",
+                        &format!(
+                            "Ce décompte ne compte pas {} ligne(s) : confirmez-le pour continuer.",
+                            lines.len()
+                        ),
+                        &args,
+                    ),
+                    serde_json::json!({
+                        "turnoverTooLow": omission.turnover_too_low,
+                        "turnoverNotReduced": omission.turnover_not_reduced,
+                        "lines": lines,
+                    }),
+                )
+            }
             AppError::VatXmlFormNotFileable { warnings } => coded_response(
                 StatusCode::CONFLICT,
                 "VAT_XML_FORM_NOT_FILEABLE",
@@ -6082,6 +6610,83 @@ impl IntoResponse for AppError {
                     "Le fichier XML ne peut pas être produit : l’AFC le refuserait pour les raisons listées.",
                 ),
                 serde_json::json!({ "errors": errors, "warnings": warnings }),
+            ),
+            // ----- Story 87-3a — la transition convenu ↔ reçu -----
+            AppError::VatTransitionNotApplicable { reason } => {
+                let (key, fallback) = vat_transition_not_applicable_text(reason);
+                coded_response(
+                    StatusCode::BAD_REQUEST,
+                    "VAT_TRANSITION_NOT_APPLICABLE",
+                    t(key, fallback),
+                    serde_json::json!({ "reason": reason }),
+                )
+            }
+            AppError::VatTransitionNotYetDue { year, entry_date } => coded_response(
+                StatusCode::CONFLICT,
+                "VAT_TRANSITION_NOT_YET_DUE",
+                t(
+                    "vat-transitions-not-yet-due",
+                    "Les corrections du changement de mode se confirment à partir du 1er janvier de l’année : Kesh les propose dès maintenant, sans les écrire.",
+                ),
+                serde_json::json!({ "year": year, "entryDate": entry_date }),
+            ),
+            AppError::VatTransitionAlreadyPosted { year, entries } => coded_response(
+                StatusCode::CONFLICT,
+                "VAT_TRANSITION_ALREADY_POSTED",
+                t(
+                    "vat-transitions-already-posted",
+                    "Les corrections du changement de mode de cette année sont déjà passées : pour les refaire, contre-passez d’abord leurs écritures.",
+                ),
+                serde_json::json!({ "year": year, "entries": entries }),
+            ),
+            AppError::VatTransitionOutOfOrder {
+                year,
+                blocking_year,
+                reason,
+                pieces,
+            } => {
+                let noms = crate::services::transition_tva::noms_des_pieces(&pieces);
+                let mut args = FluentArgs::new();
+                args.set("year", year.to_string());
+                args.set("blockingYear", blocking_year.to_string());
+                args.set("pieces", noms.clone());
+                let message = if reason == crate::services::transition_tva::BLOCKER_ANTERIEURE {
+                    t_args(
+                        "vat-transitions-earlier-pending",
+                        &format!(
+                            "Les corrections du changement de mode de {blocking_year} ne sont pas passées, et elles concernent aussi : {noms}. Confirmez-les d’abord, celles de {year} en dépendent."
+                        ),
+                        &args,
+                    )
+                } else {
+                    t_args(
+                        "vat-transitions-later-posted",
+                        &format!(
+                            "Les corrections du changement de mode de {blocking_year} sont déjà passées, et elles dépendent de celles de {year} pour : {noms}. Contre-passez d’abord leurs écritures, confirmez {year}, puis confirmez de nouveau {blocking_year}."
+                        ),
+                        &args,
+                    )
+                };
+                coded_response(
+                    StatusCode::CONFLICT,
+                    "VAT_TRANSITION_OUT_OF_ORDER",
+                    message,
+                    serde_json::json!({
+                        "year": year,
+                        "blockingYear": blocking_year,
+                        "reason": reason,
+                        "pieces": pieces,
+                    }),
+                )
+            }
+            AppError::VatTransitionProposalChanged { year } => coded_response(
+                StatusCode::CONFLICT,
+                "VAT_TRANSITION_PROPOSAL_CHANGED",
+                t(
+                    "vat-transitions-proposal-changed",
+                    "La proposition a changé depuis son affichage (un règlement, une pièce ou un compte a bougé) : relisez-la avant de confirmer.",
+                ),
+                serde_json::json!({ "year": year }),
             ),
             // ----- Story 84-3a — les décomptes déposés -----
             AppError::VatReturnNotFound { vat_return_id } => coded_response(
@@ -6225,6 +6830,56 @@ impl IntoResponse for AppError {
                 ),
                 serde_json::json!({ "paymentEntryId": payment_entry_id }),
             ),
+            // ----- Story 87-5a — les acomptes -----
+            AppError::VatInstalmentNotFound { vat_instalment_id } => coded_response(
+                StatusCode::NOT_FOUND,
+                "VAT_INSTALMENT_NOT_FOUND",
+                t(
+                    "error-vat-instalment-not-found",
+                    "Cet acompte de TVA n’existe pas.",
+                ),
+                serde_json::json!({ "vatInstalmentId": vat_instalment_id }),
+            ),
+            AppError::VatInstalmentPaid {
+                vat_instalment_id,
+                payment_entry_id,
+            } => coded_response(
+                StatusCode::CONFLICT,
+                "VAT_INSTALMENT_PAID",
+                t(
+                    "error-vat-instalment-paid",
+                    "Le paiement de cet acompte est rapproché : il ne se supprime plus, et son échéance, son montant et sa référence ne se changent plus (la note reste modifiable). Annulez d’abord le rapprochement du paiement.",
+                ),
+                serde_json::json!({
+                    "vatInstalmentId": vat_instalment_id,
+                    "paymentEntryId": payment_entry_id,
+                }),
+            ),
+            AppError::VatInstalmentSequenceTaken {
+                year,
+                sequence,
+                existing_id,
+            } => {
+                let mut args = FluentArgs::new();
+                args.set("year", year.to_string());
+                args.set("sequence", sequence.to_string());
+                coded_response(
+                    StatusCode::CONFLICT,
+                    "VAT_INSTALMENT_SEQUENCE_TAKEN",
+                    t_args(
+                        "error-vat-instalment-sequence-taken",
+                        &format!(
+                            "L’acompte n° {sequence} de {year} est déjà saisi : modifiez-le, ou supprimez-le avant d’en saisir un autre."
+                        ),
+                        &args,
+                    ),
+                    serde_json::json!({
+                        "year": year,
+                        "sequence": sequence,
+                        "existingId": existing_id,
+                    }),
+                )
+            }
             AppError::VatReturnSupersededMissing { vat_return_id } => coded_response(
                 StatusCode::CONFLICT,
                 "VAT_RETURN_SUPERSEDED_MISSING",
@@ -6452,7 +7107,7 @@ impl IntoResponse for AppError {
                 "VAT_ROLE_DEFERRED_NOT_SUPPORTED",
                 t(
                     "error-vat-role-deferred-not-supported",
-                    "Les rôles TVA différés (base_deferred, tax_deferred) ne sont pas encore pris en charge : employez base ou tax.",
+                    "Les rôles TVA différés (base_deferred, tax_deferred) sont écrits par Kesh seul, à la validation des pièces d'une année en contre-prestations reçues : employez base ou tax.",
                 ),
                 serde_json::json!({ "line": line }),
             ),
@@ -8376,6 +9031,11 @@ impl IntoResponse for AppError {
                             "journal-entries-modify-blocked-lettered",
                             "Cette écriture est lettrée : délettrez-la d'abord.",
                         ),
+                        // Story 87-3a (D-18) — l'écriture de transition TVA.
+                        ModificationGuard::VatTransitionEntry { .. } => (
+                            "journal-entries-modify-blocked-vat-transition",
+                            "Cette écriture appartient à une transition TVA (art. 106 OTVA) : elle ne se modifie ni ne se supprime. Une transition se défait par la contre-passation de ses écritures.",
+                        ),
                     };
                     // ⛔ Revue de code P1 (B-5) : la marque ne réemploie PAS
                     // `details.documentNumber`, qui porte un numéro de pièce dans
@@ -8546,7 +9206,7 @@ impl IntoResponse for AppError {
                     fiscal_year_name,
                 } => {
                     let fallback = format!(
-                        "« {fiscal_year_name} », postérieur, est clôturé (le plus proche), et son bilan reprend tout ce qui le précède : aucune écriture datée avant sa date de début ne peut être enregistrée, modifiée ni supprimée tant qu’il l’est. Une écriture existante se corrige par une contre-passation ; sinon, un administrateur rouvre les exercices postérieurs clôturés, en commençant par le plus récent."
+                        "« {fiscal_year_name} », postérieur, est clôturé (le plus proche), et son bilan reprend tout ce qui le précède : aucune écriture datée avant sa date de début ne peut être enregistrée, modifiée ni supprimée tant qu’il l’est. Une écriture existante se corrige en général par une contre-passation datée du jour, sauf une transition TVA ; sinon, un administrateur rouvre les exercices postérieurs clôturés, en commençant par le plus récent."
                     );
                     later_fiscal_year_closed_response(
                         "LATER_FISCAL_YEAR_CLOSED",
@@ -9080,6 +9740,167 @@ impl IntoResponse for AppError {
                     });
                     (StatusCode::CONFLICT, Json(body)).into_response()
                 }
+                // Story 87-1a (AC-12, registre C-0-3) — le compte différé d'une
+                // pièce d'une année en contre-prestations reçues : aucun, ou
+                // plusieurs. 400 ; le message nomme le rôle et renvoie au plan
+                // comptable.
+                DbError::VatDeferredAccountMissing { role } => coded_response(
+                    StatusCode::BAD_REQUEST,
+                    "VAT_DEFERRED_ACCOUNT_MISSING",
+                    message_compte_differe(
+                        "error-vat-deferred-account-missing",
+                        "Aucun compte ne porte ce rôle de compte différé : attribuez-le à un seul compte actif, imputable, en CHF (Plan comptable).",
+                        role,
+                    ),
+                    serde_json::json!({ "accountRole": role.as_str() }),
+                ),
+                DbError::VatDeferredAccountAmbiguous { role, account_ids } => coded_response(
+                    StatusCode::BAD_REQUEST,
+                    "VAT_DEFERRED_ACCOUNT_AMBIGUOUS",
+                    message_compte_differe(
+                        "error-vat-deferred-account-ambiguous",
+                        "Plusieurs comptes portent ce rôle de compte différé : ne le laissez qu'à un seul compte actif, imputable, en CHF (Plan comptable).",
+                        role,
+                    ),
+                    serde_json::json!({ "accountRole": role.as_str(), "accountIds": account_ids }),
+                ),
+                // Story 87-3a (AC-11, AC-16, C-3a-10) — un geste qui contre-passe
+                // l'origine d'une pièce transitionnée (art. 106 OTVA) : un texte
+                // par geste, mêmes clés que l'écran (87-3b).
+                DbError::VatTransitionPostedForPiece {
+                    geste,
+                    piece,
+                    journal_entry_ids,
+                } => coded_response(
+                    StatusCode::CONFLICT,
+                    "VAT_TRANSITION_POSTED_FOR_PIECE",
+                    vat_transition_posted_message(&geste),
+                    vat_transition_posted_details(piece, &journal_entry_ids, geste.avant()),
+                ),
+                // Story 87-7a (AC-6) — la contre-passation à confirmer.
+                DbError::VatTransitionEntrySettled(depuis) => {
+                    let mut args = FluentArgs::new();
+                    let piece = depuis.piece_label.clone();
+                    args.set("piece", piece.clone());
+                    coded_response(
+                        StatusCode::CONFLICT,
+                        "VAT_TRANSITION_ENTRY_SETTLED",
+                        t_args(
+                            "journal-entries-reverse-transition-settled",
+                            &format!(
+                                "Depuis cette transition, la facture {piece} a été réglée, soldée, annulée ou reprise. Contre-passer cette écriture seule ferait compter sa TVA ou son montant deux fois, ou pas du tout."
+                            ),
+                            &args,
+                        ),
+                        depuis.details(),
+                    )
+                }
+                // Story 87-8 — la validation à confirmer : le texte du cas, montré tel
+                // quel dans la fenêtre de validation.
+                DbError::VatStatusToConfirm(avis) => {
+                    use kesh_core::accounting::vat_settings::MotifNonAssujetti;
+                    let montant = format!(
+                        "CHF {}",
+                        kesh_i18n::formatting::format_money(&avis.vat_amount)
+                    );
+                    let annee = avis.year.to_string();
+                    let (cle, repli) = match avis.reason {
+                        MotifNonAssujetti::HorsInscription => (
+                            "error-vat-status-not-registered",
+                            format!(
+                                "Cette facture porte {montant} de TVA, mais selon les réglages TVA de Kesh, votre société n'est pas inscrite à la TVA à cette date. La TVA mentionnée sur une facture est en principe due à l'AFC. Mettez les lignes à 0 %, ou complétez l'inscription dans Paramètres → TVA. Si la prestation date d'avant la fin de l'assujettissement, vous pouvez valider quand même ; mais Kesh ne reporte cette TVA dans aucun décompte : vérifiez qu'elle figure dans votre décompte final, sinon déclarez-la vous-même."
+                            ),
+                        ),
+                        MotifNonAssujetti::AnneeNonReglee => (
+                            "error-vat-status-year-not-set",
+                            format!(
+                                "Votre société est inscrite à la TVA, mais les réglages TVA de {annee} manquent. Si vous validez maintenant, cette facture n'entrera pas dans les chiffres de votre décompte. Complétez d'abord l'année {annee} dans Paramètres → TVA."
+                            ),
+                        ),
+                    };
+                    let mut args = FluentArgs::new();
+                    args.set("amount", montant);
+                    args.set("year", annee);
+                    coded_response(
+                        StatusCode::CONFLICT,
+                        "VAT_STATUS_TO_CONFIRM",
+                        t_args(cle, &repli, &args),
+                        avis.details(),
+                    )
+                }
+                // Story 87-7b1 (AC-9) — le compte de TVA d'une pièce a perdu son
+                // rôle : le code de la garde des lignes, un texte propre.
+                DbError::VatTransitionAccountWithoutRole {
+                    line,
+                    account_number,
+                    piece_label,
+                } => {
+                    let mut args = FluentArgs::new();
+                    args.set("account", account_number.clone());
+                    args.set("piece", piece_label.clone());
+                    coded_response(
+                        StatusCode::BAD_REQUEST,
+                        "VAT_TAX_LINE_NOT_ON_VAT_ACCOUNT",
+                        t_args(
+                            "error-vat-transition-account-without-role",
+                            &format!(
+                                "Le compte {account_number} n'a plus le rôle de TVA : la facture {piece_label} ne peut pas être reprise. Rendez-lui ce rôle dans le Plan comptable le temps de confirmer, puis remettez-le au compte actuel."
+                            ),
+                            &args,
+                        ),
+                        serde_json::json!({
+                            "line": line,
+                            "accountNumber": account_number,
+                            "pieceLabel": piece_label,
+                        }),
+                    )
+                }
+                // Story 87-7a (AC-2) — la route « exercice suivant » : le code de la
+                // garde d'écriture, un texte propre.
+                DbError::VatTransitionEntryOwnDate => coded_response(
+                    StatusCode::CONFLICT,
+                    "VAT_TRANSITION_ENTRY",
+                    t(
+                        "journal-entries-reverse-transition-own-date",
+                        "Une écriture de transition TVA se contre-passe à sa propre date : employez « Contre-passer ».",
+                    ),
+                    serde_json::Value::Null,
+                ),
+                // Story 87-2a (AC-12, AC-18) — le différé de TVA d'une facture
+                // écrite en contre-prestations reçues ne se solde pas au
+                // règlement : 409 (l'état des livres est en cause) ; le message
+                // nomme le code (`details.vatCode`), le remède est de corriger
+                // les lignes différées.
+                DbError::VatDeferredBalanceInconsistent {
+                    piece,
+                    vat_code_id,
+                    vat_code,
+                    tax_remaining,
+                    base_remaining,
+                    reason,
+                } => {
+                    let mut args = FluentArgs::new();
+                    args.set("code", vat_code.clone());
+                    // Story 87-2b (AC-15) — le texte suit la pièce : la fiche et le
+                    // lot d'une facture fournisseur ont le leur. Story 87-6a1
+                    // (AC-1) — et le motif : une clé par (pièce, motif).
+                    let (cle, repli) = texte_differe_incoherent(piece, reason);
+                    let message = t_args(cle, &repli.replace("{ $code }", &vat_code), &args);
+                    coded_response(
+                        StatusCode::CONFLICT,
+                        "VAT_DEFERRED_BALANCE_INCONSISTENT",
+                        message,
+                        vat_deferred_balance_details(
+                            piece.details_key(),
+                            piece.id(),
+                            vat_code_id,
+                            &vat_code,
+                            tax_remaining,
+                            base_remaining,
+                            reason,
+                        ),
+                    )
+                }
                 // Story 15-6b (#474) — un règlement viserait le compte qu'il
                 // solde. 400 (la donnée proposée est invalide), un code pour les
                 // quatre rôles ; le message suit le rôle (le remède diffère).
@@ -9201,7 +10022,9 @@ impl IntoResponse for AppError {
                         // produits ici.
                         SettlementCancelBlocker::SupplierInvoiceDraft
                         | SettlementCancelBlocker::SupplierInvoiceCancelled
-                        | SettlementCancelBlocker::SupplierInvoiceInPaymentBatch => {
+                        | SettlementCancelBlocker::SupplierInvoiceInPaymentBatch
+                        | SettlementCancelBlocker::SupplierInvoicePaidWithVatTransfer
+                        | SettlementCancelBlocker::VatTransitionPostedForPiece => {
                             supplier_invoice_cancel_blocked_text(blocker)
                         }
                     };
@@ -9527,6 +10350,7 @@ impl IntoResponse for AppError {
                 // les lots (`vat_freeze_details`).
                 e @ (DbError::VatReturnFrozen { .. }
                 | DbError::VatPeriodFiled { .. }
+                | DbError::VatTransitionPeriodFiled { .. }
                 | DbError::VatRateFrozen { .. }) => {
                     let body = serde_json::json!({
                         "error": {
@@ -9640,7 +10464,7 @@ impl IntoResponse for AppError {
                     "FISCAL_YEAR_CLOSED",
                     &t(
                         "error-fiscal-year-closed-generic",
-                        "L'exercice comptable est clôturé — aucune écriture ne peut y être ajoutée, modifiée ou supprimée (CO art. 957-964).",
+                        "L'exercice comptable est clôturé — aucune écriture ne peut y être ajoutée, modifiée ou supprimée (CO art. 957-964). Pour pouvoir y écrire, un administrateur doit rouvrir les exercices clôturés jusqu'à celui-ci, en commençant par le plus récent.",
                     ),
                 ),
                 DbError::InactiveOrInvalidAccounts => build_response(
@@ -10126,10 +10950,124 @@ fn reconciliation_cancel_blocked_text(
         // produits par un dé-rapprochement ; le `match` reste exhaustif.
         SettlementCancelBlocker::SupplierInvoiceDraft
         | SettlementCancelBlocker::SupplierInvoiceCancelled
-        | SettlementCancelBlocker::SupplierInvoiceInPaymentBatch => {
+        | SettlementCancelBlocker::SupplierInvoiceInPaymentBatch
+        | SettlementCancelBlocker::SupplierInvoicePaidWithVatTransfer
+        | SettlementCancelBlocker::VatTransitionPostedForPiece => {
             supplier_invoice_cancel_blocked_text(blocker)
         }
     }
+}
+
+/// Story 87-3a (AC-16) — clé FTL et repli fr-CH de
+/// `VAT_TRANSITION_NOT_APPLICABLE`, un message par valeur de `details.reason`.
+fn vat_transition_not_applicable_text(reason: &str) -> (&'static str, &'static str) {
+    match reason {
+        "year_not_set" => (
+            "vat-transitions-not-applicable-year-not-set",
+            "L’année n’a pas de réglage TVA : réglez-la d’abord (Paramètres TVA).",
+        ),
+        "previous_year_not_set" => (
+            "vat-transitions-not-applicable-previous-year-not-set",
+            "L’année précédente n’a pas de réglage TVA : sans elle, Kesh ne sait pas s’il y a un changement de mode.",
+        ),
+        "same_consideration" => (
+            "vat-transitions-not-applicable-same-consideration",
+            "Le mode de décompte est le même que l’année précédente : il n’y a aucune correction à passer.",
+        ),
+        "method_not_served" => (
+            "vat-transitions-not-applicable-method-not-served",
+            "Kesh ne propose pas encore les corrections d’un changement de méthode, ni celles d’une année hors méthode effective.",
+        ),
+        _ => (
+            "vat-transitions-not-applicable-not-registered-at-date",
+            "La société n’est pas inscrite à la TVA au 1er janvier de l’année : aucune correction ne se confirme.",
+        ),
+    }
+}
+
+/// Story 87-3a (AC-16) — le message du refus `VAT_TRANSITION_POSTED_FOR_PIECE`,
+/// **un texte par geste**, chaque clé dans la famille serveur de son geste (les
+/// deux premières partagées avec l'écran, 87-3b) ; les replis disent mot pour mot
+/// le FTL fr-CH.
+fn vat_transition_posted_message(
+    geste: &kesh_db::repositories::vat_mode_transitions::GesteSurPiece,
+) -> String {
+    use kesh_db::repositories::vat_mode_transitions::GesteSurPiece as G;
+    let (key, fallback) = match geste {
+        G::Reglement(a) => return message_avant_transition(a),
+        G::AnnulationFournisseur => supplier_invoice_cancel_blocked_text(
+            SettlementCancelBlocker::VatTransitionPostedForPiece,
+        ),
+        G::BrouillonFournisseur => (
+            "error-supplier-invoice-unvalidate-blocked-vat-transition-posted-for-piece",
+            "Une écriture de transition TVA (art. 106 OTVA) porte sur cette facture : contre-passez-la d'abord.",
+        ),
+        G::DevalidationFacture => (
+            "error-invoice-unvalidate-blocked-vat-transition-posted-for-piece",
+            "Une écriture de transition TVA (art. 106 OTVA) porte sur cette facture. Émettez un avoir, ou contre-passez d'abord la transition.",
+        ),
+        G::Avoir(a) => return message_avoir_avant_transition(a),
+        G::AvoirSansCode => (
+            "error-credit-note-without-code-after-vat-transition",
+            "Kesh ne peut pas corriger la TVA de cette facture : à cette date, il écrirait l'avoir sans code TVA. Vérifiez que les codes TVA de la facture sont actifs, que le compte de TVA a son rôle et que la méthode de l'année est la méthode effective ; sinon, faites vérifier ce point.",
+        ),
+    };
+    t(key, fallback)
+}
+
+/// Story 87-7c (AC-2) — les `details` de `VAT_TRANSITION_POSTED_FOR_PIECE` : la
+/// seule source pour la réponse HTTP, le `failed[]` du rapprochement et le refus
+/// d'un groupe. `pieceLabel` et `notBefore` : pour un règlement ou un solde.
+pub(crate) fn vat_transition_posted_details(
+    piece: kesh_db::repositories::vat_transfert::PieceRef,
+    journal_entry_ids: &[i64],
+    avant: Option<&kesh_db::repositories::vat_mode_transitions::AvantTransition>,
+) -> serde_json::Value {
+    let pt = kesh_db::repositories::vat_mode_transitions::piece_transition(piece);
+    let mut v = serde_json::json!({
+        "pieceKind": pt.genre.as_str(),
+        "pieceId": pt.id,
+        "journalEntryIds": journal_entry_ids,
+    });
+    if let (Some(a), Some(o)) = (avant, v.as_object_mut()) {
+        o.insert("pieceLabel".into(), a.piece_label.clone().into());
+        o.insert("notBefore".into(), a.not_before.to_string().into());
+    }
+    v
+}
+
+/// Story 87-7c (AC-2) — le message d'un règlement ou d'un solde daté d'avant la
+/// transition de sa facture.
+fn message_avant_transition(
+    a: &kesh_db::repositories::vat_mode_transitions::AvantTransition,
+) -> String {
+    let (piece, date) = (a.piece_label.clone(), kesh_i18n::format_date(&a.not_before));
+    let mut args = FluentArgs::new();
+    args.set("piece", piece.clone());
+    args.set("date", date.clone());
+    t_args(
+        "error-settlement-before-vat-transition",
+        &format!(
+            "La facture {piece} a été reprise par la transition TVA du {date}, et cette opération est datée d'avant. Contre-passez d'abord l'écriture de transition de cette facture, puis enregistrez l'opération à sa vraie date."
+        ),
+        &args,
+    )
+}
+
+/// Story 87-7b2 (AC-4) — le message d'un avoir daté d'avant la transition.
+fn message_avoir_avant_transition(
+    a: &kesh_db::repositories::vat_mode_transitions::AvantTransition,
+) -> String {
+    let date = kesh_i18n::format_date(&a.not_before);
+    let mut args = FluentArgs::new();
+    args.set("date", date.clone());
+    t_args(
+        "error-credit-note-before-vat-transition",
+        &format!(
+            "Une transition TVA du {date} porte sur cette facture : datez l'avoir de ce jour au plus tôt."
+        ),
+        &args,
+    )
 }
 
 /// Clé FTL et repli fr-CH d'un motif qui refuse l'**annulation d'une facture
@@ -10190,6 +11128,18 @@ fn supplier_invoice_cancel_blocked_text(
         SettlementCancelBlocker::SupplierInvoiceInPaymentBatch => (
             "supplier-invoices-cancel-blocked-in-payment-batch",
             "Cette facture figure dans un lot de paiement en cours : annulez d'abord le lot s'il n'a pas été téléchargé ; sinon, un administrateur libère la facture du lot.",
+        ),
+        // Story 87-2b (AC-9, AC-15) — la facture payée en contre-prestations
+        // reçues : le paiement a déduit l'impôt préalable ; il s'annule d'abord.
+        SettlementCancelBlocker::SupplierInvoicePaidWithVatTransfer => (
+            "supplier-invoices-cancel-blocked-paid-with-vat-transfer",
+            "Cette facture payée porte de l'impôt préalable déduit par son paiement, ou encore en attente : annulez d'abord ce paiement — ou, s'il est rapproché d'une transaction bancaire, ce rapprochement, et celui du paiement groupé en entier pour un paiement groupé — puis la facture.",
+        ),
+        // Story 87-3a (AC-11, AC-16) — la facture transitionnée : la clé de
+        // l'écran (87-3b, site 7), texte de la fiche.
+        SettlementCancelBlocker::VatTransitionPostedForPiece => (
+            "supplier-invoices-cancel-blocked-vat-transition-posted-for-piece",
+            "Une écriture de transition TVA (art. 106 OTVA) porte sur cette facture : contre-passez-la d'abord.",
         ),
         // Têtes d'autres gestes : jamais produites par l'annulation d'une
         // facture fournisseur ; leurs textes sont les leurs.
@@ -10427,6 +11377,32 @@ fn settlement_counterparty_message(
                 "Le compte {account}, désigné dans les réglages comme compte de cette nature de solde, est le compte débiteurs de cette facture : un administrateur doit désigner un autre compte dans Administration → Facturation."
             ),
         ),
+        // Story 87-2a (AC-10) — le compte de TVA due du transfert d'un règlement
+        // en contre-prestations reçues est la créance de la facture (recréé :
+        // retiré par la Story 85-1).
+        (SettlementAccountRole::VatPayable, ClaimSide::Receivable) => (
+            "error-settlement-vat-payable-account-is-receivable",
+            format!(
+                "Le compte {account}, désigné dans les réglages comme compte de TVA due, est le compte débiteurs de cette facture : un administrateur doit désigner un autre compte dans Administration → Facturation."
+            ),
+        ),
+        // Story 87-2b (AC-7, C-2b-11) — le compte de TVA due d'une acquisition
+        // différée, transférée au paiement d'une facture fournisseur, est la
+        // dette de la facture.
+        (SettlementAccountRole::VatPayable, ClaimSide::Payable) => (
+            "error-settlement-vat-payable-account-is-payable",
+            format!(
+                "Le compte {account}, désigné dans les réglages comme compte de TVA due, est le compte créanciers de cette facture : un administrateur doit désigner un autre compte dans Administration → Facturation."
+            ),
+        ),
+        // Story 87-2b (AC-7, C-2b-8) — le compte d'impôt préalable du transfert
+        // d'un paiement fournisseur est la dette de la facture.
+        (SettlementAccountRole::VatRecoverable, _) => (
+            "error-settlement-vat-recoverable-account-is-payable",
+            format!(
+                "Le compte {account}, désigné dans les réglages comme compte d'impôt préalable, est le compte créanciers de cette facture : un administrateur doit désigner un autre compte dans Administration → Facturation."
+            ),
+        ),
         (SettlementAccountRole::DunningFeeIncome, _) => (
             "error-settlement-dunning-fee-account-is-receivable",
             format!(
@@ -10605,6 +11581,70 @@ fn archived_accounts_response(
 mod tests {
     use super::*;
     use http_body_util::BodyExt;
+
+    /// Story 86-1b, forme de 85-9 (C-0-30 révisé, #2053) — le message de
+    /// `VAT_NET_RATE_TECHNICAL_MISMATCH` dans les quatre langues, par le chemin
+    /// réel : les taux par [`taux_d_un_message`] (le nombre seul), le « % » du
+    /// gabarit précédé d'une espace. Texte rendu identique à celui d'avant.
+    #[test]
+    fn message_du_taux_technique_dans_les_quatre_langues() {
+        use rust_decimal::Decimal;
+        let dir =
+            std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../kesh-i18n/locales"));
+        let bundle = I18nBundle::load(dir).expect("catalogues");
+        for (locale, attendu, recu) in [
+            (Locale::FrCh, "3", "2,5"),
+            (Locale::DeCh, "3", "2.5"),
+            (Locale::ItCh, "3", "2.5"),
+            (Locale::EnCh, "3", "2.5"),
+        ] {
+            let e = taux_d_un_message(&[Decimal::new(300, 2)], locale);
+            let r = taux_d_un_message(&[Decimal::new(250, 2)], locale);
+            assert_eq!((e.as_str(), r.as_str()), (attendu, recu), "{locale:?}");
+            let mut args = FluentArgs::new();
+            args.set("number", "T0005");
+            args.set("expected", e);
+            args.set("rate", r);
+            let m = bundle
+                .format(
+                    &locale,
+                    "error-vat-net-rate-technical-mismatch",
+                    Some(&args),
+                )
+                .replace(['\u{2068}', '\u{2069}'], "");
+            assert!(m.contains("T0005"), "{locale:?} : {m}");
+            assert!(
+                m.contains(&format!("{attendu} %,")) && m.contains(&format!("{recu} %.")),
+                "{locale:?} : {m}"
+            );
+            assert!(!m.contains("%%") && !m.contains("% %"), "{m}");
+        }
+        // Le texte français entier, inchangé par le passage du « % » au gabarit.
+        let mut args = FluentArgs::new();
+        args.set("number", "T0005");
+        args.set(
+            "expected",
+            taux_d_un_message(&[Decimal::new(300, 2)], Locale::FrCh),
+        );
+        args.set(
+            "rate",
+            taux_d_un_message(&[Decimal::new(250, 2)], Locale::FrCh),
+        );
+        assert_eq!(
+            bundle
+                .format(
+                    &Locale::FrCh,
+                    "error-vat-net-rate-technical-mismatch",
+                    Some(&args)
+                )
+                .replace(['\u{2068}', '\u{2069}'], ""),
+            "Le code technique T0005 porte le taux fixé par la norme, 3 %, et non 2,5 %."
+        );
+        // Deux taux : « ; » en français, « , » ailleurs.
+        let deux = [Decimal::new(810, 2), Decimal::new(260, 2)];
+        assert_eq!(taux_d_un_message(&deux, Locale::FrCh), "8,1 ; 2,6");
+        assert_eq!(taux_d_un_message(&deux, Locale::EnCh), "8.1, 2.6");
+    }
 
     /// Revue de code P2 de la 37-3a — `chf_text` : jamais d'arrondi, au moins
     /// deux décimales.
@@ -12212,6 +13252,152 @@ mod tests {
         assert!(!msg.contains("{ $"), "gabarit non formaté : {msg}");
     }
 
+    /// Story 87-2a (AC-12, AC-18) — `409 VAT_DEFERRED_BALANCE_INCONSISTENT` : la
+    /// pièce, le code (lisible, nommé par le message), les restes, le motif.
+    #[tokio::test]
+    async fn vat_deferred_balance_inconsistent_maps_to_409() {
+        let resp = AppError::from(DbError::VatDeferredBalanceInconsistent {
+            piece: kesh_db::repositories::vat_transfert::PieceRef::Invoice(12),
+            vat_code_id: 7,
+            vat_code: "VN".into(),
+            tax_remaining: rust_decimal_macros::dec!(0.10),
+            base_remaining: rust_decimal::Decimal::ZERO,
+            reason: "tax_without_base",
+        })
+        .into_response();
+        let (status, body) = response_body(resp).await;
+        assert_eq!(status, StatusCode::CONFLICT);
+        assert_eq!(body["error"]["code"], "VAT_DEFERRED_BALANCE_INCONSISTENT");
+        assert_eq!(
+            body["error"]["details"],
+            serde_json::json!({
+                "invoiceId": 12,
+                "vatCodeId": 7,
+                "vatCode": "VN",
+                "taxRemaining": "0.10",
+                "baseRemaining": "0",
+                "reason": "tax_without_base",
+            })
+        );
+        assert!(
+            body["error"]["message"].as_str().unwrap().contains("VN"),
+            "{body}"
+        );
+    }
+
+    /// Story 87-6a1 (AC-1) — un message par (pièce, motif) atteignable : six
+    /// motifs pour une facture client, quatre pour une facture fournisseur ; les
+    /// messages sont deux à deux distincts, nomment le code, et `wrong_side` dit
+    /// le remède (le rôle au Plan comptable) ; `details` inchangé. Mutation :
+    /// l'aiguillage sur le motif retiré, la table rougit.
+    #[tokio::test]
+    async fn vat_deferred_balance_inconsistent_un_message_par_motif() {
+        use kesh_db::repositories::vat_transfert::PieceRef;
+        let client = [
+            "negative_remaining",
+            "tax_without_base",
+            "base_without_tax",
+            "several_deferred_accounts",
+            "wrong_side",
+            "grouped_settlement",
+        ];
+        let fournisseur = [
+            "negative_remaining",
+            "tax_without_base",
+            "base_without_tax",
+            "several_deferred_accounts",
+        ];
+        for (piece, motifs) in [
+            (PieceRef::Invoice(12), &client[..]),
+            (PieceRef::SupplierInvoice(9), &fournisseur[..]),
+        ] {
+            let mut vus = std::collections::BTreeSet::new();
+            for reason in motifs {
+                let resp = AppError::from(DbError::VatDeferredBalanceInconsistent {
+                    piece,
+                    vat_code_id: 7,
+                    vat_code: "VN".into(),
+                    tax_remaining: rust_decimal::Decimal::ZERO,
+                    base_remaining: rust_decimal::Decimal::ZERO,
+                    reason,
+                })
+                .into_response();
+                let (status, body) = response_body(resp).await;
+                assert_eq!(status, StatusCode::CONFLICT);
+                assert_eq!(body["error"]["details"]["reason"], *reason);
+                let msg = body["error"]["message"].as_str().unwrap().to_string();
+                assert!(
+                    msg.contains("VN") && !msg.contains("{ $"),
+                    "{reason} : {msg}"
+                );
+                // Revue P1 de 87-6a1 (M-2) et de 87-6a2 (M-1) : aucun texte ne
+                // conseille les attributs de ligne, qui refusent un rôle différé ;
+                // hors des deux motifs à geste propre, le geste prouvé (dévalider ou
+                // repasser en brouillon, puis revalider) et son repli neutre.
+                assert!(!msg.contains("attributs de ligne"), "{reason} : {msg}");
+                if !matches!(*reason, "wrong_side" | "grouped_settlement") {
+                    assert!(
+                        msg.contains("revalidez-la") && msg.contains("faites vérifier ce point"),
+                        "{reason} : {msg}"
+                    );
+                    // Revue P2 (M-1) : les empêchements du geste, et la suite si
+                    // Kesh le refuse pour un autre.
+                    for empechement in [
+                        "contre-prestations convenues et reçues",
+                        "bancaire",
+                        "exercice clos ou antérieur à un exercice clos",
+                        "verrouillée",
+                        "déposée au décompte TVA",
+                        "si Kesh refuse ce geste",
+                    ] {
+                        assert!(
+                            msg.contains(empechement),
+                            "{reason} : {empechement} : {msg}"
+                        );
+                    }
+                }
+                // Revue P2 (L-2) : le compte à garder est dit.
+                if *reason == "several_deferred_accounts" {
+                    let garde = match piece {
+                        PieceRef::Invoice(_) => "la TVA différée de vos autres factures et",
+                        PieceRef::SupplierInvoice(_) => {
+                            "l'impôt préalable différé de vos autres factures fournisseur et"
+                        }
+                    };
+                    assert!(
+                        msg.contains(&format!("gardez ce rôle au compte qui porte {garde}")),
+                        "{msg}"
+                    );
+                }
+                let (cle, _) = texte_differe_incoherent(piece, reason);
+                assert!(cle.ends_with(&reason.replace('_', "-")), "{reason} : {cle}");
+                assert!(
+                    vus.insert(msg.clone()),
+                    "{piece:?} {reason} : message répété {msg}"
+                );
+                if *reason == "wrong_side" {
+                    assert!(
+                        msg.contains("Plan comptable")
+                            && msg.contains("TVA due sur créances ouvertes")
+                            && !msg.contains("attributs de ligne"),
+                        "{msg}"
+                    );
+                }
+                if *reason == "grouped_settlement" {
+                    assert!(
+                        msg.contains("plusieurs factures") && !msg.contains("groupé"),
+                        "{msg}"
+                    );
+                }
+            }
+        }
+        // Un motif inconnu : le texte général de la pièce.
+        assert_eq!(
+            texte_differe_incoherent(PieceRef::SupplierInvoice(1), "wrong_side").0,
+            "supplier-invoices-pay-vat-deferred-inconsistent"
+        );
+    }
+
     /// Story 15-6b (AC2) — la clé suit le RÔLE : un compte désigné renvoie à
     /// Administration → Facturation, jamais à « banque, caisse ».
     #[tokio::test]
@@ -12220,6 +13406,8 @@ mod tests {
         for (role, marker) in [
             (SettlementAccountRole::Rounding, "différences d'arrondi"),
             (SettlementAccountRole::WriteOffNature, "nature de solde"),
+            // Story 87-2a (AC-10) — recréé.
+            (SettlementAccountRole::VatPayable, "TVA due"),
         ] {
             let resp =
                 AppError::from(claim_refusal(role, ClaimSide::Receivable, None)).into_response();
@@ -12232,6 +13420,30 @@ mod tests {
                 "{role:?} : {msg}"
             );
             assert!(!msg.contains("banque, caisse"), "{role:?} : {msg}");
+        }
+        // Story 87-2b (AC-7) — les comptes de TVA du transfert d'un paiement
+        // fournisseur, comparés à la dette : « compte créanciers », jamais
+        // « débiteurs ».
+        for (role, marker) in [
+            (
+                SettlementAccountRole::VatRecoverable,
+                "compte d'impôt préalable",
+            ),
+            (SettlementAccountRole::VatPayable, "compte de TVA due"),
+        ] {
+            let resp =
+                AppError::from(claim_refusal(role, ClaimSide::Payable, None)).into_response();
+            let (_, body) = response_body(resp).await;
+            assert_eq!(body["error"]["details"]["role"], role.as_str());
+            assert_eq!(body["error"]["details"]["claim"], "payable");
+            let msg = body["error"]["message"].as_str().unwrap();
+            assert!(msg.contains(marker), "{role:?} : {msg}");
+            assert!(msg.contains("est le compte créanciers"), "{role:?} : {msg}");
+            assert!(!msg.contains("débiteurs"), "{role:?} : {msg}");
+            assert!(
+                msg.contains("Administration → Facturation"),
+                "{role:?} : {msg}"
+            );
         }
         let resp = AppError::from(claim_refusal(
             SettlementAccountRole::Counterparty,

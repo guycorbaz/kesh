@@ -397,6 +397,34 @@ pub async fn proposition_d_autoliquidation(
     ))
 }
 
+/// Story 86-4a (AC-22, C-4-13) — la forme de l'écriture de vente d'une fiche lue
+/// par [`detail`] : `None` pour un brouillon (ou une facture sans écriture) ;
+/// sinon lue sur l'écriture de la vente, de la société du contexte, par la règle
+/// unique de l'avoir et du solde (`diminutions_tva::forme_de_l_ecriture_de_vente`).
+/// [`detail`], que l'outil MCP partage, n'est pas modifié.
+pub async fn forme_de_la_vente(
+    acces: &ContexteAcces,
+    lecture: &Lecture,
+    fiche: &FicheFacture,
+) -> Result<Option<kesh_db::repositories::diminutions_tva::FormeVente>, AppError> {
+    acces.exiger(EXIGENCE_DETAIL)?;
+    let Some(entry_id) = fiche
+        .facture
+        .journal_entry_id
+        .filter(|_| fiche.facture.status != "draft")
+    else {
+        return Ok(None);
+    };
+    Ok(Some(
+        kesh_db::repositories::diminutions_tva::forme_de_l_ecriture_de_vente(
+            lecture.pool(),
+            acces.company_id(),
+            entry_id,
+        )
+        .await?,
+    ))
+}
+
 /// L'en-tête d'une facture **sans son PDF figé** (Story 32-9a, revue de code
 /// P1, A1 ; C-32-9-49) : les champs d'[`Invoice`] moins `pdf_storage_path`,
 /// `pdf_sha256`, `pdf_frozen_at` et `pdf_language` (ni `version`, `created_at`,

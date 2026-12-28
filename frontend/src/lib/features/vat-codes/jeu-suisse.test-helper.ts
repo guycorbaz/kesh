@@ -21,7 +21,9 @@ const JEU: [string, VatCodeKind, number | null, string | null, VatMethod[]][] = 
 	['TVA', 'sale', null, 'normal', EFF],
 	['TVARED', 'sale', null, 'reduced', EFF],
 	['TVAHEB', 'sale', null, 'special', EFF],
-	['OPTION', 'sale', 205, 'normal', TOUTES],
+	// Story 86-4c (AC-17) : l'option, méthode effective seule (art. 77 al. 3 OTVA pour la TDFN,
+	// art. 97 al. 3 OTVA pour le forfait).
+	['OPTION', 'sale', 205, 'normal', EFF],
 	['DIMCP', 'sale', 235, 'normal', EFF],
 	['DIMCPRED', 'sale', 235, 'reduced', EFF],
 	['DIMCPHEB', 'sale', 235, 'special', EFF],

@@ -117,7 +117,12 @@
 	import type { VatCodeProposal } from '$lib/features/vat-codes/vat-codes.types';
 	import { decisionDeProposition, tauxDuCodeALaDate } from '$lib/features/invoices/invoice-vat-code';
 	import SupplierInvoiceLine from './SupplierInvoiceLine.svelte';
+	// Story 87-1b (AC-6, site 6) — la mention du mode reçu, au `statusNow` du formulaire.
+	import VatReceivedNotice from '$lib/features/vat-settings/VatReceivedNotice.svelte';
+	import { afficheMentionRecu } from '$lib/features/vat-settings/vat-received';
 	import { totauxAchat } from './purchase-totals';
+	import VatMethodNotice from '$lib/features/vat-settings/VatMethodNotice.svelte';
+	import { parTdfn } from '$lib/features/vat-settings/tdfn-method';
 
 	/**
 	 * Story v017-4b (validation P3, F8 ; P4, F3) — les **douze** champs du document que
@@ -397,6 +402,12 @@
 		vat.statusState === 'ok' && vat.status !== null && vat.status.date === fInvoiceDate ? vat.status : null,
 	);
 	const vatMethod = $derived(statusNow?.subject ? (statusNow.setting?.method ?? null) : null);
+	/**
+	 * Story 86-4b (AC-1, AC-7) — la date est en TDFN ou au taux forfaitaire convenus : avis de méthode,
+	 * et l'inventaire de C-7b-13 (parts déductible et non déductible, impôt sur les acquisitions)
+	 * masqué ; aucun calcul neuf, le miroir `purchase-totals.ts` rend les mêmes net, TVA et brut.
+	 */
+	const enTdfn = $derived(parTdfn(statusNow));
 	/** AC-1 : la convention de l'année de la date (`false` sans réglage ou hors assujettissement). */
 	const conventionDeLAnnee = $derived(statusNow?.setting?.pricesIncludeVat ?? false);
 	/** AC-1, C-7b-4 : ce qui s'affiche est ce qui part. */
@@ -1126,6 +1137,9 @@
 		void submit();
 	}}
 >
+	<!-- Story 86-4b (AC-1) — l'avis de méthode, sur le statut de la date du champ (`statusNow`). -->
+	<VatMethodNotice status={statusNow} kind="purchase" />
+
 	<!-- Story 48-12b (table A) — UN `<fieldset disabled>` enveloppe tous les contrôles qui
 	     écrivent la saisie ; figé en E2, E3, E5, E6, E8, E9, sans rien vider. Atténué quand il
 	     est figé : un champ inactif doit aussi en avoir l'air (recette visuelle). -->
@@ -1399,6 +1413,15 @@
 				>
 			{/if}
 		</label>
+		<!-- Story 87-1b (AC-6, site 6) : création, modification et complétion d'une pièce importée ;
+		     le statut de la date du champ seulement (`statusNow`, garde `estDateStockable` de 85-7b),
+		     aucune requête de plus. Hors du `<label>` : la mention n'est pas le nom du champ. -->
+		{#if afficheMentionRecu(statusNow, 'purchase')}
+			<!-- La garde évite une cellule vide dans la grille ; le composant rejuge seul. -->
+			<div class="block text-sm">
+				<VatReceivedNotice piece="purchase" status={statusNow} />
+			</div>
+		{/if}
 		<label class="block text-sm">
 			{i18nMsg('supplier-invoices-field-due', 'Échéance')}
 			<input
@@ -1535,6 +1558,7 @@
 				codes={codesDeLaDate}
 				showCode={showVatColumn}
 				{vatMethod}
+				{enTdfn}
 				{pricesIncludeVat}
 				expenseAccounts={withoutForeignCurrency(expenseAccounts)}
 				invoiceDate={fInvoiceDate}
@@ -1580,11 +1604,19 @@
 			</span>
 			·
 			<span data-testid="supplier-total-vat">
-				{i18nMsg('supplier-invoices-total-vat', 'TVA : { $amount }', { amount: formatLiveTotal(new Big(totaux.vat)) })}
+				{#if enTdfn}
+					<!-- Story 86-4b (AC-7) : la TVA facturée, informative ; aucun impôt préalable. -->
+					{i18nMsg('supplier-invoices-total-vat-informative', 'TVA facturée (informative) : { $amount }', {
+						amount: formatLiveTotal(new Big(totaux.vat)),
+					})}
+				{:else}
+					{i18nMsg('supplier-invoices-total-vat', 'TVA : { $amount }', { amount: formatLiveTotal(new Big(totaux.vat)) })}
+				{/if}
 			</span>
 			<!-- Revue P1 M5 (AC-2) : les parts déductible et non déductible ne se montrent qu'avec la
-			     colonne *Code* — une société non inscrite voit le formulaire d'avant, sans déduction. -->
-			{#if showVatColumn}
+			     colonne *Code* — une société non inscrite voit le formulaire d'avant, sans déduction.
+			     Story 86-4b (AC-7) : ni en TDFN, où la pièce entière va à la charge. -->
+			{#if showVatColumn && !enTdfn}
 				<span class="text-xs text-text-muted">
 					(<span data-testid="supplier-total-deductible"
 						>{i18nMsg('supplier-invoices-total-deductible', 'TVA déductible : { $amount }', {
@@ -1598,7 +1630,7 @@
 					>)
 				</span>
 			{/if}
-			{#if showVatColumn && new Big(totaux.acquisitionTax).gt(0)}
+			{#if showVatColumn && !enTdfn && new Big(totaux.acquisitionTax).gt(0)}
 				·
 				<span data-testid="supplier-total-acquisition-tax">
 					{i18nMsg('supplier-invoices-total-acquisition-tax', 'Impôt sur les acquisitions : { $amount }', {
@@ -1607,7 +1639,12 @@
 				</span>
 			{/if}
 		</p>
-		{i18nMsg('supplier-invoices-sum-ttc', 'Total TTC des lignes :')}
+		<!-- Story 86-4b (AC-7) : en TDFN, le brut est la charge. -->
+		{#if enTdfn}
+			{i18nMsg('supplier-invoices-sum-gross-charge', 'Charge (brut) :')}
+		{:else}
+			{i18nMsg('supplier-invoices-sum-ttc', 'Total TTC des lignes :')}
+		{/if}
 		<!-- Story v017-4b (#835, AC-24 (d)) : aux décimales exactes. -->
 		<span class:text-destructive={ecartAuQr} data-testid="supplier-total-gross">
 			{formatLiveTotal(new Big(totaux.gross))}

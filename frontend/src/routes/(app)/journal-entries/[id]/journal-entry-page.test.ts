@@ -56,7 +56,7 @@ vi.mock('svelte-sonner', () => ({ toast: toastMock }));
 
 const getJournalEntryMock = vi.fn<() => Promise<JournalEntryDetailResponse>>();
 const reverseNextYearMock = vi.fn<(id: number) => Promise<{ id: number }>>();
-const reverseTodayMock = vi.fn<(id: number) => Promise<{ id: number }>>();
+const reverseTodayMock = vi.fn<(id: number, ack?: boolean) => Promise<{ id: number }>>();
 // Story 82-2b (AC-1) — le geste « attributs de ligne » et le statut TVA de la date.
 const patchLineAttributesMock = vi.hoisted(() => vi.fn());
 const getVatStatusMock = vi.hoisted(() => vi.fn());
@@ -67,7 +67,8 @@ vi.mock('$lib/features/journal-entries/journal-entries.api', () => ({
 	getJournalEntry: () => getJournalEntryMock(),
 	deleteJournalEntry: vi.fn(),
 	patchLineAttributes: (...a: unknown[]) => patchLineAttributesMock(...a),
-	reverseJournalEntry: (id: number) => reverseTodayMock(id),
+	// Le second argument (87-7a, la confirmation) n'est transmis que s'il est vrai.
+	reverseJournalEntry: (id: number, ack?: boolean) => (ack ? reverseTodayMock(id, ack) : reverseTodayMock(id)),
 	reverseJournalEntryAtNextFiscalYearStart: (id: number) => reverseNextYearMock(id)
 }));
 const fetchAccountsMock = vi.fn<() => Promise<AccountResponse[]>>();
@@ -1314,12 +1315,35 @@ describe('fiche d’écriture — colonne « Code TVA » (81-5a, AC-10)', () => 
 		const base = screen.getByTestId('entry-line-vat-2');
 		expect(base.textContent).toContain('TVA');
 		expect(base.querySelector('[title="Ventes au taux normal"]')).not.toBeNull();
+		// Story 87-6a2 (AC-5) : la ligne de base montre son rôle.
+		expect(screen.getByTestId('entry-line-vat-role-2').textContent?.trim()).toBe('· Base');
 		const tax = screen.getByTestId('entry-line-vat-3');
 		expect(tax.textContent).toContain('TVA · TVA');
 		expect(tax.textContent).toContain('100.00');
 		expect(screen.getByTestId('entry-line-vat-4').textContent).toContain('#99');
 		const rows = container.querySelectorAll('table tbody tr, table tfoot tr');
 		for (const tr of rows) expect(span(tr)).toBe(ths.length);
+	});
+
+	// Story 87-6a2 (AC-5, 87-2a n° 5) — les rôles différés : libellés de `lineRoleLabel`. Mutation :
+	// « TVA » pour `tax` et `tax_deferred` seulement, rien pour une base.
+	it('rôles : « Base », « TVA », « Base différée », « TVA différée »', async () => {
+		listVatCodesMock.mockResolvedValue([TVA]);
+		const e = entry({
+			lines: [
+				line({ id: 1, accountId: 10, debit: '216.20', credit: '0.00' }),
+				line({ id: 2, accountId: 11, debit: '0.00', credit: '100.00', lineOrder: 2, vat: { codeId: 5, role: 'base', group: 1 } }),
+				line({ id: 3, accountId: 12, debit: '0.00', credit: '8.10', lineOrder: 3, vat: { codeId: 5, role: 'tax', group: 1 } }),
+				line({ id: 4, accountId: 11, debit: '0.00', credit: '100.00', lineOrder: 4, vat: { codeId: 5, role: 'base_deferred', group: 2 } }),
+				line({ id: 5, accountId: 12, debit: '0.00', credit: '8.10', lineOrder: 5, vat: { codeId: 5, role: 'tax_deferred', group: 2 } })
+			]
+		});
+		await renderEntry(e);
+		const role = (id: number) => screen.getByTestId(`entry-line-vat-role-${id}`).textContent?.replace(/\s+/g, ' ').trim();
+		expect(role(2)).toBe('· Base');
+		expect(role(3)).toBe('· TVA');
+		expect(role(4)).toBe('· Base différée');
+		expect(role(5)).toBe('· TVA différée');
 	});
 });
 
@@ -1665,6 +1689,117 @@ describe('fiche d’écriture — l’écriture de décompte de la TVA (tva4b-6)
 		expect(cause).toContain('La période est verrouillée jusqu’au');
 		expect(cause).toContain('L’écriture est en lecture seule.');
 		expect(cause).not.toContain('restent modifiables');
+	});
+});
+
+// Story 87-7a (AC-2, AC-8, V-1) — une écriture de transition TVA se contre-passe à sa date, et la
+// facture qui a bougé depuis se confirme.
+describe('fiche d’écriture — contre-passer une transition TVA (87-7a)', () => {
+	const refus = (since: unknown[], over: Record<string, unknown> = {}) => ({
+		status: 409,
+		code: 'VAT_TRANSITION_ENTRY_SETTLED',
+		message: 'Depuis cette transition, la facture F-1 a été réglée.',
+		details: {
+			pieceKind: 'invoice',
+			pieceId: 1,
+			pieceLabel: 'F-1',
+			direction: 'agreed_to_received',
+			entryDate: '2027-01-01',
+			period: { from: '2027-01-01', to: '2027-03-31' },
+			vat: [{ accountNumber: '2200', accountName: 'TVA due', amount: '81.00' }],
+			since,
+			...over
+		}
+	});
+	const encaissement = { kind: 'settlement', journalEntryId: 42, entryNumber: 12, date: '2027-05-10' };
+	const texte = (id: string) => screen.getByTestId(id).textContent?.replace(/\s+/g, ' ').trim();
+
+	beforeEach(() => {
+		reverseTodayMock.mockReset();
+		toastMock.error.mockReset();
+		vi.mocked(goto).mockClear();
+	});
+
+	// Mutation M-10b : lire `isVatTransitionEntry` — l'exercice clos masque ce motif-là.
+	it.each([
+		['exercice ouvert', 'VAT_TRANSITION_ENTRY'],
+		['exercice clos', 'FISCAL_YEAR_CLOSED']
+	])('%s : la date de la transition dans la fenêtre, pas de geste « exercice suivant » ni de motif', async (_n, motif) => {
+		for (const annees of [[N, N1], [N]]) {
+			listFiscalYearsMock.mockResolvedValue(annees);
+			await renderWithYears(
+				entry({
+					modifiable: false,
+					modificationBlockedBy: motif as JournalEntryDetailResponse['modificationBlockedBy'],
+					vatTransitionDate: '2026-01-01'
+				})
+			);
+			expect(screen.queryByTestId(BUTTON)).toBeNull();
+			expect(screen.queryByTestId(REASON)).toBeNull();
+			await fireEvent.click(screen.getByTestId('reverse-entry'));
+			const corps = document.getElementById('reverse-confirm-desc')?.textContent;
+			expect(corps).toContain('au 01.01.2026, date de la transition');
+			expect(corps).not.toContain('date du jour');
+			cleanup();
+		}
+	});
+
+	// Mutation M-10 : confirmation envoyée dès le premier clic.
+	it('l’avis garde la fenêtre ouverte ; le second clic confirme', async () => {
+		listFiscalYearsMock.mockResolvedValue([N, N1]);
+		reverseTodayMock.mockRejectedValueOnce(refus([encaissement])).mockResolvedValueOnce({ id: 98 });
+		await renderWithYears(entry({ vatTransitionDate: '2027-01-01' }));
+		await fireEvent.click(screen.getByTestId('reverse-entry'));
+		await fireEvent.click(screen.getByTestId('reverse-entry-confirm'));
+		await waitFor(() => expect(screen.getByTestId('reverse-settled-transition')).toBeTruthy());
+		expect(reverseTodayMock).toHaveBeenNthCalledWith(1, 7);
+		expect(toastMock.error).not.toHaveBeenCalled();
+		expect(texte('reverse-settled-transition-notice')).toContain('la facture F-1 a été réglée');
+		expect(texte('reverse-settled-transition-vat')).toBe(
+			'TVA retirée du décompte par cette transition : 81.00 (2200 TVA due)'
+		);
+		expect(texte('reverse-settled-transition')).toContain('Période : du 01.01.2027 au 31.03.2027');
+		expect(texte('reverse-settled-transition-since')).toBe('Encaissement du 10.05.2027, écriture n° 12');
+		expect(screen.getByTestId('reverse-settled-transition-since').getAttribute('href')).toBe('/journal-entries/42');
+		expect(texte('reverse-settled-transition-remedy')).toContain('en commençant par le plus récent');
+		expect(texte('reverse-entry-confirm')).toBe('Contre-passer quand même');
+		await fireEvent.click(screen.getByTestId('reverse-entry-confirm'));
+		await waitFor(() => expect(goto).toHaveBeenCalledWith('/journal-entries/98'));
+		expect(reverseTodayMock).toHaveBeenNthCalledWith(2, 7, true);
+	});
+
+	it('avec un avoir, sans impôt ni période, reçu → convenu : les phrases propres ; Annuler efface l’avis', async () => {
+		listFiscalYearsMock.mockResolvedValue([N, N1]);
+		const avoir = { kind: 'credit_note', journalEntryId: 43, entryNumber: 13, date: '2027-06-10' };
+		reverseTodayMock.mockRejectedValue(
+			refus([avoir, encaissement], { period: null, vat: [], direction: 'received_to_agreed' })
+		);
+		await renderWithYears(entry({ vatTransitionDate: '2027-01-01' }));
+		await fireEvent.click(screen.getByTestId('reverse-entry'));
+		await fireEvent.click(screen.getByTestId('reverse-entry-confirm'));
+		await waitFor(() => expect(screen.getByTestId('reverse-settled-transition')).toBeTruthy());
+		expect(texte('reverse-settled-transition-no-vat')).toContain('que le montant hors TVA');
+		expect(texte('reverse-settled-transition')).toContain('Date de la transition : 01.01.2027');
+		expect(texte('reverse-settled-transition-remedy')).toBe(
+			'Un avoir émis ne s\'annule pas : faites vérifier ce point avant de contre-passer.'
+		);
+		await fireEvent.click(screen.getByText('Annuler'));
+		expect(screen.queryByTestId('reverse-entry-confirm')).toBeNull();
+		await fireEvent.click(screen.getByTestId('reverse-entry'));
+		expect(screen.queryByTestId('reverse-settled-transition')).toBeNull();
+		// Rouverte, la fenêtre repart sans confirmation.
+		await fireEvent.click(screen.getByTestId('reverse-entry-confirm'));
+		await waitFor(() => expect(reverseTodayMock).toHaveBeenCalledTimes(2));
+		expect(reverseTodayMock).toHaveBeenLastCalledWith(7);
+	});
+
+	it('reçu → convenu : la TVA est dite portée au décompte', async () => {
+		listFiscalYearsMock.mockResolvedValue([N, N1]);
+		reverseTodayMock.mockRejectedValueOnce(refus([encaissement], { direction: 'received_to_agreed' }));
+		await renderWithYears(entry({ vatTransitionDate: '2027-01-01' }));
+		await fireEvent.click(screen.getByTestId('reverse-entry'));
+		await fireEvent.click(screen.getByTestId('reverse-entry-confirm'));
+		await waitFor(() => expect(texte('reverse-settled-transition-vat')).toContain('TVA portée au décompte'));
 	});
 });
 

@@ -58,8 +58,10 @@ const PREMIERE_EN_ATTENTE: i64 = 20261027000001;
 /// (Story tva1-1a), `vat_registrations` et `vat_years` de
 /// `20261203000003_vat_settings` (Story tva1-3), et `vat_returns`,
 /// `vat_return_lines` et `vat_return_documents` de `20261211000001_vat_returns`
-/// (Story 84-1), et `vat_return_settlement_cancellations` de
-/// `20261215000001_vat_return_payment` (Story tva4b-1), et
+/// (Story 84-1), `vat_return_settlement_cancellations` de
+/// `20261215000001_vat_return_payment` (Story tva4b-1), `vat_activities` et
+/// `vat_net_rates` de `20261218000001_vat_activities` (Story 86-1a),
+/// `vat_instalments` de `20261219000001_vat_instalments` (Story 87-5a), et
 /// `journal_entry_documents` de `20261225000001_journal_entry_documents`
 /// (Story 41-3).
 const TABLES_EN_ATTENTE: &[&str] = &[
@@ -67,8 +69,11 @@ const TABLES_EN_ATTENTE: &[&str] = &[
     "journal_entry_documents",
     "mcp_prompt_versions",
     "mcp_prompts",
+    "vat_activities",
     "vat_code_equivalences",
     "vat_codes",
+    "vat_instalments",
+    "vat_net_rates",
     "vat_registrations",
     "vat_return_documents",
     "vat_return_lines",

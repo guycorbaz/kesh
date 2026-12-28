@@ -326,6 +326,8 @@ impl McpTool for KeshEcriture {
                 // Story tva4b-6 (revue de code P1, M1) — ni la paire d'une
                 // comptabilisation annulée.
                 paire_decompte_annulee: _,
+                // Story 87-7a (AC-2) — ni la date d'une écriture de transition.
+                date_de_transition: _,
             } = d;
             let sortie = FicheEcriture {
                 ecriture: ecriture(e),

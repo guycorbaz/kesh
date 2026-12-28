@@ -81,6 +81,8 @@ use crate::services::depots_tva::{
     refus_du_brouillon_orphelin_in_tx, xml_de_l_instantane,
 };
 use crate::services::paiement_tva;
+use crate::services::parametres::annee_unique;
+use crate::services::rapports::tracer_les_lignes_non_comptees;
 use crate::services::vat_xml::traduire_par_l_installation;
 
 use super::tx::{begin, commit};
@@ -118,12 +120,16 @@ pub struct FileVatReturnBody {
     /// d'une concordance annuelle seulement.
     #[serde(default)]
     pub acknowledge_irreversible: Option<bool>,
+    /// Story 86-9 : la confirmation des lignes que Kesh ne compte pas, exigée
+    /// seulement si le décompte en porte (`409 VAT_RETURN_LINES_NOT_COUNTED`).
+    #[serde(default)]
+    pub acknowledge_lines_not_counted: Option<bool>,
 }
 
 impl_validation_extractor!(
     FileVatReturnExtractor,
     FileVatReturnBody,
-    "version, acknowledgeStale?, acknowledgeIrreversible?"
+    "version, acknowledgeStale?, acknowledgeIrreversible?, acknowledgeLinesNotCounted?"
 );
 
 /// Corps de `DELETE /vat-returns/{id}` (AC-13).
@@ -239,19 +245,8 @@ pub async fn list_vat_returns(
     Extension(current_user): Extension<CurrentUser>,
     Query(paires): Query<Vec<(String, String)>>,
 ) -> Result<Json<depots_tva::DepotsDeLAnnee>, AppError> {
-    let mut annees = paires.iter().filter(|(n, _)| n == "year");
-    let brut = match (annees.next(), annees.next()) {
-        (Some((_, v)), None) => v.as_str(),
-        (None, _) => {
-            return Err(AppError::Validation("year : paramètre requis".to_string()));
-        }
-        (Some(_), Some(_)) => {
-            return Err(AppError::Validation(
-                "year : le paramètre ne peut être donné qu'une fois".to_string(),
-            ));
-        }
-    };
-    let year = annee_du_chemin(brut)?;
+    // Story 87-4 (C-4-9) : le jugement de `year`, une seule fois.
+    let year = annee_unique(&paires)?;
     let mut periodes = paires.iter().filter(|(n, _)| n == "period");
     let period = match (periodes.next(), periodes.next()) {
         (None, _) => None,
@@ -488,19 +483,8 @@ pub async fn get_annual_reconciliation(
     Extension(current_user): Extension<CurrentUser>,
     Query(paires): Query<Vec<(String, String)>>,
 ) -> Result<Json<serde_json::Value>, AppError> {
-    let mut annees = paires.iter().filter(|(n, _)| n == "year");
-    let brut = match (annees.next(), annees.next()) {
-        (Some((_, v)), None) => v.as_str(),
-        (None, _) => {
-            return Err(AppError::Validation("year : paramètre requis".to_string()));
-        }
-        (Some(_), Some(_)) => {
-            return Err(AppError::Validation(
-                "year : le paramètre ne peut être donné qu'une fois".to_string(),
-            ));
-        }
-    };
-    let year = annee_du_chemin(brut)?;
+    // Story 87-4 (C-4-9) : le jugement de `year`, une seule fois.
+    let year = annee_unique(&paires)?;
     let acces = ContexteAcces::depuis_api(&current_user);
     Ok(Json(
         lecture_de_la_concordance(&acces, &state.lecture(), year).await?,
@@ -572,6 +556,14 @@ async fn deposer(
     if perime && (!ecarts.acknowledgeable() || body.acknowledge_stale != Some(true)) {
         return Err(AppError::VatReturnStale(Box::new(ecarts)));
     }
+    // Étape 5 bis (Story 86-9) : les lignes que Kesh ne compte pas, sans geste qui
+    // les fasse compter, se confirment ; lues à l'instantané, qui les garde.
+    let non_comptees = i.lignes_a_confirmer();
+    if !non_comptees.is_empty() && body.acknowledge_lines_not_counted != Some(true) {
+        return Err(AppError::VatReturnLinesNotCounted {
+            lines: non_comptees.into_iter().cloned().collect(),
+        });
+    }
     // Étape 6 : le XML de l'instantané et son empreinte.
     let produit = xml_de_l_instantane(Some(id), kind, &i, &traduire_par_l_installation)?;
     let xml_sha256 = crate::exports::metadata::sha256_hex(produit.xml.as_bytes());
@@ -618,6 +610,8 @@ async fn deposer(
     } else {
         serde_json::Value::Null
     };
+    // Story 86-9 : la confirmation et ce qu'elle couvre, seulement s'il y en a.
+    tracer_les_lignes_non_comptees(&mut details, non_comptees);
     // 84-4a (AC-14) : un rectificatif ajoute `supersedes_id`, ses notices
     // d'état et les six totaux du delta (snake_case).
     let mut notices = Vec::new();
@@ -1496,7 +1490,16 @@ async fn poser_paiement(
             .find(|w| w.id == sid),
         None => None,
     };
-    let comparaison = paiement_tva::comparaison_de(&v, remplacee.as_ref())?;
+    // Story 87-5a (AC-10) : le total des acomptes payés de l'année, lu après les
+    // verrous et **sans verrou** (règle (i) du rang 4 bis : ce geste tient des
+    // versions `vat_returns`, il ne verrouille aucun acompte).
+    let acomptes_payes = kesh_db::repositories::vat_instalments::paid_total_by_year_on(
+        &mut tx,
+        company_id,
+        i32::from(v.year),
+    )
+    .await?;
+    let comparaison = paiement_tva::comparaison_de(&v, remplacee.as_ref(), acomptes_payes)?;
     let rf_texte = rf.map(|r| r.as_str());
     let avis = notices_du_montant(montant, rf_texte, &comparaison);
     let notices = paiement_tva::notices(&avis);
@@ -1521,6 +1524,10 @@ async fn poser_paiement(
         serde_json::json!(montant_en_texte(comparaison.computed_amount_due));
     details["comparison_basis"] = serde_json::json!(comparaison.basis.as_str());
     details["period_total"] = serde_json::json!(texte(comparaison.period_total));
+    // Story 87-5a (AC-10) : les acomptes payés déduits, quand ils le sont.
+    if let Some(payes) = comparaison.instalments_paid {
+        details["instalments_paid"] = serde_json::json!(montant_en_texte(payes));
+    }
     details["notices"] = codes_des_notices(&notices);
     auditer(
         &mut tx,

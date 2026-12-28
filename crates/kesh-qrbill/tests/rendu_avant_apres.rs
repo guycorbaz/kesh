@@ -488,7 +488,7 @@ fn capturer_references_apres_85_11() {
 }
 
 /// **AC-14 (Story 85-11, C-11-9)** — réécrit depuis `neuf_pieces_chiffrees_se_rendent_comme_a_la_85_6`,
-/// qui comparait à un rendu d'une page : les neuf pièces chiffrées (S7 comprise, capturée avec
+/// qui comparait à un rendu d'une page : les pièces chiffrées (S7 comprise, capturée avec
 /// ses deux rangées) se rendent comme à leur capture de la 85-11 — condensat des opérations,
 /// polices, ressources, `MediaBox`, pages et textes égaux à leur référence. S9 en est retirée
 /// depuis la 108-6 (#293) : son numéro long se coupe en trois lignes ; elle a son test dédié

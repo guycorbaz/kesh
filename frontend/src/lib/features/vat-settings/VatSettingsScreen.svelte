@@ -10,10 +10,19 @@
   de type Association (la loi l'ouvre aussi aux collectivités publiques et aux
   fondations, que Kesh ne modélise pas), les champs d'autorisation qu'en mode
   reçu.
+
+  Story 87-1b (AC-3 bis, registre C-0-16) : le formulaire d'année (huit champs) s'ouvre dans un
+  **panneau de la page**, en tête de la section des années ; l'inscription (trois champs) et les
+  suppressions (confirmations) restent des fenêtres. Mêmes étapes, mêmes requêtes. Sous le tableau
+  des années, dès qu'une année en méthode effective est en reçu, les comptes différés (`VatDeferredAccounts`, AC-1) ;
+  dans le panneau, sous le mode, leur variante compacte quand l'année saisie est en reçu et en méthode effective (AC-3).
 -->
 <script lang="ts">
 	import { PageHeader } from '$lib/components/ui/page-header';
-	import { onMount } from 'svelte';
+	import { PagePanel } from '$lib/components/ui/page-panel';
+	import VatDeferredAccounts from './VatDeferredAccounts.svelte';
+	import VatModeTransitionPanel from '$lib/features/vat-mode-transition/VatModeTransitionPanel.svelte';
+	import { onMount, tick } from 'svelte';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
@@ -44,6 +53,7 @@
 		warningText,
 	} from './vat-settings-labels';
 	import { vatMethodLabel } from '$lib/shared/utils/vat-method-label';
+	import VatActivitiesSection from '$lib/features/vat-activities/VatActivitiesSection.svelte';
 	import {
 		groupWarnings,
 		keepPeriodicity,
@@ -105,6 +115,33 @@
 	let yPricesInclude = $state(false);
 	let yRound = $state(false);
 
+	/**
+	 * Story 87-3b (AC-5, sites 1 et 2) — l'année dont le panneau de transition est ouvert, sous le
+	 * tableau des années, et sa phrase d'en-tête (après l'enregistrement d'un mode changé).
+	 */
+	let transitionYear = $state<number | null>(null);
+	let transitionMessage = $state<string | null>(null);
+	/** Revue P1 (M-2) — incrémenté après chaque enregistrement réel : le panneau ouvert se relit. */
+	let transitionLecture = $state(0);
+
+	/**
+	 * Le mode de l'année diffère de celui de la ligne *N − 1* du tableau : **indication d'affichage
+	 * seulement** (le serveur reste juge, il répond `not_applicable`).
+	 */
+	function modeChange(y: number): boolean {
+		const n = data?.years.find((a) => a.year === y);
+		const p = data?.years.find((a) => a.year === y - 1);
+		return !!n && !!p && n.consideration !== p.consideration;
+	}
+
+	/** Ouvre le panneau de transition de `y` dans la page et le fait défiler dans la vue. */
+	async function ouvrirTransition(y: number, message: string | null) {
+		transitionYear = y;
+		transitionMessage = message;
+		await tick();
+		document.getElementById('vat-mode-transition')?.scrollIntoView?.({ block: 'start' });
+	}
+
 	const methods = $derived(
 		data
 			? offeredMethods(data.rules, dialogue.kind === 'year' ? dialogue.edit?.method : undefined)
@@ -153,14 +190,29 @@
 			: i18nMsg('vat-settings-status-not-registered', 'Non assujettie (aucune inscription)');
 	}
 
+	/**
+	 * Ouvre la saisie : le formulaire d'année dans le panneau de la page (AC-3 bis), tout autre
+	 * dans la fenêtre. Un seul ouvert à la fois (le même état `dialogue`).
+	 */
 	function ouvrir(d: Dialogue) {
 		dialogue = d;
 		formError = null;
 		yearError = '';
 		warnings = null;
 		reason = '';
-		open = true;
+		open = d.kind !== 'year';
 	}
+
+	/** Le panneau d'année est ouvert. */
+	const panneauAnnee = $derived(dialogue.kind === 'year');
+	/**
+	 * Une année dont Kesh écrit la TVA en attente aux comptes différés : en reçu **et** en méthode
+	 * effective. En TDFN et au taux forfaitaire, ses pièces s'écrivent sans TVA : aucun compte n'est lu.
+	 */
+	const ecritEnDiffere = (method: VatMethod, consideration: VatConsideration) =>
+		method === 'effective' && consideration === 'received';
+	/** Au moins une telle année : le bloc des comptes différés paraît (AC-1). */
+	const uneAnneeEnRecu = $derived(!!data && data.years.some((y) => ecritEnDiffere(y.method, y.consideration)));
 
 	function fermer() {
 		open = false;
@@ -265,8 +317,23 @@
 			}
 			await appel(false, motif === '' ? undefined : motif);
 			toast.success(i18nMsg('vat-settings-saved', 'Paramètres TVA enregistrés.'));
+			// Story 87-3b (AC-5, site 2) — l'année enregistrée pour de bon, non simulée.
+			const anneeEnregistree = dialogue.kind === 'year' ? integerOf(yYear) : null;
 			fermer();
 			await load();
+			// Revue P1 (M-2) — toute mutation peut changer la transition déjà ouverte (son année, ou
+			// l'année précédente) : le panneau se relit ; il se ferme si son année a disparu.
+			if (transitionYear !== null && !data?.years.some((a) => a.year === transitionYear)) {
+				transitionYear = null;
+			}
+			transitionMessage = null;
+			transitionLecture += 1;
+			if (anneeEnregistree !== null && modeChange(anneeEnregistree)) {
+				await ouvrirTransition(
+					anneeEnregistree,
+					i18nMsg('vat-settings-transition-mode-changed', 'Le mode change : vérifiez la transition.'),
+				);
+			}
 		} catch (e) {
 			formError = refusalText(e);
 			if (isApiError(e) && e.code === 'OPTIMISTIC_LOCK_CONFLICT') {
@@ -358,7 +425,7 @@
 	}
 </script>
 
-<div class="mx-auto max-w-4xl space-y-6 p-4">
+<div class="mx-auto max-w-6xl space-y-6 p-4">
 	<PageHeader
 		title={i18nMsg('vat-settings-title', 'Paramètres TVA')}
 		description={i18nMsg(
@@ -441,6 +508,20 @@
 			{/if}
 		</section>
 
+		<!-- Story 87-1b (AC-3 bis) : le formulaire d'année, panneau de la page, au-dessus de la
+		     section des années, le tableau restant visible dessous (charte TE5). Hors de la section :
+		     le titre `<h2>` du panneau est au niveau de celui des sections, non imbriqué. -->
+		{#if panneauAnnee}
+			<PagePanel title={titreDialogue(dialogue)} testid="vat-settings-year-panel" onclose={fermer}>
+				{#if warnings === null}
+					{@render champsAnnee()}
+				{:else}
+					{@render etapeAvertissements()}
+				{/if}
+				{@render erreurEtPied()}
+			</PagePanel>
+		{/if}
+
 		<section class="rounded-lg border p-4">
 			<div class="mb-3 flex items-center justify-between">
 				<h2 class="text-lg font-semibold">{i18nMsg('vat-settings-years-title', 'Années')}</h2>
@@ -453,7 +534,9 @@
 					{i18nMsg('vat-settings-years-empty', 'Aucune année réglée.')}
 				</p>
 			{:else}
-				<table class="w-full text-sm">
+				<div class="overflow-x-auto" data-testid="vat-settings-years-table">
+				<!-- Colonnes serrées (8 px au lieu de 12) : neuf colonnes et trois gestes tiennent aussi en italien. -->
+				<table class="w-full text-sm [&_:is(th,td):not(:last-child)]:pr-2">
 					<thead>
 						<tr class="text-muted-foreground text-left">
 							<th class="py-1 pr-3">{i18nMsg('vat-settings-col-year', 'Année')}</th>
@@ -471,9 +554,12 @@
 						{#each data.years as y (y.year)}
 							<tr class="border-t" data-testid="vat-settings-year-row" data-year={y.year}>
 								<td class="py-2 pr-3 font-medium">{y.year}</td>
-								<td class="py-2 pr-3" data-testid="vat-settings-year-method">{vatMethodLabel(y.method)}</td>
+								<td class="py-2 pr-3 [&:lang(fr)]:min-w-24" data-testid="vat-settings-year-method">{vatMethodLabel(y.method)}</td>
 								<td class="py-2 pr-3">{periodicityLabel(y.periodicity)}</td>
-								<td class="py-2 pr-3">{considerationLabel(y.consideration)}</td>
+								<!-- Revue P2 (L-5) : assez large pour couper après « Contre-prestations », sans pousser les gestes dehors.
+								     En français seulement : ailleurs le libellé se coupe à une espace, et la largeur
+								     réservée poussait les gestes hors du cadre (allemand, italien). -->
+								<td class="py-2 pr-3 [&:lang(fr)]:min-w-[8.75rem]">{considerationLabel(y.consideration)}</td>
 								<td class="py-2 pr-3">
 									{y.receivedAuthorizedOn ? formatSwissDate(y.receivedAuthorizedOn) : '—'}
 								</td>
@@ -484,10 +570,22 @@
 									{y.roundPayableTo5ct ? i18nMsg('vat-settings-yes', 'Oui') : i18nMsg('vat-settings-no', 'Non')}
 								</td>
 								<td class="py-2 pr-3">{coverageLabel(y.registration)}</td>
-								<td class="py-2 text-right">
+								<!-- Revue P1 (L-7) : les gestes de la ligne sur une seule ligne. -->
+								<td class="py-2 text-right whitespace-nowrap">
 									<Button variant="outline" size="sm" onclick={() => openYear(y)} data-testid="vat-settings-year-edit">
 										{i18nMsg('common-edit', 'Modifier')}
 									</Button>
+									{#if modeChange(y.year)}
+										<!-- Story 87-3b (AC-5, site 1) — le mode diffère de N − 1 : la transition. -->
+										<Button
+											variant="outline"
+											size="sm"
+											onclick={() => ouvrirTransition(y.year, null)}
+											data-testid="vat-mode-transition-open-{y.year}"
+										>
+											{i18nMsg('vat-settings-transition-open', 'Transition')}
+										</Button>
+									{/if}
 									<Button
 										variant="ghost"
 										size="sm"
@@ -501,6 +599,7 @@
 						{/each}
 					</tbody>
 				</table>
+				</div>
 				<!-- Story 82-3c (AC-1) : le recodage des écritures passées, sous Écritures comptables. -->
 				<p class="mt-3 text-sm">
 					<a class="text-primary underline" href="/journal-entries/vat-recoding" data-testid="vat-settings-recoding-link">
@@ -509,8 +608,172 @@
 				</p>
 			{/if}
 		</section>
+
+		<!-- Story 87-3b (AC-5, sites 1 et 2) : la transition d'une année, dans la page, sous le tableau. -->
+		{#if transitionYear !== null}
+			{#key transitionLecture}
+				<VatModeTransitionPanel year={transitionYear} context="settings" message={transitionMessage} />
+			{/key}
+		{/if}
+
+		<!-- Story 87-1b (AC-1) : les comptes différés, dès qu'une année réglée est en reçu. -->
+		{#if uneAnneeEnRecu}
+			<VatDeferredAccounts deferred={data.deferredAccounts} />
+		{/if}
+
+		<!-- Story 86-2 (AC-1, C-2-1) : les activités TDFN et taux forfaitaires, leur composant propre. -->
+		<VatActivitiesSection years={data.years} />
 	{/if}
 </div>
+
+{#snippet champsAnnee()}
+	<div class="grid gap-3">
+		<label class="grid gap-1">
+			<span class="text-sm">{i18nMsg('vat-settings-field-year', 'Année civile')}</span>
+			<Input
+				type="number"
+				min="1000"
+				max="9999"
+				bind:value={yYear}
+				oninput={() => (yearError = '')}
+				aria-invalid={yearError ? 'true' : undefined}
+				aria-describedby={yearError ? 'vat-settings-year-error' : undefined}
+				disabled={dialogue.kind === 'year' && dialogue.edit !== null}
+				data-testid="vat-settings-year-year"
+			/>
+		</label>
+		{#if yearError}
+			<p
+				id="vat-settings-year-error"
+				role="alert"
+				class="text-destructive text-sm"
+				data-testid="vat-settings-year-error"
+			>
+				{yearError}
+			</p>
+		{/if}
+		<label class="grid gap-1">
+			<span class="text-sm">{i18nMsg('vat-settings-field-method', 'Méthode')}</span>
+			<select
+				class="border-input bg-background h-9 rounded-md border px-3"
+				value={yMethod}
+				onchange={(e) => changeMethod((e.currentTarget as HTMLSelectElement).value as VatMethod)}
+				data-testid="vat-settings-year-method-select"
+			>
+				{#each methods as m (m)}
+					<option value={m}>{vatMethodLabel(m)}</option>
+				{/each}
+			</select>
+		</label>
+		{#if data && !methods.includes('flat_rate')}
+			<p class="text-muted-foreground text-xs" data-testid="vat-settings-flat-rate-hint">
+				{i18nMsg(
+					'vat-settings-flat-rate-hint',
+					"Le taux forfaitaire n'est pas offert : la loi le réserve aux collectivités publiques, aux associations et aux fondations (art. 37 al. 5 LTVA), et Kesh ne l'offre aujourd'hui qu'aux sociétés de type Association.",
+				)}
+			</p>
+		{/if}
+		<label class="grid gap-1">
+			<span class="text-sm">{i18nMsg('vat-settings-field-periodicity', 'Périodicité')}</span>
+			<select
+				class="border-input bg-background h-9 rounded-md border px-3"
+				bind:value={yPeriodicity}
+				data-testid="vat-settings-year-periodicity-select"
+			>
+				{#each periodicities as p (p)}
+					<option value={p}>{periodicityLabel(p)}</option>
+				{/each}
+			</select>
+		</label>
+		<label class="grid gap-1">
+			<span class="text-sm">{i18nMsg('vat-settings-field-consideration', 'Mode de décompte')}</span>
+			<select
+				class="border-input bg-background h-9 rounded-md border px-3"
+				bind:value={yConsideration}
+				data-testid="vat-settings-year-consideration-select"
+			>
+				<option value="agreed">{considerationLabel('agreed')}</option>
+				<option value="received">{considerationLabel('received')}</option>
+			</select>
+		</label>
+		<!-- Story 87-1b (AC-3) : avant d'enregistrer une année en reçu, l'état des comptes
+		     différés, en variante compacte (liens en nouvel onglet : la saisie reste). -->
+		{#if ecritEnDiffere(yMethod, yConsideration)}
+			<VatDeferredAccounts deferred={data?.deferredAccounts} compact />
+		{/if}
+		{#if showsAuthorization(yConsideration)}
+			<label class="grid gap-1">
+				<span class="text-sm">
+					{i18nMsg('vat-settings-field-authorized-on', "Date de l'autorisation de l'AFC")}
+				</span>
+				<Input type="date" bind:value={yAuthorizedOn} data-testid="vat-settings-year-authorized-on" />
+			</label>
+			<label class="grid gap-1">
+				<span class="text-sm">
+					{i18nMsg('vat-settings-field-reference', 'Référence de la décision (facultative)')}
+				</span>
+				<Input bind:value={yReference} maxlength={64} data-testid="vat-settings-year-reference" />
+			</label>
+		{/if}
+		<label class="flex items-center gap-2 text-sm">
+			<input type="checkbox" bind:checked={yPricesInclude} data-testid="vat-settings-year-prices" />
+			{i18nMsg('vat-settings-field-prices', 'Prix saisis TVA comprise (convention de saisie)')}
+		</label>
+		<label class="flex items-center gap-2 text-sm">
+			<input type="checkbox" bind:checked={yRound} data-testid="vat-settings-year-rounding" />
+			{i18nMsg('vat-settings-field-rounding', "Arrondir l'impôt dû aux 5 centimes")}
+		</label>
+	</div>
+{/snippet}
+
+<!-- L'étape des avertissements de la simulation et le motif (fenêtre et panneau). -->
+{#snippet etapeAvertissements()}
+	<div class="grid gap-3" data-testid="vat-settings-warnings">
+		{#each groupes as g (g.nature)}
+			<div data-testid="vat-settings-warnings-{g.nature}">
+				<h3 class="text-sm font-semibold">{natureLabel(g.nature)}</h3>
+				<ul class="list-disc pl-5 text-sm">
+					{#each g.warnings as w, i (w.code + ':' + (w.params.year ?? '') + ':' + i)}
+						<li data-testid="vat-settings-warning" data-code={w.code}>{warningText(w)}</li>
+					{/each}
+				</ul>
+			</div>
+		{/each}
+		<label class="grid gap-1">
+			<span class="text-sm">
+				{motifExige
+					? i18nMsg('vat-settings-field-reason-required', 'Motif (obligatoire)')
+					: i18nMsg('vat-settings-field-reason', 'Motif (facultatif)')}
+			</span>
+			<Input bind:value={reason} maxlength={500} data-testid="vat-settings-reason" />
+		</label>
+	</div>
+{/snippet}
+
+<!-- Le refus et le pied (« Annuler » puis l'action, à droite : charte BO1). -->
+{#snippet erreurEtPied()}
+	{#if formError}
+		<p class="text-destructive mt-3 text-sm" data-testid="vat-settings-error">{formError}</p>
+	{/if}
+	<div class="mt-4 flex justify-end gap-2">
+		<Button variant="outline" type="button" onclick={fermer} disabled={submitting} data-testid="vat-settings-cancel">
+			{i18nMsg('common-cancel', 'Annuler')}
+		</Button>
+		<Button
+			type="button"
+			variant={dialogue.kind === 'delete-registration' || dialogue.kind === 'delete-year'
+				? 'destructive'
+				: 'default'}
+			onclick={enregistrer}
+			disabled={submitting}
+			data-testid="vat-settings-submit"
+		>
+			{warnings === null
+				? i18nMsg('common-save', 'Enregistrer')
+				: i18nMsg('vat-settings-confirm', 'Confirmer et enregistrer')}
+		</Button>
+	</div>
+{/snippet}
 
 <Dialog.Root
 	bind:open
@@ -541,99 +804,6 @@
 						<Input bind:value={rNumber} placeholder="CHE-109.322.551" data-testid="vat-settings-registration-number" />
 					</label>
 				</div>
-			{:else if dialogue.kind === 'year'}
-				<div class="grid gap-3">
-					<label class="grid gap-1">
-						<span class="text-sm">{i18nMsg('vat-settings-field-year', 'Année civile')}</span>
-						<Input
-							type="number"
-							min="1000"
-							max="9999"
-							bind:value={yYear}
-							oninput={() => (yearError = '')}
-							aria-invalid={yearError ? 'true' : undefined}
-							aria-describedby={yearError ? 'vat-settings-year-error' : undefined}
-							disabled={dialogue.edit !== null}
-							data-testid="vat-settings-year-year"
-						/>
-					</label>
-					{#if yearError}
-						<p
-							id="vat-settings-year-error"
-							role="alert"
-							class="text-destructive text-sm"
-							data-testid="vat-settings-year-error"
-						>
-							{yearError}
-						</p>
-					{/if}
-					<label class="grid gap-1">
-						<span class="text-sm">{i18nMsg('vat-settings-field-method', 'Méthode')}</span>
-						<select
-							class="border-input bg-background h-9 rounded-md border px-3"
-							value={yMethod}
-							onchange={(e) => changeMethod((e.currentTarget as HTMLSelectElement).value as VatMethod)}
-							data-testid="vat-settings-year-method-select"
-						>
-							{#each methods as m (m)}
-								<option value={m}>{vatMethodLabel(m)}</option>
-							{/each}
-						</select>
-					</label>
-					{#if data && !methods.includes('flat_rate')}
-						<p class="text-muted-foreground text-xs" data-testid="vat-settings-flat-rate-hint">
-							{i18nMsg(
-								'vat-settings-flat-rate-hint',
-								"Le taux forfaitaire n'est pas offert : la loi le réserve aux collectivités publiques, aux associations et aux fondations (art. 37 al. 5 LTVA), et Kesh ne l'offre aujourd'hui qu'aux sociétés de type Association.",
-							)}
-						</p>
-					{/if}
-					<label class="grid gap-1">
-						<span class="text-sm">{i18nMsg('vat-settings-field-periodicity', 'Périodicité')}</span>
-						<select
-							class="border-input bg-background h-9 rounded-md border px-3"
-							bind:value={yPeriodicity}
-							data-testid="vat-settings-year-periodicity-select"
-						>
-							{#each periodicities as p (p)}
-								<option value={p}>{periodicityLabel(p)}</option>
-							{/each}
-						</select>
-					</label>
-					<label class="grid gap-1">
-						<span class="text-sm">{i18nMsg('vat-settings-field-consideration', 'Mode de décompte')}</span>
-						<select
-							class="border-input bg-background h-9 rounded-md border px-3"
-							bind:value={yConsideration}
-							data-testid="vat-settings-year-consideration-select"
-						>
-							<option value="agreed">{considerationLabel('agreed')}</option>
-							<option value="received">{considerationLabel('received')}</option>
-						</select>
-					</label>
-					{#if showsAuthorization(yConsideration)}
-						<label class="grid gap-1">
-							<span class="text-sm">
-								{i18nMsg('vat-settings-field-authorized-on', "Date de l'autorisation de l'AFC")}
-							</span>
-							<Input type="date" bind:value={yAuthorizedOn} data-testid="vat-settings-year-authorized-on" />
-						</label>
-						<label class="grid gap-1">
-							<span class="text-sm">
-								{i18nMsg('vat-settings-field-reference', 'Référence de la décision (facultative)')}
-							</span>
-							<Input bind:value={yReference} maxlength={64} data-testid="vat-settings-year-reference" />
-						</label>
-					{/if}
-					<label class="flex items-center gap-2 text-sm">
-						<input type="checkbox" bind:checked={yPricesInclude} data-testid="vat-settings-year-prices" />
-						{i18nMsg('vat-settings-field-prices', 'Prix saisis TVA comprise (convention de saisie)')}
-					</label>
-					<label class="flex items-center gap-2 text-sm">
-						<input type="checkbox" bind:checked={yRound} data-testid="vat-settings-year-rounding" />
-						{i18nMsg('vat-settings-field-rounding', "Arrondir l'impôt dû aux 5 centimes")}
-					</label>
-				</div>
 			{:else if dialogue.kind === 'delete-registration' || dialogue.kind === 'delete-year'}
 				<p class="text-sm">
 					{i18nMsg(
@@ -643,49 +813,8 @@
 				</p>
 			{/if}
 		{:else}
-			<div class="grid gap-3" data-testid="vat-settings-warnings">
-				{#each groupes as g (g.nature)}
-					<div data-testid="vat-settings-warnings-{g.nature}">
-						<h3 class="text-sm font-semibold">{natureLabel(g.nature)}</h3>
-						<ul class="list-disc pl-5 text-sm">
-							{#each g.warnings as w, i (w.code + ':' + (w.params.year ?? '') + ':' + i)}
-								<li data-testid="vat-settings-warning" data-code={w.code}>{warningText(w)}</li>
-							{/each}
-						</ul>
-					</div>
-				{/each}
-				<label class="grid gap-1">
-					<span class="text-sm">
-						{motifExige
-							? i18nMsg('vat-settings-field-reason-required', 'Motif (obligatoire)')
-							: i18nMsg('vat-settings-field-reason', 'Motif (facultatif)')}
-					</span>
-					<Input bind:value={reason} maxlength={500} data-testid="vat-settings-reason" />
-				</label>
-			</div>
+			{@render etapeAvertissements()}
 		{/if}
-
-		{#if formError}
-			<p class="text-destructive text-sm" data-testid="vat-settings-error">{formError}</p>
-		{/if}
-
-		<Dialog.Footer class="mt-4">
-			<Button variant="outline" type="button" onclick={fermer} disabled={submitting} data-testid="vat-settings-cancel">
-				{i18nMsg('common-cancel', 'Annuler')}
-			</Button>
-			<Button
-				type="button"
-				variant={dialogue.kind === 'delete-registration' || dialogue.kind === 'delete-year'
-					? 'destructive'
-					: 'default'}
-				onclick={enregistrer}
-				disabled={submitting}
-				data-testid="vat-settings-submit"
-			>
-				{warnings === null
-					? i18nMsg('common-save', 'Enregistrer')
-					: i18nMsg('vat-settings-confirm', 'Confirmer et enregistrer')}
-			</Button>
-		</Dialog.Footer>
+		{@render erreurEtPied()}
 	</Dialog.Content>
 </Dialog.Root>

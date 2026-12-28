@@ -200,8 +200,19 @@ pub fn entrees_par_code(par_taux: &[TauxPied]) -> Vec<EntreeVentilation> {
 }
 
 /// La part d'un montant `x` de l'entrée au prorata du solde, au centime :
-/// `amount × x / total_ttc`.
-fn au_prorata(x: Decimal, total_ttc: Decimal, amount: Decimal) -> Decimal {
+/// `amount × x / total_ttc`, arrondie demi loin de zéro
+/// ([`Money::round_to_centimes`]).
+///
+/// **La** formule du prorata au centime : le solde
+/// ([`write_off_vat_shares`], [`une_base_non_nulle`]) et, depuis la Story 87-2a
+/// (AC-5, C-2a-6), le transfert d'un règlement en contre-prestations reçues
+/// ([`super::vat_transfert::calculer_transfert`]) l'appellent ; aucune seconde
+/// fonction n'est écrite. [`parts_sans_tva`] n'y passe **pas** (répartition au
+/// plus fort reste, revue de code P2 M-1 de la Story 85-5).
+///
+/// ⛔ Précondition **`total_ttc ≠ 0`**, à la charge de l'appelant (la division
+/// par zéro panique) : chaque appelant garde `total_ttc > 0` avant l'appel.
+pub fn au_prorata(x: Decimal, total_ttc: Decimal, amount: Decimal) -> Decimal {
     Money::new(amount * x / total_ttc)
         .round_to_centimes()
         .amount()
@@ -737,5 +748,26 @@ mod tests {
             write_off_vat_shares(&entrees_par_taux(&p.par_taux), dec!(1081.00), dec!(0)).is_empty()
         );
         assert!(write_off_vat_shares(&entrees_par_taux(&p.par_taux), dec!(0), dec!(10)).is_empty());
+    }
+
+    /// Story 87-2a (AC-5) — `au_prorata` promu `pub` : arrondi au centime demi
+    /// loin de zéro ; la part du tout (`amount = total`) est la valeur entière ;
+    /// la part d'un montant nul est nulle. Le total nul n'est pas testé : c'est
+    /// une précondition de l'appelant (doc-comment).
+    #[test]
+    fn au_prorata_arrondit_demi_loin_de_zero() {
+        // 0.02 × 0.30 / 0.40 = 0.015 → 0.02.
+        assert_eq!(au_prorata(dec!(0.02), dec!(0.40), dec!(0.30)), dec!(0.02));
+        // 0.74 × 3.33 / 10 = 0.24642 → 0.25 ; 0.49 × 3.33 / 6.67 = 0.2446… → 0.24.
+        assert_eq!(au_prorata(dec!(0.74), dec!(10), dec!(3.33)), dec!(0.25));
+        assert_eq!(au_prorata(dec!(0.49), dec!(6.67), dec!(3.33)), dec!(0.24));
+        // Une valeur négative : demi loin de zéro aussi (−0.015 → −0.02).
+        assert_eq!(au_prorata(dec!(-0.02), dec!(0.40), dec!(0.30)), dec!(-0.02));
+        // Le tout : la valeur ; le rien : zéro.
+        assert_eq!(
+            au_prorata(dec!(8.10), dec!(108.10), dec!(108.10)),
+            dec!(8.10)
+        );
+        assert_eq!(au_prorata(dec!(8.10), dec!(108.10), dec!(0)), dec!(0));
     }
 }

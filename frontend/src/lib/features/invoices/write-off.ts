@@ -43,14 +43,19 @@ export function natureCorrigeLaTva(nature: WriteOffNature): boolean {
 	return nature === 'discount' || nature === 'bad_debt';
 }
 
-/** La phrase d'aide d'une nature : corrige-t-elle la TVA ? */
-export function writeOffNatureHelp(nature: WriteOffNature): string {
-	return natureCorrigeLaTva(nature)
-		? i18nMsg(
-				'invoices-write-off-help-vat',
-				'La TVA due est corrigée au prorata des taux de la facture.',
-			)
-		: i18nMsg('invoices-write-off-help-no-vat', 'Sans correction de TVA.');
+/**
+ * La phrase d'aide d'une nature : corrige-t-elle la TVA ?
+ *
+ * Story 86-4b (AC-3, AC-10, C-4b-10) — `venteSansLigneDeTva` : la vente a été comptabilisée TVA
+ * comprise, sans ligne de TVA (`saleVatIncluded === true` de la facture validée, 86-4c AC-20 — jamais
+ * déduit de la date) ; l'escompte et la perte diminuent alors la contre-prestation, sans ligne de TVA
+ * corrigée. Absent ou faux : l'aide de 85-5.
+ */
+export function writeOffNatureHelp(nature: WriteOffNature, venteSansLigneDeTva = false): string {
+	if (!natureCorrigeLaTva(nature)) return i18nMsg('invoices-write-off-help-no-vat', 'Sans correction de TVA.');
+	return venteSansLigneDeTva
+		? i18nMsg('invoices-write-off-help-tdfn', 'L’écart diminue la contre-prestation ; aucune ligne de TVA.')
+		: i18nMsg('invoices-write-off-help-vat', 'La TVA due est corrigée au prorata des taux de la facture.');
 }
 
 /** La nature est-elle proposable pour ce reste exact ? (Arrondi : sous 0.05.) */

@@ -47,7 +47,9 @@ export function sameVat(before: VatLineResponse | undefined, after: VatLineReque
 		before.codeId === after.codeId &&
 		before.role === after.role &&
 		before.group === after.group &&
-		sameAmount(before.baseAmount, after.baseAmount)
+		sameAmount(before.baseAmount, after.baseAmount) &&
+		// Story 86-3b : l'activité d'une ligne d'exportation compte au « rien à faire ».
+		(before.activityId ?? null) === (after.activityId ?? null)
 	);
 }
 

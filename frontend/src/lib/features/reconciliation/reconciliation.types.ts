@@ -3,6 +3,9 @@
 import type { VatProposalView } from '$lib/features/provider/provider-review.types';
 import type { VatEntryWarning } from '$lib/features/journal-entries/journal-entries.types';
 import type { VatReturnRef } from '$lib/features/vat-returns/vat-returns-labels';
+import type { VatInstalmentRef } from '$lib/features/vat-instalments/vat-instalments.types';
+import type { VatReturnNotice } from '$lib/features/vat-returns/vat-returns.types';
+import type { DocumentWarning } from '$lib/features/invoices/invoice-warnings';
 
 export interface MatchScore {
 	total: number;
@@ -67,6 +70,16 @@ export interface VatLiabilityCandidate {
 	amountGap: string | null;
 	referenceMatched: boolean;
 	vatReturn: VatLiabilityCandidateVatReturn | null;
+	/**
+	 * Story 87-5b (AC-9) — l'acompte visé (`vatLiability.vatInstalment`, 87-5a AC-12), frère de
+	 * `vatReturn` ; `null` pour un décompte. Facultatif pour un serveur antérieur.
+	 */
+	vatInstalment?: VatInstalmentRef | null;
+	/**
+	 * Story 87-6a2 (AC-7) — les notices servies (87-5a, revue P1 M-1) : pour un acompte proposé avec
+	 * un `amountGap`, `VAT_INSTALMENT_PAID_AMOUNT_DIFFERS`. Omis vide par le serveur.
+	 */
+	notices?: VatReturnNotice[];
 }
 
 /**
@@ -77,6 +90,8 @@ export interface VatLiabilityView {
 	target: VatLiabilityTarget;
 	direction: 'payment' | 'refund' | string;
 	vatReturn: VatReturnRef | null;
+	/** Story 87-5b (AC-9) — l'acompte visé, frère de `vatReturn` ; `null` pour un décompte. */
+	vatInstalment?: VatInstalmentRef | null;
 }
 
 /** Story tva4b-6 (AC-4) — l'objet `vatLiability` d'un élément d'`accepted[]` (tva4b-4 AC-9). */
@@ -85,6 +100,8 @@ export interface AcceptedVatLiability {
 	direction: 'payment' | 'refund' | string;
 	amountGap: string | null;
 	referenceMatched: boolean;
+	/** Story 87-6a2 (AC-7) — la notice d'écart d'un acompte payé pour un autre montant ; omis vide. */
+	notices?: VatReturnNotice[];
 }
 
 export interface ReconciliationCandidate {
@@ -500,6 +517,12 @@ export interface CancelReconciliationResponse {
 	cancelledInvoices?: GroupedPieceRef[];
 	/** Story tva4b-6 (AC-6) — le paiement de TVA défait ; absent ou `null` sinon. */
 	vatLiability?: VatLiabilityView | null;
+	/**
+	 * Story 87-6c (AC-3, AC-4) — les avertissements du dé-rapprochement, tableau vide si rien (absent
+	 * d'un serveur antérieur) : `VAT_DEFERRED_RESTORED_AFTER_TRANSITION`, une entrée par côté,
+	 * `details { tax, year, period, side }`.
+	 */
+	warnings?: DocumentWarning[];
 }
 
 // Story 29-8 (#670) — rattacher une transaction au règlement saisi depuis la fiche.

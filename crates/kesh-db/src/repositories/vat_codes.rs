@@ -37,7 +37,7 @@ use crate::errors::{DbError, map_db_error};
 
 const VAT_CODE_COLS: &str = "id, company_id, code, label, kind, form_box, rate_category, \
      valid_effective, valid_net_tax_rate, valid_flat_rate, deductible_pct, active, version, \
-     created_at, updated_at, jurisdiction, reverse_charge";
+     created_at, updated_at, jurisdiction, reverse_charge, activity_id";
 
 /// **Liste close des emplois d'un code** : les clés étrangères vers
 /// `vat_codes(id)` qui font d'un code un code **employé** (`table`, `colonne`).
@@ -286,8 +286,8 @@ pub async fn create_in_tx(
     let result = sqlx::query(
         "INSERT INTO vat_codes (company_id, jurisdiction, code, label, kind, form_box, \
             rate_category, valid_effective, valid_net_tax_rate, valid_flat_rate, deductible_pct, \
-            active, reverse_charge, version) \
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)",
+            active, reverse_charge, activity_id, version) \
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)",
     )
     .bind(company_id)
     .bind(Juridiction::CH.as_str())
@@ -304,6 +304,7 @@ pub async fn create_in_tx(
     .bind(f.deductible_pct)
     .bind(f.active)
     .bind(f.reverse_charge)
+    .bind(f.activity_id)
     .execute(&mut **tx)
     .await
     .map_err(map_db_error)?;
@@ -333,7 +334,7 @@ pub async fn update_in_tx(
     let rows = sqlx::query(
         "UPDATE vat_codes SET code = ?, label = ?, kind = ?, form_box = ?, rate_category = ?, \
             valid_effective = ?, valid_net_tax_rate = ?, valid_flat_rate = ?, deductible_pct = ?, \
-            active = ?, reverse_charge = ?, version = version + 1 \
+            active = ?, reverse_charge = ?, activity_id = ?, version = version + 1 \
          WHERE id = ? AND company_id = ? AND version = ?",
     )
     .bind(&f.code)
@@ -349,6 +350,7 @@ pub async fn update_in_tx(
     .bind(f.deductible_pct)
     .bind(f.active)
     .bind(f.reverse_charge)
+    .bind(f.activity_id)
     .bind(id)
     .bind(company_id)
     .bind(expected_version)
@@ -426,6 +428,57 @@ pub async fn replace_equivalences_in_tx(
     Ok(())
 }
 
+/// Story 86-1b (AC-7) — **ajoute** au code `code_id` de la société les
+/// équivalences `equivalences` (méthode, code cible), validées par l'appelant
+/// (méthodes absentes du code, cibles de la société) : aucun autre champ du code
+/// n'est réécrit, aucune équivalence existante n'est effacée (contrairement à
+/// [`replace_equivalences_in_tx`]). La `version` du code est incrémentée **une
+/// fois par appel** (et `updated_at` posé) : un `PUT` parti de la version lue
+/// avant l'ajout est refusé au verrou optimiste au lieu d'effacer l'équivalence
+/// ajoutée. Le code est lu `FOR UPDATE` dans la société : absent ou d'une autre
+/// société → `NotFound`. **Sous le verrou de société.** Rend le code relu.
+pub async fn add_equivalences_in_tx(
+    tx: &mut Transaction<'_, MySql>,
+    company_id: i64,
+    code_id: i64,
+    equivalences: &[(VatMethod, i64)],
+) -> Result<VatCode, DbError> {
+    let verrouille: Option<i64> =
+        sqlx::query_scalar("SELECT id FROM vat_codes WHERE id = ? AND company_id = ? FOR UPDATE")
+            .bind(code_id)
+            .bind(company_id)
+            .fetch_optional(&mut **tx)
+            .await
+            .map_err(map_db_error)?;
+    if verrouille.is_none() {
+        return Err(DbError::NotFound);
+    }
+    for (method, cible) in equivalences {
+        sqlx::query(
+            "INSERT INTO vat_code_equivalences (code_id, method, equivalent_code_id) \
+             VALUES (?, ?, ?)",
+        )
+        .bind(code_id)
+        .bind(method.as_str())
+        .bind(cible)
+        .execute(&mut **tx)
+        .await
+        .map_err(map_db_error)?;
+    }
+    sqlx::query(
+        "UPDATE vat_codes SET version = version + 1, updated_at = CURRENT_TIMESTAMP(3) \
+         WHERE id = ? AND company_id = ?",
+    )
+    .bind(code_id)
+    .bind(company_id)
+    .execute(&mut **tx)
+    .await
+    .map_err(map_db_error)?;
+    find_by_id_for_company(tx, company_id, code_id)
+        .await?
+        .ok_or(DbError::NotFound)
+}
+
 /// Les emplois d'un code : pour chaque site de [`EMPLOIS`] qui en porte, le
 /// couple (`table.colonne`, nombre de lignes). Vide : le code n'est pas employé.
 pub async fn references_of_in_tx(
@@ -483,18 +536,24 @@ pub struct SwissSetReport {
     /// Story 83-4a (AC-14) — les anciens codes de `CODES_RETIRES_DU_JEU`
     /// retirés (chiffre posé, désactivés) ; vide d'ordinaire.
     pub codes_retired: Vec<String>,
+    /// Story 86-4c (AC-18) — le code à option du jeu resté dans la forme que le
+    /// jeu posait jusqu'ici (trois méthodes), à qui la réinstallation a retiré
+    /// la TDFN et le taux forfaitaire (art. 77 al. 3 OTVA pour la TDFN, art. 97
+    /// al. 3 OTVA pour le forfait) ; vide d'ordinaire.
+    pub codes_restricted: Vec<String>,
     pub rates_installed: Vec<RateRef>,
     pub rates_skipped: Vec<(RateRef, RateSkipReason)>,
 }
 
 impl SwissSetReport {
-    /// `true` si l'installation a inséré au moins un code ou un taux, ou retiré un
-    /// ancien code (Story 83-4a) — seul cas où elle s'inscrit au journal d'audit
-    /// (choix C-1-19).
+    /// `true` si l'installation a inséré au moins un code ou un taux, retiré un
+    /// ancien code (Story 83-4a) ou restreint le code à option (Story 86-4c) —
+    /// seul cas où elle s'inscrit au journal d'audit (choix C-1-19).
     pub fn installed_anything(&self) -> bool {
         !self.codes_installed.is_empty()
             || !self.rates_installed.is_empty()
             || !self.codes_retired.is_empty()
+            || !self.codes_restricted.is_empty()
     }
 
     /// Le compte rendu en JSON, clés en `snake_case` (détail de l'entrée d'audit)
@@ -524,6 +583,10 @@ impl SwissSetReport {
         o.insert(
             k("codes_retired", "codesRetired").into(),
             self.codes_retired.clone().into(),
+        );
+        o.insert(
+            k("codes_restricted", "codesRestricted").into(),
+            self.codes_restricted.clone().into(),
         );
         o.insert(
             k("rates_installed", "ratesInstalled").into(),
@@ -564,13 +627,21 @@ impl SwissSetReport {
 /// - `INSERT` **simple**, jamais `INSERT IGNORE` (qui changerait un refus de
 ///   `CHECK` ou de clé étrangère en avertissement) : une erreur remonte et
 ///   annule la transaction ;
-/// - ne modifie **aucun** code ni taux existant, **à une exception près**,
-///   bornée à `CODES_RETIRES_DU_JEU` (Story 83-4a, AC-14) : un ancien code de
+/// - ne modifie **aucun** code ni taux existant, **à deux exceptions près** ; la
+///   première est bornée à `CODES_RETIRES_DU_JEU` (Story 83-4a, AC-14) : un ancien code de
 ///   cette liste présent dans la forme qu'installait la Story 81-1c (genre
 ///   `acquisition`, `CH`, aucun chiffre) reçoit le chiffre de déduction de son
 ///   remplaçant (l'effet qu'il avait déjà : aucun chiffre passé ne bouge), est
 ///   désactivé et voit sa `version` incrémentée ; ses lignes restent intactes.
-///   Un code de même nom d'une autre forme n'est pas touché ;
+///   Un code de même nom d'une autre forme n'est pas touché ; la seconde (Story
+///   86-4c, AC-18 ; art. 77 al. 3 OTVA pour la TDFN, art. 97 al. 3 OTVA pour le
+///   forfait) : le code à option du jeu (entrée au
+///   chiffre `CHIFFRE_OPTION`), présent dans la forme que le jeu posait jusqu'ici
+///   (genre `sale`, `CH`, même chiffre, même catégorie, les trois méthodes
+///   cochées), perd `net_tax_rate` et `flat_rate`, `version` incrémentée — ni
+///   désactivé ni renommé ; `active`, libellé, part déductible, équivalences et
+///   lignes restent intacts ; un code ainsi modifié par ailleurs, ou de même nom
+///   d'une autre forme, n'est pas touché (`codes_restricted`) ;
 /// - un taux n'est pas inséré si la clé `(company_id, jurisdiction, rate,
 ///   valid_from)` est prise
 ///   (`exists`, contrôlé en premier) ou si un taux **actif** de sa catégorie
@@ -600,6 +671,8 @@ pub async fn install_swiss_set_in_tx(
             deductible_pct: Decimal::new(10000, 2),
             active: true,
             reverse_charge: c.reverse_charge,
+            // Story 86-1a : le jeu suisse n'a aucun code d'activité.
+            activity_id: None,
         };
         create_in_tx(tx, company_id, &f).await?;
         report.codes_installed.push(c.code.to_string());
@@ -634,6 +707,41 @@ pub async fn install_swiss_set_in_tx(
         if modifies > 0 {
             report.codes_retired.push(ancien.to_string());
         }
+    }
+
+    // Story 86-4c (AC-18) : la seconde exception — le code à option resté dans la
+    // forme que le jeu posait jusqu'ici (trois méthodes) perd la TDFN et le taux
+    // forfaitaire (art. 77 al. 3 OTVA pour la TDFN, art. 97 al. 3 OTVA pour le
+    // forfait). Nom, chiffre et catégorie lus sur
+    // l'entrée du jeu au chiffre de l'option, jamais écrits ici.
+    let option = JEU_SUISSE
+        .iter()
+        .find(|c| {
+            c.kind == VatCodeKind::Sale
+                && c.form_box == Some(kesh_core::accounting::vat_form::CHIFFRE_OPTION)
+        })
+        .ok_or_else(|| DbError::Invariant("code à option absent du jeu suisse".into()))?;
+    let chiffre_option = i16::try_from(kesh_core::accounting::vat_form::CHIFFRE_OPTION)
+        .map_err(|_| DbError::Invariant("chiffre de l'option hors de SMALLINT".into()))?;
+    let restreints = sqlx::query(
+        "UPDATE vat_codes SET valid_net_tax_rate = FALSE, valid_flat_rate = FALSE, \
+         version = version + 1 \
+         WHERE company_id = ? AND code = ? AND kind = ? AND jurisdiction = ? \
+         AND form_box = ? AND rate_category = ? AND valid_effective = TRUE \
+         AND valid_net_tax_rate = TRUE AND valid_flat_rate = TRUE",
+    )
+    .bind(company_id)
+    .bind(option.code)
+    .bind(VatCodeKind::Sale.as_str())
+    .bind(Juridiction::CH.as_str())
+    .bind(chiffre_option)
+    .bind(option.rate_category)
+    .execute(&mut **tx)
+    .await
+    .map_err(map_db_error)?
+    .rows_affected();
+    if restreints > 0 {
+        report.codes_restricted.push(option.code.to_string());
     }
 
     for t in TAUX_SUISSES_2018_2023 {

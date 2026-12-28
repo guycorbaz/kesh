@@ -106,6 +106,7 @@ fn tva(code_id: i64, role: VatLineRole, group: i16, base: Option<Decimal>) -> Op
         role,
         group,
         base_amount: base,
+        activity_id: None,
     })
 }
 
@@ -197,6 +198,7 @@ fn proposer(
         acquisitions: &[],
         statut,
         genre_de_document: None,
+        codes_a_activite: &[],
     })
 }
 
@@ -240,11 +242,16 @@ fn le_defaut_inactif_ou_non_valide_cede_a_son_equivalent() {
     let tdfn = assujetti(VatMethod::NetTaxRate);
     let equivalent = code(VatCodeKind::Sale, Some("normal"), TDFN, true);
     let eqs = [(VatMethod::NetTaxRate, 2, equivalent.clone())];
-    // Non valide pour la méthode : l'équivalent.
+    // Non valide pour la méthode : l'équivalent. Story 86-3 (AC-3b) : en TDFN, l'équivalent de
+    // vente doit porter une activité (code d'activité), sans quoi il n'est pas proposé.
     let v = vente();
     assert_eq!(
-        proposer(None, None, Some((1, &v)), &eqs, &tdfn),
+        proposer_86_3(None, &[], Some((1, &v)), &eqs, &tdfn, &[2]),
         propose(2, SourceProposition::Equivalence)
+    );
+    assert_eq!(
+        proposer(None, None, Some((1, &v)), &eqs, &tdfn),
+        Proposition::AUCUNE
     );
     // Inactif, en effective : l'équivalent pour l'effective.
     let inactif = code(VatCodeKind::Sale, Some("normal"), MethodSet::ALL, false);
@@ -374,6 +381,7 @@ fn proposer_avec(
         acquisitions,
         statut,
         genre_de_document: None,
+        codes_a_activite: &[],
     })
 }
 
@@ -543,6 +551,7 @@ fn controle_tva_requis_trois_branches() {
         role: VatLineRole::Base,
         group: 1,
         base_amount: None,
+        activity_id: None,
     };
     assert!(!controle_tva_requis([None, None], false), "sans TVA");
     assert!(
@@ -664,6 +673,52 @@ fn rang_5_ligne_de_tva_en_tdfn_ou_forfaitaire() {
             "{m}"
         );
     }
+}
+
+/// Le règlement d'une pièce en attente (lignes en rôle différé) dans une année en
+/// TDFN ou au taux forfaitaire : le code du refus ne change pas (rang 5, ou rang 4
+/// d'un code valable en méthode effective seulement), le refus le signale. Une
+/// ligne de TVA saisie, ou le même transfert en effective d'un code invalide, non.
+#[test]
+fn le_refus_d_une_piece_en_attente_se_signale() {
+    let mut transfert = vente_100(1, dec!(8.10));
+    for l in &mut transfert {
+        if let Some(v) = &mut l.vat
+            && v.role == VatLineRole::Tax
+        {
+            v.role = VatLineRole::TaxDeferred;
+        }
+    }
+    let toutes = codes(&[(
+        1,
+        code(VatCodeKind::Sale, Some("normal"), MethodSet::ALL, true),
+    )]);
+    let effective_seule = codes(&[(
+        1,
+        code(
+            VatCodeKind::Sale,
+            Some("normal"),
+            MethodSet::EFFECTIVE,
+            true,
+        ),
+    )]);
+    let tdfn_seule = codes(&[(1, code(VatCodeKind::Sale, Some("normal"), TDFN, true))]);
+    for m in [VatMethod::NetTaxRate, VatMethod::FlatRate] {
+        for (c, attendu) in [
+            (&toutes, CodeRefusTva::TaxLineNotAllowed),
+            (&effective_seule, CodeRefusTva::NotValidForMethod),
+        ] {
+            let r = refus(controler(&transfert, &assujetti(m), c));
+            assert_eq!((r.code, r.piece_en_attente), (attendu, true), "{m}");
+            let r = refus(controler(&vente_100(1, dec!(8.10)), &assujetti(m), c));
+            assert_eq!((r.code, r.piece_en_attente), (attendu, false), "{m}");
+        }
+    }
+    let r = refus(controler(&transfert, &effective(), &tdfn_seule));
+    assert_eq!(
+        (r.code, r.piece_en_attente),
+        (CodeRefusTva::NotValidForMethod, false)
+    );
 }
 
 #[test]
@@ -855,6 +910,11 @@ fn ecart(ligne: usize, groupe: i16, attendu: Decimal, trouve: Decimal) -> Averti
         attendu: Some(attendu),
         trouve: Some(trouve),
         categorie: None,
+        activite: None,
+        annee: None,
+        methode_du_taux: None,
+        variante: None,
+        methode_de_l_annee: None,
     }
 }
 
@@ -1195,6 +1255,11 @@ fn categorie_sans_taux_a_la_date() {
             attendu: None,
             trouve: None,
             categorie: Some("normal".into()),
+            activite: None,
+            annee: None,
+            methode_du_taux: None,
+            variante: None,
+            methode_de_l_annee: None,
         }])
     );
 }
@@ -1718,7 +1783,11 @@ fn s8a1_l_avertissement_du_code_d_achat_sur_un_produit() {
                     };
                     // Une ligne de TVA sur un compte de TVA due (rang 6), base
                     // déclarée (rang 10) ; une base sur un compte sans rôle (rang 7).
-                    let (role_du_compte, base) = if role.is_tax() {
+                    // Story 87-1a (AC-2) : une ligne `tax_deferred` va sur le
+                    // compte différé.
+                    let (role_du_compte, base) = if role == VatLineRole::TaxDeferred {
+                        (Some(AccountRole::VatPayableDeferred), Some(dec!(100)))
+                    } else if role.is_tax() {
                         (Some(AccountRole::VatPayable), Some(dec!(100)))
                     } else {
                         (None, None)
@@ -1759,6 +1828,11 @@ fn s8a1_l_avertissement_du_code_d_achat_sur_un_produit() {
                                 attendu: None,
                                 trouve: None,
                                 categorie: None,
+                                activite: None,
+                                annee: None,
+                                methode_du_taux: None,
+                                variante: None,
+                                methode_de_l_annee: None,
                             }],
                             "{cas}"
                         );
@@ -1802,4 +1876,919 @@ fn s8a1_l_avertissement_se_range_dans_le_groupe() {
         CodeAvertissementTva::PurchaseCodeOnRevenue.as_str(),
         "VAT_PURCHASE_CODE_ON_REVENUE"
     );
+}
+
+// ---------------------------------------------------------------------------
+// Story 87-1a (AC-2) — le rang 6 élargi aux rôles différés (T-c5, T-c6)
+// ---------------------------------------------------------------------------
+
+/// [`vente_100`] dont la base et la TVA sont en rôles différés, la TVA sur un
+/// compte de rôle `role`.
+fn vente_100_differee(tva_due: Decimal, role: Option<AccountRole>) -> Vec<LigneACoder> {
+    let mut l = vente_100(1, tva_due);
+    l[1].vat = tva(1, VatLineRole::BaseDeferred, 1, None);
+    l[2].vat = tva(1, VatLineRole::TaxDeferred, 1, None);
+    l[2].role = role;
+    l
+}
+
+/// T-c5 — `tax_deferred` d'un code `CH` n'est admise que sur un compte différé ;
+/// `tax` sur un compte différé reste refusée ; un code étranger n'admet aucune
+/// ligne `tax_deferred` (rang 6 bis sur un compte de TVA suisse, rang 6 sinon) ;
+/// une base différée sur un compte différé reste au rang 7.
+#[test]
+fn s87_1a_rang_6_admet_la_tva_differee_sur_un_compte_differe() {
+    let ch = codes(&[(1, vente())]);
+    for role in [
+        AccountRole::VatPayableDeferred,
+        AccountRole::VatRecoverableDeferred,
+    ] {
+        assert!(
+            controler(
+                &vente_100_differee(dec!(8.10), Some(role)),
+                &effective(),
+                &ch
+            )
+            .is_ok(),
+            "{role:?}"
+        );
+    }
+    for role in [
+        None,
+        Some(AccountRole::VatPayable),
+        Some(AccountRole::VatRecoverable),
+    ] {
+        let r = refus(controler(
+            &vente_100_differee(dec!(8.10), role),
+            &effective(),
+            &ch,
+        ));
+        assert_eq!(
+            (r.code, r.ligne),
+            (CodeRefusTva::TaxLineNotOnVatAccount, 3),
+            "{role:?}"
+        );
+    }
+    // `tax` sur un compte différé : refusée (inchangé).
+    let mut l = vente_100(1, dec!(8.10));
+    l[2].role = Some(AccountRole::VatRecoverableDeferred);
+    assert_eq!(
+        refus(controler(&l, &effective(), &ch)).code,
+        CodeRefusTva::TaxLineNotOnVatAccount
+    );
+    // Code `CH`, `tax_deferred` sur un compte de TVA étrangère : rang 6 bis.
+    let r = refus(controler_de(
+        &vente_100_differee(dec!(8.10), Some(AccountRole::ForeignVatPayable)),
+        &effective(),
+        &ch,
+    ));
+    assert_eq!(r.code, CodeRefusTva::TaxLineJurisdictionMismatch);
+    // Code étranger : aucune ligne `tax_deferred`.
+    let de_ = codes(&[(1, code_de(VatCodeKind::Sale, Some("normal")))]);
+    for (role, attendu) in [
+        (
+            Some(AccountRole::ForeignVatPayable),
+            CodeRefusTva::TaxLineNotOnVatAccount,
+        ),
+        (None, CodeRefusTva::TaxLineNotOnVatAccount),
+        (
+            Some(AccountRole::VatPayable),
+            CodeRefusTva::TaxLineJurisdictionMismatch,
+        ),
+        (
+            Some(AccountRole::VatPayableDeferred),
+            CodeRefusTva::TaxLineJurisdictionMismatch,
+        ),
+    ] {
+        let mut l = vente_100_differee(dec!(19), role);
+        l[0].debit = dec!(119);
+        assert_eq!(
+            refus(controler_de(&l, &effective(), &de_)).code,
+            attendu,
+            "{role:?}"
+        );
+    }
+    // Base différée sur un compte différé : rang 7.
+    let mut l = vente_100_differee(dec!(8.10), Some(AccountRole::VatPayableDeferred));
+    l[1].role = Some(AccountRole::VatPayableDeferred);
+    let r = refus(controler(&l, &effective(), &ch));
+    assert_eq!((r.code, r.ligne), (CodeRefusTva::BaseLineOnVatAccount, 2));
+}
+
+/// T-c6 — l'avertissement base × taux compare un groupe différé comme un groupe
+/// ordinaire ; côté impôt préalable (part déductible) pour
+/// `VatRecoverableDeferred`.
+#[test]
+fn s87_1a_base_fois_taux_sur_un_groupe_differe() {
+    let ch = codes(&[(1, vente())]);
+    assert_eq!(
+        controler(
+            &vente_100_differee(dec!(8.20), Some(AccountRole::VatPayableDeferred)),
+            &effective(),
+            &ch
+        ),
+        Ok(vec![ecart(3, 1, dec!(8.10), dec!(8.20))])
+    );
+    let mut a = achat();
+    a.deductible_pct = dec!(50);
+    let c = codes(&[(1, a)]);
+    let l = vec![
+        ligne(
+            1,
+            dec!(100),
+            dec!(0),
+            tva(1, VatLineRole::BaseDeferred, 1, None),
+            None,
+            AccountType::Expense,
+        ),
+        ligne(
+            2,
+            dec!(8.10),
+            dec!(0),
+            tva(1, VatLineRole::TaxDeferred, 1, None),
+            Some(AccountRole::VatRecoverableDeferred),
+            AccountType::Asset,
+        ),
+        ligne(3, dec!(0), dec!(108.10), None, None, AccountType::Liability),
+    ];
+    assert_eq!(
+        controler(&l, &effective(), &c),
+        Ok(vec![ecart(2, 1, dec!(4.05), dec!(8.10))])
+    );
+}
+
+// ---------------------------------------------------------------------------
+// Story 87-2a (AC-14, C-2a-8) — le groupe de transfert
+// ---------------------------------------------------------------------------
+
+/// Un transfert d'une facture d'un ancien taux (7,7 %), réglée quand le taux
+/// du jour est 8,1 % : `D tax_deferred / C tax`, base déclarée 100, impôt 7.70.
+/// Aucun `VAT_AMOUNT_DEVIATION` : un groupe de transfert reprend le taux de la
+/// facture, comme une contre-passation (mutation M5).
+#[test]
+fn un_groupe_de_transfert_n_avertit_pas_du_taux() {
+    let c = codes(&[(1, vente())]);
+    let transfert = vec![
+        ligne(
+            1,
+            dec!(7.70),
+            dec!(0),
+            tva(1, VatLineRole::TaxDeferred, 1, Some(dec!(100))),
+            Some(AccountRole::VatPayableDeferred),
+            AccountType::Liability,
+        ),
+        ligne(
+            2,
+            dec!(0),
+            dec!(7.70),
+            tva(1, VatLineRole::Tax, 1, Some(dec!(100))),
+            Some(AccountRole::VatPayable),
+            AccountType::Liability,
+        ),
+    ];
+    assert_eq!(controler(&transfert, &effective(), &c), Ok(vec![]));
+    // Sans la ligne différée (une ligne `tax` seule à base déclarée), le même
+    // impôt avertit : c'est bien le marqueur de transfert qui tait l'écart.
+    let seule = vec![
+        ligne(1, dec!(7.70), dec!(0), None, None, AccountType::Asset),
+        transfert[1].clone(),
+    ];
+    assert!(matches!(
+        controler(&seule, &effective(), &c).as_deref(),
+        Ok([a]) if a.code == CodeAvertissementTva::AmountDeviation
+    ));
+}
+
+/// Le marqueur : une ligne `tax_deferred` à base déclarée ; la ligne différée
+/// d'une vente (sans base déclarée) n'en fait pas un groupe de transfert.
+#[test]
+fn le_marqueur_du_groupe_de_transfert() {
+    let a = tva(1, VatLineRole::TaxDeferred, 1, Some(dec!(10))).unwrap();
+    let b = tva(1, VatLineRole::TaxDeferred, 1, None).unwrap();
+    let t = tva(1, VatLineRole::Tax, 1, Some(dec!(10))).unwrap();
+    assert!(est_groupe_de_transfert([&a]));
+    assert!(est_groupe_de_transfert([&t, &a]));
+    assert!(!est_groupe_de_transfert([&b]));
+    assert!(!est_groupe_de_transfert([&t]));
+}
+
+// ---------------------------------------------------------------------------
+// Story 86-3 (AC-4) — avertissements de taux net de la saisie
+// ---------------------------------------------------------------------------
+
+/// Une base d'activité (code 10, activité 7) au crédit d'un produit, rang `rang`.
+fn base_activite(rang: usize, code_id: i64, group: i16) -> LigneACoder {
+    ligne(
+        rang,
+        dec!(0),
+        dec!(100),
+        tva(code_id, VatLineRole::Base, group, None),
+        None,
+        AccountType::Revenue,
+    )
+}
+
+fn activites(paires: &[(i64, i64)]) -> HashMap<i64, i64> {
+    paires.iter().copied().collect()
+}
+
+fn taux_net(method: VatMethod) -> TauxNetLu {
+    TauxNetLu {
+        method,
+        own_rate: true,
+    }
+}
+
+#[test]
+fn s86_3_tdfn_sans_taux_avertit_au_rang_de_la_premiere_base() {
+    let lignes = vec![
+        ligne(1, dec!(100), dec!(0), None, None, AccountType::Asset),
+        base_activite(2, 10, 1),
+    ];
+    let a = avertissements_taux_net_des_lignes(
+        &lignes,
+        &assujetti(VatMethod::NetTaxRate),
+        &activites(&[(10, 7)]),
+        &HashMap::new(),
+    );
+    assert_eq!(
+        a,
+        vec![AvertissementTva {
+            code: CodeAvertissementTva::NetRateMissing,
+            ligne: 2,
+            groupe: 1,
+            attendu: None,
+            trouve: None,
+            categorie: None,
+            activite: Some(7),
+            annee: Some(2024),
+            methode_du_taux: None,
+            variante: None,
+            methode_de_l_annee: None,
+        }]
+    );
+    assert_eq!(a[0].code.as_str(), "VAT_NET_RATE_MISSING");
+}
+
+#[test]
+fn s86_3_taux_d_une_autre_methode_avertit_du_desaccord() {
+    let lignes = vec![base_activite(1, 10, 1)];
+    let taux = HashMap::from([(7, taux_net(VatMethod::FlatRate))]);
+    let a = avertissements_taux_net_des_lignes(
+        &lignes,
+        &assujetti(VatMethod::NetTaxRate),
+        &activites(&[(10, 7)]),
+        &taux,
+    );
+    assert_eq!(a.len(), 1);
+    assert_eq!(a[0].code, CodeAvertissementTva::NetRateMethodMismatch);
+    assert_eq!(a[0].code.as_str(), "VAT_NET_RATE_METHOD_MISMATCH");
+    assert_eq!(a[0].methode_du_taux, Some(VatMethod::FlatRate));
+    assert_eq!((a[0].activite, a[0].annee), (Some(7), Some(2024)));
+}
+
+#[test]
+fn s86_3_taux_present_de_la_bonne_methode_rien() {
+    let lignes = vec![base_activite(1, 10, 1)];
+    for m in [VatMethod::NetTaxRate, VatMethod::FlatRate] {
+        let taux = HashMap::from([(7, taux_net(m))]);
+        assert!(
+            avertissements_taux_net_des_lignes(
+                &lignes,
+                &assujetti(m),
+                &activites(&[(10, 7)]),
+                &taux
+            )
+            .is_empty(),
+            "{m:?}"
+        );
+    }
+}
+
+#[test]
+fn s86_3_au_taux_forfaitaire_sans_taux_avertit_aussi() {
+    let a = avertissements_taux_net_des_lignes(
+        &[base_activite(1, 10, 1)],
+        &assujetti(VatMethod::FlatRate),
+        &activites(&[(10, 7)]),
+        &HashMap::new(),
+    );
+    assert_eq!(a.len(), 1);
+    assert_eq!(a[0].code, CodeAvertissementTva::NetRateMissing);
+}
+
+#[test]
+fn s86_3_effective_ou_non_assujetti_rien() {
+    let lignes = vec![base_activite(1, 10, 1)];
+    for st in [
+        effective(),
+        non_assujetti(MotifNonAssujetti::HorsInscription),
+    ] {
+        assert!(
+            avertissements_taux_net_des_lignes(
+                &lignes,
+                &st,
+                &activites(&[(10, 7)]),
+                &HashMap::new()
+            )
+            .is_empty(),
+            "{st:?}"
+        );
+    }
+}
+
+#[test]
+fn s86_3_code_sans_activite_rien() {
+    assert!(
+        avertissements_taux_net_des_lignes(
+            &[base_activite(1, 11, 1)],
+            &assujetti(VatMethod::NetTaxRate),
+            &activites(&[(10, 7)]),
+            &HashMap::new(),
+        )
+        .is_empty()
+    );
+}
+
+#[test]
+fn s86_3_deux_bases_du_meme_groupe_un_seul_avertissement() {
+    let lignes = vec![
+        ligne(
+            1,
+            dec!(100),
+            dec!(0),
+            tva(10, VatLineRole::Tax, 1, None),
+            Some(AccountRole::VatPayable),
+            AccountType::Liability,
+        ),
+        base_activite(2, 10, 1),
+        base_activite(3, 10, 1),
+    ];
+    let a = avertissements_taux_net_des_lignes(
+        &lignes,
+        &assujetti(VatMethod::NetTaxRate),
+        &activites(&[(10, 7)]),
+        &HashMap::new(),
+    );
+    // Un seul, au rang de la première `base` (2), non de la première ligne du groupe (1).
+    assert_eq!(a.len(), 1);
+    assert_eq!((a[0].ligne, a[0].groupe), (2, 1));
+}
+
+#[test]
+fn s86_3_deux_groupes_sans_taux_deux_avertissements_dans_l_ordre() {
+    let lignes = vec![base_activite(1, 20, 2), base_activite(2, 10, 1)];
+    let a = avertissements_taux_net_des_lignes(
+        &lignes,
+        &assujetti(VatMethod::NetTaxRate),
+        &activites(&[(10, 7), (20, 8)]),
+        &HashMap::new(),
+    );
+    assert_eq!(
+        a.iter().map(|w| (w.groupe, w.activite)).collect::<Vec<_>>(),
+        vec![(1, Some(7)), (2, Some(8))]
+    );
+}
+
+#[test]
+fn s86_3_groupe_de_la_seule_ligne_tax_rien() {
+    let lignes = vec![ligne(
+        1,
+        dec!(0),
+        dec!(19),
+        tva(10, VatLineRole::Tax, 1, Some(dec!(100))),
+        Some(AccountRole::ForeignVatPayable),
+        AccountType::Liability,
+    )];
+    assert!(
+        avertissements_taux_net_des_lignes(
+            &lignes,
+            &assujetti(VatMethod::NetTaxRate),
+            &activites(&[(10, 7)]),
+            &HashMap::new(),
+        )
+        .is_empty()
+    );
+}
+
+// ---------------------------------------------------------------------------
+// Story 86-3 (AC-3b) — vente imposable sans activité, vente à option (205)
+// ---------------------------------------------------------------------------
+
+fn vente_tdfn_et_effective() -> CodeLu {
+    code(
+        VatCodeKind::Sale,
+        Some("normal"),
+        MethodSet {
+            effective: true,
+            net_tax_rate: true,
+            flat_rate: true,
+        },
+        true,
+    )
+}
+
+fn vente_a_chiffre(chiffre: u16) -> CodeLu {
+    CodeLu {
+        form_box: Some(chiffre),
+        rate_category: None,
+        ..vente_tdfn_et_effective()
+    }
+}
+
+fn proposer_86_3(
+    article: Option<(i64, &CodeLu)>,
+    eqs_article: &[(VatMethod, i64, CodeLu)],
+    defaut: Option<(i64, &CodeLu)>,
+    eqs: &[(VatMethod, i64, CodeLu)],
+    statut: &StatutTva,
+    codes_a_activite: &[i64],
+) -> Proposition {
+    proposer_code(EntreeProposition {
+        saisi: None,
+        article,
+        equivalences_article: eqs_article,
+        defaut,
+        equivalences: eqs,
+        acquisitions: &[],
+        statut,
+        genre_de_document: None,
+        codes_a_activite,
+    })
+}
+
+#[test]
+fn s86_3_vente_offerte_a_la_methode_table_de_verite() {
+    use crate::accounting::vat_form::{CHIFFRE_EXONEREES, CHIFFRE_OPTION};
+    let imposable = vente_tdfn_et_effective();
+    let exportation = vente_a_chiffre(CHIFFRE_EXONEREES);
+    let option = CodeLu {
+        form_box: Some(CHIFFRE_OPTION),
+        ..vente_tdfn_et_effective()
+    };
+    for m in [VatMethod::NetTaxRate, VatMethod::FlatRate] {
+        assert!(!vente_offerte_a_la_methode(&imposable, false, m), "{m:?}");
+        assert!(vente_offerte_a_la_methode(&imposable, true, m), "{m:?}");
+        assert!(vente_offerte_a_la_methode(&exportation, false, m), "{m:?}");
+        assert!(!vente_offerte_a_la_methode(&option, false, m), "{m:?}");
+        assert!(!vente_offerte_a_la_methode(&option, true, m), "{m:?}");
+        assert!(vente_offerte_a_la_methode(&achat(), false, m), "{m:?}");
+    }
+    let m = VatMethod::Effective;
+    assert!(vente_offerte_a_la_methode(&imposable, false, m));
+    assert!(vente_offerte_a_la_methode(&option, false, m));
+    assert!(vente_offerte_a_la_methode(&exportation, false, m));
+}
+
+#[test]
+fn s86_3_defaut_vente_sans_activite_en_tdfn_et_au_forfait() {
+    let v = vente_tdfn_et_effective();
+    for m in [VatMethod::NetTaxRate, VatMethod::FlatRate] {
+        let st = assujetti(m);
+        // Sans équivalent : aucune proposition.
+        assert_eq!(
+            proposer_86_3(None, &[], Some((1, &v)), &[], &st, &[]),
+            Proposition::AUCUNE,
+            "{m:?}"
+        );
+        // Équivalent code d'activité : l'équivalent.
+        let eqs = [(m, 2, vente_tdfn_et_effective())];
+        assert_eq!(
+            proposer_86_3(None, &[], Some((1, &v)), &eqs, &st, &[2]),
+            propose(2, SourceProposition::Equivalence),
+            "{m:?}"
+        );
+        // Équivalent lui-même sans activité : aucune.
+        assert_eq!(
+            proposer_86_3(None, &[], Some((1, &v)), &eqs, &st, &[]),
+            Proposition::AUCUNE,
+            "{m:?}"
+        );
+        // Le même défaut portant une activité : proposé.
+        assert_eq!(
+            proposer_86_3(None, &[], Some((1, &v)), &[], &st, &[1]),
+            propose(1, SourceProposition::Compte),
+            "{m:?}"
+        );
+    }
+    // En effective et hors assujettissement : inchangé.
+    assert_eq!(
+        proposer_86_3(None, &[], Some((1, &v)), &[], &effective(), &[]),
+        propose(1, SourceProposition::Compte)
+    );
+    assert_eq!(
+        proposer_86_3(
+            None,
+            &[],
+            Some((1, &v)),
+            &[],
+            &non_assujetti(MotifNonAssujetti::HorsInscription),
+            &[]
+        ),
+        // Règle inchangée : hors assujettissement, un code imposable n'est jamais proposé.
+        Proposition::AUCUNE
+    );
+}
+
+#[test]
+fn s86_3_defaut_option_non_propose_en_tdfn_propose_en_effective() {
+    use crate::accounting::vat_form::CHIFFRE_OPTION;
+    let option = CodeLu {
+        form_box: Some(CHIFFRE_OPTION),
+        ..vente_tdfn_et_effective()
+    };
+    for m in [VatMethod::NetTaxRate, VatMethod::FlatRate] {
+        let st = assujetti(m);
+        assert_eq!(
+            proposer_86_3(None, &[], Some((1, &option)), &[], &st, &[]),
+            Proposition::AUCUNE,
+            "{m:?}"
+        );
+        // Équivalent valide pour la méthode (code d'activité) : l'équivalent.
+        let eqs = [(m, 2, vente_tdfn_et_effective())];
+        assert_eq!(
+            proposer_86_3(None, &[], Some((1, &option)), &eqs, &st, &[2]),
+            propose(2, SourceProposition::Equivalence),
+            "{m:?}"
+        );
+    }
+    assert_eq!(
+        proposer_86_3(None, &[], Some((1, &option)), &[], &effective(), &[]),
+        propose(1, SourceProposition::Compte)
+    );
+}
+
+#[test]
+fn s86_3_defaut_exportation_reste_propose_en_tdfn() {
+    use crate::accounting::vat_form::CHIFFRE_EXONEREES;
+    let e = vente_a_chiffre(CHIFFRE_EXONEREES);
+    assert_eq!(
+        proposer_86_3(
+            None,
+            &[],
+            Some((1, &e)),
+            &[],
+            &assujetti(VatMethod::NetTaxRate),
+            &[]
+        ),
+        propose(1, SourceProposition::Compte)
+    );
+}
+
+#[test]
+fn s86_3_article_vente_sans_activite_cede_a_son_equivalent() {
+    use crate::accounting::vat_form::CHIFFRE_OPTION;
+    let st = assujetti(VatMethod::NetTaxRate);
+    let v = vente_tdfn_et_effective();
+    let eqs = [(VatMethod::NetTaxRate, 9, vente_tdfn_et_effective())];
+    assert_eq!(
+        proposer_86_3(Some((8, &v)), &eqs, None, &[], &st, &[9]),
+        propose(9, SourceProposition::Article)
+    );
+    // Équivalent lui-même sans activité : rang suivant (pas de défaut) → aucune.
+    assert_eq!(
+        proposer_86_3(Some((8, &v)), &eqs, None, &[], &st, &[]),
+        Proposition::AUCUNE
+    );
+    // Article à option : son équivalent ; sans équivalent, le défaut du compte.
+    let option = CodeLu {
+        form_box: Some(CHIFFRE_OPTION),
+        ..vente_tdfn_et_effective()
+    };
+    assert_eq!(
+        proposer_86_3(Some((8, &option)), &eqs, None, &[], &st, &[9]),
+        propose(9, SourceProposition::Article)
+    );
+    let d = vente_tdfn_et_effective();
+    assert_eq!(
+        proposer_86_3(Some((8, &option)), &[], Some((1, &d)), &[], &st, &[1]),
+        propose(1, SourceProposition::Compte)
+    );
+}
+
+#[test]
+fn s86_3_le_saisi_sans_activite_reste_rendu() {
+    let v = vente_tdfn_et_effective();
+    let p = proposer_code(EntreeProposition {
+        saisi: Some(5),
+        article: None,
+        equivalences_article: &[],
+        defaut: Some((1, &v)),
+        equivalences: &[],
+        acquisitions: &[],
+        statut: &assujetti(VatMethod::NetTaxRate),
+        genre_de_document: None,
+        codes_a_activite: &[],
+    });
+    assert_eq!(p, propose(5, SourceProposition::Saisi));
+}
+
+// ---------------------------------------------------------------------------
+// Story 86-3b (AC-3) — l'activité d'une ligne d'exportation
+// ---------------------------------------------------------------------------
+
+/// Une vente au chiffre `chiffre` (sans catégorie), valide pour les trois méthodes.
+fn vente_au_chiffre_86_3b(chiffre: u16) -> CodeLu {
+    CodeLu {
+        form_box: Some(chiffre),
+        ..code(VatCodeKind::Sale, None, MethodSet::ALL, true)
+    }
+}
+
+/// Une ligne codée `code_id` de rôle `role`, crédit 100 sur un produit, qui porte
+/// l'activité 7.
+fn ligne_rattachee(rang: usize, code_id: i64, role: VatLineRole) -> LigneACoder {
+    ligne(
+        rang,
+        dec!(0),
+        dec!(100),
+        Some(LineVat {
+            code_id,
+            role,
+            group: 1,
+            base_amount: None,
+            activity_id: Some(7),
+        }),
+        None,
+        AccountType::Revenue,
+    )
+}
+
+fn motif_86_3b(r: Result<(), RefusTva>) -> (usize, Option<MotifActivite>) {
+    let r = r.expect_err("refus attendu");
+    assert_eq!(r.code, CodeRefusTva::LineActivityNotAllowed);
+    assert_eq!(r.code.as_str(), "VAT_LINE_ACTIVITY_NOT_ALLOWED");
+    (r.ligne, r.motif_activite)
+}
+
+#[test]
+fn s86_3b_une_exportation_rattachee_est_admise_en_tdfn_et_au_taux_forfaitaire() {
+    use crate::accounting::vat_form::CHIFFRE_EXONEREES;
+    let c = codes(&[(1, vente_au_chiffre_86_3b(CHIFFRE_EXONEREES))]);
+    let lignes = vec![ligne_rattachee(1, 1, VatLineRole::Base)];
+    for m in [VatMethod::NetTaxRate, VatMethod::FlatRate] {
+        assert_eq!(
+            controler_activites_d_exportation(&lignes, &assujetti(m), &c),
+            Ok(()),
+            "{m:?}"
+        );
+    }
+    // Sans activité : rien à juger, quelle que soit la méthode.
+    let sans = vec![ligne(
+        1,
+        dec!(0),
+        dec!(100),
+        tva(1, VatLineRole::Base, 1, None),
+        None,
+        AccountType::Revenue,
+    )];
+    assert_eq!(
+        controler_activites_d_exportation(&sans, &effective(), &c),
+        Ok(())
+    );
+}
+
+#[test]
+fn s86_3b_raison_method_hors_tdfn_et_taux_forfaitaire() {
+    use crate::accounting::vat_form::CHIFFRE_EXONEREES;
+    let c = codes(&[(1, vente_au_chiffre_86_3b(CHIFFRE_EXONEREES))]);
+    let lignes = vec![ligne_rattachee(1, 1, VatLineRole::Base)];
+    for statut in [
+        effective(),
+        non_assujetti(MotifNonAssujetti::HorsInscription),
+        non_assujetti(MotifNonAssujetti::AnneeNonReglee),
+    ] {
+        assert_eq!(
+            motif_86_3b(controler_activites_d_exportation(&lignes, &statut, &c)),
+            (1, Some(MotifActivite::Methode)),
+            "{statut:?}"
+        );
+    }
+    assert_eq!(MotifActivite::Methode.as_str(), "method");
+}
+
+#[test]
+fn s86_3b_raison_code_chiffre_221_code_d_activite_achat_etranger_inconnu() {
+    use crate::accounting::vat_form::CHIFFRE_EXONEREES;
+    let tdfn = assujetti(VatMethod::NetTaxRate);
+    let code_d_activite = code(VatCodeKind::Sale, Some("normal"), TDFN, true);
+    let achat_220 = CodeLu {
+        kind: VatCodeKind::Purchase,
+        ..vente_au_chiffre_86_3b(CHIFFRE_EXONEREES)
+    };
+    let etranger_220 = CodeLu {
+        jurisdiction: de(),
+        ..vente_au_chiffre_86_3b(CHIFFRE_EXONEREES)
+    };
+    let c = codes(&[
+        (1, vente_au_chiffre_86_3b(221)),
+        (2, code_d_activite),
+        (3, achat_220),
+        (4, etranger_220),
+    ]);
+    for code_id in [1, 2, 3, 4, 99] {
+        let lignes = vec![ligne_rattachee(1, code_id, VatLineRole::Base)];
+        assert_eq!(
+            motif_86_3b(controler_activites_d_exportation(&lignes, &tdfn, &c)),
+            (1, Some(MotifActivite::Code)),
+            "code {code_id}"
+        );
+    }
+    assert_eq!(MotifActivite::Code.as_str(), "code");
+}
+
+#[test]
+fn s86_3b_raison_role_sur_une_ligne_de_tva_et_premiere_ligne_rendue() {
+    use crate::accounting::vat_form::CHIFFRE_EXONEREES;
+    let tdfn = assujetti(VatMethod::NetTaxRate);
+    let c = codes(&[(1, vente_au_chiffre_86_3b(CHIFFRE_EXONEREES))]);
+    let lignes = vec![
+        ligne_rattachee(1, 1, VatLineRole::Base),
+        ligne_rattachee(2, 1, VatLineRole::Tax),
+        ligne_rattachee(3, 1, VatLineRole::BaseDeferred),
+    ];
+    // Le rôle se juge d'abord, même en effective ; la première ligne refusée est
+    // rendue.
+    assert_eq!(
+        motif_86_3b(controler_activites_d_exportation(&lignes, &tdfn, &c)),
+        (2, Some(MotifActivite::Role))
+    );
+    assert_eq!(
+        motif_86_3b(controler_activites_d_exportation(
+            &lignes[2..],
+            &effective(),
+            &c
+        )),
+        (3, Some(MotifActivite::Role))
+    );
+    assert_eq!(MotifActivite::Role.as_str(), "role");
+    assert_eq!(
+        CodeRefusTva::ActivityNotFound.as_str(),
+        "VAT_ACTIVITY_NOT_FOUND"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// Story 86-9 (R-10) — une ligne que la méthode simple de l'année ne compte pas :
+// avertie à la saisie, jamais refusée
+// ---------------------------------------------------------------------------
+
+/// Une vente au chiffre fixe `chiffre` (ou sans chiffre), catégorie normale,
+/// valide pour les trois méthodes, sans activité.
+fn vente_86_9(chiffre: Option<u16>) -> CodeLu {
+    CodeLu {
+        form_box: chiffre,
+        ..code(VatCodeKind::Sale, Some("normal"), MethodSet::ALL, true)
+    }
+}
+
+#[test]
+fn s86_9_vente_au_235_sans_activite_avertie_en_tdfn_et_au_forfait() {
+    use crate::accounting::vat_form::CHIFFRE_DIMINUTIONS;
+    let c = codes(&[(1, vente_86_9(Some(CHIFFRE_DIMINUTIONS)))]);
+    let lignes = vec![
+        ligne(1, dec!(100), dec!(0), None, None, AccountType::Asset),
+        base_activite(2, 1, 4),
+    ];
+    for methode in [VatMethod::NetTaxRate, VatMethod::FlatRate] {
+        let a =
+            avertissements_lignes_non_servies(&lignes, &assujetti(methode), &c, &HashSet::new());
+        assert_eq!(
+            a,
+            vec![AvertissementTva {
+                code: CodeAvertissementTva::LineNotServedByMethod,
+                ligne: 2,
+                groupe: 4,
+                attendu: None,
+                trouve: None,
+                categorie: None,
+                activite: None,
+                annee: Some(2024),
+                methode_du_taux: None,
+                variante: Some(crate::accounting::vat_form::VarianteVenteNonServie::Reduction),
+                methode_de_l_annee: Some(methode),
+            }],
+            "{methode:?}"
+        );
+    }
+    assert_eq!(
+        CodeAvertissementTva::LineNotServedByMethod.as_str(),
+        "VAT_LINE_NOT_SERVED_BY_METHOD"
+    );
+    assert!(!CodeAvertissementTva::LineNotServedByMethod.est_de_taux_net());
+}
+
+#[test]
+fn s86_9_l_option_et_la_vente_sans_chiffre_sans_activite_aussi() {
+    use crate::accounting::vat_form::CHIFFRE_OPTION;
+    let c = codes(&[(1, vente_86_9(Some(CHIFFRE_OPTION))), (2, vente_86_9(None))]);
+    let lignes = vec![base_activite(1, 1, 1), base_activite(2, 2, 2)];
+    let a = avertissements_lignes_non_servies(
+        &lignes,
+        &assujetti(VatMethod::NetTaxRate),
+        &c,
+        &HashSet::new(),
+    );
+    let rangs: Vec<_> = a.iter().map(|w| (w.code, w.ligne)).collect();
+    assert_eq!(
+        rangs,
+        vec![
+            (CodeAvertissementTva::LineNotServedByMethod, 1),
+            (CodeAvertissementTva::LineNotServedByMethod, 2),
+        ]
+    );
+}
+
+#[test]
+fn s86_9_rien_hors_des_cas_non_servis() {
+    use crate::accounting::vat_form::{CHIFFRE_DIMINUTIONS, CHIFFRE_EXONEREES};
+    let c = codes(&[
+        (1, vente_86_9(Some(CHIFFRE_DIMINUTIONS))),
+        (2, vente_86_9(None)),
+        (3, vente_au_chiffre_86_3b(CHIFFRE_EXONEREES)),
+        (
+            4,
+            CodeLu {
+                form_box: Some(CHIFFRE_DIMINUTIONS),
+                ..code_de(VatCodeKind::Sale, Some("normal"))
+            },
+        ),
+    ]);
+    let tdfn = assujetti(VatMethod::NetTaxRate);
+    // Méthode effective, date non assujettie : rien.
+    let lignes = vec![base_activite(1, 1, 1)];
+    for statut in [
+        effective(),
+        non_assujetti(MotifNonAssujetti::HorsInscription),
+    ] {
+        assert!(
+            avertissements_lignes_non_servies(&lignes, &statut, &c, &HashSet::new()).is_empty(),
+            "{statut:?}"
+        );
+    }
+    // Une vente sans chiffre portant une activité (code d'activité) : rien.
+    let lignes = vec![base_activite(1, 2, 1)];
+    assert!(avertissements_lignes_non_servies(&lignes, &tdfn, &c, &HashSet::from([2])).is_empty());
+    // Une exportation (220), un code étranger, un code inconnu, une ligne sans
+    // TVA : rien.
+    let lignes = vec![
+        base_activite(1, 3, 1),
+        base_activite(2, 4, 2),
+        base_activite(3, 99, 3),
+        ligne(4, dec!(100), dec!(0), None, None, AccountType::Asset),
+    ];
+    assert!(avertissements_lignes_non_servies(&lignes, &tdfn, &c, &HashSet::new()).is_empty());
+    // Une ligne de TVA d'un code au 235 : refusée par le rang 5, jamais avertie
+    // ici.
+    let lignes = vec![ligne(
+        1,
+        dec!(0),
+        dec!(8),
+        tva(1, VatLineRole::Tax, 1, None),
+        None,
+        AccountType::Liability,
+    )];
+    assert!(avertissements_lignes_non_servies(&lignes, &tdfn, &c, &HashSet::new()).is_empty());
+}
+
+/// Story 86-9 (R-10) — la table de vérité du prédicat
+/// [`crate::accounting::vat_form::vente_non_servie_en_methode_simple`], que la
+/// saisie et le formulaire appellent tous deux : vrai pour une vente sans
+/// activité sans chiffre, à l'option ou aux diminutions, faux sinon (le calcul du
+/// formulaire n'est pas appelé ici ; ses propres tests le couvrent).
+#[test]
+fn s86_9_le_predicat_couvre_les_chiffres_de_vente_que_le_formulaire_refuse() {
+    use crate::accounting::vat_form::{
+        CHIFFRE_DIMINUTIONS, CHIFFRE_OPTION, CHIFFRES_NON_IMPOSABLES,
+        vente_non_servie_en_methode_simple,
+    };
+    for b in [None, Some(CHIFFRE_OPTION), Some(CHIFFRE_DIMINUTIONS)] {
+        assert!(
+            vente_non_servie_en_methode_simple(VatCodeKind::Sale, false, b),
+            "{b:?}"
+        );
+        assert!(
+            !vente_non_servie_en_methode_simple(VatCodeKind::Sale, true, b),
+            "{b:?}"
+        );
+    }
+    for b in CHIFFRES_NON_IMPOSABLES {
+        assert!(!vente_non_servie_en_methode_simple(
+            VatCodeKind::Sale,
+            false,
+            Some(b)
+        ));
+    }
+    for kind in [
+        VatCodeKind::Purchase,
+        VatCodeKind::Outside,
+        VatCodeKind::Acquisition,
+        VatCodeKind::Correction,
+    ] {
+        assert!(!vente_non_servie_en_methode_simple(
+            kind,
+            false,
+            Some(CHIFFRE_DIMINUTIONS)
+        ));
+    }
 }

@@ -217,6 +217,16 @@ export interface InvoiceResponse {
 	 */
 	reverseChargeProposed?: boolean;
 	/**
+	 * Story 86-4a (AC-22), 86-4c (AC-20) — la forme de la vente, lue sur l'écriture d'une facture
+	 * **validée** (`GET`) : `tdfn` (base codée, aucune ligne de TVA) ou `separate_vat` ;
+	 * `saleHasActivityCode` (une base porte un code d'activité) et `saleVatIncluded` (une base est
+	 * TVA comprise), même présence. Absents d'un brouillon et d'un serveur plus ancien. L'écran
+	 * (dialogues d'avoir et de solde, 86-4b) les lit tels quels, sans rien déduire de la date.
+	 */
+	saleForm?: 'tdfn' | 'separate_vat' | null;
+	saleHasActivityCode?: boolean | null;
+	saleVatIncluded?: boolean | null;
+	/**
 	 * Story 85-4a (AC-6) — les avertissements d'une **écriture** (`POST`, `PUT`, `validate`) ;
 	 * jamais rendus par un `GET`.
 	 */
@@ -489,6 +499,12 @@ export interface WriteOffInvoiceResponse {
 export interface CancelSettlementResponse {
 	invoice: InvoiceResponse;
 	reversalJournalEntryId: number;
+	/**
+	 * Story 87-6a1 (revue P1, M-3), affiché par 87-6a2 — tableau vide si rien :
+	 * `VAT_DEFERRED_RESTORED_AFTER_TRANSITION`, `details { tax, year, period }`. Facultatif pour un
+	 * serveur antérieur.
+	 */
+	warnings?: DocumentWarning[];
 }
 
 /** Les types d'une ligne de texte, sans montant (Story 49-5, #1464). */

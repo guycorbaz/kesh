@@ -127,6 +127,12 @@ pub struct VatLineRequest {
     /// ligne `tax` seulement.
     #[serde(default)]
     pub base_amount: Option<String>,
+    /// Story 86-3b (AC-4) — l'activité d'une ligne d'exportation (TDFN, taux
+    /// forfaitaire), entier facultatif ; absent ou `null` = non ventilée. Jugée
+    /// par les contrôles de fond (`VAT_LINE_ACTIVITY_NOT_ALLOWED`,
+    /// `VAT_ACTIVITY_NOT_FOUND`), non à l'analyse de forme.
+    #[serde(default)]
+    pub activity_id: Option<i64>,
 }
 
 /// `foreign` d'une ligne du corps (Story 37-3a, AC-6) : la ligne se passe par
@@ -245,6 +251,11 @@ pub struct VatLineResponse {
     pub group: i16,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub base_amount: Option<String>,
+    /// Story 86-3b (AC-4) — l'activité d'une ligne d'exportation, omise quand
+    /// elle n'est pas posée (une réponse sans exportation rattachée est
+    /// identique à l'octet).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub activity_id: Option<i64>,
 }
 
 /// `foreign` d'une ligne rendue (Story 37-3a, AC-6) : devise **lue sur le
@@ -354,6 +365,10 @@ pub struct JournalEntryDetailResponse {
     /// toute autre écriture (l'écriture de décompte en vigueur comprise, que
     /// nomme `vatSettlement`). Champ **additif**, sur ce détail seul.
     pub vat_settlement_cancelled_of: Option<VatSettlementPairResponse>,
+    /// Story 87-7a (AC-2) — la date d'une écriture de **transition TVA** nommée
+    /// par son audit : la contre-passation prendra cette date ; `null` sinon, sa
+    /// contre-passation comprise. Champ **additif**, sur ce détail seul.
+    pub vat_transition_date: Option<NaiveDate>,
 }
 
 /// Story tva4b-6 (revue de code P1, M1) — la paire d'une comptabilisation
@@ -530,6 +545,7 @@ impl From<LineVat> for VatLineResponse {
             role: v.role.as_str(),
             group: v.group,
             base_amount: v.base_amount.map(|b| b.to_string()),
+            activity_id: v.activity_id,
         }
     }
 }
@@ -784,6 +800,7 @@ pub async fn get_journal_entry(
         vat_settlement_cancelled_of: detail
             .paire_decompte_annulee
             .map(VatSettlementPairResponse::from),
+        vat_transition_date: detail.date_de_transition,
     }))
 }
 
@@ -819,22 +836,33 @@ pub async fn get_journal_entry_documents(
 ///
 /// ⚠️ **Rejouée sur interblocage** (Story 15-5e2) par l'enveloppe `DbError`
 /// [`kesh_db::retry::retry_on_deadlock`].
+///
+/// Story 87-7a — une écriture de **transition TVA** se contre-passe à sa propre
+/// date ; si sa facture a bougé depuis, `409 VAT_TRANSITION_ENTRY_SETTLED`, levé
+/// par le corps **facultatif** `{ "acknowledgeSettledTransition": true }`, lu en
+/// octets sans regarder le `Content-Type`
+/// ([`super::reconciliation::booleen_facultatif_du_corps`]).
 pub async fn reverse_journal_entry(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
     Path(id): Path<i64>,
+    body: axum::body::Bytes,
 ) -> Result<(StatusCode, Json<JournalEntryResponse>), AppError> {
+    let confirmee =
+        super::reconciliation::booleen_facultatif_du_corps(&body, "acknowledgeSettledTransition")?
+            .unwrap_or(false);
     let company = get_company_for(&current_user, &state.pool).await?;
     // Story 35-5a0 — la date du jour, lue une fois sur l'horloge de l'état.
     let aujourd_hui = state.horloge.aujourd_hui();
 
     let created = kesh_db::retry::retry_on_deadlock("journal_entries::reverse", || {
-        journal_entries::reverse(
+        journal_entries::reverse_confirmed(
             &state.pool,
             company.id,
             id,
             Acteur::from(&current_user),
             aujourd_hui,
+            confirmee,
         )
     })
     .await?;
@@ -850,7 +878,8 @@ pub async fn reverse_journal_entry(
 /// sien**, dans cet exercice (Story 29-1b, #232) : les transitoires de fin
 /// d'exercice.
 ///
-/// **Sans corps** — `/reverse` n'en accepte pas davantage (C-29-1-10). Même
+/// **Sans corps** ; une écriture de transition TVA y est refusée
+/// (`409 VAT_TRANSITION_ENTRY`, Story 87-7a). Même
 /// contre-passation que [`reverse_journal_entry`], à la datation près
 /// (`journal_entries::reverse_at_next_fiscal_year_start`) ; refus propres
 /// `409 NEXT_FISCAL_YEAR_MISSING` et `409 NEXT_FISCAL_YEAR_CLOSED`, les autres
@@ -1104,6 +1133,7 @@ fn parse_vat_line(line: usize, vat: Option<&VatLineRequest>) -> Result<Option<Li
         role,
         group,
         base_amount,
+        activity_id: v.activity_id,
     }))
 }
 
@@ -1587,11 +1617,14 @@ pub async fn vat_assistant(
         }
     }
     let statut = vat_settings::status_at_on(&mut tx, company_id, date).await?;
+    // Story 86-3 (AC-6) : l'activité du code retenu, que `code_lu` ne garde pas.
+    let mut activite_du_code_retenu: Option<i64> = None;
     let (code, code_source) = match body.vat_code_id {
         Some(id) => {
             let c = vat_codes::find_by_id_for_company(&mut tx, company_id, id)
                 .await?
                 .ok_or(AppError::VatAssistantRefused(Refus::CodeNotFound))?;
+            activite_du_code_retenu = c.activity_id;
             (Some((id, vat_lines::code_lu(&c)?)), Some("entered"))
         }
         None => {
@@ -1603,10 +1636,13 @@ pub async fn vat_assistant(
                 Some(id) => match vat_codes::find_by_id_for_company(&mut tx, company_id, id).await?
                 {
                     None => (None, None),
-                    Some(c) => (
-                        Some((id, vat_lines::code_lu(&c)?)),
-                        proposition.source.map(|s| s.as_str()),
-                    ),
+                    Some(c) => {
+                        activite_du_code_retenu = c.activity_id;
+                        (
+                            Some((id, vat_lines::code_lu(&c)?)),
+                            proposition.source.map(|s| s.as_str()),
+                        )
+                    }
                 },
             }
         }
@@ -1623,6 +1659,20 @@ pub async fn vat_assistant(
                 .map(|r| r.rate)
         }
         None => None,
+    };
+    // Story 86-3 (AC-6, C-3-21) — les taux nets, lus **avant** le `rollback` par la
+    // fonction de la saisie, en TDFN ou au taux forfaitaire, pour un code d'activité
+    // seulement (aucune lecture hors de ce cas).
+    let activite_et_taux_nets = match (&statut, activite_du_code_retenu, &code) {
+        (StatutTva::Assujetti { reglage, .. }, Some(activite), Some((code_id, _)))
+            if reglage.method.impot_au_decompte() =>
+        {
+            let taux_nets =
+                vat_lines::lire_taux_nets_in_tx(&mut *tx, company_id, reglage.year, &[activite])
+                    .await?;
+            Some((HashMap::from([(*code_id, activite)]), taux_nets))
+        }
+        _ => None,
     };
     tx.rollback()
         .await
@@ -1675,7 +1725,7 @@ pub async fn vat_assistant(
         code.iter().map(|(id, c)| (*id, c.clone())).collect();
     let taux_par_categorie: core_vat_lines::TauxALaDate =
         categorie.iter().map(|c| (c.clone(), taux)).collect();
-    let avertissements = core_vat_lines::controler_lignes(
+    let mut avertissements = core_vat_lines::controler_lignes(
         &a_coder,
         &statut,
         &codes,
@@ -1689,6 +1739,28 @@ pub async fn vat_assistant(
             .map_or(assistant::Part::Base, |l| l.part);
         AppError::VatAssistantRefused(Refus::Line { refus, part })
     })?;
+    // Story 86-3 (AC-6) — les avertissements de taux net, par la fonction de la saisie.
+    if let Some((activite_du_code, taux_nets)) = &activite_et_taux_nets {
+        avertissements.extend(core_vat_lines::avertissements_taux_net_des_lignes(
+            &a_coder,
+            &statut,
+            activite_du_code,
+            taux_nets,
+        ));
+    }
+    // Story 86-9 (R-10, revue P1 M1) — la ligne que le formulaire ne comptera pas,
+    // par la fonction de la saisie : avertie à l'aperçu, jamais refusée.
+    let codes_a_activite: HashSet<i64> = code
+        .iter()
+        .filter(|_| activite_du_code_retenu.is_some())
+        .map(|(id, _)| *id)
+        .collect();
+    avertissements.extend(core_vat_lines::avertissements_lignes_non_servies(
+        &a_coder,
+        &statut,
+        &codes,
+        &codes_a_activite,
+    ));
 
     let (subject, reason, method, consideration, prices_include_vat) = match &statut {
         StatutTva::NonAssujetti { motif } => (false, Some(motif.as_str()), None, None, None),
@@ -1712,6 +1784,7 @@ pub async fn vat_assistant(
                 role: v.role.as_str(),
                 group: v.group,
                 base_amount: None,
+                activity_id: None,
             }),
             part: l.part.as_str(),
         })
@@ -2338,6 +2411,7 @@ mod tests {
             vat_role: None,
             vat_group: None,
             vat_base_amount: None,
+            vat_activity_id: None,
             account_currency: None,
         });
         let json = serde_json::to_value(&resp).unwrap();
@@ -2369,6 +2443,7 @@ mod tests {
             vat_role: Some(role.to_string()),
             vat_group: Some(2),
             vat_base_amount: base,
+            vat_activity_id: None,
             account_currency: None,
         };
         let json = serde_json::to_value(JournalEntryLineResponse::from(ligne(
@@ -2399,6 +2474,7 @@ mod tests {
                     role: role.map(str::to_string),
                     group,
                     base_amount: base.map(str::to_string),
+                    activity_id: None,
                 }
             };
         let refus = |r: VatLineRequest, champ: &str| match parse_vat_line(3, Some(&r)) {
@@ -2483,6 +2559,7 @@ mod tests {
             vat_role: None,
             vat_group: None,
             vat_base_amount: None,
+            vat_activity_id: None,
             account_currency: account_currency.map(str::to_string),
         };
         let json =
@@ -2522,6 +2599,7 @@ mod tests {
             vat_role: None,
             vat_group: None,
             vat_base_amount: None,
+            vat_activity_id: None,
             account_currency: None,
         };
         let ouverte =

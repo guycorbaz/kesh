@@ -537,3 +537,138 @@ describe('écriture des taux (AC-13)', () => {
 		expect(options.some((o) => o?.includes('8.10'))).toBe(false);
 	});
 });
+
+// ============================================================================================
+// Story 86-4b (AC-1, AC-7, C-4b-5, mutation M6) — la facture fournisseur à une date en TDFN ou au
+// taux forfaitaire convenus : avis `purchase`, inventaire de C-7b-13 masqué ou réécrit, aucun
+// calcul neuf (le brut est le même qu'en effective). Reçu et non inscrite : comme l'effective.
+// ============================================================================================
+describe('facture fournisseur en TDFN (Story 86-4b, AC-7)', () => {
+	const statut = (method: string, consideration = 'agreed') => ({
+		subject: true,
+		reason: null,
+		registration: null,
+		setting: { method, consideration, pricesIncludeVat: false },
+	});
+	const TDFN = statut('net_tax_rate');
+	const FORFAIT = statut('flat_rate');
+	const RECU = statut('net_tax_rate', 'received');
+	const EFFECTIVE = statut('effective');
+
+	async function avecCode(l: HTMLElement, code: string) {
+		const champ = l.querySelector('[role="combobox"]') as HTMLInputElement;
+		await fireEvent.click(champ);
+		await fireEvent.input(champ, { target: { value: code } });
+		const option = l.querySelector(`[data-testid$="-vat-code-option-${code}"]`);
+		expect(option, `option ${code}`).toBeTruthy();
+		await fireEvent.mouseDown(option as Element);
+		await settle();
+	}
+
+	/** Trois lignes : un code à 50 %, une acquisition, une ligne de TVA d'importation. */
+	async function monter(st: unknown) {
+		getVatStatusMock.mockResolvedValue(st);
+		// Les codes de la pièce valables en toute méthode : la même saisie aux deux dates (la règle
+		// d'offre par méthode n'est pas l'objet de ce test).
+		listVatCodesMock.mockResolvedValue(
+			JEU.map((c) => ({ ...c, methods: ['effective', 'net_tax_rate', 'flat_rate'] as typeof c.methods })),
+		);
+		const r = renderForm();
+		await setDate(r.container, '2026-06-15');
+		await fireEvent.click(q(r.container, 'supplier-invoice-add-line'));
+		const [a, b] = lignes(r.container);
+		await remplir(a, '100');
+		await avecCode(a, 'D50');
+		await remplir(b, '1000');
+		await avecCode(b, 'APSETRM');
+		await fireEvent.click(q(r.container, 'supplier-invoice-add-vat-only-line'));
+		await remplir(lignes(r.container)[2], '81');
+		return r;
+	}
+
+	const INVENTAIRE_LIGNES = [
+		'supplier-line-deductible',
+		'supplier-line-non-deductible',
+		'supplier-line-acquisition-tax',
+		'supplier-line-acquisition-rate',
+	];
+	const INVENTAIRE_TOTAUX = ['supplier-total-deductible', 'supplier-total-non-deductible', 'supplier-total-acquisition-tax'];
+
+	it('effective : chaque élément de l’inventaire présent, aucun avis', async () => {
+		const { container } = await monter(EFFECTIVE);
+		for (const id of INVENTAIRE_LIGNES) expect(q(container, id), id).not.toBeNull();
+		for (const id of INVENTAIRE_TOTAUX) expect(q(container, id), id).not.toBeNull();
+		expect(q(container, 'vat-method-notice-purchase')).toBeNull();
+		expect(q(container, 'supplier-invoice-sum-ttc').textContent).toContain('Total TTC des lignes');
+	});
+
+	it.each([
+		['TDFN', TDFN],
+		['taux forfaitaire', FORFAIT],
+	])('%s : inventaire masqué, notes réécrites, avis, « Charge (brut) », brut identique (M6)', async (_n, st) => {
+		const eff = await monter(EFFECTIVE);
+		const brutEffectif = q(eff.container, 'supplier-total-gross').textContent;
+		const netEffectif = q(eff.container, 'supplier-total-net').textContent;
+		eff.unmount();
+		const { container } = await monter(st);
+		for (const id of INVENTAIRE_LIGNES) expect(q(container, id), id).toBeNull();
+		for (const id of INVENTAIRE_TOTAUX) expect(q(container, id), id).toBeNull();
+		expect(q(container, 'supplier-line-acquisition-note').textContent).toContain(
+			'Acquisition à l’étranger : aucune écriture de TVA dans cette méthode',
+		);
+		const tvaSeule = q(container, 'supplier-line-vat-only-note').textContent ?? '';
+		expect(tvaSeule).toContain('La TVA d’importation payée entre dans la charge.');
+		expect(tvaSeule).not.toContain('part non déductible');
+		expect(q(container, 'vat-method-notice-purchase')).not.toBeNull();
+		expect(q(container, 'supplier-total-vat').textContent).toContain('TVA facturée (informative)');
+		expect(q(container, 'supplier-invoice-sum-ttc').textContent).toContain('Charge (brut)');
+		expect(q(container, 'supplier-total-gross').textContent).toBe(brutEffectif);
+		expect(q(container, 'supplier-total-net').textContent).toBe(netEffectif);
+	});
+
+	it.each([
+		['reçu', RECU],
+		['non inscrite', NON_INSCRITE],
+	])('%s : comme l’effective (aucun avis, notes d’origine)', async (_n, st) => {
+		getVatStatusMock.mockResolvedValue(st);
+		const { container } = renderForm();
+		await setDate(container, '2026-06-15');
+		expect(q(container, 'vat-method-notice-purchase')).toBeNull();
+		expect(q(container, 'supplier-invoice-sum-ttc').textContent).toContain('Total TTC des lignes');
+		expect(q(container, 'supplier-total-vat').textContent).not.toContain('informative');
+	});
+});
+
+// Story 87-1b (AC-6, site 6) — la mention du mode reçu suit la date du champ, au `statusNow` du
+// formulaire : une lecture par date (celle du `VatEntry`), aucune pour une date vide.
+describe('mention des contre-prestations reçues (87-1b)', () => {
+	const RECU = (method: string) => ({
+		subject: true,
+		reason: null,
+		registration: null,
+		setting: { method, pricesIncludeVat: false, consideration: 'received' },
+	});
+
+	it('impôt préalable déduit au paiement, une seule lecture par date ; date vide : rien', async () => {
+		getVatStatusMock.mockImplementation(async (d: string) => (d.startsWith('2027') ? RECU('effective') : INSCRITE(false)));
+		const { container } = renderForm();
+		await setDate(container, '2026-06-15');
+		expect(q(container, 'vat-received-notice')).toBeNull();
+		getVatStatusMock.mockClear();
+		await setDate(container, '2027-06-15');
+		const m = q(container, 'vat-received-notice');
+		expect(m.dataset.piece).toBe('purchase');
+		expect(m.textContent).toContain('impôt préalable déduit au paiement');
+		expect(getVatStatusMock).toHaveBeenCalledTimes(1);
+		await setDate(container, '');
+		expect(q(container, 'vat-received-notice')).toBeNull();
+		expect(getVatStatusMock).toHaveBeenCalledTimes(1);
+	});
+
+	it('en TDFN et en reçu : aucune mention (pas d’impôt préalable)', async () => {
+		getVatStatusMock.mockResolvedValue(RECU('net_tax_rate'));
+		const { container } = renderForm();
+		await setDate(container, '2027-06-15');
+		expect(q(container, 'vat-received-notice')).toBeNull();
+	});
+});

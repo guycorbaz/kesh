@@ -13,8 +13,33 @@
 import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 import { formatSwissRate } from '$lib/shared/utils/amount-format';
 import type { AccountType } from '$lib/features/accounts/accounts.types';
+import type { VatActivity } from '$lib/features/vat-activities/vat-activities.types';
+import { methodeTdfn } from '$lib/features/vat-settings/tdfn-method';
 import { codeDescription, codeLabel } from './vat-codes-labels';
 import type { VatCodeKind, VatCodeResponse, VatMethod } from './vat-codes.types';
+
+/**
+ * Story 86-2 (C-2-4, AC-11) — le **résolveur d'activité** : l'activité d'un identifiant, lue dans le
+ * magasin des activités (`ActivitesDeLaSociete.parId`), ou `undefined` (introuvable, magasin pas
+ * encore chargé). Un seul paramètre facultatif des fonctions de libellé et de recherche, propagé
+ * tel quel ; absent, un code d'activité se nomme sans son activité, sans erreur. Il ne porte aucun
+ * taux : le taux affiché reste le taux légal de la catégorie à la date (`atDate.rate`).
+ */
+export type ResolveurDActivite = (id: number) => VatActivity | undefined;
+
+/**
+ * Story 86-2 — l'activité résolue d'un code d'activité, reconnue à `activityId` — **jamais** au nom
+ * du code (C-0-9 : Kesh ne lit jamais le nom d'un code).
+ */
+function activiteDe(code: VatCodeResponse, activite?: ResolveurDActivite): VatActivity | undefined {
+	const id = code.activityId ?? null;
+	return id === null || !activite ? undefined : activite(id);
+}
+
+/** Story 86-2 — vrai si un des codes porte une activité : le magasin des activités n'est lu qu'alors. */
+export function porteUneActivite(codes: readonly VatCodeResponse[]): boolean {
+	return codes.some((c) => (c.activityId ?? null) !== null);
+}
 
 /**
  * La juridiction du décompte suisse, et celle d'un code qui ne la rend pas (fixtures antérieures).
@@ -30,6 +55,14 @@ export const JURIDICTION_SUISSE = 'CH';
  * refuse, `VAT_SALE_CODE_EXPECTED`) ; il ne vient que par un avoir (85-5).
  */
 export const CHIFFRE_DIMINUTIONS = 235;
+
+/**
+ * Story 86-3 (AC-3b, C-3-33) — le chiffre de la **vente à option** du formulaire suisse. Miroir de
+ * `CHIFFRE_OPTION` de `kesh-core` (`accounting/vat_form.rs:64`) : en TDFN (art. 77 al. 3 OTVA) et
+ * au taux forfaitaire (art. 97 al. 3 OTVA), un code de vente qui porte ce chiffre n'est pas offert
+ * (`codeOffertALaMethode`).
+ */
+export const CHIFFRE_OPTION = 205;
 
 /** Les genres d'un code qu'une vente (article, ligne de facture) peut porter. */
 const GENRES_DE_VENTE: readonly VatCodeKind[] = ['sale', 'outside'];
@@ -139,7 +172,31 @@ export function codeSansImpotPrealable(c: VatCodeResponse | undefined): boolean 
  * ou inconnu, la règle ne s'applique pas.
  */
 export function codeOffertALaMethode(c: VatCodeResponse, method: VatMethod | null): boolean {
-	return !(method !== null && method !== 'effective' && codeSansImpotPrealable(c));
+	// Story 86-3 (AC-3b) : en TDFN et au taux forfaitaire, ni la vente imposable sans activité ni
+	// la vente à option ne sont offertes (miroir de `vente_offerte_a_la_methode`, `kesh-core`).
+	return !(
+		methodeTdfn(method) &&
+		(codeSansImpotPrealable(c) || venteImposableSansActivite(c) || venteAOption(c))
+	);
+}
+
+/**
+ * Story 86-3 (AC-3b, C-3-33 ; décision Q-4c-3) — une **vente imposable sans activité** : genre
+ * `sale`, aucun chiffre du formulaire, aucune activité (`activityId`, posé par 86-2). Miroir du
+ * prédicat `vente_imposable` de `kesh-core` complété de l'activité : en TDFN et au taux forfaitaire,
+ * une telle vente n'est pas offerte (`codeOffertALaMethode`), seul un code d'activité la compte au
+ * décompte. Reconnue par ses attributs, jamais par son nom.
+ */
+export function venteImposableSansActivite(c: VatCodeResponse): boolean {
+	return c.kind === 'sale' && (c.formBox ?? null) === null && (c.activityId ?? null) === null;
+}
+
+/**
+ * Story 86-3 (AC-3b ; art. 77 al. 3 et 97 al. 3 OTVA) — une **vente à option** : genre `sale`, chiffre
+ * `CHIFFRE_OPTION`. Non offerte en TDFN ni au taux forfaitaire (`codeOffertALaMethode`).
+ */
+function venteAOption(c: VatCodeResponse): boolean {
+	return c.kind === 'sale' && c.formBox === CHIFFRE_OPTION;
 }
 
 /**
@@ -272,11 +329,41 @@ export function tauxCourt(rate: string, locale: string): string {
  * chiffre lus dans `code.atDate`. Sans `atDate` (liste lue sans date) : aucun taux, le chiffre
  * posé s'il existe. Un code d'une autre juridiction porte sa juridiction à la place du chiffre
  * (celui-ci étant du décompte suisse, C-1d-2). Une clé littérale par variante.
+ *
+ * Story 86-2 (C-2-5) : un code d'activité (`activityId`), dont l'activité est résolue par
+ * `activite`, porte « act. <numéro> <libellé> » à la place du chiffre ; le taux reste le taux
+ * légal à la date. Activité non résolue : le libellé sans chiffre ni activité.
  */
-export function libelleOption(code: VatCodeResponse, locale: string): string {
+export function libelleOption(code: VatCodeResponse, locale: string, activite?: ResolveurDActivite): string {
 	const name = codeLabel(code);
 	const rate = code.atDate?.rate ?? null;
 	const taux = rate === null ? null : tauxCourt(rate, locale);
+	if ((code.activityId ?? null) !== null) {
+		const a = activiteDe(code, activite);
+		if (!a) {
+			return taux === null
+				? i18nMsg('vat-codes-select-option-no-rate-no-box', '{ $name } ({ $code })', { name, code: code.code })
+				: i18nMsg('vat-codes-select-option-no-box', '{ $name }, { $rate } % ({ $code })', {
+						name,
+						rate: taux,
+						code: code.code,
+					});
+		}
+		return taux === null
+			? i18nMsg('vat-codes-select-option-activity-no-rate', '{ $name } ({ $code } · act. { $number } { $activity })', {
+					name,
+					code: code.code,
+					number: a.activityNumber,
+					activity: a.label,
+				})
+			: i18nMsg('vat-codes-select-option-activity', '{ $name }, { $rate } % ({ $code } · act. { $number } { $activity })', {
+					name,
+					rate: taux,
+					code: code.code,
+					number: a.activityNumber,
+					activity: a.label,
+				});
+	}
 	const juridiction = juridictionDe(code);
 	if (juridiction !== JURIDICTION_SUISSE) {
 		if (taux === null) {
@@ -337,29 +424,38 @@ function normaliser(texte: string): string {
  * Une option correspond-elle à la saisie (C-1d-14) ? Nom clair, description et code par
  * **sous-chaîne** ; chiffre (posé ou à la date) par **début** du nombre écrit en décimal.
  */
-function correspond(code: VatCodeResponse, saisie: string): boolean {
+function correspond(code: VatCodeResponse, saisie: string, activite?: ResolveurDActivite): boolean {
 	const textes = [codeLabel(code), codeDescription(code) ?? '', code.code];
 	if (textes.some((t) => normaliser(t).includes(saisie))) return true;
+	// Story 86-2 (AC-11) : le numéro de l'activité par début, son libellé par sous-chaîne.
+	const a = activiteDe(code, activite);
+	if (a && (normaliser(a.activityNumber).startsWith(saisie) || normaliser(a.label).includes(saisie))) return true;
 	const chiffres = [code.formBox, code.atDate?.formBox ?? null];
 	return chiffres.some((b) => b !== null && String(b).startsWith(saisie));
 }
 
 /** Les options qui correspondent à la saisie ; une saisie vide (ou d'espaces) ne filtre rien. */
-export function filtrer(options: OptionsDuSelecteur, saisie: string): OptionsDuSelecteur {
+export function filtrer(options: OptionsDuSelecteur, saisie: string, activite?: ResolveurDActivite): OptionsDuSelecteur {
 	const q = normaliser(saisie);
 	if (q === '') return options;
 	const garder = (groupes: GroupeDOptions[]) =>
 		groupes
-			.map((g) => ({ kind: g.kind, options: g.options.filter((o) => correspond(o.code, q)) }))
+			.map((g) => ({ kind: g.kind, options: g.options.filter((o) => correspond(o.code, q, activite)) }))
 			.filter((g) => g.options.length > 0);
 	return { principales: garder(options.principales), autres: garder(options.autres) };
 }
 
-/** Le libellé d'un code suivi de ses marques d'état (« (inactif) », « (hors méthode) »). */
-export function libelleMarque(option: OptionDeCode, locale: string): string {
-	let texte = libelleOption(option.code, locale);
+/**
+ * Le libellé d'un code suivi de ses marques d'état (« (inactif) », « (hors méthode) » ; Story
+ * 86-2 : « (activité inactive) » pour un code dont l'activité résolue est désactivée).
+ */
+export function libelleMarque(option: OptionDeCode, locale: string, activite?: ResolveurDActivite): string {
+	let texte = libelleOption(option.code, locale, activite);
 	if (option.inactive) texte += ` ${i18nMsg('vat-codes-inactive-mark', '(inactif)')}`;
 	if (option.horsMethode) texte += ` ${i18nMsg('vat-codes-select-off-method-mark', '(hors méthode)')}`;
+	if (activiteDe(option.code, activite)?.active === false) {
+		texte += ` ${i18nMsg('vat-codes-select-activity-inactive-mark', '(activité inactive)')}`;
+	}
 	return texte;
 }
 
@@ -389,11 +485,13 @@ export function texteDeValeur(p: {
 	codes: readonly VatCodeResponse[];
 	method: VatMethod | null;
 	locale: string;
+	/** Story 86-2 — le résolveur d'activité (facultatif). */
+	activite?: ResolveurDActivite;
 }): string {
 	if (p.value === null) return i18nMsg('vat-codes-select-none', 'Aucune');
 	const code = p.codes.find((c) => c.id === p.value);
 	if (!code) return `#${p.value}`;
-	const label = libelleMarque({ code, ...etatDuCode(code, p.method) }, p.locale);
+	const label = libelleMarque({ code, ...etatDuCode(code, p.method) }, p.locale, p.activite);
 	if (p.provenance === 'article') {
 		return i18nMsg('vat-codes-select-by-article', 'Selon l’article : { $label }', { label });
 	}

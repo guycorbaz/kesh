@@ -453,6 +453,555 @@ async fn crud_doublon_et_verrou_optimiste(pool: MySqlPool) {
     assert!(list.as_array().unwrap().is_empty());
 }
 
+// --- Story 86-1b (AC-2, AC-3, AC-9-bis) : le code d'activité ------------------
+
+/// Une activité de la société, posée en SQL (les routes des activités sont du
+/// temps 2 de la story).
+async fn activite_sql(pool: &MySqlPool, company_id: i64, numero: &str, active: bool) -> i64 {
+    sqlx::query(
+        "INSERT INTO vat_activities (company_id, activity_number, label, active) \
+         VALUES (?, ?, 'Conseil', ?)",
+    )
+    .bind(company_id)
+    .bind(numero)
+    .bind(active)
+    .execute(pool)
+    .await
+    .unwrap()
+    .last_insert_id() as i64
+}
+
+/// Un code de vente sans chiffre (catégorie `normal`), posé en SQL hors de
+/// `valider_code` : `(effective, net_tax_rate, flat_rate)`, juridiction, activité.
+async fn vente_sql(
+    pool: &MySqlPool,
+    company_id: i64,
+    code: &str,
+    methodes: (bool, bool, bool),
+    jurisdiction: &str,
+    activity_id: Option<i64>,
+) -> i64 {
+    sqlx::query_scalar(
+        "INSERT INTO vat_codes (company_id, jurisdiction, code, label, kind, rate_category, \
+         valid_effective, valid_net_tax_rate, valid_flat_rate, activity_id) \
+         VALUES (?, ?, ?, ?, 'sale', 'normal', ?, ?, ?, ?) RETURNING id",
+    )
+    .bind(company_id)
+    .bind(jurisdiction)
+    .bind(code)
+    .bind(format!("Libellé {code}"))
+    .bind(methodes.0)
+    .bind(methodes.1)
+    .bind(methodes.2)
+    .bind(activity_id)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+/// Rend le code `cible` **employé** : un autre code de la société en fait son
+/// équivalent `net_tax_rate` (posé en SQL).
+async fn employer(pool: &MySqlPool, company_id: i64, cible: i64) {
+    let autre: i64 = sqlx::query_scalar(
+        "INSERT INTO vat_codes (company_id, code, label, kind, rate_category, valid_effective) \
+         VALUES (?, CONCAT('EMP', ?), 'Emploi', 'sale', 'normal', TRUE) RETURNING id",
+    )
+    .bind(company_id)
+    .bind(cible)
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO vat_code_equivalences (code_id, method, equivalent_code_id) \
+         VALUES (?, 'net_tax_rate', ?)",
+    )
+    .bind(autre)
+    .bind(cible)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+async fn activite_du_code(pool: &MySqlPool, id: i64) -> Option<i64> {
+    sqlx::query_scalar("SELECT activity_id FROM vat_codes WHERE id = ?")
+        .bind(id)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+async fn version_du_code(pool: &MySqlPool, id: i64) -> i32 {
+    sqlx::query_scalar("SELECT version FROM vat_codes WHERE id = ?")
+        .bind(id)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+/// Corps d'un code de vente TDFN (`net_tax_rate` seule), sans `activityId`.
+fn corps_tdfn(code: &str) -> Value {
+    let mut b = code_body(code, "sale", None, Some("normal"));
+    b["methods"] = json!(["net_tax_rate"]);
+    b
+}
+
+fn assert_refus(st: u16, body: &Value, champ: &str) {
+    assert_eq!((st, erreur(body).0), (400, "VALIDATION_ERROR"), "{body}");
+    assert!(
+        erreur(body).1.starts_with(&format!("{champ} :")),
+        "attendu {champ} : {body}"
+    );
+}
+
+/// Story 86-1b (AC-2, AC-3, Q-1b-1) — `activityId` au `POST`, au `PUT` et à la
+/// lecture : absent au `POST` = aucune activité ; au `PUT`, absent garde la valeur
+/// enregistrée, `null` la retire (refusé pour un code d'activité :
+/// `ActivityRequired`), un nombre la pose ; les règles du code d'activité au `POST`.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn un_put_garde_le_code_d_activite_enregistre(pool: MySqlPool) {
+    let (app, s) = montage(&pool).await;
+    let a = activite_sql(&pool, s.id, "12345", true).await;
+    let b = activite_sql(&pool, s.id, "23456", true).await;
+
+    // `POST` d'une vente effective sans `activityId` : aucune activité, `null` rendu.
+    let (st, c) = post(
+        &app,
+        "/api/v1/vat-codes",
+        &s.jwt,
+        code_body("EFF", "sale", None, Some("normal")),
+    )
+    .await;
+    assert_eq!(st, 201, "{c}");
+    assert!(c.get("activityId").is_some_and(Value::is_null), "{c}");
+
+    // `POST` d'une vente TDFN sans activité : `ActivityRequired`, champ `activityId`.
+    let (st, r) = post(&app, "/api/v1/vat-codes", &s.jwt, corps_tdfn("SANS")).await;
+    assert_refus(st, &r, "activityId");
+    let (st, r) = post(&app, "/api/v1/vat-codes", &s.jwt, {
+        let mut x = corps_tdfn("NUL");
+        x["activityId"] = Value::Null;
+        x
+    })
+    .await;
+    assert_refus(st, &r, "activityId");
+    // Un code d'activité valide en `effective` : `ActivityMethods`, champ `methods`.
+    let mut x = code_body("EFFACT", "sale", None, Some("normal"));
+    x["activityId"] = json!(a);
+    let (st, r) = post(&app, "/api/v1/vat-codes", &s.jwt, x).await;
+    assert_refus(st, &r, "methods");
+    // Une activité sur une vente à chiffre (205) : `ActivityNotTaxableSale`.
+    let mut x = corps_tdfn("OPT");
+    x["formBox"] = json!(205);
+    x["activityId"] = json!(a);
+    let (st, r) = post(&app, "/api/v1/vat-codes", &s.jwt, x).await;
+    assert_refus(st, &r, "activityId");
+    // Identifiant non positif : refus de forme.
+    for n in [0, -1] {
+        let mut x = corps_tdfn("ZERO");
+        x["activityId"] = json!(n);
+        let (st, r) = post(&app, "/api/v1/vat-codes", &s.jwt, x).await;
+        assert_refus(st, &r, "activityId");
+    }
+    assert_eq!(compter_audit(&pool, "vat_code.created").await, 1);
+
+    // `POST` d'un code d'activité : `201`, `activityId` rendu, à l'audit.
+    let mut x = corps_tdfn("ACT");
+    x["activityId"] = json!(a);
+    let (st, c) = post(&app, "/api/v1/vat-codes", &s.jwt, x).await;
+    assert_eq!(st, 201, "{c}");
+    assert_eq!(c["activityId"], a);
+    let id = c["id"].as_i64().unwrap();
+    let snap: Value = sqlx::query_scalar(
+        "SELECT details_json FROM audit_log WHERE action = 'vat_code.created' AND entity_id = ?",
+    )
+    .bind(id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(snap["activity_id"], a, "{snap}");
+    let (_, l) = get(&app, "/api/v1/vat-codes", &s.jwt).await;
+    let lu = l
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["id"] == id)
+        .unwrap();
+    assert_eq!(lu["activityId"], a);
+    let chemin = format!("/api/v1/vat-codes/{id}");
+
+    // `PUT` de libellé sans `activityId` : l'activité est gardée (Q-1b-1).
+    let mut maj = corps_tdfn("ACT");
+    maj["label"] = json!("Vente renommée");
+    maj["version"] = json!(0);
+    let (st, r) = put(&app, &chemin, &s.jwt, maj).await;
+    assert_eq!(st, 200, "{r}");
+    assert_eq!(r["label"], "Vente renommée");
+    assert_eq!(activite_du_code(&pool, id).await, Some(a), "gardée");
+
+    // `PUT` avec `activityId: null` : `ActivityRequired`, rien n'est retiré.
+    let mut maj = corps_tdfn("ACT");
+    maj["activityId"] = Value::Null;
+    maj["version"] = json!(1);
+    let (st, r) = put(&app, &chemin, &s.jwt, maj).await;
+    assert_refus(st, &r, "activityId");
+    assert_eq!(activite_du_code(&pool, id).await, Some(a));
+
+    // `PUT` qui change d'activité (code non employé) : `200`, changée en base.
+    let mut maj = corps_tdfn("ACT");
+    maj["activityId"] = json!(b);
+    maj["version"] = json!(1);
+    let (st, r) = put(&app, &chemin, &s.jwt, maj).await;
+    assert_eq!(st, 200, "{r}");
+    assert_eq!(r["activityId"], b);
+    assert_eq!(activite_du_code(&pool, id).await, Some(b));
+    let snap: Value = sqlx::query_scalar(
+        "SELECT details_json FROM audit_log WHERE action = 'vat_code.updated' AND entity_id = ? \
+         ORDER BY id DESC LIMIT 1",
+    )
+    .bind(id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(snap["before"]["activity_id"], a, "{snap}");
+    assert_eq!(snap["after"]["activity_id"], b, "{snap}");
+
+    // `PUT` qui retire l'activité **et** rend le code effectif : admis (le code
+    // n'est plus une vente TDFN).
+    let mut maj = code_body("ACT", "sale", None, Some("normal"));
+    maj["activityId"] = Value::Null;
+    maj["version"] = json!(2);
+    let (st, r) = put(&app, &chemin, &s.jwt, maj).await;
+    assert_eq!(st, 200, "{r}");
+    assert!(r["activityId"].is_null(), "{r}");
+    assert_eq!(activite_du_code(&pool, id).await, None);
+}
+
+/// Story 86-1b (AC-3) — l'activité se lit avec la société, active (sauf si le
+/// code la porte déjà), sur un code employé elle ne change pas (`409
+/// VAT_CODE_IN_USE`), et la désactivation seule d'un code d'activité reste
+/// admise.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn l_activite_d_un_code_inactive_introuvable_employe(pool: MySqlPool) {
+    let (app, s) = montage(&pool).await;
+    let a = activite_sql(&pool, s.id, "12345", true).await;
+    let inactive = activite_sql(&pool, s.id, "34567", false).await;
+
+    // Introuvable : `400` `activityId`.
+    let mut x = corps_tdfn("INTR");
+    x["activityId"] = json!(999_999);
+    let (st, r) = post(&app, "/api/v1/vat-codes", &s.jwt, x).await;
+    assert_refus(st, &r, "activityId");
+    assert!(erreur(&r).1.contains("introuvable"), "{r}");
+    // Inactive, sur un code neuf : `400` `activityId`.
+    let mut x = corps_tdfn("INACT");
+    x["activityId"] = json!(inactive);
+    let (st, r) = post(&app, "/api/v1/vat-codes", &s.jwt, x).await;
+    assert_refus(st, &r, "activityId");
+    assert!(erreur(&r).1.contains("inactive"), "{r}");
+
+    // Un code qui porte déjà l'activité, devenue inactive : son `PUT` de libellé
+    // reste admis ; un code qui ne la portait pas ne la reçoit pas.
+    let porte = vente_sql(
+        &pool,
+        s.id,
+        "PORTE",
+        (false, true, false),
+        "CH",
+        Some(inactive),
+    )
+    .await;
+    let mut maj = corps_tdfn("PORTE");
+    maj["activityId"] = json!(inactive);
+    maj["label"] = json!("Renommé");
+    maj["version"] = json!(0);
+    let (st, r) = put(&app, &format!("/api/v1/vat-codes/{porte}"), &s.jwt, maj).await;
+    assert_eq!(st, 200, "{r}");
+    let autre = vente_sql(&pool, s.id, "AUTRE", (false, true, false), "CH", Some(a)).await;
+    let mut maj = corps_tdfn("AUTRE");
+    maj["activityId"] = json!(inactive);
+    maj["version"] = json!(0);
+    let (st, r) = put(&app, &format!("/api/v1/vat-codes/{autre}"), &s.jwt, maj).await;
+    assert_refus(st, &r, "activityId");
+
+    // Code d'activité **employé** : le libellé change, l'activité non (`409`).
+    employer(&pool, s.id, autre).await;
+    let mut maj = corps_tdfn("AUTRE");
+    maj["label"] = json!("Employé renommé");
+    maj["version"] = json!(0);
+    let (st, r) = put(&app, &format!("/api/v1/vat-codes/{autre}"), &s.jwt, maj).await;
+    assert_eq!(st, 200, "{r}");
+    let b = activite_sql(&pool, s.id, "45678", true).await;
+    let mut maj = corps_tdfn("AUTRE");
+    maj["label"] = json!("Employé renommé");
+    maj["activityId"] = json!(b);
+    maj["version"] = json!(1);
+    let (st, r) = put(&app, &format!("/api/v1/vat-codes/{autre}"), &s.jwt, maj).await;
+    assert_eq!((st, erreur(&r).0), (409, "VAT_CODE_IN_USE"), "{r}");
+    assert!(erreur(&r).1.contains("ni d'activité"), "{r}");
+    assert_eq!(activite_du_code(&pool, autre).await, Some(a));
+
+    // Désactivation seule d'un code d'activité : admise.
+    let mut maj = corps_tdfn("AUTRE");
+    maj["label"] = json!("Employé renommé");
+    maj["active"] = json!(false);
+    maj["version"] = json!(1);
+    let (st, r) = put(&app, &format!("/api/v1/vat-codes/{autre}"), &s.jwt, maj).await;
+    assert_eq!(st, 200, "{r}");
+    assert_eq!(r["active"], false);
+    assert_eq!(r["activityId"], a);
+}
+
+/// Story 86-1b (AC-3, C-1-11, C-1-16) — la tolérance de l'existant : un code
+/// suisse déjà vente TDFN sans activité (posé en SQL, le `POST` le refuse
+/// désormais) reste modifiable tant que le `PUT` n'élargit pas ses méthodes ; la
+/// règle ne vaut pas pour un code d'une autre juridiction.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn tolerance_de_l_existant_sans_activite(pool: MySqlPool) {
+    let (app, s) = montage(&pool).await;
+    let a = activite_sql(&pool, s.id, "12345", true).await;
+    let id = vente_sql(&pool, s.id, "ANC", (false, true, false), "CH", None).await;
+    let chemin = format!("/api/v1/vat-codes/{id}");
+
+    // Libellé modifié : `200`.
+    let mut maj = corps_tdfn("ANC");
+    maj["label"] = json!("Ancien renommé");
+    maj["version"] = json!(0);
+    let (st, r) = put(&app, &chemin, &s.jwt, maj).await;
+    assert_eq!(st, 200, "{r}");
+    // `flat_rate` ajoutée : `400` `activityId`.
+    let mut maj = corps_tdfn("ANC");
+    maj["methods"] = json!(["net_tax_rate", "flat_rate"]);
+    maj["version"] = json!(1);
+    let (st, r) = put(&app, &chemin, &s.jwt, maj).await;
+    assert_refus(st, &r, "activityId");
+    // `activityId` et un chiffre posés : `ActivityNotTaxableSale` (champ
+    // `activityId`), jamais toléré.
+    let mut maj = corps_tdfn("ANC");
+    maj["formBox"] = json!(205);
+    maj["activityId"] = json!(a);
+    maj["version"] = json!(1);
+    let (st, r) = put(&app, &chemin, &s.jwt, maj).await;
+    assert_refus(st, &r, "activityId");
+    assert!(erreur(&r).1.contains("sans chiffre"), "{r}");
+    // `activityId` posé (activité active de la société) : `200`.
+    let mut maj = corps_tdfn("ANC");
+    maj["activityId"] = json!(a);
+    maj["version"] = json!(1);
+    let (st, r) = put(&app, &chemin, &s.jwt, maj).await;
+    assert_eq!(st, 200, "{r}");
+    assert_eq!(activite_du_code(&pool, id).await, Some(a));
+
+    // Le même cas, **employé** : libellé `200`, `activityId` posé `409`.
+    let emp = vente_sql(&pool, s.id, "ANCEMP", (false, true, false), "CH", None).await;
+    employer(&pool, s.id, emp).await;
+    let chemin = format!("/api/v1/vat-codes/{emp}");
+    let mut maj = corps_tdfn("ANCEMP");
+    maj["label"] = json!("Employé renommé");
+    maj["version"] = json!(0);
+    let (st, r) = put(&app, &chemin, &s.jwt, maj).await;
+    assert_eq!(st, 200, "{r}");
+    let mut maj = corps_tdfn("ANCEMP");
+    maj["activityId"] = json!(a);
+    maj["version"] = json!(1);
+    let (st, r) = put(&app, &chemin, &s.jwt, maj).await;
+    assert_eq!((st, erreur(&r).0), (409, "VAT_CODE_IN_USE"), "{r}");
+
+    // Un code `{effective, net_tax_rate}` qui reçoit `activityId` : `400`
+    // `methods` (`ActivityMethods`).
+    let mixte = vente_sql(&pool, s.id, "MIXTE", (true, true, false), "CH", None).await;
+    let mut maj = corps_tdfn("MIXTE");
+    maj["methods"] = json!(["effective", "net_tax_rate"]);
+    maj["activityId"] = json!(a);
+    maj["version"] = json!(0);
+    let (st, r) = put(&app, &format!("/api/v1/vat-codes/{mixte}"), &s.jwt, maj).await;
+    assert_refus(st, &r, "methods");
+
+    // Un code `DE` `{effective}` : un `PUT` qui lui ajoute `net_tax_rate` n'est
+    // jamais refusé `activityId` (C-1-16) ; une activité y est refusée
+    // (`ActivityNotSwiss`).
+    sqlx::query(
+        "INSERT INTO vat_rates (company_id, jurisdiction, category, label, rate, valid_from) \
+         VALUES (?, 'DE', 'normal', 'Normal DE', 19.00, '2020-01-01')",
+    )
+    .bind(s.id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let de = vente_sql(&pool, s.id, "DEEFF", (true, false, false), "DE", None).await;
+    let chemin = format!("/api/v1/vat-codes/{de}");
+    let mut maj = corps_tdfn("DEEFF");
+    maj["methods"] = json!(["effective", "net_tax_rate"]);
+    maj["version"] = json!(0);
+    let (st, r) = put(&app, &chemin, &s.jwt, maj).await;
+    assert_eq!(st, 200, "{r}");
+    let mut maj = corps_tdfn("DEEFF");
+    maj["activityId"] = json!(a);
+    maj["version"] = json!(1);
+    let (st, r) = put(&app, &chemin, &s.jwt, maj).await;
+    assert_refus(st, &r, "activityId");
+    assert!(erreur(&r).1.contains("décompte suisse"), "{r}");
+
+    // Revue de code P1 (L1) — un code `DE` qui **porte déjà** une activité (posée
+    // hors de l'API) : son `PUT` de libellé et sa désactivation seule restent
+    // admis ; seule une activité neuve est refusée `ActivityNotSwiss`.
+    let de_act = vente_sql(&pool, s.id, "DEACT", (false, true, false), "DE", Some(a)).await;
+    let chemin = format!("/api/v1/vat-codes/{de_act}");
+    let mut maj = corps_tdfn("DEACT");
+    maj["label"] = json!("DE renommé");
+    maj["version"] = json!(0);
+    let (st, r) = put(&app, &chemin, &s.jwt, maj).await;
+    assert_eq!(st, 200, "{r}");
+    let mut maj = corps_tdfn("DEACT");
+    maj["label"] = json!("DE renommé");
+    maj["active"] = json!(false);
+    maj["version"] = json!(1);
+    let (st, r) = put(&app, &chemin, &s.jwt, maj).await;
+    assert_eq!(st, 200, "{r}");
+    assert_eq!(r["active"], false);
+    assert_eq!(r["activityId"], a);
+    let b = activite_sql(&pool, s.id, "56789", true).await;
+    let mut maj = corps_tdfn("DEACT");
+    maj["label"] = json!("DE renommé");
+    maj["active"] = json!(false);
+    maj["activityId"] = json!(b);
+    maj["version"] = json!(2);
+    let (st, r) = put(&app, &chemin, &s.jwt, maj).await;
+    assert_refus(st, &r, "activityId");
+    assert!(erreur(&r).1.contains("décompte suisse"), "{r}");
+}
+
+/// Deux sociétés A et B, chacune avec une activité de numéro `12345`, et un code
+/// d'activité de B (`B1`) ; rend `(app, A, B, activité de A, activité de B, code
+/// de B, entrées d'audit avant)`.
+async fn deux_societes_et_leurs_activites(
+    pool: &MySqlPool,
+) -> (TestApp, Societe, Societe, i64, i64, i64, i64) {
+    let (app, a) = montage(pool).await;
+    let b = societe(pool, "Beta SA", "admin-b").await;
+    let act_a = activite_sql(pool, a.id, "12345", true).await;
+    let act_b = activite_sql(pool, b.id, "12345", true).await;
+    let code_b = vente_sql(pool, b.id, "B1", (false, true, false), "CH", Some(act_b)).await;
+    let audit_avant: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM audit_log")
+        .fetch_one(pool)
+        .await
+        .unwrap();
+    (app, a, b, act_a, act_b, code_b, audit_avant)
+}
+
+/// Story 86-1b (AC-3, AC-9-bis) — un code ne porte jamais l'activité d'une autre
+/// société : le `POST` de B avec l'activité de A → `400` `activityId`, rien
+/// d'écrit chez B, aucune entrée d'audit.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn l_activite_d_une_autre_societe_est_introuvable(pool: MySqlPool) {
+    let (app, _a, b, act_a, _act_b, _code_b, audit_avant) =
+        deux_societes_et_leurs_activites(&pool).await;
+
+    let mut x = corps_tdfn("B2");
+    x["activityId"] = json!(act_a);
+    let (st, r) = post(&app, "/api/v1/vat-codes", &b.jwt, x).await;
+    assert_refus(st, &r, "activityId");
+    let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM vat_codes WHERE company_id = ?")
+        .bind(b.id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(n, 1, "aucun code écrit chez B");
+    let audit_apres: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM audit_log")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(audit_apres, audit_avant, "aucune entrée d'audit");
+}
+
+/// Revue de code P2 de la Story 86-1b (L5) — une équivalence neuve vers un code
+/// d'un autre genre (achat) ou d'une autre juridiction (`DE`) est refusée en `400`
+/// nommant l'équivalence ; vers une vente suisse, admise ; une équivalence déjà
+/// portée (posée en SQL) se garde au `PUT`.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn une_equivalence_relie_deux_codes_de_meme_genre_et_juridiction(pool: MySqlPool) {
+    let (app, s) = montage(&pool).await;
+    let mut achat = code_body("ACHAT", "purchase", Some(400), Some("normal"));
+    achat["methods"] = json!(["net_tax_rate"]);
+    let (st, r) = post(&app, "/api/v1/vat-codes", &s.jwt, achat).await;
+    assert_eq!(st, 201, "{r}");
+    let achat_id = r["id"].as_i64().unwrap();
+    let de_id = vente_sql(&pool, s.id, "DEV", (false, true, false), "DE", None).await;
+    let mut export = code_body("EXP", "sale", Some(220), None);
+    export["methods"] = json!(["effective", "net_tax_rate"]);
+    let (st, r) = post(&app, "/api/v1/vat-codes", &s.jwt, export).await;
+    assert_eq!(st, 201, "{r}");
+    let export_id = r["id"].as_i64().unwrap();
+    let avec = |code: &str, cible: i64| {
+        let mut b = code_body(code, "sale", None, Some("normal"));
+        b["equivalences"] = json!([{ "method": "net_tax_rate", "equivalentCodeId": cible }]);
+        b
+    };
+
+    // Genre différent : refusé.
+    let (st, r) = post(&app, "/api/v1/vat-codes", &s.jwt, avec("S1", achat_id)).await;
+    assert_refus(st, &r, "equivalences[0]");
+    assert!(erreur(&r).1.contains("genre"), "{r}");
+    // Juridiction différente : refusée.
+    let (st, r) = post(&app, "/api/v1/vat-codes", &s.jwt, avec("S2", de_id)).await;
+    assert_refus(st, &r, "equivalences[0]");
+    assert!(erreur(&r).1.contains("juridiction"), "{r}");
+    // Vente suisse : admise.
+    let (st, r) = post(&app, "/api/v1/vat-codes", &s.jwt, avec("S3", export_id)).await;
+    assert_eq!(st, 201, "{r}");
+    let s3 = r["id"].as_i64().unwrap();
+    // Au `PUT` aussi : remplacer la cible par l'achat est refusé.
+    let mut maj = avec("S3", achat_id);
+    maj["version"] = json!(0);
+    let (st, r) = put(&app, &format!("/api/v1/vat-codes/{s3}"), &s.jwt, maj).await;
+    assert_refus(st, &r, "equivalences[0]");
+    // Une équivalence déjà portée vers un achat (posée hors de l'API) se garde.
+    sqlx::query("UPDATE vat_code_equivalences SET equivalent_code_id = ? WHERE code_id = ?")
+        .bind(achat_id)
+        .bind(s3)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let mut maj = avec("S3", achat_id);
+    maj["label"] = json!("Renommé");
+    maj["version"] = json!(0);
+    let (st, r) = put(&app, &format!("/api/v1/vat-codes/{s3}"), &s.jwt, maj).await;
+    assert_eq!(st, 200, "{r}");
+    // Revue de code P3 : une équivalence déjà portée se rejuge quand le genre du
+    // code change. Une vente équivalente à une vente (`EXP`) qui devient un achat
+    // en gardant son équivalence est refusée.
+    let (st, r) = post(&app, "/api/v1/vat-codes", &s.jwt, avec("S4", export_id)).await;
+    assert_eq!(st, 201, "{r}");
+    let s4 = r["id"].as_i64().unwrap();
+    let mut achat_s4 = code_body("S4", "purchase", Some(400), Some("normal"));
+    achat_s4["equivalences"] = json!([{ "method": "net_tax_rate", "equivalentCodeId": export_id }]);
+    achat_s4["version"] = json!(0);
+    let (st, r) = put(&app, &format!("/api/v1/vat-codes/{s4}"), &s.jwt, achat_s4).await;
+    assert_refus(st, &r, "equivalences[0]");
+    assert!(erreur(&r).1.contains("genre"), "{r}");
+}
+
+/// Story 86-1b (AC-3, AC-9-bis ; revue de code P1, L3) — le même refus au `PUT`,
+/// dans un test à part pour que la mutation « lecture de l'activité sans la
+/// société » soit tuée aussi par ce chemin : le `PUT` de `B1` avec l'activité de A
+/// → `400` `activityId`, version et activité inchangées, aucune entrée d'audit.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn l_activite_d_une_autre_societe_est_introuvable_au_put(pool: MySqlPool) {
+    let (app, _a, b, act_a, act_b, code_b, audit_avant) =
+        deux_societes_et_leurs_activites(&pool).await;
+    let mut maj = corps_tdfn("B1");
+    maj["activityId"] = json!(act_a);
+    maj["version"] = json!(0);
+    let (st, r) = put(&app, &format!("/api/v1/vat-codes/{code_b}"), &b.jwt, maj).await;
+    assert_refus(st, &r, "activityId");
+    assert_eq!(version_du_code(&pool, code_b).await, 0);
+    assert_eq!(activite_du_code(&pool, code_b).await, Some(act_b));
+    let audit_apres: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM audit_log")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(audit_apres, audit_avant, "aucune entrée d'audit");
+}
+
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn les_refus_nomment_le_champ(pool: MySqlPool) {
     let (app, s) = montage(&pool).await;
@@ -1024,6 +1573,8 @@ async fn le_chiffre_et_le_taux_a_la_date(pool: MySqlPool) {
         cles,
         [
             "active",
+            // Story 86-1b (AC-3) : l'activité, toujours rendue (`null` sans).
+            "activityId",
             "code",
             "deductiblePct",
             "equivalences",

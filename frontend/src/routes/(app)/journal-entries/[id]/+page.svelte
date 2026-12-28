@@ -19,8 +19,11 @@
 	import { formatSwissDate } from '$lib/features/reports/reports.api';
 	import type {
 		JournalEntryDetailResponse,
-		JournalEntryResponse
+		JournalEntryResponse,
+		SettledTransitionDetails
 	} from '$lib/features/journal-entries/journal-entries.types';
+	// Story 87-7a (AC-8) — l'avis d'une transition TVA dont la facture a bougé depuis.
+	import SettledTransitionNotice from '$lib/features/journal-entries/SettledTransitionNotice.svelte';
 	// Story 82-2b (AC-1) — « Modifier les attributs » : le prédicat partagé et le dialogue.
 	import LineAttributesDialog, {
 		type KnownVatStatus
@@ -30,7 +33,8 @@
 		lineAttributesNeedsVatStatus,
 		lineAttributesOffered
 	} from '$lib/features/journal-entries/line-attributes-offer';
-	import { vatWarningText } from '$lib/features/journal-entries/vat-entry-warnings';
+	import { peutAllerAuxActivites, vatWarningText } from '$lib/features/journal-entries/vat-entry-warnings';
+	import { ActivitesDeLaSociete } from '$lib/features/vat-activities/vat-activities-store.svelte';
 	import { registrationOfStatus } from '$lib/features/vat-codes/vat-code-visibility';
 	import { getVatStatus } from '$lib/features/vat-settings/vat-settings.api';
 	import {
@@ -61,6 +65,8 @@
 	import { listVatCodes } from '$lib/features/vat-codes/vat-codes.api';
 	import type { VatCodeResponse } from '$lib/features/vat-codes/vat-codes.types';
 	import { codeLabel } from '$lib/features/vat-codes/vat-codes-labels';
+	// Story 87-6a2 (AC-5) — les libellés des rôles TVA d'une ligne, une seule définition.
+	import { lineRoleLabel } from '$lib/features/vat-mode-transition/vat-mode-transition-labels';
 	import { formatSwissAmount } from '$lib/features/journal-entries/balance';
 	import { foreignLineLabel } from '$lib/features/journal-entries/fx-display';
 	import { canDeleteEntry } from '$lib/features/journal-entries/form-helpers';
@@ -105,6 +111,16 @@
 	 */
 	let reverseConfirm = $state<'today' | 'nextYear' | null>(null);
 	let reversing = $state(false);
+	/**
+	 * Story 87-7a (AC-8) — le refus à confirmer (`VAT_TRANSITION_ENTRY_SETTLED`) : la fenêtre reste
+	 * ouverte avec l'avis, et le clic suivant confirme. `null` : pas d'avis.
+	 */
+	let settledTransition = $state<{ message: string; details: SettledTransitionDetails } | null>(null);
+
+	function openReverse(mode: 'today' | 'nextYear' | null) {
+		settledTransition = null;
+		reverseConfirm = mode;
+	}
 	/**
 	 * Story 29-1b (#232) — la liste des exercices, lue à l'OUVERTURE de la page
 	 * (non au clic) pour savoir si le bouton s'offre : `null` en cours, `'error'`
@@ -537,7 +553,17 @@
 		);
 		// « Ligne n » est le rang dans l'écriture : le dialogue montre toutes les lignes.
 		const ranks = saved.lines.map((_, i) => i);
-		for (const w of saved.warnings ?? []) toast.warning(vatWarningText(w, ranks));
+		// Story 86-3 (AC-13, règle VO7) : activité résolue par le magasin de 86-2 ; chemin en
+		// texte pour l'Administrateur, « demandez à l'administrateur… » pour les autres rôles.
+		for (const w of saved.warnings ?? [])
+			toast.warning(
+				vatWarningText(
+					w,
+					ranks,
+					(id) => ActivitesDeLaSociete.parId(id),
+					peutAllerAuxActivites(authState.currentUser?.role)
+				)
+			);
 		await loadEntry(id);
 		await focusAfterLineAttributes();
 	}
@@ -658,11 +684,18 @@
 			const created =
 				mode === 'nextYear'
 					? await reverseJournalEntryAtNextFiscalYearStart(entry.id)
-					: await reverseJournalEntry(entry.id);
+					: await reverseJournalEntry(entry.id, settledTransition !== null);
 			toast.success(i18nMsg('journal-entries-reverse-success', 'Écriture contre-passée'));
 			reverseConfirm = null;
 			await goto(`/journal-entries/${created.id}`);
 		} catch (err) {
+			if (isApiError(err) && err.code === 'VAT_TRANSITION_ENTRY_SETTLED' && err.details) {
+				settledTransition = {
+					message: err.message,
+					details: err.details as unknown as SettledTransitionDetails
+				};
+				return;
+			}
 			// Le serveur porte le message traduit ET le chemin de correction :
 			// on l'affiche tel quel plutôt que d'en fabriquer un ici.
 			toast.error(
@@ -743,18 +776,19 @@
 					<Button
 						variant="outline"
 						data-testid="reverse-entry"
-						onclick={() => (reverseConfirm = 'today')}
+						onclick={() => openReverse('today')}
 					>
 						{i18nMsg('journal-entries-reverse-action', 'Contre-passer')}
 					</Button>
 				{/if}
 				<!-- Story 29-1b (#232) — mêmes conditions que « Contre-passer », et un
-				     exercice suivant OUVERT dans la liste ; sinon, le motif plus bas. -->
-				{#if entry.reversable && nextYear.kind === 'open'}
+				     exercice suivant OUVERT dans la liste ; sinon, le motif plus bas. Jamais pour
+				     une transition TVA (87-7a) : elle se contre-passe à sa date. -->
+				{#if entry.reversable && !entry.vatTransitionDate && nextYear.kind === 'open'}
 					<Button
 						variant="outline"
 						data-testid="reverse-entry-next-year"
-						onclick={() => (reverseConfirm = 'nextYear')}
+						onclick={() => openReverse('nextYear')}
 					>
 						{i18nMsg(
 							'journal-entries-reverse-next-year-action',
@@ -809,7 +843,7 @@
 					{blockedMessage(entry)}
 				</p>
 			{/if}
-			{#if entry.reversable && nextYearReason(nextYear)}
+			{#if entry.reversable && !entry.vatTransitionDate && nextYearReason(nextYear)}
 				<p class="text-sm text-text-muted" data-testid="reverse-entry-next-year-reason">
 					{nextYearReason(nextYear)}
 				</p>
@@ -1052,11 +1086,11 @@
 							{#if line.vat}
 								{@const code = vatCodesById.get(line.vat.codeId)}
 								<span title={code ? codeLabel(code) : undefined}>{code ? code.code : `#${line.vat.codeId}`}</span>
-								{#if line.vat.role === 'tax' || line.vat.role === 'tax_deferred'}
-									<span class="text-text-muted">
-										· {i18nMsg('journal-entries-vat-role-tax', 'TVA')}
-									</span>
-								{/if}
+								<!-- Story 87-6a2 (AC-5) — le rôle de toute ligne codée (base comprise), par
+								     `lineRoleLabel` : « TVA », « TVA différée », « Base », « Base différée ». -->
+								<span class="text-text-muted" data-testid="entry-line-vat-role-{line.id}">
+									· {lineRoleLabel(line.vat.role)}
+								</span>
 								{#if line.vat.baseAmount !== undefined}
 									<span class="block text-xs text-text-muted">
 										{i18nMsg('journal-entries-vat-entry-base', 'Base déclarée { $amount }', {
@@ -1121,7 +1155,7 @@
 		aria-labelledby="reverse-confirm-title"
 		aria-describedby="reverse-confirm-desc"
 	>
-		<div class="bg-card border border-border rounded-lg p-6 max-w-md mx-4 shadow-lg">
+		<div class="bg-card border border-border rounded-lg p-6 max-w-md mx-4 max-h-[90vh] overflow-y-auto shadow-lg">
 			{#if nextYear.kind === 'open' && reverseConfirm === 'nextYear'}
 				<h2 id="reverse-confirm-title" class="text-lg font-semibold mb-2">
 					{i18nMsg(
@@ -1156,17 +1190,29 @@
 					{i18nMsg('journal-entries-reverse-dialog-title', 'Contre-passer cette écriture ?')}
 				</h2>
 				<p id="reverse-confirm-desc" class="text-sm text-text-muted mb-4">
-					{i18nMsg(
-						'journal-entries-reverse-dialog-body',
-						"Kesh créera une écriture inverse à la date du jour. L'écriture d'origine reste intacte dans ses montants, ses comptes, sa date et son libellé — seules ses lignes reçoivent, le cas échéant, la marque de lettrage qui les apparie à l'écriture inverse : c'est la correction qui doit se voir, pas disparaître."
-					)}
+					{#if entry.vatTransitionDate}
+						<!-- Story 87-7a (AC-2) — une transition TVA se contre-passe à sa date. -->
+						{i18nMsg(
+							'journal-entries-reverse-dialog-body-transition',
+							"Kesh créera une écriture inverse au { $date }, date de l'écriture, et contre-passera avec elle, s’il y en a, chacune à sa date, les autres écritures de cette transition pour la même facture. L'écriture d'origine reste intacte dans ses montants, ses comptes, sa date et son libellé : c'est la correction qui doit se voir, pas disparaître.",
+							{ date: formatSwissDate(entry.vatTransitionDate) }
+						)}
+					{:else}
+						{i18nMsg(
+							'journal-entries-reverse-dialog-body',
+							"Kesh créera une écriture inverse à la date du jour. L'écriture d'origine reste intacte dans ses montants, ses comptes, sa date et son libellé — seules ses lignes reçoivent, le cas échéant, la marque de lettrage qui les apparie à l'écriture inverse : c'est la correction qui doit se voir, pas disparaître."
+						)}
+					{/if}
 				</p>
+			{/if}
+			{#if settledTransition}
+				<SettledTransitionNotice {...settledTransition} />
 			{/if}
 			<div class="flex justify-end gap-2">
 				<Button
 					type="button"
 					variant="outline"
-					onclick={() => (reverseConfirm = null)}
+					onclick={() => openReverse(null)}
 					disabled={reversing}
 				>
 					{i18nMsg('journal-entries-reverse-cancel', 'Annuler')}
@@ -1179,7 +1225,9 @@
 					onclick={confirmReverse}
 					disabled={reversing}
 				>
-					{i18nMsg('journal-entries-reverse-confirm', 'Contre-passer')}
+					{settledTransition
+						? i18nMsg('journal-entries-reverse-anyway', 'Contre-passer quand même')
+						: i18nMsg('journal-entries-reverse-confirm', 'Contre-passer')}
 				</Button>
 			</div>
 		</div>

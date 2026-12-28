@@ -31,7 +31,7 @@ use kesh_db::errors::DbError;
 use kesh_db::repositories::journal_entries::{self, Lecture};
 use kesh_db::repositories::vat_liabilities::{
     self as vl, PayableFacts, VAT_PAYABLE_LIMIT, VAT_RETURN_BY_PAYMENT_ENTRY_SQL,
-    VatLiabilityRefusal, VatLiabilityTarget,
+    VatLiabilityRefusal, VatLiabilityTarget, VatReturnRefusal,
 };
 use kesh_db::repositories::{reconciliation_cancel, vat_returns as vr};
 use kesh_db::test_fixtures::{
@@ -103,6 +103,8 @@ async fn decompte(
         taux: HashMap::new(),
         historique_des_taux: Vec::new(),
         aujourd_hui: d(2027, 6, 1),
+        activites: Default::default(),
+        taux_nets: Default::default(),
     };
     let entete = EnteteFige {
         uid: "CHE-109.322.551".into(),
@@ -370,6 +372,7 @@ async fn t9_find_payable_rend_les_cibles_payables(pool: MySqlPool) {
             assert_eq!(*periodicity, VatPeriodicity::Quarterly);
             assert_eq!((*year, *period), (2026, 4));
         }
+        PayableFacts::Instalment { .. } => panic!("un décompte attendu"),
     }
     // La société B : aucun de ses décomptes n'est payable.
     assert!(vl::find_payable(&mut conn, b).await.unwrap().is_empty());
@@ -512,32 +515,40 @@ async fn t10_lock_payable_juge_l_eligibilite(pool: MySqlPool) {
                 .unwrap()
         }
     };
+    // Story 87-5a (C-5a-22) : le refus porte sa sorte et sa cible.
+    let refus = |vat_return_id: i64, refusal: VatReturnRefusal| VatLiabilityRefusal::Return {
+        vat_return_id,
+        refusal,
+    };
     assert_eq!(
         juger(999_999).await.unwrap_err(),
-        VatLiabilityRefusal::NotFound
+        refus(999_999, VatReturnRefusal::NotFound)
     );
     let brouillon = decompte(&pool, c, u, 1, false).await;
     assert_eq!(
         juger(brouillon.id).await.unwrap_err(),
-        VatLiabilityRefusal::NotFiled
+        refus(brouillon.id, VatReturnRefusal::NotFiled)
     );
     let sans = decompte(&pool, c, u, 2, true).await;
     assert_eq!(
         juger(sans.id).await.unwrap_err(),
-        VatLiabilityRefusal::AmountNotConfirmed
+        refus(sans.id, VatReturnRefusal::AmountNotConfirmed)
     );
     forger(&pool, sans.id, None, Some(dec!(0)), "filed").await;
     assert_eq!(
         juger(sans.id).await.unwrap_err(),
-        VatLiabilityRefusal::NothingDue
+        refus(sans.id, VatReturnRefusal::NothingDue)
     );
     let paye = decompte(&pool, c, u, 3, true).await;
     let (e, _) = paiement_rapproche(&pool, &s, paye.id).await;
     assert_eq!(
         juger(paye.id).await.unwrap_err(),
-        VatLiabilityRefusal::Paid {
-            payment_entry_id: e
-        }
+        refus(
+            paye.id,
+            VatReturnRefusal::Paid {
+                payment_entry_id: e
+            }
+        )
     );
     let ok = decompte(&pool, c, u, 4, true).await;
     forger(&pool, ok.id, None, Some(dec!(-5.00)), "filed").await;
@@ -1356,38 +1367,42 @@ fn t33_les_sortes_de_cible_sont_toutes_dans_all() {
 #[test]
 fn t33_chaque_volet_rougit_sur_son_cas_construit() {
     let src = source_vat_liabilities();
-    // (a) une sorte retirée de ALL.
-    let sans = src.replace(
-        "pub const ALL: [VatLiabilityKind; 1] = [VatLiabilityKind::Return];",
-        "pub const ALL: [VatLiabilityKind; 0] = [];",
+    // (a) une sorte retirée de ALL (Story 87-5a : l'acompte ; la déclaration de
+    // `ALL` est remplacée entière, quelle que soit sa mise en forme).
+    let debut = src.find("pub const ALL").expect("ALL");
+    let fin = debut + src[debut..].find("];").expect("fin de ALL") + 2;
+    let sans = format!(
+        "{}pub const ALL: [VatLiabilityKind; 1] = [VatLiabilityKind::Return];{}",
+        &src[..debut],
+        &src[fin..]
     );
     assert_ne!(sans, src, "le cas (a) doit modifier la source");
     assert!(
         fautes_t33(&sans)
             .iter()
-            .any(|f| f == "(a) sorte absente de ALL : Return"),
+            .any(|f| f == "(a) sorte absente de ALL : Instalment"),
         "{:?}",
         fautes_t33(&sans)
     );
     // (a') une sorte ajoutée à l'énumération, oubliée dans ALL.
     let ajout = src.replace(
         "pub enum VatLiabilityKind {",
-        "pub enum VatLiabilityKind {\n    Instalment,",
+        "pub enum VatLiabilityKind {\n    Autre,",
     );
     assert!(
         fautes_t33(&ajout)
             .iter()
-            .any(|f| f == "(a) sorte absente de ALL : Instalment")
+            .any(|f| f == "(a) sorte absente de ALL : Autre")
     );
     // (b) une cible sans sorte.
     let cible = src.replace(
         "pub enum VatLiabilityTarget {",
-        "pub enum VatLiabilityTarget {\n    Instalment { vat_instalment_id: i64 },",
+        "pub enum VatLiabilityTarget {\n    Autre { autre_id: i64 },",
     );
     assert!(
         fautes_t33(&cible)
             .iter()
-            .any(|f| f == "(b) cible et sorte ne se répondent pas : Instalment"),
+            .any(|f| f == "(b) cible et sorte ne se répondent pas : Autre"),
         "{:?}",
         fautes_t33(&cible)
     );

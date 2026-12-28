@@ -71,15 +71,23 @@ export async function deleteInvoice(id: number): Promise<void> {
 
 // --- Story 5.2 : validation + config ---
 
-export async function validateInvoice(id: number): Promise<InvoiceResponse> {
-	return apiClient.post(`/api/v1/invoices/${id}/validate`, {});
+/**
+ * Valide une facture. `acknowledgeVatStatus` (Story 87-8) : `false` demande au serveur de
+ * refuser (`409 VAT_STATUS_TO_CONFIRM`) si le statut TVA de la date appelle une confirmation ;
+ * `true` la donne.
+ */
+export async function validateInvoice(
+	id: number,
+	acknowledgeVatStatus: boolean,
+): Promise<InvoiceResponse> {
+	return apiClient.post(`/api/v1/invoices/${id}/validate`, { acknowledgeVatStatus });
 }
 
 /**
  * Dévalide une facture (Story 25-2-b-1, #440) : elle repasse en brouillon,
  * **garde son numéro**, et son écriture comptable est supprimée.
  *
- * ⚠️ Prend un `version` là où {@link validateInvoice} ne prend aucun corps :
+ * ⚠️ Prend un `version` là où {@link validateInvoice} n'en prend pas :
  * la dévalidation porte le verrou optimiste. Rend la facture à jour, lignes
  * comprises — l'appelant n'a pas à la relire.
  */

@@ -322,3 +322,88 @@ describe('étape 3 — après le dépôt', () => {
 		expect(onFiled).not.toHaveBeenCalled();
 	});
 });
+
+describe('Story 86-5b (AC-16, AC-26) — écarts d’un brouillon périmé, par activité', () => {
+	it('un écart d’activité par son gabarit ; un taux net supprimé : « taux net manquant » et « — »', async () => {
+		await jusquAuPerime({
+			...PERIME,
+			rates: [
+				...PERIME.rates,
+				{ list: 'suppliesPerActivity', box: 323, activityId: 7, activityNumber: '12345', label: 'Conseil', rate: '6.2', snapshotBase: '1000.00', ledgerBase: '1100.00', snapshotTax: '62.00', ledgerTax: '68.20' },
+				{ list: 'suppliesPerActivity', box: 323, activityId: 7, activityNumber: '12345', label: 'Conseil', rate: null, snapshotBase: '0.00', ledgerBase: '50.00', snapshotTax: null, ledgerTax: null },
+			],
+		});
+		expect(screen.getByTestId('vat-returns-stale-rate').textContent).toContain('8,1 %');
+		const a = screen.getAllByTestId('vat-returns-stale-activity');
+		expect(a).toHaveLength(2);
+		expect(a[0].textContent).toContain('Activité 12345 — Conseil 6,2 % : chiffre d’affaires brouillon 1’000.00');
+		expect(a[1].textContent).toContain('Activité 12345 — Conseil taux net manquant :');
+		expect(a[1].textContent).toContain('impôt brouillon —, grand livre —');
+		expect(a[1].textContent).not.toContain('null');
+		expect(a[1].textContent).not.toContain('NaN');
+	});
+});
+
+// Story 86-9 (revue P1 du point bloquant) — les lignes que Kesh ne compte pas : la liste (écriture, montant,
+// raison), la case qui seule active le bouton, le renvoi avec les deux accusés, le refus après l'accusé.
+describe('lignes non comptées — la confirmation du dépôt', () => {
+	const LIGNES = {
+		lines: [
+			{ lineId: 31, entryId: 9, entryNumber: 12, amount: '8.10', expected: 'net_tax_rate', reason: 'input_tax_line', origin: 'reversal', remedy: 'none' },
+			{ lineId: 32, entryId: 10, entryNumber: 13, amount: '1000.00', expected: 'net_tax_rate', reason: 'sale_without_activity', variant: 'taxable', remedy: 'none', obstacles: ['invoice_emailed'], turnoverGap: '1000.00' },
+		],
+		turnoverTooLow: '1000.00',
+		turnoverNotReduced: '0',
+	};
+	const refus = () => erreur(409, 'VAT_RETURN_LINES_NOT_COUNTED', LIGNES);
+	const bouton = () => screen.getByTestId('vat-returns-lines-not-counted-submit') as HTMLButtonElement;
+
+	it('liste chaque ligne, puis renvoie avec l’accusé seulement une fois la case cochée', async () => {
+		m.fileVatReturn.mockRejectedValueOnce(refus()).mockResolvedValueOnce(reponse());
+		// Un décompte en TDFN, la méthode des lignes ; en effective, le total se dit autrement (revue Pt2p3, L2).
+		render(VatReturnFileDialog, { vatReturn: decompte({ version: 4, method: 'net_tax_rate' }), onCancel, onFiled, onConflict });
+		await confirmer();
+		await screen.findByTestId('vat-returns-lines-not-counted');
+		const li = screen.getAllByTestId('vat-returns-line-not-counted').map((x) => x.textContent ?? '');
+		expect(li).toHaveLength(2);
+		expect(li[0]).toContain('Écriture 12, 8.10');
+		expect(li[0]).toContain('contre-passation');
+		expect(li[1]).toContain('Écriture 13');
+		expect(li[1]).toContain('n’a pas d’activité');
+		// Revue Pt2p2 (M3) : ce qui manque au chiffre d'affaires, ce qui empêche de corriger, et le total confirmé.
+		expect(li[1]).toContain('Sans elle, le chiffre d’affaires déclaré sera trop bas de 1');
+		expect(li[1]).toContain('La facture a été envoyée au client.');
+		const total = screen.getAllByTestId('vat-returns-lines-not-counted-total').map((x) => x.textContent ?? '');
+		expect(total).toHaveLength(1);
+		expect(total[0]).toMatch(/^Sans ces lignes, le chiffre d’affaires déclaré sera trop bas de 1.000\.00 CHF, TVA comprise\.$/);
+		expect(screen.getByTestId('vat-returns-lines-not-counted-ack').closest('label')?.textContent).toContain(total[0]);
+		expect(bouton().disabled).toBe(true);
+		expect(m.fileVatReturn).toHaveBeenCalledTimes(1);
+		await fireEvent.click(screen.getByTestId('vat-returns-lines-not-counted-ack'));
+		expect(bouton().disabled).toBe(false);
+		await fireEvent.click(bouton());
+		expect(m.fileVatReturn).toHaveBeenLastCalledWith(7, 4, false, false, true);
+		await waitFor(() => expect(onFiled).toHaveBeenCalled());
+	});
+
+	it('après l’accusé d’un brouillon périmé, les deux accusés repartent ensemble', async () => {
+		await jusquAuPerime();
+		m.fileVatReturn.mockRejectedValueOnce(refus()).mockResolvedValueOnce(reponse());
+		await fireEvent.click(screen.getByTestId('vat-returns-stale-ack'));
+		await fireEvent.click(screen.getByTestId('vat-returns-stale-submit'));
+		await screen.findByTestId('vat-returns-lines-not-counted');
+		await fireEvent.click(screen.getByTestId('vat-returns-lines-not-counted-ack'));
+		await fireEvent.click(bouton());
+		expect(m.fileVatReturn).toHaveBeenLastCalledWith(7, 4, true, false, true);
+	});
+
+	it('Annuler n’envoie rien de plus', async () => {
+		m.fileVatReturn.mockRejectedValueOnce(refus());
+		rendre();
+		await confirmer();
+		await screen.findByTestId('vat-returns-lines-not-counted');
+		await fireEvent.click(screen.getByTestId('vat-returns-file-cancel'));
+		expect(onCancel).toHaveBeenCalled();
+		expect(m.fileVatReturn).toHaveBeenCalledTimes(1);
+	});
+});

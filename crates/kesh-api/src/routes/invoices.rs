@@ -407,6 +407,21 @@ pub struct InvoiceResponse {
     /// (`POST`, `PUT`, validation) ; tableau vide si rien, **absent** du `GET`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub warnings: Option<Vec<serde_json::Value>>,
+    /// Story 86-4a (AC-22, C-4-13) — la forme de l'écriture de vente
+    /// (`"tdfn"` ou `"separate_vat"`), lue sur l'écriture par la règle de l'avoir
+    /// et du solde ; rendue par le `GET` d'une facture émise seulement, **absente**
+    /// d'un brouillon et des autres réponses.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sale_form: Option<&'static str>,
+    /// Story 86-4a (AC-22) — au moins une ligne de base de l'écriture de vente
+    /// porte un code d'activité ; même présence que `sale_form`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sale_has_activity_code: Option<bool>,
+    /// Story 86-4c (AC-20) — l'écriture de vente est TVA comprise (en TDFN, une
+    /// base porte un code de vente à catégorie de taux, code d'activité ou non) ;
+    /// même présence que `sale_form`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sale_vat_included: Option<bool>,
     /// P6 (review pass 2) : `is_overdue` calculé backend (source unique de
     /// vérité pour « aujourd'hui » — évite la désync TZ client/serveur).
     /// `true` ssi `status == 'validated' && paid_at IS NULL && due_date < today_utc`.
@@ -455,12 +470,6 @@ impl InvoiceResponse {
         self
     }
 
-    /// Story 72-6b — renseigne `contactMarkedClient` (réponse de la validation seule).
-    pub(crate) fn with_contact_marked_client(mut self, marked: bool) -> Self {
-        self.contact_marked_client = Some(marked);
-        self
-    }
-
     /// Story 85-4a (AC-4, AC-6) — la réponse d'une **écriture** : les
     /// avertissements (`warnings`, tableau vide si rien) et, par ligne, la
     /// provenance de son code (`vatCodeSource`, non persistée).
@@ -480,6 +489,12 @@ impl InvoiceResponse {
     /// (`reverseChargeProposed`), seulement là où elle est calculée.
     pub(crate) fn with_reverse_charge_proposed(mut self, proposee: bool) -> Self {
         self.reverse_charge_proposed = Some(proposee);
+        self
+    }
+
+    /// Story 72-6b — renseigne `contactMarkedClient` (réponse de la validation seule).
+    pub(crate) fn with_contact_marked_client(mut self, marked: bool) -> Self {
+        self.contact_marked_client = Some(marked);
         self
     }
 
@@ -597,6 +612,9 @@ impl InvoiceResponse {
             reverse_charge: invoice.reverse_charge,
             reverse_charge_proposed: None,
             warnings: None,
+            sale_form: None,
+            sale_has_activity_code: None,
+            sale_vat_included: None,
             is_overdue,
             amount_settled: None,
             amount_due: None,
@@ -1011,12 +1029,24 @@ pub async fn get_invoice(
         &fiche,
     )
     .await?;
+    // Story 86-4a (AC-22) — la forme de l'écriture de vente, facture émise seulement.
+    let forme_vente = factures::forme_de_la_vente(
+        &ContexteAcces::depuis_api(&current_user),
+        &state.lecture(),
+        &fiche,
+    )
+    .await?;
     // Story 35-5b : « échue » au jour que le service a lu (D1).
     let mut response = InvoiceResponse::from_parts(fiche.facture, fiche.lignes, fiche.aujourd_hui)?
         .with_settlement(fiche.montant_regle, fiche.reste_du)
         .with_unpaid_reminder_fees(fiche.frais_non_encaisses);
     if let Some(p) = proposee {
         response = response.with_reverse_charge_proposed(p);
+    }
+    if let Some(forme) = forme_vente {
+        response.sale_form = Some(forme.as_str());
+        response.sale_has_activity_code = Some(forme.a_un_code_d_activite());
+        response.sale_vat_included = Some(forme.a_une_tva_comprise());
     }
     Ok(Json(match fiche.arrondi_5_centimes {
         Some(arrondi) => response.with_rounding_preview(arrondi),
@@ -1299,13 +1329,22 @@ pub async fn delete_invoice(
 /// page entière est refusé **avant** la transaction (`400 INVOICE_LINES_DO_NOT_FIT_PDF`),
 /// sans rien écrire — ni statut, ni numéro, ni écriture, ni version, ni compteur. Une
 /// pièce absente ou qui n'est pas un brouillon laisse parler `validate_invoice` (404,
-/// 409). ⚠️ Course assumée : un `PUT` concurrent du brouillon entre ce contrôle et la
+/// 409).
+///
+/// **Statut TVA** (Story 87-8) : corps **facultatif** `{ "acknowledgeVatStatus": bool }`,
+/// lu en octets sans regarder le `Content-Type`
+/// ([`super::reconciliation::booleen_facultatif_du_corps`]) — absent, la facture se
+/// valide avec l'avertissement ; `false`, `409 VAT_STATUS_TO_CONFIRM` ; `true`, validée.
+///
+/// ⚠️ Course assumée : un `PUT` concurrent du brouillon entre ce contrôle et la
 /// transaction peut faire valider une ligne non contrôlée ; le rendu la refuse alors.
 pub async fn validate_invoice_handler(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
     Path(id): Path<i64>,
+    body: axum::body::Bytes,
 ) -> Result<Json<InvoiceResponse>, AppError> {
+    let accord = super::reconciliation::booleen_facultatif_du_corps(&body, "acknowledgeVatStatus")?;
     let company = get_company_for(&current_user, &state.pool).await?;
     if let Some((brouillon, lignes)) =
         invoices::find_by_id_with_lines(&state.pool, company.id, id).await?
@@ -1316,11 +1355,18 @@ pub async fn validate_invoice_handler(
     // Review P3 : utiliser directement le résultat transactionnel au lieu
     // d'un re-fetch post-commit (évite une fenêtre de race + DB roundtrip).
     let validated = kesh_db::retry::retry_on_deadlock("invoices::validate", || {
-        invoices::validate_invoice(&state.pool, company.id, id, current_user.acteur())
+        invoices::validate_invoice_confirmed(
+            &state.pool,
+            company.id,
+            id,
+            current_user.acteur(),
+            accord,
+        )
     })
     .await?;
     // Story 85-4a (AC-6) : les avertissements de la validation ; aucune
     // provenance de code (la validation n'en pose aucun, C-4a-7).
+    // Story 72-6b : `contactMarkedClient` (rôle client ajouté au contact).
     Ok(Json(
         InvoiceResponse::from_parts(
             validated.invoice,
@@ -1334,7 +1380,7 @@ pub async fn validate_invoice_handler(
 
 /// Corps de `POST /api/v1/invoices/{id}/unvalidate` (Story 25-2-b-1, #440).
 ///
-/// ⚠️ La **validation** ne prend aucun corps ; la dévalidation en prend un,
+/// ⚠️ La **validation** n'exige aucun corps ; la dévalidation en exige un,
 /// parce qu'elle porte le **verrou optimiste** — convention du dépôt, comme
 /// `UpdateInvoiceRequest.version` et la contre-passation d'écriture.
 #[derive(Debug, Deserialize)]
@@ -1976,6 +2022,16 @@ pub async fn list_invoice_settlements_handler(
 pub struct CancelSettlementResponse {
     pub invoice: InvoiceResponse,
     pub reversal_journal_entry_id: i64,
+    /// Story 87-6a1 (revue P1, M-3) — les avertissements de l'annulation,
+    /// tableau vide si rien : `VAT_DEFERRED_RESTORED_AFTER_TRANSITION` (`details`
+    /// : `tax`, `year`, `period`, et `side`, toujours `sale` ici — Story 87-6c)
+    /// quand l'annulation remet au différé une TVA qu'une transition reçu → convenu
+    /// passée a déjà traitée ; `VAT_TRANSITION_REGULARIZATION_REVERSED`, quand la
+    /// régularisation du règlement a été contre-passée avec lui ;
+    /// `VAT_TRANSITION_TO_RECONFIRM`, quand la transition de `year` ne corrige pas la
+    /// part rouverte. L'annulation n'est jamais refusée pour lui, même si
+    /// sa lecture échoue.
+    pub warnings: Vec<serde_json::Value>,
 }
 
 /// `POST /api/v1/invoices/:id/settlements/:settlement_id/cancel` — annule un
@@ -2018,6 +2074,11 @@ pub async fn cancel_invoice_settlement_handler(
         invoice: InvoiceResponse::from_parts(done.invoice, done.lines, aujourd_hui)?
             .with_settlement(done.amount_settled, done.amount_due_after),
         reversal_journal_entry_id: done.reversal_journal_entry_id,
+        warnings: done
+            .transition_notices
+            .iter()
+            .map(|r| r.avertissement())
+            .collect(),
     }))
 }
 

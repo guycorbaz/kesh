@@ -25,7 +25,7 @@ const LOCALES = ['fr-CH', 'de-CH', 'it-CH', 'en-CH'] as const;
 const RACINE_FTL = '../crates/kesh-i18n/locales';
 
 /**
- * Les quinze codes de modification (tva4b-6 : + `OWNED_BY_VAT_RETURN`) et la clé de chacun
+ * Les seize codes de modification (tva4b-6 : + `OWNED_BY_VAT_RETURN` ; 87-3b : + `VAT_TRANSITION_ENTRY`) et la clé de chacun
  * (table littérale).
  *
  * ⚠️ `Record<ModificationBlocker, string>` : le type est une union de chaînes, donc
@@ -50,7 +50,9 @@ const CLES_MODIFICATION_PAR_CODE: Record<ModificationBlocker, string> = {
 	OWNED_BY_SETTLEMENT: 'journal-entries-reverse-blocked-settlement',
 	// Story tva4b-6 (AC-10) — la clé posée par tva4b-1.
 	OWNED_BY_VAT_RETURN: 'journal-entries-reverse-blocked-vat-return',
-	MATCHED_BANK_TRANSACTION: 'journal-entries-reverse-blocked-bank-match'
+	MATCHED_BANK_TRANSACTION: 'journal-entries-reverse-blocked-bank-match',
+	// Story 87-3b (AC-5, site 11) — l'écriture de transition TVA : la clé posée par 87-3a (D-18).
+	VAT_TRANSITION_ENTRY: 'journal-entries-modify-blocked-vat-transition'
 };
 
 /** Les neuf codes de contre-passation (tva4b-6 : + `OWNED_BY_VAT_RETURN`) et la clé de chacun (même liaison par le type). */

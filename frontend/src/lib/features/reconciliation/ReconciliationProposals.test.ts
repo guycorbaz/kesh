@@ -2884,6 +2884,7 @@ function vatCandidate(
 		referenceMatched?: boolean;
 		rfReference?: string | null;
 		vatReturn?: VatLiabilityCandidateVatReturn | null;
+		vatInstalment?: { year: number; sequence: number; dueDate: string } | null;
 		score?: number;
 	} = {},
 ): Candidate {
@@ -2924,6 +2925,8 @@ function vatCandidate(
 							periodEnd: '2026-06-30',
 						}
 					: opts.vatReturn,
+			// Story 87-5b — le frère de `vatReturn`, posé seulement si le test le donne.
+			...(opts.vatInstalment === undefined ? {} : { vatInstalment: opts.vatInstalment }),
 		},
 	};
 }
@@ -3053,14 +3056,14 @@ describe('ReconciliationProposals — paiement d’un décompte de TVA (Story tv
 	it('(d) Accepter envoie la cible recopiée (kind inconnu compris)', async () => {
 		const view = await monterTva([
 			makeProposalWithCandidates(1, [vatCandidate()]),
-			makeProposalWithCandidates(2, [vatCandidate({ kind: 'vat_instalment', id: 7, vatReturn: null })]),
+			makeProposalWithCandidates(2, [vatCandidate({ kind: 'vat_future', id: 7, vatReturn: null })]),
 		]);
 		for (const b of view.getAllByTestId('tx-checkbox')) await fireEvent.click(b);
 		await fireEvent.click(view.getByTestId('reconciliation-accept-btn'));
 		await vi.waitFor(() => expect(mockApi.acceptProposals).toHaveBeenCalledTimes(1));
 		expect(mockApi.acceptProposals.mock.calls[0][1]).toEqual([
 			{ type: 'vat_liability', bankTransactionId: 1, target: { kind: 'vat_return', id: 12 } },
-			{ type: 'vat_liability', bankTransactionId: 2, target: { kind: 'vat_instalment', id: 7 } },
+			{ type: 'vat_liability', bankTransactionId: 2, target: { kind: 'vat_future', id: 7 } },
 		]);
 	});
 
@@ -3185,9 +3188,10 @@ describe('ReconciliationProposals — paiement d’un décompte de TVA (Story tv
 		expect(mockApi.acceptProposals).not.toHaveBeenCalled();
 	});
 
+	// Story 87-5b (T-7) — `vat_instalment` est connu : le genre inconnu passe à `vat_future`.
 	it('(i) cible de kind inconnu (vatReturn null) : ligne, écart et bilan neutres, sans « décompte »', async () => {
 		mockApi.getProposals.mockResolvedValue({
-			proposals: [makeProposalWithCandidates(1, [vatCandidate({ kind: 'vat_instalment', id: 7, vatReturn: null, amountGap: '2.00' })])],
+			proposals: [makeProposalWithCandidates(1, [vatCandidate({ kind: 'vat_future', id: 7, vatReturn: null, amountGap: '2.00' })])],
 			hasMore: false,
 		} satisfies GetProposalsResponse);
 		mockApi.acceptProposals.mockResolvedValue({
@@ -3198,7 +3202,7 @@ describe('ReconciliationProposals — paiement d’un décompte de TVA (Story tv
 					supplierInvoiceId: null,
 					journalEntryId: 501,
 					score: { total: 1, amountScore: 1, referenceScore: 1, contactScore: 0 },
-					vatLiability: { target: { kind: 'vat_instalment', id: 7 }, direction: 'payment', amountGap: '2.00', referenceMatched: true },
+					vatLiability: { target: { kind: 'vat_future', id: 7 }, direction: 'payment', amountGap: '2.00', referenceMatched: true },
 				},
 			],
 			failed: [],
@@ -3207,15 +3211,159 @@ describe('ReconciliationProposals — paiement d’un décompte de TVA (Story tv
 		await view.findAllByTestId('reconciliation-row');
 		const row = ligne(view, 1);
 		const top = row.querySelector<HTMLElement>('[data-testid="candidate-top-1"]')!;
-		expect(top.textContent).toContain('Paiement de TVA proposé (cible « vat_instalment » n° 7)');
+		expect(top.textContent).toContain('Paiement de TVA proposé (cible « vat_future » n° 7)');
 		expect(top.textContent).not.toMatch(/décompte/i);
 		expect(top.querySelector('a')).toBeNull();
 		expect(row.querySelector('[data-testid="candidate-vat-liability-gap"]')?.textContent).not.toMatch(/décompte/i);
 		await fireEvent.click(view.getAllByTestId('tx-checkbox')[0]);
 		await fireEvent.click(view.getByTestId('reconciliation-accept-btn'));
 		const bilan = await view.findByTestId('reconciliation-vat-liability-accepted');
-		expect(bilan.textContent).toContain('Paiement de TVA rapproché (cible « vat_instalment » n° 7).');
+		expect(bilan.textContent).toContain('Paiement de TVA rapproché (cible « vat_future » n° 7).');
 		expect(bilan.textContent).not.toMatch(/décompte/i);
+	});
+
+	// Story 87-5b (AC-6, T-7, M-5, M-7, M-11) — la candidate « acompte ».
+	const I2 = { year: 2027, sequence: 2, dueDate: '2027-08-30' };
+	function acompteCandidate(opts: { amountGap?: string | null; vatInstalment?: typeof I2 | null } = {}) {
+		return vatCandidate({
+			kind: 'vat_instalment',
+			id: 7,
+			vatReturn: null,
+			amountDue: '1500.00',
+			rfReference: null,
+			referenceMatched: false,
+			amountGap: opts.amountGap ?? null,
+			vatInstalment: opts.vatInstalment === undefined ? I2 : opts.vatInstalment,
+		});
+	}
+
+	it('(j) acompte : « Paiement de l’acompte TVA … », lien vers l’écran des acomptes, montant, attributs de 104-6', async () => {
+		const view = await monterTva([makeProposalWithCandidates(1, [acompteCandidate()])]);
+		const top = ligne(view, 1).querySelector<HTMLElement>('[data-testid="candidate-top-1"]')!;
+		expect(top.textContent).toContain('Paiement de l’acompte TVA 2027 n° 2 — échéance 30.08.2027');
+		expect(top.textContent).not.toMatch(/décompte/i);
+		expect(top.textContent).toContain('1’500.00');
+		const lien = top.querySelector<HTMLAnchorElement>('[data-testid="candidate-vat-liability-link"]')!;
+		expect(lien.getAttribute('href')).toBe('/vat/instalments?year=2027&highlight=7');
+		expect(lien.textContent).toBe('2027 n° 2 — échéance 30.08.2027');
+		expect(top.getAttribute('data-candidate-type')).toBe('vat_liability');
+		expect(top.getAttribute('data-target-kind')).toBe('vat_instalment');
+		expect(top.getAttribute('data-target-id')).toBe('7');
+		expect(top.getAttributeNames().filter((n) => n.startsWith('data-')).sort()).toEqual([
+			'data-candidate-type',
+			'data-target-id',
+			'data-target-kind',
+			'data-testid',
+		]);
+		expect(ligne(view, 1).querySelector('[data-testid="candidate-vat-liability-settle-link"]')).toBeNull();
+	});
+
+	it.each([
+		['2.00', 'dépasse de 2.00 le montant de l’acompte'],
+		['-2.00', 'est inférieur de 2.00 au montant de l’acompte'],
+	])('(k) acompte, écart %s : la phrase de l’acompte dans son sens', async (gap, attendu) => {
+		const view = await monterTva([makeProposalWithCandidates(1, [acompteCandidate({ amountGap: gap })])]);
+		const p = ligne(view, 1).querySelector('[data-testid="candidate-vat-liability-gap"]')!;
+		expect(p.textContent).toContain(attendu);
+		expect(p.textContent).not.toMatch(/décompte TVA/);
+	});
+
+	it('(l) acompte sans vatInstalment : « Paiement de l’acompte TVA n° 7 », sans lien', async () => {
+		const view = await monterTva([makeProposalWithCandidates(1, [acompteCandidate({ vatInstalment: null })])]);
+		const top = ligne(view, 1).querySelector<HTMLElement>('[data-testid="candidate-top-1"]')!;
+		expect(top.textContent).toContain('Paiement de l’acompte TVA n° 7');
+		expect(top.querySelector('a')).toBeNull();
+	});
+
+	it('(m) acompte : Accepter envoie la cible, le bilan nomme l’acompte relu de la candidate', async () => {
+		mockApi.getProposals.mockResolvedValue({
+			proposals: [makeProposalWithCandidates(1, [acompteCandidate()])],
+			hasMore: false,
+		} satisfies GetProposalsResponse);
+		mockApi.acceptProposals.mockResolvedValue({
+			accepted: [
+				{
+					bankTransactionId: 1,
+					invoiceId: 0,
+					supplierInvoiceId: null,
+					journalEntryId: 501,
+					score: { total: 1, amountScore: 1, referenceScore: 0, contactScore: 0 },
+					vatLiability: { target: { kind: 'vat_instalment', id: 7 }, direction: 'payment', amountGap: null, referenceMatched: false },
+				},
+			],
+			failed: [],
+		} satisfies AcceptResponse);
+		const view = render(ReconciliationProposals, { bankAccountId: 17 });
+		await view.findAllByTestId('reconciliation-row');
+		await fireEvent.click(view.getAllByTestId('tx-checkbox')[0]);
+		await fireEvent.click(view.getByTestId('reconciliation-accept-btn'));
+		await vi.waitFor(() => expect(mockApi.acceptProposals).toHaveBeenCalledTimes(1));
+		expect(mockApi.acceptProposals.mock.calls[0][1]).toEqual([
+			{ type: 'vat_liability', bankTransactionId: 1, target: { kind: 'vat_instalment', id: 7 } },
+		]);
+		const bilan = await view.findByTestId('reconciliation-vat-liability-accepted');
+		expect(bilan.textContent).toContain('Acompte TVA 2027 n° 2 — échéance 30.08.2027 : paiement rapproché.');
+	});
+
+	// Story 87-6a2 (AC-7, 87-5b n° 1) — la notice servie `VAT_INSTALMENT_PAID_AMOUNT_DIFFERS`, sous la
+	// ligne proposée et au bilan, en plus des phrases d'écart. Mutation : la boucle `notices` retirée
+	// d'un des deux sites.
+	it('(o) acompte à écart : la notice servie sous la ligne et au bilan, en plus de la phrase d’écart', async () => {
+		const NOTICE = {
+			code: 'VAT_INSTALMENT_PAID_AMOUNT_DIFFERS',
+			// Les paramètres du serveur (`notice_d_ecart_de_paiement`, `vat_instalments.rs`).
+			params: { amount: '1500.00', paidAmount: '1550.00', gap: '50.00' },
+			message: 'Phrase servie par le serveur (écart de l’acompte).',
+		};
+		const c = acompteCandidate({ amountGap: '50.00' });
+		c.vatLiability = { ...c.vatLiability!, notices: [NOTICE] };
+		mockApi.getProposals.mockResolvedValue({
+			proposals: [makeProposalWithCandidates(1, [c])],
+			hasMore: false,
+		} satisfies GetProposalsResponse);
+		mockApi.acceptProposals.mockResolvedValue({
+			accepted: [
+				{
+					bankTransactionId: 1,
+					invoiceId: 0,
+					supplierInvoiceId: null,
+					journalEntryId: 501,
+					score: { total: 1, amountScore: 0, referenceScore: 1, contactScore: 0 },
+					vatLiability: {
+						target: { kind: 'vat_instalment', id: 7 },
+						direction: 'payment',
+						amountGap: '50.00',
+						referenceMatched: true,
+						notices: [NOTICE],
+					},
+				},
+			],
+			failed: [],
+		} satisfies AcceptResponse);
+		const view = render(ReconciliationProposals, { bankAccountId: 17 });
+		await view.findAllByTestId('reconciliation-row');
+		const row = ligne(view, 1);
+		expect(row.querySelector('[data-testid="candidate-vat-liability-gap"]')?.textContent).toContain('dépasse de 50.00');
+		const n = row.querySelector<HTMLElement>('[data-testid="candidate-vat-liability-notice"]')!;
+		expect(n.dataset.code).toBe('VAT_INSTALMENT_PAID_AMOUNT_DIFFERS');
+		expect(n.textContent?.trim()).toBe(NOTICE.message);
+		await fireEvent.click(view.getAllByTestId('tx-checkbox')[0]);
+		await fireEvent.click(view.getByTestId('reconciliation-accept-btn'));
+		const bilan = await view.findByTestId('reconciliation-vat-liability-accepted-notice');
+		expect(bilan.textContent?.trim()).toBe(NOTICE.message);
+		expect(view.getByTestId('reconciliation-vat-liability-accepted').textContent).toContain('paiement rapproché');
+	});
+
+	it('(o2) sans notice (champ omis) : aucune ligne de notice, ni sous la proposition ni au bilan', async () => {
+		const view = await monterTva([makeProposalWithCandidates(1, [acompteCandidate({ amountGap: '50.00' })])]);
+		expect(ligne(view, 1).querySelector('[data-testid="candidate-vat-liability-notice"]')).toBeNull();
+		expect(view.queryByTestId('reconciliation-vat-liability-accepted-notice')).toBeNull();
+	});
+
+	it('(n) cible décompte inchangée : lien /vat?returnId= par href', async () => {
+		const view = await monterTva([makeProposalWithCandidates(1, [vatCandidate()])]);
+		const lien = ligne(view, 1).querySelector<HTMLAnchorElement>('[data-testid="candidate-vat-liability-link"]')!;
+		expect(lien.getAttribute('href')).toBe('/vat?returnId=12');
 	});
 });
 

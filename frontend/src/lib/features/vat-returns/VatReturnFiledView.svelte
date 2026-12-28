@@ -11,6 +11,7 @@
 	import { formatSwissDateTime } from '$lib/shared/utils/swiss-date';
 	import VatFormFigures from '$lib/features/vat-form/VatFormFigures.svelte';
 	import { StatusBadge } from '$lib/components/ui/status-badge';
+	import VatReturnLinesNotCounted from './VatReturnLinesNotCounted.svelte';
 	import VatReturnXmlButton from './VatReturnXmlButton.svelte';
 	import { vatReturnStatusTone } from './vat-return-status-tone';
 	import { shortHash, vatReturnPayablePhrase, vatReturnStatusLabel } from './vat-returns-labels';
@@ -70,6 +71,8 @@
 			<VatFormFigures
 				figures={vatReturn.figures}
 				suppliesPerRate={vatReturn.suppliesPerRate}
+				suppliesPerActivity={vatReturn.suppliesPerActivity ?? []}
+				method={vatReturn.method}
 				acquisitions={vatReturn.acquisitions}
 				totals={vatReturn.totals}
 				roundPayableTo5ct={vatReturn.roundPayableTo5ct}
@@ -78,5 +81,18 @@
 			/>
 		</div>
 	</details>
+	{#if (vatReturn.linesNotCounted ?? []).length > 0}
+		<!-- Story 86-9 — les lignes confirmées au dépôt. -->
+		<div class="rounded border border-warning bg-warning-soft p-3" data-testid="vat-returns-filed-lines-not-counted">
+			<h4 class="font-medium">
+				{i18nMsg('vat-returns-lines-not-counted-title', 'Des lignes ne sont pas comptées dans ce décompte')}
+			</h4>
+			<VatReturnLinesNotCounted
+				lines={vatReturn.linesNotCounted ?? []}
+				method={vatReturn.method}
+				totals={vatReturn.linesNotCountedTotals}
+			/>
+		</div>
+	{/if}
 	<VatReturnXmlButton vatReturnId={vatReturn.id} {onGone} />
 </div>

@@ -91,6 +91,8 @@ fn instantane(year: i32, period: u32) -> InstantaneDecompte {
         taux: HashMap::new(),
         historique_des_taux: Vec::new(),
         aujourd_hui: d(2027, 1, 1),
+        activites: Default::default(),
+        taux_nets: Default::default(),
     };
     instantane_du_formulaire(&calculer_formulaire(&e), &HashMap::new(), entete())
         .unwrap()
@@ -458,6 +460,8 @@ async fn instantane_fidele_de_bout_en_bout(pool: MySqlPool) {
         taux,
         historique_des_taux: historique,
         aujourd_hui: d(2027, 1, 1),
+        activites: Default::default(),
+        taux_nets: Default::default(),
     };
     let f = calculer_formulaire(&e);
     let (i, attendues) = instantane_du_formulaire(&f, &codes, entete()).unwrap();
@@ -1385,4 +1389,84 @@ async fn un_instantane_incoherent_est_refuse_sans_ecriture(pool: MySqlPool) {
         .await
         .unwrap();
     assert_eq!(n, 0, "aucune ligne écrite");
+}
+
+// ---------------------------------------------------------------------------
+// Story 86-5a2 (AC-11) — les décomptes déposés de l'année, pour l'avertissement
+// du taux net changé après un dépôt
+// ---------------------------------------------------------------------------
+
+mod decomptes_deposes_de_l_annee {
+    use super::*;
+
+    #[sqlx::test(migrations = "./test-schema")]
+    async fn seuls_les_deposes_de_l_annee_et_de_la_societe(pool: MySqlPool) {
+        let s = seed_accounting_company(&pool).await.unwrap();
+        let (c, u) = (s.company_id, s.admin_user_id);
+        let initial =
+            |year, period| brouillon(&pool, c, u, VatReturnKind::Initial, None, year, period, &[]);
+        // T1 déposé : compté.
+        let t1 = deposer(&pool, c, u, &initial(2026, 1).await.unwrap()).await;
+        // T2 déposé puis rouvert : non compté.
+        let t2 = deposer(&pool, c, u, &initial(2026, 2).await.unwrap()).await;
+        rouvrir(&pool, c, u, &t2, t(12, 9, 0)).await;
+        // T3 : la version 1 remplacée (non comptée), la version 2 déposée (comptée).
+        let t3 = deposer(&pool, c, u, &initial(2026, 3).await.unwrap()).await;
+        let t3 = rouvrir(&pool, c, u, &t3, t(12, 9, 0)).await;
+        let t3b = brouillon(
+            &pool,
+            c,
+            u,
+            VatReturnKind::Correction,
+            Some(t3.id),
+            2026,
+            3,
+            &[],
+        )
+        .await
+        .unwrap();
+        let t3b = deposer(&pool, c, u, &t3b).await;
+        assert_eq!(
+            relire(&pool, c, t3.id).await.status().unwrap(),
+            VatReturnStatus::Superseded
+        );
+        // T4 en brouillon : non compté.
+        initial(2026, 4).await.unwrap();
+        // Une autre année : non comptée.
+        deposer(&pool, c, u, &initial(2025, 1).await.unwrap()).await;
+        // Une autre société : non comptée.
+        let (cb, ub) = societe_b(&pool).await;
+        let b = brouillon(&pool, cb, ub, VatReturnKind::Initial, None, 2026, 1, &[])
+            .await
+            .unwrap();
+        deposer(&pool, cb, ub, &b).await;
+
+        let mut tx = pool.begin().await.unwrap();
+        let lus = vr::filed_snapshots_of_year_in_tx(&mut tx, c, 2026)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(
+            lus.iter().map(|v| v.id).collect::<Vec<_>>(),
+            vec![t1.id, t3b.id]
+        );
+        for v in &lus {
+            assert_eq!(v.status().unwrap(), VatReturnStatus::Filed);
+            assert_eq!(v.company_id, c);
+            // L'instantané se relit par `instantane()`.
+            assert_eq!(v.instantane().unwrap().period.year, 2026);
+        }
+        let mut tx = pool.begin().await.unwrap();
+        let de_b = vr::filed_snapshots_of_year_in_tx(&mut tx, cb, 2026)
+            .await
+            .unwrap();
+        assert_eq!(de_b.len(), 1);
+        assert!(
+            vr::filed_snapshots_of_year_in_tx(&mut tx, c, 2024)
+                .await
+                .unwrap()
+                .is_empty()
+        );
+        tx.commit().await.unwrap();
+    }
 }

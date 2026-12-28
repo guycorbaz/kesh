@@ -150,6 +150,8 @@
 				{ i18nKey: 'nav-reports', fallback: 'Rapports', href: '/reports' },
 				// Story 83-2b (AC-1) — le décompte TVA tiré du grand livre, tous rôles.
 				{ i18nKey: 'nav-vat-form', fallback: 'Décompte TVA', href: '/vat' },
+				// Story 87-4 (AC-13) — l'échéancier de la TVA, tous rôles.
+				{ i18nKey: 'nav-vat-calendar', fallback: 'Échéancier TVA', href: '/vat/calendar' },
 			],
 			// Story 38-11d (AC-3) — la page PayPal, Comptable et plus (la revue et
 			// l'acceptation le sont, 38-11c2) ; toujours visible pour ces rôles : la page

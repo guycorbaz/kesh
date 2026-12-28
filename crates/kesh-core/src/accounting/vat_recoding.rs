@@ -23,7 +23,7 @@ use std::collections::{BTreeSet, HashMap};
 
 use rust_decimal::Decimal;
 
-use super::vat_codes::{VatCodeKind, VatMethod};
+use super::vat_codes::VatCodeKind;
 use super::vat_lines::{
     CodeLu, EntreeProposition, LineVat, Proposition, TauxALaDate, VatLineRole,
     est_cote_impot_prealable, tolerance_tva, tva_attendue,
@@ -185,9 +185,7 @@ pub fn raison_d_ecriture(
         if reglage.consideration == VatConsideration::Received {
             return Some(RaisonSansProposition::ReceivedMode);
         }
-        if matches!(reglage.method, VatMethod::NetTaxRate | VatMethod::FlatRate)
-            && faits.porte_une_ligne_de_compte_de_tva
-        {
+        if reglage.method.impot_au_decompte() && faits.porte_une_ligne_de_compte_de_tva {
             return Some(RaisonSansProposition::NetRateVatLine);
         }
     }

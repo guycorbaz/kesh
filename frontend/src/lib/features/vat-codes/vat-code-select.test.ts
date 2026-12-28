@@ -32,6 +32,9 @@ vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 
 import {
 	CHIFFRE_DIMINUTIONS,
+	CHIFFRE_OPTION,
+	codeOffertALaMethode,
+	venteImposableSansActivite,
 	GENRES_PAR_TYPE_DE_COMPTE,
 	JURIDICTION_SUISSE,
 	codesDAchat,
@@ -40,6 +43,7 @@ import {
 	etatDuCode,
 	juridictionDe,
 	filtrer,
+	libelleMarque,
 	libelleOption,
 	optionsDuSelecteur,
 	tauxCourt,
@@ -577,5 +581,217 @@ describe('Story 85-7b (AC-3) — codesDAchat', () => {
 		expect(tous(offre)).not.toContain('DEGR');
 		expect(tous(offre)).not.toContain('TVA');
 		expect(codesDe(offre.autres)).toEqual([]);
+	});
+});
+
+// Story 86-2 (AC-11, C-2-5, M4) — un code d'activité : l'activité (résolue par le magasin) prend la
+// place du chiffre ; il se reconnaît à `activityId`, jamais à son nom ; le taux est le taux légal
+// de la catégorie à la date (`atDate.rate`), jamais le taux net.
+describe('Story 86-2 — code d’activité', () => {
+	const CONSEIL = {
+		id: 4,
+		activityNumber: '12345',
+		label: 'Conseil',
+		active: true,
+		inUse: true,
+		version: 1,
+		createdAt: '2026-01-01T00:00:00',
+		updatedAt: '2026-01-01T00:00:00',
+	};
+	const activite = (id: number) => (id === 4 ? CONSEIL : undefined);
+	const ACT = codeDeFixture({
+		id: 77,
+		code: 'XYZ',
+		label: 'Ventes — Conseil',
+		kind: 'sale',
+		rateCategory: 'normal',
+		methods: ['net_tax_rate', 'flat_rate'],
+		activityId: 4,
+		atDate: { date: '2026-06-15', rate: '8.10', formBox: 303 },
+	});
+
+	it('libellé : l’activité à la place du chiffre, taux légal « 8,1 % » (espace ordinaire)', () => {
+		const texte = libelleOption(ACT, 'fr-CH', activite);
+		expect(texte).toBe('Ventes — Conseil, 8,1 % (XYZ · act. 12345 Conseil)');
+		expect(texte).not.toContain(String.fromCharCode(0xa0));
+	});
+
+	it('libellé en it-CH : « 8.1% », collé', () => {
+		// Le double d'i18nMsg sert le repli français ; le nombre seul suit la locale.
+		expect(libelleOption(ACT, 'it-CH', activite)).toContain('8.1');
+	});
+
+	it('sans taux : « nom (CODE · act. numéro libellé) »', () => {
+		const sans = { ...ACT, atDate: { date: '2026-06-15', rate: null, formBox: null } };
+		expect(libelleOption(sans, 'fr-CH', activite)).toBe('Ventes — Conseil (XYZ · act. 12345 Conseil)');
+	});
+
+	it('activité non résolue (magasin pas chargé) : libellé sans activité, sans erreur', () => {
+		expect(libelleOption(ACT, 'fr-CH')).toBe('Ventes — Conseil, 8,1 % (XYZ)');
+		expect(libelleOption(ACT, 'fr-CH', () => undefined)).toBe('Ventes — Conseil, 8,1 % (XYZ)');
+	});
+
+	it('reconnu par activityId, jamais par le nom (M4)', () => {
+		const nomme = { ...ACT, code: 'ACT12345' };
+		expect(libelleOption(nomme, 'fr-CH', activite)).toContain('act. 12345 Conseil');
+		const sansActivite = codeDeFixture({
+			id: 78,
+			code: 'ACT99999',
+			label: 'Ventes — Autre',
+			rateCategory: 'normal',
+			atDate: { date: '2026-06-15', rate: '8.10', formBox: 303 },
+		});
+		expect(libelleOption(sansActivite, 'fr-CH', activite)).toBe('Ventes — Autre, 8,1 % (ACT99999 · 303)');
+	});
+
+	it('activité inactive : marque « (activité inactive) »', () => {
+		const inactive = (id: number) => (id === 4 ? { ...CONSEIL, active: false } : undefined);
+		const texte = libelleMarque({ code: ACT, inactive: false, horsMethode: false }, 'fr-CH', inactive);
+		expect(texte).toBe('Ventes — Conseil, 8,1 % (XYZ · act. 12345 Conseil) (activité inactive)');
+		expect(libelleMarque({ code: ACT, inactive: false, horsMethode: false }, 'fr-CH', activite)).not.toContain(
+			'activité inactive',
+		);
+	});
+
+	it('recherche par le numéro (début) et le libellé (sous-chaîne) de l’activité', () => {
+		const o = optionsDuSelecteur([...JEU, ACT], { ...BASE, method: 'net_tax_rate' });
+		expect(tous(filtrer(o, '123', activite))).toContain('XYZ');
+		expect(tous(filtrer(o, 'conseil', activite))).toContain('XYZ');
+		expect(tous(filtrer(o, '345', activite))).not.toContain('XYZ');
+		expect(tous(filtrer(o, '123'))).not.toContain('XYZ');
+	});
+
+	it('texte du champ fermé : l’activité nommée', () => {
+		const t = texteDeValeur({
+			value: 77,
+			provenance: null,
+			accountDefault: null,
+			codes: [ACT],
+			method: 'net_tax_rate',
+			locale: 'fr-CH',
+			activite,
+		});
+		expect(t).toBe('Ventes — Conseil, 8,1 % (XYZ · act. 12345 Conseil)');
+	});
+});
+
+// Story 86-3 (AC-3b, C-3-33 ; décision Q-4c-3, art. 77 al. 3 et 97 al. 3 OTVA) — en TDFN et au taux forfaitaire,
+// ni une vente imposable sans activité ni une vente à option (chiffre 205) ne sont offertes ; une
+// valeur gardée reste affichée.
+describe('Story 86-3 — vente imposable sans activité, vente à option', () => {
+	const TOUTES: VatMethod[] = ['effective', 'net_tax_rate', 'flat_rate'];
+	const SANS = codeDeFixture({ id: 90, code: 'VSA', rateCategory: 'normal', methods: TOUTES });
+	const AVEC = codeDeFixture({
+		id: 91,
+		code: 'VAA',
+		rateCategory: 'normal',
+		methods: ['net_tax_rate', 'flat_rate'],
+		activityId: 4,
+	});
+	const EXPORT = codeDeFixture({ id: 92, code: 'VEX', formBox: 220, methods: TOUTES });
+	const OPTION = codeDeFixture({ id: 93, code: 'VOP', formBox: 205, rateCategory: 'normal', methods: TOUTES });
+	const CODES = [SANS, AVEC, EXPORT, OPTION];
+	const offerts = (method: VatMethod | null, stored: number | null = null) => {
+		const o = optionsDuSelecteur(CODES, {
+			accountType: 'Revenue',
+			kind: null,
+			method,
+			exclude: null,
+			value: null,
+			stored,
+			jurisdiction: null,
+		});
+		return o.principales.flatMap((g) => g.options.map((x) => x.code.code));
+	};
+
+	it('CHIFFRE_OPTION égale la constante du serveur', () => {
+		expect(CHIFFRE_OPTION).toBe(205);
+	});
+
+	it('le prédicat d’écran : genre sale, sans chiffre, sans activité', () => {
+		expect(venteImposableSansActivite(SANS)).toBe(true);
+		expect(venteImposableSansActivite(AVEC)).toBe(false);
+		expect(venteImposableSansActivite(EXPORT)).toBe(false);
+		expect(venteImposableSansActivite(OPTION)).toBe(false);
+		// Revue P1, L5 : un `formBox` absent vaut « aucun chiffre », comme `activityId` absent.
+		const sansChamp = { ...SANS } as Partial<typeof SANS>;
+		delete sansChamp.formBox;
+		expect(venteImposableSansActivite(sansChamp as typeof SANS)).toBe(true);
+	});
+
+	it.each(['net_tax_rate', 'flat_rate'] as VatMethod[])('%s : ni la vente sans activité ni l’option', (m) => {
+		expect(codeOffertALaMethode(SANS, m)).toBe(false);
+		expect(codeOffertALaMethode(OPTION, m)).toBe(false);
+		expect(codeOffertALaMethode(AVEC, m)).toBe(true);
+		expect(codeOffertALaMethode(EXPORT, m)).toBe(true);
+		const o = offerts(m);
+		expect(o).toContain('VAA');
+		expect(o).toContain('VEX');
+		expect(o).not.toContain('VSA');
+		expect(o).not.toContain('VOP');
+	});
+
+	it('effective et méthode inconnue : tout est offert', () => {
+		for (const m of ['effective', null] as (VatMethod | null)[]) {
+			expect(codeOffertALaMethode(SANS, m)).toBe(true);
+			expect(codeOffertALaMethode(OPTION, m)).toBe(true);
+		}
+		expect(offerts('effective')).toEqual(expect.arrayContaining(['VSA', 'VEX', 'VOP']));
+	});
+
+	it('une valeur gardée reste affichée, sans marque neuve', () => {
+		const o = optionsDuSelecteur(CODES, {
+			accountType: 'Revenue',
+			kind: null,
+			method: 'net_tax_rate',
+			exclude: null,
+			value: null,
+			stored: SANS.id,
+			jurisdiction: null,
+		});
+		const gardees = o.principales.filter((g) => g.kind === null).flatMap((g) => g.options);
+		expect(gardees.map((x) => x.code.code)).toEqual(['VSA']);
+		expect(gardees[0].horsMethode).toBe(false);
+	});
+});
+
+// Story 86-3 (AC-2) — la proposition par équivalence d'un code d'activité se lit au champ fermé.
+describe('Story 86-3 — proposition par équivalence d’un code d’activité', () => {
+	const CONSEIL = {
+		id: 4,
+		activityNumber: '12345',
+		label: 'Conseil',
+		active: true,
+		inUse: true,
+		version: 1,
+		createdAt: '2026-01-01T00:00:00',
+		updatedAt: '2026-01-01T00:00:00',
+	};
+	const ACT = codeDeFixture({
+		id: 77,
+		code: 'XYZ',
+		label: 'Ventes — Conseil',
+		kind: 'sale',
+		rateCategory: 'normal',
+		methods: ['net_tax_rate', 'flat_rate'],
+		activityId: 4,
+		atDate: { date: '2026-06-15', rate: '8.10', formBox: 303 },
+	});
+
+	it('« Selon compte, équivalent pour la méthode : … », sans « (hors méthode) »', () => {
+		const t = texteDeValeur({
+			value: 77,
+			provenance: 'equivalence',
+			accountDefault: null,
+			codes: [ACT],
+			method: 'net_tax_rate',
+			locale: 'fr-CH',
+			activite: (id) => (id === 4 ? CONSEIL : undefined),
+		});
+		expect(t).toBe(
+			'Selon compte, équivalent pour la méthode : Ventes — Conseil, 8,1 % (XYZ · act. 12345 Conseil)'
+		);
+		expect(t).not.toContain('hors méthode');
+		expect(etatDuCode(ACT, 'net_tax_rate').horsMethode).toBe(false);
 	});
 });

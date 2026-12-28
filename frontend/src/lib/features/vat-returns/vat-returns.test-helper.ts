@@ -207,6 +207,8 @@ export function decompte(p: Partial<VatReturnDetail> = {}): VatReturnDetail {
 		reopenReason: null,
 		version: 0,
 		createdAt: '2025-07-03T08:15:00',
+		// Story 87-5b (AC-9) — aucun acompte imputé par défaut.
+		instalments: null,
 		...p,
 	};
 }

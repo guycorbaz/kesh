@@ -151,6 +151,7 @@ fn proposer(c: &Cas<'_>, st: &StatutTva) -> Proposition {
         acquisitions: &[],
         statut: st,
         genre_de_document: c.genre,
+        codes_a_activite: &[],
     })
 }
 
@@ -384,7 +385,7 @@ fn une_seule_recherche_d_equivalence_pour_les_deux_rangs() {
         ),
         (VatMethod::NetTaxRate, 4, vente_reduite_tdfn()),
     ];
-    let admis = |c: &CodeLu| code_de_vente_admis(c);
+    let admis = |_: i64, c: &CodeLu| code_de_vente_admis(c);
     assert_eq!(
         equivalent_pour_la_methode(&eqs, VatMethod::NetTaxRate, admis).map(|(id, _)| id),
         Some(4)
@@ -428,6 +429,7 @@ fn le_code_saisi_n_est_jamais_remplace() {
         acquisitions: &[],
         statut: &effective(),
         genre_de_document: Some(GenreDeDocument::Vente),
+        codes_a_activite: &[],
     });
     assert_eq!(r, p(99, SourceProposition::Saisi));
 }
@@ -487,34 +489,38 @@ fn service_documents_codes_par_statut_methode_et_mode() {
             true,
             true,
         ),
+        // Story 87-1a (AC-8, T-c7) : la méthode effective en reçu est servie
+        // (codée, puis différée par `vat_received`).
         (
             statut(VatMethod::Effective, VatConsideration::Received),
-            S::NonServi(R::Received),
-            false,
+            S::Servi,
+            true,
             true,
         ),
+        // Story 86-4a (AC-2, test 1) : TDFN et forfait convenus sont servis.
         (
             statut(VatMethod::NetTaxRate, VatConsideration::Agreed),
-            S::NonServi(R::NetTaxRate),
-            false,
+            S::ServiParTdfn,
+            true,
             false,
         ),
-        // La méthode l'emporte sur le mode.
+        // Le mode l'emporte : en reçu, non servi, raison portant la forme
+        // (mutations 5 et 23).
         (
             statut(VatMethod::NetTaxRate, VatConsideration::Received),
-            S::NonServi(R::NetTaxRate),
+            S::NonServi(R::Received { tdfn: true }),
             false,
             false,
         ),
         (
             statut(VatMethod::FlatRate, VatConsideration::Agreed),
-            S::NonServi(R::FlatRate),
-            false,
+            S::ServiParTdfn,
+            true,
             false,
         ),
         (
             statut(VatMethod::FlatRate, VatConsideration::Received),
-            S::NonServi(R::FlatRate),
+            S::NonServi(R::Received { tdfn: true }),
             false,
             false,
         ),
@@ -525,9 +531,16 @@ fn service_documents_codes_par_statut_methode_et_mode() {
         assert_eq!(v.est_servi(), servi, "{st:?}");
         assert_eq!(v.est_assujetti_en_methode_effective(), effectif, "{st:?}");
     }
-    assert_eq!(R::NetTaxRate.code(), "net_tax_rate");
-    assert_eq!(R::FlatRate.code(), "flat_rate");
-    assert_eq!(R::Received.code(), "received");
+    assert_eq!(R::Received { tdfn: false }.code(), "received");
+    assert_eq!(R::Received { tdfn: true }.code(), "received");
+}
+
+/// Story 86-4a (AC-1, test 1) — le prédicat unique de méthode.
+#[test]
+fn impot_au_decompte_par_methode() {
+    assert!(!VatMethod::Effective.impot_au_decompte());
+    assert!(VatMethod::NetTaxRate.impot_au_decompte());
+    assert!(VatMethod::FlatRate.impot_au_decompte());
 }
 
 // ---------------------------------------------------------------------------
@@ -750,6 +763,7 @@ fn piece_per_line_une_base_par_ligne_chiffree() {
             compte_id: 3200,
             code_id: 7,
             montant: dec!(0.15),
+            tva: dec!(0.01),
         })
         .collect();
     let c = assembler_vente_codee(&pd, Some(&par_ligne), 2200).unwrap();
@@ -963,5 +977,162 @@ fn la_regle_de_methode_vaut_pour_toute_proposition() {
                 "{genre:?}, {nom} : défaut d'impôt préalable ordinaire"
             );
         }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Story 86-4a — l'écriture d'une vente en TDFN (AC-5, tests 2 à 4)
+// ---------------------------------------------------------------------------
+
+/// La ligne `per_line` telle que l'appelant la construit : TVA de la ligne par
+/// `line_vat_amount`, la fonction que le pied somme.
+fn ldv(
+    position: i32,
+    compte_id: i64,
+    code_id: i64,
+    montant: Decimal,
+    taux: Decimal,
+) -> LigneDeVenteCodee {
+    LigneDeVenteCodee {
+        position,
+        compte_id,
+        code_id,
+        montant,
+        tva: crate::accounting::vat::line_vat_amount(montant, taux),
+    }
+}
+
+/// Test 2 (AC-5, mutations 2 et 26) — pièce `per_line` : une base par ligne
+/// chiffrée, `montant + tva` de la ligne ; aucune ligne de TVA ; Σ = brut ;
+/// une TVA de ligne qui ne somme pas au pied est refusée.
+#[test]
+fn base_tdfn_per_line_egale_le_brut() {
+    let lignes = [
+        lp(dec!(100.05), dec!(8.1), 7, 3200),
+        lp(dec!(33.33), dec!(8.1), 7, 3200),
+        lp(dec!(10.00), dec!(2.6), 9, 3400),
+    ];
+    let pd = pied(
+        &lignes,
+        VatRounding::PerLine,
+        ArrondiPied::Fige(Decimal::ZERO),
+    )
+    .unwrap();
+    let par_ligne = [
+        ldv(0, 3200, 7, dec!(100.05), dec!(8.1)),
+        ldv(1, 3200, 7, dec!(33.33), dec!(8.1)),
+        ldv(2, 3400, 9, dec!(10.00), dec!(2.6)),
+    ];
+    let c = assembler_vente_tdfn(&pd, Some(&par_ligne)).unwrap();
+    let vue: Vec<(i64, Decimal, i64, VatLineRole, i16)> = c
+        .iter()
+        .map(|l| {
+            (
+                l.compte_id,
+                l.credit,
+                l.vat.code_id,
+                l.vat.role,
+                l.vat.group,
+            )
+        })
+        .collect();
+    assert_eq!(
+        vue,
+        vec![
+            (3200, dec!(108.15), 7, VatLineRole::Base, 1),
+            (3200, dec!(36.03), 7, VatLineRole::Base, 1),
+            (3400, dec!(10.26), 9, VatLineRole::Base, 2),
+        ]
+    );
+    let credits: Decimal = c.iter().map(|l| l.credit).sum();
+    assert_eq!(credits, pd.brut);
+    // Garde : Σ des TVA de la clé ≠ `CodePied.tva` → refus.
+    let mut fausse = par_ligne;
+    fausse[1].tva += dec!(0.01);
+    assert!(assembler_vente_tdfn(&pd, Some(&fausse)).is_err());
+}
+
+/// Test 3 (AC-5, mutations 3, 14 et 21) — pièce `per_rate`, deux codes au même
+/// taux, l'un sur trois comptes dont les parts tombent sur des demi-centimes :
+/// la base de chaque (compte, code) est `net + tva` de SA part du pied, la TVA
+/// que le pied a répartie (celle du PDF) ; Σ = brut.
+#[test]
+fn base_tdfn_per_rate_lit_le_pied() {
+    let lignes = [
+        lp(dec!(10.05), dec!(8.1), 7, 3200),
+        lp(dec!(10.05), dec!(8.1), 7, 3300),
+        lp(dec!(10.05), dec!(8.1), 7, 3400),
+        lp(dec!(20.00), dec!(8.1), 9, 3200),
+    ];
+    let pd = pied(
+        &lignes,
+        VatRounding::PerRate,
+        ArrondiPied::Fige(Decimal::ZERO),
+    )
+    .unwrap();
+    let c = assembler_vente_tdfn(&pd, None).unwrap();
+    assert!(c.iter().all(|l| l.vat.role == VatLineRole::Base));
+    let parts: std::collections::BTreeMap<(i64, i64), Decimal> = pd.par_taux[0]
+        .par_code
+        .iter()
+        .map(|p| ((p.compte_id.unwrap(), p.code_id.unwrap()), p.net + p.tva))
+        .collect();
+    for l in &c {
+        assert_eq!(
+            Some(&l.credit),
+            parts.get(&(l.compte_id, l.vat.code_id)),
+            "{l:?}"
+        );
+    }
+    let credits: Decimal = c.iter().map(|l| l.credit).sum();
+    assert_eq!(credits, pd.brut);
+    // La TVA du taux (50.15 × 8.1 % = 4.06) est répartie par le pied ; chaque
+    // part arrondie seule rendrait 3 × 0.81 + 1.62 = 4.05 (mutation 3) : le
+    // centime d'écart va à la première clé, (3200, 7).
+    let tva_des_parts: Decimal = pd.par_taux[0].par_code.iter().map(|p| p.tva).sum();
+    assert_eq!(tva_des_parts, dec!(4.06));
+    assert_eq!(parts[&(3200, 7)], dec!(10.87));
+    assert_eq!(parts[&(3300, 7)], dec!(10.86));
+    let creances: Decimal = dec!(50.15) + dec!(4.06);
+    assert_eq!(pd.brut, creances);
+}
+
+/// Test 4 (AC-6) — un code sans catégorie (exportation) : TVA nulle, base = HT.
+#[test]
+fn tva_comprise_code_sans_categorie() {
+    let lignes = [lp(dec!(250), dec!(0), 5, 3200)];
+    let pd = pied(
+        &lignes,
+        VatRounding::PerRate,
+        ArrondiPied::Fige(Decimal::ZERO),
+    )
+    .unwrap();
+    let c = assembler_vente_tdfn(&pd, None).unwrap();
+    assert_eq!(c.len(), 1);
+    assert_eq!(c[0].credit, dec!(250));
+}
+
+/// Story 86-4a (revue de code P1, MEDIUM-3) — aucun avertissement d'avant 86-3
+/// n'est un avertissement du taux net : le relais de l'avoir et du solde ne
+/// relaie que les deux codes de 86-3 (C-4a-14).
+#[test]
+fn aucun_avertissement_existant_n_est_de_taux_net() {
+    use super::super::CodeAvertissementTva as C;
+    for c in [
+        C::AmountDeviation,
+        C::RateMissingAtDate,
+        C::PurchaseCodeOnRevenue,
+    ] {
+        assert!(!c.est_de_taux_net(), "{c:?}");
+    }
+}
+
+/// Story 86-3 (C-4a-14 de 86-4a) — les deux avertissements de taux net de la
+/// saisie sont relayés par un avoir ou un solde.
+#[test]
+fn les_avertissements_de_taux_net_sont_de_taux_net() {
+    use super::super::CodeAvertissementTva as C;
+    for c in [C::NetRateMissing, C::NetRateMethodMismatch] {
+        assert!(c.est_de_taux_net(), "{c:?}");
     }
 }

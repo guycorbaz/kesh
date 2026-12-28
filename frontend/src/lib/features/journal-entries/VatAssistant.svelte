@@ -28,6 +28,9 @@
 	import { accountsForCurrencies, applyLookup, monthOf, newForeign, type LineForeign } from './fx-lines';
 	import { readRate } from './fx';
 	import { foreignProblemMessage } from './fx-refusals';
+	import { authState } from '$lib/app/stores/auth.svelte';
+	import { ActivitesDeLaSociete } from '$lib/features/vat-activities/vat-activities-store.svelte';
+	import { peutAllerAuxActivites, type SegmentDAvertissement } from './vat-entry-warnings';
 	import { postVatAssistant } from './journal-entries.api';
 	import type { VatAssistantKind } from './journal-entries.types';
 	import type { LookupResult } from './rate-lookup';
@@ -36,7 +39,7 @@
 		amountProblem,
 		assistantCodes,
 		assistantDescription,
-		assistantWarningTexts,
+		assistantWarningSegments,
 		buildAssistantRequest,
 		codeSelectorShown,
 		invoicedVatHiddenCause,
@@ -298,7 +301,11 @@
 	}
 
 	// --- Résultat ----------------------------------------------------------------
-	type Shown = { warnings: string[]; amountRead: string | null; retained: string | null };
+	type Shown = {
+		warnings: SegmentDAvertissement[][];
+		amountRead: string | null;
+		retained: string | null;
+	};
 	/** Ce qui s'affiche après une insertion confirmée (`settled(true)`). */
 	let shown = $state<Shown | null>(null);
 	/** Refus ou erreur de l'appel (message du serveur tel quel). */
@@ -354,7 +361,15 @@
 			}
 			const vatCodeId = r.vatCodeId ?? null;
 			const pending: Shown = {
-				warnings: assistantWarningTexts(r.warnings, conv.lines.length, fxTemplate?.currency ?? null),
+				// Story 86-3 (AC-13, AC-14) : l'activité résolue par le magasin de 86-2, chargé par
+				// `VatCodeSelect` ; les noms du chemin liés pour l'Administrateur (règle VO7).
+				warnings: assistantWarningSegments(
+					r.warnings,
+					conv.lines.length,
+					fxTemplate?.currency ?? null,
+					(id) => ActivitesDeLaSociete.parId(id),
+					peutAllerAuxActivites(authState.currentUser?.role)
+				),
 				amountRead: wasKnown
 					? null
 					: i18nMsg('journal-entries-vat-assistant-amount-read', 'Montant lu comme : { $label }', {
@@ -706,7 +721,13 @@
 						<p data-testid="vat-assistant-amount-read">{shown.amountRead}</p>
 					{/if}
 					{#each shown.warnings as w, i (i)}
-						<p class="text-warning" data-testid="vat-assistant-warning">{w}</p>
+						<p class="text-warning" data-testid="vat-assistant-warning">
+							{#each w as segment, j (j)}{#if segment.href}<a
+										href={segment.href}
+										class="underline"
+										data-testid="vat-assistant-warning-link">{segment.texte}</a
+									>{:else}{segment.texte}{/if}{/each}
+						</p>
 					{/each}
 				{/if}
 			</div>

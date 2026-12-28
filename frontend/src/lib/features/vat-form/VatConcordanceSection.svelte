@@ -30,13 +30,15 @@
 	import AccountLink from '$lib/features/reports/AccountLink.svelte';
 	import { fetchAccounts } from '$lib/features/accounts/accounts.api';
 	import { getVatConcordance } from './vat-concordance.api';
+	import VatDeferredConcordance from './VatDeferredConcordance.svelte';
 	import { concordanceKindLabel, concordanceReasonLabel, concordanceStatusLabel } from './vat-concordance-labels';
-	import { vatFormWarningTitle } from './vat-form-labels';
+	import { isAmountZero, vatFormWarningTitle } from './vat-form-labels';
 	import { sumAmounts } from './vat-form-sum';
 	import type { ConcordanceDesignatedMismatch, ConcordanceDiscrepancy, VatConcordance } from './vat-concordance.types';
 	// Story tva4b-6 (AC-13, AC-20) — la référence et l'adresse d'un décompte, une seule écriture.
 	import { vatReturnHref, vatReturnRefLabel } from '$lib/features/vat-returns/vat-returns-labels';
 	import { LINK_CLASS } from '$lib/shared/navigation/link-class';
+	import { isSimpleVatMethod } from '$lib/shared/utils/vat-method-label';
 	import { MARKER, splitAroundPlaceholder } from '$lib/shared/utils/split-around-placeholder';
 
 	interface Props {
@@ -80,10 +82,52 @@
 
 	const courant = $derived(etat !== null && etat.key === `${year}/${period}` ? etat : null);
 	const data = $derived(courant?.status === 'ok' ? courant.data : null);
+	/**
+	 * Story 86-5b (passes P2 et P3) — la période est d'une méthode simple (`method` de la réponse).
+	 * La seconde ligne compare les **comptes** d'impôt préalable, non le 479 : le formulaire n'en
+	 * attend rien (sa colonne vaut 0, la correction 415 est hors des comptes de TVA), si bien qu'elle
+	 * se nomme d'après ces comptes et ne s'affiche que si leur solde n'est pas nul — un montant y
+	 * signale un impôt préalable passé par erreur.
+	 *
+	 * Passe P4 — les avis du compte désigné. **TVA due : gardé**, sous un texte propre à la méthode :
+	 * en année simple, un avoir ou un solde d'une vente à TVA séparée (année effective) contre-passe
+	 * encore la TVA de la vente sur ce compte (`diminutions_tva.rs` `FormeDifferente` → repli,
+	 * `credit_notes.rs` générateur des lignes de TVA de la vente). Une acquisition d'une année simple n'y
+	 * écrit rien : sa dette se calcule au 38x depuis la base (`purchase.rs`, bras `Tdfn` de
+	 * `parts_de_ligne` ; `vat_lines.rs`, rang 5, aucune ligne de TVA suisse en méthode simple). **Impôt
+	 * préalable : masqué** — un achat d'une date inscrite n'y écrit pas : l'achat d'une année simple
+	 * n'écrit aucune TVA (`purchase.rs` `FormeEcritureAchat::Tdfn => (false, false)`), et l'annulation
+	 * d'une facture fournisseur est datée de son achat (`supplier_invoices.rs`, `CancellationDating::OriginDate`).
+	 * Revue P5 (L1) : deux gestes y écrivent encore — la contre-passation d'une écriture d'une année
+	 * effective (lignes de TVA recopiées, sans contrôle de méthode) et une facture fournisseur datée hors des
+	 * jours d'inscription (`ServiceDocumentsCodes::NonAssujetti` → `FormeEcritureAchat::Actuelle`, impôt
+	 * préalable déduit). Leur montant paraît à la seconde ligne et aux écarts si le compte porte le rôle ;
+	 * sur un compte sans le rôle, rien ne le signale ici (limite écrite au manuel).
+	 */
+	const simple = $derived(data !== null && isSimpleVatMethod(data.method ?? ''));
+	const avisAffiches = $derived(
+		data === null ? [] : simple ? data.designatedAccountMismatches.filter((m) => m.side !== 'inputTax') : data.designatedAccountMismatches,
+	);
+	const libelleDuCredit = $derived(
+		simple
+			? i18nMsg('vat-form-concordance-row-input-tax-simple', 'Solde des comptes d’impôt préalable (n’entre pas au décompte)')
+			: i18nMsg('vat-form-concordance-row-input-tax', 'Impôt préalable'),
+	);
+	const enTeteEffetCredit = $derived(
+		simple
+			? i18nMsg('vat-form-concordance-column-effect-input-tax-simple', 'Effet sur les comptes d’impôt préalable')
+			: i18nMsg('vat-form-concordance-column-effect-input-tax', 'Effet sur l’impôt préalable'),
+	);
+	/** Les lignes du résumé : en méthode simple, celle des comptes d'impôt préalable seulement si leur solde n'est pas nul. */
+	const cotesDuResume = $derived(
+		data !== null && simple && isAmountZero(data.ledger.inputTax) && isAmountZero(data.form.inputTax)
+			? (['taxDue'] as const)
+			: (['taxDue', 'inputTax'] as const),
+	);
 
 	// La liste des comptes, lue une fois par montage et seulement si l'avis s'affiche (C-3b-5).
 	$effect(() => {
-		if (!data || data.designatedAccountMismatches.length === 0 || comptesDemandes) return;
+		if (!data || avisAffiches.length === 0 || comptesDemandes) return;
 		comptesDemandes = true;
 		fetchAccounts(true).then(
 			(comptes) => {
@@ -145,6 +189,17 @@
 		const role = m.roleAccountId === null ? null : numeros?.get(m.roleAccountId);
 		const sansRole = m.roleAccountId === null;
 		const numerote = designe !== undefined && (sansRole || role !== undefined);
+		if (cote === 'tax-due' && simple) {
+			// Passe P4 (M1) : en méthode simple, une diminution d'une vente à TVA séparée y écrit encore.
+			if (sansRole) {
+				return numerote
+					? i18nMsg('vat-form-concordance-designated-tax-due-no-role-simple', 'Le compte désigné pour la TVA due (n° { $designated }) ne porte pas le rôle TVA due, et aucun compte ne porte le rôle TVA due : la TVA qu’une pièce y écrit encore — l’avoir ou le solde d’une vente à TVA séparée d’une année en méthode effective — passe hors de la concordance.', { designated: designe })
+					: i18nMsg('vat-form-concordance-designated-tax-due-no-role-unnumbered-simple', 'Le compte désigné pour la TVA due ne porte pas le rôle TVA due, et aucun compte ne porte le rôle TVA due : la TVA qu’une pièce y écrit encore — l’avoir ou le solde d’une vente à TVA séparée d’une année en méthode effective — passe hors de la concordance.');
+			}
+			return numerote
+				? i18nMsg('vat-form-concordance-designated-tax-due-simple', 'Le compte désigné pour la TVA due (n° { $designated }) n’est pas le compte qui porte le rôle TVA due (n° { $role }) : la TVA qu’une pièce y écrit encore — l’avoir ou le solde d’une vente à TVA séparée d’une année en méthode effective — passe hors de la concordance.', { designated: designe, role: role ?? '' })
+				: i18nMsg('vat-form-concordance-designated-tax-due-unnumbered-simple', 'Le compte désigné pour la TVA due n’est pas le compte qui porte le rôle TVA due : la TVA qu’une pièce y écrit encore — l’avoir ou le solde d’une vente à TVA séparée d’une année en méthode effective — passe hors de la concordance.');
+		}
 		if (cote === 'tax-due') {
 			if (sansRole) {
 				return numerote
@@ -186,7 +241,7 @@
 				</tr>
 			</thead>
 			<tbody>
-				{#each [{ cote: 'taxDue' as const, libelle: i18nMsg('vat-form-concordance-row-tax-due', 'TVA due') }, { cote: 'inputTax' as const, libelle: i18nMsg('vat-form-concordance-row-input-tax', 'Impôt préalable') }] as r (r.cote)}
+				{#each [{ cote: 'taxDue' as const, libelle: i18nMsg('vat-form-concordance-row-tax-due', 'TVA due') }, { cote: 'inputTax' as const, libelle: libelleDuCredit }].filter((x) => (cotesDuResume as readonly string[]).includes(x.cote)) as r (r.cote)}
 					<tr class="border-b" data-testid="vat-concordance-row-{r.cote}">
 						<th scope="row" class="px-2 py-1 text-left font-normal">{r.libelle}</th>
 						<td class="px-2 py-1 text-right tabular-nums">{montant(data.form[r.cote])}</td>
@@ -196,6 +251,17 @@
 				{/each}
 			</tbody>
 		</table>
+
+		{#if data.computedTotals}
+			<!-- Story 86-5b (AC-25, C-5b-17) : l'impôt calculé d'une méthode simple, que les comptes ne portent pas encore. -->
+			<p class="mb-2 text-sm" data-testid="vat-form-concordance-computed-tax">
+				{i18nMsg(
+					'vat-form-concordance-computed-tax',
+					'Impôt calculé par le formulaire : { $taxDue } — il ne passe aux comptes qu’à l’écriture du décompte.',
+					{ taxDue: montant(data.computedTotals.taxDue) },
+				)}
+			</p>
+		{/if}
 
 		<p class="mb-2 font-medium" data-testid="vat-concordance-status" data-status={data.status}>
 			{concordanceStatusLabel(data.status, data.discrepancies.length)}
@@ -214,9 +280,9 @@
 			</p>
 		{/if}
 
-		{#if data.designatedAccountMismatches.length > 0}
+		{#if avisAffiches.length > 0}
 			<div class="mb-2 rounded border border-warning bg-warning-soft p-3 text-sm" role="status" data-testid="vat-concordance-designated">
-				{#each data.designatedAccountMismatches as m, i (i)}
+				{#each avisAffiches as m, i (i)}
 					<p data-testid="vat-concordance-designated-{m.side}">{avis(m)}</p>
 				{/each}
 				<p class="mt-1">
@@ -225,6 +291,17 @@
 					>
 				</p>
 			</div>
+		{/if}
+
+		<!-- Story 87-3b (AC-9) : les comptes différés, avant la liste des écarts, si la réponse les porte. -->
+		{#if data.deferredAccounts}
+			<VatDeferredConcordance
+				deferredAccounts={data.deferredAccounts}
+				{year}
+				{period}
+				from={data.period.calendarFrom}
+				to={data.period.calendarTill}
+			/>
 		{/if}
 
 		{#if data.discrepancies.length > 0}
@@ -241,7 +318,7 @@
 							<th class="px-2 py-1 text-right">{i18nMsg('vat-form-column-debit', 'Débit')}</th>
 							<th class="px-2 py-1 text-right">{i18nMsg('vat-form-column-credit', 'Crédit')}</th>
 							<th class="px-2 py-1 text-right">{i18nMsg('vat-form-concordance-column-effect-tax-due', 'Effet sur la TVA due')}</th>
-							<th class="px-2 py-1 text-right">{i18nMsg('vat-form-concordance-column-effect-input-tax', 'Effet sur l’impôt préalable')}</th>
+							<th class="px-2 py-1 text-right">{enTeteEffetCredit}</th>
 							<th class="px-2 py-1">{i18nMsg('vat-form-concordance-column-kind', 'Genre')}</th>
 						</tr>
 					</thead>
@@ -322,7 +399,7 @@
 								<th scope="col" class="px-2 py-1">{i18nMsg('vat-form-concordance-settlement-column-state', 'État')}</th>
 								<th scope="col" class="px-2 py-1">{i18nMsg('vat-form-concordance-settlement-column-return', 'Décompte')}</th>
 								<th scope="col" class="px-2 py-1 text-right">{i18nMsg('vat-form-concordance-column-effect-tax-due', 'Effet sur la TVA due')}</th>
-								<th scope="col" class="px-2 py-1 text-right">{i18nMsg('vat-form-concordance-column-effect-input-tax', 'Effet sur l’impôt préalable')}</th>
+								<th scope="col" class="px-2 py-1 text-right">{enTeteEffetCredit}</th>
 							</tr>
 						</thead>
 						<tbody>

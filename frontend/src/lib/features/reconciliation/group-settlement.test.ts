@@ -586,17 +586,35 @@ describe('la perte enchaînée (101-9b, AC20, AC21, AC27)', () => {
 		expect(mocks.settleInvoice).not.toHaveBeenCalled();
 	});
 
-	it('refus de la liste à l’étape 2 → payment-refused, aucun autre appel', async () => {
-		mocks.settleInvoice.mockRejectedValueOnce(apiError(409, 'OPTIMISTIC_LOCK_CONFLICT'));
-		expect(await settleWithLoss(input)).toEqual({ status: 'payment-refused', reason: 'refus OPTIMISTIC_LOCK_CONFLICT' });
+	// Revue P2 de la 87-7c : tout 4xx structuré est un refus sûr, sans liste de codes à tenir.
+	it.each([
+		[409, 'OPTIMISTIC_LOCK_CONFLICT'],
+		[409, 'VAT_TRANSITION_POSTED_FOR_PIECE'],
+		[403, 'FORBIDDEN'],
+		[404, 'UN_CODE_A_VENIR'],
+	])('étape 2 : %i %s → payment-refused, avec le message du serveur', async (status, code) => {
+		mocks.settleInvoice.mockRejectedValueOnce(apiError(status, code));
+		expect(await settleWithLoss(input)).toEqual({ status: 'payment-refused', reason: `refus ${code}` });
 		expect(mocks.getLinkCandidates).not.toHaveBeenCalled();
 	});
 
-	// Revue de code P1 (L3) : un rôle Consultation est refusé net avant toute écriture (R1225).
-	it('FORBIDDEN (403) à l’étape 2 → payment-refused, aucun autre appel', async () => {
-		mocks.settleInvoice.mockRejectedValueOnce(apiError(403, 'FORBIDDEN'));
-		expect(await settleWithLoss(input)).toEqual({ status: 'payment-refused', reason: 'refus FORBIDDEN' });
-		expect(mocks.getLinkCandidates).not.toHaveBeenCalled();
+	it.each(['getLinkCandidates', 'linkTransaction'] as const)('%s : 4xx structuré → link-failed, aucun solde', async (which) => {
+		mocks[which].mockRejectedValueOnce(apiError(409, 'BANK_ACCOUNT_IS_PROVIDER'));
+		expect(await settleWithLoss(input)).toEqual({
+			status: 'link-failed',
+			reason: 'refus BANK_ACCOUNT_IS_PROVIDER',
+			remaining: '0.40',
+		});
+		expect(mocks.writeOffInvoice).not.toHaveBeenCalled();
+	});
+
+	it.each(['VAT_PERIOD_FILED', 'UN_CODE_A_VENIR'])('étape 6 : 409 %s → write-off-failed, avec le message du serveur', async (code) => {
+		mocks.writeOffInvoice.mockRejectedValueOnce(apiError(409, code));
+		expect(await settleWithLoss(input)).toEqual({
+			status: 'write-off-failed',
+			reason: `refus ${code}`,
+			remaining: '0.40',
+		});
 	});
 
 	it.each([
@@ -605,8 +623,7 @@ describe('la perte enchaînée (101-9b, AC20, AC21, AC27)', () => {
 		['500', { status: 500, code: 'INTERNAL_ERROR', message: 'x' }],
 		['502 non JSON', { status: 502, code: 'UNKNOWN_ERROR', message: 'x' }],
 		['503', { status: 503, code: 'UNKNOWN_ERROR', message: 'x' }],
-		['418 hors liste', { status: 418, code: 'TEAPOT', message: 'x' }],
-		['404 NOT_FOUND hors liste de l’étape 2', { status: 404, code: 'NOT_FOUND', message: 'x' }],
+		['4xx sans code', { status: 413, code: 'UNKNOWN_ERROR', message: 'x' }],
 	])('étape 2 : %s → unconfirmed, aucun appel suivant', async (_n, err) => {
 		mocks.settleInvoice.mockRejectedValueOnce(err);
 		expect(await settleWithLoss(input)).toEqual({ status: 'unconfirmed' });
@@ -635,7 +652,7 @@ describe('la perte enchaînée (101-9b, AC20, AC21, AC27)', () => {
 		expect(await settleWithLoss(input)).toEqual({ status: 'link-already-reconciled', remaining: '0.40' });
 	});
 
-	it('étape 4 : refus de la liste, ou candidate absente d’une réponse lisible → link-failed', async () => {
+	it('étape 4 : refus du serveur, ou candidate absente d’une réponse lisible → link-failed', async () => {
 		mocks.linkTransaction.mockRejectedValueOnce(apiError(409, 'RECONCILIATION_SETTLEMENT_NOT_LINKABLE'));
 		const r = await settleWithLoss(input);
 		expect(r).toMatchObject({ status: 'link-failed', remaining: '0.40' });
@@ -649,17 +666,13 @@ describe('la perte enchaînée (101-9b, AC20, AC21, AC27)', () => {
 	it.each([
 		['étape 3 TIMEOUT', 'getLinkCandidates', { status: 0, code: 'TIMEOUT', message: 'x' }],
 		['étape 3 500', 'getLinkCandidates', { status: 500, code: 'X', message: 'x' }],
-		['étape 3 418', 'getLinkCandidates', { status: 418, code: 'TEAPOT', message: 'x' }],
 		['étape 4 TIMEOUT', 'linkTransaction', { status: 0, code: 'TIMEOUT', message: 'x' }],
 		['étape 4 NETWORK_ERROR', 'linkTransaction', { status: 0, code: 'NETWORK_ERROR', message: 'x' }],
 		['étape 4 500', 'linkTransaction', { status: 500, code: 'X', message: 'x' }],
-		['étape 4 418', 'linkTransaction', { status: 418, code: 'TEAPOT', message: 'x' }],
 		['étape 6 500', 'writeOffInvoice', { status: 500, code: 'X', message: 'x' }],
-		['étape 4 BANK_ACCOUNT_IS_PROVIDER', 'linkTransaction', { status: 409, code: 'BANK_ACCOUNT_IS_PROVIDER', message: 'x' }],
 		['étape 6 TIMEOUT', 'writeOffInvoice', { status: 0, code: 'TIMEOUT', message: 'x' }],
 		['étape 6 502', 'writeOffInvoice', { status: 502, code: 'UNKNOWN_ERROR', message: 'x' }],
-		['étape 6 418', 'writeOffInvoice', { status: 418, code: 'TEAPOT', message: 'x' }],
-		['étape 6 NOT_PENDING hors liste', 'writeOffInvoice', { status: 404, code: 'RECONCILIATION_TRANSACTION_NOT_PENDING', message: 'x' }],
+		['étape 6 4xx sans code', 'writeOffInvoice', { status: 413, code: 'UNKNOWN_ERROR', message: 'x' }],
 	] as const)('%s → unconfirmed, ni link-failed ni write-off-failed', async (_n, which, err) => {
 		mocks[which].mockRejectedValueOnce(err);
 		expect(await settleWithLoss(input)).toEqual({ status: 'unconfirmed' });
@@ -670,7 +683,7 @@ describe('la perte enchaînée (101-9b, AC20, AC21, AC27)', () => {
 	it.each([
 		['TIMEOUT', { status: 0, code: 'TIMEOUT', message: 'x' }],
 		['418', { status: 418, code: 'TEAPOT', message: 'x' }],
-		['RECONCILIATION_TRANSACTION_NOT_PENDING hors liste', { status: 404, code: 'RECONCILIATION_TRANSACTION_NOT_PENDING', message: 'x' }],
+		['RECONCILIATION_TRANSACTION_NOT_PENDING', { status: 404, code: 'RECONCILIATION_TRANSACTION_NOT_PENDING', message: 'x' }],
 	])('étape 5 (relecture) : %s → unconfirmed, aucun solde', async (_n, err) => {
 		mocks.getInvoice.mockReset();
 		mocks.getInvoice.mockResolvedValueOnce({ amountDue: '100.00', version: 3 }).mockRejectedValueOnce(err);
@@ -704,7 +717,7 @@ describe('la perte enchaînée (101-9b, AC20, AC21, AC27)', () => {
 		expect(await settleWithLoss(input)).toEqual({ status: 'unconfirmed' });
 	});
 
-	it('étape 6 : refus de la liste → write-off-failed avec le reste ; 200 illisible → unconfirmed', async () => {
+	it('étape 6 : refus du serveur → write-off-failed avec le reste ; 200 illisible → unconfirmed', async () => {
 		mocks.writeOffInvoice.mockRejectedValueOnce(apiError(400, 'WRITE_OFF_ACCOUNT_NOT_CONFIGURED'));
 		expect(await settleWithLoss(input)).toEqual({
 			status: 'write-off-failed',

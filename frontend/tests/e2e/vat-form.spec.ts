@@ -13,7 +13,8 @@ import { codesDeRecette, compteDeRole, creerCompte, saisir } from './helpers/vat
  * Mise en place par l'API (préréglage `with-company`) : jeu suisse, comptes de rôle de TVA,
  * exercice de l'année précédente, inscription dès le 1er janvier de l'année précédente,
  * années précédente et du jour en méthode effective, trimestrielle, convenue ; l'année
- * **suivante** en TDFN (périodes indisponibles : l'API refuse une année non couverte, et la
+ * **suivante** en TDFN selon les contre-prestations reçues (périodes indisponibles : la TDFN est
+ * servie en convenu, le reçu en méthode effective ; l'API refuse une année non couverte, et la
  * spec de saisie emploie déjà l'année suivante). Les codes se retrouvent **par genre, chiffre
  * et catégorie** (`GET /vat-codes`), jamais par leur nom.
  *
@@ -157,10 +158,12 @@ test('décompte TVA : défaut, chiffres, détail, provisoire, avertissement, exp
 			});
 			expect(a.ok(), `année ${y} : ${a.status()} ${await a.text()}`).toBeTruthy();
 		}
+		// Story 86-5a1 (C-5a-18) : l'année indisponible est en TDFN selon les contre-prestations
+		// reçues, seule année que ni l'Epic 86 ni l'Epic 87 ne sert (hors taux forfaitaire).
 		const t = await ctx.put(`/api/v1/vat-settings/years/${suiv}`, {
-			data: { method: 'net_tax_rate', periodicity: 'half_yearly', consideration: 'agreed', reason: 'Recette E2E' },
+			data: { method: 'net_tax_rate', periodicity: 'half_yearly', consideration: 'received', reason: 'Recette E2E' },
 		});
-		expect(t.ok(), `année TDFN ${suiv} : ${t.status()} ${await t.text()}`).toBeTruthy();
+		expect(t.ok(), `année reçue ${suiv} : ${t.status()} ${await t.text()}`).toBeTruthy();
 
 		const vat = (codeId: number, role: string) => ({ codeId, role, group: 1 });
 		// 2e trimestre : vente, diminution, achat.
@@ -353,16 +356,17 @@ test('décompte TVA : défaut, chiffres, détail, provisoire, avertissement, exp
 	await expect(page.getByTestId('vat-form-xml-blocked-reason')).toContainText('non comptées');
 	await capturer(page, testInfo, '12-xml-non-deposable');
 
-	// (7) L'année TDFN : option désactivée, motif ; adresse forcée → même motif.
+	// (7) L'année en TDFN selon les contre-prestations reçues : option désactivée, motif ; adresse
+	// forcée → même motif.
 	await page.getByTestId('vat-form-year-select').selectOption(String(suiv));
 	await expect(page).toHaveURL(new RegExp(`year=${suiv}&period=\\d`));
 	const motif = page.getByTestId('vat-form-unavailable');
-	await expect(motif).toHaveAttribute('data-reason', 'method_not_served');
+	await expect(motif).toHaveAttribute('data-reason', 'consideration_not_served');
 	await expect(page.getByTestId('vat-form-period-select').locator('option').first()).toBeDisabled();
 	await expect(page.getByTestId('vat-form-export-pdf')).toBeDisabled();
 	await capturer(page, testInfo, '06-periode-indisponible');
 	await page.goto(`/vat?year=${suiv}&period=1`);
-	await expect(page.getByTestId('vat-form-unavailable')).toHaveAttribute('data-reason', 'method_not_served');
+	await expect(page.getByTestId('vat-form-unavailable')).toHaveAttribute('data-reason', 'consideration_not_served');
 
 	// (8) Un trimestre sans écriture : formulaire à zéro, phrase.
 	await page.goto(`/vat?year=${prec}&period=3`);

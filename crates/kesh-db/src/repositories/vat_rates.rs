@@ -537,6 +537,26 @@ pub async fn canonical_category_in_tx(
     .map_err(map_db_error)
 }
 
+/// Story 86-1b (C-1b-2) — les catégories **distinctes** des taux de la société
+/// pour une juridiction, taux échus et inactifs compris, dans la graphie de la
+/// base (canonique), triées. Lecture non datée : la proposition des codes
+/// d'activité s'en sert pour savoir quelles catégories proposer.
+pub async fn categories_in_tx(
+    tx: &mut Transaction<'_, MySql>,
+    company_id: i64,
+    jurisdiction: Juridiction,
+) -> Result<Vec<String>, DbError> {
+    sqlx::query_scalar(
+        "SELECT DISTINCT category FROM vat_rates WHERE company_id = ? AND jurisdiction = ? \
+         ORDER BY category",
+    )
+    .bind(company_id)
+    .bind(jurisdiction.as_str())
+    .fetch_all(&mut **tx)
+    .await
+    .map_err(map_db_error)
+}
+
 /// Cherche un taux par id, scopé company (helper interne post-mutation).
 pub async fn find_by_id_for_company(
     tx: &mut Transaction<'_, MySql>,

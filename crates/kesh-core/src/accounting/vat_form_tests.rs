@@ -92,6 +92,8 @@ fn entree(
         taux,
         historique_des_taux: historique_suisse(),
         aujourd_hui: d(2030, 1, 1),
+        activites: Default::default(),
+        taux_nets: Default::default(),
     }
 }
 
@@ -288,31 +290,41 @@ fn motif_d_indisponibilite_dans_l_ordre() {
     let r = reglage_effectif(2024);
     let insc = toujours();
     assert_eq!(motif_d_indisponibilite(&r, &t2, &insc), None);
-    for m in [VatMethod::NetTaxRate, VatMethod::FlatRate] {
+    // Story 86-5a1 (AC-2) : la TDFN est servie ; le taux forfaitaire reste un
+    // motif (ses cas en TDFN : `vat_form_simple_tests.rs`).
+    {
         let r2 = ReglageAnnee {
-            method: m,
+            method: VatMethod::FlatRate,
             ..r.clone()
         };
         assert_eq!(
             motif_d_indisponibilite(&r2, &t2, &insc),
             Some(MotifFormulaireIndisponible::MethodNotServed)
         );
-        // TDFN et non inscrit : la méthode d'abord.
+        // Taux forfaitaire et non inscrit : la méthode d’abord.
         assert_eq!(
             motif_d_indisponibilite(&r2, &t2, &[]),
             Some(MotifFormulaireIndisponible::MethodNotServed)
         );
     }
+    // Story 87-3a (AC-19) — le reçu en méthode effective est servi : inscrit →
+    // `None`, non inscrit → `NotRegistered` (mutation M9).
     let recu = ReglageAnnee {
         consideration: VatConsideration::Received,
         ..r.clone()
     };
-    assert_eq!(
-        motif_d_indisponibilite(&recu, &t2, &insc),
-        Some(MotifFormulaireIndisponible::ConsiderationNotServed)
-    );
+    assert_eq!(motif_d_indisponibilite(&recu, &t2, &insc), None);
     assert_eq!(
         motif_d_indisponibilite(&recu, &t2, &[]),
+        Some(MotifFormulaireIndisponible::NotRegistered)
+    );
+    // La TDFN en reçu reste refusée par le mode (86-5a1, état (b) de l'AC-19).
+    let tdfn_recu = ReglageAnnee {
+        method: VatMethod::NetTaxRate,
+        ..recu.clone()
+    };
+    assert_eq!(
+        motif_d_indisponibilite(&tdfn_recu, &t2, &insc),
         Some(MotifFormulaireIndisponible::ConsiderationNotServed)
     );
     assert_eq!(
@@ -614,6 +626,8 @@ fn acquisition_au_chiffre_de_deduction_du_code() {
                 rate: None,
                 part: PartContribution::Tax,
                 amount: dec!(81),
+                activity_id: None,
+                hors_comptes_de_tva: false,
             }],
             "{fb:?}"
         );
@@ -1276,6 +1290,11 @@ fn codes_d_avertissement_dans_les_deux_sens_et_bloquants() {
         (VAT_FORM_RATE_OF_OTHER_PERIOD, false),
         // Story 85-8a1 (AC-6, C-8a1-6) : code d'achat sur un produit, non bloquant.
         (VAT_FORM_PURCHASE_CODE_ON_REVENUE, false),
+        // Story 86-5a1 (AC-10) : trois codes neufs, en fin d'ordre ; les deux de
+        // taux net reprennent les chaînes de la saisie (86-3).
+        (VAT_FORM_LINE_NOT_SERVED_BY_METHOD, true),
+        ("VAT_NET_RATE_MISSING", true),
+        ("VAT_NET_RATE_METHOD_MISMATCH", false),
     ];
     assert_eq!(CodeAvertissementFormulaire::ALL.len(), attendus.len());
     for (code, (s, bloquant)) in CodeAvertissementFormulaire::ALL.iter().zip(attendus) {
@@ -1467,6 +1486,8 @@ fn effet_de_chaque_chiffre_sur_les_totaux() {
         rate,
         part,
         amount: dec!(10),
+        activity_id: None,
+        hors_comptes_de_tva: false,
     };
     use PartContribution::{Base, Tax};
     let z = Decimal::ZERO;
@@ -1525,7 +1546,9 @@ fn detail_des_lignes_dans_l_ordre_recu() {
         chiffre: 200,
         rate: None,
         part: PartContribution::Base,
-        amount: dec!(1000)
+        amount: dec!(1000),
+        activity_id: None,
+        hors_comptes_de_tva: false,
     }));
 }
 
@@ -3295,4 +3318,198 @@ fn s8a1_un_code_d_achat_sur_un_produit_est_signale_au_decompte() {
         CodeAvertissementFormulaire::PurchaseCodeOnRevenue.as_str(),
         "VAT_FORM_PURCHASE_CODE_ON_REVENUE"
     );
+}
+
+// ---------------------------------------------------------------------------
+// Story 87-2a (AC-14) — le transfert d'une facture d'un ancien taux
+// ---------------------------------------------------------------------------
+
+/// Une facture de 2023 à 7,7 % réglée en 2024 dans une année en
+/// contre-prestations reçues : l'écriture du règlement porte le groupe de
+/// transfert `D tax_deferred / C tax` (base déclarée 1000, impôt 77). Le
+/// formulaire de 2024 le compte au chiffre et au taux anciens (règle des groupes
+/// sur la base déclarée), ignore la ligne différée, et **n'avertit pas** du taux
+/// d'une autre période : un groupe de transfert reprend le taux de la facture
+/// (C-2a-8, mutation M5).
+#[test]
+fn transfert_d_une_facture_ancienne_au_chiffre_ancien_sans_avertissement() {
+    let jour = d(2024, 3, 1);
+    let differee = {
+        let mut l = ligne_de_fixture(
+            1,
+            1,
+            jour,
+            1,
+            VatLineRole::TaxDeferred,
+            1,
+            dec!(77),
+            dec!(0),
+        );
+        l.account_role = Some(AccountRole::VatPayableDeferred);
+        avec_base_declaree(l, dec!(1000))
+    };
+    let f = calcul(
+        an_2024(),
+        vec![c(1, Sale, None, Some("normal"))],
+        vec![
+            differee,
+            avec_base_declaree(
+                tax(2, 1, jour, 1, dec!(0), dec!(77), AccountRole::VatPayable),
+                dec!(1000),
+            ),
+        ],
+    );
+    let ancien = chiffre_du_code(Sale, None, Some("normal"), d(2023, 6, 1)).unwrap();
+    assert_eq!(
+        par_taux(&f.supplies_per_rate, ancien),
+        vec![(dec!(7.7), dec!(1000), dec!(77))]
+    );
+    assert!(
+        avert(&f, CodeAvertissementFormulaire::RateOfOtherPeriod).is_empty(),
+        "{:?}",
+        f.warnings
+    );
+}
+
+/// Revue de code P1 (M-1) — en production, la lecture du formulaire ne rend pas
+/// la ligne `tax_deferred` : le marqueur `est_groupe_de_transfert`, posé par le
+/// dépôt, suffit à taire l'avertissement de taux.
+#[test]
+fn le_marqueur_du_depot_tait_l_avertissement_de_taux() {
+    let jour = d(2024, 3, 1);
+    let mut ligne = avec_base_declaree(
+        tax(2, 1, jour, 1, dec!(0), dec!(77), AccountRole::VatPayable),
+        dec!(1000),
+    );
+    ligne.est_groupe_de_transfert = true;
+    let f = calcul(
+        an_2024(),
+        vec![c(1, Sale, None, Some("normal"))],
+        vec![ligne],
+    );
+    assert!(
+        avert(&f, CodeAvertissementFormulaire::RateOfOtherPeriod).is_empty(),
+        "{:?}",
+        f.warnings
+    );
+}
+
+// ---------------------------------------------------------------------------
+// Les gestes régularisés (`suivre_les_gestes`)
+// ---------------------------------------------------------------------------
+
+/// Les chiffres 200 et 235 d'écritures d'un code de vente au taux normal, chacune
+/// `(écriture, geste, code, crédit − débit, contre-passation)`, d'un même jour ; un geste
+/// nul est une écriture hors de toute famille.
+fn chiffres_des_gestes(ecritures: &[(i64, i64, i64, Decimal, bool)]) -> (Decimal, Decimal) {
+    let mut lignes: Vec<LigneCodeeLue> = ecritures
+        .iter()
+        .zip(1..)
+        .map(|((ecriture, _, code, s, contre), id)| {
+            let (debit, credit) = ((-*s).max(Decimal::ZERO), (*s).max(Decimal::ZERO));
+            let mut l = base(id, *ecriture, d(2024, 5, 10), *code, debit, credit);
+            l.est_contre_passation = *contre;
+            l
+        })
+        .collect();
+    let familles = ecritures
+        .iter()
+        .filter(|e| e.1 != 0)
+        .map(|e| (e.0, e.1))
+        .collect();
+    suivre_les_gestes(&mut lignes, &familles);
+    lignes
+        .iter()
+        .flat_map(|l| {
+            let s = l.credit - l.debit;
+            contributions_de_vente(None, 303, dec!(8.1), s, l)
+        })
+        .fold(Default::default(), |(ca, dim), c| match c.chiffre {
+            CHIFFRE_CONTRE_PRESTATIONS => (ca + c.amount, dim),
+            CHIFFRE_DIMINUTIONS => (ca, dim + c.amount),
+            _ => (ca, dim),
+        })
+}
+
+/// Chaque suite donne les chiffres d'une transition confirmée à temps.
+#[test]
+fn les_gestes_regularises_au_200_et_au_235() {
+    let z = Decimal::ZERO;
+    for (cas, ecritures, attendu) in [
+        (
+            "règlement au reçu, régularisé au convenu : ni l'un ni l'autre",
+            vec![
+                (10, 10, 1, dec!(1000), false),
+                (20, 10, 1, dec!(-1000), false),
+            ],
+            (z, z),
+        ),
+        (
+            "avoir au convenu, régularisé au reçu : il ne diminue plus rien",
+            vec![
+                (10, 10, 1, dec!(-1000), false),
+                (20, 10, 1, dec!(1000), false),
+            ],
+            (z, z),
+        ),
+        (
+            "avoir régularisé deux fois : la diminution revient au 235",
+            vec![
+                (10, 10, 1, dec!(-1000), false),
+                (20, 10, 1, dec!(1000), false),
+                (30, 10, 1, dec!(-1000), false),
+            ],
+            (z, dec!(1000)),
+        ),
+        (
+            "deux codes : une somme par code",
+            vec![
+                (10, 10, 1, dec!(1000), false),
+                (10, 10, 2, dec!(-300), false),
+                (20, 10, 1, dec!(-1000), false),
+            ],
+            (z, dec!(300)),
+        ),
+        (
+            "règlement groupé, une seule pièce régularisée",
+            vec![
+                (10, 10, 1, dec!(1500), false),
+                (20, 10, 1, dec!(-1000), false),
+            ],
+            (dec!(500), z),
+        ),
+        (
+            "deux gestes le même jour : aucun effet de l'un sur l'autre",
+            vec![
+                (10, 10, 1, dec!(1000), false),
+                (11, 11, 1, dec!(-500), false),
+                (20, 10, 1, dec!(-1000), false),
+            ],
+            (z, dec!(500)),
+        ),
+        (
+            "un reste d'arrondi ne compte pas",
+            vec![
+                (10, 10, 1, dec!(1000), false),
+                (20, 10, 1, dec!(-999.98), false),
+                (30, 10, 1, dec!(-1000), false),
+            ],
+            (dec!(0.02), dec!(1000)),
+        ),
+        (
+            "régularisation seule au 200, règlement annulé avec elle : effet admis, 0 et 0",
+            vec![
+                (20, 10, 1, dec!(1000), false),
+                (31, 10, 1, dec!(-1000), true),
+            ],
+            (z, z),
+        ),
+        (
+            "hors d'une famille, la contre-passation d'une vente reste au 235",
+            vec![(10, 0, 1, dec!(1000), false), (20, 0, 1, dec!(-1000), true)],
+            (dec!(1000), dec!(1000)),
+        ),
+    ] {
+        assert_eq!(chiffres_des_gestes(&ecritures), attendu, "{cas}");
+    }
 }

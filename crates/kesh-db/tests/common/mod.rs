@@ -170,6 +170,11 @@ const COLONNES_TVA: &[(&str, &str, &str)] = &[
         "DECIMAL(19,4) NULL",
     ),
     ("accounts", "default_vat_code_id", "BIGINT NULL"),
+    // Story 86-3b (`20261218000002_journal_line_vat_activity`, P6) : l'activité
+    // d'une ligne d'exportation, que `insert_lines` écrit et `LINE_COLUMNS` lit
+    // toujours ; sans clé étrangère (la table des activités n'existe pas dans ces
+    // bases) ni contrainte : le semis n'écrit que des lignes sans activité.
+    ("journal_entry_lines", "vat_activity_id", "BIGINT NULL"),
 ];
 
 /// Les deux colonnes de `20261210000001_account_freezes` (Story 88-1a) que le
