@@ -7200,6 +7200,7 @@ supplier-invoices-line-price-net = Prix HT
 supplier-invoices-line-price-gross = Prix TTC
 supplier-invoices-line-vat-code-label = Code TVA, ligne { $n }
 supplier-invoices-line-vat-rate-label = Taux de TVA, ligne { $n }
+supplier-invoices-line-vat-none = Sans TVA
 supplier-invoices-line-vat-amount = TVA facturée (facultatif)
 supplier-invoices-line-vat-expected = attendue : { $amount }
 supplier-invoices-line-account-label = Compte de charge

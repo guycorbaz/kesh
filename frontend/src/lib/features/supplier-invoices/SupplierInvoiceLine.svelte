@@ -299,7 +299,8 @@
 					>
 						<!-- Story 85-4b (AC-18), 85-7b (AC-13) : toutes les options à la forme de la locale
 						     (`libelleTaux`, `libelleTauxHorsDate`, qui reçoit le taux BRUT). -->
-						<option value="0">{libelleTaux('0', locale)}</option>
+						<!-- #1765 : « Sans TVA », et non « 0 % », qu'un taux exonéré à 0,00 % porte aussi. -->
+						<option value="0">{i18nMsg('supplier-invoices-line-vat-none', 'Sans TVA')}</option>
 						{#each extraRates as r (r)}
 							<option value={r}>{libelleTauxHorsDate(r, ratesDate, locale)}</option>
 						{/each}

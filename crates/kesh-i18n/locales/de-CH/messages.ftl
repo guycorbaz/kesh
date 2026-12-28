@@ -7097,6 +7097,7 @@ supplier-invoices-line-price-net = Preis exkl. MWST
 supplier-invoices-line-price-gross = Preis inkl. MWST
 supplier-invoices-line-vat-code-label = MWST-Code, Zeile { $n }
 supplier-invoices-line-vat-rate-label = MWST-Satz, Zeile { $n }
+supplier-invoices-line-vat-none = Ohne MWST
 supplier-invoices-line-vat-amount = Fakturierte MWST (optional)
 supplier-invoices-line-vat-expected = erwartet: { $amount }
 supplier-invoices-line-account-label = Aufwandkonto

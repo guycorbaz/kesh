@@ -7098,6 +7098,7 @@ supplier-invoices-line-price-net = Prezzo IVA escl.
 supplier-invoices-line-price-gross = Prezzo IVA incl.
 supplier-invoices-line-vat-code-label = Codice IVA, riga { $n }
 supplier-invoices-line-vat-rate-label = Aliquota IVA, riga { $n }
+supplier-invoices-line-vat-none = Senza IVA
 supplier-invoices-line-vat-amount = IVA fatturata (facoltativo)
 supplier-invoices-line-vat-expected = attesa: { $amount }
 supplier-invoices-line-account-label = Conto di costo

@@ -7103,6 +7103,7 @@ supplier-invoices-line-price-net = Price excl. VAT
 supplier-invoices-line-price-gross = Price incl. VAT
 supplier-invoices-line-vat-code-label = VAT code, line { $n }
 supplier-invoices-line-vat-rate-label = VAT rate, line { $n }
+supplier-invoices-line-vat-none = No VAT
 supplier-invoices-line-vat-amount = Invoiced VAT (optional)
 supplier-invoices-line-vat-expected = expected: { $amount }
 supplier-invoices-line-account-label = Expense account
