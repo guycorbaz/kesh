@@ -958,3 +958,53 @@ describe('fiche fournisseur — un refus effacé par la relecture se dit (#1019)
 		});
 	}
 });
+
+// Revue P1 de la 120-4a (M1) : un échec ne périme rien, et un geste prend son rang à son départ.
+describe('fiche fournisseur — une relecture valable n’est pas jetée (#1018)', () => {
+	const payee = () => inv({ ...PAID, sourceDocument: DOC });
+
+	it('séquence A : une relecture plus récente qui échoue ne périme pas la précédente', async () => {
+		const lente = retenue<SupplierInvoiceResponse>();
+		getMock
+			.mockResolvedValueOnce(inv({ sourceDocument: DOC }))
+			.mockReturnValueOnce(lente.promise)
+			.mockRejectedValueOnce(LOST);
+		payMock.mockRejectedValue(LOST);
+		detachMock.mockRejectedValue(LOST);
+		const v = render(Page);
+		await GESTURES[0].act(v);
+		await waitFor(() => expect(getMock).toHaveBeenCalledTimes(2));
+		await GESTURES[6].act(v);
+		await waitFor(() =>
+			expect(v.getByTestId('supplier-unknown-outcome').getAttribute('data-outcome')).toBe(
+				'reread-failed',
+			),
+		);
+		lente.resolve(payee());
+		await waitFor(() =>
+			expect(v.getByTestId('supplier-invoice-status').textContent?.trim()).toBe('Payée'),
+		);
+		await waitFor(() =>
+			expect(v.getByTestId('supplier-unknown-outcome').getAttribute('data-outcome')).toBe('verify'),
+		);
+	});
+
+	it('séquence B : la réponse d’un geste parti avant la relecture ne la périme pas', async () => {
+		const detachement = retenue<SupplierInvoiceResponse>();
+		const lente = retenue<SupplierInvoiceResponse>();
+		getMock.mockResolvedValueOnce(inv({ sourceDocument: DOC })).mockReturnValueOnce(lente.promise);
+		detachMock.mockReturnValueOnce(detachement.promise);
+		payMock.mockRejectedValue(LOST);
+		const v = render(Page);
+		await GESTURES[6].act(v);
+		await GESTURES[0].act(v);
+		await waitFor(() => expect(getMock).toHaveBeenCalledTimes(2));
+		// Calculée avant le paiement : la facture sans document, encore à payer.
+		detachement.resolve(inv());
+		await waitFor(() => expect(v.queryByTestId('supplier-invoice-document-name')).toBeNull());
+		lente.resolve(inv(PAID));
+		await waitFor(() =>
+			expect(v.getByTestId('supplier-invoice-status').textContent?.trim()).toBe('Payée'),
+		);
+	});
+});
