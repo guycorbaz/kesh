@@ -35,9 +35,13 @@
 		type SidebarTouch,
 	} from '$lib/shared/utils/sidebar-accordion';
 
-	type NavItem =
+	type NavItem = (
 		| { i18nKey: string; fallback: string; href: string }
-		| { label: string; href: string };
+		| { label: string; href: string }
+	) & {
+		/** Entrée du Comptable et de l'Administrateur, gardée à sa place dans `items` (#2176). */
+		comptable?: true;
+	};
 
 	let { children } = $props();
 
@@ -153,7 +157,7 @@
 			// traduits par la story 23-3b — la note qui reportait l'i18n « à v0.2 » est levée.)
 			items: [
 				{ i18nKey: 'nav-journal-entries', fallback: 'Écritures', href: '/journal-entries' },
-				{ i18nKey: 'nav-reconciliation', fallback: 'Réconciliation', href: '/reconciliation' },
+				{ i18nKey: 'nav-reconciliation', fallback: 'Réconciliation', href: '/reconciliation', comptable: true },
 				// Story 15-1c-i (#518) — l'écran des postes ouverts (lettrage).
 				{ i18nKey: 'nav-open-items', fallback: 'Postes ouverts', href: '/open-items' },
 				{ i18nKey: 'nav-reports', fallback: 'Rapports', href: '/reports' },
@@ -267,7 +271,7 @@
 	/** Les entrées qu'un groupe offre au rôle : le rendu et la page courante lisent la même liste. */
 	function entreesVisibles(group: NavGroup): NavItem[] {
 		return [
-			...group.items,
+			...group.items.filter((item) => !item.comptable || isComptablePlus),
 			...(isComptablePlus ? (group.comptableOnly ?? []) : []),
 			...(isAdmin ? (group.adminOnly ?? []) : []),
 		];
