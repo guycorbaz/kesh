@@ -4068,3 +4068,249 @@ async fn s1188_facture_sans_echeance_due_on_null(pool: MySqlPool) {
         json!({ "nextLevel": 1, "dueOn": null })
     );
 }
+
+// ─── Story 120-2 (#2273) — un envoi reçu va à son terme, même si le client est parti ───
+
+/// Un faux serveur SMTP qui reçoit le message, puis tarde 1,5 s avant de répondre `fin`, et
+/// un vrai mailer branché dessus. Pendant ce délai, l'e-mail est remis et Kesh l'ignore
+/// encore : c'est la fenêtre où un client qui partait laissait un envoi sans trace.
+async fn serveur_lent(fin: &str) -> (common::faux_serveur_smtp::FauxServeurSmtp, Arc<dyn Mailer>) {
+    use common::faux_serveur_smtp::{FauxServeurSmtp, Reponse, Script};
+    let serveur = FauxServeurSmtp::demarrer(vec![Script {
+        data_fin: Reponse::Apres(Duration::from_millis(1500), Box::new(Reponse::ligne(fin))),
+        ..Script::default()
+    }])
+    .await;
+    let mailer = smtp_mailer_de_test(serveur.port(), kesh_api::mail::Echeances::default());
+    (serveur, mailer)
+}
+
+/// Lance `requete`, attend que `serveur` ait reçu `messages` messages, puis coupe la
+/// connexion comme un navigateur qu'on ferme : la réponse SMTP du dernier n'est pas partie.
+async fn couper_apres_remise(
+    requete: reqwest::RequestBuilder,
+    serveur: &common::faux_serveur_smtp::FauxServeurSmtp,
+    messages: usize,
+) {
+    let tache = tokio::spawn(requete.send());
+    for _ in 0..1500 {
+        if serveur.donnees().len() >= messages {
+            break;
+        }
+        assert!(!tache.is_finished(), "réponse reçue avant la coupure");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert_eq!(serveur.donnees().len(), messages, "message(s) remis");
+    tache.abort();
+    assert!(
+        tache.await.is_err_and(|e| e.is_cancelled()),
+        "la requête est coupée avant sa réponse"
+    );
+}
+
+/// Une ligne d'audit : son auteur, sa clé d'API éventuelle et ses détails.
+#[derive(Debug, sqlx::FromRow)]
+struct LigneAudit {
+    user_id: i64,
+    actor_api_key_id: Option<i64>,
+    details_json: Option<serde_json::Value>,
+}
+
+/// **Toutes** les lignes d'audit `action` d'une facture : la longueur prouve « exactement une ».
+async fn audits_de(pool: &MySqlPool, action: &str, invoice_id: i64) -> Vec<LigneAudit> {
+    sqlx::query_as(
+        "SELECT user_id, actor_api_key_id, details_json FROM audit_log \
+         WHERE action = ? AND entity_type = 'invoice' AND entity_id = ? ORDER BY id",
+    )
+    .bind(action)
+    .bind(invoice_id)
+    .fetch_all(pool)
+    .await
+    .unwrap()
+}
+
+/// Comme [`audits_de`], en laissant 10 s à l'enregistrement pour paraître. L'audit est écrit
+/// dans la transaction du marquage : quand il est là, le marquage l'est aussi.
+async fn attendre_audits(pool: &MySqlPool, action: &str, invoice_id: i64) -> Vec<LigneAudit> {
+    for _ in 0..100 {
+        let lignes = audits_de(pool, action, invoice_id).await;
+        if !lignes.is_empty() {
+            return lignes;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    Vec::new()
+}
+
+fn requete_envoi(app: &TestApp, jeton: &str, invoice_id: i64) -> reqwest::RequestBuilder {
+    app.client
+        .post(app.url(&format!("/api/v1/invoices/{invoice_id}/send-email")))
+        .bearer_auth(jeton)
+        .json(&json!({ "subject": "Facture", "body": "Voici la facture." }))
+}
+
+/// AC-1 — la facture porte sa date d'envoi, son destinataire et une ligne d'audit.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s1202_facture_client_parti_l_envoi_est_enregistre(pool: MySqlPool) {
+    let (admin_id, _, invoice_id) = seed_sendable(&pool).await;
+    let (serveur, mailer) = serveur_lent("250 2.0.0 Queued").await;
+    let app = spawn_app_avec_mailer(pool.clone(), mailer, true, 20).await;
+    let token = login(&app, "admin", TEST_ADMIN_PASSWORD).await;
+
+    couper_apres_remise(requete_envoi(&app, &token, invoice_id), &serveur, 1).await;
+    assert_eq!(
+        fetch_emailed(&pool, invoice_id).await,
+        (None, None),
+        "sonde : la réponse SMTP tardait encore à la coupure"
+    );
+
+    let audits = attendre_audits(&pool, "invoice.emailed", invoice_id).await;
+    assert_eq!(audits.len(), 1, "une ligne d'audit : {audits:?}");
+    assert_eq!(audits[0].user_id, admin_id);
+    assert_eq!(audits[0].actor_api_key_id, None);
+    let (quand, a_qui) = fetch_emailed(&pool, invoice_id).await;
+    assert!(quand.is_some(), "date d'envoi");
+    assert_eq!(a_qui.as_deref(), Some("pia@example.ch"));
+    assert_eq!(serveur.donnees().len(), 1, "un seul message");
+}
+
+/// AC-8 — l'auteur d'un appel par clé d'API, coupé, reste la clé.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s1202_facture_par_cle_client_parti_l_audit_nomme_la_cle(pool: MySqlPool) {
+    let (admin_id, _, invoice_id) = seed_sendable(&pool).await;
+    let (serveur, mailer) = serveur_lent("250 2.0.0 Queued").await;
+    let app = spawn_app_avec_mailer(pool.clone(), mailer, true, 20).await;
+    let token = login(&app, "admin", TEST_ADMIN_PASSWORD).await;
+    let (cle, secret) = common::audit_traces::create_key_via_http(
+        &app.client,
+        &app.base_url,
+        &token,
+        "envoi",
+        "read-write",
+    )
+    .await;
+
+    couper_apres_remise(requete_envoi(&app, &secret, invoice_id), &serveur, 1).await;
+
+    let audits = attendre_audits(&pool, "invoice.emailed", invoice_id).await;
+    assert_eq!(audits.len(), 1, "une ligne d'audit : {audits:?}");
+    assert_eq!(audits[0].user_id, admin_id);
+    assert_eq!(audits[0].actor_api_key_id, Some(cle));
+}
+
+/// AC-2 — un rappel seul : le rappel et une ligne d'audit.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s1202_rappel_client_parti_le_rappel_est_enregistre(pool: MySqlPool) {
+    let (admin_id, company_id, invoice_id) = seed_sendable(&pool).await;
+    seed_dunning(&pool, company_id).await;
+    let (serveur, mailer) = serveur_lent("250 2.0.0 Queued").await;
+    let app = spawn_app_avec_mailer(pool.clone(), mailer, true, 20).await;
+    let token = login(&app, "admin", TEST_ADMIN_PASSWORD).await;
+
+    let requete = app
+        .client
+        .post(app.url(&format!("/api/v1/invoices/{invoice_id}/reminders/send")))
+        .bearer_auth(&token)
+        .json(&json!({ "levelNumber": 1, "subject": "Rappel", "body": "Corps." }));
+    couper_apres_remise(requete, &serveur, 1).await;
+    assert_eq!(
+        reminder_count(&pool, invoice_id).await,
+        0,
+        "sonde : la réponse SMTP tardait encore à la coupure"
+    );
+
+    let audits = attendre_audits(&pool, "invoice.reminder_sent", invoice_id).await;
+    assert_eq!(audits.len(), 1, "une ligne d'audit : {audits:?}");
+    assert_eq!(audits[0].user_id, admin_id);
+    let details = audits[0].details_json.as_ref().unwrap();
+    assert!(details["recordFailed"].is_null(), "{details}");
+    assert_eq!(reminder_count(&pool, invoice_id).await, 1);
+    assert_eq!(serveur.donnees().len(), 1, "un seul message");
+}
+
+/// AC-3 — un lot de trois coupé pendant l'envoi de la deuxième : la première et la deuxième
+/// sont enregistrées, la troisième ne part pas. Le lot relancé n'envoie que la troisième.
+///
+/// Quota de 5 : deux jetons pris par le premier lot, il en reste trois, juste assez pour le
+/// second. Si la troisième facture avait consommé le sien, il rendrait `429`.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s1202_lot_client_parti_la_facture_en_vol_est_enregistree_les_suivantes_non(
+    pool: MySqlPool,
+) {
+    let ids = seed_lot_de_trois(&pool).await;
+    echues_il_y_a_30_jours(&pool).await;
+    let (serveur, mailer) = serveur_lent("250 2.0.0 Queued").await;
+    let app = spawn_app_avec_mailer(pool.clone(), mailer, true, 5).await;
+    let token = login(&app, "admin", TEST_ADMIN_PASSWORD).await;
+
+    let requete = app
+        .client
+        .post(app.url("/api/v1/dunning/reminders/send-batch"))
+        .bearer_auth(&token)
+        .json(&json!({ "invoiceIds": ids }));
+    couper_apres_remise(requete, &serveur, 2).await;
+    assert_eq!(
+        reminder_count(&pool, ids[1]).await,
+        0,
+        "sonde : la réponse SMTP tardait encore à la coupure"
+    );
+
+    let audits = attendre_audits(&pool, "invoice.reminder_sent", ids[1]).await;
+    assert_eq!(audits.len(), 1, "la facture en vol : {audits:?}");
+    // Le temps qu'aurait eu la troisième de partir.
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    assert_eq!(serveur.donnees().len(), 2, "la troisième n'est pas partie");
+    for (id, attendu) in [(ids[0], 1), (ids[1], 1), (ids[2], 0)] {
+        assert_eq!(reminder_count(&pool, id).await, attendu, "rappels de {id}");
+        let audits = audits_de(&pool, "invoice.reminder_sent", id).await;
+        assert_eq!(audits.len() as i64, attendu, "audits de {id} : {audits:?}");
+    }
+
+    let second = lot(&app, &token, &ids).await;
+    let acceptees = second["accepted"].as_array().unwrap();
+    assert_eq!(acceptees.len(), 1, "{second}");
+    assert_eq!(acceptees[0]["invoiceId"], ids[2], "{second}");
+    assert_eq!(
+        echecs(&second),
+        [
+            (ids[0], "REMINDER_NOT_DUE_YET".to_string(), false),
+            (ids[1], "REMINDER_NOT_DUE_YET".to_string(), false),
+        ]
+    );
+    assert_eq!(serveur.donnees().len(), 3, "un message par facture");
+    for id in &ids {
+        assert_eq!(reminder_count(&pool, *id).await, 1, "un rappel par facture");
+    }
+}
+
+/// AC-5 — le serveur d'envoi refuse après le départ du client : rien n'est marqué, et le
+/// journal nomme le geste et l'erreur, que plus aucune réponse HTTP ne porte.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s1202_client_parti_l_echec_smtp_est_au_journal(pool: MySqlPool) {
+    let capture = common::capture_trace::CaptureTrace::installer();
+    let (_, _, invoice_id) = seed_sendable(&pool).await;
+    let (serveur, mailer) = serveur_lent("550 5.7.1 Refus").await;
+    let app = spawn_app_avec_mailer(pool.clone(), mailer, true, 20).await;
+    let token = login(&app, "admin", TEST_ADMIN_PASSWORD).await;
+
+    couper_apres_remise(requete_envoi(&app, &token, invoice_id), &serveur, 1).await;
+
+    let attendus = [
+        "ERROR",
+        "geste=envoi d'une facture par e-mail",
+        "Échec envoi email SMTP",
+    ];
+    for _ in 0..100 {
+        if capture
+            .evenements()
+            .iter()
+            .any(|e| attendus.iter().all(|f| e.contains(f)))
+        {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    capture.exiger_ensemble(&attendus);
+    assert_eq!(fetch_emailed(&pool, invoice_id).await, (None, None));
+    assert_eq!(count_audit_emailed(&pool, invoice_id).await, 0);
+}
