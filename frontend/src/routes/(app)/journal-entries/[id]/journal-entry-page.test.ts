@@ -1904,7 +1904,7 @@ describe('fiche d’écriture — pièces justificatives (41-5)', () => {
 // par le catalogue. `keysAsked` est un `Set` de module jamais vidé, et le formulaire d'édition demande
 // les mêmes clés : le test le vide avant son rendu et reste en lecture (aucun clic sur `edit-entry`).
 describe('fiche d’écriture — libellés traduits (114-6, #1778)', () => {
-	it('les quatre en-têtes et les cinq voisins demandent leur clé ; la cellule « Total » reste en dur', async () => {
+	it('les quatre en-têtes, les cinq voisins et la cellule « Total » demandent leur clé', async () => {
 		const e = entry();
 		e.lines[0].projectId = 3;
 		keysAsked.clear();
@@ -1919,11 +1919,13 @@ describe('fiche d’écriture — libellés traduits (114-6, #1778)', () => {
 			'common-loading',
 			'journal-entries-col-date',
 			'journal-entries-col-journal',
-			'journal-entries-col-description'
+			'journal-entries-col-description',
+			// #2224 : la ligne des sommes a sa clé propre.
+			'journal-entry-detail-total-row'
 		]) {
 			expect(keysAsked.has(key), key).toBe(true);
 		}
-		// Q6 : `journal-entries-col-total` vaut « Betrag » en de-CH ; la ligne des sommes reste en dur (#2224).
+		// `journal-entries-col-total` vaut « Betrag » en de-CH : elle ne convient pas à la ligne des sommes.
 		expect(keysAsked.has('journal-entries-col-total')).toBe(false);
 		expect(screen.queryByTestId('journal-entry-fields')).toBeNull();
 	});
