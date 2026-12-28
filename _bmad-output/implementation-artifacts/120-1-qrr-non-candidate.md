@@ -1,6 +1,6 @@
 # Story 120-1 : une référence QR qui désigne une facture de Kesh écarte la règle d'affectation (#2092)
 
-Status: draft
+Status: in-progress
 
 *Fiche rédigée le 2026-12-28 (Opus 5.6), équivalent de `bmad-create-story` sans interaction, code lu à `35b3704f0` (branche `epic/120-bugs`). Fichier d'epic : `_bmad-output/planning-artifacts/epic-120-bugs-vague-2.md`. Rien n'a été compilé ni exécuté à la rédaction : aucun test n'a été vu rouge. Release visée : v0.32.0 (provisoire). Sans migration, sans changement d'écriture ni de TVA. ⚠️ Le contrat de l'API change : une raison de refus et un avis neufs (AC-9).*
 
@@ -51,14 +51,14 @@ Chemins : `RS` = `crates/kesh-api/src/routes/reconciliation.rs` ; `M` = `crates/
 
 ### Les gestes, pour le manuel
 
-Une liste courte, écrite **une seule fois**. Chaque geste existe déjà et a été relu au code ; T-g et T-h les jouent.
+Une liste courte, écrite **une seule fois**. Chaque geste existe déjà et a été relu au code. Les tests en jouent une partie : T-f, l'écriture manuelle et l'éclatement ; T-g, le règlement depuis la fiche puis le rattachement (paiement partiel, paiement tardif) ; T-h, le passage par le 2030 puis le règlement par ce compte (paiement anticipé, paiement supérieur) ; T-i, *Annuler le solde*. Les autres lignes ne sont pas jouées, en particulier l'annulation d'un règlement puis la reprise de la première ligne.
 
 | Ce que le paiement est | Geste |
 |---|---|
-| **Un paiement déjà enregistré** | *Rattacher à une écriture existante*. S'il n'y est pas proposé (autre montant, autre compte), n'écrivez rien de plus : annulez le règlement depuis la fiche (\S annuler-reglement), puis suivez la ligne qui convient |
+| **Ce virement est déjà saisi dans Kesh** (un règlement ou une écriture faits pour lui) | *Rattacher à une écriture existante*. S'il n'y est pas proposé, annulez ce règlement depuis la fiche (\S annuler-reglement), ou contre-passez cette écriture (\S contre-passation), puis suivez la ligne qui convient. Un règlement en espèces, ou déjà rapproché d'une autre transaction, est un autre paiement : ne l'annulez pas |
 | **Cette facture, en partie ou en retard** | *Enregistrer un règlement* sur sa fiche, par *Virement bancaire* sur le compte qui a reçu l'argent, à la date du paiement ; puis *Rattacher à une écriture existante* |
 | **Cette facture, à un petit écart près** | *Régler des factures…* (conditions : \S reglement-groupe) |
-| **Cette facture, payée nettement en trop, ou avant sa date** | *Écriture manuelle* de tout le paiement vers **2030 « Acomptes de clients »** ; puis *Enregistrer un règlement* sur la fiche, par *Espèces ou autre compte* et ce compte 2030, à la date du paiement, ou à celle de la facture si elle est postérieure. Le surplus reste au 2030 : vous le devez au client |
+| **Cette facture, payée nettement en trop, ou avant sa date** | *Écriture manuelle* de tout le paiement vers **2030 « Acomptes de clients »** (à créer s'il manque, \S reglement-groupe) ; puis *Enregistrer un règlement* sur la fiche, par *Espèces ou autre compte* et ce compte 2030, à la date du paiement, ou à celle de la facture si elle est postérieure. Le surplus reste au 2030 : vous le devez au client |
 | **Plusieurs factures d'un seul virement** | *Régler des factures…* |
 | **Une autre facture, avec une ancienne référence** (ordre permanent) | suivez pour cette autre facture la ligne qui convient, et faites corriger la référence par le client |
 | **Une facture pas encore émise** | *Écriture manuelle* vers le 2030 ; réglez la facture par ce compte une fois validée |
@@ -67,7 +67,7 @@ Une liste courte, écrite **une seule fois**. Chaque geste existe déjà et a é
 | **Une facture au reste soldé sans paiement** | *Annuler le solde* sur la fiche (\S annuler-reglement), puis suivez la ligne qui convient |
 | **Une facture en brouillon** | validez-la, rechargez la page, puis suivez la ligne qui convient |
 
-La première ligne passe avant toutes les autres : le manuel le dit en tête de liste (« Contrôlez d'abord que le paiement n'est pas déjà enregistré »).
+La première ligne passe avant toutes les autres : le manuel le dit en tête de liste (« Contrôlez d'abord que ce virement même n'est pas déjà saisi dans Kesh »).
 
 Relu au code et au manuel :
 - le **2030** est déjà le compte que le manuel nomme pour le trop-perçu d'un client (`reconciliation-bancaire.tex:246`, `% R1243`) : passif à court terme, à créer, car les plans livrés ne l'ont pas. Le manuel y renvoie, il ne le redit pas ;
@@ -234,6 +234,7 @@ Aucune question ouverte. Q1 (ordre permanent portant l'ancienne référence d'un
 | 2026-12-28 | Validation, passe 1 (complète) : 0 CRITICAL, 0 HIGH, 4 MEDIUM, 7 LOW, tous remédiés. Paiement anticipé séparé du tardif, reste soldé en perte distingué du double paiement, parcours complets jusqu'au règlement, AC-10 satisfaisable ; textes écrits dans les quatre langues. |
 | 2026-12-28 | Validation, passe 2 (ciblée) : 0 CRITICAL, 0 HIGH, 4 MEDIUM, 8 LOW, tous remédiés. **Premier recyclage** : les quatre MEDIUM viennent des textes et parcours de la passe 1. **Variante simple** retenue : l'avis dit le fait et l'état, sans diagnostic ni geste ; les cas vont au manuel, une fois ; un seul compte, le 2030 déjà nommé au manuel, remplace le compte d'attente et l'éclatement. Q1 tranchée par Guy (D6). |
 | 2026-12-28 | Validation, passe 3 (complète) : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 4 LOW, texte seul, tous remédiés. La liste des gestes tient en une ligne par cas ; un règlement déjà saisi qui ne se rattache pas s'annule d'abord. |
+| 2026-12-28 | Validation, passe 4 (ciblée) : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 3 LOW, texte seul, tous remédiés. La première ligne ne vise que **ce virement même** : le règlement d'un autre paiement ne s'annule pas ; le 2030 est « à créer s'il manque » ; ce que jouent T-f à T-i est dit exactement. |
 
 ## Dev Agent Record
 
