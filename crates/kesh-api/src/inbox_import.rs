@@ -30,7 +30,8 @@
 //! - Toute entrée `failed[]` porte `details.movedTo`, le nom sous lequel le
 //!   fichier a été rangé dans `failed/` ([`move_to_failed`]), **fusionné** aux
 //!   autres champs de `details` (`FILE_TOO_LARGE` garde `byteSize`, `maxBytes`).
-//! - Un document impossible à **enregistrer** porte aussi `keepFile: true`
+//! - Un document impossible à **enregistrer**, ou le doublon d'un document dont
+//!   la copie archivée manque ou est altérée, porte aussi `keepFile: true`
 //!   (Story 120-7c) : le fichier déposé est sain, l'écran dit de le garder.
 //! - Un `DUPLICATE` nomme le document déjà importé ([`duplicate_details`]) :
 //!   `existingDocumentId`, `existingStatus`, `supplierInvoiceId`. Aux deux sites
@@ -270,6 +271,27 @@ fn duplicate_details(existing: Option<&ImportedSupplierInvoice>) -> Option<serde
             "supplierInvoiceId": e.supplier_invoice_id,
         })
     })
+}
+
+/// Story 120-7c — [`duplicate_details`], plus `keepFile` quand la copie archivée
+/// du document manque ou est altérée : le fichier déposé est alors peut-être la
+/// seule copie saine, l'écran dit de le garder. Rien n'est réparé d'office : seul
+/// un document retiré de la liste l'est, à sa réactivation.
+fn details_du_doublon(
+    documents_root: &Path,
+    existing: Option<&ImportedSupplierInvoice>,
+) -> Option<serde_json::Value> {
+    let mut details = duplicate_details(existing)?;
+    let intacte = existing.is_some_and(|e| {
+        document_storage::document_is_intact(documents_root, &e.storage_path, &e.file_hash)
+    });
+    if !intacte {
+        tracing::warn!(
+            "inbox import: doublon d'un document dont le fichier archivé manque ou est altéré"
+        );
+        details["keepFile"] = serde_json::Value::Bool(true);
+    }
+    Some(details)
 }
 
 /// Story 34-9 (AC-1, C-e342-10) — relit le document d'un doublon par son
@@ -628,7 +650,7 @@ async fn process_one_file(
             // leur empreinte qui a trouvé la ligne. `restore_document`, non
             // `store_document`, qui nommerait le fichier d'après l'extension
             // reçue (`.jpeg` redéposé en `.jpg`).
-            let synchronisation = match document_storage::restore_document(
+            let en_panne = match document_storage::restore_document(
                 documents_root,
                 &existing.storage_path,
                 &bytes[..],
@@ -646,7 +668,7 @@ async fn process_one_file(
                     }
                     // Même « intacte », la copie a pu être rétablie par un passage
                     // dont la synchronisation avait échoué.
-                    document_storage::sync_documents_dir(documents_root)
+                    synchronisation_en_panne(document_storage::sync_documents_dir(documents_root))
                 }
                 Err(e) => {
                     // Rien n'est réactivé et l'original est gardé dans `failed/`.
@@ -732,7 +754,7 @@ async fn process_one_file(
                     .await
                     .map_err(|e| AppError::Database(map_db_error(e)))?;
                 let moved_to =
-                    ranger_apres_import(path, failed_dir, file_name, &file_hash, synchronisation);
+                    ranger_apres_import(path, failed_dir, file_name, &file_hash, en_panne);
                 // Story v017-5 — le rapport dit le résultat de la relecture ;
                 // une ligne qui portait déjà un QR, `present`.
                 return Ok(FileOutcome::Accepted {
@@ -755,7 +777,7 @@ async fn process_one_file(
                 file_name,
                 &disambig,
                 ERR_DUPLICATE,
-                duplicate_details(relu.as_ref()),
+                details_du_doublon(documents_root, relu.as_ref()),
             );
         }
         Some(existing) => {
@@ -767,7 +789,7 @@ async fn process_one_file(
                 file_name,
                 &disambig,
                 ERR_DUPLICATE,
-                duplicate_details(Some(&existing)),
+                details_du_doublon(documents_root, Some(&existing)),
             );
         }
         None => {}
@@ -823,6 +845,7 @@ async fn process_one_file(
                 );
             }
         };
+    let en_panne = synchronisation_en_panne(synchronisation);
 
     // (8) Staging : INSERT imported_supplier_invoices (status='to_complete'),
     //     avec ou sans données QR (les sept colonnes « tout ou rien »).
@@ -861,7 +884,7 @@ async fn process_one_file(
                         file_name,
                         &disambig,
                         ERR_DUPLICATE,
-                        duplicate_details(relu.as_ref()),
+                        details_du_doublon(documents_root, relu.as_ref()),
                     )
                 }
                 DbError::DataLengthOrRange(_) => {
@@ -955,7 +978,7 @@ async fn process_one_file(
         .await
         .map_err(|e| AppError::Database(map_db_error(e)))?;
 
-    let moved_to = ranger_apres_import(path, failed_dir, file_name, &file_hash, synchronisation);
+    let moved_to = ranger_apres_import(path, failed_dir, file_name, &file_hash, en_panne);
     Ok(FileOutcome::Accepted {
         id: inserted.id,
         qr,
@@ -1160,13 +1183,41 @@ fn a_garder() -> serde_json::Value {
     serde_json::json!({ "keepFile": true })
 }
 
+/// Story 120-7c — la synchronisation du dossier des documents est-elle **en
+/// panne** ? Journalise dès qu'elle est connue, quoi qu'il advienne ensuite du
+/// fichier déposé ou de l'insertion. Un système de fichiers qui ne sait pas
+/// synchroniser un dossier n'est pas en panne.
+fn synchronisation_en_panne(synchronisation: std::io::Result<()>) -> bool {
+    match synchronisation {
+        Ok(()) => false,
+        Err(e) if document_storage::synchronisation_non_prise_en_charge(&e) => {
+            // Une fois par processus : ce montage répondra de même à chaque fichier.
+            static DIT: std::sync::Once = std::sync::Once::new();
+            DIT.call_once(|| {
+                tracing::warn!(
+                    "inbox import: le système de fichiers du dossier des documents ne sait pas \
+                     synchroniser un dossier ; les fichiers importés sont effacés normalement : {e}"
+                );
+            });
+            false
+        }
+        Err(e) => {
+            tracing::error!(
+                "inbox import: le dossier des documents n'a pas pu être synchronisé, le fichier \
+                 déposé ne sera pas effacé : {e}"
+            );
+            true
+        }
+    }
+}
+
 /// Story 120-7c (#2283) — sort du fichier déposé une fois son document
 /// enregistré en base. Le seul endroit qui efface un fichier importé.
 ///
 /// - Un **autre** fichier porte désormais ce nom (empreinte différente, lien,
 ///   ou lecture impossible) : laissé en place, le passage suivant le traitera.
-/// - Dossier des documents synchronisé, ou système de fichiers qui ne sait pas
-///   synchroniser un dossier : le fichier est effacé, la copie archivée fait foi.
+/// - Pas de panne ([`synchronisation_en_panne`]) : le fichier est effacé, la copie
+///   archivée fait foi.
 /// - Synchronisation en panne : la copie archivée peut se perdre à une coupure ;
 ///   le fichier est gardé dans `failed/`, sous le nom rendu.
 ///
@@ -1177,7 +1228,7 @@ fn ranger_apres_import(
     failed_dir: &Path,
     file_name: &str,
     file_hash: &str,
-    synchronisation: std::io::Result<()>,
+    en_panne: bool,
 ) -> Option<String> {
     match empreinte_du_fichier(path) {
         Ok(Some(empreinte)) if empreinte == file_hash => {}
@@ -1191,29 +1242,10 @@ fn ranger_apres_import(
             return None;
         }
     }
-    let panne = match synchronisation {
-        Ok(()) => None,
-        Err(e) if document_storage::synchronisation_non_prise_en_charge(&e) => {
-            // Une fois par processus : ce montage répondra de même à chaque fichier.
-            static DIT: std::sync::Once = std::sync::Once::new();
-            DIT.call_once(|| {
-                tracing::warn!(
-                    "inbox import: le système de fichiers du dossier des documents ne sait pas \
-                     synchroniser un dossier ; les fichiers importés sont effacés normalement : {e}"
-                );
-            });
-            None
-        }
-        Err(e) => Some(e),
-    };
-    let Some(e) = panne else {
+    if !en_panne {
         remove_inbox_file(path);
         return None;
-    };
-    tracing::error!(
-        "inbox import: document enregistré, mais le dossier des documents n'a pas pu être \
-         synchronisé : le fichier déposé est gardé dans failed/ : {e}"
-    );
+    }
     match move_to_failed(path, failed_dir, file_name, &file_hash[..8]) {
         Ok(nom) => nom,
         Err(e) => {
@@ -1447,7 +1479,13 @@ mod tests {
             let depose = dossier.path().join("a.pdf");
             std::fs::write(&depose, octets).unwrap();
 
-            let nom = ranger_apres_import(&depose, &failed, "a.pdf", &hash, synchronisation);
+            let nom = ranger_apres_import(
+                &depose,
+                &failed,
+                "a.pdf",
+                &hash,
+                synchronisation_en_panne(synchronisation),
+            );
 
             assert!(!depose.exists(), "{cas} : le fichier quitte le dossier");
             let attendu = garde.then(|| format!("a_{}.pdf", &hash[..8]));

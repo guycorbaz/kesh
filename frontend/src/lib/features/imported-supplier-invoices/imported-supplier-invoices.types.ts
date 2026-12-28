@@ -94,8 +94,9 @@ export interface AcceptedFile {
  * rangé dans `failed/` ; un `DUPLICATE` porte en plus `existingDocumentId`,
  * `existingStatus` et `supplierInvoiceId` (lus par {@link duplicateOf}).
  *
- * Story 120-7c — `details.keepFile` (`true`) : le document n'a pas pu être enregistré ; le
- * fichier déposé est sain et doit être gardé.
+ * Story 120-7c — `details.keepFile` (`true`) : le document n'a pas pu être enregistré, ou la
+ * copie enregistrée d'un `DUPLICATE` manque ou est altérée ; le fichier déposé est sain et doit
+ * être gardé.
  */
 export interface FailedFile {
 	fileName: string;
@@ -134,7 +135,7 @@ export interface InboxImportReport {
 	warnings: string[];
 }
 
-/** Story 120-7c — le fichier déposé est sain et à garder (échec d'enregistrement). */
+/** Story 120-7c — le fichier déposé est sain et à garder (échec d'enregistrement, ou doublon d'un document abîmé). */
 export function keepFileOf(f: FailedFile): boolean {
 	return f.details?.keepFile === true;
 }

@@ -537,7 +537,15 @@
 										>{i18nMsg('imported-supplier-invoices-report-duplicate-unknown', 'Déjà importé.')}</span
 									>
 								{/if}
-								{#if moved && !keepFileOf(row.failed)}
+								{#if moved && row.state === 'duplicate' && keepFileOf(row.failed)}
+									<p class="font-medium" data-testid="inbox-import-keep-file">
+										{i18nMsg(
+											'imported-supplier-invoices-report-keep-duplicate',
+											'La copie enregistrée par Kesh manque ou n’est plus celle d’origine. Votre fichier est sain : gardez-le. Il est dans failed/ sous le nom {$movedTo}. Pour rétablir le document, détachez-le de sa facture s’il y est joint, retirez-le de la liste, puis redéposez votre fichier.',
+											{ movedTo: isolateName(moved) },
+										)}
+									</p>
+								{:else if moved && !keepFileOf(row.failed)}
 									<span class="text-text-muted">
 										{i18nMsg(
 											'imported-supplier-invoices-report-moved-to',

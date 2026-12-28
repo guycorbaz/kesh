@@ -3598,6 +3598,7 @@ imported-supplier-invoices-report-duplicate-not-in-list = nicht mehr in der List
 imported-supplier-invoices-report-duplicate-not-in-list-reload-failed = nicht in der Liste unten, die nicht neu geladen werden konnte: notieren Sie diesen Bericht, dann aktualisieren Sie die Seite
 imported-supplier-invoices-report-refused = Abgelehnt:
 imported-supplier-invoices-report-moved-to = Die Datei wurde unter dem Namen {$movedTo} nach failed/ verschoben; löschen Sie sie von Hand.
+imported-supplier-invoices-report-keep-duplicate = Die von Kesh gespeicherte Kopie fehlt oder ist nicht mehr die ursprüngliche. Ihre Datei ist in Ordnung: Behalten Sie sie. Sie liegt in failed/ unter dem Namen {$movedTo}. Um das Dokument wiederherzustellen, lösen Sie es von seiner Rechnung, falls es damit verknüpft ist, entfernen Sie es aus der Liste und legen Sie Ihre Datei erneut ab.
 imported-supplier-invoices-report-keep-imported = Kesh konnte das Schreiben des Dokuments auf den Datenträger nicht bestätigen. Ihre Datei ist in Ordnung: Behalten Sie sie in failed/ unter dem Namen {$movedTo}, und lassen Sie den Dokumentenordner prüfen.
 imported-supplier-invoices-report-keep-refused = Kesh konnte dieses Dokument nicht speichern. Ihre Datei ist in Ordnung: Behalten Sie sie. Sie liegt in failed/ unter dem Namen {$movedTo}; legen Sie sie erneut ab, sobald der Dokumentenordner repariert ist.
 imported-supplier-invoices-report-skipped-unstable = wird noch geschrieben, im Ordner belassen: starten Sie den Import erneut
