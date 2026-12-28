@@ -9,8 +9,10 @@
 //! 1. chaque `.file_name()` de la production de `kesh-api`, par fichier et par
 //!    nombre. Un site neuf ou disparu fait rougir ; chaque fichier non exempté
 //!    emploie l'une des deux fonctions, hors de ses `use` ;
-//! 2. les noms d'entrées de zip : leur seule lecture (`zip_read.rs`), et
-//!    `entry_name` (`wise_imports.rs`), par où passe tout ce qui en sort.
+//! 2. les noms d'entrées de zip : leurs deux lectures, `.name()` (`zip_read.rs`,
+//!    relevés de Wise) et `.file_names()` (`admin_backup/import.rs`, sauvegarde),
+//!    et `zip_read::entry_name`, par où passe tout ce qui s'en montre ou s'en
+//!    enregistre.
 //!
 //! **Hors relevé, les tests** : les modules `#[cfg(test)]`, masqués, et
 //! `pre_upgrade_backup/tests.rs`, fichier de tests entier.
@@ -140,13 +142,38 @@ fn les_noms_d_entrees_de_zip_passent_par_entry_name() {
     }
     assert_eq!(wise.matches("refusal.entry").count(), 1);
     assert_eq!(wise.matches("csv.name").count(), 1);
-    assert_eq!(wise.matches("entry_name").count(), 4, "définition et sites");
-    let corps = wise
+    assert_eq!(wise.matches("entry_name").count(), 4, "import et sites");
+    let corps = zip
         .split("fn entry_name(")
         .nth(1)
         .and_then(|s| s.split("\n}").next())
         .expect("entry_name");
     assert!(corps.contains("is_hidden_in_line"), "{corps}");
+}
+
+/// Une sauvegarde importée : l'inventaire de ses entrées se lit en un seul
+/// endroit, et ses trois refus citent le nom par `entry_name`. Le nom brut sert
+/// aux seules comparaisons.
+#[test]
+fn les_noms_d_entrees_d_une_sauvegarde_passent_par_entry_name() {
+    let src = racine_crates().join("kesh-api/src");
+    let mut fichiers = Vec::new();
+    collecter(&src, &mut fichiers);
+    let lecteurs: Vec<String> = fichiers
+        .iter()
+        .filter(|f| source_assainie(&std::fs::read_to_string(f).unwrap()).contains(".file_names()"))
+        .map(|f| {
+            f.strip_prefix(&src)
+                .unwrap()
+                .to_string_lossy()
+                .replace('\\', "/")
+        })
+        .filter(|f| f != FICHIER_DE_TESTS)
+        .collect();
+    assert_eq!(lecteurs, ["admin_backup/import.rs"]);
+    let import = source_assainie(&lire("admin_backup/import.rs"));
+    assert_eq!(import.matches(".file_names()").count(), 1);
+    assert_eq!(import.matches("entry_name(nom)").count(), 3, "les refus");
 }
 
 #[test]

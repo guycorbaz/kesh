@@ -52,6 +52,7 @@ use crate::admin_backup::manifest::{BACKUP_FORMAT_VERSION, BackupFileMeta, Backu
 use crate::document_storage::{RestoreOutcome, document_is_intact, restore_document};
 use crate::errors::AppError;
 use crate::exports::metadata::sha256_hex;
+use crate::zip_read::entry_name;
 
 /// Borne de lecture de `manifest.json` (64 Mio).
 pub const MANIFEST_MAX_BYTES: u64 = 64 * 1024 * 1024;
@@ -232,7 +233,8 @@ pub(crate) fn parse_and_verify_avec_inventaire<R: Read + Seek>(
         for nom in &noms {
             if !attendus.contains(nom) {
                 return Err(invalide(format!(
-                    "entrée inattendue dans le backup : {nom}"
+                    "entrée inattendue dans le backup : {}",
+                    entry_name(nom)
                 )));
             }
         }
@@ -360,7 +362,10 @@ fn verifier_format_1(manifest: &BackupManifest, noms: &[String]) -> Result<(), A
         {
             // Nom de table = base du fichier ; rejeter les sous-chemins.
             if table.is_empty() || table.contains('/') {
-                return Err(invalide(format!("entrée data/ invalide : {nom}")));
+                return Err(invalide(format!(
+                    "entrée data/ invalide : {}",
+                    entry_name(nom)
+                )));
             }
         } else if nom == "files/" {
             has_files_dir = true;
@@ -373,7 +378,8 @@ fn verifier_format_1(manifest: &BackupManifest, noms: &[String]) -> Result<(), A
             ));
         } else {
             return Err(invalide(format!(
-                "entrée inattendue dans le backup : {nom}"
+                "entrée inattendue dans le backup : {}",
+                entry_name(nom)
             )));
         }
     }

@@ -53,6 +53,7 @@ Deux fonctions dans `A/document_storage.rs` (`pub(crate)`), tirées de `nom_de_l
 | `routes/provider_imports.rs:926, 952` (PayPal, Stripe) | rogne et coupe | `nettoyer_le_nom` ; repli `default_filename` |
 | `routes/wise_imports.rs:298-306`, fichier déposé | rogne et coupe | `nettoyer_le_nom` ; repli `DEFAULT_FILENAME` |
 | `routes/wise_imports.rs:384` `entry_name`, entrées du zip | contrôles remplacés par `?` | **garder les `?`** (`import_zip_noms_bornes` l'affirme) et retirer en plus les autres caractères de `is_hidden_in_line` ; `/` conservé, il situe l'entrée |
+| `admin_backup/import.rs`, entrées d'un `.keshbackup` (revue P1, L-1) | brut dans trois messages de refus | `entry_name`, déplacée dans `zip_read.rs`, aux trois messages ; le nom brut reste pour les comparaisons |
 | `routes/vat_return_documents.rs:144, 198` `nom_d_origine` | contrôles seuls | **rien ici** : « Hors périmètre » |
 | `routes/journal_entry_documents.rs:140`, `routes/invoice_original_pdf.rs:251` | fait | rien |
 | `inbox_import.rs:391`, dossier d'import | brut | voir ci-dessous |

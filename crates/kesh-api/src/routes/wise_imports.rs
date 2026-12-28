@@ -68,7 +68,6 @@ use axum::{Extension, Json};
 use rust_decimal::Decimal;
 use serde::Serialize;
 
-use kesh_core::text::is_hidden_in_line;
 use kesh_db::entities::bank_account::PROVIDER_WISE;
 use kesh_db::entities::bank_transaction::NewBankTransaction;
 use kesh_import::wise::{WiseCsv, WiseCsvError, WiseDirection, WiseRow, parse_wise_csv};
@@ -78,13 +77,14 @@ use crate::document_storage::nettoyer_le_nom;
 use crate::errors::AppError;
 use crate::middleware::auth::CurrentUser;
 use crate::routes::provider_imports::{
-    CurrencyReport, CurrencyStatement, DETAILS_MAX_CHARS, FILENAME_MAX_BYTES, ImportRequest,
-    ImportSource, LineDirection, NAME_MAX_CHARS, PROVIDER_TYPE_MAX_CHARS, ProviderGroup,
-    ProviderLine, TXID_COLUMN_MAX_CHARS, import_lines, load_balances, truncate_bytes,
-    truncate_chars,
+    CurrencyReport, CurrencyStatement, DETAILS_MAX_CHARS, ImportRequest, ImportSource,
+    LineDirection, NAME_MAX_CHARS, PROVIDER_TYPE_MAX_CHARS, ProviderGroup, ProviderLine,
+    TXID_COLUMN_MAX_CHARS, import_lines, load_balances, truncate_chars,
 };
 pub use crate::routes::provider_imports::{ImportWarning as FileWarning, WARNING_GAP};
-use crate::zip_read::{ZipRefusal, ZipRefusalReason, extract_csv_entries, looks_like_zip};
+use crate::zip_read::{
+    ZipRefusal, ZipRefusalReason, entry_name, extract_csv_entries, looks_like_zip,
+};
 
 /// Nom d'un fichier sans nom dans le formulaire.
 const DEFAULT_FILENAME: &str = "wise.csv";
@@ -376,21 +376,6 @@ fn csv_error(filename: &str, archive: Option<&str>, e: WiseCsvError) -> AppError
         reason,
         details,
     }
-}
-
-/// Le nom d'une entrée de zip, borné pour la réponse, la trace et
-/// `bank_imports.filename` (Story 39-11e, AC-1 et AC-3) : caractères de
-/// contrôle remplacés par `?`, autres caractères invisibles ou de sens
-/// d'écriture retirés (Story 120-7a, #2284), rogné à [`FILENAME_MAX_BYTES`] à la
-/// frontière d'un caractère (un nom de zip peut faire 65 535 octets). `/` reste :
-/// il situe l'entrée.
-fn entry_name(raw: &str) -> String {
-    let clean: String = raw
-        .chars()
-        .map(|c| if c.is_control() { '?' } else { c })
-        .filter(|c| !is_hidden_in_line(*c))
-        .collect();
-    truncate_bytes(&clean, FILENAME_MAX_BYTES)
 }
 
 /// Le refus d'une archive en `422 WISE_ZIP_INVALID` (Story 39-11e).
