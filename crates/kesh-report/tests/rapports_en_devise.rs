@@ -921,16 +921,7 @@ async fn charge_en_devise_mouvementee_dans_les_deux_sens(pool: MySqlPool) {
         "balance"
     );
 
-    let gl = ledger(
-        &pool,
-        &j,
-        ymd(2026, 1, 1),
-        ymd(2026, 12, 31),
-        None,
-        0,
-        None,
-    )
-    .await;
+    let gl = ledger(&pool, &j, ymd(2026, 1, 1), ymd(2026, 12, 31), None, 0, None).await;
     let g = section(&gl, charge);
     assert_eq!(
         (g.closing, g.closing_currency),

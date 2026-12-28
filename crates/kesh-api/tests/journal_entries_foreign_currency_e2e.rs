@@ -692,11 +692,29 @@ async fn put_changement_de_compte_d_une_ligne(pool: MySqlPool) {
     // (libellé, compte, ligne, refus attendu ou `None` pour 200, devise après)
     type Cas<'a> = (&'a str, i64, &'a Value, Option<&'a str>, Option<&'a str>);
     let cas: Vec<Cas> = vec![
-        ("USD sur un compte EUR", ctx.eur, &fx_usd, Some("FX_CURRENCY_MISMATCH"), None),
-        ("foreign sur un compte CHF", chf, &fx, Some("FX_ACCOUNT_IN_CHF"), None),
+        (
+            "USD sur un compte EUR",
+            ctx.eur,
+            &fx_usd,
+            Some("FX_CURRENCY_MISMATCH"),
+            None,
+        ),
+        (
+            "foreign sur un compte CHF",
+            chf,
+            &fx,
+            Some("FX_ACCOUNT_IN_CHF"),
+            None,
+        ),
         ("USD vers un autre USD", usd2, &fx, None, Some("USD")),
         ("USD vers CHF sans foreign", chf, &sans, None, None),
-        ("CHF vers USD sans foreign", ctx.usd, &sans, Some("ACCOUNT_REQUIRES_CURRENCY"), None),
+        (
+            "CHF vers USD sans foreign",
+            ctx.usd,
+            &sans,
+            Some("ACCOUNT_REQUIRES_CURRENCY"),
+            None,
+        ),
     ];
     for (libelle, cible, ligne, refus, devise) in cas {
         let mut body = corps(&ctx, cible, ligne.clone(), "1125.83");
@@ -764,8 +782,10 @@ async fn put_apres_reprise_d_un_cours_par_la_route(pool: MySqlPool) {
             ctx.app.base_url
         ))
         .bearer_auth(&ctx.jwt)
-        .json(&json!({ "currency": "USD", "kind": "month", "rateDate": "2026-03-01",
-            "version": 1, "publishedRate": "0.91194" }))
+        .json(
+            &json!({ "currency": "USD", "kind": "month", "rateDate": "2026-03-01",
+            "version": 1, "publishedRate": "0.91194" }),
+        )
         .send()
         .await
         .unwrap();

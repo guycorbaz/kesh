@@ -1100,15 +1100,7 @@ async fn modifier_un_solde_paypal(pool: MySqlPool) {
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn patch_rejuge_le_prestataire_sous_verrou(pool: MySqlPool) {
     let ctx = monter(&pool).await;
-    let autre = compte(
-        &pool,
-        ctx.seeded.company_id,
-        "1034",
-        "Asset",
-        None,
-        true,
-    )
-    .await;
+    let autre = compte(&pool, ctx.seeded.company_id, "1034", "Asset", None, true).await;
     let id = sqlx::query(
         "INSERT INTO bank_accounts (company_id, bank_name, iban, journal_account_id, is_primary) \
          VALUES (?, 'UBS', 'CH9300762011623852957', ?, FALSE)",
@@ -1157,11 +1149,13 @@ async fn patch_rejuge_le_prestataire_sous_verrou(pool: MySqlPool) {
         .await,
         "le PATCH doit attendre sur les réglages"
     );
-    sqlx::query("UPDATE bank_accounts SET provider = 'paypal', provider_account = 'x' WHERE id = ?")
-        .bind(id)
-        .execute(&mut *tenant)
-        .await
-        .unwrap();
+    sqlx::query(
+        "UPDATE bank_accounts SET provider = 'paypal', provider_account = 'x' WHERE id = ?",
+    )
+    .bind(id)
+    .execute(&mut *tenant)
+    .await
+    .unwrap();
     tenant.commit().await.unwrap();
 
     let (s, b) = task.await.unwrap();
@@ -1171,13 +1165,12 @@ async fn patch_rejuge_le_prestataire_sous_verrou(pool: MySqlPool) {
         "{b}"
     );
     assert_eq!(b["error"]["details"]["field"], "journalAccountId");
-    let (lien, version_lue): (Option<i64>, i32) = sqlx::query_as(
-        "SELECT journal_account_id, version FROM bank_accounts WHERE id = ?",
-    )
-    .bind(id)
-    .fetch_one(&pool)
-    .await
-    .unwrap();
+    let (lien, version_lue): (Option<i64>, i32) =
+        sqlx::query_as("SELECT journal_account_id, version FROM bank_accounts WHERE id = ?")
+            .bind(id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
     assert_eq!((lien, version_lue), (Some(ctx.chf), version), "inchangés");
 }
 
@@ -1199,13 +1192,12 @@ async fn put_d_un_solde_paypal_vers_une_devise_deja_prise(pool: MySqlPool) {
         .await;
     assert_eq!((s, code(&b)), (409, "PROVIDER_CURRENCY_DUPLICATE"), "{b}");
     assert_eq!(b["error"]["details"]["bankAccountId"], eur["id"]);
-    let (lien, version): (Option<i64>, i32) = sqlx::query_as(
-        "SELECT journal_account_id, version FROM bank_accounts WHERE id = ?",
-    )
-    .bind(usd["id"].as_i64().unwrap())
-    .fetch_one(&pool)
-    .await
-    .unwrap();
+    let (lien, version): (Option<i64>, i32) =
+        sqlx::query_as("SELECT journal_account_id, version FROM bank_accounts WHERE id = ?")
+            .bind(usd["id"].as_i64().unwrap())
+            .fetch_one(&pool)
+            .await
+            .unwrap();
     assert_eq!(lien, Some(ctx.usd), "rien de changé");
     assert_eq!(json!(version), usd["version"], "rien de changé");
 
