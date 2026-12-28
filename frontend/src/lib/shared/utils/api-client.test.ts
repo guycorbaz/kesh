@@ -1211,4 +1211,120 @@ describe('apiClient', () => {
 			expect(vi.getTimerCount()).toBe(0);
 		});
 	});
+
+	// --- Story 120-5b (#903) — pendant la fermeture pour inactivité, un 401 n'en change pas le motif ---
+
+	describe('Story 120-5b (#903) — un 401 pendant la fermeture pour inactivité', () => {
+		const ENVOI = '/api/v1/invoices/5/settlements';
+		const unauth = () => mockResponse(401, { error: { code: 'UNAUTHENTICATED', message: '' } });
+		const refreshOk = () => mockResponse(200, { expiresIn: 900 });
+		const meOk = () => mockResponse(200, { userId: 1, username: 'test', role: 'Admin', expiresIn: 900 });
+		const appels = (url: string) => mockFetch.mock.calls.filter((c: unknown[]) => c[0] === url);
+
+		let repondreRefresh: (r: Response) => void;
+		let repondreMe: (r: Response) => void;
+
+		beforeEach(() => {
+			authState.login({ userId: '1', username: 'test', role: 'Admin', expiresIn: 900 });
+			repondreRefresh = () => {};
+			repondreMe = () => {};
+			mockFetch.mockImplementation((url: string) => {
+				if (url === '/api/v1/auth/refresh') return new Promise<Response>((r) => (repondreRefresh = r));
+				if (url === '/api/v1/auth/me') return new Promise<Response>((r) => (repondreMe = r));
+				// 401 au premier appel, 200 ensuite : un rejeu se verrait.
+				return Promise.resolve(appels(url).length <= 1 ? unauth() : mockResponse(200, { ok: true }));
+			});
+		});
+
+		afterEach(async () => {
+			// Vide le renouvellement partagé (état du module), puis lève le drapeau.
+			repondreRefresh(unauth());
+			await new Promise((r) => setTimeout(r, 0));
+			repondreMe(unauth());
+			await new Promise((r) => setTimeout(r, 0));
+			authState.idleClosing = false;
+		});
+
+		/**
+		 * Une écriture refusée en 401, rendue une fois son renouvellement en vol. Dans un objet :
+		 * une promesse rendue nue par une fonction `async` serait attendue.
+		 */
+		async function envoiEnRenouvellement(): Promise<{ envoi: Promise<unknown> }> {
+			const envoi = apiClient.post(ENVOI, { amount: '10.00' });
+			envoi.catch(() => {});
+			await vi.waitFor(() => expect(appels('/api/v1/auth/refresh')).toHaveLength(1));
+			return { envoi };
+		}
+
+		it('un 401 ne lance aucun renouvellement et ne redirige pas', async () => {
+			authState.idleClosing = true;
+			const envoi = apiClient.post(ENVOI, { amount: '10.00' });
+			envoi.catch(() => {});
+			await new Promise((r) => setTimeout(r, 0));
+			expect(appels('/api/v1/auth/refresh')).toHaveLength(0);
+			await expect(envoi).rejects.toMatchObject({ code: 'UNAUTHENTICATED', status: 401 });
+			expect(appels(ENVOI)).toHaveLength(1);
+			expect(locationReplaceMock).not.toHaveBeenCalled();
+		});
+
+		it('un renouvellement en vol qui réussit : ni /auth/me, ni login(), ni rejeu', async () => {
+			const { envoi } = await envoiEnRenouvellement();
+			const login = vi.spyOn(authState, 'login');
+			authState.idleClosing = true;
+			repondreRefresh(refreshOk());
+			await new Promise((r) => setTimeout(r, 0));
+			expect(appels('/api/v1/auth/me')).toHaveLength(0);
+			await expect(envoi).rejects.toMatchObject({ code: 'UNAUTHENTICATED' });
+			expect(login).not.toHaveBeenCalled();
+			expect(appels(ENVOI)).toHaveLength(1);
+			expect(locationReplaceMock).not.toHaveBeenCalled();
+		});
+
+		// Le drapeau posé pendant la relecture de /me : réussie, refusée ou coupée, aucune n'a de suite.
+		it.each([
+			['200', () => repondreMe(meOk())],
+			['503', () => repondreMe(mockResponse(503, {}))],
+			['réseau coupé', () => repondreMe(Promise.reject(new TypeError('Failed to fetch')) as unknown as Response)],
+		])('fermeture commencée pendant /auth/me (%s) : ni login(), ni rejeu', async (_nom, repondre) => {
+			vi.spyOn(console, 'warn').mockImplementation(() => {});
+			const { envoi } = await envoiEnRenouvellement();
+			repondreRefresh(refreshOk());
+			await vi.waitFor(() => expect(appels('/api/v1/auth/me')).toHaveLength(1));
+			const login = vi.spyOn(authState, 'login');
+			authState.idleClosing = true;
+			repondre();
+			await expect(envoi).rejects.toMatchObject({ code: 'UNAUTHENTICATED' });
+			expect(login).not.toHaveBeenCalled();
+			expect(appels(ENVOI)).toHaveLength(1);
+			expect(locationReplaceMock).not.toHaveBeenCalled();
+		});
+
+		it('un renouvellement en vol qui échoue ne redirige pas', async () => {
+			const { envoi } = await envoiEnRenouvellement();
+			authState.idleClosing = true;
+			repondreRefresh(unauth());
+			await expect(envoi).rejects.toMatchObject({ code: 'UNAUTHENTICATED' });
+			expect(locationReplaceMock).not.toHaveBeenCalled();
+		});
+
+		it('témoin, drapeau à faux : un renouvellement refusé mène toujours à session_expired', async () => {
+			const { envoi } = await envoiEnRenouvellement();
+			repondreRefresh(unauth());
+			await expect(envoi).rejects.toMatchObject({ code: 'UNAUTHENTICATED' });
+			expect(locationReplaceMock).toHaveBeenCalledWith('/login?reason=session_expired');
+		});
+
+		// Une session « rester connecté » ne démarre pas `sessionIdle` : sans cela, un drapeau resté
+		// posé (page de connexion non chargée) la priverait de tout renouvellement.
+		it('clearSession() garde le drapeau ; une nouvelle connexion le lève', () => {
+			authState.idleClosing = true;
+			authState.clearSession({ broadcast: false });
+			expect(authState.idleClosing).toBe(true);
+			authState.login(
+				{ userId: '1', username: 'test', role: 'Admin', expiresIn: 900, rememberDevice: true },
+				{ broadcast: false },
+			);
+			expect(authState.idleClosing).toBe(false);
+		});
+	});
 });
