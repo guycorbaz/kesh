@@ -88,7 +88,7 @@ Le contenu est rédigé en français à destination des **fiduciaires, PME, ind�
 
 ---
 
-## [0.31.0] — 2026-12-29
+## [0.31.0] — 2026-12-28
 
 **Des bugs corrigés, et un contact archivé se réactive.** **Aucune migration.** Le deuxième chiffre monte parce que l'API refuse des appels acceptés jusqu'ici (⚠️ ci-dessous) : si une intégration s'en sert, lisez cet avis avant la mise à jour. Remplacer l'image suffit, sans nouveau compose ni nouvelle variable de `.env`. Retour possible à la 0.30.0 en remettant l'image précédente.
 
