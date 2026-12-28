@@ -1,6 +1,6 @@
 # Story 77-20 : chapitre « Sauvegarde et restauration » en langage clair (#1507, #2045)
 
-Status: in-progress
+Status: done
 
 *Fiche courte du 2026-12-28, branche `docs/77-20-sauvegarde-restauration`, `main` (v0.31.0) fusionnée. Hors du manuel : le message
 final et l'en-tête de `kesh-restore.sh`, et la garde qui cite sa commande. Aucune migration, aucune clé i18n, aucun E2E. Pas de PDF.*
@@ -120,21 +120,22 @@ actuel, Kesh arrêté. **Le script `kesh-backup.sh` a changé** : qui l'emploie 
 ## Dev Agent Record
 
 - `langage-clair.py` : phrase la plus longue 25 mots, aucune étape au-dessus de 20, glossaire et structure sans erreur.
-- Composition du manuel dans une copie hors du dépôt : aucune référence indéfinie ; pages relues à l'image (premières pages, Synology,
-  avant mise à jour, début de la répétition).
+- Composition du manuel dans une copie hors du dépôt, sur les sources de `c783a5072` : 175 pages, aucune référence indéfinie ; un seul
+  débordement (3,2 pt) dans les deux chapitres livrés, les autres étant dans des chapitres non touchés ou les tables. Relues à l'image : premières pages, Synology, avant mise à jour, début de la répétition (avant la
+  revue) ; restauration d'un dump et reprise Synology (après la revue).
 - **Éprouvé** : le script de dump avec un faux `docker` (réussite, empreinte, tri des 30 jours, panne qui ne laisse aucun dump à son nom,
   document altéré qui ne remplace pas la copie saine) ; le `sed` et l'inventaire de variables de la répétition sur `.env.example`.
 - **Éprouvé** aussi avec un faux `docker` : la chaîne de rechargement n'affiche « base rechargee » qu'en cas de réussite, et rien ne se
   recharge si le `cd` échoue.
 - **Non éprouvé** : toute commande `docker compose`, le rechargement d'un dump, les commandes sur un NAS, la répétition d'une clôture et la
   suppression de la copie.
-- Tests ciblés : en file d'attente sur le serveur (`poste-77-20-a`), pas encore joués.
+- Tests Rust ciblés (`configuration_transmise`, `textes_coherents`) : **aucun résultat à l'écriture de cette fiche**. La CI de la PR commune avec
+  la 77-21 les joue ; `poste-77-20-a` les attend aussi sur le serveur, sur `c783a5072`.
 
 ## Change Log
 
 - 2026-12-27 : fiche ouverte.
 - 2026-12-28 : chapitre réécrit, contrôles joués.
-- 2026-12-28 : revue P1 (Opus) 0/2/5/11 ; 77-21 (571ccfcb8) fusionnée ; les 2 HIGH et les 5 MEDIUM corrigés, prémisses lues au script et au
-  texte ; LOW corrigés, sauf le 8, angle mort. Passe 2 complète à suivre.
-- 2026-12-28 : revue P2 complète 0/0/2/5 ; les 2 MEDIUM et les 5 LOW corrigés, une phrase chacun, sans étape ajoutée. Passe ciblée à suivre.
-- 2026-12-28 : passe P3 ciblée 0/0/0/4 ; les 4 LOW, de texte seul, corrigés et vérifiés par grep. Boucle de revue terminée.
+- 2026-12-28 : revue terminée en trois passes, la 77-21 (571ccfcb8) étant fusionnée après la première. Findings (CRITICAL/HIGH/MEDIUM/LOW) :
+  P1 complète (Opus 5.6) 0/2/5/11 ; P2 complète 0/0/2/5 ; P3 ciblée 0/0/0/4 (modèles des P2 et P3 : non dits à leurs rapports). Tout est corrigé, sauf le LOW 8 de la P1,
+  angle mort assumé. Les quatre LOW de la P3, de texte seul, sont vérifiés par grep, sans passe de plus. Aucun reclassement de sévérité.
