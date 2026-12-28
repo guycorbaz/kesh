@@ -769,13 +769,14 @@ export function failedProposalLabel(
 				// Story 30-1b — la tolérance est lue sur `details.tolerance_days` (1 jour pour une
 				// facture client, 7 pour une facture fournisseur) ; repli 1. Deux clés et non un
 				// sélecteur Fluent : le serveur pré-résout les messages sans argument, un
-				// `{ $days -> … }` n'atteindrait pas l'écran. Un jour garde le libellé d'avant
-				// (« plus d'un jour »), cité au manuel (revue de code P1, A5/B2).
+				// `{ $days -> … }` n'atteindrait pas l'écran. Côté client, le libellé ne nomme
+				// aucun nombre (Story 116-1) : la borne est d'un jour, d'un mois pour un loyer, et
+				// `tolerance_days` ne dit que la première. Il est cité au manuel.
 				const days = toleranceDays(details);
 				if (days === 1) {
 					return i18nMsg(
 						'reconciliation-failed-payment-before-invoice',
-						'Le paiement est daté de plus d’un jour avant la facture : il ne peut pas la régler.'
+						'Le paiement est daté trop tôt avant la facture : il ne peut pas la régler.'
 					);
 				}
 				return i18nMsg(

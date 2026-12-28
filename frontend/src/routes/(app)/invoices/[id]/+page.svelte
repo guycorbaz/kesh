@@ -588,12 +588,14 @@
 	/**
 	 * La forme de la vente (`sale*`) ne se calcule qu'à la lecture d'une facture (86-4a) : la réponse
 	 * d'un geste ne la porte pas. Un geste ne la change pas : garder celle de la fiche, sans quoi
-	 * l'avoir et l'abandon perdraient leur avis de méthode TVA jusqu'à la relecture.
+	 * l'avoir et l'abandon perdraient leur avis de méthode TVA jusqu'à la relecture. De même le
+	 * premier jour de règlement d'un loyer (`settlementAllowedFrom`, 116-1), sans quoi un second
+	 * règlement d'avance se refuserait.
 	 */
 	function garderLaVente(rendue: InvoiceResponse): InvoiceResponse {
 		if (!invoice || invoice.id !== rendue.id) return rendue;
-		const { saleForm, saleHasActivityCode, saleVatIncluded } = invoice;
-		return { ...rendue, saleForm, saleHasActivityCode, saleVatIncluded };
+		const { saleForm, saleHasActivityCode, saleVatIncluded, settlementAllowedFrom } = invoice;
+		return { ...rendue, saleForm, saleHasActivityCode, saleVatIncluded, settlementAllowedFrom };
 	}
 
 	/**
@@ -2846,6 +2848,7 @@
 				if (!o) markError = '';
 			}}
 			invoiceDate={invoice.date}
+			settlementAllowedFrom={invoice.settlementAllowedFrom ?? null}
 			amountDue={invoice.amountDue}
 			unpaidReminderFees={invoice.unpaidReminderFees ?? null}
 			{feeIncomeAccountId}

@@ -811,6 +811,7 @@
 			}
 		}}
 		invoiceDate={markTarget.date}
+		settlementAllowedFrom={markTarget.settlementAllowedFrom ?? null}
 		amountDue={markTarget.amountDue}
 		accounts={settleAccounts}
 		bankAccounts={settleBankAccounts}

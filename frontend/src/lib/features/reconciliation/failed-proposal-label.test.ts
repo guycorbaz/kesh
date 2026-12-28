@@ -830,7 +830,7 @@ describe('failedProposalLabel', () => {
 		// Story 30-1b : le nombre de jours est lu sur `details.tolerance_days`, repli 1 (ici
 		// absent : un refus d'avant le champ).
 		// Revue de code P1 de la 30-1b (A5/B2) : un jour garde le libellé d'avant, cité au manuel.
-		expect(label).toContain('plus d’un jour avant la facture');
+		expect(label).toContain('daté trop tôt avant la facture');
 		expect(label).not.toContain('proposée');
 	});
 
@@ -907,7 +907,7 @@ describe('failedProposalLabel', () => {
 		expect(label).toContain('plus de 7 jours avant la facture');
 	});
 
-	it('T-b38 — tolerance_days 1 explicite ⇒ le libellé d’un jour', () => {
+	it('T-b38 — tolerance_days 1 explicite ⇒ le libellé sans nombre', () => {
 		const label = failedProposalLabel('RECONCILIATION_INVOICE_NOT_ELIGIBLE', {
 			reason: 'payment_date_before_invoice_date',
 			tolerance_days: 1,
@@ -923,7 +923,7 @@ describe('failedProposalLabel', () => {
 		['nul ou négatif', { reason: 'payment_date_before_invoice_date', tolerance_days: 0 }],
 	])('T-b38 — tolerance_days %s ⇒ repli 1', (_cas, details) => {
 		expect(failedProposalLabel('RECONCILIATION_INVOICE_NOT_ELIGIBLE', details)).toContain(
-			'plus d’un jour',
+			'trop tôt',
 		);
 	});
 

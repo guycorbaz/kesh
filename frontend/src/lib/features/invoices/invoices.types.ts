@@ -209,6 +209,12 @@ export interface InvoiceResponse {
 	leaseKind?: string | null;
 	leasePeriodStart?: string | null;
 	leasePeriodEnd?: string | null;
+	/**
+	 * Story 116-1 (AC-9) — le premier jour où un règlement est admis avant la date de la facture
+	 * (un loyer sans TVA, validé et non soldé) ; `null` sinon. Calculé par la lecture seule,
+	 * absent de la réponse d'un geste.
+	 */
+	settlementAllowedFrom?: string | null;
 	version: number;
 	createdAt: string;
 	updatedAt: string;
@@ -393,6 +399,8 @@ export interface InvoiceListItemResponse {
 	 */
 	amountSettled: string;
 	amountDue: string;
+	/** Story 116-1 (AC-9) — comme sur la fiche. */
+	settlementAllowedFrom?: string | null;
 	paidAt: string | null;
 	/** Story 21-6a (D10) — rappels suspendus. `null` = rappels actifs. */
 	dunningPausedAt: string | null;
