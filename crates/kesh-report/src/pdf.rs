@@ -985,13 +985,7 @@ fn draw_account_row(builder: &mut PdfBuilder, ab: &AccountBalance) {
             devise: ab.currency.as_deref(),
         },
     );
-    layer.use_text(
-        &name,
-        FONT_SIZE_PT,
-        Mm(x_nom),
-        Mm(y),
-        &builder.font,
-    );
+    layer.use_text(&name, FONT_SIZE_PT, Mm(x_nom), Mm(y), &builder.font);
     // Story 37-4, AC-5 : la devise et le solde en devise entre le nom et le
     // solde — compte en devise seulement ; les totaux restent en devise
     // principale.
@@ -2183,13 +2177,7 @@ fn draw_expense_row(builder: &mut PdfBuilder, row: &crate::project_report::Expen
             devise: None,
         },
     );
-    layer.use_text(
-        &nom,
-        FONT_SIZE_PT,
-        Mm(x_nom),
-        Mm(y),
-        &builder.font,
-    );
+    layer.use_text(&nom, FONT_SIZE_PT, Mm(x_nom), Mm(y), &builder.font);
     builder.write_right(
         &format_swiss_amount(row.amount),
         FONT_SIZE_PT,
@@ -6321,7 +6309,8 @@ mod tests {
                         .collect();
                     actifs.push(ab(9000, "Enfant", dec!(1), AccountType::Asset));
                     let o = options(NiveauDetail::Tous, position, &[], &[]);
-                    let env = AvecGroupes::bilan(bilan(actifs), &arbre_en_bas_de_page(k, titres), &o);
+                    let env =
+                        AvecGroupes::bilan(bilan(actifs), &arbre_en_bas_de_page(k, titres), &o);
                     let bytes = render_grouped_balance_sheet_pdf(&env, &ctx).unwrap();
                     let poses = poses_entre(&bytes, "Groupe 0", "Enfant");
                     assert!(
@@ -6330,7 +6319,10 @@ mod tests {
                     );
                     en_haut |= poses[0].0 > 700.0;
                 }
-                assert!(en_haut, "{position:?}, {titres} titres : aucun saut de page");
+                assert!(
+                    en_haut,
+                    "{position:?}, {titres} titres : aucun saut de page"
+                );
             }
         }
     }
@@ -6411,7 +6403,10 @@ mod tests {
             assert_eq!(textes.join(" "), LIBELLE_LONG);
             for t in &textes {
                 let fin = LEDGER_COL_DESC + largeur_mm(t, LEDGER_FONT_PT, false);
-                assert!(fin <= LEDGER_COL_COUNTERPART - 2.0 + 0.01, "« {t} » : {fin}");
+                assert!(
+                    fin <= LEDGER_COL_COUNTERPART - 2.0 + 0.01,
+                    "« {t} » : {fin}"
+                );
             }
             for (a, b) in rangees.iter().zip(&rangees[1..]) {
                 let pas = (a.0 - b.0) * 25.4 / 72.0;
@@ -6477,7 +6472,11 @@ mod tests {
         for devise in [false, true] {
             let mut reporte = false;
             for n in 20..70 {
-                let mut gl = if devise { ledger_usd(n) } else { ledger_with(n) };
+                let mut gl = if devise {
+                    ledger_usd(n)
+                } else {
+                    ledger_with(n)
+                };
                 let lignes = &mut gl.sections[0].lines;
                 for l in lignes.iter_mut() {
                     l.description = "Court".into();
@@ -6501,13 +6500,11 @@ mod tests {
                 if t[court].0 < t[i].0 {
                     reporte = true;
                     let solde = format_swiss_amount(Decimal::from(n - 1) * dec!(120.00));
-                    let entre: Vec<&str> =
-                        t[court..i].iter().map(|(_, s)| s.as_str()).collect();
+                    let entre: Vec<&str> = t[court..i].iter().map(|(_, s)| s.as_str()).collect();
                     for libelle in ["À reporter", "Report"] {
-                        let p = entre
-                            .iter()
-                            .position(|s| *s == libelle)
-                            .unwrap_or_else(|| panic!("n = {n} : « {libelle} » absent de {entre:?}"));
+                        let p = entre.iter().position(|s| *s == libelle).unwrap_or_else(|| {
+                            panic!("n = {n} : « {libelle} » absent de {entre:?}")
+                        });
                         let montant = if devise { entre[p + 2] } else { entre[p + 1] };
                         assert_eq!(montant, solde, "n = {n}, {libelle}");
                     }
@@ -6532,9 +6529,13 @@ mod tests {
                         for l in gl.sections[0].lines.iter_mut() {
                             l.description = "Court".into();
                         }
-                        let mut autre = if devise { ledger_usd(1) } else { ledger_with(1) }
-                            .sections
-                            .remove(0);
+                        let mut autre = if devise {
+                            ledger_usd(1)
+                        } else {
+                            ledger_with(1)
+                        }
+                        .sections
+                        .remove(0);
                         autre.account_id = 8;
                         autre.account_number = "1030".into();
                         autre.account_name = "Second".into();
