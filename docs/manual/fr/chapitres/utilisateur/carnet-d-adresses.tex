@@ -300,7 +300,6 @@ Le \emph{Catalogue} réunit les biens et les services que vous vendez souvent. U
 \begin{itemize}
     \item Le rôle \emph{Consultation} lit le \emph{Catalogue}, sans les boutons de saisie. % R1750
     \item Le nom est celui qui paraît sur les factures. La description est facultative. % R053
-    \item Le champ de la description s'arrête à 1000 caractères~: un texte collé plus long est coupé. % R087
     \item Le prix se lit comme le montant d'une écriture (\S\ref{sec:champ-compte-indisponible})~: point ou virgule, quatre décimales au plus, apostrophe des milliers. Un prix qui porte une fraction de centime s'affiche avec ses quatre décimales. % R054
     \item Le prix d'un article est hors taxe. La fiche le rappelle~: «~Prix saisis hors taxe (HT)~». % R055
     \item Le sélecteur propose les taux actifs et non échus de la société. Ils se règlent dans \emph{Paramètres} → \emph{Taux de TVA} (\S\ref{sec:parametres-tva}). % R056
@@ -317,6 +316,7 @@ Le \emph{Catalogue} réunit les biens et les services que vous vendez souvent. U
 \begin{keshrefus}
     un nom déjà pris par un article, même archivé & deux articles se confondraient & choisissez un autre nom \\ % R065
     un nom de plus de 255 caractères & la limite est fixe & raccourcissez le nom \\ % R066
+    une description de plus de 1000 caractères & la limite est fixe & raccourcissez la description \\ % R087
     un prix négatif ou supérieur à un milliard & il ne peut pas être facturé & corrigez-le \\ % R067
     un prix ambigu, comme \texttt{1.250} & mille deux cent cinquante, ou un franc vingt-cinq~? & écrivez \texttt{1'250} ou \texttt{1.25}. Pour trois décimales, ajoutez un zéro~: \texttt{12.1250} \\ % R068
     d'enregistrer tant que la liste des comptes manque & le compte de l'article ne s'affiche pas & cliquez sur \emph{Réessayer}~; votre saisie reste (\S\ref{sec:champ-compte-indisponible}) \\ % R069
