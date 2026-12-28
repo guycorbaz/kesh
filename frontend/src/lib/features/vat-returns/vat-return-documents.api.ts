@@ -67,6 +67,5 @@ export function addVatReturnDocument(
 export async function downloadVatReturnDocument(returnId: number, doc: VatReturnDocument): Promise<void> {
 	const res = await apiClient.getBlob(documentUrl(returnId, doc.id));
 	const blob = await res.blob();
-	const filename = parseContentDispositionFilename(res.headers.get('Content-Disposition')) ?? doc.originalFilename;
-	triggerDownload(blob, filename);
+	triggerDownload(blob, parseContentDispositionFilename(res.headers.get('Content-Disposition')) ?? doc.originalFilename);
 }

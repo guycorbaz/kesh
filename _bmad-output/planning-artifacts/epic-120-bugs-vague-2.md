@@ -30,13 +30,14 @@ Suite de l'Epic 119 (`epic-119-bugs-simples.md`, § *Vague 2*, *Réponses de Guy
 | 120-5b-session | #2288, #903 |
 | 120-6a-rappels-et-rapports | #2279, #2291, #2292, #2293, #2274, #1637, #1642, #2075 |
 | 120-6b-montants-a-droite | #1423, #1399 |
-| 120-7a-noms-et-documents | #2284 (P1), #2287 |
+| 120-7a-noms-et-documents | #2284 (P1), hors dépôt de TVA |
 | 120-7b-imports-et-petites-dettes | #2301, #2281, #2232, #2294 |
 | 120-7c-document-fournisseur | #2283, #2285, #2317 |
 | 120-8-tests-et-dette-devises | #1289, #1295, #1297, #1298, #1299, #1301, #1321, #1326, #1420, #1474, #1319, #1257, #1422 |
 | 120-9-tests-et-documentation-prestataires | #1701, #1702, #1598, #1567, #1672, #1579, #1630, #1493, #1566, #1575, #1576, #1577, #1625, #1635, #1636, #1638, #1749, #1751 |
+| 120-10-noms-des-pieces-de-tva | #2287, #2284 (P1, part du dépôt de TVA) ; suite de la 120-7a |
 
-Quatorze stories, au-delà de la borne habituelle : elles sont indépendantes, et une story non close à la coupure sort de l'epic sans retarder la release.
+Quinze stories, au-delà de la borne habituelle : elles sont indépendantes, et une story non close à la coupure sort de l'epic sans retarder la release.
 
 **Garde-fous** : ceux de la vague 1. Un commit et un test par issue ; une issue moins simple sort aussitôt (règle à décider, migration, code d'erreur neuf, module inattendu) ; cinq modules au plus par story. **Le calcul et les écritures de TVA ne changent pas** ; un fichier touché par la TVA se modifie hors de ses règles.
 

@@ -334,6 +334,42 @@ async fn piece_du_portail_jointe_a_un_depot(pool: MySqlPool) {
     assert_eq!((entite.as_str(), cible), ("vat_return", id));
 }
 
+/// Story 120-10 (#2284, #2287) — le nom d'une pièce : à la réponse, à la liste
+/// et à la trace, ni caractère invisible ni sens d'écriture ; un nom long se
+/// raccourcit avant son extension.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn le_nom_d_une_piece_dit_sa_vraie_extension(pool: MySqlPool) {
+    let a = monter(&pool).await;
+    let (id, _) = depose(&a, 1).await;
+    let long = format!("{}.png", "é".repeat(200));
+    let attendus = [
+        "quittancelmx.pdf".to_string(),
+        format!("{}.png", "é".repeat(125)),
+    ];
+    let (s, b) = poster(
+        &a,
+        id,
+        "portal_pdf",
+        "quittance\u{202E}lmx\u{200B}.pdf",
+        PDF,
+    )
+    .await;
+    assert_eq!(s, 201, "{b}");
+    assert_eq!(b["document"]["originalFilename"], attendus[0]);
+    let (s, b) = poster(&a, id, "other", &long, PNG).await;
+    assert_eq!(s, 201, "{b}");
+    assert_eq!(b["document"]["originalFilename"], attendus[1]);
+
+    let (s, liste) = get_avec(&a, &a.admin, &format!("/api/v1/vat-returns/{id}/documents")).await;
+    assert_eq!(s, 200, "{liste}");
+    let traces = traces(&pool).await;
+    assert_eq!(traces.len(), 2);
+    for (i, attendu) in attendus.iter().enumerate() {
+        assert_eq!(liste[i]["originalFilename"], *attendu);
+        assert_eq!(traces[i].1["original_filename"], *attendu);
+    }
+}
+
 // ---------------------------------------------------------------------------
 // 2. Pièce identique, décompte inconnu
 // ---------------------------------------------------------------------------
