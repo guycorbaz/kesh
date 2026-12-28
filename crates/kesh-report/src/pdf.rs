@@ -497,6 +497,65 @@ fn truncate_keeping_suffix(texte: &str, suffixe: &str, max: usize) -> String {
     format!("{} {suffixe}", truncate_with_ellipsis(texte, place))
 }
 
+/// Le plus long montant plausible d'un rapport : la place que toute colonne de montant réserve.
+const PLUS_LONG_MONTANT: &str = "-12'345'678.90";
+
+/// Écart gardé, en mm, entre la fin d'un nom et le plus long montant plausible.
+const ECART_NOM_MONTANT_MM: f32 = 1.0;
+
+/// Où un nom écrit à gauche d'une colonne de montant doit finir (#1637) : son départ `x_mm` (retrait
+/// compris) et le bord droit `bord_mm` de la **première** colonne de montant qui le suit, en mm
+/// depuis le bord gauche de la page ; `devise`, le code que porte le montant de cette colonne
+/// (« USD -12'345'678.90 »), `None` s'il n'en porte pas.
+#[derive(Debug, Clone, Copy)]
+struct PlaceDuNom<'a> {
+    x_mm: f32,
+    bord_mm: f32,
+    devise: Option<&'a str>,
+}
+
+impl PlaceDuNom<'_> {
+    /// La largeur disponible, en mm : jusqu'à [`ECART_NOM_MONTANT_MM`] avant [`PLUS_LONG_MONTANT`],
+    /// dans la graisse de la ligne.
+    fn largeur(self, gras: bool) -> f32 {
+        let montant = match self.devise {
+            Some(code) => format!("{code} {PLUS_LONG_MONTANT}"),
+            None => PLUS_LONG_MONTANT.to_string(),
+        };
+        right_aligned_x(&montant, FONT_SIZE_PT, gras, self.bord_mm)
+            - ECART_NOM_MONTANT_MM
+            - self.x_mm
+    }
+}
+
+/// Le nom d'une ligne de rapport, abrégé d'un « … » pour ne pas recouvrir le montant qui le suit
+/// (#1637). Il est d'abord borné à `max` caractères, s'il y a une borne, puis abrégé encore tant que
+/// sa largeur **mesurée** dépasse la `place` : 22 « W » mesurent 73 mm, la colonne de la balance en a 58.
+/// Un `suffixe` (« (solde propre) », « (comptes seuls) ») reste entier, comme le fait
+/// [`truncate_keeping_suffix`] à la même borne.
+fn nom_qui_tient(
+    nom: &str,
+    suffixe: Option<&str>,
+    max: Option<usize>,
+    gras: bool,
+    place: PlaceDuNom<'_>,
+) -> String {
+    let abrege = |n: usize| match suffixe {
+        Some(suffixe) => truncate_keeping_suffix(nom, suffixe, n),
+        None => truncate_with_ellipsis(nom, n),
+    };
+    let entier = nom.chars().count() + suffixe.map_or(0, |s| s.chars().count() + 1);
+    let mut n = max.map_or(entier, |max| max.min(entier));
+    let largeur = place.largeur(gras);
+    loop {
+        let texte = abrege(n);
+        if n <= 1 || largeur_mm(&texte, FONT_SIZE_PT, gras) <= largeur {
+            return texte;
+        }
+        n -= 1;
+    }
+}
+
 // ============================================================================
 // Structure de rendu — wrapper sur PdfDocument avec curseur Y + pagination
 // ============================================================================
@@ -863,7 +922,8 @@ fn draw_empty_message(builder: &mut PdfBuilder, ctx: &PdfContext) {
 /// résultat : de `MARGIN_LEFT_MM + 25` (40 mm) au solde en devise, aligné à
 /// droite sur [`FX_AMOUNT_RIGHT_MM`] et qui commence au plus tôt vers 130,4 mm —
 /// 34 caractères à 2,5 mm la capitale (comme `TB_NAME_MAX_CHARS`) tiennent dans
-/// 85 mm, avec une marge (Story 37-4, revue de code P1).
+/// 85 mm, avec une marge (Story 37-4, revue de code P1). Un nom plus large
+/// s'abrège plus tôt ([`nom_qui_tient`], #1637).
 const ACCOUNT_NAME_MAX_CHARS_FX: usize = 34;
 
 /// En-têtes des deux colonnes de montant du bilan et du compte de résultat,
@@ -884,6 +944,10 @@ fn any_foreign<'a>(accounts: impl IntoIterator<Item = &'a AccountBalance>) -> bo
     accounts.into_iter().any(|ab| ab.currency.is_some())
 }
 
+/// Départ du nom d'un compte au bilan, au compte de résultat et aux dépenses par
+/// compte analytique, en mm depuis la marge gauche.
+const NOM_COMPTE_X_MM: f32 = 25.0;
+
 /// Dessine une ligne de compte (N° | Nom | Solde) ou variante.
 fn draw_account_row(builder: &mut PdfBuilder, ab: &AccountBalance) {
     builder.ensure_space_for_row();
@@ -898,16 +962,28 @@ fn draw_account_row(builder: &mut PdfBuilder, ab: &AccountBalance) {
     );
     // Story 37-4 (revue de code P1) : un compte en devise porte son solde en
     // devise, aligné à droite sur `FX_AMOUNT_RIGHT_MM` (il commence au plus tôt
-    // vers 130 mm) ; son nom est tronqué pour ne pas le recouvrir. Un compte en devise principale garde son nom entier.
-    let name = if ab.currency.is_some() {
-        truncate_with_ellipsis(&ab.account_name, ACCOUNT_NAME_MAX_CHARS_FX)
-    } else {
-        ab.account_name.clone()
-    };
+    // vers 128 mm) ; son nom est borné en caractères. Celui d'un compte en devise principale ne
+    // l'est pas. L'un et l'autre s'abrègent s'ils touchent le montant (#1637).
+    let x_nom = MARGIN_LEFT_MM + NOM_COMPTE_X_MM;
+    let name = nom_qui_tient(
+        &ab.account_name,
+        None,
+        ab.currency.as_ref().map(|_| ACCOUNT_NAME_MAX_CHARS_FX),
+        false,
+        PlaceDuNom {
+            x_mm: x_nom,
+            bord_mm: if ab.currency.is_some() {
+                FX_AMOUNT_RIGHT_MM
+            } else {
+                AMOUNT_RIGHT_MM
+            },
+            devise: ab.currency.as_deref(),
+        },
+    );
     layer.use_text(
         &name,
         FONT_SIZE_PT,
-        Mm(MARGIN_LEFT_MM + 25.0),
+        Mm(x_nom),
         Mm(y),
         &builder.font,
     );
@@ -1244,8 +1320,8 @@ const GROUPE_RETRAIT_MAX_MM: f32 = 5.0 * GROUPE_RETRAIT_PAS_MM;
 /// Longueur maximale du libellé d'une ligne groupée **sans devise**, au retrait
 /// nul : de `MARGIN_LEFT_MM + 25` (40 mm) au plus long montant plausible, qui
 /// commence vers 171,6 mm (gras : 171,3) — 48 caractères à 2,7 mm la capitale
-/// grasse moyenne tiennent dans 130 mm (des capitales larges, `M` ou `W`, à la longueur maximale
-/// recouvriraient le montant, comme au rendu à plat en devise). Le rendu à plat ne tronque pas le nom d'un
+/// grasse moyenne tiennent dans 130 mm. Des capitales larges, `M` ou `W`, s'abrègent plus tôt
+/// ([`nom_qui_tient`], #1637). Le rendu à plat ne borne pas en caractères le nom d'un
 /// compte CHF ; le rendu groupé, qui le décale, si.
 const GROUPE_NOM_MAX_CHARS: usize = 48;
 
@@ -1279,6 +1355,13 @@ struct Gabarit {
     x_sans_numero_mm: f32,
     /// Longueur maximale du libellé d'une ligne sans numéro, au retrait nul.
     nom_max_sans_numero: usize,
+    /// Bord droit de la première colonne de montant qui suit le libellé, en mm
+    /// depuis le bord gauche de la page (#1637).
+    bord_mm: f32,
+    /// Cette colonne porte le code de la devise de la ligne (« USD 1'233.57 ») :
+    /// au bilan et au compte de résultat, non à la balance, dont la devise est
+    /// sur la seconde ligne.
+    code_de_devise: bool,
 }
 
 impl Gabarit {
@@ -1292,10 +1375,16 @@ impl Gabarit {
             GROUPE_NOM_MAX_CHARS
         };
         Self {
-            x_nom_mm: 25.0,
+            x_nom_mm: NOM_COMPTE_X_MM,
             nom_max,
-            x_sans_numero_mm: 25.0,
+            x_sans_numero_mm: NOM_COMPTE_X_MM,
             nom_max_sans_numero: nom_max,
+            bord_mm: if en_devise {
+                FX_AMOUNT_RIGHT_MM
+            } else {
+                AMOUNT_RIGHT_MM
+            },
+            code_de_devise: en_devise,
         }
     }
 
@@ -1308,6 +1397,8 @@ impl Gabarit {
         nom_max: TB_NAME_MAX_CHARS,
         x_sans_numero_mm: TB_COL_X[0],
         nom_max_sans_numero: TB_NAME_MAX_CHARS_SANS_NUMERO,
+        bord_mm: TB_AMOUNT_RIGHT_MM[0],
+        code_de_devise: false,
     };
 
     /// Le plus long libellé qu'une ligne de profondeur `depth`, avec ou sans
@@ -1338,7 +1429,8 @@ impl Gabarit {
 /// limite d'un nom de compte (en devise si `en_devise`,
 /// [`ACCOUNT_NAME_MAX_CHARS_FX`], sinon [`GROUPE_NOM_MAX_CHARS`]), moins un
 /// caractère par 2,5 mm de retrait. Un libellé plus long finit par « … »
-/// ([`truncate_with_ellipsis`]).
+/// ([`truncate_with_ellipsis`]) ; un libellé plus court mais trop **large**, en
+/// capitales par exemple, aussi ([`nom_qui_tient`], #1637).
 ///
 /// Publique pour les tests de fidélité (Story 46-3, AC-4), qui s'assurent
 /// qu'aucun libellé de leur jeu ne l'atteint.
@@ -1417,7 +1509,8 @@ impl LibelleGroupe {
     /// « (comptes seuls) », gardé entier à la troncature comme « (solde
     /// propre) ».
     ///
-    /// Le texte est tronqué à la limite du `gabarit` ([`Gabarit::limite`]) ;
+    /// Le texte est tronqué à la limite du `gabarit` ([`Gabarit::limite`]), et
+    /// plus tôt s'il touchait le montant ([`nom_qui_tient`], #1637) ;
     /// une ligne sans numéro — un sous-total, ou un numéro vide — prend le
     /// départ et la longueur des lignes sans numéro du gabarit.
     fn de(
@@ -1451,17 +1544,27 @@ impl LibelleGroupe {
         };
         let numero = numero.filter(|n| !n.is_empty());
         let avec_numero = numero.is_some();
-        let limite = gabarit.limite(depth, avec_numero);
+        let retrait_mm = retrait_groupe_mm(depth);
+        let x_nom_mm = gabarit.x(avec_numero);
+        let devise = l.devise().filter(|_| gabarit.code_de_devise);
+        let texte = nom_qui_tient(
+            &texte,
+            suffixe,
+            Some(gabarit.limite(depth, avec_numero)),
+            gras,
+            PlaceDuNom {
+                x_mm: MARGIN_LEFT_MM + x_nom_mm + retrait_mm,
+                bord_mm: gabarit.bord_mm,
+                devise: devise.as_ref().map(|(code, _)| *code),
+            },
+        );
         Self {
             numero: numero.map(String::from),
-            texte: match suffixe {
-                Some(suffixe) => truncate_keeping_suffix(&texte, suffixe, limite),
-                None => truncate_with_ellipsis(&texte, limite),
-            },
+            texte,
             gras,
             montant: l.porte_montant(position),
-            retrait_mm: retrait_groupe_mm(depth),
-            x_nom_mm: gabarit.x(avec_numero),
+            retrait_mm,
+            x_nom_mm,
         }
     }
 
@@ -1557,7 +1660,8 @@ const TB_COL_X: [f32; 2] = [0.0, 20.0];
 const TB_AMOUNT_RIGHT_MM: [f32; 4] = [117.0, 143.0, 169.0, AMOUNT_RIGHT_MM];
 
 /// Longueur maximale de l'intitulé d'un compte dans la balance PDF : 22
-/// caractères tiennent dans 55 mm, même en capitales.
+/// caractères de largeur ordinaire tiennent dans 55 mm ; des capitales larges
+/// (22 « W » : 73 mm) s'abrègent plus tôt ([`nom_qui_tient`], #1637).
 const TB_NAME_MAX_CHARS: usize = 22;
 
 /// Longueur maximale, à la balance **par groupes**, du libellé d'une ligne sans
@@ -1755,8 +1859,18 @@ fn draw_tb_flat_rows(
             builder.ensure_space_for_row();
         }
         // Pass 1 code-review H4 (BH1-H4) : un intitulé trop long déborderait sur la
-        // colonne suivante — tronqué avec ellipsis Unicode.
-        let name = truncate_with_ellipsis(&row.account_name, TB_NAME_MAX_CHARS);
+        // colonne suivante — tronqué avec ellipsis Unicode, à la largeur mesurée (#1637).
+        let name = nom_qui_tient(
+            &row.account_name,
+            None,
+            Some(TB_NAME_MAX_CHARS),
+            false,
+            PlaceDuNom {
+                x_mm: MARGIN_LEFT_MM + TB_COL_X[1],
+                bord_mm: TB_AMOUNT_RIGHT_MM[0],
+                devise: None,
+            },
+        );
         let (opening, debit, credit, closing) = (
             format_swiss_amount(row.opening_balance),
             format_swiss_amount(row.total_debit),
@@ -2024,7 +2138,8 @@ impl Default for ProjectExpensesPdfLabels {
 }
 
 /// Dessine une ligne compte de dépense (N° | Nom | Montant), pattern
-/// `draw_account_row` adapté à [`crate::project_report::ExpenseAccountRow`].
+/// `draw_account_row` adapté à [`crate::project_report::ExpenseAccountRow`]. Le
+/// nom ne s'abrège que s'il touche le montant ([`nom_qui_tient`], #1637).
 fn draw_expense_row(builder: &mut PdfBuilder, row: &crate::project_report::ExpenseAccountRow) {
     builder.ensure_space_for_row();
     let y = builder.cursor_y;
@@ -2036,10 +2151,22 @@ fn draw_expense_row(builder: &mut PdfBuilder, row: &crate::project_report::Expen
         Mm(y),
         &builder.font,
     );
-    layer.use_text(
+    let x_nom = MARGIN_LEFT_MM + NOM_COMPTE_X_MM;
+    let nom = nom_qui_tient(
         &row.account_name,
+        None,
+        None,
+        false,
+        PlaceDuNom {
+            x_mm: x_nom,
+            bord_mm: AMOUNT_RIGHT_MM,
+            devise: None,
+        },
+    );
+    layer.use_text(
+        &nom,
         FONT_SIZE_PT,
-        Mm(MARGIN_LEFT_MM + 25.0),
+        Mm(x_nom),
         Mm(y),
         &builder.font,
     );
@@ -2173,7 +2300,9 @@ fn draw_return_cells(builder: &PdfBuilder, cells: [&str; 4], bold: bool) {
     }
 }
 
-/// Dessine une ligne du tableau rendement (label + 4 colonnes numériques).
+/// Dessine une ligne du tableau rendement (label + 4 colonnes numériques). Le
+/// libellé (« code nom », retrait des sous-comptes compris) s'abrège par la fin
+/// s'il touche le coût ([`nom_qui_tient`], #1637) : le code reste tant qu'il tient.
 fn draw_return_row(
     builder: &mut PdfBuilder,
     label: &str,
@@ -2184,7 +2313,18 @@ fn draw_return_row(
     bold: bool,
 ) {
     builder.ensure_space_for_row();
-    builder.write_inline(label, FONT_SIZE_PT, bold, RET_COL_LABEL_X);
+    let label = nom_qui_tient(
+        label,
+        None,
+        None,
+        bold,
+        PlaceDuNom {
+            x_mm: RET_COL_LABEL_X,
+            bord_mm: RET_COUT_RIGHT_MM,
+            devise: None,
+        },
+    );
+    builder.write_inline(&label, FONT_SIZE_PT, bold, RET_COL_LABEL_X);
     draw_return_cells(
         builder,
         [
