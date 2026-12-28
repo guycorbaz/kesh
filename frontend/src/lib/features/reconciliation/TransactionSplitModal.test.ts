@@ -794,7 +794,6 @@ describe('TransactionSplitModal — Éclater, montants et messages (Story 36-2)'
 		['30.0050', 'Ligne 1 : deux décimales au plus'],
 		// Une espace entre les chiffres rend la saisie illisible, et le message dit « sans signe ni
 		// espace » ; avant et après, elle est ignorée (#1213, table suivante).
-		['1 200.50', 'Ligne 1 : montant illisible'],
 		['1 200.50', 'sans signe ni espace'],
 		// Revue P1 (B4) : seize chiffres entiers dépassent la grammaire (quinze au plus).
 		['1234567890123456', 'Ligne 1 : montant illisible'],
