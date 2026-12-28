@@ -3,7 +3,7 @@
 Status: review
 
 *Fiche courte, branche `docs/77-21-mise-a-jour`, partie de `007283108`, `origin/main` (v0.31.0) fusionnée le 2026-12-28. Aucun code de
-production, aucune migration, aucune production, aucune migration, aucune clé i18n, aucun E2E. Un fichier de test change (garde G18). Marqueurs : R2550 à R2699.*
+production, aucune migration, aucune clé i18n, aucun E2E. Un fichier de test change (garde G18). Marqueurs : R2550 à R2699.*
 
 ## Motif
 
@@ -78,6 +78,8 @@ C'est une preuve par lecture : aucune montée réelle n'a été jouée pour cett
 | R2564 | « FATAL : mise à jour refusée » | `pre_upgrade_backup.rs:392` |
 | R2565, R2566 | Migration interrompue, autre refus | main:250 ; ancien |
 | R2567 à R2570 | Base changée ou non, retour, `up -d` et non `start` | main:158-183, 205-246 ; comportement de Compose |
+| R2569 | Synology : copie `dump-avant-X.Y.Z/` ; pas de vidage de plus au retour | `kesh-dump.sh`, deux derniers `mv` (nom fixe) ; `kesh-restore.sh:124` (exige l'empreinte), `:138-143` (prend le dump de sécurité) |
+| R2683 | Relevé en devise refusé | `crates/kesh-core/src/bank_imports.rs:691-693` |
 | R2571, R2574 à R2578 | Fichier de `pre-upgrade/` | `pre_upgrade_backup.rs:69` (nom) ; v0.15.0 : lien *Restaurer une sauvegarde* présent |
 | R2572, R2573 | Saisies perdues, e-banking | ancien ; avis de `sauvegarde-et-restauration.tex` |
 | R2579, R2602 à R2609 | Réparation de l'installation | `companies.rs:645-697` (doc de la fonction) ; ftl:4387 |
@@ -106,6 +108,8 @@ C'est une preuve par lecture : aucune montée réelle n'a été jouée pour cett
 | Limites de l'import CAMT.053 de la 0.17.4 | retirées : levées ou réduites en 0.17.5 |
 | Date du jour de Zurich, PDF sur plusieurs lignes, libellés, écrans nouveaux | retirés : sans geste, décrits au manuel utilisateur |
 | Réglages facultatifs de la 0.19.0 | retirés : décrits aux chapitres des réglages |
+| Départ des candidates 0.16.1-rc1 et 0.17.0-rc1 | retiré : les candidates ne servent pas aux livres ; sqlx applique les migrations qui manquent |
+| Doublons d'un CAMT.053 réimporté après un retour à la 0.17.3 | retiré : retour vers une version qui n'est plus prise en charge |
 | « paraît de préférence un vendredi » | retiré : les releases ne suivent plus de jour fixe |
 | Comptes rendus de mesures et numéros d'issue | retirés, sauf dans les sections 0.31.0 et 0.30.0 |
 | « Le manuel nomme la version intermédiaire » | le texte garde « que nomment les notes » : aucune n'est désignée (question ci-dessous) |
@@ -138,7 +142,7 @@ gestes demandés par une montée depuis une version ancienne tiennent en deux ta
 
 | Mesure (`langage-clair.py`) | Avant (après fusion de la 0.31.0) | Après |
 |---|---|---|
-| Phrases | 891 | 569 |
+| Phrases | 891 | 582 |
 | Mots par phrase, moyenne | 26,5 | 9,8 |
 | Plus longue | 160 | 57 (section 0.31.0) |
 | Au-dessus du seuil | 372 | 8 (sections 0.31.0 et 0.30.0) |
@@ -149,9 +153,15 @@ gestes demandés par une montée depuis une version ancienne tiennent en deux ta
 - Tests : passage groupé (`textes_coherents`, `le_manuel`, `lexique_sondes`, `configuration_transmise`, `mcp_matrice_manuel`) : 130 joués,
   129 verts, un rouge (`une_installation_une_societe`, garde G18, exemption devenue morte). Garde corrigée, puis `textes_coherents` seul
   rejoué : 82 sur 82. Clippy non lancé sur ce fichier de test ; `rustfmt --check` vert.
+- Après la remédiation P1 : composition et mesures refaites ; tests de texte confiés au serveur (`poste-77-21-a`), résultat non relevé dans ce
+  commit.
 - Non joués : gate complet et E2E (aucun code) ; aucune montée réelle ; les procédures n'ont pas été exécutées.
 
 ## Change Log
 
 - 2026-12-27 : fiche ouverte, lecture faite.
 - 2026-12-28 : `origin/main` (v0.31.0) fusionnée ; chapitre réécrit ; fiche complétée.
+- 2026-12-28 : **revue P1 (Opus) : 0/1/4/8**, tout remédié en texte. H1 : sur Synology, copie `dump-avant-X.Y.Z/` dès la sauvegarde, retour depuis
+  elle, sans vidage de plus. M1 : relevé en devise séparé du paiement en monnaie étrangère. M2 : la section de la 0.13.0 sort du tableau « avant »
+  et remplace la partie *Mettre à jour*. M3 : commande de téléchargement du seul compose, copie de `.env`. M4 : retour par `pre-upgrade/` sur une
+  autre machine, dit en tête. L1 à L8 traités ; deux pertes du L4 déclarées à l'inventaire, les deux autres reprises. Passe suivante attendue.

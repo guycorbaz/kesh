@@ -34,12 +34,16 @@ https://github.com/guycorbaz/kesh/releases
 \noindent\textbf{Sauvegarder}
 
 \begin{keshetapes}
-    \item Dans \emph{Administration → Sauvegarde complète}, cliquez sur \emph{Exporter toute l'installation}. Copiez le fichier hors du serveur.
+    \item Dans \emph{Administration → Sauvegarde complète}, cliquez sur \emph{Exporter toute l'installation}. Vérifiez que l'écran n'annonce aucune pièce manquante. Copiez le fichier hors du serveur.
     \item Arrêtez Kesh, sans arrêter la base~:
 \begin{lstlisting}[language=bash]
 docker compose stop kesh-api -t 120
 \end{lstlisting}
-    \item Sauvegardez la base par votre script (\S\ref{sec:script-sauvegarde}). Sur Synology, c'est \keshpath{kesh-dump.sh} (\S\ref{sec:backup-dsm}). % R2552
+    \item Sauvegardez la base par votre script (\S\ref{sec:script-sauvegarde}). Sur Synology, c'est \keshpath{kesh-dump.sh} (\S\ref{sec:backup-dsm}). Vérifiez qu'il finit sans erreur. % R2552
+    \item Sur Synology, copiez aussitôt le dossier \keshpath{dump/} sous un nom neuf, avec le numéro de la nouvelle version~: % R2569
+\begin{lstlisting}[language=bash]
+sudo cp -a dump dump-avant-X.Y.Z
+\end{lstlisting}
     \item Copiez hors du serveur cette sauvegarde, le dossier des documents, \keshpath{docker-compose.yml} et \keshpath{.env}. % R2553
 \end{keshetapes}
 
@@ -77,6 +81,7 @@ curl http://127.0.0.1/health
     \item Connectez-vous. Ouvrez une écriture, une facture et un document d'un fournisseur.
     \item Faites les gestes que vous avez relevés.
     \item Exportez une nouvelle sauvegarde complète. % R2556
+    \item Le lendemain, relisez le journal (\S\ref{sec:logs-fichier}).
 \end{keshetapes}
 
 \keshregles
@@ -85,9 +90,11 @@ curl http://127.0.0.1/health
     \item Une sauvegarde complète a trois parties~: la base, un fichier \texttt{.keshbackup} et le dossier des documents. % R2553
     \item \keshAttention\ Elle est \textbf{obligatoire} avant une version qui porte une migration, c'est-à-dire une modification de la base. Elle est le seul moyen sûr de revenir en arrière. Avant toute autre version, elle reste recommandée. % R2557
     \item Avant une migration, Kesh écrit aussi sa propre sauvegarde (\S\ref{sec:sauvegarde-avant-maj}). Elle est sur le même disque que lui~: elle ne remplace pas la vôtre. % R2558
+    \item \keshAttention\ Sur Synology, \keshpath{kesh-dump.sh} écrit toujours le même fichier. La tâche de la nuit remplace donc la sauvegarde d'avant la mise à jour. Seule la copie \keshpath{dump-avant-X.Y.Z/} permet le retour~: gardez ses deux fichiers. % R2569
     \item Avec \keshpath{docker-compose.yml}, la base est dans le volume \texttt{<projet>\_kesh-mariadb-data}. Une copie de ce volume vaut une sauvegarde de la base, si vous arrêtez aussi \texttt{mariadb} avant de copier. % R2552
     \item Kesh applique en un seul démarrage toutes les migrations qui manquent. Vous n'installez pas les versions intermédiaires (\S\ref{sec:versions-prises-en-charge}). % R2559
     \item Pendant la sauvegarde et les migrations, Kesh ne répond pas, et Docker peut l'afficher \texttt{unhealthy}. Attendez la fin~: ne l'arrêtez pas. % R2560
+    \item Si votre compose porte un autre nom, ajoutez \texttt{-f <fichier>} après chaque \texttt{docker compose}. % R2562
     \item Avec l'image \texttt{latest}, vous n'écrivez pas de numéro. Notez alors la version installée~: elle sert au retour. % R2561
     \item Après une version qui porte une migration, vos anciens fichiers \texttt{.keshbackup} peuvent ne plus s'importer. Le paragraphe \emph{Compatibilité} dit lesquels (\S\ref{sec:backup-ui-keshbackup}). % R2556
     \item Si une version change \keshpath{docker-compose.yml}, ses notes le disent. Téléchargez le nouveau fichier sous un autre nom. Comparez-le au vôtre par \texttt{diff}, puis reportez vos adaptations~: image, ports, réseau, montages. % R2562
@@ -145,9 +152,17 @@ docker compose up -d kesh-api
 \begin{lstlisting}[language=bash]
 docker compose stop kesh-api -t 120
 \end{lstlisting}
-    \item Sauvegardez la base actuelle par votre script. Gardez ce fichier jusqu'à la fin des contrôles. % R2569
+    \item Avec \keshpath{docker-compose.yml}, sauvegardez la base actuelle par votre script. Sur Synology, passez cette étape~: \keshpath{kesh-restore.sh} le fait lui-même. % R2569
     \item Dans \keshpath{docker-compose.yml}, remettez l'ancien numéro de version.
-    \item Rechargez la base d'avant la mise à jour (chapitre \emph{Sauvegarde et restauration}, \emph{Restauration depuis sauvegarde}). Ne redémarrez pas encore Kesh. % R2570
+    \item Rechargez la base avec la sauvegarde \textbf{prise avant la mise à jour}~: % R2570
+    \begin{itemize}
+        \item avec \keshpath{docker-compose.yml}, suivez \emph{Restauration depuis sauvegarde} (\S\ref{sec:sauvegarde-et-restauration})~;
+        \item sur Synology, donnez au script la copie \keshpath{dump-avant-X.Y.Z}, jamais \keshpath{dump} (\S\ref{sec:backup-dsm-recovery})~:
+\begin{lstlisting}[language=bash]
+sudo bash kesh-restore.sh dump-avant-X.Y.Z
+\end{lstlisting}
+    \end{itemize}
+    \item Ne lancez pas \texttt{docker compose start}, que l'autre chapitre et le script proposent à la fin. La version neuve repartirait et modifierait de nouveau la base. % R2570
     \item Restaurez le dossier des documents pris avec elle.
     \item Démarrez l'ancienne version~:
 \begin{lstlisting}[language=bash]
@@ -156,20 +171,20 @@ docker compose up -d kesh-api
     \item Contrôlez une écriture, une facture et un document.
 \end{keshetapes}
 
-Sur Synology, \keshpath{kesh-restore.sh} recharge la base (\S\ref{sec:backup-dsm-recovery}).
-
 \Needspace{5\baselineskip}
 \noindent\textbf{La base a changé, et vous n'avez que le fichier écrit par Kesh}
 
+Faites ce retour \textbf{sur une autre machine}. Jusqu'à la fin des contrôles, ne supprimez ni l'ancienne base, ni son volume, ni \keshpath{backup/pre-upgrade/}. Ce retour n'a été éprouvé ni sur la machine même, ni sur Synology. % R2578
+
 \begin{keshetapes}
-    \item Arrêtez Kesh, puis sauvegardez la base actuelle comme ci-dessus. % R2569
+    \item Arrêtez Kesh sur la machine actuelle.
     \item Choisissez dans \keshpath{backup/pre-upgrade/} le plus ancien fichier écrit depuis le dernier démarrage réussi de l'ancienne version. % R2571
     \item Copiez ce fichier dans un dossier que votre navigateur peut lire~:
 \begin{lstlisting}[language=bash]
 sudo cp backup/pre-upgrade/<fichier>.keshbackup <dossier>/
 sudo chown <utilisateur> <dossier>/<fichier>.keshbackup
 \end{lstlisting}
-    \item Installez à neuf l'ancienne version, sur une base vide (\S\ref{sec:restauration-machine-neuve}). Son numéro est le premier que porte le nom du fichier.
+    \item Sur l'autre machine, installez à neuf l'ancienne version (\S\ref{sec:restauration-machine-neuve}). Son numéro est le premier que porte le nom du fichier.
     \item Dans l'assistant, cliquez sur \emph{Restaurer une sauvegarde} et choisissez la copie.
     \item Contrôlez vos données, puis supprimez la copie~: elle contient des secrets.
 \end{keshetapes}
@@ -179,14 +194,12 @@ sudo chown <utilisateur> <dossier>/<fichier>.keshbackup
 \begin{itemize}
     \item \keshAttention\ Restaurer la base d'avant efface \textbf{tout ce qui a été saisi depuis la mise à jour}. Les numéros internes déjà écrits sur vos factures papier sont alors à refaire. % R2572
     \item \keshAttention\ Après la restauration, contrôlez votre e-banking avant de créer un lot de paiement. Un lot créé depuis la sauvegarde a disparu, et ses factures paraissent libres. % R2573
-    \item \keshAttention\ Après un rechargement, démarrez par \texttt{up -d}, jamais par \texttt{start}. \texttt{start} démarre encore la version neuve, qui modifierait de nouveau la base. % R2570
     \item Si votre sauvegarde est une copie du volume \texttt{<projet>\_kesh-mariadb-data}, arrêtez tous les conteneurs avant de la remettre en place. % R2552
-    \item Une seule version franchie avec une migration suffit à fermer le retour sans restauration. % R2567
     \item L'ancienne version refuse aussi un fichier \texttt{.keshbackup} pris après une migration. % R2574
     \item Le fichier écrit par Kesh se restaure dans une version 0.15.0 ou plus récente. Pour revenir à une version antérieure, il faut votre sauvegarde de la base. % R2575
     \item Ce fichier appartient à \texttt{root}, et lui seul le lit. Kesh ne supprime aucun fichier de ce dossier. % R2576
     \item Il ne contient pas les réglages propres à l'installation, comme la sauvegarde automatique ou la durée d'inactivité. Ils reviennent à leur valeur par défaut. % R2577
-    \item La réinstallation par ce fichier est décrite pour une machine neuve. Elle n'a été éprouvée ni sur la machine même, ni sur Synology. Hors Docker, préparez la base vide à la main (\S\ref{sec:init-db-manuelle}). % R2578
+    \item Si l'autre machine emploie \keshpath{docker-compose.prod.yml}, préparez la base vide à la main (\S\ref{sec:init-db-manuelle}). % R2578
     \item Remettre l'ancienne image ne défait pas la réparation de l'installation (\S\ref{sec:reparation-installation}). Les clés révoquées le restent. Seule la sauvegarde d'avant les rend. % R2579
 \end{itemize}
 
@@ -205,7 +218,7 @@ Comparez le numéro de votre version à celui de la nouvelle. Lisez la ligne du 
 \begin{keshrefus}
     le dernier (\texttt{c}) & aucune migration & Remplacez l'image. Pour revenir, remettez la précédente. % R2580
     \\
-    celui du milieu (\texttt{b}) & une migration de la base, ou une rupture pour les programmes qui emploient l'API & Lisez les notes de version. S'il y a une migration, la sauvegarde complète est obligatoire. % R2581
+    celui du milieu (\texttt{b}) & une migration de la base, ou une rupture pour les programmes qui emploient l'API & Lisez les notes de version. S'il y a une migration, la sauvegarde complète s'impose (\S\ref{sec:mettre-a-jour}). % R2581
     \\
     le premier (\texttt{a}) & il reste à 0 tant que Kesh ne tient pas complètement les comptes d'un utilisateur ordinaire & Lisez toutes les notes de version, et essayez d'abord sur une copie (\S\ref{sec:essayer-copie}). % R2582
     \\
@@ -289,7 +302,7 @@ Avant une mise à jour importante, vous pouvez l'essayer sur une copie de vos do
 
 \begin{itemize}
     \item N'installez pas la copie sur la machine qui porte vos livres. Les deux installations emploieraient les mêmes noms de conteneurs et le même port. % R2593
-    \item Ne reprenez pas dans la copie les réglages d'e-mail, PayPal et Stripe de \keshpath{.env}. Elle écrirait à vos clients. % R2594
+    \item Ne reprenez pas dans la copie les réglages d'e-mail, PayPal et Stripe de \keshpath{.env}. Une facture envoyée pour l'essai partirait chez votre client. % R2594
 \end{itemize}
 
 %%── 7 ──
@@ -466,7 +479,6 @@ Chaque section « Passer à la… » dit ce qu'une version change pour vous et l
 
 \begin{itemize}
     \item « Appliquez d'abord les sections suivantes » vise les gestes de ces sections. Vous n'installez pas chaque version l'une après l'autre. % R2551
-    \item Si une seule des versions franchies porte une migration, la sauvegarde complète est obligatoire. Le retour passe par elle (\S\ref{sec:revenir-version-precedente}). % R2557
     \item Une version qui exige un nouveau compose ou une nouvelle variable de \keshpath{.env} le dit dans sa section. Aucune des sections ci-dessous n'en exige. % R2619
     \item Aucune version ci-dessous ne modifie une facture validée, un avoir ni un PDF déjà figé. % R2620
     \item Si un programme se sert de l'API, lisez l'avis en tête des notes de chaque version. Le détail est dans \texttt{docs/api-external.md}. Les sections ne donnent que l'essentiel. % R2621
@@ -657,14 +669,14 @@ La 0.21.0 ne porte \textbf{aucune migration} et ne demande aucun geste. Deux com
 
 \keshconcept
 
-Vous montez directement vers la version voulue, en une seule mise à jour. Vous franchissez alors toujours une migration~: la sauvegarde complète est obligatoire. Faites les gestes des deux tableaux ci-dessous, puis ceux de la \S\ref{sec:chaque-version}. % R2667
+Vous montez directement vers la version voulue, en une seule mise à jour. Vous franchissez alors toujours une migration. Faites les gestes des deux tableaux ci-dessous, puis ceux de la \S\ref{sec:chaque-version}. % R2667
 
 \keshmiseenoeuvre
 
 \begin{keshetapes}
     \item Dans chaque tableau, relevez toutes les lignes dont le numéro est plus grand que celui de votre version.
     \item Faites les gestes du premier tableau.
-    \item Mettez à jour (\S\ref{sec:mettre-a-jour}).
+    \item Mettez à jour (\S\ref{sec:mettre-a-jour}). Si vous partez d'avant la 0.13.0, la \S\ref{sec:maj-0-13} remplace la partie \emph{Mettre à jour}. % R2668
     \item Faites les gestes du second tableau, dans l'ordre.
 \end{keshetapes}
 
@@ -673,9 +685,9 @@ Vous montez directement vers la version voulue, en une seule mise à jour. Vous 
 
 {\renewcommand{\keshtitrerefus}{Vous partez d'avant la…}\renewcommand{\keshtitrepourquoi}{Pourquoi}\renewcommand{\keshtitrequefaire}{Que faire}%
 \begin{keshrefus}
-    0.13.0 & les anciens compose ouvrent la base au réseau et ne transmettent pas tous les réglages & Suivez toute la \S\ref{sec:maj-0-13}. % R2668
+    0.13.0, sur Synology & une tâche de sauvegarde écrite d'après l'ancien manuel ne sauvegarde rien & Mettez en place les deux scripts et la nouvelle tâche (\S\ref{sec:backup-dsm}). % R2552
     \\
-    0.13.1, sur Synology & l'ancien \keshpath{kesh-restore.sh} pouvait recharger la base pendant que Kesh tourne & Téléchargez de nouveau ce script (\S\ref{sec:backup-dsm}). % R2683
+    0.13.1, sur Synology & l'ancien \keshpath{kesh-restore.sh} pouvait recharger la base pendant que Kesh tourne & Téléchargez de nouveau les deux scripts (\S\ref{sec:backup-dsm}). % R2552
     \\
     0.15.0 & Kesh écrira chaque jour une sauvegarde complète, et en gardera sept. La première suit le démarrage de cinq minutes & Vérifiez que le disque a la place de sept sauvegardes. Sinon, réglez-les aussitôt après la mise à jour (\S\ref{sec:sauvegarde-automatique}). % R2669
     \\
@@ -712,7 +724,9 @@ Vous montez directement vers la version voulue, en une seule mise à jour. Vous 
     \\
     0.13.2, avec un profil CSV & sans colonne \emph{Devise}, Kesh suppose un relevé en francs & Si votre fichier porte cette colonne, réglez-la dans \emph{Administration → Profils bancaires}. % R2682
     \\
-    0.13.2, avec un relevé en devise ou un paiement par carte à l'étranger & Kesh a pu enregistrer une devise fausse & Supprimez l'import, puis refaites-le. % R2683
+    0.13.2, avec un relevé CAMT.053 qui porte un paiement en monnaie étrangère & Kesh a pu enregistrer une devise fausse & Supprimez l'import, puis refaites-le. % R2683
+    \\
+    0.13.2, avec le relevé CSV d'un compte en devise & Kesh l'a enregistré comme des francs & Supprimez l'import. Ne comptez pas le refaire~: Kesh n'importe que des francs et refusera ce relevé. % R2683
     \\
     0.17.1 & Kesh lit des QR-factures qu'il manquait. Il ne relit pas seul les documents déjà importés & Si vous le voulez, faites relire ces documents (manuel utilisateur, \emph{Faire relire le QR d'un document}). % R2684
     \\
@@ -735,6 +749,7 @@ Vous montez directement vers la version voulue, en une seule mise à jour. Vous 
 \keshregles
 
 \begin{itemize}
+    \item \keshAttention\ Avant de supprimer un import, vérifiez que vous avez encore le fichier de la banque. % R2691
     \item Kesh ne corrige pas les transactions déjà importées. Un import ne se supprime que si aucune de ses transactions n'est rapprochée. Annulez d'abord ces rapprochements (manuel utilisateur, \emph{Supprimer un import}). % R2691
     \item Un fichier \texttt{.keshbackup} d'avant la 0.16.0 ne s'importe pas dans la dernière version. Il se restaure dans la version qui l'a écrit, que vous mettez ensuite à jour. % R2693
     \item Une base, une copie ou un fichier \texttt{.keshbackup} d'avant la 0.17.4 contient des jetons de session lisibles. Gardez-les comme des secrets. % R2694
@@ -751,14 +766,23 @@ Cette section vaut si vous partez d'une version antérieure à la 0.13.0. Les an
 
 \keshmiseenoeuvre
 
-Faites ces gestes à la place des étapes de la partie \emph{Mettre à jour} (\S\ref{sec:mettre-a-jour}), une fois la sauvegarde prise.
+Faites ces gestes à la place des étapes de la partie \emph{Mettre à jour} (\S\ref{sec:mettre-a-jour}). Les parties \emph{Se préparer} et \emph{Sauvegarder} doivent être finies.
 
 \begin{keshetapes}
-    \item Gardez l'ancien compose~:
+    \item Gardez une copie de l'ancien compose et de \keshpath{.env}~:
 \begin{lstlisting}[language=bash]
 cp docker-compose.yml docker-compose.ancien.yml
+cp .env .env.ancien
 \end{lstlisting}
-    \item Téléchargez le compose de la version à installer, et lui seul (\S\ref{sec:installer-docker}~; sur Synology, \S\ref{sec:synology}). Gardez votre \keshpath{.env}. % R2696
+    \item Téléchargez le nouveau compose, et lui seul~: % R2696
+\begin{lstlisting}[language=bash]
+DEPOT=https://raw.githubusercontent.com/guycorbaz/kesh/v0.31.0
+curl -fsSL "$DEPOT/docker-compose.yml" -o docker-compose.yml
+\end{lstlisting}
+    Sur Synology, la seconde ligne devient~:
+\begin{lstlisting}[language=bash]
+curl -fsSL "$DEPOT/docker-compose.prod.yml" -o docker-compose.yml
+\end{lstlisting}
     \item Reportez-y vos adaptations~: version de l'image, port, réseau, montages. Cette commande montre les différences~: % R2562
 \begin{lstlisting}[language=bash]
 diff docker-compose.ancien.yml docker-compose.yml
@@ -771,11 +795,11 @@ MARIADB_PASSWORD=kesh_dev
     \item Relisez chaque ligne de \keshpath{.env}~: des réglages sans effet jusqu'ici vont en prendre un. % R2698
     \item Vérifiez que Compose lit le fichier. Il doit afficher \texttt{compose lisible}~:
 \begin{lstlisting}[language=bash]
-sudo docker compose config -q && echo 'compose lisible'
+docker compose config -q && echo 'compose lisible'
 \end{lstlisting}
     \item Cherchez les valeurs de gabarit. Cette commande ne doit rien afficher~: % R2699
 \begin{lstlisting}[language=bash]
-sudo docker compose config \
+docker compose config \
   | grep -iE 'KESH_(JWT_SECRET|ADMIN_PASSWORD): .? *(<|.*generate_me)'
 \end{lstlisting}
     \item Téléchargez l'image, puis démarrez~:
