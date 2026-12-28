@@ -93,7 +93,7 @@ Chemins : `R` = `frontend/src/routes/(app)` ; `F` = `frontend/src/lib/features`.
 - **Au changement d'utilisateur ou de société** : la société est celle de l'utilisateur. Un autre utilisateur, même connecté depuis un autre onglet, change la clé : le nettoyage vide le magasin, puis il est relu. Le démontage de la coque passe par le même nettoyage. Le menu ne suit donc jamais les comptes d'une autre société.
 - **Après un geste sur un compte** : `reload()` de `R/bank-accounts/+page.svelte:389` relit déjà tous les comptes, archivés et clos compris (`poolResult`). Quand cette lecture réussit, elle est donnée au magasin par `set`. Ce seul point couvre la création, la modification (un compte peut devenir ou cesser d'être celui d'un prestataire), l'archivage, et une réponse perdue suivie d'une relecture. **Aucun appel de plus.** `set` écarte les archivés lui-même.
 - **La page derrière l'entrée** doit connaître les mêmes comptes. `ProviderReviewPage.svelte:291` lit `listBankAccounts()`, sans les clos : avec un compte seulement clos, elle dirait « aucun compte » et inviterait à en créer un. Elle lit `listBankAccounts(false, true)`. Le serveur rend déjà la revue d'un compte clos (`list_provider_balances` n'écarte que les archivés) et refuse l'import et l'acceptation (manuel, R017).
-- **Le compte choisi à l'ouverture** (`:296`) est aujourd'hui le premier libellé, par ordre alphabétique. Les clos étant maintenant dans la liste, prendre le premier libellé qui a un compte **ouvert**, à défaut le premier : sinon la page s'ouvrirait sur un compte clos.
+- **Le compte choisi à l'ouverture** (`:296`) est aujourd'hui le premier libellé, par ordre alphabétique. Les clos étant maintenant dans la liste, prendre dans `providerAccounts` le premier libellé qui a un compte **ouvert**, à défaut le premier : sinon la page s'ouvrirait sur un compte clos. Comparer par `accountLabelKey` : deux comptes du même libellé peuvent en différer par la casse, et le choix doit être un libellé de la liste.
 - Les pages `/reconciliation/paypal`, `wise` et `stripe` restent ouvertes par leur adresse, avec leur message « aucun compte » s'il n'y en a pas de non archivé.
 - Commentaires à récrire : « toujours visible pour ces rôles » (`R/+layout.svelte`, 38-11d AC-3, 40-7d, 39-11d).
 
@@ -101,7 +101,9 @@ Chemins : `R` = `frontend/src/routes/(app)` ; `F` = `frontend/src/lib/features`.
 
 - Magasin (`provider-menu.svelte.test.ts`) : les trois états ; un compte clos compte, un archivé non ; un `load()` après une réussite repart de « lecture en cours » ; une lecture tardive ne l'emporte pas sur `set` ni sur `clear`.
 - Coque (`layout-i18n.test.ts`, qui doit simuler `listBankAccounts`) : aucune entrée sans compte ; *Wise* seul avec un compte Wise clos ; les trois en cas d'échec ; aucune lecture pour Consultation. Utilisateur renouvelé (objet neuf, même identifiant, même rôle) : **pas** de seconde lecture. Autre identifiant : le magasin est vidé, puis relu.
-- `ProviderReviewPage.test.ts` : un compte clos seul, pas de `-no-account`, et la revue se lit ; un clos et un ouvert, l'ouvert est choisi. Les tests de page dont le simulacre ignore les arguments (`paypal-page.test.ts:26`) restent valables ; relire ceux qui vérifient l'appel.
+- Page de revue, dans **`paypal-page.test.ts`**, qui a une vraie revue ; `ProviderReviewPage.test.ts` n'en a pas et fige le libellé. Le simulacre de `listBankAccounts` (`:26`) ignore ses arguments : il doit honorer le **second**, et ne rendre les comptes clos que s'il est vrai. Deux cas, rouges avant :
+  - un compte clos seul : pas de `paypal-no-account`, et la revue est demandée pour son libellé ;
+  - un clos et un ouvert, le libellé du clos venant **avant** l'autre par ordre alphabétique : l'ouvert est choisi. Avec `providerAccounts[0]`, ce cas doit rougir.
 - Page des comptes bancaires : après une création, une modification et un archivage, le magasin reçoit la liste relue.
 
 **E2E à adapter** (`sidebar-navigation.spec.ts`). `MENSUEL` (`:502-517`) attend neuf entrées, dont les trois. La société de test n'a pas de prestataire : simuler la lecture `GET /api/v1/bank-accounts?includeClosed=true` avec trois comptes, pour que le contrôle de défilement garde ses neuf entrées. Un cas neuf, sans simulation : création d'un compte PayPal à l'écran, l'entrée paraît sans rechargement ; archivage, elle part. Les autres specs de prestataires (`paypal-*`, `wise-import`, `stripe-*`, `provider-*`) n'emploient pas l'entrée du menu (`grep nav-link-reconciliation-`) : elles ouvrent l'adresse.
@@ -112,6 +114,11 @@ Chemins : `R` = `frontend/src/routes/(app)` ; `F` = `frontend/src/lib/features`.
 - `:32` (R003) : « Le *Comptable* et l'*Administrateur* voient la page d'un prestataire au menu *Mensuel* si la société a chez lui un compte non archivé, même clos. Le rôle *Consultation* ne la voit pas. »
 - `:33` (R004) : « Si Kesh n'a pas pu lire les comptes bancaires, les trois pages paraissent. Ouverte par son adresse sans compte non archivé, une page le dit et mène à *Comptes bancaires*. »
 - `:46` (R017) reste juste : il suppose déjà la page d'un compte clos ouverte.
+
+Et `comptes-bancaires.tex`, où deux phrases deviennent fausses pour un compte de prestataire :
+
+- `:262` (R075) : « Un compte clos ou archivé n'est proposé nulle part, sauf un compte clos sur la page de son prestataire (\S\ref{sec:clore-compte-bancaire}). »
+- `:392` (R106), première phrase : « Le compte quitte les sélecteurs, la tuile de l'accueil et \emph{Paramètres}, même avec un solde. Seule la page de son prestataire, s'il en a un, le propose encore, pour lire sa revue. » La suite ne change pas.
 
 ## § 4 — #2205 : *Importer des relevés* pour qui ne peut que lire
 
@@ -175,6 +182,7 @@ Clé neuve `nav-bank-statements` : fr « Relevés bancaires », de « Kontoausz�
 - § 1 : une page de réglage dont l'entrée n'est pas visible au rôle, comme `/settings/invoicing` pour un Comptable, met *Paramètres* en évidence. C'est la règle : la plus proche des entrées visibles.
 - § 3 : un compte créé ailleurs (autre onglet, autre utilisateur, API) ne paraît au menu qu'au prochain chargement de Kesh ou à l'ouverture de *Comptes bancaires*.
 - § 3 : si la page des comptes enregistre un geste mais ne parvient pas à relire tous les comptes, le menu garde l'état d'avant jusqu'à la lecture suivante.
+- § 3 : sur la page d'un compte clos, *Importer* et *Télécharger* restent actifs, et rien n'y dit que le compte est clos. Le serveur refuse, au besoin après avoir interrogé le prestataire ; rien n'est écrit.
 - § 3 : ouverte par son adresse quand son entrée est cachée, la page d'un prestataire met *Réconciliation* en évidence.
 - § 3 : si le seul compte d'un prestataire est archivé, sa page ne s'atteint plus que par son adresse.
 
@@ -199,3 +207,4 @@ Aucune. #1888 est tranchée (2026-12-28).
 | 2026-12-28 | Opus 5.6 | Rédaction de la 120-5, prémisses lues au code (`35b3704f0`). Six issues retenues : #2288, #903, #1881, #2176, #2205, #1882. Sortie du lot : #1888, question au Project Lead. Aucune déjà corrigée. |
 | 2026-12-28 | Opus 5.6 | Validation, passe 1 (complète) sur la 120-5 : 0 CRITICAL, 0 HIGH, 3 MEDIUM, 11 LOW. Fiche coupée en 120-5a et 120-5b. Ici : M2 (phrase du manuel à remplacer), M3 (tous les E2E « hors groupe ») et L11 (angle mort) remédiés. #1888 revient dans le lot, règle acceptée par le Project Lead le 2026-12-28 : contenu neuf, qu'aucune passe n'a encore lu. |
 | 2026-12-28 | Opus 5.6 | Validation, passe 2 (complète) : 0 CRITICAL, 0 HIGH, 2 MEDIUM, 5 LOW, tous au § 3 sauf L1 (§ 1) et L5 (tests), tous remédiés après relecture au code : M1 (la page de revue lit les comptes clos, et s'ouvre de préférence sur un compte ouvert), M2 (clé primitive, magasin vidé par le nettoyage de l'effet, règle « échec après réussite » retirée), L1 à L5 selon leurs remèdes. |
+| 2026-12-28 | Opus 5.6 | Validation, passe 3 (ciblée sur la remédiation de la passe 2) : 0 CRITICAL, 0 HIGH, 2 MEDIUM, 2 LOW, nés de cette remédiation, tous traités sans comportement neuf : N1 (tests déplacés dans `paypal-page.test.ts`, simulacre qui lit le second argument), N2 (deux phrases de `comptes-bancaires.tex`), N3 (angle mort), N4 (`accountLabelKey`). |
