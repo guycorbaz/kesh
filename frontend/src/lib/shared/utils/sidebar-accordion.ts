@@ -110,3 +110,16 @@ export function resolveOpenGroup(args: {
 	if (landing !== null) return landing;
 	return choice;
 }
+
+/**
+ * L'entrée du menu qui correspond à la page (#1881) : l'adresse la plus **longue** qui égale le
+ * chemin ou le précède jusqu'à un `/`. `/` ne correspond qu'à lui-même. `null` : aucune.
+ */
+export function entreeCourante(hrefs: readonly string[], pathname: string): string | null {
+	let trouvee: string | null = null;
+	for (const href of hrefs) {
+		const correspond = href === pathname || (href !== '/' && pathname.startsWith(`${href}/`));
+		if (correspond && (trouvee === null || href.length > trouvee.length)) trouvee = href;
+	}
+	return trouvee;
+}

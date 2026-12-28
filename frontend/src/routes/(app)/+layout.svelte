@@ -28,6 +28,7 @@
 	// Story 56-3 (AC-9, D12) — le dialogue des modifications non enregistrées, monté une fois.
 	import UnsavedChangesDialog from '$lib/shared/navigation/UnsavedChangesDialog.svelte';
 	import {
+		entreeCourante,
 		readOpenChoice,
 		resolveOpenGroup,
 		writeOpenChoice,
@@ -97,7 +98,15 @@
 	// vingt entrées. Les trois clés `nav-quotidien` / `nav-mensuel` / `nav-administration`
 	// **existaient déjà, traduites dans les quatre catalogues** : elles étaient écrites et
 	// jamais câblées. (Story 23-3b, site 6.)
-	const navGroups: Array<{ key: string; i18nKey: string; fallback: string; items: NavItem[]; comptableOnly?: NavItem[]; adminOnly?: NavItem[] }> = [
+	type NavGroup = {
+		key: string;
+		i18nKey: string;
+		fallback: string;
+		items: NavItem[];
+		comptableOnly?: NavItem[];
+		adminOnly?: NavItem[];
+	};
+	const navGroups: NavGroup[] = [
 		{
 			key: 'quotidien',
 			i18nKey: 'nav-quotidien',
@@ -255,22 +264,32 @@
 
 	// Story 66-2 (#852, #959) — menu en accordéon : un seul groupe déplié à la fois. La logique
 	// (choix de l'ouvert, stockage, ancien format) est pure et vit dans `sidebar-accordion.ts`.
-	// Groupe contenant la route active (dépliage d'office, jamais persisté : sinon l'utilisateur
-	// ne pourrait plus cacher le groupe de sa route fréquente, #424). Égalité exacte du chemin.
-	function findGroupKeyForPath(pathname: string): string | null {
-		for (const g of navGroups) {
-			const allItems = [...g.items, ...(g.comptableOnly ?? []), ...(g.adminOnly ?? [])];
-			if (allItems.some((it) => it.href === pathname)) {
-				return g.key;
-			}
-		}
-		return null;
+	/** Les entrées qu'un groupe offre au rôle : le rendu et la page courante lisent la même liste. */
+	function entreesVisibles(group: NavGroup): NavItem[] {
+		return [
+			...group.items,
+			...(isComptablePlus ? (group.comptableOnly ?? []) : []),
+			...(isAdmin ? (group.adminOnly ?? []) : []),
+		];
 	}
 
 	// `pathname` seul, dérivé : SvelteKit pose un nouvel objet `URL` à chaque navigation, même
 	// quand seule la query change ; un `$derived` primitif inchangé ne propage pas, donc un
 	// changement de query (`/reports?…`) ne remet pas le geste à zéro.
 	const pathname = $derived(page.url.pathname);
+
+	/** L'entrée de la page courante, ou de la page dont elle est la fille (#1881). */
+	const courante = $derived(
+		entreeCourante(
+			navGroups.flatMap((g) => entreesVisibles(g).map((item) => item.href)),
+			pathname,
+		),
+	);
+	// Le groupe de cette entrée se déplie d'office, sans être persisté : sinon l'utilisateur ne
+	// pourrait plus cacher le groupe de sa page fréquente (#424).
+	const landing = $derived(
+		navGroups.find((g) => entreesVisibles(g).some((item) => item.href === courante))?.key ?? null,
+	);
 
 	/** Miroir du stockage : modifié par un clic seulement (avec l'écriture). */
 	let choice = $state<string | null>(readOpenChoice(navGroups.map((g) => g.key)));
@@ -287,7 +306,7 @@
 		resolveOpenGroup({
 			touched,
 			pathname,
-			landing: findGroupKeyForPath(pathname),
+			landing,
 			choice,
 		}),
 	);
@@ -440,46 +459,19 @@
 					</button>
 					<div id={`nav-group-${group.key}-list`} hidden={openGroup !== group.key}>
 					<ul class="flex flex-col mt-1" style="gap: 2px;">
-						{#each group.items as item}
+						{#each entreesVisibles(group) as item (item.href)}
 							<li>
 								<a
 									href={item.href}
 									data-testid={navTestid(item.href)}
-									class="flex items-center rounded-md px-3 text-sm text-text hover:bg-primary-light/10 hover:text-primary transition-colors"
+									aria-current={item.href !== courante ? undefined : item.href === pathname ? 'page' : 'true'}
+									class="flex items-center rounded-md px-3 text-sm text-text hover:bg-primary-light/10 hover:text-primary transition-colors aria-[current]:bg-primary-light/10 aria-[current]:font-semibold aria-[current]:text-primary"
 									style="min-height: var(--kesh-target-min-height);"
 								>
 									{getItemLabel(item)}
 								</a>
 							</li>
 						{/each}
-						{#if group.comptableOnly && isComptablePlus}
-							{#each group.comptableOnly as item}
-								<li>
-									<a
-										href={item.href}
-										data-testid={navTestid(item.href)}
-										class="flex items-center rounded-md px-3 text-sm text-text hover:bg-primary-light/10 hover:text-primary transition-colors"
-										style="min-height: var(--kesh-target-min-height);"
-									>
-										{getItemLabel(item)}
-									</a>
-								</li>
-							{/each}
-						{/if}
-						{#if group.adminOnly && isAdmin}
-							{#each group.adminOnly as item}
-								<li>
-									<a
-										href={item.href}
-										data-testid={navTestid(item.href)}
-										class="flex items-center rounded-md px-3 text-sm text-text hover:bg-primary-light/10 hover:text-primary transition-colors"
-										style="min-height: var(--kesh-target-min-height);"
-									>
-										{getItemLabel(item)}
-									</a>
-								</li>
-							{/each}
-						{/if}
 					</ul>
 					</div>
 				</div>
