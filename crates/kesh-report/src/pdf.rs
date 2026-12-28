@@ -5733,4 +5733,288 @@ mod tests {
             debit.x_mm
         );
     }
+
+    // ------------------------------------------------------------------
+    // Story 120-6a (#1637) — un nom large ne recouvre pas le montant
+    // ------------------------------------------------------------------
+
+    /// Le plus long montant plausible des rapports.
+    const MONTANT_LONG: &str = "-12'345'678.90";
+
+    /// Chaque nom fait de « W » (au moins trois de suite), au corps des lignes, finit avant le début
+    /// du plus long montant plausible aligné à droite sur `bord`, précédé du code `devise` s'il y en
+    /// a un, dans la graisse de la ligne. Rend les noms lus.
+    fn assert_noms_avant_le_montant(
+        site: &str,
+        bytes: &[u8],
+        devise: Option<&str>,
+        bord: f32,
+    ) -> Vec<String> {
+        let noms: Vec<Pose> = pdf_poses(bytes)
+            .into_iter()
+            .filter(|p| p.size == FONT_SIZE_PT && p.text.contains("WWW"))
+            .collect();
+        assert!(!noms.is_empty(), "{site} : aucun nom lu");
+        let montant = match devise {
+            Some(code) => format!("{code} {MONTANT_LONG}"),
+            None => MONTANT_LONG.to_string(),
+        };
+        noms.into_iter()
+            .map(|p| {
+                let texte = relu_winansi(&p.text);
+                let fin = p.x_mm + largeur_mm(&texte, p.size, p.bold);
+                let debut = right_aligned_x(&montant, p.size, p.bold, bord);
+                assert!(
+                    fin < debut,
+                    "{site} : « {texte} » (gras : {}) finit à {fin:.1} mm, le montant commence à \
+                     {debut:.1} mm",
+                    p.bold
+                );
+                texte
+            })
+            .collect()
+    }
+
+    /// Bilan et résultat à plat : 255 « W » (la longueur admise d'un nom de compte), en devise et
+    /// en CHF. Le montant en devise porte son code.
+    #[test]
+    fn a_plat_un_nom_large_ne_recouvre_pas_le_montant() {
+        let ctx = PdfContext::fr_ch_default("Test SA");
+        let large = "W".repeat(255);
+        for (devise, bord) in [(None, AMOUNT_RIGHT_MM), (Some("USD"), FX_AMOUNT_RIGHT_MM)] {
+            let compte = match devise {
+                None => ab(1000, &large, dec!(1), AccountType::Asset),
+                Some(_) => usd(1000, &large, dec!(1), dec!(2)),
+            };
+            let bs = render_balance_sheet_pdf(&bilan(vec![compte.clone()]), &ctx).unwrap();
+            let is_ = IncomeStatement {
+                revenues: vec![compte],
+                ..fixture_is(false)
+            };
+            let is_ = render_income_statement_pdf(&is_, &ctx).unwrap();
+            for (site, bytes) in [("bilan", bs), ("résultat", is_)] {
+                let site = format!("{site} à plat, devise {devise:?}");
+                for nom in assert_noms_avant_le_montant(&site, &bytes, devise, bord) {
+                    assert!(nom.ends_with('…'), "{site} : {nom}");
+                }
+            }
+        }
+    }
+
+    /// Balance à plat : la première colonne de montant est l'ouverture ; un compte en devise y a son
+    /// montant en CHF, sans code.
+    #[test]
+    fn a_la_balance_un_nom_large_ne_recouvre_pas_l_ouverture() {
+        use crate::essai_groupes::{tb_ligne, tb_usd};
+        let ctx = PdfContext::fr_ch_default("Test SA");
+        let large = "W".repeat(255);
+        let m = [dec!(1), dec!(0), dec!(0), dec!(1)];
+        let tb = balance(vec![
+            tb_ligne(1000, &large, AccountType::Asset, m),
+            tb_usd(1020, &large, m, m),
+        ]);
+        let bytes = render_trial_balance_pdf(&tb, &ctx).unwrap();
+        let noms =
+            assert_noms_avant_le_montant("balance à plat", &bytes, None, TB_AMOUNT_RIGHT_MM[0]);
+        assert_eq!(noms.len(), 2);
+    }
+
+    /// Une chaîne de sept groupes aux noms de « W », dont chacun porte un solde propre, et leur
+    /// compte : titres, sous-totaux, soldes propres et comptes, à tous les retraits.
+    fn chaine_large(large: &str) -> ArbreComptes {
+        ArbreComptes::depuis_noeuds(
+            (1..=8)
+                .map(|i| noeud(i, large, (i > 1).then_some(i - 1)))
+                .collect(),
+        )
+    }
+
+    /// Bilan et résultat par groupes, aux deux places des sous-totaux, en CHF et en devise ; le
+    /// suffixe « (solde propre) » reste entier.
+    #[test]
+    fn par_groupes_un_nom_large_ne_recouvre_pas_le_montant() {
+        let ctx = PdfContext::fr_ch_default("Test SA");
+        let large = "W".repeat(255);
+        let arbre = chaine_large(&large);
+        for position in [PositionSousTotal::Titre, PositionSousTotal::Pied] {
+            let o = options(NiveauDetail::Tous, position, &[], &[]);
+            for (devise, bord) in [(None, AMOUNT_RIGHT_MM), (Some("USD"), FX_AMOUNT_RIGHT_MM)] {
+                let comptes: Vec<AccountBalance> = (1..=8)
+                    .map(|i| match devise {
+                        None => ab(i, &large, dec!(1), AccountType::Asset),
+                        Some(_) => usd(i, &large, dec!(1), dec!(2)),
+                    })
+                    .collect();
+                let is_ = IncomeStatement {
+                    revenues: comptes.clone(),
+                    expenses: vec![],
+                    ..fixture_is(false)
+                };
+                let bs = AvecGroupes::bilan(bilan(comptes), &arbre, &o);
+                let is_ = AvecGroupes::compte_de_resultat(is_, &arbre, &o);
+                for (site, bytes) in [
+                    (
+                        "bilan",
+                        render_grouped_balance_sheet_pdf(&bs, &ctx).unwrap(),
+                    ),
+                    (
+                        "résultat",
+                        render_grouped_income_statement_pdf(&is_, &ctx).unwrap(),
+                    ),
+                ] {
+                    let site = format!("{site} par groupes, {position:?}, devise {devise:?}");
+                    let noms = assert_noms_avant_le_montant(&site, &bytes, devise, bord);
+                    let propres = noms
+                        .iter()
+                        .filter(|n| n.ends_with("… (solde propre)"))
+                        .count();
+                    assert_eq!(propres, 7, "{site} : {noms:?}");
+                }
+            }
+        }
+    }
+
+    /// Fonds propres par groupes : le suffixe « (comptes seuls) » reste entier, en gras.
+    #[test]
+    fn un_groupe_de_fonds_propres_au_nom_large_garde_son_suffixe() {
+        let ctx = PdfContext::fr_ch_default("Test SA");
+        let large = "W".repeat(255);
+        for position in [PositionSousTotal::Titre, PositionSousTotal::Pied] {
+            let o = options(NiveauDetail::Tous, position, &[], &[]);
+            let env = crate::essai_groupes::bilan_fonds_propres(true, &large, &o);
+            let bytes = render_grouped_balance_sheet_pdf(&env, &ctx).unwrap();
+            let site = format!("fonds propres, {position:?}");
+            let noms = assert_noms_avant_le_montant(&site, &bytes, None, AMOUNT_RIGHT_MM);
+            assert!(
+                noms.iter().any(|n| n.ends_with("… (comptes seuls)")),
+                "{site} : {noms:?}"
+            );
+        }
+    }
+
+    /// Balance par groupes, aux deux places des sous-totaux, à tous les retraits.
+    #[test]
+    fn a_la_balance_par_groupes_un_nom_large_ne_recouvre_pas_l_ouverture() {
+        use crate::essai_groupes::tb_ligne;
+        let ctx = PdfContext::fr_ch_default("Test SA");
+        let large = "W".repeat(255);
+        let arbre = chaine_large(&large);
+        let m = [dec!(1), dec!(0), dec!(0), dec!(1)];
+        for position in [PositionSousTotal::Titre, PositionSousTotal::Pied] {
+            let o = options(NiveauDetail::Tous, position, &[], &[]);
+            let tb = balance(
+                (1..=8)
+                    .map(|i| tb_ligne(i, &large, AccountType::Asset, m))
+                    .collect(),
+            );
+            let env = AvecGroupes::balance(tb, &arbre, &o);
+            let bytes = render_grouped_trial_balance_pdf(&env, &ctx).unwrap();
+            let site = format!("balance par groupes, {position:?}");
+            let noms = assert_noms_avant_le_montant(&site, &bytes, None, TB_AMOUNT_RIGHT_MM[0]);
+            // Le suffixe reste entier là où la limite en caractères le laisse entier : jusqu'au
+            // cinquième niveau. La ligne de solde propre est un niveau sous son groupe : quatre
+            // lignes, aux niveaux 2 à 5.
+            for depth in 1..=5 {
+                assert!(limite_nom_groupe_balance(depth, true) > "(solde propre)".len() + 1);
+            }
+            let propres = pdf_poses(&bytes)
+                .iter()
+                .filter(|p| relu_winansi(&p.text).ends_with("… (solde propre)"))
+                .count();
+            assert_eq!(propres, 4, "{site} : {noms:?}");
+        }
+    }
+
+    /// Les deux rapports par compte analytique : un nom de compte de 255 « W » aux dépenses, un nom
+    /// de compte analytique de 150 « W » au rendement, dont le code reste.
+    #[test]
+    fn aux_rapports_analytiques_un_nom_large_ne_recouvre_pas_le_montant() {
+        use crate::project_report::{
+            ExpenseAccountRow, ProjectExpenseSection, ProjectInfo, ProjectReturnSection,
+        };
+        let ctx = PdfContext::fr_ch_default("Test SA");
+        let projet = |nom: &str| ProjectInfo {
+            id: 2,
+            code: "P2".into(),
+            name: nom.into(),
+        };
+        let depenses_de = |nom: &str| {
+            let (mut d, _) = rapports_projet_nom_long();
+            d.sections = vec![ProjectExpenseSection {
+                project: projet("Court"),
+                is_root: true,
+                rows: vec![ExpenseAccountRow {
+                    account_id: 1,
+                    account_number: "6000".into(),
+                    account_name: nom.into(),
+                    amount: dec!(1),
+                    entries: vec![],
+                }],
+                subtotal: dec!(1),
+            }];
+            render_project_expenses_pdf(&d, &ctx, &ProjectExpensesPdfLabels::default()).unwrap()
+        };
+        let rendement_de = |nom: &str| {
+            let (_, mut r) = rapports_projet_nom_long();
+            r.sections = [true, false]
+                .map(|is_root| ProjectReturnSection {
+                    project: projet(nom),
+                    is_root,
+                    cout_investi: dec!(1),
+                    revenus: dec!(0),
+                    resultat_net: dec!(-1),
+                    rendement_pct: None,
+                })
+                .into();
+            render_project_return_pdf(&r, &ctx, &ProjectReturnPdfLabels::default()).unwrap()
+        };
+
+        assert_noms_avant_le_montant(
+            "dépenses",
+            &depenses_de(&"W".repeat(255)),
+            None,
+            AMOUNT_RIGHT_MM,
+        );
+        let noms = assert_noms_avant_le_montant(
+            "rendement",
+            &rendement_de(&"W".repeat(150)),
+            None,
+            RET_COUT_RIGHT_MM,
+        );
+        assert_eq!(noms.len(), 2);
+        assert!(noms[0].starts_with("P2 WWW"), "{noms:?}");
+        assert!(noms[1].starts_with("  > P2 WWW"), "{noms:?}");
+        assert!(noms.iter().all(|n| n.ends_with('…')), "{noms:?}");
+
+        // Témoins : un nom ordinaire reste entier.
+        let t = pdf_text(&depenses_de("Différences d'arrondi"));
+        assert!(t.iter().any(|l| l == "Différences d'arrondi"), "{t:?}");
+        let t = pdf_text(&rendement_de("Rénovation du toit"));
+        for attendu in ["P2 Rénovation du toit", "  > P2 Rénovation du toit"] {
+            assert!(t.iter().any(|l| l == attendu), "{t:?}");
+        }
+    }
+
+    /// Témoins : les noms ordinaires les plus longs que les bornes en caractères laissent entiers le
+    /// restent, au bilan (en CHF comme en devise) et à la balance.
+    #[test]
+    fn un_nom_ordinaire_reste_entier() {
+        let ctx = PdfContext::fr_ch_default("Test SA");
+        let provisions = "Provisions pour impôts différés";
+        let bs = bilan(vec![
+            ab(1000, provisions, dec!(1), AccountType::Asset),
+            usd(1020, provisions, dec!(1), dec!(2)),
+        ]);
+        let t = pdf_text(&render_balance_sheet_pdf(&bs, &ctx).unwrap());
+        assert_eq!(t.iter().filter(|l| *l == provisions).count(), 2, "{t:?}");
+        let arrondi = "Différences d'arrondi";
+        let tb = balance(vec![crate::essai_groupes::tb_ligne(
+            6949,
+            arrondi,
+            AccountType::Expense,
+            [dec!(1), dec!(0), dec!(0), dec!(1)],
+        )]);
+        let t = pdf_text(&render_trial_balance_pdf(&tb, &ctx).unwrap());
+        assert!(t.iter().any(|l| l == arrondi), "{t:?}");
+    }
 }
