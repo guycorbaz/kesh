@@ -22,6 +22,8 @@ Une installation tient en trois parties~: la base de données, le dossier des do
 
 \keshmiseenoeuvre
 
+Kesh fait seul la première ligne du tableau. Les autres sont à votre charge.
+
 \Needspace{5\baselineskip}
 \noindent\textbf{Quoi sauvegarder, et quand}
 
@@ -77,7 +79,7 @@ Ces méthodes s'ajoutent. En production, gardez une copie quotidienne hors du di
     \item Le dossier des documents porte les documents des fournisseurs, les PDF des factures émises et les pièces des décomptes de TVA déposés. % R2401
     \item C'est \keshpath{./documents}, à côté du fichier Compose, ou le dossier de \texttt{KESH\_DOCUMENTS\_HOST\_DIR} si vous l'avez posé. % R2402
     \item Le dossier \keshpath{./backup} contient des secrets, comme toute sauvegarde (\S\ref{sec:contenu-keshbackup}). % R2403
-    \item Avec \keshpath{docker-compose.yml}, la base vit dans \keshpath{/var/lib/docker/volumes/<projet>\_kesh-mariadb-data}, où le préfixe est le nom du projet Compose. Ne copiez ce volume que Kesh et MariaDB arrêtés~: une copie prise en marche n'est pas une sauvegarde. % R2404
+    \item Avec \keshpath{docker-compose.yml}, la base vit dans un volume de Docker~: \newline\keshpath{/var/lib/docker/volumes/<projet>\_kesh-mariadb-data}.\newline Le préfixe est le nom du projet Compose. Ne copiez ce volume que Kesh et MariaDB arrêtés~: une copie prise en marche n'est pas une sauvegarde. % R2404
     \item L'export de souveraineté n'est pas une sauvegarde~: il ne se réimporte pas. Il sert à lire et à transmettre les livres hors de Kesh (\S\ref{sec:conserver-livres}). % R2405
     \item Gardez chaque année une sauvegarde sur un support qui ne se réécrit pas, avec vos livres. % R2406
 \end{itemize}
@@ -100,6 +102,8 @@ Kesh écrit lui-même, à intervalle régulier, une sauvegarde complète. Elle v
 Pour récupérer un fichier, cliquez sur \emph{Télécharger} dans la liste \emph{Sauvegardes sur le serveur}.
 
 \keshregles
+
+L'administrateur règle le rythme, Kesh fait le reste.
 
 \Needspace{4\baselineskip}
 \noindent\textbf{Le rythme et la conservation}
@@ -189,6 +193,8 @@ L'administrateur télécharge toute l'installation en un fichier, depuis son nav
 
 \keshregles
 
+L'export lit les données sans gêner personne.
+
 \Needspace{4\baselineskip}
 \noindent\textbf{L'export}
 
@@ -206,7 +212,7 @@ L'administrateur télécharge toute l'installation en un fichier, depuis son nav
 \noindent\textbf{Le nom du fichier}
 
 \begin{itemize}
-    \item Le fichier se nomme \texttt{kesh-installation-<entreprise>-AAAA-MM-JJ-HHMM.keshbackup}, par exemple \texttt{kesh-installation-exemple-sa-2026-12-02-1530.keshbackup}. % R1263
+    \item Son nom est \texttt{kesh-installation-<entreprise>-AAAA-MM-JJ-HHMM.keshbackup}, par exemple \texttt{kesh-installation-exemple-sa-2026-12-02-1530.keshbackup}. % R1263
     \item Le nom de l'entreprise est réduit à 20 lettres sans accent, chiffres et tirets. S'il n'en reste rien, le mot \texttt{installation} le remplace. % R1264
     \item La date et l'heure du nom sont celles de Zurich, à la fin de l'export. Le contenu garde ses heures en temps universel. % R1265
     \item Deux exports de la même minute portent le même nom, comme deux exports de l'heure répétée au passage à l'heure d'hiver. % R1266
@@ -232,6 +238,8 @@ gpg --output <fichier>.keshbackup --decrypt <fichier>.keshbackup.gpg
 Gardez le mot de passe ailleurs que la copie. Sans lui, la copie est perdue.
 
 \keshregles
+
+Le fichier suffit à refaire l'installation, avec \keshpath{.env}.
 
 \Needspace{4\baselineskip}
 \noindent\textbf{Ce que le fichier porte}
@@ -344,6 +352,8 @@ L'import remplace toute l'installation par celle du fichier. Il sert à revenir 
 
 \keshregles
 
+L'import remplace tout ou ne change rien aux données.
+
 \Needspace{4\baselineskip}
 \noindent\textbf{Pendant l'import}
 
@@ -411,6 +421,8 @@ Une restauration ramène tout à la date de la sauvegarde~: les écritures, mais
 \end{keshetapes}
 
 \keshregles
+
+Tous les utilisateurs doivent se reconnecter.
 
 \Needspace{4\baselineskip}
 \noindent\textbf{Les comptes et les sessions}
@@ -501,7 +513,7 @@ Après une panne, ou pour changer de serveur, une sauvegarde complète remet tou
     \item Contrôlez l'installation (\S\ref{sec:apres-restauration}).
 \end{keshetapes}
 
-\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{0.4\linewidth}X}
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{0.45\linewidth}X}
     \toprule
     \keshtableheader{Dans le nouveau \texttt{.env}} & \keshtableheader{Valeur} \\
     \midrule
@@ -854,12 +866,14 @@ La base désignée par \texttt{DATABASE\_URL} n'est pas dans le dossier de Kesh.
 
 \keshmiseenoeuvre
 
+Faites les trois premières parties dans l'ordre. La quatrième est facultative.
+
 \Needspace{5\baselineskip}
 \noindent\textbf{1. Créer le compte de sauvegarde}
 
 \begin{keshetapes}
     \item Avec un compte d'administration de votre MariaDB, créez un compte qui ne peut que lire~:
-\begin{lstlisting}[language=SQL]
+\begin{lstlisting}[language=SQL,basicstyle=\ttfamily\footnotesize\color{keshCodeText}]
 CREATE USER 'kesh_backup'@'%' IDENTIFIED BY '<sortie de openssl rand -hex 32>';
 GRANT SELECT ON kesh.* TO 'kesh_backup'@'%';
 \end{lstlisting}
@@ -1010,7 +1024,7 @@ Les scripts lisent des réglages, à poser devant la commande, dans la tâche co
 
 \Needspace{8\baselineskip}
 Le plus simple est de prendre le réseau de Kesh. La première commande l'affiche. Les suivantes valent pour un service \texttt{kesh} sur un réseau \texttt{proxy}~:
-\begin{lstlisting}[language=bash]
+\begin{lstlisting}[language=bash,basicstyle=\ttfamily\footnotesize\color{keshCodeText}]
 docker inspect -f '{{range $n, $_ := .NetworkSettings.Networks}}{{$n}} {{end}}' <conteneur>
 SAUVEGARDE_RESEAU=proxy bash /volume1/docker/kesh/kesh-dump.sh
 SAUVEGARDE_RESEAU=proxy SAUVEGARDE_SERVICE=kesh SAUVEGARDE_BASE=kesh \
@@ -1018,6 +1032,8 @@ SAUVEGARDE_RESEAU=proxy SAUVEGARDE_SERVICE=kesh SAUVEGARDE_BASE=kesh \
 \end{lstlisting}
 
 \keshregles
+
+Les fichiers \texttt{.cnf} ne sont lisibles que par \texttt{root}.
 
 \Needspace{4\baselineskip}
 \noindent\textbf{Les identifiants}
