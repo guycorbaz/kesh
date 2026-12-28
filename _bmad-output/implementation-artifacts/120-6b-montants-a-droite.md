@@ -21,7 +21,7 @@ Chemins : `Q` = `crates/kesh-qrbill` ; `RM` = `scripts/recette-montee.sh`.
 
 **Défaut.** `Q/src/pdf.rs` pose chaque montant par son bord **gauche** (`COL_UNIT` 130 mm, `COL_TOT` 180 mm) : les décimales ne s'alignent pas (#1423), et un total long dépasse le filet du tableau, qui finit à 190 mm (#1399).
 
-**Décision de Guy** : oui à l'alignement à droite des montants. La quantité et le taux de TVA restent à gauche.
+**Décision de Guy** (2026-12-27) : oui à l'alignement à droite des montants. La quantité et le taux de TVA restent à gauche, comme aujourd'hui : choix de l'orchestrateur, que Guy n'a pas eu à trancher.
 
 **Correctif.** Une fonction unique, « ce texte finit à *bord* » (`x = bord − largeur_mm(texte, taille, gras)`), et deux constantes :
 
@@ -90,7 +90,7 @@ L'empreinte d'un rendu contient un condensat de **toutes** les opérations de co
 
 - **toujours exigés** : cinq paires, deux PDF valides, le numéro de la pièce, le même nombre de pages, une trame non vide de chaque côté, aucune erreur de `mutool` ;
 - **le même texte**, comparé par **mots triés** (`tr -s '[:space:]' '\n' | sort`) : `mutool draw -F txt` range les textes selon leur place, si bien qu'un montant déplacé peut changer de rang sans changer. Un mot en plus, en moins ou différent échoue comme aujourd'hui, en code 16 ;
-- **le bulletin de versement reste au pixel près** : quand la dernière page d'une facture (F2, F4, F6, F8 ; l'avoir n'en a pas) diffère, le bas de sa trame doit être égal des deux côtés, par `tail -c 9225600 | md5sum` (1240 rangées de 2480 pixels, soit les 105 mm du bulletin, à 300 dpi) ; sinon code 16, « bulletin de versement différent » ;
+- **le bulletin de versement reste au pixel près** : quand la dernière page d'une facture (F2, F4, F6, F8 ; l'avoir n'en a pas) diffère, le bas de sa trame doit être égal des deux côtés, par `tail -c 9229320 | md5sum` (1240 rangées de 2481 pixels, trois octets chacun, soit les 105 mm du bulletin, à 300 dpi) ; sinon code 16, « bulletin de versement différent » ;
 - **le reste de la trame n'est pas exigé égal** : les pages qui diffèrent s'écrivent, pièce par pièce, à l'écran et au verdict : ` ; rendus : CHANGEMENT DÉCLARÉ (F2 p. 1, F4 p. 1, …)`, ou `(aucune page)` si rien ne diffère, ce qui dit une option périmée.
 
 **Sans l'option, rien ne change** : mêmes contrôles, même code, même verdict à l'octet près (le script complémentaire de la release le compare en entier).
@@ -107,7 +107,7 @@ L'en-tête du script (phase 6) et sa liste d'options le disent. L'option ne sert
 | S23d | bas de la page de F4 différent (`RENDU_ECART=oui`, qui écrit en fin de trame), avec l'option | 16, « bulletin de versement différent » |
 | S23e | nominal, avec l'option | 0, « CHANGEMENT DÉCLARÉ (aucune page) » |
 
-Deux réglages neufs du `mutool` factice : `TEXTE_REORDONNE` (S23c), et pour S23a un écart en tête de trame suivi de 9 225 600 octets égaux. Le verdict sans l'option est déjà comparé en entier par S17a. Peser la durée contre l'enveloppe de 600 s ; au besoin, ranger le bloc dans la partie la plus courte.
+Deux réglages neufs du `mutool` factice : `TEXTE_REORDONNE` (S23c), et pour S23a un écart en tête de trame suivi de 9 229 320 octets égaux. Le verdict sans l'option est déjà comparé en entier par S17a. Peser la durée contre l'enveloppe de 600 s ; au besoin, ranger le bloc dans la partie la plus courte.
 
 **Documentation** (`docs/testing.md`, § *La recette de montée et de retour*, un point après « Les documents et les PDF ») : « **`--rendus-changes`** déclare que la release change à dessein le dessin des PDF. La phase 6 exige alors les mêmes pages, les mêmes mots et le même bulletin de versement au pixel près, sans comparer le reste de la trame, et le verdict nomme les pages qui diffèrent. Sans elle, la trame doit être identique. À n'employer que pour la release qui porte le changement, dont l'effet se prouve par ailleurs ; v0.32.0 : montants alignés à droite (#1423). Scénarios S23a à S23e. »
 
@@ -164,6 +164,7 @@ Aucune.
 | 2026-12-28 | Rédaction (fiche 120-6, dix issues) : #1399 et #1423 en un geste, preuve par retour à l'empreinte d'avant, sans recapture. |
 | 2026-12-28 | Passe 1 de la 120-6 (complète) : 0 CRITICAL, 2 HIGH, 3 MEDIUM, 7 LOW. Coupée en 120-6a et 120-6b sur décision de l'orchestrateur. Remédiés ici : H1 (l'outil ne ramène que les montants et les deux en-têtes, par leur texte), H2 (option déclarée de la recette, § 2), M1 (recouvrements bornés, libellés réels), L1, L2, L7. |
 | 2026-12-28 | Passe 2 (complète) : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 8 LOW, tous remédiés : M1 (étape 3 réduite à « rien n'est resté à gauche », au commit du rendu ; critère 3 limité aux comparaisons exactes), L1 à L8. Retranchés : comparaison des listes, trois scénarios, deux mutations. Ajouté : bulletin de versement exigé au pixel près par la recette. |
+| 2026-12-28 | Passe 3 (ciblée, Sonnet) : 0/0/0/2, texte seul, remédiés par l'orchestrateur : taille de la trame (2481 pixels), et part de Guy distinguée de celle de l'orchestrateur. Validation terminée. |
 
 ## Dev Agent Record
 
