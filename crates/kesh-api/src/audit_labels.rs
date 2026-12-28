@@ -124,6 +124,7 @@ pub const ACTIONS: &[&str] = &[
     "company_invoice_settings.updated",
     "contact.archived",
     "contact.created",
+    "contact.reactivated",
     "contact.updated",
     "contact_person.archived",
     "contact_person.created",

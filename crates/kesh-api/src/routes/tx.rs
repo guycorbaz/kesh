@@ -1,14 +1,12 @@
 //! Ouverture et validation d'une transaction de route (Story 81-6, AC-8).
 //!
-//! Les routes `mcp_keys`, `mcp_prompts`, `vat_codes` et `vat_settings` portaient chacune une
-//! copie de ces deux fonctions ; elles les importent d'ici (`use super::tx::{begin, commit};`).
-//! Les messages d'erreur sont ceux des copies : `begin tx: …` et `commit tx: …`, en
-//! [`AppError::Internal`].
+//! Les routes les importent d'ici (`use super::tx::{begin, commit};`). Les messages d'erreur sont
+//! `begin tx: …` et `commit tx: …`, en [`AppError::Internal`].
 //!
-//! Les autres routes ouvrent ou valident leurs transactions en ligne, au même message pour
-//! la plupart : leur passage à ce module est une dette tracée, hors de la Story 81-6.
+//! Une transaction dont l'erreur s'écrit autrement s'ouvre et se valide en ligne (par exemple dans
+//! `setup.rs`, `auth.rs`, ou à l'enregistrement d'un envoi dans `invoice_email.rs`).
 
-use sqlx::{MySql, Transaction};
+use sqlx::{MySql, MySqlPool, Transaction};
 
 use crate::AppState;
 use crate::errors::AppError;
@@ -25,7 +23,16 @@ fn interne(etape: &str, e: sqlx::Error) -> AppError {
 ///
 /// [`AppError::Internal`] (`begin tx: …`) si le pool ne la donne pas.
 pub(crate) async fn begin(state: &AppState) -> Result<Transaction<'static, MySql>, AppError> {
-    state.pool.begin().await.map_err(|e| interne("begin", e))
+    begin_sur(&state.pool).await
+}
+
+/// Comme [`begin`], pour une fonction qui ne reçoit que le pool.
+///
+/// # Errors
+///
+/// [`AppError::Internal`] (`begin tx: …`) si le pool ne la donne pas.
+pub(crate) async fn begin_sur(pool: &MySqlPool) -> Result<Transaction<'static, MySql>, AppError> {
+    pool.begin().await.map_err(|e| interne("begin", e))
 }
 
 /// Valide une transaction.

@@ -144,6 +144,21 @@ describe('les normalisations', () => {
 	});
 });
 
+// Le serveur range en NFC les noms et l'adresse d'un contact (#1358, #1411).
+describe('les accents composés du serveur (NFC)', () => {
+	const COMPOSES = ['name', 'firstName', 'lastName', 'street', 'building', 'postalCode', 'city'] as const;
+
+	it('saisie décomposée, relu composé → already-saved, pour chaque champ composé', () => {
+		const base = values(contact());
+		for (const champ of COMPOSES) {
+			const stored = { ...base, [champ]: 'Genève' };
+			const input = { ...base, [champ]: 'Genève'.normalize('NFD') };
+			const r = companyEditConflict(base, stored, input, [champ], CONTACT_CONFLICT_NORMALIZERS);
+			expect(r.kind, champ).toBe('already-saved');
+		}
+	});
+});
+
 describe('la règle de la 34-6 appliquée à un contact', () => {
 	const jug = (base: ContactResponse, stored: ContactResponse, input: ContactResponse) =>
 		companyEditConflict(values(base), values(stored), values(input), CONTACT_CONFLICT_FIELDS, CONTACT_CONFLICT_NORMALIZERS);

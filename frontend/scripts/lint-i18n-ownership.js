@@ -59,6 +59,8 @@ const KNOWN_VIOLATIONS = new Set([
   // choisi cohérent avec les clés de liste factures déjà présentes dans les
   // FTL (`invoice-col-*`, `invoice-filter-*`) plutôt qu'avec le nom du dossier.
   'src/lib/features/invoices/DunningPausedBadge.svelte:invoice-paused-badge',
+  // Story 118-3 (#1358) — *Relire*, le bouton commun des avis d'issue inconnue.
+  'src/lib/features/supplier-invoices/SupplierCreatePanel.svelte:invoice-settle-unknown-reread',
   'src/lib/features/journal-entries/AccountAutocomplete.svelte:account-autocomplete-unavailable',
   'src/lib/features/journal-entries/AccountAutocomplete.svelte:account-autocomplete-load-failed',
   'src/lib/features/journal-entries/AccountAutocomplete.svelte:account-autocomplete-value-kept',

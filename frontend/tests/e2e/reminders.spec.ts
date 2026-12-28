@@ -5,8 +5,9 @@
  * MockMailer capturant + `GET /api/v1/_test/sent-emails`. Recette : docs/testing.md.
  *
  * Couvre : liste groupée par débiteur, envoi unitaire (aperçu → e-mail capturé),
- * envoi lot, rappel manuel, contact sans e-mail (badge + non-cochable),
- * anti-double-submit (bouton disabled en vol → un seul e-mail).
+ * envoi lot (liste périmée comprise, Story 118-8), rappel manuel, contact sans e-mail (badge + non-cochable),
+ * anti-double-submit (bouton disabled en vol → un seul e-mail), réponse perdue pendant
+ * un envoi (Story 118-1 : avis d'issue inconnue), fenêtre retenue pendant l'envoi (118-2).
  */
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
@@ -45,6 +46,18 @@ async function login(page: Page, username = 'admin', password = 'admin123') {
 
 function uniq(prefix: string): string {
 	return `${prefix} ${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
+}
+
+/** Le numéro d'une facture validée, tel que la page des rappels l'affiche. */
+async function invoiceNumberViaApi(page: Page, invoiceId: number): Promise<string> {
+	const ctx = await authedApiContext(page);
+	try {
+		const res = await ctx.get(`/api/v1/invoices/${invoiceId}`);
+		expect(res.ok(), `facture : ${res.status()}`).toBeTruthy();
+		return ((await res.json()) as { invoiceNumber: string }).invoiceNumber;
+	} finally {
+		await disposeContextSafe(ctx);
+	}
 }
 
 test.describe('Page Rappels (Story 21-6b)', () => {
@@ -185,17 +198,53 @@ test.describe('Page Rappels (Story 21-6b)', () => {
 	});
 
 	/**
+	 * Story 118-8 (#2272) — deux onglets sur la même liste. Le second lot part d'une liste périmée :
+	 * le serveur refuse la facture, dit à partir de quand, et la liste relue ne la montre plus.
+	 */
+	test('lot depuis une liste périmée : « Trop tôt pour ce rappel », un seul e-mail', async ({
+		page,
+	}) => {
+		await login(page);
+		await ensurePrimaryBankAccountViaApi(page);
+		const name = uniq('Deux Onglets SA');
+		const to = `onglets-${Date.now()}@example.ch`;
+		const contact = await createContactWithAddressViaApi(page, name, to);
+		await createAndValidateInvoiceViaApi(page, contact, overdueDate());
+
+		const second = await page.context().newPage();
+		const cocher = async (p: Page) => {
+			await p.goto('/invoices/reminders');
+			const row = p.locator('div.rounded', { hasText: name }).getByTestId('reminder-row');
+			await row.first().getByTestId('reminder-batch-checkbox').check();
+			return row;
+		};
+		await cocher(page);
+		const row = await cocher(second);
+
+		await page.getByTestId('reminder-batch-send').click();
+		await expect(page.getByTestId('reminder-batch-report')).toBeVisible({ timeout: 10000 });
+		await expect(page.getByTestId('reminder-batch-failed-row')).toHaveCount(0);
+
+		await second.getByTestId('reminder-batch-send').click();
+		const echec = second.getByTestId('reminder-batch-failed-row');
+		await expect(echec).toHaveText(/Trop tôt pour ce rappel : possible dès le \d{2}\.\d{2}\.\d{4}/);
+		await expect(row).toHaveCount(0);
+		expect((await fetchSentEmails(page)).filter((e) => e.to === to)).toHaveLength(1);
+		await second.close();
+	});
+
+	/**
 	 * AC 25 — anti-double-submit (AC de premier plan). Le backend n'a AUCUNE
 	 * garde ; un double-clic non protégé enverrait deux e-mails réels au débiteur.
 	 *
 	 * Portée du test (honnêteté de couverture) : il verrouille l'INVARIANT MÉTIER
 	 * (« un seul e-mail part ») ET la **couche B** (le bouton passe `disabled`
 	 * pendant le vol — c'est la protection porteuse : un `<button disabled>` natif
-	 * ne redispatche aucun `click`). Les couches A (garde `handleConfirm`), C
-	 * (garde de ré-entrance `if (sendingUnit) return`) et D (modale non-fermable)
-	 * sont de la défense en profondeur : elles couvrent la course où B ne serait
-	 * pas encore rendu, non reproductible en E2E séquentiel — vérifiées par revue
-	 * de code, pas par ce test.
+	 * ne redispatche aucun `click`). Les couches A (garde `handleConfirm`) et C
+	 * (garde de ré-entrance `if (sendingUnit) return`) sont de la défense en
+	 * profondeur : elles couvrent la course où B ne serait pas encore rendu, non
+	 * reproductible en E2E séquentiel — vérifiées par revue de code, pas par ce
+	 * test. La couche D (modale non fermable en vol) a son test, plus bas (118-2).
 	 */
 	test('anti-double-submit : le bouton se désactive en vol, un seul e-mail', async ({ page }) => {
 		await login(page);
@@ -228,6 +277,162 @@ test.describe('Page Rappels (Story 21-6b)', () => {
 			.toBe(before + 1);
 		// Toujours exactement un seul e-mail (pas de double-envoi).
 		expect((await fetchSentEmails(page)).length).toBe(before + 1);
+	});
+
+	/**
+	 * Story 118-1 (#2270) — la réponse d'un envoi se perd. La coupure est réelle :
+	 * `route.fetch()` envoie la requête au serveur, puis `route.abort()` jette sa réponse.
+	 * L'e-mail est parti et le rappel est enregistré ; la page ne le sait pas, le dit, et relit.
+	 */
+	test('réponse perdue après un envoi réussi : avis, un seul e-mail, la facture a quitté la liste', async ({
+		page,
+	}) => {
+		await login(page);
+		await ensurePrimaryBankAccountViaApi(page);
+		const name = uniq('Reponse Perdue SA');
+		const to = `perdue-${Date.now()}@example.ch`;
+		const contact = await createContactWithAddressViaApi(page, name, to);
+		const invoiceId = await createAndValidateInvoiceViaApi(page, contact, overdueDate());
+		const number = await invoiceNumberViaApi(page, invoiceId);
+
+		await page.route('**/reminders/send', async (route) => {
+			const response = await route.fetch();
+			expect(response.status(), 'le serveur a bien envoyé et enregistré').toBe(201);
+			await route.abort('connectionreset');
+		});
+
+		await page.goto('/invoices/reminders');
+		const row = page.locator('div.rounded', { hasText: name }).getByTestId('reminder-row');
+		await row.first().getByTestId('reminder-send-open').click();
+		await page.getByTestId('reminder-send-confirm').click();
+
+		const notice = page.getByTestId('reminders-outcome-unknown');
+		await expect(notice).toBeVisible();
+		await expect(notice).toContainText(number);
+		await expect(page.getByTestId('reminder-send-confirm')).toHaveCount(0);
+		// Relire : la facture a quitté la liste, son rappel est parti. L'avis reste.
+		await page.getByTestId('reminders-outcome-unknown-reread').click();
+		await expect(page.getByTestId('reminders-outcome-unknown-reread')).toBeEnabled();
+		await expect(row).toHaveCount(0);
+		await expect(notice).toContainText(number);
+		expect((await fetchSentEmails(page)).filter((e) => e.to === to)).toHaveLength(1);
+
+		// L'historique de la facture le confirme.
+		await page.goto(`/invoices/${invoiceId}`);
+		await expect(page.getByTestId('reminder-history-row')).toHaveCount(1);
+	});
+
+	test('504 avant le serveur : avis, aucun e-mail ; la facture peut être renvoyée, l’avis disparaît', async ({
+		page,
+	}) => {
+		await login(page);
+		await ensurePrimaryBankAccountViaApi(page);
+		const name = uniq('Passerelle SA');
+		const to = `passerelle-${Date.now()}@example.ch`;
+		const contact = await createContactWithAddressViaApi(page, name, to);
+		const invoiceId = await createAndValidateInvoiceViaApi(page, contact, overdueDate());
+		const number = await invoiceNumberViaApi(page, invoiceId);
+		const recus = async () => (await fetchSentEmails(page)).filter((e) => e.to === to).length;
+
+		// Une seule fois : le second envoi va au serveur.
+		await page.route(
+			'**/reminders/send',
+			(route) => route.fulfill({ status: 504, contentType: 'text/html', body: '<h1>504</h1>' }),
+			{ times: 1 },
+		);
+
+		await page.goto('/invoices/reminders');
+		const row = page.locator('div.rounded', { hasText: name }).getByTestId('reminder-row');
+		await row.first().getByTestId('reminder-send-open').click();
+		await page.getByTestId('reminder-send-confirm').click();
+
+		const notice = page.getByTestId('reminders-outcome-unknown');
+		await expect(notice).toContainText(number);
+		await expect(row).toHaveCount(1);
+		expect(await recus()).toBe(0);
+
+		await row.first().getByTestId('reminder-send-open').click();
+		await page.getByTestId('reminder-send-confirm').click();
+		await expect.poll(recus, { timeout: 10000 }).toBe(1);
+		await expect(row).toHaveCount(0);
+		await expect(notice).toHaveCount(0);
+	});
+
+	/**
+	 * Story 118-2 (#2155) — la fenêtre d'envoi ne se ferme pas tant que la réponse n'est pas là.
+	 * L'envoi est retenu, puis refusé (réponse simulée) : le refus se lit dans la fenêtre restée
+	 * ouverte. Après lui, elle se ferme, et le bouton de la ligne la rouvre.
+	 */
+	test('clic hors de la fenêtre et Échap pendant l’envoi : elle reste ouverte, le refus se lit', async ({
+		page,
+	}) => {
+		await login(page);
+		await ensurePrimaryBankAccountViaApi(page);
+		const name = uniq('Fenetre SA');
+		const contact = await createContactWithAddressViaApi(page, name, 'fenetre@example.ch');
+		await createAndValidateInvoiceViaApi(page, contact, overdueDate());
+
+		let refuser!: () => void;
+		const retenue = new Promise<void>((r) => (refuser = r));
+		await page.route('**/reminders/send', async (route) => {
+			await retenue;
+			await route.fulfill({
+				status: 409,
+				contentType: 'application/json',
+				body: JSON.stringify({
+					error: { code: 'REMINDER_AMOUNTS_CHANGED', message: 'Refus simulé des montants' },
+				}),
+			});
+		});
+
+		await page.goto('/invoices/reminders');
+		const row = page.locator('div.rounded', { hasText: name }).getByTestId('reminder-row').first();
+		await row.getByTestId('reminder-send-open').click();
+		const confirm = page.getByTestId('reminder-send-confirm');
+		await confirm.click();
+		await expect(confirm).toBeDisabled();
+
+		// Un clic sur le voile, puis Échap. La bibliothèque traite le clic après 10 ms : laisser à une
+		// fermeture le temps de se produire, avant de rendre la réponse.
+		await page.mouse.click(5, 5);
+		await page.keyboard.press('Escape');
+		await page.waitForTimeout(500);
+		await expect(confirm).toBeVisible();
+
+		// Tab, dans les deux sens, n'atteint jamais la page derrière la fenêtre : Entrée y suivrait un
+		// lien en plein envoi. Le focus va à la fenêtre, ou à rien (`body`).
+		const ailleurs = () =>
+			page.evaluate(() => {
+				const a = document.activeElement;
+				return a && a !== document.body && !a.closest('[data-slot="dialog-content"]')
+					? a.outerHTML.slice(0, 120)
+					: null;
+			});
+		for (const touche of [...Array(8).fill('Tab'), ...Array(8).fill('Shift+Tab')]) {
+			await page.keyboard.press(touche);
+			expect(await ailleurs(), `focus après ${touche}`).toBeNull();
+		}
+
+		refuser();
+		await expect(page.getByTestId('reminder-send-error')).toContainText('Refus simulé des montants');
+		// La fenêtre tient dans l'écran (1280 × 720), message compris.
+		const dialogue = page.getByRole('dialog');
+		for (const element of [
+			dialogue.locator('[data-slot="dialog-title"]'),
+			dialogue.locator('[data-slot="dialog-close"]'),
+			page.getByTestId('reminder-send-error'),
+			dialogue.locator('[data-slot="dialog-footer"] button').first(),
+			confirm,
+		])
+			await expect(element).toBeInViewport({ ratio: 1 });
+
+		// Après le refus, le clic au dehors ferme de nouveau, et la ligne rouvre sans le message.
+		await expect(confirm).toBeEnabled();
+		await page.mouse.click(5, 5);
+		await expect(confirm).toHaveCount(0);
+		await row.getByTestId('reminder-send-open').click();
+		await expect(confirm).toBeEnabled();
+		await expect(page.getByTestId('reminder-send-error')).toHaveCount(0);
 	});
 
 	/**

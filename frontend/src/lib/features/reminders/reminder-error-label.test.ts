@@ -105,3 +105,28 @@ describe('reminderFailureText', () => {
 		);
 	});
 });
+
+// Story 118-8 (#2272, AC10) — un rappel pas encore dû dit la date à partir de laquelle il le sera.
+describe('reminderFailureText — rappel pas encore dû (118-8)', () => {
+	const errorCode = 'REMINDER_NOT_DUE_YET';
+
+	it('le libellé porte la date, au format suisse (mutation M12)', () => {
+		expect(
+			reminderFailureText({ errorCode, details: { nextLevel: 2, dueOn: '2027-01-05' } }),
+		).toBe('Trop tôt pour ce rappel : possible dès le 05.01.2027');
+	});
+
+	it('sans date, le code brut', () => {
+		for (const details of [{ nextLevel: 1, dueOn: null }, {}, null]) {
+			expect(reminderFailureText({ errorCode, details }), JSON.stringify(details)).toBe(
+				'Échec (REMINDER_NOT_DUE_YET)',
+			);
+		}
+	});
+
+	it('la date d’un autre code n’est pas lue', () => {
+		expect(
+			reminderFailureText({ errorCode: 'NO_NEXT_LEVEL', details: { dueOn: '2027-01-05' } }),
+		).toBe('Dernier niveau atteint');
+	});
+});

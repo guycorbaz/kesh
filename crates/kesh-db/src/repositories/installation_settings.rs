@@ -88,6 +88,28 @@ pub async fn get(pool: &MySqlPool) -> Result<InstallationSettings, DbError> {
         .unwrap_or(InstallationSettings::DEFAULTS))
 }
 
+/// Story 113-6b (#958) — [`get`] **dans la transaction de l'appelant**, qui
+/// retient le réglage en lecture partagée jusqu'à la fin de celle-ci : son
+/// enregistrement ([`update_settings`]) attend la fin de la transaction, et une
+/// autre lecture partagée ne l'attend pas. La ligne rendue est la ligne courante.
+///
+/// Pour qui **ouvre une session** (connexion, renouvellement) : le réglage se lit
+/// avant le compte ([`crate::repositories::users::lock_by_id_shared_in_tx`]).
+///
+/// Sans ligne enregistrée, rend les défauts du code ; le premier enregistrement
+/// attend de même la fin de la transaction.
+pub async fn get_shared_in_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
+) -> Result<InstallationSettings, DbError> {
+    Ok(
+        sqlx::query_as::<_, InstallationSettings>(&format!("{SELECT_SQL} LOCK IN SHARE MODE"))
+            .fetch_optional(&mut **tx)
+            .await
+            .map_err(map_db_error)?
+            .unwrap_or(InstallationSettings::DEFAULTS),
+    )
+}
+
 /// Enregistre la durée d'inactivité sous verrou optimiste et écrit l'audit
 /// `admin.session_settings_updated` dans la même transaction.
 ///

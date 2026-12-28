@@ -328,30 +328,19 @@ const CONTENT_FLOOR_NO_QR: f32 = 15.0;
 /// Largeur utile d'une ligne du bloc identité de l'émetteur, **en caractères**.
 ///
 /// Le bloc de droite commence à `meta_x = 120.0`, la marge gauche est à `20.0` :
-/// **100 mm** disponibles.
-///
-/// ⚠️ **Helvetica est proportionnelle — ce compte est une approximation, et le
-/// calibrage vise le PIRE CAS RAISONNABLE.** Largeurs AFM Adobe, à 9 pt :
-///
-/// | Contenu | 50 car. | 46 car. |
-/// |---|---|---|
-/// | minuscules (moy. 490/1000 em) | 77,8 mm | 71,6 mm |
-/// | **capitales** (moy. 677/1000 em) | **107,5 mm — déborde** | **98,9 mm** |
-///
-/// D'où 46 et non 50 : une URL ou un e-mail en capitales dépassait encore sur
-/// le bloc de droite **après** troncature. *(Revue de code, passe 3.)*
+/// **100 mm** disponibles. 46 capitales de largeur moyenne (677/1000 em) mesurent
+/// 98,9 mm à 9 pt. Une ligne plus large que [`IDENTITY_LARGEUR`] à 46 caractères se
+/// raccourcit encore ([`ligne_bornee`], #1229) ; la borne en caractères reste, pour
+/// qu'un texte étroit s'imprime comme avant.
 ///
 /// ⚠️ La **raison sociale** n'entre pas dans ce calibrage : elle est dessinée à
 /// 14 pt, hors du dispositif de troncature. Cette borne ne régit que le bloc
 /// identité — IDE et coordonnées de contact. *(Revue de code, passe 6.)*
-///
-/// ⚠️ **Ce que cette borne ne couvre PAS** : une chaîne de 46 `W` (944/1000 em)
-/// occuperait **137,9 mm** — par la méthode du tableau ci-dessus, qui reproduit
-/// ses quatre valeurs à la décimale. Il faudrait mesurer la largeur réelle pour le garantir,
-/// ce que `printpdf` n'expose pas pour les polices intégrées. Le cas est jugé
-/// hors de portée d'un champ de coordonnées ; le documenter vaut mieux que
-/// laisser croire à une garantie exacte.
 const IDENTITY_MAX_CHARS: usize = 46;
+
+/// Largeur utile du même bloc, en mm (#1229) : de la marge gauche de 20 mm à `META_X`,
+/// moins 2 mm d'écart avec le bloc de droite, soit 98 mm.
+const IDENTITY_LARGEUR: f32 = META_X - 20.0 - 2.0;
 
 /// Pas vertical entre deux lignes du bloc métadonnées (droite), en mm.
 ///
@@ -386,12 +375,9 @@ const META_LINE_STEP: f32 = 4.5;
 /// `VARCHAR(50)` s'imprime donc sur une vingtaine de caractères. C'est un repli
 /// d'**affichage** — la valeur reste entière en base et dans la fiche contact.
 ///
-/// ⚠️ **Ce que le test de calibrage ne prouve PAS** : il montre la *cohérence*
-/// de la troncature (deux chaînes longues coupées à la même taille), jamais que
-/// la valeur *tient* dans la largeur disponible. Le calcul ci-dessus repose sur la
-/// largeur **moyenne** des capitales : 32 caractères de capitales larges (`W`, `@`)
-/// mesurent ≈ 96 mm (`W`) à 103 mm (`@`) en corps 9 et dépassent [`META_LARGEUR`] (angle mort assumé de la
-/// 108-6, jumeau de #1229 : le texte reste dans la feuille et rien ne se perd).
+/// Le calcul repose sur la largeur **moyenne** des capitales : une ligne plus large que
+/// [`META_LARGEUR`] à 32 caractères se raccourcit encore ([`ligne_bornee`], #2178). La
+/// borne en caractères reste, pour qu'un texte étroit s'imprime comme avant.
 const META_MAX_CHARS: usize = 32;
 
 /// La largeur du bloc métadonnées de droite : de `META_X` à la marge droite de 20 mm,
@@ -413,6 +399,28 @@ fn lignes_de_metadonnee(ligne: &str) -> Vec<String> {
         return vec![ligne.to_string()];
     }
     couper_ligne_a(ligne, META_LARGEUR, 9.0)
+}
+
+/// Une ligne à 9 pt qui ne se coupe pas en plusieurs : bornée à `max_chars` caractères,
+/// puis à `largeur` mm ([`tronquer_a_largeur`]). Une ligne qui tient sort inchangée (#2178).
+fn ligne_bornee(ligne: &str, max_chars: usize, largeur: f32) -> String {
+    tronquer_a_largeur(&truncate_display(ligne, max_chars), largeur, 9.0)
+}
+
+/// `texte` tel quel s'il tient dans `largeur` mm à `taille` pt (Helvetica maigre) ; sinon
+/// son début le plus long qui, suivi de « … », y tient (#2178). Un « … » déjà posé par
+/// [`truncate_display`] est le premier caractère retiré : il ne se double pas.
+fn tronquer_a_largeur(texte: &str, largeur: f32, taille: f32) -> String {
+    if largeur_mm(texte, taille, false) <= largeur {
+        return texte.to_string();
+    }
+    let mut debut = texte.to_string();
+    loop {
+        let candidat = format!("{debut}…");
+        if largeur_mm(&candidat, taille, false) <= largeur || debut.pop().is_none() {
+            return candidat;
+        }
+    }
 }
 
 /// Construit les lignes du bloc métadonnées (droite) : texte déjà formaté et
@@ -440,8 +448,8 @@ fn lignes_de_metadonnee(ligne: &str) -> Vec<String> {
 /// Les autres lignes (numéro de la pièce, date, référence d'origine, échéance) sont **coupées
 /// en largeur** par [`lignes_de_metadonnee`] quand elles dépassent [`META_LARGEUR`] (108-6,
 /// #293) : une entrée par ligne rendue, chacune un pas de `META_LINE_STEP` plus bas, rien
-/// n'est perdu. Le numéro de client, borné, reste **une seule entrée** (angle mort assumé :
-/// des capitales larges peuvent dépasser [`META_LARGEUR`], voir [`META_MAX_CHARS`]).
+/// n'est perdu. Le numéro de client, borné, reste **une seule entrée**, coupée à
+/// [`META_LARGEUR`] et finie par « … » ([`ligne_bornee`], #2178).
 fn build_meta_lines(
     inv: &InvoicePdfData,
     i18n: &QrBillI18n,
@@ -459,7 +467,7 @@ fn build_meta_lines(
         // couvrent donc nécessairement le libellé.
         let line = format!("{}: {}", i18n.get(key), value);
         let rendues = if bounded {
-            vec![truncate_display(&line, META_MAX_CHARS)]
+            vec![ligne_bornee(&line, META_MAX_CHARS, META_LARGEUR)]
         } else {
             lignes_de_metadonnee(&line)
         };
@@ -789,9 +797,7 @@ fn dessiner_en_tete(
             //
             // Le bloc de droite (« Facture », n°, date) démarre à `meta_x`
             // (120 mm) et la marge gauche est à 20 mm : 100 mm disponibles, d'où
-            // `IDENTITY_MAX_CHARS` — **46** caractères à 9 pt, et non 50, cf. le
-            // tableau de calibrage de la constante, qui montre que 50 capitales
-            // débordent encore. Sans cette troncature, un site web de
+            // `IDENTITY_MAX_CHARS` et `IDENTITY_LARGEUR`. Sans cette troncature, un site web de
             // 255 caractères ou un e-mail de 320 (`VARCHAR(320)`, jamais borné en
             // longueur à la saisie) s'imprimait par-dessus le bloc de droite,
             // voire hors page, **rendu en 200**.
@@ -801,7 +807,11 @@ fn dessiner_en_tete(
             // disproportionné — à la différence du débordement vertical, qui
             // rend le tableau des lignes illisible.
             layer.use_text(
-                truncate_display(&format!("{}: {}", i18n.get(key), v), IDENTITY_MAX_CHARS),
+                ligne_bornee(
+                    &format!("{}: {}", i18n.get(key), v),
+                    IDENTITY_MAX_CHARS,
+                    IDENTITY_LARGEUR,
+                ),
                 9.0,
                 Mm(left),
                 Mm(y),
@@ -2487,12 +2497,14 @@ const COMMENTAIRE_LARGEUR: f32 = PAGE_W - 20.0 - 20.0;
 
 /// Le texte d'un commentaire tel qu'il s'imprime, avant la coupe (Story 49-1b, D5, revue P1
 /// E-2 à E-5) : un caractère par caractère, sans [`texte_code`](crate::texte::texte_code)
-/// (qui sert le code QR et changerait ’ en `'` et — en `-`, que WinAnsi porte) :
+/// (qui sert le code QR et changerait ’ en `'`, “ en `"`, – et — en `-`, que WinAnsi porte) :
 /// - **saut de ligne** : `\r\n`, `\r` seul, `\n`, VT, FF, U+0085, U+2028 et U+2029 → `\n` ;
 /// - **tout autre blanc** (`char::is_whitespace` : tabulation, U+00A0, U+202F, U+2009,
 ///   U+3000…) → une espace, sans quoi deux mots se colleraient (la coupe ne sépare que sur
 ///   `' '`, et `lopdf` retire ce que WinAnsi ne porte pas) ;
 /// - U+00AD (trait d'union conditionnel) retiré ;
+/// - le signe moins U+2212 et les tirets U+2010, U+2011, U+2012 et U+2015, absents de WinAnsi
+///   → `-` (#1400) : retirés, « Remise −50 » dirait « Remise 50 » ;
 /// - les 125 lettres du § 4.1.1 hors WinAnsi repliées sur leur base
 ///   ([`repli`](crate::texte::repli)) ;
 /// - tout caractère que WinAnsi ne porte pas (largeur nulle : CJK, émoji, U+200B…) retiré :
@@ -2510,6 +2522,7 @@ fn texte_de_commentaire(description: &str) -> String {
             }
             '\n' | '\u{0B}' | '\u{0C}' | '\u{85}' | '\u{2028}' | '\u{2029}' => texte.push('\n'),
             c if c.is_whitespace() => texte.push(' '),
+            '\u{2212}' | '\u{2010}'..='\u{2012}' | '\u{2015}' => texte.push('-'),
             '\u{00AD}' => {}
             c => {
                 let base = crate::texte::repli(c).map_or_else(|| c.to_string(), str::to_string);
@@ -4240,8 +4253,8 @@ mod tests {
     }
 
     /// **Revues P1 (E-M2) et P2 (P2-M1) de la Story 33-12a** — un avoir ne passe par aucune
-    /// validation de jeu. Son texte ordinaire sort inchangé ; U+2019 et U+2014 deviennent
-    /// `'` et `-`, comme au code, ce qui change bien l'imprimé d'avant ; tout autre
+    /// validation de jeu. Son texte ordinaire sort inchangé ; U+2019, U+2013 et U+2014 deviennent
+    /// `'` et `-`, comme au code, ce qui change bien l'imprimé d'avant (#942 pour U+2013) ; tout autre
     /// caractère hors du § 4.1.1 reste traité comme avant, gardé s'il est en WinAnsi, perdu
     /// par `lopdf` sinon.
     #[test]
@@ -4257,11 +4270,28 @@ mod tests {
         for attendu in [
             "Müller & Söhne SA",
             "Rue du Lac 1268",
-            "Pia – Rutschmann",
+            "Pia - Rutschmann",
             "AB",
             "L'Atelier",
             "Paul-Henri",
         ] {
+            assert!(
+                textes.iter().any(|t| t == attendu),
+                "{attendu} : {textes:#?}"
+            );
+        }
+    }
+
+    /// **#1411, #942** — un nom aux accents décomposés (copié d'un Mac) s'imprime avec ses
+    /// accents sur un avoir, qui ne passe par aucune validation de jeu.
+    #[test]
+    fn avoir_compose_les_accents_decomposes() {
+        let (_, mut invoice, i18n) = invoice_fixture();
+        invoice.debtor_name = "Rene\u{301}".into();
+        invoice.debtor_address_lines = vec!["2000 Neucha\u{302}tel".into()];
+        let pdf = generate_credit_note_pdf_with_date(&invoice, &i18n, fixed_date()).unwrap();
+        let textes: Vec<String> = textes_du_pdf(&pdf).into_iter().map(|(_, _, t)| t).collect();
+        for attendu in ["Ren\u{E9}", "2000 Neuch\u{E2}tel"] {
             assert!(
                 textes.iter().any(|t| t == attendu),
                 "{attendu} : {textes:#?}"
@@ -4388,6 +4418,40 @@ mod tests {
              à IDENTITY_MAX_CHARS. Si les tailles diffèrent, la troncature a \
              disparu et la ligne déborde sur le bloc de droite — en silence."
         );
+    }
+
+    /// **#1229** — une coordonnée en capitales larges s'imprime coupée à 98 mm, suivie
+    /// de « … », et n'atteint pas le bloc de droite ; une adresse électronique de 46
+    /// minuscules, libellé compris, sort inchangée.
+    #[test]
+    fn une_coordonnee_large_reste_dans_sa_colonne() {
+        let (data, base, i18n) = invoice_fixture();
+        let libelle = i18n.get("invoice-pdf-email");
+        let ligne_imprimee = |valeur: String| {
+            let inv = InvoicePdfData {
+                creditor_email: Some(valeur),
+                ..base.clone()
+            };
+            let pdf = generate_qr_bill_pdf_with_date(&data, &inv, &i18n, fixed_date()).unwrap();
+            let lignes: Vec<String> = textes_du_pdf(&pdf)
+                .into_iter()
+                .map(|(_, _, t)| t)
+                .filter(|t| t.starts_with(&format!("{libelle}: ")))
+                .collect();
+            assert_eq!(lignes.len(), 1, "{lignes:?}");
+            lignes[0].clone()
+        };
+
+        let large = ligne_imprimee("W".repeat(46));
+        assert!(large.ends_with("W…"), "« {large} »");
+        let largeur = largeur_mm(&large, 9.0, false);
+        assert!(largeur <= 98.0, "« {large} » : {largeur} mm");
+        assert!(largeur > 94.0, "coupée trop court : {largeur} mm");
+
+        let etroite = "m@".to_string() + &"a".repeat(46 - libelle.chars().count() - 4);
+        let attendu = format!("{libelle}: {etroite}");
+        assert_eq!(attendu.chars().count(), 46, "montage");
+        assert_eq!(ligne_imprimee(etroite), attendu);
     }
 
     /// **D2** — une société sans IDE **ni** coordonnées ne doit subir **aucun**
@@ -4609,7 +4673,7 @@ mod tests {
                 "Already paid",
                 "Amount due",
                 "Reminder fees",
-                "Reminder fees are not included in the payment slip."
+                "Reminder fees are included in the payment slip."
             ]
         );
         assert_eq!(full[0].amount.as_deref(), Some("-CHF 900.00"));
@@ -5095,8 +5159,21 @@ mod tests {
         );
     }
 
-    /// **AC6-bis** — un numéro trop long est tronqué (en largeur moyenne ; capitales larges : angle
-    /// mort, voir `META_MAX_CHARS`), et la
+    /// **#1400** — le signe moins et les tirets absents de la police s'impriment
+    /// `-`, en désignation comme en commentaire ; les tirets que la police porte (U+2013, U+2014) restent.
+    #[test]
+    fn signe_moins_et_traits_d_union_s_impriment_1400() {
+        for signe in ['\u{2212}', '\u{2010}', '\u{2011}', '\u{2012}', '\u{2015}'] {
+            let texte = format!("Remise {signe}50");
+            assert_eq!(lignes_de_designation(&texte), ["Remise -50"], "{texte:?}");
+            assert_eq!(lignes_de_commentaire(&texte), ["Remise -50"], "{texte:?}");
+        }
+        for texte in ["a \u{2013} b", "a \u{2014} b"] {
+            assert_eq!(lignes_de_designation(texte), [texte]);
+        }
+    }
+
+    /// **AC6-bis** — un numéro trop long est tronqué, et la
     /// borne porte sur la **ligne complète**, libellé compris.
     ///
     /// C'est le piège le plus coûteux de la story : tronquer la seule valeur
@@ -5225,9 +5302,9 @@ mod tests {
         assert!(largeur_mm(&format!("{}W", lignes[1]), 9.0, false) > META_LARGEUR);
     }
 
-    /// **108-6, AC7, D3** — le numéro de client reste **une seule entrée**, tronquée à
-    /// `META_MAX_CHARS`, même si la ligne tronquée (capitales larges) dépasse `META_LARGEUR` :
-    /// elle ne passe pas par `lignes_de_metadonnee`.
+    /// **108-6, AC7, D3 ; #2178** — le numéro de client reste **une seule entrée**, coupée à
+    /// `META_LARGEUR` quand des capitales larges l'y feraient déborder : elle ne passe pas par
+    /// `lignes_de_metadonnee`, et la ligne suivante est un pas plus bas.
     #[test]
     fn une_ligne_de_client_en_capitales_larges_reste_une_seule_entree() {
         let (_, base, i18n) = invoice_fixture();
@@ -5243,9 +5320,15 @@ mod tests {
         let clients: Vec<&(String, f32)> =
             lines.iter().filter(|(t, _)| t.starts_with(label)).collect();
         assert_eq!(clients.len(), 1, "{lines:?}");
-        assert_eq!(clients[0].0.chars().count(), META_MAX_CHARS);
-        assert!(clients[0].0.ends_with('…'));
-        assert!(largeur_mm(&clients[0].0, 9.0, false) > META_LARGEUR);
+        let ligne = &clients[0].0;
+        assert!(ligne.ends_with("W…"), "« {ligne} »");
+        assert!(
+            largeur_mm(ligne, 9.0, false) <= META_LARGEUR,
+            "« {ligne} » déborde"
+        );
+        // Un caractère de plus ne tiendrait pas : la coupe est la plus longue possible.
+        let plus_longue = ligne.replace('…', "W…");
+        assert!(largeur_mm(&plus_longue, 9.0, false) > META_LARGEUR);
         let suivante = lines
             .iter()
             .find(|(t, _)| t.starts_with(i18n.get("invoice-pdf-date")))

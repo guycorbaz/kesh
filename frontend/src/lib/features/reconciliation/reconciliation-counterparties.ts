@@ -80,12 +80,31 @@ export function claimRoleOf(account: AccountResponse | null | undefined): ClaimR
 
 /**
  * Le rôle de créance du compte `accountId`, lu dans la liste proposée ; `null` si aucun compte
- * n'est choisi ou s'il n'est pas dans la liste. Seule règle d'affichage de l'avis (revue de
- * code P1, B1-1) : le composant d'avis et la rangée d'*Éclater* qui le porte la partagent.
+ * n'est choisi ou s'il n'est pas dans la liste.
  */
 export function claimRoleOfId(
 	accounts: readonly AccountResponse[],
 	accountId: number | null,
 ): ClaimRole | null {
 	return accountId === null ? null : claimRoleOf(accounts.find((a) => a.id === accountId));
+}
+
+/**
+ * Story 119-4 (#999) — le rôle dont l'avis s'affiche, ou `null` : celui du compte choisi, sauf
+ * pour un **remboursement**, c'est-à-dire une sortie sur les débiteurs ou une entrée sur les
+ * créanciers, que l'avis prenait pour un paiement. Le sens est celui de la **transaction**
+ * (`transactionAmount`, signé), non d'une ligne d'éclatement. Montant nul ou illisible : le sens
+ * n'est pas connu, l'avis reste. Seule règle d'affichage (revue de code P1 de la 34-3, B1-1) : le
+ * composant d'avis et la rangée d'*Éclater* qui le porte la partagent.
+ */
+export function claimNoticeRole(
+	accounts: readonly AccountResponse[],
+	accountId: number | null,
+	transactionAmount: string,
+): ClaimRole | null {
+	const role = claimRoleOfId(accounts, accountId);
+	const montant = Number(transactionAmount);
+	if (role === 'Receivable' && montant < 0) return null;
+	if (role === 'Payable' && montant > 0) return null;
+	return role;
 }

@@ -2600,3 +2600,96 @@ async fn s110_4_pas_de_bleu_quand_la_reception_ne_correspond_pas(pool: MySqlPool
     assert!(bleu_de(&revue, po).is_none(), "{revue}");
     assert_eq!(bleus(&revue), Vec::<Value>::new(), "{revue}");
 }
+
+// ============================================================
+// Correctif #2302 — une écriture déjà passée à la main, pas encore rattachée,
+// qui nomme la transaction : jamais de seconde écriture
+// ============================================================
+
+/// AC-12 et AC-22 — un versement (`po_…`) et des frais (`ch_…`) passés à la
+/// main, non rattachés.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s2302_versement_et_frais_a_la_main_jamais_reecrits(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    for (id, genre, libelle, debit, montant) in [
+        (
+            "po_TEST0001",
+            "payout",
+            "Versement po_TEST0001",
+            ctx.banque,
+            "125.15",
+        ),
+        (
+            "txn_TEST0001:FEE",
+            "fee",
+            "Frais ch_TEST0001",
+            ctx.frais_chf,
+            "3.20",
+        ),
+    ] {
+        let t = ctx.tx(id).await;
+        let ancienne = proposition(&ctx.revue().await, t);
+        assert_eq!(ancienne["type"], genre, "{ancienne}");
+        let e = ctx
+            .ecriture(
+                "2020-02-03",
+                libelle,
+                (debit, None),
+                (ctx.chf, None),
+                montant,
+            )
+            .await;
+        let motif = motif_de(&ctx.revue().await, t);
+        assert_eq!(motif["code"], "already_posted", "{motif}");
+        assert_eq!(motif["details"], json!({ "journalEntryId": e }));
+        let avant = ctx.ecritures().await;
+        let (s, b) = ctx.accepter(vec![ancienne]).await;
+        assert_eq!(s, 200, "{b}");
+        assert_eq!(
+            b["failed"],
+            json!([{
+                "bankTransactionId": t,
+                "errorCode": "PROVIDER_TRANSACTION_ALREADY_POSTED",
+                "details": { "journalEntryId": e },
+            }]),
+            "{b}"
+        );
+        assert_eq!(ctx.ecritures().await, avant, "aucune seconde écriture");
+        let (s, b) = ctx.rattacher(t, e).await;
+        assert_eq!(s, 200, "{b}");
+    }
+}
+
+/// AC-23 — l'écriture d'un frais rapproché, dont le libellé porte le `po_…` de
+/// son versement, ne retient pas ce versement, du même montant.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s2302_l_ecriture_d_un_frais_ne_retient_pas_son_versement(pool: MySqlPool) {
+    let ctx = monter_sans_import(&pool).await;
+    let entete = std::str::from_utf8(FIXTURE)
+        .unwrap()
+        .lines()
+        .next()
+        .unwrap();
+    let releve = format!(
+        "{entete}\npo_TEST0010,2020-03-02 00:00:00,txn_TEST0100,2020-02-28 10:00:00,2020-03-02 00:00:00,chf,20.00,10.00,10.00,charge,Vente fictive Y,ch_TEST0100,ch_TEST0100\n"
+    );
+    let (s, b) = ctx.importer(releve.as_bytes()).await;
+    assert_eq!(s, 201, "{b}");
+    let frais = ctx.tx("txn_TEST0100:FEE").await;
+    let po = ctx.tx("po_TEST0010").await;
+    let v = proposition(&ctx.revue().await, frais);
+    let (s, b) = ctx.accepter(vec![v]).await;
+    assert_eq!((s, b["failed"].clone()), (200, json!([])), "{b}");
+    let ecriture = ctx.etat(frais).await.1.unwrap();
+    let libelle: String =
+        sqlx::query_scalar("SELECT description FROM journal_entries WHERE id = ?")
+            .bind(ecriture)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert!(libelle.contains("po_TEST0010"), "{libelle}");
+    let v = proposition(&ctx.revue().await, po);
+    assert_eq!(v["type"], "payout", "{v}");
+    let (s, b) = ctx.accepter(vec![v]).await;
+    assert_eq!((s, b["failed"].clone()), (200, json!([])), "{b}");
+}

@@ -9,6 +9,7 @@ use kesh_db::entities::address::StructuredAddress;
 use serde::{Deserialize, Serialize};
 
 use crate::errors::AppError;
+use crate::helpers::rogner_et_composer;
 
 /// Limites SIX 2.2 §3.3 type S.
 const STREET_MAX: usize = 70;
@@ -57,14 +58,17 @@ impl StructuredAddressInput {
     /// normalisation, `stored_country`, le pays déjà enregistré : un contact
     /// enregistré avant la 0.17.4 avec un code inconnu reste modifiable sans
     /// toucher à son pays ; un pays nouveau ou changé doit être connu.
+    ///
+    /// Les longueurs se jugent sur le texte enregistré, accents composés (#1411).
     fn check_lengths(&self, stored_country: Option<&str>) -> Result<(), AppError> {
         let checks = [
-            ("rue", self.street.trim().chars().count(), STREET_MAX),
-            ("numéro", self.building.trim().chars().count(), BUILDING_MAX),
-            ("NPA", self.postal_code.trim().chars().count(), POSTAL_MAX),
-            ("localité", self.city.trim().chars().count(), CITY_MAX),
+            ("rue", &self.street, STREET_MAX),
+            ("numéro", &self.building, BUILDING_MAX),
+            ("NPA", &self.postal_code, POSTAL_MAX),
+            ("localité", &self.city, CITY_MAX),
         ];
-        for (label, got, max) in checks {
+        for (label, value, max) in checks {
+            let got = rogner_et_composer(value).chars().count();
             if got > max {
                 return Err(AppError::Validation(format!(
                     "adresse : le champ {label} dépasse {max} caractères ({got})"
@@ -88,10 +92,10 @@ impl StructuredAddressInput {
 
     fn build(&self) -> StructuredAddress {
         StructuredAddress {
-            street: self.street.trim().to_string(),
-            building: self.building.trim().to_string(),
-            postal_code: self.postal_code.trim().to_string(),
-            city: self.city.trim().to_string(),
+            street: rogner_et_composer(&self.street),
+            building: rogner_et_composer(&self.building),
+            postal_code: rogner_et_composer(&self.postal_code),
+            city: rogner_et_composer(&self.city),
             country: self.normalized_country(),
         }
     }
@@ -315,6 +319,26 @@ mod tests {
         let mut a = addr(None);
         a.city = "Lau\u{AD}sanne".into();
         assert!(a.validate_required().is_ok());
+    }
+
+    /// #1411 — un accent décomposé s'enregistre composé, et la longueur se juge
+    /// sur le texte composé : 35 lettres visibles passent, 36 non.
+    #[test]
+    fn decomposed_accents_are_composed_before_the_length_check_1411() {
+        let mut a = addr(None);
+        a.street = " Rue de l'E\u{301}cole ".into();
+        a.building = "1e\u{300}".into();
+        a.postal_code = "e\u{301}1".into();
+        a.city = format!("{}e\u{301}", "x".repeat(34));
+        let rendu = a.validate_required().expect("35 lettres visibles");
+        assert_eq!(rendu.street, "Rue de l'\u{C9}cole");
+        assert_eq!(rendu.building, "1\u{E8}");
+        assert_eq!(rendu.postal_code, "\u{E9}1");
+        assert_eq!(rendu.city, format!("{}\u{E9}", "x".repeat(34)));
+
+        a.city = format!("{}e\u{301}", "x".repeat(35));
+        let m = message(a.validate_required());
+        assert!(m.contains("localité dépasse 35 caractères (36)"), "{m}");
     }
 
     /// #1342 (story v0200-corrections-mineures, AC6) — un pays seul, autre que CH,

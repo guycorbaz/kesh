@@ -315,9 +315,8 @@ mod tests {
     /// ⚠️ `contact-duplicate-ide-archived` doit **dire autre chose** que
     /// `contact-duplicate-ide-active` : c'est ce libellé-là qui est le
     /// **recours** de l'utilisateur. Sans la mention « archivé », il reçoit un
-    /// avertissement sur un contact introuvable dans son carnet, qu'il ne
-    /// pourra ni modifier ni désarchiver, et dont il ne comprendra pas le `409`
-    /// qui suit.
+    /// avertissement sur un contact introuvable dans son carnet, sans savoir qu'il
+    /// peut le réactiver, et ne comprend pas le `409` qui suit.
     #[test]
     fn duplicate_probe_labels_are_translated_in_all_four_locales() {
         let bundle = I18nBundle::load(&locales_dir()).unwrap();
@@ -354,8 +353,48 @@ mod tests {
             assert_ne!(
                 actif, archive,
                 "en {locale:?}, l'avertissement du porteur archivé doit DIRE \
-                 autre chose — c'est lui qui explique le 409 sans recours"
+                 autre chose — c'est lui qui donne le recours"
             );
+        }
+    }
+
+    /// Réactivation d'un contact archivé (#2304, AC-11) : les clés neuves sont
+    /// traduites dans les quatre langues, et les deux textes corrigés disent qu'un
+    /// contact archivé se réactive. Sans l'assertion `!= fr`, une clé oubliée
+    /// retomberait en silence sur le français.
+    #[test]
+    fn contact_reactivate_labels_are_translated_in_all_four_locales() {
+        let bundle = I18nBundle::load(&locales_dir()).unwrap();
+        for key in [
+            "contact-list-reactivate",
+            "contact-list-reactivate-aria",
+            "contact-reactivated-success",
+            "error-contact-reactivate-client-number-taken",
+        ] {
+            let fr = bundle.format(&Locale::FrCh, key, None);
+            assert_ne!(fr, key, "{key} doit exister en fr-CH");
+            for locale in [Locale::DeCh, Locale::ItCh, Locale::EnCh] {
+                let msg = bundle.format(&locale, key, None);
+                assert_ne!(msg, key, "{key} doit exister en {locale:?}");
+                assert_ne!(msg, fr, "{key} en {locale:?} replie sur le français");
+            }
+        }
+        for (locale, mot) in [
+            (Locale::FrCh, "réactiv"),
+            (Locale::DeCh, "reaktiv"),
+            (Locale::ItCh, "riattiv"),
+            (Locale::EnCh, "reactivate"),
+        ] {
+            for key in [
+                "contact-duplicate-ide-archived",
+                "contact-archive-confirm-body",
+            ] {
+                let msg = bundle.format(&locale, key, None);
+                assert!(
+                    msg.to_lowercase().contains(mot),
+                    "{key} en {locale:?} doit dire « {mot} » : {msg}"
+                );
+            }
         }
     }
 

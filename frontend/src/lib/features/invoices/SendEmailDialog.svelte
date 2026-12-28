@@ -63,7 +63,13 @@
 </script>
 
 <Dialog.Root {open} {onOpenChange}>
-	<Dialog.Content>
+	<!-- 118-7 (#2271) : pendant l'envoi, ni Échap, ni un clic au dehors, ni la croix ne ferment :
+	     un refus certain se lit dans cette fenêtre. `onOpenChange` ne peut pas la retenir. -->
+	<Dialog.Content
+		escapeKeydownBehavior={submitting ? 'ignore' : 'close'}
+		interactOutsideBehavior={submitting ? 'ignore' : 'close'}
+		showCloseButton={!submitting}
+	>
 		<Dialog.Header>
 			<Dialog.Title>{i18nMsg('invoice-send-email-title', 'Envoyer la facture par e-mail')}</Dialog.Title>
 		</Dialog.Header>
@@ -107,11 +113,18 @@
 			</div>
 		</div>
 		{#if clientError}
-			<div class="rounded-md border border-destructive bg-destructive/10 px-3 py-2 text-sm text-destructive">
+			<div
+				class="rounded-md border border-destructive bg-destructive/10 px-3 py-2 text-sm text-destructive"
+				role="alert"
+			>
 				{clientError}
 			</div>
 		{:else if errorMsg}
-			<div class="rounded-md border border-destructive bg-destructive/10 px-3 py-2 text-sm text-destructive">
+			<div
+				class="rounded-md border border-destructive bg-destructive/10 px-3 py-2 text-sm text-destructive"
+				role="alert"
+				data-testid="send-email-error"
+			>
 				{errorMsg}
 			</div>
 		{/if}

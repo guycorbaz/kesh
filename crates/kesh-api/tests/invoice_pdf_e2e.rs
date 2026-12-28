@@ -982,7 +982,7 @@ async fn sql(pool: &MySqlPool, requete: &str, valeur: &str, id: i64) {
         .unwrap();
 }
 
-/// AC1 — la localité du client porte un tiret demi-cadratin : le message nomme
+/// AC1 — la localité du client porte une flèche, hors du jeu : le message nomme
 /// le champ, montre le caractère et son point de code.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn refus_nomme_la_localite_du_client_et_le_caractere(pool: MySqlPool) {
@@ -990,14 +990,14 @@ async fn refus_nomme_la_localite_du_client_et_le_caractere(pool: MySqlPool) {
     sql(
         &pool,
         "UPDATE contacts SET address_city = ? WHERE id = ?",
-        "Ve\u{2013}vey",
+        "Ve\u{2192}vey",
         contact_id,
     )
     .await;
     let m = message_du_refus(&pool, invoice_id).await;
     assert!(m.contains("localité du client"), "{m}");
-    assert!(m.contains('\u{2013}'), "{m}");
-    assert!(m.contains("U+2013"), "{m}");
+    assert!(m.contains('\u{2192}'), "{m}");
+    assert!(m.contains("U+2192"), "{m}");
 }
 
 /// AC1 — un saut de ligne s'écrit `\n` (deux caractères), jamais tel quel.
@@ -1062,13 +1062,13 @@ async fn refus_du_numero_de_facture_renvoie_au_format(pool: MySqlPool) {
     sql(
         &pool,
         "UPDATE invoices SET invoice_number = ? WHERE id = ?",
-        "F\u{2013}1",
+        "F\u{2192}1",
         invoice_id,
     )
     .await;
     let m = message_du_refus(&pool, invoice_id).await;
     assert!(m.contains("numéro de facture"), "{m}");
-    assert!(m.contains("U+2013"), "{m}");
+    assert!(m.contains("U+2192"), "{m}");
     assert!(m.contains("Administration → Facturation"), "{m}");
 }
 

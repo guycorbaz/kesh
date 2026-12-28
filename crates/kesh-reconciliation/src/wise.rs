@@ -312,6 +312,7 @@ pub const SPEC: ProviderSpec = ProviderSpec {
     provider: PROVIDER,
     classify,
     match_key,
+    name_key: match_key,
     extract_ids: wise_ids_in,
     same_key_kind,
     conversion_match,
@@ -1110,14 +1111,14 @@ mod tests {
         let carte = "Virement vers la banque CARD-70000009";
         assert!(unnamed_and_free(&SPEC, &virement, carte, &[], &[]));
         assert_eq!(
-            first_naming_entry(&SPEC, &virement, [(901, carte)], &[], &[]),
+            first_naming_entry(&SPEC, &virement, [(901, carte)], &[], &[], None),
             Some(901)
         );
         // Un autre virement nommé : jamais retenue, ni candidate au rattachement.
         let autre = "Wise Pro · TRANSFER · TRANSFER-70000077";
         assert!(names_another(&SPEC, &virement, autre, &[], &[]));
         assert_eq!(
-            first_naming_entry(&SPEC, &virement, [(902, autre)], &[], &[]),
+            first_naming_entry(&SPEC, &virement, [(902, autre)], &[], &[], None),
             None
         );
         // Le sien, même si le libellé du compte cite un autre virement : il ne
@@ -1133,7 +1134,14 @@ mod tests {
         let sien = "Wise Pro · TRANSFER · TRANSFER-70000001";
         assert!(!names_another(&SPEC, &virement, sien, &[], &[]));
         assert_eq!(
-            first_naming_entry(&SPEC, &virement, [(903, carte), (904, sien)], &[], &[]),
+            first_naming_entry(
+                &SPEC,
+                &virement,
+                [(903, carte), (904, sien)],
+                &[],
+                &[],
+                None
+            ),
             Some(904)
         );
         // Côté Wise encore rapproché (une transaction du même solde) : la
@@ -1141,7 +1149,7 @@ mod tests {
         let mut porte = tx(5, 1, "TRANSFER-70000002", "-120.00", "CHF");
         porte.matched_entry_id = Some(901);
         assert_eq!(
-            first_naming_entry(&SPEC, &virement, [(901, carte)], &[porte], &[]),
+            first_naming_entry(&SPEC, &virement, [(901, carte)], &[porte], &[], None),
             None
         );
     }
@@ -1149,7 +1157,7 @@ mod tests {
     /// 39-11a2 : un même identifiant au débit puis au crédit (réserve de carte
     /// expirée, vérification de carte). Le nom ne distingue pas les deux
     /// sens — c'est la présélection (mouvement égal au montant **signé** de la
-    /// transaction, `find_posted_elsewhere`) qui les sépare ; une écriture qui
+    /// transaction, `posted_elsewhere_for_page`) qui les sépare ; une écriture qui
     /// nomme l'identifiant nomme les deux, et n'est jamais celle d'une autre.
     #[test]
     fn meme_identifiant_au_debit_et_au_credit() {
@@ -1199,13 +1207,13 @@ mod tests {
         assert!(!names_another(&SPEC, &recu, label, &lie, &[]));
         assert!(unnamed_and_free(&SPEC, &recu, label, &lie, &[]));
         assert_eq!(
-            first_naming_entry(&SPEC, &recu, [(901, label)], &[envoi.clone()], &[]),
+            first_naming_entry(&SPEC, &recu, [(901, label)], &[envoi.clone()], &[], None),
             Some(901)
         );
         // Sans le lien de l'envoi : l'écriture nomme un autre virement.
         assert!(names_another(&SPEC, &recu, label, &[], &[]));
         assert_eq!(
-            first_naming_entry(&SPEC, &recu, [(901, label)], &[], &[]),
+            first_naming_entry(&SPEC, &recu, [(901, label)], &[], &[], None),
             None
         );
         // Le compte de la réception porte la clé citée : l'écriture est
@@ -1213,7 +1221,14 @@ mod tests {
         let propre = ["TRANSFER-74000001".to_string()];
         assert!(names_another(&SPEC, &recu, label, &lie, &propre));
         assert_eq!(
-            first_naming_entry(&SPEC, &recu, [(901, label)], &[envoi.clone()], &propre),
+            first_naming_entry(
+                &SPEC,
+                &recu,
+                [(901, label)],
+                &[envoi.clone()],
+                &propre,
+                None
+            ),
             None
         );
         // La transaction citée est du compte de la réception.

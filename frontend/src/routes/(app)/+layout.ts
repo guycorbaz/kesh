@@ -3,12 +3,17 @@ import { redirect } from '@sveltejs/kit';
 import { authState } from '$lib/app/stores/auth.svelte';
 import { syncModeFromServer } from '$lib/app/stores/mode.svelte';
 import { onboardingState } from '$lib/features/onboarding/onboarding.svelte';
+import type { LayoutLoad } from './$types';
 
 export const ssr = false;
 
-export async function load() {
+export const load: LayoutLoad = async (event) => {
 	if (browser && !authState.isAuthenticated) {
-		throw redirect(302, '/login');
+		// Story 119-5 (#1714) — la page demandée, pour y revenir après la connexion (jugée par `returnPath`).
+		// ⚠️ `url` ne se lit QUE dans cette branche : la lire plus haut ferait rejouer ce `load` à chaque navigation.
+		const { pathname, search } = event.url;
+		const target = pathname + search;
+		throw redirect(302, target === '/' ? '/login' : `/login?next=${encodeURIComponent(target)}`);
 	}
 
 	// Check onboarding après auth — court-circuit si déjà chargé
@@ -43,4 +48,4 @@ export async function load() {
 			throw redirect(302, '/onboarding');
 		}
 	}
-}
+};

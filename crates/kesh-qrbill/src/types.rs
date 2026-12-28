@@ -436,12 +436,10 @@ const DEFAULT_EN: &[&str] = &[
     "Already paid",
     "Amount due",
     "Reminder fees",
-    // ⚠️ Story 67-1a (D10) : depuis la v0.24.0, la QR d'un rappel COMPREND les frais
-    // non encaissés, et les quatre catalogues de `kesh-i18n` le disent. Ce repli
-    // anglais, que la production ne lit pas (elle passe toujours le catalogue),
-    // garde l'ancienne phrase : le scénario S5 de `tests/rendu_avant_apres.rs` est
-    // une référence gelée qui la contient ; la changer demande une nouvelle capture.
-    "Reminder fees are not included in the payment slip.",
+    // La QR d'un rappel COMPREND les frais non encaissés (Story 67-1a, D10) : même phrase
+    // qu'`en-CH`. Les références gelées de `tests/` portent l'ancienne, que leurs tests
+    // passent dans leurs libellés (#1822).
+    "Reminder fees are included in the payment slip.",
     "Rounding",
     // Story 85-6 — MÊMES POSITIONS que les onze clés de `I18N_KEYS`.
     "Net",

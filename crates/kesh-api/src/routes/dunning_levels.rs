@@ -19,6 +19,8 @@ use crate::errors::AppError;
 use crate::middleware::auth::CurrentUser;
 use crate::routes::limits::scale_within;
 
+use super::tx::{begin, commit};
+
 const FEE_MAX: i64 = 10_000;
 
 #[derive(Debug, Serialize)]
@@ -114,11 +116,7 @@ pub async fn create_dunning_level(
     validate_delay(body.delay_days)?;
     validate_fee(&body.fee_amount)?;
 
-    let mut tx = state
-        .pool
-        .begin()
-        .await
-        .map_err(|e| AppError::Internal(format!("begin tx: {e}")))?;
+    let mut tx = begin(&state).await?;
     bank_accounts::acquire_company_sentinel_lock(&mut tx, current_user.company_id).await?;
     // Story 90-3 (#1876) : des frais exigent un compte de produit des frais utilisable.
     // Un refus abandonne la transaction : ni niveau, ni audit.
@@ -155,9 +153,7 @@ pub async fn create_dunning_level(
     )
     .await?;
 
-    tx.commit()
-        .await
-        .map_err(|e| AppError::Internal(format!("commit tx: {e}")))?;
+    commit(tx).await?;
 
     Ok((StatusCode::CREATED, Json(created.into())))
 }
@@ -172,11 +168,7 @@ pub async fn update_dunning_level(
     validate_delay(body.delay_days)?;
     validate_fee(&body.fee_amount)?;
 
-    let mut tx = state
-        .pool
-        .begin()
-        .await
-        .map_err(|e| AppError::Internal(format!("begin tx: {e}")))?;
+    let mut tx = begin(&state).await?;
     bank_accounts::acquire_company_sentinel_lock(&mut tx, current_user.company_id).await?;
 
     let before = dunning_levels::find_by_id_for_company(&mut tx, current_user.company_id, id)
@@ -231,9 +223,7 @@ pub async fn update_dunning_level(
     )
     .await?;
 
-    tx.commit()
-        .await
-        .map_err(|e| AppError::Internal(format!("commit tx: {e}")))?;
+    commit(tx).await?;
 
     Ok(Json(updated.into()))
 }
@@ -246,11 +236,7 @@ pub async fn delete_dunning_level(
     Path(id): Path<i64>,
     Json(body): Json<DeleteDunningLevelBody>,
 ) -> Result<StatusCode, AppError> {
-    let mut tx = state
-        .pool
-        .begin()
-        .await
-        .map_err(|e| AppError::Internal(format!("begin tx: {e}")))?;
+    let mut tx = begin(&state).await?;
     bank_accounts::acquire_company_sentinel_lock(&mut tx, current_user.company_id).await?;
 
     let before = dunning_levels::find_by_id_for_company(&mut tx, current_user.company_id, id)
@@ -300,9 +286,7 @@ pub async fn delete_dunning_level(
     )
     .await?;
 
-    tx.commit()
-        .await
-        .map_err(|e| AppError::Internal(format!("commit tx: {e}")))?;
+    commit(tx).await?;
 
     Ok(StatusCode::NO_CONTENT)
 }

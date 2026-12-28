@@ -255,6 +255,9 @@
 		// pendant l'import, ses lignes repasseraient au lien (`importing`) vers des ancres
 		// peut-être absentes. Le nouveau rapport le remplace de toute façon.
 		report = null;
+		// #1012 — remis à zéro au lancement, non à la fin : un document retiré PENDANT l'import doit se
+		// dire « retiré » dans son rapport.
+		discardedHere = [];
 		let fresh: InboxImportReport;
 		try {
 			fresh = await triggerInboxImport();
@@ -287,7 +290,6 @@
 			reloadFailed = true;
 		} finally {
 			listReloadFailed = reloadFailed;
-			discardedHere = [];
 			importing = false;
 		}
 		// Story 34-9 (AC-5, F9-8) — une seule notification : si le rechargement échoue,

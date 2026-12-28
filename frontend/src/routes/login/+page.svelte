@@ -3,6 +3,7 @@
 	import { page } from '$app/stores';
 	import { Button } from '$lib/components/ui/button';
 	import { LINK_UNDERLINE_CLASS } from '$lib/shared/navigation/link-class';
+	import { returnPath } from '$lib/shared/navigation/return-path';
 	import { Input } from '$lib/components/ui/input';
 	import { authState } from '$lib/app/stores/auth.svelte';
 	import { apiClient, isApiError } from '$lib/shared/utils/api-client';
@@ -85,7 +86,8 @@
 				// champ laisse la clé `undefined`, que `authState` lit comme faux.
 				rememberDevice: data.rememberDevice,
 			});
-			await goto('/');
+			// Story 119-5 (#1714) — la page du lien ouvert avant la connexion, sinon l'accueil.
+			await goto(returnPath($page.url.searchParams.get('next'), window.location.origin));
 		} catch (err) {
 			if (isApiError(err)) {
 				if (err.code === 'NETWORK_ERROR') {

@@ -660,6 +660,62 @@ async fn une_ecriture_par_compte(pool: MySqlPool) {
     assert_eq!(audits(&pool, "fx_revaluation.posted").await.len(), 1);
 }
 
+/// #1487 : un compte au solde en devise nul, qui garde 12.30 en francs, porte un
+/// écart **réalisé** ; un compte au solde en devise non nul, dans la même
+/// passation, un écart non réalisé. Seul le libellé le dit : montant et
+/// contrepartie suivent la règle commune.
+#[sqlx::test(migrations = "./test-schema")]
+async fn libelle_realise_d_un_compte_solde_en_devise(pool: MySqlPool) {
+    let dec = decor(&pool).await;
+    for (compte, au_debit, chf, montant, taux) in [
+        (dec.usd, true, dec!(90.00), dec!(100), dec!(0.90)),
+        (dec.usd, false, dec!(77.70), dec!(100), dec!(0.777)),
+        (dec.eur, true, dec!(190.00), dec!(200), dec!(0.95)),
+    ] {
+        poser(
+            &pool,
+            &dec,
+            dec.fy,
+            d(2024, 3, 15),
+            compte,
+            au_debit,
+            chf,
+            montant,
+            taux,
+        )
+        .await;
+    }
+    assert_eq!(
+        solde(&pool, &dec, dec.usd, d(2024, 12, 31)).await,
+        (dec!(12.30), dec!(0)),
+        "le décor : soldé en devise, un reste en francs"
+    );
+    let req = demande(
+        dec.fy,
+        &[("USD", dec!(0.91)), ("EUR", dec!(0.94))],
+        &[dec.usd, dec.eur],
+    );
+    let posted = passer(&pool, &dec, &req).await.unwrap();
+    assert_eq!(posted.len(), 2);
+    assert_eq!(posted[0].delta, dec!(-12.30));
+    assert_eq!(posted[0].counterpart_account_id, dec.perte);
+    let mut libelles = Vec::new();
+    for p in &posted {
+        let e = journal_entries::find_by_id(&pool, dec.s.company_id, p.entry_id)
+            .await
+            .unwrap()
+            .unwrap();
+        libelles.push(e.entry.description);
+    }
+    assert_eq!(
+        libelles,
+        vec![
+            "Perte de change Compte 1020 USD 0.91 au 31.12.2024 (réalisé)",
+            "Perte de change Compte 1030 EUR 0.94 au 31.12.2024 (non réalisé)",
+        ]
+    );
+}
+
 /// AC-3 : après une écriture tardive, seul le résidu du compte touché ; les
 /// réévaluations déjà passées de l'exercice (A39) ; une réévaluation d'un
 /// autre exercice n'y entre pas.

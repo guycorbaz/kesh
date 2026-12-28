@@ -31,7 +31,7 @@ use kesh_api::auth::jwt::Claims;
 use kesh_api::config::Config;
 use kesh_api::errors::AppError;
 use kesh_api::middleware::auth::CurrentUser;
-use kesh_api::services::acces::{ContexteAcces, Portee};
+use kesh_api::services::acces::{ContexteAcces, IdentiteCleMcp, Portee};
 use kesh_api::services::carnet::{self, DemandeListeContacts};
 use kesh_api::services::ecritures::{self, DemandeListeEcritures};
 use kesh_api::services::factures::{self, DemandeEcheances, DemandeListeFactures};
@@ -483,9 +483,11 @@ const TOUTES: [Portee; 5] = Portee::ALL;
 
 fn mcp_societe(company_id: i64, user_id: i64, portees: &[Portee]) -> ContexteAcces {
     ContexteAcces::mcp(
-        company_id,
-        user_id,
-        1,
+        IdentiteCleMcp {
+            company_id,
+            user_id,
+            cle_id: 1,
+        },
         portees.iter().copied().collect::<BTreeSet<_>>(),
     )
 }

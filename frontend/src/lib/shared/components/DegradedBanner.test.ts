@@ -1,4 +1,5 @@
-// #1414 — le bandeau « base indisponible » ne promet aucun réessai : une écriture
+// #940 — le bandeau paraît aussi pour une coupure du réseau ou un serveur trop lent : il ne nomme pas la cause.
+// #1414 — il ne promet aucun réessai : une écriture
 // (POST, PUT, PATCH, DELETE) n'est jamais renvoyée, et le bandeau reste allumé après
 // l'abandon d'une lecture (`api-client.ts`, `fetchWithRetry`). Il invite à vérifier
 // l'état de la dernière opération. Ce test lit le REPLI (catalogue absent) : l'égalité
@@ -25,8 +26,9 @@ describe('DegradedBanner (#1414)', () => {
 		const { getByTestId } = render(DegradedBanner);
 		flushSync(() => apiHealth.setDegraded());
 		const texte = getByTestId('degraded-banner').textContent ?? '';
-		expect(texte).toContain('Base de données temporairement indisponible');
-		expect(texte).toContain('Vérifiez l’état de votre dernière opération avant de recommencer');
+		expect(texte).toContain('Kesh ne répond pas normalement');
+		expect(texte).toContain('Vérifiez votre connexion et l’état de votre dernière opération avant de recommencer');
+		expect(texte).not.toContain('Base de données');
 		expect(texte).not.toMatch(/réessai/i);
 	});
 
