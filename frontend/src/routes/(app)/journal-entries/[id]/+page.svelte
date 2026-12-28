@@ -239,17 +239,19 @@
 	 * (« Supprimer » d'une réévaluation ; `undefined` tant qu'inconnue, bouton
 	 * absent), le réglage multi-devises et les comptes de différence (édition).
 	 * #2134 — un échec se dit, avec *Réessayer* ; la dernière lecture lancée gagne, et
-	 * l'avis reste jusqu'à une lecture réussie.
+	 * l'avis reste jusqu'à une lecture réussie. Un échec garde ce qu'une lecture
+	 * précédente a rendu. Source unique : *Modifier* relit par ici, et le formulaire
+	 * suit cette borne, *Réessayer* pendant la saisie compris.
 	 */
 	let pageBooksLockedThrough = $state<string | null | undefined>(undefined);
 	let pageCompany = $state<CompanyJson | null>(null);
 	let companyLoadError = $state(false);
 	let companySeq = 0;
-	function loadCompany() {
+	function loadCompany(): Promise<void> {
 		const seq = ++companySeq;
 		// `Promise.resolve().then` : un appel qui lève ou rend autre chose qu'une
 		// promesse finit en échec lisible, jamais en exception de la page.
-		void Promise.resolve()
+		return Promise.resolve()
 			.then(() => fetchCompanyCurrent())
 			.then((c) => {
 				if (!c?.company) throw new Error('société illisible');
@@ -259,14 +261,11 @@
 				companyLoadError = false;
 			})
 			.catch(() => {
-				if (seq !== companySeq) return;
-				pageCompany = null;
-				pageBooksLockedThrough = undefined;
-				companyLoadError = true;
+				if (seq === companySeq) companyLoadError = true;
 			});
 	}
 	$effect(() => {
-		loadCompany();
+		void loadCompany();
 	});
 	const multiCurrency = $derived(
 		pageCompany?.multiCurrencyEnabled ?? accounts.some((a) => (a.currency ?? null) !== null)
@@ -615,7 +614,6 @@
 	});
 	let editLoading = $state(false);
 	let editProjects = $state<ProjectResponse[]>([]);
-	let editBooksLockedThrough = $state<string | null>(null);
 	let editRecoverableAccountId = $state<number | null>(null);
 	let editFiscalYear = $state<{ startDate: string; endDate: string } | null>(null);
 
@@ -623,22 +621,20 @@
 	 * Ouvre le formulaire en mode édition, pré-rempli. Ses props se chargent au
 	 * clic, comme la page liste les charge pour la création ; un échec dégrade
 	 * le confort de saisie (bornes de date, projets), jamais l'enregistrement —
-	 * le serveur tranche.
+	 * le serveur tranche. La société se relit par `loadCompany`, qui dit son échec.
 	 */
 	async function startEdit() {
 		if (!entry) return;
 		const generation = editGeneration;
 		editLoading = true;
 		try {
-			const [projectsR, companyR, settingsR, yearsR] = await Promise.allSettled([
+			const [projectsR, settingsR, yearsR] = await Promise.allSettled([
 				listProjects(),
-				fetchCompanyCurrent(),
 				getInvoiceSettings(),
-				listFiscalYears()
+				listFiscalYears(),
+				loadCompany()
 			]);
 			editProjects = projectsR.status === 'fulfilled' ? projectsR.value : [];
-			editBooksLockedThrough =
-				companyR.status === 'fulfilled' ? companyR.value.company.booksLockedThrough : null;
 			editRecoverableAccountId =
 				settingsR.status === 'fulfilled'
 					? (settingsR.value.defaultVatRecoverableAccountId ?? null)
@@ -906,7 +902,7 @@
 		{accountsLoadError}
 		onRetryAccounts={retryAccounts}
 		projects={editProjects}
-		booksLockedThrough={editBooksLockedThrough}
+		booksLockedThrough={pageBooksLockedThrough ?? null}
 		recoverableAccountId={editRecoverableAccountId}
 		initialEntry={entry}
 		entryFiscalYear={editFiscalYear}
