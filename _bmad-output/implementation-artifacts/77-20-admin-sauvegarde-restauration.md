@@ -1,13 +1,107 @@
-# Story 77-20 : chapitre « Sauvegarde et restauration » en langage clair (#1507)
+# Story 77-20 : chapitre « Sauvegarde et restauration » en langage clair (#1507, #2045)
 
 Status: in-progress
 
-*Fiche en cours, ouverte le 2026-12-27, branche `docs/77-20-sauvegarde-restauration`. Aucune ligne du chapitre n'est encore réécrite.*
+*Fiche courte du 2026-12-28, branche `docs/77-20-sauvegarde-restauration`, `main` (v0.31.0) fusionnée. Aucun code de production, aucune
+migration, aucune clé i18n, aucun E2E. Seuls les `.tex` se commitent.*
 
-## Où reprendre
+## Motif
 
-1. **Fait** : lecture du chapitre entier (1017 lignes), des consignes `e77-dev-commun*.md`, du guide de rédaction et du modèle 77-5. **Rien n'est vérifié au code.** À faire : relevé des règles, réécriture, note « Déjà réécrits » (`a-propos-de-ce-manuel.tex`), contrôles.
-2. **Étiquettes à garder** : les onze `\label` du chapitre ; le mot *Compatibilité* et les titres « Restaurer sur une nouvelle machine » et « La sauvegarde de sécurité pré-import » sont cités par `mise-a-jour-de-kesh.tex` et `le-serveur-mcp.tex` ; l'avis R1215 reste en tête (cité par R1216 à R1218). Garder R1263 à R1268 et R1776 ; les autres marqueurs vont de R2400 à R2549. Chercher encore ce que citent les gardes de `crates/` (recherche non faite).
-3. **Legs de la 77-24** : la restauration d'un dump (`:102-128`) efface la base sans sauvegarder l'état actuel, d'où une étape 0 à ajouter (#2045, état à relire) ; le chapitre possède toutes les procédures de copie des sauvegardes. **Legs de la 77-17** : les renvois à `sec:reverse-proxy` visent la section du proxy en général, non l'exemple Nginx.
-4. **Plan envisagé** : chemin courant d'abord (quoi sauvegarder et quand, sauvegarde automatique, export, copie hors du disque, restauration, vérification), puis cas particuliers (dump, Synology, avant mise à jour, test annuel, répétition d'une clôture) ; mentions de version vers l'annexe.
-5. **Conflits prévus** : numéros de version et deux phrases (release du 29 décembre) ; phrase sur les contacts archivés (`:911`, branche « Réactiver un contact », citée aussi par `depannage.tex:259`).
+L'ancien chapitre (1017 lignes, 164 Ko) mêlait le chemin courant aux cas rares et à l'historique des versions. Une de ses procédures
+échouait telle quelle, et aucune ne faisait sauvegarder l'état actuel avant de recharger la base (#2045).
+
+## Périmètre
+
+| Fichier | Sort |
+|---|---|
+| `docs/manual/fr/chapitres/administration/sauvegarde-et-restauration.tex` | réécrit : vingt et une sections en trois parties |
+| `docs/manual/fr/chapitres/administration/a-propos-de-ce-manuel.tex` | une ligne à la note des chapitres réécrits |
+
+Les onze étiquettes sont gardées. Le chapitre commence par trois tableaux : quoi sauvegarder et quand, comment restaurer, quelle méthode.
+Sections 1 à 11 : chemin courant. Sections 12 à 21 : cas particuliers (comparaison, PDF, dump, moteur, Synology, avant mise à jour,
+répétition d'une clôture).
+
+**Marqueurs** : R1215, R1263 à R1268 et R1776 gardés ; R2400 à R2549 tous employés. La plage est épuisée : les puces suivantes de la section
+Synology et celles des sections 18 à 21 n'ont pas de marqueur. Il faut une plage de plus.
+
+## Recoupements
+
+- Numéro de version : deux occurrences de `v0.31.0` (`DEPOT`, sections Synology et répétition).
+- *Compatibilité* a maintenant sa section (`sec:compatibilite-sauvegarde`). `mise-a-jour-de-kesh.tex` et `le-serveur-mcp.tex` la
+  cherchent encore sous `sec:backup-ui-keshbackup` : le renvoi mène au bon chapitre, une page trop tôt. À corriger avec leur réécriture.
+- « Contact archivé » : R2481. Si la branche « Réactiver un contact » change ce refus, corriger cette seule puce et `depannage.tex`.
+
+## Relevé des règles
+
+« api » : `crates/kesh-api/src/` ; « db » : `crates/kesh-db/src/`.
+
+| Règle | Sort | Preuve |
+|---|---|---|
+| R1215 | gardée | avis cité par `mise-a-jour-de-kesh.tex` |
+| R2400 à R2406 | regroupées (l'ancien texte les répétait à quatre endroits) | `docker-compose.yml:25, 181, 191` |
+| R2407 à R2413, R1776 | gardées | api `auto_backup.rs:62, 204, 211, 571` ; api `routes/backup_schedule.rs` |
+| R2414 à R2419 | gardées | api `auto_backup.rs:233, 571` |
+| R2420 à R2423 | gardées | api `auto_backup.rs:65, 636` |
+| R2424 à R2430 | corrigée (R2424, voir plus bas), sinon gardées | api `routes/backup_schedule.rs` |
+| R2431 à R2435 | gardées | api `auto_backup.rs:247, 474, 597` |
+| R2436 à R2443, R1263 à R1268 | gardées | api `routes/admin.rs:65, 146, 158` |
+| R2444 à R2451 | gardées | db `backup.rs:46, 1403` ; api `admin_backup/export.rs` |
+| R2452 à R2455 | neuves ; R2453 (pas de `--delete`) corrige l'ancien exemple, qui propageait les suppressions | droits 0600 : api `auto_backup.rs:636` |
+| R2456 à R2461 | corrigées | db `backup.rs:180` ; api `admin_backup/import.rs` |
+| R2462 à R2481 | gardées, R2468 corrigée | api `routes/admin.rs:264, 424, 861, 878` |
+| R2482 à R2495 | gardées | api `routes/admin.rs:424, 843` ; db `repositories/payment_batches.rs:163` ; db `post_restore.rs` |
+| R2496 à R2499 | gardées | api `routes/admin.rs:878` |
+| R2500 à R2506 | gardées ; R2501 neuve | api `auth/bootstrap.rs:300` |
+| R2507 à R2522 | gardées, critère principal et repli nommés contrôle complet et contrôle simple | commandes reprises sans changement |
+| R2523 à R2527 | gardées | api `routes/invoice_pdf.rs:74` ; catalogue `error-invoice-pdf-*` |
+| R2528 à R2540 | R2533 à R2535 neuves (#2045), sinon gardées | commandes : voir plus bas |
+| R2541 à R2549, et puces Synology | gardées | `scripts/synology/kesh-dump.sh`, `kesh-restore.sh` |
+| Section 18 | gardées | api `pre_upgrade_backup.rs:58, 61, 152, 248, 365` |
+| Sections 19 à 21 | gardées, procédure resserrée | commandes reprises de l'ancien texte |
+
+## Corrigé
+
+- **Commande qui échouait** : la restauration d'un dump lançait `docker compose stop` hors du dossier du compose.
+- **#2045** : première étape neuve, sauvegarder l'état actuel et le copier ailleurs, pour Docker et pour Synology ; et la voie à suivre si la
+  base ne répond plus.
+- **Dossier jamais créé** : la restauration lisait une copie des documents que le script de sauvegarde ne prenait pas. Le script la prend.
+- **Dump tronqué** : une panne laissait un `kesh_*.sql.gz` incomplet. Le script écrit sous un nom provisoire, puis renomme.
+- **Faux** : l'import « refuse la moindre différence de tables » (il admet une liste d'absences) ; un second import « échoue après 50 s »
+  (il attend la fin du premier) ; « déjà en cours » affiché partout (seulement par *Sauvegarder maintenant*).
+- **Périmé** : exemples en `0.15.0` ; « quatorze tables » ; renvois à l'exemple Nginx pour la taille et la durée.
+
+## Retiré
+
+- L'automatisation « fournie dans une version ultérieure » : promesse sans objet.
+- Les noms de services de stockage et les citations d'articles de loi (renvoi à *Conformité légale suisse*).
+- L'historique : sauvegardes de format 1, versions 0.12 à 0.15, liste des reprises rejouées, réparation d'une installation touchée par #528
+  (ces sauvegardes ne s'importent plus). Le conseil de corriger à la main les rôles et comptes de produit perdus par une restauration
+  d'avant la 0.13 disparaît avec lui.
+- L'arrêt hebdomadaire pour copier le volume : seule la règle reste (R2404).
+- Répétition d'une clôture : les variantes de suppression avec `sudo` et d'avant le premier démarrage (un seul texte vaut dans tous les cas),
+  et la longue liste de ce qui n'avait pas été essayé, réduite à une puce.
+
+## Constats
+
+Aucun défaut de code de production trouvé. Aucune issue préparée.
+
+## Notes de version
+
+Manuel d'administration : le chapitre « Sauvegarde et restauration » est réécrit. La restauration d'un dump commence par une copie de l'état
+actuel. **Le script `kesh-backup.sh` a changé** : qui l'emploie le remplace, pour que les documents soient copiés avec la base.
+
+## Dev Agent Record
+
+- `langage-clair.py` : phrase la plus longue 25 mots, aucune étape au-dessus de 20, glossaire et structure sans erreur.
+- Composition du manuel dans une copie hors du dépôt : aucune référence indéfinie ; pages relues à l'image (premières pages, Synology,
+  avant mise à jour, début de la répétition).
+- **Éprouvé** : le script de dump avec un faux `docker` (réussite, empreinte, tri des 30 jours, panne qui ne laisse aucun dump à son nom,
+  document altéré qui ne remplace pas la copie saine) ; le `sed` et l'inventaire de variables de la répétition sur `.env.example`.
+- **Non éprouvé** : toute commande `docker compose`, le rechargement d'un dump, les commandes sur un NAS, la répétition d'une clôture et la
+  suppression de la copie.
+- Tests ciblés : en file d'attente sur la station, pas encore joués.
+
+## Change Log
+
+- 2026-12-27 : fiche ouverte.
+- 2026-12-28 : chapitre réécrit, contrôles joués, passage en revue.
