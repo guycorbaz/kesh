@@ -5,6 +5,8 @@ R201 à R418), antérieur aux Epics 82, 96 et 101. Chaque règle a été lue au 
 
 Correctif #2302 (2026-12-27) : R046, R049 à R051, R055, R056, R059, R062, R063, R111, R127 et R215 à R217 réécrites ; huit règles neuves, R055a à R055g et R063a, soit **277**.
 
+Story 120-9 (2026-12-28) : R2290 ajoutée, soit **278** (recomptées depuis le tableau).
+
 Chemins : `api` = `crates/kesh-api/src/routes/` (`api/` = `crates/kesh-api/src/`) ; `db` = `crates/kesh-db/src/repositories/` ; `rec/` =
 `crates/kesh-reconciliation/src/` ; `imp/` = `crates/kesh-import/src/` ; `fe` = `frontend/src/lib/features/` ou `frontend/src/routes/(app)/` ;
 `ftl` = `crates/kesh-i18n/locales/fr-CH/messages.ftl`. Les gestes chez PayPal, Stripe et Wise (noms de leurs rapports et options) viennent de
