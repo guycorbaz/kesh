@@ -149,8 +149,10 @@ describe('authState (Story 10-5)', () => {
 		await authState.hydrate();
 
 		// CR Pass 1 H2 — assertions explicites sur le state post-hydrate.
+		// Story 120-5b (#2288) : la lecture a une échéance, d'où le `signal`.
 		expect(mockFetch).toHaveBeenCalledWith('/api/v1/auth/me', {
 			credentials: 'include',
+			signal: expect.any(AbortSignal),
 		});
 		expect(authState.isAuthenticated).toBe(true);
 		expect(authState.currentUser).toEqual({
@@ -703,6 +705,125 @@ describe('authState — message du canal (Story 2067b)', () => {
 			expect(neuf.currentUser).toBeNull();
 			expect(neuf.rememberDevice).toBe(false);
 		}
+	});
+});
+
+/**
+ * Story 120-5b (#2288) — au démarrage, un serveur muet ne laisse plus la page blanche :
+ * `hydrate()` se termine, une minute au plus. `apiHealth` est ici le vrai : bandeau allumé, il
+ * interroge `/health` toutes les 5 secondes, d'où une réponse par adresse.
+ */
+describe('hydrate() devant un serveur muet (120-5b, #2288)', () => {
+	const ME = { userId: 7, username: 'bob', role: 'Comptable', expiresIn: 900 };
+	const rep = (status: number, body: unknown) => ({
+		ok: status >= 200 && status < 300,
+		status,
+		json: () => Promise.resolve(body),
+	});
+	/** Une promesse qui ne se termine que par l'abandon de son `signal`. */
+	const muet = (init?: RequestInit) =>
+		new Promise<never>((_, rejeter) => {
+			init?.signal?.addEventListener('abort', () =>
+				rejeter(new DOMException('The operation was aborted.', 'AbortError')),
+			);
+		});
+	const avancer = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+
+	let me: (init?: RequestInit) => unknown;
+	let fetchMock: ReturnType<typeof vi.fn>;
+	/** Répond au renouvellement retenu ; sans effet s'il n'y en a pas. */
+	let repondreAuRenouvellement: (r: unknown) => void;
+	const renouvellements = () => fetchMock.mock.calls.filter((c) => c[0] === '/api/v1/auth/refresh');
+
+	/** Lance `hydrate()` et suit sa fin sans l'attendre. */
+	function hydrater() {
+		const suivi = { terminee: false };
+		void authState.hydrate().then(() => (suivi.terminee = true));
+		return suivi;
+	}
+
+	beforeEach(async () => {
+		vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true }));
+		await authState.logout();
+		vi.useFakeTimers();
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		repondreAuRenouvellement = () => {};
+		me = () => Promise.resolve(rep(200, ME));
+		fetchMock = vi.fn();
+		fetchMock.mockImplementation((url: string, init?: RequestInit) => {
+			if (url === '/api/v1/auth/me') return me(init);
+			if (url === '/api/v1/auth/refresh') return new Promise((r) => (repondreAuRenouvellement = r));
+			return muet(init); // `/health` : muet aussi
+		});
+		vi.stubGlobal('fetch', fetchMock);
+	});
+
+	afterEach(async () => {
+		// Le renouvellement partagé est un état du module : il ne passe pas au test suivant.
+		repondreAuRenouvellement(rep(401, {}));
+		await avancer(0);
+		apiHealth.clearDegraded();
+		vi.useRealTimers();
+		vi.unstubAllGlobals();
+		vi.restoreAllMocks();
+	});
+
+	it('/auth/me muet : terminée à 30 s, bandeau posé, aucun renouvellement', async () => {
+		me = muet;
+		const suivi = hydrater();
+		await avancer(29_999);
+		expect(suivi.terminee).toBe(false);
+		await avancer(1);
+		expect(suivi.terminee).toBe(true);
+		expect(apiHealth.isDegraded).toBe(true);
+		expect(authState.currentUser).toBeNull();
+		expect(renouvellements()).toHaveLength(0);
+	});
+
+	it('en-têtes reçus, corps muet : terminée à 30 s, bandeau posé', async () => {
+		me = (init) => Promise.resolve({ ok: true, status: 200, json: () => muet(init) });
+		const suivi = hydrater();
+		await avancer(30_000);
+		expect(suivi.terminee).toBe(true);
+		expect(apiHealth.isDegraded).toBe(true);
+	});
+
+	it('/auth/me en 401, renouvellement muet : terminée à 30 s, sans l’abandonner ; réussi en retard, il rend l’identité', async () => {
+		me = () => Promise.resolve(rep(401, {}));
+		const suivi = hydrater();
+		await avancer(29_999);
+		expect(suivi.terminee).toBe(false);
+		await avancer(1);
+		expect(suivi.terminee).toBe(true);
+		expect(apiHealth.isDegraded).toBe(true);
+		expect(authState.currentUser).toBeNull();
+		expect(renouvellements()).toHaveLength(1);
+		expect((renouvellements()[0][1] as RequestInit).signal).toBeUndefined();
+
+		me = () => Promise.resolve(rep(200, ME));
+		repondreAuRenouvellement(rep(200, { expiresIn: 900 }));
+		await avancer(0);
+		expect(authState.currentUser).toEqual({ userId: '7', username: 'bob', role: 'Comptable' });
+	});
+
+	// L'identité rétablie pendant l'attente (connexion dans un autre onglet) : le délai dépassé ne
+	// prouve rien contre elle. Mutation : traiter le délai comme un refus.
+	it('identité rétablie pendant l’attente : le délai dépassé ne l’efface pas', async () => {
+		me = () => Promise.resolve(rep(401, {}));
+		const suivi = hydrater();
+		await avancer(10_000);
+		authState.login({ userId: '8', username: 'eve', role: 'Admin', expiresIn: 900 }, { broadcast: false });
+		await avancer(20_000);
+		expect(suivi.terminee).toBe(true);
+		expect(authState.currentUser?.userId).toBe('8');
+	});
+
+	it('réponse à temps : aucun minuteur oublié, aucun bandeau', async () => {
+		const suivi = hydrater();
+		await avancer(0);
+		expect(suivi.terminee).toBe(true);
+		expect(vi.getTimerCount()).toBe(0);
+		expect(apiHealth.isDegraded).toBe(false);
 	});
 });
 

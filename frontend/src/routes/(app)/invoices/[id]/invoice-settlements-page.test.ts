@@ -473,6 +473,33 @@ describe("fiche facture — règlement à l'issue inconnue", () => {
     expect((r.getByTestId("settle-open") as HTMLButtonElement).disabled).toBe(true);
   });
 
+  // Story 120-5b (#2288, AC-2) — témoin : la session n'a pas pu être prolongée à temps, rien n'est
+  // parti. Le code distinct (et non `TIMEOUT`) garde la fenêtre et la saisie.
+  it("session non prolongée à temps : dialogue ouvert, saisie gardée, message, aucune relecture", async () => {
+    settleMock.mockRejectedValue({
+      code: "SESSION_RENEWAL_TIMEOUT",
+      status: 0,
+      message: "Le serveur ne répond pas. Réessayez ultérieurement.",
+    });
+    const r = render(Page);
+    await fireEvent.click(await r.findByTestId("settle-open"));
+    await fireEvent.change(await r.findByTestId("settle-type"), {
+      target: { value: "internal_account" },
+    });
+    await fireEvent.change(await r.findByTestId("settle-account"), { target: { value: "1" } });
+    const montant = () => document.getElementById("settle-amount") as HTMLInputElement;
+    await fireEvent.input(montant(), { target: { value: "42.50" } });
+    await fireEvent.click(r.getByTestId("settle-confirm"));
+
+    expect((await r.findByTestId("settle-error")).textContent).toContain("Le serveur ne répond pas.");
+    expect(montant().value).toBe("42.50");
+    expect((r.getByTestId("settle-account") as HTMLSelectElement).value).toBe("1");
+    expect((r.getByTestId("settle-confirm") as HTMLButtonElement).disabled).toBe(false);
+    expect(r.queryByTestId("settle-unknown-outcome")).toBeNull();
+    expect(settleMock).toHaveBeenCalledTimes(1);
+    expect(getInvoiceMock).toHaveBeenCalledTimes(1);
+  });
+
   it("un refus du serveur reste un refus : dialogue ouvert, message, aucune relecture", async () => {
     settleMock.mockRejectedValue({ code: "VALIDATION_ERROR", status: 400, message: "Trop-perçu." });
     const r = await regler();
