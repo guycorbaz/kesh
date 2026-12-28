@@ -411,4 +411,10 @@ après leur fusion.
 
 ## Dev Agent Record
 
-*(vide)*
+2026-12-28, Claude Sonnet 5.6, mode « écrire d'abord » : tests, correctifs (§ 12, § 13) et guide API (§ 11) écrits et
+commités par issue sur `story/120-8-tests-devises`. **Rien n'a été compilé ni exécuté** (seul `cargo fmt`) : aucun test
+vu vert ni rouge, aucune mutation jouée. Les mutations sont écrites dans
+`kesh-gate-logs/rel032/e120/120-8/mutations.md`.
+
+Reste à l'étape de compilation : rouges des § 12 et § 13 sur leur commit de test ; mutations des § 1 à § 10 ; taille à
+trois lignes à relever et à écrire au commentaire de `ecritures.rs` (§ 1) ; gates ; tâches à cocher.
