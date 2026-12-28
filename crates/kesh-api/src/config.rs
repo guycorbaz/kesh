@@ -1714,7 +1714,7 @@ pub(crate) mod test_helpers {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use std::env;
     use std::sync::{Mutex, MutexGuard, OnceLock};
@@ -1899,7 +1899,23 @@ mod tests {
 
     /// Tampon partagé où un subscriber `tracing` local écrit ses lignes.
     #[derive(Clone, Default)]
-    struct LogCapture(std::sync::Arc<Mutex<Vec<u8>>>);
+    pub(crate) struct LogCapture(std::sync::Arc<Mutex<Vec<u8>>>);
+
+    impl LogCapture {
+        /// Joue `f` sous un subscriber local et rend son résultat avec le texte
+        /// journalisé.
+        pub(crate) fn pendant<T>(f: impl FnOnce() -> T) -> (T, String) {
+            let capture = Self::default();
+            let writer = capture.clone();
+            let subscriber = tracing_subscriber::fmt()
+                .with_writer(move || writer.clone())
+                .with_ansi(false)
+                .finish();
+            let rendu = tracing::subscriber::with_default(subscriber, f);
+            let logs = String::from_utf8_lossy(&capture.0.lock().unwrap()).into_owned();
+            (rendu, logs)
+        }
+    }
 
     impl std::io::Write for LogCapture {
         fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
@@ -2083,16 +2099,9 @@ mod tests {
         let _guard = env_lock();
         reset_env();
         unsafe { env::set_var(VAR, std::ffi::OsString::from_vec(vec![b'a', 0xff])) };
-        let capture = LogCapture::default();
-        let writer = capture.clone();
-        let subscriber = tracing_subscriber::fmt()
-            .with_writer(move || writer.clone())
-            .with_ansi(false)
-            .finish();
-        let lu = tracing::subscriber::with_default(subscriber, || env_nonempty(VAR));
+        let (lu, logs) = LogCapture::pendant(|| env_nonempty(VAR));
         reset_env();
         assert_eq!(lu, None);
-        let logs = String::from_utf8_lossy(&capture.0.lock().unwrap()).into_owned();
         assert!(
             logs.contains(VAR) && logs.contains("non-UTF-8"),
             "avertissement attendu : {logs:?}"

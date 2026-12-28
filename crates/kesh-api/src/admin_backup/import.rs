@@ -1124,6 +1124,37 @@ mod tests {
         }
     }
 
+    /// Story 120-7a (#2284) — serde cite une valeur du manifeste telle quelle :
+    /// le journal l'écrit échappée, sur une seule ligne, et la réponse n'en dit
+    /// rien. De même le détail d'un import échoué.
+    #[tokio::test]
+    async fn le_detail_d_un_refus_se_journalise_echappe() {
+        use axum::response::IntoResponse;
+
+        let valeur = "x\u{202E}\ny";
+        let f = Fabrique {
+            non_inclus: vec![serde_json::json!({ "path": "a.pdf", "reason": valeur })],
+            ..Fabrique::default()
+        };
+        let refus = parse(f.fabriquer()).unwrap_err();
+        assert!(
+            matches!(&refus, AppError::InvalidBackupStructure(m) if m.contains(valeur)),
+            "prémisse : {refus:?}"
+        );
+        for erreur in [refus, AppError::AdminFullImportFailed(valeur.into())] {
+            let (reponse, logs) =
+                crate::config::tests::LogCapture::pendant(|| erreur.into_response());
+            assert!(logs.contains(r"x\u{202e}\ny"), "{logs:?}");
+            assert!(!logs.contains('\u{202E}'), "{logs:?}");
+            assert_eq!(logs.lines().count(), 1, "{logs:?}");
+            let corps = axum::body::to_bytes(reponse.into_body(), usize::MAX)
+                .await
+                .unwrap();
+            let corps = String::from_utf8(corps.to_vec()).unwrap();
+            assert!(!corps.contains('\u{202E}'), "{corps}");
+        }
+    }
+
     /// AC6 — un sous-dossier sous `files/` est refusé.
     #[test]
     fn format_2_sous_dossier_refuse() {

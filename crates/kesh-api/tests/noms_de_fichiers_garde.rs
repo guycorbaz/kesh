@@ -56,7 +56,11 @@ const LECTURES: [(&str, usize, Option<&str>); 7] = [
 /// Les variables qu'une chaîne d'`admin_backup/import.rs` capture : (capture,
 /// nombre, pourquoi elle ne cite rien d'inconnu).
 const CAPTURES_DE_L_IMPORT: [(&str, usize, &str); 5] = [
-    ("e", 12, "une erreur ; serde cite une valeur en `{:?}`"),
+    (
+        "e",
+        12,
+        "une erreur ; `errors.rs` journalise le détail en `{:?}`",
+    ),
     (
         "nom",
         10,
