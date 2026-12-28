@@ -1086,30 +1086,31 @@
 									)}
 								{:else if p.notice.code === 'invoice_designated_by_reference'}
 									<!-- Story 120-1 (#2092) — la référence QR désigne une facture : l'avis dit le fait et
-									     l'état ; les gestes, selon le cas, sont au manuel. Une clé littérale par état. -->
+									     l'état ; un texte commun aux quatre états dit où regarder, et les gestes sont au manuel.
+									     Une clé littérale par état. -->
 									{@const invoice = p.notice.invoiceNumber ?? `#${p.notice.invoiceId}`}
 									{#if p.notice.invoiceState === 'paid'}
 										{i18nMsg(
 											'reconciliation-labels-notice-invoice-designated-paid',
-											'Ce paiement porte la référence QR de la facture { $invoice }, déjà payée : Kesh n’a appliqué aucune règle d’affectation. Vérifiez à quoi il correspond et s’il est déjà au journal ; le manuel donne le geste pour chaque cas.',
+											'Ce paiement porte la référence QR de la facture { $invoice }, déjà payée : Kesh n’a appliqué aucune règle d’affectation. Vérifiez à quoi il correspond et s’il est déjà au journal.',
 											{ invoice },
 										)}
 									{:else if p.notice.invoiceState === 'cancelled'}
 										{i18nMsg(
 											'reconciliation-labels-notice-invoice-designated-cancelled',
-											'Ce paiement porte la référence QR de la facture { $invoice }, annulée : Kesh n’a appliqué aucune règle d’affectation. Vérifiez à quoi il correspond et s’il est déjà au journal ; le manuel donne le geste pour chaque cas.',
+											'Ce paiement porte la référence QR de la facture { $invoice }, annulée : Kesh n’a appliqué aucune règle d’affectation. Vérifiez à quoi il correspond et s’il est déjà au journal.',
 											{ invoice },
 										)}
 									{:else if p.notice.invoiceState === 'draft'}
 										{i18nMsg(
 											'reconciliation-labels-notice-invoice-designated-draft',
-											'Ce paiement porte la référence QR de la facture { $invoice }, qui est un brouillon : Kesh n’a appliqué aucune règle d’affectation. Vérifiez à quoi il correspond ; le manuel donne le geste pour chaque cas.',
+											'Ce paiement porte la référence QR de la facture { $invoice }, qui est un brouillon : Kesh n’a appliqué aucune règle d’affectation. Vérifiez à quoi il correspond.',
 											{ invoice },
 										)}
 									{:else}
 										{i18nMsg(
 											'reconciliation-labels-notice-invoice-designated-open',
-											'Ce paiement porte la référence QR de la facture { $invoice }, encore ouverte : Kesh n’a appliqué aucune règle d’affectation. Vérifiez à quoi il correspond ; le manuel donne le geste pour chaque cas.',
+											'Ce paiement porte la référence QR de la facture { $invoice }, encore ouverte : Kesh n’a appliqué aucune règle d’affectation. Vérifiez à quoi il correspond.',
 											{ invoice },
 										)}
 									{/if}
@@ -1120,6 +1121,12 @@
 									>
 										{i18nMsg('reconciliation-labels-notice-invoice-designated-link', 'Ouvrir la facture')}
 									</a>
+									<p class="mt-1 text-xs" data-testid="proposal-notice-explanation">
+										{i18nMsg(
+											'reconciliation-labels-notice-invoice-designated-explanation',
+											'Ce paiement concerne peut-être cette facture ; une règle l’enregistrerait sans en tenir compte. Ouvrez la facture et comparez son montant et sa date avec ceux du paiement ; la marche à suivre est au manuel, chapitre « Réconciliation bancaire ».',
+										)}
+									</p>
 								{/if}
 							</td>
 						{:else if p.candidates.length === 0}
