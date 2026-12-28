@@ -2603,7 +2603,15 @@ pub fn premiere_ligne_imprimee(description: &str) -> Option<String> {
 /// [`couper_ligne`] à la taille `taille` (pt) : la même coupe, mesurée à une autre taille.
 /// Sert au commentaire du tableau des lignes, à 9 pt (Story 49-1b, D5) ; la section de
 /// paiement l'appelle à [`VALEUR_TAILLE`] par [`couper_ligne`]. Une seule coupe : DRY.
-fn couper_ligne_a(ligne: &str, largeur: f32, taille: f32) -> Vec<String> {
+///
+/// `ligne` se coupe entre deux mots pour tenir dans `largeur` mm, mesurée en Helvetica maigre
+/// ([`largeur_mm`]) ; un mot plus large que la place se coupe où il tient. Rien n'est tronqué.
+/// Seule l'espace sépare deux mots : l'appelant ramène d'abord les autres blancs à une espace
+/// (retour à la ligne, tabulation). Un texte vide ne rend aucune ligne.
+///
+/// Publique sous le nom `couper_a_la_largeur` : `kesh-report` y coupe le libellé des mouvements
+/// du grand livre (Story 120-6a, #2075).
+pub fn couper_ligne_a(ligne: &str, largeur: f32, taille: f32) -> Vec<String> {
     debug_assert!(largeur > 0.0, "une largeur nulle ne coupe rien");
     let mesure = |texte: &str| largeur_mm(texte, taille, false);
     let mut lignes = Vec::new();

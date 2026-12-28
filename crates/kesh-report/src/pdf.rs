@@ -28,7 +28,7 @@ use rust_decimal::Decimal;
 
 use kesh_core::types::format_two_decimals;
 use kesh_db::entities::AccountRole;
-use kesh_qrbill::largeur_mm;
+use kesh_qrbill::{couper_a_la_largeur, largeur_mm};
 
 use crate::balance_sheet::{AccountBalance, BalanceSheet};
 use crate::errors::ReportError;
@@ -655,7 +655,12 @@ impl PdfBuilder {
     /// (ex. rôle de fonds propres, Story 14-3c) seulement s'il tient AVEC au moins
     /// sa première ligne de contenu — évite un sous-titre orphelin en bas de page.
     fn ensure_space_for_rows(&mut self, n: f32) {
-        if self.cursor_y - n * LINE_HEIGHT_MM < MARGIN_BOTTOM_MM {
+        self.ensure_space_mm(n * LINE_HEIGHT_MM);
+    }
+
+    /// Change de page s'il reste moins de `hauteur` mm au-dessus de la marge du bas.
+    fn ensure_space_mm(&mut self, hauteur: f32) {
+        if self.cursor_y - hauteur < MARGIN_BOTTOM_MM {
             self.new_page();
         }
     }
@@ -2454,6 +2459,34 @@ const LEDGER_RUNNING_RIGHT_MM: f32 = AMOUNT_RIGHT_MM;
 /// vide sur ces lignes, 2 mm avant la colonne du débit.
 const LEDGER_FX_RIGHT_MM: f32 = LEDGER_DEBIT_RIGHT_MM - 22.0;
 
+/// Largeur du libellé d'un mouvement : sa colonne, moins 2 mm avant celle des
+/// contreparties.
+const LEDGER_DESC_LARGEUR_MM: f32 = LEDGER_COL_COUNTERPART - LEDGER_COL_DESC - 2.0;
+
+/// Le libellé **entier** d'un mouvement, en rangées qui tiennent dans sa colonne
+/// (#2075). Toute suite de blancs, retours à la ligne et tabulations compris, se
+/// réduit d'abord à une espace : le PDF ne les imprime pas, et deux mots s'y
+/// colleraient. Au moins une rangée, vide si le libellé l'est : elle porte les
+/// montants.
+fn rangees_du_mouvement(description: &str) -> Vec<String> {
+    let texte = description.split_whitespace().collect::<Vec<_>>().join(" ");
+    let rangees = couper_a_la_largeur(&texte, LEDGER_DESC_LARGEUR_MM, LEDGER_FONT_PT);
+    if rangees.is_empty() {
+        vec![String::new()]
+    } else {
+        rangees
+    }
+}
+
+/// La place, en mm, qu'un mouvement demande sur la page pour ne pas s'y couper :
+/// ses `rangees`, sa seconde ligne en devise, et la ligne « À reporter » qui peut
+/// le suivre. Seule expression de cette place : la garde du saut de page et la
+/// réserve d'ouverture d'un compte l'appellent toutes deux (#2075).
+fn hauteur_du_mouvement(rangees: usize, en_devise: bool) -> f32 {
+    let seconde_ligne = if en_devise { FX_LINE_HEIGHT_MM } else { 0.0 };
+    (rangees as f32 + 1.0) * LINE_HEIGHT_MM + seconde_ligne
+}
+
 /// Un montant nul ne s'écrit pas — une colonne débit/crédit reste vide, comme
 /// sur un grand livre tenu à la main.
 fn ledger_amount(v: Decimal) -> String {
@@ -2577,9 +2610,25 @@ pub fn render_general_ledger_pdf(
                 .map(|cur| format_currency_amount(cur, v.unwrap_or_default()))
         };
         // Un compte commence en tête de page s'il ne tient pas au moins son
-        // bandeau, sa ligne d'ouverture et un mouvement — et, en devise, la
-        // seconde ligne de ce mouvement (Story 37-4, revue de code P1).
-        builder.ensure_space_for_rows(if section.currency.is_some() { 5.0 } else { 4.0 });
+        // bandeau (deux lignes), sa ligne d'ouverture, la rupture d'exercice qui
+        // précède son premier mouvement s'il y en a une, et ce mouvement entier
+        // (#2075). Sans mouvement, la ligne qui le dit suffit.
+        let en_devise = section.currency.is_some();
+        match section.lines.first() {
+            Some(premiere) => {
+                let lignes = if section.break_before(0).is_some() {
+                    4.0
+                } else {
+                    3.0
+                };
+                let mouvement = hauteur_du_mouvement(
+                    rangees_du_mouvement(&premiere.description).len(),
+                    en_devise,
+                );
+                builder.ensure_space_mm(lignes * LINE_HEIGHT_MM + mouvement);
+            }
+            None => builder.ensure_space_for_rows(if en_devise { 5.0 } else { 4.0 }),
+        }
         draw_ledger_account_header(&mut builder, ctx, section, false, multi);
         draw_ledger_marker(
             &mut builder,
@@ -2631,13 +2680,13 @@ pub fn render_general_ledger_pdf(
             }
 
             // Saut de page : « À reporter » au pied, bandeau + « Report » en tête.
-            // Un mouvement en devise garde sa seconde ligne sur la même page.
-            let seconde_ligne = if section.currency.is_some() {
-                FX_LINE_HEIGHT_MM
-            } else {
-                0.0
-            };
-            if builder.cursor_y - 2.0 * LINE_HEIGHT_MM - seconde_ligne < MARGIN_BOTTOM_MM {
+            // Le mouvement garde toutes ses rangées, et sa seconde ligne en
+            // devise, sur la même page. Le premier a sa place par la réserve
+            // d'ouverture : la mesurer deux fois ferait dépendre d'un arrondi
+            // un « À reporter » avant tout mouvement.
+            let rangees = rangees_du_mouvement(&line.description);
+            let hauteur = hauteur_du_mouvement(rangees.len(), en_devise);
+            if idx > 0 && builder.cursor_y - hauteur < MARGIN_BOTTOM_MM {
                 draw_ledger_marker(
                     &mut builder,
                     &ctx.section_labels.ledger_carry_forward,
@@ -2681,12 +2730,7 @@ pub fn render_general_ledger_pdf(
                 false,
                 LEDGER_COL_JOURNAL,
             );
-            builder.write_inline(
-                &truncate_with_ellipsis(&line.description, 26),
-                LEDGER_FONT_PT,
-                false,
-                LEDGER_COL_DESC,
-            );
+            builder.write_inline(&rangees[0], LEDGER_FONT_PT, false, LEDGER_COL_DESC);
             builder.write_inline(
                 &truncate_with_ellipsis(&line.counterpart.join(","), 10),
                 LEDGER_FONT_PT,
@@ -2712,6 +2756,11 @@ pub fn render_general_ledger_pdf(
                 LEDGER_RUNNING_RIGHT_MM,
             );
             builder.cursor_y -= LINE_HEIGHT_MM;
+            // La suite du libellé, seule sur ses rangées (#2075).
+            for rangee in &rangees[1..] {
+                builder.write_inline(rangee, LEDGER_FONT_PT, false, LEDGER_COL_DESC);
+                builder.cursor_y -= LINE_HEIGHT_MM;
+            }
             carry = line.running_balance;
 
             // Story 37-4, AC-5 : sous un mouvement d'un compte en devise, une
