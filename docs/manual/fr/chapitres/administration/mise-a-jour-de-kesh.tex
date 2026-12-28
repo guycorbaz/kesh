@@ -771,10 +771,7 @@ Cette section vaut si vous partez d'une version antérieure à la 0.13.0. Les an
 Faites ces gestes à la place des étapes de la partie \emph{Mettre à jour} (\S\ref{sec:mettre-a-jour}). Les parties \emph{Se préparer} et \emph{Sauvegarder} doivent être finies.
 
 \begin{keshetapes}
-    \item Copiez l'ancien compose et \keshpath{.env} dans un dossier daté. Si vous recommencez le même jour, gardez cette première copie~: % R2696
-\begin{lstlisting}[language=bash]
-mkdir ancien-AAAAMMJJ && cp docker-compose.yml .env ancien-AAAAMMJJ/
-\end{lstlisting}
+    \item Prenez la copie du compose et de \keshpath{.env} faite à la partie \emph{Sauvegarder}. % R2696
     \item Téléchargez le nouveau compose, et lui seul. Tapez ces lignes sans \texttt{sudo}, même sur Synology~: % R2696
 \begin{lstlisting}[language=bash]
 DEPOT=https://raw.githubusercontent.com/guycorbaz/kesh/v0.31.0
@@ -784,9 +781,9 @@ curl -fsSL "$DEPOT/docker-compose.yml" -o docker-compose.yml
 \begin{lstlisting}[language=bash]
 curl -fsSL "$DEPOT/docker-compose.prod.yml" -o docker-compose.yml
 \end{lstlisting}
-    \item Reportez-y vos adaptations~: version de l'image, port, réseau, montages. Cette commande montre les différences~: % R2562
+    \item Reportez-y vos adaptations~: version de l'image, port, réseau, montages. Cette commande montre les différences, \texttt{<copie>} étant le dossier de votre copie~: % R2562
 \begin{lstlisting}[language=bash]
-diff ancien-AAAAMMJJ/docker-compose.yml docker-compose.yml
+diff <copie>/docker-compose.yml docker-compose.yml
 \end{lstlisting}
     \item Avec \keshpath{docker-compose.yml}, écrivez dans \keshpath{.env} les deux mots de passe \textbf{de la création de la base}. Si vous n'en aviez posé aucun, ce sont~: % R2697
 \begin{lstlisting}[language=bash]
@@ -817,7 +814,6 @@ docker compose up -d
 \begin{itemize}
     \item \keshAttention\ Écrire un mot de passe neuf dans \keshpath{.env} ne change pas celui de la base. Même un texte entre chevrons, s'il a servi à la créer, y reste valable. % R2697
     \item Si la recherche affiche \texttt{KESH\_JWT\_SECRET}, générez un secret (\S\ref{sec:poser-secrets}). Chaque utilisateur se reconnecte. Si elle affiche \texttt{KESH\_ADMIN\_PASSWORD}, retirez la ligne. % R2699
-    \item Le dossier \keshpath{ancien-AAAAMMJJ/} contient vos secrets. Supprimez-le à la fin des contrôles. % R2696
     \item Relisez vous-même la ligne \texttt{MARIADB\_ROOT\_PASSWORD}~: rien ne signale une valeur de gabarit. % R2699
     \item Pour revenir à une version antérieure à la 0.13.0, restaurez la base, mais gardez le nouveau compose. N'y changez que le numéro de version~: l'ancien rouvrirait la base au réseau. % R2668
     \item Le port 3306 de MariaDB n'est plus ouvert. Un outil de la machine doit passer par le conteneur~: \keshcommand{docker compose exec mariadb}. % R2668

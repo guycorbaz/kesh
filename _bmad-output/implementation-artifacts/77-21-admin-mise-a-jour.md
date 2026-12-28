@@ -172,3 +172,5 @@ gestes demandés par une montée depuis une version ancienne tiennent en deux ta
   pendant que l'ancienne version était en service ». L1, L2, L4 : `cp -n` remplacé par un dossier daté unique pour le compose et `.env`, créé par
   `mkdir … &&` (ni avertissement, ni copie périmée, ni original écrasé si l'étape est rejouée), à supprimer après les contrôles. L3 couvert par M1.
   Commandes jouées dans un dossier temporaire, sans `sudo` ni DSM.
+- 2026-12-28 : **revue P4 ciblée (Sonnet) : 0/0/1/2**. Troisième recyclage de la copie locale du passage à la 0.13.0 : **copie retirée**. La section
+  renvoie à celle de *Sauvegarder*, et le `diff` porte sur elle. M1 et L1 tombent ; L2 : rien à faire.
