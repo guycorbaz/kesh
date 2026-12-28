@@ -66,6 +66,19 @@ pub fn assembler(documents: &[Vec<u8>], recto_verso: bool) -> Result<Vec<u8>, Qr
     assemblage.ecrire(documents.iter().map(Vec::len).sum())
 }
 
+/// `document` peut-il entrer dans un assemblage ? Pour un PDF que Kesh n'a pas écrit
+/// (l'original d'une facture émise par un autre outil) : à juger **avant** le lot, qu'un
+/// seul document illisible, incomplet ou chiffré ferait échouer en entier.
+///
+/// # Errors
+/// [`QrBillError::PdfGeneration`], avec la cause.
+pub fn verifier_assemblable(document: &[u8]) -> Result<(), QrBillError> {
+    Assemblage::nouveau()
+        .ajouter(document)
+        .map(|_| ())
+        .map_err(|cause| echec(1, &cause))
+}
+
 fn echec(rang: usize, cause: &str) -> QrBillError {
     QrBillError::PdfGeneration(format!("assemblage, document {rang} : {cause}"))
 }
@@ -73,6 +86,10 @@ fn echec(rang: usize, cause: &str) -> QrBillError {
 /// Un document lu et ses pages, au nombre qu'il annonce.
 fn lire(octets: &[u8]) -> Result<(Document, Vec<ObjectId>), String> {
     let document = Document::load_mem(octets).map_err(|e| e.to_string())?;
+    // Recopiées sans leur clé, les pages d'un document chiffré seraient blanches ou fausses.
+    if document.is_encrypted() {
+        return Err("document chiffré".to_string());
+    }
     let annonce = document
         .catalog()
         .and_then(|c| c.get_deref(b"Pages", &document))

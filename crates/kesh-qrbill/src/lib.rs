@@ -30,7 +30,7 @@ pub(crate) mod texte;
 pub mod types;
 pub mod validation;
 
-pub use assemblage::assembler;
+pub use assemblage::{assembler, verifier_assemblable};
 pub use generator::build_payload;
 pub use largeurs::largeur_mm;
 pub use parser::{ScannedAddress, ScannedQrBill, ScannedReference, parse_spc_payload};

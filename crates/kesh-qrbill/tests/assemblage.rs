@@ -19,6 +19,23 @@ fn assembler(documents: &[Vec<u8>]) -> Result<Vec<u8>, QrBillError> {
     kesh_qrbill::assembler(documents, false)
 }
 
+/// Un document chiffré, illisible ou incomplet n'entre dans aucun lot ; une facture de Kesh, si.
+#[test]
+fn document_chiffre_ou_illisible_ecarte() {
+    use kesh_qrbill::verifier_assemblable;
+    let bonne = facture("F-1", 1);
+    assert!(verifier_assemblable(&bonne).is_ok());
+    assert!(verifier_assemblable(b"%PDF-1.7 rien").is_err());
+
+    let mut chiffre = Document::load_mem(&bonne).unwrap();
+    let cle = chiffre.add_object(dictionary! { "Filter" => "Standard", "V" => 1, "R" => 2 });
+    chiffre.trailer.set("Encrypt", cle);
+    let mut octets = Vec::new();
+    chiffre.save_to(&mut octets).unwrap();
+    assert!(verifier_assemblable(&octets).is_err());
+    assert!(assembler(&[bonne, octets]).is_err());
+}
+
 fn assembler_recto_verso(documents: &[Vec<u8>]) -> Vec<u8> {
     kesh_qrbill::assembler(documents, true).expect("assemblage recto verso")
 }

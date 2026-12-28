@@ -22,6 +22,7 @@ use axum::response::Response;
 use axum::{Extension, Json};
 use chrono::NaiveDate;
 use kesh_core::exchange_rates::first_of_month;
+use kesh_db::entities::PdfOrigin;
 use kesh_db::errors::{DbError, map_db_error};
 use serde::{Deserialize, Serialize};
 
@@ -113,6 +114,8 @@ struct LoyerDuMois {
     invoice_number: Option<String>,
     lease_id: i64,
     ordre_permanent: bool,
+    /// Son PDF est l'original d'un autre outil, joint après coup : Kesh ne l'a pas écrit.
+    original_joint: bool,
 }
 
 /// Les loyers validés dont la période commence le `mois`, par identifiant de facture. C'est
@@ -150,6 +153,7 @@ async fn loyers_valides(
                 invoice_number: f.invoice_number,
                 lease_id,
                 ordre_permanent,
+                original_joint: f.pdf_origin == PdfOrigin::External,
             })
         })
         .collect::<Result<Vec<_>, AppError>>()?;
@@ -206,15 +210,9 @@ async fn documents_du_mois(
         let (reason, cause) = if loyer.ordre_permanent {
             (AbsenceReason::StandingOrder, None)
         } else {
-            match issued_invoice_pdf::get_or_freeze_for_batch(
-                ctx,
-                loyer.invoice_id,
-                Usage::Download,
-            )
-            .await
-            {
-                Ok(pdf) => {
-                    garder(pdf.bytes);
+            match pdf_du_loyer(ctx, &loyer).await {
+                Ok(octets) => {
+                    garder(octets);
                     contenu.printable.push(PrintableInvoice {
                         invoice_id: loyer.invoice_id,
                         invoice_number: loyer.invoice_number,
@@ -239,6 +237,22 @@ async fn documents_du_mois(
         });
     }
     Ok(contenu)
+}
+
+/// Le PDF émis d'un loyer. Celui d'un autre outil est d'abord contrôlé : illisible ou
+/// chiffré, il n'écarte que sa facture, au lieu de faire échouer le fichier entier.
+async fn pdf_du_loyer(ctx: &PdfContext<'_>, loyer: &LoyerDuMois) -> Result<Vec<u8>, AppError> {
+    let octets =
+        issued_invoice_pdf::get_or_freeze_for_batch(ctx, loyer.invoice_id, Usage::Download)
+            .await?
+            .bytes;
+    if !loyer.original_joint {
+        return Ok(octets);
+    }
+    tokio::task::spawn_blocking(move || kesh_qrbill::verifier_assemblable(&octets).map(|()| octets))
+        .await
+        .map_err(|e| AppError::PdfGenerationFailed(format!("contrôle de l'original : {e}")))?
+        .map_err(map_qrbill_error)
 }
 
 /// Le fichier des `documents`, assemblé hors du fil asynchrone. Un échec n'est plus propre à
