@@ -149,7 +149,7 @@ function clearSettleNotice() {
 
 **Manuel** (`utilisateur/facturation.tex`, § *Suspendre les rappels d'une facture*, règles) : « Pendant l'envoi, la fenêtre ne se ferme pas~: elle attend la réponse. En cas d'échec, elle reste ouverte avec votre motif. Si la facture a changé entre-temps, elle se ferme et Kesh affiche le refus~: recommencez. »
 
-**Étendu par la revue de code, passe 1 (M1, L1)** : *Annuler ce rappel* et *Annuler le règlement* (*Annuler le solde*), sur la même page. La première avait le défaut exact de #2276 (fenêtre fermée, état resté ouvert, plus de réouverture) ; la seconde se rouvrait, mais son refus, écrit dans la fenêtre seule, se perdait. Mêmes trois propriétés ; *Retour* est inactif pendant l'envoi. Une phrase au manuel pour chacune.
+**Étendu par la revue de code, passe 1 (M1, L1)** : *Annuler ce rappel* et *Annuler le règlement* (*Annuler le solde*), sur la même page. La première avait le défaut exact de #2276 (fenêtre fermée, état resté ouvert, plus de réouverture) ; la seconde se rouvrait, mais son refus, écrit dans la fenêtre seule, se perdait. Mêmes trois propriétés ; *Retour* est inactif pendant l'envoi. Un état propre à l'envoi (`cancelSending`, `reminderCancelSending`) retient la fenêtre : il tombe dès la réponse, avant les relectures, qui se rejouent longtemps réseau coupé (revue P2, M1 et L1) ; la confirmation reste inactive jusqu'à leur fin. Une phrase au manuel pour chacune.
 
 ### Les fenêtres de la fiche facture pendant l'envoi
 
@@ -166,7 +166,7 @@ function clearSettleNotice() {
 | Créer un avoir | oui | **perdu** ; la fenêtre se rouvre |
 | Annuler le rapprochement | oui | **perdu** ; la fenêtre se rouvre |
 
-Les six dernières lignes restent telles quelles : leur état est cohérent et la fenêtre se rouvre. Pour *Supprimer*, *Dévalider* et *Refiger*, un test de la Story 101-4 fixe même la fermeture par Échap pendant l'envoi. Les trois refus perdus (*Refiger le document*, *Créer un avoir*, *Annuler le rapprochement*) restent hors de la story : l'orchestrateur les ouvre en issue.
+Les six dernières lignes restent telles quelles : leur état est cohérent et la fenêtre se rouvre. Pour *Supprimer*, *Dévalider* et *Refiger*, un test de la Story 101-4 fixe même la fermeture par Échap pendant l'envoi. Les trois refus perdus (*Refiger le document*, *Créer un avoir*, *Annuler le rapprochement*) restent hors de la story : l'orchestrateur les ouvre en issue. *Solder le reste*, retenu jusqu'à la fin de la relecture qui suit un refus, est joint à cette issue.
 
 **Hors de cette page, liste seulement** (dialogues avec un envoi, sans les trois propriétés, relevés par `grep`, non éprouvés) : `VatReturnFileDialog` (la garde de `surFermeture` suit le patron de #2276 : la bibliothèque a déjà fermé), `VatReturnDeleteDialog`, `GroupSettlementModal`, `AttachPieceDialog`, et les fenêtres des pages contacts, produits, plan comptable, utilisateurs, exercices, facture fournisseur, liste des factures, modèles d'e-mail. `DeletePieceDialog` et `OriginalPdfDialog` se retiennent par leur liaison, sans défaut.
 
@@ -234,6 +234,8 @@ Les six dernières lignes restent telles quelles : leur état est cohérent et l
 - **§ 6** : l'avis ne dit pas laquelle des deux listes manque.
 - **§ 2 et § 6, focus** (revue P1, L3) : après un échec de lecture seulement, le focus se perd quand *Réessayer* disparaît, et quand *Changer le compte analytique* se désactive pendant sa relecture. Le clavier reprend au début de la fenêtre ou de la page ; non traité.
 - **§ 8** : trois fenêtres de la page se ferment encore pendant l'envoi en perdant le refus (tableau du § 8).
+- **§ 8** : le clic au dehors n'est prouvé, en Playwright, que pour la suspension ; pour les deux annulations, il se lit au code.
+- **§ 8** : si l'on ferme la fenêtre d'une annulation réussie pendant la relecture, puis qu'on en ouvre une autre aussitôt, celle-ci se ferme à la fin de la relecture ; on la rouvre. Rien n'est envoyé.
 - **§ 7** : la garde est une liste fermée ; un message neuf écrit en dur lui échappe.
 
 ## Notes de version (à reprendre au CHANGELOG)
@@ -259,6 +261,7 @@ Aucune.
 | 2026-12-28 | Validation, passe 2 (ciblée) : 0/0/1/1, remédiés par l'orchestrateur, texte seulement. M1 : la phrase du manuel et l'AC 8 distinguent l'échec (la fenêtre reste) du conflit de version (elle se ferme). L1 : angle mort étendu à l'annulation d'un rapprochement. |
 | 2026-12-28 | Validation, passe 3 (ciblée, § 8) : 0/0/1/2, texte seulement. M1 : la note de version de #2276 distingue l'échec du conflit. L1 : le 422 `INVOICE_NOT_PAUSED` ferme la fenêtre comme un 409 (`handleToggleError`), nommé au § 8 et à l'AC 8. L2 : premier angle mort du § 1, c'est la requête qui ne porte pas de version. |
 | 2026-12-28 | Revue de code, passe 1 (complète) : 0/0/1/3. M1 et L1 remédiés (§ 8, étendu à deux fenêtres ; inventaire de la page). L2 : indentation, commit à part. L3 : angle mort. |
+| 2026-12-28 | Revue de code, passe 2 (ciblée, remédiation de la passe 1) : 0/0/1/3. M1 et L1 : état propre à l'envoi. L2 : titre du test, angle mort. L3 : réseau coupé et relecture en suspens joués. |
 
 ## Dev Agent Record
 
