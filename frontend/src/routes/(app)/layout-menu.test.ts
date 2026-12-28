@@ -4,8 +4,8 @@
 //
 // Le nom du fichier n'est pas `+layout.test.ts` : SvelteKit réserve le préfixe `+`.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render } from '@testing-library/svelte';
-import { createRawSnippet } from 'svelte';
+import { render, waitFor } from '@testing-library/svelte';
+import { createRawSnippet, tick } from 'svelte';
 
 const nav = vi.hoisted(() => ({ pathname: '/' }));
 
@@ -53,6 +53,10 @@ vi.mock('$app/state', () => ({
 	},
 }));
 vi.mock('$app/navigation', () => ({ goto: vi.fn(), beforeNavigate: vi.fn(), afterNavigate: vi.fn() }));
+const listBankAccountsMock = vi.fn<() => Promise<unknown[]>>(() => Promise.resolve([]));
+vi.mock('$lib/features/bank-accounts/bank-accounts.api', () => ({
+	listBankAccounts: (...a: unknown[]) => (listBankAccountsMock as (...x: unknown[]) => Promise<unknown[]>)(...a),
+}));
 
 import { authState } from '$lib/app/stores/auth.svelte';
 import Layout from './+layout.svelte';
@@ -78,6 +82,8 @@ function courantes(container: HTMLElement): string[] {
 beforeEach(() => {
 	localStorage.clear();
 	nav.pathname = '/';
+	listBankAccountsMock.mockReset();
+	listBankAccountsMock.mockResolvedValue([]);
 });
 afterEach(() => {
 	authState.clearSession();
@@ -139,5 +145,85 @@ describe('menu — *Réconciliation* selon le rôle (#2176)', () => {
 			'nav-link-reconciliation',
 			'nav-link-open-items',
 		]);
+	});
+});
+
+describe('menu — les pages de prestataires (#1888)', () => {
+	const compte = (provider: string, closedOn: string | null = null) => ({
+		provider,
+		archived: false,
+		closedOn,
+	});
+
+	/** Les entrées de prestataires présentes. */
+	function prestataires(container: HTMLElement): string[] {
+		return ['paypal', 'wise', 'stripe'].filter(
+			(p) => container.querySelector(`[data-testid="nav-link-reconciliation-${p}"]`) !== null,
+		);
+	}
+	/** Laisse la lecture simulée aboutir et le rendu suivre. */
+	async function laisserLire() {
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		await tick();
+	}
+
+	it('sans compte de prestataire : aucune des trois', async () => {
+		connecter('Comptable');
+		const { container } = ouvrir('/');
+		await waitFor(() => expect(listBankAccountsMock).toHaveBeenCalledWith(false, true));
+		await laisserLire();
+		expect(prestataires(container)).toEqual([]);
+	});
+
+	it('un compte Wise clos : *Wise* seul', async () => {
+		listBankAccountsMock.mockResolvedValue([compte('wise', '2020-06-30')]);
+		connecter('Admin');
+		const { container } = ouvrir('/');
+		await waitFor(() => expect(prestataires(container)).toEqual(['wise']));
+	});
+
+	it('lecture en échec : les trois', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		listBankAccountsMock.mockRejectedValue(new Error('réseau'));
+		connecter('Comptable');
+		const { container } = ouvrir('/');
+		await waitFor(() => expect(listBankAccountsMock).toHaveBeenCalled());
+		await waitFor(() => expect(prestataires(container)).toEqual(['paypal', 'wise', 'stripe']));
+	});
+
+	it('Consultation : aucune lecture, aucune entrée', async () => {
+		listBankAccountsMock.mockResolvedValue([compte('wise')]);
+		connecter('Consultation');
+		const { container } = ouvrir('/');
+		await laisserLire();
+		expect(listBankAccountsMock).not.toHaveBeenCalled();
+		expect(prestataires(container)).toEqual([]);
+	});
+
+	it('renouvellement de session (objet neuf, même identité) : pas de seconde lecture, le menu ne bouge pas', async () => {
+		listBankAccountsMock.mockResolvedValue([compte('wise')]);
+		connecter('Comptable', '1');
+		const { container } = ouvrir('/');
+		await waitFor(() => expect(prestataires(container)).toEqual(['wise']));
+		connecter('Comptable', '1');
+		await laisserLire();
+		expect(listBankAccountsMock).toHaveBeenCalledTimes(1);
+		expect(prestataires(container)).toEqual(['wise']);
+	});
+
+	it('autre utilisateur : rien du précédent ne reste, puis les comptes sont relus', async () => {
+		listBankAccountsMock.mockResolvedValue([compte('wise')]);
+		connecter('Comptable', '1');
+		const { container } = ouvrir('/');
+		await waitFor(() => expect(prestataires(container)).toEqual(['wise']));
+
+		let rendre!: (comptes: unknown[]) => void;
+		listBankAccountsMock.mockReturnValue(new Promise((resolve) => (rendre = resolve)));
+		connecter('Comptable', '2');
+		await tick();
+		expect(prestataires(container)).toEqual([]);
+		expect(listBankAccountsMock).toHaveBeenCalledTimes(2);
+		rendre([compte('paypal')]);
+		await waitFor(() => expect(prestataires(container)).toEqual(['paypal']));
 	});
 });

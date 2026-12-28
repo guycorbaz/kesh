@@ -61,6 +61,9 @@ vi.mock('$app/state', () => ({ page: { url: { pathname: '/' } } }));
 // (56-2, `installReturnScroll`), qui s'abonne aux rappels de navigation ; elle ne monte que le dialogue de la garde
 // des modifications non enregistrées (56-3), la garde elle-même étant posée par les pages.
 vi.mock('$app/navigation', () => ({ goto: vi.fn(), beforeNavigate: vi.fn(), afterNavigate: vi.fn() }));
+vi.mock('$lib/features/bank-accounts/bank-accounts.api', () => ({
+	listBankAccounts: vi.fn(() => Promise.resolve([])),
+}));
 vi.mock('svelte-sonner', () => ({ toast: { info: vi.fn(), error: vi.fn(), success: vi.fn() } }));
 
 import Layout from './+layout.svelte';

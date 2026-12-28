@@ -72,6 +72,7 @@ vi.mock('$lib/features/invoices/invoices.api', () => ({
 }));
 
 import { toast } from 'svelte-sonner';
+import { providerMenu } from '$lib/features/bank-accounts/provider-menu.svelte';
 import { formatChfBalance, formatChfExact } from '$lib/features/bank-accounts/format';
 import Page from './+page.svelte';
 
@@ -1281,5 +1282,59 @@ describe("page des comptes bancaires — solde d'ouverture (Story 34-2, AC-7)", 
 		await r.findByTestId('opening-error');
 		await fireEvent.change(r.getByTestId('row-opening-side'), { target: { value: 'credit' } });
 		expect(r.queryByTestId('opening-error')).toBeNull();
+	});
+});
+
+// Story 120-5a (#1888) — après un geste sur un compte, le menu reçoit la liste relue, sans appel de plus.
+describe('page des comptes bancaires — le menu des prestataires (Story 120-5a)', () => {
+	/** Ce que l'écran montre (archivés et clos masqués) et ce que la lecture complète rend. */
+	const MONTRES: BankAccountSummary[] = [bankAccount];
+	const TOUS: BankAccountSummary[] = [bankAccount, { ...bankAccount, id: 9, provider: 'wise', closedOn: '2020-06-30' }];
+	let recu: ReturnType<typeof vi.spyOn<typeof providerMenu, 'set'>>;
+
+	beforeEach(() => {
+		vi.clearAllMocks();
+		fetchAccountsMock.mockResolvedValue(accounts);
+		listBankAccountsMock.mockResolvedValue(MONTRES);
+		getInvoiceSettingsMock.mockResolvedValue({
+			defaultReceivableAccountId: null,
+			defaultPayableAccountId: null,
+		});
+		createBankAccountMock.mockResolvedValue({});
+		updateBankAccountMock.mockResolvedValue({});
+		archiveBankAccountMock.mockResolvedValue({});
+		recu = vi.spyOn(providerMenu, 'set');
+	});
+
+	/** La page est chargée : à partir d'ici, la relecture rend `TOUS` à la lecture complète. */
+	async function chargee() {
+		const r = render(Page);
+		await r.findByTestId('edit-button-5');
+		recu.mockClear();
+		listBankAccountsMock.mockImplementation(async (includeArchived) => (includeArchived ? TOUS : MONTRES));
+		return r;
+	}
+
+	it('après une création', async () => {
+		const r = await chargee();
+		await fireEvent.click(r.getByTestId('create-bank-account-button'));
+		await fireEvent.input(await r.findByTestId('form-bank-name'), { target: { value: 'UBS' } });
+		await fireEvent.input(r.getByTestId('form-iban'), { target: { value: 'CH3908704016075473007' } });
+		await fireEvent.click(r.getByTestId('form-submit'));
+		await waitFor(() => expect(recu).toHaveBeenLastCalledWith(TOUS));
+	});
+
+	it('après une modification', async () => {
+		const r = await chargee();
+		await fireEvent.click(r.getByTestId('edit-button-5'));
+		await fireEvent.click(await r.findByTestId('edit-form-submit'));
+		await waitFor(() => expect(recu).toHaveBeenLastCalledWith(TOUS));
+	});
+
+	it('après un archivage', async () => {
+		const r = await chargee();
+		await fireEvent.click(r.getByTestId('archive-button-5'));
+		await fireEvent.click(await r.findByTestId('archive-confirm-button'));
+		await waitFor(() => expect(recu).toHaveBeenLastCalledWith(TOUS));
 	});
 });

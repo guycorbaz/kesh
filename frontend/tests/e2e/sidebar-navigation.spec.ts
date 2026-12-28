@@ -497,6 +497,47 @@ test.describe('Sidebar navigation v014-1', () => {
 	});
 });
 
+test.describe('Menu — les pages de prestataires (120-5a, #1888)', () => {
+	test('un compte PayPal créé à l’écran fait paraître l’entrée sans rechargement ; archivé, elle part', async ({ page }) => {
+		await loginAsAdmin(page);
+		const ctx = await authedApiContext(page);
+		let journalAccountId: number;
+		try {
+			const res = await ctx.post('/api/v1/accounts', {
+				data: { number: '1096', name: 'Solde PayPal (menu)', accountType: 'Asset' },
+			});
+			expect(res.ok(), `compte du plan : ${res.status()} ${await res.text()}`).toBeTruthy();
+			journalAccountId = ((await res.json()) as { id: number }).id;
+		} finally {
+			await disposeContextSafe(ctx);
+		}
+		await page.goto('/bank-accounts');
+		await expect(page.getByTestId('create-bank-account-button')).toBeVisible();
+		await toggleOf(page, 'mensuel').click();
+		const entree = page.getByTestId('nav-link-reconciliation-paypal');
+		await expect(entree).toHaveCount(0);
+		await poserMarqueur(page);
+
+		await page.getByTestId('create-bank-account-button').click();
+		await page.getByTestId('form-bank-name').fill('PayPal menu');
+		await page.getByTestId('form-is-paypal').check();
+		await page.getByTestId('form-paypal-account').fill('PayPal menu');
+		await page.getByTestId('form-journal-account').selectOption(String(journalAccountId));
+		await page.getByTestId('form-submit').click();
+		await expect(page.getByTestId('create-bank-account-form')).toHaveCount(0);
+		await expect(entree).toBeVisible();
+		await expect(page.getByTestId('nav-link-reconciliation-wise')).toHaveCount(0);
+
+		await page
+			.getByRole('row', { name: /PayPal menu/ })
+			.locator('[data-testid^="archive-button-"]')
+			.click();
+		await page.getByTestId('archive-confirm-button').click();
+		await expect(entree).toHaveCount(0);
+		expect(await marqueur(page), 'sans rechargement').toBe(42);
+	});
+});
+
 // ===========================================================================
 // v0172-correctifs (#851) — « des entrées du menu disparaissent ». La cause lue
 // au code : la barre latérale a une hauteur fixe (`h-[calc(100vh-3.5rem)]`)
@@ -663,6 +704,40 @@ async function showBackupBanner(page: Page): Promise<void> {
 	);
 }
 
+/**
+ * Un compte chez chacun des trois prestataires : la société de test n'en a aucun, et leurs entrées
+ * ne paraissent qu'avec un compte (Story 120-5a, #1888). Seule la lecture du menu est simulée.
+ */
+async function simulerPrestataires(page: Page): Promise<void> {
+	const comptes = ['paypal', 'wise', 'stripe'].map((provider, i) => ({
+		id: 9000 + i,
+		bankName: provider,
+		description: null,
+		iban: null,
+		qrIban: null,
+		accountKind: 'bank',
+		cardLast4: null,
+		provider,
+		paypal: null,
+		wise: null,
+		stripe: null,
+		isPrimary: false,
+		journalAccountId: null,
+		version: 1,
+		archived: false,
+		closedOn: null,
+		currentBalance: null,
+		lastTransactionDate: null,
+		statementClosingBalance: null,
+		statementDate: null,
+		ledgerBalanceAtStatement: null,
+		statementGap: null,
+	}));
+	await page.route('**/api/v1/bank-accounts?includeClosed=true', (route) =>
+		route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(comptes) }),
+	);
+}
+
 /** Les entrées de chaque groupe, avec le nombre attendu (recomptées dans `navGroups`). */
 const ENTREES: Record<string, { ids: string[]; attendu: number }> = {
 	quotidien: { ids: QUOTIDIEN, attendu: 11 },
@@ -682,6 +757,7 @@ async function scenario851(
 	variant: 'sans-bandeau' | 'avec-bandeau',
 ): Promise<Releve[]> {
 	if (variant === 'avec-bandeau') await showBackupBanner(page);
+	await simulerPrestataires(page);
 	await loginAsAdmin(page);
 	await resetGroups(page);
 	if (variant === 'avec-bandeau') {
