@@ -155,6 +155,20 @@ describe('la page', () => {
 	// Story 58-5 (#1154) — « N° » ne touche plus « Détails » : chaque colonne sauf la dernière porte
 	// `pr-4`, en-tête et cellules. Mutations : `pr-4` retiré du `td` « N° » seul ; du `th` « N° » ;
 	// de la deuxième colonne (Auteur).
+	// Story 120-10 (#2284) — un ancien nom de fichier, ou un auteur, porte encore U+202E dans la trace.
+	it('un texte reçu se lit dans l’ordre de ses caractères : détail et auteur (mutation : `retirerLaDirection` ou `isolateName` retiré)', async () => {
+		const details = { original_filename: 'quittance\u202Elmx.pdf' };
+		listMock.mockResolvedValue(page1([entry({ actorLabel: 'clé\u202Etset', details })]));
+		const { findByTestId, getByTestId } = render(Page);
+		await fireEvent.click(await findByTestId('audit-log-details-toggle'));
+		expect(getByTestId('audit-log-details').textContent).toBe('{\n  "original_filename": "quittancelmx.pdf"\n}');
+		const rangee = getByTestId('audit-log-row').textContent;
+		expect(rangee).toContain('clétset');
+		expect(rangee).not.toContain('\u202E');
+		// La donnée reçue, elle, ne change pas.
+		expect(details.original_filename).toBe('quittance\u202Elmx.pdf');
+	});
+
 	it('chaque colonne sauf la dernière porte pr-4, en-tête et rangées (#1154)', async () => {
 		listMock.mockResolvedValue(
 			page1([entry(), entry({ id: 2, entityId: 0, details: null })]),
