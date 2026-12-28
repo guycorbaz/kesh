@@ -3737,6 +3737,7 @@ supplier-invoices-doc-detached = Document detached: it is back among the documen
 supplier-invoices-unknown-outcome = The outcome is not known: the invoice has been read again, check it before trying again.
 supplier-invoices-unknown-outcome-reread-failed = The outcome is not known, and the invoice could not be read again: reload the page before trying again.
 supplier-invoices-reread-failed = The invoice could not be read again: reload the page before trying again.
+supplier-invoices-changed-meanwhile = The invoice has been changed in the meantime: this is its current state.
 supplier-invoices-pay-account-ph = Counterparty account
 supplier-invoices-pay-bank-ph = Source bank account
 supplier-invoices-pay-no-eligible-bank-account = No usable bank account: the only linked account is this invoice's payables account. Link a bank account to its own bank ledger account, or pay through an internal account.

@@ -277,7 +277,9 @@
 	 *   lieu (le défaut que la revue P1 de la 33-6 a corrigé côté client) ;
 	 * - `refused-reread-failed` (revue P3, B-3 = E-2) : le serveur a **refusé** le geste —
 	 *   l'issue est connue —, mais la relecture qui suivait ce refus d'écran périmé a échoué ;
-	 *   l'encadré dit seulement que la facture n'a pas pu être relue, et de recharger.
+	 *   l'encadré dit seulement que la facture n'a pas pu être relue, et de recharger ;
+	 * - `changed` (#1019) : un refus de *Payer*, d'*Annuler le règlement* ou d'*Annuler* a
+	 *   été effacé parce que la facture relue a changé de statut ; l'encadré le dit.
 	 *
 	 * Pas d'état bloquant (contrairement au règlement client) : chacun des sept gestes
 	 * est gardé par le statut, la version ou l'état du document (joindre, détacher), si
@@ -285,12 +287,17 @@
 	 * facture (`reloadAfterStaleRefusal`, `isStaleDocumentRefusal`). L'encadré disparaît
 	 * au geste suivant (`clearCycleErrors`) ou à une relecture réussie lancée par la page.
 	 */
-	let cycleOutcome = $state<'known' | 'verify' | 'reread-failed' | 'refused-reread-failed'>(
-		'known',
-	);
+	type Issue = 'verify' | 'reread-failed' | 'refused-reread-failed' | 'changed';
+	let cycleOutcome = $state<'known' | Issue>('known');
 
 	/** Le texte de l'encadré (AC-8, deux avis selon la relecture ; revue P3, un troisième). */
-	function unknownOutcomeText(kind: 'verify' | 'reread-failed' | 'refused-reread-failed'): string {
+	function unknownOutcomeText(kind: Issue): string {
+		if (kind === 'changed') {
+			return i18nMsg(
+				'supplier-invoices-changed-meanwhile',
+				'La facture a été modifiée entre-temps : voici son état actuel.',
+			);
+		}
 		if (kind === 'verify') {
 			return i18nMsg(
 				'supplier-invoices-unknown-outcome',
@@ -851,7 +858,11 @@
 			invoice = relue;
 			// Story 48-12b (relevé D, D6) — l'avis F4 ne survit à aucune relecture.
 			clearDuplicateRefusal();
-			cycleOutcome = 'known';
+			// #1019 : un refus affiché que le changement de statut va effacer ne disparaît pas
+			// sans un mot. Les trois refus se lisent AVANT `clearBlockErrors`.
+			const refusAffiche =
+				payError !== '' || settlementCancelError !== '' || cancelError !== '';
+			cycleOutcome = invoice.status !== statusBefore && refusAffiche ? 'changed' : 'known';
 			// Revue P3 de la 34-8 (A-1 = B-1 = E-1) : quand le statut a changé, les blocs de
 			// statut ont changé avec lui, et les refus rendus dedans n'ont plus d'objet — gardés,
 			// ils reparaîtraient, faux, au bloc rouvert. Revue P4 ciblée (C-1) : **seulement**
