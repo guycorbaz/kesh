@@ -214,7 +214,7 @@ Clés neuves :
 
 ## Angles morts assumés
 
-- § 1 : la relecture dépassée par une **autre relecture** qui échoue ensuite est jetée : après une issue inconnue, l'encadré dit « la facture a été relue » sur un écran resté ancien, à la place de « rechargez ». Double échec simultané, sans effet sur les comptes (le serveur garde chaque geste par le statut ou la version).
+- § 1 : le rang suit l'ordre de départ, non l'ordre d'écriture au serveur. Deux gestes en vol en même temps peuvent laisser l'écran sur l'état le plus ancien des deux ; sans double écriture, le serveur gardant chaque geste par le statut ou la version.
 - § 1 : la garde protège la fiche ouverte. Deux onglets restent indépendants, comme aujourd'hui.
 - § 2 : si seule la version change, sans le statut, le refus reste affiché et suffit.
 - § 5 : « Sans TVA » et un taux exonéré à 0,00 % s'enregistrent de la même façon. Un code TVA distingue les cas pour une société inscrite.
@@ -260,3 +260,4 @@ Claude Sonnet 5.6, mode « écrire d'abord ».
 | 2026-12-28 | Opus 5.6 | Validation, passe 1 (complète) : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 5 LOW, tous remédiés après relecture au code : M1 (l'encadré d'une issue inconnue paraît même si la relecture est dépassée), L1 (bascule HT/TTC), L2 (phrase de manuel en doublon retirée), L3 (angle mort), L4 (`nonPriceMessages`), L5 (tests des catalogues). |
 | 2026-12-28 | Sonnet 5.6 | Validation, passe 2 (ciblée sur `6b88171e9`) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 2 LOW, reportés à l'étape 0 du développement : L1 (§ 1 et AC-1 bornés à `rereadAfterUnknownOutcome`), L2 (angle mort d'une relecture dépassée par une autre qui échoue). |
 | 2026-12-28 | Sonnet 5.6 | Développement écrit : #1018, #1019, #1649, #1214, #1765, #1340, sans compilation ni exécution. Aucune issue sortie du lot. |
+| 2026-12-28 | Sonnet 5.6 | Revue de code, passe 1 : 0/0/1 MEDIUM/3 LOW, tous remédiés, sans compilation. M1 remplace la règle du § 1 (compteur `ordre`) : rang au départ de chaque geste et relecture, une réponse n'est jetée que si une de rang supérieur est appliquée, un « rechargez » reste ; tests des séquences A et B. L1 (nom du compte à la ligne), L2 et L3 (manuel). `sitesTotal` 6694 recompté par lecture ; `listFiscalYears` simulé dans deux tests. |

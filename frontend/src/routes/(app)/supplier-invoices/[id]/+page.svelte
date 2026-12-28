@@ -1435,11 +1435,8 @@
 						{/if}
 					</td>
 					<!-- #1649 — le compte de charge, lien vers son grand livre à la date de la pièce. -->
-					<td
-						class="max-w-[16rem] truncate py-2"
-						title={libelleDuCompte(line.expenseAccountId)}
-						data-testid="supplier-invoice-detail-line-account"
-					>
+					<!-- Le nom passe à la ligne : coupé, il ne se lirait pas, le `title` du lien disant autre chose. -->
+					<td class="max-w-[16rem] break-words py-2" data-testid="supplier-invoice-detail-line-account">
 						<AccountLink
 							accountId={line.expenseAccountId}
 							label={libelleDuCompte(line.expenseAccountId)}

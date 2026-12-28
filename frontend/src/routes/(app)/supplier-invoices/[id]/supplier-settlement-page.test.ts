@@ -61,6 +61,10 @@ vi.mock("$lib/features/accounts/accounts.api", () => ({
     { id: 1, number: "1000", name: "Caisse", active: true, postable: true },
   ]),
 }));
+// #1649 : le lien du compte de charge lit les exercices.
+vi.mock("$lib/features/fiscal-years/fiscal-years.api", () => ({
+  listFiscalYears: vi.fn(async () => []),
+}));
 vi.mock("$lib/features/projects/projects.api", () => ({
   listProjects: vi.fn(async () => []),
 }));

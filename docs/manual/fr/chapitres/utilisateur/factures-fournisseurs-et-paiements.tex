@@ -34,12 +34,11 @@ Pour un achat sans TVA, choisissez \emph{Sans TVA}.
 \emph{Enregistrer le brouillon} enregistre la facture \textbf{sans rien passer au journal} et
 ouvre sa fiche~: la facture s'y relit, s'y corrige au besoin, puis s'y \textbf{valide} ---
 c'est la validation qui passe l'écriture d'achat (charge et TVA préalable au débit, dette
-fournisseur au crédit).
-Sur la fiche, chaque ligne montre son compte de charge~; un clic ouvre le grand livre de ce compte.
-Saisissez, puis validez~: voir \S\ref{sec:brouillon-fournisseur}. Pour
+fournisseur au crédit). Saisissez, puis validez~: voir \S\ref{sec:brouillon-fournisseur}. Pour
 créer la facture d'un document reçu dans le dossier d'import, voir
 \S\ref{sec:import-factures}~: la même saisie s'y fait à côté du document. Depuis la
 version~0.20.0, l'enregistrement refuse une facture déjà saisie (\S\ref{sec:doublons-fournisseur}).
+Sur la fiche, chaque ligne montre son compte de charge~; un clic ouvre le grand livre de ce compte.
 
 \paragraph{Les doublons.}\label{sec:doublons-fournisseur} Depuis la version~0.20.0, Kesh
 \textbf{refuse d'enregistrer deux fois la même facture fournisseur}. Il compare la facture aux
@@ -570,8 +569,8 @@ brouillon, joindre ou détacher son document. La fiche relit alors la facture et
 encadré, que l'issue n'est pas connue~: vérifiez ce que montre la fiche relue avant de réessayer.
 Si la relecture elle-même échoue, l'encadré le dit~: rechargez la page avant de réessayer. Un second
 envoi ne s'écrit pas deux fois~: la facture --- ou son document --- a changé entre-temps, Kesh le
-refuse, et la fiche relit la facture pour montrer ce qui est écrit. Si quelqu'un d'autre a modifié
-la facture entre-temps, la fiche la relit et le dit. \textbf{Pendant la saisie},
+refuse, et la fiche relit la facture pour montrer ce qui est écrit. Si la facture a changé d'état
+entre-temps, la fiche la relit et le dit. \textbf{Pendant la saisie},
 depuis la version~0.20.0~: si la réponse se perd pendant l'\textbf{enregistrement} d'une facture,
 le formulaire \textbf{se fige}, garde votre saisie et dit que l'enregistrement a \textbf{peut-être
 abouti}~; un lien ouvre, dans un nouvel onglet, la liste des factures du fournisseur. Vérifiez si
