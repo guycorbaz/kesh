@@ -3154,11 +3154,13 @@ async fn pay_supplier_inner(
         .execute(&mut **tx)
         .await
         .map_err(map_db_error)?;
+        // Story 120-8 (#1257) — la facture est verrouillée depuis l'étape (4) :
+        // seul un défaut du code peut avoir bougé sa version ou son statut.
         if updated.rows_affected() != 1 {
-            return Ok(Err(GroupRefusal::InvoiceNotEligible {
-                piece: m.piece(),
-                reason: IneligibleReason::RaceDuringUpdate,
-            }));
+            return Err(DbError::Invariant(format!(
+                "règlement groupé fournisseur : la facture {} a changé sous son verrou",
+                m.invoice.id
+            )));
         }
         refs.push(GroupedInvoiceRef {
             kind: GroupFamily::Supplier,
