@@ -2090,10 +2090,10 @@ development_status:
   120-1-qrr-non-candidate: in-progress
   120-2-envoi-detache: in-progress
   120-3-facture-client: in-progress
-  120-4a-fournisseurs-et-champs-coupes: backlog
+  120-4a-fournisseurs-et-champs-coupes: in-progress
   120-4b-ecritures-et-avoirs: in-progress
   120-5a-menu: backlog
-  120-5b-session: backlog
+  120-5b-session: in-progress
   120-6a-rappels-et-rapports: in-progress
   120-6b-montants-a-droite: backlog
   120-7a-noms-et-documents: in-progress
