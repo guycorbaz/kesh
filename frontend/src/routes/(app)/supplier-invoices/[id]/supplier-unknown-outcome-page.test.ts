@@ -447,9 +447,14 @@ describe('fiche fournisseur — le second clic après une relecture en échec (r
 			);
 			await g.act(v);
 			await waitFor(() => expect(getMock).toHaveBeenCalledTimes(3));
-			// La fiche relue montre l'état écrit : ni l'encadré, ni le refus sur la fiche d'avant.
+			// La fiche relue montre l'état écrit : pas de refus sur la fiche d'avant, et l'encadré
+			// « rechargez » cède la place à l'avis du changement (#1019).
 			await waitFor(() => expect(v.queryByTestId(g.refusal)).toBeNull());
-			expect(v.queryByTestId('supplier-unknown-outcome')).toBeNull();
+			await waitFor(() =>
+				expect(v.getByTestId('supplier-unknown-outcome').getAttribute('data-outcome')).toBe(
+					'changed',
+				),
+			);
 		});
 	}
 
@@ -919,4 +924,37 @@ describe('fiche fournisseur — une relecture dépassée ne change rien (#1018)'
 			expect(v.getByTestId('supplier-invoice-status').textContent?.trim()).toBe('Payée'),
 		);
 	});
+});
+
+const CHANGED = 'La facture a été modifiée entre-temps : voici son état actuel.';
+
+describe('fiche fournisseur — un refus effacé par la relecture se dit (#1019)', () => {
+	const CAS: Array<[Gesture, string, SupplierInvoiceResponse]> = [
+		[GESTURES[0], 'ILLEGAL_STATE_TRANSITION', inv(PAID)],
+		[GESTURES[1], 'SUPPLIER_INVOICE_NOT_PAID', inv()],
+		[GESTURES[2], 'SUPPLIER_INVOICE_CANCELLED', inv({ status: 'cancelled', cancellable: false })],
+	];
+	for (const [g, code, relue] of CAS) {
+		it(`${g.name} : refus 409 et statut changé ⇒ l’avis « modifiée entre-temps », sans le refus`, async () => {
+			getMock.mockResolvedValueOnce(g.start).mockResolvedValueOnce(relue);
+			g.mock.mockRejectedValue({ code, status: 409, message: 'Refus.' });
+			const v = render(Page);
+			await g.act(v);
+			const notice = await v.findByTestId('supplier-unknown-outcome');
+			expect(notice.getAttribute('data-outcome')).toBe('changed');
+			expect(notice.textContent?.trim()).toBe(CHANGED);
+			expect(v.queryByTestId(g.refusal)).toBeNull();
+		});
+
+		it(`${g.name} : témoin, même statut relu ⇒ le refus reste sous son bouton, sans encadré`, async () => {
+			getMock.mockResolvedValue(g.start);
+			g.mock.mockRejectedValue({ code, status: 409, message: 'Refus.' });
+			const v = render(Page);
+			await g.act(v);
+			await waitFor(() => expect(getMock).toHaveBeenCalledTimes(2));
+			await vidange();
+			expect(v.getByTestId(g.refusal)).toBeTruthy();
+			expect(v.queryByTestId('supplier-unknown-outcome')).toBeNull();
+		});
+	}
 });
