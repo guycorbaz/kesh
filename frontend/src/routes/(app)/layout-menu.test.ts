@@ -1,0 +1,113 @@
+// Story 120-5a — le menu de la coque `(app)` : l'entrée de la page courante (#1881), les entrées
+// selon le rôle (#2176) et les pages de prestataires (#1888). `authState` est le vrai store : un
+// renouvellement de session pose un objet `currentUser` neuf, ce qu'un simulacre figé cacherait.
+//
+// Le nom du fichier n'est pas `+layout.test.ts` : SvelteKit réserve le préfixe `+`.
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { render } from '@testing-library/svelte';
+import { createRawSnippet } from 'svelte';
+
+const nav = vi.hoisted(() => ({ pathname: '/' }));
+
+vi.mock('$lib/shared/utils/i18n.svelte', () => ({
+	i18nMsg: (_key: string, fallback: string) => fallback,
+	i18nLocale: { value: 'fr-CH' },
+	loadI18nMessages: vi.fn(),
+}));
+vi.mock('$lib/shared/utils/app-version.svelte', () => ({ appVersion: { value: '9.9.9' } }));
+vi.mock('$lib/app/stores/mode.svelte', () => ({
+	modeState: { value: 'guided' },
+	toggleMode: vi.fn(),
+	syncModeFromServer: vi.fn(),
+}));
+vi.mock('$lib/features/onboarding/onboarding.svelte', () => ({
+	onboardingState: { loaded: false, stepCompleted: 0, isDemo: false, isStub: false },
+}));
+vi.mock('$lib/features/onboarding/onboarding-screens', () => ({ showIncompleteBanner: () => false }));
+vi.mock('$lib/app/stores/company-identity.svelte', () => ({
+	companyIdentity: { name: '', load: vi.fn(), clear: vi.fn() },
+}));
+vi.mock('$lib/shared/utils/tab-title', () => ({ watchTabTitle: vi.fn() }));
+vi.mock('$lib/features/admin-backup/backup-schedule.svelte', () => ({
+	backupScheduleState: {},
+	refreshBackupScheduleState: vi.fn(),
+}));
+vi.mock('$lib/features/contacts/client-number-issues.svelte', () => ({
+	clientNumberIssuesState: {},
+	refreshClientNumberIssuesState: vi.fn(),
+}));
+vi.mock('$lib/features/exchange-rates/exchange-rates.api', () => ({
+	acknowledgeNotices: vi.fn(),
+	getNotices: vi.fn(() => Promise.resolve([])),
+}));
+vi.mock('$lib/features/settings/settings.api', () => ({
+	fetchCompanyCurrent: vi.fn(() => Promise.resolve({})),
+}));
+vi.mock('$app/state', () => ({
+	page: {
+		url: {
+			get pathname() {
+				return nav.pathname;
+			},
+		},
+	},
+}));
+vi.mock('$app/navigation', () => ({ goto: vi.fn(), beforeNavigate: vi.fn(), afterNavigate: vi.fn() }));
+
+import { authState } from '$lib/app/stores/auth.svelte';
+import Layout from './+layout.svelte';
+
+const children = createRawSnippet(() => ({ render: () => '<p>contenu</p>' }));
+
+function connecter(role: string, userId = '1') {
+	authState.login({ userId, username: 'u', role, expiresIn: 3600 });
+}
+
+function ouvrir(pathname: string) {
+	nav.pathname = pathname;
+	return render(Layout, { props: { children } });
+}
+
+/** Les entrées marquées `aria-current` : « data-testid=valeur ». */
+function courantes(container: HTMLElement): string[] {
+	return Array.from(container.querySelectorAll('aside [aria-current]')).map(
+		(a) => `${a.getAttribute('data-testid')}=${a.getAttribute('aria-current')}`,
+	);
+}
+
+beforeEach(() => {
+	localStorage.clear();
+	nav.pathname = '/';
+});
+afterEach(() => {
+	authState.clearSession();
+});
+
+describe('menu — l’entrée de la page courante (#1881)', () => {
+	it('sur la fiche d’une facture : Quotidien ouvert, seule *Factures* porte aria-current', () => {
+		// Un autre choix mémorisé : sans lui, *Quotidien* serait ouvert de toute façon.
+		localStorage.setItem('kesh:sidebar:open', 'mensuel');
+		connecter('Admin');
+		const { container, getByTestId } = ouvrir('/invoices/42');
+		expect(getByTestId('nav-group-quotidien-toggle').getAttribute('aria-expanded')).toBe('true');
+		expect(courantes(container)).toEqual(['nav-link-invoices=true']);
+	});
+
+	it('sur la page d’une entrée : aria-current vaut page', () => {
+		connecter('Admin');
+		const { container } = ouvrir('/invoices/due-dates');
+		expect(courantes(container)).toEqual(['nav-link-invoices-due-dates=page']);
+	});
+
+	it('l’entrée courante se cherche parmi les entrées visibles du rôle', () => {
+		connecter('Comptable');
+		const { container } = ouvrir('/settings/invoicing');
+		expect(courantes(container)).toEqual(['nav-link-settings=true']);
+	});
+
+	it('une page sans entrée mère n’en met aucune en évidence', () => {
+		connecter('Admin');
+		const { container } = ouvrir('/admin/client-number-issues');
+		expect(courantes(container)).toEqual([]);
+	});
+});
