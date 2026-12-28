@@ -1096,7 +1096,9 @@ async fn modifier_un_solde_paypal(pool: MySqlPool) {
 /// verrou : un compte devenu celui d'un prestataire entre le pré-vol et la
 /// transaction est refusé, rien d'écrit. La transaction de test tient les
 /// réglages de facturation (première lecture du `PATCH`), pose le prestataire,
-/// puis valide.
+/// puis valide. Montage de la garde de défense seulement : le prestataire est
+/// posé par SQL sans avancer la version ; par le `PUT` réel, qui l'avance, la
+/// course rend 409.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn patch_rejuge_le_prestataire_sous_verrou(pool: MySqlPool) {
     let ctx = monter(&pool).await;

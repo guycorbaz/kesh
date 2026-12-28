@@ -136,7 +136,9 @@ pub enum IneligibleReason {
     /// Fournisseur : dans un lot `generated` (`supplier_invoice_in_payment_batch`) — 43-1b.
     SupplierInPaymentBatch,
     /// La pièce a changé depuis sa lecture (`race_during_update`) : son
-    /// `UPDATE … AND version = ?` n'a touché aucune ligne (C-43-19).
+    /// `UPDATE … AND version = ?` n'a touché aucune ligne (C-43-19). Côté
+    /// fournisseur, seul le contrôle de l'instantané le rend : la version qui
+    /// bouge sous le verrou y est un invariant rompu (#1257).
     RaceDuringUpdate,
 }
 

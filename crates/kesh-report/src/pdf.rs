@@ -4327,7 +4327,9 @@ mod tests {
         let mut builder = PdfBuilder::new("Bilan").unwrap();
         builder.title_fix = Some(("KeshAbse".into(), "é".into()));
         let bytes = builder.finalize().expect("le rapport sort");
-        assert!(!bytes.is_empty());
+        // Un PDF lisible, au titre posé par printpdf, faute du vrai.
+        assert!(bytes.starts_with(b"%PDF"));
+        assert_eq!(pdf_title(&bytes), "Bilan");
     }
 
     /// Bout en bout — le titre des propriétés se relit juste, accents compris,

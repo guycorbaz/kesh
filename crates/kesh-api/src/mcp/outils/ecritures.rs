@@ -19,9 +19,11 @@ use crate::services::ecritures::{self, DemandeListeEcritures};
 /// Taille de page par défaut (§ *Les tailles mesurées*). Story 37-3a (AC-8) :
 /// re-mesurée avec des lignes en devise (un élément à trois lignes, dont une
 /// en devise, mesure 1249 o) — 22 / 12 → 18 / 10.
-/// Story 120-8 : à trois lignes en devise, 18 éléments mesurent 23 845 o et
-/// 10 en mesurent 13 401 — la borne de mesure (23 552 o) n'est pas tenue dans
-/// ce cas, le plafond réel (`MCP_ENVOI_OCTETS_MAX`, 24 576 o) l'est.
+/// Story 120-8 : à trois lignes **toutes** en devise, libellés de 55
+/// caractères, 18 éléments mesurent 23 845 o et 10 en mesurent 13 401 : les
+/// deux bornes de mesure (23 552 et 13 312 o) sont dépassées dans ce cas. Le
+/// plafond réel (`MCP_ENVOI_OCTETS_MAX`, 24 576 o) est tenu **à ces
+/// conditions** : à 18, il reste environ 40 o par écriture.
 pub const LIMITE_DEFAUT: i64 = 10;
 /// Taille de page maximale de l'outil.
 pub const LIMITE_MAX_MCP: i64 = 18;

@@ -715,6 +715,7 @@ async fn put_changement_de_compte_d_une_ligne(pool: MySqlPool) {
             Some("ACCOUNT_REQUIRES_CURRENCY"),
             None,
         ),
+        ("CHF vers USD avec foreign", ctx.usd, &fx, None, Some("USD")),
     ];
     for (libelle, cible, ligne, refus, devise) in cas {
         let mut body = corps(&ctx, cible, ligne.clone(), "1125.83");

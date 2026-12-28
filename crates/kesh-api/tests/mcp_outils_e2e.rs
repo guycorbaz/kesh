@@ -2850,7 +2850,7 @@ async fn tailles_mesurees_en_devise(pool: MySqlPool) {
         texte(&r).len()
     );
 
-    // Story 120-8 (#1289) — la page de `kesh_ecritures` la plus lourde : des
+    // Story 120-8 (#1289) — une page lourde de `kesh_ecritures` : des
     // écritures de trois lignes **toutes** en devise, qui touchent toutes le
     // compte demandé. À la fin du test, pour ne pas déranger les mesures
     // précédentes.

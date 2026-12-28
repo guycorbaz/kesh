@@ -835,7 +835,6 @@ async fn a_version_moved_after_the_lock_is_an_invariant(pool: MySqlPool) {
     let a = facture(&pool, &m, "V-1", dec!(100.00), jour(6, 1), None).await;
     let b = facture(&pool, &m, "V-2", dec!(50.00), jour(6, 1), None).await;
     let bt = transaction(&pool, &m, dec!(-150.00), jour(6, 15)).await;
-    let avant = empreinte(&pool).await;
     // Posé après les factures, dont la validation écrit aussi au journal.
     sqlx::raw_sql(&format!(
         "CREATE TRIGGER bouge_la_version AFTER INSERT ON journal_entries FOR EACH ROW \
@@ -860,8 +859,14 @@ async fn a_version_moved_after_the_lock_is_an_invariant(pool: MySqlPool) {
     .await;
     tx.rollback().await.expect("rollback");
 
-    assert!(matches!(out, Err(DbError::Invariant(_))), "{out:?}");
-    assert_eq!(empreinte(&pool).await, avant, "rien d'écrit");
+    // L'invariant de l'étape (8), et non un autre de la fonction. « Rien
+    // d'écrit » relève de l'appelant, qui annule : la fonction reçoit sa
+    // transaction.
+    let attendu = format!("la facture {a} a changé sous son verrou");
+    assert!(
+        matches!(&out, Err(DbError::Invariant(m)) if m.ends_with(&attendu)),
+        "{out:?}"
+    );
 }
 
 /// C-43-20 — chaque dette porte le projet de sa facture, **sans validation** :

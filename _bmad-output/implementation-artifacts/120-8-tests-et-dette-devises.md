@@ -396,6 +396,8 @@ après leur fusion.
 
 ## Angles morts assumés
 
+- § 13 (#1422) : le `pdfinfo` d'un PDF produit par l'image de release, que l'issue demande aussi, se joue à la
+  recette de release (liste de l'orchestrateur) ; aucun test ni script du dépôt ne le fait.
 - § 13 : aucun test ne vérifie la trace `tracing::warn!` ; la revue de code la contrôle à la lecture.
 - § 13 : en cas d'échec, les propriétés du PDF montrent un titre provisoire illisible. Cas inatteignable avec les
   versions verrouillées.

@@ -1400,7 +1400,9 @@ async fn conversion_dans_un_exercice_mono_devise(pool: MySqlPool) {
 
 /// Story 120-8 (#1321) — société **sans** multi-devises : 409
 /// `MULTI_CURRENCY_DISABLED` avant les deux écritures (aucun `details.entry`),
-/// rien de créé. L'exercice reste multi-devises : montage par SQL.
+/// rien de créé. L'exercice reste multi-devises : montage par SQL, qu'aucune
+/// société réelle ne connaît (le mode ne se désactive jamais, A34) ; ce refus
+/// étant le premier de la transaction, le résultat vaut aussi pour elle.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn conversion_societe_sans_multi_devises(pool: MySqlPool) {
     let ctx = monter(&pool).await;
