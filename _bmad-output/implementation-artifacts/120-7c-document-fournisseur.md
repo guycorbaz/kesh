@@ -226,6 +226,7 @@ La TVA ne se touche pas pendant que le contributeur y travaille (consigne du Pro
 
 - Synchronisation : un système de fichiers qui ne sait pas synchroniser un dossier (EINVAL, ENOTSUP ou EOPNOTSUPP, ENOSYS : certains partages réseau) n'est pas tenu pour une panne. Le fichier déposé y est effacé comme avant, avec un avertissement au journal par démarrage ; une coupure juste après peut y perdre la copie archivée.
 - Remplacement : entre le contrôle d'empreinte et l'effacement reste un instant sans garantie.
+- Le refus d'un chemin hors du dossier d'import porte aussi `keepFile` et le texte « lire ou enregistrer », imprécis pour lui ; cas pratiquement inatteignable, sans perte.
 - Si le déplacement vers `failed/` échoue après une synchronisation refusée, le fichier reste dans le dossier ; l'erreur est au journal, le rapport ne la dit pas.
 - Une course (doublon) survenue après une synchronisation refusée garde le texte du doublon, « supprimez-le à la main ».
 - Dossiers contrôlés au démarrage seulement : un montage changé ensuite, ou un dossier impossible à créer à ce moment, n'est plus comparé.
@@ -276,3 +277,4 @@ Aucune.
 - 2026-12-28 : revue de code P1 (0/0/1/5), remédiation écrite, sans compilation ni exécution : M1, L1, L2, L3, L4, et L5 repris dans la story ; puis, sur demande, l'exception des systèmes de fichiers qui ne savent pas synchroniser un dossier. Le détail est au Dev Agent Record.
 - 2026-12-28 : revue de code P2 (0/0/1/4), remédiation écrite, sans compilation : M1 (doublon d'un document abîmé : garder le fichier), L1 à L4.
 - 2026-12-28 : revue de code P3, ciblée (0/0/0/3), les trois LOW corrigés, sans compilation : fichier illisible à garder, document à joindre de nouveau, phrase du manuel sur `failed/`.
+- 2026-12-28 : revue de code P4, ciblée (Haiku, 0/0/0/3), boucle terminée. L-a : angle mort écrit. L-b : troisième cas nommé au guide de l'API. L-c, sans suite : ce fichier a été lu et importé, il est donc sain.
