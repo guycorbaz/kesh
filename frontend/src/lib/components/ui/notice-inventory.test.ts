@@ -30,8 +30,9 @@ const EMPLOIS: Record<string, number> = {
 	'lib/features/supplier-invoices/SupplierCreatePanel.svelte': 1,
 	'routes/(app)/products/+page.svelte': 1,
 	'routes/(app)/users/+page.svelte': 1,
-	'routes/(app)/journal-entries/+page.svelte': 1,
-	'routes/(app)/accounts/+page.svelte': 1,
+	// Story 120-4b (#2134) : le second avis de ces deux pages, « les réglages de la société n'ont pas pu être lus ».
+	'routes/(app)/journal-entries/+page.svelte': 2,
+	'routes/(app)/accounts/+page.svelte': 2,
 	// Story 119-6 (#2135) : le plan, et les comptes bancaires non lus.
 	'routes/(app)/accounts/groups/+page.svelte': 2,
 	'routes/(app)/settings/fiscal-years/+page.svelte': 1,

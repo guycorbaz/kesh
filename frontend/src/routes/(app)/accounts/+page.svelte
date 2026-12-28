@@ -207,6 +207,7 @@
 	// comptes de différence elle désigne. Sans elle (lecture échouée), l'écran
 	// reste celui du mono-devise : aucun champ, aucune colonne, aucun envoi.
 	let company = $state<CompanyJson | null>(null);
+	let companyLoadError = $state(false);
 	let multiCurrency = $derived(company?.multiCurrencyEnabled === true);
 	let createCurrency = $state<AccountCurrencyForm>(initialCurrencyForm(null));
 	let editCurrency = $state<AccountCurrencyForm>(initialCurrencyForm(null));
@@ -250,11 +251,22 @@
 		}
 	}
 
+	/**
+	 * #2134 — un échec se dit, avec *Réessayer* : sans l'avis, la société passerait pour une
+	 * société au franc seul. La dernière lecture lancée gagne ; l'avis reste jusqu'à une lecture réussie.
+	 */
+	let companySeq = 0;
 	async function loadCompany() {
+		const seq = ++companySeq;
 		try {
-			company = (await fetchCompanyCurrent()).company;
+			const c = (await fetchCompanyCurrent()).company;
+			if (seq !== companySeq) return;
+			company = c;
+			companyLoadError = false;
 		} catch {
+			if (seq !== companySeq) return;
 			company = null;
+			companyLoadError = true;
 		}
 	}
 
@@ -850,6 +862,22 @@
 		{/if}
 	</div>
 </div>
+
+{#if companyLoadError}
+	<div class="mb-4">
+		<Notice tone="erreur" data-testid="accounts-company-load-error">
+			{i18nMsg(
+				'accounts-company-load-error',
+				"Kesh n'a pas pu lire les réglages de la société : les champs de devise ne sont pas affichés."
+			)}
+			{#snippet action()}
+				<Button variant="outline" size="sm" data-testid="accounts-company-retry" onclick={() => loadCompany()}>
+					{i18nMsg('accounts-retry', 'Réessayer')}
+				</Button>
+			{/snippet}
+		</Notice>
+	</div>
+{/if}
 
 <!-- Arborescence des comptes -->
 {#if loading && accounts.length === 0}
