@@ -7628,6 +7628,7 @@ fn les_refus_d_une_facture_externe_nomment_le_champ_de_l_ecran() {
         let cat = catalogue(locale);
         for (refus, libelles) in [
             ("number", &["number"][..]),
+            ("number-sign", &["number"]),
             ("amounts", &["total", "vat"]),
             ("reference", &["reference"]),
         ] {

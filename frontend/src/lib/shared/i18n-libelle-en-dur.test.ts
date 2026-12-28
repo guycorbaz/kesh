@@ -751,7 +751,8 @@ const SUFFIXES = ['Label', 'Text', 'Display'];
 // absent), puis + 3 à ses revues (`chooseLabel`, `pdfLabel`, `filledText`) = **308**, `conforme` **281**, `ecartee` **27**, relevés par la garde.
 // Réunion de la v0.31.0 (264) et des Epics 41, 86, 87 et 115 (308) : les deux côtés gardés ; **311**, `conforme` **284**,
 // `ecartee` **27**, relevés par la garde (« expected 311 to be +0 »).
-const CANDIDATES_ATTENDUES = 311;
+// Relecture de l'Epic 115 : + `tooLongText` et `sendingText` = **310** sur sa branche ; **313**, `conforme` **286** ici, relevés par la garde.
+const CANDIDATES_ATTENDUES = 313;
 
 /** Les trois délimiteurs de littéral en JS/TS. */
 const QUOTES = ["'", '"', '`'];
@@ -1268,7 +1269,7 @@ describe('libellés en dur — l’angle mort #255', () => {
 			else if (c.retours.length > 0) classes.ecartee += 1;
 			else classes.conforme += 1;
 		}
-		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 27, conforme: 284 });
+		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 27, conforme: 286 });
 		// La somme est recalculée depuis les classes, jamais depuis le total qu'elle contrôle.
 		const somme = Object.values(classes).reduce((a, b) => a + b, 0);
 		expect(somme).toBe(CANDIDATES_ATTENDUES);

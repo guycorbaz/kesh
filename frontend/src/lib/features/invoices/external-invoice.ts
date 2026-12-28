@@ -25,11 +25,12 @@ export interface ExternalEntry {
 	proposed: FileNameProposal;
 }
 
-export type ExternalField = 'number' | 'totalInclVat' | 'vatTotal' | 'pdf';
+export type ExternalField = 'number' | 'reference' | 'totalInclVat' | 'vatTotal' | 'pdf';
 
 /** L'identifiant du champ à l'écran, où va le curseur après un refus. */
 export const EXTERNAL_FIELD_IDS: Record<ExternalField, string> = {
 	number: 'invoice-external-number',
+	reference: 'invoice-external-reference',
 	totalInclVat: 'invoice-external-total',
 	vatTotal: 'invoice-external-vat',
 	pdf: 'invoice-external-pdf',
@@ -54,8 +55,9 @@ export interface FileNameProposal {
 	totalInclVat: string;
 }
 
-/** La longueur d'un numéro que le serveur admet. */
+/** Les longueurs que le serveur admet (`NUMERO_MAX` et `REFERENCE_MAX`, `invoice_external.rs`). */
 const NUMBER_MAX = 64;
+const REFERENCE_MAX = 140;
 
 /**
  * Ce que propose le nom du PDF, que l'utilisateur vérifie :
@@ -174,6 +176,20 @@ export function roundingRuleLabel(rule: VatRounding): string {
 		: i18nMsg('invoices-external-rounding-per-rate', 'une fois par taux');
 }
 
+/**
+ * La phrase d'un numéro ou d'une référence trop longs ; `null` sinon. Le champ garde le texte entier : le couper
+ * changerait en silence ce que porte la facture. Compté comme au serveur : rogné, un « ö » pour un caractère.
+ */
+export function tooLongText(field: 'number' | 'reference', raw: string): string | null {
+	const max = field === 'number' ? NUMBER_MAX : REFERENCE_MAX;
+	if ([...raw.trim().normalize('NFC')].length <= max) return null;
+	return i18nMsg(
+		'invoices-external-too-long',
+		'« { $field } » dépasse la limite de { $max } caractères : raccourcissez la saisie.',
+		{ field: field === 'number' ? numberLabel() : referenceLabel(), max: String(max) },
+	);
+}
+
 /** Le premier défaut de la saisie, dans l'ordre de l'écran ; `null` si elle peut partir. */
 export function checkExternalEntry(entry: ExternalEntry): { field: ExternalField; message: string } | null {
 	if (entry.number.trim() === '') {
@@ -182,6 +198,10 @@ export function checkExternalEntry(entry: ExternalEntry): { field: ExternalField
 			message: i18nMsg('invoices-external-number-required', 'Indiquez le numéro imprimé sur la facture.'),
 		};
 	}
+	const numberTooLong = tooLongText('number', entry.number);
+	if (numberTooLong !== null) return { field: 'number', message: numberTooLong };
+	const referenceTooLong = tooLongText('reference', entry.paymentReference);
+	if (referenceTooLong !== null) return { field: 'reference', message: referenceTooLong };
 	for (const field of ['totalInclVat', 'vatTotal'] as const) {
 		const message = amountMessage(field, entry[field]);
 		if (message !== null) return { field, message };
@@ -262,7 +282,7 @@ export function comparedText(amount: string | null, signed = false): string {
 
 /** Le champ en cause d'un refus du serveur, s'il en est un du bloc. */
 export function refusedField(code: string): ExternalField | null {
-	if (code === 'INVOICE_EXTERNAL_NUMBER_TAKEN' || code === 'INVOICE_EXTERNAL_NUMBER_IN_SEQUENCE') return 'number';
+	if (/^INVOICE_EXTERNAL_NUMBER_(INVALID|IN_SEQUENCE|TAKEN)$/.test(code)) return 'number';
 	if (code === 'INVOICE_EXTERNAL_VAT_MISMATCH') return 'vatTotal';
 	return code === 'INVOICE_EXTERNAL_TOTAL_MISMATCH' ? 'totalInclVat' : null;
 }

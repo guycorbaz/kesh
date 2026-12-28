@@ -7,6 +7,7 @@
  * (« PDF pas encore émis »). La liste peut dater : la lecture se fait donc avec `freeze: false` (Story
  * 115-2a, #1713), et le serveur refuse plutôt que de figer.
  */
+import { authState } from '$lib/app/stores/auth.svelte';
 import { fetchSupplierInvoiceSourceDocument } from '$lib/features/imported-supplier-invoices/imported-supplier-invoices.api';
 import { isApiError } from '$lib/shared/utils/api-client';
 import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
@@ -211,8 +212,12 @@ export function isMissingOriginal(kind: EntryDocumentKind, pdfStatus: string | u
 	return kind === 'invoice' && pdfStatus === 'missing';
 }
 
-/** Ce que dit la visionneuse d'un original manquant. */
+/** Ce que dit la visionneuse d'un original manquant ; à la Consultation, qui ne peut pas le joindre, l'état seul. */
 export function missingOriginalText(): string {
+	const role = authState.currentUser?.role;
+	if (role !== 'Admin' && role !== 'Comptable') {
+		return i18nMsg('reports-nav-documents-original-missing-read', "L'original de cette facture manque.");
+	}
 	return i18nMsg(
 		'reports-nav-documents-original-missing',
 		"L'original de cette facture manque : joignez-le depuis la facture.",

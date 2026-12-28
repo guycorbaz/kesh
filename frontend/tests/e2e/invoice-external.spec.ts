@@ -119,6 +119,8 @@ async function saisirOriginal(page: Page, numero: string, total = '108.10') {
 async function creer(page: Page): Promise<number> {
 	await page.getByTestId('create-invoice-button').click();
 	await expect(page).toHaveURL(/\/invoices\/\d+$/);
+	// Le bouton qui portait le curseur n'est plus là : le titre de la facture le reçoit.
+	await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
 	return Number(page.url().split('/').pop());
 }
 
@@ -147,6 +149,7 @@ async function facturesDuClient(page: Page, contactId: number): Promise<number> 
 test('le nom du fichier propose, un écart de total est refusé, puis la facture est validée avec son PDF', async ({ page }) => {
 	const client = await decor(page);
 	const numero = numeroNeuf();
+	const long = `${numero}-${'A'.repeat(64)}`;
 	const fichier = pdf(`${numero}-108.10-CHF.pdf`);
 	await ouvrirLaSaisie(page, client.name);
 	await capture(page, '1-bloc-vide');
@@ -162,6 +165,23 @@ test('le nom du fichier propose, un écart de total est refusé, puis la facture
 	await page.locator('#invoice-external-vat').fill('8.10');
 	await expect(page.getByTestId('invoice-external-compare-total-difference')).toHaveText('0.00');
 	await capture(page, '2-propose-par-le-nom');
+
+	// Un numéro collé trop long reste entier : la limite se dit sous le champ, et rien ne part.
+	await page.locator('#invoice-external-number').fill(long);
+	await dit(page.locator('#invoice-external-number-error'), 'dépasse la limite de 64 caractères');
+	await page.getByTestId('create-invoice-button').click();
+	await expect(page.locator('#invoice-external-number')).toBeFocused();
+	await expect(page.locator('#invoice-external-number')).toHaveValue(long);
+	await capture(page, '16-numero-trop-long');
+	// Une flèche, que la QR-facture refuse : le serveur le nomme, sous le champ.
+	await page.locator('#invoice-external-number').fill(`${numero}→A`);
+	await expect(page.locator('#invoice-external-number-error')).toHaveCount(0);
+	await page.getByTestId('create-invoice-button').click();
+	await expect(page.locator('#invoice-external-number-error')).toContainText('U+2192');
+	await expect(page.locator('#invoice-external-number')).toBeFocused();
+	await capture(page, '19-signe-refuse');
+	await page.locator('#invoice-external-number').fill(numero);
+	await expect(page.locator('#invoice-external-number-error')).toHaveCount(0);
 
 	await page.locator('#invoice-external-total').fill('110.00');
 	await page.getByTestId('create-invoice-button').click();
@@ -231,7 +251,8 @@ test('réponse coupée après l’écriture : « Réessayer » retrouve la factu
 	expect(await facturesDuClient(page, client.id)).toBe(1);
 });
 
-test('le PDF refusé après la création : la facture existe, et c’est dit', async ({ page }) => {
+test('le PDF refusé après la création : la facture existe, et c’est dit ; la Consultation lit qu’il manque', async ({ page }) => {
+	const consultation = await createUser(page, 'Consultation');
 	const client = await decor(page);
 	const numero = numeroNeuf();
 	await ouvrirLaSaisie(page, client.name);
@@ -248,14 +269,25 @@ test('le PDF refusé après la création : la facture existe, et c’est dit', a
 	});
 	await page.getByTestId('create-invoice-button').click();
 	await dit(page.getByTestId('create-invoice-button'), 'Envoi du PDF…');
+	await expect(page.getByTestId('create-invoice-button')).toBeFocused();
+	await expect(page.getByTestId('invoice-form-sending-status')).not.toBeEmpty();
 	await expect(page.locator('#invoice-external-number')).toBeDisabled();
 	await capture(page, '11-envoi-du-pdf');
 	refuser();
 	await expect(page).toHaveURL(/\/invoices\/\d+$/);
 	await dit(page.locator('[data-sonner-toast][data-type="error"]').first(), 'son PDF n’a pas été joint');
 	await expect(page.getByTestId('invoice-original-pdf-attach')).toBeVisible();
+	await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
 	await capture(page, '12-pdf-pas-joint');
 	expect(await facturesDuClient(page, client.id)).toBe(1);
+
+	const fiche = page.url();
+	await clearAuthStorage(page);
+	await login(page, consultation, USER_PASSWORD);
+	await page.goto(fiche);
+	await dit(page.getByTestId('invoice-original-pdf-missing'), 'Original manquant');
+	await expect(page.getByTestId('invoice-original-pdf-attach')).toHaveCount(0);
+	await capture(page, '17-consultation-original-manquant');
 });
 
 test('la même saisie une seconde fois : la facture existante, son PDF gardé ; autre chose sous ce numéro : refusé', async ({ page }) => {
@@ -282,6 +314,7 @@ test('la même saisie une seconde fois : la facture existante, son PDF gardé ; 
 	await page.getByTestId('create-invoice-button').click();
 	await expect(page.getByTestId('invoice-external-taken-link')).toHaveAttribute('href', `/invoices/${id}`);
 	await expect(page.locator('#invoice-external-number')).toBeFocused();
+	await expect(page.locator('#invoice-external-number-error')).toBeVisible();
 	await capture(page, '7-numero-pris');
 	expect(await facturesDuClient(page, client.id)).toBe(1);
 });
@@ -318,8 +351,20 @@ test('modifier le brouillon détache le PDF, qui se rejoint ; la Consultation li
 	await page.getByTestId('invoice-original-pdf-attach').click();
 	await dit(page.getByTestId('original-pdf-dialog'), 'avant la validation, il ne se remplace pas');
 	await page.getByTestId('original-pdf-input').setInputFiles(pdf('corrige.pdf'));
+	// L'envoi attend : le bouton le dit et garde le curseur ; joint, le bouton d'origine a disparu, le titre le reçoit.
+	let envoyer!: () => void;
+	const envoi = new Promise<void>((r) => (envoyer = r));
+	await page.route('**/api/v1/invoices/*/original-pdf', async (route) => {
+		await envoi;
+		await route.fallback();
+	});
 	await page.getByTestId('original-pdf-confirm').click();
+	await dit(page.getByTestId('original-pdf-confirm'), 'Envoi du PDF…');
+	await expect(page.getByTestId('original-pdf-confirm')).toBeFocused();
+	await capture(page, '18-dialogue-envoi');
+	envoyer();
 	await expect(page.getByTestId('invoice-original-pdf-joined-at')).toBeVisible();
+	await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
 
 	// La suppression annonce un numéro libre, non un trou ; on n'y va pas jusqu'au bout.
 	await page.getByTestId('invoice-delete-button').click();

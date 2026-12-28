@@ -89,6 +89,8 @@ trois points « Corrigé ici ».
 **Pas encore** : tout le Rust, le front complet, `gate-ci`, l'E2E, la recette. *(Au 2026-12-27, avant les dernières fusions.)*
 
 **Contrôles de fin d'epic, nuit du 2026-12-28.** Deux têtes, séparées par un seul fichier de test (`ecritures_de_documents_closes.rs`) :
+*(Annoté le 2026-12-28 : ces deux têtes sont locales et absentes du dépôt publié. La tête publiée est `3da59808f` ; son code est identique à celui
+d'`abe01953f`, seuls des documents de `_bmad-output/` diffèrent.)*
 
 | Contrôle | Tête | Résultat |
 |---|---|---|
@@ -137,3 +139,11 @@ trois points « Corrigé ici ».
   Textes à la 0.32.0. 6638 sites, 118 migrations.
 - **2026-12-28** — contrôles de fin d'epic (tableau ci-dessus) ; un test corrigé (`abe01953f`), aucun code de production. Les stories passent à `done`, l'epic à
   `ready-for-release`. Restent, à la release : reprendre la 0.31.0, rejouer les gates et la recette, régénérer les PDF et les captures.
+- **2026-12-28** — relecture de #2311 (`3da59808f`) : 0 CRITICAL, 0 HIGH, 3 MEDIUM, 14 LOW ; un lot sur la branche, l'écran à part.
+  - Code (LOW 1) : un numéro portant un signe que la QR-facture refuse est refusé à la création, parce qu'un rappel le porte. Le refus du numéro a son code,
+    `INVOICE_EXTERNAL_NUMBER_INVALID`, pour que l'écran le montre sous le champ. Un seul chemin pose un numéro externe : `POST /invoices`.
+  - Manuel (M1 à M3, LOW 2, 3, 5, 10, 12, 13) : la section de la facture émise ailleurs dit la TVA comptabilisée et ce qui ne s'applique pas ; les autres
+    sections y renvoient. Règles neuves R1985 à R1993, chacune lue au code.
+  - Guide de l'API (LOW 8), audit des migrations (LOW 9), fiches et registre (LOW 14). Le retrait d'un PDF joint par erreur (LOW 3) part en issue.
+  Ont tourné : fmt, clippy (workspace), 229 tests Rust ciblés sur 229 (`kesh-i18n`, `textes_coherents`, `invoice_external_e2e`, tests unitaires des erreurs et du
+  numéro) ; les deux tests du signe étaient rouges avant le contrôle. Les deux manuels compilent. Gate complet non rejoué.
