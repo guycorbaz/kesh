@@ -123,7 +123,7 @@ Deux réglages neufs du `mutool` factice : `TEXTE_REORDONNE` (S23c), et pour S23
 ## Tâches
 
 - [x] Relire les prémisses au commit de départ ; noter les lignes déplacées.
-- [x] Outil de preuve et passage des tests par lui, **verts sur le rendu d'avant** ; commit. *(`kesh-qrbill` ; les trois fichiers de `kesh-api` ne sont pas encore compilés)*
+- [x] Outil de preuve et passage des tests par lui, **verts sur le rendu d'avant** ; commit.
 - [x] Tests d'alignement, de débord et de recouvrement (rouges, sauf ce qui tient déjà), puis le rendu et la fonction d'aide de l'étape 3 ; commit.
 - [x] Les trois mutations, consignées avec leur test tué.
 - [x] § 2 : scénarios rouges, option, documentation ; commit.
@@ -168,6 +168,7 @@ Aucune.
 | 2026-12-28 | Développement, passe « écrire d'abord » (Opus 5.6) : code, tests, manuel et recette écrits, rien compilé ni joué. |
 | 2026-12-28 | Revue de code P1 (complète) : 0 CRITICAL, 2 HIGH, 0 MEDIUM, 1 LOW, prémisses vérifiées, tous remédiés : durée de vie `&'static str` d'un test, saut de ligne du `mutool` factice, commentaires des deux bornes de libellés. |
 | 2026-12-28 | Au premier jeu, S23a rougit : `tail -c N` d'uutils 0.10 rend des octets de trop depuis un tube. Le bulletin se lit désormais par décalage (`tail -c +K`), la trame comptée d'abord ; la fiche écrivait `tail -c 9229320`. |
+| 2026-12-28 | Revue de code P2 (ciblée) : 0/0/0/1, remédié au seul fichier de test : l'écart de S23d tombe sur le premier octet du bulletin. Mutation d'`OCTETS_BULLETIN` : un octet de moins, ou 100, rougit S23d ; un octet de trop, S23a. Partie 3 rejouée, verte. Boucle terminée : HIGH 2 puis 0, LOW 1 puis 1. |
 
 ## Dev Agent Record
 
@@ -186,7 +187,10 @@ Aucune.
 | Mutation : filet du pied raccourci de 1 mm | 7 rouges, dont `dix_pieces_d_une_page_se_rendent_comme_avant_la_pagination` |
 | Mutation : libellés du pied alignés à 190 mm | 9 rouges, dont `le_pied_complet_imprime_net_base_par_taux_et_brut` |
 | Recette, partie 3, script d'avant l'option | S23 rouges, « S23c sans l'option » vert |
-| Recette, partie 3, dernier code | verte, 223 s sur 600 s, station chargée |
+| `pdf_avant_apres_e2e`, `invoice_pdf_e2e`, `invoice_line_types_e2e`, rendu d'avant puis rendu neuf | 50 verts sur 50, deux fois |
+| `textes_coherents` | 87 verts sur 87 |
+| clippy de `kesh-qrbill` et `kesh-api`, `fmt` du dépôt | verts |
+| Recette, partie 3, dernier code | verte, 211 s sur 600 s, station chargée |
 
 **PDF avant et après** : les 58 pièces de `capture_qr_facture`, comparées par les fonctions mêmes de la recette avec le vrai `mutool` : mêmes pages, mêmes mots, trame de 2481 × 3508, bulletin identique partout ; seul diffère le bas de l'avoir de plusieurs pages, qui n'a pas de bulletin. Planche regardée : facture, rappel, facture de deux pages, avoir.
 
@@ -200,6 +204,6 @@ Aucune.
 
 **Pour la release** : la commande de la recette porte `--rendus-changes` ; le verdict finit alors par ` ; rendus : CHANGEMENT DÉCLARÉ (…)`, que le script complémentaire doit attendre ; `docs/manual/{fr,en}/images/brochure/facture-qr.png` est à reprendre.
 
-**Non prouvé** : les trois fichiers de tests de `kesh-api` ne sont ni compilés ni joués ; ni gate complet, ni `textes_coherents`, ni E2E, ni vraie recette de montée avec `--rendus-changes`.
+**Non prouvé** : ni gate complet, ni E2E, ni vraie recette de montée avec `--rendus-changes`.
 
 **Fichiers** : `crates/kesh-qrbill/src/{pdf,fixtures}.rs`, `crates/kesh-qrbill/tests/rendu_{avant_apres,une_page,numero_long,plusieurs_pages}.rs`, `crates/kesh-api/tests/{pdf_avant_apres_e2e,invoice_pdf_e2e,invoice_line_types_e2e}.rs`, `scripts/recette-montee.sh`, `scripts/tests/recette-montee.test.sh`, `docs/testing.md`, `docs/manual/fr/chapitres/utilisateur/facturation.tex`.
