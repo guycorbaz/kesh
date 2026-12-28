@@ -44,13 +44,18 @@ Chemins : `T` = `crates/kesh-api/tests` ; `R` = `T/paypal_reconciliation_e2e.rs`
 
 ## § 1 — #1701 : le point (vi) du registre d'audit oublie des routes rejouées
 
-**Défaut.** `T/audit_route_registry.rs:182` écrit « cinquante-quatre routes `SansEcritureAuJournal` sont rejouées ». `stripe_imports::create` (`routes/stripe_imports.rs:410`, par `provider_imports::import_lines`, enveloppe `:474`) n'est nommée que dans la table. Les deux téléchargements (`paypal_downloads::create`, `stripe_downloads::create`) rejouent dans leur tâche de fond (`paypal_downloads.rs:244`, `stripe_downloads.rs:258`) et ne sont pas nommés non plus. Aucune assertion ne tient le nombre.
+**Défaut.** `T/audit_route_registry.rs:182` écrit un total (« cinquante-quatre routes `SansEcritureAuJournal` sont rejouées ») qu'aucune assertion ne tient. `stripe_imports::create` (`routes/stripe_imports.rs:410`, par `provider_imports::import_lines`, enveloppe `:474`) n'est nommée que dans la table ; les deux téléchargements (`paypal_downloads::create`, `stripe_downloads::create`), rejoués dans leur tâche de fond (`paypal_downloads.rs:244`, `stripe_downloads.rs:258`), ne sont pas nommés.
 
-**Relevé à la rédaction** (recherche textuelle, commentaires retirés ; à recompter) : 49 handlers `SansEcritureAuJournal` appellent une enveloppe dans leur corps ; 6 délèguent (trois imports de prestataire, `onboarding::seed_demo` et `reset`, `exchange_rates::fetch_rates`), soit 55 ; 57 avec les deux téléchargements.
+**Correctif.** Nommer les trois routes au point (vi). **Retirer le total de la phrase de tête** (« des routes `SansEcritureAuJournal` sont rejouées quand même ») et n'en écrire aucun nouveau ; les relevés datés restent, ce sont des relevés.
 
-**Correctif.** Nommer les trois routes au point (vi), écrire le décompte recompté et daté en tête (les relevés antérieurs restent). Ajouter un test `le_decompte_du_point_vi_est_tenu` : une constante `REJOUEES_PAR_DELEGATION` (les huit, chacune avec le fichier où l'enveloppe se lit), et, pour les autres lignes `SansEcritureAuJournal` de `LIB_ROUTES`, `handler_appelle_une_enveloppe(source, handler)` (aide existante, `:1798`). Assertions : nombre direct (49 attendu), total (57 attendu), et pour chaque déléguée, l'absence d'enveloppe dans le handler et la présence de `retry_app_on_deadlock` ou `retry_with` dans le fichier nommé.
+**Garde** (`T/audit_route_registry.rs`), test `les_appelantes_d_enveloppe_hors_registre_sont_ecrites` :
 
-**Mutation** : retirer l'enveloppe de `accounts::archive_account` (ou la retirer d'une copie de sa source dans le test) : le nombre direct tombe à 48.
+- parcourir par `syn` les `fn` (libres et méthodes) de `src/routes/*.rs` et de `src/exchange_rates/recuperation.rs`, hors modules `#[cfg(test)]` ;
+- retenir celles dont le corps **appelle** un nom d'`ENVELOPPES` ou `PRIMITIVE` (`ChercheEnveloppe`, `accepte_primitive: true`) : des appels, non du texte (`provider_imports.rs:15` cite l'enveloppe en commentaire) ;
+- ôter les handlers de `LIB_ROUTES` et `TEST_ENDPOINT_ROUTES` ;
+- **comparer l'ensemble obtenu à une liste écrite**, chaque entrée commentée de ses routes. Relevé à la rédaction (recherche textuelle, à confirmer par `syn`) : `accounts::apply_groups_checked`, `exchange_rates::acquitter`, `payment_batches::get_payment_batch_pain001` (route `GET`), `provider_imports::import_lines`, `recuperation::copier_pour`, `recuperation::ecrire`.
+
+**Mutation** : retirer `import_lines` de la liste écrite : rouge.
 
 **Manuel** : rien (`le_manuel_dit_le_compte_du_registre` compte autre chose).
 
@@ -64,33 +69,36 @@ Chemins : `T` = `crates/kesh-api/tests` ; `R` = `T/paypal_reconciliation_e2e.rs`
 
 ## § 3 — #1598 : les frais d'un versement Stripe
 
-**Défaut.** `API:2594` : « et tout identifiant Stripe pour des frais ». Au code (`crates/kesh-reconciliation/src/stripe.rs:226-232`, `same_key_kind`), c'est faux pour des frais dont la clé est un `po_…` (frais d'un versement) : seul un `po_…` compte ; une transaction sans clé d'un genre connu n'en compte aucun.
+**Défaut.** `API:2594` : « et tout identifiant Stripe pour des frais ». Au code (`crates/kesh-reconciliation/src/stripe.rs:226-232`, `same_key_kind`), c'est faux pour des frais dont la clé est un `po_…` (frais d'un versement) : seul un `po_…` compte ; une transaction sans clé d'un genre connu n'en compte aucun. La même ligne dit de la clé des frais « jamais le `txn_…` ni le `po_…` », ce que le cas des frais d'un versement contredit.
 
-**Correctif.** Écrire les trois cas. La seconde moitié de l'issue (`lib.rs`, `po_` omis) est déjà faite : `lib.rs:31` cite `ch_`/`py_`/`po_`.
+**Correctif.** Écrire les trois cas, et corriger dans le même geste la phrase sur la clé : des frais portent l'objet lié de leur ligne (`ch_…` ou `py_…`), ceux d'un versement son `po_…`, jamais le `txn_…`. La seconde moitié de l'issue (`lib.rs`, `po_` omis) est déjà faite : `lib.rs:31` cite `ch_`/`py_`/`po_`.
 
-**Manuel** : vérifier `M` (R046 à R055f) contre la même règle ; rien à changer s'il ne dit pas « tout identifiant ».
+**Manuel** (`M`, inexact au même bord) :
+
+- R050 : avant « Une autre ligne n'en a aucun que Kesh reconnaisse », ajouter « Les frais d'un versement portent son `po_`. » ;
+- R056 : après « ne compte pas », ajouter « Exception chez Stripe : pour les frais d'une charge ou d'un paiement, un identifiant de versement (`po_`) compte aussi. »
 
 ## § 4 — #1567 : motifs que `already_posted` précède
 
 **Défaut.** `API:2206` à `2207` : la phrase « avant tout autre motif » du volet PayPal énumère `fee_account_missing` et `no_rule` seuls, alors que la règle (`provider_review.rs:761-774`) passe aussi avant `conversion_unpaired` et `withdrawal_foreign_currency`.
 
-**Correctif.** Compléter l'énumération, comme celle du volet Stripe (`:2594`) le fait déjà. Contrôler la phrase Wise (`:2570` à `:2582`) et corriger de même si elle énumère.
+**Correctif.** PayPal : ajouter ces deux motifs, comme le volet Stripe énumère les siens. Wise (`API:2570` à `:2582`, « avant les motifs qui conseillent d'écrire (`no_rule`, `fee_account_missing`) ») : **ne pas recopier PayPal**, Wise ne rend ni l'un ni l'autre ; ce qui manque est l'écart `conversion_half_missing` (`crates/kesh-reconciliation/src/wise.rs:319`), qu'une moitié déjà comptabilisée ne reçoit pas.
 
 **Manuel** : rien, `M` dit « Ce motif passe avant tous les autres » (R048).
 
 ## § 5 — #1672 : le centime du frais d'un paiement par carte Wise
 
-**Défaut.** Dans l'écriture unique (`routes/wise.rs`, `accept_card_group`), le frais est converti au cours séparément de la part de son solde ; l'écart d'arrondi tombe dans la différence de change (`credited - merchant_chf - fees_chf`). Le manuel ne le dit pas.
+**Défaut.** Dans l'écriture unique (`routes/wise.rs`, `accept_card_group`), le frais est converti au cours séparément de la part de son solde (`fx_chf`, arrondi au centime) ; l'écart d'arrondi tombe dans la différence de change (`credited - merchant_chf - fees_chf`). Le manuel ne le dit pas.
 
-**Correctif** (`M`, règle R221, § *Wise : un paiement par carte converti*) : « La différence de change va au compte de perte ou de gain de la société. L'arrondi de la conversion des frais, d'un centime au plus par solde, en fait partie. » **Avant d'écrire la borne**, la vérifier sur `in_chf` (`kesh_core::accounting::fx::fx_chf`) ; dans le doute, « quelques centimes » ne s'écrit pas : on écrit « l'arrondi de la conversion », sans chiffre.
+**Correctif** (`M`, règle R221, § *Wise : un paiement par carte converti*) : « La différence de change va au compte de perte ou de gain de la société. L'arrondi de la conversion des frais, d'un centime au plus par solde, en fait partie. »
 
 **Test** : aucun. **Manuel** : la phrase ci-dessus.
 
 ## § 6 — #1579 : changer le compte lié après la suppression d'un relevé
 
-**Déjà fait en grande partie** : le changement est refusé tant qu'une transaction existe (`409 PROVIDER_ACCOUNT_IN_USE`, `routes/bank_accounts.rs`, `refuse_provider_change_in_use`), et le manuel le dit (R014). **Reste** : après suppression de tous les relevés d'un solde, le compte lié redevient modifiable, et une écriture restée sur l'ancien compte n'est plus reconnue au réimport.
+**Déjà fait en grande partie** : le changement est refusé tant qu'une transaction existe (`409 PROVIDER_ACCOUNT_IN_USE`, `routes/bank_accounts.rs`, `refuse_provider_change_in_use`), et le manuel le dit (R014). **Reste** : un relevé sans transaction rapprochée se supprime, solde de prestataire compris ; une fois tous supprimés, le compte lié redevient modifiable, et une écriture restée sur l'ancien compte n'est plus reconnue au réimport (`provider_accept.rs:399` lit le compte actuel).
 
-**Correctif** (`M`, après R014) : « Si vous supprimez tous les relevés d'un solde, gardez son compte lié : sur un autre compte, Kesh ne reconnaîtrait plus les écritures déjà passées et les proposerait de nouveau. » Vérifier d'abord que la suppression d'un import est offerte pour un solde de prestataire ; sinon, le cas n'existe pas : fermer l'issue sans phrase, preuve à l'appui.
+**Correctif** (`M`, après R014) : « Si vous supprimez tous les relevés d'un solde, gardez son compte lié : sur un autre compte, Kesh ne reconnaîtrait plus les écritures déjà passées et proposerait de nouveau leurs transactions. »
 
 ## § 7 — #1630 : deux commentaires disent « paypal » seul
 
@@ -100,7 +108,7 @@ Chemins : `T` = `crates/kesh-api/tests` ; `R` = `T/paypal_reconciliation_e2e.rs`
 
 **Défaut.** `routes/provider_accept.rs`, en-tête, point 2 (`:35-36`) : la lecture (`:1299`, `list_provider_balances`) est ordinaire ; les verrous nommés ne couvrent pas `PUT /bank-accounts/{id}`.
 
-**Correctif** : le commentaire seul. Dire : lecture ordinaire sous les verrous nommés ; un changement concurrent du compte de frais n'est pas sérialisé ; chaque proposition compare le compte à celui de la revue (`accept_fee`, `:2250`, `provider_settings_changed`) et la garde `PROVIDER_ACCOUNT_IN_USE` protège libellé et compte lié. La variante verrouillante n'est **pas** employée (ce serait un changement de comportement).
+**Correctif** : le commentaire seul. Dire : lecture ordinaire sous les verrous nommés ; un changement concurrent du compte de frais n'est pas sérialisé ; une proposition `fee` compare le compte à celui de la revue (`accept_fee`, `provider_accept.rs:2250`, `provider_settings_changed`) ; une proposition `card_group` écrit au compte de frais relu ici, sans comparaison, rejugé actif, imputable et de charge (`routes/wise.rs`, `fee_account_of` puis `check_counterparty`) ; la garde `PROVIDER_ACCOUNT_IN_USE` protège libellé et compte lié. La variante verrouillante n'est **pas** employée (ce serait un changement de comportement).
 
 ## § 9 — #1566 : nom de test trop large
 
@@ -127,7 +135,7 @@ Le second cas proposé par l'issue (moitié créditée détachée) est déjà co
 
 ## § 12 — #1577 : la réception imputée à la banque avant l'écriture du prestataire
 
-**Test** (`R`) : `reception_imputee_par_la_banque_d_abord_jamais_reecrite`. `monter` ; garder la proposition `v` du retrait `0TEST00000000007G` ; `reception = autre_cote(ba_banque(), "1000.00", "2020-02-28")` ; `POST /api/v1/reconciliation/manual` avec `bankAccountId` de la banque, `bankTransactionId: reception`, `counterpartyAccountId: ctx.chf`, `description: "Versement reçu"`. **Assertions** : `deja_comptabilisee(revue, retrait) == Some(ecriture)` ; `accepter([v])` : `failed[0].errorCode == "PROVIDER_TRANSACTION_ALREADY_POSTED"`, aucune écriture de plus. Si la route manuelle refuse ce compte de contrepartie, passer par une règle d'affectation, comme l'issue le dit ; si les deux refusent, le chemin n'existe pas : fermer, preuve à l'appui.
+**Test** (`R`) : `reception_imputee_par_la_banque_d_abord_jamais_reecrite`. `monter` ; garder la proposition `v` du retrait `0TEST00000000007G` ; `reception = autre_cote(ba_banque(), "1000.00", "2020-02-28")` ; `POST /api/v1/reconciliation/manual` avec `bankAccountId` de la banque, `bankTransactionId: reception`, `counterpartyAccountId: ctx.chf`, `description: "Versement reçu"`. **Assertions** : `deja_comptabilisee(revue, retrait) == Some(ecriture)` ; `accepter([v])` : `failed[0].errorCode == "PROVIDER_TRANSACTION_ALREADY_POSTED"`, aucune écriture de plus. Le doc-comment du test nomme ce second chemin (« banque d'abord » : la réception imputée au compte du plan du prestataire avant son écriture), comme l'issue le demande.
 
 **Mutation** : `unnamed_and_free` exige au moins un identifiant au libellé (repli prudent retiré) : rouge.
 
@@ -202,9 +210,9 @@ Si le point 3 se confirme, corriger aussi le titre du test (grep du symptôme).
 
 ## Critères d'acceptation
 
-1. Le point (vi) nomme `stripe_imports::create` et les deux téléchargements, et son décompte est tenu par un test (§ 1).
+1. Le point (vi) nomme `stripe_imports::create` et les deux téléchargements, sa phrase de tête n'écrit plus de total, et la liste des appelantes d'enveloppe hors registre est tenue par un test (§ 1).
 2. `docs/api-external.md` cite les acceptations et imports des prestataires aux interblocages, dit la règle des frais Stripe en ses trois cas et complète les motifs précédés (§ 2 à § 4).
-3. Le manuel dit l'arrondi du frais Wise et la garde du compte lié après suppression des relevés (§ 5, § 6).
+3. Le manuel dit l'arrondi du frais Wise, la garde du compte lié après suppression des relevés et l'identifiant des frais Stripe (§ 3, § 5, § 6).
 4. Les trois commentaires et le nom de test disent ce que fait le code (§ 7 à § 9).
 5. Chaque test neuf est vert, et rouge sous sa mutation, consignée (§ 10 à § 16).
 6. Les fiches 55-3a et 55-3b portent une annotation datée, sans réécriture (§ 17, § 18).
@@ -215,7 +223,7 @@ Si le point 3 se confirme, corriger aussi le titre du test (grep du symptôme).
 - [ ] 0. Rejouer les prémisses et les numéros de ligne.
 - [ ] 1. Registre d'audit (§ 1).
 - [ ] 2. Guide de l'API (§ 2 à § 4), un commit par issue.
-- [ ] 3. Manuel (§ 5, § 6) : `.tex` seulement, aucun PDF commité.
+- [ ] 3. Manuel (§ 3, § 5, § 6) : `.tex` seulement, aucun PDF commité.
 - [ ] 4. Commentaires et renommage (§ 7 à § 9).
 - [ ] 5. Tests Rust (§ 10 à § 12, § 15, § 16), mutations jouées.
 - [ ] 6. Tests Vitest (§ 13, § 14), mutations jouées.
@@ -241,7 +249,8 @@ Si le point 3 se confirme, corriger aussi le titre du test (grep du symptôme).
 ## Angles morts assumés
 
 - § 6 : supprimer tous les relevés d'un solde puis changer son compte lié reste admis ; écrit au manuel, non codé (cas rare, geste double et volontaire).
-- § 8 : un changement du compte de frais pendant une acceptation n'est pas sérialisé ; les livres restent justes (compte comparé à celui de la revue et rejugé).
+- § 8 : un changement du compte de frais pendant une acceptation n'est pas sérialisé ; les livres restent justes (`fee` : compte comparé à celui de la revue ; `card_group` : compte relu, rejugé actif, imputable et de charge).
+- § 1 : la garde ne voit ni une route neuve qui délègue à une appelante déjà listée, ni une enveloppe hors de `src/routes/` et `recuperation.rs` (`kesh-seed`), ni un handler neuf, enveloppé dans son corps, que le point (vi) omet de nommer.
 
 ## Questions au Project Lead
 
@@ -250,5 +259,6 @@ Aucune.
 ## Change Log
 
 - 2026-12-28 : fiche rédigée. 18 issues retenues, 3 doublons ; #1498, #1747, #1750, #1639 sorties. Écarts avec les issues : #1579 et #1598 sont faites en partie ; #1575, un seul test (le second cas est couvert à la revue).
+- 2026-12-28 : validation P1 (Opus), 0/0/3/4, remédiée : garde du § 1 refaite sans total (M1, M2), commentaire du § 8 distingue `fee` et `card_group` (M3), § 3, § 4, § 6, § 12 précisés (L1 à L4) ; les trois conditions (#1579, #1577, #1672) levées au code.
 
 ## Dev Agent Record
