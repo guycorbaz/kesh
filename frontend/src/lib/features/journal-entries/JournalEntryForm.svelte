@@ -1970,7 +1970,7 @@
 						>
 							{i18nMsg(
 								'journal-entry-form-amount-unreadable',
-								'Montant illisible : chiffres, apostrophe des milliers (1\'234), point ou virgule décimale, quatre décimales au plus.'
+								'Montant illisible : chiffres sans espace entre eux, apostrophe des milliers (1\'234), point ou virgule décimale, quatre décimales au plus.'
 							)}
 						</td>
 					</tr>

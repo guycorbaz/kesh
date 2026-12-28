@@ -120,7 +120,7 @@ export function foreignProblemMessage(problem: string): string {
 		case 'amount-unreadable':
 			return i18nMsg(
 				'journal-entries-fx-amount-unreadable',
-				'Montant en devise illisible ou ambigu : chiffres, apostrophe des milliers (1\'234), point ou virgule décimale, quatre décimales au plus.'
+				'Montant en devise illisible ou ambigu : chiffres sans espace entre eux, apostrophe des milliers (1\'234), point ou virgule décimale, quatre décimales au plus.'
 			);
 		case 'rate-unreadable':
 			return i18nMsg(
