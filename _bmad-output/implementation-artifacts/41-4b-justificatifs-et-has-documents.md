@@ -119,6 +119,11 @@ Aucune : l'écran suit en 41-5.
 - L'outil MCP du grand livre ne signale toujours pas les justificatifs.
 - Le coût de la septième branche n'est pas mesuré ; elle suit l'index de sa clé, comme les six autres.
 
+- **Réemploi d'un identifiant** (transition de TVA, lu au code, non reproduit) : une facture reprise par une transition contre-passée,
+  repassée en brouillon puis supprimée, peut céder son identifiant à une facture neuve si elle portait le plus grand de sa table
+  et que la sauvegarde est restaurée dans une installation neuve. L'ancienne écriture de transition montrerait alors la facture
+  neuve. À tracer par une issue.
+
 ## Fichiers
 
 `kesh-report/src/{documents,journal_report,general_ledger}.rs` ; `kesh-api/src/services/rapports.rs`,
@@ -132,6 +137,10 @@ Aucune : l'écran suit en 41-5.
 *(Changement additif.)* La liste des justificatifs d'une écriture rend aussi les fichiers joints, sous
 `kind: "entryDocument"`. Un client de l'API qui refuse une valeur inconnue doit l'accepter. Les exports du Journal et du
 grand livre ne cherchent plus les justificatifs, dont ils ne se servent pas.
+
+L'écriture d'une **transition de TVA** (art. 106 OTVA) montre aussi la facture qu'elle concerne : le PDF de la facture client,
+le document de la facture fournisseur, même une fois l'écriture contre-passée. API : ces écritures portent `hasDocuments`, sans
+champ ni genre nouveau.
 
 ## Dev Agent Record
 
@@ -150,6 +159,23 @@ grand livre ne cherchent plus les justificatifs, dont ils ne se servent pas.
 - **Mutations**, toutes rouges : M1 (3 échecs), M2 (branche retirée, `BRANCHES` à 6 : 3 échecs, et le test par HTTP),
   M3 (2), M4 (19), M5 jouée en deux, journaux (M5a) puis grand livre (M5b), M6.
 - **Non joués** : gate complet et E2E complet, à la fin de l'epic.
+
+*2026-12-27, ajout sur la base commune avec la TVA : les justificatifs d'une écriture de transition.*
+
+- **Réalisé** : huitième et neuvième branches de l'union (facture client, document fournisseur), qui lisent la trace
+  `vat_transition.posted` du journal d'audit par `JSON_TABLE`, seul lien entre l'écriture et sa pièce. Même règle
+  qu'`ecritures_de_transition` : toute écriture nommée, contre-passée ou non ; la contre-passation n'a pas de justificatif.
+  Société filtrée sur chaque table, trace comprise. Un `details_json` nul, tronqué ou d'une autre forme ne rattache rien.
+- **`EXPLAIN`** (MariaDB 10.11.19, 8 007 lignes d'audit) : chaque branche lit 7 lignes d'`audit_log` par
+  `idx_audit_log_entity`, puis l'écriture, la pièce et le document par clé ; 1,5 à 3,3 ms. L'ordre est imposé
+  (`STRAIGHT_JOIN`) : sans lui, l'optimiseur lisait les documents fournisseur avant la trace.
+- **Pièce revenue en brouillon** après la contre-passation : la facture client n'est plus montrée, le document fournisseur
+  l'est encore. Fixé par un test, dit au guide de l'API.
+- **Tests** : `kesh-report/tests/documents.rs` 21 passés (dont quatre neufs), trois neufs dans
+  `vat_mode_transitions_e2e.rs` sur de vraies transitions, `textes_coherents` 81 passés ; clippy vert sur les deux binaires
+  touchés, `fmt` vert.
+- **Non joués** pour cet ajout : gate complet et E2E complet, à l'assemblage.
+
 ## Change Log
 
 - **2026-12-25** — Fiche rédigée.
@@ -162,3 +188,6 @@ grand livre ne cherchent plus les justificatifs, dont ils ne se servent pas.
   `get_journal_entry_documents` et de `justificatifs`, et un contrôle de l'affichage table présente dans
   `services_motif`). `fmt` et `clippy` du workspace verts ; `services_motif` et `textes_coherents`, 111 passés ;
   documents de `kesh-report`, 20 passés. Revue close, statut `done`.
+- **2026-12-27** — Ajout des justificatifs d'une écriture de transition de TVA, sur la base commune. Revue de code P1 de cet
+  ajout : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 7 LOW, repris en un lot de tests et de textes, sans changement du comportement
+  (le réemploi d'un identifiant est écrit aux Limites).
