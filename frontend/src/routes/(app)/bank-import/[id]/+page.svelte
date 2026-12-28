@@ -17,6 +17,7 @@
 	import { isApiError } from '$lib/shared/utils/api-client';
 	import { authState } from '$lib/app/stores/auth.svelte';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
+	import { isolateName } from '$lib/shared/utils/isolate-name';
 	// v0172-correctifs (#880) : dates en forme suisse, horodatage à l'heure de Zurich.
 	import { formatSwissDate, formatSwissDateTime } from '$lib/features/reports/reports.api';
 	import CancelReconciliationDialog from '$lib/features/reconciliation/CancelReconciliationDialog.svelte';
@@ -65,7 +66,7 @@
 				),
 			);
 		} else {
-			notifySuccess(i18nMsg('bank-import-delete-success', 'Import { $filename } supprimé.', { filename }));
+			notifySuccess(i18nMsg('bank-import-delete-success', 'Import { $filename } supprimé.', { filename: isolateName(filename) }));
 		}
 		void goto('/bank-import');
 	}
@@ -161,7 +162,7 @@
 				<dd>{formatSwissDateTime(detail.importedAt)}</dd>
 			{:else}
 				<dt>{i18nMsg('bank-import-detail-file', 'Fichier')}</dt>
-				<dd data-testid="detail-filename">{detail.filename}</dd>
+				<dd data-testid="detail-filename">{isolateName(detail.filename)}</dd>
 				<dt>{i18nMsg('bank-import-detail-imported-at', 'Importé le')}</dt>
 				<dd>{formatSwissDateTime(detail.importedAt)}</dd>
 			{/if}

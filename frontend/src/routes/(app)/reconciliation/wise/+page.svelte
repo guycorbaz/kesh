@@ -23,6 +23,7 @@
 -->
 <script lang="ts">
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
+	import { isolateName } from '$lib/shared/utils/isolate-name';
 	import { fetchAccounts } from '$lib/features/accounts/accounts.api';
 	import type { AccountResponse } from '$lib/features/accounts/accounts.types';
 	import type { BankAccountSummary } from '$lib/features/bank-accounts/bank-accounts.api';
@@ -77,10 +78,10 @@
 				<p class="font-medium" data-testid="wise-import-report-file-name">
 					{f.archive
 						? i18nMsg('wise-import-report-file-in-archive', '{ $filename } (archive { $archive })', {
-								filename: f.filename,
-								archive: f.archive,
+								filename: isolateName(f.filename),
+								archive: isolateName(f.archive),
 							})
-						: f.filename}
+						: isolateName(f.filename)}
 				</p>
 				<p data-testid="wise-import-report-file-line">{wiseFileReportLine(f)}</p>
 				{#if f.importId === null}
@@ -100,7 +101,7 @@
 		<p class="mt-2">{i18nMsg('wise-import-report-ignored', 'Entrées du zip non lues (ni relevé CSV à la racine) :')}</p>
 		<ul class="mt-1 list-disc pl-5" data-testid="wise-import-report-ignored">
 			{#each report.ignoredEntries as e, i (i)}
-				<li>{e.entry}</li>
+				<li>{isolateName(e.entry)}</li>
 			{/each}
 		</ul>
 	{/if}

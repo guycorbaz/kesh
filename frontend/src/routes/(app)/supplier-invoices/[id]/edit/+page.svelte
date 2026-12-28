@@ -35,6 +35,7 @@
 	import { LINK_UNDERLINE_CLASS } from '$lib/shared/navigation/link-class';
 	import { authState } from '$lib/app/stores/auth.svelte';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
+	import { isolateName } from '$lib/shared/utils/isolate-name';
 	import { notifySuccess, notifyWarning } from '$lib/shared/utils/notify';
 	import { isApiError } from '$lib/shared/utils/api-error';
 	import {
@@ -233,7 +234,7 @@
 {:else if invoice}
 	{#if invoice.sourceDocument}
 		<p class="mb-4 text-sm text-text-muted" data-testid="supplier-invoice-edit-document">
-			{i18nMsg('supplier-invoices-doc-label', 'Document :')} {invoice.sourceDocument.originalFilename}
+			{i18nMsg('supplier-invoices-doc-label', 'Document :')} {isolateName(invoice.sourceDocument.originalFilename)}
 		</p>
 	{/if}
 	<SupplierInvoiceForm

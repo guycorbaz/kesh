@@ -6,6 +6,7 @@
 	import { isApiError } from '$lib/shared/utils/api-client';
 	import { errorMessageOf } from '$lib/shared/utils/error-message';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
+	import { isolateName } from '$lib/shared/utils/isolate-name';
 	import { notifySuccess, notifyError, notifyWarning } from '$lib/shared/utils/notify';
 	/**
 	 * « Documents à traiter » — Story 12.5d, refondue par la Story 30-2a (#685).
@@ -430,7 +431,7 @@
 					<li data-testid="inbox-import-file-row" data-state={row.state}>
 						{#if row.state === 'imported' || row.state === 'imported-no-qr'}
 							<div data-testid="inbox-import-accepted-row">
-								<span class="font-mono">{row.fileName}</span> —
+								<span class="font-mono">{isolateName(row.fileName)}</span> —
 								{#if row.state === 'imported'}
 									{i18nMsg('imported-supplier-invoices-report-state-imported', 'Importé.')}
 								{:else}
@@ -452,7 +453,7 @@
 							</div>
 						{:else if row.state === 'duplicate' || row.state === 'refused'}
 							<div data-testid="inbox-import-failed-row">
-								<span class="font-mono">{row.fileName}</span> —
+								<span class="font-mono">{isolateName(row.fileName)}</span> —
 								{#if row.state === 'refused'}
 									<span class="font-medium text-destructive"
 										>{i18nMsg('imported-supplier-invoices-report-refused', 'Refusé :')}</span
@@ -518,13 +519,13 @@
 										{i18nMsg(
 											'imported-supplier-invoices-report-moved-to',
 											'Le fichier a été déplacé dans failed/ sous le nom {$movedTo} ; supprimez-le à la main.',
-											{ movedTo: moved },
+											{ movedTo: isolateName(moved) },
 										)}
 									</span>
 								{/if}
 							</div>
 						{:else if row.state === 'not-processed'}
-							<span class="font-mono">{row.fileName}</span> —
+							<span class="font-mono">{isolateName(row.fileName)}</span> —
 							<span>
 								<span class="font-medium"
 									>{i18nMsg('imported-supplier-invoices-report-state-not-processed', 'Non traité :')}</span
@@ -584,7 +585,7 @@
 			>
 				<div class="flex flex-wrap items-start justify-between gap-3">
 					<div class="text-sm">
-						<div class="font-medium" data-testid="imported-file-name">{row.originalFilename}</div>
+						<div class="font-medium" data-testid="imported-file-name">{isolateName(row.originalFilename)}</div>
 						<div class="text-text-muted">
 							{i18nMsg('imported-supplier-invoices-imported-on', 'Importé le {$date}', {
 								date: importDateOf(row),

@@ -29,6 +29,7 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
+	import { isolateName } from '$lib/shared/utils/isolate-name';
 	import { expireSession, isApiError } from '$lib/shared/utils/api-client';
 	import { isUnknownOutcome } from '$lib/shared/utils/unknown-outcome';
 	import { authState } from '$lib/app/stores/auth.svelte';
@@ -367,7 +368,7 @@
 				class="text-sm text-text-muted"
 				data-testid="admin-restore-file-name"
 			>
-				{selectedFile?.name ?? i18nMsg('admin-restore-no-file', 'Aucun fichier choisi')}
+				{selectedFile ? isolateName(selectedFile.name) : i18nMsg('admin-restore-no-file', 'Aucun fichier choisi')}
 			</span>
 		</div>
 	</div>

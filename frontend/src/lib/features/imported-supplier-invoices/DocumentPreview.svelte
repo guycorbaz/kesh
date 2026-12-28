@@ -19,6 +19,7 @@
 	import { isApiError } from '$lib/shared/utils/api-error';
 	import { triggerDownload } from '$lib/shared/utils/download';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
+	import { isolateName } from '$lib/shared/utils/isolate-name';
 	import PdfPages from './PdfPages.svelte';
 
 	interface Props {
@@ -107,7 +108,7 @@
 	{:else if view.kind === 'image'}
 		<img
 			src={view.url}
-			alt={fileName}
+			alt={isolateName(fileName)}
 			class="mx-auto max-h-[75vh] max-w-full bg-white"
 			data-testid="document-preview-image"
 		/>

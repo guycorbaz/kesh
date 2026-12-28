@@ -24,6 +24,7 @@
 	import { LINK_UNDERLINE_CLASS } from '$lib/shared/navigation/link-class';
 	import { authState } from '$lib/app/stores/auth.svelte';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
+	import { isolateName } from '$lib/shared/utils/isolate-name';
 	import { notifySuccess } from '$lib/shared/utils/notify';
 	import { isApiError } from '$lib/shared/utils/api-error';
 	import { createSupplierInvoice } from '$lib/features/supplier-invoices/supplier-invoices.api';
@@ -271,7 +272,7 @@
 			data-testid="supplier-invoice-new-preview"
 		>
 			<p class="mb-2 text-sm font-medium" data-testid="supplier-invoice-new-file-name">
-				{doc.originalFilename}
+				{isolateName(doc.originalFilename)}
 			</p>
 			<DocumentPreview load={previewLoad} fileName={doc.originalFilename} />
 		</div>
