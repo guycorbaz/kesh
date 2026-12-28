@@ -3,8 +3,9 @@
  * quel genre, sous quel nom, quand une facture n'est **pas** lue, et quel texte rend une erreur.
  *
  * ⚠️ **Afficher n'est pas figer** (D12) : le PDF d'une facture n'est lu que pour `pdfStatus === 'frozen'` ;
- * toute autre valeur — `'notFrozen'`, champ absent, valeur future de l'énumération ouverte — ne lit rien
- * (« PDF pas encore émis »), parce que `GET /invoices/{id}/pdf` figerait la facture.
+ * `'missing'` dit que l'original manque ; toute autre valeur — `'notFrozen'`, champ absent, valeur future de l'énumération ouverte — ne lit rien
+ * (« PDF pas encore émis »). La liste peut dater : la lecture se fait donc avec `freeze: false` (Story
+ * 115-2a, #1713), et le serveur refuse plutôt que de figer.
  */
 import { fetchSupplierInvoiceSourceDocument } from '$lib/features/imported-supplier-invoices/imported-supplier-invoices.api';
 import { isApiError } from '$lib/shared/utils/api-client';
@@ -57,7 +58,7 @@ export function isNotIssuedInvoice(kind: EntryDocumentKind, pdfStatus: string | 
 function readerOf(doc: EntryDocumentRef): () => Promise<Blob> {
 	switch (doc.kind) {
 		case 'invoice':
-			return () => fetchInvoicePdf(doc.id);
+			return () => fetchInvoicePdf(doc.id, { freeze: false });
 		case 'creditNote':
 			return () => fetchCreditNotePdf(doc.id);
 		case 'supplierDocument':
@@ -197,16 +198,45 @@ export function entryDocumentItemLabel(doc: EntryDocument): string {
 	return i18nMsg('reports-nav-documents-item', '{ $kind } { $number }', { kind, number });
 }
 
+/** « PDF pas encore émis » : ce que dit la liste, ou le serveur quand la liste date (Story 115-2a). */
+export function notIssuedInvoiceText(): string {
+	return i18nMsg(
+		'reports-nav-documents-not-issued',
+		"PDF pas encore émis : cette facture n'a pas encore de PDF figé ; son prochain téléchargement, ou son prochain envoi par e-mail, le figera.",
+	);
+}
+
+/** Story 115-3a (#1609) — la facture a été émise hors de Kesh, et son original manque : rien à lire. */
+export function isMissingOriginal(kind: EntryDocumentKind, pdfStatus: string | undefined): boolean {
+	return kind === 'invoice' && pdfStatus === 'missing';
+}
+
+/** Ce que dit la visionneuse d'un original manquant. */
+export function missingOriginalText(): string {
+	return i18nMsg(
+		'reports-nav-documents-original-missing',
+		"L'original de cette facture manque : joignez-le depuis la facture.",
+	);
+}
+
 /**
  * Le texte d'erreur d'une lecture (propriété `errorMessage` de `DocumentPreview`, AC-4) : document vide →
  * `reports-nav-documents-empty` ; facture ou avoir refusés par l'API → `pdfErrorMessage` (le `410
  * INVOICE_PDF_GONE` nomme le fichier à restaurer), dont le repli d'un code sans message propre est, ici,
  * « Le document n’a pas pu être affiché. » (Story 74-5, #1725 : la visionneuse affiche, elle ne télécharge
- * pas) ; sinon `undefined`, le texte de `DocumentPreview`.
+ * pas), et une facture que la liste croyait figée (`INVOICE_PDF_NOT_FROZEN`) → « PDF pas encore émis »,
+ * ou qui a perdu son original (`INVOICE_ORIGINAL_PDF_MISSING`) → l'original manque ;
+ * sinon `undefined`, le texte de `DocumentPreview`.
  */
 export function entryDocumentErrorMessage(kind: EntryDocumentKind, err: unknown): string | undefined {
 	if (isEmptyDocumentError(err)) {
 		return i18nMsg('reports-nav-documents-empty', 'Le document reçu est vide.');
+	}
+	if (kind === 'invoice' && isApiError(err) && err.code === 'INVOICE_PDF_NOT_FROZEN') {
+		return notIssuedInvoiceText();
+	}
+	if (kind === 'invoice' && isApiError(err) && err.code === 'INVOICE_ORIGINAL_PDF_MISSING') {
+		return missingOriginalText();
 	}
 	if ((kind === 'invoice' || kind === 'creditNote') && isApiError(err)) {
 		return pdfErrorMessage(

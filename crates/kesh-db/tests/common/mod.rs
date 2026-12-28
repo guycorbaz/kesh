@@ -245,6 +245,23 @@ const COLONNES_DOCUMENTS_CODES: &[(&str, &str, &str)] = &[
     // que le dépôt lit et écrit ; `vat_codes.reverse_charge` n'y est pas (la table
     // n'existe pas dans ces bases, comme pour `COLONNES_TVA`).
     ("invoices", "reverse_charge", "BOOLEAN NULL"),
+    // Story 115-1 (`20270110000001_invoice_external`) : l'origine du PDF, que le
+    // dépôt lit.
+    (
+        "invoices",
+        "pdf_origin",
+        "VARCHAR(8) NOT NULL DEFAULT 'kesh'",
+    ),
+    // Story 115-3b (`20270111000001_invoice_external_fields`) : la facture émise
+    // ailleurs, que le dépôt lit et écrit.
+    ("invoices", "external_request_sha256", "CHAR(64) NULL"),
+    ("invoices", "external_total", "DECIMAL(19,4) NULL"),
+    ("invoices", "external_vat_total", "DECIMAL(19,4) NULL"),
+    (
+        "invoices",
+        "external_payment_reference",
+        "VARCHAR(140) NULL",
+    ),
     (
         "credit_notes",
         "vat_rounding",

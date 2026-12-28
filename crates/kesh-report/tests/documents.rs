@@ -1,7 +1,8 @@
 //! Story 55-3a (#1607) — les justificatifs d'une écriture : la définition
-//! commune des sept rattachements (`kesh_report::documents` ; le sixième, les
+//! commune des neuf rattachements (`kesh_report::documents` ; le sixième, les
 //! pièces du dépôt d'un décompte de TVA, Story tva4b-2 ; le septième, les
-//! pièces jointes à l'écriture, Story 41-4b), le booléen
+//! pièces jointes à l'écriture, Story 41-4b ; les huitième et neuvième, la pièce
+//! d'une transition de TVA), le booléen
 //! `hasDocuments` du journal et du grand livre, et le contrat additif.
 //!
 //! Les données sont **posées en SQL direct** quand le cas est un négatif que
@@ -406,6 +407,21 @@ async fn ac3_chaque_rattachement_rend_sa_liste_et_le_booleen_la_suit(pool: MySql
         ),
     );
     let f_figee = f;
+
+    // Émise hors de Kesh (Story 115-3a) : sans PDF `missing`, avec lui `frozen`.
+    for (cas, avec_pdf, etat) in [
+        ("externe sans original", false, PdfStatus::Missing),
+        ("externe avec original", true, PdfStatus::Frozen),
+    ] {
+        let e = ecriture(&pool, &ctx, jour, cas).await;
+        let f = facture(&pool, &ctx, a, c, "validated", Some(e), avec_pdf).await;
+        sqlx::query("UPDATE invoices SET pdf_origin = 'external' WHERE id = ?")
+            .bind(f)
+            .execute(&pool)
+            .await
+            .expect("origine");
+        attendu.insert(cas, (e, vec![(EntryDocumentKind::Invoice, f, Some(etat))]));
+    }
 
     // Validée non figée, envoyée (`emailed_at`) : `notFrozen` aussi (D12).
     let e = ecriture(&pool, &ctx, jour, "envoyée non figée").await;
@@ -1504,4 +1520,324 @@ async fn piece_jointe_d_une_autre_societe_non_rendue(pool: MySqlPool) {
     let au_livre: Vec<_> = ledger.sections.iter().flat_map(|s| &s.lines).collect();
     assert!(!au_livre.is_empty());
     assert!(au_livre.iter().all(|l| !l.has_documents));
+}
+
+// ---------------------------------------------------------------------------
+// L'écriture d'une transition de TVA (Story 87-3a) : le lien vers la pièce est
+// dans la trace `vat_transition.posted`. La transition réelle, passée par
+// l'API, est éprouvée par `vat_mode_transitions_e2e` (kesh-api).
+// ---------------------------------------------------------------------------
+
+/// Une trace posée en SQL : société, action, type d'entité, `details_json`.
+async fn trace(
+    pool: &MySqlPool,
+    ctx: &Ctx,
+    societe: i64,
+    action: &str,
+    entite: &str,
+    details: Option<String>,
+) {
+    sqlx::query(
+        "INSERT INTO audit_log (user_id, action, entity_type, entity_id, details_json, company_id) \
+         VALUES (?, ?, ?, 2026, ?, ?)",
+    )
+    .bind(ctx.a.admin_user_id)
+    .bind(action)
+    .bind(entite)
+    .bind(details)
+    .bind(societe)
+    .execute(pool)
+    .await
+    .expect("trace");
+}
+
+/// Une facture validée ou annulée, avec sa propre écriture de vente (le schéma
+/// l'exige) : `(facture, écriture de vente)`.
+async fn vendue(
+    pool: &MySqlPool,
+    ctx: &Ctx,
+    societe: i64,
+    contact: i64,
+    status: &str,
+    figee: bool,
+) -> (i64, i64) {
+    // Un libellé par vente : deux écritures semblables sont refusées en doublon probable.
+    let libelle = format!("Vente {}", ctx.suivant());
+    let vente = ecriture(pool, ctx, ymd(2026, 2, 1), &libelle).await;
+    let id = facture(pool, ctx, societe, contact, status, Some(vente), figee).await;
+    (id, vente)
+}
+
+const TRANSITION: (&str, &str) = ("vat_transition.posted", "vat_year");
+
+/// Les `details` d'une transition : `(écriture, genre, pièce)`, avec le numéro et la
+/// date de l'écriture, comme Kesh les écrit.
+async fn details(pool: &MySqlPool, entrees: &[(i64, &str, i64)]) -> Option<String> {
+    let mut v = Vec::new();
+    for (e, g, p) in entrees {
+        let (numero, jour): (i64, NaiveDate) =
+            sqlx::query_as("SELECT entry_number, entry_date FROM journal_entries WHERE id = ?")
+                .bind(e)
+                .fetch_one(pool)
+                .await
+                .expect("écriture de la trace");
+        v.push(
+            serde_json::json!({ "journalEntryId": e, "pieceKind": g, "pieceId": p,
+                                     "entryNumber": numero, "entryDate": jour }),
+        );
+    }
+    Some(serde_json::json!({ "direction": "agreed_to_received", "entries": v }).to_string())
+}
+
+/// Après la restauration d'une sauvegarde, le journal d'audit reste et les écritures
+/// changent : l'identifiant de la trace peut désigner une autre écriture. Autre numéro,
+/// autre date, ou trace sans l'un ni l'autre (versions de développement) vers une écriture qui n'a pas la
+/// forme d'une correction : aucun justificatif, comme au dépôt.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn transition_de_tva_ne_rattache_pas_une_autre_ecriture(pool: MySqlPool) {
+    let ctx = poser(&pool).await;
+    let a = ctx.a.company_id;
+    let e = ecriture(&pool, &ctx, ymd(2026, 1, 1), "Autre écriture").await;
+    let (id, _) = vendue(&pool, &ctx, a, ctx.contact_a, "validated", true).await;
+    let juste: serde_json::Value =
+        serde_json::from_str(&details(&pool, &[(e, "invoice", id)]).await.unwrap()).unwrap();
+    let numero = juste["entries"][0]["entryNumber"].as_i64().unwrap();
+    for (champ, valeur) in [
+        ("entryNumber", serde_json::json!(numero + 1)),
+        ("entryDate", serde_json::json!("2026-01-02")),
+        ("entryNumber", serde_json::Value::Null),
+    ] {
+        let mut fausse = juste.clone();
+        fausse["entries"][0][champ] = valeur;
+        let d = Some(fausse.to_string());
+        trace(&pool, &ctx, a, TRANSITION.0, TRANSITION.1, d).await;
+        assert!(liste(&pool, a, e).await.is_empty(), "{champ}");
+        assert!(!avec_justificatifs(&pool, a).await.contains(&e), "{champ}");
+    }
+    let d = Some(juste.to_string());
+    trace(&pool, &ctx, a, TRANSITION.0, TRANSITION.1, d).await;
+    assert_eq!(liste(&pool, a, e).await.len(), 1);
+}
+
+/// La facture client (validée ; annulée figée) et le document complété de la
+/// facture fournisseur ; ni une annulée jamais figée, ni un document non
+/// complété. Le journal et le grand livre suivent.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn transition_de_tva_montre_la_piece_concernee(pool: MySqlPool) {
+    let ctx = poser(&pool).await;
+    let a = ctx.a.company_id;
+    let jour = ymd(2026, 1, 1);
+    let mut e = Vec::new();
+    for i in 0..5 {
+        e.push(ecriture(&pool, &ctx, jour, &format!("Transition {i}")).await);
+    }
+    let achat = ecriture(&pool, &ctx, ymd(2026, 2, 1), "Achats").await;
+    let (validee, vente_validee) = vendue(&pool, &ctx, a, ctx.contact_a, "validated", false).await;
+    let (annulee, vente_annulee) = vendue(&pool, &ctx, a, ctx.contact_a, "cancelled", true).await;
+    let (sans_pdf, _) = vendue(&pool, &ctx, a, ctx.contact_a, "cancelled", false).await;
+    let si = facture_fournisseur(&pool, &ctx, a, ctx.contact_a, "open", achat, None).await;
+    document(&pool, &ctx, a, si, "completed").await;
+    let ecarte = facture_fournisseur(&pool, &ctx, a, ctx.contact_a, "open", achat, None).await;
+    document(&pool, &ctx, a, ecarte, "discarded").await;
+    let d = details(
+        &pool,
+        &[
+            (e[0], "invoice", validee),
+            (e[1], "invoice", annulee),
+            (e[2], "invoice", sans_pdf),
+            (e[3], "supplierInvoice", si),
+            (e[4], "supplierInvoice", ecarte),
+        ],
+    )
+    .await;
+    trace(&pool, &ctx, a, TRANSITION.0, TRANSITION.1, d).await;
+
+    let attendus = [
+        vec![(
+            EntryDocumentKind::Invoice,
+            validee,
+            Some(PdfStatus::NotFrozen),
+        )],
+        vec![(EntryDocumentKind::Invoice, annulee, Some(PdfStatus::Frozen))],
+        vec![],
+        vec![(EntryDocumentKind::SupplierDocument, si, None)],
+        vec![],
+    ];
+    for (je, attendu) in e.iter().zip(&attendus) {
+        assert_eq!(
+            &genres(&liste(&pool, a, *je).await),
+            attendu,
+            "écriture {je}"
+        );
+    }
+    let vus = avec_justificatifs(&pool, a).await;
+    // Avec les écritures de vente et d'achat des mêmes pièces.
+    assert_eq!(
+        vus,
+        [e[0], e[1], e[3], vente_validee, vente_annulee, achat]
+            .into_iter()
+            .collect()
+    );
+    let (journal, _) = rapports(&pool, &ctx).await;
+    for r in journal.journals.iter().flat_map(|j| &j.entries) {
+        assert_eq!(r.has_documents, vus.contains(&r.entry_id), "{}", r.entry_id);
+    }
+}
+
+/// La même écriture nommée deux fois avec sa pièce — dans une trace, puis dans
+/// une seconde — ne donne qu'un justificatif de chaque genre.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn transition_de_tva_nommee_deux_fois_sans_doublon(pool: MySqlPool) {
+    let ctx = poser(&pool).await;
+    let a = ctx.a.company_id;
+    let client = ecriture(&pool, &ctx, ymd(2026, 1, 1), "Transition client").await;
+    let fournisseur = ecriture(&pool, &ctx, ymd(2026, 1, 1), "Transition fournisseur").await;
+    let achat = ecriture(&pool, &ctx, ymd(2026, 2, 1), "Achat").await;
+    let (id, _) = vendue(&pool, &ctx, a, ctx.contact_a, "validated", true).await;
+    let si = facture_fournisseur(&pool, &ctx, a, ctx.contact_a, "open", achat, None).await;
+    document(&pool, &ctx, a, si, "completed").await;
+    let d = details(
+        &pool,
+        &[
+            (client, "invoice", id),
+            (client, "invoice", id),
+            (fournisseur, "supplierInvoice", si),
+            (fournisseur, "supplierInvoice", si),
+        ],
+    )
+    .await;
+    for _ in 0..2 {
+        trace(&pool, &ctx, a, TRANSITION.0, TRANSITION.1, d.clone()).await;
+        assert_eq!(
+            genres(&liste(&pool, a, client).await),
+            [(EntryDocumentKind::Invoice, id, Some(PdfStatus::Frozen))]
+        );
+        assert_eq!(
+            genres(&liste(&pool, a, fournisseur).await),
+            [(EntryDocumentKind::SupplierDocument, si, None)]
+        );
+    }
+}
+
+/// Le filtre de société, table par table (KF-002) : la trace d'une autre société,
+/// la pièce d'une autre société, le document d'une autre société ne sortent pas ;
+/// ni une trace d'une autre action, ni celle d'un autre type d'entité.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn transition_de_tva_bornee_par_la_societe_et_par_la_trace(pool: MySqlPool) {
+    let ctx = poser(&pool).await;
+    let (a, b) = (ctx.a.company_id, ctx.b);
+    let e = ecriture(&pool, &ctx, ymd(2026, 1, 1), "Transition").await;
+    let achat = ecriture(&pool, &ctx, ymd(2026, 1, 2), "Achat").await;
+    let (de_a, _) = vendue(&pool, &ctx, a, ctx.contact_a, "validated", true).await;
+    let (de_b, _) = vendue(&pool, &ctx, b, ctx.contact_b, "validated", true).await;
+    let si_b = facture_fournisseur(&pool, &ctx, b, ctx.contact_b, "open", achat, None).await;
+    document(&pool, &ctx, b, si_b, "completed").await;
+    // Facture fournisseur de A, dont le document est à B.
+    let si_a = facture_fournisseur(&pool, &ctx, a, ctx.contact_a, "open", achat, None).await;
+    document(&pool, &ctx, b, si_a, "completed").await;
+
+    let bonne = details(&pool, &[(e, "invoice", de_a)]).await;
+    trace(&pool, &ctx, b, TRANSITION.0, TRANSITION.1, bonne.clone()).await;
+    trace(
+        &pool,
+        &ctx,
+        a,
+        "vat_transition.autre",
+        TRANSITION.1,
+        bonne.clone(),
+    )
+    .await;
+    trace(&pool, &ctx, a, TRANSITION.0, "vat_autre", bonne.clone()).await;
+    let croisees = details(
+        &pool,
+        &[
+            (e, "invoice", de_b),
+            (e, "supplierInvoice", si_b),
+            (e, "supplierInvoice", si_a),
+        ],
+    )
+    .await;
+    trace(&pool, &ctx, a, TRANSITION.0, TRANSITION.1, croisees).await;
+    for societe in [a, b] {
+        assert!(liste(&pool, societe, e).await.is_empty(), "{societe}");
+        assert!(!avec_justificatifs(&pool, societe).await.contains(&e));
+    }
+    // Montage prouvé : la même trace, de la bonne société, rattache.
+    trace(&pool, &ctx, a, TRANSITION.0, TRANSITION.1, bonne).await;
+    assert_eq!(liste(&pool, a, e).await.len(), 1);
+    assert!(avec_justificatifs(&pool, a).await.contains(&e));
+    assert!(liste(&pool, b, e).await.is_empty());
+}
+
+/// Une trace d'une autre forme ne fait échouer ni la liste ni les rapports, et
+/// ne masque pas une trace bien formée.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn transition_de_tva_trace_d_une_autre_forme(pool: MySqlPool) {
+    let ctx = poser(&pool).await;
+    let a = ctx.a.company_id;
+    let e = ecriture(&pool, &ctx, ymd(2026, 1, 1), "Transition").await;
+    let (id, _) = vendue(&pool, &ctx, a, ctx.contact_a, "validated", true).await;
+    let formes = [
+        None,
+        Some("null".to_string()),
+        Some("[]".to_string()),
+        Some("\"texte\"".to_string()),
+        Some("{}".to_string()),
+        Some(r#"{"entries":3}"#.to_string()),
+        Some(r#"{"entries":{"journalEntryId":1}}"#.to_string()),
+        Some(format!(
+            r#"{{"entries":["x",null,[],{{}},{{"journalEntryId":{e}}},{{"journalEntryId":{e},"pieceId":{id}}},{{"journalEntryId":"abc","pieceKind":7,"pieceId":{{}}}},{{"journalEntryId":123456789012345678901234,"pieceKind":"invoice","pieceId":[1]}}]}}"#
+        )),
+    ];
+    for f in formes {
+        trace(&pool, &ctx, a, TRANSITION.0, TRANSITION.1, f).await;
+    }
+    assert!(liste(&pool, a, e).await.is_empty());
+    assert!(!avec_justificatifs(&pool, a).await.contains(&e));
+    // Tronquée : la contrainte de la colonne la refuse ; levée ici pour éprouver
+    // la lecture elle-même.
+    let mut c = pool.acquire().await.unwrap();
+    sqlx::query("SET SESSION check_constraint_checks = 0")
+        .execute(&mut *c)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO audit_log (user_id, action, entity_type, entity_id, details_json, company_id) \
+         VALUES (?, 'vat_transition.posted', 'vat_year', 2026, '{\"entries\":[{', ?)",
+    )
+    .bind(ctx.a.admin_user_id)
+    .bind(a)
+    .execute(&mut *c)
+    .await
+    .expect("trace tronquée");
+    sqlx::query("SET SESSION check_constraint_checks = 1")
+        .execute(&mut *c)
+        .await
+        .unwrap();
+    drop(c);
+    trace(
+        &pool,
+        &ctx,
+        a,
+        TRANSITION.0,
+        TRANSITION.1,
+        details(&pool, &[(e, "invoice", id)]).await,
+    )
+    .await;
+    assert_eq!(liste(&pool, a, e).await.len(), 1);
+    let (journal, ledger) = rapports(&pool, &ctx).await;
+    assert!(
+        journal
+            .journals
+            .iter()
+            .flat_map(|j| &j.entries)
+            .all(|r| r.has_documents)
+    );
+    assert!(
+        ledger
+            .sections
+            .iter()
+            .flat_map(|s| &s.lines)
+            .all(|l| l.has_documents)
+    );
 }

@@ -13045,3 +13045,269 @@ async fn a_qr_reference_masks_a_rule_for_a_slightly_overpaid_invoice(pool: MySql
     assert_eq!(body["failed"][0]["details"]["invoiceId"], inv_id);
     assert_eq!(tx_status(&pool, tx).await, "pending", "rien d'écrit");
 }
+
+// ============================================================
+// Story 115-5 (#1609) — le paiement d'une facture émise ailleurs
+//
+// Kesh propose la facture que désigne la référence de l'original ; il ne
+// rapproche rien d'office.
+// ============================================================
+
+/// Marque la facture comme créée émise ailleurs (Story 115-3b), avec la référence
+/// de paiement de son original.
+async fn emise_ailleurs_1155(pool: &MySqlPool, inv_id: i64, reference: Option<&str>) {
+    sqlx::query(
+        "UPDATE invoices SET pdf_origin = 'external', external_request_sha256 = REPEAT('a', 64), \
+         external_total = total_amount, external_vat_total = 0, external_payment_reference = ? \
+         WHERE id = ?",
+    )
+    .bind(reference)
+    .bind(inv_id)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+/// AC2, AC4, AC1 — deux factures du même montant : la désignée, échue plus tard,
+/// est en tête ; la référence exacte d'une facture d'un autre montant ne la fait
+/// pas proposer ; une facture d'une autre société, à la même référence, jamais.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn la_reference_de_l_original_met_sa_facture_en_tete(pool: MySqlPool) {
+    const REFERENCE: &str = "210000000003139471430009017";
+    let ctx = setup_company(&pool, "Martin", "CH4431999123000889012", Role::Comptable).await;
+    let autre = setup_company(&pool, "Ailleurs", "CH9300762011623852957", Role::Comptable).await;
+    let (plus_ancienne, tx_ids) = seed_invoice_and_txs_296(
+        &pool,
+        &ctx,
+        "WEB-000001",
+        &[
+            (dec!(100.00), REFERENCE, "Payeur sans rapport"),
+            (dec!(60.00), REFERENCE, "Payeur sans rapport"),
+        ],
+    )
+    .await;
+    let jour = |j| NaiveDate::from_ymd_opt(2026, 5, j).unwrap();
+    let (designee, _) = seed_validated_invoice(
+        &pool,
+        ctx.company_id,
+        ctx.contact_id,
+        "WEB-000002",
+        jour(15),
+        dec!(100.00),
+    )
+    .await;
+    sqlx::query("UPDATE invoices SET due_date = '2026-06-30' WHERE id = ?")
+        .bind(designee)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (etrangere, _) = seed_validated_invoice(
+        &pool,
+        autre.company_id,
+        autre.contact_id,
+        "WEB-000002",
+        jour(15),
+        dec!(100.00),
+    )
+    .await;
+    emise_ailleurs_1155(&pool, plus_ancienne, None).await;
+    for inv in [designee, etrangere] {
+        emise_ailleurs_1155(&pool, inv, Some("21 00000 00003 13947 14300 09017")).await;
+    }
+
+    let app = spawn_app(pool.clone()).await;
+    let by_tx = candidates_by_tx_296(&app, &ctx).await;
+    let vues: Vec<(i64, f64)> = by_tx[&tx_ids[0]]
+        .iter()
+        .map(|c| {
+            (
+                c["invoiceId"].as_i64().unwrap(),
+                c["score"]["referenceScore"].as_f64().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(vues, [(designee, 1.0), (plus_ancienne, 0.0)]);
+    assert!(
+        by_tx[&tx_ids[1]].is_empty(),
+        "60.00 pour 100.00 : la référence seule n'ajoute aucune candidate : {:?}",
+        by_tx[&tx_ids[1]]
+    );
+}
+
+/// AC7 — désignée par la référence de son original et dépassée de 2 centimes, la
+/// facture écarte la règle d'affectation.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn la_reference_de_l_original_ecarte_la_regle(pool: MySqlPool) {
+    let ctx = setup_company(&pool, "Martin", "CH4431999123000889012", Role::Comptable).await;
+    let (_, revenue_id) = account_ids(&pool, ctx.company_id).await;
+    let (inv_id, tx_ids) = seed_invoice_and_txs_296(
+        &pool,
+        &ctx,
+        "WEB-000001",
+        &[
+            (dec!(100.02), "", "Garage Bel-Air"),
+            (dec!(100.02), "RF18 5390 0754 7034", "Garage Bel-Air"),
+        ],
+    )
+    .await;
+    emise_ailleurs_1155(&pool, inv_id, Some("RF18539007547034")).await;
+    let app = spawn_app(pool.clone()).await;
+    create_rule_ok(
+        &app,
+        &ctx.jwt,
+        serde_json::json!({
+            "label": "Garage",
+            "matchType": "counterparty_contains",
+            "matchValue": "Garage",
+            "counterpartyAccountId": revenue_id,
+        }),
+    )
+    .await;
+    let by_tx = candidates_by_tx_296(&app, &ctx).await;
+    assert_eq!(by_tx[&tx_ids[0]][0]["candidateType"], "rule", "montage");
+    assert!(
+        by_tx[&tx_ids[1]].is_empty(),
+        "la référence masque la règle : {:?}",
+        by_tx[&tx_ids[1]]
+    );
+}
+
+/// Le relevé `v04_minimal.xml` : un encaissement de 1234.56, le 2026-05-15.
+fn releve_1155() -> String {
+    std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../kesh-import/tests/fixtures/camt053/v04_minimal.xml"),
+    )
+    .unwrap()
+}
+
+/// Importe par l'API un relevé d'une seule transaction, dont l'identifiant est rendu.
+async fn importer_releve_1155(
+    pool: &MySqlPool,
+    app: &TestApp,
+    ctx: &CompanyCtx,
+    releve: String,
+) -> i64 {
+    let form = reqwest::multipart::Form::new()
+        .text("bankAccountId", ctx.bank_account_id.to_string())
+        .part(
+            "file",
+            reqwest::multipart::Part::bytes(releve.into_bytes())
+                .file_name("releve.xml")
+                .mime_str("application/xml")
+                .unwrap(),
+        );
+    let resp = app
+        .client
+        .post(app.url("/api/v1/bank-imports"))
+        .bearer_auth(&ctx.jwt)
+        .multipart(form)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 201, "{}", resp.text().await.unwrap());
+    sqlx::query_scalar("SELECT id FROM bank_transactions WHERE company_id = ?")
+        .bind(ctx.company_id)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+/// Un relevé sans référence, dont le motif libre (`Ustrd`) cite une facture émise
+/// ailleurs : elle passe devant une autre du même montant, échue plus tôt.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn le_motif_libre_du_releve_designe_la_facture(pool: MySqlPool) {
+    const STRUCTUREE: &str = "<Ref>RF18539007547034</Ref>";
+    const MOTIF: &str = "<Ustrd>Loyer mai 2026</Ustrd>";
+    let ctx = setup_company(&pool, "Acme", "CH4431999123000889012", Role::Comptable).await;
+    let mut ids = Vec::new();
+    for (numero, echeance) in [
+        ("WEB-000001", "2026-05-11"),
+        ("RE-20260211007-Exemple-Chaise", "2026-06-30"),
+    ] {
+        let (id, _) = seed_validated_invoice(
+            &pool,
+            ctx.company_id,
+            ctx.contact_id,
+            numero,
+            NaiveDate::from_ymd_opt(2026, 5, 10).unwrap(),
+            dec!(1234.56),
+        )
+        .await;
+        emise_ailleurs_1155(&pool, id, None).await;
+        sqlx::query("UPDATE invoices SET due_date = ? WHERE id = ?")
+            .bind(echeance)
+            .bind(id)
+            .execute(&pool)
+            .await
+            .unwrap();
+        ids.push(id);
+    }
+
+    let app = spawn_app(pool.clone()).await;
+    let releve = releve_1155();
+    assert!(releve.contains(STRUCTUREE) && releve.contains(MOTIF));
+    let releve = releve
+        .replace(STRUCTUREE, "")
+        .replace(MOTIF, "<Ustrd>Facture RE-20260211007, merci</Ustrd>");
+    let tx_id = importer_releve_1155(&pool, &app, &ctx, releve).await;
+
+    let candidates = candidates_by_tx_296(&app, &ctx).await;
+    let vues: Vec<_> = candidates[&tx_id]
+        .iter()
+        .map(|c| {
+            (
+                c["invoiceId"].as_i64().unwrap(),
+                c["score"]["referenceScore"].as_f64().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(vues, [(ids[1], 0.5), (ids[0], 0.0)]);
+}
+
+/// AC6 — après l'import d'un relevé à la référence et au montant exacts, rien n'est
+/// rapproché : la transaction attend, aucune écriture, le reste dû entier.
+/// L'acceptation, elle, règle la facture.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn un_releve_importe_ne_regle_rien_d_office(pool: MySqlPool) {
+    let ctx = setup_company(&pool, "Acme", "CH4431999123000889012", Role::Comptable).await;
+    let total = dec!(1234.56);
+    let (inv_id, _) = seed_validated_invoice(
+        &pool,
+        ctx.company_id,
+        ctx.contact_id,
+        "WEB-000001",
+        NaiveDate::from_ymd_opt(2026, 5, 10).unwrap(),
+        total,
+    )
+    .await;
+    // La référence du relevé `v04_minimal.xml`, du même montant.
+    emise_ailleurs_1155(&pool, inv_id, Some("RF18 5390 0754 7034")).await;
+    let ecritures = ecritures_de(&pool, ctx.company_id).await;
+
+    let app = spawn_app(pool.clone()).await;
+    let tx_id = importer_releve_1155(&pool, &app, &ctx, releve_1155()).await;
+
+    let candidates = candidates_by_tx_296(&app, &ctx).await;
+    let premiere = &candidates[&tx_id][0];
+    assert_eq!(premiere["invoiceId"], inv_id);
+    assert_eq!(premiere["score"]["referenceScore"], 1.0);
+    // Ni l'import ni la lecture des propositions n'ont rien écrit.
+    assert_eq!(tx_status(&pool, tx_id).await, "pending");
+    assert_eq!(matched_entry_of(&pool, tx_id).await, None);
+    assert_eq!(ecritures_de(&pool, ctx.company_id).await, ecritures);
+    assert_eq!(settlements_and_paid_at(&pool, inv_id).await, (0, None));
+    assert_eq!(
+        receivable_balance(&pool, ctx.receivable_account_id).await,
+        total
+    );
+
+    let body = post_accept_one(&app, &ctx, tx_id, inv_id).await;
+    assert_eq!(body["accepted"].as_array().unwrap().len(), 1, "{body}");
+    let (reglements, payee) = settlements_and_paid_at(&pool, inv_id).await;
+    assert!(reglements == 1 && payee.is_some());
+    assert_eq!(
+        receivable_balance(&pool, ctx.receivable_account_id).await,
+        Decimal::ZERO
+    );
+}

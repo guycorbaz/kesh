@@ -11,12 +11,19 @@
 //!   facture annulée par un avoir après le gel ;
 //! - facture `validated` **non figée** → rend dans la langue du **client**,
 //!   écrit le fichier, puis pose les quatre colonnes et l'audit
-//!   `invoice.pdf_frozen` dans une transaction (`invoices::freeze_pdf`).
+//!   `invoice.pdf_frozen` dans une transaction (`invoices::freeze_pdf`) ; en
+//!   lecture seule ([`Usage::Read`]), refuse sans rien écrire.
 //!
 //! ⛔ Un PDF figé introuvable n'est **jamais** régénéré en silence : ce serait
 //! fabriquer une pièce qui n'a pas été émise. Il répond 410, et seul le
 //! refigeage explicite d'un administrateur ([`refreeze`]) produit un nouveau
 //! document, tracé avec les deux empreintes.
+//!
+//! ⛔ Une facture **émise hors de Kesh** (`pdf_origin = 'external'`, Story 115-1)
+//! n'est **jamais** rendue ici : son PDF est celui que le client a reçu
+//! ([`super::invoice_original_pdf`]). Présent, il se sert comme un PDF figé ;
+//! absent, Kesh refuse ([`AppError::InvoiceOriginalPdfMissing`]). La garde est
+//! dans ce module et non dans `render_document`, qui sert aussi aux rappels.
 //!
 //! Les rendus ne sont pas reproductibles (date de création et `/ID` aléatoire
 //! du PDF) : deux rendus concurrents produisent deux fichiers distincts. Celui
@@ -24,13 +31,13 @@
 
 use std::path::{Path, PathBuf};
 
-use kesh_db::entities::{Company, Invoice, Language};
+use kesh_db::entities::{Company, Invoice, Language, PdfOrigin};
 use kesh_db::errors::DbError;
 use kesh_db::repositories::{contacts, invoices};
 use sha2::{Digest, Sha256};
 
 use crate::document_storage::{self, ReadDocumentError};
-use crate::errors::AppError;
+use crate::errors::{AppError, MotifPdfDisparu};
 use crate::routes::invoice_email::resolve_language;
 use crate::routes::invoice_pdf_service::{self, PdfDocument};
 
@@ -75,13 +82,17 @@ pub enum Usage {
     /// Téléchargement : le PDF figé d'une facture annulée reste servi
     /// (arbitrage 5) — c'est la pièce émise.
     Download,
+    /// Lecture seule (`?freeze=false`, Story 115-2a) : un PDF déjà figé se sert
+    /// comme au téléchargement, sinon c'est un refus. Rien ne s'écrit.
+    Read,
     /// Envoi au client : seule une facture **validée** s'envoie. La garde est
     /// tenue ici, sur la facture que le service relit, et non par l'appelant
     /// seul (revue P2, R2-4 : une annulation entre les deux lectures passait).
     Send,
 }
 
-/// Le PDF émis de la facture `invoice_id` — le figeant s'il ne l'est pas.
+/// Le PDF émis de la facture `invoice_id` — le figeant s'il ne l'est pas, sauf
+/// pour [`Usage::Read`], qui n'écrit rien.
 ///
 /// # Errors
 /// - les erreurs de rendu inchangées (`InvoiceNotValidated` pour un brouillon
@@ -91,7 +102,11 @@ pub enum Usage {
 ///   ne peut pas être écrit — jamais un rendu non figé présenté comme émis ;
 /// - [`AppError::InvoiceChanged`] (409) si la facture change deux fois de
 ///   suite pendant le rendu ; [`AppError::InvoiceCancelled`] si un avoir
-///   l'annule pendant le rendu.
+///   l'annule pendant le rendu ;
+/// - [`AppError::InvoiceOriginalPdfMissing`] (409) pour une facture émise hors
+///   de Kesh, validée, sans PDF ;
+/// - [`AppError::InvoicePdfNotFrozen`] (409) pour [`Usage::Read`], si une
+///   facture validée n'est pas figée.
 pub async fn get_or_freeze(
     ctx: &PdfContext<'_>,
     invoice_id: i64,
@@ -106,6 +121,10 @@ pub async fn get_or_freeze(
     }
     if invoice.status != "validated" {
         return Err(AppError::InvoiceNotValidated);
+    }
+    exiger_rendue_par_kesh(&invoice)?;
+    if usage == Usage::Read {
+        return Err(AppError::InvoicePdfNotFrozen);
     }
 
     with_one_retry(|| render_and_pose(ctx, invoice_id, usage)).await
@@ -147,7 +166,9 @@ async fn render_and_pose(
     if is_frozen(&invoice) {
         return adopt(ctx, &invoice, usage).await;
     }
-    let language = client_language(ctx, &invoice).await?;
+    // La facture est relue : son origine a pu changer depuis `get_or_freeze`.
+    exiger_rendue_par_kesh(&invoice)?;
+    let language = client_language(ctx.pool, ctx.company, &invoice).await?;
     let rendered = invoice_pdf_service::render_document(
         ctx.pool,
         ctx.i18n,
@@ -233,6 +254,8 @@ pub async fn pose(
 /// - [`AppError::InvoicePdfNotFrozen`] : rien à refiger, le prochain rendu figera ;
 /// - [`AppError::InvoicePdfPresent`] : le fichier existe, on ne le remplace pas ;
 /// - [`AppError::InvoicePdfIntegrity`] : le fichier existe mais est altéré ;
+/// - [`AppError::InvoiceOriginalPdfMissing`] : un PDF d'origine perdu ou
+///   détaché se rejoint, il ne se refait pas (Story 115-1) ;
 /// - [`AppError::InvoiceCancelled`] : une facture annulée ne se rend plus ;
 /// - les erreurs de rendu inchangées.
 pub async fn refreeze(ctx: &PdfContext<'_>, invoice_id: i64) -> Result<IssuedPdf, AppError> {
@@ -241,6 +264,7 @@ pub async fn refreeze(ctx: &PdfContext<'_>, invoice_id: i64) -> Result<IssuedPdf
         invoice.pdf_storage_path.as_deref(),
         invoice.pdf_sha256.clone(),
     ) else {
+        exiger_rendue_par_kesh(&invoice)?;
         return Err(AppError::InvoicePdfNotFrozen);
     };
     match read_checked(ctx.documents_dir, storage_path, &old_sha256).await? {
@@ -248,11 +272,12 @@ pub async fn refreeze(ctx: &PdfContext<'_>, invoice_id: i64) -> Result<IssuedPdf
         FrozenFile::Altered => return Err(AppError::InvoicePdfIntegrity),
         FrozenFile::Missing => {}
     }
+    exiger_rendue_par_kesh(&invoice)?;
     if invoice.status == "cancelled" {
         return Err(AppError::InvoiceCancelled);
     }
 
-    let language = client_language(ctx, &invoice).await?;
+    let language = client_language(ctx.pool, ctx.company, &invoice).await?;
     let rendered = invoice_pdf_service::render_document(
         ctx.pool,
         ctx.i18n,
@@ -326,6 +351,14 @@ fn is_frozen(invoice: &Invoice) -> bool {
     invoice.pdf_storage_path.is_some()
 }
 
+/// Refuse de rendre le PDF d'une facture émise hors de Kesh (Story 115-1).
+fn exiger_rendue_par_kesh(invoice: &Invoice) -> Result<(), AppError> {
+    match invoice.pdf_origin {
+        PdfOrigin::Kesh => Ok(()),
+        PdfOrigin::External => Err(AppError::InvoiceOriginalPdfMissing),
+    }
+}
+
 async fn load(ctx: &PdfContext<'_>, invoice_id: i64) -> Result<Invoice, AppError> {
     invoices::find_by_id(ctx.pool, ctx.company.id, invoice_id)
         .await?
@@ -337,11 +370,15 @@ async fn load(ctx: &PdfContext<'_>, invoice_id: i64) -> Result<Invoice, AppError
 /// `render_document` produire son erreur habituelle : on rend alors dans la
 /// langue des documents. Ni l'une ni l'autre n'est la langue de l'installation
 /// (`KESH_LANG`).
-async fn client_language(ctx: &PdfContext<'_>, invoice: &Invoice) -> Result<Language, AppError> {
+pub(crate) async fn client_language(
+    pool: &sqlx::MySqlPool,
+    company: &Company,
+    invoice: &Invoice,
+) -> Result<Language, AppError> {
     Ok(
-        match contacts::find_by_id(ctx.pool, invoice.contact_id).await? {
-            Some(contact) => resolve_language(&contact, ctx.company),
-            None => ctx.company.instance_language,
+        match contacts::find_by_id(pool, invoice.contact_id).await? {
+            Some(contact) => resolve_language(&contact, company),
+            None => company.instance_language,
         },
     )
 }
@@ -366,8 +403,13 @@ async fn serve_frozen(ctx: &PdfContext<'_>, invoice: &Invoice) -> Result<IssuedP
         }),
         FrozenFile::Missing => Err(AppError::InvoicePdfGone {
             sha256: sha256.to_string(),
-            // Une facture annulée ne se refige pas (`refreeze`).
-            refreezable: invoice.status == "validated",
+            motif: match (invoice.pdf_origin, invoice.status.as_str()) {
+                // Un original se restaure ou se rejoint, annulée ou non.
+                (PdfOrigin::External, _) => MotifPdfDisparu::Original,
+                (PdfOrigin::Kesh, "validated") => MotifPdfDisparu::Refigeable,
+                // Une facture annulée ne se refige pas (`refreeze`).
+                (PdfOrigin::Kesh, _) => MotifPdfDisparu::Annulee,
+            },
         }),
         FrozenFile::Altered => {
             tracing::error!(
@@ -386,14 +428,14 @@ async fn serve_frozen(ctx: &PdfContext<'_>, invoice: &Invoice) -> Result<IssuedP
 }
 
 /// État du fichier d'un PDF figé.
-enum FrozenFile {
+pub(crate) enum FrozenFile {
     Intact(Vec<u8>),
     Missing,
     Altered,
 }
 
 /// Lit le fichier figé et compare son SHA-256 à `expected_sha256`.
-async fn read_checked(
+pub(crate) async fn read_checked(
     documents_dir: &Path,
     storage_path: &str,
     expected_sha256: &str,

@@ -1162,6 +1162,18 @@ pub fn build_router_avec_registre(
             "/api/v1/invoices/{id}/unvalidate",
             post(routes::invoices::unvalidate_invoice_handler),
         )
+        // Story 115-1 (#1609) — le PDF d'origine d'une facture émise hors de
+        // Kesh (multipart) : Admin + Comptable, clé `read-write`. La limite de
+        // corps est celle d'une pièce jointe à une écriture.
+        .route(
+            "/api/v1/invoices/{id}/original-pdf",
+            put(routes::invoice_original_pdf::put_original_pdf).layer(
+                axum::extract::DefaultBodyLimit::max(
+                    routes::journal_entry_documents::MAX_BYTES
+                        + routes::journal_entry_documents::ENVELOPE_BYTES,
+                ),
+            ),
+        )
         // Story 5.4 : marquage manuel paiement + export CSV échéancier
         // (Comptable+ — review pass 1 G2 B / B2).
         .route(

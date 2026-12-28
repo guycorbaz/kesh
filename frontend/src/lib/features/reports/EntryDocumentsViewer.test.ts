@@ -50,6 +50,9 @@ const creditNotePdf = vi.mocked(creditNotesApi.fetchCreditNotePdf);
 const supplierDoc = vi.mocked(supplierApi.fetchSupplierInvoiceSourceDocument);
 const vatDoc = vi.mocked(vatDocsApi.fetchVatReturnDocument);
 
+/** Story 115-2a (#1713) — la visionneuse ne fige jamais. */
+const SANS_FIGER = { freeze: false };
+
 const pdf = () => new Blob(['%PDF-1.7'], { type: 'application/pdf' });
 const vide = () => new Blob([], { type: 'application/pdf' });
 
@@ -101,7 +104,7 @@ describe('EntryDocumentsViewer', () => {
 		expect(r.queryByTestId('entry-documents-list')).toBeNull();
 		expect(await nomDuCadre(r)).toBe('Aperçu de facture-F-2026-0007.pdf, lecture seule');
 		expect(invoicePdf).toHaveBeenCalledTimes(1);
-		expect(invoicePdf).toHaveBeenCalledWith(42);
+		expect(invoicePdf).toHaveBeenCalledWith(42, SANS_FIGER);
 	});
 
 	it('deux justificatifs : la liste en haut, le premier affiché et marqué ; un clic sur le second ne lit que lui (mutation : sélection ignorée)', async () => {
@@ -150,6 +153,17 @@ describe('EntryDocumentsViewer', () => {
 		});
 	}
 
+	// Story 115-3a (AC3) — mutation : la phrase de `notFrozen`.
+	it('facture `missing` : l’original manque, aucun lecteur', async () => {
+		const r = render(EntryDocumentsViewer, { documents: [facture({ pdfStatus: 'missing' })] });
+		await new Promise((res) => setTimeout(res, 10));
+		expect(invoicePdf).not.toHaveBeenCalled();
+		expect(r.queryByTestId('document-preview')).toBeNull();
+		expect(r.getByTestId('entry-documents-not-issued').textContent?.trim()).toBe(
+			"L'original de cette facture manque : joignez-le depuis la facture.",
+		);
+	});
+
 	for (const [cas, doc] of [
 		['facture figée', facture()],
 		['avoir', avoir()],
@@ -171,7 +185,7 @@ describe('EntryDocumentsViewer', () => {
 		expect(r.queryByTestId('entry-documents-not-issued')).toBeNull();
 		await r.findByTestId('document-preview-pdf');
 		expect(invoicePdf).toHaveBeenCalledTimes(1);
-		expect(invoicePdf).toHaveBeenCalledWith(2);
+		expect(invoicePdf).toHaveBeenCalledWith(2, SANS_FIGER);
 	});
 
 	it('les trois lecteurs et leurs noms de repli (numéro nul : identifiant ; fichier fournisseur absent : justificatif-<id>)', async () => {
@@ -185,7 +199,7 @@ describe('EntryDocumentsViewer', () => {
 			const r = render(EntryDocumentsViewer, { documents: [doc] });
 			expect(await nomDuCadre(r)).toBe(`Aperçu de ${nom}, lecture seule`);
 			expect(lecteur).toHaveBeenCalledTimes(1);
-			expect(lecteur).toHaveBeenCalledWith(doc.id);
+			expect(lecteur.mock.calls).toEqual([lecteur === invoicePdf ? [doc.id, SANS_FIGER] : [doc.id]]);
 			r.unmount();
 		}
 	});
@@ -215,6 +229,19 @@ describe('EntryDocumentsViewer', () => {
 		expect((await r.findByTestId('document-preview-error')).textContent?.trim()).toBe(
 			'Le PDF émis de cette facture est introuvable : restaurez abc.pdf.',
 		);
+	});
+
+	// Story 115-2a (#1713, AC4) — la liste datait : mutation, le cas `INVOICE_PDF_NOT_FROZEN` retiré.
+	it.each([
+		['INVOICE_PDF_NOT_FROZEN', 'PDF pas encore émis'],
+		['INVOICE_ORIGINAL_PDF_MISSING', "L'original de cette facture manque"],
+	])('409 %s : « %s », comme si la liste l’avait dit', async (code, phrase) => {
+		invoicePdf.mockRejectedValueOnce({ code, status: 409, message: 'message du serveur' });
+		const r = render(EntryDocumentsViewer, { documents: [facture()] });
+		const annonce = await r.findByTestId('document-preview-error');
+		expect(annonce.textContent).toContain(phrase);
+		// Annoncée au lecteur d'écran, comme quand la liste le dit (mutation : `role` retiré).
+		expect(annonce.getAttribute('role')).toBe('status');
 	});
 
 	// Story 74-5 (#1725) — la visionneuse affiche, elle ne télécharge pas : un code sans message propre ne dit
@@ -294,7 +321,7 @@ describe('EntryDocumentsViewer — pièces du décompte TVA (Story tva4b-6)', ()
 	it('les listes sans pièce de décompte gardent leur premier élément affiché', async () => {
 		const r = render(EntryDocumentsViewer, { documents: [facture(), avoir()] });
 		await r.findByTestId('document-preview-pdf');
-		expect(invoicePdf).toHaveBeenCalledWith(42);
+		expect(invoicePdf).toHaveBeenCalledWith(42, SANS_FIGER);
 		expect(vatDoc).not.toHaveBeenCalled();
 	});
 });

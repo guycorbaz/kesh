@@ -55,6 +55,14 @@ pub const ACTION_TRANSITION: &str = "vat_transition.posted";
 /// Le type d'entité de son audit (`entity_id` = l'année `N`).
 pub const ENTITE_TRANSITION: &str = "vat_year";
 
+/// La forme d'une correction du 1er janvier, écriture `je` : journal OD, contre-passation
+/// d'aucune autre, au moins une ligne au différé. Les transitions confirmées sous des
+/// versions de développement, jamais publiées, n'ont écrit ni numéro ni date à
+/// l'audit : c'est elle qui les reconnaît, ici et dans l'union des justificatifs (`kesh-report`).
+pub const FORME_D_UNE_CORRECTION: &str = "je.journal = 'OD' AND je.reverses_entry_id IS NULL \
+     AND EXISTS (SELECT 1 FROM journal_entry_lines l WHERE l.entry_id = je.id \
+                 AND l.vat_role IN ('base_deferred', 'tax_deferred'))";
+
 /// Le 1er janvier de `annee`, date de la transition de cette année.
 fn premier_janvier(annee: i32) -> Result<NaiveDate, DbError> {
     NaiveDate::from_ymd_opt(annee, 1, 1)
@@ -254,9 +262,7 @@ async fn transitions_lues(
     for lot in ids.chunks(LOT) {
         let sql = format!(
             "SELECT je.id, je.entry_number, je.entry_date, \
-                    je.journal = 'OD' AND je.reverses_entry_id IS NULL AND EXISTS ( \
-                        SELECT 1 FROM journal_entry_lines l WHERE l.entry_id = je.id \
-                        AND l.vat_role IN ('base_deferred', 'tax_deferred')) \
+                    {FORME_D_UNE_CORRECTION} \
              FROM journal_entries je WHERE je.company_id = ? AND je.id IN ({})",
             vec!["?"; lot.len()].join(", ")
         );

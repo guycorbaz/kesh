@@ -52,8 +52,8 @@
 	import { isolateName } from '$lib/shared/utils/isolate-name';
 	import DeletePieceDialog from './DeletePieceDialog.svelte';
 	import PieceWarning from './PieceWarning.svelte';
-	import { checkPieceFile, keepFocus, pieceRefusalOf, pieceVerdictPhrases } from './entry-pieces';
-	import { ENTRY_PIECE_MAX_BYTES, addEntryPiece } from './entry-pieces.api';
+	import { keepFocus, pieceFileError, pieceFileRefusalText, pieceRefusalOf, pieceVerdictPhrases } from './entry-pieces';
+	import { addEntryPiece } from './entry-pieces.api';
 	import type { EditPermission } from './journal-entries.types';
 
 	interface Props {
@@ -156,31 +156,12 @@
 		});
 	}
 
-	/** « ticket.pdf » n'est pas joint, et pourquoi. */
-	function refusalText(file: File, reason: string): string {
-		return i18nMsg('journal-entries-pieces-refused', '« { $file } » n’est pas joint : { $reason }', {
-			file: isolateName(file.name),
-			reason,
-		});
-	}
-
 	/** Les fichiers que l'écran refuse lui-même, chacun avec sa notification. */
 	function sendable(files: File[]): File[] {
 		return files.filter((f) => {
-			const check = checkPieceFile(f);
-			if (check === 'empty') {
-				notifyError(refusalText(f, i18nMsg('journal-entries-pieces-empty-file', 'le fichier est vide.')));
-			} else if (check === 'tooLarge') {
-				notifyError(
-					refusalText(
-						f,
-						i18nMsg('journal-entries-pieces-too-large', 'il dépasse la taille maximale de { $mib } Mio.', {
-							mib: ENTRY_PIECE_MAX_BYTES / 1_048_576,
-						}),
-					),
-				);
-			}
-			return check === 'ok';
+			const refusal = pieceFileError(f);
+			if (refusal !== null) notifyError(refusal);
+			return refusal === null;
 		});
 	}
 
@@ -227,7 +208,7 @@
 					break;
 				}
 				const stops = refusal === 'frozen' || refusal === 'limit' || refusal === 'entryGone' || refusal === 'access';
-				notifyError(refusalText(file, errorMessageOf(err)), stops ? notSentText(rest) : undefined);
+				notifyError(pieceFileRefusalText(file, errorMessageOf(err)), stops ? notSentText(rest) : undefined);
 				if (stops) {
 					if (refusal === 'frozen' || refusal === 'entryGone') reload = 'page';
 					else if (refusal === 'access' && attached === 0) reload = 'none';

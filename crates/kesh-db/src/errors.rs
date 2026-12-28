@@ -2349,6 +2349,8 @@ pub enum DbError {
         format: String,
         /// Le nom de l'exercice de la pièce.
         fiscal_year_name: String,
+        /// Le numéro déjà attribué — cause `Duplicate` seulement (Story 115-3a).
+        number: Option<String>,
     },
 
     /// Un paiement solde une facture au centime et produit un écart d'arrondi,
@@ -2413,6 +2415,12 @@ pub enum DbError {
         total: rust_decimal::Decimal,
         minimum: rust_decimal::Decimal,
     },
+
+    /// Story 115-3b (#1609) — les montants de l'original d'une facture émise
+    /// ailleurs s'écartent trop de ses lignes : rien n'est écrit. Porte les quatre
+    /// montants, et l'écart en cause (`refus`, toujours présent ici).
+    #[error("montants de l'original hors des bornes : {0:?}")]
+    InvoiceExternalMismatch(kesh_core::accounting::piece_externe::ComparaisonExterne),
 
     /// Story tva1-2a (#395) — un ou plusieurs taux de TVA ne sont pas valides à
     /// la date qui les juge : date du document (facture), de la facture créditée
@@ -3831,6 +3839,7 @@ impl DbError {
                 cause,
                 format: format.to_string(),
                 fiscal_year_name: fiscal_year_name.to_string(),
+                number: None,
             },
             None => Self::Invariant(format!(
                 "rendu du numéro ({}) échoué : {err}",
@@ -3842,35 +3851,38 @@ impl DbError {
     /// Story 35-1 (#948, D5) — une violation d'unicité qui **nomme**
     /// `constraint` (`uq_invoices_number`, `uq_credit_notes_number`) devient
     /// [`DbError::NumberFormatUnrenderable`], cause `Duplicate` : le numéro que
-    /// le format vient de rendre est déjà attribué dans la société. Toute autre
-    /// erreur est rendue telle quelle.
-    ///
-    /// La contrainte se lit à la **fin** du message 1062 de MariaDB
-    /// (`Duplicate entry '<valeur>' for key '<clé>'`, ou `'<table>.<clé>'` sous
-    /// MySQL 8) : la valeur dupliquée, rendue par le format, peut contenir le nom
-    /// d'une autre contrainte sans qu'elle soit en cause (revue P1, B2).
+    /// le format vient de rendre, `number`, est déjà attribué dans la société.
+    /// Toute autre erreur est rendue telle quelle ([`Self::names_unique_key`]).
     pub fn into_number_duplicate(
         self,
         constraint: &str,
         document: NumberedDocument,
         format: &str,
         fiscal_year_name: &str,
+        number: &str,
     ) -> Self {
-        let names_key = |message: &str| {
-            message.ends_with(&format!("for key '{constraint}'"))
-                || message.ends_with(&format!(".{constraint}'"))
-        };
-        match self {
-            Self::UniqueConstraintViolation(ref message) if names_key(message) => {
-                Self::NumberFormatUnrenderable {
-                    document,
-                    cause: NumberFormatCause::Duplicate,
-                    format: format.to_string(),
-                    fiscal_year_name: fiscal_year_name.to_string(),
-                }
-            }
-            other => other,
+        if !self.names_unique_key(constraint) {
+            return self;
         }
+        Self::NumberFormatUnrenderable {
+            document,
+            cause: NumberFormatCause::Duplicate,
+            format: format.to_string(),
+            fiscal_year_name: fiscal_year_name.to_string(),
+            number: Some(number.to_string()),
+        }
+    }
+
+    /// Cette erreur est-elle une violation de l'unicité `constraint` ?
+    ///
+    /// La contrainte se lit à la **fin** du message 1062 de MariaDB
+    /// (`Duplicate entry '<valeur>' for key '<clé>'`, ou `'<table>.<clé>'` sous
+    /// MySQL 8) : la valeur dupliquée peut contenir le nom d'une autre contrainte
+    /// sans qu'elle soit en cause (Story 35-1, revue P1, B2).
+    pub fn names_unique_key(&self, constraint: &str) -> bool {
+        matches!(self, Self::UniqueConstraintViolation(message)
+            if message.ends_with(&format!("for key '{constraint}'"))
+                || message.ends_with(&format!(".{constraint}'")))
     }
 
     /// Code d'erreur structuré pour le mapping API (utilisé par `kesh-api`
@@ -3931,6 +3943,13 @@ impl DbError {
             Self::DunningFeeAccountRequired => "DUNNING_FEE_ACCOUNT_REQUIRED",
             Self::ReminderFeeCollected { .. } => "REMINDER_FEE_COLLECTED",
             Self::InvoiceBelowMinimum { .. } => "INVOICE_BELOW_MINIMUM",
+            Self::InvoiceExternalMismatch(c) => {
+                if c.refus == Some(kesh_core::accounting::piece_externe::RefusExterne::Tva) {
+                    "INVOICE_EXTERNAL_VAT_MISMATCH"
+                } else {
+                    "INVOICE_EXTERNAL_TOTAL_MISMATCH"
+                }
+            }
             Self::VatRatesNotValidAtDate { .. } => "VAT_RATE_NOT_VALID_AT_DATE",
             Self::SupplierLineNotInCentimes { .. } => "SUPPLIER_INVOICE_LINE_NOT_IN_CENTIMES",
             Self::SupplierLineOutOfRange { .. } => "VALIDATION_ERROR",
@@ -4312,6 +4331,7 @@ mod tests {
                 NumberedDocument::CreditNote,
                 "AV-{YEAR}",
                 "Exercice 2026",
+                "AV-2026",
             )
         };
         assert!(matches!(
@@ -4319,8 +4339,9 @@ mod tests {
             DbError::NumberFormatUnrenderable {
                 document: NumberedDocument::CreditNote,
                 cause: NumberFormatCause::Duplicate,
+                number: Some(n),
                 ..
-            }
+            } if n == "AV-2026"
         ));
         // La forme qualifiée par la table (MySQL 8) est reconnue aussi.
         assert!(matches!(
@@ -4339,6 +4360,7 @@ mod tests {
                 NumberedDocument::CreditNote,
                 "AV-{YEAR}",
                 "Exercice 2026",
+                "AV-2026",
             ),
             DbError::NotFound
         ));

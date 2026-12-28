@@ -36,6 +36,10 @@
 //! **Fichier** : écrit une fois, hors du rejeu d'interblocage, après une lecture
 //! préalable de l'écriture. Un refus tardif (gel, borne de 50) laisse un fichier
 //! sans ligne, comme pour les pièces d'un décompte de TVA.
+//!
+//! La forme, le nom et les gels servent aussi au PDF d'origine d'une facture
+//! ([`super::invoice_original_pdf`], Story 115-1) : ses refus portent les mêmes
+//! codes, et leurs messages valent pour les deux usages.
 
 use axum::Extension;
 use axum::Json;
@@ -91,9 +95,9 @@ const TOURS_D_EFFACEMENT: usize = 3;
 // ---------------------------------------------------------------------------
 
 /// Le fichier reçu : son nom annoncé et ses octets.
-struct Fichier {
-    nom: Option<String>,
-    octets: axum::body::Bytes,
+pub(crate) struct Fichier {
+    pub(crate) nom: Option<String>,
+    pub(crate) octets: axum::body::Bytes,
 }
 
 fn trop_grande() -> AppError {
@@ -117,7 +121,7 @@ fn map_multipart_err(e: MultipartError) -> AppError {
 
 /// Lit le formulaire : un champ `file`, une fois, non vide, d'au plus
 /// [`MAX_BYTES`] ; aucun autre champ.
-async fn lire_le_formulaire(
+pub(crate) async fn lire_le_formulaire(
     multipart: Result<Multipart, MultipartRejection>,
 ) -> Result<Fichier, AppError> {
     let invalide = |m| Err(AppError::JournalEntryDocumentInvalid(m));
@@ -155,7 +159,7 @@ async fn lire_le_formulaire(
 /// caractères ; vide ou fait de points et de séparateurs, `piece.<ext>` ; réduit à une extension,
 /// `piece` la précède. Jamais un chemin : il ne sert qu'à
 /// l'affichage et au téléchargement.
-fn nom_de_la_piece(brut: Option<&str>, ext: &str) -> String {
+pub(crate) fn nom_de_la_piece(brut: Option<&str>, ext: &str) -> String {
     let propre: String = brut
         .unwrap_or("")
         .chars()
@@ -268,8 +272,8 @@ pub struct AttachedResponse {
 }
 
 /// Ce qu'une transaction de joindre ou de rattacher a fait.
-struct Attachee {
-    piece: JournalEntryDocument,
+pub(crate) struct Attachee {
+    pub(crate) piece: JournalEntryDocument,
     doublon: bool,
 }
 
@@ -289,7 +293,7 @@ impl From<&Attachee> for AttachedResponse {
 /// Les gels d'une écriture **déjà verrouillée** par
 /// [`depot::lock_entry_in_tx`], lus sous leurs verrous : ses lignes, puis
 /// comptes et décomptes (les exercices sont déjà tenus).
-async fn gels_de_l_ecriture(
+pub(crate) async fn gels_de_l_ecriture(
     tx: &mut Transaction<'_, MySql>,
     company_id: i64,
     entry_id: i64,
@@ -314,7 +318,7 @@ async fn gels_de_l_ecriture(
 
 /// Refuse le geste si un gel l'interdit : `409 JOURNAL_ENTRY_DOCUMENT_FROZEN`,
 /// la cause étant celle qu'annonce `editPermission`.
-fn exiger_le_geste(gels: &[Gel], geste: Gesture) -> Result<(), AppError> {
+pub(crate) fn exiger_le_geste(gels: &[Gel], geste: Gesture) -> Result<(), AppError> {
     let Some(i) = writer_refusal(gels, geste) else {
         return Ok(());
     };
@@ -455,6 +459,84 @@ async fn effacer_la_ligne(
 // Joindre
 // ---------------------------------------------------------------------------
 
+/// Écrit les octets reçus au dossier des documents, hors du fil asynchrone :
+/// `store_document` attend le disque (`fsync`).
+pub(crate) async fn ecrire_le_fichier(
+    state: &AppState,
+    octets: axum::body::Bytes,
+    ext: &'static str,
+    nom: String,
+) -> Result<DocumentMeta, AppError> {
+    let dossier = std::path::PathBuf::from(state.config.documents_dir.as_str());
+    tokio::task::spawn_blocking(move || {
+        document_storage::store_document(&dossier, &octets, ext, &nom, mime_for_ext(ext))
+    })
+    .await
+    .map_err(|e| AppError::Internal(format!("écriture de la pièce : {e}")))?
+    .map_err(|e| AppError::Internal(format!("écriture de la pièce : {e}")))
+}
+
+/// Ajoute la pièce `meta` à l'écriture et trace l'ajout ; l'écriture qui porte
+/// déjà ce contenu garde sa pièce, sans trace. L'appelant tient le verrou de
+/// l'écriture ([`depot::lock_entry_in_tx`]), a jugé les gels et valide la
+/// transaction. Sert aussi à garder le PDF d'une facture qu'un original remplace
+/// ([`super::invoice_original_pdf`]).
+pub(crate) async fn ajouter_sous_verrou(
+    tx: &mut Transaction<'_, MySql>,
+    state: &AppState,
+    user: &CurrentUser,
+    entry_id: i64,
+    meta: &DocumentMeta,
+) -> Result<Attachee, AppError> {
+    let company_id = user.company_id;
+    if let Some(piece) =
+        depot::find_same_in_tx(tx, company_id, entry_id, &meta.sha256, Lecture::Conseil).await?
+    {
+        return Ok(Attachee {
+            piece,
+            doublon: true,
+        });
+    }
+    exiger_une_place(tx, company_id, entry_id).await?;
+    let nouvelle = NewJournalEntryDocument {
+        company_id,
+        journal_entry_id: entry_id,
+        storage_path: &meta.storage_path,
+        original_filename: &meta.original_filename,
+        size_bytes: meta.byte_size,
+        sha256: &meta.sha256,
+        uploaded_at: state.horloge.maintenant().naive_utc(),
+        uploaded_by: user.user_id,
+    };
+    let piece = match depot::insert_in_tx(tx, &nouvelle).await {
+        Ok(p) => p,
+        // Défense : sous le verrou de l'écriture, la recherche ci-dessus suffit.
+        Err(DbError::UniqueConstraintViolation(_)) => {
+            return Ok(Attachee {
+                piece: doublon_apres_1062(tx, company_id, entry_id, &meta.sha256).await?,
+                doublon: true,
+            });
+        }
+        Err(autre) => return Err(autre.into()),
+    };
+    audit_log::insert_in_tx(
+        tx,
+        NewAuditLogEntry::for_actor(
+            user.user_id,
+            user.api_key_id,
+            "journal_entry.document_added",
+            "journal_entry_document",
+            piece.id,
+            Some(detail_d_audit(&piece, Some(entry_id))),
+        ),
+    )
+    .await?;
+    Ok(Attachee {
+        piece,
+        doublon: false,
+    })
+}
+
 /// Une tentative de joindre (rejouée sur interblocage).
 async fn joindre(
     state: &AppState,
@@ -469,59 +551,9 @@ async fn joindre(
     }
     let gels = gels_de_l_ecriture(&mut tx, company_id, entry_id).await?;
     exiger_le_geste(&gels, Gesture::AttachDocument)?;
-    if let Some(piece) = depot::find_same_in_tx(
-        &mut tx,
-        company_id,
-        entry_id,
-        &meta.sha256,
-        Lecture::Conseil,
-    )
-    .await?
-    {
-        return Ok(Attachee {
-            piece,
-            doublon: true,
-        });
-    }
-    exiger_une_place(&mut tx, company_id, entry_id).await?;
-    let nouvelle = NewJournalEntryDocument {
-        company_id,
-        journal_entry_id: entry_id,
-        storage_path: &meta.storage_path,
-        original_filename: &meta.original_filename,
-        size_bytes: meta.byte_size,
-        sha256: &meta.sha256,
-        uploaded_at: state.horloge.maintenant().naive_utc(),
-        uploaded_by: user.user_id,
-    };
-    let piece = match depot::insert_in_tx(&mut tx, &nouvelle).await {
-        Ok(p) => p,
-        // Défense : sous le verrou de l'écriture, la recherche ci-dessus suffit.
-        Err(DbError::UniqueConstraintViolation(_)) => {
-            return Ok(Attachee {
-                piece: doublon_apres_1062(&mut tx, company_id, entry_id, &meta.sha256).await?,
-                doublon: true,
-            });
-        }
-        Err(autre) => return Err(autre.into()),
-    };
-    audit_log::insert_in_tx(
-        &mut tx,
-        NewAuditLogEntry::for_actor(
-            user.user_id,
-            user.api_key_id,
-            "journal_entry.document_added",
-            "journal_entry_document",
-            piece.id,
-            Some(detail_d_audit(&piece, Some(entry_id))),
-        ),
-    )
-    .await?;
+    let jointe = ajouter_sous_verrou(&mut tx, state, user, entry_id, meta).await?;
     commit(tx).await?;
-    Ok(Attachee {
-        piece,
-        doublon: false,
-    })
+    Ok(jointe)
 }
 
 /// `POST /api/v1/journal-entries/{id}/documents`.
@@ -544,14 +576,7 @@ pub async fn post_document(
     }
     // (3) Le fichier, nommé par son contenu (idempotent ; répare un fichier
     // absent ou altéré).
-    let meta = document_storage::store_document(
-        std::path::Path::new(state.config.documents_dir.as_str()),
-        &fichier.octets,
-        ext,
-        &nom,
-        mime_for_ext(ext),
-    )
-    .map_err(|e| AppError::Internal(format!("écriture de la pièce : {e}")))?;
+    let meta = ecrire_le_fichier(&state, fichier.octets, ext, nom).await?;
     // (4) La transaction.
     let jointe = retry_app_on_deadlock("journal_entry_documents::add", || {
         joindre(&state, &current_user, id, &meta)

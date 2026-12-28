@@ -15,7 +15,7 @@
  * Captures (thème clair) dans `KESH_CAPTURES_DIR` quand il est posé.
  */
 
-import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import {
 	seedTestState,
@@ -23,6 +23,7 @@ import {
 	authedApiContext,
 	disposeContextSafe,
 } from './helpers/test-state';
+import { factureValidee, figer, prixUnique, type Facture } from './helpers/factures';
 import {
 	createContactWithAddressViaApi,
 	createJournalEntryViaApi,
@@ -65,38 +66,6 @@ async function capture(page: Page, nom: string): Promise<void> {
 	await page.screenshot({ path: `${process.env.KESH_CAPTURES_DIR}/55-3b-${nom}.png`, fullPage: false });
 }
 
-type Facture = { id: number; number: string; total: string; journalEntryId: number };
-
-/** Une facture client validée, sans TVA, à un prix unique ; rend son écriture de vente. */
-async function factureValidee(ctx: APIRequestContext, contactId: number, unitPrice: string): Promise<Facture> {
-	const date = todayInZurich();
-	const created = await ctx.post('/api/v1/invoices', {
-		data: {
-			contactId,
-			date,
-			dueDate: date,
-			paymentTerms: '30 jours net',
-			lines: [{ description: 'Prestation 55-3b', quantity: '1', unitPrice, vatRate: '0.00' }],
-		},
-	});
-	expect(created.ok(), `facture : ${created.status()} ${await created.text()}`).toBeTruthy();
-	const { id } = (await created.json()) as { id: number };
-	const validated = await ctx.post(`/api/v1/invoices/${id}/validate`);
-	expect(validated.ok(), `validation : ${validated.status()} ${await validated.text()}`).toBeTruthy();
-	const fiche = (await (await ctx.get(`/api/v1/invoices/${id}`)).json()) as {
-		invoiceNumber: string;
-		amountDue: string;
-		journalEntryId: number;
-	};
-	return { id, number: fiche.invoiceNumber, total: fiche.amountDue, journalEntryId: fiche.journalEntryId };
-}
-
-/** Le geste de la fiche : le premier téléchargement fige le PDF. */
-async function figer(ctx: APIRequestContext, invoiceId: number): Promise<void> {
-	const res = await ctx.get(`/api/v1/invoices/${invoiceId}/pdf`);
-	expect(res.status(), `PDF de la facture ${invoiceId} : ${res.status() === 200 ? '' : await res.text()}`).toBe(200);
-}
-
 /** L'adresse du Journal sur l'exercice par défaut (le plus récent). */
 async function journalUrl(page: Page): Promise<string> {
 	const ctx = await authedApiContext(page);
@@ -109,14 +78,6 @@ async function journalUrl(page: Page): Promise<string> {
 	} finally {
 		await disposeContextSafe(ctx);
 	}
-}
-
-/**
- * Prix unique en francs, multiple de 5 centimes (sans quoi la validation exige un compte d'arrondi, que le
- * seed ne désigne pas) ; `decalage` en centimes, multiple de 5.
- */
-function prixUnique(decalage = 0): string {
-	return ((10000 + 5 * (Date.now() % 4000) + decalage) / 100).toFixed(2);
 }
 
 /** Écoute les lectures du PDF d'une facture (`/invoices/{id}/pdf`). */
@@ -218,7 +179,7 @@ test('AC-1, AC-5, AC-7, AC-10, AC-11 — Journal : facture non émise signalée 
 	await expect(icone).toBeFocused();
 
 	// Erreur 410 (fichier figé disparu) : le message du serveur dans le dialogue, le journal reste affiché.
-	await page.route(`**/api/v1/invoices/${f.id}/pdf`, (route) =>
+	await page.route(`**/api/v1/invoices/${f.id}/pdf?freeze=false`, (route) =>
 		route.fulfill({
 			status: 410,
 			contentType: 'application/json',
@@ -235,7 +196,7 @@ test('AC-1, AC-5, AC-7, AC-10, AC-11 — Journal : facture non émise signalée 
 		await expect(dialog(page)).toHaveCount(0);
 		await expect(icone).toBeVisible();
 	} finally {
-		await page.unroute(`**/api/v1/invoices/${f.id}/pdf`);
+		await page.unroute(`**/api/v1/invoices/${f.id}/pdf?freeze=false`);
 	}
 });
 

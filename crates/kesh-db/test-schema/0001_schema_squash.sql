@@ -1,6 +1,6 @@
 -- SQUASH DU SCHÉMA DE TEST — Story 22-5 (#251). GÉNÉRÉ, NE PAS ÉDITER.
 -- Régénérer : scripts/regen-test-schema.sh
--- Équivalent des 116 migrations de crates/kesh-db/migrations/,
+-- Équivalent des 118 migrations de crates/kesh-db/migrations/,
 -- rejouées en UN batch DDL par base éphémère de test.
 --
 -- Le garde-fou crates/kesh-db/tests/test_schema_guard.rs compare ce schéma
@@ -940,6 +940,11 @@ CREATE TABLE `invoices` (
   `supply_country` char(2) DEFAULT NULL COMMENT 'Pays du client ou de consommation, figé à la validation',
   `customer_vat_number` varchar(32) DEFAULT NULL COMMENT 'Numéro TVA du client, figé à la validation',
   `reverse_charge` tinyint(1) DEFAULT NULL COMMENT 'Case « autoliquidation par le preneur » : NULL = proposition (brouillon), sinon choix ou valeur figée',
+  `pdf_origin` varchar(8) NOT NULL DEFAULT 'kesh' COMMENT 'Origine du PDF : kesh (rendu par Kesh), external (émis hors de Kesh)',
+  `external_request_sha256` char(64) DEFAULT NULL COMMENT 'Empreinte de la demande de création ; NULL : facture de Kesh',
+  `external_total` decimal(19,4) DEFAULT NULL COMMENT 'Total TVA comprise de l''original',
+  `external_vat_total` decimal(19,4) DEFAULT NULL COMMENT 'TVA de l''original',
+  `external_payment_reference` varchar(140) DEFAULT NULL COMMENT 'Référence de paiement de l''original',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_invoices_number` (`company_id`,`invoice_number`),
   KEY `idx_invoices_company_status` (`company_id`,`status`),
@@ -961,7 +966,9 @@ CREATE TABLE `invoices` (
   CONSTRAINT `chk_invoices_paid_at_after_date` CHECK (`paid_at` is null or cast(`paid_at` as date) >= `date` - interval 1 day),
   CONSTRAINT `chk_invoices_frozen_pdf` CHECK (`pdf_storage_path` is null and `pdf_sha256` is null and `pdf_frozen_at` is null and `pdf_language` is null or `pdf_storage_path` is not null and `pdf_sha256` is not null and `pdf_frozen_at` is not null and `pdf_language` is not null and char_length(`pdf_sha256`) = 64 and cast(`pdf_language` as char charset binary) in (cast('FR' as char charset binary),cast('DE' as char charset binary),cast('IT' as char charset binary),cast('EN' as char charset binary))),
   CONSTRAINT `chk_invoices_vat_rounding` CHECK (cast(`vat_rounding` as char charset binary) in (cast('per_line' as char charset binary),cast('per_rate' as char charset binary))),
-  CONSTRAINT `chk_invoices_supply_country` CHECK (`supply_country` is null or cast(`supply_country` as char charset binary) regexp '^[A-Z]{2}$')
+  CONSTRAINT `chk_invoices_supply_country` CHECK (`supply_country` is null or cast(`supply_country` as char charset binary) regexp '^[A-Z]{2}$'),
+  CONSTRAINT `chk_invoices_pdf_origin` CHECK (cast(`pdf_origin` as char charset binary) in (cast('kesh' as char charset binary),cast('external' as char charset binary))),
+  CONSTRAINT `chk_invoices_external` CHECK (`external_request_sha256` is null and `external_total` is null and `external_vat_total` is null and `external_payment_reference` is null or `external_request_sha256` is not null and `external_total` is not null and `external_vat_total` is not null and `invoice_number` is not null and cast(`pdf_origin` as char charset binary) = cast('external' as char charset binary))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `journal_entries`;

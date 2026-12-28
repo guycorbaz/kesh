@@ -19,6 +19,7 @@ import {
 	texteDAvertissement,
 	type DocumentWarning,
 } from './invoice-warnings';
+import { formatInvoiceTotal } from './invoice-helpers';
 import { clePiece, prendre, retenir } from './invoice-warnings.svelte';
 import { aLaDate, jeuSuisse, par } from '$lib/features/vat-codes/jeu-suisse.test-helper';
 
@@ -327,8 +328,28 @@ describe('texteDAvertissement (AC-8)', () => {
 				// Story 87-8 : le statut TVA de la facture validée, une raison par entrée.
 				'VAT_STATUS_TO_CONFIRM/not_registered',
 				'VAT_STATUS_TO_CONFIRM/year_not_set',
+				// Story 115-3b (#1609) : la facture émise ailleurs.
+				'INVOICE_EXTERNAL_VAT_DIFFERENCE',
+				'INVOICE_ORIGINAL_PDF_MISSING',
 			].sort(),
 		);
+	});
+});
+
+// Story 115-3b (#1609) — la facture émise ailleurs, créée par l'API.
+describe('texteDAvertissement — facture émise ailleurs (115-3b)', () => {
+	it('l’écart de TVA donne les deux montants, l’original le premier', () => {
+		const w: DocumentWarning = {
+			code: 'INVOICE_EXTERNAL_VAT_DIFFERENCE',
+			details: { vatTotal: '1002.46', computedVat: '1002.45' },
+		};
+		const t = texteDAvertissement(w, CTX);
+		expect(t).toContain(`origine (CHF ${formatInvoiceTotal('1002.46')})`);
+		expect(t).toContain(`calcule (CHF ${formatInvoiceTotal('1002.45')})`);
+	});
+
+	it('l’original absent invite à le joindre', () => {
+		expect(texteDAvertissement({ code: 'INVOICE_ORIGINAL_PDF_MISSING' }, CTX)).toContain('Joignez-le');
 	});
 });
 

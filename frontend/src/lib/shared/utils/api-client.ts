@@ -697,6 +697,11 @@ export const apiClient = {
 		return request<T>(url, { method: 'POST', body: form }, false, call);
 	},
 
+	/** PUT avec body `FormData` : le jumeau de `postFormData` (Story 115-2b). */
+	putFormData<T>(url: string, form: FormData, call?: CallOptions): Promise<T> {
+		return request<T>(url, { method: 'PUT', body: form }, false, call);
+	},
+
 	/**
 	 * PUT JSON. `call` (Story 87-5b) : `{ retry: false }` pour un geste qui écrit — une méthode
 	 * non idempotente n'est de toute façon jamais rejouée ; le paramètre le dit à l'appel.

@@ -648,6 +648,13 @@ pub fn serialize_invoices_csv<W: Write>(rows: &[Invoice], writer: W) -> Result<(
         "customer_vat_number",
         // Story 85-6b1 : la case d'autoliquidation, en fin de ligne.
         "reverse_charge",
+        // Story 115-1 : l'origine du PDF, `kesh` ou `external`, en fin de ligne.
+        "pdf_origin",
+        // Story 115-3b : la facture émise ailleurs, en fin de ligne.
+        "external_request_sha256",
+        "external_total",
+        "external_vat_total",
+        "external_payment_reference",
     ])
     .map_err(|e| map_csv_err("invoices", e))?;
     for i in rows {
@@ -685,6 +692,13 @@ pub fn serialize_invoices_csv<W: Write>(rows: &[Invoice], writer: W) -> Result<(
             fmt_opt_str(&i.customer_vat_number),
             // Story 85-6b1 : vide pour `NULL`, `true`/`false` sinon.
             fmt_opt_bool(i.reverse_charge),
+            // Story 115-1.
+            i.pdf_origin.as_str().to_string(),
+            // Story 115-3b.
+            fmt_opt_str(&i.external_request_sha256),
+            fmt_opt_decimal_scale(i.external_total, DEC_19_4),
+            fmt_opt_decimal_scale(i.external_vat_total, DEC_19_4),
+            fmt_opt_str(&i.external_payment_reference),
         ])
         .map_err(|e| map_csv_err("invoices", e))?;
     }
@@ -2959,6 +2973,11 @@ mod tests {
             pdf_sha256: Some("ab".repeat(32)),
             pdf_frozen_at: Some(naive_dt(2026, 6, 2, 9, 29, 0)),
             pdf_language: Some("DE".into()),
+            pdf_origin: kesh_db::entities::PdfOrigin::External,
+            external_request_sha256: Some("cd".repeat(32)),
+            external_total: Some(dec!(1234.55)),
+            external_vat_total: Some(dec!(92.5)),
+            external_payment_reference: Some("RF18539007547034".into()),
             vat_rounding: Default::default(),
             supply_country: None,
             customer_vat_number: None,
@@ -3106,7 +3125,7 @@ mod tests {
     /// Garde anti-dérive (#262) : le header DOIT lister les colonnes de la struct
     /// `Invoice`, dans l'ordre — **toutes sauf une** : `pdf_storage_path`
     /// (Story 25-6-b), exemptée parce qu'elle se dérive de `pdf_sha256` et ne
-    /// désigne qu'un fichier du serveur. 27 colonnes sur 28 (Story 85-6b1 :
+    /// désigne qu'un fichier du serveur. 32 colonnes sur 33 (Story 115-3b :
     /// recompté depuis la struct). Tout `ADD COLUMN` répercuté dans la
     /// struct force la mise à jour de l'export ET de ce test — symétrique de la
     /// discipline P5 (audit idempotence). Empêche qu'un champ (comme `emailed_*` /
@@ -3123,7 +3142,8 @@ mod tests {
              payment_terms;total_amount;rounding_amount;journal_entry_id;paid_at;emailed_at;emailed_to;\
              project_id;dunning_paused_at;dunning_paused_note;pdf_sha256;pdf_frozen_at;\
              pdf_language;version;created_at;updated_at;vat_rounding;supply_country;\
-             customer_vat_number;reverse_charge"
+             customer_vat_number;reverse_charge;pdf_origin;external_request_sha256;\
+             external_total;external_vat_total;external_payment_reference"
         );
     }
 
@@ -3193,7 +3213,9 @@ mod tests {
                     "price_display",
                 ],
             ),
-            // Story 85-6b1 : la case et l'attribut d'autoliquidation, en fin de ligne.
+            // Story 85-6b1 : la case et l'attribut d'autoliquidation, en fin de ligne ;
+            // Story 115-1 : l'origine du PDF des factures ; Story 115-3b : la facture
+            // émise ailleurs.
             (
                 "invoices",
                 entete(|b| serialize_invoices_csv(&[], b).unwrap()),
@@ -3202,6 +3224,11 @@ mod tests {
                     "supply_country",
                     "customer_vat_number",
                     "reverse_charge",
+                    "pdf_origin",
+                    "external_request_sha256",
+                    "external_total",
+                    "external_vat_total",
+                    "external_payment_reference",
                 ],
             ),
             (
@@ -3266,6 +3293,13 @@ mod tests {
         assert!(
             !row.contains(&format!("{sha}.pdf")),
             "pdf_storage_path ne doit pas sortir: {row}"
+        );
+        assert!(
+            row.ends_with(&format!(
+                ";external;{};1234.5500;92.5000;RF18539007547034",
+                "cd".repeat(32)
+            )),
+            "origine du PDF ou facture émise ailleurs manquante: {row}"
         );
     }
 

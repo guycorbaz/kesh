@@ -737,7 +737,12 @@ const SUFFIXES = ['Label', 'Text', 'Display'];
 // Story 87-7b1 : − `sideLabel` (`vat-mode-transition-labels.ts`, retiré avec le signalement) = **288**, `conforme` **262**.
 // Story 41-5 : + 3 (libellés et phrases des pièces d'une écriture, tous par `i18nMsg`). Base commune des Epics 86,
 // 87 et 41 (epic/115-base-tva) : les deux côtés gardés ; 288 + 3 = **291**, `conforme` **265**, `ecartee` **26**.
-const CANDIDATES_ATTENDUES = 291;
+// Stories 115-2a et 115-3a (#1609) : + `notIssuedInvoiceText` et `missingOriginalText` (`i18nMsg`) = **293**, `conforme` **267**,
+// relevés par la garde (« expected 293 to be 291 »).
+// Story 115-2b (#1609) : + 2, les libellés du PDF d'origine et du refus d'un fichier = **295**, `conforme` **269**.
+// Story 115-4 (#1609) : + 10 dans `external-invoice.ts`, dont une écartée (`comparedText`, le cadratin d'un montant
+// absent), puis + 3 à ses revues (`chooseLabel`, `pdfLabel`, `filledText`) = **308**, `conforme` **281**, `ecartee` **27**, relevés par la garde.
+const CANDIDATES_ATTENDUES = 308;
 
 /** Les trois délimiteurs de littéral en JS/TS. */
 const QUOTES = ["'", '"', '`'];
@@ -1254,7 +1259,7 @@ describe('libellés en dur — l’angle mort #255', () => {
 			else if (c.retours.length > 0) classes.ecartee += 1;
 			else classes.conforme += 1;
 		}
-		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 26, conforme: 265 });
+		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 27, conforme: 281 });
 		// La somme est recalculée depuis les classes, jamais depuis le total qu'elle contrôle.
 		const somme = Object.values(classes).reduce((a, b) => a + b, 0);
 		expect(somme).toBe(CANDIDATES_ATTENDUES);

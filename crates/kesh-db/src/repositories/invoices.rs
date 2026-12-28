@@ -19,7 +19,7 @@
 //!   l'atomicité snapshot + check statut + DELETE. Détails du lock-ordering
 //!   d'`update()` dans son docblock fonction.
 
-use chrono::{NaiveDate, NaiveDateTime};
+use chrono::{Datelike, NaiveDate, NaiveDateTime};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 use sqlx::QueryBuilder;
@@ -27,11 +27,15 @@ use sqlx::mysql::MySqlPool;
 use sqlx::{MySql, Transaction};
 
 use kesh_core::accounting::VatRounding;
+use kesh_core::accounting::piece_externe::{ComparaisonExterne, comparer};
 use kesh_core::accounting::pied::{ArrondiPied, LignePied, Pied, pied};
+use kesh_core::invoice_format;
 use kesh_core::listing::SortDirection;
 
 use crate::entities::audit_log::{Acteur, NewAuditLogEntry};
-use crate::entities::invoice::{Invoice, InvoiceLine, InvoiceUpdate, NewInvoice, NewInvoiceLine};
+use crate::entities::invoice::{
+    ExternalOriginal, Invoice, InvoiceLine, InvoiceUpdate, NewInvoice, NewInvoiceLine, PdfOrigin,
+};
 use crate::errors::{DbError, NumberedDocument, UnvalidationBlocker, map_db_error};
 use crate::repositories::audit_log;
 use crate::repositories::company_invoice_settings::{DesignatedRole, GeneratedLines};
@@ -93,7 +97,8 @@ macro_rules! invoice_columns {
         "id, company_id, contact_id, invoice_number, status, date, due_date, payment_terms, \
          total_amount, rounding_amount, journal_entry_id, paid_at, emailed_at, emailed_to, project_id, \
          dunning_paused_at, dunning_paused_note, pdf_storage_path, pdf_sha256, pdf_frozen_at, \
-         pdf_language, vat_rounding, supply_country, customer_vat_number, reverse_charge, version, \
+         pdf_language, pdf_origin, external_request_sha256, external_total, external_vat_total, \
+         external_payment_reference, vat_rounding, supply_country, customer_vat_number, reverse_charge, version, \
          created_at, updated_at"
     };
 }
@@ -137,7 +142,7 @@ fn invoice_snapshot_json(inv: &Invoice, lines: &[InvoiceLine]) -> serde_json::Va
             })
         })
         .collect();
-    serde_json::json!({
+    let mut snapshot = serde_json::json!({
         "id": inv.id,
         "companyId": inv.company_id,
         "contactId": inv.contact_id,
@@ -157,6 +162,9 @@ fn invoice_snapshot_json(inv: &Invoice, lines: &[InvoiceLine]) -> serde_json::Va
         // Story 25-6-b (#387) : l'empreinte du PDF figé. Au snapshot « avant »
         // d'une dévalidation, c'est la trace du document détaché (AC 5).
         "pdfSha256": inv.pdf_sha256,
+        // Story 115-1 : un PDF d'origine reste après la dévalidation, celui de
+        // Kesh se détache. L'origine dit lequel des deux s'est produit.
+        "pdfOrigin": inv.pdf_origin.as_str(),
         // Story 85-2 : la règle d'arrondi figée, le pays et le numéro TVA du
         // client figés à la validation (85-4a).
         "vatRounding": inv.vat_rounding.as_str(),
@@ -166,7 +174,21 @@ fn invoice_snapshot_json(inv: &Invoice, lines: &[InvoiceLine]) -> serde_json::Va
         "reverseCharge": inv.reverse_charge,
         "version": inv.version,
         "lines": lines_json,
-    })
+    });
+    // Story 115-3b : l'original d'une facture émise ailleurs, absent des autres.
+    if let (Some(sha256), Some(total), Some(vat_total)) = (
+        &inv.external_request_sha256,
+        inv.external_total,
+        inv.external_vat_total,
+    ) {
+        snapshot["external"] = serde_json::json!({
+            "requestSha256": sha256,
+            "totalInclVat": total.to_string(),
+            "vatTotal": vat_total.to_string(),
+            "paymentReference": inv.external_payment_reference,
+        });
+    }
+    snapshot
 }
 
 /// Colonne de tri pour la liste des factures (whitelist anti-injection).
@@ -472,6 +494,49 @@ pub fn pied_de_facture(invoice: &Invoice, lines: &[InvoiceLine]) -> Result<Pied,
     )
 }
 
+/// Les montants de l'original d'une facture **créée comme émise ailleurs** (Story
+/// 115-3b), comparés au brut de ses lignes : la création, la validation et la
+/// lecture passent toutes ici. `None` pour une facture de Kesh.
+pub fn comparaison_externe(
+    invoice: &Invoice,
+    lines: &[InvoiceLine],
+) -> Result<Option<ComparaisonExterne>, DbError> {
+    let (Some(total), Some(tva)) = (invoice.external_total, invoice.external_vat_total) else {
+        return Ok(None);
+    };
+    let pied = pied_des_lignes(
+        &lines.iter().map(ligne_pied_de_facture).collect::<Vec<_>>(),
+        invoice.vat_rounding,
+        ArrondiPied::Fige(Decimal::ZERO),
+    )?;
+    let taxees = lines
+        .iter()
+        .filter(|l| l.line_total > Decimal::ZERO && l.vat_rate > Decimal::ZERO)
+        .count();
+    Ok(Some(comparer(&pied, taxees, total, tva)))
+}
+
+/// La comparaison si ses écarts sont admis, sinon le refus.
+fn exiger_les_ecarts_admis(c: &ComparaisonExterne) -> Result<(), DbError> {
+    if c.refus.is_some() {
+        return Err(DbError::InvoiceExternalMismatch(c.clone()));
+    }
+    Ok(())
+}
+
+/// L'avertissement d'un écart de TVA admis : l'écriture porte la TVA de Kesh.
+fn avertissement_tva_externe(c: &ComparaisonExterne) -> Option<serde_json::Value> {
+    (!c.ecart_tva().is_zero()).then(|| {
+        serde_json::json!({
+            "code": "INVOICE_EXTERNAL_VAT_DIFFERENCE",
+            "details": {
+                "vatTotal": kesh_core::types::format_two_decimals(c.tva_originale),
+                "computedVat": kesh_core::types::format_two_decimals(c.tva_calculee),
+            },
+        })
+    })
+}
+
 /// Le pied d'un avoir, selon sa règle (recopiée de sa facture, C-0-6) et son
 /// arrondi recopié (AC-13).
 pub fn pied_d_avoir(
@@ -542,6 +607,9 @@ pub struct InvoiceListItem {
     /// payée la Story 21-5a sur le struct `Invoice`.
     pub dunning_paused_at: Option<NaiveDateTime>,
     pub dunning_paused_note: Option<String>,
+    /// Story 115-3b — créée comme émise ailleurs. `pdf_origin` ne le dit pas : une
+    /// facture de Kesh peut avoir reçu son original.
+    pub created_as_external: bool,
     pub version: i32,
     pub created_at: NaiveDateTime,
     pub updated_at: NaiveDateTime,
@@ -983,6 +1051,39 @@ pub async fn create_avec_avertissements(
     new: NewInvoice,
     avertissements: &[serde_json::Value],
 ) -> Result<(Invoice, Vec<InvoiceLine>), DbError> {
+    let (facture, lignes, _) =
+        inserer_un_brouillon(pool, acteur, new, None, avertissements.to_vec()).await?;
+    Ok((facture, lignes))
+}
+
+/// Crée le brouillon d'une facture **émise ailleurs** (Story 115-3b, refs #1609) :
+/// le même chemin que [`create`], avec le numéro, les montants et la règle
+/// d'arrondi de l'original, comparés aux lignes avant d'être gardés. Rend aussi
+/// les avertissements, celui de l'écart de TVA compris.
+///
+/// # Errors
+/// - [`DbError::InvoiceExternalMismatch`] : un écart hors de sa borne, rien d'écrit ;
+/// - [`DbError::UniqueConstraintViolation`] sur `uq_invoices_number`
+///   ([`DbError::names_unique_key`]) : le numéro est pris. À l'appelant de relire
+///   la facture ([`find_by_number`]) et de dire si c'est la même demande.
+pub async fn create_external(
+    pool: &MySqlPool,
+    acteur: Acteur,
+    new: NewInvoice,
+    original: ExternalOriginal,
+    avertissements: &[serde_json::Value],
+) -> Result<(Invoice, Vec<InvoiceLine>, Vec<serde_json::Value>), DbError> {
+    inserer_un_brouillon(pool, acteur, new, Some(original), avertissements.to_vec()).await
+}
+
+/// Le corps commun de [`create_avec_avertissements`] et de [`create_external`].
+async fn inserer_un_brouillon(
+    pool: &MySqlPool,
+    acteur: Acteur,
+    new: NewInvoice,
+    original: Option<ExternalOriginal>,
+    mut avertissements: Vec<serde_json::Value>,
+) -> Result<(Invoice, Vec<InvoiceLine>, Vec<serde_json::Value>), DbError> {
     if new.lines.is_empty() {
         // Défense en profondeur : le handler pré-valide (400 INVALID_INPUT).
         // Ici `Invariant` signale un appel incorrect du repository (bug interne).
@@ -1045,8 +1146,10 @@ pub async fn create_avec_avertissements(
 
     let result = sqlx::query(
         "INSERT INTO invoices (company_id, contact_id, date, due_date, payment_terms, \
-         total_amount, project_id, vat_rounding, reverse_charge) \
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+         total_amount, project_id, vat_rounding, reverse_charge, invoice_number, pdf_origin, \
+         external_request_sha256, external_total, external_vat_total, \
+         external_payment_reference) \
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(new.company_id)
     .bind(new.contact_id)
@@ -1058,9 +1161,29 @@ pub async fn create_avec_avertissements(
     // Story 85-2 (C-2-6) : la règle d'arrondi n'est écrite QUE par cet
     // `INSERT` ; `supply_country` et `customer_vat_number` restent NULL
     // (posés par la validation, 85-4a).
-    .bind(new.vat_rounding.as_str())
+    // Story 115-3b : celle de l'original l'emporte.
+    .bind(
+        original
+            .as_ref()
+            .map_or(new.vat_rounding, |o| o.vat_rounding)
+            .as_str(),
+    )
     // Story 85-6b1 : la case du brouillon, telle quelle (`NULL` = proposition).
     .bind(new.reverse_charge)
+    // Story 115-3b : `NULL` et `kesh` pour une facture de Kesh, comme les défauts
+    // de la base.
+    .bind(original.as_ref().map(|o| &o.number))
+    .bind(
+        match original {
+            Some(_) => PdfOrigin::External,
+            None => PdfOrigin::Kesh,
+        }
+        .as_str(),
+    )
+    .bind(original.as_ref().map(|o| &o.request_sha256))
+    .bind(original.as_ref().map(|o| o.total))
+    .bind(original.as_ref().map(|o| o.vat_total))
+    .bind(original.as_ref().and_then(|o| o.payment_reference.as_ref()))
     .execute(&mut *tx)
     .await
     .map_err(map_db_error)?;
@@ -1090,8 +1213,17 @@ pub async fn create_avec_avertissements(
         .await
         .map_err(map_db_error)?;
 
+    // Story 115-3b : les montants de l'original face aux lignes écrites.
+    if let Some(c) = comparaison_externe(&invoice, &lines)? {
+        if let Err(e) = exiger_les_ecarts_admis(&c) {
+            tx.rollback().await.map_err(map_db_error)?;
+            return Err(e);
+        }
+        avertissements.extend(avertissement_tva_externe(&c));
+    }
+
     let mut details = invoice_snapshot_json(&invoice, &lines);
-    super::sale_documents_vat::avec_avertissements(&mut details, avertissements);
+    super::sale_documents_vat::avec_avertissements(&mut details, &avertissements);
     if let Err(e) = audit_log::insert_in_tx(
         &mut tx,
         NewAuditLogEntry::par(
@@ -1109,7 +1241,77 @@ pub async fn create_avec_avertissements(
     }
 
     tx.commit().await.map_err(map_db_error)?;
-    Ok((invoice, lines))
+    Ok((invoice, lines, avertissements))
+}
+
+/// La facture qui porte ce numéro dans la société (Story 115-3b), comparé comme
+/// `uq_invoices_number` : ni la casse, ni les accents ne distinguent.
+pub async fn find_by_number(
+    pool: &MySqlPool,
+    company_id: i64,
+    number: &str,
+) -> Result<Option<Invoice>, DbError> {
+    sqlx::query_as::<_, Invoice>(&format!(
+        "SELECT {INVOICE_COLUMNS} FROM invoices WHERE company_id = ? AND invoice_number = ?"
+    ))
+    .bind(company_id)
+    .bind(number)
+    .fetch_optional(pool)
+    .await
+    .map_err(map_db_error)
+}
+
+/// Le format de numéros de la société, s'il rendrait `number` à une **prochaine**
+/// facture de Kesh (Story 115-3b) : pour un de ses exercices, à son prochain rang
+/// ou plus loin ([`invoice_format::renders_from`]). L'année de `date`, celle d'avant
+/// et celle d'après comptent aussi, prises comme nom d'exercice, tant que des
+/// exercices n'en couvrent pas tous les jours : un exercice peut encore y commencer.
+/// Lecture sans verrou ni écriture, aucun numéro consommé.
+pub async fn number_format_reaching(
+    pool: &MySqlPool,
+    company_id: i64,
+    number: &str,
+    date: NaiveDate,
+) -> Result<Option<String>, DbError> {
+    use crate::repositories::company_invoice_settings as reglages;
+    let format = reglages::find_by_company(pool, company_id)
+        .await?
+        .map_or_else(
+            || reglages::DEFAULT_INVOICE_NUMBER_FORMAT.to_string(),
+            |s| s.invoice_number_format,
+        );
+    let exercices: Vec<(String, NaiveDate, NaiveDate, i64)> = sqlx::query_as(
+        "SELECT f.name, f.start_date, f.end_date, COALESCE(s.next_number, 1) \
+         FROM fiscal_years f \
+         LEFT JOIN invoice_number_sequences s \
+           ON s.fiscal_year_id = f.id AND s.company_id = f.company_id \
+         WHERE f.company_id = ?",
+    )
+    .bind(company_id)
+    .fetch_all(pool)
+    .await
+    .map_err(map_db_error)?;
+    let atteint = |annee: i32, nom: &str, rang: i64| {
+        invoice_format::renders_from(&format, annee, nom, rang, number)
+    };
+    let a_un_jour_libre = |annee: i32| {
+        NaiveDate::from_ymd_opt(annee, 1, 1).is_some_and(|premier| {
+            premier
+                .iter_days()
+                .take_while(|j| j.year() == annee)
+                .any(|j| {
+                    !exercices
+                        .iter()
+                        .any(|(_, debut, fin, _)| (*debut..=*fin).contains(&j))
+                })
+        })
+    };
+    let pris = exercices
+        .iter()
+        .any(|(nom, debut, _, rang)| atteint(debut.year(), nom, *rang))
+        || (date.year() - 1..=date.year() + 1)
+            .any(|annee| atteint(annee, &annee.to_string(), 1) && a_un_jour_libre(annee));
+    Ok(pris.then_some(format))
 }
 
 /// Verrouille et retourne une facture scopée company, sous tx (`SELECT … FOR UPDATE`).
@@ -1292,6 +1494,7 @@ pub async fn list_by_company_paginated(
          i.total_amount, {ttc} AS total_ttc, \
          {settled} AS amount_settled, {due} AS amount_due, \
          i.paid_at, i.dunning_paused_at, i.dunning_paused_note, \
+         i.external_request_sha256 IS NOT NULL AS created_as_external, \
          i.version, i.created_at, i.updated_at \
          FROM invoices i INNER JOIN contacts c ON c.id = i.contact_id {joins}",
         ttc = INVOICE_TTC_DERIVED_SQL,
@@ -1488,8 +1691,43 @@ fn is_no_op_change(
     })
 }
 
+/// L'enregistrement `changes` contredit-il le PDF **d'origine** du brouillon
+/// `avant` (Story 115-1) ? Oui si le client, la date ou un montant change :
+/// base ou TVA d'un taux, au pied de la facture. Le libellé, le compte de
+/// produit, le code TVA, l'échéance, les conditions et le projet ne disent ni à
+/// qui, ni quand, ni combien. Toujours `false` pour une facture de Kesh, dont le
+/// PDF s'est déjà détaché à la dévalidation.
+fn contredit_l_original(
+    avant: &Invoice,
+    lignes_avant: &[InvoiceLine],
+    changes: &InvoiceUpdate,
+    lignes_apres: &[InvoiceLine],
+) -> Result<bool, DbError> {
+    if avant.pdf_origin != PdfOrigin::External {
+        return Ok(false);
+    }
+    if avant.contact_id != changes.contact_id || avant.date != changes.date {
+        return Ok(true);
+    }
+    let montants = |lignes: &[InvoiceLine]| -> Result<Vec<_>, DbError> {
+        let pied = pied_de_facture(avant, lignes)?;
+        Ok(pied
+            .par_taux
+            .into_iter()
+            .map(|t| (t.taux, t.net, t.tva))
+            .collect())
+    };
+    Ok(montants(lignes_avant)? != montants(lignes_apres)?)
+}
+
 /// Met à jour une facture brouillon : replace-all sur les lignes +
 /// recalcul `total_amount` + audit wrapper `{before, after}`.
+///
+/// **PDF d'origine** (Story 115-1) : une correction qui le contredit
+/// ([`contredit_l_original`]) le détache, sans quoi l'envoi porterait au client
+/// un document que les livres ne disent plus. `pdf_origin` reste `external` :
+/// Kesh ne rend rien à sa place tant qu'un original n'est pas joint. L'empreinte
+/// détachée est au « avant » de l'audit, le fichier reste sur le disque.
 ///
 /// **Ordre des locks (canonique, KF-020 #49 closed)** :
 ///
@@ -1614,8 +1852,12 @@ pub async fn update_avec_avertissements(
     // numérotée **est** celui qui a émis son numéro.
     //
     // ⚠️ Un brouillon **sans** numéro n'est pas concerné : rien n'a encore été
-    // émis, et le déplacer est légitime.
-    if before_invoice.invoice_number.is_some() && changes.date != before_invoice.date {
+    // émis, et le déplacer est légitime. Ni une facture créée comme émise ailleurs
+    // (Story 115-3b) : son numéro ne vient d'aucun compteur de Kesh.
+    if before_invoice.invoice_number.is_some()
+        && before_invoice.external_request_sha256.is_none()
+        && changes.date != before_invoice.date
+    {
         let fy_avant =
             super::fiscal_years::find_covering_date_in_tx(&mut tx, company_id, before_invoice.date)
                 .await;
@@ -1723,10 +1965,15 @@ pub async fn update_avec_avertissements(
     };
 
     let total = compute_total(&changes.lines);
+    let detacher = contredit_l_original(&before_invoice, &before_lines, &changes, &new_lines)?;
 
     let rows = sqlx::query(
         "UPDATE invoices SET contact_id = ?, date = ?, due_date = ?, payment_terms = ?, \
-         total_amount = ?, project_id = ?, reverse_charge = ?, version = version + 1 \
+         total_amount = ?, project_id = ?, reverse_charge = ?, \
+         pdf_storage_path = IF(?, NULL, pdf_storage_path), \
+         pdf_sha256 = IF(?, NULL, pdf_sha256), \
+         pdf_frozen_at = IF(?, NULL, pdf_frozen_at), \
+         pdf_language = IF(?, NULL, pdf_language), version = version + 1 \
          WHERE id = ? AND company_id = ? AND version = ? AND status = 'draft'",
     )
     .bind(changes.contact_id)
@@ -1736,6 +1983,10 @@ pub async fn update_avec_avertissements(
     .bind(total)
     .bind(changes.project_id)
     .bind(changes.reverse_charge)
+    .bind(detacher)
+    .bind(detacher)
+    .bind(detacher)
+    .bind(detacher)
     .bind(id)
     .bind(company_id)
     .bind(expected_version)
@@ -2112,6 +2363,10 @@ pub async fn unvalidate(
         // sur le disque. À la revalidation, le premier rendu fige un nouveau
         // document.
         //
+        // Story 115-1 (AC7) : un PDF d'ORIGINE, lui, RESTE. Kesh ne l'a pas
+        // produit et ne pourrait pas le refaire. Un brouillon peut donc porter un PDF ;
+        // une correction qui le contredit le détache ([`contredit_l_original`]).
+        //
         // Story 85-4a (AC-12) : le pays et le numéro TVA du client, figés à la
         // validation, repassent à `NULL` dans ce même `UPDATE` unique.
         // Story 85-6b1 (C-6b-6) : `reverse_charge` n'est **pas** touchée — la case
@@ -2119,8 +2374,12 @@ pub async fn unvalidate(
         // (C-6b-7), seul un `null` explicite la remet à la proposition.
         let rows = sqlx::query(
             "UPDATE invoices SET status = 'draft', journal_entry_id = NULL, \
-             rounding_amount = 0, pdf_storage_path = NULL, pdf_sha256 = NULL, \
-             pdf_frozen_at = NULL, pdf_language = NULL, supply_country = NULL, \
+             rounding_amount = 0, \
+             pdf_storage_path = IF(pdf_origin = 'external', pdf_storage_path, NULL), \
+             pdf_sha256 = IF(pdf_origin = 'external', pdf_sha256, NULL), \
+             pdf_frozen_at = IF(pdf_origin = 'external', pdf_frozen_at, NULL), \
+             pdf_language = IF(pdf_origin = 'external', pdf_language, NULL), \
+             supply_country = NULL, \
              customer_vat_number = NULL, version = version + 1 \
              WHERE id = ? AND company_id = ? AND version = ? AND status = 'validated'",
         )
@@ -2732,7 +2991,6 @@ pub async fn validate_invoice_confirmed(
     use crate::repositories::{
         company_invoice_settings, fiscal_years, invoice_number_sequences, journal_entries,
     };
-    use kesh_core::invoice_format;
 
     let mut tx = pool.begin().await.map_err(map_db_error)?;
 
@@ -2825,20 +3083,36 @@ pub async fn validate_invoice_confirmed(
         // Story 85-3 (AC-8) : le pied de la pièce, selon SA règle (figée à la
         // création, C-3-2), arrondi CALCULÉ sur son brut — celui que la
         // validation fige et que l'écriture, la QR et le PDF reprennent.
-        let pied_valide = pied_des_lignes(
+        //
+        // Story 115-3b : une facture émise ailleurs ne suit aucun réglage de la
+        // société. Son total est celui de l'original ; l'écart admis avec les lignes
+        // devient son arrondi, un écart plus grand refuse.
+        let externe = comparaison_externe(&invoice_before, &lines_before)?;
+        let mut pied_valide = pied_des_lignes(
             &lines_before
                 .iter()
                 .map(ligne_pied_de_facture)
                 .collect::<Vec<_>>(),
             invoice_before.vat_rounding,
-            ArrondiPied::Calcule {
-                actif: settings.round_to_5_centimes,
+            match externe {
+                Some(_) => ArrondiPied::Fige(Decimal::ZERO),
+                None => ArrondiPied::Calcule {
+                    actif: settings.round_to_5_centimes,
+                },
             },
         )?;
-        let rounding_amount = pied_valide.arrondi;
         if pied_valide.total.is_zero() {
             return Err(DbError::InvalidInput("invoiceTotalZero".into()));
         }
+        if let Some(c) = &externe {
+            exiger_les_ecarts_admis(c)?;
+            pied_valide = pied_valide.avec_arrondi(c.arrondi());
+            // Un original à 0.00 sur des lignes de 0.02 : aucune créance à écrire.
+            if pied_valide.total.is_zero() {
+                return Err(DbError::InvalidInput("invoiceTotalZero".into()));
+            }
+        }
+        let rounding_amount = pied_valide.arrondi;
         // (2 bis'') Story 25-4-e (#495) — le montant minimum, comparé au total
         // ARRONDI (celui que le client paiera ; le brut si l'arrondi est désactivé),
         // avant de réclamer un compte d'arrondi. Égal au seuil : accepté.
@@ -2847,7 +3121,9 @@ pub async fn validate_invoice_confirmed(
         // total garde jusqu'à quatre décimales, et 4.995 aurait été refusé sous un
         // seuil de 5.00 avec un message affichant « 5.00 inférieur à 5.00 ». Le
         // montant comparé est celui que le client paie, et celui que le message nomme.
-        if let Some(minimum) = settings.minimum_invoice_amount {
+        if let Some(minimum) = settings.minimum_invoice_amount
+            && externe.is_none()
+        {
             let total = kesh_core::types::Money::new(pied_valide.total)
                 .round_to_centimes()
                 .amount();
@@ -3159,6 +3435,13 @@ pub async fn validate_invoice_confirmed(
         // `VAT_DOCUMENT_NOT_CODED` pour une année assujettie non servie.
         let mut warnings: Vec<serde_json::Value> =
             avis_statut_tva.iter().map(|a| a.avertissement()).collect();
+        // Story 115-3b : l'écart de TVA admis, et l'original qui manque encore.
+        if let Some(c) = &externe {
+            warnings.extend(avertissement_tva_externe(c));
+            if invoice_before.pdf_sha256.is_none() {
+                warnings.push(serde_json::json!({ "code": "INVOICE_ORIGINAL_PDF_MISSING" }));
+            }
+        }
         let mut generated = match service {
             kesh_core::accounting::vat_lines::ServiceDocumentsCodes::Servi => {
                 generate_coded_invoice_journal_lines(
@@ -3361,6 +3644,7 @@ pub async fn validate_invoice_confirmed(
                 NumberedDocument::Invoice,
                 &settings.invoice_number_format,
                 &fy.name,
+                &invoice_number,
             )
         })?
         .rows_affected();
@@ -3677,16 +3961,19 @@ pub struct FrozenPdf {
 /// Pose le PDF figé d'une facture **non encore figée** (Story 25-6-b, AC 2).
 ///
 /// Un seul `UPDATE` conditionnel, et l'audit `invoice.pdf_frozen` dans la même
-/// transaction — l'empreinte n'existe jamais sans sa trace. Les trois gardes
-/// sont toutes nécessaires :
+/// transaction — l'empreinte n'existe jamais sans sa trace. Les gardes :
 ///
 /// - `pdf_storage_path IS NULL` : un rendu concurrent a pu figer avant nous ;
 ///   on ne remplace jamais un document posé ;
 /// - `status = 'validated'` : une dévalidation (ou un avoir) intercalée entre
-///   le rendu et la pose laisserait sinon un PDF figé sur un brouillon ;
+///   le rendu et la pose laisserait sinon un PDF **de Kesh** figé sur un
+///   brouillon (un brouillon peut porter un PDF d'origine, gardé par
+///   [`unvalidate`]) ;
 /// - `version = expected_version` : la version **lue au rendu** — une
 ///   séquence dévalidation → modification → revalidation passerait la seule
-///   garde de statut et figerait des lignes périmées.
+///   garde de statut et figerait des lignes périmées ;
+/// - `pdf_origin = 'kesh'` : le PDF d'une facture émise hors de Kesh ne se rend
+///   pas (Story 115-1). Une défense : le service refuse avant.
 ///
 /// ⚠️ Le gel **ne touche pas** `version` : une dévalidation ou un avoir lancés
 /// depuis une fiche ouverte avant le téléchargement tomberaient sinon en 409.
@@ -3709,7 +3996,7 @@ pub async fn freeze_pdf(
             "UPDATE invoices SET pdf_storage_path = ?, pdf_sha256 = ?, \
              pdf_frozen_at = NOW(3), pdf_language = ? \
              WHERE id = ? AND company_id = ? AND pdf_storage_path IS NULL \
-             AND status = 'validated' AND version = ?",
+             AND status = 'validated' AND version = ? AND pdf_origin = 'kesh'",
         )
         .bind(&pdf.storage_path)
         .bind(&pdf.sha256)
@@ -3756,11 +4043,48 @@ pub async fn freeze_pdf(
     }
 }
 
+/// Pose le PDF **d'origine** d'une facture (Story 115-1) : les quatre colonnes
+/// du PDF et `pdf_origin = 'external'`. `pdf_frozen_at` est l'instant du dépôt.
+///
+/// Aucune règle ici : l'appelant tient le verrou de la facture
+/// ([`find_scoped_for_update_in_tx`]), a jugé le geste, et écrit l'audit dans la
+/// même transaction. Ne touche pas `version`, comme [`freeze_pdf`].
+///
+/// # Errors
+/// [`DbError::NotFound`] si la facture n'existe pas dans la société.
+pub async fn set_original_pdf_in_tx(
+    tx: &mut Transaction<'_, MySql>,
+    company_id: i64,
+    invoice_id: i64,
+    pdf: &FrozenPdf,
+) -> Result<(), DbError> {
+    let rows = sqlx::query(
+        "UPDATE invoices SET pdf_storage_path = ?, pdf_sha256 = ?, \
+         pdf_frozen_at = NOW(3), pdf_language = ?, pdf_origin = 'external' \
+         WHERE id = ? AND company_id = ?",
+    )
+    .bind(&pdf.storage_path)
+    .bind(&pdf.sha256)
+    .bind(&pdf.language)
+    .bind(invoice_id)
+    .bind(company_id)
+    .execute(&mut **tx)
+    .await
+    .map_err(map_db_error)?
+    .rows_affected();
+    if rows == 1 {
+        Ok(())
+    } else {
+        Err(DbError::NotFound)
+    }
+}
+
 /// Remplace le PDF figé d'une facture dont le fichier a disparu — le geste
 /// d'administrateur de l'arbitrage 7 (Story 25-6-b, AC 3-bis).
 ///
 /// Gardes : `pdf_sha256 = old_sha256` (deux refigeages concurrents, un seul
-/// réussit) et `status = 'validated'` (un avoir intercalé refuse). L'audit
+/// réussit), `status = 'validated'` (un avoir intercalé refuse) et
+/// `pdf_origin = 'kesh'` (un original ne se refait pas, Story 115-1). L'audit
 /// `invoice.pdf_refrozen` porte l'**ancienne** et la **nouvelle** empreinte,
 /// dans la même transaction. Retourne `true` si le remplacement a eu lieu.
 pub async fn refreeze_pdf(
@@ -3779,7 +4103,7 @@ pub async fn refreeze_pdf(
             "UPDATE invoices SET pdf_storage_path = ?, pdf_sha256 = ?, \
              pdf_frozen_at = NOW(3), pdf_language = ? \
              WHERE id = ? AND company_id = ? AND pdf_sha256 = ? \
-             AND status = 'validated'",
+             AND status = 'validated' AND pdf_origin = 'kesh'",
         )
         .bind(&pdf.storage_path)
         .bind(&pdf.sha256)
@@ -3870,6 +4194,7 @@ pub async fn list_for_export(
          i.total_amount, {ttc} AS total_ttc, \
          {settled} AS amount_settled, {due} AS amount_due, \
          i.paid_at, i.dunning_paused_at, i.dunning_paused_note, \
+         i.external_request_sha256 IS NOT NULL AS created_as_external, \
          i.version, i.created_at, i.updated_at \
          FROM invoices i INNER JOIN contacts c ON c.id = i.contact_id {joins}",
         ttc = INVOICE_TTC_DERIVED_SQL,

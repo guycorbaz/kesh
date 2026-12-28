@@ -116,6 +116,10 @@ export interface VatBreakdownLine {
 }
 
 export interface InvoiceResponse {
+	/** Story 115-4 (#1609) — présent sur une facture créée comme émise ailleurs. */
+	external?: ExternalInvoiceResponse;
+	/** Story 115-4 (#1609) — la création demandée avait déjà eu lieu : voici la facture d'alors. */
+	alreadyRecorded?: boolean;
 	id: number;
 	companyId: number;
 	contactId: number;
@@ -161,6 +165,11 @@ export interface InvoiceResponse {
 	 * depuis sa validation.
 	 */
 	pdfFrozenAt: string | null;
+	/**
+	 * Story 115-1 (#1609) — d'où vient le PDF : `kesh` le produit ; `external`, la facture a été émise hors de
+	 * Kesh, et son PDF est celui que le client a reçu. Absent, il se lit `kesh`.
+	 */
+	pdfOrigin?: 'kesh' | 'external';
 	pdfLanguage: string | null;
 	/** Calculé backend (P6 review pass 2). Source unique de vérité pour le badge « en retard ». */
 	isOverdue: boolean;
@@ -328,7 +337,30 @@ export interface UpdateInvoiceSettingsRequest {
 	version: number;
 }
 
+/**
+ * Story 115-4 (#1609) — l'original d'une facture créée comme émise ailleurs, et ce qui le sépare du calcul de
+ * Kesh (original moins Kesh). Montants en chaînes décimales.
+ */
+export interface ExternalInvoiceResponse {
+	totalInclVat: string;
+	vatTotal: string;
+	paymentReference: string | null;
+	totalDifference: string;
+	vatDifference: string;
+}
+
+/** Story 115-4 (#1609) — l'objet `external` d'une création : l'original, tel qu'il est imprimé. */
+export interface ExternalInvoiceRequest {
+	number: string;
+	totalInclVat: string;
+	vatTotal: string;
+	vatRounding: VatRounding;
+	paymentReference?: string;
+}
+
 export interface InvoiceListItemResponse {
+	/** Story 115-4 (#1609) — présent, à `true`, sur une facture créée comme émise ailleurs. */
+	createdAsExternal?: boolean;
 	id: number;
 	companyId: number;
 	contactId: number;
@@ -570,6 +602,8 @@ export type CreateInvoiceLineRequest =
 	| CreateTextInvoiceLineRequest;
 
 export interface CreateInvoiceRequest {
+	/** Story 115-4 (#1609) — la facture a été émise ailleurs ; à la création seulement. */
+	external?: ExternalInvoiceRequest;
 	contactId: number;
 	date: string;
 	dueDate?: string | null;
@@ -634,4 +668,17 @@ export interface EmailPreviewResponse {
 export interface SendInvoiceEmailRequest {
 	subject: string;
 	body: string;
+}
+
+/** La réponse de `PUT /api/v1/invoices/{id}/original-pdf` (Story 115-1). */
+export interface OriginalPdfResponse {
+	invoiceId: number;
+	sha256: string;
+	sizeBytes: number;
+	/** La facture portait déjà ce PDF ; un fichier perdu a été rétabli. */
+	duplicate: boolean;
+	/** Un autre PDF a cédé la place. */
+	replaced: boolean;
+	/** La pièce de l'écriture qui garde l'ancien PDF ; `null` si son fichier manquait ou était altéré. */
+	replacedDocumentId: number | null;
 }

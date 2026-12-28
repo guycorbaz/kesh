@@ -434,6 +434,31 @@ pub const ABSENCES_ADMISES_EPIC_37: &[AbsenceAdmise] = &[
         absence: Absence::Table("journal_entry_documents"),
         migration: 20261225000001,
     },
+    // Story 115-1 (#1609) — l'origine du PDF (`20270110000001_invoice_external`) :
+    // une sauvegarde antérieure se réimporte, chaque facture à `kesh`.
+    AbsenceAdmise {
+        absence: Absence::Colonne("invoices", "pdf_origin"),
+        migration: 20270110000001,
+    },
+    // Story 115-3b (#1609) — la facture émise ailleurs
+    // (`20270111000001_invoice_external_fields`) : une sauvegarde antérieure se
+    // réimporte, aucune facture n'y est créée comme externe.
+    AbsenceAdmise {
+        absence: Absence::Colonne("invoices", "external_request_sha256"),
+        migration: 20270111000001,
+    },
+    AbsenceAdmise {
+        absence: Absence::Colonne("invoices", "external_total"),
+        migration: 20270111000001,
+    },
+    AbsenceAdmise {
+        absence: Absence::Colonne("invoices", "external_vat_total"),
+        migration: 20270111000001,
+    },
+    AbsenceAdmise {
+        absence: Absence::Colonne("invoices", "external_payment_reference"),
+        migration: 20270111000001,
+    },
 ];
 
 /// Première migration de l'Epic 37 : toute entrée de
@@ -1562,6 +1587,7 @@ mod tests {
     /// Le SQL décommenté d'une migration, en majuscules, blancs réduits à un
     /// espace et accents graves retirés — pour y chercher une création.
     fn sql_normalise(sql: &str) -> String {
+        let sql = &sans_litteraux(sql);
         crate::sql_lexical::split_statements(sql)
             .join(";")
             .to_ascii_uppercase()
@@ -1569,6 +1595,26 @@ mod tests {
             .split_whitespace()
             .collect::<Vec<_>>()
             .join(" ")
+    }
+
+    /// Le SQL sans commentaires `--` ni contenu de littéral : le `COMMENT` d'une
+    /// colonne peut porter un point-virgule, que le découpage prendrait pour la
+    /// fin de l'instruction. Une apostrophe doublée ferme et rouvre le littéral.
+    fn sans_litteraux(sql: &str) -> String {
+        let mut dedans = false;
+        sql.lines()
+            .map(|l| l.split("--").next().unwrap_or(""))
+            .collect::<Vec<_>>()
+            .join("\n")
+            .chars()
+            .filter(|c| {
+                if *c == '\'' {
+                    dedans = !dedans;
+                    return true;
+                }
+                !dedans
+            })
+            .collect()
     }
 
     /// Story 37-1 (AC-6) — **la liste close des absences admises est gardée** :

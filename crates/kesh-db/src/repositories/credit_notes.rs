@@ -1393,6 +1393,7 @@ pub async fn create_credit_note(
                 NumberedDocument::CreditNote,
                 &settings.credit_note_number_format,
                 &fy.name,
+                &credit_note_number,
             )
         })?
         .last_insert_id() as i64;

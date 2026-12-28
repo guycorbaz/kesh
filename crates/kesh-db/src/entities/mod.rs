@@ -77,7 +77,7 @@ pub use fiscal_year::{FiscalYear, FiscalYearStatus, NewFiscalYear, RateKind};
 pub use imported_supplier_invoice::{
     DocumentMeta, ImportedSupplierInvoice, NewImportedSupplierInvoice, QrColumns,
 };
-pub use invoice::{Invoice, InvoiceLine, InvoiceUpdate, NewInvoice, NewInvoiceLine};
+pub use invoice::{Invoice, InvoiceLine, InvoiceUpdate, NewInvoice, NewInvoiceLine, PdfOrigin};
 pub use invoice_number_sequence::InvoiceNumberSequence;
 pub use invoice_reminder::{InvoiceReminder, NewInvoiceReminder, ReminderChannel};
 pub use invoice_settlement::{

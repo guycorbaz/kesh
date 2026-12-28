@@ -335,7 +335,8 @@ fn invoice_rank(s: &MatchScore) -> u8 {
 }
 
 /// Une facture porte-t-elle un **indice** d'identité hors du montant — une
-/// référence liée à la facture — sa référence QR, ou son numéro (Story 72-0,
+/// référence liée à la facture — sa référence QR, la référence de l'original si elle
+/// a été émise ailleurs (Story 115-5), ou son numéro (Story 72-0,
 /// `kesh_reconciliation::matching`) — (ou, pour un fournisseur, à sa référence de
 /// paiement), une contrepartie liée au nom de son contact ? Lu sur les
 /// **sous-scores**, jamais sur le total : une facture au montant exact a un

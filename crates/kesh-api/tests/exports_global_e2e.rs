@@ -3569,6 +3569,17 @@ async fn export_global_chaque_colonne_decimal_a_l_echelle_du_schema(pool: MySqlP
         v2,
         v4
     );
+    // Story 115-3b : une facture émise ailleurs, pour ses deux montants.
+    ins!(
+        "INSERT INTO invoices (company_id, contact_id, status, date, total_amount, version, \
+         invoice_number, pdf_origin, external_request_sha256, external_total, external_vat_total) \
+         VALUES (?, ?, 'draft', '2026-05-01', 0, 1, 'EXT-DECIMAL-1', 'external', REPEAT('a', 64), ?, ?) \
+         RETURNING id",
+        cid,
+        contact_id,
+        v4,
+        v4
+    );
     // dunning_levels / invoice_reminders (trois fixtures neuves)
     ins!(
         "INSERT INTO dunning_levels (company_id, level_number, delay_days, fee_amount) \
@@ -3820,7 +3831,9 @@ async fn export_global_chaque_colonne_decimal_a_l_echelle_du_schema(pool: MySqlP
         // Story 101-9a : + `company_invoice_settings.difference_rounding_threshold`
         // (DECIMAL(19,4)), reprise de main v0.27.0 dans l'Epic 85.
         // Jonction des Epics 86 et 87 : 51, à 4 : 34, à 2 : 14.
-        (51, 34, 14, 3),
+        // Story 115-3b : + `invoices.external_total` et `external_vat_total` (à
+        // quatre) : 53, à 4 : 36.
+        (53, 36, 14, 3),
         "colonnes DECIMAL exportées (total, à 4, à 2, à 10) : {colonnes:?}"
     );
 
@@ -3900,7 +3913,8 @@ async fn export_global_chaque_colonne_decimal_a_l_echelle_du_schema(pool: MySqlP
     // `declared_base_amount`). Story 86-1a : une de plus (`vat_net_rates.rate`).
     // Story 87-5a : une de plus (`vat_instalments.amount`).
     // Story 101-9a : une de plus (`company_invoice_settings.difference_rounding_threshold`).
-    assert_eq!(verifiees, 51);
+    // Story 115-3b : deux de plus (`invoices.external_total`, `external_vat_total`).
+    assert_eq!(verifiees, 53);
 }
 
 // ============================================================

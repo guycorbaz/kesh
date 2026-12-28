@@ -3243,10 +3243,14 @@ const SITES_NON_RESOLUS: &[SiteNonResolu] = &[
     // Story 85-4a : 17 → 18 `async fn` — l'aide `preparer_les_lignes`, la
     // préparation codée des lignes des deux mutants `create_invoice` et
     // `update_invoice` (dépôt `sale_documents_vat`).
+    // Story 115-3b (#1609) : 18 → 20 `async fn` — `lire_la_fiche`, la fiche commune
+    // à `get_invoice` et à un envoi répété, qui ne reçoit que la `Lecture` ; et
+    // `deja_enregistree`, le contrôle du numéro d'une facture émise ailleurs, aide du
+    // mutant `create_invoice`.
     (
         "routes/invoices.rs",
         14,
-        18,
+        20,
         &[
             "cancel_invoice_settlement_handler",
             "create_invoice",
@@ -3261,6 +3265,7 @@ const SITES_NON_RESOLUS: &[SiteNonResolu] = &[
         ],
         &[
             "controler_les_taux",
+            "deja_enregistree",
             "ensure_contact_belongs_to_company",
             "preparer_les_lignes",
             "with_draft_rounding_preview",

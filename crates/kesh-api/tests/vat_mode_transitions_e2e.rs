@@ -8687,7 +8687,7 @@ async fn trace_d_une_transition_qui_ne_concorde_pas(pool: MySqlPool) {
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn transition_au_format_d_audit_sans_numero_ni_date(pool: MySqlPool) {
     let m = monter(&pool).await;
-    facture_1081(&m, "2026-11-10").await;
+    let id = facture_1081(&m, "2026-11-10").await;
     let v = transitionner(&m, 2027).await;
     let n = sqlx::query(
         "UPDATE audit_log SET details_json = \
@@ -8700,8 +8700,22 @@ async fn transition_au_format_d_audit_sans_numero_ni_date(pool: MySqlPool) {
     .rows_affected();
     assert_eq!(n, 1);
     assert_eq!(transition(&m, 2027).await["posted"], v["posted"]);
-    contre_passer(&m, ecriture_de(&v)).await;
+    let e = ecriture_de(&v);
+    let sa_facture = [("invoice".to_string(), id)];
+    assert_eq!(justificatifs(&m, e).await, sa_facture);
+    contre_passer(&m, e).await;
     assert_eq!(transition(&m, 2027).await["posted"], Value::Null);
+    assert_eq!(justificatifs(&m, e).await, sa_facture);
+    // Sa contre-passation, du 1er janvier aussi : nommée par une telle trace, elle n'en a pas.
+    let (inverse, jour): (i64, chrono::NaiveDate) =
+        sqlx::query_as("SELECT id, entry_date FROM journal_entries WHERE reverses_entry_id = ?")
+            .bind(e)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(jour.to_string(), "2027-01-01");
+    trace_ancienne(&m, &pool, inverse, id).await;
+    assert_eq!(justificatifs(&m, inverse).await, []);
 }
 
 /// Deux taux et un code sans impôt, montants impairs, trois encaissements : chaque
@@ -8975,4 +8989,238 @@ async fn recu_vers_convenu_paiement_en_taux_net_annule(pool: MySqlPool) {
     annule_en_taux_net(&m, id, &un["journalEntryId"]).await;
     let ecarts = ecarts_par_periode(&m, "taxDue", &[(2026, 4, Z), (2027, 1, dec!(162))]).await;
     assert!(ecarts.is_empty(), "{ecarts:?}");
+}
+
+// ---------------------------------------------------------------------------
+// Les justificatifs d'une écriture de transition
+// ---------------------------------------------------------------------------
+
+/// Pose le document complété de la facture fournisseur `id`.
+async fn document_fournisseur(m: &M, id: i64) {
+    sqlx::query(
+        "INSERT INTO imported_supplier_invoices (company_id, status, supplier_invoice_id, \
+             file_hash, storage_path, original_filename, mime_type, byte_size) \
+         VALUES (?, 'completed', ?, ?, ?, 'achat.pdf', 'application/pdf', 1)",
+    )
+    .bind(m.c.seeded.company_id)
+    .bind(id)
+    .bind(format!("{id:064}"))
+    .bind(format!("inbox/{id}.pdf"))
+    .execute(&m.c.pool)
+    .await
+    .unwrap();
+}
+
+/// Concordance de l'union des justificatifs et d'`ecritures_de_transition`, sur
+/// de vraies transitions des deux sens et des deux genres de pièce, toutes
+/// lisibles (facture validée, document complété) : mêmes couples (écriture,
+/// pièce). Contre-passée, l'écriture nommée garde sa pièce,
+/// comme chez le dépôt ; sa contre-passation, qu'il ne nomme pas, n'en a pas.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn justificatifs_concordent_avec_les_ecritures_de_transition(pool: MySqlPool) {
+    use kesh_db::repositories::vat_mode_transitions::ecritures_de_transition;
+    use kesh_report::documents::{EntryDocumentKind, documents_of_entry, entries_with_documents};
+    use std::collections::BTreeSet;
+
+    let m = monter(&pool).await;
+    let cid = m.c.seeded.company_id;
+    // Convenu → reçu, puis reçu → convenu.
+    facture_1081(&m, "2026-03-10").await;
+    document_fournisseur(&m, facture_fournisseur(&m, "2026-05-10").await).await;
+    // Confirmée en retard : un règlement d'après la première période a sa régularisation.
+    let reglee = facture_1081(&m, "2026-03-11").await;
+    let reglement = regle(&m, reglee, "1081", "2027-04-10").await;
+    transitionner(&m, 2027).await;
+    let regularisation = regularisation_de(&m, &reglement["journalEntryId"]).await;
+    facture_1081(&m, "2027-03-10").await;
+    document_fournisseur(&m, facture_fournisseur(&m, "2027-05-10").await).await;
+    let vers_convenu = transitionner(&m, 2028).await;
+
+    async fn comparer(pool: &MySqlPool, cid: i64) -> BTreeSet<(i64, &'static str, i64)> {
+        let mut conn = pool.acquire().await.unwrap();
+        let depot: BTreeSet<_> = ecritures_de_transition(&mut conn, cid)
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|(e, p)| match p {
+                PieceRef::Invoice(id) => (e, "invoice", id),
+                PieceRef::SupplierInvoice(id) => (e, "supplierInvoice", id),
+            })
+            .collect();
+        drop(conn);
+        let toutes: Vec<i64> = sqlx::query_scalar(
+            "SELECT id FROM journal_entries WHERE company_id = ? \
+             AND (description LIKE '%106 OTVA%' OR id IN \
+                  (SELECT reverses_entry_id FROM journal_entries) \
+                  OR reverses_entry_id IS NOT NULL OR entry_date IN ('2027-01-01', '2028-01-01'))",
+        )
+        .bind(cid)
+        .fetch_all(pool)
+        .await
+        .unwrap();
+        let mut union = BTreeSet::new();
+        for e in toutes {
+            for d in documents_of_entry(pool, cid, e).await.unwrap() {
+                let genre = match d.kind {
+                    EntryDocumentKind::Invoice => "invoice",
+                    EntryDocumentKind::SupplierDocument => "supplierInvoice",
+                    autre => panic!("genre inattendu : {autre:?}"),
+                };
+                union.insert((e, genre, d.id));
+            }
+        }
+        assert_eq!(union, depot);
+        let jour = |a, m, j| chrono::NaiveDate::from_ymd_opt(a, m, j).unwrap();
+        let marquees = entries_with_documents(pool, cid, jour(2027, 1, 1), jour(2028, 12, 31))
+            .await
+            .unwrap();
+        assert!(depot.iter().all(|(e, ..)| marquees.contains(e)));
+        depot
+    }
+
+    let avant = comparer(&pool, cid).await;
+    assert!(
+        avant.contains(&(regularisation, "invoice", reglee)),
+        "{avant:?}"
+    );
+    assert!(
+        avant.iter().filter(|c| c.1 == "invoice").count() >= 2,
+        "{avant:?}"
+    );
+    assert!(
+        avant.iter().filter(|c| c.1 == "supplierInvoice").count() >= 2,
+        "{avant:?}"
+    );
+    contre_passer_la_transition(&m, &vers_convenu).await;
+    assert_eq!(comparer(&pool, cid).await, avant);
+
+    // Les mêmes transitions au format des versions de développement, sans numéro ni date : les mêmes couples.
+    let traces: Vec<(i64, Value)> = sqlx::query_as(
+        "SELECT id, details_json FROM audit_log \
+         WHERE company_id = ? AND action = 'vat_transition.posted'",
+    )
+    .bind(cid)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(traces.len(), 2);
+    for (id, mut details) in traces {
+        for e in details["entries"].as_array_mut().unwrap() {
+            let e = e.as_object_mut().unwrap();
+            // Ce format n'avait aucune régularisation.
+            if e.contains_key("regularizes") {
+                continue;
+            }
+            assert!(e.remove("entryNumber").is_some() && e.remove("entryDate").is_some());
+        }
+        sqlx::query("UPDATE audit_log SET details_json = ? WHERE id = ?")
+            .bind(details)
+            .bind(id)
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+    assert_eq!(comparer(&pool, cid).await, avant);
+}
+
+/// Les justificatifs de l'écriture, par l'API : `(kind, id)`.
+async fn justificatifs(m: &M, ecriture: i64) -> Vec<(String, i64)> {
+    let (s, r) = get(
+        &m.c,
+        &format!("/api/v1/journal-entries/{ecriture}/documents"),
+    )
+    .await;
+    assert_eq!(s, 200, "{r}");
+    r.as_array()
+        .unwrap_or_else(|| panic!("liste attendue : {r}"))
+        .iter()
+        .map(|d| {
+            let kind = d["kind"].as_str().unwrap().to_string();
+            (kind, d["id"].as_i64().unwrap())
+        })
+        .collect()
+}
+
+/// Pose un PDF figé sur la facture `id`.
+async fn figer(m: &M, id: i64) {
+    sqlx::query(
+        "UPDATE invoices SET pdf_storage_path = ?, pdf_sha256 = ?, pdf_frozen_at = NOW(3), \
+             pdf_language = 'FR' WHERE id = ?",
+    )
+    .bind(format!("invoices/f-{id}.pdf"))
+    .bind(format!("{id:064}"))
+    .bind(id)
+    .execute(&m.c.pool)
+    .await
+    .unwrap();
+}
+
+/// Pièce revenue en brouillon après la contre-passation de sa transition : la
+/// facture client n'est plus montrée ; le document de la facture fournisseur
+/// l'est encore. Le brouillon supprimé, il ne reste rien.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn justificatifs_de_transition_piece_en_brouillon_puis_supprimee(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let id = facture_1081(&m, "2026-03-10").await;
+    let fid = facture_fournisseur(&m, "2026-05-10").await;
+    document_fournisseur(&m, fid).await;
+    let passee = transitionner(&m, 2027).await;
+    let client = ecriture_de_la_piece(&passee, "invoice", id);
+    let fournisseur = ecriture_de_la_piece(&passee, "supplierInvoice", fid);
+    let du_fournisseur = vec![("supplierDocument".to_string(), fid)];
+    contre_passer_la_transition(&m, &passee).await;
+    assert_eq!(
+        justificatifs(&m, client).await,
+        [("invoice".to_string(), id)]
+    );
+    assert_eq!(justificatifs(&m, fournisseur).await, du_fournisseur);
+
+    let (s, r) = devalider(&m, id).await;
+    assert_eq!(s, 200, "{r}");
+    let (s, r) = brouillon_fournisseur(&m, fid).await;
+    assert_eq!(s, 200, "{r}");
+    assert_eq!(justificatifs(&m, client).await, []);
+    assert_eq!(justificatifs(&m, fournisseur).await, du_fournisseur);
+
+    for chemin in [
+        format!("/api/v1/invoices/{id}"),
+        format!("/api/v1/supplier-invoices/{fid}"),
+    ] {
+        let (s, r) = envoyer(&m.c, reqwest::Method::DELETE, &chemin, json!({})).await;
+        assert!((200..300).contains(&s), "{chemin} : {s} {r}");
+    }
+    assert_eq!(justificatifs(&m, client).await, []);
+    assert_eq!(justificatifs(&m, fournisseur).await, []);
+}
+
+/// Avoir émis sous une transition vivante : l'écriture de transition montre
+/// encore la facture annulée dont le PDF est figé, plus celle qui n'en a pas ;
+/// jamais l'avoir, qui est le justificatif de sa propre écriture.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn justificatifs_de_transition_apres_un_avoir(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let figee = facture_1081(&m, "2026-03-10").await;
+    let sans_pdf = facture_1081(&m, "2026-03-11").await;
+    figer(&m, figee).await;
+    let passee = transitionner(&m, 2027).await;
+    for (id, reste) in [(figee, true), (sans_pdf, false)] {
+        let e = ecriture_de_la_piece(&passee, "invoice", id);
+        let facture = vec![("invoice".to_string(), id)];
+        assert_eq!(justificatifs(&m, e).await, facture);
+        let (s, r) = avoir(&m, id, "2027-02-10").await;
+        assert_eq!(s, 201, "{r}");
+        let statut: String = sqlx::query_scalar("SELECT status FROM invoices WHERE id = ?")
+            .bind(id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(statut, "cancelled");
+        let attendus = if reste { facture } else { Vec::new() };
+        assert_eq!(justificatifs(&m, e).await, attendus);
+        let de_l_avoir = justificatifs(&m, r["journalEntryId"].as_i64().unwrap()).await;
+        assert_eq!(
+            de_l_avoir,
+            [("creditNote".to_string(), r["id"].as_i64().unwrap())]
+        );
+    }
 }

@@ -2,6 +2,7 @@
  * Client API typé pour les factures brouillon (Story 5.1).
  */
 
+import { ENTRY_PIECE_UPLOAD_TIMEOUT_MS } from '$lib/features/journal-entries/entry-pieces.api';
 import { apiClient, EMAIL_SEND_TIMEOUT_MS } from '$lib/shared/utils/api-client';
 import type {
 	CreateInvoiceRequest,
@@ -13,6 +14,7 @@ import type {
 	InvoiceSettingsResponse,
 	ListInvoicesQuery,
 	ListResponse,
+	OriginalPdfResponse,
 	SettleInvoiceRequest,
 	SendInvoiceEmailRequest,
 	SettleInvoiceResponse,
@@ -218,10 +220,26 @@ export async function exportDueDatesCsv(query: DueDatesQuery = {}): Promise<Blob
 /**
  * Story 55-3b (AC-3, D12) — le PDF d'une facture, en `Blob`.
  *
- * ⚠️ `GET /invoices/{id}/pdf` **fige** une facture qui ne l'est pas encore : l'écran des Rapports ne l'appelle
- * que pour un justificatif dont `pdfStatus` vaut `'frozen'` (le PDF figé, servi sans rien écrire).
+ * ⚠️ `GET /invoices/{id}/pdf` **fige** une facture qui ne l'est pas encore. Avec `{ freeze: false }`
+ * (Story 115-2a, #1713), rien ne s'écrit : le serveur rend un PDF déjà figé, ou refuse
+ * (`409 INVOICE_PDF_NOT_FROZEN`). C'est la lecture des justificatifs d'une écriture.
  */
-export async function fetchInvoicePdf(invoiceId: number): Promise<Blob> {
-	const response = await apiClient.getBlob(`/api/v1/invoices/${invoiceId}/pdf`);
+export async function fetchInvoicePdf(invoiceId: number, options: { freeze?: false } = {}): Promise<Blob> {
+	const query = options.freeze === false ? '?freeze=false' : '';
+	const response = await apiClient.getBlob(`/api/v1/invoices/${invoiceId}/pdf${query}`);
 	return response.blob();
+}
+
+/**
+ * Story 115-2b (#1609) — joint à la facture le PDF que le client a reçu ; `replace` remplace celui qu'elle a déjà.
+ * Sans rejeu et avec le délai d'une pièce jointe. Renvoyer le même fichier est sans danger (`duplicate: true`).
+ */
+export function attachOriginalPdf(invoiceId: number, file: File, replace: boolean): Promise<OriginalPdfResponse> {
+	const form = new FormData();
+	form.append('file', file, file.name);
+	return apiClient.putFormData<OriginalPdfResponse>(
+		`/api/v1/invoices/${invoiceId}/original-pdf${replace ? '?replace=true' : ''}`,
+		form,
+		{ retry: false, timeoutMs: ENTRY_PIECE_UPLOAD_TIMEOUT_MS },
+	);
 }

@@ -13,6 +13,7 @@
 //! valeur d'une ligne (la description d'un compte bancaire, celle d'un prompt).
 
 use unicode_normalization::UnicodeNormalization;
+use unicode_normalization::char::is_combining_mark;
 use unicode_properties::{GeneralCategory, UnicodeGeneralCategory};
 
 /// Longueur maximale du numéro de client, en caractères — la borne que la
@@ -132,6 +133,21 @@ pub fn is_hidden_in_line(c: char) -> bool {
     c.is_control() || is_hidden_format(c)
 }
 
+/// Un texte replié comme `utf8mb4_unicode_ci` le compare, à très peu près : formes de
+/// compatibilité (pleine chasse, ligatures), accents et casse ne distinguent rien,
+/// `ß` vaut `ss`, `œ` vaut `oe`. À rapprocher d'un autre texte replié, jamais à
+/// montrer. Ne couvre pas les chiffres d'une autre écriture, que la base tient pour
+/// égaux aux nôtres : l'appelant les refuse (Story 115-3b).
+pub fn repli_de_la_base(s: &str) -> String {
+    s.nfkd()
+        .filter(|c| !is_combining_mark(*c))
+        .flat_map(char::to_lowercase)
+        .filter(|c| !is_combining_mark(*c))
+        .collect::<String>()
+        .replace('ß', "ss")
+        .replace('œ', "oe")
+}
+
 /// Vrai si le caractère est invisible **sans occuper de largeur** : le
 /// sous-ensemble de [`is_invisible`] qui exclut les blancs.
 ///
@@ -176,6 +192,23 @@ pub fn canonical_key(s: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn repli_de_la_base_table() {
+        for (a, b) in [
+            ("Été 2026/3", "ete 2026/3"),
+            ("Ｆ-1", "f-1"),
+            ("Straße", "STRASSE"),
+            ("Œuvre", "oeuvre"),
+            ("İ", "i"),
+            ("F\u{A0}1", "f 1"),
+            ("F-1\u{301}", "F-1"),
+        ] {
+            assert_eq!(repli_de_la_base(a), repli_de_la_base(b), "{a} / {b}");
+        }
+        assert_ne!(repli_de_la_base("F-1"), repli_de_la_base("F–1"));
+        assert_ne!(repli_de_la_base("F 1"), repli_de_la_base("F1"));
+    }
 
     /// Tests de table d'AC1 — chaque ligne est `(gauche, droite, attendu)` où
     /// `attendu` dit si les deux canoniques doivent être ÉGALES.

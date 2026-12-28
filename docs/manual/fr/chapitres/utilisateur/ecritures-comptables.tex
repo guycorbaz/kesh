@@ -516,7 +516,8 @@ La fiche ne dit pas deux fois la même cause.
 
 La fiche d'une écriture porte, sous ses lignes, le bloc \textbf{Pièces justificatives}. Il montre
 d'abord les justificatifs que Kesh déduit de l'écriture --- le PDF d'une facture ou d'un avoir, le
-document d'une facture fournisseur, les pièces du dépôt d'un décompte de TVA ---, puis les fichiers
+document d'une facture fournisseur, la facture concernée par une transition de TVA (art.~106 OTVA),
+les pièces du dépôt d'un décompte de TVA ---, puis les fichiers
 que vous y avez joints. \emph{Voir} ouvre un document sous sa ligne, un seul à la fois~; ce qui ne
 s'affiche pas (un texte, une feuille de calcul) se télécharge. L'aperçu est une lecture seule
 (\S\ref{sec:apercu-lecture-seule}, \emph{Aperçu}).
@@ -553,7 +554,10 @@ comptables}, les nomme avec le numéro, la date et le libellé de l'écriture di
 \emph{télécharge}, se \emph{rattache} à une autre écriture --- la recherche part de la date de
 l'ancienne, c'est toujours vous qui choisissez l'écriture, et Kesh dit avant l'envoi si la pièce ne
 pourra pas y être effacée --- ou s'\emph{efface}. Le bandeau
-disparaît avec la dernière pièce. Le rôle Consultation voit et télécharge les pièces, sans les
+disparaît avec la dernière pièce. Le PDF d'une facture que vous aviez remplacé par un autre y passe
+aussi quand vous dévalidez la facture (\S\ref{sec:suppression-facture})~: rattachez-le à la nouvelle
+écriture après la validation. Une pièce à rattacher n'a plus d'écriture~: elle s'efface même si
+l'exercice est clôturé ou la période verrouillée. Le rôle Consultation voit et télécharge les pièces, sans les
 joindre, les rattacher ni les effacer.
 
 \begin{keshnote}

@@ -39,6 +39,9 @@ use crate::errors::{
 };
 use crate::repositories::{accounts, audit_log};
 
+/// Le format de numéros d'une société sans réglages : le `DEFAULT` de la colonne.
+pub(crate) const DEFAULT_INVOICE_NUMBER_FORMAT: &str = "F-{YEAR}-{SEQ:04}";
+
 const COLUMNS: &str = "company_id, invoice_number_format, default_receivable_account_id, \
     default_revenue_account_id, default_vat_payable_account_id, \
     default_vat_recoverable_account_id, default_vat_decompte_account_id, \

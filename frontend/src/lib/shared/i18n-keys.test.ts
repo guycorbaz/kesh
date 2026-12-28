@@ -2019,7 +2019,11 @@ const ATTENDU = {
 	// Story 114-6 : **5747**, relevé par la garde (« expected 5747 to be 5736 ») — + 11 sites, clés existantes : quatre en-têtes et cinq voisins de la fiche d'écriture (#1778), deux `aria-label` des Paramètres (#2194).
 	// Fusion de 114-6 dans l'Epic 114 (114-3, 114-4 et 114-5 déjà présentes) : les deux côtés gardés ; **5838**, relevé par la garde (« expected 5838 to be 0 »).
 	// Reprise de main (v0.30.0) : les deux côtés gardés ; 6512 + 102 = **6614**.
-	sitesTotal: 6614,
+	// Epic 41, relecture d'intégration : **6615** — + 1 site, clé existante : `common-loading` au dialogue *Rattacher*.
+	// Avis des factures sans code TVA au décompte (`VatFormUncodedDocuments.svelte`, 7 sites, dont deux pour le reste
+	// de la liste au-delà de vingt) et transitions tardives (`VatModeTransitionPanel.svelte`) : **6454** sur la branche
+	// de la TVA ; **6638** ici, relevé par la garde.
+	sitesTotal: 6638,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée
@@ -2226,6 +2230,8 @@ const MOTIFS_DYNAMIQUES: Record<string, readonly string[]> = {
 		'deferred-restored-after-transition',
 		// Story 87-6c (AC-11) : le côté de cet avertissement, pour une facture fournisseur.
 		'deferred-restored-side-purchase', 'deferred-restored-side-sale',
+		// La régularisation de transition contre-passée avec son règlement.
+		'transition-regularization-reversed', 'transition-to-reconfirm',
 		// Story 87-8 : la facture validée hors inscription, ou dans une année non réglée.
 		'vat-status-not-registered', 'vat-status-year-not-set',
 		// Story 115-3b (#1609) — la facture émise ailleurs, créée par l'API.

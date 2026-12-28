@@ -168,3 +168,25 @@ describe('liste des factures — Supprimer rouvert sans ancien refus (105-1, #21
 		expect(notifyError).not.toHaveBeenCalled();
 	});
 });
+
+describe('le numéro à la suppression (Story 115-4, #1609)', () => {
+	async function texte(p: Partial<InvoiceListItemResponse>): Promise<string> {
+		vi.mocked(listInvoices).mockResolvedValue({ items: [{ ...facture(1), ...p }], total: 1, offset: 0, limit: 20 });
+		const r = render(Page);
+		await waitFor(() => expect(r.getAllByTestId('invoice-list-delete-open')).toHaveLength(1));
+		await ouvrir(r, 0);
+		return dialogue()?.textContent ?? '';
+	}
+
+	it('émise ailleurs : il redevient libre, sans trou annoncé (mutation : champ ignoré)', async () => {
+		const t = await texte({ invoiceNumber: 'WEB-77', createdAsExternal: true });
+		expect(t).toContain('Son numéro redevient libre');
+		expect(t).not.toContain('trou');
+	});
+
+	it('brouillon de Kesh numéroté : l’avertissement reste (mutation : le numéro seul)', async () => {
+		const t = await texte({ invoiceNumber: 'F-2026-005', createdAsExternal: false });
+		expect(t).toContain('trou');
+		expect(t).not.toContain('redevient libre');
+	});
+});

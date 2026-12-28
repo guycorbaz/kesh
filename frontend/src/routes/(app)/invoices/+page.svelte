@@ -22,6 +22,7 @@
 	import { notifyError, notifySuccess } from '$lib/shared/utils/notify';
 
 	import { listInvoices, deleteInvoice } from '$lib/features/invoices/invoices.api';
+	import { numberFreedText } from '$lib/features/invoices/external-invoice';
 	// ⛔ Story 25-2-b-2 (#440) — cet écran n'avait AUCUNE notion de rôle : son
 	// bouton « Supprimer » était offert à tous. C'est le **second chemin de
 	// suppression d'un brouillon**, jumeau de celui de la fiche, et quatre
@@ -668,7 +669,10 @@
 		     d'une facture qu'on vient de dévalider. Le compteur ne redescend pas,
 		     et le trou restera : il se voit et s'explique, là où une
 		     réattribution ne se verrait pas. -->
-		{#if deleteTarget?.invoiceNumber}
+		{#if deleteTarget?.createdAsExternal}
+			<!-- Story 115-4 (#1609) : émise ailleurs, son numéro n'est d'aucune suite de Kesh. -->
+			<p class="text-sm" data-testid="invoice-external-number-freed">{numberFreedText()}</p>
+		{:else if deleteTarget?.invoiceNumber}
 			<div class="rounded-md border border-warning bg-warning/10 px-3 py-2 text-sm">
 				{i18nMsg(
 					'invoice-delete-numbered-warning',

@@ -112,6 +112,9 @@ export const INVOICE_WARNING_LABELS: Record<string, [string, string]> = {
 	// texte d'avant la validation est celui du serveur (`409`), dans la fenêtre.
 	'VAT_STATUS_TO_CONFIRM/not_registered': ['vat-status-not-registered', "Cette facture a été validée avec { $amount } de TVA, alors que selon les réglages TVA de Kesh, votre société n'est pas inscrite à la TVA à cette date. Si c'est une erreur, repassez la facture en brouillon, corrigez les lignes ou l'inscription, puis validez-la de nouveau. Si la prestation date d'avant la fin de l'assujettissement, la facture peut rester ainsi ; mais Kesh ne reporte cette TVA dans aucun décompte : vérifiez qu'elle figure dans votre décompte final, sinon déclarez-la vous-même."],
 	'VAT_STATUS_TO_CONFIRM/year_not_set': ['vat-status-year-not-set', "Cette facture a été validée sans les réglages TVA de { $year } : elle n'entre pas dans les chiffres de votre décompte. Repassez-la en brouillon, complétez l'année { $year } dans Paramètres → TVA, puis validez-la de nouveau. Si un autre avis s'affiche alors, lisez-le : la facture peut encore manquer au décompte."],
+	// Story 115-3b (#1609) : une facture émise ailleurs, créée par l'API.
+	INVOICE_EXTERNAL_VAT_DIFFERENCE: ['external-vat-difference', 'La TVA de la facture d’origine (CHF { $vat }) diffère de celle que Kesh calcule (CHF { $computed }). L’écriture porte celle de Kesh ; un écart sur le total va au compte d’arrondi.'],
+	INVOICE_ORIGINAL_PDF_MISSING: ['original-pdf-missing', 'Cette facture a été émise hors de Kesh et n’a pas encore son PDF d’origine. Joignez-le : Kesh n’en produit pas.'],
 	// Story 87-6c (AC-11) : le côté de cet avertissement (`details.side`), nommé devant son texte pour une
 	// facture fournisseur seulement (`ctx.piece`) — l'impôt préalable, ou l'impôt sur les acquisitions.
 	'VAT_DEFERRED_RESTORED_AFTER_TRANSITION/purchase': ['deferred-restored-side-purchase', 'Impôt préalable — { $texte }'],
@@ -342,6 +345,9 @@ export function texteDAvertissement(w: DocumentWarning, ctx: ContexteDAvertissem
 		date: typeof d.date === 'string' ? formatSwissDate(d.date) : '',
 		// Story 87-8 : la TVA de la facture validée.
 		amount: `CHF ${formatInvoiceTotal(String(d.vatAmount ?? ''))}`,
+		// Story 115-3b : la TVA de l'original et celle de Kesh.
+		vat: formatInvoiceTotal(String(d.vatTotal ?? '')),
+		computed: formatInvoiceTotal(String(d.computedVat ?? '')),
 	});
 	const cote = coteNomme(w, ctx);
 	return cote ? phrase(cote, { texte }) : texte;

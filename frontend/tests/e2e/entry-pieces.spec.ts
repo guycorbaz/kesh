@@ -13,7 +13,16 @@ import { readFile } from 'node:fs/promises';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { seedTestState, clearAuthStorage, authedApiContext, disposeContextSafe } from './helpers/test-state';
-import { createJournalEntryViaApi, createUser, todayInZurich, USER_PASSWORD } from './helpers/api-fixtures';
+import {
+	createContactWithAddressViaApi,
+	createJournalEntryViaApi,
+	createUser,
+	invoiceVersionViaApi,
+	todayInZurich,
+	USER_PASSWORD,
+	wiredBankAccountViaApi,
+} from './helpers/api-fixtures';
+import { factureValidee, figer, prixUnique } from './helpers/factures';
 import { ajouterJoursIso } from './helpers/dates';
 import { nomDe120, verifierLargeurDeMain } from './helpers/largeur';
 
@@ -448,6 +457,73 @@ test('un nom de 120 caractères sans espace n’élargit ni la fiche ni la liste
 		await verifierLargeurDeMain(page);
 	} finally {
 		await viderLeBandeau(ctx);
+		await disposeContextSafe(ctx);
+	}
+});
+
+// Story 115-2a (#1713) — la liste de la page datait : lire le justificatif n'émet pas la facture.
+test('facture dévalidée puis revalidée, la page restée ouverte : « Voir » ne la fige pas', async ({ page }) => {
+	await login(page);
+	await wiredBankAccountViaApi(page, 'CH9300762011623852957');
+	const ctx = await authedApiContext(page);
+	try {
+		const contact = await createContactWithAddressViaApi(page, `Client 115-2a ${Date.now()}`);
+		const f = await factureValidee(ctx, contact, prixUnique(45));
+		await figer(ctx, f.id);
+		await page.goto(`/journal-entries/${f.journalEntryId}`);
+		const voir = page.getByTestId(`entry-pieces-view-invoice-${f.id}`);
+		await expect(voir).toBeVisible();
+
+		const version = await invoiceVersionViaApi(ctx, f.id);
+		const un = await ctx.post(`/api/v1/invoices/${f.id}/unvalidate`, { data: { version } });
+		expect(un.ok(), `dévalidation : ${un.status()} ${await un.text()}`).toBeTruthy();
+		const re = await ctx.post(`/api/v1/invoices/${f.id}/validate`);
+		expect(re.ok(), `revalidation : ${re.status()} ${await re.text()}`).toBeTruthy();
+
+		await voir.click();
+		await expect(page.getByTestId('document-preview-error')).toContainText('PDF pas encore émis');
+		if (process.env.KESH_CAPTURES_DIR) {
+			await page.screenshot({ path: `${process.env.KESH_CAPTURES_DIR}/115-2a-plus-figee.png` });
+		}
+		const fiche = (await (await ctx.get(`/api/v1/invoices/${f.id}`)).json()) as { pdfFrozenAt: string | null };
+		expect(fiche.pdfFrozenAt).toBeNull();
+	} finally {
+		await disposeContextSafe(ctx);
+	}
+});
+
+// Story 115-3a (#1609) — l'état vient du serveur : une facture émise ailleurs, validée sans son PDF.
+test('facture émise ailleurs, sans son original : « Voir » le dit et ne lit aucun PDF', async ({ page }) => {
+	await login(page);
+	const ctx = await authedApiContext(page);
+	try {
+		const contactId = await createContactWithAddressViaApi(page, `Client 115-3a ${Date.now()}`);
+		const date = todayInZurich();
+		const creee = await ctx.post('/api/v1/invoices', {
+			data: {
+				contactId,
+				date,
+				dueDate: date,
+				lines: [{ description: 'Prestation fictive', quantity: '1', unitPrice: '100.00', vatRate: '0.00' }],
+				external: { number: `WEB-3A-${Date.now()}`, totalInclVat: '100.00', vatTotal: '0.00' },
+			},
+		});
+		expect(creee.status(), await creee.text()).toBe(201);
+		const { id } = (await creee.json()) as { id: number };
+		const validee = await ctx.post(`/api/v1/invoices/${id}/validate`);
+		expect(validee.ok(), `validation : ${validee.status()} ${await validee.text()}`).toBeTruthy();
+		const { journalEntryId } = (await (await ctx.get(`/api/v1/invoices/${id}`)).json()) as { journalEntryId: number };
+
+		const lectures: string[] = [];
+		page.on('request', (r) => {
+			if (new URL(r.url()).pathname.endsWith(`/invoices/${id}/pdf`)) lectures.push(r.url());
+		});
+		await page.goto(`/journal-entries/${journalEntryId}`);
+		await page.getByTestId(`entry-pieces-view-invoice-${id}`).click();
+		await expect(page.getByTestId('entry-documents-not-issued')).toContainText("L'original de cette facture manque");
+		await expect(page.getByTestId('document-preview-error')).toHaveCount(0);
+		expect(lectures).toEqual([]);
+	} finally {
 		await disposeContextSafe(ctx);
 	}
 });

@@ -311,6 +311,46 @@ fn format_rejected_revenue_accounts(rejected: &[RejectedRevenueAccount]) -> Stri
         .join(" ; ")
 }
 
+/// Pourquoi un PDF figé disparu ne se rend pas, et ce qui le répare : un message
+/// par cas (Stories 25-6-b et 115-1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MotifPdfDisparu {
+    /// PDF de Kesh, facture validée : restaurer, ou refiger.
+    Refigeable,
+    /// PDF de Kesh, facture annulée : restaurer seulement.
+    Annulee,
+    /// PDF d'origine : restaurer, ou joindre de nouveau le même fichier.
+    Original,
+}
+
+impl MotifPdfDisparu {
+    fn message(self, sha256: String) -> String {
+        let (key, fallback) = match self {
+            Self::Refigeable => (
+                "error-invoice-pdf-gone",
+                format!(
+                    "Le PDF émis de cette facture est introuvable : le fichier {sha256}.pdf manque dans le répertoire des documents (KESH_DOCUMENTS_DIR). Restaurez-le depuis la sauvegarde de ce répertoire ; à défaut, un administrateur peut refiger la facture."
+                ),
+            ),
+            Self::Annulee => (
+                "error-invoice-pdf-gone-cancelled",
+                format!(
+                    "Le PDF émis de cette facture annulée est introuvable : le fichier {sha256}.pdf manque dans le répertoire des documents (KESH_DOCUMENTS_DIR). Seule sa restauration depuis la sauvegarde de ce répertoire le répare."
+                ),
+            ),
+            Self::Original => (
+                "error-invoice-pdf-gone-original",
+                format!(
+                    "Le PDF d’origine de cette facture est introuvable : le fichier {sha256}.pdf manque dans le répertoire des documents (KESH_DOCUMENTS_DIR). Restaurez-le depuis la sauvegarde, ou joignez de nouveau le même fichier (un brouillon se valide d’abord)."
+                ),
+            ),
+        };
+        let mut args = FluentArgs::new();
+        args.set("sha256", sha256);
+        t_args(key, &fallback, &args)
+    }
+}
+
 /// Le geste refusé par un gel et sa cause (Story 41-4a) : un message par cas,
 /// qui dit quoi faire.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -343,7 +383,7 @@ impl MotifGelPiece {
             Self::JoindreCompteGele { compte, jusqu_au } => {
                 let jour = kesh_i18n::format_date(jusqu_au);
                 let fallback = format!(
-                    "Le compte {compte} est gelé complètement jusqu’au {jour} : aucune pièce ne se joint à cette écriture. Un administrateur peut lever le gel."
+                    "Le compte {compte} est gelé complètement jusqu’au {jour} : aucune pièce ne se joint à une écriture qui le porte, ni à sa facture. Un administrateur peut lever le gel."
                 );
                 args.set("account", compte.clone());
                 args.set("through", jour);
@@ -355,7 +395,7 @@ impl MotifGelPiece {
             }
             Self::EffacerExerciceClos { exercice } => {
                 let fallback = format!(
-                    "« {exercice} » est clôturé : cette pièce ne s’efface plus. Pour l’effacer, un administrateur rouvre d’abord les exercices clôturés jusqu’à celui-ci, en commençant par le plus récent."
+                    "« {exercice} » est clôturé : cette pièce ne s’efface plus, ni ne se remplace. Pour le permettre, un administrateur rouvre d’abord les exercices clôturés jusqu’à celui-ci, en commençant par le plus récent."
                 );
                 args.set("name", exercice.clone());
                 t_args(
@@ -366,7 +406,7 @@ impl MotifGelPiece {
             }
             Self::EffacerExercicePosterieurClos { exercice } => {
                 let fallback = format!(
-                    "« {exercice} », exercice postérieur, est clôturé : cette pièce ne s’efface plus. Pour l’effacer, un administrateur rouvre d’abord les exercices postérieurs clôturés, en commençant par le plus récent."
+                    "« {exercice} », exercice postérieur, est clôturé : cette pièce ne s’efface plus, ni ne se remplace. Pour le permettre, un administrateur rouvre d’abord les exercices postérieurs clôturés, en commençant par le plus récent."
                 );
                 args.set("name", exercice.clone());
                 t_args(
@@ -378,7 +418,7 @@ impl MotifGelPiece {
             Self::EffacerPeriodeVerrouillee { jusqu_au } => {
                 let jour = kesh_i18n::format_date(jusqu_au);
                 let fallback = format!(
-                    "Les écritures sont verrouillées jusqu’au {jour} : cette pièce ne s’efface plus. Pour l’effacer, un administrateur déverrouille d’abord la période."
+                    "Les écritures sont verrouillées jusqu’au {jour} : cette pièce ne s’efface plus, ni ne se remplace. Pour le permettre, un administrateur déverrouille d’abord la période."
                 );
                 args.set("through", jour);
                 t_args(
@@ -390,7 +430,7 @@ impl MotifGelPiece {
             Self::EffacerCompteGele { compte, jusqu_au } => {
                 let jour = kesh_i18n::format_date(jusqu_au);
                 let fallback = format!(
-                    "Le compte {compte} est gelé complètement jusqu’au {jour} : cette pièce ne s’efface plus. Pour l’effacer, un administrateur lève d’abord le gel."
+                    "Le compte {compte} est gelé complètement jusqu’au {jour} : cette pièce ne s’efface plus, ni ne se remplace. Pour le permettre, un administrateur lève d’abord le gel."
                 );
                 args.set("account", compte.clone());
                 args.set("through", jour);
@@ -441,7 +481,7 @@ impl MotifPieceInvalide {
             ),
             Self::Repete => t(
                 "error-journal-entry-document-invalid-repeated",
-                "Plusieurs fichiers reçus : joignez-les un par un.",
+                "Plusieurs fichiers reçus : n’en joignez qu’un à la fois.",
             ),
             Self::ChampInconnu(_) => t(
                 "error-journal-entry-document-invalid-unknown-field",
@@ -717,7 +757,8 @@ pub enum AppError {
     ClientNumberAlreadyExists(String),
 
     // --- Story 5.3 — génération PDF QR Bill ---
-    /// La facture n'est pas validée — impossible de générer un PDF (400).
+    /// La facture n'est pas validée : pas de PDF émis, d'envoi, de rappel ni de
+    /// PDF d'origine (400). Le message vaut pour tous ces gestes.
     #[error("Facture non validée")]
     InvoiceNotValidated,
 
@@ -735,10 +776,39 @@ pub enum AppError {
     #[error("PDF figé introuvable : {sha256}.pdf")]
     InvoicePdfGone {
         sha256: String,
-        /// Le refigeage est-il possible ? Faux pour une facture annulée : le
-        /// message ne propose alors que la restauration (revue P2).
-        refreezable: bool,
+        /// Ce qui le répare : le message ne propose que cela.
+        motif: MotifPdfDisparu,
     },
+
+    // --- Story 115-1 (#1609) — le PDF d'origine ---
+    /// Le fichier donné comme PDF d'origine n'est pas un PDF (400).
+    #[error("PDF d'origine : le fichier n'est pas un PDF")]
+    InvoiceOriginalPdfInvalid,
+
+    /// Kesh a envoyé la facture par e-mail (409) : le PDF envoyé est le document
+    /// émis, un autre le contredirait.
+    #[error("PDF d'origine refusé : facture envoyée par Kesh")]
+    InvoiceOriginalPdfEmailed,
+
+    /// La facture a déjà un autre PDF, et son remplacement n'est pas demandé (409).
+    #[error("PDF d'origine refusé : un autre PDF est présent")]
+    InvoiceOriginalPdfDifferent,
+
+    /// Kesh devrait rendre le PDF d'une facture émise hors de Kesh (409) : il
+    /// ne le fait jamais.
+    #[error("PDF d'origine absent")]
+    InvoiceOriginalPdfMissing,
+
+    // --- Story 115-3b (#1609) — créer une facture émise ailleurs ---
+    /// Le numéro donné est celui d'une facture de Kesh, ou d'une autre demande
+    /// (409). La même demande n'y arrive pas : elle rend sa facture, `200`.
+    #[error("numéro déjà pris par la facture {invoice_id}")]
+    InvoiceExternalNumberTaken { invoice_id: i64 },
+
+    /// Le format de Kesh donnerait ce numéro à une prochaine facture (409) :
+    /// l'accepter arrêterait la facturation le jour où Kesh y arrive.
+    #[error("numéro {number} dans la suite du format {format}")]
+    InvoiceExternalNumberInSequence { number: String, format: String },
 
     /// La facture a changé deux fois de suite pendant le rendu de son PDF
     /// (409) : rien n'a été figé, l'utilisateur réessaie.
@@ -4796,7 +4866,8 @@ fn vat_rate_not_valid_at_date_response(
 
 /// Réponse **400 `NUMBER_FORMAT_UNRENDERABLE`** (Story 35-1, #948, D4, D5) : une
 /// phrase sur la pièce (facture ou avoir), une sur la cause — qui nomme le
-/// format, l'exercice, et dit où corriger —, `details { document, cause }`.
+/// format, l'exercice, et dit où corriger —, `details { document, cause }` ; un
+/// numéro déjà attribué y est nommé, au message et à `details.number` (115-3a).
 ///
 /// Un littéral de repli par clé, écrit en entier : la garde G9
 /// (`textes_coherents.rs`) ne compare que des littéraux.
@@ -4805,6 +4876,7 @@ fn number_format_unrenderable_response(
     cause: kesh_db::errors::NumberFormatCause,
     format: &str,
     fiscal_year_name: &str,
+    number: Option<&str>,
 ) -> Response {
     use kesh_db::errors::{NumberFormatCause as C, NumberedDocument as D};
     let lead = match document {
@@ -4820,6 +4892,8 @@ fn number_format_unrenderable_response(
     let mut args = FluentArgs::new();
     args.set("format", format.to_string());
     args.set("fiscalYear", fiscal_year_name.to_string());
+    let numero = number.unwrap_or_default();
+    args.set("number", numero.to_string());
     let reason = match cause {
         C::TooLong => t_args(
             "error-number-format-unrenderable-too-long",
@@ -4835,10 +4909,19 @@ fn number_format_unrenderable_response(
             ),
             &args,
         ),
+        // Story 115-3b : le numéro d'une facture peut être pris par une facture émise
+        // ailleurs ; celui d'un avoir, non.
+        C::Duplicate if document == D::Invoice => t_args(
+            "error-number-format-unrenderable-duplicate-invoice",
+            &format!(
+                "Le numéro « {numero} », que le format « {format} » produit dans « {fiscal_year_name} », est déjà attribué dans la société — dans cet exercice, dans un autre, sous un format précédent, ou sur une facture émise ailleurs : chaque pièce doit avoir un numéro distinct. Un compteur ({{SEQ}}) repart à chaque exercice ; pour distinguer les exercices il faut {{FY}}, ou {{YEAR}} si deux exercices ne commencent jamais la même année. Un administrateur doit le corriger dans Administration → Facturation."
+            ),
+            &args,
+        ),
         C::Duplicate => t_args(
             "error-number-format-unrenderable-duplicate",
             &format!(
-                "Le format « {format} » produit, dans « {fiscal_year_name} », un numéro déjà attribué dans la société — dans cet exercice, dans un autre, ou sous un format précédent : chaque pièce doit avoir un numéro distinct. Un compteur ({{SEQ}}) repart à chaque exercice ; pour distinguer les exercices il faut {{FY}}, ou {{YEAR}} si deux exercices ne commencent jamais la même année. Un administrateur doit le corriger dans Administration → Facturation."
+                "Le numéro « {numero} », que le format « {format} » produit dans « {fiscal_year_name} », est déjà attribué dans la société — dans cet exercice, dans un autre, ou sous un format précédent : chaque pièce doit avoir un numéro distinct. Un compteur ({{SEQ}}) repart à chaque exercice ; pour distinguer les exercices il faut {{FY}}, ou {{YEAR}} si deux exercices ne commencent jamais la même année. Un administrateur doit le corriger dans Administration → Facturation."
             ),
             &args,
         ),
@@ -4850,13 +4933,78 @@ fn number_format_unrenderable_response(
             &args,
         ),
     };
+    let mut details = serde_json::json!({
+        "document": document.api_value(),
+        "cause": cause.api_value(),
+    });
+    if let Some(number) = number {
+        details["number"] = number.into();
+    }
     let body = serde_json::json!({
         "error": {
             "code": "NUMBER_FORMAT_UNRENDERABLE",
             "message": format!("{lead} {reason}"),
+            "details": details,
+        }
+    });
+    (StatusCode::BAD_REQUEST, Json(body)).into_response()
+}
+
+/// Réponse **400** d'une facture émise ailleurs dont un montant s'écarte trop du
+/// calcul de Kesh (Story 115-3b) : `INVOICE_EXTERNAL_VAT_MISMATCH` ou
+/// `INVOICE_EXTERNAL_TOTAL_MISMATCH`, les quatre montants en `details`.
+fn invoice_external_mismatch_response(
+    c: &kesh_core::accounting::piece_externe::ComparaisonExterne,
+) -> Response {
+    use kesh_core::accounting::piece_externe::RefusExterne;
+    // Deux décimales, ou toutes celles d'un total dont les prix en ont davantage.
+    let montant = |d: rust_decimal::Decimal| {
+        let d = d.normalize();
+        if d.scale() > 2 {
+            d.to_string()
+        } else {
+            kesh_core::types::format_two_decimals(d)
+        }
+    };
+    let (total, total_calcule) = (montant(c.total_original), montant(c.total_calcule));
+    let (tva, tva_calculee) = (montant(c.tva_originale), montant(c.tva_calculee));
+    let mut args = FluentArgs::new();
+    let (code, message) = if c.refus == Some(RefusExterne::Tva) {
+        args.set("vat", tva.clone());
+        args.set("computed", tva_calculee.clone());
+        (
+            "INVOICE_EXTERNAL_VAT_MISMATCH",
+            t_args(
+                "error-invoice-external-vat-mismatch",
+                &format!(
+                    "La TVA de la facture d’origine, CHF {tva}, s’écarte trop de celle que donnent ses lignes, CHF {tva_calculee}. Vérifiez d’abord vatRounding : per_line si l’original arrondit la TVA à chaque ligne, per_rate s’il l’arrondit une fois par taux. Vérifiez ensuite les taux des lignes."
+                ),
+                &args,
+            ),
+        )
+    } else {
+        args.set("total", total.clone());
+        args.set("computed", total_calcule.clone());
+        (
+            "INVOICE_EXTERNAL_TOTAL_MISMATCH",
+            t_args(
+                "error-invoice-external-total-mismatch",
+                &format!(
+                    "Le total de la facture d’origine, CHF {total}, s’écarte de plus de 5 centimes de celui que donnent ses lignes et leur TVA, CHF {total_calcule}. Vérifiez les quantités, les prix et les lignes."
+                ),
+                &args,
+            ),
+        )
+    };
+    let body = serde_json::json!({
+        "error": {
+            "code": code,
+            "message": message,
             "details": {
-                "document": document.api_value(),
-                "cause": cause.api_value(),
+                "totalInclVat": total,
+                "computedTotal": total_calcule,
+                "vatTotal": tva,
+                "computedVat": tva_calculee,
             },
         }
     });
@@ -5533,7 +5681,7 @@ impl IntoResponse for AppError {
                 "INVOICE_NOT_VALIDATED",
                 &t(
                     "error-invoice-not-validated",
-                    "La facture doit être validée avant de pouvoir être générée en PDF.",
+                    "Cette action demande une facture validée : un brouillon se valide d’abord.",
                 ),
             ),
             AppError::InvoiceNotPdfReady(msg) => {
@@ -5549,31 +5697,75 @@ impl IntoResponse for AppError {
                     "La facture est annulée par un avoir : son PDF ne peut pas être produit, et aucun document n'a été figé.",
                 ),
             ),
-            AppError::InvoicePdfGone {
-                sha256,
-                refreezable,
-            } => {
-                // Une facture annulée ne se refige pas : son message ne propose
-                // que la restauration (revue P2, R2-2).
-                let (key, fallback) = if refreezable {
-                    (
-                        "error-invoice-pdf-gone",
-                        format!(
-                            "Le PDF émis de cette facture est introuvable : le fichier {sha256}.pdf manque dans le répertoire des documents (KESH_DOCUMENTS_DIR). Restaurez-le depuis la sauvegarde de ce répertoire ; à défaut, un administrateur peut refiger la facture."
+            AppError::InvoicePdfGone { sha256, motif } => {
+                build_response(StatusCode::GONE, "INVOICE_PDF_GONE", &motif.message(sha256))
+            }
+            // Story 115-1 (#1609) — le PDF d'origine.
+            AppError::InvoiceOriginalPdfInvalid => build_response(
+                StatusCode::BAD_REQUEST,
+                "INVOICE_ORIGINAL_PDF_INVALID",
+                &t(
+                    "error-invoice-original-pdf-invalid",
+                    "Ce fichier n’est pas un PDF : choisissez le PDF d’origine de la facture.",
+                ),
+            ),
+            AppError::InvoiceOriginalPdfEmailed => build_response(
+                StatusCode::CONFLICT,
+                "INVOICE_ORIGINAL_PDF_EMAILED",
+                &t(
+                    "error-invoice-original-pdf-emailed",
+                    "Kesh a déjà envoyé cette facture par e-mail : le PDF envoyé reste celui de la facture. Un autre document se joint à l’écriture de la facture.",
+                ),
+            ),
+            AppError::InvoiceOriginalPdfDifferent => build_response(
+                StatusCode::CONFLICT,
+                "INVOICE_ORIGINAL_PDF_DIFFERENT",
+                &t(
+                    "error-invoice-original-pdf-different",
+                    "Cette facture a déjà un autre PDF. Pour le remplacer, demandez-le expressément. Un autre document se joint à l’écriture de la facture.",
+                ),
+            ),
+            AppError::InvoiceOriginalPdfMissing => build_response(
+                StatusCode::CONFLICT,
+                "INVOICE_ORIGINAL_PDF_MISSING",
+                &t(
+                    "error-invoice-original-pdf-missing",
+                    "Cette facture a été émise hors de Kesh : Kesh ne produit pas son PDF. Joignez-lui son PDF d’origine, ou restaurez-le depuis la sauvegarde s’il a disparu.",
+                ),
+            ),
+            // Story 115-3b (#1609) — une facture émise ailleurs.
+            AppError::InvoiceExternalNumberTaken { invoice_id } => {
+                let body = serde_json::json!({
+                    "error": {
+                        "code": "INVOICE_EXTERNAL_NUMBER_TAKEN",
+                        "message": t(
+                            "error-invoice-external-number-taken",
+                            "Ce numéro est déjà celui d’une autre facture de la société. Rien n’a été enregistré. Pour refaire un brouillon, un administrateur le supprime d’abord.",
                         ),
-                    )
-                } else {
-                    (
-                        "error-invoice-pdf-gone-cancelled",
-                        format!(
-                            "Le PDF émis de cette facture annulée est introuvable : le fichier {sha256}.pdf manque dans le répertoire des documents (KESH_DOCUMENTS_DIR). Seule sa restauration depuis la sauvegarde de ce répertoire le répare."
-                        ),
-                    )
-                };
+                        "details": { "invoiceId": invoice_id },
+                    }
+                });
+                (StatusCode::CONFLICT, Json(body)).into_response()
+            }
+            AppError::InvoiceExternalNumberInSequence { number, format } => {
                 let mut args = FluentArgs::new();
-                args.set("sha256", sha256);
-                let msg = t_args(key, &fallback, &args);
-                build_response(StatusCode::GONE, "INVOICE_PDF_GONE", &msg)
+                args.set("number", number.clone());
+                args.set("format", format.clone());
+                let message = t_args(
+                    "error-invoice-external-number-in-sequence",
+                    &format!(
+                        "Le numéro « {number} » suit le format de Kesh, « {format} », qui l’attribuerait à une prochaine facture. Donnez un préfixe propre aux factures de l’autre outil, ou faites changer le format par un administrateur dans Administration → Facturation."
+                    ),
+                    &args,
+                );
+                let body = serde_json::json!({
+                    "error": {
+                        "code": "INVOICE_EXTERNAL_NUMBER_IN_SEQUENCE",
+                        "message": message,
+                        "details": { "number": number, "format": format },
+                    }
+                });
+                (StatusCode::CONFLICT, Json(body)).into_response()
             }
             AppError::InvoiceChanged => build_response(
                 StatusCode::CONFLICT,
@@ -6944,7 +7136,7 @@ impl IntoResponse for AppError {
             }
             AppError::JournalEntryDocumentTooLarge { max_bytes } => {
                 let mib = max_bytes / (1024 * 1024);
-                let fallback = format!("La pièce dépasse la taille maximale de {mib} Mio.");
+                let fallback = format!("Le fichier dépasse la taille maximale de {mib} Mio.");
                 let mut args = FluentArgs::new();
                 args.set("maxMib", mib);
                 coded_response(
@@ -10222,6 +10414,8 @@ impl IntoResponse for AppError {
                         &t_args("error-invoice-below-minimum", &fallback, &args),
                     )
                 }
+                // Story 115-3b (#1609) — les montants de l'original hors des bornes.
+                DbError::InvoiceExternalMismatch(c) => invoice_external_mismatch_response(&c),
                 // Story v017-3b (#687) — une ligne de facture fournisseur qui n'est
                 // pas au centime. **La seule conversion** vers le code : la saisie
                 // et la complétion d'une pièce importée la subissent par `?` depuis
@@ -10566,9 +10760,14 @@ impl IntoResponse for AppError {
                     cause,
                     format,
                     fiscal_year_name,
-                } => {
-                    number_format_unrenderable_response(document, cause, &format, &fiscal_year_name)
-                }
+                    number,
+                } => number_format_unrenderable_response(
+                    document,
+                    cause,
+                    &format,
+                    &fiscal_year_name,
+                    number.as_deref(),
+                ),
                 // Story 25-4-c3-b (#476) — un écart d'arrondi à écrire, et pas de
                 // compte utilisable pour le recevoir. Le message dit OÙ agir.
                 // Story 25-4-c4-a : le message suit le CONTEXTE — une pièce émise
@@ -10581,7 +10780,7 @@ impl IntoResponse for AppError {
                         ),
                         kesh_db::errors::RoundingContext::Issuance => (
                             "error-rounding-account-not-configured-issuance",
-                            "Le total de cette pièce est arrondi à 5 centimes, mais aucun compte de différences d'arrondi utilisable n'est désigné : un administrateur doit en désigner un dans Administration → Facturation.",
+                            "Le total de cette pièce diffère de la somme de ses lignes (arrondi à 5 centimes, ou montant d’une facture émise ailleurs), mais aucun compte de différences d'arrondi utilisable n'est désigné : un administrateur doit en désigner un dans Administration → Facturation.",
                         ),
                     };
                     build_response(

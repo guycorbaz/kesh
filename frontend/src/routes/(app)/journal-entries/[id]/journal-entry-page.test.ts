@@ -1738,7 +1738,7 @@ describe('fiche d’écriture — contre-passer une transition TVA (87-7a)', () 
 			expect(screen.queryByTestId(REASON)).toBeNull();
 			await fireEvent.click(screen.getByTestId('reverse-entry'));
 			const corps = document.getElementById('reverse-confirm-desc')?.textContent;
-			expect(corps).toContain('au 01.01.2026, date de la transition');
+			expect(corps).toContain("au 01.01.2026, date de l'écriture");
 			expect(corps).not.toContain('date du jour');
 			cleanup();
 		}

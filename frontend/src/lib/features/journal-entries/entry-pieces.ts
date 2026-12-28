@@ -69,6 +69,28 @@ export function checkPieceFile(file: { size: number }): 'ok' | 'empty' | 'tooLar
 	return file.size > ENTRY_PIECE_MAX_BYTES ? 'tooLarge' : 'ok';
 }
 
+/** « « facture.pdf » n'est pas joint : … ». */
+export function pieceFileRefusalText(file: { name: string }, reason: string): string {
+	return i18nMsg('journal-entries-pieces-refused', '« { $file } » n’est pas joint : { $reason }', {
+		file: isolateName(file.name),
+		reason,
+	});
+}
+
+/** Pourquoi l'écran refuse lui-même ce fichier (vide, trop grand) ; `null` s'il est bon à envoyer. */
+export function pieceFileError(file: { name: string; size: number }): string | null {
+	const check = checkPieceFile(file);
+	if (check === 'ok') return null;
+	return pieceFileRefusalText(
+		file,
+		check === 'empty'
+			? i18nMsg('journal-entries-pieces-empty-file', 'le fichier est vide.')
+			: i18nMsg('journal-entries-pieces-too-large', 'il dépasse la taille maximale de { $mib } Mio.', {
+					mib: ENTRY_PIECE_MAX_BYTES / 1_048_576,
+				}),
+	);
+}
+
 /** Les phrases des deux verdicts d'une écriture sur ses pièces ; `null` : rien à dire. */
 export interface PieceVerdictPhrases {
 	/** Joindre ou rattacher est refusé, et pourquoi. */

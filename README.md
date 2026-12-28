@@ -39,6 +39,7 @@ Kesh est libre et gratuit. Vous l'installez sur votre propre serveur : vos livre
 - Créez vos factures en PDF, avec la QR-facture selon la norme SIX 2.2.
 - Envoyez une facture par e-mail, directement depuis Kesh.
 - Suivez les échéances et envoyez des rappels.
+- Enregistrez une facture qu'un autre outil a émise, avec son numéro, ses montants et son PDF d'origine.
 - Annulez une facture validée par un avoir, qui passe son écriture.
 - Posez un code TVA sur chaque ligne de facture, d'avoir et d'article, et sur le numéro TVA du client ; Kesh propose le code et sait marquer l'autoliquidation d'un client de l'Union européenne.
 

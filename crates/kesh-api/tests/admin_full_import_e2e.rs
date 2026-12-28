@@ -6291,9 +6291,11 @@ async fn full_import_of_a_0_17_6_backup_takes_the_multi_currency_defaults(pool: 
         }
     }
     assert_eq!(
-        retirees, 33,
+        retirees, 38,
         "les dix colonnes de la 37-1, les trois de la 37-3a (lignes d'écriture), \
          `vat_rates.jurisdiction` de la 81-1c, les dix-sept des documents codés (85-2), \
+         l'origine du PDF des factures (115-1), les quatre de la facture émise \
+         ailleurs (115-3b), \
          la case d'autoliquidation des factures (85-6b1 ; la table des codes \
          n'existe pas dans cette sauvegarde) et l'activité d'une ligne d'exportation \
          (86-3b)"
@@ -7985,6 +7987,171 @@ async fn import_sauvegarde_sans_colonnes_autoliquidation(pool: MySqlPool) {
             "import : {table}.{colonne} prend son défaut {defaut}, reçu {lues:?}"
         );
     }
+}
+
+/// Story 115-1 (#1609) — un PDF d'origine fait l'aller-retour : la ligne et le
+/// fichier retirés avant l'import, l'origine et les octets reviennent. Une
+/// sauvegarde de la version précédente (simulée : sans la colonne) se réimporte,
+/// toutes ses factures à l'origine `kesh`.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn import_sauvegarde_avec_et_sans_origine_du_pdf(pool: MySqlPool) {
+    let docs = pieces::dossier();
+    let backup_dir = pieces::dossier();
+    let app = spawn_app_with(pool.clone(), config_docs(docs.path(), backup_dir.path())).await;
+    let biz = seed_business(&pool, "PDF d'origine 115-1").await;
+    let id = validated_invoice(&pool, &biz).await;
+    let original = b"%PDF-1.4\n% facture fictive 115-1\n%%EOF\n";
+    let chemin = format!("{}.pdf", sha256_hex(original));
+    let fichier = docs.path().join(&chemin);
+    std::fs::write(&fichier, original).unwrap();
+    let mut tx = pool.begin().await.unwrap();
+    invoices::set_original_pdf_in_tx(
+        &mut tx,
+        biz.ctx.company_id,
+        id,
+        &invoices::FrozenPdf {
+            storage_path: chemin.clone(),
+            sha256: sha256_hex(original),
+            language: "FR".into(),
+        },
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    let origines = || valeurs_colonne(&pool, "invoices", "pdf_origin");
+    assert_eq!(origines().await, ["external"], "montage");
+    let backup = export_backup(&app, &biz.ctx.jwt).await;
+
+    sqlx::query(
+        "UPDATE invoices SET pdf_origin = 'kesh', pdf_storage_path = NULL, pdf_sha256 = NULL, \
+         pdf_frozen_at = NULL, pdf_language = NULL",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    std::fs::remove_file(&fichier).unwrap();
+    let resp = post_import(&app, &biz.ctx.jwt, backup.clone()).await;
+    assert_eq!(resp.status(), 200, "{}", resp.text().await.unwrap());
+    assert_eq!(origines().await, ["external"]);
+    assert_eq!(
+        valeurs_colonne(&pool, "invoices", "pdf_storage_path").await,
+        [chemin]
+    );
+    assert_eq!(std::fs::read(&fichier).unwrap(), original);
+
+    let (mut manifest, mut data, fichiers) = ouvrir_tout(&backup);
+    recrire_table(&mut manifest, &mut data, "invoices", |o| {
+        assert!(o.remove("pdf_origin").is_some(), "montage");
+    });
+    strip_column(&mut manifest, "invoices", "pdf_origin");
+    let ancienne = rezip_tout(&manifest, &data, &fichiers);
+    let resp = post_import(&app, &biz.ctx.jwt, ancienne).await;
+    assert_eq!(resp.status(), 200, "{}", resp.text().await.unwrap());
+    assert_eq!(origines().await, ["kesh"]);
+}
+
+/// Story 115-3b (#1609) — les quatre colonnes d'une facture émise ailleurs font
+/// l'aller-retour ; une sauvegarde de la version précédente (simulée : sans elles) se
+/// réimporte, toutes à `NULL`.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn import_sauvegarde_avec_et_sans_original_externe(pool: MySqlPool) {
+    const COLONNES: [(&str, &str); 4] = [
+        ("external_total", "108.1000"),
+        ("external_vat_total", "8.1000"),
+        ("external_payment_reference", "RF18539007547034"),
+        (
+            "external_request_sha256",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        ),
+    ];
+    let app = spawn_app(pool.clone()).await;
+    let biz = seed_business(&pool, "Facture émise ailleurs 115-3b").await;
+    let id = validated_invoice(&pool, &biz).await;
+    let sets: Vec<String> = COLONNES
+        .iter()
+        .map(|(c, v)| format!("{c} = '{v}'"))
+        .collect();
+    sqlx::query(&format!(
+        "UPDATE invoices SET pdf_origin = 'external', {} WHERE id = ?",
+        sets.join(", ")
+    ))
+    .bind(id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let backup = export_backup(&app, &biz.ctx.jwt).await;
+    let resp = post_import(&app, &biz.ctx.jwt, backup.clone()).await;
+    assert_eq!(resp.status(), 200, "{}", resp.text().await.unwrap());
+    for (colonne, valeur) in COLONNES {
+        let lues = valeurs_colonne(&pool, "invoices", colonne).await;
+        assert_eq!(lues, [valeur], "aller-retour : {colonne}");
+    }
+
+    let (mut manifest, mut data, fichiers) = ouvrir_tout(&backup);
+    recrire_table(&mut manifest, &mut data, "invoices", |o| {
+        for (colonne, _) in COLONNES {
+            assert!(o.remove(colonne).is_some(), "montage : {colonne}");
+        }
+    });
+    for (colonne, _) in COLONNES {
+        strip_column(&mut manifest, "invoices", colonne);
+    }
+    let ancienne = rezip_tout(&manifest, &data, &fichiers);
+    let resp = post_import(&app, &biz.ctx.jwt, ancienne).await;
+    assert_eq!(resp.status(), 200, "{}", resp.text().await.unwrap());
+    for (colonne, _) in COLONNES {
+        let lues = valeurs_colonne(&pool, "invoices", colonne).await;
+        assert_eq!(lues, ["<NULL>"], "import : {colonne}");
+    }
+}
+
+/// Story 115-1, amendement P-1 — un PDF remplacé suit la sauvegarde : la pièce et
+/// son fichier disparus, l'import les rend, et elle se télécharge.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn import_rend_le_pdf_remplace_d_une_facture(pool: MySqlPool) {
+    let docs = pieces::dossier();
+    let backup_dir = pieces::dossier();
+    let app = spawn_app_with(pool.clone(), config_docs(docs.path(), backup_dir.path())).await;
+    let biz = seed_business(&pool, "PDF remplacé 115-1").await;
+    let id = validated_invoice(&pool, &biz).await;
+    let ancien = b"%PDF-1.4\n% facture fictive 115-1\n%%EOF\n".to_vec();
+    let mut piece = 0;
+    for octets in [
+        ancien.clone(),
+        b"%PDF-1.4\n% le bon fichier\n%%EOF\n".to_vec(),
+    ] {
+        let part = reqwest::multipart::Part::bytes(octets).file_name("facture.pdf");
+        let resp = app
+            .client
+            .put(app.url(&format!("/api/v1/invoices/{id}/original-pdf?replace=true")))
+            .bearer_auth(&biz.ctx.jwt)
+            .multipart(reqwest::multipart::Form::new().part("file", part))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), 200, "{}", resp.text().await.unwrap());
+        let b: Value = resp.json().await.unwrap();
+        piece = b["replacedDocumentId"].as_i64().unwrap_or(0);
+    }
+    assert!(piece > 0, "montage : une pièce");
+    let backup = export_backup(&app, &biz.ctx.jwt).await;
+
+    sqlx::query("DELETE FROM journal_entry_documents")
+        .execute(&pool)
+        .await
+        .unwrap();
+    std::fs::remove_file(docs.path().join(format!("{}.pdf", sha256_hex(&ancien)))).unwrap();
+    let resp = post_import(&app, &biz.ctx.jwt, backup).await;
+    assert_eq!(resp.status(), 200, "{}", resp.text().await.unwrap());
+    let resp = app
+        .client
+        .get(app.url(&format!("/api/v1/journal-entry-documents/{piece}")))
+        .bearer_auth(&biz.ctx.jwt)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 200);
+    assert_eq!(resp.bytes().await.unwrap().to_vec(), ancien);
 }
 
 /// Story tva1-3 (AC-14) — une sauvegarde **antérieure**, sans les deux tables

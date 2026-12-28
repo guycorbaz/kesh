@@ -1069,8 +1069,9 @@ mod tests {
     /// AC2 — inventaire clos des **écrivains** du dossier des documents : dans
     /// le code de production de tous les crates (`src/`, avant la première
     /// ligne `#[cfg(test)]`, lignes `//` écartées), les appelants de
-    /// `store_document(` sont exactement `inbox_import.rs`,
-    /// `routes/issued_invoice_pdf.rs`, depuis la Story 84-6a
+    /// `store_document(`, ou de `ecrire_le_fichier(` qui l'enveloppe pour les pièces
+    /// d'une écriture et le PDF d'origine d'une facture, sont exactement `inbox_import.rs`, depuis la Story 115-1
+    /// `routes/invoice_original_pdf.rs`, `routes/issued_invoice_pdf.rs`, depuis la Story 84-6a
     /// `routes/vat_return_documents.rs` et, depuis la Story 41-4a,
     /// `routes/journal_entry_documents.rs`. Un appelant neuf écrit une pièce que la
     /// sauvegarde doit connaître : mettre à jour l'AC1 de la Story 31-1 (la
@@ -1090,7 +1091,7 @@ mod tests {
             "assertion de montage : les sources des crates doivent être trouvées"
         );
         // `\b` : `restore_document(` n'est pas un appel de `store_document(`.
-        let appel = regex::Regex::new(r"\bstore_document\(").unwrap();
+        let appel = regex::Regex::new(r"\b(store_document|ecrire_le_fichier)\(").unwrap();
         let mut appelants: Vec<String> = Vec::new();
         for f in fichiers {
             let texte = std::fs::read_to_string(&f).unwrap();
@@ -1098,7 +1099,7 @@ mod tests {
                 .lines()
                 .take_while(|l| l.trim() != "#[cfg(test)]")
                 .filter(|l| !l.trim_start().starts_with("//"))
-                .any(|l| appel.is_match(l) && !l.contains("fn store_document("));
+                .any(|l| appel.is_match(l) && !l.contains("fn "));
             if appelle {
                 let rel = f
                     .strip_prefix(crates)
@@ -1113,6 +1114,9 @@ mod tests {
             appelants,
             vec![
                 "kesh-api/src/inbox_import.rs".to_string(),
+                // Story 115-1 — le PDF d'origine d'une facture, lu par la
+                // sauvegarde comme le PDF figé (`invoices.pdf_storage_path`).
+                "kesh-api/src/routes/invoice_original_pdf.rs".to_string(),
                 "kesh-api/src/routes/issued_invoice_pdf.rs".to_string(),
                 // Story 41-4a — les pièces jointes à une écriture, lues par la
                 // sauvegarde (`journal_entry_documents.storage_path`, 41-3).
@@ -1123,6 +1127,56 @@ mod tests {
             ],
             "écrivain neuf du dossier des documents : mettre à jour la lecture des \
              fichiers référencés (Story 31-1a, AC1 — kesh_db::backup), puis cette liste"
+        );
+    }
+
+    /// Hors du fil asynchrone : `store_document` attend le disque (`fsync`). Lu à
+    /// la source, l'effet ne s'observant pas : dans `src/`, chaque appel, écrit
+    /// avec ou sans son module, est **dans** les parenthèses d'un
+    /// `spawn_blocking(`. Les deux écrivains qui restent à corriger sont nommés ;
+    /// le jour où ils le sont, cette liste le dit.
+    #[test]
+    fn les_routes_ecrivent_hors_du_fil_asynchrone() {
+        let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut fichiers = Vec::new();
+        sources_rust(&src, &mut fichiers);
+        let appel = regex::Regex::new(r"\bstore_document\(").unwrap();
+        let mut vus: Vec<(String, bool)> = Vec::new();
+        for f in fichiers {
+            let texte = std::fs::read_to_string(&f).unwrap();
+            let production: String = texte
+                .lines()
+                .take_while(|l| l.trim() != "#[cfg(test)]")
+                .filter(|l| !l.trim_start().starts_with("//"))
+                .map(|l| format!("{l}\n"))
+                .collect();
+            for m in appel.find_iter(&production) {
+                let avant = &production[..m.start()];
+                if avant.ends_with("fn ") {
+                    continue;
+                }
+                let hors_du_fil = avant.rsplit_once("spawn_blocking(").is_some_and(|(_, d)| {
+                    let mut ouvertes = 1;
+                    d.chars().all(|c| {
+                        ouvertes += i32::from(c == '(') - i32::from(c == ')');
+                        ouvertes > 0
+                    })
+                });
+                let nom = f.strip_prefix(&src).unwrap().to_string_lossy();
+                vus.push((nom.into_owned(), hors_du_fil));
+            }
+        }
+        vus.sort();
+        let vus: Vec<_> = vus.iter().map(|(n, h)| (n.as_str(), *h)).collect();
+        assert_eq!(
+            vus,
+            [
+                ("inbox_import.rs", false),
+                ("routes/issued_invoice_pdf.rs", true),
+                ("routes/journal_entry_documents.rs", true),
+                ("routes/vat_return_documents.rs", false),
+            ],
+            "appels de `store_document`, et s'ils sont hors du fil asynchrone"
         );
     }
 }

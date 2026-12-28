@@ -51,6 +51,11 @@
 		listBankAccounts,
 		type BankAccountSummary,
 	} from '$lib/features/bank-accounts/bank-accounts.api';
+	import OriginalPdfDialog from '$lib/features/invoices/OriginalPdfDialog.svelte';
+	import { originalPdfGestureLabel, originalPdfState } from '$lib/features/invoices/original-pdf';
+	// Story 115-4 (#1609) — la facture émise ailleurs.
+	import ExternalInvoiceFacts from '$lib/features/invoices/ExternalInvoiceFacts.svelte';
+	import { externalTitle, mismatchTextAfterEntry, numberFreedText } from '$lib/features/invoices/external-invoice';
 	import SendEmailDialog from '$lib/features/invoices/SendEmailDialog.svelte';
 	import InvoiceSettlements from '$lib/features/invoices/InvoiceSettlements.svelte';
 	import CancelReconciliationDialog from '$lib/features/reconciliation/CancelReconciliationDialog.svelte';
@@ -882,7 +887,8 @@
 				// Story 87-8 : une question, non une erreur ; la fenêtre reste ouverte.
 				vatStatusNotice = err.message;
 			} else if (isApiError(err)) {
-				validateError = err.message;
+				// Story 115-4 (AC7) : un écart avec l'original se dit avec ses montants.
+				validateError = mismatchTextAfterEntry(err.code, err.details, isAdmin) ?? err.message;
 				validateErrorCode = err.code;
 				// Story 85-4b (AC-9, C-4b-8) : `VAT_CODE_REQUIRED` liste les lignes à coder (numéro,
 				// description, code proposé) ; l'édition les re-propose — aucun « appliquer » ici.
@@ -1404,10 +1410,28 @@
 	let refreezeSubmitting = $state(false);
 	let refreezeError = $state('');
 
-	/** Le bouton PDF : facture validée, ou annulée dont le document a été figé. */
-	let canDownloadPdf = $derived(
-		invoice?.status === 'validated' || (invoice?.status === 'cancelled' && !!invoice.pdfFrozenAt),
-	);
+	// Story 115-2b (#1609) — le PDF d'origine : ce que la page montre et offre.
+	let originalPdf = $derived(invoice ? originalPdfState(invoice, pdfGone) : null);
+	let originalPdfDialog = $state<OriginalPdfDialog>();
+	let titleEl = $state<HTMLHeadingElement | null>(null);
+
+	/** Le bouton PDF ; `originalPdfState` dit quand. */
+	let canDownloadPdf = $derived(originalPdf?.canDownload === true);
+
+	/** La relecture que demande `OriginalPdfDialog` ; dit si la facture a changé de PDF, `null` si elle n'a pas pu être relue. */
+	async function rereadAfterOriginalPdf(attached: boolean): Promise<boolean | null> {
+		const before = invoice;
+		if (attached) pdfGone = false;
+		try {
+			await rereadInvoiceAndReminders();
+		} catch {
+			return null;
+		}
+		const changed =
+			invoice?.pdfFrozenAt !== before?.pdfFrozenAt || invoice?.pdfOrigin !== before?.pdfOrigin;
+		if (changed) pdfGone = false;
+		return changed;
+	}
 
 	async function confirmRefreeze() {
 		if (!invoice) return;
@@ -1454,10 +1478,14 @@
 			// D2 (review pass 1 G2 D) : ancre `<a download>` masquée, posée par `triggerDownload`
 			// (partagé, #438) : évite le popup-blocker (Firefox strict / Safari mobile).
 			triggerDownload(blob, `facture-${invoice.invoiceNumber ?? invoice.id}.pdf`);
+			// Story 115-2b : ce téléchargement vient de figer le PDF ; la fiche le montre.
+			if (!invoice.pdfFrozenAt) await rereadAfterGesture();
 		} catch (err) {
 			// Le 410 nomme le fichier à restaurer et ouvre le refigeage.
 			if (isApiError(err) && err.code === 'INVOICE_PDF_GONE') pdfGone = true;
 			notifyError(pdfErrorMessage(err));
+			// Story 115-2b : l'original a été détaché depuis l'affichage ; les gestes suivent l'état relu.
+			if (isApiError(err) && err.code === 'INVOICE_ORIGINAL_PDF_MISSING') await rereadAfterGesture();
 		} finally {
 			pdfDownloading = false;
 		}
@@ -1498,8 +1526,9 @@
 			{i18nMsg('invoices-download-pdf', 'Imprimer / Télécharger PDF')}
 		</Button>
 		<!-- Une facture ANNULÉE ne se refige pas (le rendu la refuse) : seule la
-		     restauration du fichier la répare. Le bouton n'y est donc pas. -->
-		{#if isAdmin && pdfGone && invoice.status === 'validated'}
+		     restauration du fichier la répare. Un PDF D'ORIGINE non plus : il se joint
+		     de nouveau (Story 115-2b). Le bouton n'y est donc pas. -->
+		{#if isAdmin && pdfGone && invoice.status === 'validated' && !originalPdf?.external}
 			<Button
 				variant="outline"
 				data-testid="invoice-pdf-refreeze-button"
@@ -1511,6 +1540,30 @@
 				{i18nMsg('invoice-pdf-refreeze-button', 'Refiger le document')}
 			</Button>
 		{/if}
+	{/if}
+{/snippet}
+
+<!-- Story 115-2b (#1609) — hors de `pdfButtons`, que `canDownloadPdf` ferme. -->
+{#snippet originalPdfButtons()}
+	{#if canManage}
+		{#each originalPdf?.gestures ?? [] as gesture (gesture)}
+			<Button
+				variant="outline"
+				data-testid={`invoice-original-pdf-${gesture}`}
+				onclick={(e: MouseEvent) =>
+					originalPdfDialog?.openFor(
+						{
+							gesture,
+							gone: pdfGone,
+							external: originalPdf?.external === true,
+							draft: invoice?.status === 'draft',
+						},
+						e.currentTarget as HTMLElement,
+					)}
+			>
+				{originalPdfGestureLabel(gesture)}
+			</Button>
+		{/each}
 	{/if}
 {/snippet}
 
@@ -1534,7 +1587,11 @@
 		{i18nMsg('common-back', 'Retour')}
 	</Button>
 	{#if invoice?.status === 'draft'}
-		<div class="flex gap-2">
+		<div class="flex min-w-0 flex-wrap justify-end gap-2">
+			<!-- Story 115-2b : l'original gardé par la dévalidation, à tout rôle. -->
+			{@render pdfButtons()}
+			<!-- Story 115-4 : le brouillon émis ailleurs, sans son original. -->
+			{@render originalPdfButtons()}
 			<!-- #1986 : Valider et Modifier sont Comptable+ (`comptable_routes`). -->
 			{#if canManage}
 				<Button
@@ -1610,8 +1667,9 @@
 				{/if}
 			{/if}
 			{@render pdfButtons()}
+			{@render originalPdfButtons()}
 			{#if canManage}
-				{#if featureFlags.smtpConfigured}
+				{#if featureFlags.smtpConfigured && !originalPdf?.missing}
 					<Button
 						variant="outline"
 						onclick={openSendEmail}
@@ -1631,20 +1689,33 @@
 						<Tooltip.Trigger>
 							{#snippet child({ props })}
 								<span {...props} data-testid="send-email-disabled-wrapper">
-									<Button variant="outline" disabled data-testid="send-email-button">
+									<Button
+										variant="outline"
+										disabled
+										aria-describedby={originalPdf?.missing ? 'send-email-disabled-reason' : undefined}
+										data-testid="send-email-button"
+									>
 										<Mail class="h-4 w-4" aria-hidden="true" />
 										{invoice?.emailedAt
 											? i18nMsg('invoice-resend-email-button', 'Renvoyer par e-mail')
 											: i18nMsg('invoice-send-email-button', 'Envoyer par e-mail')}
 									</Button>
+									{#if originalPdf?.missing}
+										<span class="sr-only" id="send-email-disabled-reason" data-testid="send-email-disabled-reason">
+											{i18nMsg('invoices-original-pdf-attach-first', 'Joignez d’abord le PDF d’origine.')}
+										</span>
+									{/if}
 								</span>
 							{/snippet}
 						</Tooltip.Trigger>
+						<!-- Story 115-2b : l'original manquant se dit d'abord, l'utilisateur peut y remédier. -->
 						<Tooltip.Content class="max-w-xs">
-							{i18nMsg(
-								'invoice-send-email-smtp-tooltip',
-								"L'envoi d'e-mails n'est pas configuré (variables KESH_SMTP_*) — voir le manuel administrateur.",
-							)}
+							{originalPdf?.missing
+								? i18nMsg('invoices-original-pdf-attach-first', 'Joignez d’abord le PDF d’origine.')
+								: i18nMsg(
+										'invoice-send-email-smtp-tooltip',
+										"L'envoi d'e-mails n'est pas configuré (variables KESH_SMTP_*) — voir le manuel administrateur.",
+									)}
 						</Tooltip.Content>
 					</Tooltip.Root>
 				{/if}
@@ -1733,6 +1804,7 @@
 			<!-- Story 25-6-b (#387) : une facture annulée par un avoir garde son PDF
 			     émis, s'il a été figé ; jamais rendue, elle n'en a pas. -->
 			{@render pdfButtons()}
+			{@render originalPdfButtons()}
 			<Button
 				variant="outline"
 				onclick={() => goto('/credit-notes')}
@@ -1848,7 +1920,9 @@
 {:else if invoice}
 	<div class="space-y-6" data-testid="invoice-detail">
 		<div>
-			<h1 class="text-2xl font-semibold">{i18nMsg('invoice-view-title', 'Facture')}</h1>
+			<h1 class="text-2xl font-semibold" tabindex="-1" bind:this={titleEl}>
+				{i18nMsg('invoice-view-title', 'Facture')}
+			</h1>
 			<p class="text-sm text-text-muted">
 				{invoice.invoiceNumber ?? i18nMsg('invoice-status-draft', 'Brouillon')} — {statusLabel(invoice.status)}
 				{#if invoice.status === 'validated'}
@@ -1863,6 +1937,27 @@
 				{/if}
 			</p>
 		</div>
+
+		{#if invoice.status === 'draft' && originalPdf?.canDownload && !pdfGone}
+			<p class="text-sm text-text-muted" data-testid="invoice-original-pdf-draft-note">
+				{invoice.external
+					? i18nMsg(
+							'invoices-external-pdf-draft-note',
+							'Le PDF d’origine est gardé. Si vous changez le client, la date ou un montant, Kesh le détache : joignez alors le bon.',
+						)
+					: i18nMsg(
+							'invoices-original-pdf-draft-note',
+							'Le PDF d’origine est gardé. Si vous changez le client, la date ou un montant, Kesh le détache : vous joindrez le bon après la validation.',
+						)}
+			</p>
+		{/if}
+
+		{#if invoice.external}
+			<section class="space-y-3 rounded-md border border-border p-4" data-testid="invoice-external-summary">
+				<h2 class="text-sm font-semibold">{externalTitle()}</h2>
+				<ExternalInvoiceFacts {invoice} original={invoice.external} differences />
+			</section>
+		{/if}
 
 		<div class="grid grid-cols-2 gap-4 text-sm">
 			<div>
@@ -1896,7 +1991,26 @@
 					</div>
 				</div>
 			{/if}
-			{#if invoice.pdfFrozenAt}
+			{#if originalPdf?.external}
+				<div>
+					{#if invoice.pdfFrozenAt}
+						<div class="text-text-muted">
+							{i18nMsg('invoices-original-pdf-joined-at-label', 'PDF d’origine joint le')}
+						</div>
+						<div data-testid="invoice-original-pdf-joined-at">{formatSwissDate(invoice.pdfFrozenAt)}</div>
+					{:else}
+						<div class="text-text-muted">{i18nMsg('invoices-original-pdf-label', 'PDF d’origine')}</div>
+						<div data-testid="invoice-original-pdf-missing">
+							{invoice.status === 'draft' && !invoice.external
+								? i18nMsg(
+										'invoices-original-pdf-missing-draft',
+										'Original manquant : joignez-le après la validation.',
+									)
+								: i18nMsg('invoices-original-pdf-missing', 'Original manquant')}
+						</div>
+					{/if}
+				</div>
+			{:else if invoice.pdfFrozenAt}
 				<div>
 					<div class="text-text-muted">
 						{i18nMsg('invoice-detail-pdf-frozen-at-label', 'Document figé le')}
@@ -2348,7 +2462,13 @@
 			     brouillon : une facture validée se dévalide, elle ne se supprime
 			     plus. ⚠️ La condition n'est pas tombée, elle a CHANGÉ — du statut
 			     vers la présence d'un NUMÉRO. -->
-			{#if invoice?.invoiceNumber}
+			{#if invoice?.external}
+				<!-- Story 115-4 : son numéro n'est d'aucune suite de Kesh. -->
+				<div class="space-y-3 text-sm">
+					<p>{i18nMsg('invoice-delete-confirm-body', 'Cette facture brouillon sera supprimée définitivement.')}</p>
+					<p data-testid="invoice-external-number-freed">{numberFreedText()}</p>
+				</div>
+			{:else if invoice?.invoiceNumber}
 				<div class="space-y-3 text-sm">
 					<p>{i18nMsg('invoice-delete-confirm-body', 'Cette facture brouillon sera supprimée définitivement.')}</p>
 					<!-- ⚠️ Un brouillon NUMÉROTÉ a déjà consommé son numéro : le
@@ -2640,6 +2760,13 @@
 		submitting={writeOffSubmitting}
 		errorMsg={writeOffError}
 		onConfirm={handleWriteOffConfirm}
+	/>
+
+	<OriginalPdfDialog
+		bind:this={originalPdfDialog}
+		invoiceId={invoice.id}
+		onReread={rereadAfterOriginalPdf}
+		fallbackFocus={() => titleEl}
 	/>
 
 	<SendEmailDialog

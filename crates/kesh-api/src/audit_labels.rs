@@ -171,6 +171,7 @@ pub const ACTIONS: &[&str] = &[
     "invoice.dunning_paused",
     "invoice.dunning_resumed",
     "invoice.emailed",
+    "invoice.original_pdf_attached",
     "invoice.paid",
     "invoice.partially_settled",
     "invoice.pdf_frozen",

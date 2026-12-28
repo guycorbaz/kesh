@@ -98,7 +98,7 @@
 			{i18nMsg('imported-supplier-invoices-doc-gone', 'Le document n’a pas été restauré.')}
 		</p>
 	{:else if view.kind === 'error'}
-		<p class="text-sm text-destructive" data-testid="document-preview-error">
+		<p class="text-sm text-destructive" role="status" data-testid="document-preview-error">
 			{view.message ??
 				i18nMsg('imported-supplier-invoices-preview-error', 'Le document n’a pas pu être affiché.')}
 		</p>

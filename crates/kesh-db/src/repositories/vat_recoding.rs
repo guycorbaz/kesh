@@ -1317,6 +1317,7 @@ pub fn refus_d_element(e: &DbError) -> bool {
         | DbError::DunningFeeAccountInvalid { .. }
         | DbError::ReminderFeeCollected { .. }
         | DbError::InvoiceBelowMinimum { .. }
+        | DbError::InvoiceExternalMismatch(_)
         | DbError::VatRatesNotValidAtDate { .. }
         | DbError::SupplierLineNotInCentimes { .. }
         | DbError::SupplierLineOutOfRange { .. }

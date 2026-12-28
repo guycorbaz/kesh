@@ -41,6 +41,7 @@
 //! | G35 | #1864 | le mot « exercice » ne se colle plus au nom d'un exercice cité : ni « l'exercice « { $name } » » (motif A) ni « exercice { $name } » sans guillemets (motif B) dans le catalogue `fr-CH` ; motif A aussi dans les replis de `errors.rs` (hors lignes `#[error(`, textes de journal) |
 //! | G36 | #1921 | les chapitres des manuels ne disent pas que Kesh « ne comptabilise pas » les frais de rappel (garde négative sur les lignes qui les nomment) |
 //! | G37 | — | le nombre de tables que l'écran, les catalogues, le manuel, le README et le site annoncent pour l'export de souveraineté : aucun, ou `TABLES_EXPORTEES.len()` |
+//! | G38 | #1609 | un refus du bloc *Facture émise ailleurs* nomme le champ comme l'écran, dans les quatre langues, et non comme l'API |
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -1267,9 +1268,42 @@ fn les_replis_rust_suivent_le_catalogue() {
                     ],
                 ),
                 (
+                    "error-number-format-unrenderable-duplicate-invoice",
+                    1,
+                    &[
+                        ("{ $number }", "{numero}"),
+                        ("{ $format }", "{format}"),
+                        ("{ $fiscalYear }", "{fiscal_year_name}"),
+                        ("{\"{\"}SEQ{\"}\"}", "{{SEQ}}"),
+                        ("{\"{\"}FY{\"}\"}", "{{FY}}"),
+                        ("{\"{\"}YEAR{\"}\"}", "{{YEAR}}"),
+                    ],
+                ),
+                // Story 115-3b (#1609) — la facture émise ailleurs.
+                ("error-invoice-external-number-taken", 1, &[]),
+                (
+                    "error-invoice-external-number-in-sequence",
+                    1,
+                    &[("{ $number }", "{number}"), ("{ $format }", "{format}")],
+                ),
+                (
+                    "error-invoice-external-vat-mismatch",
+                    1,
+                    &[("{ $vat }", "{tva}"), ("{ $computed }", "{tva_calculee}")],
+                ),
+                (
+                    "error-invoice-external-total-mismatch",
+                    1,
+                    &[
+                        ("{ $total }", "{total}"),
+                        ("{ $computed }", "{total_calcule}"),
+                    ],
+                ),
+                (
                     "error-number-format-unrenderable-duplicate",
                     1,
                     &[
+                        ("{ $number }", "{numero}"),
                         ("{ $format }", "{format}"),
                         ("{ $fiscalYear }", "{fiscal_year_name}"),
                         ("{\"{\"}SEQ{\"}\"}", "{{SEQ}}"),
@@ -7399,4 +7433,25 @@ fn sonde_des_nombres_de_tables() {
     );
     assert_eq!(nombres_de_tables("a\nb\n35 tables"), vec![(3, 35)]);
     assert!(vus("un fichier CSV par sorte de données, 35 lignes").is_empty());
+}
+
+/// **G38** (#1609, Story 115-6) — l'écran montre tels quels ces refus du serveur : ils
+/// nomment le champ par son libellé visible, jamais par son nom d'API.
+#[test]
+fn les_refus_d_une_facture_externe_nomment_le_champ_de_l_ecran() {
+    for locale in ["fr-CH", "de-CH", "it-CH", "en-CH"] {
+        let cat = catalogue(locale);
+        for (refus, libelles) in [
+            ("number", &["number"][..]),
+            ("amounts", &["total", "vat"]),
+            ("reference", &["reference"]),
+        ] {
+            let message = &cat[&format!("error-invoice-external-{refus}")];
+            assert!(!message.contains("external."), "{locale}: {message}");
+            for libelle in libelles {
+                let vu = &cat[&format!("invoices-external-{libelle}")];
+                assert!(message.contains(vu.as_str()), "{locale}: {vu} / {message}");
+            }
+        }
+    }
 }
