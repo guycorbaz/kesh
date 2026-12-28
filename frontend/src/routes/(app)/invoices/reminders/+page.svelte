@@ -16,7 +16,7 @@
 
 	import { isApiError } from '$lib/shared/utils/api-client';
 	import { errorMessageOf } from '$lib/shared/utils/error-message';
-	import { isUnknownOutcome } from '$lib/shared/utils/unknown-outcome';
+	import { isUnknownOutcomeOrUnreadable } from '$lib/shared/utils/unknown-outcome';
 	import { authState } from '$lib/app/stores/auth.svelte';
 	import { notifyError, notifySuccess } from '$lib/shared/utils/notify';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
@@ -184,14 +184,6 @@
 
 	// --- Issue inconnue d'un envoi (118-1, #2270) ---
 
-	/**
-	 * Vrai si l'échec d'un envoi ne dit pas si l'e-mail est parti : réponse perdue, ou exception qui n'est
-	 * pas une `ApiError`. Règle étroite, voir le doc-comment d'`isUnknownOutcome`.
-	 */
-	function sendOutcomeUnknown(err: unknown): boolean {
-		return !isApiError(err) || isUnknownOutcome(err);
-	}
-
 	/** Nomme ces factures dans l'avis, PUIS relit la liste : l'avis ne dépend pas de la relecture. */
 	async function reportUnknownOutcome(invoices: ReminderCandidate[]) {
 		const next = new Map(unknownInvoices);
@@ -232,7 +224,7 @@
 			clearUnknownOutcome(res.accepted.map((a) => a.invoiceId));
 			await load();
 		} catch (err) {
-			if (sendOutcomeUnknown(err)) {
+			if (isUnknownOutcomeOrUnreadable(err)) {
 				// 118-1 (D8) : renvoyer demande de recocher.
 				selected = new Set();
 				await reportUnknownOutcome(sent);
@@ -320,7 +312,7 @@
 			clearUnknownOutcome([target.invoiceId]);
 			await load();
 		} catch (err) {
-			if (sendOutcomeUnknown(err)) {
+			if (isUnknownOutcomeOrUnreadable(err)) {
 				// 118-1 (#2270) : la réponse s'est perdue, l'e-mail est peut-être parti. Laisser la
 				// fenêtre ouverte inviterait à renvoyer : on la ferme, l'avis prend le relais.
 				sendOpen = false;

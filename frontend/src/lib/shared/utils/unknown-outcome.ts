@@ -43,6 +43,20 @@ export function isUnknownOutcome(err: unknown): boolean {
 }
 
 /**
+ * Vrai si l'on ne sait pas ce que le serveur a fait, sa réponse n'ayant pas été **lue** : tout ce que
+ * dit {@link isUnknownOutcome}, et tout ce qui n'est pas une `ApiError` (un 200 au corps illisible, une
+ * exception). Faux pour toute réponse de Kesh, 500 et 503 compris : c'est ce qui la sépare
+ * d'{@link isSettlementOutcomeUnknown}.
+ *
+ * Story 120-7b (#2294) — la règle de l'envoi d'un rappel, de la décision sur un envoi MCP et de
+ * « Sauvegarder maintenant ». Rend un booléen, sans garantir le type : qui lit `err.status` ensuite
+ * passe par `isApiError`.
+ */
+export function isUnknownOutcomeOrUnreadable(err: unknown): boolean {
+	return !isApiError(err) || isUnknownOutcome(err);
+}
+
+/**
  * Vrai si l'échec d'un **règlement de facture** ne prouve pas qu'il n'a pas été écrit
  * (revue P2 de la 33-6, P2-2) : tout ce que dit {@link isUnknownOutcome}, tout 5xx, et
  * toute erreur qui n'est pas une `ApiError`.

@@ -3,7 +3,7 @@
 import { i18nLocale, i18nMsg } from '$lib/shared/utils/i18n.svelte';
 import { isApiError } from '$lib/shared/utils/api-client';
 import { errorMessageOf } from '$lib/shared/utils/error-message';
-import { isUnknownOutcome } from '$lib/shared/utils/unknown-outcome';
+import { isUnknownOutcomeOrUnreadable } from '$lib/shared/utils/unknown-outcome';
 import { formatInstant } from '$lib/shared/utils/swiss-date';
 import type { McpSendState } from './mcp-sends.types';
 
@@ -75,13 +75,13 @@ export interface ErreurDeDecision {
  *   propre à l'écran ; les deux avec *Recharger* ;
  * - 404 : « Envoi introuvable » ;
  * - 400 : le message du serveur (taille, caractère invisible) ;
- * - issue inconnue (`isUnknownOutcome` : réseau, délai, passerelle ; ou une réponse
+ * - issue inconnue (`isUnknownOutcomeOrUnreadable` : réseau, délai, passerelle ; ou une réponse
  *   illisible) : le dire, avec *Recharger* — la décision a pu être écrite, et seul un
  *   rechargement le montre (Story 33-6, #773, point 3) ;
  * - le reste : le message lisible de l'erreur.
  */
 export function erreurDeDecision(err: unknown, modifie: boolean): ErreurDeDecision {
-	if (!isApiError(err) || isUnknownOutcome(err)) {
+	if (isUnknownOutcomeOrUnreadable(err)) {
 		return {
 			message: i18nMsg(
 				'mcp-sends-error-unknown-outcome',
