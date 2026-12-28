@@ -1421,6 +1421,64 @@ async fn ecriture_saisie_a_la_main_rattachee_puis_detachee_jamais_reecrite(pool:
     detache_ni_propose_ni_ecrit_deux_fois(&ctx, retrait, v, ecriture, reception).await;
 }
 
+/// Le retrait, rattaché des deux côtés à une écriture saisie à la main de
+/// libellé `libelle`. Rend (transaction, sa proposition, écriture, réception).
+async fn retrait_saisi_a_la_main_rattache(ctx: &Ctx, libelle: &str) -> (i64, Value, i64, i64) {
+    let retrait = ctx.tx("0TEST00000000007G").await;
+    let v = proposition(&ctx.revue().await, retrait);
+    assert_eq!(v["type"], "withdrawal", "{v}");
+    let (s, b) = ctx
+        .post(
+            "/api/v1/journal-entries",
+            json!({
+                "entryDate": "2020-02-28",
+                "journal": "Banque",
+                "description": libelle,
+                "lines": [
+                    { "accountId": ctx.banque, "debit": "1000.00", "credit": "0" },
+                    { "accountId": ctx.chf, "debit": "0", "credit": "1000.00" },
+                ],
+            }),
+        )
+        .await;
+    assert_eq!(s, 201, "{b}");
+    let ecriture = b["id"].as_i64().unwrap();
+    assert_eq!(ctx.rattacher(retrait, ecriture).await.0, 200);
+    let reception = ctx
+        .autre_cote(ctx.ba_banque().await, "1000.00", "2020-02-28")
+        .await;
+    let (s, b) = ctx.rattacher(reception, ecriture).await;
+    assert_eq!(s, 200, "{b}");
+    (retrait, v, ecriture, reception)
+}
+
+/// Un jeton qui n'a pas la forme d'un identifiant PayPal (six chiffres après
+/// « TXN ») ne nomme rien : l'écriture vaut « sans identifiant », et le repli
+/// prudent s'applique (#1576).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn identifiant_de_format_non_reconnu_vaut_aucun(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let (retrait, v, ecriture, reception) =
+        retrait_saisi_a_la_main_rattache(&ctx, "Retrait TXN 123456").await;
+    detache_ni_propose_ni_ecrit_deux_fois(&ctx, retrait, v, ecriture, reception).await;
+}
+
+/// L'écriture qui nomme **une autre** transaction n'est pas celle du retrait :
+/// détaché, il reste proposé (règle écrite au manuel, « ne mettez jamais
+/// l'identifiant d'une autre transaction » — la proposition n'est pas acceptée
+/// ici).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn ecriture_qui_nomme_une_autre_transaction_n_est_pas_retenue(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let (retrait, _, _, _) =
+        retrait_saisi_a_la_main_rattache(&ctx, "Retrait TXN 0TESTAUTRE000001").await;
+    let (s, b) = ctx.annuler(retrait).await;
+    assert_eq!(s, 200, "{b}");
+    let revue = ctx.revue().await;
+    assert_eq!(deja_comptabilisee(&revue, retrait), None, "{revue}");
+    assert_eq!(proposition(&revue, retrait)["type"], "withdrawal");
+}
+
 /// Correctif #1538 (revue P2 de la #1560, M1) : une écriture saisie à la
 /// main (sans identifiant) **encore rapprochée des deux côtés** — le retrait
 /// d'un mois passé — ne bloque pas un nouveau retrait du même montant, jamais
