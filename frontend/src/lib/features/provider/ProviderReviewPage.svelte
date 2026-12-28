@@ -410,12 +410,17 @@
 		linkOpen = true;
 	}
 
-	/** Accepte la sélection, par paquets de 500, un à la fois, dans l'ordre des dates. */
-	/** « date · montant devise · nom », comme sur la ligne de la proposition. */
+	/**
+	 * « date · montant devise · nom · identifiant chez le prestataire », comme sur la ligne de la
+	 * proposition ; l'identifiant distingue deux frais du même montant le même jour.
+	 */
 	function designationOf(t: ProviderReviewTransaction): string {
-		return [formatSwissDate(t.date), `${t.amount} ${t.currency}`, t.name].filter(Boolean).join(' · ');
+		return [formatSwissDate(t.date), `${t.amount} ${t.currency}`, t.name, t.transactionId]
+			.filter(Boolean)
+			.join(' · ');
 	}
 
+	/** Accepte la sélection, par paquets de 500, un à la fois, dans l'ordre des dates. */
 	async function acceptSelection() {
 		// Le compte est figé avant la boucle (revue P1 de la 38-11d, L1) : les sélecteurs sont
 		// désactivés pendant l'acceptation, et chaque paquet part au même compte.

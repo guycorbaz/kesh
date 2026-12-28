@@ -155,7 +155,7 @@ describe('page commune — la devise de la pastille « Montant identique » (Sto
 });
 
 describe('page commune — un refus nomme le mouvement (Story 120-6a, comme #2292)', () => {
-	it('date, montant et nom relevés avant la relecture ; l’identifiant seul pour un mouvement inconnu', async () => {
+	it('date, montant, nom et identifiant relevés avant la relecture ; l’identifiant seul pour un mouvement inconnu', async () => {
 		const base = props();
 		const nommee: P = { ...codee, transaction: { ...tx(1), name: 'Client Fictif' } };
 		const revue = { account: 'Compte Fictif', fiscalYearId: 5, gaps: [], toReview: [] };
@@ -179,7 +179,7 @@ describe('page commune — un refus nomme le mouvement (Story 120-6a, comme #229
 		const t = nommee.transaction;
 		const [a, m, j] = t.date.split('-');
 		expect(lignes.map((l) => l.textContent)).toEqual([
-			`${j}.${m}.${a} · ${t.amount} ${t.currency} · Client Fictif — REFUS`,
+			`${j}.${m}.${a} · ${t.amount} ${t.currency} · Client Fictif · T1 — REFUS`,
 			'#999 — REFUS',
 		]);
 	});

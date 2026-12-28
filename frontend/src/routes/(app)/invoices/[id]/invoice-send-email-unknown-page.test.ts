@@ -215,11 +215,14 @@ describe('fiche facture — la réponse d’un envoi par e-mail se perd (118-7, 
 			return [...dialogue.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input, textarea')];
 		};
 		expect(champs().map((c) => c.disabled)).toEqual([false, false]);
+		// Retouchés : un refus qui rechargerait l'aperçu effacerait la saisie.
+		await fireEvent.input(champs()[0], { target: { value: 'Objet retouché' } });
+		await fireEvent.input(champs()[1], { target: { value: 'Texte retouché' } });
 		const refuser = await lancer();
 		expect(champs().map((c) => c.disabled)).toEqual([true, true]);
 		refuser();
 		await waitFor(() => expect(champs().map((c) => c.disabled)).toEqual([false, false]));
-		expect(champs().map((c) => c.value)).toEqual(['Facture F-2026-005', 'Texte']);
+		expect(champs().map((c) => c.value)).toEqual(['Objet retouché', 'Texte retouché']);
 	});
 
 	it('la première relecture échoue : l’avis reste, sans autre message', async () => {
