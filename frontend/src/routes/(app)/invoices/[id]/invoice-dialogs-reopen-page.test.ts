@@ -419,7 +419,7 @@ describe("fiche facture — « Suspendre les rappels » pendant l'envoi (120-3, 
 });
 
 // Story 120-3, revue P1 (M1, L1) — le défaut de #2276 sur deux autres confirmations de la page : leur
-// refus ne s'écrit que dans la fenêtre. Le clic au dehors, que jsdom rend mal, se relit au code.
+// refus ne s'écrit que dans la fenêtre. Le clic au dehors, que jsdom rend mal, n'est pas prouvé ici.
 describe("fiche facture — annuler un rappel, un règlement : la fenêtre attend la réponse (120-3, #2276)", () => {
   const confirmations = [
     {
@@ -429,6 +429,8 @@ describe("fiche facture — annuler un rappel, un règlement : la fenêtre atten
       confirm: "reminder-cancel-confirm",
       erreur: "reminder-cancel-error",
       refus: { code: "REMINDER_FEE_COLLECTED", status: 409, message: "Des frais sont encaissés." },
+      // Un 404 est le seul refus que suit une relecture.
+      relu: { code: "NOT_FOUND", status: 404, message: "Rappel introuvable." },
     },
     {
       nom: "Annuler le règlement",
@@ -437,6 +439,7 @@ describe("fiche facture — annuler un rappel, un règlement : la fenêtre atten
       confirm: "invoice-settlement-cancel-confirm",
       erreur: "invoice-settlement-cancel-error",
       refus: { code: "FISCAL_YEAR_CLOSED", status: 409, message: "Exercice clôturé." },
+      relu: { code: "NETWORK_ERROR", status: 0, message: "Serveur injoignable." },
     },
   ];
   const contenu = (r: Rendered, confirm: string) =>
@@ -484,8 +487,11 @@ describe("fiche facture — annuler un rappel, un règlement : la fenêtre atten
     ];
   });
 
-  for (const c of confirmations) {
-    it(`${c.nom} : ni Échap, ni croix, ni *Retour* pendant l'envoi ; le refus se lit ; Échap ferme ensuite et le bouton rouvre (mutations : une propriété retirée)`, async () => {
+  const reseau = { code: "NETWORK_ERROR", status: 0, message: "Serveur injoignable." };
+  for (const [c, cas, erreur] of confirmations.flatMap(
+    (c) => [[c, "refus", c.refus], [c, "réseau coupé", reseau]] as const,
+  )) {
+    it(`${c.nom}, ${cas} : ni Échap, ni croix, ni *Retour* pendant l'envoi ; l'échec se lit ; Échap ferme ensuite et le bouton rouvre (mutations : Échap non retenu, croix laissée, *Retour* actif)`, async () => {
       let refuser: (e: unknown) => void = () => {};
       c.mock.mockReturnValueOnce(new Promise((_, rej) => (refuser = rej)));
       const r = render(Page);
@@ -502,8 +508,8 @@ describe("fiche facture — annuler un rappel, un règlement : la fenêtre atten
       expect(croix(r, c.confirm)).toBeNull();
       expect(retour(r, c.confirm).disabled).toBe(true);
 
-      refuser(c.refus);
-      expect((await r.findByTestId(c.erreur)).textContent).toContain(c.refus.message);
+      refuser(erreur);
+      expect((await r.findByTestId(c.erreur)).textContent).toContain(erreur.message);
       await waitFor(() =>
         expect((r.getByTestId(c.confirm) as HTMLButtonElement).disabled).toBe(false),
       );
@@ -513,6 +519,32 @@ describe("fiche facture — annuler un rappel, un règlement : la fenêtre atten
       await fireEvent.click(r.getByTestId(c.ouvreur));
       await r.findByTestId(c.confirm);
       expect(r.queryByTestId(c.erreur)).toBeNull();
+    });
+  }
+
+  // Revue P2 (M1, L1) — la relecture qui suit un échec se rejoue longtemps, réseau coupé.
+  for (const c of confirmations) {
+    it(`${c.nom}, échec puis relecture en suspens : Échap ferme, aucun second envoi (mutations : la fenêtre retenue jusqu'à la fin de la relecture ; confirmation rendue active)`, async () => {
+      c.mock.mockRejectedValue(c.relu);
+      const r = render(Page);
+      await fireEvent.click(await r.findByTestId(c.ouvreur));
+      await r.findByTestId(c.confirm);
+      getInvoiceMock.mockReset();
+      getInvoiceMock.mockReturnValue(new Promise(() => {}));
+      await fireEvent.click(r.getByTestId(c.confirm));
+      expect((await r.findByTestId(c.erreur)).textContent).toContain(c.relu.message);
+      await waitFor(() => expect(getInvoiceMock).toHaveBeenCalledTimes(1));
+      expect(croix(r, c.confirm)).not.toBeNull();
+      expect(retour(r, c.confirm).disabled).toBe(false);
+      expect((r.getByTestId(c.confirm) as HTMLButtonElement).disabled).toBe(true);
+
+      await fermerParEchap(r, c.confirm);
+      // L'état a suivi la fermeture : le bouton rouvre, sans l'ancien message.
+      await fireEvent.click(r.getByTestId(c.ouvreur));
+      await r.findByTestId(c.confirm);
+      expect(r.queryByTestId(c.erreur)).toBeNull();
+      expect((r.getByTestId(c.confirm) as HTMLButtonElement).disabled).toBe(true);
+      expect(c.mock).toHaveBeenCalledTimes(1);
     });
   }
 });
