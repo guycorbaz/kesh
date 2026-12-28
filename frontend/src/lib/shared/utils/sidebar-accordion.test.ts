@@ -133,6 +133,26 @@ describe('readOpenChoice : nouveau format (D4)', () => {
 	});
 });
 
+describe('readOpenChoice : un groupe venu après l\'ancien format (80-6)', () => {
+	const AVEC_LOYERS = ['quotidien', 'mensuel', 'loyers', 'administration'] as const;
+
+	it('la clé loyers mémorisée est relue', () => {
+		const { storage } = memoire({ [SIDEBAR_OPEN_KEY]: 'loyers' });
+		expect(readOpenChoice(AVEC_LOYERS, storage)).toBe('loyers');
+	});
+
+	it('une clé sans ancien défaut vaut fermée', () => {
+		expect('loyers' in LEGACY_DEFAULTS).toBe(false);
+		// Quotidien et Mensuel fermés : loyers, sans valeur, ne passe pas devant Administration.
+		const { storage } = memoire({
+			[LEGACY_PREFIX + 'quotidien']: 'false',
+			[LEGACY_PREFIX + 'mensuel']: 'false',
+			[LEGACY_PREFIX + 'administration']: 'true',
+		});
+		expect(readOpenChoice(AVEC_LOYERS, storage)).toBe('administration');
+	});
+});
+
 describe('readOpenChoice : ancien format (D5)', () => {
 	const L = (q?: string, m?: string, a?: string) => {
 		const init: Record<string, string> = {};

@@ -3253,10 +3253,12 @@ const SITES_NON_RESOLUS: &[SiteNonResolu] = &[
     // à `get_invoice` et à un envoi répété, qui ne reçoit que la `Lecture` ; et
     // `deja_enregistree`, le contrôle du numéro d'une facture émise ailleurs, aide du
     // mutant `create_invoice`.
+    // Story 80-5a-bis : 20 → 21 `async fn` — l'aide `controler_la_capacite`, le contrôle
+    // du PDF d'un brouillon avant sa validation, seule ou en lot.
     (
         "routes/invoices.rs",
         14,
-        20,
+        21,
         &[
             "cancel_invoice_settlement_handler",
             "create_invoice",
@@ -3270,6 +3272,7 @@ const SITES_NON_RESOLUS: &[SiteNonResolu] = &[
             "write_off_invoice_handler",
         ],
         &[
+            "controler_la_capacite",
             "controler_les_taux",
             "deja_enregistree",
             "ensure_contact_belongs_to_company",
@@ -3359,16 +3362,21 @@ fn ac12_temoins_du_detecteur_du_pool() {
 
 /// Les corps des **aides** d'un texte (Story 32-4b, AC13 (iii)) : les fonctions
 /// de premier niveau dont la ligne d'ouverture **commence** par `fn ` ou
-/// `async fn ` (non `pub`), de la ligne d'ouverture à la première ligne égale à
+/// `async fn `, non `pub` ou de visibilité restreinte (`pub(super)`, `pub(crate)` :
+/// l'aide d'un autre fichier de routes, Story 80-5a), de la ligne d'ouverture à la première ligne égale à
 /// `}` — la définition du corps d'un handler ([`corps_des_handlers`]).
 fn corps_des_aides(texte: &str) -> Vec<(String, Vec<&str>)> {
     let lignes: Vec<&str> = texte.lines().collect();
     let mut v = Vec::new();
     let mut i = 0;
     while i < lignes.len() {
-        let reste = lignes[i]
+        let ligne = lignes[i]
+            .strip_prefix("pub(super) ")
+            .or_else(|| lignes[i].strip_prefix("pub(crate) "))
+            .unwrap_or(lignes[i]);
+        let reste = ligne
             .strip_prefix("async fn ")
-            .or_else(|| lignes[i].strip_prefix("fn "));
+            .or_else(|| ligne.strip_prefix("fn "));
         if let Some(reste) = reste {
             let nom = reste.split(['(', '<']).next().unwrap().trim().to_string();
             let fin = (i..lignes.len())

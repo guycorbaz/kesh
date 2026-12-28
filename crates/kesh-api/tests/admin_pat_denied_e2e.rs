@@ -43,7 +43,7 @@ const LIB_RS: &str = include_str!("../src/lib.rs");
 const MARKER_BEGIN: &str = "KESH-ADMIN-ROUTES-BEGIN";
 const MARKER_END: &str = "KESH-ADMIN-ROUTES-END";
 
-/// Les **88 constructeurs de méthode** du bloc `admin_routes` (49 avant la
+/// Les **89 constructeurs de méthode** du bloc `admin_routes` (49 avant la
 /// Story v017-4a, 50 avant la Story v0172-session, 52 avant la 33-5, 53 avant la
 /// v0190-nom-societe, 55 avant la 64-1, 56 avant la 66-1a, 57 avant la tva1-1a,
 /// 61 avant la tva1-3, 66 avant la fusion de l'Epic 88 — la 88-1a en ajoute
@@ -52,7 +52,7 @@ const MARKER_END: &str = "KESH-ADMIN-ROUTES-END";
 /// v0.26.0 dans l'Epic 84, 71 avant la 106-1, unie par la fusion de
 /// l'Epic 106 dans release/2026-12-18, 72 avant la 113-1 — les dix étapes de
 /// l'assistant de configuration —, 82 avant la 86-1b, qui en ajoute six, unie par
-/// la reprise de la v0.29.0), un par couple
+/// la reprise de la v0.29.0, 88 avant la 80-6), un par couple
 /// (méthode, chemin). Les identifiants de chemin sont arbitraires : la couche
 /// répond **avant** le handler, donc aucune donnée n'a besoin d'exister.
 ///
@@ -133,6 +133,8 @@ const ADMIN_COUPLES: &[(&str, &str)] = &[
     // Story 37-1 (AC-3) — le réglage multi-devises : par une session, jamais
     // par une clé d'API.
     ("PUT", "/api/v1/companies/current/currency-settings"),
+    // Story 80-6, lot B (AC-8) — la case « Gérer des loyers et des baux ».
+    ("PUT", "/api/v1/companies/current/leases-settings"),
     // Story v0190-nom-societe (#1097) : le nom de la société.
     ("PUT", "/api/v1/companies/current/name"),
     // Story 96-6 (#1959) : le numéro IDE de la société.
@@ -854,7 +856,7 @@ async fn error_code(resp: reqwest::Response) -> String {
 // Tests HTTP — le comportement
 // ============================================================================
 
-/// AC1, jambe `read-write` : les 88 couples rendent `API_KEY_ADMIN_FORBIDDEN`.
+/// AC1, jambe `read-write` : les 89 couples rendent `API_KEY_ADMIN_FORBIDDEN`.
 ///
 /// ⚠️ On asserte le **code**, pas le statut. Trois gardes distinctes rendent
 /// `403` sur ces routes — le RBAC, le gate de portée, et la couche : un test
@@ -966,7 +968,9 @@ async fn read_only_pat_is_stopped_by_the_right_guard_on_each_couple(pool: MySqlP
         // (16, 66) → (16, 72) : Story 86-1b, unie par la reprise de la v0.29.0 — les six
         // mutations des activités TVA, de leurs taux nets et de la confirmation des codes
         // d'activité sont arrêtées par le gate de portée.
-        (16, 72),
+        // (16, 72) → (16, 73) : Story 80-6 (refs #223) — le `PUT` de la case des loyers et
+        // des baux est arrêté par le gate de portée.
+        (16, 73),
         "la répartition attendue entre la couche et le gate de portée a changé"
     );
 }

@@ -181,7 +181,7 @@ Pour des frais, des intérêts, un virement interne ou un apport privé, cliquez
     une facture client dont le reste dû est inférieur au paiement, ou le dépasse de plus de 5~centimes & le montant ne s'accorde pas, même en ajoutant ses frais de rappel & \S\ref{sec:algorithme-matching}, \S\ref{sec:frais-de-rappel} \\ % R014
     une facture client payée plus de 30~jours après son échéance et son dernier rappel & le lien avec le paiement est trop incertain & \S\ref{sec:algorithme-matching} \\ % R015
     une facture client datée de plus d'un jour après le paiement & un paiement ne précède pas sa facture & \S\ref{sec:facture-posterieure} \\ % R016
-    une facture client que ni son montant exact, ni la référence, ni le nom du payeur ne désignent & aucun indice ne la relie au paiement & \S\ref{sec:reference-qr-rapprochement} \\ % R017
+    une facture client que ni son montant exact, ni la référence, ni la communication, ni le nom du payeur ne désignent & aucun indice ne la relie au paiement & \S\ref{sec:reference-qr-rapprochement}, \S\ref{sec:numero-communication}, \S\ref{sec:nom-du-payeur} \\ % R017
     une facture client, sur une carte de crédit & un client ne paie pas sur votre carte & \S\ref{sec:ou-compte-propose} \\ % R049
     une facture fournisseur en brouillon, d'un autre total, ou trop éloignée du débit par sa date & ce débit ne la paie sans doute pas & \S\ref{sec:matching-fournisseur} \\ % R018
     rien, pour un débit du montant d'une facture d'un lot de paiement en cours sur ce compte bancaire & ce débit est peut-être celui du lot & \S\ref{sec:matching-fournisseur} \\ % R019
@@ -191,7 +191,7 @@ Pour des frais, des intérêts, un virement interne ou un apport privé, cliquez
 
 \begin{itemize}
     \item Une règle ne s'affiche que si aucune facture ni aucun décompte de TVA ne correspond. % R022
-    \item Kesh ne propose pas non plus de règle quand la référence ou le nom désigne une facture dont le montant diffère de quelques centimes (\S\ref{sec:algorithme-matching}). % R050
+    \item Kesh ne propose pas non plus de règle quand la référence, la communication ou le nom désigne une facture dont le montant diffère de quelques centimes (\S\ref{sec:algorithme-matching}). % R050
     \item Pour une facture émise ailleurs, Kesh cherche dans le paiement la référence de l'original, ou son numéro en mot entier. À une description près, le numéro compte à moitié~: «~RE-2026118~» pour «~RE-2026118-Exemple~». % R051
     \item Si une proposition est refusée au moment de l'accepter, Kesh dit pourquoi sous \emph{Échecs partiels}. Si la facture a changé entre-temps, rechargez la page. % R023
 \end{itemize}

@@ -1374,6 +1374,130 @@ fn les_replis_rust_suivent_le_catalogue() {
                     1,
                     ARCHIVEES,
                 ),
+                // Story 80-1a (AC-9, AC-13) — les clés des refus de la fiche de
+                // bail (des simples, 7 de raison du compte du loyer), et les deux
+                // refus du regroupement d'un compte du loyer (F18).
+                // Deux sites : un champ de la fiche, un champ d'une ligne.
+                ("error-lease-field-invalid", 2, &[]),
+                ("error-lease-end-before-start", 1, &[]),
+                ("error-lease-fixed-term-without-end", 1, &[]),
+                ("error-lease-rents-empty", 1, &[]),
+                ("error-lease-rents-too-many", 1, &[]),
+                ("error-lease-first-rent-not-at-start", 1, &[]),
+                // Deux sites : la règle de `kesh-core` et la contrainte en base.
+                ("error-lease-rent-date-duplicate", 2, &[]),
+                ("error-lease-rent-after-end", 1, &[]),
+                ("error-lease-amount-invalid", 1, &[]),
+                ("error-lease-deposit-inconsistent", 1, &[]),
+                ("error-lease-tenant-invalid", 1, &[]),
+                ("error-lease-tenant-archived", 1, &[]),
+                // Story 116-3 : les personnes du bail.
+                ("error-lease-field-missing", 1, &[("{ $field }", "{f}")]),
+                ("error-lease-party-role-invalid", 1, &[]),
+                ("leases-party-archived", 1, &[]),
+                ("leases-party-is-tenant", 1, &[]),
+                ("leases-party-too-many", 1, &[]),
+                ("leases-party-duplicate", 1, &[]),
+                ("leases-party-invalid", 1, &[]),
+                // Story 80-1c : les trois refus du code TVA du bail.
+                ("error-lease-vat-code-not-found", 1, &[]),
+                ("error-lease-vat-code-inactive", 1, &[]),
+                ("error-lease-vat-code-sale-expected", 1, &[]),
+                ("error-lease-archived", 1, &[]),
+                ("error-lease-not-archived", 1, &[]),
+                // Story 80-4b : l'objet du bail, ce qui ne se change pas, les charges.
+                ("error-lease-charges-regime-not-available", 1, &[]),
+                ("error-lease-unit-invalid", 1, &[]),
+                ("error-lease-unit-archived", 1, &[]),
+                ("error-lease-tenant-immutable", 1, &[]),
+                ("error-lease-unit-immutable", 1, &[]),
+                (
+                    "error-lease-unit-overlap",
+                    1,
+                    &[
+                        ("{ $tenant }", "{tenant}"),
+                        ("{ $start }", "{start}"),
+                        ("{ $end }", "{end}"),
+                    ],
+                ),
+                (
+                    "error-lease-unit-overlap-open",
+                    1,
+                    &[("{ $tenant }", "{tenant}"), ("{ $start }", "{start}")],
+                ),
+                // Story 80-5a : le lot des factures de loyer.
+                (
+                    "error-lease-unit-overlap-archived",
+                    1,
+                    &[("{ $tenant }", "{tenant}"), ("{ $start }", "{start}")],
+                ),
+                (
+                    "error-lease-month-not-allowed",
+                    1,
+                    &[("{ $month }", "{demande}"), ("{ $last }", "{last}")],
+                ),
+                // Story 80-5b : le PDF réuni des loyers d'un mois.
+                ("error-lease-batch-pdf-empty", 1, &[]),
+                ("error-lease-batch-pdf-too-large", 1, &[]),
+                ("error-lease-invoice-field-locked", 1, &[]),
+                // Story 80-5a-bis : une périodicité changée hors d'une limite de période.
+                (
+                    "error-lease-periodicity-not-at-boundary",
+                    1,
+                    &[("{ $date }", "{date}")],
+                ),
+                (
+                    "error-lease-account-invalid-unknown-or-cross-company",
+                    1,
+                    &[],
+                ),
+                ("error-lease-account-invalid-inactive", 1, &[]),
+                ("error-lease-account-invalid-not-revenue", 1, &[]),
+                ("error-lease-account-invalid-not-postable", 1, &[]),
+                ("error-lease-account-invalid-foreign-currency", 1, &[]),
+                ("error-lease-account-invalid-fx-difference-account", 1, &[]),
+                (
+                    "error-lease-account-invalid-fx-difference-account-own",
+                    1,
+                    &[("{ $number }", "{number}")],
+                ),
+                // Story 80-4a (AC-16) — les refus des immeubles et des objets.
+                ("error-building-field-invalid", 1, &[]),
+                ("error-building-unit-field-invalid", 1, &[]),
+                ("error-building-name-taken", 1, &[]),
+                ("error-building-unit-label-taken", 1, &[]),
+                ("error-building-archived", 1, &[]),
+                ("error-building-not-archived", 1, &[]),
+                ("error-building-unit-archived", 1, &[]),
+                ("error-building-unit-not-archived", 1, &[]),
+                ("error-building-in-use", 1, &[]),
+                ("error-building-unit-in-use", 1, &[]),
+                (
+                    "error-account-parent-designated-lease",
+                    1,
+                    &[
+                        ("{ $number }", "{parent_number}"),
+                        ("{ $lease }", "{object_label}"),
+                        ("{ $tenant }", "{tenant_name}"),
+                    ],
+                ),
+                (
+                    "error-account-reactivate-parent-designated-lease",
+                    1,
+                    &[
+                        ("{ $child }", "{child}"),
+                        ("{ $number }", "{parent_number}"),
+                        ("{ $lease }", "{object_label}"),
+                        ("{ $tenant }", "{tenant_name}"),
+                    ],
+                ),
+                // Les deux énumérations qui reçoivent le bail (F18).
+                ("error-account-currency-in-use", 1, &[]),
+                (
+                    "error-fx-account-revenue-account",
+                    1,
+                    &[("{ $subject }", "{subject}")],
+                ),
             ],
         ),
         (

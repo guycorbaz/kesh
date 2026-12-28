@@ -60,6 +60,21 @@ const EMPLOIS: Record<string, number> = {
 	'lib/features/journal-entries/AttachPieceDialog.svelte': 2,
 	// Story 115-4 (#1609) : une correction détache le PDF d'origine (ton `attention`).
 	'lib/features/invoices/ExternalInvoiceDraft.svelte': 1,
+	// Story 80-1d (#2219, charte TA7, ME4) : l'erreur de chargement de la liste des baux, et le refus
+	// général de la fiche (création et modification), qui remplace le bandeau écrit à la main.
+	'routes/(app)/leases/+page.svelte': 2,
+	'routes/(app)/leases/[id]/+page.svelte': 1,
+	// Story 80-5c : l'état du mois illisible, un geste refusé, un PDF refusé.
+	'routes/(app)/leases/invoices/+page.svelte': 3,
+	'routes/(app)/leases/new/+page.svelte': 1,
+	// Story 80-4c (#223) : les immeubles. L'erreur de lecture de la liste ; celle de la fiche et son
+	// avis (refus hors d'un formulaire) ; l'avis des deux formulaires ; le refus d'une suppression.
+	'routes/(app)/leases/buildings/+page.svelte': 1,
+	'routes/(app)/leases/buildings/[id]/+page.svelte': 2,
+	'lib/features/buildings/FormAlert.svelte': 1,
+	'lib/features/buildings/DeleteDialog.svelte': 1,
+	// Story 80-4c-bis : la lecture des objets en échec, au formulaire du bail et aux filtres de la liste.
+	'lib/features/leases/LeaseForm.svelte': 1,
 };
 
 function fichiersSvelte(dir: string): string[] {

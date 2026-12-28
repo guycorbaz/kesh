@@ -6,6 +6,7 @@
 
 pub mod accounting;
 pub mod bank_imports;
+pub mod buildings;
 pub mod card_number;
 pub mod chart_of_accounts;
 pub mod csv;
@@ -16,6 +17,7 @@ pub mod errors;
 pub mod exchange_rates;
 pub mod horloge;
 pub mod invoice_format;
+pub mod leases;
 pub mod lettering;
 pub mod listing;
 pub mod payment_text;

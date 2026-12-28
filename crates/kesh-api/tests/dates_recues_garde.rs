@@ -616,8 +616,11 @@ fn l_inventaire_n_est_pas_vide() {
 /// par la garde ; 92 depuis la Story 87-5a (`CreateVatInstalmentBody::due_date`
 /// et `UpdateVatInstalmentBody::due_date`, bornées par `dates_recues::date`),
 /// relevé par la garde ; 93 à la jonction des Epics 86 et 87, avec la Story 86-1b
-/// (`PutNetRateBody::granted_on`, corps, bornée par `dates_recues::date_opt`).
-const COMPTE_CHAMPS: usize = 93;
+/// (`PutNetRateBody::granted_on`, corps, bornée par `dates_recues::date_opt`) ;
+/// 98 à la réunion des loyers et de la v0.32.0 (93 + 5 de la Story 80-1a :
+/// `LeaseRequest` : `start_date`, `end_date`, `last_adjustment_date`,
+/// `deposit_date` ; `RentRequest::valid_from`, tous bornés par `dates_recues`).
+const COMPTE_CHAMPS: usize = 98;
 
 // ---------------------------------------------------------------------------
 // Les sondes : un contrôle vide se prouve par une sonde

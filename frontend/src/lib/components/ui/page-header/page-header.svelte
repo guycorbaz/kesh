@@ -38,7 +38,8 @@ partout.
 </script>
 
 <header {...attributs} class="mb-6 flex items-center justify-between gap-4">
-	<div class="min-w-0">
+	<!-- `break-words` : un nom saisi, long et sans espace, se coupe au lieu de déborder. -->
+	<div class="min-w-0 break-words">
 		<h1 class="text-2xl font-semibold text-text">{title}</h1>
 		{#if description}
 			<p class="text-sm text-text-muted">{description}</p>

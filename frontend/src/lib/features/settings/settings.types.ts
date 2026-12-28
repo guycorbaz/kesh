@@ -50,6 +50,8 @@ export interface CompanyJson {
 	 * lequel passe une conversion entre deux devises), `null` en mono-devise.
 	 */
 	fxTransitAccountId: number | null;
+	/** Story 80-6 — « Gérer des loyers et des baux » : montre ou cache le groupe du menu, rien d'autre. */
+	managesLeases: boolean;
 	/** Story 37-1 (AC-2) — devise principale, constante : toujours `"CHF"`. */
 	baseCurrency: string;
 	/** Verrou optimiste — requis par les routes `PUT /companies/current/*`. */
@@ -69,6 +71,12 @@ export interface UpdateCurrencySettingsRequest {
 	fxGainAccountId: number | null;
 	fxLossAccountId: number | null;
 	fxTransitAccountId: number | null;
+	version: number;
+}
+
+/** Story 80-6 (AC-8) — corps de `PUT /api/v1/companies/current/leases-settings` (Administrateur seul). */
+export interface UpdateLeasesSettingsRequest {
+	managesLeases: boolean;
 	version: number;
 }
 

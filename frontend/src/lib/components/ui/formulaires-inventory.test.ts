@@ -252,6 +252,9 @@ describe('formulaires — (a) les <select> bruts sont un ensemble clos', () => {
 		for (const [r, motif] of Object.entries(SELECTS_BRUTS)) expect(motif.length, r).toBeGreaterThan(5);
 	});
 
+	// 48 à la reprise de main (v0.29.0) dans l'Epic 80 : + `LeaseForm.svelte` (Story 80-1b).
+	// 47 depuis la Story 80-1c : − `LeaseForm.svelte` (le sélecteur de taux a laissé la place à
+	// `VatCodeSelect`).
 	it('le total : 47 lignes (48 fichiers à <select> brut au relevé, moins l’exempté)', () => {
 		expect(Object.keys(SELECTS_BRUTS).length).toBe(47);
 		expect(relevé.length).toBe(47);

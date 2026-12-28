@@ -65,7 +65,8 @@ function isActivePostableChf(a: AccountResponse): boolean {
  * `DefaultRevenue` (les gains de change ne vont pas au chiffre d'affaires).
  * Confort de saisie seulement : le refus qui fait autorité est celui du serveur
  * (`FX_ACCOUNT_INVALID`), qui juge aussi la désignation « compte de produit par
- * défaut » des réglages de facturation et des articles.
+ * défaut » des réglages de facturation et des articles, et celle de compte du
+ * loyer des baux (Story 80-1a).
  */
 export function fxDifferenceAccountOptions(accounts: AccountResponse[]): AccountResponse[] {
 	return accounts.filter(

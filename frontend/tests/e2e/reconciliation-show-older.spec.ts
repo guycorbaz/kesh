@@ -153,7 +153,8 @@ test('au-delà de 100 : l’avis et le bouton ; au plafond de 500 : l’avis seu
 		const [date, montant, contrepartie] = await Promise.all([
 			cellules.nth(1).innerText(),
 			cellules.nth(2).innerText(),
-			cellules.nth(3).innerText(),
+			// Story 116-5 : la cellule porte aussi la communication du virement.
+			premiere.getByTestId('transaction-counterparty').innerText(),
 		]);
 		const nom = catalogueFr('reconciliation-labels-select-transaction')
 			.replace('{ $date }', date.trim())

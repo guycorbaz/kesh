@@ -751,7 +751,20 @@ const SUFFIXES = ['Label', 'Text', 'Display'];
 // absent), puis + 3 à ses revues (`chooseLabel`, `pdfLabel`, `filledText`) = **308**, `conforme` **281**, `ecartee` **27**, relevés par la garde.
 // Réunion de la v0.31.0 (264) et des Epics 41, 86, 87 et 115 (308) : les deux côtés gardés ; **311**, `conforme` **284**,
 // `ecartee` **27**, relevés par la garde (« expected 311 to be +0 »).
-const CANDIDATES_ATTENDUES = 311;
+// **194** (Story 80-1b, fiche de bail) : + 2 — `leaseStateLabel` (`lease-helpers.ts`) et `clientMessage` (`LeaseForm.svelte`), chacune un `switch` d'appels `i18nMsg` littéraux ; `conforme` **172**, `ecartee` **22**, relevés par la garde.
+// Reprise de main (v0.29.0) dans epic/80-baux-loyers (2026-12-24) : les deux côtés gardés ; 261 + 2 (80-1b) = **263**, `conforme` **237**, `ecartee` **26**, relevés par la garde (Vitest vert le 2026-12-24).
+// **264** (Story 80-1c, code TVA du bail) : + 1 — `vatCodeIssueText` (`lease-helpers.ts`), un `switch` exhaustif d'appels `i18nMsg` littéraux ; `conforme` **238**, `ecartee` **26**, relevés par la garde (« expected 264 to be 263 »).
+// **270** (Story 80-4c, immeubles et objets) : + 6 — `unitUsageLabel` et `unknownOutcomeText` (`building-helpers.ts`), `countLabel` des deux pages, `changedText` et `unitGoneText` de la fiche, tous en appels `i18nMsg` ; `conforme` **244**, `ecartee` **26**, relevés par la garde (« expected 270 to be 264 »).
+// **275** (Story 80-4c-bis, fiche et liste de bail) : + 5 fonctions de libellés des baux et des filtres, toutes en appels `i18nMsg` ; `conforme` **249**, `ecartee` **26**, relevés par la garde (« expected 275 to be 270 »).
+// **265** (Story 116-6, #223) : + 1 — `reviewReasonText` (`ReconciliationProposals.svelte`), des appels `i18nMsg` littéraux ; `conforme` **239**, `ecartee` **26**, relevés par la garde (« expected 265 to be 264 »).
+// **266** (Story 116-6, #223) : + 1 — `clientLabel` (`row-review.ts`), le nom d'un client, son numéro et sa localité : des données, aucun libellé ; `conforme` **240**, `ecartee` **26**, relevés par la garde (« expected 266 to be 265 »).
+// Réunion de l'Epic 116 dans story/80-lot-loyers (2026-12-27) : les deux côtés gardés ; 275 + (266 − 264) = **277**, `conforme` **251**, `ecartee` **26**.
+// Story 116-3 (2026-12-27) : `partyRoleLabel`, conforme ; **278**, `conforme` **252**.
+// **280** (Story 80-5c, loyers du mois) : + 3 — `prepareLabel`, `validateLabel` et `countLabel` de l'écran, en appels `i18nMsg` ; `conforme` **254**, `ecartee` **26**, relevés par la garde (« expected 280 to be 277 »).
+// Réunion des loyers (116-3 et 80-5c, 2026-12-27) : les deux côtés gardés ; **281**, `conforme` **255**, `ecartee` **26**, vérifiés par la garde.
+// Réunion des loyers et de la v0.32.0 (2026-12-28) : les deux côtés gardés ; 311 + (281 − 261) = **331**,
+// `conforme` **304**, `ecartee` **27**.
+const CANDIDATES_ATTENDUES = 331;
 
 /** Les trois délimiteurs de littéral en JS/TS. */
 const QUOTES = ["'", '"', '`'];
@@ -1268,7 +1281,7 @@ describe('libellés en dur — l’angle mort #255', () => {
 			else if (c.retours.length > 0) classes.ecartee += 1;
 			else classes.conforme += 1;
 		}
-		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 27, conforme: 284 });
+		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 27, conforme: 304 });
 		// La somme est recalculée depuis les classes, jamais depuis le total qu'elle contrôle.
 		const somme = Object.values(classes).reduce((a, b) => a + b, 0);
 		expect(somme).toBe(CANDIDATES_ATTENDUES);
@@ -1548,9 +1561,14 @@ describe('régressions trouvées en passe 1 de revue (Sonnet ×3, 2026-08-21)', 
 	// réponse (une instance par écran). Ses méthodes (`signaler`, `relire`, `effacer`, `#chercher`)
 	// ne rendent rien ; les textes de l'avis sont écrits par les deux écrans. Le seul libellé du
 	// fichier est passé à `notifyError` par une fonction, hors de la classe.
+	// Story 80-4c : `BuildingFormSubmit`, l'envoi commun aux formulaires de l'immeuble et de l'objet.
+	// `run` rend un booléen ou rien ; les textes d'erreur viennent du serveur ou d'`i18nMsg`.
+	// Story 80-5c : `RemarqueDeLoyer`, l'état d'une lecture ; elle ne rend rien et n'écrit aucun texte.
 	const CLASSES_ADMISES: readonly string[] = [
+		'src/lib/features/buildings/building-form.svelte.ts',
 		'src/lib/features/contacts/creation-inconnue.svelte.ts',
 		'src/lib/features/journal-entries/vat-entry.svelte.ts',
+		'src/lib/features/leases/lease-other-invoices.svelte.ts',
 		'src/lib/features/mcp-server/secret-unique.svelte.ts',
 		'src/lib/features/vat-codes/vat-codes-at-date.svelte.ts',
 		'src/lib/features/vat-rates/vat-rates-at-date.svelte.ts',

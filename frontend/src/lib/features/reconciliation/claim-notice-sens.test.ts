@@ -53,6 +53,7 @@ function proposition(amount: string): ReconciliationProposal {
 			amount,
 			currency: 'CHF',
 			counterpartyName: 'Atelier Vermeil',
+			details: '',
 		},
 		candidates: [],
 		notice: null,

@@ -370,6 +370,35 @@ where
     .map_err(map_db_error)
 }
 
+/// Les contacts `ids` de la société, dans un ordre quelconque ; un identifiant inconnu,
+/// ou d'une autre société, manque à la liste (Story 80-5a-bis).
+pub async fn list_by_ids<'e, E>(
+    executor: E,
+    company_id: i64,
+    ids: &[i64],
+) -> Result<Vec<Contact>, DbError>
+where
+    E: sqlx::Executor<'e, Database = sqlx::MySql>,
+{
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut qb: QueryBuilder<sqlx::MySql> = QueryBuilder::new(format!(
+        "SELECT {COLUMNS} FROM contacts WHERE company_id = "
+    ));
+    qb.push_bind(company_id);
+    qb.push(" AND id IN (");
+    let mut sep = qb.separated(", ");
+    for id in ids {
+        sep.push_bind(*id);
+    }
+    qb.push(")");
+    qb.build_query_as()
+        .fetch_all(executor)
+        .await
+        .map_err(map_db_error)
+}
+
 /// Forme normalisée d'une colonne d'IBAN en SQL : majuscules, puis retrait de
 /// l'espace, de U+00A0 et de U+202F — les seuls blancs retirés côté base
 /// (Story 30-2b, AC14). Une facture antérieure à la validation de l'AC12-bis

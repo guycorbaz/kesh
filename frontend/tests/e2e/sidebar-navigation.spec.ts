@@ -13,9 +13,11 @@ import {
 	authedApiContext,
 	disposeContextSafe,
 } from './helpers/test-state';
+import { afficherLoyersEtBaux } from './helpers/menu';
 
-test.beforeAll(async () => {
+test.beforeAll(async ({ browser }) => {
 	await seedTestState('with-company');
+	await afficherLoyersEtBaux(browser);
 });
 
 test.afterEach(async ({ page }) => {
@@ -203,6 +205,8 @@ test.describe('Sidebar navigation v014-1', () => {
 	for (const { cle, url, memorise } of [
 		{ cle: 'quotidien', url: '/contacts', memorise: 'administration' },
 		{ cle: 'mensuel', url: '/journal-entries', memorise: 'quotidien' },
+		// Story 80-6, lot A — « Loyers et baux ».
+		{ cle: 'loyers', url: '/leases', memorise: 'quotidien' },
 		{ cle: 'administration', url: '/accounts', memorise: 'mensuel' },
 	]) {
 		test(`AC3 — ${cle} : l'arrivée sur ${url} l'ouvre d'office, le choix « ${memorise} » n'est pas touché`, async ({ page }) => {
@@ -433,13 +437,15 @@ test.describe('Sidebar navigation v014-1', () => {
 		await expect(q).toBeFocused();
 
 		// Ordre : bouton Quotidien, ses entrées, bouton Mensuel (replié : ses entrées sautées),
-		// bouton Administration (replié).
+		// bouton Loyers et baux (replié), bouton Administration (replié).
 		await page.keyboard.press('Tab');
 		await expect(page.getByTestId('nav-link-home')).toBeFocused();
 		for (let i = 1; i < QUOTIDIEN.length; i++) await page.keyboard.press('Tab');
 		await expect(page.getByTestId(QUOTIDIEN[QUOTIDIEN.length - 1])).toBeFocused();
 		await page.keyboard.press('Tab');
 		await expect(toggleOf(page, 'mensuel')).toBeFocused();
+		await page.keyboard.press('Tab');
+		await expect(toggleOf(page, 'loyers')).toBeFocused();
 		await page.keyboard.press('Tab');
 		await expect(toggleOf(page, 'administration')).toBeFocused();
 	});
@@ -515,6 +521,8 @@ const MENSUEL = [
 	'nav-link-reconciliation-wise',
 	'nav-link-reconciliation-stripe',
 ];
+/** Story 80-6, lot A — « Loyers et baux », tous rôles ; Story 80-4c — « Immeubles » ; Story 80-5c — « Loyers du mois ». */
+const LOYERS = ['nav-link-leases', 'nav-link-leases-invoices', 'nav-link-leases-buildings'];
 const ADMINISTRATION = [
 	'nav-link-accounts',
 	'nav-link-settings-fiscal-years',
@@ -535,7 +543,7 @@ const ADMINISTRATION = [
 	'nav-link-admin-mcp-sends',
 	'nav-link-admin-mcp-prompts',
 ];
-const GROUP_KEYS = ['quotidien', 'mensuel', 'administration'];
+const GROUP_KEYS = ['quotidien', 'mensuel', 'loyers', 'administration'];
 
 /** Le dossier des captures : `KESH_E2E_CAPTURES_DIR`, sinon la sortie du test (hors dépôt). */
 function capture851(testInfo: TestInfo, name: string): string {
@@ -646,6 +654,7 @@ async function showBackupBanner(page: Page): Promise<void> {
 const ENTREES: Record<string, { ids: string[]; attendu: number }> = {
 	quotidien: { ids: QUOTIDIEN, attendu: 11 },
 	mensuel: { ids: MENSUEL, attendu: 9 },
+	loyers: { ids: LOYERS, attendu: 3 },
 	administration: { ids: ADMINISTRATION, attendu: 18 },
 };
 
@@ -653,13 +662,14 @@ const ENTREES: Record<string, { ids: string[]; attendu: number }> = {
  * Le scénario de l'issue, rejoué groupe par groupe (l'accordéon n'en ouvre qu'un) : (1) pour
  * chaque groupe ouvert seul, toutes ses entrées sont atteignables par défilement ; (2)
  * Administration ouvert, cliquer Serveur MCP puis relever de nouveau ses 18 entrées.
- * Les relevés sont rendus dans l'ordre : quotidien, mensuel, administration, /admin/mcp.
+ * Les relevés sont rendus par clé : celle de chaque groupe, puis `/admin/mcp`. Jamais par position :
+ * un groupe de plus décalerait la lecture, et l'oracle comparerait deux relevés sans entrée commune.
  */
 async function scenario851(
 	page: Page,
 	testInfo: TestInfo,
 	variant: 'sans-bandeau' | 'avec-bandeau',
-): Promise<Releve[]> {
+): Promise<Record<string, Releve>> {
 	if (variant === 'avec-bandeau') await showBackupBanner(page);
 	await loginAsAdmin(page);
 	await resetGroups(page);
@@ -668,7 +678,7 @@ async function scenario851(
 	} else {
 		await expect(page.getByTestId('backup-schedule-banner')).toHaveCount(0);
 	}
-	const releves: Releve[] = [];
+	const releves: Record<string, Releve> = {};
 	for (const cle of GROUP_KEYS) {
 		if ((await toggleOf(page, cle).getAttribute('aria-expanded')) !== 'true') {
 			await toggleOf(page, cle).click();
@@ -680,7 +690,7 @@ async function scenario851(
 			page.locator(`${SIDEBAR} [data-testid="nav-group-${cle}"] a[data-testid^="nav-link-"]`),
 			`entrées de ${cle} dans le DOM`,
 		).toHaveCount(attendu);
-		releves.push(await releve(page, ids));
+		releves[cle] = await releve(page, ids);
 	}
 	await page.getByTestId('nav-link-admin-mcp').click();
 	await expect(page).toHaveURL('/admin/mcp');
@@ -689,7 +699,7 @@ async function scenario851(
 	// Capture : la barre défilée jusqu'en bas, sur `/admin/mcp`, cadrée sur la fenêtre.
 	await reachable(page, 'nav-link-admin-mcp-prompts');
 	await page.screenshot({ path: capture851(testInfo, `admin-mcp-${variant}`) });
-	releves.push(r4);
+	releves['/admin/mcp'] = r4;
 	await testInfo.attach(`releves-851-${variant}.json`, {
 		body: JSON.stringify(releves, null, 2),
 		contentType: 'application/json',
@@ -720,8 +730,12 @@ test.describe('Menu latéral — #851 (v0172-correctifs)', () => {
 			page,
 		}, testInfo) => {
 			test.setTimeout(180_000);
-			const [, , r3, r4] = await scenario851(page, testInfo, variant);
-			expect(lost(r3, r4), 'entrées d’Administration perdues sur /admin/mcp').toEqual([]);
+			const releves = await scenario851(page, testInfo, variant);
+			const avant = releves['administration'];
+			const apres = releves['/admin/mcp'];
+			// Sans cette garde, un départ où rien n'est atteignable rendrait l'oracle vert sans rien comparer.
+			expect(Object.values(avant).filter(Boolean), 'entrées atteignables au départ').toHaveLength(ADMINISTRATION.length);
+			expect(lost(avant, apres), 'entrées d’Administration perdues sur /admin/mcp').toEqual([]);
 		});
 
 		test(`AC-B5 bis — garde du correctif (${variant}) : toutes les entrées sont atteignables`, async ({
@@ -729,10 +743,11 @@ test.describe('Menu latéral — #851 (v0172-correctifs)', () => {
 		}, testInfo) => {
 			test.setTimeout(180_000);
 			const releves = await scenario851(page, testInfo, variant);
-			const unreachable = releves.flatMap((r, i) =>
+			expect(Object.keys(releves)).toEqual([...GROUP_KEYS, '/admin/mcp']);
+			const unreachable = Object.entries(releves).flatMap(([nom, r]) =>
 				Object.entries(r)
 					.filter(([, ok]) => !ok)
-					.map(([id]) => `relevé ${['quotidien', 'mensuel', 'administration', '/admin/mcp'][i]} : ${id}`),
+					.map(([id]) => `relevé ${nom} : ${id}`),
 			);
 			expect(unreachable).toEqual([]);
 			if (variant === 'sans-bandeau') {

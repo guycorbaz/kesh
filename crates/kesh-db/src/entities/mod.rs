@@ -13,6 +13,7 @@ pub mod bank_account;
 pub mod bank_import;
 pub mod bank_profile;
 pub mod bank_transaction;
+pub mod building;
 pub mod company;
 pub mod company_dunning_settings;
 pub mod company_invoice_settings;
@@ -30,6 +31,7 @@ pub mod invoice_reminder;
 pub mod invoice_settlement;
 pub mod journal_entry;
 pub mod journal_entry_document;
+pub mod lease;
 pub mod line_type;
 pub mod mcp_key;
 pub mod mcp_prompt;
@@ -88,6 +90,7 @@ pub use journal_entry::{
     ForeignAmount, Journal, JournalEntry, JournalEntryLine, JournalEntryWithLines, LineForeign,
     LineVat, NewJournalEntry, NewJournalEntryLine, RateProvenance, VatLineRole,
 };
+pub use lease::{LeaseKind, LeaseLineNature};
 pub use line_type::LineType;
 pub use mcp_key::{
     McpKey, McpScope, McpScopeError, McpScopes, NewMcpKey, SendValidation, StoredMcpScopes,

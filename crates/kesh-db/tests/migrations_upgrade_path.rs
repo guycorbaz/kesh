@@ -79,9 +79,9 @@ async fn apply_migrations_up_to(
     assert!(
         n <= all.len(),
         "apply_migrations_up_to: n={} > total={} — vérifier que le calcul \
-         `total - 84` (fenêtre d'upgrade, FRONTIÈRE figée à 34) reste \
+         `total - 88` (fenêtre d'upgrade, FRONTIÈRE figée à 34) reste \
          cohérent avec l'ajout de migrations futures. Si une migration a été ajoutée à \
-         la branche, l'assertion `total == 118` du test upgrade_path_preserves_data \
+         la branche, l'assertion `total == 122` du test upgrade_path_preserves_data \
          doit également échouer, c'est son rôle : elle signale qu'il faut décider \
          explicitement si la fenêtre s'élargit (bumper `total` seul) ou si la \
          frontière doit rester à 34 (bumper `total` ET la fenêtre). Cf. garde-fou \
@@ -98,8 +98,8 @@ async fn apply_migrations_up_to(
     sub.run(pool).await
 }
 
-/// AC #15a — cas générique upgrade path : `total - 84` migrations appliquées
-/// (**34** à ce jour) + seed + `MIGRATOR.run()` final, qui applique les **84**
+/// AC #15a — cas générique upgrade path : `total - 88` migrations appliquées
+/// (**34** à ce jour) + seed + `MIGRATOR.run()` final, qui applique les **88**
 /// dernières. Assertion : seed préservé à travers la fenêtre d'upgrade.
 ///
 /// ⚠️ Les nombres ci-dessus se recomptent, ils ne se relisent pas — cf. le
@@ -210,17 +210,22 @@ async fn upgrade_path_preserves_data(pool: MySqlPool) {
     //   l'Epic 41 ; base commune des Epics 86, 87 et 41 : les deux côtés gardés = 116.
     // + invoice_external (Story 115-1, Epic 115, refs #1609) = 117.
     // + invoice_external_fields (Story 115-3b, Epic 115, refs #1609) = 118.
+    // + leases (Story 80-1a, refs #223), invoice_lease_link (80-5a), company_manages_leases
+    //   (80-6) et lease_parties (116-3) = 116 sur la branche des loyers ; réunion avec la
+    //   v0.32.0 : les deux côtés gardés = 122.
     let total = kesh_db::MIGRATOR.migrations.len();
     assert_eq!(
-        total, 118,
-        "118 migrations attendues (110 de la v0.27.0 + Story 85-2 : vat_documents \
+        total, 122,
+        "122 migrations attendues (110 de la v0.27.0 + Story 85-2 : vat_documents \
          + Story 85-6b1 : invoice_reverse_charge + Story 86-1a : vat_activities \
          + Story 86-3b : journal_line_vat_activity + Story 87-5a : vat_instalments \
          + Story 41-3 : journal_entry_documents + Story 115-1 : invoice_external \
-         + Story 115-3b : invoice_external_fields)"
+         + Story 115-3b : invoice_external_fields + Story 80-1a : leases \
+         + Story 80-5a : invoice_lease_link + Story 80-6 : company_manages_leases \
+         + Story 116-3 : lease_parties)"
     );
 
-    // Étape 1 : applique toutes les migrations sauf les 84 dernières. La
+    // Étape 1 : applique toutes les migrations sauf les 88 dernières. La
     // fenêtre d'upgrade démarre donc à la 35ᵉ, `20260614000001_vat_accounts_config`
     // (Story 18-1a), et court jusqu'à la dernière du dépôt. Ne pas ré-énumérer
     // ici les migrations de la fenêtre : une liste nominative se périme à chaque
@@ -228,17 +233,17 @@ async fn upgrade_path_preserves_data(pool: MySqlPool) {
     // plus bas. Le seul nombre qui fait foi est celui du `total - N` ci-dessous.
     //
     // Note `total - N` : expression relative à la longueur totale, tandis que
-    // l'assertion `total == 118` ci-dessus est INTENTIONNELLEMENT codée en dur
+    // l'assertion `total == 122` ci-dessus est INTENTIONNELLEMENT codée en dur
     // pour fail-loud sur toute évolution non revue. À chaque migration ajoutée,
     // le mainteneur doit (1) bumper ce compte (2) incrémenter `N` du même pas,
     // de sorte que `total - N` — la frontière — reste **constant**.
     //
     // Frontière actuelle : **34**. Le test applique donc les 34 premières
     // migrations (jusqu'à `20260613000001_vat_rates_crud` incluse), seede des
-    // données, puis joue les 84 restantes comme « fenêtre d’upgrade ».
+    // données, puis joue les 88 restantes comme « fenêtre d’upgrade ».
     //
-    // ⚠️ `N` DOIT être incrémenté en même temps que `total`. Le laisser à 83
-    // avec `total = 118` porterait la frontière à 35 : le test continuerait de
+    // ⚠️ `N` DOIT être incrémenté en même temps que `total`. Le laisser à 87
+    // avec `total = 122` porterait la frontière à 35 : le test continuerait de
     // passer en testant une fenêtre plus étroite d'une migration.
     // Story 16-1a : 21 → 22, frontière inchangée (56 - 22 = 55 - 21 = 34).
     // Story 16-1a-bis : 22 → 23, frontière inchangée (57 - 23 = 34).
@@ -356,16 +361,18 @@ async fn upgrade_path_preserves_data(pool: MySqlPool) {
     // Base commune des Epics 86, 87 et 41 : 82, frontière inchangée (116 - 82 = 34).
     // Story 115-1 : 82 → 83, frontière inchangée (117 - 83 = 34).
     // Story 115-3b : 83 → 84, frontière inchangée (118 - 84 = 34).
+    // Loyers (80-1a, 80-5a, 80-6 et 116-3 : quatre migrations) réunis à la v0.32.0 :
+    // 84 → 88, frontière inchangée (122 - 88 = 34).
     //
     // ⚠️ J'ai d'abord porté `total` à 69 SANS toucher à ce soustracteur : le socle
     // est alors passé de 34 à 35 migrations, la fenêtre a glissé d'un cran, et le
     // test a rougi non plus sur son compteur mais sur `COUNT(accounts) : expected
     // 4, got 2` — un échec qui ne ressemble en rien à sa cause. *Les deux nombres
     // se bougent du même pas, et le commentaire ci-dessus le disait.*
-    let n_before_upgrade_window = total - 84;
+    let n_before_upgrade_window = total - 88;
     apply_migrations_up_to(&pool, n_before_upgrade_window)
         .await
-        .expect("apply_migrations_up_to(total - 84) failed");
+        .expect("apply_migrations_up_to(total - 88) failed");
 
     // Étape 2 : seed 1 company + 1 user + 2 accounts + 1 invoice + 1 contact.
     let company_id: i64 = sqlx::query_scalar(
@@ -3557,6 +3564,31 @@ async fn reglement_brut(
     .unwrap();
 }
 
+/// Les `CHECK` de `t` (`invoice_lines` ou `credit_note_lines`) après la montée
+/// jusqu'à la dernière migration, triées : celles d'origine, celles des documents
+/// codés (Story 85-2) et, pour `invoice_lines` seule, celles de la nature d'une ligne
+/// de bail (Story 80-5a).
+fn contraintes_de_lignes(t: &str) -> Vec<String> {
+    let mut noms = vec![
+        "description_not_empty",
+        "line_total_non_negative",
+        "line_type",
+        "price_type",
+        "priced_quantity",
+        "unit_price_non_negative",
+        "unpriced_neutral",
+        "unpriced_no_vat_code",
+        "vat_rate_range",
+    ];
+    if t == "invoice_lines" {
+        noms.extend(["lease_nature", "unpriced_no_lease_nature"]);
+    }
+    let mut noms: Vec<String> = noms.iter().map(|c| format!("chk_{t}_{c}")).collect();
+    // L'ordre de `information_schema` : « _ » y suit les lettres.
+    noms.sort_by_key(|n| n.to_ascii_uppercase());
+    noms
+}
+
 /// T1 (AC2, AC9 f) — une base 0.19.0 peuplée **en SQL brut de forme 0.19.0**
 /// (jamais par le dépôt, qui écrit `line_type`) : factures payée et au PDF
 /// figé, impayée à deux taux et arrondie, annulée par un avoir à huit lignes,
@@ -3894,22 +3926,7 @@ async fn line_types_migration_keeps_real_invoices(pool: MySqlPool) {
         .fetch_all(&pool)
         .await
         .unwrap();
-        let attendues: Vec<String> = [
-            "description_not_empty",
-            "line_total_non_negative",
-            "line_type",
-            "priced_quantity",
-            // Story 85-2 : les deux contraintes des documents codés, posées
-            // par la montée jusqu'à la dernière migration.
-            "price_type",
-            "unit_price_non_negative",
-            "unpriced_neutral",
-            "unpriced_no_vat_code",
-            "vat_rate_range",
-        ]
-        .iter()
-        .map(|c| format!("chk_{t}_{c}"))
-        .collect();
+        let attendues = contraintes_de_lignes(t);
         assert_eq!(checks, attendues, "{t} : contraintes CHECK");
         let unique: i64 = sqlx::query_scalar(
             "SELECT COUNT(*) FROM information_schema.TABLE_CONSTRAINTS \
@@ -4113,22 +4130,7 @@ async fn line_types_migration_resumes_after_a_half_run(pool: MySqlPool) {
         .fetch_all(&pool)
         .await
         .unwrap();
-        let attendues: Vec<String> = [
-            "description_not_empty",
-            "line_total_non_negative",
-            "line_type",
-            "priced_quantity",
-            // Story 85-2 : les deux contraintes des documents codés, posées
-            // par la montée jusqu'à la dernière migration.
-            "price_type",
-            "unit_price_non_negative",
-            "unpriced_neutral",
-            "unpriced_no_vat_code",
-            "vat_rate_range",
-        ]
-        .iter()
-        .map(|c| format!("chk_{t}_{c}"))
-        .collect();
+        let attendues = contraintes_de_lignes(t);
         assert_eq!(checks, attendues, "{t} : contraintes après la reprise");
     }
     let succes: bool = sqlx::query_scalar("SELECT success FROM _sqlx_migrations WHERE version = ?")
@@ -4729,4 +4731,135 @@ async fn migration_vat_documents_base_peuplee(pool: MySqlPool) {
         min_required_avant,
         "kesh_version_min_required inchangé (non breaking, aucun UPDATE)"
     );
+}
+
+// ---------------------------------------------------------------------------
+// Story 116-3 (refs #223) — `20261227000002_lease_parties` : montée d'une base
+// peuplée de baux, puis retour par le SQL de l'en-tête.
+// ---------------------------------------------------------------------------
+
+const LEASE_PARTIES_VERSION: i64 = 20261227000002;
+const LEASE_PARTIES_LABEL: &str = "lease_parties";
+
+/// La définition d'une table, index et contraintes compris.
+async fn definition(pool: &MySqlPool, table: &str) -> String {
+    let (_, sql): (String, String) = sqlx::query_as(&format!("SHOW CREATE TABLE `{table}`"))
+        .fetch_one(pool)
+        .await
+        .unwrap();
+    sql
+}
+
+/// Chaque fiche existante reste identique, sans personne, le logement de la famille non
+/// coché et la solidarité non renseignée ; le SQL de retour, **lu dans l'en-tête de la
+/// migration**, rend le schéma d'avant, lignes comprises, puis la migration repasse.
+#[sqlx::test(migrations = false)]
+async fn personnes_du_bail_montee_et_retour(pool: MySqlPool) {
+    let n = common::migrations_before(LEASE_PARTIES_VERSION, LEASE_PARTIES_LABEL);
+    apply_migrations_up_to(&pool, n).await.unwrap();
+    let s = kesh_db::test_fixtures::seed_accounting_company(&pool)
+        .await
+        .unwrap();
+    let contact = sqlx::query(
+        "INSERT INTO contacts (company_id, contact_type, name) VALUES (?, 'Personne', 'Jean Exemple')",
+    )
+    .bind(s.company_id)
+    .execute(&pool)
+    .await
+    .unwrap()
+    .last_insert_id();
+    let immeuble = sqlx::query("INSERT INTO buildings (company_id, name) VALUES (?, 'Lac 4')")
+        .bind(s.company_id)
+        .execute(&pool)
+        .await
+        .unwrap()
+        .last_insert_id();
+    for (libelle, active) in [("Appartement", true), ("Cave", false)] {
+        let objet = sqlx::query("INSERT INTO building_units (building_id, label) VALUES (?, ?)")
+            .bind(immeuble)
+            .bind(libelle)
+            .execute(&pool)
+            .await
+            .unwrap()
+            .last_insert_id();
+        let bail = sqlx::query(
+            "INSERT INTO leases (company_id, contact_id, unit_id, start_date, remark, \
+             rent_account_id, active) \
+             SELECT ?, ?, ?, '2026-04-01', 'Clés remises', MIN(id), ? FROM accounts \
+             WHERE company_id = ? AND account_type = 'Revenue'",
+        )
+        .bind(s.company_id)
+        .bind(contact)
+        .bind(objet)
+        .bind(active)
+        .bind(s.company_id)
+        .execute(&pool)
+        .await
+        .unwrap()
+        .last_insert_id();
+        sqlx::query(
+            "INSERT INTO lease_amounts (lease_id, valid_from, rent_amount) \
+             VALUES (?, '2026-04-01', 1500.00)",
+        )
+        .bind(bail)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+    let tables = application_tables(&pool).await;
+    let colonnes = columns_of(&pool, "leases").await;
+    let lignes = table_snapshot_on(&pool, "leases", &colonnes).await;
+    assert_eq!(lignes.len(), 2, "montage : {lignes:?}");
+    let schema = definition(&pool, "leases").await;
+
+    apply_migrations_up_to(&pool, n + 1).await.unwrap();
+    let mut attendues = tables.clone();
+    attendues.push("lease_parties".into());
+    attendues.sort();
+    let mut montees = application_tables(&pool).await;
+    montees.sort();
+    assert_eq!(montees, attendues);
+    assert_eq!(
+        table_snapshot_on(&pool, "leases", &colonnes).await,
+        lignes,
+        "les fiches existantes ne changent pas"
+    );
+    let neuves: Vec<(bool, Option<bool>)> =
+        sqlx::query_as("SELECT family_home, joint_liability FROM leases")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert_eq!(neuves, [(false, None), (false, None)]);
+    sqlx::query(
+        "INSERT INTO lease_parties (lease_id, contact_id, role) \
+         SELECT MIN(id), MIN(contact_id), 'tenant' FROM leases",
+    )
+    .execute(&pool)
+    .await
+    .expect("une personne se note sur une fiche d'avant");
+
+    // Le retour, tel que l'en-tête l'écrit.
+    let retour: String = include_str!("../migrations/20261227000002_lease_parties.sql")
+        .lines()
+        .filter_map(|l| l.strip_prefix("--   "))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let instructions: Vec<&str> = retour
+        .split(';')
+        .map(str::trim)
+        .filter(|i| !i.is_empty())
+        .collect();
+    assert_eq!(instructions.len(), 3, "montage : {instructions:?}");
+    for i in instructions {
+        sqlx::query(i)
+            .execute(&pool)
+            .await
+            .unwrap_or_else(|e| panic!("retour « {i} » : {e}"));
+    }
+    assert_eq!(application_tables(&pool).await, tables);
+    assert_eq!(definition(&pool, "leases").await, schema, "schéma d'avant");
+    assert_eq!(table_snapshot_on(&pool, "leases", &colonnes).await, lignes);
+    apply_migrations_up_to(&pool, n + 1)
+        .await
+        .expect("la migration repasse après le retour");
 }

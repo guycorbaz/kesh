@@ -241,5 +241,5 @@ describe('dates — sondes positives de l’extracteur', () => {
 	});
 });
 
-/** 31 fichiers : 26 au relevé du 2026-12-11, plus cinq écrans de TVA entrés par la release 0.27.0 (accounts : gel et dégel, vat-recoding, vat-returns, vat-settings). */
+/** 31 fichiers : 26 au relevé du 2026-12-11, plus cinq écrans de TVA entrés par la release 0.27.0 (accounts : gel et dégel, vat-recoding, vat-returns, vat-settings) ; 32 à la reprise de main (v0.29.0) dans l'Epic 80 (`LeaseForm.svelte`, Story 80-1b) ; 31 à la story 80-1d, `LeaseForm.svelte` sorti. */
 const TOTAL_FICHIERS = 31;

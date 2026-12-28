@@ -18,17 +18,24 @@
 //!   27 chiffres, contrôle juste — `kesh_qrbill::validation::read_qrr`, Story
 //!   72-0, #2076) : `1.0` si et seulement si c'est la QRR Kesh de type facture
 //!   de **cette** facture (même société, même identifiant), `0.0` sinon —
-//!   jamais de comparaison au numéro. Sinon, pour une facture **créée comme
-//!   émise ailleurs** (`external_request_sha256`), son numéro dans chacun des
-//!   quatre textes ([`note_du_numero_externe`]) : `1.0` s'il y est cité en mot
-//!   entier, `0.5` s'il l'est à une description près, `0.0` sinon. Sinon, règle de
-//!   repli, celle d'une facture de Kesh : `1.0` si
-//!   containment bidirectionnel post normalisation vs
-//!   `invoice.invoice_number`, `0.5` si common prefix ≥ 4 chars
-//!   bidirectionnel, sinon `0.0`.
-//! - **Contact** (0.10) : `1.0` si substring bidirectionnel sur
-//!   `tx.counterparty_name` ↔ `contact.name` post normalisation,
-//!   sinon `0.0`.
+//!   jamais de comparaison au numéro, et la communication n'est pas lue.
+//!   Sinon, pour une facture **créée comme émise ailleurs**
+//!   (`external_request_sha256`), son numéro dans chacun des quatre textes
+//!   ([`note_du_numero_externe`]) : `1.0` s'il y est cité en mot entier, `0.5`
+//!   s'il l'est à une description près, `0.0` sinon. Sinon, pour une facture de
+//!   Kesh (Story 116-5, #223), `1.0` si le **numéro complet et bordé** de la
+//!   facture ([`cites_number`]) figure dans cette référence, ou — s'il porte
+//!   une lettre et six lettres ou chiffres — dans la communication
+//!   (`details`) ou l'un des champs que `coalesce` laisse de côté ; `0.5` pour
+//!   un fragment dans la référence (containment dans un sens ou dans l'autre,
+//!   ou common prefix ≥ 4 chars), sinon `0.0`.
+//! - **Contact** (0.10) : `tx.counterparty_name` comparé à `contact.name`.
+//!   Fournisseur : `1.0` si l'un contient l'autre (minuscules, sans blancs de
+//!   bord), sinon `0.0`. Facture **client** (Story 116-6, #223,
+//!   `payer_name_score`) : `1.0` si l'un contient l'autre en mots entiers, ou
+//!   pour exactement les mêmes mots ; `0.5` s'il le contient à l'intérieur
+//!   d'un mot, ou si tous les mots du nom le plus court, deux au moins,
+//!   figurent dans l'autre ; sinon `0.0`.
 //!
 //! Score final = pondération sommée ∈ `[0.0..=1.0]`. Les paires
 //! avec `score.total > 0.0` sont retournées triées par
@@ -45,8 +52,9 @@
 
 //!
 //! **Factures fournisseur** (Story 30-1b, #686, AC-b1) : la même fonction note
-//! les deux sortes de factures, par le trait [`MatchableDocument`] — qui ne
-//! fournit que la **note de référence**, propre à chaque sorte. Le montant de
+//! les deux sortes de factures, par le trait [`MatchableDocument`] — qui
+//! fournit la **note de référence** et la **note de contact**, propres à
+//! chaque sorte. Le montant de
 //! la transaction est comparé en **valeur absolue** : un débit est stocké
 //! négatif, le TTC d'une facture fournisseur est positif. Le chemin client est
 //! inchangé au bit près (montants déjà positifs). ⚠️ La note ne distingue donc
@@ -54,7 +62,7 @@
 //! un crédit jamais une facture fournisseur) repose sur les filtres en amont
 //! (`get_proposals`) et sur `refuse_wrong_direction` à l'acceptation.
 
-use kesh_core::text::repli_de_la_base;
+use kesh_core::text::{repli_de_la_base, strip_accents};
 use kesh_db::entities::bank_transaction::BankTransaction;
 use kesh_db::entities::contact::Contact;
 use kesh_db::entities::invoice::Invoice;
@@ -66,19 +74,22 @@ use rust_decimal::Decimal;
 /// Un document que [`propose_matches`] sait noter : une facture client ou une
 /// facture fournisseur (Story 30-1b, #686, AC-b1).
 ///
-/// Le montant et le contact se notent de la même façon pour les deux ; seule
-/// la **référence** diffère :
-/// - [`Invoice`] : `1.0` si un texte de la transaction, motif libre compris, cite
+/// Le montant se note de la même façon pour les deux. Le **contact** se note par
+/// contenance pour les deux, et en plus par mots pour une facture client (Story
+/// 116-6, AC-10). La **référence** diffère :
+/// - [`Invoice`] : `1.0` si un texte de la transaction, communication comprise, cite
 ///   en entier la référence de paiement de l'original d'une facture émise ailleurs
-///   (Story 115-5, [`reference_externe_citee`]). Sinon, si `coalesce(reference, end_to_end_id, transaction_id)` est
+///   (Story 115-5, [`reference_externe_citee`]). Sinon, si
+///   `coalesce(reference, end_to_end_id, transaction_id)` est
 ///   une référence QR valide (Story 72-0, #2076), `1.0` pour la seule facture
 ///   que désigne la QRR Kesh de type facture (société et identifiant), `0.0`
 ///   pour toute autre — une QRR d'un autre type, d'une autre société ou d'un
 ///   autre créancier ne désigne aucune facture client. Sinon, pour une facture
 ///   créée comme émise ailleurs, son numéro cité dans l'un de ces textes
-///   ([`note_du_numero_externe`]) ; pour une facture de Kesh, la règle d'avant
-///   la Story 30-1b, inchangée — containment bidirectionnel contre
-///   `invoice_number`, demi-score si préfixe commun ≥ 4 ;
+///   ([`note_du_numero_externe`]) ; pour une facture de Kesh (Story 116-5),
+///   `1.0` pour le numéro **complet** de la facture, dans cette référence, dans
+///   la communication ou dans les champs que `coalesce` laisse de côté, et
+///   `0.5` pour un fragment dans la référence ;
 /// - [`SupplierInvoice`] : le **maximum de deux égalités normalisées** contre
 ///   la même valeur de la transaction — la référence de paiement
 ///   (`payment_reference`, QRR/SCOR à l'import d'un QR, texte libre à la
@@ -90,44 +101,104 @@ use rust_decimal::Decimal;
 ///   une coïncidence partielle ou une valeur courte (« 1 », « Loyer ») ne
 ///   départage jamais contre l'ordre d'imputation (art. 87 CO).
 pub trait MatchableDocument: PayableDocument {
-    /// La note de référence (`0.0`, `0.5` ou `1.0`) du document contre la
-    /// transaction.
-    fn reference_score(&self, tx: &BankTransaction) -> f64;
+    /// La note de référence (`0.0`, `0.5` ou `1.0`) du document contre les
+    /// textes de la transaction.
+    fn reference_score(&self, payment: &PaymentTexts) -> f64;
+
+    /// La note de contact (`0.0`, `0.5` ou `1.0`) de `contact_name` contre le
+    /// nom du payeur : la contenance seule, sauf pour une facture client.
+    fn contact_score(&self, payment: &PaymentTexts, contact_name: &str) -> f64 {
+        containment_score(payment, &normalize(contact_name))
+    }
 }
 
-impl MatchableDocument for Invoice {
-    fn reference_score(&self, tx: &BankTransaction) -> f64 {
-        let (tx_ref, tx_eid, tx_tid) = (
+/// Les textes d'une transaction où se lit la référence d'un document, préparés
+/// **une fois** par transaction, non une fois par candidate (Story 116-5).
+pub struct PaymentTexts<'a> {
+    /// `coalesce(reference, end_to_end_id, transaction_id)`.
+    retained: &'a str,
+    /// La communication, puis les trois champs de `coalesce`, tels quels et chacun
+    /// pour soi : une facture émise ailleurs les replie à sa façon (Story 115-5).
+    texts: [&'a str; 4],
+    /// La lecture de `retained` comme référence QR (Story 72-0).
+    qrr: QrrReading,
+    /// `retained`, sous la forme que [`cites`] parcourt.
+    retained_searchable: String,
+    /// La communication, puis les trois champs de `coalesce`, **chacun pour
+    /// soi**, sous la même forme (AC-3). Le champ retenu y est relu sans
+    /// dommage : la condition de [`is_searchable_number`] est plus stricte que
+    /// celle de la référence.
+    free_texts: [String; 4],
+    /// Le nom du payeur, sous la forme de [`normalize`].
+    payer: String,
+    /// Les mots du nom du payeur ([`name_words`]).
+    payer_words: Vec<String>,
+}
+
+impl<'a> PaymentTexts<'a> {
+    /// Prépare les textes de `tx` : lit la QRR du champ retenu et normalise les
+    /// autres, à faire une fois avant de noter les candidates.
+    pub fn of(tx: &'a BankTransaction) -> Self {
+        let (reference, eid, tid) = (
             tx.reference.as_deref(),
             tx.end_to_end_id.as_deref(),
             tx.transaction_id.as_deref(),
         );
-        let tx_value = coalesce(tx_ref, tx_eid, tx_tid);
-        // Story 115-5 (#1609) : pour une facture émise ailleurs, chaque texte de la
-        // transaction se juge à part, le motif libre (`details`) compris.
-        let textes = [tx_ref, tx_eid, tx_tid, Some(tx.details.as_str())];
-        let textes = textes.into_iter().flatten();
-        // La référence de l'original d'abord — une QRR d'un autre outil est, pour
-        // Kesh, celle d'un autre créancier (`ValidOther`).
+        let retained = coalesce(reference, eid, tid);
+        let payer = tx.counterparty_name.as_deref().unwrap_or("");
+        let texts = [
+            tx.details.as_str(),
+            reference.unwrap_or(""),
+            eid.unwrap_or(""),
+            tid.unwrap_or(""),
+        ];
+        Self {
+            retained,
+            texts,
+            // `read_qrr` retire les blancs et contrôle la QRR.
+            qrr: read_qrr(retained),
+            retained_searchable: searchable(retained),
+            free_texts: texts.map(searchable),
+            payer: normalize(payer),
+            payer_words: name_words(payer),
+        }
+    }
+}
+
+impl MatchableDocument for Invoice {
+    fn reference_score(&self, payment: &PaymentTexts) -> f64 {
+        // Story 115-5 (#1609) : la référence de l'original d'une facture émise
+        // ailleurs d'abord — une QRR d'un autre outil est, pour Kesh, celle d'un
+        // autre créancier (`ValidOther`). Chaque texte se juge à part.
         if self
             .external_payment_reference
             .as_deref()
-            .is_some_and(|r| textes.clone().any(|t| reference_externe_citee(r, t)))
+            .is_some_and(|r| payment.texts.iter().any(|t| reference_externe_citee(r, t)))
         {
             return 1.0;
         }
         // Story 72-0 (#2076, D2) : une QRR valide se juge par son identité,
-        // jamais par containment ni préfixe — `read_qrr` retire les blancs et
-        // contrôle la QRR, une seule fois.
-        match read_qrr(tx_value) {
+        // jamais par containment ni préfixe ; elle juge seule, la communication
+        // n'est pas lue (Story 116-5, AC-4).
+        match &payment.qrr {
             QrrReading::NotAQrr if self.external_request_sha256.is_some() => {
                 let numero = self.invoice_number.as_deref().unwrap_or("");
-                textes
+                payment
+                    .texts
+                    .iter()
                     .map(|t| note_du_numero_externe(numero, t))
                     .fold(0.0, f64::max)
             }
             QrrReading::NotAQrr => {
-                reference_score(tx_ref, tx_eid, tx_tid, self.invoice_number.as_deref())
+                let number = searchable(self.invoice_number.as_deref().unwrap_or(""));
+                if cites(&payment.retained_searchable, &number)
+                    || (is_searchable_number(&number)
+                        && payment.free_texts.iter().any(|text| cites(text, &number)))
+                {
+                    1.0
+                } else {
+                    fragment_score(&payment.retained_searchable, &number)
+                }
             }
             QrrReading::ValidOther => 0.0,
             QrrReading::Kesh(q) => {
@@ -142,17 +213,16 @@ impl MatchableDocument for Invoice {
             }
         }
     }
+
+    fn contact_score(&self, payment: &PaymentTexts, contact_name: &str) -> f64 {
+        payer_name_score(payment, contact_name)
+    }
 }
 
 impl MatchableDocument for SupplierInvoice {
-    fn reference_score(&self, tx: &BankTransaction) -> f64 {
-        let tx_value = coalesce(
-            tx.reference.as_deref(),
-            tx.end_to_end_id.as_deref(),
-            tx.transaction_id.as_deref(),
-        );
-        if designe_en_entier(self.payment_reference.as_deref(), tx_value)
-            || designe_en_entier(self.supplier_invoice_number.as_deref(), tx_value)
+    fn reference_score(&self, payment: &PaymentTexts) -> f64 {
+        if designe_en_entier(self.payment_reference.as_deref(), payment.retained)
+            || designe_en_entier(self.supplier_invoice_number.as_deref(), payment.retained)
         {
             1.0
         } else {
@@ -397,6 +467,7 @@ pub fn propose_matches<D: MatchableDocument>(
     tx: &BankTransaction,
     candidates: &[(D, Option<Contact>, Decimal)],
 ) -> Vec<MatchProposal> {
+    let payment = PaymentTexts::of(tx);
     // La facture reste à côté de sa proposition le temps du tri (référence,
     // sans clone) : le départage la lit, `MatchProposal` n'en porte que l'id.
     let mut out: Vec<(&D, MatchProposal)> = candidates
@@ -405,11 +476,10 @@ pub fn propose_matches<D: MatchableDocument>(
             // ⛔ Valeur absolue (Story 30-1b, AC-b1) : un débit est négatif.
             // Comparé signé, `amount_score` vaudrait 0 pour tout débit.
             let amount_score = amount_score(tx.amount.abs(), *amount_to_settle);
-            let reference_score = invoice.reference_score(tx);
-            let contact_score = contact_score(
-                tx.counterparty_name.as_deref(),
-                contact.as_ref().map(|c| c.name.as_str()),
-            );
+            let reference_score = invoice.reference_score(&payment);
+            let contact_score = contact
+                .as_ref()
+                .map_or(0.0, |c| invoice.contact_score(&payment, &c.name));
             let total = 0.50 * amount_score + 0.40 * reference_score + 0.10 * contact_score;
             if total > 0.0 {
                 Some((
@@ -458,36 +528,31 @@ fn amount_score(tx_amount: rust_decimal::Decimal, amount_to_settle: rust_decimal
     }
 }
 
-fn reference_score(
-    tx_ref: Option<&str>,
-    tx_eid: Option<&str>,
-    tx_tid: Option<&str>,
-    invoice_number: Option<&str>,
-) -> f64 {
-    let tx_norm = normalize(coalesce(tx_ref, tx_eid, tx_tid));
-    let inv_norm = normalize(invoice_number.unwrap_or(""));
-    if tx_norm.is_empty() || inv_norm.is_empty() {
+/// La note d'un **fragment** du numéro d'une facture client dans la référence
+/// retenue (Story 116-5, AC-9), qui ne vaut jamais la note pleine : contenance
+/// dans un sens ou dans l'autre, ou quatre premiers caractères communs. Les
+/// deux textes sont passés par [`searchable`].
+fn fragment_score(reference: &str, number: &str) -> f64 {
+    if reference.is_empty() || number.is_empty() {
         return 0.0;
     }
-    if tx_norm.contains(&inv_norm) || inv_norm.contains(&tx_norm) {
-        return 1.0;
+    if reference.contains(number) || number.contains(reference) {
+        return 0.5;
     }
     // A2-1 Pass 2 : `.chars()` au lieu de `.bytes()` pour boundary
     // UTF-8 Unicode-aware (noms suisses Müller, École, René, Sàrl).
-    let common_prefix = tx_norm
+    let common_prefix = reference
         .chars()
-        .zip(inv_norm.chars())
+        .zip(number.chars())
         .take_while(|(a, b)| a == b)
         .count();
-    if common_prefix >= 4 {
-        return 0.5;
-    }
-    0.0
+    if common_prefix >= 4 { 0.5 } else { 0.0 }
 }
 
-fn contact_score(tx_counterparty: Option<&str>, contact_name: Option<&str>) -> f64 {
-    let tx_norm = normalize(tx_counterparty.unwrap_or(""));
-    let contact_norm = normalize(contact_name.unwrap_or(""));
+/// La contenance, dans un sens ou dans l'autre, du nom du payeur et de
+/// `contact_norm`, tous deux sous la forme de [`normalize`].
+fn containment_score(payment: &PaymentTexts, contact_norm: &str) -> f64 {
+    let tx_norm = payment.payer.as_str();
     if tx_norm.is_empty() || contact_norm.is_empty() {
         return 0.0;
     }
@@ -495,11 +560,194 @@ fn contact_score(tx_counterparty: Option<&str>, contact_name: Option<&str>) -> f
     // plus long (ville/forme juridique) que `contact.name`, mais
     // l'inverse est aussi possible. Trade-off documenté L28
     // (false positives entre formes juridiques courtes).
-    if tx_norm.contains(&contact_norm) || contact_norm.contains(&tx_norm) {
+    if tx_norm.contains(contact_norm) || contact_norm.contains(tx_norm) {
         1.0
     } else {
         0.0
     }
+}
+
+/// La note du nom du payeur pour une facture client (Story 116-6, AC-2). Ferme
+/// (`1.0`) : l'un des deux noms contient l'autre en mots entiers, ou ils ont les
+/// mêmes mots ([`name_words`]), répétitions comprises. Douteux (`0.5`), l'écran
+/// fait confirmer : l'un contient l'autre à l'intérieur d'un mot, ou tous les
+/// mots du nom le plus court, deux au moins, sont dans l'autre. Sinon, ou si un
+/// nom est vide : `0.0`.
+fn payer_name_score(payment: &PaymentTexts, contact_name: &str) -> f64 {
+    let contact_norm = normalize(contact_name);
+    if payment.payer.is_empty() || contact_norm.is_empty() {
+        return 0.0;
+    }
+    if contains_whole(&payment.payer, &contact_norm)
+        || contains_whole(&contact_norm, &payment.payer)
+    {
+        return 1.0;
+    }
+    let contact_words = name_words(contact_name);
+    let (short, long) = if payment.payer_words.len() <= contact_words.len() {
+        (&payment.payer_words, &contact_words)
+    } else {
+        (&contact_words, &payment.payer_words)
+    };
+    let included = !short.is_empty() && includes_words(long, short);
+    if included && short.len() == long.len() {
+        1.0
+    } else if (included && short.len() >= DOUBTFUL_NAME_MIN_WORDS)
+        || containment_score(payment, &contact_norm) > 0.0
+    {
+        0.5
+    } else {
+        0.0
+    }
+}
+
+/// `long` contient-il `short` en mots entiers (Story 116-6, AC-2.2) ? Une au
+/// moins de ses occurrences ne coupe aucun mot : à chaque bord, `short` ou ce
+/// qui le touche n'est ni lettre ni chiffre. Un accent écrit à part (forme
+/// décomposée) fait partie de sa lettre.
+fn contains_whole(long: &str, short: &str) -> bool {
+    let part_of_word = |c: char| c.is_alphanumeric() || strip_accents(&c.to_string()).is_empty();
+    let alnum = |c: Option<char>| c.is_some_and(part_of_word);
+    let (first, last) = (
+        alnum(short.chars().next()),
+        alnum(short.chars().next_back()),
+    );
+    long.char_indices().any(|(at, _)| {
+        long[at..].strip_prefix(short).is_some_and(|after| {
+            !(first && alnum(long[..at].chars().next_back()))
+                && !(last && alnum(after.chars().next()))
+        })
+    })
+}
+
+/// Nombre minimal de mots communs d'un nom douteux (Story 116-6, AC-2).
+const DOUBTFUL_NAME_MIN_WORDS: usize = 2;
+
+/// Tous les mots de `short`, répétitions comprises, sont-ils dans `long` ?
+fn includes_words(long: &[String], short: &[String]) -> bool {
+    short.iter().all(|word| {
+        let count = |words: &[String]| words.iter().filter(|w| *w == word).count();
+        count(short) <= count(long)
+    })
+}
+
+/// Compte les découpes de noms, pour le test qui borne leur nombre
+/// (Story 116-6). Hors des tests, ne fait rien.
+#[cfg(test)]
+fn count_name_words_call() {
+    tests::NAME_WORDS_CALLS.with(|n| n.set(n.get() + 1));
+}
+
+#[cfg(not(test))]
+fn count_name_words_call() {}
+
+/// Les mots d'un nom (Story 116-6, AC-1) : accents retirés, minuscules, `ß`
+/// devenu `ss`, `œ` `oe`, `æ` `ae`, puis `ae`, `oe`, `ue` ramenés à `a`, `o`,
+/// `u` — « Müller », « Mueller » et « Muller » donnent le même mot. Tout ce qui
+/// n'est ni lettre ni chiffre sépare.
+fn name_words(name: &str) -> Vec<String> {
+    count_name_words_call();
+    let mut words = Vec::new();
+    let mut word = String::new();
+    let mut previous = ' ';
+    let letters = strip_accents(name).to_lowercase();
+    let expanded = letters.chars().flat_map(|c| match c {
+        'ß' => ['s', 's'].into_iter().take(2),
+        'œ' => ['o', 'e'].into_iter().take(2),
+        'æ' => ['a', 'e'].into_iter().take(2),
+        _ => [c, c].into_iter().take(1),
+    });
+    for c in expanded {
+        if !c.is_alphanumeric() {
+            if !word.is_empty() {
+                words.push(std::mem::take(&mut word));
+            }
+        } else if !(c == 'e' && matches!(previous, 'a' | 'o' | 'u')) {
+            word.push(c);
+        }
+        previous = c;
+    }
+    if !word.is_empty() {
+        words.push(word);
+    }
+    words
+}
+
+/// Nombre minimal de lettres et de chiffres d'un numéro de facture client
+/// cherché dans un texte libre (Story 116-5, AC-2).
+const CITED_NUMBER_MIN_ALNUM: usize = 6;
+
+/// Les séparateurs qu'un numéro de facture peut contenir : suivis d'une lettre
+/// ou d'un chiffre, ils prolongent le numéro (Story 116-5, AC-1) ; le point,
+/// d'un chiffre seulement ([`is_border`]).
+const NUMBER_SEPARATORS: [char; 5] = ['-', '_', '/', '.', '#'];
+
+/// Un numéro de facture se cherche-t-il dans un texte libre (AC-2) ? Il lui
+/// faut une lettre, et [`CITED_NUMBER_MIN_ALNUM`] lettres ou chiffres en tout :
+/// « 2026-12 » est aussi un mois, « 20260112 » une date, « F1 » peut être
+/// n'importe quoi. La référence retenue par `coalesce` n'exige rien de tel.
+fn is_searchable_number(number: &str) -> bool {
+    number.chars().any(char::is_alphabetic)
+        && number.chars().filter(|c| c.is_alphanumeric()).count() >= CITED_NUMBER_MIN_ALNUM
+}
+
+/// Le texte cite-t-il ce numéro de facture, **complet et bordé** (Story 116-5,
+/// AC-1) ? Casse indifférente, suites de blancs ramenées à une espace.
+///
+/// Vrai si au moins une occurrence entière est telle que, avant comme après,
+/// le caractère voisin n'est ni une lettre ni un chiffre, et, si ce voisin est
+/// un séparateur de numéro (`- _ / . #`), que le caractère suivant dans la même
+/// direction n'en est pas un non plus ; après un point, seul un chiffre compte.
+/// « F-2026-1. », « Nr.F-2026-1 » et « F-2026-1.Merci » citent F-2026-1 ;
+/// « F-2026-12 », « F-2026-1/2 », « F-2026-1.2 » et « AF-2026-1 » non.
+pub fn cites_number(text: &str, number: &str) -> bool {
+    cites(&searchable(text), &searchable(number))
+}
+
+/// [`cites_number`] sur deux textes déjà passés par [`searchable`].
+fn cites(text: &str, number: &str) -> bool {
+    let Some(first) = number.chars().next() else {
+        return false;
+    };
+    let mut from = 0;
+    while let Some(found) = text[from..].find(number) {
+        let start = from + found;
+        if is_border(text[..start].chars().rev()) && is_border(text[start + number.len()..].chars())
+        {
+            return true;
+        }
+        // Un caractère plus loin, non après l'occurrence : deux peuvent se
+        // chevaucher.
+        from = start + first.len_utf8();
+    }
+    false
+}
+
+/// Les caractères qui suivent un numéro, dans une direction, le bordent-ils ?
+/// Un point devant une lettre borde : il finit une abréviation ou une phrase.
+fn is_border(mut outward: impl Iterator<Item = char>) -> bool {
+    match outward.next() {
+        None => true,
+        Some(c) if c.is_alphanumeric() => false,
+        Some('.') => outward.next().is_none_or(|c| !c.is_numeric()),
+        Some(c) if NUMBER_SEPARATORS.contains(&c) => {
+            outward.next().is_none_or(|c| !c.is_alphanumeric())
+        }
+        Some(_) => true,
+    }
+}
+
+/// Minuscules, suites de blancs ramenées à une espace, celles des extrémités
+/// retirées.
+fn searchable(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for word in s.split_whitespace() {
+        if !out.is_empty() {
+            out.push(' ');
+        }
+        out.extend(word.chars().flat_map(char::to_lowercase));
+    }
+    out
 }
 
 /// `trim().to_lowercase()` — normalisation case+espace pour matching.
@@ -591,6 +839,10 @@ mod tests {
             supply_country: None,
             customer_vat_number: None,
             reverse_charge: None,
+            lease_id: None,
+            lease_kind: None,
+            lease_period_start: None,
+            lease_period_end: None,
             version: 1,
             created_at: NaiveDateTime::default(),
             updated_at: NaiveDateTime::default(),
@@ -803,11 +1055,14 @@ mod tests {
     /// 1000 itérations → 500 000 score computations.
     #[test]
     fn propose_matches_handles_1000_x_500_under_200ms() {
-        let tx = make_tx(dec!(100.00), Some("REF-X"), Some("ACME"));
+        let mut tx = make_tx(dec!(100.00), Some("REF-X"), Some("ACME"));
+        // Story 116-5 — une communication longue (140 caractères, la borne d'un
+        // `Ustrd`), qui ne cite aucune candidate : le pire cas de la recherche.
+        tx.details = "Paiement INV-2026 du mois, merci. ".repeat(5)[..140].to_string();
         let candidates: Vec<(Invoice, Option<Contact>, Decimal)> = (0..500)
             .map(|i| {
                 cand(
-                    make_invoice(i, dec!(100.00), Some(&format!("INV-{i}")), i),
+                    make_invoice(i, dec!(100.00), Some(&format!("INV-2026-{i:04}")), i),
                     None,
                 )
             })
@@ -1355,11 +1610,12 @@ mod tests {
         }
     }
 
-    /// AC 7 — ce qui n'est pas une QRR Kesh valide garde la note d'avant : une
-    /// chaîne de 27 chiffres au contrôle faux, ou une référence SCOR, se juge
-    /// par le numéro de la facture (repli), non par la lecture de la QRR.
+    /// AC 7 — ce qui n'est pas une QRR Kesh valide se juge par le numéro de la
+    /// facture (repli), non par la lecture de la QRR : une chaîne de 27
+    /// chiffres au contrôle faux, ou une référence SCOR. Le numéro n'y est
+    /// qu'un fragment : la demi-note, depuis la Story 116-5 (AC-9).
     #[test]
-    fn what_is_not_a_valid_qrr_keeps_the_fallback_score() {
+    fn what_is_not_a_valid_qrr_is_judged_by_the_number() {
         // 27 chiffres, contrôle faux (le bon est 6) ; contient « 00031 ».
         let bad_check = "000000000000100000000003147";
         assert!(bad_check.contains("00031"));
@@ -1367,7 +1623,7 @@ mod tests {
         let tx = make_tx(dec!(250.00), Some(bad_check), None);
         assert_eq!(
             reference_scores(&tx, vec![client_invoice(1, 314, Some("00031"))]),
-            vec![(314, 1.0)]
+            vec![(314, 0.5)]
         );
         // SCOR : le numéro de la facture y figure.
         let scor = "RF18539007547034";
@@ -1375,7 +1631,7 @@ mod tests {
         let tx = make_tx(dec!(250.00), Some(scor), None);
         assert_eq!(
             reference_scores(&tx, vec![client_invoice(1, 314, Some("5390075"))]),
-            vec![(314, 1.0)]
+            vec![(314, 0.5)]
         );
     }
 
@@ -1823,5 +2079,570 @@ mod tests {
             0.0
         );
         assert_eq!(note(QRR_SIX, externe(11, QRR_1_11, None)), 0.0);
+    }
+
+    // -----------------------------------------------------------------------
+    // Story 116-5 (#223) — le numéro de facture dans la communication
+    // -----------------------------------------------------------------------
+
+    /// Une transaction de 250.00 sans référence, qui porte `details`.
+    fn tx_with_details(details: &str) -> BankTransaction {
+        let mut tx = make_tx(dec!(250.00), None, None);
+        tx.details = details.to_string();
+        tx
+    }
+
+    /// La note de référence d'une facture client numérotée `number`.
+    fn score_of(tx: &BankTransaction, number: &str) -> f64 {
+        client_invoice(1, 11, Some(number)).reference_score(&PaymentTexts::of(tx))
+    }
+
+    /// AC-1, AC-3 — la communication « Facture F-… » que Kesh imprime lui-même
+    /// désigne la facture.
+    #[test]
+    fn numero_complet_dans_la_communication() {
+        for details in [
+            "Facture F-2026-0012",
+            "F-2026-0012",
+            "Loyer, F-2026-0012, merci",
+            "(F-2026-0012)",
+        ] {
+            assert!(cites_number(details, "F-2026-0012"), "{details}");
+            assert_eq!(
+                score_of(&tx_with_details(details), "F-2026-0012"),
+                1.0,
+                "{details}"
+            );
+        }
+        assert_eq!(score_of(&tx_with_details(""), "F-2026-0012"), 0.0);
+        assert!(
+            !cites_number("Facture", ""),
+            "un numéro vide n'est jamais cité"
+        );
+        assert!(!cites_number("Facture", "  "));
+    }
+
+    /// AC-1 — ni fragment, ni numéro plus long, des deux côtés.
+    #[test]
+    fn numero_plus_long_non_reconnu() {
+        for (details, number) in [
+            ("Facture F-2026-12", "F-2026-1"),
+            ("Facture F-2026-1", "F-2026-12"),
+            ("Facture AF-2026-1", "F-2026-1"),
+            ("Facture A-F-2026-1", "F-2026-1"),
+            ("Facture F-2026-1a", "F-2026-1"),
+            ("Facture F-2026-1-3", "F-2026-1"),
+        ] {
+            assert!(!cites_number(details, number), "{details} / {number}");
+            assert_eq!(
+                score_of(&tx_with_details(details), number),
+                0.0,
+                "{details} / {number}"
+            );
+        }
+    }
+
+    /// AC-1 — un séparateur que rien ne suit ne fait pas partie du numéro.
+    #[test]
+    fn ponctuation_de_fin_admise() {
+        for details in [
+            "Facture F-2026-1.",
+            "Facture F-2026-1. Merci",
+            "Facture F-2026-1/",
+            "Facture F-2026-1 / mai",
+            "#F-2026-1",
+            "- F-2026-1 -",
+            "Facture F-2026-1, F-2026-3",
+            "Facture:F-2026-1;",
+        ] {
+            // « #F » : le « # » n'est précédé de rien.
+            assert_eq!(
+                score_of(&tx_with_details(details), "F-2026-1"),
+                1.0,
+                "{details}"
+            );
+        }
+    }
+
+    /// AC-1 — un séparateur suivi d'une lettre ou d'un chiffre prolonge le
+    /// numéro, avant comme après.
+    #[test]
+    fn suffixe_apres_barre_refuse() {
+        for details in [
+            "F-2026-1/2",
+            "F-2026-1-b",
+            "F-2026-1.2",
+            "F-2026-1_2",
+            "F-2026-1#2",
+            "INV/F-2026-1",
+            "F-2026-1/F-2026-2",
+        ] {
+            assert_eq!(
+                score_of(&tx_with_details(details), "F-2026-1"),
+                0.0,
+                "{details}"
+            );
+        }
+    }
+
+    /// AC-1 — un point ne prolonge le numéro que devant un chiffre : une
+    /// abréviation ou une phrase collée le laisse reconnaître. Les autres
+    /// séparateurs prolongent devant une lettre comme devant un chiffre.
+    #[test]
+    fn point_devant_une_lettre_ne_prolonge_pas() {
+        let score = |details: &str| score_of(&tx_with_details(details), "F-2026-118");
+        for details in ["Nr.F-2026-118", "F-2026-118.Merci", "Nr.F-2026-118.Merci"] {
+            assert_eq!(score(details), 1.0, "{details}");
+        }
+        for details in [
+            "F-2026-118.2",
+            "5.F-2026-118",
+            "Nr-F-2026-118",
+            "F-2026-118-b",
+            "F-2026-118/b",
+            "F-2026-118_b",
+            "F-2026-118#b",
+        ] {
+            assert_eq!(score(details), 0.0, "{details}");
+        }
+    }
+
+    /// AC-2 — un numéro sans lettre peut être un mois ou une date : il n'est
+    /// pas cherché dans un texte libre, ni dans un champ que `coalesce` écarte.
+    #[test]
+    fn numero_sans_lettre_non_cherche() {
+        for number in ["2026-0012", "20260112"] {
+            assert!(cites_number(&format!("Facture {number}"), number));
+            let mut tx = tx_with_details(&format!("Facture {number}"));
+            assert_eq!(score_of(&tx, number), 0.0, "{number}");
+            tx.reference = Some("NOTPROVIDED".into());
+            tx.end_to_end_id = Some(number.into());
+            assert_eq!(score_of(&tx, number), 0.0, "{number}, champ écarté");
+        }
+    }
+
+    /// AC-2 — six lettres ou chiffres au moins, séparateurs non comptés.
+    #[test]
+    fn numero_court_non_cherche() {
+        for number in ["F1", "F-1234", "F-20/26"] {
+            assert_eq!(
+                score_of(&tx_with_details(&format!("Facture {number}")), number),
+                0.0,
+                "{number}"
+            );
+        }
+        assert_eq!(
+            score_of(&tx_with_details("Facture F-12345"), "F-12345"),
+            1.0
+        );
+    }
+
+    /// AC-1 — la casse et les suites de blancs ne comptent pas, des deux côtés.
+    #[test]
+    fn casse_et_blancs_indifferents() {
+        assert_eq!(
+            score_of(&tx_with_details("facture f-2026-0012"), "F-2026-0012"),
+            1.0
+        );
+        assert_eq!(
+            score_of(&tx_with_details("FACTURE F-2026-0012"), "f-2026-0012"),
+            1.0
+        );
+        for details in ["Loyer 2026 0012", "loyer  2026\u{00A0}\t0012 merci"] {
+            assert_eq!(
+                score_of(&tx_with_details(details), "Loyer  2026 0012"),
+                1.0,
+                "{details:?}"
+            );
+        }
+        // Un blanc absent n'est pas un blanc de trop.
+        assert_eq!(
+            score_of(&tx_with_details("Loyer20260012"), "Loyer 2026 0012"),
+            0.0
+        );
+    }
+
+    /// AC-1 — le voisinage se lit par caractères, jamais par octets.
+    #[test]
+    fn texte_non_ascii_autour_du_numero() {
+        for (details, attendu) in [
+            ("Loyer à régler – F-2026-0012 – été", 1.0),
+            ("«F-2026-0012»", 1.0),
+            ("éF-2026-0012", 0.0),
+            ("F-2026-0012é", 0.0),
+            ("İ F-2026-0012", 1.0),
+        ] {
+            assert_eq!(
+                score_of(&tx_with_details(details), "F-2026-0012"),
+                attendu,
+                "{details}"
+            );
+        }
+        assert_eq!(
+            score_of(&tx_with_details("Reçu ÉTÉ-2026-7"), "été-2026-7"),
+            1.0
+        );
+        // Une première occurrence refusée, puis la bonne : la recherche repart
+        // après un caractère entier, ici de deux octets.
+        assert_eq!(
+            score_of(&tx_with_details("été-2026-71 été-2026-7"), "été-2026-7"),
+            1.0
+        );
+    }
+
+    /// AC-3, AC-5 — une référence sans rapport ne masque ni la communication,
+    /// ni les champs que `coalesce` laisse de côté.
+    #[test]
+    fn reference_sans_rapport_ne_masque_plus() {
+        for unrelated in ["NOTPROVIDED", "ZKB-998877-2026", "F-2026-9999"] {
+            let mut in_details = tx_with_details("Facture F-2026-0012");
+            in_details.reference = Some(unrelated.into());
+            assert_eq!(score_of(&in_details, "F-2026-0012"), 1.0, "{unrelated}");
+
+            let mut in_eid = make_tx(dec!(250.00), Some(unrelated), None);
+            in_eid.end_to_end_id = Some("F-2026-0012".into());
+            assert_eq!(score_of(&in_eid, "F-2026-0012"), 1.0, "{unrelated}");
+
+            let mut in_tid = make_tx(dec!(250.00), Some(unrelated), None);
+            in_tid.transaction_id = Some("F-2026-0012".into());
+            assert_eq!(score_of(&in_tid, "F-2026-0012"), 1.0, "{unrelated}");
+        }
+        // Chaque champ pour soi : un numéro ne se reconstitue pas de deux champs.
+        let mut split = tx_with_details("0012");
+        split.reference = Some("NOTPROVIDED".into());
+        split.end_to_end_id = Some("F-2026".into());
+        assert_eq!(score_of(&split, "F-2026 0012"), 0.0);
+    }
+
+    /// AC-4 — une QRR valide juge seule : la communication n'est pas lue, que
+    /// la QRR désigne une autre facture ou un autre créancier.
+    #[test]
+    fn qrr_d_une_autre_facture_prime() {
+        for qrr in [QRR_1_314, QRR_1_999, QRR_2_314, QRR_SIX] {
+            let mut tx = tx_with_details("Facture F-2026-0012");
+            tx.reference = Some(qrr.into());
+            assert_eq!(score_of(&tx, "F-2026-0012"), 0.0, "{qrr}");
+        }
+        let mut tx = tx_with_details("Facture F-2026-0099");
+        tx.reference = Some(QRR_1_11.into());
+        assert_eq!(score_of(&tx, "F-2026-0012"), 1.0, "la QRR de la facture");
+    }
+
+    /// AC-6 — chaque facture citée reçoit la note pleine ; le montant départage,
+    /// puis l'ordre d'imputation. « F-2026-12 F-2026-1 » cite les deux : la
+    /// première rencontre de « F-2026-1 » est un fragment, la seconde non.
+    #[test]
+    fn deux_numeros_cites() {
+        let tx = tx_with_details("F-2026-12 F-2026-1");
+        assert_eq!(score_of(&tx, "F-2026-12"), 1.0);
+        assert_eq!(score_of(&tx, "F-2026-1"), 1.0);
+
+        let mut other_amount = client_invoice(1, 10, Some("F-2026-12"));
+        other_amount.total_amount = dec!(249.97);
+        let p = propose_matches(
+            &tx,
+            &[
+                cand(other_amount, None),
+                cand(client_invoice(1, 11, Some("F-2026-1")), None),
+                cand(client_invoice(1, 12, Some("F-2026-3")), None),
+            ],
+        );
+        assert_eq!(
+            p.iter()
+                .map(|p| (p.document_id, p.score.reference_score))
+                .collect::<Vec<_>>(),
+            vec![(11, 1.0), (12, 0.0), (10, 1.0)],
+            "le montant exact d'abord ; la note pleine à chaque facture citée"
+        );
+    }
+
+    /// AC-8 — les factures fournisseur gardent leurs règles : ni la
+    /// communication, ni un champ écarté, ni un numéro bordé dans la référence.
+    #[test]
+    fn fournisseur_inchange() {
+        let supplier = || make_supplier_invoice(70, dec!(250.00), Some("RE-2026-0012"), None);
+        let mut tx = tx_with_details("Paiement RE-2026-0012");
+        tx.amount = dec!(-250.00);
+        assert_eq!(
+            supplier().reference_score(&PaymentTexts::of(&tx)),
+            0.0,
+            "communication"
+        );
+        tx.reference = Some("NOTPROVIDED".into());
+        tx.end_to_end_id = Some("RE-2026-0012".into());
+        assert_eq!(
+            supplier().reference_score(&PaymentTexts::of(&tx)),
+            0.0,
+            "champ écarté"
+        );
+        tx.reference = Some("Paiement RE-2026-0012".into());
+        assert_eq!(
+            supplier().reference_score(&PaymentTexts::of(&tx)),
+            0.0,
+            "numéro bordé"
+        );
+        tx.reference = Some("re-2026-0012".into());
+        assert_eq!(
+            supplier().reference_score(&PaymentTexts::of(&tx)),
+            1.0,
+            "égalité, comme avant"
+        );
+    }
+
+    /// AC-9 — un fragment dans la référence, dans un sens ou dans l'autre, ne
+    /// vaut plus que la demi-note, comme un début commun de quatre caractères.
+    #[test]
+    fn fragment_dans_la_reference_demi_note() {
+        for (reference, number, attendu) in [
+            ("F-2026-12", "F-2026-1", 0.5),  // la référence contient le numéro
+            ("F-2026-1", "F-2026-12", 0.5),  // le numéro contient la référence
+            ("2026", "F-2026-0001", 0.5),    // l'année seule
+            ("1", "F-2026-0001", 0.5),       // un chiffre
+            ("XF-2026-1", "F-2026-1", 0.5),  // collé à une lettre
+            ("F-2026-XYZ", "F-2026-1", 0.5), // début commun
+            ("ABC", "F-2026-1", 0.0),
+        ] {
+            let tx = make_tx(dec!(250.00), Some(reference), None);
+            assert_eq!(score_of(&tx, number), attendu, "{reference} / {number}");
+        }
+    }
+
+    /// AC-9 — dans la référence retenue, le numéro complet suffit, sans lettre
+    /// ni longueur exigées, où que `coalesce` l'ait trouvée.
+    #[test]
+    fn numero_complet_sans_lettre_dans_la_reference_note_pleine() {
+        for number in ["20260012", "2026-0012", "12", "F1", "F-2026-0012"] {
+            for reference in [
+                number.to_string(),
+                format!("Paiement {number}"),
+                format!(" {number}. "),
+            ] {
+                let tx = make_tx(dec!(250.00), Some(&reference), None);
+                assert_eq!(score_of(&tx, number), 1.0, "{reference:?}");
+            }
+            let mut tx = make_tx(dec!(250.00), None, None);
+            tx.end_to_end_id = Some(number.into());
+            assert_eq!(score_of(&tx, number), 1.0, "{number}, end_to_end_id retenu");
+        }
+    }
+    // -----------------------------------------------------------------------
+    // Story 116-6 (#223) — le nom du payeur
+    // -----------------------------------------------------------------------
+
+    /// La note de contact du client `contact` pour un paiement de `payer`.
+    fn name_score(payer: &str, contact: &str) -> f64 {
+        let tx = make_tx(dec!(1.00), None, Some(payer));
+        let invoice = make_invoice(1, dec!(2.00), None, 50);
+        // Une note nulle partout écarte la facture : pas de proposition.
+        propose_matches(&tx, &[cand(invoice, Some(make_contact(50, contact)))])
+            .first()
+            .map_or(0.0, |p| p.score.contact_score)
+    }
+
+    /// AC-2.4 — les mêmes mots, dans un autre ordre ou sans accents : ferme.
+    #[test]
+    fn ordre_des_mots_indifferent() {
+        for payer in ["Müller Anna", "Muller Anna", "MUELLER, ANNA", "anna-muller"] {
+            assert_eq!(name_score(payer, "Anna Müller"), 1.0, "{payer}");
+        }
+        // Répétitions comprises : « Anna Anna Rossi » n'a pas les mots de « Rossi Anna ».
+        assert_eq!(name_score("Rossi Anna Anna", "Anna Rossi"), 0.5);
+    }
+
+    /// AC-2.5 — tous les mots du plus court, deux au moins : douteux, dans les
+    /// deux sens.
+    #[test]
+    fn mot_en_plus_ou_en_moins_douteux() {
+        for (payer, contact) in [
+            ("Müller Anna, Rossi Marc", "Anna Müller"),
+            ("Muller Anna", "Anna Maria Müller"),
+        ] {
+            assert_eq!(name_score(payer, contact), 0.5, "{payer} / {contact}");
+            assert_eq!(name_score(contact, payer), 0.5, "{contact} / {payer}");
+        }
+    }
+
+    /// AC-1 — « u » suivi d'un tréma combinant vaut « ü ».
+    #[test]
+    fn lettre_decomposee_equivalente() {
+        assert_eq!(name_score("Mu\u{0308}ller Anna", "Anna Müller"), 1.0);
+        assert_eq!(name_score("Anna Mu\u{0308}ller", "Anna Müller"), 1.0);
+    }
+
+    /// AC-1 — les lettres équivalentes, accents retirés.
+    #[test]
+    fn muller_mueller_muller_equivalents() {
+        for name in ["Müller", "Mueller", "Muller", "MÜLLER"] {
+            assert_eq!(name_score(name, "Müller"), 1.0, "{name}");
+            assert_eq!(name_score("Mueller", name), 1.0, "{name}");
+        }
+        assert_eq!(name_score("Strauss Jorg", "Jörg Strauß"), 1.0);
+        assert_eq!(name_score("Coeur Leon", "Léon Cœur"), 1.0);
+        assert_eq!(name_score("Laetitia Rey", "Rey Lætitia"), 1.0);
+    }
+
+    /// Les deux sens de [`name_score`].
+    fn both_ways(a: &str, b: &str) -> [f64; 2] {
+        [name_score(a, b), name_score(b, a)]
+    }
+
+    /// AC-2.2 — un nom contenu en mots entiers reste ferme : ni lettre ni
+    /// chiffre ne le prolonge.
+    #[test]
+    fn contenance_en_mots_entiers_ferme() {
+        for (a, b) in [
+            ("Herr Peter Muster", "Peter Muster"),
+            ("Martin", "Martin Dupont"),
+            ("Dupont", "Jean-Pierre Dupont"),
+            ("Jean", "Jean-Pierre Dupont"),
+            ("Anna Rossi", "Anna Rossi-Weber"),
+            ("Brien", "Pat O'Brien"),
+            ("Brien", "Pat O’Brien"),
+            ("Élodie", "Élodie Müller"),
+            ("Müller SA", "Müller SA, Vevey"),
+            ("Müller S.A", "Müller S.A."),
+            // Une occurrence dans un mot n'efface pas l'occurrence entière.
+            ("Anna", "Joanna Anna"),
+        ] {
+            assert_eq!(both_ways(a, b), [1.0, 1.0], "{a} / {b}");
+        }
+    }
+
+    /// AC-2.5 (D5) — contenu seulement à l'intérieur d'un mot : douteux, jamais
+    /// nul. Les noms collés ou coupés par la banque en sont.
+    #[test]
+    fn contenance_dans_un_mot_douteuse() {
+        for (a, b) in [
+            ("Joanna Rossi", "Anna Rossi"),
+            ("Anna Rossi", "Anna Rossini"),
+            ("Anna", "Joanna"),
+            ("Lodie Rey", "Élodie Rey"),
+            ("Éric", "Frédéric-Éricsson"),
+            ("Rossi SA", "Rossi Sanitaire"),
+            ("Garage 1", "Garage 12"),
+            // Un tréma écrit à part (U+0308) fait partie de sa lettre.
+            ("Andre Mu", "Andre Mu\u{308}ller"),
+            ("DUPONTMARTIN", "Dupont"),
+            ("DUPONTMARTIN", "Martin"),
+            ("Anna Maria Mül", "Anna Maria Müller"),
+            ("Transports Rossi & Fi", "Transports Rossi & Fils SA"),
+        ] {
+            assert_eq!(both_ways(a, b), [0.5, 0.5], "{a} / {b}");
+        }
+    }
+
+    /// AC-2.4 avant AC-2.5 — les mêmes mots restent fermes, la contenance
+    /// tombât-elle dans un mot.
+    #[test]
+    fn memes_mots_fermes_malgre_la_contenance_dans_un_mot() {
+        assert_eq!(both_ways("Anna Mü", "Anna Müe"), [1.0, 1.0]);
+    }
+
+    /// D5 — un nom douteux ne retire pas la facture des propositions, même
+    /// quand le montant ne compte pas ; le fournisseur garde sa contenance.
+    #[test]
+    fn nom_dans_un_mot_reste_propose() {
+        let tx = make_tx(dec!(100.02), None, Some("Joanna Rossi"));
+        let contact = || Some(make_contact(1, "Anna Rossi"));
+        let client = [cand(make_invoice(1, dec!(100.00), None, 1), contact())];
+        assert_eq!(propose_matches(&tx, &client)[0].score.contact_score, 0.5);
+        let supplier = make_supplier_invoice(1, dec!(100.00), None, None);
+        let score = supplier.contact_score(&PaymentTexts::of(&tx), "Anna Rossi");
+        assert_eq!(score, 1.0);
+    }
+
+    /// AC-2.6 — un seul mot commun ne suffit pas.
+    #[test]
+    fn un_seul_mot_commun_non_reconnu() {
+        for payer in ["Müller Marc", "Muller"] {
+            assert_eq!(name_score(payer, "Anna Müller"), 0.0, "{payer}");
+        }
+    }
+
+    /// AC-2.5 — en mots entiers.
+    #[test]
+    fn mot_partiel_non_reconnu() {
+        assert_eq!(name_score("Müller Annabelle", "Anna Müller"), 0.0);
+    }
+
+    /// AC-2.6 — deux mots communs, mais aucun nom n'inclut l'autre.
+    #[test]
+    fn deux_mots_communs_sans_inclusion_non_reconnu() {
+        assert_eq!(name_score("Rossi Jean Müller", "Anna Müller Rossi"), 0.0);
+    }
+
+    /// AC-2.1, AC-2.3 — un nom vide ou sans aucun mot n'égale rien.
+    #[test]
+    fn noms_sans_mot_jamais_egaux() {
+        for (payer, contact) in [("-", "..."), ("-", "Anna Rossi"), ("", "Anna Rossi")] {
+            assert_eq!(name_score(payer, contact), 0.0, "{payer} / {contact}");
+            assert_eq!(name_score(contact, payer), 0.0, "{contact} / {payer}");
+        }
+    }
+
+    /// AC-2.4 — un contact d'un seul mot est ferme ou inconnu, jamais douteux.
+    #[test]
+    fn contact_d_un_seul_mot_jamais_douteux() {
+        assert_eq!(name_score("Muller", "Müller"), 1.0);
+        assert_eq!(name_score("Muller Anna", "Müller"), 0.0);
+    }
+
+    /// AC-3 — la forme juridique compte.
+    #[test]
+    fn entreprise_forme_juridique_exigee() {
+        assert_eq!(name_score("Muller Sarl", "Müller Sàrl"), 1.0);
+        assert_eq!(name_score("Muller Sarl", "Müller SA"), 0.0);
+    }
+
+    /// AC-10 — les factures fournisseur gardent la contenance seule.
+    #[test]
+    fn nom_fournisseur_inchange() {
+        let score = |payer: &str| {
+            let mut tx = make_tx(dec!(-250.00), None, Some(payer));
+            tx.reference = Some("SANS-RAPPORT".into());
+            propose_matches(
+                &tx,
+                &[(
+                    make_supplier_invoice(70, dec!(250.00), None, None),
+                    Some(make_contact(50, "Anna Müller")),
+                    dec!(250.00),
+                )],
+            )[0]
+            .score
+            .contact_score
+        };
+        assert_eq!(score("Müller Anna"), 0.0);
+        assert_eq!(score("Müller Anna, Rossi Marc"), 0.0);
+        assert_eq!(score("Frau Anna Müller"), 1.0);
+    }
+
+    thread_local! {
+        /// Les appels de [`name_words`] dans ce fil : le coût des noms, sans horloge.
+        pub(super) static NAME_WORDS_CALLS: std::cell::Cell<usize> =
+            const { std::cell::Cell::new(0) };
+    }
+
+    /// Story 116-6 — le coût des noms ne croît qu'avec les candidates : le nom du
+    /// payeur se découpe une fois par transaction, celui d'un client une fois par
+    /// candidate, et jamais quand la contenance suffit. Compté, non mesuré : une
+    /// machine chargée n'y change rien.
+    #[test]
+    fn noms_decoupes_une_fois() {
+        let calls = |payer: &str| {
+            let tx = make_tx(dec!(100.00), None, Some(payer));
+            let candidates: Vec<_> = (0..500)
+                .map(|i| {
+                    cand(
+                        make_invoice(i, dec!(100.00), None, i),
+                        Some(make_contact(i, &format!("Hélène Müller {i:04}"))),
+                    )
+                })
+                .collect();
+            NAME_WORDS_CALLS.with(|n| n.set(0));
+            assert_eq!(propose_matches(&tx, &candidates).len(), 500);
+            NAME_WORDS_CALLS.with(std::cell::Cell::get)
+        };
+        assert_eq!(calls("Müller Anna-Maria, Zürich"), 1 + 500);
+        assert_eq!(calls("Hélène Müller"), 1);
     }
 }

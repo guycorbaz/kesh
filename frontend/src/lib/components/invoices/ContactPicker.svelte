@@ -24,7 +24,8 @@
 	import { onMount, untrack } from 'svelte';
 
 	type Props = {
-		selected: ContactResponse | null;
+		/** Le contact retenu ; son identifiant et son nom suffisent. */
+		selected: Pick<ContactResponse, 'id' | 'name'> | null;
 		onSelect: (c: ContactResponse) => void;
 		placeholder?: string;
 		/**
@@ -46,6 +47,13 @@
 		 * parent le désigne. Distinct des ids ARIA internes (`$props.id()` ci-dessous).
 		 */
 		id?: string;
+		/**
+		 * Story 116-3 — faux : le focus n'ouvre pas la liste, qui couvrirait le message d'erreur
+		 * affiché sous le champ. Une frappe ou une flèche l'ouvre toujours.
+		 */
+		openOnFocus?: boolean;
+		/** Story 80-5c — champ éteint : le client d'une facture de loyer vient du bail. */
+		disabled?: boolean;
 	};
 	let {
 		selected,
@@ -53,7 +61,9 @@
 		placeholder = 'Rechercher un contact…',
 		keepDraftOnBlur = false,
 		onDraftChange = undefined,
-		id = undefined
+		id = undefined,
+		openOnFocus = true,
+		disabled = false
 	}: Props = $props();
 
 	// ID unique par instance pour le pattern combobox ARIA (les IDs doivent
@@ -325,10 +335,12 @@
 	<Input
 		bind:ref={inputEl}
 		{id}
+		{disabled}
 		type="text"
 		value={query}
 		oninput={onInput}
 		onfocus={() => {
+			if (!openOnFocus) return;
 			open = true;
 			// Ouvrir n'est pas désigner (#1165).
 			highlighted = -1;

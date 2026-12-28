@@ -1419,6 +1419,11 @@ pub fn refus_d_element(e: &DbError) -> bool {
         // #2297 : un nom trop long pour la banque ne se juge qu'au lot de paiement.
         | DbError::PaymentBatchCompanyNameTooLong { .. }
         | DbError::PaymentBatchCreditorNameTooLong { .. }
+        // Reprise de main (v0.29.0) dans l'Epic 80 : les refus de la fiche de bail
+        // (80-1a), des immeubles et des objets (80-4a) ne naissent ni d'un recodage ni
+        // d'un appariement.
+        | DbError::Lease(_)
+        | DbError::Building(_)
         | DbError::ConnectionUnavailable(_)
         | DbError::InvalidInput(_)
         | DbError::Invariant(_)

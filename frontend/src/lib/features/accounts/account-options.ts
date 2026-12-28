@@ -139,8 +139,9 @@ export function bankAccountsNotLinkedTo<T extends { journalAccountId: number | n
  *   l'Epic 47, M-1) ; le parent actuel reste proposé.
  *
  * Le serveur reste le juge (parent archivé ou mouvementé entre-temps, compte de
- * change, compte désigné par un compte bancaire ou par la facturation — 409
- * `ACCOUNT_PARENT_DESIGNATED`, #1431 —, que la liste des comptes ne dit pas) :
+ * change, compte désigné par un compte bancaire, par la facturation ou par un
+ * bail — 409 `ACCOUNT_PARENT_DESIGNATED`, #1431, Story 80-1a —, que la liste
+ * des comptes ne dit pas) :
  * ce filtre n'écarte que ce qui ne peut pas passer.
  */
 export function parentCandidates(

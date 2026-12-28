@@ -173,6 +173,7 @@ Kesh refuse de ranger un sous-compte sous les comptes suivants. Le message nomme
     \item Les dix comptes désignés dans \emph{Administration} → \emph{Facturation}~: créance, produit, TVA due, TVA récupérable, décompte TVA, créanciers, arrondi, escompte, frais bancaires et pertes sur créances. % R023
     \item Le compte de produit des frais de rappel, désigné dans \emph{Paramètres} → \emph{Rappels débiteurs}. % R173
     \item Le compte de produit d'un article du catalogue, même archivé. % R024
+    \item Le compte du loyer d'un bail, même si sa fiche est archivée (\S\ref{sec:factures-recurrentes}). % R2240
     \item Un compte miroir (\S\ref{sec:compte-miroir}). % R025
     \item Un compte de différence de change ou de conversion (\S\ref{sec:multi-devises-comptes}). % R026
     \item Un compte archivé. % R027
@@ -511,7 +512,7 @@ Deux autres exemples du plan PME~:
 Le message nomme les comptes qui désignent le miroir. La fenêtre du miroir le dit aussi, à la place du champ~: «~Ce compte est le compte miroir de 1020~». Pour des comptes archivés, elle ne le dit que si \emph{Afficher les comptes archivés} est coché. % R099
 
 \begin{keshwarning}
-\textbf{Ne prenez pas pour miroir un compte déjà employé ailleurs}~: paramètres de facturation, article ou règle d'affectation. N'étant pas postable, il ferait refuser les factures ou les réconciliations qui l'emploient. Désignez-y d'abord un autre compte. % R100
+\textbf{Ne prenez pas pour miroir un compte déjà employé ailleurs}~: paramètres de facturation, article, bail ou règle d'affectation. N'étant pas postable, il ferait refuser les factures ou les réconciliations qui l'emploient. Désignez-y d'abord un autre compte. % R100
 \end{keshwarning}
 
 %%── 13 ──
@@ -567,7 +568,7 @@ Kesh peut ranger vos comptes en groupes d'après leurs numéros. Il propose, par
 \end{keshrefus}
 }
 
-La page ne signale pas d'avance un compte retenu par la facturation, les rappels, un article ou les différences de change. Le refus vient à la confirmation. Si Kesh n'a pas pu lire les comptes bancaires, l'aperçu le dit. % R118
+La page ne signale pas d'avance un compte retenu par la facturation, les rappels, un article, un bail ou les différences de change. Le refus vient à la confirmation. Si Kesh n'a pas pu lire les comptes bancaires, l'aperçu le dit. % R118
 
 \Needspace{6\baselineskip}
 \noindent\textbf{Quand vous changez la sélection ou le mode}
@@ -620,6 +621,8 @@ Par exemple, 6500 Administration porte un solde débiteur de 1\,200.--. Vous vou
 
 \begin{itemize}
     \item Un compte désigné par la facturation, par les rappels ou par un article~: désignez-y d'abord un autre compte. L'ancien peut ensuite devenir un groupe, s'il ne porte aucune écriture. % R128
+    \item Un compte du loyer d'un bail~: changez-le sur la fiche de bail. Si la fiche est archivée, réactivez-la, changez le compte, puis archivez-la de nouveau. Si l'objet est reloué, la réactivation est refusée, et le compte reste retenu. % R2241
+    \item Kesh cherche dans cet ordre~: réglages, articles, baux. Il ne nomme que le premier trouvé~; pour un bail, il nomme l'immeuble, l'objet et le locataire. % R2242
     \item Un compte lié à un compte bancaire~: gardez-le tel quel. Rangez-le avec ses voisins sous un groupe (\S\ref{sec:creer-groupes}). % R129
     \item Un compte de bilan tenu en devise et qui porte des écritures~: créez un compte voisin (\S\ref{sec:devise-compte}). % R130
 \end{itemize}

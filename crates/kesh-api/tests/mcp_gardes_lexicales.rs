@@ -1045,11 +1045,21 @@ fn prompts_lus_par_leur_service() {
     ] {
         assert!(!nomme_le_depot(vert, module), "vert : {vert:?}");
     }
-    let invoices = std::fs::read_to_string(racine_src().join("routes/invoices.rs")).unwrap();
+    // Liste imbriquée lue jusqu'au `;` : plus aucune source n'en porte une
+    // (routes/invoices.rs passait par `contact_guard` depuis la 80-1a), le
+    // témoin vert est donc factice, dit tel ; le témoin rouge imbriqué plus
+    // haut (`invoices::{self}, mcp_prompts`) prouve la lecture jusqu'au `;`.
+    let imbriquee = "use kesh_db::repositories::{\n    contacts,\n    invoices::{\n        self, InvoiceListItem,\n    },\n};";
     assert!(
-        nomme_le_depot(&code_seul(&invoices), "contacts")
-            && !nomme_le_depot(&code_seul(&invoices), "mcp_prompts"),
-        "témoin existant : la liste imbriquée de routes/invoices.rs, lue jusqu'au `;`"
+        nomme_le_depot(imbriquee, "contacts") && !nomme_le_depot(imbriquee, "mcp_prompts"),
+        "témoin factice : une liste imbriquée lue jusqu'au `;`"
+    );
+    // Témoin existant en liste multi-ligne avec alias : routes/wise.rs.
+    let wise = std::fs::read_to_string(racine_src().join("routes/wise.rs")).unwrap();
+    assert!(
+        nomme_le_depot(&code_seul(&wise), "reconciliation_rules")
+            && !nomme_le_depot(&code_seul(&wise), "mcp_prompts"),
+        "témoin existant : la liste multi-ligne avec alias de routes/wise.rs"
     );
     assert_eq!(
         fichiers_nommant_le_depot("mcp_prompts"),
