@@ -72,7 +72,7 @@ Kesh exécute ensuite l'outil. Sous une clé \emph{Requise}, il dépose le résu
 
 \keshconcept
 
-Kesh garantit que l'agent ne modifie pas les livres par le serveur MCP. Chaque appel d'un outil et chaque demande de prompt laisse une trace au journal d'audit. Il ne garantit pas ce que l'agent fait des données reçues. Cette section dit où s'arrête la protection, et le geste qui la complète.
+Kesh garantit que l'agent ne modifie pas les livres par le serveur MCP. Chaque appel d'un outil et chaque demande de prompt laisse une trace au journal d'audit. Kesh ne garantit pas ce que l'agent fait des données reçues. Cette section dit où s'arrête la protection, et le geste qui la complète.
 
 \keshmiseenoeuvre
 
@@ -144,7 +144,7 @@ L'écran \emph{Serveur MCP} porte les réglages du serveur pour votre société.
 
 Un refus n'enregistre rien, pas même les autres réglages. % R2307
 
-Si l'écran dit que les réglages n'ont pas pu être lus, réparez leur ligne en base (\S\ref{sec:mcp-reparer-reglages}). % R2307
+Si l'écran dit encore, après un rechargement de la page, que les réglages n'ont pas pu être lus, réparez leur ligne en base (\S\ref{sec:mcp-reparer-reglages}). % R2307
 
 %%── 5 ──
 \subsection{Réparer une ligne de réglages}\label{sec:mcp-reparer-reglages}
@@ -431,12 +431,12 @@ Ce que l'agent ne peut pas lire, notamment~: % R2336
 \begin{itemize}
     \item le décompte de TVA, sa concordance et son fichier XML~;
     \item les rapports des journaux et des comptes analytiques~;
-    \item le détail des règlements d'une facture client~;
+    \item la liste des règlements d'une facture client~;
     \item les relevés bancaires et le journal d'audit~;
     \item les exports.
 \end{itemize}
 
-Le tableau des outils fait foi. Pour une facture client, l'agent lit le montant réglé, le reste dû et la date de paiement. Pour une facture fournisseur, il lit la date de paiement, le mode de règlement, le compte et l'écriture. % R2336
+Le tableau des outils fait foi. Pour une facture client, l'agent lit le montant réglé, le reste dû et la date de paiement. Les écritures de règlement restent lisibles sous \texttt{books:read}. Pour une facture fournisseur, il lit la date de paiement, le mode de règlement, le compte et l'écriture. % R2336
 
 La forme des réponses~:
 
@@ -725,7 +725,7 @@ Le journal d'audit garde les gestes de l'administrateur et les appels de l'agent
     \midrule
     \endhead
     «~Outil du serveur MCP appelé~» & à chaque appel d'un outil, même en erreur ou inconnu & la clé, l'outil (ou «~(inconnu)~»), l'issue, la durée, la politique de la clé et l'envoi \\ % R2365
-    «~Prompt du serveur MCP servi~» & à chaque demande d'un prompt, même s'il n'est pas servi & la clé, l'issue et le nom du prompt, ou «~(inconnu)~» s'il n'est pas servi \\ % R2365
+    «~Prompt du serveur MCP servi~» & à chaque demande d'un prompt, même s'il n'est pas servi & la clé, l'issue, le nom et la version du prompt servi, ou «~(inconnu)~» s'il ne l'est pas \\ % R2365
     «~Envoi du serveur MCP validé~», «~Envoi du serveur MCP refusé~» & à votre décision & l'envoi, la clé, l'outil et s'il a été modifié \\ % R2365
     «~Clé du serveur MCP créée~», «~Clé du serveur MCP révoquée~» & à ce geste & la clé, sans son secret \\ % R2365
     «~Validation avant envoi d'une clé du serveur MCP modifiée~» & au changement de politique & la clé et sa politique \\ % R2365
@@ -769,7 +769,7 @@ Kesh refuse une requête par un code HTTP, avant d'exécuter un outil. Le code d
 \begin{keshrefus}
     \texttt{405}, le cas le plus courant & le serveur est désactivé, le filtre refuse le client, un mandataire de confiance est invalide, ou la base ne répond pas & activez le serveur (\S\ref{sec:mcp-activer}), puis contrôlez le filtre (\S\ref{sec:mcp-filtre}) \\ % R2369
     \texttt{405}, serveur activé et client admis & l'adresse finit par une barre, ou la méthode n'est pas \texttt{POST} & donnez l'adresse exacte \keshpath{/mcp}, puis réglez le client sur le transport HTTP \\ % R2369
-    la page de Kesh, dans un navigateur & le serveur est désactivé ou le filtre refuse, comme pour le premier \texttt{405} & suivez la première ligne \\ % R2369
+    la page de Kesh, dans un navigateur & les causes du premier \texttt{405}, ou l'adresse \keshpath{/mcp/} & suivez la première ligne, puis donnez l'adresse sans barre finale \\ % R2369
     \texttt{403}, «~Origine refusée.~» & l'en-tête \texttt{Origin} n'est admis nulle part, ou il est envoyé deux fois & suivez la \S\ref{sec:mcp-origin} \\ % R2369
     \texttt{415} & le corps n'est pas annoncé en \texttt{application/json}, ou l'en-tête est répété & corrigez \texttt{Content-Type} dans le client \\ % R2369
     \texttt{400}, «~MCP-Protocol-Version non servie~: 2025-11-25 ou 2025-06-18 attendue.~» & le client annonce une autre révision, ou répète l'en-tête & employez un client qui parle l'une de ces révisions \\ % R2369
