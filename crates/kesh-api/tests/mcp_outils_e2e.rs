@@ -2849,6 +2849,85 @@ async fn tailles_mesurees_en_devise(pool: MySqlPool) {
         "TAILLE EN DEVISE kesh_bilan (57 comptes en devise) : {} o",
         texte(&r).len()
     );
+
+    // Story 120-8 (#1289) — une page lourde de `kesh_ecritures` : des
+    // écritures de trois lignes **toutes** en devise, qui touchent toutes le
+    // compte demandé. À la fin du test, pour ne pas déranger les mesures
+    // précédentes.
+    let mut usd = Vec::new();
+    for (numero, nom) in [("00900", "A"), ("00901", "B"), ("00902", "C")] {
+        let id: i64 = sqlx::query_scalar(
+            "INSERT INTO accounts (company_id, number, name, account_type, currency) \
+             VALUES (?, ?, ?, 'Asset', 'USD') RETURNING id",
+        )
+        .bind(a.c)
+        .bind(numero)
+        .bind(texte_de(34, &format!("Trois lignes {nom}")))
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        usd.push(id);
+    }
+    // Au moins une écriture de plus que la page maximale : la page est pleine.
+    for i in 0..25 {
+        let credit = NewJournalEntryLine {
+            account_id: usd[2],
+            debit: Decimal::ZERO,
+            credit: Decimal::new(246_910, 2),
+            project_id: None,
+            vat: None,
+            foreign: Some(kesh_db::entities::ForeignAmount {
+                declared_currency: None,
+                amount: Decimal::new(2_711_578, 3),
+                rate: Decimal::new(9_105_786_123, 10),
+                source: Some(kesh_db::entities::RateProvenance::Manual),
+                rate_derived: false,
+            }),
+        };
+        journal_entries::create(
+            &pool,
+            p.exercice_id,
+            kesh_db::entities::audit_log::Acteur::utilisateur(a.u),
+            NewJournalEntry {
+                company_id: a.c,
+                entry_date: jour,
+                journal: Journal::OD,
+                description: texte_de(55, &format!("Écriture à trois devises {i}")),
+                project_id: None,
+                lines: vec![ligne_usd(usd[0]), ligne_usd(usd[1]), credit],
+            },
+        )
+        .await
+        .expect("écriture de trois lignes en devise");
+    }
+    for limite in [
+        outils::ecritures::LIMITE_MAX_MCP,
+        outils::ecritures::LIMITE_DEFAUT,
+    ] {
+        let r = b
+            .appeler(
+                &jeton,
+                "kesh_ecritures",
+                json!({"accountId": usd[0], "limit": limite}),
+            )
+            .await;
+        let s = structure(&r, "kesh_ecritures, trois lignes en devise");
+        let ecritures = elements("kesh_ecritures", &s);
+        assert_eq!(ecritures.len(), usize::try_from(limite).unwrap());
+        for e in ecritures {
+            let lignes = e["lignes"].as_array().unwrap();
+            assert_eq!(lignes.len(), 3, "{e}");
+            for l in lignes {
+                assert!(!l["devise"].is_null(), "ligne en devise : {l}");
+            }
+        }
+        let taille = texte(&r).len();
+        eprintln!("TAILLE EN DEVISE kesh_ecritures, trois lignes : {limite} → {taille} o");
+        assert!(
+            taille <= kesh_api::services::envois_mcp::MCP_ENVOI_OCTETS_MAX,
+            "{limite} écritures : {taille} o"
+        );
+    }
 }
 
 // ---------------------------------------------------------------------------

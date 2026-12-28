@@ -396,6 +396,8 @@ après leur fusion.
 
 ## Angles morts assumés
 
+- § 13 (#1422) : le `pdfinfo` d'un PDF produit par l'image de release, que l'issue demande aussi, se joue à la
+  recette de release (liste de l'orchestrateur) ; aucun test ni script du dépôt ne le fait.
 - § 13 : aucun test ne vérifie la trace `tracing::warn!` ; la revue de code la contrôle à la lecture.
 - § 13 : en cas d'échec, les propriétés du PDF montrent un titre provisoire illisible. Cas inatteignable avec les
   versions verrouillées.
@@ -411,4 +413,10 @@ après leur fusion.
 
 ## Dev Agent Record
 
-*(vide)*
+2026-12-28, Claude Sonnet 5.6, mode « écrire d'abord » : tests, correctifs (§ 12, § 13) et guide API (§ 11) écrits et
+commités par issue sur `story/120-8-tests-devises`. **Rien n'a été compilé ni exécuté** (seul `cargo fmt`) : aucun test
+vu vert ni rouge, aucune mutation jouée. Les mutations sont écrites dans
+`kesh-gate-logs/rel032/e120/120-8/mutations.md`.
+
+Reste à l'étape de compilation : rouges des § 12 et § 13 sur leur commit de test ; mutations des § 1 à § 10 ; taille à
+trois lignes à relever et à écrire au commentaire de `ecritures.rs` (§ 1) ; gates ; tâches à cocher.

@@ -173,6 +173,8 @@ describe('JournalEntryForm — multi-devises', () => {
 		await usdLine('88.40');
 		const before = screen.getAllByRole('textbox', { name: 'Compte' }).length;
 		const calls = lookup.mock.calls.length;
+		// Story 120-8 (#1321) — 0.06 CHF n'est pas un arrondi : l'avis le dit.
+		expect(screen.getByTestId('journal-entry-fx-difference-note').textContent).toContain('pas un arrondi');
 		await fireEvent.click(screen.getByTestId('journal-entry-add-fx-difference'));
 		expect(screen.getAllByRole('textbox', { name: 'Compte' })).toHaveLength(before + 1);
 		expect(createMock).not.toHaveBeenCalled();

@@ -136,7 +136,9 @@ pub enum IneligibleReason {
     /// Fournisseur : dans un lot `generated` (`supplier_invoice_in_payment_batch`) — 43-1b.
     SupplierInPaymentBatch,
     /// La pièce a changé depuis sa lecture (`race_during_update`) : son
-    /// `UPDATE … AND version = ?` n'a touché aucune ligne (C-43-19).
+    /// `UPDATE … AND version = ?` n'a touché aucune ligne (C-43-19). Côté
+    /// fournisseur, seul le contrôle de l'instantané le rend : la version qui
+    /// bouge sous le verrou y est un invariant rompu (#1257).
     RaceDuringUpdate,
 }
 
@@ -3154,11 +3156,13 @@ async fn pay_supplier_inner(
         .execute(&mut **tx)
         .await
         .map_err(map_db_error)?;
+        // Story 120-8 (#1257) — la facture est verrouillée depuis l'étape (4) :
+        // seul un défaut du code peut avoir bougé sa version ou son statut.
         if updated.rows_affected() != 1 {
-            return Ok(Err(GroupRefusal::InvoiceNotEligible {
-                piece: m.piece(),
-                reason: IneligibleReason::RaceDuringUpdate,
-            }));
+            return Err(DbError::Invariant(format!(
+                "règlement groupé fournisseur : la facture {} a changé sous son verrou",
+                m.invoice.id
+            )));
         }
         refs.push(GroupedInvoiceRef {
             kind: GroupFamily::Supplier,

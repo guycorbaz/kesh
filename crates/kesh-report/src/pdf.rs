@@ -672,10 +672,10 @@ impl PdfBuilder {
             .doc
             .save_to_bytes()
             .map_err(|e| ReportError::PdfGeneration(format!("save: {e}")))?;
-        match &self.title_fix {
-            Some((placeholder, title)) => set_pdf_title(bytes, placeholder, title),
-            None => Ok(bytes),
-        }
+        Ok(match &self.title_fix {
+            Some((placeholder, title)) => poser_le_titre(bytes, placeholder, title),
+            None => bytes,
+        })
     }
 }
 
@@ -701,8 +701,9 @@ impl PdfBuilder {
 /// lopdf 0.31.0) — titre écrit une seule fois, en chaîne littérale non
 /// échappée, dans le dictionnaire `Info` hors de tout flux compressé, sans
 /// métadonnées XMP ni flux d'objets. Une version qui écrirait le titre
-/// autrement ferait échouer le rendu de tout rapport au titre non ASCII
-/// (gabarit absent ou en double → `ReportError::PdfGeneration`), ce que
+/// autrement laisserait le titre provisoire dans les propriétés de tout rapport
+/// au titre non ASCII (gabarit absent ou en double : avertissement au journal,
+/// voir [`poser_le_titre`]), ce que
 /// `le_titre_des_proprietes_du_pdf_se_relit_juste` signale. Seul le profil de
 /// test (non compressé) est exercé par les tests ; le profil release l'est à la
 /// lecture des sources (`optimize` ne compresse que les flux).
@@ -734,12 +735,9 @@ fn pdf_utf16_hex(text: &str) -> String {
 /// Remplace, dans le PDF produit, la chaîne littérale `(placeholder)` — le
 /// titre provisoire écrit par printpdf, voir [`title_placeholder`] — par le
 /// vrai titre en UTF-16BE. Le remplacement garde la longueur (contrôlée) ; il
-/// exige une occurrence et une seule, sans quoi le PDF n'est pas rendu.
-fn set_pdf_title(
-    mut bytes: Vec<u8>,
-    placeholder: &str,
-    title: &str,
-) -> Result<Vec<u8>, ReportError> {
+/// exige une occurrence et une seule ; sinon il rend une erreur et ne touche à
+/// rien.
+fn set_pdf_title(bytes: &mut [u8], placeholder: &str, title: &str) -> Result<(), ReportError> {
     let needle = format!("({placeholder})");
     let hex = pdf_utf16_hex(title);
     let needle = needle.as_bytes();
@@ -756,7 +754,17 @@ fn set_pdf_title(
         return Err(erreur("gabarit en double"));
     }
     bytes[at..at + needle.len()].copy_from_slice(hex.as_bytes());
-    Ok(bytes)
+    Ok(())
+}
+
+/// Pose le titre par [`set_pdf_title`] ; en cas d'échec, journalise un
+/// avertissement et rend le PDF tel quel, avec son titre provisoire : un titre
+/// de propriétés ne vaut pas la perte d'un rapport.
+fn poser_le_titre(mut bytes: Vec<u8>, placeholder: &str, title: &str) -> Vec<u8> {
+    if let Err(e) = set_pdf_title(&mut bytes, placeholder, title) {
+        tracing::warn!("PDF rendu avec son titre provisoire : {e}");
+    }
+    bytes
 }
 
 // ============================================================================
@@ -4129,9 +4137,21 @@ mod tests {
         gl.sections[0].lines[1].debit = Decimal::ZERO;
         gl.sections[0].lines[1].credit = dec!(9.12);
         gl.sections[0].total_credit = dec!(9.12);
+        let bytes = render_general_ledger_pdf(&gl, &ctx).unwrap();
+        // Story 120-8 (#1420) — les en-têtes des colonnes de montant finissent
+        // sur le bord de leur colonne.
+        let poses = pdf_poses(&bytes);
+        for (entete, bord) in [
+            ("Débit CHF", LEDGER_DEBIT_RIGHT_MM),
+            ("Crédit CHF", LEDGER_CREDIT_RIGHT_MM),
+            ("Solde CHF", LEDGER_RUNNING_RIGHT_MM),
+        ] {
+            let x = bord_de(&poses, entete).unwrap_or_else(|| panic!("en-tête « {entete} »"));
+            assert!((x - bord).abs() < 0.01, "« {entete} » finit à {x:.3} mm");
+        }
         assert_montants_alignes(
             "grand livre",
-            &render_general_ledger_pdf(&gl, &ctx).unwrap(),
+            &bytes,
             &[
                 LEDGER_FX_RIGHT_MM,
                 LEDGER_DEBIT_RIGHT_MM,
@@ -4180,13 +4200,13 @@ mod tests {
                 .unwrap(),
             &[AMOUNT_RIGHT_MM],
         );
-        let section = |c, r| ProjectReturnSection {
+        let section = |c, r, pct| ProjectReturnSection {
             project: projet(),
             is_root: true,
             cout_investi: c,
             revenus: r,
             resultat_net: r - c,
-            rendement_pct: None,
+            rendement_pct: Some(pct),
         };
         let rendement = ProjectReturnReport {
             report_type: "return".into(),
@@ -4194,8 +4214,8 @@ mod tests {
             mode: "consolidated".into(),
             period_label: "2026".into(),
             sections: vec![
-                section(dec!(12345.60), dec!(15000)),
-                section(dec!(3.15), dec!(0)),
+                section(dec!(12345.60), dec!(15000), dec!(21.50)),
+                section(dec!(3.15), dec!(0), dec!(-100)),
             ],
             totals: ProjectReturnTotals {
                 cout_investi: dec!(12348.75),
@@ -4204,12 +4224,35 @@ mod tests {
                 rendement_pct: Some(dec!(21.47)),
             },
         };
+        let labels = ProjectReturnPdfLabels::default();
+        let bytes = render_project_return_pdf(&rendement, &ctx, &labels).unwrap();
         assert_montants_alignes(
             "rendement par projet",
-            &render_project_return_pdf(&rendement, &ctx, &ProjectReturnPdfLabels::default())
-                .unwrap(),
+            &bytes,
             &[RET_COUT_RIGHT_MM, RET_REV_RIGHT_MM, RET_RES_RIGHT_MM],
         );
+        // Story 120-8 (#1420) — la colonne « Rendement », que le contrôle des
+        // montants ignore (pourcentages), et les quatre en-têtes.
+        let poses = pdf_poses(&bytes);
+        let taux: Vec<&Pose> = poses.iter().filter(|p| p.text.ends_with('%')).collect();
+        assert_eq!(taux.len(), 3, "deux sections et le total");
+        for p in taux {
+            let x = p.x_mm + largeur_mm(&p.text, p.size, p.bold);
+            assert!(
+                (x - RET_RENDEMENT_RIGHT_MM).abs() < 0.01,
+                "« {} » finit à {x:.3} mm",
+                p.text
+            );
+        }
+        for (entete, bord) in [
+            (&labels.col_cout, RET_COUT_RIGHT_MM),
+            (&labels.col_revenus, RET_REV_RIGHT_MM),
+            (&labels.col_resultat, RET_RES_RIGHT_MM),
+            (&labels.col_rendement, RET_RENDEMENT_RIGHT_MM),
+        ] {
+            let x = bord_de(&poses, entete).unwrap_or_else(|| panic!("en-tête « {entete} »"));
+            assert!((x - bord).abs() < 0.01, "« {entete} » finit à {x:.3} mm");
+        }
     }
 
     // ------------------------------------------------------------------
@@ -4260,18 +4303,33 @@ mod tests {
         assert_eq!(pdf_utf16_hex("𝄞"), "<FEFFD834DD1E>");
     }
 
-    /// Unitaire — le remplacement exige le gabarit une fois et une seule.
+    /// Unitaire — le remplacement exige le gabarit une fois et une seule ; sur
+    /// un refus, les octets sortent tels quels (Story 120-8, #1422).
     #[test]
     fn le_titre_ne_se_pose_que_sur_un_gabarit_unique() {
         let ph = title_placeholder("é").unwrap();
-        let un = format!("<</Title({ph})>>").into_bytes();
-        assert_eq!(
-            set_pdf_title(un, &ph, "é").unwrap(),
-            b"<</Title<FEFF00E9>>>".to_vec()
-        );
-        assert!(set_pdf_title(b"<</Title(x)>>".to_vec(), &ph, "é").is_err());
+        let mut un = format!("<</Title({ph})>>").into_bytes();
+        set_pdf_title(&mut un, &ph, "é").unwrap();
+        assert_eq!(un, b"<</Title<FEFF00E9>>>".to_vec());
+        let absent = b"<</Title(x)>>".to_vec();
         let deux = format!("({ph})({ph})").into_bytes();
-        assert!(set_pdf_title(deux, &ph, "é").is_err());
+        for octets in [absent, deux] {
+            let mut essai = octets.clone();
+            assert!(set_pdf_title(&mut essai, &ph, "é").is_err());
+            assert_eq!(poser_le_titre(octets.clone(), &ph, "é"), octets);
+        }
+    }
+
+    /// Story 120-8 (#1422) — un titre qui ne se pose pas n'empêche pas le
+    /// rapport de sortir.
+    #[test]
+    fn un_titre_non_pose_ne_casse_pas_le_rapport() {
+        let mut builder = PdfBuilder::new("Bilan").unwrap();
+        builder.title_fix = Some(("KeshAbse".into(), "é".into()));
+        let bytes = builder.finalize().expect("le rapport sort");
+        // Un PDF lisible, au titre posé par printpdf, faute du vrai.
+        assert!(bytes.starts_with(b"%PDF"));
+        assert_eq!(pdf_title(&bytes), "Bilan");
     }
 
     /// Bout en bout — le titre des propriétés se relit juste, accents compris,
