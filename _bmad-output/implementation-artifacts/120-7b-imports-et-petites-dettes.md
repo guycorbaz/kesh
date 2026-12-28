@@ -1,0 +1,149 @@
+# Story 120-7b : liste des imports et petites dettes (lot de 4)
+
+Status: draft
+
+*Fiche rédigée le 2026-12-28 (Opus 5.6), équivalent de `bmad-create-story` sans interaction, code lu à `35b3704f0` (branche `epic/120-bugs`). Fichier d'epic : `_bmad-output/planning-artifacts/epic-120-bugs-vague-2.md`. Rien n'a été compilé ni exécuté à la rédaction : aucun test n'a été vu rouge. Release visée : v0.32.0 (provisoire). Écran seulement, plus un commentaire de test en Rust : ni migration, ni changement d'API, ni calcul de TVA.*
+
+*La story 120-7 dépassait cinq modules : elle est coupée en 120-7a (noms de fichiers et documents) et 120-7b (cette fiche).*
+
+## Story
+
+En tant qu'utilisateur qui importe ses relevés et les rapproche,
+je veux parcourir tous mes imports et retrouver partout les mêmes boutons au même endroit,
+afin de ne rien croire perdu et de ne pas me tromper de geste.
+
+## Comment lire cette fiche
+
+- **Une section par issue**, indépendantes.
+- **Un commit par issue** (`refs #N`, aucun mot-clé de fermeture), test d'abord rouge, puis vert.
+- **Une issue moins simple que prévu sort du lot**, avec une ligne au Change Log.
+- Les numéros de ligne sont ceux de `35b3704f0` : à relire avant d'écrire.
+
+Chemins : `A` = `crates/kesh-api/src` ; `R` = `frontend/src/routes/(app)` ; `F` = `frontend/src/lib/features` ; `M` = `docs/manual/fr/chapitres`.
+
+| § | Issue | Prio | Production |
+|---|---|---|---|
+| 1 | #2301 | P2 | `R/bank-import/+page.svelte`, quatre catalogues |
+| 2 | #2281 | P3 | `F/reconciliation/GapTreatmentPanel.svelte` |
+| 3 | #2232 | P4 | `crates/kesh-reconciliation/src/matching.rs` (commentaire de test) |
+| 4 | #2294 | P3 | `frontend/src/lib/shared/utils/unknown-outcome.ts`, trois appelants |
+
+**Modules touchés : cinq** (import bancaire, rapprochement, rappels, envois MCP, sauvegarde automatique). Les trois derniers ne changent que d'une ligne, au § 4 ; `kesh-reconciliation` ne change que d'un commentaire.
+
+## § 1 — #2301 : la liste des imports s'arrête à vingt
+
+**Défaut.** `R/bank-import/+page.svelte:71` appelle `listBankImports()` sans argument : vingt lignes (`F/bank-import/bank-import.api.ts:82-93`). L'écran ne dit pas qu'il en manque, et rien ne mène aux autres.
+
+**Voulu.** Toute la liste se parcourt, cinquante par page, avec son total (charte TA4).
+
+**Correctif.** L'API pagine déjà (`limit` jusqu'à 100, `offset`, `total`, `A/routes/bank_imports.rs:1643`) : écran seul. Modèle : `R/credit-notes/+page.svelte:20-60, 136-145`.
+- `PAR_PAGE = 50`, `offset`, `total`, composant `ui/pagination` sous la liste, compteur.
+- Garder `listSeq` : une réponse dépassée ne change rien. La liste et la pagination restent montées pendant la lecture, pour ne pas perdre le focus.
+- Après un import réussi, revenir à la première page : le nouvel import y est. *Réessayer* relit la page demandée.
+- Page vide avec un total non nul : relire la dernière page.
+- L'autre appelant, `ManualStatementForm.svelte:267` (`limit` 20, un seul compte), ne change pas.
+
+**Textes neufs** : `bank-import-list-count-one` et `-other`.
+
+| Langue | one | other |
+|---|---|---|
+| fr | { $count } import | { $count } imports |
+| de | { $count } Import | { $count } Importe |
+| it | { $count } importazione | { $count } importazioni |
+| en | { $count } import | { $count } imports |
+
+**Test rouge** (`R/bank-import/bank-import-page.test.ts`) : `total: 120`, premier appel `(undefined, 50, 0)` ; *Suivant*, appel `(undefined, 50, 50)` ; « 120 imports » affiché. Cas : import réussi depuis la page 2, page vidée, échec de la page 2 puis *Réessayer* (`bank-import-page-load-error.test.ts`).
+
+**Manuel** (`M/utilisateur/import-bancaire.tex:57`) : « … Le nom ouvre le détail. La liste montre cinquante imports par page, les plus récents d'abord. »
+
+## § 2 — #2281 : le panneau d'écart n'a pas les boutons ni le champ de la charte
+
+**Défaut.** `F/reconciliation/GapTreatmentPanel.svelte` : deux `<button>` écrits à la main, *Confirmer* puis *Annuler*, à gauche ; le champ « Compte de l'écart » porte son étiquette et son aide à la main.
+
+**Voulu.** Charte BO1 : *Annuler* en contour, puis l'action pleine, à droite. Charte FO1 : `FormField`.
+
+**Correctif.**
+- `Button` commun dans un pied `flex justify-end gap-2` : *Annuler* (`variant="outline"`), puis *Confirmer*. Garder `disabled`, `aria-describedby` et les `data-testid`.
+- `FormField` avec `label` et `help`. `AccountAutocomplete` attend `id` et `describedBy`, non des attributs `aria-*` : passer `id={control.id}` et `describedBy={control['aria-describedby']}`.
+- `FormField` ne pose pas de `data-testid` sur son aide : les tests qui lisent `gap-panel-hint` (`GapTreatmentPanel.test.ts:104, 126, 144`, `ReconciliationProposals.test.ts:3578, 3639`, E2E `reconciliation-proposal-gap.spec.ts:224`) lisent alors l'élément que désigne `aria-describedby` du champ. Ne pas ajouter de propriété à `FormField` pour cela.
+
+**Test rouge** (`GapTreatmentPanel.test.ts`) : *Annuler* précède *Confirmer* dans le DOM ; le champ est nommé par « Compte de l'écart » et décrit par son aide. Témoins : Échap et *Annuler* rendent toujours la main sans rien retenir.
+
+**Manuel** : rien.
+
+## § 3 — #2232 : un commentaire de test parle d'une facture « ouverte »
+
+**Défaut.** `crates/kesh-reconciliation/src/matching.rs:1019` (l'issue disait `:812`) : « Une facture fournisseur ouverte de `total` (TTC) » : le mot n'est pas un statut de Kesh.
+
+**Correctif.** « Une facture fournisseur validée, non encore réglée (état `open`), de `total` (TTC), du fournisseur 60, datée du 2026-05-10 sans échéance. » Aucun test, aucun manuel.
+
+## § 4 — #2294 : la même condition recopiée dans trois écrans
+
+**Défaut.** « Pas une erreur de l'API, ou une issue inconnue » s'écrit à la main à `R/invoices/reminders/+page.svelte:191-193`, `F/mcp-sends/mcp-sends-format.ts:84` et `F/admin-backup/AutoBackupSection.svelte:242`.
+
+**Correctif.** Dans `frontend/src/lib/shared/utils/unknown-outcome.ts`, une fonction documentée, appelée par les trois :
+
+```ts
+export function isUnknownOutcomeOrUnreadable(err: unknown): boolean {
+	return !isApiError(err) || isUnknownOutcome(err);
+}
+```
+
+Retirer les imports devenus inutiles. Aucun comportement ne change.
+
+`VatInstalmentPanel.svelte:190` et `VatInstalmentDeleteDialog.svelte:58` portent la même condition : laissés, ils sont dans les écrans de TVA du contributeur (angle mort).
+
+**Test** (`unknown-outcome.test.ts`) : la fonction, sur une erreur quelconque, une issue inconnue et un refus ordinaire de l'API. Il est rouge parce que la fonction n'existe pas. Les tests des trois écrans restent verts sans être modifiés ; s'ils simulent un module entier, garder la vraie fonction.
+
+**Manuel** : rien.
+
+## Critères d'acceptation
+
+1. La liste des imports se parcourt en entier, cinquante par page, les plus récents d'abord, avec son total ; après un import réussi, le nouvel import est à l'écran.
+2. Une réponse dépassée ou un échec de lecture ne remplace jamais une page plus récente ; *Réessayer* relit la page demandée.
+3. Le panneau d'écart suit BO1 et FO1, au clavier comme à la souris.
+4. La condition du § 4 ne s'écrit plus qu'une fois pour les trois écrans, sans changement de comportement.
+5. Le manuel dit la pagination des imports.
+
+## Pièges des compteurs
+
+- `sitesTotal` (`i18n-keys.test.ts:2055`, 6687 à la lecture) : le § 1 ajoute deux sites. Relever la valeur par la garde, jamais par addition : la 120-7a la change aussi.
+- `notice-inventory.test.ts` et `gabarit-inventory.test.ts` : inchangés si aucun avis n'est ajouté à la page des imports.
+
+## Recoupements
+
+| Travail | Fichier commun | Suite |
+|---|---|---|
+| 120-7a | `R/bank-import/`, catalogues, `i18n-keys.test.ts` | les noms de fichiers là-bas, la liste ici : le second arrivé recompte |
+
+## Tâches
+
+- [ ] 0. Rejouer les prémisses et les lignes citées.
+- [ ] 1 à 4. Une par section : test rouge (sauf § 3), correctif, manuel, commit.
+- [ ] 5. Greper chaque symptôme : autre appel de liste paginée sans suite, autre copie de la condition du § 4. Un site neuf se relève, il ne s'ajoute pas.
+- [ ] 6. Compteurs recomptés depuis la source.
+- [ ] 7. Recette visuelle, base de démonstration, captures hors du dépôt : liste des imports (première et dernière page), panneau d'écart.
+- [ ] 8. Gate complet et E2E complet à la clôture.
+
+## Notes de version (à reprendre au CHANGELOG)
+
+- Imports bancaires : la liste se parcourt en entier, par pages de cinquante.
+- Rapprochement : le panneau d'écart suit la disposition des autres panneaux.
+
+## Angles morts assumés
+
+- § 1 : la page n'est pas dans l'adresse : revenir d'un import ramène à la première page.
+- § 4 : deux écrans d'acomptes de TVA gardent leur copie de la condition.
+
+## Questions au Project Lead
+
+Aucune.
+
+## Dev Agent Record
+
+*(vide)*
+
+## Change Log
+
+- 2026-12-28 : fiche rédigée. Les quatre prémisses sont vraies au code ; aucune issue déjà corrigée.
+- 2026-12-28 : la 120-7 est coupée en 120-7a et 120-7b.
