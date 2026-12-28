@@ -2316,7 +2316,7 @@ const MOTIFS_DYNAMIQUES: Record<string, readonly string[]> = {
 		'period-already-invoiced', 'period-overlap', 'tenant-archived', 'charges-regime-not-available',
 		'vat-year-not-set', 'vat-multi-month-unsupported', 'vat-code-not-found', 'vat-code-inactive',
 		'vat-code-not-registered', 'vat-code-not-valid-for-method', 'vat-rate-missing-at-date', 'vat-code-required',
-		'invoice-not-found', 'invoice-not-from-lease', 'invoice-set-aside', 'optimistic-lock-conflict',
+		'vat-status-to-confirm', 'invoice-not-found', 'invoice-not-from-lease', 'invoice-set-aside', 'optimistic-lock-conflict',
 		'illegal-state-transition', 'fiscal-year-invalid', 'database-error', 'tenant-address-incomplete',
 		'other-invoice-in-period'
 	],
