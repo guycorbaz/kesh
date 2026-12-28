@@ -33,9 +33,11 @@
 		onAttach: (importedSupplierInvoiceId: number) => Promise<void>;
 		/** Ferme le panneau sans rien joindre. */
 		onClose: () => void;
+		/** Un autre geste de l'écran hôte est en vol : *Joindre* attend (#1018). */
+		disabled?: boolean;
 	}
 
-	let { invoiceTotal, onAttach, onClose }: Props = $props();
+	let { invoiceTotal, onAttach, onClose, disabled = false }: Props = $props();
 
 	let rows = $state<ImportedSupplierInvoice[]>([]);
 	let loading = $state(true);
@@ -73,7 +75,7 @@
 	async function attach(row: ImportedSupplierInvoice) {
 		// Garde du double clic : sous jsdom, un second clic est parti malgré
 		// `disabled={attaching}` (revue P1) ; la garde ne dépend pas du rendu.
-		if (attaching) return;
+		if (attaching || disabled) return;
 		attachError = '';
 		const ok = confirm(
 			i18nMsg(
@@ -188,7 +190,7 @@
 							<button
 								class="rounded bg-primary px-3 py-1 text-sm text-primary-foreground disabled:opacity-60"
 								data-testid="attach-document-submit"
-								disabled={attaching}
+								disabled={attaching || disabled}
 								onclick={() => attach(row)}
 								>{i18nMsg('imported-supplier-invoices-attach-submit', 'Joindre')}</button
 							>

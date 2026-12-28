@@ -55,9 +55,21 @@ vi.mock("$lib/features/supplier-invoices/supplier-invoices.api", () => ({
 vi.mock("$lib/features/bank-accounts/bank-accounts.api", () => ({
   listBankAccounts: vi.fn(async () => []),
 }));
+// #1649 — le simulacre respecte `includeArchived`, comme le serveur : sans lui, les comptes
+// archivés ne sont pas rendus.
+const COMPTES = [
+  { id: 1, number: "1000", name: "Caisse", active: true, postable: true },
+  { id: 65, number: "6500", name: "Frais d’administration", active: true, postable: true },
+  { id: 66, number: "6600", name: "Publicité", active: false, postable: true },
+];
 vi.mock("$lib/features/accounts/accounts.api", () => ({
-  fetchAccounts: vi.fn(async () => [
-    { id: 1, number: "1000", name: "Caisse", active: true, postable: true },
+  fetchAccounts: vi.fn(async (includeArchived?: boolean) =>
+    includeArchived ? COMPTES : COMPTES.filter((c) => c.active),
+  ),
+}));
+vi.mock("$lib/features/fiscal-years/fiscal-years.api", () => ({
+  listFiscalYears: vi.fn(async () => [
+    { id: 3, name: "2026", startDate: "2026-01-01", endDate: "2026-12-31", status: "Open" },
   ]),
 }));
 vi.mock("$lib/features/projects/projects.api", () => ({
@@ -79,6 +91,7 @@ vi.mock(
 );
 
 import Page from "./+page.svelte";
+import { resetLinkPeriodCache } from "$lib/features/reports/link-period";
 
 function inv(
   partial: Partial<SupplierInvoiceResponse> = {},
@@ -187,5 +200,45 @@ describe("fiche facture fournisseur — affichage (v0171)", () => {
     getMock.mockResolvedValue(inv({ status: "open", dueDate: null }));
     const { findByTestId } = render(Page);
     expect((await findByTestId("supplier-invoice-detail-due")).textContent?.trim()).toBe("—");
+  });
+});
+
+describe("fiche facture fournisseur — le compte de charge de chaque ligne (#1649)", () => {
+  beforeEach(() => resetLinkPeriodCache());
+
+  const auCompte = (expenseAccountId: number, position: number) => ({
+    ...line("1.0000", position),
+    expenseAccountId,
+  });
+
+  it("numéro et nom, avec un lien vers le grand livre du compte, l’écriture d’achat surlignée", async () => {
+    getMock.mockResolvedValue(inv({ status: "open", lines: [auCompte(65, 1)] }));
+    const { findByTestId } = render(Page);
+    const cell = await findByTestId("supplier-invoice-detail-line-account");
+    expect(cell.textContent?.trim()).toBe("6500 — Frais d’administration");
+    await waitFor(() => expect(cell.querySelector("a")).not.toBeNull());
+    const href = cell.querySelector("a")!.getAttribute("href")!;
+    expect(href).toContain("accountId=65");
+    expect(href).toContain("from=2026-01-01");
+    expect(href).toContain("entryId=4");
+  });
+
+  it("un compte archivé garde son nom ; un compte inconnu montre son identifiant", async () => {
+    getMock.mockResolvedValue(inv({ status: "open", lines: [auCompte(66, 1), auCompte(99, 2)] }));
+    const { findAllByTestId } = render(Page);
+    const cells = await findAllByTestId("supplier-invoice-detail-line-account");
+    expect(cells.map((c) => c.textContent?.trim())).toEqual(["6600 — Publicité", "#99"]);
+  });
+
+  it("le menu du règlement ne propose aucun compte archivé", async () => {
+    getMock.mockResolvedValue(inv({ status: "open", lines: [auCompte(66, 1)] }));
+    const { findByTestId, getByTestId } = render(Page);
+    await findByTestId("supplier-invoice-pay");
+    await fireEvent.click(document.querySelectorAll('input[type="radio"]')[1]);
+    const select = getByTestId("pay-internal-account") as HTMLSelectElement;
+    await waitFor(() => expect(select.options.length).toBeGreaterThan(1));
+    const textes = [...select.options].map((o) => o.textContent ?? "").join("|");
+    expect(textes).toContain("6500");
+    expect(textes).not.toContain("6600");
   });
 });

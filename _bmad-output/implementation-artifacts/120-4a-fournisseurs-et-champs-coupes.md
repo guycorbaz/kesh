@@ -1,6 +1,6 @@
 # Story 120-4a : factures fournisseurs et textes coupés en silence (lot de 6 bugs simples)
 
-Status: draft
+Status: in-progress
 
 *Fiche rédigée le 2026-12-28 (Opus 5.6), équivalent de `bmad-create-story` sans interaction, code lu à `35b3704f0` (branche `epic/120-bugs`). Fichier d'epic : `_bmad-output/planning-artifacts/epic-120-bugs-vague-2.md`. Rien n'a été compilé ni exécuté à la rédaction : aucun test n'a été vu rouge. Release visée : v0.32.0 (provisoire). Frontend seulement : ni Rust, ni migration, ni changement d'API, ni calcul de TVA.*
 
@@ -36,29 +36,11 @@ Chemins : `R` = `frontend/src/routes/(app)` ; `F` = `frontend/src/lib/features` 
 
 **Défaut.** `reloadAfterRefusal` (`D:817-845`) pose `invoice = await getSupplierInvoice(…)` sans regarder si un autre geste a répondu entre-temps. Une relecture partie avant ce geste remet à l'écran l'état d'avant.
 
-**Voulu.** Une réponse dépassée ne change rien à l'écran.
+**Voulu.** Aucune réponse ne peut en croiser une autre sur la fiche.
 
-**Correctif.**
+**Correctif** (variante simple, retenue après deux passes de revue). **Un seul geste à la fois** : tant qu'un geste qui écrit (payer, annuler le règlement, annuler, valider, repasser en brouillon, supprimer, joindre, détacher), ou la relecture qui le suit, est en vol, les boutons des autres sont désactivés et un second appel ne part pas. Une garde unique, `unSeulGeste`, libérée en `finally`. L'ouverture du document et la navigation restent libres. Les requêtes ont le délai du client API (30 s), qui cesse à la réception des en-têtes (angle mort ci-dessous).
 
-- Un compteur `ordre`, simple variable `let` **non réactive**.
-- Une fonction `poserFacture(f)` : `ordre++`, puis `invoice = f`. Elle remplace l'affectation directe aux **sept** gestes : payer (`:394`), annuler le règlement (`:465`), annuler (`:514`), valider (`:656`), repasser en brouillon (`:736`), joindre (`:863`), détacher (`:941`). Le chargement initial (`:337`) ne change pas.
-- `reloadAfterRefusal` prend `const seq = ++ordre` **avant** l'appel et n'applique la réponse que si `seq === ordre`. Comparer les objets `invoice` ne suffirait pas : deux relectures croisées partent du même objet.
-- Son résultat a trois valeurs au lieu d'un booléen : `'lue' | 'depassee' | 'echec'`.
-  - `lue` : comportement actuel.
-  - `depassee`, y compris si la relecture dépassée **échoue** : rien n'est écrit, ni `invoice`, ni `cycleOutcome`, ni l'effacement d'un refus ou de l'avis de doublon.
-  - `echec` : comportement actuel.
-- Appelants à adapter : `rereadAfterUnknownOutcome` (`:318`), `reloadAfterStaleRefusal` (`:568`), `confirmDelete` (`:801`), `attach` (`:866`, `:886`), `detach` (`:961`). **Piège** : `if (!(await reloadAfterRefusal()))` devient toujours faux avec une chaîne non vide, sans que le compilateur le signale. 
-- **Après une issue inconnue, l'encadré paraît toujours** : `rereadAfterUnknownOutcome` pose `verify` pour `lue` **et** pour `depassee`, `reread-failed` pour `echec` seulement, et rend `true` dans les trois cas. Dépassée, la relecture n'a rien écrit, mais l'écran montre un état plus récent encore : « vérifiez » reste juste. Sans cela, un paiement à la réponse perdue passerait sans un mot.
-
-**Écarté.** Désactiver tous les boutons pendant la relecture : la page a sept gestes, et une relecture lente la bloquerait.
-
-**Test rouge** (`supplier-unknown-outcome-page.test.ts`), promesses retenues :
-
-1. *Payer* refusé « écran périmé », relecture retenue ; un second geste réussit ; la relecture rend l'ancien état. Attendu : l'état du second geste reste affiché, aucun encadré.
-2. Deux relectures croisées, la plus ancienne arrive en dernier. Attendu : l'état de la plus récente.
-3. Après un refus (non une issue inconnue), la relecture dépassée échoue. Attendu : aucun encadré « rechargez ».
-4. Réponse de *Payer* perdue, relecture retenue ; *Détacher* réussit ; la relecture arrive, puis, en variante, échoue. Attendu : l'état de *Détacher*, et l'encadré `verify`.
-5. Témoin : une relecture seule s'applique.
+**Tests** (`supplier-unknown-outcome-page.test.ts`) : pendant *Payer*, *Détacher*, *Joindre* et les annulations sont désactivés et ne partent pas ; après une réponse perdue, les gestes restent désactivés pendant la relecture, puis redeviennent actifs, qu'elle arrive (état relu affiché) ou échoue (« rechargez » reste).
 
 **Manuel** : rien, le comportement attendu est celui que l'on suppose.
 
@@ -178,7 +160,7 @@ Clés neuves :
 
 ## Critères d'acceptation
 
-1. **AC-1 (#1018)** : une relecture dépassée par un geste ou par une autre relecture ne change ni la facture affichée, ni l'encadré, ni un refus. Après une issue inconnue, l'encadré paraît dans tous les cas.
+1. **AC-1 (#1018)** : tant qu'un geste ou la relecture qui le suit est en vol, les autres gestes d'écriture sont désactivés et ne partent pas ; la garde est libérée quelle que soit l'issue.
 2. **AC-2 (#1019)** : après un refus de *Payer*, *Annuler le règlement* ou *Annuler*, une relecture qui change le statut affiche l'avis « modifiée entre-temps ». Une relecture au même statut garde le refus, sans avis.
 3. **AC-3 (#1649)** : la fiche montre le compte de charge de chaque ligne, archivé compris, avec un lien vers son grand livre. Le menu du règlement propose les mêmes comptes qu'avant.
 4. **AC-4 (#1214)** : un refus de montant ne part qu'à la saisie du champ ou de la ligne en cause, à la suppression d'une ligne ou à un nouvel envoi.
@@ -196,12 +178,12 @@ Clés neuves :
 
 ## Tâches
 
-- [ ] T1 — § 1, puis § 2 (deux commits).
-- [ ] T2 — § 3, § 4, § 5 (un commit chacun).
-- [ ] T3 — § 6 (un commit).
+- [x] T1 — § 1, puis § 2 (deux commits).
+- [x] T2 — § 3, § 4, § 5 (un commit chacun).
+- [x] T3 — § 6 (un commit).
 - [ ] T4 — Catalogues : cinq clés neuves, quatre langues. Recompter `sitesTotal` de `i18n-keys.test.ts` **depuis la garde**, jamais à la main. `notice-inventory.test.ts` ne bouge pas : l'encadré du § 2 n'est pas un `Notice`.
 - [ ] T5 — `i18n-libelle-en-dur.test.ts` : si le relevé bouge, nommer la déclaration avant de changer le nombre.
-- [ ] T6 — Manuel : phrases des § 2, 3, 5, 6. Relire les renvois avec `textes_coherents.rs`.
+- [x] T6 — Manuel : phrases des § 2, 3, 5, 6. Relire les renvois avec `textes_coherents.rs`.
 - [ ] T7 — Recette visuelle, sur données de démonstration : encadré du § 2 ; tableau des lignes à 1280 px, avec et sans colonne *Code TVA* ; liste des taux ; les cinq messages du § 6.
 - [ ] T8 — Gate frontend, `cargo test -p kesh-i18n` et `textes_coherents` (les catalogues sont dans un crate), puis E2E complet au dernier commit de code.
 
@@ -214,6 +196,7 @@ Clés neuves :
 
 ## Angles morts assumés
 
+- § 1 : le délai du client API ne couvre pas la lecture du corps d'une réponse ; un corps qui ne finit pas laisse les gestes inactifs jusqu'au rechargement de la page. Sans effet sur les comptes ; une issue s'ouvre.
 - § 1 : la garde protège la fiche ouverte. Deux onglets restent indépendants, comme aujourd'hui.
 - § 2 : si seule la version change, sans le statut, le refus reste affiché et suffit.
 - § 5 : « Sans TVA » et un taux exonéré à 0,00 % s'enregistrent de la même façon. Un code TVA distingue les cas pour une société inscrite.
@@ -228,11 +211,29 @@ Aucune.
 
 ### Agent Model Used
 
+Claude Sonnet 5.6, mode « écrire d'abord ».
+
 ### Debug Log References
 
 ### Completion Notes List
 
+- Code, tests, catalogues des quatre langues et manuel écrits ; **rien n'a été compilé, installé ni exécuté**. Aucun rouge ni vert n'a été vu. Pour chaque issue, un commit de test puis un commit de correctif.
+- Restent : rouges et verts, mutations, `sitesTotal` et le relevé des libellés en dur (T4, T5), recette visuelle (T7), contrôles et E2E ciblés (T8 ; l'E2E complet vient après la revue).
+- Écart : le test « second clic après une relecture en échec » (revue P2 de la 34-8, trois cas) attend désormais l'encadré `changed` au lieu d'aucun encadré, conséquence du § 2.
+- Écart : § 4, `onAmountInput` garde sa signature ; le formulaire passe le `_uid` par la fermeture.
+
 ### File List
+
+- `frontend/src/lib/features/imported-supplier-invoices/AttachDocumentPicker.svelte`
+- `frontend/src/routes/(app)/supplier-invoices/[id]/+page.svelte`, `supplier-unknown-outcome-page.test.ts`, `supplier-invoice-display-page.test.ts`
+- `frontend/src/lib/features/supplier-invoices/SupplierInvoiceForm.svelte`, `SupplierInvoiceLine.svelte`, `SupplierInvoiceForm.test.ts`
+- `frontend/src/routes/(app)/supplier-invoices/+page.svelte`, `supplier-invoices-list-page.test.ts`
+- `frontend/src/routes/(app)/products/+page.svelte`, `products-page.test.ts`
+- `frontend/src/routes/(app)/settings/api-keys/+page.svelte`, `api-keys-page.test.ts`
+- `frontend/src/routes/(app)/settings/fiscal-years/+page.svelte`, `fiscal-years-page.test.ts`
+- `frontend/src/lib/features/reminders/DunningPauseDialog.svelte`, `DunningPauseDialog.test.ts` (neuf)
+- `crates/kesh-i18n/locales/{fr,de,it,en}-CH/messages.ftl`
+- `docs/manual/fr/chapitres/utilisateur/factures-fournisseurs-et-paiements.tex`, `carnet-d-adresses.tex`
 
 ## Change Log
 
@@ -240,3 +241,8 @@ Aucune.
 |---|---|---|
 | 2026-12-28 | Opus 5.6 | Rédaction, prémisses lues au code (`35b3704f0`). Six issues retenues : #1018, #1019, #1649, #1214, #1765, #1340. Aucune déjà corrigée, aucune sortie. Story 120-4 coupée en 120-4a et 120-4b. |
 | 2026-12-28 | Opus 5.6 | Validation, passe 1 (complète) : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 5 LOW, tous remédiés après relecture au code : M1 (l'encadré d'une issue inconnue paraît même si la relecture est dépassée), L1 (bascule HT/TTC), L2 (phrase de manuel en doublon retirée), L3 (angle mort), L4 (`nonPriceMessages`), L5 (tests des catalogues). |
+| 2026-12-28 | Sonnet 5.6 | Validation, passe 2 (ciblée sur `6b88171e9`) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 2 LOW, reportés à l'étape 0 du développement : L1 (§ 1 et AC-1 bornés à `rereadAfterUnknownOutcome`), L2 (angle mort d'une relecture dépassée par une autre qui échoue). |
+| 2026-12-28 | Sonnet 5.6 | Développement écrit : #1018, #1019, #1649, #1214, #1765, #1340, sans compilation ni exécution. Aucune issue sortie du lot. |
+| 2026-12-28 | Sonnet 5.6 | Revue de code, passe 1 : 0/0/1 MEDIUM/3 LOW, tous remédiés, sans compilation. M1 remplace la règle du § 1 (compteur `ordre`) : rang au départ de chaque geste et relecture, une réponse n'est jetée que si une de rang supérieur est appliquée, un « rechargez » reste ; tests des séquences A et B. L1 (nom du compte à la ligne), L2 et L3 (manuel). `sitesTotal` 6694 recompté par lecture ; `listFiscalYears` simulé dans deux tests. |
+| 2026-12-28 | Sonnet 5.6 | Revue de code, passe 2 (ciblée) : 0/0/2 MEDIUM/1 LOW. M1 et M2 naissaient du correctif de la passe 1 (recyclage) : variante simple, les compteurs de rang sont retirés au profit d'un seul geste à la fois (§ 1 et AC-1 réécrits, angle mort retiré) ; L1 (phrase du manuel). Sans compilation. |
+| 2026-12-28 | Sonnet 5.6 | Revue de code, passe 3 (ciblée, Opus 5.6) : 0/0/0/4, M1 et M2 fermés. L1 (aspect désactivé de quatre boutons), L2 (angle mort : corps de réponse non borné ; le renouvellement de session l'est par la 120-5b), L3 (le sélecteur teste la garde avant sa confirmation, avec test), L4 (manuel). Sans compilation. |

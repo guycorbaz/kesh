@@ -2058,7 +2058,9 @@ const ATTENDU = {
 	// Story 120-4b : + 11. La fiche d'une écriture, + 5 (titre et titre sans numéro, identifiant invalide, échec de
 	// lecture, ligne des sommes ; #2224, #2231) ; la société non lue aux écritures, à la fiche d'une écriture et au plan
 	// comptable, + 6 (trois avis, trois *Réessayer* ; #2134). **6698** par le calcul, à confirmer par le relevé de la garde.
-	sitesTotal: 6698,
+	// Story 120-4a : + 7 (avis « modifiée entre-temps », compte de charge de la fiche, « Sans TVA »,
+	// description trop longue ×2, recherche et motif trop longs) ; recompté par lecture = **6694**.
+	sitesTotal: 6705,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée

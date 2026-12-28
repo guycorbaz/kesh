@@ -46,6 +46,8 @@ vi.mock('$lib/features/supplier-invoices/supplier-invoices.api', () => ({
 vi.mock('$lib/features/bank-accounts/bank-accounts.api', () => ({ listBankAccounts: vi.fn(async () => []) }));
 vi.mock('$lib/features/accounts/accounts.api', () => ({ fetchAccounts: vi.fn(async () => []) }));
 vi.mock('$lib/features/projects/projects.api', () => ({ listProjects: vi.fn(async () => []) }));
+// #1649 : le lien du compte de charge lit les exercices.
+vi.mock('$lib/features/fiscal-years/fiscal-years.api', () => ({ listFiscalYears: vi.fn(async () => []) }));
 vi.mock('$lib/features/imported-supplier-invoices/imported-supplier-invoices.api', () => ({
 	downloadSupplierInvoiceSourceDocument: vi.fn(),
 	fetchSupplierInvoiceSourceDocument: vi.fn(),

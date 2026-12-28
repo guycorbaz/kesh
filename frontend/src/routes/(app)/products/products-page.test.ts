@@ -1108,3 +1108,80 @@ describe('fiche produit — code TVA et type de prix (85-4b, AC-12)', () => {
 		expect(document.querySelector('#form-price-type')).toBeNull();
 	});
 });
+
+// #1340 — la description collée n'est plus coupée en silence : l'écran la refuse.
+describe('fiche produit — la description trop longue (#1340)', () => {
+	const TROP_LONGUE = 'La description doit faire au plus 1000 caractères';
+	const description = () => document.querySelector<HTMLTextAreaElement>('#form-description')!;
+	const bouton = () => document.querySelector<HTMLButtonElement>('[data-testid="product-form-submit"]')!;
+	const pied = () => document.querySelector('[data-testid="product-form-error"]');
+
+	async function ouvrirCreation(): Promise<void> {
+		render(Page);
+		await settle();
+		const nouveau = [...document.querySelectorAll('button')].find((b) =>
+			/Nouveau produit/.test(b.textContent ?? '')
+		);
+		if (!nouveau) throw new Error('bouton « Nouveau produit » introuvable');
+		await fireEvent.click(nouveau);
+		await settle();
+		await fireEvent.input(document.querySelector('#form-name')!, { target: { value: 'Conseil' } });
+		await fireEvent.input(document.querySelector('#form-price')!, { target: { value: '100' } });
+	}
+
+	it('1001 caractères : le motif, le bouton inactif, rien ne part, la saisie reste', async () => {
+		await ouvrirCreation();
+		expect(description().hasAttribute('maxlength')).toBe(false);
+		await fireEvent.input(description(), { target: { value: 'a'.repeat(1001) } });
+		await settle();
+		expect(description().form!.textContent).toContain(TROP_LONGUE);
+		expect(bouton().disabled).toBe(true);
+		await fireEvent.submit(description().form!);
+		await settle();
+		expect(createProductMock).not.toHaveBeenCalled();
+		expect(description().value).toHaveLength(1001);
+		// La saisie d'un prix n'efface pas ce motif, qui ne vient pas de lui.
+		await fireEvent.input(document.querySelector('#form-price')!, { target: { value: '101' } });
+		expect(pied()?.textContent?.trim()).toBe(TROP_LONGUE);
+	});
+
+	it('témoin : 1000 caractères avec un émoji (1001 unités UTF-16) sont admis', async () => {
+		await ouvrirCreation();
+		await fireEvent.input(description(), { target: { value: 'a'.repeat(999) + '😀' } });
+		await settle();
+		expect(description().form!.textContent).not.toContain(TROP_LONGUE);
+		expect(bouton().disabled).toBe(false);
+	});
+
+	it('à l’édition, la seule saisie de la description montre le motif', async () => {
+		listProductsMock.mockResolvedValue({
+			items: [
+				{
+					id: 41,
+					companyId: 1,
+					name: 'Conseil',
+					description: null,
+					unitPrice: '150.0000',
+					vatRate: '8.10',
+					defaultRevenueAccountId: SALES.id,
+					vatCodeId: null,
+					priceType: 'net',
+					active: true,
+					version: 1,
+					createdAt: '',
+					updatedAt: '',
+				},
+			],
+			total: 1,
+			limit: 20,
+			offset: 0,
+		});
+		const { getByLabelText } = render(Page);
+		await settle();
+		await fireEvent.click(getByLabelText('Modifier'));
+		await settle();
+		await fireEvent.input(description(), { target: { value: 'a'.repeat(1001) } });
+		await settle();
+		expect(description().form!.textContent).toContain(TROP_LONGUE);
+	});
+});
