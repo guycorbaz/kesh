@@ -4,7 +4,7 @@
 // `ReconciliationProposals.test.ts`. Montants et comptes inventés.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, fireEvent, cleanup, waitFor, within } from '@testing-library/svelte';
+import { render, fireEvent, cleanup, waitFor } from '@testing-library/svelte';
 
 const invoicesMock = vi.hoisted(() => ({
 	getInvoiceSettings: vi.fn(),
@@ -85,6 +85,12 @@ function champ(): HTMLInputElement | null {
 	return document.querySelector('input[aria-autocomplete="list"]');
 }
 
+/** L'aide du champ : l'élément que désigne son `aria-describedby`, ou `null`. */
+function aide(): HTMLElement | null {
+	const id = champ()?.getAttribute('aria-describedby');
+	return id ? document.getElementById(id) : null;
+}
+
 describe('GapTreatmentPanel (Story 101-9c, AC5)', () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
@@ -101,7 +107,7 @@ describe('GapTreatmentPanel (Story 101-9c, AC5)', () => {
 	it('le compte proposé ; Confirmer rend le traitement au parent, sans aucun appel d’écriture', async () => {
 		const { r, onConfirm } = monter(proposal('99.97'));
 		await waitFor(() => expect(champ()?.value).toContain('6960'));
-		expect(r.getByTestId('gap-panel-hint').textContent).toContain('Compte proposé par Kesh');
+		expect(aide()?.textContent).toContain('Compte proposé par Kesh');
 		await fireEvent.click(r.getByTestId('gap-panel-confirm'));
 		expect(onConfirm).toHaveBeenCalledWith({
 			kind: 'account',
@@ -123,7 +129,7 @@ describe('GapTreatmentPanel (Story 101-9c, AC5)', () => {
 		invoicesMock.getInvoiceSettings.mockRejectedValue({ code: 'INTERNAL_ERROR', status: 500, message: 'x' });
 		const { r, onConfirm } = monter(proposal('99.97'));
 		await waitFor(() =>
-			expect(r.getByTestId('gap-panel-hint').textContent).toContain('Kesh ne propose pas de compte'),
+			expect(aide()?.textContent).toContain('Kesh ne propose pas de compte'),
 		);
 		const b = r.getByTestId('gap-panel-confirm') as HTMLButtonElement;
 		expect(b.disabled).toBe(true);
@@ -139,13 +145,34 @@ describe('GapTreatmentPanel (Story 101-9c, AC5)', () => {
 
 	it('client payé plus au-delà du seuil (frais imputés d’abord) : aucun compte proposé', async () => {
 		const { r } = monter(proposal('1012.00', '1000.00', '10.00'));
-		const panneau = await r.findByTestId('gap-panel');
+		await r.findByTestId('gap-panel');
 		await waitFor(() =>
-			expect(within(panneau).getByTestId('gap-panel-hint').textContent).toContain(
-				'Kesh ne propose pas de compte',
-			),
+			expect(aide()?.textContent).toContain('Kesh ne propose pas de compte'),
 		);
 		expect(champ()?.value ?? '').toBe('');
+	});
+
+	// Story 120-7b (#2281) — charte BO1 : Annuler, puis l'action pleine, à droite.
+	// MUTATION : les deux boutons échangés ; le pied à gauche.
+	it('Annuler (contour) précède Confirmer (plein), dans un pied à droite', async () => {
+		const { r } = monter(proposal('99.97'));
+		const annuler = r.getByTestId('gap-panel-cancel');
+		const confirmer = r.getByTestId('gap-panel-confirm');
+		expect(annuler.compareDocumentPosition(confirmer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+		expect(annuler.parentElement).toBe(confirmer.parentElement);
+		expect(annuler.parentElement?.className).toContain('justify-end');
+		expect([annuler, confirmer].map((b) => b.getAttribute('data-slot'))).toEqual(['button', 'button']);
+	});
+
+	// Charte FO1 : le champ passe par `FormField` (la classe de son étiquette le prouve). Le nom et la
+	// description du champ existaient déjà : ce sont des témoins.
+	it('le compte de l’écart est un FormField, nommé et décrit', async () => {
+		const { r } = monter(proposal('99.97'));
+		await waitFor(() => expect(champ()?.value).toContain('6960'));
+		const etiquette = r.getByText('Compte de l’écart');
+		expect(etiquette.getAttribute('for')).toBe(champ()?.id);
+		expect(aide()?.textContent).toBe('Compte proposé par Kesh ; vous pouvez le changer.');
+		expect(etiquette.className).toContain('text-sm font-medium');
 	});
 
 	it('Annuler et Échap rendent la main sans rien retenir', async () => {
