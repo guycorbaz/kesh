@@ -3561,7 +3561,7 @@ mod tests {
             fiscal_year_name: format!("Exercice {fy}"),
             entry_number: i,
             journal: "Banque".into(),
-            description: "Un libellé assez long pour éprouver la troncature".into(),
+            description: "Un libellé assez long pour éprouver le retour à la ligne".into(),
             counterpart: vec!["6000".into(), "6001".into()],
             debit: dec!(120.00),
             credit: dec!(0),
@@ -3898,7 +3898,12 @@ mod tests {
     #[test]
     fn la_seconde_ligne_en_devise_est_plus_pres_de_son_mouvement_que_du_suivant() {
         let ctx = PdfContext::fr_ch_default("Test SA");
-        let t = pdf_text_y(&render_general_ledger_pdf(&ledger_usd(3), &ctx).unwrap());
+        // Des libellés d'une rangée : la suite d'un libellé long s'écrirait entre les deux (#2075).
+        let mut gl = ledger_usd(3);
+        for l in gl.sections[0].lines.iter_mut() {
+            l.description = "Court".into();
+        }
+        let t = pdf_text_y(&render_general_ledger_pdf(&gl, &ctx).unwrap());
         // Le texte écrit juste avant la seconde ligne est le dernier de son
         // mouvement (le solde progressif), sur la ligne du mouvement.
         let pos = |txt: &str| t.iter().position(|(_, l)| l == txt).unwrap();
@@ -6304,5 +6309,221 @@ mod tests {
             plus_bas_mm < MARGIN_BOTTOM_MM + 2.0 * LINE_HEIGHT_MM,
             "le compte ne descend qu'à {plus_bas_mm:.1} mm"
         );
+    }
+
+    // ------------------------------------------------------------------
+    // Story 120-6a (#2075) — le grand livre imprime le libellé entier
+    // ------------------------------------------------------------------
+
+    /// Un libellé de 81 caractères : plusieurs rangées dans sa colonne.
+    const LIBELLE_LONG: &str =
+        "Loyer du deuxième trimestre 2026, appartement au troisième étage, Dupont Lausanne";
+
+    /// Les rangées (ordonnée en points, texte) écrites au départ de la colonne du libellé, hors
+    /// en-tête, relues en WinAnsi : libellés et secondes lignes en devise.
+    fn rangees_du_libelle(bytes: &[u8]) -> Vec<(f32, String)> {
+        crate::texte_pdf::poses(bytes)
+            .into_iter()
+            .filter(|p| (p.x_pt * 25.4 / 72.0 - LEDGER_COL_DESC).abs() < 0.01)
+            .map(|p| (p.y_pt, relu_winansi(&p.texte)))
+            .filter(|(_, t)| t != "Libellé")
+            .collect()
+    }
+
+    /// L'ordonnée de la première occurrence de `texte`.
+    fn ordonnee(bytes: &[u8], texte: &str) -> f32 {
+        pdf_text_y(bytes)
+            .into_iter()
+            .find(|(_, t)| t == texte)
+            .unwrap_or_else(|| panic!("« {texte} » absent"))
+            .0
+    }
+
+    /// Un libellé long s'imprime entier, mots dans l'ordre, sur plusieurs rangées qui tiennent dans
+    /// leur colonne ; les montants restent sur la première, la seconde ligne en devise vient après
+    /// la dernière.
+    #[test]
+    fn le_grand_livre_imprime_le_libelle_entier() {
+        let ctx = PdfContext::fr_ch_default("Test SA");
+        for mut gl in [ledger_with(1), ledger_usd(1)] {
+            let en_devise = gl.sections[0].currency.is_some();
+            gl.sections[0].lines[0].description = LIBELLE_LONG.into();
+            let bytes = render_general_ledger_pdf(&gl, &ctx).unwrap();
+            let mut rangees = rangees_du_libelle(&bytes);
+            if en_devise {
+                // La ligne en devise du mouvement, puis celle des totaux.
+                assert!(rangees.pop().unwrap().1.starts_with("débit USD"));
+                let (y, fx) = rangees.pop().unwrap();
+                assert!(fx.starts_with("USD 100.00 × 1.2000"), "{fx}");
+                assert!(y < rangees.last().unwrap().0, "sous la dernière rangée");
+            }
+            assert!(rangees.len() >= 2, "{rangees:?}");
+            let textes: Vec<&str> = rangees.iter().map(|(_, t)| t.as_str()).collect();
+            assert_eq!(textes.join(" "), LIBELLE_LONG);
+            for t in &textes {
+                let fin = LEDGER_COL_DESC + largeur_mm(t, LEDGER_FONT_PT, false);
+                assert!(fin <= LEDGER_COL_COUNTERPART - 2.0 + 0.01, "« {t} » : {fin}");
+            }
+            for (a, b) in rangees.iter().zip(&rangees[1..]) {
+                let pas = (a.0 - b.0) * 25.4 / 72.0;
+                assert!((pas - LINE_HEIGHT_MM).abs() < 0.01, "pas de {pas} mm");
+            }
+            for premiere in ["04.03.2026", "120.00"] {
+                assert!(
+                    (ordonnee(&bytes, premiere) - rangees[0].0).abs() < 0.01,
+                    "« {premiere} » n'est pas sur la première rangée"
+                );
+            }
+        }
+    }
+
+    /// Une suite de blancs, retour à la ligne et tabulation compris, sépare les mots ; un libellé
+    /// vide garde sa rangée de montants.
+    #[test]
+    fn le_grand_livre_ne_colle_pas_les_mots_d_un_libelle() {
+        let ctx = PdfContext::fr_ch_default("Test SA");
+        let mut gl = ledger_with(3);
+        gl.sections[0].lines[0].description = "Loyer\nmars\t 2026".into();
+        gl.sections[0].lines[1].description = "  \n ".into();
+        gl.sections[0].lines[2].description = "Fin".into();
+        let bytes = render_general_ledger_pdf(&gl, &ctx).unwrap();
+        let rangees: Vec<String> = rangees_du_libelle(&bytes)
+            .into_iter()
+            .map(|(_, t)| t)
+            .filter(|t| !t.is_empty())
+            .collect();
+        assert_eq!(rangees, ["Loyer mars 2026", "Fin"]);
+        // Les trois mouvements, une rangée chacun ; les deux derniers se lisent à leur solde
+        // progressif, que nul texte n'écrit plus haut.
+        let y = ["Loyer mars 2026", "240.00", "360.00"].map(|t| ordonnee(&bytes, t));
+        for p in y.windows(2) {
+            assert!(((p[0] - p[1]) * 25.4 / 72.0 - LINE_HEIGHT_MM).abs() < 0.01);
+        }
+    }
+
+    /// Le plus long libellé admis, 500 caractères, au pire cas « W » : entier, sur une seule page.
+    #[test]
+    fn un_libelle_de_500_caracteres_larges_tient_sur_une_page() {
+        let ctx = PdfContext::fr_ch_default("Test SA");
+        let mut gl = ledger_with(60);
+        gl.sections[0].lines[59].description = "W".repeat(500);
+        let bytes = render_general_ledger_pdf(&gl, &ctx).unwrap();
+        let rangees: Vec<(f32, String)> = rangees_du_libelle(&bytes)
+            .into_iter()
+            .filter(|(_, t)| t.starts_with('W'))
+            .collect();
+        let lus: usize = rangees.iter().map(|(_, t)| t.len()).sum();
+        assert_eq!(lus, 500);
+        assert!(rangees.len() > 20, "{} rangées", rangees.len());
+        assert!(sur_une_page(&rangees), "{rangees:?}");
+        assert!(rangees.last().unwrap().0 * 25.4 / 72.0 >= MARGIN_BOTTOM_MM - 0.01);
+    }
+
+    /// Un mouvement de plusieurs rangées amené au bas de la page par un nombre variable de
+    /// mouvements : il ne se coupe pas, et s'il part sur la page suivante, « À reporter » et
+    /// « Report » portent le solde du mouvement précédent.
+    #[test]
+    fn un_mouvement_du_grand_livre_ne_se_coupe_pas_entre_deux_pages() {
+        let ctx = PdfContext::fr_ch_default("Test SA");
+        for devise in [false, true] {
+            let mut reporte = false;
+            for n in 20..70 {
+                let mut gl = if devise { ledger_usd(n) } else { ledger_with(n) };
+                let lignes = &mut gl.sections[0].lines;
+                for l in lignes.iter_mut() {
+                    l.description = "Court".into();
+                }
+                // Quatre rangées.
+                lignes.last_mut().unwrap().description = "W".repeat(60);
+                let bytes = render_general_ledger_pdf(&gl, &ctx).unwrap();
+                let t = pdf_text_y(&bytes);
+                let i = t.iter().position(|(_, s)| s.starts_with('W')).unwrap();
+                let j = t.iter().rposition(|(_, s)| s.starts_with('W')).unwrap();
+                assert_eq!(
+                    t[i..=j].iter().filter(|(_, s)| s.starts_with('W')).count(),
+                    4,
+                    "n = {n}"
+                );
+                // En devise, la seconde ligne suit la dernière rangée.
+                let fin = if devise { j + 1 } else { j };
+                assert!(sur_une_page(&t[i..=fin]), "n = {n} : {:?}", &t[i..=fin]);
+                // Le mouvement précédent est-il sur la page d'avant ?
+                let court = t.iter().rposition(|(_, s)| s == "Court").unwrap();
+                if t[court].0 < t[i].0 {
+                    reporte = true;
+                    let solde = format_swiss_amount(Decimal::from(n - 1) * dec!(120.00));
+                    let entre: Vec<&str> =
+                        t[court..i].iter().map(|(_, s)| s.as_str()).collect();
+                    for libelle in ["À reporter", "Report"] {
+                        let p = entre
+                            .iter()
+                            .position(|s| *s == libelle)
+                            .unwrap_or_else(|| panic!("n = {n} : « {libelle} » absent de {entre:?}"));
+                        let montant = if devise { entre[p + 2] } else { entre[p + 1] };
+                        assert_eq!(montant, solde, "n = {n}, {libelle}");
+                    }
+                }
+            }
+            assert!(reporte, "aucun report éprouvé (devise : {devise})");
+        }
+    }
+
+    /// Un compte ne commence pas au bas d'une page sans son premier mouvement : pour chaque nombre
+    /// de lignes déjà écrites, aucun « À reporter » entre son bandeau et ce mouvement. Une ou quatre
+    /// rangées, en CHF ou en devise, avec ou sans rupture d'exercice en tête.
+    #[test]
+    fn un_compte_du_grand_livre_commence_avec_son_premier_mouvement() {
+        let ctx = PdfContext::fr_ch_default("Test SA");
+        for devise in [false, true] {
+            for libelle in ["WWW".to_string(), "W".repeat(60)] {
+                for rupture in [false, true] {
+                    let mut change_de_page = false;
+                    for n in 0..70 {
+                        let mut gl = ledger_with(n);
+                        for l in gl.sections[0].lines.iter_mut() {
+                            l.description = "Court".into();
+                        }
+                        let mut autre = if devise { ledger_usd(1) } else { ledger_with(1) }
+                            .sections
+                            .remove(0);
+                        autre.account_id = 8;
+                        autre.account_number = "1030".into();
+                        autre.account_name = "Second".into();
+                        autre.lines[0].description = libelle.clone();
+                        if rupture {
+                            autre.fiscal_year_breaks = vec![FiscalYearBreak {
+                                date: autre.lines[0].entry_date,
+                                closing_fiscal_year_id: 9,
+                                closing_balance: dec!(500.00),
+                                closing_balance_currency: devise.then_some(dec!(1000)),
+                            }];
+                            assert!(autre.break_before(0).is_some());
+                        }
+                        gl.sections.push(autre);
+                        let bytes = render_general_ledger_pdf(&gl, &ctx).unwrap();
+                        let t = pdf_text_y(&bytes);
+                        let cas = format!(
+                            "n = {n}, devise {devise}, rupture {rupture}, {} caractères",
+                            libelle.len()
+                        );
+                        let i = t.iter().position(|(_, s)| s.starts_with("1030 ")).unwrap();
+                        let j = t.iter().rposition(|(_, s)| s.starts_with("WWW")).unwrap();
+                        assert!(j > i, "{cas}");
+                        assert!(
+                            !t[i..=j].iter().any(|(_, s)| s == "À reporter"),
+                            "{cas} : {:?}",
+                            &t[i..=j]
+                        );
+                        assert!(sur_une_page(&t[i..=j]), "{cas}");
+                        // La réserve d'ouverture tient lieu de garde au premier mouvement : il ne
+                        // descend pas sous la marge du bas.
+                        let bas = t[j].0 * 25.4 / 72.0;
+                        assert!(bas >= MARGIN_BOTTOM_MM, "{cas} : finit à {bas:.1} mm");
+                        change_de_page |= i > 0 && t[i].0 > 700.0;
+                    }
+                    assert!(change_de_page, "aucun saut de page éprouvé");
+                }
+            }
+        }
     }
 }
