@@ -2088,7 +2088,7 @@ development_status:
   # deux bugs compliqués (#2092, #2273) ; fichier epic-120-bugs-vague-2.md ; branche epic/120-bugs, sur l'assemblage de la 0.32.0.
   epic-120: in-progress
   120-1-qrr-non-candidate: backlog
-  120-2-envoi-detache: backlog
+  120-2-envoi-detache: in-progress
   120-3-facture-client: in-progress
   120-4a-fournisseurs-et-champs-coupes: backlog
   120-4b-ecritures-et-avoirs: backlog
@@ -2098,6 +2098,7 @@ development_status:
   120-6b-montants-a-droite: backlog
   120-7a-noms-et-documents: backlog
   120-7b-imports-et-petites-dettes: backlog
+  120-7c-document-fournisseur: backlog
   120-8-tests-et-dette-devises: backlog
   120-9-tests-et-documentation-prestataires: backlog
   epic-120-retrospective: optional
