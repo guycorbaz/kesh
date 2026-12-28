@@ -141,10 +141,10 @@ Le code est une constante exportée d'`api-error.ts` (module sans dépendance), 
 
 ## Tâches
 
-- [ ] T1 — § 1 (un commit).
-- [ ] T2 — § 2 (un commit).
-- [ ] T3 — Doc-comments de `doRefresh`, `sharedRefresh`, `refreshTokens` et `tryRefresh` : dire que l'attente est bornée, non le renouvellement, et pourquoi.
-- [ ] T4 — Manuel : la phrase du § 1. Aucune clé i18n neuve.
+- [ ] T1 — § 1 (un commit). *Écrit, ni compilé ni exécuté.*
+- [ ] T2 — § 2 (un commit). *Écrit, ni compilé ni exécuté.*
+- [x] T3 — Doc-comments de `doRefresh`, `sharedRefresh`, `refreshTokens` et `tryRefresh` : dire que l'attente est bornée, non le renouvellement, et pourquoi.
+- [x] T4 — Manuel : la phrase du § 1. Aucune clé i18n neuve.
 - [ ] T5 — Recette visuelle : bandeau et message pendant un renouvellement muet, saisie gardée ; écran de connexion après un démarrage muet. Rendre `/health` muet aussi : s'il répond, le bandeau s'efface en 5 secondes environ.
 - [ ] T6 — Gate frontend et `textes_coherents`, puis E2E complet au dernier commit de code.
 
@@ -173,6 +173,8 @@ Aucun ne fausse les comptes ni les données. **Existent déjà aujourd'hui, inch
 
 **Du § 2** :
 
+- Si la page de connexion ne se charge pas après la fermeture (chargement interrompu à la main) et que l'on se reconnecte dans un **autre** onglet avec « Rester connecté », le drapeau reste posé dans celui-ci : son jeton n'y est plus renouvelé jusqu'au rechargement de la page.
+- Dans cette même page restée ouverte, une requête refusée dit « Session expirée » sans mener à la connexion ; la navigation suivante y mène.
 - Une requête refusée juste **avant** le début de la fermeture, ou dans un autre onglet (le drapeau est propre à l'onglet), mène encore à « session expirée ».
 
 ## Questions au Project Lead
@@ -183,11 +185,26 @@ Aucune.
 
 ### Agent Model Used
 
+Opus 5.6 (mode « écrire d'abord »).
+
 ### Debug Log References
 
 ### Completion Notes List
 
+- **Rien n'a été compilé ni exécuté** : aucun rouge, aucun vert, aucune mutation, aucune capture. Chaque issue a un commit de tests, puis un commit de correctif.
+- Relevé des lecteurs du code et du statut refait à l'étape 0 par `grep` : aucun lecteur hors du tableau et de la passe 3 ; `netRefusal` reste le seul à modifier.
+- **Écart 1, § 1, démarrage** : au délai dépassé, `tryRefresh` rend `null`, non `false`. `hydrate()` efface l'identité sur `false` ; or une connexion dans un autre onglet peut l'avoir rétablie pendant l'attente. Avec `false`, le délai aurait effacé une identité valide, ce qui n'arrive pas aujourd'hui. `null` n'efface rien de plus ; un refus reçu à temps garde son effet.
+- **Écart 2, § 2** : `authState.login()` lève aussi `idleClosing`. Une session « Rester connecté » ne démarre pas `sessionIdle` : un drapeau resté posé la priverait de tout renouvellement.
+- `REQUEST_TIMEOUT_MS` est exportée, lue par `hydrate()`. Le message `error-timeout` garde un seul appel `i18nMsg` (fonction `timeoutMessage`) : le compteur de `i18n-keys.test.ts` ne devrait pas bouger, à confirmer.
+- Témoins, attendus verts dès le commit de tests : fenêtre de règlement, `unknown-outcome.test.ts`, réponse à 29 s, réponse à temps de `hydrate()`, `session_expired` sans drapeau, `stop()` seul.
+
 ### File List
+
+- `frontend/src/lib/shared/utils/api-client.ts`, `api-client.test.ts`, `api-error.ts`, `unknown-outcome.test.ts`
+- `frontend/src/lib/app/stores/auth.svelte.ts`, `auth.svelte.test.ts`, `session-idle.svelte.ts`, `session-idle.svelte.test.ts`
+- `frontend/src/lib/features/reconciliation/group-settlement.ts`, `group-settlement.test.ts`
+- `frontend/src/routes/(app)/invoices/[id]/invoice-settlements-page.test.ts`
+- `docs/manual/fr/chapitres/utilisateur/premiers-pas.tex`
 
 ## Change Log
 
@@ -197,3 +214,4 @@ Aucune.
 | 2026-12-28 | Opus 5.6 | Validation, passe 1 (complète) sur la 120-5 : 0 CRITICAL, 0 HIGH, 3 MEDIUM, 11 LOW. Fiche coupée en 120-5a et 120-5b. Ici, § 1 ramené à la forme minimale : seule l'attente est bornée. M1, L1 et L8 (pour le `5xx`) tombent avec la règle retirée, « injoignable ne déconnecte pas » ; L2, L3 et L4 deviennent des angles morts ; L5 aussi, son remède étant écarté (raison à l'angle mort) ; L6, L7, L9 et L10 corrigés. |
 | 2026-12-28 | Opus 5.6 | Validation, passe 2 (complète) : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 7 LOW, tous remédiés après relecture au code : M1 (code distinct `SESSION_RENEWAL_TIMEOUT`, lecteurs du code et du statut relevés, `netRefusal` du rapprochement à adapter, angle mort retiré), L1 (fin de session accrochée au renouvellement, une seule règle), L2 à L7 selon leurs remèdes. |
 | 2026-12-28 | Opus 5.6 | Validation, passe 3 (ciblée sur la remédiation de la passe 2) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 3 LOW, reportés à l'étape 0 du développement : L1 en angle mort, excepté à l'AC-2 ; L2, phrase de manuel précisée ; L3, `rate-lookup.ts` ajouté au relevé, cas d'écran du test 6 déclaré témoin. Validation terminée. |
+| 2026-12-28 | Opus 5.6 | Développement, code et tests écrits sans compilation (mode « écrire d'abord ») : § 1 et § 2, manuel. Deux écarts à la fiche, au Dev Agent Record. |
