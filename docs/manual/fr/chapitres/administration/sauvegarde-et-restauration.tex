@@ -799,7 +799,7 @@ sleep 20; curl http://localhost/health
 
 Cherchez d'abord la cause dans son message, comme un disque plein. Si la base ne répond plus, copiez les fichiers eux-mêmes, tout étant arrêté. Le dossier du volume est au \S\ref{sec:quoi-sauvegarder}. Un support en exFAT ou un partage réseau peut faire échouer la copie.
 \begin{lstlisting}[language=bash]
-cd /opt/kesh && docker compose stop -t 120 \
+cd /opt/kesh && docker compose stop --timeout=120 \
     && cp -a <dossier du volume> <autre support>/ \
     && cp -a <dossier des documents> ./backup .env <autre support>/ \
     && echo 'fichiers copies'
@@ -983,7 +983,7 @@ rsync -a --checksum <dossier restauré>/documents/ \
     \item Pour revenir à une version précédente, remettez d'abord son numéro dans la ligne \texttt{image:} (\S\ref{sec:revenir-version-precedente}). Démarrez ensuite Kesh, et lisez son journal~:
 \begin{lstlisting}[language=bash]
 cd /volume1/docker/kesh && docker compose up -d kesh-api
-sleep 20; docker compose logs --tail 50 kesh-api
+sleep 20; docker compose logs --tail=50 kesh-api
 \end{lstlisting}
     \item Contrôlez l'installation (\S\ref{sec:apres-restauration}).
 \end{keshetapes}

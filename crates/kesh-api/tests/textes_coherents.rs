@@ -3707,9 +3707,9 @@ const G25_EXCEPTIONS: [ExceptionG25; 20] = [
     ExceptionG25 {
         fichier: "docs/manual/fr/admin-manual.tex",
         extrait: "nom de projet",
-        lignes: 3,
+        lignes: 1,
         ligne_entiere: false,
-        motif: "nom de projet Compose (:1676, :1766, :1975)",
+        motif: "nom de projet Compose",
     },
     ExceptionG25 {
         fichier: "docs/manual/fr/admin-manual.tex",
