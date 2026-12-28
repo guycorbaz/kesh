@@ -1,6 +1,6 @@
 # Story 120-4a : factures fournisseurs et textes coupés en silence (lot de 6 bugs simples)
 
-Status: draft
+Status: in-progress
 
 *Fiche rédigée le 2026-12-28 (Opus 5.6), équivalent de `bmad-create-story` sans interaction, code lu à `35b3704f0` (branche `epic/120-bugs`). Fichier d'epic : `_bmad-output/planning-artifacts/epic-120-bugs-vague-2.md`. Rien n'a été compilé ni exécuté à la rédaction : aucun test n'a été vu rouge. Release visée : v0.32.0 (provisoire). Frontend seulement : ni Rust, ni migration, ni changement d'API, ni calcul de TVA.*
 
@@ -196,12 +196,12 @@ Clés neuves :
 
 ## Tâches
 
-- [ ] T1 — § 1, puis § 2 (deux commits).
-- [ ] T2 — § 3, § 4, § 5 (un commit chacun).
-- [ ] T3 — § 6 (un commit).
+- [x] T1 — § 1, puis § 2 (deux commits).
+- [x] T2 — § 3, § 4, § 5 (un commit chacun).
+- [x] T3 — § 6 (un commit).
 - [ ] T4 — Catalogues : cinq clés neuves, quatre langues. Recompter `sitesTotal` de `i18n-keys.test.ts` **depuis la garde**, jamais à la main. `notice-inventory.test.ts` ne bouge pas : l'encadré du § 2 n'est pas un `Notice`.
 - [ ] T5 — `i18n-libelle-en-dur.test.ts` : si le relevé bouge, nommer la déclaration avant de changer le nombre.
-- [ ] T6 — Manuel : phrases des § 2, 3, 5, 6. Relire les renvois avec `textes_coherents.rs`.
+- [x] T6 — Manuel : phrases des § 2, 3, 5, 6. Relire les renvois avec `textes_coherents.rs`.
 - [ ] T7 — Recette visuelle, sur données de démonstration : encadré du § 2 ; tableau des lignes à 1280 px, avec et sans colonne *Code TVA* ; liste des taux ; les cinq messages du § 6.
 - [ ] T8 — Gate frontend, `cargo test -p kesh-i18n` et `textes_coherents` (les catalogues sont dans un crate), puis E2E complet au dernier commit de code.
 
@@ -229,11 +229,28 @@ Aucune.
 
 ### Agent Model Used
 
+Claude Sonnet 5.6, mode « écrire d'abord ».
+
 ### Debug Log References
 
 ### Completion Notes List
 
+- Code, tests, catalogues des quatre langues et manuel écrits ; **rien n'a été compilé, installé ni exécuté**. Aucun rouge ni vert n'a été vu. Pour chaque issue, un commit de test puis un commit de correctif.
+- Restent : rouges et verts, mutations, `sitesTotal` et le relevé des libellés en dur (T4, T5), recette visuelle (T7), contrôles et E2E ciblés (T8 ; l'E2E complet vient après la revue).
+- Écart : le test « second clic après une relecture en échec » (revue P2 de la 34-8, trois cas) attend désormais l'encadré `changed` au lieu d'aucun encadré, conséquence du § 2.
+- Écart : § 4, `onAmountInput` garde sa signature ; le formulaire passe le `_uid` par la fermeture.
+
 ### File List
+
+- `frontend/src/routes/(app)/supplier-invoices/[id]/+page.svelte`, `supplier-unknown-outcome-page.test.ts`, `supplier-invoice-display-page.test.ts`
+- `frontend/src/lib/features/supplier-invoices/SupplierInvoiceForm.svelte`, `SupplierInvoiceLine.svelte`, `SupplierInvoiceForm.test.ts`
+- `frontend/src/routes/(app)/supplier-invoices/+page.svelte`, `supplier-invoices-list-page.test.ts`
+- `frontend/src/routes/(app)/products/+page.svelte`, `products-page.test.ts`
+- `frontend/src/routes/(app)/settings/api-keys/+page.svelte`, `api-keys-page.test.ts`
+- `frontend/src/routes/(app)/settings/fiscal-years/+page.svelte`, `fiscal-years-page.test.ts`
+- `frontend/src/lib/features/reminders/DunningPauseDialog.svelte`, `DunningPauseDialog.test.ts` (neuf)
+- `crates/kesh-i18n/locales/{fr,de,it,en}-CH/messages.ftl`
+- `docs/manual/fr/chapitres/utilisateur/factures-fournisseurs-et-paiements.tex`, `carnet-d-adresses.tex`
 
 ## Change Log
 
@@ -242,3 +259,4 @@ Aucune.
 | 2026-12-28 | Opus 5.6 | Rédaction, prémisses lues au code (`35b3704f0`). Six issues retenues : #1018, #1019, #1649, #1214, #1765, #1340. Aucune déjà corrigée, aucune sortie. Story 120-4 coupée en 120-4a et 120-4b. |
 | 2026-12-28 | Opus 5.6 | Validation, passe 1 (complète) : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 5 LOW, tous remédiés après relecture au code : M1 (l'encadré d'une issue inconnue paraît même si la relecture est dépassée), L1 (bascule HT/TTC), L2 (phrase de manuel en doublon retirée), L3 (angle mort), L4 (`nonPriceMessages`), L5 (tests des catalogues). |
 | 2026-12-28 | Sonnet 5.6 | Validation, passe 2 (ciblée sur `6b88171e9`) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 2 LOW, reportés à l'étape 0 du développement : L1 (§ 1 et AC-1 bornés à `rereadAfterUnknownOutcome`), L2 (angle mort d'une relecture dépassée par une autre qui échoue). |
+| 2026-12-28 | Sonnet 5.6 | Développement écrit : #1018, #1019, #1649, #1214, #1765, #1340, sans compilation ni exécution. Aucune issue sortie du lot. |
