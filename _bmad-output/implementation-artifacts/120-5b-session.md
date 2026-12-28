@@ -102,7 +102,7 @@ Le code est une constante exportée d'`api-error.ts` (module sans dépendance), 
 - `auth.svelte.test.ts:152` attend les options exactes `{ credentials: 'include' }` : l'adapter au `signal`. `:209-211` ne compare que les adresses.
 - Dans ce fichier, `apiHealth` est le vrai : bandeau allumé, il appelle le `fetch` simulé (`/health`) toutes les 5 secondes. Répondre selon l'adresse, et appeler `clearDegraded()` en fin de test.
 
-**Manuel** : `premiers-pas.tex`, règles de la session (vers `:40`), ajouter : « Si Kesh ne répond pas pendant plus de 30~secondes au moment de prolonger la session, l'écran le dit et garde votre saisie. Attendez un peu avant de réessayer, sans recharger la page. Si Kesh ne répond toujours pas, la session peut se fermer~: la saisie est alors perdue. Si Kesh ne répond pas à son ouverture, l'écran de connexion paraît après une minute au plus. » Ne pas promettre que la session survit à toute panne.
+**Manuel** : `premiers-pas.tex`, règles de la session (vers `:40`), ajouter : « Si Kesh ne répond pas pendant plus de 30~secondes au moment de prolonger la session, l'écran le dit et garde votre saisie. Attendez un peu avant de réessayer, sans recharger la page. Si Kesh ne répond toujours pas, la session peut se fermer~: la saisie est alors perdue. Si la page de Kesh s'affiche mais que le serveur ne répond plus, l'écran de connexion paraît après une minute au plus. » Ne pas promettre que la session survit à toute panne.
 
 ## § 2 — #903 : l'inactivité s'annonce parfois « session expirée »
 
@@ -168,13 +168,13 @@ Aucun ne fausse les comptes ni les données. **Existent déjà aujourd'hui, inch
 - Tant que le serveur reste muet, le renouvellement partagé n'est pas libéré : chaque requête échoue après 30 secondes, jusqu'à ce que le navigateur renonce ou que la page soit rechargée. L'issue demandait de le libérer ; c'est écarté pour la raison dite au § 1.
 - Perte du rapprochement (`settleWithLoss`, `writeOffAfterPayment`) : l'échec de la **relecture** de la facture, quel qu'il soit, rend « non confirmé ». Un jeton expiré se découvre le plus souvent là : la fenêtre dit alors que Kesh ne peut pas confirmer, alors que rien n'est parti. C'est le sens prudent, la saisie reste et le bandeau est allumé ; tout échec de cette lecture le fait déjà.
 - Si le renouvellement aboutit mais que `/auth/me` reste muet, la requête en cours échoue ; la suivante passe, avec les nouveaux cookies.
-- Après un démarrage muet, l'écran de connexion paraît alors que la session peut vivre encore. Un onglet déjà ouvert qui relit son identité à la demande d'un autre peut y venir de même.
+- Après un démarrage muet, l'écran de connexion paraît alors que la session peut vivre encore. Si le renouvellement aboutit en retard, l'identité est remplie, mais la page reste sur l'écran de connexion ; un rechargement rouvre l'application. Un onglet déjà ouvert qui relit son identité à la demande d'un autre peut y venir de même.
 - Si une autre personne se connecte sur cet écran pendant que l'ancien renouvellement vit encore, sa réponse tardive peut remettre les cookies et l'identité du premier compte. Ne pas appeler `login()` dans ce cas serait pire : l'écran nommerait une personne et les cookies une autre.
 
 **Du § 2** :
 
-- Si la page de connexion ne se charge pas après la fermeture (chargement interrompu à la main) et que l'on se reconnecte dans un **autre** onglet avec « Rester connecté », le drapeau reste posé dans celui-ci : son jeton n'y est plus renouvelé jusqu'au rechargement de la page.
-- Dans cette même page restée ouverte, une requête refusée dit « Session expirée » sans mener à la connexion ; la navigation suivante y mène.
+- Pendant les deux secondes au plus de la fermeture, une requête refusée jette « Session expirée » : un écran peut l'afficher un instant, avant le message d'inactivité.
+- Si la page de connexion ne se charge pas après la fermeture (chargement interrompu à la main), une requête refusée dit « Session expirée » sans mener à la connexion ; la navigation suivante y mène.
 - Une requête refusée juste **avant** le début de la fermeture, ou dans un autre onglet (le drapeau est propre à l'onglet), mène encore à « session expirée ».
 
 ## Questions au Project Lead
@@ -194,7 +194,7 @@ Opus 5.6 (mode « écrire d'abord »).
 - **Rien n'a été compilé ni exécuté** : aucun rouge, aucun vert, aucune mutation, aucune capture. Chaque issue a un commit de tests, puis un commit de correctif.
 - Relevé des lecteurs du code et du statut refait à l'étape 0 par `grep` : aucun lecteur hors du tableau et de la passe 3 ; `netRefusal` reste le seul à modifier.
 - **Écart 1, § 1, démarrage** : au délai dépassé, `tryRefresh` rend `null`, non `false`. `hydrate()` efface l'identité sur `false` ; or une connexion dans un autre onglet peut l'avoir rétablie pendant l'attente. Avec `false`, le délai aurait effacé une identité valide, ce qui n'arrive pas aujourd'hui. `null` n'efface rien de plus ; un refus reçu à temps garde son effet.
-- **Écart 2, § 2** : `authState.login()` lève aussi `idleClosing`. Une session « Rester connecté » ne démarre pas `sessionIdle` : un drapeau resté posé la priverait de tout renouvellement.
+- **Écart 2, § 2** : `authState.login()` lève aussi `idleClosing`, de même que `hydrate()` quand `/me` rend une session « Rester connecté » (revue P1, LOW-1). Une session « Rester connecté » ne démarre pas `sessionIdle` : un drapeau resté posé la priverait de tout renouvellement.
 - `REQUEST_TIMEOUT_MS` est exportée, lue par `hydrate()`. Le message `error-timeout` garde un seul appel `i18nMsg` (fonction `timeoutMessage`) : le compteur de `i18n-keys.test.ts` ne devrait pas bouger, à confirmer.
 - Témoins, attendus verts dès le commit de tests : fenêtre de règlement, `unknown-outcome.test.ts`, réponse à 29 s, réponse à temps de `hydrate()`, `session_expired` sans drapeau, `stop()` seul.
 
@@ -215,3 +215,4 @@ Opus 5.6 (mode « écrire d'abord »).
 | 2026-12-28 | Opus 5.6 | Validation, passe 2 (complète) : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 7 LOW, tous remédiés après relecture au code : M1 (code distinct `SESSION_RENEWAL_TIMEOUT`, lecteurs du code et du statut relevés, `netRefusal` du rapprochement à adapter, angle mort retiré), L1 (fin de session accrochée au renouvellement, une seule règle), L2 à L7 selon leurs remèdes. |
 | 2026-12-28 | Opus 5.6 | Validation, passe 3 (ciblée sur la remédiation de la passe 2) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 3 LOW, reportés à l'étape 0 du développement : L1 en angle mort, excepté à l'AC-2 ; L2, phrase de manuel précisée ; L3, `rate-lookup.ts` ajouté au relevé, cas d'écran du test 6 déclaré témoin. Validation terminée. |
 | 2026-12-28 | Opus 5.6 | Développement, code et tests écrits sans compilation (mode « écrire d'abord ») : § 1 et § 2, manuel. Deux écarts à la fiche, au Dev Agent Record. |
+| 2026-12-28 | Opus 5.6 | Revue de code, passe 1 (complète, tête `e5553bc65`) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 5 LOW. L1 corrigé avec son test (`hydrate()` lève le drapeau pour une session « Rester connecté »), son angle mort retiré ; L2, phrase du manuel ; L3, angle mort, et la réussite tardive au démarrage ; L4, commentaire. L5 (`logout()` sans échéance), antérieur et hors du lot, laissé à l'orchestrateur. Rien compilé ni exécuté. |

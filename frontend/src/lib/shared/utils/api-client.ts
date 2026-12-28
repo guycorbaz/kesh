@@ -324,7 +324,8 @@ export function expireSession(): void {
  * par `authState.hydrate()` au démarrage, quand `/me` rend 401 parce que le
  * jeton d'accès a expiré alors que la session vit encore. Rend `true` si le
  * renouvellement a réussi (même si la relecture de `/me` a échoué), `false` s'il
- * a été refusé.
+ * a été refusé, ou pendant la fermeture pour inactivité (`authState.idleClosing`),
+ * où rien n'est lancé et où même une réussite est tenue pour nulle.
  *
  * Story 120-5b (#2288) — l'attente est bornée, non le renouvellement : `null` au
  * délai dépassé, bandeau posé. L'issue est alors inconnue : l'appelant ne doit
