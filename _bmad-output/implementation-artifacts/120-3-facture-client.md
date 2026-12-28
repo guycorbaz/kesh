@@ -262,6 +262,7 @@ Aucune.
 | 2026-12-28 | Validation, passe 3 (ciblée, § 8) : 0/0/1/2, texte seulement. M1 : la note de version de #2276 distingue l'échec du conflit. L1 : le 422 `INVOICE_NOT_PAUSED` ferme la fenêtre comme un 409 (`handleToggleError`), nommé au § 8 et à l'AC 8. L2 : premier angle mort du § 1, c'est la requête qui ne porte pas de version. |
 | 2026-12-28 | Revue de code, passe 1 (complète) : 0/0/1/3. M1 et L1 remédiés (§ 8, étendu à deux fenêtres ; inventaire de la page). L2 : indentation, commit à part. L3 : angle mort. |
 | 2026-12-28 | Revue de code, passe 2 (ciblée, remédiation de la passe 1) : 0/0/1/3. M1 et L1 : état propre à l'envoi. L2 : titre du test, angle mort. L3 : réseau coupé et relecture en suspens joués. |
+| 2026-12-28 | Revue de code, passe 3 (ciblée, remédiation de la passe 2) : 0/0/0/1, boucle terminée. L1 : un test par fenêtre sur la relecture qui suit un succès ; aucun code de production changé. |
 
 ## Dev Agent Record
 
