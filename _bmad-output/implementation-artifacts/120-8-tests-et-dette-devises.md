@@ -2,7 +2,7 @@
 
 Status: draft
 
-*Créée le 2026-12-28 pour l'Epic 120 (`epic-120-bugs-vague-2.md`), en lot supplémentaire non inscrit à son tableau,
+*Créée le 2026-12-28 pour l'Epic 120 (`epic-120-bugs-vague-2.md`),
 prémisses relues au code de la branche `epic/120-bugs` (`35b3704f0`). Rien n'a été compilé ni exécuté à la rédaction :
 aucun test n'a été vu rouge, aucune mutation jouée, aucune taille mesurée. Release visée : v0.32.0.*
 
@@ -44,7 +44,7 @@ aucune route, aucun champ ni code d'erreur neuf, aucun texte i18n, aucun `.svelt
 
 ## Sorties du lot
 
-- **#1296 — déjà couverte, à fermer.** `create_opening_in_tx` (`kesh-db/src/repositories/journal_entries.rs:571`,
+- **#1296 — déjà couverte, fermée à part.** `create_opening_in_tx` (`kesh-db/src/repositories/journal_entries.rs:571`,
   `PorteeDevises::Ouverture`) n'a que deux appelants (`:1455`, `opening_complement.rs:744`), gardés par
   `chf_line_lexical.rs:79`. La variante à deux devises est exercée par `ac4_ouverture_a_deux_devises_exemptee`
   (`kesh-db/tests/journal_entries_foreign_currency.rs:964`), `ouverture_a_deux_devises_puis_put_du_libelle` (`:286`) et
@@ -52,32 +52,38 @@ aucune route, aucun champ ni code d'erreur neuf, aucun texte i18n, aucun `.svelt
   `UneSeule` les ferait rougir.
 - **#1280 — comportement, non « sans risque ».** `reactivate_account` (`kesh-api/src/routes/accounts.rs:1048-1066`)
   appelle `accounts::reactivate` sans `retry_app_on_deadlock`, à la différence des six gestes voisins : un interblocage
-  rend 500. Voir la question Q1.
+  rend 500. Hors de cette story.
 - **#1259 — comportement visible.** `has_fulltext_token` et `push_search`
   (`kesh-db/src/repositories/reconciliation_group_candidates.rs:137-183`) ne découpent que sur les espaces : corriger
-  change les résultats d'une recherche (« A.G. »). Voir la question Q1.
+  change les résultats d'une recherche (« A.G. »). Hors de cette story.
 
 ## § 1 — #1289 : taille d'une page `kesh_ecritures` avec trois lignes en devise
 
 **Défaut** : `LIMITE_MAX_MCP = 18` et `LIMITE_DEFAUT = 10` (`kesh-api/src/mcp/outils/ecritures.rs:17-24`) sont établies
-sur un élément à **une** ligne en devise (1 249 octets) ; aucune mesure à trois. Estimation non mesurée : les lignes CHF
-sérialisent déjà les champs de devise à `null`, deux lignes en devise de plus n'ajoutent qu'une vingtaine d'octets
-chacune, et la page resterait sous la borne.
+sur un élément à **une** ligne en devise (1 249 octets, 22 823 à 18, borne de mesure 23 552) ; aucune mesure à trois. Une
+ligne qui passe en devise coûte une vingtaine d'octets de plus : à trois lignes, l'estimation (non mesurée) est de 1 291
+à 1 300 octets l'élément, soit environ 23 600 à 23 700 à 18, **au-dessus de la borne de mesure 23 552** mais sous le
+plafond réel `MCP_ENVOI_OCTETS_MAX` = 24 576 (`services/envois_mcp.rs:55`, refus `mcp/sortie.rs:501`), que nomme
+l'issue.
 
-**Voulu** : la borne est mesurée dans le cas le plus lourd.
+**Voulu** : la page la plus lourde est mesurée et tient sous le plafond réel.
 
-**Correctif** : test seul ; le commentaire de `ecritures.rs` reçoit la taille mesurée à trois lignes.
+**Correctif** : test seul ; le commentaire de `ecritures.rs` reçoit la taille mesurée à trois lignes et dit que la marge
+de 23 552 n'est pas tenue dans ce cas. Les limites 18 et 10 ne changent pas (schéma publié : contrat).
 
 **Test** : en fin de `tailles_mesurees_en_devise` (`mcp_outils_e2e.rs`, aides `societe_piegee`,
 `compte_usd_mouvemente`, `b.appeler`, `structure`, `elements`), à la fin pour ne pas déranger les mesures précédentes :
-trois comptes USD neufs, 18 écritures portant chacune trois lignes en devise, libellé de 55 caractères ; appel avec
-`accountId` du premier et `limit` = 18 puis sans dépasser le défaut (10). Assertions : 18 puis 10 éléments ; les trois
-lignes en devise ont `devise` non nul ; taille ≤ 23 552 puis ≤ 13 312 octets.
+des comptes USD neufs et **au moins 25 écritures** de **trois lignes en tout**, toutes en USD (deux débits, un crédit,
+équilibrées en CHF, montants de l'ordre de ceux de `ligne_usd`), sans contrepartie CHF, libellé de 55 caractères ; appel
+avec `accountId` et `limit` lu sur `kesh_api::mcp::outils::ecritures::LIMITE_MAX_MCP`, puis `LIMITE_DEFAUT`.
+Assertions : autant d'éléments que la limite (la page est pleine, il reste des écritures) ; les trois lignes ont
+`devise` non nul ; taille ≤ `MCP_ENVOI_OCTETS_MAX`.
 
-**Mutation** : `LIMITE_MAX_MCP` de 18 à 19 (`bornes_des_schemas` rougit aussi ; vérifier que **ce** test rougit par sa
-taille — si 19 éléments tiennent, noter la taille et muter jusqu'au premier dépassement calculé).
+**Mutation** : `LIMITE_MAX_MCP` de 18 à 19 ; le test suit la constante, la page passe à 19 éléments, environ 24 900 à
+25 000 octets : rouge **par la taille** (refus de l'enveloppe ou assertion). `bornes_des_schemas` rougit aussi ; vérifier
+la cause du rouge de ce test-ci.
 
-**Sortie possible** : si 18 éléments dépassent la borne, c'est un défaut réel.
+**Sortie possible** : si 18 éléments dépassent `MCP_ENVOI_OCTETS_MAX`, c'est un défaut réel.
 
 **Manuel** : rien.
 
@@ -88,15 +94,16 @@ USD → EUR. Le dépôt couvre les autres cas (`ac7_changer_le_compte_d_une_lign
 `kesh-db/tests/journal_entries_foreign_currency.rs:1562`), pas la route.
 
 **Test** : nouvelle fonction, aides `monter`, `compte`, `cours`, `corps`, `post`, `put`, `code` ; un second compte USD
-(« 1021 »). Chaque cas est un PUT avec la version courante :
+(« 1021 »). Chaque cas est un PUT avec la version courante, joués **dans l'ordre du tableau** (le dernier part de la
+ligne passée en CHF, comme le test de dépôt) :
 
 | Cas | Attendu |
 |---|---|
 | ligne USD portée sur le compte EUR en annonçant USD | 400 `FX_CURRENCY_MISMATCH` |
 | sur un compte CHF, `foreign` gardé | 400 `FX_ACCOUNT_IN_CHF` |
-| CHF vers un compte USD sans `foreign` | 400 `ACCOUNT_REQUIRES_CURRENCY` |
 | USD vers « 1021 » | 200, ligne en USD |
 | USD vers un compte CHF sans `foreign` | 200, ligne sans `foreign` |
+| puis cette ligne, devenue CHF, vers un compte USD sans `foreign` | 400 `ACCOUNT_REQUIRES_CURRENCY` |
 
 Après chaque refus, l'écriture relue est inchangée (comptes, version).
 
@@ -157,11 +164,13 @@ défaut qui `panic!` (une onzième colonne fera rougir). Aides `compte`, `reglag
 2. désigner un compte CHF (au besoin en SQL), puis lui poser la devise → site `InvoiceSettings(<code de la colonne>)` ;
    remettre les réglages avant la colonne suivante.
 
-Et dans `currency_settings_repository.rs`, les cas `(Loss, en_devise)` et `(Transit, en_devise)` →
-`FxAccountReason::ForeignCurrency`.
+Et dans `currency_settings_repository.rs` (`le_controle_partage_rend_chaque_raison`, `:231`) : `(Loss, en_devise)` →
+`FxAccountReason::ForeignCurrency` ; pour `Transit`, **un compte `Asset` en USD neuf** (« 1028 ») → `ForeignCurrency`.
+`en_devise` est une charge : `fx_account_rejection` juge le type avant la devise et rendrait `AccountType`.
 
-**Mutation** : dans la boucle de `update()`, `if code == "badDebt" { continue; }` (seul le test neuf rougit) ; sauter le
-contrôle de devise pour le compte de perte.
+**Mutations** : sens 1, dans la boucle de `update()`, `if code == "badDebt" { continue; }` ; sens 2, dans
+`designations_of_account_with` (`company_invoice_settings.rs:141`), sauter le même code ; comptes de change, ne pas
+juger la devise (`fx_account_rejection`) pour `Loss`, puis pour `Transit`.
 
 **Sortie possible** : une colonne qui accepte la devise est un défaut réel.
 
@@ -213,19 +222,23 @@ comportement).
 
 **Tests** :
 
-- **Clé `read-write`** (`journal_entries_fx_ecrans_e2e.rs`) : `common::audit_traces::create_key_via_http`, puis
-  `envoyer_avec` sur `ROUTE` avec la conversion complète : 201. Relire la trace (`max_audit_id` avant, `audit_depuis`,
-  `createur_de_la_cle`, `assert_toutes_a_la_cle`) : exactement deux `journal_entry.created`, toutes deux à la clé. La
+- **Clé `read-write`** (`journal_entries_fx_ecrans_e2e.rs`) : `common::audit_traces::create_key_via_http`, **puis**
+  `max_audit_id` (après la création de la clé, sinon sa trace s'ajoute aux attendues), puis `envoyer_avec` sur `ROUTE`
+  avec la conversion complète : 201. Relire la trace (`audit_depuis`, `createur_de_la_cle`, `assert_toutes_a_la_cle`) : exactement deux `journal_entry.created`, toutes deux à la clé. La
   clé en lecture seule est déjà testée (403).
 - **`OPENING_DAY`** : ce n'est pas un refus mais la nature de la date du complément
   (`opening_complement.rs:172-180`) ; `opening-balances-page.test.ts` ne teste que la variante `TODAY` (l. 712). Ajouter
   (a) avec le statut par défaut (`complementDateKind: 'OPENING_DAY'`, date 2026-01-01) :
-  `opening-balances-complete-date` porte `data-kind="OPENING_DAY"`, contient « faisait partie de l'ouverture » (au
-  catalogue) et « 01.01.2026 » ; (b) dans le bloc « 37-3b — soldes en devise » (l. 926), complément sur un compte USD :
-  `lookupRateMock` appelé avec `('USD', '2025-12-31', 'day')`.
+  `opening-balances-complete-date` porte `data-kind="OPENING_DAY"`, contient « faisait partie de l’ouverture »
+  (apostrophe typographique, comme au gabarit) et « 01.01.2026 » ; (b) dans le bloc « 37-3b — soldes en devise »
+  (l. 926), `fetchAccountsMock` **sans** le compte USD (`[ASSET, RETAINED, LIABILITY]`) et un compte USD dans les seuls
+  `completableAccounts` (`currency: 'USD'`) : `lookupRateMock` appelé avec `('USD', '2025-12-31', 'day')`. Avec le
+  compte dans la grille, `load()` propose aussi pour elle et l'assertion serait vraie sans le complément.
 
-**Mutations** : clé, passer `Acteur::utilisateur` à la place de `current_user.acteur()` dans le handler de conversion ;
-page, figer `dateKind` à `TODAY` dans `complementProposal` (`+page.svelte`, l. 110-116).
+**Mutations** : clé, passer `Acteur::utilisateur` à la place de `Acteur::from(&current_user)` dans
+`create_conversion` (`routes/journal_entries.rs:1968`) ; (a) inverser la condition
+`status.complementDateKind === 'TODAY'` du gabarit (`+page.svelte:732`) ; (b) figer `dateKind` à `'TODAY'` dans
+`complementProposal` (`:111-116`).
 
 **Manuel** : rien.
 
@@ -262,12 +275,13 @@ refus posé à `supplier_invoices.rs:3251`), comme CAMT et le relevé manuel. Re
 
 **Tests** :
 
-- **CSV par la route des relevés** : dans la même fonction, boucle CAMT, ajouter un fichier CSV aux deux routes
+- **CSV par la route des relevés** : dans la même fonction, après la boucle CAMT, envoyer un fichier CSV aux deux routes
   (`preview` et création) : 409 `BANK_ACCOUNT_IS_PROVIDER`.
 - **Rejugement du PATCH sous verrou** (`patch_once`, `routes/bank_accounts.rs`) : compte bancaire ordinaire CHF non
   principal ; la transaction de test tient `company_invoice_settings` de la société `FOR UPDATE` (première lecture de
   `patch_once`, `claim_accounts_in_share_mode`) ; lancer le PATCH de `journalAccountId` (un autre compte CHF) en tâche ;
-  attendre qu'il patiente (patron d'`import_verrou_tenu_sur_le_second_compte`, `:734`) ; poser
+  attendre qu'il patiente (patron d'`import_relit_les_soldes_sous_ses_verrous`, `:671`,
+  `attendre_une_requete_en_cours` avec les motifs `FROM company_invoice_settings` et `LOCK IN SHARE MODE`) ; poser
   `provider = 'paypal', provider_account = 'x'` sur la ligne ; valider. Attendu : 400
   `BANK_ACCOUNT_FIELD_NOT_ALLOWED`, `details.field` = `journalAccountId`, lien et version inchangés.
 - **Garde 3 au PUT** (unicité par devise) : un solde EUR PayPal, un solde USD du même libellé ; PUT du solde USD vers
@@ -275,7 +289,9 @@ refus posé à `supplier_invoices.rs:3251`), comme CAMT et le relevé manuel. Re
   Témoin : le PUT inchangé du solde EUR rend 200 (un compte n'est pas son propre doublon). Dans
   `modifier_un_solde_paypal` ou une fonction à part.
 
-**Mutations** : retirer `refuse_provider_account` à `bank_imports.rs:1082` ; retirer le bloc
+**Mutations** : CSV, **déplacer** `refuse_provider_account` après la branche `ImportFormat::Csv`, à `bank_imports.rs:1082`
+puis à `:1269`, l'une après l'autre (CAMT reste refusé, seul le cas CSV rougit ; la retirer ferait rougir la boucle CAMT
+d'abord et n'établirait rien) ; retirer le bloc
 `if before.provider_settings.is_provider()` de `patch_once` (le PATCH rend 200) ; retirer l'appel à
 `check_provider_guards_in_tx` du PUT (`:2055`).
 
@@ -288,8 +304,9 @@ et que `FX_ACCOUNT_INVALID` du compte de conversion n'en porte pas ; il tait que
 d'écart**, lue pour la ligne calculée, le porte (testé : `details.entry == 2`).
 
 **Correctif** (documentation seule) : ajouter « `FX_ACCOUNT_INVALID` d'un compte d'écart de change, lu pour la ligne
-d'écart d'une écriture, porte `details.entry` (l'écriture complétée), avec `details.field`, `details.reason` et
-`details.holderAccountId`. » Vérifier les noms des champs contre `errors.rs` avant d'écrire.
+d'écart d'une écriture, porte `details.entry` (l'écriture complétée), avec `details.field` et `details.reason`, et,
+seulement quand la paire est propre au compte en devise, `details.holderAccountId`. » (`errors.rs:4346`,
+`accounts.rs:3245`.)
 
 **Test** : aucun neuf ; `textes_coherents.rs` au gate.
 
@@ -311,7 +328,8 @@ d'écart d'une écriture, porte `details.entry` (l'écriture complétée), avec 
 `empreinte_du_groupe`), créer un déclencheur
 `AFTER INSERT ON journal_entries … UPDATE supplier_invoices SET version = version + 1 WHERE id = <facture>`
 (précédent : `fx_revaluation.rs:1130` ; réserve sur le binlog, `tests/support/installations_atteintes.rs:61`), puis
-régler. Attendu : `Err(DbError::Invariant(_))` et, après annulation, facture toujours `open`, aucune écriture.
+appeler **directement** `grouped_settlements::pay_supplier_invoices_in_tx` dans une transaction que le test annule
+(`payer` et `payer_par` font `expect` sur l'erreur de base puis valident). Attendu : `Err(DbError::Invariant(_))` et, après annulation, facture toujours `open`, aucune écriture.
 Aujourd'hui : `Ok(Err(refus))`. Si le déclencheur ne peut pas être posé, ou agit avant une lecture qui rend un autre
 refus, le déclarer au Dev Agent Record ; à défaut de montage, le correctif se garde avec un angle mort écrit.
 
@@ -332,8 +350,10 @@ rendu »). Le test `le_titre_des_proprietes_du_pdf_se_relit_juste` (`:4282`) res
 montée qui casse le procédé.
 
 **Test rouge** : `le_titre_ne_se_pose_que_sur_un_gabarit_unique` (`:4265`) adapté à la nouvelle signature, et une
-assertion neuve : `poser_le_titre` sur des octets sans gabarit, ou avec deux, rend les octets à l'identique. Mutation
-après correctif : rendre un `Vec` vide sur échec.
+assertion neuve : `poser_le_titre` sur des octets sans gabarit, ou avec deux, rend les octets à l'identique. Et un test
+qui passe par `finalize` : `PdfBuilder::new("Bilan")`, `title_fix` forgé avec un gabarit absent, `finalize()` rend `Ok`
+(rouge aujourd'hui). Mutations après correctif : rendre un `Vec` vide sur échec ; dans `finalize`, propager de nouveau
+l'erreur. Corriger aussi le doc-comment de `set_pdf_title` (« sans quoi le PDF n'est pas rendu »).
 
 **Manuel** : rien.
 
@@ -381,20 +401,11 @@ après leur fusion.
 - § 7 : exercice mono-devise de la conversion fabriqué par SQL.
 - § 1 : la mesure porte sur des libellés de 55 caractères, comme les mesures existantes.
 
-## Questions au Project Lead
-
-- **Q1 — #1280 et #1259** changent un comportement visible et sont sorties du lot. Recommandation : les confier à une
-  story de bugs simples de l'Epic 120, un commit et un test chacune. #1280 : envelopper
-  `accounts::reactivate` dans `retry_app_on_deadlock` comme `archive_account` (test dans
-  `rejeu_interblocage_e2e.rs`, compte archivé dont le parent est verrouillé, cycle fermé sur `companies` ;
-  `audit_route_registry.rs` passe de cinquante-quatre à cinquante-cinq routes rejouées ; liste du guide de l'API).
-  #1259 : découper sur tout caractère non alphanumérique dans `has_fulltext_token` et `push_search` (test « A.G. » dans
-  `reconciliation_group_candidates.rs`).
-- **Q2 — #1296** : la fermer comme déjà couverte (preuve ci-dessus). Recommandation : oui.
-
 ## Change Log
 
 - 2026-12-28 — Rédaction. Seize candidates : treize retenues, une déjà couverte (#1296), deux sorties (#1280, #1259).
+- 2026-12-28 — Validation, passe 1 (complète, Opus) : 0 CRITICAL, 0 HIGH, 4 MEDIUM, 8 LOW, tous remédiés dans la fiche
+  (M1 à M4, L1 à L8) ; #1280 et #1259 restent hors de la story, #1296 est fermée à part, questions retirées.
 
 ## Dev Agent Record
 
