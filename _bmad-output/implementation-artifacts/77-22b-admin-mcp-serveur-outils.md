@@ -277,7 +277,7 @@ services/{cles_mcp.rs,poignees.rs}, lib.rs}`, `crates/kesh-db/src/entities/{mcp_
 - **Marqueurs** : la plage prévue n'est plus libre ; `R2300`-`R2378` (79, pour les deux fiches), table à la fin de l'inventaire.
 - **Relecture au code** : ce qu'elle change est au § *Relecture au code et marqueurs* de l'inventaire.
 - **Composition** hors du dépôt (`make admin user`) : aucune référence indéfinie dans les deux manuels, aucun débordement dans le chapitre, pages regardées. PDF de recette : `kesh-gate-logs/e77/77-22/`.
-- **Gardes** : lot unique en attente d'une place de la station, résultat à inscrire ici.
+- **Gardes** : lot `textes_coherents`, `configuration_transmise`, `mcp_matrice_manuel`, `lexique_sondes`, `test(le_manuel)` sur `3b8c2b250` : 129 réussis, 1 rouge (G2, « Réglages » en capitale dans le tableau du journal). Texte corrigé (`3d31a6e22`), puis `textes_coherents` et `mcp_matrice_manuel` rejoués : 84 réussis, 0 échec.
 - **Non éprouvé** : ni le pas à pas, ni la commande SQL de réparation n'ont été joués sur une installation jetable ; tout est lu au code.
 - **Plan** : l'ancien paragraphe des contrôles devient une section à part, *Le parcours d'une requête* (`sec:mcp-parcours`), en plus des sections prévues.
 - **T5b, T5d, AC12, AC14** : passages retirés, `R053` retiré de `monitoring-et-logs.tex`, sans description.
