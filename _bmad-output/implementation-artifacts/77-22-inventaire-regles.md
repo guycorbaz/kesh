@@ -240,6 +240,7 @@ dresse au développement (T0), comme pour la 77-19a : la fiche n'attribue pas de
 - **M64, M66** : inexactes ; une proposition d'agent s'inscrit comme appel de `proposer_prompt`, et le refus d'un prompt jamais approuvé ne porte pas son nom (`routes/mcp_prompts.rs`, détail d'audit d'un refus). Les deux s'écrivent en B14.
 - **M68** : règles omises ajoutées, `500` quand la base cesse de répondre pendant le contrôle de la clé, et route absente quand les réglages ne se lisent pas (`mcp/transport.rs`).
 - **M80, M81** : étapes de B17 en renvoi ; le jour de Zurich est au manuel utilisateur (*Traçabilité*).
+- **Revue P1** : M11 et M68, un serveur désactivé, un filtre qui refuse ou une base muette rendent `405` à un `POST` (`ServeDir`) ; M41, l'agent lit le montant réglé, le reste dû et la date de paiement ; M08, une clé d'API `read-write` modifie les livres ; M13, relevé avant suppression et base externe ; M39, M40, M66 complétées.
 - Sans marqueur, retirées ou réduites à une étape : M03, M30, M69, M70, M73, M77, M80, M81.
 
 **Marqueurs** : la plage `R1900`-`R2099` n'étant plus libre, le chapitre emploie **`R2300`-`R2378`** (79 marqueurs : 41 pour la 77-22b, 38 pour la 77-22c). Un marqueur couvre une ligne d'inventaire dans une section et peut se répéter.

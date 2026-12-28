@@ -82,11 +82,10 @@ paragraphes d'annonce (M07). Ni issue ni ligne de dette (règle du 2026-12-05).
   pare-feu ; derrière un mandataire, un mandataire qui pose `X-Forwarded-For` ; une clé dispensée et une clé d'API ne passent pas par la validation humaine ; l'enveloppe
   aide sans empêcher ; la connexion de base est en lecture seule ; les outils disposent de trois connexions à la base, un appel peut attendre (**geste : révoquer la
   clé d'un agent dont les appels s'accumulent**) ; l'en-tête `Origin` ne concerne que les requêtes venues d'un navigateur) **restent au manuel**, écrites en
-  **comportement et geste protecteur seulement**, sans analyse d'attaque ni scénario ni nom de scénario. **Les défauts** (M30, le dernier point de la liste de B7 ; M08, le second
-  point de « Limites connues » ; M33, la phrase sur `Host` ; S47 de la 77-22a et R053 de *Monitoring et logs*, ajoutés par la validation P2) **sortent du manuel** : « retiré du manuel,
+  **comportement et geste protecteur seulement**, sans analyse d'attaque ni scénario ni nom de scénario. **Les défauts** (passages retirés, voir le dossier local) **sortent du manuel** : « retiré du manuel,
   renvoyé à l'audit de sécurité (décision de Guy du 2026-12-19) » ; la fiche ne les décrit pas, le détail est au dossier local de l'audit. **Toute limite gardée porte
   son geste protecteur** (ce que l'administrateur fait) ; sans geste réel, elle est classée en défaut et retirée de même (arbitrage de l'orchestrateur, validation P2) :
-  les trois connexions gardent leur geste (B3), le caractère trompeur le sien (77-22c, B11) ; `Host`, sans geste, sort.
+  les trois connexions gardent leur geste (B3), le caractère trompeur le sien (77-22c, B11).
 
 ## Décisions de la fiche (à confirmer par la validation)
 
@@ -101,8 +100,8 @@ paragraphes d'annonce (M07). Ni issue ni ligne de dette (règle du 2026-12-05).
   | B4b | Réparer une ligne de réglages (`sec:mcp-reparer-reglages`, **neuve**) | ligne illisible ou de version 0, entrée refusée posée hors de l'écran, bornes en tableau, la commande SQL ; **sauvegarde d'abord** (Dc8) | M13-M14 |
   | B5 | Les clés du serveur MCP (`sec:mcp-cles`) | créer (**refus et bornes en liste ou en tableau : nom requis, 255 caractères au plus, au moins une portée, portée inconnue, expiration dans le futur et au plus le 9999-12-31 (UTC), politique inconnue : M85, omise ; la version invalide est un refus de la révocation et du changement de politique, non de la création**), portées (**bloc `% mcp-portees` conservé**), révoquer, dernière utilisation, créateur actif et Administrateur, portée inconnue, restauration ; l'attribution au journal en renvoi à B14 (`sec:mcp-journal`) | M15-M23, M85 |
   | B6 | La politique de validation (`sec:mcp-validation`) | requise ou dispensée ; ce qui passe outre (deux outils) ; l'échéance et le plafond en renvoi à B11 (`sec:mcp-limites-envoi`, posée par la 77-22c ; **la tâche T3b de la 77-22c re-pointe ce renvoi**) | M24, M07 |
-  | B7 | Le filtre d'adresse (`sec:mcp-filtre`) | pair TCP, mandataires déclarés, en-têtes jamais lus ; plages par défaut (**bloc `% mcp-reseaux-defaut` conservé**, `100.64.0.0/10` hors bloc, sans nom de VPN) ; familles entières ; **le dernier point de la liste est retiré** (M30 : protection de `/mcp`, retiré du manuel, renvoyé à l'audit de sécurité, décision de Guy du 2026-12-19 ; T5b, AC12) ; « ce que le filtre ne garantit pas » (comportement et geste seuls), **sans Traefik** ; jamais exposé à Internet ; **fragments G18 gardés** | M25-M32 |
-  | B8 | L'en-tête Origin (`sec:mcp-origin`) | ce qu'il fait (il ne concerne que les requêtes venues d'un navigateur ; nom de scénario retiré ; **la phrase sur `Host` est retirée** : limite sans geste, classée en défaut, renvoyée à l'audit de sécurité, décision de Guy du 2026-12-19 ; T5b, AC12), origines propres, origines admises, `403` ou `401` selon l'étape (**fragment G18 gardé**), sans client nommé (Q2) | M33-M34 |
+  | B7 | Le filtre d'adresse (`sec:mcp-filtre`) | pair TCP, mandataires déclarés, en-têtes jamais lus ; plages par défaut (**bloc `% mcp-reseaux-defaut` conservé**, `100.64.0.0/10` hors bloc, sans nom de VPN) ; familles entières ; **passages retirés, voir le dossier local** (T5b, AC12) ; « ce que le filtre ne garantit pas » (comportement et geste seuls), **sans Traefik** ; jamais exposé à Internet ; **fragments G18 gardés** | M25-M32 |
+  | B8 | L'en-tête Origin (`sec:mcp-origin`) | ce qu'il fait (il ne concerne que les requêtes venues d'un navigateur ; nom de scénario retiré ; **passages retirés, voir le dossier local** (T5b, AC12)), origines propres, origines admises, `403` ou `401` selon l'étape (**fragment G18 gardé**), sans client nommé (Q2) | M33-M34 |
   | B9 | Les outils et leurs portées (`sec:mcp-outils`) | **bloc `% matrice-mcp` conservé** ; ce que Kesh rend, en puces ; ce qui n'est pas servi | M35-M37, M41 |
   | B9b | Ce qui est masqué (`sec:mcp-masquage`, **neuve**) | masquage sans `contacts:read`, ce qui ne l'est pas, contacts et pièces, sans promesse de version future (P14) | M38-M39 |
 
@@ -179,17 +178,11 @@ paragraphes d'annonce (M07). Ni issue ni ligne de dette (règle du 2026-12-05).
   `grep -cF "filtre d'adresse est activé par défaut"` rend 0 avant, 1 après. Mesure « avant » du 2026-12-19 : `pdftotext docs/manual/fr/admin-manual.pdf - | tr '\n' ' ' | tr -s ' ' | grep -oF
   "filtre d’adresse est activé par défaut" | wc -l` rend 0.
 - **AC11 — Pas d'E2E.** Documentation : gardes de texte et compilation seulement.
-- **AC12 — Les retraits de la décision de Guy du 2026-12-19** (M30, `Host`, détail de M08), sur les lignes 1 à 179 et 181 à 183 d'avant la réécriture, puis sur B1 à B9b
-  après : `grep -ciE "limite de d[ée]bit"` rend 0 (**1 avant**, l. 121) ; `grep -cE "Limites connues|\\\\#759"` rend 0 (**1 avant**, l. 41) ; `grep -cF 'texttt{Host}'` rend 0
-  (**1 avant**, l. 132). B3 garde « trois connexions » avec son geste. Sonde qui discrimine (`grep -c "trois connexions"` vaut 1 avant et 1 après, elle ne prouve rien) :
-  `tr '\n' ' ' < le-serveur-mcp.tex | tr -s ' ' | grep -oE "trois connexions.{0,300}" | grep -c "révoqu"` rend 1 au moins (fenêtre de 300 caractères, indépendante des points) (**0 avant**, rejouée sur le `.tex` et sur
-  le PDF aplati `pdftotext admin-manual.pdf - | tr '\n' ' ' | tr -s ' '`, même motif) : la phrase des trois connexions nomme la révocation de la clé.
+- **AC12 — Les retraits de la décision de Guy du 2026-12-19.** Passages retirés, voir le dossier local. B3 garde « trois connexions » avec son geste, la révocation de la clé.
 - **AC13 — Le geste de chaque limite gardée** (arbitrage de l'orchestrateur) : B3 (trois connexions : révoquer la clé), B7 (mandataire : le déclarer, jamais la
   passerelle), B3 (clé dispensée et clé d'API : ne dispenser qu'en connaissance de cause, ne pas donner une clé d'API au même agent). Relevé fermé à l'étape 0 : chaque
   puce de « ne garantit pas » se termine par un geste ou est retirée.
-- **AC14 — R053 de *Monitoring et logs*.** `grep -c "sans limite de débit" monitoring-et-logs.tex` rend 0 (**1 avant**, l. 210) ; `grep -c "% R053" monitoring-et-logs.tex`
-  rend 0 (**1 avant**) ; `% R052` et `% R054` y restent (1 chacun) ; `grep -rniE "limit(e|ation) de d[ée]bit" docs/manual/fr` ne rend plus que `installation.tex:315`
-  (règle de conception : Kesh n'exige rien du proxy) une fois la 77-22a livrée ; avant elle, aussi `securite.tex:118`. Sonde positive : 4 sites avant, aux quatre fichiers.
+- **AC14 — R053 de *Monitoring et logs*.** Passages retirés, voir le dossier local. `% R052` et `% R054` restent (1 chacun).
 - **AC15 — Le manuel utilisateur (Q-c).** Dans `l-agent-ia-et-le-serveur-mcp.tex`, le renvoi des garanties vise le titre de B3 : `tr '\n' ' ' < l-agent-ia-et-le-serveur-mcp.tex | tr -s ' ' |
   grep -oF '§ \emph{Comment fonctionne le serveur MCP}' | wc -l` rend 0 (**1 avant**, l. 56-57) et la même lecture avec `§ \emph{Ce que Kesh garantit, et ce qu'il ne garantit pas}` rend 1
   (0 avant) ; les trois autres titres cités (l. 10, 15-16) ne changent pas.
@@ -205,9 +198,9 @@ paragraphes d'annonce (M07). Ni issue ni ligne de dette (règle du 2026-12-05).
 - [x] T3 — **Manuel** : les règles visibles de l'AC6 figurent aux sections, chacune une fois.
 - [x] T4 — L'inventaire final ; commit.
 - [x] T5 — **Relevé seulement** : le texte de l'écran `mcp-server-guarantee-proxy` qui nomme Traefik ; une issue si le Project Lead le veut ; commit.
-- [x] T5b — **Q-b** : le manuel retire (AC12) le dernier point de la liste de B7 (`le-serveur-mcp.tex`, l. 121), le détail de la rubrique « Limites connues » (l. 41, ne gardant que les trois connexions et leur geste) et la phrase sur `Host` (l. 132) ; renvoyés à l'audit de sécurité. Aucune garde ne lit ces passages : `grep -n "limite de débit" crates/kesh-api/tests/textes_coherents.rs` ne rend rien au 2026-12-19, à reconfirmer à l'étape 0. La limite de B3 s'écrit en comportement et geste (trois connexions, un appel peut attendre, révoquer la clé).
+- [x] T5b — **Q-b** : passages retirés, voir le dossier local (AC12). La limite de B3 s'écrit en comportement et geste (trois connexions, un appel peut attendre, révoquer la clé).
 - [x] T5c — *(sans objet, voir le Dev Agent Record)* **Q-c** : corriger dans `docs/manual/fr/chapitres/utilisateur/l-agent-ia-et-le-serveur-mcp.tex` (l. 56-57) le titre cité, « Comment fonctionne le serveur MCP » devenant le titre de B3, « Ce que Kesh garantit, et ce qu'il ne garantit pas » (AC15) ; seule cette phrase change ; commit.
-- [x] T5d — **Retrait de R053** : supprimer la ligne `% R053` de `monitoring-et-logs.tex` (l. 210) ; c'est le marqueur de *Monitoring et logs* qui disparaît (celui de `presentation-de-kesh.tex:81` reste), il n'est pas réattribué (AC14) ; le dire dans l'inventaire (§ *Décompte*, règles retirées) ; commit.
+- [x] T5d — **Retrait de R053** de `monitoring-et-logs.tex` : passages retirés, voir le dossier local (AC14).
 - [x] T6 — Gardes ciblées, compilation hors dépôt, mesure après, relecture du PDF aplati (AC10). Poussée de la branche à chaque étape franchie.
 
 ## Gates
@@ -259,6 +252,7 @@ services/{cles_mcp.rs,poignees.rs}, lib.rs}`, `crates/kesh-db/src/entities/{mcp_
 - 2026-12-19 : **Validation, bilan (P1 Sonnet, P2 Opus, P3 Sonnet).** Tendance (CRITICAL/HIGH/MEDIUM/LOW) : P1 b 0/1/6/8, c 0/2/3/5 ; P2 b 0/0/5/7, c 0/0/2/6 ; P3 b 0/0/0/5, c 0/0/0/3 (aucun finding au-dessus de LOW : arrêt de la boucle). Modèles : Sonnet, Opus, Sonnet. Décisions de Guy du 2026-12-19 : limites de conception gardées avec leur geste protecteur, défauts retirés du manuel et renvoyés à l'audit de sécurité, sans description. Rapport P3 : `kesh-gate-logs/e77/77-22/validation-bc-p3.md`. **LOW corrigés en un lot** (sonde « trois connexions » de l'AC12 remplacée par une sonde 0 avant / 1 après ; preuve de la révocation immédiate : M19 et `mcp_keys.rs:259`, non S45 ; R053 : celui de *Monitoring et logs* seul ; AC15 de la c : phrase de geste « Refusez l'envoi » et sondes par puce, branche de l'AC16 retenue ; défauts désignés par leur sujet seulement ; client nommé sans nom hors motifs de sonde). **Passe ciblée (Haiku) à suivre.**
 - 2026-12-19 : **P4 ciblée (Haiku) 0/0/0/5, LOW de texte corrigés et vérifiés par grep sans passe de plus ; validation terminée** (4 passes : Sonnet, Opus, Sonnet, Haiku ciblée). Prémisses relues avant correction (L-C : `grep -rn R053 docs/manual/fr` rend six sites ; L-E : `textes_coherents.rs:3319` porte « dépôt de Claude Code, `.mcp.json` (:3616) »). Vérifications : L-A `grep -cF "Ne dispensez qu'une clé"` sur la c = 2 (sonde de l'AC15 et ce relevé), `grep -cF "Refusez l'envoi"` = 1 sur la sonde ; L-B `grep -cF 'grep -oE "trois connexions.{0,300}"'` sur la b = 1, `grep -cF '[^.]*trois'` = 0 ; L-C `grep -cF 'numérotés par chapitre'` = 0 sur la b, la c et l'inventaire, `grep -cF 'cinq autres sites de `R053`'` = 1 sur la b et 1 sur l'inventaire ; L-D `grep -c "Claude Code" 77-22-inventaire-regles.md` = 0 ; L-E `grep -cF 'dépôt de Claude Code, `.mcp.json` (:3616)'` = 1 sur la c et 1 dans `textes_coherents.rs`, `grep -cF 'dépôt du client nommé'` sur la c = 0.
 - 2026-12-28 : **développement (Opus 5.6)**, avec l'autre fiche du chapitre ; `origin/main` (v0.31.0) fusionné, relecture au code, chapitre réécrit. Fiche en `review`, revue à lancer.
+- 2026-12-28 : **revue de code P1 (Opus 5.6, complète) 0/0/3/10** (CRITICAL/HIGH/MEDIUM/LOW), pour les deux fiches ; prémisses relues au code, corrigées en un lot de texte. Rapport : `kesh-gate-logs/rel032/e120/77-22-revue-p1.md`. M-1 : le `405` d'un serveur désactivé en tête du tableau des erreurs. M-2 : ce que l'agent lit des règlements. M-3 : une clé d'API `read-write` peut aussi modifier les livres. L-1 à L-9 corrigés ; L-10, par renvoi au dossier local.
 
 ## Dev Agent Record
 

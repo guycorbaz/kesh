@@ -63,7 +63,7 @@ Kesh contrôle, dans l'ordre~: % R2304
 Kesh exécute ensuite l'outil. Sous une clé \emph{Requise}, il dépose le résultat comme un envoi (\S\ref{sec:mcp-envois}). Il inscrit l'appel au journal d'audit, puis répond. % R2304
 
 \begin{itemize}
-    \item Kesh contrôle la clé avant de lire le corps de la requête. Une clé refusée ne lui apprend donc rien du message. % R2305
+    \item Kesh contrôle la clé avant de lire le corps de la requête. Si la clé est refusée, Kesh ne lit pas le message. % R2305
     \item Une clé refusée reçoit toujours la même réponse, quelle que soit la cause. Kesh ne dit pas au client laquelle. % R2305
 \end{itemize}
 
@@ -72,7 +72,7 @@ Kesh exécute ensuite l'outil. Sous une clé \emph{Requise}, il dépose le résu
 
 \keshconcept
 
-Kesh garantit que l'agent ne modifie pas les livres et que ses appels laissent une trace. Il ne garantit pas ce que l'agent fait des données reçues. Cette section dit où s'arrête la protection, et le geste qui la complète.
+Kesh garantit que l'agent ne modifie pas les livres par le serveur MCP. Chaque appel d'un outil et chaque demande de prompt laisse une trace au journal d'audit. Il ne garantit pas ce que l'agent fait des données reçues. Cette section dit où s'arrête la protection, et le geste qui la complète.
 
 \keshmiseenoeuvre
 
@@ -96,7 +96,7 @@ Ce que Kesh ne garantit pas~:
 \begin{itemize}
     \item Kesh pose lui-même la lecture seule. Ce n'est pas un droit limité dans MariaDB~: le serveur MCP emploie le même utilisateur de base que le reste de Kesh. Fiez-vous donc à Kesh, non à MariaDB, pour cette limite. % R2306
     \item Un appel écrit en base même s'il ne fait que lire~: la dernière utilisation de la clé et l'entrée au journal d'audit. Sous une clé \emph{Requise}, il y dépose aussi l'envoi. Relisez ces traces au journal d'audit (\S\ref{sec:mcp-journal}). % R2306
-    \item \keshAttention\ Une clé d'API donnée au même agent lit les livres sans aucune validation. N'en donnez pas à un agent dont vous validez les envois (\S\ref{sec:api-keys}). % R2306
+    \item \keshAttention\ Une clé d'API donnée au même agent lit les livres sans aucune validation. Si elle a la portée \texttt{read-write}, elle peut aussi les modifier. N'en donnez pas à un agent dont vous validez les envois (\S\ref{sec:api-keys}). % R2306
     \item Kesh marque les textes saisis ou importés comme des données (\S\ref{sec:mcp-outils}). Cette marque aide l'agent à ne pas suivre une consigne cachée dans un libellé, sans l'en empêcher. Lisez donc l'envoi avant de le valider. % R2306
     \item Ce qui part vers l'agent va le plus souvent chez le fournisseur de son modèle, hors de Kesh. Ne validez que ce que vous acceptez d'y envoyer. % R2306
     \item Les outils disposent de trois connexions à la base~: un appel peut attendre. Si les appels d'un agent s'accumulent, révoquez sa clé. % R2306
@@ -126,8 +126,8 @@ L'écran \emph{Serveur MCP} porte les réglages du serveur pour votre société.
     \item Le filtre d'adresse est activé par défaut. Il admet la machine de Kesh et les réseaux privés (\S\ref{sec:mcp-filtre}). % R2308
     \item \emph{Enregistrer} remplace tous les réglages à la fois. % R2307
     \item Kesh enregistre chaque entrée sous une forme unique, que l'écran affiche ensuite. L'adresse \texttt{192.168.1.10} devient ainsi \texttt{192.168.1.10/32}. Un doublon disparaît. % R2307
-    \item Désactivé, le serveur répond comme une adresse que Kesh ne connaît pas. % R2309
-    \item L'adresse est exactement \keshpath{/mcp}, sans barre finale. Avec \keshpath{/mcp/}, un navigateur reçoit la page de Kesh et un client MCP un refus \texttt{405}. % R2309
+    \item Désactivé, le serveur répond comme une adresse que Kesh ne connaît pas. Un client MCP reçoit alors \texttt{405}, et un navigateur la page de Kesh. % R2309
+    \item L'adresse est exactement \keshpath{/mcp}, sans barre finale. Avec \keshpath{/mcp/}, la réponse est la même que serveur désactivé. % R2309
     \item L'écran affiche l'adresse que voit votre navigateur. Derrière un mandataire (proxy inversé), un agent du réseau local peut devoir en employer une autre. % R2309
     \item Une restauration rend les réglages de la sauvegarde~: un serveur actif dans la sauvegarde le redevient (\S\ref{sec:backup-ui-keshbackup}). % R2310
     \item La réinitialisation des données de démonstration efface les réglages, et le serveur repart désactivé (\S\ref{sec:sortir-demonstration}). % R2310
@@ -144,6 +144,8 @@ L'écran \emph{Serveur MCP} porte les réglages du serveur pour votre société.
 
 Un refus n'enregistre rien, pas même les autres réglages. % R2307
 
+Si l'écran dit que les réglages n'ont pas pu être lus, réparez leur ligne en base (\S\ref{sec:mcp-reparer-reglages}). % R2307
+
 %%── 5 ──
 \subsection{Réparer une ligne de réglages}\label{sec:mcp-reparer-reglages}
 
@@ -157,16 +159,18 @@ Supprimez la ligne~: le serveur revient à ses réglages par défaut, désactiv�
 
 \begin{keshetapes}
     \item Exportez d'abord toute l'installation, par \emph{Administration} → \emph{Sauvegarde complète} (\S\ref{sec:backup-ui-keshbackup}).
-    \item Ouvrez la base, dans le dossier de Kesh~:
+    \item Ouvrez la base, dans le dossier de Kesh, avec le mot de passe \texttt{MARIADB\_ROOT\_PASSWORD} du fichier \keshpath{.env}~:
 \begin{lstlisting}[language=bash]
 docker compose exec mariadb mariadb -uroot -p
 \end{lstlisting}
-    \item Choisissez la base de Kesh, nommée à la fin de \texttt{DATABASE\_URL}, puis affichez les lignes~:
+    \item Choisissez la base de Kesh, nommée à la fin de \texttt{DATABASE\_URL}, puis affichez les sociétés et leurs réglages~:
 \begin{lstlisting}[language=SQL]
 USE <base de Kesh>;
-SELECT company_id, version FROM mcp_server_settings;
+SELECT id, name FROM companies;
+SELECT * FROM mcp_server_settings;
 \end{lstlisting}
-    \item Supprimez la ligne de votre société~:
+    \item Copiez ce relevé dans un fichier, pour ressaisir vos réglages plus tard.
+    \item Supprimez la ligne de votre société. Son numéro est la colonne \texttt{id} du premier résultat~:
 \begin{lstlisting}[language=SQL]
 DELETE FROM mcp_server_settings WHERE company_id = <numéro de la société>;
 \end{lstlisting}
@@ -183,9 +187,10 @@ DELETE FROM mcp_server_settings WHERE company_id = <numéro de la société>;
 \end{keshrefus}}
 
 \begin{itemize}
+    \item La commande de l'étape 2 vaut pour \texttt{docker-compose.yml}, qui contient la base. Avec une base externe, ouvrez-la par votre propre client MariaDB. % R2312
     \item Pour une liste ou une entrée trop longue, le message donne la borne sans nommer l'entrée. % R2313
     \item N'employez pas la réinitialisation pour cette réparation~: elle efface les données de la société. % R2312
-    \item Restaurer une sauvegarde répare aussi la ligne, en dernier recours. La restauration remplace toute l'installation, et ne vaut que pour une sauvegarde compatible (\S\ref{sec:backup-ui-keshbackup}, paragraphe \emph{Compatibilité}). % R2312
+    \item Restaurer une sauvegarde d'avant le défaut répare aussi la ligne, en dernier recours. Celle de l'étape 1 contient la ligne fautive. La restauration remplace toute l'installation, et ne vaut que pour une sauvegarde compatible (\S\ref{sec:backup-ui-keshbackup}, paragraphe \emph{Compatibilité}). % R2312
 \end{itemize}
 
 %%── 6 ──
@@ -421,14 +426,17 @@ Ce que les outils donnent~:
     \item Au bilan, \texttt{totalFondsPropres} additionne les seuls comptes de fonds propres. Le total des fonds propres y ajoute \texttt{report} et \texttt{resultat}. % R2334
 \end{itemize}
 
-Ce que l'agent ne peut pas lire~: % R2336
+Ce que l'agent ne peut pas lire, notamment~: % R2336
 
 \begin{itemize}
     \item le décompte de TVA, sa concordance et son fichier XML~;
     \item les rapports des journaux et des comptes analytiques~;
-    \item les règlements d'une facture~;
+    \item le détail des règlements d'une facture client~;
+    \item les relevés bancaires et le journal d'audit~;
     \item les exports.
 \end{itemize}
+
+Le tableau des outils fait foi. Pour une facture client, l'agent lit le montant réglé, le reste dû et la date de paiement. Pour une facture fournisseur, il lit la date de paiement, le mode de règlement, le compte et l'écriture. % R2336
 
 La forme des réponses~:
 
@@ -464,7 +472,7 @@ Pour qu'un agent lise les factures sans ces coordonnées, créez sa clé avec la
 Les contacts et les pièces~:
 
 \begin{itemize}
-    \item Sous \texttt{contacts:read}, rien n'est masqué dans un contact. L'agent lit son nom, son adresse, son e-mail, son téléphone et son numéro IDE. Il lit aussi ses rôles, son numéro de client, ses conditions de paiement, sa langue et sa civilité. % R2339
+    \item Sous \texttt{contacts:read}, rien n'est masqué dans un contact. L'agent lit son nom, son adresse, son e-mail, son téléphone et son numéro IDE. Il lit aussi son type, ses rôles, son numéro de client et ses conditions de paiement avec leur délai. S'y ajoutent sa langue, sa civilité et son état, actif ou archivé. % R2339
     \item Sous \texttt{documents:read}, l'agent lit le nom du fichier, son type, sa taille, la date d'import et la facture créée. Il sait si un QR-code a été lu, sans lire ce qu'il contient. % R2339
     \item Quand vous complétez une pièce, Kesh recopie l'IBAN, la référence et le montant du QR-code dans la facture fournisseur. L'agent y lit la référence et le montant sous \texttt{invoices:read}. L'IBAN y reste masqué sans \texttt{contacts:read}. % R2339
     \item Aucun outil ne donne le créancier, le message ni les informations de facturation lus dans le QR-code. % R2339
@@ -716,8 +724,8 @@ Le journal d'audit garde les gestes de l'administrateur et les appels de l'agent
     \keshtableheader{Action} & \keshtableheader{Quand} & \keshtableheader{Ce que porte le détail} \\
     \midrule
     \endhead
-    «~Outil du serveur MCP appelé~» & à chaque appel d'un outil, même en erreur ou inconnu & la clé, l'outil, l'issue, la durée, la politique de la clé et l'envoi \\ % R2365
-    «~Prompt du serveur MCP servi~» & à chaque demande d'un prompt, même s'il n'est pas servi & la clé, le prompt et l'issue \\ % R2365
+    «~Outil du serveur MCP appelé~» & à chaque appel d'un outil, même en erreur ou inconnu & la clé, l'outil (ou «~(inconnu)~»), l'issue, la durée, la politique de la clé et l'envoi \\ % R2365
+    «~Prompt du serveur MCP servi~» & à chaque demande d'un prompt, même s'il n'est pas servi & la clé, l'issue et le nom du prompt, ou «~(inconnu)~» s'il n'est pas servi \\ % R2365
     «~Envoi du serveur MCP validé~», «~Envoi du serveur MCP refusé~» & à votre décision & l'envoi, la clé, l'outil et s'il a été modifié \\ % R2365
     «~Clé du serveur MCP créée~», «~Clé du serveur MCP révoquée~» & à ce geste & la clé, sans son secret \\ % R2365
     «~Validation avant envoi d'une clé du serveur MCP modifiée~» & au changement de politique & la clé et sa politique \\ % R2365
@@ -725,7 +733,7 @@ Le journal d'audit garde les gestes de l'administrateur et les appels de l'agent
     «~Prompt du serveur MCP créé~», «~Version d'un prompt du serveur MCP enregistrée~» & à la création, à votre nouvelle version ou à un retrait & le prompt et le numéro de la version \\ % R2365
     «~Proposition de prompt du serveur MCP approuvée~», «~Proposition de prompt du serveur MCP refusée~» & à votre décision & le prompt et le numéro de la version \\ % R2365
     «~Prompt du serveur MCP rendu à son texte standard~» & à ce geste & le prompt et le numéro de la version \\ % R2365
-    «~Rapport généré~» & quand l'agent lit un rapport, même si l'envoi attend & \texttt{channel} (\texttt{mcp}) et \texttt{mcp\_key\_id}, le numéro de la clé \\ % R2366
+    «~Rapport généré~» & quand l'agent lit le grand livre, la balance, le bilan, le compte de résultat ou la balance âgée, même si l'envoi attend & \texttt{channel} (\texttt{mcp}) et \texttt{mcp\_key\_id}, le numéro de la clé \\ % R2366
     \bottomrule
 \end{xltabular}
 
@@ -759,13 +767,14 @@ Kesh refuse une requête par un code HTTP, avant d'exécuter un outil. Le code d
 
 {\renewcommand{\keshtitrerefus}{Ce que reçoit le client}%
 \begin{keshrefus}
-    la réponse d'une adresse inconnue & le serveur est désactivé, le filtre refuse le client, un mandataire de confiance est invalide, ou la base ne répond pas & activez le serveur (\S\ref{sec:mcp-activer}), puis contrôlez le filtre (\S\ref{sec:mcp-filtre}) \\ % R2369
-    \texttt{405} & la méthode n'est pas \texttt{POST}, ou l'adresse finit par une barre & réglez le client sur le transport HTTP et l'adresse exacte \keshpath{/mcp} \\ % R2369
+    \texttt{405}, le cas le plus courant & le serveur est désactivé, le filtre refuse le client, un mandataire de confiance est invalide, ou la base ne répond pas & activez le serveur (\S\ref{sec:mcp-activer}), puis contrôlez le filtre (\S\ref{sec:mcp-filtre}) \\ % R2369
+    \texttt{405}, serveur activé et client admis & l'adresse finit par une barre, ou la méthode n'est pas \texttt{POST} & donnez l'adresse exacte \keshpath{/mcp}, puis réglez le client sur le transport HTTP \\ % R2369
+    la page de Kesh, dans un navigateur & le serveur est désactivé ou le filtre refuse, comme pour le premier \texttt{405} & suivez la première ligne \\ % R2369
     \texttt{403}, «~Origine refusée.~» & l'en-tête \texttt{Origin} n'est admis nulle part, ou il est envoyé deux fois & suivez la \S\ref{sec:mcp-origin} \\ % R2369
     \texttt{415} & le corps n'est pas annoncé en \texttt{application/json}, ou l'en-tête est répété & corrigez \texttt{Content-Type} dans le client \\ % R2369
     \texttt{400}, «~MCP-Protocol-Version non servie~: 2025-11-25 ou 2025-06-18 attendue.~» & le client annonce une autre révision, ou répète l'en-tête & employez un client qui parle l'une de ces révisions \\ % R2369
     \texttt{401}, «~Non authentifié.~» & la clé est absente, répétée, inconnue, révoquée ou expirée & contrôlez l'en-tête \texttt{Authorization}, puis le \emph{Statut} de la clé à l'écran \\ % R2369
-    \texttt{401}, avec une clé \emph{Active} & son créateur n'est plus actif et \emph{Administrateur}, ou sa société n'admet pas ce client & contrôlez le créateur (\S\ref{sec:mcp-cles}), le filtre et l'origine (\S\ref{sec:mcp-origin}) \\ % R2369
+    \texttt{401}, avec une clé \emph{Active} & son créateur n'est plus actif et \emph{Administrateur}, ou sa société n'a pas activé son serveur ou n'admet pas ce client & contrôlez le créateur (\S\ref{sec:mcp-cles}), l'activation, le filtre et l'origine (\S\ref{sec:mcp-origin}) \\ % R2369
     \texttt{413}, «~Corps de requête trop volumineux.~» & la requête dépasse 1~Mio & demandez à l'agent une requête plus courte \\ % R2369
     \texttt{400}, après une clé admise & le message n'est pas une requête JSON-RPC valide, ou le client en envoie plusieurs à la fois & employez un client conforme à la révision annoncée \\ % R2369
     \texttt{500}, «~Erreur interne.~» & la base a cessé de répondre pendant le contrôle de la clé & contrôlez que Kesh fonctionne (\S\ref{sec:depannage}) \\ % R2369
