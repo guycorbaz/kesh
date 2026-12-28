@@ -78,7 +78,7 @@ C'est une preuve par lecture : aucune montée réelle n'a été jouée pour cett
 | R2564 | « FATAL : mise à jour refusée » | `pre_upgrade_backup.rs:392` |
 | R2565, R2566 | Migration interrompue, autre refus | main:250 ; ancien |
 | R2567 à R2570 | Base changée ou non, retour, `up -d` et non `start` | main:158-183, 205-246 ; comportement de Compose |
-| R2569 | Synology : copie `dump-avant-X.Y.Z/` ; pas de vidage de plus au retour | `kesh-dump.sh`, deux derniers `mv` (nom fixe) ; `kesh-restore.sh:124` (exige l'empreinte), `:138-143` (prend le dump de sécurité) |
+| R2569 | Synology : copie `dump-avant-X.Y.Z-AAAAMMJJ/` ; pas de vidage de plus au retour | `kesh-dump.sh`, deux derniers `mv` (nom fixe) ; `kesh-restore.sh:124` (exige l'empreinte), `:138-143` (prend le dump de sécurité) |
 | R2683 | Relevé en devise refusé | `crates/kesh-core/src/bank_imports.rs:691-693` |
 | R2571, R2574 à R2578 | Fichier de `pre-upgrade/` | `pre_upgrade_backup.rs:69` (nom) ; v0.15.0 : lien *Restaurer une sauvegarde* présent |
 | R2572, R2573 | Saisies perdues, e-banking | ancien ; avis de `sauvegarde-et-restauration.tex` |
@@ -168,3 +168,7 @@ gestes demandés par une montée depuis une version ancienne tiennent en deux ta
 - 2026-12-28 : **revue P2 ciblée (Sonnet) : 0/1/0/5**, tout remédié en texte. H1 : `cp -a` rangeait la copie dans un dossier déjà présent ;
   remplacé par `mkdir … && cp -a dump/. …`, qui refuse. Commandes jouées dans un dossier temporaire (dossier absent, puis présent ; empreinte
   contrôlée après copie), sans `sudo` ni DSM. L2 : `cp -n` pour `docker-compose.ancien.yml` et `.env.ancien`. L1, L3, L4, L5 traités.
+- 2026-12-28 : **revue P3 ciblée (Opus) : 0/0/1/4**, tout remédié en texte. M1 : copie datée ; au retour, `ls -d` et la règle « dernière copie prise
+  pendant que l'ancienne version était en service ». L1, L2, L4 : `cp -n` remplacé par un dossier daté unique pour le compose et `.env`, créé par
+  `mkdir … &&` (ni avertissement, ni copie périmée, ni original écrasé si l'étape est rejouée), à supprimer après les contrôles. L3 couvert par M1.
+  Commandes jouées dans un dossier temporaire, sans `sudo` ni DSM.

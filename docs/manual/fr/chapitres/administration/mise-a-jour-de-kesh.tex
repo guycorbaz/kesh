@@ -40,9 +40,10 @@ https://github.com/guycorbaz/kesh/releases
 docker compose stop kesh-api -t 120
 \end{lstlisting}
     \item Sauvegardez la base par votre script (\S\ref{sec:script-sauvegarde}). Sur Synology, c'est \keshpath{kesh-dump.sh} (\S\ref{sec:backup-dsm}). Vérifiez qu'il finit sans erreur. % R2552
-    \item Sur Synology, copiez aussitôt le dossier \keshpath{dump/}, avec le numéro de la nouvelle version. Si \texttt{mkdir} dit que le dossier existe, choisissez un autre nom et employez-le au retour~: % R2569
+    \item Sur Synology, copiez aussitôt le dossier \keshpath{dump/}, avec le numéro de la nouvelle version et la date du jour. Pour un second essai le même jour, ajoutez l'heure au nom~: % R2569
 \begin{lstlisting}[language=bash]
-sudo mkdir dump-avant-X.Y.Z && sudo cp -a dump/. dump-avant-X.Y.Z/
+sudo mkdir dump-avant-X.Y.Z-AAAAMMJJ \
+  && sudo cp -a dump/. dump-avant-X.Y.Z-AAAAMMJJ/
 \end{lstlisting}
     \item Copiez hors du serveur cette sauvegarde, le dossier des documents, \keshpath{docker-compose.yml} et \keshpath{.env}. % R2553
 \end{keshetapes}
@@ -90,7 +91,7 @@ curl http://127.0.0.1/health
     \item Une sauvegarde complète a trois parties~: la base, un fichier \texttt{.keshbackup} et le dossier des documents. % R2553
     \item \keshAttention\ Elle est \textbf{obligatoire} avant une version qui porte une migration, c'est-à-dire une modification de la base. Elle est le seul moyen sûr de revenir en arrière. Avant toute autre version, elle reste recommandée. % R2557
     \item Avant une migration, Kesh écrit aussi sa propre sauvegarde (\S\ref{sec:sauvegarde-avant-maj}). Elle est sur le même disque que lui~: elle ne remplace pas la vôtre. % R2558
-    \item \keshAttention\ Sur Synology, \keshpath{kesh-dump.sh} écrit toujours le même fichier. La tâche de la nuit remplace donc la sauvegarde d'avant la mise à jour. Gardez la copie \keshpath{dump-avant-X.Y.Z/} et ses deux fichiers~: le retour passe par elle. % R2569
+    \item \keshAttention\ Sur Synology, \keshpath{kesh-dump.sh} écrit toujours le même fichier. La tâche de la nuit remplace donc la sauvegarde d'avant la mise à jour. Gardez la copie \keshpath{dump-avant-X.Y.Z-AAAAMMJJ/} et ses deux fichiers~: le retour passe par elle. % R2569
     \item Avec \keshpath{docker-compose.yml}, la base est dans le volume \texttt{<projet>\_kesh-mariadb-data}. Une copie de ce volume vaut une sauvegarde de la base, si vous arrêtez aussi \texttt{mariadb} avant de copier. % R2552
     \item Kesh applique en un seul démarrage toutes les migrations qui manquent. Vous n'installez pas les versions intermédiaires (\S\ref{sec:versions-prises-en-charge}). % R2559
     \item Pendant la sauvegarde et les migrations, Kesh ne répond pas, et Docker peut l'afficher \texttt{unhealthy}. Attendez la fin~: ne l'arrêtez pas. % R2560
@@ -157,9 +158,10 @@ docker compose stop kesh-api -t 120
     \item Rechargez la base avec la sauvegarde \textbf{prise avant la mise à jour}~: % R2570
     \begin{itemize}
         \item avec \keshpath{docker-compose.yml}, suivez \emph{Restauration depuis sauvegarde} (\S\ref{sec:sauvegarde-et-restauration})~;
-        \item sur Synology, donnez au script la copie \keshpath{dump-avant-X.Y.Z}, jamais \keshpath{dump} (\S\ref{sec:backup-dsm-recovery})~:
+        \item sur Synology, donnez au script la dernière copie prise \textbf{pendant que l'ancienne version était en service}, jamais \keshpath{dump} (\S\ref{sec:backup-dsm-recovery}). La première commande montre les copies~: % R2569
 \begin{lstlisting}[language=bash]
-sudo bash kesh-restore.sh dump-avant-X.Y.Z
+ls -d dump-avant-*
+sudo bash kesh-restore.sh dump-avant-X.Y.Z-AAAAMMJJ
 \end{lstlisting}
     \end{itemize}
     \item Ne lancez pas \texttt{docker compose start}, que l'autre chapitre et le script proposent à la fin. La version neuve repartirait et modifierait de nouveau la base. % R2570
@@ -769,10 +771,9 @@ Cette section vaut si vous partez d'une version antérieure à la 0.13.0. Les an
 Faites ces gestes à la place des étapes de la partie \emph{Mettre à jour} (\S\ref{sec:mettre-a-jour}). Les parties \emph{Se préparer} et \emph{Sauvegarder} doivent être finies.
 
 \begin{keshetapes}
-    \item Gardez une copie de l'ancien compose et de \keshpath{.env}~:
+    \item Copiez l'ancien compose et \keshpath{.env} dans un dossier daté. Si vous recommencez le même jour, gardez cette première copie~: % R2696
 \begin{lstlisting}[language=bash]
-cp -n docker-compose.yml docker-compose.ancien.yml
-cp -n .env .env.ancien
+mkdir ancien-AAAAMMJJ && cp docker-compose.yml .env ancien-AAAAMMJJ/
 \end{lstlisting}
     \item Téléchargez le nouveau compose, et lui seul. Tapez ces lignes sans \texttt{sudo}, même sur Synology~: % R2696
 \begin{lstlisting}[language=bash]
@@ -785,7 +786,7 @@ curl -fsSL "$DEPOT/docker-compose.prod.yml" -o docker-compose.yml
 \end{lstlisting}
     \item Reportez-y vos adaptations~: version de l'image, port, réseau, montages. Cette commande montre les différences~: % R2562
 \begin{lstlisting}[language=bash]
-diff docker-compose.ancien.yml docker-compose.yml
+diff ancien-AAAAMMJJ/docker-compose.yml docker-compose.yml
 \end{lstlisting}
     \item Avec \keshpath{docker-compose.yml}, écrivez dans \keshpath{.env} les deux mots de passe \textbf{de la création de la base}. Si vous n'en aviez posé aucun, ce sont~: % R2697
 \begin{lstlisting}[language=bash]
@@ -816,7 +817,7 @@ docker compose up -d
 \begin{itemize}
     \item \keshAttention\ Écrire un mot de passe neuf dans \keshpath{.env} ne change pas celui de la base. Même un texte entre chevrons, s'il a servi à la créer, y reste valable. % R2697
     \item Si la recherche affiche \texttt{KESH\_JWT\_SECRET}, générez un secret (\S\ref{sec:poser-secrets}). Chaque utilisateur se reconnecte. Si elle affiche \texttt{KESH\_ADMIN\_PASSWORD}, retirez la ligne. % R2699
-    \item \keshpath{.env.ancien} contient vos secrets. Supprimez-le à la fin des contrôles. % R2696
+    \item Le dossier \keshpath{ancien-AAAAMMJJ/} contient vos secrets. Supprimez-le à la fin des contrôles. % R2696
     \item Relisez vous-même la ligne \texttt{MARIADB\_ROOT\_PASSWORD}~: rien ne signale une valeur de gabarit. % R2699
     \item Pour revenir à une version antérieure à la 0.13.0, restaurez la base, mais gardez le nouveau compose. N'y changez que le numéro de version~: l'ancien rouvrirait la base au réseau. % R2668
     \item Le port 3306 de MariaDB n'est plus ouvert. Un outil de la machine doit passer par le conteneur~: \keshcommand{docker compose exec mariadb}. % R2668
