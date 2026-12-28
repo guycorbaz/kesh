@@ -540,7 +540,7 @@ mod tests {
 
     /// AC-5 — le nom d'origine : contrôles retirés, borné à 255 octets, repli.
     #[test]
-    fn nom_d_origine_borne_et_propre() {
+    fn le_nom_d_une_piece_est_borne_et_propre() {
         assert_eq!(
             nom_de_la_piece(Some("déc\u{7}ompte.pdf"), "pdf"),
             "décompte.pdf"

@@ -1,6 +1,6 @@
 # Story 120-4b : écritures, plan comptable et avoirs (lot de 7 bugs simples)
 
-Status: in-progress
+Status: review
 
 *Fiche rédigée le 2026-12-28 (Opus 5.6), équivalent de `bmad-create-story` sans interaction, code lu à `35b3704f0` (branche `epic/120-bugs`). Fichier d'epic : `_bmad-output/planning-artifacts/epic-120-bugs-vague-2.md`. Rien n'a été compilé ni exécuté à la rédaction : aucun test n'a été vu rouge. Release visée : v0.32.0 (provisoire). Aucune migration, aucun changement d'API, aucun calcul de TVA. Un seul fichier Rust de production (§ 6).*
 
@@ -217,15 +217,15 @@ let locale = kesh_i18n::Locale::from(langue.as_str());
 
 ## Tâches
 
-- [ ] T1 — § 1 (deux commits), puis § 2.
-- [ ] T2 — § 3, § 4, § 5 (un commit chacun).
-- [ ] T3 — § 6 (un commit), avec les tests d'intégration.
-- [ ] T4 — Catalogues : sept clés neuves, deux textes changés, quatre langues. Recompter `sitesTotal` de `i18n-keys.test.ts` **depuis la garde**.
-- [ ] T5 — `notice-inventory.test.ts` : `journal-entries/+page.svelte` et `accounts/+page.svelte` passent de 1 à 2, avec un commentaire qui cite l'issue.
-- [ ] T6 — `i18n-libelle-en-dur.test.ts` et `i18n-repli-divergent-actif.test.ts` : relire les relevés, ne pas ajuster un nombre sans nommer la cause.
-- [ ] T7 — Manuel : phrases des § 2 à 6. Relire avec `textes_coherents.rs`.
+- [x] T1 — § 1 (deux commits), puis § 2.
+- [x] T2 — § 3, § 4, § 5 (un commit chacun).
+- [x] T3 — § 6 (un commit), avec les tests d'intégration.
+- [x] T4 — Catalogues : sept clés neuves, deux textes changés, quatre langues. Recompter `sitesTotal` de `i18n-keys.test.ts` **depuis la garde**.
+- [x] T5 — `notice-inventory.test.ts` : `journal-entries/+page.svelte` et `accounts/+page.svelte` passent de 1 à 2, avec un commentaire qui cite l'issue.
+- [x] T6 — `i18n-libelle-en-dur.test.ts` et `i18n-repli-divergent-actif.test.ts` : relire les relevés, ne pas ajuster un nombre sans nommer la cause.
+- [x] T7 — Manuel : phrases des § 2 à 6. Relire avec `textes_coherents.rs`.
 - [ ] T8 — Recette visuelle, sur données de démonstration : les deux fenêtres (dont une contre-passation avec avis de transition), les deux avis du § 3, la fiche en allemand, l'avoir en allemand.
-- [ ] T9 — Gate complet (`credit_notes.rs` est du Rust), puis E2E complet au dernier commit de code.
+- [ ] T9 — Gate complet et E2E sur la tête finale de la 0.32.0 (`credit_notes.rs` est du Rust).
 
 ## Notes de version (à reprendre au CHANGELOG)
 
@@ -255,17 +255,43 @@ Opus 5.6 (`claude-opus-5-6`), mode « écrire d'abord ».
 
 ### Debug Log References
 
-**Rien n'a été compilé ni exécuté** : ni test, ni `npm run check`, ni clippy, ni gate, ni E2E. Aucun rouge n'a été vu, aucun vert non plus. L'AC-7 (« vu rouge avant le correctif ») reste à prouver, en jouant chaque commit « Test : … » avant son correctif.
+Tout ce qui suit a tourné sur le serveur d'exécution. Les verts sont à `d61a56130`, qui porte le dernier code de production (`0aae241b0`).
+
+- **Frontend** : contrôle des types, garde i18n, Vitest complet (12635 réussis) et construction : verts.
+- **E2E ciblé** : 106 réussis, 7 passés outre, 0 échec. Les 7 l'étaient avant la story, qui ne touche pas ces fichiers : six `test.skip` de `journal-entries.spec.ts` (l. 339, 340, 867, 897 à 899), et les captures de `credit-note-unknown-outcome.spec.ts`, qui demandent `KESH_CAPTURE_DIR`.
+- **Rust ciblé** : les cinq binaires qui rendent un PDF d'avoir (78 réussis, 2 ignorés), `textes_coherents`, `mcp_matrice_manuel` et `configuration_transmise` (124), la garde du manuel de `kesh-db` (1), `kesh-i18n` (46), `cargo fmt`, clippy de `kesh-api` : verts.
+- **Pas encore joués** : gate complet et E2E sur la tête finale de la 0.32.0 ; recette visuelle. L'E2E ciblé ne comprenait pas `theme-couleurs.spec.ts`, modifié par la revue P1 (M1), ni d'autres scénarios qui ouvrent les fenêtres converties ou les justificatifs (`vat-mode-transition`, `entry-pieces`, `fiscal-year-closing-journey`, `reconciliation-vat-liability`) : à lire en premier dans l'E2E complet.
+
+**Rouges vus, au commit de test, avant le correctif (AC-7)** :
+
+| Issue | Commit de test | Rouges |
+|---|---|---|
+| #2224 | `99e4cfa31` | 1 |
+| #2231 | `ab715c81c` | 109 sur 111 : les trois cas neufs, et tous ceux dont le montage attend le titre « Écriture n° 12 » avec son espace |
+| #1848 | `4fd8324ad` | 8 |
+| #2134, les deux pages | `f4518bb81` | 5 |
+| #2134, la fiche (revue P1) | `6356158d2` | 2 |
+| #2134, la saisie (revue P2) | `86354d0c5` | 2 |
+| #1213 | `8c0ef7642` | 20, dans cinq fichiers |
+| #2227 | `d03088f54` | 1 |
+| #859 | `aced92e00` | 2 ; les deux témoins (avoir en français, refus) sont verts, comme prévu |
+
+Au correctif `066b8688e`, le rejeu montre aussi rouge le test des justificatifs : c'est le défaut H1 de la revue P1, réparé par `9d38f6946`.
+
+**Mutations : 17 jouées, 16 tuées, 1 survivante.** Chaque rouge vient de l'assertion visée, lue au journal, jamais d'une erreur de compilation. Chaque source a été restaurée puis touchée ; les tests rejoués ensuite sont verts (7 en Rust, 334 au frontend).
+
+- Tuées : rognage retiré, rognage étendu à l'intérieur du nombre, champ d'espaces non vide pour `classifyLine` ; comparaison de `companySeq` retirée (trois pages) ; borne non suivie par la saisie, borne effacée par un échec ; justificatifs retirés ; garde d'Échap, du clic à côté et de la croix ; prix de l'avoir au centime ; avoir dans la langue de l'installation, langue du client ignorée, langue de la société ignorée.
+- **Survivante** : le `.trim()` de `lineChf` (`vat-lines.ts`). Il ne joue que pour une ligne en devise, dont le débit et le crédit en CHF sont calculés et jamais saisis : ils ne portent pas d'espace. Aucun test ne le tient ; il est là pour que la règle soit la même partout.
 
 ### Completion Notes List
 
 - Un commit de test puis un commit de correctif par issue : #2224, #2231, #1848, #2134, #1213, #2227, #859. Textes dans les quatre langues, manuel dans le même commit.
-- T1 à T3 écrites, non exécutées ; T4 et T5 écrites, `sitesTotal` = 6698 obtenu **par le calcul** (6687 + 11), à confirmer par le relevé de la garde ; T6, T8 et T9 à faire ; T7 : phrases écrites, `textes_coherents.rs` non lancé.
+- T1 à T7 faites. `sitesTotal` = 6698 (6687 + 11), confirmé par la garde. T6 : les deux gardes sont vertes sans qu'aucun nombre y change. T8 (recette visuelle) reste à faire ; T9 : gate complet et E2E sur la tête finale de la 0.32.0.
 - Écart (§ 3) : l'étiquette `sec:devise-compte` est dans `comptabilite-multi-devises.tex`, non dans `plan-comptable.tex`. La phrase y est.
 - Écart (§ 3) : `accounts-page.test.ts` simulait une société en échec ; il en rend une au franc seul, faute de quoi l'avis neuf ajouterait une alerte aux tests qui en cherchent une.
 - Écart (§ 1) : `i18nMsg` ne formate pas les nombres ; la précaution sur le numéro passé en chaîne est sans effet, et sans dommage.
 - Écart (§ 4) : le manuel de la facture (`facturation.tex`, prix d'une ligne) dit aussi que les espaces du bord sont ignorées ; la fiche ne le demandait pas.
-- Tests attendus verts avant comme après (témoins) : renommer un compte en devise sans la société, société sans verrou ou au franc seul, avoir en français, refus d'un avoir dans la langue de l'installation.
+- Tests verts avant comme après (témoins) : renommer un compte en devise sans la société, société sans verrou ou au franc seul, avoir en français, refus d'un avoir dans la langue de l'installation.
 - Revue P1 : la fiche d'une écriture dit elle aussi que la société n'a pas pu être lue (L1), avec son test et le manuel.
 
 ### File List
@@ -317,3 +343,4 @@ Opus 5.6 (`claude-opus-5-6`), mode « écrire d'abord ».
 | 2026-12-28 | Opus 5.6 | Développement, mode « écrire d'abord » : sept issues écrites, tests, textes et manuel compris. Rien n'est compilé ni exécuté ; rouges, verts, gates et recette visuelle à venir. |
 | 2026-12-28 | Opus 5.6 | Revue de code, passe 1 (complète) : 0 CRITICAL, 1 HIGH, 1 MEDIUM, 2 LOW, tous remédiés, sans compiler : H1 (le dialogue des justificatifs, perdu par le commit de #1848, est rétabli ; ce commit recomparé à la base, aucune autre perte), M1 (`theme-couleurs.spec.ts` vise la fenêtre), L1 (la société non lue se dit aussi sur la fiche d'une écriture), L2 (doublon retiré). |
 | 2026-12-28 | Opus 5.6 | Revue de code, passe 2 (ciblée) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 2 LOW, remédiés sans compiler : L1 (*Modifier* relit la société par la lecture de la page, seule source ; un échec se dit et garde la borne déjà lue, *Réessayer* met à jour la saisie ouverte), L2 (AC-3 et note de version nomment la fiche d'une écriture). |
+| 2026-12-28 | Opus 5.6 | Revue de code, passe 3 (ciblée sur la remédiation de la passe 2) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 0 LOW. Rouges, verts ciblés et mutations joués et consignés : 17 mutations, 16 tuées, 1 survivante déclarée. Reste la recette visuelle ; gate complet et E2E sur la tête finale de la 0.32.0. |
