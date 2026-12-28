@@ -1231,6 +1231,79 @@ async fn reglages_de_facturation_gardes_inverses(pool: MySqlPool) {
     .unwrap();
 }
 
+/// Le champ des réglages que désigne `colonne`, et le type de compte voulu. Une
+/// colonne ajoutée à `DESIGNATED_ACCOUNT_COLUMNS` sans bras ici fait échouer le
+/// test.
+fn reglage_de<'a>(
+    u: &'a mut CompanyInvoiceSettingsUpdate,
+    colonne: &str,
+) -> (&'a mut Option<i64>, &'static str) {
+    match colonne {
+        "default_receivable_account_id" => (&mut u.default_receivable_account_id, "Asset"),
+        "default_revenue_account_id" => (&mut u.default_revenue_account_id, "Revenue"),
+        "default_vat_payable_account_id" => (&mut u.default_vat_payable_account_id, "Liability"),
+        "default_vat_recoverable_account_id" => {
+            (&mut u.default_vat_recoverable_account_id, "Asset")
+        }
+        "default_vat_decompte_account_id" => (&mut u.default_vat_decompte_account_id, "Liability"),
+        "default_payable_account_id" => (&mut u.default_payable_account_id, "Liability"),
+        "default_rounding_account_id" => (&mut u.default_rounding_account_id, "Expense"),
+        "default_discount_account_id" => (&mut u.default_discount_account_id, "Expense"),
+        "default_bank_fees_account_id" => (&mut u.default_bank_fees_account_id, "Expense"),
+        "default_bad_debt_account_id" => (&mut u.default_bad_debt_account_id, "Expense"),
+        autre => panic!("compte désignable sans cas de devise : {autre}"),
+    }
+}
+
+/// Story 120-8 (#1299) — **chaque** compte désignable refuse une devise, dans les
+/// deux sens : désigner un compte en devise, puis mettre en devise un compte
+/// désigné.
+#[sqlx::test(migrations = "./test-schema")]
+async fn chaque_compte_designable_refuse_une_devise(pool: MySqlPool) {
+    let s = seed_accounting_company(&pool).await.unwrap();
+    multi(&pool, &s).await;
+    let c = s.company_id;
+    let origine = company_invoice_settings::get_or_create_default(&pool, c)
+        .await
+        .unwrap();
+
+    for (i, (colonne, code)) in company_invoice_settings::DESIGNATED_ACCOUNT_COLUMNS
+        .iter()
+        .enumerate()
+    {
+        let mut reference = reglages_tels_quels(&origine);
+        let (champ, type_) = reglage_de(&mut reference, colonne);
+        let en_place = *champ;
+
+        // 1) Désigner un compte en devise.
+        let en_devise = compte(&pool, c, &format!("70{i:02}"), type_, Some("USD"), None).await;
+        let err = reglages(&pool, &s, |u| *reglage_de(u, colonne).0 = Some(en_devise))
+            .await
+            .expect_err(colonne);
+        assert!(
+            matches!(err, DbError::AccountInForeignCurrency { account_id: Some(a), .. } if a == en_devise),
+            "{colonne} : {err:?}"
+        );
+
+        // 2) Mettre en devise un compte désigné.
+        let chf = compte(&pool, c, &format!("71{i:02}"), type_, None, None).await;
+        reglages(&pool, &s, |u| *reglage_de(u, colonne).0 = Some(chf))
+            .await
+            .unwrap_or_else(|e| panic!("{colonne} : {e:?}"));
+        let err = modifier(&pool, &s, chf, |u| u.currency = usd())
+            .await
+            .expect_err(colonne);
+        assert_eq!(
+            site(err),
+            CurrencyUseSite::InvoiceSettings(code),
+            "{colonne}"
+        );
+        reglages(&pool, &s, |u| *reglage_de(u, colonne).0 = en_place)
+            .await
+            .unwrap_or_else(|e| panic!("{colonne}, remise : {e:?}"));
+    }
+}
+
 #[sqlx::test(migrations = "./test-schema")]
 async fn articles_gardes_inverses(pool: MySqlPool) {
     let s = seed_accounting_company(&pool).await.unwrap();
