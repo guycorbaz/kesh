@@ -160,11 +160,11 @@ Clé neuve `nav-bank-statements` : fr « Relevés bancaires », de « Kontoausz�
 
 ## Tâches
 
-- [ ] T1 — § 1, avec ses E2E.
-- [ ] T2 — § 2, puis § 3, § 4, § 5 (un commit chacun).
-- [ ] T3 — Catalogues : une clé neuve, deux retirées, quatre langues. Recompter `sitesTotal` de `i18n-keys.test.ts` **depuis la garde**. Relire `i18n-repli-divergent-actif.test.ts` et la garde des clés orphelines. `notice-inventory.test.ts` ne bouge pas.
-- [ ] T4 — Chercher les autres tests qui montent `+layout.svelte` : la lecture des comptes y devient un appel de plus à simuler. `layout-i18n.test.ts` simule `authState` sans `userId` et fige `pathname` à `/` : les cas `/invoices/42` et de changement d'utilisateur demandent des simulacres modifiables (`vi.hoisted`) et un état réactif.
-- [ ] T5 — Manuel : phrases des § 1 à 5, dont le **remplacement** de `reconciliation-bancaire.tex:122`. Relire avec `textes_coherents.rs`.
+- [x] T1 — § 1, avec ses E2E.
+- [x] T2 — § 2, puis § 3, § 4, § 5 (un commit chacun).
+- [x] T3 — Catalogues : une clé neuve, deux retirées, quatre langues. Recompter `sitesTotal` de `i18n-keys.test.ts` **depuis la garde**. Relire `i18n-repli-divergent-actif.test.ts` et la garde des clés orphelines. `notice-inventory.test.ts` ne bouge pas.
+- [x] T4 — Chercher les autres tests qui montent `+layout.svelte` : la lecture des comptes y devient un appel de plus à simuler. `layout-i18n.test.ts` simule `authState` sans `userId` et fige `pathname` à `/` : les cas `/invoices/42` et de changement d'utilisateur demandent des simulacres modifiables (`vi.hoisted`) et un état réactif.
+- [x] T5 — Manuel : phrases des § 1 à 5, dont le **remplacement** de `reconciliation-bancaire.tex:122`. Relire avec `textes_coherents.rs`.
 - [ ] T6 — Recette visuelle, sur données de démonstration : en-tête sans recherche ; menu sur une page et sur une page fille ; menu de Consultation ; menu *Mensuel* sans prestataire et avec un seul.
 - [ ] T7 — Relever les captures du manuel, du README et du site qui montrent l'en-tête ou le menu : à reprendre à la release.
 - [ ] T8 — Gate frontend, `cargo test -p kesh-i18n` et `textes_coherents`, puis E2E complet au dernier commit de code.
@@ -194,15 +194,29 @@ Aucune. #1888 est tranchée (2026-12-28).
 
 ### Agent Model Used
 
-Sonnet 5.6 (mode « écrire d'abord »).
+Sonnet 5.6 (mode « écrire d'abord », puis compilation et mutations sur le serveur d'exécution).
 
 ### Debug Log References
 
 ### Completion Notes List
 
-**Écrit, rien compilé ni exécuté** (2026-12-28) : ni rouge montré, ni vert, ni mutation, ni capture. Les tâches restent décochées jusqu'à la passe de compilation.
+**Vert à la tête de code `2a34bfbf9`** (2026-12-28) : `npm ci`, `npm run check` (0 erreur), `lint-i18n-ownership`, Vitest entier (697 fichiers, 12631 tests), `build`, `textes_coherents` (87) et `mcp_matrice_manuel` (2), tests de `kesh-i18n`, `kesh-db --lib le_manuel`. `sitesTotal` à 6686, confirmé par la garde.
 
-Restent à faire à cette passe : rouges sur les commits de test puis verts ; mutations (`providerAccounts[0]`, `===` au lieu de `accountLabelKey`, `providerMenu.set` nourri de la liste affichée) ; `sitesTotal` de `i18n-keys.test.ts` recompté depuis la garde ; `check`, `lint-i18n-ownership`, Vitest entier, `build`, `kesh-i18n`, `textes_coherents` ; E2E des specs touchées ; captures (T6).
+**Rouges** relevés sur chaque commit de test, puis verts au commit du correctif. Certains rouges viennent d'un module encore absent (`provider-menu.svelte.test.ts`, `bank-accounts-page.test.ts`, garde de `/reconciliation`), et non d'une assertion. Au commit `b93840035`, un test du magasin restait rouge : sa simulation rendait un compte archivé, ce que le serveur ne fait pas (corrigé en `2a34bfbf9`).
+
+**Mutations**, chacune rouge sur le test visé, source restaurée et arbre contrôlé vide :
+
+| Mutation | Test rouge |
+|---|---|
+| compte choisi = `providerAccounts[0]` | un clos et un ouvert |
+| comparaison des libellés par `===` | le même |
+| magasin nourri de la liste affichée | après une création, une modification, un archivage |
+| garde sur l'utilisateur retirée de `reload()` | autre utilisateur à l'arrivée |
+| l'effet de la coque lit `currentUser` | renouvellement de session |
+
+**E2E** : les specs touchées ont donné 64 verts sur `81ca71135`, avant la remédiation de la revue (`25aaefdcb`, qui touche `reload()` de la page des comptes bancaires) ; l'E2E complet reste à jouer, commun au lot.
+
+**Restent** : T6 (captures, en une fois pour le lot), T7 (reprise des captures à la release), T8 (E2E complet).
 
 Écarts à la fiche :
 - Les tests de la coque pour #1881, #2176 et #1888 sont dans `routes/(app)/layout-menu.test.ts` (neuf), sur le vrai `authState` ; `layout-i18n.test.ts` porte #2205 et #1882.
@@ -237,3 +251,4 @@ T7, relevé partiel : les trois images de `website/img/vitrine/` sont cadrées s
 | 2026-12-28 | Sonnet 5.6 | Validation, passe 4 (ciblée sur la remédiation de la passe 3) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 2 LOW, texte de fiche seulement, reportés à l'étape 0 du développement : L1 (le second cas n'est rouge avant que s'il vérifie que le sélecteur offre les deux libellés), L2 (remède facultatif retenu : compte clos homonyme d'une autre casse). Validation terminée. |
 | 2026-12-28 | Sonnet 5.6 | Développement écrit (tests et correctifs, un couple de commits par issue), non compilé ni exécuté. |
 | 2026-12-28 | Sonnet 5.6 | Revue de code P1 (Opus 5.6) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 2 LOW, corrigés en un lot sans compilation : L1 (`reload()` ne donne la liste au menu que si l'utilisateur n'a pas changé, avec son test), L2 (deux phrases à `comptes-prestataires.tex`). `sitesTotal` recompté à la main à 6686, à confirmer par la garde. |
+| 2026-12-28 | Sonnet 5.6 | Revue de code P2 (ciblée) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 1 LOW, sans suite (texte jugé vrai). Compilation sur le serveur à `2a34bfbf9` : vert, cinq mutations rouges. |
