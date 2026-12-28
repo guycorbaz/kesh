@@ -2114,6 +2114,47 @@ describe('fiche d’écriture — réglages de la société non lus (#2134)', ()
 		expect(screen.queryByTestId(AVIS)).toBeNull();
 	});
 
+	// Revue P2 (L1) — la saisie suit la borne de la page : une seule lecture de référence.
+	const VERROU = { company: { booksLockedThrough: '2026-01-31' } } as never;
+	async function modifier() {
+		const { getInvoiceSettings } = await import('$lib/features/invoices/invoices.api');
+		vi.mocked(getInvoiceSettings).mockResolvedValue({ defaultVatRecoverableAccountId: null } as never);
+		await fireEvent.click(screen.getByTestId('edit-entry'));
+		await waitFor(() => expect(screen.queryByTestId('edit-entry')).toBeNull());
+		return document.querySelector<HTMLInputElement>('input[type="date"]')!;
+	}
+
+	it('verrou lu par la fiche, lecture de *Modifier* en échec : l’avis, et la borne lue tient au champ de date', async () => {
+		const m = await societe();
+		m.mockResolvedValueOnce(VERROU);
+		await renderEntry(entry());
+		await waitFor(() => expect(m).toHaveBeenCalledTimes(1));
+		await new Promise((r) => setTimeout(r, 0));
+		m.mockRejectedValueOnce(new Error('réseau'));
+		const date = await modifier();
+		expect(m).toHaveBeenCalledTimes(2);
+		expect(await screen.findByTestId(AVIS)).toBeTruthy();
+		expect(date.min).toBe('2026-02-01');
+	});
+
+	it('les deux lectures en échec, puis Réessayer pendant la saisie : la borne arrive au champ, la saisie reste', async () => {
+		const m = await societe();
+		m.mockRejectedValueOnce(new Error('réseau')).mockRejectedValueOnce(new Error('réseau'));
+		m.mockResolvedValue(VERROU);
+		await renderEntry(entry());
+		await screen.findByTestId(AVIS);
+		const date = await modifier();
+		expect(screen.getByTestId(AVIS)).toBeTruthy();
+		expect(date.min).toBe('');
+		const libelle = document.getElementById('entry-description') as HTMLInputElement;
+		await fireEvent.input(libelle, { target: { value: 'Libellé en cours' } });
+
+		await fireEvent.click(screen.getByTestId('journal-entry-company-retry'));
+		await waitFor(() => expect(screen.queryByTestId(AVIS)).toBeNull());
+		await waitFor(() => expect(date.min).toBe('2026-02-01'));
+		expect((document.getElementById('entry-description') as HTMLInputElement).value).toBe('Libellé en cours');
+	});
+
 	it('témoin : la société lue, aucun avis', async () => {
 		await societe();
 		await renderEntry(reevaluation());
