@@ -3462,6 +3462,13 @@ describe('ReconciliationProposals — les lignes à écart (Story 101-9c, #2050)
 		return view.findByTestId('gap-panel');
 	}
 
+	/** L'aide du compte de l'écart : ce que désigne l'`aria-describedby` de son champ, ou `null`. */
+	function aideDuCompte(panneau: HTMLElement): HTMLElement | null {
+		const champ = panneau.querySelector('input[aria-autocomplete="list"]');
+		const id = champ?.getAttribute('aria-describedby');
+		return id ? document.getElementById(id) : null;
+	}
+
 	async function confirmer(view: V): Promise<void> {
 		const b = (await view.findByTestId('gap-panel-confirm')) as HTMLButtonElement;
 		await waitFor(() => expect(b.disabled).toBe(false));
@@ -3575,7 +3582,7 @@ describe('ReconciliationProposals — les lignes à écart (Story 101-9c, #2050)
 		// Le panneau ouvert, la ligne garde sa marque : seul Confirmer la retire (M15).
 		expect(within(rangee(view, 1)).getByTestId('proposal-gap-mark')).toBeTruthy();
 		await waitFor(() =>
-			expect(texte(within(panneau).getByTestId('gap-panel-hint'))).toBe(
+			expect(texte(aideDuCompte(panneau))).toBe(
 				'Compte proposé par Kesh ; vous pouvez le changer.',
 			),
 		);
@@ -3636,7 +3643,7 @@ describe('ReconciliationProposals — les lignes à écart (Story 101-9c, #2050)
 		await fireEvent.input(champ, { target: { value: '6900' } });
 		const option = (await view.findAllByRole('option')).find((o) => o.textContent?.includes('6900'));
 		await fireEvent.mouseDown(option as HTMLElement);
-		await waitFor(() => expect(within(panneau).queryByTestId('gap-panel-hint')).toBeNull());
+		await waitFor(() => expect(aideDuCompte(panneau)).toBeNull());
 		await confirmer(view);
 		await cocher(view, 1);
 		await fireEvent.click(accepter(view));

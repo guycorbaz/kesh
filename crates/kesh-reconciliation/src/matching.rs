@@ -1016,8 +1016,8 @@ mod tests {
 
     use kesh_db::entities::SupplierInvoice;
 
-    /// Une facture fournisseur ouverte de `total` (TTC), du fournisseur 60,
-    /// datée du 2026-05-10 sans échéance.
+    /// Une facture fournisseur validée, non encore réglée (état `open`), de
+    /// `total` (TTC), du fournisseur 60, datée du 2026-05-10 sans échéance.
     fn make_supplier_invoice(
         id: i64,
         total: Decimal,

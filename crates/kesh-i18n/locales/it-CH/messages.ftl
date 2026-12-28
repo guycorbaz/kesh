@@ -1772,6 +1772,9 @@ bank-import-company-load-error = Non è stato possibile caricare i conti bancari
 bank-import-company-retry = Riprova
 bank-import-list-load-error = Non è stato possibile caricare le importazioni precedenti.
 bank-import-list-retry = Riprova
+# Story 120-7b (#2301) — le nombre d'imports, sous la liste paginée.
+bank-import-list-count-one = { $count } importazione
+bank-import-list-count-other = { $count } importazioni
 
 # Story 8-2 — bank-csv + bank-profile keys
 bank-import-csv-errors-no-profile-match = Nessun profilo bancario corrisponde a questo file.
