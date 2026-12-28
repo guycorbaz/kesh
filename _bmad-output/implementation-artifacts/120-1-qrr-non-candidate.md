@@ -55,21 +55,27 @@ Une liste courte, écrite **une seule fois**. Chaque geste existe déjà et a é
 
 | Ce que le paiement est | Geste |
 |---|---|
-| **Déjà enregistré** : règlement saisi sur la fiche, ou écriture au journal | *Rattacher à une écriture existante*, rien d'autre |
-| **Cette facture, en partie ou en retard** | *Enregistrer un règlement* sur sa fiche, *Virement bancaire*, à la date du paiement (le dialogue propose le jour même) ; puis *Rattacher à une écriture existante* |
-| **Cette facture, payée en trop ou avant sa date** | *Écriture manuelle* de tout le paiement vers **2030 « Acomptes de clients »**, à la date du paiement ; puis *Enregistrer un règlement* sur la fiche, *Espèces ou autre compte*, par ce compte, au plus tôt à la date de la facture. Le surplus reste au 2030 : vous le devez au client. Pour un petit surplus, *Régler des factures…* suffit, dans la limite de l'écart admis |
+| **Un paiement déjà enregistré** | *Rattacher à une écriture existante*. S'il n'y est pas proposé (autre montant, autre compte), n'écrivez rien de plus : annulez le règlement depuis la fiche (\S annuler-reglement), puis suivez la ligne qui convient |
+| **Cette facture, en partie ou en retard** | *Enregistrer un règlement* sur sa fiche, par *Virement bancaire* sur le compte qui a reçu l'argent, à la date du paiement ; puis *Rattacher à une écriture existante* |
+| **Cette facture, à un petit écart près** | *Régler des factures…* (conditions : \S reglement-groupe) |
+| **Cette facture, payée nettement en trop, ou avant sa date** | *Écriture manuelle* de tout le paiement vers **2030 « Acomptes de clients »** ; puis *Enregistrer un règlement* sur la fiche, par *Espèces ou autre compte* et ce compte 2030, à la date du paiement, ou à celle de la facture si elle est postérieure. Le surplus reste au 2030 : vous le devez au client |
 | **Plusieurs factures d'un seul virement** | *Régler des factures…* |
-| **Une autre facture, avec une ancienne référence** (ordre permanent) | la régler comme ci-dessus ; si elle n'existe pas encore, paiement au 2030, puis règlement par ce compte une fois la facture validée ; si la somme n'est jamais facturée, *Écriture manuelle* vers le compte de produit. Faites corriger la référence par le client |
-| **Un vrai double paiement** | *Écriture manuelle* vers le 2030, jusqu'au remboursement ou à l'imputation sur une autre facture |
-| **Une facture au reste soldé sans paiement** (perte, escompte, frais, arrondi) | *Annuler le solde* sur la fiche, puis régler la facture. Si Kesh refuse parce que l'exercice est clos, voyez avec votre comptable |
-| **Une facture annulée** | contrôler d'abord le journal : si le paiement y est, *Rattacher à une écriture existante* ; sinon, *Écriture manuelle* vers le 2030 |
-| **Une facture en brouillon** | la valider, recharger la page, puis suivre les lignes ci-dessus |
+| **Une autre facture, avec une ancienne référence** (ordre permanent) | suivez pour cette autre facture la ligne qui convient, et faites corriger la référence par le client |
+| **Une facture pas encore émise** | *Écriture manuelle* vers le 2030 ; réglez la facture par ce compte une fois validée |
+| **Une somme que vous ne facturez pas** | *Écriture manuelle* vers le compte de produit qui convient |
+| **Un double paiement, ou une facture annulée** | *Écriture manuelle* vers le 2030, jusqu'au remboursement ou à l'imputation sur une autre facture |
+| **Une facture au reste soldé sans paiement** | *Annuler le solde* sur la fiche (\S annuler-reglement), puis suivez la ligne qui convient |
+| **Une facture en brouillon** | validez-la, rechargez la page, puis suivez la ligne qui convient |
+
+La première ligne passe avant toutes les autres : le manuel le dit en tête de liste (« Contrôlez d'abord que le paiement n'est pas déjà enregistré »).
 
 Relu au code et au manuel :
 - le **2030** est déjà le compte que le manuel nomme pour le trop-perçu d'un client (`reconciliation-bancaire.tex:246`, `% R1243`) : passif à court terme, à créer, car les plans livrés ne l'ont pas. Le manuel y renvoie, il ne le redit pas ;
 - `settle_invoice` accepte par `InternalAccount` tout compte actif et imputable en CHF autre que la créance (`invoice_settlements_write.rs:256`) ; il refuse un montant au-delà du reste dû et des frais de rappel, et le dialogue une date antérieure à celle de la facture (`SettleInvoiceDialog.svelte:237`) ;
 - *Régler des factures…* refuse une facture **seule** au montant exact (`single_invoice_refusal`, `grouped_settlements.rs:664`) et une facture datée de plus d'un jour après le paiement : il n'est donc conseillé ni pour un paiement tardif, ni pour un paiement anticipé ;
-- le rattachement ne contrôle pas la date du règlement : c'est à l'utilisateur de saisir celle du paiement.
+- le rattachement ne contrôle pas la date du règlement : c'est à l'utilisateur de saisir celle du paiement, le dialogue proposant le jour même ;
+- il ne propose qu'un règlement par virement **sur le même compte bancaire**, égal au paiement ou inférieur de 5 centimes au plus, et une écriture que si son montant est exact (`reconciliation_link.rs:155-196`). Un règlement borné au reste dû pour un client qui a payé plus, ou un virement saisi facture par facture, n'y figure donc pas : passer alors une écriture manuelle compterait la banque deux fois, d'où l'annulation d'abord ;
+- les refus d'annulation (exercice clos, période verrouillée, compte clos) et leurs remèdes sont déjà au manuel, `sec:annuler-reglement` : la liste y renvoie.
 
 ## Critères d'acceptation
 
@@ -149,7 +155,7 @@ Relu au code et au manuel :
 
 - **T-a (la reproduction)** : facture de 1000, crédit de 400 portant sa QRR (`build_qrr`), règle qui correspond. Aujourd'hui, la règle est proposée et s'accepte. Attendu : aucune candidate, avis `open` ; l'acceptation est refusée avec la raison neuve, aucune écriture, transaction en attente.
 - **T-b** : un cas par état et motif : supérieur (de **plus** de 5 centimes, sinon `invoice_slightly_overpaid` masque déjà), tardif, anticipé, soldée par règlement, soldée par *Solder le reste*, annulée, brouillon (numéro nul), dévalidée ; QRR dans `end_to_end_id` ; QRR avec blancs.
-- **T-c** : facture émise ailleurs, par la QRR de l'original (écrite avec et sans blancs), puis par la QRR de Kesh ; QRR d'original de forme Kesh dont l'identifiant est celui d'une autre facture : c'est la facture externe qui est désignée.
+- **T-c** : facture émise ailleurs, d'un montant **différent** du paiement (candidate, elle masquerait déjà la règle et le test ne serait pas rouge), par la QRR de l'original (écrite avec et sans blancs), puis par la QRR de Kesh ; QRR d'original de forme Kesh dont l'identifiant est celui d'une autre facture : c'est la facture externe qui est désignée.
 - **T-d** : les témoins de l'AC-10, un par ligne de la table. Chacun vérifie que la règle est proposée **et** acceptée, sans quoi il passerait à vide ; la devise et le montant nul se vérifient selon l'AC-10. Pour « autre société », la QRR porte **une autre société** et un identifiant de facture qui existe **dans la société courante** : sinon le filtre SQL cacherait la mutation.
 - **T-e** : deuxième facture du montant exact du paiement : proposée, sans avis, et elle s'accepte ; la règle reste refusée.
 - **T-f** : sur la transaction de T-a, l'écriture manuelle passe ; sur une autre, l'éclatement.
@@ -227,6 +233,7 @@ Aucune question ouverte. Q1 (ordre permanent portant l'ancienne référence d'un
 | 2026-12-28 | Rédaction (Opus 5.6). Prémisse confirmée à la lecture du code ; aucun test exécuté. |
 | 2026-12-28 | Validation, passe 1 (complète) : 0 CRITICAL, 0 HIGH, 4 MEDIUM, 7 LOW, tous remédiés. Paiement anticipé séparé du tardif, reste soldé en perte distingué du double paiement, parcours complets jusqu'au règlement, AC-10 satisfaisable ; textes écrits dans les quatre langues. |
 | 2026-12-28 | Validation, passe 2 (ciblée) : 0 CRITICAL, 0 HIGH, 4 MEDIUM, 8 LOW, tous remédiés. **Premier recyclage** : les quatre MEDIUM viennent des textes et parcours de la passe 1. **Variante simple** retenue : l'avis dit le fait et l'état, sans diagnostic ni geste ; les cas vont au manuel, une fois ; un seul compte, le 2030 déjà nommé au manuel, remplace le compte d'attente et l'éclatement. Q1 tranchée par Guy (D6). |
+| 2026-12-28 | Validation, passe 3 (complète) : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 4 LOW, texte seul, tous remédiés. La liste des gestes tient en une ligne par cas ; un règlement déjà saisi qui ne se rattache pas s'annule d'abord. |
 
 ## Dev Agent Record
 

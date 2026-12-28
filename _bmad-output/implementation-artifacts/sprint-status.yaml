@@ -2087,7 +2087,7 @@ development_status:
   # Epic 120 — Bugs, vague 2 (kickoff 2026-12-28), v0.32.0, sans migration ; objectif de Guy : sous 700 issues ouvertes ;
   # deux bugs compliqués (#2092, #2273) ; fichier epic-120-bugs-vague-2.md ; branche epic/120-bugs, sur l'assemblage de la 0.32.0.
   epic-120: in-progress
-  120-1-qrr-non-candidate: backlog
+  120-1-qrr-non-candidate: in-progress
   120-2-envoi-detache: in-progress
   120-3-facture-client: in-progress
   120-4a-fournisseurs-et-champs-coupes: backlog
