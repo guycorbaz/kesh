@@ -49,6 +49,7 @@ vi.mock("$lib/shared/utils/api-client", async (importOriginal) => {
   };
 });
 
+const pauseMock = vi.fn();
 const getInvoiceMock = vi.fn();
 const validateMock = vi.fn();
 const deleteMock = vi.fn();
@@ -76,7 +77,7 @@ vi.mock("$lib/features/bank-accounts/bank-accounts.api", () => ({
 }));
 vi.mock("$lib/features/reminders/reminders.api", () => ({
   listReminderHistory: vi.fn(async () => []),
-  pauseDunning: vi.fn(),
+  pauseDunning: (id: number, req: unknown) => pauseMock(id, req),
   resumeDunning: vi.fn(),
 }));
 vi.mock("$lib/features/projects/projects.api", () => ({
@@ -341,4 +342,72 @@ describe("fiche facture — « Valider » : l'ancien refus ne reste pas à la r�
     await ouvrirV(r);
     expect(r.queryByTestId(d.erreur)).toBeNull();
   });
+});
+
+// Story 120-3 (#2276) — la fenêtre ne se ferme pas pendant l'envoi : un échec s'y lit, motif gardé.
+// Le clic au dehors se prouve en Playwright : jsdom rend mal les événements de pointeur qu'il lit.
+describe("fiche facture — « Suspendre les rappels » pendant l'envoi (120-3, #2276)", () => {
+  const confirm = "dunning-pause-confirm";
+  const motif = (r: Rendered) => r.getByTestId("dunning-pause-note") as HTMLTextAreaElement;
+  const croix = (r: Rendered) =>
+    r
+      .getByTestId(confirm)
+      .closest('[data-slot="dialog-content"]')
+      ?.querySelector('[data-slot="dialog-close"]') ?? null;
+
+  beforeEach(() => {
+    pauseMock.mockReset();
+    auth.currentUser = { role: "Comptable", username: "u", userId: "1" };
+    getInvoiceMock.mockResolvedValue(invoice("validated"));
+  });
+
+  for (const [nom, erreur] of [
+    ["500", { code: "INTERNAL_ERROR", status: 500, message: "Erreur interne." }],
+    ["réseau", { code: "NETWORK_ERROR", status: 0, message: "Serveur injoignable." }],
+  ] as const) {
+    it(`${nom} : ni Échap ni croix pendant l'envoi ; l'échec se lit, le motif reste ; Échap ferme ensuite et le bouton rouvre (mutations : une propriété retirée)`, async () => {
+      let refuser: (e: unknown) => void = () => {};
+      pauseMock.mockReturnValueOnce(new Promise((_, rej) => (refuser = rej)));
+      const r = render(Page);
+      await fireEvent.click(await r.findByTestId("dunning-pause-button"));
+      await r.findByTestId(confirm);
+      expect(croix(r)).not.toBeNull();
+      await fireEvent.input(motif(r), { target: { value: "Litige" } });
+      await fireEvent.click(r.getByTestId(confirm));
+      await waitFor(() =>
+        expect((r.getByTestId(confirm) as HTMLButtonElement).disabled).toBe(true),
+      );
+      await fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+      await new Promise((done) => setTimeout(done, 30));
+      expect(r.queryByTestId(confirm)).not.toBeNull();
+      expect(croix(r)).toBeNull();
+      expect(motif(r).disabled).toBe(true);
+
+      refuser(erreur);
+      await waitFor(() => expect(motif(r).disabled).toBe(false));
+      const contenu = r.getByTestId(confirm).closest('[data-slot="dialog-content"]');
+      expect(contenu?.textContent).toContain(erreur.message);
+      expect(motif(r).value).toBe("Litige");
+      expect(croix(r)).not.toBeNull();
+
+      await fermerParEchap(r, confirm);
+      await fireEvent.click(r.getByTestId("dunning-pause-button"));
+      await r.findByTestId(confirm);
+      expect(motif(r).value).toBe("");
+      expect(document.body.textContent).not.toContain(erreur.message);
+    });
+  }
+
+  for (const [code, status] of [
+    ["OPTIMISTIC_LOCK_CONFLICT", 409],
+    ["INVOICE_NOT_PAUSED", 422],
+  ] as const) {
+    it(`${status} ${code} : la fenêtre se ferme, comme avant`, async () => {
+      pauseMock.mockRejectedValueOnce({ code, status, message: "Refus." });
+      const r = render(Page);
+      await fireEvent.click(await r.findByTestId("dunning-pause-button"));
+      await fireEvent.click(await r.findByTestId(confirm));
+      await waitFor(() => expect(r.queryByTestId(confirm)).toBeNull());
+    });
+  }
 });

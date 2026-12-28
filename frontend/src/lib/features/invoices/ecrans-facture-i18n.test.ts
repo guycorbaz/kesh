@@ -6,11 +6,13 @@
  * Garde sur la source : le relevé est une LISTE FERMÉE des chaînes que l'issue et la fiche
  * citent (recomptées par `grep -nP '>\s*[A-ZÉÈ][^<>{}]{2,40}\s*<'` sur les trois fichiers), cherchées
  * comme TEXTE DE BALISE (`>texte<`) ; les commentaires sont retirés avant la recherche.
- * Angle mort écrit : une chaîne hors de cette liste (« Identifiant de facture
- * invalide », messages d'erreur construits en script) n'est pas couverte (hors fiche).
+ * Story 120-3 (#2202) : les messages construits en script ont leur propre liste fermée, cherchée
+ * dans la source une fois retirés les commentaires et les replis d'`i18nMsg`.
+ * Angle mort écrit : une chaîne hors de ces listes n'est pas couverte.
  */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
+import { findCallSites, masquerCommentaires, readFallback } from '$lib/shared/i18n-literal-reader.js';
 import { catalogueDe, releveDesReplis, sourcesDesDossiers } from '$lib/shared/i18n-repli-catalogue';
 
 const RACINE_FTL = '../crates/kesh-i18n/locales';
@@ -123,4 +125,50 @@ describe('titre « Lignes » du formulaire (#2048)', () => {
 		expect(src).toMatch(/<h2 class="mb-2 text-lg font-semibold">\s*\{i18nMsg\('invoice-form-lines-title'/);
 		expect(src).not.toMatch(/<h3 class="mb-2 text-lg font-semibold">/);
 	});
+});
+
+// Story 120-3 (#2202) — les messages posés par le script. Le repli d'`i18nMsg` porte souvent le texte
+// même qu'on cherche : il se retire d'abord.
+const EN_DUR_DANS_LES_SCRIPTS = [
+	'Identifiant de facture invalide',
+	'Erreur lors de la suppression',
+	'Configurez les comptes par défaut',
+	'Demandez à votre administrateur de configurer',
+	'Erreur lors de la validation',
+	'Erreur de chargement des produits',
+	'Rechercher un contact…'
+];
+
+/** La source sans ses commentaires ni le repli littéral de chaque `i18nMsg`. */
+function sansCommentairesNiReplis(texte: string): string {
+	// Mêmes longueurs : les positions rendues par le lecteur restent justes.
+	const source = masquerCommentaires(texte.replace(/<!--[\s\S]*?-->/g, (c) => ' '.repeat(c.length)));
+	const out = source.split('');
+	for (const site of findCallSites(source)) {
+		const debut = site.afterFirstArg;
+		const repli = readFallback(source, debut);
+		if (debut === null || repli?.kind !== 'literal') continue;
+		for (let i = debut; i < repli.end; i++) out[i] = ' ';
+	}
+	return out.join('');
+}
+const enDurDansLeScript = (texte: string) => {
+	const src = sansCommentairesNiReplis(texte);
+	return EN_DUR_DANS_LES_SCRIPTS.filter((t) => src.includes(t));
+};
+
+describe('écrans de facture : aucun message de script en dur (120-3, #2202)', () => {
+	it('sonde : un littéral est vu, un repli et un commentaire ne le sont pas', () => {
+		const t = 'Erreur lors de la suppression';
+		expect(enDurDansLeScript(`<script>x = '${t}';</script>`)).toEqual([t]);
+		expect(enDurDansLeScript(`<script>x = i18nMsg('c', '${t}');</script>`)).toEqual([]);
+		expect(enDurDansLeScript(`<script>x = i18nMsg('c', '${t}') ?? '${t}';</script>`)).toEqual([t]);
+		expect(enDurDansLeScript(`<script>\n// ${t}\n</script><!-- ${t} -->`)).toEqual([]);
+	});
+
+	for (const f of [...FICHIERS, ...PICKERS]) {
+		it(`${f} : aucun des sept textes hors d'un repli`, () => {
+			expect(enDurDansLeScript(readFileSync(f, 'utf8'))).toEqual([]);
+		});
+	}
 });

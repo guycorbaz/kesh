@@ -2105,6 +2105,48 @@ describe('InvoiceForm — ligne de commentaire (Story 49-1c)', () => {
 		expect(sent.lines[1]).toEqual({ lineType: 'heading', description: 'Travaux' });
 	});
 
+	// Story 120-3 (#1465) — un titre de section n'est pas un commentaire : nommé tel, en lecture
+	// seule, avec la marche à suivre. Son type au renvoi ne change pas (test ci-dessus).
+	it('un titre de section est nommé tel, en lecture seule, et dit de le supprimer ; supprimé, l’envoi part sans lui (mutation : rangée de commentaire commune)', async () => {
+		updateInvoiceMock.mockResolvedValue({ id: 7 });
+		const brouillon = {
+			...invoiceWith([null]),
+			lines: [line(1, null), { ...commentaire(2, 'Travaux'), lineType: 'heading' }],
+		} as unknown as InvoiceResponse;
+		const { container, getByTestId, queryByTestId } = render(InvoiceForm, { invoice: brouillon });
+		await settle();
+		expect(commentFields(container)).toHaveLength(0);
+		const titre = getByTestId('invoice-line-heading') as HTMLTextAreaElement;
+		expect(titre.getAttribute('aria-label')).toBe('Titre de section — ligne 2');
+		expect(titre.readOnly).toBe(true);
+		expect(titre.value).toBe('Travaux');
+		expect(titre.getAttribute('placeholder')).toBeNull();
+		const phrase = getByTestId('invoice-line-heading-unsupported');
+		expect(phrase.textContent?.trim()).toBe(
+			'Kesh ne sait pas encore enregistrer un titre de section : supprimez cette ligne.',
+		);
+		expect(titre.getAttribute('aria-describedby')).toBe(phrase.id);
+
+		await fireEvent.click(getByTestId('invoice-line-remove-1'));
+		await settle();
+		expect(queryByTestId('invoice-line-heading')).toBeNull();
+		await fireEvent.click(getByTestId('create-invoice-button'));
+		await settle();
+		const sent = updateInvoiceMock.mock.calls[0][1] as { lines: { lineType: string }[] };
+		expect(sent.lines.map((l) => l.lineType)).toEqual(['priced']);
+	});
+
+	it('témoin : un commentaire reste modifiable, sans la phrase du titre', async () => {
+		const { container, queryByTestId } = render(InvoiceForm, {
+			invoice: brouillonAvecCommentaire(),
+		});
+		await settle();
+		const [champ] = commentFields(container);
+		expect(champ.readOnly).toBe(false);
+		expect(champ.getAttribute('placeholder')).toContain('Texte imprimé');
+		expect(queryByTestId('invoice-line-heading-unsupported')).toBeNull();
+	});
+
 	it('AC3 — taux désactivé : le refus ne nomme que la ligne chiffrée, jamais le commentaire', async () => {
 		const brouillon = {
 			...invoiceWith([null]),
@@ -2858,5 +2900,20 @@ describe('InvoiceForm — création : une réponse perdue (75-2, #1354)', () => 
 			expect(champ.value).toBe('Client');
 			expect(valeurs(form)).toEqual(avant);
 		});
+	});
+});
+
+// Story 120-3 (#2047) — les trois champs d'une ligne chiffrée ont un nom accessible, avec leur rang.
+describe('InvoiceForm — nom accessible des champs d’une ligne (120-3, #2047)', () => {
+	it('description, quantité et prix unitaire de chaque ligne (mutation : `aria-label` retiré, rang oublié)', async () => {
+		const { getByRole } = render(InvoiceForm, { invoice: invoiceWith([null, null]) });
+		await settle();
+		for (const n of [1, 2]) {
+			const champ = (nom: string) =>
+				getByRole('textbox', { name: `${nom}, ligne ${n}` }) as HTMLInputElement;
+			expect(champ('Description').value).toBe(`Ligne ${n}`);
+			expect(champ('Quantité').value).toBe('1');
+			expect(champ('Prix unitaire').value).toBe('100.00');
+		}
 	});
 });
