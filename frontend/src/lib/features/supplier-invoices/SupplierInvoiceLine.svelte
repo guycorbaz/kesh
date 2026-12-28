@@ -188,6 +188,7 @@
 					data-testid="supplier-invoice-line-qty"
 					inputmode="decimal"
 					bind:value={line.quantity}
+					oninput={onAmountInput}
 				/>
 			</label>
 		{/if}
