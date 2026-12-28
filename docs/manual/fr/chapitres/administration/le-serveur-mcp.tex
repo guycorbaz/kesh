@@ -163,14 +163,13 @@ Supprimez la ligne~: le serveur revient à ses réglages par défaut, désactiv�
 \begin{lstlisting}[language=bash]
 docker compose exec mariadb mariadb -uroot -p
 \end{lstlisting}
-    \item Choisissez la base de Kesh, nommée à la fin de \texttt{DATABASE\_URL}, puis affichez les sociétés et leurs réglages~:
+    \item Choisissez la base de Kesh, nommée à la fin de \texttt{DATABASE\_URL}, puis affichez les réglages~:
 \begin{lstlisting}[language=SQL]
 USE <base de Kesh>;
-SELECT id, name FROM companies;
 SELECT * FROM mcp_server_settings;
 \end{lstlisting}
     \item Copiez ce relevé dans un fichier, pour ressaisir vos réglages plus tard.
-    \item Supprimez la ligne de votre société. Son numéro est la colonne \texttt{id} du premier résultat~:
+    \item Supprimez la ligne de votre société. Son numéro est dans la colonne \texttt{company\_id} du relevé~:
 \begin{lstlisting}[language=SQL]
 DELETE FROM mcp_server_settings WHERE company_id = <numéro de la société>;
 \end{lstlisting}

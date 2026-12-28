@@ -237,6 +237,7 @@ gardes : `crates/kesh-api/tests/{textes_coherents.rs,mcp_matrice_manuel.rs}`. Au
 - 2026-12-28 : **développement (Opus 5.6)**, avec l'autre fiche du chapitre ; `origin/main` (v0.31.0) fusionné, relecture au code, chapitre réécrit. Fiche en `review`, revue à lancer.
 - 2026-12-28 : **revue de code P1 (Opus 5.6, complète) 0/0/3/10** (CRITICAL/HIGH/MEDIUM/LOW), pour les deux fiches ; prémisses relues au code, corrigées en un lot de texte. Rapport : `kesh-gate-logs/rel032/e120/77-22-revue-p1.md`. M-1 : le `405` d'un serveur désactivé en tête du tableau des erreurs. M-2 : ce que l'agent lit des règlements. M-3 : une clé d'API `read-write` peut aussi modifier les livres. L-1 à L-9 corrigés ; L-10 : fiche 77-22b.
 - 2026-12-28 : **revue de code P2 (Sonnet 5.6, ciblée) 0/0/0/6**, les six LOW corrigés en un lot de texte. Rapport : `kesh-gate-logs/rel032/e120/77-22-revue-p2.md`.
+- 2026-12-28 : la garde G18 (une installation, une société) refuse la requête sur la table des sociétés ajoutée par L-2 de la revue P1 ; requête retirée, le numéro se lit dans `company_id` du relevé des réglages.
 
 ## Dev Agent Record
 
