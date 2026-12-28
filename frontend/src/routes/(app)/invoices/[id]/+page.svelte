@@ -458,6 +458,8 @@
 	// Story 67-1b (D30) — annuler un rappel (Administrateur).
 	let reminderCancelTarget = $state<ReminderResponse | null>(null);
 	let reminderCancelSubmitting = $state(false);
+	/** Story 120-3 — vrai pendant le seul envoi : il retient la fenêtre, la relecture non. */
+	let reminderCancelSending = $state(false);
 	let reminderCancelError = $state('');
 	/** Code du refus de l'annulation (`null` hors refus de l'API) : le bloc des règlements ne se rattache qu'à `REMINDER_FEE_COLLECTED`. */
 	let reminderCancelErrorCode = $state<string | null>(null);
@@ -471,14 +473,17 @@
 	async function confirmCancelReminder() {
 		if (!invoice || !reminderCancelTarget || reminderCancelSubmitting) return;
 		reminderCancelSubmitting = true;
+		reminderCancelSending = true;
 		reminderCancelError = '';
 		reminderCancelErrorCode = null;
 		try {
 			await cancelReminder(invoice.id, reminderCancelTarget.id);
+			reminderCancelSending = false;
 			reminderCancelTarget = null;
 			notifySuccess(i18nMsg('reminders-cancel-done', 'Rappel annulé.'));
 			await rereadAfterGesture();
 		} catch (err) {
+			reminderCancelSending = false;
 			reminderCancelErrorCode = isApiError(err) ? err.code : null;
 			reminderCancelError = isApiError(err)
 				? err.message
@@ -518,6 +523,8 @@
 	 */
 	let cancelWriteOffWithoutVat = $state(false);
 	let cancelSubmitting = $state(false);
+	/** Story 120-3 — vrai pendant le seul envoi : il retient la fenêtre, les relectures non. */
+	let cancelSending = $state(false);
 	let cancelError = $state('');
 
 	/**
@@ -597,11 +604,13 @@
 	async function confirmCancelSettlement() {
 		if (!invoice || !cancelTarget) return;
 		cancelSubmitting = true;
+		cancelSending = true;
 		cancelError = '';
 		// Lu AVANT l'`await` : la cible est remise à `null` ensuite.
 		const wasWriteOff = cancelTarget.settlementType === 'write_off';
 		try {
 			const res = await cancelInvoiceSettlement(invoice.id, cancelTarget.id);
+			cancelSending = false;
 			invoice = garderLaVente(res.invoice);
 			clearSettleNotice();
 			// Story 87-6a2 (remédiation P1, contrat de 87-6a1 M-3) : les avertissements de l'annulation
@@ -625,6 +634,7 @@
 			cancelTarget = null;
 			await loadSettlements();
 		} catch (err) {
+			cancelSending = false;
 			// Revue P1 de la 63-1 (L4) : un verrou posé entre la lecture et le clic se dit comme la fiche.
 			cancelError = isApiError(err)
 				? cancelRefusalMessage(err, (through) => settlementCancelTailMessage('PERIOD_LOCKED', through))
@@ -2479,7 +2489,7 @@
 	<Dialog.Root
 		open={reminderCancelTarget !== null}
 		onOpenChange={(o) => {
-			if (!o && !reminderCancelSubmitting) {
+			if (!o && !reminderCancelSending) {
 				reminderCancelTarget = null;
 				reminderCancelError = '';
 			}
@@ -2487,9 +2497,9 @@
 	>
 		<!-- Story 120-3 (#2276) : pendant l'envoi, rien ne ferme : le refus ne se lit qu'ici. -->
 		<Dialog.Content
-			escapeKeydownBehavior={reminderCancelSubmitting ? 'ignore' : 'close'}
-			interactOutsideBehavior={reminderCancelSubmitting ? 'ignore' : 'close'}
-			showCloseButton={!reminderCancelSubmitting}
+			escapeKeydownBehavior={reminderCancelSending ? 'ignore' : 'close'}
+			interactOutsideBehavior={reminderCancelSending ? 'ignore' : 'close'}
+			showCloseButton={!reminderCancelSending}
 		>
 			<Dialog.Header>
 				<Dialog.Title>
@@ -2551,7 +2561,7 @@
 			<Dialog.Footer>
 				<Button
 					variant="outline"
-					disabled={reminderCancelSubmitting}
+					disabled={reminderCancelSending}
 					data-testid="reminder-cancel-back"
 					onclick={() => {
 						reminderCancelTarget = null;
@@ -3008,9 +3018,9 @@
 	>
 		<!-- Story 120-3 (#2276) : pendant l'envoi, rien ne ferme : le refus ne se lit qu'ici. -->
 		<Dialog.Content
-			escapeKeydownBehavior={cancelSubmitting ? 'ignore' : 'close'}
-			interactOutsideBehavior={cancelSubmitting ? 'ignore' : 'close'}
-			showCloseButton={!cancelSubmitting}
+			escapeKeydownBehavior={cancelSending ? 'ignore' : 'close'}
+			interactOutsideBehavior={cancelSending ? 'ignore' : 'close'}
+			showCloseButton={!cancelSending}
 		>
 			<Dialog.Header>
 				<Dialog.Title>
@@ -3043,7 +3053,7 @@
 			<Dialog.Footer>
 				<!-- « Retour » et non « Annuler » : à côté d'« Annuler le règlement »,
 				     le mot serait ambigu. -->
-				<Button variant="outline" disabled={cancelSubmitting} onclick={() => (cancelTarget = null)}>
+				<Button variant="outline" disabled={cancelSending} onclick={() => (cancelTarget = null)}>
 					{i18nMsg('common-back', 'Retour')}
 				</Button>
 				<Button
