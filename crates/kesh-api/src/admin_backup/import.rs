@@ -1083,6 +1083,26 @@ mod tests {
         }
     }
 
+    /// Story 120-7a (#2284) — le message cite le nom sans caractère de sens
+    /// d'écriture, `/` gardé, dans les trois refus qui nomment une entrée.
+    #[test]
+    fn le_nom_d_une_entree_refusee_se_lit_dans_l_ordre() {
+        for (format, entree, cite) in [
+            (2, "files/facture\u{202E}fdp.exe", ": files/facturefdp.exe"),
+            (1, "facture\u{202E}fdp.exe", ": facturefdp.exe"),
+            (1, "data/x/\u{202E}y.ndjson", ": data/x/y.ndjson"),
+        ] {
+            let f = Fabrique {
+                format,
+                entrees: vec![(entree.into(), b"x".to_vec())],
+                ..Fabrique::default()
+            };
+            let m = message(parse(f.fabriquer()).unwrap_err());
+            assert!(m.contains(cite), "format {format} : {m:?}");
+            assert!(!m.contains('\u{202E}'), "format {format} : {m:?}");
+        }
+    }
+
     /// AC6 — un sous-dossier sous `files/` est refusé.
     #[test]
     fn format_2_sous_dossier_refuse() {
