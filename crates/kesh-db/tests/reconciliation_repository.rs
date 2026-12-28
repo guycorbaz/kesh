@@ -2766,3 +2766,159 @@ async fn a_supplier_invoice_entered_long_after_the_payment_is_a_candidate(pool: 
     .unwrap();
     assert_eq!(ids_of(&rows), vec![id]);
 }
+
+// ---------------------------------------------------------------------------
+// Story 116-1 (#223) — un loyer daté jusqu'à un mois après le paiement est proposé
+// ---------------------------------------------------------------------------
+
+#[path = "support/loyer.rs"]
+mod loyer;
+
+/// Le décor : une société, un client, une écriture de vente partagée.
+struct Bailleur {
+    company_id: i64,
+    contact_id: i64,
+    je_id: i64,
+}
+
+async fn bailleur(pool: &MySqlPool) -> Bailleur {
+    let company_id = create_test_company(pool, "Bailleur").await;
+    let user_id = create_test_user(pool, "alice", company_id).await;
+    let contact_id = create_test_contact(pool, company_id, user_id, "Locataire").await;
+    let fy_id = insert_fake_fiscal_year(pool, company_id).await;
+    let je_id = insert_fake_journal_entry(pool, company_id, fy_id).await;
+    Bailleur {
+        company_id,
+        contact_id,
+        je_id,
+    }
+}
+
+async fn facture_datee(pool: &MySqlPool, b: &Bailleur, date: NaiveDate, montant: Decimal) -> i64 {
+    insert_test_invoice(
+        pool,
+        b.company_id,
+        b.contact_id,
+        date,
+        montant,
+        "validated",
+        Some(b.je_id),
+        None,
+    )
+    .await
+}
+
+/// Les factures proposées pour un paiement de `montant` daté `d`.
+async fn proposees(pool: &MySqlPool, b: &Bailleur, d: NaiveDate, montant: Decimal) -> Vec<i64> {
+    reconciliation_repo::find_unpaid_invoices_for_window(
+        pool,
+        b.company_id,
+        InvoiceDateWindow::for_payment_date(d),
+        montant,
+        dec!(0.05),
+    )
+    .await
+    .expect("proposition")
+    .iter()
+    .map(|c| c.invoice.id)
+    .collect()
+}
+
+fn jour(y: i32, m: u32, d: u32) -> NaiveDate {
+    NaiveDate::from_ymd_opt(y, m, d).expect("date valide")
+}
+
+#[sqlx::test(migrations = "./test-schema")]
+async fn loyer_a_un_mois_propose(pool: MySqlPool) {
+    let b = bailleur(&pool).await;
+    let loyer = facture_datee(&pool, &b, jour(2027, 1, 1), dec!(1500)).await;
+    loyer::en_loyer(&pool, loyer).await;
+    for d in [jour(2026, 12, 1), jour(2026, 12, 27), jour(2026, 12, 31)] {
+        assert_eq!(
+            proposees(&pool, &b, d, dec!(1500)).await,
+            vec![loyer],
+            "{d}"
+        );
+    }
+}
+
+#[sqlx::test(migrations = "./test-schema")]
+async fn loyer_a_un_mois_et_un_jour_ecarte(pool: MySqlPool) {
+    let b = bailleur(&pool).await;
+    let loyer = facture_datee(&pool, &b, jour(2027, 1, 1), dec!(1500)).await;
+    loyer::en_loyer(&pool, loyer).await;
+    assert!(
+        proposees(&pool, &b, jour(2026, 11, 30), dec!(1500))
+            .await
+            .is_empty()
+    );
+}
+
+/// M3 — ni une facture ordinaire, ni un décompte de charges.
+#[sqlx::test(migrations = "./test-schema")]
+async fn facture_ordinaire_a_deux_jours_ecartee(pool: MySqlPool) {
+    let b = bailleur(&pool).await;
+    facture_datee(&pool, &b, jour(2027, 1, 1), dec!(1500)).await;
+    let decompte = facture_datee(&pool, &b, jour(2027, 1, 1), dec!(1500)).await;
+    loyer::lier_a_un_bail(&pool, decompte, "statement").await;
+    assert!(
+        proposees(&pool, &b, jour(2026, 12, 30), dec!(1500))
+            .await
+            .is_empty()
+    );
+    assert_eq!(
+        proposees(&pool, &b, jour(2026, 12, 31), dec!(1500))
+            .await
+            .len(),
+        2
+    );
+}
+
+/// M2b — un loyer soumis à la TVA garde un jour ; un loyer exonéré codé s'anticipe.
+#[sqlx::test(migrations = "./test-schema")]
+async fn loyer_imposable_a_dix_jours_non_propose(pool: MySqlPool) {
+    let b = bailleur(&pool).await;
+    let imposable = facture_datee(&pool, &b, jour(2027, 1, 1), dec!(1500)).await;
+    loyer::en_loyer_imposable(&pool, imposable).await;
+    let exonere = facture_datee(&pool, &b, jour(2027, 1, 1), dec!(1500)).await;
+    loyer::en_loyer_exonere_code(&pool, exonere).await;
+    assert_eq!(
+        proposees(&pool, &b, jour(2026, 12, 22), dec!(1500)).await,
+        vec![exonere]
+    );
+}
+
+/// AC-5 — décembre encore ouvert passe avant janvier, payé le 27 décembre.
+#[sqlx::test(migrations = "./test-schema")]
+async fn decembre_ouvert_passe_avant_janvier(pool: MySqlPool) {
+    let b = bailleur(&pool).await;
+    let janvier = facture_datee(&pool, &b, jour(2027, 1, 1), dec!(1500)).await;
+    loyer::en_loyer(&pool, janvier).await;
+    let decembre = facture_datee(&pool, &b, jour(2026, 12, 1), dec!(1500)).await;
+    loyer::en_loyer(&pool, decembre).await;
+    assert_eq!(
+        proposees(&pool, &b, jour(2026, 12, 27), dec!(1500)).await,
+        vec![decembre, janvier]
+    );
+}
+
+/// La lecture jumelle, qui retient la règle d'affectation, voit le même loyer.
+#[sqlx::test(migrations = "./test-schema")]
+async fn loyer_anticipe_trop_paye_de_trois_centimes_lu(pool: MySqlPool) {
+    let b = bailleur(&pool).await;
+    let loyer = facture_datee(&pool, &b, jour(2027, 1, 1), dec!(1500)).await;
+    loyer::en_loyer(&pool, loyer).await;
+    let lus = reconciliation_repo::find_invoices_slightly_overpaid_for_window(
+        &pool,
+        b.company_id,
+        InvoiceDateWindow::for_payment_date(jour(2026, 12, 22)),
+        dec!(1500.03),
+        dec!(0.05),
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        lus.iter().map(|c| c.invoice.id).collect::<Vec<_>>(),
+        vec![loyer]
+    );
+}
