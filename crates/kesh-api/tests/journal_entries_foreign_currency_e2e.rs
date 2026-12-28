@@ -729,6 +729,88 @@ async fn put_changement_de_compte_d_une_ligne(pool: MySqlPool) {
     }
 }
 
+/// Story 120-8 (#1297) — après la reprise d'un cours **par la route**
+/// (`rates/reset`), une ligne inchangée garde son cours, une ligne modifiée à
+/// l'ancien cours `afc` est refusée et le cours neuf passe.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn put_apres_reprise_d_un_cours_par_la_route(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    // La valeur publiée par la source (table système).
+    sqlx::query(
+        "INSERT INTO _kesh_fetched_exchange_rates (source, currency, kind, rate_date, \
+         rate_per_unit, published_unit, published_rate, source_date, first_fetched_at, \
+         fetched_at, value_changed_at) \
+         VALUES ('afc', 'USD', 'month', '2026-03-01', '0.91194', 1, '0.91194', NULL, \
+         NOW(3), NOW(3), NOW(3))",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    cours(&pool, &ctx, "USD", "0.91193", "afc").await;
+    let ligne = json!({ "debit": "1125.83", "credit": "0",
+        "foreign": { "amount": "1234.56", "rate": "0.91193" } });
+    let (s, b) = post(&ctx, &corps(&ctx, ctx.usd, ligne.clone(), "1125.83")).await;
+    assert_eq!(s, 201, "{b}");
+    assert_eq!(b["lines"][0]["foreign"]["rateSource"], "afc", "{b}");
+    let id = b["id"].as_i64().unwrap();
+    let version = b["version"].as_i64().unwrap();
+
+    // 1) La reprise.
+    let r = ctx
+        .app
+        .client
+        .post(format!(
+            "{}/api/v1/exchange-rates/rates/reset",
+            ctx.app.base_url
+        ))
+        .bearer_auth(&ctx.jwt)
+        .json(&json!({ "currency": "USD", "kind": "month", "rateDate": "2026-03-01",
+            "version": 1, "publishedRate": "0.91194" }))
+        .send()
+        .await
+        .unwrap();
+    let statut = r.status().as_u16();
+    let reset: Value = r.json().await.unwrap_or(Value::Null);
+    assert_eq!(statut, 200, "{reset}");
+    assert_eq!(reset["source"], "afc", "{reset}");
+    let effectif: rust_decimal::Decimal = reset["effectiveRate"]
+        .as_str()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or_else(|| panic!("effectiveRate : {reset}"));
+    assert_eq!(effectif, rust_decimal::Decimal::new(91_194, 5), "{reset}");
+
+    // 2) Le seul libellé : la ligne garde son cours.
+    let mut libelle = corps(&ctx, ctx.usd, ligne, "1125.83");
+    libelle["description"] = json!("Libellé changé");
+    libelle["version"] = json!(version);
+    let (s, b) = put(&ctx, id, &libelle).await;
+    assert_eq!(s, 200, "{b}");
+    assert_eq!(b["lines"][0]["foreign"]["rate"], "0.91193", "{b}");
+    assert_eq!(b["lines"][0]["foreign"]["rateSource"], "afc", "{b}");
+    let version = b["version"].as_i64().unwrap();
+
+    // 3) Montant changé à l'ancien cours `afc` : refus, le cours attendu nommé.
+    let modifiee = |rate: &str| {
+        let mut body = corps(
+            &ctx,
+            ctx.usd,
+            json!({ "debit": "91.19", "credit": "0",
+                "foreign": { "amount": "100", "rate": rate, "rateSource": "afc" } }),
+            "91.19",
+        );
+        body["version"] = json!(version);
+        body
+    };
+    let (s, b) = put(&ctx, id, &modifiee("0.91193")).await;
+    assert_eq!((s, code(&b)), (400, "FX_RATE_NOT_AFC"), "{b}");
+    assert_eq!(b["error"]["details"]["expectedRate"], "0.91194", "{b}");
+
+    // 4) Le même au cours neuf : passe.
+    let (s, b) = put(&ctx, id, &modifiee("0.91194")).await;
+    assert_eq!(s, 200, "{b}");
+    assert_eq!(b["lines"][0]["foreign"]["rate"], "0.91194", "{b}");
+}
+
 /// Revue de code P1 — `FX_AMOUNT_MISMATCH` rend les montants **sans arrondi** :
 /// un CHF fourni à quatre décimales (`9.1201`) ne s'affiche pas « 9.12 », égal
 /// au CHF calculé.
