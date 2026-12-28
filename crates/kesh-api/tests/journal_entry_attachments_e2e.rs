@@ -522,6 +522,13 @@ async fn un_fichier_absent_ou_altere_rend_410_et_se_repare(pool: MySqlPool) {
             "altéré : {altere} : {b}"
         );
         assert_eq!(b["error"]["details"], json!({ "documentId": doc }));
+        // Story 120-7c (#2317) — qui peut agir, sans ordre donné à tous.
+        let texte = b["error"]["message"].as_str().unwrap();
+        assert!(
+            texte.contains("un comptable ou un administrateur peut joindre de nouveau")
+                && !texte.contains("restaurez"),
+            "{texte}"
+        );
 
         let (s, b) = a.joindre(e, "autre-nom.pdf", PDF).await;
         assert_eq!((s, b["duplicate"].clone()), (200, json!(true)), "{b}");

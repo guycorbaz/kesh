@@ -561,8 +561,6 @@ journal-entries-reverses-link = Reverses entry no. { $number }
 journal-entries-reversed-by-link = Reversed by entry no. { $number }
 # Story 30-2c (#685, AC21) — the entry of a supplier invoice shows its document.
 journal-entries-supplier-invoice-link = Supplier invoice { $number }
-journal-entries-document-view = View the document
-journal-entries-document-preview-close = Close the preview
 journal-entries-column-lettering = Matching
 journal-entries-reverse-blocked-is-a-reversal = This entry is itself a reversal.
 journal-entries-reverse-blocked-already-reversed = This entry has already been reversed.
@@ -987,7 +985,7 @@ invoice-pdf-mention-excluded = Supply excluded from the scope of VAT (art. 21 VA
 
 invoice-pdf-error-invoice-not-validated = The invoice must be validated before generating a PDF.
 error-invoice-cancelled = The invoice is cancelled by a credit note: its PDF cannot be produced, and no document was frozen.
-error-invoice-pdf-gone = The issued PDF of this invoice cannot be found: the file { $sha256 }.pdf is missing from the documents directory (KESH_DOCUMENTS_DIR). Restore it from the backup of that directory; failing that, an administrator can refreeze the invoice.
+error-invoice-pdf-gone = The issued PDF of this invoice cannot be found: the file { $sha256 }.pdf is missing from the documents directory (KESH_DOCUMENTS_DIR). An administrator can restore it from the backup of that directory; failing that, they can refreeze the invoice.
 error-invoice-pdf-gone-cancelled = The issued PDF of this cancelled invoice cannot be found: the file { $sha256 }.pdf is missing from the documents directory (KESH_DOCUMENTS_DIR). Only restoring it from the backup of that directory repairs it.
 error-invoice-changed = The invoice was modified while its PDF was being prepared. Please try again.
 error-invoice-pdf-present = The issued PDF of this invoice is present: there is nothing to refreeze.
@@ -3575,7 +3573,7 @@ imported-supplier-invoices-discard-conflict = This document has already been pro
 imported-supplier-invoices-discard-failed = Could not remove the document from the list.
 imported-supplier-invoices-discarded = Document removed from the list.
 imported-supplier-invoices-doc-failed = Download failed.
-imported-supplier-invoices-doc-gone = The document was not restored.
+imported-supplier-invoices-doc-gone = This document’s file is missing or is no longer the original: an administrator can copy it back from a backup.
 imported-supplier-invoices-empty = No document to process.
 imported-supplier-invoices-load-error = The documents to process could not be loaded.
 imported-supplier-invoices-retry = Retry
@@ -3606,6 +3604,9 @@ imported-supplier-invoices-report-duplicate-not-in-list = no longer in the list 
 imported-supplier-invoices-report-duplicate-not-in-list-reload-failed = not in the list below, which could not be reloaded: note this report, then refresh the page
 imported-supplier-invoices-report-refused = Refused:
 imported-supplier-invoices-report-moved-to = The file was moved to failed/ as {$movedTo}; delete it by hand.
+imported-supplier-invoices-report-keep-duplicate = The copy stored by Kesh is missing or no longer the original. Your file is intact: keep it. It is in failed/ as {$movedTo}. To restore the document, detach it from its invoice if it is attached to one, remove it from the list, drop your file again, then attach the document to its invoice again.
+imported-supplier-invoices-report-keep-imported = Kesh could not confirm that the document was written to disk. Your file is intact: keep it in failed/ as {$movedTo}, and have the documents folder checked.
+imported-supplier-invoices-report-keep-refused = Kesh could not read or store this file. Keep it: it is in failed/ as {$movedTo}. Have its access rights and the documents folder checked, then drop it again.
 imported-supplier-invoices-report-skipped-unstable = still being written, left in the folder: run the import again
 imported-supplier-invoices-report-skipped-vanished = vanished during the import
 imported-supplier-invoices-report-truncated = The limit of {$n} files per import was reached: run the import again to process the rest.
@@ -3615,7 +3616,7 @@ imported-supplier-invoices-notice-truncated = Import finished: the limit per imp
 imported-supplier-invoices-notice-imported = Import finished: {$n} document(s) imported.
 imported-supplier-invoices-save = Create an invoice
 imported-supplier-invoices-source-doc-failed = Download failed.
-imported-supplier-invoices-source-doc-gone = The document was not restored.
+imported-supplier-invoices-source-doc-gone = This document’s file is missing or is no longer the original: an administrator can copy it back from a backup.
 imported-supplier-invoices-title = Documents to process
 imported-supplier-invoices-to-complete = Documents to process
 imported-supplier-invoices-view-doc = Download
@@ -5063,7 +5064,7 @@ error-inbox-import-already-running = An import of the folder is already running.
 error-import-not-pending-completion = This imported invoice is no longer awaiting completion.
 error-source-document-not-found = This invoice has no stored supporting document.
 error-imported-invoice-not-found = This imported invoice cannot be found.
-error-source-document-gone = The supporting document was not restored (metadata only).
+error-source-document-gone = This document’s file is missing or is no longer the original: an administrator can copy it back from a backup.
 error-data-length-or-range = A value provided is too long or out of range.
 error-invalid-input-generic = Invalid input
 
@@ -7724,7 +7725,7 @@ reconciliation-failed-invoice-changed-group = The invoice was changed during pro
 
 # Story 41-4a (#235) — les pièces jointes à une écriture.
 error-journal-entry-document-not-found = This document does not exist or no longer exists.
-error-journal-entry-document-gone = This document’s file is missing from the documents folder or has been altered: attach the same file to an entry again, or restore the full backup.
+error-journal-entry-document-gone = This document’s file is missing from the documents folder or has been altered: an accountant or an administrator can attach the same file to an entry again; an administrator can also copy it back from a backup.
 error-journal-entry-document-frozen-attach-account = Account { $account } is fully frozen until { $through }: no document can be attached to an entry that uses it, or to its invoice. An administrator can lift the freeze.
 error-journal-entry-document-frozen-delete-fiscal-year = The fiscal year “{ $name }” is closed: this document can no longer be deleted or replaced. To allow it, an administrator must first reopen the closed fiscal years down to this one, starting with the most recent.
 error-journal-entry-document-frozen-delete-later-fiscal-year = The later fiscal year “{ $name }” is closed: this document can no longer be deleted or replaced. To allow it, an administrator must first reopen the later closed fiscal years, starting with the most recent.
@@ -7744,11 +7745,11 @@ audit-log-action-journal-entry-document-attached = Document linked to an entry
 audit-log-action-journal-entry-document-deleted = Journal entry document deleted
 
 # Story 115-1 (#1609) — le PDF d'origine d'une facture
-error-invoice-pdf-gone-original = The original PDF of this invoice cannot be found: the file { $sha256 }.pdf is missing from the documents directory (KESH_DOCUMENTS_DIR). Restore it from the backup, or attach the same file again (validate a draft first).
+error-invoice-pdf-gone-original = The original PDF of this invoice cannot be found: the file { $sha256 }.pdf is missing from the documents directory (KESH_DOCUMENTS_DIR). An administrator can restore it from the backup; an accountant or an administrator can also attach the same file again (a draft is validated first).
 error-invoice-original-pdf-invalid = This file is not a PDF: choose the original PDF of the invoice.
 error-invoice-original-pdf-emailed = Kesh has already sent this invoice by e-mail: the PDF that was sent remains the invoice’s PDF. Attach another document to the invoice’s journal entry.
 error-invoice-original-pdf-different = This invoice already has another PDF. To replace it, ask for it explicitly. Attach another document to the invoice’s journal entry.
-error-invoice-original-pdf-missing = This invoice was issued outside Kesh: Kesh does not produce its PDF. Attach its original PDF, or restore it from the backup if it has disappeared.
+error-invoice-original-pdf-missing = This invoice was issued outside Kesh: Kesh does not produce its PDF. An accountant or an administrator can attach its original PDF; if it has disappeared, an administrator can also restore it from the backup.
 # Story 115-3b (#1609) — la facture émise ailleurs, créée par l'API.
 error-invoice-external-form = The “external” object is malformed: { $detail }.
 error-invoice-external-number = The “Invoice number” of an invoice issued elsewhere has 1 to 64 characters, with no control or invisible character; its digits are written 0 to 9.

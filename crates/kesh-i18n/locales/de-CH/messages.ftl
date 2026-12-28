@@ -561,8 +561,6 @@ journal-entries-reverses-link = Storniert Buchung Nr. { $number }
 journal-entries-reversed-by-link = Storniert durch Buchung Nr. { $number }
 # Story 30-2c (#685, AC21) — die Buchung einer Lieferantenrechnung zeigt ihr Dokument.
 journal-entries-supplier-invoice-link = Lieferantenrechnung { $number }
-journal-entries-document-view = Dokument anzeigen
-journal-entries-document-preview-close = Vorschau schliessen
 journal-entries-column-lettering = Ausgleich
 journal-entries-reverse-blocked-is-a-reversal = Diese Buchung ist selbst eine Stornobuchung.
 journal-entries-reverse-blocked-already-reversed = Diese Buchung wurde bereits storniert.
@@ -987,7 +985,7 @@ invoice-pdf-mention-excluded = Von der Steuer ausgenommene Leistung (Art. 21 MWS
 
 invoice-pdf-error-invoice-not-validated = Die Rechnung muss validiert sein, bevor ein PDF erzeugt werden kann.
 error-invoice-cancelled = Die Rechnung ist durch eine Gutschrift storniert: Ihr PDF kann nicht erstellt werden, und es wurde kein Dokument festgeschrieben.
-error-invoice-pdf-gone = Das ausgestellte PDF dieser Rechnung ist nicht auffindbar: Die Datei { $sha256 }.pdf fehlt im Dokumentenverzeichnis (KESH_DOCUMENTS_DIR). Stellen Sie sie aus der Sicherung dieses Verzeichnisses wieder her; andernfalls kann ein Administrator die Rechnung neu festschreiben.
+error-invoice-pdf-gone = Das ausgestellte PDF dieser Rechnung ist nicht auffindbar: Die Datei { $sha256 }.pdf fehlt im Dokumentenverzeichnis (KESH_DOCUMENTS_DIR). Ein Administrator kann sie aus der Sicherung dieses Verzeichnisses wiederherstellen; andernfalls kann er die Rechnung neu festschreiben.
 error-invoice-pdf-gone-cancelled = Das ausgestellte PDF dieser stornierten Rechnung ist nicht auffindbar: Die Datei { $sha256 }.pdf fehlt im Dokumentenverzeichnis (KESH_DOCUMENTS_DIR). Nur ihre Wiederherstellung aus der Sicherung dieses Verzeichnisses behebt das.
 error-invoice-changed = Die Rechnung wurde während der Erstellung ihres PDF geändert. Versuchen Sie es erneut.
 error-invoice-pdf-present = Das ausgestellte PDF dieser Rechnung ist vorhanden: Es gibt nichts neu festzuschreiben.
@@ -3569,7 +3567,7 @@ imported-supplier-invoices-discard-conflict = Dieses Dokument wurde bereits von 
 imported-supplier-invoices-discard-failed = Das Dokument konnte nicht aus der Liste entfernt werden.
 imported-supplier-invoices-discarded = Dokument aus der Liste entfernt.
 imported-supplier-invoices-doc-failed = Download nicht möglich.
-imported-supplier-invoices-doc-gone = Das Dokument wurde nicht wiederhergestellt.
+imported-supplier-invoices-doc-gone = Die Datei dieses Dokuments fehlt oder ist nicht mehr die ursprüngliche: Ein Administrator kann sie aus einer Sicherung zurückkopieren.
 imported-supplier-invoices-empty = Kein Dokument zu bearbeiten.
 imported-supplier-invoices-load-error = Die zu bearbeitenden Dokumente konnten nicht geladen werden.
 imported-supplier-invoices-retry = Erneut versuchen
@@ -3600,6 +3598,9 @@ imported-supplier-invoices-report-duplicate-not-in-list = nicht mehr in der List
 imported-supplier-invoices-report-duplicate-not-in-list-reload-failed = nicht in der Liste unten, die nicht neu geladen werden konnte: notieren Sie diesen Bericht, dann aktualisieren Sie die Seite
 imported-supplier-invoices-report-refused = Abgelehnt:
 imported-supplier-invoices-report-moved-to = Die Datei wurde unter dem Namen {$movedTo} nach failed/ verschoben; löschen Sie sie von Hand.
+imported-supplier-invoices-report-keep-duplicate = Die von Kesh gespeicherte Kopie fehlt oder ist nicht mehr die ursprüngliche. Ihre Datei ist in Ordnung: Behalten Sie sie. Sie liegt in failed/ unter dem Namen {$movedTo}. Um das Dokument wiederherzustellen, lösen Sie es von seiner Rechnung, falls es damit verknüpft ist, entfernen Sie es aus der Liste, legen Sie Ihre Datei erneut ab und verknüpfen Sie das Dokument dann wieder mit seiner Rechnung.
+imported-supplier-invoices-report-keep-imported = Kesh konnte das Schreiben des Dokuments auf den Datenträger nicht bestätigen. Ihre Datei ist in Ordnung: Behalten Sie sie in failed/ unter dem Namen {$movedTo}, und lassen Sie den Dokumentenordner prüfen.
+imported-supplier-invoices-report-keep-refused = Kesh konnte diese Datei nicht lesen oder nicht speichern. Behalten Sie sie: Sie liegt in failed/ unter dem Namen {$movedTo}. Lassen Sie ihre Zugriffsrechte und den Dokumentenordner prüfen, und legen Sie sie dann erneut ab.
 imported-supplier-invoices-report-skipped-unstable = wird noch geschrieben, im Ordner belassen: starten Sie den Import erneut
 imported-supplier-invoices-report-skipped-vanished = während des Imports verschwunden
 imported-supplier-invoices-report-truncated = Die Grenze von {$n} Dateien pro Import ist erreicht: starten Sie den Import erneut, um den Rest zu verarbeiten.
@@ -3609,7 +3610,7 @@ imported-supplier-invoices-notice-truncated = Import beendet: Die Grenze pro Imp
 imported-supplier-invoices-notice-imported = Import beendet: {$n} Dokument(e) importiert.
 imported-supplier-invoices-save = Rechnung erstellen
 imported-supplier-invoices-source-doc-failed = Download nicht möglich.
-imported-supplier-invoices-source-doc-gone = Das Dokument wurde nicht wiederhergestellt.
+imported-supplier-invoices-source-doc-gone = Die Datei dieses Dokuments fehlt oder ist nicht mehr die ursprüngliche: Ein Administrator kann sie aus einer Sicherung zurückkopieren.
 imported-supplier-invoices-title = Zu bearbeitende Dokumente
 imported-supplier-invoices-to-complete = Zu bearbeitende Dokumente
 imported-supplier-invoices-view-doc = Herunterladen
@@ -5057,7 +5058,7 @@ error-inbox-import-already-running = Ein Import des Ordners läuft bereits. Vers
 error-import-not-pending-completion = Diese importierte Rechnung wartet nicht mehr auf Vervollständigung.
 error-source-document-not-found = Zu dieser Rechnung ist kein Beleg gespeichert.
 error-imported-invoice-not-found = Diese importierte Rechnung wurde nicht gefunden.
-error-source-document-gone = Der Beleg wurde nicht wiederhergestellt (nur Metadaten).
+error-source-document-gone = Die Datei dieses Dokuments fehlt oder ist nicht mehr die ursprüngliche: Ein Administrator kann sie aus einer Sicherung zurückkopieren.
 error-data-length-or-range = Ein angegebener Wert ist zu lang oder liegt ausserhalb des zulässigen Bereichs.
 error-invalid-input-generic = Ungültige Eingabe
 
@@ -7718,7 +7719,7 @@ reconciliation-failed-invoice-changed-group = Die Rechnung wurde während der Ve
 
 # Story 41-4a (#235) — les pièces jointes à une écriture.
 error-journal-entry-document-not-found = Dieser Beleg existiert nicht oder nicht mehr.
-error-journal-entry-document-gone = Die Datei dieses Belegs fehlt im Dokumentenordner oder wurde verändert: Hängen Sie dieselbe Datei erneut an eine Buchung an oder stellen Sie die vollständige Sicherung wieder her.
+error-journal-entry-document-gone = Die Datei dieses Belegs fehlt im Dokumentenordner oder wurde verändert: Ein Buchhalter oder ein Administrator kann dieselbe Datei erneut an eine Buchung anhängen; ein Administrator kann sie auch aus einer Sicherung zurückkopieren.
 error-journal-entry-document-frozen-attach-account = Das Konto { $account } ist bis { $through } vollständig gesperrt: An eine Buchung mit diesem Konto oder an ihre Rechnung kann kein Beleg angehängt werden. Ein Administrator kann die Sperre aufheben.
 error-journal-entry-document-frozen-delete-fiscal-year = Das Geschäftsjahr «{ $name }» ist abgeschlossen: Dieser Beleg kann weder gelöscht noch ersetzt werden. Um das zu ermöglichen, muss ein Administrator zuerst die abgeschlossenen Geschäftsjahre bis zu diesem Geschäftsjahr wieder öffnen, beginnend mit dem neuesten.
 error-journal-entry-document-frozen-delete-later-fiscal-year = Das spätere Geschäftsjahr «{ $name }» ist abgeschlossen: Dieser Beleg kann weder gelöscht noch ersetzt werden. Um das zu ermöglichen, muss ein Administrator zuerst die späteren abgeschlossenen Geschäftsjahre wieder öffnen, beginnend mit dem neuesten.
@@ -7738,11 +7739,11 @@ audit-log-action-journal-entry-document-attached = Beleg einer Buchung zugeordne
 audit-log-action-journal-entry-document-deleted = Buchungsbeleg gelöscht
 
 # Story 115-1 (#1609) — le PDF d'origine d'une facture
-error-invoice-pdf-gone-original = Das Original-PDF dieser Rechnung ist nicht auffindbar: Die Datei { $sha256 }.pdf fehlt im Dokumentenverzeichnis (KESH_DOCUMENTS_DIR). Stellen Sie sie aus der Sicherung wieder her oder hängen Sie dieselbe Datei erneut an (einen Entwurf zuerst validieren).
+error-invoice-pdf-gone-original = Das Original-PDF dieser Rechnung ist nicht auffindbar: Die Datei { $sha256 }.pdf fehlt im Dokumentenverzeichnis (KESH_DOCUMENTS_DIR). Ein Administrator kann sie aus der Sicherung wiederherstellen; ein Buchhalter oder ein Administrator kann auch dieselbe Datei erneut anhängen (ein Entwurf wird zuerst validiert).
 error-invoice-original-pdf-invalid = Diese Datei ist kein PDF: Wählen Sie das Original-PDF der Rechnung.
 error-invoice-original-pdf-emailed = Kesh hat diese Rechnung bereits per E-Mail gesendet: Das gesendete PDF bleibt das PDF der Rechnung. Hängen Sie ein anderes Dokument an die Buchung der Rechnung an.
 error-invoice-original-pdf-different = Diese Rechnung hat bereits ein anderes PDF. Um es zu ersetzen, verlangen Sie das ausdrücklich. Hängen Sie ein anderes Dokument an die Buchung der Rechnung an.
-error-invoice-original-pdf-missing = Diese Rechnung wurde ausserhalb von Kesh ausgestellt: Kesh erzeugt ihr PDF nicht. Hängen Sie ihr das Original-PDF an oder stellen Sie es aus der Sicherung wieder her, falls es verschwunden ist.
+error-invoice-original-pdf-missing = Diese Rechnung wurde ausserhalb von Kesh ausgestellt: Kesh erzeugt ihr PDF nicht. Ein Buchhalter oder ein Administrator kann ihr Original-PDF anhängen; ist es verschwunden, kann ein Administrator es auch aus der Sicherung wiederherstellen.
 # Story 115-3b (#1609) — la facture émise ailleurs, créée par l'API.
 error-invoice-external-form = Das Objekt «external» ist fehlerhaft: { $detail }.
 error-invoice-external-number = Die «Rechnungsnummer» einer anderswo ausgestellten Rechnung hat 1 bis 64 Zeichen, keine Steuerzeichen und keine unsichtbaren Zeichen; ihre Ziffern werden mit 0 bis 9 geschrieben.

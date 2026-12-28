@@ -980,7 +980,7 @@
 					i18nMsg('imported-supplier-invoices-no-source-doc', 'Cette facture n’a pas de document.'),
 				);
 			} else if (isApiError(err) && err.code === 'SOURCE_DOCUMENT_GONE') {
-				notifyWarning(i18nMsg('imported-supplier-invoices-source-doc-gone', 'Le document n’a pas été restauré.'));
+				notifyWarning(i18nMsg('imported-supplier-invoices-source-doc-gone', 'Le fichier de ce document manque ou n’est plus celui d’origine : un administrateur peut le recopier depuis une sauvegarde.'));
 			} else {
 				notifyError(
 					(isApiError(err) && err.message) ||

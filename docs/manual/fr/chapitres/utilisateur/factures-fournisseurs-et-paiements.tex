@@ -1164,12 +1164,16 @@ Un fichier déjà importé ou refusé est \textbf{déplacé dans le sous-dossier
 \texttt{failed/}} du dossier d'import, sous un nom suffixé de huit caractères
 (\texttt{facture\_1a2b3c4d.pdf} pour \texttt{facture.pdf}), pour que deux fichiers
 homonymes ne s'écrasent pas~; sa ligne donne ce nom. Kesh ne vide jamais ce
-sous-dossier~: \textbf{supprimez-y les fichiers à la main} une fois la raison lue. Quand
+sous-dossier~: \textbf{supprimez-y les fichiers à la main} une fois la raison lue, sauf
+ceux que le rapport dit de garder. Il le dit quand la copie enregistrée d'un document déjà importé manque ou est altérée, quand
+Kesh n'a pas pu lire ou enregistrer le fichier,
+ou l'a importé alors que le disque signalait une erreur~: votre fichier peut être la seule
+copie sûre. Faites contrôler ses droits d'accès et le dossier des documents. Quand
 la limite de fichiers par import est atteinte, le rapport le dit~: relancez l'import pour
 traiter le reste.
 
-Dès qu'un fichier n'est pas importé (déjà importé, refusé ou non traité), ou que la
-limite est atteinte, une \textbf{notification d'avertissement} le signale, et le cadre du
+Dès qu'un fichier n'est pas importé (déjà importé, refusé ou non traité), qu'un fichier
+importé est à garder dans \texttt{failed/}, ou que la limite est atteinte, une \textbf{notification d'avertissement} le signale, et le cadre du
 rapport est bordé d'orange~; sinon, si des documents ont été importés, une notification
 confirme leur nombre (un import qui ne trouve aucun fichier n'en affiche pas). \textbf{Le rapport n'est pas
 conservé}~: il disparaît en quittant la page, notez ce qui doit l'être avant.
@@ -1201,8 +1205,12 @@ Quatre gestes par document~:
           lecture seule. Kesh ne vérifie pas qu'une pièce est sans danger~; une pièce téléchargée s'ouvre
           sous la protection de votre poste.} L'aperçu peut omettre un élément du PDF, ou une page
           numérisée, ou remplacer une police~: l'original fait foi. Pour chercher, copier ou imprimer dans un PDF, ou vérifier
-          un champ de formulaire, passez par \emph{Télécharger}~: vous recevez l'original. Un document dont le fichier n'a pas été restauré
-          (sauvegarde, voir plus bas) l'est dit.
+          un champ de formulaire, passez par \emph{Télécharger}~: vous recevez l'original.
+          Si le fichier d'un document manque ou n'est plus celui
+          d'origine, Kesh ne l'affiche pas et le dit~; un administrateur peut le recopier depuis une
+          sauvegarde. Si vous avez encore l'original~: détachez le document de sa facture s'il y est
+          joint, retirez-le de la liste, redéposez l'original (\emph{Retirer de la liste},
+          ci-dessous), puis joignez de nouveau le document à sa facture.
     \item[Télécharger] enregistre le fichier sous son nom d'origine, sans les caractères que Kesh en
           retire (\S\ref{sec:nom-du-fichier-recu}) --- utile pour une
           image, qui ne s'enregistre pas depuis l'aperçu.
@@ -1214,7 +1222,10 @@ Quatre gestes par document~:
           le fait revenir dans la liste~; s'il n'avait aucune QR-facture exploitable, Kesh
           le relit alors. Pour le redéposer, \emph{Téléchargez}-le d'abord~: une fois retiré,
           il ne se télécharge plus depuis la liste. Un fichier redéposé \emph{sans} l'avoir
-          retiré est refusé comme doublon, sans être relu.
+          retiré est refusé comme doublon, sans être relu. Si le fichier enregistré par Kesh
+          manquait ou était altéré, redéposer le document retiré le rétablit. Si Kesh n'y
+          parvient pas, le document reste hors de la liste et le rapport dit de garder votre
+          fichier~: redéposez-le une fois le dossier des documents réparé.
 \end{description}
 Le document d'une facture créée reste consultable depuis la fiche de la facture et depuis
 ses écritures (voir \emph{Le document d'une facture}, plus bas).
@@ -1357,8 +1368,8 @@ document.
 \end{keshwarning}
 
 Le détail d'une \textbf{écriture} d'achat ou de règlement d'une facture fournisseur qui a un
-document montre « Facture fournisseur \emph{numéro interne} », lien vers la fiche, et \emph{Voir le
-document}. Un règlement annulé n'est plus rattaché à la facture, pas plus que celui d'une
+document montre « Facture fournisseur \emph{numéro interne} », lien vers la fiche~; le
+document s'ouvre sous \emph{Pièces justificatives}. Un règlement annulé n'est plus rattaché à la facture, pas plus que celui d'une
 facture payée puis annulée~: son écriture ne montre plus le document. L'écriture d'achat
 d'une facture annulée, elle, le montre toujours.
 
@@ -1375,8 +1386,8 @@ tant qu'aucune facture n'en est créée et qu'il n'est pas retiré de la liste.
 documents}~: leur fichier voyage avec la sauvegarde et revient à la restauration
 (\href{https://github.com/guycorbaz/kesh/issues/503}{\#503}). Une sauvegarde faite
 \textbf{avant} la 0.15.0 n'en contient que la trace, pas le fichier : restaurée par une
-0.15.x sur une autre machine, un document dont le fichier manque répond « Le document n'a
-pas été restauré » ; la 0.16.0, elle, ne l'importe plus (le manuel administrateur dit
+0.15.x sur une autre machine, le fichier du document manque, et Kesh le dit (\emph{Aperçu}, plus
+haut) ; la 0.16.0, elle, ne l'importe plus (le manuel administrateur dit
 pourquoi). Avec une telle sauvegarde, ou une sauvegarde de la base par un dump, le
 dossier des documents (\texttt{KESH\_DOCUMENTS\_DIR}) se sauvegarde à part, comme le décrit
 le manuel administrateur.

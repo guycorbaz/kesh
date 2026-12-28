@@ -561,8 +561,6 @@ journal-entries-reverses-link = Storna la scrittura n. { $number }
 journal-entries-reversed-by-link = Stornata dalla scrittura n. { $number }
 # Story 30-2c (#685, AC21) — la scrittura di una fattura fornitore mostra il suo documento.
 journal-entries-supplier-invoice-link = Fattura fornitore { $number }
-journal-entries-document-view = Vedi il documento
-journal-entries-document-preview-close = Chiudi l’anteprima
 journal-entries-column-lettering = Abbinamento
 journal-entries-reverse-blocked-is-a-reversal = Questa scrittura è essa stessa uno storno.
 journal-entries-reverse-blocked-already-reversed = Questa scrittura è già stata stornata.
@@ -987,7 +985,7 @@ invoice-pdf-mention-excluded = Prestazione esclusa dall'imposta (art. 21 LIVA)
 
 invoice-pdf-error-invoice-not-validated = La fattura deve essere convalidata prima di generare il PDF.
 error-invoice-cancelled = La fattura è annullata da una nota di credito: il suo PDF non può essere prodotto e nessun documento è stato fissato.
-error-invoice-pdf-gone = Il PDF emesso di questa fattura è introvabile: il file { $sha256 }.pdf manca nella directory dei documenti (KESH_DOCUMENTS_DIR). Ripristinatelo dal backup di questa directory; in alternativa, un amministratore può fissare di nuovo la fattura.
+error-invoice-pdf-gone = Il PDF emesso di questa fattura è introvabile: il file { $sha256 }.pdf manca nella directory dei documenti (KESH_DOCUMENTS_DIR). Un amministratore può ripristinarlo dal backup di questa directory; in alternativa, può fissare di nuovo la fattura.
 error-invoice-pdf-gone-cancelled = Il PDF emesso di questa fattura annullata è introvabile: il file { $sha256 }.pdf manca nella directory dei documenti (KESH_DOCUMENTS_DIR). Solo il suo ripristino dal backup di questa directory lo ripara.
 error-invoice-changed = La fattura è stata modificata durante la preparazione del suo PDF. Riprovate.
 error-invoice-pdf-present = Il PDF emesso di questa fattura è presente: non c'è nulla da fissare di nuovo.
@@ -3570,7 +3568,7 @@ imported-supplier-invoices-discard-conflict = Questo documento è già stato tra
 imported-supplier-invoices-discard-failed = Impossibile togliere il documento dall'elenco.
 imported-supplier-invoices-discarded = Documento tolto dall'elenco.
 imported-supplier-invoices-doc-failed = Download impossibile.
-imported-supplier-invoices-doc-gone = Il documento non è stato ripristinato.
+imported-supplier-invoices-doc-gone = Il file di questo documento manca o non è più quello originale: un amministratore può ricopiarlo da un backup.
 imported-supplier-invoices-empty = Nessun documento da trattare.
 imported-supplier-invoices-load-error = Non è stato possibile caricare i documenti da trattare.
 imported-supplier-invoices-retry = Riprova
@@ -3601,6 +3599,9 @@ imported-supplier-invoices-report-duplicate-not-in-list = non è più nell'elenc
 imported-supplier-invoices-report-duplicate-not-in-list-reload-failed = non nell'elenco qui sotto, che non è stato possibile ricaricare: annota questo rapporto, poi aggiorna la pagina
 imported-supplier-invoices-report-refused = Rifiutato:
 imported-supplier-invoices-report-moved-to = Il file è stato spostato in failed/ con il nome {$movedTo}; eliminalo a mano.
+imported-supplier-invoices-report-keep-duplicate = La copia registrata da Kesh manca o non è più quella originale. Il tuo file è integro: conservalo. Si trova in failed/ con il nome {$movedTo}. Per ripristinare il documento, staccalo dalla sua fattura se vi è allegato, toglilo dall’elenco, deposita di nuovo il tuo file, poi allega di nuovo il documento alla sua fattura.
+imported-supplier-invoices-report-keep-imported = Kesh non ha potuto confermare la scrittura del documento sul disco. Il tuo file è integro: conservalo in failed/ con il nome {$movedTo} e fai controllare la cartella dei documenti.
+imported-supplier-invoices-report-keep-refused = Kesh non ha potuto leggere o registrare questo file. Conservalo: si trova in failed/ con il nome {$movedTo}. Fai controllare i suoi diritti di accesso e la cartella dei documenti, poi depositalo di nuovo.
 imported-supplier-invoices-report-skipped-unstable = in corso di scrittura, lasciato nella cartella: rilancia l'importazione
 imported-supplier-invoices-report-skipped-vanished = scomparso durante l'importazione
 imported-supplier-invoices-report-truncated = Il limite di {$n} file per importazione è raggiunto: rilancia l'importazione per trattare il resto.
@@ -3610,7 +3611,7 @@ imported-supplier-invoices-notice-truncated = Importazione terminata: il limite 
 imported-supplier-invoices-notice-imported = Importazione terminata: {$n} documento/i importato/i.
 imported-supplier-invoices-save = Crea una fattura
 imported-supplier-invoices-source-doc-failed = Download impossibile.
-imported-supplier-invoices-source-doc-gone = Il documento non è stato ripristinato.
+imported-supplier-invoices-source-doc-gone = Il file di questo documento manca o non è più quello originale: un amministratore può ricopiarlo da un backup.
 imported-supplier-invoices-title = Documenti da trattare
 imported-supplier-invoices-to-complete = Documenti da trattare
 imported-supplier-invoices-view-doc = Scarica
@@ -5058,7 +5059,7 @@ error-inbox-import-already-running = Un'importazione della cartella è già in c
 error-import-not-pending-completion = Questa fattura importata non è più in attesa di completamento.
 error-source-document-not-found = Questa fattura non ha alcun documento giustificativo archiviato.
 error-imported-invoice-not-found = Questa fattura importata non è stata trovata.
-error-source-document-gone = Il documento giustificativo non è stato ripristinato (solo metadati).
+error-source-document-gone = Il file di questo documento manca o non è più quello originale: un amministratore può ricopiarlo da un backup.
 error-data-length-or-range = Un valore fornito è troppo lungo o fuori intervallo.
 error-invalid-input-generic = Inserimento non valido
 
@@ -7719,7 +7720,7 @@ reconciliation-failed-invoice-changed-group = La fattura è stata modificata dur
 
 # Story 41-4a (#235) — les pièces jointes à une écriture.
 error-journal-entry-document-not-found = Questo documento non esiste o non esiste più.
-error-journal-entry-document-gone = Il file di questo documento manca nella cartella dei documenti o è stato alterato: allega di nuovo lo stesso file a una registrazione, oppure ripristina il backup completo.
+error-journal-entry-document-gone = Il file di questo documento manca nella cartella dei documenti o è stato alterato: un contabile o un amministratore può allegare di nuovo lo stesso file a una registrazione; un amministratore può anche ricopiarlo da un backup.
 error-journal-entry-document-frozen-attach-account = Il conto { $account } è bloccato completamente fino al { $through }: nessun documento può essere allegato a una registrazione con questo conto, né alla sua fattura. Un amministratore può togliere il blocco.
 error-journal-entry-document-frozen-delete-fiscal-year = L’esercizio « { $name } » è chiuso: questo documento non può più essere eliminato, né sostituito. Per permetterlo, un amministratore deve prima riaprire gli esercizi chiusi fino a questo esercizio, cominciando dal più recente.
 error-journal-entry-document-frozen-delete-later-fiscal-year = L’esercizio successivo « { $name } » è chiuso: questo documento non può più essere eliminato, né sostituito. Per permetterlo, un amministratore deve prima riaprire gli esercizi successivi chiusi, cominciando dal più recente.
@@ -7739,11 +7740,11 @@ audit-log-action-journal-entry-document-attached = Documento collegato a una reg
 audit-log-action-journal-entry-document-deleted = Documento di registrazione eliminato
 
 # Story 115-1 (#1609) — le PDF d'origine d'une facture
-error-invoice-pdf-gone-original = Il PDF originale di questa fattura è introvabile: il file { $sha256 }.pdf manca nella directory dei documenti (KESH_DOCUMENTS_DIR). Ripristinatelo dal backup, oppure allegate di nuovo lo stesso file (una bozza va prima convalidata).
+error-invoice-pdf-gone-original = Il PDF originale di questa fattura è introvabile: il file { $sha256 }.pdf manca nella directory dei documenti (KESH_DOCUMENTS_DIR). Un amministratore può ripristinarlo dal backup; un contabile o un amministratore può anche allegare di nuovo lo stesso file (una bozza va prima convalidata).
 error-invoice-original-pdf-invalid = Questo file non è un PDF: scegliete il PDF originale della fattura.
 error-invoice-original-pdf-emailed = Kesh ha già inviato questa fattura per e-mail: il PDF inviato resta quello della fattura. Allegate un altro documento alla registrazione della fattura.
 error-invoice-original-pdf-different = Questa fattura ha già un altro PDF. Per sostituirlo, chiedetelo espressamente. Allegate un altro documento alla registrazione della fattura.
-error-invoice-original-pdf-missing = Questa fattura è stata emessa fuori da Kesh: Kesh non ne produce il PDF. Allegatele il suo PDF originale, oppure ripristinatelo dal backup se è scomparso.
+error-invoice-original-pdf-missing = Questa fattura è stata emessa fuori da Kesh: Kesh non ne produce il PDF. Un contabile o un amministratore può allegarle il suo PDF originale; se è scomparso, un amministratore può anche ripristinarlo dal backup.
 # Story 115-3b (#1609) — la facture émise ailleurs, créée par l'API.
 error-invoice-external-form = L’oggetto «external» non è valido: { $detail }.
 error-invoice-external-number = Il «Numero della fattura» di una fattura emessa altrove ha da 1 a 64 caratteri, senza caratteri di controllo né caratteri invisibili; le sue cifre si scrivono da 0 a 9.

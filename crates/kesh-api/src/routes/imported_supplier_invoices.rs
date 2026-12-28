@@ -755,8 +755,9 @@ async fn detach_source_document_once(
 /// Lit le justificatif archivé et construit la réponse de téléchargement.
 ///
 /// Sémantique d'absence, **JAMAIS 500** : row présente mais fichier disque absent
-/// (restore métadonnée-seule, L1/F7) → `410 Gone` ; `InvalidPath` (corruption
-/// interne, ne devrait jamais arriver) → 500.
+/// (restore métadonnée-seule, L1/F7) ou **altéré** (Story 120-7c, #2283 : son
+/// empreinte n'est plus celle de la ligne) → `410 Gone` ; `InvalidPath`
+/// (corruption interne, ne devrait jamais arriver) → 500.
 fn serve_document(state: &AppState, row: &ImportedSupplierInvoice) -> Result<Response, AppError> {
     let documents_dir = std::path::Path::new(state.config.documents_dir.as_str());
     let bytes = match document_storage::read_document(documents_dir, &row.storage_path) {
@@ -772,12 +773,18 @@ fn serve_document(state: &AppState, row: &ImportedSupplierInvoice) -> Result<Res
             return Err(AppError::Internal(format!("lecture justificatif: {e}")));
         }
     };
+    // Story 120-7c (#2283) — un fichier altéré n'est plus le document d'origine :
+    // il n'est jamais servi, comme la pièce d'une écriture.
+    let (empreinte, _) = document_storage::sha256_of(&bytes[..])
+        .map_err(|e| AppError::Internal(format!("empreinte du justificatif: {e}")))?;
+    if empreinte != row.file_hash {
+        return Err(AppError::SourceDocumentGone);
+    }
 
     // Story 41-1 (AC3, AC4) — type, `attachment` et `nosniff` par la réponse
     // partagée (avec la pièce d'un décompte de TVA). Les deux routes du document
     // fournisseur (document à traiter et facture) passent ici : elles portent
-    // donc `X-Content-Type-Options: nosniff`. Corps, type, nom et statuts
-    // inchangés ; aucun contrôle d'empreinte (un fichier altéré répond `200`).
+    // donc `X-Content-Type-Options: nosniff`.
     Ok(document_storage::document_response(
         bytes,
         &row.mime_type,

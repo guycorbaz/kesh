@@ -79,8 +79,6 @@
 	// Story 56-5 (AC-3) — la ligne de `?lineId=` surlignée, comme au Grand livre (56-1).
 	import { HIGHLIGHT_CLASSES, afterFirstPaint } from '$lib/shared/navigation/highlight';
 	import { parsePositiveSafeInt } from '$lib/shared/navigation/positive-int';
-	import DocumentPreview from '$lib/features/imported-supplier-invoices/DocumentPreview.svelte';
-	import { fetchSupplierInvoiceSourceDocument } from '$lib/features/imported-supplier-invoices/imported-supplier-invoices.api';
 	// Story tva4b-6 (AC-9, AC-11, AC-14) — l'écriture de décompte : sa référence et son adresse, et les
 	// justificatifs par l'instance existante du dialogue (une instance sur la fiche, rien de dupliqué).
 	import { vatReturnHref, vatReturnRefLabel } from '$lib/features/vat-returns/vat-returns-labels';
@@ -93,17 +91,6 @@
 	let entry = $state<JournalEntryDetailResponse | null>(null);
 	/** Story tva4b-6 (AC-11) — le dialogue des justificatifs, monté une fois sur la fiche. */
 	let entryDocuments = $state<ReturnType<typeof EntryDocuments>>();
-	/**
-	 * Story 30-2c (AC21) — aperçu du document de la facture fournisseur. La lecture
-	 * suit la facture (une écriture en remplace une autre sans démonter la page) ;
-	 * `loadEntry` referme l'aperçu, et `{#key}` recrée le bloc, au changement d'écriture.
-	 */
-	let showDocumentPreview = $state(false);
-	let sourceInvoiceId = $derived(entry?.sourceDocument?.supplierInvoiceId ?? null);
-	let loadEntryDocument = $derived.by(() => {
-		const invoiceId = sourceInvoiceId;
-		return invoiceId === null ? null : () => fetchSupplierInvoiceSourceDocument(invoiceId);
-	});
 	/**
 	 * Story 24-4a (#380) — contre-passation ; Story 29-1b (#232) — au début de
 	 * l'exercice suivant. Le dialogue de confirmation est UN, son geste dit
@@ -324,8 +311,6 @@
 		// sur CELLE-LÀ dès sa lecture, et « Confirmer » la contre-passerait.
 		reverseConfirm = null;
 		showDeleteConfirm = false;
-		// Story 30-2c — l'aperçu du document ne survit pas non plus au changement.
-		showDocumentPreview = false;
 		// Story 82-2b (AC-1, C-82-2-30) — le dialogue des attributs non plus : rouvert sur une
 		// autre écriture, il en enverrait les `lineId` et la `version` de la première.
 		lineAttributesOpen = false;
@@ -965,43 +950,24 @@
 	{/if}
 
 	<!-- Story 30-2c (AC21, C-30-2-15) : l'achat ou le règlement d'une facture
-	     fournisseur qui a un document — lien vers la facture et aperçu. -->
-	{#if entry.sourceDocument && loadEntryDocument}
-		{#key entry.id}
-			<div class="mb-4 space-y-2 text-sm" data-testid="entry-source-document">
-				<p class="flex flex-wrap items-center gap-3">
-					<a
-						class="underline"
-						href="/supplier-invoices/{entry.sourceDocument.supplierInvoiceId}"
-						data-testid="entry-supplier-invoice-link"
-					>
-						{i18nMsg('journal-entries-supplier-invoice-link', 'Facture fournisseur { $number }', {
-							number: supplierInvoiceShortLabel({
-								id: entry.sourceDocument.supplierInvoiceId,
-								internalNumber: entry.sourceDocument.internalNumber,
-								supplierInvoiceNumber: entry.sourceDocument.supplierInvoiceNumber,
-							}),
-						})}
-					</a>
-					<button
-						class="rounded border px-3 py-1 text-primary"
-						data-testid="entry-source-document-view"
-						aria-expanded={showDocumentPreview}
-						onclick={() => (showDocumentPreview = !showDocumentPreview)}
-					>
-						{showDocumentPreview
-							? i18nMsg('journal-entries-document-preview-close', 'Fermer l’aperçu')
-							: i18nMsg('journal-entries-document-view', 'Voir le document')}
-					</button>
-				</p>
-				{#if showDocumentPreview}
-					<DocumentPreview
-						load={loadEntryDocument}
-						fileName={entry.sourceDocument.originalFilename}
-					/>
-				{/if}
-			</div>
-		{/key}
+	     fournisseur qui a un document — lien vers la facture. Le document lui-même
+	     s'ouvre dans *Pièces justificatives*, plus bas (120-7c, #2285). -->
+	{#if entry.sourceDocument}
+		<p class="mb-4 text-sm" data-testid="entry-source-document">
+			<a
+				class="underline"
+				href="/supplier-invoices/{entry.sourceDocument.supplierInvoiceId}"
+				data-testid="entry-supplier-invoice-link"
+			>
+				{i18nMsg('journal-entries-supplier-invoice-link', 'Facture fournisseur { $number }', {
+					number: supplierInvoiceShortLabel({
+						id: entry.sourceDocument.supplierInvoiceId,
+						internalNumber: entry.sourceDocument.internalNumber,
+						supplierInvoiceNumber: entry.sourceDocument.supplierInvoiceNumber,
+					}),
+				})}
+			</a>
+		</p>
 	{/if}
 
 	<dl class="mb-6 grid grid-cols-1 gap-x-8 gap-y-2 text-sm sm:grid-cols-2">

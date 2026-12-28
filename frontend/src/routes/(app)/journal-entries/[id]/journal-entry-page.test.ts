@@ -684,19 +684,30 @@ describe('fiche d’écriture — le document de la facture fournisseur (30-2c, 
 		originalFilename: 'facture-44.png'
 	};
 
-	it('achat ou règlement d’une facture à document : le lien vers la facture et « Voir le document », qui lit le document de CETTE facture', async () => {
-		vi.spyOn(URL, 'createObjectURL').mockImplementation(() => 'blob:doc');
-		vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
-		fetchSupplierDocMock.mockResolvedValue(new Blob(['x'], { type: 'image/png' }));
+	it('achat ou règlement d’une facture à document : le lien vers la facture, et aucun aperçu dans ce bloc (120-7c, #2285)', async () => {
 		await renderEntry(entry({ sourceDocument: DOC }));
 		const link = screen.getByTestId('entry-supplier-invoice-link');
 		// Story 33-1b (#926) : le numéro interne, non celui du fournisseur.
 		expect(link.textContent?.trim()).toBe('Facture fournisseur FF-2026-044');
 		expect(link.getAttribute('href')).toBe('/supplier-invoices/44');
-		await fireEvent.click(screen.getByTestId('entry-source-document-view'));
-		expect(await screen.findByTestId('document-preview-image')).toBeTruthy();
-		expect(fetchSupplierDocMock).toHaveBeenCalledWith(44);
 		expect(keysAsked.has('journal-entries-supplier-invoice-link')).toBe(true);
+		// Le document s'ouvre par *Pièces justificatives*, et par là seulement.
+		expect(screen.queryByTestId('entry-source-document-view')).toBeNull();
+		expect(screen.getByTestId('entry-source-document').querySelector('button')).toBeNull();
+		expect(fetchSupplierDocMock).not.toHaveBeenCalled();
+	});
+
+	it('le document s’ouvre par « Pièces justificatives », qui lit celui de CETTE facture', async () => {
+		vi.spyOn(URL, 'createObjectURL').mockImplementation(() => 'blob:doc');
+		vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+		fetchSupplierDocMock.mockResolvedValue(new Blob(['x'], { type: 'image/png' }));
+		fetchEntryDocumentsMock.mockResolvedValueOnce([
+			{ kind: 'supplierDocument', id: 44, number: 'FF-2026-044', fileName: 'facture-44.png' }
+		]);
+		await renderEntry(entry({ sourceDocument: DOC }));
+		await fireEvent.click(await screen.findByTestId('entry-pieces-view-supplierDocument-44'));
+		expect(await screen.findByTestId('document-preview-image')).toBeTruthy();
+		expect(fetchSupplierDocMock).toHaveBeenCalledExactlyOnceWith(44);
 		vi.restoreAllMocks();
 	});
 
@@ -713,22 +724,6 @@ describe('fiche d’écriture — le document de la facture fournisseur (30-2c, 
 		await renderEntry(entry());
 		expect(screen.queryByTestId('entry-source-document')).toBeNull();
 		expect(fetchSupplierDocMock).not.toHaveBeenCalled();
-	});
-
-	it('naviguer vers une autre écriture referme l’aperçu', async () => {
-		vi.spyOn(URL, 'createObjectURL').mockImplementation(() => 'blob:doc');
-		vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
-		fetchSupplierDocMock.mockResolvedValue(new Blob(['x'], { type: 'image/png' }));
-		await renderEntry(entry({ sourceDocument: DOC }));
-		await fireEvent.click(screen.getByTestId('entry-source-document-view'));
-		expect(await screen.findByTestId('document-preview')).toBeTruthy();
-		getJournalEntryMock.mockResolvedValue(
-			entry({ id: 5, entryNumber: 10, sourceDocument: { ...DOC, supplierInvoiceId: 45 } })
-		);
-		pageState.params.id = '5';
-		await waitFor(() => expect(screen.getByText('Écriture n°10')).toBeTruthy());
-		expect(screen.queryByTestId('document-preview')).toBeNull();
-		vi.restoreAllMocks();
 	});
 });
 

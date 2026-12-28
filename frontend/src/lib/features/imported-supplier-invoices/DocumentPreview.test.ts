@@ -108,14 +108,14 @@ describe('DocumentPreview', () => {
 		expect(queryByTestId('document-preview-image')).toBeNull();
 	});
 
-	it('410 SOURCE_DOCUMENT_GONE : « Le document n’a pas été restauré »', async () => {
+	it('410 SOURCE_DOCUMENT_GONE : fichier absent ou altéré, et qui peut le rétablir (120-7c)', async () => {
 		const { findByTestId } = render(DocumentPreview, {
 			load: () =>
 				Promise.reject({ code: 'SOURCE_DOCUMENT_GONE', status: 410, message: 'gone' }),
 			fileName: 'perdu.pdf',
 		});
 		expect((await findByTestId('document-preview-gone')).textContent).toMatch(
-			/n’a pas été restauré/,
+			/manque ou n’est plus celui d’origine : un administrateur peut le recopier/,
 		);
 	});
 

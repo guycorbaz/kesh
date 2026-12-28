@@ -2,7 +2,8 @@
 //!
 //! Ordre de démarrage :
 //! 1. Logging (tracing)
-//! 2. Config (échec fatal si `KESH_JWT_SECRET` absent ou trop court)
+//! 2. Config (échec fatal si `KESH_JWT_SECRET` absent ou trop court, ou si
+//!    l'import et les documents partagent leur dossier)
 //! 3. Pool MariaDB **obligatoire** — revirement story 1.5 vs 1.2 :
 //!    sans DB, l'auth ne peut pas fonctionner, le serveur refuse de
 //!    démarrer. Le healthcheck `/health` conserve son comportement
@@ -91,6 +92,15 @@ async fn main() {
             std::process::exit(1);
         }
     };
+
+    // 2-0. Story 120-7c — un dossier d'import qui est aussi celui des documents
+    // archivés : l'import les effacerait. Refus avant tout.
+    if let Err(e) =
+        kesh_api::demarrage::verifier_dossiers_distincts(&config.inbox_dir, &config.documents_dir)
+    {
+        tracing::error!("Erreur de configuration: {}", e);
+        std::process::exit(1);
+    }
 
     // 2-bis. Story 71-5 (#1807) — les `.partial` laissés par une écriture
     // interrompue (arrêt brutal) : rien n'écrit encore, on les supprime tous.
