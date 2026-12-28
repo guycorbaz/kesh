@@ -130,7 +130,8 @@
  * `ACCOUNT_NOT_POSTABLE` (AC2), pour nommer les comptes ; `LATER_FISCAL_YEAR_CLOSED`
  * (Story 15-12b, #543), pour nommer l'exercice postérieur clos (`details.fiscalYearName`, repli
  * sans nom si le champ manque) ; `RECONCILIATION_RULE_MASKED` (Story 30-1b), pour sa raison
- * (`payment_batch`, `invoice_candidate`, `invoice_slightly_overpaid`) ; et
+ * (`payment_batch`, `invoice_candidate`, `invoice_slightly_overpaid`, et, depuis la Story 120-1,
+ * `invoice_designated_by_reference`, dont le libellé nomme la facture) ; et
  * `RECONCILIATION_INVOICE_NOT_ELIGIBLE`, pour trois raisons : `payment_date_before_invoice_date`
  * (revue de code P1, E1 — choix C-15-5c-3), dont le libellé lit `details.tolerance_days`
  * depuis la Story 30-1b (1 jour client, 7 jours fournisseur ; repli 1),
@@ -850,6 +851,15 @@ export function failedProposalLabel(
 				return i18nMsg(
 					'reconciliation-failed-rule-masked-overpaid',
 					'La règle n’est pas appliquée : une facture client que ce paiement dépasse de quelques centimes lui correspond. Enregistrez le règlement depuis la fiche de la facture, puis rattachez-y la transaction. N’utilisez « Écriture manuelle » que si ce paiement ne règle aucune facture.'
+				);
+			}
+			// Story 120-1 (#2092) — la référence QR du paiement désigne cette facture, quel que soit
+			// son état : le libellé la nomme, sans conseiller de geste.
+			if (reason === 'invoice_designated_by_reference') {
+				return i18nMsg(
+					'reconciliation-failed-rule-masked-designated',
+					'La règle n’est pas appliquée : ce paiement porte la référence QR de la facture { $invoice }. Rechargez la page et vérifiez à quoi il correspond.',
+					{ invoice: detailString(details, 'invoiceNumber') ?? `#${detailNumber(details, 'invoiceId') ?? ''}` }
 				);
 			}
 			return i18nMsg(

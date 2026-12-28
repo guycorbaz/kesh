@@ -2060,7 +2060,9 @@ const ATTENDU = {
 	// comptable, + 6 (trois avis, trois *Réessayer* ; #2134). **6698** par le calcul, à confirmer par le relevé de la garde.
 	// Story 120-4a : + 7 (avis « modifiée entre-temps », compte de charge de la fiche, « Sans TVA »,
 	// description trop longue ×2, recherche et motif trop longs) ; recompté par lecture = **6694**.
-	sitesTotal: 6705,
+	// Story 120-1 (#2092) : +6, l'avis d'une facture désignée par la référence QR (quatre états et un lien) et le
+	// libellé du refus = **6693**.
+	sitesTotal: 6711,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée

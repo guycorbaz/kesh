@@ -1662,6 +1662,99 @@ describe('ReconciliationProposals — factures fournisseur (Story 30-1b)', () =>
 	});
 });
 
+// ============================================================
+// Story 120-1 (#2092) — la référence QR désigne une facture : la règle est écartée, l'avis le dit
+// ============================================================
+
+type EtatDesignee = 'open' | 'paid' | 'draft' | 'cancelled';
+
+/** Une ligne de crédit sans candidate, dont la référence QR désigne la facture 88. */
+function designatedRow(
+	bankTransactionId: number,
+	invoiceState: EtatDesignee,
+	invoiceNumber: string | null,
+): GetProposalsResponse['proposals'][number] {
+	return {
+		...makeProposalWithoutCandidate(bankTransactionId),
+		notice: { code: 'invoice_designated_by_reference', invoiceId: 88, invoiceNumber, invoiceState },
+	};
+}
+
+describe('ReconciliationProposals — facture désignée par la référence QR (Story 120-1)', () => {
+	beforeEach(() => {
+		vi.clearAllMocks();
+	});
+
+	it.each([
+		['open', 'encore ouverte'],
+		['paid', 'déjà payée'],
+		['cancelled', 'annulée'],
+		['draft', 'qui est un brouillon'],
+	] as const)('état %s : l’avis dit le fait et l’état, sans diagnostic', async (etat, contenu) => {
+		mockApi.getProposals.mockResolvedValue({
+			proposals: [designatedRow(5, etat, 'F-2026-0088')],
+			hasMore: false,
+		} satisfies GetProposalsResponse);
+		const view = render(ReconciliationProposals, { bankAccountId: 17 });
+		const notice = await view.findByTestId('proposal-notice');
+		expect(notice.getAttribute('data-notice-code')).toBe('invoice_designated_by_reference');
+		const texte = notice.textContent ?? '';
+		expect(texte).toContain(`facture F-2026-0088, ${contenu}`);
+		expect(texte).toContain('aucune règle d’affectation');
+		// D4 : ni diagnostic ni numéro de compte (le manuel porte les gestes).
+		expect(texte).not.toContain('deux fois');
+		expect(texte.replace('F-2026-0088', '')).not.toMatch(/\d{4}/);
+		// Une facture ouverte ou en brouillon n'est pas « déjà au journal » par ce paiement.
+		expect(texte.includes('déjà au journal')).toBe(etat === 'paid' || etat === 'cancelled');
+
+		const lien = within(notice).getByTestId('proposal-notice-invoice-link');
+		expect(lien.getAttribute('href')).toBe('/invoices/88');
+		expect(lien.textContent?.trim()).toBe('Ouvrir la facture');
+		expect(view.queryByText('Aucune correspondance')).toBeNull();
+	});
+
+	it('sans numéro, l’avis cite #id ; les quatre gestes restent actifs, Accepter grisé', async () => {
+		mockApi.getProposals.mockResolvedValue({
+			proposals: [designatedRow(5, 'draft', null)],
+			hasMore: false,
+		} satisfies GetProposalsResponse);
+		const view = render(ReconciliationProposals, { bankAccountId: 17 });
+		const notice = await view.findByTestId('proposal-notice');
+		expect(notice.textContent).toContain('facture #88,');
+		for (const id of [
+			'manual-match-button',
+			'split-button',
+			'link-settlement-button',
+			'group-settlement-button',
+		]) {
+			expect(view.getByTestId(id).hasAttribute('disabled'), id).toBe(false);
+		}
+		await fireEvent.click(view.getByTestId('tx-checkbox'));
+		expect(view.getByTestId('reconciliation-accept-btn').hasAttribute('disabled')).toBe(true);
+	});
+
+	it('les replis égalent le catalogue fr-CH', () => {
+		const texte = readFileSync(
+			join('../crates/kesh-i18n/locales', 'fr-CH', 'messages.ftl'),
+			'utf-8',
+		);
+		const source = readFileSync(
+			join('src/lib/features/reconciliation', 'ReconciliationProposals.svelte'),
+			'utf-8',
+		);
+		for (const fin of ['open', 'paid', 'cancelled', 'draft', 'link']) {
+			const cle = `reconciliation-labels-notice-invoice-designated-${fin}`;
+			const valeur = texte
+				.split('\n')
+				.find((l) => l.startsWith(`${cle} = `))
+				?.slice(cle.length + 3);
+			expect(valeur, cle).toBeDefined();
+			expect(source, cle).toContain(`'${cle}'`);
+			expect(source, cle).toContain(`'${valeur}'`);
+		}
+	});
+});
+
 // v0172-correctifs (#880, AC-C2, C-v0172b-11) — la date de la transaction en forme suisse,
 // dans la cellule et dans le nom de sa case (V19, V20 ci-dessus).
 describe('ReconciliationProposals — date de la transaction en forme suisse (v0172, #880)', () => {

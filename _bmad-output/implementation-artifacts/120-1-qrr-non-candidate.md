@@ -1,6 +1,6 @@
 # Story 120-1 : une référence QR qui désigne une facture de Kesh écarte la règle d'affectation (#2092)
 
-Status: draft
+Status: in-progress
 
 *Fiche rédigée le 2026-12-28 (Opus 5.6), équivalent de `bmad-create-story` sans interaction, code lu à `35b3704f0` (branche `epic/120-bugs`). Fichier d'epic : `_bmad-output/planning-artifacts/epic-120-bugs-vague-2.md`. Rien n'a été compilé ni exécuté à la rédaction : aucun test n'a été vu rouge. Release visée : v0.32.0 (provisoire). Sans migration, sans changement d'écriture ni de TVA. ⚠️ Le contrat de l'API change : une raison de refus et un avis neufs (AC-9).*
 
@@ -51,14 +51,14 @@ Chemins : `RS` = `crates/kesh-api/src/routes/reconciliation.rs` ; `M` = `crates/
 
 ### Les gestes, pour le manuel
 
-Une liste courte, écrite **une seule fois**. Chaque geste existe déjà et a été relu au code ; T-g et T-h les jouent.
+Une liste courte, écrite **une seule fois**. Chaque geste existe déjà et a été relu au code. Les tests en jouent une partie : T-f, l'écriture manuelle et l'éclatement ; T-g, le règlement depuis la fiche puis le rattachement (paiement partiel, paiement tardif) ; T-h, le passage par le 2030 puis le règlement par ce compte (paiement anticipé, paiement supérieur) ; T-i, *Annuler le solde*. Les autres lignes ne sont pas jouées, en particulier l'annulation d'un règlement puis la reprise de la première ligne.
 
 | Ce que le paiement est | Geste |
 |---|---|
-| **Un paiement déjà enregistré** | *Rattacher à une écriture existante*. S'il n'y est pas proposé (autre montant, autre compte), n'écrivez rien de plus : annulez le règlement depuis la fiche (\S annuler-reglement), puis suivez la ligne qui convient |
+| **Ce virement est déjà saisi dans Kesh** (un règlement ou une écriture faits pour lui) | *Rattacher à une écriture existante*. S'il n'y est pas proposé, annulez ce règlement depuis la fiche (\S annuler-reglement), ou contre-passez cette écriture (\S contre-passation), puis suivez la ligne qui convient. Un règlement en espèces, ou déjà rapproché d'une autre transaction, est un autre paiement : ne l'annulez pas |
 | **Cette facture, en partie ou en retard** | *Enregistrer un règlement* sur sa fiche, par *Virement bancaire* sur le compte qui a reçu l'argent, à la date du paiement ; puis *Rattacher à une écriture existante* |
 | **Cette facture, à un petit écart près** | *Régler des factures…* (conditions : \S reglement-groupe) |
-| **Cette facture, payée nettement en trop, ou avant sa date** | *Écriture manuelle* de tout le paiement vers **2030 « Acomptes de clients »** ; puis *Enregistrer un règlement* sur la fiche, par *Espèces ou autre compte* et ce compte 2030, à la date du paiement, ou à celle de la facture si elle est postérieure. Le surplus reste au 2030 : vous le devez au client |
+| **Cette facture, payée nettement en trop, ou avant sa date** | *Écriture manuelle* de tout le paiement vers **2030 « Acomptes de clients »** (à créer s'il manque, \S reglement-groupe) ; puis *Enregistrer un règlement* sur la fiche, par *Espèces ou autre compte* et ce compte 2030, à la date du paiement, ou à celle de la facture si elle est postérieure. Saisissez le montant reçu, au plus ce que le client doit encore, frais de rappel compris ; Kesh ne compare pas au montant reçu. Le surplus éventuel reste au 2030 : vous le devez au client |
 | **Plusieurs factures d'un seul virement** | *Régler des factures…* |
 | **Une autre facture, avec une ancienne référence** (ordre permanent) | suivez pour cette autre facture la ligne qui convient, et faites corriger la référence par le client |
 | **Une facture pas encore émise** | *Écriture manuelle* vers le 2030 ; réglez la facture par ce compte une fois validée |
@@ -67,7 +67,7 @@ Une liste courte, écrite **une seule fois**. Chaque geste existe déjà et a é
 | **Une facture au reste soldé sans paiement** | *Annuler le solde* sur la fiche (\S annuler-reglement), puis suivez la ligne qui convient |
 | **Une facture en brouillon** | validez-la, rechargez la page, puis suivez la ligne qui convient |
 
-La première ligne passe avant toutes les autres : le manuel le dit en tête de liste (« Contrôlez d'abord que le paiement n'est pas déjà enregistré »).
+La première ligne passe avant toutes les autres : le manuel le dit en tête de liste (« Contrôlez d'abord que ce virement même n'est pas déjà saisi dans Kesh »).
 
 Relu au code et au manuel :
 - le **2030** est déjà le compte que le manuel nomme pour le trop-perçu d'un client (`reconciliation-bancaire.tex:246`, `% R1243`) : passif à court terme, à créer, car les plans livrés ne l'ont pas. Le manuel y renvoie, il ne le redit pas ;
@@ -168,7 +168,7 @@ Relu au code et au manuel :
 
 **Vitest** : l'avis par état (le texte ne contient ni numéro de compte ni « deux fois »), le lien, le repli `#id`, les quatre boutons présents ; le libellé du refus ; replis égaux au catalogue.
 
-**Mutations à jouer** : retirer le filtre de société ; retirer la garde du débit ; ne brancher que la proposition ; inverser l'ordre de l'AC-3. Chacune doit rougir.
+**Mutations à jouer** : retirer le filtre de société ; retirer la garde de la carte de crédit à la proposition ; ne brancher que la proposition ; inverser l'ordre de l'AC-3. Chacune doit rougir.
 
 ## Manuel et guide de l'API
 
@@ -193,7 +193,7 @@ Cinq modules au sens du code de production : `kesh-reconciliation`, `kesh-db`, `
 
 ## Tâches
 
-- [ ] **T0** Étape 0 : revérifier les lignes citées ; `grep` des tests existants qui acceptent une règle sur un crédit portant une QRR.
+- [x] **T0** Étape 0 : revérifier les lignes citées ; `grep` des tests existants qui acceptent une règle sur un crédit portant une QRR.
 - [ ] **T1** Tests T-a à T-i. Rouges d'abord : T-a, T-b, T-c, le refus de la règle dans T-e, l'avis dans T-i. Témoins, verts dès le départ : T-d, T-f, T-g, T-h, la seconde facture de T-e. (AC 1, 3 à 5, 7, 10, 11)
 - [ ] **T2** `reference_lue`, requête externe, `facture_designee`, `RuleMask`, `ProposalNotice`. (AC 1 à 7)
 - [ ] **T3** Écran, libellé du refus, quatre catalogues, gardes. (AC 8)
@@ -217,6 +217,8 @@ Cinq modules au sens du code de production : `kesh-reconciliation`, `kesh-db`, `
 4. L'état d'une facture annulée ne dit pas si un paiement est déjà au journal (données anciennes ; Kesh refuse aujourd'hui l'avoir d'une facture encaissée). L'avis demande de le vérifier, sans le faire lui-même.
 5. **TVA selon les contre-prestations reçues** : un paiement passé par le 2030 déclare sa TVA à la date du règlement de la facture. L'écart avec l'encaissement ne compte que si un changement de période les sépare. Aucun calcul ne change ici ; dit au manuel.
 6. Une facture commise après la naissance de la vue de la transaction du lot n'est pas vue : même tolérance que les autres masques.
+7. **Coût** : chaque crédit à référence QR de la page demande une lecture des factures de la société (aucun index sur la référence de l'original ; `REGEXP_REPLACE` ne s'applique qu'aux externes). **Mesuré** en SQL, station chargée, 5000 factures, 50 références sans correspondance : 175 à 180 ms avec 500 externes, 205 à 265 ms avec 2500, 235 à 415 ms avec 5000. **Extrapolé** à proportion, non mesuré, si toutes les lignes portent une référence QR : le double pour une page de 100 (le défaut), 1,8 à 4,2 s pour 500 (le plafond). Aucun effet sur les comptes ; une seule requête par page si cela gêne un jour.
+8. Des frais de rappel payés seuls, après le principal et avec la même référence QR, n'ont pas de ligne à eux dans la liste des gestes : l'avis dit la facture payée.
 
 ## Relevé hors périmètre
 
@@ -234,13 +236,40 @@ Aucune question ouverte. Q1 (ordre permanent portant l'ancienne référence d'un
 | 2026-12-28 | Validation, passe 1 (complète) : 0 CRITICAL, 0 HIGH, 4 MEDIUM, 7 LOW, tous remédiés. Paiement anticipé séparé du tardif, reste soldé en perte distingué du double paiement, parcours complets jusqu'au règlement, AC-10 satisfaisable ; textes écrits dans les quatre langues. |
 | 2026-12-28 | Validation, passe 2 (ciblée) : 0 CRITICAL, 0 HIGH, 4 MEDIUM, 8 LOW, tous remédiés. **Premier recyclage** : les quatre MEDIUM viennent des textes et parcours de la passe 1. **Variante simple** retenue : l'avis dit le fait et l'état, sans diagnostic ni geste ; les cas vont au manuel, une fois ; un seul compte, le 2030 déjà nommé au manuel, remplace le compte d'attente et l'éclatement. Q1 tranchée par Guy (D6). |
 | 2026-12-28 | Validation, passe 3 (complète) : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 4 LOW, texte seul, tous remédiés. La liste des gestes tient en une ligne par cas ; un règlement déjà saisi qui ne se rattache pas s'annule d'abord. |
+| 2026-12-28 | Validation, passe 4 (ciblée) : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 3 LOW, texte seul, tous remédiés. La première ligne ne vise que **ce virement même** : le règlement d'un autre paiement ne s'annule pas ; le 2030 est « à créer s'il manque » ; ce que jouent T-f à T-i est dit exactement. |
+| 2026-12-28 | Développement, étape 1 (Opus 5.6) : tests, correctif, textes des quatre langues, manuel et guide de l'API écrits ; rien compilé ni exécuté. |
+| 2026-12-28 | Revue de code, passe 1 (complète, Sonnet 5.6) : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 5 LOW, tous traités. M1, L1, L2 : textes du manuel. L3 : la garde du débit de `facture_designee` évite des requêtes mais ne change aucun résultat, ses deux appelants écartant déjà les débits ; elle reste, sa mutation est remplacée par celle de la carte de crédit. L4 (mesuré) et L5 : angles morts 7 et 8. |
+| 2026-12-28 | Revue de code, passe 2 (ciblée, Opus 5.6) : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 3 LOW, tous traités, textes et fiche seulement. M1 : l'interdit d'*Écriture manuelle* est borné aux comptes de charge et de produit dans l'application des règles et au guide de l'API, comme dans la FAQ. Les libellés de refus plus anciens des catalogues visent une facture fournisseur ou un écart de quelques centimes, où leur geste est juste : inchangés. |
+| 2026-12-28 | Revue de code, passe 3 (ciblée, Sonnet 5.6) : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 2 LOW, tous traités, textes et fiche seulement. **Recyclage du texte, variante simple** : une seule borne pour le montant du règlement ; la règle « une écriture manuelle ne règle aucune facture » s'écrit une fois, dans la section de la réconciliation, et la FAQ, l'application des règles et le guide de l'API y renvoient. Relu au code : aucune écriture ne règle une facture, pas même vers le 2030 ; c'est le règlement qui suit, par n'importe quel compte actif et imputable en francs, sauf le compte débiteurs. |
+| 2026-12-28 | Revue de code terminée, passe 4 (ciblée, Opus 5.6) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 3 LOW, textes corrigés sans passe de plus. Tendance des findings au-dessus de LOW : 1, 1, 1, 0 ; aucun ne portait sur le code. Modèles : Sonnet, Opus, Sonnet, Opus. |
 
 ## Dev Agent Record
 
 ### Agent Model Used
 
+Opus 5.6 (`claude-opus-5-6`).
+
 ### Debug Log References
+
+Aucun : à ce stade, **rien n'a été compilé ni exécuté** (ni Rust, ni Vitest, ni LaTeX), station chargée. Seul `rustfmt` est passé sur les fichiers Rust touchés.
 
 ### Completion Notes List
 
+- T0 : lignes citées exactes. Aucun test existant relevé n'accepte une règle sur un crédit portant une QRR qui désigne une facture non candidate. `la_reference_de_l_original_met_sa_facture_en_tete` ne regarde que les candidates.
+- T1 à T4 sont **écrits** ; leurs cases se cochent quand les tests auront tourné. Les tests sont dans un commit à part, avant le correctif, pour voir le rouge ; les tests unitaires de `reference_lue`, de `rule_mask_for` et du JSON des avis vont avec le correctif, dont ils emploient les types.
+- Écart mineur à la fiche : `facture_designee` rend une petite structure (`FactureDesignee` : identifiant, numéro, état), non l'`Invoice` entière. L'avis et le refus en tirent les mêmes champs.
+- La lecture de `get_proposals` se fait avant la notation, sur une connexion du pool rendue aussitôt ; aucune requête pour un crédit sans QRR.
+- `sitesTotal` est porté de 6687 à 6693 **par calcul** (cinq sites de l'avis, un du refus) : à confirmer par la garde.
+- Le module `rule_mask_tests` est inscrit à la liste close de `crates/kesh-db/tests/lexique_sondes.rs`.
+- À prouver encore : que `REGEXP_REPLACE` et le motif `[\h\v]+` retirent l'espace insécable sur le serveur MariaDB (T-c le joue) ; les mutations ; les captures (T5) ; le gate complet (T6).
+
 ### File List
+
+- `crates/kesh-reconciliation/src/matching.rs`, `crates/kesh-reconciliation/src/lib.rs`
+- `crates/kesh-db/src/repositories/reconciliation.rs`, `crates/kesh-db/tests/lexique_sondes.rs`
+- `crates/kesh-api/src/routes/reconciliation.rs`
+- `crates/kesh-api/tests/reconciliation_e2e.rs`, `crates/kesh-api/tests/reconciliation_carte_credit_e2e.rs`
+- `crates/kesh-i18n/locales/{fr,de,en,it}-CH/messages.ftl`
+- `frontend/src/lib/features/reconciliation/` : `ReconciliationProposals.svelte`, `ReconciliationProposals.test.ts`, `failed-proposal-label.ts`, `failed-proposal-label.test.ts`, `reconciliation.types.ts`
+- `frontend/src/lib/shared/i18n-keys.test.ts`
+- `docs/manual/fr/chapitres/utilisateur/reconciliation-bancaire.tex`, `docs/manual/fr/chapitres/utilisateur/faq-et-depannage-utilisateur.tex`, `docs/api-external.md`

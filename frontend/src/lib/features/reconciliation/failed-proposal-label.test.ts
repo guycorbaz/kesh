@@ -980,6 +980,25 @@ describe('failedProposalLabel', () => {
 		expect(label.toLowerCase()).not.toContain('confirm');
 	});
 
+	// Story 120-1 (#2092) — la référence QR du paiement désigne une facture : le libellé la nomme
+	// (à défaut de numéro, `#id`) sans conseiller de geste, que donne le manuel.
+	it.each([
+		[{ invoiceId: 88, invoiceNumber: 'F-2026-0088' }, 'facture F-2026-0088.'],
+		[{ invoiceId: 88, invoiceNumber: null }, 'facture #88.'],
+	])('120-1 — RECONCILIATION_RULE_MASKED (invoice_designated_by_reference) %o', (facture, contenu) => {
+		const label = failedProposalLabel('RECONCILIATION_RULE_MASKED', {
+			reason: 'invoice_designated_by_reference',
+			invoiceState: 'open',
+			...facture,
+		});
+		expect(calls).toEqual(['reconciliation-failed-rule-masked-designated']);
+		expect(label).toContain(contenu);
+		expect(label).toContain('Rechargez la page');
+		expect(label).toBe(
+			valeurFr(calls[0])?.replace('{ $invoice }', facture.invoiceNumber ?? `#${facture.invoiceId}`),
+		);
+	});
+
 	it.each([
 		['RECONCILIATION_TRANSACTION_NOT_DEBIT', 'facture fournisseur'],
 		['RECONCILIATION_AMOUNT_MISMATCH', 'total exact'],
