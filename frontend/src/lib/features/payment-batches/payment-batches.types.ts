@@ -75,6 +75,10 @@ export interface CreatePaymentBatchRequest {
 }
 
 export interface CreatePaymentBatchResponse {
+	/**
+	 * `null` si aucune facture n'est acceptée, ou si le nom d'un fournisseur est trop long pour la
+	 * banque (#2297) : les factures valides ne sont alors ni dans un lot ni dans `failed`.
+	 */
 	batch: PaymentBatchResponse | null;
 	failed: PaymentBatchFailedItemResponse[];
 }

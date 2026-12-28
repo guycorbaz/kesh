@@ -37,7 +37,7 @@
 use axum::Extension;
 use axum::Json;
 use axum::extract::{Multipart, Path, State};
-use axum::http::{HeaderValue, StatusCode, header};
+use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use kesh_core::accounting::vat_returns::VatReturnStatus;
 use kesh_core::horloge::Horloge;
@@ -508,21 +508,12 @@ pub async fn get_document(
     if empreinte != piece.sha256 {
         return Err(AppError::VatReturnDocumentGone { document_id });
     }
-    let mut reponse = octets.into_response();
-    let en_tetes = reponse.headers_mut();
-    if let Ok(ct) = HeaderValue::from_str(&piece.mime_type) {
-        en_tetes.insert(header::CONTENT_TYPE, ct);
-    }
-    if let Ok(cd) = HeaderValue::from_str(&document_storage::content_disposition(
+    // Story 41-1 (AC3) — type, `attachment` et `nosniff` par la réponse partagée.
+    Ok(document_storage::document_response(
+        octets,
+        &piece.mime_type,
         &piece.original_filename,
-    )) {
-        en_tetes.insert(header::CONTENT_DISPOSITION, cd);
-    }
-    en_tetes.insert(
-        header::X_CONTENT_TYPE_OPTIONS,
-        HeaderValue::from_static("nosniff"),
-    );
-    Ok(reponse)
+    ))
 }
 
 #[cfg(test)]

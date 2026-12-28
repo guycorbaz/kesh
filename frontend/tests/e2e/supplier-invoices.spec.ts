@@ -8,6 +8,7 @@ import {
 } from './helpers/test-state';
 import { todayInZurich } from './helpers/api-fixtures';
 import {
+	afficherAncienNomLong,
 	nomDe120,
 	verifierDefilementDuTableau,
 	verifierHauteurParMode,
@@ -289,9 +290,11 @@ test.describe('Factures fournisseurs', () => {
 		const { expenseAccountId } = await ensureConfigAndAccounts(page);
 		const total = page.getByTestId('supplier-invoice-row-total');
 		const lister = async (nom: string) => {
-			const supplierId = await createSupplierViaApi(page, nom);
+			const court = uniq('Ancien');
+			const supplierId = await createSupplierViaApi(page, court);
 			await createSupplierInvoiceViaApi(page, supplierId, expenseAccountId, false);
-			await page.goto(`/supplier-invoices?q=${encodeURIComponent(nom)}`);
+			await afficherAncienNomLong(page, '/api/v1/supplier-invoices', court, nom);
+			await page.goto(`/supplier-invoices?q=${encodeURIComponent(court)}`);
 			await expect(total).toHaveCount(1);
 		};
 		const nom = nomDe120(true);

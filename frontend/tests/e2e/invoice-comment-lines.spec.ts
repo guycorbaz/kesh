@@ -53,7 +53,7 @@ async function createProductViaApi(page: Page, name: string): Promise<void> {
 	const ctx = await authedApiContext(page);
 	try {
 		const res = await ctx.post('/api/v1/products', {
-			data: { name, unitPrice: '150.00', vatRate: '8.10' },
+			data: { name, unitPrice: '150.00', vatRate: '0.00' },
 		});
 		expect(res.ok(), `createProduct failed: ${res.status()}`).toBeTruthy();
 	} finally {
@@ -87,6 +87,8 @@ test.describe('Factures — ligne de commentaire (49-1c)', () => {
 		const nombres = premiere.locator('input[inputmode="decimal"]');
 		await nombres.nth(0).fill('2');
 		await nombres.nth(1).fill('100.00');
+		// 0 % : la TVA n'est pas le sujet, et une société non inscrite aurait un avis à confirmer (87-8).
+		await premiere.getByTestId('invoice-line-vat-rate').selectOption('0.00');
 
 		// « Commentaire » : un champ multiligne en fin de tableau, sans taux.
 		await page.getByTestId('invoice-add-comment-line').click();

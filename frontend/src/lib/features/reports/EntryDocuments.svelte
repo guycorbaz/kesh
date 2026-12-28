@@ -107,8 +107,8 @@
 	<Dialog.Content
 		showCloseButton={false}
 		class="max-h-[85vh] overflow-y-auto sm:max-w-4xl {withList
-			? '[&_iframe]:h-[calc(85vh-17rem)]'
-			: '[&_iframe]:h-[calc(85vh-10rem)]'}"
+			? '[&_[data-pdf-preview]]:h-[calc(85vh-17rem)]'
+			: '[&_[data-pdf-preview]]:h-[calc(85vh-10rem)]'}"
 		onCloseAutoFocus={restoreFocus}
 		data-testid="entry-documents-dialog"
 	>

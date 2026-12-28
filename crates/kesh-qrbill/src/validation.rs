@@ -326,6 +326,16 @@ pub fn first_qr_refused_char(value: &str) -> Option<char> {
     value.nfc().find(|c| !est_caractere_qr(*c))
 }
 
+/// Le premier caractère de `value` que le code ne porterait pas tel quel : refusé
+/// ([`first_qr_refused_char`]), ou remplacé par un signe ordinaire, comme un tiret long. Pour un
+/// numéro que le client recopie : gardé autrement que dans le code, il ne reconnaîtrait plus le
+/// paiement. Lu sur le texte aux accents composés (NFC).
+pub fn first_qr_altered_char(value: &str) -> Option<char> {
+    value
+        .nfc()
+        .find(|c| !est_caractere_qr(*c) || crate::texte::signe_du_code(*c) != Some(*c))
+}
+
 /// Le § 4.1.1 de la directive, plus neuf additions de Kesh pour le copier-coller
 /// (apostrophes, guillemets et tirets d'un traitement de texte, #942), que
 /// `crate::texte::texte_code` normalise avant le code. « … » n'en est pas : trois points
@@ -598,6 +608,30 @@ mod tests {
     const IBAN_OK: &str = "CH9300762011623852957";
     // QR-IBAN (IID 30000).
     const QR_IBAN_OK: &str = "CH4431999123000889012";
+
+    /// Un signe refusé, ou que le code remplace ou retire ; les lettres accentuées, composées
+    /// ou non, restent.
+    #[test]
+    fn first_qr_altered_char_nomme_le_signe_que_le_code_ne_garde_pas() {
+        for c in [
+            '\u{2192}', '\u{2026}', '\u{2018}', '\u{2019}', '\u{201C}', '\u{201D}', '\u{2010}',
+            '\u{2011}', '\u{2013}', '\u{2014}', '\u{2212}', '\u{00A0}', '\u{00AD}',
+        ] {
+            assert_eq!(
+                first_qr_altered_char(&format!("RE{c}118")),
+                Some(c),
+                "{c:?}"
+            );
+        }
+        for s in [
+            "2026-014",
+            "L'été « 3 » 5€",
+            "So\u{308}hne",
+            "Čolić/Œuvre_2",
+        ] {
+            assert_eq!(first_qr_altered_char(s), None, "{s}");
+        }
+    }
 
     #[test]
     fn iban_valid() {

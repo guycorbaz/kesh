@@ -4,14 +4,22 @@
 // le catalogue fr-CH.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, waitFor, cleanup } from '@testing-library/svelte';
+import { render, waitFor, cleanup, fireEvent } from '@testing-library/svelte';
 
 vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 	i18nMsg: (_key: string, fallback: string) => fallback,
 }));
 
+// Story 41-7 — le lecteur PDF est simulé : jsdom n'a ni canevas ni worker.
+const openPdf = vi.hoisted(() => vi.fn());
+vi.mock('./pdf-reader', () => ({ openPdf, refusalOf: () => 'unreadable' }));
+
+vi.mock('$lib/shared/utils/download', () => ({ triggerDownload: vi.fn() }));
+
+import { triggerDownload } from '$lib/shared/utils/download';
 import DocumentPreview from './DocumentPreview.svelte';
 import DocumentPreviewHost from './DocumentPreviewHost.test.svelte';
+import { NOM_TROMPEUR, expectNomLisible } from '$lib/shared/utils/nom-trompeur.test-helper';
 
 let created: string[];
 let revoked: string[];
@@ -28,6 +36,8 @@ beforeEach(() => {
 	vi.spyOn(URL, 'revokeObjectURL').mockImplementation((url: string) => {
 		revoked.push(url);
 	});
+	openPdf.mockReset();
+	openPdf.mockReturnValue({ file: new Promise(() => {}), close: () => {} });
 });
 
 afterEach(() => {
@@ -61,38 +71,51 @@ describe('DocumentPreview', () => {
 		}
 	});
 
-	it('un PDF s’affiche en <iframe> dont le titre accessible est le nom du fichier', async () => {
-		const { findByTestId, queryByTestId } = render(DocumentPreview, {
-			load: () => Promise.resolve(blob('application/pdf')),
+	it('Story 41-7 — un PDF : aucune URL blob:, aucun élément actif, les octets lus (mutation : `<iframe>` remise)', async () => {
+		const { findByTestId, container } = render(DocumentPreview, {
+			load: () => Promise.resolve(blob('application/pdf; charset=binary')),
 			fileName: 'facture-mai.pdf',
 		});
-		const frame = (await findByTestId('document-preview-frame')) as HTMLIFrameElement;
-		expect(frame.getAttribute('src')).toMatch(/^blob:/);
-		expect(frame.getAttribute('title')).toBe('facture-mai.pdf');
-		expect(frame.hasAttribute('sandbox')).toBe(false);
-		expect(queryByTestId('document-preview-image')).toBeNull();
+		await findByTestId('document-preview-pdf');
+		await waitFor(() => expect(openPdf).toHaveBeenCalledTimes(1));
+		expect(Array.from(openPdf.mock.calls[0][0] as Uint8Array)).toEqual([120]);
+		expect(container.querySelector('a, form, input, iframe, object, embed, script')).toBeNull();
+		expect(created).toEqual([]);
 	});
 
-	it('tout autre type : aucun cadre, un lien « Télécharger » seulement', async () => {
-		const { findByTestId, queryByTestId } = render(DocumentPreview, {
-			load: () => Promise.resolve(blob('text/html')),
+	it('Story 41-7 — une image ne charge pas le lecteur PDF', async () => {
+		const { findByTestId } = render(DocumentPreview, {
+			load: () => Promise.resolve(blob('image/png')),
+			fileName: 'ticket.png',
+		});
+		await findByTestId('document-preview-image');
+		expect(openPdf).not.toHaveBeenCalled();
+	});
+
+	it('tout autre type : un bouton « Télécharger » seulement, ni lien ni URL avant le clic (mutation : `<a href>` remis)', async () => {
+		const document = blob('text/html');
+		const { findByTestId, queryByTestId, container } = render(DocumentPreview, {
+			load: () => Promise.resolve(document),
 			fileName: 'page.html',
 		});
-		const link = (await findByTestId('document-preview-download')) as HTMLAnchorElement;
-		expect(link.textContent).toMatch(/Télécharger/);
-		expect(link.getAttribute('download')).toBe('page.html');
-		expect(queryByTestId('document-preview-frame')).toBeNull();
+		const button = await findByTestId('document-preview-download');
+		expect(button.textContent).toMatch(/Télécharger/);
+		expect(container.querySelector('a, iframe, object, embed, form')).toBeNull();
+		expect(created).toEqual([]);
+		await fireEvent.click(button);
+		expect(triggerDownload).toHaveBeenCalledExactlyOnceWith(document, 'page.html');
+		expect(queryByTestId('document-preview-pdf')).toBeNull();
 		expect(queryByTestId('document-preview-image')).toBeNull();
 	});
 
-	it('410 SOURCE_DOCUMENT_GONE : « Le document n’a pas été restauré »', async () => {
+	it('410 SOURCE_DOCUMENT_GONE : fichier absent ou altéré, et qui peut le rétablir (120-7c)', async () => {
 		const { findByTestId } = render(DocumentPreview, {
 			load: () =>
 				Promise.reject({ code: 'SOURCE_DOCUMENT_GONE', status: 410, message: 'gone' }),
 			fileName: 'perdu.pdf',
 		});
 		expect((await findByTestId('document-preview-gone')).textContent).toMatch(
-			/n’a pas été restauré/,
+			/manque ou n’est plus celui d’origine : un administrateur peut le recopier/,
 		);
 	});
 
@@ -126,8 +149,8 @@ describe('DocumentPreview', () => {
 		});
 		await findByTestId('document-preview-image');
 		await rerender({ load: () => Promise.resolve(blob('application/pdf')), fileName: 'b.pdf' });
-		await findByTestId('document-preview-frame');
-		expect(created).toEqual(['blob:doc-1', 'blob:doc-2']);
+		await findByTestId('document-preview-pdf');
+		expect(created).toEqual(['blob:doc-1']);
 		await waitFor(() => expect(revoked).toEqual(['blob:doc-1']));
 	});
 
@@ -154,15 +177,15 @@ describe('DocumentPreview', () => {
 		});
 		// On change de document pendant que la lecture de A est en cours.
 		await rerender({ load: () => Promise.resolve(blob('application/pdf')), fileName: 'b.pdf' });
-		await findByTestId('document-preview-frame');
-		expect(created).toEqual(['blob:doc-1']);
+		await findByTestId('document-preview-pdf');
+		expect(created).toEqual([]);
 		// A finit maintenant : ni URL créée (elle ne serait jamais révoquée), ni A affiché.
 		a.resolve(blob('image/png'));
 		await a.promise;
 		await new Promise((r) => setTimeout(r, 0));
-		expect(created).toEqual(['blob:doc-1']);
+		expect(created).toEqual([]);
 		expect(queryByTestId('document-preview-image')).toBeNull();
-		expect((await findByTestId('document-preview-frame')).getAttribute('src')).toBe('blob:doc-1');
+		expect(await findByTestId('document-preview-pdf')).toBeTruthy();
 	});
 
 	it('course : l’échec tardif de la lecture du document précédent n’efface pas l’aperçu du suivant (M-a16b)', async () => {
@@ -229,30 +252,20 @@ describe('DocumentPreview — Story 55-3b (AC-4), la propriété facultative `er
 			load,
 			errorMessage: () => 'a',
 		});
-		await findByTestId('document-preview-frame');
+		await findByTestId('document-preview-pdf');
 		await rerender({ load, errorMessage: () => 'b' });
 		await new Promise((r) => setTimeout(r, 0));
 		expect(load).toHaveBeenCalledTimes(1);
 	});
 });
 
-describe('DocumentPreview — Story 55-3b (AC-11), la propriété facultative `hideThumbnails`', () => {
-	it('absente : l’URL blob: nue, sans fragment, comme pour les cinq appelants d’avant (mutation : fragment toujours ajouté)', async () => {
+// Story 120-7a (#2284) — un ancien nom trompeur se lit dans l’ordre de ses caractères.
+describe('DocumentPreview — nom trompeur (Story 120-7a, #2284)', () => {
+	it('le texte alternatif de l’image (mutation : `isolateName` retiré)', async () => {
 		const { findByTestId } = render(DocumentPreview, {
-			load: () => Promise.resolve(blob('application/pdf')),
-			fileName: 'f.pdf',
+			load: () => Promise.resolve(blob('image/png')),
+			fileName: NOM_TROMPEUR,
 		});
-		expect((await findByTestId('document-preview-frame')).getAttribute('src')).toBe('blob:doc-1');
-	});
-
-	it('présente : le fragment d’ouverture sans vignettes', async () => {
-		const { findByTestId } = render(DocumentPreview, {
-			load: () => Promise.resolve(blob('application/pdf')),
-			fileName: 'f.pdf',
-			hideThumbnails: true,
-		});
-		expect((await findByTestId('document-preview-frame')).getAttribute('src')).toBe(
-			'blob:doc-1#pagemode=none&navpanes=0',
-		);
+		expectNomLisible((await findByTestId('document-preview-image')).getAttribute('alt'));
 	});
 });

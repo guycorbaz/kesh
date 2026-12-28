@@ -10,6 +10,84 @@ Le contenu est rédigé en français à destination des **fiduciaires, PME, ind�
 
 ---
 
+## [0.32.0] — À FIXER
+
+**La TVA selon deux nouveaux régimes, des pièces jointes aux écritures, et les factures émises par un autre outil.**
+
+⚠️ **Avant la mise à jour, une sauvegarde complète est obligatoire** : la base, un `.keshbackup` et le dossier des documents. La 0.32.0 porte **six migrations**. Elles ajoutent des tables et des colonnes, et ne réécrivent aucune ligne ; `kesh_version_min_required` reste à 0.17.6. L'image de la 0.31.0 ne démarre plus sur une base migrée : le retour passe par cette sauvegarde, et ce qui a été saisi depuis est perdu. La copie que Kesh écrit seul dans `backup/pre-upgrade/` ne la remplace pas. Une sauvegarde d'avant la mise à jour s'importe dans la 0.32.0. Ni nouveau compose, ni nouvelle variable de `.env`.
+
+⚠️ **Après la mise à jour, si vous êtes assujetti à la TVA**
+
+- Un administrateur relance *Paramètres → Codes TVA → Installer le jeu suisse* : le code `OPTION` y perd les régimes auxquels il ne s'applique pas.
+- **Une année réglée en contre-prestations reçues ou au taux de la dette fiscale nette (TDFN)** : jusqu'à la 0.31.0, ses factures s'écrivaient sans code TVA. Kesh ne les réécrit pas, et le décompte ne les compte pas. L'écran *Décompte TVA* les liste sans bloquer le dépôt. Corrigez-les avant de déposer : le manuel d'administration dit comment (« Passer à la 0.32.0 »).
+- Une année en méthode effective et en contre-prestations convenues : aucune écriture ne change.
+
+⚠️ **Pour les intégrateurs de l'API : des appels sont refusés ou rendus autrement**, sous `/api/v1`. Le détail est dans `docs/api-external.md`.
+
+- **Nom d'un contact** : 70 caractères au plus, prénom et nom ensemble (255 avant) ; au-delà, `400 VALIDATION_ERROR`. Un ancien nom plus long reste accepté tant qu'il ne change pas (#2297).
+- **Lots de paiement** : si le nom d'un fournisseur est trop long, `POST /payment-batches` rend `200` avec `batch: null` et `SUPPLIER_INVOICE_CREDITOR_NAME_TOO_LONG` dans `failed[]` ; aucun lot n'est créé. Le premier téléchargement du fichier rend `409 PAYMENT_BATCH_CREDITOR_NAME_TOO_LONG` ou `409 PAYMENT_BATCH_COMPANY_NAME_TOO_LONG` (#2297).
+- **Décompte de TVA** : le formulaire, le XML, la concordance et le dépôt servent la TDFN en contre-prestations convenues et la méthode effective en contre-prestations reçues (`200` au lieu de `409 VAT_FORM_UNAVAILABLE`). En TDFN, `totals.taxDue` est le chiffre 399 et `totals.inputTax` le chiffre 479. Le CSV des lignes comptées gagne une dernière colonne, `Activité`.
+- **Dépôt et XML d'un décompte** : `409 VAT_RETURN_LINES_NOT_COUNTED` quand des lignes restent hors du compte ; `acknowledgeLinesNotCounted` lève le refus.
+- **Année en TDFN ou au taux forfaitaire, contre-prestations convenues** : les factures, avoirs, soldes et factures des fournisseurs s'écrivent TVA comprise, sans ligne de TVA. Les montants à payer ne changent pas. À la validation, `400 VAT_CODE_REQUIRED` pour une ligne chiffrée sans code, et `400 VAT_CODE_NOT_VALID_FOR_METHOD` pour une vente imposable sans activité ou un code à option.
+- **Année en contre-prestations reçues, méthode effective** : la validation écrit la TVA en attente (`base_deferred`, `tax_deferred`), le règlement écrit son transfert. Refus neufs : `400 VAT_CODE_REQUIRED`, `400 VAT_DEFERRED_ACCOUNT_MISSING`, `400 VAT_DEFERRED_ACCOUNT_AMBIGUOUS`, `409 VAT_DEFERRED_BALANCE_INCONSISTENT`, `409 SUPPLIER_INVOICE_PAID_WITH_VAT_TRANSFER`. Un règlement ou son annulation peut aussi rendre des refus déjà connus, dont `VAT_PERIOD_FILED` et `ACCOUNT_FROZEN`. `POST /payment-batches/{id}/confirm` refuse le lot entier quand la TVA d'une facture ne peut pas être transférée.
+- **Codes TVA** : `POST` et `PUT /vat-codes` refusent une vente imposable valable en TDFN ou au taux forfaitaire sans activité, et une équivalence neuve vers un autre genre de code ou une autre juridiction (`400 VALIDATION_ERROR`). `409 VAT_CODE_IN_USE` couvre le changement d'activité. En méthode effective, un code d'activité n'est plus compté : avertissement bloquant `VAT_FORM_LINE_NOT_SERVED_BY_METHOD`.
+- **Facture non codée** : `VAT_DOCUMENT_NOT_CODED` porte deux raisons neuves, `sale_method_differs` et `expense_nature_account` ; `net_tax_rate` et `flat_rate` ne sont plus rendues.
+- **Décompte annuel avec acomptes payés** : `computedAmountDue` devient le reste à payer ; l'échéance et le statut de paiement se jugent sur ce reste.
+- **Rapprochement** : `vatLiability.target.kind` peut valoir `vat_instalment` ; `vatLiability.vatReturn` vaut alors `null`.
+- **Factures reprises par un changement de mode de TVA** : `409 VAT_TRANSITION_POSTED_FOR_PIECE` pour les ramener en brouillon, les annuler, ou les régler à une date antérieure au changement (`failed[]` au rapprochement). L'écriture du changement ne se modifie pas (`409 VAT_TRANSITION_ENTRY`) ; sa contre-passation après un règlement rend `409 VAT_TRANSITION_ENTRY_SETTLED`, levé par `acknowledgeSettledTransition: true`. `TRANSITION_ENTRIES_NOT_PROPOSED` n'est plus émis entre deux années en méthode effective.
+- **Valeurs et champs ajoutés**, à admettre par un client strict : genre `entryDocument`, `pdfStatus: "missing"`, `pdfOrigin`, `external`, `createdAsExternal`, `attachDocument` et `deleteDocument` d'`editPermission`, valeurs neuves de `cancelBlockedBy`, `details.number` au refus d'un numéro déjà attribué, avertissement `VAT_STATUS_TO_CONFIRM`. L'archive CSV gagne des fichiers et des colonnes.
+- **Routes ajoutées** : `/vat-activities`, `/vat-calendar`, `/vat-instalments`, `/vat-transitions/{year}`, `/journal-entries/{id}/documents` (envoi), `/journal-entry-documents`, `PUT /invoices/{id}/original-pdf`, et `external` à `POST /invoices`. `GET /invoices/{id}/pdf?freeze=false` lit un PDF sans figer la facture.
+
+### Ajouté
+
+**Pièces justificatives**
+
+- **Joignez des fichiers à une écriture** (#235) : un reçu, un contrat, un ticket scanné. Tout type de fichier, 10 Mio au plus chacun, 50 par écriture. Les PDF et les images PNG et JPEG se lisent dans Kesh ; *Télécharger* rend l'original.
+- **Une pièce ne se perd pas.** Si son écriture est supprimée, elle attend dans *Pièces à rattacher*. Elle ne s'efface plus une fois l'exercice clos ou la période verrouillée. La sauvegarde complète emporte les pièces.
+
+**Factures émises par un autre outil** (#1609)
+
+- **Enregistrez une facture émise ailleurs** : dans *Nouvelle facture*, cochez *Facture émise ailleurs*, puis donnez son numéro, ses montants et son PDF. Kesh passe l'écriture et la TVA, et refuse un écart trop grand avec son propre calcul. Une intégration qui renvoie la même facture ne crée pas de doublon.
+- **Le PDF d'origine reste la facture** : Kesh le garde et l'envoie tel quel, sans produire le sien. Il se joint aussi à une facture déjà saisie.
+- **Son paiement se reconnaît** au rapprochement, par sa référence ou son numéro. Kesh propose, vous acceptez.
+
+**TVA**
+
+- **Le taux de la dette fiscale nette (TDFN)** : vous payez à l'AFC un pourcentage du chiffre d'affaires, fixé par activité, sans déduire la TVA de vos achats. *Paramètres → TVA → Activités* tient vos activités et leur taux de chaque année. Kesh établit le décompte, son PDF, son fichier XML (dès 2025), son dépôt et la concordance annuelle. Vos clients voient toujours le taux légal sur leurs factures.
+- **Le taux forfaitaire**, offert aux associations, se règle, et ses factures s'écrivent ; **son décompte n'est pas encore servi**.
+- **Les contre-prestations reçues**, en méthode effective : la TVA d'une facture reste en attente et n'est déclarée qu'au paiement.
+- **Changer de mode** (contre-prestations convenues ou reçues) : Kesh propose les corrections des factures ouvertes au 1er janvier, et les écrit quand vous confirmez. Confirmées en retard, elles tiennent compte des paiements arrivés entre-temps. Plusieurs changements peuvent se suivre (#2252).
+- **L'échéancier** (*Mensuel → Échéancier TVA*) : les dates de remise et de paiement, et où en est chaque période.
+- **Les acomptes du décompte annuel** : saisissez-les, Kesh propose leur paiement au rapprochement et montre ce qui reste à payer.
+- Une écriture que le décompte ne comptera pas est signalée dès la saisie, avec le geste à faire.
+
+### Corrigé
+
+- Un message de réussite n'empêche plus de cliquer sur le bouton qu'il couvre (#2309). Le survoler ne retarde plus sa disparition.
+- Lot de paiement : un fournisseur au nom trop long est nommé à la création du lot, au lieu d'une erreur au téléchargement (#2297).
+- Ouvrir les justificatifs d'une écriture ne fige plus une facture (#1713).
+- Kesh prévient avant de valider une facture avec TVA quand la société n'est pas inscrite, ou que l'année n'est pas réglée (#2255). Vous pouvez valider quand même.
+- Un numéro de facture ou d'avoir déjà attribué est nommé dans le refus.
+- Changement de mode de TVA : un paiement daté d'avant lui est refusé au lieu de fausser deux périodes (#2266) ; annuler une correction après un paiement demande une confirmation (#2253) ; un paiement de fournisseur lancé au même instant est refusé et se refait (#2267).
+- Taux de TVA : ils se rechargent quand un autre utilisateur se connecte dans le même navigateur (#2166).
+- Les exports du journal et du grand livre ne cherchent plus des justificatifs dont ils ne se servent pas (#1741).
+
+### Limites
+
+- **TVA pas encore servie** : le décompte au taux forfaitaire (#2264), et la TDFN en contre-prestations reçues (#2254).
+- **TDFN** : l'écriture du décompte se saisit à la main (#2258) ; le taux d'une activité vaut pour l'année entière ; une exportation facturée se rattache après coup à son activité (#2264).
+- **Changer de méthode** (effective, TDFN, taux forfaitaire) : les corrections se passent à la main. Une facture en attente ne se règle pas dans une année en TDFN ou au taux forfaitaire (#2254).
+- **Fin de l'assujettissement** : une facture en contre-prestations reçues encore ouverte ne se règle plus après cette date ; le manuel dit quoi faire avant (#2256).
+- Après un changement de mode, annuler un ancien paiement peut reporter sa TVA à une autre période ; Kesh avertit dans la plupart des cas (#2257).
+- Le taux forfaitaire n'est pas offert aux collectivités publiques ni aux fondations (#2024).
+- **Échéancier TVA** : Kesh ne calcule pas l'intérêt moratoire.
+- **Factures émises ailleurs** : Kesh ne lit pas le contenu du PDF. Le numéro et les montants ne se corrigent pas : supprimez le brouillon et recommencez. Lignes hors taxe et en CHF ; pas d'avoir émis ailleurs. Un paiement partiel, ou de plusieurs factures, n'est pas proposé par sa référence.
+- **Pièces** : effacer une pièce retire sa ligne, mais le fichier reste sur le disque.
+
+**Historique complet** : https://github.com/guycorbaz/kesh/compare/v0.31.0...v0.32.0
+
+---
+
 ## [0.31.0] — 2026-12-28
 
 **Des bugs corrigés, et un contact archivé se réactive.** **Aucune migration.** Le deuxième chiffre monte parce que l'API refuse des appels acceptés jusqu'ici (⚠️ ci-dessous) : si une intégration s'en sert, lisez cet avis avant la mise à jour. Remplacer l'image suffit, sans nouveau compose ni nouvelle variable de `.env`. Retour possible à la 0.30.0 en remettant l'image précédente.
@@ -123,6 +201,7 @@ La ligne passe *À examiner*, « Déjà comptabilisée », et l'acceptation est 
 ### Sécurité
 
 - **Changement de mot de passe et sessions** ([#958](https://github.com/guycorbaz/kesh/issues/958)) — le changement de mot de passe se fait désormais d'un bloc : en cas d'erreur, rien n'est changé. La fermeture des sessions sur un jeton de session réutilisé s'inscrit au journal d'audit dans le même geste ; si l'entrée seule est refusée, les sessions sont tout de même fermées. Cette entrée s'intitule désormais « Jeton de session réutilisé, sessions fermées ».
+- **Compte désactivé, et mot de passe changé entre-temps** ([#958](https://github.com/guycorbaz/kesh/issues/958)) — un compte désactivé ne peut plus changer son mot de passe ; et si le mot de passe a été changé ou réinitialisé entre-temps, la demande de changement est refusée : il faut la refaire, avec le mot de passe en vigueur (`PUT /api/v1/auth/password`, `401 UNAUTHENTICATED`, code existant). La désactivation d'un compte et la réinitialisation d'un mot de passe, par l'administrateur ou par courriel, ferment les sessions du compte dans le même geste ; si la fermeture échoue, la réponse est une erreur et rien n'a changé.
 - **Connexion, renouvellement de la session et déconnexion** ([#958](https://github.com/guycorbaz/kesh/issues/958)) — chacun se fait désormais d'un bloc. Se déconnecter laisse ouvertes les sessions de vos autres appareils, sauf dans un cas rare où, par sécurité, Kesh ferme toutes les sessions du compte : il faut alors se reconnecter. Couper « rester connecté » ferme toutes les sessions concernées, sans exception.
 - **Réinitialisation d'urgence du mot de passe de l'administrateur, par `.env`** ([#958](https://github.com/guycorbaz/kesh/issues/958)) — elle se fait désormais d'un bloc, fermeture des sessions du compte comprise. Si une étape échoue, rien n'est changé et Kesh ne démarre pas : le journal du serveur dit pourquoi, et le manuel d'administration dit quoi faire.
 - **Pour les intégrations qui ouvrent une session** — `POST /api/v1/auth/logout` avec un jeton de renouvellement déjà renouvelé ferme toutes les sessions du compte. Le guide de l'API documente cette règle, les refus `401 INVALID_CREDENTIALS` de la connexion et `401 INVALID_REFRESH_TOKEN` du renouvellement, deux codes existants, et la conduite à tenir après un `500`. Aucune route, aucun champ ni aucun code n'est ajouté ou retiré ; les clés d'API ne sont pas concernées.

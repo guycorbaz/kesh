@@ -14,6 +14,41 @@ use serde::{Deserialize, Serialize};
 
 use super::LineType;
 
+/// L'origine du PDF d'une facture (Story 115-1, refs #1609), colonne
+/// `invoices.pdf_origin`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PdfOrigin {
+    /// Kesh rend le PDF et le fige.
+    #[default]
+    Kesh,
+    /// La facture a été émise hors de Kesh : son PDF est celui que le client a
+    /// reçu, gardé tel quel. Kesh ne rend jamais le sien.
+    External,
+}
+
+impl PdfOrigin {
+    /// Valeur en base et au HTTP.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Kesh => "kesh",
+            Self::External => "external",
+        }
+    }
+}
+
+/// Lecture de la colonne par `#[sqlx(try_from = "String")]`.
+impl TryFrom<String> for PdfOrigin {
+    type Error = String;
+    fn try_from(s: String) -> Result<Self, Self::Error> {
+        match s.as_str() {
+            "kesh" => Ok(Self::Kesh),
+            "external" => Ok(Self::External),
+            autre => Err(format!("origine de PDF inconnue : {autre}")),
+        }
+    }
+}
+
 /// Facture persistée (entête).
 #[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
 #[serde(rename_all = "camelCase")]
@@ -70,6 +105,27 @@ pub struct Invoice {
     pub pdf_sha256: Option<String>,
     pub pdf_frozen_at: Option<NaiveDateTime>,
     pub pdf_language: Option<String>,
+    /// Story 115-1 — l'origine du PDF. `External` peut précéder le PDF
+    /// lui-même : la colonne dit qui l'émet, non s'il est présent.
+    #[sqlx(try_from = "String")]
+    #[serde(default)]
+    pub pdf_origin: PdfOrigin,
+    /// Story 115-3b (#1609) — l'empreinte SHA-256 de la demande normalisée d'une
+    /// facture **créée comme émise ailleurs** ; `None` pour une facture de Kesh,
+    /// même si elle a reçu son PDF d'origine. Présente, elle s'accompagne des deux
+    /// montants (CHECK `chk_invoices_external`). Les quatre champs ne se
+    /// corrigent pas et survivent à la dévalidation.
+    #[serde(default)]
+    pub external_request_sha256: Option<String>,
+    /// Total TVA comprise de l'original.
+    #[serde(default)]
+    pub external_total: Option<Decimal>,
+    /// TVA de l'original.
+    #[serde(default)]
+    pub external_vat_total: Option<Decimal>,
+    /// Référence de paiement de l'original, gardée telle quelle.
+    #[serde(default)]
+    pub external_payment_reference: Option<String>,
     /// Règle d'arrondi de la TVA, **figée sur la pièce** (Story 85-2, C-0-6) :
     /// écrite par l'`INSERT` seulement, jamais par l'`UPDATE` d'un brouillon
     /// (`InvoiceUpdate` n'a pas ce champ, C-2-6). `per_line` pour les pièces
@@ -159,6 +215,22 @@ pub struct NewInvoiceLine {
     /// Type du prix saisi (Story 85-2), `net` par défaut.
     #[serde(default)]
     pub price_type: PriceType,
+}
+
+/// Ce qu'une facture **émise ailleurs** apporte à sa création (Story 115-3b), à
+/// côté de [`NewInvoice`], déjà validé par l'appelant.
+#[derive(Debug, Clone)]
+pub struct ExternalOriginal {
+    /// Le numéro imprimé, bords rognés.
+    pub number: String,
+    pub total: Decimal,
+    pub vat_total: Decimal,
+    pub payment_reference: Option<String>,
+    /// La règle d'arrondi de l'original ; elle l'emporte sur celle des pièces
+    /// neuves.
+    pub vat_rounding: VatRounding,
+    /// L'empreinte de la demande normalisée, en hexadécimal.
+    pub request_sha256: String,
 }
 
 /// Données de création d'une facture. Le caller a déjà validé/normalisé.

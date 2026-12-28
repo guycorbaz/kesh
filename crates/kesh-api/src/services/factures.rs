@@ -397,9 +397,37 @@ pub async fn proposition_d_autoliquidation(
     ))
 }
 
+/// Story 86-4a (AC-22, C-4-13) — la forme de l'écriture de vente d'une fiche lue
+/// par [`detail`] : `None` pour un brouillon (ou une facture sans écriture) ;
+/// sinon lue sur l'écriture de la vente, de la société du contexte, par la règle
+/// unique de l'avoir et du solde (`diminutions_tva::forme_de_l_ecriture_de_vente`).
+/// [`detail`], que l'outil MCP partage, n'est pas modifié.
+pub async fn forme_de_la_vente(
+    acces: &ContexteAcces,
+    lecture: &Lecture,
+    fiche: &FicheFacture,
+) -> Result<Option<kesh_db::repositories::diminutions_tva::FormeVente>, AppError> {
+    acces.exiger(EXIGENCE_DETAIL)?;
+    let Some(entry_id) = fiche
+        .facture
+        .journal_entry_id
+        .filter(|_| fiche.facture.status != "draft")
+    else {
+        return Ok(None);
+    };
+    Ok(Some(
+        kesh_db::repositories::diminutions_tva::forme_de_l_ecriture_de_vente(
+            lecture.pool(),
+            acces.company_id(),
+            entry_id,
+        )
+        .await?,
+    ))
+}
+
 /// L'en-tête d'une facture **sans son PDF figé** (Story 32-9a, revue de code
 /// P1, A1 ; C-32-9-49) : les champs d'[`Invoice`] moins `pdf_storage_path`,
-/// `pdf_sha256`, `pdf_frozen_at` et `pdf_language` (ni `version`, `created_at`,
+/// `pdf_sha256`, `pdf_frozen_at`, `pdf_language` et `pdf_origin` (ni `version`, `created_at`,
 /// `updated_at`, `company_id`, que l'outil ne rend pas). C'est le type que
 /// reçoit l'outil MCP `kesh_facture` : aucun chemin de fichier n'atteint
 /// `src/mcp/` (C-32-9-27), par le typage et non par convention.
@@ -470,6 +498,14 @@ pub async fn detail_sans_fichier(
         pdf_sha256: _,
         pdf_frozen_at: _,
         pdf_language: _,
+        // Story 115-1 : l'origine du PDF, comme lui, n'est pas exposée à l'agent.
+        pdf_origin: _,
+        // Story 115-3b : l'original d'une facture émise ailleurs ne l'est pas
+        // davantage ; son numéro et son total arrondi, eux, le sont.
+        external_request_sha256: _,
+        external_total: _,
+        external_vat_total: _,
+        external_payment_reference: _,
         // Story 85-2 : colonnes posées sans règle ; leur exposition à l'agent
         // se décide avec les stories qui les servent (85-4a).
         vat_rounding: _,

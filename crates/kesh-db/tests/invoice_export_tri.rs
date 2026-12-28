@@ -98,8 +98,8 @@ async fn facture(
         vat_rounding: Default::default(),
         reverse_charge: None,
         lines: vec![NewInvoiceLine {
-            vat_code_id: None,
             price_type: Default::default(),
+            vat_code_id: None,
             revenue_account_id: None,
             line_type: LineType::Priced,
             description: "Ligne".into(),

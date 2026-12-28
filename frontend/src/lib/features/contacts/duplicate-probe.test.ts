@@ -128,7 +128,7 @@ describe('isArmed', () => {
 	it('mesure sans DÉBORDER LA PILE sur un terme à 200 000 tokens', () => {
 		// MUTATION : « Math.max(...tokens.map(t => t.length)) ».
 		// Le spread déborde la pile au-delà d'environ 150 000 arguments. Les
-		// champs du formulaire sont bornés (255 et 70), donc le cas n'est pas
+		// champs du formulaire sont bornés (70 au total), donc le cas n'est pas
 		// atteignable par l'interface — mais cette borne n'est pas une propriété
 		// de ce module, et `some()` supprime la classe entière pour rien.
 		expect(() => isArmed(normalizeTerm('a '.repeat(200_000)))).not.toThrow();

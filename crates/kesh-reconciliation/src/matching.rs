@@ -11,11 +11,18 @@
 //!   encore moins le HT `invoice.total_amount` (#246). Le crate restant pur
 //!   (pas d'accès DB), le caller fournit ce montant dans le tuple candidat.
 //! - **Référence** (0.40) : sur `coalesce(reference, end_to_end_id,
-//!   transaction_id)`. Si c'est une **référence QR valide** (blancs retirés,
+//!   transaction_id)`. D'abord la **référence de l'original** d'une facture
+//!   émise ailleurs (`invoice.external_payment_reference`, Story 115-5, #1609) :
+//!   `1.0` si l'un de ces trois textes ou le motif libre (`details`) la cite en
+//!   entier. Sinon, si la valeur lue est une **référence QR valide** (blancs retirés,
 //!   27 chiffres, contrôle juste — `kesh_qrbill::validation::read_qrr`, Story
 //!   72-0, #2076) : `1.0` si et seulement si c'est la QRR Kesh de type facture
 //!   de **cette** facture (même société, même identifiant), `0.0` sinon —
-//!   jamais de comparaison au numéro. Sinon, règle de repli : `1.0` si
+//!   jamais de comparaison au numéro. Sinon, pour une facture **créée comme
+//!   émise ailleurs** (`external_request_sha256`), son numéro dans chacun des
+//!   quatre textes ([`note_du_numero_externe`]) : `1.0` s'il y est cité en mot
+//!   entier, `0.5` s'il l'est à une description près, `0.0` sinon. Sinon, règle de
+//!   repli, celle d'une facture de Kesh : `1.0` si
 //!   containment bidirectionnel post normalisation vs
 //!   `invoice.invoice_number`, `0.5` si common prefix ≥ 4 chars
 //!   bidirectionnel, sinon `0.0`.
@@ -47,6 +54,7 @@
 //! un crédit jamais une facture fournisseur) repose sur les filtres en amont
 //! (`get_proposals`) et sur `refuse_wrong_direction` à l'acceptation.
 
+use kesh_core::text::repli_de_la_base;
 use kesh_db::entities::bank_transaction::BankTransaction;
 use kesh_db::entities::contact::Contact;
 use kesh_db::entities::invoice::Invoice;
@@ -60,11 +68,15 @@ use rust_decimal::Decimal;
 ///
 /// Le montant et le contact se notent de la même façon pour les deux ; seule
 /// la **référence** diffère :
-/// - [`Invoice`] : si `coalesce(reference, end_to_end_id, transaction_id)` est
+/// - [`Invoice`] : `1.0` si un texte de la transaction, motif libre compris, cite
+///   en entier la référence de paiement de l'original d'une facture émise ailleurs
+///   (Story 115-5, [`reference_externe_citee`]). Sinon, si `coalesce(reference, end_to_end_id, transaction_id)` est
 ///   une référence QR valide (Story 72-0, #2076), `1.0` pour la seule facture
 ///   que désigne la QRR Kesh de type facture (société et identifiant), `0.0`
 ///   pour toute autre — une QRR d'un autre type, d'une autre société ou d'un
-///   autre créancier ne désigne aucune facture client ; sinon, la règle d'avant
+///   autre créancier ne désigne aucune facture client. Sinon, pour une facture
+///   créée comme émise ailleurs, son numéro cité dans l'un de ces textes
+///   ([`note_du_numero_externe`]) ; pour une facture de Kesh, la règle d'avant
 ///   la Story 30-1b, inchangée — containment bidirectionnel contre
 ///   `invoice_number`, demi-score si préfixe commun ≥ 4 ;
 /// - [`SupplierInvoice`] : le **maximum de deux égalités normalisées** contre
@@ -90,10 +102,30 @@ impl MatchableDocument for Invoice {
             tx.end_to_end_id.as_deref(),
             tx.transaction_id.as_deref(),
         );
+        let tx_value = reference_lue(tx);
+        // Story 115-5 (#1609) : pour une facture émise ailleurs, chaque texte de la
+        // transaction se juge à part, le motif libre (`details`) compris.
+        let textes = [tx_ref, tx_eid, tx_tid, Some(tx.details.as_str())];
+        let textes = textes.into_iter().flatten();
+        // La référence de l'original d'abord — une QRR d'un autre outil est, pour
+        // Kesh, celle d'un autre créancier (`ValidOther`).
+        if self
+            .external_payment_reference
+            .as_deref()
+            .is_some_and(|r| textes.clone().any(|t| reference_externe_citee(r, t)))
+        {
+            return 1.0;
+        }
         // Story 72-0 (#2076, D2) : une QRR valide se juge par son identité,
         // jamais par containment ni préfixe — `read_qrr` retire les blancs et
         // contrôle la QRR, une seule fois.
-        match read_qrr(coalesce(tx_ref, tx_eid, tx_tid)) {
+        match read_qrr(tx_value) {
+            QrrReading::NotAQrr if self.external_request_sha256.is_some() => {
+                let numero = self.invoice_number.as_deref().unwrap_or("");
+                textes
+                    .map(|t| note_du_numero_externe(numero, t))
+                    .fold(0.0, f64::max)
+            }
             QrrReading::NotAQrr => {
                 reference_score(tx_ref, tx_eid, tx_tid, self.invoice_number.as_deref())
             }
@@ -114,17 +146,9 @@ impl MatchableDocument for Invoice {
 
 impl MatchableDocument for SupplierInvoice {
     fn reference_score(&self, tx: &BankTransaction) -> f64 {
-        let tx_value = supplier_normalize(coalesce(
-            tx.reference.as_deref(),
-            tx.end_to_end_id.as_deref(),
-            tx.transaction_id.as_deref(),
-        ));
-        let designates = |value: Option<&str>| {
-            let v = supplier_normalize(value.unwrap_or(""));
-            is_whole_designation(&v) && v == tx_value
-        };
-        if designates(self.payment_reference.as_deref())
-            || designates(self.supplier_invoice_number.as_deref())
+        let tx_value = reference_lue(tx);
+        if designe_en_entier(self.payment_reference.as_deref(), tx_value)
+            || designe_en_entier(self.supplier_invoice_number.as_deref(), tx_value)
         {
             1.0
         } else {
@@ -134,13 +158,14 @@ impl MatchableDocument for SupplierInvoice {
 }
 
 /// Nombre minimal de caractères alphanumériques d'une référence ou d'un numéro
-/// de facture fournisseur pour qu'il désigne la facture (Story 30-1b, C-30-1-12).
-const SUPPLIER_DESIGNATION_MIN_ALNUM: usize = 6;
+/// de facture pour qu'il désigne la facture (Story 30-1b, C-30-1-12 ; Story 115-5
+/// pour une facture client émise ailleurs).
+const DESIGNATION_MIN_ALNUM: usize = 6;
 
-/// Normalisation fournisseur : **tous** les blancs retirés, majuscules — une
+/// Normalisation d'une désignation entière : **tous** les blancs retirés, majuscules — une
 /// QRR s'écrit par groupes de cinq chiffres sur la facture, d'un seul tenant
 /// au relevé.
-fn supplier_normalize(s: &str) -> String {
+fn sans_blancs(s: &str) -> String {
     s.chars()
         .filter(|c| !c.is_whitespace())
         .collect::<String>()
@@ -148,9 +173,182 @@ fn supplier_normalize(s: &str) -> String {
 }
 
 /// Une valeur normalisée désigne-t-elle une facture à elle seule ? Au moins
-/// [`SUPPLIER_DESIGNATION_MIN_ALNUM`] caractères alphanumériques.
+/// [`DESIGNATION_MIN_ALNUM`] caractères alphanumériques.
 fn is_whole_designation(normalized: &str) -> bool {
-    normalized.chars().filter(|c| c.is_alphanumeric()).count() >= SUPPLIER_DESIGNATION_MIN_ALNUM
+    normalized.chars().filter(|c| c.is_alphanumeric()).count() >= DESIGNATION_MIN_ALNUM
+}
+
+/// La valeur de la transaction désigne-t-elle la facture par `valeur` (référence
+/// de paiement ou numéro) ? Égalité **entière** après [`sans_blancs`], jamais un
+/// morceau ni un début commun.
+fn designe_en_entier(valeur: Option<&str>, tx_value: &str) -> bool {
+    let v = sans_blancs(valeur.unwrap_or(""));
+    is_whole_designation(&v) && v == sans_blancs(tx_value)
+}
+
+/// Le texte cite-t-il la référence de paiement d'une facture **émise ailleurs**
+/// (Story 115-5) ? En entier, seule ou comme mot entier : rien ne la précède ni ne la
+/// suit qui continue le mot ([`continue_avant`], [`Suite`]). Accents et casse sont
+/// repliés comme la base les compare ; les blancs sont ignorés des deux côtés, une
+/// référence s'imprimant par groupes.
+fn reference_externe_citee(reference: &str, texte: &str) -> bool {
+    let reference: String = repli_de_la_base(reference)
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .collect();
+    let texte = repli_de_la_base(texte);
+    is_whole_designation(&reference)
+        && texte.char_indices().any(|(i, c)| {
+            let mut suite = texte[i..].chars();
+            !c.is_whitespace()
+                && reference
+                    .chars()
+                    .all(|r| suite.find(|c| !c.is_whitespace()) == Some(r))
+                && !continue_avant(&texte[..i])
+                && Suite::lire(suite) == Suite::Fin
+        })
+}
+
+/// La note du `numero` d'une facture **émise ailleurs** dans un texte de la
+/// transaction (Story 115-5) :
+///
+/// - `1.0` : le texte l'égale, blancs ignorés, ou le cite comme **mot entier** ;
+/// - `0.5` : le texte le cite suivi d'une description (« RE-2026118-Chaise » pour
+///   RE-2026118), ou n'en cite que la [`racine`] (« RE-2026118 » pour
+///   RE-2026118-Chaise). Entre deux factures de même racine et de même montant, celle
+///   dont le numéro complet est cité passe ainsi devant ;
+/// - `0.0` sinon : « 2026-118-2 » et « AV-2026-118 » ne sont pas la facture 2026-118.
+///
+/// Une suite de blancs vaut une espace. Chaque occurrence est jugée, chevauchements
+/// compris. Le numéro d'un autre outil n'a pas de forme connue : par la simple
+/// inclusion d'une facture de Kesh, « 12 » prendrait la note pleine au hasard.
+fn note_du_numero_externe(numero: &str, texte: &str) -> f64 {
+    let (numero, texte) = (mots(numero), mots(texte));
+    if designe_en_entier(Some(&numero), &texte) {
+        return 1.0;
+    }
+    if !is_whole_designation(&numero) {
+        return 0.0;
+    }
+    let cite = |cherche: &str| {
+        texte
+            .char_indices()
+            .filter(|(i, _)| !continue_avant(&texte[..*i]))
+            .filter_map(|(i, _)| texte[i..].strip_prefix(cherche))
+            .map(|suite| match Suite::lire(suite.chars()) {
+                Suite::Fin => 1.0,
+                Suite::Description => 0.5,
+                Suite::AutrePiece => 0.0,
+            })
+            .fold(0.0, f64::max)
+    };
+    let racine_citee = || racine(&numero).is_some_and(|r| cite(r) > 0.0);
+    match cite(&numero) {
+        0.0 if racine_citee() => 0.5,
+        note => note,
+    }
+}
+
+/// Un texte replié, chaque suite de blancs réduite à une espace.
+fn mots(s: &str) -> String {
+    repli_de_la_base(s)
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// Ce qui précède continue-t-il le mot ? Une lettre ou un chiffre, même au-delà d'un
+/// signe qui lie (`-`, `/`, `_`) ; le point et la virgule ne lient qu'un chiffre :
+/// « Nr.2026-118 » cite la facture 2026-118.
+fn continue_avant(avant: &str) -> bool {
+    let mut voisins = avant.chars().rev();
+    match voisins.next() {
+        Some('-' | '/' | '_') => voisins.next().is_some_and(char::is_alphanumeric),
+        Some('.' | ',') => voisins.next().is_some_and(char::is_numeric),
+        Some(c) => c.is_alphanumeric(),
+        None => false,
+    }
+}
+
+/// Ce qui suit un numéro ou une référence cités dans un texte replié.
+#[derive(Debug, PartialEq)]
+enum Suite {
+    /// Le mot s'arrête là.
+    Fin,
+    /// Un signe qui lie, puis une [description](est_une_description) : la même pièce.
+    Description,
+    /// Le mot continue : une autre pièce, une date, un montant.
+    AutrePiece,
+}
+
+impl Suite {
+    fn lire(mut voisins: impl Iterator<Item = char>) -> Self {
+        let continue_le_mot = match voisins.next() {
+            Some('-' | '/' | '_') => {
+                let mot: String = voisins.take_while(|c| c.is_alphanumeric()).collect();
+                if est_une_description(&mot) {
+                    return Suite::Description;
+                }
+                !mot.is_empty()
+            }
+            // Un montant : « 100000.00 » et « 100000,00 » ne sont pas la facture 100000.
+            Some('.' | ',') => voisins.next().is_some_and(char::is_numeric),
+            Some(c) => c.is_alphanumeric(),
+            None => false,
+        };
+        if continue_le_mot {
+            Suite::AutrePiece
+        } else {
+            Suite::Fin
+        }
+    }
+}
+
+/// Un mot replié qui décrit la facture (client, produit), non un suffixe qui désigne
+/// une autre pièce : il commence par trois lettres au moins, « bis » et « ter » exclus.
+fn est_une_description(mot: &str) -> bool {
+    let lettres: String = mot.chars().take_while(|c| c.is_alphabetic()).collect();
+    lettres.chars().count() >= 3 && lettres != "bis" && lettres != "ter"
+}
+
+/// La racine d'un numéro replié : ce qui précède sa première partie faite de lettres
+/// qui suit une partie à chiffres, « re-2026118 » pour « re-2026118-exemple-chaise ».
+///
+/// `None` si elle ne désigne pas une pièce : trop courte, elle ne finit pas par un
+/// chiffre, elle finit par une année seule (« re-2026-exemple »), ou le numéro continue
+/// par une séquence (« inv-2026-web-00118 »), dont « web » n'est pas une description.
+/// Une dernière partie de neuf chiffres au moins, plus qu'une date, porte déjà sa
+/// séquence : elle désigne une pièce, quoi qu'il suive (« re-20260211007-chaise-15 »).
+///
+/// L'écran la recalcule (`rootOf`, `external-invoice.ts`) ; `racines-de-numeros.json`
+/// tient les deux égales sur ses cas. Ce repli va plus loin que l'écran : une ligature
+/// ou un signe diacritique rare peut donner une autre racine.
+fn racine(numero: &str) -> Option<&str> {
+    let que_des_chiffres = |p: &str| !p.is_empty() && p.chars().all(char::is_numeric);
+    let (mut debut, mut derniere) = (0, "");
+    // Chaque séparateur tient sur un octet.
+    let mut parties = numero.split(['-', '/', '_', '.', ' ']);
+    while let Some(partie) = parties.next() {
+        let r = &numero[..debut.max(1) - 1];
+        if r.contains(char::is_numeric)
+            && partie.chars().all(char::is_alphabetic)
+            && est_une_description(partie)
+        {
+            let annee = derniere.len() == 4
+                && derniere
+                    .parse()
+                    .is_ok_and(|a: u16| (1900..=2099).contains(&a));
+            let porte_sa_sequence = derniere.chars().filter(|c| c.is_numeric()).count() >= 9;
+            return (is_whole_designation(r)
+                && r.ends_with(char::is_numeric)
+                && !annee
+                && (porte_sa_sequence || !parties.any(que_des_chiffres)))
+            .then_some(r);
+        }
+        derniere = partie;
+        debut += partie.len() + 1;
+    }
+    None
 }
 
 /// Sub-scores et score total pour une proposition de matching.
@@ -313,6 +511,20 @@ fn coalesce<'a>(a: Option<&'a str>, b: Option<&'a str>, c: Option<&'a str>) -> &
         .unwrap_or("")
 }
 
+/// La valeur de la transaction où se lit la référence d'une facture : `reference`, à
+/// défaut `end_to_end_id`, à défaut `transaction_id` (un texte fait de blancs ne compte
+/// pas), `""` sans aucun des trois.
+///
+/// Publique depuis la Story 120-1 (#2092) : la facture que désigne une référence QR se
+/// cherche dans la valeur même que lit la notation ([`MatchableDocument`]).
+pub fn reference_lue(tx: &BankTransaction) -> &str {
+    coalesce(
+        tx.reference.as_deref(),
+        tx.end_to_end_id.as_deref(),
+        tx.transaction_id.as_deref(),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -380,6 +592,11 @@ mod tests {
             pdf_sha256: None,
             pdf_frozen_at: None,
             pdf_language: None,
+            pdf_origin: Default::default(),
+            external_request_sha256: None,
+            external_total: None,
+            external_vat_total: None,
+            external_payment_reference: None,
             vat_rounding: Default::default(),
             supply_country: None,
             customer_vat_number: None,
@@ -477,6 +694,22 @@ mod tests {
         let proposals = propose_matches(&tx, &[cand(invoice, None)]);
         assert_eq!(proposals.len(), 1);
         assert!((proposals[0].score.reference_score - 1.0).abs() < 1e-10);
+    }
+
+    /// Story 120-1 (AC-2) — la valeur lue : le premier texte non blanc, dans l'ordre
+    /// référence, `end_to_end_id`, `transaction_id`.
+    #[test]
+    fn reference_lue_reads_the_first_non_blank_text() {
+        let mut tx = make_tx(dec!(1), Some("REF"), None);
+        tx.end_to_end_id = Some("E2E".to_string());
+        tx.transaction_id = Some("TID".to_string());
+        assert_eq!(reference_lue(&tx), "REF");
+        tx.reference = Some("  ".to_string());
+        assert_eq!(reference_lue(&tx), "E2E");
+        tx.end_to_end_id = None;
+        assert_eq!(reference_lue(&tx), "TID");
+        tx.transaction_id = None;
+        assert_eq!(reference_lue(&tx), "");
     }
 
     /// AC #34 + L28 — contact substring bidirectionnel.
@@ -809,8 +1042,8 @@ mod tests {
 
     use kesh_db::entities::SupplierInvoice;
 
-    /// Une facture fournisseur ouverte de `total` (TTC), du fournisseur 60,
-    /// datée du 2026-05-10 sans échéance.
+    /// Une facture fournisseur validée, non encore réglée (état `open`), de
+    /// `total` (TTC), du fournisseur 60, datée du 2026-05-10 sans échéance.
     fn make_supplier_invoice(
         id: i64,
         total: Decimal,
@@ -1218,5 +1451,403 @@ mod tests {
         assert_eq!(baseline.len(), 2);
         assert_eq!(shape(Some(QRR_STMT_1_11)), baseline);
         assert_eq!(shape(Some(QRR_1_999)), baseline);
+    }
+
+    // ------------------------------------------------------------------
+    // Story 115-5 (#1609) — la facture émise ailleurs
+    // ------------------------------------------------------------------
+
+    /// Une facture créée comme émise ailleurs, au montant de 250.00.
+    fn externe(id: i64, numero: &str, reference: Option<&str>) -> Invoice {
+        let mut inv = client_invoice(1, id, Some(numero));
+        inv.external_request_sha256 = Some("a".repeat(64));
+        inv.external_payment_reference = reference.map(String::from);
+        inv
+    }
+
+    fn note(reference: &str, inv: Invoice) -> f64 {
+        let tx = make_tx(dec!(250.00), Some(reference), None);
+        reference_scores(&tx, vec![inv])[0].1
+    }
+
+    /// AC1 — la référence de l'original, égale en entier : une QRR d'un autre outil,
+    /// une référence `RF`, un texte ; blancs et casse ignorés.
+    #[test]
+    fn la_reference_de_l_original_designe_sa_facture() {
+        for (original, recue) in [
+            (QRR_SIX.to_string(), QRR_SIX.to_string()),
+            (grouped(QRR_SIX, ' '), QRR_SIX.to_string()),
+            (QRR_SIX.to_string(), grouped(QRR_SIX, ' ')),
+            ("RF18539007547034".into(), "RF18 5390 0754 7034".into()),
+            ("Commande 77-A".into(), "COMMANDE 77-a".into()),
+            ("Été 2026-A".into(), "E\u{301}TE\u{301} 2026-A".into()),
+        ] {
+            assert_eq!(
+                note(&recue, externe(1, "WEB-1", Some(&original))),
+                1.0,
+                "{original} / {recue}"
+            );
+        }
+        // Les replis de la transaction, comme pour toute référence.
+        let mut tx = make_tx(dec!(250.00), None, None);
+        tx.end_to_end_id = Some(QRR_SIX.to_string());
+        let inv = externe(1, "WEB-1", Some(QRR_SIX));
+        assert_eq!(reference_scores(&tx, vec![inv]), vec![(1, 1.0)]);
+    }
+
+    /// AC3 — ni morceau, ni début commun, ni valeur de moins de six caractères.
+    #[test]
+    fn rien_d_approche_pour_la_reference_de_l_original() {
+        for (original, recue) in [
+            ("COMMANDE-77-A", "COMMANDE-77-A-2"),
+            ("COMMANDE-77-A", "COMMANDE-77"),
+            ("COMMANDE-77-A", "COMMANDE-78"),
+            ("CMD-7", "CMD-7"),
+        ] {
+            assert_eq!(
+                note(recue, externe(1, "WEB-1", Some(original))),
+                0.0,
+                "{original} / {recue}"
+            );
+        }
+    }
+
+    /// AC2, AC3 — à montant égal, la désignée passe devant une facture externe de
+    /// numéro « 12 » échue plus tôt, dont le numéro figure dans la référence.
+    #[test]
+    fn la_designee_passe_devant_a_montant_egal() {
+        let reference = "RF12 5390 0754 7034";
+        let tx = make_tx(dec!(250.00), Some(reference), Some("Sans rapport"));
+        let mut courte = externe(10, "12", None);
+        courte.due_date = NaiveDate::from_ymd_opt(2026, 5, 11);
+        let mut designee = externe(11, "WEB-1", Some("RF12539007547034"));
+        designee.due_date = NaiveDate::from_ymd_opt(2026, 6, 30);
+        let client = || Some(make_contact(50, "Client fictif SA"));
+        let p = propose_matches(&tx, &[cand(courte, client()), cand(designee, client())]);
+        let vues: Vec<_> = p
+            .iter()
+            .map(|p| (p.document_id, p.score.reference_score))
+            .collect();
+        assert_eq!(vues, [(11, 1.0), (10, 0.0)]);
+    }
+
+    /// AC3 — le numéro d'une externe : égal, ou mot entier.
+    #[test]
+    fn le_numero_d_une_externe_compte_en_mot_entier() {
+        for (numero, recue, attendue) in [
+            ("2026-118", "2026-118", 1.0),
+            ("2026-118", "2026 - 118", 1.0),
+            ("2026-118", "Facture 2026-118", 1.0),
+            ("2026-118", "Paiement de la facture 2026-118.", 1.0),
+            // Chaque occurrence est jugée, non la première seule.
+            ("2026-118", "12026-118, 2026-118", 1.0),
+            ("RE-2026-118", "facture re-2026-118", 1.0),
+            ("RE 2026 118", "Facture RE  2026 118", 1.0),
+            ("2026-118", "N°2026-118", 1.0),
+            // Occurrences qui se chevauchent.
+            ("aa aa aa", "xaa aa aa aa", 1.0),
+            // Un accent en un ou deux caractères.
+            ("ÉTÉ-2026", "Facture e\u{301}te\u{301}-2026", 1.0),
+            // Un signe qui lie continue le mot : autre facture, date, montant.
+            ("2026-118", "2026-118-2", 0.0),
+            ("2026-118", "Facture 2026-118/2", 0.0),
+            ("2026-118", "AV-2026-118", 0.0),
+            ("2026-118", "2026-118_2", 0.0),
+            ("2026-118", "lot_2026-118", 0.0),
+            ("2026-12", "le 2026-12-01", 0.0),
+            // Le point et la virgule ne lient qu'un chiffre.
+            ("100000", "CHF 100000.00", 0.0),
+            ("100000", "CHF 100000,00", 0.0),
+            ("100000", "CHF 12,100000", 0.0),
+            ("2026-118", "3.2026-118", 0.0),
+            ("2026-118", "Nr.2026-118", 1.0),
+            ("2026-118", "2026-118.Merci", 1.0),
+            ("100000", "Facture 100000, merci", 1.0),
+            ("2026-118", "12026-118", 0.0),
+            ("2026-118", "2026-1180", 0.0),
+            ("2026-118", "Facture 2026-1180", 0.0),
+            ("2026-118", "Nº2026-118", 0.0),
+            ("2026-118", "é2026-118", 0.0),
+            // Retirer les blancs collerait le numéro à son voisin, ou à lui-même.
+            ("2026118", "Facture 2026 118", 0.0),
+            // Moins de six caractères alphanumériques.
+            ("A-118", "Facture A-118", 0.0),
+            // Ni début commun, ni numéro qui contient la référence.
+            ("2026-118", "2026-119", 0.0),
+            ("2026-118", "2026", 0.0),
+        ] {
+            assert_eq!(
+                note(recue, externe(1, numero, None)),
+                attendue,
+                "{numero} / {recue}"
+            );
+        }
+    }
+
+    /// Revue P1, L1 — « 2026-118 » et « 2026-118-2 » au même montant : le paiement
+    /// désigne la sienne, quelle que soit celle échue la première.
+    #[test]
+    fn un_numero_ne_prend_pas_le_paiement_de_sa_suite() {
+        for (premiere, seconde) in [("2026-118", "2026-118-2"), ("2026-118-2", "2026-118")] {
+            for recue in [premiere, seconde] {
+                let tx = make_tx(dec!(250.00), Some(recue), Some("Sans rapport"));
+                let mut tot = externe(10, premiere, None);
+                tot.due_date = NaiveDate::from_ymd_opt(2026, 5, 11);
+                let mut tard = externe(11, seconde, None);
+                tard.due_date = NaiveDate::from_ymd_opt(2026, 6, 30);
+                let attendue = if recue == premiere { 10 } else { 11 };
+                let p = propose_matches(&tx, &[cand(tot, None), cand(tard, None)]);
+                assert_eq!(
+                    p[0].document_id, attendue,
+                    "{recue}, {premiere} échue d'abord"
+                );
+                assert_eq!(p[1].score.reference_score, 0.0, "{recue}");
+            }
+        }
+    }
+
+    /// Les formes de numéros d'autres outils, court et long : une description ne fait
+    /// pas une autre pièce, un chiffre ou un suffixe court si.
+    #[test]
+    fn un_numero_se_cite_court_ou_long() {
+        let (court, long) = ("RE-20260211007", "RE-20260211007-Exemple-Épicéa-Chaise");
+        for (numero, recue, attendue) in [
+            (court, court, 1.0),
+            (long, long, 1.0),
+            (
+                long,
+                "Facture re-20260211007-exemple-epicea-chaise, merci",
+                1.0,
+            ),
+            ("3614208", "Facture 3614208", 1.0),
+            ("K7305914628840153", "k7305914628840153 du 11.02", 1.0),
+            // Kesh porte le court, le payeur cite le long.
+            (court, long, 0.5),
+            (court, "Facture RE-20260211007/Exemple", 0.5),
+            (court, "RE-20260211007-Lampe2", 0.5),
+            (court, "RE-20260211007-Exemple puis RE-20260211007", 1.0),
+            ("3614208", "3614208-Chaise", 0.5),
+            // Un suffixe court ou un chiffre désigne une autre pièce.
+            (court, "RE-20260211007-2", 0.0),
+            (court, "RE-20260211007-2-Exemple", 0.0),
+            (court, "RE-20260211007-A", 0.0),
+            (court, "RE-20260211007/AB", 0.0),
+            (court, "RE-20260211007-bis", 0.0),
+            (court, "RE-20260211007_TER", 0.0),
+            // Avant le numéro, rien ne change.
+            (court, "Exemple-RE-20260211007", 0.0),
+            // Kesh porte le long, le payeur cite la racine.
+            (long, court, 0.5),
+            (long, "Facture RE-20260211007 merci", 0.5),
+            (long, "RE-20260211007-Exemple", 0.5),
+            (long, "RE-20260211007-2", 0.0),
+            (long, "AV-RE-20260211007", 0.0),
+            (long, "RE-202602110071", 0.0),
+            ("2026/118 Exemple", "Facture 2026/118", 0.5),
+            // La racine garde le chiffre qui désigne la pièce.
+            ("RE-20260211007-2-Chaise", "RE-20260211007-2", 0.5),
+            ("RE-20260211007-2-Chaise", "RE-20260211007", 0.0),
+            // Pas de racine : trop courte, sans chiffre avant, ou qui finit par une lettre.
+            ("A-118-Chaise", "Facture A-118", 0.0),
+            ("Chaise-Exemple-2026118", "Chaise", 0.0),
+            // Des mots avant le premier chiffre ne coupent pas la racine.
+            (
+                "Chaise-Exemple-2026118-Table",
+                "Chaise-Exemple-2026118",
+                0.5,
+            ),
+            ("RE-20260211007-A-Chaise", "RE-20260211007", 0.0),
+            ("RE-20260211007-A-Chaise", "RE-20260211007-A", 0.0),
+            // Une séquence suit le mot : ce n'est pas une description.
+            ("INV-2026-WEB-00118", "INV-2026-WEB-00118", 1.0),
+            ("INV-2026-WEB-00118", "INV-2026-WEB-00119", 0.0),
+            ("INV-202602-WEB-00118", "INV-202602-WEB-00119", 0.0),
+            ("RE-20260211-WEB-118", "RE-20260211-WEB-119", 0.0),
+            // Neuf chiffres : une date et sa séquence, quoi qu'il suive.
+            ("RE-20260211007-Exemple-Chaise-15", court, 0.5),
+            ("RE-20260211007-Exemple-Chaise-149.50-CHF", court, 0.5),
+            ("RE-202602117-WEB-118", "RE-202602117", 0.5),
+            ("RE-20260211-WEB-118", "RE-20260211", 0.0),
+            // Une année seule n'est pas une pièce.
+            ("RE-2026-Exemple", "RE-2026-Exemple", 1.0),
+            ("RE-2026-Exemple", "RE-2026-Chaise", 0.0),
+            ("RE-1900-Exemple", "RE-1900", 0.0),
+            ("RE-2099-Exemple", "RE-2099", 0.0),
+            ("RE-1899-Exemple", "RE-1899", 0.5),
+            ("RE-2100-Exemple", "RE-2100", 0.5),
+            ("RE-002026-Exemple", "RE-002026", 0.5),
+            ("RE-20260211007-bis", "RE-20260211007", 0.0),
+            ("RE-20260211007-Lot2", "RE-20260211007", 0.0),
+        ] {
+            assert_eq!(
+                note(recue, externe(1, numero, None)),
+                attendue,
+                "{numero} / {recue}"
+            );
+        }
+    }
+
+    /// Story 115-6 : les cas communs avec `rootOf` (`external-invoice.ts`), dont le test
+    /// Vitest lit le même fichier.
+    #[test]
+    fn la_racine_suit_les_cas_communs_avec_l_ecran() {
+        #[derive(serde::Deserialize)]
+        struct Cas {
+            nom: String,
+            numero: String,
+            racine: Option<String>,
+        }
+        #[derive(serde::Deserialize)]
+        struct Fichier {
+            cas: Vec<Cas>,
+        }
+        let lu: Fichier =
+            serde_json::from_str(include_str!("../tests/fixtures/racines-de-numeros.json"))
+                .unwrap();
+        assert!(lu.cas.len() >= 25, "fichier de cas lu à vide");
+        for c in lu.cas {
+            assert_eq!(
+                racine(&mots(&c.numero)),
+                c.racine.as_deref().map(mots).as_deref(),
+                "{} : {}",
+                c.nom,
+                c.numero
+            );
+        }
+    }
+
+    /// Paires à risque, au même montant : la facture dont le numéro complet est cité
+    /// passe devant, dans les deux ordres d'échéance.
+    #[test]
+    fn le_numero_complet_passe_devant_la_racine() {
+        for (citee, autre, note_autre) in [
+            ("RE-20260211007-Exemple-Chaise", "RE-20260211007", 0.5),
+            ("RE-20260211007", "RE-20260211007-Exemple-Chaise", 0.5),
+            (
+                "RE-20260211007-Exemple-Chaise",
+                "RE-20260211007-Exemple-Table",
+                0.5,
+            ),
+            ("RE-20260211007-2", "RE-20260211007", 0.0),
+            ("RE-20260211007", "RE-20260211007-2", 0.0),
+            ("RE-20260211007-2", "RE-20260211007-Exemple-Chaise", 0.0),
+        ] {
+            for (echeance_citee, echeance_autre) in [(11, 20), (20, 11)] {
+                let mut tx = make_tx(dec!(250.00), None, Some("Sans rapport"));
+                tx.details = format!("Facture {citee}, merci");
+                let mut a = externe(10, citee, None);
+                a.due_date = NaiveDate::from_ymd_opt(2026, 5, echeance_citee);
+                let mut b = externe(11, autre, None);
+                b.due_date = NaiveDate::from_ymd_opt(2026, 5, echeance_autre);
+                let vues: Vec<_> = propose_matches(&tx, &[cand(a, None), cand(b, None)])
+                    .iter()
+                    .map(|p| (p.document_id, p.score.reference_score))
+                    .collect();
+                assert_eq!(
+                    vues,
+                    [(10, 1.0), (11, note_autre)],
+                    "{citee} / {autre}, échéance {echeance_citee}"
+                );
+            }
+        }
+    }
+
+    /// Chaque texte de la transaction se juge à part, le motif libre compris ; pour
+    /// une facture de Kesh, le motif libre ne compte toujours pas.
+    #[test]
+    fn une_externe_se_cherche_dans_chaque_texte() {
+        let note_de = |tx: &BankTransaction, inv: Invoice| reference_scores(tx, vec![inv])[0].1;
+        let numero = || externe(1, "RE-20260211007", None);
+        let reference = || externe(1, "WEB-1", Some("RF18539007547034"));
+        for (texte, inv) in [
+            ("Facture RE-20260211007", numero as fn() -> Invoice),
+            ("Paiement RF18 5390 0754 7034 merci", reference),
+        ] {
+            for champ in 0..4 {
+                // Les autres champs portent des identifiants sans rapport.
+                let mut tx = make_tx(dec!(250.00), Some("BANQUE-1"), None);
+                tx.end_to_end_id = Some("NOTPROVIDED".into());
+                tx.transaction_id = Some("BANQUE-3".into());
+                tx.details = "Virement".into();
+                assert_eq!(note_de(&tx, inv()), 0.0, "{texte}");
+                match champ {
+                    0 => tx.reference = Some(texte.into()),
+                    1 => tx.end_to_end_id = Some(texte.into()),
+                    2 => tx.transaction_id = Some(texte.into()),
+                    _ => tx.details = texte.into(),
+                }
+                assert_eq!(note_de(&tx, inv()), 1.0, "{texte}, champ {champ}");
+            }
+        }
+
+        // La meilleure note l'emporte, quel que soit le champ.
+        let mut tx = make_tx(dec!(250.00), Some("RE-20260211007"), None);
+        tx.details = "Facture RE-20260211007-Chaise".into();
+        assert_eq!(note_de(&tx, externe(1, "RE-20260211007-Chaise", None)), 1.0);
+
+        // Une QRR d'un tiers écarte le numéro, non la référence de l'original.
+        let mut tx = make_tx(dec!(250.00), Some(QRR_SIX), None);
+        tx.details = "Facture RE-20260211007".into();
+        assert_eq!(note_de(&tx, numero()), 0.0);
+        tx.details = "RF18 5390 0754 7034".into();
+        assert_eq!(note_de(&tx, reference()), 1.0);
+
+        let mut tx = make_tx(dec!(250.00), None, None);
+        tx.details = "Facture RE-20260211007".into();
+        assert_eq!(
+            note_de(&tx, client_invoice(1, 1, Some("RE-20260211007"))),
+            0.0
+        );
+    }
+
+    /// La référence de l'original ne compte qu'en mot entier, dans un texte libre aussi.
+    #[test]
+    fn la_reference_de_l_original_se_cite_en_mot_entier() {
+        for (original, recue, attendue) in [
+            ("RF18539007547034", "RF18 5390 0754 7034 5", 1.0),
+            ("RF18539007547034", "RF18 5390 0754 70345", 0.0),
+            ("RF18539007547034", "XRF18539007547034", 0.0),
+            ("COMMANDE-77-A", "Pour commande-77-a.", 1.0),
+            ("COMMANDE-77-A", "Pour COMMANDE-77-A-Chaise", 0.0),
+            ("COMMANDE-77-A", "Pour LOT-COMMANDE-77-A", 0.0),
+            ("CMD-7", "Pour CMD-7", 0.0),
+        ] {
+            assert_eq!(
+                note(recue, externe(1, "WEB-1", Some(original))),
+                attendue,
+                "{original} / {recue}"
+            );
+        }
+    }
+
+    /// AC5 — une facture de Kesh garde sa règle : le numéro court contenu dans la
+    /// référence, le début commun. Y compris si son original est joint
+    /// (`pdf_origin`), sans avoir été créée comme externe.
+    #[test]
+    fn une_facture_de_kesh_garde_sa_note() {
+        let kesh = |numero: &str| {
+            let mut inv = client_invoice(1, 1, Some(numero));
+            inv.pdf_origin = kesh_db::entities::invoice::PdfOrigin::External;
+            inv
+        };
+        assert_eq!(note("RF12539007547034", kesh("12")), 1.0);
+        assert_eq!(note("12026-118", kesh("2026-118")), 1.0);
+        assert_eq!(note("INV-2026-XYZ", kesh("INV-2026-001")), 0.5);
+    }
+
+    /// AC5 — un rappel de Kesh porte la QRR de Kesh, même pour une facture émise
+    /// ailleurs, dont l'original a sa propre référence. Une QRR d'un tiers ne se
+    /// compare pas au numéro.
+    #[test]
+    fn la_qrr_d_un_rappel_designe_aussi_une_externe() {
+        assert_eq!(
+            note(QRR_1_11, externe(11, "WEB-1", Some("RF18539007547034"))),
+            1.0
+        );
+        assert_eq!(
+            note(QRR_1_11, externe(12, "WEB-1", Some("RF18539007547034"))),
+            0.0
+        );
+        assert_eq!(note(QRR_SIX, externe(11, QRR_1_11, None)), 0.0);
     }
 }

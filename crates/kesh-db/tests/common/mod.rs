@@ -170,6 +170,11 @@ const COLONNES_TVA: &[(&str, &str, &str)] = &[
         "DECIMAL(19,4) NULL",
     ),
     ("accounts", "default_vat_code_id", "BIGINT NULL"),
+    // Story 86-3b (`20261218000002_journal_line_vat_activity`, P6) : l'activité
+    // d'une ligne d'exportation, que `insert_lines` écrit et `LINE_COLUMNS` lit
+    // toujours ; sans clé étrangère (la table des activités n'existe pas dans ces
+    // bases) ni contrainte : le semis n'écrit que des lignes sans activité.
+    ("journal_entry_lines", "vat_activity_id", "BIGINT NULL"),
 ];
 
 /// Les deux colonnes de `20261210000001_account_freezes` (Story 88-1a) que le
@@ -240,6 +245,23 @@ const COLONNES_DOCUMENTS_CODES: &[(&str, &str, &str)] = &[
     // que le dépôt lit et écrit ; `vat_codes.reverse_charge` n'y est pas (la table
     // n'existe pas dans ces bases, comme pour `COLONNES_TVA`).
     ("invoices", "reverse_charge", "BOOLEAN NULL"),
+    // Story 115-1 (`20270110000001_invoice_external`) : l'origine du PDF, que le
+    // dépôt lit.
+    (
+        "invoices",
+        "pdf_origin",
+        "VARCHAR(8) NOT NULL DEFAULT 'kesh'",
+    ),
+    // Story 115-3b (`20270111000001_invoice_external_fields`) : la facture émise
+    // ailleurs, que le dépôt lit et écrit.
+    ("invoices", "external_request_sha256", "CHAR(64) NULL"),
+    ("invoices", "external_total", "DECIMAL(19,4) NULL"),
+    ("invoices", "external_vat_total", "DECIMAL(19,4) NULL"),
+    (
+        "invoices",
+        "external_payment_reference",
+        "VARCHAR(140) NULL",
+    ),
     (
         "credit_notes",
         "vat_rounding",

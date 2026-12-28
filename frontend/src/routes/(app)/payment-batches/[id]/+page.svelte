@@ -58,6 +58,8 @@
 	let paymentDate = $state(todayLocal());
 	let acting = $state(false);
 	let actionError = $state('');
+	/** L'erreur affichée vient du téléchargement : elle se dit sous son bouton (#2297). */
+	let downloadFailed = $state(false);
 
 	let isAdmin = $derived(authState.currentUser?.role === 'Admin');
 
@@ -95,6 +97,7 @@
 
 	async function confirmBatch() {
 		actionError = '';
+		downloadFailed = false;
 		acting = true;
 		try {
 			batch = await confirmPaymentBatch(id, { paymentDate });
@@ -114,6 +117,7 @@
 		);
 		if (!ok) return;
 		actionError = '';
+		downloadFailed = false;
 		acting = true;
 		try {
 			batch = await cancelPaymentBatch(id);
@@ -135,6 +139,7 @@
 	async function download() {
 		downloadWarningOpen = false;
 		actionError = '';
+		downloadFailed = true;
 		acting = true;
 		try {
 			await downloadPain001(id);
@@ -151,6 +156,7 @@
 		if (!item) return;
 		releaseTarget = null;
 		actionError = '';
+		downloadFailed = false;
 		acting = true;
 		try {
 			batch = await releasePaymentBatchItem(id, item.supplierInvoiceId);
@@ -165,6 +171,7 @@
 		if (choice !== 'payments_rejected' && choice !== 'debit_on_statement') return;
 		declaredCancelOpen = false;
 		actionError = '';
+		downloadFailed = false;
 		acting = true;
 		try {
 			batch = await cancelPaymentBatchDeclared(id, choice as CancelDeclaration);
@@ -360,8 +367,9 @@
 		</button>
 	{/if}
 
-	{#if actionError && batch.status !== 'generated'}
-		<p class="mb-2 text-sm text-destructive" data-testid="payment-batch-action-error">{actionError}</p>
+	<!-- Un lot devenu bloqué le dit déjà juste au-dessus : pas deux fois. -->
+	{#if actionError && (downloadFailed ? !pain001Blocked(batch) : batch.status !== 'generated')}
+		<p class="mb-2 text-sm text-destructive" role="alert" data-testid="payment-batch-action-error">{actionError}</p>
 	{/if}
 
 	<table class="mb-6 w-full border-collapse text-sm">
@@ -423,8 +431,8 @@
 				{i18nMsg('payment-batches-payment-date', 'Date de règlement effective')}
 				<input type="date" class="mt-1 w-full rounded border px-2 py-1" bind:value={paymentDate} />
 			</label>
-			{#if actionError}
-				<p class="mb-2 text-sm text-destructive" data-testid="payment-batch-action-error">{actionError}</p>
+			{#if actionError && !downloadFailed}
+				<p class="mb-2 text-sm text-destructive" role="alert" data-testid="payment-batch-action-error">{actionError}</p>
 			{/if}
 			<div class="flex gap-2">
 				<button

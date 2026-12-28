@@ -47,12 +47,13 @@ use kesh_db::repositories::{
     accounts as accounts_repo, audit_log, bank_accounts, company_dunning_settings,
     company_invoice_settings, contacts as contacts_repo, fiscal_years, invoice_reminders,
     invoice_settlements, journal_entries, letterings, projects,
-    reconciliation as reconciliation_repo, reconciliation_rules,
+    reconciliation as reconciliation_repo, reconciliation_rules, vat_transfert,
 };
+use kesh_qrbill::validation::{KeshQrrKind, QrrReading, read_qrr};
 use kesh_reconciliation::{
     MatchScore, ReconciliationError, SplitDetail, build_journal_entry_for_counterparty,
-    build_split_journal_entry, propose_matches, rule_matches, validate_split_balance,
-    with_account_lock,
+    build_split_journal_entry, propose_matches, reference_lue, rule_matches,
+    validate_split_balance, with_account_lock,
 };
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
@@ -166,27 +167,72 @@ pub struct AlreadyBooked {
     pub provider_posted_count: usize,
 }
 
-/// Story 30-1b (#686, AC-b5) — l'avis d'une ligne qui ne propose rien. Un
-/// seul code : `supplier_invoice_in_payment_batch` — une facture fournisseur
-/// validée (`open`) au montant **exact** du débit est engagée dans un lot de paiement
-/// en cours **sur ce compte** ; proposer une autre facture (ou une règle)
-/// risquerait de régler deux fois une même dépense.
+/// L'avis d'une ligne qui ne propose rien ; `code` dit lequel.
 #[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ProposalNotice {
-    /// Le code de l'avis (`supplier_invoice_in_payment_batch`).
-    pub code: &'static str,
-    pub supplier_invoice_id: i64,
-    /// Le numéro de la facture chez le fournisseur ; nullable (l'écran affiche
-    /// alors `#id`).
-    pub supplier_invoice_number: Option<String>,
-    /// Story 33-1b (#926) — le numéro interne, que dit l'avis.
-    pub internal_number: Option<String>,
-    pub payment_batch_id: i64,
+#[serde(
+    tag = "code",
+    rename_all = "snake_case",
+    rename_all_fields = "camelCase"
+)]
+pub enum ProposalNotice {
+    /// Story 30-1b (#686, AC-b5) — une facture fournisseur validée (`open`) au
+    /// montant **exact** du débit est engagée dans un lot de paiement en cours
+    /// **sur ce compte** ; proposer une autre facture (ou une règle) risquerait de
+    /// régler deux fois une même dépense.
+    SupplierInvoiceInPaymentBatch {
+        supplier_invoice_id: i64,
+        /// Le numéro de la facture chez le fournisseur ; nullable (l'écran affiche
+        /// alors `#id`).
+        supplier_invoice_number: Option<String>,
+        /// Story 33-1b (#926) — le numéro interne, que dit l'avis.
+        internal_number: Option<String>,
+        payment_batch_id: i64,
+    },
+    /// Story 120-1 (#2092) — la référence QR du crédit désigne une facture client
+    /// de la société : aucune règle ne s'applique. Posé seulement s'il ne reste
+    /// aucune candidate, qu'une règle ait été écartée ou non.
+    InvoiceDesignatedByReference(FactureDesignee),
 }
 
-/// Le code de l'unique [`ProposalNotice`] (Story 30-1b).
-pub const NOTICE_SUPPLIER_INVOICE_IN_PAYMENT_BATCH: &str = "supplier_invoice_in_payment_batch";
+/// La facture que désigne la référence QR d'un crédit ([`facture_designee`],
+/// Story 120-1) : les champs de l'avis **et** du refus de la règle.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FactureDesignee {
+    pub invoice_id: i64,
+    /// `None` pour un brouillon jamais validé (l'écran affiche alors `#id`).
+    pub invoice_number: Option<String>,
+    pub invoice_state: EtatFactureDesignee,
+}
+
+/// L'état de la facture désignée, tel que l'écran le dit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EtatFactureDesignee {
+    /// Validée, non soldée.
+    Open,
+    /// Soldée, par des règlements ou par *Solder le reste*.
+    Paid,
+    Draft,
+    Cancelled,
+}
+
+impl From<Invoice> for FactureDesignee {
+    fn from(f: Invoice) -> Self {
+        let invoice_state = match f.status.as_str() {
+            // Une facture annulée peut garder son `paid_at` : l'annulation l'emporte.
+            "cancelled" => EtatFactureDesignee::Cancelled,
+            "draft" => EtatFactureDesignee::Draft,
+            _ if f.paid_at.is_some() => EtatFactureDesignee::Paid,
+            _ => EtatFactureDesignee::Open,
+        };
+        Self {
+            invoice_id: f.id,
+            invoice_number: f.invoice_number,
+            invoice_state,
+        }
+    }
+}
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -335,7 +381,8 @@ fn invoice_rank(s: &MatchScore) -> u8 {
 }
 
 /// Une facture porte-t-elle un **indice** d'identité hors du montant — une
-/// référence liée à la facture — sa référence QR, ou son numéro (Story 72-0,
+/// référence liée à la facture — sa référence QR, la référence de l'original si elle
+/// a été émise ailleurs (Story 115-5), ou son numéro (Story 72-0,
 /// `kesh_reconciliation::matching`) — (ou, pour un fournisseur, à sa référence de
 /// paiement), une contrepartie liée au nom de son contact ? Lu sur les
 /// **sous-scores**, jamais sur le total : une facture au montant exact a un
@@ -402,6 +449,8 @@ enum TxDocuments {
     Client {
         candidates: Vec<UnpaidInvoiceCandidate>,
         slightly_overpaid: Vec<UnpaidInvoiceCandidate>,
+        /// Story 120-1 — la facture que désigne la référence QR, candidate ou non.
+        designee: Option<FactureDesignee>,
     },
     /// Un **débit** : les factures fournisseur candidates, celles qui masquent
     /// la règle, et la facture du lot en cours sur le compte (AC-b3).
@@ -494,28 +543,37 @@ enum RuleMask {
     /// Crédit — une facture client que le paiement dépasse de 1 à 5 centimes,
     /// et qui porte un indice (raison `invoice_slightly_overpaid`, Story 29-6).
     InvoiceSlightlyOverpaid { invoice_id: i64 },
+    /// Crédit — la référence QR du paiement désigne une facture de la société,
+    /// candidate ou non, quel que soit son état (raison
+    /// `invoice_designated_by_reference`, Story 120-1, #2092).
+    InvoiceDesignated(FactureDesignee),
 }
 
 /// **Le** critère, partagé par la proposition (`get_proposals`) et
-/// l'acceptation d'une règle (`accept_one_rule`), des trois cas où une
+/// l'acceptation d'une règle (`accept_one_rule`), des quatre cas où une
 /// facture défend la règle (Story 30-1b, AC-b17, DRY). Pure : l'appelant
 /// fournit ce qu'il a lu — la facture du lot du compte, les notes des
 /// candidates fournisseur, les notes des factures client que le paiement
 /// dépasse de quelques centimes (non vide ⇔ indice : leur score de montant
-/// est nul, AC-b17).
+/// est nul, AC-b17), la facture que désigne la référence QR
+/// ([`facture_designee`], Story 120-1). Celle-ci est jugée **en dernier** : les
+/// raisons plus anciennes gardent leur priorité.
 ///
 /// ⚠️ **Inventaire clos de ce que l'acceptation ne rejoue pas** (P5, F6),
 /// propre à la proposition : côté client, le masquage par une facture
 /// **candidate** (`has_strong_invoice_match`) — comportement d'avant la
-/// story, gardé pour ne rien retirer à un client existant ; côté
+/// story, gardé pour ne rien retirer à un client existant, sauf si la
+/// référence QR la désigne : ce cas est rejoué (Story 120-1) ; côté
 /// fournisseur, la facture presque au montant portant un indice, la facture
 /// exacte hors fenêtre portant un indice, la facture exacte dans un lot d'un
-/// **autre** compte portant un indice, et la liste masquante pleine. Ni
-/// l'une ni l'autre ne lit les factures **payées** (L1, #671).
+/// **autre** compte portant un indice, et la liste masquante pleine. Hors la
+/// facture désignée par la référence QR, ni l'une ni l'autre ne lit les
+/// factures **payées** (L1, #671).
 fn rule_mask_for(
     account_batch: Option<&SupplierInvoiceInAccountBatch>,
     supplier_matches: &[kesh_reconciliation::MatchProposal],
     overpaid_matches: &[kesh_reconciliation::MatchProposal],
+    designee: Option<&FactureDesignee>,
 ) -> Option<RuleMask> {
     if let Some(held) = account_batch {
         return Some(RuleMask::PaymentBatch {
@@ -533,6 +591,51 @@ fn rule_mask_for(
         .map(|mp| RuleMask::InvoiceSlightlyOverpaid {
             invoice_id: mp.document_id,
         })
+        .or_else(|| designee.cloned().map(RuleMask::InvoiceDesignated))
+}
+
+/// La facture client que désigne la **référence QR** d'un crédit (Story 120-1,
+/// #2092), candidate ou non, quel que soit son état : une seule lecture pour la
+/// proposition (`get_proposals`) et l'acceptation d'une règle ([`load_rule_mask`]).
+/// L'appelant écarte les cartes de crédit, où aucune facture client ne se règle.
+///
+/// `None` pour un débit (sa référence est celle du fournisseur), un montant nul,
+/// une devise, ou une valeur lue ([`reference_lue`]) qui n'est pas une QRR valide :
+/// aucune requête n'est alors faite. Sinon, dans l'ordre de la notation :
+/// 1. une facture émise hors de Kesh dont l'original porte cette QRR ;
+/// 2. la facture dont la QRR de Kesh, de type facture et de **cette** société,
+///    porte l'identifiant. Pour une autre société, `None` : Kesh n'en dit rien.
+async fn facture_designee(
+    conn: &mut sqlx::MySqlConnection,
+    company_id: i64,
+    bt: &BankTransaction,
+) -> Result<Option<FactureDesignee>, DbError> {
+    if bt.currency != "CHF" || bt.amount <= Decimal::ZERO {
+        return Ok(None);
+    }
+    let valeur = reference_lue(bt);
+    let lecture = read_qrr(valeur);
+    if lecture == QrrReading::NotAQrr {
+        return Ok(None);
+    }
+    let qrr: String = valeur.chars().filter(|c| !c.is_whitespace()).collect();
+    let externe =
+        reconciliation_repo::find_invoice_by_external_qrr(&mut *conn, company_id, &qrr).await?;
+    if let Some(facture) = externe {
+        return Ok(Some(facture.into()));
+    }
+    let QrrReading::Kesh(q) = lecture else {
+        return Ok(None);
+    };
+    if q.kind != KeshQrrKind::Invoice || i64::try_from(q.company_id) != Ok(company_id) {
+        return Ok(None);
+    }
+    let Ok(id) = i64::try_from(q.document_id) else {
+        return Ok(None);
+    };
+    let facture =
+        reconciliation_repo::find_invoice_by_id_for_company(&mut *conn, company_id, id).await?;
+    Ok(facture.map(FactureDesignee::from))
 }
 
 /// Le refus `RECONCILIATION_RULE_MASKED` d'une règle défendue (AC-b17).
@@ -556,6 +659,12 @@ fn rule_masked_failed_proposal(bank_transaction_id: i64, mask: &RuleMask) -> Fai
             "reason": "invoice_slightly_overpaid",
             "invoiceId": invoice_id,
         }),
+        RuleMask::InvoiceDesignated(facture) => serde_json::json!({
+            "reason": "invoice_designated_by_reference",
+            "invoiceId": facture.invoice_id,
+            "invoiceNumber": facture.invoice_number,
+            "invoiceState": facture.invoice_state,
+        }),
     };
     FailedProposal {
         bank_transaction_id,
@@ -570,7 +679,8 @@ fn rule_masked_failed_proposal(bank_transaction_id: i64, mask: &RuleMask) -> Fai
 /// la facture du lot du compte et les candidates fournisseur de la fenêtre
 /// (notées avec la même carte de contacts, `find_contacts_by_ids_chunked`) ;
 /// pour un crédit, les factures client que le paiement dépasse de 1 à 5
-/// centimes, **sauf sur une carte de crédit** (aucune facture client ne s'y
+/// centimes et celle que désigne sa référence QR (Story 120-1), **sauf sur une
+/// carte de crédit** (aucune facture client ne s'y
 /// règle, Story 111-9). Un lot ou une facture commis après la naissance de la vue de la
 /// transaction du lot ne sont pas vus : même tolérance que la proposition.
 async fn load_rule_mask(
@@ -592,7 +702,7 @@ async fn load_rule_mask(
         )
         .await?;
         if account_batch.is_some() {
-            return Ok(rule_mask_for(account_batch.as_ref(), &[], &[]));
+            return Ok(rule_mask_for(account_batch.as_ref(), &[], &[], None));
         }
         let candidates = reconciliation_repo::find_open_supplier_invoices_for_window(
             &mut **tx,
@@ -605,7 +715,7 @@ async fn load_rule_mask(
         let contacts =
             reconciliation_repo::find_contacts_by_ids_chunked(tx, company_id, &ids).await?;
         let matches = propose_matches(bt, &supplier_triples(&candidates, &contacts));
-        return Ok(rule_mask_for(None, &matches, &[]));
+        return Ok(rule_mask_for(None, &matches, &[], None));
     }
     // Story 111-9 (#1033, revue P1 R1) — une carte de crédit ne règle aucune
     // facture client : une facture légèrement trop payée n'y défend pas la
@@ -626,7 +736,8 @@ async fn load_rule_mask(
     let ids: Vec<i64> = overpaid.iter().map(|c| c.invoice.contact_id).collect();
     let contacts = reconciliation_repo::find_contacts_by_ids_chunked(tx, company_id, &ids).await?;
     let matches = propose_matches(bt, &client_triples(&overpaid, &contacts, bt.amount));
-    Ok(rule_mask_for(None, &[], &matches))
+    let designee = facture_designee(tx, company_id, bt).await?;
+    Ok(rule_mask_for(None, &[], &matches, designee.as_ref()))
 }
 
 #[derive(Debug, Serialize)]
@@ -818,6 +929,23 @@ pub(super) fn vat_freeze_failed_proposal(
     })
 }
 
+/// Un refus de fond d'une écriture codée ([`DbError::VatLineRefused`]) dans une
+/// acceptation par lot : le code et les `details` de la réponse HTTP
+/// ([`crate::errors::vat_line_db_refusal`], une seule table), jamais un repli
+/// `DATABASE_ERROR`. `None` pour toute autre erreur. Un seul constructeur pour
+/// les voies du lot (facture, facture fournisseur, règle, groupe).
+pub(super) fn vat_line_failed_proposal(
+    bank_transaction_id: i64,
+    err: &DbError,
+) -> Option<FailedProposal> {
+    let (_, code, _, details) = crate::errors::vat_line_db_refusal(err)?;
+    Some(FailedProposal {
+        bank_transaction_id,
+        error_code: code.to_string(),
+        details: Some(details),
+    })
+}
+
 /// Story 15-12b (#543, AC 11) — le refus « exercice postérieur clos » dans une
 /// acceptation par lot : le filet de `journal_entries::create_in_tx_inner`
 /// refuse toute écriture dans un exercice dont un exercice postérieur est clos
@@ -989,6 +1117,11 @@ pub(super) fn project_error_to_failed_proposal(
     // Story 84-2 (AC-8) — un décompte de TVA déposé : refus MÉTIER, symétrique
     // du gel de compte.
     if let Some(fp) = vat_freeze_failed_proposal(bank_transaction_id, &err) {
+        return fp;
+    }
+    // Un refus de fond d'une écriture codée (rangs de l'Epic 81) — le transfert
+    // d'une pièce en attente dans une année en TDFN —, jamais `DATABASE_ERROR`.
+    if let Some(fp) = vat_line_failed_proposal(bank_transaction_id, &err) {
         return fp;
     }
     let details = |extra: Option<&str>| {
@@ -1440,6 +1573,25 @@ pub async fn get_proposals(
         }
         None => HashMap::new(),
     };
+    // Story 120-1 (#2092) — la facture que désigne la référence QR de chaque crédit,
+    // candidate ou non : elle écarte la règle. Lue ici, sur une seule connexion rendue
+    // avant le Pass 2, car la notation (Pass 4) est synchrone ; même sans règle active,
+    // car l'avis se pose aussi. Aucune requête pour un crédit sans QRR. Jamais sur une
+    // carte de crédit, comme à l'acceptation (`load_rule_mask`).
+    let carte = ba_check.account_kind == BankAccountKind::CreditCard;
+    let mut designees: HashMap<i64, FactureDesignee> = HashMap::new();
+    if !carte && !transactions.is_empty() {
+        let mut conn = state
+            .pool
+            .acquire()
+            .await
+            .map_err(|e| AppError::Database(DbError::Sqlx(e)))?;
+        for tx in &transactions {
+            if let Some(f) = facture_designee(&mut conn, current_user.company_id, tx).await? {
+                designees.insert(tx.id, f);
+            }
+        }
+    }
     for tx in transactions {
         // A6-2 Pass 6 — currency tx-side guard (mono-CHF v0.1, cf. L38).
         // Skip transactions non-CHF. Défense en profondeur : depuis la
@@ -1512,7 +1664,6 @@ pub async fn get_proposals(
         // Story 111-9 (#1033) — une carte de crédit ne propose aucune facture
         // client (l'acceptation la refuserait, `SETTLEMENT_ACCOUNT_IS_CREDIT_CARD`) :
         // liste vide, sans erreur.
-        let carte = ba_check.account_kind == BankAccountKind::CreditCard;
         let candidates = if carte {
             Vec::new()
         } else {
@@ -1555,11 +1706,13 @@ pub async fn get_proposals(
                 distinct_contact_ids.insert(cand.invoice.contact_id);
             }
         }
+        let designee = designees.remove(&tx.id);
         tx_candidates.push((
             tx,
             TxDocuments::Client {
                 candidates,
                 slightly_overpaid,
+                designee,
             },
         ));
     }
@@ -1668,6 +1821,8 @@ pub async fn get_proposals(
             // partagés avec l'acceptation d'une règle passent par
             // `rule_mask_for`, AC-b17 ; les autres sont propres à la proposition).
             let mut rule_masked = false;
+            // Story 120-1 — la facture que désigne la référence QR (un crédit).
+            let mut facture_de_la_reference: Option<FactureDesignee> = None;
             match documents {
                 TxDocuments::Nothing => {}
                 TxDocuments::Supplier {
@@ -1678,8 +1833,7 @@ pub async fn get_proposals(
                     if let Some(held) = account_batch {
                         // AC-b5, première ligne : ni candidate, ni règle — la
                         // sûreté prime sur la commodité. La raison est dite.
-                        notice = Some(ProposalNotice {
-                            code: NOTICE_SUPPLIER_INVOICE_IN_PAYMENT_BATCH,
+                        notice = Some(ProposalNotice::SupplierInvoiceInPaymentBatch {
                             supplier_invoice_id: held.supplier_invoice_id,
                             supplier_invoice_number: held.supplier_invoice_number,
                             internal_number: held.internal_number,
@@ -1690,7 +1844,7 @@ pub async fn get_proposals(
                             &tx,
                             &supplier_triples(&supplier_invoices, &contacts_map),
                         );
-                        rule_masked = rule_mask_for(None, &matches, &[]).is_some();
+                        rule_masked = rule_mask_for(None, &matches, &[], None).is_some();
                         // Les masquantes non candidates : la liste pleine
                         // masque par prudence ; sinon, un indice (référence
                         // ou fournisseur) suffit — jamais le montant seul.
@@ -1746,6 +1900,7 @@ pub async fn get_proposals(
                 TxDocuments::Client {
                     candidates: candidate_invoices,
                     slightly_overpaid,
+                    designee,
                 } => {
                     let match_proposals = propose_matches(
                         &tx,
@@ -1760,12 +1915,16 @@ pub async fn get_proposals(
                     // correspondance », rien n'est passé en produit. Les deux
                     // critères passent par `rule_mask_for` (Story 30-1b) ; seul le
                     // second est rejoué à l'acceptation d'une règle (AC-b17).
+                    // Story 120-1 (#2092) — la facture que désigne la référence QR,
+                    // candidate ou non, écarte la règle, et elle seule : les autres
+                    // candidates restent. Rejoué aussi à l'acceptation.
                     let overpaid_matches = propose_matches(
                         &tx,
                         &client_triples(&slightly_overpaid, &contacts_map, tx.amount),
                     );
                     rule_masked = has_strong_invoice_match(&match_proposals)
-                        || rule_mask_for(None, &[], &overpaid_matches).is_some();
+                        || rule_mask_for(None, &[], &overpaid_matches, designee.as_ref()).is_some();
+                    facture_de_la_reference = designee;
 
                     candidates = match_proposals
                         .into_iter()
@@ -1879,6 +2038,13 @@ pub async fn get_proposals(
                     &tx,
                     &vat_payables,
                 ));
+            }
+
+            // Story 120-1 (#2092, D4) — l'avis de la facture désignée, une fois toutes
+            // les candidates connues et seulement s'il n'en reste aucune : une `notice`
+            // va toujours de pair avec `candidates` vide.
+            if candidates.is_empty() && notice.is_none() {
+                notice = facture_de_la_reference.map(ProposalNotice::InvoiceDesignatedByReference);
             }
 
             // Story 29-3 (#527) — la priorité écrite, DERNIER geste sur
@@ -2892,6 +3058,112 @@ fn claim_account_failed_proposal(
     }
 }
 
+/// Story 87-2a (AC-12) — les refus du **transfert** d'un règlement en
+/// contre-prestations reçues, en `FailedProposal` (jamais une erreur de la
+/// requête, § Pattern batch) : différé incohérent
+/// (`VAT_DEFERRED_BALANCE_INCONSISTENT`, mêmes `details` que la réponse HTTP) ;
+/// compte de TVA absent ou retypé ([`vat_transfer_account_failed_proposal`]) ;
+/// compte de TVA égal à la créance ([`claim_account_failed_proposal`], `role:
+/// vat_payable`) ; Story 87-7c — la date d'avant la transition de la facture
+/// (`VAT_TRANSITION_POSTED_FOR_PIECE`), et l'exercice que la même garde refuse
+/// (`FISCAL_YEAR_INVALID`, à `value_date`) ; toute autre erreur →
+/// `DATABASE_ERROR`.
+pub(super) fn vat_transfer_failed_proposal(
+    bank_transaction_id: i64,
+    value_date: NaiveDate,
+    err: DbError,
+) -> FailedProposal {
+    match err {
+        DbError::VatTransitionPostedForPiece {
+            ref geste,
+            piece,
+            ref journal_entry_ids,
+        } => FailedProposal {
+            bank_transaction_id,
+            error_code: err.error_code().to_string(),
+            details: Some(crate::errors::vat_transition_posted_details(
+                piece,
+                journal_entry_ids,
+                geste.avant(),
+            )),
+        },
+        DbError::FiscalYearInvalid => FailedProposal {
+            bank_transaction_id,
+            error_code: "FISCAL_YEAR_INVALID".to_string(),
+            details: Some(serde_json::json!({ "valueDate": value_date })),
+        },
+        DbError::VatDeferredBalanceInconsistent {
+            piece,
+            vat_code_id,
+            ref vat_code,
+            tax_remaining,
+            base_remaining,
+            reason,
+        } => FailedProposal {
+            bank_transaction_id,
+            error_code: err.error_code().to_string(),
+            details: Some(crate::errors::vat_deferred_balance_details(
+                piece.details_key(),
+                piece.id(),
+                vat_code_id,
+                vat_code,
+                tax_remaining,
+                base_remaining,
+                reason,
+            )),
+        },
+        DbError::ConfigurationRequired(_) | DbError::DesignatedAccountsWrongType(_) => {
+            vat_transfer_account_failed_proposal(bank_transaction_id, err)
+        }
+        e @ DbError::SettlementCounterpartyIsClaimAccount { .. } => {
+            claim_account_failed_proposal(bank_transaction_id, e, None)
+        }
+        // Story 108-1 (#936) : le texte de l'erreur va au journal, jamais à la
+        // réponse (reprise de la 0.28.0).
+        other => database_error_failed_proposal(
+            bank_transaction_id,
+            "transfert de la TVA différée",
+            &other,
+        ),
+    }
+}
+
+/// Story 87-2a (AC-12, C-2a-13) — **la** forme des refus du compte de TVA d'un
+/// transfert dans un `failed[]`, partagée avec le rapprochement fournisseur
+/// (87-2b) : `ConfigurationRequired` → `CONFIGURATION_REQUIRED`,
+/// `details { role: "VatPayable" | "VatRecoverable", context: "vat_transfer" }`
+/// (le rôle déduit du réglage de l'erreur ; sans `reason` : l'accesseur ne
+/// distingue pas un réglage vide d'un compte archivé ou non imputable) ;
+/// `DesignatedAccountsWrongType` → `DESIGNATED_ACCOUNT_WRONG_TYPE`,
+/// `details { rejected: [ … ] }` (`WrongTypeDesignatedAccounts::details`,
+/// `expectedRole` / `actualRole` pour un refus de rôle). Toute autre erreur →
+/// `DATABASE_ERROR`.
+pub(super) fn vat_transfer_account_failed_proposal(
+    bank_transaction_id: i64,
+    err: DbError,
+) -> FailedProposal {
+    match &err {
+        DbError::ConfigurationRequired(setting) => FailedProposal {
+            bank_transaction_id,
+            error_code: "CONFIGURATION_REQUIRED".to_string(),
+            details: Some(serde_json::json!({
+                "role": kesh_db::repositories::grouped_settlements::vat_role_of_setting(setting),
+                "context": "vat_transfer",
+            })),
+        },
+        DbError::DesignatedAccountsWrongType(comptes) => FailedProposal {
+            bank_transaction_id,
+            error_code: err.error_code().to_string(),
+            details: Some(comptes.details()),
+        },
+        // Story 108-1 (#936) : le texte de l'erreur va au journal, jamais à la
+        // réponse (reprise de la 0.28.0).
+        other => {
+            database_error_failed_proposal(bank_transaction_id, "compte de TVA du transfert", other)
+        }
+    }
+}
+
 /// Convertit une erreur de la **synchronisation du lettrage**
 /// (`letterings::sync_invoice_in_tx`, Story 15-1a2-i, P4) en `FailedProposal`
 /// — jamais en `AppError` global (pattern batch). Même rôle que
@@ -3567,6 +3839,27 @@ async fn accept_one_invoice(
         None
     };
 
+    // (c-quater) Story 87-2a (AC-11 S3) — le transfert de la TVA différée d'une
+    //     facture écrite en contre-prestations reçues, au prorata du montant
+    //     RÉGLÉ sur le reste dû lu en (c), par l'orchestration de `kesh-db` (seule
+    //     voie vers l'accesseur du compte de TVA, C-2a-13). Après tous les refus
+    //     existants, avant l'exercice (AC-12) ; chaque refus est per-proposal
+    //     (§ Pattern batch). Une facture en convenu ne lit rien de plus (AC-7).
+    let transfert = vat_transfert::transfert_du_reglement_in_tx(
+        tx,
+        company_id,
+        vat_transfert::PieceRef::Invoice(invoice_id),
+        paid_at_candidate,
+        settled_amount,
+        due_before,
+        kesh_core::accounting::vat_transfert::Issue::Encaissee,
+        receivable_account_id,
+        1,
+        &mut vat_transfert::ComptesTva::default(),
+    )
+    .await
+    .map_err(|e| vat_transfer_failed_proposal(bank_transaction_id, paid_at_candidate, e))?;
+
     // (d) Exercice OUVERT couvrant la date de valeur. Jamais d'écriture dans un
     //     exercice clos — c'est le verrou de bouclement, pas une commodité.
     let fiscal_year =
@@ -3600,7 +3893,11 @@ async fn accept_one_invoice(
         rounding_account_id,
         fee_line,
     ) {
-        Ok(lines) => lines,
+        // Story 87-2a (AC-9) : les lignes de transfert À LA FIN.
+        Ok(mut lines) => {
+            lines.extend(transfert.lignes.iter().cloned());
+            lines
+        }
         // Seule erreur possible : un écart sans compte d'arrondi — impossible
         // tant que (c-bis) exige le compte dès que réglé ≠ payé. Si un refactor
         // défaisait ce couplage, c'est un BUG STRUCTUREL : tracé, et rendu sous
@@ -3791,7 +4088,7 @@ async fn accept_one_invoice(
         .map_err(|e| lettering_error_to_failed_proposal(bank_transaction_id, e))?;
 
     // Step 9 — audit log reconciliation.accepted.
-    let details_accepted = serde_json::json!({
+    let mut details_accepted = serde_json::json!({
         "bank_transaction_id": bank_transaction_id,
         "invoice_id": invoice_id,
         "score": score,
@@ -3809,6 +4106,8 @@ async fn accept_one_invoice(
         "amount_due_after": due_after,
         "fully_settled": fully_settled,
     });
+    // Story 87-2a (AC-13) : `vat_transfer`, seulement quand un transfert est écrit.
+    vat_transfert::avec_transfert(&mut details_accepted, &transfert);
     let entry_accepted = audit_log::insert_in_tx(
         tx,
         NewAuditLogEntry::par(
@@ -3833,7 +4132,7 @@ async fn accept_one_invoice(
     } else {
         "invoice.partially_settled"
     };
-    let details_paid = serde_json::json!({
+    let mut details_paid = serde_json::json!({
         "paid_at": paid_at_to_set.map(|d| d.and_utc()),
         "paid_by_user_id": acteur.user_id,
         "paid_via": "reconciliation",
@@ -3851,6 +4150,7 @@ async fn accept_one_invoice(
             "version": invoice_version_pre + 1
         },
     });
+    vat_transfert::avec_transfert(&mut details_paid, &transfert);
     audit_log::insert_in_tx(
         tx,
         NewAuditLogEntry::par(acteur, action, "invoice", invoice_id, Some(details_paid)),
@@ -3969,9 +4269,38 @@ fn supplier_payment_error_to_failed_proposal(
     if let Some(fp) = vat_freeze_failed_proposal(bank_transaction_id, &err) {
         return fp;
     }
+    // Un refus de fond d'une écriture codée (rangs de l'Epic 81) — le transfert
+    // d'une pièce en attente dans une année en TDFN —, jamais `DATABASE_ERROR`.
+    if let Some(fp) = vat_line_failed_proposal(bank_transaction_id, &err) {
+        return fp;
+    }
     match &err {
-        DbError::SettlementCounterpartyIsClaimAccount { .. } => {
-            claim_account_failed_proposal(bank_transaction_id, err, Some(bank_account_id))
+        // Story 87-2b (AC-7, AC-10) — `bankAccountId` pour la contrepartie seule :
+        // un compte de TVA désigné (`vat_recoverable`, `vat_payable`) égal au
+        // compte créanciers ne vient pas du compte bancaire.
+        DbError::SettlementCounterpartyIsClaimAccount { role, .. } => {
+            let bank = (*role == kesh_db::errors::SettlementAccountRole::Counterparty)
+                .then_some(bank_account_id);
+            claim_account_failed_proposal(bank_transaction_id, err, bank)
+        }
+        // Story 87-2b (AC-10) — les refus du transfert de l'impôt préalable
+        // différé, par les fonctions partagées de 87-2a : différé incohérent, et
+        // compte de TVA retypé ; sans bras, ils tomberaient en `DATABASE_ERROR`.
+        DbError::VatDeferredBalanceInconsistent { .. }
+        // Story 87-7c (AC-2) — la date d'avant la transition de la facture.
+        | DbError::VatTransitionPostedForPiece { .. } => {
+            vat_transfer_failed_proposal(bank_transaction_id, value_date, err)
+        }
+        DbError::DesignatedAccountsWrongType(_) => {
+            vat_transfer_account_failed_proposal(bank_transaction_id, err)
+        }
+        // Story 87-2b (AC-10, M8) — un compte de TVA du transfert non désigné
+        // n'est pas un compte bancaire non configuré.
+        DbError::ConfigurationRequired(setting)
+            if setting.as_str() == "default_vat_recoverable_account_id"
+                || setting.as_str() == "default_vat_payable_account_id" =>
+        {
+            vat_transfer_account_failed_proposal(bank_transaction_id, err)
         }
         DbError::InactiveOrInvalidAccounts => FailedProposal {
             bank_transaction_id,
@@ -4823,12 +5152,8 @@ pub(super) fn counterparty_entry_refusal(bank_transaction_id: i64, e: &DbError) 
     }
     // Story 82-5a (AC-6) : un refus de fond d'une écriture codée
     // (81-4b), par la table unique de la réponse HTTP.
-    if let Some((_, code, _, details)) = crate::errors::vat_line_db_refusal(e) {
-        return FailedProposal {
-            bank_transaction_id,
-            error_code: code.to_string(),
-            details: Some(details),
-        };
+    if let Some(fp) = vat_line_failed_proposal(bank_transaction_id, e) {
+        return fp;
     }
     database_error_failed_proposal(
         bank_transaction_id,
@@ -5119,9 +5444,10 @@ async fn accept_one_rule(
     // d'API direct, ou un écran chargé avant la saisie de la facture dans un
     // autre onglet, l'accepterait et compterait la charge (ou le produit)
     // deux fois. Lectures ordinaires, mêmes fonctions que `get_proposals`
-    // (`load_rule_mask`, `rule_mask_for`), avant toute écriture. Trois cas
+    // (`load_rule_mask`, `rule_mask_for`), avant toute écriture. Quatre cas
     // seulement : `payment_batch`, `invoice_candidate` (débit),
-    // `invoice_slightly_overpaid` (crédit). Le geste attendu est de traiter la
+    // `invoice_slightly_overpaid`, `invoice_designated_by_reference` (crédit ;
+    // la seconde, Story 120-1). Le geste attendu est de traiter la
     // facture (l'accepter, ou rattacher la transaction à son règlement) ;
     // `POST /reconciliation/manual` ou l'éclatement ne conviennent qu'à une
     // transaction qui ne règle aucune facture saisie. ⚠️ Changement de contrat
@@ -6971,6 +7297,13 @@ pub struct CancelReconciliationResponse {
     /// Story tva4b-4 (AC-15) — pour le genre `vat_liability`, la cible dont le
     /// paiement a été retiré ; `null` sinon (champ additif).
     pub vat_liability: Option<super::reconciliation_vat::VatLiabilityView>,
+    /// Story 87-6c — les avertissements de l'annulation du règlement, tableau vide
+    /// si rien : `VAT_DEFERRED_RESTORED_AFTER_TRANSITION` (`details` : `tax`,
+    /// `year`, `period`, `side` = `sale` | `purchase`), une entrée par côté ; pour
+    /// un groupe, le total de son écriture ; `VAT_TRANSITION_REGULARIZATION_REVERSED`
+    /// et `VAT_TRANSITION_TO_RECONFIRM` (cf. `CancelSettlementResponse`). Le dé-rapprochement n'est jamais refusé
+    /// pour lui (champ additif).
+    pub warnings: Vec<serde_json::Value>,
 }
 
 /// Corps **facultatif** de `POST …/cancel` (Story 34-11b, revue P1 E1-1) : un
@@ -6991,15 +7324,24 @@ pub struct CancelReconciliationResponse {
 /// - objet JSON portant `expectUnlinkOnly` d'un autre type → `400` : le client
 ///   a voulu déclarer une attente, l'ignorer en silence la rendrait muette.
 pub fn parse_cancel_expectation(body: &[u8]) -> Result<Option<bool>, AppError> {
+    booleen_facultatif_du_corps(body, "expectUnlinkOnly")
+}
+
+/// La règle de lecture ci-dessus pour un champ booléen `champ`, mise en commun
+/// avec `POST /journal-entries/{id}/reverse` (Story 87-7a, AC-6).
+pub(crate) fn booleen_facultatif_du_corps(
+    body: &[u8],
+    champ: &str,
+) -> Result<Option<bool>, AppError> {
     let Ok(value) = serde_json::from_slice::<serde_json::Value>(body) else {
         return Ok(None);
     };
-    match value.get("expectUnlinkOnly") {
+    match value.get(champ) {
         None | Some(serde_json::Value::Null) => Ok(None),
         Some(serde_json::Value::Bool(b)) => Ok(Some(*b)),
-        Some(_) => Err(AppError::Validation(
-            "expectUnlinkOnly doit être un booléen (true ou false), ou absent.".into(),
-        )),
+        Some(_) => Err(AppError::Validation(format!(
+            "{champ} doit être un booléen (true ou false), ou absent."
+        ))),
     }
 }
 
@@ -7093,6 +7435,11 @@ async fn cancel_reconciliation_once(
             );
             Ok(CancelReconciliationResponse {
                 vat_liability,
+                warnings: done
+                    .transition_notices
+                    .iter()
+                    .map(|r| r.avertissement())
+                    .collect(),
                 bank_transaction: done.bank_transaction.into(),
                 reversal_journal_entry_id: done.reversal_journal_entry_id,
                 invoice_id: done.invoice_id,
@@ -8178,6 +8525,42 @@ mod period_lock_tests {
         );
     }
 
+    /// Le refus d'une pièce en attente réglée dans une année en TDFN garde son code
+    /// et sa raison dans les quatre voies du lot, jamais `DATABASE_ERROR`.
+    #[test]
+    fn une_piece_en_attente_refusee_garde_son_code_dans_les_quatre_voies() {
+        use kesh_core::accounting::vat_lines::{CodeRefusTva, RefusTva};
+        for code in [
+            CodeRefusTva::NotValidForMethod,
+            CodeRefusTva::TaxLineNotAllowed,
+        ] {
+            let e = || {
+                DbError::VatLineRefused(RefusTva {
+                    code,
+                    ligne: 3,
+                    groupe: None,
+                    motif_non_assujetti: None,
+                    motif_activite: None,
+                    activite: None,
+                    piece_en_attente: true,
+                })
+            };
+            let le = NaiveDate::from_ymd_opt(2028, 2, 10).unwrap();
+            for f in [
+                project_error_to_failed_proposal(7, Some(3), e()),
+                supplier_payment_error_to_failed_proposal(7, 2, Some(3), le, e()),
+                counterparty_entry_refusal(7, &e()),
+                crate::routes::reconciliation_group::group_error_to_failed_proposal(7, e()),
+            ] {
+                assert_eq!(f.error_code, code.as_str());
+                assert_eq!(
+                    f.details,
+                    Some(serde_json::json!({ "line": 3, "reason": "deferred_document" }))
+                );
+            }
+        }
+    }
+
     /// ⛔ **Sans projet, la clé est OMISE — jamais publiée à `null`.** C'est la
     /// convention de tous les autres codes du batch, et le chemin `split`
     /// appelle précisément avec `None` : le seul code à publier une clé nulle
@@ -8947,6 +9330,27 @@ pub(crate) mod database_error_tests {
         }
     }
 
+    /// Story 87-2a × 108-1 (reprise de la 0.28.0) : une panne de base pendant le
+    /// transfert de la TVA différée ne recopie pas le texte de l'erreur.
+    #[test]
+    fn vat_transfer_failed_proposal_ne_recopie_pas_l_erreur() {
+        for err in erreurs_internes() {
+            let jour = NaiveDate::from_ymd_opt(2026, 3, 1).unwrap();
+            let f = vat_transfer_failed_proposal(7, jour, err);
+            assert_panne_sans_fuite(&f, 7);
+        }
+    }
+
+    /// Story 87-2a × 108-1 (reprise de la 0.28.0) : idem pour le compte de TVA
+    /// du transfert.
+    #[test]
+    fn vat_transfer_account_failed_proposal_ne_recopie_pas_l_erreur() {
+        for err in erreurs_internes() {
+            let f = vat_transfer_account_failed_proposal(7, err);
+            assert_panne_sans_fuite(&f, 7);
+        }
+    }
+
     #[test]
     fn classify_db_error_to_failed_proposal_ne_recopie_pas_l_erreur() {
         for err in erreurs_internes() {
@@ -9072,5 +9476,106 @@ mod libelle_manuel_tests {
         // Une coupe qui tombe sur un blanc ne laisse pas de blanc final.
         let l = libelle_par_defaut(&format!("{} {}", "a".repeat(199), "b".repeat(50)));
         assert_eq!(l, "a".repeat(199));
+    }
+}
+
+#[cfg(test)]
+mod rule_mask_tests {
+    //! Story 120-1 (#2092) — la facture désignée par la référence QR : la priorité
+    //! des raisons, l'état, et le JSON des deux avis. Codes et clés écrits en dur.
+    use super::*;
+
+    fn designee() -> FactureDesignee {
+        FactureDesignee {
+            invoice_id: 7,
+            invoice_number: Some("F-7".into()),
+            invoice_state: EtatFactureDesignee::Open,
+        }
+    }
+
+    fn note(document_id: i64) -> kesh_reconciliation::MatchProposal {
+        kesh_reconciliation::MatchProposal {
+            bank_transaction_id: 9,
+            document_id,
+            score: MatchScore {
+                total: 0.5,
+                amount_score: 1.0,
+                reference_score: 0.0,
+                contact_score: 0.0,
+            },
+        }
+    }
+
+    #[test]
+    fn the_designated_invoice_is_judged_last() {
+        let d = designee();
+        assert_eq!(rule_mask_for(None, &[], &[], None), None);
+        assert_eq!(
+            rule_mask_for(None, &[], &[], Some(&d)),
+            Some(RuleMask::InvoiceDesignated(d.clone()))
+        );
+        assert_eq!(
+            rule_mask_for(None, &[], &[note(3)], Some(&d)),
+            Some(RuleMask::InvoiceSlightlyOverpaid { invoice_id: 3 })
+        );
+        assert_eq!(
+            rule_mask_for(None, &[note(4)], &[], Some(&d)),
+            Some(RuleMask::InvoiceCandidate {
+                supplier_invoice_id: 4
+            })
+        );
+    }
+
+    #[test]
+    fn the_refusal_names_the_designated_invoice() {
+        let f = rule_masked_failed_proposal(9, &RuleMask::InvoiceDesignated(designee()));
+        assert_eq!(f.bank_transaction_id, 9);
+        assert_eq!(f.error_code, "RECONCILIATION_RULE_MASKED");
+        assert_eq!(
+            f.details,
+            Some(serde_json::json!({
+                "reason": "invoice_designated_by_reference",
+                "invoiceId": 7,
+                "invoiceNumber": "F-7",
+                "invoiceState": "open",
+            }))
+        );
+    }
+
+    /// AC-6 — le texte JSON de l'avis du lot est celui d'avant la story, ordre des
+    /// champs compris ; AC-5 — celui de l'avis neuf.
+    #[test]
+    fn the_json_of_both_notices_is_fixed() {
+        let lot = ProposalNotice::SupplierInvoiceInPaymentBatch {
+            supplier_invoice_id: 5,
+            supplier_invoice_number: None,
+            internal_number: Some("FF-5".into()),
+            payment_batch_id: 12,
+        };
+        assert_eq!(
+            serde_json::to_string(&lot).unwrap(),
+            r#"{"code":"supplier_invoice_in_payment_batch","supplierInvoiceId":5,"supplierInvoiceNumber":null,"internalNumber":"FF-5","paymentBatchId":12}"#
+        );
+        for (etat, nom) in [
+            (EtatFactureDesignee::Open, "open"),
+            (EtatFactureDesignee::Paid, "paid"),
+            (EtatFactureDesignee::Draft, "draft"),
+            (EtatFactureDesignee::Cancelled, "cancelled"),
+        ] {
+            let avis = ProposalNotice::InvoiceDesignatedByReference(FactureDesignee {
+                invoice_id: 7,
+                invoice_number: None,
+                invoice_state: etat,
+            });
+            assert_eq!(
+                serde_json::to_value(&avis).unwrap(),
+                serde_json::json!({
+                    "code": "invoice_designated_by_reference",
+                    "invoiceId": 7,
+                    "invoiceNumber": null,
+                    "invoiceState": nom,
+                })
+            );
+        }
     }
 }

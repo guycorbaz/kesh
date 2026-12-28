@@ -29,6 +29,7 @@ pub mod invoice_number_sequence;
 pub mod invoice_reminder;
 pub mod invoice_settlement;
 pub mod journal_entry;
+pub mod journal_entry_document;
 pub mod line_type;
 pub mod mcp_key;
 pub mod mcp_prompt;
@@ -44,7 +45,9 @@ pub mod reconciliation_rule;
 pub mod refresh_token;
 pub mod supplier_invoice;
 pub mod user;
+pub mod vat_activity;
 pub mod vat_code;
+pub mod vat_instalment;
 pub mod vat_rate;
 pub mod vat_return;
 pub mod vat_settings;
@@ -74,7 +77,7 @@ pub use fiscal_year::{FiscalYear, FiscalYearStatus, NewFiscalYear, RateKind};
 pub use imported_supplier_invoice::{
     DocumentMeta, ImportedSupplierInvoice, NewImportedSupplierInvoice, QrColumns,
 };
-pub use invoice::{Invoice, InvoiceLine, InvoiceUpdate, NewInvoice, NewInvoiceLine};
+pub use invoice::{Invoice, InvoiceLine, InvoiceUpdate, NewInvoice, NewInvoiceLine, PdfOrigin};
 pub use invoice_number_sequence::InvoiceNumberSequence;
 pub use invoice_reminder::{InvoiceReminder, NewInvoiceReminder, ReminderChannel};
 pub use invoice_settlement::{
@@ -108,6 +111,7 @@ pub use supplier_invoice::{
     SupplierInvoiceLine,
 };
 pub use user::{NewUser, Role, User, UserUpdate};
+pub use vat_activity::{VatActivity, VatActivityFields, VatNetRate, VatNetRateFields};
 pub use vat_code::{VatCode, VatCodeEquivalence, VatCodeFields};
 pub use vat_rate::{NewVatRate, UpdateVatRate, VatRate, vat_category};
 pub use vat_settings::{VatRegistration, VatRegistrationFields, VatYear};

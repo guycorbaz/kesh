@@ -341,7 +341,11 @@ async fn lecteur_roles_lus_par_une_seule_constante(pool: MySqlPool) {
             "le rôle {literal} est écrit en dur dans invoice_settlements.rs : passer par SALE_VAT_LINE_ROLES"
         );
     }
-    assert_eq!(SALE_VAT_LINE_ROLES, [VatLineRole::Tax]);
+    // Story 87-1a (AC-7 (a)) : la TVA différée y est ajoutée.
+    assert_eq!(
+        SALE_VAT_LINE_ROLES,
+        [VatLineRole::Tax, VatLineRole::TaxDeferred]
+    );
     // La variante à rôles libres n'a, en production, qu'un appelant :
     // `sale_vat_lines` (sa définition et cet appel, deux occurrences, et nulle
     // part ailleurs dans les sources des crates).
@@ -385,11 +389,26 @@ async fn lecteur_roles_lus_par_une_seule_constante(pool: MySqlPool) {
     tag(&pool, &seeded, &ids, "tax_deferred").await;
     let exp = expected(&lines);
 
-    // Avec la constante (un seul rôle) : la ligne `tax_deferred` n'est pas lue en
-    // forme codée ; la forme positionnelle recoupe quand même.
+    // Avec la constante (Story 87-1a : `[Tax, TaxDeferred]`) : la ligne
+    // `tax_deferred` est lue en forme codée, rôle lu sur la ligne.
     let got = read(&pool, &seeded, entry, &exp, rounding).await.unwrap();
+    assert_eq!(got[0].vat_role, Some(VatLineRole::TaxDeferred));
+    assert_eq!(got[0].rate_percent, None);
+    // Avec le seul rôle `tax` : la forme positionnelle recoupe quand même.
+    let mut conn = pool.acquire().await.unwrap();
+    let got = sale_vat_lines_with_roles(
+        &mut conn,
+        seeded.company_id,
+        entry,
+        &exp,
+        rounding,
+        &[VatLineRole::Tax],
+    )
+    .await
+    .unwrap();
     assert_eq!(got[0].vat_role, None);
     assert_eq!(got[0].rate_percent, Some(dec!(8.10)));
+    drop(conn);
 
     // Avec `[Tax, TaxDeferred]` : forme codée, rôle lu sur la ligne.
     let mut conn = pool.acquire().await.unwrap();

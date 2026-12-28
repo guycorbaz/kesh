@@ -293,10 +293,22 @@ impl Ctx {
         fichier: &[u8],
         compte: Option<&str>,
     ) -> (u16, Value) {
+        self.importer_nomme(jeton, "payouts.csv", fichier, compte)
+            .await
+    }
+
+    /// Le même envoi, sous le nom de fichier `nom`.
+    async fn importer_nomme(
+        &self,
+        jeton: &str,
+        nom: &str,
+        fichier: &[u8],
+        compte: Option<&str>,
+    ) -> (u16, Value) {
         let mut form = multipart::Form::new().part(
             "file",
             multipart::Part::bytes(fichier.to_vec())
-                .file_name("payouts.csv")
+                .file_name(nom.to_string())
                 .mime_str("text/csv")
                 .unwrap(),
         );
@@ -1297,4 +1309,40 @@ async fn paypal_et_stripe_cohabitent_sur_le_meme_coeur(pool: MySqlPool) {
             .await,
         0
     );
+}
+
+/// Story 120-7a (#2284) — le nom du fichier s'enregistre sans caractère de sens
+/// d'écriture, dans l'import comme dans la trace ; un nom sans rien de visible
+/// prend le repli de la route, jamais `piece.…`.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn le_nom_du_fichier_se_lit_dans_l_ordre_de_ses_caracteres(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    ctx.trois_soldes().await;
+    for (envoye, attendu, octets) in [
+        (
+            "releve\u{202E}lmx.csv",
+            "relevelmx.csv",
+            fichier_d_une_devise("chf"),
+        ),
+        ("\u{200B}", "stripe.csv", fichier_d_une_devise("eur")),
+    ] {
+        let (s, b) = ctx
+            .importer_nomme(&ctx.jwt, envoye, &octets, Some(STRIPE))
+            .await;
+        assert_eq!(s, 201, "{envoye:?} : {b}");
+        let nom: String =
+            sqlx::query_scalar("SELECT filename FROM bank_imports ORDER BY id DESC LIMIT 1")
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(nom, attendu, "{envoye:?}");
+        let trace: Value = sqlx::query_scalar(
+            "SELECT details_json FROM audit_log WHERE action = 'stripe_import.created' \
+             ORDER BY id DESC LIMIT 1",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(trace["filename"], attendu, "{envoye:?}");
+    }
 }

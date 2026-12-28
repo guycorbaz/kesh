@@ -282,7 +282,7 @@ async fn sorties(pool: &MySqlPool, s: &SeededCompany, fy2026: i64) -> Vec<(Strin
     let is_ = kesh_report::generate_income_statement(pool, s.company_id, &periode)
         .await
         .expect("compte de résultat");
-    let jr = kesh_report::journal_report::generate(pool, s.company_id, &periode, None)
+    let jr = kesh_report::journal_report::generate(pool, s.company_id, &periode, None, true)
         .await
         .expect("journal");
 

@@ -13,7 +13,7 @@
 import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 import { formatReportAmount } from '$lib/features/reports/reports.api';
 import { formatSwissDate } from '$lib/shared/utils/swiss-date';
-import { vatFormBoxLabel } from '$lib/features/vat-form/vat-form-labels';
+import { vatFormBoxLabelFor } from '$lib/features/vat-form/vat-form-labels';
 import { buildVatFormSearch } from '$lib/features/vat-form/vat-form-url';
 import { isNonZeroDelta } from './vat-returns-correction';
 // Story tva4b-6 — import circulaire assumé (`vat-annual.ts` lit ce module) : seules des fonctions
@@ -213,12 +213,39 @@ export interface VatReturnDeclaredLine {
 }
 
 /**
+ * Story 86-5b (passe P6, M1) — **la** phrase de l'écriture manuelle d'un décompte en méthode simple, que Kesh ne
+ * comptabilise pas (`VAT_SETTLEMENT_METHOD_NOT_SERVED`) : une seule clé, lue par l'écart d'un rectificatif
+ * (`VatReturnDelta`) et par le panneau de comptabilisation (version déposée, rouverte ou remplacée). Les comptes :
+ * l'impôt des ventes au débit d'un compte de produits, l'impôt sur les acquisitions au débit de la charge de
+ * l'achat, le tout au crédit du compte au rôle « Décompte TVA », que le paiement rapproché débite
+ * (`reconciliation_vat.rs`, `usable_settlement_account`) ; jamais le compte au rôle « TVA due », que la concordance
+ * d'une méthode simple attend à zéro (choix provisoire C-5b-P5b du registre de l'Epic 86).
+ */
+export function vatReturnSimpleManualEntry(): string {
+	return i18nMsg(
+		'vat-returns-simple-manual-entry',
+		'Passez l’écriture à la main depuis le journal : l’impôt des ventes au débit d’un compte de produits, l’impôt sur les acquisitions au débit du compte de charge de l’achat, et le tout au crédit du compte au rôle « Décompte TVA », celui que le paiement solde ; jamais au compte au rôle « TVA due », que la concordance de cette méthode attend à zéro.',
+	);
+}
+
+/**
+ * Story 86-5b (revue P7, L1) — à la suite de [`vatReturnSimpleManualEntry`], pour une version qui ne porte que
+ * l'écart (rectificatif, concordance annuelle) ou qui peut avoir déjà son écriture (version rouverte ou remplacée).
+ */
+export function vatReturnSimpleManualEntryDelta(): string {
+	return i18nMsg('vat-returns-simple-manual-entry-delta', 'Pour ce décompte, passez seulement l’écart avec ce qui est déjà passé.');
+}
+
+/**
  * Story 84-4b (AC-5, arbitrage A2) — ce que la concordance a déjà déclaré pour la période
  * (`declaredDelta` de `ANNUAL_RECONCILIATION_FILED`) : une ligne par élément, dans l'ordre servi,
  * libellé du chiffre par la fonction de 83-2b (`vatFormBoxLabel`) et montant suisse (chaîne servie,
  * aucun calcul) ; rien pour un tableau vide, absent ou une autre notice.
+ *
+ * Story 86-5b (passe P4, M2) — le libellé suit la méthode du décompte (`vatFormBoxLabelFor`) : en
+ * méthode simple, le 415 et le 479 prennent les intitulés du formulaire TDFN.
  */
-export function vatReturnNoticeDeclaredDelta(notice: VatReturnNotice): VatReturnDeclaredLine[] {
+export function vatReturnNoticeDeclaredDelta(notice: VatReturnNotice, method = 'effective'): VatReturnDeclaredLine[] {
 	if (notice.code !== 'ANNUAL_RECONCILIATION_FILED') return [];
 	const d = notice.params?.declaredDelta;
 	if (!Array.isArray(d)) return [];
@@ -226,7 +253,7 @@ export function vatReturnNoticeDeclaredDelta(notice: VatReturnNotice): VatReturn
 		if (typeof x !== 'object' || x === null) return [];
 		const { box, amount } = x as { box?: unknown; amount?: unknown };
 		if (typeof box !== 'number' || typeof amount !== 'string') return [];
-		return [{ box, label: vatFormBoxLabel(box), amount: formatReportAmount(amount) }];
+		return [{ box, label: vatFormBoxLabelFor(box, method), amount: formatReportAmount(amount) }];
 	});
 }
 
@@ -289,6 +316,50 @@ export function vatReturnPaymentStatusLabel(status: string, refund: boolean): st
 			console.warn('[vatReturnPaymentStatusLabel] statut inconnu :', status);
 			return status;
 	}
+}
+
+/**
+ * Story 87-4 (C-4-24, C-5b-13) — la phrase du retard d'un paiement servi en `overdue`, selon son
+ * sens : intérêt moratoire (`payment`, art. 87 LTVA), rémunératoire (`refund`, art. 88 al. 4), ou
+ * phrase neutre (sens inconnu). `dueDate` et `interestFrom` sont les dates **servies** (aucun calcul
+ * ici). **Seule** écriture de ces phrases : le panneau Paiement du décompte et l'échéancier
+ * l'appellent, l'écran des acomptes (87-5b) aussi.
+ */
+export function vatPaymentOverduePhrase(
+	direction: 'payment' | 'refund' | null,
+	dueDate: string | null,
+	interestFrom: string | null,
+): string {
+	const date = formatSwissDate(dueDate ?? '');
+	const from = formatSwissDate(interestFrom ?? '');
+	if (direction === 'payment') {
+		return i18nMsg(
+			'vat-returns-payment-overdue-payment',
+			'L’échéance du { $date } est passée : un intérêt moratoire court depuis le { $from } (art. 87 LTVA) ; Kesh ne le calcule pas, l’AFC le facture.',
+			{ date, from },
+		);
+	}
+	if (direction === 'refund') {
+		return i18nMsg(
+			'vat-returns-payment-overdue-refund',
+			'Remboursement attendu depuis le { $date } ; l’AFC doit un intérêt rémunératoire dès le 61e jour (art. 88 al. 4 LTVA) ; Kesh ne le calcule pas.',
+			{ date },
+		);
+	}
+	return i18nMsg(
+		'vat-returns-payment-overdue-neutral',
+		'L’échéance du { $date } est passée : un intérêt court depuis le { $from } (moratoire sur un supplément, art. 87 LTVA ; rémunératoire sur un remboursement, art. 88 al. 4 LTVA) ; Kesh ne le calcule pas.',
+		{ date, from },
+	);
+}
+
+/**
+ * Story 87-5b (AC-3, AC-11) — le libellé du lien vers l'écriture de paiement rapprochée, « Voir
+ * l'écriture de paiement » : **seule** écriture de la clé et de son repli, lue par le panneau
+ * *Paiement* du décompte et par l'écran des acomptes.
+ */
+export function vatPaymentEntryLinkLabel(): string {
+	return i18nMsg('vat-returns-payment-entry-link', 'Voir l’écriture de paiement');
 }
 
 /**

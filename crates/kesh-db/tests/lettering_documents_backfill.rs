@@ -191,11 +191,27 @@ async fn colonne_posterieure(pool: &MySqlPool, poser: bool) {
     // Story 49-1a : `line_type` (`20261118000002`), écrit et lu par les gestes
     // vivants de la facture et de l'avoir.
     common::colonnes_types_de_ligne(pool, poser).await;
-    // Story 85-4a — la validation d'une facture lit le statut TVA de sa date
-    // (`vat_settings::status_at_on`) : les deux tables de `20261203000003`,
-    // postérieures à la fenêtre, posées vides le temps de la fixture (aucune
-    // inscription : société non assujettie, écriture d'avant), retirées avant la
-    // montée qui les recrée.
+    tables_du_reglage_tva(pool, poser).await;
+    // Story 38-11b — le paiement fournisseur lit `bank_accounts.provider`
+    // (refus d'un compte PayPal), colonne de `20261120000001` : même geste.
+    let sql = if poser {
+        "ALTER TABLE bank_accounts ADD COLUMN provider VARCHAR(16) NULL"
+    } else {
+        "ALTER TABLE bank_accounts DROP COLUMN provider"
+    };
+    sqlx::query(sql)
+        .execute(pool)
+        .await
+        .expect("colonne du prestataire, postérieure à la fenêtre");
+}
+
+/// Story 85-4a — la validation d'une facture lit le statut TVA de sa date
+/// (`vat_settings::status_at_on`) : les deux tables de `20261203000003`,
+/// postérieures à la fenêtre, posées vides le temps de la fixture (aucune
+/// inscription : société non assujettie, écriture d'avant), retirées avant la
+/// montée qui les recrée. Story 86-4a (AC-16) : la vue d'une facture
+/// fournisseur (annulation comprise) lit aussi ce statut, même sans code.
+async fn tables_du_reglage_tva(pool: &MySqlPool, poser: bool) {
     let tables: [&str; 2] = if poser {
         [
             "CREATE TABLE vat_registrations (id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, \
@@ -222,17 +238,6 @@ async fn colonne_posterieure(pool: &MySqlPool, poser: bool) {
             .await
             .expect("tables du réglage TVA, postérieures à la fenêtre");
     }
-    // Story 38-11b — le paiement fournisseur lit `bank_accounts.provider`
-    // (refus d'un compte PayPal), colonne de `20261120000001` : même geste.
-    let sql = if poser {
-        "ALTER TABLE bank_accounts ADD COLUMN provider VARCHAR(16) NULL"
-    } else {
-        "ALTER TABLE bank_accounts DROP COLUMN provider"
-    };
-    sqlx::query(sql)
-        .execute(pool)
-        .await
-        .expect("colonne du prestataire, postérieure à la fenêtre");
 }
 
 /// Même geste pour les colonnes de la migration `20261118000001` (Story 43-1a) que
@@ -936,6 +941,7 @@ async fn backfill_pairs_reversals_by_position(pool: MySqlPool) {
         .expect("migrations avant M1");
     colonnes_du_numero_interne(&pool, true).await;
     colonnes_du_reglement_groupe(&pool, true).await;
+    tables_du_reglage_tva(&pool, true).await;
     let seeded = societe(&pool).await;
     let ach = achats(&pool, &seeded).await;
     let (jumelles, lignes) = ecriture(
@@ -996,6 +1002,7 @@ async fn backfill_pairs_reversals_by_position(pool: MySqlPool) {
 
     colonnes_du_numero_interne(&pool, false).await;
     colonnes_du_reglement_groupe(&pool, false).await;
+    tables_du_reglage_tva(&pool, false).await;
     // M1 seule : la paire de l'achat, pas celle de l'écriture manuelle.
     apply_migrations_up_to(
         &pool,

@@ -8,8 +8,25 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+
+// Story 86-2 (M12) : les lectures serveur des deux caches de société, comptées.
+const { cachesApi } = vi.hoisted(() => ({
+	cachesApi: { listVatActivities: vi.fn(), listVatRates: vi.fn() },
+}));
+vi.mock('$lib/features/vat-activities/vat-activities.api', () => ({
+	listVatActivities: cachesApi.listVatActivities,
+}));
+vi.mock('$lib/features/vat-rates/vat-rates.api', () => ({
+	listVatRates: cachesApi.listVatRates,
+	createVatRate: vi.fn(),
+	updateVatRate: vi.fn(),
+	deactivateVatRate: vi.fn(),
+}));
+
 import { authState } from './auth.svelte';
 import { apiHealth } from '$lib/shared/utils/api-health.svelte';
+import { ActivitesDeLaSociete } from '$lib/features/vat-activities/vat-activities-store.svelte';
+import { getVatRates } from '$lib/features/vat-rates';
 
 describe('authState (Story 10-5)', () => {
 	beforeEach(async () => {
@@ -132,8 +149,10 @@ describe('authState (Story 10-5)', () => {
 		await authState.hydrate();
 
 		// CR Pass 1 H2 — assertions explicites sur le state post-hydrate.
+		// Story 120-5b (#2288) : la lecture a une échéance, d'où le `signal`.
 		expect(mockFetch).toHaveBeenCalledWith('/api/v1/auth/me', {
 			credentials: 'include',
+			signal: expect.any(AbortSignal),
 		});
 		expect(authState.isAuthenticated).toBe(true);
 		expect(authState.currentUser).toEqual({
@@ -318,7 +337,9 @@ describe('authState (Story 10-5)', () => {
 	// fait un early-return si l'état est déjà hydraté, et `login()` le marque
 	// tel. Le seul chemin où `hydrate()` s'exécute sur une identité peuplée est
 	// le listener cross-tab (`auth-change`), qui remet `_hydrated = false` — il
-	// dépend de `BroadcastChannel`, que jsdom ne garantit pas. La clause « ne
+	// dépend de `BroadcastChannel` (disponible ici : le `BroadcastChannel` global de
+	// Node reste sous jsdom, et la Story 86-2 l'exerce par un second canal, plus bas ;
+	// ce cas-ci n'y est pas rejoué). La clause « ne
 	// pas effacer l'identité » de #347 sert donc ce cas-là ; au rechargement de
 	// page, `_currentUser` est de toute façon nul et c'est `setDegraded()` qui
 	// porte la correction.
@@ -534,6 +555,79 @@ describe('authState — maintien de restauration (Story 36-5)', () => {
 	});
 });
 
+// Story 86-2 (C-2-4, M12, #2166) — chaque changement d'identité vide le magasin des activités et le
+// cache des taux de TVA (`viderCachesDeSociete()`) : `logout()`, `clearSession()`, `login()` d'un
+// autre utilisateur, diffusion `auth-change` d'un autre onglet. Le `login()` du même utilisateur
+// (renouvellement silencieux de la session) les laisse en place.
+describe('authState — caches de société (Story 86-2)', () => {
+	const premier = { userId: '1', username: 'alice', role: 'Admin', expiresIn: 900 };
+	const second = { userId: '2', username: 'bob', role: 'Admin', expiresIn: 900 };
+
+	/** Lit les deux caches ; rend le nombre de lectures serveur de chacun depuis le dernier appel. */
+	async function lireLesCaches(): Promise<[number, number]> {
+		cachesApi.listVatActivities.mockClear();
+		cachesApi.listVatRates.mockClear();
+		await ActivitesDeLaSociete.charger();
+		await getVatRates();
+		return [cachesApi.listVatActivities.mock.calls.length, cachesApi.listVatRates.mock.calls.length];
+	}
+
+	beforeEach(async () => {
+		vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true }));
+		await authState.logout();
+		cachesApi.listVatActivities.mockResolvedValue([]);
+		cachesApi.listVatRates.mockResolvedValue([]);
+		authState.login(premier, { broadcast: false });
+		// Les caches sont remplis pour le premier utilisateur.
+		await lireLesCaches();
+		expect(await lireLesCaches()).toEqual([0, 0]);
+	});
+
+	afterEach(() => {
+		vi.unstubAllGlobals();
+	});
+
+	it('login() du même utilisateur (renouvellement) : caches gardés', async () => {
+		authState.login(premier, { broadcast: false });
+		expect(await lireLesCaches()).toEqual([0, 0]);
+	});
+
+	it('login() d’un autre utilisateur : caches vidés', async () => {
+		authState.login(second, { broadcast: false });
+		expect(await lireLesCaches()).toEqual([1, 1]);
+	});
+
+	it('logout() : caches vidés', async () => {
+		await authState.logout();
+		expect(await lireLesCaches()).toEqual([1, 1]);
+	});
+
+	it('clearSession() : caches vidés', async () => {
+		authState.clearSession();
+		expect(await lireLesCaches()).toEqual([1, 1]);
+	});
+
+	it('diffusion auth-change d’un autre onglet : caches vidés', async () => {
+		vi.stubGlobal(
+			'fetch',
+			vi.fn().mockResolvedValue({
+				ok: true,
+				status: 200,
+				json: async () => ({ userId: 2, username: 'bob', role: 'Admin', expiresIn: 900 }),
+			}),
+		);
+		const autreOnglet = new BroadcastChannel('kesh:auth');
+		try {
+			autreOnglet.postMessage({ type: 'auth-change' });
+			await vi.waitFor(async () => {
+				expect(await lireLesCaches()).toEqual([1, 1]);
+			});
+		} finally {
+			autreOnglet.close();
+		}
+	});
+});
+
 // Story 2067b (#2073, AC 6, T-FE-5) — le récepteur du canal `kesh:auth`. Le module
 // crée son `BroadcastChannel` À L'IMPORT : on pose un faux canal, on réinitialise
 // les modules et on importe une instance neuve.
@@ -611,6 +705,157 @@ describe('authState — message du canal (Story 2067b)', () => {
 			expect(neuf.currentUser).toBeNull();
 			expect(neuf.rememberDevice).toBe(false);
 		}
+	});
+
+	// Story 120-5b (#903, revue P1, LOW-1) — un onglet qui se ferme suit une session ordinaire : une
+	// réponse « rester connecté » désigne donc une autre session, et `sessionIdle.start()`, qui ne
+	// démarre pas pour elle, ne lèverait pas le drapeau. Mutations : retirer la levée ; la faire à la
+	// réception du message ; la faire pour toute session.
+	it.each([
+		['« rester connecté » : levé', true, false],
+		['ordinaire : gardé (la course de #903 reviendrait)', false, true],
+	])('drapeau de fermeture pour inactivité, /me rend une session %s', async (_nom, marquee, attendu) => {
+		vi.stubGlobal('BroadcastChannel', FakeChannel);
+		let repondre: (r: unknown) => void = () => {};
+		const fetchMock = vi
+			.fn()
+			.mockResolvedValueOnce(meBody(false))
+			.mockReturnValueOnce(new Promise((r) => (repondre = r)));
+		vi.stubGlobal('fetch', fetchMock);
+		vi.resetModules();
+		const { authState: neuf } = await import('$lib/app/stores/auth.svelte');
+		await neuf.hydrate();
+		neuf.idleClosing = true;
+		neuf.clearSession({ broadcast: false });
+
+		const canal = FakeChannel.fakes.find((c) => c.name === 'kesh:auth');
+		for (const l of canal?.listeners ?? []) l({ data: { type: 'auth-change' } });
+		await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+		// Le message seul ne lève rien : une déconnexion émet le même.
+		expect(neuf.idleClosing).toBe(true);
+
+		repondre(meBody(marquee));
+		await vi.waitFor(() => expect(neuf.currentUser?.userId).toBe('7'));
+		expect(neuf.idleClosing).toBe(attendu);
+	});
+});
+
+/**
+ * Story 120-5b (#2288) — au démarrage, un serveur muet ne laisse plus la page blanche :
+ * `hydrate()` se termine, une minute au plus. `apiHealth` est ici le vrai : bandeau allumé, il
+ * interroge `/health` toutes les 5 secondes, d'où une réponse par adresse.
+ */
+describe('hydrate() devant un serveur muet (120-5b, #2288)', () => {
+	const ME = { userId: 7, username: 'bob', role: 'Comptable', expiresIn: 900 };
+	const rep = (status: number, body: unknown) => ({
+		ok: status >= 200 && status < 300,
+		status,
+		json: () => Promise.resolve(body),
+	});
+	/** Une promesse qui ne se termine que par l'abandon de son `signal`. */
+	const muet = (init?: RequestInit) =>
+		new Promise<never>((_, rejeter) => {
+			init?.signal?.addEventListener('abort', () =>
+				rejeter(new DOMException('The operation was aborted.', 'AbortError')),
+			);
+		});
+	const avancer = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+
+	let me: (init?: RequestInit) => unknown;
+	let fetchMock: ReturnType<typeof vi.fn>;
+	/** Répond au renouvellement retenu ; sans effet s'il n'y en a pas. */
+	let repondreAuRenouvellement: (r: unknown) => void;
+	const renouvellements = () => fetchMock.mock.calls.filter((c) => c[0] === '/api/v1/auth/refresh');
+
+	/** Lance `hydrate()` et suit sa fin sans l'attendre. */
+	function hydrater() {
+		const suivi = { terminee: false };
+		void authState.hydrate().then(() => (suivi.terminee = true));
+		return suivi;
+	}
+
+	beforeEach(async () => {
+		vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true }));
+		await authState.logout();
+		vi.useFakeTimers();
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		repondreAuRenouvellement = () => {};
+		me = () => Promise.resolve(rep(200, ME));
+		fetchMock = vi.fn();
+		fetchMock.mockImplementation((url: string, init?: RequestInit) => {
+			if (url === '/api/v1/auth/me') return me(init);
+			if (url === '/api/v1/auth/refresh') return new Promise((r) => (repondreAuRenouvellement = r));
+			return muet(init); // `/health` : muet aussi
+		});
+		vi.stubGlobal('fetch', fetchMock);
+	});
+
+	afterEach(async () => {
+		// Le renouvellement partagé est un état du module : il ne passe pas au test suivant.
+		repondreAuRenouvellement(rep(401, {}));
+		await avancer(0);
+		apiHealth.clearDegraded();
+		vi.useRealTimers();
+		vi.unstubAllGlobals();
+		vi.restoreAllMocks();
+	});
+
+	it('/auth/me muet : terminée à 30 s, bandeau posé, aucun renouvellement', async () => {
+		me = muet;
+		const suivi = hydrater();
+		await avancer(29_999);
+		expect(suivi.terminee).toBe(false);
+		await avancer(1);
+		expect(suivi.terminee).toBe(true);
+		expect(apiHealth.isDegraded).toBe(true);
+		expect(authState.currentUser).toBeNull();
+		expect(renouvellements()).toHaveLength(0);
+	});
+
+	it('en-têtes reçus, corps muet : terminée à 30 s, bandeau posé', async () => {
+		me = (init) => Promise.resolve({ ok: true, status: 200, json: () => muet(init) });
+		const suivi = hydrater();
+		await avancer(30_000);
+		expect(suivi.terminee).toBe(true);
+		expect(apiHealth.isDegraded).toBe(true);
+	});
+
+	it('/auth/me en 401, renouvellement muet : terminée à 30 s, sans l’abandonner ; réussi en retard, il rend l’identité', async () => {
+		me = () => Promise.resolve(rep(401, {}));
+		const suivi = hydrater();
+		await avancer(29_999);
+		expect(suivi.terminee).toBe(false);
+		await avancer(1);
+		expect(suivi.terminee).toBe(true);
+		expect(apiHealth.isDegraded).toBe(true);
+		expect(authState.currentUser).toBeNull();
+		expect(renouvellements()).toHaveLength(1);
+		expect((renouvellements()[0][1] as RequestInit).signal).toBeUndefined();
+
+		me = () => Promise.resolve(rep(200, ME));
+		repondreAuRenouvellement(rep(200, { expiresIn: 900 }));
+		await avancer(0);
+		expect(authState.currentUser).toEqual({ userId: '7', username: 'bob', role: 'Comptable' });
+	});
+
+	// L'identité rétablie pendant l'attente (connexion dans un autre onglet) : le délai dépassé ne
+	// prouve rien contre elle. Mutation : traiter le délai comme un refus.
+	it('identité rétablie pendant l’attente : le délai dépassé ne l’efface pas', async () => {
+		me = () => Promise.resolve(rep(401, {}));
+		const suivi = hydrater();
+		await avancer(10_000);
+		authState.login({ userId: '8', username: 'eve', role: 'Admin', expiresIn: 900 }, { broadcast: false });
+		await avancer(20_000);
+		expect(suivi.terminee).toBe(true);
+		expect(authState.currentUser?.userId).toBe('8');
+	});
+
+	it('réponse à temps : aucun minuteur oublié, aucun bandeau', async () => {
+		const suivi = hydrater();
+		await avancer(0);
+		expect(suivi.terminee).toBe(true);
+		expect(vi.getTimerCount()).toBe(0);
+		expect(apiHealth.isDegraded).toBe(false);
 	});
 });
 

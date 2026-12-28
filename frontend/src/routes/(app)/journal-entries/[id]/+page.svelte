@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { Button } from '$lib/components/ui/button';
+	import * as Dialog from '$lib/components/ui/dialog';
+	import { Notice } from '$lib/components/ui/notice';
 	import { tick, untrack } from 'svelte';
 	import { afterNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -19,8 +21,11 @@
 	import { formatSwissDate } from '$lib/features/reports/reports.api';
 	import type {
 		JournalEntryDetailResponse,
-		JournalEntryResponse
+		JournalEntryResponse,
+		SettledTransitionDetails
 	} from '$lib/features/journal-entries/journal-entries.types';
+	// Story 87-7a (AC-8) — l'avis d'une transition TVA dont la facture a bougé depuis.
+	import SettledTransitionNotice from '$lib/features/journal-entries/SettledTransitionNotice.svelte';
 	// Story 82-2b (AC-1) — « Modifier les attributs » : le prédicat partagé et le dialogue.
 	import LineAttributesDialog, {
 		type KnownVatStatus
@@ -30,7 +35,8 @@
 		lineAttributesNeedsVatStatus,
 		lineAttributesOffered
 	} from '$lib/features/journal-entries/line-attributes-offer';
-	import { vatWarningText } from '$lib/features/journal-entries/vat-entry-warnings';
+	import { peutAllerAuxActivites, vatWarningText } from '$lib/features/journal-entries/vat-entry-warnings';
+	import { ActivitesDeLaSociete } from '$lib/features/vat-activities/vat-activities-store.svelte';
 	import { registrationOfStatus } from '$lib/features/vat-codes/vat-code-visibility';
 	import { getVatStatus } from '$lib/features/vat-settings/vat-settings.api';
 	import {
@@ -61,6 +67,8 @@
 	import { listVatCodes } from '$lib/features/vat-codes/vat-codes.api';
 	import type { VatCodeResponse } from '$lib/features/vat-codes/vat-codes.types';
 	import { codeLabel } from '$lib/features/vat-codes/vat-codes-labels';
+	// Story 87-6a2 (AC-5) — les libellés des rôles TVA d'une ligne, une seule définition.
+	import { lineRoleLabel } from '$lib/features/vat-mode-transition/vat-mode-transition-labels';
 	import { formatSwissAmount } from '$lib/features/journal-entries/balance';
 	import { foreignLineLabel } from '$lib/features/journal-entries/fx-display';
 	import { canDeleteEntry } from '$lib/features/journal-entries/form-helpers';
@@ -73,29 +81,18 @@
 	// Story 56-5 (AC-3) — la ligne de `?lineId=` surlignée, comme au Grand livre (56-1).
 	import { HIGHLIGHT_CLASSES, afterFirstPaint } from '$lib/shared/navigation/highlight';
 	import { parsePositiveSafeInt } from '$lib/shared/navigation/positive-int';
-	import DocumentPreview from '$lib/features/imported-supplier-invoices/DocumentPreview.svelte';
-	import { fetchSupplierInvoiceSourceDocument } from '$lib/features/imported-supplier-invoices/imported-supplier-invoices.api';
 	// Story tva4b-6 (AC-9, AC-11, AC-14) — l'écriture de décompte : sa référence et son adresse, et les
 	// justificatifs par l'instance existante du dialogue (une instance sur la fiche, rien de dupliqué).
 	import { vatReturnHref, vatReturnRefLabel } from '$lib/features/vat-returns/vat-returns-labels';
 	import EntryDocuments from '$lib/features/reports/EntryDocuments.svelte';
 	import { entryDocumentsTitle } from '$lib/features/reports/entry-documents';
 	import { LINK_CLASS } from '$lib/shared/navigation/link-class';
+	// Story 41-5 (#235) — les pièces justificatives, sous le tableau des lignes.
+	import EntryPieces from '$lib/features/journal-entries/EntryPieces.svelte';
 
 	let entry = $state<JournalEntryDetailResponse | null>(null);
 	/** Story tva4b-6 (AC-11) — le dialogue des justificatifs, monté une fois sur la fiche. */
 	let entryDocuments = $state<ReturnType<typeof EntryDocuments>>();
-	/**
-	 * Story 30-2c (AC21) — aperçu du document de la facture fournisseur. La lecture
-	 * suit la facture (une écriture en remplace une autre sans démonter la page) ;
-	 * `loadEntry` referme l'aperçu, et `{#key}` recrée le bloc, au changement d'écriture.
-	 */
-	let showDocumentPreview = $state(false);
-	let sourceInvoiceId = $derived(entry?.sourceDocument?.supplierInvoiceId ?? null);
-	let loadEntryDocument = $derived.by(() => {
-		const invoiceId = sourceInvoiceId;
-		return invoiceId === null ? null : () => fetchSupplierInvoiceSourceDocument(invoiceId);
-	});
 	/**
 	 * Story 24-4a (#380) — contre-passation ; Story 29-1b (#232) — au début de
 	 * l'exercice suivant. Le dialogue de confirmation est UN, son geste dit
@@ -103,6 +100,16 @@
 	 */
 	let reverseConfirm = $state<'today' | 'nextYear' | null>(null);
 	let reversing = $state(false);
+	/**
+	 * Story 87-7a (AC-8) — le refus à confirmer (`VAT_TRANSITION_ENTRY_SETTLED`) : la fenêtre reste
+	 * ouverte avec l'avis, et le clic suivant confirme. `null` : pas d'avis.
+	 */
+	let settledTransition = $state<{ message: string; details: SettledTransitionDetails } | null>(null);
+
+	function openReverse(mode: 'today' | 'nextYear' | null) {
+		settledTransition = null;
+		reverseConfirm = mode;
+	}
 	/**
 	 * Story 29-1b (#232) — la liste des exercices, lue à l'OUVERTURE de la page
 	 * (non au clic) pour savoir si le bouton s'offre : `null` en cours, `'error'`
@@ -170,8 +177,22 @@
 	 */
 	let centerPending = $state(false);
 	let entryTable = $state<HTMLElement>();
+	/**
+	 * Story 41-5 (AC11) — `#pieces`, le lien « Joindre une pièce » d'une écriture qu'on vient de saisir : le
+	 * bloc des pièces vient à l'écran une fois l'écriture lue, une fois par navigation. SvelteKit ne le trouve
+	 * pas de lui-même : à la fin de la navigation, l'écriture n'est pas encore lue.
+	 */
+	let piecesPending = $state(false);
 	afterNavigate((n) => {
 		centerPending = n.type !== 'popstate';
+		piecesPending = n.type !== 'popstate';
+	});
+	$effect(() => {
+		if (!piecesPending || loading || entry?.id !== id) return;
+		const wanted = page.url.hash === '#pieces';
+		untrack(() => (piecesPending = false));
+		if (!wanted) return;
+		void tick().then(() => document.getElementById('pieces')?.scrollIntoView?.({ block: 'start' }));
 	});
 	$effect(() => {
 		// L'écriture de l'adresse, lue : une autre encore affichée ne consomme pas le centrage (S89-5).
@@ -204,23 +225,34 @@
 	 * Story 37-3b (AC-2, AC-3) — la société, lue au montage : la borne du verrou
 	 * (« Supprimer » d'une réévaluation ; `undefined` tant qu'inconnue, bouton
 	 * absent), le réglage multi-devises et les comptes de différence (édition).
+	 * #2134 — un échec se dit, avec *Réessayer* ; la dernière lecture lancée gagne, et
+	 * l'avis reste jusqu'à une lecture réussie. Un échec garde ce qu'une lecture
+	 * précédente a rendu. Source unique : *Modifier* relit par ici, et le formulaire
+	 * suit cette borne, *Réessayer* pendant la saisie compris.
 	 */
 	let pageBooksLockedThrough = $state<string | null | undefined>(undefined);
 	let pageCompany = $state<CompanyJson | null>(null);
-	$effect(() => {
+	let companyLoadError = $state(false);
+	let companySeq = 0;
+	function loadCompany(): Promise<void> {
+		const seq = ++companySeq;
 		// `Promise.resolve().then` : un appel qui lève ou rend autre chose qu'une
 		// promesse finit en échec lisible, jamais en exception de la page.
-		void Promise.resolve()
+		return Promise.resolve()
 			.then(() => fetchCompanyCurrent())
 			.then((c) => {
 				if (!c?.company) throw new Error('société illisible');
+				if (seq !== companySeq) return;
 				pageCompany = c.company;
 				pageBooksLockedThrough = c.company.booksLockedThrough;
+				companyLoadError = false;
 			})
 			.catch(() => {
-				pageCompany = null;
-				pageBooksLockedThrough = undefined;
+				if (seq === companySeq) companyLoadError = true;
 			});
+	}
+	$effect(() => {
+		void loadCompany();
 	});
 	const multiCurrency = $derived(
 		pageCompany?.multiCurrencyEnabled ?? accounts.some((a) => (a.currency ?? null) !== null)
@@ -292,8 +324,6 @@
 		// sur CELLE-LÀ dès sa lecture, et « Confirmer » la contre-passerait.
 		reverseConfirm = null;
 		showDeleteConfirm = false;
-		// Story 30-2c — l'aperçu du document ne survit pas non plus au changement.
-		showDocumentPreview = false;
 		// Story 82-2b (AC-1, C-82-2-30) — le dialogue des attributs non plus : rouvert sur une
 		// autre écriture, il en enverrait les `lineId` et la `version` de la première.
 		lineAttributesOpen = false;
@@ -301,7 +331,7 @@
 		entryVatStatusToken++;
 		loadFiscalYears();
 		if (!Number.isFinite(id) || id <= 0) {
-			errorMsg = "Identifiant d'écriture invalide";
+			errorMsg = i18nMsg('journal-entry-detail-invalid-id', "Identifiant d'écriture invalide");
 			loading = false;
 			return;
 		}
@@ -323,7 +353,9 @@
 			]);
 			if (entryResult.status === 'rejected') {
 				const err = entryResult.reason;
-				errorMsg = isApiError(err) ? err.message : "Erreur de chargement de l'écriture";
+				errorMsg = isApiError(err)
+					? err.message
+					: i18nMsg('journal-entry-detail-load-error', "Erreur de chargement de l'écriture");
 				return;
 			}
 			entry = entryResult.value;
@@ -521,7 +553,17 @@
 		);
 		// « Ligne n » est le rang dans l'écriture : le dialogue montre toutes les lignes.
 		const ranks = saved.lines.map((_, i) => i);
-		for (const w of saved.warnings ?? []) toast.warning(vatWarningText(w, ranks));
+		// Story 86-3 (AC-13, règle VO7) : activité résolue par le magasin de 86-2 ; chemin en
+		// texte pour l'Administrateur, « demandez à l'administrateur… » pour les autres rôles.
+		for (const w of saved.warnings ?? [])
+			toast.warning(
+				vatWarningText(
+					w,
+					ranks,
+					(id) => ActivitesDeLaSociete.parId(id),
+					peutAllerAuxActivites(authState.currentUser?.role)
+				)
+			);
 		await loadEntry(id);
 		await focusAfterLineAttributes();
 	}
@@ -557,7 +599,6 @@
 	});
 	let editLoading = $state(false);
 	let editProjects = $state<ProjectResponse[]>([]);
-	let editBooksLockedThrough = $state<string | null>(null);
 	let editRecoverableAccountId = $state<number | null>(null);
 	let editFiscalYear = $state<{ startDate: string; endDate: string } | null>(null);
 
@@ -565,22 +606,20 @@
 	 * Ouvre le formulaire en mode édition, pré-rempli. Ses props se chargent au
 	 * clic, comme la page liste les charge pour la création ; un échec dégrade
 	 * le confort de saisie (bornes de date, projets), jamais l'enregistrement —
-	 * le serveur tranche.
+	 * le serveur tranche. La société se relit par `loadCompany`, qui dit son échec.
 	 */
 	async function startEdit() {
 		if (!entry) return;
 		const generation = editGeneration;
 		editLoading = true;
 		try {
-			const [projectsR, companyR, settingsR, yearsR] = await Promise.allSettled([
+			const [projectsR, settingsR, yearsR] = await Promise.allSettled([
 				listProjects(),
-				fetchCompanyCurrent(),
 				getInvoiceSettings(),
-				listFiscalYears()
+				listFiscalYears(),
+				loadCompany()
 			]);
 			editProjects = projectsR.status === 'fulfilled' ? projectsR.value : [];
-			editBooksLockedThrough =
-				companyR.status === 'fulfilled' ? companyR.value.company.booksLockedThrough : null;
 			editRecoverableAccountId =
 				settingsR.status === 'fulfilled'
 					? (settingsR.value.defaultVatRecoverableAccountId ?? null)
@@ -642,11 +681,18 @@
 			const created =
 				mode === 'nextYear'
 					? await reverseJournalEntryAtNextFiscalYearStart(entry.id)
-					: await reverseJournalEntry(entry.id);
+					: await reverseJournalEntry(entry.id, settledTransition !== null);
 			toast.success(i18nMsg('journal-entries-reverse-success', 'Écriture contre-passée'));
 			reverseConfirm = null;
 			await goto(`/journal-entries/${created.id}`);
 		} catch (err) {
+			if (isApiError(err) && err.code === 'VAT_TRANSITION_ENTRY_SETTLED' && err.details) {
+				settledTransition = {
+					message: err.message,
+					details: err.details as unknown as SettledTransitionDetails
+				};
+				return;
+			}
 			// Le serveur porte le message traduit ET le chemin de correction :
 			// on l'affiche tel quel plutôt que d'en fabriquer un ici.
 			toast.error(
@@ -670,10 +716,19 @@
 			reversing = false;
 		}
 	}
+
+	/** Le titre de la fiche et de l'onglet (#2231) ; le numéro part en texte, sans séparateur de milliers. */
+	const heading = $derived(
+		entry
+			? i18nMsg('journal-entry-detail-title', 'Écriture n° { $number }', {
+					number: String(entry.entryNumber)
+				})
+			: i18nMsg('journal-entry-detail-title-unknown', 'Écriture')
+	);
 </script>
 
 <svelte:head>
-	<title>{entry ? `Écriture n°${entry.entryNumber}` : 'Écriture'} — Kesh</title>
+	<title>{heading} — Kesh</title>
 </svelte:head>
 
 <div class="mb-6 flex items-center justify-between">
@@ -727,18 +782,19 @@
 					<Button
 						variant="outline"
 						data-testid="reverse-entry"
-						onclick={() => (reverseConfirm = 'today')}
+						onclick={() => openReverse('today')}
 					>
 						{i18nMsg('journal-entries-reverse-action', 'Contre-passer')}
 					</Button>
 				{/if}
 				<!-- Story 29-1b (#232) — mêmes conditions que « Contre-passer », et un
-				     exercice suivant OUVERT dans la liste ; sinon, le motif plus bas. -->
-				{#if entry.reversable && nextYear.kind === 'open'}
+				     exercice suivant OUVERT dans la liste ; sinon, le motif plus bas. Jamais pour
+				     une transition TVA (87-7a) : elle se contre-passe à sa date. -->
+				{#if entry.reversable && !entry.vatTransitionDate && nextYear.kind === 'open'}
 					<Button
 						variant="outline"
 						data-testid="reverse-entry-next-year"
-						onclick={() => (reverseConfirm = 'nextYear')}
+						onclick={() => openReverse('nextYear')}
 					>
 						{i18nMsg(
 							'journal-entries-reverse-next-year-action',
@@ -793,7 +849,7 @@
 					{blockedMessage(entry)}
 				</p>
 			{/if}
-			{#if entry.reversable && nextYearReason(nextYear)}
+			{#if entry.reversable && !entry.vatTransitionDate && nextYearReason(nextYear)}
 				<p class="text-sm text-text-muted" data-testid="reverse-entry-next-year-reason">
 					{nextYearReason(nextYear)}
 				</p>
@@ -802,6 +858,22 @@
 	{/if}
 </div>
 
+{#if companyLoadError}
+	<div class="mb-4">
+		<Notice tone="erreur" data-testid="journal-entry-company-load-error">
+			{i18nMsg(
+				'journal-entries-company-load-error',
+				"Kesh n'a pas pu lire les réglages de la société : il ne peut pas dire si les livres sont verrouillés."
+			)}
+			{#snippet action()}
+				<Button variant="outline" size="sm" data-testid="journal-entry-company-retry" onclick={loadCompany}>
+					{i18nMsg('journal-entries-retry', 'Réessayer')}
+				</Button>
+			{/snippet}
+		</Notice>
+	</div>
+{/if}
+
 {#if loading}
 	<p class="text-sm text-text-muted">{i18nMsg('common-loading', 'Chargement…')}</p>
 {:else if errorMsg}
@@ -809,13 +881,13 @@
 		{errorMsg}
 	</div>
 {:else if entry && editing}
-	<h1 class="mb-4 text-2xl font-semibold text-text">Écriture n°{entry.entryNumber}</h1>
+	<h1 class="mb-4 text-2xl font-semibold text-text">{heading}</h1>
 	<JournalEntryForm
 		{accounts}
 		{accountsLoadError}
 		onRetryAccounts={retryAccounts}
 		projects={editProjects}
-		booksLockedThrough={editBooksLockedThrough}
+		booksLockedThrough={pageBooksLockedThrough ?? null}
 		recoverableAccountId={editRecoverableAccountId}
 		initialEntry={entry}
 		entryFiscalYear={editFiscalYear}
@@ -830,7 +902,7 @@
 	<!-- Story 82-2b (C-82-2-30) — focalisable : le focus y revient quand « Modifier les
 	     attributs » n'est plus offert après la relecture. -->
 	<h1 class="mb-4 text-2xl font-semibold text-text" tabindex="-1" bind:this={viewTitle}>
-		Écriture n°{entry.entryNumber}
+		{heading}
 	</h1>
 
 	<!-- Story 15-8b (#532) — la correction doit rester apparente : « Modifiée »
@@ -915,43 +987,24 @@
 	{/if}
 
 	<!-- Story 30-2c (AC21, C-30-2-15) : l'achat ou le règlement d'une facture
-	     fournisseur qui a un document — lien vers la facture et aperçu. -->
-	{#if entry.sourceDocument && loadEntryDocument}
-		{#key entry.id}
-			<div class="mb-4 space-y-2 text-sm" data-testid="entry-source-document">
-				<p class="flex flex-wrap items-center gap-3">
-					<a
-						class="underline"
-						href="/supplier-invoices/{entry.sourceDocument.supplierInvoiceId}"
-						data-testid="entry-supplier-invoice-link"
-					>
-						{i18nMsg('journal-entries-supplier-invoice-link', 'Facture fournisseur { $number }', {
-							number: supplierInvoiceShortLabel({
-								id: entry.sourceDocument.supplierInvoiceId,
-								internalNumber: entry.sourceDocument.internalNumber,
-								supplierInvoiceNumber: entry.sourceDocument.supplierInvoiceNumber,
-							}),
-						})}
-					</a>
-					<button
-						class="rounded border px-3 py-1 text-primary"
-						data-testid="entry-source-document-view"
-						aria-expanded={showDocumentPreview}
-						onclick={() => (showDocumentPreview = !showDocumentPreview)}
-					>
-						{showDocumentPreview
-							? i18nMsg('journal-entries-document-preview-close', 'Fermer l’aperçu')
-							: i18nMsg('journal-entries-document-view', 'Voir le document')}
-					</button>
-				</p>
-				{#if showDocumentPreview}
-					<DocumentPreview
-						load={loadEntryDocument}
-						fileName={entry.sourceDocument.originalFilename}
-					/>
-				{/if}
-			</div>
-		{/key}
+	     fournisseur qui a un document — lien vers la facture. Le document lui-même
+	     s'ouvre dans *Pièces justificatives*, plus bas (120-7c, #2285). -->
+	{#if entry.sourceDocument}
+		<p class="mb-4 text-sm" data-testid="entry-source-document">
+			<a
+				class="underline"
+				href="/supplier-invoices/{entry.sourceDocument.supplierInvoiceId}"
+				data-testid="entry-supplier-invoice-link"
+			>
+				{i18nMsg('journal-entries-supplier-invoice-link', 'Facture fournisseur { $number }', {
+					number: supplierInvoiceShortLabel({
+						id: entry.sourceDocument.supplierInvoiceId,
+						internalNumber: entry.sourceDocument.internalNumber,
+						supplierInvoiceNumber: entry.sourceDocument.supplierInvoiceNumber,
+					}),
+				})}
+			</a>
+		</p>
 	{/if}
 
 	<dl class="mb-6 grid grid-cols-1 gap-x-8 gap-y-2 text-sm sm:grid-cols-2">
@@ -1036,11 +1089,11 @@
 							{#if line.vat}
 								{@const code = vatCodesById.get(line.vat.codeId)}
 								<span title={code ? codeLabel(code) : undefined}>{code ? code.code : `#${line.vat.codeId}`}</span>
-								{#if line.vat.role === 'tax' || line.vat.role === 'tax_deferred'}
-									<span class="text-text-muted">
-										· {i18nMsg('journal-entries-vat-role-tax', 'TVA')}
-									</span>
-								{/if}
+								<!-- Story 87-6a2 (AC-5) — le rôle de toute ligne codée (base comprise), par
+								     `lineRoleLabel` : « TVA », « TVA différée », « Base », « Base différée ». -->
+								<span class="text-text-muted" data-testid="entry-line-vat-role-{line.id}">
+									· {lineRoleLabel(line.vat.role)}
+								</span>
 								{#if line.vat.baseAmount !== undefined}
 									<span class="block text-xs text-text-muted">
 										{i18nMsg('journal-entries-vat-entry-base', 'Base déclarée { $amount }', {
@@ -1059,7 +1112,9 @@
 		</tbody>
 		<tfoot>
 			<tr class="font-semibold">
-				<td class="py-3 text-right" colspan={hasProjects ? 2 : 1}>Total</td>
+				<td class="py-3 text-right" colspan={hasProjects ? 2 : 1}>
+					{i18nMsg('journal-entry-detail-total-row', 'Total')}
+				</td>
 				<td class="py-3 pr-2 text-right font-mono">{formatSwissAmount(totalDebit)}</td>
 				<td class="py-3 pr-2 text-right font-mono">{formatSwissAmount(totalCredit)}</td>
 				{#if hasVatCodes}<td class="py-3"></td>{/if}
@@ -1067,6 +1122,16 @@
 			</tr>
 		</tfoot>
 	</table>
+
+	<!-- Story 41-5 (#235) — remonté à chaque écriture : un envoi en cours n'en suit jamais une autre. -->
+	{#key entry.id}
+		<EntryPieces
+			entryId={entry.id}
+			editPermission={entry.editPermission}
+			{canWrite}
+			onStale={() => void loadEntry(id)}
+		/>
+	{/key}
 {/if}
 
 <!-- Story 82-2b (AC-1, C-82-2-30) — hors du bloc des boutons : la relecture le démonte. -->
@@ -1086,61 +1151,79 @@
 {/if}
 
 <!-- Confirmation de contre-passation — Story 24-4a (#380) ; au début de
-     l'exercice suivant — Story 29-1b (#232), qui nomme la date et l'exercice. -->
+     l'exercice suivant — Story 29-1b (#232), qui nomme la date et l'exercice.
+     #1848 — la fenêtre commune : elle garde le focus et se ferme par Échap. Pendant
+     l'envoi, rien ne la ferme : la garde vit sur `Dialog.Content`, car `Dialog` relie
+     `open` en interne et se fermerait quoi que la page décide (cf. `WriteOffDialog`). -->
 {#if entry && (reverseConfirm === 'today' || (reverseConfirm === 'nextYear' && nextYear.kind === 'open'))}
-	<div
-		class="fixed inset-0 z-50 flex items-center justify-center bg-black/50"
-		role="dialog"
-		aria-modal="true"
-		aria-labelledby="reverse-confirm-title"
-		aria-describedby="reverse-confirm-desc"
-	>
-		<div class="bg-card border border-border rounded-lg p-6 max-w-md mx-4 shadow-lg">
+	<Dialog.Root open={true} onOpenChange={(o) => !o && openReverse(null)}>
+		<Dialog.Content
+			class="max-h-[90vh] overflow-y-auto sm:max-w-md"
+			escapeKeydownBehavior={reversing ? 'ignore' : 'close'}
+			interactOutsideBehavior={reversing ? 'ignore' : 'close'}
+			showCloseButton={!reversing}
+		>
 			{#if nextYear.kind === 'open' && reverseConfirm === 'nextYear'}
-				<h2 id="reverse-confirm-title" class="text-lg font-semibold mb-2">
-					{i18nMsg(
-						'journal-entries-reverse-next-year-dialog-title',
-						'Contre-passer au début de l’exercice suivant ?'
-					)}
-				</h2>
-				<p
-					id="reverse-confirm-desc"
-					class="text-sm mb-2"
-					data-testid="reverse-entry-next-year-dialog-body"
-				>
-					{i18nMsg(
-						'journal-entries-reverse-next-year-dialog-body',
-						'La contre-passation de l’écriture n° { $number } « { $description } » sera datée du { $date }, dans « { $name } ».',
-						{
-							number: String(entry.entryNumber),
-							description: entry.description,
-							date: formatSwissDate(nextYear.year.startDate),
-							name: nextYear.year.name
-						}
-					)}
-				</p>
-				<p class="text-sm text-text-muted mb-4">
+				<Dialog.Header>
+					<Dialog.Title id="reverse-confirm-title">
+						{i18nMsg(
+							'journal-entries-reverse-next-year-dialog-title',
+							'Contre-passer au début de l’exercice suivant ?'
+						)}
+					</Dialog.Title>
+					<Dialog.Description
+						id="reverse-confirm-desc"
+						class="text-foreground"
+						data-testid="reverse-entry-next-year-dialog-body"
+					>
+						{i18nMsg(
+							'journal-entries-reverse-next-year-dialog-body',
+							'La contre-passation de l’écriture n° { $number } « { $description } » sera datée du { $date }, dans « { $name } ».',
+							{
+								number: String(entry.entryNumber),
+								description: entry.description,
+								date: formatSwissDate(nextYear.year.startDate),
+								name: nextYear.year.name
+							}
+						)}
+					</Dialog.Description>
+				</Dialog.Header>
+				<p class="text-sm text-text-muted">
 					{i18nMsg(
 						'journal-entries-reverse-next-year-help',
 						'Pour les transitoires de fin d’exercice : l’écriture inverse annule la régularisation au premier jour de l’exercice suivant. L’écriture d’origine reste intacte ; ni elle ni sa contre-passation ne pourront plus être modifiées ni supprimées — une erreur se corrigera par une écriture complémentaire.'
 					)}
 				</p>
 			{:else}
-				<h2 id="reverse-confirm-title" class="text-lg font-semibold mb-2">
-					{i18nMsg('journal-entries-reverse-dialog-title', 'Contre-passer cette écriture ?')}
-				</h2>
-				<p id="reverse-confirm-desc" class="text-sm text-text-muted mb-4">
-					{i18nMsg(
-						'journal-entries-reverse-dialog-body',
-						"Kesh créera une écriture inverse à la date du jour. L'écriture d'origine reste intacte dans ses montants, ses comptes, sa date et son libellé — seules ses lignes reçoivent, le cas échéant, la marque de lettrage qui les apparie à l'écriture inverse : c'est la correction qui doit se voir, pas disparaître."
-					)}
-				</p>
+				<Dialog.Header>
+					<Dialog.Title id="reverse-confirm-title">
+						{i18nMsg('journal-entries-reverse-dialog-title', 'Contre-passer cette écriture ?')}
+					</Dialog.Title>
+					<Dialog.Description id="reverse-confirm-desc">
+						{#if entry.vatTransitionDate}
+							<!-- Story 87-7a (AC-2) — une transition TVA se contre-passe à sa date. -->
+							{i18nMsg(
+								'journal-entries-reverse-dialog-body-transition',
+								"Kesh créera une écriture inverse au { $date }, date de l'écriture, et contre-passera avec elle, s’il y en a, chacune à sa date, les autres écritures de cette transition pour la même facture. L'écriture d'origine reste intacte dans ses montants, ses comptes, sa date et son libellé : c'est la correction qui doit se voir, pas disparaître.",
+								{ date: formatSwissDate(entry.vatTransitionDate) }
+							)}
+						{:else}
+							{i18nMsg(
+								'journal-entries-reverse-dialog-body',
+								"Kesh créera une écriture inverse à la date du jour. L'écriture d'origine reste intacte dans ses montants, ses comptes, sa date et son libellé — seules ses lignes reçoivent, le cas échéant, la marque de lettrage qui les apparie à l'écriture inverse : c'est la correction qui doit se voir, pas disparaître."
+							)}
+						{/if}
+					</Dialog.Description>
+				</Dialog.Header>
 			{/if}
-			<div class="flex justify-end gap-2">
+			{#if settledTransition}
+				<SettledTransitionNotice {...settledTransition} />
+			{/if}
+			<Dialog.Footer>
 				<Button
 					type="button"
 					variant="outline"
-					onclick={() => (reverseConfirm = null)}
+					onclick={() => openReverse(null)}
 					disabled={reversing}
 				>
 					{i18nMsg('journal-entries-reverse-cancel', 'Annuler')}
@@ -1153,35 +1236,47 @@
 					onclick={confirmReverse}
 					disabled={reversing}
 				>
-					{i18nMsg('journal-entries-reverse-confirm', 'Contre-passer')}
+					{settledTransition
+						? i18nMsg('journal-entries-reverse-anyway', 'Contre-passer quand même')
+						: i18nMsg('journal-entries-reverse-confirm', 'Contre-passer')}
 				</Button>
-			</div>
-		</div>
-	</div>
+			</Dialog.Footer>
+		</Dialog.Content>
+	</Dialog.Root>
 {/if}
 
-<!-- Confirmation de suppression — Story 15-8b (#532). -->
+<!-- Confirmation de suppression — Story 15-8b (#532) ; fenêtre commune, #1848. -->
 {#if showDeleteConfirm && entry}
-	<div
-		class="fixed inset-0 z-50 flex items-center justify-center bg-black/50"
-		role="dialog"
-		aria-modal="true"
-		aria-labelledby="delete-confirm-title"
-		aria-describedby="delete-confirm-desc"
-	>
-		<div class="bg-card border border-border rounded-lg p-6 max-w-md mx-4 shadow-lg">
-			<h2 id="delete-confirm-title" class="text-lg font-semibold mb-2">
-				{i18nMsg('journal-entry-delete-confirm-title', "Supprimer l'écriture n° { $number } ?", {
-					number: entry.entryNumber
-				})}
-			</h2>
-			<p id="delete-confirm-desc" class="text-sm text-text-muted mb-4">
-				{i18nMsg(
-					'journal-entry-delete-confirm-message',
-					"Son numéro ne sera pas réattribué : un trou restera dans la numérotation. La suppression sera inscrite au journal d'audit, avec le contenu complet de l'écriture."
-				)}
-			</p>
-			<div class="flex justify-end gap-2">
+	<Dialog.Root open={true} onOpenChange={(o) => !o && (showDeleteConfirm = false)}>
+		<Dialog.Content
+			class="max-h-[90vh] overflow-y-auto sm:max-w-md"
+			escapeKeydownBehavior={deleting ? 'ignore' : 'close'}
+			interactOutsideBehavior={deleting ? 'ignore' : 'close'}
+			showCloseButton={!deleting}
+		>
+			<Dialog.Header>
+				<Dialog.Title id="delete-confirm-title">
+					{i18nMsg('journal-entry-delete-confirm-title', "Supprimer l'écriture n° { $number } ?", {
+						number: entry.entryNumber
+					})}
+				</Dialog.Title>
+				<Dialog.Description id="delete-confirm-desc" class="space-y-2">
+					<p>
+						{i18nMsg(
+							'journal-entry-delete-confirm-message',
+							"Son numéro ne sera pas réattribué : un trou restera dans la numérotation. La suppression sera inscrite au journal d'audit, avec le contenu complet de l'écriture."
+						)}
+					</p>
+					<!-- Story 41-5 (AC12) — au conditionnel : la fiche ne compte pas les pièces jointes. -->
+					<p data-testid="delete-entry-pieces">
+						{i18nMsg(
+							'journal-entries-pieces-delete-entry',
+							'Si des pièces y sont jointes, elles ne sont pas effacées : vous les retrouverez dans « Pièces à rattacher ».'
+						)}
+					</p>
+				</Dialog.Description>
+			</Dialog.Header>
+			<Dialog.Footer>
 				<Button
 					type="button"
 					variant="outline"
@@ -1200,9 +1295,9 @@
 				>
 					{i18nMsg('journal-entry-delete-confirm-delete', 'Supprimer')}
 				</Button>
-			</div>
-		</div>
-	</div>
+			</Dialog.Footer>
+		</Dialog.Content>
+	</Dialog.Root>
 {/if}
 
 <!-- Story tva4b-6 (AC-11, C-6-5) — le dialogue des justificatifs, une instance sur la fiche (celle du

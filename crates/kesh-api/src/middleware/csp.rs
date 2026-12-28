@@ -25,12 +25,11 @@ use axum::response::Response;
 ///
 /// Story 30-2a (AC6, C-30-2-6) — l'aperçu d'un document lit ses octets par
 /// `apiClient.getBlob` (qui gère le rafraîchissement du jeton) et les affiche
-/// par une URL `blob:` : en `<img>` (PNG, JPEG, d'où `img-src … blob:`) ou en
-/// `<iframe>` (PDF, d'où `frame-src 'self' blob:`). `object-src 'self' blob:`
-/// est **explicite** et non hérité de `default-src` : le document `blob:` d'une
-/// `<iframe>` hérite de la CSP de la page, et la visionneuse PDF du navigateur
-/// peut y passer par un objet embarqué. `default-src`, `script-src` et
-/// `frame-ancestors` ne changent pas.
+/// par une URL `blob:` en `<img>` (PNG, JPEG, d'où `img-src … blob:`).
+///
+/// Story 41-7 — un PDF se dessine sur des canevas, à partir de ses octets : son
+/// aperçu n'a besoin ni de `frame-src` ni de `object-src`. Leur `blob:` date de
+/// l'affichage par une `<iframe>` ; le retirer est un geste à part.
 const CSP_VALUE: &str = "default-src 'self'; \
     script-src 'self' 'unsafe-inline'; \
     style-src 'self' 'unsafe-inline'; \
@@ -78,11 +77,10 @@ mod tests {
     }
 
     /// Story 30-2a (AC6) — la valeur est figée directive par directive.
-    /// L'aperçu d'un document passe par une URL `blob:` : `img-src` (PNG, JPEG),
-    /// `frame-src` (PDF dans une `<iframe>`) et `object-src` (visionneuse PDF du
-    /// navigateur, objet embarqué du document `blob:` qui hérite de la CSP de la
-    /// page) l'autorisent **explicitement** ; `default-src`, `script-src` et
-    /// `frame-ancestors` ne changent pas (bornes d'AC6-bis). Tue M-a8.
+    /// L'aperçu d'une image passe par une URL `blob:` (`img-src`) ; `frame-src` et
+    /// `object-src` l'autorisent aussi, sans emploi depuis la Story 41-7 ;
+    /// `default-src`, `script-src` et `frame-ancestors` ne changent pas (bornes
+    /// d'AC6-bis). Tue M-a8.
     #[test]
     fn csp_value_is_pinned_and_allows_blob_previews() {
         assert_eq!(directive("default-src"), Some("default-src 'self'"));

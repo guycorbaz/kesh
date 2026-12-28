@@ -396,3 +396,43 @@ describe('erreurs', () => {
 		expect(e.getAttribute('role')).toBe('alert');
 	});
 });
+
+describe('Story 86-5b (AC-15, AC-26) — concordance annuelle par activité', () => {
+	it('les lignes par activité non nulles, après les ventes par taux, libellé puis taux ; un taux `null` : « taux net manquant »', async () => {
+		await rendre(
+			concordanceAnnuelle({
+				method: 'net_tax_rate',
+				suppliesPerActivity: [
+					{ box: 323, activityId: 7, activityNumber: '12345', label: 'Conseil', rate: '6.2', filedBase: '1000.00', ledgerBase: '1100.00', deltaBase: '100.00', filedTax: '62.00', ledgerTax: '68.20', deltaTax: '6.20' },
+					{ box: 323, activityId: 3, activityNumber: '20000', label: 'Vente', rate: '6.2', filedBase: '500.00', ledgerBase: '500.00', deltaBase: '0.00', filedTax: '31.00', ledgerTax: '31.00', deltaTax: '0.00' },
+					{ box: 323, activityId: 9, activityNumber: '30000', label: 'Atelier', rate: null, filedBase: '0.00', ledgerBase: '50.00', deltaBase: '50.00', filedTax: null, ledgerTax: null, deltaTax: null },
+				],
+			}),
+		);
+		const a = await screen.findByTestId('vat-returns-annual-activity-7');
+		expect(a.textContent).toContain('Activité 12345 — Conseil 6,2 %');
+		expect(screen.queryByTestId('vat-returns-annual-activity-3')).toBeNull();
+		const c = screen.getByTestId('vat-returns-annual-activity-9');
+		expect(c.textContent).toContain('Activité 30000 — Atelier taux net manquant');
+		expect(c.textContent).not.toContain('null');
+		const rangs = [...screen.getByTestId('vat-returns-annual-rates').querySelectorAll('tr[data-testid]')].map((r) =>
+			r.getAttribute('data-testid'),
+		);
+		expect(rangs.indexOf('vat-returns-annual-rate-supply-303')).toBeLessThan(rangs.indexOf('vat-returns-annual-activity-7'));
+		// Passe P2 (M1, M2) : totaux au texte du 479 de la méthode simple, période de l'année entière.
+		expect(screen.getByTestId('vat-returns-annual-total-input-tax').textContent).toContain('Total du crédit d’impôt');
+		expect(screen.getByTestId('vat-returns-annual-total-payable').textContent).toContain(
+			'Solde (impôt dû moins total du crédit d’impôt)',
+		);
+		expect(screen.getByTestId('vat-returns-annual-total-input-tax').textContent).not.toContain('préalable');
+		expect(screen.getByTestId('vat-returns-annual-span').textContent).toContain('du 01.01.2025 au 31.12.2025');
+		// Passe P3 (L3) : la cellule de taux des lignes du delta s'écrit d'un bloc.
+		const tauxDelta = screen.getByTestId('vat-returns-annual-delta-line-rate');
+		expect(tauxDelta.textContent).toBe('8,1 %');
+		expect(tauxDelta.className).toContain('whitespace-nowrap');
+		// Revue P1 (T2-L1) : le taux s'écrit d'un bloc, « % » jamais en tête de ligne.
+		const taux = within(a).getByTestId('vat-returns-annual-line-rate');
+		expect(taux.textContent).toBe('6,2 %');
+		expect(taux.className).toContain('whitespace-nowrap');
+	});
+});

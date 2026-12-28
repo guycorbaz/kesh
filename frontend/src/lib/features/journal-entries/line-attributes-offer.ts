@@ -86,6 +86,16 @@ export function isVatSettlementEntry(
 	);
 }
 
+/**
+ * Story 87-3b (revue P1, L-1) — vrai pour une écriture de transition TVA ou sa contre-passation
+ * (`VAT_TRANSITION_ENTRY`, 87-3a D-18) : ses codes TVA ne se changent pas (le serveur le refuse,
+ * `line_attributes.rs`, rang 5 bis) ; libellé et projets restent permis. ⚠️ `modificationBlockedBy`
+ * ne porte que le premier motif : un exercice clos le masque (le serveur refuse alors de même).
+ */
+export function isVatTransitionEntry(entry: Pick<LineAttributesEntry, 'modificationBlockedBy'>): boolean {
+	return entry.modificationBlockedBy === 'VAT_TRANSITION_ENTRY';
+}
+
 /** Vrai pour une réévaluation reconnue (motif `ENTRY_IS_FX_REVALUATION`) : jamais de bouton. */
 export function isRevaluation(entry: Pick<LineAttributesEntry, 'modificationBlockedBy'>): boolean {
 	return entry.modificationBlockedBy === 'ENTRY_IS_FX_REVALUATION';
@@ -109,7 +119,7 @@ function preliminary(i: Omit<LineAttributesOfferInput, 'registration'>): { vatOp
 	// Le `PUT` couvre le besoin : le formulaire existant est le seul chemin.
 	if (entry.modifiable && permission.amounts.verdict === 'allowed') return null;
 	return {
-		vatOpen: permission.vatAttributes.verdict !== 'refused',
+		vatOpen: permission.vatAttributes.verdict !== 'refused' && !isVatTransitionEntry(entry),
 		otherEditable: permission.otherAttributes.verdict !== 'refused' && !hasOwnershipGuard(entry)
 	};
 }

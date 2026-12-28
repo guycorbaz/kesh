@@ -109,6 +109,56 @@ describe('SupplierCreatePanel — le pays ne coupe pas un texte collé (#1332)',
 	});
 });
 
+// #2297 — le nom se limite à la saisie, avec le message de la page des contacts.
+describe('SupplierCreatePanel — nom trop long (#2297)', () => {
+	const monter = (initialName: string) =>
+		render(SupplierCreatePanel, {
+			initialName,
+			initialAddress: null,
+			onCreated: vi.fn(),
+			onRetained: vi.fn(),
+			onCancel: vi.fn(),
+		});
+
+	it('entreprise : message sous le champ, bouton inactif, texte entier ; raccourci, il part', async () => {
+		const { getByTestId, queryByTestId } = monter('');
+		const champ = getByTestId('supplier-new-name') as HTMLInputElement;
+		await fireEvent.input(champ, { target: { value: 'x'.repeat(71) } });
+		expect(getByTestId('supplier-new-name-too-long').textContent).toContain(
+			'Le nom compte 71 caractères ; 70 au plus',
+		);
+		expect(champ.value).toBe('x'.repeat(71));
+		expect(champ.getAttribute('aria-invalid')).toBe('true');
+		expect(champ.getAttribute('aria-describedby')).toBe('supplier-new-name-error');
+		const bouton = getByTestId('supplier-new-create') as HTMLButtonElement;
+		expect(bouton.disabled).toBe(true);
+
+		createContactMock.mockResolvedValueOnce({ id: 7, name: 'x' });
+		await fireEvent.input(champ, { target: { value: 'x'.repeat(70) } });
+		expect(queryByTestId('supplier-new-name-too-long')).toBeNull();
+		await fireEvent.click(bouton);
+		expect(createContactMock).toHaveBeenCalledTimes(1);
+	});
+
+	it('Entrée n’envoie rien tant que le nom est trop long', async () => {
+		const { getByTestId } = monter('x'.repeat(71));
+		await fireEvent.keyDown(getByTestId('supplier-new-name'), { key: 'Enter' });
+		expect(createContactMock).not.toHaveBeenCalled();
+	});
+
+	it('personne : prénom et nom ensemble, un seul message', async () => {
+		const { getByTestId, getByLabelText, getAllByTestId } = monter('');
+		await fireEvent.change(getByTestId('supplier-new-type'), { target: { value: 'Personne' } });
+		await fireEvent.input(getByLabelText('Prénom'), { target: { value: 'P'.repeat(40) } });
+		await fireEvent.input(getByLabelText('Nom de famille'), { target: { value: 'N'.repeat(40) } });
+		expect(getAllByTestId('supplier-new-name-too-long')).toHaveLength(1);
+		expect(getByTestId('supplier-new-name-too-long').textContent).toContain(
+			'Le prénom et le nom comptent ensemble 81 caractères',
+		);
+		expect((getByTestId('supplier-new-create') as HTMLButtonElement).disabled).toBe(true);
+	});
+});
+
 // Story 118-3 (#1358) — la réponse d'une création se perd : le panneau avertit, montre le
 // fournisseur du même nom s'il est enregistré, et propose de le retenir. Il ne bloque rien.
 describe('SupplierCreatePanel — réponse perdue à la création (#1358)', () => {

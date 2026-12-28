@@ -1918,6 +1918,65 @@ async fn import_zip_noms_bornes(pool: MySqlPool) {
     assert_eq!(trace[1]["ignoredEntries"][0]["entry"], "a?bxxxxxxxxxx.pdf");
 }
 
+/// Story 120-7a (#2284) — le nom d'un relevé déposé, d'une archive et d'une
+/// entrée de zip (lue, ignorée ou refusée) ne porte plus de caractère de sens
+/// d'écriture, à la réponse, en base et à la trace ; un nom sans rien de visible
+/// prend le repli de la route.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn les_noms_de_fichiers_se_lisent_dans_l_ordre_de_leurs_caracteres(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    ctx.trois_soldes().await;
+
+    // Fichiers déposés.
+    let (s, b) = ctx
+        .importer(&[("releve\u{202E}lmx.csv", CHF), ("\u{200B}", EUR)])
+        .await;
+    assert_eq!(s, 201, "{b}");
+    let mut noms: Vec<&str> = b["files"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| f["filename"].as_str().unwrap())
+        .collect();
+    noms.sort_unstable();
+    assert_eq!(noms, ["relevelmx.csv", "wise.csv"]);
+
+    // Entrées d'un zip : `/` reste, il situe l'entrée ignorée.
+    let zip = zip_de(&[
+        ("solde\u{202E}fdp.csv", USD),
+        ("dossier/a\u{202E}fdp.exe", b"x"),
+    ]);
+    let (s, b) = ctx.importer(&[("wise\u{202E}fdp.zip", &zip)]).await;
+    assert_eq!(s, 201, "{b}");
+    assert_eq!(b["files"][0]["filename"], "soldefdp.csv");
+    assert_eq!(b["files"][0]["archive"], "wisefdp.zip");
+    assert_eq!(
+        b["ignoredEntries"],
+        json!([{ "archive": "wisefdp.zip", "entry": "dossier/afdp.exe" }])
+    );
+    let trace: Value = sqlx::query_scalar(
+        "SELECT details_json FROM audit_log WHERE action = 'wise_import.created' \
+         ORDER BY id DESC LIMIT 1",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(trace["files"][0]["filename"], "soldefdp.csv");
+    assert_eq!(trace["ignoredEntries"], b["ignoredEntries"]);
+    let enregistres: Vec<String> =
+        sqlx::query_scalar("SELECT filename FROM bank_imports ORDER BY filename")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert_eq!(enregistres, ["relevelmx.csv", "soldefdp.csv", "wise.csv"]);
+
+    // Une entrée refusée est nommée de même.
+    let zip = zip_de(&[("../a\u{202E}fdp.csv", CHF)]);
+    let (s, b) = ctx.importer(&[("w.zip", &zip)]).await;
+    assert_eq!((s, code(&b)), (422, "WISE_ZIP_INVALID"), "{b}");
+    assert_eq!(b["error"]["details"]["entry"], "../afdp.csv");
+}
+
 /// Vérification locale sur les vrais zips de Wise (ignorée par défaut ; aucun
 /// chemin ni donnée dans le dépôt, rien recopié) : listes de chemins séparés
 /// par `:` dans `KESH_WISE_REAL_ZIPS_ACCEPTED` (zips CSV exportés avec les

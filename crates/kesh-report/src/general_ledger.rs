@@ -277,7 +277,8 @@ pub struct LedgerLine {
     /// L'écriture a au moins un justificatif (Story 55-3a, [`crate::documents`])
     /// — omis quand il est faux (JSON identique à celui d'avant pour ces
     /// lignes). Écran seulement : PDF et CSV inchangés ; l'outil MCP ne le
-    /// recopie pas.
+    /// recopie pas. Faux aussi quand il n'est **pas lu**
+    /// ([`LedgerOptions::with_documents`], #1741).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub has_documents: bool,
     /// Code TVA de la ligne (`vat_codes.code`, Story 81-5b, AC-2) — omis quand
@@ -918,6 +919,10 @@ pub struct LedgerOptions {
     /// [`Self::offset`]. Sinon ignorée, comme une valeur `≤ 0`. L'export passe
     /// `None`.
     pub focus_entry_id: Option<i64>,
+    /// Lire les justificatifs des écritures (#1741). Faux (le défaut) : aucune
+    /// requête, et [`LedgerLine::has_documents`] veut alors dire « non lu ».
+    /// Seul l'écran le demande : aucun export ne s'en sert.
+    pub with_documents: bool,
 }
 
 /// Génère le grand livre.
@@ -952,9 +957,12 @@ pub async fn generate(
 
     // Story 55-3a — les écritures à justificatif de la PÉRIODE (C-55-3a-4 :
     // quelle que soit la page), lues UNE fois, avant la boucle des comptes
-    // (AC-5).
-    let avec_justificatifs =
-        crate::documents::entries_with_documents(pool, company_id, period.from, period.to).await?;
+    // (AC-5). Non demandés (#1741) : ensemble vide, aucune requête.
+    let avec_justificatifs = if options.with_documents {
+        crate::documents::entries_with_documents(pool, company_id, period.from, period.to).await?
+    } else {
+        Default::default()
+    };
 
     let mut sections = Vec::new();
 

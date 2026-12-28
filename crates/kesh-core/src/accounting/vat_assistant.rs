@@ -24,7 +24,7 @@
 use rust_decimal::Decimal;
 
 use crate::accounting::vat::{line_vat_amount, vat_from_gross};
-use crate::accounting::vat_codes::{VatCodeKind, VatMethod};
+use crate::accounting::vat_codes::VatCodeKind;
 use crate::accounting::vat_lines::{CodeLu, LineVat, VatLineRole, scinder_tva};
 use crate::accounting::vat_settings::{MotifNonAssujetti, StatutTva};
 use crate::types::Money;
@@ -283,7 +283,7 @@ pub fn proposer_lignes(entree: EntreeAssistant<'_>) -> Result<Brouillon, RefusAs
 
     // Règle 2 — TDFN et taux forfaitaire : la base TVA comprise, aucune ligne
     // de TVA (conception § 1.4).
-    if reglage.method != VatMethod::Effective {
+    if reglage.method.impot_au_decompte() {
         if facturee_non_nulle {
             return Err(RefusAssistant::NoTaxLine {
                 motif: MotifSansTva::Methode,
@@ -373,6 +373,7 @@ pub fn proposer_lignes(entree: EntreeAssistant<'_>) -> Result<Brouillon, RefusAs
             role,
             group: 1,
             base_amount: None,
+            activity_id: None,
         })
     };
     let mut lignes = Vec::with_capacity(4);
@@ -452,6 +453,7 @@ fn deux_lignes(e: &EntreeAssistant<'_>, montant: Decimal) -> Vec<LigneProposee> 
         role: VatLineRole::Base,
         group: 1,
         base_amount: None,
+        activity_id: None,
     });
     match e.genre {
         GenreAssistant::Achat => vec![

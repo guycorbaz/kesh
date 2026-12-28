@@ -307,9 +307,32 @@ mod tests {
             .iter()
             .map(|x| match x.target {
                 VatLiabilityTarget::Return { vat_return_id } => vat_return_id,
+                VatLiabilityTarget::Instalment { vat_instalment_id } => -vat_instalment_id,
             })
             .collect();
         assert_eq!(ids, vec![5, 10, 20, 30]);
+        // Story 87-5a : un acompte se départage à son échéance, révision 0.
+        let acompte = PayableVatLiability {
+            target: VatLiabilityTarget::Instalment {
+                vat_instalment_id: 7,
+            },
+            rf_reference: None,
+            amount_due: dec!(100.00),
+            facts: PayableFacts::Instalment {
+                year: 2025,
+                sequence: 3,
+                due_date: d(2025, 11, 30),
+            },
+        };
+        assert_eq!(acompte.cle_de_tri(), (d(2025, 11, 30), 0, 7));
+        let a = cible(30, None, dec!(100.00), d(2025, 12, 31), 1);
+        let p = propose_vat_liabilities(&tx(dec!(-100.00), None, ""), &[a, acompte]);
+        assert_eq!(
+            p[0].target,
+            VatLiabilityTarget::Instalment {
+                vat_instalment_id: 7
+            }
+        );
         let ref_seule = cible(1, Some(RF), dec!(999.00), d(2026, 3, 31), 1);
         let montant_seul = cible(2, None, dec!(100.00), d(2025, 3, 31), 1);
         let p =

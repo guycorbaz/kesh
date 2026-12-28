@@ -107,6 +107,7 @@ import { todayLocal } from "$lib/features/open-items/open-items";
 import { fireEvent } from "@testing-library/svelte";
 import { goto } from "$app/navigation";
 import { notifySuccess } from "$lib/shared/utils/notify";
+import { NOM_TROMPEUR, expectNomLisible } from "$lib/shared/utils/nom-trompeur.test-helper";
 
 function doc(
   over: Partial<ImportedSupplierInvoice> = {},
@@ -654,5 +655,17 @@ describe("complétion relue (#985, E8 → E9, E7, E6)", () => {
     );
     await fireEvent.click(r.getByTestId("supplier-invoice-submit"));
     await r.findByTestId("supplier-invoice-already-completed");
+  });
+});
+
+// Story 120-7a (#2284) — un ancien nom trompeur se lit dans l’ordre de ses caractères.
+describe("page /supplier-invoices/new — nom trompeur (Story 120-7a, #2284)", () => {
+  it("le nom au-dessus de l’aperçu (mutation : `isolateName` retiré)", async () => {
+    url.value = new URL("http://localhost/supplier-invoices/new?document=7");
+    getImportedMock.mockResolvedValue(doc({ originalFilename: NOM_TROMPEUR }));
+    const { findByTestId } = render(Page);
+    expectNomLisible(
+      (await findByTestId("supplier-invoice-new-file-name")).textContent,
+    );
   });
 });

@@ -849,7 +849,8 @@ async fn un_code_est_exige_en_annee_servie(pool: MySqlPool) {
     corps["supplierInvoiceNumber"] = json!("T1");
     let b = creer(&m, corps).await;
     let v = valider_ok(&m, &b).await;
-    assert_eq!(codes_d_avertissement(&v), vec!["VAT_DOCUMENT_NOT_CODED"]);
+    // Story 86-4a (AC-17) : la TDFN est servie, sans avertissement de document.
+    assert!(codes_d_avertissement(&v).is_empty(), "{v}");
     sqlx::query("UPDATE vat_codes SET valid_net_tax_rate = FALSE WHERE id = ?")
         .bind(m.codes.invest)
         .execute(&pool)
@@ -1316,32 +1317,34 @@ async fn les_annees_non_servies_gardent_l_ecriture_actuelle(pool: MySqlPool) {
     )
     .await;
     let v = valider_ok(&m, &b).await;
-    assert_eq!(
-        v["warnings"],
-        json!([{ "code": "VAT_DOCUMENT_NOT_CODED", "details": {
-            "reason": "net_tax_rate",
-            "uncountedLines": [{ "position": 2, "form": "acquisition" }] } }])
-    );
+    // Story 86-4a (AC-16, AC-17, test 20) : la TDFN est servie — aucun
+    // avertissement, aucun impôt préalable ; la ligne sans code est une charge
+    // au brut, l'acquisition une base codée sans ligne de TVA.
+    assert_eq!(v["warnings"], json!([]), "{v}");
     assert_eq!(
         normale(ecriture_de(&pool, &v).await),
         vec![
-            simple(m.charge, dec!(100), dec!(0)),
-            simple(m.charge, dec!(1000), dec!(0)),
-            simple(m.c.impot_prealable, dec!(8.1), dec!(0)),
+            simple(m.charge, dec!(108.1), dec!(0)),
+            base(m.charge, dec!(1000), m.codes.acq, 1),
             simple(a["2000"], dec!(0), dec!(1108.1)),
         ]
     );
-    // Reçu : raison `received`, sans `uncountedLines`.
+    // Reçu en méthode effective : servi depuis la Story 87-1a (codé, puis
+    // différé) — une ligne sans code exige un code ; codée, sans compte d'impôt
+    // préalable différé, la validation refuse (`vat_received_e2e.rs`).
     let mut corps = piece(&m, "2026-02-10", vec![ligne(&m, "100.00", "8.1")]);
     corps["supplierInvoiceNumber"] = json!("R1");
     let b = creer(&m, corps).await;
-    let v = valider_ok(&m, &b).await;
+    let (s, v) = valider(&m, &b).await;
     assert_eq!(
-        v["warnings"],
-        json!([{ "code": "VAT_DOCUMENT_NOT_CODED", "details": { "reason": "received" } }])
+        (s, v["error"]["code"].as_str()),
+        (400, Some("VAT_CODE_REQUIRED")),
+        "{v}"
     );
-    // Taux forfaitaire : raison `flat_rate` ; une TVA seule écrite en charge.
-    let mut seule = codee(&m, "40.00", "0", m.codes.achat);
+    // Taux forfaitaire (Story 86-4a, AC-18, test 21) : servi comme la TDFN ; la
+    // TVA d'importation (TVA seule, sans code) écrite en charge non codée, aucun
+    // impôt préalable.
+    let mut seule = ligne(&m, "40.00", "0");
     seule["declaredBaseAmount"] = json!("500.00");
     let b = creer(
         &m,
@@ -1349,18 +1352,12 @@ async fn les_annees_non_servies_gardent_l_ecriture_actuelle(pool: MySqlPool) {
     )
     .await;
     let v = valider_ok(&m, &b).await;
-    assert_eq!(
-        v["warnings"],
-        json!([{ "code": "VAT_DOCUMENT_NOT_CODED", "details": {
-            "reason": "flat_rate",
-            "uncountedLines": [{ "position": 2, "form": "vat_only" }] } }])
-    );
+    assert_eq!(v["warnings"], json!([]), "{v}");
     assert_eq!(
         normale(ecriture_de(&pool, &v).await),
         vec![
-            simple(m.charge, dec!(100), dec!(0)),
+            simple(m.charge, dec!(108.1), dec!(0)),
             simple(m.charge, dec!(40), dec!(0)),
-            simple(m.c.impot_prealable, dec!(8.1), dec!(0)),
             simple(a["2000"], dec!(0), dec!(148.1)),
         ]
     );
@@ -2024,6 +2021,8 @@ async fn deposer_t1_2026(m: &M, je: i64) {
         taux: HashMap::new(),
         historique_des_taux: Vec::new(),
         aujourd_hui: d(2027, 1, 1),
+        activites: Default::default(),
+        taux_nets: Default::default(),
     };
     let entete = EnteteFige {
         uid: "CHE-109.322.551".into(),
@@ -2494,4 +2493,121 @@ fn la_condition_annee_servie_n_est_pas_recopiee() {
     assert!(prepare.contains("service_documents_codes("));
     let parts = include_str!("../../kesh-db/src/repositories/supplier_invoices.rs");
     assert!(parts.contains("service_documents_codes("));
+}
+
+// ---------------------------------------------------------------------------
+// Story 86-4a — facture fournisseur en TDFN (AC-16 à AC-18)
+// ---------------------------------------------------------------------------
+
+/// Test 19 ; mutations 8, 9, 13, 27 — à une date en TDFN, aucune ligne d'impôt
+/// préalable : la charge est le brut de la ligne (base + TVA facturée saisie,
+/// sinon attendue ; `line_total` d'une pièce TTC, non augmenté) ; créancier
+/// égal à la même pièce en méthode effective ; sans compte d'impôt préalable
+/// désigné la validation réussit ; les parts de la saisie et de la vue d'une
+/// pièce **sans aucun code** n'affichent aucun impôt préalable déductible.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn achat_tdfn_sans_impot_prealable(pool: MySqlPool) {
+    let m = monter_avec(
+        &pool,
+        &[
+            (
+                2024,
+                VatMethod::Effective,
+                VatPeriodicity::Quarterly,
+                VatConsideration::Agreed,
+            ),
+            (
+                2025,
+                VatMethod::NetTaxRate,
+                VatPeriodicity::HalfYearly,
+                VatConsideration::Agreed,
+            ),
+        ],
+    )
+    .await;
+    let a = &m.c.seeded.accounts;
+    sqlx::query(
+        "UPDATE company_invoice_settings SET default_vat_recoverable_account_id = NULL \
+         WHERE company_id = ?",
+    )
+    .bind(m.c.seeded.company_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    // Pièce HT sans code, TVA facturée saisie sur la première ligne.
+    let mut saisie = ligne(&m, "100.00", "8.1");
+    saisie["vatAmount"] = json!("8.00");
+    let b = creer(
+        &m,
+        piece(&m, "2025-02-10", vec![saisie, ligne(&m, "50.00", "8.1")]),
+    )
+    .await;
+    for (i, l) in b["lines"].as_array().unwrap().iter().enumerate() {
+        assert_eq!(dec_de(&l["deductibleVat"]), dec!(0), "ligne {i} : {b}");
+        assert_eq!(l["nonDeductibleVat"], l["lineVat"], "ligne {i} : {b}");
+    }
+    let (_, vue) = get(&m.c, &format!("/api/v1/supplier-invoices/{}", b["id"])).await;
+    assert_eq!(dec_de(&vue["lines"][0]["deductibleVat"]), dec!(0), "{vue}");
+    let v = valider_ok(&m, &b).await;
+    assert_eq!(v["warnings"], json!([]), "{v}");
+    assert_eq!(
+        normale(ecriture_de(&pool, &v).await),
+        vec![
+            simple(m.charge, dec!(108), dec!(0)),
+            simple(m.charge, dec!(54.05), dec!(0)),
+            simple(a["2000"], dec!(0), dec!(162.05)),
+        ]
+    );
+    // Pièce TTC : charge = `line_total`, non augmentée (mutation 13) ; parité du
+    // créancier avec la même pièce en méthode effective (2024).
+    for date in ["2025-02-11", "2024-02-11"] {
+        let l = if date.starts_with("2024") {
+            codee(&m, "108.10", "8.1", m.codes.achat)
+        } else {
+            ligne(&m, "108.10", "8.1")
+        };
+        let mut corps = piece(&m, date, vec![l]);
+        corps["pricesIncludeVat"] = json!(true);
+        if date.starts_with("2024") {
+            sqlx::query(
+                "UPDATE company_invoice_settings SET default_vat_recoverable_account_id = ? \
+                 WHERE company_id = ?",
+            )
+            .bind(m.c.impot_prealable)
+            .bind(m.c.seeded.company_id)
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+        let b = creer(&m, corps).await;
+        let v = valider_ok(&m, &b).await;
+        let l = normale(ecriture_de(&pool, &v).await);
+        assert_eq!(
+            l.last().unwrap(),
+            &simple(a["2000"], dec!(0), dec!(108.1)),
+            "{date} : {l:?}"
+        );
+        if date.starts_with("2025") {
+            assert_eq!(l[0], simple(m.charge, dec!(108.1), dec!(0)), "{l:?}");
+            assert_eq!(l.len(), 2, "{l:?}");
+        }
+    }
+    // Revue de code P1, LOW-5 : la TDFN en contre-prestations reçues n'est pas
+    // servie (Epic 87) — écriture d'avant, raison `received`.
+    sqlx::query(
+        "UPDATE vat_years SET consideration = 'received', received_authorized_on = '2024-12-01', \
+         afc_reference = 'Décision fictive' WHERE company_id = ? AND year = 2025",
+    )
+    .bind(m.c.seeded.company_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let mut corps = piece(&m, "2025-03-10", vec![ligne(&m, "100.00", "8.1")]);
+    corps["supplierInvoiceNumber"] = json!("R-TDFN");
+    let b = creer(&m, corps).await;
+    let v = valider_ok(&m, &b).await;
+    assert_eq!(
+        v["warnings"],
+        json!([{ "code": "VAT_DOCUMENT_NOT_CODED", "details": { "reason": "received" } }])
+    );
 }

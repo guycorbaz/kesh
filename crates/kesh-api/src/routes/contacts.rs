@@ -25,7 +25,9 @@ use kesh_db::repositories::invoices;
 
 use crate::AppState;
 use crate::errors::AppError;
-use crate::helpers::{PERSON_NAME_PART_MAX, get_company_for, optional_visible, validate_text_len};
+use crate::helpers::{
+    PERSON_NAME_PART_MAX, get_company_for, optional_visible, rogner_et_composer, validate_text_len,
+};
 use crate::middleware::auth::CurrentUser;
 use crate::routes::ListResponse;
 use crate::services::acces::ContexteAcces;
@@ -35,7 +37,11 @@ use crate::services::carnet;
 // Limites
 // ---------------------------------------------------------------------------
 
-const MAX_NAME_LEN: usize = 255;
+/// #2297 (décision de Guy du 2026-12-27) — le nom **complet** d'un contact, prénom et
+/// nom ensemble pour une personne : la limite de la QR-facture, qui est aussi celle du
+/// fichier de paiement (`Nm`). La colonne reste plus large (`VARCHAR(255)`) : un ancien
+/// nom plus long se garde tant qu'il ne change pas.
+const MAX_NAME_LEN: usize = kesh_qrbill::validation::NAME_MAX;
 /// Taille des colonnes d'e-mail (`contacts.email`, `companies.email`,
 /// `VARCHAR(320)`). `pub(crate)` (Story 48-15, #1333) : l'e-mail de la société
 /// (`companies::update_company_email`) est borné par la même constante.
@@ -421,6 +427,9 @@ fn validate_common(
     // #817 (0.17.4) — le pays déjà enregistré (mise à jour), `None` à la
     // création : un pays inchangé est toléré même hors de la liste ISO.
     stored_country: Option<&str>,
+    // #2297 — le nom déjà enregistré (mise à jour), `None` à la création : un nom
+    // inchangé est toléré même au-delà de `MAX_NAME_LEN`.
+    stored_name: Option<&str>,
 ) -> Result<ValidatedFields, AppError> {
     // #213 — Personne : prénom + nom séparés, `name` recomposé « Prénom Nom ».
     // Entreprise : raison sociale unique (prénom/nom laissés vides).
@@ -454,9 +463,21 @@ fn validate_common(
             (n, None, None)
         }
     };
-    if trimmed_name.chars().count() > MAX_NAME_LEN {
+    let len = trimmed_name.chars().count();
+    // L'ancien nom se compare après la même mise en forme : il a pu s'enregistrer
+    // avec des accents décomposés.
+    if len > MAX_NAME_LEN && stored_name.map(rogner_et_composer).as_ref() != Some(&trimmed_name) {
+        let sujet = match contact_type {
+            ContactType::Personne => {
+                format!(
+                    "Le prénom et le nom ensemble dépassent {MAX_NAME_LEN} caractères, \
+                     espace compris ({len})"
+                )
+            }
+            ContactType::Entreprise => format!("Le nom dépasse {MAX_NAME_LEN} caractères ({len})"),
+        };
         return Err(AppError::Validation(format!(
-            "Le nom doit faire au plus {MAX_NAME_LEN} caractères"
+            "{sujet} : la QR-facture et la banque n'en admettent pas davantage."
         )));
     }
 
@@ -767,6 +788,7 @@ pub async fn create_contact(
         req.default_payment_terms,
         req.default_payment_terms_days,
         None,
+        None,
     )?;
 
     let a = v.address_structured.as_ref();
@@ -841,6 +863,8 @@ pub async fn update_contact(
         req.default_payment_terms_days,
         // #817 — le pays stocké : inchangé, il est toléré même hors liste ISO.
         existing.address_country.as_deref(),
+        // #2297 — le nom stocké : inchangé, il est toléré même trop long.
+        Some(&existing.name),
     )?;
 
     let a = v.address_structured.as_ref();
@@ -1027,6 +1051,7 @@ mod tests {
             None,
             None,
             Some(fifty_ligatures),
+            None,
             None,
             None,
             None,

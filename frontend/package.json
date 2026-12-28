@@ -4,10 +4,12 @@
 	"version": "0.1.0",
 	"type": "module",
 	"engines": {
-		"node": ">=20"
+		"node": ">=22.13.0"
 	},
 	"scripts": {
+		"predev": "node scripts/copy-pdfjs-assets.js",
 		"dev": "vite dev",
+		"prebuild": "node scripts/copy-pdfjs-assets.js",
 		"build": "vite build",
 		"preview": "vite preview",
 		"prepare": "svelte-kit sync || echo ''",
@@ -46,6 +48,7 @@
 		"bits-ui": "^2.16.5",
 		"clsx": "^2.1.1",
 		"jsqr": "^1.4.0",
+		"pdfjs-dist": "6.5.438",
 		"tailwind-merge": "^3.5.0",
 		"tailwind-variants": "^3.2.2"
 	}

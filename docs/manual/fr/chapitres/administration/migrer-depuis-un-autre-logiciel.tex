@@ -47,7 +47,7 @@ Tu reprends les livres d'une société dans Kesh.
     \item Kesh refuse une écriture identique à une écriture existante (\texttt{409 JOURNAL\_ENTRY\_PROBABLE\_DUPLICATE}), sauf si le corps porte \texttt{confirmNotDuplicate: true}. Après une réponse perdue, relisez le journal avant de renvoyer. % R1855
     \item Kesh refuse une écriture hors d'un exercice, dans un exercice clôturé, sur un compte non imputable, ou déséquilibrée. % R1856
     \item Le serveur MCP n'écrit rien dans les livres. Une clé du serveur MCP n'est pas une clé d'API. Sous la politique de validation requise, chaque réponse qui porte des données attend la validation d'un Administrateur à l'écran. % R1857
-    \item L'API ne joint aucune pièce justificative à une écriture. % R1858
+    \item \texttt{POST /journal-entries/\{id\}/documents} joint un fichier à une écriture (10~Mio par fichier, 50~pièces par écriture). Un fichier déjà joint à l'écriture n'est pas ajouté une seconde fois~: après une réponse perdue, l'envoi se répète sans risque. % R1858
     \item Ne donnez à l'agent que les droits nécessaires : une clé \texttt{read} pour tout ce qui lit, une clé \texttt{read-write} pour l'écriture seulement, retirée ensuite. % R1859
     \item Ce chapitre ne décrit pas la reprise des factures émises, des rappels, des pièces ni de l'historique de l'ancien logiciel. % R1860
 \end{itemize}

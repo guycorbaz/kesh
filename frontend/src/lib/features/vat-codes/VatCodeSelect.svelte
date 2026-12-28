@@ -30,10 +30,12 @@
 		filtrer,
 		libelleMarque,
 		optionsDuSelecteur,
+		porteUneActivite,
 		texteDeValeur,
 		type OptionDeCode,
 		type ProvenanceDuCode,
 	} from './vat-code-select';
+	import { ActivitesDeLaSociete } from '$lib/features/vat-activities/vat-activities-store.svelte';
 	import type { VatCodeKind, VatCodeResponse, VatMethod } from './vat-codes.types';
 
 	interface Props {
@@ -104,7 +106,15 @@
 			acquisitionEnTete,
 		}),
 	);
-	const texte = $derived(texteDeValeur({ value, provenance, accountDefault, codes, method, locale }));
+	// Story 86-2 (C-2-4, AC-11) — l'activité d'un code d'activité, lue dans le magasin partagé des
+	// activités, chargé ici même (le sélecteur est reçu d'écrans qui lisent les codes sans
+	// chargeur commun) et seulement si un code de la liste porte une activité. Un échec laisse les
+	// codes d'activité sans leur activité, sans erreur ; le libellé se recalcule au chargement.
+	const activite = (id: number) => ActivitesDeLaSociete.parId(id);
+	$effect(() => {
+		if (porteUneActivite(codes)) void ActivitesDeLaSociete.charger().catch(() => {});
+	});
+	const texte = $derived(texteDeValeur({ value, provenance, accountDefault, codes, method, locale, activite }));
 
 	/** Texte en cours de frappe ; `null` : aucune recherche. */
 	let draft = $state<string | null>(null);
@@ -124,7 +134,7 @@
 	});
 
 	const recherche = $derived(draft !== null && draft.trim() !== '');
-	const vues = $derived(recherche ? filtrer(options, draft as string) : options);
+	const vues = $derived(recherche ? filtrer(options, draft as string, activite) : options);
 	const autresDeplies = $derived.by(() => {
 		if (autresChoix !== null) return autresChoix;
 		const valeurDansAutres = value !== null && vues.autres.some((g) => g.options.some((o) => o.code.id === value));
@@ -257,8 +267,18 @@
 		}
 	}
 
+	// Story 86-2, revue de code P2 (L1) : le signal ne paraît que si un code d'activité de la liste n'a
+	// pas son activité, comme dans `VatCodeLabel` — une relecture échouée sur un cache plein ne dit rien.
+	const unloadedId = $derived(`${champId}-activity-unloaded`);
+	const activitesNonChargees = $derived(
+		ActivitesDeLaSociete.enEchec() &&
+			codes.some((c) => (c.activityId ?? null) !== null && ActivitesDeLaSociete.parId(c.activityId as number) === undefined),
+	);
+
 	const describedBy = $derived(
-		[hint ? hintId : undefined, aucunResultat ? noMatchId : undefined].filter(Boolean).join(' ') || undefined,
+		[hint ? hintId : undefined, aucunResultat ? noMatchId : undefined, activitesNonChargees ? unloadedId : undefined]
+			.filter(Boolean)
+			.join(' ') || undefined,
 	);
 </script>
 
@@ -281,7 +301,7 @@
 		}}
 	>
 		{#if item.type === 'code'}
-			{libelleMarque(item.option, locale)}
+			{libelleMarque(item.option, locale, activite)}
 		{:else if item.type === 'none'}
 			{i18nMsg('vat-codes-select-none', 'Aucune')}
 		{:else if autresDeplies}
@@ -320,6 +340,13 @@
 
 	{#if hint}
 		<p id={hintId} class="mt-1 text-xs text-text-muted" data-testid={hintId}>{hint}</p>
+	{/if}
+	<!-- Story 86-2, revue de code P1 (L6) : activités non chargées — les codes d'activité s'affichent
+	     sans leur activité, et le champ le dit. -->
+	{#if activitesNonChargees}
+		<p id={unloadedId} class="mt-1 text-xs text-text-muted" data-testid={unloadedId}>
+			{i18nMsg('vat-codes-select-activity-unloaded', 'Activités non chargées : les codes d’activité s’affichent sans leur activité.')}
+		</p>
 	{/if}
 
 	<!-- Région toujours présente, seul son contenu change (patron 36-1). -->

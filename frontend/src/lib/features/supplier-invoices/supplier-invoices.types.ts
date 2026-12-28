@@ -179,6 +179,11 @@ export interface SupplierInvoiceSourceQr {
 export interface CancelSupplierSettlementResponse {
 	invoice: SupplierInvoiceResponse;
 	reversalJournalEntryId: number;
+	/**
+	 * Story 87-6c (AC-3, AC-5) — les avertissements de l'annulation, tableau vide si rien (absent d'un
+	 * serveur antérieur) : `VAT_DEFERRED_RESTORED_AFTER_TRANSITION`, une entrée par côté.
+	 */
+	warnings?: DocumentWarning[];
 }
 
 export interface SupplierInvoiceListItemResponse {

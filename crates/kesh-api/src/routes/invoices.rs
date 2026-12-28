@@ -24,12 +24,15 @@ use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 use unicode_normalization::UnicodeNormalization;
 
+use kesh_core::accounting::piece_externe::ComparaisonExterne;
 use kesh_core::accounting::pied::{ArrondiPied, Pied, TauxPied};
 use kesh_core::accounting::vat_lines::SourceProposition;
 use kesh_core::accounting::{PriceType, VatRounding};
 use kesh_core::listing::SortDirection;
-use kesh_db::entities::LineType;
-use kesh_db::entities::invoice::{Invoice, InvoiceLine, InvoiceUpdate, NewInvoice, NewInvoiceLine};
+use kesh_db::entities::invoice::{
+    ExternalOriginal, Invoice, InvoiceLine, InvoiceUpdate, NewInvoice, NewInvoiceLine,
+};
+use kesh_db::entities::{LineType, PdfOrigin};
 use kesh_db::errors::{DbError, RefusDocumentTva, VatRateBasis};
 use kesh_db::repositories::sale_documents_vat::{
     self, BrouillonPrepare, ClientDuDocument, LigneDeBrouillon,
@@ -56,6 +59,7 @@ use crate::routes::limits::{
 };
 use crate::services::acces::ContexteAcces;
 use crate::services::factures::{self, DemandeEcheances, DemandeListeFactures, ReglementFacture};
+use crate::services::poignees::Lecture;
 use crate::util::csv_sanitize;
 
 // ---------------------------------------------------------------------------
@@ -152,6 +156,12 @@ pub struct CreateInvoiceRequest {
     /// `false`, ou `null`/absent = suivre la proposition.
     #[serde(default)]
     pub reverse_charge: Option<bool>,
+    /// Story 115-3b (#1609) — une facture **émise ailleurs** : son numéro et ses
+    /// montants. Gardé brut, pour qu'un champ faux rende `400 VALIDATION_ERROR`
+    /// comme les autres ([`super::invoice_external::lire`]), non le `422` de
+    /// l'extracteur.
+    #[serde(default)]
+    pub external: Option<serde_json::Value>,
     pub lines: Vec<CreateInvoiceLineRequest>,
 }
 
@@ -337,6 +347,18 @@ impl From<&Pied> for FooterResponse {
     }
 }
 
+/// L'original d'une facture créée comme émise ailleurs (`external`, Story 115-3b).
+/// Les deux écarts valent original moins calcul de Kesh.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExternalResponse {
+    pub total_incl_vat: Decimal,
+    pub vat_total: Decimal,
+    pub payment_reference: Option<String>,
+    pub total_difference: Decimal,
+    pub vat_difference: Decimal,
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct InvoiceResponse {
@@ -389,6 +411,17 @@ pub struct InvoiceResponse {
     /// chemin et l'empreinte ne sortent pas : ils ne servent qu'au serveur.
     pub pdf_frozen_at: Option<NaiveDateTime>,
     pub pdf_language: Option<String>,
+    /// Story 115-1 (#1609) — `external` : la facture a été émise hors de Kesh et
+    /// son PDF est l'original ; `kesh` pour toute autre.
+    pub pdf_origin: PdfOrigin,
+    /// Story 115-3b (#1609) — l'original d'une facture **créée** comme émise
+    /// ailleurs ; absent des autres, même avec un `pdfOrigin` à `external`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub external: Option<ExternalResponse>,
+    /// Story 115-3b — `true` au `200` de `POST /invoices` : la même demande était
+    /// déjà passée, rien n'a été créé. Absent de toute autre réponse.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub already_recorded: Option<bool>,
     /// Story 85-4a (AC-12) — pays et numéro TVA du client, **figés** à la
     /// validation (`null` pour un brouillon, ou si le contact n'en a pas).
     pub supply_country: Option<String>,
@@ -407,6 +440,21 @@ pub struct InvoiceResponse {
     /// (`POST`, `PUT`, validation) ; tableau vide si rien, **absent** du `GET`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub warnings: Option<Vec<serde_json::Value>>,
+    /// Story 86-4a (AC-22, C-4-13) — la forme de l'écriture de vente
+    /// (`"tdfn"` ou `"separate_vat"`), lue sur l'écriture par la règle de l'avoir
+    /// et du solde ; rendue par le `GET` d'une facture émise seulement, **absente**
+    /// d'un brouillon et des autres réponses.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sale_form: Option<&'static str>,
+    /// Story 86-4a (AC-22) — au moins une ligne de base de l'écriture de vente
+    /// porte un code d'activité ; même présence que `sale_form`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sale_has_activity_code: Option<bool>,
+    /// Story 86-4c (AC-20) — l'écriture de vente est TVA comprise (en TDFN, une
+    /// base porte un code de vente à catégorie de taux, code d'activité ou non) ;
+    /// même présence que `sale_form`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sale_vat_included: Option<bool>,
     /// P6 (review pass 2) : `is_overdue` calculé backend (source unique de
     /// vérité pour « aujourd'hui » — évite la désync TZ client/serveur).
     /// `true` ssi `status == 'validated' && paid_at IS NULL && due_date < today_utc`.
@@ -440,6 +488,9 @@ pub struct InvoiceResponse {
     /// brouillon ; jamais sérialisé (sa forme publique est `footer`).
     #[serde(skip)]
     pied: Pied,
+    /// Les montants de l'original face au pied (Story 115-3b), pour le même aperçu.
+    #[serde(skip)]
+    comparaison: Option<ComparaisonExterne>,
 }
 
 impl InvoiceResponse {
@@ -452,12 +503,6 @@ impl InvoiceResponse {
     pub(crate) fn with_settlement(mut self, settled: Decimal, due: Decimal) -> Self {
         self.amount_settled = Some(settled);
         self.amount_due = Some(due);
-        self
-    }
-
-    /// Story 72-6b — renseigne `contactMarkedClient` (réponse de la validation seule).
-    pub(crate) fn with_contact_marked_client(mut self, marked: bool) -> Self {
-        self.contact_marked_client = Some(marked);
         self
     }
 
@@ -483,6 +528,12 @@ impl InvoiceResponse {
         self
     }
 
+    /// Story 72-6b — renseigne `contactMarkedClient` (réponse de la validation seule).
+    pub(crate) fn with_contact_marked_client(mut self, marked: bool) -> Self {
+        self.contact_marked_client = Some(marked);
+        self
+    }
+
     /// Story 67-1a — renseigne les frais de rappel non encaissés (détail seul).
     pub(crate) fn with_unpaid_reminder_fees(mut self, fees: Decimal) -> Self {
         self.unpaid_reminder_fees = Some(fees);
@@ -495,10 +546,16 @@ impl InvoiceResponse {
     /// dans le frontend. `footer.rounding` et `footer.total` portent l'aperçu ;
     /// `totalTtc` reste le brut (contrat de la 25-4-c4-b, C-3-17). Sans effet sur
     /// une facture émise, dont l'arrondi est figé.
+    ///
+    /// Story 115-3b : une facture émise ailleurs ne suit pas le réglage. Son total
+    /// est celui de l'original tant que l'écart est admis, sinon le brut de Kesh.
     pub(crate) fn with_rounding_preview(mut self, round_to_5_centimes: bool) -> Self {
         if self.status == "draft" {
-            let apercu = self.pied.avec_arrondi(ArrondiPied::Calcule {
-                actif: round_to_5_centimes,
+            let apercu = self.pied.avec_arrondi(match &self.comparaison {
+                Some(c) => c.arrondi(),
+                None => ArrondiPied::Calcule {
+                    actif: round_to_5_centimes,
+                },
             });
             self.rounding_amount = apercu.arrondi;
             self.rounding_is_preview = true;
@@ -562,6 +619,14 @@ impl InvoiceResponse {
         // (#246) et `vatBreakdown` (#151) en sont tirés.
         let pied = kesh_db::repositories::invoices::pied_de_facture(&invoice, &lines)?;
         let total_ttc = pied.total;
+        let comparaison = kesh_db::repositories::invoices::comparaison_externe(&invoice, &lines)?;
+        let external = comparaison.as_ref().map(|c| ExternalResponse {
+            total_incl_vat: c.total_original,
+            vat_total: c.tva_originale,
+            payment_reference: invoice.external_payment_reference.clone(),
+            total_difference: c.ecart_total(),
+            vat_difference: c.ecart_tva(),
+        });
         let vat_breakdown = pied
             .taux_positifs()
             .map(VatBreakdownResponse::from)
@@ -570,6 +635,9 @@ impl InvoiceResponse {
             vat_rounding: invoice.vat_rounding,
             footer: FooterResponse::from(&pied),
             pied,
+            comparaison,
+            external,
+            already_recorded: None,
             id: invoice.id,
             company_id: invoice.company_id,
             contact_id: invoice.contact_id,
@@ -592,11 +660,15 @@ impl InvoiceResponse {
             dunning_paused_note: invoice.dunning_paused_note,
             pdf_frozen_at: invoice.pdf_frozen_at,
             pdf_language: invoice.pdf_language,
+            pdf_origin: invoice.pdf_origin,
             supply_country: invoice.supply_country,
             customer_vat_number: invoice.customer_vat_number,
             reverse_charge: invoice.reverse_charge,
             reverse_charge_proposed: None,
             warnings: None,
+            sale_form: None,
+            sale_has_activity_code: None,
+            sale_vat_included: None,
             is_overdue,
             amount_settled: None,
             amount_due: None,
@@ -645,6 +717,11 @@ pub struct InvoiceListItemResponse {
     /// avec `InvoiceResponse` et `DueDateItemResponse` — le frontend ne doit
     /// jamais recalculer le statut overdue côté client (désync TZ possible).
     pub is_overdue: bool,
+    /// Story 115-3b — `true` pour une facture créée comme émise ailleurs, absent
+    /// des autres. `pdfOrigin` ne le dirait pas : une facture de Kesh peut avoir
+    /// reçu son original.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub created_as_external: Option<bool>,
     pub version: i32,
     pub created_at: NaiveDateTime,
     pub updated_at: NaiveDateTime,
@@ -674,6 +751,7 @@ impl InvoiceListItemResponse {
             dunning_paused_at: i.dunning_paused_at,
             dunning_paused_note: i.dunning_paused_note,
             is_overdue,
+            created_as_external: i.created_as_external.then_some(true),
             version: i.version,
             created_at: i.created_at,
             updated_at: i.updated_at,
@@ -994,23 +1072,34 @@ pub async fn get_invoice(
     Extension(current_user): Extension<CurrentUser>,
     Path(id): Path<i64>,
 ) -> Result<Json<InvoiceResponse>, AppError> {
+    Ok(Json(
+        lire_la_fiche(&state.lecture(), &current_user, id).await?,
+    ))
+}
+
+/// La fiche d'une facture, telle que la rendent `GET /invoices/{id}` et le `200`
+/// d'un envoi répété (Story 115-3b).
+async fn lire_la_fiche(
+    lecture: &Lecture,
+    current_user: &CurrentUser,
+    id: i64,
+) -> Result<InvoiceResponse, AppError> {
     // Story 32-4b — la fiche, le réglé, le reste dû et, pour un brouillon, le
     // réglage d'arrondi passent par le service (`services::factures::detail`) ;
     // l'aperçu se compose ici, sans relire le réglage.
-    let fiche = factures::detail(
-        &ContexteAcces::depuis_api(&current_user),
-        &state.lecture(),
-        id,
-    )
-    .await?;
+    let fiche = factures::detail(&ContexteAcces::depuis_api(current_user), lecture, id).await?;
     // Story 85-6b1 (AC-6) — la proposition de la case d'un brouillon, sur le contact
     // du moment et les codes des lignes ; rien pour une facture émise.
     let proposee = factures::proposition_d_autoliquidation(
-        &ContexteAcces::depuis_api(&current_user),
-        &state.lecture(),
+        &ContexteAcces::depuis_api(current_user),
+        lecture,
         &fiche,
     )
     .await?;
+    // Story 86-4a (AC-22) — la forme de l'écriture de vente, facture émise seulement.
+    let forme_vente =
+        factures::forme_de_la_vente(&ContexteAcces::depuis_api(current_user), lecture, &fiche)
+            .await?;
     // Story 35-5b : « échue » au jour que le service a lu (D1).
     let mut response = InvoiceResponse::from_parts(fiche.facture, fiche.lignes, fiche.aujourd_hui)?
         .with_settlement(fiche.montant_regle, fiche.reste_du)
@@ -1018,10 +1107,39 @@ pub async fn get_invoice(
     if let Some(p) = proposee {
         response = response.with_reverse_charge_proposed(p);
     }
-    Ok(Json(match fiche.arrondi_5_centimes {
+    if let Some(forme) = forme_vente {
+        response.sale_form = Some(forme.as_str());
+        response.sale_has_activity_code = Some(forme.a_un_code_d_activite());
+        response.sale_vat_included = Some(forme.a_une_tva_comprise());
+    }
+    Ok(match fiche.arrondi_5_centimes {
         Some(arrondi) => response.with_rounding_preview(arrondi),
         None => response,
-    }))
+    })
+}
+
+/// Le numéro d'une facture émise ailleurs est-il déjà enregistré (Story 115-3b,
+/// AC3) ? La même demande rend la facture dans son état du moment, `200` et
+/// `alreadyRecorded`, sans rien écrire ; un numéro pris par une autre demande, ou
+/// par une facture de Kesh, est refusé. `None` : le numéro est libre.
+async fn deja_enregistree(
+    state: &AppState,
+    current_user: &CurrentUser,
+    original: &ExternalOriginal,
+) -> Result<Option<(StatusCode, Json<InvoiceResponse>)>, AppError> {
+    let Some(facture) =
+        invoices::find_by_number(&state.pool, current_user.company_id, &original.number).await?
+    else {
+        return Ok(None);
+    };
+    if facture.external_request_sha256.as_deref() != Some(original.request_sha256.as_str()) {
+        return Err(AppError::InvoiceExternalNumberTaken {
+            invoice_id: facture.id,
+        });
+    }
+    let mut fiche = lire_la_fiche(&state.lecture(), current_user, facture.id).await?;
+    fiche.already_recorded = Some(true);
+    Ok(Some((StatusCode::OK, Json(fiche))))
 }
 
 pub async fn create_invoice(
@@ -1031,6 +1149,28 @@ pub async fn create_invoice(
 ) -> Result<(StatusCode, Json<InvoiceResponse>), AppError> {
     borner(req.date, "date")?;
     borner_opt(req.due_date, "dueDate")?;
+    // Story 115-3b : une facture émise ailleurs se cherche par son numéro AVANT
+    // tout autre contrôle : un envoi répété rend sa facture même si le client a été
+    // archivé depuis, ou si le format de Kesh a changé.
+    let original = super::invoice_external::lire(&req)?;
+    if let Some(o) = &original {
+        if let Some(reponse) = deja_enregistree(&state, &current_user, o).await? {
+            return Ok(reponse);
+        }
+        if let Some(format) = invoices::number_format_reaching(
+            &state.pool,
+            current_user.company_id,
+            &o.number,
+            req.date,
+        )
+        .await?
+        {
+            return Err(AppError::InvoiceExternalNumberInSequence {
+                number: o.number.clone(),
+                format,
+            });
+        }
+    }
     let company = get_company_for(&current_user, &state.pool).await?;
 
     let contact = ensure_contact_belongs_to_company(&state, req.contact_id, company.id).await?;
@@ -1123,22 +1263,47 @@ pub async fn create_invoice(
     // ou le projet. Le cycle reste possible ; il ne rend plus de `500`.
     // `invoices::create` ouvre sa propre transaction et n'écrit rien hors
     // d'elle : un rejeu ne double rien.
-    let (invoice, persisted_lines) = kesh_db::retry::retry_on_deadlock("invoices::create", || {
-        invoices::create_avec_avertissements(
-            &state.pool,
-            current_user.acteur(),
-            new.clone(),
-            &prepare.avertissements,
-        )
+    let cree = kesh_db::retry::retry_on_deadlock("invoices::create", || async {
+        match &original {
+            Some(o) => {
+                invoices::create_external(
+                    &state.pool,
+                    current_user.acteur(),
+                    new.clone(),
+                    o.clone(),
+                    &prepare.avertissements,
+                )
+                .await
+            }
+            None => invoices::create_avec_avertissements(
+                &state.pool,
+                current_user.acteur(),
+                new.clone(),
+                &prepare.avertissements,
+            )
+            .await
+            .map(|(facture, lignes)| (facture, lignes, prepare.avertissements.clone())),
+        }
     })
-    .await?;
+    .await;
+    let (invoice, persisted_lines, avertissements) = match (cree, &original) {
+        (Ok(cree), _) => cree,
+        // Story 115-3b : un envoi simultané a pris le numéro ; la transaction est
+        // annulée, sa facture se lit. Disparue entre-temps : le conflit générique.
+        (Err(e), Some(o)) if e.names_unique_key("uq_invoices_number") => {
+            return deja_enregistree(&state, &current_user, o)
+                .await?
+                .ok_or_else(|| e.into());
+        }
+        (Err(e), _) => return Err(e.into()),
+    };
     Ok((
         StatusCode::CREATED,
         Json(
             with_draft_rounding_preview(
                 &state,
                 InvoiceResponse::from_parts(invoice, persisted_lines, state.horloge.aujourd_hui())?
-                    .with_write_result(&prepare.sources, prepare.avertissements)
+                    .with_write_result(&prepare.sources, avertissements)
                     .with_reverse_charge_proposed(prepare.reverse_charge_proposee),
             )
             .await?,
@@ -1299,28 +1464,46 @@ pub async fn delete_invoice(
 /// page entière est refusé **avant** la transaction (`400 INVOICE_LINES_DO_NOT_FIT_PDF`),
 /// sans rien écrire — ni statut, ni numéro, ni écriture, ni version, ni compteur. Une
 /// pièce absente ou qui n'est pas un brouillon laisse parler `validate_invoice` (404,
-/// 409). ⚠️ Course assumée : un `PUT` concurrent du brouillon entre ce contrôle et la
+/// 409).
+///
+/// **Statut TVA** (Story 87-8) : corps **facultatif** `{ "acknowledgeVatStatus": bool }`,
+/// lu en octets sans regarder le `Content-Type`
+/// ([`super::reconciliation::booleen_facultatif_du_corps`]) — absent, la facture se
+/// valide avec l'avertissement ; `false`, `409 VAT_STATUS_TO_CONFIRM` ; `true`, validée.
+///
+/// ⚠️ Course assumée : un `PUT` concurrent du brouillon entre ce contrôle et la
 /// transaction peut faire valider une ligne non contrôlée ; le rendu la refuse alors.
 pub async fn validate_invoice_handler(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
     Path(id): Path<i64>,
+    body: axum::body::Bytes,
 ) -> Result<Json<InvoiceResponse>, AppError> {
+    let accord = super::reconciliation::booleen_facultatif_du_corps(&body, "acknowledgeVatStatus")?;
     let company = get_company_for(&current_user, &state.pool).await?;
     if let Some((brouillon, lignes)) =
         invoices::find_by_id_with_lines(&state.pool, company.id, id).await?
         && brouillon.status == "draft"
+        // Story 115-3b : Kesh ne rend jamais le PDF d'une facture émise ailleurs.
+        && brouillon.external_request_sha256.is_none()
     {
         crate::routes::invoice_pdf_service::controler_la_capacite_du_pdf(&lignes)?;
     }
     // Review P3 : utiliser directement le résultat transactionnel au lieu
     // d'un re-fetch post-commit (évite une fenêtre de race + DB roundtrip).
     let validated = kesh_db::retry::retry_on_deadlock("invoices::validate", || {
-        invoices::validate_invoice(&state.pool, company.id, id, current_user.acteur())
+        invoices::validate_invoice_confirmed(
+            &state.pool,
+            company.id,
+            id,
+            current_user.acteur(),
+            accord,
+        )
     })
     .await?;
     // Story 85-4a (AC-6) : les avertissements de la validation ; aucune
     // provenance de code (la validation n'en pose aucun, C-4a-7).
+    // Story 72-6b : `contactMarkedClient` (rôle client ajouté au contact).
     Ok(Json(
         InvoiceResponse::from_parts(
             validated.invoice,
@@ -1334,7 +1517,7 @@ pub async fn validate_invoice_handler(
 
 /// Corps de `POST /api/v1/invoices/{id}/unvalidate` (Story 25-2-b-1, #440).
 ///
-/// ⚠️ La **validation** ne prend aucun corps ; la dévalidation en prend un,
+/// ⚠️ La **validation** n'exige aucun corps ; la dévalidation en exige un,
 /// parce qu'elle porte le **verrou optimiste** — convention du dépôt, comme
 /// `UpdateInvoiceRequest.version` et la contre-passation d'écriture.
 #[derive(Debug, Deserialize)]
@@ -1976,6 +2159,16 @@ pub async fn list_invoice_settlements_handler(
 pub struct CancelSettlementResponse {
     pub invoice: InvoiceResponse,
     pub reversal_journal_entry_id: i64,
+    /// Story 87-6a1 (revue P1, M-3) — les avertissements de l'annulation,
+    /// tableau vide si rien : `VAT_DEFERRED_RESTORED_AFTER_TRANSITION` (`details`
+    /// : `tax`, `year`, `period`, et `side`, toujours `sale` ici — Story 87-6c)
+    /// quand l'annulation remet au différé une TVA qu'une transition reçu → convenu
+    /// passée a déjà traitée ; `VAT_TRANSITION_REGULARIZATION_REVERSED`, quand la
+    /// régularisation du règlement a été contre-passée avec lui ;
+    /// `VAT_TRANSITION_TO_RECONFIRM`, quand la transition de `year` ne corrige pas la
+    /// part rouverte. L'annulation n'est jamais refusée pour lui, même si
+    /// sa lecture échoue.
+    pub warnings: Vec<serde_json::Value>,
 }
 
 /// `POST /api/v1/invoices/:id/settlements/:settlement_id/cancel` — annule un
@@ -2018,6 +2211,11 @@ pub async fn cancel_invoice_settlement_handler(
         invoice: InvoiceResponse::from_parts(done.invoice, done.lines, aujourd_hui)?
             .with_settlement(done.amount_settled, done.amount_due_after),
         reversal_journal_entry_id: done.reversal_journal_entry_id,
+        warnings: done
+            .transition_notices
+            .iter()
+            .map(|r| r.avertissement())
+            .collect(),
     }))
 }
 
@@ -2241,6 +2439,7 @@ mod tests {
                     paid_at: None,
                     dunning_paused_at: None,
                     dunning_paused_note: None,
+                    created_as_external: false,
                     version: 1,
                     created_at: d(3, 1).and_hms_opt(8, 0, 0).unwrap(),
                     updated_at: d(3, 1).and_hms_opt(8, 0, 0).unwrap(),

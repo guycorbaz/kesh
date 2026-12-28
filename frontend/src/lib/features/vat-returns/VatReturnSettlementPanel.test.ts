@@ -46,12 +46,13 @@ import type { AccountResponse } from '$lib/features/accounts/accounts.types';
 
 const onStale = vi.fn();
 
-function rendre(p: { returnId?: number; canWrite?: boolean; readOnly?: boolean } = {}) {
+function rendre(p: { returnId?: number; canWrite?: boolean; readOnly?: boolean; method?: string } = {}) {
 	return render(VatReturnSettlementPanel, {
 		returnId: p.returnId ?? 8,
 		canWrite: p.canWrite ?? true,
 		readOnly: p.readOnly ?? false,
 		onStale,
+		...(p.method === undefined ? {} : { method: p.method }),
 	});
 }
 
@@ -127,6 +128,24 @@ describe('AC-1 — lecture et états', () => {
 		expect(screen.queryByTestId('vat-return-settlement-error')).toBeNull();
 		expect(screen.queryByTestId('vat-return-settlement-reload')).toBeNull();
 		expect(screen.queryByTestId('vat-return-settle')).toBeNull();
+	});
+
+	it('Story 86-5b (revue P5, M1) — méthode simple, version rouverte : aucune comptabilisation promise', async () => {
+		m.getSettlement.mockRejectedValueOnce(
+			erreur(409, 'VAT_RETURN_NOT_FILED', { status: 'reopened' }, 'Ce décompte est rouvert : son rectificatif se comptabilise.'),
+		);
+		rendre({ method: 'net_tax_rate' });
+		const avis = await screen.findByTestId('vat-return-settlement-not-served');
+		expect(avis.textContent).toContain('ni ce décompte ni son rectificatif');
+		expect(avis.textContent).toContain('Passez l’écriture à la main depuis le journal');
+		// Passe P6 (M1) : la même phrase, comptes nommés.
+		expect(screen.getByTestId('vat-return-settlement-manual-entry').textContent).toContain('au crédit du compte au rôle « Décompte TVA »');
+		// Revue P7 (L1) : la version rouverte peut avoir déjà son écriture ; reste l'écart.
+		expect(screen.getByTestId('vat-return-settlement-manual-entry-delta').textContent).toContain(
+			'passez seulement l’écart avec ce qui est déjà passé',
+		);
+		expect(avis.textContent).not.toContain('se comptabilise');
+		expect(screen.queryByTestId('vat-return-settlement-not-filed')).toBeNull();
 	});
 });
 
@@ -487,9 +506,43 @@ describe('AC-6 — TDFN et taux forfaitaire', () => {
 		rendre();
 		const avis = await screen.findByTestId('vat-return-settlement-not-served');
 		expect(espaces(avis.textContent)).toContain('Pas encore.');
-		expect(espaces(avis.textContent)).toContain('Passez l’écriture à la main depuis le journal en attendant');
+		// Story 86-5b (passe P6, M1) : la phrase de l'écriture nomme ses comptes, comme l'écart du rectificatif.
+		const ecriture = espaces(screen.getByTestId('vat-return-settlement-manual-entry').textContent);
+		expect(ecriture).toContain('Passez l’écriture à la main depuis le journal');
+		expect(ecriture).toContain('l’impôt des ventes au débit d’un compte de produits');
+		expect(ecriture).toContain('au crédit du compte au rôle « Décompte TVA »');
+		expect(ecriture).toContain('jamais au compte au rôle « TVA due »');
+		expect(espaces(avis.textContent)).toContain('Le paiement se suit ci-dessous comme pour tout décompte.');
+		// Revue P7 (L1) : un décompte initial déposé porte tout l'impôt, pas seulement l'écart.
+		expect(screen.queryByTestId('vat-return-settlement-manual-entry-delta')).toBeNull();
 		expect(screen.queryByTestId('vat-return-settlement-error')).toBeNull();
 		expect(screen.queryByTestId('vat-return-settlement-reload')).toBeNull();
+	});
+});
+
+describe('Story 86-5b (revue P7, L1) — rectificatif déposé en méthode simple', () => {
+	it('notServed et deltaOnly : la phrase de l’écriture, puis « seulement l’écart »', async () => {
+		m.getSettlement.mockRejectedValue(erreur(409, 'VAT_SETTLEMENT_METHOD_NOT_SERVED', { method: 'net_tax_rate' }, 'Pas encore.'));
+		render(VatReturnSettlementPanel, { returnId: 8, canWrite: true, onStale, method: 'net_tax_rate', deltaOnly: true });
+		await screen.findByTestId('vat-return-settlement-not-served');
+		expect(screen.getByTestId('vat-return-settlement-manual-entry-delta').textContent).toBe(
+			'Pour ce décompte, passez seulement l’écart avec ce qui est déjà passé.',
+		);
+	});
+});
+
+describe('Story 86-9 (renvoi de la P8 de 86-5b, L2) — version initiale remplacée, en lecture seule', () => {
+	it('notFiled, lecture seule, sans deltaOnly : pas de « seulement l’écart » ; en écriture, la phrase reste', async () => {
+		m.getSettlement.mockRejectedValue(
+			erreur(409, 'VAT_RETURN_NOT_FILED', { status: 'superseded' }, 'Remplacé.'),
+		);
+		const r = render(VatReturnSettlementPanel, { returnId: 8, canWrite: true, readOnly: true, onStale, method: 'net_tax_rate' });
+		await screen.findByTestId('vat-return-settlement-not-served');
+		expect(screen.queryByTestId('vat-return-settlement-manual-entry-delta')).toBeNull();
+		r.unmount();
+		render(VatReturnSettlementPanel, { returnId: 8, canWrite: true, readOnly: true, onStale, method: 'net_tax_rate', deltaOnly: true });
+		await screen.findByTestId('vat-return-settlement-not-served');
+		expect(screen.getByTestId('vat-return-settlement-manual-entry-delta')).toBeTruthy();
 	});
 });
 

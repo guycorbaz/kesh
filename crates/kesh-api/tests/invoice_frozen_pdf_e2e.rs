@@ -640,6 +640,11 @@ async fn un_fichier_fige_supprime_repond_410(pool: MySqlPool) {
         message.contains("refiger"),
         "le remède du refigeage est proposé"
     );
+    // Story 120-7c (#2317) — la restauration n'est pas ordonnée à tous.
+    assert!(
+        message.contains("Un administrateur peut le restaurer"),
+        "{message}"
+    );
     // Jamais régénéré en silence.
     assert!(!frozen_file(&app, &inv).exists());
 }
@@ -1347,5 +1352,189 @@ async fn un_numero_long_fige_par_l_ancien_rendu_est_servi_tel_quel(pool: MySqlPo
             .collect();
         assert!(bloc.iter().any(|t| t == "Rechnungsnummer:"), "{bloc:?}");
         assert!(bloc.iter().any(|t| t == NUMERO), "{bloc:?}");
+    }
+}
+
+// ============================================================
+// Lire sans figer (`?freeze=false`, Story 115-2a, #1713)
+// ============================================================
+
+async fn lire_pdf(
+    app: &TestApp,
+    token: &str,
+    methode: &str,
+    id: i64,
+    q: &str,
+) -> reqwest::Response {
+    app.client
+        .request(
+            methode.parse().unwrap(),
+            app.url(&format!("/api/v1/invoices/{id}/pdf{q}")),
+        )
+        .header("Authorization", format!("Bearer {token}"))
+        .send()
+        .await
+        .unwrap()
+}
+
+/// La facture, les fichiers du dossier (nom et contenu) et la dernière trace :
+/// ce qu'une lecture ne doit pas changer. Le contenu, et non le nombre : tue une
+/// lecture qui réécrirait un fichier altéré.
+async fn empreinte(
+    pool: &MySqlPool,
+    app: &TestApp,
+    s: &Seeded,
+    id: i64,
+) -> (String, Vec<(PathBuf, String)>, i64) {
+    let mut fichiers: Vec<_> = std::fs::read_dir(&app.documents)
+        .unwrap()
+        .map(|f| f.unwrap().path())
+        .map(|p| (p.clone(), sha256(&std::fs::read(&p).unwrap())))
+        .collect();
+    fichiers.sort();
+    let trace: i64 = sqlx::query_scalar("SELECT COALESCE(MAX(id), 0) FROM audit_log")
+        .fetch_one(pool)
+        .await
+        .unwrap();
+    (format!("{:?}", invoice(pool, s, id).await), fichiers, trace)
+}
+
+async fn annuler(pool: &MySqlPool, s: &Seeded, id: i64) {
+    credit_notes::create_credit_note(
+        pool,
+        NewCreditNote {
+            company_id: s.company_id,
+            invoice_id: id,
+            date: NaiveDate::from_ymd_opt(2026, 4, 20).unwrap(),
+        },
+        Acteur::utilisateur(s.admin_id),
+    )
+    .await
+    .unwrap();
+}
+
+/// AC1, AC2 — sans PDF, `freeze=false` refuse et n'écrit rien, `HEAD` compris :
+/// validée non figée, émise hors de Kesh, brouillon, annulée. Tue le paramètre
+/// ignoré, et un même refus pour tous.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn sans_figer_une_facture_sans_pdf_est_refusee_sans_rien_ecrire(pool: MySqlPool) {
+    let s = seed(&pool, None).await;
+    let app = spawn_app(pool.clone(), MockMailer::new(), unique_dir("documents")).await;
+    let token = login(&app, "admin", TEST_ADMIN_PASSWORD).await;
+    let non_figee = seed_invoice(&pool, &s, 1).await;
+    let externe = seed_invoice(&pool, &s, 1).await;
+    sqlx::query("UPDATE invoices SET pdf_origin = 'external' WHERE id = ?")
+        .bind(externe)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let brouillon = seed_invoice(&pool, &s, 1).await;
+    invoices::unvalidate(
+        &pool,
+        s.company_id,
+        brouillon,
+        Acteur::utilisateur(s.admin_id),
+        invoice(&pool, &s, brouillon).await.version,
+    )
+    .await
+    .unwrap();
+    let annulee = seed_invoice(&pool, &s, 1).await;
+    annuler(&pool, &s, annulee).await;
+
+    for (id, statut, code) in [
+        (non_figee, 409, "INVOICE_PDF_NOT_FROZEN"),
+        (externe, 409, "INVOICE_ORIGINAL_PDF_MISSING"),
+        (brouillon, 400, "INVOICE_NOT_VALIDATED"),
+        (annulee, 400, "INVOICE_NOT_VALIDATED"),
+    ] {
+        let avant = empreinte(&pool, &app, &s, id).await;
+        let r = lire_pdf(&app, &token, "HEAD", id, "?freeze=false").await;
+        assert_eq!(r.status(), statut, "HEAD, {code}");
+        let r = lire_pdf(&app, &token, "GET", id, "?freeze=false").await;
+        assert_eq!(r.status(), statut, "{code}");
+        assert_eq!(error_code(r).await, code);
+        assert_eq!(empreinte(&pool, &app, &s, id).await, avant, "{code}");
+    }
+}
+
+/// AC1, AC2 — un PDF figé se lit à l'octet près, facture validée puis annulée, par
+/// un Consultation et par une clé `read`, sans rien écrire. Tue `validated` exigé
+/// avant le PDF figé.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn sans_figer_un_pdf_fige_se_lit_a_tout_statut(pool: MySqlPool) {
+    let s = seed(&pool, None).await;
+    let id = seed_invoice(&pool, &s, 1).await;
+    seed_user(&pool, "lecteur", Role::Consultation, s.company_id).await;
+    let app = spawn_app(pool.clone(), MockMailer::new(), unique_dir("documents")).await;
+    let admin = login(&app, "admin", TEST_ADMIN_PASSWORD).await;
+    let lecteur = login(&app, "lecteur", ROLE_PASSWORD).await;
+    let r = app
+        .client
+        .post(app.url("/api/v1/settings/api-keys"))
+        .header("Authorization", format!("Bearer {admin}"))
+        .json(&json!({ "name": "lecture", "scope": "read" }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status(), 201);
+    let corps: serde_json::Value = r.json().await.unwrap();
+    let cle = corps["key"].as_str().unwrap().to_string();
+    let emis = pdf_bytes(&app, &admin, id).await;
+
+    for annulee in [false, true] {
+        if annulee {
+            annuler(&pool, &s, id).await;
+        }
+        // Le premier appel d'une clé pose sa date de dernier usage, hors de l'empreinte.
+        let avant = empreinte(&pool, &app, &s, id).await;
+        for jeton in [&admin, &lecteur, &cle] {
+            let r = lire_pdf(&app, jeton, "GET", id, "?freeze=false").await;
+            assert_eq!(r.status(), 200, "annulée : {annulee}");
+            assert_eq!(r.bytes().await.unwrap().to_vec(), emis);
+        }
+        assert_eq!(empreinte(&pool, &app, &s, id).await, avant);
+    }
+}
+
+/// AC1, AC2 — fichier perdu, puis altéré : les réponses du téléchargement, sans
+/// rien écrire. Tue « pas encore figé » rendu quand le fichier manque.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn sans_figer_un_fichier_perdu_ou_altere(pool: MySqlPool) {
+    let s = seed(&pool, None).await;
+    let id = seed_invoice(&pool, &s, 1).await;
+    let app = spawn_app(pool.clone(), MockMailer::new(), unique_dir("documents")).await;
+    let token = login(&app, "admin", TEST_ADMIN_PASSWORD).await;
+    pdf_bytes(&app, &token, id).await;
+    let fichier = frozen_file(&app, &invoice(&pool, &s, id).await);
+
+    std::fs::remove_file(&fichier).unwrap();
+    for (statut, code) in [(410, "INVOICE_PDF_GONE"), (500, "INTERNAL_ERROR")] {
+        let avant = empreinte(&pool, &app, &s, id).await;
+        let r = lire_pdf(&app, &token, "GET", id, "?freeze=false").await;
+        assert_eq!(r.status(), statut);
+        assert_eq!(error_code(r).await, code);
+        assert_eq!(empreinte(&pool, &app, &s, id).await, avant, "{code}");
+        std::fs::write(&fichier, b"%PDF-1.4 altere").unwrap();
+    }
+}
+
+/// AC1, AC3 — une valeur inconnue est refusée en JSON ; absent ou `true`, le
+/// premier téléchargement fige. Tue le défaut inversé.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn le_parametre_freeze_absent_vrai_ou_mal_forme(pool: MySqlPool) {
+    let s = seed(&pool, None).await;
+    let app = spawn_app(pool.clone(), MockMailer::new(), unique_dir("documents")).await;
+    let token = login(&app, "admin", TEST_ADMIN_PASSWORD).await;
+    let id = seed_invoice(&pool, &s, 1).await;
+    for q in ["?freeze=non", "?freeze=", "?freeze=false&freeze=false"] {
+        let r = lire_pdf(&app, &token, "GET", id, q).await;
+        assert_eq!(r.status(), 400, "{q}");
+        assert_eq!(error_code(r).await, "VALIDATION_ERROR", "{q}");
+    }
+    assert!(invoice(&pool, &s, id).await.pdf_sha256.is_none());
+    for q in ["", "?freeze=true"] {
+        let id = seed_invoice(&pool, &s, 1).await;
+        assert_eq!(lire_pdf(&app, &token, "GET", id, q).await.status(), 200);
+        assert!(invoice(&pool, &s, id).await.pdf_sha256.is_some(), "{q}");
     }
 }

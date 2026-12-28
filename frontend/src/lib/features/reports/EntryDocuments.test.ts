@@ -11,6 +11,11 @@ vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 	i18nMsg: (_k: string, fallback: string, args?: Record<string, string | number>) =>
 		fallback.replace(/\{ \$(\w+) \}/g, (_: string, k: string) => String(args?.[k] ?? '')),
 }));
+// Story 41-7 — le lecteur PDF est simulé : jsdom n'a ni canevas ni worker.
+vi.mock('$lib/features/imported-supplier-invoices/pdf-reader', () => ({
+	openPdf: () => fakePdf().opening,
+	refusalOf: () => 'unreadable',
+}));
 vi.mock('./reports.api', async (importOriginal) => ({
 	...(await importOriginal<typeof import('./reports.api')>()),
 	fetchEntryDocuments: vi.fn(),
@@ -31,6 +36,7 @@ vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 import * as api from './reports.api';
 import * as invoicesApi from '$lib/features/invoices/invoices.api';
 import * as nav from '$app/navigation';
+import { fakePdf, stubLayout } from '$lib/features/imported-supplier-invoices/pdf-test-doubles';
 import JournalReportView from './JournalReportView.svelte';
 import type { EntryDocument, JournalReportDto } from './reports.types';
 
@@ -82,6 +88,7 @@ function deferred<T>() {
 beforeEach(() => {
 	vi.clearAllMocks();
 	let n = 0;
+	stubLayout();
 	vi.spyOn(URL, 'createObjectURL').mockImplementation(() => `blob:doc-${++n}`);
 	vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
 	invoicePdf.mockImplementation(async () => new Blob(['%PDF'], { type: 'application/pdf' }));
@@ -89,6 +96,7 @@ beforeEach(() => {
 });
 afterEach(() => {
 	cleanup();
+	vi.unstubAllGlobals();
 	vi.restoreAllMocks();
 });
 
@@ -138,7 +146,7 @@ describe('EntryDocuments — le dialogue', () => {
 		expect(listDocs).toHaveBeenCalledTimes(1);
 		expect(listDocs).toHaveBeenCalledWith(70);
 		d.resolve([facture(42, 'F-1')]);
-		await r.findByTestId('document-preview-frame');
+		await r.findByTestId('document-preview-pdf');
 		expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Justificatifs de l'écriture n° 7");
 		expect(nav.goto).not.toHaveBeenCalled();
 	});
@@ -175,11 +183,26 @@ describe('EntryDocuments — le dialogue', () => {
 		expect(r.getByTestId('entry-documents-list').textContent).not.toContain('F-PREMIERE');
 	});
 
+	it('Story 41-7 — le dialogue règle la hauteur du bloc de l’aperçu PDF, avec et sans liste (mutation : `[&_iframe]` gardé)', async () => {
+		for (const [documents, hauteur] of [
+			[[facture(42, 'F-1')], '10rem'],
+			[[facture(42, 'F-1'), facture(43, 'F-2')], '17rem'],
+		] as const) {
+			listDocs.mockImplementation(async () => [...documents]);
+			const r = render(JournalReportView, { dto: journal() });
+			await fireEvent.click(r.getByTestId('journal-entry-documents-70'));
+			await r.findByTestId('document-preview-pdf');
+			expect(dialog()?.querySelector('[data-pdf-preview]')).not.toBeNull();
+			expect(dialog()?.className).toContain(`[&_[data-pdf-preview]]:h-[calc(85vh-${hauteur})]`);
+			r.unmount();
+		}
+	});
+
 	it('la liste est relue à chaque ouverture', async () => {
 		const r = render(JournalReportView, { dto: journal() });
 		for (let i = 0; i < 2; i++) {
 			await fireEvent.click(r.getByTestId('journal-entry-documents-70'));
-			await r.findByTestId('document-preview-frame');
+			await r.findByTestId('document-preview-pdf');
 			await fireEvent.click(r.getByTestId('entry-documents-close'));
 			await waitFor(() => expect(dialog()).toBeNull());
 		}
@@ -194,7 +217,7 @@ describe('EntryDocuments — le dialogue', () => {
 		// `fireEvent.click` ne donne pas le focus au bouton : sans le rendu explicite, bits-ui le rendrait à
 		// la première icône (l'élément actif avant l'ouverture).
 		await fireEvent.click(seconde);
-		await r.findByTestId('document-preview-frame');
+		await r.findByTestId('document-preview-pdf');
 		await fireEvent.click(r.getByTestId('entry-documents-close'));
 		await waitFor(() => expect(dialog()).toBeNull());
 		await waitFor(() => expect(document.activeElement).toBe(seconde));
@@ -206,7 +229,7 @@ describe('EntryDocuments — le dialogue', () => {
 		const seconde = r.getByTestId('journal-entry-documents-90');
 		premiere.focus();
 		await fireEvent.click(seconde);
-		await r.findByTestId('document-preview-frame');
+		await r.findByTestId('document-preview-pdf');
 		await fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
 		await waitFor(() => expect(dialog()).toBeNull());
 		await waitFor(() => expect(document.activeElement).toBe(seconde));
@@ -218,7 +241,7 @@ describe('EntryDocuments — le dialogue', () => {
 		const seconde = r.getByTestId('journal-entry-documents-90');
 		premiere.focus();
 		await fireEvent.click(seconde);
-		await r.findByTestId('document-preview-frame');
+		await r.findByTestId('document-preview-pdf');
 		const fond = document.querySelector('[data-slot="dialog-overlay"]') ?? document.body;
 		// bits-ui (`use-dismissable-layer.svelte.js`) : `pointerdown` hors du contenu, jugé par les
 		// coordonnées (`isClickTrulyOutside`, rectangle nul sous jsdom : un point positif est « dehors »),
@@ -234,7 +257,7 @@ describe('EntryDocuments — le dialogue', () => {
 		listDocs.mockImplementation(async () => [facture(42, 'F-1'), facture(43, 'F-2')]);
 		const r = render(JournalReportView, { dto: journal() });
 		await fireEvent.click(r.getByTestId('journal-entry-documents-70'));
-		await r.findByTestId('document-preview-frame');
+		await r.findByTestId('document-preview-pdf');
 		const autre = journal();
 		autre.journals[0].entries[0].entryNumber = 99;
 		await r.rerender({ dto: journal() });

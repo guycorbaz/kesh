@@ -16,11 +16,27 @@
  */
 
 import { resetVatRatesCache } from '$lib/features/vat-rates';
+import { reinitialiserActivites } from '$lib/features/vat-activities/vat-activities-store.svelte';
 import { apiHealth } from '$lib/shared/utils/api-health.svelte';
 // Story v0172-session (C-v0172s-26) — import statique : le cycle
 // `auth.svelte.ts` → `vat-rates` → `api-client.ts` → `auth.svelte.ts` existait
-// déjà ; aucun des modules n'emploie l'autre au niveau supérieur.
-import { tryRefresh } from '$lib/shared/utils/api-client';
+// déjà ; aucun des modules n'emploie l'autre au niveau supérieur. Story 86-2 : le
+// magasin des activités (`vat-activities.api` → `api-client.ts`) entre dans le même cycle,
+// sans emploi au niveau supérieur non plus.
+import { REQUEST_TIMEOUT_MS, tryRefresh } from '$lib/shared/utils/api-client';
+
+/**
+ * Story 86-2 (C-2-4, #2166) — vide les caches tenus par société : les taux de TVA et le magasin
+ * des activités. La société est celle de l'utilisateur (portée par son jeton) : une autre société
+ * n'entre dans un onglet que par un changement d'identité — `clearSession()`, `logout()`,
+ * `login()` d'un **autre** utilisateur, ou la diffusion `auth-change` d'un autre onglet (suivie
+ * d'un `hydrate()` qui lit `/me` sans passer par les deux premiers). Le `login()` du même
+ * utilisateur (renouvellement silencieux de la session) ne vide rien.
+ */
+function viderCachesDeSociete(): void {
+	resetVatRatesCache();
+	reinitialiserActivites();
+}
 
 /**
  * CR Pass 3 ECH3-M4 — `BroadcastChannel` singleton pour la synchronisation
@@ -88,6 +104,18 @@ let _rememberDevice = $state<boolean>(false);
  * d'inactivité ; il n'étend rien au serveur.
  */
 let _restoreHoldUntil: number | null = null;
+
+/**
+ * Story 120-5b (#903) — la fermeture pour inactivité est en cours dans cet onglet
+ * (non réactif). Posé par `session-idle` dès le début de la fermeture ; levé par
+ * `sessionIdle.start()`, et, puisqu'une session « rester connecté » ne démarre pas
+ * `sessionIdle`, par `login()` et par `hydrate()` quand `/me` rend une telle session.
+ * Jamais à la réception d'`auth-change` : une déconnexion émet le même message. **`clearSession()` ne le lève pas** : la course
+ * reviendrait entre l'effacement et le chargement de la page de connexion. Tant
+ * qu'il est posé, le client d'API ne renouvelle rien et n'annonce pas une session
+ * expirée (`api-client.ts`, `sharedRefresh`, `doRefresh`, `refreshTokens`).
+ */
+let _idleClosing = false;
 
 /**
  * Story v011-5 — flag « setup-required » set à `true` quand `/me` ou tout autre
@@ -188,6 +216,14 @@ export const authState = {
 		_restoreHoldUntil = null;
 	},
 
+	/** Story 120-5b (#903) — vrai pendant la fermeture pour inactivité de cet onglet. */
+	get idleClosing(): boolean {
+		return _idleClosing;
+	},
+	set idleClosing(value: boolean) {
+		_idleClosing = value;
+	},
+
 	/**
 	 * Set l'état authentifié depuis le body de réponse `/login` ou `/me`.
 	 * Le navigateur a déjà set les cookies HttpOnly via les headers Set-Cookie
@@ -203,7 +239,11 @@ export const authState = {
 	 * autres tabs resync via `hydrate()`.
 	 */
 	login(payload: LoginPayload, options?: { broadcast?: boolean }) {
+		// Story 86-2 (C-2-4, #2166) : une autre identité (ou aucune avant) vide les caches de
+		// société ; le renouvellement silencieux (même utilisateur) les garde.
+		if (_currentUser?.userId !== payload.userId) viderCachesDeSociete();
 		_hydrated = false;
+		_idleClosing = false; // Story 120-5b : une session neuve (`doRefresh` n'arrive pas ici drapeau posé)
 		_currentUser = {
 			userId: payload.userId,
 			username: payload.username,
@@ -258,7 +298,8 @@ export const authState = {
 			window.localStorage.removeItem(STORAGE_KEY_REFRESH_TOKEN);
 			window.localStorage.removeItem(STORAGE_KEY_EXPIRES_IN);
 		}
-		resetVatRatesCache();
+		// Story 86-2 (#2166) : les taux de TVA et les activités de la société.
+		viderCachesDeSociete();
 		// CR Pass 3 ECH3-M4 : broadcast cross-tab pour resync les autres tabs.
 		if (options?.broadcast !== false) {
 			authBroadcast?.postMessage({ type: 'auth-change' });
@@ -289,7 +330,8 @@ export const authState = {
 			window.localStorage.removeItem(STORAGE_KEY_REFRESH_TOKEN);
 			window.localStorage.removeItem(STORAGE_KEY_EXPIRES_IN);
 		}
-		resetVatRatesCache();
+		// Story 86-2 (#2166) : les taux de TVA et les activités de la société.
+		viderCachesDeSociete();
 		// CR Pass 3 ECH3-M4 : broadcast cross-tab pour resync les autres tabs.
 		authBroadcast?.postMessage({ type: 'auth-change' });
 	},
@@ -325,6 +367,10 @@ export const authState = {
 	 * pour éliminer la fenêtre XSS de migration pre-Story-10-5 → post-Story-10-5
 	 * (anciens tokens en localStorage volables jusqu'au prochain logout). 3 keys
 	 * purgées au boot de chaque session est negligible côté perf.
+	 *
+	 * Story 120-5b (#2288) — se termine toujours, une minute au plus : 30 s pour
+	 * `/me`, corps compris (abandonné au-delà : c'est une lecture), puis 30 s
+	 * d'attente du renouvellement (`tryRefresh`, qui, lui, n'est pas abandonné).
 	 */
 	async hydrate(): Promise<void> {
 		// Guard idempotence : éviter double-fetch concurrents /me.
@@ -357,8 +403,13 @@ export const authState = {
 			return;
 		}
 
+		const controller = new AbortController();
+		const deadline = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 		try {
-			const res = await fetch('/api/v1/auth/me', { credentials: 'include' });
+			const res = await fetch('/api/v1/auth/me', {
+				credentials: 'include',
+				signal: controller.signal,
+			});
 			if (res.ok) {
 				const body = (await res.json()) as {
 					userId: number;
@@ -400,6 +451,10 @@ export const authState = {
 					// Story 2067b (#2073) — la marque relue au rechargement et à
 					// chaque diffusion `auth-change` d'un autre onglet.
 					_rememberDevice = body.rememberDevice === true;
+					// Story 120-5b (#903) — un onglet qui se ferme suit une session
+					// ordinaire : celle-ci est donc une autre, ouverte ailleurs.
+					// `sessionIdle` ne démarre pas pour elle et ne lèverait pas le drapeau.
+					if (body.rememberDevice === true) _idleClosing = false;
 				}
 			} else if (res.status === 401) {
 				// CR Pass 3 ECH3-M1 — reset state si /me retourne 401 : couvre le
@@ -413,8 +468,11 @@ export const authState = {
 				// mutex du chemin 401, sans effacement ni redirection ni diffusion
 				// sur échec (`hooks.client.ts` appelle `hydrate()` sur toute page,
 				// `/login` comprise). Réussi, il a peuplé l'état par `/me`.
+				// Story 120-5b (#2288) — `null` : délai dépassé, issue inconnue. Une
+				// identité rétablie pendant l'attente (autre onglet) reste alors.
+				clearTimeout(deadline);
 				const refreshed = await tryRefresh();
-				if (!refreshed || authState.currentUser === null) {
+				if (refreshed === false || authState.currentUser === null) {
 					_currentUser = null;
 					_expiresIn = null;
 					_rememberDevice = false; // Story 2067b
@@ -466,6 +524,7 @@ export const authState = {
 			// de connexion muet sur lequel il ne peut rien faire.
 			apiHealth.setDegraded();
 		} finally {
+			clearTimeout(deadline);
 			_hydrated = true;
 		}
 	},
@@ -483,6 +542,9 @@ export const authState = {
  */
 authBroadcast?.addEventListener('message', (event) => {
 	if (event.data?.type === 'auth-change') {
+		// Story 86-2 (C-2-4, #2166) : l'identité a pu changer dans l'autre onglet — `hydrate()` lit
+		// `/me` sans passer par `clearSession()` ni `login()`, d'où la remise à zéro ici.
+		viderCachesDeSociete();
 		_hydrated = false;
 		// Re-déclenche hydrate asynchroniquement — pas besoin d'await ici,
 		// l'API reactive Svelte propagera la mise à jour du state aux callers.

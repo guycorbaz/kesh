@@ -12,6 +12,7 @@ vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 import BankImportList from './BankImportList.svelte';
 import { pinTimeZone } from '$lib/shared/utils/pin-time-zone.test-helper';
 import type { BankImportResponse } from './bank-import.types';
+import { NOM_TROMPEUR, expectNomLisible } from '$lib/shared/utils/nom-trompeur.test-helper';
 
 function imp(o: Partial<BankImportResponse>): BankImportResponse {
 	return {
@@ -68,5 +69,13 @@ describe('BankImportList — dates en forme suisse (v0172, #880)', () => {
 		expect(cells[0]).toBe('01.10.2026 02:00');
 		expect(cells[2]).toBe('01.09.2026 → 30.09.2026');
 		expect(container.textContent).not.toMatch(/2026-\d{2}-\d{2}/);
+	});
+});
+
+// Story 120-7a (#2284) — un ancien nom trompeur se lit dans l’ordre de ses caractères.
+describe('BankImportList — nom trompeur (Story 120-7a, #2284)', () => {
+	it('le nom du relevé (mutation : `isolateName` retiré)', () => {
+		const { getByTestId } = render(BankImportList, { props: { imports: [imp({ filename: NOM_TROMPEUR })] } });
+		expectNomLisible(getByTestId('bank-import-list-link').textContent);
 	});
 });

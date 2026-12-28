@@ -44,10 +44,14 @@
 	import type { JournalEntryDetailResponse, JournalEntryResponse } from './journal-entries.types';
 	import { patchLineAttributes } from './journal-entries.api';
 	import { lineAttributesRequest, linesOfEntry, refusedLineIndex } from './line-attributes';
-	import { entryCarriesCode, hasOwnershipGuard } from './line-attributes-offer';
+	import { entryCarriesCode, hasOwnershipGuard, isVatTransitionEntry } from './line-attributes-offer';
+	// Story 87-6a2 (AC-5) — une seule définition des libellés de rôle (Dev Notes : non retapés).
+	import { lineRoleLabel } from '$lib/features/vat-mode-transition/vat-mode-transition-labels';
 	// Sur un compte de TVA (rôle `tax`, différé compris), le sélecteur n'a pas de type de compte
 	// (C-82-2-34) : le code de la base, de vente ou d'achat, reste en tête.
-	import { applyCode, isVatAccountRole, isVatDeferredRole } from './vat-lines';
+	import { activiteDExportationOfferte, applyCode, isVatAccountRole, isVatDeferredRole } from './vat-lines';
+	import ExportActivitySelect from './ExportActivitySelect.svelte';
+	import { methodeTdfn } from '$lib/features/vat-settings/tdfn-method';
 
 	/** Le statut TVA de la date, quand la fiche l'a déjà lu pour le bouton (un seul appel). */
 	export type KnownVatStatus = { state: 'ok'; status: VatStatusResponse } | { state: 'error'; status: null };
@@ -142,6 +146,15 @@
 
 	/** La raison qui désactive les cellules de TVA, `null` si elles sont ouvertes par le verdict. */
 	const vatVerdictReason = $derived.by(() => {
+		// Story 87-3b (revue P1, L-1) — une écriture de transition TVA : son code ne se change pas
+		// (le serveur le refuse, `line_attributes.rs`, rang 5 bis) ; le libellé et les projets, si.
+		// Revue P2 (L-2) : une phrase propre à la cellule — le libellé et les projets se changent.
+		if (isVatTransitionEntry(entry)) {
+			return i18nMsg(
+				'journal-entries-line-attributes-vat-transition',
+				'Le code TVA d’une écriture de transition TVA (art. 106 OTVA) ne se change pas : une transition se défait par la contre-passation de ses écritures.'
+			);
+		}
 		const v = permission?.vatAttributes;
 		if (!v) return null;
 		if (v.verdict === 'refused') return v.cause ? freezeCauseLabel(v.cause) : adminOnly;
@@ -175,7 +188,7 @@
 	);
 	const statusNow = $derived(statusRead.state === 'ok' ? statusRead.status : null);
 	const vatMethod = $derived(statusNow?.subject ? (statusNow.setting?.method ?? null) : null);
-	const flatMethod = $derived(vatMethod === 'net_tax_rate' || vatMethod === 'flat_rate');
+	const flatMethod = $derived(methodeTdfn(vatMethod));
 	const codesReady = $derived(codes.etat === 'loaded');
 
 	/** La raison commune qui désactive toutes les cellules de code, `null` sinon. */
@@ -267,6 +280,47 @@
 		clearRefusals(index);
 	}
 
+	/** Story 86-3b (AC-10) — le champ « Activité » de la ligne est-il offert ? */
+	function offresActivite(line: LineDraft): boolean {
+		const v = line.vat;
+		if (!v || v.codeId === null) return false;
+		return activiteDExportationOfferte(
+			v.role,
+			codes.liste.find((c) => c.id === v.codeId),
+			flatMethod
+		);
+	}
+
+	/** Revue de code P1 (M1) — une activité posée reste affichée et retirable, même non offerte. */
+	function montreActivite(line: LineDraft): boolean {
+		return offresActivite(line) || (line.vat?.activityId ?? null) !== null;
+	}
+
+	/**
+	 * Passe ciblée P2 (M1) — l'activité posée n'est **certainement** plus admise : jugé seulement
+	 * quand le statut de la date est lu et la liste des codes chargée, le code de la ligne y figurant ;
+	 * en chargement ou après un échec de lecture, aucun signal.
+	 */
+	function activiteNonAdmise(line: LineDraft): boolean {
+		const v = line.vat;
+		if (!v || v.codeId === null || (v.activityId ?? null) === null) return false;
+		if (statusRead.state !== 'ok' || codes.etat !== 'loaded') return false;
+		// Passe ciblée P3 (L2), rétablie en P5 (M-1) : la liste de la date de l'écriture, jamais celle
+		// d'un rechargement échoué — et « Réessayer », depuis l'état `error`, relit la liste du **jour**
+		// (`recharger` : date en vol, sinon affichée, sinon Zurich), non celle de `initial.entryDate`.
+		if (codes.dernierEchec || codes.date !== initial.entryDate) return false;
+		if (!codes.liste.some((c) => c.id === v.codeId)) return false;
+		return !offresActivite(line);
+	}
+
+	/** Story 86-3b (AC-10) — pose ou retire l'activité de la ligne `index`. */
+	function setActivity(index: number, activityId: number | null) {
+		const v = lines[index].vat;
+		if (!v) return;
+		lines[index] = { ...lines[index], vat: { ...v, activityId } };
+		clearRefusals(index);
+	}
+
 	function setProject(index: number, e: Event) {
 		const v = (e.currentTarget as HTMLSelectElement).value;
 		lines[index] = { ...lines[index], projectId: v === '' ? null : Number(v) };
@@ -348,11 +402,20 @@
 			</Dialog.Title>
 		</Dialog.Header>
 
-		<p class="text-sm">
-			{i18nMsg(
-				'journal-entries-line-attributes-intro',
-				'Les comptes, les montants et la date ne changent pas : seuls le code TVA, la base déclarée, les comptes analytiques et le libellé se corrigent ici.'
-			)}
+		<p class="text-sm" data-testid="line-attributes-intro">
+			{#if isVatTransitionEntry(entry)}
+				<!-- Story 87-6a2 (AC-4) — une écriture de transition TVA : le code ne se change pas
+				     (`vatVerdictReason`), l'en-tête dit ce qui reste modifiable. -->
+				{i18nMsg(
+					'journal-entries-line-attributes-intro-vat-transition',
+					'Les comptes, les montants, la date et le code TVA d’une écriture de transition TVA ne changent pas : seuls le libellé et les comptes analytiques se corrigent ici.'
+				)}
+			{:else}
+				{i18nMsg(
+					'journal-entries-line-attributes-intro',
+					'Les comptes, les montants et la date ne changent pas : seuls le code TVA, la base déclarée, l’activité d’une exportation, les comptes analytiques et le libellé se corrigent ici.'
+				)}
+			{/if}
 		</p>
 
 		{#if (permission?.vatAttributes.verdict === 'needsAcknowledgement' || permission?.otherAttributes.verdict === 'needsAcknowledgement') && !isAdmin}
@@ -426,7 +489,9 @@
 							{#if line.vat && line.vat.codeId !== null}
 								<p class="pt-2 text-xs text-text-muted" data-testid="line-attributes-role-{line.uid}">
 									<!-- Le séparateur est une expression : une espace en fin de bloc `{#if}` est rognée. -->
-									{#if isTax}{i18nMsg('journal-entries-vat-role-tax', 'TVA')}{' · '}{/if}{i18nMsg(
+									<!-- Story 87-6a2 (AC-5) — le rôle de toute ligne codée, par `lineRoleLabel` : « TVA »,
+									     « TVA différée », « Base », « Base différée ». -->
+									{lineRoleLabel(line.vat.role ?? '')}{' · '}{i18nMsg(
 										'journal-entries-line-attributes-group',
 										'Groupe { $group }',
 										{ group: line.vat.group ?? '' }
@@ -450,6 +515,15 @@
 										data-testid="line-attributes-base-{line.uid}"
 									/>
 								</label>
+							{/if}
+							{#if montreActivite(line)}
+								<ExportActivitySelect
+									idPrefix="line-attributes-{line.uid}"
+									value={line.vat?.activityId ?? null}
+									nonAdmise={activiteNonAdmise(line)}
+									disabled={vatCellsReason !== null || submitting}
+									onchange={(a) => setActivity(i, a)}
+								/>
 							{/if}
 						{/if}
 						<div>

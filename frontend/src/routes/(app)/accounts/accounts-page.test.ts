@@ -51,13 +51,13 @@ vi.mock('$lib/features/accounts/accounts.api', () => ({
 	downloadAccountsExport: (format: 'pdf' | 'csv', includeArchived: boolean) =>
 		downloadExportMock(format, includeArchived),
 }));
-// Story 37-1 : la page lit la société (multi-devises) ; ici, une lecture qui
-// échoue laisse l'écran du mono-devise, celui que ces tests exercent.
+// Story 37-1 : la page lit la société (multi-devises) ; ici, une société au franc
+// seul : l'écran du mono-devise, celui que ces tests exercent, sans l'avis de #2134.
 const company = vi.hoisted(() => ({ reads: 0 }));
 vi.mock('$lib/features/settings/settings.api', () => ({
 	fetchCompanyCurrent: () => {
 		company.reads += 1;
-		return Promise.reject(new Error('non simulée'));
+		return Promise.resolve({ company: { multiCurrencyEnabled: false }, bankAccounts: [] });
 	},
 }));
 // Story 56-4 (AC-1) — le lien de chaque compte résout l'exercice du jour par la liste des exercices

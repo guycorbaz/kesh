@@ -94,6 +94,7 @@ fn tva(code_id: i64, role: VatLineRole, base: Option<Decimal>) -> LineVat {
         role,
         group: 1,
         base_amount: base,
+        activity_id: None,
     }
 }
 

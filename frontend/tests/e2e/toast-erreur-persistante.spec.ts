@@ -179,8 +179,6 @@ test('2. une réussite s’efface seule', async ({ page }) => {
 	const succes = page.locator('[data-sonner-toast][data-type="success"]');
 	await expect(succes).toHaveCount(1);
 	await expect(succes.locator('.sr-only')).toHaveCount(0);
-	// Écarter le pointeur : le survol suspend la minuterie (opening-balances.spec.ts).
-	await page.mouse.move(0, 0);
 	await attendreEntree(page, succes); // visible en entier sur la capture
 	await capture(page, '4-reussite-t0');
 	// attend la disparition d'un toast vu

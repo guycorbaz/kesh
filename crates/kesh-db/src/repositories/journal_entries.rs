@@ -86,6 +86,9 @@ use sqlx::{QueryBuilder, Row};
 use kesh_core::accounting::freezes::{
     self, EditPermission, EtatEcriture, FiscalYearFact, Gel, GelFacts, Gesture, LineAmounts,
 };
+use kesh_core::accounting::vat_form::{
+    EmpechementLigneNonServie, JugementLigneNonServie, RemedeLigneNonServie,
+};
 use kesh_core::listing::{SortBy, SortDirection};
 
 use crate::entities::audit_log::{Acteur, NewAuditLogEntry};
@@ -114,7 +117,8 @@ macro_rules! line_own_columns {
     () => {
         "jel.id, jel.entry_id, jel.account_id, jel.line_order, jel.debit, jel.credit, \
          jel.project_id, jel.lettering_key, jel.lettering_origin, jel.amount_currency, jel.exchange_rate, \
-         jel.rate_source, jel.vat_code_id, jel.vat_role, jel.vat_group, jel.vat_base_amount"
+         jel.rate_source, jel.vat_code_id, jel.vat_role, jel.vat_group, jel.vat_base_amount, \
+         jel.vat_activity_id"
     };
 }
 
@@ -208,13 +212,15 @@ async fn insert_lines(
         let vat_role = vat.map(|v| v.role.as_str());
         let vat_group = vat.map(|v| v.group);
         let vat_base_amount = vat.and_then(|v| v.base_amount);
+        // Story 86-3b (AC-2) — l'activité d'une ligne d'exportation.
+        let vat_activity_id = vat.and_then(|v| v.activity_id);
         match &line.foreign {
             None => {
                 sqlx::query(
                     "INSERT INTO journal_entry_lines \
                      (entry_id, account_id, line_order, debit, credit, project_id, \
-                      vat_code_id, vat_role, vat_group, vat_base_amount) \
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                      vat_code_id, vat_role, vat_group, vat_base_amount, vat_activity_id) \
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 )
                 .bind(entry_id)
                 .bind(line.account_id)
@@ -226,6 +232,7 @@ async fn insert_lines(
                 .bind(vat_role)
                 .bind(vat_group)
                 .bind(vat_base_amount)
+                .bind(vat_activity_id)
                 .execute(&mut **tx)
                 .await
                 .map_err(map_db_error)?;
@@ -241,8 +248,8 @@ async fn insert_lines(
                     "INSERT INTO journal_entry_lines \
                      (entry_id, account_id, line_order, debit, credit, project_id, \
                       amount_currency, exchange_rate, rate_source, \
-                      vat_code_id, vat_role, vat_group, vat_base_amount) \
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                      vat_code_id, vat_role, vat_group, vat_base_amount, vat_activity_id) \
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 )
                 .bind(entry_id)
                 .bind(line.account_id)
@@ -257,6 +264,7 @@ async fn insert_lines(
                 .bind(vat_role)
                 .bind(vat_group)
                 .bind(vat_base_amount)
+                .bind(vat_activity_id)
                 .execute(&mut **tx)
                 .await
                 .map_err(map_db_error)?;
@@ -1769,6 +1777,11 @@ fn line_snapshot_json(l: &JournalEntryLine) -> serde_json::Value {
         if let Some(base) = l.vat_base_amount {
             vat["baseAmount"] = serde_json::Value::String(base.to_string());
         }
+        // Story 86-3b (AC-6) : `activityId` seulement quand il est posé — l'audit
+        // d'une ligne sans activité reste identique à l'octet.
+        if let Some(activity_id) = l.vat_activity_id {
+            vat["activityId"] = activity_id.into();
+        }
         v["vat"] = vat;
     }
     v
@@ -1870,6 +1883,16 @@ pub async fn modification_guard(
             document_id,
             document_label,
         }));
+    }
+
+    // Story 87-3a (revue P4, M-1, D-18) — une écriture de transition convenu ↔
+    // reçu, ou sa contre-passation : elle ne se modifie ni ne se supprime.
+    if let Some(year) = super::vat_mode_transitions::annee_de_l_ecriture_de_transition_in(
+        &mut *conn, company_id, id,
+    )
+    .await?
+    {
+        return Ok(Some(ModificationGuard::VatTransitionEntry { year }));
     }
 
     let detached: Option<(i64, Option<String>, Option<String>)> = sqlx::query_as(&format!(
@@ -2564,12 +2587,15 @@ pub(crate) fn vat_columns_match(b: &JournalEntryLine, c: Option<&LineVat>) -> bo
                 && b.vat_role.is_none()
                 && b.vat_group.is_none()
                 && b.vat_base_amount.is_none()
+                && b.vat_activity_id.is_none()
         }
         Some(v) => {
             b.vat_code_id == Some(v.code_id)
                 && b.vat_role.as_deref() == Some(v.role.as_str())
                 && b.vat_group == Some(v.group)
                 && b.vat_base_amount == v.base_amount
+                // Story 86-3b (AC-5) : l'activité compte au « rien à faire ».
+                && b.vat_activity_id == v.activity_id
         }
     }
 }
@@ -3159,8 +3185,10 @@ pub async fn delete_by_id(
 
 /// Supprime une écriture dans une transaction fournie par l'appelant,
 /// **sans** BEGIN/COMMIT : verrou de l'écriture et de son exercice, gardes,
-/// instantané, audit `journal_entry.deleted`, `DELETE` (les lignes suivent par
-/// CASCADE). Permet à un autre repository de supprimer l'écriture liée dans la
+/// instantané, audit `journal_entry.deleted`, détachement des pièces jointes
+/// (`journal_entry_documents::detach_in_tx`, Story 41-3 : elles restent, avec le
+/// numéro, la date et le libellé de l'écriture), `DELETE` (les lignes suivent
+/// par CASCADE). Permet à un autre repository de supprimer l'écriture liée dans la
 /// MÊME transaction atomique (`invoices::unvalidate`).
 ///
 /// N'exécute **pas** de rollback en cas d'erreur (n'a qu'un `&mut` sur la tx) :
@@ -3444,6 +3472,13 @@ pub(crate) async fn delete_in_tx(
     )
     .await?;
 
+    // Étape 5-bis (Story 41-3, #235) : les pièces jointes survivent à
+    // l'écriture. Elles sont détachées ICI, avec le numéro, la date et le
+    // libellé lus à l'étape 4 sous le verrou ; la clé étrangère
+    // (`ON DELETE SET NULL`) les détacherait aussi, mais sans ce contexte. Quel
+    // que soit `enforce_ownership` : la dévalidation d'une facture en hérite.
+    super::journal_entry_documents::detach_in_tx(tx, &before_entry).await?;
+
     // Étape 6 : DELETE (les lignes suivent par CASCADE).
     sqlx::query("DELETE FROM journal_entries WHERE id = ?")
         .bind(id)
@@ -3502,7 +3537,7 @@ where
                 jel.project_id, jel.lettering_key, jel.lettering_origin, \
                 jel.amount_currency, jel.exchange_rate, jel.rate_source, \
                 jel.vat_code_id, jel.vat_role, jel.vat_group, jel.vat_base_amount, \
-                a.currency AS account_currency \
+                jel.vat_activity_id, a.currency AS account_currency \
          FROM journal_entry_lines jel \
          JOIN journal_entries je ON jel.entry_id = je.id \
          JOIN accounts a ON a.id = jel.account_id \
@@ -3709,6 +3744,32 @@ impl DocumentOwner {
 /// Taille d'une tranche de [`document_owners`] : une instruction par tranche.
 const DOCUMENT_OWNERS_BATCH: usize = 500;
 
+/// Story 86-9 (revue Pt2p4) — `FROM … WHERE` des contre-passations `r` de l'achat `p`
+/// d'une facture fournisseur **annulée**, datées du jour de l'achat (Story 63-1) : la
+/// même période, la même méthode, deux lignes qui se compensent. À compléter par
+/// `AND …` ; `r`, `p`, `sa`, `lp` et `lr` sont pris.
+///
+/// Revue Pt2p5 (M1) : les deux écritures doivent être encore **en miroir**, ligne pour
+/// ligne : à chaque position (`line_order`, unique dans l'écriture et gardé par la
+/// contre-passation), même compte, débit et crédit échangés, mêmes code, rôle, activité
+/// et base déclarée de TVA ; aucune ligne de plus d'un côté. Un
+/// recodage d'un seul côté rompt la compensation, et l'ancien message revient.
+const ANNULATION_DE_MEME_DATE: &str = "FROM journal_entries r \
+     JOIN journal_entries p ON p.id = r.reverses_entry_id AND p.company_id = r.company_id \
+     JOIN supplier_invoices sa ON sa.purchase_journal_entry_id = p.id \
+                              AND sa.company_id = p.company_id \
+     WHERE BINARY sa.status = 'cancelled' AND r.entry_date = p.entry_date \
+       AND NOT EXISTS (SELECT 1 FROM journal_entry_lines lp WHERE lp.entry_id = p.id \
+             AND NOT EXISTS (SELECT 1 FROM journal_entry_lines lr WHERE lr.entry_id = r.id \
+                   AND lr.line_order = lp.line_order AND lr.account_id = lp.account_id \
+                   AND lr.debit = lp.credit AND lr.credit = lp.debit \
+                   AND lr.vat_code_id <=> lp.vat_code_id AND lr.vat_role <=> lp.vat_role \
+                   AND lr.vat_activity_id <=> lp.vat_activity_id \
+                   AND lr.vat_base_amount <=> lp.vat_base_amount)) \
+       AND NOT EXISTS (SELECT 1 FROM journal_entry_lines lr WHERE lr.entry_id = r.id \
+             AND NOT EXISTS (SELECT 1 FROM journal_entry_lines lp WHERE lp.entry_id = p.id \
+                   AND lr.line_order = lp.line_order))";
+
 /// **La propriété d'un lot d'écritures** (Story 15-1b-0, D1) : pour chaque
 /// écriture du lot, les pièces qui la possèdent — facture, avoir, facture
 /// fournisseur, règlement, transaction bancaire, décompte de TVA (tva4b-1).
@@ -3861,6 +3922,232 @@ pub async fn document_owners(
         vecteur.sort_by_key(|o| o.kind);
     }
     Ok(owners)
+}
+
+/// Story 86-9 (revue P1 du point bloquant, H1 ; **provisoire**, à confirmer par le
+/// décideur TVA) — le geste que Kesh permet sur chaque écriture d'une ligne de TVA
+/// que la méthode de l'année ne compte pas :
+///
+/// - une écriture **sans pièce**, ni contre-passation ni contre-passée →
+///   [`RemedeLigneNonServie::EditEntry`] (`PUT`) ;
+/// - l'écriture d'une **facture client** qui se dévalide (mêmes empêchements que
+///   `invoices::unvalidate` : réglée, créditée, rappelée, envoyée, rapprochée) →
+///   `UnvalidateInvoice` ;
+/// - l'écriture d'**achat** d'une facture fournisseur validée, hors lot de paiement
+///   en cours et non rapprochée → `UnvalidateSupplierInvoice` ;
+/// - tout le reste, et toute écriture qu'un **gel sans levée ici** fige — exercice
+///   clos, exercice postérieur clos, décompte de TVA déposé — → `None`.
+///
+/// Avec le geste, **ce qui l'empêche ou le retient**
+/// ([`EmpechementLigneNonServie`], revue Pt2p2, M3), tous les faits et non le premier :
+/// l'écran les nomme.
+///
+/// ⚠️ Le verrou de période et le gel d'un compte **se lèvent** par un geste de
+/// l'utilisateur : ils ne changent pas le geste rendu, mais sont nommés à côté de
+/// lui. La marque de lettrage, que le refus nomme, ne l'est pas. Lecture **sans verrou**, en un nombre borné de requêtes : le
+/// geste, lui, tranche.
+pub async fn remedes_des_lignes_non_servies(
+    conn: &mut sqlx::MySqlConnection,
+    company_id: i64,
+    entry_ids: &[i64],
+) -> Result<std::collections::HashMap<i64, JugementLigneNonServie>, DbError> {
+    use EmpechementLigneNonServie as E;
+    use std::collections::{HashMap, HashSet};
+    let faits = screen_freeze_facts_many(&mut *conn, company_id, entry_ids).await?;
+    if faits.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let ids: Vec<i64> = faits.keys().copied().collect();
+    let owners = document_owners(&mut *conn, company_id, &ids).await?;
+    // Les paiements détachés d'une facture fournisseur annulée (cf.
+    // `modification_guard`) : jamais modifiables.
+    let mut figees: HashSet<i64> = sqlx::query_scalar::<_, Option<i64>>(&format!(
+        "SELECT CAST({DETACHED_SETTLEMENT_ENTRY} AS SIGNED) FROM {DETACHED_SETTLEMENT_TRACES} \
+           AND si.status = 'cancelled'"
+    ))
+    .bind(company_id)
+    .bind(company_id)
+    .fetch_all(&mut *conn)
+    .await
+    .map_err(map_db_error)?
+    .into_iter()
+    .flatten()
+    .collect();
+    // Ce qui empêche la pièce de l'écriture de repasser en brouillon.
+    let mut pieces: HashMap<i64, Vec<E>> = HashMap::new();
+    let mut achats: HashSet<i64> = HashSet::new();
+    for tranche in ids.chunks(DOCUMENT_OWNERS_BATCH) {
+        let liste = vec!["?"; tranche.len()].join(",");
+        // Une contre-passation, une écriture contre-passée, une réévaluation.
+        let figees_sql = format!(
+            "SELECT je.id FROM journal_entries je \
+             WHERE je.company_id = ? AND je.id IN ({liste}) \
+               AND (je.reverses_entry_id IS NOT NULL \
+                 OR EXISTS (SELECT 1 FROM journal_entries r \
+                            WHERE r.reverses_entry_id = je.id AND r.company_id = je.company_id) \
+                 OR EXISTS (SELECT 1 FROM journal_entry_lines l \
+                            WHERE l.entry_id = je.id AND BINARY l.rate_source = ?))"
+        );
+        let mut q = sqlx::query_scalar::<_, i64>(&figees_sql).bind(company_id);
+        for id in tranche {
+            q = q.bind(*id);
+        }
+        figees.extend(
+            q.bind(kesh_core::accounting::fx::RateProvenance::Revaluation.as_str())
+                .fetch_all(&mut *conn)
+                .await
+                .map_err(map_db_error)?,
+        );
+        // Les mêmes empêchements que `invoices::unvalidate`, plus la distinction
+        // d'un règlement qui s'annule et d'un solde qui ne s'annule pas (reste
+        // soldé, ou facture payée avant les lignes de règlement). Revue Pt2p3 (L3) :
+        // un règlement qui s'annule est « simple » s'il est le seul de la facture,
+        // unitaire (`journal_entry_line_id` nul). Revue Pt2p5 (L2) : seul le règlement
+        // groupé porte une ligne et partage son écriture avec d'autres factures ; un
+        // groupe d'une seule facture, admis avec un écart ou des frais de rappel, porte
+        // aussi sa ligne. La condition « l'écriture règle une autre facture », jamais
+        // vraie sans la première, est retirée.
+        let clients_sql = format!(
+            "SELECT i.journal_entry_id, i.paid_at IS NOT NULL, i.emailed_at IS NOT NULL, \
+                    EXISTS (SELECT 1 FROM credit_notes c WHERE c.invoice_id = i.id), \
+                    EXISTS (SELECT 1 FROM invoice_reminders m WHERE m.invoice_id = i.id), \
+                    EXISTS (SELECT 1 FROM invoice_settlements st WHERE st.invoice_id = i.id), \
+                    EXISTS (SELECT 1 FROM invoice_settlements st WHERE st.invoice_id = i.id \
+                              AND BINARY st.settlement_type = 'write_off'), \
+                    (SELECT COUNT(*) FROM invoice_settlements st WHERE st.invoice_id = i.id) = 1 \
+                    AND NOT EXISTS (SELECT 1 FROM invoice_settlements st \
+                                     WHERE st.invoice_id = i.id \
+                                       AND st.journal_entry_line_id IS NOT NULL) \
+               FROM invoices i \
+              WHERE i.company_id = ? AND i.journal_entry_id IN ({liste})"
+        );
+        let mut q =
+            sqlx::query_as::<_, (i64, bool, bool, bool, bool, bool, bool, bool)>(&clients_sql)
+                .bind(company_id);
+        for id in tranche {
+            q = q.bind(*id);
+        }
+        for (id, payee, envoyee, creditee, rappelee, reglee, soldee, simple) in
+            q.fetch_all(&mut *conn).await.map_err(map_db_error)?
+        {
+            let annulable = reglee && !soldee;
+            pieces.entry(id).or_default().extend(
+                [
+                    (envoyee, E::InvoiceEmailed),
+                    (creditee, E::InvoiceCredited),
+                    (rappelee, E::InvoiceReminded),
+                    (annulable && simple, E::InvoiceSettled),
+                    (annulable && !simple, E::InvoiceSettledJointly),
+                    (!annulable && (payee || reglee), E::InvoicePaid),
+                ]
+                .into_iter()
+                .filter_map(|(vrai, e)| vrai.then_some(e)),
+            );
+        }
+        let fournisseurs_sql = format!(
+            "SELECT s.purchase_journal_entry_id, BINARY s.status = 'paid', \
+                    BINARY s.status <> 'open' AND BINARY s.status <> 'paid', \
+                    EXISTS (SELECT 1 {} AND pbi.supplier_invoice_id = s.id), \
+                    BINARY s.status = 'cancelled' AND EXISTS (SELECT 1 {ANNULATION_DE_MEME_DATE} \
+                              AND p.id = s.purchase_journal_entry_id) \
+               FROM supplier_invoices s \
+              WHERE s.company_id = ? AND s.purchase_journal_entry_id IN ({liste})",
+            super::payment_batches::OPEN_BATCH_LINE_SQL
+        );
+        let mut q =
+            sqlx::query_as::<_, (i64, bool, bool, bool, bool)>(&fournisseurs_sql).bind(company_id);
+        for id in tranche {
+            q = q.bind(*id);
+        }
+        for (id, payee, annulee, en_lot, compensee) in
+            q.fetch_all(&mut *conn).await.map_err(map_db_error)?
+        {
+            achats.insert(id);
+            pieces.entry(id).or_default().extend(
+                [
+                    (payee, E::SupplierInvoicePaid),
+                    (annulee, E::EntryFixed),
+                    (en_lot, E::SupplierInvoiceInBatch),
+                    (compensee, E::SupplierInvoiceCancelled),
+                ]
+                .into_iter()
+                .filter_map(|(vrai, e)| vrai.then_some(e)),
+            );
+        }
+        // Revue Pt2p4 — la contre-passation de l'annulation d'une facture fournisseur,
+        // datée de l'achat (Story 63-1) : elle compense l'achat, non compté comme elle.
+        let annulations_sql = format!(
+            "SELECT r.id {ANNULATION_DE_MEME_DATE} \
+                AND r.company_id = ? AND r.id IN ({liste})"
+        );
+        let mut q = sqlx::query_scalar::<_, i64>(&annulations_sql).bind(company_id);
+        for id in tranche {
+            q = q.bind(*id);
+        }
+        for id in q.fetch_all(&mut *conn).await.map_err(map_db_error)? {
+            pieces
+                .entry(id)
+                .or_default()
+                .push(E::SupplierInvoiceCancelled);
+        }
+    }
+
+    Ok(faits
+        .into_iter()
+        .map(|(id, f)| {
+            let mut empechements = pieces.remove(&id).unwrap_or_default();
+            if figees.contains(&id) {
+                empechements.push(E::EntryFixed);
+            }
+            empechements.extend(f.permission().freezes.iter().map(|g| match g {
+                Gel::FiscalYearClosed { .. } | Gel::LaterFiscalYearClosed { .. } => {
+                    E::FiscalYearClosed
+                }
+                Gel::VatReturnFrozen { .. } | Gel::VatPeriodFiled { .. } => E::VatReturnFiled,
+                Gel::PeriodLocked { .. } => E::PeriodLocked,
+                Gel::AccountFrozenFull { .. } | Gel::AccountFrozenAmounts { .. } => {
+                    E::AccountFrozen
+                }
+            }));
+            let kinds: Vec<DocumentKind> = owners
+                .get(&id)
+                .map(|o| o.iter().map(|o| o.kind).collect())
+                .unwrap_or_default();
+            // La pièce dont l'écriture suit l'état. L'écriture de paiement d'une
+            // facture fournisseur, sans ligne lue ci-dessus, n'est pas l'achat.
+            let geste = match kinds.as_slice() {
+                [] => RemedeLigneNonServie::EditEntry,
+                k if k.contains(&DocumentKind::Invoice) => RemedeLigneNonServie::UnvalidateInvoice,
+                k if k.contains(&DocumentKind::SupplierInvoice) && achats.contains(&id) => {
+                    RemedeLigneNonServie::UnvalidateSupplierInvoice
+                }
+                _ => RemedeLigneNonServie::None,
+            };
+            if kinds.contains(&DocumentKind::BankTransaction) {
+                empechements.push(E::BankMatched);
+            }
+            if geste == RemedeLigneNonServie::None
+                && kinds.iter().any(|k| *k != DocumentKind::BankTransaction)
+            {
+                empechements.push(E::OtherDocument);
+            }
+            empechements.sort_unstable();
+            empechements.dedup();
+            let leve = |e: &E| matches!(e, E::PeriodLocked | E::AccountFrozen);
+            let remede = if empechements.iter().all(leve) {
+                geste
+            } else {
+                RemedeLigneNonServie::None
+            };
+            (
+                id,
+                JugementLigneNonServie {
+                    remede,
+                    empechements,
+                },
+            )
+        })
+        .collect())
 }
 
 /// Recense ce qui **empêche** de contre-passer une écriture (Story 24-4a, #380).
@@ -4058,7 +4345,7 @@ pub async fn reverse_in_tx(
     acteur: Acteur,
     dating: CancellationDating,
 ) -> Result<JournalEntryWithLines, DbError> {
-    reverse_in_tx_inner(tx, company_id, id, acteur, None, dating.into()).await
+    reverse_in_tx_inner(tx, company_id, id, acteur, None, dating.into(), None).await
 }
 
 /// Ce qu'un appelant a **qualité** pour lever quand il contre-passe l'écriture
@@ -4142,7 +4429,16 @@ pub async fn reverse_owned_in_tx(
     authority: ReversalAuthority,
     dating: CancellationDating,
 ) -> Result<JournalEntryWithLines, DbError> {
-    reverse_in_tx_inner(tx, company_id, id, acteur, Some(authority), dating.into()).await
+    reverse_in_tx_inner(
+        tx,
+        company_id,
+        id,
+        acteur,
+        Some(authority),
+        dating.into(),
+        None,
+    )
+    .await
 }
 
 /// La datation qu'une **annulation** choisit pour sa contre-passation — le type
@@ -4584,13 +4880,27 @@ pub async fn reverse_at_next_fiscal_year_start_in_tx(
         acteur,
         None,
         ReversalDating::NextFiscalYearStart,
+        None,
     )
     .await
 }
 
+/// Story 87-7a (AC-4, AC-6) — la contre-passation d'une écriture **de
+/// transition** : l'écriture nommée par l'audit, et si l'utilisateur a confirmé
+/// malgré les gestes faits depuis.
+#[derive(Debug, Clone, Copy)]
+struct ControleTransition<'a> {
+    ecriture: &'a super::vat_mode_transitions::EcritureNommee,
+    confirmee: bool,
+    /// L'écriture du règlement annulé, quand sa régularisation part avec lui : la
+    /// facture bouge dans le même geste, l'avis est sans objet.
+    reglement_annule: Option<i64>,
+}
+
 /// Une ligne de l'origine lue par la contre-passation : `(id, account_id,
 /// debit, credit, project_id, lettering_key, amount_currency, exchange_rate,
-/// rate_source, vat_code_id, vat_role, vat_group, vat_base_amount)` — Story
+/// rate_source, vat_code_id, vat_role, vat_group, vat_base_amount,
+/// vat_activity_id)` — Story
 /// 15-1a-ii (R6), Story 37-3a (AC-7 : les trois colonnes en devise, sans
 /// jointure — la devise suit le compte, inchangé), Story tva1-4a (AC-6 : les
 /// quatre colonnes de TVA, recopiées telles quelles).
@@ -4608,6 +4918,8 @@ type OriginLine = (
     Option<String>,
     Option<i16>,
     Option<Decimal>,
+    // Story 86-3b (AC-2) — l'activité d'une exportation, recopiée.
+    Option<i64>,
 );
 
 /// La contre-passation, **écrite une seule fois** (25-3-zero, 25-3-a-1).
@@ -4722,6 +5034,7 @@ async fn reverse_in_tx_inner(
     acteur: Acteur,
     authority: Option<ReversalAuthority>,
     dating: ReversalDating,
+    transition: Option<ControleTransition<'_>>,
 ) -> Result<JournalEntryWithLines, DbError> {
     // (1) Verrou sur l'origine, puis recensement des empêchements. La fin de
     // l'exercice de l'origine (`fy.end_date`) est lue par la MÊME requête — mêmes
@@ -4816,6 +5129,17 @@ async fn reverse_in_tx_inner(
         });
     }
 
+    // (1-ter) Story 87-7a (AC-2) — une écriture de transition ne se
+    // contre-passe pas dans l'exercice suivant ; après le recensement : sa
+    // contre-passation, ou une écriture déjà contre-passée, garde son motif.
+    if dating == ReversalDating::NextFiscalYearStart
+        && super::vat_mode_transitions::ecriture_nommee_in(tx, company_id, id)
+            .await?
+            .is_some()
+    {
+        return Err(DbError::VatTransitionEntryOwnDate);
+    }
+
     // (2) Lignes de l'origine, dans l'ordre CONTRACTUEL, inversées D ↔ C.
     //
     // ⛔ `ORDER BY line_order` et non `id` : `uq_jel_entry_order` fait de
@@ -4832,7 +5156,7 @@ async fn reverse_in_tx_inner(
     let origin_lines: Vec<OriginLine> = sqlx::query_as(
         "SELECT id, account_id, debit, credit, project_id, lettering_key, \
                 amount_currency, exchange_rate, rate_source, \
-                vat_code_id, vat_role, vat_group, vat_base_amount \
+                vat_code_id, vat_role, vat_group, vat_base_amount, vat_activity_id \
          FROM journal_entry_lines WHERE entry_id = ? ORDER BY line_order FOR UPDATE",
     )
     .bind(id)
@@ -4878,6 +5202,7 @@ async fn reverse_in_tx_inner(
         vat_role,
         vat_group,
         vat_base_amount,
+        vat_activity_id,
     ) in &origin_lines
     {
         let foreign = match (amount, rate, source) {
@@ -4901,6 +5226,9 @@ async fn reverse_in_tx_inner(
                 role: role.parse().map_err(DbError::Invariant)?,
                 group: *group,
                 base_amount: *vat_base_amount,
+                // Story 86-3b (AC-2) : la contre-passation annule la ligne,
+                // part de l'activité comprise.
+                activity_id: *vat_activity_id,
             }),
             _ => {
                 return Err(DbError::Invariant(
@@ -5003,6 +5331,22 @@ async fn reverse_in_tx_inner(
         }
     };
 
+    // (4-bis) Story 87-7a (AC-4, AC-6) — la pièce de la transition a bougé
+    // depuis : refus levé par la confirmation, dont l'audit garde les faits.
+    // Après l'exercice de l'origine, avant les gels et la période déposée (et
+    // avant `LATER_FISCAL_YEAR_CLOSED`), que la création oppose.
+    let depuis = match transition {
+        Some(t) if t.reglement_annule.is_none() => {
+            super::vat_mode_transitions::gestes_depuis_in(tx, company_id, t.ecriture).await?
+        }
+        _ => None,
+    };
+    if let (Some(d), Some(t)) = (&depuis, transition)
+        && !t.confirmee
+    {
+        return Err(DbError::VatTransitionEntrySettled(Box::new(d.clone())));
+    }
+
     // Le nom de l'exercice DE L'ORIGINE lève l'ambiguïté du numéro, qui
     // REPART À 1 à chaque exercice. Celui de la contre-passation
     // n'apprendrait rien.
@@ -5043,7 +5387,7 @@ async fn reverse_in_tx_inner(
     // site indirect pour `audit_label_registry.rs`. Seuls les détails diffèrent :
     // le chemin du jour garde son JSON octet pour octet (T-b2), le chemin neuf
     // y ajoute sa datation (Story 29-1b, AC11).
-    let details = match dating {
+    let mut details = match dating {
         ReversalDating::Today(_) => serde_json::json!({
             "reversalJournalEntryId": created.entry.id,
         }),
@@ -5057,6 +5401,17 @@ async fn reverse_in_tx_inner(
             "dating": "originDate",
         }),
     };
+    // Story 87-7a (AC-7) — les faits que l'utilisateur a confirmés ; sans objet,
+    // le JSON est inchangé.
+    if let (Some(d), Some(o)) = (&depuis, details.as_object_mut()) {
+        o.insert("settledTransitionAcknowledged".into(), d.details());
+    }
+    if let (Some(reglement), Some(o)) = (
+        transition.and_then(|t| t.reglement_annule),
+        details.as_object_mut(),
+    ) {
+        o.insert("cancelledSettlementEntryId".into(), reglement.into());
+    }
     audit_log::insert_in_tx(
         tx,
         NewAuditLogEntry::par(
@@ -5139,11 +5494,8 @@ async fn reverse_in_tx_inner(
     Ok(created)
 }
 
-/// Contre-passe une écriture, transaction comprise.
-///
-/// ⚠️ **Mince enveloppement de [`reverse_in_tx`], qui porte toute la logique**
-/// (Story 25-3-zero) : `BEGIN`, appel, `COMMIT`. Rien ne doit revenir ici —
-/// sinon les appelants transactionnels ne l'auraient pas.
+/// Contre-passe une écriture, transaction comprise : [`reverse_confirmed`] sans
+/// confirmation.
 pub async fn reverse(
     pool: &MySqlPool,
     company_id: i64,
@@ -5151,16 +5503,51 @@ pub async fn reverse(
     acteur: Acteur,
     aujourd_hui: NaiveDate,
 ) -> Result<JournalEntryWithLines, DbError> {
+    reverse_confirmed(pool, company_id, id, acteur, aujourd_hui, false).await
+}
+
+/// Contre-passe une écriture, transaction comprise.
+///
+/// ⚠️ **Mince enveloppement de [`reverse_in_tx`], qui porte toute la logique**
+/// (Story 25-3-zero) : `BEGIN`, appel, `COMMIT`. Rien ne doit revenir ici —
+/// sinon les appelants transactionnels ne l'auraient pas.
+///
+/// **Sauf pour une écriture de transition TVA** (Story 87-7a), que seul ce chemin
+/// atteint : elle se contre-passe à **sa** date, la pièce verrouillée en première
+/// instruction et sa version incrémentée ([`reverse_transition_in_tx`]).
+/// `confirmee` : `acknowledgeSettledTransition` ; sans effet sur toute autre
+/// écriture. La recherche se fait **avant** `BEGIN`, sur une connexion rendue
+/// avant d'ouvrir la transaction : une lecture dans la transaction figerait son
+/// instantané avant le verrou de la pièce. L'audit qui nomme l'écriture ne change
+/// plus : rien n'est à relire sous verrou.
+pub async fn reverse_confirmed(
+    pool: &MySqlPool,
+    company_id: i64,
+    id: i64,
+    acteur: Acteur,
+    aujourd_hui: NaiveDate,
+    confirmee: bool,
+) -> Result<JournalEntryWithLines, DbError> {
+    let nommee = {
+        let mut conn = pool.acquire().await.map_err(map_db_error)?;
+        super::vat_mode_transitions::ecriture_nommee_in(&mut conn, company_id, id).await?
+    };
     let mut tx = pool.begin().await.map_err(map_db_error)?;
-    match reverse_in_tx(
-        &mut tx,
-        company_id,
-        id,
-        acteur,
-        CancellationDating::Today(aujourd_hui),
-    )
-    .await
-    {
+    let resultat = match &nommee {
+        Some(ecriture) => {
+            let transition = ControleTransition {
+                ecriture,
+                confirmee,
+                reglement_annule: None,
+            };
+            reverse_transition_in_tx(&mut tx, company_id, acteur, transition).await
+        }
+        None => {
+            let today = CancellationDating::Today(aujourd_hui);
+            reverse_in_tx(&mut tx, company_id, id, acteur, today).await
+        }
+    };
+    match resultat {
         Ok(created) => {
             tx.commit().await.map_err(map_db_error)?;
             Ok(created)
@@ -5170,6 +5557,92 @@ pub async fn reverse(
             Err(e)
         }
     }
+}
+
+/// Story 87-7a (AC-1, AC-5) — la contre-passation d'une écriture de transition :
+/// verrou de la pièce, **première instruction** de la transaction ;
+/// contre-passation à la date de l'origine, avec l'avis, de l'écriture et de celles
+/// de la même confirmation sur la pièce, chacune à sa date ; version de la pièce
+/// incrémentée. `VatPeriodFiled` y prend son texte propre.
+async fn reverse_transition_in_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
+    company_id: i64,
+    acteur: Acteur,
+    transition: ControleTransition<'_>,
+) -> Result<JournalEntryWithLines, DbError> {
+    let piece = transition.ecriture.piece;
+    super::vat_mode_transitions::verrouiller_la_piece_in(tx, company_id, piece).await?;
+    let id = transition.ecriture.journal_entry_id;
+    let created = reverse_a_sa_date_in_tx(tx, company_id, id, acteur, transition).await?;
+    // Le reste du groupe : la correction du 1er janvier ne se défait pas sans ses
+    // régularisations, ni l'inverse. L'avis a porté sur le groupe entier ; une
+    // régularisation déjà contre-passée avec son règlement n'est plus vivante.
+    let autres =
+        super::vat_mode_transitions::groupe_vivant_in(tx, company_id, transition.ecriture).await?;
+    let confirmee = ControleTransition {
+        confirmee: true,
+        ..transition
+    };
+    for autre in autres {
+        reverse_a_sa_date_in_tx(tx, company_id, autre, acteur, confirmee).await?;
+    }
+    super::vat_mode_transitions::incrementer_la_version_in(tx, company_id, piece).await?;
+    Ok(created)
+}
+
+/// Contre-passe la régularisation `ecriture` avec le règlement qu'elle suivait
+/// (`settlement_entry_id`), dans la transaction de l'annulation, à sa date. L'audit
+/// `journal_entry.reversed` nomme le règlement (`cancelledSettlementEntryId`).
+pub(crate) async fn reverse_regularisation_in_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
+    company_id: i64,
+    acteur: Acteur,
+    ecriture: &super::vat_mode_transitions::EcritureNommee,
+    settlement_entry_id: i64,
+) -> Result<JournalEntryWithLines, DbError> {
+    let transition = ControleTransition {
+        ecriture,
+        confirmee: false,
+        reglement_annule: Some(settlement_entry_id),
+    };
+    let id = ecriture.journal_entry_id;
+    reverse_a_sa_date_in_tx(tx, company_id, id, acteur, transition).await
+}
+
+/// La contre-passation, à **sa** date, de l'écriture de transition `id`.
+/// `VatPeriodFiled` y prend le texte des transitions, sauf pour une régularisation
+/// qui part avec son règlement : le refus est alors celui de l'annulation.
+async fn reverse_a_sa_date_in_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
+    company_id: i64,
+    id: i64,
+    acteur: Acteur,
+    transition: ControleTransition<'_>,
+) -> Result<JournalEntryWithLines, DbError> {
+    reverse_in_tx_inner(
+        tx,
+        company_id,
+        id,
+        acteur,
+        None,
+        ReversalDating::OriginDate,
+        Some(transition),
+    )
+    .await
+    .map_err(|e| match e {
+        DbError::VatPeriodFiled {
+            vat_return_id,
+            period_start,
+            period_end,
+            attempted,
+        } if transition.reglement_annule.is_none() => DbError::VatTransitionPeriodFiled {
+            vat_return_id,
+            period_start,
+            period_end,
+            attempted,
+        },
+        autre => autre,
+    })
 }
 
 /// Contre-passe une écriture au premier jour de l'exercice suivant,

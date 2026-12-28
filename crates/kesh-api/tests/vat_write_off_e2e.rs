@@ -161,8 +161,10 @@ async fn facture(m: &M, date: &str, lignes: &[LigneFacture<'_>]) -> (i64, i64) {
     .await;
     assert_eq!(s, 201, "facture : {f}");
     let id = f["id"].as_i64().unwrap();
-    // Fusion de l'Epic 85 : la route exige un code TVA par ligne (85-4b) ; ces factures
-    // sont NON codées par construction (#2167), d'où la validation sans codes du montage.
+    // Reprise de la 0.28.0 dans la branche des documents codés : une facture non
+    // codée (d'avant l'Epic 85) ne se valide plus dans une année servie
+    // (`VAT_CODE_REQUIRED`) ; elle se valide sans codes, comme dans les autres
+    // tests de recodage (Story 85-4a), puis l'écriture de vente est recodée.
     valider_sans_codes(
         &m.c.pool,
         m.c.seeded.company_id,
@@ -793,14 +795,19 @@ async fn t7_ter_annee_du_solde_en_tdfn_repli(pool: MySqlPool) {
 
 /// T7 quater (revue de l'Epic 85, garde « Servi » ; AC-1 b, AC-6) — document
 /// **non codé** dont l'écriture de vente est recodée, l'année 2025 passée en
-/// méthode effective à **contre-prestations reçues** (non servie) avant le
-/// solde : le solde ne reprend pas les codes de la vente (repli) et porte
-/// l'avertissement `origin_not_coded`.
+/// méthode effective à **contre-prestations reçues** avant le solde. Depuis
+/// 87-1a (AC-8), cette année est **servie** : le solde reprend les codes de la
+/// vente, au rôle `tax` (la facture, écrite en convenu, n'a aucun différé), sans
+/// avertissement — la v0.29.0, où elle ne l'était pas, attendait le repli et
+/// `origin_not_coded`. Le repli d'une année non servie reste tenu par
+/// `t7_ter_annee_du_solde_en_tdfn_repli` — qui tient le **repli**, non la garde
+/// `servi` : hors année servie, les contrôles de fond (rangs 3 et 5) replient
+/// déjà (Story 87-6a1, AC-7). Ce test est le témoin positif de la garde : la
+/// mutation `servi = false` le fait rougir.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
-async fn t7_quater_annee_non_servie_repli_avec_avertissement(pool: MySqlPool) {
+async fn t7_quater_annee_en_contre_prestations_recues_servie(pool: MySqlPool) {
     let m = monter(&pool).await;
     let (id, _) = facture_recodee(&m).await;
-    regler(&m, id, "1614.60", "2025-03-01").await;
     sqlx::query(
         "UPDATE vat_years SET consideration = 'received', received_authorized_on = ?, \
          afc_reference = 'Décision fictive' WHERE company_id = ? AND year = 2025",
@@ -810,14 +817,182 @@ async fn t7_quater_annee_non_servie_repli_avec_avertissement(pool: MySqlPool) {
     .execute(&pool)
     .await
     .unwrap();
+    regler(&m, id, "1614.60", "2025-03-01").await;
     let (s, b) = solder(&m, id, "discount", "2025-05-12").await;
+    assert_eq!(s, 200, "solde : {b}");
+    assert_eq!(b["warnings"], json!([]), "{b}");
+    let e = ecriture_lue(&m.c, b["journalEntryId"].as_i64().unwrap()).await;
+    assert_eq!(
+        lignes_de(&e),
+        vec![
+            sans_code(m.compte("4000"), dec!(170.00), dec!(0)),
+            tva_codee(&m.c, dec!(8.10), m.normal, 1, dec!(100.00)),
+            tva_codee(&m.c, dec!(1.30), m.reduit, 2, dec!(50.00)),
+            sans_code(m.compte("1100"), dec!(0), dec!(179.40)),
+        ]
+    );
+}
+
+/// T7 sexies (jonction des Epics 86 et 87) — le témoin **non servi** : vente de
+/// 2025 recodée, l'année 2026 réglée en **TDFN selon les contre-prestations
+/// reçues**, la seule combinaison d'une année réglée en TDFN que Kesh ne sert
+/// pas ; escompte du reste le 10 février 2026 : repli sans code. L'étape 1
+/// (document non codé) conclut d'abord et n'avertit qu'en méthode effective.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn t7_sexies_annee_du_solde_en_tdfn_recue_non_servie_repli(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let mut tx = pool.begin().await.unwrap();
+    kesh_db::repositories::vat_settings::create_year_in_tx(
+        &mut tx,
+        m.c.seeded.company_id,
+        &kesh_core::accounting::vat_settings::ReglageAnnee {
+            year: 2026,
+            method: kesh_core::accounting::vat_codes::VatMethod::NetTaxRate,
+            periodicity: kesh_core::accounting::vat_settings::VatPeriodicity::HalfYearly,
+            consideration: kesh_core::accounting::vat_settings::VatConsideration::Received,
+            received_authorized_on: Some(d(2025, 12, 1)),
+            afc_reference: Some("Décision fictive".into()),
+            prices_include_vat: false,
+            round_payable_to_5ct: false,
+        },
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    let (id, _) = facture_recodee(&m).await;
+    regler(&m, id, "1614.60", "2025-03-01").await;
+    let (s, b) = solder(&m, id, "discount", "2026-02-10").await;
+    assert_eq!(s, 200, "solde : {b}");
+    assert_eq!(b["warnings"], json!([]), "{b}");
+    let e = ecriture_lue(&m.c, b["journalEntryId"].as_i64().unwrap()).await;
+    assert_eq!(lignes_de(&e), repli_t1(&m));
+}
+
+/// Reprise de la v0.29.0 (règle a du solde) — solde **sans ventilation** : aucune
+/// base non nulle au prorata, mais une TVA non nulle, ce qu'admet un taux de la
+/// société de plus de 50 % sur des bases de moins d'un centime. L'année du solde
+/// n'est pas servie (TDFN selon les contre-prestations reçues, la méthode
+/// effective en reçu l'étant depuis 87-1a) : le repli reste sans code, même si
+/// l'écriture de vente est recodée. À la main : 0.0056 à 90 %
+/// et 0.0056 à 95 % (TVA 0.01 à chaque taux), TTC 0.0312 ; réglé 0.01, reste
+/// 0.0212 ; à chaque taux, base 0.0056 × 0.0212 / 0.0312 = 0.0038 → 0.00 et TVA
+/// 0.01 × 0.0212 / 0.0312 = 0.0068 → 0.01 ; fraction de centime 0.0012.
+/// Le recodage de #2167 ne se décide qu'avec une ventilation : recoder ce repli
+/// rendait un `500` avant la jonction des Epics 86 et 87.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn solde_sans_ventilation_jamais_recode_en_annee_non_servie(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    for (categorie, taux) in [("fictif-a", "90.00"), ("fictif-b", "95.00")] {
+        let (s, b) = envoyer(
+            &m.c,
+            Method::POST,
+            "/api/v1/vat-rates",
+            json!({ "category": categorie, "rate": taux, "validFrom": "2020-01-01" }),
+        )
+        .await;
+        assert_eq!(s, 201, "taux : {b}");
+    }
+    let ventes = m.compte("3000");
+    let (id, vente) = facture(
+        &m,
+        "2025-02-10",
+        &[
+            ("0.0056", "90.00", ventes),
+            ("0.0056", "95.00", m.produit_reduit),
+        ],
+    )
+    .await;
+    // Les deux lignes de TVA ont le même crédit : elles se désignent par leur
+    // rang, non par `recoder` (compte et montant).
+    let e = ecriture_lue(&m.c, vente).await;
+    let tva: Vec<Value> = e["lines"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|l| l["accountId"] == json!(m.c.tva_due))
+        .map(|l| l["id"].clone())
+        .collect();
+    assert_eq!(tva.len(), 2, "une ligne de TVA par taux : {e}");
+    let (s, b) = envoyer(
+        &m.c,
+        Method::PATCH,
+        &format!("/api/v1/journal-entries/{vente}/line-attributes"),
+        json!({ "version": e["version"], "lines": [
+            { "lineId": ligne_au_credit(&e, ventes, "0.0056"), "vat": vat(m.normal, "base", 1) },
+            { "lineId": tva[0], "vat": vat(m.normal, "tax", 1) },
+            { "lineId": ligne_au_credit(&e, m.produit_reduit, "0.0056"),
+              "vat": vat(m.reduit, "base", 2) },
+            { "lineId": tva[1], "vat": vat(m.reduit, "tax", 2) },
+        ] }),
+    )
+    .await;
+    assert_eq!(s, 200, "recodage : {b}");
+    sqlx::query(
+        "UPDATE vat_years SET method = 'net_tax_rate', periodicity = 'half_yearly', \
+         consideration = 'received', received_authorized_on = ?, \
+         afc_reference = 'Décision fictive' WHERE company_id = ? AND year = 2025",
+    )
+    .bind(d(2024, 12, 1))
+    .bind(m.c.seeded.company_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    regler(&m, id, "0.01", "2025-03-01").await;
+    let e = solder_ok(&m, id, "discount", "2025-05-12").await;
+    let tva: Vec<LigneLue> = lignes_de(&e)
+        .into_iter()
+        .filter(|l| l.0 == m.c.tva_due)
+        .collect();
+    assert_eq!(
+        tva,
+        vec![sans_code(m.c.tva_due, dec!(0.01), Decimal::ZERO); 2],
+        "TVA corrigée sans code : {e}"
+    );
+}
+
+/// T7 quinquies (Story 86-9, R-9a : passe ciblée du correctif M1 de la reprise
+/// de la 0.28.0, LOW-1) — vente de 2025 **à TVA séparée** sur une facture non
+/// codée, recodée taux par taux, puis l'année 2026 réglée en **TDFN** ;
+/// escompte du reste le 10 février 2026. L'année du solde est servie par la
+/// TDFN (`ServiParTdfn`), non `Servi` : le repli de #2167 ne se code pas, et
+/// l'étape 0 de la décision (86-4a, cas b) garde son avertissement
+/// `sale_method_differs` (méthode de la date `net_tax_rate`, vente
+/// `separate_vat`), que T7 ter ne lit pas. Attendus à la main : l'écriture du
+/// repli de T1 (sans code), un seul avertissement. ⚠️ Ce test ne distingue pas
+/// l'état d'avant M1 : en TDFN, le repli codé se replie déjà de lui-même (ligne
+/// de TVA refusée, rang 5) ; il fixe le résultat, non la borne « année servie ».
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn t7_quinquies_annee_du_solde_en_tdfn_garde_sale_method_differs(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let mut tx = pool.begin().await.unwrap();
+    kesh_db::repositories::vat_settings::create_year_in_tx(
+        &mut tx,
+        m.c.seeded.company_id,
+        &kesh_core::accounting::vat_settings::ReglageAnnee {
+            year: 2026,
+            method: kesh_core::accounting::vat_codes::VatMethod::NetTaxRate,
+            periodicity: kesh_core::accounting::vat_settings::VatPeriodicity::HalfYearly,
+            consideration: kesh_core::accounting::vat_settings::VatConsideration::Agreed,
+            received_authorized_on: None,
+            afc_reference: None,
+            prices_include_vat: false,
+            round_payable_to_5ct: false,
+        },
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    let (id, _) = facture_recodee(&m).await;
+    regler(&m, id, "1614.60", "2025-03-01").await;
+    let (s, b) = solder(&m, id, "discount", "2026-02-10").await;
     assert_eq!(s, 200, "solde : {b}");
     assert_eq!(
         b["warnings"],
-        json!([{ "code": "VAT_DOCUMENT_NOT_CODED", "details": { "reason": "origin_not_coded" } }])
+        json!([{ "code": "VAT_DOCUMENT_NOT_CODED", "details": {
+            "reason": "sale_method_differs", "documentMethod": "net_tax_rate",
+            "saleForm": "separate_vat", "invoiceId": id } }]),
+        "{b}"
     );
-    let e = ecriture_lue(&m.c, b["journalEntryId"].as_i64().unwrap()).await;
-    assert_eq!(lignes_de(&e), repli_t1(&m));
 }
 
 /// T8 (AC-5, AC-1 c) — le T2 est déposé **avant** le solde, daté du T2 : `200`,

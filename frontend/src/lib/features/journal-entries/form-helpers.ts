@@ -90,6 +90,8 @@ export function lineResponseToDraft(line: JournalEntryLineResponse): LineDraft {
 			source: 'read',
 			provenance: null,
 			storedCodeId: line.vat.codeId,
+			// Story 86-3b : l'activité relue, renvoyée telle quelle au `PUT`.
+			activityId: line.vat.activityId ?? null,
 		};
 	}
 	return draft;

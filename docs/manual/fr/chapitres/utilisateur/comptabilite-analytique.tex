@@ -184,6 +184,7 @@ Une facture client déjà validée peut changer de compte analytique, même pay�
 
 \begin{itemize}
     \item Le bouton paraît sur une facture client validée, payée ou annulée. Le compte d'un brouillon se corrige dans son formulaire. % R025
+    \item Si la liste des comptes analytiques n'a pas pu être lue, un clic sur le bouton la relit. En cas de nouvel échec, Kesh le dit et la fenêtre ne s'ouvre pas.
     \item Une facture fournisseur n'a pas ce bouton. Cliquez sur \emph{Repasser en brouillon}, changez le compte, puis validez de nouveau (\S\ref{sec:repasser-brouillon}). % R051
     \item Une écriture manuelle n'a pas non plus ce bouton. Cliquez sur \emph{Modifier} (\S\ref{sec:modifier-ecriture}).
     \item Ces deux derniers chemins sont fermés dans un exercice clos, ou suivi d'un exercice clos. Ils le sont aussi dans une période verrouillée (\S\ref{sec:verrou-periode}).
@@ -261,6 +262,7 @@ Deux rapports lisent les comptes analytiques~: les dépenses (\S\ref{sec:analyti
     \item Tous les rôles affichent et exportent ces rapports. % R039
     \item Chaque affichage et chaque export s'inscrit au journal d'audit (\S\ref{sec:tracabilite}).
     \item Dans le PDF, le titre garde en entier le nom du rapport et le code du compte. Si la place manque, seul le nom du compte s'abrège par «~…~». % R040
+    \item Dans les lignes, un nom qui toucherait le montant s'abrège aussi par «~…~».
 \end{itemize}
 
 %%── 7 ──

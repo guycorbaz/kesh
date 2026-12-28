@@ -139,3 +139,23 @@ describe('vat-settings-labels', () => {
 		expect(vatNumberDisplay('CHE-109.322.551')).toBe('CHE-109.322.551 TVA');
 	});
 });
+
+// Story 87-3b (AC-8, C-3b-9) — le texte de `TRANSITION_ENTRIES_NOT_PROPOSED` devient neutre : il reste
+// vrai pour le changement de méthode seul (87-3a, AC-14), dans les quatre locales et au repli.
+describe('TRANSITION_ENTRIES_NOT_PROPOSED — texte neutre (Story 87-3b)', () => {
+	const cle = 'vat-settings-warning-transition-entries-not-proposed';
+	const attendus: Record<(typeof LOCALES)[number], string> = {
+		'fr-CH': 'Année { $year } : Kesh ne propose pas encore les écritures de transition de ce changement.',
+		'de-CH': 'Jahr { $year }: Kesh schlägt die Übergangsbuchungen für diesen Wechsel noch nicht vor.',
+		'it-CH': 'Anno { $year }: Kesh non propone ancora le registrazioni di transizione di questo cambiamento.',
+		'en-CH': 'Year { $year }: Kesh does not yet propose the transition entries for this change.',
+	};
+	for (const locale of LOCALES) {
+		it(`${locale} : le texte neutre`, () => {
+			expect(catalogue(locale).get(cle)).toBe(attendus[locale]);
+		});
+	}
+	it('le repli égale le catalogue fr-CH', () => {
+		expect(VAT_SETTINGS_WARNING_LABELS.TRANSITION_ENTRIES_NOT_PROPOSED[1]).toBe(attendus['fr-CH']);
+	});
+});

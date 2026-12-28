@@ -24,12 +24,14 @@ vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 }));
 const getMock = vi.fn();
 const downloadMock = vi.fn();
+const confirmMock = vi.fn();
+const cancelMock = vi.fn();
 const releaseMock = vi.fn();
 const cancelDeclaredMock = vi.fn();
 vi.mock('$lib/features/payment-batches/payment-batches.api', () => ({
 	getPaymentBatch: (id: number) => getMock(id),
-	confirmPaymentBatch: vi.fn(),
-	cancelPaymentBatch: vi.fn(),
+	confirmPaymentBatch: (...a: unknown[]) => confirmMock(...a),
+	cancelPaymentBatch: (id: number) => cancelMock(id),
 	downloadPain001: (id: number) => downloadMock(id),
 	releasePaymentBatchItem: (id: number, sid: number) => releaseMock(id, sid),
 	cancelPaymentBatchDeclared: (id: number, d: string) => cancelDeclaredMock(id, d),
@@ -173,6 +175,104 @@ describe('fiche d’un lot — le téléchargement (M-2, M-7)', () => {
 		expect((await r.findByTestId('payment-batch-action-error')).textContent).toContain(
 			'Ce lot est annulé',
 		);
+	});
+
+	it('le refus du téléchargement se dit sous son bouton, une seule fois, et s’annonce (#2297)', async () => {
+		connecter('Comptable');
+		getMock.mockResolvedValue(lot());
+		downloadMock.mockRejectedValue({ code: 'X', message: 'Nom trop long', status: 409 });
+		confirmMock.mockRejectedValue({ code: 'Y', message: 'Date refusée', status: 400 });
+		const r = render(Page);
+		await fireEvent.click(await r.findByTestId('payment-batch-download'));
+		const refus = await r.findByTestId('payment-batch-action-error');
+		expect(refus.textContent).toContain('Nom trop long');
+		expect(refus.getAttribute('role')).toBe('alert');
+		expect(r.getByTestId('payment-batch-actions').contains(refus)).toBe(false);
+
+		// L’erreur d’une autre action reste près de son bouton, même après un téléchargement refusé.
+		await waitFor(() =>
+			expect((r.getByTestId('payment-batch-confirm') as HTMLButtonElement).disabled).toBe(false),
+		);
+		await fireEvent.click(r.getByTestId('payment-batch-confirm'));
+		await waitFor(() =>
+			expect(r.getByTestId('payment-batch-action-error').textContent).toContain('Date refusée'),
+		);
+		const erreur = r.getByTestId('payment-batch-action-error');
+		expect(erreur.getAttribute('role')).toBe('alert');
+		expect(r.getByTestId('payment-batch-actions').contains(erreur)).toBe(true);
+	});
+});
+
+describe('fiche d’un lot — la place de l’erreur (#2297)', () => {
+	const refuse = (message: string) => ({ code: 'X', message, status: 409 });
+
+	it.each([
+		['annulé', lot({ status: 'cancelled' })],
+		['dont une ligne est libérée', lot({ items: [ligne({ releasedAt: '2026-06-22T08:00:00' })] })],
+	])('téléchargement refusé, lot %s entre-temps : dit une seule fois', async (_cas, relu) => {
+		connecter('Comptable');
+		getMock.mockResolvedValueOnce(lot()).mockResolvedValue(relu);
+		downloadMock.mockRejectedValue(refuse('Le fichier ne se télécharge plus.'));
+		const r = render(Page);
+		await fireEvent.click(await r.findByTestId('payment-batch-download'));
+		expect(await r.findByTestId('payment-batch-download-blocked')).toBeTruthy();
+		expect(r.queryByTestId('payment-batch-action-error')).toBeNull();
+	});
+
+	type Rendu = ReturnType<typeof render<typeof Page>>;
+	const clic = async (r: Rendu, id: string) => fireEvent.click(await r.findByTestId(id));
+	it.each<[string, Partial<PaymentBatchResponse>, typeof cancelMock, (r: Rendu) => Promise<void>]>([
+		[
+			'annulation',
+			{},
+			cancelMock,
+			async (r) => {
+				vi.spyOn(window, 'confirm').mockReturnValueOnce(true);
+				await clic(r, 'payment-batch-cancel');
+			},
+		],
+		[
+			'annulation déclarée',
+			TELECHARGE,
+			cancelDeclaredMock,
+			async (r) => {
+				await clic(r, 'payment-batch-cancel-declared');
+				await clic(r, 'payment-batch-cancel-declared-dialog-choice-payments_rejected');
+				await clic(r, 'payment-batch-cancel-declared-dialog-checkbox');
+				await clic(r, 'payment-batch-cancel-declared-dialog-confirm');
+			},
+		],
+		[
+			'libération',
+			TELECHARGE,
+			releaseMock,
+			async (r) => {
+				await clic(r, 'payment-batch-item-release');
+				await clic(r, 'payment-batch-release-dialog-checkbox');
+				await clic(r, 'payment-batch-release-dialog-confirm');
+			},
+		],
+	])('téléchargement refusé, puis %s refusée : l’erreur est près de l’action', async (_cas, over, mock, agir) => {
+		connecter('Admin');
+		getMock.mockResolvedValue(lot(over));
+		downloadMock.mockRejectedValue(refuse('Téléchargement refusé'));
+		mock.mockRejectedValue(refuse('Action refusée'));
+		const r = render(Page);
+		await clic(r, 'payment-batch-download');
+		if (over.pain001DownloadedAt) await clic(r, 'payment-batch-download-warning-confirm');
+		await waitFor(() =>
+			expect(r.getByTestId('payment-batch-action-error').textContent).toContain('Téléchargement refusé'),
+		);
+		await waitFor(() =>
+			expect((r.getByTestId('payment-batch-confirm') as HTMLButtonElement).disabled).toBe(false),
+		);
+		await agir(r);
+		await waitFor(() =>
+			expect(r.getByTestId('payment-batch-action-error').textContent).toContain('Action refusée'),
+		);
+		expect(
+			r.getByTestId('payment-batch-actions').contains(r.getByTestId('payment-batch-action-error')),
+		).toBe(true);
 	});
 });
 

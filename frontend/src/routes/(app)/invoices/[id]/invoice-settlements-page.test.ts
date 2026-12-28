@@ -82,6 +82,11 @@ vi.mock("$lib/features/projects/projects.api", () => ({
   ]),
   reassignInvoiceProject: (...args: unknown[]) => reassignMock(...args),
 }));
+// 120-3 (#1009) : le dialogue d'annulation d'un rapprochement, réduit à son seul succès.
+vi.mock("$lib/features/reconciliation/CancelReconciliationDialog.svelte", async () => ({
+  default: (await import("$lib/features/reconciliation/CancelReconciliationDialogStub.test.svelte"))
+    .default,
+}));
 const createCreditNoteMock = vi.fn();
 vi.mock("$lib/features/credit-notes/credit-notes.api", () => ({
   createCreditNote: (req: unknown) => createCreditNoteMock(req),
@@ -89,6 +94,10 @@ vi.mock("$lib/features/credit-notes/credit-notes.api", () => ({
 
 import Page from "./+page.svelte";
 import { notifySuccess } from "$lib/shared/utils/notify";
+import { unvalidateInvoice, writeOffInvoice } from "$lib/features/invoices/invoices.api";
+import { pauseDunning, resumeDunning } from "$lib/features/reminders/reminders.api";
+import { listBankAccounts } from "$lib/features/bank-accounts/bank-accounts.api";
+import { fetchAccounts } from "$lib/features/accounts/accounts.api";
 
 function invoice(partial: Partial<InvoiceResponse> = {}): InvoiceResponse {
   return {
@@ -179,6 +188,39 @@ describe("fiche facture — annuler un règlement", () => {
     await waitFor(() =>
       expect(queryByTestId("invoice-settlements")).toBeNull(),
     );
+  });
+
+  // Story 87-6a2 (remédiation P1, contrat de 87-6a1 M-3) — l'annulation qui remet de la TVA au différé
+  // après une transition reçu → convenu : l'avertissement servi au bandeau de la fiche, avec ses
+  // montant, année et période. Mutation : `warnings` de la réponse non retenus.
+  it("l'avertissement de l'annulation (`VAT_DEFERRED_RESTORED_AFTER_TRANSITION`) s'affiche au bandeau", async () => {
+    const annulee = invoice({ paidAt: null, amountSettled: "0.00", amountDue: "100.00", version: 4 });
+    cancelSettlementMock.mockResolvedValue({
+      invoice: annulee,
+      reversalJournalEntryId: 12,
+      warnings: [
+        { code: "VAT_DEFERRED_RESTORED_AFTER_TRANSITION", details: { tax: "8.10", year: 2027, period: 1 } },
+      ],
+    });
+    getInvoiceMock.mockResolvedValueOnce(invoice()).mockResolvedValue(annulee);
+    const { findByTestId, getByTestId } = render(Page);
+    await fireEvent.click(await findByTestId("invoice-settlement-cancel"));
+    await fireEvent.click(getByTestId("invoice-settlement-cancel-confirm"));
+    const avis = await findByTestId("invoice-warning-VAT_DEFERRED_RESTORED_AFTER_TRANSITION");
+    expect(avis.textContent).toBe(
+      "Cette opération porte 8.10 de TVA au compte différé après la transition vers les contre-prestations convenues de 2027 : cette TVA sera déclarée à la période de son règlement, et non à la période 1 de 2027. N'écrivez aucune correction à la main, le règlement la compterait une seconde fois ; faites vérifier ce point (manuel utilisateur, § « Limites connues des contre-prestations reçues »). Si le paiement n'avait jamais eu lieu, ou si la facture était déjà ouverte au 1er janvier, sa TVA se déclare à la première période de 2027 : si aucune facture reprise n'est réglée, soldée ou annulée par un avoir, contre-passez toutes les écritures de la transition et confirmez-la de nouveau ; sinon, faites vérifier ce point.",
+    );
+  });
+
+  it("une annulation sans avertissement n'affiche aucun bandeau", async () => {
+    const annulee = invoice({ paidAt: null, amountSettled: "0.00", amountDue: "100.00", version: 4 });
+    cancelSettlementMock.mockResolvedValue({ invoice: annulee, reversalJournalEntryId: 12, warnings: [] });
+    getInvoiceMock.mockResolvedValueOnce(invoice()).mockResolvedValue(annulee);
+    const { findByTestId, getByTestId, queryByTestId } = render(Page);
+    await fireEvent.click(await findByTestId("invoice-settlement-cancel"));
+    await fireEvent.click(getByTestId("invoice-settlement-cancel-confirm"));
+    await waitFor(() => expect(listSettlementsMock).toHaveBeenCalledTimes(2));
+    expect(queryByTestId("invoice-warnings")).toBeNull();
   });
 
   it("un refus s’affiche DANS le dialogue, la fiche reste (mutation : message dans `errorMsg`)", async () => {
@@ -438,6 +480,33 @@ describe("fiche facture — règlement à l'issue inconnue", () => {
     await fireEvent.click(r.getByTestId("settle-confirm"));
     await r.findByTestId("settle-unknown-reread");
     expect((r.getByTestId("settle-open") as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  // Story 120-5b (#2288, AC-2) — témoin : la session n'a pas pu être prolongée à temps, rien n'est
+  // parti. Le code distinct (et non `TIMEOUT`) garde la fenêtre et la saisie.
+  it("session non prolongée à temps : dialogue ouvert, saisie gardée, message, aucune relecture", async () => {
+    settleMock.mockRejectedValue({
+      code: "SESSION_RENEWAL_TIMEOUT",
+      status: 0,
+      message: "Le serveur ne répond pas. Réessayez ultérieurement.",
+    });
+    const r = render(Page);
+    await fireEvent.click(await r.findByTestId("settle-open"));
+    await fireEvent.change(await r.findByTestId("settle-type"), {
+      target: { value: "internal_account" },
+    });
+    await fireEvent.change(await r.findByTestId("settle-account"), { target: { value: "1" } });
+    const montant = () => document.getElementById("settle-amount") as HTMLInputElement;
+    await fireEvent.input(montant(), { target: { value: "42.50" } });
+    await fireEvent.click(r.getByTestId("settle-confirm"));
+
+    expect((await r.findByTestId("settle-error")).textContent).toContain("Le serveur ne répond pas.");
+    expect(montant().value).toBe("42.50");
+    expect((r.getByTestId("settle-account") as HTMLSelectElement).value).toBe("1");
+    expect((r.getByTestId("settle-confirm") as HTMLButtonElement).disabled).toBe(false);
+    expect(r.queryByTestId("settle-unknown-outcome")).toBeNull();
+    expect(settleMock).toHaveBeenCalledTimes(1);
+    expect(getInvoiceMock).toHaveBeenCalledTimes(1);
   });
 
   it("un refus du serveur reste un refus : dialogue ouvert, message, aucune relecture", async () => {
@@ -892,5 +961,315 @@ describe("fiche facture — créer un avoir : l'avis avant le geste (Story 96-11
     await fireEvent.click(await findByTestId("invoice-credit-note-button"));
     await findByTestId("invoice-credit-note-confirm");
     expect(queryByTestId("invoice-credit-note-error")).toBeNull();
+  });
+});
+
+/** Une facture à régler, et le règlement refusé ou perdu qui pose l'avis (Story 120-3). */
+const factureARegler = (partial: Partial<InvoiceResponse> = {}) =>
+  invoice({
+    paidAt: null,
+    amountSettled: "0.00",
+    amountDue: "100.00",
+    projectId: 11,
+    ...partial,
+  });
+const SANS_REPONSE = { code: "NETWORK_ERROR", status: 0, message: "Serveur injoignable." };
+const CONFLIT = { code: "OPTIMISTIC_LOCK_CONFLICT", status: 409, message: "Conflit de version." };
+
+const monterFiche = () => render(Page);
+type Fiche = ReturnType<typeof monterFiche>;
+
+async function envoyerUnReglement(r: Fiche) {
+  await fireEvent.click(await r.findByTestId("settle-open"));
+  await fireEvent.change(await r.findByTestId("settle-type"), {
+    target: { value: "internal_account" },
+  });
+  await fireEvent.change(await r.findByTestId("settle-account"), { target: { value: "1" } });
+  await fireEvent.click(r.getByTestId("settle-confirm"));
+}
+
+// Story 120-3 (#1009) — l'avis d'un règlement incertain ou en conflit décrit un état que la facture
+// n'a plus dès qu'un autre geste a changé sa version.
+describe("fiche facture — l'avis d'un règlement s'efface au geste réussi suivant (120-3, #1009)", () => {
+  const rapproche: InvoiceSettlementResponse = {
+    ...reglement,
+    amount: "10.00",
+    settlementType: "bank_transfer",
+    cancellable: false,
+    cancelBlockedBy: "MATCHED_BANK_TRANSACTION",
+    cancelBlockedDocumentId: 33,
+  };
+
+  beforeEach(() => {
+    getInvoiceMock.mockReset();
+    getInvoiceMock.mockResolvedValue(factureARegler());
+    listSettlementsMock.mockReset();
+    listSettlementsMock.mockResolvedValue([]);
+    settleMock.mockReset();
+  });
+
+  /** L'avis posé et la relecture finie ; `erreur` choisit lequel des deux. */
+  async function avisPose(erreur: unknown, avis: string): Promise<Fiche> {
+    settleMock.mockRejectedValueOnce(erreur);
+    const r = monterFiche();
+    await envoyerUnReglement(r);
+    await r.findByTestId(avis);
+    await waitFor(() =>
+      expect((r.getByTestId("settle-open") as HTMLButtonElement).disabled).toBe(false),
+    );
+    await waitFor(() => expect(r.queryByTestId("settle-confirm")).toBeNull());
+    return r;
+  }
+
+  const pause = async (r: Fiche) => {
+    vi.mocked(pauseDunning).mockResolvedValueOnce({
+      invoiceId: 5,
+      dunningPausedAt: "2026-11-25T10:00:00",
+      dunningPausedNote: null,
+      version: 4,
+    });
+    await fireEvent.click(await r.findByTestId("dunning-pause-button"));
+    await fireEvent.click(await r.findByTestId("dunning-pause-confirm"));
+    await waitFor(() => expect(notifySuccess).toHaveBeenCalledWith("Rappels suspendus"));
+  };
+
+  const gestes: Array<{ nom: string; arm?: () => void; jouer: (r: Fiche) => Promise<void> }> = [
+    { nom: "suspension des rappels", jouer: pause },
+    {
+      nom: "reprise des rappels",
+      arm: () =>
+        getInvoiceMock.mockResolvedValue(factureARegler({ dunningPausedAt: "2026-11-01T10:00:00" })),
+      jouer: async (r) => {
+        vi.mocked(resumeDunning).mockResolvedValueOnce({
+          invoiceId: 5,
+          dunningPausedAt: null,
+          dunningPausedNote: null,
+          version: 4,
+        });
+        await fireEvent.click(await r.findByTestId("dunning-resume-button"));
+        await waitFor(() => expect(notifySuccess).toHaveBeenCalledWith("Rappels repris"));
+      },
+    },
+    {
+      nom: "solde du reste",
+      jouer: async (r) => {
+        vi.mocked(writeOffInvoice).mockResolvedValueOnce({
+          invoice: factureARegler({ version: 4 }),
+          journalEntryId: 50,
+          amount: "100.00",
+        } as never);
+        await fireEvent.click(await r.findByTestId("write-off-open"));
+        await fireEvent.click(await r.findByTestId("write-off-nature-discount"));
+        await fireEvent.click(r.getByTestId("write-off-confirm"));
+        await waitFor(() =>
+          expect(notifySuccess).toHaveBeenCalledWith("Reste soldé — facture payée"),
+        );
+      },
+    },
+    {
+      nom: "annulation d'un règlement",
+      arm: () => listSettlementsMock.mockResolvedValue([reglement]),
+      jouer: async (r) => {
+        cancelSettlementMock.mockResolvedValueOnce({
+          invoice: factureARegler({ version: 4 }),
+          reversalJournalEntryId: 12,
+        });
+        await fireEvent.click(await r.findByTestId("invoice-settlement-cancel"));
+        await fireEvent.click(r.getByTestId("invoice-settlement-cancel-confirm"));
+        await waitFor(() =>
+          expect(notifySuccess).toHaveBeenCalledWith(
+            "Règlement annulé : l'écriture inverse a été passée.",
+          ),
+        );
+      },
+    },
+    {
+      nom: "changement de compte analytique",
+      jouer: async (r) => {
+        reassignMock.mockResolvedValueOnce({
+          invoice: factureARegler({ projectId: 12, version: 4 }),
+          journalEntryIds: [9],
+        });
+        await fireEvent.click(await r.findByTestId("invoice-reassign-project-button"));
+        await fireEvent.change(await r.findByTestId("project-reassign-select-5"), {
+          target: { value: "12" },
+        });
+        await fireEvent.click(r.getByTestId("project-reassign-save"));
+        await waitFor(() => expect(notifySuccess).toHaveBeenCalledWith("Compte analytique changé."));
+      },
+    },
+    {
+      nom: "dévalidation",
+      jouer: async (r) => {
+        const brouillon = factureARegler({ status: "draft", version: 4 });
+        vi.mocked(unvalidateInvoice).mockResolvedValueOnce(brouillon);
+        getInvoiceMock.mockResolvedValue(brouillon);
+        await fireEvent.click(await r.findByTestId("invoice-unvalidate-button"));
+        await fireEvent.click(await r.findByTestId("invoice-unvalidate-confirm"));
+        await waitFor(() =>
+          expect(notifySuccess).toHaveBeenCalledWith("Facture repassée en brouillon"),
+        );
+      },
+    },
+  ];
+
+  for (const g of gestes) {
+    it(`${g.nom} : l'avis « issue inconnue » part (mutation : appel retiré de ce geste)`, async () => {
+      g.arm?.();
+      const r = await avisPose(SANS_REPONSE, "settle-unknown-outcome");
+      await g.jouer(r);
+      await waitFor(() => expect(r.queryByTestId("settle-unknown-outcome")).toBeNull());
+    });
+  }
+
+  it("l'avis de conflit part aussi (mutation : seul `verify` effacé)", async () => {
+    const r = await avisPose(CONFLIT, "settle-conflict");
+    await pause(r);
+    await waitFor(() => expect(r.queryByTestId("settle-conflict")).toBeNull());
+  });
+
+  for (const [nom, erreur, avis, relire] of [
+    ["issue inconnue", SANS_REPONSE, "settle-unknown-outcome", "settle-unknown-reread"],
+    ["conflit", CONFLIT, "settle-conflict", "settle-conflict-reread"],
+  ] as const) {
+    it(`${nom}, relecture en échec : la pause réussie laisse l'avis et *Relire* (mutation : effacement sans condition)`, async () => {
+      settleMock.mockRejectedValueOnce(erreur);
+      const r = monterFiche();
+      await r.findByTestId("settle-open");
+      await waitFor(() => expect(getInvoiceMock).toHaveBeenCalledTimes(1));
+      getInvoiceMock.mockRejectedValue(SANS_REPONSE);
+      await envoyerUnReglement(r);
+      await r.findByTestId(relire);
+      await pause(r);
+      expect(r.getByTestId(avis)).toBeTruthy();
+      expect(r.getByTestId(relire)).toBeTruthy();
+      expect((r.getByTestId("settle-open") as HTMLButtonElement).disabled).toBe(true);
+    });
+  }
+
+  /** Annule le rapprochement par le dialogue d'essai, et attend la fin des relectures. */
+  async function derapprocher(r: Fiche) {
+    const lectures = listSettlementsMock.mock.calls.length;
+    await fireEvent.click(await r.findByTestId("invoice-settlement-cancel-reconciliation"));
+    await fireEvent.click(await r.findByTestId("stub-reconciliation-success"));
+    await waitFor(() => expect(listSettlementsMock.mock.calls.length).toBe(lectures + 1));
+    await new Promise((res) => setTimeout(res, 0));
+  }
+
+  it("rapprochement annulé, facture relue à une version neuve : l'avis part (mutation : pas d'effacement)", async () => {
+    listSettlementsMock.mockResolvedValue([rapproche]);
+    const r = await avisPose(SANS_REPONSE, "settle-unknown-outcome");
+    getInvoiceMock.mockResolvedValue(factureARegler({ version: 4 }));
+    await derapprocher(r);
+    await waitFor(() => expect(r.queryByTestId("settle-unknown-outcome")).toBeNull());
+  });
+
+  it("rapprochement annulé, même version (lien seul retiré) : l'avis reste (mutation : effacement sans comparer)", async () => {
+    listSettlementsMock.mockResolvedValue([rapproche]);
+    const r = await avisPose(SANS_REPONSE, "settle-unknown-outcome");
+    await derapprocher(r);
+    expect(r.getByTestId("settle-unknown-outcome")).toBeTruthy();
+  });
+
+  it("rapprochement annulé, facture non relue : l'avis reste", async () => {
+    listSettlementsMock.mockResolvedValue([rapproche]);
+    const r = await avisPose(SANS_REPONSE, "settle-unknown-outcome");
+    getInvoiceMock.mockRejectedValue(SANS_REPONSE);
+    await derapprocher(r);
+    expect(r.getByTestId("settle-unknown-outcome")).toBeTruthy();
+  });
+});
+
+// Story 120-3 (#1835) — l'avis n'annonce pas l'échec d'une relecture en cours.
+describe("fiche facture — l'avis pendant la relecture d'une issue inconnue (120-3, #1835)", () => {
+  beforeEach(() => {
+    getInvoiceMock.mockReset();
+    getInvoiceMock.mockResolvedValue(factureARegler());
+    listSettlementsMock.mockReset();
+    listSettlementsMock.mockResolvedValue([]);
+    settleMock.mockReset();
+  });
+
+  it("en cours : le texte neutre, sans *Relire* ; en échec : l'ancien texte et *Relire* (mutation : `settleRereading` ignoré)", async () => {
+    settleMock.mockRejectedValueOnce(SANS_REPONSE);
+    let echouer: (e: unknown) => void = () => {};
+    const r = monterFiche();
+    await r.findByTestId("settle-open");
+    await waitFor(() => expect(getInvoiceMock).toHaveBeenCalledTimes(1));
+    getInvoiceMock.mockReturnValueOnce(new Promise((_, rej) => (echouer = rej)));
+    await envoyerUnReglement(r);
+
+    const avis = await r.findByTestId("settle-unknown-outcome");
+    expect(avis.textContent).toContain("L’issue du règlement n’est pas connue. Relecture en cours…");
+    expect(avis.textContent).not.toContain("n’a pas pu être relue");
+    expect(r.queryByTestId("settle-unknown-reread")).toBeNull();
+    expect((r.getByTestId("settle-open") as HTMLButtonElement).disabled).toBe(true);
+
+    echouer(SANS_REPONSE);
+    await r.findByTestId("settle-unknown-reread");
+    expect(r.getByTestId("settle-unknown-outcome").textContent).toContain("n’a pas pu être relue");
+    expect(r.getByTestId("settle-unknown-outcome").textContent).not.toContain("en cours");
+  });
+});
+
+// Story 120-3 (#2138) — un échec de lecture des comptes se lit dans la fenêtre de règlement.
+describe("fiche facture — les comptes du règlement non lus (120-3, #2138)", () => {
+  const banque = {
+    id: 1,
+    bankName: "Banque",
+    description: null,
+    iban: "CH00",
+    qrIban: null,
+    isPrimary: true,
+    journalAccountId: 10,
+    version: 1,
+    archived: false,
+  };
+  const montant = () => document.getElementById("settle-amount") as HTMLInputElement;
+
+  beforeEach(() => {
+    getInvoiceMock.mockReset();
+    getInvoiceMock.mockResolvedValue(factureARegler());
+    listSettlementsMock.mockReset();
+    listSettlementsMock.mockResolvedValue([]);
+  });
+
+  it("échec, puis *Réessayer* : l'avis part, le compte est proposé, la saisie reste (mutations : `.catch` muet, prop non passée)", async () => {
+    vi.mocked(listBankAccounts).mockRejectedValueOnce(SANS_REPONSE);
+    const r = monterFiche();
+    await fireEvent.click(await r.findByTestId("settle-open"));
+    const avis = await r.findByTestId("settle-lists-error");
+    expect(avis.textContent).toContain("Les comptes n’ont pas pu être lus");
+    await fireEvent.input(montant(), { target: { value: "40.00" } });
+
+    vi.mocked(listBankAccounts).mockResolvedValueOnce([banque] as never);
+    await fireEvent.click(r.getByTestId("settle-lists-retry"));
+    await waitFor(() => expect(r.queryByTestId("settle-lists-error")).toBeNull());
+    await waitFor(() =>
+      expect((r.getByTestId("settle-bank") as HTMLSelectElement).options).toHaveLength(1),
+    );
+    expect(montant().value).toBe("40.00");
+  });
+
+  it("une liste lue se garde quand l'autre échoue (mutation : les deux listes posées ensemble)", async () => {
+    vi.mocked(listBankAccounts).mockRejectedValueOnce(SANS_REPONSE);
+    const r = monterFiche();
+    await fireEvent.click(await r.findByTestId("settle-open"));
+    await r.findByTestId("settle-lists-error");
+    await fireEvent.change(r.getByTestId("settle-type"), { target: { value: "internal_account" } });
+    const comptes = await r.findByTestId("settle-account");
+    expect([...(comptes as HTMLSelectElement).options].map((o) => o.textContent)).toContain(
+      "1000 — Caisse",
+    );
+  });
+
+  it("deux lectures réussies et vides : aucun avis, une seule lecture (mutation : avis sur liste vide, effet qui se relance)", async () => {
+    vi.mocked(fetchAccounts).mockResolvedValueOnce([]).mockResolvedValueOnce([]);
+    const r = monterFiche();
+    await fireEvent.click(await r.findByTestId("settle-open"));
+    await r.findByTestId("settle-bank");
+    await new Promise((res) => setTimeout(res, 0));
+    expect(r.queryByTestId("settle-lists-error")).toBeNull();
+    expect(listBankAccounts).toHaveBeenCalledTimes(1);
   });
 });

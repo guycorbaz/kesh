@@ -158,19 +158,19 @@ const INVENTAIRE: &[Colonne] = &[
         colonne: "companies.fx_loss_account_id",
         preuve: Preuve::Tests(&[
             "kesh-db/tests/account_currency_repository.rs::compte_de_difference_de_la_societe_garde",
+            "kesh-db/tests/currency_settings_repository.rs::le_controle_partage_rend_chaque_raison",
         ]),
         note: "Même contrôle que fx_gain_account_id (check_fx_account, tous champs) ; \
-               la désignation directe d'un compte en devise n'est exercée nommément \
-               que sur le champ des gains.",
+               la désignation directe d'un compte en devise est exercée sur ce champ.",
     },
     Colonne {
         colonne: "companies.fx_transit_account_id",
         preuve: Preuve::Tests(&[
             "kesh-db/tests/account_currency_repository.rs::compte_de_difference_de_la_societe_garde",
+            "kesh-db/tests/currency_settings_repository.rs::le_controle_partage_rend_chaque_raison",
         ]),
         note: "Passer le compte de conversion en devise → refusé ; la désignation \
-               directe d'un compte en devise n'est exercée nommément que sur le champ \
-               des gains (même contrôle check_fx_account).",
+               directe d'un compte en devise est exercée sur ce champ.",
     },
     // --- Réglages de rappel (67-1a) --------------------------------------
     Colonne {
@@ -188,6 +188,7 @@ const INVENTAIRE: &[Colonne] = &[
         colonne: "company_invoice_settings.default_bad_debt_account_id",
         preuve: Preuve::Tests(&[
             "kesh-db/tests/account_currency_repository.rs::reglages_de_facturation_gardes_inverses",
+            "kesh-db/tests/account_currency_repository.rs::chaque_compte_designable_refuse_une_devise",
         ]),
         note: NOTE_REGLAGES,
     },
@@ -195,6 +196,7 @@ const INVENTAIRE: &[Colonne] = &[
         colonne: "company_invoice_settings.default_bank_fees_account_id",
         preuve: Preuve::Tests(&[
             "kesh-db/tests/account_currency_repository.rs::reglages_de_facturation_gardes_inverses",
+            "kesh-db/tests/account_currency_repository.rs::chaque_compte_designable_refuse_une_devise",
         ]),
         note: NOTE_REGLAGES,
     },
@@ -202,6 +204,7 @@ const INVENTAIRE: &[Colonne] = &[
         colonne: "company_invoice_settings.default_discount_account_id",
         preuve: Preuve::Tests(&[
             "kesh-db/tests/account_currency_repository.rs::reglages_de_facturation_gardes_inverses",
+            "kesh-db/tests/account_currency_repository.rs::chaque_compte_designable_refuse_une_devise",
         ]),
         note: NOTE_REGLAGES,
     },
@@ -209,6 +212,7 @@ const INVENTAIRE: &[Colonne] = &[
         colonne: "company_invoice_settings.default_payable_account_id",
         preuve: Preuve::Tests(&[
             "kesh-db/tests/account_currency_repository.rs::reglages_de_facturation_gardes_inverses",
+            "kesh-db/tests/account_currency_repository.rs::chaque_compte_designable_refuse_une_devise",
         ]),
         note: NOTE_REGLAGES,
     },
@@ -216,6 +220,7 @@ const INVENTAIRE: &[Colonne] = &[
         colonne: "company_invoice_settings.default_receivable_account_id",
         preuve: Preuve::Tests(&[
             "kesh-db/tests/account_currency_repository.rs::reglages_de_facturation_gardes_inverses",
+            "kesh-db/tests/account_currency_repository.rs::chaque_compte_designable_refuse_une_devise",
         ]),
         note: NOTE_REGLAGES,
     },
@@ -224,21 +229,23 @@ const INVENTAIRE: &[Colonne] = &[
         preuve: Preuve::Tests(&[
             "kesh-db/tests/account_currency_repository.rs::reglages_de_facturation_gardes_inverses",
             "kesh-db/tests/account_currency_repository.rs::devise_refusee_a_chaque_site_de_configuration",
+            "kesh-db/tests/account_currency_repository.rs::chaque_compte_designable_refuse_une_devise",
         ]),
-        note: "Sens inverse exercé nommément (InvoiceSettings(\"revenue\")) ; sens direct : \
-               même boucle designated_changes que les neuf autres.",
+        note: "Les deux sens sont exercés.",
     },
     Colonne {
         colonne: "company_invoice_settings.default_rounding_account_id",
         preuve: Preuve::Tests(&[
             "kesh-db/tests/account_currency_repository.rs::reglages_de_facturation_gardes_inverses",
+            "kesh-db/tests/account_currency_repository.rs::chaque_compte_designable_refuse_une_devise",
         ]),
-        note: "Seule colonne des réglages dont le refus direct est exercé nommément.",
+        note: NOTE_REGLAGES,
     },
     Colonne {
         colonne: "company_invoice_settings.default_vat_decompte_account_id",
         preuve: Preuve::Tests(&[
             "kesh-db/tests/account_currency_repository.rs::reglages_de_facturation_gardes_inverses",
+            "kesh-db/tests/account_currency_repository.rs::chaque_compte_designable_refuse_une_devise",
         ]),
         note: NOTE_REGLAGES,
     },
@@ -246,6 +253,7 @@ const INVENTAIRE: &[Colonne] = &[
         colonne: "company_invoice_settings.default_vat_payable_account_id",
         preuve: Preuve::Tests(&[
             "kesh-db/tests/account_currency_repository.rs::reglages_de_facturation_gardes_inverses",
+            "kesh-db/tests/account_currency_repository.rs::chaque_compte_designable_refuse_une_devise",
         ]),
         note: NOTE_REGLAGES,
     },
@@ -253,6 +261,7 @@ const INVENTAIRE: &[Colonne] = &[
         colonne: "company_invoice_settings.default_vat_recoverable_account_id",
         preuve: Preuve::Tests(&[
             "kesh-db/tests/account_currency_repository.rs::reglages_de_facturation_gardes_inverses",
+            "kesh-db/tests/account_currency_repository.rs::chaque_compte_designable_refuse_une_devise",
         ]),
         note: NOTE_REGLAGES,
     },
@@ -279,9 +288,10 @@ const INVENTAIRE: &[Colonne] = &[
         preuve: Preuve::Tests(&[
             "kesh-db/tests/invoices_line_revenue_account.rs::create_rejects_foreign_currency_revenue_account",
             "kesh-db/tests/invoices_line_revenue_account.rs::validate_rejects_revenue_account_made_foreign_currency_after_draft",
+            "kesh-api/tests/account_currency_e2e.rs::un_compte_en_devise_n_est_designable_nulle_part",
         ]),
-        note: "validate_line_revenue_accounts_in_tx : création et validation (le PUT \
-               passe par la même fonction, non exercé nommément).",
+        note: "validate_line_revenue_accounts_in_tx : création, modification et \
+               validation.",
     },
     Colonne {
         colonne: "credit_note_lines.revenue_account_id",
@@ -317,8 +327,8 @@ const INVENTAIRE: &[Colonne] = &[
 ];
 
 const NOTE_REGLAGES: &str = "Même boucle designated_changes (company_invoice_settings::update) \
-     pour les dix colonnes ; le refus direct n'est exercé nommément que sur \
-     default_rounding_account_id.";
+     pour les dix colonnes ; désignation d'un compte en devise et mise en devise \
+     d'un compte désigné sont exercées sur chacune.";
 
 /// Chemin d'un fichier relatif à `crates/`.
 fn sous_crates(relatif: &str) -> PathBuf {

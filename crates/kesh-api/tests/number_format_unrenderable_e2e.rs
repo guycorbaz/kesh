@@ -298,6 +298,17 @@ fn assert_unrenderable(status: u16, body: &Value, document: &str, cause: &str, f
     );
 }
 
+/// Le refus d'un numéro déjà attribué (Story 115-3a) : le numéro est nommé, au
+/// message et à `details.number`.
+fn assert_duplicate(status: u16, body: &Value, document: &str, format: &str, number: &str) {
+    let mut sans_numero = body.clone();
+    let details = sans_numero["error"]["details"].as_object_mut().unwrap();
+    assert_eq!(details.remove("number"), Some(json!(number)), "{body}");
+    assert_unrenderable(status, &sans_numero, document, "duplicate", format);
+    let message = body["error"]["message"].as_str().unwrap();
+    assert!(message.contains(&format!("« {number} »")), "{message}");
+}
+
 async fn assert_still_draft(app: &TestApp, invoice_id: i64) {
     let inv = app.get(&format!("/api/v1/invoices/{invoice_id}")).await;
     assert_eq!(inv["status"], "draft", "la facture reste brouillon : {inv}");
@@ -718,7 +729,7 @@ async fn ac4_invoice_duplicate_number_is_a_typed_refusal(pool: MySqlPool) {
 
     let second = draft_invoice(&app, contact, "2026-06-16").await;
     let (status, body) = app.validate(second).await;
-    assert_unrenderable(status, &body, "invoice", "duplicate", format);
+    assert_duplicate(status, &body, "invoice", format, "F-2020");
     let message = body["error"]["message"].as_str().unwrap();
     assert!(
         message.contains("Un administrateur doit le corriger"),
@@ -757,7 +768,7 @@ async fn ac4_credit_note_duplicate_number_is_a_typed_refusal(pool: MySqlPool) {
     assert_eq!(before, Some(2));
 
     let (status, body) = app.credit_note(b, "2026-06-16").await;
-    assert_unrenderable(status, &body, "credit_note", "duplicate", format);
+    assert_duplicate(status, &body, "credit_note", format, "AV-2020");
     assert_eq!(credit_note_count(&pool, b).await, 0, "aucun second avoir");
     assert_eq!(
         counter(&pool, "credit_note_number_sequences", seeded.fiscal_year_id).await,
@@ -795,7 +806,7 @@ async fn ac4_format_without_fiscal_year_collides_on_second_fiscal_year(pool: MyS
 
     let second = draft_invoice(&app, contact, "2026-06-15").await;
     let (status, body) = app.validate(second).await;
-    assert_unrenderable(status, &body, "invoice", "duplicate", format);
+    assert_duplicate(status, &body, "invoice", format, "FACT1");
     assert_still_draft(&app, second).await;
 }
 
@@ -841,7 +852,7 @@ async fn ac4_default_format_collides_on_two_fiscal_years_starting_the_same_year(
 
     let second = draft_invoice(&app, contact, "2026-08-15").await;
     let (status, body) = app.validate(second).await;
-    assert_unrenderable(status, &body, "invoice", "duplicate", format);
+    assert_duplicate(status, &body, "invoice", format, "F-2026-0001");
     assert_still_draft(&app, second).await;
     assert_eq!(
         counter(&pool, "invoice_number_sequences", second_fy).await,
@@ -869,7 +880,7 @@ async fn ac4_duplicate_from_a_previous_format(pool: MySqlPool) {
     set_format(&pool, seeded.company_id, "invoice_number_format", format).await;
     let second = draft_invoice(&app, contact, "2026-06-16").await;
     let (status, body) = app.validate(second).await;
-    assert_unrenderable(status, &body, "invoice", "duplicate", format);
+    assert_duplicate(status, &body, "invoice", format, "X12");
     assert_still_draft(&app, second).await;
     assert_eq!(
         counter(&pool, "invoice_number_sequences", seeded.fiscal_year_id).await,

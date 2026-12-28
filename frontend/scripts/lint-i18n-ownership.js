@@ -45,6 +45,9 @@ const KNOWN_VIOLATIONS = new Set([
   'src/lib/features/invoices/SettleInvoiceDialog.svelte:invoice-settle-amount-label',
   'src/lib/features/invoices/SettleInvoiceDialog.svelte:invoice-settle-date-label',
   'src/lib/features/invoices/SettleInvoiceDialog.svelte:invoice-settle-confirm',
+  // Story 120-3 (#2138) — l'avis des comptes non lus et son *Réessayer* (clé commune des listes).
+  'src/lib/features/invoices/SettleInvoiceDialog.svelte:invoice-settle-lists-load-error',
+  'src/lib/features/invoices/SettleInvoiceDialog.svelte:invoice-list-retry',
   // Story 20-3b2 — même architecture #30 (dossier pluriel `invoices/` vs
   // préfixe singulier `invoice-`) que MarkPaidDialog ci-dessus.
   'src/lib/features/invoices/SendEmailDialog.svelte:invoice-send-email-error-empty',
@@ -134,6 +137,10 @@ const KNOWN_VIOLATIONS = new Set([
   'src/lib/features/contacts/ContactPersonsManager.svelte:contact-persons-add',
   // Story 29-9 (#646) — la confirmation de la suppression ; même dette #30 (+1 entrée).
   'src/lib/features/contacts/ContactPersonsManager.svelte:contact-persons-confirm-delete',
+  // #2297 — le panneau « Nouveau fournisseur » dit le nom trop long avec les mots de la page des
+  // contacts : une clé, un texte. Même dette #30 (préfixe `contact-`, dossier `contacts/`).
+  'src/lib/features/supplier-invoices/SupplierCreatePanel.svelte:contact-error-name-too-long',
+  'src/lib/features/supplier-invoices/SupplierCreatePanel.svelte:contact-error-person-name-too-long',
 ]);
 
 function extractFeatureFromPath(filePath) {

@@ -1064,6 +1064,47 @@ async fn conversion_chf_en_une_ecriture_puis_annulation_d_un_cote(pool: MySqlPoo
     assert_eq!(motif["details"], json!({ "journalEntryId": ecriture }));
 }
 
+/// La moitié **débitée** d'une conversion en une écriture, détachée (la moitié
+/// créditée reste rapprochée) : à examiner sous `already_posted`, et
+/// l'ancienne proposition, renvoyée, est refusée sans rien écrire (#1575).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn moitie_debitee_detachee_jamais_reecrite(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let (s, b) = ctx.importer(&fichier_conversion_chf()).await;
+    assert_eq!(s, 201, "{b}");
+    let chf = ctx.tx("0TESTCONVCHF00001").await;
+    let eur = ctx.tx("0TESTCONVEUR00001").await;
+    let conv = proposition(&ctx.revue().await, chf);
+    assert_eq!(conv["type"], "conversion");
+    let (s, b) = ctx.accepter(vec![conv.clone()]).await;
+    assert_eq!((s, b["failed"].clone()), (200, json!([])), "{b}");
+    let ecriture = b["accepted"][0]["journalEntryIds"][0].as_i64().unwrap();
+    let (s, b) = ctx.annuler(chf).await;
+    assert_eq!(s, 200, "{b}");
+    assert_eq!(ctx.etat(chf).await, ("pending".into(), None));
+    let revue = ctx.revue().await;
+    assert_eq!(
+        deja_comptabilisee(&revue, chf),
+        Some(json!(ecriture)),
+        "{revue}"
+    );
+    let avant = ctx.ecritures().await;
+    let (s, b) = ctx.accepter(vec![conv]).await;
+    assert_eq!(s, 200, "{b}");
+    assert_eq!(b["accepted"], json!([]), "{b}");
+    assert_eq!(
+        b["failed"],
+        json!([{
+            "bankTransactionId": chf,
+            "errorCode": "PROVIDER_TRANSACTION_ALREADY_POSTED",
+            "details": { "journalEntryId": ecriture },
+        }]),
+        "{b}"
+    );
+    assert_eq!(ctx.ecritures().await, avant, "aucune seconde écriture");
+    assert_eq!(ctx.etat(eur).await, ("reconciled".into(), Some(ecriture)));
+}
+
 // ============================================================
 // Une transaction de prestataire n'est écrite qu'une fois
 // ============================================================
@@ -1380,6 +1421,109 @@ async fn ecriture_saisie_a_la_main_rattachee_puis_detachee_jamais_reecrite(pool:
     detache_ni_propose_ni_ecrit_deux_fois(&ctx, retrait, v, ecriture, reception).await;
 }
 
+/// Le retrait, rattaché des deux côtés à une écriture saisie à la main de
+/// libellé `libelle`. Rend (transaction, sa proposition, écriture, réception).
+async fn retrait_saisi_a_la_main_rattache(ctx: &Ctx, libelle: &str) -> (i64, Value, i64, i64) {
+    let retrait = ctx.tx("0TEST00000000007G").await;
+    let v = proposition(&ctx.revue().await, retrait);
+    assert_eq!(v["type"], "withdrawal", "{v}");
+    let (s, b) = ctx
+        .post(
+            "/api/v1/journal-entries",
+            json!({
+                "entryDate": "2020-02-28",
+                "journal": "Banque",
+                "description": libelle,
+                "lines": [
+                    { "accountId": ctx.banque, "debit": "1000.00", "credit": "0" },
+                    { "accountId": ctx.chf, "debit": "0", "credit": "1000.00" },
+                ],
+            }),
+        )
+        .await;
+    assert_eq!(s, 201, "{b}");
+    let ecriture = b["id"].as_i64().unwrap();
+    assert_eq!(ctx.rattacher(retrait, ecriture).await.0, 200);
+    let reception = ctx
+        .autre_cote(ctx.ba_banque().await, "1000.00", "2020-02-28")
+        .await;
+    let (s, b) = ctx.rattacher(reception, ecriture).await;
+    assert_eq!(s, 200, "{b}");
+    (retrait, v, ecriture, reception)
+}
+
+/// Un jeton qui n'a pas la forme d'un identifiant PayPal (six chiffres après
+/// « TXN ») ne nomme rien : l'écriture vaut « sans identifiant », et le repli
+/// prudent s'applique (#1576).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn identifiant_de_format_non_reconnu_vaut_aucun(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let (retrait, v, ecriture, reception) =
+        retrait_saisi_a_la_main_rattache(&ctx, "Retrait TXN 123456").await;
+    detache_ni_propose_ni_ecrit_deux_fois(&ctx, retrait, v, ecriture, reception).await;
+}
+
+/// L'écriture qui nomme **une autre** transaction n'est pas celle du retrait :
+/// détaché, il reste proposé (règle écrite au manuel, « ne mettez jamais
+/// l'identifiant d'une autre transaction » — la proposition n'est pas acceptée
+/// ici).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn ecriture_qui_nomme_une_autre_transaction_n_est_pas_retenue(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let (retrait, _, _, _) =
+        retrait_saisi_a_la_main_rattache(&ctx, "Retrait TXN 0TESTAUTRE000001").await;
+    let (s, b) = ctx.annuler(retrait).await;
+    assert_eq!(s, 200, "{b}");
+    let revue = ctx.revue().await;
+    assert_eq!(deja_comptabilisee(&revue, retrait), None, "{revue}");
+    assert_eq!(proposition(&revue, retrait)["type"], "withdrawal");
+}
+
+/// Le chemin « banque d'abord » (#1577) : la réception d'un retrait, imputée
+/// par la réconciliation bancaire au compte du plan du prestataire **avant**
+/// que le prestataire l'ait écrit. Son libellé ne nomme aucune transaction : le
+/// retrait est déjà comptabilisé, et jamais écrit une seconde fois.
+///
+/// L'issue décrit une réception imputée par une règle **avant l'import** ; le
+/// test importe d'abord et impute à la main. La décision lit le même état (une
+/// écriture de la banque au compte du plan du solde) : la preuve vaut.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn reception_imputee_par_la_banque_d_abord_jamais_reecrite(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let retrait = ctx.tx("0TEST00000000007G").await;
+    let v = proposition(&ctx.revue().await, retrait);
+    assert_eq!(v["type"], "withdrawal", "{v}");
+    let banque = ctx.ba_banque().await;
+    let reception = ctx.autre_cote(banque, "1000.00", "2020-02-28").await;
+    let (s, b) = ctx
+        .post(
+            "/api/v1/reconciliation/manual",
+            json!({
+                "bankAccountId": banque,
+                "bankTransactionId": reception,
+                "counterpartyAccountId": ctx.chf,
+                "description": "Versement reçu",
+            }),
+        )
+        .await;
+    assert_eq!(s, 200, "{b}");
+    let ecriture = b["journalEntryId"].as_i64().unwrap();
+    let revue = ctx.revue().await;
+    assert_eq!(
+        deja_comptabilisee(&revue, retrait),
+        Some(json!(ecriture)),
+        "{revue}"
+    );
+    let avant = ctx.ecritures().await;
+    let (s, b) = ctx.accepter(vec![v]).await;
+    assert_eq!(s, 200, "{b}");
+    assert_eq!(
+        b["failed"][0]["errorCode"], "PROVIDER_TRANSACTION_ALREADY_POSTED",
+        "{b}"
+    );
+    assert_eq!(ctx.ecritures().await, avant, "aucune écriture de plus");
+}
+
 /// Correctif #1538 (revue P2 de la #1560, M1) : une écriture saisie à la
 /// main (sans identifiant) **encore rapprochée des deux côtés** — le retrait
 /// d'un mois passé — ne bloque pas un nouveau retrait du même montant, jamais
@@ -1482,7 +1626,7 @@ async fn ordre_inverse_banque_d_abord_puis_contre_passation_et_reproposition(poo
 /// la règle est bornée au compte du plan du solde, jamais au libellé « TXN
 /// <id> » qu'elles partagent.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
-async fn meme_identifiant_sur_deux_comptes_aucun_faux_deja_comptabilise(pool: MySqlPool) {
+async fn meme_identifiant_sur_deux_comptes_regle_bornee_au_compte_du_plan(pool: MySqlPool) {
     let ctx = monter(&pool).await;
     let c = ctx.seeded.company_id;
     let retrait = ctx.tx("0TEST00000000007G").await;

@@ -309,6 +309,8 @@ fn instantane_t1_2026() -> InstantaneDecompte {
         taux: HashMap::new(),
         historique_des_taux: Vec::new(),
         aujourd_hui: d(2027, 1, 1),
+        activites: Default::default(),
+        taux_nets: Default::default(),
     };
     let entete = EnteteFige {
         uid: "CHE-109.322.551".into(),
@@ -574,26 +576,26 @@ async fn avoir_d_une_facture_non_codee(pool: MySqlPool) {
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn les_replis_de_l_avoir(pool: MySqlPool) {
     let m = monter(&pool).await;
+    // Story 86-4a (AC-13 cas (b1)) : TDFN et forfait convenus sont servis ;
+    // la vente, à TVA séparée, se contre-passe sans code, `sale_method_differs`.
     let cas = [
-        (
-            VatMethod::NetTaxRate,
-            VatConsideration::Agreed,
-            json!({ "reason": "net_tax_rate" }),
-        ),
-        (
-            VatMethod::FlatRate,
-            VatConsideration::Agreed,
-            json!({ "reason": "flat_rate" }),
-        ),
-        (
-            VatMethod::Effective,
-            VatConsideration::Received,
-            json!({ "reason": "received" }),
-        ),
+        (VatMethod::NetTaxRate, VatConsideration::Agreed),
+        (VatMethod::FlatRate, VatConsideration::Agreed),
+        // Story 87-1a (AC-7, AC-8) : la méthode effective en reçu est servie —
+        // l'avoir d'une vente en convenu y change de mode (`vat_received_e2e.rs`) ;
+        // seuls la TDFN et le forfait en reçu ne le sont pas.
+        (VatMethod::NetTaxRate, VatConsideration::Received),
+        (VatMethod::FlatRate, VatConsideration::Received),
     ];
-    for (methode, mode, details) in cas {
+    for (methode, mode) in cas {
         changer_methode(&m, 2026, VatMethod::Effective, VatConsideration::Agreed).await;
         let (id, _) = facture(&m, "2025-03-10", vec![ligne(m.codes.normal, "100", "8.1")]).await;
+        let details = if mode == VatConsideration::Received {
+            json!({ "reason": "received" })
+        } else {
+            json!({ "reason": "sale_method_differs", "documentMethod": methode.as_str(),
+                "saleForm": "separate_vat", "invoiceId": id })
+        };
         changer_methode(&m, 2026, methode, mode).await;
         let (s, cn) = avoir(&m, id, "2026-02-10").await;
         assert_eq!(s, 201, "{methode:?} {mode:?} : {cn}");
@@ -934,8 +936,9 @@ async fn frais_bancaires_et_arrondi_hors_portee(pool: MySqlPool) {
 /// Solde d'une vente recodée (Epic 82) sur une facture d'avant 85-2, année du
 /// solde servie : depuis la fusion de #2167 (règle de la release 0.29.0), le
 /// solde reprend les codes de la vente, sans `origin_not_coded` et jamais en
-/// 409 (le repli en année non servie est tenu par `vat_write_off_e2e::t7_quater`) ;
-/// société non assujettie à la date : aucun avertissement.
+/// 409 (le repli en année non servie est tenu par `vat_write_off_e2e::t7_ter`) ;
+/// la ligne de TVA due du solde porte le code de la vente ; société non
+/// assujettie à la date : aucun avertissement.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn solde_d_une_vente_recodee_et_date_non_assujettie(pool: MySqlPool) {
     let m = monter(&pool).await;
@@ -964,13 +967,38 @@ async fn solde_d_une_vente_recodee_et_date_non_assujettie(pool: MySqlPool) {
     regler(&m, id, "90", "2025-04-15").await;
     let (s, w) = solder(&m, id, "discount", "2025-04-16").await;
     assert_eq!(s, 200, "{w}");
-    assert_eq!(w["warnings"], json!([]), "{w}");
+    assert_eq!(
+        w["warnings"],
+        json!([]),
+        "#2167 : repli codé, sans avertissement : {w}"
+    );
+    let code_tva: Option<i64> = sqlx::query_scalar(
+        "SELECT vat_code_id FROM journal_entry_lines \
+         WHERE entry_id = ? AND account_id = ? AND debit > 0",
+    )
+    .bind(w["journalEntryId"].as_i64().expect("écriture du solde"))
+    .bind(m.c.tva_due)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        code_tva,
+        Some(m.codes.normal),
+        "#2167 : la TVA corrigée porte le code de la vente"
+    );
     assert!(
         lignes(&pool, je(&w))
             .await
             .iter()
             .any(|l| l.3 == Some(m.codes.normal) && l.4.as_deref() == Some("tax")),
         "le solde reprend le code de la vente : {w}"
+    );
+    // Reprise de la v0.29.0 : la ventilation figée du solde porte le même code.
+    let (_, liste) = get(&m.c, &format!("/api/v1/invoices/{id}/settlements")).await;
+    assert_eq!(
+        liste[1]["vatShares"][0]["vatCodeId"],
+        json!(m.codes.normal),
+        "ventilation d'un solde recodé : {liste}"
     );
     // Non assujettie à la date du solde.
     let (id, _) =
@@ -984,6 +1012,97 @@ async fn solde_d_une_vente_recodee_et_date_non_assujettie(pool: MySqlPool) {
     let (s, w) = solder(&m, id, "discount", "2025-04-16").await;
     assert_eq!(s, 200, "{w}");
     assert_eq!(w["warnings"], json!([]));
+}
+
+/// Une facture non codée de 2025 (contre-prestations convenues), réglée en
+/// partie, dont l'écriture de vente est recodée au code `normal` (rôles `tax` et
+/// `base`, groupe 1) : la vente recodée de #2167.
+async fn vente_recodee_2025(m: &M, date: &str) -> i64 {
+    let (id, je_vente) =
+        facture_non_codee(m, date, vec![ligne(m.codes.normal, "100", "8.1")]).await;
+    for (compte, role) in [(m.c.tva_due, "tax"), (m.c.seeded.accounts["3000"], "base")] {
+        sqlx::query(
+            "UPDATE journal_entry_lines SET vat_code_id = ?, vat_role = ?, vat_group = 1 \
+             WHERE entry_id = ? AND account_id = ?",
+        )
+        .bind(m.codes.normal)
+        .bind(role)
+        .bind(je_vente)
+        .bind(compte)
+        .execute(&m.c.pool)
+        .await
+        .unwrap();
+    }
+    regler(m, id, "90", "2025-04-15").await;
+    id
+}
+
+/// Les lignes de TVA due de l'écriture d'un solde : `(code, rôle)` de chacune.
+async fn tva_due_du_solde(m: &M, entry_id: i64) -> Vec<(Option<i64>, Option<String>)> {
+    sqlx::query_as(
+        "SELECT vat_code_id, vat_role FROM journal_entry_lines \
+         WHERE entry_id = ? AND account_id = ? AND debit > 0 ORDER BY id",
+    )
+    .bind(entry_id)
+    .bind(m.c.tva_due)
+    .fetch_all(&m.c.pool)
+    .await
+    .unwrap()
+}
+
+/// Reprise de la 0.28.0 dans l'Epic 87 (revue d'intégration P1, M1 ; décision du
+/// coordinateur : la règle de 87-1a fait foi) — une vente recodée (année 2025 en
+/// contre-prestations convenues) soldée par un escompte en 2026, année passée en
+/// méthode effective **selon les contre-prestations reçues** : l'année est servie
+/// (87-1a, AC-8) et la facture n'a aucun reste différé, si bien que le repli de
+/// #2167 se code — une ligne de TVA due au code et au rôle de la vente (`tax`,
+/// jamais `tax_deferred`), sans avertissement, et un audit sans `vat_transfer`.
+/// Le même solde dans une année 2026 au taux de la dette fiscale nette (année non
+/// servie) se replie sans code et, hors méthode effective, sans avertissement
+/// (`origin_not_coded` n'est émis qu'en méthode effective, 85-5).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn solde_d_une_vente_recodee_en_annee_recue(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    changer_methode(&m, 2026, VatMethod::Effective, VatConsideration::Received).await;
+    let id = vente_recodee_2025(&m, "2025-03-10").await;
+    let (s, w) = solder(&m, id, "discount", "2026-02-10").await;
+    assert_eq!(s, 200, "{w}");
+    assert_eq!(
+        w["warnings"],
+        json!([]),
+        "année reçue servie : repli codé : {w}"
+    );
+    assert_eq!(
+        tva_due_du_solde(&m, je(&w)).await,
+        vec![(Some(m.codes.normal), Some("tax".to_string()))],
+        "la TVA corrigée porte le code et le rôle de la vente, sans tax_deferred"
+    );
+    let audit = trace(&pool, "invoice.written_off", id).await;
+    assert!(
+        audit.get("vat_transfer").is_none(),
+        "aucun transfert : {audit}"
+    );
+    assert!(audit.get("vatWarnings").is_none(), "{audit}");
+
+    // Le même solde dans une année au taux de la dette fiscale nette : repli sans
+    // code, l'étape 0 (86-4a, cas b) disant que la vente, à TVA séparée, n'est
+    // pas de la forme de la date.
+    changer_methode(&m, 2026, VatMethod::NetTaxRate, VatConsideration::Agreed).await;
+    let id = vente_recodee_2025(&m, "2025-03-11").await;
+    let (s, w) = solder(&m, id, "discount", "2026-02-10").await;
+    assert_eq!(s, 200, "{w}");
+    assert_eq!(
+        w["warnings"],
+        json!([{ "code": "VAT_DOCUMENT_NOT_CODED", "details": {
+            "reason": "sale_method_differs", "documentMethod": "net_tax_rate",
+            "saleForm": "separate_vat", "invoiceId": id } }]),
+        "année TDFN, vente à TVA séparée : repli sans code, averti : {w}"
+    );
+    assert_eq!(
+        tva_due_du_solde(&m, je(&w)).await,
+        vec![(None, None)],
+        "repli sans code"
+    );
 }
 
 /// Solde en 2026 d'une vente codée de 2023 : chiffre et taux anciens au

@@ -52,6 +52,7 @@ use crate::admin_backup::manifest::{BACKUP_FORMAT_VERSION, BackupFileMeta, Backu
 use crate::document_storage::{RestoreOutcome, document_is_intact, restore_document};
 use crate::errors::AppError;
 use crate::exports::metadata::sha256_hex;
+use crate::zip_read::entry_name;
 
 /// Borne de lecture de `manifest.json` (64 Mio).
 pub const MANIFEST_MAX_BYTES: u64 = 64 * 1024 * 1024;
@@ -118,11 +119,9 @@ impl<R> ParsedBackup<R> {
     /// (`vat_return_documents`, Story 84-1, avant `20261211000001`) aussi.
     pub fn referenced_files(&self) -> Vec<ReferencedFile> {
         let mut couples = BTreeSet::new();
-        for (table, chemin, empreinte) in [
-            ("imported_supplier_invoices", "storage_path", "file_hash"),
-            ("invoices", "pdf_storage_path", "pdf_sha256"),
-            ("vat_return_documents", "storage_path", "sha256"),
-        ] {
+        // Story 41-1 (AC5) — même source que l'export : la liste close
+        // `kesh_db::backup::FILE_REFERENCES`.
+        for (table, chemin, empreinte) in kesh_db::backup::FILE_REFERENCES.iter().copied() {
             let Some(t) = self.tables.get(table) else {
                 continue;
             };
@@ -234,7 +233,8 @@ pub(crate) fn parse_and_verify_avec_inventaire<R: Read + Seek>(
         for nom in &noms {
             if !attendus.contains(nom) {
                 return Err(invalide(format!(
-                    "entrée inattendue dans le backup : {nom}"
+                    "entrée inattendue dans le backup : {}",
+                    entry_name(nom)
                 )));
             }
         }
@@ -271,7 +271,8 @@ pub(crate) fn parse_and_verify_avec_inventaire<R: Read + Seek>(
     for table in manifest.tables.keys() {
         if !known.contains(table.as_str()) {
             return Err(invalide(format!(
-                "table '{table}' présente dans le manifeste mais hors inventaire applicatif"
+                "table '{}' présente dans le manifeste mais hors inventaire applicatif",
+                entry_name(table)
             )));
         }
     }
@@ -288,7 +289,8 @@ pub(crate) fn parse_and_verify_avec_inventaire<R: Read + Seek>(
         // colonne n'existe pas côté dest), mais on refuse au plus tôt.
         if let Some(bad) = meta.column_names.iter().find(|c| c.contains('`')) {
             return Err(invalide(format!(
-                "table '{table}' : nom de colonne invalide (backtick) : {bad}"
+                "table '{table}' : nom de colonne invalide (backtick) : {}",
+                entry_name(bad)
             )));
         }
         let nom = format!("data/{table}.ndjson");
@@ -362,7 +364,10 @@ fn verifier_format_1(manifest: &BackupManifest, noms: &[String]) -> Result<(), A
         {
             // Nom de table = base du fichier ; rejeter les sous-chemins.
             if table.is_empty() || table.contains('/') {
-                return Err(invalide(format!("entrée data/ invalide : {nom}")));
+                return Err(invalide(format!(
+                    "entrée data/ invalide : {}",
+                    entry_name(nom)
+                )));
             }
         } else if nom == "files/" {
             has_files_dir = true;
@@ -375,7 +380,8 @@ fn verifier_format_1(manifest: &BackupManifest, noms: &[String]) -> Result<(), A
             ));
         } else {
             return Err(invalide(format!(
-                "entrée inattendue dans le backup : {nom}"
+                "entrée inattendue dans le backup : {}",
+                entry_name(nom)
             )));
         }
     }
@@ -557,15 +563,10 @@ pub(crate) fn ecrire_les_pieces<R: Read + Seek>(
         }
         restaurees += 1;
     }
-    if !pieces.is_empty()
-        && let Err(e) = std::fs::File::open(documents_dir).and_then(|d| d.sync_all())
-    {
-        tracing::warn!(
-            dir = ?documents_dir,
-            kind = ?e.kind(),
-            "synchronisation du dossier des documents refusée (montage sans fsync de dossier ?) \
-             — import poursuivi, les pièces sont synchronisées une à une"
-        );
+    // Story 41-1 (AC7) — synchronisation unique du dossier à la fin, par la même
+    // fonction que `store_document` ; son échec est journalisé sans refuser.
+    if !pieces.is_empty() {
+        crate::document_storage::sync_documents_dir_ou_journalise(documents_dir);
     }
     Ok(restaurees)
 }
@@ -974,6 +975,68 @@ mod tests {
         );
     }
 
+    /// Story 41-1 (AC5, M5) — chaque entrée de `FILE_REFERENCES` est rendue par
+    /// l'import, sur une archive d'une ligne par table (format 1, sans pièces à
+    /// vérifier). Sauter une entrée (M5) ou une table fait rougir ce test.
+    #[test]
+    fn file_references_toutes_rendues_une_par_table() {
+        let repete = |c: char| std::iter::repeat_n(c, 64).collect::<String>();
+        let mut tables: Vec<(String, Vec<String>, Vec<u8>)> = Vec::new();
+        let mut attendu: Vec<ReferencedFile> = Vec::new();
+        for (i, (table, chemin, empreinte)) in
+            kesh_db::backup::FILE_REFERENCES.iter().copied().enumerate()
+        {
+            let h = repete((b'a' + i as u8) as char);
+            let path = format!("{h}.pdf");
+            let ligne = format!("{{\"id\":1,\"{chemin}\":\"{path}\",\"{empreinte}\":\"{h}\"}}\n");
+            tables.push((
+                table.to_string(),
+                vec!["id".to_string(), chemin.to_string(), empreinte.to_string()],
+                ligne.into_bytes(),
+            ));
+            attendu.push(ReferencedFile {
+                storage_path: path,
+                sha256: h,
+            });
+        }
+        let f = Fabrique {
+            format: 1,
+            tables,
+            ..Fabrique::default()
+        };
+        let parsed = parse(f.fabriquer()).expect("archive");
+        let mut rendu = parsed.referenced_files();
+        rendu.sort();
+        attendu.sort();
+        assert_eq!(rendu, attendu);
+    }
+
+    /// Story 41-1 (AC6, M10) — une colonne d'empreinte absente de l'archive :
+    /// l'empreinte est rendue **vide**, la ligne n'est pas sautée.
+    #[test]
+    fn import_empreinte_absente_rendue_vide() {
+        let h = std::iter::repeat_n('a', 64).collect::<String>();
+        let path = format!("{h}.pdf");
+        let ligne = format!("{{\"id\":1,\"storage_path\":\"{path}\"}}\n");
+        let f = Fabrique {
+            format: 1,
+            tables: vec![(
+                "imported_supplier_invoices".to_string(),
+                vec!["id".to_string(), "storage_path".to_string()],
+                ligne.into_bytes(),
+            )],
+            ..Fabrique::default()
+        };
+        let parsed = parse(f.fabriquer()).expect("archive");
+        assert_eq!(
+            parsed.referenced_files(),
+            vec![ReferencedFile {
+                storage_path: path,
+                sha256: String::new(),
+            }]
+        );
+    }
+
     /// AC6 (M-a4) — une ligne de `manifest.files` sans entrée dans l'archive.
     #[test]
     fn format_2_ligne_du_manifeste_sans_entree() {
@@ -1025,6 +1088,70 @@ mod tests {
                 .nth(1)
                 .unwrap();
             assert!(!nom.trim().is_empty(), "{m}");
+        }
+    }
+
+    /// Story 120-7a (#2284) — le message cite le nom sans caractère de sens
+    /// d'écriture, `/` gardé, dans les trois refus qui nomment une entrée ; de
+    /// même une table ou une colonne que le manifeste déclare.
+    #[test]
+    fn le_nom_d_une_entree_refusee_se_lit_dans_l_ordre() {
+        for (format, entree, cite) in [
+            (2, "files/facture\u{202E}fdp.exe", ": files/facturefdp.exe"),
+            (1, "facture\u{202E}fdp.exe", ": facturefdp.exe"),
+            (1, "data/x/\u{202E}y.ndjson", ": data/x/y.ndjson"),
+        ] {
+            let f = Fabrique {
+                format,
+                entrees: vec![(entree.into(), b"x".to_vec())],
+                ..Fabrique::default()
+            };
+            let m = message(parse(f.fabriquer()).unwrap_err());
+            assert!(m.contains(cite), "format {format} : {m:?}");
+            assert!(!m.contains('\u{202E}'), "format {format} : {m:?}");
+        }
+        for (table, colonne, cite) in [
+            ("x\u{202E}y", "id", "table 'xy' présente"),
+            ("contacts", "i\u{202E}`d", "(backtick) : i`d"),
+        ] {
+            let f = Fabrique {
+                tables: vec![(table.into(), vec![colonne.into()], Vec::new())],
+                ..Fabrique::default()
+            };
+            let m = message(parse(f.fabriquer()).unwrap_err());
+            assert!(m.contains(cite), "{m:?}");
+            assert!(!m.contains('\u{202E}'), "{m:?}");
+        }
+    }
+
+    /// Story 120-7a (#2284) — serde cite une valeur du manifeste telle quelle :
+    /// le journal l'écrit échappée, sur une seule ligne, et la réponse n'en dit
+    /// rien. De même le détail d'un import échoué.
+    #[tokio::test]
+    async fn le_detail_d_un_refus_se_journalise_echappe() {
+        use axum::response::IntoResponse;
+
+        let valeur = "x\u{202E}\ny";
+        let f = Fabrique {
+            non_inclus: vec![serde_json::json!({ "path": "a.pdf", "reason": valeur })],
+            ..Fabrique::default()
+        };
+        let refus = parse(f.fabriquer()).unwrap_err();
+        assert!(
+            matches!(&refus, AppError::InvalidBackupStructure(m) if m.contains(valeur)),
+            "prémisse : {refus:?}"
+        );
+        for erreur in [refus, AppError::AdminFullImportFailed(valeur.into())] {
+            let (reponse, logs) =
+                crate::config::tests::LogCapture::pendant(|| erreur.into_response());
+            assert!(logs.contains(r"x\u{202e}\ny"), "{logs:?}");
+            assert!(!logs.contains('\u{202E}'), "{logs:?}");
+            assert_eq!(logs.lines().count(), 1, "{logs:?}");
+            let corps = axum::body::to_bytes(reponse.into_body(), usize::MAX)
+                .await
+                .unwrap();
+            let corps = String::from_utf8(corps.to_vec()).unwrap();
+            assert!(!corps.contains('\u{202E}'), "{corps}");
         }
     }
 

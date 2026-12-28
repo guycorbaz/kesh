@@ -164,6 +164,8 @@
 		</Notice>
 		<p class="mt-4 mb-2 text-sm font-medium">Erreur, sans action</p>
 		<Notice tone="erreur">Service indisponible.</Notice>
+		<p class="mt-4 mb-2 text-sm font-medium">Attention (Story 87-3b)</p>
+		<Notice tone="attention" data-testid="ds-notice-attention">La transition du changement de mode n'est pas passée.</Notice>
 	</section>
 
 	<!-- Textes d'état (Story 98-2) -->

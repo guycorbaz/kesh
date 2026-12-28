@@ -59,6 +59,7 @@ vi.mock('$lib/features/reconciliation/rules/rules.api', () => ({
 
 import Page from './+page.svelte';
 import { getEntryCandidates } from '$lib/features/reconciliation/reconciliation.api';
+import { NOM_TROMPEUR, expectNomLisible } from '$lib/shared/utils/nom-trompeur.test-helper';
 
 function wiseAccount(id: number, account: string, journalAccountId = 31): BankAccountSummary {
 	return {
@@ -341,6 +342,27 @@ describe('page Wise — la revue (Story 39-11d2)', () => {
 		expect(r.getByTestId('wise-to-review-entry-77').getAttribute('href')).toBe('/journal-entries/77');
 	});
 
+	// #1635 — une ligne du paiement déjà comptabilisée : la phrase, l'écriture, la sous-ligne.
+	it('paiement par carte en partie comptabilisé : la phrase, l’écriture, la sous-ligne et son bouton', async () => {
+		reviewMock.mockResolvedValue({
+			...review(),
+			proposals: [],
+			toReview: [
+				{
+					code: 'card_group_partly_posted',
+					transaction: sum(50),
+					details: { journalEntryIds: [88], lines: [sum(50), sum(51, { transactionId: 'FEE-CARD-6' })] },
+				},
+			],
+		});
+		const r = render(Page);
+		const groupe = await r.findByTestId('wise-to-review-50');
+		expect(groupe.textContent).toContain('Une ligne de ce paiement est déjà comptabilisée');
+		expect(r.getByTestId('wise-to-review-entry-88').getAttribute('href')).toBe('/journal-entries/88');
+		expect(r.getByTestId('wise-to-review-line-51')).toBeTruthy();
+		expect(r.getByTestId('wise-link-line-51')).toBeTruthy();
+	});
+
 	it('« Rattacher » d\u2019une sous-ligne ouvre la modale sur SA transaction (31), non sur la ligne principale (30)', async () => {
 		const r = await (async () => {
 			const x = render(Page);
@@ -386,8 +408,33 @@ describe('page Wise — la revue (Story 39-11d2)', () => {
 		const compteRendu = await r.findByTestId('wise-accept-report');
 		expect(compteRendu.textContent).toContain('1 proposition(s) acceptée(s), 1 refusée(s).');
 		expect(r.getByTestId('wise-accept-failed').textContent).toContain(
-			'#10 — Une ligne de ce paiement peut manquer : le relevé du solde CHF ne couvre pas cette date',
+			'CARD-90000020 — Une ligne de ce paiement peut manquer : le relevé du solde CHF ne couvre pas cette date',
 		);
 		await waitFor(() => expect(reviewMock).toHaveBeenCalledTimes(2));
+	});
+});
+
+// Story 120-7a (#2284) — un ancien nom trompeur se lit dans l’ordre de ses caractères.
+describe('page Wise — nom trompeur (Story 120-7a, #2284)', () => {
+	it('le compte rendu : fichier, archive et entrée non lue (mutation : un `isolateName` retiré)', async () => {
+		vi.clearAllMocks();
+		listBankAccountsMock.mockResolvedValue([wiseAccount(1, 'Wise Fictif')]);
+		reviewMock.mockResolvedValue(emptyReview());
+		const [avecArchive, seul] = report().files;
+		importMock.mockResolvedValue({
+			...report(),
+			files: [
+				{ ...avecArchive, filename: NOM_TROMPEUR, archive: `zip-${NOM_TROMPEUR}` },
+				{ ...seul, filename: NOM_TROMPEUR, archive: null },
+			],
+			ignoredEntries: [{ archive: 'a.zip', entry: NOM_TROMPEUR }],
+		});
+		const r = render(Page);
+		await choose(r, [new File(['x'], 'a.csv', { type: 'text/csv' })]);
+		expectNomLisible((await r.findByTestId('wise-import-report-ignored')).textContent);
+		const noms = r.getAllByTestId('wise-import-report-file-name').map((e) => e.textContent);
+		expect(noms).toHaveLength(2);
+		noms.forEach((n) => expectNomLisible(n));
+		expect(noms[0]).toContain('zip-facturefdp.exe');
 	});
 });

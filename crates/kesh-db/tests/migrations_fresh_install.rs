@@ -47,15 +47,22 @@ async fn migrations_apply_all_tables_present(pool: MySqlPool) {
         "invoice_reminders",
         "invoices",
         "journal_entries",
+        // Story 41-3 — les pièces jointes aux écritures.
+        "journal_entry_documents",
         "journal_entry_lines",
         "onboarding_state",
         "products",
         "reconciliation_rules",
         "refresh_tokens",
         "users",
+        // Story 86-1a — les activités TVA et leurs taux nets.
+        "vat_activities",
         // Story tva1-1a (#394) — les codes TVA.
         "vat_code_equivalences",
         "vat_codes",
+        // Story 87-5a — les acomptes du décompte annuel.
+        "vat_instalments",
+        "vat_net_rates",
         "vat_rates",
         // Story tva1-3 — les réglages TVA par année.
         "vat_registrations",

@@ -5,7 +5,10 @@ declare global {
 		// interface Error {}
 		// interface Locals {}
 		// interface PageData {}
-		// interface PageState {}
+		interface PageState {
+			/** La page ouverte place le curseur sur son titre (`invoices/[id]`, après un enregistrement). */
+			focusTitle?: boolean;
+		}
 		// interface Platform {}
 	}
 }

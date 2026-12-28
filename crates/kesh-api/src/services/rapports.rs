@@ -20,6 +20,8 @@
 //! antérieure à la 0.17.5 ».
 
 use chrono::NaiveDate;
+use kesh_core::accounting::vat_form::OmissionDuChiffreDAffaires;
+use kesh_core::accounting::vat_returns::AvertissementInstantane;
 use kesh_db::entities::AUDIT_ENTITY_ID_NONE;
 use kesh_db::entities::Role;
 use kesh_db::entities::audit_log::NewAuditLogEntry;
@@ -409,6 +411,10 @@ pub struct DemandeGrandLivre {
     /// (affichage seulement ; voir `LedgerOptions::focus_entry_id`). L'export
     /// l'ignore.
     pub focus_entry_id: Option<i64>,
+    /// Lire les justificatifs des écritures (`hasDocuments`), à l'affichage
+    /// seulement : la route de l'écran le demande, l'export et l'outil MCP non
+    /// (#1741).
+    pub with_documents: bool,
 }
 
 /// Mode de période d'un rapport de projet.
@@ -977,9 +983,16 @@ pub async fn journaux<U: Usage>(
     acces.exiger(EXIGENCES_JOURNAUX.pour(&usage))?;
     validate_fiscal_year_id(demande.periode.fiscal_year_id)?;
     let period = resoudre_periode(acces, lecture, &demande.periode).await?;
-    let contenu =
-        generate_journal_report(lecture.pool(), acces.company_id(), &period, demande.journal)
-            .await?;
+    // #1741 : les justificatifs ne sont lus que pour l'écran.
+    let with_documents = usage.format_export().is_none();
+    let contenu = generate_journal_report(
+        lecture.pool(),
+        acces.company_id(),
+        &period,
+        demande.journal,
+        with_documents,
+    )
+    .await?;
     let journal_filter = demande.journal.map(|j| j.as_str().to_string());
     let details = details_periode("journals", &demande.periode, &period, journal_filter);
     Ok(Rapport::nouveau(contenu, details, acces, usage))
@@ -1065,7 +1078,10 @@ pub async fn grand_livre<U: Usage>(
         // Export : `None` = aucune borne, ni fenêtre (le livre entier).
         Some(_) => (0, None, None),
     };
+    // #1741 : jamais à l'export, et à l'écran seulement sur demande.
+    let with_documents = usage.format_export().is_none() && demande.with_documents;
     let options = LedgerOptions {
+        with_documents,
         account_ids,
         include_zero: demande.include_zero,
         offset,
@@ -1785,6 +1801,43 @@ pub struct DetailsExportXml {
     pub submission_type: u8,
     pub rounding: &'static str,
     pub payable_tax: String,
+    /// Story 86-9 — les lignes non comptées que l'utilisateur a confirmées ; vide
+    /// quand il n'y en a pas (rien n'est alors ajouté à la trace).
+    pub lines_not_counted: Vec<AvertissementInstantane>,
+}
+
+/// Story 86-9 — ajoute à une trace d'audit la confirmation des lignes que Kesh ne
+/// compte pas, ces lignes, et ce que leur omission fait au chiffre d'affaires
+/// déclaré. Commune au dépôt (`vat_return.filed`) et au fichier XML d'une période
+/// (`report.exported`). Sans ligne, rien n'est ajouté.
+pub fn tracer_les_lignes_non_comptees<'a>(
+    details: &mut serde_json::Value,
+    lignes: impl IntoIterator<Item = &'a AvertissementInstantane>,
+) {
+    let lignes: Vec<_> = lignes.into_iter().collect();
+    if lignes.is_empty() {
+        return;
+    }
+    let o = OmissionDuChiffreDAffaires::des_ecarts(lignes.iter().map(|w| w.turnover_gap));
+    details["lines_not_counted_acknowledged"] = serde_json::json!(true);
+    details["turnover_too_low"] = serde_json::json!(o.turnover_too_low.to_string());
+    details["turnover_not_reduced"] = serde_json::json!(o.turnover_not_reduced.to_string());
+    details["lines_not_counted"] = lignes
+        .iter()
+        .map(|w| {
+            serde_json::json!({
+                "entry_id": w.entry_id,
+                "entry_number": w.entry_number,
+                "line_id": w.line_id,
+                "amount": w.amount.map(|m| m.to_string()),
+                "turnover_gap": w.turnover_gap.map(|m| m.to_string()),
+                "reason": w.reason,
+                "variant": w.variant,
+                "origin": w.origin,
+                "obstacles": w.obstacles,
+            })
+        })
+        .collect();
 }
 
 /// Story 83-5b (C-5b-16) — audit best-effort `report.exported` d'un fichier XML
@@ -1806,6 +1859,7 @@ pub async fn tracer_export_xml_tva(trace: &Trace, acces: &ContexteAcces, d: Deta
     details["submission_type"] = serde_json::json!(d.submission_type);
     details["rounding"] = serde_json::json!(d.rounding);
     details["payable_tax"] = serde_json::json!(d.payable_tax);
+    tracer_les_lignes_non_comptees(&mut details, &d.lines_not_counted);
     if let Err(e) = inserer_export_xml(trace, &auteur, details).await {
         tracing::warn!(error = ?e, user_id = auteur.user_id, year = d.year, period = d.period, "audit insert failed (report.exported vat xml) — non-blocking");
     }

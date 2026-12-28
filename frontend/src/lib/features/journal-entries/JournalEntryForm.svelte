@@ -48,6 +48,7 @@
 	import { untrack } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import Big from 'big.js';
+	import { goto } from '$app/navigation';
 	import { authState } from '$lib/app/stores/auth.svelte';
 	import { canEditRates } from '$lib/features/exchange-rates/exchange-rates-access';
 	import { fetchRates, lookupRate } from '$lib/features/exchange-rates/exchange-rates.api';
@@ -93,7 +94,9 @@
 	import type { VatCodeProposal, VatCodeResponse } from '$lib/features/vat-codes/vat-codes.types';
 	import { showVatCodeField } from '$lib/features/vat-codes/vat-code-visibility';
 	import { VatEntry } from './vat-entry.svelte';
+	import ExportActivitySelect from './ExportActivitySelect.svelte';
 	import {
+		activiteDExportationOfferte,
 		applyCode,
 		baseGroups,
 		isVatAccountRole,
@@ -110,7 +113,9 @@
 		type VatProposalProvenance
 	} from './vat-lines';
 	import { isVatCodeReferenceRefusal, isVatRefusalCode } from './vat-refusals';
-	import { vatWarningText } from './vat-entry-warnings';
+	import { peutAllerAuxActivites, vatWarningText } from './vat-entry-warnings';
+	import { methodeTdfn } from '$lib/features/vat-settings/tdfn-method';
+	import { ActivitesDeLaSociete } from '$lib/features/vat-activities/vat-activities-store.svelte';
 	import { freezeCauseLabel } from './edit-permission-messages';
 
 	interface Props {
@@ -564,7 +569,7 @@
 	const flatMethod = $derived(
 		showVatColumn &&
 			statusNow?.subject === true &&
-			(statusNow.setting?.method === 'net_tax_rate' || statusNow.setting?.method === 'flat_rate')
+			methodeTdfn(statusNow.setting?.method)
 	);
 
 	/** L'`uid` de la ligne `index` (attribué s'il manque). */
@@ -713,6 +718,53 @@
 		const v = lines[index].vat;
 		if (!v) return;
 		lines[index] = { ...lines[index], vat: { ...v, baseAmount: value } };
+	}
+
+	/** Story 86-3b (AC-10) — le champ « Activité » de la ligne `index` est-il offert ? */
+	function offresActivite(index: number): boolean {
+		const v = lines[index].vat;
+		if (!v || v.codeId === null) return false;
+		return activiteDExportationOfferte(
+			v.role,
+			selectCodes.find((c) => c.id === v.codeId),
+			flatMethod
+		);
+	}
+
+	/**
+	 * Revue de code P1 (M1) — une activité posée reste affichée, et retirable, même quand le champ
+	 * n'est plus offert (date passée en méthode effective) : elle est envoyée, le serveur la
+	 * refuserait, et l'écran doit permettre de la retirer.
+	 */
+	function montreActivite(index: number): boolean {
+		return offresActivite(index) || (lines[index].vat?.activityId ?? null) !== null;
+	}
+
+	/**
+	 * Passe ciblée P2 (M1) — l'activité posée n'est **certainement** plus admise : jugé seulement quand
+	 * le statut de la date est reçu (`statusNow`) et la liste datée des codes chargée, le code de la
+	 * ligne y figurant. En chargement ou après un échec de lecture, aucun signal (jamais un signal faux
+	 * qui ferait retirer un rattachement juste) ; le serveur juge à l'enregistrement.
+	 */
+	function activiteNonAdmise(index: number): boolean {
+		const v = lines[index].vat;
+		if (!v || v.codeId === null || (v.activityId ?? null) === null) return false;
+		// Passe ciblée P3 (L2), P4 (L-1) : la liste des codes **de la date** — après un rechargement
+		// échoué, `CodesALaDate` garde `loaded` avec la liste d'une autre date ; `codes.date` ne change
+		// qu'à une réception, il suffit (`dernierEchec` masquerait un signal juste au retour à cette date).
+		if (statusNow === null || vat.codes.etat !== 'loaded') return false;
+		if (vat.codes.date !== entryDate) return false;
+		if (!vat.codes.liste.some((c) => c.id === v.codeId)) return false;
+		return !offresActivite(index);
+	}
+
+	/** Story 86-3b (AC-10) — pose ou retire l'activité de la ligne `index`. */
+	function setActivity(index: number, activityId: number | null) {
+		if (!canWriteEntry(phase)) return;
+		const v = lines[index].vat;
+		if (!v) return;
+		lines[index] = { ...lines[index], vat: { ...v, activityId } };
+		clearLineRefusal(index);
 	}
 
 	/** Le montant en devise saisi dans la colonne `side`. */
@@ -1173,6 +1225,26 @@
 		phase = 'J1';
 	}
 
+	/**
+	 * « Écriture enregistrée ». Story 41-5 (AC11) — à la création, pour qui peut joindre, la notification
+	 * porte dix secondes le lien vers les pièces de l'écriture ; sans identifiant rendu, aucun lien.
+	 */
+	function notifySaved(createdId: number | undefined) {
+		const message = i18nMsg('journal-entry-saved', 'Écriture enregistrée');
+		const role = authState.currentUser?.role;
+		if (createdId === undefined || (role !== 'Admin' && role !== 'Comptable')) {
+			toast.success(message);
+			return;
+		}
+		toast.success(message, {
+			duration: 10_000,
+			action: {
+				label: i18nMsg('journal-entries-pieces-attach-one', 'Joindre une pièce'),
+				onClick: () => void goto(`/journal-entries/${createdId}#pieces`)
+			}
+		});
+	}
+
 	/** L'envoi lui-même : succès (J3), refus de doublon (J5), issue inconnue (J6), erreur (J7). */
 	async function transmit(
 		payload: CreateJournalEntryRequest,
@@ -1188,9 +1260,19 @@
 				saved = await createJournalEntry(confirm ? { ...payload, confirmNotDuplicate: true } : payload);
 			}
 			if (!isEdit) phase = 'J3';
-			toast.success(i18nMsg('journal-entry-saved', 'Écriture enregistrée'));
+			notifySaved(isEdit ? undefined : saved?.id);
 			// Story 81-5a (AC-6 b) — les avertissements TVA, non bloquants : un toast par ligne.
-			for (const w of saved?.warnings ?? []) toast.warning(vatWarningText(w, sentIndexes));
+			// Story 86-3 (AC-13, règle VO7) : une notification sans lien, le chemin en texte pour
+			// l'Administrateur, « demandez à l'administrateur… » pour les autres rôles.
+			for (const w of saved?.warnings ?? [])
+				toast.warning(
+					vatWarningText(
+						w,
+						sentIndexes,
+						(id) => ActivitesDeLaSociete.parId(id),
+						peutAllerAuxActivites(authState.currentUser?.role)
+					)
+				);
 			onSuccess();
 		} catch (err) {
 			// Story 53-1a (J6-m) : à la modification, une issue inconnue ne passe plus
@@ -1668,6 +1750,15 @@
 								label={i18nMsg('journal-entries-vat-code-label', 'Code TVA, ligne { $n }', { n: i + 1 })}
 								onchoose={(codeId) => chooseCode(uidOf(i), codeId)}
 							/>
+							{#if montreActivite(i)}
+								<ExportActivitySelect
+									idPrefix="journal-entries-vat-line-{i}"
+									value={line.vat?.activityId ?? null}
+									nonAdmise={activiteNonAdmise(i)}
+									disabled={vatFrozen || !canWriteEntry(phase)}
+									onchange={(a) => setActivity(i, a)}
+								/>
+							{/if}
 							{#if showsDeclaredBase(i)}
 								<label class="mt-1 flex items-center gap-1 text-xs">
 									<span class="text-muted-foreground">
@@ -1879,7 +1970,7 @@
 						>
 							{i18nMsg(
 								'journal-entry-form-amount-unreadable',
-								'Montant illisible : chiffres, apostrophe des milliers (1\'234), point ou virgule décimale, quatre décimales au plus.'
+								'Montant illisible : chiffres sans espace entre eux, apostrophe des milliers (1\'234), point ou virgule décimale, quatre décimales au plus.'
 							)}
 						</td>
 					</tr>

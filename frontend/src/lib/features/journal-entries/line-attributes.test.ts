@@ -88,6 +88,33 @@ describe('lineAttributesRequest — seulement ce qui a changé', () => {
 	});
 });
 
+describe('lineAttributesRequest — l’activité d’une exportation (86-3b)', () => {
+	const EXPORT = {
+		version: 2,
+		description: 'Facture',
+		lines: [line({ id: 30, lineOrder: 1, credit: '250.00', debit: '0.00', vat: { codeId: 8, role: 'base', group: 1, activityId: 4 } })]
+	};
+
+	it('relue : rien de changé ; changée ou retirée : `vat` entier, l’activité comprise ou absente', () => {
+		const d = linesOfEntry(EXPORT.lines);
+		expect(d[0].vat?.activityId).toBe(4);
+		expect(lineAttributesRequest(EXPORT, d, 'Facture')).toBeNull();
+		d[0] = { ...d[0], vat: { ...d[0].vat!, activityId: 6 } };
+		expect(lineAttributesRequest(EXPORT, d, 'Facture')?.lines).toEqual([
+			{ lineId: 30, vat: { codeId: 8, role: 'base', group: 1, activityId: 6 } }
+		]);
+		d[0] = { ...d[0], vat: { ...d[0].vat!, activityId: null } };
+		expect(lineAttributesRequest(EXPORT, d, 'Facture')?.lines).toEqual([
+			{ lineId: 30, vat: { codeId: 8, role: 'base', group: 1 } }
+		]);
+	});
+
+	it('le refus de l’activité va sous sa ligne (rang de l’écriture)', () => {
+		expect(refusedLineIndex('VAT_LINE_ACTIVITY_NOT_ALLOWED', 1, [30], [30])).toBe(0);
+		expect(refusedLineIndex('VAT_ACTIVITY_NOT_FOUND', 1, [30], [30])).toBe(0);
+	});
+});
+
 describe('refusedLineIndex — les deux sens de details.line', () => {
 	// Écriture de quatre lignes affichées ; envoyées : la deuxième et la quatrième.
 	const displayed = [101, 102, 103, 104];

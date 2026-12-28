@@ -14,6 +14,7 @@
 	} from '$lib/features/payment-batches/payment-batches.api';
 	import {
 		canDebitPaymentBatch,
+		blockedByCreditorName,
 		failedItemLabel,
 		formatBatchTotal,
 		paymentBatchStatusLabel,
@@ -335,11 +336,18 @@
 			return;
 		}
 		lastResult = created;
-		fSelected = new Set();
+		// #2297 : aucun lot à cause d'un nom trop long ; la même demande se renvoie une fois le nom corrigé.
+		if (!blockedByCreditorName(created)) fSelected = new Set();
 		try {
 			await load(0);
 			// Recharger les factures validées (celles incluses sont maintenant verrouillées).
 			await loadOpenInvoices();
+			// #2297 : la sélection gardée perd les factures payées ou prises par un autre lot entre-temps,
+			// dont la case a disparu ou ne se décoche plus.
+			const reglables = new Set(
+				openInvoices.filter((i) => !i.openPaymentBatchId).map((i) => i.id),
+			);
+			fSelected = new Set([...fSelected].filter((id) => reglables.has(id)));
 		} catch (err) {
 			// Le lot est créé et affiché : l'échec d'une relecture ne fige rien.
 			if (isApiError(err)) formError = err.message;
@@ -503,18 +511,27 @@
 			</p>
 		{/if}
 		{#if lastResult.failed.length > 0}
-			<p class="mt-2 text-sm font-medium text-destructive">
-				{i18nMsg('payment-batches-rejected', 'Factures non incluses :')}
-			</p>
-			<ul class="ml-4 list-disc text-sm text-destructive">
-				{#each lastResult.failed as f (f.supplierInvoiceId)}
-					<li>
-						{supplierInvoiceShortLabel(
-							openInvoices.find((i) => i.id === f.supplierInvoiceId) ?? { id: f.supplierInvoiceId },
-						)} — {failedItemLabel(f.errorCode, f.details)}
-					</li>
-				{/each}
-			</ul>
+			<div role={blockedByCreditorName(lastResult) ? 'alert' : undefined}>
+				<p class="mt-2 text-sm font-medium text-destructive">
+					{#if blockedByCreditorName(lastResult)}
+						{i18nMsg(
+							'payment-batches-none-created-name-too-long',
+							"Aucun lot n'a été créé. Raccourcissez d'abord chaque nom signalé ci-dessous, puis créez le lot.",
+						)}
+					{:else}
+						{i18nMsg('payment-batches-rejected', 'Factures non incluses :')}
+					{/if}
+				</p>
+				<ul class="ml-4 list-disc text-sm text-destructive">
+					{#each lastResult.failed as f (f.supplierInvoiceId)}
+						<li>
+							{supplierInvoiceShortLabel(
+								openInvoices.find((i) => i.id === f.supplierInvoiceId) ?? { id: f.supplierInvoiceId },
+							)} — {failedItemLabel(f.errorCode, f.details)}
+						</li>
+					{/each}
+				</ul>
+			</div>
 		{/if}
 	</div>
 {/if}

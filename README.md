@@ -45,6 +45,7 @@ Kesh est libre et gratuit. Vous l'installez sur votre propre serveur : vos livre
 - Créez vos factures en PDF, avec la QR-facture selon la norme SIX 2.2.
 - Envoyez une facture par e-mail, directement depuis Kesh.
 - Suivez les échéances et envoyez des rappels.
+- Enregistrez une facture qu'un autre outil a émise, avec son numéro, ses montants et son PDF d'origine.
 - Annulez une facture validée par un avoir, qui passe son écriture.
 - Posez un code TVA sur chaque ligne de facture, d'avoir et d'article, et sur le numéro TVA du client ; Kesh propose le code et sait marquer l'autoliquidation d'un client de l'Union européenne.
 
@@ -57,13 +58,16 @@ Kesh est libre et gratuit. Vous l'installez sur votre propre serveur : vos livre
 ### Suivre la banque
 
 - Importez vos relevés bancaires au format CAMT.053 ou CSV.
+- Importez aussi les relevés CSV de Wise, de PayPal et de Stripe, frais compris. Ceux de PayPal et de Stripe se téléchargent aussi sans fichier, une fois l'accès réglé par l'administrateur.
 - Kesh propose les rapprochements entre relevé et écritures : vous acceptez ou refusez chacun.
 - Lettrez les comptes de tiers et consultez les postes ouverts à une date.
 
 ### Tenir les comptes
 
 - Comptabilité en partie double, sur un plan comptable suisse : PME, indépendant ou association.
-- TVA suisse : taux, codes TVA sur les factures, les avoirs et les factures reçues, et décompte AFC (méthode effective) tiré du grand livre, avec son fichier XML ; le décompte déposé se fige, se comptabilise et se paie par le rapprochement bancaire.
+- TVA suisse : taux, codes TVA sur les factures, les avoirs et les factures reçues, et décompte AFC (méthode effective, contre-prestations convenues ou reçues ; méthode TDFN, contre-prestations convenues) tiré du grand livre, avec son fichier XML ; le décompte déposé se fige, se comptabilise (méthode effective) et se paie par le rapprochement bancaire.
+- L'échéancier de la TVA montre les dates de remise et de paiement ; les acomptes du décompte annuel s'y suivent, et Kesh propose les corrections au passage des contre-prestations convenues aux reçues, ou l'inverse.
+- Joignez à une écriture ses pièces justificatives : un reçu, un contrat, tout fichier jusqu'à 10 Mio.
 - Comptes analytiques, pour suivre un immeuble, un véhicule ou une activité.
 - Comptabilité en plusieurs devises, si vous l'activez.
 - Gelez un compte jusqu'à une date : plus aucune écriture ne le touche.
@@ -155,7 +159,7 @@ L'installation directe est possible depuis les sources, mais elle n'est pas enco
 ### Prérequis
 
 - Rust, à la version fixée par `rust-toolchain.toml` (installée d'office par rustup)
-- Node.js 20 ou plus récent
+- Node.js 22.13 ou plus récent
 - `mold` (éditeur de liens, avec gcc 12.1 ou plus récent) : `.cargo/config.toml` l'impose à l'édition de liens. Avec `RUSTFLAGS=''`, `cargo build -v` n'affiche plus `-fuse-ld=mold` dans la ligne de commande du lien ; un lien sans `mold` n'a pas été éprouvé. `scripts/gate-ci.sh` exige `mold` : il retire `RUSTFLAGS` (`env -i`).
 - Docker et Docker Compose
 - Pour les tests E2E : la locale `fr_CH.UTF-8` installée (`sudo locale-gen fr_CH.UTF-8`) — voir `docs/testing.md` § *Prérequis Playwright local*

@@ -15,11 +15,13 @@ describe('unitPricePayload (36-3b, D1, D3)', () => {
 		['33.3333', '33.3333'],
 		['0.00', '0.00'],
 		['0.125', '0.125'],
+		// #1213 : les espaces avant et après sont ignorées, comme dans une écriture.
+		[" 1'250 ", '1250'],
 	])('« %s » part `%s`', (raw, attendu) => {
 		expect(unitPricePayload(raw)).toBe(attendu);
 	});
 
-	it.each(['1.250', '12,500', '001.250', "12'50", '-5', '1e3', '.5', '5.', '1.25000', ''])(
+	it.each(['1.250', '12,500', '001.250', "12'50", '-5', '1e3', '.5', '5.', '1.25000', '1 250', ' ', ''])(
 		'« %s » ne part pas (`null`)',
 		(raw) => {
 			expect(unitPricePayload(raw)).toBeNull();
@@ -31,10 +33,10 @@ describe('unitPriceProblem (36-3b, D3)', () => {
 	it.each(['1.250', '12,500', '001.250'])('« %s » est ambigu', (raw) => {
 		expect(unitPriceProblem(raw)).toBe('ambiguous');
 	});
-	it.each(["12'34", "12'50", '-5', '1e3', '.5', '5.', '1.25000'])('« %s » est illisible', (raw) => {
+	it.each(["12'34", "12'50", '-5', '1e3', '.5', '5.', '1.25000', '1 250'])('« %s » est illisible', (raw) => {
 		expect(unitPriceProblem(raw)).toBe('unreadable');
 	});
-	it.each(['', "1'250", '1,25', '1.2340', '0.125'])('« %s » ne se signale pas', (raw) => {
+	it.each(['', ' ', "1'250", ' 1250 ', '1,25', '1.2340', '0.125'])('« %s » ne se signale pas', (raw) => {
 		expect(unitPriceProblem(raw)).toBeNull();
 	});
 });

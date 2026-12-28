@@ -173,6 +173,181 @@ fn ids(lignes: &[LigneCodeeLue]) -> Vec<i64> {
     lignes.iter().map(|l| l.line_id).collect()
 }
 
+/// Story 87-6a1 (AC-2) — **mesure**, non un contrôle : la durée des deux
+/// requêtes à `EXISTS` corrélé ligne par ligne (`vat_form::lignes_codees_des_roles`,
+/// `vat_concordance::lignes_de_concordance`) sur une année synthétique de
+/// 10 000 lignes codées (5 000 ventes de deux lignes codées, plus la créance),
+/// écrite sur la sortie et relevée au Change Log de la fiche. Lancée à la main
+/// (`--run-ignored only`) ; elle n'échoue que si une requête dépasse 30 s.
+#[sqlx::test(migrations = "./test-schema")]
+#[ignore = "mesure (Story 87-6a1, AC-2) : --run-ignored only"]
+async fn mesure_des_exists_correles_sur_10000_lignes(pool: MySqlPool) {
+    let s = seed_accounting_company(&pool).await.unwrap();
+    let x = code(
+        &pool,
+        s.company_id,
+        ("V", "CH"),
+        "sale",
+        None,
+        Some("normal"),
+    )
+    .await;
+    let chiffres = "(SELECT 0 n UNION ALL SELECT 1 UNION ALL SELECT 2 UNION ALL SELECT 3 \
+         UNION ALL SELECT 4 UNION ALL SELECT 5 UNION ALL SELECT 6 UNION ALL SELECT 7 \
+         UNION ALL SELECT 8 UNION ALL SELECT 9)";
+    sqlx::query(&format!(
+        "INSERT INTO journal_entries (company_id, fiscal_year_id, entry_number, entry_date, \
+         journal, description) \
+         SELECT ?, ?, 100000 + k, DATE_ADD('2027-01-01', INTERVAL (k MOD 365) DAY), 'OD', \
+                'Mesure fictive' \
+         FROM (SELECT a.n + 10 * b.n + 100 * c.n + 1000 * d.n AS k \
+               FROM {chiffres} a, {chiffres} b, {chiffres} c, {chiffres} d) s \
+         WHERE k < 5000"
+    ))
+    .bind(s.company_id)
+    .bind(s.fiscal_year_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    for (rang, compte, debit, credit, tva) in [
+        (1, s.accounts["1100"], "108.10", "0", None),
+        (2, s.accounts["3000"], "0", "100", Some("base")),
+        (3, s.accounts["2000"], "0", "8.10", Some("tax")),
+    ] {
+        sqlx::query(
+            "INSERT INTO journal_entry_lines (entry_id, account_id, line_order, debit, credit, \
+             vat_code_id, vat_role, vat_group, vat_base_amount) \
+             SELECT id, ?, ?, ?, ?, ?, ?, ?, NULL FROM journal_entries \
+             WHERE company_id = ? AND description = 'Mesure fictive'",
+        )
+        .bind(compte)
+        .bind(rang)
+        .bind(debit)
+        .bind(credit)
+        .bind(tva.map(|_| x))
+        .bind(tva)
+        .bind(tva.map(|_| 1_i16))
+        .bind(s.company_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+    let (du, au) = (d(2027, 1, 1), d(2027, 12, 31));
+    let t = std::time::Instant::now();
+    let f = vat_form::lignes_codees_des_roles(
+        &pool,
+        s.company_id,
+        du,
+        au,
+        [VatLineRole::Base, VatLineRole::Tax],
+    )
+    .await
+    .unwrap();
+    let formulaire = t.elapsed();
+    let t = std::time::Instant::now();
+    let c =
+        kesh_db::repositories::vat_concordance::lignes_de_concordance(&pool, s.company_id, du, au)
+            .await
+            .unwrap();
+    let concordance = t.elapsed();
+    // Le gain **maximal** d'une réécriture : la requête du formulaire telle
+    // quelle, puis sans son `EXISTS` (aucune jointure ni agrégat ne coûterait
+    // moins que rien), lignes brutes, trois passages, le meilleur de chacune.
+    let sql = |transfert: &str| {
+        format!(
+            "SELECT l.id, l.entry_id, e.entry_number, e.entry_date, e.journal, e.description, \
+                    l.line_order, l.account_id, a.number, a.name, a.role, a.account_type, \
+                    l.vat_code_id, l.vat_role, l.vat_group, l.debit, l.credit, \
+                    l.vat_base_amount, e.reverses_entry_id, \
+                    CAST({transfert} AS SIGNED) AS groupe_de_transfert \
+             FROM journal_entry_lines l \
+             JOIN journal_entries e ON e.id = l.entry_id \
+             JOIN vat_codes c ON c.id = l.vat_code_id AND c.company_id = e.company_id \
+             JOIN accounts a ON a.id = l.account_id \
+             WHERE e.company_id = ? AND e.entry_date BETWEEN ? AND ? \
+               AND c.jurisdiction = 'CH' AND l.vat_role IN ('base', 'tax') \
+             ORDER BY e.entry_date, e.entry_number, l.entry_id, l.line_order"
+        )
+    };
+    let avec = sql("EXISTS (SELECT 1 FROM journal_entry_lines d \
+         WHERE d.entry_id = l.entry_id AND d.vat_group = l.vat_group \
+           AND d.vat_role = 'tax_deferred' AND d.vat_base_amount IS NOT NULL)");
+    let sans = sql("0");
+    let mut meilleurs = [u128::MAX; 2];
+    for _ in 0..3 {
+        for (requete, meilleur) in [&avec, &sans].into_iter().zip(meilleurs.iter_mut()) {
+            let t = std::time::Instant::now();
+            let lignes = sqlx::query(requete)
+                .bind(s.company_id)
+                .bind(du)
+                .bind(au)
+                .fetch_all(&pool)
+                .await
+                .unwrap();
+            assert_eq!(lignes.len(), 10_000);
+            *meilleur = (*meilleur).min(t.elapsed().as_millis());
+        }
+    }
+    println!(
+        "AC-2 mesure : SQL brut avec EXISTS {} ms, sans {} ms",
+        meilleurs[0], meilleurs[1]
+    );
+    // Revue P1 (L-2) — la même comparaison pour la requête de la concordance.
+    let sql = |transfert: &str| {
+        format!(
+            "SELECT l.id, l.entry_id, e.entry_number, e.entry_date, e.journal, e.description, \
+                    l.line_order, l.account_id, a.number, a.name, a.account_type, a.role, \
+                    l.debit, l.credit, l.vat_code_id, c.code, c.jurisdiction, l.vat_role, \
+                    l.vat_group, l.vat_base_amount, \
+                    CAST({transfert} AS SIGNED) AS groupe_de_transfert \
+             FROM journal_entry_lines l \
+             JOIN journal_entries e ON e.id = l.entry_id \
+             JOIN accounts a ON a.id = l.account_id AND a.company_id = e.company_id \
+             LEFT JOIN vat_codes c ON c.id = l.vat_code_id AND c.company_id = e.company_id \
+             WHERE e.company_id = ? AND e.entry_date BETWEEN ? AND ? \
+               AND (a.role IN ('VatPayable', 'VatRecoverable') \
+                    OR (l.vat_code_id IS NOT NULL AND c.jurisdiction = 'CH' \
+                        AND l.vat_role IN ('base', 'tax'))) \
+             ORDER BY e.entry_date, e.entry_number, l.entry_id, l.line_order"
+        )
+    };
+    let avec = sql(
+        "l.vat_group IS NOT NULL AND EXISTS (SELECT 1 FROM journal_entry_lines d \
+         WHERE d.entry_id = l.entry_id AND d.vat_group = l.vat_group \
+           AND d.vat_role = 'tax_deferred' AND d.vat_base_amount IS NOT NULL)",
+    );
+    let sans = sql("0");
+    let mut meilleurs = [u128::MAX; 2];
+    for _ in 0..3 {
+        for (requete, meilleur) in [&avec, &sans].into_iter().zip(meilleurs.iter_mut()) {
+            let t = std::time::Instant::now();
+            let lignes = sqlx::query(requete)
+                .bind(s.company_id)
+                .bind(du)
+                .bind(au)
+                .fetch_all(&pool)
+                .await
+                .unwrap();
+            assert_eq!(lignes.len(), c.len());
+            *meilleur = (*meilleur).min(t.elapsed().as_millis());
+        }
+    }
+    println!(
+        "AC-2 mesure : concordance, SQL brut avec EXISTS {} ms, sans {} ms",
+        meilleurs[0], meilleurs[1]
+    );
+    assert_eq!(f.len(), 10_000);
+    assert!(c.len() >= 10_000, "{}", c.len());
+    println!(
+        "AC-2 mesure : formulaire {} ms ({} lignes), concordance {} ms ({} lignes)",
+        formulaire.as_millis(),
+        f.len(),
+        concordance.as_millis(),
+        c.len()
+    );
+    assert!(formulaire.as_secs() < 30 && concordance.as_secs() < 30);
+}
+
 /// Bornes `BETWEEN` incluses : la veille et le lendemain ne sont pas lus.
 #[sqlx::test(migrations = "./test-schema")]
 async fn les_bornes_de_la_periode_sont_incluses(pool: MySqlPool) {
@@ -829,6 +1004,7 @@ fn un_chiffre_fixe_inconvertible_est_un_invariant() {
         updated_at: t,
         jurisdiction: "CH".into(),
         reverse_charge: false,
+        activity_id: None,
     };
     let lu = vat_lines::code_du_formulaire(&c).unwrap();
     assert_eq!((lu.id, lu.lu.form_box), (7, Some(220)));
@@ -870,4 +1046,251 @@ async fn la_lecture_marque_les_lignes_d_une_contre_passation(pool: MySqlPool) {
     assert_eq!(ids(&lues), vec![b1, t1, b2, t2]);
     let marquees: Vec<bool> = lues.iter().map(|l| l.est_contre_passation).collect();
     assert_eq!(marquees, vec![false, false, true, true]);
+}
+
+/// Story 87-4 (AC-6, T-20b) — `lignes_codees_des_roles` rend les rôles
+/// demandés ; `lignes_codees_suisses` rend exactement ce qu'elle rendait
+/// (`base` et `tax`, aucun rôle différé) ; une autre société et un code d'une
+/// autre juridiction n'y sont pas.
+#[sqlx::test(migrations = "./test-schema")]
+async fn t20b_lignes_codees_des_roles(pool: MySqlPool) {
+    let s = seed_accounting_company(&pool).await.unwrap();
+    let x = code(
+        &pool,
+        s.company_id,
+        ("V", "CH"),
+        "sale",
+        None,
+        Some("normal"),
+    )
+    .await;
+    let de = code(
+        &pool,
+        s.company_id,
+        ("VDE", "DE"),
+        "sale",
+        None,
+        Some("normal"),
+    )
+    .await;
+    let e = ecriture(
+        &pool,
+        s.company_id,
+        s.fiscal_year_id,
+        1,
+        d(2027, 5, 2),
+        "OD",
+    )
+    .await;
+    let mut ids_par_role = std::collections::BTreeMap::new();
+    for (rang, role, compte) in [
+        (1, "base", "3000"),
+        (2, "tax", "2000"),
+        (3, "base_deferred", "3000"),
+        (4, "tax_deferred", "2000"),
+    ] {
+        let id = ligne(
+            &pool,
+            e,
+            rang,
+            s.accounts[compte],
+            (dec!(0), dec!(10)),
+            Some((x, role, 1, None)),
+        )
+        .await;
+        ids_par_role.insert(role, id);
+    }
+    // Une base différée d'un code étranger : jamais lue.
+    ligne(
+        &pool,
+        e,
+        5,
+        s.accounts["3000"],
+        (dec!(0), dec!(10)),
+        Some((de, "base_deferred", 2, None)),
+    )
+    .await;
+    ligne(&pool, e, 6, s.accounts["1100"], (dec!(50), dec!(0)), None).await;
+    let bases = vat_form::lignes_codees_des_roles(
+        &pool,
+        s.company_id,
+        d(2027, 1, 1),
+        d(2027, 12, 31),
+        [VatLineRole::Base, VatLineRole::BaseDeferred],
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        ids(&bases),
+        vec![ids_par_role["base"], ids_par_role["base_deferred"]]
+    );
+    assert_eq!(bases[1].vat_role, VatLineRole::BaseDeferred);
+    assert_eq!(
+        bases[0].account_type,
+        kesh_core::chart_of_accounts::AccountType::Revenue
+    );
+    // Le formulaire : `base` et `tax` seulement (M-10).
+    assert_eq!(
+        ids(&lire(&pool, s.company_id, d(2027, 1, 1), d(2027, 12, 31)).await),
+        vec![ids_par_role["base"], ids_par_role["tax"]]
+    );
+    // Revue de code P1 (L14) : une seconde société réelle, avec sa propre base
+    // différée ; chacune ne lit que la sienne.
+    let autre: i64 = sqlx::query_scalar(
+        "INSERT INTO companies (name, address, address_street, address_building, \
+             address_postal_code, address_city, address_country, org_type, \
+             accounting_language, instance_language) \
+         VALUES ('Autre Société Fictive', 'Rue 1\n1000 Lausanne', 'Rue', '1', '1000', \
+             'Lausanne', 'CH', 'Independant', 'FR', 'FR') RETURNING id",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let fy: i64 = sqlx::query_scalar(
+        "INSERT INTO fiscal_years (company_id, name, start_date, end_date, status) \
+         VALUES (?, 'Exercice', '2020-01-01', '2030-12-31', 'Open') RETURNING id",
+    )
+    .bind(autre)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let compte: i64 = sqlx::query_scalar(
+        "INSERT INTO accounts (company_id, number, name, account_type) \
+         VALUES (?, '3000', 'Ventes', 'Revenue') RETURNING id",
+    )
+    .bind(autre)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let y = code(&pool, autre, ("V", "CH"), "sale", None, Some("normal")).await;
+    let e2 = ecriture(&pool, autre, fy, 1, d(2027, 5, 2), "OD").await;
+    let sienne = ligne(
+        &pool,
+        e2,
+        1,
+        compte,
+        (dec!(0), dec!(10)),
+        Some((y, "base_deferred", 1, None)),
+    )
+    .await;
+    let lire_roles = |societe: i64| {
+        vat_form::lignes_codees_des_roles(
+            &pool,
+            societe,
+            d(2027, 1, 1),
+            d(2027, 12, 31),
+            [VatLineRole::Base, VatLineRole::BaseDeferred],
+        )
+    };
+    assert_eq!(ids(&lire_roles(autre).await.unwrap()), vec![sienne]);
+    assert_eq!(
+        ids(&lire_roles(s.company_id).await.unwrap()),
+        vec![ids_par_role["base"], ids_par_role["base_deferred"]]
+    );
+}
+
+// ---------------------------------------------------------------------------
+// Story 86-5a1 (AC-25) — activités et taux nets ; l'activité d'un code
+// ---------------------------------------------------------------------------
+
+/// Une activité ; rend son identifiant.
+async fn activite(pool: &MySqlPool, company_id: i64, numero: &str, active: bool) -> i64 {
+    sqlx::query_scalar(
+        "INSERT INTO vat_activities (company_id, activity_number, label, active, version) \
+         VALUES (?, ?, CONCAT('Activité ', ?), ?, 0) RETURNING id",
+    )
+    .bind(company_id)
+    .bind(numero)
+    .bind(numero)
+    .bind(active)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+async fn taux_net(pool: &MySqlPool, company_id: i64, activity_id: i64, year: i16, rate: Decimal) {
+    sqlx::query(
+        "INSERT INTO vat_net_rates (company_id, activity_id, year, method, rate, own_rate, \
+         version) VALUES (?, ?, ?, 'net_tax_rate', ?, TRUE, 0)",
+    )
+    .bind(company_id)
+    .bind(activity_id)
+    .bind(year)
+    .bind(rate)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+/// AC-25 — les activités (actives ou non) et les taux nets de l'année de la
+/// société, jamais ceux d'une autre société ; `code_du_formulaire` recopie
+/// l'activité du code.
+#[sqlx::test(migrations = "./test-schema")]
+async fn activites_et_taux_nets_de_la_societe(pool: MySqlPool) {
+    use kesh_core::accounting::vat_codes::VatMethod;
+    let s = seed_accounting_company(&pool).await.unwrap();
+    let a1 = activite(&pool, s.company_id, "10001", true).await;
+    let a2 = activite(&pool, s.company_id, "10002", false).await;
+    taux_net(&pool, s.company_id, a1, 2026, dec!(6.2)).await;
+    taux_net(&pool, s.company_id, a2, 2025, dec!(0.6)).await;
+    let autre: i64 = sqlx::query_scalar(
+        "INSERT INTO companies (name, address, address_street, address_building, \
+             address_postal_code, address_city, address_country, org_type, \
+             accounting_language, instance_language) \
+         VALUES ('Autre Société Fictive', 'Rue 1\n1000 Lausanne', 'Rue', '1', '1000', \
+             'Lausanne', 'CH', 'Independant', 'FR', 'FR') RETURNING id",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let b1 = activite(&pool, autre, "10001", true).await;
+    taux_net(&pool, autre, b1, 2026, dec!(4.3)).await;
+
+    let mut conn = pool.acquire().await.unwrap();
+    let (activites, taux) = vat_form::activites_et_taux_nets(&mut conn, s.company_id, 2026..=2026)
+        .await
+        .unwrap();
+    let mut ids: Vec<i64> = activites.keys().copied().collect();
+    ids.sort_unstable();
+    assert_eq!(ids, vec![a1, a2], "actives ou non, de la société seule");
+    assert_eq!(activites[&a2].activity_number, "10002");
+    assert_eq!(activites[&a1].label, "Activité 10001");
+    assert_eq!(taux.len(), 1, "{taux:?}");
+    let t = taux[&(a1, 2026)];
+    assert_eq!(
+        (t.method, t.rate, t.own_rate),
+        (VatMethod::NetTaxRate, dec!(6.2), true)
+    );
+    // Revue P1, LOW T2-L1 (et passe ciblée P2, L2 a) : une période à cheval sur
+    // deux années lit les taux des deux années, une même activité sous deux clés
+    // `(activité, année)` (activités lues une fois).
+    taux_net(&pool, s.company_id, a1, 2025, dec!(5.9)).await;
+    let (activites, taux) = vat_form::activites_et_taux_nets(&mut conn, s.company_id, 2025..=2026)
+        .await
+        .unwrap();
+    assert_eq!(activites.len(), 2);
+    assert_eq!(taux.len(), 3, "{taux:?}");
+    assert_eq!(taux[&(a2, 2025)].rate, dec!(0.6));
+    assert_eq!(taux[&(a1, 2025)].rate, dec!(5.9));
+    assert_eq!(taux[&(a1, 2026)].rate, dec!(6.2));
+
+    // L'activité d'un code se recopie au code du formulaire.
+    let c: i64 = sqlx::query_scalar(
+        "INSERT INTO vat_codes (company_id, jurisdiction, code, label, kind, form_box, \
+         rate_category, activity_id, valid_effective, valid_net_tax_rate, valid_flat_rate) \
+         VALUES (?, 'CH', 'ACT1', 'Activité', 'sale', NULL, 'normal', ?, FALSE, TRUE, FALSE) \
+         RETURNING id",
+    )
+    .bind(s.company_id)
+    .bind(a1)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let lu = kesh_db::repositories::vat_codes::find_by_ids_for_company(&pool, s.company_id, &[c])
+        .await
+        .unwrap();
+    assert_eq!(
+        vat_lines::code_du_formulaire(&lu[0]).unwrap().activity_id,
+        Some(a1)
+    );
 }

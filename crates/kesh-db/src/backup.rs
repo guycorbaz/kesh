@@ -68,6 +68,7 @@ pub const TABLES_TO_TRUNCATE: &[&str] = &[
     "vat_return_lines", // Story 84-1 — enfant de vat_returns + companies (RESTRICT) → avant eux.
     "vat_return_settlement_cancellations", // Story tva4b-1 — enfant de vat_returns + journal_entries (deux) + companies + users (RESTRICT) → avant eux.
     "vat_returns", // Story 84-1 — enfant de companies/users/journal_entries + self-ref supersedes_id (RESTRICT) → avant journal_entries et companies.
+    "vat_instalments", // Story 87-5a — enfant de companies + users + journal_entries (payment_entry_id, RESTRICT) → avant journal_entries et companies.
     "journal_entry_lines",
     "projects", // Story 19-1 (Epic 19) — enfant de companies + self-ref parent_id (RESTRICT) ; référencé par journal_entry_lines.project_id → APRÈS journal_entry_lines, AVANT companies.
     "credit_notes", // Story 12.1 — enfant de invoices/journal_entries/contacts (RESTRICT) → avant eux.
@@ -84,6 +85,7 @@ pub const TABLES_TO_TRUNCATE: &[&str] = &[
     // muet que #381 ferme. Une table de séquence se sauvegarde comme ses deux
     // voisines, pour la même raison qu'elles.
     "journal_entry_number_sequences",
+    "journal_entry_documents", // Story 41-3 (#235) — enfant de journal_entries (SET NULL) + companies + users (RESTRICT) → avant eux.
     "journal_entries",
     "audit_log",
     "api_keys", // Story 17-2a (#100) — enfant de companies + users (RESTRICT).
@@ -131,6 +133,8 @@ pub const TABLES_TO_TRUNCATE: &[&str] = &[
     "fiscal_years",
     "vat_code_equivalences", // Story tva1-1a (#394) — enfant de vat_codes (CASCADE source, RESTRICT cible) ; avant `vat_codes`.
     "vat_codes", // Story tva1-1a (#394) — enfant de companies (RESTRICT), référencée par vat_code_equivalences, journal_entry_lines et accounts (Story 81-4a).
+    "vat_net_rates", // Story 86-1a — enfant de vat_activities et companies (RESTRICT), aucune table ne la référence ; avant `vat_activities`.
+    "vat_activities", // Story 86-1a — enfant de companies (RESTRICT), référencée par vat_codes (code d'activité), vat_net_rates et journal_entry_lines (Story 86-3b, activité d'une exportation) : après elles.
     "vat_years", // Story tva1-3 — enfant de companies (RESTRICT), aucune table ne la référence.
     "vat_registrations", // Story tva1-3 — enfant de companies (RESTRICT), aucune table ne la référence.
     "vat_rates", // Story 7.2 (KF-003) — table enfant de companies (FK fk_vat_rates_company), aucune table ne référence vat_rates.
@@ -394,6 +398,66 @@ pub const ABSENCES_ADMISES_EPIC_37: &[AbsenceAdmise] = &[
     AbsenceAdmise {
         absence: Absence::Colonne("invoices", "reverse_charge"),
         migration: 20261217000001,
+    },
+    // Story 86-1a — les activités TVA et leurs taux nets (`20261218000001_vat_activities`) :
+    // une sauvegarde antérieure se réimporte sans activité ni taux, ses codes sans
+    // activité (`activity_id` à `NULL`).
+    AbsenceAdmise {
+        absence: Absence::Table("vat_activities"),
+        migration: 20261218000001,
+    },
+    AbsenceAdmise {
+        absence: Absence::Table("vat_net_rates"),
+        migration: 20261218000001,
+    },
+    AbsenceAdmise {
+        absence: Absence::Colonne("vat_codes", "activity_id"),
+        migration: 20261218000001,
+    },
+    // Story 86-3b — l'activité d'une ligne d'exportation
+    // (`20261218000002_journal_line_vat_activity`) : une sauvegarde antérieure se
+    // réimporte, ses lignes non ventilées (`vat_activity_id` à `NULL`).
+    AbsenceAdmise {
+        absence: Absence::Colonne("journal_entry_lines", "vat_activity_id"),
+        migration: 20261218000002,
+    },
+    // Story 87-5a — une sauvegarde antérieure se réimporte sans acompte
+    // (`20261219000001_vat_instalments` : table vide).
+    AbsenceAdmise {
+        absence: Absence::Table("vat_instalments"),
+        migration: 20261219000001,
+    },
+    // Story 41-3 (#235) — les pièces jointes aux écritures
+    // (`20261225000001_journal_entry_documents`) : une sauvegarde antérieure se
+    // réimporte sans pièce, table vide.
+    AbsenceAdmise {
+        absence: Absence::Table("journal_entry_documents"),
+        migration: 20261225000001,
+    },
+    // Story 115-1 (#1609) — l'origine du PDF (`20270110000001_invoice_external`) :
+    // une sauvegarde antérieure se réimporte, chaque facture à `kesh`.
+    AbsenceAdmise {
+        absence: Absence::Colonne("invoices", "pdf_origin"),
+        migration: 20270110000001,
+    },
+    // Story 115-3b (#1609) — la facture émise ailleurs
+    // (`20270111000001_invoice_external_fields`) : une sauvegarde antérieure se
+    // réimporte, aucune facture n'y est créée comme externe.
+    AbsenceAdmise {
+        absence: Absence::Colonne("invoices", "external_request_sha256"),
+        migration: 20270111000001,
+    },
+    AbsenceAdmise {
+        absence: Absence::Colonne("invoices", "external_total"),
+        migration: 20270111000001,
+    },
+    AbsenceAdmise {
+        absence: Absence::Colonne("invoices", "external_vat_total"),
+        migration: 20270111000001,
+    },
+    AbsenceAdmise {
+        absence: Absence::Colonne("invoices", "external_payment_reference"),
+        migration: 20270111000001,
     },
 ];
 
@@ -694,16 +758,41 @@ pub struct InstallationExport {
     pub referenced_files: Vec<ReferencedFile>,
 }
 
-/// Story 31-1a (#503, AC1) — un fichier du dossier des documents désigné par
-/// une ligne de la base : un document fournisseur
-/// (`imported_supplier_invoices.storage_path` / `file_hash`), le PDF figé
-/// d'une facture (`invoices.pdf_storage_path` / `pdf_sha256`) ou, depuis la
-/// Story 84-1, une pièce d'un décompte de TVA
-/// (`vat_return_documents.storage_path` / `sha256`) — trois colonnes.
+/// Story 41-1 (#235, AC5) — l'inventaire **clos** des colonnes qui désignent un
+/// fichier du dossier des documents : `(table, colonne du chemin, colonne de
+/// l'empreinte)`. Source **unique**, lue par l'export ([`read_referenced_files`])
+/// et par l'import (`ParsedBackup::referenced_files`, `kesh-api`).
 ///
-/// L'inventaire de ces colonnes est **clos** : le test
-/// `tests::colonnes_storage_path_inventaire_clos` rougit si une colonne
-/// `*storage_path*` apparaît ailleurs.
+/// Quatre références aujourd'hui : un document fournisseur
+/// (`imported_supplier_invoices.storage_path` / `file_hash`, Story 12-5b), le
+/// PDF figé d'une facture (`invoices.pdf_storage_path` / `pdf_sha256`, Story
+/// 25-6-b), une pièce d'un décompte de TVA
+/// (`vat_return_documents.storage_path` / `sha256`, Story 84-1) et une pièce
+/// jointe à une écriture (`journal_entry_documents.storage_path` / `sha256`,
+/// Story 41-3), à rattacher comprise. Un écrivain
+/// neuf du dossier ajoute son triplet ici ; la garde du schéma
+/// (`tests::la_garde_du_schema_lit_file_references`) rougit si une colonne
+/// `*storage_path*` paraît sans être un chemin de cette liste, ou si une
+/// colonne d'empreinte y manque.
+///
+/// ⚠️ **Ne pas renommer** une table ou une colonne de cette liste sans revoir
+/// [`read_referenced_files`] : la sauvegarde d'avant mise à jour lit l'**ancien**
+/// schéma avec les noms du binaire neuf, et ne trouverait pas le nouveau nom.
+/// Table ou colonne du chemin : les fichiers ne seraient ni emportés ni déclarés
+/// au manifeste (un `warn` au journal), et la version de départ, qui connaît
+/// l'ancien nom, **refuserait toute l'archive** au retour (sauvegarde incomplète).
+/// Colonne de l'empreinte : les fichiers ne seraient pas emportés, mais seraient
+/// déclarés (`filesNotIncluded`), et l'archive resterait importable.
+pub const FILE_REFERENCES: &[(&str, &str, &str)] = &[
+    ("imported_supplier_invoices", "storage_path", "file_hash"),
+    ("invoices", "pdf_storage_path", "pdf_sha256"),
+    ("vat_return_documents", "storage_path", "sha256"),
+    ("journal_entry_documents", "storage_path", "sha256"),
+];
+
+/// Story 31-1a (#503, AC1) — un fichier du dossier des documents désigné par
+/// une ligne de la base : un couple (chemin, empreinte) tiré d'une entrée de
+/// [`FILE_REFERENCES`].
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct ReferencedFile {
     /// Nom relatif au dossier des documents, **tel que la base le porte** —
@@ -714,70 +803,113 @@ pub struct ReferencedFile {
     pub sha256: String,
 }
 
-/// Story 31-1a (#503, AC1) — lit les couples (chemin, empreinte) que la base
-/// référence, dans l'instantané `snap`.
+/// Story 31-1a (#503, AC1) / Story 41-1 (AC5, AC6) — lit les couples (chemin,
+/// empreinte) que la base référence, dans l'instantané `snap`, pour chaque
+/// entrée de [`FILE_REFERENCES`].
 ///
-/// **Trois requêtes, jamais un `UNION` ni un `DISTINCT` SQL** : les colonnes
-/// sont en `utf8mb4_unicode_ci`, insensible à la casse et aux espaces finaux,
-/// qui fusionnerait `x.pdf` et `X.PDF` de deux lignes alors que l'import
+/// **Une requête par table, jamais un `UNION` ni un `DISTINCT` SQL** : les
+/// colonnes sont en `utf8mb4_unicode_ci`, insensible à la casse et aux espaces
+/// finaux, qui fusionnerait `x.pdf` et `X.PDF` de deux lignes alors que l'import
 /// compare les chemins octet à octet — la ligne fusionnée ne serait alors ni
 /// sauvegardée ni déclarée manquante, et la sauvegarde authentique refusée.
 /// Le dédoublonnage se fait ici, en Rust, sur l'égalité exacte des chaînes ;
 /// le classement des anomalies (même chemin sous deux empreintes, préfixe qui
 /// n'est pas l'empreinte, chemin hors forme) revient à l'exporteur.
 ///
-/// Toutes les lignes de `imported_supplier_invoices` comptent, quel que soit
-/// leur statut (`discarded` compris : la ligne reste restaurée et son document
-/// téléchargeable). Rend la liste triée.
+/// Toutes les lignes comptent, quel que soit leur statut (un document fournisseur
+/// `discarded` compris : la ligne reste restaurée et son document téléchargeable).
+/// Les chemins `NULL` sont ignorés, une empreinte absente est rendue vide. Rend
+/// la liste triée.
 ///
-/// `pieces_tva` : la table `vat_return_documents` est à l'inventaire lu (elle
-/// manque à une base antérieure à `20261211000001`, sauvegardée avant la mise à
-/// jour par l'inventaire du schéma présent — Story 84-1).
+/// **Les références se tirent des colonnes réellement exportées** (`tables`, que
+/// l'appelant vient de lire dans le même instantané) : une table ou une colonne
+/// du chemin absente est **sautée** sous [`Inventaire::SchemaPresent`] (la
+/// sauvegarde d'avant mise à jour, prise sur une base que les migrations n'ont
+/// pas encore touchée — `invoices.pdf_storage_path` manque avant
+/// `20261003000001`, `vat_return_documents` avant `20261211000001`,
+/// `journal_entry_documents` avant `20261225000001`), et **fait
+/// échouer** la sauvegarde sous [`Inventaire::Binaire`], par une erreur qui nomme
+/// la table — et la colonne quand c'est elle qui manque. La colonne de
+/// l'empreinte, absente, fait échouer de même sous `Binaire` ; sous
+/// `SchemaPresent`, les chemins sont rendus avec une empreinte **vide** : la
+/// sauvegarde déclare alors ces fichiers non emportés (`filesNotIncluded`,
+/// empreinte incohérente) au lieu de les taire.
 async fn read_referenced_files(
     snap: &mut ReadSnapshot,
-    pieces_tva: bool,
+    tables: &[(String, TableExport)],
+    inventaire: Inventaire,
 ) -> Result<Vec<ReferencedFile>, DbError> {
     let mut couples = std::collections::BTreeSet::new();
-    let documents: Vec<(String, String)> =
-        sqlx::query_as("SELECT storage_path, file_hash FROM imported_supplier_invoices")
-            .fetch_all(snap.conn())
-            .await
-            .map_err(map_db_error)?;
-    let pdf_figes: Vec<(String, Option<String>)> = sqlx::query_as(
-        "SELECT pdf_storage_path, pdf_sha256 FROM invoices WHERE pdf_storage_path IS NOT NULL",
-    )
-    .fetch_all(snap.conn())
-    .await
-    .map_err(map_db_error)?;
-    for (storage_path, sha256) in documents {
-        couples.insert(ReferencedFile {
-            storage_path,
-            sha256,
-        });
-    }
-    // Story 84-1 (AC-9.7) — les pièces des décomptes de TVA : troisième requête
-    // séparée (aucun `UNION`, aucun `DISTINCT`, cf. ci-dessus).
-    let pieces_tva: Vec<(String, String)> = if pieces_tva {
-        sqlx::query_as("SELECT storage_path, sha256 FROM vat_return_documents")
-            .fetch_all(snap.conn())
-            .await
-            .map_err(map_db_error)?
-    } else {
-        Vec::new()
-    };
-    for (storage_path, sha256) in pdf_figes {
-        couples.insert(ReferencedFile {
-            storage_path,
-            sha256: sha256.unwrap_or_default(),
-        });
-    }
-    for (storage_path, sha256) in pieces_tva {
-        couples.insert(ReferencedFile {
-            storage_path,
-            sha256,
-        });
+    for (table, col_chemin, col_empreinte) in FILE_REFERENCES.iter().copied() {
+        let Some((_, export)) = tables.iter().find(|(nom, _)| nom == table) else {
+            reference_absente(inventaire, table, None)?;
+            continue;
+        };
+        if !export.column_names.iter().any(|c| c == col_chemin) {
+            reference_absente(inventaire, table, Some(col_chemin))?;
+            continue;
+        }
+        let empreinte_exportee = export.column_names.iter().any(|c| c == col_empreinte);
+        if !empreinte_exportee {
+            reference_absente(inventaire, table, Some(col_empreinte))?;
+        }
+        // `table`, `col_chemin` et `col_empreinte` sont des littéraux de
+        // `FILE_REFERENCES` (aucune donnée utilisateur). Une requête par table :
+        // ni `UNION` ni `DISTINCT`, le dédoublonnage se fait en Rust ci-dessous.
+        let empreinte = if empreinte_exportee {
+            format!("`{col_empreinte}`")
+        } else {
+            "NULL".to_string()
+        };
+        let lignes: Vec<(String, Option<String>)> = sqlx::query_as(&format!(
+            "SELECT `{col_chemin}`, {empreinte} FROM `{table}` \
+             WHERE `{col_chemin}` IS NOT NULL"
+        ))
+        .fetch_all(snap.conn())
+        .await
+        .map_err(map_db_error)?;
+        for (storage_path, sha256) in lignes {
+            couples.insert(ReferencedFile {
+                storage_path,
+                sha256: sha256.unwrap_or_default(),
+            });
+        }
     }
     Ok(couples.into_iter().collect())
+}
+
+/// Story 41-1 (AC6) — une table ou une colonne de [`FILE_REFERENCES`] absente
+/// des colonnes exportées : admise sous [`Inventaire::SchemaPresent`], qui la
+/// **journalise** (`warn`, table et colonne), **erreur** sous
+/// [`Inventaire::Binaire`], qui nomme la table et, le cas échéant, la colonne.
+///
+/// Le journal est la seule trace d'une table ou d'une colonne de chemin sautée :
+/// le manifeste déclare des fichiers par leur chemin, et ici aucun chemin ne se lit.
+fn reference_absente(
+    inventaire: Inventaire,
+    table: &str,
+    colonne: Option<&str>,
+) -> Result<(), DbError> {
+    match inventaire {
+        Inventaire::SchemaPresent => {
+            tracing::warn!(
+                table,
+                colonne = colonne.unwrap_or("(table entière)"),
+                "sauvegarde d'avant mise à jour : cette table ou cette colonne, qui désigne des \
+                 fichiers du dossier des documents, n'existe pas dans la base. Si la base est \
+                 antérieure à la migration qui la crée, aucun fichier n'est concerné ; sinon, les \
+                 fichiers qu'elle désigne ne sont pas emportés"
+            );
+            Ok(())
+        }
+        Inventaire::Binaire => Err(DbError::Invariant(match colonne {
+            Some(colonne) => format!(
+                "colonne de référence absente de la sauvegarde : {table}.{colonne} \
+                 (sauvegarde incomplète)"
+            ),
+            None => format!("table de référence absente de la sauvegarde : {table}"),
+        })),
+    }
 }
 
 /// Futur boxé `Send`, alias local (std seule : `kesh-db` ne dépend pas du crate
@@ -905,12 +1037,12 @@ async fn export_installation_in(
         tables.push((table.clone(), export));
         obs(Etape::ApresTable(table.clone())).await;
     }
-    // Story 31-1a (AC1) : dans le même instantané, après les tables. Story 84-1 :
-    // les pièces des décomptes ne se lisent que si leur table est à
-    // l'inventaire (une base antérieure à `20261211000001`, sauvegardée avant
-    // mise à jour, ne la porte pas).
-    let pieces_tva = noms.iter().any(|t| t == "vat_return_documents");
-    let referenced_files = read_referenced_files(snap, pieces_tva).await?;
+    // Story 31-1a (AC1) : dans le même instantané, après les tables. Story 41-1
+    // (AC6) : les références se tirent des colonnes réellement exportées
+    // (`tables`) et de l'inventaire — une table ou une colonne du chemin absente
+    // est sautée sous `SchemaPresent` (sauvegarde d'avant mise à jour), et fait
+    // échouer la sauvegarde sous `Binaire`.
+    let referenced_files = read_referenced_files(snap, &tables, inventaire).await?;
     Ok(InstallationExport {
         min_required,
         instance_id,
@@ -1455,6 +1587,7 @@ mod tests {
     /// Le SQL décommenté d'une migration, en majuscules, blancs réduits à un
     /// espace et accents graves retirés — pour y chercher une création.
     fn sql_normalise(sql: &str) -> String {
+        let sql = &sans_litteraux(sql);
         crate::sql_lexical::split_statements(sql)
             .join(";")
             .to_ascii_uppercase()
@@ -1462,6 +1595,26 @@ mod tests {
             .split_whitespace()
             .collect::<Vec<_>>()
             .join(" ")
+    }
+
+    /// Le SQL sans commentaires `--` ni contenu de littéral : le `COMMENT` d'une
+    /// colonne peut porter un point-virgule, que le découpage prendrait pour la
+    /// fin de l'instruction. Une apostrophe doublée ferme et rouvre le littéral.
+    fn sans_litteraux(sql: &str) -> String {
+        let mut dedans = false;
+        sql.lines()
+            .map(|l| l.split("--").next().unwrap_or(""))
+            .collect::<Vec<_>>()
+            .join("\n")
+            .chars()
+            .filter(|c| {
+                if *c == '\'' {
+                    dedans = !dedans;
+                    return true;
+                }
+                !dedans
+            })
+            .collect()
     }
 
     /// Story 37-1 (AC-6) — **la liste close des absences admises est gardée** :
@@ -3063,37 +3216,117 @@ mod tests {
         );
     }
 
-    /// AC2 — inventaire clos des colonnes qui désignent un fichier : toute
-    /// colonne dont le nom contient `storage_path` est l'une des trois que lit
-    /// [`read_referenced_files`]. Une colonne neuve fait rougir ce test :
-    /// mettre à jour l'AC1 de la Story 31-1 (la lecture des fichiers
-    /// référencés), puis cette liste.
+    /// Story 41-1 (AC6, M11) — une colonne de référence absente d'une sauvegarde
+    /// **ordinaire** (inventaire du binaire) fait échouer l'export, par une
+    /// erreur qui nomme la colonne ; la sauvegarde d'avant mise à jour (schéma
+    /// présent) la saute. Contrôle du montage :
+    /// `export_installation_schema_present` réussit sur la même base.
     #[sqlx::test(migrations = "./test-schema")]
-    async fn colonnes_storage_path_inventaire_clos(pool: MySqlPool) {
-        let colonnes: Vec<(String, String)> = sqlx::query_as(
+    async fn colonne_du_chemin_absente_echoue_sous_binaire(pool: MySqlPool) {
+        sqlx::query("ALTER TABLE invoices DROP CONSTRAINT chk_invoices_frozen_pdf")
+            .execute(&pool)
+            .await
+            .expect("drop contrainte");
+        sqlx::query("ALTER TABLE invoices DROP COLUMN pdf_storage_path")
+            .execute(&pool)
+            .await
+            .expect("drop colonne du chemin");
+
+        let err = export_installation(&pool)
+            .await
+            .expect_err("une sauvegarde ordinaire sans la colonne du chemin doit échouer");
+        let msg = format!("{err}");
+        assert!(
+            msg.contains("invoices.pdf_storage_path"),
+            "l'erreur nomme la colonne absente : {msg}"
+        );
+
+        // Contrôle du montage : la sauvegarde d'avant mise à jour saute la
+        // colonne absente et réussit.
+        export_installation_schema_present(&pool)
+            .await
+            .expect("le schéma présent saute la colonne absente");
+    }
+
+    /// Story 41-1 (AC6) — la colonne de l'**empreinte** absente, celle du chemin
+    /// présente : une sauvegarde ordinaire échoue en la nommant (elle partirait
+    /// sinon sans aucun de ces fichiers) ; sous le schéma présent, le chemin est
+    /// rendu avec une empreinte vide, jamais tu.
+    #[sqlx::test(migrations = "./test-schema")]
+    async fn colonne_de_l_empreinte_absente(pool: MySqlPool) {
+        let (_, [figee, _]) = monter_factures(&pool).await;
+        let h = empreinte('c');
+        let chemin = format!("{h}.pdf");
+        figer(&pool, figee, &chemin, &h).await;
+        sqlx::query("ALTER TABLE invoices DROP CONSTRAINT chk_invoices_frozen_pdf")
+            .execute(&pool)
+            .await
+            .expect("drop contrainte");
+        sqlx::query("ALTER TABLE invoices DROP COLUMN pdf_sha256")
+            .execute(&pool)
+            .await
+            .expect("drop colonne de l'empreinte");
+
+        let msg = export_installation(&pool)
+            .await
+            .expect_err("une sauvegarde ordinaire sans l'empreinte doit échouer")
+            .to_string();
+        assert!(
+            msg.contains("invoices.pdf_sha256"),
+            "l'erreur nomme la colonne absente : {msg}"
+        );
+
+        let export = export_installation_schema_present(&pool)
+            .await
+            .expect("le schéma présent admet l'empreinte absente");
+        assert_eq!(
+            export.referenced_files,
+            vec![ReferencedFile {
+                storage_path: chemin,
+                sha256: String::new(),
+            }]
+        );
+    }
+
+    /// Story 41-1 (AC5, M4) — la garde du schéma lit [`FILE_REFERENCES`] : toute
+    /// colonne `*storage_path*` du schéma est le chemin d'une entrée de la
+    /// liste, et la colonne d'empreinte de chaque entrée existe. Retirer une
+    /// entrée de la liste, ou ajouter une colonne de fichier sans l'y inscrire,
+    /// fait rougir ce test — mettre alors à jour [`FILE_REFERENCES`] (et la
+    /// lecture des fichiers référencés).
+    #[sqlx::test(migrations = "./test-schema")]
+    async fn la_garde_du_schema_lit_file_references(pool: MySqlPool) {
+        let mut schema: Vec<(String, String)> = sqlx::query_as(
             "SELECT TABLE_NAME, COLUMN_NAME FROM information_schema.COLUMNS \
-             WHERE TABLE_SCHEMA = DATABASE() AND COLUMN_NAME LIKE '%storage_path%' \
-             ORDER BY TABLE_NAME, COLUMN_NAME",
+             WHERE TABLE_SCHEMA = DATABASE() AND COLUMN_NAME LIKE '%storage_path%'",
         )
         .fetch_all(&pool)
         .await
         .expect("information_schema");
+        let mut attendu: Vec<(String, String)> = FILE_REFERENCES
+            .iter()
+            .map(|(table, chemin, _)| (table.to_string(), chemin.to_string()))
+            .collect();
+        schema.sort();
+        attendu.sort();
         assert_eq!(
-            colonnes,
-            vec![
-                (
-                    "imported_supplier_invoices".to_string(),
-                    "storage_path".to_string()
-                ),
-                ("invoices".to_string(), "pdf_storage_path".to_string()),
-                (
-                    "vat_return_documents".to_string(),
-                    "storage_path".to_string()
-                ),
-            ],
-            "colonne de fichier neuve : mettre à jour la lecture des fichiers référencés \
-             (Story 31-1a, AC1 — read_referenced_files) puis cette liste"
+            schema, attendu,
+            "colonne de fichier neuve, ou entrée retirée de FILE_REFERENCES : \
+             mettre à jour FILE_REFERENCES puis la lecture des fichiers référencés"
         );
+
+        for (table, _, empreinte) in FILE_REFERENCES.iter().copied() {
+            let existe: i64 = sqlx::query_scalar(
+                "SELECT COUNT(*) FROM information_schema.COLUMNS \
+                 WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?",
+            )
+            .bind(table)
+            .bind(empreinte)
+            .fetch_one(&pool)
+            .await
+            .expect("information_schema");
+            assert_eq!(existe, 1, "colonne d'empreinte {table}.{empreinte} absente");
+        }
     }
 
     // ─── Story 110-1 (#1964) — la restauration ne réinsère pas une entrée

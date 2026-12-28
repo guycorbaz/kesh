@@ -32,7 +32,11 @@ import type {
 	VatAssistantResponse,
 	VatEntryWarning
 } from './journal-entries.types';
-import { vatWarningText } from './vat-entry-warnings';
+import {
+	vatWarningSegments,
+	type ResolveurDActiviteDAvertissement,
+	type SegmentDAvertissement
+} from './vat-entry-warnings';
 import type { LineVatDraft } from './vat-lines';
 
 /**
@@ -325,7 +329,8 @@ function vatDraft(r: VatAssistantResponse, l: VatAssistantResponse['lines'][numb
 		baseAmount: '',
 		source: 'chosen',
 		provenance: r.codeSource === 'account' || r.codeSource === 'equivalence' ? r.codeSource : null,
-		storedCodeId: null
+		storedCodeId: null,
+		activityId: null
 	};
 }
 
@@ -417,11 +422,30 @@ export function assistantDescription(
 export function assistantWarningTexts(
 	warnings: readonly VatEntryWarning[] | undefined,
 	lineCount: number,
-	currency: string | null
+	currency: string | null,
+	parId?: ResolveurDActiviteDAvertissement,
+	peutAllerAuxActivites = false
 ): string[] {
+	return assistantWarningSegments(warnings, lineCount, currency, parId, peutAllerAuxActivites).map(
+		(segments) => segments.map((s) => s.texte).join('')
+	);
+}
+
+/**
+ * Story 86-3 (AC-14, règle VO7) — les mêmes avertissements en morceaux (`vatWarningSegments`) :
+ * la liste de l'assistant, seule ligne de texte de la saisie, lie les noms du chemin
+ * *Paramètres → TVA → Activités* pour l'Administrateur. La devise suit, comme au texte.
+ */
+export function assistantWarningSegments(
+	warnings: readonly VatEntryWarning[] | undefined,
+	lineCount: number,
+	currency: string | null,
+	parId?: ResolveurDActiviteDAvertissement,
+	peutAllerAuxActivites = false
+): SegmentDAvertissement[][] {
 	const identity = Array.from({ length: lineCount }, (_, i) => i);
 	return (warnings ?? []).map((w) => {
-		const text = vatWarningText(w, identity);
-		return currency === null ? text : `${text} (${currency})`;
+		const segments = vatWarningSegments(w, identity, parId, peutAllerAuxActivites);
+		return currency === null ? segments : [...segments, { texte: ` (${currency})` }];
 	});
 }

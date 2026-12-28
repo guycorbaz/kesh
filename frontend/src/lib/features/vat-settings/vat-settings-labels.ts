@@ -39,7 +39,7 @@ export const VAT_SETTINGS_WARNING_LABELS: Record<string, [string, string]> = {
 	CONSIDERATION_TOO_SHORT: ['consideration-too-short', "Année { $year } : changement de mode de décompte avant une période complète dans l'ancien mode (art. 39 al. 3 LTVA)."],
 	RECEIVED_NOT_AUTHORIZED: ['received-not-authorized', "Année { $year } : décompte selon les contre-prestations reçues sans date d'autorisation de l'AFC (art. 39 al. 2 LTVA)."],
 	MID_YEAR_CHANGE: ['mid-year-change', "Année { $year } : changement d'une année déjà commencée — un réglage ne prend effet qu'au 1er janvier, sauf décision de l'AFC."],
-	TRANSITION_ENTRIES_NOT_PROPOSED: ['transition-entries-not-proposed', 'Année { $year } : Kesh ne propose pas encore les écritures de transition du changement de méthode ou de mode.'],
+	TRANSITION_ENTRIES_NOT_PROPOSED: ['transition-entries-not-proposed', 'Année { $year } : Kesh ne propose pas encore les écritures de transition de ce changement.'],
 	YEAR_NOT_REGISTERED: ['year-not-registered', 'Année { $year } : aucune inscription ne la couvre ; elle reste non assujettie.'],
 	YEAR_PARTIALLY_REGISTERED: ['year-partially-registered', "Année { $year } : les inscriptions ne la couvrent qu'en partie ; les jours hors inscription sont non assujettis."],
 	REGISTRATION_YEARS_NOT_SET: ['registration-years-not-set', 'Années sans réglage, donc non assujetties : { $years }.'],

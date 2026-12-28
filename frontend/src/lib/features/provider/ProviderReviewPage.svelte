@@ -53,6 +53,7 @@
 	import { todayInZurich } from '$lib/shared/utils/local-date';
 	import { formatSwissDate } from '$lib/features/reports/reports.api';
 	import { listBankAccounts, type BankAccountSummary } from '$lib/features/bank-accounts/bank-accounts.api';
+	import { accountLabelKey } from '$lib/features/bank-accounts/provider';
 	import { listFiscalYears } from '$lib/features/fiscal-years/fiscal-years.api';
 	import type { FiscalYearResponse } from '$lib/features/fiscal-years/fiscal-years.types';
 	import LinkSettlementModal from '$lib/features/reconciliation/LinkSettlementModal.svelte';
@@ -269,9 +270,11 @@
 	// Acceptation
 	let batchProgress = $state<{ current: number; total: number } | null>(null);
 	// Story 82-5b (AC-4) — le compte rendu retient aussi les avertissements des acceptées.
+	// Story 120-6a : chaque refus porte la désignation de son mouvement, relevée avant l'envoi (la
+	// relecture qui suit peut ne plus rendre la ligne).
 	let acceptReport = $state<{
 		accepted: number;
-		failed: ProviderFailedProposal[];
+		failed: (ProviderFailedProposal & { designation: string })[];
 		warnings: { warning: VatEntryWarning; journalEntryId: number | null }[];
 	} | null>(null);
 	let acceptError = $state<string | null>(null);
@@ -288,12 +291,20 @@
 		// Revue P1 de la 39-11d (L7) — une page sans revue ne lit pas les exercices : un échec de
 		// cette lecture, dont elle n'a que faire, ne doit pas masquer son import.
 		const years = hasReview ? listFiscalYears() : Promise.resolve<FiscalYearResponse[]>([]);
-		const [ba, fy] = await Promise.allSettled([listBankAccounts(), years, onLoad?.()]);
+		// #1888 — les comptes clos compris : le menu offre la page d'un prestataire dont le seul
+		// compte est clos, et sa revue se lit (le serveur refuse l'import et l'acceptation).
+		const [ba, fy] = await Promise.allSettled([listBankAccounts(false, true), years, onLoad?.()]);
 		if (ba.status === 'fulfilled') bankAccounts = ba.value;
 		else loadError = errorMessageOf(ba.reason);
 		if (fy.status === 'fulfilled') fiscalYears = fy.value;
 		else loadError = errorMessageOf(fy.reason);
-		selectedAccount = providerAccounts[0] ?? null;
+		// À l'ouverture, un libellé qui a un compte ouvert, à défaut le premier. Comparés par
+		// `accountLabelKey` : la liste garde la casse du premier compte lu, peut-être clos.
+		const openKeys = new Set(
+			accountLabels(bankAccounts.filter((a) => a.closedOn === null)).map(accountLabelKey),
+		);
+		selectedAccount =
+			providerAccounts.find((label) => openKeys.has(accountLabelKey(label))) ?? providerAccounts[0] ?? null;
 		// Story 40-9 — le jour de Zurich, comme la période proposée au téléchargement.
 		selectedYearId = defaultFiscalYearId(fiscalYears, todayInZurich());
 		loading = false;
@@ -408,6 +419,16 @@
 		linkOpen = true;
 	}
 
+	/**
+	 * « date · montant devise · nom · identifiant chez le prestataire », comme sur la ligne de la
+	 * proposition ; l'identifiant distingue deux frais du même montant le même jour.
+	 */
+	function designationOf(t: ProviderReviewTransaction): string {
+		return [formatSwissDate(t.date), `${t.amount} ${t.currency}`, t.name, t.transactionId]
+			.filter(Boolean)
+			.join(' · ');
+	}
+
 	/** Accepte la sélection, par paquets de 500, un à la fois, dans l'ordre des dates. */
 	async function acceptSelection() {
 		// Le compte est figé avant la boucle (revue P1 de la 38-11d, L1) : les sélecteurs sont
@@ -420,9 +441,14 @@
 		const batches = chunkProposals(bodies);
 		accepting = true;
 		acceptError = null;
+		const designations = new Map(
+			review.proposals
+				.flatMap((p) => [p.transaction, ...(p.otherTransaction ? [p.otherTransaction] : [])])
+				.map((t) => [t.id, designationOf(t)]),
+		);
 		const report = {
 			accepted: 0,
-			failed: [] as ProviderFailedProposal[],
+			failed: [] as (ProviderFailedProposal & { designation: string })[],
 			warnings: [] as { warning: VatEntryWarning; journalEntryId: number | null }[],
 		};
 		try {
@@ -430,7 +456,12 @@
 				batchProgress = { current: i + 1, total: batches.length };
 				const res = await accept(account, batches[i]);
 				report.accepted += res.accepted.length;
-				report.failed.push(...res.failed);
+				report.failed.push(
+					...res.failed.map((f) => ({
+						...f,
+						designation: designations.get(f.bankTransactionId) ?? `#${f.bankTransactionId}`,
+					})),
+				);
 				for (const a of res.accepted) {
 					for (const warning of a.warnings ?? []) {
 						report.warnings.push({ warning, journalEntryId: a.journalEntryIds[0] ?? null });
@@ -596,7 +627,7 @@
 			{#if acceptReport.failed.length > 0}
 				<ul class="mt-1 list-disc pl-5" data-testid="{testId}-accept-failed">
 					{#each acceptReport.failed as f, i (i)}
-						<li>#{f.bankTransactionId} — {failedLabel(f)}</li>
+						<li>{f.designation} — {failedLabel(f)}</li>
 					{/each}
 				</ul>
 			{/if}

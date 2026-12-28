@@ -182,6 +182,7 @@ test('un lot de rejet dont un import a été supprimé entre-temps traite l’au
 		await expect(item).toContainText('Transaction introuvable');
 		await expect(item).toContainText('supprimée avec son import');
 		await expect(page.getByTestId('reconciliation-error')).toHaveCount(0);
+		await expect(page.getByTestId('reconciliation-gesture-error')).toHaveCount(0);
 
 		// La liste, rechargée après le lot, ne propose plus ni B (rejetée) ni A (supprimée) :
 		// il n'y a rien à refaire.

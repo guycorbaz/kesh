@@ -4,6 +4,12 @@
   soustraction ici. Une ligne par chiffre dans l'ordre servi (écart signé, ligne non nulle mise en
   évidence), puis les lignes par taux qui ont changé, puis les totaux (libellés par les chiffres de
   83-2b). Aucun écart → la phrase « Aucun écart » et le tableau replié. Aucun montant confirmé.
+
+  Story 86-5b (AC-14) — en méthode simple, les lignes **par activité** qui ont changé, après les
+  lignes par taux (même filtre, `lignesChangees`), sous leur gabarit propre
+  (`vat-returns-delta-activity`, sans chiffre ni catégorie, taux déjà composé, « taux net manquant »
+  s'il manque) ; un impôt `null` s'écrit « — », jamais « 0 ». La phrase « Aucun écart » tient compte
+  des activités. Le 415 et le 479 suivent la méthode de l'instantané (`vatFormBoxLabelFor`).
 -->
 <script lang="ts">
 	import { i18nLocale, i18nMsg } from '$lib/shared/utils/i18n.svelte';
@@ -14,22 +20,40 @@
 		VAT_FORM_BOX_INPUT_TAX,
 		VAT_FORM_BOX_PAYABLE,
 		VAT_FORM_BOX_TAX_DUE,
-		vatFormBoxLabel,
+		vatFormActivityLineLabel,
+		vatFormBoxLabelFor,
+		vatFormNetRateText,
 		vatFormRateLineLabel,
 	} from '$lib/features/vat-form/vat-form-labels';
+	import { isSimpleVatMethod } from '$lib/shared/utils/vat-method-label';
 	import { formatSignedAmount, isNonZeroDelta } from './vat-returns-correction';
-	import type { VatReturnDelta, VatReturnDeltaRate, VatReturnDeltaTotal } from './vat-returns.types';
+	import type { VatReturnDelta, VatReturnDeltaTotal } from './vat-returns.types';
 
 	interface Props {
 		delta: VatReturnDelta;
+		/** Story 86-5b — la méthode de l'instantané (libellés du 415 et du 479). */
+		method?: string;
 	}
 
-	let { delta }: Props = $props();
+	let { delta, method = 'effective' }: Props = $props();
 
-	const tauxChanges = (l: readonly VatReturnDeltaRate[]) =>
-		l.filter((r) => isNonZeroDelta(r.deltaBase) || isNonZeroDelta(r.deltaTax));
-	const supplies = $derived(tauxChanges(delta.suppliesPerRate));
-	const acquisitions = $derived(tauxChanges(delta.acquisitions));
+	/** Story 86-5b (AC-14) — les lignes dont la base ou l'impôt change (un impôt `null` vaut zéro). */
+	function lignesChangees<T extends { deltaBase: string; deltaTax: string | null }>(l: readonly T[]): T[] {
+		return l.filter((r) => isNonZeroDelta(r.deltaBase) || (r.deltaTax !== null && isNonZeroDelta(r.deltaTax)));
+	}
+	const supplies = $derived(lignesChangees(delta.suppliesPerRate));
+	const activites = $derived(lignesChangees(delta.suppliesPerActivity ?? []));
+	const acquisitions = $derived(lignesChangees(delta.acquisitions));
+
+	function vatFormBoxLabel(b: number): string {
+		return vatFormBoxLabelFor(b, method);
+	}
+
+	/** Un impôt de l'activité, ou « — » s'il manque. */
+	function impot(v: string | null, signe = false): string {
+		if (v === null) return '—';
+		return signe ? formatSignedAmount(v) : formatReportAmount(v);
+	}
 
 	/** Le chiffre d'un montant à payer : 510 (avoir) s'il est négatif et non nul, 500 sinon. */
 	function chiffreAPayer(montant: string): number {
@@ -65,6 +89,7 @@
 	const aucunEcart = $derived(
 		delta.figures.every((f) => !isNonZeroDelta(f.delta)) &&
 			supplies.length === 0 &&
+			activites.length === 0 &&
 			acquisitions.length === 0 &&
 			Object.values(delta.totals).every((t) => !isNonZeroDelta(t.delta)),
 	);
@@ -122,6 +147,20 @@
 						<td class="text-right tabular-nums">{formatSignedAmount(r.deltaTax)}</td>
 					</tr>
 				{/each}
+				{#each activites as a, i (`activity-${a.activityId}-${a.rate}-${i}`)}
+					<tr class="bg-warning-soft" data-testid="vat-return-delta-activity" data-activity={a.activityId}>
+						<td>
+							{i18nMsg('vat-returns-delta-activity', '{ $activity } { $rate } : base { $base }, impôt', {
+								activity: vatFormActivityLineLabel(a),
+								rate: vatFormNetRateText(a.rate),
+								base: formatSignedAmount(a.deltaBase),
+							})}
+						</td>
+						<td class="text-right tabular-nums">{impot(a.previousTax)}</td>
+						<td class="text-right tabular-nums">{impot(a.currentTax)}</td>
+						<td class="text-right tabular-nums">{impot(a.deltaTax, true)}</td>
+					</tr>
+				{/each}
 				{#each totaux as t (t.key)}
 					{@const nonNul = isNonZeroDelta(t.total.delta)}
 					<tr
@@ -140,9 +179,17 @@
 		</table>
 	</details>
 	<p class="text-sm text-muted-foreground" data-testid="vat-return-delta-not-booked">
-		{i18nMsg(
-			'vat-returns-delta-not-booked',
-			'L’écart n’est pas comptabilisé par Kesh : l’écriture de décompte viendra avec la comptabilisation du décompte.',
-		)}
+		<!-- Story 86-5b (revues P5 et P6, M1) : en méthode simple, Kesh ne comptabilise pas le décompte
+		     (`VAT_SETTLEMENT_METHOD_NOT_SERVED`) ; l'écart se passe comme l'écriture du décompte, dont la
+		     phrase n'est écrite qu'au panneau de comptabilisation, affiché sur le même écran (revue P7, L1). -->
+		{isSimpleVatMethod(method)
+			? i18nMsg(
+					'vat-returns-delta-not-booked-simple',
+					'L’écart n’est pas comptabilisé par Kesh, qui ne comptabilise pas encore un décompte dans cette méthode ; il se passe comme l’écriture du décompte, en sens inverse si l’impôt baisse.',
+				)
+			: i18nMsg(
+					'vat-returns-delta-not-booked',
+					'L’écart n’est pas comptabilisé par Kesh : l’écriture de décompte viendra avec la comptabilisation du décompte.',
+				)}
 	</p>
 </div>

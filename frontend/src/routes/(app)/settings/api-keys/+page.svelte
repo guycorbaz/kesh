@@ -318,7 +318,6 @@
 							id="api-key-name"
 							bind:value={formName}
 							required
-							maxlength={255}
 							placeholder={i18nMsg('api-keys-labels-name-placeholder', 'ex. Script comptable, Agent IA…')}
 							data-testid="api-keys-name-input"
 						/>

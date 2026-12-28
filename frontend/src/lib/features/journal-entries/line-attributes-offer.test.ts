@@ -14,6 +14,7 @@ import {
 	hasOwnershipGuard,
 	isRevaluation,
 	isVatSettlementEntry,
+	isVatTransitionEntry,
 	lineAttributesNeedsVatStatus,
 	lineAttributesOffered,
 	type LineAttributesOfferInput
@@ -27,7 +28,15 @@ const montants: FreezeCause = { code: 'ACCOUNT_FROZEN_AMOUNTS', label: '1000', d
 
 function perm(amounts: EditVerdict, vat: EditVerdict, other: EditVerdict, cause: FreezeCause | null): EditPermission {
 	const v = (verdict: EditVerdict) => ({ verdict, cause: verdict === 'allowed' ? null : cause });
-	return { amounts: v(amounts), vatAttributes: v(vat), otherAttributes: v(other), freezes: cause ? [cause] : [] };
+	return {
+		amounts: v(amounts),
+		vatAttributes: v(vat),
+		otherAttributes: v(other),
+		// Story 41-5 — sans effet sur les attributs de ligne.
+		attachDocument: v('allowed'),
+		deleteDocument: v('allowed'),
+		freezes: cause ? [cause] : [],
+	};
 }
 
 const SANS_GEL = perm('allowed', 'allowed', 'allowed', null);
@@ -102,6 +111,16 @@ describe('lineAttributesOffered — visibilité du bouton', () => {
 
 	it('écriture de pièce d’une période verrouillée : présent (TVA avec accusé)', () => {
 		expect(lineAttributesOffered(input(blocked('OWNED_BY_INVOICE', 'OWNED_BY_INVOICE', VERROU)))).toBe(true);
+	});
+
+	// Story 87-3b (revue P1, L-1) — l'écriture d'une transition TVA : ses codes TVA sont fermés ; le
+	// bouton s'offre pour le libellé et les projets, et le statut de la date n'est jamais lu pour elle.
+	// Limite écrite : sur sa contre-passation, `IS_A_REVERSAL` masque le motif (le serveur refuse).
+	it('écriture de transition TVA : TVA fermée, bouton pour le libellé et les projets', () => {
+		expect(isVatTransitionEntry(blocked('VAT_TRANSITION_ENTRY'))).toBe(true);
+		expect(isVatTransitionEntry(blocked('PERIOD_LOCKED'))).toBe(false);
+		expect(lineAttributesOffered(input(coded(blocked('VAT_TRANSITION_ENTRY', null, SANS_GEL))))).toBe(true);
+		expect(lineAttributesNeedsVatStatus({ entry: blocked('VAT_TRANSITION_ENTRY', null, SANS_GEL), role: 'Admin', vatCodes: ACTIF })).toBe(false);
 	});
 
 	it('réévaluation reconnue : absent', () => {

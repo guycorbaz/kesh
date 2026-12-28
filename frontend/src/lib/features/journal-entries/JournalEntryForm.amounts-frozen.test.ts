@@ -56,6 +56,8 @@ const GEL_MONTANTS: EditPermission = {
 	},
 	vatAttributes: PERMIS,
 	otherAttributes: PERMIS,
+	attachDocument: PERMIS,
+	deleteDocument: PERMIS,
 	freezes: [
 		{
 			code: 'ACCOUNT_FROZEN_AMOUNTS',
@@ -69,6 +71,8 @@ const SANS_GEL: EditPermission = {
 	amounts: PERMIS,
 	vatAttributes: PERMIS,
 	otherAttributes: PERMIS,
+	attachDocument: PERMIS,
+	deleteDocument: PERMIS,
 	freezes: []
 };
 

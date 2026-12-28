@@ -22,7 +22,7 @@ export interface FullImportResponse {
 	/**
 	 * Story 31-1a (AC9) — pièces que la base restaurée référence mais que le
 	 * dossier des documents ne porte pas (ou altérées) : elles seront introuvables
-	 * (« Le document n'a pas été restauré. » pour un document fournisseur, « Le PDF
+	 * (« Le fichier de ce document manque… » pour un document fournisseur, « Le PDF
 	 * émis de cette facture est introuvable… » pour un PDF figé — refus 410). Optionnel, comme
 	 * `filesRestored`.
 	 */

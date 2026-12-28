@@ -34,6 +34,22 @@ export function nomDe120(avecEspaces: boolean): string {
 }
 
 /**
+ * Affiche `long` à la place de `court` dans la liste lue par l'écran. Depuis #2297, l'API refuse un nom de
+ * plus de 70 caractères, mais un ancien nom plus long reste en base et s'affiche : le contact se crée donc
+ * sous un nom court, et seule la réponse de la liste (`chemin`, sans ses paramètres) est récrite.
+ */
+export async function afficherAncienNomLong(page: Page, chemin: string, court: string, long: string): Promise<void> {
+	await page.route(
+		(url) => url.pathname === chemin,
+		async (route) => {
+			const reponse = await route.fetch();
+			const corps = await reponse.text();
+			await route.fulfill({ response: reponse, body: corps.replaceAll(court, long) });
+		},
+	);
+}
+
+/**
  * Story 98-4 (AC10, revue P2) — une ligne au nom de 120 caractères avec espaces, à 1280 px : le nom prend
  * plusieurs lignes, le montant et les actions restent dans la partie visible du tableau.
  *

@@ -27,8 +27,9 @@ use std::sync::Arc;
 
 use chrono::{NaiveDate, TimeDelta, Utc};
 use common::tva_contrepartie::{
-    ComptesTva, assujettir, code_du_jeu, code_propre, code_sans_impot_prealable, defaut_du_compte,
-    derniere_trace, designer, installer, lignes_codees,
+    ComptesTva, assujettir, code_du_jeu, code_propre, code_sans_impot_prealable,
+    code_vente_trois_methodes, defaut_du_compte, derniere_trace, designer, installer,
+    lignes_codees,
 };
 use jsonwebtoken::{Algorithm, EncodingKey, Header};
 use kesh_api::auth::jwt::Claims;
@@ -594,7 +595,9 @@ async fn banque_achat_partiellement_et_non_deductible(pool: MySqlPool) {
 async fn banque_tdfn_base_seule(pool: MySqlPool) {
     let b = monter_banque(&pool).await;
     assujettir(&pool, b.cid(), 2021, &[(2024, VatMethod::NetTaxRate)]).await;
-    let vente_tdfn = code_du_jeu(&pool, b.cid(), "sale", Some("normal"), true, true).await;
+    // Story 86-4c (AC-17) : le jeu suisse n'a plus de vente au taux normal valide
+    // en TDFN (le code à option, que ce test lisait, est en méthode effective).
+    let vente_tdfn = code_vente_trois_methodes(&pool, b.cid()).await;
     defaut_du_compte(&pool, b.produit, Some(vente_tdfn)).await;
     let achat = b.achat_code().await;
     defaut_du_compte(&pool, b.charge, Some(achat)).await;
@@ -1431,5 +1434,71 @@ async fn paypal_frais_tdfn_sans_impot_prealable_non_propose(pool: MySqlPool) {
     assert!(
         lignes_codees(&pool, e).await.iter().all(|l| l.3.is_none()),
         "frais sans code"
+    );
+}
+
+/// Une vente au chiffre fixe 235, valide en TDFN, sans activité (Story 86-9,
+/// R-10) : le formulaire de la période ne la compte pas.
+async fn code_au_235_sans_activite(pool: &MySqlPool, company_id: i64) -> i64 {
+    sqlx::query_scalar(
+        "INSERT INTO vat_codes (company_id, code, label, kind, form_box, rate_category, \
+         valid_effective, valid_net_tax_rate, valid_flat_rate) \
+         VALUES (?, 'DIMX', 'Libellé', 'sale', 235, 'normal', TRUE, TRUE, FALSE) RETURNING id",
+    )
+    .bind(company_id)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+/// Story 86-9 (R-10, revue P1 M1) — rapprochement bancaire, année en TDFN : un
+/// code au 235 sans activité choisi à l'acceptation passe, et la réponse porte
+/// `VAT_LINE_NOT_SERVED_BY_METHOD` sur la ligne de contrepartie.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn banque_tdfn_code_au_235_sans_activite_averti(pool: MySqlPool) {
+    let b = monter_banque(&pool).await;
+    assujettir(&pool, b.cid(), 2021, &[(2024, VatMethod::NetTaxRate)]).await;
+    let dim = code_au_235_sans_activite(&pool, b.cid()).await;
+    let t = b.vente().await;
+    let (_, r) = b
+        .accepter_un(b.proposition(t, b.regle_vente, b.produit, Some(json!(dim))))
+        .await;
+    assert_eq!(
+        r["accepted"][0]["warnings"],
+        json!([{ "code": "VAT_LINE_NOT_SERVED_BY_METHOD", "line": 2, "group": 1, "year": 2024,
+                 "method": "net_tax_rate", "reason": "sale_without_activity",
+                 "variant": "reduction" }]),
+        "{r}"
+    );
+}
+
+/// Story 86-9 (R-10, revue P1 M1) — acceptation d'un prestataire (PayPal ;
+/// Stripe passe par la même fonction), année en TDFN : le même avertissement.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn paypal_tdfn_code_au_235_sans_activite_averti(pool: MySqlPool) {
+    let p = monter_paypal_a(&pool, VatMethod::NetTaxRate).await;
+    let dim = code_au_235_sans_activite(&pool, p.cid()).await;
+    // Par la règle, non par les frais : un frais exige une charge, où un code de
+    // vente au débit est refusé (rang 8). La contrepartie de la règle est ici un
+    // compte de produit.
+    sqlx::query("UPDATE accounts SET account_type = 'Revenue' WHERE id = ?")
+        .bind(p.charge)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let t = p.tx("0TEST00000000003C").await;
+    let (s, b) = p
+        .accepter(vec![json!({
+            "type": "rule", "bankTransactionId": t, "ruleId": p.regle,
+            "counterpartyAccountId": p.charge, "vatCodeId": dim,
+        })])
+        .await;
+    assert_eq!((s, b["failed"].clone()), (200, json!([])), "{b}");
+    assert_eq!(
+        b["accepted"][0]["warnings"],
+        json!([{ "code": "VAT_LINE_NOT_SERVED_BY_METHOD", "line": 2, "group": 1, "year": 2020,
+                 "method": "net_tax_rate", "reason": "sale_without_activity",
+                 "variant": "reduction" }]),
+        "{b}"
     );
 }

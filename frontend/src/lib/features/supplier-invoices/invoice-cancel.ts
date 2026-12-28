@@ -29,6 +29,9 @@ export type SupplierInvoiceCancelCode =
   // le bloc d'annulation d'un brouillon (AC-22), mais le type reste vrai.
   | "SUPPLIER_INVOICE_DRAFT"
   | "SUPPLIER_INVOICE_CANCELLED"
+  // Story 87-2b (AC-9) — payée en contre-prestations reçues, son paiement a
+  // déduit l'impôt préalable : le paiement s'annule d'abord.
+  | "SUPPLIER_INVOICE_PAID_WITH_VAT_TRANSFER"
   | "FISCAL_YEAR_CLOSED"
   // Story 15-1a2-0 (#518) — rang 2 bis : le lettrage de pièce figé par la période.
   | "LETTERING_ALL_LINES_IN_CLOSED_PERIODS"
@@ -40,7 +43,10 @@ export type SupplierInvoiceCancelCode =
   | "VAT_PERIOD_FILED"
   // Inatteignable depuis la Story 63-1 ; gardé (issue #1759).
   | "FISCAL_YEAR_INVALID"
-  | "SUPPLIER_INVOICE_IN_PAYMENT_BATCH";
+  | "SUPPLIER_INVOICE_IN_PAYMENT_BATCH"
+  // Story 87-3b (AC-5, site 7) — une écriture de transition TVA (art. 106 OTVA) porte sur la
+  // facture (87-3a, AC-11) ; code de `supplier_invoice_cancel_blocker`, après le lot de paiement.
+  | "VAT_TRANSITION_POSTED_FOR_PIECE";
 
 /**
  * Le texte affiché à la place du bouton « Annuler la facture ». `label`
@@ -63,6 +69,11 @@ export function supplierInvoiceCancelMessage(
       return i18nMsg(
         "supplier-invoices-cancel-blocked-cancelled",
         "Cette facture fournisseur est déjà annulée.",
+      );
+    case "SUPPLIER_INVOICE_PAID_WITH_VAT_TRANSFER":
+      return i18nMsg(
+        "supplier-invoices-cancel-blocked-paid-with-vat-transfer",
+        "Cette facture payée porte de l'impôt préalable déduit par son paiement, ou encore en attente : annulez d'abord ce paiement — ou, s'il est rapproché d'une transaction bancaire, ce rapprochement, et celui du paiement groupé en entier pour un paiement groupé — puis la facture.",
       );
     case "FISCAL_YEAR_CLOSED":
       return i18nMsg(
@@ -112,6 +123,12 @@ export function supplierInvoiceCancelMessage(
       return i18nMsg(
         "supplier-invoices-cancel-blocked-in-payment-batch",
         "Cette facture figure dans un lot de paiement en cours : annulez d'abord le lot s'il n'a pas été téléchargé ; sinon, un administrateur libère la facture du lot.",
+      );
+    // Story 87-3b — la clé posée par 87-3a (AC-16), partagée avec le serveur.
+    case "VAT_TRANSITION_POSTED_FOR_PIECE":
+      return i18nMsg(
+        "supplier-invoices-cancel-blocked-vat-transition-posted-for-piece",
+        "Une écriture de transition TVA (art. 106 OTVA) porte sur cette facture : contre-passez-la d'abord.",
       );
     default: {
       const exhaustive: never = code;

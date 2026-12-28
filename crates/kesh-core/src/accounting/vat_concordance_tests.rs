@@ -16,7 +16,7 @@ use crate::accounting::vat_codes::VatCodeKind;
 use crate::accounting::vat_form::tests::litteraux_ecrits;
 use crate::accounting::vat_form::{
     AvertissementFormulaire, CHIFFRE_DIVERS, CHIFFRE_EXONEREES, CHIFFRE_PREALABLE_CHARGES,
-    CodeDuFormulaire, LigneCodeeLue, PeriodeCalendaire, calculer_formulaire,
+    CodeDuFormulaire, LigneCodeeLue, PeriodeCalendaire, calculer_formulaire, effet_sur_les_totaux,
 };
 use crate::accounting::vat_form_generateur::{
     JEUX_DES_PROPRIETES, Lcg, catalogue_de_codes, code_de_fixture, juridiction_etrangere,
@@ -177,6 +177,7 @@ fn du_grand_livre(x: &L, codes: &HashMap<i64, CodeDuFormulaire>) -> LigneDeConco
             role,
             group,
             base_amount: x.base_declaree,
+            groupe_de_transfert: false,
         }),
         decompte: None,
     }
@@ -230,6 +231,8 @@ fn entree_formulaire(
         taux,
         historique_des_taux: crate::accounting::vat_form_generateur::historique_suisse(),
         aujourd_hui: d(2024, 6, 1),
+        activites: Default::default(),
+        taux_nets: Default::default(),
     }
 }
 
@@ -843,6 +846,8 @@ fn invariant_cas_quatre_formulaire_construit_a_la_main() {
         rate: None,
         part: PartContribution::Tax,
         amount: dec!(81.00),
+        activity_id: None,
+        hors_comptes_de_tva: false,
     }];
     e.formulaire.totals.tax_due = dec!(0);
     assert_eq!(
@@ -928,6 +933,7 @@ fn depuis_le_tirage(
             role: x.vat_role,
             group: x.vat_group,
             base_amount: x.vat_base_amount,
+            groupe_de_transfert: false,
         }),
         decompte: None,
     }
@@ -1469,4 +1475,181 @@ fn la_marque_suit_l_ecriture() {
     for l in &e.grand_livre {
         assert_eq!(l.decompte.is_some(), l.entry_id == 2, "ligne {}", l.line_id);
     }
+}
+
+/// Story 87-2a (revue de code P2, L-P2-3) — un groupe marqué **groupe de
+/// transfert** par le dépôt (`groupe_de_transfert`) n'est jamais un écart base ×
+/// taux, même quand son impôt s'écarte du taux de sa date (une facture d'un ancien
+/// taux réglée sous le nouveau) ; le même groupe sans marqueur l'est.
+#[test]
+fn un_groupe_de_transfert_n_est_pas_un_ecart_base_fois_taux() {
+    let jeu = vente(1, 1, dec!(1000), dec!(80.00));
+    let sans = concorde(&jeu);
+    assert_eq!(
+        genres(&sans),
+        [(3, GenreEcartConcordance::EcartBaseFoisTaux)]
+    );
+    let mut e = entree_de(&jeu, toujours());
+    for l in &mut e.grand_livre {
+        if let Some(v) = l.vat.as_mut() {
+            v.groupe_de_transfert = true;
+        }
+    }
+    let c = concorder(&e).expect("concordance");
+    invariant(&c);
+    assert!(
+        !genres(&c)
+            .iter()
+            .any(|(_, g)| *g == GenreEcartConcordance::EcartBaseFoisTaux),
+        "{c:#?}"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// Story 86-5a1 (AC-14 à AC-16) — la concordance d'une période TDFN
+// ---------------------------------------------------------------------------
+
+const VENTE_D_ACTIVITE: i64 = 10;
+const CORRECTION_TDFN: i64 = 11;
+
+/// L'entrée de la concordance d'un jeu en TDFN (année 2024, taux nets de
+/// fixture : 6,2 % pour l'activité 1), aux codes des tests purs, d'une vente
+/// d'activité et d'une correction au chiffre de la correction de l'impôt
+/// préalable.
+fn entree_tdfn_de(jeu: &[L]) -> EntreeConcordance {
+    use crate::accounting::vat_form::CHIFFRE_CORRECTION_PREALABLE;
+    use crate::accounting::vat_form_generateur::{
+        activites_de_fixture, code_d_activite, reglage_tdfn, taux_nets_de_fixture,
+    };
+    let mut codes = codes();
+    codes.insert(
+        VENTE_D_ACTIVITE,
+        code_d_activite(VENTE_D_ACTIVITE, 1, "normal"),
+    );
+    codes.insert(
+        CORRECTION_TDFN,
+        code_de_fixture(
+            CORRECTION_TDFN,
+            VatCodeKind::Correction,
+            Some(CHIFFRE_CORRECTION_PREALABLE),
+            Some("normal"),
+            Juridiction::CH,
+        ),
+    );
+    let grand_livre: Vec<LigneDeConcordance> = jeu
+        .iter()
+        .map(|x| du_grand_livre(x, &codes))
+        .filter(lue_par_le_grand_livre)
+        .collect();
+    let mut entree = entree_formulaire(jeu, codes, toujours());
+    entree.reglage = reglage_tdfn(2024);
+    entree.activites = activites_de_fixture();
+    entree.taux_nets = taux_nets_de_fixture(2024);
+    EntreeConcordance {
+        formulaire: calculer_formulaire(&entree),
+        entree,
+        grand_livre,
+        comptes_designes: ComptesDesignes::default(),
+    }
+}
+
+fn concorde_tdfn(jeu: &[L]) -> ConcordanceTva {
+    let c = concorder(&entree_tdfn_de(jeu)).expect("concordance");
+    invariant(&c);
+    c
+}
+
+/// AC-15 — une période TDFN sans ligne sur un compte de TVA est équilibrée ; le
+/// formulaire n'attend rien des comptes ; les totaux calculés sont portés à
+/// part (M5 : lue par `effet_sur_les_totaux`, la correction serait un écart).
+#[test]
+fn periode_tdfn_sans_ligne_de_tva_equilibree() {
+    let jeu = vec![
+        l(1, 1, None, None, dec!(1000), dec!(0)),
+        l(2, 1, None, base(VENTE_D_ACTIVITE), dec!(0), dec!(1000)),
+        l(3, 2, None, base(CORRECTION_TDFN), dec!(100), dec!(0)),
+        l(4, 2, None, None, dec!(0), dec!(100)),
+    ];
+    let c = concorde_tdfn(&jeu);
+    assert_eq!(c.method, VatMethod::NetTaxRate);
+    assert_eq!(c.status, StatutConcordance::Equilibree, "{c:#?}");
+    assert_eq!(c.form, Totaux::default());
+    assert_eq!((c.ledger.tax_due, c.ledger.input_tax), (dec!(0), dec!(0)));
+    assert_eq!(
+        c.computed_totals,
+        Some(Totaux {
+            tax_due: dec!(62),
+            input_tax: dec!(-100),
+        })
+    );
+    let v = serde_json::to_value(&c).unwrap();
+    assert_eq!(v["method"], serde_json::json!("net_tax_rate"));
+    assert_eq!(v["computedTotals"]["inputTax"], serde_json::json!("-100"));
+}
+
+/// AC-16 — en TDFN, toute ligne d'un compte de TVA de la période est un écart :
+/// sans code, ou codée et non comptée (ligne de TVA non servie par la méthode) ;
+/// aucun écart pour la vente d'activité, l'acquisition et la correction, aucun
+/// écart base × taux.
+#[test]
+fn ecarts_d_une_periode_tdfn() {
+    let jeu = vec![
+        l(1, 1, None, base(VENTE_D_ACTIVITE), dec!(0), dec!(1000)),
+        l(2, 2, PAYABLE, None, dec!(0), dec!(20)),
+        l(3, 3, None, base(VENTE), dec!(0), dec!(0)),
+        l(4, 3, PAYABLE, tax(VENTE), dec!(0), dec!(81)),
+        l(5, 4, None, base(ACQUISITION), dec!(500), dec!(0)),
+        l(6, 5, None, base(CORRECTION_TDFN), dec!(10), dec!(0)),
+    ];
+    let c = concorde_tdfn(&jeu);
+    assert_eq!(
+        mouvements(&c),
+        [
+            (2, GenreEcartConcordance::LigneSansCode),
+            (4, GenreEcartConcordance::LigneCodeeNonComptee)
+        ]
+    );
+    let la_tva = c.discrepancies.iter().find(|x| x.line_id == 4).unwrap();
+    assert_eq!(
+        la_tva.reason,
+        Some(MotifNonCompte::AvertissementDuFormulaire)
+    );
+    assert_eq!(
+        la_tva.form_warning,
+        Some(CodeAvertissementFormulaire::LineNotServedByMethod)
+    );
+    assert!(
+        genres(&c)
+            .iter()
+            .all(|(_, g)| *g != GenreEcartConcordance::EcartBaseFoisTaux)
+    );
+    assert_eq!(c.form, Totaux::default());
+    assert_eq!(c.ledger.tax_due, dec!(101));
+}
+
+/// AC-14 — en méthode effective, le membre « formulaire » égale les totaux du
+/// formulaire et chaque contribution a le même effet sur les comptes que sur
+/// les totaux (M13) ; la réponse ne porte pas de totaux calculés.
+#[test]
+fn en_effective_le_membre_formulaire_egale_les_totaux() {
+    for graine in 0..JEUX_DES_PROPRIETES.min(1_000) {
+        let f = calculer_formulaire(&tirer_entree(graine));
+        let mut somme = (Decimal::ZERO, Decimal::ZERO);
+        for c in f.lines.iter().flat_map(|l| &l.contributions) {
+            assert!(!c.hors_comptes_de_tva, "graine {graine}");
+            assert_eq!(effet_sur_les_comptes(c), effet_sur_les_totaux(c));
+            let (x, y) = effet_sur_les_comptes(c);
+            somme = (somme.0 + x, somme.1 + y);
+        }
+        assert_eq!(
+            somme,
+            (f.totals.tax_due, f.totals.input_tax),
+            "graine {graine}"
+        );
+    }
+    let c = concorde(&vente(1, 1, dec!(1000), dec!(81.00)));
+    assert_eq!(c.method, VatMethod::Effective);
+    assert_eq!(c.computed_totals, None);
+    let v = serde_json::to_value(&c).unwrap();
+    assert!(v.get("computedTotals").is_none());
 }

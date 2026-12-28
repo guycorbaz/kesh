@@ -7,6 +7,7 @@
  * - `formatContactType` : traduction via i18n canonical.
  */
 
+import { normalizeComposed } from '$lib/features/settings/company-conflict';
 import type { ContactType } from './contacts.types';
 
 /**
@@ -70,4 +71,34 @@ export function contactTypeI18nKey(type: ContactType): string {
 		case 'Entreprise':
 			return 'contact-type-entreprise';
 	}
+}
+
+/** La limite du nom complet d'un contact : celle de la QR-facture et du fichier de paiement. */
+const CONTACT_NAME_MAX = 70;
+
+/** Un nom de contact trop long : ce qu'il faut dire (selon le type), et sa longueur. */
+export interface ContactNameTooLong {
+	type: ContactType;
+	count: number;
+}
+
+/**
+ * #2297 — le nom complet dépasse-t-il 70 caractères ? Pour une personne, le prénom, l'espace et le
+ * nom ensemble. Jugé comme le serveur (`validate_common`) : champs rognés, accents composés, points
+ * de code. Un ancien nom trop long (`storedName`) passe tant qu'il ne change pas.
+ *
+ * Rend un verdict **sans texte** : chaque écran dit le sien.
+ */
+export function contactNameTooLong(
+	type: ContactType,
+	fields: { name: string; firstName: string; lastName: string },
+	storedName?: string | null,
+): ContactNameTooLong | null {
+	const full =
+		type === 'Personne'
+			? `${normalizeComposed(fields.firstName)} ${normalizeComposed(fields.lastName)}`
+			: normalizeComposed(fields.name);
+	const count = [...full].length;
+	if (count <= CONTACT_NAME_MAX || full === normalizeComposed(storedName ?? '')) return null;
+	return { type, count };
 }

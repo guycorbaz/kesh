@@ -37,7 +37,6 @@ use std::collections::HashMap;
 
 use chrono::NaiveDate;
 use kesh_core::accounting::vat_codes::VatCodeKind;
-use kesh_core::accounting::vat_codes::VatMethod;
 use kesh_core::accounting::vat_lines::{
     CodeLu, EntreePlan, LineVat, PlanCodage, RefusPlan, RoleCompteTva, SourceProposition,
     VatLineRole, planifier_codage,
@@ -249,7 +248,7 @@ fn role_du_depot(role: RoleCompteTva) -> kesh_db::entities::AccountRole {
 fn exige_un_compte_tva(lu: &CodeLu, statut: &StatutTva) -> Option<RoleCompteTva> {
     let effective = matches!(
         statut,
-        StatutTva::Assujetti { reglage, .. } if reglage.method == VatMethod::Effective
+        StatutTva::Assujetti { reglage, .. } if !reglage.method.impot_au_decompte()
     );
     if !effective || lu.rate_category.is_none() {
         return None;
@@ -544,6 +543,7 @@ pub fn appliquer_codage(
             role,
             group: groupe,
             base_amount: None,
+            activity_id: None,
         })
     };
     let compte = origine.account_id;

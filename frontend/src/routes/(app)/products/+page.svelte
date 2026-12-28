@@ -512,6 +512,12 @@
 		if (!formName.trim()) return i18nMsg('product-error-name-required', 'Le nom est obligatoire');
 		if ([...formName.trim()].length > 255)
 			return i18nMsg('product-error-name-too-long', 'Le nom doit faire au plus 255 caractères');
+		// #1340 : la description, comptée de même, sur le texte envoyé (rogné).
+		if ([...formDescription.trim()].length > 1000)
+			return i18nMsg(
+				'product-error-description-too-long',
+				'La description doit faire au plus 1000 caractères'
+			);
 		if (priceClass === 'empty')
 			return i18nMsg('product-error-price-required', 'Le prix est obligatoire');
 		if (priceMessage) return priceMessage;
@@ -537,6 +543,10 @@
 			i18nMsg('product-error-name-required', 'Le nom est obligatoire'),
 			i18nMsg('product-error-name-too-long', 'Le nom doit faire au plus 255 caractères'),
 			i18nMsg('product-error-name-duplicate', 'Un produit avec ce nom existe déjà'),
+			i18nMsg(
+				'product-error-description-too-long',
+				'La description doit faire au plus 1000 caractères'
+			),
 			i18nMsg(
 				'product-error-vat-fetch-failed',
 				'Impossible de charger les taux TVA. Vérifiez la connexion réseau et rechargez la page.'
@@ -954,7 +964,7 @@
 				<textarea
 					id="form-description"
 					bind:value={formDescription}
-					maxlength={1000}
+					oninput={() => (formTouched = true)}
 					rows="2"
 					class="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
 				></textarea>

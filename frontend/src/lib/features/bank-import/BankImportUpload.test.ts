@@ -45,6 +45,7 @@ import type { BankProfile } from './bank-profile.types';
 import type { ApiError } from '$lib/shared/types/api';
 import { pinTimeZone } from '$lib/shared/utils/pin-time-zone.test-helper';
 import { expectTableauEspace } from '$lib/shared/utils/colonnes-espacees.test-helper';
+import { NOM_TROMPEUR, expectNomLisible } from '$lib/shared/utils/nom-trompeur.test-helper';
 
 const mockApi = vi.mocked(api);
 const mockProfileApi = vi.mocked(profileApi);
@@ -1103,5 +1104,16 @@ describe('BankImportUpload — espacement des colonnes (Story 58-5, #933)', () =
 		const table = panneau.querySelector('table');
 		expect(table, 'la table des lignes refusées').not.toBeNull();
 		expectTableauEspace(table as HTMLElement, 'lignes refusées');
+	});
+});
+
+// Story 120-7a (#2284) — un ancien nom trompeur se lit dans l’ordre de ses caractères.
+describe('BankImportUpload — nom trompeur (Story 120-7a, #2284)', () => {
+	it('le relevé déjà importé (mutation : `isolateName` retiré)', async () => {
+		const { c } = await mount();
+		await previewWithA(c, {
+			warnings: { duplicateFile: { ...DUPLICATE_FILE.duplicateFile, existingFilename: NOM_TROMPEUR } },
+		});
+		expectNomLisible(get(c, 'warning-duplicate-file-existing-link').textContent);
 	});
 });

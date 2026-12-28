@@ -116,6 +116,10 @@ export interface VatBreakdownLine {
 }
 
 export interface InvoiceResponse {
+	/** Story 115-4 (#1609) — présent sur une facture créée comme émise ailleurs. */
+	external?: ExternalInvoiceResponse;
+	/** Story 115-4 (#1609) — la création demandée avait déjà eu lieu : voici la facture d'alors. */
+	alreadyRecorded?: boolean;
 	id: number;
 	companyId: number;
 	contactId: number;
@@ -161,6 +165,11 @@ export interface InvoiceResponse {
 	 * depuis sa validation.
 	 */
 	pdfFrozenAt: string | null;
+	/**
+	 * Story 115-1 (#1609) — d'où vient le PDF : `kesh` le produit ; `external`, la facture a été émise hors de
+	 * Kesh, et son PDF est celui que le client a reçu. Absent, il se lit `kesh`.
+	 */
+	pdfOrigin?: 'kesh' | 'external';
 	pdfLanguage: string | null;
 	/** Calculé backend (P6 review pass 2). Source unique de vérité pour le badge « en retard ». */
 	isOverdue: boolean;
@@ -216,6 +225,16 @@ export interface InvoiceResponse {
 	 * L'absence se lit : l'écran n'affirme pas une proposition qu'il n'a pas reçue.
 	 */
 	reverseChargeProposed?: boolean;
+	/**
+	 * Story 86-4a (AC-22), 86-4c (AC-20) — la forme de la vente, lue sur l'écriture d'une facture
+	 * **validée** (`GET`) : `tdfn` (base codée, aucune ligne de TVA) ou `separate_vat` ;
+	 * `saleHasActivityCode` (une base porte un code d'activité) et `saleVatIncluded` (une base est
+	 * TVA comprise), même présence. Absents d'un brouillon et d'un serveur plus ancien. L'écran
+	 * (dialogues d'avoir et de solde, 86-4b) les lit tels quels, sans rien déduire de la date.
+	 */
+	saleForm?: 'tdfn' | 'separate_vat' | null;
+	saleHasActivityCode?: boolean | null;
+	saleVatIncluded?: boolean | null;
 	/**
 	 * Story 85-4a (AC-6) — les avertissements d'une **écriture** (`POST`, `PUT`, `validate`) ;
 	 * jamais rendus par un `GET`.
@@ -318,7 +337,30 @@ export interface UpdateInvoiceSettingsRequest {
 	version: number;
 }
 
+/**
+ * Story 115-4 (#1609) — l'original d'une facture créée comme émise ailleurs, et ce qui le sépare du calcul de
+ * Kesh (original moins Kesh). Montants en chaînes décimales.
+ */
+export interface ExternalInvoiceResponse {
+	totalInclVat: string;
+	vatTotal: string;
+	paymentReference: string | null;
+	totalDifference: string;
+	vatDifference: string;
+}
+
+/** Story 115-4 (#1609) — l'objet `external` d'une création : l'original, tel qu'il est imprimé. */
+export interface ExternalInvoiceRequest {
+	number: string;
+	totalInclVat: string;
+	vatTotal: string;
+	vatRounding: VatRounding;
+	paymentReference?: string;
+}
+
 export interface InvoiceListItemResponse {
+	/** Story 115-4 (#1609) — présent, à `true`, sur une facture créée comme émise ailleurs. */
+	createdAsExternal?: boolean;
 	id: number;
 	companyId: number;
 	contactId: number;
@@ -489,6 +531,12 @@ export interface WriteOffInvoiceResponse {
 export interface CancelSettlementResponse {
 	invoice: InvoiceResponse;
 	reversalJournalEntryId: number;
+	/**
+	 * Story 87-6a1 (revue P1, M-3), affiché par 87-6a2 — tableau vide si rien :
+	 * `VAT_DEFERRED_RESTORED_AFTER_TRANSITION`, `details { tax, year, period }`. Facultatif pour un
+	 * serveur antérieur.
+	 */
+	warnings?: DocumentWarning[];
 }
 
 /** Les types d'une ligne de texte, sans montant (Story 49-5, #1464). */
@@ -554,6 +602,8 @@ export type CreateInvoiceLineRequest =
 	| CreateTextInvoiceLineRequest;
 
 export interface CreateInvoiceRequest {
+	/** Story 115-4 (#1609) — la facture a été émise ailleurs ; à la création seulement. */
+	external?: ExternalInvoiceRequest;
 	contactId: number;
 	date: string;
 	dueDate?: string | null;
@@ -618,4 +668,17 @@ export interface EmailPreviewResponse {
 export interface SendInvoiceEmailRequest {
 	subject: string;
 	body: string;
+}
+
+/** La réponse de `PUT /api/v1/invoices/{id}/original-pdf` (Story 115-1). */
+export interface OriginalPdfResponse {
+	invoiceId: number;
+	sha256: string;
+	sizeBytes: number;
+	/** La facture portait déjà ce PDF ; un fichier perdu a été rétabli. */
+	duplicate: boolean;
+	/** Un autre PDF a cédé la place. */
+	replaced: boolean;
+	/** La pièce de l'écriture qui garde l'ancien PDF ; `null` si son fichier manquait ou était altéré. */
+	replacedDocumentId: number | null;
 }

@@ -9,6 +9,7 @@
  */
 
 import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
+import { isolateName } from '$lib/shared/utils/isolate-name';
 
 /** Le `sourceFormat` d'un relevé saisi à la main (`BankImportSourceFormat::Manual`). */
 export const MANUAL_SOURCE_FORMAT = 'MANUAL';
@@ -20,7 +21,7 @@ export function isManualImport(imp: { sourceFormat: string }): boolean {
 
 /** Le nom d'un import : son fichier, ou « Saisie manuelle » (n° …) pour un relevé saisi. */
 export function importDisplayName(imp: { sourceFormat: string; filename: string; statementId: string | null }): string {
-	if (!isManualImport(imp)) return imp.filename;
+	if (!isManualImport(imp)) return isolateName(imp.filename);
 	if (imp.statementId) {
 		return i18nMsg('bank-import-detail-manual-name-numbered', 'Saisie manuelle n° { $number }', {
 			number: imp.statementId,

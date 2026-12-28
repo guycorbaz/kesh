@@ -53,6 +53,12 @@
 //! `apres-85-6/`) ne sont **jamais régénérés** : l'écart du rendu à chacun est **classé** par
 //! `kesh_qrbill::fixtures::classer_les_ecarts` (C-11-8, liste fermée de catégories), et un
 //! texte non classé fait rougir (`les_ecarts_aux_references_sont_ceux_de_l_epic_85`).
+//!
+//! **Story 120-6b (#1423, #1399) — aucune recapture.** Les montants s'alignent désormais à
+//! droite. Aucune référence ne change pour cela : chaque rendu comparé passe d'abord par
+//! `kesh_qrbill::fixtures::montants_ramenes_a_gauche`, qui défait ce seul déplacement, puis
+//! doit égaler la référence existante ([`scenarios_ramenes`]). Une capture
+//! (`KESH_REFERENCES=ecrire`) écrit, elle, le vrai rendu.
 
 use std::path::{Path, PathBuf};
 
@@ -64,8 +70,9 @@ use kesh_qrbill::empreinte::{
     sources_sha256,
 };
 use kesh_qrbill::fixtures::{
-    LIBELLES_ANGLAIS, classer_les_ecarts, libelles_des_references, montants_comparables,
-    piece_de_test, taux_normalises, textes_empiles,
+    EN_TETES_ANGLAIS, LIBELLES_ANGLAIS, classer_les_ecarts, libelles_des_references,
+    montants_comparables, montants_ramenes_a_gauche, piece_de_test, taux_normalises,
+    textes_empiles,
 };
 use kesh_qrbill::{
     Address, AddressType, Currency, InvoiceLinePdf, InvoicePdfData, LinePdfKind, QrBillData,
@@ -417,11 +424,25 @@ fn scenarios() -> Vec<(&'static str, Vec<u8>)> {
     sortie
 }
 
+/// Les scénarios de [`scenarios`], montants ramenés à leur abscisse d'avant la 120-6b : ce qui
+/// se compare aux références. Leurs libellés sont ceux du repli anglais.
+fn scenarios_ramenes() -> Vec<(&'static str, Vec<u8>)> {
+    scenarios()
+        .into_iter()
+        .map(|(nom, pdf)| (nom, montants_ramenes_a_gauche(&pdf, EN_TETES_ANGLAIS)))
+        .collect()
+}
+
 /// Rend chaque scénario retenu par `filtre`, l'écrit ou le compare selon `mode`, et rend
 /// les écarts **par scénario** (vide : tout égale la référence).
 fn verifier(mode: ModeReferences, dossier: &Path, filtre: impl Fn(&str) -> bool) -> Vec<String> {
     let mut ecarts = Vec::new();
-    for (nom, pdf) in scenarios().into_iter().filter(|(nom, _)| filtre(nom)) {
+    // Une capture écrit le vrai rendu ; une comparaison lit le rendu ramené (120-6b).
+    let rendus = match mode {
+        ModeReferences::Ecrire => scenarios(),
+        ModeReferences::Comparer => scenarios_ramenes(),
+    };
+    for (nom, pdf) in rendus.into_iter().filter(|(nom, _)| filtre(nom)) {
         let obtenue = empreinte(&pdf);
         if mode == ModeReferences::Ecrire {
             // Stabilité (D4) : un second rendu du même scénario donne la même empreinte.
@@ -488,7 +509,7 @@ fn capturer_references_apres_85_11() {
 }
 
 /// **AC-14 (Story 85-11, C-11-9)** — réécrit depuis `neuf_pieces_chiffrees_se_rendent_comme_a_la_85_6`,
-/// qui comparait à un rendu d'une page : les neuf pièces chiffrées (S7 comprise, capturée avec
+/// qui comparait à un rendu d'une page : les pièces chiffrées (S7 comprise, capturée avec
 /// ses deux rangées) se rendent comme à leur capture de la 85-11 — condensat des opérations,
 /// polices, ressources, `MediaBox`, pages et textes égaux à leur référence. S9 en est retirée
 /// depuis la 108-6 (#293) : son numéro long se coupe en trois lignes ; elle a son test dédié
@@ -529,7 +550,7 @@ fn textes_de(dossier: &Path, nom: &str) -> Vec<(f32, f32, String)> {
 #[test]
 fn les_ecarts_aux_references_sont_ceux_de_l_epic_85() {
     let mut rouges = Vec::new();
-    for (nom, pdf) in scenarios() {
+    for (nom, pdf) in scenarios_ramenes() {
         if nom == NOM_S9 {
             continue;
         }
@@ -567,7 +588,7 @@ fn textes_de_reference(nom: &str) -> Vec<(f32, f32, String)> {
 #[test]
 fn aucun_montant_ne_change() {
     let mut ecarts = Vec::new();
-    for (nom, pdf) in scenarios() {
+    for (nom, pdf) in scenarios_ramenes() {
         let qr = !nom.contains("avoir");
         let avant = montants_comparables(&textes_de_reference(nom), &LIBELLES_ANGLAIS, qr);
         // Story 85-11 : une pièce paginée (S2 passe en (B), sa section seule en page 2) se lit
@@ -604,7 +625,7 @@ fn aucun_montant_ne_change() {
 fn sans_tva_le_texte_ne_change_qu_aux_taux() {
     let conditions = "Payment terms: 30 jours net";
     for nom in ["S3-facture-huit-lignes", "S6-facture-non-assujettie"] {
-        let pdf = scenarios()
+        let pdf = scenarios_ramenes()
             .into_iter()
             .find(|(n, _)| *n == nom)
             .map(|(_, pdf)| pdf)
@@ -669,7 +690,7 @@ fn les_deux_coupes_de_la_qr_sont_inchangees() {
         "S8-facture-sans-reference-adresses-longues",
         "S9-facture-message-long",
     ] {
-        let pdf = scenarios()
+        let pdf = scenarios_ramenes()
             .into_iter()
             .find(|(n, _)| *n == scenario)
             .map(|(_, pdf)| pdf)
@@ -710,7 +731,7 @@ fn proche(a: f32, b: f32) -> bool {
 }
 
 fn pdf_du_scenario(nom: &str) -> Vec<u8> {
-    scenarios()
+    scenarios_ramenes()
         .into_iter()
         .find(|(n, _)| *n == nom)
         .map(|(_, pdf)| pdf)
@@ -905,6 +926,105 @@ fn l_empreinte_change_des_qu_un_rendu_change() {
     );
 }
 
+/// Un PDF fabriqué de textes `(texte, abscisse, ordonnée, corps, gras)`, comme `printpdf` les
+/// écrit pour `kesh-qrbill`.
+fn pdf_de_textes(textes: &[(&str, f32, f32, f32, bool)]) -> Vec<u8> {
+    let (doc, page, calque) = PdfDocument::new("120-6b", Mm(210.0), Mm(297.0), "Layer 1");
+    let helv = doc.add_builtin_font(BuiltinFont::Helvetica).unwrap();
+    let grasse = doc.add_builtin_font(BuiltinFont::HelveticaBold).unwrap();
+    let calque = doc.get_page(page).get_layer(calque);
+    for (texte, x, y, corps, gras) in textes {
+        let police = if *gras { &grasse } else { &helv };
+        calque.use_text(*texte, *corps, Mm(*x), Mm(*y), police);
+    }
+    doc.save_to_bytes().unwrap()
+}
+
+/// **120-6b** — l'outil de preuve ramène un montant et les deux en-têtes, chacun à l'abscisse
+/// de **sa** colonne, sans autre changement : l'empreinte est celle du même PDF écrit d'emblée
+/// à gauche. Il laisse tout le reste, même ce qui finit à 157 ou à 190 mm : la pagination, un
+/// libellé, un taux, l'en-tête d'une autre colonne ou d'une autre langue, un montant à 0,1 mm
+/// du bord.
+#[test]
+fn l_outil_ne_ramene_que_les_montants_et_les_deux_en_tetes() {
+    let a_droite =
+        |t: &str, bord: f32, corps: f32, gras: bool| bord - kesh_qrbill::largeur_mm(t, corps, gras);
+    // (texte, bord droit, abscisse d'avant, corps, gras)
+    let ramenes = [
+        ("Unit price", 157.0, 130.0, 9.0, true),
+        ("Total", 190.0, 180.0, 9.0, true),
+        ("1'234.50", 157.0, 130.0, 9.0, false),
+        ("-1'234.50", 190.0, 180.0, 9.0, false),
+        ("CHF 9'999'999.99", 190.0, 180.0, 10.0, true),
+        ("-CHF 1'234.50", 190.0, 180.0, 9.0, false),
+        ("CHF -0.02", 190.0, 180.0, 9.0, false),
+        ("EUR +0.02", 190.0, 180.0, 9.0, false),
+    ];
+    let y = |i: usize| 200.0 - 5.0 * i as f32;
+    let apres: Vec<_> = ramenes
+        .iter()
+        .enumerate()
+        .map(|(i, (t, bord, _, corps, gras))| {
+            (*t, a_droite(t, *bord, *corps, *gras), y(i), *corps, *gras)
+        })
+        .collect();
+    let avant: Vec<_> = ramenes
+        .iter()
+        .enumerate()
+        .map(|(i, (t, _, gauche, corps, gras))| (*t, *gauche, y(i), *corps, *gras))
+        .collect();
+    let (apres, avant) = (pdf_de_textes(&apres), pdf_de_textes(&avant));
+    assert_ne!(empreinte(&apres), empreinte(&avant), "montage");
+    let ecarts = empreinte(&avant).ecarts(&empreinte(&montants_ramenes_a_gauche(
+        &apres,
+        EN_TETES_ANGLAIS,
+    )));
+    assert!(ecarts.is_empty(), "{ecarts:?}");
+
+    let intacts = [
+        (
+            "Page 1 / 2",
+            a_droite("Page 1 / 2", 190.0, 8.0, false),
+            8.0,
+            false,
+        ),
+        ("Net", a_droite("Net", 190.0, 9.0, false), 9.0, false),
+        ("8.1 %", a_droite("8.1 %", 157.0, 9.0, false), 9.0, false),
+        ("Total", a_droite("Total", 157.0, 9.0, true), 9.0, true),
+        (
+            "Unit price",
+            a_droite("Unit price", 190.0, 9.0, true),
+            9.0,
+            true,
+        ),
+        (
+            "Prix unitaire",
+            a_droite("Prix unitaire", 157.0, 9.0, true),
+            9.0,
+            true,
+        ),
+        (
+            "1 234.50",
+            a_droite("1 234.50", 190.0, 9.0, false),
+            9.0,
+            false,
+        ),
+        ("12.50", a_droite("12.50", 189.9, 9.0, false), 9.0, false),
+        ("1.00", 110.0, 9.0, false),
+    ];
+    let intacts: Vec<_> = intacts
+        .iter()
+        .enumerate()
+        .map(|(i, (t, x, corps, gras))| (*t, *x, y(i), *corps, *gras))
+        .collect();
+    let pdf = pdf_de_textes(&intacts);
+    let ecarts = empreinte(&pdf).ecarts(&empreinte(&montants_ramenes_a_gauche(
+        &pdf,
+        EN_TETES_ANGLAIS,
+    )));
+    assert!(ecarts.is_empty(), "{ecarts:?}");
+}
+
 /// **106-2 (#1363, AC-2)** — S7, dont la désignation (« Entretien annuel de la chaudière et des
 /// radiateurs du bâtiment B », plus large que 87 mm) se coupe en deux rangées, ne diffère de sa
 /// référence de la 0.19.0 que par cette désignation et le décalage de ce qui la suit :
@@ -922,7 +1042,7 @@ fn l_empreinte_change_des_qu_un_rendu_change() {
 /// pages (catégorie 8), l'assertion des pages le dirait.
 #[test]
 fn s7_la_designation_longue_se_coupe_en_deux_rangees() {
-    let pdf = scenarios()
+    let pdf = scenarios_ramenes()
         .into_iter()
         .find(|(nom, _)| *nom == NOM_S7)
         .map(|(_, pdf)| pdf)

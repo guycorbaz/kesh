@@ -221,7 +221,9 @@ test.describe('Les lignes à écart de la liste des propositions (Story 101-9c, 
 			await expect(panel.locator('input[aria-autocomplete="list"]')).toHaveValue(
 				`${rounding.number} — ${rounding.name}`,
 			);
-			await expect(panel.getByTestId('gap-panel-hint')).toHaveText('Compte proposé par Kesh ; vous pouvez le changer.');
+			await expect(panel.locator('input[aria-autocomplete="list"]')).toHaveAccessibleDescription(
+				'Compte proposé par Kesh ; vous pouvez le changer.',
+			);
 			await panel.screenshot({ path: capturePath(testInfo, '101-9c-c-panneau-compte') });
 			await panel.getByTestId('gap-panel-cancel').click();
 			await expect(panel).toHaveCount(0);
