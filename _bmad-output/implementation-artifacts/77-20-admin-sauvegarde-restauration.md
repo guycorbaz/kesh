@@ -3,7 +3,7 @@
 Status: in-progress
 
 *Fiche courte du 2026-12-28, branche `docs/77-20-sauvegarde-restauration`, `main` (v0.31.0) fusionnée. Hors du manuel : le message
-final de `kesh-restore.sh` et la garde qui cite sa commande. Aucune migration, aucune clé i18n, aucun E2E. Pas de PDF.*
+final et l'en-tête de `kesh-restore.sh`, et la garde qui cite sa commande. Aucune migration, aucune clé i18n, aucun E2E. Pas de PDF.*
 
 ## Motif
 
@@ -15,9 +15,11 @@ L'ancien chapitre (1017 lignes, 164 Ko) mêlait le chemin courant aux cas rares 
 | Fichier | Sort |
 |---|---|
 | `docs/manual/fr/chapitres/administration/sauvegarde-et-restauration.tex` | réécrit : vingt et une sections en trois parties |
-| `scripts/synology/kesh-restore.sh` | message final : `up -d`, et remettre l'ancien numéro d'image pour un retour de version |
+| `scripts/synology/kesh-restore.sh` | en-tête et message final : `up -d`, et remettre l'ancien numéro d'image pour un retour de version |
 | `crates/kesh-api/tests/configuration_transmise.rs` | la garde (f) exige `up -d` au lieu de `start`, comme le manuel et le script |
 | `docs/manual/fr/chapitres/administration/a-propos-de-ce-manuel.tex` | une ligne à la note des chapitres réécrits |
+| `docs/manual/fr/chapitres/administration/mise-a-jour-de-kesh.tex` | branche 77-21 fusionnée ici ; « trois copies », renvois aux nouvelles étiquettes |
+| `docs/manual/fr/chapitres/administration/maintenance.tex` | renvoi vers `sec:sauvegarde-avant-import` |
 
 Les onze étiquettes sont gardées. Le chapitre commence par trois tableaux : quoi sauvegarder et quand, comment restaurer, quelle méthode.
 Sections 1 à 11 : chemin courant. Sections 12 à 21 : cas particuliers (comparaison, PDF, dump, moteur, Synology, avant mise à jour,
@@ -29,8 +31,8 @@ Synology et celles des sections 18 à 21 n'ont pas de marqueur. Il faut une plag
 ## Recoupements
 
 - Numéro de version : deux occurrences de `v0.31.0` (`DEPOT`, sections Synology et répétition).
-- *Compatibilité* a maintenant sa section (`sec:compatibilite-sauvegarde`). `mise-a-jour-de-kesh.tex` et `le-serveur-mcp.tex` la
-  cherchent encore sous `sec:backup-ui-keshbackup` : le renvoi mène au bon chapitre, une page trop tôt. À corriger avec leur réécriture.
+- *Compatibilité* a maintenant sa section (`sec:compatibilite-sauvegarde`). `mise-a-jour-de-kesh.tex` y renvoie ; `le-serveur-mcp.tex`
+  renvoie encore à `sec:backup-ui-keshbackup` : le bon chapitre, une page trop tôt. À corriger avec sa réécriture.
 - « Contact archivé » : R2481. Si la branche « Réactiver un contact » change ce refus, corriger cette seule puce et `depannage.tex`.
 
 ## Relevé des règles
@@ -71,16 +73,30 @@ Synology et celles des sections 18 à 21 n'ont pas de marqueur. Il faut une plag
 - **Faux** : l'import « refuse la moindre différence de tables » (il admet une liste d'absences) ; un second import « échoue après 50 s »
   (il attend la fin du premier) ; « déjà en cours » affiché partout (seulement par *Sauvegarder maintenant*).
 - **Retour de version** (relevé par la 77-21) : `docker compose start` relance le conteneur existant, donc la version neuve, qui migre de nouveau
-  la base restaurée. Sur Synology, `up -d` ; avec Docker, `start` ne reste que si la version ne change pas ; sinon, renvoi à `sec:revenir-version-precedente`. De même, la variable
-  qui passe outre la sauvegarde d'avant mise à jour demande `up -d` : `start` ne relit pas `.env`.
+  la base restaurée. `up -d` partout dans ce chapitre, avec l'ancien numéro d'image remis d'abord. `start` reste à deux endroits, voulus :
+  `mise-a-jour-de-kesh.tex` (mot de passe MariaDB refusé, même conteneur à relancer) et `scripts/synology/recette.sh` (banc d'essai).
 - **Enchaînement** (relevé par la revue de la 77-21) : chaque bloc de restauration nomme son dossier, et la suite ne part pas si l'étape
   a échoué (`&&`, confirmation affichée, contrôle que `kesh-api` est arrêté avant de recharger).
 - **Synology, dump écrasé** (même revue) : `kesh-dump.sh` écrit toujours sous le même nom. Pour garder un dump, copier ses deux fichiers dans un
   autre **dossier**, sans les renommer : l'empreinte porte le nom du fichier et `kesh-restore.sh` le cherche sous ce nom.
 - **Périmé** : exemples en `0.15.0` ; « quatorze tables » ; renvois à l'exemple Nginx pour la taille et la durée.
 
+- **Revue, H1** : à la restauration Synology, un dump de plus écrasait le dernier bon, même après une copie ratée. L'étape ne garde que la
+  copie du dossier. Lu au script : `kesh-restore.sh` prend son dump de sécurité (étape 5) avant tout rechargement (étape 6) et s'arrête s'il
+  échoue.
+- **Revue, H2** : disque externe débranché, `rsync` écrivait sur le disque du serveur. `mountpoint -q` l'empêche.
+- **Revue, M1, M3, M5** : Kesh s'arrête avant la copie de l'état actuel ; la mise en garde sur les dossiers de sécurité plus anciens est
+  rendue ; « sauvegarde complète » ne désigne plus que le `.keshbackup`, et la mise à jour demande « trois copies ».
+
+## Angles morts assumés
+
+- `<autre support>` n'est pas contrôlé par `mountpoint` à la restauration : le geste est manuel, et ce peut être un partage ou un sous-dossier.
+- `kesh-backup.sh` ne cherche pas la ligne `-- Dump completed` ; `pipefail` couvre les pannes ordinaires (revue, LOW 8).
+- `README.md` et le site disent encore « faites une sauvegarde complète » avant une mise à jour : texte de l'avis, hors du périmètre.
+
 ## Retiré
 
+- La seconde mention de la règle de version d'un dump et de la copie à chaud d'une base (section Synology) : dites ailleurs.
 - L'automatisation « fournie dans une version ultérieure » : promesse sans objet.
 - Les noms de services de stockage et les citations d'articles de loi (renvoi à *Conformité légale suisse*).
 - L'historique : sauvegardes de format 1, versions 0.12 à 0.15, liste des reprises rejouées, réparation d'une installation touchée par #528
@@ -99,7 +115,7 @@ Aucun défaut de code de production trouvé. Aucune issue préparée.
 Synology : retélécharger `kesh-restore.sh`, dont le message final dit comment redémarrer après un retour de version.
 
 Manuel d'administration : le chapitre « Sauvegarde et restauration » est réécrit. La restauration d'un dump commence par une copie de l'état
-actuel. **Le script `kesh-backup.sh` a changé** : qui l'emploie le remplace, pour que les documents soient copiés avec la base.
+actuel, Kesh arrêté. **Le script `kesh-backup.sh` a changé** : qui l'emploie le remplace, pour que les documents soient copiés avec la base.
 
 ## Dev Agent Record
 
@@ -112,9 +128,11 @@ actuel. **Le script `kesh-backup.sh` a changé** : qui l'emploie le remplace, po
   recharge si le `cd` échoue.
 - **Non éprouvé** : toute commande `docker compose`, le rechargement d'un dump, les commandes sur un NAS, la répétition d'une clôture et la
   suppression de la copie.
-- Tests ciblés : en file d'attente sur la station, pas encore joués.
+- Tests ciblés : en file d'attente sur le serveur (`poste-77-20-a`), pas encore joués.
 
 ## Change Log
 
 - 2026-12-27 : fiche ouverte.
-- 2026-12-28 : chapitre réécrit, contrôles joués, passage en revue.
+- 2026-12-28 : chapitre réécrit, contrôles joués.
+- 2026-12-28 : revue P1 (Opus) 0/2/5/11 ; 77-21 (571ccfcb8) fusionnée ; les 2 HIGH et les 5 MEDIUM corrigés, prémisses lues au script et au
+  texte ; LOW corrigés, sauf le 8, angle mort. Passe 2 complète à suivre.

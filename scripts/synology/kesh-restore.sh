@@ -3,8 +3,9 @@
 # (manuel d'administration, « Recovery depuis Snapshot »).
 #
 # Ce script ne touche PAS à Kesh : arrêtez le service de Kesh AVANT, redémarrez-le
-# APRÈS (dans le dossier du compose : docker compose stop kesh-api / docker compose
-# start kesh-api — kesh-api est le service du compose livré ; un compose adapté peut
+# APRÈS (dans le dossier du compose : docker compose stop kesh-api, puis docker
+# compose up -d kesh-api ; pour revenir à une version précédente, remettez d'abord
+# son numéro dans la ligne image: du compose — kesh-api est le service du compose livré ; un compose adapté peut
 # le nommer autrement, réglage SAUVEGARDE_SERVICE). La garde est FERMÉE et lue une
 # fois, avant le verrou, sur tout l'hôte (docker ps --all, quel que soit le projet) :
 #   - il REFUSE si un conteneur du service SAUVEGARDE_SERVICE (étiquette

@@ -3,7 +3,7 @@
 \keshdebuttroisparties
 
 \begin{keshwarning}
-Kesh est en développement actif~: les versions se suivent vite, et certaines modifient la base de données. \textbf{Avant chaque mise à jour, lisez impérativement les notes de toutes les versions que vous franchissez}, puis faites une sauvegarde complète.
+Kesh est en développement actif~: les versions se suivent vite, et certaines modifient la base de données. \textbf{Avant chaque mise à jour, lisez impérativement les notes de toutes les versions que vous franchissez}. Prenez ensuite trois copies~: la base, une sauvegarde complète et le dossier des documents.
 \end{keshwarning}
 
 %%── 1 ──
@@ -88,16 +88,16 @@ curl http://127.0.0.1/health
 \keshregles
 
 \begin{itemize}
-    \item Une sauvegarde complète a trois parties~: la base, un fichier \texttt{.keshbackup} et le dossier des documents. % R2553
-    \item \keshAttention\ Elle est \textbf{obligatoire} avant une version qui porte une migration, c'est-à-dire une modification de la base. Elle est le seul moyen sûr de revenir en arrière. Avant toute autre version, elle reste recommandée. % R2557
-    \item Avant une migration, Kesh écrit aussi sa propre sauvegarde (\S\ref{sec:sauvegarde-avant-maj}). Elle est sur le même disque que lui~: elle ne remplace pas la vôtre. % R2558
+    \item Avant une mise à jour, il faut trois copies~: la base, une sauvegarde complète et le dossier des documents. % R2553
+    \item \keshAttention\ Elles sont \textbf{obligatoires} avant une version qui porte une migration, c'est-à-dire une modification de la base. Elles sont le seul moyen sûr de revenir en arrière. Avant toute autre version, elles restent recommandées. % R2557
+    \item Avant une migration, Kesh écrit aussi sa propre sauvegarde (\S\ref{sec:sauvegarde-avant-maj}). Elle est sur le même disque que lui~: elle ne remplace pas les vôtres. % R2558
     \item \keshAttention\ Sur Synology, \keshpath{kesh-dump.sh} écrit toujours le même fichier. La tâche de la nuit remplace donc la sauvegarde d'avant la mise à jour. Gardez la copie \keshpath{dump-avant-X.Y.Z-AAAAMMJJ/} et ses deux fichiers~: le retour passe par elle. % R2569
     \item Avec \keshpath{docker-compose.yml}, la base est dans le volume \texttt{<projet>\_kesh-mariadb-data}. Une copie de ce volume vaut une sauvegarde de la base, si vous arrêtez aussi \texttt{mariadb} avant de copier. % R2552
     \item Kesh applique en un seul démarrage toutes les migrations qui manquent. Vous n'installez pas les versions intermédiaires (\S\ref{sec:versions-prises-en-charge}). % R2559
     \item Pendant la sauvegarde et les migrations, Kesh ne répond pas, et Docker peut l'afficher \texttt{unhealthy}. Attendez la fin~: ne l'arrêtez pas. % R2560
     \item Si votre compose porte un autre nom, ajoutez \texttt{-f <fichier>} après chaque \texttt{docker compose}. % R2562
     \item Avec l'image \texttt{latest}, vous n'écrivez pas de numéro. Notez alors la version installée~: elle sert au retour. % R2561
-    \item Après une version qui porte une migration, vos anciens fichiers \texttt{.keshbackup} peuvent ne plus s'importer. Le paragraphe \emph{Compatibilité} dit lesquels (\S\ref{sec:backup-ui-keshbackup}). % R2556
+    \item Après une version qui porte une migration, vos anciens fichiers \texttt{.keshbackup} peuvent ne plus s'importer. Le \S\ref{sec:compatibilite-sauvegarde} dit lesquels. % R2556
     \item Si une version change \keshpath{docker-compose.yml}, ses notes le disent. Téléchargez le nouveau fichier sous un autre nom. Comparez-le au vôtre par \texttt{diff}, puis reportez vos adaptations~: image, ports, réseau, montages. % R2562
     \item Un montage oublié fait paraître les documents perdus. Ils sont toujours dans l'ancien dossier~: rétablissez le montage. % R2563
     \item Avant toute restauration ou tout retour en arrière, lisez l'avis en tête du chapitre \emph{Sauvegarde et restauration} (\S\ref{sec:sauvegarde-et-restauration}). % R1217
@@ -157,14 +157,14 @@ docker compose stop kesh-api -t 120
     \item Dans \keshpath{docker-compose.yml}, remettez l'ancien numéro de version.
     \item Rechargez la base avec la sauvegarde \textbf{prise avant la mise à jour}~: % R2570
     \begin{itemize}
-        \item avec \keshpath{docker-compose.yml}, suivez \emph{Restauration depuis sauvegarde} (\S\ref{sec:sauvegarde-et-restauration})~;
+        \item avec \keshpath{docker-compose.yml}, suivez les étapes 3 et 4 de \emph{Restaurer un dump} (\S\ref{sec:restaurer-dump})~;
         \item sur Synology, donnez au script la dernière copie prise \textbf{pendant que l'ancienne version était en service}, jamais \keshpath{dump} (\S\ref{sec:backup-dsm-recovery}). La première commande montre les copies~: % R2569
 \begin{lstlisting}[language=bash]
 ls -d dump-avant-*
 sudo bash kesh-restore.sh dump-avant-X.Y.Z-AAAAMMJJ
 \end{lstlisting}
     \end{itemize}
-    \item Ne lancez pas \texttt{docker compose start}, que l'autre chapitre et le script proposent à la fin. La version neuve repartirait et modifierait de nouveau la base. % R2570
+    \item Ne lancez pas \texttt{docker compose start}. La version neuve repartirait et modifierait de nouveau la base. % R2570
     \item Restaurez le dossier des documents pris avec elle.
     \item Démarrez l'ancienne version~:
 \begin{lstlisting}[language=bash]
@@ -220,7 +220,7 @@ Comparez le numéro de votre version à celui de la nouvelle. Lisez la ligne du 
 \begin{keshrefus}
     le dernier (\texttt{c}) & aucune migration & Remplacez l'image. Pour revenir, remettez la précédente. % R2580
     \\
-    celui du milieu (\texttt{b}) & une migration de la base, ou une rupture pour les programmes qui emploient l'API & Lisez les notes de version. S'il y a une migration, la sauvegarde complète s'impose (\S\ref{sec:mettre-a-jour}). % R2581
+    celui du milieu (\texttt{b}) & une migration de la base, ou une rupture pour les programmes qui emploient l'API & Lisez les notes de version. S'il y a une migration, les trois copies s'imposent (\S\ref{sec:mettre-a-jour}). % R2581
     \\
     le premier (\texttt{a}) & il reste à 0 tant que Kesh ne tient pas complètement les comptes d'un utilisateur ordinaire & Lisez toutes les notes de version, et essayez d'abord sur une copie (\S\ref{sec:essayer-copie}). % R2582
     \\
@@ -509,7 +509,7 @@ La 0.30.0 se pose sur la 0.29.0 (\S\ref{sec:maj-0-29-0})~: elle ne porte \textbf
 \subsubsection{Passer à la 0.29.0}\label{sec:maj-0-29-0}
 \sloppy
 
-La 0.29.0 porte \textbf{deux migrations}~: prenez la sauvegarde complète avant la mise à jour. Aucune ligne existante n'est réécrite. % R2622
+La 0.29.0 porte \textbf{deux migrations}~: prenez les trois copies avant la mise à jour (\S\ref{sec:mettre-a-jour}). Aucune ligne existante n'est réécrite. % R2622
 
 \begin{itemize}
     \item \textbf{Après la mise à jour}, un administrateur ouvre \emph{Paramètres} → \emph{Codes TVA} et clique sur \emph{Installer le jeu suisse}. Kesh ajoute les codes qui manquent, dont \texttt{SANSIP} et \texttt{PSETRUE}, sans rien modifier d'autre. % R2623
@@ -539,7 +539,7 @@ La 0.28.0 ne porte \textbf{aucune migration}, mais elle change le contrat de l'A
 \subsubsection{Passer à la 0.27.0}\label{sec:maj-0-27-0}
 \sloppy
 
-La 0.27.0 porte \textbf{neuf migrations}~: prenez la sauvegarde complète avant la mise à jour. Aucune ligne existante n'est réécrite. % R2632
+La 0.27.0 porte \textbf{neuf migrations}~: prenez les trois copies avant la mise à jour (\S\ref{sec:mettre-a-jour}). Aucune ligne existante n'est réécrite. % R2632
 
 \Needspace{5\baselineskip}
 \noindent\textbf{Après la mise à jour}
@@ -556,7 +556,7 @@ La 0.27.0 porte \textbf{neuf migrations}~: prenez la sauvegarde complète avant 
 
 \begin{itemize}
     \item Une connexion peut durer 30 jours, si l'utilisateur le demande. L'administrateur règle cette durée ou coupe la fonction (\S\ref{sec:rester-connecte}). En HTTP, qui écoute le réseau peut voler une telle session. % R2636
-    \item \keshAttention\ Restaurer une sauvegarde d'avant la 0.27.0 vide les décomptes déposés de l'installation (\S\ref{sec:backup-ui-keshbackup}, paragraphe \emph{Compatibilité}). % R2637
+    \item \keshAttention\ Restaurer une sauvegarde d'avant la 0.27.0 vide les décomptes déposés de l'installation (\S\ref{sec:compatibilite-sauvegarde}). % R2637
     \item \textbf{Pour les intégrations.} L'ancien rapport de TVA n'existe plus. Un taux de TVA hors vigueur à la date du document est refusé, comme une écriture sur un compte gelé. L'export global gagne des colonnes de TVA. % R2638
 \end{itemize}
 
@@ -588,7 +588,7 @@ La 0.25.1 ne porte \textbf{aucune migration}. Elle corrige un \textbf{défaut de
 \subsubsection{Passer à la 0.25.0}\label{sec:maj-0-25-0}
 \sloppy
 
-La 0.25.0 porte \textbf{une migration}~: prenez la sauvegarde complète avant la mise à jour. Aucune ligne existante n'est réécrite. % R2646
+La 0.25.0 porte \textbf{une migration}~: prenez les trois copies avant la mise à jour (\S\ref{sec:mettre-a-jour}). Aucune ligne existante n'est réécrite. % R2646
 
 \begin{itemize}
     \item \textbf{Après la mise à jour}, Kesh traite comme téléchargés tous les lots de paiement déjà créés. Pour payer leurs factures par un autre lot, un administrateur les libère d'abord. % R2647
@@ -606,7 +606,7 @@ La 0.24.1 ne porte \textbf{aucune migration}. Elle corrige un \textbf{défaut de
 \subsubsection{Passer à la 0.24.0}\label{sec:maj-0-24-0}
 \sloppy
 
-La 0.24.0 porte \textbf{une migration}~: prenez la sauvegarde complète avant la mise à jour. Aucune valeur existante n'est réécrite. % R2652
+La 0.24.0 porte \textbf{une migration}~: prenez les trois copies avant la mise à jour (\S\ref{sec:mettre-a-jour}). Aucune valeur existante n'est réécrite. % R2652
 
 \begin{itemize}
     \item \textbf{Après la mise à jour}, désignez le compte de produit des frais de rappel (\S\ref{sec:dunning-fee-account-admin}). Sans lui, Kesh refuse un paiement qui comprend de tels frais. % R2653
@@ -629,7 +629,7 @@ La 0.23.1 ne porte \textbf{aucune migration} et ne demande aucun geste. % R2655
 \subsubsection{Passer à la 0.23.0}\label{sec:maj-0-23-0}
 \sloppy
 
-La 0.23.0 porte \textbf{une migration}~: prenez la sauvegarde complète avant la mise à jour. Elle prépare les comptes miroirs. Aucun compte n'en a après la mise à jour. % R2657
+La 0.23.0 porte \textbf{une migration}~: prenez les trois copies avant la mise à jour (\S\ref{sec:mettre-a-jour}). Elle prépare les comptes miroirs. Aucun compte n'en a après la mise à jour. % R2657
 
 \begin{itemize}
     \item Le compose fourni ajoute \texttt{init: true} au service \texttt{kesh-api}. Vous pouvez l'ajouter au vôtre, sans y être obligé. % R2658

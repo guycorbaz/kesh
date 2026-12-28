@@ -8,7 +8,7 @@
 Restaurer remplace les données de l'installation. Sauvegardez donc toujours l'état actuel avant de restaurer. % R1215
 \begin{itemize}
     \item \textbf{Kesh fonctionne}~: téléchargez une sauvegarde complète (\S\ref{sec:backup-ui-keshbackup}). Vérifiez que l'écran n'annonce aucune pièce manquante, puis copiez le fichier hors du serveur.
-    \item \textbf{Kesh ne fonctionne plus}~: copiez la base et le dossier des documents hors du serveur (\S\ref{sec:restaurer-dump}, ou \S\ref{sec:backup-dsm} sur Synology). Sans aucune copie des deux, ne restaurez pas seul~: demandez de l'aide.
+    \item \textbf{Kesh ne fonctionne plus}~: copiez la base et le dossier des documents hors du serveur (\S\ref{sec:restaurer-dump}, ou \S\ref{sec:backup-dsm-recovery} sur Synology). Sans aucune copie des deux, ne restaurez pas seul~: demandez de l'aide.
     \item \textbf{Vous voulez revenir à la version précédente}~: suivez le \S\ref{sec:revenir-version-precedente}.
 \end{itemize}
 \end{keshwarning}
@@ -78,7 +78,7 @@ Ces méthodes s'ajoutent. En production, gardez une copie quotidienne hors du di
     \item \keshAttention\ Un dump ne contient aucun document. Copiez toujours le dossier des documents avec lui. % R2400
     \item Le dossier des documents porte les documents des fournisseurs, les PDF des factures émises et les pièces des décomptes de TVA déposés. % R2401
     \item C'est \keshpath{./documents}, à côté du fichier Compose, ou le dossier de \texttt{KESH\_DOCUMENTS\_HOST\_DIR} si vous l'avez posé. % R2402
-    \item Les commandes \texttt{docker compose} se lancent dans le dossier du fichier Compose. C'est \keshpath{/opt/kesh} dans nos exemples Linux, \keshpath{/volume1/docker/kesh} sur Synology. Ailleurs, elles échouent.
+    \item Les commandes \texttt{docker compose} se lancent dans le dossier du fichier Compose. C'est \keshpath{/opt/kesh} dans nos exemples Linux, \keshpath{/volume1/docker/kesh} sur Synology. Ailleurs, elles échouent. Sur Synology, hors session \texttt{root}, faites-les précéder de \texttt{sudo}.
     \item Le dossier \keshpath{./backup} contient des secrets, comme toute sauvegarde (\S\ref{sec:contenu-keshbackup}). % R2403
     \item Avec \keshpath{docker-compose.yml}, la base vit dans un volume de Docker~: \newline\keshpath{/var/lib/docker/volumes/<projet>\_kesh-mariadb-data}.\newline Le préfixe est le nom du projet Compose. Ne copiez ce volume que Kesh et MariaDB arrêtés~: une copie prise en marche n'est pas une sauvegarde. % R2404
     \item L'export de souveraineté n'est pas une sauvegarde~: il ne se réimporte pas. Il sert à lire et à transmettre les livres hors de Kesh (\S\ref{sec:conserver-livres}). % R2405
@@ -144,7 +144,7 @@ L'administrateur règle le rythme, Kesh fait le reste.
     \item Chaque sauvegarde pèse à peu près la base plus le dossier des documents. Comptez le nombre conservé, plus la dernière complète, plus une en cours d'écriture. % R2420
     \item Kesh refuse d'écrire s'il reste trop peu de place. Il exige 1,2 fois la plus grande de deux tailles, plus 256~Mio~: la dernière sauvegarde réussie, ou le dossier des documents. % R2421
     \item Avant la première réussite, ce calcul ignore la taille de la base. Le disque peut alors se remplir pendant l'écriture. Kesh supprime le fichier partiel et garde les autres. % R2422
-    \item Après un refus, baisser le nombre conservé ne libère rien~: Kesh ne trie qu'après une réussite. Supprimez d'anciennes sauvegardes de \keshpath{./backup/auto}, puis cliquez sur \emph{Sauvegarder maintenant}. % R2423
+    \item Après un refus, baisser le nombre conservé ne libère rien~: Kesh ne trie qu'après une réussite. Supprimez d'anciennes sauvegardes de \keshpath{./backup/auto}, en gardant la dernière complète, puis cliquez sur \emph{Sauvegarder maintenant}. % R2423
 \end{itemize}
 
 \Needspace{4\baselineskip}
@@ -274,12 +274,13 @@ Une sauvegarde sur le disque du serveur disparaît avec lui. Gardez trois exempl
 Sur Synology, une tâche de DSM fait cette copie chaque nuit (\S\ref{sec:backup-dsm}).
 
 \Needspace{5\baselineskip}
-Sur une machine Linux, copiez les sauvegardes et \keshpath{.env} vers un disque externe ou une autre machine. En session \texttt{root}~:
+Sur une machine Linux, copiez les sauvegardes et \keshpath{.env} vers un disque externe. Donnez le dossier où il est monté. En session \texttt{root}~:
 \begin{lstlisting}[language=bash]
-cd /opt/kesh && rsync -a ./backup .env <disque externe>/kesh/
+mountpoint -q <disque externe> && cd /opt/kesh \
+    && rsync -a ./backup .env <disque externe>/kesh/
 ls -l <disque externe>/kesh/backup/auto
 \end{lstlisting}
-La dernière commande doit montrer une sauvegarde du jour. Ajoutez \keshpath{/var/backups/kesh} si vous employez le script du \S\ref{sec:script-sauvegarde}. Planifiez ensuite les mêmes commandes dans la crontab de \texttt{root}.
+Sans le disque, la première commande ne copie rien. La seconde doit montrer une sauvegarde du jour. Ajoutez \keshpath{/var/backups/kesh} si vous employez le script du \S\ref{sec:script-sauvegarde}. Planifiez ensuite la première dans la crontab de \texttt{root}, sur une seule ligne. Un échec y reste muet~: regardez la copie chaque semaine.
 
 \keshregles
 
@@ -751,9 +752,15 @@ Le dump recrée la base entière, à la date où il a été pris. Les documents 
 
 \keshmiseenoeuvre
 
-Ouvrez une session \texttt{root}. Remplacez les dossiers et la date par les vôtres.
+Il vous faut le script du \S\ref{sec:script-sauvegarde}, installé tel qu'il y figure~: un ancien modèle ne copiait pas les documents. Ouvrez une session \texttt{root}. Remplacez les dossiers et la date par les vôtres.
 
 \begin{keshetapes}
+    \item Arrêtez Kesh, et vérifiez qu'il est arrêté~:
+\begin{lstlisting}[language=bash]
+cd /opt/kesh && docker compose stop kesh-api -t 120 \
+    && docker compose ps --services --status running
+\end{lstlisting}
+    Attendu~: \texttt{mariadb} seul. Si \texttt{kesh-api} paraît, ou au moindre message d'erreur, arrêtez-vous.
     \item Sauvegardez l'état actuel et copiez-le sur un autre support. Continuez seulement si « etat actuel copie » s'affiche~:
 \begin{lstlisting}[language=bash]
 /usr/local/bin/kesh-backup.sh \
@@ -764,12 +771,6 @@ Ouvrez une session \texttt{root}. Remplacez les dossiers et la date par les vôt
 \begin{lstlisting}[language=bash]
 cd /var/backups/kesh && sha256sum -c kesh_20260520_020000.sql.gz.sha256
 \end{lstlisting}
-    \item Arrêtez Kesh, et vérifiez qu'il est arrêté~:
-\begin{lstlisting}[language=bash]
-cd /opt/kesh && docker compose stop kesh-api \
-    && docker compose ps --services --status running
-\end{lstlisting}
-    Attendu~: \texttt{mariadb} seul. Si \texttt{kesh-api} paraît, ou au moindre message d'erreur, arrêtez-vous.
     \item Rechargez la base~:
 \begin{lstlisting}[language=bash]
 set -o pipefail
@@ -784,9 +785,9 @@ cd /opt/kesh \
 rsync -a --checksum /var/backups/kesh/documents/ /opt/kesh/documents/ \
     && echo 'documents recopies'
 \end{lstlisting}
-    \item Si la version de Kesh ne change pas, redémarrez-le~:
+    \item Pour revenir à une version précédente, remettez d'abord son numéro dans la ligne \texttt{image:} (\S\ref{sec:revenir-version-precedente}). Démarrez ensuite Kesh~:
 \begin{lstlisting}[language=bash]
-cd /opt/kesh && docker compose start kesh-api
+cd /opt/kesh && docker compose up -d kesh-api
 sleep 20; curl http://localhost/health
 \end{lstlisting}
     Attendu~: \texttt{"status":"ok"}.
@@ -794,24 +795,23 @@ sleep 20; curl http://localhost/health
 \end{keshetapes}
 
 \Needspace{5\baselineskip}
-\noindent\textbf{Si le script de l'étape 1 échoue}
+\noindent\textbf{Si le script de l'étape 2 échoue}
 
-Cherchez d'abord la cause dans son message, comme un disque plein. Si la base ne répond plus, copiez les fichiers eux-mêmes, tout étant arrêté. Le dossier du volume est au \S\ref{sec:quoi-sauvegarder}.
+Cherchez d'abord la cause dans son message, comme un disque plein. Si la base ne répond plus, copiez les fichiers eux-mêmes, tout étant arrêté. Le dossier du volume est au \S\ref{sec:quoi-sauvegarder}. Un support en exFAT ou un partage réseau peut faire échouer la copie.
 \begin{lstlisting}[language=bash]
-cd /opt/kesh && docker compose stop \
+cd /opt/kesh && docker compose stop -t 120 \
     && cp -a <dossier du volume> <autre support>/ \
-    && cp -a ./documents ./backup .env <autre support>/ \
+    && cp -a <dossier des documents> ./backup .env <autre support>/ \
     && echo 'fichiers copies'
 \end{lstlisting}
-Relancez ensuite la base par \texttt{docker compose start mariadb}, attendez une minute, puis passez à l'étape 2. Si elle ne démarre plus, restaurez une sauvegarde complète sur une installation neuve (\S\ref{sec:restauration-machine-neuve}).
+Relancez ensuite la base par \texttt{docker compose up -d mariadb}, attendez une minute, puis passez à l'étape 3. Si elle ne démarre plus, restaurez une sauvegarde complète sur une installation neuve (\S\ref{sec:restauration-machine-neuve}).
 
 \keshregles
 
 \begin{itemize}
-    \item \keshAttention\ Ne passez pas l'étape 1~: le rechargement supprime la base actuelle avant de la recréer. Rien d'autre ne permet de revenir en arrière. % R2533
-    \item \keshAttention\ Le script supprime les dumps de plus de 30 jours. Avant l'étape 1, mettez à l'abri un dump aussi ancien que vous voulez restaurer. % R2534
-    \item Si le rechargement s'interrompt, la base est incomplète. Ne démarrez pas Kesh~: recommencez l'étape 4, ou rechargez le dump de l'étape 1. % R2535
-    \item \keshAttention\ Pour revenir à une version précédente de Kesh, ne le redémarrez pas par \texttt{docker compose start}. Cette commande redémarre la version neuve, qui transforme de nouveau la base. Remettez d'abord l'ancienne version (\S\ref{sec:revenir-version-precedente}).
+    \item \keshAttention\ Ne passez pas l'étape 2~: le rechargement supprime la base actuelle avant de la recréer. Rien d'autre ne permet de revenir en arrière. % R2533
+    \item \keshAttention\ Le script supprime les dumps de plus de 30 jours. Avant l'étape 2, mettez à l'abri un dump aussi ancien que vous voulez restaurer. % R2534
+    \item Si le rechargement s'interrompt, la base est incomplète. Ne démarrez pas Kesh~: recommencez l'étape 4, ou rechargez le dump de l'étape 2. % R2535
     \item Rechargez un dump de la même version de Kesh ou d'une version plus ancienne. Kesh met alors la base à jour à son démarrage. Il refuse de démarrer sur celui d'une version plus récente. % R2536
     \item Sur un serveur neuf, installez et démarrez d'abord Kesh~: le dump ne porte pas les comptes de MariaDB. % R2537
     \item Un dump ne ferme pas les sessions et ne marque aucun lot de paiement, à la différence d'une sauvegarde complète. Contrôlez votre e-banking avant tout nouveau paiement. % R2538
@@ -883,6 +883,7 @@ Faites les trois premières parties dans l'ordre. La quatrième est facultative.
 CREATE USER 'kesh_backup'@'%' IDENTIFIED BY '<sortie de openssl rand -hex 32>';
 GRANT SELECT ON kesh.* TO 'kesh_backup'@'%';
 \end{lstlisting}
+    Remplacez \texttt{kesh}, devant \texttt{.*}, par le nom de la base de \texttt{DATABASE\_URL}.
     \item Ouvrez une session \texttt{root} (\texttt{sudo -i}), puis créez les deux fichiers d'identifiants~:
 \begin{lstlisting}[language=bash]
 cd /volume1/docker/kesh
@@ -957,23 +958,22 @@ bash /volume1/docker/kesh/kesh-dump.sh
 \noindent\textbf{5. Recovery depuis Snapshot, ou depuis une copie}
 
 \begin{keshetapes}
-    \item Si Kesh fonctionne, suivez l'avis en tête de la section. Sinon, copiez le dossier entier, prenez un dump de l'état actuel et copiez-le aussi, en session \texttt{root}~:
+    \item Si Kesh fonctionne, suivez l'avis en tête de la section. Sinon, copiez le dossier entier, en session \texttt{root}, sous un nom daté~:
 \begin{lstlisting}[language=bash]
-cp -a /volume1/docker/kesh <autre support>/kesh-avant-restauration
-bash /volume1/docker/kesh/kesh-dump.sh \
-    && cp -a /volume1/docker/kesh/dump <autre support>/dump-etat-actuel
+cp -a /volume1/docker/kesh <autre support>/kesh-avant-AAAAMMJJ-HHMM \
+    && echo 'dossier copie'
 \end{lstlisting}
     \item Restaurez le dossier dans un \textbf{nouveau dossier}~: \emph{Snapshots → Actions → Restaurer}, ou l'\emph{Explorateur de sauvegardes}.
     \item Arrêtez Kesh~:
 \begin{lstlisting}[language=bash]
-cd /volume1/docker/kesh && docker compose stop kesh-api
+cd /volume1/docker/kesh && docker compose stop kesh-api -t 120
 \end{lstlisting}
     \item Rechargez la base, en donnant le dossier \keshpath{dump/} restauré~:
 \begin{lstlisting}[language=bash]
 SAUVEGARDE_BASE=kesh \
     bash /volume1/docker/kesh/kesh-restore.sh <dossier dump restauré>
 \end{lstlisting}
-    \item Notez le dossier de sécurité que le script affiche. S'il annonce un échec, suivez \emph{Si le rechargement échoue}, plus bas.
+    \item Notez le dossier de sécurité que le script affiche, et copiez-le sur l'autre support. S'il annonce un échec, suivez \emph{Si le rechargement échoue}, plus bas.
     \item Seulement si le rechargement a réussi, recopiez les documents du dossier restauré~:
 \begin{lstlisting}[language=bash]
 rsync -a --checksum <dossier restauré>/documents/ \
@@ -993,7 +993,7 @@ sleep 20; docker compose logs --tail 50 kesh-api
 Kesh est arrêté et la base peut être incomplète. Choisissez~:
 \begin{itemize}
     \item \emph{terminer la restauration}~: relancez le script sur le même dossier~; % R2541
-    \item \emph{revenir à l'état d'avant}~: relancez-le sur le dossier de sécurité du \textbf{premier} passage. % R2542
+    \item \emph{revenir à l'état d'avant}~: relancez-le sur le dossier de sécurité du \textbf{premier} passage. Les dossiers datés d'avant cette restauration viennent d'une autre~: ne les prenez pas. % R2542
 \end{itemize}
 \begin{lstlisting}[language=bash]
 ls -d /volume1/docker/kesh/avant-restauration/*/   # plus ancien en tête
@@ -1065,7 +1065,6 @@ Les fichiers \texttt{.cnf} ne sont lisibles que par \texttt{root}.
     \item La base de Kesh n'a ni routine, ni déclencheur, ni événement, ni vue. Le droit de lire suffit donc au compte de sauvegarde.
     \item Un instantané rend la base du dernier dump, non celle de l'heure. Pour un point plus proche, lancez aussi la tâche dix minutes avant chaque instantané.
     \item Les instantanés demandent un NAS et un volume Btrfs. Ils sont sur le même disque que Kesh~: ils ne remplacent pas la copie hors du NAS.
-    \item Une copie du dossier de données d'une base en marche n'est pas une sauvegarde.
     \item Avec \texttt{KESH\_DOCUMENTS\_HOST\_DIR}, cochez aussi ce dossier dans la tâche de copie.
     \item Cocher \emph{Container Manager}, pour la configuration des projets, ou MariaDB~10 parmi les applications n'est pas nécessaire. La copie peut alors arrêter Kesh ou sa base~: vérifiez-le sur votre NAS.
     \item Prenez les scripts à la version de votre Kesh, et téléchargez-les de nouveau après une mise à jour.
@@ -1081,7 +1080,7 @@ Les fichiers \texttt{.cnf} ne sont lisibles que par \texttt{root}.
     \item Il n'en prend pas si la base n'existe pas ou n'a aucune table. Il n'y a alors aucun état d'avant.
     \item Ces dossiers contiennent des secrets et Kesh ne les supprime pas. Retirez-les une fois la restauration vérifiée.
     \item Un dump planifié pendant une restauration échoue sans dommage.
-    \item Rechargez un dump de la même version de Kesh, ou d'une version plus ancienne. Kesh refuse de démarrer sur celui d'une version plus récente (\S\ref{sec:mise-a-jour}).
+    \item La version de Kesh que demande un dump est au \S\ref{sec:restaurer-dump}.
     \item Un réseau déclaré dans le fichier Compose porte le préfixe du projet, comme \texttt{<projet>\_kesh-network}.
 \end{itemize}
 
@@ -1113,9 +1112,9 @@ Quand une nouvelle version doit transformer la base, Kesh écrit d'abord une sau
 \Needspace{5\baselineskip}
 Si le journal dit «~FATAL : mise à jour refusée~», allez dans le dossier du fichier Compose~:
 \begin{keshetapes}
-    \item Arrêtez Kesh, qui sinon redémarre en boucle~: \texttt{docker compose stop kesh-api}.
+    \item Arrêtez Kesh, qui sinon redémarre en boucle~: \texttt{docker compose stop kesh-api -t 120}.
     \item Lisez la cause entre parenthèses, puis corrigez-la~: place, droits du dossier, base injoignable.
-    \item Redémarrez Kesh, qui réessaie la mise à jour~: \texttt{docker compose start kesh-api}.
+    \item Redémarrez Kesh, qui réessaie la mise à jour~: \texttt{docker compose up -d kesh-api}.
 \end{keshetapes}
 
 \keshregles
