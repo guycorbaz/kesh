@@ -10,7 +10,7 @@
 // Le nom du fichier n'est pas `+page.test.ts` : SvelteKit réserve le préfixe
 // `+` dans `src/routes/` (patron des autres tests de page, `accounts-page.test.ts`).
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, type MockInstance } from 'vitest';
 import { render, fireEvent, waitFor } from '@testing-library/svelte';
 import type { AccountResponse } from '$lib/features/accounts/accounts.types';
 import type { BankAccountSummary } from '$lib/features/bank-accounts/bank-accounts.api';
@@ -1290,7 +1290,7 @@ describe('page des comptes bancaires — le menu des prestataires (Story 120-5a)
 	/** Ce que l'écran montre (archivés et clos masqués) et ce que la lecture complète rend. */
 	const MONTRES: BankAccountSummary[] = [bankAccount];
 	const TOUS: BankAccountSummary[] = [bankAccount, { ...bankAccount, id: 9, provider: 'wise', closedOn: '2020-06-30' }];
-	let recu: ReturnType<typeof vi.spyOn<typeof providerMenu, 'set'>>;
+	let recu: MockInstance<typeof providerMenu.set>;
 
 	beforeEach(() => {
 		vi.clearAllMocks();

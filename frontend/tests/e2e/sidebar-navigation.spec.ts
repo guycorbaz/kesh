@@ -529,7 +529,8 @@ test.describe('Menu — les pages de prestataires (120-5a, #1888)', () => {
 		await expect(page.getByTestId('nav-link-reconciliation-wise')).toHaveCount(0);
 
 		await page
-			.getByRole('row', { name: /PayPal menu/ })
+			.locator('[data-testid^="bank-account-row-"]')
+			.filter({ hasText: 'PayPal menu' })
 			.locator('[data-testid^="archive-button-"]')
 			.click();
 		await page.getByTestId('archive-confirm-button').click();
