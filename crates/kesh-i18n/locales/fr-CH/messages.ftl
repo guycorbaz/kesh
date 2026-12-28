@@ -891,6 +891,7 @@ invoice-vat-short = TVA
 invoice-error-no-lines = Une facture doit contenir au moins une ligne
 invoice-error-contact-required = Veuillez sélectionner un contact
 invoice-error-contact-invalid = Contact introuvable
+invoice-error-invalid-id = Identifiant de facture invalide
 invoice-error-quantity-positive = La quantité doit être strictement positive
 invoice-error-description-required = La description est obligatoire
 
@@ -4554,6 +4555,7 @@ invoice-unvalidate-error-later-fiscal-year-closed = « { $name } », postérieur
 invoice-delete-numbered-warning = Cette facture porte déjà le numéro { $number } : le supprimer laissera un trou définitif dans la séquence, le compteur ne redescendant pas.
 invoice-delete-confirm-body-context = Confirmer la suppression de la facture du { $date } pour { $contact } ?
 invoice-validate-success-no-number = Facture validée
+invoice-validate-error = Erreur lors de la validation
 
 # --- Story 15-1c-i (#518) : l'écran des postes ouverts — consulter, lettrer, délettrer ---
 open-items-group-title = Groupe { $code }

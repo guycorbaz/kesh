@@ -896,6 +896,7 @@ invoice-vat-short = IVA
 invoice-error-no-lines = Una fattura deve contenere almeno una riga
 invoice-error-contact-required = Selezionare un contatto
 invoice-error-contact-invalid = Contatto non trovato
+invoice-error-invalid-id = Identificativo della fattura non valido
 invoice-error-quantity-positive = La quantità deve essere strettamente positiva
 invoice-error-description-required = La descrizione è obbligatoria
 
@@ -4469,6 +4470,7 @@ invoice-unvalidate-error-later-fiscal-year-closed = L’esercizio successivo « 
 invoice-delete-numbered-warning = Questa fattura porta già il numero { $number }: eliminarla lascerà un vuoto definitivo nella sequenza, poiché il contatore non torna indietro.
 invoice-delete-confirm-body-context = Confermare l'eliminazione della fattura del { $date } per { $contact }?
 invoice-validate-success-no-number = Fattura convalidata
+invoice-validate-error = Errore durante la convalida
 
 # --- Story 15-1c-i (#518) : l'écran des postes ouverts — consulter, lettrer, délettrer ---
 open-items-group-title = Gruppo { $code }

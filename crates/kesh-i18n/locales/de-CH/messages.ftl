@@ -896,6 +896,7 @@ invoice-vat-short = MWST
 invoice-error-no-lines = Eine Rechnung muss mindestens eine Zeile enthalten
 invoice-error-contact-required = Bitte wählen Sie einen Kontakt
 invoice-error-contact-invalid = Kontakt nicht gefunden
+invoice-error-invalid-id = Ungültige Rechnungskennung
 invoice-error-quantity-positive = Die Menge muss streng positiv sein
 invoice-error-description-required = Die Beschreibung ist obligatorisch
 
@@ -4468,6 +4469,7 @@ invoice-unvalidate-error-later-fiscal-year-closed = Das spätere Geschäftsjahr 
 invoice-delete-numbered-warning = Diese Rechnung trägt bereits die Nummer { $number }: durch das Löschen entsteht eine endgültige Lücke in der Nummernfolge, da der Zähler nicht zurückgesetzt wird.
 invoice-delete-confirm-body-context = Löschung der Rechnung vom { $date } für { $contact } bestätigen?
 invoice-validate-success-no-number = Rechnung validiert
+invoice-validate-error = Fehler beim Validieren
 
 # --- Story 15-1c-i (#518) : l'écran des postes ouverts — consulter, lettrer, délettrer ---
 open-items-group-title = Gruppe { $code }

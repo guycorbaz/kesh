@@ -896,6 +896,7 @@ invoice-vat-short = VAT
 invoice-error-no-lines = An invoice must contain at least one line
 invoice-error-contact-required = Please select a contact
 invoice-error-contact-invalid = Contact not found
+invoice-error-invalid-id = Invalid invoice identifier
 invoice-error-quantity-positive = Quantity must be strictly positive
 invoice-error-description-required = Description is required
 
@@ -4474,6 +4475,7 @@ invoice-unvalidate-error-later-fiscal-year-closed = The later fiscal year "{ $na
 invoice-delete-numbered-warning = This invoice already carries number { $number }: deleting it will leave a permanent gap in the sequence, as the counter does not go back.
 invoice-delete-confirm-body-context = Confirm deletion of the invoice dated { $date } for { $contact }?
 invoice-validate-success-no-number = Invoice validated
+invoice-validate-error = Error while validating
 
 # --- Story 15-1c-i (#518) : l'écran des postes ouverts — consulter, lettrer, délettrer ---
 open-items-group-title = Group { $code }

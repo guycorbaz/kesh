@@ -643,7 +643,7 @@
 
 	onMount(async () => {
 		if (!Number.isFinite(id) || id <= 0) {
-			errorMsg = 'Identifiant de facture invalide';
+			errorMsg = i18nMsg('invoice-error-invalid-id', 'Identifiant de facture invalide');
 			loading = false;
 			return;
 		}
@@ -817,7 +817,7 @@
 				deleteError = err.message;
 				notifyError(err.message);
 			} else {
-				deleteError = 'Erreur lors de la suppression';
+				deleteError = i18nMsg('invoice-list-delete-error', 'Erreur lors de la suppression');
 				notifyError(deleteError);
 			}
 		} finally {
@@ -975,10 +975,15 @@
 				}
 				if (err.code === 'CONFIGURATION_REQUIRED') {
 					if (authState.currentUser?.role === 'Admin') {
-						validateError = `${err.message} — Configurez les comptes par défaut dans Administration → Facturation.`;
+						validateError = `${err.message} — ${i18nMsg(
+							'invoice-error-configuration-required',
+							'Configurez les comptes par défaut dans Administration → Facturation avant de valider une facture.',
+						)}`;
 					} else {
-						validateError =
-							'Demandez à votre administrateur de configurer les comptes par défaut de facturation.';
+						validateError = i18nMsg(
+							'invoice-error-configuration-required-non-admin',
+							'Demandez à votre administrateur de configurer les comptes par défaut de facturation.',
+						);
 					}
 				}
 				// `VAT_CODE_REQUIRED` se lit dans le dialogue, qui reste ouvert : pas de doublon en
@@ -1026,7 +1031,7 @@
 					validateOpen = false;
 				}
 			} else {
-				validateError = 'Erreur lors de la validation';
+				validateError = i18nMsg('invoice-validate-error', 'Erreur lors de la validation');
 				notifyError(validateError);
 			}
 		} finally {
