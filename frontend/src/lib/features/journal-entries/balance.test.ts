@@ -243,7 +243,6 @@ describe('readJournalAmount (Story 36-3, AC3)', () => {
 		"01'234",
 		"1234'567",
 		'-5',
-		' 5',
 		'1e3',
 		// Revue P1 (E1) — séparateur sans chiffre d'un côté, cinq décimales même nulles.
 		'.5',
@@ -255,8 +254,8 @@ describe('readJournalAmount (Story 36-3, AC3)', () => {
 
 	// Revue P1 (E1), titres distincts depuis la passe P2 (P2-2) — les caractères voisins de ceux
 	// que la grammaire admet, construits par code point (source lisible, rapport sans ambiguïté) :
-	// blancs insécables, apostrophes voisines (seules U+0027 et U+2019 groupent), chiffres non
-	// ASCII, retour à la ligne final.
+	// blancs insécables entre les chiffres, apostrophes voisines (seules U+0027 et U+2019 groupent),
+	// chiffres non ASCII.
 	const cp = (...codes: number[]) => String.fromCodePoint(...codes);
 	it.each([
 		['blanc insécable U+00A0', `1${cp(0xa0)}234`],
@@ -265,14 +264,41 @@ describe('readJournalAmount (Story 36-3, AC3)', () => {
 		['accent aigu U+00B4', `1${cp(0xb4)}234`],
 		['lettre apostrophe U+02BC', `1${cp(0x2bc)}234`],
 		['chiffres arabo-indiens', cp(0x661, 0x662, 0x663)],
-		['chiffres pleine chasse', cp(0xff11, 0xff12, 0xff13)],
-		['retour à la ligne final', `5${cp(0x0a)}`]
+		['chiffres pleine chasse', cp(0xff11, 0xff12, 0xff13)]
 	])('%s → unreadable', (_nom, raw) => {
 		expect(readJournalAmount(raw).kind).toBe('unreadable');
 	});
 
 	it('vide → empty', () => {
 		expect(readJournalAmount('').kind).toBe('empty');
+	});
+
+	// #1213 — les blancs avant et après sont ignorés, ceux que porte un collage compris ; entre les
+	// chiffres, ils restent refusés (cas ci-dessus). Mutations : retirer `trim()` ; `replace(/\s/g, '')`.
+	const BLANCS: [string, string][] = [
+		['espace', ' '],
+		['espace insécable U+00A0', cp(0xa0)],
+		['espace fine insécable U+202F', cp(0x202f)],
+		['tabulation', cp(0x09)],
+		['retour à la ligne', cp(0x0a)]
+	];
+	it.each(BLANCS)('%s avant, après ou des deux côtés de « 1250 » → 1250', (_nom, b) => {
+		for (const raw of [`${b}1250`, `1250${b}`, `${b}1250${b}`]) {
+			const r = readJournalAmount(raw);
+			expect(r.kind).toBe('clear');
+			if (r.kind === 'clear') expect(r.payload).toBe('1250');
+		}
+	});
+	it.each(BLANCS)('%s entre les chiffres, bords compris → unreadable', (_nom, b) => {
+		expect(readJournalAmount(`1${b}234`).kind).toBe('unreadable');
+		expect(readJournalAmount(` 1${b}234 `).kind).toBe('unreadable');
+	});
+	it.each(BLANCS)('%s seule → empty', (_nom, b) => {
+		expect(readJournalAmount(b).kind).toBe('empty');
+		expect(readJournalAmount(b + b).kind).toBe('empty');
+	});
+	it('une saisie ambiguë le reste, bordée d’espaces', () => {
+		expect(readJournalAmount(' 1.234 ').kind).toBe('ambiguous');
 	});
 });
 
@@ -316,6 +342,13 @@ describe('lecteurs de computeBalance et classifyLine (Story 36-3, AC3)', () => {
 			classifyLine({ accountId: 1, debit: "1'234,50", credit: '' }, journalAmountReader)
 		).toBe('valid');
 	});
+
+	// #1213 — un champ fait seulement d'espaces est vide pour la ligne comme pour la lecture.
+	it('classifyLine : un champ d’espaces compte pour vide', () => {
+		expect(classifyLine({ accountId: null, debit: ' ', credit: '  ' }, journalAmountReader)).toBe('empty');
+		expect(classifyLine({ accountId: 1, debit: ' 1250 ', credit: ' ' }, journalAmountReader)).toBe('valid');
+		expect(classifyLine({ accountId: 1, debit: ' ', credit: ' ' }, journalAmountReader)).toBe('partial');
+	});
 });
 
 describe('lineAmountProblem (Story 36-3, D4)', () => {
@@ -339,6 +372,8 @@ describe('lineAmountProblem (Story 36-3, D4)', () => {
 describe('amountEntryPayload et amountEntryProblem (Story 36-18a, D1)', () => {
 	const clairs: [string, string][] = [
 		["1'250", '1250'],
+		// #1213 : les espaces du bord sont ignorées.
+		[' 1250', '1250'],
 		['1’250.50', '1250.50'],
 		['1,25', '1.25'],
 		['1250', '1250'],
@@ -356,7 +391,7 @@ describe('amountEntryPayload et amountEntryProblem (Story 36-18a, D1)', () => {
 		expect(amountEntryProblem(raw)).toBe('ambiguous');
 	});
 
-	it.each(["12'50", '-5', '1e3', '.5', '5.', '10.01000', ' 1250'])(
+	it.each(["12'50", '-5', '1e3', '.5', '5.', '10.01000'])(
 		'« %s » est illisible : aucune charge',
 		(raw) => {
 			expect(amountEntryPayload(raw)).toBeNull();
