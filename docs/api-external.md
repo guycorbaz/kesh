@@ -200,7 +200,7 @@ Une date s'écrit `AAAA-MM-JJ`. Son année va de **1000 à 9999** *(depuis la v0
 Les exemples lisent puis créent un contact. Remplacez l'hôte et `kesh_pat_VOTRE_CLE`. Les autres ressources suivent le même schéma (§ 7).
 
 - **Lire** demande une clé `read` ou `read-write`.
-- **Créer** demande une clé `read-write`. Seuls `contactType` (`Entreprise` ou `Personne`) et `name` sont obligatoires pour une entreprise. Kesh répond `201` avec le contact créé, dont son `id` et sa `version`.
+- **Créer** demande une clé `read-write`. Pour une entreprise, seuls `contactType` et `name` sont obligatoires. Une personne (`"contactType": "Personne"`) demande aussi `firstName` et `lastName`. Kesh répond `201` avec le contact créé, dont son `id` et sa `version`.
 - Chaque création réussie ajoute un contact : ne rejouez pas l'exemple sur des livres réels.
 
 La liste est paginée. `limit` vaut 20 par défaut et 100 au plus ; `offset` saute les premiers contacts. `total` compte tous les contacts trouvés :
