@@ -7695,6 +7695,7 @@ error-invoice-original-pdf-missing = Diese Rechnung wurde ausserhalb von Kesh au
 # Story 115-3b (#1609) — la facture émise ailleurs, créée par l'API.
 error-invoice-external-form = Das Objekt «external» ist fehlerhaft: { $detail }.
 error-invoice-external-number = Die «Rechnungsnummer» einer anderswo ausgestellten Rechnung hat 1 bis 64 Zeichen, keine Steuerzeichen und keine unsichtbaren Zeichen; ihre Ziffern werden mit 0 bis 9 geschrieben.
+error-invoice-external-number-sign = Die «Rechnungsnummer» enthält ein Zeichen, das die QR-Rechnung nicht zulässt: «{ $char }» ({ $point }). Ersetzen Sie es; schreiben Sie statt eines langen Strichs einen gewöhnlichen Bindestrich (-).
 error-invoice-external-amounts = «Total inkl. MWST» und «MWST total» einer anderswo ausgestellten Rechnung sind null oder positiv und auf den Rappen genau; die MWST übersteigt das Total nicht.
 error-invoice-external-reference = Die «Zahlungsreferenz» einer anderswo ausgestellten Rechnung hat höchstens 140 Zeichen, keine Steuerzeichen und keine unsichtbaren Zeichen.
 error-invoice-external-number-taken = Diese Nummer gehört bereits zu einer anderen Rechnung der Gesellschaft. Es wurde nichts gespeichert. Um einen Entwurf neu zu erstellen, muss ihn eine Administratorin oder ein Administrator zuerst löschen.

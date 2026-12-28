@@ -867,7 +867,7 @@ async fn les_annees_voisines_comptent(pool: MySqlPool) {
 }
 
 /// Un numéro que la base tient pour égal à un prochain numéro de Kesh est refusé :
-/// lettre en pleine chasse, accent. Sinon, cette facture de Kesh ne se validerait
+/// casse, accent. Sinon, cette facture de Kesh ne se validerait
 /// plus.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn le_numero_se_compare_comme_la_base(pool: MySqlPool) {
@@ -900,7 +900,18 @@ async fn le_numero_se_compare_comme_la_base(pool: MySqlPool) {
             "le repli : {un:?} / {autre:?}"
         );
     }
+    // Une lettre que la QR-facture refuse l'est avant toute comparaison.
     for numero in ["Ｆ-2020-0001", "F\u{301}-2020-0001"] {
+        a.refusee(
+            &a.simple(numero),
+            400,
+            "INVOICE_EXTERNAL_NUMBER_INVALID",
+            numero,
+        )
+        .await;
+    }
+    a.format("E-{YEAR}-{SEQ:04}").await;
+    for numero in ["e-2020-0001", "É-2020-0001", "E\u{301}-2020-0001"] {
         a.refusee(
             &a.simple(numero),
             409,
@@ -1538,6 +1549,10 @@ async fn la_forme_d_external(pool: MySqlPool) {
             "chiffres en pleine chasse",
             avec("number", json!("F-2020-０００１")),
         ),
+        (
+            "signe refusé par la QR-facture",
+            avec("number", json!("2026\u{2013}014")),
+        ),
         ("total négatif", externe("WEB-1", "-1.00", "0.00")),
         ("TVA négative", externe("WEB-1", "108.10", "-0.01")),
         ("total sous le centime", externe("WEB-1", "108.101", "8.10")),
@@ -1567,22 +1582,45 @@ async fn la_forme_d_external(pool: MySqlPool) {
     ] {
         let mut demande = a.simple("WEB-1");
         demande["external"] = e;
-        a.refusee(&demande, 400, "VALIDATION_ERROR", cas).await;
+        // L'écran montre le refus sous le champ du numéro : il a son code.
+        let numero_en_cause = ["numéro", "signe", "caractère", "chiffres"]
+            .iter()
+            .any(|debut| cas.starts_with(debut));
+        let code = if numero_en_cause {
+            "INVOICE_EXTERNAL_NUMBER_INVALID"
+        } else {
+            "VALIDATION_ERROR"
+        };
+        a.refusee(&demande, 400, code, cas).await;
     }
     // Un numéro trop long : la phrase dit la borne.
     let b = a
         .refusee(
             &a.simple(&format!("RE-20260211007-{}", "x".repeat(50))),
             400,
-            "VALIDATION_ERROR",
+            "INVOICE_EXTERNAL_NUMBER_INVALID",
             "65 caractères",
         )
         .await;
     assert!(message(&b).contains("1 à 64 caractères"), "{b}");
+    // Un signe que la QR-facture refuse : la phrase le nomme et dit quoi écrire.
+    let b = a
+        .refusee(
+            &a.simple("2026\u{2013}014"),
+            400,
+            "INVOICE_EXTERNAL_NUMBER_INVALID",
+            "demi-cadratin",
+        )
+        .await;
+    assert!(
+        message(&b).contains("« \u{2013} » (U+2013)") && message(&b).contains("trait d’union"),
+        "{b}"
+    );
     // Des formes d'autres outils, gardées telles quelles.
     for numero in [
         "RE-20260211007",
         "RE-20260211007-Exemple-Épicéa-Chaise",
+        "RE-20250304002-Muster-Söhne-Lampe",
         "3614208",
         "K7305914628840153",
     ] {
