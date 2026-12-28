@@ -201,15 +201,9 @@ test('scénario 2 — rôle Consultation : la mention est visible, le bouton abs
 		await expect(ligne.getByTestId('detail-tx-rejected-on')).toContainText('Rejetée le');
 		await expect(ligne.getByTestId('detail-tx-unreject')).toHaveCount(0);
 
-		// T12 — observation, sans correction (« Exclu » de la fiche) : la page *Réconciliation* sous
-		// Consultation. L'indication est hors de toute branche : elle doit s'afficher même si la
-		// liste est refusée à ce rôle (C-28-5-22). Ce que la page affiche d'autre est journalisé.
+		// Réconciliation (120-5a, #2176) : Consultation n'ouvre plus la page ; l'adresse mène aux imports.
 		await page.goto('/reconciliation');
-		const select = page.getByTestId('bank-account-select');
-		if (await select.isVisible()) await select.selectOption(baId.toString());
-		await expect(page.getByTestId('reconciliation-rejected-hint')).toBeVisible();
-		const erreurs = await page.getByTestId('reconciliation-error').allTextContents();
-		console.log(`[28-5b T12] Consultation sur /reconciliation — erreur affichée : ${JSON.stringify(erreurs)}`);
+		await expect(page).toHaveURL(/\/bank-import$/);
 	} finally {
 		// Le contexte d'API reste celui de l'administrateur, ouvert avant le changement de session.
 		if (importId !== null) await ctx.delete(`/api/v1/bank-imports/${importId}`);
