@@ -1121,6 +1121,7 @@ invoice-settle-account-label = Account
 invoice-settle-account-placeholder = — Choose an account
 invoice-settle-amount-label = Amount
 invoice-settle-date-label = Settlement date
+invoice-settle-rent-advance-hint = A rent can be settled from { $date }, one month before its invoice date.
 invoice-settle-confirm = Record the settlement
 
 ## Story 25-3-a-1 (#414) — annuler un règlement client
@@ -1207,6 +1208,8 @@ invoice-settle-success-full = Settlement recorded — invoice settled
 invoice-settle-success-partial = Partial settlement recorded
 invoice-error-settled-on-required = Settlement date required
 invoice-error-settled-on-before-invoice-date = The settlement date cannot precede the invoice date
+invoice-error-settled-on-before-rent-advance = The settlement date cannot precede { $date }.
+invoice-error-settled-on-too-early = The date is too far before the invoice date.
 invoice-error-nothing-to-write-off = Nothing remains to be written off on this invoice.
 invoice-error-write-off-rounding-too-large = A rounding remainder does not exceed 5 centimes: choose another kind to write off this remainder.
 invoice-error-already-paid = This invoice is already paid: there is nothing to write off.
@@ -1979,7 +1982,7 @@ reconciliation-failed-overpayment = The transaction amount exceeds the amount du
 reconciliation-failed-counterparty-is-claim-account = The bank account is linked to the invoice's receivables account: link it to its own bank ledger account.
 reconciliation-failed-counterparty-is-payable-account = The bank account is linked to the invoice's payables account: link it to its own bank ledger account.
 reconciliation-failed-rounding-account-is-claim-account = The designated rounding account is the invoice's receivables account: an administrator must designate another one in Administration → Invoicing.
-reconciliation-failed-payment-before-invoice = The payment is dated more than one day before the invoice: it cannot settle this invoice.
+reconciliation-failed-payment-before-invoice = The payment is dated too long before the invoice: it cannot settle it.
 reconciliation-failed-payment-before-invoice-days = The payment is dated more than { $days } days before the invoice: it cannot settle this invoice.
 reconciliation-failed-rule-mismatch = The rule's counterpart account has changed: reload the page.
 reconciliation-failed-rule-no-longer-matches = The rule no longer matches this transaction: it has been changed in the meantime.

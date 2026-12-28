@@ -1878,3 +1878,48 @@ async fn le_rapprochement_en_tdfn_d_une_facture_en_attente(pool: MySqlPool) {
     assert_eq!(r["error"]["details"]["reason"], "deferred_document", "{r}");
     assert_eq!(empreinte(&m).await, e);
 }
+
+/// Story 116-1 (#223) — en contre-prestations reçues, un loyer **exonéré codé** payé
+/// d'avance se règle, et reclasse sa base à la date du **paiement**, sans aucun impôt ; un
+/// loyer imposable garde le jour de tolérance, jugé sur son code.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn loyer_exonere_code_anticipe_en_contre_prestations_recues(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let exonere = code(
+        &pool,
+        m.c.seeded.company_id,
+        ("LE", "CH"),
+        "sale",
+        Some(230),
+        None,
+    )
+    .await;
+    let (id, v) = facture(&m, "2027-05-01", vec![ligne(exonere, "1500", "0")]).await;
+    loyer::en_loyer(&pool, id).await;
+    let r = regle(&m, id, "1500.00", "2027-04-26", &v).await;
+    let (date, bases, impots): (NaiveDate, Decimal, i64) = sqlx::query_as(
+        "SELECT e.entry_date, \
+                SUM(IF(l.vat_role = 'base' AND l.vat_code_id = ?, l.credit - l.debit, 0)), \
+                CAST(SUM(l.vat_role IN ('tax', 'tax_deferred')) AS SIGNED) \
+         FROM journal_entries e JOIN journal_entry_lines l ON l.entry_id = e.id \
+         WHERE e.id = ? GROUP BY e.id, e.entry_date",
+    )
+    .bind(exonere)
+    .bind(je(&r))
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!((date, bases), (d(2027, 4, 26), dec!(1500.00)));
+    assert_eq!(impots, 0, "aucun impôt");
+    assert!(restes(&m, id).await.est_nul());
+
+    let (id, v) = facture(&m, "2027-06-01", vec![ligne(m.normal, "1500", "8.1")]).await;
+    loyer::en_loyer(&pool, id).await;
+    let avant = empreinte(&m).await;
+    let (s, b) = regler(&m, id, "1621.50", "2027-05-26", &v).await;
+    assert_eq!(s, 400, "{b}");
+    assert_eq!(empreinte(&m).await, avant);
+}
+
+#[path = "../../kesh-db/tests/support/loyer.rs"]
+mod loyer;

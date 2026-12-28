@@ -13,6 +13,8 @@
 //! change pas le plafond de l'écran. Aucun dépôt n'écrête : la borne de ce
 //! service est la **seule**.
 
+use std::collections::HashMap;
+
 use chrono::{NaiveDate, NaiveDateTime};
 use kesh_core::listing::SortDirection;
 use kesh_db::entities::Role;
@@ -369,6 +371,25 @@ pub async fn detail(
         arrondi_5_centimes,
         aujourd_hui: lecture.aujourd_hui(),
     })
+}
+
+/// Story 116-1 (AC-9) — parmi les factures `ids` d'une réponse, celles qui peuvent
+/// être réglées **avant** leur date, avec le premier jour admis : les loyers sans
+/// TVA, validés et non soldés (`reconciliation::rent_advance_dates`, une requête pour
+/// toute la page). Fonction à part : [`lister`], [`detail`] et [`echeances`], que
+/// l'outil MCP partage, ne sont pas modifiés.
+pub async fn reglables_d_avance(
+    acces: &ContexteAcces,
+    lecture: &Lecture,
+    ids: &[i64],
+) -> Result<HashMap<i64, NaiveDate>, AppError> {
+    acces.exiger(EXIGENCE_DETAIL)?;
+    Ok(kesh_db::repositories::reconciliation::rent_advance_dates(
+        lecture.pool(),
+        acces.company_id(),
+        ids,
+    )
+    .await?)
 }
 
 /// Story 85-6b1 (AC-6) — la proposition de la case « autoliquidation par le

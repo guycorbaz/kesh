@@ -13925,3 +13925,145 @@ async fn les_candidates_portent_echeance_numero_et_localite(pool: MySqlPool) {
         assert_eq!(rule[key], Value::Null, "{key}");
     }
 }
+
+// ============================================================
+// Story 116-1 (#223) — un loyer sans TVA s'encaisse jusqu'à un mois avant la date
+// de sa facture ; un loyer imposable et toute autre facture gardent un jour.
+// ============================================================
+
+#[path = "../../kesh-db/tests/support/loyer.rs"]
+mod loyer;
+
+/// AC-5, AC-6, M2c — ce qui est proposé est ce que l'acceptation admet ; le refus garde
+/// son code, sa raison et `tolerance_days: 1`.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn accepter_un_loyer_imposable_a_dix_jours_refuse(pool: MySqlPool) {
+    let ctx = setup_company(&pool, "Acme", "CH4431999123000889012", Role::Comptable).await;
+    let d = NaiveDate::from_ymd_opt(2026, 6, 15).unwrap();
+    let cas = [
+        ("ordinaire à dix jours", 10, "", false),
+        ("loyer à dix jours", 10, "loyer", true),
+        ("loyer imposable à dix jours", 10, "imposable", false),
+        ("loyer imposable le lendemain", 1, "imposable", true),
+        ("loyer à un mois (15 juillet)", 30, "loyer", true),
+        ("loyer à un mois et un jour", 31, "loyer", false),
+    ];
+    let mut couples = Vec::new();
+    for (i, (_, decalage, genre, _)) in cas.iter().enumerate() {
+        let montant = Decimal::new(10_000 + 1_000 * i as i64, 2);
+        let numero = format!("LOY-{i}");
+        let (inv, _) = seed_validated_invoice(
+            &pool,
+            ctx.company_id,
+            ctx.contact_id,
+            &numero,
+            d + TimeDelta::days(*decalage),
+            montant,
+        )
+        .await;
+        match *genre {
+            "loyer" => loyer::en_loyer(&pool, inv).await,
+            "imposable" => loyer::en_loyer_imposable(&pool, inv).await,
+            _ => {}
+        }
+        let tx = make_new_tx(
+            ctx.company_id,
+            ctx.bank_account_id,
+            d,
+            Some(d),
+            montant,
+            "CHF",
+            &numero,
+            Some("Acme Client"),
+        );
+        let ids = seed_bank_transactions(
+            &pool,
+            ctx.company_id,
+            ctx.bank_account_id,
+            ctx.user_id,
+            &unique_hash(&format!("loyer_{i}")),
+            d,
+            d,
+            vec![tx],
+        )
+        .await;
+        couples.push((ids[0], inv));
+    }
+    let app = spawn_app(pool.clone()).await;
+    let proposes = proposed_couples_287(&app, &ctx).await;
+    let (acceptes, refuses) = accept_couples_287(&app, &ctx, &couples).await;
+    assert_eq!(proposes, acceptes, "proposé = admis");
+    for ((nom, _, _, admis), couple) in cas.iter().zip(&couples) {
+        assert_eq!(acceptes.contains(couple), *admis, "{nom}");
+        if !admis {
+            assert_eq!(
+                refuses.get(&couple.0).map(String::as_str),
+                Some("payment_date_before_invoice_date"),
+                "{nom}"
+            );
+        }
+    }
+    // L'écriture porte la date du paiement, non celle de la facture (D3).
+    let dates: Vec<NaiveDate> = sqlx::query_scalar(
+        "SELECT DISTINCT e.entry_date FROM invoice_settlements s \
+         JOIN journal_entries e ON e.id = s.journal_entry_id",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(dates, vec![d]);
+}
+
+/// AC-5 — un loyer à venir que le paiement dépasse de trois centimes retient la règle
+/// d'affectation, à la proposition comme à l'acceptation : sans cela, le loyer d'un
+/// locataire reconnu partirait en produit.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn loyer_anticipe_trop_paye_retient_la_regle(pool: MySqlPool) {
+    let c = setup_301b(&pool).await;
+    let rule = rule_301b(&c, "Recette").await;
+    let (inv, _) = client_invoice_301b(
+        &pool,
+        &c,
+        "Locataire Duval",
+        "LOY-1",
+        day_301b(7, 1),
+        dec!(100.00),
+    )
+    .await;
+    let tx = tx_301b(
+        &pool,
+        &c,
+        dec!(100.03),
+        Some("LOY-1"),
+        Some("Recette Bel-Air"),
+    )
+    .await;
+    let regle_proposee = || async {
+        proposals_301b(&c, c.f.bank_account_id).await[&tx]["candidates"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|k| k["candidateType"] == "rule")
+    };
+    // Le témoin : une facture ordinaire datée de seize jours plus tard ne retient rien.
+    assert!(regle_proposee().await, "témoin : la règle s'offre");
+    loyer::en_loyer(&pool, inv).await;
+    assert!(!regle_proposee().await, "le loyer retient la règle");
+
+    let body = accept_301b(
+        &c,
+        &c.jwt,
+        c.f.bank_account_id,
+        serde_json::json!([{
+            "type": "rule", "bankTransactionId": tx, "ruleId": rule["id"],
+            "counterpartyAccountId": c.seeded.accounts["4000"],
+        }]),
+    )
+    .await;
+    assert_eq!(body["failed"][0]["errorCode"], "RECONCILIATION_RULE_MASKED");
+    assert_eq!(
+        body["failed"][0]["details"]["reason"],
+        "invoice_slightly_overpaid"
+    );
+    assert_eq!(tx_status(&pool, tx).await, "pending", "rien d'écrit");
+}

@@ -1121,6 +1121,7 @@ invoice-settle-account-label = Konto
 invoice-settle-account-placeholder = — Konto wählen
 invoice-settle-amount-label = Betrag
 invoice-settle-date-label = Zahlungsdatum
+invoice-settle-rent-advance-hint = Ein Mietzins kann ab dem { $date } beglichen werden, einen Monat vor dem Rechnungsdatum.
 invoice-settle-confirm = Zahlung erfassen
 
 ## Story 25-3-a-1 (#414) — annuler un règlement client
@@ -1207,6 +1208,8 @@ invoice-settle-success-full = Zahlung erfasst — Rechnung beglichen
 invoice-settle-success-partial = Teilzahlung erfasst
 invoice-error-settled-on-required = Zahlungsdatum erforderlich
 invoice-error-settled-on-before-invoice-date = Das Zahlungsdatum darf nicht vor dem Rechnungsdatum liegen
+invoice-error-settled-on-before-rent-advance = Das Zahlungsdatum darf nicht vor dem { $date } liegen.
+invoice-error-settled-on-too-early = Das Datum liegt zu weit vor dem Rechnungsdatum.
 invoice-error-nothing-to-write-off = Auf dieser Rechnung ist nichts mehr auszubuchen.
 invoice-error-write-off-rounding-too-large = Ein Rundungsrest übersteigt 5 Rappen nicht: Wählen Sie eine andere Art, um diesen Rest auszubuchen.
 invoice-error-already-paid = Diese Rechnung ist bereits bezahlt: Es gibt nichts auszubuchen.
@@ -1979,7 +1982,7 @@ reconciliation-failed-overpayment = Der Betrag der Transaktion übersteigt den o
 reconciliation-failed-counterparty-is-claim-account = Das Bankkonto ist mit dem Debitorenkonto der Rechnung verknüpft: Verknüpfen Sie es mit seinem eigenen Bankkonto in der Buchhaltung.
 reconciliation-failed-counterparty-is-payable-account = Das Bankkonto ist mit dem Kreditorenkonto der Rechnung verknüpft: Verknüpfen Sie es mit seinem eigenen Bankkonto in der Buchhaltung.
 reconciliation-failed-rounding-account-is-claim-account = Das festgelegte Konto für Rundungsdifferenzen ist das Debitorenkonto der Rechnung: Eine Administratorin oder ein Administrator muss unter Administration → Fakturierung ein anderes festlegen.
-reconciliation-failed-payment-before-invoice = Die Zahlung liegt mehr als einen Tag vor dem Rechnungsdatum: Sie kann die Rechnung nicht begleichen.
+reconciliation-failed-payment-before-invoice = Die Zahlung liegt zu weit vor dem Rechnungsdatum: Sie kann die Rechnung nicht begleichen.
 reconciliation-failed-payment-before-invoice-days = Die Zahlung liegt mehr als { $days } Tage vor dem Rechnungsdatum: Sie kann die Rechnung nicht begleichen.
 reconciliation-failed-rule-mismatch = Das Gegenkonto der Regel hat sich geändert: Laden Sie die Seite neu.
 reconciliation-failed-rule-no-longer-matches = Die Regel passt nicht mehr auf diese Transaktion: Sie wurde inzwischen geändert.

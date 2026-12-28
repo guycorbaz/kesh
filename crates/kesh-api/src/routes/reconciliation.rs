@@ -39,8 +39,8 @@ use kesh_db::entities::invoice::Invoice;
 use kesh_db::errors::{ClaimSide, DbError};
 use kesh_db::repositories::invoice_settlements::{ClaimSubject, GapAccountRole, PaymentAgainstDue};
 use kesh_db::repositories::reconciliation::{
-    InvoiceDateRefusal, InvoiceDateWindow, SupplierInvoiceInAccountBatch, UnpaidInvoiceCandidate,
-    invoice_exigibility_date, payment_date,
+    InvoiceDateAllowance, InvoiceDateRefusal, InvoiceDateWindow, SupplierInvoiceInAccountBatch,
+    UnpaidInvoiceCandidate, invoice_exigibility_date, payment_date,
 };
 use kesh_db::repositories::supplier_invoices::{self, SupplierSettlementRefusal};
 use kesh_db::repositories::{
@@ -3293,7 +3293,8 @@ pub(super) fn refuse_wrong_direction(
 /// (`accept_one_invoice`) comme pour une facture fournisseur
 /// (`accept_one_supplier_invoice`) : `RECONCILIATION_INVOICE_NOT_ELIGIBLE`,
 /// `details.reason` = `payment_date_before_invoice_date` (avec
-/// `tolerance_days`, champ ajouté par la 30-1b : 1 client, 7 fournisseur) ou
+/// `tolerance_days`, champ ajouté par la 30-1b : 1 client, 7 fournisseur ; 1
+/// aussi pour un loyer, qui admet un mois, Story 116-1) ou
 /// `payment_date_outside_window` (avec `window_days` : 30 client, 365
 /// fournisseur). Les nombres de jours sont lus sur la fenêtre elle-même.
 fn date_refusal_failed_proposal(
@@ -3509,15 +3510,28 @@ async fn accept_one_invoice(
         };
     // Story 28-7 (#548), Story 29-2 (#529) — la fenêtre de dates que la
     // proposition a déjà appliquée (`get_proposals`) : le paiement au plus un
-    // jour avant la date de la facture, au plus 30 jours après sa date
+    // jour avant la date de la facture (un mois pour un loyer sans TVA), au plus 30 jours après sa date
     // d'ancrage. Codes, raisons et `details` inchangés (contrat d'API) ; le
     // refus n'est plus atteint qu'à une facture redatée, ou dont un rappel a
     // été annulé, entre la proposition et l'acceptation, ou par un appel
     // d'API direct.
     // Story 30-1b : la traduction du refus est commune aux deux sortes de
     // factures ; `details` gagne seulement `tolerance_days` (additif).
+    // Story 116-1 (#223) : un loyer sans TVA s'encaisse jusqu'à un mois avant la
+    // date de sa facture ; `tolerance_days` garde la valeur commune.
+    let allowance =
+        match reconciliation_repo::rent_advance_allowed(&mut **tx, company_id, invoice_id).await {
+            Ok(rent_advance) => InvoiceDateAllowance { rent_advance },
+            Err(e) => {
+                return Err(database_error_failed_proposal(
+                    bank_transaction_id,
+                    CONTEXTE,
+                    &e,
+                ));
+            }
+        };
     let window = InvoiceDateWindow::for_transaction(&bank_transaction);
-    if let Err(refusal) = window.check(invoice.date, anchor_date) {
+    if let Err(refusal) = window.check(invoice.date, anchor_date, allowance) {
         return Err(date_refusal_failed_proposal(
             bank_transaction_id,
             refusal,
@@ -4510,7 +4524,11 @@ async fn accept_one_supplier_invoice(
 
     // (4) La fenêtre fournisseur, sur la facture verrouillée.
     let window = InvoiceDateWindow::for_supplier_transaction(&bank_transaction);
-    if let Err(refusal) = window.check(invoice.invoice_date, invoice_exigibility_date(&invoice)) {
+    if let Err(refusal) = window.check(
+        invoice.invoice_date,
+        invoice_exigibility_date(&invoice),
+        InvoiceDateAllowance::default(),
+    ) {
         return Err(date_refusal_failed_proposal(
             bank_transaction_id,
             refusal,

@@ -1121,6 +1121,7 @@ invoice-settle-account-label = Conto
 invoice-settle-account-placeholder = — Scegliere un conto
 invoice-settle-amount-label = Importo
 invoice-settle-date-label = Data del pagamento
+invoice-settle-rent-advance-hint = Una pigione può essere saldata dal { $date }, un mese prima della data della fattura.
 invoice-settle-confirm = Registrare il pagamento
 
 ## Story 25-3-a-1 (#414) — annuler un règlement client
@@ -1207,6 +1208,8 @@ invoice-settle-success-full = Pagamento registrato — fattura saldata
 invoice-settle-success-partial = Pagamento parziale registrato
 invoice-error-settled-on-required = Data del pagamento obbligatoria
 invoice-error-settled-on-before-invoice-date = La data del pagamento non può precedere la data della fattura
+invoice-error-settled-on-before-rent-advance = La data del pagamento non può precedere il { $date }.
+invoice-error-settled-on-too-early = La data è troppo anteriore a quella della fattura.
 invoice-error-nothing-to-write-off = Su questa fattura non resta nulla da saldare.
 invoice-error-write-off-rounding-too-large = Un residuo di arrotondamento non supera 5 centesimi: scegliete un'altra natura per saldare questo residuo.
 invoice-error-already-paid = Questa fattura è già pagata: non c'è nulla da saldare.
@@ -1979,7 +1982,7 @@ reconciliation-failed-overpayment = L'importo della transazione supera il saldo 
 reconciliation-failed-counterparty-is-claim-account = Il conto bancario è collegato al conto debitori della fattura: collegarlo al proprio conto di banca.
 reconciliation-failed-counterparty-is-payable-account = Il conto bancario è collegato al conto creditori della fattura: collegarlo al proprio conto di banca.
 reconciliation-failed-rounding-account-is-claim-account = Il conto delle differenze di arrotondamento designato è il conto debitori della fattura: un amministratore deve designarne un altro in Amministrazione → Fatturazione.
-reconciliation-failed-payment-before-invoice = Il pagamento è anteriore di più di un giorno alla data della fattura: non può saldarla.
+reconciliation-failed-payment-before-invoice = Il pagamento è troppo anteriore alla data della fattura: non può saldarla.
 reconciliation-failed-payment-before-invoice-days = Il pagamento è anteriore di più di { $days } giorni alla data della fattura: non può saldarla.
 reconciliation-failed-rule-mismatch = Il conto di contropartita della regola è cambiato: ricaricare la pagina.
 reconciliation-failed-rule-no-longer-matches = La regola non corrisponde più a questa transazione: è stata modificata nel frattempo.

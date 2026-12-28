@@ -970,25 +970,25 @@ fn parse_exclude(raw: Option<&str>) -> Result<Vec<i64>, AppError> {
     Ok(ids)
 }
 
-/// La famille et la borne de date d'une transaction, ou `None` si aucune
+/// La famille et la fenêtre de dates d'une transaction, ou `None` si aucune
 /// facture ne peut la régler : montant nul, ou devise autre que CHF (la règle
 /// de `transaction_can_be_linked_to_entry` et de la proposition).
 ///
 /// Un **débit** cherche des factures fournisseur (D4), que le type
 /// `supplier_invoice_group` règle.
-fn family_of(t: &BankTransaction) -> Option<(CandidateFamily, NaiveDate)> {
+fn family_of(t: &BankTransaction) -> Option<(CandidateFamily, InvoiceDateWindow)> {
     if t.currency != "CHF" {
         return None;
     }
     if t.amount > Decimal::ZERO {
         Some((
             CandidateFamily::Client,
-            InvoiceDateWindow::for_transaction(t).latest_invoice_date,
+            InvoiceDateWindow::for_transaction(t),
         ))
     } else if t.amount < Decimal::ZERO {
         Some((
             CandidateFamily::Supplier,
-            InvoiceDateWindow::for_supplier_transaction(t).latest_invoice_date,
+            InvoiceDateWindow::for_supplier_transaction(t),
         ))
     } else {
         None
@@ -1052,7 +1052,7 @@ pub async fn get_group_candidates(
         has_more: false,
         held_by_payment_batch: None,
     };
-    let Some((family, latest_invoice_date)) = family_of(&t) else {
+    let Some((family, window)) = family_of(&t) else {
         return Ok(Json(response));
     };
     // Story 111-9 (#1033) — une carte de crédit ne règle aucune facture client :
@@ -1088,7 +1088,7 @@ pub async fn get_group_candidates(
         GroupCandidatesQuery {
             company_id,
             family,
-            latest_invoice_date,
+            window,
             q: params.q.as_deref(),
             exclude: &exclude,
         },

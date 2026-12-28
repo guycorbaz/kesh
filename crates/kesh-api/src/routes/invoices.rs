@@ -16,6 +16,8 @@
 //! during an active session. See `middleware/auth.rs` for staleness window (proportional to
 //! `KESH_JWT_EXPIRY_MINUTES`, default 15 min).
 
+use std::collections::HashMap;
+
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::{Extension, Json};
@@ -464,6 +466,12 @@ pub struct InvoiceResponse {
     /// même présence que `sale_form`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sale_vat_included: Option<bool>,
+    /// Story 116-1 (AC-9) — le premier jour où un règlement est admis **avant** la
+    /// date de la facture : un mois plus tôt pour un loyer sans TVA, validé et non
+    /// soldé ; `null` pour toute autre facture. Calculé par le `GET` seulement,
+    /// **absent** des autres réponses (l'absence se lit, un `null` mentirait).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub settlement_allowed_from: Option<Option<NaiveDate>>,
     /// P6 (review pass 2) : `is_overdue` calculé backend (source unique de
     /// vérité pour « aujourd'hui » — évite la désync TZ client/serveur).
     /// `true` ssi `status == 'validated' && paid_at IS NULL && due_date < today_utc`.
@@ -682,6 +690,7 @@ impl InvoiceResponse {
             sale_form: None,
             sale_has_activity_code: None,
             sale_vat_included: None,
+            settlement_allowed_from: None,
             is_overdue,
             amount_settled: None,
             amount_due: None,
@@ -726,6 +735,8 @@ pub struct InvoiceListItemResponse {
     /// pas ajouté à cette page en 21-6a.
     pub dunning_paused_at: Option<NaiveDateTime>,
     pub dunning_paused_note: Option<String>,
+    /// Story 116-1 (AC-9) — comme sur la fiche ; toujours calculé dans une liste.
+    pub settlement_allowed_from: Option<NaiveDate>,
     /// B22 (review pass 2 G2 B) : exposé sur la liste standard pour cohérence
     /// avec `InvoiceResponse` et `DueDateItemResponse` — le frontend ne doit
     /// jamais recalculer le statut overdue côté client (désync TZ possible).
@@ -744,7 +755,11 @@ impl InvoiceListItemResponse {
     /// Un élément de liste, « échu » jugé au jour `aujourd_hui` — la date que le
     /// service a employée pour lire la page (Story 35-5b, #929) : une route ne
     /// relit pas l'horloge pour convertir ce qu'un service lui a rendu.
-    fn depuis(i: InvoiceListItem, aujourd_hui: NaiveDate) -> Self {
+    fn depuis(
+        i: InvoiceListItem,
+        aujourd_hui: NaiveDate,
+        reglables_d_avance: &HashMap<i64, NaiveDate>,
+    ) -> Self {
         let is_overdue = is_invoice_overdue(&i.status, i.paid_at, i.due_date, aujourd_hui);
         Self {
             id: i.id,
@@ -763,6 +778,7 @@ impl InvoiceListItemResponse {
             paid_at: i.paid_at,
             dunning_paused_at: i.dunning_paused_at,
             dunning_paused_note: i.dunning_paused_note,
+            settlement_allowed_from: reglables_d_avance.get(&i.id).copied(),
             is_overdue,
             created_as_external: i.created_as_external.then_some(true),
             version: i.version,
@@ -1060,20 +1076,19 @@ pub async fn list_invoices(
         limit: params.limit,
         offset: params.offset,
     };
-    let liste = factures::lister(
-        &ContexteAcces::depuis_api(&current_user),
-        &state.lecture(),
-        demande,
-    )
-    .await?;
+    let acces = ContexteAcces::depuis_api(&current_user);
+    let lecture = state.lecture();
+    let liste = factures::lister(&acces, &lecture, demande).await?;
     // Story 35-5b : « échue » au jour que le service a lu, sans relire l'horloge.
     let aujourd_hui = liste.aujourd_hui;
     let result = liste.page;
+    let ids: Vec<i64> = result.items.iter().map(|i| i.id).collect();
+    let d_avance = factures::reglables_d_avance(&acces, &lecture, &ids).await?;
     Ok(Json(ListResponse {
         items: result
             .items
             .into_iter()
-            .map(|i| InvoiceListItemResponse::depuis(i, aujourd_hui))
+            .map(|i| InvoiceListItemResponse::depuis(i, aujourd_hui, &d_avance))
             .collect(),
         total: result.total,
         limit: result.limit,
@@ -1114,10 +1129,18 @@ async fn lire_la_fiche(
     let forme_vente =
         factures::forme_de_la_vente(&ContexteAcces::depuis_api(current_user), lecture, &fiche)
             .await?;
+    // Story 116-1 (AC-9) — le premier jour de règlement d'un loyer.
+    let d_avance = factures::reglables_d_avance(
+        &ContexteAcces::depuis_api(current_user),
+        lecture,
+        &[fiche.facture.id],
+    )
+    .await?;
     // Story 35-5b : « échue » au jour que le service a lu (D1).
     let mut response = InvoiceResponse::from_parts(fiche.facture, fiche.lignes, fiche.aujourd_hui)?
         .with_settlement(fiche.montant_regle, fiche.reste_du)
         .with_unpaid_reminder_fees(fiche.frais_non_encaisses);
+    response.settlement_allowed_from = Some(d_avance.get(&response.id).copied());
     if let Some(p) = proposee {
         response = response.with_reverse_charge_proposed(p);
     }
@@ -1725,28 +1748,31 @@ pub async fn list_due_dates_handler(
 ) -> Result<Json<DueDatesResponse>, AppError> {
     // Story 32-4b — la validation, la page et le résumé passent par le service
     // (`services::factures::echeances`).
-    let echeancier = factures::echeances(
-        &ContexteAcces::depuis_api(&current_user),
-        &state.lecture(),
-        demande_echeances(params),
-    )
-    .await?;
-    Ok(Json(reponse_echeancier(echeancier)))
+    let acces = ContexteAcces::depuis_api(&current_user);
+    let lecture = state.lecture();
+    let echeancier = factures::echeances(&acces, &lecture, demande_echeances(params)).await?;
+    let ids: Vec<i64> = echeancier.page.items.iter().map(|i| i.id).collect();
+    let d_avance = factures::reglables_d_avance(&acces, &lecture, &ids).await?;
+    Ok(Json(reponse_echeancier(echeancier, d_avance)))
 }
 
-/// La réponse de l'échéancier, de l'[`Echeancier`] **seul** : chaque élément
+/// La réponse de l'échéancier, de l'[`Echeancier`] et des loyers réglables
+/// d'avance (`d_avance`, Story 116-1), sans autre lecture : chaque élément
 /// porte son `isOverdue`, jugé au jour que le service a employé pour le filtre
 /// « échues » et pour le résumé (`Echeancier::aujourd_hui`, Story 35-5b, #929)
 /// — la page, ses drapeaux et le résumé disent le même jour, même à minuit
 /// (l'ancienne « race midnight » de la conversion est fermée).
-fn reponse_echeancier(echeancier: factures::Echeancier) -> DueDatesResponse {
+fn reponse_echeancier(
+    echeancier: factures::Echeancier,
+    d_avance: HashMap<i64, NaiveDate>,
+) -> DueDatesResponse {
     let aujourd_hui = echeancier.aujourd_hui;
     let list = echeancier.page;
     let summary = echeancier.resume;
     let items = list
         .items
         .into_iter()
-        .map(|i| InvoiceListItemResponse::depuis(i, aujourd_hui))
+        .map(|i| InvoiceListItemResponse::depuis(i, aujourd_hui, &d_avance))
         .collect();
     DueDatesResponse {
         items,
