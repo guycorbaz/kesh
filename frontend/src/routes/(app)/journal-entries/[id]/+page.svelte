@@ -1109,7 +1109,9 @@
 		</tbody>
 		<tfoot>
 			<tr class="font-semibold">
-				<td class="py-3 text-right" colspan={hasProjects ? 2 : 1}>Total</td>
+				<td class="py-3 text-right" colspan={hasProjects ? 2 : 1}>
+					{i18nMsg('journal-entry-detail-total-row', 'Total')}
+				</td>
 				<td class="py-3 pr-2 text-right font-mono">{formatSwissAmount(totalDebit)}</td>
 				<td class="py-3 pr-2 text-right font-mono">{formatSwissAmount(totalCredit)}</td>
 				{#if hasVatCodes}<td class="py-3"></td>{/if}

@@ -427,6 +427,7 @@ journal-entry-delete-confirm-cancel = Annulla
 journal-entry-delete-confirm-delete = Elimina
 journal-entry-deleted = Scrittura eliminata
 journal-entry-modified = Modificata
+journal-entry-detail-total-row = Totale
 journal-entry-history = Cronologia
 error-fiscal-year-closed-generic = L'esercizio contabile è chiuso — nessuna scrittura può essere aggiunta, modificata o eliminata (CO art. 957-964). Per potervi registrare, un amministratore deve riaprire gli esercizi chiusi fino a questo esercizio, cominciando dal più recente.
 error-inactive-accounts = Uno o più conti sono archiviati o non validi.

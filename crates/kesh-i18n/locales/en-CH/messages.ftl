@@ -427,6 +427,7 @@ journal-entry-delete-confirm-cancel = Cancel
 journal-entry-delete-confirm-delete = Delete
 journal-entry-deleted = Entry deleted
 journal-entry-modified = Modified
+journal-entry-detail-total-row = Total
 journal-entry-history = History
 error-fiscal-year-closed-generic = The fiscal year is closed — no entries can be added, modified or deleted (Swiss CO art. 957-964). Before anything can be posted to it, an administrator must reopen the closed fiscal years down to this one, starting with the most recent.
 error-inactive-accounts = One or more accounts are archived or invalid.

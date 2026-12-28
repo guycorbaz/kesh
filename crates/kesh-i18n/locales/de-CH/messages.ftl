@@ -427,6 +427,7 @@ journal-entry-delete-confirm-cancel = Abbrechen
 journal-entry-delete-confirm-delete = Löschen
 journal-entry-deleted = Buchung gelöscht
 journal-entry-modified = Geändert
+journal-entry-detail-total-row = Total
 journal-entry-history = Verlauf
 error-fiscal-year-closed-generic = Das Geschäftsjahr ist abgeschlossen — keine Buchungen können hinzugefügt, geändert oder gelöscht werden (OR Art. 957-964). Damit darin gebucht werden kann, muss ein Administrator die abgeschlossenen Geschäftsjahre bis zu diesem Geschäftsjahr wieder öffnen, beginnend mit dem neuesten.
 error-inactive-accounts = Ein oder mehrere Konten sind archiviert oder ungültig.
