@@ -115,4 +115,4 @@ son PDF d'origine : `pdfStatus: "missing"`, valeur nouvelle d'une énumération 
 - **2026-12-27 — revue de code P1, complète** : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 2 LOW. Corrigés : le manuel, au PDF figé, dit aussi
   l'original manquant ; un E2E ouvre une facture sans original créée par l'API de la 115-3b, écrit dans la branche d'assemblage.
 - **2026-12-27** — lot ciblé, mutations du serveur, E2E touchées et capture verts. Statut `review`.
-- **2026-12-28** — gates de fin d'epic verts à `abe01953f`, hors `s2302` (test de durée, rouge aussi sur la 0.30.0) et les sept de la KF-029 ; détail à la fiche 115-6. Statut `done`.
+- **2026-12-28** — gates de fin d'epic verts à `abe01953f`, hors `s2302` (test de durée, rouge aussi sur la 0.30.0) et les sept de la KF-029 ; détail à la fiche 115-6. Statut `done`. *(Annoté le 2026-12-28 : `abe01953f` n'est pas au dépôt publié ; le code de la tête publiée `3da59808f` lui est identique.)*

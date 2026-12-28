@@ -249,4 +249,4 @@ de la base) ; la 115-3b le corrige.
 - **2026-12-27, messages du formulaire** — « Facture modifiée » et les autres messages d'`InvoiceForm.svelte` restés en français passent par `i18nMsg` : quatre clés
   existantes, dix-sept neuves dans les quatre catalogues (`sitesTotal` 6501) ; un test refuse tout message en dur dans ce fichier. La spec E2E y ajoute le PDF refusé,
   la case décochée et la largeur de 390 px. Passage navigateur vert en trois langues, captures relues.
-- **2026-12-28** — gates de fin d'epic verts à `abe01953f`, hors `s2302` (test de durée, rouge aussi sur la 0.30.0) et les sept de la KF-029 ; détail à la fiche 115-6. Statut `done`.
+- **2026-12-28** — gates de fin d'epic verts à `abe01953f`, hors `s2302` (test de durée, rouge aussi sur la 0.30.0) et les sept de la KF-029 ; détail à la fiche 115-6. Statut `done`. *(Annoté le 2026-12-28 : `abe01953f` n'est pas au dépôt publié ; le code de la tête publiée `3da59808f` lui est identique.)*

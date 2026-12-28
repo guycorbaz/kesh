@@ -123,7 +123,7 @@ Une facture naît brouillon. Elle porte un client, des dates, des conditions de 
     \item Sinon, \emph{J'ai vérifié, elle n'existe pas --- reprendre la saisie} rend la saisie modifiable, sans rien envoyer. % R1823
     \item Kesh ne reconnaît pas un doublon de facture client~: reprendre la saisie sans vérifier, puis créer, crée une seconde facture. % R1824
     \item Ce doublon est un brouillon~: il n'écrit rien aux comptes avant sa validation, et reçoit alors son propre numéro. % R1825
-    \item Pour une facture émise ailleurs, \emph{Réessayer} remplace \emph{J'ai vérifié, elle n'existe pas}~: Kesh la reconnaît et n'en crée pas une seconde (\S\ref{sec:facture-emise-ailleurs}). % R1955
+    \item Pour une facture émise ailleurs, l'avis propose \emph{Réessayer} à la place (\S\ref{sec:facture-emise-ailleurs}). % R1955
     \item Un refus que Kesh explique (champ manquant, taux refusé) n'est pas une réponse perdue~: le formulaire reste modifiable. % R1826
     \item Création réussie, mais ouverture de la facture en échec (cas rare)~: la facture est créée et «~Facture créée~» s'affiche. % R1827
     \item \emph{Créer la facture} reste alors grisé~; \emph{Annuler} est la sortie, et la facture se retrouve dans la liste. % R1827
@@ -164,18 +164,26 @@ Un autre outil a parfois émis la facture~: une caisse, une boutique en ligne, u
     \item Les montants se saisissent au centime. Kesh refuse une forme ambiguë comme \texttt{1.250}~: écrivez \texttt{1'250} ou \texttt{1.25}. % R1938
     \item Le fichier est un PDF de 10~Mio au plus. Kesh n'en lit rien~: ni son numéro ni ses montants ne sont comparés à votre saisie. % R1939
     \item Le \emph{nom} du fichier, lui, peut remplir le numéro et le total, s'ils sont encore vides~: \texttt{RE-20250304002-249.90-CHF.pdf} propose le numéro \texttt{RE-20250304002} et le total 249.90. Vérifiez-les~; la TVA reste à saisir. % R1954
+    \item Le numéro n'admet que les signes de la QR-facture (\S\ref{sec:caracteres-qr}), car un rappel de Kesh le porte. Kesh nomme le signe refusé. Dans \texttt{2026–014}, remplacez le tiret long par un trait d'union~: \texttt{2026-014}. % R1985
     \item Dans une autre devise que CHF, le nom ne propose que le numéro. Un autre nom sans espace, comme \texttt{2503417.pdf}, le propose aussi s'il a au moins six lettres ou chiffres, dont un chiffre. Au-delà de 64~caractères, Kesh n'en garde que le début, jusqu'à la description, ou ne propose rien. % R1956
     \item Les prix des lignes se saisissent hors taxe, même si l'original part de prix TVA comprise. % R1940
     \item \emph{Arrondi de la TVA} suit l'outil qui a émis la facture~: \emph{une fois par taux}, ou \emph{ligne par ligne}. Une différence d'un ou deux centimes vient souvent de là. % R1941
-    \item La comparaison montre une différence sans l'arrondir, et «~---~» tant qu'un montant manque ou qu'une ligne est illisible. L'arrondi aux 5~centimes de la société ne s'y applique pas. % R1942
+    \item La comparaison montre une différence sans l'arrondir, et «~---~» tant qu'un montant manque ou qu'une ligne est illisible. % R1942
     \item Kesh admet 5~centimes de différence sur le total et, sur la TVA, un centime par ligne taxée, cinq au plus. Au-delà, il refuse la facture, dit les deux montants et place le curseur sur le champ en cause. Rien n'est enregistré, la saisie reste. % R1943
+    \item \textbf{La TVA comptabilisée} est celle que Kesh calcule depuis les lignes, dans l'écriture comme au décompte. La différence de total passe au compte de différences d'arrondi. La fiche garde les montants de l'original. % R1986
+    \item \textbf{L'échéance} proposée part de la date affichée quand vous choisissez le client. Elle ne suit pas un changement de date~: reprenez celle de l'original. % R1987
+    \item \textbf{Ce qui ne s'applique pas à cette facture}~: l'arrondi du total à 5~centimes, le montant minimum, le PDF que Kesh fige au premier téléchargement, le refus d'une ligne trop haute pour une page, et l'exercice imposé à un brouillon dévalidé. % R1988
+    \item \textbf{Pas de QR-facture de Kesh}~: le client paie avec l'original. % R1989
+    \item \textbf{Un rappel est un document de Kesh}, avec sa propre QR-facture. Elle porte la référence de Kesh, s'il y en a une, jamais celle de l'original (\S\ref{sec:rappel-reclame}). % R1990
+    \item \textbf{L'avoir est celui de Kesh}, avec un numéro de Kesh (\S\ref{sec:avoirs}). Un avoir émis par l'autre outil ne s'enregistre pas. % R1991
+    \item Une ligne trop haute pour une page (\S\ref{sec:facture-plusieurs-pages}) n'empêche pas de valider. Mais Kesh ne peut alors produire ni le PDF d'un rappel, ni celui de l'avoir. Raccourcissez le texte avant de valider. % R1992
     \item Si le numéro est déjà celui d'une autre facture, un lien ouvre celle-ci. % R1944
     \item Si la réponse se perd à la création, la saisie se fige et \emph{Réessayer} renvoie la même demande. Kesh reconnaît la facture~: elle n'est jamais créée deux fois. % R1945
     \item La même facture saisie une seconde fois à l'identique ouvre celle qui existe~: «~Cette facture était déjà enregistrée.~» Le PDF choisi ne part que si elle n'en a pas. % R1946
     \item Si le PDF est refusé, la facture est quand même enregistrée. Kesh dit pourquoi, et vous le joignez depuis la page de la facture. % R1947
     \item Sans PDF, la facture se saisit et se valide~: l'original manque, et Kesh n'en produit pas à sa place (\S\ref{sec:pdf-fige}). % R1948
-    \item \textbf{Corriger une ligne}~: modifiez le brouillon. Changer le client, la date ou un montant détache le PDF d'origine~; vous le joignez de nouveau. % R1949
-    \item \textbf{Corriger le numéro ou un montant de l'original}~: ces champs ne se modifient pas. Un administrateur supprime le brouillon, puis vous le saisissez de nouveau. % R1950
+    \item \textbf{Corriger une ligne}~: modifiez le brouillon. Le PDF d'origine peut se détacher (\S\ref{sec:suppression-facture}). % R1949
+    \item \textbf{Corriger le numéro ou un montant de l'original}~: ces champs ne se modifient pas. Un administrateur supprime le brouillon, ce qui libère son numéro, puis vous le saisissez de nouveau. % R1950
     \item \textbf{Un mauvais PDF joint au brouillon} se remplace après la validation. Avant, un administrateur supprime le brouillon. % R1951
     \item \textbf{L'écriture est déjà passée}~: ne créez pas la facture, elle compterait deux fois. Joignez son PDF à l'écriture (\S\ref{sec:pieces-justificatives}). Elle ne figure alors ni dans la liste des factures, ni dans leur suivi de paiement. % R1952
 \end{itemize}
@@ -401,7 +409,7 @@ Rien à faire~: Kesh répartit les lignes quand il produit le PDF. Imprimez-le e
     \item La section de paiement est en bas de la dernière page. Si la place y manque, elle occupe seule une page de plus, la dernière. Exemple~: une facture un peu plus longue qu'une page (au-delà de huit lignes imprimées sans TVA, de cinq avec un taux de TVA --- pied de trois lignes~: net, TVA, brut ---, et jusqu'à 26 lignes imprimées au plus, moins quand le pied est long) tient en une feuille pour ses lignes et ses totaux~; la section de paiement forme une seconde feuille. % R1213
     \item Imprimez en recto seul~: la norme veut le verso de la section de paiement blanc. Kesh ne peut pas l'imposer. % R1214
     \item Une ligne chiffrée occupe autant de lignes imprimées que sa désignation en demande (87~mm de large, coupée entre deux mots, un mot trop long se coupe où il tient)~; une désignation sans rien d'imprimable en occupe une. Quantité, prix, TVA et total se placent sur la première ligne imprimée. % R056
-    \item Le seul refus~: une ligne chiffrée ou un commentaire qui imprimerait 45 lignes ou plus (une page en offre 44). Cela n'arrive qu'à un texte fait de très nombreux sauts de ligne (par exemple un commentaire fait surtout de lignes vides) ou, pour une désignation, de mots très larges (capitales, «~@~») séparés par des espaces. Exemples~: «~x~», 43 sauts de ligne, «~x~» fait 44 lignes et tient~; «~x~», 44 sauts de ligne, «~x~» en fait 45 et se refuse. Kesh la refuse à la validation. Le message donne le numéro de la ligne et le début de son texte, ses lignes imprimées et celles d'une page, et vous invite à la raccourcir ou à répartir son texte sur plusieurs lignes de commentaire. % R057
+    \item Le seul refus~: une ligne chiffrée ou un commentaire qui imprimerait 45 lignes ou plus (une page en offre 44). Cela n'arrive qu'à un texte fait de très nombreux sauts de ligne (par exemple un commentaire fait surtout de lignes vides) ou, pour une désignation, de mots très larges (capitales, «~@~») séparés par des espaces. Exemples~: «~x~», 43 sauts de ligne, «~x~» fait 44 lignes et tient~; «~x~», 44 sauts de ligne, «~x~» en fait 45 et se refuse. Kesh la refuse à la validation, sauf dans une facture émise ailleurs (\S\ref{sec:facture-emise-ailleurs}). Le message donne le numéro de la ligne et le début de son texte, ses lignes imprimées et celles d'une page, et vous invite à la raccourcir ou à répartir son texte sur plusieurs lignes de commentaire. % R057
     \item Refusée à la validation, la facture n'a ni numéro ni écriture, et reste un brouillon modifiable. % R058
     \item Le début de texte cité dans le message reprend la ligne telle qu'elle est imprimée~: les lettres que le PDF ne sait pas imprimer y sont remplacées (un titre «~Łódź~» s'y lit «~Lódz~»). % R1219
     \item Quand Kesh rend de nouveau le PDF d'une pièce déjà validée (téléchargement ou envoi d'une facture non figée, rappel, avoir, regel d'un PDF perdu), le même cas donne une phrase neutre~: une ligne du document est trop longue pour tenir sur une page, et le PDF ne peut pas être produit. % R1565
@@ -538,7 +546,7 @@ Selon l'usage suisse, la validation arrondit le total à 5~centimes~: 123.44 dev
 \keshregles
 
 \begin{itemize}
-    \item La case est cochée par défaut. % R076
+    \item La case est cochée par défaut. Elle ne joue pas pour une facture émise ailleurs (\S\ref{sec:facture-emise-ailleurs}). % R076
     \item La fiche et le PDF portent une ligne \emph{Arrondi} entre la TVA et le total, avec l'écart signé (+0.01, -0.02). % R077
     \item La QR-facture porte le montant arrondi. % R078
     \item La TVA d'une facture nouvelle s'arrondit au centime une fois par taux, avant l'arrondi du total. % R1896
@@ -564,7 +572,7 @@ Dans \emph{Administration} → \emph{Facturation}, section \emph{Montant minimum
 
 \begin{itemize}
     \item Kesh compare le seuil au total payé par le client, arrondi compris. % R083
-    \item Kesh refuse de valider sous le seuil. Le message donne le total et le seuil. Un total égal passe. % R084 % R085
+    \item Kesh refuse de valider sous le seuil. Le message donne le total et le seuil. Un total égal passe. Exception~: une facture émise ailleurs (\S\ref{sec:facture-emise-ailleurs}). % R084 % R085
     \item Sous le seuil, le brouillon reste enregistrable. % R086
     \item Les avoirs ne sont pas soumis au seuil. % R088
     \item Un seuil vide, le défaut, n'impose aucun minimum. % R087
@@ -760,7 +768,7 @@ Dans \emph{Administration} → \emph{Facturation}, saisissez le format des factu
     \item Sur le PDF d'une facture, d'un avoir ou d'un rappel, le numéro s'imprime entier. Si la ligne «~libellé~: numéro~» est plus large que l'espace du bloc de droite (70~mm, libellé compris~: selon la langue, une vingtaine de capitales en français, moins en allemand), elle se coupe sur plusieurs lignes, entre deux mots~; un numéro sans espace passe entier sous le libellé, et ne se coupe au milieu, sans trait d'union ajouté, que s'il est lui-même plus large que 70~mm. La référence de la facture d'origine d'un avoir se coupe de même, et les lignes suivantes (client, date, échéance) descendent d'autant. Les pages de suite coupent de même~; un numéro qui demande quatre lignes ou plus, libellé compris (une cinquantaine de capitales larges, comme W ou M) chevauche les titres de colonnes d'une page de suite, sans effet sur les comptes. % 108-6 (#293)
     \item Kesh refuse aussi de créer un avoir dont il ne peut pas produire le numéro. Le message nomme le format, l'exercice et la cause. % R157
     \item Le message d'un tel refus, facture ou avoir, demande à un administrateur de corriger le format dans \emph{Administration} → \emph{Facturation}. % R158
-    \item Les numéros s'attribuent dans l'ordre et ne se réattribuent jamais (CO art. 957a). Supprimer un brouillon numéroté laisse un trou~; pas celui d'une facture émise ailleurs, dont le numéro n'est d'aucune suite de Kesh. % R159 % R160
+    \item Les numéros s'attribuent dans l'ordre et ne se réattribuent jamais (CO art. 957a). Supprimer un brouillon numéroté laisse un trou, sauf celui d'une facture émise ailleurs (\S\ref{sec:facture-emise-ailleurs}). % R159 % R160
     \item Deux validations simultanées reçoivent deux numéros distincts~: le compteur est verrouillé et la base refuse un doublon. % R161
 \end{itemize}
 
@@ -792,7 +800,7 @@ Dans la facture validée, cliquez sur \emph{Télécharger PDF}. Imprimez-le, ou 
 \end{itemize}
 
 %%── 17 ──
-\subsection{Les caractères admis par la QR-facture}
+\subsection{Les caractères admis par la QR-facture}\label{sec:caracteres-qr}
 
 \keshconcept
 
@@ -810,7 +818,7 @@ Corrigez le champ que nomme le message, par exemple la fiche du client, puis té
     \item Le message nomme le champ et le caractère~: «~La localité du client contient un caractère refusé par la QR-facture~: «~–~» (U+2013).~» % R173
     \item Pour le nom de l'entreprise, il renvoie à \emph{Paramètres} → \emph{Organisation}. % R174
     \item Un caractère invisible s'écrit échappé, comme \keshcommand{\textbackslash n}, suivi de son point de code. % R175
-    \item Kesh contrôle le nom et l'adresse du client et de l'entreprise, et le numéro de facture, qui entre dans la communication du code QR. Dans ce cas, corrigez le format des factures suivantes. % R176 % R177
+    \item Kesh contrôle le nom et l'adresse du client et de l'entreprise, et le numéro de facture, qui entre dans la communication du code QR. Pour un numéro, corrigez le format des factures suivantes. Celui d'une facture émise ailleurs se contrôle dès la création (\S\ref{sec:facture-emise-ailleurs}). % R176 % R177
     \item Le même refus bloque l'envoi par e-mail, l'envoi d'un rappel et \emph{Refiger le document}. % R178
     \item Le compte-rendu d'un lot de rappels le reprend après \emph{Facture non imprimable en PDF}. % R179
 \end{itemize}
@@ -934,11 +942,11 @@ Rien à faire~: la fiche affiche ensuite \emph{Document figé le}. Un fichier di
     \item Le PDF figé garde la langue de correspondance qu'avait le client. Changer vos coordonnées, le client, sa langue ou la mise en page n'y change rien. % R206 % R207
     \item Tout premier téléchargement fige le PDF, même par un utilisateur en consultation ou une clé d'API en lecture. Le journal d'audit l'inscrit, avec l'empreinte et l'auteur. % R208 % R209
     \item Une facture annulée garde son PDF figé, sans mention d'annulation~: l'avoir la porte. Jamais figée, elle n'a pas de PDF, mais vous pouvez lui joindre son PDF d'origine. % R210 % R211
-    \item Une facture validée sans PDF figé se fige au prochain téléchargement, avec les données du moment. % R212
+    \item Une facture validée sans PDF figé se fige au prochain téléchargement, avec les données du moment. Exception~: une facture émise ailleurs (\S\ref{sec:facture-emise-ailleurs}). % R212
     \item Le PDF figé garde son pied, ses taux et ses mentions~: une nouvelle version, une inscription posée ou retirée ensuite ne le réécrivent pas (\S\ref{sec:pied-mentions-pdf}). % R1911
     \item \emph{Document figé le} postérieur à \emph{Envoyée le}~: le PDF n'est pas forcément celui que le client a reçu. % R213
     \item Une sauvegarde restaurée d'avant le figeage rend la facture non figée. L'ancien fichier reste au répertoire des documents, son empreinte au journal d'audit. % R214 % R215
-    \item La dévalidation détache le document figé~; après revalidation, le prochain téléchargement ou envoi en fige un nouveau. Un PDF d'origine, lui, reste, et se télécharge depuis le brouillon~; changer le client, la date ou un montant le détache. La fiche dit alors \emph{Original manquant}~: joignez le bon après la validation, ou tout de suite pour une facture émise ailleurs. % R216
+    \item La dévalidation détache le document figé~; après revalidation, le prochain téléchargement ou envoi en fige un nouveau. Un PDF d'origine, lui, reste joint (\S\ref{sec:suppression-facture}). % R216
     \item Seul le PDF de la facture se fige~: un rappel se produit à chaque envoi. % R217
     \item Afficher une facture depuis les rapports (\S\ref{sec:journal-justificatifs}) ne la fige pas. Non figée, elle y est signalée \emph{PDF pas encore émis} ou, émise hors de Kesh, que son original manque~; l'état est lu à l'ouverture de la visionneuse. % R218 % R219
     \item Fichier figé disparu~: Kesh refuse téléchargement et affichage, et nomme le fichier (\texttt{<empreinte>.pdf}). % R220
@@ -956,6 +964,7 @@ Rien à faire~: la fiche affiche ensuite \emph{Document figé le}. Un fichier di
     \item Si le fichier de l'ancien PDF manquait ou était altéré, aucune pièce n'est créée~: seule son empreinte reste, au journal d'audit. Une écriture qui a déjà 50 pièces refuse le remplacement. % R1923
     \item Un compte de l'écriture gelé complètement empêche aussi de joindre. L'exercice clôturé, la période verrouillée et le décompte de TVA déposé le permettent. % R1917
     \item Un PDF d'origine disparu se répare~: restaurez le fichier, ou joignez de nouveau le même. Sur une facture validée ou annulée, le téléchargement est refusé, et le bouton \emph{Joindre de nouveau le PDF d'origine} paraît alors. S'il est altéré, choisissez le même fichier par \emph{Remplacer par le PDF d'origine}~; si Kesh a envoyé la facture, joignez-le par l'API. % R1918
+    \item \keshAttention\ Un PDF d'origine se remplace, mais ne se retire pas. Joint par erreur à une facture de Kesh, il empêche Kesh de produire sa QR-facture. Si la facture avait déjà un PDF de Kesh, il est gardé avec l'écriture~: téléchargez-le, puis joignez-le à la place de l'autre. % R1993
 \end{itemize}
 
 %%── 21 ──
@@ -1563,7 +1572,7 @@ Dans le brouillon ou la liste des factures, cliquez sur \emph{Supprimer}, puis c
     \item Une facture validée ou annulée ne se supprime pas. % R393
     \item Un brouillon dévalidé porte déjà un numéro~: le supprimer laisse un trou définitif, que la confirmation nomme. % R394 % R395
     \item Un trou se voit et s'explique~: Kesh ne réattribue jamais un numéro. % R396
-    \item Le numéro d'une facture émise ailleurs, lui, redevient libre~: vous pouvez la saisir de nouveau (\S\ref{sec:facture-emise-ailleurs}). % R1953
+    \item Le numéro d'une facture émise ailleurs, lui, redevient libre (\S\ref{sec:facture-emise-ailleurs}). % R1953
     \item Le journal d'audit inscrit la suppression, avec un instantané. % R397
 \end{itemize}
 
@@ -1583,11 +1592,11 @@ Dans la facture validée, cliquez sur \emph{Dévalider}, lisez les effets rappel
     \item Seuls le \emph{Comptable} et l'\emph{Administrateur} dévalident. % R398
     \item En une transaction, l'écriture disparaît et le brouillon revient. Le numéro reste et revient à la revalidation~: le compteur n'avance pas. % R399 % R400
     \item Le PDF figé se détache. Son empreinte reste au journal d'audit. % R401
-    \item Un PDF d'origine reste joint~: revalidée, la facture rend le même fichier. Après une correction, vérifiez qu'il correspond encore~; sinon, remplacez-le. % R1919
+    \item Un PDF d'origine reste joint, et se télécharge depuis le brouillon~: revalidée, la facture rend le même fichier. Après une correction, vérifiez qu'il correspond encore~; sinon, remplacez-le. % R1919
     \item Le journal d'audit inscrit la dévalidation sous son nom, avec un instantané. % R402
-    \item Si vous changez ensuite le client, la date ou un montant, base ou TVA, le PDF d'origine se détache. Revalidée, la facture ne se télécharge ni ne s'envoie avant que vous ayez joint le bon. Un libellé, un compte de produit, une échéance ou un compte analytique ne le détachent pas. % R1921
+    \item Si vous changez ensuite le client, la date ou un montant, base ou TVA, le PDF d'origine se détache, et la fiche dit \emph{Original manquant}. Joignez le bon après la validation, ou dès le brouillon pour une facture émise ailleurs~: d'ici là, la facture validée ne se télécharge ni ne s'envoie. Un libellé, un compte de produit, une échéance ou un compte analytique ne le détachent pas. % R1921
     \item Le PDF ainsi détaché n'est pas gardé comme pièce~: il sort de la sauvegarde suivante, et seule son empreinte reste au journal d'audit. Gardez-en votre propre exemplaire. % R1925
-    \item Un brouillon dévalidé ne change pas d'exercice par sa date. % R403
+    \item Un brouillon dévalidé ne change pas d'exercice par sa date. Exception~: une facture émise ailleurs (\S\ref{sec:facture-emise-ailleurs}). % R403
     \item Chaque refus de dévalider, au tableau, nomme son motif, sauf le premier. Une facture non validée donne «~Transition d'état interdite~», et une facture changée depuis que l'écran l'a lue donne «~Conflit de version~»~: ni l'un ni l'autre ne nomme de motif. % R404
 \end{itemize}
 

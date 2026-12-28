@@ -122,7 +122,7 @@ Aucune : l'écran suit en 41-5.
 - **Réemploi d'un identifiant** (transition de TVA, lu au code, non reproduit) : une facture reprise par une transition contre-passée,
   repassée en brouillon puis supprimée, peut céder son identifiant à une facture neuve si elle portait le plus grand de sa table
   et que la sauvegarde est restaurée dans une installation neuve. L'ancienne écriture de transition montrerait alors la facture
-  neuve. À tracer par une issue.
+  neuve. Tracé par #2314.
 
 ## Fichiers
 

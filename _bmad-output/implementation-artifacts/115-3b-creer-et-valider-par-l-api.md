@@ -60,6 +60,7 @@ Une ligne de `GET /api/v1/invoices` ne gagne que `createdAsExternal: true`, abse
 | Code | Statut | Quand |
 |---|---|---|
 | `VALIDATION_ERROR` (existant) | 400 | un champ d'`external` hors de sa règle |
+| `INVOICE_EXTERNAL_NUMBER_INVALID` | 400 | *(ajouté le 2026-12-28, relecture de #2311)* le numéro hors de sa règle, dont un signe que la QR-facture refuse |
 | `INVOICE_EXTERNAL_NUMBER_TAKEN` | 409 | **[P-2]** le numéro est celui d'une facture de Kesh, ou d'une autre demande ; `details` : `invoiceId` |
 | `INVOICE_EXTERNAL_NUMBER_IN_SEQUENCE` | 409 | la suite de Kesh pourrait encore attribuer ce numéro ; `details` : `number`, `format` |
 | `INVOICE_EXTERNAL_VAT_MISMATCH` | 400 | **[T2]** écart de TVA au-delà de la borne |
@@ -316,4 +317,4 @@ Développée le 2026-12-27, sur `epic/115-base-tva`. Compilée et testée avec l
   0.17.6, recomptées ; un montant envoyé en nombre JSON.
 - **2026-12-27** — revues de code, à la lecture : P1 0 CRITICAL, 0 HIGH, 0 MEDIUM, 7 LOW, dont L1 à L5 et L7 corrigés en un lot ; P2 ciblée sur ce lot 0/0/0/1. Statut `review`,
   porté à la clôture de l'epic (115-6).
-- **2026-12-28** — gates de fin d'epic verts à `abe01953f`, hors `s2302` (test de durée, rouge aussi sur la 0.30.0) et les sept de la KF-029 ; détail à la fiche 115-6. Statut `done`.
+- **2026-12-28** — gates de fin d'epic verts à `abe01953f`, hors `s2302` (test de durée, rouge aussi sur la 0.30.0) et les sept de la KF-029 ; détail à la fiche 115-6. Statut `done`. *(Annoté le 2026-12-28 : `abe01953f` n'est pas au dépôt publié ; le code de la tête publiée `3da59808f` lui est identique.)*
