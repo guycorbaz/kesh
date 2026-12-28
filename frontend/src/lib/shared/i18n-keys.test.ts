@@ -2055,7 +2055,10 @@ const ATTENDU = {
 	// Story 120-7c : **6688**. Deux sites de moins (l'aperçu retiré de la page d'une écriture), trois de plus
 	// (l'import du dossier dit de garder le fichier déposé) ; relevé par `findCallSites` hors de la garde.
 	// Story 120-5a : **6686** — − 2 sites (le champ de recherche retiré), + 1 (`nav-bank-statements`).
-	sitesTotal: 6687,
+	// Story 120-4b : + 11. La fiche d'une écriture, + 5 (titre et titre sans numéro, identifiant invalide, échec de
+	// lecture, ligne des sommes ; #2224, #2231) ; la société non lue aux écritures, à la fiche d'une écriture et au plan
+	// comptable, + 6 (trois avis, trois *Réessayer* ; #2134). **6698** par le calcul, à confirmer par le relevé de la garde.
+	sitesTotal: 6698,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée

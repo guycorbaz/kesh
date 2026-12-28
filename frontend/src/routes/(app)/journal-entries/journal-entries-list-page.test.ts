@@ -520,3 +520,61 @@ describe('journal — pièces à rattacher', () => {
 		await authState.logout();
 	});
 });
+
+// #2134 — la société non lue se dit, au lieu de passer pour une société sans verrou.
+describe('liste du journal — réglages de la société non lus (#2134)', () => {
+	const AVIS = 'journal-entries-company-load-error';
+
+	it('échec : l’avis au-dessus de la liste, qui reste ; Réessayer réussit : l’avis part, le bandeau paraît', async () => {
+		companyMock.mockRejectedValueOnce(new Error('réseau'));
+		const { container, findByTestId, getByTestId, queryByTestId } = render(Page);
+		const avis = await findByTestId(AVIS);
+		await waitFor(() => expect(container.textContent).toContain('Écriture 2'));
+		expect(avis.getAttribute('role')).toBe('alert');
+		expect(avis.textContent).toContain('il ne peut pas dire si les livres sont verrouillés');
+		expect(avis.compareDocumentPosition(container.querySelector('table')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+		expect(queryByTestId('books-locked-banner')).toBeNull();
+
+		const lectures = fetchEntriesMock.mock.calls.length;
+		await fireEvent.click(getByTestId('journal-entries-company-retry'));
+		expect((await findByTestId('books-locked-banner')).textContent).toContain('31.12.2025');
+		expect(queryByTestId(AVIS)).toBeNull();
+		// Seule la société est relue.
+		expect(fetchEntriesMock.mock.calls.length).toBe(lectures);
+	});
+
+	it('Réessayer échoue encore : l’avis reste', async () => {
+		companyMock.mockRejectedValueOnce(new Error('réseau')).mockRejectedValueOnce(new Error('réseau'));
+		const { findByTestId, getByTestId } = render(Page);
+		await fireEvent.click(await findByTestId('journal-entries-company-retry'));
+		await waitFor(() => expect(companyMock).toHaveBeenCalledTimes(2));
+		await new Promise((r) => setTimeout(r, 0));
+		expect(getByTestId(AVIS)).toBeTruthy();
+	});
+
+	// Mutation : retirer la comparaison de `companySeq`.
+	it('deux Réessayer : la réponse tardive du premier n’écrase pas celle du second', async () => {
+		let echouer: (e: unknown) => void = () => {};
+		companyMock
+			.mockRejectedValueOnce(new Error('réseau'))
+			.mockReturnValueOnce(new Promise((_, rej) => (echouer = rej)));
+		const { findByTestId, getByTestId, queryByTestId } = render(Page);
+		const reessayer = await findByTestId('journal-entries-company-retry');
+		await fireEvent.click(reessayer);
+		await fireEvent.click(reessayer);
+		await findByTestId('books-locked-banner');
+		echouer(new Error('tardif'));
+		await new Promise((r) => setTimeout(r, 0));
+		expect(getByTestId('books-locked-banner')).toBeTruthy();
+		expect(queryByTestId(AVIS)).toBeNull();
+	});
+
+	it('témoin : une société lue sans verrou n’affiche ni avis ni bandeau', async () => {
+		companyMock.mockResolvedValueOnce({ company: { booksLockedThrough: null } });
+		const { container, queryByTestId } = render(Page);
+		await waitFor(() => expect(container.textContent).toContain('Écriture 2'));
+		await new Promise((r) => setTimeout(r, 0));
+		expect(queryByTestId(AVIS)).toBeNull();
+		expect(queryByTestId('books-locked-banner')).toBeNull();
+	});
+});

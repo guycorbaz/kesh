@@ -337,7 +337,7 @@ export function tvaAttendue(base: string, taux: string, pct: string | null): str
  * (ambigu ou illisible), ou pour une ligne en devise dont le CHF n'est pas encore dérivé.
  */
 function lineChf(line: LineDraft): Big | null {
-	if (line.foreign && line.debit === '' && line.credit === '') return null;
+	if (line.foreign && line.debit.trim() === '' && line.credit.trim() === '') return null;
 	const read = (raw: string): Big | null => {
 		const r = readJournalAmount(raw);
 		return r.kind === 'empty' ? new Big(0) : r.kind === 'clear' ? r.value : null;

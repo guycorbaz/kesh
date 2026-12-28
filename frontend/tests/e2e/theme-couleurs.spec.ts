@@ -126,7 +126,8 @@ test.describe('couleurs du thème (98-2)', () => {
 		const id = await createJournalEntryViaApi(page, 'Écriture à contre-passer');
 		await page.goto(`/journal-entries/${id}`);
 		await page.getByTestId('reverse-entry').click();
-		await expect(page.locator('[role="dialog"] > div')).toHaveCSS('background-color', BLANC);
+		// #1848 : la fenêtre commune, dont le contenu porte lui-même le fond (`bg-popover`).
+		await expect(page.getByRole('dialog')).toHaveCSS('background-color', BLANC);
 		await page.getByTestId('reverse-entry-confirm').click();
 		const lien = page.getByTestId('reverses-link').locator('a');
 		await expect(lien).toHaveCSS('color', BLEU);

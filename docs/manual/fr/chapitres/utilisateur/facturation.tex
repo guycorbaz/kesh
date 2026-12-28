@@ -256,7 +256,7 @@ Saisissez la date de la facture, puis le prix, par exemple \texttt{1'250.50}, pu
 \keshregles
 
 \begin{itemize}
-    \item Le prix admet un point ou une virgule décimale, quatre décimales au plus, et l'apostrophe des milliers (\texttt{1'250}). % R036
+    \item Le prix admet un point ou une virgule décimale, quatre décimales au plus, et l'apostrophe des milliers (\texttt{1'250})~; les espaces avant et après sont ignorées. % R036
     \item La quantité n'est pas soumise à cette lecture. % R042
     \item Le total d'une ligne, quantité fois prix, est arrondi à quatre décimales, à la valeur paire en cas d'égalité exacte (\texttt{0.5} × \texttt{0.0001} donne \texttt{0.0000}, \texttt{1.5} × \texttt{0.0003} donne \texttt{0.0004}). Le total de ligne et le total hors taxe s'affichent au centime~; le total affiché pendant la saisie est calculé comme celui que Kesh enregistre, puis arrondi au centime pour l'affichage, au demi-centime supérieur (\texttt{10.0049} enregistré s'affiche \texttt{10.00}, \texttt{10.0050} s'affiche \texttt{10.01}). % R1778
     \item Un prix enregistré ambigu au plus court (\texttt{1.234}) se rouvre sur quatre décimales (\texttt{1.2340}). Un autre se rouvre au plus court, avec deux décimales au moins (\texttt{0.125}, \texttt{100.00}). % R040 % R041
@@ -876,7 +876,7 @@ Sous les lignes, le PDF d'une facture et d'un avoir imprime le pied~: le \emph{N
     \item Le numéro TVA de la société, celui de l'inscription qui couvre la date, s'imprime mis en forme~: \texttt{N° TVA: CHE-123.456.789 TVA}. Il prend la place de la ligne IDE~; sans IDE, il va dans le bloc de droite, sous les dates. % R1906
     \item Le numéro TVA du client et son pays sont ceux que la validation a figés sur la facture~: \emph{N° TVA client} et \emph{Pays}, dans le bloc de droite. Un numéro suisse s'imprime mis en forme, un autre tel qu'il est saisi, jamais tronqué~: trop long, il passe à la ligne. Le pays s'imprime seulement hors de Suisse et du Liechtenstein. % R1907
     \item Un avoir lit l'assujettissement à sa propre date, et reprend le pays et le numéro TVA de sa facture. Un avoir daté après la fin de l'inscription n'a ni mention ni numéro TVA de la société, sauf l'autoliquidation si la case de sa facture est cochée. % R1908
-    \item Les mentions sont dans la langue du document~: celle du client pour une facture et un rappel, celle de l'installation pour un avoir. % R1909
+    \item Les mentions sont dans la langue du document~: celle du client pour une facture, un avoir et un rappel. % R1909
     \item Un PDF figé garde son pied et ses mentions d'origine. Prennent la forme actuelle~: une facture validée jamais téléchargée ni envoyée, un PDF refigé, un rappel et un avoir, produits à la demande. Toute pièce, codée ou non, ancienne ou neuve, s'imprime avec le pied complet~: elle prend une page de plus s'il le faut, aux mêmes montants. % R1910
     \item \keshAttention\ \emph{À confirmer~:} le texte des mentions (celle du chiffre~220 et celle de l'autoliquidation), leur langue (celle du document, non celle de la comptabilité), et le Liechtenstein compté comme la Suisse pour l'avertissement du pays et du code~; Kesh les applique ainsi en attendant.
 \end{itemize}
@@ -1074,6 +1074,7 @@ Dans la fiche du contact, choisissez la \emph{Langue de correspondance} (hérit�
 
 \begin{itemize}
     \item Sans langue choisie, Kesh prend la langue des documents de la société. Celle du PDF se fige au premier rendu (\S\ref{sec:pdf-fige}). % R254 % R255
+    \item Un avoir n'est jamais figé~: il prend la langue actuelle du client, même si sa facture a été figée dans une autre. % #859
     \item \emph{Civilité} n'existe que pour une Personne~; une entreprise reçoit toujours la formule neutre. % R256 % R257
 \end{itemize}
 
@@ -1504,6 +1505,7 @@ Dans la facture validée, cliquez sur \emph{Créer un avoir}, puis confirmez. L'
     \item Kesh ne recopie jamais un code d'achat sur une diminution~: si une ligne de la vente porte un code d'achat ou d'acquisition (vente recodée après coup, sur la fiche de l'écriture), l'avoir s'écrit sans code, et le repli est signalé par le même avis «~À vérifier~», qui invite à recoder la vente avec un code de vente, puis à refaire la diminution.
     \item Une période de TVA déposée ferme l'avoir d'une facture codée, dans une année que le décompte compte, comme toute écriture codée~: daté d'une période déposée, il est refusé, même si un code devenu inutilisable devait l'écrire sans code~; daté d'une période ouverte, il est admis même si la facture est d'une période déposée. L'avoir d'une facture non codée, ou daté d'une année que le décompte ne compte pas, s'écrit sans code et n'est pas refusé.
     \item Le détail de l'avoir montre le \emph{Code TVA} de chaque ligne, recopié de la facture, et le taux à la forme suisse («~8,1~\%~»).
+    \item Le détail d'un avoir montre un prix qui porte une fraction de centime avec ses quatre décimales. % #2227
     \item L'avoir est total, et unique par facture. % R379 % R380
     \item Dans la liste des avoirs, cliquer une ligne, ou son icône \emph{Voir}, ouvre l'avoir. Au clavier, \emph{Tab} atteint l'icône, \emph{Entrée} ouvre l'avoir. L'icône porte le numéro de l'avoir, ou son \emph{\#id} s'il n'en a pas. % R1261
     \item La liste des avoirs montre, sous \emph{Total TTC}, le total TVA comprise de chaque avoir, arrondi repris de la facture compris. Sans TVA, il égale le hors taxe, à l'arrondi à 5~centimes près. La liste ne se trie pas. % R453

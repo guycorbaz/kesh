@@ -542,7 +542,7 @@
 						<p id="{uid}-amount-issue" role="alert" class="mt-1 text-xs text-destructive" data-testid="vat-assistant-amount-unreadable">
 							{i18nMsg(
 								'journal-entry-form-amount-unreadable',
-								'Montant illisible : chiffres, apostrophe des milliers (1\'234), point ou virgule décimale, quatre décimales au plus.'
+								'Montant illisible : chiffres sans espace entre eux, apostrophe des milliers (1\'234), point ou virgule décimale, quatre décimales au plus.'
 							)}
 						</p>
 					{:else if amountIssue === 'below-centime'}
@@ -587,7 +587,7 @@
 							<p id="{uid}-invoiced-issue" role="alert" class="mt-1 text-xs text-destructive" data-testid="vat-assistant-invoiced-vat-unreadable">
 								{i18nMsg(
 									'journal-entry-form-amount-unreadable',
-									'Montant illisible : chiffres, apostrophe des milliers (1\'234), point ou virgule décimale, quatre décimales au plus.'
+									'Montant illisible : chiffres sans espace entre eux, apostrophe des milliers (1\'234), point ou virgule décimale, quatre décimales au plus.'
 								)}
 							</p>
 						{:else}

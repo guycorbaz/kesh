@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { Button } from '$lib/components/ui/button';
+	import * as Dialog from '$lib/components/ui/dialog';
+	import { Notice } from '$lib/components/ui/notice';
 	import { tick, untrack } from 'svelte';
 	import { afterNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -223,23 +225,34 @@
 	 * Story 37-3b (AC-2, AC-3) — la société, lue au montage : la borne du verrou
 	 * (« Supprimer » d'une réévaluation ; `undefined` tant qu'inconnue, bouton
 	 * absent), le réglage multi-devises et les comptes de différence (édition).
+	 * #2134 — un échec se dit, avec *Réessayer* ; la dernière lecture lancée gagne, et
+	 * l'avis reste jusqu'à une lecture réussie. Un échec garde ce qu'une lecture
+	 * précédente a rendu. Source unique : *Modifier* relit par ici, et le formulaire
+	 * suit cette borne, *Réessayer* pendant la saisie compris.
 	 */
 	let pageBooksLockedThrough = $state<string | null | undefined>(undefined);
 	let pageCompany = $state<CompanyJson | null>(null);
-	$effect(() => {
+	let companyLoadError = $state(false);
+	let companySeq = 0;
+	function loadCompany(): Promise<void> {
+		const seq = ++companySeq;
 		// `Promise.resolve().then` : un appel qui lève ou rend autre chose qu'une
 		// promesse finit en échec lisible, jamais en exception de la page.
-		void Promise.resolve()
+		return Promise.resolve()
 			.then(() => fetchCompanyCurrent())
 			.then((c) => {
 				if (!c?.company) throw new Error('société illisible');
+				if (seq !== companySeq) return;
 				pageCompany = c.company;
 				pageBooksLockedThrough = c.company.booksLockedThrough;
+				companyLoadError = false;
 			})
 			.catch(() => {
-				pageCompany = null;
-				pageBooksLockedThrough = undefined;
+				if (seq === companySeq) companyLoadError = true;
 			});
+	}
+	$effect(() => {
+		void loadCompany();
 	});
 	const multiCurrency = $derived(
 		pageCompany?.multiCurrencyEnabled ?? accounts.some((a) => (a.currency ?? null) !== null)
@@ -318,7 +331,7 @@
 		entryVatStatusToken++;
 		loadFiscalYears();
 		if (!Number.isFinite(id) || id <= 0) {
-			errorMsg = "Identifiant d'écriture invalide";
+			errorMsg = i18nMsg('journal-entry-detail-invalid-id', "Identifiant d'écriture invalide");
 			loading = false;
 			return;
 		}
@@ -340,7 +353,9 @@
 			]);
 			if (entryResult.status === 'rejected') {
 				const err = entryResult.reason;
-				errorMsg = isApiError(err) ? err.message : "Erreur de chargement de l'écriture";
+				errorMsg = isApiError(err)
+					? err.message
+					: i18nMsg('journal-entry-detail-load-error', "Erreur de chargement de l'écriture");
 				return;
 			}
 			entry = entryResult.value;
@@ -584,7 +599,6 @@
 	});
 	let editLoading = $state(false);
 	let editProjects = $state<ProjectResponse[]>([]);
-	let editBooksLockedThrough = $state<string | null>(null);
 	let editRecoverableAccountId = $state<number | null>(null);
 	let editFiscalYear = $state<{ startDate: string; endDate: string } | null>(null);
 
@@ -592,22 +606,20 @@
 	 * Ouvre le formulaire en mode édition, pré-rempli. Ses props se chargent au
 	 * clic, comme la page liste les charge pour la création ; un échec dégrade
 	 * le confort de saisie (bornes de date, projets), jamais l'enregistrement —
-	 * le serveur tranche.
+	 * le serveur tranche. La société se relit par `loadCompany`, qui dit son échec.
 	 */
 	async function startEdit() {
 		if (!entry) return;
 		const generation = editGeneration;
 		editLoading = true;
 		try {
-			const [projectsR, companyR, settingsR, yearsR] = await Promise.allSettled([
+			const [projectsR, settingsR, yearsR] = await Promise.allSettled([
 				listProjects(),
-				fetchCompanyCurrent(),
 				getInvoiceSettings(),
-				listFiscalYears()
+				listFiscalYears(),
+				loadCompany()
 			]);
 			editProjects = projectsR.status === 'fulfilled' ? projectsR.value : [];
-			editBooksLockedThrough =
-				companyR.status === 'fulfilled' ? companyR.value.company.booksLockedThrough : null;
 			editRecoverableAccountId =
 				settingsR.status === 'fulfilled'
 					? (settingsR.value.defaultVatRecoverableAccountId ?? null)
@@ -704,10 +716,19 @@
 			reversing = false;
 		}
 	}
+
+	/** Le titre de la fiche et de l'onglet (#2231) ; le numéro part en texte, sans séparateur de milliers. */
+	const heading = $derived(
+		entry
+			? i18nMsg('journal-entry-detail-title', 'Écriture n° { $number }', {
+					number: String(entry.entryNumber)
+				})
+			: i18nMsg('journal-entry-detail-title-unknown', 'Écriture')
+	);
 </script>
 
 <svelte:head>
-	<title>{entry ? `Écriture n°${entry.entryNumber}` : 'Écriture'} — Kesh</title>
+	<title>{heading} — Kesh</title>
 </svelte:head>
 
 <div class="mb-6 flex items-center justify-between">
@@ -837,6 +858,22 @@
 	{/if}
 </div>
 
+{#if companyLoadError}
+	<div class="mb-4">
+		<Notice tone="erreur" data-testid="journal-entry-company-load-error">
+			{i18nMsg(
+				'journal-entries-company-load-error',
+				"Kesh n'a pas pu lire les réglages de la société : il ne peut pas dire si les livres sont verrouillés."
+			)}
+			{#snippet action()}
+				<Button variant="outline" size="sm" data-testid="journal-entry-company-retry" onclick={loadCompany}>
+					{i18nMsg('journal-entries-retry', 'Réessayer')}
+				</Button>
+			{/snippet}
+		</Notice>
+	</div>
+{/if}
+
 {#if loading}
 	<p class="text-sm text-text-muted">{i18nMsg('common-loading', 'Chargement…')}</p>
 {:else if errorMsg}
@@ -844,13 +881,13 @@
 		{errorMsg}
 	</div>
 {:else if entry && editing}
-	<h1 class="mb-4 text-2xl font-semibold text-text">Écriture n°{entry.entryNumber}</h1>
+	<h1 class="mb-4 text-2xl font-semibold text-text">{heading}</h1>
 	<JournalEntryForm
 		{accounts}
 		{accountsLoadError}
 		onRetryAccounts={retryAccounts}
 		projects={editProjects}
-		booksLockedThrough={editBooksLockedThrough}
+		booksLockedThrough={pageBooksLockedThrough ?? null}
 		recoverableAccountId={editRecoverableAccountId}
 		initialEntry={entry}
 		entryFiscalYear={editFiscalYear}
@@ -865,7 +902,7 @@
 	<!-- Story 82-2b (C-82-2-30) — focalisable : le focus y revient quand « Modifier les
 	     attributs » n'est plus offert après la relecture. -->
 	<h1 class="mb-4 text-2xl font-semibold text-text" tabindex="-1" bind:this={viewTitle}>
-		Écriture n°{entry.entryNumber}
+		{heading}
 	</h1>
 
 	<!-- Story 15-8b (#532) — la correction doit rester apparente : « Modifiée »
@@ -1075,7 +1112,9 @@
 		</tbody>
 		<tfoot>
 			<tr class="font-semibold">
-				<td class="py-3 text-right" colspan={hasProjects ? 2 : 1}>Total</td>
+				<td class="py-3 text-right" colspan={hasProjects ? 2 : 1}>
+					{i18nMsg('journal-entry-detail-total-row', 'Total')}
+				</td>
 				<td class="py-3 pr-2 text-right font-mono">{formatSwissAmount(totalDebit)}</td>
 				<td class="py-3 pr-2 text-right font-mono">{formatSwissAmount(totalCredit)}</td>
 				{#if hasVatCodes}<td class="py-3"></td>{/if}
@@ -1112,69 +1151,75 @@
 {/if}
 
 <!-- Confirmation de contre-passation — Story 24-4a (#380) ; au début de
-     l'exercice suivant — Story 29-1b (#232), qui nomme la date et l'exercice. -->
+     l'exercice suivant — Story 29-1b (#232), qui nomme la date et l'exercice.
+     #1848 — la fenêtre commune : elle garde le focus et se ferme par Échap. Pendant
+     l'envoi, rien ne la ferme : la garde vit sur `Dialog.Content`, car `Dialog` relie
+     `open` en interne et se fermerait quoi que la page décide (cf. `WriteOffDialog`). -->
 {#if entry && (reverseConfirm === 'today' || (reverseConfirm === 'nextYear' && nextYear.kind === 'open'))}
-	<div
-		class="fixed inset-0 z-50 flex items-center justify-center bg-black/50"
-		role="dialog"
-		aria-modal="true"
-		aria-labelledby="reverse-confirm-title"
-		aria-describedby="reverse-confirm-desc"
-	>
-		<div class="bg-card border border-border rounded-lg p-6 max-w-md mx-4 max-h-[90vh] overflow-y-auto shadow-lg">
+	<Dialog.Root open={true} onOpenChange={(o) => !o && openReverse(null)}>
+		<Dialog.Content
+			class="max-h-[90vh] overflow-y-auto sm:max-w-md"
+			escapeKeydownBehavior={reversing ? 'ignore' : 'close'}
+			interactOutsideBehavior={reversing ? 'ignore' : 'close'}
+			showCloseButton={!reversing}
+		>
 			{#if nextYear.kind === 'open' && reverseConfirm === 'nextYear'}
-				<h2 id="reverse-confirm-title" class="text-lg font-semibold mb-2">
-					{i18nMsg(
-						'journal-entries-reverse-next-year-dialog-title',
-						'Contre-passer au début de l’exercice suivant ?'
-					)}
-				</h2>
-				<p
-					id="reverse-confirm-desc"
-					class="text-sm mb-2"
-					data-testid="reverse-entry-next-year-dialog-body"
-				>
-					{i18nMsg(
-						'journal-entries-reverse-next-year-dialog-body',
-						'La contre-passation de l’écriture n° { $number } « { $description } » sera datée du { $date }, dans « { $name } ».',
-						{
-							number: String(entry.entryNumber),
-							description: entry.description,
-							date: formatSwissDate(nextYear.year.startDate),
-							name: nextYear.year.name
-						}
-					)}
-				</p>
-				<p class="text-sm text-text-muted mb-4">
+				<Dialog.Header>
+					<Dialog.Title id="reverse-confirm-title">
+						{i18nMsg(
+							'journal-entries-reverse-next-year-dialog-title',
+							'Contre-passer au début de l’exercice suivant ?'
+						)}
+					</Dialog.Title>
+					<Dialog.Description
+						id="reverse-confirm-desc"
+						class="text-foreground"
+						data-testid="reverse-entry-next-year-dialog-body"
+					>
+						{i18nMsg(
+							'journal-entries-reverse-next-year-dialog-body',
+							'La contre-passation de l’écriture n° { $number } « { $description } » sera datée du { $date }, dans « { $name } ».',
+							{
+								number: String(entry.entryNumber),
+								description: entry.description,
+								date: formatSwissDate(nextYear.year.startDate),
+								name: nextYear.year.name
+							}
+						)}
+					</Dialog.Description>
+				</Dialog.Header>
+				<p class="text-sm text-text-muted">
 					{i18nMsg(
 						'journal-entries-reverse-next-year-help',
 						'Pour les transitoires de fin d’exercice : l’écriture inverse annule la régularisation au premier jour de l’exercice suivant. L’écriture d’origine reste intacte ; ni elle ni sa contre-passation ne pourront plus être modifiées ni supprimées — une erreur se corrigera par une écriture complémentaire.'
 					)}
 				</p>
 			{:else}
-				<h2 id="reverse-confirm-title" class="text-lg font-semibold mb-2">
-					{i18nMsg('journal-entries-reverse-dialog-title', 'Contre-passer cette écriture ?')}
-				</h2>
-				<p id="reverse-confirm-desc" class="text-sm text-text-muted mb-4">
-					{#if entry.vatTransitionDate}
-						<!-- Story 87-7a (AC-2) — une transition TVA se contre-passe à sa date. -->
-						{i18nMsg(
-							'journal-entries-reverse-dialog-body-transition',
-							"Kesh créera une écriture inverse au { $date }, date de l'écriture, et contre-passera avec elle, s’il y en a, chacune à sa date, les autres écritures de cette transition pour la même facture. L'écriture d'origine reste intacte dans ses montants, ses comptes, sa date et son libellé : c'est la correction qui doit se voir, pas disparaître.",
-							{ date: formatSwissDate(entry.vatTransitionDate) }
-						)}
-					{:else}
-						{i18nMsg(
-							'journal-entries-reverse-dialog-body',
-							"Kesh créera une écriture inverse à la date du jour. L'écriture d'origine reste intacte dans ses montants, ses comptes, sa date et son libellé — seules ses lignes reçoivent, le cas échéant, la marque de lettrage qui les apparie à l'écriture inverse : c'est la correction qui doit se voir, pas disparaître."
-						)}
-					{/if}
-				</p>
+				<Dialog.Header>
+					<Dialog.Title id="reverse-confirm-title">
+						{i18nMsg('journal-entries-reverse-dialog-title', 'Contre-passer cette écriture ?')}
+					</Dialog.Title>
+					<Dialog.Description id="reverse-confirm-desc">
+						{#if entry.vatTransitionDate}
+							<!-- Story 87-7a (AC-2) — une transition TVA se contre-passe à sa date. -->
+							{i18nMsg(
+								'journal-entries-reverse-dialog-body-transition',
+								"Kesh créera une écriture inverse au { $date }, date de l'écriture, et contre-passera avec elle, s’il y en a, chacune à sa date, les autres écritures de cette transition pour la même facture. L'écriture d'origine reste intacte dans ses montants, ses comptes, sa date et son libellé : c'est la correction qui doit se voir, pas disparaître.",
+								{ date: formatSwissDate(entry.vatTransitionDate) }
+							)}
+						{:else}
+							{i18nMsg(
+								'journal-entries-reverse-dialog-body',
+								"Kesh créera une écriture inverse à la date du jour. L'écriture d'origine reste intacte dans ses montants, ses comptes, sa date et son libellé — seules ses lignes reçoivent, le cas échéant, la marque de lettrage qui les apparie à l'écriture inverse : c'est la correction qui doit se voir, pas disparaître."
+							)}
+						{/if}
+					</Dialog.Description>
+				</Dialog.Header>
 			{/if}
 			{#if settledTransition}
 				<SettledTransitionNotice {...settledTransition} />
 			{/if}
-			<div class="flex justify-end gap-2">
+			<Dialog.Footer>
 				<Button
 					type="button"
 					variant="outline"
@@ -1195,42 +1240,43 @@
 						? i18nMsg('journal-entries-reverse-anyway', 'Contre-passer quand même')
 						: i18nMsg('journal-entries-reverse-confirm', 'Contre-passer')}
 				</Button>
-			</div>
-		</div>
-	</div>
+			</Dialog.Footer>
+		</Dialog.Content>
+	</Dialog.Root>
 {/if}
 
-<!-- Confirmation de suppression — Story 15-8b (#532). -->
+<!-- Confirmation de suppression — Story 15-8b (#532) ; fenêtre commune, #1848. -->
 {#if showDeleteConfirm && entry}
-	<div
-		class="fixed inset-0 z-50 flex items-center justify-center bg-black/50"
-		role="dialog"
-		aria-modal="true"
-		aria-labelledby="delete-confirm-title"
-		aria-describedby="delete-confirm-desc"
-	>
-		<div class="bg-card border border-border rounded-lg p-6 max-w-md mx-4 shadow-lg">
-			<h2 id="delete-confirm-title" class="text-lg font-semibold mb-2">
-				{i18nMsg('journal-entry-delete-confirm-title', "Supprimer l'écriture n° { $number } ?", {
-					number: entry.entryNumber
-				})}
-			</h2>
-			<div id="delete-confirm-desc" class="space-y-2 text-sm text-text-muted mb-4">
-				<p>
-					{i18nMsg(
-						'journal-entry-delete-confirm-message',
-						"Son numéro ne sera pas réattribué : un trou restera dans la numérotation. La suppression sera inscrite au journal d'audit, avec le contenu complet de l'écriture."
-					)}
-				</p>
-				<!-- Story 41-5 (AC12) — au conditionnel : la fiche ne compte pas les pièces jointes. -->
-				<p data-testid="delete-entry-pieces">
-					{i18nMsg(
-						'journal-entries-pieces-delete-entry',
-						'Si des pièces y sont jointes, elles ne sont pas effacées : vous les retrouverez dans « Pièces à rattacher ».'
-					)}
-				</p>
-			</div>
-			<div class="flex justify-end gap-2">
+	<Dialog.Root open={true} onOpenChange={(o) => !o && (showDeleteConfirm = false)}>
+		<Dialog.Content
+			class="max-h-[90vh] overflow-y-auto sm:max-w-md"
+			escapeKeydownBehavior={deleting ? 'ignore' : 'close'}
+			interactOutsideBehavior={deleting ? 'ignore' : 'close'}
+			showCloseButton={!deleting}
+		>
+			<Dialog.Header>
+				<Dialog.Title id="delete-confirm-title">
+					{i18nMsg('journal-entry-delete-confirm-title', "Supprimer l'écriture n° { $number } ?", {
+						number: entry.entryNumber
+					})}
+				</Dialog.Title>
+				<Dialog.Description id="delete-confirm-desc" class="space-y-2">
+					<p>
+						{i18nMsg(
+							'journal-entry-delete-confirm-message',
+							"Son numéro ne sera pas réattribué : un trou restera dans la numérotation. La suppression sera inscrite au journal d'audit, avec le contenu complet de l'écriture."
+						)}
+					</p>
+					<!-- Story 41-5 (AC12) — au conditionnel : la fiche ne compte pas les pièces jointes. -->
+					<p data-testid="delete-entry-pieces">
+						{i18nMsg(
+							'journal-entries-pieces-delete-entry',
+							'Si des pièces y sont jointes, elles ne sont pas effacées : vous les retrouverez dans « Pièces à rattacher ».'
+						)}
+					</p>
+				</Dialog.Description>
+			</Dialog.Header>
+			<Dialog.Footer>
 				<Button
 					type="button"
 					variant="outline"
@@ -1249,9 +1295,9 @@
 				>
 					{i18nMsg('journal-entry-delete-confirm-delete', 'Supprimer')}
 				</Button>
-			</div>
-		</div>
-	</div>
+			</Dialog.Footer>
+		</Dialog.Content>
+	</Dialog.Root>
 {/if}
 
 <!-- Story tva4b-6 (AC-11, C-6-5) — le dialogue des justificatifs, une instance sur la fiche (celle du

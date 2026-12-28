@@ -1,6 +1,6 @@
 # Story 120-4b : écritures, plan comptable et avoirs (lot de 7 bugs simples)
 
-Status: draft
+Status: in-progress
 
 *Fiche rédigée le 2026-12-28 (Opus 5.6), équivalent de `bmad-create-story` sans interaction, code lu à `35b3704f0` (branche `epic/120-bugs`). Fichier d'epic : `_bmad-output/planning-artifacts/epic-120-bugs-vague-2.md`. Rien n'a été compilé ni exécuté à la rédaction : aucun test n'a été vu rouge. Release visée : v0.32.0 (provisoire). Aucune migration, aucun changement d'API, aucun calcul de TVA. Un seul fichier Rust de production (§ 6).*
 
@@ -30,7 +30,7 @@ Chemins : `R` = `frontend/src/routes/(app)` ; `F` = `frontend/src/lib/features` 
 | 5 | #2227 | P3 | `R/credit-notes/[id]/+page.svelte` |
 | 6 | #859 (avoir) | P3 | `crates/kesh-api/src/routes/credit_notes.rs` |
 
-**Modules touchés : cinq** (écritures, plan comptable, avoirs, factures pour un repli de texte au § 4, `kesh-api`), à la borne : rien ne s'y ajoute. L'éclatement bancaire change de comportement (§ 4) sans que son code change.
+**Modules touchés : cinq** (écritures, plan comptable, avoirs, factures pour un repli de texte au § 4, `kesh-api`), à la borne : rien ne s'y ajoute. L'éclatement bancaire, le prix unitaire d'une facture client et le montant en devise des soldes de départ changent de comportement (§ 4) sans que leur code change.
 
 ## § 1 — #2224 et #2231 : textes français en dur à la fiche d'une écriture
 
@@ -69,9 +69,9 @@ Les deux issues partagent les mêmes lignes : deux commits, #2224 (« Total ») 
 - À la fermeture, le focus revient au bouton d'origine. Si l'écriture supprimée ou le bouton n'est plus là, ne rien forcer.
 - Changer d'écriture (`loadEntry`) ferme les deux fenêtres, comme aujourd'hui.
 
-**Test rouge** (`journal-entry-page.test.ts`) : pour chaque fenêtre, Échap et la croix ferment sans appel au serveur ; pendant un envoi retenu, ni Échap ni un clic à côté ne ferment, et la croix n'est plus là ; le titre est bien le nom accessible. Les tests existants (`:449-632`, `:1748-1796`, `:1839`) lisent par `getByTestId` et `document` : le contenu passe dans un portail, adapter ceux qui lisent `container`.
+**Test rouge** (`journal-entry-page.test.ts`) : pour chaque fenêtre, Échap et la croix ferment sans appel au serveur ; pendant un envoi retenu, ni Échap ni un clic à côté ne ferment, et la croix n'est plus là ; témoin : hors envoi, le même clic à côté ferme (modèle : `EntryDocuments.test.ts`, « un clic à côté ») ; le titre est bien le nom accessible. Les tests existants (`:449-632`, `:1748-1796`, `:1839`) lisent par `getByTestId` et `document` : le contenu passe dans un portail, adapter ceux qui lisent `container`.
 
-**E2E** : relever les scénarios qui contre-passent ou suppriment ; les `data-testid` étant gardés, aucun changement n'est attendu.
+**E2E** : relever les scénarios qui contre-passent ou suppriment ; les `data-testid` sont gardés. Un seul scénario change : `theme-couleurs.spec.ts:129` visait la carte sous le voile (`[role="dialog"] > div`) ; il vise la fenêtre elle-même (revue P1, M1).
 
 **Manuel** : `conseils-d-utilisation-au-quotidien.tex:117` : retirer la parenthèse « une fenêtre faite à la main, comme celle d'annulation d'une écriture, le laisse atteignable tout de suite », qui devient fausse.
 
@@ -102,7 +102,7 @@ Le bouton reprend `journal-entries-retry` et `accounts-retry`. Vérifier au cata
 
 **Test rouge** (les deux tests de page) : lecture en échec, l'avis paraît et la liste reste ; *Réessayer* réussit, l'avis part et le bandeau (ou la devise) paraît. Témoin : une société sans verrou n'affiche rien.
 
-**Hors lot** : la fiche d'une écriture lit la société avec le même silence (`J:241-256`). Le bouton *Supprimer* d'une réévaluation y manque alors sans explication. À ouvrir en issue si l'orchestrateur ne la trouve pas déjà.
+**Aussi, depuis la revue P1 (L1)** : la fiche d'une écriture lisait la société avec le même silence (`J:241-256`), et le bouton *Supprimer* d'une réévaluation y manquait sans explication. Même avis, même *Réessayer*, mêmes clés.
 
 **Manuel** : `ecritures-comptables.tex`, au paragraphe du verrou de période : « Si Kesh ne peut pas lire ce réglage, la liste des écritures le dit et offre *Réessayer*. » `plan-comptable.tex`, § `sec:devise-compte` : la même phrase pour les champs de devise.
 
@@ -122,7 +122,7 @@ Le bouton reprend `journal-entries-retry` et `accounts-retry`. Vérifier au cata
   - relire de même tout `=== ''` ou `new Big(` posé sur un montant **saisi** dans le dossier et dans `JournalEntryForm.svelte`.
 - **À ne pas changer** : `isValidAmount` et `parseAmount` (`balance.ts:62`, `:69`), qui servent d'autres lecteurs et qu'un test fige ; `fx-lines.ts:376`, dont le montant vient du serveur.
 - Commentaires de `balance.ts` qui disent « aucun rognage » : à récrire.
-- **Portée** : la fonction sert aussi à l'assistant TVA, aux montants en devise, à la conversion et à l'éclatement d'une transaction bancaire (`TransactionSplitModal.svelte`). Ils acceptent désormais la même saisie ; c'est voulu, une seule règle.
+- **Portée** : la fonction sert aussi à l'assistant TVA, aux montants en devise, à la conversion et à l'éclatement d'une transaction bancaire (`TransactionSplitModal.svelte`). Elle sert encore au **prix unitaire d'une facture client** (`InvoiceForm.svelte:742`, `:1013`, `:1028`, `:1879`, `:2038-2051`, qui ne rognaient pas) et au montant en devise des soldes de départ (`opening-fx.ts:72`). Tous acceptent désormais la même saisie ; c'est voulu, une seule règle.
 - **L'éclatement bancaire** : garder son refus demanderait une garde de plus dans `lireMontant` (`TransactionSplitModal.svelte:150`) et une seconde règle au manuel. Il suit donc la règle commune, sans changement de code. Il envoie `value.toFixed(2)` : le montant envoyé est juste.
 
 **Messages.** Deux clés gagnent « sans espace entre les chiffres », après « chiffres » :
@@ -134,7 +134,7 @@ Le bouton reprend `journal-entries-retry` et `accounts-retry`. Vérifier au cata
 
 **Piège** : le repli français de la première clé est écrit à **quatre** endroits : `JournalEntryForm.svelte:1972`, `VatAssistant.svelte:544` et `:589`, et `lib/components/invoices/InvoiceForm.svelte:2059`. La garde des replis divergents exige qu'ils changent tous. Dans `InvoiceForm.svelte`, seul ce texte bouge ; l'Epic 70 et #1828 modifient ce fichier, le conflit éventuel est d'une ligne. La seconde clé : `fx-refusals.ts:122`.
 
-L'éclatement (`reconciliation-split-error-amount-unreadable`) dit « sans signe ni espace » : le message **reste**. Il ne paraît plus que pour une espace entre les chiffres, où il dit vrai.
+L'éclatement (`reconciliation-split-error-amount-unreadable`) dit « sans signe ni espace » : le message **reste**. Il paraît aussi pour un signe, une lettre ou seize chiffres ; pour une espace, seulement si elle est entre les chiffres, où il dit vrai.
 
 **Test rouge** (`balance.test.ts`) : « 1250 » bordé d'une espace, d'une insécable, d'une tabulation ou d'un retour à la ligne se lit 1250 ; « 1 234 » et sa variante insécable restent illisibles ; un champ d'espaces est vide, et sa ligne aussi.
 
@@ -143,7 +143,7 @@ L'éclatement (`reconciliation-split-error-amount-unreadable`) dit « sans signe
 - `balance.test.ts` : « 5 » précédé d'une espace (`:246`), « 5 » suivi d'un retour à la ligne (`:269`), « 1250 » précédé d'une espace (`:359`) ;
 - `TransactionSplitModal.test.ts:797-798` : « 70 » précédé, puis suivi d'une espace. « 1 200.50 » (`:799`) reste refusé et reprend le contrôle du texte « sans signe ni espace ».
 
-Un cas neuf à `fx-lines.test.ts` : pour un montant en devise bordé d'espaces, `foreignLineProblem` ne signale rien (rouge avant) et `lineToPayload` envoie « 12 ». Un cas de composant : l'écriture s'enregistre et le montant envoyé est « 1250 ».
+Un cas neuf à `fx-lines.test.ts` : pour un montant en devise bordé d'espaces, `foreignLineProblem` ne signale rien (rouge avant) et `lineToPayload` envoie « 12 ». Un cas à `unit-price.test.ts` : un prix bordé d'espaces part rogné et ne se signale pas. Un cas de composant : l'écriture s'enregistre et le montant envoyé est « 1250 ».
 
 **Manuel** : `ecritures-comptables.tex:21`, compléter « une espace entre les milliers n'est pas admise » par « ; les espaces avant et après le montant sont ignorées ». `reconciliation-bancaire.tex:275` : remplacer « sans signe ni espace, pas même en tête ou en fin de saisie » par « sans signe~; une espace entre les chiffres est refusée, celles d'avant et d'après sont ignorées ».
 
@@ -183,7 +183,7 @@ let locale = kesh_i18n::Locale::from(langue.as_str());
 1. Client en allemand : le texte du PDF porte « Gutschrift » et « Gutschriftnummer », pas « Avoir ».
 2. Client sans langue, documents de la société en italien : « Nota di credito ».
 3. Témoin : client et société en français, « Avoir ».
-4. Un refus reste en français : client en allemand, avoir dont une ligne est plus haute qu'une page (`INVOICE_TOO_MANY_LINES_FOR_PDF` ; montage de `invoice_validation_pdf_e2e.rs:366`). Un contact sans adresse n'est **pas** refusé pour un avoir, et un contact retiré ne prouverait rien de la langue.
+4. Un refus reste en français : client en allemand, avoir dont une ligne est plus haute qu'une page (`INVOICE_TOO_MANY_LINES_FOR_PDF` ; montage de `pdf_designation_of_45_rows_returns_400`, `invoice_pdf_e2e.rs:528`, par `seed_validated_invoice_with`, puis `avoir_de` : la route refuserait de valider un tel brouillon). C'est un témoin : vert avant comme après. Un contact sans adresse n'est **pas** refusé pour un avoir, et un contact retiré ne prouverait rien de la langue.
 
 **Références de rendu** : `pdf_avant_apres_e2e.rs` crée un contact sans langue ; ses empreintes ne bougent que si la société de test n'est pas en français. À vérifier d'abord. `credit_notes.rs` est cité dans `SOURCES_DU_RENDU`, qui ne sert qu'à la capture manuelle : **ne rien recapturer**. `rendu_avant_apres.rs` ne passe pas par cette route.
 
@@ -199,8 +199,8 @@ let locale = kesh_i18n::Locale::from(langue.as_str());
 ## Critères d'acceptation
 
 1. **AC-1 (#2224, #2231)** : dans les quatre langues, la fiche d'une écriture n'a plus de texte français en dur parmi les six relevés ; la ligne des sommes dit « Total » en allemand, non « Betrag ».
-2. **AC-2 (#1848)** : les deux fenêtres retiennent le focus, se ferment par Échap, la croix ou *Annuler*, et par aucun moyen pendant l'envoi.
-3. **AC-3 (#2134)** : une société non lue se dit sur les deux pages, avec *Réessayer* ; la liste reste affichée. Modifier un compte dans cet état ne change pas sa devise.
+2. **AC-2 (#1848)** : les deux fenêtres retiennent le focus, se ferment par Échap, la croix, un clic à côté ou *Annuler*, et par aucun moyen pendant l'envoi.
+3. **AC-3 (#2134)** : une société non lue se dit sur les deux pages et sur la fiche d'une écriture, avec *Réessayer* ; la liste ou la fiche reste affichée. En modification, le champ de date suit la borne de la fiche, *Réessayer* pendant la saisie compris. Modifier un compte dans cet état ne change pas sa devise.
 4. **AC-4 (#1213)** : les espaces avant et après un montant sont ignorées ; une espace au milieu est refusée, et le message le dit dans les quatre langues. L'éclatement bancaire suit la même règle, au code comme au manuel.
 5. **AC-5 (#2227)** : un prix unitaire à fraction de centime s'affiche avec ses quatre décimales.
 6. **AC-6 (#859)** : le PDF d'un avoir est dans la langue du client, à défaut celle des documents de la société. Aucun montant du PDF ne change.
@@ -230,15 +230,15 @@ let locale = kesh_i18n::Locale::from(langue.as_str());
 ## Notes de version (à reprendre au CHANGELOG)
 
 - Le PDF d'un avoir est dans la langue du client, à défaut celle des documents de la société, et non plus dans celle de l'installation. Un avoir déjà émis se retélécharge lui aussi dans cette langue ; aucun montant ne change (#859).
-- Un montant collé avec une espace avant ou après est accepté dans une écriture et dans l'éclatement d'une transaction bancaire ; une espace entre les chiffres reste refusée, et le message le dit (#1213).
-- Les écritures et le plan comptable disent quand les réglages de la société n'ont pas pu être lus, au lieu de cacher le verrou des livres ou les champs de devise (#2134).
+- Un montant collé avec une espace avant ou après est accepté dans une écriture, dans l'éclatement d'une transaction bancaire et au prix unitaire d'une facture client ; une espace entre les chiffres reste refusée, et le message le dit (#1213).
+- La liste des écritures, la fiche d'une écriture et le plan comptable disent quand les réglages de la société n'ont pas pu être lus, au lieu de cacher le verrou des livres ou les champs de devise (#2134).
 - Les fenêtres *Contre-passer* et *Supprimer* d'une écriture se ferment avec Échap et gardent le clavier (#1848).
 - Le détail d'un avoir montre un prix unitaire à fraction de centime avec ses quatre décimales (#2227).
 - La fiche d'une écriture est entièrement traduite (#2224, #2231).
 
 ## Angles morts assumés
 
-- § 4 : les autres champs de montant rognaient déjà la saisie ; leur message (`common-amount-unreadable`) ne parle pas de l'espace du milieu et ne change pas.
+- § 4 : les autres champs de montant (hors ceux que nomme la portée) rognaient déjà la saisie ; leur message (`common-amount-unreadable`) ne parle pas de l'espace du milieu et ne change pas.
 - § 5 : la quantité d'un avoir s'affiche déjà sans zéros inutiles ; rien à changer.
 - § 6 : le nom du fichier téléchargé reste « avoir-… » dans toutes les langues.
 - § 6 : un avoir déjà envoyé dans l'ancienne langue se retélécharge dans la nouvelle ; seul le texte diffère, aucun montant.
@@ -251,11 +251,61 @@ Aucune qui bloque. À faire par l'orchestrateur : ouvrir l'issue du courriel de 
 
 ### Agent Model Used
 
+Opus 5.6 (`claude-opus-5-6`), mode « écrire d'abord ».
+
 ### Debug Log References
+
+**Rien n'a été compilé ni exécuté** : ni test, ni `npm run check`, ni clippy, ni gate, ni E2E. Aucun rouge n'a été vu, aucun vert non plus. L'AC-7 (« vu rouge avant le correctif ») reste à prouver, en jouant chaque commit « Test : … » avant son correctif.
 
 ### Completion Notes List
 
+- Un commit de test puis un commit de correctif par issue : #2224, #2231, #1848, #2134, #1213, #2227, #859. Textes dans les quatre langues, manuel dans le même commit.
+- T1 à T3 écrites, non exécutées ; T4 et T5 écrites, `sitesTotal` = 6698 obtenu **par le calcul** (6687 + 11), à confirmer par le relevé de la garde ; T6, T8 et T9 à faire ; T7 : phrases écrites, `textes_coherents.rs` non lancé.
+- Écart (§ 3) : l'étiquette `sec:devise-compte` est dans `comptabilite-multi-devises.tex`, non dans `plan-comptable.tex`. La phrase y est.
+- Écart (§ 3) : `accounts-page.test.ts` simulait une société en échec ; il en rend une au franc seul, faute de quoi l'avis neuf ajouterait une alerte aux tests qui en cherchent une.
+- Écart (§ 1) : `i18nMsg` ne formate pas les nombres ; la précaution sur le numéro passé en chaîne est sans effet, et sans dommage.
+- Écart (§ 4) : le manuel de la facture (`facturation.tex`, prix d'une ligne) dit aussi que les espaces du bord sont ignorées ; la fiche ne le demandait pas.
+- Tests attendus verts avant comme après (témoins) : renommer un compte en devise sans la société, société sans verrou ou au franc seul, avoir en français, refus d'un avoir dans la langue de l'installation.
+- Revue P1 : la fiche d'une écriture dit elle aussi que la société n'a pas pu être lue (L1), avec son test et le manuel.
+
 ### File List
+
+- `crates/kesh-api/src/routes/credit_notes.rs`
+- `crates/kesh-api/tests/invoice_pdf_e2e.rs`
+- `crates/kesh-i18n/locales/de-CH/messages.ftl`
+- `crates/kesh-i18n/locales/en-CH/messages.ftl`
+- `crates/kesh-i18n/locales/fr-CH/messages.ftl`
+- `crates/kesh-i18n/locales/it-CH/messages.ftl`
+- `docs/manual/fr/chapitres/administration/configuration.tex`
+- `docs/manual/fr/chapitres/utilisateur/comptabilite-multi-devises.tex`
+- `docs/manual/fr/chapitres/utilisateur/conseils-d-utilisation-au-quotidien.tex`
+- `docs/manual/fr/chapitres/utilisateur/ecritures-comptables.tex`
+- `docs/manual/fr/chapitres/utilisateur/facturation.tex`
+- `docs/manual/fr/chapitres/utilisateur/premiers-pas.tex`
+- `docs/manual/fr/chapitres/utilisateur/reconciliation-bancaire.tex`
+- `frontend/src/lib/components/invoices/InvoiceForm.svelte`
+- `frontend/src/lib/components/ui/notice-inventory.test.ts`
+- `frontend/src/lib/features/invoices/unit-price.test.ts`
+- `frontend/src/lib/features/journal-entries/JournalEntryForm.create.test.ts`
+- `frontend/src/lib/features/journal-entries/JournalEntryForm.svelte`
+- `frontend/src/lib/features/journal-entries/VatAssistant.svelte`
+- `frontend/src/lib/features/journal-entries/balance.test.ts`
+- `frontend/src/lib/features/journal-entries/balance.ts`
+- `frontend/src/lib/features/journal-entries/fx-lines.test.ts`
+- `frontend/src/lib/features/journal-entries/fx-refusals.ts`
+- `frontend/src/lib/features/journal-entries/vat-lines.ts`
+- `frontend/src/lib/features/reconciliation/TransactionSplitModal.test.ts`
+- `frontend/src/lib/shared/i18n-keys.test.ts`
+- `frontend/src/routes/(app)/accounts/+page.svelte`
+- `frontend/src/routes/(app)/accounts/accounts-currency.test.ts`
+- `frontend/src/routes/(app)/accounts/accounts-page.test.ts`
+- `frontend/src/routes/(app)/credit-notes/[id]/+page.svelte`
+- `frontend/src/routes/(app)/credit-notes/[id]/credit-note-display-page.test.ts`
+- `frontend/src/routes/(app)/journal-entries/+page.svelte`
+- `frontend/src/routes/(app)/journal-entries/[id]/+page.svelte`
+- `frontend/src/routes/(app)/journal-entries/[id]/journal-entry-page.test.ts`
+- `frontend/src/routes/(app)/journal-entries/journal-entries-list-page.test.ts`
+- `frontend/tests/e2e/theme-couleurs.spec.ts`
 
 ## Change Log
 
@@ -263,3 +313,7 @@ Aucune qui bloque. À faire par l'orchestrateur : ouvrir l'issue du courriel de 
 |---|---|---|
 | 2026-12-28 | Opus 5.6 | Rédaction, prémisses lues au code (`35b3704f0`). Sept issues retenues : #1848, #2134, #2224, #2231, #2227, #1213, #859 (l'avoir seulement). Aucune déjà corrigée. Sorti du lot : le courriel de réinitialisation de #859, pour une issue à part. |
 | 2026-12-28 | Opus 5.6 | Validation, passe 1 (complète) : 0 CRITICAL, 0 HIGH, 2 MEDIUM, 7 LOW, tous remédiés après relecture au code : M1 (garde de fermeture sur `Dialog.Content`), M2 (l'éclatement bancaire suit la règle commune : tests inversés nommés, manuel corrigé), L1 et L2 (sites à ne pas changer), L3 (refus testé par une ligne trop haute), L4 (cinq modules), L5 (langue actuelle du client gardée, écrite au manuel), L6 (note de version), L7 (tests « n°12 »). |
+| 2026-12-28 | Opus 5.6 | Validation, passe 2 (ciblée sur la remédiation de la passe 1) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 4 LOW, validation terminée. Les quatre reportés à l'étape 0 du développement, relus au code : L1 (le prix unitaire d'une facture client suit la règle ; le relevé des appelants y ajoute le montant en devise des soldes de départ), L2 (montage du refus d'un avoir), L3 (quand paraît le message de l'éclatement), L4 (témoin du clic à côté, nommé dans l'AC-2). |
+| 2026-12-28 | Opus 5.6 | Développement, mode « écrire d'abord » : sept issues écrites, tests, textes et manuel compris. Rien n'est compilé ni exécuté ; rouges, verts, gates et recette visuelle à venir. |
+| 2026-12-28 | Opus 5.6 | Revue de code, passe 1 (complète) : 0 CRITICAL, 1 HIGH, 1 MEDIUM, 2 LOW, tous remédiés, sans compiler : H1 (le dialogue des justificatifs, perdu par le commit de #1848, est rétabli ; ce commit recomparé à la base, aucune autre perte), M1 (`theme-couleurs.spec.ts` vise la fenêtre), L1 (la société non lue se dit aussi sur la fiche d'une écriture), L2 (doublon retiré). |
+| 2026-12-28 | Opus 5.6 | Revue de code, passe 2 (ciblée) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 2 LOW, remédiés sans compiler : L1 (*Modifier* relit la société par la lecture de la page, seule source ; un échec se dit et garde la borne déjà lue, *Réessayer* met à jour la saisie ouverte), L2 (AC-3 et note de version nomment la fiche d'une écriture). |
