@@ -2627,6 +2627,7 @@ async fn download_source_document_404_410_and_idor(pool: MySqlPool) {
         "present.png",
     )
     .await;
+    poser_l_empreinte_reelle(&app, &pool, ok_id, "present.png").await;
     let r_ok = app
         .client
         .get(app.url(&format!(
@@ -2708,10 +2709,11 @@ async fn poser_l_empreinte_reelle(app: &TestApp, pool: &MySqlPool, id: i64, file
 
 /// Story 41-1 (#235, AC3, AC4, M2, M3) — les **deux** routes du document
 /// fournisseur (document à traiter et facture) portent
-/// `X-Content-Type-Options: nosniff`, et un document fournisseur **altéré** sur
-/// disque répond toujours `200` (aucun contrôle d'empreinte, limite T6).
+/// `X-Content-Type-Options: nosniff`. Story 120-7c (#2283) — intact, le document
+/// est rendu octet pour octet ; **altéré** sur disque, il n'est servi par
+/// aucune des deux : `410 SOURCE_DOCUMENT_GONE`.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
-async fn source_document_nosniff_sur_les_deux_routes_et_fichier_altere(pool: MySqlPool) {
+async fn source_document_nosniff_et_fichier_altere_refuse_sur_les_deux_routes(pool: MySqlPool) {
     let ctx = setup(&pool).await;
     let app = spawn_app(pool.clone(), 25 * 1024 * 1024).await;
 
@@ -2749,12 +2751,15 @@ async fn source_document_nosniff_sur_les_deux_routes_et_fichier_altere(pool: MyS
         "nosniff",
         "le document à traiter porte nosniff"
     );
+    assert_eq!(
+        r.bytes().await.unwrap().as_ref(),
+        std::fs::read(app.documents.join("a-traiter.png")).unwrap()
+    );
 
     // (b) Document d'une facture, rattaché : 200 + nosniff.
     let inv = invoice_without_document(&app, &ctx).await;
     let inv_id = inv["id"].as_i64().unwrap();
     let doc = staged_document(&app, &pool, &ctx, "joint.png").await;
-    poser_l_empreinte_reelle(&app, &pool, doc, "joint.png").await;
     let (s, b) = post_attach(&app, &ctx.jwt, inv_id, doc).await;
     assert_eq!(s, 200, "{b}");
     let r2 = app
@@ -2772,31 +2777,31 @@ async fn source_document_nosniff_sur_les_deux_routes_et_fichier_altere(pool: MyS
         "nosniff",
         "le document de la facture porte nosniff"
     );
+    assert_eq!(
+        r2.bytes().await.unwrap().as_ref(),
+        std::fs::read(app.documents.join("joint.png")).unwrap()
+    );
 
-    // (c) Fichier altéré sur disque : toujours 200 (pas de contrôle d'empreinte).
-    std::fs::write(
-        app.documents.join("joint.png"),
-        b"OCTETS ALTERES, PLUS LE DOCUMENT",
-    )
-    .unwrap();
-    let r3 = app
-        .client
-        .get(app.url(&format!(
-            "/api/v1/supplier-invoices/{inv_id}/source-document"
-        )))
-        .bearer_auth(&ctx.jwt)
-        .send()
-        .await
+    // (c) Fichiers altérés sur disque : aucune des deux routes ne les sert.
+    for (fichier, route) in [
+        (
+            "a-traiter.png",
+            format!("/api/v1/imported-supplier-invoices/{staged}/source-document"),
+        ),
+        (
+            "joint.png",
+            format!("/api/v1/supplier-invoices/{inv_id}/source-document"),
+        ),
+    ] {
+        std::fs::write(
+            app.documents.join(fichier),
+            b"OCTETS ALTERES, PLUS LE DOCUMENT",
+        )
         .unwrap();
-    assert_eq!(
-        r3.status(),
-        200,
-        "un document fournisseur altéré répond 200 (aucun contrôle d'empreinte)"
-    );
-    assert_eq!(
-        r3.bytes().await.unwrap().as_ref(),
-        b"OCTETS ALTERES, PLUS LE DOCUMENT"
-    );
+        let (statut, corps) = get_json(&app, &ctx.jwt, &route).await;
+        assert_eq!(statut, 410, "{route} sert un document altéré");
+        assert_eq!(corps["error"]["code"], "SOURCE_DOCUMENT_GONE", "{corps}");
+    }
 }
 
 // ============================================================
@@ -3579,10 +3584,15 @@ async fn invoice_document_status(app: &TestApp, jwt: &str, invoice: i64) -> u16 
         .as_u16()
 }
 
-/// Un document à traiter dont le fichier existe sous `KESH_DOCUMENTS_DIR`.
+/// Un document à traiter dont le fichier existe sous `KESH_DOCUMENTS_DIR`, avec
+/// son empreinte réelle (Story 120-7c : sans elle, il passerait pour altéré). Le
+/// nom du fichier suit les octets de l'image : l'empreinte est unique par
+/// société, et deux documents d'un même test se heurteraient.
 async fn staged_document(app: &TestApp, pool: &MySqlPool, ctx: &Ctx, file: &str) -> i64 {
-    std::fs::write(app.documents.join(file), blank_png()).unwrap();
-    seed_staging(
+    let mut octets = blank_png();
+    octets.extend_from_slice(file.as_bytes());
+    std::fs::write(app.documents.join(file), octets).unwrap();
+    let id = seed_staging(
         pool,
         ctx.seeded.company_id,
         "CHF",
@@ -3593,7 +3603,9 @@ async fn staged_document(app: &TestApp, pool: &MySqlPool, ctx: &Ctx, file: &str)
         "Joint SA",
         file,
     )
-    .await
+    .await;
+    poser_l_empreinte_reelle(app, pool, id, file).await;
+    id
 }
 
 /// Une facture fournisseur validée (`open`), créée par l'API (sans document) —
