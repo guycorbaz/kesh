@@ -15,12 +15,17 @@ Mettre Kesh à jour, c'est remplacer son image Docker par une version plus réce
 
 \keshmiseenoeuvre
 
+Faites les quatre parties dans l'ordre.
+
 \Needspace{5\baselineskip}
 \noindent\textbf{Se préparer}
 
 \begin{keshetapes}
     \item Notez la version en service. Elle s'affiche au bas de l'écran de Kesh.
-    \item Lisez les notes de toutes les versions que vous franchissez, à l'adresse \keshpath{https://github.com/guycorbaz/kesh/releases}. % R2550
+    \item Lisez les notes de toutes les versions que vous franchissez, à cette adresse~: % R2550
+\begin{lstlisting}
+https://github.com/guycorbaz/kesh/releases
+\end{lstlisting}
     \item Relevez les gestes que ces versions demandent (\S\ref{sec:chaque-version}). % R2551
     \item Demandez aux utilisateurs d'enregistrer leur travail et de fermer Kesh.
 \end{keshetapes}
@@ -223,7 +228,7 @@ Seule la \textbf{dernière version} de Kesh reçoit des corrections. Aucune corr
 \keshmiseenoeuvre
 
 \begin{keshetapes}
-    \item Cherchez la date de votre version à l'adresse \keshpath{https://github.com/guycorbaz/kesh/releases}.
+    \item Cherchez la date de votre version sur GitHub, à la page des versions (\S\ref{sec:mettre-a-jour}).
     \item Si elle a moins de six mois, mettez à jour directement (\S\ref{sec:mettre-a-jour}).
     \item Sinon, montez d'abord vers la version intermédiaire que nomment les notes de la dernière version. % R2587
     \item Contrôlez Kesh, prenez une nouvelle sauvegarde complète, puis montez vers la dernière version.
@@ -249,7 +254,10 @@ Choisissez l'un des deux moyens~:
 
 \begin{itemize}
     \item sur GitHub, ouvrez le dépôt \texttt{guycorbaz/kesh}, puis \emph{Watch} → \emph{Custom} → \emph{Releases}~; % R2590
-    \item dans un lecteur de flux, abonnez-vous à \keshpath{https://github.com/guycorbaz/kesh/releases.atom}. % R2590
+    \item ou abonnez un lecteur de flux à cette adresse~: % R2590
+\begin{lstlisting}
+https://github.com/guycorbaz/kesh/releases.atom
+\end{lstlisting}
 \end{itemize}
 
 \keshregles
@@ -353,9 +361,11 @@ Si le journal d'audit porte \emph{Réparation de l'installation}~:
 
 \keshconcept
 
-Cette section vaut avec \keshpath{docker-compose.yml}. MariaDB ne lit \texttt{MARIADB\_ROOT\_PASSWORD} et \texttt{MARIADB\_PASSWORD} qu'à la création de la base. Le mot de passe se change donc \textbf{dans la base d'abord}, puis dans \keshpath{.env}. Dans l'ordre inverse, Kesh ne se connecte plus (erreur 1045). % R2610
+Cette section vaut avec \keshpath{docker-compose.yml}. MariaDB ne lit \texttt{MARIADB\_\allowbreak ROOT\_\allowbreak PASSWORD} et \texttt{MARIADB\_\allowbreak PASSWORD} qu'à la création de la base. Le mot de passe se change donc \textbf{dans la base d'abord}, puis dans \keshpath{.env}. Dans l'ordre inverse, Kesh ne se connecte plus (erreur 1045). % R2610
 
 \keshmiseenoeuvre
+
+Changez les mots de passe, puis contrôlez aussitôt.
 
 \Needspace{5\baselineskip}
 \noindent\textbf{Changer les mots de passe}
@@ -457,8 +467,8 @@ Chaque section « Passer à la… » dit ce qu'une version change pour vous et l
 \begin{itemize}
     \item « Appliquez d'abord les sections suivantes » vise les gestes de ces sections. Vous n'installez pas chaque version l'une après l'autre. % R2551
     \item Si une seule des versions franchies porte une migration, la sauvegarde complète est obligatoire. Le retour passe par elle (\S\ref{sec:revenir-version-precedente}). % R2557
-    \item De la 0.21.0 à la 0.31.0, aucune version n'exige un nouveau compose ni une nouvelle variable de \keshpath{.env}. % R2619
-    \item Aucune de ces versions ne modifie une facture validée, un avoir ni un PDF déjà figé. % R2620
+    \item Une version qui exige un nouveau compose ou une nouvelle variable de \keshpath{.env} le dit dans sa section. Aucune des sections ci-dessous n'en exige. % R2619
+    \item Aucune version ci-dessous ne modifie une facture validée, un avoir ni un PDF déjà figé. % R2620
     \item Si un programme se sert de l'API, lisez l'avis en tête des notes de chaque version. Le détail est dans \texttt{docs/api-external.md}. Les sections ne donnent que l'essentiel. % R2621
 \end{itemize}
 
@@ -570,7 +580,7 @@ La 0.25.0 porte \textbf{une migration}~: prenez la sauvegarde complète avant la
     \item \textbf{Après la mise à jour}, Kesh traite comme téléchargés tous les lots de paiement déjà créés. Pour payer leurs factures par un autre lot, un administrateur les libère d'abord. % R2647
     \item Si vos rappels portent des frais, vérifiez que leur compte de produit est désigné (\S\ref{sec:dunning-fee-account-admin}). Sinon, ramenez les frais à 0.00. % R2648
     \item Si vous avez désactivé un taux de TVA, relisez le taux de vos articles. Un article enregistré depuis a pu en recevoir un autre. % R2649
-    \item \textbf{Pour les intégrations.} L'annulation d'un lot téléchargé est refusée. Le premier téléchargement fige le fichier, même par une clé en lecture. Une facture retenue par un lot est refusée dans un autre. % R2650
+    \item \textbf{Pour les intégrations.} L'annulation ordinaire d'un lot téléchargé est refusée. Le premier téléchargement fige le fichier, même par une clé en lecture. Une facture retenue par un lot est refusée dans un autre. % R2650
 \end{itemize}
 
 \fussy
@@ -665,7 +675,9 @@ Vous montez directement vers la version voulue, en une seule mise à jour. Vous 
 \begin{keshrefus}
     0.13.0 & les anciens compose ouvrent la base au réseau et ne transmettent pas tous les réglages & Suivez toute la \S\ref{sec:maj-0-13}. % R2668
     \\
-    0.15.0 & Kesh écrira chaque jour une sauvegarde complète, et en gardera sept & Vérifiez la place du disque. Sinon, réglez ces sauvegardes après la mise à jour (\S\ref{sec:sauvegarde-automatique}). % R2669
+    0.13.1, sur Synology & l'ancien \keshpath{kesh-restore.sh} pouvait recharger la base pendant que Kesh tourne & Téléchargez de nouveau ce script (\S\ref{sec:backup-dsm}). % R2683
+    \\
+    0.15.0 & Kesh écrira chaque jour une sauvegarde complète, et en gardera sept. La première suit le démarrage de cinq minutes & Vérifiez que le disque a la place de sept sauvegardes. Sinon, réglez-les aussitôt après la mise à jour (\S\ref{sec:sauvegarde-automatique}). % R2669
     \\
     0.15.0, avec un proxy devant Kesh & une sauvegarde de 2048~Mio doit pouvoir s'importer & Relevez la taille et les délais admis par le proxy (\S\ref{sec:reverse-proxy}). % R2670
     \\
@@ -677,7 +689,7 @@ Vous montez directement vers la version voulue, en une seule mise à jour. Vous 
     \\
     0.20.0 & les anciens compose ne transmettent pas les réglages PayPal et Stripe & Si vous voulez ces téléchargements, reprenez le compose fourni (\S\ref{sec:paypal-api}, \S\ref{sec:stripe-api}). % R2674
     \\
-    0.20.0, avec un script qui lit un export & l'export global a gagné des colonnes et passe à quatre décimales. Les exports de rapports sont groupés & Adaptez le script d'après les notes de version. % R2675
+    0.21.0, avec un programme qui emploie l'API ou lit un export & plusieurs appels sont désormais refusés, et des exports ont gagné des colonnes & Lisez le paragraphe des intégrations dans les notes de chaque version franchie, et adaptez le programme. % R2675
     \\
 \end{keshrefus}}
 
@@ -694,7 +706,7 @@ Vous montez directement vers la version voulue, en une seule mise à jour. Vous 
     \\
     0.10.0 & deux numéros de client peuvent désormais compter pour le même & Si un bandeau le signale, suivez la \S\ref{sec:depannage-numeros-client}. % R2679
     \\
-    0.13.1, avec un profil CSV à deux colonnes, débit et crédit & Kesh suppose que votre banque écrit ses débits sans signe & Si elle les écrit avec un signe moins, réglez-le dans \emph{Administration → Profils bancaires}. Sinon, l'import est refusé. % R2680
+    0.13.1, avec un profil CSV à deux colonnes, débit et crédit & Kesh suppose que votre banque écrit ses débits sans signe & Si elle les écrit avec un signe moins, comme UBS, réglez-le dans \emph{Administration → Profils bancaires}. Sans ce réglage, l'import est refusé. % R2680
     \\
     0.13.1, avec un tel profil et des débits écrits avec un signe moins & les relevés déjà importés portent des dépenses comme des recettes & Supprimez ces imports, puis refaites-les une fois le profil réglé. % R2681
     \\
@@ -707,6 +719,8 @@ Vous montez directement vers la version voulue, en une seule mise à jour. Vous 
     0.17.3 & la session se ferme après 60~minutes sans activité & Réglez cette durée dans \emph{Administration → Paramètres}, section \emph{Session} (\S\ref{sec:duree-inactivite}). % R2685
     \\
     0.17.4 & Kesh ne reconnaît plus les anciennes sessions & Chaque utilisateur se reconnecte une fois. % R2686
+    \\
+    0.17.4 & Kesh contrôle le pays d'une adresse & Si \emph{Paramètres → Organisation} signale l'adresse de la société, corrigez-la~: sans cela, aucune QR-facture. % R2692
     \\
     0.17.4, avec des règles d'affectation \emph{Contrepartie exacte} & Kesh lit désormais en entier les noms qui contiennent « \& ». Une règle écrite sur un nom coupé ne le reconnaît plus & Corrigez le nom dans la règle. % R2687
     \\
@@ -722,10 +736,9 @@ Vous montez directement vers la version voulue, en une seule mise à jour. Vous 
 
 \begin{itemize}
     \item Kesh ne corrige pas les transactions déjà importées. Un import ne se supprime que si aucune de ses transactions n'est rapprochée. Annulez d'abord ces rapprochements (manuel utilisateur, \emph{Supprimer un import}). % R2691
-    \item Les écritures déjà passées ne changent pas, ni leur date, ni leur libellé. % R2692
-    \item Les versions 0.17.0 et 0.17.6 relèvent la version minimale que la base exige. Une version plus ancienne refuse cette base et ses sauvegardes. % R2693
+    \item Un fichier \texttt{.keshbackup} d'avant la 0.16.0 ne s'importe pas dans la dernière version. Il se restaure dans la version qui l'a écrit, que vous mettez ensuite à jour. % R2693
     \item Une base, une copie ou un fichier \texttt{.keshbackup} d'avant la 0.17.4 contient des jetons de session lisibles. Gardez-les comme des secrets. % R2694
-    \item Avant de remettre la 0.17.3 à la place de la 0.17.4, arrêtez Kesh et videz la table \texttt{refresh\_tokens}. Sinon, une copie de la base ouvrirait une session. % R2695
+    \item Avant de remettre la 0.17.3 à la place de la 0.17.4, arrêtez Kesh et lancez \texttt{DELETE FROM refresh\_\allowbreak tokens;} dans sa base. Sinon, une copie de la base ouvrirait une session. % R2695
 \end{itemize}
 
 %%── 12 ──
@@ -734,7 +747,7 @@ Vous montez directement vers la version voulue, en une seule mise à jour. Vous 
 
 \keshconcept
 
-Cette section vaut si vous partez d'une version antérieure à la 0.13.0. Les anciens compose ont trois défauts. Ils ouvrent la base au réseau. Ils posent des mots de passe publiés. Ils ne transmettent pas tous vos réglages à Kesh. La nouvelle image n'y change rien. Il faut remplacer le compose. % R2668
+Cette section vaut si vous partez d'une version antérieure à la 0.13.0. Les anciens compose ouvrent la base au réseau et posent des mots de passe publiés. Ils ne transmettent pas non plus tous vos réglages à Kesh. La nouvelle image n'y change rien~: il faut remplacer le compose. % R2668
 
 \keshmiseenoeuvre
 
@@ -780,7 +793,8 @@ docker compose up -d
     \item \keshAttention\ Écrire un mot de passe neuf dans \keshpath{.env} ne change pas celui de la base. Même un texte entre chevrons, s'il a servi à la créer, y reste valable. % R2697
     \item Si la recherche affiche \texttt{KESH\_JWT\_SECRET}, générez un secret (\S\ref{sec:poser-secrets}). Chaque utilisateur se reconnecte. Si elle affiche \texttt{KESH\_ADMIN\_PASSWORD}, retirez la ligne. % R2699
     \item Relisez vous-même la ligne \texttt{MARIADB\_ROOT\_PASSWORD}~: rien ne signale une valeur de gabarit. % R2699
-    \item Le port 3306 de MariaDB n'est plus ouvert. Un outil de la machine passe par \keshcommand{docker compose exec mariadb}. % R2668
+    \item Pour revenir à une version antérieure à la 0.13.0, restaurez la base, mais gardez le nouveau compose. N'y changez que le numéro de version~: l'ancien rouvrirait la base au réseau. % R2668
+    \item Le port 3306 de MariaDB n'est plus ouvert. Un outil de la machine doit passer par le conteneur~: \keshcommand{docker compose exec mariadb}. % R2668
     \item Si Kesh ne démarre pas, la \S\ref{sec:refus-demarrage} explique chaque refus.
 \end{itemize}
 
