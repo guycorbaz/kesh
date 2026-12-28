@@ -204,9 +204,9 @@ La TVA ne se touche pas pendant que le contributeur y travaille (consigne du Pro
 ## Tâches
 
 - [x] 0. Rejouer les prémisses et les lignes citées.
-- [ ] 1. (écrit ; rouges et verts à montrer) § 2, puis § 1, § 3 et § 4 : test rouge, correctif, manuel, un commit chacun.
+- [x] 1. § 2, puis § 1, § 3 et § 4 : test rouge, correctif, manuel, un commit chacun.
 - [x] 2. Greper chaque symptôme : autre lecture de fichier sans contrôle d'empreinte, autre effacement d'une copie sans contrôle de l'archive, autre message qui ordonne à tous (celui de la pièce de TVA excepté, voir « Hors périmètre »).
-- [ ] 3. (guide et manuel écrits ; `sitesTotal` relevé hors de la garde, à confirmer par elle) Compteurs recomptés depuis la source ; guide de l'API et manuel.
+- [x] 3. Compteurs recomptés depuis la source ; guide de l'API et manuel.
 - [ ] 4. Recette visuelle, base de démonstration, captures hors du dépôt : avis du document altéré, page d'une écriture d'achat.
 - [ ] 5. Gate complet et E2E complet à la clôture.
 
@@ -237,7 +237,7 @@ Aucune.
 
 ## Dev Agent Record
 
-**État au 2026-12-28 : code, tests, textes, guide et manuel écrits, rien de compilé ni d'exécuté** (mode « écrire d'abord »). Aucun rouge ni aucun vert n'a été observé. Seul contrôle joué : `rustfmt` sur les fichiers Rust touchés. Par section, un commit de test, puis un commit de correctif ; ordre : § 2, § 1, § 3, § 4.
+**État au 2026-12-28 : écrit d'abord sans compiler, puis compilé et joué** (résultats ci-dessous). Par section, un commit de test, puis un commit de correctif ; ordre : § 2, § 1, § 3, § 4.
 
 **Prémisses rejouées au code, après la 120-7a** : toutes tiennent, sauf celle du manuel au § 3 (ci-dessous).
 
@@ -247,7 +247,7 @@ Aucune.
 - § 1, manuel : la fin de phrase du LOW 2 sur le doublon n'est pas reprise ; le paragraphe *Retirer de la liste*, juste dessous, le dit déjà.
 - § 4 : une assertion de plus sur `error-journal-entry-document-gone` (`journal_entry_attachments_e2e.rs`), qui n'avait pas de test.
 
-**Remédiation de la revue P1 (M1, L1 à L5), écrite sans compilation.**
+**Remédiations des revues P1 à P4.**
 - M1 : une seule synchronisation, dont le résultat est gardé (`store_document_synchronise`, ajoutée aux deux gardes d'inventaire des écrivains) ; une seule fonction efface un fichier importé (`ranger_apres_import`), pour les trois issues.
 - Une erreur « non pris en charge » n'est pas une panne : `synchronisation_non_prise_en_charge` classe l'erreur, l'effacement reste normal.
 - Revue P2, M1 : le doublon d'un document dont la copie archivée manque ou est altérée porte aussi `keepFile` ; l'écran dit de garder le fichier et comment rétablir. Pas de réparation d'office. L1 : la panne se journalise dès qu'elle est connue (`synchronisation_en_panne`), sans test propre.
@@ -262,12 +262,15 @@ Aucune.
 - Effacement : `remove_inbox_file` n'a plus qu'un appel, dans `ranger_apres_import` (deux avant la revue P1).
 - Message qui ordonne à tous : aucun autre, hors celui de la pièce de TVA. `reports-nav-documents-original-missing` a déjà sa variante de lecture (`entry-documents.ts:219`) ; `error-invoice-pdf-integrity` ne sort que du refigeage, réservé à l'Administrateur.
 
-**Reste à prouver, à la compilation.**
-- Le rouge de chaque commit de test, puis le vert.
-- `sitesTotal` (`i18n-keys.test.ts`) : 6688, compté par l'extracteur du dépôt joué à part (il rend aussi 6687 sur la base) ; la garde doit le confirmer.
-- Mutations : l'appel de `restore_document` retiré ; `store_document` à sa place (test `.jpeg` / `.jpg`) ; l'erreur avalée au lieu de `dispose_failed` ; la comparaison d'empreinte retirée de `serve_document`.
-- `clippy`, `check`, `lint-i18n-ownership`, Vitest entier, `build`, gardes de textes, E2E (`supplier-documents.spec.ts`), captures (tâche 4), gate complet.
-- Non testables : la synchronisation du dossier après réparation (coupure de courant), les lignes du journal du serveur.
+**Compilé et joué sur le serveur d'exécution** (tête `970606e42`, périmètre : les binaires nommés).
+- Rouges vus sur chaque commit de test, pour la raison attendue. Celui des dossiers communs est un défaut de compilation : sa fonction n'existait pas encore.
+- Verts : `kesh-api` (`--lib`, `inbox_import_e2e`, `demarrage_dossiers`, `demarrage_mariadb`, les deux binaires de PDF de facture, `journal_entry_attachments_e2e`) ; gardes de textes et du manuel ; `fmt` ; `clippy -p kesh-api --all-targets` ; `lint-i18n-ownership` ; les quatre fichiers Vitest touchés.
+- Quinze mutations, jouées par groupes de tests disjoints, toutes tuées : synchronisation ignorée ; EINVAL tenu pour une panne ; toute erreur tolérée ; empreinte ignorée ; `restore_document` retiré, puis remplacé par `store_document` ; erreur de réparation avalée ; `keepFile` retiré, côté serveur et côté écran ; doublon muet ; document altéré servi ; dossiers comparés par leur texte ; `failed/` admis ; contrôle retiré de `main.rs` ; avertissement de l'écran retiré.
+- Vitest entier : deux gardes d'inventaire rougies par la story, recomptées ensuite (631 clés du domaine, trois lectures de `movedTo` inscrites).
+
+**Reste à prouver.**
+- `build`, E2E (`supplier-documents.spec.ts`), captures (tâche 4), gate complet.
+- Non testables : une coupure de courant, les lignes du journal du serveur, deux montages d'un même dossier.
 
 ## Change Log
 
@@ -278,3 +281,4 @@ Aucune.
 - 2026-12-28 : revue de code P2 (0/0/1/4), remédiation écrite, sans compilation : M1 (doublon d'un document abîmé : garder le fichier), L1 à L4.
 - 2026-12-28 : revue de code P3, ciblée (0/0/0/3), les trois LOW corrigés, sans compilation : fichier illisible à garder, document à joindre de nouveau, phrase du manuel sur `failed/`.
 - 2026-12-28 : revue de code P4, ciblée (Haiku, 0/0/0/3), boucle terminée. L-a : angle mort écrit. L-b : troisième cas nommé au guide de l'API. L-c, sans suite : ce fichier a été lu et importé, il est donc sain.
+- 2026-12-28 : compilé et joué sur le serveur ; deux gardes d'inventaire du frontend recomptées. Aucun code de production changé depuis la passe P4.

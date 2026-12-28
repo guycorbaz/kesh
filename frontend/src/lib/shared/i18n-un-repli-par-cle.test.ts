@@ -385,7 +385,9 @@ const PREFIXES = [
 // Story 41-7 (#235) : les neuf clés de l'aperçu PDF ; 611 + 9 = **620**, relevé par la garde.
 // Réunion de la v0.31.0 (612) et des Epics 41, 86, 87 et 115 (620) : les deux côtés gardés ; **628**, relevé par la
 // garde (« expected 628 to be +0 »).
-const CLES_RELEVEES = 628;
+// Story 120-7c : **631**, relevé par la garde (« expected 631 to be 628 ») — trois clés du rapport d'import, qui disent de
+// garder le fichier déposé.
+const CLES_RELEVEES = 631;
 
 /** Relève, pour chaque clé du domaine, l'ensemble de ses replis littéraux distincts. */
 function replisParCle(): Map<string, Map<string, string[]>> {
