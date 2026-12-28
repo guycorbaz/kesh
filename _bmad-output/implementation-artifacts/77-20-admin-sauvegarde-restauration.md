@@ -131,6 +131,8 @@ marqueur `R` : aucune plage ne leur est attribuée.
 
 - `<autre support>` n'est pas contrôlé par `mountpoint` à la restauration, le texte demande de vérifier le montage : le geste est manuel, et ce peut être un partage ou un sous-dossier.
 - `kesh-backup.sh` ne cherche pas la ligne `-- Dump completed` ; `pipefail` couvre les pannes ordinaires (revue, LOW 8).
+- Solde (escompte, perte) ou avoir écrit sans code sur une ancienne facture client à plusieurs taux : le recodage ne suffit pas et aucun geste n'a été joué.
+  Le manuel renvoie à la fiduciaire avant de déposer (revue P8, M1).
 - `README.md` et le site disent encore « faites une sauvegarde complète » avant une mise à jour : texte de l'avis, hors du périmètre.
 
 ## Retiré
@@ -198,3 +200,9 @@ actuel, Kesh arrêté. **Le script `kesh-backup.sh` a changé** : qui l'emploie 
   acquisition (`genre_compatible` la refuse) : le texte renvoie à « Choisir la correction », dont le retour en brouillon écrit une base par (compte, code)
   (`PartsDuPied::bases`) et la dette d'acquisition (`assembler_ecriture_achat`). Tests sur cet arbre :
   164 verts sur 164 ; composition : 180 et 436 pages, aucune référence indéfinie ; section relue à l'image. Dernière passe ciblée à suivre.
+- 2026-12-28 : P8 ciblée (Sonnet) 0/0/1/2, **boucle close au plafond de huit passes**. Prémisse du M1 vraie à v0.28.0 (`write_off_journal_lines_with_vat` : une seule
+  ligne de nature, sans code, pour tous les taux). Il est résolu par retrait de la consigne de recodage pour ce cas, sans marche à suivre neuve ; aucune passe ne
+  relit ce retrait, l'orchestrateur le contrôle au code. Les deux LOW sont corrigés.
+  **Tendance, relue aux verdicts des huit rapports** (CRITICAL/HIGH/MEDIUM/LOW) : P1 0/2/5/11, P2 0/0/2/5, P3 0/0/0/4 ; puis, sur le report de la 0.32.0, P4 0/0/5/6,
+  P5 0/0/4/4, P6 0/1/0/2, P7 0/0/1/4, P8 0/0/1/2. Tests sur cet arbre : 164 verts sur 164 ;
+  composition : 180 et 436 pages, aucune référence indéfinie ; section relue à l'image. Ni gate complet ni E2E : à la release.
