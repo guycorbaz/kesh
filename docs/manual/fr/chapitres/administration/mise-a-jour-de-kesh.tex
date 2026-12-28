@@ -539,7 +539,7 @@ Ce tableau dit, pour chaque réglage d'une année, quelles factures corriger. Ke
 \begin{tabular}{p{0.30\textwidth}p{0.30\textwidth}p{0.28\textwidth}}
 \textbf{Réglage de l'année} & \textbf{Ce que Kesh fait} & \textbf{À corriger} \\
 \hline
-méthode effective, contre-prestations convenues & factures sans code jusqu'à la 0.28.0 & les factures validées avant la 0.29.0 et pas encore recodées, par \emph{Recoder la TVA} \\
+méthode effective, contre-prestations convenues & factures sans code jusqu'à la 0.28.0 & les factures validées avant la 0.29.0, ou avant le réglage de l'année, et pas encore recodées, par \emph{Recoder la TVA} \\
 méthode effective, contre-prestations reçues & factures sans code jusqu'à la 0.31.0 & les factures client et fournisseur, acquisitions et TVA d'importation comprises \\
 taux de la dette fiscale nette, contre-prestations convenues & factures sans code jusqu'à la 0.31.0 & les factures client et les acquisitions~; un achat ordinaire n'entre jamais au décompte \\
 taux de la dette fiscale nette, contre-prestations reçues & aucun décompte & rien \\
@@ -547,7 +547,16 @@ taux forfaitaire & aucun décompte & rien \\
 \end{tabular}
 \end{center}
 
-Le cas de la première ligne se traite au manuel utilisateur (\emph{Recoder la TVA des écritures existantes}). La liste du \emph{Décompte TVA} ne montre pas ces factures~; la concordance montre leur TVA. Le reste de cette section vaut pour les autres lignes.
+Le cas de la première ligne se traite au manuel utilisateur (\emph{Recoder la TVA des écritures existantes}), avant de déposer le décompte. Recodez aussi les avoirs, les escomptes et les pertes écrits sans code. La liste du \emph{Décompte TVA} ne montre pas ces factures~; la concordance montre leur TVA, mais ni une vente sans TVA ni une acquisition.
+
+Le recodage ne suffit pas dans deux cas~:
+\begin{itemize}
+    \item une facture client, ou son avoir, dont des lignes de taux différents vont au même compte de produit~;
+    \item une acquisition.
+\end{itemize}
+Ne les recodez pas~: suivez \emph{Choisir la correction}, ci-dessous. S'il faut une écriture, datez-la comme la pièce, avec une ligne de produit et une ligne de TVA par taux.
+
+Pour tout le reste, cette section ne vaut que pour les autres lignes du tableau.
 
 Après une année au taux de la dette fiscale nette ou au taux forfaitaire, Kesh ne corrige pas un changement de mode ou de méthode. Voyez avec votre fiduciaire la TVA des factures encore ouvertes.
 

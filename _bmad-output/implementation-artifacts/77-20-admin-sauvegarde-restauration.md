@@ -194,3 +194,7 @@ actuel, Kesh arrêté. **Le script `kesh-backup.sh` a changé** : qui l'emploie 
   y sont sans code, et se recodent (`vat_recoding.rs`, `raison_d_ecriture` : seuls le mode reçu et la TDFN refusent). Les deux « rien » restants tiennent : aucune
   version ne sert ces décomptes depuis la 0.27.0, la première à les tirer du grand livre. Tests sur cet arbre : 164 verts sur 164 ; composition : 180 et
   436 pages, aucune référence indéfinie ; tableau relu à l'image. Passe ciblée à suivre.
+- 2026-12-28 : P7 ciblée (Opus) 0/0/1/4, tout corrigé. Le recodage ne suffit pas à une vente de plusieurs taux sur un compte (v0.28.0 `ht_by_account`), ni à une
+  acquisition (`genre_compatible` la refuse) : le texte renvoie à « Choisir la correction », dont le retour en brouillon écrit une base par (compte, code)
+  (`PartsDuPied::bases`) et la dette d'acquisition (`assembler_ecriture_achat`). Tests sur cet arbre :
+  164 verts sur 164 ; composition : 180 et 436 pages, aucune référence indéfinie ; section relue à l'image. Dernière passe ciblée à suivre.
