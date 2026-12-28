@@ -1951,3 +1951,91 @@ describe('SupplierInvoiceForm — table A (Story 48-12b)', () => {
 		expect(notifyWarning).toHaveBeenCalledWith('Lecture du QR ignorée : le formulaire n’était plus en saisie.');
 	});
 });
+
+describe('SupplierInvoiceForm — un refus de montant ne part qu’à la saisie en cause (#1214)', () => {
+	const NON_AU_CENTIME =
+		'Une ligne n’est pas au centime : saisissez-la au montant facturé par le fournisseur, au centime.';
+
+	type Rendu = ReturnType<typeof renderForm>;
+
+	/** Le champ `testid` de la ligne de rang `i` (0 = la première). */
+	const champ = (r: Rendu, i: number, testid: string) =>
+		r.getAllByTestId('supplier-invoice-line')[i].querySelector(`[data-testid="${testid}"]`) as HTMLInputElement;
+	const saisir = (el: HTMLElement, value: string) => fireEvent.input(el, { target: { value } });
+	const refus = (r: Rendu) => r.queryByTestId('supplier-invoice-form-error')?.textContent?.trim() ?? null;
+
+	/** Deux lignes complètes, la première à 10.00, la seconde au prix `prix2`. */
+	async function deuxLignes(prix2: string) {
+		const r = renderForm({ document: null });
+		await selectSupplier(r.container, '1');
+		await fillLine(r.container, '10.00');
+		await fireEvent.click(r.getByTestId('supplier-invoice-add-line'));
+		await saisir(champ(r, 1, 'supplier-invoice-line-desc'), 'Seconde');
+		await saisir(champ(r, 1, 'supplier-invoice-line-unit-price'), prix2);
+		const compte = champ(r, 1, 'supplier-invoice-line-account') as unknown as HTMLSelectElement;
+		compte.value = '40';
+		await fireEvent.change(compte);
+		return r;
+	}
+
+	async function envoyer(r: Rendu) {
+		await fireEvent.click(r.getByTestId('supplier-invoice-submit'));
+		await tick();
+	}
+
+	it('la frappe au prix de la ligne 1 garde le refus de la ligne 2, celle au prix de la ligne 2 le retire', async () => {
+		const r = await deuxLignes('1.250');
+		await envoyer(r);
+		expect(refus(r)).toContain('Ligne 2 : prix unitaire ambigu');
+		await saisir(champ(r, 0, 'supplier-invoice-line-unit-price'), '11.00');
+		expect(refus(r)).toContain('Ligne 2 : prix unitaire ambigu');
+		await saisir(champ(r, 1, 'supplier-invoice-line-unit-price'), '12.00');
+		expect(refus(r)).toBeNull();
+	});
+
+	it('montant attendu et ligne ne s’effacent pas l’un l’autre', async () => {
+		const r = await deuxLignes('1.250');
+		await envoyer(r);
+		await saisir(r.getByTestId('supplier-invoice-expected-amount'), '12.00');
+		expect(refus(r)).toContain('Ligne 2 : prix unitaire ambigu');
+
+		await saisir(champ(r, 1, 'supplier-invoice-line-unit-price'), '12.00');
+		await saisir(r.getByTestId('supplier-invoice-expected-amount'), '1.250');
+		await envoyer(r);
+		const refusAttendu = refus(r);
+		expect(refusAttendu).not.toBeNull();
+		await saisir(champ(r, 1, 'supplier-invoice-line-unit-price'), '13.00');
+		expect(refus(r)).toBe(refusAttendu);
+		await saisir(r.getByTestId('supplier-invoice-expected-amount'), '25.00');
+		expect(refus(r)).toBeNull();
+	});
+
+	it('la quantité de la ligne fautive retire le refus « pas au centime », celle d’une autre non', async () => {
+		const r = await deuxLignes('33.3333');
+		await saisir(champ(r, 1, 'supplier-invoice-line-qty'), '3');
+		await envoyer(r);
+		expect(refus(r)).toBe(NON_AU_CENTIME);
+		await saisir(champ(r, 0, 'supplier-invoice-line-qty'), '2');
+		expect(refus(r)).toBe(NON_AU_CENTIME);
+		await saisir(champ(r, 1, 'supplier-invoice-line-qty'), '300');
+		expect(refus(r)).toBeNull();
+	});
+
+	it('supprimer une ligne retire le refus de ligne', async () => {
+		const r = await deuxLignes('1.250');
+		await envoyer(r);
+		expect(refus(r)).toContain('Ligne 2');
+		await fireEvent.click(champ(r, 1, 'supplier-invoice-line-remove'));
+		expect(refus(r)).toBeNull();
+	});
+
+	it('supprimer une ligne garde le refus du montant attendu', async () => {
+		const r = await deuxLignes('12.00');
+		await saisir(r.getByTestId('supplier-invoice-expected-amount'), '1.250');
+		await envoyer(r);
+		const refusAttendu = refus(r);
+		expect(refusAttendu).not.toBeNull();
+		await fireEvent.click(champ(r, 1, 'supplier-invoice-line-remove'));
+		expect(refus(r)).toBe(refusAttendu);
+	});
+});
