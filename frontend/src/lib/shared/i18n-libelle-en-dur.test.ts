@@ -742,7 +742,8 @@ const SUFFIXES = ['Label', 'Text', 'Display'];
 // Story 115-2b (#1609) : + 2, les libellés du PDF d'origine et du refus d'un fichier = **295**, `conforme` **269**.
 // Story 115-4 (#1609) : + 10 dans `external-invoice.ts`, dont une écartée (`comparedText`, le cadratin d'un montant
 // absent), puis + 3 à ses revues (`chooseLabel`, `pdfLabel`, `filledText`) = **308**, `conforme` **281**, `ecartee` **27**, relevés par la garde.
-const CANDIDATES_ATTENDUES = 308;
+// Relecture de l'Epic 115 : + `tooLongText` et `sendingText` = **310**, `conforme` **283**, relevés par la garde.
+const CANDIDATES_ATTENDUES = 310;
 
 /** Les trois délimiteurs de littéral en JS/TS. */
 const QUOTES = ["'", '"', '`'];
@@ -1259,7 +1260,7 @@ describe('libellés en dur — l’angle mort #255', () => {
 			else if (c.retours.length > 0) classes.ecartee += 1;
 			else classes.conforme += 1;
 		}
-		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 27, conforme: 281 });
+		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 27, conforme: 283 });
 		// La somme est recalculée depuis les classes, jamais depuis le total qu'elle contrôle.
 		const somme = Object.values(classes).reduce((a, b) => a + b, 0);
 		expect(somme).toBe(CANDIDATES_ATTENDUES);

@@ -157,6 +157,7 @@ describe('un écart refusé (AC7)', () => {
 		['INVOICE_EXTERNAL_NUMBER_IN_SEQUENCE', 'number'],
 		['INVOICE_EXTERNAL_VAT_MISMATCH', 'vatTotal'],
 		['INVOICE_EXTERNAL_TOTAL_MISMATCH', 'totalInclVat'],
+		['INVOICE_EXTERNAL_NUMBER_INVALID', 'number'],
 		['VALIDATION_ERROR', null],
 	])('%s vise %s', (code, field) => {
 		expect(refusedField(code)).toBe(field);

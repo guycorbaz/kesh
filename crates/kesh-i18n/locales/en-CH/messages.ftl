@@ -5125,6 +5125,7 @@ reports-nav-documents-empty = The document received is empty.
 reports-nav-documents-error-generic = The document could not be displayed.
 reports-nav-documents-not-issued = PDF not yet issued: this invoice has no frozen PDF yet; its next download, or its next sending by e-mail, will freeze it.
 reports-nav-documents-original-missing = The original of this invoice is missing: attach it from the invoice.
+reports-nav-documents-original-missing-read = The original of this invoice is missing.
 reports-nav-ledger-column-documents = Documents
 
 # Story 56-1 (Epic 56, D4, D11) — l'écriture surlignée du Grand livre, la fenêtre autour d'elle, l'impression.
@@ -5703,6 +5704,7 @@ invoices-external-pdf-not-pdf = it is not a PDF.
 invoices-external-pdf-unreadable = it cannot be read.
 invoices-external-help = Enter the amounts printed on the invoice. One line excluding VAT per VAT code and account is enough.
 invoices-external-number-required = Enter the number printed on the invoice.
+invoices-external-too-long = “{ $field }” exceeds the limit of { $max } characters: shorten the entry.
 invoices-external-total-required = Enter the total including VAT printed on the invoice.
 invoices-external-vat-required = Enter the total VAT printed on the invoice, or 0 if there is none.
 invoices-external-vat-over-total = “{ $vat }” is greater than “{ $total }”: check both amounts.

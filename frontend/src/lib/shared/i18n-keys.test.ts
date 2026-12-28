@@ -2023,7 +2023,9 @@ const ATTENDU = {
 	// Avis des factures sans code TVA au décompte (`VatFormUncodedDocuments.svelte`, 7 sites, dont deux pour le reste
 	// de la liste au-delà de vingt) et transitions tardives (`VatModeTransitionPanel.svelte`) : **6454** sur la branche
 	// de la TVA ; **6638** ici, relevé par la garde.
-	sitesTotal: 6638,
+	// Relecture de l'Epic 115 : + 3, la limite de longueur, l'envoi du PDF dit dans le dialogue, l'original manquant
+	// lu par la Consultation ; relevé par la garde (« expected 6641 to be 6638 ») = **6641**.
+	sitesTotal: 6641,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée

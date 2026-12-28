@@ -37,6 +37,9 @@ vi.mock('$lib/features/vat-returns/vat-return-documents.api', async (importOrigi
 	fetchVatReturnDocument: vi.fn(),
 }));
 
+const auth = vi.hoisted(() => ({ currentUser: { role: 'Admin' } }));
+vi.mock('$lib/app/stores/auth.svelte', () => ({ authState: auth }));
+
 import * as invoicesApi from '$lib/features/invoices/invoices.api';
 import * as creditNotesApi from '$lib/features/credit-notes/credit-notes.api';
 import * as supplierApi from '$lib/features/imported-supplier-invoices/imported-supplier-invoices.api';
@@ -154,14 +157,19 @@ describe('EntryDocumentsViewer', () => {
 	}
 
 	// Story 115-3a (AC3) — mutation : la phrase de `notFrozen`.
-	it('facture `missing` : l’original manque, aucun lecteur', async () => {
+	// Relecture de #2311, LOW 6 : la Consultation ne peut pas joindre (mutation : la même phrase à tous).
+	it.each([
+		['Admin', "L'original de cette facture manque : joignez-le depuis la facture."],
+		['Comptable', "L'original de cette facture manque : joignez-le depuis la facture."],
+		['Consultation', "L'original de cette facture manque."],
+	])('facture `missing`, %s : l’original manque, aucun lecteur', async (role, phrase) => {
+		auth.currentUser.role = role;
 		const r = render(EntryDocumentsViewer, { documents: [facture({ pdfStatus: 'missing' })] });
 		await new Promise((res) => setTimeout(res, 10));
 		expect(invoicePdf).not.toHaveBeenCalled();
 		expect(r.queryByTestId('document-preview')).toBeNull();
-		expect(r.getByTestId('entry-documents-not-issued').textContent?.trim()).toBe(
-			"L'original de cette facture manque : joignez-le depuis la facture.",
-		);
+		expect(r.getByTestId('entry-documents-not-issued').textContent?.trim()).toBe(phrase);
+		auth.currentUser.role = 'Admin';
 	});
 
 	for (const [cas, doc] of [

@@ -5207,6 +5207,7 @@ reports-nav-documents-empty = Le document reçu est vide.
 reports-nav-documents-error-generic = Le document n’a pas pu être affiché.
 reports-nav-documents-not-issued = PDF pas encore émis : cette facture n'a pas encore de PDF figé ; son prochain téléchargement, ou son prochain envoi par e-mail, le figera.
 reports-nav-documents-original-missing = L'original de cette facture manque : joignez-le depuis la facture.
+reports-nav-documents-original-missing-read = L'original de cette facture manque.
 reports-nav-ledger-column-documents = Justificatifs
 
 # Story 56-1 (Epic 56, D4, D11) — l'écriture surlignée du Grand livre, la fenêtre autour d'elle, l'impression.
@@ -5791,6 +5792,7 @@ invoices-external-pdf-not-pdf = ce n’est pas un PDF.
 invoices-external-pdf-unreadable = il ne peut pas être lu.
 invoices-external-help = Reprenez les montants imprimés sur la facture. Une ligne hors taxe par code TVA et par compte suffit.
 invoices-external-number-required = Indiquez le numéro imprimé sur la facture.
+invoices-external-too-long = « { $field } » dépasse la limite de { $max } caractères : raccourcissez la saisie.
 invoices-external-total-required = Indiquez le total TVA comprise imprimé sur la facture.
 invoices-external-vat-required = Indiquez la TVA totale imprimée sur la facture, ou 0 s’il n’y en a pas.
 invoices-external-vat-over-total = « { $vat } » dépasse « { $total } » : vérifiez les deux montants.

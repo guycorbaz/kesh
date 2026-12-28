@@ -5119,6 +5119,7 @@ reports-nav-documents-empty = Das erhaltene Dokument ist leer.
 reports-nav-documents-error-generic = Das Dokument konnte nicht angezeigt werden.
 reports-nav-documents-not-issued = PDF noch nicht ausgestellt: Diese Rechnung hat noch kein festgeschriebenes PDF; der nächste Download oder der nächste Versand per E-Mail schreibt es fest.
 reports-nav-documents-original-missing = Das Original dieser Rechnung fehlt: Hängen Sie es auf der Seite der Rechnung an.
+reports-nav-documents-original-missing-read = Das Original dieser Rechnung fehlt.
 reports-nav-ledger-column-documents = Belege
 
 # Story 56-1 (Epic 56, D4, D11) — l'écriture surlignée du Grand livre, la fenêtre autour d'elle, l'impression.
@@ -5697,6 +5698,7 @@ invoices-external-pdf-not-pdf = es ist kein PDF.
 invoices-external-pdf-unreadable = sie kann nicht gelesen werden.
 invoices-external-help = Übernehmen Sie die auf der Rechnung gedruckten Beträge. Eine Zeile ohne MWST pro MWST-Code und Konto genügt.
 invoices-external-number-required = Geben Sie die auf der Rechnung gedruckte Nummer ein.
+invoices-external-too-long = «{ $field }» überschreitet die Grenze von { $max } Zeichen: Kürzen Sie die Eingabe.
 invoices-external-total-required = Geben Sie das auf der Rechnung gedruckte Total inkl. MWST ein.
 invoices-external-vat-required = Geben Sie die auf der Rechnung gedruckte gesamte MWST ein, oder 0, wenn keine ausgewiesen ist.
 invoices-external-vat-over-total = «{ $vat }» übersteigt «{ $total }»: Prüfen Sie beide Beträge.
