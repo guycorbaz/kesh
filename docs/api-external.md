@@ -4928,7 +4928,8 @@ vérifiée. Tout genre de décompte en porte : initial, rectificatif et concorda
 Le fichier est conservé sous un nom tiré de son empreinte, jamais de son nom d'origine, qui
 ne sert qu'à l'affichage ; aucun chemin ne sort par l'API. *Depuis la
 v0.32.0*, ce nom suit les règles de celui d'une pièce jointe (*Joindre*, § « Les pièces jointes
-à une écriture »), extension gardée comprise. Réponse :
+à une écriture »), extension gardée comprise ; seul le repli diffère : un XML sans nom lisible
+devient `piece.xml`. Réponse :
 
 ```json
 {

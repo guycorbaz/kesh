@@ -34,6 +34,7 @@ afin de ne pas ouvrir un fichier pour un autre.
 | `A/services/depots_tva.rs` (`PieceDuDepot`), `A/services/paiement_tva.rs` (`PieceLue`) | JSON de l'API, nom enregistré tel quel : angle mort pour un ancien nom ; l'écran ne montre pas celui de `PieceLue` |
 | `kesh-report/src/documents.rs`, `entry-documents.ts` | justificatifs d'une écriture : la visionneuse et la liste des pièces isolent déjà le libellé (120-7a) |
 | `A/exports/csv_tables.rs` | export CSV : angle mort de la 120-7a, inchangé |
+| Écran *Journal d'audit* (`audit-log/+page.svelte`) | détail et auteur : contrôles de direction retirés à l'affichage ; la trace et son export CSV restent tels quels |
 | `A/errors.rs` | aucun refus d'une pièce de TVA ne cite son nom |
 
 ## Critères d'acceptation
@@ -43,6 +44,7 @@ afin de ne pas ouvrir un fichier pour un autre.
 3. Un ancien nom à U+202E s'affiche dans l'ordre de ses caractères aux quatre endroits de l'écran.
 4. Les deux gardes couvrent ces fichiers sans exemption.
 5. Le guide de l'API et le manuel nomment ces pièces.
+6. Le journal d'audit montre un ancien nom dans l'ordre de ses caractères, sans changer la trace.
 
 ## Tâches
 
@@ -51,16 +53,19 @@ afin de ne pas ouvrir un fichier pour un autre.
 - [x] 3. Écran.
 - [x] 4. Guide de l'API et manuel.
 - [x] 5. Mutations et contrôles ciblés.
+- [x] 5 bis. Revue P1 : quatre LOW corrigés.
 - [ ] 6. Capture, à la séance commune : panneau *Pièces du dépôt* d'un décompte déposé, dont une pièce porte **en base** le nom `quittance` + U+202E + `lmx.pdf` (à poser en SQL sur la base de démonstration, le serveur ne l'enregistrant plus). Avant : « quittancefdp.xml » ; après : « quittancelmx.pdf ». Seconde vue : un fichier du même nom choisi dans la zone de dépôt, avant l'envoi.
 - [ ] 7. Gate complet et E2E complet, communs à l'epic.
 
 ## Notes de version (à reprendre au CHANGELOG)
 
 - Pièces du dépôt d'un décompte de TVA : comme pour les autres fichiers reçus, les caractères invisibles et ceux qui changent le sens de lecture sont retirés du nom, et un nom trop long garde son extension.
+- Journal d'audit : l'écran retire du détail et de l'auteur les caractères qui changent le sens de lecture ; l'export les garde.
 
 ## Angles morts assumés
 
-- Les noms déjà enregistrés restent en base : un nom déjà coupé ne retrouve pas son extension ; l'API JSON, les exports CSV et le journal d'audit rendent un ancien nom tel quel.
+- Les noms déjà enregistrés restent en base : un nom déjà coupé ne retrouve pas son extension ; l'API JSON, les exports CSV et la trace d'audit rendent un ancien nom tel quel.
+- Au journal d'audit, seuls les contrôles de direction sont retirés : un caractère de largeur nulle reste dans le détail, sans rien changer à l'ordre de lecture.
 - Rejoindre une pièce déjà jointe rend l'ancienne, avec son ancien nom.
 - Les autres angles morts du nettoyage sont ceux de la 120-7a.
 
@@ -82,9 +87,10 @@ Aucune.
 
 **Non lancés** : Vitest entier, `build`, clippy du workspace, E2E Playwright, compilation du manuel.
 
-**À voir avec le contributeur** : `rapports-comptables.tex`, § *Les pièces du dépôt*, dit que *Télécharger* remet la pièce « sous son nom d'origine ». Vrai pour un nom ordinaire ; un renvoi à la règle du nom (`sec:nom-du-fichier-recu`) serait plus juste. Fichier laissé : c'est une section de TVA.
+**Après la revue P1** : au journal d'audit, le détail passe par `retirerLaDirection` et l'auteur par `isolateName` ; test vu rouge, puis vert. Les autres textes de la page viennent de Kesh (libellés, dates, messages d'erreur). Deux mutations, une par appel, rouges. Contrôles : Vitest de la page et de `src/lib/shared`, `check`, `lint-i18n-ownership`, binaire `textes_coherents` ; aucun Rust modifié.
 
 ## Change Log
 
 - 2026-12-28 : fiche rédigée ; #2287 et la part TVA de #2284 sortent de la 120-7a.
 - 2026-12-28 : développée (Opus 5.6), rouge puis vert, sept mutations ; contrôles ciblés seulement.
+- 2026-12-28 : revue de code P1 (Sonnet, complète), 0/0/0/4, remédiée en un lot. L4 : journal d'audit à l'affichage. L1 à L3 : manuel et guide (nom au téléchargement, repli `piece.xml`, extension gardée). Passe ciblée à suivre. Tendance : 0/0/0/4.

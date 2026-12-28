@@ -533,7 +533,9 @@ pièces, y compris celle d'une facture, d'un règlement ou d'un décompte. À l'
 \paragraph{Le nom du fichier.}\label{sec:nom-du-fichier-recu} Kesh retire du nom d'une pièce jointe, d'une
 pièce du dépôt d'un décompte de TVA, d'un relevé importé et d'un document fournisseur les caractères
 invisibles et ceux qui changent le sens de lecture~: ils ne peuvent plus servir à cacher sa vraie extension. Les signes \texttt{/} et
-\texttt{\textbackslash} deviennent \texttt{\_}, et un nom de plus de 255~octets est raccourci.
+\texttt{\textbackslash} deviennent \texttt{\_}, et un nom de plus de 255~octets est raccourci. Une
+pièce jointe et une pièce du dépôt gardent alors leur extension~; s'il ne reste rien de leur nom, il
+devient \texttt{piece}, suivi d'une extension tirée du contenu.
 
 \paragraph{Dans un exercice clôturé ou une période verrouillée.} \textbf{Joindre reste permis,
 effacer est refusé}. Le bloc le dit avant le premier envoi, avec la raison~: «~Une pièce jointe à
