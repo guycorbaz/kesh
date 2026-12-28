@@ -149,3 +149,21 @@ describe('coque (app) — rôle, menu utilisateur et barre latérale traduits (#
 		expect(menu).not.toContain('Se déconnecter');
 	});
 });
+
+describe('coque (app) — l’entrée des relevés bancaires selon le rôle (#2205)', () => {
+	beforeEach(() => {
+		document.body.innerHTML = '';
+	});
+
+	it.each([
+		['Consultation', '⟦nav-bank-statements⟧'],
+		['Comptable', '⟦nav-bank-import⟧'],
+		['Admin', '⟦nav-bank-import⟧'],
+	])('%s lit %s, à la même adresse', (role, libelle) => {
+		auth.state.currentUser = { role, username: 'x' };
+		const { getByTestId } = render(Layout, { props: { children } });
+		const entree = getByTestId('nav-link-bank-import');
+		expect(entree.textContent?.trim()).toBe(libelle);
+		expect(entree.getAttribute('href')).toBe('/bank-import');
+	});
+});
