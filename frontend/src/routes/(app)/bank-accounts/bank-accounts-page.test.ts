@@ -10,15 +10,17 @@
 // Le nom du fichier n'est pas `+page.test.ts` : SvelteKit réserve le préfixe
 // `+` dans `src/routes/` (patron des autres tests de page, `accounts-page.test.ts`).
 
-import { describe, it, expect, vi, beforeEach, type MockInstance } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from 'vitest';
 import { render, fireEvent, waitFor } from '@testing-library/svelte';
 import type { AccountResponse } from '$lib/features/accounts/accounts.types';
 import type { BankAccountSummary } from '$lib/features/bank-accounts/bank-accounts.api';
 
 vi.mock('$app/environment', () => ({ browser: true }));
-vi.mock('$lib/app/stores/auth.svelte', () => ({
-	authState: { currentUser: { role: 'Comptable', username: 'c', userId: '1' } },
+// Modifiable : la 120-5a change d'utilisateur pendant une relecture.
+const auth = vi.hoisted(() => ({
+	state: { currentUser: { role: 'Comptable', username: 'c', userId: '1' } },
 }));
+vi.mock('$lib/app/stores/auth.svelte', () => ({ authState: auth.state }));
 
 // Story 28-4b — le repli est interpolé (`{ $date }`, `{ $amount }`), comme le
 // ferait Fluent : le badge et l'avertissement de solde portent leur valeur.
@@ -1336,5 +1338,52 @@ describe('page des comptes bancaires — le menu des prestataires (Story 120-5a)
 		await fireEvent.click(r.getByTestId('archive-button-5'));
 		await fireEvent.click(await r.findByTestId('archive-confirm-button'));
 		await waitFor(() => expect(recu).toHaveBeenLastCalledWith(TOUS));
+	});
+});
+
+// Story 120-5a (#1888, revue P1 L1) — une relecture partie avant un changement d'utilisateur (autre
+// onglet) ne donne pas sa liste au menu : elle écarterait la lecture du nouvel utilisateur.
+describe('page des comptes bancaires — le menu et le changement d’utilisateur (Story 120-5a)', () => {
+	const AVANT = auth.state.currentUser;
+
+	beforeEach(() => {
+		vi.clearAllMocks();
+		auth.state.currentUser = AVANT;
+		fetchAccountsMock.mockResolvedValue(accounts);
+		getInvoiceSettingsMock.mockResolvedValue({
+			defaultReceivableAccountId: null,
+			defaultPayableAccountId: null,
+		});
+	});
+	afterEach(() => {
+		auth.state.currentUser = AVANT;
+	});
+
+	/** Monte la page, laisse `pendant` agir avant la réponse, puis attend la liste à l'écran. */
+	async function relire(pendant: () => void) {
+		const recu = vi.spyOn(providerMenu, 'set');
+		recu.mockClear();
+		const enVol: Array<(comptes: BankAccountSummary[]) => void> = [];
+		listBankAccountsMock.mockImplementation(() => new Promise((resolve) => enVol.push(resolve)));
+		const r = render(Page);
+		await waitFor(() => expect(enVol.length).toBeGreaterThan(0));
+		pendant();
+		for (const rendre of enVol) rendre([bankAccount]);
+		await r.findByTestId('edit-button-5');
+		return recu;
+	}
+
+	it('autre utilisateur à l’arrivée : rien n’est donné au menu', async () => {
+		const recu = await relire(() => {
+			auth.state.currentUser = { ...AVANT, userId: '2' };
+		});
+		expect(recu).not.toHaveBeenCalled();
+	});
+
+	it('même utilisateur, objet neuf (renouvellement de session) : la liste est donnée', async () => {
+		const recu = await relire(() => {
+			auth.state.currentUser = { ...AVANT };
+		});
+		expect(recu).toHaveBeenCalledWith([bankAccount]);
 	});
 });
