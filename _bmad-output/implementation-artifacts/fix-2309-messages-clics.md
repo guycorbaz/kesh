@@ -1,6 +1,6 @@
 # fix-2309 — un message de réussite ne bloque plus le clic sur ce qu'il couvre
 
-Status: review
+Status: done
 
 Issue : #2309. Sans migration, sans changement d'API.
 

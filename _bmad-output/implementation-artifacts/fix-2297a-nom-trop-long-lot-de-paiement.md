@@ -1,6 +1,6 @@
 # Correctif #2297, lot A : un nom de fournisseur trop long se dit à la création du lot de paiement
 
-Status: review
+Status: done
 
 *Fiche rédigée le 2026-12-27, code lu à `007283108` (`main`) et à `ab139dd5a` (`epic/119-bugs-simples`). Rien n'a été compilé ni exécuté. Issue #2297 (P2).* **Release visée : la version qui suit la 0.31.0.** Son numéro se pose à l'intégration ; d'ici là, « prochaine version » est voulu dans les textes. Sans migration ; ⚠️ contrat de l'API, donc une release `b`. **Base : `epic/119-bugs-simples`, `main` repris d'abord** (comme le lot B), qui porte la 119-1 (`texte_du_fichier`). Elle ne part donc jamais avant cet epic. **Dépend aussi de *Réactiver un contact*** (`fix-reactiver-un-contact`), qui sort au plus tard dans la même version. Fiche sœur : `fix-2297b-nom-de-contact-limite-a-la-saisie.md`, indépendante.
 

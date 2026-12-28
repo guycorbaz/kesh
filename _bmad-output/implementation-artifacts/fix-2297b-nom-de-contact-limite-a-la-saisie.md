@@ -1,6 +1,6 @@
 # Correctif #2297, lot B : le nom d'un contact limité à 70 caractères dès la saisie
 
-Status: review
+Status: done
 
 *Fiche rédigée le 2026-12-27, code lu à `007283108` (`main`) et à `ab139dd5a` (`epic/119-bugs-simples`). Rien n'a été compilé ni exécuté. Issue #2297 (P2).* **Release visée : la version qui suit la 0.31.0.** Son numéro se pose à l'intégration ; d'ici là, « prochaine version » est voulu dans les textes. Sans migration ; ⚠️ contrat de l'API, donc une release `b`. **Base : `epic/119-bugs-simples`, `main` repris d'abord** (§ *Base et conflits*). Fiche sœur : `fix-2297a-nom-trop-long-lot-de-paiement.md`, indépendante.
 
