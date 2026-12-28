@@ -4325,7 +4325,7 @@ mod tests {
     #[test]
     fn un_titre_non_pose_ne_casse_pas_le_rapport() {
         let mut builder = PdfBuilder::new("Bilan").unwrap();
-        builder.title_fix = Some(("KeshTitreAbsent".into(), "é".into()));
+        builder.title_fix = Some(("KeshAbse".into(), "é".into()));
         let bytes = builder.finalize().expect("le rapport sort");
         assert!(!bytes.is_empty());
     }

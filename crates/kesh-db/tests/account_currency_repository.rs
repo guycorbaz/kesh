@@ -1295,7 +1295,7 @@ async fn chaque_compte_designable_refuse_une_devise(pool: MySqlPool) {
             .expect_err(colonne);
         assert_eq!(
             site(err),
-            CurrencyUseSite::InvoiceSettings(*code),
+            CurrencyUseSite::InvoiceSettings(code),
             "{colonne}"
         );
         reglages(&pool, &s, |u| *reglage_de(u, colonne).0 = en_place)
