@@ -152,9 +152,6 @@ describe('la page', () => {
 		);
 	});
 
-	// Story 58-5 (#1154) — « N° » ne touche plus « Détails » : chaque colonne sauf la dernière porte
-	// `pr-4`, en-tête et cellules. Mutations : `pr-4` retiré du `td` « N° » seul ; du `th` « N° » ;
-	// de la deuxième colonne (Auteur).
 	// Story 120-10 (#2284) — un ancien nom de fichier, ou un auteur, porte encore U+202E dans la trace.
 	it('un texte reçu se lit dans l’ordre de ses caractères : détail et auteur (mutation : `retirerLaDirection` ou `isolateName` retiré)', async () => {
 		const details = { original_filename: 'quittance\u202Elmx.pdf' };
@@ -169,6 +166,9 @@ describe('la page', () => {
 		expect(details.original_filename).toBe('quittance\u202Elmx.pdf');
 	});
 
+	// Story 58-5 (#1154) — « N° » ne touche plus « Détails » : chaque colonne sauf la dernière porte
+	// `pr-4`, en-tête et cellules. Mutations : `pr-4` retiré du `td` « N° » seul ; du `th` « N° » ;
+	// de la deuxième colonne (Auteur).
 	it('chaque colonne sauf la dernière porte pr-4, en-tête et rangées (#1154)', async () => {
 		listMock.mockResolvedValue(
 			page1([entry(), entry({ id: 2, entityId: 0, details: null })]),

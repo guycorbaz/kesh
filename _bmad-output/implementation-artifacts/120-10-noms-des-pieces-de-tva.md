@@ -94,3 +94,4 @@ Aucune.
 - 2026-12-28 : fiche rédigée ; #2287 et la part TVA de #2284 sortent de la 120-7a.
 - 2026-12-28 : développée (Opus 5.6), rouge puis vert, sept mutations ; contrôles ciblés seulement.
 - 2026-12-28 : revue de code P1 (Sonnet, complète), 0/0/0/4, remédiée en un lot. L4 : journal d'audit à l'affichage. L1 à L3 : manuel et guide (nom au téléchargement, repli `piece.xml`, extension gardée). Passe ciblée à suivre. Tendance : 0/0/0/4.
+- 2026-12-28 : passe 2 ciblée (Opus 5.6), 0/0/0/2, deux LOW de texte corrigés sans passe de plus (une phrase du manuel, place d'un test). Revue terminée. Tendance au-dessus de LOW : 0, 0. À la fermeture de #2284, dire qu'un ancien nom garde à l'écran ses caractères de largeur nulle, sans effet sur l'ordre de lecture.
