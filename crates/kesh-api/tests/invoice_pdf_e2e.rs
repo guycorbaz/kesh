@@ -1476,7 +1476,12 @@ async fn pdf_200(app: &TestApp, token: &str, chemin: &str) -> Vec<u8> {
 /// Vérifie le commentaire sur le PDF : à `x = 20` mm, seul à sa hauteur, sans « 0.00 » ni
 /// « % » ni texte aux colonnes chiffrées.
 fn assert_commentaire_pleine_largeur(pdf: &[u8]) {
-    let textes = kesh_qrbill::empreinte::textes(pdf);
+    // Montants ramenés à l'abscisse de leur colonne (120-6b, #1423) : alignés à droite, ils
+    // laisseraient la garde des colonnes vraie à vide.
+    let textes = kesh_qrbill::empreinte::textes(&kesh_qrbill::fixtures::montants_ramenes_a_gauche(
+        pdf,
+        kesh_qrbill::fixtures::EN_TETES_FRANCAIS,
+    ));
     let (x, y, _) = textes
         .iter()
         .find(|(_, _, t)| t == COMMENTAIRE)

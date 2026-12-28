@@ -29,6 +29,10 @@
 //! repose aussi sur la revue de la 49-1a (même `ORDER BY position`, colonne `line_type`
 //! ajoutée) ; la montée réelle d'une base 0.19.0 est éprouvée par la 49-1d. Angles morts du
 //! comparateur : voir `rendu_avant_apres.rs`.
+//!
+//! **Story 120-6b (#1423, #1399)** : les montants s'alignent à droite, sans recapture. Un rendu
+//! se compare après `montants_ramenes_a_gauche`, qui défait ce seul déplacement ; une capture
+//! écrit le vrai rendu.
 
 use kesh_db::entities::Acteur;
 use std::net::SocketAddr;
@@ -49,7 +53,9 @@ use kesh_qrbill::empreinte::{
     Empreinte, ModeReferences, ecrire_ou_comparer, ecrire_sans_ecraser, empreinte, mode_references,
     sources_sha256,
 };
-use kesh_qrbill::fixtures::{LIBELLES_FRANCAIS, montants_comparables};
+use kesh_qrbill::fixtures::{
+    EN_TETES_FRANCAIS, LIBELLES_FRANCAIS, montants_comparables, montants_ramenes_a_gauche,
+};
 use rust_decimal::Decimal;
 use rust_decimal_macros::dec;
 use serde_json::json;
@@ -354,13 +360,21 @@ async fn derouler(
     let app = spawn_app(pool.clone()).await;
     let mut ecarts = Vec::new();
     let mut rendus = Vec::new();
+    // Une capture écrit le vrai rendu, et y compare le regel ; une comparaison lit le rendu
+    // ramené (120-6b).
+    let capture = mode == ModeReferences::Ecrire;
     let mut comparer = |nom: &str, pdf: &[u8], mode: ModeReferences| {
         rendus.push((nom.to_string(), pdf.to_vec()));
         let Some(dossier) = dossier else {
             return;
         };
         let chemin = dossier.join(format!("{nom}.empreinte"));
-        for e in ecrire_ou_comparer(mode, &chemin, &empreinte(pdf)) {
+        let obtenue = if capture {
+            empreinte(pdf)
+        } else {
+            empreinte(&montants_ramenes_a_gauche(pdf, EN_TETES_FRANCAIS))
+        };
+        for e in ecrire_ou_comparer(mode, &chemin, &obtenue) {
             ecarts.push(format!("{nom} : {e}"));
         }
     };
@@ -467,8 +481,10 @@ async fn aucun_montant_ne_change_par_le_http(pool: MySqlPool) {
         let avant = montants_comparables(&avant, &LIBELLES_FRANCAIS, qr);
         // Story 85-11 : une pièce paginée se lit page par page, empilée (la section est celle
         // de la dernière page).
+        // Story 120-6b : montants ramenés à la colonne où l'oracle les lit.
+        let pdf = montants_ramenes_a_gauche(pdf, EN_TETES_FRANCAIS);
         let apres = montants_comparables(
-            &kesh_qrbill::fixtures::textes_empiles(&kesh_qrbill::empreinte::textes_par_page(pdf)),
+            &kesh_qrbill::fixtures::textes_empiles(&kesh_qrbill::empreinte::textes_par_page(&pdf)),
             &LIBELLES_FRANCAIS,
             qr,
         );

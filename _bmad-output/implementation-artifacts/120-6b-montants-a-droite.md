@@ -1,6 +1,6 @@
 # Story 120-6b : montants alignés à droite sur les PDF de facture, d'avoir et de rappel
 
-Status: draft
+Status: in-progress
 
 *Fiche rédigée le 2026-12-28 (Opus 5.6), équivalent de `bmad-create-story` sans interaction, code lu à `35b3704f0` (branche `epic/120-bugs`). Fichier d'epic : `_bmad-output/planning-artifacts/epic-120-bugs-vague-2.md`. Issue de la coupe de la 120-6 après sa passe 1. Rien n'a été compilé ni exécuté à la rédaction : aucun test n'a été vu rouge. Release visée : v0.32.0 (provisoire). Ni migration, ni changement d'API, ni calcul de TVA : aucun montant ne change, seule sa place.*
 
@@ -122,13 +122,13 @@ Deux réglages neufs du `mutool` factice : `TEXTE_REORDONNE` (S23c), et pour S23
 
 ## Tâches
 
-- [ ] Relire les prémisses au commit de départ ; noter les lignes déplacées.
-- [ ] Outil de preuve et passage des tests par lui, **verts sur le rendu d'avant** ; commit.
-- [ ] Tests d'alignement, de débord et de recouvrement (rouges, sauf ce qui tient déjà), puis le rendu et la fonction d'aide de l'étape 3 ; commit.
-- [ ] Les trois mutations, consignées avec leur test tué.
-- [ ] § 2 : scénarios rouges, option, documentation ; commit.
-- [ ] Manuel (`.tex` seulement, sans PDF).
-- [ ] PDF avant et après, données inventées, hors du dépôt : facture avec TVA, facture de deux pages, rappel avec frais, avoir.
+- [x] Relire les prémisses au commit de départ ; noter les lignes déplacées.
+- [x] Outil de preuve et passage des tests par lui, **verts sur le rendu d'avant** ; commit. *(`kesh-qrbill` ; les trois fichiers de `kesh-api` ne sont pas encore compilés)*
+- [x] Tests d'alignement, de débord et de recouvrement (rouges, sauf ce qui tient déjà), puis le rendu et la fonction d'aide de l'étape 3 ; commit.
+- [x] Les trois mutations, consignées avec leur test tué.
+- [x] § 2 : scénarios rouges, option, documentation ; commit.
+- [x] Manuel (`.tex` seulement, sans PDF).
+- [x] PDF avant et après, données inventées, hors du dépôt : facture avec TVA, facture de deux pages, rappel avec frais, avoir.
 - [ ] Dire à la release que la commande de la recette porte `--rendus-changes`, que son script complémentaire doit attendre le verdict correspondant, et que `docs/manual/{fr,en}/images/brochure/facture-qr.png`, qui montre une facture, est à reprendre.
 - [ ] Gate complet et E2E complet à la clôture ; `textes_coherents`.
 
@@ -165,7 +165,41 @@ Aucune.
 | 2026-12-28 | Passe 1 de la 120-6 (complète) : 0 CRITICAL, 2 HIGH, 3 MEDIUM, 7 LOW. Coupée en 120-6a et 120-6b sur décision de l'orchestrateur. Remédiés ici : H1 (l'outil ne ramène que les montants et les deux en-têtes, par leur texte), H2 (option déclarée de la recette, § 2), M1 (recouvrements bornés, libellés réels), L1, L2, L7. |
 | 2026-12-28 | Passe 2 (complète) : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 8 LOW, tous remédiés : M1 (étape 3 réduite à « rien n'est resté à gauche », au commit du rendu ; critère 3 limité aux comparaisons exactes), L1 à L8. Retranchés : comparaison des listes, trois scénarios, deux mutations. Ajouté : bulletin de versement exigé au pixel près par la recette. |
 | 2026-12-28 | Passe 3 (ciblée, Sonnet) : 0/0/0/2, texte seul, remédiés par l'orchestrateur : taille de la trame (2481 pixels), et part de Guy distinguée de celle de l'orchestrateur. Validation terminée. |
+| 2026-12-28 | Développement, passe « écrire d'abord » (Opus 5.6) : code, tests, manuel et recette écrits, rien compilé ni joué. |
+| 2026-12-28 | Revue de code P1 (complète) : 0 CRITICAL, 2 HIGH, 0 MEDIUM, 1 LOW, prémisses vérifiées, tous remédiés : durée de vie `&'static str` d'un test, saut de ligne du `mutool` factice, commentaires des deux bornes de libellés. |
+| 2026-12-28 | Au premier jeu, S23a rougit : `tail -c N` d'uutils 0.10 rend des octets de trop depuis un tube. Le bulletin se lit désormais par décalage (`tail -c +K`), la trame comptée d'abord ; la fiche écrivait `tail -c 9229320`. |
 
 ## Dev Agent Record
 
-*(vide)*
+**Modèle** : Opus 5.6. Écrit d'abord sans rien compiler, puis joué après la revue P1.
+
+**Prémisses** relues à `038047778` : confirmées (`COL_UNIT` 130 mm, `COL_TOT` 180 mm, montants posés par leur bord gauche, « Page n / N » finissant à 190 mm). Recouvrements calculés sur la table des chasses, hors test : le plus serré est *Rimanenza da pagare* devant CHF 9'999'999.99, 1,67 mm.
+
+**Ce qui a tourné** (`kesh-qrbill` entier par nextest, huit tests ignorés comme avant)
+
+| État | Résultat |
+|---|---|
+| Outil de preuve sur le rendu d'avant | 243 verts sur 243 : l'outil est l'identité |
+| Tests neufs sur le rendu d'avant (`e103a86c5`, durée de vie corrigée) | 4 rouges sur 247, les quatre tests neufs |
+| Rendu neuf, dernier code | 247 verts sur 247 ; clippy de la crate vert |
+| Mutation : total abaissé de 0,1 mm | 22 rouges, dont `neuf_pieces_chiffrees_se_rendent_comme_apres_85_11` |
+| Mutation : filet du pied raccourci de 1 mm | 7 rouges, dont `dix_pieces_d_une_page_se_rendent_comme_avant_la_pagination` |
+| Mutation : libellés du pied alignés à 190 mm | 9 rouges, dont `le_pied_complet_imprime_net_base_par_taux_et_brut` |
+| Recette, partie 3, script d'avant l'option | S23 rouges, « S23c sans l'option » vert |
+| Recette, partie 3, dernier code | verte, 223 s sur 600 s, station chargée |
+
+**PDF avant et après** : les 58 pièces de `capture_qr_facture`, comparées par les fonctions mêmes de la recette avec le vrai `mutool` : mêmes pages, mêmes mots, trame de 2481 × 3508, bulletin identique partout ; seul diffère le bas de l'avoir de plusieurs pages, qui n'a pas de bulletin. Planche regardée : facture, rappel, facture de deux pages, avoir.
+
+**Écarts à la fiche**
+
+- `tail -c +K` et non `tail -c 9229320` : `tail -c N` d'uutils 0.10 rend, depuis un tube, des octets de trop selon le découpage des écritures.
+- Cinq commits de code et non trois : test et correctif séparés, au rendu comme à la recette (consignes communes), pour montrer les rouges.
+- « Rien n'est resté à gauche » est une assertion **à l'entrée de l'outil** et non une fonction à part : aucun site ne peut l'oublier. Elle épargne un texte qui part de l'abscisse d'avant *et* finit au bord (montant large d'exactement 10 ou 27 mm).
+- Test de plus : `l_outil_ne_ramene_que_les_montants_et_les_deux_en_tetes`, sur des PDF fabriqués.
+- `COL_TOT` disparaît de la production, où plus rien ne le lisait.
+
+**Pour la release** : la commande de la recette porte `--rendus-changes` ; le verdict finit alors par ` ; rendus : CHANGEMENT DÉCLARÉ (…)`, que le script complémentaire doit attendre ; `docs/manual/{fr,en}/images/brochure/facture-qr.png` est à reprendre.
+
+**Non prouvé** : les trois fichiers de tests de `kesh-api` ne sont ni compilés ni joués ; ni gate complet, ni `textes_coherents`, ni E2E, ni vraie recette de montée avec `--rendus-changes`.
+
+**Fichiers** : `crates/kesh-qrbill/src/{pdf,fixtures}.rs`, `crates/kesh-qrbill/tests/rendu_{avant_apres,une_page,numero_long,plusieurs_pages}.rs`, `crates/kesh-api/tests/{pdf_avant_apres_e2e,invoice_pdf_e2e,invoice_line_types_e2e}.rs`, `scripts/recette-montee.sh`, `scripts/tests/recette-montee.test.sh`, `docs/testing.md`, `docs/manual/fr/chapitres/utilisateur/facturation.tex`.
