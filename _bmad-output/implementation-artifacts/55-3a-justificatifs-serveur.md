@@ -637,6 +637,12 @@ Claude Opus 5.5 (agent de développement de la story, sans revue de code).
 
 ### File List
 
+**Annotation du 2026-12-28 (story 120-9, #1749)** — trois décomptes ci-dessus sont faux ; les lignes ne sont pas
+réécrites. Recompte à `b41d045aa` (entrée de l'Epic 55 dans `main`) : la matrice de l'AC-3 porte **20** écritures, non
+22, et les négatifs de l'AC-4 sont **15**, non 18 (`crates/kesh-report/tests/documents.rs` : 18 appels
+`attendu.insert` hors boucle et une boucle de deux ; 15 `negatifs.push`) ; les lignes `has_documents: false` sont
+**8**, non 7 (`git grep 'has_documents: false' b41d045aa -- crates`).
+
 ## Change Log
 
 - 2026-11-25 — Fiche 55-3 écrite au kickoff de l'Epic 55, story ajoutée le même jour (`drafted`).
