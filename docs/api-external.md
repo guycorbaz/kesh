@@ -1,147 +1,230 @@
 # API externe de Kesh — clés d'accès PAT
 
-> Public : développeurs et intégrateurs (scripts, agents IA, ETL, dashboards BI, ERP) qui consomment l'API de Kesh au nom d'une entreprise (*company*).
-> API externe ouverte depuis la v0.2 (issue [#100](https://github.com/guycorbaz/kesh/issues/100)) ; ce guide décrit la v0.31.0.
+> Public : développeurs et intégrateurs qui relient un programme à Kesh (script, agent IA, tableau de bord, logiciel tiers).
+> Ce guide décrit la v0.31.0. La version de votre installation se lit dans la réponse de `GET /health`, champ `version`.
 
-Kesh expose son API HTTP REST aux intégrations externes via des **clés d'accès personnelles** (PAT — *Personal Access Token*). Une clé permet à une IA externe (Claude API, ChatGPT, agent custom) ou à un logiciel tiers de lire (et, si autorisé, modifier) les données comptables d'une company **sans partager d'identifiants utilisateur**.
+Un programme accède à Kesh par son API HTTP, avec une **clé d'API** (PAT, *Personal Access Token*). La clé remplace le nom d'utilisateur et le mot de passe. Elle ouvre les données d'une seule société, en lecture ou en lecture et écriture.
+
+**Votre premier appel**, en trois étapes :
+
+1. Créez une clé dans l'interface web (§ 3).
+2. Vérifiez-la avec `GET /api/v1/auth/me` (§ 2).
+3. Lisez ou créez un contact avec l'un des exemples (§ 6).
 
 ---
 
 ## 1. Vue d'ensemble
 
-- **Mêmes routes que l'UI web.** L'API externe n'a pas d'URL dédiée : elle réutilise les routes `/api/v1/*` existantes. Seul le mode d'authentification diffère (en-tête `Authorization: Bearer …` au lieu du cookie de session du navigateur).
-- **Une clé = une company.** Chaque clé est liée à une seule entreprise. Toutes les requêtes faites avec cette clé sont automatiquement restreintes aux données de cette company — il n'y a pas de paramètre `company` à passer.
-- **Une clé agit au nom de son créateur.** La clé hérite du **rôle courant** de l'utilisateur qui l'a créée (relu à chaque requête). Si ce créateur est désactivé ou voit son rôle changer, l'effet est **immédiat** sur la clé. *Depuis la v0.28.0*, chaque trace du journal d'audit d'un geste fait par une clé porte la clé (`actor_type = api_key`, numéro de la clé) et, comme utilisateur, son créateur ; les appels du serveur MCP font exception. Les entrées écrites avant cette version ne changent pas.
-- **Deux niveaux d'accès** (*scope*) : lecture seule (`read`) ou lecture-écriture (`read-write`).
-- **Compte analytique = `project`.** Ce que l'interface appelle **compte analytique** s'appelle `project` dans l'API — route `/api/v1/projects`, champs `projectId` et `defaultProjectId`, codes `PROJECT_ARCHIVED` et `PROJECT_NOT_FOUND` ; ces noms ne changent pas. Le texte libre `failed[].details.message` d'un refus `PROJECT_ARCHIVED` du lot de réconciliation reprend le libellé interne de Kesh, en français et non revu : seul le code fait foi.
+- **L'API est celle de l'interface web.** Un programme appelle les mêmes routes `/api/v1/*`. Seule l'authentification change : un en-tête `Authorization` au lieu du cookie de session. Quelques opérations restent fermées aux clés (§ 4).
+- **Une clé ouvre une seule société** (*company*). Kesh limite chaque requête aux données de cette société. Vous n'avez aucun identifiant de société à transmettre.
+- **Une clé agit au nom de son créateur**, avec son rôle du moment, relu à chaque requête. Si le rôle change, l'effet est immédiat.
+- **Le journal d'audit nomme la clé.** L'entrée porte `actor_type = api_key`, le numéro de la clé et le créateur comme utilisateur. Des entrées anciennes ne portent que le créateur.
+- **Le compte analytique s'appelle `project` dans l'API** : route `/api/v1/projects`, champs `projectId` et `defaultProjectId`, codes `PROJECT_ARCHIVED` et `PROJECT_NOT_FOUND`. Dans le lot de réconciliation, le texte `failed[].details.message` d'un refus `PROJECT_ARCHIVED` est un libellé interne en français : fiez-vous au code.
 
 ---
 
 ## 2. Authentification
 
-Présentez la clé dans l'en-tête HTTP `Authorization`, schéma `Bearer` :
+Envoyez la clé à chaque requête, dans l'en-tête `Authorization`, schéma `Bearer` :
 
 ```
 Authorization: Bearer kesh_pat_XXXXXXXXXXXXXXXXXXXXXXXXXXX
 ```
 
+N'envoyez pas en même temps le cookie de session `kesh_access_token` : Kesh lirait le cookie et ignorerait la clé.
+
 ### Format de la clé
 
-Une clé d'API a toujours la forme **`kesh_pat_`** suivie de **27 caractères** alphanumériques (`0-9`, `A-Z`, `a-z`), soit **36 caractères au total**. Exemple (factice) :
+Une clé d'API compte **36 caractères** : le préfixe `kesh_pat_`, puis 27 lettres non accentuées ou chiffres. Les majuscules comptent, préfixe compris. Exemple factice :
 
 ```
 kesh_pat_3kQ9mZ1aB7cD4eF6gH8iJ0kL2mN
 ```
 
-> ⚠️ **Une clé `kesh_mcp_…` n'est pas une clé d'API** : présentée à `/api/v1`, elle est refusée en **`401`**.
+Une clé `kesh_mcp_…` est une clé du serveur MCP (§ 6.4). L'API la refuse en `401`.
 
-Le secret encode 160 bits d'entropie cryptographique. Côté serveur, **seule une empreinte SHA-256 est stockée** — le secret en clair n'existe qu'au moment de la création et **ne peut plus jamais être récupéré** ensuite. En cas de perte, créez une nouvelle clé et révoquez l'ancienne.
+Kesh ne garde qu'une empreinte SHA-256 de la clé. Une clé perdue ne se retrouve pas : révoquez-la et créez-en une autre.
 
 ### Vérifier qu'une clé fonctionne
-
-L'endpoint `GET /api/v1/auth/me` renvoie l'identité effective de la clé (le créateur) — utile pour valider une intégration :
 
 ```sh
 curl -H "Authorization: Bearer kesh_pat_VOTRE_CLE" \
      https://kesh.example.ch/api/v1/auth/me
 ```
 
+Réponse `200` : l'identité du créateur de la clé.
+
+```json
+{
+  "userId": 2,
+  "username": "comptable",
+  "role": "Comptable",
+  "expiresIn": 2591999,
+  "idleTimeoutMinutes": 60,
+  "idleExpiresIn": null,
+  "rememberDevice": false
+}
+```
+
+- `role` vaut `Admin`, `Comptable` ou `Consultation`.
+- `expiresIn` est le nombre de secondes avant l'expiration de la clé. Pour une clé sans expiration, c'est un entier de dix-neuf chiffres, trop grand pour un nombre JavaScript exact.
+- Les trois derniers champs concernent les sessions du navigateur. Ignorez-les.
+
+Une clé inconnue, révoquée ou expirée, ou dont le créateur est désactivé, reçoit `401 UNAUTHENTICATED`. La réponse ne dit pas lequel de ces cas s'applique.
+
 ---
 
 ## 3. Créer et gérer ses clés (interface web uniquement)
 
-> ⚠️ **La gestion des clés se fait exclusivement depuis l'interface web** — pas via l'API. Une requête API qui tenterait de lister, créer ou révoquer une clé est rejetée (`403 API_KEY_MANAGEMENT_FORBIDDEN`), **même avec une clé `read-write`**. C'est une protection délibérée : une clé compromise ne peut pas se cloner ni en créer de nouvelles.
+Il faut le rôle Comptable ou Administrateur.
 
-Dans Kesh, connecté en tant qu'utilisateur (rôle Comptable ou Administrateur) :
+1. Ouvrez *Administration* → *Paramètres*.
+2. Dans la section *Clés API*, cliquez sur *Gérer* (adresse `/settings/api-keys`).
+3. Cliquez sur *Nouvelle clé*.
+4. Donnez un *Nom* qui dit à quoi sert la clé (255 caractères au plus).
+5. Choisissez la *Portée* : *Lecture seule* (`read`) ou *Lecture-écriture* (`read-write`).
+6. Au besoin, choisissez une date d'*Expiration*.
+7. Cliquez sur *Créer la clé*.
+8. Copiez la clé. Kesh ne l'affiche qu'une fois.
 
-1. Allez dans **Paramètres → Clés API** (`/settings/api-keys`).
-2. Cliquez sur **Nouvelle clé**, renseignez :
-   - un **nom** (ex. « Agent IA comptable », « Export BI nocturne ») ;
-   - une **portée** : *Lecture seule* (`read`) ou *Lecture-écriture* (`read-write`) ;
-   - une **expiration** optionnelle (laissez vide pour une clé permanente).
-3. **Copiez immédiatement la clé affichée** : elle n'est montrée qu'une seule fois.
-4. Pour invalider une clé, utilisez **Révoquer** — l'effet est immédiat (la requête suivante échoue en `401`).
+Pour arrêter une clé, cliquez sur *Révoquer* sur sa ligne, puis confirmez.
 
-La liste affiche aussi la date de dernière utilisation et le statut (active / expirée / révoquée).
-
-Après la mise à jour en 0.13.0, une clé qui désignait une société effacée (défaut [#528](https://github.com/guycorbaz/kesh/issues/528)) est **révoquée par Kesh** et répond `401 UNAUTHENTICATED` ; elle paraît « révoquée » dans la liste. Créez-en une neuve.
+- Sans date, la clé n'expire pas. Une clé datée vaut jusqu'à la fin de ce jour, en temps universel (UTC).
+- Une révocation agit aussitôt et ne se défait pas.
+- La liste montre les clés de toute la société, avec leur statut et leur dernière utilisation. Une requête refusée faute de droits compte comme une utilisation.
+- Kesh a pu révoquer lui-même une clé, en réparant une installation dont la société avait été effacée. Créez-en une neuve.
 
 ---
 
 ## 4. Portées (*scopes*)
 
-| Portée | Méthodes HTTP autorisées | Usage |
-|--------|--------------------------|-------|
-| `read` | `GET`, `HEAD`, `OPTIONS` | Lecture seule. Toute tentative d'écriture → `403 API_KEY_READ_ONLY`. |
-| `read-write` | Toutes les méthodes (`GET`, `HEAD`, `OPTIONS`, `POST`, `PUT`, `PATCH`, `DELETE`) | Lecture **et** modification, **sous réserve du rôle du créateur**. |
+| Portée | Méthodes HTTP acceptées |
+|--------|--------------------------|
+| `read` | `GET`, `HEAD`, `OPTIONS` |
+| `read-write` | toutes |
 
-**La permission effective est l'intersection du rôle du créateur et de la portée de la clé.** Une clé `read-write` créée par un Comptable ne pourra pas faire ce que seul un Administrateur peut faire : la portée `read-write` ne *promeut* jamais le créateur. Appliquez le **principe du moindre privilège** (voir §8).
+Un appel que le rôle du créateur n'autorise pas reçoit `403 FORBIDDEN`, même avec une clé `read-write`. Les routes d'administration ont leur propre refus (§ 4). Choisissez la portée la plus étroite (§ 8).
 
-> ⚠️ **Et cette intersection ne suffit pas : l'administration est fermée aux clés API, sans exception.** Aucune route réservée au rôle **Administrateur** n'est atteignable avec une clé, **quel que soit le rôle de son créateur** — y compris une clé `read-write` créée par un Administrateur. La réponse est `403 API_KEY_ADMIN_FORBIDDEN`.
->
-> Concrètement, ces opérations se font **dans l'interface web** : gestion des utilisateurs et réinitialisation de mots de passe, paramètres de facturation et de relance de l'entreprise, création et modification des taux de TVA, des codes TVA (et l'installation du jeu suisse, *depuis la v0.27.0*) et des niveaux de rappel, réglages TVA — inscriptions au registre et réglage de chaque année (*depuis la v0.27.0*), modèles d'e-mail, coordonnées de l'entreprise, suppression d'une facture, suppression d'un brouillon de facture fournisseur (*depuis la v0.17.0*), changement du mode d'interface Guidé/Expert de l'installation (`PUT /api/v1/profile/mode`, *depuis la v0.20.1*), l'e-mail d'essai de l'envoi des factures (`POST /api/v1/admin/email-test`, *depuis la v0.22.0* ; la route et l'écran qui la commande sortent dans la même release), les fiches de client dont le numéro est à corriger (`GET /api/v1/admin/client-number-issues`, refusé aux clés avec `403 API_KEY_ADMIN_FORBIDDEN`, *depuis la v0.27.0*), export et import d'installation, réouverture d'un exercice clôturé, les étapes de l'assistant de configuration (`POST /api/v1/onboarding/*`, *depuis la v0.29.0*).
->
-> Le motif est le même que pour la gestion des clés : **une clé compromise ne doit pas pouvoir créer un compte administrateur**, sans quoi la révoquer n'arrêterait plus l'incident.
+Une clé `read` ne modifie pas vos livres, mais certaines lectures laissent une trace. Kesh inscrit au journal d'audit chaque rapport lu ou exporté. Le premier téléchargement du PDF d'une facture fige ce PDF. Le téléchargement du fichier d'un lot de paiement fige ce fichier et ferme l'annulation ordinaire du lot.
 
-> ⚠️ **Depuis la v0.20.1, `PUT /api/v1/profile/mode` (le mode d'interface Guidé/Expert de l'installation) est réservé à l'Administrateur.** Un Comptable ou un Consultation reçoit `403 FORBIDDEN`, et toute clé API `read-write`, même créée par un Administrateur, `403 API_KEY_ADMIN_FORBIDDEN` (une clé `read` : `403 API_KEY_READ_ONLY`, comme pour toute écriture). Jusqu'à la v0.20.0, tout rôle authentifié, clé `read-write` comprise, pouvait régler ce mode. Le mode est de présentation (densité d'affichage, raccourci `Ctrl+N`) : il n'ouvre aucun droit.
+### Les opérations fermées aux clés
 
-> ⚠️ **Depuis la v0.29.0, les étapes de l'assistant de configuration sont réservées à l'Administrateur** : `POST /api/v1/onboarding/language`, `/mode`, `/seed-demo`, `/start-production`, `/org-type`, `/accounting-language`, `/coordinates`, `/bank-account`, `/skip-bank` et `/finalize`, comme `/onboarding/reset` avant elles. Un Comptable ou un Consultation reçoit `403 FORBIDDEN`, et toute clé API `read-write`, même créée par un Administrateur, `403 API_KEY_ADMIN_FORBIDDEN` (une clé `read` : `403 API_KEY_READ_ONLY`, comme pour toute écriture). Jusqu'à la v0.28.0, tout rôle authentifié, clé `read-write` comprise, pouvait franchir ces étapes. `GET /api/v1/onboarding/state` reste lue par tout rôle.
+Certaines opérations refusent **toute** clé, même une clé `read-write` créée par un Administrateur. Une clé volée ne peut donc ni créer un compte administrateur, ni créer d'autres clés : la révoquer suffit. Ces opérations se font dans l'interface web, sauf le changement de mot de passe (ci-dessous).
 
-> ⚠️ **La consultation du journal d'audit est fermée elle aussi**, et elle ne relève pourtant pas de l'administration. Les trois routes `/api/v1/audit-log`, `/audit-log/vocabulary` et `/audit-log/export.csv` refusent toute clé, y compris une clé `read` créée par un Administrateur. **Le code diffère** : `403 API_KEY_MANAGEMENT_FORBIDDEN`, et non `API_KEY_ADMIN_FORBIDDEN` (cf. §10). Son libellé parle de « gestion de clés » pour des raisons historiques ; ici, il signifie simplement qu'une clé n'a pas accès au journal d'audit. La lecture se fait dans l'interface web, par un Comptable ou un Administrateur.
+Les routes des tableaux s'entendent sous `/api/v1`. Une clé `read` qui tente une écriture est arrêtée avant, en `403 API_KEY_READ_ONLY`.
 
-> ⚠️ **L'export de souveraineté est réservé au Comptable et à l'Administrateur, et fermé aux clés** *(depuis la v0.26.0)* : `GET /api/v1/exports/global.zip` rend `403 FORBIDDEN` au rôle Consultation et `403 API_KEY_OPERATION_FORBIDDEN` à **toute clé**, `read` comprise, y compris une clé créée par un Administrateur (une clé dont le créateur est devenu Consultation reçoit `403 FORBIDDEN` : le rôle d'une clé est celui de son créateur, relu à chaque appel). L'archive contient tout le journal d'audit, que `/audit-log*` refuse déjà au Consultation et aux clés. Aucune ligne d'audit n'est écrite après un refus. Un script qui téléchargeait l'archive par une clé doit être remplacé par le téléchargement dans l'interface web (*Administration* → *Export global*).
+**L'administration** : toute route réservée au rôle Administrateur répond `403 API_KEY_ADMIN_FORBIDDEN` à une clé `read-write`, et à une clé `read` qui ne fait que lire.
 
-> ⚠️ **La suppression d'un import bancaire est fermée aux clés, elle aussi** *(depuis la v0.13.2)*, et ce n'est pas une route d'administration : `DELETE /bank-imports/{id}` est ouverte au Comptable, mais **refuse toute clé**. Une clé `read-write` reçoit `403 API_KEY_OPERATION_FORBIDDEN` — rien n'est supprimé, rien n'est tracé ; une clé `read` est arrêtée avant, en `403 API_KEY_READ_ONLY`. La suppression se fait dans l'interface web, par un Comptable ou un Administrateur. Il en va de même d'un **relevé saisi à la main** par une clé `read-write` (`POST /bank-imports/manual`, *depuis la v0.17.0*) : il ne se supprime pas par cette clé.
+| Domaine | Routes fermées |
+|---------|----------------|
+| Utilisateurs | `/users` et toutes ses sous-routes, lecture comprise |
+| Installation | `/admin/*`, lecture comprise : export et import d'installation, sauvegardes, sessions, serveur MCP, modèles d'e-mail, e-mail d'essai, numéros de client à corriger |
+| Assistant de configuration | `POST /onboarding/*` |
+| Mode d'interface Guidé ou Expert | `PUT /profile/mode` |
+| Société | `PUT /companies/current/name`, `/ide`, `/address`, `/email`, `/contact-details` et `/currency-settings` |
+| Verrou de période | `POST /companies/current/books-lock/release` |
+| Facturation et rappels | `PUT /company/invoice-settings`, `PUT /company/dunning-settings`, écritures sur `/dunning-levels`, `POST /invoices/{id}/reminders/{reminderId}/cancel` |
+| TVA | écritures sur `/vat-rates`, `/vat-codes` et `/vat-settings/*`, `POST /vat-returns/{id}/reopen` |
+| Factures | `DELETE /invoices/{id}`, `POST /invoices/{id}/pdf/refreeze` |
+| Factures fournisseur | `DELETE /supplier-invoices/{id}` |
+| Lots de paiement | `POST /payment-batches/{id}/items/{supplierInvoiceId}/release`, `POST /payment-batches/{id}/cancel-declared` |
+| Exercices et plan comptable | `POST /fiscal-years/{id}/reopen`, `POST /accounts/{id}/freeze/release` |
 
-> ⚠️ **La création de groupes du plan est fermée aux clés** *(depuis la v0.20.0)* : `POST /accounts/groups` est ouverte à l'Administrateur et au Comptable dans l'interface web, mais **refuse toute clé**. Une clé `read-write` reçoit `403 API_KEY_OPERATION_FORBIDDEN` — rien n'est créé ni déplacé, rien n'est tracé ; une clé `read` est arrêtée avant, en `403 API_KEY_READ_ONLY`. Une clé `read-write` range toujours le plan compte par compte, par `POST /accounts` et `PUT /accounts/{id}`.
+Dans ce tableau, hors `/users` et `/admin`, la lecture reste ouverte aux clés : `GET /vat-codes`, `GET /dunning-levels`, `GET /onboarding/state`, etc.
 
-> ⚠️ **La pose en lot des codes TVA par défaut est fermée aux clés** *(depuis la v0.27.0)* : `POST /accounts/vat-defaults` est ouverte à l'Administrateur et au Comptable dans l'interface web, mais **refuse toute clé**. Une clé `read-write` reçoit `403 API_KEY_OPERATION_FORBIDDEN`, avant tout refus de forme du lot (un corps JSON illisible rend toutefois `400 VALIDATION_ERROR`, lu avant) — rien n'est posé, rien n'est tracé ; une clé `read` est arrêtée avant, en `403 API_KEY_READ_ONLY`. La lecture des propositions, `GET /accounts/vat-defaults/proposals`, reste ouverte à toute clé. Une clé `read-write` pose toujours le défaut compte par compte, par `PUT /accounts/{id}` (`defaultVatCodeId`).
+**Les autres opérations fermées** : elles demandent une session, avec le rôle Comptable au moins. Tout rôle peut changer son mot de passe et prolonger sa session.
 
-> ⚠️ **Le changement de mot de passe est fermé aux clés** *(depuis la v0.17.5)* : `PUT /auth/password` **refuse toute clé**, même avec le bon mot de passe courant, et quel que soit le corps de la requête. Une clé `read-write` reçoit `403 API_KEY_OPERATION_FORBIDDEN` — rien n'est changé, rien n'est tracé, aucun cookie ; une clé `read` est arrêtée avant, en `403 API_KEY_READ_ONLY`. *(La route rendait auparavant à la clé un cookie de session et un jeton neufs.)* Une clé révoquée ou échue, comme une clé du serveur MCP (`kesh_mcp_…`), est refusée avant, en `401 UNAUTHENTICATED`. Le changement lui-même se fait d'un bloc — nouveau mot de passe, entrée au journal, fermeture de toutes les sessions, session neuve : si une étape échoue, la réponse est une erreur et rien n'a changé (manuel d'administration, § *Authentification JWT + refresh tokens*). Deux refus `401` s'y suivent, dans cet ordre. Le mot de passe courant est vérifié d'abord : faux, il rend `401 INVALID_CREDENTIALS`, même pour un compte désactivé. Avec le bon mot de passe courant, la demande est refusée en `401 UNAUTHENTICATED` si le compte est désactivé (jeton d'accès encore valable), ou si son mot de passe a été changé ou réinitialisé entre-temps : il faut alors la refaire, avec le mot de passe en vigueur. Dans ces deux cas de `401 UNAUTHENTICATED`, rien n'est changé, rien n'est tracé, aucun cookie.
+| Opération | Routes | Code du `403` | Ce qu'une clé peut faire |
+|-----------|--------|---------------|--------------------------|
+| Gérer les clés d'API | `/settings/api-keys*` | `API_KEY_MANAGEMENT_FORBIDDEN` | — |
+| Consulter le journal d'audit | `GET /audit-log`, `/audit-log/vocabulary`, `/audit-log/export.csv` | `API_KEY_MANAGEMENT_FORBIDDEN` | — |
+| Prolonger une session | `POST /auth/activity` | `API_KEY_MANAGEMENT_FORBIDDEN` | rien à prolonger : une clé n'a pas de session |
+| Changer de mot de passe | `PUT /auth/password` | `API_KEY_OPERATION_FORBIDDEN` | — |
+| Télécharger l'export de souveraineté | `GET /exports/global.zip` | `API_KEY_OPERATION_FORBIDDEN` | — |
+| Supprimer un import bancaire, même saisi à la main par une clé | `DELETE /bank-imports/{id}` | `API_KEY_OPERATION_FORBIDDEN` | importer un relevé |
+| Créer des groupes du plan comptable | `POST /accounts/groups` | `API_KEY_OPERATION_FORBIDDEN` | ranger compte par compte : `POST /accounts`, `PUT /accounts/{id}` |
+| Poser en lot les codes TVA par défaut | `POST /accounts/vat-defaults` | `API_KEY_OPERATION_FORBIDDEN` | lire les propositions : `GET /accounts/vat-defaults/proposals` ; poser compte par compte : `PUT /accounts/{id}`, champ `defaultVatCodeId` |
+| Télécharger les transactions PayPal | `POST /paypal-downloads`, `GET /paypal-downloads/{jobId}` | `API_KEY_OPERATION_FORBIDDEN` | importer le CSV : `POST /paypal-imports` |
+| Télécharger les versements Stripe | `POST /stripe-downloads`, `GET /stripe-downloads/{jobId}` | `API_KEY_OPERATION_FORBIDDEN` | importer le CSV : `POST /stripe-imports` |
 
-> ⚠️ **Le téléchargement des transactions PayPal par l'API est fermé aux clés** *(depuis la v0.20.0)* : `POST /paypal-downloads` et `GET /paypal-downloads/{jobId}` **refusent toute clé**, avant tout contrôle du corps — le téléchargement fait sortir de Kesh un secret de l'Administrateur (les identifiants de l'application PayPal, posés dans l'environnement du serveur). Une clé `read-write` reçoit `403 API_KEY_OPERATION_FORBIDDEN` sur les deux routes, comme une clé `read` sur le `GET` ; une clé `read` est arrêtée avant, en `403 API_KEY_READ_ONLY`, sur le `POST`. Rien n'est lancé. Le téléchargement se lance depuis l'interface web (*Mensuel* → *PayPal*), par un Comptable ou un Administrateur ; l'import du CSV (`POST /paypal-imports`) reste ouvert aux clés.
+- Un refus ne change rien et n'écrit rien au journal d'audit.
+- `API_KEY_MANAGEMENT_FORBIDDEN` parle de « gestion de clés » pour des raisons historiques. Sur le journal d'audit, il veut dire qu'aucune clé n'y a accès.
+- L'export de souveraineté contient tout le journal d'audit, d'où sa fermeture. Les téléchargements PayPal et Stripe emploient des identifiants que l'Administrateur a confiés au serveur.
+- Si le créateur de la clé est devenu Consultation, ces routes répondent `403 FORBIDDEN`. Seule exception : `/auth/password` et `/auth/activity`, ouvertes à tous les rôles, gardent leur code.
+- Dans une période close, aucune clé ne change le compte analytique d'une facture, ni le libellé ou le compte analytique d'une écriture. Le code finit par `_CLOSED_PERIOD_ADMIN_ONLY` (§ 10).
+- Sur `POST /accounts/vat-defaults`, un corps JSON illisible rend `400 VALIDATION_ERROR` avant le refus de la clé.
 
-> ⚠️ **Le téléchargement des versements Stripe par l'API est fermé aux clés, de même** *(depuis la v0.20.0)* : `POST /stripe-downloads` et `GET /stripe-downloads/{jobId}` refusent toute clé, avant tout contrôle du corps (la clé restreinte Stripe de l'Administrateur sort de Kesh) — `403 API_KEY_OPERATION_FORBIDDEN` pour une clé `read-write`, et pour une clé `read` sur le `GET` ; une clé `read` est arrêtée avant, en `403 API_KEY_READ_ONLY`, sur le `POST`. Le téléchargement se lance depuis l'interface web (*Mensuel* → *Stripe*) ; l'import du CSV (`POST /stripe-imports`) reste ouvert aux clés.
+### Changer de mot de passe avec une session
+
+`PUT /auth/password` demande une session, ouverte par `POST /auth/login`, jamais une clé. L'interface web n'a pas d'écran pour ce geste : elle propose seulement de réinitialiser le mot de passe.
+
+Le changement se fait d'un bloc : nouveau mot de passe, entrée au journal d'audit, fermeture de toutes les sessions, session neuve. Si une étape échoue, rien n'a changé.
+
+Kesh contrôle dans cet ordre :
+
+| Réponse | Cause | Que faire |
+|---------|-------|-----------|
+| `400 VALIDATION_ERROR` | le nouveau mot de passe est vide ou trop court | choisissez-en un autre ; le message dit ce qui manque |
+| `401 INVALID_CREDENTIALS` | le mot de passe courant est faux, même si le compte est désactivé | corrigez le mot de passe courant |
+| `401 UNAUTHENTICATED` | le compte est désactivé | demandez à l'Administrateur de le réactiver |
+| `401 UNAUTHENTICATED` | le mot de passe a été changé ou réinitialisé entre-temps | recommencez avec le mot de passe en vigueur |
 
 ---
 
 ## 5. URL de base et périmètre des données
 
-L'URL de base dépend de votre déploiement :
-
 ```
 http(s)://<hôte>:<port>/api/v1
 ```
 
-Par exemple `https://kesh.example.ch/api/v1` (l'hôte et le port sont ceux configurés par votre administrateur ; voir le manuel d'administration, section « Référence des ports »).
+Exemple : `https://kesh.example.ch/api/v1`. Votre administrateur vous donne l'hôte et le port (manuel d'administration, *Référence des ports*). Employez HTTPS hors d'un réseau de confiance : la clé voyage en clair dans l'en-tête.
 
-Toutes les requêtes sont **automatiquement restreintes à la company de la clé**. Vous n'avez aucun identifiant d'entreprise à transmettre.
+Appelez l'API depuis un programme ou un serveur. Une page web d'un autre site ne peut pas l'appeler : Kesh n'envoie pas d'en-têtes CORS.
 
-**Les dates** (*depuis la v0.17.5*, [#606](https://github.com/guycorbaz/kesh/issues/606)) : une date reçue doit porter une année de **1000 à 9999**, celles que la base sait tenir. Hors de cette plage, jamais de `500` ni d'écriture, et le refus dépend de la route :
+### Les dates
 
-- `400` JSON `VALIDATION_ERROR` dont le message nomme la plage (`1000 à 9999`), sur la plupart des écritures, le grand livre et la liste des écritures ;
-- le refus d'une date mal formée, en **texte et non en JSON**, le message nommant la plage : `400` sur un paramètre de requête (listes de factures, échéancier, rapports de compte analytique), `422` sur un corps (comptes analytiques, création d'un lot de paiement) ;
-- un refus existant, conservé, dont le message ne nomme pas la plage : `400 REPORT_PERIOD_OUT_OF_FISCAL_YEAR` sur les rapports à exercice, `400 DATE_OUTSIDE_FISCAL_YEAR` sur `PUT /journal-entries/{id}`, `422 REMINDER_DATE_IN_FUTURE` sur une année future d'un rappel manuel ; le refus de `closedOn` et les filtres du journal d'audit disent la plage avec leurs propres mots ;
-- sur `POST /reconciliation/accept`, le refus de **la seule proposition**, en `200`, dans `failed[]` (voir « Accepter des propositions de rapprochement »). Une date **mal formée** y reste un `400` de tout le lot, dont le message ne nomme pas le champ : `corps JSON invalide : champ mal formé, ou champ `type` manquant…`.
+Une date s'écrit `AAAA-MM-JJ`. Son année va de **1000 à 9999**. Hors de cette plage, rien n'est écrit. Le refus dépend de la route :
 
-Une expiration de clé se lit en UTC et a la même borne haute (`9999-12-31T23:59:59-05:00` est refusée). Un relevé importé dont une date sort de la plage est refusé comme une date invalide de son format.
+| Où | Réponse |
+|----|---------|
+| La plupart des écritures, le grand livre, la liste des écritures | `400 VALIDATION_ERROR` ; le message contient `1000 à 9999` |
+| Paramètres des listes de factures, de l'échéancier et des rapports de compte analytique | `400`, corps en **texte** et non en JSON ; le message contient `1000 à 9999` |
+| Corps d'un compte analytique ou de la création d'un lot de paiement | `422`, corps en **texte** ; le message contient `1000 à 9999` |
+| Rapports d'un exercice | `400 REPORT_PERIOD_OUT_OF_FISCAL_YEAR` |
+| `PUT /journal-entries/{id}` | `400 DATE_OUTSIDE_FISCAL_YEAR` |
+| Rappel manuel, date future | `422 REMINDER_DATE_IN_FUTURE` |
+| `POST /reconciliation/accept` | `200` ; seule la proposition est refusée, dans `failed[]` (§ « Accepter des propositions de rapprochement ») |
+
+- Le refus de `closedOn` (clôture d'un compte bancaire) et ceux des filtres du journal d'audit disent la plage avec leurs propres mots.
+- Sur `POST /reconciliation/accept`, une date **mal formée** refuse tout le lot, en `400`. Le message ne nomme pas le champ : `corps JSON invalide : champ mal formé, ou champ `type` manquant…`.
+- Dans un relevé importé, une date hors de la plage est refusée comme une date invalide du format.
 
 ---
 
 ## 6. Exemples
 
-Les exemples ci-dessous utilisent le carnet d'adresses (`/api/v1/contacts`). Le même schéma s'applique à toutes les ressources `/api/v1/*` (voir §7).
+Les exemples lisent puis créent un contact. Remplacez l'hôte et `kesh_pat_VOTRE_CLE`. Les autres ressources suivent le même schéma (§ 7).
+
+- **Lire** demande une clé `read` ou `read-write`.
+- **Créer** demande une clé `read-write`. Pour une entreprise, seuls `contactType` et `name` sont obligatoires. Une personne (`"contactType": "Personne"`) demande aussi `firstName` et `lastName`. Kesh répond `201` avec le contact créé, dont son `id` et sa `version`.
+- Chaque création réussie ajoute un contact : ne rejouez pas l'exemple sur des livres réels.
+
+La liste est paginée. `limit` vaut 20 par défaut et 100 au plus ; `offset` saute les premiers contacts. `total` compte tous les contacts trouvés :
+
+```json
+{ "items": [ { "id": 1, "name": "Restaurant du Pont SA", "…": "…" } ], "total": 1, "offset": 0, "limit": 20 }
+```
 
 ### 6.1 `curl`
 
-**Lecture** (clé `read` suffisante) :
+Lire les clients :
 
 ```sh
 curl -H "Authorization: Bearer kesh_pat_VOTRE_CLE" \
-     https://kesh.example.ch/api/v1/contacts
+     "https://kesh.example.ch/api/v1/contacts?isClient=true&limit=50"
 ```
 
-**Écriture** (clé `read-write` requise) — créer un contact :
+Créer un contact :
 
 ```sh
 curl -X POST \
@@ -151,7 +234,7 @@ curl -X POST \
            "contactType": "Entreprise",
            "name": "Restaurant du Pont SA",
            "isClient": true,
-           "email": "compta@restaurant-du-pont.ch"
+           "email": "compta@restaurant-du-pont.example"
          }' \
      https://kesh.example.ch/api/v1/contacts
 ```
@@ -167,66 +250,79 @@ HEADERS = {"Authorization": "Bearer kesh_pat_VOTRE_CLE"}
 # Lecture
 resp = requests.get(f"{BASE}/contacts", headers=HEADERS, timeout=30)
 resp.raise_for_status()
-contacts = resp.json()
+for contact in resp.json()["items"]:
+    print(contact["id"], contact["name"])
 
 # Écriture (clé read-write)
 nouveau = {
     "contactType": "Entreprise",
     "name": "Restaurant du Pont SA",
     "isClient": True,
-    "email": "compta@restaurant-du-pont.ch",
+    "email": "compta@restaurant-du-pont.example",
 }
 resp = requests.post(f"{BASE}/contacts", json=nouveau, headers=HEADERS, timeout=30)
 resp.raise_for_status()
-print(resp.json())
+print(resp.json()["id"])
 ```
 
 ### 6.3 JavaScript (`fetch`)
+
+À lancer avec Node.js 18 ou plus récent, dans un fichier `.mjs` :
 
 ```javascript
 const BASE = "https://kesh.example.ch/api/v1";
 const HEADERS = { Authorization: "Bearer kesh_pat_VOTRE_CLE" };
 
+async function appeler(chemin, options = {}) {
+  const reponse = await fetch(`${BASE}${chemin}`, {
+    ...options,
+    headers: { ...HEADERS, ...options.headers },
+  });
+  if (!reponse.ok) {
+    throw new Error(`${reponse.status} ${await reponse.text()}`);
+  }
+  return reponse.json();
+}
+
 // Lecture
-const contacts = await fetch(`${BASE}/contacts`, { headers: HEADERS })
-  .then((r) => r.json());
+const { items } = await appeler("/contacts");
+console.log(items.map((contact) => contact.name));
 
 // Écriture (clé read-write)
-const created = await fetch(`${BASE}/contacts`, {
+const cree = await appeler("/contacts", {
   method: "POST",
-  headers: { ...HEADERS, "Content-Type": "application/json" },
+  headers: { "Content-Type": "application/json" },
   body: JSON.stringify({
     contactType: "Entreprise",
     name: "Restaurant du Pont SA",
     isClient: true,
-    email: "compta@restaurant-du-pont.ch",
+    email: "compta@restaurant-du-pont.example",
   }),
-}).then((r) => r.json());
+});
+console.log(cree.id);
 ```
 
 ### 6.4 Agent IA / serveur MCP
 
-> ℹ️ **Depuis la 0.16.0, Kesh a son propre serveur MCP** (*Model Context Protocol*), sur `/mcp`, avec ses propres clés `kesh_mcp_…` : désactivé par défaut, portées fines, données montrées à un Administrateur avant de partir sous une clé à validation requise, chaque appel journalisé. C'est la voie à préférer pour brancher un agent IA ; elle est décrite au manuel d'administration, § *Le serveur MCP*. Une clé d'API (`kesh_pat_…`) y est refusée (`401`), comme une clé `kesh_mcp_…` l'est ici (§ 2). Le `401` de `/mcp` rend une erreur JSON-RPC `-32001` (« Non authentifié. ») sous `application/json`, avec `"id": null` : Kesh n'a pas lu la requête, donc ne connaît pas son `id`.
+Pour relier un agent IA, préférez le serveur MCP de Kesh (*Model Context Protocol*), servi sur `/mcp`. Il est désactivé par défaut. Il a ses propres clés `kesh_mcp_…` et des portées fines, et il journalise chaque appel. Une clé à validation requise ne laisse rien partir sans l'accord d'un Administrateur. Le manuel d'administration le décrit, chapitre *Le serveur MCP*.
 
-L'API de Kesh reste consommable par **tout client HTTP**, donc aussi par un serveur MCP générique capable d'appeler des API REST avec un en-tête d'authentification. Cette voie reste possible, mais elle passe **sans** la validation avant envoi ni le journal des appels du serveur MCP : l'agent lit tout ce que la clé d'API ouvre, sans que personne ne voie ce qui part.
+Quand le serveur MCP est activé et que votre adresse est admise, `/mcp` refuse une clé d'API en `401`. Le corps est une erreur JSON-RPC `-32001` (« Non authentifié. »), avec `"id": null` : Kesh n'a pas lu la requête.
 
-Exemple de configuration d'un serveur MCP HTTP générique pointant vers l'API de Kesh — **cette voie-là seulement**, non le serveur MCP de Kesh (le format exact dépend du serveur MCP utilisé) :
+Un agent qui sait appeler une API HTTP peut aussi employer une clé d'API. Il lit alors tout ce que la clé ouvre, sans validation avant envoi ni journal des appels. Donnez-lui une clé `read`.
 
-```json
-{
-  "mcpServers": {
-    "kesh": {
-      "type": "http",
-      "baseUrl": "https://kesh.example.ch/api/v1",
-      "headers": {
-        "Authorization": "Bearer kesh_pat_VOTRE_CLE"
-      }
-    }
-  }
-}
-```
+### 6.5 Quand l'appel échoue
 
-Pour une IA en lecture seule (analyse de comptes, génération de rapports), créez une clé **`read`** : elle ne pourra jamais modifier vos données.
+| Réponse | Cause probable | Que faire |
+|---------|----------------|-----------|
+| `401 UNAUTHENTICATED` | la clé manque ou n'est pas valable (§ 2) | vérifiez l'en-tête, puis le statut de la clé (§ 3) |
+| `403 API_KEY_READ_ONLY` | une clé `read` tente une écriture | créez une clé `read-write` |
+| `403 FORBIDDEN` | le rôle du créateur ne permet pas l'opération | faites créer la clé par un utilisateur qui a le rôle voulu |
+| `403 API_KEY_…_FORBIDDEN` | l'opération est fermée aux clés | faites l'opération avec une session (§ 4) |
+| `400 VALIDATION_ERROR` | une valeur est refusée | lisez le champ `message` |
+| `400`, `415` ou `422`, corps en texte | le JSON est mal écrit, l'en-tête `Content-Type: application/json` manque, ou un champ manque ou a un mauvais type | corrigez la requête |
+| `423 SETUP_REQUIRED` | l'installation n'a encore aucun utilisateur | terminez l'installation dans l'interface web |
+
+Le § 10 décrit le format des erreurs et les principaux codes.
 
 ---
 
