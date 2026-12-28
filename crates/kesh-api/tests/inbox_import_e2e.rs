@@ -1677,6 +1677,30 @@ async fn new_import_that_cannot_be_stored_says_to_keep_the_file(pool: MySqlPool)
     );
 }
 
+/// Story 120-7c (revue P3, L3) — un fichier que Kesh n'a pas pu **lire** (droits
+/// retirés) peut être sain, et la seule copie : le rapport dit de le garder.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn an_unreadable_file_says_to_keep_it(pool: MySqlPool) {
+    use std::os::unix::fs::PermissionsExt;
+    let ctx = setup(&pool).await;
+    let app = spawn_app(pool.clone(), 25 * 1024 * 1024).await;
+    let depose = app.inbox.join("ferme.png");
+    std::fs::write(&depose, qr_invoice_png(dec!(50.00), "Ferme SA")).unwrap();
+    std::fs::set_permissions(&depose, std::fs::Permissions::from_mode(0o000)).unwrap();
+    assert!(
+        std::fs::read(&depose).is_err(),
+        "montage : sous root, les droits ne refusent rien, le test ne prouverait rien"
+    );
+
+    let report = run_import(&app, &ctx.jwt).await;
+
+    let entry = failed_entry(&report, "ferme.png");
+    assert_eq!(entry["errorCode"], "FILE_READ_ERROR", "{report}");
+    assert_eq!(entry["details"]["keepFile"], json!(true), "{report}");
+    let nom = entry["details"]["movedTo"].as_str().expect("movedTo");
+    assert!(app.inbox.join("failed").join(nom).is_file());
+}
+
 /// Story 120-7c (revue P1, L4) — un **autre** fichier prend le même nom pendant
 /// le traitement : il n'est ni effacé ni déplacé, et s'importe au passage
 /// suivant. Montage sans crochet de production : le verrou de ligne du test

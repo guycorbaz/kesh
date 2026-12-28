@@ -389,9 +389,9 @@ describe('le rapport d’import nomme chaque fichier (Story 34-9)', () => {
 		for (const r of rows) expect(r.querySelector('a')).toBeNull();
 	});
 
-	// Story 120-7c (revue P1, L3) : le fichier déposé est la seule copie saine ; l'écran ne doit
-	// pas dire de le supprimer.
-	it('document impossible à enregistrer : le rapport dit de garder le fichier, pas de le supprimer', async () => {
+	// Story 120-7c (revues P1 et P3, L3) : le fichier déposé est peut-être la seule copie saine ;
+	// l'écran ne doit pas dire de le supprimer.
+	it('fichier impossible à lire ou à enregistrer : le rapport dit de garder le fichier, pas de le supprimer', async () => {
 		listImportedMock.mockResolvedValue([]);
 		const { getAllByTestId } = await importer(
 			rapport({
@@ -402,19 +402,18 @@ describe('le rapport d’import nomme chaque fichier (Story 34-9)', () => {
 						details: { keepFile: true, movedTo: 'garder_1a2b3c4d.png' },
 					},
 					{
-						fileName: 'illisible.png',
-						errorCode: 'FILE_READ_ERROR',
-						details: { movedTo: 'illisible_1a2b3c4d.png' },
+						fileName: 'texte.png',
+						errorCode: 'UNSUPPORTED_FILE_TYPE',
+						details: { movedTo: 'texte_1a2b3c4d.png' },
 					},
 				],
 			}),
 		);
 		const rows = getAllByTestId('inbox-import-file-row');
-		expect(rows[0].textContent).toMatch(/Votre fichier est sain : gardez-le/);
+		expect(rows[0].textContent).toMatch(/n’a pas pu lire ou enregistrer ce fichier\. Gardez-le/);
 		expect(rows[0].textContent).toMatch(/garder_1a2b3c4d\.png/);
 		expect(rows[0].textContent).not.toMatch(/supprimez-le|Lecture du fichier impossible/);
-		// Témoin : une vraie lecture impossible garde son texte.
-		expect(rows[1].textContent).toMatch(/Lecture du fichier impossible/);
+		// Témoin : un refus dû au fichier lui-même garde son texte.
 		expect(rows[1].textContent).toMatch(/supprimez-le à la main/);
 	});
 
@@ -442,7 +441,7 @@ describe('le rapport d’import nomme chaque fichier (Story 34-9)', () => {
 		expect(ligne.querySelector('a')?.getAttribute('href')).toBe('/supplier-invoices/42');
 		expect(ligne.textContent).toMatch(/Votre fichier est sain : gardez-le/);
 		expect(ligne.textContent).toMatch(/d_1a2b3c4d\.png/);
-		expect(ligne.textContent).toMatch(/redéposez/);
+		expect(ligne.textContent).toMatch(/redéposez votre fichier, puis joignez de nouveau/);
 		expect(ligne.textContent).not.toMatch(/supprimez-le/);
 	});
 
