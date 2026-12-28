@@ -197,7 +197,9 @@ pub struct PaymentBatchFailedItemResponse {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CreatePaymentBatchResponse {
-    /// Le lot créé, ou `null` si aucune facture n'a été acceptée.
+    /// Le lot créé, ou `null` : aucune facture acceptée, ou un fournisseur au nom trop long
+    /// pour la banque (`SUPPLIER_INVOICE_CREDITOR_NAME_TOO_LONG`, #2297). Dans ce second cas,
+    /// les factures valides de la demande ne sont ni dans un lot, ni dans `failed`.
     pub batch: Option<PaymentBatchResponse>,
     pub failed: Vec<PaymentBatchFailedItemResponse>,
 }
@@ -296,6 +298,11 @@ impl_validation_extractor!(
 /// dans `failed[]`, `SUPPLIER_INVOICE_HELD_BY_PAYMENT_BATCH`,
 /// `details { paymentBatchId, releasable }`.
 ///
+/// #2297 — un fournisseur au nom trop long pour la banque : `200`, `batch: null`, et
+/// tous les fournisseurs en cause dans `failed[]`
+/// (`SUPPLIER_INVOICE_CREDITOR_NAME_TOO_LONG`, `details { contactId, contactName,
+/// length, maxLength }`).
+///
 /// [`MAX_IN_CLAUSE_IDS`]: kesh_db::repositories::reconciliation::MAX_IN_CLAUSE_IDS
 pub async fn create_payment_batch(
     State(state): State<AppState>,
@@ -384,7 +391,10 @@ pub async fn get_payment_batch(
 /// requête `HEAD` exécute ce handler (axum) : elle marque, fige et audite sans
 /// livrer de corps. Refus `409` d'un lot annulé (`PAYMENT_BATCH_CANCELLED`),
 /// puis d'un lot dont une ligne est libérée
-/// (`PAYMENT_BATCH_FILE_PARTLY_RELEASED`), sans rien écrire. La marque est
+/// (`PAYMENT_BATCH_FILE_PARTLY_RELEASED`) ; au premier téléchargement seulement,
+/// d'un nom de plus de 70 caractères (#2297), celui de la société
+/// (`PAYMENT_BATCH_COMPANY_NAME_TOO_LONG`) puis ceux des fournisseurs
+/// (`PAYMENT_BATCH_CREDITOR_NAME_TOO_LONG`). Aucun refus n'écrit rien. La marque est
 /// commise avant que le corps sorte. Rejouée sur interblocage (écriture sous
 /// `FOR UPDATE`). `Cache-Control: no-store` : le fichier porte des IBAN.
 pub async fn get_payment_batch_pain001(

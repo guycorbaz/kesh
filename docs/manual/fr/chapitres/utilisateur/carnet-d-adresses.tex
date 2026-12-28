@@ -43,10 +43,11 @@ Pour corriger un contact, cliquez sur \emph{Modifier} dans sa ligne. Le même pa
     \item La \emph{Langue de correspondance} est celle de la société tant que vous la laissez \emph{Héritée}. % R009
     \item Le \emph{Numéro de client} est votre référence (\S\ref{sec:numero-client}). Le délai et les conditions de paiement sont décrits à la \S\ref{sec:conditions-paiement}. % R010
     \item Tant que \emph{Créer} ou \emph{Enregistrer} reste grisé, une phrase dit pourquoi, au-dessus du bouton ou sous le champ en cause. % R011
+    \item Un contact dont le nom enregistré dépasse 70 caractères se modifie tant que ce nom ne change pas. Kesh ne peut produire pour lui ni QR-facture ni fichier de paiement. % R2201
 \end{itemize}
 
 \begin{keshrefus}
-    un prénom ou un nom de plus de 70 caractères, une raison sociale de plus de 255 & Kesh ne coupe jamais un nom & raccourcissez le champ nommé \\ % R012
+    un nom de plus de 70 caractères (pour une personne, le prénom, l'espace et le nom ensemble) & la QR-facture et la banque n'en admettent pas davantage, et Kesh ne coupe jamais un nom & abrégez-le~; le message donne le nombre de caractères \\ % R012
     un nom fait seulement de caractères invisibles (marques de direction comprises), souvent collés d'un traitement de texte & le champ paraît vide & effacez le champ, puis saisissez-le de nouveau \\ % R013
     un e-mail de plus de 320 caractères, un téléphone de plus de 50 & Kesh ne coupe rien & raccourcissez-le~; votre saisie reste \\ % R014
     un IDE ou un numéro TVA mal formé & un numéro faux désignerait une autre entité, et le numéro TVA peut s'imprimer sur la facture & corrigez-le \\ % R015

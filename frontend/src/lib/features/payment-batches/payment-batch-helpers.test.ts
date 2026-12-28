@@ -242,6 +242,27 @@ describe('Story 89-1 — fichier, libération, annulation', () => {
 		}
 	});
 
+	// #2297 — le libellé nomme le fournisseur et compte les caractères.
+	it('failedItemLabel : le refus d’un nom de fournisseur trop long', () => {
+		expect(
+			failedItemLabel('SUPPLIER_INVOICE_CREDITOR_NAME_TOO_LONG', {
+				contactId: 4,
+				contactName: 'Fournisseur au nom long',
+				length: 83,
+				maxLength: 70,
+			}),
+		).toBe(
+			"Le nom du fournisseur « Fournisseur au nom long » est trop long pour la banque (83 caractères, 70 au plus) : raccourcissez-le dans le carnet d'adresses.",
+		);
+		for (const loc of ['fr-CH', 'de-CH', 'it-CH', 'en-CH']) {
+			const ligne = readFileSync(join('../crates/kesh-i18n/locales', loc, 'messages.ftl'), 'utf-8')
+				.split('\n')
+				.find((l) => l.startsWith('payment-batches-failed-creditor-name-too-long = '));
+			expect(ligne, loc).toContain('{ $name }');
+			expect(ligne, loc).toContain('{ $count }');
+		}
+	});
+
 	// Revue de code P1, MEDIUM-4 — le libellé nomme le lot et n'affirme rien du fichier ;
 	// `releasable: false` dit la retenue définitive.
 	it('failedItemLabel : le refus d’une facture retenue', () => {

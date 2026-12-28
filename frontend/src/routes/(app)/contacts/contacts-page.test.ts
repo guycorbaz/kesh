@@ -1139,18 +1139,35 @@ describe('48-15 — aucun champ du contact ne coupe un texte collé', () => {
 		expect(document.querySelector('#form-street')).toBeNull();
 	});
 
-	it('AC8 : un prénom de 71 caractères part entier, le refus qui nomme « Prénom » s’affiche, la saisie reste', async () => {
-		const refus = 'Prénom : 70 caractères maximum';
-		createContactMock.mockRejectedValueOnce({ code: 'VALIDATION_ERROR', status: 400, message: refus });
+	// #2297 — l'écran arrête désormais ce prénom, que le serveur refusait.
+	it('un prénom de 71 caractères : refus dit sous les deux champs, non coupé, rien ne part', async () => {
 		await ouvrirEn('Personne');
 		await saisir('form-firstname', 'P'.repeat(71), 20);
 		await saisir('form-lastname', 'Dupont', 20);
-		await soumettre();
-		const envoye = createContactMock.mock.calls[0][0] as { firstName: string };
-		expect(envoye.firstName).toBe('P'.repeat(71));
-		expect(zone('contact-form-error').textContent).toBe(refus);
+		expect(zone('contact-name-too-long').textContent).toContain(
+			'Le prénom et le nom comptent ensemble 78 caractères',
+		);
+		for (const id of ['form-firstname', 'form-lastname']) {
+			expect(champ(id).getAttribute('aria-invalid')).toBe('true');
+			expect(champ(id).getAttribute('aria-describedby')).toBe('form-name-error');
+		}
+		expect(zone('contact-name-too-long').id).toBe('form-name-error');
 		expect((champ('form-firstname') as HTMLInputElement).value).toBe('P'.repeat(71));
+		await soumettre();
+		expect(createContactMock).not.toHaveBeenCalled();
 	});
+
+	it('personne : prénom suivi d’un blanc, 70 au total : accepté et envoyé (#2297)', async () => {
+		createContactMock.mockResolvedValueOnce(c({ id: 42, name: 'x' }));
+		await ouvrirEn('Personne');
+		await saisir('form-firstname', 'P'.repeat(34) + ' ', 20);
+		await saisir('form-lastname', 'N'.repeat(35), 20);
+		expect(document.querySelector('[data-testid="contact-name-too-long"]')).toBeNull();
+		expect(champ('form-firstname').getAttribute('aria-invalid')).toBe('false');
+		await soumettre();
+		expect(createContactMock).toHaveBeenCalledTimes(1);
+	});
+
 
 	/** Le bouton de soumission du formulaire ouvert. */
 	function boutonCreer(): HTMLButtonElement {
@@ -1175,12 +1192,12 @@ describe('48-15 — aucun champ du contact ne coupe un texte collé', () => {
 		expect(boutonCreer().disabled).toBe(false);
 	});
 
-	it('AC7 : une raison sociale de 256 caractères collée est refusée en le disant, non coupée à 255', async () => {
+	it('AC7 : une raison sociale de 71 caractères collée est refusée en le disant, non coupée à 70', async () => {
 		await ouvrirEn('Entreprise');
-		await saisir('form-name', 'R'.repeat(256), 20);
-		expect(zone('contact-name-too-long').textContent).toContain('255 caractères');
+		await saisir('form-name', 'R'.repeat(71), 20);
+		expect(zone('contact-name-too-long').textContent).toContain('Le nom compte 71 caractères ; 70 au plus');
 		expect(boutonCreer().disabled).toBe(true);
-		expect((champ('form-name') as HTMLInputElement).value).toBe('R'.repeat(256));
+		expect((champ('form-name') as HTMLInputElement).value).toBe('R'.repeat(71));
 		expect(createContactMock).not.toHaveBeenCalled();
 	});
 
@@ -1188,21 +1205,21 @@ describe('48-15 — aucun champ du contact ne coupe un texte collé', () => {
 	const motifNom = () => document.querySelector('[data-testid="contact-name-too-long"]');
 	const motifDelai = () => document.querySelector('[data-testid="contact-payment-terms-days-error"]');
 
-	it('motif de la raison sociale : ramenée à 255, il disparaît et le bouton se réactive', async () => {
+	it('motif de la raison sociale : ramenée à 70, il disparaît et le bouton se réactive', async () => {
 		await ouvrirEn('Entreprise');
-		await saisir('form-name', 'R'.repeat(256), 20);
+		await saisir('form-name', 'R'.repeat(71), 20);
 		expect(motifNom()).not.toBeNull();
-		await saisir('form-name', 'R'.repeat(255), 20);
+		await saisir('form-name', 'R'.repeat(70), 20);
 		expect(motifNom()).toBeNull();
 		expect(boutonCreer().disabled).toBe(false);
 	});
 
 	// Revue P1 (B1 = E1 = A1) — rouge sans le correctif (mutation M22) : le bouton restait grisé,
 	// sans motif, la raison sociale (et son motif) n'existant pas en type « Personne ».
-	it('bascule vers « Personne » après une raison sociale de 256 : aucun refus muet, la personne se crée', async () => {
+	it('bascule vers « Personne » après une raison sociale de 71 : aucun refus muet, la personne se crée', async () => {
 		createContactMock.mockResolvedValueOnce(c({ id: 41, name: 'Jean Dupont' }));
 		await ouvrirEn('Entreprise');
-		await saisir('form-name', 'R'.repeat(256), 20);
+		await saisir('form-name', 'R'.repeat(71), 20);
 		expect(boutonCreer().disabled).toBe(true);
 		await fireEvent.change(champ('form-type'), { target: { value: 'Personne' } });
 		await settle(20);
@@ -1216,16 +1233,16 @@ describe('48-15 — aucun champ du contact ne coupe un texte collé', () => {
 	});
 
 	// Revue P1 (B2, E2) — rouge sans le correctif (mutation M23) : compté en unités UTF-16, un nom
-	// de 200 caractères dont 60 hors du plan de base (260 unités) était refusé ; le serveur l'accepte.
-	it('raison sociale : compte en caractères, non en unités UTF-16 (200 caractères dont 60 hors BMP)', async () => {
+	// de 70 caractères dont 20 hors du plan de base (90 unités) serait refusé ; le serveur l'accepte.
+	it('raison sociale : compte en caractères, non en unités UTF-16 (70 caractères dont 20 hors BMP)', async () => {
 		await ouvrirEn('Entreprise');
-		const nom = 'R'.repeat(140) + '𝔸'.repeat(60);
-		expect([...nom].length).toBe(200);
-		expect(nom.length).toBe(260);
+		const nom = 'R'.repeat(50) + '𝔸'.repeat(20);
+		expect([...nom].length).toBe(70);
+		expect(nom.length).toBe(90);
 		await saisir('form-name', nom, 20);
 		expect(motifNom()).toBeNull();
 		expect(boutonCreer().disabled).toBe(false);
-		await saisir('form-name', 'R'.repeat(196) + '𝔸'.repeat(60), 20);
+		await saisir('form-name', 'R'.repeat(51) + '𝔸'.repeat(20), 20);
 		expect(motifNom()).not.toBeNull();
 	});
 
@@ -1425,11 +1442,11 @@ describe('v0200 — un bouton grisé dit pourquoi, un pays seul est refusé', ()
 		grisePour('Numéro IDE suisse invalide');
 	});
 
-	it('AC8 : raison sociale de 256 → motif sous le champ seulement, jamais deux fois (M10)', async () => {
+	it('AC8 : raison sociale de 71 → motif sous le champ seulement, jamais deux fois (M10)', async () => {
 		await ouvrirEn('Entreprise');
-		await saisir('form-name', 'R'.repeat(256), 20);
+		await saisir('form-name', 'R'.repeat(71), 20);
 		expect(bouton().disabled).toBe(true);
-		expect(zone('contact-name-too-long').textContent).toContain('255 caractères');
+		expect(zone('contact-name-too-long').textContent).toContain('Le nom compte 71 caractères ; 70 au plus');
 		expect(motif()).toBe('');
 	});
 
@@ -1638,5 +1655,35 @@ describe('Contact — numéro TVA (85-4b, AC-11)', () => {
 			'Numéro TVA suisse invalide : chiffre de contrôle faux.',
 		);
 		expect(document.querySelector('[data-testid="contact-form-error"]')).toBeNull();
+	});
+});
+
+// #2297 — un ancien nom de plus de 70 caractères se garde tant qu'il ne change pas.
+describe('contacts — ancien nom trop long (#2297)', () => {
+	const boutonEnregistrer = () =>
+		zone('contact-form-submit') as HTMLButtonElement;
+	const motifNom = () => document.querySelector('[data-testid="contact-name-too-long"]');
+
+	it('inchangé (accents décomposés) : aucun refus, l’enregistrement part ; changé, il est refusé', async () => {
+		const ancien = 'e\u0301'.repeat(80);
+		const fiche = c({ id: 43, name: ancien });
+		updateContactMock.mockResolvedValue(fiche);
+		repondre({}, [fiche]);
+		render(Page);
+		await settle(30);
+		await ouvrirEdition();
+		expect(motifNom()).toBeNull();
+		expect(boutonEnregistrer().disabled).toBe(false);
+
+		await saisir('form-name', 'é'.repeat(79), 20);
+		expect(motifNom()?.textContent).toContain('Le nom compte 79 caractères');
+		expect(boutonEnregistrer().disabled).toBe(true);
+
+		await saisir('form-name', ancien, 20);
+		await saisir('form-email', 'demo@example.com', 20);
+		expect(motifNom()).toBeNull();
+		await fireEvent.submit(champ('form-email').closest('form') as HTMLFormElement);
+		await settle(30);
+		expect(updateContactMock).toHaveBeenCalledTimes(1);
 	});
 });

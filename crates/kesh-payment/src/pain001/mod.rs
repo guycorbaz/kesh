@@ -170,6 +170,27 @@ fn lot_du_fichier(batch: &Pain001Batch) -> Pain001Batch {
     lot
 }
 
+/// Un nom trop long pour le fichier : sa longueur **dans le fichier** et la limite.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PartyNameTooLong {
+    pub len: usize,
+    pub max: usize,
+}
+
+/// Le nom d'un fournisseur ou de la société tient-il dans le fichier (70 caractères) ?
+///
+/// **La seule règle** (#2297), celle du fichier : le nom se juge tel qu'il s'écrira
+/// ([`texte_du_fichier`]), par points de code. `generate_pain001` juge le même texte ;
+/// `create_batch` et `download_pain001` de `kesh-db` l'appellent pour nommer le
+/// fournisseur au lieu d'échouer.
+pub fn check_party_name(nom: &str) -> Result<(), PartyNameTooLong> {
+    let len = texte_du_fichier(nom).chars().count();
+    if len > MAX_NAME {
+        return Err(PartyNameTooLong { len, max: MAX_NAME });
+    }
+    Ok(())
+}
+
 /// Élément feuille `<name>text</name>` (texte échappé automatiquement).
 fn leaf(w: &mut W, name: &str, text: &str) -> Result<(), PaymentError> {
     w.write_event(Event::Start(BytesStart::new(name)))
@@ -696,6 +717,25 @@ mod tests {
                 ..
             }
         ));
+    }
+
+    /// #2297 : la règle publique est celle du fichier, sur le texte écrit.
+    #[test]
+    fn check_party_name_juge_le_texte_du_fichier() {
+        for bon in ["x".repeat(70), "é".repeat(70), "e\u{301}".repeat(70)] {
+            assert_eq!(check_party_name(&bon), Ok(()), "{bon}");
+        }
+        // Un invisible et des blancs de bord ne s'écrivent pas : ils ne comptent pas.
+        assert_eq!(
+            check_party_name(&format!(" \u{200B}{} ", "é".repeat(70))),
+            Ok(())
+        );
+        for trop in ["x".repeat(71), "é".repeat(71)] {
+            assert_eq!(
+                check_party_name(&trop),
+                Err(PartyNameTooLong { len: 71, max: 70 })
+            );
+        }
     }
 
     #[test]

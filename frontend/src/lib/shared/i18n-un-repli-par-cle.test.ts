@@ -364,7 +364,8 @@ const PREFIXES = [
 // Story 119-2 : 604 + 5 (`onboarding-name-disabled-by-person`, `-person-disabled-by-name`,
 // `-bank-stored-load-error`, `-bank-loading`, `-bank-ledger-kept`) = **609**, relevé par la garde (« expected 609 to be 604 »).
 // Fusion de la 119-2 dans la réunion du lot 2 de l’Epic 119 : les deux côtés gardés ; **610**, confirmé par la garde.
-const CLES_RELEVEES = 610;
+// #2297 : `payment-batches-failed-creditor-name-too-long` et `payment-batches-none-created-name-too-long` : **612**, relevé par la garde.
+const CLES_RELEVEES = 612;
 
 /** Relève, pour chaque clé du domaine, l'ensemble de ses replis littéraux distincts. */
 function replisParCle(): Map<string, Map<string, string[]>> {

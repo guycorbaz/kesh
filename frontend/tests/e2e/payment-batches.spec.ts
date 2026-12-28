@@ -416,6 +416,61 @@ async function numeroInterne(
   return (res.body as { internalNumber: string }).internalNumber;
 }
 
+test.describe("Lots de paiement — nom de fournisseur trop long (#2297)", () => {
+  test("refus nommé, sélection gardée, puis la même demande crée le lot", async ({ page }) => {
+    await login(page);
+    const { expenseAccountId } = await ensureSetup(page);
+    const id = await createSupplierWithInvoice(page, expenseAccountId);
+    const num = await numeroInterne(page, id);
+
+    // La saisie n'admet plus un nom de plus de 70 caractères : seul un ancien contact en
+    // porte un. Le premier refus du serveur est donc rejoué ici (il est prouvé par les
+    // tests de l'API) ; le second envoi va au serveur.
+    let envois = 0;
+    await page.route("**/api/v1/payment-batches", async (route) => {
+      if (route.request().method() !== "POST") return route.fallback();
+      envois += 1;
+      if (envois > 1) return route.fallback();
+      expect(route.request().postDataJSON().supplierInvoiceIds).toEqual([id]);
+      await route.fulfill({
+        json: {
+          batch: null,
+          failed: [
+            {
+              supplierInvoiceId: id,
+              errorCode: "SUPPLIER_INVOICE_CREDITOR_NAME_TOO_LONG",
+              details: { contactId: 1, contactName: "Fournitures Exemple", length: 83, maxLength: 70 },
+            },
+          ],
+        },
+      });
+    });
+
+    await page.goto("/payment-batches");
+    await page.getByTestId("payment-batch-new").click();
+    const form = page.getByTestId("payment-batch-form");
+    await page.getByTestId("payment-batch-bank-select").selectOption({ index: 1 });
+    const caseFacture = form
+      .locator("label")
+      .filter({ hasText: num })
+      .getByTestId("payment-batch-invoice-checkbox");
+    await caseFacture.check();
+    await page.getByTestId("payment-batch-submit").click();
+
+    const resultat = page.getByTestId("payment-batch-result");
+    await expect(resultat).toContainText("Aucun lot n'a été créé");
+    await expect(resultat).toContainText(num);
+    await expect(resultat).toContainText("« Fournitures Exemple »");
+    await expect(page.getByTestId("payment-batch-submit")).toBeEnabled();
+    await expect(caseFacture).toBeChecked();
+
+    await page.getByTestId("payment-batch-submit").click();
+    await expect(resultat).toContainText("Lot créé");
+    await expect(caseFacture).toBeDisabled();
+    expect(envois).toBe(2);
+  });
+});
+
 test.describe("Lots de paiement — factures déjà dans un lot (Story 96-9, #1879)", () => {
   test("case inactive, « Déjà dans le lot n° N » et lien ; la facture libre reste cochable", async ({
     page,

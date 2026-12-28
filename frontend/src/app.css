@@ -174,3 +174,19 @@ body {
   outline: 2px solid var(--color-primary-light);
   outline-offset: 2px;
 }
+
+/*
+ * #2309 — une réussite laisse passer le clic vers ce qu'elle couvre. L'information,
+ * l'avertissement et l'erreur gardent le comportement de la bibliothèque (survol, pause, pile
+ * dépliée, sélection).
+ * Conséquence : le survol d'une réussite ne suspend plus sa disparition.
+ * Ses boutons et liens restent cliquables, sauf si elle est masquée ou repliée derrière un autre
+ * message (invisibles).
+ */
+[data-sonner-toast][data-type='success'] {
+	pointer-events: none;
+
+	&[data-visible='true']:not([data-expanded='false'][data-front='false']) :is(button, a[href]) {
+		pointer-events: auto;
+	}
+}
