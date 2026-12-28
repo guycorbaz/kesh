@@ -165,3 +165,6 @@ gestes demandés par une montée depuis une version ancienne tiennent en deux ta
   elle, sans vidage de plus. M1 : relevé en devise séparé du paiement en monnaie étrangère. M2 : la section de la 0.13.0 sort du tableau « avant »
   et remplace la partie *Mettre à jour*. M3 : commande de téléchargement du seul compose, copie de `.env`. M4 : retour par `pre-upgrade/` sur une
   autre machine, dit en tête. L1 à L8 traités ; deux pertes du L4 déclarées à l'inventaire, les deux autres reprises. Passe suivante attendue.
+- 2026-12-28 : **revue P2 ciblée (Sonnet) : 0/1/0/5**, tout remédié en texte. H1 : `cp -a` rangeait la copie dans un dossier déjà présent ;
+  remplacé par `mkdir … && cp -a dump/. …`, qui refuse. Commandes jouées dans un dossier temporaire (dossier absent, puis présent ; empreinte
+  contrôlée après copie), sans `sudo` ni DSM. L2 : `cp -n` pour `docker-compose.ancien.yml` et `.env.ancien`. L1, L3, L4, L5 traités.
