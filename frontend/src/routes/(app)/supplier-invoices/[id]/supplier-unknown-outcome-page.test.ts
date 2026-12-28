@@ -847,83 +847,90 @@ function retenue<T>() {
 /** Laisse passer les continuations : les assertions qui suivent sont des absences. */
 const vidange = () => new Promise((r) => setTimeout(r, 0));
 
-const PERIME = { code: 'ILLEGAL_STATE_TRANSITION', status: 409, message: 'Transition d’état interdite.' };
+// #1018 — un seul geste à la fois sur la fiche : rien ne peut croiser une relecture.
+describe('fiche fournisseur — un seul geste à la fois (#1018)', () => {
+	const bouton = (v: View, testid: string) => v.getByTestId(testid) as HTMLButtonElement;
 
-describe('fiche fournisseur — une relecture dépassée ne change rien (#1018)', () => {
-	const avecDoc = () => inv({ sourceDocument: DOC });
-
-	/** *Payer* échoue avec `refus`, sa relecture est retenue ; *Détacher* réussit entre-temps. */
-	async function payerPuisDetacher(refus: unknown) {
-		const lente = retenue<SupplierInvoiceResponse>();
-		getMock.mockResolvedValueOnce(avecDoc()).mockReturnValueOnce(lente.promise);
-		payMock.mockRejectedValue(refus);
-		detachMock.mockResolvedValue(inv());
+	it('pendant *Payer*, *Détacher* et les annulations sont désactivés et ne partent pas', async () => {
+		const paiement = retenue<SupplierInvoiceResponse>();
+		getMock.mockResolvedValue(inv({ sourceDocument: DOC }));
+		payMock.mockReturnValue(paiement.promise);
 		const v = render(Page);
 		await GESTURES[0].act(v);
-		await waitFor(() => expect(getMock).toHaveBeenCalledTimes(2));
-		await fireEvent.click(v.getByTestId('supplier-invoice-detach'));
-		await waitFor(() => expect(v.queryByTestId('supplier-invoice-document-name')).toBeNull());
-		return { v, lente };
-	}
-
-	it('un geste réussi pendant la relecture : son état reste, sans encadré', async () => {
-		const { v, lente } = await payerPuisDetacher(PERIME);
-		lente.resolve(avecDoc());
-		await vidange();
-		expect(v.queryByTestId('supplier-invoice-document-name')).toBeNull();
-		expect(v.queryByTestId('supplier-unknown-outcome')).toBeNull();
-	});
-
-	it('deux relectures croisées : l’état de la plus récente, l’ancienne arrivant en dernier', async () => {
-		const lente = retenue<SupplierInvoiceResponse>();
-		getMock
-			.mockResolvedValueOnce(inv())
-			.mockReturnValueOnce(lente.promise)
-			.mockResolvedValueOnce(inv({ status: 'cancelled', cancellable: false }));
-		payMock.mockRejectedValue(PERIME);
-		cancelMock.mockRejectedValue({ code: 'SUPPLIER_INVOICE_CANCELLED', status: 409, message: 'x' });
-		const v = render(Page);
-		await GESTURES[0].act(v);
-		await waitFor(() => expect(getMock).toHaveBeenCalledTimes(2));
-		await GESTURES[2].act(v);
-		await waitFor(() =>
-			expect(v.getByTestId('supplier-invoice-status').textContent?.trim()).toBe('Annulée'),
-		);
-		lente.resolve(inv(PAID));
-		await vidange();
-		expect(v.getByTestId('supplier-invoice-status').textContent?.trim()).toBe('Annulée');
-	});
-
-	it('après un refus, la relecture dépassée qui échoue ne pose aucun encadré', async () => {
-		const { v, lente } = await payerPuisDetacher(PERIME);
-		lente.reject(LOST);
-		await vidange();
-		expect(v.queryByTestId('supplier-unknown-outcome')).toBeNull();
-	});
-
-	for (const issue of ['arrive', 'échoue']) {
-		it(`réponse de *Payer* perdue, *Détacher* réussit, la relecture ${issue} : l’état de *Détacher* et l’avis « vérifiez »`, async () => {
-			const { v, lente } = await payerPuisDetacher(LOST);
-			if (issue === 'arrive') lente.resolve(avecDoc());
-			else lente.reject(LOST);
-			const notice = await v.findByTestId('supplier-unknown-outcome');
-			expect(notice.getAttribute('data-outcome')).toBe('verify');
-			expect(v.queryByTestId('supplier-invoice-document-name')).toBeNull();
-		});
-	}
-
-	it('témoin : une relecture que rien ne dépasse s’applique', async () => {
-		const lente = retenue<SupplierInvoiceResponse>();
-		getMock.mockResolvedValueOnce(inv()).mockReturnValueOnce(lente.promise);
-		payMock.mockRejectedValue(PERIME);
-		const v = render(Page);
-		await GESTURES[0].act(v);
-		await waitFor(() => expect(getMock).toHaveBeenCalledTimes(2));
-		lente.resolve(inv(PAID));
+		for (const id of [
+			'supplier-invoice-pay-submit',
+			'supplier-invoice-detach',
+			'supplier-invoice-cancel',
+			'supplier-invoice-unvalidate',
+		]) {
+			await waitFor(() => expect(bouton(v, id).disabled).toBe(true));
+			await fireEvent.click(bouton(v, id));
+		}
+		expect(payMock).toHaveBeenCalledTimes(1);
+		expect(detachMock).not.toHaveBeenCalled();
+		expect(cancelMock).not.toHaveBeenCalled();
+		expect(unvalidateMock).not.toHaveBeenCalled();
+		paiement.resolve(inv(PAID));
 		await waitFor(() =>
 			expect(v.getByTestId('supplier-invoice-status').textContent?.trim()).toBe('Payée'),
 		);
 	});
+
+	it('deux clics avant tout rendu : le second geste ne part pas', async () => {
+		const paiement = retenue<SupplierInvoiceResponse>();
+		getMock.mockResolvedValue(inv({ sourceDocument: DOC }));
+		payMock.mockReturnValue(paiement.promise);
+		const v = render(Page);
+		await v.findByTestId('supplier-invoice-pay');
+		await fireEvent.click(document.querySelectorAll('input[type="radio"]')[1]);
+		const select = v.getByTestId('pay-internal-account') as HTMLSelectElement;
+		await waitFor(() => expect(select.options.length).toBeGreaterThan(1));
+		select.value = select.options[1].value;
+		await fireEvent.change(select);
+		// `.click()` natif, sans rendu entre les deux : seule la garde peut arrêter le second.
+		bouton(v, 'supplier-invoice-pay-submit').click();
+		bouton(v, 'supplier-invoice-detach').click();
+		expect(payMock).toHaveBeenCalledTimes(1);
+		expect(detachMock).not.toHaveBeenCalled();
+		expect(window.confirm).not.toHaveBeenCalled();
+	});
+
+	it('pendant *Payer*, *Joindre* est désactivé, sélecteur déjà ouvert compris', async () => {
+		const paiement = retenue<SupplierInvoiceResponse>();
+		getMock.mockResolvedValue(inv());
+		payMock.mockReturnValue(paiement.promise);
+		const v = render(Page);
+		await fireEvent.click(await v.findByTestId('supplier-invoice-attach'));
+		await v.findByTestId('attach-document-submit');
+		await GESTURES[0].act(v);
+		await waitFor(() => expect(bouton(v, 'attach-document-submit').disabled).toBe(true));
+		await fireEvent.click(bouton(v, 'attach-document-submit'));
+		expect(attachMock).not.toHaveBeenCalled();
+		paiement.resolve(inv(PAID));
+		await waitFor(() => expect(bouton(v, 'attach-document-submit').disabled).toBe(false));
+	});
+
+	for (const issue of ['échoue', 'arrive']) {
+		it(`réponse perdue : les gestes attendent la relecture, qui ${issue}`, async () => {
+			const lente = retenue<SupplierInvoiceResponse>();
+			getMock.mockResolvedValueOnce(inv({ sourceDocument: DOC })).mockReturnValueOnce(lente.promise);
+			payMock.mockRejectedValue(LOST);
+			const v = render(Page);
+			await GESTURES[0].act(v);
+			await waitFor(() => expect(getMock).toHaveBeenCalledTimes(2));
+			expect(bouton(v, 'supplier-invoice-detach').disabled).toBe(true);
+			if (issue === 'arrive') lente.resolve(inv({ ...PAID, sourceDocument: DOC }));
+			else lente.reject(LOST);
+			const notice = await v.findByTestId('supplier-unknown-outcome');
+			expect(notice.getAttribute('data-outcome')).toBe(
+				issue === 'arrive' ? 'verify' : 'reread-failed',
+			);
+			await waitFor(() => expect(bouton(v, 'supplier-invoice-detach').disabled).toBe(false));
+			expect(v.getByTestId('supplier-invoice-status').textContent?.trim()).toBe(
+				issue === 'arrive' ? 'Payée' : 'Validée',
+			);
+		});
+	}
 });
 
 const CHANGED = 'La facture a été modifiée entre-temps : voici son état actuel.';
@@ -957,54 +964,4 @@ describe('fiche fournisseur — un refus effacé par la relecture se dit (#1019)
 			expect(v.queryByTestId('supplier-unknown-outcome')).toBeNull();
 		});
 	}
-});
-
-// Revue P1 de la 120-4a (M1) : un échec ne périme rien, et un geste prend son rang à son départ.
-describe('fiche fournisseur — une relecture valable n’est pas jetée (#1018)', () => {
-	const payee = () => inv({ ...PAID, sourceDocument: DOC });
-
-	it('séquence A : une relecture plus récente qui échoue ne périme pas la précédente', async () => {
-		const lente = retenue<SupplierInvoiceResponse>();
-		getMock
-			.mockResolvedValueOnce(inv({ sourceDocument: DOC }))
-			.mockReturnValueOnce(lente.promise)
-			.mockRejectedValueOnce(LOST);
-		payMock.mockRejectedValue(LOST);
-		detachMock.mockRejectedValue(LOST);
-		const v = render(Page);
-		await GESTURES[0].act(v);
-		await waitFor(() => expect(getMock).toHaveBeenCalledTimes(2));
-		await GESTURES[6].act(v);
-		await waitFor(() =>
-			expect(v.getByTestId('supplier-unknown-outcome').getAttribute('data-outcome')).toBe(
-				'reread-failed',
-			),
-		);
-		lente.resolve(payee());
-		await waitFor(() =>
-			expect(v.getByTestId('supplier-invoice-status').textContent?.trim()).toBe('Payée'),
-		);
-		await waitFor(() =>
-			expect(v.getByTestId('supplier-unknown-outcome').getAttribute('data-outcome')).toBe('verify'),
-		);
-	});
-
-	it('séquence B : la réponse d’un geste parti avant la relecture ne la périme pas', async () => {
-		const detachement = retenue<SupplierInvoiceResponse>();
-		const lente = retenue<SupplierInvoiceResponse>();
-		getMock.mockResolvedValueOnce(inv({ sourceDocument: DOC })).mockReturnValueOnce(lente.promise);
-		detachMock.mockReturnValueOnce(detachement.promise);
-		payMock.mockRejectedValue(LOST);
-		const v = render(Page);
-		await GESTURES[6].act(v);
-		await GESTURES[0].act(v);
-		await waitFor(() => expect(getMock).toHaveBeenCalledTimes(2));
-		// Calculée avant le paiement : la facture sans document, encore à payer.
-		detachement.resolve(inv());
-		await waitFor(() => expect(v.queryByTestId('supplier-invoice-document-name')).toBeNull());
-		lente.resolve(inv(PAID));
-		await waitFor(() =>
-			expect(v.getByTestId('supplier-invoice-status').textContent?.trim()).toBe('Payée'),
-		);
-	});
 });
