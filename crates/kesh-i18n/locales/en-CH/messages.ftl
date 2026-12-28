@@ -900,6 +900,7 @@ invoice-vat-short = VAT
 invoice-error-no-lines = An invoice must contain at least one line
 invoice-error-contact-required = Please select a contact
 invoice-error-contact-invalid = Contact not found
+invoice-error-invalid-id = Invalid invoice identifier
 invoice-error-quantity-positive = Quantity must be strictly positive
 invoice-error-description-required = Description is required
 
@@ -1049,9 +1050,11 @@ invoice-settle-button = Record a settlement
 invoice-settle-button-short = Settle
 invoice-settle-unknown-outcome = The outcome of the settlement is not known: the server did not confirm it, and it may have been recorded. Check the amounts and the list of settlements below before trying again.
 invoice-settle-unknown-reread-failed = The outcome of the settlement is not known, and the invoice could not be read again. Settling stays unavailable until it has been read again.
+invoice-settle-unknown-rereading = The outcome of the settlement is not known. Reading it again…
 invoice-settle-unknown-reread = Read again
 due-dates-settle-unknown = The outcome of the settlement of invoice { $number } is not known: the server did not confirm it, and it may have been recorded. Check its amount due below, or the invoice, before trying again.
 due-dates-settle-unknown-reread-failed = The outcome of the settlement of invoice { $number } is not known, and the list could not be read again. Settling stays unavailable until it has been read again.
+due-dates-settle-unknown-rereading = The outcome of the settlement of invoice { $number } is not known. Reading the list again…
 invoice-settle-conflict = The settlement was not recorded: the invoice has changed in the meantime, for example through a settlement entered in another tab. It has been read again: check the list of settlements below before trying again.
 invoice-settle-conflict-reread-failed = The settlement was not recorded: the invoice has changed, and it could not be read again. Settling stays unavailable until it has been read again.
 due-dates-settle-conflict = The settlement of invoice { $number } was not recorded: it has changed in the meantime. The list has been read again: check its amount due below, or the invoice, before trying again.
@@ -1069,6 +1072,7 @@ invoice-settle-bank-label = Bank account
 invoices-settle-no-eligible-bank-account = No usable bank account: the only linked account is this invoice's receivables account. Link a bank account to its own bank ledger account, or settle through an internal account.
 invoice-settle-account-label = Account
 invoice-settle-account-placeholder = — Choose an account
+invoice-settle-lists-load-error = The accounts could not be read: the choice offered is incomplete.
 invoice-settle-amount-label = Amount
 invoice-settle-date-label = Settlement date
 invoice-settle-confirm = Record the settlement
@@ -4493,6 +4497,7 @@ invoice-unvalidate-error-later-fiscal-year-closed = The later fiscal year "{ $na
 invoice-delete-numbered-warning = This invoice already carries number { $number }: deleting it will leave a permanent gap in the sequence, as the counter does not go back.
 invoice-delete-confirm-body-context = Confirm deletion of the invoice dated { $date } for { $contact }?
 invoice-validate-success-no-number = Invoice validated
+invoice-validate-error = Error while validating
 
 # --- Story 15-1c-i (#518) : l'écran des postes ouverts — consulter, lettrer, délettrer ---
 open-items-group-title = Group { $code }
@@ -5035,6 +5040,7 @@ projects-reassign-warning-locked = Entries locked through { $date }.
 projects-reassign-warning-reports = The analytical reports for this period will change.
 projects-reassign-confirm = Confirm
 projects-reassign-done = Analytical account changed.
+projects-reassign-load-error = The analytical accounts could not be read. Try again.
 
 # --- Epic 49 — Story 49-4a (#1364) : capacité du PDF de facture contrôlée à la validation ---
 error-invoice-lines-do-not-fit-pdf = Line { $ligne } of this invoice (“{ $extrait }”) does not fit on one page of its PDF: it needs { $besoin } printed lines, a page offers { $place }. Shorten it, or spread its text over several comment lines. The invoice remains a draft.
@@ -5043,6 +5049,8 @@ error-invoice-lines-do-not-fit-pdf = Line { $ligne } of this invoice (“{ $extr
 invoice-line-add-comment = Comment
 invoice-line-comment-placeholder = Text printed across the full width of the invoice, without an amount
 invoice-line-comment-aria = Comment — line { $n }
+invoice-line-heading-aria = Section title — line { $n }
+invoice-line-heading-unsupported = Kesh cannot save a section title yet: delete this line.
 invoice-line-comment-required-error = Line { $line }: the comment text is required
 
 # Story 46-2 — balance sheet and income statement by account groups (screens)
@@ -7088,6 +7096,9 @@ contact-form-vat-number = VAT number (optional)
 contact-form-vat-number-help = Number from another country, or full Swiss VAT number (CHE-123.456.789 VAT).
 invoice-line-col-vat-code = VAT code
 invoice-line-vat-code-label = VAT code, line { $n }
+invoice-line-description-label = Description, line { $n }
+invoice-line-quantity-label = Quantity, line { $n }
+invoice-line-unit-price-label = Unit price, line { $n }
 invoice-line-vat-proposal-not-applied = Proposed: { $label } ({ $rate } %) — not applied: the line's rate differs
 invoice-line-vat-proposal-apply = Apply
 invoice-detail-col-vat-code = VAT code

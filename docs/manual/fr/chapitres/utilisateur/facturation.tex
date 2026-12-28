@@ -1142,6 +1142,7 @@ La fiche liste chaque règlement, avec le lien vers son écriture. Rattachez un 
     \item Payer 10.01 une facture de 10.0050 la solde~: l'écart, un demi-centime au plus, va au compte de différences d'arrondi. % R273
     \item Un règlement passé avant l'archivage d'un compte bancaire s'annule toujours~; celui d'un compte clos, après sa réouverture (\S\ref{sec:clore-compte-bancaire}). % R276
     \item Une carte de crédit ou un compte de prestataire de paiement n'est pas proposé comme compte bancaire. % R277
+    \item Si les comptes n'ont pas pu être lus, la fenêtre le dit~; \emph{Réessayer} les relit, votre saisie reste.
     \item Le compte débiteurs de la facture n'est pas proposé comme contrepartie s'il porte le rôle \emph{Créances clients}. Sans ce rôle, il l'est, mais refusé. % R279
     \item Le dialogue refuse une date antérieure à la date de facture~: «~La date de règlement ne peut être antérieure à la date de facture~». Le rapprochement bancaire et l'API tolèrent un jour, pour une date de valeur. % R421
 \end{itemize}
@@ -1233,6 +1234,7 @@ Sur la ligne du règlement, cliquez sur \emph{Annuler le règlement} ou \emph{An
 
 \begin{itemize}
     \item Seuls le \emph{Comptable} et l'\emph{Administrateur} annulent un règlement. % R305
+    \item Pendant l'envoi, la confirmation ne se ferme pas~: elle attend la réponse, et un refus s'y affiche.
     \item Le journal d'audit nomme le geste. % R307
     \item La facture n'est plus payée si plus rien ne la solde~; elle reste validée. % R306
     \item Les soldes de la période du règlement changent (contrepartie, débiteurs), pas la TVA~: un règlement n'en porte pas --- sauf celui d'une facture en contre-prestations reçues, dont le transfert est repris (\S\ref{sec:reglement-recu}). % R308
@@ -1421,6 +1423,7 @@ Sur la fiche, cliquez sur \emph{Suspendre les rappels}, saisissez au besoin un m
 \begin{itemize}
     \item Seuls le \emph{Comptable} et l'\emph{Administrateur} suspendent ou reprennent, sur une facture validée non payée. % R361
     \item Le motif, facultatif, compte 500 caractères au plus. Il apparaît au survol de la pastille \emph{Suspendu}. % R362 % R363
+    \item Pendant l'envoi, la fenêtre ne se ferme pas~: elle attend la réponse. En cas d'échec, elle reste ouverte avec votre motif. Si la facture a changé entre-temps, elle se ferme et Kesh affiche le refus~: recommencez.
     \item La facture reste dans l'échéancier et la balance âgée~: rien n'est caché. % R364
 \end{itemize}
 
@@ -1439,7 +1442,7 @@ Ouvrez la fiche. Pour annuler un rappel, l'\emph{Administrateur} clique sur \emp
 \begin{itemize}
     \item Chaque rappel montre sa date, son niveau, son canal (e-mail ou manuel), ses frais et son destinataire. % R365
     \item Un rappel annulé par un administrateur apparaît barré et ne compte plus~: le niveau redescend. % R366 % R367
-    \item Seul l'\emph{Administrateur} annule un rappel non annulé. La confirmation nomme son niveau et sa date. % R430
+    \item Seul l'\emph{Administrateur} annule un rappel non annulé. La confirmation nomme son niveau et sa date~; pendant l'envoi, elle ne se ferme pas et attend la réponse. % R430
     \item L'annulation ne passe aucune écriture comptable~; le journal d'audit la trace. % R431
     \item Le rappel précédent du même niveau, s'il en est, refait foi avec ses frais~: les frais non encaissés peuvent baisser, ou remonter. Un rappel annulé ne compte plus pour les 30 jours du rapprochement. % R432
     \item Quand l'annulation est refusée parce que des frais sont encaissés, la confirmation reste ouverte et nomme chaque règlement qui les a encaissés (sa date et ses frais)~: annulez ces règlements d'abord (\S\ref{sec:annuler-reglement}). Si la liste des règlements ne s'est pas chargée, le message du refus s'affiche seul. % R1779

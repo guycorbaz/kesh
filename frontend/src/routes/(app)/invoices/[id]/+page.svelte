@@ -458,6 +458,8 @@
 	// Story 67-1b (D30) — annuler un rappel (Administrateur).
 	let reminderCancelTarget = $state<ReminderResponse | null>(null);
 	let reminderCancelSubmitting = $state(false);
+	/** Story 120-3 — vrai pendant le seul envoi : il retient la fenêtre, la relecture non. */
+	let reminderCancelSending = $state(false);
 	let reminderCancelError = $state('');
 	/** Code du refus de l'annulation (`null` hors refus de l'API) : le bloc des règlements ne se rattache qu'à `REMINDER_FEE_COLLECTED`. */
 	let reminderCancelErrorCode = $state<string | null>(null);
@@ -471,14 +473,17 @@
 	async function confirmCancelReminder() {
 		if (!invoice || !reminderCancelTarget || reminderCancelSubmitting) return;
 		reminderCancelSubmitting = true;
+		reminderCancelSending = true;
 		reminderCancelError = '';
 		reminderCancelErrorCode = null;
 		try {
 			await cancelReminder(invoice.id, reminderCancelTarget.id);
+			reminderCancelSending = false;
 			reminderCancelTarget = null;
 			notifySuccess(i18nMsg('reminders-cancel-done', 'Rappel annulé.'));
 			await rereadAfterGesture();
 		} catch (err) {
+			reminderCancelSending = false;
 			reminderCancelErrorCode = isApiError(err) ? err.code : null;
 			reminderCancelError = isApiError(err)
 				? err.message
@@ -518,6 +523,8 @@
 	 */
 	let cancelWriteOffWithoutVat = $state(false);
 	let cancelSubmitting = $state(false);
+	/** Story 120-3 — vrai pendant le seul envoi : il retient la fenêtre, les relectures non. */
+	let cancelSending = $state(false);
 	let cancelError = $state('');
 
 	/**
@@ -555,9 +562,13 @@
 		} else {
 			warnings = prendre(clePiece('invoice', id));
 		}
+		// Story 120-3 (#1009) : retirer un simple lien ne change pas la facture ; l'avis d'un règlement
+		// ne part que si sa version a changé.
+		const versionAvant = invoice?.version;
 		// Story 67-1b (D35) : la facture et l'historique des rappels, ensemble.
 		try {
-			await rereadInvoiceAndReminders();
+			const relue = await rereadInvoiceAndReminders();
+			if (relue.version !== versionAvant) clearSettleNotice();
 		} catch (err) {
 			if (isApiError(err)) errorMsg = err.message;
 		}
@@ -593,12 +604,15 @@
 	async function confirmCancelSettlement() {
 		if (!invoice || !cancelTarget) return;
 		cancelSubmitting = true;
+		cancelSending = true;
 		cancelError = '';
 		// Lu AVANT l'`await` : la cible est remise à `null` ensuite.
 		const wasWriteOff = cancelTarget.settlementType === 'write_off';
 		try {
 			const res = await cancelInvoiceSettlement(invoice.id, cancelTarget.id);
+			cancelSending = false;
 			invoice = garderLaVente(res.invoice);
+			clearSettleNotice();
 			// Story 87-6a2 (remédiation P1, contrat de 87-6a1 M-3) : les avertissements de l'annulation
 			// (`VAT_DEFERRED_RESTORED_AFTER_TRANSITION`), dans le bandeau de la fiche, comme ceux d'un solde.
 			retenir(clePiece('invoice', invoice.id), res.warnings ?? []);
@@ -620,6 +634,7 @@
 			cancelTarget = null;
 			await loadSettlements();
 		} catch (err) {
+			cancelSending = false;
 			// Revue P1 de la 63-1 (L4) : un verrou posé entre la lecture et le clic se dit comme la fiche.
 			cancelError = isApiError(err)
 				? cancelRefusalMessage(err, (through) => settlementCancelTailMessage('PERIOD_LOCKED', through))
@@ -638,7 +653,7 @@
 
 	onMount(async () => {
 		if (!Number.isFinite(id) || id <= 0) {
-			errorMsg = 'Identifiant de facture invalide';
+			errorMsg = i18nMsg('invoice-error-invalid-id', 'Identifiant de facture invalide');
 			loading = false;
 			return;
 		}
@@ -674,9 +689,8 @@
 			projects = await listProjects(true);
 			projectsLoaded = true;
 		} catch {
-			// Fallback #id via projectLabel. Story 36-16a (revue P1, E-2) : sans la
-			// liste, le bouton « Changer le compte analytique » reste masqué — le
-			// sélecteur afficherait « — Aucun » au lieu du compte actuel.
+			// Fallback #id via projectLabel. Story 120-3 (#1219) : le bouton « Changer le
+			// compte analytique » reste, et son clic relit la liste (`openReassign`).
 		}
 		// Story 16-1b (T5-bis/AC6-bis) : référentiel comptes + réglages, pour
 		// afficher le compte de produit de chaque ligne.
@@ -741,6 +755,34 @@
 	let reassignOpen = $state(false);
 	/** Vrai une fois la liste des comptes analytiques chargée (revue P1, E-2). */
 	let projectsLoaded = $state(false);
+	/** Story 120-3 (#1219) — la liste, qui manquait, est relue au clic. */
+	let reassignLoading = $state(false);
+
+	/**
+	 * Ouvre la fenêtre, jamais sans la liste des comptes : elle montrerait « — Aucun » à la place du
+	 * compte actuel. Si la lecture d'ouverture a échoué, ou n'est pas finie, la liste se relit ici.
+	 */
+	async function openReassign() {
+		if (reassignLoading) return;
+		if (!projectsLoaded) {
+			reassignLoading = true;
+			try {
+				projects = await listProjects(true);
+				projectsLoaded = true;
+			} catch {
+				notifyError(
+					i18nMsg(
+						'projects-reassign-load-error',
+						'Les comptes analytiques n’ont pas pu être lus. Réessayez.',
+					),
+				);
+				return;
+			} finally {
+				reassignLoading = false;
+			}
+		}
+		reassignOpen = true;
+	}
 
 	/**
 	 * L'appel du dialogue : la facture REPREND l'objet rendu, version comprise,
@@ -757,6 +799,7 @@
 			acknowledge,
 		);
 		invoice = garderLaVente(res.invoice);
+		clearSettleNotice();
 		notifySuccess(i18nMsg('projects-reassign-done', 'Compte analytique changé.'));
 		// Story 67-1b (D35) : la réponse n'a pas `unpaidReminderFees` — relire.
 		await rereadAfterGesture();
@@ -784,7 +827,7 @@
 				deleteError = err.message;
 				notifyError(err.message);
 			} else {
-				deleteError = 'Erreur lors de la suppression';
+				deleteError = i18nMsg('invoice-list-delete-error', 'Erreur lors de la suppression');
 				notifyError(deleteError);
 			}
 		} finally {
@@ -824,6 +867,7 @@
 			// suit pourtant (Story 85-6b2, ci-dessous), pour la seule proposition
 			// de la case d'autoliquidation.
 			invoice = await unvalidateInvoice(invoice.id, invoice.version);
+			clearSettleNotice();
 			unvalidateOpen = false;
 			// Story 85-6b2 (AC-2, C-6b2-8) : la réponse de la dévalidation ne calcule pas la
 			// proposition de la case d'autoliquidation (`reverseChargeProposed` absent) — relire,
@@ -941,10 +985,15 @@
 				}
 				if (err.code === 'CONFIGURATION_REQUIRED') {
 					if (authState.currentUser?.role === 'Admin') {
-						validateError = `${err.message} — Configurez les comptes par défaut dans Administration → Facturation.`;
+						validateError = `${err.message} — ${i18nMsg(
+							'invoice-error-configuration-required',
+							'Configurez les comptes par défaut dans Administration → Facturation avant de valider une facture.',
+						)}`;
 					} else {
-						validateError =
-							'Demandez à votre administrateur de configurer les comptes par défaut de facturation.';
+						validateError = i18nMsg(
+							'invoice-error-configuration-required-non-admin',
+							'Demandez à votre administrateur de configurer les comptes par défaut de facturation.',
+						);
 					}
 				}
 				// `VAT_CODE_REQUIRED` se lit dans le dialogue, qui reste ouvert : pas de doublon en
@@ -992,7 +1041,7 @@
 					validateOpen = false;
 				}
 			} else {
-				validateError = 'Erreur lors de la validation';
+				validateError = i18nMsg('invoice-validate-error', 'Erreur lors de la validation');
 				notifyError(validateError);
 			}
 		} finally {
@@ -1017,6 +1066,15 @@
 	let settleBlocked = $derived(
 		settleOutcome === 'blocked' || settleOutcome === 'conflict-blocked',
 	);
+
+	/**
+	 * Story 120-3 (#1009) — un geste réussi a changé la version de la facture : l'avis d'un règlement
+	 * incertain ou en conflit décrit un état qu'elle n'a plus. Un règlement encore en route porterait
+	 * l'ancienne version, et serait refusé. Les états bloquants restent : *Relire* est le seul geste.
+	 */
+	function clearSettleNotice() {
+		if (settleOutcome === 'verify' || settleOutcome === 'conflict') settleOutcome = 'known';
+	}
 
 	/**
 	 * Relit facture et règlements ; seule une relecture entière rouvre le geste. Tant
@@ -1103,6 +1161,7 @@
 				version: invoice.version,
 			});
 			invoice = garderLaVente(res.invoice);
+			clearSettleNotice();
 			// Story 85-5 (AC-11 c, C-5-14) : les avertissements du solde, retenus sous la clé de la
 			// facture (l'utilisateur reste sur sa fiche) et montrés dans son bandeau.
 			retenir(clePiece('invoice', invoice.id), res.warnings);
@@ -1159,13 +1218,23 @@
 	// règlements et son bouton « Annuler le règlement » (Story 25-3-a-1).
 	let settleAccounts = $state<AccountResponse[]>([]);
 	let settleBankAccounts = $state<BankAccountSummary[]>([]);
+	/** Story 120-3 (#2138) — une des deux listes n'a pas pu être lue : le dialogue le dit. */
+	let settleListsError = $state(false);
+
+	/** Lit les deux listes ; celle qui se lit se garde, même si l'autre échoue. */
+	async function loadSettleLists() {
+		settleListsError = false;
+		const [comptes, banques] = await Promise.allSettled([
+			fetchAccounts(false),
+			listBankAccounts(false),
+		]);
+		if (comptes.status === 'fulfilled') settleAccounts = comptes.value;
+		if (banques.status === 'fulfilled') settleBankAccounts = banques.value;
+		settleListsError = comptes.status === 'rejected' || banques.status === 'rejected';
+	}
+	// Rien de réactif n'est LU avant le premier `await` : l'effet ne se relance pas.
 	$effect(() => {
-		void fetchAccounts(false)
-			.then((a) => (settleAccounts = a))
-			.catch(() => (settleAccounts = []));
-		void listBankAccounts(false)
-			.then((b) => (settleBankAccounts = b))
-			.catch(() => (settleBankAccounts = []));
+		void loadSettleLists();
 	});
 
 	// Story 25-4-b1 (#416) — la règle vit dans `paymentStatusOf`, partagée avec
@@ -1276,6 +1345,7 @@
 				dunningPausedAt: res.dunningPausedAt,
 				dunningPausedNote: res.dunningPausedNote,
 			};
+			clearSettleNotice();
 			pauseOpen = false;
 			notifySuccess(i18nMsg('reminders-pause-success', 'Rappels suspendus'));
 			// Story 67-1b (D35, M-P8-1) : la facture gardée par étalement a ses frais
@@ -1310,6 +1380,7 @@
 				dunningPausedAt: res.dunningPausedAt,
 				dunningPausedNote: res.dunningPausedNote,
 			};
+			clearSettleNotice();
 			notifySuccess(i18nMsg('reminders-resume-success', 'Rappels repris'));
 			// Story 67-1b (D35, M-P8-1) : la facture AVEC l'historique.
 			await rereadAfterGesture();
@@ -1659,10 +1730,11 @@
 <!-- Story 36-16a (#1167) — hors brouillon (le brouillon a son formulaire), pour le
      Comptable et l'Administrateur ; le serveur refuse le reste. -->
 {#snippet reassignButton()}
-	{#if canManage && projectsLoaded && invoice && invoice.status !== 'draft'}
+	{#if canManage && invoice && invoice.status !== 'draft'}
 		<Button
 			variant="outline"
-			onclick={() => (reassignOpen = true)}
+			onclick={openReassign}
+			disabled={reassignLoading}
 			data-testid="invoice-reassign-project-button"
 		>
 			{i18nMsg('projects-reassign-open', 'Changer le compte analytique')}
@@ -1954,15 +2026,21 @@
 		data-testid="settle-unknown-outcome"
 	>
 		<p>
+			<!-- Story 120-3 (#1835) : pendant la relecture, l'avis ne dit pas qu'elle a échoué. -->
 			{settleOutcome === 'verify'
 				? i18nMsg(
 						'invoice-settle-unknown-outcome',
 						'L’issue du règlement n’est pas connue : le serveur ne l’a pas confirmé, et il a pu être enregistré. Vérifiez les montants et la liste des règlements ci-dessous avant de réessayer.',
 					)
-				: i18nMsg(
-						'invoice-settle-unknown-reread-failed',
-						'L’issue du règlement n’est pas connue, et la facture n’a pas pu être relue. Le règlement reste indisponible tant qu’elle n’a pas été relue.',
-					)}
+				: settleRereading
+					? i18nMsg(
+							'invoice-settle-unknown-rereading',
+							'L’issue du règlement n’est pas connue. Relecture en cours…',
+						)
+					: i18nMsg(
+							'invoice-settle-unknown-reread-failed',
+							'L’issue du règlement n’est pas connue, et la facture n’a pas pu être relue. Le règlement reste indisponible tant qu’elle n’a pas été relue.',
+						)}
 		</p>
 		{#if settleOutcome === 'blocked' && !settleRereading}
 			<Button variant="outline" onclick={rereadFromBlocked} data-testid="settle-unknown-reread">
@@ -2411,13 +2489,18 @@
 	<Dialog.Root
 		open={reminderCancelTarget !== null}
 		onOpenChange={(o) => {
-			if (!o && !reminderCancelSubmitting) {
+			if (!o && !reminderCancelSending) {
 				reminderCancelTarget = null;
 				reminderCancelError = '';
 			}
 		}}
 	>
-		<Dialog.Content>
+		<!-- Story 120-3 (#2276) : pendant l'envoi, rien ne ferme : le refus ne se lit qu'ici. -->
+		<Dialog.Content
+			escapeKeydownBehavior={reminderCancelSending ? 'ignore' : 'close'}
+			interactOutsideBehavior={reminderCancelSending ? 'ignore' : 'close'}
+			showCloseButton={!reminderCancelSending}
+		>
 			<Dialog.Header>
 				<Dialog.Title>
 					{i18nMsg('reminders-cancel-title', 'Annuler ce rappel ?')}
@@ -2478,7 +2561,7 @@
 			<Dialog.Footer>
 				<Button
 					variant="outline"
-					disabled={reminderCancelSubmitting}
+					disabled={reminderCancelSending}
 					data-testid="reminder-cancel-back"
 					onclick={() => {
 						reminderCancelTarget = null;
@@ -2833,6 +2916,8 @@
 			accounts={settleAccounts}
 			labelAccounts={accounts}
 			bankAccounts={settleBankAccounts}
+			listsError={settleListsError}
+			onRetryLists={loadSettleLists}
 			submitting={markSubmitting}
 			errorMsg={markError}
 			onConfirm={handleSettleConfirm}
@@ -2906,8 +2991,8 @@
 	<DunningPauseDialog
 		open={pauseOpen}
 		onOpenChange={(o) => {
-			// Anti-double-submit (patron SendEmailDialog) : la modale n'est pas
-			// fermable (ESC/X/clic-extérieur) pendant la suspension en vol.
+			// Pendant l'envoi, c'est la modale qui se retient elle-même (120-3, #2276). Cette
+			// garde n'est qu'une ceinture : la bibliothèque a déjà fermé quand elle l'appelle.
 			if (!o && pauseSubmitting) return;
 			pauseOpen = o;
 			if (!o) pauseError = '';
@@ -2931,7 +3016,12 @@
 			}
 		}}
 	>
-		<Dialog.Content>
+		<!-- Story 120-3 (#2276) : pendant l'envoi, rien ne ferme : le refus ne se lit qu'ici. -->
+		<Dialog.Content
+			escapeKeydownBehavior={cancelSending ? 'ignore' : 'close'}
+			interactOutsideBehavior={cancelSending ? 'ignore' : 'close'}
+			showCloseButton={!cancelSending}
+		>
 			<Dialog.Header>
 				<Dialog.Title>
 					{cancelIsWriteOff
@@ -2963,7 +3053,7 @@
 			<Dialog.Footer>
 				<!-- « Retour » et non « Annuler » : à côté d'« Annuler le règlement »,
 				     le mot serait ambigu. -->
-				<Button variant="outline" onclick={() => (cancelTarget = null)}>
+				<Button variant="outline" disabled={cancelSending} onclick={() => (cancelTarget = null)}>
 					{i18nMsg('common-back', 'Retour')}
 				</Button>
 				<Button

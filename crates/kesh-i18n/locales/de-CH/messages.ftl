@@ -900,6 +900,7 @@ invoice-vat-short = MWST
 invoice-error-no-lines = Eine Rechnung muss mindestens eine Zeile enthalten
 invoice-error-contact-required = Bitte wählen Sie einen Kontakt
 invoice-error-contact-invalid = Kontakt nicht gefunden
+invoice-error-invalid-id = Ungültige Rechnungskennung
 invoice-error-quantity-positive = Die Menge muss streng positiv sein
 invoice-error-description-required = Die Beschreibung ist obligatorisch
 
@@ -1049,9 +1050,11 @@ invoice-settle-button = Zahlung erfassen
 invoice-settle-button-short = Erfassen
 invoice-settle-unknown-outcome = Der Ausgang der Zahlung ist nicht bekannt: Der Server hat sie nicht bestätigt, die Zahlung wurde möglicherweise erfasst. Prüfen Sie die Beträge und die Liste der Zahlungen unten, bevor Sie es erneut versuchen.
 invoice-settle-unknown-reread-failed = Der Ausgang der Zahlung ist nicht bekannt, und die Rechnung konnte nicht neu gelesen werden. Die Zahlung ist erst wieder verfügbar, wenn sie neu gelesen wurde.
+invoice-settle-unknown-rereading = Der Ausgang der Zahlung ist nicht bekannt. Die Rechnung wird neu gelesen…
 invoice-settle-unknown-reread = Neu lesen
 due-dates-settle-unknown = Der Ausgang der Zahlung von Rechnung { $number } ist nicht bekannt: Der Server hat sie nicht bestätigt, die Zahlung wurde möglicherweise erfasst. Prüfen Sie den Restbetrag unten oder die Rechnung, bevor Sie es erneut versuchen.
 due-dates-settle-unknown-reread-failed = Der Ausgang der Zahlung von Rechnung { $number } ist nicht bekannt, und die Liste konnte nicht neu gelesen werden. Zahlungen sind erst wieder verfügbar, wenn sie neu gelesen wurde.
+due-dates-settle-unknown-rereading = Der Ausgang der Zahlung von Rechnung { $number } ist nicht bekannt. Die Liste wird neu gelesen…
 invoice-settle-conflict = Die Zahlung wurde nicht erfasst: Die Rechnung wurde inzwischen geändert, zum Beispiel durch eine Zahlung in einem anderen Tab. Sie wurde neu gelesen: Prüfen Sie die Liste der Zahlungen unten, bevor Sie es erneut versuchen.
 invoice-settle-conflict-reread-failed = Die Zahlung wurde nicht erfasst: Die Rechnung hat sich geändert, und sie konnte nicht neu gelesen werden. Die Zahlung ist erst wieder verfügbar, wenn sie neu gelesen wurde.
 due-dates-settle-conflict = Die Zahlung von Rechnung { $number } wurde nicht erfasst: Die Rechnung wurde inzwischen geändert. Die Liste wurde neu gelesen: Prüfen Sie den Restbetrag unten oder die Rechnung, bevor Sie es erneut versuchen.
@@ -1069,6 +1072,7 @@ invoice-settle-bank-label = Bankkonto
 invoices-settle-no-eligible-bank-account = Kein verwendbares Bankkonto: Das einzige verknüpfte Konto ist das Debitorenkonto dieser Rechnung. Verknüpfen Sie ein Bankkonto mit seinem eigenen Bankkonto in der Buchhaltung, oder begleichen Sie über ein internes Konto.
 invoice-settle-account-label = Konto
 invoice-settle-account-placeholder = — Konto wählen
+invoice-settle-lists-load-error = Die Konten konnten nicht gelesen werden: Die Auswahl ist unvollständig.
 invoice-settle-amount-label = Betrag
 invoice-settle-date-label = Zahlungsdatum
 invoice-settle-confirm = Zahlung erfassen
@@ -4487,6 +4491,7 @@ invoice-unvalidate-error-later-fiscal-year-closed = Das spätere Geschäftsjahr 
 invoice-delete-numbered-warning = Diese Rechnung trägt bereits die Nummer { $number }: durch das Löschen entsteht eine endgültige Lücke in der Nummernfolge, da der Zähler nicht zurückgesetzt wird.
 invoice-delete-confirm-body-context = Löschung der Rechnung vom { $date } für { $contact } bestätigen?
 invoice-validate-success-no-number = Rechnung validiert
+invoice-validate-error = Fehler beim Validieren
 
 # --- Story 15-1c-i (#518) : l'écran des postes ouverts — consulter, lettrer, délettrer ---
 open-items-group-title = Gruppe { $code }
@@ -5029,6 +5034,7 @@ projects-reassign-warning-locked = Buchungen gesperrt bis zum { $date }.
 projects-reassign-warning-reports = Die analytischen Berichte dieser Periode ändern sich.
 projects-reassign-confirm = Bestätigen
 projects-reassign-done = Analytisches Konto geändert.
+projects-reassign-load-error = Die analytischen Konten konnten nicht gelesen werden. Versuchen Sie es erneut.
 
 # --- Epic 49 — Story 49-4a (#1364) : capacité du PDF de facture contrôlée à la validation ---
 error-invoice-lines-do-not-fit-pdf = Die Zeile { $ligne } dieser Rechnung («{ $extrait }») passt nicht auf eine Seite ihres PDFs: Sie benötigt { $besoin } gedruckte Zeilen, eine Seite bietet { $place }. Kürzen Sie sie oder verteilen Sie ihren Text auf mehrere Kommentarzeilen. Die Rechnung bleibt ein Entwurf.
@@ -5037,6 +5043,8 @@ error-invoice-lines-do-not-fit-pdf = Die Zeile { $ligne } dieser Rechnung («{ $
 invoice-line-add-comment = Kommentar
 invoice-line-comment-placeholder = Text über die ganze Breite der Rechnung, ohne Betrag
 invoice-line-comment-aria = Kommentar — Zeile { $n }
+invoice-line-heading-aria = Abschnittstitel — Zeile { $n }
+invoice-line-heading-unsupported = Kesh kann einen Abschnittstitel noch nicht speichern: Löschen Sie diese Zeile.
 invoice-line-comment-required-error = Zeile { $line }: Der Text des Kommentars ist erforderlich
 
 # Story 46-2 — Bilanz und Erfolgsrechnung nach Kontogruppen (Bildschirme)
@@ -7082,6 +7090,9 @@ contact-form-vat-number = MWST-Nummer (optional)
 contact-form-vat-number-help = Nummer eines anderen Landes oder vollständige schweizerische MWST-Nummer (CHE-123.456.789 MWST).
 invoice-line-col-vat-code = MWST-Code
 invoice-line-vat-code-label = MWST-Code, Zeile { $n }
+invoice-line-description-label = Beschreibung, Zeile { $n }
+invoice-line-quantity-label = Menge, Zeile { $n }
+invoice-line-unit-price-label = Einzelpreis, Zeile { $n }
 invoice-line-vat-proposal-not-applied = Vorgeschlagen: { $label } ({ $rate } %) — nicht angewendet: Der Satz der Zeile weicht ab
 invoice-line-vat-proposal-apply = Anwenden
 invoice-detail-col-vat-code = MWST-Code

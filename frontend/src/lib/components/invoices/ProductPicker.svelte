@@ -57,7 +57,7 @@
 			if (s !== seq) return;
 			items = [];
 			if (isApiError(err)) notifyError(err.message);
-			else notifyError('Erreur de chargement des produits');
+			else notifyError(i18nMsg('product-list-load-error', "Les produits n'ont pas pu être chargés."));
 		} finally {
 			if (s === seq) loading = false;
 		}

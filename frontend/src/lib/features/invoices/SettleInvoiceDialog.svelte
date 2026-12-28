@@ -17,6 +17,7 @@
 	import Big from 'big.js';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
+	import { Notice } from '$lib/components/ui/notice';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import {
@@ -78,6 +79,13 @@
 		 */
 		labelAccounts?: AccountResponse[];
 		bankAccounts: BankAccountSummary[];
+		/**
+		 * Story 120-3 (#2138) — une des deux listes n'a pas pu être lue : la fenêtre le dit et
+		 * propose de la relire (`onRetryLists`). L'avis ne bloque rien : une contrepartie
+		 * manquante l'est déjà par `clientError`.
+		 */
+		listsError?: boolean;
+		onRetryLists?: () => void;
 		submitting?: boolean;
 		errorMsg?: string;
 		onConfirm: (payload: SettlementPayload) => void;
@@ -94,6 +102,8 @@
 		accounts,
 		labelAccounts = undefined,
 		bankAccounts,
+		listsError = false,
+		onRetryLists = undefined,
 		submitting = false,
 		errorMsg = '',
 		onConfirm,
@@ -324,6 +334,24 @@
 				{i18nMsg('invoice-settle-dialog-title', 'Enregistrer un règlement')}
 			</Dialog.Title>
 		</Dialog.Header>
+		{#if listsError}
+			<Notice tone="erreur" data-testid="settle-lists-error">
+				{i18nMsg(
+					'invoice-settle-lists-load-error',
+					'Les comptes n’ont pas pu être lus : le choix proposé est incomplet.',
+				)}
+				{#snippet action()}
+					<Button
+						variant="outline"
+						size="sm"
+						onclick={() => onRetryLists?.()}
+						data-testid="settle-lists-retry"
+					>
+						{i18nMsg('invoice-list-retry', 'Réessayer')}
+					</Button>
+				{/snippet}
+			</Notice>
+		{/if}
 		<p class="text-sm">
 			{i18nMsg(
 				'invoice-settle-dialog-body',

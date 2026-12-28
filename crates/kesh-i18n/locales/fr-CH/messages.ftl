@@ -895,6 +895,7 @@ invoice-vat-short = TVA
 invoice-error-no-lines = Une facture doit contenir au moins une ligne
 invoice-error-contact-required = Veuillez sélectionner un contact
 invoice-error-contact-invalid = Contact introuvable
+invoice-error-invalid-id = Identifiant de facture invalide
 invoice-error-quantity-positive = La quantité doit être strictement positive
 invoice-error-description-required = La description est obligatoire
 
@@ -1119,9 +1120,11 @@ invoice-settle-button = Enregistrer un règlement
 invoice-settle-button-short = Régler
 invoice-settle-unknown-outcome = L’issue du règlement n’est pas connue : le serveur ne l’a pas confirmé, et il a pu être enregistré. Vérifiez les montants et la liste des règlements ci-dessous avant de réessayer.
 invoice-settle-unknown-reread-failed = L’issue du règlement n’est pas connue, et la facture n’a pas pu être relue. Le règlement reste indisponible tant qu’elle n’a pas été relue.
+invoice-settle-unknown-rereading = L’issue du règlement n’est pas connue. Relecture en cours…
 invoice-settle-unknown-reread = Relire
 due-dates-settle-unknown = L’issue du règlement de la facture { $number } n’est pas connue : le serveur ne l’a pas confirmé, et il a pu être enregistré. Vérifiez son reste dû ci-dessous, ou sa fiche, avant de réessayer.
 due-dates-settle-unknown-reread-failed = L’issue du règlement de la facture { $number } n’est pas connue, et la liste n’a pas pu être relue. Les règlements restent indisponibles tant qu’elle n’a pas été relue.
+due-dates-settle-unknown-rereading = L’issue du règlement de la facture { $number } n’est pas connue. Relecture de la liste en cours…
 invoice-settle-conflict = Le règlement n’a pas été enregistré : la facture a été modifiée entre-temps, par exemple par un règlement saisi dans un autre onglet. Elle a été relue : vérifiez la liste des règlements ci-dessous avant de recommencer.
 invoice-settle-conflict-reread-failed = Le règlement n’a pas été enregistré : la facture a changé, et elle n’a pas pu être relue. Le règlement reste indisponible tant qu’elle n’a pas été relue.
 due-dates-settle-conflict = Le règlement de la facture { $number } n’a pas été enregistré : elle a été modifiée entre-temps. La liste a été relue : vérifiez son reste dû ci-dessous, ou sa fiche, avant de recommencer.
@@ -1139,6 +1142,7 @@ invoice-settle-bank-label = Compte bancaire
 invoices-settle-no-eligible-bank-account = Aucun compte bancaire utilisable : le seul compte lié est le compte débiteurs de cette facture. Reliez un compte bancaire à son propre compte de banque, ou réglez par un compte interne.
 invoice-settle-account-label = Compte
 invoice-settle-account-placeholder = — Choisir un compte
+invoice-settle-lists-load-error = Les comptes n’ont pas pu être lus : le choix proposé est incomplet.
 invoice-settle-amount-label = Montant
 invoice-settle-date-label = Date de règlement
 invoice-settle-confirm = Enregistrer le règlement
@@ -4573,6 +4577,7 @@ invoice-unvalidate-error-later-fiscal-year-closed = « { $name } », postérieur
 invoice-delete-numbered-warning = Cette facture porte déjà le numéro { $number } : le supprimer laissera un trou définitif dans la séquence, le compteur ne redescendant pas.
 invoice-delete-confirm-body-context = Confirmer la suppression de la facture du { $date } pour { $contact } ?
 invoice-validate-success-no-number = Facture validée
+invoice-validate-error = Erreur lors de la validation
 
 # --- Story 15-1c-i (#518) : l'écran des postes ouverts — consulter, lettrer, délettrer ---
 open-items-group-title = Groupe { $code }
@@ -5115,6 +5120,7 @@ projects-reassign-warning-locked = Écritures verrouillées jusqu'au { $date }.
 projects-reassign-warning-reports = Les rapports analytiques de cette période changeront.
 projects-reassign-confirm = Confirmer
 projects-reassign-done = Compte analytique changé.
+projects-reassign-load-error = Les comptes analytiques n’ont pas pu être lus. Réessayez.
 
 # --- Epic 49 — Story 49-4a (#1364) : capacité du PDF de facture contrôlée à la validation ; fix-1374 : une ligne plus haute qu'une page ---
 error-invoice-lines-do-not-fit-pdf = La ligne { $ligne } de cette facture (« { $extrait } ») ne tient pas sur une page de son PDF : elle demande { $besoin } lignes imprimées, une page en offre { $place }. Raccourcissez-la, ou répartissez son texte sur plusieurs lignes de commentaire. La facture reste un brouillon.
@@ -5123,6 +5129,8 @@ error-invoice-lines-do-not-fit-pdf = La ligne { $ligne } de cette facture (« { 
 invoice-line-add-comment = Commentaire
 invoice-line-comment-placeholder = Texte imprimé sur toute la largeur de la facture, sans montant
 invoice-line-comment-aria = Commentaire — ligne { $n }
+invoice-line-heading-aria = Titre de section — ligne { $n }
+invoice-line-heading-unsupported = Kesh ne sait pas encore enregistrer un titre de section : supprimez cette ligne.
 invoice-line-comment-required-error = Ligne { $line } : le texte du commentaire est obligatoire
 
 # Story 46-2 — bilan et compte de résultat par groupes de comptes (écrans)
@@ -7185,6 +7193,9 @@ contact-form-vat-number = Numéro TVA (facultatif)
 contact-form-vat-number-help = Numéro d’un autre pays, ou numéro TVA suisse complet (CHE-123.456.789 TVA).
 invoice-line-col-vat-code = Code TVA
 invoice-line-vat-code-label = Code TVA, ligne { $n }
+invoice-line-description-label = Description, ligne { $n }
+invoice-line-quantity-label = Quantité, ligne { $n }
+invoice-line-unit-price-label = Prix unitaire, ligne { $n }
 invoice-line-vat-proposal-not-applied = Proposé : { $label } ({ $rate } %) — non appliqué : le taux de la ligne diffère
 invoice-line-vat-proposal-apply = Appliquer
 invoice-detail-col-vat-code = Code TVA

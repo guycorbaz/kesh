@@ -900,6 +900,7 @@ invoice-vat-short = IVA
 invoice-error-no-lines = Una fattura deve contenere almeno una riga
 invoice-error-contact-required = Selezionare un contatto
 invoice-error-contact-invalid = Contatto non trovato
+invoice-error-invalid-id = Identificativo della fattura non valido
 invoice-error-quantity-positive = La quantità deve essere strettamente positiva
 invoice-error-description-required = La descrizione è obbligatoria
 
@@ -1049,9 +1050,11 @@ invoice-settle-button = Registrare un pagamento
 invoice-settle-button-short = Pagare
 invoice-settle-unknown-outcome = L’esito del pagamento non è noto: il server non l’ha confermato, e potrebbe essere stato registrato. Verificare gli importi e l’elenco dei pagamenti qui sotto prima di riprovare.
 invoice-settle-unknown-reread-failed = L’esito del pagamento non è noto, e la fattura non ha potuto essere riletta. Il pagamento resta indisponibile finché non è stata riletta.
+invoice-settle-unknown-rereading = L’esito del pagamento non è noto. Rilettura in corso…
 invoice-settle-unknown-reread = Rileggere
 due-dates-settle-unknown = L’esito del pagamento della fattura { $number } non è noto: il server non l’ha confermato, e potrebbe essere stato registrato. Verificare il residuo qui sotto, o la fattura, prima di riprovare.
 due-dates-settle-unknown-reread-failed = L’esito del pagamento della fattura { $number } non è noto, e l’elenco non ha potuto essere riletto. I pagamenti restano indisponibili finché non è stato riletto.
+due-dates-settle-unknown-rereading = L’esito del pagamento della fattura { $number } non è noto. Rilettura dell’elenco in corso…
 invoice-settle-conflict = Il pagamento non è stato registrato: la fattura è stata modificata nel frattempo, ad esempio da un pagamento inserito in un’altra scheda. È stata riletta: verificare l’elenco dei pagamenti qui sotto prima di riprovare.
 invoice-settle-conflict-reread-failed = Il pagamento non è stato registrato: la fattura è cambiata, e non ha potuto essere riletta. Il pagamento resta indisponibile finché non è stata riletta.
 due-dates-settle-conflict = Il pagamento della fattura { $number } non è stato registrato: è stata modificata nel frattempo. L’elenco è stato riletto: verificare il residuo qui sotto, o la fattura, prima di riprovare.
@@ -1069,6 +1072,7 @@ invoice-settle-bank-label = Conto bancario
 invoices-settle-no-eligible-bank-account = Nessun conto bancario utilizzabile: l'unico conto collegato è il conto debitori di questa fattura. Collegare un conto bancario al proprio conto di banca, oppure pagare tramite un conto interno.
 invoice-settle-account-label = Conto
 invoice-settle-account-placeholder = — Scegliere un conto
+invoice-settle-lists-load-error = Non è stato possibile leggere i conti: la scelta proposta è incompleta.
 invoice-settle-amount-label = Importo
 invoice-settle-date-label = Data del pagamento
 invoice-settle-confirm = Registrare il pagamento
@@ -4488,6 +4492,7 @@ invoice-unvalidate-error-later-fiscal-year-closed = L’esercizio successivo « 
 invoice-delete-numbered-warning = Questa fattura porta già il numero { $number }: eliminarla lascerà un vuoto definitivo nella sequenza, poiché il contatore non torna indietro.
 invoice-delete-confirm-body-context = Confermare l'eliminazione della fattura del { $date } per { $contact }?
 invoice-validate-success-no-number = Fattura convalidata
+invoice-validate-error = Errore durante la convalida
 
 # --- Story 15-1c-i (#518) : l'écran des postes ouverts — consulter, lettrer, délettrer ---
 open-items-group-title = Gruppo { $code }
@@ -5030,6 +5035,7 @@ projects-reassign-warning-locked = Registrazioni bloccate fino al { $date }.
 projects-reassign-warning-reports = I rapporti analitici di questo periodo cambieranno.
 projects-reassign-confirm = Conferma
 projects-reassign-done = Conto analitico cambiato.
+projects-reassign-load-error = Non è stato possibile leggere i conti analitici. Riprovare.
 
 # --- Epic 49 — Story 49-4a (#1364) : capacité du PDF de facture contrôlée à la validation ---
 error-invoice-lines-do-not-fit-pdf = La riga { $ligne } di questa fattura («{ $extrait }») non sta su una pagina del suo PDF: richiede { $besoin } righe stampate, una pagina ne offre { $place }. La accorci, o ripartisca il suo testo su più righe di commento. La fattura resta una bozza.
@@ -5038,6 +5044,8 @@ error-invoice-lines-do-not-fit-pdf = La riga { $ligne } di questa fattura («{ $
 invoice-line-add-comment = Commento
 invoice-line-comment-placeholder = Testo stampato su tutta la larghezza della fattura, senza importo
 invoice-line-comment-aria = Commento — riga { $n }
+invoice-line-heading-aria = Titolo di sezione — riga { $n }
+invoice-line-heading-unsupported = Kesh non può ancora salvare un titolo di sezione: eliminare questa riga.
 invoice-line-comment-required-error = Riga { $line }: il testo del commento è obbligatorio
 
 # Story 46-2 — bilancio e conto economico per gruppi di conti (schermate)
@@ -7083,6 +7091,9 @@ contact-form-vat-number = Numero IVA (facoltativo)
 contact-form-vat-number-help = Numero di un altro paese, o numero IVA svizzero completo (CHE-123.456.789 IVA).
 invoice-line-col-vat-code = Codice IVA
 invoice-line-vat-code-label = Codice IVA, riga { $n }
+invoice-line-description-label = Descrizione, riga { $n }
+invoice-line-quantity-label = Quantità, riga { $n }
+invoice-line-unit-price-label = Prezzo unitario, riga { $n }
 invoice-line-vat-proposal-not-applied = Proposto: { $label } ({ $rate } %) — non applicato: l’aliquota della riga è diversa
 invoice-line-vat-proposal-apply = Applicare
 invoice-detail-col-vat-code = Codice IVA
