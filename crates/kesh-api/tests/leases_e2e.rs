@@ -2361,8 +2361,7 @@ fn le_24_decembre_2026() -> chrono::DateTime<Utc> {
     common::tva::instant("2026-12-24T10:00:00Z")
 }
 
-/// Méthode effective, contre-prestations convenues : la seule situation où un
-/// bail sans code peut porter `code_required`.
+/// Méthode effective, contre-prestations convenues.
 fn effective_convenue(year: i32) -> common::tva::Annee {
     (
         year,
@@ -2473,10 +2472,9 @@ async fn issue_du_bail_sans_code(pool: &MySqlPool, annees: &[common::tva::Annee]
     lire(&ctx, b["id"].as_i64().unwrap()).await["vatCodeIssue"].clone()
 }
 
-/// AC-8 — hors « effective et convenues », un bail sans code ne porte aucun
-/// avertissement : TDFN.
+/// AC-8 — la TDFN en contre-prestations convenues exige aussi un code.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
-async fn bail_sans_code_sans_avertissement_en_tdfn(pool: MySqlPool) {
+async fn bail_sans_code_avertit_en_tdfn(pool: MySqlPool) {
     let tdfn = (
         2027,
         VatMethod::NetTaxRate,
@@ -2485,13 +2483,13 @@ async fn bail_sans_code_sans_avertissement_en_tdfn(pool: MySqlPool) {
     );
     assert_eq!(
         issue_du_bail_sans_code(&pool, &[effective_convenue(2026), tdfn]).await,
-        Value::Null
+        "code_required"
     );
 }
 
-/// AC-8 — contre-prestations reçues.
+/// AC-8 — de même la méthode effective en contre-prestations reçues.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
-async fn bail_sans_code_sans_avertissement_en_contre_prestations_recues(pool: MySqlPool) {
+async fn bail_sans_code_avertit_en_contre_prestations_recues(pool: MySqlPool) {
     let recues = (
         2027,
         VatMethod::Effective,
@@ -2500,7 +2498,7 @@ async fn bail_sans_code_sans_avertissement_en_contre_prestations_recues(pool: My
     );
     assert_eq!(
         issue_du_bail_sans_code(&pool, &[effective_convenue(2026), recues]).await,
-        Value::Null
+        "code_required"
     );
 }
 
@@ -2726,9 +2724,9 @@ async fn code_hors_methode_avertit_not_valid_for_method(pool: MySqlPool) {
         "/api/v1/vat-codes",
         Some(json!({
             "code": "LOYER-TDFN",
-            "label": "Loyer, TDFN seule",
+            "label": "Loyer exclu, TDFN seule",
             "kind": "sale",
-            "rateCategory": "normal",
+            "formBox": 230,
             "methods": ["net_tax_rate"],
         })),
     )
@@ -2743,8 +2741,8 @@ async fn code_hors_methode_avertit_not_valid_for_method(pool: MySqlPool) {
 /// AC-8, C1 — le code de l'option (chiffre 205) chez une société en TDFN, puis
 /// au taux forfaitaire : `not_valid_for_method`, alors que le code du jeu vaut
 /// pour les trois méthodes (art. 77 al. 3 et 97 al. 3 OTVA). Un code imposable
-/// ordinaire valable pour les trois méthodes n'en porte pas : le bail ne juge
-/// pas l'activité du code.
+/// ordinaire valable pour les trois méthodes le porte aussi tant qu'il n'a pas
+/// d'activité.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn option_en_tdfn_et_au_forfait_avertit_not_valid_for_method(pool: MySqlPool) {
     // 2026 en TDFN ; 2027, année du prochain loyer, au taux forfaitaire : le
@@ -2773,7 +2771,14 @@ async fn option_en_tdfn_et_au_forfait_avertit_not_valid_for_method(pool: MySqlPo
     let b = creer_au_code(&ctx, "Local opté", option).await;
     assert_eq!(issue_partout(&ctx, &b).await, "not_valid_for_method");
     let o = creer_au_code(&ctx, "Place de parc", ordinaire).await;
-    assert_eq!(issue_partout(&ctx, &o).await, Value::Null);
+    // Une vente imposable sans activité n'est pas admise non plus, jusqu'à ce que le
+    // code en reçoive une.
+    assert_eq!(issue_partout(&ctx, &o).await, "not_valid_for_method");
+    common::tva::donner_une_activite(&pool, ctx.s.company_id, ordinaire).await;
+    assert_eq!(
+        lire(&ctx, o["id"].as_i64().unwrap()).await["vatCodeIssue"],
+        Value::Null
+    );
 
     // En TDFN (loyer du 1er décembre 2026, vu le 24 novembre).
     let novembre = Ctx {

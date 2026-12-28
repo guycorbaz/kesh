@@ -535,8 +535,8 @@ struct Lecture {
     not_due: Vec<NotDueLease>,
     /// Le statut TVA au 1er du mois, date de toutes les factures du lot.
     statut: StatutTva,
-    /// Les codes TVA portés par les baux à facturer.
-    codes: HashMap<i64, CodeLu>,
+    /// Les codes TVA portés par les baux à facturer, et si chacun a une activité.
+    codes: HashMap<i64, (CodeLu, bool)>,
 }
 
 /// Lit les baux du mois et tout ce qui se juge en commun, en une transaction de
@@ -562,9 +562,10 @@ async fn lire(state: &AppState, company_id: i64, mois: NaiveDate) -> Result<Lect
     for (bail, _) in &retenus {
         if let Some(id) = bail.lease.vat_code_id
             && !codes.contains_key(&id)
-            && let Some(lu) = codes_tva::code_lu_de_la_societe(&mut tx, company_id, id).await?
+            && let Some((lu, activite, _)) =
+                codes_tva::code_lu_avec_activite_de_la_societe(&mut tx, company_id, id).await?
         {
-            codes.insert(id, lu);
+            codes.insert(id, (lu, activite));
         }
     }
     let ids: Vec<i64> = retenus.iter().map(|(b, _)| b.lease.id).collect();
@@ -679,7 +680,7 @@ async fn taux_du_bail(
     vat_code_id: i64,
     lecture: &Lecture,
 ) -> Result<Decimal, Echec> {
-    let Some(code) = lecture.codes.get(&vat_code_id) else {
+    let Some((code, activite)) = lecture.codes.get(&vat_code_id) else {
         return Err(AppError::Lease(LeaseError::VatCode {
             refusal: LeaseVatCodeRefusal::NotFound,
             vat_code_id,
@@ -687,9 +688,7 @@ async fn taux_du_bail(
         .into());
     };
     let date = du_mois.periode.0;
-    // `a_une_activite = true` : les activités des codes n'existent pas encore
-    // (doc-comment de la fonction).
-    if let Some(refus) = vat_lines::premier_refus_de_fond(code, true, &lecture.statut) {
+    if let Some(refus) = vat_lines::premier_refus_de_fond(code, *activite, &lecture.statut) {
         let mut complement = Map::from_iter([("vatCodeId".to_string(), vat_code_id.into())]);
         if let RefusDeCodeDeVente::HorsMethode(raison) = refus
             && let Some(reason) = raison.reason()
@@ -756,7 +755,7 @@ async fn preparer(
     let taux = match bail.vat_code_id {
         None => Decimal::ZERO,
         Some(vat_code_id) => {
-            let code = lecture.codes.get(&vat_code_id);
+            let code = lecture.codes.get(&vat_code_id).map(|(code, _)| code);
             if !rules::facture_de_plusieurs_mois_admise(code, loyers.len()) {
                 return Err(RefusDuLot::PlusieursMoisAvecCode {
                     vat_code_id,

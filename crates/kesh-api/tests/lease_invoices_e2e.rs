@@ -412,6 +412,87 @@ async fn option_en_tdfn_refusee(pool: MySqlPool) {
     assert!(f["message"].as_str().unwrap().contains("méthode"));
 }
 
+/// Rang 8 — en taux de la dette fiscale nette, le code d'un bail imposable doit avoir une
+/// activité : sans elle, la facture serait refusée à la validation. Avec elle, la facture
+/// se prépare et se valide, sans ligne de TVA à l'écriture.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn code_sans_activite_en_tdfn_refuse_puis_admis(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    inscrite(&m, 2026, VatMethod::NetTaxRate).await;
+    let code = code_de_vente(&m, None).await;
+    let id = bail_code(&m, code, 1).await;
+    let b = preparer(&m, "2026-12").await;
+    let f = refuse(&b, id, "VAT_CODE_NOT_VALID_FOR_METHOD");
+    assert_eq!(f["details"]["vatCodeId"], json!(code));
+    assert_eq!(f["details"]["reason"], "activity_missing");
+
+    common::tva::donner_une_activite(&pool, m.c.seeded.company_id, code).await;
+    let b = preparer(&m, "2026-12").await;
+    let facture = accepte(&b)["invoiceId"].as_i64().unwrap();
+    let ecriture = valider_et_lire_l_ecriture(&m, facture).await;
+    // Débiteur et produit seuls, TVA comprise (1500 + 8,1 %), au code du bail.
+    assert_eq!(ecriture.len(), 2, "{ecriture:?}");
+    assert!(
+        ecriture
+            .iter()
+            .any(|(_, credit, c)| *credit == dec!(1621.50) && *c == Some(code)),
+        "{ecriture:?}"
+    );
+}
+
+/// Contre-prestations **reçues**, méthode effective : le loyer se valide codé, et sa TVA va
+/// au compte de TVA différée jusqu'au paiement, comme pour toute facture.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn loyer_code_en_contre_prestations_recues(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    inscrire(
+        &pool,
+        m.c.seeded.company_id,
+        d(2020, 1, 1),
+        &[(
+            2026,
+            VatMethod::Effective,
+            VatPeriodicity::Quarterly,
+            VatConsideration::Received,
+        )],
+    )
+    .await;
+    let code = code_de_vente(&m, None).await;
+    bail_code(&m, code, 1).await;
+    let b = preparer(&m, "2026-12").await;
+    let facture = accepte(&b)["invoiceId"].as_i64().unwrap();
+    sql(
+        &pool,
+        &format!(
+            "UPDATE company_invoice_settings SET default_vat_payable_account_id = {}",
+            m.c.tva_due
+        ),
+    )
+    .await;
+    // Sans compte de TVA différée, le lot nomme la facture et la laisse brouillon.
+    let lot = valider(&m, &[(facture, 1)]).await;
+    assert_eq!(
+        echec_de(&lot, facture)["errorCode"],
+        "VAT_DEFERRED_ACCOUNT_MISSING"
+    );
+    reste_brouillon(&m, facture).await;
+    common::tva::compte(
+        &pool,
+        m.c.seeded.company_id,
+        "2201",
+        "Liability",
+        "VatPayableDeferred",
+    )
+    .await;
+    let ecriture = valider_et_lire_l_ecriture(&m, facture).await;
+    assert!(
+        ecriture
+            .iter()
+            .any(|(_, credit, _)| *credit == dec!(121.50)),
+        "{ecriture:?}"
+    );
+}
+
 /// Rang 8 — un code désactivé depuis, et un code imposable sans inscription.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn code_inutilisable_refuse(pool: MySqlPool) {
@@ -1551,11 +1632,48 @@ async fn reste_brouillon(m: &M, id: i64) {
     assert_eq!(f, ("draft".into(), None, None), "facture {id}");
 }
 
+/// Valide la facture par le lot, puis lit son écriture : débit, crédit, code TVA.
+async fn valider_et_lire_l_ecriture(m: &M, id: i64) -> Vec<(Decimal, Decimal, Option<i64>)> {
+    let b = valider(m, &[(id, 1)]).await;
+    assert_eq!(validees(&b), vec![id], "{b}");
+    sqlx::query_as(
+        "SELECT l.debit, l.credit, l.vat_code_id FROM journal_entry_lines l \
+         JOIN invoices i ON i.journal_entry_id = l.entry_id WHERE i.id = ? ORDER BY l.id",
+    )
+    .bind(id)
+    .fetch_all(&m.c.pool)
+    .await
+    .unwrap()
+}
+
 async fn nombre_d_ecritures(pool: &MySqlPool) -> i64 {
     sqlx::query_scalar("SELECT COUNT(*) FROM journal_entries")
         .fetch_one(pool)
         .await
         .unwrap()
+}
+
+/// L'année TVA retirée après la préparation : la facture seule se confirme à l'écran, le lot
+/// ne confirme rien. Elle reste brouillon, nommée avec sa cause.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn statut_tva_a_confirmer_refuse_par_le_lot(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    inscrite(&m, 2026, VatMethod::Effective).await;
+    let code = code_de_vente(&m, Some(230)).await;
+    sql(
+        &pool,
+        &format!("UPDATE vat_codes SET rate_category = NULL WHERE id = {code}"),
+    )
+    .await;
+    bail_code(&m, code, 1).await;
+    let b = preparer(&m, "2026-12").await;
+    let id = accepte(&b)["invoiceId"].as_i64().unwrap();
+    sql(&pool, "DELETE FROM vat_years").await;
+    let b = valider(&m, &[(id, 1)]).await;
+    let f = echec_de(&b, id);
+    assert_eq!(f["errorCode"], "VAT_STATUS_TO_CONFIRM", "{b}");
+    assert!(!f["message"].as_str().unwrap().is_empty());
+    reste_brouillon(&m, id).await;
 }
 
 /// M3, M16 — chaque refus a son code et son message ; les autres se valident.

@@ -739,7 +739,7 @@ pub(super) async fn vat_code_issues_at(
         let code = match l.lease.vat_code_id {
             None => None,
             Some(id) => match codes.get(&id) {
-                Some(c) => Some(vat_lines::code_lu(c)?),
+                Some(c) => Some((vat_lines::code_lu(c)?, c.activity_id.is_some())),
                 None => {
                     issues.push(None);
                     continue;
@@ -754,8 +754,12 @@ pub(super) async fn vat_code_issues_at(
             None => None,
         };
         issues.push(
-            rules::lease_vat_code_issue(code.as_ref(), statuts.get(jour), defaut.as_ref())
-                .map(rules::LeaseVatCodeIssue::as_str),
+            rules::lease_vat_code_issue(
+                code.as_ref().map(|(code, activite)| (code, *activite)),
+                statuts.get(jour),
+                defaut.as_ref(),
+            )
+            .map(rules::LeaseVatCodeIssue::as_str),
         );
     }
     Ok(issues)

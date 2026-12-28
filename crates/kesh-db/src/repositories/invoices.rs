@@ -3211,7 +3211,8 @@ pub enum RefusDuLotDeLoyers {
 ///
 /// Sous le verrou de la facture, sans aucune lecture avant lui, et dans cet ordre :
 /// introuvable, pas un loyer, statut, `version` ([`DbError::OptimisticLockConflict`]),
-/// autre facture de la même période, puis les refus de la validation.
+/// autre facture de la même période, puis les refus de la validation, statut TVA à
+/// confirmer compris ([`DbError::VatStatusToConfirm`]).
 pub async fn validate_rent_invoice(
     pool: &MySqlPool,
     company_id: i64,
@@ -3219,7 +3220,17 @@ pub async fn validate_rent_invoice(
     version: i32,
     acteur: Acteur,
 ) -> Result<Result<ValidatedInvoice, RefusDuLotDeLoyers>, DbError> {
-    valider(pool, company_id, invoice_id, acteur, None, Some(version)).await
+    // Le lot ne confirme rien à la place de l'utilisateur : une facture dont le statut TVA
+    // est à confirmer reste brouillon, et se valide depuis sa fiche.
+    valider(
+        pool,
+        company_id,
+        invoice_id,
+        acteur,
+        Some(false),
+        Some(version),
+    )
+    .await
 }
 
 /// Le corps commun de [`validate_invoice`] (`version_vue` nulle, aucun refus du lot) et

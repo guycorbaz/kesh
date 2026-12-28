@@ -245,6 +245,27 @@ pub async fn code(
     .unwrap()
 }
 
+/// Donne au code `code` une activité (TDFN, taux forfaitaire), créée pour lui.
+pub async fn donner_une_activite(pool: &MySqlPool, company_id: i64, code: i64) {
+    sqlx::query(
+        "INSERT INTO vat_activities (company_id, activity_number, label) \
+         VALUES (?, '12345', 'Activité fictive')",
+    )
+    .bind(company_id)
+    .execute(pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "UPDATE vat_codes SET activity_id = (SELECT id FROM vat_activities \
+         WHERE company_id = ? AND activity_number = '12345') WHERE id = ?",
+    )
+    .bind(company_id)
+    .bind(code)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
 /// Le réglage d'une année : (année, méthode, périodicité, mode).
 pub type Annee = (i32, VatMethod, VatPeriodicity, VatConsideration);
 

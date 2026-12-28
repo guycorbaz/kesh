@@ -29,8 +29,8 @@ use chrono::{Datelike, Months, NaiveDate};
 use rust_decimal::Decimal;
 
 use crate::accounting::vat_lines::{
-    CodeLu, RaisonHorsMethode, RefusDeCodeDeVente, ServiceDocumentsCodes, code_de_vente_admis,
-    premier_refus_de_fond, service_documents_codes,
+    CodeLu, RaisonHorsMethode, RefusDeCodeDeVente, code_de_vente_admis, premier_refus_de_fond,
+    service_documents_codes,
 };
 use crate::accounting::vat_settings::{MotifNonAssujetti, StatutTva};
 use crate::exchange_rates::{first_of_month, next_month};
@@ -669,7 +669,7 @@ impl LeaseVatCodeIssue {
 /// L'avertissement du code TVA d'un bail (Story 80-1c, AC-8), **seule écriture
 /// de la règle** :
 ///
-/// - `code` : le code du bail ; `None` signifie **bail sans code**, rien
+/// - `code` : le code du bail, et s'il a une activité ; `None` signifie **bail sans code**, rien
 ///   d'autre (un code porté mais introuvable se traite chez l'appelant, qui
 ///   n'appelle pas cette fonction) ;
 /// - `statut` : le statut TVA de la société à la date du prochain loyer
@@ -679,8 +679,8 @@ impl LeaseVatCodeIssue {
 ///   pas.
 ///
 /// **Bail sans code** : `CodeRequired` si et seulement si les documents de la
-/// date s'écrivent codés ([`service_documents_codes`] rend `Servi` : méthode
-/// effective, contre-prestations convenues) et que le défaut n'est pas
+/// date s'écrivent codés ([`service_documents_codes`] : tout, sauf la TDFN et le
+/// taux forfaitaire en contre-prestations reçues) et que le défaut n'est pas
 /// utilisable. Un défaut est **utilisable** s'il est actif, de vente admis
 /// ([`code_de_vente_admis`]) et sans catégorie de taux : la ligne d'un bail sans
 /// code est à 0 %, et la proposition n'est posée que si son taux concorde.
@@ -693,23 +693,18 @@ impl LeaseVatCodeIssue {
 /// impose la TVA à une date non assujettie → `NotRegistered` (hors
 /// inscription) ou `YearNotSet` (année non réglée) ; code hors méthode →
 /// `NotValidForMethod`, dont l'option (chiffre 205) en TDFN et au taux
-/// forfaitaire (art. 77 al. 3 et 97 al. 3 OTVA). L'option y est jugée plus
-/// strictement que par la validation actuelle des factures (voir la fonction
-/// commune). Le défaut du compte ne compte pas pour un bail codé. Code inconnu
+/// forfaitaire (art. 77 al. 3 et 97 al. 3 OTVA), et la vente imposable sans
+/// activité dans ces mêmes méthodes, en contre-prestations convenues. Le défaut du compte ne compte pas pour un bail codé. Code inconnu
 /// et genre restent à l'appelant.
 pub fn lease_vat_code_issue(
-    code: Option<&CodeLu>,
+    code: Option<(&CodeLu, bool)>,
     statut: Option<&StatutTva>,
     defaut: Option<&CodeLu>,
 ) -> Option<LeaseVatCodeIssue> {
     let statut = statut?;
     match code {
-        Some(code) => {
-            // `a_une_activite = true` : les activités des codes n'existent pas
-            // encore, et la fonction commune demande à l'appelant de passer
-            // `true` tant qu'il n'y est pas raccordé. La raison
-            // `ActiviteManquante` ne sort donc jamais du bail.
-            premier_refus_de_fond(code, true, statut).map(|refus| match refus {
+        Some((code, a_une_activite)) => {
+            premier_refus_de_fond(code, a_une_activite, statut).map(|refus| match refus {
                 RefusDeCodeDeVente::Inactif => LeaseVatCodeIssue::Inactive,
                 RefusDeCodeDeVente::NonAssujetti(MotifNonAssujetti::HorsInscription) => {
                     LeaseVatCodeIssue::NotRegistered
@@ -729,7 +724,7 @@ pub fn lease_vat_code_issue(
         None => {
             let defaut_utilisable = defaut
                 .is_some_and(|d| d.active && code_de_vente_admis(d) && d.rate_category.is_none());
-            (service_documents_codes(statut) == ServiceDocumentsCodes::Servi && !defaut_utilisable)
+            (service_documents_codes(statut).est_servi() && !defaut_utilisable)
                 .then_some(LeaseVatCodeIssue::CodeRequired)
         }
     }

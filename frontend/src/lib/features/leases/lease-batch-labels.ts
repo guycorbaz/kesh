@@ -24,7 +24,7 @@ export const LEASE_BATCH_LABELS: Record<string, [string, string]> = {
 	VAT_CODE_NOT_FOUND: ['vat-code-not-found', 'Le code TVA du bail n’existe plus : choisissez-en un autre.'],
 	VAT_CODE_INACTIVE: ['vat-code-inactive', 'Le code TVA est désactivé : choisissez-en un autre sur la fiche de bail.'],
 	VAT_CODE_NOT_REGISTERED: ['vat-code-not-registered', 'Ce code impose la TVA, mais la société n’y est pas inscrite à cette date.'],
-	VAT_CODE_NOT_VALID_FOR_METHOD: ['vat-code-not-valid-for-method', 'Ce code TVA n’est pas admis par la méthode de décompte de l’année.'],
+	VAT_CODE_NOT_VALID_FOR_METHOD: ['vat-code-not-valid-for-method', 'Ce code TVA n’est pas admis par la méthode de décompte de l’année, ou il lui manque une activité.'],
 	VAT_RATE_MISSING_AT_DATE: ['vat-rate-missing-at-date', 'Aucun taux de TVA n’est actif à cette date pour ce code.'],
 	VAT_CODE_REQUIRED: ['vat-code-required', 'Une ligne n’a pas de code TVA : ouvrez le brouillon et choisissez-en un.'],
 	INVOICE_NOT_FOUND: ['invoice-not-found', 'Cette facture n’existe plus.'],

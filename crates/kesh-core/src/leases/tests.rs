@@ -958,8 +958,8 @@ fn valeurs_de_l_avertissement() {
 
 /// AC-9 — la matrice « bail sans code » : sept statuts × cinq défauts, chaque
 /// case à son attendu **littéral** (jamais calculé par `service_documents_codes`).
-/// Seul « assujettie, effective, convenues » avec un défaut non utilisable rend
-/// `code_required`.
+/// Une année dont les documents s'écrivent codés rend `code_required` avec un défaut
+/// non utilisable : toute année assujettie, sauf la TDFN et le forfait en reçu.
 #[test]
 fn matrice_du_bail_sans_code() {
     use VatConsideration::{Agreed, Received};
@@ -1002,10 +1002,10 @@ fn matrice_du_bail_sans_code() {
         [None, None, None, None, None],
         [None, None, None, None, None],
         [requis, None, requis, requis, requis],
+        [requis, None, requis, requis, requis],
+        [requis, None, requis, requis, requis],
         [None, None, None, None, None],
-        [None, None, None, None, None],
-        [None, None, None, None, None],
-        [None, None, None, None, None],
+        [requis, None, requis, requis, requis],
         [None, None, None, None, None],
     ];
     for (i, (nom_statut, statut)) in statuts.iter().enumerate() {
@@ -1025,7 +1025,10 @@ fn matrice_du_bail_sans_code() {
 fn bail_non_facturable_sans_avertissement() {
     assert_eq!(lease_vat_code_issue(None, None, None), None);
     let a_taux = code_lu(VatCodeKind::Sale, Some("normal"), true);
-    assert_eq!(lease_vat_code_issue(Some(&a_taux), None, None), None);
+    assert_eq!(
+        lease_vat_code_issue(Some((&a_taux, true)), None, None),
+        None
+    );
 }
 
 // ------------------------------------------------------------
@@ -1057,9 +1060,9 @@ fn code_de_vente(
 /// - un code dont les méthodes n'admettent pas celle de l'année rend
 ///   `not_valid_for_method` ; de même l'option (chiffre 205) en TDFN et au taux
 ///   forfaitaire, quelles que soient ses méthodes ;
-/// - le code imposable ordinaire, valide pour les trois méthodes, ne rend rien
-///   en TDFN ni au forfait : le bail ne juge pas l'activité du code (la raison
-///   « activité manquante » de la fonction commune ne sort pas du bail).
+/// - le code imposable ordinaire, valide pour les trois méthodes, ne rend rien en
+///   TDFN ni au forfait s'il a une activité ; sans activité, `not_valid_for_method`
+///   en contre-prestations convenues, et lui seul.
 #[test]
 fn matrice_du_bail_code() {
     use LeaseVatCodeIssue::{Inactive, NotRegistered, NotValidForMethod, YearNotSet};
@@ -1129,15 +1132,30 @@ fn matrice_du_bail_code() {
         for (j, (nom_code, code)) in codes.iter().enumerate() {
             for (nom_defaut, d) in [("sans défaut", None), ("avec défaut", Some(&defaut))] {
                 assert_eq!(
-                    lease_vat_code_issue(Some(code), Some(statut), d),
+                    lease_vat_code_issue(Some((code, true)), Some(statut), d),
                     attendus[i][j],
                     "statut « {nom_statut} », code « {nom_code} », {nom_defaut}"
+                );
+                // Sans activité, seul change l'imposable ordinaire (2) en TDFN (4) et
+                // au forfait (6), contre-prestations convenues.
+                let sans_activite = if j == 2 && (i == 4 || i == 6) {
+                    methode
+                } else {
+                    attendus[i][j]
+                };
+                assert_eq!(
+                    lease_vat_code_issue(Some((code, false)), Some(statut), d),
+                    sans_activite,
+                    "statut « {nom_statut} », code « {nom_code} » sans activité, {nom_defaut}"
                 );
             }
         }
     }
     // Bail non facturable (aucun statut à juger) : rien, même au code désactivé.
-    assert_eq!(lease_vat_code_issue(Some(&codes[4].1), None, None), None);
+    assert_eq!(
+        lease_vat_code_issue(Some((&codes[4].1, true)), None, None),
+        None
+    );
 }
 
 // ------------------------------------------------ Story 80-5a : la période facturée
