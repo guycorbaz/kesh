@@ -1092,6 +1092,134 @@ async fn modifier_un_solde_paypal(pool: MySqlPool) {
     assert_eq!(trace["before"]["fee_account_id"], Value::Null);
 }
 
+/// Story 120-8 (#1474) — le `PATCH` du lien comptable **rejuge** le compte sous
+/// verrou : un compte devenu celui d'un prestataire entre le pré-vol et la
+/// transaction est refusé, rien d'écrit. La transaction de test tient les
+/// réglages de facturation (première lecture du `PATCH`), pose le prestataire,
+/// puis valide.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn patch_rejuge_le_prestataire_sous_verrou(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let autre = compte(
+        &pool,
+        ctx.seeded.company_id,
+        "1034",
+        "Asset",
+        None,
+        true,
+    )
+    .await;
+    let id = sqlx::query(
+        "INSERT INTO bank_accounts (company_id, bank_name, iban, journal_account_id, is_primary) \
+         VALUES (?, 'UBS', 'CH9300762011623852957', ?, FALSE)",
+    )
+    .bind(ctx.seeded.company_id)
+    .bind(ctx.chf)
+    .execute(&pool)
+    .await
+    .unwrap()
+    .last_insert_id() as i64;
+    let version: i32 = sqlx::query_scalar("SELECT version FROM bank_accounts WHERE id = ?")
+        .bind(id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+
+    let mut tenant = pool.begin().await.unwrap();
+    sqlx::query("SELECT company_id FROM company_invoice_settings WHERE company_id = ? FOR UPDATE")
+        .bind(ctx.seeded.company_id)
+        .fetch_all(&mut *tenant)
+        .await
+        .unwrap();
+
+    let task = {
+        let client = ctx.app.client.clone();
+        let url = format!("{}/api/v1/bank-accounts/{id}", ctx.app.base_url);
+        let jwt = ctx.jwt.clone();
+        tokio::spawn(async move {
+            let resp = client
+                .patch(url)
+                .bearer_auth(jwt)
+                .json(&json!({ "journalAccountId": autre, "version": version }))
+                .send()
+                .await
+                .unwrap();
+            let status = resp.status().as_u16();
+            (status, resp.json::<Value>().await.unwrap_or(Value::Null))
+        })
+    };
+    assert!(
+        attendre_une_requete_en_cours(
+            &pool,
+            &["FROM company_invoice_settings", "LOCK IN SHARE MODE"],
+            || { task.is_finished() }
+        )
+        .await,
+        "le PATCH doit attendre sur les réglages"
+    );
+    sqlx::query("UPDATE bank_accounts SET provider = 'paypal', provider_account = 'x' WHERE id = ?")
+        .bind(id)
+        .execute(&mut *tenant)
+        .await
+        .unwrap();
+    tenant.commit().await.unwrap();
+
+    let (s, b) = task.await.unwrap();
+    assert_eq!(
+        (s, code(&b)),
+        (400, "BANK_ACCOUNT_FIELD_NOT_ALLOWED"),
+        "{b}"
+    );
+    assert_eq!(b["error"]["details"]["field"], "journalAccountId");
+    let (lien, version_lue): (Option<i64>, i32) = sqlx::query_as(
+        "SELECT journal_account_id, version FROM bank_accounts WHERE id = ?",
+    )
+    .bind(id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!((lien, version_lue), (Some(ctx.chf), version), "inchangés");
+}
+
+/// Story 120-8 (#1474) — au `PUT` aussi, un seul solde par devise et par compte
+/// PayPal ; un compte n'est pas son propre doublon.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn put_d_un_solde_paypal_vers_une_devise_deja_prise(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let eur = ctx.solde(ctx.eur, None).await;
+    let usd = ctx.solde(ctx.usd, None).await;
+    let chemin = |b: &Value| format!("/api/v1/bank-accounts/{}", b["id"]);
+
+    let (s, b) = ctx
+        .put(
+            &chemin(&usd),
+            json!({ "bankName": "PayPal", "journalAccountId": ctx.eur2, "iban": null,
+                "version": usd["version"] }),
+        )
+        .await;
+    assert_eq!((s, code(&b)), (409, "PROVIDER_CURRENCY_DUPLICATE"), "{b}");
+    assert_eq!(b["error"]["details"]["bankAccountId"], eur["id"]);
+    let (lien, version): (Option<i64>, i32) = sqlx::query_as(
+        "SELECT journal_account_id, version FROM bank_accounts WHERE id = ?",
+    )
+    .bind(usd["id"].as_i64().unwrap())
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(lien, Some(ctx.usd), "rien de changé");
+    assert_eq!(json!(version), usd["version"], "rien de changé");
+
+    // Témoin : le `PUT` inchangé du solde EUR.
+    let (s, b) = ctx
+        .put(
+            &chemin(&eur),
+            json!({ "bankName": "PayPal", "journalAccountId": ctx.eur, "iban": null,
+                "version": eur["version"] }),
+        )
+        .await;
+    assert_eq!(s, 200, "{b}");
+}
+
 // ============================================================
 // AC-3 — les autres chemins refusent un compte PayPal
 // ============================================================
@@ -1184,6 +1312,40 @@ async fn les_autres_chemins_refusent_un_compte_paypal(pool: MySqlPool) {
             (s, code(&b)),
             (409, "BANK_ACCOUNT_IS_PROVIDER"),
             "{route} : {b}"
+        );
+        assert_eq!(b["error"]["details"]["bankAccountId"], chf);
+    }
+    // Story 120-8 (#1474) — un relevé CSV par les mêmes routes : la branche CSV
+    // ne passe pas par les contrôles du CAMT.
+    for route in ["/api/v1/bank-imports/preview", "/api/v1/bank-imports"] {
+        let form = multipart::Form::new()
+            .text("bankAccountId", chf.to_string())
+            .part(
+                "file",
+                multipart::Part::bytes(
+                    "Date;Libellé;Montant\n15.09.2026;Vente;50.00\n"
+                        .as_bytes()
+                        .to_vec(),
+                )
+                .file_name("releve.csv")
+                .mime_str("text/csv")
+                .unwrap(),
+            );
+        let resp = ctx
+            .app
+            .client
+            .post(format!("{}{route}", ctx.app.base_url))
+            .bearer_auth(&ctx.jwt)
+            .multipart(form)
+            .send()
+            .await
+            .unwrap();
+        let s = resp.status().as_u16();
+        let b: Value = resp.json().await.unwrap();
+        assert_eq!(
+            (s, code(&b)),
+            (409, "BANK_ACCOUNT_IS_PROVIDER"),
+            "CSV {route} : {b}"
         );
         assert_eq!(b["error"]["details"]["bankAccountId"], chf);
     }
