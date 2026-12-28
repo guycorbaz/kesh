@@ -794,8 +794,8 @@ async fn settle_client_inner(
     acteur: Acteur,
 ) -> Result<Result<GroupedSettlement, GroupRefusal>, DbError> {
     use super::reconciliation::{
-        InvoiceDateRefusal, InvoiceDateWindow, find_invoice_by_id_for_company,
-        find_pending_by_id_for_account, payment_date,
+        InvoiceDateAllowance, InvoiceDateWindow, find_invoice_by_id_for_company,
+        find_pending_by_id_for_account, payment_date, rent_advance_allowed,
     };
     use crate::entities::bank_transaction::BankTransactionStatus;
 
@@ -870,11 +870,12 @@ async fn settle_client_inner(
                 sale_entry_id,
             }));
         };
-        // La borne basse seule : l'ancre n'est pas lue (`check` rend
-        // `PaymentBeforeInvoice` avant `PaymentTooLate`, borne haute ignorée).
-        if let Err(InvoiceDateRefusal::PaymentBeforeInvoice) =
-            window.check(invoice.date, invoice.date)
-        {
+        // La date du paiement contre celle de la facture ; l'ancre n'est pas lue.
+        // Un loyer sans TVA s'encaisse d'avance (Story 116-1).
+        let allowance = InvoiceDateAllowance {
+            rent_advance: rent_advance_allowed(&mut **tx, company_id, *id).await?,
+        };
+        if window.payment_is_too_early(invoice.date, allowance) {
             return Ok(Err(GroupRefusal::PaymentBeforeInvoiceDate {
                 piece,
                 tolerance_days: window.tolerance_days,
@@ -2836,7 +2837,7 @@ async fn pay_supplier_inner(
     acteur: Acteur,
 ) -> Result<Result<GroupedSettlement, GroupRefusal>, DbError> {
     use super::reconciliation::{
-        InvoiceDateRefusal, InvoiceDateWindow, find_pending_by_id_for_account, payment_date,
+        InvoiceDateAllowance, InvoiceDateWindow, find_pending_by_id_for_account, payment_date,
     };
     use crate::entities::bank_transaction::BankTransactionStatus;
 
@@ -2925,11 +2926,9 @@ async fn pay_supplier_inner(
                 reason: IneligibleReason::RaceDuringUpdate,
             }));
         }
-        // La borne basse seule (C-43-7) : `check` rend `PaymentBeforeInvoice`
-        // avant `PaymentTooLate`, borne haute ignorée.
-        if let Err(InvoiceDateRefusal::PaymentBeforeInvoice) =
-            window.check(invoice.invoice_date, invoice.invoice_date)
-        {
+        // La date du paiement contre celle de la facture (C-43-7) ;
+        // l'exigibilité n'est pas lue.
+        if window.payment_is_too_early(invoice.invoice_date, InvoiceDateAllowance::default()) {
             return Ok(Err(GroupRefusal::PaymentBeforeInvoiceDate {
                 piece,
                 tolerance_days: window.tolerance_days,

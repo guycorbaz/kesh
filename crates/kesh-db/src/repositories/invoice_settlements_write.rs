@@ -34,6 +34,9 @@ use crate::repositories::invoice_settlements::{
 };
 use crate::repositories::journal_entries::{CancellationDating, ReversalAuthority};
 use crate::repositories::letterings;
+use crate::repositories::reconciliation::{
+    InvoiceDateAllowance, InvoiceDateWindow, rent_advance_allowed,
+};
 use crate::repositories::settlement_cancellation::{
     SettlementCancelHit, settlement_entry_cancel_blocker,
 };
@@ -183,7 +186,15 @@ pub async fn settle_invoice(
     // une date de valeur bancaire tandis que `invoice.date` est une date métier
     // locale, et l'écart de fuseau suffit à faire apparaître un règlement
     // « la veille » d'une facture émise le même jour.
-    if settled_on < invoice_date - chrono::Duration::days(1) {
+    //
+    // Story 116-1 (#223) — un loyer sans TVA s'encaisse jusqu'à un mois d'avance.
+    // La borne est celle du rapprochement ; la condition se lit sous le verrou de
+    // la facture.
+    let allowance = InvoiceDateAllowance {
+        rent_advance: rent_advance_allowed(&mut *tx, company_id, invoice_id).await?,
+    };
+    if InvoiceDateWindow::for_payment_date(settled_on).payment_is_too_early(invoice_date, allowance)
+    {
         return Err(DbError::InvalidInput("settledOnBeforeInvoiceDate".into()));
     }
 

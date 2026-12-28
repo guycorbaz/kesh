@@ -21,7 +21,7 @@ use kesh_db::entities::{
     BankImportSourceFormat, ContactType, NewBankAccount, NewBankImport, NewBankTransaction,
     NewContact, NewUser, OrgType, Role,
 };
-use kesh_db::repositories::reconciliation::InvoiceDateWindow;
+use kesh_db::repositories::reconciliation::{InvoiceDateAllowance, InvoiceDateWindow};
 use kesh_db::repositories::{
     bank_accounts, bank_imports, contacts, reconciliation as reconciliation_repo, users,
 };
@@ -1791,7 +1791,13 @@ async fn proposal_and_acceptance_agree_on_the_zurich_day_of_the_last_reminder(po
 
             assert_eq!(
                 candidate,
-                window.check(e - chrono::Duration::days(60), anchor).is_ok(),
+                window
+                    .check(
+                        e - chrono::Duration::days(60),
+                        anchor,
+                        InvoiceDateAllowance::default()
+                    )
+                    .is_ok(),
                 "{saison}, rappel à {r} : proposition et acceptation d'accord"
             );
             let (anchor_attendue, candidate_attendue) = if r >= minuit {
@@ -2921,4 +2927,45 @@ async fn loyer_anticipe_trop_paye_de_trois_centimes_lu(pool: MySqlPool) {
         lus.iter().map(|c| c.invoice.id).collect::<Vec<_>>(),
         vec![loyer]
     );
+}
+
+/// AC-3, M4 — la borne d'un mois est la même en SQL et en Rust, sur les fins de mois et le
+/// 29 février : à chaque couple, la requête, `check` et le jour écrit en clair s'accordent.
+#[sqlx::test(migrations = "./test-schema")]
+async fn borne_mensuelle_sql_et_rust_d_accord(pool: MySqlPool) {
+    let b = bailleur(&pool).await;
+    let permis = InvoiceDateAllowance { rent_advance: true };
+    for (i, (facture, premier_jour)) in [
+        (jour(2027, 1, 1), jour(2026, 12, 1)),
+        (jour(2027, 3, 31), jour(2027, 2, 28)),
+        (jour(2027, 3, 1), jour(2027, 2, 1)),
+        (jour(2028, 3, 31), jour(2028, 2, 29)),
+        (jour(2028, 3, 29), jour(2028, 2, 29)),
+        (jour(2028, 2, 29), jour(2028, 1, 29)),
+        (jour(2027, 7, 31), jour(2027, 6, 30)),
+        (jour(2027, 5, 30), jour(2027, 4, 30)),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        assert_eq!(
+            reconciliation_repo::rent_advance_from(facture),
+            premier_jour
+        );
+        let montant = Decimal::from(1500 + 10 * i as i64);
+        let id = facture_datee(&pool, &b, facture, montant).await;
+        loyer::en_loyer(&pool, id).await;
+        for decalage in -3..=3 {
+            let d = premier_jour + chrono::Duration::days(decalage);
+            let en_rust = InvoiceDateWindow::for_payment_date(d)
+                .check(facture, facture, permis)
+                .is_ok();
+            let en_sql = !proposees(&pool, &b, d, montant).await.is_empty();
+            assert_eq!(
+                (en_sql, en_rust),
+                (decalage >= 0, decalage >= 0),
+                "{facture} payée le {d}"
+            );
+        }
+    }
 }

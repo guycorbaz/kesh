@@ -9,6 +9,7 @@ use kesh_db::entities::audit_log::Acteur;
 use kesh_db::entities::journal_entry::Journal;
 use kesh_db::entities::{NewJournalEntry, NewJournalEntryLine};
 use kesh_db::repositories::journal_entries;
+use kesh_db::repositories::reconciliation::InvoiceDateWindow;
 use kesh_db::repositories::reconciliation_group_candidates::{
     CandidateFamily, GROUP_CANDIDATES_SCAN_LIMIT, GroupCandidatesQuery, find_group_candidates,
 };
@@ -24,6 +25,11 @@ fn jour(m: u32, d: u32) -> NaiveDate {
 /// La borne haute de la fenêtre des tests.
 fn borne() -> NaiveDate {
     jour(10, 31)
+}
+
+/// La fenêtre d'un paiement au 30 octobre : [`borne`] en est la dernière date de facture.
+fn fenetre() -> InvoiceDateWindow {
+    InvoiceDateWindow::for_payment_date(jour(10, 30))
 }
 
 struct Montage {
@@ -173,7 +179,7 @@ async fn chercher(
         GroupCandidatesQuery {
             company_id: m.s.company_id,
             family,
-            latest_invoice_date: borne(),
+            window: fenetre(),
             q,
             exclude,
         },
@@ -262,7 +268,7 @@ async fn client_candidates_follow_the_settlement_rules(pool: MySqlPool) {
         GroupCandidatesQuery {
             company_id: m.s.company_id,
             family: CandidateFamily::Client,
-            latest_invoice_date: borne(),
+            window: fenetre(),
             q: None,
             exclude: &[],
         },
@@ -476,7 +482,7 @@ async fn supplier_candidates_follow_the_settlement_rules(pool: MySqlPool) {
         GroupCandidatesQuery {
             company_id: m.s.company_id,
             family: CandidateFamily::Supplier,
-            latest_invoice_date: borne(),
+            window: fenetre(),
             q: None,
             exclude: &[],
         },
@@ -687,7 +693,7 @@ async fn the_scan_limit_is_deterministic_and_reported(pool: MySqlPool) {
     let query = GroupCandidatesQuery {
         company_id: m.s.company_id,
         family: CandidateFamily::Client,
-        latest_invoice_date: borne(),
+        window: fenetre(),
         q: None,
         exclude: &[],
     };

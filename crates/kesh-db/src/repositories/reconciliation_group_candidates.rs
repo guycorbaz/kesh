@@ -11,8 +11,9 @@
 //! `link_preflight`, `kesh-api`) : mêmes critères d'éligibilité que
 //! `grouped_settlements::settle_invoices_in_tx` (client : statut, `paid_at`,
 //! écriture de vente, reste dû brut `> 0`) et la **borne haute** de la fenêtre
-//! de dates (`InvoiceDateWindow::latest_invoice_date`), seule borne que le
-//! règlement groupé contrôle (`PaymentBeforeInvoiceDate`). La liste est plus
+//! de dates (`InvoiceDateWindow::payment_is_too_early`, l'anticipation d'un
+//! loyer comprise, Story 116-1), seule borne que le règlement groupé contrôle
+//! (`PaymentBeforeInvoiceDate`). La liste est plus
 //! étroite que le règlement sur un point, écrit : une facture fournisseur à
 //! TTC nul n'est pas offerte.
 //!
@@ -40,7 +41,9 @@ use crate::repositories::invoice_settlements::{
     INVOICE_AMOUNT_DUE_DERIVED_SQL, amount_due_derived_joins,
 };
 use crate::repositories::invoices::INVOICE_TTC_DERIVED_SQL;
-use crate::repositories::reconciliation::PayableDocument;
+use crate::repositories::reconciliation::{
+    InvoiceDateWindow, PayableDocument, RENT_ADVANCE_ALLOWED_SQL,
+};
 use crate::util::search::{escape_boolean_ft, escape_like};
 
 /// Le plafond de lecture de [`find_group_candidates`] : au-delà, la liste est
@@ -111,9 +114,9 @@ impl PayableDocument for GroupCandidate {
 pub struct GroupCandidatesQuery<'a> {
     pub company_id: i64,
     pub family: CandidateFamily,
-    /// La borne haute de la fenêtre de dates de la transaction
-    /// (`InvoiceDateWindow::latest_invoice_date`, client ou fournisseur).
-    pub latest_invoice_date: NaiveDate,
+    /// La fenêtre de dates de la transaction, client ou fournisseur : seule sa
+    /// borne haute est lue.
+    pub window: InvoiceDateWindow,
     /// Le terme de recherche, tel que reçu (taillé ici) ; vide ou absent :
     /// aucun filtre.
     pub q: Option<&'a str>,
@@ -221,9 +224,12 @@ where
             qb.push_bind(query.company_id);
             qb.push(
                 " AND i.status = 'validated' AND i.paid_at IS NULL \
-                 AND i.journal_entry_id IS NOT NULL AND i.date <= ",
+                 AND i.journal_entry_id IS NOT NULL AND (i.date <= ",
             );
-            qb.push_bind(query.latest_invoice_date);
+            qb.push_bind(query.window.latest_invoice_date);
+            qb.push(" OR (i.date - INTERVAL 1 MONTH <= ");
+            qb.push_bind(query.window.payment_date);
+            qb.push(format!(" AND {RENT_ADVANCE_ALLOWED_SQL}))"));
             push_exclude(&mut qb, "i.id", query.exclude);
             push_search(&mut qb, query.family, query.q);
             qb.push(" HAVING amount_due > 0 ORDER BY i.date ASC, i.id ASC LIMIT ");
@@ -248,7 +254,7 @@ where
                  AND si.invoice_date <= ",
                 open_line = crate::repositories::payment_batches::OPEN_BATCH_LINE_SQL,
             ));
-            qb.push_bind(query.latest_invoice_date);
+            qb.push_bind(query.window.latest_invoice_date);
             push_exclude(&mut qb, "si.id", query.exclude);
             push_search(&mut qb, query.family, query.q);
             qb.push(" ORDER BY si.invoice_date ASC, si.id ASC LIMIT ");
