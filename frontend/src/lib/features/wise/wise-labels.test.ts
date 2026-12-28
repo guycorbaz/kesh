@@ -427,6 +427,50 @@ describe('wise-labels — les listes contre la source Rust', () => {
 		expect([...WISE_CARD_GROUP_UNSUPPORTED_REASONS].sort()).toEqual(attendues);
 	});
 
+	// #1625 — les codes que le lecteur Wise émet ont chacun leur libellé.
+	it('les codes du lecteur : chaque code de ligne et chaque raison de refus a son libellé', () => {
+		const source = readFileSync('../crates/kesh-import/src/wise.rs', 'utf-8');
+		const graphies = (debut: string) => {
+			const i = source.indexOf(debut);
+			expect(i, debut).toBeGreaterThan(-1);
+			const corps = source.slice(i, source.indexOf('\n    }', i));
+			return [...corps.matchAll(/=> "([A-Z_]+)"/g)].map((m) => m[1]).sort();
+		};
+		const lignes = [
+			'AMOUNT',
+			'CURRENCY',
+			'DATE',
+			'DATE_TIME',
+			'DIRECTION',
+			'FEE_SIGN',
+			'FIELD_COUNT',
+			'ID',
+			'OVERFLOW',
+			'RATE',
+			'REQUIRED',
+			'SIGN_MISMATCH',
+		];
+		const raisons = [
+			'WISE_CSV_DUPLICATE_COLUMN',
+			'WISE_CSV_DUPLICATE_ID',
+			'WISE_CSV_EMPTY',
+			'WISE_CSV_ENCODING',
+			'WISE_CSV_FEES_NOT_SEPARATED',
+			'WISE_CSV_LINES',
+			'WISE_CSV_MISSING_COLUMNS',
+			'WISE_CSV_MIXED_CURRENCIES',
+			'WISE_CSV_RUNNING_BALANCE_BREAK',
+		];
+		expect(graphies("pub fn as_str(&self) -> &'static str {")).toEqual(lignes);
+		expect(graphies("pub fn code(&self) -> &'static str {")).toEqual(raisons);
+		for (const code of lignes) expect(wiseLineErrorLabel({ code }), code).not.toBe(code);
+		// `WISE_CSV_FEES_NOT_SEPARATED` a son propre code d'API, éprouvé plus haut.
+		for (const reason of raisons.filter((r) => r !== 'WISE_CSV_FEES_NOT_SEPARATED')) {
+			const lines = reason === 'WISE_CSV_LINES' ? { lines: [{ line: 3, code: 'DATE' }] } : {};
+			expect(wiseImportErrorLines(invalid(reason, lines)), reason).not.toEqual(['message du serveur']);
+		}
+	});
+
 	it('les raisons de PROVIDER_PROPOSAL_STALE : les littéraux de stale, hors tests, et l’exclusion écrite', () => {
 		const horsTests = (chemin: string) => {
 			const s = readFileSync(chemin, 'utf-8');
