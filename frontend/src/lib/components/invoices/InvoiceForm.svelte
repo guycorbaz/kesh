@@ -1892,10 +1892,20 @@
 					{:else}
 					<tr class="border-b border-border align-top">
 						<td class="py-2 pr-2">
-							<Input type="text" bind:value={line.description} />
+							<!-- Story 120-3 (#2047) : l'en-tête de colonne ne nomme pas un champ. -->
+							<Input
+								type="text"
+								bind:value={line.description}
+								aria-label={i18nMsg('invoice-line-description-label', 'Description, ligne { $n }', { n: i + 1 })}
+							/>
 						</td>
 						<td class="py-2 pr-2">
-							<Input type="text" inputmode="decimal" bind:value={line.quantity} />
+							<Input
+								type="text"
+								inputmode="decimal"
+								bind:value={line.quantity}
+								aria-label={i18nMsg('invoice-line-quantity-label', 'Quantité, ligne { $n }', { n: i + 1 })}
+							/>
 						</td>
 						<td class="py-2 pr-2">
 							<Input
@@ -1903,6 +1913,7 @@
 								inputmode="decimal"
 								bind:value={line.unitPrice}
 								class={unitPriceProblem(line.unitPrice) ? 'border-destructive' : undefined}
+								aria-label={i18nMsg('invoice-line-unit-price-label', 'Prix unitaire, ligne { $n }', { n: i + 1 })}
 							/>
 						</td>
 						{#if showVatColumn}
