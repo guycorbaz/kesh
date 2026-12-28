@@ -1,6 +1,6 @@
 # Story 120-2 : un envoi d'e-mail et son enregistrement vont au bout, même si le client est parti (#2273)
 
-Status: in-progress
+Status: review
 
 *Fiche rédigée le 2026-12-28 (Opus 5.6), équivalent de `bmad-create-story` sans interaction, code lu à `35b3704f0` (branche `epic/120-bugs`). Fichier d'epic : `_bmad-output/planning-artifacts/epic-120-bugs-vague-2.md`. Rien n'a été compilé ni exécuté à la rédaction : aucun test n'a été vu rouge. Release visée : v0.32.0 (provisoire). Sans migration, sans changement d'API, sans texte d'écran neuf.*
 
@@ -134,12 +134,12 @@ Modules : `kesh-api` seul, plus le manuel et le guide.
 ## Tâches
 
 - [x] **T0** Étape 0 : revérifier les lignes citées.
-- [ ] **T1** Les trois tests d'abandon et celui de l'échec, **vus rouges** ; sorties citées au Dev Agent Record. (AC 1 à 3, 5)
-- [ ] **T2** Le helper et ses tests. (AC 5, 6)
-- [ ] **T3** Les deux envois seuls, puis la fin de `send_one_batch_reminder`. (AC 1 à 4, 7, 8)
-- [ ] **T4** Lot relancé, clé d'API, mutations. (AC 3, 8)
-- [ ] **T5** Manuel et guide de l'API. (AC 9)
-- [ ] **T6** Gate ciblé `binary(invoice_send_email_e2e)` et `binary(email_test_e2e)`, puis gate complet.
+- [x] **T1** Les trois tests d'abandon et celui de l'échec, **vus rouges** ; sorties citées au Dev Agent Record. (AC 1 à 3, 5)
+- [x] **T2** Le helper et ses tests. (AC 5, 6)
+- [x] **T3** Les deux envois seuls, puis la fin de `send_one_batch_reminder`. (AC 1 à 4, 7, 8)
+- [x] **T4** Lot relancé, clé d'API, mutations. (AC 3, 8)
+- [x] **T5** Manuel et guide de l'API. (AC 9)
+- [ ] **T6** Gate ciblé `binary(invoice_send_email_e2e)` et `binary(email_test_e2e)`, puis gate complet. *(Ciblé : vert. Reste le gate complet et l'E2E, sur la tête finale de la 0.32.0.)*
 
 ## Notes de version
 
@@ -172,13 +172,54 @@ Aucune.
 | 2026-12-28 | Validation, passe 2 (complète) : 0 au-dessus de LOW, 4 LOW. Étape 0 du développement (Opus 5.6) : les quatre relus au code et reportés ici. L1 : factures échues au montage du lot. L2 : une aide qui compte les lignes d'audit et dit l'auteur. L3 : quota de 5 au lot relancé. L4 : « fermer ou recharger l'onglet », et non « la page » ; passer à un autre écran n'arrête pas le lot (`submitBatch` n'annule rien) ; angle mort 3 précisé. |
 | 2026-12-28 | Revue de code, passe 1 (complète, Opus 5.6) : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 4 LOW. M1 : « les suivants ne partent pas » ne vaut que pour l'onglet fermé ou rechargé ; réseau coupé, le lot peut continuer (manuel, guide, notes, angle mort 6). L1 : le marquage échoué d'une facture partie s'écrit au journal avec `invoice_id`. L2 : accepté, écrit à l'AC-5. L3 : réserve de l'arrêt au guide de l'API. L4 : marqueurs R2282 à R2284, libres sur toutes les branches locales. |
 | 2026-12-28 | Revue de code, passe 2 (ciblée sur la remédiation, Sonnet 5.6) : 0 au-dessus de LOW, 2 LOW de texte, corrigés (angle mort 3, parenthèse au guide) ; le proxy inverse rejoint l'angle mort 6. Boucle terminée : MEDIUM ou plus par passe, 1 puis 0. |
+| 2026-12-28 | Développement terminé, statut `review`. Tests d'abandon vus rouges puis verts, dix répétitions, quatre mutations rouges. Restent le gate complet et l'E2E sur la tête finale de la 0.32.0. |
 
 ## Dev Agent Record
 
 ### Agent Model Used
 
+Opus 5.6 (développement et remédiations) ; revues de code : passe 1 Opus 5.6, passe 2 Sonnet 5.6.
+
 ### Debug Log References
+
+Tout a tourné en un seul lot sur le serveur d'exécution, à `2eb7b9635`, base neuve. Aucun fichier de code ne change après ce commit.
+
+**Rouge, avant le correctif** (`544e28653`, tests seuls) : 5 joués, 5 rouges. Dans les quatre premiers, le message est remis (la sonde passe) et l'enregistrement manque.
+
+| Test | Rouge |
+|---|---|
+| facture, client parti | `une ligne d'audit : []`, 0 au lieu de 1 |
+| facture par clé d'API, client parti | `une ligne d'audit : []`, 0 au lieu de 1 |
+| rappel seul, client parti | `une ligne d'audit : []`, 0 au lieu de 1 |
+| lot, client parti à la deuxième | `la facture en vol : []`, 0 au lieu de 1 |
+| échec SMTP, client parti | aucun évènement `ERROR` ne nomme le geste |
+
+**Vert** : 1364 tests joués, 1364 verts, 7 ignorés : `kesh-api --lib` 1131, `invoice_send_email_e2e` 78 (dont 10 neufs), `email_test_e2e` 17, `textes_coherents` 87, `mcp_matrice_manuel` 2, `configuration_transmise` 35, `audit_route_registry` 14.
+
+**Répétitions** : les 10 tests neufs, dix fois de suite, 10 verts à chaque fois.
+
+**Mutations**, chacune compilée puis défaite (arbre contrôlé propre) :
+
+| Mutation | Rouges sur 10 | Ce qui rougit |
+|---|---|---|
+| M1, le geste attendu sur place, sans tâche | 9 | les quatre abandons, l'échec, la panique, trois tests du helper |
+| M2, pas de trace de l'erreur sans destinataire | 2 | l'échec SMTP (AC-5) et le helper |
+| M3, toute la boucle du lot détachée | 1 | le lot : trois messages au lieu de deux, `la troisième n'est pas partie` |
+| M4, pas de trace de la panique | 3 | la panique (AC-6) et deux tests du helper |
+
+**Contrôles** : `fmt`, `clippy --workspace --all-targets -D warnings`, `kesh-db` `le_manuel…` (1) et `cancellation_dating_today_lexical` (2) verts. Frontend, dont aucun fichier ne change : `check`, `lint-i18n-ownership`, `build` et Vitest (694 fichiers, 12 587 tests) verts.
 
 ### Completion Notes List
 
+- Les deux envois seuls sont détachés en bloc ; dans un lot, chaque facture l'est à son tour, de l'envoi à l'enregistrement. L'e-mail d'essai garde son code.
+- Le test de la panique va au-delà de la fiche : il prouve, sur les trois routes, que la connexion se ferme sans réponse (D5) et que le serveur continue.
+- **Non prouvé par un test** : la trace du marquage échoué d'une facture partie (L1 de la revue P1) ; l'arrêt du serveur pendant un envoi (angle mort 1) ; le réseau coupé sans fermeture de la connexion et le proxy inverse (angle mort 6) ; l'absence de point d'attente entre le jeton de quota et la tâche, tenue par un commentaire et par la lecture (le quota de 5 du lot relancé prouve seulement que la troisième facture n'a rien consommé).
+- **Pas encore joués** : gate complet et E2E, sur la tête finale de la 0.32.0. Aucune capture : aucun écran ne change.
+
 ### File List
+
+- `crates/kesh-api/src/tache_detachee.rs` (neuf), `crates/kesh-api/src/lib.rs`
+- `crates/kesh-api/src/routes/invoice_email.rs`
+- `crates/kesh-api/tests/invoice_send_email_e2e.rs`
+- `docs/manual/fr/chapitres/utilisateur/facturation.tex`, `docs/manual/fr/chapitres/administration/mise-a-jour-de-kesh.tex`
+- `docs/api-external.md`
