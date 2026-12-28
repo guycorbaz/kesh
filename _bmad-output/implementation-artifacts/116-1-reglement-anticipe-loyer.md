@@ -359,8 +359,34 @@ README, les brochures et les fiches techniques, sans occurrence.
 
 ### Agent Model Used
 
+Claude Opus 5.6.
+
 ### Debug Log References
+
+- Tests, clippy, frontend, spec E2E et mutations : poste de compilation `poste-116-1-a` du serveur d'exécution,
+  `travail/runs/poste-116-1-a/`. **Pas encore joué** : le code et les tests sont commités sans avoir été compilés.
+- Migration, sur la base de la story : les 122 premières puis la 123e (base montée, sans données), et le squash régénéré
+  depuis une base neuve, 123 migrations, rejeu vérifié par `scripts/regen-test-schema.sh`.
 
 ### Completion Notes List
 
+- **T0** — Prémisses relues à `ec2554520` : les quatre gardes sont celles de l'état des lieux, aucun autre site n'admet un
+  jour. `INTERVAL 1 MONTH` et `<=>` passent dans un `CHECK` de la MariaDB du dépôt, l'`ALTER TABLE` unique garde le nom,
+  et `chrono` et MariaDB ramènent les fins de mois au même jour.
+- **D4 confirmée** par le contributeur ; elle se juge sur le **code**. `RENT_ADVANCE_ALLOWED_SQL` écarte donc aussi une ligne
+  à zéro franc d'impôt dont le code porte une catégorie de taux, et non le seul `vat_rate > 0` de l'AC-2.
+- **P6** : seul `migrations_upgrade_path.rs` compte par position (total 123, garde bruyante) ; les autres sites résolvent
+  par version. **P7** sans objet, DDL seul. **P5** : 123 lignes, 15 `yes`, 108 `tracked-by-sqlx`.
+
+### Écarts à la fiche
+
+1. AC-2 : condition sur le code de la ligne en plus du taux (ci-dessus).
+2. AC-9 : `settlementAllowedFrom` est **absent** de la réponse d'un geste, qui ne le calcule pas, comme les champs `sale*` ;
+   l'écran garde la valeur lue.
+3. `find_group_candidates` reçoit la fenêtre entière, non plus sa seule borne haute.
+4. Le test `loyer_exonere_code_anticipe_en_contre_prestations_recues` est dans `vat_transfert_client_e2e.rs`
+   (`kesh-api`), dont il emploie le montage.
+
 ### File List
+
+Voir `git diff --stat ec2554520`.
