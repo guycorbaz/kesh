@@ -9,6 +9,8 @@
 	import { showIncompleteBanner } from '$lib/features/onboarding/onboarding-screens';
 	import AppBrand from '$lib/shared/components/AppBrand.svelte';
 	import { companyIdentity } from '$lib/app/stores/company-identity.svelte';
+	import { providerMenu } from '$lib/features/bank-accounts/provider-menu.svelte';
+	import type { ConfigurableProvider } from '$lib/features/bank-accounts/provider';
 	import { watchTabTitle } from '$lib/shared/utils/tab-title';
 	import { untrack } from 'svelte';
 	import DemoBanner from '$lib/shared/components/DemoBanner.svelte';
@@ -41,6 +43,8 @@
 	) & {
 		/** Entrée du Comptable et de l'Administrateur, gardée à sa place dans `items` (#2176). */
 		comptable?: true;
+		/** Page d'un prestataire : n'est offerte que si la société a un compte chez lui (#1888). */
+		provider?: ConfigurableProvider;
 	};
 
 	let { children } = $props();
@@ -84,6 +88,24 @@
 	});
 
 	let isAdmin = $derived(authState.currentUser?.role === 'Admin');
+	// #1888 — les comptes de prestataires, lus pour le Comptable et l'Administrateur. La clé est un
+	// texte : `login()` pose un objet `currentUser` neuf à chaque renouvellement de session, et un
+	// `$derived` primitif inchangé ne propage pas. Un autre utilisateur (donc peut-être une autre
+	// société) la change : le nettoyage vide le magasin avant la relecture.
+	const providerMenuKey = $derived.by(() => {
+		const user = authState.currentUser;
+		return user && (user.role === 'Admin' || user.role === 'Comptable')
+			? `${user.userId}:${user.role}`
+			: null;
+	});
+	$effect(() => {
+		if (providerMenuKey === null) return;
+		untrack(() => {
+			void providerMenu.load();
+		});
+		return () => providerMenu.clear();
+	});
+
 	// Story 14-4 — entrées Comptable+ (miroir RBAC local `canModify()` du plan
 	// comptable) : Consultation ne voit pas l'entrée (403 backend = filet).
 	let isComptablePlus = $derived(
@@ -166,15 +188,13 @@
 				// Story 87-4 (AC-13) — l'échéancier de la TVA, tous rôles.
 				{ i18nKey: 'nav-vat-calendar', fallback: 'Échéancier TVA', href: '/vat/calendar' },
 			],
-			// Story 38-11d (AC-3) — la page PayPal, Comptable et plus (la revue et
-			// l'acceptation le sont, 38-11c2) ; toujours visible pour ces rôles : la page
-			// dit « aucun compte PayPal » quand il n'y en a pas.
-			// Story 40-7d (AC-2) — la page Stripe, à côté, mêmes rôles et même règle ;
-			// Story 39-11d (AC-2) — la page Wise, de même.
+			// Story 38-11d (AC-3), 39-11d (AC-2) et 40-7d (AC-2) — les pages de PayPal, Wise et Stripe,
+			// Comptable et plus (la revue et l'acceptation le sont, 38-11c2). Story 120-5a (#1888) :
+			// chacune seulement si la société a un compte de ce prestataire non archivé, clos compris.
 			comptableOnly: [
-				{ i18nKey: 'nav-paypal', fallback: 'PayPal', href: '/reconciliation/paypal' },
-				{ i18nKey: 'nav-wise', fallback: 'Wise', href: '/reconciliation/wise' },
-				{ i18nKey: 'nav-stripe', fallback: 'Stripe', href: '/reconciliation/stripe' },
+				{ i18nKey: 'nav-paypal', fallback: 'PayPal', href: '/reconciliation/paypal', provider: 'paypal' },
+				{ i18nKey: 'nav-wise', fallback: 'Wise', href: '/reconciliation/wise', provider: 'wise' },
+				{ i18nKey: 'nav-stripe', fallback: 'Stripe', href: '/reconciliation/stripe', provider: 'stripe' },
 			],
 		},
 		{
@@ -272,7 +292,9 @@
 	function entreesVisibles(group: NavGroup): NavItem[] {
 		return [
 			...group.items.filter((item) => !item.comptable || isComptablePlus),
-			...(isComptablePlus ? (group.comptableOnly ?? []) : []),
+			...(isComptablePlus
+				? (group.comptableOnly ?? []).filter((item) => !item.provider || providerMenu.shows(item.provider))
+				: []),
 			...(isAdmin ? (group.adminOnly ?? []) : []),
 		];
 	}

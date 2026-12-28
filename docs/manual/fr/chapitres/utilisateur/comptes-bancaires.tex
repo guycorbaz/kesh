@@ -259,7 +259,7 @@ QR-facture & le compte principal & non \\ % R074
 \keshregles
 
 \begin{itemize}
-    \item Un compte clos ou archivé n'est proposé nulle part (\S\ref{sec:clore-compte-bancaire}). % R075
+    \item Un compte clos ou archivé n'est proposé nulle part, sauf un compte clos sur la page de son prestataire (\S\ref{sec:clore-compte-bancaire}). % R075
     \item Un compte PayPal, Wise ou Stripe a sa propre page (\S\ref{sec:comptes-prestataires}). % R076
     \item Un compte à IBAN étranger ou à QR-IBAN ne débite pas un lot de paiement (\S\ref{sec:paiements-fournisseurs}). % R077
     \item Une transaction de la carte ne se propose pas pour une facture client. % R1810
@@ -389,7 +389,7 @@ Pour enregistrer une opération sur un compte clos, rouvrez-le, passez l'opérat
 \begin{itemize}
     \item L'historique des relevés, les écritures, les rapports, l'export CSV et la sauvegarde gardent le compte. L'export donne la date de clôture. % R104
     \item Le compte du plan s'archive à part (\S\ref{sec:plan-comptable-archivage}). % R105
-    \item Le compte quitte tous les sélecteurs, la tuile de l'accueil et \emph{Paramètres}, même avec un solde. \emph{Afficher les comptes clos} le montre, avec sa date de clôture. % R106
+    \item Le compte quitte les sélecteurs, la tuile de l'accueil et \emph{Paramètres}, même avec un solde. Seule la page de son prestataire, s'il en a un, le propose encore, pour lire sa revue. \emph{Afficher les comptes clos} le montre, avec sa date de clôture. % R106
     \item Un lot de paiement confirmé reste lisible. Son fichier se télécharge encore, tant qu'aucune de ses factures n'est libérée. Un administrateur peut encore en libérer une qu'il retient (\S\ref{sec:lot-telecharge}). % R107
     \item Des boutons comme \emph{Supprimer l'import} ou \emph{Annuler le règlement} restent affichés. C'est l'enregistrement qui est refusé. % R108
     \item Une opération en cours au moment de la clôture se termine avant elle, ou est refusée. Pour un relevé refusé ainsi, rouvrez le compte, puis recommencez. % R109

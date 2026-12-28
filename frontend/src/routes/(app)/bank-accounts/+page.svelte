@@ -70,6 +70,7 @@
 		type OpeningEntrySummary,
 		type UpdateBankAccountPayload,
 	} from '$lib/features/bank-accounts/bank-accounts.api';
+	import { providerMenu } from '$lib/features/bank-accounts/provider-menu.svelte';
 	import {
 		admitsLedgerType,
 		cardLast4Payload,
@@ -400,8 +401,12 @@
 		if (seq !== reloadSeq) return false; // une lecture plus récente est partie : celle-ci est périmée, la liste n'est pas jugée relue
 		// L'indicateur de chargement retombe à l'application de la dernière lecture (revue P5, V5-2).
 		loading = false;
-		if (poolResult.status === 'fulfilled') payoutPool = poolResult.value;
-		else if (!silent) payoutPool = null;
+		if (poolResult.status === 'fulfilled') {
+			payoutPool = poolResult.value;
+			// #1888 — la lecture complète (archivés et clos compris) tient le menu à jour après tout
+			// geste sur un compte, sans appel de plus.
+			providerMenu.set(poolResult.value);
+		} else if (!silent) payoutPool = null;
 		let listed = false;
 		if (baResult.status === 'fulfilled') {
 			bankAccounts = baResult.value;
