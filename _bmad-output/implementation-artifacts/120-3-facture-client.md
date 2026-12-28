@@ -201,7 +201,7 @@ function clearSettleNotice() {
 ## Recoupements
 
 - **Epic 70 (loyers), qui reprendra cet epic.** `InvoiceForm.svelte` y gagne `disabled={deLoyer}` sur plusieurs champs, dont la **quantité** (§ 5), et entoure la cellule d'actions de la **rangée de texte** (§ 3). Conflits attendus, courts : garder les deux côtés. `ContactPicker.svelte` (§ 7) y change aussi. Dans `P`, ses ajouts sont ailleurs.
-- **120-6** : `F/reminders` est commun, mais aucun fichier de production (`DunningPauseDialog` n'est qu'ici). Les catalogues sont communs : garder les deux blocs.
+- **120-6a** : `F/reminders` est commun, mais aucun fichier de production (`DunningPauseDialog` n'est qu'ici). Les catalogues sont communs : garder les deux blocs.
 
 ## Angles morts assumés
 

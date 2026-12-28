@@ -2083,6 +2083,24 @@ development_status:
   119-5-rapports-et-controle-des-milestones: done  # 2026-12-27 développée ; 2026-12-27 validation terminée en cinq passes (P5 0/0/0/0) ; #1711, #1715, #1717, #1719, #1721, #1714, #1487, #1442 ; et scripts/controle-milestones.sh (décision de Guy du 2026-12-27)
   119-6-reglages-et-roles: done  # 2026-12-27 close, gate-ci 9983/0 et E2E 887 + 7 KF-029 sur 348b1294c ; 2026-12-27 développée (Opus 5.6), sept issues faites, aucune sortie, revue terminée, gate et E2E communs avec la 119-1 ; 2026-12-27 validation terminée (P1 0/0/0/2, corrigée) ; #2091, #2096, #2135, #1931, #2177, #2181, #940
   epic-119-retrospective: optional
+
+  # Epic 120 — Bugs, vague 2 (kickoff 2026-12-28), v0.32.0, sans migration ; objectif de Guy : sous 700 issues ouvertes ;
+  # deux bugs compliqués (#2092, #2273) ; fichier epic-120-bugs-vague-2.md ; branche epic/120-bugs, sur l'assemblage de la 0.32.0.
+  epic-120: in-progress
+  120-1-qrr-non-candidate: backlog
+  120-2-envoi-detache: backlog
+  120-3-facture-client: in-progress
+  120-4a-fournisseurs-et-champs-coupes: backlog
+  120-4b-ecritures-et-avoirs: backlog
+  120-5a-menu: backlog
+  120-5b-session: backlog
+  120-6a-rappels-et-rapports: backlog
+  120-6b-montants-a-droite: backlog
+  120-7a-noms-et-documents: backlog
+  120-7b-imports-et-petites-dettes: backlog
+  120-8-tests-et-dette-devises: backlog
+  120-9-tests-et-documentation-prestataires: backlog
+  epic-120-retrospective: optional
   # Epic 118 — Corrections : rappels, facture par e-mail, contact en double, deux lots sans risque (kickoff le 2026-12-26, décision de Guy du même jour) ; parti de main (d739ad788) ; v0.31.0, sans migration, un code d'erreur ajouté à l'API (118-8) ; fichier epic-118-corrections.md
   epic-118: in-progress  # 2026-12-26 kickoff ; sept stories (décision de Guy du 2026-12-26 : 118-7 et 118-8 entrent, 118-4 reportée, clé non réemployée) ; objectif 15 issues sûres, hors trois déjà fermées le 2026-12-26 ; agent du contributeur : aucune objection (2026-12-26) ; une story non close à la coupure sort
   118-1-rappel-reponse-perdue: done  # 2026-12-26 revue de code terminée (deux passes) ; développée (Opus 5.6), gate ciblé vert, gate complet et E2E complet à lancer ; 2026-12-26 validation terminée en 2 passes (Fable 0/0/2/9, Opus 0/0/0/8, LOW corrigés) ; #2270 P2
