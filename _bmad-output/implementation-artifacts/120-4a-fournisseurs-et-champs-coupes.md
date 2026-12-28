@@ -47,7 +47,8 @@ Chemins : `R` = `frontend/src/routes/(app)` ; `F` = `frontend/src/lib/features` 
   - `lue` : comportement actuel.
   - `depassee`, y compris si la relecture dépassée **échoue** : rien n'est écrit, ni `invoice`, ni `cycleOutcome`, ni l'effacement d'un refus ou de l'avis de doublon.
   - `echec` : comportement actuel.
-- Appelants à adapter : `rereadAfterUnknownOutcome` (`:318`), `reloadAfterStaleRefusal` (`:568`), `confirmDelete` (`:801`), `attach` (`:866`, `:886`), `detach` (`:961`). **Piège** : `if (!(await reloadAfterRefusal()))` devient toujours faux avec une chaîne non vide, sans que le compilateur le signale. `rereadAfterUnknownOutcome` rend toujours `true` quand l'issue est inconnue, dépassée ou non : l'appelant ne doit pas afficher un échec.
+- Appelants à adapter : `rereadAfterUnknownOutcome` (`:318`), `reloadAfterStaleRefusal` (`:568`), `confirmDelete` (`:801`), `attach` (`:866`, `:886`), `detach` (`:961`). **Piège** : `if (!(await reloadAfterRefusal()))` devient toujours faux avec une chaîne non vide, sans que le compilateur le signale. 
+- **Après une issue inconnue, l'encadré paraît toujours** : `rereadAfterUnknownOutcome` pose `verify` pour `lue` **et** pour `depassee`, `reread-failed` pour `echec` seulement, et rend `true` dans les trois cas. Dépassée, la relecture n'a rien écrit, mais l'écran montre un état plus récent encore : « vérifiez » reste juste. Sans cela, un paiement à la réponse perdue passerait sans un mot.
 
 **Écarté.** Désactiver tous les boutons pendant la relecture : la page a sept gestes, et une relecture lente la bloquerait.
 
@@ -55,8 +56,9 @@ Chemins : `R` = `frontend/src/routes/(app)` ; `F` = `frontend/src/lib/features` 
 
 1. *Payer* refusé « écran périmé », relecture retenue ; un second geste réussit ; la relecture rend l'ancien état. Attendu : l'état du second geste reste affiché, aucun encadré.
 2. Deux relectures croisées, la plus ancienne arrive en dernier. Attendu : l'état de la plus récente.
-3. La relecture dépassée échoue. Attendu : aucun encadré « rechargez ».
-4. Témoin : une relecture seule s'applique.
+3. Après un refus (non une issue inconnue), la relecture dépassée échoue. Attendu : aucun encadré « rechargez ».
+4. Réponse de *Payer* perdue, relecture retenue ; *Détacher* réussit ; la relecture arrive, puis, en variante, échoue. Attendu : l'état de *Détacher*, et l'encadré `verify`.
+5. Témoin : une relecture seule s'applique.
 
 **Manuel** : rien, le comportement attendu est celui que l'on suppose.
 
@@ -69,7 +71,7 @@ Chemins : `R` = `frontend/src/routes/(app)` ; `F` = `frontend/src/lib/features` 
 **Correctif.** Une valeur `'changed'` s'ajoute à `cycleOutcome` (`:288`) et à `unknownOutcomeText` (`:293`). L'encadré existant (`:1229-1236`) la rend.
 
 - `reloadAfterRefusal` la pose à la place de `'known'` **seulement si** le statut a changé **et** qu'un des trois refus effacés était affiché. Lire les trois refus **avant** `clearBlockErrors`.
-- `rereadAfterUnknownOutcome` pose ensuite `verify`, qui l'emporte : elle dit plus.
+- `rereadAfterUnknownOutcome` pose ensuite son propre encadré (§ 1), qui l'emporte : il dit plus.
 - `reloadAfterStaleRefusal` ne touche `cycleOutcome` que sur `'echec'`, comme aujourd'hui.
 - *Payer*, *Annuler le règlement* et *Annuler* posent tous leur refus **avant** la relecture : `clearBlockErrors` l'efface donc bien. Garder cet ordre.
 
@@ -112,7 +114,7 @@ Clé neuve `supplier-invoices-changed-meanwhile` :
 - La saisie d'un champ n'efface que le refus dont elle est propriétaire. `onAmountInput` reçoit le `_uid` de la ligne ; `SupplierInvoiceLine` l'appelle au prix (`:209`), à la valeur déclarée (`:224`) et à la TVA facturée (`:333`).
 - **La quantité** (`:190`) n'appelle rien aujourd'hui, alors qu'elle peut corriger une ligne qui n'est pas au centime : ajouter l'appel.
 - `removeLine` (`:681`) efface tout refus de ligne : les numéros cités ne valent plus. Un refus `'expected'` reste.
-- Une bascule HT/TTC efface comme aujourd'hui.
+- Une bascule HT/TTC n'efface aucun refus aujourd'hui ; cela ne change pas.
 
 **Test rouge** (`SupplierInvoiceForm.test.ts`) : ligne 2 ambiguë, envoi, frappe au prix de la ligne 1 : le refus reste ; frappe au prix de la ligne 2 : il part. Même chose entre montant attendu et ligne. Quantité de la ligne fautive : il part. Suppression d'une ligne : il part.
 
@@ -151,7 +153,7 @@ Clé neuve `supplier-invoices-line-vat-none` : fr « Sans TVA », de « Ohne MWS
 **Correctif.** Retirer les cinq `maxlength`. Compter en caractères (`[...texte].length`), comme le serveur, sur le texte tel qu'il est envoyé.
 
 - **Clé d'API** : rien d'autre.
-- **Article** : une branche de `formValidation` (`:505`), à côté de celle du nom ; elle s'affiche au pied et bloque l'envoi. `formDescription` doit poser `formTouched` à la saisie, sinon le motif ne paraît pas.
+- **Article** : une branche de `formValidation` (`:505`), à côté de celle du nom ; elle s'affiche au pied et bloque l'envoi. Ajouter le message à `nonPriceMessages()` (`:535`), pour que la saisie d'un prix ne l'efface pas. `formDescription` doit poser `formTouched` à la saisie, sinon le motif ne paraît pas.
 - **Suspension** : au-delà de 500, message sous le champ et *Suspendre* désactivé.
 - **Réouverture** : montrer `reopenClientError` sous le champ quand le motif n'est pas vide. Le motif vide reste muet, comme aujourd'hui.
 - **Recherche** : au-delà de 128 caractères (texte rogné), message sous le champ, aucune recherche lancée et la recherche en attente annulée (`cancelPendingSearch`) ; la liste affichée reste. Sans ce contrôle, l'écran montrerait le message brut du serveur, « q : 128 caractères au plus ».
@@ -171,13 +173,12 @@ Clés neuves :
 **Manuel** :
 
 - `carnet-d-adresses.tex:303` dit « un texte collé plus long est coupé », ce qui devient faux. Retirer cette phrase ; ajouter au tableau des refus de l'article (`:316-322`) : « une description de plus de 1000 caractères & la limite est fixe & raccourcissez la description ».
-- `facturation.tex`, § « Suspendre les rappels d'une facture » (`:1404`) : « Le motif compte 500 caractères au plus. »
 - `factures-fournisseurs-et-paiements.tex`, à la recherche de la liste : « La recherche compte 128 caractères au plus. »
-- Clés d'API et exercices : les bornes y sont déjà (`gestion-de-votre-compte.tex:101`, `exercices-comptables.tex:213`).
+- Clés d'API, exercices et suspension des rappels : les bornes y sont déjà (`gestion-de-votre-compte.tex:101`, `exercices-comptables.tex:213`, `facturation.tex:1417`). Rien à écrire.
 
 ## Critères d'acceptation
 
-1. **AC-1 (#1018)** : une relecture dépassée par un geste ou par une autre relecture ne change ni la facture affichée, ni l'encadré, ni un refus.
+1. **AC-1 (#1018)** : une relecture dépassée par un geste ou par une autre relecture ne change ni la facture affichée, ni l'encadré, ni un refus. Après une issue inconnue, l'encadré paraît dans tous les cas.
 2. **AC-2 (#1019)** : après un refus de *Payer*, *Annuler le règlement* ou *Annuler*, une relecture qui change le statut affiche l'avis « modifiée entre-temps ». Une relecture au même statut garde le refus, sans avis.
 3. **AC-3 (#1649)** : la fiche montre le compte de charge de chaque ligne, archivé compris, avec un lien vers son grand livre. Le menu du règlement propose les mêmes comptes qu'avant.
 4. **AC-4 (#1214)** : un refus de montant ne part qu'à la saisie du champ ou de la ligne en cause, à la suppression d'une ligne ou à un nouvel envoi.
@@ -202,7 +203,7 @@ Clés neuves :
 - [ ] T5 — `i18n-libelle-en-dur.test.ts` : si le relevé bouge, nommer la déclaration avant de changer le nombre.
 - [ ] T6 — Manuel : phrases des § 2, 3, 5, 6. Relire les renvois avec `textes_coherents.rs`.
 - [ ] T7 — Recette visuelle, sur données de démonstration : encadré du § 2 ; tableau des lignes à 1280 px, avec et sans colonne *Code TVA* ; liste des taux ; les cinq messages du § 6.
-- [ ] T8 — Gate frontend, puis E2E complet au dernier commit de code.
+- [ ] T8 — Gate frontend, `cargo test -p kesh-i18n` et `textes_coherents` (les catalogues sont dans un crate), puis E2E complet au dernier commit de code.
 
 ## Notes de version (à reprendre au CHANGELOG)
 
@@ -216,6 +217,7 @@ Clés neuves :
 - § 1 : la garde protège la fiche ouverte. Deux onglets restent indépendants, comme aujourd'hui.
 - § 2 : si seule la version change, sans le statut, le refus reste affiché et suffit.
 - § 5 : « Sans TVA » et un taux exonéré à 0,00 % s'enregistrent de la même façon. Un code TVA distingue les cas pour une société inscrite.
+- § 6 : une recherche trop longue, refusée sous le champ, est remplacée par le terme de l'adresse dès que l'on change de statut, de tri ou de page (`supplier-invoices/+page.svelte:119-123`).
 - § 6 : une recherche trop longue écrite à la main dans l'adresse reçoit encore le message du serveur.
 
 ## Questions au Project Lead
@@ -237,3 +239,4 @@ Aucune.
 | Date | Auteur | Changement |
 |---|---|---|
 | 2026-12-28 | Opus 5.6 | Rédaction, prémisses lues au code (`35b3704f0`). Six issues retenues : #1018, #1019, #1649, #1214, #1765, #1340. Aucune déjà corrigée, aucune sortie. Story 120-4 coupée en 120-4a et 120-4b. |
+| 2026-12-28 | Opus 5.6 | Validation, passe 1 (complète) : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 5 LOW, tous remédiés après relecture au code : M1 (l'encadré d'une issue inconnue paraît même si la relecture est dépassée), L1 (bascule HT/TTC), L2 (phrase de manuel en doublon retirée), L3 (angle mort), L4 (`nonPriceMessages`), L5 (tests des catalogues). |
