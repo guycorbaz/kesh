@@ -21,7 +21,7 @@ Chemins : `Q` = `crates/kesh-qrbill` ; `RM` = `scripts/recette-montee.sh`.
 
 **Défaut.** `Q/src/pdf.rs` pose chaque montant par son bord **gauche** (`COL_UNIT` 130 mm, `COL_TOT` 180 mm) : les décimales ne s'alignent pas (#1423), et un total long dépasse le filet du tableau, qui finit à 190 mm (#1399).
 
-**Décision de Guy** : oui à l'alignement à droite.
+**Décision de Guy** : oui à l'alignement à droite des montants. La quantité et le taux de TVA restent à gauche.
 
 **Correctif.** Une fonction unique, « ce texte finit à *bord* » (`x = bord − largeur_mm(texte, taille, gras)`), et deux constantes :
 
@@ -53,7 +53,7 @@ Le total de 999'999'999.99 ne laisse que 0,4 mm après le taux : angle mort, non
 L'empreinte d'un rendu contient un condensat de **toutes** les opérations de contenu : elle change dès qu'une abscisse bouge, sans dire laquelle. Réarrêter des empreintes neuves figerait le rendu neuf mais ne prouverait rien. La preuve se fait à l'envers : **on défait le seul déplacement voulu, et l'on doit retrouver l'ancienne empreinte, au bit près.**
 
 1. **Un outil de test**, `montants_ramenes_a_gauche(pdf, en_tetes) -> pdf`, dans `Q/src/fixtures.rs` (fonctionnalité `test-support`). Il relit les opérations de chaque page (police et corps par `Tf`, position par `Td`, texte par `Tj`) et ne déplace un texte que s'il remplit **les deux** conditions :
-   - il **est un montant** (deux décimales, milliers à l'apostrophe, dans l'une des formes rendues : `1'234.50`, `-1'234.50`, `CHF 1'234.50`, `-CHF 1'234.50` au déjà réglé, `CHF +0.02` et `CHF -0.02` à l'arrondi) ou l'un des deux en-têtes, donnés par leur texte dans la langue du rendu ;
+   - il **est un montant** (deux décimales, milliers à l'apostrophe, dans l'une des formes rendues : `1'234.50`, `-1'234.50`, `CHF 1'234.50`, `-CHF 1'234.50` au déjà réglé, `CHF +0.02` et `CHF -0.02` à l'arrondi ; devise CHF ou EUR) ou l'un des deux en-têtes, donnés par leur texte dans la langue du rendu ;
    - `x + largeur_mm(texte, corps, gras)` égale 190 ou 157 mm, à 0,01 mm.
 
    Il remet alors au `Td` l'abscisse de 180 ou de 130 mm telle que `printpdf` l'écrit (`Mm(…).into_pt()`), et rien d'autre, puis réécrit le contenu de la page.
@@ -61,17 +61,17 @@ L'empreinte d'un rendu contient un condensat de **toutes** les opérations de co
    - `empreinte.rs`, comparateur gelé, **ne change pas**.
    - Les bords s'écrivent dans l'outil en dur, non par les constantes de production : sinon les deux côtés viendraient de la même source.
 2. **La comparaison.** Les tests qui comparent un rendu à une référence passent le PDF par l'outil, puis comparent à la référence **existante, inchangée**. Condensat égal veut dire : mêmes textes, mêmes ordonnées, mêmes polices, corps, couleurs, filets et code QR, même ordre. Une abscisse déplacée ailleurs, un filet touché ou un montant changé font rougir.
-3. **La liste est complète** : sur **chaque** rendu comparé à une référence, avant l'outil, la même fonction d'aide exige qu'aucun **montant** ne parte encore de 180 mm ni de 130 mm, et que les textes déplacés soient exactement ceux qui, dans la référence, partent de 180 mm, plus les prix et l'en-tête à 130 mm (les libellés à 130 mm restent).
-4. **La preuve se prouve** : avec le rendu d'avant, l'outil ne change rien (identité, empreinte égale) ; c'est l'état de son commit. Mutations à jouer et à consigner : bord à 189 mm ; un montant abaissé de 0,1 mm ; un filet raccourci ; la quantité déplacée ; un libellé du pied aligné à 190 mm. Les cinq doivent rougir. Le rendu d'avant à éprouver comprend une pièce de **plusieurs pages** (S2) : c'est elle qui porte « Page n / N ».
+3. **Rien n'est resté à gauche.** Un texte oublié à gauche laisse l'outil sans effet et l'empreinte égale : c'est le seul trou de la preuve. Une fonction d'aide le ferme, sur tout rendu **avant** son passage par l'outil : aucun montant ni en-tête *Total* ne part de 180 mm, aucun montant ni en-tête *Prix unitaire* de 130 mm. Elle entre **au commit du rendu**, non à celui de l'outil, où tout part encore de là.
+4. **La preuve se prouve** : avec le rendu d'avant, l'outil ne change rien (identité, empreinte égale) ; c'est l'état de son commit. Mutations à jouer et à consigner, sur le rendu neuf : un montant abaissé de 0,1 mm ; un filet raccourci ; un libellé du pied aligné à 190 mm. Les trois doivent rougir. Le rendu d'avant à éprouver comprend une pièce de **plusieurs pages** (S2) : c'est elle qui porte « Page n / N ».
 
-**Conséquence : aucune référence n'est recapturée ni ajoutée.** Tous les dossiers restent à l'octet près : `avant-0.20.0`, `apres-85-6`, `apres-85-11`, `une-page-avant-1374`, `une-page-apres-85-11`, `avant-108-6`, dans `Q/tests/fixtures/` et `crates/kesh-api/tests/fixtures/`. Contrôle : `git diff --stat` vide sur les deux. `KESH_REFERENCES=ecrire` ne se lance pas.
+**Conséquence : aucune référence n'est recapturée ni ajoutée.** Tous les dossiers restent à l'octet près : `avant-0.20.0`, `apres-85-6`, `apres-85-11`, `une-page-avant-1374`, `une-page-apres-85-11`, `avant-108-6`, dans `Q/tests/fixtures/` et `crates/kesh-api/tests/fixtures/`. Contrôle : `git diff --stat` vide sur les deux. `KESH_REFERENCES=ecrire` ne se lance pas, et l'outil ne sert qu'en mode `comparer` : une capture future doit écrire le vrai rendu, non un rendu ramené.
 
 *Si la réécriture d'une page ne redonne pas le condensat à l'identique (étape 4, avant tout changement de rendu), s'arrêter et le dire : ne pas passer à une comparaison plus faible sans accord.*
 
 ### Tests à reprendre
 
 - `Q/tests/rendu_avant_apres.rs` (dont `aucun_montant_ne_change`, qui lit la colonne à 180 mm), `rendu_une_page.rs`, `rendu_numero_long.rs`, `crates/kesh-api/tests/pdf_avant_apres_e2e.rs` : un passage par l'outil, là où le PDF est rendu.
-- `Q/tests/rendu_plusieurs_pages.rs` et les tests internes de `pdf.rs` : le passage se fait **aux seuls sites qui lisent un texte par son abscisse**, non dans un lecteur commun. **Jamais** dans un test qui mesure des recouvrements ou des débords (`lire_le_pdf`, `textes_mesures`, et le test neuf ci-dessus) : ils doivent voir le vrai rendu. Attention aux gardes « rien à une colonne chiffrée » (l. 4834, 7329 ; `COLONNES_CHIFFREES` d'`invoice_pdf_e2e.rs:1308`) : sans le passage, elles deviendraient **vraies à vide**.
+- `Q/tests/rendu_plusieurs_pages.rs` et les tests internes de `pdf.rs` : le passage se fait **aux seuls sites qui lisent un texte par son abscisse**, non dans un lecteur commun. **Jamais** dans un test qui mesure des recouvrements ou des débords (`lire_le_pdf`, `textes_mesures`, et le test neuf ci-dessus) : ils doivent voir le vrai rendu. Attention aux gardes « rien à une colonne chiffrée » (l. 4834, 7329 ; `COLONNES_CHIFFREES` d'`invoice_pdf_e2e.rs:1308` et d'`invoice_line_types_e2e.rs:809`, dans `crates/kesh-api/tests/`) : sans le passage, elles deviendraient **vraies à vide**.
 - `Q/src/fixtures.rs` (`montants_comparables`, `classer_les_ecarts`) : inchangés, ils reçoivent des textes ramenés.
 - Test neuf, **rouge d'abord** : 1.00 et 1'234.50 finissent tous deux à 190 mm ; un total de 9'999'999.99 ne dépasse pas le filet (#1399).
 
@@ -80,7 +80,7 @@ L'empreinte d'un rendu contient un condensat de **toutes** les opérations de co
 - **Un PDF figé ne change pas** : il est servi depuis son fichier (`serve_frozen`, `issued_invoice_pdf.rs`).
 - Prennent l'alignement neuf : une facture figée après la mise à jour, un PDF perdu puis refigé, tout rappel et **tout avoir**, rendu à chaque téléchargement (`credit_notes.rs:438`).
 
-**Manuel** (`utilisateur/facturation.tex`, § *Le pied et les mentions*, règles) : « Les prix unitaires, les totaux et les montants du pied sont alignés à droite, les décimales l'une sous l'autre. Un PDF déjà figé garde sa présentation~; un avoir déjà émis, rendu à chaque téléchargement, prend celle-ci, montants inchangés. »
+**Manuel** (`utilisateur/facturation.tex`, § *Le pied et les mentions*, règles) : « Les prix unitaires, les totaux, les montants du pied et ceux d'un rappel sont alignés à droite. Un PDF déjà figé garde sa présentation~; un avoir déjà émis, rendu à chaque téléchargement, prend celle-ci, montants inchangés. »
 
 ## § 2 — La recette de montée : déclarer un changement de rendu
 
@@ -90,46 +90,46 @@ L'empreinte d'un rendu contient un condensat de **toutes** les opérations de co
 
 - **toujours exigés** : cinq paires, deux PDF valides, le numéro de la pièce, le même nombre de pages, une trame non vide de chaque côté, aucune erreur de `mutool` ;
 - **le même texte**, comparé par **mots triés** (`tr -s '[:space:]' '\n' | sort`) : `mutool draw -F txt` range les textes selon leur place, si bien qu'un montant déplacé peut changer de rang sans changer. Un mot en plus, en moins ou différent échoue comme aujourd'hui, en code 16 ;
-- **la trame n'est pas exigée égale** : les pages qui diffèrent s'écrivent, pièce par pièce, à l'écran et au verdict : ` ; rendus : CHANGEMENT DÉCLARÉ (F2 p. 1, F4 p. 1, …)`, ou `(aucune page)` si rien ne diffère, ce qui dit une option périmée.
+- **le bulletin de versement reste au pixel près** : quand la dernière page d'une facture (F2, F4, F6, F8 ; l'avoir n'en a pas) diffère, le bas de sa trame doit être égal des deux côtés, par `tail -c 9225600 | md5sum` (1240 rangées de 2480 pixels, soit les 105 mm du bulletin, à 300 dpi) ; sinon code 16, « bulletin de versement différent » ;
+- **le reste de la trame n'est pas exigé égal** : les pages qui diffèrent s'écrivent, pièce par pièce, à l'écran et au verdict : ` ; rendus : CHANGEMENT DÉCLARÉ (F2 p. 1, F4 p. 1, …)`, ou `(aucune page)` si rien ne diffère, ce qui dit une option périmée.
 
 **Sans l'option, rien ne change** : mêmes contrôles, même code, même verdict à l'octet près (le script complémentaire de la release le compare en entier).
 
-L'en-tête du script (phase 6) et sa liste d'options le disent. L'option ne sert qu'à la release qui porte ce changement ; elle s'ôte de la commande à la suivante. Ce qu'elle ne voit plus, un trait ou un code QR déplacé, le § 1 le prouve par les empreintes.
+L'en-tête du script (phase 6) et sa liste d'options le disent. L'option ne sert qu'à la release qui porte ce changement ; elle s'ôte de la commande à la suivante. Ce qu'elle ne voit plus est aux angles morts ; le § 1 le prouve par les empreintes.
 
 **Test** (`scripts/tests/recette-montee.test.sh`, partie 3, près de S6). Le scénario S6 est le témoin : trame différente sans l'option, code 16.
 
 | Scénario | Réglage | Attendu |
 |---|---|---|
-| S23a | trame de F4 différente, `--rendus-changes` | 0, « CHANGEMENT DÉCLARÉ (F4 p. 1) » |
-| S23b | texte différent, `--rendus-changes` | 16, « texte rendu différent » |
+| S23a | haut de la page de F4 différent, bas égal, avec l'option | 0, « CHANGEMENT DÉCLARÉ (F4 p. 1) » |
+| S23b | texte différent, avec l'option | 16, « texte rendu différent » |
 | S23c | mêmes mots, autre ordre : avec l'option, puis sans | 0, puis 16 |
-| S23d | une page de plus, `--rendus-changes` | 16, « page(s) en référence » |
-| S23e | trame vide, `--rendus-changes` | 16, « trame vide » |
-| S23f | nominal sans l'option | verdict sans le mot « rendus : » |
+| S23d | bas de la page de F4 différent (`RENDU_ECART=oui`, qui écrit en fin de trame), avec l'option | 16, « bulletin de versement différent » |
+| S23e | nominal, avec l'option | 0, « CHANGEMENT DÉCLARÉ (aucune page) » |
 
-S23c demande un réglage neuf du `mutool` factice (`TEXTE_REORDONNE`). Peser la durée contre l'enveloppe de 600 s ; au besoin, ranger le bloc dans la partie la plus courte.
+Deux réglages neufs du `mutool` factice : `TEXTE_REORDONNE` (S23c), et pour S23a un écart en tête de trame suivi de 9 225 600 octets égaux. Le verdict sans l'option est déjà comparé en entier par S17a. Peser la durée contre l'enveloppe de 600 s ; au besoin, ranger le bloc dans la partie la plus courte.
 
-**Documentation** (`docs/testing.md`, § *La recette de montée et de retour*, un point après « Les documents et les PDF ») : « **`--rendus-changes`** déclare que la release change à dessein le dessin des PDF. La phase 6 exige alors les mêmes pages et les mêmes mots, sans comparer la trame, et le verdict nomme les pages qui diffèrent. Sans elle, la trame doit être identique. À n'employer que pour la release qui porte le changement, dont l'effet se prouve par ailleurs ; v0.32.0 : montants alignés à droite (#1423). Scénarios S23a à S23f. »
+**Documentation** (`docs/testing.md`, § *La recette de montée et de retour*, un point après « Les documents et les PDF ») : « **`--rendus-changes`** déclare que la release change à dessein le dessin des PDF. La phase 6 exige alors les mêmes pages, les mêmes mots et le même bulletin de versement au pixel près, sans comparer le reste de la trame, et le verdict nomme les pages qui diffèrent. Sans elle, la trame doit être identique. À n'employer que pour la release qui porte le changement, dont l'effet se prouve par ailleurs ; v0.32.0 : montants alignés à droite (#1423). Scénarios S23a à S23e. »
 
 ## Critères d'acceptation
 
 1. **#1423** — prix unitaires et leur en-tête finissent à 157 mm ; totaux, report, pied et rappel, et l'en-tête *Total*, à 190 mm, à 0,01 mm près, sur facture, avoir et rappel.
 2. **#1399** — un total de 9'999'999.99 ne dépasse pas le filet.
-3. **Seul l'alignement change** — chaque rendu, ses montants ramenés à gauche, a l'empreinte **exacte** de sa référence d'avant ; aucun fichier de référence modifié, ajouté ni retiré ; les cinq mutations rougissent.
+3. **Seul l'alignement change** — montants ramenés à gauche, chaque rendu comparé aujourd'hui par empreinte exacte le reste ; les comparaisons classées ou partielles (références de versions plus anciennes) restent vertes, sans catégorie nouvelle ; aucun fichier de référence modifié, ajouté ni retiré ; les trois mutations rougissent.
 4. **Aucun recouvrement** — chaque couple du tableau du § 1 garde 1 mm de blanc.
-5. **La recette** — sans `--rendus-changes`, codes et verdict inchangés ; avec elle, un texte ou un nombre de pages différent échoue toujours, et le verdict nomme les pages changées.
+5. **La recette** — sans `--rendus-changes`, codes et verdict inchangés ; avec elle, un texte, un nombre de pages ou un bulletin de versement différent échoue toujours, et le verdict nomme les pages changées.
 6. `git diff` vide sur `crates/kesh-db/migrations/`, sur `Q/src/empreinte.rs` et sur les routes de `kesh-api`.
 
 ## Tâches
 
 - [ ] Relire les prémisses au commit de départ ; noter les lignes déplacées.
 - [ ] Outil de preuve et passage des tests par lui, **verts sur le rendu d'avant** ; commit.
-- [ ] Tests d'alignement, de débord et de recouvrement (rouges, sauf ce qui tient déjà), puis le rendu ; commit.
-- [ ] Les cinq mutations, consignées avec leur test tué.
+- [ ] Tests d'alignement, de débord et de recouvrement (rouges, sauf ce qui tient déjà), puis le rendu et la fonction d'aide de l'étape 3 ; commit.
+- [ ] Les trois mutations, consignées avec leur test tué.
 - [ ] § 2 : scénarios rouges, option, documentation ; commit.
 - [ ] Manuel (`.tex` seulement, sans PDF).
 - [ ] PDF avant et après, données inventées, hors du dépôt : facture avec TVA, facture de deux pages, rappel avec frais, avoir.
-- [ ] Dire à la release que la commande de la recette porte `--rendus-changes`.
+- [ ] Dire à la release que la commande de la recette porte `--rendus-changes`, que son script complémentaire doit attendre le verdict correspondant, et que `docs/manual/{fr,en}/images/brochure/facture-qr.png`, qui montre une facture, est à reprendre.
 - [ ] Gate complet et E2E complet à la clôture ; `textes_coherents`.
 
 ## Pièges des compteurs
@@ -145,8 +145,9 @@ S23c demande un réglage neuf du `mutool` factice (`TEXTE_REORDONNE`). Peser la 
 
 ## Angles morts assumés
 
+- L'outil de preuve et la production mesurent par la même table de chasses (`largeur_mm`) : une table fausse ne se verrait qu'aux PDF avant et après.
 - Un prix ou un total de neuf chiffres avant la virgule, ou un taux à deux décimales devant un total de huit chiffres, peut toucher la colonne voisine.
-- Avec `--rendus-changes`, la recette ne voit pas un mot déplacé dans la page ni un trait changé ; les empreintes du § 1 le voient, sur des pièces de test.
+- Avec `--rendus-changes`, la recette ne voit ni deux montants échangés, ni un mot déplacé dans la page ou d'une page à l'autre, ni un trait changé hors du bulletin ; les empreintes du § 1 le voient, sur des pièces de test.
 
 ## Notes de version (à reprendre au CHANGELOG)
 
@@ -154,7 +155,7 @@ S23c demande un réglage neuf du `mutool` factice (`TEXTE_REORDONNE`). Peser la 
 
 ## Questions au Project Lead
 
-1. **Aligner aussi la quantité et le taux de TVA à droite ?** Son accord porte sur les montants. Recommandation : non, laisser ces deux colonnes. La fiche est écrite ainsi ; la question ne bloque rien.
+Aucune.
 
 ## Change Log
 
@@ -162,6 +163,7 @@ S23c demande un réglage neuf du `mutool` factice (`TEXTE_REORDONNE`). Peser la 
 |---|---|
 | 2026-12-28 | Rédaction (fiche 120-6, dix issues) : #1399 et #1423 en un geste, preuve par retour à l'empreinte d'avant, sans recapture. |
 | 2026-12-28 | Passe 1 de la 120-6 (complète) : 0 CRITICAL, 2 HIGH, 3 MEDIUM, 7 LOW. Coupée en 120-6a et 120-6b sur décision de l'orchestrateur. Remédiés ici : H1 (l'outil ne ramène que les montants et les deux en-têtes, par leur texte), H2 (option déclarée de la recette, § 2), M1 (recouvrements bornés, libellés réels), L1, L2, L7. |
+| 2026-12-28 | Passe 2 (complète) : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 8 LOW, tous remédiés : M1 (étape 3 réduite à « rien n'est resté à gauche », au commit du rendu ; critère 3 limité aux comparaisons exactes), L1 à L8. Retranchés : comparaison des listes, trois scénarios, deux mutations. Ajouté : bulletin de versement exigé au pixel près par la recette. |
 
 ## Dev Agent Record
 
