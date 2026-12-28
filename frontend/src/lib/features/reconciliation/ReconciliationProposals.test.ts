@@ -1714,6 +1714,13 @@ describe('ReconciliationProposals — facture désignée par la référence QR (
 		expect(lien.getAttribute('href')).toBe('/invoices/88');
 		expect(lien.textContent?.trim()).toBe('Ouvrir la facture');
 		expect(view.queryByText('Aucune correspondance')).toBeNull();
+
+		// Texte explicatif (décision de Guy du 2026-12-28) : le même pour les quatre états. Il dit
+		// ce que cela signifie et où regarder ; le renvoi au manuel ne s'écrit qu'une fois.
+		const explication = within(notice).getByTestId('proposal-notice-explanation').textContent ?? '';
+		expect(explication).toContain('concerne peut-être cette facture');
+		expect(explication).toContain('chapitre « Réconciliation bancaire »');
+		expect(texte.split('manuel').length - 1).toBe(1);
 	});
 
 	it('sans numéro, l’avis cite #id ; les quatre gestes restent actifs, Accepter grisé', async () => {
@@ -1745,7 +1752,7 @@ describe('ReconciliationProposals — facture désignée par la référence QR (
 			join('src/lib/features/reconciliation', 'ReconciliationProposals.svelte'),
 			'utf-8',
 		);
-		for (const fin of ['open', 'paid', 'cancelled', 'draft', 'link']) {
+		for (const fin of ['open', 'paid', 'cancelled', 'draft', 'link', 'explanation']) {
 			const cle = `reconciliation-labels-notice-invoice-designated-${fin}`;
 			const valeur = texte
 				.split('\n')
