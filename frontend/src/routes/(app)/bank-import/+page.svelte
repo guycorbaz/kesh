@@ -11,6 +11,7 @@
 	import { authState } from '$lib/app/stores/auth.svelte';
 	import { Notice } from '$lib/components/ui/notice';
 	import { Button } from '$lib/components/ui/button';
+	import { Pagination } from '$lib/components/ui/pagination';
 	import { errorMessageOf } from '$lib/shared/utils/error-message';
 
 	// Story v016-2b (#816, AC-19) puis 111-5 (#2182) — l'écriture (zone de dépôt, lien de saisie), pour
@@ -24,6 +25,11 @@
 	let bankAccounts = $state<Array<BankAccountOptionSource & { id: number }>>([]);
 	let imports = $state<BankImportResponse[]>([]);
 
+	/** La taille d'une page (120-7b, #2301) : la liste s'arrêtait au vingtième import sans le dire. */
+	const PAR_PAGE = 50;
+	let total = $state(0);
+	let offset = $state(0);
+
 	// Story 105-5 (#2128, charte TA7, variante B décidée par Guy le 2026-12-16) — deux lectures indépendantes,
 	// chacune avec son chargement et son avis : la société (les comptes du formulaire d'envoi) et la liste des
 	// imports précédents. Le lien de saisie à la main ne dépend d'aucune des deux.
@@ -31,8 +37,8 @@
 	let companyError = $state('');
 	let listLoading = $state(true);
 	let listError = $state('');
-	// Jeton de la liste : ses trois déclencheurs (montage, *Réessayer*, relecture d'après un import) peuvent se
-	// croiser, le formulaire restant rendu pendant la lecture. La société n'en a pas besoin : montage et
+	// Jeton de la liste : ses quatre déclencheurs (montage, changement de page, *Réessayer*, relecture d'après un
+	// import) peuvent se croiser, la liste et le formulaire restant rendus pendant la lecture. La société n'en a pas besoin : montage et
 	// *Réessayer* seulement, et le bouton disparaît sous le chargement.
 	let listSeq = 0;
 
@@ -59,21 +65,31 @@
 	}
 
 	/**
-	 * Lit la liste des imports précédents. `silencieux` (relecture d'après un import) garde la liste affichée
-	 * pendant la lecture ; sous l'avis de la liste, rien n'est affiché, et la relecture montre le chargement.
+	 * Lit la page de rang `off` des imports précédents, retenue aussitôt : *Réessayer* relit la page demandée en
+	 * dernier. La page affichée reste pendant la lecture ; après un échec, plus rien n'est affiché, et la
+	 * relecture montre le chargement.
 	 */
-	async function loadImports(silencieux = false): Promise<void> {
+	async function loadImports(off = 0): Promise<void> {
 		const seq = ++listSeq;
-		const silencieuse = silencieux && !listError;
+		offset = off;
 		listError = '';
-		if (!silencieuse) listLoading = true;
+		listLoading = true;
 		try {
-			const list = await listBankImports();
+			const list = await listBankImports(undefined, PAR_PAGE, off);
 			if (seq !== listSeq) return;
+			// Des imports supprimés entre-temps ont vidé la page : lire la dernière qui reste.
+			const derniere = Math.floor((list.total - 1) / PAR_PAGE) * PAR_PAGE;
+			if (list.items.length === 0 && list.total > 0 && derniere < off) {
+				await loadImports(derniere);
+				return;
+			}
 			imports = list.items;
+			total = list.total;
 		} catch (err) {
 			if (seq !== listSeq) return;
 			listError = errorMessageOf(err, messageChargementListe());
+			imports = [];
+			total = 0;
 		} finally {
 			if (seq === listSeq) listLoading = false;
 		}
@@ -85,8 +101,9 @@
 		void loadImports();
 	});
 
+	/** Le nouvel import est en tête de la première page. */
 	function onSuccess(): void {
-		void loadImports(true);
+		void loadImports();
 	}
 </script>
 
@@ -129,18 +146,31 @@
 	<h2 class="text-lg font-semibold">
 		{i18nMsg('bank-import-labels-list-title', 'Imports précédents')}
 	</h2>
-	{#if listLoading}
+	<!-- La liste et la pagination restent montées pendant une lecture : le bouton actionné garde le focus. -->
+	{#if listLoading && imports.length === 0}
 		<p class="text-text-muted" data-testid="bank-import-list-loading">{i18nMsg('common-loading', 'Chargement…')}</p>
 	{:else if listError}
 		<Notice tone="erreur" data-testid="bank-import-list-load-error">
 			{listError}
 			{#snippet action()}
-				<Button variant="outline" size="sm" data-testid="bank-import-list-retry" onclick={() => loadImports()}>
+				<Button variant="outline" size="sm" data-testid="bank-import-list-retry" onclick={() => loadImports(offset)}>
 					{i18nMsg('bank-import-list-retry', 'Réessayer')}
 				</Button>
 			{/snippet}
 		</Notice>
 	{:else}
 		<BankImportList {imports} />
+		{#if imports.length > 0}
+			<Pagination
+				{total}
+				{offset}
+				limit={PAR_PAGE}
+				count={total > 1
+					? i18nMsg('bank-import-list-count-other', '{ $count } imports', { count: total })
+					: i18nMsg('bank-import-list-count-one', '{ $count } import', { count: total })}
+				onoffset={(o) => void loadImports(o)}
+				data-testid="bank-imports"
+			/>
+		{/if}
 	{/if}
 </section>

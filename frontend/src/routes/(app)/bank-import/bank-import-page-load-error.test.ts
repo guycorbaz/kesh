@@ -217,7 +217,7 @@ describe('import bancaire — AC3 : chaque Réessayer relit sa seule lecture', (
 		expect(lignes()).toEqual(['5']);
 		expect(tid('bank-import-list-load-error')).toBeNull();
 		expect(listMock).toHaveBeenCalledTimes(3);
-		expect(listMock).toHaveBeenLastCalledWith();
+		expect(listMock).toHaveBeenLastCalledWith(undefined, 50, 0);
 		expect(companyGet).toHaveBeenCalledTimes(1);
 	});
 
