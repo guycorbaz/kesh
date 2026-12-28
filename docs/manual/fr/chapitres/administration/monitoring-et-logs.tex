@@ -208,7 +208,6 @@ La ligne porte onze champs, dans cet ordre.
     \item Trace activée, aucune ligne et aucune erreur~: le serveur MCP n'est pas activé pour cette société, ou la requête n'est pas arrivée à Kesh. % R050
     \item Aucune ligne non plus si la requête arrive sur un chemin voisin (\keshpath{/mcp/}, \keshpath{/MCP}), servi comme une page absente. % R051
     \item Avec plusieurs sociétés activées, chaque requête écrit une ligne par société. Un refus pour l'une n'empêche pas l'autre de servir le même client. % R052
-    \item Kesh écrit la ligne de chaque société qui refuse, sans limite de débit. % R053
     \item Ce journal ne contient jamais de clé, d'en-tête \texttt{Authorization}, de corps de requête, de valeur d'en-tête reçue ni de donnée comptable. Il contient l'adresse des clients, comme les lignes du journal du serveur à la connexion. % R054
 \end{itemize}
 
