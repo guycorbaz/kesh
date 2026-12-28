@@ -672,10 +672,10 @@ impl PdfBuilder {
             .doc
             .save_to_bytes()
             .map_err(|e| ReportError::PdfGeneration(format!("save: {e}")))?;
-        match &self.title_fix {
-            Some((placeholder, title)) => set_pdf_title(bytes, placeholder, title),
-            None => Ok(bytes),
-        }
+        Ok(match &self.title_fix {
+            Some((placeholder, title)) => poser_le_titre(bytes, placeholder, title),
+            None => bytes,
+        })
     }
 }
 
@@ -701,8 +701,9 @@ impl PdfBuilder {
 /// lopdf 0.31.0) — titre écrit une seule fois, en chaîne littérale non
 /// échappée, dans le dictionnaire `Info` hors de tout flux compressé, sans
 /// métadonnées XMP ni flux d'objets. Une version qui écrirait le titre
-/// autrement ferait échouer le rendu de tout rapport au titre non ASCII
-/// (gabarit absent ou en double → `ReportError::PdfGeneration`), ce que
+/// autrement laisserait le titre provisoire dans les propriétés de tout rapport
+/// au titre non ASCII (gabarit absent ou en double : avertissement au journal,
+/// voir [`poser_le_titre`]), ce que
 /// `le_titre_des_proprietes_du_pdf_se_relit_juste` signale. Seul le profil de
 /// test (non compressé) est exercé par les tests ; le profil release l'est à la
 /// lecture des sources (`optimize` ne compresse que les flux).
@@ -734,12 +735,9 @@ fn pdf_utf16_hex(text: &str) -> String {
 /// Remplace, dans le PDF produit, la chaîne littérale `(placeholder)` — le
 /// titre provisoire écrit par printpdf, voir [`title_placeholder`] — par le
 /// vrai titre en UTF-16BE. Le remplacement garde la longueur (contrôlée) ; il
-/// exige une occurrence et une seule, sans quoi le PDF n'est pas rendu.
-fn set_pdf_title(
-    mut bytes: Vec<u8>,
-    placeholder: &str,
-    title: &str,
-) -> Result<Vec<u8>, ReportError> {
+/// exige une occurrence et une seule ; sinon il rend une erreur et ne touche à
+/// rien.
+fn set_pdf_title(bytes: &mut [u8], placeholder: &str, title: &str) -> Result<(), ReportError> {
     let needle = format!("({placeholder})");
     let hex = pdf_utf16_hex(title);
     let needle = needle.as_bytes();
@@ -756,7 +754,17 @@ fn set_pdf_title(
         return Err(erreur("gabarit en double"));
     }
     bytes[at..at + needle.len()].copy_from_slice(hex.as_bytes());
-    Ok(bytes)
+    Ok(())
+}
+
+/// Pose le titre par [`set_pdf_title`] ; en cas d'échec, journalise un
+/// avertissement et rend le PDF tel quel, avec son titre provisoire : un titre
+/// de propriétés ne vaut pas la perte d'un rapport.
+fn poser_le_titre(mut bytes: Vec<u8>, placeholder: &str, title: &str) -> Vec<u8> {
+    if let Err(e) = set_pdf_title(&mut bytes, placeholder, title) {
+        tracing::warn!("PDF rendu avec son titre provisoire : {e}");
+    }
+    bytes
 }
 
 // ============================================================================
@@ -4295,18 +4303,21 @@ mod tests {
         assert_eq!(pdf_utf16_hex("𝄞"), "<FEFFD834DD1E>");
     }
 
-    /// Unitaire — le remplacement exige le gabarit une fois et une seule.
+    /// Unitaire — le remplacement exige le gabarit une fois et une seule ; sur
+    /// un refus, les octets sortent tels quels (Story 120-8, #1422).
     #[test]
     fn le_titre_ne_se_pose_que_sur_un_gabarit_unique() {
         let ph = title_placeholder("é").unwrap();
-        let un = format!("<</Title({ph})>>").into_bytes();
-        assert_eq!(
-            set_pdf_title(un, &ph, "é").unwrap(),
-            b"<</Title<FEFF00E9>>>".to_vec()
-        );
-        assert!(set_pdf_title(b"<</Title(x)>>".to_vec(), &ph, "é").is_err());
+        let mut un = format!("<</Title({ph})>>").into_bytes();
+        set_pdf_title(&mut un, &ph, "é").unwrap();
+        assert_eq!(un, b"<</Title<FEFF00E9>>>".to_vec());
+        let absent = b"<</Title(x)>>".to_vec();
         let deux = format!("({ph})({ph})").into_bytes();
-        assert!(set_pdf_title(deux, &ph, "é").is_err());
+        for octets in [absent, deux] {
+            let mut essai = octets.clone();
+            assert!(set_pdf_title(&mut essai, &ph, "é").is_err());
+            assert_eq!(poser_le_titre(octets.clone(), &ph, "é"), octets);
+        }
     }
 
     /// Story 120-8 (#1422) — un titre qui ne se pose pas n'empêche pas le
