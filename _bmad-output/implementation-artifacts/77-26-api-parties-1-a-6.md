@@ -1,6 +1,6 @@
 # Story 77-26 : guide de l'API, parties 1 à 6 en langage clair (#1507)
 
-Status: review
+Status: done
 
 *Fiche courte, branche `docs/77-26-api-parties-1-a-6`, reprise sur `main` à la v0.31.0. Aucun code, aucune migration, aucun PDF.*
 
@@ -65,3 +65,4 @@ phrases a été mesurée par un script jetable, aucune au-dessus de 25 mots.
 - 2026-12-28 : revue P1 (Sonnet, 0/0/5/6) remédiée : M1 à M5, L1 à L3, L5 et L6 ; L4 va à la 77-27. Gardes de texte vertes (125 sur 125) ; passe suivante à lancer.
 - 2026-12-28 : revue P2 ciblée (Opus, 0/0/1/5) remédiée, texte seul : M1 (guide et `securite.tex`), L1 à L5. `textes_coherents` à rejouer sur cette tête, résultat non connu au commit ; passe suivante à lancer.
 - 2026-12-28 : revue P3 ciblée (Haiku, 0/0/1/3) remédiée au plus simple, texte seul : la phrase sur les notes de version, impossible à prouver route par route, est retirée du guide et de `securite.tex` ; le refus d'une clé `read` qui écrit est dit avec celui de l'administration ; deux phrases allégées. Passe 4 ciblée à lancer.
+- 2026-12-28 : revue P4 ciblée (Sonnet, 0/0/0/2) : revue close. Une tournure du guide précisée ; le `401` de `/mcp` suppose une requête bien formée, point antérieur à la story, laissé. Tendance des passes 1 à 4 : 0/0/5/6, 0/0/1/5, 0/0/1/3, 0/0/0/2 ; modèles : Sonnet, Opus, Haiku, Sonnet.

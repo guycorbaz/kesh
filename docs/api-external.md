@@ -113,7 +113,7 @@ Certaines opérations refusent **toute** clé, même une clé `read-write` cré�
 
 Les routes des tableaux s'entendent sous `/api/v1`. Une clé `read` qui tente une écriture est arrêtée avant, en `403 API_KEY_READ_ONLY`.
 
-**L'administration** : toute route réservée au rôle Administrateur répond `403 API_KEY_ADMIN_FORBIDDEN` à une clé que sa portée n'a pas déjà arrêtée.
+**L'administration** : toute route réservée au rôle Administrateur répond `403 API_KEY_ADMIN_FORBIDDEN` à une clé `read-write`, et à une clé `read` qui ne fait que lire.
 
 | Domaine | Routes fermées |
 |---------|----------------|
