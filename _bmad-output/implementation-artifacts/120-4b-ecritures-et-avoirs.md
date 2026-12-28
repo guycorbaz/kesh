@@ -71,7 +71,7 @@ Les deux issues partagent les mêmes lignes : deux commits, #2224 (« Total ») 
 
 **Test rouge** (`journal-entry-page.test.ts`) : pour chaque fenêtre, Échap et la croix ferment sans appel au serveur ; pendant un envoi retenu, ni Échap ni un clic à côté ne ferment, et la croix n'est plus là ; témoin : hors envoi, le même clic à côté ferme (modèle : `EntryDocuments.test.ts`, « un clic à côté ») ; le titre est bien le nom accessible. Les tests existants (`:449-632`, `:1748-1796`, `:1839`) lisent par `getByTestId` et `document` : le contenu passe dans un portail, adapter ceux qui lisent `container`.
 
-**E2E** : relever les scénarios qui contre-passent ou suppriment ; les `data-testid` étant gardés, aucun changement n'est attendu.
+**E2E** : relever les scénarios qui contre-passent ou suppriment ; les `data-testid` sont gardés. Un seul scénario change : `theme-couleurs.spec.ts:129` visait la carte sous le voile (`[role="dialog"] > div`) ; il vise la fenêtre elle-même (revue P1, M1).
 
 **Manuel** : `conseils-d-utilisation-au-quotidien.tex:117` : retirer la parenthèse « une fenêtre faite à la main, comme celle d'annulation d'une écriture, le laisse atteignable tout de suite », qui devient fausse.
 
@@ -102,7 +102,7 @@ Le bouton reprend `journal-entries-retry` et `accounts-retry`. Vérifier au cata
 
 **Test rouge** (les deux tests de page) : lecture en échec, l'avis paraît et la liste reste ; *Réessayer* réussit, l'avis part et le bandeau (ou la devise) paraît. Témoin : une société sans verrou n'affiche rien.
 
-**Hors lot** : la fiche d'une écriture lit la société avec le même silence (`J:241-256`). Le bouton *Supprimer* d'une réévaluation y manque alors sans explication. À ouvrir en issue si l'orchestrateur ne la trouve pas déjà.
+**Aussi, depuis la revue P1 (L1)** : la fiche d'une écriture lisait la société avec le même silence (`J:241-256`), et le bouton *Supprimer* d'une réévaluation y manquait sans explication. Même avis, même *Réessayer*, mêmes clés.
 
 **Manuel** : `ecritures-comptables.tex`, au paragraphe du verrou de période : « Si Kesh ne peut pas lire ce réglage, la liste des écritures le dit et offre *Réessayer*. » `plan-comptable.tex`, § `sec:devise-compte` : la même phrase pour les champs de devise.
 
@@ -260,13 +260,13 @@ Opus 5.6 (`claude-opus-5-6`), mode « écrire d'abord ».
 ### Completion Notes List
 
 - Un commit de test puis un commit de correctif par issue : #2224, #2231, #1848, #2134, #1213, #2227, #859. Textes dans les quatre langues, manuel dans le même commit.
-- T1 à T3 écrites, non exécutées ; T4 et T5 écrites, `sitesTotal` = 6696 obtenu **par le calcul** (6687 + 9), à confirmer par le relevé de la garde ; T6, T8 et T9 à faire ; T7 : phrases écrites, `textes_coherents.rs` non lancé.
+- T1 à T3 écrites, non exécutées ; T4 et T5 écrites, `sitesTotal` = 6698 obtenu **par le calcul** (6687 + 11), à confirmer par le relevé de la garde ; T6, T8 et T9 à faire ; T7 : phrases écrites, `textes_coherents.rs` non lancé.
 - Écart (§ 3) : l'étiquette `sec:devise-compte` est dans `comptabilite-multi-devises.tex`, non dans `plan-comptable.tex`. La phrase y est.
 - Écart (§ 3) : `accounts-page.test.ts` simulait une société en échec ; il en rend une au franc seul, faute de quoi l'avis neuf ajouterait une alerte aux tests qui en cherchent une.
 - Écart (§ 1) : `i18nMsg` ne formate pas les nombres ; la précaution sur le numéro passé en chaîne est sans effet, et sans dommage.
 - Écart (§ 4) : le manuel de la facture (`facturation.tex`, prix d'une ligne) dit aussi que les espaces du bord sont ignorées ; la fiche ne le demandait pas.
 - Tests attendus verts avant comme après (témoins) : renommer un compte en devise sans la société, société sans verrou ou au franc seul, avoir en français, refus d'un avoir dans la langue de l'installation.
-- Hors du lot : la fiche d'une écriture lit la société avec le même silence que les deux pages du § 3 ; à tracer.
+- Revue P1 : la fiche d'une écriture dit elle aussi que la société n'a pas pu être lue (L1), avec son test et le manuel.
 
 ### File List
 
@@ -305,6 +305,7 @@ Opus 5.6 (`claude-opus-5-6`), mode « écrire d'abord ».
 - `frontend/src/routes/(app)/journal-entries/[id]/+page.svelte`
 - `frontend/src/routes/(app)/journal-entries/[id]/journal-entry-page.test.ts`
 - `frontend/src/routes/(app)/journal-entries/journal-entries-list-page.test.ts`
+- `frontend/tests/e2e/theme-couleurs.spec.ts`
 
 ## Change Log
 
@@ -314,3 +315,4 @@ Opus 5.6 (`claude-opus-5-6`), mode « écrire d'abord ».
 | 2026-12-28 | Opus 5.6 | Validation, passe 1 (complète) : 0 CRITICAL, 0 HIGH, 2 MEDIUM, 7 LOW, tous remédiés après relecture au code : M1 (garde de fermeture sur `Dialog.Content`), M2 (l'éclatement bancaire suit la règle commune : tests inversés nommés, manuel corrigé), L1 et L2 (sites à ne pas changer), L3 (refus testé par une ligne trop haute), L4 (cinq modules), L5 (langue actuelle du client gardée, écrite au manuel), L6 (note de version), L7 (tests « n°12 »). |
 | 2026-12-28 | Opus 5.6 | Validation, passe 2 (ciblée sur la remédiation de la passe 1) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 4 LOW, validation terminée. Les quatre reportés à l'étape 0 du développement, relus au code : L1 (le prix unitaire d'une facture client suit la règle ; le relevé des appelants y ajoute le montant en devise des soldes de départ), L2 (montage du refus d'un avoir), L3 (quand paraît le message de l'éclatement), L4 (témoin du clic à côté, nommé dans l'AC-2). |
 | 2026-12-28 | Opus 5.6 | Développement, mode « écrire d'abord » : sept issues écrites, tests, textes et manuel compris. Rien n'est compilé ni exécuté ; rouges, verts, gates et recette visuelle à venir. |
+| 2026-12-28 | Opus 5.6 | Revue de code, passe 1 (complète) : 0 CRITICAL, 1 HIGH, 1 MEDIUM, 2 LOW, tous remédiés, sans compiler : H1 (le dialogue des justificatifs, perdu par le commit de #1848, est rétabli ; ce commit recomparé à la base, aucune autre perte), M1 (`theme-couleurs.spec.ts` vise la fenêtre), L1 (la société non lue se dit aussi sur la fiche d'une écriture), L2 (doublon retiré). |
