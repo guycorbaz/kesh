@@ -76,7 +76,7 @@ Recommencer après une réponse perdue est sans danger : le serveur refuse une t
 
 **Test rouge** (`reminders-page.test.ts`) : lot de deux, un refus ; la ligne porte `F-2026-0002`, non `#2`, même si la facture a quitté la liste relue. Les tests du composant sans la prop restent verts.
 
-**Manuel** : dans la règle du compte-rendu, « chacun avec son motif » devient « chacun avec le numéro de la facture et son motif ».
+**Manuel** : dans la règle du compte-rendu, « donne réussites et échecs, chacun avec son motif, le même » devient « donne le nombre de réussites, et chaque échec avec le numéro de la facture et son motif, le même ».
 
 ## § 5 — #2274 : un rappel manuel sans réponse se recommence en double
 
@@ -106,14 +106,18 @@ Recommencer après une réponse perdue est sans danger : le serveur refuse une t
 | bilan et résultat par groupes (`LibelleGroupe::de`) | 48, ou 34 en devise, moins le retrait | 48 « W » gras |
 | balance à plat (`draw_tb_flat_rows`) | 22 (`TB_NAME_MAX_CHARS`) | 22 « W » : 73 mm, fin à 108 mm, sur l'ouverture |
 | balance par groupes (`LibelleGroupe::de`) | 22, ou 30 sans numéro, moins le retrait | idem |
+| dépenses par compte analytique (`draw_expense_row`) | **aucune** | comme le compte en CHF à plat |
+| rendement par compte analytique (`draw_return_row`), « code nom » | **aucune** ; le coût finit à 108 mm, il reste 68 mm | 35 à 40 caractères ordinaires, quand le nom en admet 150 |
 
-**Correctif.** Une seule fonction : le nom borné en caractères comme aujourd'hui (les tests de fidélité lisent ces bornes par `limite_nom_groupe` et `limite_nom_groupe_balance`), puis **abrégé encore** tant que sa largeur mesurée dépasse la place, sur le modèle de `titre_de_rapport_analytique`. Place : du départ du nom, retrait compris, jusqu'à 1 mm avant le plus long montant plausible, « -12'345'678.90 » dans la graisse de la ligne, aligné sur son bord droit. Le suffixe « (solde propre) » ou « (comptes seuls) » reste entier là où il l'est aujourd'hui. Les cinq sites du tableau l'appellent.
+**Correctif.** Une seule fonction : le nom borné en caractères comme aujourd'hui (les tests de fidélité lisent ces bornes par `limite_nom_groupe` et `limite_nom_groupe_balance`), puis **abrégé encore** tant que sa largeur mesurée dépasse la place, sur le modèle de `titre_de_rapport_analytique`. Place : du départ du nom, retrait compris, jusqu'à 1 mm avant le plus long montant plausible, dans la graisse de la ligne, aligné sur le bord droit de la **première** colonne qui suit le nom. Ce montant est « -12'345'678.90 » ; sur une ligne **en devise** du bilan ou du résultat, il porte le code de la ligne, « USD -12'345'678.90 », et part dès 128 mm. À la balance, la devise est sur la seconde ligne : sans code. Le suffixe « (solde propre) » ou « (comptes seuls) » reste entier là où il l'est aujourd'hui. Les sept sites du tableau l'appellent.
 
-Le compte en CHF à plat n'a pas de borne en caractères et n'en reçoit pas : la mesure seule. C'est le même geste ; seul un nom qui touchait le montant s'abrège.
+Les trois sites sans borne en caractères n'en reçoivent pas : la mesure seule. Au rendement, la fonction prend le libellé entier (« code nom », retrait des sous-comptes compris) et l'abrège par la fin : le code reste tant qu'il tient. C'est le même geste ; seul un nom qui touchait le montant s'abrège.
 
-**Test rouge** (`K`, tests internes) : pour chaque site, des « W » à la borne (255 pour le compte en CHF à plat), avec et sans suffixe, maigre et gras : la fin mesurée du nom précède le début du plus long montant plausible. Témoins : « Provisions pour impôts différés » reste entier au bilan ; à la balance, 22 lettres minuscules restent entières.
+**Test rouge** (`K`, tests internes) : pour chaque site, des « W » à la borne (255 pour un compte sans borne, 150 pour un compte analytique), avec et sans suffixe, maigre et gras : la fin mesurée du nom précède le début du plus long montant plausible, **code de la devise compris** au bilan et au résultat en devise. Témoins : « Provisions pour impôts différés » reste entier au bilan ; « Différences d'arrondi » (21 caractères) à la balance ; un nom court au rendement et aux dépenses.
 
-**Manuel** (`utilisateur/rapports-comptables.tex`, note des exports) : après la liste des bornes, « Un nom trop large pour sa colonne, en capitales par exemple, s'abrège plus tôt, pour ne pas recouvrir le montant. » Et « celui d'un compte que l'export à plat n'abrège pas » devient « celui d'un compte que l'export à plat n'abrège que s'il touche le montant ».
+**Manuel** (`utilisateur/rapports-comptables.tex`, note des exports) : après la liste des bornes, « Un nom trop large pour sa colonne, en capitales par exemple, s'abrège plus tôt, pour ne pas recouvrir le montant. » Et « celui d'un compte que l'export à plat n'abrège pas » devient « celui d'un compte que l'export à plat n'abrège que s'il touche le montant ». Dans `utilisateur/comptabilite-analytique.tex`, après la règle du titre : « Dans les lignes, un nom qui toucherait le montant s'abrège aussi par «~…~». »
+
+**Guide de l'API** (`docs/api-external.md`, PDF de la balance par groupes, après les bornes de 22 et 30 caractères) : « ou plus tôt, s'il toucherait le montant ».
 
 ## § 7 — #1642 : un titre de groupe en devise reste seul en bas de page
 
@@ -125,7 +129,7 @@ Le compte en CHF à plat n'a pas de borne en caractères et n'en reçoit pas : l
 
 Une ligne de plus, le remède de l'issue, ne couvre que le deuxième cas.
 
-**Correctif.** Une fonction `lignes_a_garder(lignes, i)` : si la ligne `i` est le titre d'un groupe ouvert, la somme des lignes imprimées depuis `i` jusqu'à la première qui n'est **pas** un tel titre, comprise ; sinon les seules lignes de `i`. Une ligne imprimée compte 2 si elle porte sa seconde ligne en devise, 1 sinon, selon la même condition que le dessin (`ligne.devise()` **et** `porte_montant`). La balance l'appelle, et `draw_grouped_rows` aussi, où chaque ligne compte 1 : le bilan a le même défaut sur les titres emboîtés. `lignes_liees` disparaît.
+**Correctif.** Une fonction `lignes_a_garder(lignes, i)` : si la ligne `i` est le titre d'un groupe ouvert, la somme des lignes imprimées depuis `i` jusqu'à la première qui n'est **pas** un tel titre, comprise ; sinon les seules lignes de `i`. Une ligne imprimée compte 2 si elle porte sa seconde ligne en devise, 1 sinon, selon la même condition que le dessin (`ligne.devise()` **et** `porte_montant`). La balance l'appelle, et `draw_grouped_rows` aussi, où chaque ligne compte 1 : le bilan a le même défaut sur les titres emboîtés. `lignes_liees` disparaît. Compter 2 est un majorant (la seconde ligne prend 3,0 mm, non 4,2) : un groupe en devise peut changer de page un peu tôt, sans autre effet.
 
 **Test rouge** (`K`, tests internes) : groupe ouvert en USD amené au bas de la page par un nombre variable de lignes ; pour chaque nombre, le titre et le premier compte, seconde ligne comprise, sont sur la même page. Trois cas : sous-totaux sur le titre, en pied, titres emboîtés ; le dernier aussi au bilan. Témoin : un groupe simple en CHF ne change pas de page.
 
@@ -140,11 +144,13 @@ Une ligne de plus, le remède de l'issue, ne couvre que le deuxième cas.
 - Largeur : de `LEDGER_COL_DESC` (63 mm) à la contrepartie (111 mm), moins 2 mm, soit 46 mm en corps 8.
 - Coupe : `couper_ligne_a` de `Q/src/pdf.rs` convient (entre deux mots, un mot trop long se coupe où il tient) ; l'exporter sous un nom public documenté, plutôt que la recopier. Elle ne coupe qu'à l'espace : réduire d'abord toute suite de blancs, retours à la ligne et tabulations compris, à une espace (`split_whitespace`). Sinon un retour à la ligne, que le PDF n'imprime pas, collerait deux mots.
 - Première rangée : date, pièce, journal, contreparties et montants, à leur place d'aujourd'hui. Rangées suivantes : le libellé seul, au pas `LINE_HEIGHT_MM`. La seconde ligne en devise vient après la dernière.
-- Le mouvement ne se coupe pas entre deux pages : la garde du saut (`cursor_y − 2 × LINE_HEIGHT_MM − seconde_ligne`) compte les rangées en plus. 500 caractères larges donnent une trentaine de rangées, moins d'une page ; un test le vérifie sur 500 « W ».
-- La réserve d'ouverture d'un compte (`ensure_space_for_rows(4.0)`, ou `5.0` en devise) promet le bandeau, l'ouverture **et** un mouvement : y ajouter les rangées en plus du premier mouvement. Sinon une page peut porter le bandeau, l'ouverture et « À reporter » seuls.
+- Une seule expression, `hauteur_du_mouvement` : les rangées du libellé, la seconde ligne en devise (`FX_LINE_HEIGHT_MM`) et **une ligne pour « À reporter »**. Deux appelants :
+  - la **garde du saut** avant chaque mouvement (aujourd'hui `2 × LINE_HEIGHT_MM + seconde_ligne`, la même valeur pour une rangée) : le mouvement ne se coupe pas entre deux pages ;
+  - la **réserve d'ouverture** d'un compte qui a un mouvement : bandeau (2 lignes), ouverture (1), rupture d'exercice avant le premier mouvement s'il y en a une (`break_before(0)`, 1), plus la hauteur du premier mouvement. Aujourd'hui, 4 lignes (5 en devise) : une de moins que ce que la garde demande, si bien qu'une page peut porter le bandeau, l'ouverture et « À reporter » seuls. Un compte sans mouvement garde sa réserve.
+- 500 caractères larges donnent une trentaine de rangées, moins d'une page ; un test le vérifie sur 500 « W ».
 - Un libellé vide après coupe garde une rangée.
 
-**Test rouge** (`K`, tests internes) : libellé de 80 caractères, tous ses mots au PDF, dans l'ordre, sans « … », montants sur la première rangée ; même cas sur un compte en devise ; mouvement de quatre rangées au bas d'une page : entier sur la suivante, « À reporter » et « Report » justes ; premier mouvement de quatre rangées au bas d'une page : le compte entier commence sur la suivante ; libellé avec un retour à la ligne : deux mots séparés. Les références `mono_devise/*/grand_livre.pdf.txt` ne contiennent aucun « … » : elles doivent rester **vertes sans réenregistrement** (`KESH_FIXTURES_ENREGISTRER` ne se lance pas).
+**Test rouge** (`K`, tests internes) : libellé de 80 caractères, tous ses mots au PDF, dans l'ordre, sans « … », montants sur la première rangée ; même cas sur un compte en devise ; mouvement de quatre rangées au bas d'une page : entier sur la suivante, « À reporter » et « Report » justes ; ouverture d'un compte au bas d'une page, pour **chaque** nombre de lignes déjà écrites sur la hauteur d'une page : jamais « À reporter » avant le premier mouvement (une rangée, quatre rangées, en devise, avec rupture d'exercice en tête) ; libellé avec un retour à la ligne : deux mots séparés. Les références `mono_devise/*/grand_livre.pdf.txt` ne contiennent aucun « … » : elles doivent rester **vertes sans réenregistrement** (`KESH_FIXTURES_ENREGISTRER` ne se lance pas).
 
 **Manuel** (même note qu'au § 6) : retirer « libellé » de la liste des textes abrégés du grand livre et ajouter « Le libellé d'un mouvement s'y imprime entier, sur autant de lignes qu'il faut. »
 
@@ -163,7 +169,7 @@ Reprendre dans chaque langue les mots du titre de l'historique des rappels de la
 3. **#2293** — à 360 × 480, le titre et *Enregistrer* restent visibles.
 4. **#2292** — le compte rendu d'un lot nomme les factures par leur numéro.
 5. **#2274** — une issue inconnue ferme la fenêtre, relit la liste et montre un avis propre au rappel manuel ; un 4xx garde la saisie.
-6. **#1637** — au bilan, au résultat et à la balance, à plat comme par groupes, aucun nom ne recouvre un montant jusqu'à « -12'345'678.90 », au pire cas « W ».
+6. **#1637** — au bilan, au résultat et à la balance, à plat comme par groupes, et aux deux rapports par compte analytique, aucun nom ne recouvre un montant jusqu'à « -12'345'678.90 », code de la devise compris, au pire cas « W ».
 7. **#1642** — à la balance et au bilan par groupes, un titre de groupe ouvert garde sur sa page son premier compte entier, dans les deux positions de sous-total et sous des titres emboîtés.
 8. **#2075** — le grand livre en PDF imprime chaque libellé entier, jusqu'à 500 caractères ; un mouvement ne se coupe pas entre deux pages, et un compte ne commence pas sans son premier mouvement.
 9. `git diff` vide sur `crates/kesh-db/`, sur les routes de `kesh-api` et sur les références de rendu (`crates/kesh-qrbill/tests/fixtures/`, `crates/kesh-report/tests/fixtures/`).
@@ -172,8 +178,8 @@ Reprendre dans chaque langue les mots du titre de l'historique des rappels de la
 
 - [ ] Relire les prémisses au commit de départ ; noter les lignes déplacées.
 - [ ] § 1 à § 8, un commit chacune.
-- [ ] Manuel : § 1, 4, 5, 6, 8 (`.tex` seulement, sans PDF).
-- [ ] Captures et PDF avant et après, données inventées, hors du dépôt : bilan, balance et grand livre ; fenêtres du § 3 et du § 5 ; erreurs du § 1.
+- [ ] Manuel : § 1, 4, 5, 6, 8 (`.tex` seulement, sans PDF) ; guide de l'API : § 6.
+- [ ] Captures et PDF avant et après, données inventées, hors du dépôt : bilan, balance, grand livre et rendement par compte analytique ; fenêtres du § 3 et du § 5 ; erreurs du § 1.
 - [ ] Gate complet et E2E complet à la clôture ; `textes_coherents`.
 
 ## Pièges des compteurs
@@ -197,13 +203,13 @@ Reprendre dans chaque langue les mots du titre de l'historique des rappels de la
 - **§ 1** : si la réponse d'un lot se perd, le solde en perte d'une ligne acceptée n'est pas rejoué ; la facture reste visiblement ouverte, le manuel le dit.
 - **§ 5** : un refus passager (503) ferme aussi la fenêtre et perd la note ; c'est le prix pour ne jamais enregistrer deux fois.
 - **§ 5** : l'avis se perd quand on quitte la page ; l'historique de la fiche fait foi.
-- **§ 6** : un montant de plus de huit chiffres avant la virgule peut encore toucher un nom long. Les bornes en caractères du journal (27) et des en-têtes ne changent pas ; leur pire cas est écrit au code (#1425).
+- **§ 6** : un montant de plus de huit chiffres avant la virgule peut encore toucher un nom long. Au rendement, un code très large (32 caractères admis) peut s'abréger avec le nom. Les bornes en caractères du journal (27) et des en-têtes ne changent pas ; leur pire cas est écrit au code (#1425).
 - **§ 8** : le grand livre abrège encore la pièce (9 caractères : avec plusieurs exercices, « exercice/numéro » d'un exercice au nom long peut perdre le numéro) et les contreparties (10). L'écran et le CSV les donnent entières ; le manuel le dit déjà. Le journal (7) ne s'abrège jamais : le plus long nom en compte six.
 
 ## Notes de version (à reprendre au CHANGELOG)
 
 - Le grand livre en PDF imprime le libellé entier de chaque mouvement (#2075).
-- PDF des rapports : un nom long ou en capitales ne recouvre plus le montant (#1637) ; le titre d'un groupe ne reste plus seul en bas de page, à la balance en devise comme sous des titres emboîtés (#1642).
+- PDF du bilan, du résultat, de la balance et des rapports par compte analytique : un nom long ou en capitales ne recouvre plus le montant (#1637) ; le titre d'un groupe ne reste plus seul en bas de page, à la balance en devise comme sous des titres emboîtés (#1642).
 - Réconciliation : si *Accepter* ou *Rejeter* échoue, la liste et les coches restent (#2279).
 - Rappel manuel : sans réponse du serveur, Kesh invite à vérifier l'historique au lieu de laisser recommencer (#2274) ; la saisie est figée pendant l'enregistrement (#2291) et la fenêtre tient sur un petit écran (#2293).
 - Le compte rendu d'un envoi de rappels en lot donne le numéro des factures (#2292).
@@ -218,6 +224,7 @@ Aucune.
 |---|---|
 | 2026-12-28 | Rédaction (fiche 120-6, dix issues). Toutes relues au code et retenues. |
 | 2026-12-28 | Passe 1 de la 120-6 (complète) : 0 CRITICAL, 2 HIGH, 3 MEDIUM, 7 LOW. Coupée en 120-6a et 120-6b sur décision de l'orchestrateur. Remédiés ici : M2 (réserve calculée sur les lignes qui suivent, titres emboîtés et bilan compris), M3 (cinq sites, le compte en CHF à plat traité, même geste), L3, L4, L5, L6. |
+| 2026-12-28 | Passe 2 (complète) : 0 CRITICAL, 0 HIGH, 3 MEDIUM, 4 LOW, tous remédiés : M1 (place mesurée avec le code de la devise), M2 (réserve d'ouverture et garde du mouvement sur la même expression), M3 (dépenses et rendement par compte analytique, même fonction), L1 à L4. |
 
 ## Dev Agent Record
 

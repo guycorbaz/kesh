@@ -26,7 +26,7 @@ Chemins : `A` = `crates/kesh-api/src` ; `R` = `frontend/src/routes/(app)` ; `F` 
 | 1 | #2283 | P2 | `A/routes/imported_supplier_invoices.rs`, textes |
 | 2 | #2283, suite | traitée en P1 | `A/inbox_import.rs` |
 | 3 | #2285 | non fixée | `R/journal-entries/[id]/+page.svelte` |
-| 4 | #2317 | non fixée | cinq textes (`A/errors.rs`, quatre catalogues) |
+| 4 | #2317 | non fixée | quatre textes (`A/errors.rs`, quatre catalogues) |
 
 **Modules touchés : cinq** (`kesh-api`, `kesh-i18n`, factures fournisseurs, documents importés, écritures).
 
@@ -141,7 +141,7 @@ Un document **non écarté** n'est pas concerné : le doublon part dans `failed/
 
 Reprendre dans chaque langue le nom des rôles et le mot pour « joindre » déjà employés par le catalogue.
 
-**Trois autres messages ont le même défaut**, dans les mêmes fichiers. Ils se corrigent ici, sans issue, seule la fin de phrase changeant :
+**Deux autres messages ont le même défaut**, dans les mêmes fichiers. Ils se corrigent ici, sans issue, seule la fin de phrase changeant :
 
 | Clé (repli `A/errors.rs`) | Langue | Nouvelle fin |
 |---|---|---|
@@ -153,10 +153,6 @@ Reprendre dans chaque langue le nom des rôles et le mot pour « joindre » déj
 | | de | Ein Buchhalter oder ein Administrator kann dieselbe Datei erneut an eine Buchung anhängen; ein Administrator kann sie auch aus einer Sicherung zurückkopieren. |
 | | it | un contabile o un amministratore può allegare di nuovo lo stesso file a una registrazione; un amministratore può anche ricopiarlo da un backup. |
 | | en | an accountant or an administrator can attach the same file to an entry again; an administrator can also copy it back from a backup. |
-| `error-vat-return-document-gone` (`:7206`), après le deux-points | fr | un administrateur peut le recopier depuis une sauvegarde. |
-| | de | Ein Administrator kann sie aus einer Sicherung zurückkopieren. |
-| | it | un amministratore può ricopiarlo da un backup. |
-| | en | an administrator can copy it back from a backup. |
 
 Le mot « refiger » reste dans le premier (`invoice_frozen_pdf_e2e.rs:640` l'exige), et `error-invoice-pdf-gone-cancelled` ne change pas : il ne donne aucun ordre.
 
@@ -167,9 +163,15 @@ L'avertissement de `F/invoices/invoice-warnings.ts:117` (« Joignez-… ») ne s
 - `:1328` (`INVOICE_ORIGINAL_PDF_MISSING`) exige « Joignez-lui » : il exige « Un comptable ou un administrateur peut » et l'absence de « Joignez » et de « restaurez » ;
 - `invoice_frozen_pdf_e2e.rs:640` : y ajouter « Un administrateur peut le restaurer ».
 
-`textes_coherents` compare repli et catalogue français, pas les autres langues : relire les vingt textes à la main.
+`textes_coherents` compare repli et catalogue français, pas les autres langues : relire les seize textes à la main.
 
-**Manuel** : `facturation.tex:965` dit déjà qui peut joindre. `rapports-comptables.tex:912` dit au lecteur « restaurez la sauvegarde complète » : « un administrateur peut le recopier depuis une sauvegarde ».
+**Manuel** : `facturation.tex:965` dit déjà qui peut joindre.
+
+## Hors périmètre
+
+La TVA ne se touche pas pendant que le contributeur y travaille (consigne du Project Lead, 2026-12-28). À lui signaler :
+
+- `error-vat-return-document-gone` a le défaut du § 4 : il dit à tous « restaurez la sauvegarde complète ». Repli `A/errors.rs:7206` ; catalogues `crates/kesh-i18n/locales/` : `fr-CH/messages.ftl:7003`, `de-CH:6901`, `it-CH:6902`, `en-CH:6907`. Le manuel dit de même à `M/utilisateur/rapports-comptables.tex:912`.
 
 ## Critères d'acceptation
 
@@ -177,7 +179,7 @@ L'avertissement de `F/invoices/invoice-warnings.ts:117` (« Joignez-… ») ne s
 2. La réactivation d'un document écarté n'efface le fichier du dossier d'import que si la copie archivée est intacte, au besoin après l'avoir rétablie.
 3. Si la copie archivée ne peut pas être rétablie, le document reste écarté et le fichier déposé est conservé.
 4. La page d'une écriture n'offre qu'un aperçu du document fournisseur, et garde le lien vers la facture.
-5. Aucun des cinq messages du § 4 ne demande au lecteur un geste réservé à un autre rôle, dans les quatre langues.
+5. Aucun des quatre messages du § 4 ne demande au lecteur un geste réservé à un autre rôle, dans les quatre langues.
 6. Le manuel et le guide de l'API disent les règles des § 1 et 2.
 
 ## Pièges des compteurs
@@ -194,13 +196,12 @@ L'avertissement de `F/invoices/invoice-warnings.ts:117` (« Joignez-… ») ne s
 | 120-7a | `A/inbox_import.rs`, `DocumentPreview.svelte`, `R/supplier-invoices/` | la 120-7a d'abord |
 | 120-7b | catalogues, `i18n-keys.test.ts` | le second arrivé recompte |
 | 120-4a | `R/supplier-invoices/[id]/+page.svelte` | un texte : le second arrivé adapte |
-| TVA, epics du contributeur | `error-vat-return-document-gone` | un texte ; à annoncer |
 
 ## Tâches
 
 - [ ] 0. Rejouer les prémisses et les lignes citées.
 - [ ] 1. § 2, puis § 1, § 3 et § 4 : test rouge, correctif, manuel, un commit chacun.
-- [ ] 2. Greper chaque symptôme : autre lecture de fichier sans contrôle d'empreinte, autre effacement d'une copie sans contrôle de l'archive, autre message qui ordonne à tous.
+- [ ] 2. Greper chaque symptôme : autre lecture de fichier sans contrôle d'empreinte, autre effacement d'une copie sans contrôle de l'archive, autre message qui ordonne à tous (celui de la pièce de TVA excepté, voir « Hors périmètre »).
 - [ ] 3. Compteurs recomptés depuis la source ; guide de l'API et manuel.
 - [ ] 4. Recette visuelle, base de démonstration, captures hors du dépôt : avis du document altéré, page d'une écriture d'achat.
 - [ ] 5. Gate complet et E2E complet à la clôture.
@@ -227,4 +228,4 @@ Aucune.
 
 ## Change Log
 
-- 2026-12-28 : fiche ouverte par la remédiation de la passe 1 de la 120-7a (Sonnet, 0/1/3/8), avec #2283, #2285 et #2317. M2 : second test rouge du § 4. L3 : `staged_document`. L4 : § 2, neuf. L5, L6 : texte du `410` et phrase à part au manuel. L7 : trois messages de plus au § 4. Écarts avec la commande d'origine : § 1 sans code d'erreur neuf (`SOURCE_DOCUMENT_GONE` existe) et sans cas « ancien document sans empreinte » (colonne `NOT NULL` depuis l'origine). **Le § 2 et les trois messages ajoutés n'ont encore été relus par aucune passe.**
+- 2026-12-28 : fiche ouverte par la remédiation de la passe 1 de la 120-7a (Sonnet, 0/1/3/8), avec #2283, #2285 et #2317. M2 : second test rouge du § 4. L3 : `staged_document`. L4 : § 2, neuf. L5, L6 : texte du `410` et phrase à part au manuel. L7 : deux messages de plus au § 4 ; le troisième, sur une pièce de TVA, est sorti le même jour (« Hors périmètre »). Écarts avec la commande d'origine : § 1 sans code d'erreur neuf (`SOURCE_DOCUMENT_GONE` existe) et sans cas « ancien document sans empreinte » (colonne `NOT NULL` depuis l'origine). **Le § 2 et les deux messages ajoutés n'ont encore été relus par aucune passe.**

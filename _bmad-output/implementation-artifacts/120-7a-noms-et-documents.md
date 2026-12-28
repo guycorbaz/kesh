@@ -1,4 +1,4 @@
-# Story 120-7a : noms de fichiers trompeurs ou coupés (lot de 2 bugs, traité en P1)
+# Story 120-7a : noms de fichiers trompeurs (#2284, traité en P1)
 
 Status: draft
 
@@ -14,7 +14,7 @@ afin de ne pas ouvrir un fichier pour un autre.
 
 ## Comment lire cette fiche
 
-- **#2284 se traite comme un P1** : § 1, puis § 2 qui emploie la même fonction.
+- **#2284 se traite comme un P1** : le § 1 est toute la story.
 - **Un commit par étape des tâches** (`refs #N`, aucun mot-clé de fermeture), test d'abord rouge, puis vert.
 - Les numéros de ligne sont ceux de `35b3704f0` : à relire avant d'écrire.
 
@@ -22,8 +22,7 @@ Chemins : `A` = `crates/kesh-api/src` ; `R` = `frontend/src/routes/(app)` ; `F` 
 
 | § | Issue | Prio | Production |
 |---|---|---|---|
-| 1 | #2284 | traitée en P1 | `A/document_storage.rs`, `A/inbox_import.rs`, routes d'import et de dépôt ; `isolate-name.ts`, `download.ts`, écrans qui montrent un nom de fichier |
-| 2 | #2287 | non fixée | `A/routes/vat_return_documents.rs` |
+| 1 | #2284 | traitée en P1 | `A/document_storage.rs`, `A/inbox_import.rs`, routes d'import ; `isolate-name.ts`, `download.ts`, écrans qui montrent un nom de fichier |
 
 ## Dérogation règle de splitting
 
@@ -54,7 +53,7 @@ Deux fonctions dans `A/document_storage.rs` (`pub(crate)`), tirées de `nom_de_l
 | `routes/provider_imports.rs:926, 952` (PayPal, Stripe) | rogne et coupe | `nettoyer_le_nom` ; repli `default_filename` |
 | `routes/wise_imports.rs:298-306`, fichier déposé | rogne et coupe | `nettoyer_le_nom` ; repli `DEFAULT_FILENAME` |
 | `routes/wise_imports.rs:384` `entry_name`, entrées du zip | contrôles remplacés par `?` | **garder les `?`** (`import_zip_noms_bornes` l'affirme) et retirer en plus les autres caractères de `is_hidden_in_line` ; `/` conservé, il situe l'entrée |
-| `routes/vat_return_documents.rs:144, 198` `nom_d_origine` | contrôles seuls | voir § 2 : la fonction disparaît au profit de `nom_de_la_piece` |
+| `routes/vat_return_documents.rs:144, 198` `nom_d_origine` | contrôles seuls | **rien ici** : « Hors périmètre » |
 | `routes/journal_entry_documents.rs:140`, `routes/invoice_original_pdf.rs:251` | fait | rien |
 | `inbox_import.rs:391`, dossier d'import | brut | voir ci-dessous |
 
@@ -75,15 +74,15 @@ Le retrait est une fonction exportée du même fichier, `retirerLaDirection`.
 
 **Au téléchargement**, un ancien nom ne doit pas arriver trompeur sur l'ordinateur : `triggerDownload` (`download.ts:69`) passe le nom par `retirerLaDirection`, et `content_disposition` (`A/document_storage.rs:295`) retire `is_hidden_in_line`, pour les clients de l'API. Un site chacun, qui couvre tous les appelants.
 
-**À l'écran**, appliquer `isolateName` au nom seul, jamais à la phrase entière. **Inventaire clos** :
+**À l'écran**, appliquer `isolateName` au nom seul, jamais à la phrase entière (seule exception : le libellé d'un justificatif). **Inventaire clos** :
 
 | Domaine | Sites |
 |---|---|
 | Factures fournisseurs | `R/supplier-invoices/new/+page.svelte:274` ; `import/+page.svelte:433, 455, 527, 587` et `movedTo` `:521` ; `[id]/+page.svelte:1247` ; `[id]/edit/+page.svelte:236` |
 | Documents importés | `AttachDocumentPicker.svelte:81, 131` ; `DocumentPreview.svelte:110` (texte alternatif) ; `PdfPages.svelte:189` (nom accessible) |
-| Dépôt de TVA | `VatReturnDocumentsPanel.svelte:110, 284, 316, 392` (affichage seul) |
+| Dépôt de TVA | **rien ici** : « Hors périmètre » |
 | Import bancaire | `bank-import-display.ts:23` (couvre la liste et l'en-tête d'un relevé saisi) ; `R/bank-import/[id]/+page.svelte:68, 164` ; `DeleteBankImportAction.svelte:162` ; `BankImportUpload.svelte:573` |
-| Justificatifs | `F/reports/entry-documents.ts:177, 187, 196` ; retirer alors l'isolement du libellé entier dans `EntryPieces.svelte` (~`:281`) |
+| Justificatifs | `F/reports/EntryDocumentsViewer.svelte:77` : isoler le **libellé entier**, comme `EntryPieces.svelte` (~`:281`) le fait déjà. Ne pas toucher `entry-documents.ts:177, 187, 196`, dont une branche est celle d'une pièce de TVA : exemption écrite à la garde |
 | Wise | `R/reconciliation/wise/+page.svelte:79-83, ~104` ; `F/wise/wise-labels.ts:91-100, 147, 154-160` |
 | Factures | `F/invoices/OriginalPdfDialog.svelte:256` ; `ExternalInvoiceFields.svelte:222` |
 | Restauration | `F/admin-restore/AdminRestorePanel.svelte:370` |
@@ -94,42 +93,40 @@ Rien à faire : `SupplierInvoiceForm.svelte` et `ProviderReviewPage.svelte`, où
 
 ### Tests-gardes
 
-1. **Rust**, `crates/kesh-api/tests/noms_de_fichiers_garde.rs`, sur le modèle de `debug_format_garde.rs` (`source_assainie`) : relève **tout** `.file_name()` de la production de `kesh-api` et le compare à une liste fermée, fichier et nombre. `auto_backup.rs:341` est exempté : nom d'une sauvegarde de Kesh. Chaque autre fichier de la liste doit nommer `nettoyer_le_nom` ou `nom_de_la_piece`. Même contrôle pour les noms d'entrée de zip : `.name()` dans `zip_read.rs` (`:175`, un site), et `entry_name` dans `wise_imports.rs`. Un site neuf ou disparu fait rougir.
-2. **Front**, `frontend/src/lib/shared/noms-de-fichiers-inventory.test.ts` : par l'arbre syntaxique (comme `formulaires-inventory.test.ts`), relève chaque lecture de `originalFilename`, `fileName`, `existingFilename`, `filename`, `filenames`, `archive`, `movedTo` et `file.name`, hors tests ; et `.entry` dans les seuls fichiers de Wise (`F/wise/`, `R/reconciliation/wise/`), le mot étant trop courant ailleurs. Chacune est **sous `isolateName`**, ou figure dans une liste fermée d'exemptions, avec fichier, nombre et motif. Une exemption devenue inutile fait rougir aussi.
+1. **Rust**, `crates/kesh-api/tests/noms_de_fichiers_garde.rs`, sur le modèle de `debug_format_garde.rs` (`source_assainie`) : relève **tout** `.file_name()` de la production de `kesh-api` et le compare à une liste fermée, fichier et nombre. Deux exemptions écrites : `auto_backup.rs:341`, nom d'une sauvegarde de Kesh, et `vat_return_documents.rs:144`, laissé au contributeur. Chaque autre fichier de la liste doit nommer `nettoyer_le_nom` ou `nom_de_la_piece`. Même contrôle pour les noms d'entrée de zip : `.name()` dans `zip_read.rs` (`:175`, un site), et `entry_name` dans `wise_imports.rs`. Un site neuf ou disparu fait rougir.
+2. **Front**, `frontend/src/lib/shared/noms-de-fichiers-inventory.test.ts` : par l'arbre syntaxique (comme `formulaires-inventory.test.ts`), relève chaque lecture de `originalFilename`, `fileName`, `existingFilename`, `filename`, `filenames`, `archive`, `movedTo` et `file.name`, hors tests ; et `.entry` dans les seuls fichiers de Wise (`F/wise/`, `R/reconciliation/wise/`), le mot étant trop courant ailleurs. Chacune est **sous `isolateName`**, ou figure dans une liste fermée d'exemptions, avec fichier, nombre et motif. Une exemption devenue inutile fait rougir aussi : `VatReturnDocumentsPanel.svelte` en est une, laissée au contributeur.
 
 Angles morts des gardes, à écrire en tête : nom recopié dans une variable d'un autre nom ; `field.file_name` passé comme fonction ; `.entry` hors de Wise.
 
 **Test rouge.**
-- Rust, un cas par entrée, avec un nom dont la **vraie** extension est admise par l'entrée : `facture\u{202E}exe.pdf` au dossier d'import et au dépôt de TVA, `releve\u{202E}lmx.csv` ou `.xml` aux imports. Un `.exe` serait refusé avant d'être enregistré. Attendu : la valeur enregistrée ou rendue ne porte plus U+202E. Entrées : `bank_imports_e2e`, `paypal_import_e2e`, `stripe_import_e2e`, `wise_import_e2e` (fichier et entrée de zip), `vat_return_documents_e2e`, `inbox_import_e2e` (nom rendu, nom enregistré, fichier bien retiré du dossier).
+- Rust, un cas par entrée, avec un nom dont la **vraie** extension est admise par l'entrée : `facture\u{202E}exe.pdf` au dossier d'import, `releve\u{202E}lmx.csv` ou `.xml` aux imports. Un `.exe` serait refusé avant d'être enregistré. Attendu : la valeur enregistrée ou rendue ne porte plus U+202E. Entrées : `bank_imports_e2e`, `paypal_import_e2e`, `stripe_import_e2e`, `wise_import_e2e` (fichier et entrée de zip), `inbox_import_e2e` (nom rendu, nom enregistré, fichier bien retiré du dossier).
 - Rust, le repli de chaque import : un nom fait du seul U+200B rend `upload.xml`, `default_filename` ou `DEFAULT_FILENAME`, jamais `piece.…`.
 - Rust, `content_disposition` d'un ancien nom à U+202E : aucune de ses deux formes ne le porte.
 - `isolate-name.test.ts:10, 15` : attendu `afdp.exe`, sans marque. Un nom à lettres hébraïques reste isolé. Même changement à `EntryPieces.test.ts:135, 566, 568` et `UnattachedPieces.test.ts:506`.
-- Vitest, un cas par domaine, avec un **ancien** nom rendu par l'API : le rendu **ne porte pas** U+202E et montre `facturefdp.exe`. L'attente « entre U+2068 et U+2069 » ne prouverait rien. Témoin : un nom ordinaire est rendu tel quel.
+- Vitest, un cas par domaine traité, avec un **ancien** nom rendu par l'API : le rendu **ne porte pas** U+202E et montre `facturefdp.exe`. L'attente « entre U+2068 et U+2069 » ne prouverait rien. Témoin : un nom ordinaire est rendu tel quel.
 - `download.test.ts` : l'attribut `download` d'un ancien nom ne porte plus U+202E.
 
 **Guide de l'API** : une phrase, au premier import décrit, et un renvoi ailleurs : « *Depuis la v0.32.0*, un nom de fichier est enregistré sans caractère de contrôle, invisible ou de sens d'écriture. »
 
-**Manuel** : une seule fois, à `M/utilisateur/ecritures-comptables.tex`, sous *Pièces justificatives* (`:515+`), sauf si la règle y est déjà : « Kesh retire du nom de tout fichier reçu les caractères invisibles et ceux qui changent le sens de lecture : ils ne peuvent plus servir à cacher sa vraie extension. » Renvoi depuis `import-bancaire.tex` et `factures-fournisseurs-et-paiements.tex:1206`.
+**Manuel** : une seule fois, à `M/utilisateur/ecritures-comptables.tex`, sous *Pièces justificatives* (`:515+`), sauf si la règle y est déjà : « Kesh retire du nom d'une pièce jointe, d'un relevé importé et d'un document fournisseur les caractères invisibles et ceux qui changent le sens de lecture : ils ne peuvent plus servir à cacher sa vraie extension. » Renvoi depuis `import-bancaire.tex` et `factures-fournisseurs-et-paiements.tex:1206`.
 
-## § 2 — #2287 : le nom long d'une pièce de TVA perd son extension
+## Hors périmètre
 
-**Défaut.** `nom_d_origine` (`A/routes/vat_return_documents.rs:198`) coupe le nom à 255 octets, extension comprise. Le fichier téléchargé n'a plus de `.pdf`, et l'ordinateur ne sait plus l'ouvrir.
+La TVA ne se touche pas pendant que le contributeur y travaille (consigne du Project Lead, 2026-12-28). À lui signaler :
 
-**Voulu.** Le nom est raccourci avant l'extension, comme pour une pièce d'écriture.
+- **#2287** : `nom_d_origine` (`A/routes/vat_return_documents.rs:198`) coupe un nom long avec son extension. Remède : appeler `nom_de_la_piece` à sa place, une fois la 120-7a entrée. Son test `nom_d_origine_borne_et_propre` (`:557`) garde ses attendus.
+- **#2284, part de la TVA** : la même fonction ne retire que les contrôles, pas U+202E ; le même remède la corrige.
+- **#2284, à l'écran** : `VatReturnDocumentsPanel.svelte:110, 284, 316, 392` montre le nom sans `isolateName`.
 
-**Correctif.** Supprimer `nom_d_origine` et appeler `nom_de_la_piece`, du § 1. Le même geste ferme l'entrée « dépôt de TVA » de l'inventaire du § 1 : faire le § 2 juste après. Aucun calcul de TVA n'est touché.
-
-**Test rouge** (`vat_return_documents.rs`, module de tests) : un nom de 300 octets finissant par `.pdf` rend au plus 255 octets et finit toujours par `.pdf`. Le test `nom_d_origine_borne_et_propre` (`:557`) garde ses quatre attendus, sur la fonction commune : son nom long n'a pas d'extension, il reste coupé à 254 octets. En E2E (`vat_return_documents_e2e`), le nom rendu au téléchargement garde `.pdf`.
-
-**Manuel** : rien.
+Ne pas retirer ni renommer `FILENAME_MAX_BYTES` et `truncate_bytes` de `provider_imports.rs` : `vat_return_documents.rs` les importe. `triggerDownload` et `content_disposition`, partagés, nettoient aussi le nom d'une pièce de TVA au téléchargement, sans changer un fichier de TVA ; un nom ordinaire y est inchangé.
 
 ## Critères d'acceptation
 
-1. Aucun nom de fichier reçu n'est enregistré avec un caractère de contrôle, invisible ou de sens d'écriture ; un nom ordinaire est enregistré tel quel. Exception : le `?` qui remplace un contrôle dans le nom d'une entrée de zip.
+1. Hors dépôt de TVA, aucun nom de fichier reçu n'est enregistré avec un caractère de contrôle, invisible ou de sens d'écriture ; un nom ordinaire est enregistré tel quel. Exception : le `?` qui remplace un contrôle dans le nom d'une entrée de zip.
 2. Un nom vidé par le nettoyage prend le repli de son entrée.
 3. Un nom déjà enregistré avec U+202E s'affiche **et se télécharge** dans l'ordre de ses caractères, sans lui.
-4. Tout nom de fichier affiché passe par `isolateName`, ou figure à la liste fermée d'exemptions ; les deux gardes rougissent sur un site neuf (prouvé par mutation, au Dev Agent Record).
-5. Le nom d'une pièce de dépôt de TVA garde son extension, même long.
+4. Hors dépôt de TVA, tout nom de fichier affiché passe par `isolateName`, ou figure à la liste fermée d'exemptions ; les deux gardes rougissent sur un site neuf (prouvé par mutation, au Dev Agent Record).
+5. Aucun fichier ni texte de TVA n'est modifié.
 6. Le manuel et le guide de l'API disent la règle du § 1.
 
 ## Pièges des compteurs
@@ -144,13 +141,12 @@ Angles morts des gardes, à écrire en tête : nom recopié dans une variable d'
 | 120-4a | `R/supplier-invoices/[id]/+page.svelte` | un nom : le second arrivé adapte |
 | 120-7b | `R/bank-import/` | la liste des imports là-bas, les noms ici |
 | 120-7c | `A/inbox_import.rs`, `DocumentPreview.svelte`, `R/supplier-invoices/` | la 120-7a d'abord |
-| TVA, epics du contributeur | `vat_return_documents.rs`, `VatReturnDocumentsPanel.svelte` | nom de fichier seul ; à annoncer |
 
 ## Tâches
 
 - [ ] 0. Rejouer les prémisses et les lignes citées.
 - [ ] 1. § 1 : les deux fonctions du serveur, les entrées, `content_disposition`.
-- [ ] 2. § 2, puis la garde Rust, qui n'est verte qu'à ce point.
+- [ ] 2. La garde Rust.
 - [ ] 3. § 1 : `isolateName`, `triggerDownload`, écrans, garde du front.
 - [ ] 4. Greper le symptôme : autre nom venu d'un fichier, affiché ou enregistré.
 - [ ] 5. Guide de l'API et manuel.
@@ -159,8 +155,7 @@ Angles morts des gardes, à écrire en tête : nom recopié dans une variable d'
 
 ## Notes de version (à reprendre au CHANGELOG)
 
-- Fichiers reçus : les caractères invisibles et ceux qui changent le sens de lecture sont retirés du nom, qui ne peut plus cacher ainsi sa vraie extension. Les anciens noms s'affichent et se téléchargent sans eux.
-- Pièces d'un dépôt de TVA : un nom très long garde son extension.
+- Pièces jointes, relevés importés et documents fournisseurs : les caractères invisibles et ceux qui changent le sens de lecture sont retirés du nom, qui ne peut plus cacher ainsi sa vraie extension. Les anciens noms s'affichent et se téléchargent sans eux.
 
 ## Angles morts assumés
 
@@ -169,7 +164,6 @@ Angles morts des gardes, à écrire en tête : nom recopié dans une variable d'
 - § 1 : à l'écran, seuls les contrôles de direction sont retirés d'un ancien nom ; un caractère de largeur nulle y reste, sans rien cacher.
 - § 1 : deux fichiers du dossier d'import qui ne diffèrent que par des caractères invisibles ont le même nom au rapport.
 - § 1 : `movedTo` rend le nom réel, nettoyé à l'écran : dans `failed/`, le fichier porte encore le caractère retiré.
-- § 2 : un nom déjà enregistré sans son extension n'est pas réécrit.
 
 ## Questions au Project Lead
 
@@ -183,3 +177,4 @@ Aucune.
 
 - 2026-12-28 : fiche rédigée, puis coupée de la 120-7 ; #2287 ajoutée ; #2284 traitée en premier, comme un P1.
 - 2026-12-28 : validation P1 (Sonnet), 0/1/3/8, remédiée. H1 : `isolateName` retire les contrôles de direction ; le téléchargement aussi, ajouté ici. M1 : `nettoyer_le_nom` et repli par entrée. M3 : #2283, #2285 et #2317 sortent vers la 120-7c, avec M2 et L3 à L7. L1, L2 : montage des tests, périmètre des gardes. L8 (tableau de l'epic) : hors de la fiche.
+- 2026-12-28 : la TVA sort du périmètre (consigne du Project Lead) : #2287 et la part de #2284 qui touche le dépôt de TVA vont à « Hors périmètre ». **#2284 ne peut donc pas se fermer entièrement avec cette story** : la part de la TVA est à suivre à part.
