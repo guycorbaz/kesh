@@ -706,6 +706,38 @@ describe('authState — message du canal (Story 2067b)', () => {
 			expect(neuf.rememberDevice).toBe(false);
 		}
 	});
+
+	// Story 120-5b (#903, revue P1, LOW-1) — un onglet qui se ferme suit une session ordinaire : une
+	// réponse « rester connecté » désigne donc une autre session, et `sessionIdle.start()`, qui ne
+	// démarre pas pour elle, ne lèverait pas le drapeau. Mutations : retirer la levée ; la faire à la
+	// réception du message ; la faire pour toute session.
+	it.each([
+		['« rester connecté » : levé', true, false],
+		['ordinaire : gardé (la course de #903 reviendrait)', false, true],
+	])('drapeau de fermeture pour inactivité, /me rend une session %s', async (_nom, marquee, attendu) => {
+		vi.stubGlobal('BroadcastChannel', FakeChannel);
+		let repondre: (r: unknown) => void = () => {};
+		const fetchMock = vi
+			.fn()
+			.mockResolvedValueOnce(meBody(false))
+			.mockReturnValueOnce(new Promise((r) => (repondre = r)));
+		vi.stubGlobal('fetch', fetchMock);
+		vi.resetModules();
+		const { authState: neuf } = await import('$lib/app/stores/auth.svelte');
+		await neuf.hydrate();
+		neuf.idleClosing = true;
+		neuf.clearSession({ broadcast: false });
+
+		const canal = FakeChannel.fakes.find((c) => c.name === 'kesh:auth');
+		for (const l of canal?.listeners ?? []) l({ data: { type: 'auth-change' } });
+		await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+		// Le message seul ne lève rien : une déconnexion émet le même.
+		expect(neuf.idleClosing).toBe(true);
+
+		repondre(meBody(marquee));
+		await vi.waitFor(() => expect(neuf.currentUser?.userId).toBe('7'));
+		expect(neuf.idleClosing).toBe(attendu);
+	});
 });
 
 /**
