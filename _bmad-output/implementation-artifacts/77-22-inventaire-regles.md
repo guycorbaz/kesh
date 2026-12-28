@@ -224,3 +224,111 @@ dresse au développement (T0), comme pour la 77-19a : la fiche n'attribue pas de
   ligne hors des trois sections). L'ensemble attendu sort de `seq`, non de l'inventaire : l'assertion n'est pas vraie par construction.
 - **Faussetés, inexactitudes, promesses non tenues et réserves sans objet** (liste P1 à P16 de la fiche d'origine, répartie : P1 à P13 à la 77-22a, P14 et P16 (M37) à la 77-22b, P15 et P16 (M44, M78, M79) à la 77-22c) : S01, S03, S06, S08, S33 (liste lue comme close), S38, S40 (« comparables »), S48, S49, S63, S66, S67, S71, M39 (« viendra »), M65 (renvoi), et les réserves « à confirmer » (M37, M44, M78, M79).
 - **Hors manuel** (relevé `grep -oE` du 2026-12-19, journal `kesh-gate-logs/e77/77-22/`) : `securite.tex`, 44 mentions de version, 8 d'issue (`\#167` deux fois, `\#431`, `\#528` deux fois, `\#538`, `\#541`, `\#542`), 6 citations de loi (OLICo trois fois, CO Art. 958f, LSCSE, LTVA), 13 noms de tiers distincts (dont l'outil de pare-feu, huit fois) ; `le-serveur-mcp.tex`, **23** mentions de version de Kesh (0.16.0 douze fois, 0.17.0 six fois, 0.17.5 deux fois, 0.15.0 deux fois, 0.18.0 une fois ; les autres jetons du relevé sont des adresses `0.0.0.0` et des montants), plus **8** mentions de la version du client et la révision refusée `2026-07-28`, 9 d'issue (`\#811` cinq fois, `\#528`, `\#759`, `\#773`, `\#812`), **28** mentions du client MCP nommé, 4 de Traefik, 1 d'un VPN nommé, 4 dates de recette.
+
+## Relecture au code et marqueurs (développement, 2026-12-28, à `2e3df367f`, v0.31.0)
+
+**Toutes les lignes M ont été relues au code de la v0.31.0** ; les mentions « à relire (étape 0) » des tableaux ci-dessus sont levées. Ce que la relecture change :
+
+- **M84** : vraie (`+layout.svelte`, groupe `adminOnly` rendu si `isAdmin`) ; gardée en B1.
+- **M09** : l'avis « Modification non enregistrée » est dans `main` (`mcp-server-state-pending-on`, `-off`) ; cité.
+- **M13, M83** : les versions sortent ; renvoi au paragraphe *Compatibilité* de *Sauvegarde et restauration*.
+- **M25** : règle omise ajoutée, une entrée de `X-Forwarded-For` qui n'est pas une adresse IP fait refuser le client (`mcp/reseau.rs`, `client`).
+- **M41** : « le bilan n'a pas d'autre recours » est **périmée** ; un niveau de détail plus bas (`detailLevel`) réduit la réponse.
+- **M42** : règle omise ajoutée, seule la clé qui a demandé un envoi le relit.
+- **M45** : la nuance sur l'erreur `500` se réduit au geste : recharger, lire l'état, puis refaire au besoin.
+- **M58** : règle omise ajoutée, un agent peut proposer sur un prompt écrit par l'administrateur ou retiré.
+- **M64, M66** : inexactes ; une proposition d'agent s'inscrit comme appel de `proposer_prompt`, et le refus d'un prompt jamais approuvé ne porte pas son nom (`routes/mcp_prompts.rs`, détail d'audit d'un refus). Les deux s'écrivent en B14.
+- **M68** : règles omises ajoutées, `500` quand la base cesse de répondre pendant le contrôle de la clé, et route absente quand les réglages ne se lisent pas (`mcp/transport.rs`).
+- **M80, M81** : étapes de B17 en renvoi ; le jour de Zurich est au manuel utilisateur (*Traçabilité*).
+- Sans marqueur, retirées ou réduites à une étape : M03, M30, M69, M70, M73, M77, M80, M81.
+
+**Marqueurs** : la plage `R1900`-`R2099` n'étant plus libre, le chapitre emploie **`R2300`-`R2378`** (79 marqueurs : 41 pour la 77-22b, 38 pour la 77-22c). Un marqueur couvre une ligne d'inventaire dans une section et peut se répéter.
+
+### Marqueurs de la 77-22b
+
+| Marqueur | Ligne | Section |
+|---|---|---|
+| `R2300` | M01 | B1 |
+| `R2301` | M84 | B1 |
+| `R2302` | M02 | B1 |
+| `R2303` | M04 | B1 |
+| `R2304` | M05 | B2 |
+| `R2305` | M06 | B2 |
+| `R2306` | M08 | B3 |
+| `R2307` | M09 | B4 |
+| `R2308` | M10 | B4 |
+| `R2309` | M11 | B4 |
+| `R2310` | M12 | B4 |
+| `R2311` | M14 | B4 |
+| `R2312` | M13 | B4b |
+| `R2313` | M14 | B4b |
+| `R2314` | M17 | B5 |
+| `R2315` | M18 | B5 |
+| `R2316` | M15 | B5 |
+| `R2317` | M19 | B5 |
+| `R2318` | M20 | B5 |
+| `R2319` | M21 | B5 |
+| `R2320` | M23 | B5 |
+| `R2321` | M85 | B5 |
+| `R2322` | M16 | B5 |
+| `R2323` | M24 | B6 |
+| `R2324` | M07 | B6 |
+| `R2325` | M26 | B7 |
+| `R2326` | M25 | B7 |
+| `R2327` | M28 | B7 |
+| `R2328` | M29 | B7 |
+| `R2329` | M31 | B7 |
+| `R2330` | M27 | B7 |
+| `R2331` | M32 | B7 |
+| `R2332` | M33 | B8 |
+| `R2333` | M34 | B8 |
+| `R2334` | M36 | B9 |
+| `R2335` | M35 | B9 |
+| `R2336` | M41 | B9 |
+| `R2337` | M37 | B9 |
+| `R2338` | M38 | B9b |
+| `R2339` | M39 | B9b |
+| `R2367` | M22 | B14 |
+
+### Marqueurs de la 77-22c
+
+| Marqueur | Ligne | Section |
+|---|---|---|
+| `R2340` | M45 | B10 |
+| `R2341` | M49 | B10 |
+| `R2342` | M44 | B10 |
+| `R2343` | M42 | B10 |
+| `R2344` | M43 | B10 |
+| `R2345` | M46 | B10 |
+| `R2346` | M52 | B10 |
+| `R2347` | M47 | B11 |
+| `R2348` | M48 | B11 |
+| `R2349` | M50 | B11 |
+| `R2350` | M51 | B11 |
+| `R2351` | M53 | B12 |
+| `R2352` | M56 | B12 |
+| `R2353` | M57 | B12 |
+| `R2354` | M54 | B12 |
+| `R2355` | M63 | B12 |
+| `R2356` | M65 | B12 |
+| `R2357` | M55 | B12 |
+| `R2358` | M86 | B12 |
+| `R2359` | M62 | B12 |
+| `R2360` | M58 | B13 |
+| `R2361` | M59 | B13 |
+| `R2362` | M64 | B13 |
+| `R2363` | M61 | B13 |
+| `R2364` | M60 | B13 |
+| `R2365` | M66 | B14 |
+| `R2366` | M40 | B14 |
+| `R2368` | M67 | B14 |
+| `R2369` | M68 | B15 |
+| `R2370` | M82 | B15 |
+| `R2371` | M71 | B16 |
+| `R2372` | M72 | B16 |
+| `R2373` | M74 | B17 |
+| `R2374` | M75 | B17 |
+| `R2375` | M76 | B17 |
+| `R2376` | M78 | B17 |
+| `R2377` | M79 | B17 |
+| `R2378` | M83 | B17 |

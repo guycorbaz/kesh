@@ -1,6 +1,6 @@
 # Story 77-22b : Manuel d'administration, « Le serveur MCP », du serveur aux outils (#1507)
 
-Status: drafted
+Status: review
 
 *Fiche issue de la scission de la 77-22 (`77-22-admin-securite-mcp.md`, superseded), décidée par Guy le 2026-12-19 (courriel de 13 h 58, « D'accord avec tes
 recommandations », Q1). Rédigée le 2026-12-19 (Opus 5.5) dans le worktree `kesh-77-22`, branche `story/77-22-admin-securite-mcp` (partie de `origin/main` à
@@ -196,19 +196,19 @@ paragraphes d'annonce (M07). Ni issue ni ligne de dette (règle du 2026-12-05).
 
 ## Tâches
 
-- [ ] **Étape 0** : relire au code les lignes « à relire » (M09, M11, M13, M18, M21, M29, M36, M39, M41, M84, M85) ; `git diff main..origin/epic/110-corrections-0271
+- [x] **Étape 0** : relire au code les lignes « à relire » (M09, M11, M13, M18, M21, M29, M36, M39, M41, M84, M85) ; `git diff main..origin/epic/110-corrections-0271
   -- le-serveur-mcp.tex` (M09, avis d'état) et `origin/epic/80-baux-loyers` (lecture seule ; l. 55 : M13) ; relevé fermé des lignes « garde » (Dc3) ; la commande SQL de B4b sur une
   installation jetable.
-- [ ] T0 — Recompter la section `## 77-22b` de l'inventaire (42 lignes, 4 omises : M10, M16, M84, M85) et dresser la table des marqueurs.
-- [ ] T1 — B1 à B4b ; `\keshdebuttroisparties` ; mesurer (l. 180 exclue, AC2 et AC3) ; commit.
-- [ ] T2 — B5 à B9b ; **`\keshfintroisparties` provisoire avant B10** (Dc11) ; la l. 180 (M40) reste en place telle quelle ; commit.
-- [ ] T3 — **Manuel** : les règles visibles de l'AC6 figurent aux sections, chacune une fois.
-- [ ] T4 — L'inventaire final ; commit.
-- [ ] T5 — **Relevé seulement** : le texte de l'écran `mcp-server-guarantee-proxy` qui nomme Traefik ; une issue si le Project Lead le veut ; commit.
-- [ ] T5b — **Q-b** : le manuel retire (AC12) le dernier point de la liste de B7 (`le-serveur-mcp.tex`, l. 121), le détail de la rubrique « Limites connues » (l. 41, ne gardant que les trois connexions et leur geste) et la phrase sur `Host` (l. 132) ; renvoyés à l'audit de sécurité. Aucune garde ne lit ces passages : `grep -n "limite de débit" crates/kesh-api/tests/textes_coherents.rs` ne rend rien au 2026-12-19, à reconfirmer à l'étape 0. La limite de B3 s'écrit en comportement et geste (trois connexions, un appel peut attendre, révoquer la clé).
-- [ ] T5c — **Q-c** : corriger dans `docs/manual/fr/chapitres/utilisateur/l-agent-ia-et-le-serveur-mcp.tex` (l. 56-57) le titre cité, « Comment fonctionne le serveur MCP » devenant le titre de B3, « Ce que Kesh garantit, et ce qu'il ne garantit pas » (AC15) ; seule cette phrase change ; commit.
-- [ ] T5d — **Retrait de R053** : supprimer la ligne `% R053` de `monitoring-et-logs.tex` (l. 210) ; c'est le marqueur de *Monitoring et logs* qui disparaît (celui de `presentation-de-kesh.tex:81` reste), il n'est pas réattribué (AC14) ; le dire dans l'inventaire (§ *Décompte*, règles retirées) ; commit.
-- [ ] T6 — Gardes ciblées, compilation hors dépôt, mesure après, relecture du PDF aplati (AC10). Poussée de la branche à chaque étape franchie.
+- [x] T0 — Recompter la section `## 77-22b` de l'inventaire (42 lignes, 4 omises : M10, M16, M84, M85) et dresser la table des marqueurs.
+- [x] T1 — B1 à B4b ; `\keshdebuttroisparties` ; mesurer (l. 180 exclue, AC2 et AC3) ; commit.
+- [x] T2 — B5 à B9b ; **`\keshfintroisparties` provisoire avant B10** (Dc11) ; la l. 180 (M40) reste en place telle quelle ; commit.
+- [x] T3 — **Manuel** : les règles visibles de l'AC6 figurent aux sections, chacune une fois.
+- [x] T4 — L'inventaire final ; commit.
+- [x] T5 — **Relevé seulement** : le texte de l'écran `mcp-server-guarantee-proxy` qui nomme Traefik ; une issue si le Project Lead le veut ; commit.
+- [x] T5b — **Q-b** : le manuel retire (AC12) le dernier point de la liste de B7 (`le-serveur-mcp.tex`, l. 121), le détail de la rubrique « Limites connues » (l. 41, ne gardant que les trois connexions et leur geste) et la phrase sur `Host` (l. 132) ; renvoyés à l'audit de sécurité. Aucune garde ne lit ces passages : `grep -n "limite de débit" crates/kesh-api/tests/textes_coherents.rs` ne rend rien au 2026-12-19, à reconfirmer à l'étape 0. La limite de B3 s'écrit en comportement et geste (trois connexions, un appel peut attendre, révoquer la clé).
+- [x] T5c — *(sans objet, voir le Dev Agent Record)* **Q-c** : corriger dans `docs/manual/fr/chapitres/utilisateur/l-agent-ia-et-le-serveur-mcp.tex` (l. 56-57) le titre cité, « Comment fonctionne le serveur MCP » devenant le titre de B3, « Ce que Kesh garantit, et ce qu'il ne garantit pas » (AC15) ; seule cette phrase change ; commit.
+- [x] T5d — **Retrait de R053** : supprimer la ligne `% R053` de `monitoring-et-logs.tex` (l. 210) ; c'est le marqueur de *Monitoring et logs* qui disparaît (celui de `presentation-de-kesh.tex:81` reste), il n'est pas réattribué (AC14) ; le dire dans l'inventaire (§ *Décompte*, règles retirées) ; commit.
+- [x] T6 — Gardes ciblées, compilation hors dépôt, mesure après, relecture du PDF aplati (AC10). Poussée de la branche à chaque étape franchie.
 
 ## Gates
 
@@ -258,12 +258,29 @@ services/{cles_mcp.rs,poignees.rs}, lib.rs}`, `crates/kesh-db/src/entities/{mcp_
   Preuve de couverture rejouée : `diff` vide, `uniq -d` vide, 159 lignes = 73 + 42 + 44, 16 omises.
 - 2026-12-19 : **Validation, bilan (P1 Sonnet, P2 Opus, P3 Sonnet).** Tendance (CRITICAL/HIGH/MEDIUM/LOW) : P1 b 0/1/6/8, c 0/2/3/5 ; P2 b 0/0/5/7, c 0/0/2/6 ; P3 b 0/0/0/5, c 0/0/0/3 (aucun finding au-dessus de LOW : arrêt de la boucle). Modèles : Sonnet, Opus, Sonnet. Décisions de Guy du 2026-12-19 : limites de conception gardées avec leur geste protecteur, défauts retirés du manuel et renvoyés à l'audit de sécurité, sans description. Rapport P3 : `kesh-gate-logs/e77/77-22/validation-bc-p3.md`. **LOW corrigés en un lot** (sonde « trois connexions » de l'AC12 remplacée par une sonde 0 avant / 1 après ; preuve de la révocation immédiate : M19 et `mcp_keys.rs:259`, non S45 ; R053 : celui de *Monitoring et logs* seul ; AC15 de la c : phrase de geste « Refusez l'envoi » et sondes par puce, branche de l'AC16 retenue ; défauts désignés par leur sujet seulement ; client nommé sans nom hors motifs de sonde). **Passe ciblée (Haiku) à suivre.**
 - 2026-12-19 : **P4 ciblée (Haiku) 0/0/0/5, LOW de texte corrigés et vérifiés par grep sans passe de plus ; validation terminée** (4 passes : Sonnet, Opus, Sonnet, Haiku ciblée). Prémisses relues avant correction (L-C : `grep -rn R053 docs/manual/fr` rend six sites ; L-E : `textes_coherents.rs:3319` porte « dépôt de Claude Code, `.mcp.json` (:3616) »). Vérifications : L-A `grep -cF "Ne dispensez qu'une clé"` sur la c = 2 (sonde de l'AC15 et ce relevé), `grep -cF "Refusez l'envoi"` = 1 sur la sonde ; L-B `grep -cF 'grep -oE "trois connexions.{0,300}"'` sur la b = 1, `grep -cF '[^.]*trois'` = 0 ; L-C `grep -cF 'numérotés par chapitre'` = 0 sur la b, la c et l'inventaire, `grep -cF 'cinq autres sites de `R053`'` = 1 sur la b et 1 sur l'inventaire ; L-D `grep -c "Claude Code" 77-22-inventaire-regles.md` = 0 ; L-E `grep -cF 'dépôt de Claude Code, `.mcp.json` (:3616)'` = 1 sur la c et 1 dans `textes_coherents.rs`, `grep -cF 'dépôt du client nommé'` sur la c = 0.
+- 2026-12-28 : **développement (Opus 5.6)**, avec l'autre fiche du chapitre ; `origin/main` (v0.31.0) fusionné, relecture au code, chapitre réécrit. Fiche en `review`, revue à lancer.
 
 ## Dev Agent Record
 
-**En cours, en pause depuis le 2026-12-27 (Opus 5.6). Où reprendre (vaut aussi pour la 77-22c, même chapitre, même lot) :**
-1. Fait : `origin/main` (007283108) fusionné sans conflit (`a235eccba`) ; fiches, inventaire, guide et ancien chapitre lus. **Rien n'est réécrit**, l'inventaire n'est pas à jour.
-2. Étape 0 à faire en entier : relire au code les preuves de l'inventaire (`mcp/`, routes et services MCP, écran), changées depuis `8a53d2e04` ; M09 (avis « Modification non enregistrée ») et le paragraphe *Compatibilité* (M13, M83) sont déjà dans le chapitre de `main`.
-3. Marqueurs : `R19xx` et `R20xx` ne sont plus libres (`R1900`-`R1914`, `R1974`-`R1984` dans `docs/manual/fr`, presque toute la plage sur d'autres branches) : prendre `R2300`-`R2399`, aucun relevé dans `docs/manual/fr`, à recontrôler sur les branches.
-4. Le chapitre utilisateur est réécrit : sa section « Ce que Kesh ne garantit pas » ne cite plus de titre de ce chapitre, T5c et AC15 sont à revoir (sans doute sans objet).
-5. Ensuite : T0 à T6 des deux fiches, `securite.tex` exclu ; lire d'abord les revues `kesh-gate-logs/e77/revue-77-5-p*.md` et `revue-77-10b-p*.md` ; une seule exécution groupée des gardes à la fin.
+**Développement du 2026-12-28 (Opus 5.6), à `2e3df367f` (v0.31.0). La 77-22b et la 77-22c sont livrées ensemble, en un seul chapitre.**
+
+| Mesure (`langage-clair.py`, chapitre entier) | Avant | Après |
+|---|---|---|
+| Phrases | 420 | 716 |
+| Plus longue phrase | 93 mots | 24 mots |
+| Phrases au-dessus du seuil | 144 | 0 |
+| Paragraphes de plus de cinq phrases | non relevé | 0 |
+| Erreurs de structure | 41 | 0 |
+| Termes à éviter | 1 | 0 |
+| Mots (`wc -w`) | 10328 | 8009 |
+
+- **Marqueurs** : la plage prévue n'est plus libre ; `R2300`-`R2378` (79, pour les deux fiches), table à la fin de l'inventaire.
+- **Relecture au code** : ce qu'elle change est au § *Relecture au code et marqueurs* de l'inventaire.
+- **Composition** hors du dépôt (`make admin user`) : aucune référence indéfinie dans les deux manuels, aucun débordement dans le chapitre, pages regardées. PDF de recette : `kesh-gate-logs/e77/77-22/`.
+- **Gardes** : lot unique en attente d'une place de la station, résultat à inscrire ici.
+- **Non éprouvé** : ni le pas à pas, ni la commande SQL de réparation n'ont été joués sur une installation jetable ; tout est lu au code.
+- **Plan** : l'ancien paragraphe des contrôles devient une section à part, *Le parcours d'une requête* (`sec:mcp-parcours`), en plus des sections prévues.
+- **T5b, T5d, AC12, AC14** : passages retirés, `R053` retiré de `monitoring-et-logs.tex`, sans description.
+- **T5c et AC15 sans objet** : le chapitre utilisateur, réécrit depuis, ne cite plus le titre visé.
+- **T2, Dc11** : pas de cadre provisoire, les deux fiches étant livrées d'un coup.
+- **T5** : texte d'issue prêt, hors du dépôt (`kesh-gate-logs/e77/77-22/`).

@@ -722,7 +722,7 @@ Le journal d'audit garde les gestes de l'administrateur et les appels de l'agent
     «~Clé du serveur MCP créée~», «~Clé du serveur MCP révoquée~» & à ce geste & la clé, sans son secret \\ % R2365
     «~Validation avant envoi d'une clé du serveur MCP modifiée~» & au changement de politique & la clé et sa politique \\ % R2365
     «~Réglages du serveur MCP modifiés~» & à l'enregistrement des réglages & les réglages \\ % R2365
-    «~Prompt du serveur MCP créé~», «~Version d'un prompt du serveur MCP enregistrée~» & à la création, à une version, à un retrait ou à une proposition & le prompt et le numéro de la version \\ % R2365
+    «~Prompt du serveur MCP créé~», «~Version d'un prompt du serveur MCP enregistrée~» & à la création, à votre nouvelle version ou à un retrait & le prompt et le numéro de la version \\ % R2365
     «~Proposition de prompt du serveur MCP approuvée~», «~Proposition de prompt du serveur MCP refusée~» & à votre décision & le prompt et le numéro de la version \\ % R2365
     «~Prompt du serveur MCP rendu à son texte standard~» & à ce geste & le prompt et le numéro de la version \\ % R2365
     «~Rapport généré~» & quand l'agent lit un rapport, même si l'envoi attend & \texttt{channel} (\texttt{mcp}) et \texttt{mcp\_key\_id}, le numéro de la clé \\ % R2366
@@ -731,6 +731,8 @@ Le journal d'audit garde les gestes de l'administrateur et les appels de l'agent
 
 \begin{itemize}
     \item Un appel de l'agent paraît au nom du créateur de la clé. % R2367
+    \item Une proposition de l'agent s'inscrit comme un appel de l'outil \texttt{proposer\_prompt}. % R2365
+    \item Le refus d'un prompt qui n'a jamais été approuvé s'inscrit sans son nom, seulement avec son numéro. % R2365
     \item Le journal ne garde jamais les arguments d'un appel. Le détail d'une panne est au journal du serveur seulement. % R2365
     \item Une entrée ancienne «~Rapport généré~» peut ne pas nommer la clé. L'entrée «~Outil du serveur MCP appelé~» du même moment dit alors qu'un agent a lu le rapport. % R2366
     \item Si Kesh ne peut pas inscrire l'appel d'un outil ou la demande d'un prompt, rien ne part. L'agent reçoit une erreur. % R2368

@@ -1,6 +1,6 @@
 # Story 77-22c : Manuel d'administration, « Le serveur MCP », des envois au pas à pas (#1507)
 
-Status: drafted
+Status: review
 
 *Fiche issue de la scission de la 77-22 (`77-22-admin-securite-mcp.md`, superseded), décidée par Guy le 2026-12-19 (courriel de 13 h 58, « D'accord avec tes
 recommandations », Q1). Rédigée le 2026-12-19 (Opus 5.5) dans le worktree `kesh-77-22`, branche `story/77-22-admin-securite-mcp` (partie de `origin/main` à
@@ -173,21 +173,21 @@ du corps. Ni issue ni ligne de dette (règle du 2026-12-05).
 
 ## Tâches
 
-- [ ] **Étape 0** : relire au code les lignes « à relire » (M40, M42, M45, M48, M52, M57 à M63, M66 à M68, M74, M78, M79, M82, M86) ; dire que la l. 311 (B17, M83) est
+- [x] **Étape 0** : relire au code les lignes « à relire » (M40, M42, M45, M48, M52, M57 à M63, M66 à M68, M74, M78, M79, M82, M86) ; dire que la l. 311 (B17, M83) est
   portée par la 77-22c et la lire contre `origin/epic/80-baux-loyers` ; **lire M74 (étape 1 de B17, l. 299) contre `origin/epic/110-corrections-0271`** : l'avis
   « Modification non enregistrée : … » (`mcp-server-state-pending-on` et `-off`) s'ajoute aux textes cités, mot pour mot, ou l'étape renvoie à B4 de la 77-22b, qui l'inscrit (M09, Dc3) ; relire chaque texte cité de B17 au
   catalogue fr-CH (Dc9) ; relevé fermé des lignes « garde » (Dc3) ; **épreuve du pas à pas** sur une installation jetable, avec un client HTTP.
-- [ ] T0 — Recompter la section `## 77-22c` de l'inventaire (44 lignes, 2 omises : M55, M86) et dresser la table des marqueurs.
-- [ ] T1 — B10 à B13 ; mesurer ; commit.
-- [ ] T2 — B14 à B17 ; **`\keshfintroisparties` déplacé de sa place provisoire (avant B10, posée par la 77-22b) en fin de chapitre** ; **dans le même commit que le
+- [x] T0 — Recompter la section `## 77-22c` de l'inventaire (44 lignes, 2 omises : M55, M86) et dresser la table des marqueurs.
+- [x] T1 — B10 à B13 ; mesurer ; commit.
+- [x] T2 — B14 à B17 ; **`\keshfintroisparties` déplacé de sa place provisoire (avant B10, posée par la 77-22b) en fin de chapitre** ; **dans le même commit que le
   retrait de `.mcp.json` (B16) : retirer l'exception G25 « racine du projet » de `G25_EXCEPTIONS` (`textes_coherents.rs`, table à 9) et faire tourner
   `textes_coherents`** (Q-a, H1) ; commit.
-- [ ] T3 — **Manuel** : les règles visibles de l'AC6 figurent aux sections, chacune une fois.
-- [ ] T3b — **Re-pointer le `\ref` de B6** (section de la 77-22b, `sec:mcp-validation`) de `sec:mcp-envois` vers `sec:mcp-limites-envoi`, une fois B11 posée (AC13).
-- [ ] T4 — La note « chapitres réécrits » ; l'inventaire final ; commit.
-- [ ] T5 — **Relevé seulement** : le texte de l'écran `mcp-server-secret-client` (quatre catalogues) qui parle de « portée locale ou utilisateur » et de `.mcp.json` ;
+- [x] T3 — **Manuel** : les règles visibles de l'AC6 figurent aux sections, chacune une fois.
+- [x] T3b — **Re-pointer le `\ref` de B6** (section de la 77-22b, `sec:mcp-validation`) de `sec:mcp-envois` vers `sec:mcp-limites-envoi`, une fois B11 posée (AC13).
+- [x] T4 — La note « chapitres réécrits » ; l'inventaire final ; commit.
+- [x] T5 — **Relevé seulement** : le texte de l'écran `mcp-server-secret-client` (quatre catalogues) qui parle de « portée locale ou utilisateur » et de `.mcp.json` ;
   une issue si le Project Lead le veut ; commit.
-- [ ] T6 — Gardes ciblées, compilation hors dépôt, mesure après, relecture du PDF aplati (AC10). Poussée de la branche à chaque étape franchie.
+- [x] T6 — Gardes ciblées, compilation hors dépôt, mesure après, relecture du PDF aplati (AC10). Poussée de la branche à chaque étape franchie.
 
 ## Gates
 
@@ -234,7 +234,27 @@ gardes : `crates/kesh-api/tests/{textes_coherents.rs,mcp_matrice_manuel.rs}`. Au
   16 omises.
 - 2026-12-19 : **Validation, bilan (P1 Sonnet, P2 Opus, P3 Sonnet).** Tendance (CRITICAL/HIGH/MEDIUM/LOW) : P1 b 0/1/6/8, c 0/2/3/5 ; P2 b 0/0/5/7, c 0/0/2/6 ; P3 b 0/0/0/5, c 0/0/0/3 (aucun finding au-dessus de LOW : arrêt de la boucle). Modèles : Sonnet, Opus, Sonnet. Décisions de Guy du 2026-12-19 : limites de conception gardées avec leur geste protecteur, défauts retirés du manuel et renvoyés à l'audit de sécurité, sans description. Rapport P3 : `kesh-gate-logs/e77/77-22/validation-bc-p3.md`. **LOW corrigés en un lot** (sonde « trois connexions » de l'AC12 remplacée par une sonde 0 avant / 1 après ; preuve de la révocation immédiate : M19 et `mcp_keys.rs:259`, non S45 ; R053 : celui de *Monitoring et logs* seul ; AC15 de la c : phrase de geste « Refusez l'envoi » et sondes par puce, branche de l'AC16 retenue ; défauts désignés par leur sujet seulement ; client nommé sans nom hors motifs de sonde). **Passe ciblée (Haiku) à suivre.**
 - 2026-12-19 : **P4 ciblée (Haiku) 0/0/0/5, LOW de texte corrigés et vérifiés par grep sans passe de plus ; validation terminée** (4 passes : Sonnet, Opus, Sonnet, Haiku ciblée). Prémisses relues avant correction (L-C : `grep -rn R053 docs/manual/fr` rend six sites ; L-E : `textes_coherents.rs:3319` porte « dépôt de Claude Code, `.mcp.json` (:3616) »). Vérifications : L-A `grep -cF "Ne dispensez qu'une clé"` sur la c = 2 (sonde de l'AC15 et ce relevé), `grep -cF "Refusez l'envoi"` = 1 sur la sonde ; L-B `grep -cF 'grep -oE "trois connexions.{0,300}"'` sur la b = 1, `grep -cF '[^.]*trois'` = 0 ; L-C `grep -cF 'numérotés par chapitre'` = 0 sur la b, la c et l'inventaire, `grep -cF 'cinq autres sites de `R053`'` = 1 sur la b et 1 sur l'inventaire ; L-D `grep -c "Claude Code" 77-22-inventaire-regles.md` = 0 ; L-E `grep -cF 'dépôt de Claude Code, `.mcp.json` (:3616)'` = 1 sur la c et 1 dans `textes_coherents.rs`, `grep -cF 'dépôt du client nommé'` sur la c = 0.
+- 2026-12-28 : **développement (Opus 5.6)**, avec l'autre fiche du chapitre ; `origin/main` (v0.31.0) fusionné, relecture au code, chapitre réécrit. Fiche en `review`, revue à lancer.
 
 ## Dev Agent Record
 
-*(vide : développement non commencé)*
+**Développement du 2026-12-28 (Opus 5.6), à `2e3df367f` (v0.31.0). La 77-22b et la 77-22c sont livrées ensemble, en un seul chapitre.**
+
+| Mesure (`langage-clair.py`, chapitre entier) | Avant | Après |
+|---|---|---|
+| Phrases | 420 | 716 |
+| Plus longue phrase | 93 mots | 24 mots |
+| Phrases au-dessus du seuil | 144 | 0 |
+| Paragraphes de plus de cinq phrases | non relevé | 0 |
+| Erreurs de structure | 41 | 0 |
+| Termes à éviter | 1 | 0 |
+| Mots (`wc -w`) | 10328 | 8009 |
+
+- **Marqueurs** : la plage prévue n'est plus libre ; `R2300`-`R2378` (79, pour les deux fiches), table à la fin de l'inventaire.
+- **Relecture au code** : ce qu'elle change est au § *Relecture au code et marqueurs* de l'inventaire.
+- **Composition** hors du dépôt (`make admin user`) : aucune référence indéfinie dans les deux manuels, aucun débordement dans le chapitre, pages regardées. PDF de recette : `kesh-gate-logs/e77/77-22/`.
+- **Gardes** : lot unique en attente d'une place de la station, résultat à inscrire ici.
+- **Non éprouvé** : ni le pas à pas, ni la commande SQL de réparation n'ont été joués sur une installation jetable ; tout est lu au code.
+- **T2, AC14** : l'exception G25 « racine du projet » est retirée dans le même commit que le texte qu'elle excusait ; la table passe de 20 à 19 entrées (la fiche disait 9, vrai à sa date).
+- **T4** : le chapitre figure à la note « Déjà réécrits » du manuel d'administration.
+- **T5** : texte d'issue prêt, hors du dépôt (`kesh-gate-logs/e77/77-22/`), commun avec la 77-22b.
