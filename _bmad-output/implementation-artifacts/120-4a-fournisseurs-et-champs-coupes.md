@@ -48,7 +48,7 @@ Chemins : `R` = `frontend/src/routes/(app)` ; `F` = `frontend/src/lib/features` 
   - `depassee`, y compris si la relecture dépassée **échoue** : rien n'est écrit, ni `invoice`, ni `cycleOutcome`, ni l'effacement d'un refus ou de l'avis de doublon.
   - `echec` : comportement actuel.
 - Appelants à adapter : `rereadAfterUnknownOutcome` (`:318`), `reloadAfterStaleRefusal` (`:568`), `confirmDelete` (`:801`), `attach` (`:866`, `:886`), `detach` (`:961`). **Piège** : `if (!(await reloadAfterRefusal()))` devient toujours faux avec une chaîne non vide, sans que le compilateur le signale. 
-- **Après une issue inconnue, l'encadré paraît toujours** : `rereadAfterUnknownOutcome` pose `verify` pour `lue` **et** pour `depassee`, `reread-failed` pour `echec` seulement, et rend `true` dans les trois cas. Dépassée, la relecture n'a rien écrit, mais l'écran montre un état plus récent encore : « vérifiez » reste juste. Sans cela, un paiement à la réponse perdue passerait sans un mot.
+- **Après une issue inconnue, `rereadAfterUnknownOutcome` pose toujours l'encadré** (*Joindre* garde son message dans le sélecteur ; l'encadré part au geste suivant ou à une relecture réussie, comme aujourd'hui) : `rereadAfterUnknownOutcome` pose `verify` pour `lue` **et** pour `depassee`, `reread-failed` pour `echec` seulement, et rend `true` dans les trois cas. Dépassée, la relecture n'a rien écrit, mais l'écran montre un état plus récent encore : « vérifiez » reste juste. Sans cela, un paiement à la réponse perdue passerait sans un mot.
 
 **Écarté.** Désactiver tous les boutons pendant la relecture : la page a sept gestes, et une relecture lente la bloquerait.
 
@@ -178,7 +178,7 @@ Clés neuves :
 
 ## Critères d'acceptation
 
-1. **AC-1 (#1018)** : une relecture dépassée par un geste ou par une autre relecture ne change ni la facture affichée, ni l'encadré, ni un refus. Après une issue inconnue, l'encadré paraît dans tous les cas.
+1. **AC-1 (#1018)** : une relecture dépassée par un geste ou par une autre relecture ne change ni la facture affichée, ni l'encadré, ni un refus. Après une issue inconnue, `rereadAfterUnknownOutcome` pose l'encadré, que la relecture soit lue, dépassée ou en échec (*Joindre* garde son message dans le sélecteur ; l'encadré part au geste suivant ou à une relecture réussie, comme aujourd'hui).
 2. **AC-2 (#1019)** : après un refus de *Payer*, *Annuler le règlement* ou *Annuler*, une relecture qui change le statut affiche l'avis « modifiée entre-temps ». Une relecture au même statut garde le refus, sans avis.
 3. **AC-3 (#1649)** : la fiche montre le compte de charge de chaque ligne, archivé compris, avec un lien vers son grand livre. Le menu du règlement propose les mêmes comptes qu'avant.
 4. **AC-4 (#1214)** : un refus de montant ne part qu'à la saisie du champ ou de la ligne en cause, à la suppression d'une ligne ou à un nouvel envoi.
@@ -214,6 +214,7 @@ Clés neuves :
 
 ## Angles morts assumés
 
+- § 1 : la relecture dépassée par une **autre relecture** qui échoue ensuite est jetée : après une issue inconnue, l'encadré dit « la facture a été relue » sur un écran resté ancien, à la place de « rechargez ». Double échec simultané, sans effet sur les comptes (le serveur garde chaque geste par le statut ou la version).
 - § 1 : la garde protège la fiche ouverte. Deux onglets restent indépendants, comme aujourd'hui.
 - § 2 : si seule la version change, sans le statut, le refus reste affiché et suffit.
 - § 5 : « Sans TVA » et un taux exonéré à 0,00 % s'enregistrent de la même façon. Un code TVA distingue les cas pour une société inscrite.
@@ -240,3 +241,4 @@ Aucune.
 |---|---|---|
 | 2026-12-28 | Opus 5.6 | Rédaction, prémisses lues au code (`35b3704f0`). Six issues retenues : #1018, #1019, #1649, #1214, #1765, #1340. Aucune déjà corrigée, aucune sortie. Story 120-4 coupée en 120-4a et 120-4b. |
 | 2026-12-28 | Opus 5.6 | Validation, passe 1 (complète) : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 5 LOW, tous remédiés après relecture au code : M1 (l'encadré d'une issue inconnue paraît même si la relecture est dépassée), L1 (bascule HT/TTC), L2 (phrase de manuel en doublon retirée), L3 (angle mort), L4 (`nonPriceMessages`), L5 (tests des catalogues). |
+| 2026-12-28 | Sonnet 5.6 | Validation, passe 2 (ciblée sur `6b88171e9`) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 2 LOW, reportés à l'étape 0 du développement : L1 (§ 1 et AC-1 bornés à `rereadAfterUnknownOutcome`), L2 (angle mort d'une relecture dépassée par une autre qui échoue). |
