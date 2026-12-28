@@ -1,6 +1,6 @@
 # Story 120-7a : noms de fichiers trompeurs (#2284, traité en P1)
 
-Status: draft
+Status: in-progress
 
 *Fiche rédigée le 2026-12-28 (Opus 5.6), équivalent de `bmad-create-story` sans interaction, code lu à `35b3704f0` (branche `epic/120-bugs`). Fichier d'epic : `_bmad-output/planning-artifacts/epic-120-bugs-vague-2.md`. Rien n'a été compilé ni exécuté à la rédaction : aucun test n'a été vu rouge. Release visée : v0.32.0 (provisoire). Ni migration, ni route, ni champ, ni code d'erreur neuf, ni calcul de TVA.*
 
@@ -80,6 +80,7 @@ Le retrait est une fonction exportée du même fichier, `retirerLaDirection`.
 |---|---|
 | Factures fournisseurs | `R/supplier-invoices/new/+page.svelte:274` ; `import/+page.svelte:433, 455, 527, 587` et `movedTo` `:521` ; `[id]/+page.svelte:1247` ; `[id]/edit/+page.svelte:236` |
 | Documents importés | `AttachDocumentPicker.svelte:81, 131` ; `DocumentPreview.svelte:110` (texte alternatif) ; `PdfPages.svelte:189` (nom accessible) |
+| Pièces jointes | `F/journal-entries/UnattachedPieces.svelte:146, 156, 165` et `EntryPieces.svelte:302` (noms accessibles des boutons) : `isolateName` aux quatre |
 | Dépôt de TVA | **rien ici** : « Hors périmètre » |
 | Import bancaire | `bank-import-display.ts:23` (couvre la liste et l'en-tête d'un relevé saisi) ; `R/bank-import/[id]/+page.svelte:68, 164` ; `DeleteBankImportAction.svelte:162` ; `BankImportUpload.svelte:573` |
 | Justificatifs | `F/reports/EntryDocumentsViewer.svelte:77` : isoler le **libellé entier**, comme `EntryPieces.svelte` (~`:281`) le fait déjà. Ne pas toucher `entry-documents.ts:177, 187, 196`, dont une branche est celle d'une pièce de TVA : exemption écrite à la garde |
@@ -93,10 +94,10 @@ Rien à faire : `SupplierInvoiceForm.svelte` et `ProviderReviewPage.svelte`, où
 
 ### Tests-gardes
 
-1. **Rust**, `crates/kesh-api/tests/noms_de_fichiers_garde.rs`, sur le modèle de `debug_format_garde.rs` (`source_assainie`) : relève **tout** `.file_name()` de la production de `kesh-api` et le compare à une liste fermée, fichier et nombre. Deux exemptions écrites : `auto_backup.rs:341`, nom d'une sauvegarde de Kesh, et `vat_return_documents.rs:144`, laissé au contributeur. Chaque autre fichier de la liste doit nommer `nettoyer_le_nom` ou `nom_de_la_piece`. Même contrôle pour les noms d'entrée de zip : `.name()` dans `zip_read.rs` (`:175`, un site), et `entry_name` dans `wise_imports.rs`. Un site neuf ou disparu fait rougir.
-2. **Front**, `frontend/src/lib/shared/noms-de-fichiers-inventory.test.ts` : par l'arbre syntaxique (comme `formulaires-inventory.test.ts`), relève chaque lecture de `originalFilename`, `fileName`, `existingFilename`, `filename`, `filenames`, `archive`, `movedTo` et `file.name`, hors tests ; et `.entry` dans les seuls fichiers de Wise (`F/wise/`, `R/reconciliation/wise/`), le mot étant trop courant ailleurs. Chacune est **sous `isolateName`**, ou figure dans une liste fermée d'exemptions, avec fichier, nombre et motif. Une exemption devenue inutile fait rougir aussi : `VatReturnDocumentsPanel.svelte` en est une, laissée au contributeur.
+1. **Rust**, `crates/kesh-api/tests/noms_de_fichiers_garde.rs`, sur le modèle de `debug_format_garde.rs` (`source_assainie`) : relève **tout** `.file_name()` de la production de `kesh-api` et le compare à une liste fermée, fichier et nombre. Deux exemptions écrites : `auto_backup.rs:341`, nom d'une sauvegarde de Kesh, et `vat_return_documents.rs:144`, laissé au contributeur. Chaque autre fichier de la liste doit nommer `nettoyer_le_nom` ou `nom_de_la_piece`. Même contrôle pour les noms d'entrée de zip : `.name()` dans `zip_read.rs` (`:175`, un site), et `entry_name` dans `wise_imports.rs`. Un site neuf ou disparu fait rougir. Hors relevé, les tests : `pre_upgrade_backup/tests.rs` (fichier de tests entier, exclu par son nom) et les modules `#[cfg(test)]` de `document_storage.rs`, `auto_backup.rs` et `bank_imports.rs`.
+2. **Front**, `frontend/src/lib/shared/noms-de-fichiers-inventory.test.ts` : par l'arbre syntaxique (comme `formulaires-inventory.test.ts`), relève chaque lecture de `originalFilename`, `fileName`, `existingFilename`, `filename`, `filenames`, `archive`, `movedTo` et `file.name`, hors tests ; et `.entry` dans les seuls fichiers de Wise (`F/wise/`, `R/reconciliation/wise/`), le mot étant trop courant ailleurs. Chacune est **sous `isolateName`**, ou figure dans une liste fermée d'exemptions, avec fichier, nombre et motif. Une exemption devenue inutile fait rougir aussi : `VatReturnDocumentsPanel.svelte` en est une, laissée au contributeur. Exemptions prévues dans `wise-labels.ts` : `stringsOf(details?.filenames)` et `const filename = … details.filename` (et `archive`, `existingFilename`) lisent le nom avant l'appel d'`isolateName` ; Vitest en est la preuve.
 
-Angles morts des gardes, à écrire en tête : nom recopié dans une variable d'un autre nom ; `field.file_name` passé comme fonction ; `.entry` hors de Wise.
+Angles morts des gardes, à écrire en tête : nom recopié dans une variable d'un autre nom ; `field.file_name` passé comme fonction ; `.entry` hors de Wise ; nom rendu par une fonction (`entryDocumentFileName`).
 
 **Test rouge.**
 - Rust, un cas par entrée, avec un nom dont la **vraie** extension est admise par l'entrée : `facture\u{202E}exe.pdf` au dossier d'import, `releve\u{202E}lmx.csv` ou `.xml` aux imports. Un `.exe` serait refusé avant d'être enregistré. Attendu : la valeur enregistrée ou rendue ne porte plus U+202E. Entrées : `bank_imports_e2e`, `paypal_import_e2e`, `stripe_import_e2e`, `wise_import_e2e` (fichier et entrée de zip), `inbox_import_e2e` (nom rendu, nom enregistré, fichier bien retiré du dossier).
@@ -106,7 +107,7 @@ Angles morts des gardes, à écrire en tête : nom recopié dans une variable d'
 - Vitest, un cas par domaine traité, avec un **ancien** nom rendu par l'API : le rendu **ne porte pas** U+202E et montre `facturefdp.exe`. L'attente « entre U+2068 et U+2069 » ne prouverait rien. Témoin : un nom ordinaire est rendu tel quel.
 - `download.test.ts` : l'attribut `download` d'un ancien nom ne porte plus U+202E.
 
-**Guide de l'API** : une phrase, au premier import décrit, et un renvoi ailleurs : « *Depuis la v0.32.0*, un nom de fichier est enregistré sans caractère de contrôle, invisible ou de sens d'écriture. »
+**Guide de l'API** : une phrase, au premier import décrit, et un renvoi ailleurs : « *Depuis la v0.32.0*, le nom d'un relevé importé ou d'un document fournisseur est enregistré sans caractère de contrôle, invisible ou de sens d'écriture. »
 
 **Manuel** : une seule fois, à `M/utilisateur/ecritures-comptables.tex`, sous *Pièces justificatives* (`:515+`), sauf si la règle y est déjà : « Kesh retire du nom d'une pièce jointe, d'un relevé importé et d'un document fournisseur les caractères invisibles et ceux qui changent le sens de lecture : ils ne peuvent plus servir à cacher sa vraie extension. » Renvoi depuis `import-bancaire.tex` et `factures-fournisseurs-et-paiements.tex:1206`.
 
@@ -122,9 +123,9 @@ Ne pas retirer ni renommer `FILENAME_MAX_BYTES` et `truncate_bytes` de `provider
 
 ## Critères d'acceptation
 
-1. Hors dépôt de TVA, aucun nom de fichier reçu n'est enregistré avec un caractère de contrôle, invisible ou de sens d'écriture ; un nom ordinaire est enregistré tel quel. Exception : le `?` qui remplace un contrôle dans le nom d'une entrée de zip.
+1. Hors dépôt de TVA, aucun nom de fichier reçu n'est enregistré avec un caractère de contrôle, invisible ou de sens d'écriture ; les lettres, accents, chiffres et la ponctuation d'un nom ordinaire sont inchangés (voir les angles morts). Exception : le `?` qui remplace un contrôle dans le nom d'une entrée de zip.
 2. Un nom vidé par le nettoyage prend le repli de son entrée.
-3. Un nom déjà enregistré avec U+202E s'affiche **et se télécharge** dans l'ordre de ses caractères, sans lui.
+3. Hors dépôt de TVA, un nom déjà enregistré avec U+202E s'affiche **et se télécharge** dans l'ordre de ses caractères, sans lui.
 4. Hors dépôt de TVA, tout nom de fichier affiché passe par `isolateName`, ou figure à la liste fermée d'exemptions ; les deux gardes rougissent sur un site neuf (prouvé par mutation, au Dev Agent Record).
 5. Aucun fichier ni texte de TVA n'est modifié.
 6. Le manuel et le guide de l'API disent la règle du § 1.
@@ -155,7 +156,7 @@ Ne pas retirer ni renommer `FILENAME_MAX_BYTES` et `truncate_bytes` de `provider
 
 ## Notes de version (à reprendre au CHANGELOG)
 
-- Pièces jointes, relevés importés et documents fournisseurs : les caractères invisibles et ceux qui changent le sens de lecture sont retirés du nom, qui ne peut plus cacher ainsi sa vraie extension. Les anciens noms s'affichent et se téléchargent sans eux.
+- Pièces jointes, relevés importés et documents fournisseurs : les caractères invisibles et ceux qui changent le sens de lecture sont retirés du nom, qui ne peut plus cacher ainsi sa vraie extension. Les anciens noms s'affichent et se téléchargent sans ceux qui changent le sens de lecture.
 
 ## Angles morts assumés
 
@@ -164,6 +165,9 @@ Ne pas retirer ni renommer `FILENAME_MAX_BYTES` et `truncate_bytes` de `provider
 - § 1 : à l'écran, seuls les contrôles de direction sont retirés d'un ancien nom ; un caractère de largeur nulle y reste, sans rien cacher.
 - § 1 : deux fichiers du dossier d'import qui ne diffèrent que par des caractères invisibles ont le même nom au rapport.
 - § 1 : `movedTo` rend le nom réel, nettoyé à l'écran : dans `failed/`, le fichier porte encore le caractère retiré.
+
+- § 1 : à l'enregistrement, `is_hidden_in_line` retire aussi U+FE0F et U+200D (« ⚠️ » devient « ⚠ ») et U+200C, employé en persan ; `/` et `\` deviennent `_`. Le nom reste lisible.
+- § 1 : un fichier du dossier d'import dont le nom se réduit à une extension (`.pdf`) est nommé `piece.pdf` au rapport, nom absent du dossier ; pour un fichier non traité, aucun `movedTo` ne donne le vrai.
 
 ## Questions au Project Lead
 
@@ -178,3 +182,4 @@ Aucune.
 - 2026-12-28 : fiche rédigée, puis coupée de la 120-7 ; #2287 ajoutée ; #2284 traitée en premier, comme un P1.
 - 2026-12-28 : validation P1 (Sonnet), 0/1/3/8, remédiée. H1 : `isolateName` retire les contrôles de direction ; le téléchargement aussi, ajouté ici. M1 : `nettoyer_le_nom` et repli par entrée. M3 : #2283, #2285 et #2317 sortent vers la 120-7c, avec M2 et L3 à L7. L1, L2 : montage des tests, périmètre des gardes. L8 (tableau de l'epic) : hors de la fiche.
 - 2026-12-28 : la TVA sort du périmètre (consigne du Project Lead) : #2287 et la part de #2284 qui touche le dépôt de TVA vont à « Hors périmètre ». **#2284 ne peut donc pas se fermer entièrement avec cette story** : la part de la TVA est à suivre à part.
+- 2026-12-28 : validation P2 (Opus), 0/0/0/7, validation terminée. Étape 0 du développement : les sept LOW sont reportés. L1 : critère 3 et phrase du guide bornés hors TVA. L2 : quatre noms accessibles ajoutés à l'inventaire. L3 : critère 1 précisé, exceptions aux angles morts. L4 : note de version bornée au sens de lecture. L5 : exemptions de Wise écrites. L6 : fichiers de tests exclus de la garde Rust. L7 : nom réduit à son extension, aux angles morts.
