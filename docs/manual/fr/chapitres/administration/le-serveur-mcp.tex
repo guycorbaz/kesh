@@ -125,7 +125,7 @@ L'écran \emph{Serveur MCP} porte les réglages du serveur pour votre société.
     \item La phrase sous \emph{Serveur activé} dit l'état enregistré. Tant que la case en diffère, l'écran ajoute «~Modification non enregistrée~: le serveur sera activé à l'enregistrement.~» ou «~\ldots désactivé à l'enregistrement.~». % R2307
     \item Le filtre d'adresse est activé par défaut. Il admet la machine de Kesh et les réseaux privés (\S\ref{sec:mcp-filtre}). % R2308
     \item \emph{Enregistrer} remplace tous les réglages à la fois. % R2307
-    \item Kesh enregistre chaque entrée sous une forme unique, que l'écran affiche ensuite. \texttt{192.168.1.10} devient \texttt{192.168.1.10/32}, et un doublon disparaît. % R2307
+    \item Kesh enregistre chaque entrée sous une forme unique, que l'écran affiche ensuite. L'adresse \texttt{192.168.1.10} devient ainsi \texttt{192.168.1.10/32}. Un doublon disparaît. % R2307
     \item Désactivé, le serveur répond comme une adresse que Kesh ne connaît pas. % R2309
     \item L'adresse est exactement \keshpath{/mcp}, sans barre finale. Avec \keshpath{/mcp/}, un navigateur reçoit la page de Kesh et un client MCP un refus \texttt{405}. % R2309
     \item L'écran affiche l'adresse que voit votre navigateur. Derrière un mandataire (proxy inversé), un agent du réseau local peut devoir en employer une autre. % R2309
@@ -149,7 +149,7 @@ Un refus n'enregistre rien, pas même les autres réglages. % R2307
 
 \keshconcept
 
-Les réglages du serveur tiennent dans une ligne de la table \texttt{mcp\_server\_settings}. Une commande SQL ou une sauvegarde modifiée à la main peut y laisser une valeur que l'écran ne corrige pas. L'écran dit alors que les réglages n'ont pas pu être lus, ou refuse chaque enregistrement.
+Les réglages du serveur sont une ligne de la table \texttt{mcp\_server\_\allowbreak settings}. Une commande SQL ou une sauvegarde modifiée à la main peut y laisser une valeur que l'écran ne corrige pas. L'écran dit alors que les réglages n'ont pas pu être lus, ou refuse chaque enregistrement.
 
 \keshmiseenoeuvre
 
@@ -213,6 +213,8 @@ Pour créer une clé~:
 Pour révoquer une clé, cliquez sur \emph{Révoquer} sur sa ligne, puis sur \emph{Révoquer définitivement}.
 
 \keshregles
+
+Une clé a cinq portées possibles~:
 
 \noindent\begin{tabularx}{\linewidth}{lX}
     \toprule
@@ -315,7 +317,7 @@ Derrière un mandataire~:
 \begin{itemize}
     \item Kesh ne lit \texttt{X-Forwarded-For} que s'il vient d'un mandataire déclaré. Il le lit de droite à gauche et retient la première adresse qui n'est pas un mandataire déclaré. % R2326
     \item Si un mandataire déclaré transmet une entrée qui n'est pas une adresse IP, le filtre refuse le client. % R2326
-    \item Kesh ne lit jamais \texttt{Forwarded} ni \texttt{X-Real-IP}. Votre mandataire doit donc poser \texttt{X-Forwarded-For}, comme le fait l'exemple Nginx (\S\ref{sec:reverse-proxy}). % R2326
+    \item Kesh ne lit jamais \texttt{Forwarded} ni \texttt{X-Real-IP}. Votre mandataire doit donc poser l'en-tête \texttt{X-Forwarded-\allowbreak For}, comme l'exemple Nginx (\S\ref{sec:reverse-proxy}). % R2326
     \item \keshAttention\ Un mandataire non déclaré a souvent une adresse privée, admise par défaut. Le filtre admet alors tous ses clients~: déclarez le mandataire. % R2329
     \item Un port publié par Docker peut montrer à Kesh la passerelle, \texttt{172.17.0.1}, au lieu du client. \keshAttention\ Ne déclarez jamais comme mandataire une adresse par laquelle passent tous les clients, comme cette passerelle. % R2329
     \item L'adresse d'un conteneur peut changer quand Docker le recrée. Si votre mandataire est un conteneur, contrôlez l'entrée déclarée après chaque recréation. % R2329
@@ -376,7 +378,7 @@ Cherchez dans le tableau l'outil dont l'agent a besoin, puis créez une clé qui
 % R2334
 \begin{xltabular}{\linewidth}{@{}ll>{\raggedright\arraybackslash}X@{}}
     \toprule
-    \keshtableheader{Outil} & \keshtableheader{Portée} & \keshtableheader{Ce qu'il lit} \\
+    \keshtableheader{Outil} & \keshtableheader{Portée} & \leavevmode\keshtableheader{Ce qu'il lit} \\
     \midrule
     \endhead
     % matrice-mcp:debut
@@ -446,13 +448,13 @@ Sans la portée \texttt{contacts:read}, Kesh masque trois coordonnées dans les 
 
 \keshmiseenoeuvre
 
-Pour qu'un agent lise les factures sans ces coordonnées, donnez-lui \texttt{invoices:read} sans \texttt{contacts:read}.
+Pour qu'un agent lise les factures sans ces coordonnées, créez sa clé avec la portée \texttt{invoices:read}, sans \texttt{contacts:read}.
 
 \keshregles
 
 \begin{itemize}
     \item Kesh masque l'IBAN et le QR-IBAN du créancier d'une facture fournisseur, et l'adresse e-mail d'envoi d'une facture client. % R2338
-    \item À leur place, l'agent lit «~(masqué~: portée contacts:read requise)~», que la valeur existe ou non. % R2338
+    \item À leur place, l'agent lit \texttt{(masqué : portée contacts:read requise)}, que la valeur existe ou non. % R2338
     \item Le nom des clients et des fournisseurs n'est pas masqué. Il figure dans les factures. % R2338
     \item Kesh écrit aussi ce nom dans des libellés d'écritures, lisibles sous \texttt{books:read}~: achats, règlements, avoirs, rapprochements. Les ventes le portent si le modèle de libellé contient \texttt{\{CONTACT\_NAME\}}. % R2338
     \item \keshAttention\ Les textes libres ne sont pas masqués. Un IBAN saisi dans un libellé part sous \texttt{books:read} ou \texttt{invoices:read}. % R2338
@@ -488,6 +490,8 @@ Un \textbf{envoi} est une réponse que Kesh retient jusqu'à votre décision. So
 \end{keshetapes}
 
 \keshregles
+
+Trois gestes décident d'un envoi~:
 
 \noindent\begin{tabularx}{\linewidth}{lX}
     \toprule
@@ -534,6 +538,8 @@ Un envoi a une durée, une taille et un contenu bornés. La validation a aussi s
 Si l'agent annonce que trop d'envois attendent, validez ou refusez ceux de la liste. S'il annonce un résultat trop volumineux, demandez-lui une période plus courte ou moins de lignes.
 
 \keshregles
+
+Trois bornes valent pour chaque envoi~:
 
 \noindent\begin{tabularx}{\linewidth}{lX}
     \toprule
@@ -585,7 +591,7 @@ Ce que la validation ne couvre pas~:
 
 \keshconcept
 
-Un prompt est une consigne toute faite que l'utilisateur choisit dans le programme de son agent. Kesh en installe deux, en français~: \texttt{kesh-assistant} et \texttt{kesh-developpement}. Ce sont les prompts \textbf{standard}. Vous pouvez les personnaliser, en écrire d'autres et les retirer. Chaque modification crée une version, et l'historique les garde toutes.
+Un prompt est une consigne toute faite que l'utilisateur choisit dans le programme de son agent. Kesh installe deux prompts \textbf{standard}, en français. Vous pouvez les personnaliser, en écrire d'autres et les retirer. Chaque modification crée une version, et l'historique les garde toutes.
 
 \keshmiseenoeuvre
 
@@ -621,6 +627,7 @@ Pour cesser de servir un prompt, cliquez sur \emph{Retirer ce prompt}, puis conf
 Les prompts standard~:
 
 \begin{itemize}
+    \item \texttt{kesh-assistant} aide l'agent à lire votre comptabilité. \texttt{kesh-developpement} sert à ceux qui développent Kesh. % R2354
     \item Un prompt standard suit les versions de Kesh~: il prend le texte de la version installée au démarrage. % R2354
     \item Une version que vous écrivez, ou un retrait, le rend \emph{Personnalisé}. Il ne suit plus les versions de Kesh. % R2354
     \item \emph{Revenir au texte standard} montre d'abord le texte de cette version de Kesh, puis en fait une nouvelle version. Le prompt suit de nouveau les versions de Kesh, et vos versions restent à l'historique. % R2355
