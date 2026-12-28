@@ -149,7 +149,7 @@ Le fichier a dix colonnes. \emph{Auteur}, \emph{Action} et \emph{Type d'entité}
 
 \begin{keshrefus}
     un export de plus de 10~000 lignes, par un message qui commence par «~Trop de résultats~» & un fichier coupé sans le dire tromperait son lecteur & réduisez la période, ou choisissez une action ou un type \\ % R021
-    une période inversée, par le message «~dateFrom doit être inférieur ou égal à dateTo~» & aucune entrée ne peut y entrer & corrigez les dates~: \texttt{dateFrom} désigne \emph{Du}, \texttt{dateTo} désigne \emph{Au} \\ % R022
+    une période inversée, où la date \emph{Du} suit la date \emph{Au}, par un message qui nomme les deux dates & aucune entrée ne peut y entrer & corrigez l'une des deux dates (\S\ref{sec:tracabilite-consulter}) \\ % R022
 \end{keshrefus}
 
 \begin{itemize}
@@ -210,7 +210,7 @@ Le journal garde la trace des changements de mot de passe et des sessions fermé
 
 \keshmiseenoeuvre
 
-Kesh inscrit ces entrées seul. Si «~Vol de jeton détecté, sessions révoquées~» apparaît sans cause connue, le titulaire du compte ou l'administrateur change le mot de passe (\S\ref{sec:retrouver-mot-de-passe}).
+Kesh inscrit ces entrées seul. Si «~Jeton de session réutilisé, sessions fermées~» apparaît sans cause connue, le titulaire du compte ou l'administrateur change le mot de passe (\S\ref{sec:retrouver-mot-de-passe}).
 
 \Needspace{10\baselineskip}
 \keshregles
@@ -234,10 +234,10 @@ Kesh inscrit ces entrées seul. Si «~Vol de jeton détecté, sessions révoqué
 \begin{itemize}
     \item Une demande par nom d'utilisateur s'inscrit même si le compte est désactivé ou n'a pas d'adresse e-mail.
     \item Une demande par e-mail ne s'inscrit que si un seul compte actif porte cette adresse.
-    \item Kesh prolonge une session avec un code à usage unique, sans rien vous demander. «~Vol de jeton détecté, sessions révoquées~» dit qu'un code déjà utilisé a servi de nouveau. % R030
+    \item Kesh prolonge une session avec un code à usage unique, sans rien vous demander. «~Jeton de session réutilisé, sessions fermées~» dit qu'un code déjà utilisé a servi de nouveau. % R030
     \item Kesh ferme alors toutes les sessions du compte. Le détail en donne le nombre.
     \item L'auteur affiché est le titulaire du compte. Kesh ne connaît pas l'auteur réel.
-    \item Ce n'est pas toujours un vol. Une coupure du réseau ou une mise en veille peut suffire.
+    \item Un jeton réutilisé ne veut pas toujours dire un vol~: une coupure du réseau ou une mise en veille peut suffire.
     \item Si aucune session n'était ouverte, Kesh n'inscrit rien.
     \item Si l'écriture de cette entrée échoue, les sessions restent fermées. Seul le journal technique du serveur en garde alors la trace. % R031
 \end{itemize}

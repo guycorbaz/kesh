@@ -47,6 +47,10 @@ vi.mock('$lib/features/onboarding/onboarding.api', () => ({
 vi.mock('$lib/features/accounts/accounts.api', () => ({
 	fetchAccounts: () => fetchAccountsMock(),
 }));
+// Story 119-2 (#1004) — l'étape lit le compte principal enregistré : ici, aucun.
+vi.mock('$lib/features/settings/settings.api', () => ({
+	fetchCompanyCurrent: vi.fn(async () => ({ bankAccounts: [] })),
+}));
 vi.mock('$lib/shared/utils/i18n.svelte', () => ({
 	i18nMsg: i18nMsgMock,
 	loadI18nMessages: vi.fn(),
@@ -248,6 +252,23 @@ describe('étape bancaire de l’assistant — pendant le chargement de la liste
 		livrer();
 		await waitFor(() => expect(bouton.disabled).toBe(false));
 		await waitFor(() => expect(select().selectedOptions[0]?.textContent).toContain('1020'));
+		unmount();
+	});
+
+	it('dit pourquoi l’envoi attend pendant le chargement ; « Configurer plus tard » reste actif (Story 119-2, #1006)', async () => {
+		const livrer = listeEnAttente();
+		await atBankStep();
+		const { unmount } = render(Page);
+		await waitFor(() => expect(fetchAccountsMock).toHaveBeenCalled());
+		const avis = () => document.querySelector('[data-testid="onboarding-bank-loading"]');
+		expect(avis()?.getAttribute('role')).toBe('status');
+		expect(avis()?.textContent?.trim()).toBe(
+			'Chargement des comptes… Vous pourrez enregistrer dans un instant.'
+		);
+		const plusTard = document.querySelector('[data-testid="onboarding-skip-bank"]') as HTMLButtonElement;
+		expect(plusTard.disabled).toBe(false);
+		livrer();
+		await waitFor(() => expect(avis()).toBeNull());
 		unmount();
 	});
 

@@ -33,6 +33,7 @@ Pour corriger un compte, cliquez sur \emph{Modifier} dans sa ligne. Pour changer
     \item \emph{Délier} retire le lien. Lier ou délier ne passe aucune écriture. % R006
     \item Les cases \emph{Compte PayPal}, \emph{Compte Wise} et \emph{Compte Stripe} créent un compte de prestataire, avec ses propres règles (\S\ref{sec:comptes-prestataires}). % R007
     \item Un compte ajouté à l'assistant de démarrage se modifie ici. % R008
+    \item Si la réponse du serveur se perd à la création, Kesh relit la liste et vous avertit~: le compte a peut-être été créé. Votre saisie reste à l'écran. Vérifiez la liste avant de recommencer, ou rechargez la page si Kesh n'a pas pu la relire. Kesh n'interdit pas deux comptes au même IBAN~: un second clic peut en créer un second.
 \end{itemize}
 
 \begin{keshrefus}
@@ -450,9 +451,9 @@ Quelqu'un peut modifier un compte pendant que vous le corrigez. Kesh refuse alor
     \item Si la relecture échoue, votre saisie reste à l'écran. Rechargez la page. % R127
     \item Le compte lié s'affiche par son numéro et son nom, le compte principal par «~oui~» ou «~non~». % R121
     \item Pour un compte PayPal, Wise ou Stripe, l'avis peut compter un QR-IBAN que le formulaire n'affiche pas. % R122
-    \item «~Le compte visé n'est plus affiché~»~: le compte a été archivé, clos ou masqué. Kesh a fermé l'action en cours. Un formulaire de création reste ouvert. % R123
+    \item «~Le compte visé n'est plus affiché~»~: le compte a été archivé, clos ou masqué. Kesh a fermé l'action en cours, solde d'ouverture compris. Un formulaire de création reste ouvert. % R123
     \item À l'archivage, à la clôture et à la réouverture, Kesh relit la liste et laisse son message. Cliquez de nouveau pour confirmer. % R124
-    \item Le formulaire \emph{Lier au plan comptable} ne se relit pas~: rechargez la page. % R125
+    \item \emph{Lier} et \emph{Délier} relisent aussi le compte. La liste revient au lien enregistré. Refaites un choix non enregistré, puis recommencez. % R125
     \item Les autres refus gardent leur message, sans relecture. % R126
 \end{itemize}
 

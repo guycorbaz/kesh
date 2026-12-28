@@ -68,25 +68,25 @@ attendu() {
 }
 
 # --- Les cas qui filtrent --------------------------------------------------------
-d=$(depot); ecrire "$d" _bmad-output/a.md
+d=$(depot); ecrire "$d" _bmad-output/implementation-artifacts/a.md
 attendu "un artefact seul" false "$(lancer "$d" pull_request)"
 
-d=$(depot); ecrire "$d" "_bmad-output/nom à espace.md" "_bmad-output/accentué é.md"
-attendu "noms à espace et accentué sous _bmad-output/" false "$(lancer "$d" pull_request)"
+d=$(depot); ecrire "$d" "_bmad-output/implementation-artifacts/nom à espace.md" "_bmad-output/implementation-artifacts/accentué é.md"
+attendu "noms à espace et accentué sous _bmad-output/implementation-artifacts/" false "$(lancer "$d" pull_request)"
 
-d=$(depot); ecrire "$d" "_bmad-output/sous/dossier/b.yaml" _bmad-output/a.md
+d=$(depot); ecrire "$d" "_bmad-output/implementation-artifacts/sous/dossier/b.yaml" _bmad-output/implementation-artifacts/a.md
 attendu "plusieurs artefacts, sous-dossier compris" false "$(lancer "$d" pull_request)"
 
 # Une fusion de `main` dans la branche n'entre pas au diff : trois points.
 d=$(depot)
 g -C "$d" checkout -qb travail
-ecrire "$d" _bmad-output/a.md
+ecrire "$d" _bmad-output/implementation-artifacts/a.md
 g -C "$d" checkout -q main
 ecrire "$d" crates/y.rs
 g -C "$d" tag -f base >/dev/null
 g -C "$d" checkout -q travail
 g -C "$d" merge -q --no-edit main
-ecrire "$d" _bmad-output/c.md
+ecrire "$d" _bmad-output/implementation-artifacts/c.md
 attendu "fusion de main dans la branche : la PR n'apporte que des artefacts" false "$(lancer "$d" pull_request)"
 
 # `main` avance APRÈS la dernière fusion, et `base` est sa pointe : seul `base...tête` (la base
@@ -94,19 +94,45 @@ attendu "fusion de main dans la branche : la PR n'apporte que des artefacts" fal
 # branche. C'est le cas qui distingue les trois points des deux (E-3 de la revue P1).
 d=$(depot)
 g -C "$d" checkout -qb travail
-ecrire "$d" _bmad-output/a.md
+ecrire "$d" _bmad-output/implementation-artifacts/a.md
 g -C "$d" checkout -q main
 ecrire "$d" crates/z.rs
 g -C "$d" tag -f base >/dev/null
 g -C "$d" checkout -q travail
-ecrire "$d" _bmad-output/b.md
+ecrire "$d" _bmad-output/implementation-artifacts/b.md
 attendu "main avancée après la branche : trois points" false "$(lancer "$d" pull_request)"
 
+# --- Les artefacts qu'une garde de `textes_coherents.rs` lit (#2221) -----------------
+# Le chemin de station d'un contributeur, assemblé : ce fichier ne porte pas le motif.
+CHEMIN_DE_STATION="/ho""me/b"
+
+d=$(depot); ecrire "$d" _bmad-output/implementation-artifacts/a.md
+attendu "un artefact de réalisation, sans chemin de station" false "$(lancer "$d" pull_request)"
+
+d=$(depot); mkdir -p "$d/_bmad-output/implementation-artifacts"
+echo "journal : ${CHEMIN_DE_STATION}xyz/kesh" > "$d/_bmad-output/implementation-artifacts/a.md"
+g -C "$d" add -A; g -C "$d" commit -qm travail
+attendu "un chemin de station dans un artefact de la PR" true "$(lancer "$d" pull_request)"
+
+# Déjà à la base : la garde lit tout l'arbre, elle rougirait aussi à cette PR.
+g -C "$d" tag -f base >/dev/null
+ecrire "$d" _bmad-output/implementation-artifacts/b.md
+attendu "un chemin de station déjà présent à la base" true "$(lancer "$d" pull_request)"
+
+d=$(depot); ecrire "$d" _bmad-output/planning-artifacts/epic-1.md
+attendu "un fichier d'epic seul" true "$(lancer "$d" pull_request)"
+
+# Seul `implementation-artifacts/` se saute : la garde des noms lit tout le reste du dossier.
+for f in _bmad-output/a.md _bmad-output/test-artifacts/a.md _bmad-output/implementation-artifacts-bis/a.md; do
+  d=$(depot); ecrire "$d" "$f"
+  attendu "hors d'implementation-artifacts/ : $f" true "$(lancer "$d" pull_request)"
+done
+
 # --- Les cas qui ne filtrent pas -------------------------------------------------
-d=$(depot); ecrire "$d" _bmad-output/a.md
+d=$(depot); ecrire "$d" _bmad-output/implementation-artifacts/a.md
 attendu "push, même diff" true "$(lancer "$d" push)"
 
-d=$(depot); ecrire "$d" _bmad-output/a.md crates/y.rs
+d=$(depot); ecrire "$d" _bmad-output/implementation-artifacts/a.md crates/y.rs
 attendu "un artefact et du code" true "$(lancer "$d" pull_request)"
 
 d=$(depot); ecrire "$d" _bmad-output-bis/a.md
@@ -127,28 +153,28 @@ attendu "le workflow" true "$(lancer "$d" pull_request)"
 d=$(depot); ecrire "$d" "docs/accentué é.md"
 attendu "nom accentué hors du dossier" true "$(lancer "$d" pull_request)"
 
-d=$(depot); mkdir -p "$d/_bmad-output"; g -C "$d" mv crates/x.rs _bmad-output/x.rs; g -C "$d" commit -qm renomme
-attendu "renommage de crates/ vers _bmad-output/" true "$(lancer "$d" pull_request)"
+d=$(depot); mkdir -p "$d/_bmad-output/implementation-artifacts"; g -C "$d" mv crates/x.rs _bmad-output/implementation-artifacts/x.rs; g -C "$d" commit -qm renomme
+attendu "renommage de crates/ vers _bmad-output/implementation-artifacts/" true "$(lancer "$d" pull_request)"
 
-d=$(depot); ecrire "$d" _bmad-output/x.md
+d=$(depot); ecrire "$d" _bmad-output/implementation-artifacts/x.md
 g -C "$d" tag -f base >/dev/null
-g -C "$d" mv _bmad-output/x.md crates/x.md; g -C "$d" commit -qm renomme
-attendu "renommage de _bmad-output/ vers crates/" true "$(lancer "$d" pull_request)"
+g -C "$d" mv _bmad-output/implementation-artifacts/x.md crates/x.md; g -C "$d" commit -qm renomme
+attendu "renommage de _bmad-output/implementation-artifacts/ vers crates/" true "$(lancer "$d" pull_request)"
 
 d=$(depot)
 attendu "diff vide" true "$(lancer "$d" pull_request)"
 
 # Avec un artefact, pour que le diff ne soit pas vide : seule la suppression le rend « hors ».
-d=$(depot); g -C "$d" rm -q crates/x.rs; ecrire "$d" _bmad-output/a.md
+d=$(depot); g -C "$d" rm -q crates/x.rs; ecrire "$d" _bmad-output/implementation-artifacts/a.md
 attendu "un fichier supprimé, avec un artefact" true "$(lancer "$d" pull_request)"
 
 # Un nom SOUS le dossier, dont la seconde ligne serait hors du dossier : une lecture par
 # lignes, ou une sortie sans `-z`, le jugerait hors du périmètre.
-d=$(depot); ecrire "$d" "_bmad-output/a
+d=$(depot); ecrire "$d" "_bmad-output/implementation-artifacts/a
 crates/b"
 attendu "un nom à retour à la ligne, sous le dossier" false "$(lancer "$d" pull_request)"
 
-d=$(depot); ecrire "$d" _bmad-output/a.md
+d=$(depot); ecrire "$d" _bmad-output/implementation-artifacts/a.md
 attendu "arguments manquants" true "$(cd "$d" && bash "$SCRIPT" pull_request 2>/dev/null)"
 attendu "aucun argument" true "$(cd "$d" && bash "$SCRIPT" 2>/dev/null)"
 attendu "base vide" true "$(cd "$d" && bash "$SCRIPT" pull_request "" HEAD 2>/dev/null)"
@@ -159,15 +185,15 @@ attendu "SHA inconnu" true "$(cd "$d" && bash "$SCRIPT" pull_request 01234567890
 d=$(depot)
 g -C "$d" checkout -q --orphan orpheline
 g -C "$d" rm -rfq .
-ecrire "$d" _bmad-output/a.md
+ecrire "$d" _bmad-output/implementation-artifacts/a.md
 attendu "branche orpheline" true "$(lancer "$d" pull_request)"
 
 # `git` factice : rend un nom d'artefact, puis échoue.
-d=$(depot); ecrire "$d" _bmad-output/a.md
+d=$(depot); ecrire "$d" _bmad-output/implementation-artifacts/a.md
 mkdir -p "$WORK/git-factice"
 cat > "$WORK/git-factice/git" <<'FACTICE'
 #!/usr/bin/env bash
-printf '_bmad-output/a.md\0'
+printf '_bmad-output/implementation-artifacts/a.md\0'
 exit 1
 FACTICE
 chmod +x "$WORK/git-factice/git"
@@ -175,11 +201,13 @@ attendu "git qui rend un artefact puis sort en 1" true \
   "$(cd "$d" && PATH="$WORK/git-factice:$PATH" bash "$SCRIPT" pull_request aaa bbb 2>/dev/null)"
 
 # E-4, E-5 : une sortie qui ne finit pas par NUL est une sortie incomplète, et le dernier nom,
-# sans terminateur, se lit quand même : ni l'un ni l'autre ne retombe sur `false`.
+# sans terminateur, se lit quand même : ni l'un ni l'autre ne retombe sur `false`. Le factice
+# rend 1 à `grep` (« absent ») : 0 se lirait « chemin de station trouvé » et masquerait le cas.
 mkdir -p "$WORK/git-tronque"
 cat > "$WORK/git-tronque/git" <<'FACTICE'
 #!/usr/bin/env bash
-printf '_bmad-output/a.md\0_bmad-output/b.md'
+[ "$1" = grep ] && exit 1
+printf '_bmad-output/implementation-artifacts/a.md\0_bmad-output/implementation-artifacts/b.md'
 exit 0
 FACTICE
 chmod +x "$WORK/git-tronque/git"
@@ -187,14 +215,27 @@ attendu "sortie de git sans NUL final : incomplète" true \
   "$(cd "$d" && PATH="$WORK/git-tronque:$PATH" bash "$SCRIPT" pull_request aaa bbb 2>/dev/null)"
 cat > "$WORK/git-tronque/git" <<'FACTICE'
 #!/usr/bin/env bash
-printf '_bmad-output/a.md\0crates/x.rs'
+[ "$1" = grep ] && exit 1
+printf '_bmad-output/implementation-artifacts/a.md\0crates/x.rs'
 exit 0
 FACTICE
 attendu "le dernier nom sans NUL est lu" true \
   "$(cd "$d" && PATH="$WORK/git-tronque:$PATH" bash "$SCRIPT" pull_request aaa bbb 2>/dev/null)"
 
+# Le contrôle du chemin de station échoue (code 2) : une erreur n'est pas une absence.
+mkdir -p "$WORK/git-grep-en-echec"
+cat > "$WORK/git-grep-en-echec/git" <<'FACTICE'
+#!/usr/bin/env bash
+[ "$1" = grep ] && exit 2
+printf '_bmad-output/implementation-artifacts/a.md\0'
+exit 0
+FACTICE
+chmod +x "$WORK/git-grep-en-echec/git"
+attendu "git grep en échec" true \
+  "$(cd "$d" && PATH="$WORK/git-grep-en-echec:$PATH" bash "$SCRIPT" pull_request aaa bbb 2>/dev/null)"
+
 # Le script n'écrit qu'une ligne sur sa sortie, et le motif ailleurs.
-d=$(depot); ecrire "$d" _bmad-output/a.md
+d=$(depot); ecrire "$d" _bmad-output/implementation-artifacts/a.md
 echo "  une seule ligne sur la sortie, motif sur la sortie d'erreur"
 n=$(lancer "$d" pull_request | wc -l)
 [ "$n" -eq 1 ] && ok "une ligne" || fail "$n lignes"

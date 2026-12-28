@@ -356,7 +356,9 @@ describe('page des comptes bancaires — échec imprévu d’une écriture (Stor
 		await fireEvent.input(el, { target: { value } });
 	}
 
-	it('B2 — création rejetée hors ApiError → le générique dans le formulaire', async () => {
+	// Story 119-2 (#1359) — un rejet qui n'est pas une `ApiError` laisse l'issue inconnue : l'avis
+	// remplace le message générique (détail dans `bank-accounts-create-unknown-page.test.ts`).
+	it('B2 — création rejetée hors ApiError → l’avis d’issue inconnue, sans le texte de l’exception', async () => {
 		createBankAccountMock.mockRejectedValue(new Error('boom'));
 		const r = render(Page);
 		await fireEvent.click(await r.findByTestId('create-bank-account-button'));
@@ -364,9 +366,10 @@ describe('page des comptes bancaires — échec imprévu d’une écriture (Stor
 		await fill(await r.findByTestId('form-iban'), 'CH3908704016075473007');
 		await fireEvent.click(await r.findByTestId('form-submit'));
 		await waitFor(() => expect(createBankAccountMock).toHaveBeenCalledTimes(1));
-		const erreur = await r.findByTestId('form-error');
-		expect(erreur.textContent).toBe('Erreur inattendue.');
-		expect(erreur.textContent).not.toContain('boom');
+		const avis = await r.findByTestId('form-create-unknown');
+		expect(avis.textContent).toContain('le compte a peut-être été créé');
+		expect(avis.textContent).not.toContain('boom');
+		expect(r.queryByTestId('form-error')).toBeNull();
 	});
 
 	it('B3 — modification rejetée hors ApiError → le générique dans le formulaire', async () => {

@@ -23,7 +23,7 @@ use axum::Router;
 use axum::http::StatusCode;
 use kesh_api::mcp::Registre;
 use kesh_api::mcp::textes::*;
-use kesh_api::services::acces::{ContexteAcces, Portee};
+use kesh_api::services::acces::{ContexteAcces, IdentiteCleMcp, Portee};
 use kesh_api::services::cles_mcp::authentifier;
 use kesh_api::services::poignees::{EcriturePrompts, Lecture, LecturePrompts, Trace};
 use kesh_api::services::prompts_mcp::{self, ErreurPrompts, RefusProposition, marque_agent};
@@ -294,7 +294,14 @@ fn liste_du_catalogue(cat: &Catalogue) -> Value {
 }
 
 fn acces(c: i64, u: i64, portees: &[Portee]) -> ContexteAcces {
-    ContexteAcces::mcp(c, u, 1, portees.iter().copied().collect::<BTreeSet<_>>())
+    ContexteAcces::mcp(
+        IdentiteCleMcp {
+            company_id: c,
+            user_id: u,
+            cle_id: 1,
+        },
+        portees.iter().copied().collect::<BTreeSet<_>>(),
+    )
 }
 
 // ---------------------------------------------------------------------------

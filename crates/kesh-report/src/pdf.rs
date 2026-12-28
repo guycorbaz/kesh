@@ -5317,8 +5317,8 @@ mod tests {
         assert_eq!(format_swiss_amount(dec!(-1234567.505)), "-1'234'567.51");
     }
 
-    /// Prouve le **formateur** seul : le rendement arrive déjà arrondi au pair
-    /// de `project_report.rs` (`round_dp(2)`, #1442).
+    /// Prouve le **formateur** seul : le rendement arrive déjà arrondi à deux
+    /// décimales de `project_report.rs` (arrondi commercial, #1442).
     #[test]
     fn format_rendement_arrondit() {
         assert_eq!(format_rendement(Some(dec!(12.345))), "12.35%");

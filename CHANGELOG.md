@@ -2,9 +2,130 @@
 
 Toutes les évolutions notables de **Kesh** sont consignées dans ce fichier.
 
-Le format suit la convention [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et la numérotation respecte [Semantic Versioning](https://semver.org/lang/fr/).
+**Kesh est en développement actif. Avant chaque mise à jour, lisez impérativement les notes de toutes les versions que vous franchissez, puis faites une sauvegarde complète.**
+
+Le format suit la convention [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et la numérotation suit la règle écrite en fin de fichier (*Conventions de versionnage*).
 
 Le contenu est rédigé en français à destination des **fiduciaires, PME, indépendants et associations** suisses qui utilisent Kesh. Pour le détail technique commit-par-commit, consulter [l'historique Git](https://github.com/guycorbaz/kesh/commits/main) du projet.
+
+---
+
+## [0.31.0] — 2026-12-28
+
+**Des bugs corrigés, et un contact archivé se réactive.** **Aucune migration.** Le deuxième chiffre monte parce que l'API refuse des appels acceptés jusqu'ici (⚠️ ci-dessous) : si une intégration s'en sert, lisez cet avis avant la mise à jour. Remplacer l'image suffit, sans nouveau compose ni nouvelle variable de `.env`. Retour possible à la 0.30.0 en remettant l'image précédente.
+
+⚠️ **Pour les intégrateurs de l'API : des appels jusqu'ici acceptés sont refusés ou rendus autrement.**
+
+- **Factures des fournisseurs** : le numéro du fournisseur se compare aussi sans caractères invisibles. Les tirets typographiques, les signes pleine chasse et les accents décomposés valent leur forme ordinaire. Un numéro qui ne différait que par là rend `409 SUPPLIER_INVOICE_DUPLICATE`. Un numéro fait seulement de caractères invisibles vaut absent, ce qui peut rendre `409 SUPPLIER_INVOICE_PROBABLE_DUPLICATE`.
+- **Contacts et personnes de contact** : un nom fait seulement de caractères cachés rend `400 VALIDATION_ERROR`. Les accents décomposés d'un nom ou d'une adresse sont désormais enregistrés composés (NFC), et rendus ainsi ; une ancienne fiche l'est à son prochain enregistrement.
+- **Rappels en lot** : une facture dont le rappel n'est pas encore dû revient dans `failed[]` avec `REMINDER_NOT_DUE_YET`.
+- **Rendu autrement** : `rendementPct` (rendement par compte analytique) est arrondi commercialement (#1442) ; le libellé d'une écriture de réévaluation d'un compte soldé en devise dit « (réalisé) » (#1487).
+- Ajout : `PUT /api/v1/contacts/{id}/reactivate`.
+
+### Ajouté
+
+- **Un contact archivé se réactive** (#2304). Dans le carnet d'adresses, cochez *Inclure archivés*, puis cliquez sur *Réactiver*. Kesh refuse si un contact actif porte son numéro de client, et nomme ce contact.
+
+### Corrigé
+
+**Réponses perdues et envois**
+
+- Rappels : quand la réponse se perd pendant un envoi, Kesh dit qu'il ne sait pas si l'e-mail est parti et relit la liste (#2270). La fenêtre d'envoi et celle du rappel manuel ne se ferment plus pendant l'opération (#2155).
+- Facture par e-mail : même avis, et la fenêtre reste ouverte pendant l'envoi (#2271).
+- Contacts et fournisseurs : après une réponse perdue à la création, Kesh montre le contact s'il est déjà enregistré (#1358).
+- Comptes bancaires : après une réponse perdue à la création, Kesh relit la liste et prévient du doublon possible (#1359).
+- Lots de paiement : si la liste ne peut pas être relue après une réponse perdue, un avis le dit (#2139).
+- Rappels en lot : le délai du niveau est respecté, même depuis une liste périmée (#2272).
+
+**Factures, fournisseurs et fichiers**
+
+- Doublons de factures des fournisseurs mieux reconnus (#1416), et numéro fait de signes invisibles traité comme absent (#1415).
+- Le fichier de paiement pain.001 écrit les apostrophes, guillemets et tirets typographiques en signes ordinaires : la banque ne le rejette plus pour cela (#2296). Un fichier déjà téléchargé ne change pas ; s'il a été refusé, un administrateur annule le lot.
+- QR-facture : guillemets courbes, apostrophe ouvrante et tiret demi-cadratin acceptés (#942).
+- PDF : le signe moins et les tirets insécables s'impriment (#1400) ; le numéro de client et les coordonnées ne débordent plus (#1229, #2178) ; les accents décomposés s'impriment (#1411).
+- Échéancier : la réponse d'un règlement ne ferme plus le dialogue d'une autre facture (#1007).
+- Factures et échéancier : un filtre dont le contact ne peut pas être lu reste appliqué (#2137).
+- Avoirs : la liste se parcourt en entier, par pages de cinquante (#2136).
+- Échéancier, contacts, articles : la liste revient à la dernière page quand la page affichée se vide (#1988).
+- Articles : un prix à fraction de centime s'affiche avec ses quatre décimales (#2226, #2228).
+- Factures des fournisseurs : une espace tapée dans la recherche n'est plus effacée (#947).
+
+**Banque et rapprochement**
+
+- Comptes bancaires : un lien posé au même instant qu'un sous-compte ne peut plus viser un compte devenu de regroupement (#1703) ; l'assistant accepte un lien inchangé vers un compte devenu de regroupement (#1002) ; *Lier*, *Délier* et le solde d'ouverture relisent le compte quand il a changé ailleurs (#1361, #2183).
+- Comptes de prestataire : l'écran ne coupe plus un libellé trop long, il est refusé (#1816) ; un caractère invisible est nommé (#1831).
+- Réconciliation : une fenêtre ne se ferme plus pendant l'enregistrement (#1412, #1417, #1418) ; l'avis sur les comptes débiteurs et créanciers ne s'affiche plus pour un remboursement (#999).
+- Champ de compte : Échap ferme le panneau dès le premier appui quand rien n'a été tapé (#2230).
+- Documents à traiter : un document retiré pendant un import est dit « retiré » (#1012).
+- Lots de paiement : le clavier garde sa place d'une page à l'autre (#2229).
+
+**Assistant, réglages, rapports**
+
+- Assistant : la raison sociale et le couple prénom et nom s'excluent à l'écran (#1344) ; l'étape du compte bancaire reprend le compte déjà enregistré (#1004, #1006, #1039) ; le refus d'un nom trop long dit quoi raccourcir (#1345).
+- Ouvrir un lien vers une page de Kesh sans être connecté y mène après la connexion (#1714).
+- Grand livre et rapports analytiques : ils restent à l'écran, grisés, pendant leur rechargement (#1711, #1715) ; une période inversée ou incomplète est signalée (#1719, #1721) ; l'échec d'un export ne s'affiche plus au-dessus d'un autre rapport (#1717).
+- Réévaluation des devises : l'écart d'un compte soldé en devise se dit « réalisé » (#1487). Rendement par compte analytique : arrondi commercial (#1442).
+- Modèles d'e-mail : les niveaux hérités se mettent à jour (#2091) ; restaurer un niveau dit ce qui le remplacera (#2096).
+- Groupes de comptes : l'aperçu dit quand les comptes bancaires n'ont pas pu être lus (#2135). Archivage d'un compte : le lien mène au bon réglage (#1931).
+- Consultation : un profil d'import s'ouvre en lecture (#2177) ; *Préparer la clôture* n'offre plus de lien vers un écran réservé (#2181).
+- Le bandeau d'indisponibilité ne met plus en cause la base de données quand c'est le réseau (#940).
+- Envois du serveur MCP : un texte modifié reste affiché si l'envoi a changé ou disparu (#962, #963).
+
+**Serveur**
+
+- Un niveau de rappel créé par l'API avant la première ouverture ne bloque plus la liste des rappels (#2290).
+- Kesh signale au journal une version de MariaDB trop ancienne (#946).
+- Mot de passe de secours : le message du journal n'invite plus à annuler une opération déjà faite (#2064).
+
+**Manuels** : la version se lit sur les couvertures (#2234).
+
+**Historique complet** : https://github.com/guycorbaz/kesh/compare/v0.30.0...v0.31.0
+
+---
+
+## [0.30.0] — 2026-12-27
+
+**Une vente PayPal, Wise ou Stripe qui ne se compte plus deux fois, des connexions à la base qui ne se perdent plus, des mots de passe et des sessions traités d'un bloc, des écrans traduits et des messages plus justes.** **Aucune migration.** Le deuxième chiffre monte parce qu'un comportement de l'API change pour PayPal, Wise et Stripe (⚠️ ci-dessous) : lisez cet avis avant la mise à jour. Remplacer l'image suffit, sans nouveau compose ni nouvelle variable de `.env` ; la sauvegarde reste recommandée (la base, un `.keshbackup` et le dossier des documents). Retour possible à la 0.29.0 en remettant l'image précédente : la base n'a pas changé de schéma, et ce qui a été saisi entre-temps reste.
+
+⚠️ **PayPal, Wise, Stripe : une transaction déjà passée au journal n'est plus écrite une seconde fois** ([#2302](https://github.com/guycorbaz/kesh/issues/2302)). Kesh reconnaît désormais une écriture passée à la main, même pas encore rattachée, quand son libellé porte l'identifiant de la transaction, sur le même compte, pour le même montant et dans le même sens. L'identifiant s'écrit ainsi au libellé :
+
+- **PayPal** : « TXN » ou « transaction » juste devant, séparé par une espace. Exemple : « Commande 12 TXN 0TEST00000000012A ». Sans ce mot, l'identifiant n'est pas lu. Pour des frais, c'est celui du paiement.
+- **Wise** : l'identifiant entier, début compris. Exemples : « Repas CARD-90000001 », « Frais FEE-CARD-90000001 ».
+- **Stripe** : `po_…` pour un versement, exemple « Versement po_1Exemple » ; celui de la charge, `ch_…` ou `py_…`, pour ses frais, exemple « Frais ch_3Exemple ». Respectez les majuscules. Le `txn_…` du rapport n'est pas lu.
+
+La ligne passe *À examiner*, « Déjà comptabilisée », et l'acceptation est refusée. Avant, une règle d'affectation pouvait compter une vente ou un achat deux fois sans avertissement ; des frais, un retrait ou un versement de même. **⚠️ Pour les intégrations, sous `/api/v1`** : une proposition acceptée jusqu'ici peut être refusée. La revue rend `already_posted`, et l'acceptation `PROVIDER_TRANSACTION_ALREADY_POSTED`, à la place d'une proposition ou d'un autre motif (dont `stripe_payout_unmatched` sur Wise). Aucun champ ni code n'est ajouté ou retiré.
+
+**Contrôlez vos livres** si vous passez des écritures à la main sur un compte PayPal, Wise ou Stripe : une opération a pu être comptée deux fois. Comparez vos écritures au relevé du prestataire. Un paiement et ses frais font deux écritures, sans être un double. Si le compte porte, pour la même opération, deux écritures non contre-passées, du même montant et dans le même sens, gardez celle de votre vente, de votre achat ou de votre facture. Annulez tous les rapprochements de celle que Kesh a écrite : il la contre-passe. N'acceptez pas la proposition qui revient ensuite : le chapitre « Comptes PayPal, Stripe et Wise » du manuel dit comment rattacher la ligne. Les deux écritures peuvent aussi différer, par exemple une vente passée au net ou par un autre compte : dans ce cas, demandez conseil à votre comptable avant de corriger.
+
+### Corrigé
+
+- **PayPal, Wise, Stripe : plus de seconde écriture** ([#2302](https://github.com/guycorbaz/kesh/issues/2302)) — voir l'avis ⚠️ en tête.
+- **Le serveur ne perd plus ses connexions à la base** ([#1666](https://github.com/guycorbaz/kesh/issues/1666)) — quand une page était quittée ou rechargée pendant qu'elle interrogeait le serveur, Kesh pouvait perdre une de ses connexions à la base de données ; à force, le serveur ne répondait plus et il fallait le redémarrer. La connexion est désormais fermée et remplacée au bout de cinq secondes. Le journal du serveur porte alors un avertissement « remise à zéro de la session non terminée dans le délai », sans suite à donner.
+- **Un enregistrement annoncé réussi est conservé, même après une requête interrompue** ([#2248](https://github.com/guycorbaz/kesh/issues/2248)) — dans le même cas, une connexion pouvait rester au milieu d'une opération inachevée, et l'enregistrement suivant qui passait par elle pouvait ne pas être conservé. Kesh annule désormais toute opération inachevée avant de réutiliser une connexion. Le défaut a été établi par un test ; aucune perte n'a été relevée à l'usage.
+- **Fiche d'une facture** — le prix unitaire s'affiche tel qu'il est enregistré, jusqu'à quatre décimales (`10.0049`, et non plus `10.00`) ([#2201](https://github.com/guycorbaz/kesh/issues/2201)) ; le dialogue de règlement nomme un compte des frais de rappel archivé, au lieu de son numéro interne ([#2203](https://github.com/guycorbaz/kesh/issues/2203)).
+- **Des refus qui disent le bon geste** — dévalider une facture d'un exercice clôturé : le message propose l'avoir, et nomme l'exercice postérieur clôturé quand c'est lui qui bloque ([#1845](https://github.com/guycorbaz/kesh/issues/1845)) ; un compte désigné de mauvais type : le message propose d'abord d'en désigner un autre ([#1065](https://github.com/guycorbaz/kesh/issues/1065)) ; une facture fournisseur d'un lot confirmé : si la banque a exécuté l'ordre, la facture est payée, dit sans détour ([#875](https://github.com/guycorbaz/kesh/issues/875)) ; les bornes du montant d'une QR-facture s'écrivent au format suisse ([#1104](https://github.com/guycorbaz/kesh/issues/1104)).
+- **Bandeau « base de données temporairement indisponible »** ([#1414](https://github.com/guycorbaz/kesh/issues/1414)) — il ne promet plus de réessai : il invite à vérifier l'état de la dernière opération avant de la recommencer.
+- **Journal d'audit** ([#1965](https://github.com/guycorbaz/kesh/issues/1965)) — l'export d'une période inversée est refusé à l'écran, avec le même message que la liste, au lieu d'un message qui citait les noms techniques des champs.
+- **Écrans traduits** — le formulaire de profil bancaire CSV, les pages *Utilisateurs* et *Carnet d'adresses*, et la fiche d'une écriture (en-têtes des lignes, date, journal, libellé, bouton *Retour*) suivent la langue de l'installation ([#1776](https://github.com/guycorbaz/kesh/issues/1776), [#2210](https://github.com/guycorbaz/kesh/issues/2210), [#1777](https://github.com/guycorbaz/kesh/issues/1777), [#1531](https://github.com/guycorbaz/kesh/issues/1531), [#1779](https://github.com/guycorbaz/kesh/issues/1779), [#1778](https://github.com/guycorbaz/kesh/issues/1778)). L'onglet du navigateur de la page *Carnet d'adresses* porte son nom.
+- **Champ de compte et choix d'un contact** — le choix désigné au clavier reste visible dans la liste et, dans le champ de compte, s'annonce aux lecteurs d'écran ([#1238](https://github.com/guycorbaz/kesh/issues/1238), [#1168](https://github.com/guycorbaz/kesh/issues/1168)) ; pendant le chargement des comptes, un champ qui en porte déjà un affiche « Chargement… » au lieu de paraître vide ([#1170](https://github.com/guycorbaz/kesh/issues/1170)) ; le message « aucun compte ne correspond » disparaît quand plus aucun compte n'est proposable ([#1186](https://github.com/guycorbaz/kesh/issues/1186)) ; une flèche maintenue sur une liste de contacts vide ne relance plus la recherche à répétition ([#1240](https://github.com/guycorbaz/kesh/issues/1240)).
+- **Comptes bancaires** ([#1860](https://github.com/guycorbaz/kesh/issues/1860)) — un compte comptable archivé lié reste nommé quand une relecture du plan comptable échoue.
+- **Accessibilité** — dans les listes des factures client et fournisseur, quand *Suivant* ou *Précédent* s'éteint en bout de liste, le focus du clavier passe sur l'autre bouton ([#2063](https://github.com/guycorbaz/kesh/issues/2063)) ; les champs de la société, dans les *Paramètres*, s'annoncent par leur intitulé ([#2194](https://github.com/guycorbaz/kesh/issues/2194)) ; les listes de la section Organisation et du pied des postes ouverts sont mieux structurées ([#1945](https://github.com/guycorbaz/kesh/issues/1945), [#1946](https://github.com/guycorbaz/kesh/issues/1946)).
+- **Fichiers exportés** ([#2068](https://github.com/guycorbaz/kesh/issues/2068)) — leur nom ne commence plus par un tiret de trop quand le nom de la société commence par un signe : « (SA) Exemple » donne `sa-exemple`.
+- **PDF des rapports** ([#1429](https://github.com/guycorbaz/kesh/issues/1429)) — le message d'un rapport vide est centré sur la page.
+- **Export des données comptables** — l'écran n'annonce plus un nombre de fichiers périmé, et nomme les décomptes de TVA déposés parmi ce que l'export contient.
+
+### Modifié
+
+- **Profil bancaire CSV** ([#2206](https://github.com/guycorbaz/kesh/issues/2206)) — les aides du formulaire ne citent plus de banque ; l'exemple du nombre de lignes à ignorer est celui du manuel.
+- **Guide de l'API** — la période des rapports (`fiscalYearId`, `periodStart`, `periodEnd`) est documentée, avec un exemple de balance trimestrielle ([#1675](https://github.com/guycorbaz/kesh/issues/1675)) ; la limite de 2 Mio du corps de l'annulation d'un rapprochement est écrite ([#1042](https://github.com/guycorbaz/kesh/issues/1042)) ; le guide dit que `PUT /contacts/{id}` remplace aussi les rôles de client et de fournisseur : une intégration renvoie toujours `isClient` et `isSupplier` ([#2106](https://github.com/guycorbaz/kesh/issues/2106)).
+- **Manuels** — la sauvegarde prise avant un import se télécharge depuis l'écran, l'accès SSH n'étant qu'un secours ([#1857](https://github.com/guycorbaz/kesh/issues/1857)) ; la présentation d'un rapport suit les choix de la visite ([#1743](https://github.com/guycorbaz/kesh/issues/1743)) ; l'état des factures fournisseur qu'un règlement groupé peut régler se dit « Validée », comme à l'écran ([#867](https://github.com/guycorbaz/kesh/issues/867)) ; la valeur d'une règle « IBAN exact » est enregistrée sans espaces et en majuscules ([#1512](https://github.com/guycorbaz/kesh/issues/1512)) ; les titres de paragraphe, les liens et les chemins sont plus contrastés dans les PDF ([#2207](https://github.com/guycorbaz/kesh/issues/2207)).
+
+### Sécurité
+
+- **Changement de mot de passe et sessions** ([#958](https://github.com/guycorbaz/kesh/issues/958)) — le changement de mot de passe se fait désormais d'un bloc : en cas d'erreur, rien n'est changé. La fermeture des sessions sur un jeton de session réutilisé s'inscrit au journal d'audit dans le même geste ; si l'entrée seule est refusée, les sessions sont tout de même fermées. Cette entrée s'intitule désormais « Jeton de session réutilisé, sessions fermées ».
+- **Connexion, renouvellement de la session et déconnexion** ([#958](https://github.com/guycorbaz/kesh/issues/958)) — chacun se fait désormais d'un bloc. Se déconnecter laisse ouvertes les sessions de vos autres appareils, sauf dans un cas rare où, par sécurité, Kesh ferme toutes les sessions du compte : il faut alors se reconnecter. Couper « rester connecté » ferme toutes les sessions concernées, sans exception.
+- **Réinitialisation d'urgence du mot de passe de l'administrateur, par `.env`** ([#958](https://github.com/guycorbaz/kesh/issues/958)) — elle se fait désormais d'un bloc, fermeture des sessions du compte comprise. Si une étape échoue, rien n'est changé et Kesh ne démarre pas : le journal du serveur dit pourquoi, et le manuel d'administration dit quoi faire.
+- **Pour les intégrations qui ouvrent une session** — `POST /api/v1/auth/logout` avec un jeton de renouvellement déjà renouvelé ferme toutes les sessions du compte. Le guide de l'API documente cette règle, les refus `401 INVALID_CREDENTIALS` de la connexion et `401 INVALID_REFRESH_TOKEN` du renouvellement, deux codes existants, et la conduite à tenir après un `500`. Aucune route, aucun champ ni aucun code n'est ajouté ou retiré ; les clés d'API ne sont pas concernées.
 
 ---
 
@@ -2351,8 +2472,10 @@ Kesh est distribué sous [licence EUPL 1.2](https://joinup.ec.europa.eu/collecti
 
 ## Conventions de versionnage
 
-- **MAJOR** (`X.0.0`) : changement incompatible nécessitant action manuelle de l'administrateur (nouvelle migration breaking, changement d'API, refonte UI majeure).
-- **MINOR** (`0.X.0`) : nouvelle fonctionnalité rétro-compatible (nouvel epic livré, nouveau module).
-- **PATCH** (`0.0.X`) : correction de bug ou amélioration mineure rétro-compatible (sécurité, performance, ergonomie).
+Les versions s'écrivent `a.b.c`. Cette règle vaut pour les versions publiées après la 0.19.1 ; les précédentes montaient le deuxième chiffre à chaque version planifiée.
+
+- **`a`** vaut 0 tant que Kesh ne tient pas complètement les comptes d'un utilisateur ordinaire.
+- **`b`** monte quand la version porte une migration de la base ou une rupture du contrat de l'API (⚠️ en tête des notes), et seulement alors. Lisez les notes de version avant de mettre à jour ; s'il y a une migration, la sauvegarde complète est obligatoire.
+- **`c`** monte pour toute autre version : remplacer l'image suffit.
 
 Voir la [politique de migration breaking](https://github.com/guycorbaz/kesh/blob/main/CLAUDE.md#migration-breaking-policy) pour le détail technique des migrations DB et de la protection downgrade.

@@ -168,7 +168,14 @@
 </script>
 
 <Dialog.Root {open} {onOpenChange}>
-	<Dialog.Content data-testid="manual-match-modal">
+	<!-- Pas de fermeture pendant l'envoi (Échap, clic à côté, croix), comme *Annuler* : une autre
+	     fenêtre ouverte entre-temps serait fermée par la fin de cet envoi (#1417). -->
+	<Dialog.Content
+		data-testid="manual-match-modal"
+		escapeKeydownBehavior={submitting ? 'ignore' : 'close'}
+		interactOutsideBehavior={submitting ? 'ignore' : 'close'}
+		showCloseButton={!submitting}
+	>
 		<Dialog.Header>
 			<Dialog.Title>
 				{i18nMsg('reconciliation-manual-modal-title', 'Écriture manuelle')}
@@ -195,7 +202,11 @@
 					onSelect={(id) => (counterpartyId = id)}
 					disabled={submitting}
 				/>
-				<CounterpartyClaimNotice accounts={filteredAccounts} accountId={counterpartyId} />
+				<CounterpartyClaimNotice
+					accounts={filteredAccounts}
+					accountId={counterpartyId}
+					transactionAmount={proposal.transaction.amount}
+				/>
 			</div>
 
 			<div class="mt-2">

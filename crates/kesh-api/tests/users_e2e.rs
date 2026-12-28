@@ -1530,3 +1530,173 @@ async fn configurable_password_policy(pool: MySqlPool) {
         .unwrap();
     assert_eq!(resp.status(), 400);
 }
+
+// === Story 113-3 (#958) — désactivation et réinitialisation, d'un bloc ===
+
+const MDP_CIBLE: &str = "secure-password-12chars";
+const MDP_NOUVEAU_CIBLE: &str = "brand-new-password-12";
+
+/// Un utilisateur `alice` connecté : `(id, version, jeton de renouvellement)`.
+async fn cible_connectee(app: &TestApp, token: &str) -> (i64, i64, String) {
+    let resp = create_user_api(app, token, "alice", MDP_CIBLE, "Comptable").await;
+    assert_eq!(resp.status(), 201, "création");
+    let user: Value = resp.json().await.unwrap();
+    let id = user["id"].as_i64().unwrap();
+    let version = user["version"].as_i64().unwrap();
+    let resp = login_as(app, "alice", MDP_CIBLE).await;
+    assert_eq!(resp.status(), 200, "connexion de la cible");
+    (id, version, common::refresh_cookie(&resp))
+}
+
+/// La session `jeton` se renouvelle-t-elle encore (cookie) ?
+///
+/// Le renouvellement fait tourner le jeton : l'appel consomme `jeton`, et un
+/// second appel sur le même jeton rendrait `false`. Un appel par jeton.
+async fn renouvelable(app: &TestApp, jeton: &str) -> bool {
+    let resp = app
+        .client
+        .post(app.url("/api/v1/auth/refresh"))
+        .header("Cookie", format!("kesh_refresh_token={jeton}"))
+        .send()
+        .await
+        .unwrap();
+    resp.status() == 200
+}
+
+async fn est_actif(pool: &MySqlPool, id: i64) -> bool {
+    sqlx::query_scalar("SELECT active FROM users WHERE id = ?")
+        .bind(id)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+/// Après la panne : compte actif, aucune entrée `action`, session renouvelable.
+async fn desactivation_sans_effet(
+    app: &TestApp,
+    pool: &MySqlPool,
+    id: i64,
+    jeton: &str,
+    action: &str,
+) {
+    assert!(est_actif(pool, id).await, "le compte reste actif");
+    let actions = audit_actions(pool, "user", id).await;
+    assert!(
+        !actions.iter().any(|a| a == action),
+        "aucune entrée {action}, actions = {actions:?}"
+    );
+    assert!(
+        renouvelable(app, jeton).await,
+        "la session visée se renouvelle encore"
+    );
+}
+
+/// Désactivation par `PUT /users/{id}` (`active: false`) : la fermeture des
+/// sessions échoue ⇒ 500, et rien n'a changé.
+/// Mutation tuée : fermeture des sessions placée après le `commit`.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn desactivation_par_modification_inchangee_si_la_revocation_echoue(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    let token = login_admin(&app, &pool).await;
+    let (id, version, jeton) = cible_connectee(&app, &token).await;
+    common::panne_de_base::poser(
+        &pool,
+        "UPDATE",
+        "refresh_tokens",
+        "revoked_reason",
+        "'admin_disable'",
+    )
+    .await;
+
+    let resp = app
+        .client
+        .put(app.url(&format!("/api/v1/users/{id}")))
+        .bearer_auth(&token)
+        .json(&json!({"role": "Comptable", "active": false, "version": version}))
+        .send()
+        .await
+        .unwrap();
+    common::panne_de_base::assert_500_sans_fuite(resp).await;
+
+    common::panne_de_base::retirer(&pool).await;
+    desactivation_sans_effet(&app, &pool, id, &jeton, "user.updated").await;
+}
+
+/// Désactivation par `PUT /users/{id}/disable` : la fermeture des sessions
+/// échoue ⇒ 500, et rien n'a changé.
+/// Mutation tuée : fermeture des sessions placée après le `commit`.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn desactivation_inchangee_si_la_revocation_echoue(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    let token = login_admin(&app, &pool).await;
+    let (id, _, jeton) = cible_connectee(&app, &token).await;
+    common::panne_de_base::poser(
+        &pool,
+        "UPDATE",
+        "refresh_tokens",
+        "revoked_reason",
+        "'admin_disable'",
+    )
+    .await;
+
+    let resp = app
+        .client
+        .put(app.url(&format!("/api/v1/users/{id}/disable")))
+        .bearer_auth(&token)
+        .send()
+        .await
+        .unwrap();
+    common::panne_de_base::assert_500_sans_fuite(resp).await;
+
+    common::panne_de_base::retirer(&pool).await;
+    desactivation_sans_effet(&app, &pool, id, &jeton, "user.disabled").await;
+}
+
+/// Réinitialisation par l'administrateur : la fermeture des sessions échoue
+/// ⇒ 500, et rien n'a changé (ancien mot de passe valable, nouveau non).
+/// Mutation tuée : fermeture des sessions placée après le `commit`.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn reinitialisation_admin_inchangee_si_la_revocation_echoue(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    let token = login_admin(&app, &pool).await;
+    let (id, _, jeton) = cible_connectee(&app, &token).await;
+    common::panne_de_base::poser(
+        &pool,
+        "UPDATE",
+        "refresh_tokens",
+        "revoked_reason",
+        "'password_change'",
+    )
+    .await;
+
+    let resp = app
+        .client
+        .put(app.url(&format!("/api/v1/users/{id}/reset-password")))
+        .bearer_auth(&token)
+        .json(&json!({"newPassword": MDP_NOUVEAU_CIBLE}))
+        .send()
+        .await
+        .unwrap();
+    common::panne_de_base::assert_500_sans_fuite(resp).await;
+
+    common::panne_de_base::retirer(&pool).await;
+    let actions = audit_actions(&pool, "user", id).await;
+    assert!(
+        !actions.iter().any(|a| a == "user.password_reset"),
+        "aucune entrée user.password_reset, actions = {actions:?}"
+    );
+    assert!(
+        renouvelable(&app, &jeton).await,
+        "la session visée se renouvelle encore"
+    );
+    assert_eq!(
+        login_as(&app, "alice", MDP_CIBLE).await.status(),
+        200,
+        "l'ancien vaut"
+    );
+    assert_eq!(
+        login_as(&app, "alice", MDP_NOUVEAU_CIBLE).await.status(),
+        401,
+        "le nouveau ne vaut pas"
+    );
+}

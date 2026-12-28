@@ -28,6 +28,8 @@ use crate::auth::api_key::generate_pat;
 use crate::errors::AppError;
 use crate::middleware::auth::CurrentUser;
 
+use super::tx::{begin, commit};
+
 /// Réponse de liste/détail d'une clé (jamais le hash ni le secret).
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -169,11 +171,7 @@ pub async fn create(
         expires_at,
     };
 
-    let mut tx = state
-        .pool
-        .begin()
-        .await
-        .map_err(|e| AppError::Internal(format!("begin tx: {e}")))?;
+    let mut tx = begin(&state).await?;
 
     let created = api_keys::create_in_tx(&mut tx, new).await?;
 
@@ -194,9 +192,7 @@ pub async fn create(
     )
     .await?;
 
-    tx.commit()
-        .await
-        .map_err(|e| AppError::Internal(format!("commit tx: {e}")))?;
+    commit(tx).await?;
 
     Ok((
         StatusCode::CREATED,
@@ -230,11 +226,7 @@ pub async fn revoke(
         .await?
         .ok_or(AppError::Database(DbError::NotFound))?;
 
-    let mut tx = state
-        .pool
-        .begin()
-        .await
-        .map_err(|e| AppError::Internal(format!("begin tx: {e}")))?;
+    let mut tx = begin(&state).await?;
 
     api_keys::revoke_in_tx(&mut tx, current_user.company_id, id, req.version).await?;
 
@@ -253,9 +245,7 @@ pub async fn revoke(
     )
     .await?;
 
-    tx.commit()
-        .await
-        .map_err(|e| AppError::Internal(format!("commit tx: {e}")))?;
+    commit(tx).await?;
 
     Ok(StatusCode::NO_CONTENT)
 }

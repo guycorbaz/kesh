@@ -27,7 +27,7 @@ Pour corriger un contact, cliquez sur \emph{Modifier} dans sa ligne. Le même pa
 \keshregles
 
 \begin{itemize}
-    \item Le Comptable et l'Administrateur créent, modifient et archivent un contact. Le rôle \emph{Consultation} lit la liste~: il ne voit ni \emph{Nouveau contact} ni les icônes \emph{Modifier} et \emph{Archiver}. Dans une liste vide, il lit «~Aucun élément trouvé.~» % R1749
+    \item Le Comptable et l'Administrateur créent, modifient, archivent et réactivent un contact. Le rôle \emph{Consultation} lit la liste~: il ne voit ni \emph{Nouveau contact}, ni les icônes \emph{Modifier} et \emph{Archiver}, ni \emph{Réactiver}. Dans une liste vide, il lit «~Aucun élément trouvé.~» % R1749
     \item Le panneau s'ouvre au-dessus de la liste, qui reste affichée. \emph{Annuler} ou \keshkey{Échap} le ferment sans rien enregistrer. % R001
     \item À gauche se trouvent l'identité et les coordonnées, à droite l'adresse et le paiement. % R493
     \item Sur un écran étroit, la colonne de gauche vient d'abord, puis celle de droite. % R494
@@ -47,12 +47,24 @@ Pour corriger un contact, cliquez sur \emph{Modifier} dans sa ligne. Le même pa
 
 \begin{keshrefus}
     un prénom ou un nom de plus de 70 caractères, une raison sociale de plus de 255 & Kesh ne coupe jamais un nom & raccourcissez le champ nommé \\ % R012
-    un nom fait seulement de caractères invisibles, souvent collés d'un traitement de texte & le champ paraît vide & effacez le champ, puis saisissez-le de nouveau \\ % R013
+    un nom fait seulement de caractères invisibles (marques de direction comprises), souvent collés d'un traitement de texte & le champ paraît vide & effacez le champ, puis saisissez-le de nouveau \\ % R013
     un e-mail de plus de 320 caractères, un téléphone de plus de 50 & Kesh ne coupe rien & raccourcissez-le~; votre saisie reste \\ % R014
     un IDE ou un numéro TVA mal formé & un numéro faux désignerait une autre entité, et le numéro TVA peut s'imprimer sur la facture & corrigez-le \\ % R015
     un e-mail mal formé, d'un contact ou d'une personne de contact & aucun message ne lui parviendrait & corrigez-le \\ % R086
-    un IDE déjà porté par un contact, même archivé & un IDE ne désigne qu'une entité & utilisez le contact qui le porte. S'il est archivé, il ne se rétablit pas~: créez le contact sans IDE \\ % R016
+    un IDE déjà porté par un contact, même archivé & un IDE ne désigne qu'une entité & utilisez le contact qui le porte. S'il est archivé, réactivez-le (\S\ref{sec:archiver-contact}) \\ % R016
 \end{keshrefus}
+
+\Needspace{6\baselineskip}
+\noindent\textbf{Si la réponse de Kesh n'arrive pas}\label{sec:creation-contact-sans-reponse}
+
+\begin{itemize}
+    \item Après une coupure du réseau, une attente trop longue ou une erreur interne, Kesh ne sait pas si le contact est enregistré. Le formulaire reste ouvert, votre saisie aussi, et un avis le dit. % R2019
+    \item L'avis reste, même après un refus. Il s'efface quand une création réussit, ou quand vous fermez le formulaire ou en ouvrez un autre. % R2019a
+    \item Kesh cherche, parmi les vingt derniers contacts créés et non archivés, un contact du même type et du même nom. L'avis nomme le plus récent et donne la date et l'heure de sa création. Un homonyme ancien répond aussi~: la date permet d'en juger. % R2020
+    \item Si c'est le vôtre, cliquez sur \emph{Annuler}. Sinon, ou si Kesh n'en trouve aucun, attendez une minute, puis cliquez sur \emph{Relire}. % R2020a
+    \item Kesh n'empêche pas de créer le contact de nouveau. Il ne refuse qu'un numéro IDE ou un numéro de client déjà pris. % R2021
+    \item Si vous avez quitté le formulaire avant la réponse, Kesh ne cherche pas~: un message nomme le contact. Attendez une minute, puis vérifiez dans le carnet. % R2021a
+\end{itemize}
 
 %%── 2 ──
 \subsection{L'adresse et le pays}\label{sec:adresse-contact}
@@ -201,8 +213,8 @@ Un contact peut changer pendant que vous le modifiez~: par un autre utilisateur,
 \end{itemize}
 
 \begin{keshrefus}
-    de modifier un contact archivé entre-temps~: «~Transition d'état interdite~» & un contact archivé ne se modifie plus & cliquez sur \emph{Annuler} \\ % R484
-    d'archiver un contact modifié entre-temps & vous archiveriez une fiche que vous n'avez pas vue & cliquez sur \emph{Recharger}, qui relit la liste, puis recommencez \\ % R485
+    de modifier un contact archivé entre-temps~: «~Transition d'état interdite~» & un contact archivé ne se modifie plus & cliquez sur \emph{Annuler}. Pour le modifier, réactivez-le d'abord (\S\ref{sec:archiver-contact}) \\ % R484
+    d'archiver ou de réactiver un contact modifié entre-temps & vous agiriez sur une fiche que vous n'avez pas vue & cliquez sur \emph{Recharger}, qui relit la liste, puis recommencez \\ % R485
 \end{keshrefus}
 
 %%── 7 ──
@@ -234,7 +246,7 @@ La recherche lit le nom par mots. Elle lit aussi l'e-mail, le numéro de client 
 \end{itemize}
 
 %%── 8 ──
-\subsection{Archiver un contact}\label{sec:archiver-contact}
+\subsection{Archiver et réactiver un contact}\label{sec:archiver-contact}
 
 \keshconcept
 
@@ -247,14 +259,22 @@ Un contact dont vous ne vous servez plus s'archive. Il quitte la liste, et ses f
     \item Confirmez par \emph{Archiver}.
 \end{keshetapes}
 
+Pour le remettre en service, cochez \emph{Inclure archivés}, puis cliquez sur \emph{Réactiver} dans sa ligne.
+
 \keshregles
 
 \begin{itemize}
-    \item L'archivage est définitif~: aucun écran ne rétablit un contact archivé. % R049
-    \item \emph{Inclure archivés} montre le contact dans la liste, sans ses boutons. Il ne se modifie plus. % R050
+    \item Un contact archivé se réactive, sans confirmation. Il revient tel qu'il était, avec ses personnes de contact. Une fiche ancienne au numéro de client trop long fait exception~: voyez «~Importer (restaurer la même installation)~» au manuel d'administration. % R049
+    \item \emph{Inclure archivés} montre le contact dans la liste, sans les icônes \emph{Modifier} et \emph{Archiver}. Un contact archivé ne se modifie pas. % R050
     \item Son IDE reste réservé. Son numéro de client redevient libre (\S\ref{sec:numero-client}). % R051
     \item Une nouvelle facture n'accepte pas un contact archivé. % R052
+    \item Le journal d'audit inscrit l'archivage et la réactivation. % R2198
+    \item Kesh ne signale pas, à la réactivation, un contact au nom proche. Cherchez d'abord dans le carnet (\S\ref{sec:recherche-contacts}). % R2199
 \end{itemize}
+
+\begin{keshrefus}
+    de réactiver un contact dont un contact actif porte le numéro de client & un numéro ne désigne qu'un contact actif & utilisez le contact que le message nomme, ou changez d'abord son numéro \\ % R2200
+\end{keshrefus}
 
 %%── 9 ──
 \subsection{Créer un article du catalogue}\label{sec:catalogue-produits}
@@ -280,7 +300,7 @@ Le \emph{Catalogue} réunit les biens et les services que vous vendez souvent. U
     \item Le rôle \emph{Consultation} lit le \emph{Catalogue}, sans les boutons de saisie. % R1750
     \item Le nom est celui qui paraît sur les factures. La description est facultative. % R053
     \item Le champ de la description s'arrête à 1000 caractères~: un texte collé plus long est coupé. % R087
-    \item Le prix se lit comme le montant d'une écriture (\S\ref{sec:champ-compte-indisponible})~: point ou virgule, quatre décimales au plus, apostrophe des milliers. % R054
+    \item Le prix se lit comme le montant d'une écriture (\S\ref{sec:champ-compte-indisponible})~: point ou virgule, quatre décimales au plus, apostrophe des milliers. Un prix qui porte une fraction de centime s'affiche avec ses quatre décimales. % R054
     \item Le prix d'un article est hors taxe. La fiche le rappelle~: «~Prix saisis hors taxe (HT)~». % R055
     \item Le sélecteur propose les taux actifs et non échus de la société. Ils se règlent dans \emph{Paramètres} → \emph{Taux de TVA} (\S\ref{sec:parametres-tva}). % R056
     \item \textbf{Taux TVA}~: à la création de la société, Kesh pose les taux suisses de 2024, soit 0~\%, 2,6~\%, 3,8~\% et 8,1~\%. % R057

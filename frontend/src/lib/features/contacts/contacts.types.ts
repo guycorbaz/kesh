@@ -141,6 +141,10 @@ export interface ArchiveContactRequest {
 	version: number;
 }
 
+export interface ReactivateContactRequest {
+	version: number;
+}
+
 export interface ListContactsQuery {
 	search?: string;
 	contactType?: ContactType;

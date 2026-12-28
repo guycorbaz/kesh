@@ -67,6 +67,7 @@ describe('FiscalYearChecks — contenus et liens', () => {
 	it('K2 : compteur, détail par compte, lien vers le rapprochement', () => {
 		render(FiscalYearChecks, {
 			loadState: 'ready',
+			canAct: true,
 			checks: closingChecks({
 				PENDING_BANK_TRANSACTIONS: {
 					status: 'attention',
@@ -89,6 +90,7 @@ describe('FiscalYearChecks — contenus et liens', () => {
 	it('K2 : un compte Stripe lie la page Stripe', () => {
 		render(FiscalYearChecks, {
 			loadState: 'ready',
+			canAct: true,
 			checks: closingChecks({
 				PENDING_BANK_TRANSACTIONS: {
 					status: 'attention',
@@ -108,6 +110,7 @@ describe('FiscalYearChecks — contenus et liens', () => {
 	it('K2 : un compte Wise lie la page Wise', () => {
 		render(FiscalYearChecks, {
 			loadState: 'ready',
+			canAct: true,
 			checks: closingChecks({
 				PENDING_BANK_TRANSACTIONS: {
 					status: 'attention',
@@ -131,6 +134,7 @@ describe('FiscalYearChecks — contenus et liens', () => {
 	it('K2 : un compte PayPal lie la page PayPal ; le lien générique seulement pour un compte ordinaire', () => {
 		const { unmount } = render(FiscalYearChecks, {
 			loadState: 'ready',
+			canAct: true,
 			checks: closingChecks({
 				PENDING_BANK_TRANSACTIONS: {
 					status: 'attention',
@@ -152,6 +156,7 @@ describe('FiscalYearChecks — contenus et liens', () => {
 		unmount();
 		render(FiscalYearChecks, {
 			loadState: 'ready',
+			canAct: true,
 			checks: closingChecks({
 				PENDING_BANK_TRANSACTIONS: {
 					status: 'attention',
@@ -318,6 +323,7 @@ describe('FiscalYearChecks — contenus et liens', () => {
 	it('K5 : lien vers les documents à traiter (Story 30-2a : textes neufs, lien inchangé)', () => {
 		render(FiscalYearChecks, {
 			loadState: 'ready',
+			canAct: true,
 			checks: closingChecks({
 				IMPORTED_SUPPLIER_INVOICES_TO_COMPLETE: { status: 'attention', count: 2 }
 			})
@@ -399,5 +405,54 @@ describe('FiscalYearChecks — contenus et liens', () => {
 		expect(screen.getByTestId('fiscal-year-checks-status-EARLIER_FISCAL_YEAR_OPEN').textContent).toMatch(
 			/« Exercice 2024 », plus ancien, est encore ouvert/
 		);
+	});
+});
+
+// Story 119-6 (#2181) — les écrans réservés au Comptable et à l'Administrateur ne s'offrent qu'à eux.
+describe('FiscalYearChecks — liens réservés (`canAct`)', () => {
+	const RESERVES = [
+		'fiscal-year-checks-k2-paypal-6',
+		'fiscal-year-checks-k2-wise-7',
+		'fiscal-year-checks-k2-stripe-8',
+		'fiscal-year-checks-link-PENDING_BANK_TRANSACTIONS',
+		'fiscal-year-checks-link-IMPORTED_SUPPLIER_INVOICES_TO_COMPLETE'
+	];
+	const checks = () =>
+		closingChecks({
+			PENDING_BANK_TRANSACTIONS: {
+				status: 'attention',
+				count: 10,
+				details: {
+					accounts: [
+						{ bankAccountId: 5, name: 'UBS', count: 1, rejectedCount: 0, provider: null },
+						{ bankAccountId: 6, name: 'Compte PP', count: 2, rejectedCount: 0, provider: 'paypal' },
+						{ bankAccountId: 7, name: 'Compte W', count: 3, rejectedCount: 0, provider: 'wise' },
+						{ bankAccountId: 8, name: 'Compte S', count: 4, rejectedCount: 0, provider: 'stripe' }
+					]
+				}
+			},
+			BANK_STATEMENT_AT_YEAR_END: { status: 'attention', count: 0 },
+			DRAFT_INVOICES: { status: 'attention', count: 1 },
+			DRAFT_SUPPLIER_INVOICES: { status: 'attention', count: 1 },
+			IMPORTED_SUPPLIER_INVOICES_TO_COMPLETE: { status: 'attention', count: 2 }
+		});
+
+	// MUTATION : retirer un `canAct`, ou le mettre à vrai par défaut.
+	it('Consultation (défaut) : aucun des cinq liens, chaque texte et les autres liens présents', () => {
+		render(FiscalYearChecks, { loadState: 'ready', checks: checks() });
+		for (const id of RESERVES) expect(screen.queryByTestId(id), id).toBeNull();
+		const k2 = screen.getByTestId('fiscal-year-checks-status-PENDING_BANK_TRANSACTIONS').textContent;
+		for (const t of ['10 transaction(s)', 'UBS : 1', 'Compte PP : 2', 'Compte W : 3', 'Compte S : 4']) {
+			expect(k2).toContain(t);
+		}
+		expect(screen.getByText(/2 document\(s\) à traiter/)).toBeTruthy();
+		for (const code of ['BANK_STATEMENT_AT_YEAR_END', 'DRAFT_INVOICES', 'DRAFT_SUPPLIER_INVOICES']) {
+			expect(screen.getByTestId(`fiscal-year-checks-link-${code}`)).toBeTruthy();
+		}
+	});
+
+	it('Comptable et Administrateur : les cinq liens', () => {
+		render(FiscalYearChecks, { loadState: 'ready', checks: checks(), canAct: true });
+		for (const id of RESERVES) expect(screen.getByTestId(id), id).toBeTruthy();
 	});
 });

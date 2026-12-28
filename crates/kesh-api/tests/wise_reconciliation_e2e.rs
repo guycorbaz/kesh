@@ -3990,3 +3990,288 @@ async fn s110_4_card_group_sans_bleu(pool: MySqlPool) {
     assert_eq!(revue["proposals"][0]["type"], "card_group", "{revue}");
     assert_eq!(bleus(&revue), Vec::<Value>::new(), "{revue}");
 }
+
+// ============================================================
+// Correctif #2302 — une écriture déjà passée à la main, pas encore rattachée,
+// qui nomme la transaction : jamais de seconde écriture
+// ============================================================
+
+/// AC-9 — un virement reçu et un paiement par carte simple, reconnus par des
+/// règles et déjà passés à la main avec leur identifiant.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s2302_virement_et_carte_a_la_main_jamais_reecrits(pool: MySqlPool) {
+    let ctx = monter_sans_import(&pool).await;
+    ctx.regle("Client", "counterparty_contains", "Client Fictif", None)
+        .await;
+    regle_boutique(&ctx).await;
+    let releve = releve_wise(
+        "CHF",
+        &[
+            (
+                "CARD-77000002",
+                "10-02-2020",
+                "10:00:00.000",
+                "-19.00",
+                "981.00",
+                "DEBIT",
+                "Boutique Exemple",
+                "",
+                "CARD",
+            ),
+            (
+                "TRANSFER-77000001",
+                "01-02-2020",
+                "09:00:00.000",
+                "1000.00",
+                "1000.00",
+                "CREDIT",
+                "Client Fictif",
+                "",
+                "TRANSFER",
+            ),
+        ],
+    );
+    let (s, b) = ctx.importer(&[("chf.csv", &releve)]).await;
+    assert_eq!(s, 201, "import : {b}");
+    for (id, debit, credit, montant) in [
+        ("TRANSFER-77000001", ctx.chf, ctx.charge, "1000.00"),
+        ("CARD-77000002", ctx.charge, ctx.chf, "19.00"),
+    ] {
+        let t = ctx.tx(id, ctx.chf).await;
+        let ancienne = proposition(&ctx.revue().await, t);
+        assert_eq!(ancienne["type"], "rule", "{ancienne}");
+        let e = ctx
+            .ecriture(
+                "2020-02-05",
+                &format!("À la main {id}"),
+                debit,
+                credit,
+                montant,
+            )
+            .await;
+        let revue = ctx.revue().await;
+        let m = motif(&revue, t).unwrap_or_else(|| panic!("{revue}"));
+        assert_eq!(m["code"], "already_posted", "{m}");
+        assert_eq!(m["details"], json!({ "journalEntryId": e }));
+        regle_refusee_deja_comptabilisee(&ctx, ancienne, t, e).await;
+        let (s, b) = ctx.rattacher(t, e).await;
+        assert_eq!(s, 200, "{b}");
+    }
+}
+
+/// AC-10 — un frais passé à la main avec son identifiant entier.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s2302_frais_wise_a_la_main_jamais_reecrit(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let id = "FEE-TRANSFER-90000004";
+    let t = ctx.tx(id, ctx.chf).await;
+    let ancienne = proposition(&ctx.revue().await, t);
+    assert_eq!(ancienne["type"], "fee", "{ancienne}");
+    let e = ctx
+        .ecriture(
+            "2020-02-12",
+            &format!("Frais {id}"),
+            ctx.frais,
+            ctx.chf,
+            "1.20",
+        )
+        .await;
+    let revue = ctx.revue().await;
+    let m = motif(&revue, t).unwrap_or_else(|| panic!("{revue}"));
+    assert_eq!(m["details"], json!({ "journalEntryId": e }), "{m}");
+    regle_refusee_deja_comptabilisee(&ctx, ancienne, t, e).await;
+}
+
+/// AC-11 — une écriture non rattachée nomme le virement ; une autre, sans
+/// identifiant, est rapprochée de la banque dans la fenêtre. La première
+/// l'emporte, à la revue comme à l'acceptation d'un rattachement forgé.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s2302_l_ecriture_libre_qui_nomme_avant_l_autre_cote(pool: MySqlPool) {
+    let ctx = monter_sans_import(&pool).await;
+    let releve = releve_wise(
+        "CHF",
+        &[
+            (
+                "TRANSFER-77000011",
+                "15-02-2020",
+                "10:00:00.000",
+                "-120.00",
+                "880.00",
+                "DEBIT",
+                "Moi-même",
+                IBAN_BANQUE,
+                "TRANSFER",
+            ),
+            (
+                "TRANSFER-77000010",
+                "01-02-2020",
+                "09:00:00.000",
+                "1000.00",
+                "1000.00",
+                "CREDIT",
+                "Client Fictif",
+                "",
+                "TRANSFER",
+            ),
+        ],
+    );
+    let (s, b) = ctx.importer(&[("chf.csv", &releve)]).await;
+    assert_eq!(s, 201, "import : {b}");
+    let v = ctx.tx("TRANSFER-77000011", ctx.chf).await;
+    let proche = ctx
+        .ecriture(
+            "2020-02-16",
+            "Virement vers la banque",
+            ctx.banque,
+            ctx.chf,
+            "120.00",
+        )
+        .await;
+    let r = ctx
+        .transaction_bancaire(ctx.ba_banque, "2020-02-16", "120.00", None)
+        .await;
+    let (s, b) = ctx.rattacher(r, proche).await;
+    assert_eq!(s, 200, "{b}");
+    let nommee = ctx
+        .ecriture(
+            "2020-02-25",
+            "Virement TRANSFER-77000011",
+            ctx.banque,
+            ctx.chf,
+            "120.00",
+        )
+        .await;
+    let revue = ctx.revue().await;
+    let m = motif(&revue, v).unwrap_or_else(|| panic!("{revue}"));
+    assert_eq!(m["code"], "already_posted", "{m}");
+    assert_eq!(m["details"], json!({ "journalEntryId": nommee }));
+    for (cible, passe) in [(proche, false), (nommee, true)] {
+        let (s, b) = ctx
+            .accepter(vec![json!({
+                "type": "link_entry",
+                "bankTransactionId": v,
+                "journalEntryId": cible,
+            })])
+            .await;
+        assert_eq!(s, 200, "{b}");
+        if passe {
+            assert_eq!(b["failed"], json!([]), "{b}");
+        } else {
+            assert_eq!(
+                b["failed"][0]["errorCode"], "PROVIDER_PROPOSAL_STALE",
+                "{b}"
+            );
+            assert_eq!(b["failed"][0]["details"]["reason"], "entry_changed", "{b}");
+        }
+    }
+    assert_eq!(ctx.etat(v).await, ("reconciled".into(), Some(nommee)));
+}
+
+/// AC-24 — un versement Stripe reçu sur Wise **plus de cinq jours** après
+/// l'écriture de son versement : hors de la fenêtre du rattachement proposé,
+/// mais déjà comptabilisé — jamais « sans l'écriture de son versement », qui
+/// conseille de la passer à la main. Témoin : sans aucune écriture, ce motif
+/// reste. Le rattachement s'accepte et se fait à la main après cinq jours.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s2302_versement_stripe_recu_apres_cinq_jours(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let t = ctx.tx("BALANCE-90000008", ctx.chf).await;
+    let m = motif(&ctx.revue().await, t).unwrap();
+    assert_eq!(m["code"], "stripe_payout_unmatched", "témoin : {m}");
+    let e = ctx
+        .ecriture(
+            "2020-03-05",
+            "Versement Stripe po_TEST2302",
+            ctx.chf,
+            ctx.stripe,
+            "1500.00",
+        )
+        .await;
+    ctx.autre_cote(ctx.ba_stripe, "2020-03-05", "-1500.00", e)
+        .await;
+    let m = motif(&ctx.revue().await, t).unwrap();
+    assert_eq!(m["code"], "already_posted", "{m}");
+    assert_eq!(m["details"], json!({ "journalEntryId": e }));
+    let (s, b) = ctx
+        .accepter(vec![json!({
+            "type": "link_entry",
+            "bankTransactionId": t,
+            "journalEntryId": e,
+        })])
+        .await;
+    assert_eq!((s, b["failed"].clone()), (200, json!([])), "{b}");
+    ctx.annuler(t).await;
+    assert_eq!(ctx.etat(t).await, ("pending".into(), None));
+    let (s, b) = ctx.rattacher(t, e).await;
+    assert_eq!(s, 200, "{b}");
+    assert_eq!(ctx.etat(t).await, ("reconciled".into(), Some(e)));
+}
+
+/// AC-21 — un paiement par carte converti passé à la main en **une** écriture,
+/// une de ses lignes (`premiere`) rattachée : l'autre reste déjà comptabilisée,
+/// sa règle refusée. Annuler ce rattachement contre-passe l'écriture ; le
+/// paiement entier se propose alors, et s'accepte.
+async fn carte_en_une_ecriture(pool: MySqlPool, usd_d_abord: bool) {
+    let (ctx, regle, ids) = monter_partielle(&pool).await;
+    let chf = ids[0];
+    let usd = ctx.tx("CARD-90000020", ctx.usd).await;
+    let (s, b) = ctx
+        .post(
+            "/api/v1/journal-entries",
+            json!({
+                "entryDate": "2020-03-10",
+                "journal": "Banque",
+                "description": "Boutique, à la main, CARD-90000020",
+                "lines": [
+                    { "accountId": ctx.charge, "debit": "97.95", "credit": "0" },
+                    { "accountId": ctx.chf, "debit": "0", "credit": "86.60" },
+                    { "accountId": ctx.usd, "debit": "0", "credit": "11.35",
+                      "foreign": { "amount": "13.85", "rate": "0.81949", "rateSource": "manual" } },
+                ],
+            }),
+        )
+        .await;
+    assert_eq!(s, 201, "écriture : {b}");
+    let e = b["id"].as_i64().unwrap();
+    let retenue = |revue: &Value, t: i64| {
+        let m = motif(revue, t).unwrap_or_else(|| panic!("{t} absente : {revue}"));
+        assert_eq!(m["code"], "already_posted", "{m}");
+        assert_eq!(m["details"], json!({ "journalEntryId": e }), "{m}");
+    };
+    let revue = ctx.revue().await;
+    retenue(&revue, chf);
+    retenue(&revue, usd);
+    let (premiere, autre) = if usd_d_abord { (usd, chf) } else { (chf, usd) };
+    let (s, b) = ctx.rattacher(premiere, e).await;
+    assert_eq!(s, 200, "{b}");
+    let revue = ctx.revue().await;
+    retenue(&revue, autre);
+    let forgee = json!({
+        "type": "rule",
+        "bankTransactionId": autre,
+        "ruleId": regle,
+        "counterpartyAccountId": ctx.charge,
+    });
+    regle_refusee_deja_comptabilisee(&ctx, forgee, autre, e).await;
+    ctx.annuler(premiere).await;
+    assert_eq!(
+        ctx.count(&format!(
+            "SELECT COUNT(*) FROM journal_entries WHERE reverses_entry_id = {e}"
+        ))
+        .await,
+        1,
+        "l'écriture est contre-passée"
+    );
+    let (s, b) = ctx.accepter(vec![groupe(&ids, regle, ctx.charge)]).await;
+    assert_eq!((s, b["failed"].clone()), (200, json!([])), "{b}");
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s2302_carte_en_une_ecriture_usd_d_abord(pool: MySqlPool) {
+    carte_en_une_ecriture(pool, true).await;
+}
+
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s2302_carte_en_une_ecriture_chf_d_abord(pool: MySqlPool) {
+    carte_en_une_ecriture(pool, false).await;
+}

@@ -11,14 +11,39 @@ use crate::entities::{NewUser, User, UserUpdate};
 use crate::errors::{DbError, map_db_error};
 use crate::repositories::MAX_LIST_LIMIT;
 
-const FIND_BY_ID_SQL: &str = "SELECT id, username, password_hash, role, active, company_id, email, version, created_at, updated_at \
-     FROM users WHERE id = ?";
+/// Les colonnes de `users`, dans l'ordre de [`User`] — une seule liste pour
+/// toutes les lectures du fichier. Un `macro_rules!` plutôt qu'un `const`, pour
+/// rester utilisable dans `concat!` (patron de `accounts.rs`).
+macro_rules! user_columns {
+    () => {
+        "id, username, password_hash, role, active, company_id, email, version, created_at, updated_at"
+    };
+}
 
-const FIND_BY_USERNAME_SQL: &str = "SELECT id, username, password_hash, role, active, company_id, email, version, created_at, updated_at \
-     FROM users WHERE username = ?";
+const FIND_BY_ID_SQL: &str = concat!("SELECT ", user_columns!(), " FROM users WHERE id = ?");
 
-const LIST_SQL: &str = "SELECT id, username, password_hash, role, active, company_id, email, version, created_at, updated_at \
-     FROM users ORDER BY id LIMIT ? OFFSET ?";
+/// [`FIND_BY_ID_SQL`], en lecture partagée ([`lock_by_id_shared_in_tx`]).
+const LOCK_BY_ID_SHARED_SQL: &str = concat!(
+    "SELECT ",
+    user_columns!(),
+    " FROM users WHERE id = ? LOCK IN SHARE MODE"
+);
+
+/// [`FIND_BY_ID_SQL`], en écriture ([`lock_by_id_in_tx`]).
+const LOCK_BY_ID_SQL: &str = concat!(
+    "SELECT ",
+    user_columns!(),
+    " FROM users WHERE id = ? FOR UPDATE"
+);
+
+const FIND_BY_USERNAME_SQL: &str =
+    concat!("SELECT ", user_columns!(), " FROM users WHERE username = ?");
+
+const LIST_SQL: &str = concat!(
+    "SELECT ",
+    user_columns!(),
+    " FROM users ORDER BY id LIMIT ? OFFSET ?"
+);
 
 /// Crée un nouvel utilisateur et retourne l'entité persistée.
 ///
@@ -134,6 +159,50 @@ pub async fn find_by_id(pool: &MySqlPool, id: i64) -> Result<Option<User>, DbErr
         .map_err(map_db_error)
 }
 
+/// Story 113-6a (#958) — lit le compte `id` **dans la transaction de l'appelant
+/// et le retient en lecture partagée** jusqu'à la fin de celle-ci
+/// (`LOCK IN SHARE MODE`) : tant que la transaction dure, le compte ne peut être
+/// ni modifié ni retenu en écriture par une autre, mais d'autres transactions
+/// peuvent le retenir de la même façon. La ligne rendue est la ligne courante,
+/// non celle de l'instantané de la transaction.
+///
+/// Pour qui **crée** une session du compte (le renouvellement, la connexion). Une transaction
+/// qui retient le compte ainsi ne l'écrit jamais ensuite.
+///
+/// `None` si le compte n'existe pas (rien n'est alors retenu).
+pub async fn lock_by_id_shared_in_tx(
+    tx: &mut Transaction<'_, MySql>,
+    id: i64,
+) -> Result<Option<User>, DbError> {
+    sqlx::query_as::<_, User>(LOCK_BY_ID_SHARED_SQL)
+        .bind(id)
+        .fetch_optional(&mut **tx)
+        .await
+        .map_err(map_db_error)
+}
+
+/// Story 113-6a (#958) — lit le compte `id` **dans la transaction de l'appelant
+/// et le retient en écriture** jusqu'à la fin de celle-ci (`FOR UPDATE`) : aucune
+/// autre transaction ne peut le retenir, ni en lecture partagée
+/// ([`lock_by_id_shared_in_tx`]), ni en écriture. La ligne rendue est la ligne
+/// courante.
+///
+/// Pour qui **ferme** des sessions du compte sans écrire le compte lui-même (le
+/// rejeu d'un jeton déjà renouvelé, la déconnexion) ; les gestes qui écrivent le compte le
+/// retiennent déjà par leur écriture.
+///
+/// `None` si le compte n'existe pas (rien n'est alors retenu).
+pub async fn lock_by_id_in_tx(
+    tx: &mut Transaction<'_, MySql>,
+    id: i64,
+) -> Result<Option<User>, DbError> {
+    sqlx::query_as::<_, User>(LOCK_BY_ID_SQL)
+        .bind(id)
+        .fetch_optional(&mut **tx)
+        .await
+        .map_err(map_db_error)
+}
+
 /// Retrouve un utilisateur par son nom d'utilisateur.
 ///
 /// Utilisé par la story 1.5 (auth) pour le login.
@@ -172,10 +241,11 @@ pub async fn find_by_username(pool: &MySqlPool, username: &str) -> Result<Option
 /// La collation `utf8mb4_unicode_ci` est case-insensitive : `find_by_email`
 /// matche indépendamment de la casse.
 pub async fn find_by_email(pool: &MySqlPool, email: &str) -> Result<Vec<User>, DbError> {
-    sqlx::query_as::<_, User>(
-        "SELECT id, username, password_hash, role, active, company_id, email, version, created_at, updated_at \
-         FROM users WHERE email = ?",
-    )
+    sqlx::query_as::<_, User>(concat!(
+        "SELECT ",
+        user_columns!(),
+        " FROM users WHERE email = ?"
+    ))
     .bind(email)
     .fetch_all(pool)
     .await
@@ -245,10 +315,11 @@ pub async fn list_by_company(
 ) -> Result<Vec<User>, DbError> {
     let limit = limit.clamp(0, MAX_LIST_LIMIT);
     let offset = offset.max(0);
-    sqlx::query_as::<_, User>(
-        "SELECT id, username, password_hash, role, active, company_id, email, version, created_at, updated_at \
-         FROM users WHERE company_id = ? ORDER BY id LIMIT ? OFFSET ?",
-    )
+    sqlx::query_as::<_, User>(concat!(
+        "SELECT ",
+        user_columns!(),
+        " FROM users WHERE company_id = ? ORDER BY id LIMIT ? OFFSET ?"
+    ))
     .bind(company_id)
     .bind(limit)
     .bind(offset)
@@ -273,10 +344,11 @@ pub async fn find_by_id_in_company(
     id: i64,
     company_id: i64,
 ) -> Result<Option<User>, DbError> {
-    sqlx::query_as::<_, User>(
-        "SELECT id, username, password_hash, role, active, company_id, email, version, created_at, updated_at \
-         FROM users WHERE id = ? AND company_id = ?",
-    )
+    sqlx::query_as::<_, User>(concat!(
+        "SELECT ",
+        user_columns!(),
+        " FROM users WHERE id = ? AND company_id = ?"
+    ))
     .bind(id)
     .bind(company_id)
     .fetch_optional(pool)
@@ -334,6 +406,37 @@ pub async fn update_password_in_tx(
         return Err(DbError::NotFound);
     }
     Ok(())
+}
+
+/// SQL de [`update_password_if_active_and_unchanged_in_tx`] : les conditions
+/// `active = TRUE` et `password_hash = ?` s'évaluent sous le verrou de la ligne,
+/// dans la transaction de l'appelant.
+const UPDATE_PASSWORD_IF_ACTIVE_AND_UNCHANGED_SQL: &str = "UPDATE users SET password_hash = ?, version = version + 1 \
+     WHERE id = ? AND active = TRUE AND password_hash = ?";
+
+/// Comme [`update_password_in_tx`], pour un compte **actif** dont le mot de
+/// passe est **toujours** `current_password_hash`, celui que l'appelant a lu et
+/// vérifié (Story 113-3, #958).
+///
+/// Les conditions font partie de l'écriture : elles s'évaluent avec elle. Rend
+/// `true` si le mot de passe est écrit, `false` si aucune ligne n'est touchée
+/// (compte inactif ou absent, mot de passe changé depuis la lecture) :
+/// l'appelant refuse alors le geste et abandonne sa transaction.
+pub async fn update_password_if_active_and_unchanged_in_tx(
+    tx: &mut Transaction<'_, MySql>,
+    user_id: i64,
+    current_password_hash: &str,
+    new_password_hash: &str,
+) -> Result<bool, DbError> {
+    let rows_affected = sqlx::query(UPDATE_PASSWORD_IF_ACTIVE_AND_UNCHANGED_SQL)
+        .bind(new_password_hash)
+        .bind(user_id)
+        .bind(current_password_hash)
+        .execute(&mut **tx)
+        .await
+        .map_err(map_db_error)?
+        .rows_affected();
+    Ok(rows_affected == 1)
 }
 
 /// Compare l'état persisté au payload — `true` si aucun champ métier ne diffère

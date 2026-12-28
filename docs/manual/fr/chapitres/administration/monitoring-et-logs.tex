@@ -137,7 +137,7 @@ sudo grep "filtre d'adresse" ./log/kesh.*.log
 \keshregles
 
 \begin{itemize}
-    \item Kesh écrit toujours un refus, au niveau \texttt{warn}. Il n'écrit une admission qu'au niveau \texttt{debug}. % R022
+    \item Kesh écrit un refus au niveau \texttt{warn}, et une admission au niveau \texttt{debug} seulement. Si \texttt{RUST\_LOG} ne laisse passer que les erreurs, aucun des deux ne s'écrit. % R022
     \item \keshAttention\ Au niveau par défaut (\texttt{info}), une admission n'écrit rien. Un proxy vu comme un poste du réseau local, admis par les plages par défaut, ne laisse donc aucune trace. % R023
     \item Cette directive n'ouvre que le filtre au niveau \texttt{debug}. Le reste de Kesh reste en \texttt{info}, et la couche SQL en \texttt{warn}. % R024
     \item N'écrivez pas \texttt{RUST\_LOG=debug} seul~: tout Kesh passerait en \texttt{debug}. La couche SQL resterait en \texttt{warn}. % R025

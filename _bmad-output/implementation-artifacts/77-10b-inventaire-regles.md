@@ -3,6 +3,8 @@
 Relevé refait le 2026-12-27 sur `18ff694af5b8cc151564df3684f7173ee8414fe1` ; il remplace celui du 2026-12-09 (64 lignes, dont 20 « à relever », numéros
 R201 à R418), antérieur aux Epics 82, 96 et 101. Chaque règle a été lue au code. **269 règles**, R001 à R269, un marqueur `% R###` chacune.
 
+Correctif #2302 (2026-12-27) : R046, R049 à R051, R055, R056, R059, R062, R063, R111, R127 et R215 à R217 réécrites ; huit règles neuves, R055a à R055g et R063a, soit **277**.
+
 Chemins : `api` = `crates/kesh-api/src/routes/` (`api/` = `crates/kesh-api/src/`) ; `db` = `crates/kesh-db/src/repositories/` ; `rec/` =
 `crates/kesh-reconciliation/src/` ; `imp/` = `crates/kesh-import/src/` ; `fe` = `frontend/src/lib/features/` ou `frontend/src/routes/(app)/` ;
 `ftl` = `crates/kesh-i18n/locales/fr-CH/messages.ftl`. Les gestes chez PayPal, Stripe et Wise (noms de leurs rapports et options) viennent de
@@ -69,24 +71,32 @@ l'ancien texte : aucun code ne les prouve, sauf les colonnes et l'option des fra
 | Règle | Contenu | Preuve |
 |---|---|---|
 | R045 | Un virement de Wise vers votre banque figure dans deux relevés. Une seule écriture le porte, et chaque transaction s'y … | `rec/provider_review.rs:1011-1175` (`entry_names`, `first_naming_entry`) |
-| R046 | Une transaction est déjà comptabilisée quand une écriture remplit ces conditions : | `rec/provider_review.rs:1011-1175` (`entry_names`, `first_naming_entry`) |
+| R046 | Une transaction est déjà comptabilisée quand une écriture porte le même mouvement, dans le même sens, sur le compte du solde. … | `rec/provider_review.rs` (`entry_names`, `first_naming_entry`, `FreeNames`) ; db `reconciliation_link.rs` (`posted_elsewhere_for_page`) |
 | R047 | Pour la seconde moitié d'une conversion, il suffit que l'écriture soit rapprochée de la première. | `rec/provider_review.rs:1011-1175` (`entry_names`) |
-| R048 | Ce motif passe avant tous les autres. Kesh refuse aussi l'acceptation, sans rien écrire. | api `provider_accept.rs:373` (`already_posted_in_review`), `:1490` (`rejudge_writing`) |
-| R049 | PayPal : « TXN » ou « transaction », un espace, puis l'identifiant de la transaction. Collé au mot, il n'est pas lu. | `rec/paypal.rs:100` (`txn_ids_in`) |
-| R050 | Stripe : pour un versement, l'identifiant qui commence par po_. Pour une charge ou ses frais, celui qui commence par ch_ ou … | `rec/stripe.rs:136, 293-303` |
-| R051 | Wise : l'identifiant entier, qui commence par exemple par TRANSFER-. | `rec/wise.rs:180, 297` |
+| R048 | Ce motif passe avant tous les autres. Kesh refuse aussi l'acceptation, sans rien écrire. | api `provider_accept.rs` (`already_posted_entries`), `:1490` (`rejudge_writing`) |
+| R049 | PayPal : « TXN » ou « transaction », un espace, puis l'identifiant de la transaction, par exemple « Commande 12 TXN … | `rec/paypal.rs:100` (`txn_ids_in`) |
+| R050 | Stripe : pour un versement, l'identifiant qui commence par po_, par exemple « Versement po_1Exemple ». Pour une charge ou ses … | `rec/stripe.rs:136, 293-303` |
+| R051 | Wise : l'identifiant entier, début compris, par exemple « Repas CARD-90000001 » ou « Frais FEE-CARD-90000001 ». | `rec/wise.rs:180, 297` |
 | R052 | L'acceptation met elle-même cet identifiant au libellé. | `rec/paypal.rs:190` (`entry_label`) et homologues |
 | R053 | Deux transactions du même montant ne se confondent donc pas : seule celle que l'écriture nomme est déjà comptabilisée. | `rec/provider_review.rs:1117` (`names_another`), `:1152` |
 | R054 | Ne mettez jamais l'identifiant d'une autre transaction. L'écriture passerait pour celle de l'autre. Kesh pourrait alors écrire … | `rec/provider_review.rs:1117` (`names_another`), `:1152` |
-| R055 | Kesh ne voit pas une écriture que vous n'avez pas encore rattachée. Rattachez-la avant d'accepter la revue. | `rec/provider_review.rs:1034-1050` (`unnamed_and_free`) |
+| R055 | Kesh reconnaît une écriture que vous n'avez pas encore rattachée, si son libellé porte l'identifiant de la transaction, sous … | `rec/provider_review.rs` (`FreeNames::nearest`) ; api `provider_accept.rs` (`already_posted_entries`) |
+| R055a | Sinon, Kesh ne la voit pas. C'est le cas d'une écriture sans identifiant, d'une vente passée au net des frais ou par un autre … | `rec/provider_review.rs` (`FreeNames::nearest`) ; api `provider_accept.rs` (`already_posted_entries`) |
+| R055b | Si l'écriture trouvée n'est pas la bonne, corrigez son libellé. Ne la contre-passez que si elle est fausse. Rechargez la page … | `rec/provider_review.rs` (`FreeNames::nearest`) ; api `provider_accept.rs` (`already_posted_entries`) |
+| R055c | Si un paiement sortant et ses frais ont le même montant, une seule écriture les retient tous deux. Rattachez-y la bonne … | `rec/provider_review.rs` (`FreeNames::nearest`) ; api `provider_accept.rs` (`already_posted_entries`) |
+| R055d | Conversion passée à la main : rattachez d'abord le côté que le libellé nomme, puis rechargez la page. N'écrivez pas l'autre côté. | `rec/provider_review.rs` (`FreeNames::nearest`) ; api `provider_accept.rs` (`already_posted_entries`) |
+| R055e | Paiement par carte converti passé en une écriture : elle n'accepte que l'une des lignes. Annulez ce rapprochement, puis … | `rec/provider_review.rs` (`FreeNames::nearest`) ; api `provider_accept.rs` (`already_posted_entries`) |
+| R055f | La même transaction importée sur deux comptes bancaires d'un même compte du plan : la seconde ligne reste À examiner. … | `rec/provider_review.rs` (`FreeNames::nearest`) ; api `provider_accept.rs` (`already_posted_entries`) |
+| R055g | Retrait dont la banque a déduit des frais, passé en une écriture déjà rapprochée à la banque : la ligne du prestataire ne s'y … | `rec/provider_review.rs` (`FreeNames::nearest`) ; api `provider_accept.rs` (`already_posted_entries`) |
 | R056 | Une écriture sans identifiant, rapprochée de l'autre compte seulement, vaut par prudence pour toute transaction du même … | `rec/provider_review.rs:1034-1050` (`unnamed_and_free`) |
 | R057 | Si l'une de ces transactions n'a jamais été écrite, passez son écriture à la main. | `rec/provider_review.rs:1034-1050` (`unnamed_and_free`) |
 | R058 | Si vous avez rattaché la mauvaise transaction, annulez d'abord ce rapprochement. Si l'autre compte reste rapproché de … | api `provider_accept.rs:2108` (`accept_link_entry`) |
-| R059 | Ne passez jamais une vente deux fois. Avant d'accepter une proposition de genre Règle, de créer une règle ou d'écrire un … | api `reconciliation.rs:7786, 7911` ; db `reconciliation_link.rs` (`find_entry_candidates`, `link_entry_in_tx` : montant, devise, ni rapprochée ni contre-passée ; aucune date) |
+| R059 | Ne passez jamais une vente deux fois. Kesh reconnaît la vente si son écriture porte l'identifiant du paiement, sous la forme … | api `reconciliation.rs:7786, 7911` ; db `reconciliation_link.rs` (`find_entry_candidates`, `link_entry_in_tx` : montant, devise, ni rapprochée ni contre-passée ; aucune date) |
 | R060 | À examiner : rattachez la ligne à l'écriture de la vente. | api `reconciliation.rs:7786, 7911` ; db `reconciliation_link.rs` (`find_entry_candidates`, `link_entry_in_tx` : montant, devise, ni rapprochée ni contre-passée ; aucune date) |
 | R061 | Écart, faute d'identifiant dans l'écriture : ajoutez-le au libellé de celle-ci (§). Rechargez la page : Kesh propose le … | `rec/provider_review.rs:711` (l'identifiant au libellé fait la proposition) ; fe `provider/ProviderReviewPage.svelte:771` (aucun bouton sur un écart) |
-| R062 | Proposition de genre Règle : ne l'acceptez pas, elle compterait le produit deux fois. Restreignez ou désactivez la règle. La … | `rec/paypal.rs:74-82` ; `rec/provider_review.rs:876` ; fe `provider/ProviderReviewPage.svelte:616-716, 847-905` (bouton de rattachement aux seules lignes à examiner) |
-| R063 | Règle déjà acceptée : annulez ce rapprochement (§). Kesh contre-passe l'écriture en trop. Traitez ensuite la règle comme … | db `reconciliation_cancel.rs:473, 1009` |
+| R062 | Proposition de genre Règle : ne l'acceptez pas, elle compterait le produit deux fois. Ajoutez l'identifiant au libellé, puis … | `rec/paypal.rs:74-82` ; `rec/provider_review.rs:876` ; fe `provider/ProviderReviewPage.svelte:616-716, 847-905` (bouton de rattachement aux seules lignes à examiner) |
+| R063 | Règle déjà acceptée : annulez ce rapprochement (§). Kesh contre-passe l'écriture de la règle, non celle de la vente. … | db `reconciliation_cancel.rs:473, 1009` |
+| R063a | Contrôlez vos livres : deux écritures pour la même opération ; garder la vôtre, annuler les rapprochements de celle de Kesh. | api `reconciliation_cancel.rs` (`entry_cancel_outlook`) |
 | R064 | Kesh a déjà compté cette vente. Réglez la facture par un compte de passage : un compte d'attente en CHF, qui doit revenir à zéro. | ftl:1085 ; db `invoice_settlements_write.rs:249` ; db `provider_review.rs:372` (`sale_entries`) |
 | R065 | Prenez le montant brut, sans déduire les frais : Kesh les écrit à part. | ftl:1085 ; db `invoice_settlements_write.rs:249` ; db `provider_review.rs:372` (`sale_entries`) |
 | R066 | Solde en devise : dans l'écriture, entrez le montant reçu en devise. Remplacez ensuite le montant en CHF par celui du … | db `invoice_settlements_write.rs` (`refuse_foreign_currency_accounts_in_tx`) ; db `reconciliation_link.rs:700` (mouvement égal, dans la devise du solde) |
@@ -154,7 +164,7 @@ l'ancien texte : aucun code ne les prouve, sauf les colonnes et l'option des fra
 |---|---|---|
 | R109 | Votre boutique passe l'écriture de chaque vente, au débit du compte PayPal. Elle met « TXN » et l'identifiant de la … | `rec/paypal.rs:28, 66, 100` ; db `provider_review.rs:372-410` |
 | R110 | Il ne le fait que pour un paiement reçu de l'un de ces types : | `rec/paypal.rs:28-35, 74-82` |
-| R111 | Un paiement reçu d'un autre type, comme General Payment, n'est pas rapproché, même si sa vente existe. | `rec/paypal.rs:28-35, 74-82` |
+| R111 | Pour un paiement reçu d'un autre type, comme General Payment, Kesh ne propose pas de rattachement. Si l'écriture porte … | `rec/paypal.rs:28-35, 74-82` |
 | R112 | Vente rattachée : le paiement rejoint l'écriture de la vente. Rien ne s'écrit. | `rec/paypal.rs:28, 66, 100` ; db `provider_review.rs:372-410` |
 | R113 | Frais : une écriture entre le compte de frais et le compte PayPal. | `rec/paypal.rs:66` ; api `provider_accept.rs:2249` |
 | R114 | Règle : une écriture à la contrepartie d'une règle d'affectation (§). | `rec/provider_review.rs:876` ; api `provider_accept.rs:2307` |
@@ -170,7 +180,7 @@ l'ancien texte : aucun code ne les prouve, sauf les colonnes et l'option des fra
 | R124 | Vente déjà rattachée à une autre transaction ; la vente a été importée deux fois, ou rattachée à la main ; contrôlez l'autre … | ftl:2428-2495 ; `rec/provider_review.rs:711-895` |
 | R125 | Plusieurs ventes portent cette TXN ; Kesh ne sait pas laquelle choisir ; rattachez la bonne | ftl:2428-2495 ; `rec/provider_review.rs:711-895` |
 | R126 | Compte de frais non réglé ; le compte bancaire n'en a pas ; réglez-le (§) | ftl:2428-2495 ; `rec/provider_review.rs:711-895` |
-| R127 | Conversion sans sa paire ; l'autre côté manque ; importez-le, ou passez l'écriture à la main | ftl:2428-2495 ; `rec/provider_review.rs:711-895` |
+| R127 | Conversion sans sa paire ; l'autre côté manque ; importez-le, ou passez l'écriture à la main. Si la conversion est déjà … | ftl:2428-2495 ; `rec/provider_review.rs:711-895` |
 | R128 | Retrait d'un solde en devise ; Kesh n'écrit que les retraits en CHF ; passez l'écriture à la main | `rec/paypal.rs:46` ; api `provider_accept.rs:2464-2475` (`accept_withdrawal`) |
 | R129 | Aucune règle ; rien ne reconnaît la ligne ; si la vente est déjà passée, rattachez la ligne à son écriture : n'en passez pas … | ftl:2428-2495 ; `rec/provider_review.rs:711-895` |
 | R130 | Déjà comptabilisée ; l'écriture existe ; rattachez la ligne (§) | ftl:2428-2495 ; `rec/provider_review.rs:711-895` |
@@ -288,9 +298,9 @@ l'ancien texte : aucun code ne les prouve, sauf les colonnes et l'option des fra
 | R212 | le relevé ne commence pas où finissait le précédent ; une période manque peut-être ; importez-la | ftl:5148-5221 ; `rec/wise.rs:516` ; api `wise.rs:205-555` |
 | R213 | un frais sans compte de frais ; le compte bancaire du solde n'en a pas ; réglez-le (§) | ftl:5148-5221 ; `rec/wise.rs:516` ; api `wise.rs:205-555` |
 | R214 | aucune règle ne reconnaît la ligne ; Kesh ne connaît pas la contrepartie ; créez une règle, ou passez l'écriture à la main | ftl:5148-5221 ; `rec/wise.rs:516` ; api `wise.rs:205-555` |
-| R215 | plusieurs écritures possibles pour un virement ; Kesh ne sait pas laquelle choisir ; rattachez la bonne : la ligne donne leurs … | ftl:5148-5221 ; `rec/wise.rs:516` ; api `wise.rs:205-555` |
-| R216 | un versement Stripe sans son écriture ; le versement n'est pas accepté, ou Wise l'a reçu plus de cinq jours après ; … | ftl:5148-5221 ; `rec/wise.rs:516` ; api `wise.rs:205-555` |
-| R217 | « Déjà comptabilisée » ; l'écriture existe ; rattachez la ligne (§) | ftl:5148-5221 ; `rec/wise.rs:516` ; api `wise.rs:205-555` |
+| R215 | plusieurs écritures possibles pour un virement ; Kesh ne sait pas laquelle choisir ; rattachez la bonne : la ligne donne … | ftl:5148-5221 ; `rec/wise.rs:516` ; api `wise.rs:205-555` |
+| R216 | un versement Stripe sans son écriture ; Kesh ne trouve pas l'écriture du versement ; acceptez-le à la page Stripe. S'il est … | ftl:5148-5221 ; `rec/wise.rs:516` ; api `wise.rs:205-555` |
+| R217 | « Déjà comptabilisée » ; l'écriture existe ; rattachez la ligne (§). Pour un versement Stripe reçu plus de cinq jours après, … | ftl:5148-5221 ; `rec/wise.rs:516` ; api `wise.rs:205-555` |
 
 ### Wise : un paiement par carte converti
 
