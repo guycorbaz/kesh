@@ -203,8 +203,8 @@ Cinq modules au sens du code de production : `kesh-reconciliation`, `kesh-db`, `
 - [x] **T0** Étape 0 : revérifier les lignes citées ; `grep` des tests existants qui acceptent une règle sur un crédit portant une QRR.
 - [ ] **T1** Tests T-a à T-i. Rouges d'abord : T-a, T-b, T-c, le refus de la règle dans T-e, l'avis dans T-i. Témoins, verts dès le départ : T-d, T-f, T-g, T-h, la seconde facture de T-e. (AC 1, 3 à 5, 7, 10, 11)
 - [ ] **T2** `reference_lue`, requête externe, `facture_designee`, `RuleMask`, `ProposalNotice`. (AC 1 à 7)
-- [ ] **T3** Écran, libellé du refus, quatre catalogues, gardes. (AC 8)
-- [ ] **T4** Manuel (règle et liste des gestes) et guide de l'API. (AC 9)
+- [x] **T3** Écran, libellé du refus, quatre catalogues, gardes. (AC 8)
+- [x] **T4** Manuel (règle et liste des gestes) et guide de l'API. (AC 9)
 - [ ] **T5** Recette visuelle : l'avis dans ses quatre états, sur une base de démonstration ; captures hors du dépôt.
 - [ ] **T6** Mutations, gate ciblé, puis gate complet (`kesh-db` touché).
 
@@ -260,17 +260,20 @@ Opus 5.6 (`claude-opus-5-6`).
 
 ### Debug Log References
 
-Aucun : à ce stade, **rien n'a été compilé ni exécuté** (ni Rust, ni Vitest, ni LaTeX), station chargée. Seul `rustfmt` est passé sur les fichiers Rust touchés.
+- Rouge du correctif, sur le commit des tests : treize tests, huit rouges (T-a, T-b, la valeur lue, T-c deux fois, T-e, T-i, la carte), cinq verts (T-d deux fois, T-f, T-g, T-h).
+- Rouge du texte explicatif : cinq tests rouges sur 192 (les quatre états et l'égalité des replis au catalogue).
+- Vert sur `4fd2e9dbc` (textes seulement) : Vitest `reconciliation` et `shared`, 2105 tests ; `npm run check` sans erreur ; lint i18n ; `kesh-i18n`, 46 tests ; `le_manuel` de `kesh-db`. `textes_coherents` et `mcp_matrice_manuel`, 89 tests, verts sur la tête suivante, qui n'ajoute qu'une ligne à cette fiche ; un premier essai avait un rouge, la base de test ayant disparu au redémarrage du conteneur.
+- **Pas encore vus** : le vert des tests Rust du correctif, clippy, le build du frontend et les mutations (lot en attente au serveur d'exécution) ; le PDF du manuel.
 
 ### Completion Notes List
 
 - T0 : lignes citées exactes. Aucun test existant relevé n'accepte une règle sur un crédit portant une QRR qui désigne une facture non candidate. `la_reference_de_l_original_met_sa_facture_en_tete` ne regarde que les candidates.
-- T1 à T4 sont **écrits** ; leurs cases se cochent quand les tests auront tourné. Les tests sont dans un commit à part, avant le correctif, pour voir le rouge ; les tests unitaires de `reference_lue`, de `rule_mask_for` et du JSON des avis vont avec le correctif, dont ils emploient les types.
+- T1 et T2 sont **écrits** ; leurs cases se cochent quand le vert Rust aura été vu. Les tests sont dans un commit à part, avant le correctif, pour voir le rouge ; les tests unitaires de `reference_lue`, de `rule_mask_for` et du JSON des avis vont avec le correctif, dont ils emploient les types.
 - Écart mineur à la fiche : `facture_designee` rend une petite structure (`FactureDesignee` : identifiant, numéro, état), non l'`Invoice` entière. L'avis et le refus en tirent les mêmes champs.
 - La lecture de `get_proposals` se fait avant la notation, sur une connexion du pool rendue aussitôt ; aucune requête pour un crédit sans QRR.
-- `sitesTotal` est porté de 6687 à 6693 **par calcul** (cinq sites de l'avis, un du refus) : à confirmer par la garde.
+- `sitesTotal` vaut 6735 sur la branche avancée à la tête de l'epic, texte explicatif compris : confirmé par la garde.
 - Le module `rule_mask_tests` est inscrit à la liste close de `crates/kesh-db/tests/lexique_sondes.rs`.
-- À prouver encore : que `REGEXP_REPLACE` et le motif `[\h\v]+` retirent l'espace insécable sur le serveur MariaDB (T-c le joue) ; les mutations ; les captures (T5) ; le gate complet (T6).
+- `REGEXP_REPLACE` et le motif `[\h\v]+` retirent bien l'espace insécable et la tabulation sur la MariaDB de développement (sonde directe). À prouver encore : T-c au vert ; les mutations ; les captures (T5) ; le gate complet (T6).
 
 ### File List
 
