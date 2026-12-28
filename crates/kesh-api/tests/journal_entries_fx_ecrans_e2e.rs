@@ -1344,6 +1344,34 @@ async fn conversion_forme_et_roles(pool: MySqlPool) {
     assert_eq!(nb_ecritures(&pool, ctx.s.company_id).await, 0);
 }
 
+/// Story 120-8 (#1326) — une clé d'API **en lecture et écriture** convertit ; les
+/// deux écritures sont tracées à la clé.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn conversion_par_cle_en_ecriture_tracee_a_la_cle(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let (cle_id, cle) = common::audit_traces::create_key_via_http(
+        &ctx.app.client,
+        &ctx.app.base_url,
+        &ctx.jwt,
+        "ecriture",
+        "read-write",
+    )
+    .await;
+    // Après la création de la clé : sa trace ne s'ajoute pas aux attendues.
+    let avant = common::audit_traces::max_audit_id(&pool).await;
+    let corps = conversion(ecriture_1(&ctx), ecriture_2(ctx.usd, &ctx), Some(true));
+    let (st, body) = envoyer_avec(&ctx, &cle, ROUTE, &corps).await;
+    assert_eq!(st, 201, "{body}");
+    let traces = common::audit_traces::audit_depuis(&pool, avant).await;
+    let createur = common::audit_traces::createur_de_la_cle(&pool, cle_id).await;
+    common::audit_traces::assert_toutes_a_la_cle(
+        &traces,
+        cle_id,
+        createur,
+        &["journal_entry.created", "journal_entry.created"],
+    );
+}
+
 /// Date dans un exercice mono-devise (exercice multi-devises rendu
 /// mono-devise par SQL, comme après une réouverture d'un exercice clos avant
 /// l'activation) : `MULTI_CURRENCY_DISABLED`, `details.entry`, rien de créé.
