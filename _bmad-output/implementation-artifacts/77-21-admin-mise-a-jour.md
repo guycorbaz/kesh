@@ -1,6 +1,6 @@
 # Story 77-21 : chapitre « Mise à jour de Kesh » en langage clair (#1507)
 
-Status: in-progress
+Status: review
 
 *Fiche courte, branche `docs/77-21-mise-a-jour`, partie de `007283108`, `origin/main` (v0.31.0) fusionnée le 2026-12-28. Aucun code de
 production, aucune migration, aucune production, aucune migration, aucune clé i18n, aucun E2E. Un fichier de test change (garde G18). Marqueurs : R2550 à R2699.*
@@ -146,7 +146,9 @@ gestes demandés par une montée depuis une version ancienne tiennent en deux ta
 
 - Composition LaTeX hors du dépôt : aucune référence manquante ni double, aucun débordement dans le chapitre, pages relues à l'image.
 - Termes à éviter : 0. Les deux lignes `<projet>` du chapitre sont gardées (garde G25).
-- Tests : @@TESTS@@
+- Tests : passage groupé (`textes_coherents`, `le_manuel`, `lexique_sondes`, `configuration_transmise`, `mcp_matrice_manuel`) : 130 joués,
+  129 verts, un rouge (`une_installation_une_societe`, garde G18, exemption devenue morte). Garde corrigée, puis `textes_coherents` seul
+  rejoué : 82 sur 82. Clippy non lancé sur ce fichier de test ; `rustfmt --check` vert.
 - Non joués : gate complet et E2E (aucun code) ; aucune montée réelle ; les procédures n'ont pas été exécutées.
 
 ## Change Log
