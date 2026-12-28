@@ -33,7 +33,7 @@ Chemins : `R` = `frontend/src/routes/(app)` ; `P` = `R/invoices/[id]/+page.svelt
 
 - `F/reports/entry-documents.ts:62` : `fetchInvoicePdf(doc.id, { freeze: false })` ;
 - serveur : `crates/kesh-api/src/routes/invoice_pdf.rs` (`freeze=false` donne `Usage::Read`) et `issued_invoice_pdf.rs` (`Usage::Read` d'une pièce non figée rend `InvoicePdfNotFrozen`) ;
-- tests : `crates/kesh-api/tests/invoice_frozen_pdf_e2e.rs:958` et `F/reports/EntryDocumentsViewer.test.ts:242-244` ;
+- tests : `crates/kesh-api/tests/invoice_frozen_pdf_e2e.rs`, section « Lire sans figer » (l. 1354 et suivantes : `sans_figer_une_facture_sans_pdf_est_refusee_sans_rien_ecrire`, `sans_figer_un_pdf_fige_se_lit_a_tout_statut`), et `F/reports/EntryDocumentsViewer.test.ts:242-244` ;
 - commit `81ea9c9a9`. Aucun code dans cette story.
 
 ## § 1 — #1009 : l'avis d'un règlement survit à un autre geste réussi
@@ -52,9 +52,10 @@ function clearSettleNotice() {
 
 - Les états `blocked` et `conflict-blocked` **ne s'effacent pas** : la relecture n'a pas réussi, *Relire* reste le seul geste.
 - Pourquoi c'est sûr : chacun de ces gestes incrémente la version (l'annulation d'un règlement aussi, sans condition : `crates/kesh-db/src/repositories/invoice_settlements_write.rs:2283-2309`). Un premier règlement encore en route porterait l'ancienne version et serait refusé en 409. S'il a été écrit avant, l'écran relit la facture et la liste des règlements.
+- **`afterReconciliationCancelled`** : l'effacer aussi, mais **seulement si la version de la facture a changé**. Retenir `invoice.version` avant la relecture ; après une relecture réussie, comparer. Annuler un rapprochement annule en général le règlement (version incrémentée, règlement groupé compris) ; un simple retrait du lien ne touche pas la facture, et l'avis reste alors vrai. Relecture en échec : l'avis reste.
 - Ne pas l'appeler à l'envoi d'un e-mail, au téléchargement du PDF, au refigeage ni à l'annulation d'un rappel : ils ne prouvent rien sur le règlement.
 
-**Test rouge** (`invoice-settlements-page.test.ts`) : règlement sans réponse, relecture réussie, avis `settle-unknown-outcome` présent ; puis pause réussie ; attendu : avis absent. Un cas par geste, et un cas pour `settle-conflict`. Témoin : relecture en échec (`blocked`), pause réussie, l'avis et *Relire* restent.
+**Test rouge** (`invoice-settlements-page.test.ts`) : règlement sans réponse, relecture réussie, avis `settle-unknown-outcome` présent ; puis pause réussie ; attendu : avis absent. Un cas par geste, et un cas pour `settle-conflict`. Rapprochement annulé (bouton d'essai `stub-reconciliation-success`, comme dans `invoice-reminder-fees-page.test.ts`) : facture relue à une version neuve, avis absent ; à la même version, ou relecture en échec, avis présent. Témoin : relecture en échec (`blocked`), pause réussie, l'avis et *Relire* restent.
 
 **Manuel** : rien.
 
@@ -74,17 +75,13 @@ function clearSettleNotice() {
 
 **Défaut.** `C/InvoiceForm.svelte:1844` : `estLigneDeTexte` prend `comment` et `heading` ; un titre se lit « Commentaire — ligne N », s'édite, puis le serveur refuse l'enregistrement (`crates/kesh-api/src/routes/invoices.rs`, type `heading` fermé). Le défaut est latent : aucun écran ne crée de titre aujourd'hui, le type s'ouvrira avec les titres de section.
 
-**Voulu.** Le formulaire dit ce qu'est la ligne, ne laisse pas la modifier et dit quoi faire.
+**Voulu.** Le formulaire dit ce qu'est la ligne et quoi en faire.
 
-**Correctif.** Dans la rangée de texte, si `line.lineType === 'heading'` :
+**Correctif.** Dans la rangée de texte, si `line.lineType === 'heading'` : nom accessible « Titre de section — ligne N », `<textarea readonly>` sans l'indication de saisie, et dessous la phrase « Kesh ne sait pas encore enregistrer un titre de section : supprimez cette ligne. »
 
-- nom accessible « Titre de section — ligne N », `<textarea readonly>`, sans l'indication de saisie ;
-- sous le champ, une phrase : « Kesh ne sait pas encore enregistrer un titre de section : supprimez cette ligne. » ;
-- `validateClient` (branche des lignes non chiffrées) refuse avant l'envoi : « Ligne N : un titre de section ne s'enregistre pas encore. Supprimez cette ligne. »
+**Pas de refus avant l'envoi.** La 49-1c a voulu que la ligne garde son type au renvoi et que le serveur la refuse en le disant ; le test « AC4 — une ligne heading relue repart heading » (`InvoiceForm.test.ts:2094`) le garde. Cette règle ne change pas : rien n'est converti ni perdu, et la phrase sous la ligne explique d'avance le refus du serveur. La rangée de commentaire et les fiches de lecture ne changent pas.
 
-La rangée de commentaire et les fiches de lecture ne changent pas.
-
-**Test rouge** (`InvoiceForm.test.ts`) : facture avec une ligne chiffrée et un titre ; attendu : nom accessible, lecture seule, phrase ; *Enregistrer* n'appelle pas l'API et montre le refus ; la ligne supprimée, l'enregistrement part. Témoin : un commentaire reste modifiable.
+**Test rouge** (`InvoiceForm.test.ts`) : facture avec une ligne chiffrée et un titre ; attendu : nom accessible, lecture seule, phrase ; la ligne supprimée, l'enregistrement part sans elle. Témoins : un commentaire reste modifiable, sans phrase ; le test de la 49-1c reste vert, inchangé.
 
 **Manuel** : rien (aucun utilisateur ne peut créer cette ligne).
 
@@ -138,7 +135,7 @@ La rangée de commentaire et les fiches de lecture ne changent pas.
 
 **Correctif.** Remplacer chacun par `i18nMsg`, repli **identique au catalogue fr-CH** (`i18n-un-repli-par-cle.test.ts`) : deux textes changent donc un peu en français. À `P:944`, garder la forme « message du serveur — consigne ». Dans `ContactPicker`, rendre `placeholder` facultatif sans défaut et choisir le texte au rendu, pour qu'il suive un changement de langue.
 
-**Test rouge** : étendre `F/invoices/ecrans-facture-i18n.test.ts`, dont l'en-tête déclare ces messages en angle mort : ajouter à la liste fermée les sept textes, cherchés comme littéraux de script, commentaires retirés, et les deux sélecteurs aux fichiers lus ; retirer l'angle mort levé de l'en-tête.
+**Test rouge** : étendre `F/invoices/ecrans-facture-i18n.test.ts`, dont l'en-tête déclare ces messages en angle mort : une liste fermée des sept textes, cherchés dans la source des trois écrans et des deux sélecteurs (déjà lus par la garde), une fois retirés les commentaires **et les replis d'`i18nMsg`** (les deux premiers arguments littéraux de chaque appel). Le retrait est nécessaire : après le correctif, le repli porte souvent le texte même qu'on cherche. Sonde sur source synthétique : `x = 'Erreur lors de la suppression'` est vu, `i18nMsg('c', 'Erreur lors de la suppression')` ne l'est pas. Retirer de l'en-tête l'angle mort levé.
 
 **Manuel** : rien.
 
@@ -148,9 +145,9 @@ La rangée de commentaire et les fiches de lecture ne changent pas.
 
 **Correctif.** Les trois propriétés de `ManualReminderDialog.svelte` : `escapeKeydownBehavior` et `interactOutsideBehavior` à `ignore` pendant l'envoi, `showCloseButton={!submitting}`. Le motif prend `disabled={submitting}`.
 
-**Test rouge** (`invoice-dialogs-reopen-page.test.ts`, sur le modèle de `reminders-close-while-sending-page.test.ts`) : envoi retenu, Échap, clic au dehors : la fenêtre est là, sans croix ; refus du serveur : le texte s'y lit, le motif est gardé ; Échap ferme ensuite, et le bouton rouvre.
+**Test rouge** (`invoice-dialogs-reopen-page.test.ts`, sur le modèle de `reminders-close-while-sending-page.test.ts`) : envoi retenu, Échap, clic au dehors : la fenêtre est là, sans croix ; échec du serveur (500 ou `NETWORK_ERROR`, pas un 409 ni un 404, sur lesquels la page ferme la fenêtre et affiche le refus en notification) : le texte s'y lit, le motif est gardé ; Échap ferme ensuite, et le bouton rouvre.
 
-**Manuel** : rien (la règle générale est écrite pour les rappels).
+**Manuel** (`utilisateur/facturation.tex`, § *Suspendre les rappels d'une facture*, règles) : « Pendant l'envoi, la fenêtre ne se ferme pas~: elle attend la réponse. En cas d'échec, elle reste ouverte avec votre motif. Si la facture a changé entre-temps, elle se ferme et Kesh affiche le refus~: recommencez. »
 
 ## Textes i18n neufs
 
@@ -161,7 +158,6 @@ La rangée de commentaire et les fiches de lecture ne changent pas.
 | `projects-reassign-load-error` | Les comptes analytiques n’ont pas pu être lus. Réessayez. | Die analytischen Konten konnten nicht gelesen werden. Versuchen Sie es erneut. | Non è stato possibile leggere i conti analitici. Riprovare. | The analytical accounts could not be read. Try again. |
 | `invoice-line-heading-aria` | Titre de section — ligne { $n } | Abschnittstitel — Zeile { $n } | Titolo di sezione — riga { $n } | Section title — line { $n } |
 | `invoice-line-heading-unsupported` | Kesh ne sait pas encore enregistrer un titre de section : supprimez cette ligne. | Kesh kann einen Abschnittstitel noch nicht speichern: Löschen Sie diese Zeile. | Kesh non può ancora salvare un titolo di sezione: eliminare questa riga. | Kesh cannot save a section title yet: delete this line. |
-| `invoice-line-heading-error` | Ligne { $line } : un titre de section ne s’enregistre pas encore. Supprimez cette ligne. | Zeile { $line }: Ein Abschnittstitel kann noch nicht gespeichert werden. Löschen Sie diese Zeile. | Riga { $line }: un titolo di sezione non può ancora essere salvato. Eliminare questa riga. | Line { $line }: a section title cannot be saved yet. Delete this line. |
 | `invoice-settle-unknown-rereading` | L’issue du règlement n’est pas connue. Relecture en cours… | Der Ausgang der Zahlung ist nicht bekannt. Die Rechnung wird neu gelesen… | L’esito del pagamento non è noto. Rilettura in corso… | The outcome of the settlement is not known. Reading it again… |
 | `due-dates-settle-unknown-rereading` | L’issue du règlement de la facture { $number } n’est pas connue. Relecture de la liste en cours… | Der Ausgang der Zahlung von Rechnung { $number } ist nicht bekannt. Die Liste wird neu gelesen… | L’esito del pagamento della fattura { $number } non è noto. Rilettura dell’elenco in corso… | The outcome of the settlement of invoice { $number } is not known. Reading the list again… |
 | `invoice-line-description-label` | Description, ligne { $n } | Beschreibung, Zeile { $n } | Descrizione, riga { $n } | Description, line { $n } |
@@ -175,21 +171,21 @@ La rangée de commentaire et les fiches de lecture ne changent pas.
 
 ## Critères d'acceptation
 
-1. **#1009** — un solde, une annulation de règlement, un changement de compte analytique, une dévalidation, une pause ou une reprise réussis effacent l'avis `verify` ou `conflict` ; jamais un avis qui attend *Relire*.
+1. **#1009** — un solde, une annulation de règlement, un changement de compte analytique, une dévalidation, une pause ou une reprise réussis effacent l'avis `verify` ou `conflict`, de même qu'un rapprochement annulé qui a changé la facture ; jamais un avis qui attend *Relire*.
 2. **#1219** — hors brouillon, le bouton paraît pour le Comptable et l'Administrateur même si la liste n'a pas été lue ; le clic la relit ; la fenêtre ne s'ouvre jamais sans elle.
-3. **#1465** — un titre de section est nommé tel, ne se modifie pas, et l'enregistrement est refusé avant l'envoi.
+3. **#1465** — un titre de section est nommé tel, ne se modifie pas, et l'écran dit de le supprimer ; son type repart tel quel, comme avant.
 4. **#1835** — pendant la relecture, ni la fiche ni l'échéancier ne disent qu'elle a échoué.
 5. **#2047** — description, quantité et prix de chaque ligne ont un nom accessible qui porte leur rang.
 6. **#2138** — sur les deux écrans, un échec de lecture des comptes se lit dans le dialogue, se relit par *Réessayer*, sans perdre la saisie ; une liste vide n'affiche aucun avis.
-7. **#2202** — aucun des sept textes du § 7 n'est un littéral français de script.
-8. **#2276** — pendant l'envoi, ni Échap, ni un clic au dehors, ni une croix ne ferment la fenêtre ; un refus s'y lit, motif gardé.
+7. **#2202** — aucun des sept textes du § 7 ne figure dans un script hors d'un repli d'`i18nMsg`.
+8. **#2276** — pendant l'envoi, ni Échap, ni un clic au dehors, ni une croix ne ferment la fenêtre ; un échec (500, réseau) s'y lit, motif gardé. Sur un 409 ou un 404, elle se ferme et le refus paraît en notification, comme aujourd'hui.
 9. `git diff` ne touche aucun fichier de `crates/` hors des catalogues `locales/`.
 
 ## Tâches
 
 - [ ] Relire les prémisses au commit de départ ; noter les lignes déplacées.
 - [ ] § 1 à § 8, un commit chacune : test rouge, correctif, test vert.
-- [ ] Manuel : § 2 et § 6 (`.tex` seulement, sans PDF).
+- [ ] Manuel : § 2, § 6 et § 8 (`.tex` seulement, sans PDF).
 - [ ] Compteurs (ci-dessous) recomptés depuis la source.
 - [ ] Captures hors du dépôt : bouton analytique après échec, titre de section, avis de relecture (fiche, échéancier), avis des comptes, fenêtre de pause pendant l'envoi.
 - [ ] `npm run check`, `lint-i18n-ownership`, tests unitaires, build ; `textes_coherents` (catalogues et manuel changés) ; E2E complet à la clôture.
@@ -199,7 +195,7 @@ La rangée de commentaire et les fiches de lecture ne changent pas.
 - `i18n-keys.test.ts` : `sitesTotal` vaut 6687 au commit lu ; il se recompte après le lot, il ne s'additionne pas.
 - `notice-inventory.test.ts` : une entrée neuve, `lib/features/invoices/SettleInvoiceDialog.svelte: 1` (§ 6). Les pages ne changent pas de nombre.
 - `i18n-un-repli-par-cle.test.ts` : le repli d'une clé existante se recopie du catalogue, apostrophe comprise.
-- `lint-i18n-ownership` : si `product-list-load-error` est refusée dans `ProductPicker`, créer `invoice-product-picker-load-error` au même texte.
+- `frontend/scripts/lint-i18n-ownership.js` (ne lit que `lib/features`) : deux entrées neuves à `KNOWN_VIOLATIONS`, `SettleInvoiceDialog.svelte:invoice-settle-lists-load-error` et `…:invoice-list-retry`, avec leur commentaire, comme les autres clés de ce dialogue (dossier `invoices`, préfixe `invoice-`).
 - `textes_coherents.rs` et `rendu_avant_apres.rs` : rien à changer.
 
 ## Recoupements
@@ -209,7 +205,8 @@ La rangée de commentaire et les fiches de lecture ne changent pas.
 
 ## Angles morts assumés
 
-- **§ 1** : l'annulation d'un rapprochement n'efface pas l'avis ; le règlement suivant ou un rechargement le fait.
+- **§ 1** : l'annulation d'un règlement, ou d'un rapprochement, n'envoie pas de version. Si le règlement incertain s'écrit après la relecture, puis que les relectures qui suivent l'annulation échouent, l'avis disparaît sur un écran en retard ; un rechargement montre tout.
+- **§ 3** : si l'on enregistre sans supprimer le titre, le refus du serveur parle encore de « heading » ; la phrase sous la ligne l'explique.
 - **§ 1** : un geste réussi dans un autre onglet n'efface rien ici.
 - **§ 3** : la ligne unique d'une facture ne se supprime pas ; il faut d'abord en ajouter une autre.
 - **§ 6** : l'avis ne dit pas laquelle des deux listes manque.
@@ -220,7 +217,7 @@ La rangée de commentaire et les fiches de lecture ne changent pas.
 - L'avis d'un règlement incertain ou en conflit disparaît quand un autre geste sur la facture réussit (#1009), et ne dit plus que la relecture a échoué pendant qu'elle est en cours, sur la fiche et à l'échéancier (#1835).
 - *Changer le compte analytique* reste proposé quand la liste des comptes n'a pas pu être lue : un clic la relit (#1219).
 - La fenêtre de règlement dit que les comptes n'ont pas pu être lus et permet de réessayer (#2138).
-- La fenêtre *Suspendre les rappels* ne se ferme plus pendant l'envoi : un refus s'y lit (#2276).
+- La fenêtre *Suspendre les rappels* ne se ferme plus pendant l'envoi : en cas d'échec, elle reste ouverte avec le motif (#2276).
 - Les champs d'une ligne de facture ont un nom pour les lecteurs d'écran (#2047).
 - Des messages des écrans de facture restaient en français dans les autres langues (#2202).
 - Un titre de section n'est plus présenté comme un commentaire dans le formulaire (#1465).
@@ -234,6 +231,8 @@ Aucune.
 | Date | Entrée |
 |---|---|
 | 2026-12-28 | Rédaction. Neuf issues relues au code : huit retenues, #1713 déjà corrigée. #1835 et #2138 étendues au second écran qui porte le même code. #2202 réduite à ce qui reste. |
+| 2026-12-28 | Validation, passe 1 (complète) : 0 CRITICAL, 0 HIGH, 4 MEDIUM, 3 LOW, tous remédiés. M1 : rapprochement annulé, avis effacé si la version de la facture a changé (la preuve citée par la passe portait sur `bank_transactions` ; un retrait de lien seul ne touche pas la facture). M2 : refus avant l'envoi retiré, la règle de la 49-1c reste. M3 : garde du § 7 hors replis. M4 : phrase au manuel, § 8. L1 : entrées du contrôle des clés. L2 : tests cités pour #1713. L3 : angle mort. |
+| 2026-12-28 | Validation, passe 2 (ciblée) : 0/0/1/1, remédiés par l'orchestrateur, texte seulement. M1 : la phrase du manuel et l'AC 8 distinguent l'échec (la fenêtre reste) du conflit de version (elle se ferme). L1 : angle mort étendu à l'annulation d'un rapprochement. |
 
 ## Dev Agent Record
 
