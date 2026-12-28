@@ -36,29 +36,11 @@ Chemins : `R` = `frontend/src/routes/(app)` ; `F` = `frontend/src/lib/features` 
 
 **Défaut.** `reloadAfterRefusal` (`D:817-845`) pose `invoice = await getSupplierInvoice(…)` sans regarder si un autre geste a répondu entre-temps. Une relecture partie avant ce geste remet à l'écran l'état d'avant.
 
-**Voulu.** Une réponse dépassée ne change rien à l'écran.
+**Voulu.** Aucune réponse ne peut en croiser une autre sur la fiche.
 
-**Correctif.**
+**Correctif** (variante simple, retenue après deux passes de revue). **Un seul geste à la fois** : tant qu'un geste qui écrit (payer, annuler le règlement, annuler, valider, repasser en brouillon, supprimer, joindre, détacher), ou la relecture qui le suit, est en vol, les boutons des autres sont désactivés et un second appel ne part pas. Une garde unique, `unSeulGeste`, libérée en `finally`. L'ouverture du document et la navigation restent libres. Les requêtes ont le délai du client API (30 s).
 
-- Un compteur `ordre`, simple variable `let` **non réactive**.
-- Une fonction `poserFacture(f)` : `ordre++`, puis `invoice = f`. Elle remplace l'affectation directe aux **sept** gestes : payer (`:394`), annuler le règlement (`:465`), annuler (`:514`), valider (`:656`), repasser en brouillon (`:736`), joindre (`:863`), détacher (`:941`). Le chargement initial (`:337`) ne change pas.
-- `reloadAfterRefusal` prend `const seq = ++ordre` **avant** l'appel et n'applique la réponse que si `seq === ordre`. Comparer les objets `invoice` ne suffirait pas : deux relectures croisées partent du même objet.
-- Son résultat a trois valeurs au lieu d'un booléen : `'lue' | 'depassee' | 'echec'`.
-  - `lue` : comportement actuel.
-  - `depassee`, y compris si la relecture dépassée **échoue** : rien n'est écrit, ni `invoice`, ni `cycleOutcome`, ni l'effacement d'un refus ou de l'avis de doublon.
-  - `echec` : comportement actuel.
-- Appelants à adapter : `rereadAfterUnknownOutcome` (`:318`), `reloadAfterStaleRefusal` (`:568`), `confirmDelete` (`:801`), `attach` (`:866`, `:886`), `detach` (`:961`). **Piège** : `if (!(await reloadAfterRefusal()))` devient toujours faux avec une chaîne non vide, sans que le compilateur le signale. 
-- **Après une issue inconnue, `rereadAfterUnknownOutcome` pose toujours l'encadré** (*Joindre* garde son message dans le sélecteur ; l'encadré part au geste suivant ou à une relecture réussie, comme aujourd'hui) : `rereadAfterUnknownOutcome` pose `verify` pour `lue` **et** pour `depassee`, `reread-failed` pour `echec` seulement, et rend `true` dans les trois cas. Dépassée, la relecture n'a rien écrit, mais l'écran montre un état plus récent encore : « vérifiez » reste juste. Sans cela, un paiement à la réponse perdue passerait sans un mot.
-
-**Écarté.** Désactiver tous les boutons pendant la relecture : la page a sept gestes, et une relecture lente la bloquerait.
-
-**Test rouge** (`supplier-unknown-outcome-page.test.ts`), promesses retenues :
-
-1. *Payer* refusé « écran périmé », relecture retenue ; un second geste réussit ; la relecture rend l'ancien état. Attendu : l'état du second geste reste affiché, aucun encadré.
-2. Deux relectures croisées, la plus ancienne arrive en dernier. Attendu : l'état de la plus récente.
-3. Après un refus (non une issue inconnue), la relecture dépassée échoue. Attendu : aucun encadré « rechargez ».
-4. Réponse de *Payer* perdue, relecture retenue ; *Détacher* réussit ; la relecture arrive, puis, en variante, échoue. Attendu : l'état de *Détacher*, et l'encadré `verify`.
-5. Témoin : une relecture seule s'applique.
+**Tests** (`supplier-unknown-outcome-page.test.ts`) : pendant *Payer*, *Détacher*, *Joindre* et les annulations sont désactivés et ne partent pas ; après une réponse perdue, les gestes restent désactivés pendant la relecture, puis redeviennent actifs, qu'elle arrive (état relu affiché) ou échoue (« rechargez » reste).
 
 **Manuel** : rien, le comportement attendu est celui que l'on suppose.
 
@@ -178,7 +160,7 @@ Clés neuves :
 
 ## Critères d'acceptation
 
-1. **AC-1 (#1018)** : une relecture dépassée par un geste ou par une autre relecture ne change ni la facture affichée, ni l'encadré, ni un refus. Après une issue inconnue, `rereadAfterUnknownOutcome` pose l'encadré, que la relecture soit lue, dépassée ou en échec (*Joindre* garde son message dans le sélecteur ; l'encadré part au geste suivant ou à une relecture réussie, comme aujourd'hui).
+1. **AC-1 (#1018)** : tant qu'un geste ou la relecture qui le suit est en vol, les autres gestes d'écriture sont désactivés et ne partent pas ; la garde est libérée quelle que soit l'issue.
 2. **AC-2 (#1019)** : après un refus de *Payer*, *Annuler le règlement* ou *Annuler*, une relecture qui change le statut affiche l'avis « modifiée entre-temps ». Une relecture au même statut garde le refus, sans avis.
 3. **AC-3 (#1649)** : la fiche montre le compte de charge de chaque ligne, archivé compris, avec un lien vers son grand livre. Le menu du règlement propose les mêmes comptes qu'avant.
 4. **AC-4 (#1214)** : un refus de montant ne part qu'à la saisie du champ ou de la ligne en cause, à la suppression d'une ligne ou à un nouvel envoi.
@@ -214,7 +196,6 @@ Clés neuves :
 
 ## Angles morts assumés
 
-- § 1 : le rang suit l'ordre de départ, non l'ordre d'écriture au serveur. Deux gestes en vol en même temps peuvent laisser l'écran sur l'état le plus ancien des deux ; sans double écriture, le serveur gardant chaque geste par le statut ou la version.
 - § 1 : la garde protège la fiche ouverte. Deux onglets restent indépendants, comme aujourd'hui.
 - § 2 : si seule la version change, sans le statut, le refus reste affiché et suffit.
 - § 5 : « Sans TVA » et un taux exonéré à 0,00 % s'enregistrent de la même façon. Un code TVA distingue les cas pour une société inscrite.
@@ -242,6 +223,7 @@ Claude Sonnet 5.6, mode « écrire d'abord ».
 
 ### File List
 
+- `frontend/src/lib/features/imported-supplier-invoices/AttachDocumentPicker.svelte`
 - `frontend/src/routes/(app)/supplier-invoices/[id]/+page.svelte`, `supplier-unknown-outcome-page.test.ts`, `supplier-invoice-display-page.test.ts`
 - `frontend/src/lib/features/supplier-invoices/SupplierInvoiceForm.svelte`, `SupplierInvoiceLine.svelte`, `SupplierInvoiceForm.test.ts`
 - `frontend/src/routes/(app)/supplier-invoices/+page.svelte`, `supplier-invoices-list-page.test.ts`
@@ -261,3 +243,4 @@ Claude Sonnet 5.6, mode « écrire d'abord ».
 | 2026-12-28 | Sonnet 5.6 | Validation, passe 2 (ciblée sur `6b88171e9`) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 2 LOW, reportés à l'étape 0 du développement : L1 (§ 1 et AC-1 bornés à `rereadAfterUnknownOutcome`), L2 (angle mort d'une relecture dépassée par une autre qui échoue). |
 | 2026-12-28 | Sonnet 5.6 | Développement écrit : #1018, #1019, #1649, #1214, #1765, #1340, sans compilation ni exécution. Aucune issue sortie du lot. |
 | 2026-12-28 | Sonnet 5.6 | Revue de code, passe 1 : 0/0/1 MEDIUM/3 LOW, tous remédiés, sans compilation. M1 remplace la règle du § 1 (compteur `ordre`) : rang au départ de chaque geste et relecture, une réponse n'est jetée que si une de rang supérieur est appliquée, un « rechargez » reste ; tests des séquences A et B. L1 (nom du compte à la ligne), L2 et L3 (manuel). `sitesTotal` 6694 recompté par lecture ; `listFiscalYears` simulé dans deux tests. |
+| 2026-12-28 | Sonnet 5.6 | Revue de code, passe 2 (ciblée) : 0/0/2 MEDIUM/1 LOW. M1 et M2 naissaient du correctif de la passe 1 (recyclage) : variante simple, les compteurs de rang sont retirés au profit d'un seul geste à la fois (§ 1 et AC-1 réécrits, angle mort retiré) ; L1 (phrase du manuel). Sans compilation. |

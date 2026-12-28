@@ -32,9 +32,11 @@
 		onAttach: (importedSupplierInvoiceId: number) => Promise<void>;
 		/** Ferme le panneau sans rien joindre. */
 		onClose: () => void;
+		/** Un autre geste de l'écran hôte est en vol : *Joindre* attend (#1018). */
+		disabled?: boolean;
 	}
 
-	let { invoiceTotal, onAttach, onClose }: Props = $props();
+	let { invoiceTotal, onAttach, onClose, disabled = false }: Props = $props();
 
 	let rows = $state<ImportedSupplierInvoice[]>([]);
 	let loading = $state(true);
@@ -187,7 +189,7 @@
 							<button
 								class="rounded bg-primary px-3 py-1 text-sm text-primary-foreground disabled:opacity-60"
 								data-testid="attach-document-submit"
-								disabled={attaching}
+								disabled={attaching || disabled}
 								onclick={() => attach(row)}
 								>{i18nMsg('imported-supplier-invoices-attach-submit', 'Joindre')}</button
 							>
