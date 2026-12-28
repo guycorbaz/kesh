@@ -1064,6 +1064,47 @@ async fn conversion_chf_en_une_ecriture_puis_annulation_d_un_cote(pool: MySqlPoo
     assert_eq!(motif["details"], json!({ "journalEntryId": ecriture }));
 }
 
+/// La moitié **débitée** d'une conversion en une écriture, détachée (la moitié
+/// créditée reste rapprochée) : à examiner sous `already_posted`, et
+/// l'ancienne proposition, renvoyée, est refusée sans rien écrire (#1575).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn moitie_debitee_detachee_jamais_reecrite(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let (s, b) = ctx.importer(&fichier_conversion_chf()).await;
+    assert_eq!(s, 201, "{b}");
+    let chf = ctx.tx("0TESTCONVCHF00001").await;
+    let eur = ctx.tx("0TESTCONVEUR00001").await;
+    let conv = proposition(&ctx.revue().await, chf);
+    assert_eq!(conv["type"], "conversion");
+    let (s, b) = ctx.accepter(vec![conv.clone()]).await;
+    assert_eq!((s, b["failed"].clone()), (200, json!([])), "{b}");
+    let ecriture = b["accepted"][0]["journalEntryIds"][0].as_i64().unwrap();
+    let (s, b) = ctx.annuler(chf).await;
+    assert_eq!(s, 200, "{b}");
+    assert_eq!(ctx.etat(chf).await, ("pending".into(), None));
+    let revue = ctx.revue().await;
+    assert_eq!(
+        deja_comptabilisee(&revue, chf),
+        Some(json!(ecriture)),
+        "{revue}"
+    );
+    let avant = ctx.ecritures().await;
+    let (s, b) = ctx.accepter(vec![conv]).await;
+    assert_eq!(s, 200, "{b}");
+    assert_eq!(b["accepted"], json!([]), "{b}");
+    assert_eq!(
+        b["failed"],
+        json!([{
+            "bankTransactionId": chf,
+            "errorCode": "PROVIDER_TRANSACTION_ALREADY_POSTED",
+            "details": { "journalEntryId": ecriture },
+        }]),
+        "{b}"
+    );
+    assert_eq!(ctx.ecritures().await, avant, "aucune seconde écriture");
+    assert_eq!(ctx.etat(eur).await, ("reconciled".into(), Some(ecriture)));
+}
+
 // ============================================================
 // Une transaction de prestataire n'est écrite qu'une fois
 // ============================================================
