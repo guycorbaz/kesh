@@ -671,8 +671,8 @@ async fn put_d_une_ecriture_en_devise(pool: MySqlPool) {
 }
 
 /// Story 120-8 (#1295) — changer le compte d'une ligne au `PUT`, cas par cas,
-/// **dans l'ordre** : le dernier part de la ligne passée en CHF. Après chaque
-/// refus, l'écriture relue est inchangée (comptes, version).
+/// **dans l'ordre** : les deux derniers partent de la ligne passée en CHF. Après
+/// chaque refus, l'écriture relue est inchangée (comptes, version).
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn put_changement_de_compte_d_une_ligne(pool: MySqlPool) {
     let ctx = monter(&pool).await;

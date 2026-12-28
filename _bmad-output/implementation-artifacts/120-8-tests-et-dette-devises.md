@@ -1,6 +1,6 @@
 # Story 120-8 : tests manquants et petite dette — devises, PDF de rapports, PayPal (lot de 13 issues)
 
-Status: draft
+Status: review
 
 *Créée le 2026-12-28 pour l'Epic 120 (`epic-120-bugs-vague-2.md`),
 prémisses relues au code de la branche `epic/120-bugs` (`35b3704f0`). Rien n'a été compilé ni exécuté à la rédaction :
@@ -94,7 +94,7 @@ USD → EUR. Le dépôt couvre les autres cas (`ac7_changer_le_compte_d_une_lign
 `kesh-db/tests/journal_entries_foreign_currency.rs:1562`), pas la route.
 
 **Test** : nouvelle fonction, aides `monter`, `compte`, `cours`, `corps`, `post`, `put`, `code` ; un second compte USD
-(« 1021 »). Chaque cas est un PUT avec la version courante, joués **dans l'ordre du tableau** (le dernier part de la
+(« 1021 »). Chaque cas est un PUT avec la version courante, joués **dans l'ordre du tableau** (les deux derniers partent de la
 ligne passée en CHF, comme le test de dépôt) :
 
 | Cas | Attendu |
@@ -104,6 +104,7 @@ ligne passée en CHF, comme le test de dépôt) :
 | USD vers « 1021 » | 200, ligne en USD |
 | USD vers un compte CHF sans `foreign` | 200, ligne sans `foreign` |
 | puis cette ligne, devenue CHF, vers un compte USD sans `foreign` | 400 `ACCOUNT_REQUIRES_CURRENCY` |
+| puis la même vers le compte USD avec `foreign` (ajouté en revue, passe 1) | 200, ligne en USD |
 
 Après chaque refus, l'écriture relue est inchangée (comptes, version).
 
@@ -371,15 +372,15 @@ l'erreur. Corriger aussi le doc-comment de `set_pdf_title` (« sans quoi le PDF 
 
 ## Tâches
 
-- [ ] 0. Rejouer les prémisses et les numéros de ligne sur la tête de la branche.
-- [ ] 1. § 12 (#1257), rouge puis vert.
-- [ ] 2. § 13 (#1422), rouge puis vert.
-- [ ] 3. § 1 à § 6 : un commit par issue, mutation jouée.
-- [ ] 4. § 7, § 8 : idem, frontend compris.
-- [ ] 5. § 9, § 10 : idem.
-- [ ] 6. § 11 : documentation.
-- [ ] 7. Manuel : rien à écrire (aucune règle visible neuve) ; le vérifier à la revue.
-- [ ] 8. Gates.
+- [x] 0. Rejouer les prémisses et les numéros de ligne sur la tête de la branche.
+- [x] 1. § 12 (#1257), rouge puis vert.
+- [x] 2. § 13 (#1422), rouge puis vert.
+- [x] 3. § 1 à § 6 : un commit par issue, mutation jouée.
+- [x] 4. § 7, § 8 : idem, frontend compris.
+- [x] 5. § 9, § 10 : idem.
+- [x] 6. § 11 : documentation.
+- [x] 7. Manuel : rien à écrire (aucune règle visible neuve) ; le vérifier à la revue.
+- [ ] 8. Gates : contrôles ciblés faits (Dev Agent Record) ; gate complet et E2E complet non joués dans la story.
 
 Compteurs : aucune clé i18n, notice ni composant neufs, donc `i18n-keys.test.ts`, `notice-inventory.test.ts` et
 `rendu_avant_apres.rs` ne bougent pas ; `textes_coherents.rs` relit la documentation ; aucune migration, donc ni
@@ -397,7 +398,8 @@ après leur fusion.
 ## Angles morts assumés
 
 - § 13 (#1422) : le `pdfinfo` d'un PDF produit par l'image de release, que l'issue demande aussi, se joue à la
-  recette de release (liste de l'orchestrateur) ; aucun test ni script du dépôt ne le fait.
+  recette de release (liste de l'orchestrateur), sur un **rapport au titre accentué** (« Compte de résultat » ; « Bilan »,
+  ASCII, ne passe pas par le procédé, et les factures viennent d'un autre crate) ; aucun test ni script du dépôt ne le fait.
 - § 13 : aucun test ne vérifie la trace `tracing::warn!` ; la revue de code la contrôle à la lecture.
 - § 13 : en cas d'échec, les propriétés du PDF montrent un titre provisoire illisible. Cas inatteignable avec les
   versions verrouillées.
@@ -410,13 +412,45 @@ après leur fusion.
 - 2026-12-28 — Validation, passe 1 (complète, Opus) : 0 CRITICAL, 0 HIGH, 4 MEDIUM, 8 LOW, tous remédiés dans la fiche
   (M1 à M4, L1 à L8) ; #1280 et #1259 restent hors de la story, #1296 est fermée à part, questions retirées.
 - 2026-12-28 — Validation, passe 2 (ciblée, Sonnet) : 0/0/0/2, texte seul, remédiés par l'orchestrateur ; validation terminée.
+- 2026-12-28 — Développement (Sonnet 5.6), treize issues. Revue de code, passe 1 (complète, Opus) : 0 CRITICAL, 0 HIGH,
+  1 MEDIUM, 10 LOW ; passe 2 (ciblée) : 0/0/0/3, texte seul. Boucle close.
 
 ## Dev Agent Record
 
-2026-12-28, Claude Sonnet 5.6, mode « écrire d'abord » : tests, correctifs (§ 12, § 13) et guide API (§ 11) écrits et
-commités par issue sur `story/120-8-tests-devises`. **Rien n'a été compilé ni exécuté** (seul `cargo fmt`) : aucun test
-vu vert ni rouge, aucune mutation jouée. Les mutations sont écrites dans
-`kesh-gate-logs/rel032/e120/120-8/mutations.md`.
+2026-12-28, Claude Sonnet 5.6. Tests et correctifs écrits d'abord sans compiler, commités par issue sur
+`story/120-8-tests-devises`, puis compilés et joués en deux lots sur le poste de compilation du serveur.
 
-Reste à l'étape de compilation : rouges des § 12 et § 13 sur leur commit de test ; mutations des § 1 à § 10 ; taille à
-trois lignes à relever et à écrire au commentaire de `ecritures.rs` (§ 1) ; gates ; tâches à cocher.
+**Rouges sur commit de test** : § 12, `Ok(Err(InvoiceNotEligible … RaceDuringUpdate))` ; § 13,
+`PdfGeneration("titre du document : gabarit absent")` (rejoué avec le gabarit du test de la tête : le premier gabarit,
+trop long, échouait sur la longueur).
+
+**Verts** (tête `6b122cf24`) : `kesh-report` lib et `rapports_en_devise` 317 (1 ignoré) ; `kesh-db`
+`account_currency_repository`, `account_columns_inventory`, `grouped_settlements_supplier` 62 ;
+`currency_settings_repository` (lot précédent) ; `kesh-api` `journal_entries_foreign_currency_e2e`,
+`paypal_import_e2e`, `journal_entries_fx_ecrans_e2e`, `mcp_outils_e2e` 103, `account_currency_e2e` (lot précédent).
+La réussite CHF vers USD avec `foreign` rend bien 200. Clippy des trois crates, `fmt`, `textes_coherents`,
+`mcp_matrice_manuel`, `configuration_transmise`, `audit_route_registry`, `kesh-db --lib le_manuel` ; frontend après
+`npm ci` : svelte-check 0 erreur, Vitest 12 589 sur 12 589, build, `lint-i18n-ownership`.
+
+**Mutations, toutes vues rouges puis défaites** (§ / test) :
+
+| § | Mutation | Test rougi |
+|---|---|---|
+| 1 | `LIMITE_MAX_MCP` 19 | `tailles_mesurees_en_devise` (envoi refusé pour sa taille) |
+| 2 | `controler_lignes` retiré de `update_in_tx` | `put_changement_de_compte_d_une_ligne` |
+| 3 | reprise qui garde l'ancien cours | `put_apres_reprise_d_un_cours_par_la_route` |
+| 4 | contrôle des comptes de produit retiré au `PUT` de facture | `un_compte_en_devise_n_est_designable_nulle_part` |
+| 5 | colonne `badDebt` sautée (deux sens) | `chaque_compte_designable_refuse_une_devise` |
+| 5 | pertes, puis conversion, admises en devise | `le_controle_partage_rend_chaque_raison` |
+| 6 | signe orienté par le seul actif | `charge_en_devise_mouvementee_dans_les_deux_sens` |
+| 7 | côté par défaut au débit ; refus sans multi-devises retiré ; avis inversé | `complement_refus_fx_en_400`, `conversion_societe_sans_multi_devises`, « bouton d’écart » |
+| 8 | acteur sans la clé ; variante `TODAY` inversée ; date forcée | `conversion_par_cle_en_ecriture_tracee_a_la_cle`, les deux tests de la page d'ouverture |
+| 9 | bord décalé d'un millimètre (rapport de projet, grand livre, TVA) | les trois tests d'alignement |
+| 10 | refus CSV déplacé (aperçu, import) ; garde sous verrou retirée ; gardes du `PUT` retirées | les trois tests PayPal |
+| 13 | octets vidés sur échec ; erreur de nouveau propagée | `un_titre_non_pose_ne_casse_pas_le_rapport` (et l'unicité du gabarit pour la première) |
+
+**Taille à trois lignes** (§ 1) : 18 écritures 23 845 o, 10 écritures 13 401 o ; sous le plafond de 24 576 o, au-dessus
+des bornes de mesure.
+
+**Non prouvé** : gate complet et E2E complet non joués (critère 8 ; `kesh-db` est touché) — à couvrir par le gate
+d'epic ou de release ; la trace `tracing::warn!` du § 13 (angle mort).

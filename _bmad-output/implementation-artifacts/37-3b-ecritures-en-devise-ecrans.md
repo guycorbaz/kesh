@@ -513,7 +513,7 @@ devise au cours d'ouverture choisi pour l'exercice (R6), afin de tenir mes livre
    désigne `details.entry` (1 = Débit, 2 = Crédit) ; son `details.line` est le rang dans le corps de **cette**
    écriture tel que l'assistant l'a construit (compte en devise, frais, compte de conversion, ligne de différence) et
    se traduit en champ de l'assistant par la même table que celle qui a construit le corps ; un refus sans
-   `details.entry` (`FX_ACCOUNT_INVALID`, `FX_CONVERSION_TRANSIT_UNBALANCED`) s'affiche au-dessus de l'aperçu, saisie
+   `details.entry` (`FX_ACCOUNT_INVALID` du compte de conversion — précision du 2026-12-28, story 120-8, #1319 —, `FX_CONVERSION_TRANSIT_UNBALANCED`) s'affiche au-dessus de l'aperçu, saisie
    conservée ; Vitest d'un refus par colonne. Maquette :
    ```
    ┌ Conversion de devises ─────────────────────────────────────────────────────────┐
