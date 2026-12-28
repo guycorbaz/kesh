@@ -4314,3 +4314,170 @@ async fn s1202_client_parti_l_echec_smtp_est_au_journal(pool: MySqlPool) {
     assert_eq!(fetch_emailed(&pool, invoice_id).await, (None, None));
     assert_eq!(count_audit_emailed(&pool, invoice_id).await, 0);
 }
+
+/// Un mailer dont l'envoi panique.
+struct MailerQuiPanique;
+
+impl Mailer for MailerQuiPanique {
+    fn send_password_reset<'a>(
+        &'a self,
+        _to: &'a str,
+        _reset_url: &'a str,
+        _locale: kesh_i18n::Locale,
+    ) -> kesh_api::mail::MailFuture<'a> {
+        Box::pin(async { Ok(()) })
+    }
+
+    fn send_email<'a>(
+        &'a self,
+        _email: &'a kesh_api::mail::OutgoingEmail,
+    ) -> kesh_api::mail::MailFuture<'a> {
+        Box::pin(async { panic!("panique d'essai") })
+    }
+
+    fn send_test_email<'a>(
+        &'a self,
+        _email: &'a kesh_api::mail::OutgoingEmail,
+    ) -> kesh_api::mail::SmtpTestFuture<'a> {
+        Box::pin(async { Ok(Ok(())) })
+    }
+}
+
+/// AC-6 (D5) — une panique pendant l'envoi ferme la connexion **sans réponse** : l'écran y
+/// voit une issue inconnue. Un `500` y passerait pour un refus certain. Le serveur continue.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s1202_panique_la_connexion_se_ferme_sans_reponse_et_le_serveur_continue(pool: MySqlPool) {
+    let capture = common::capture_trace::CaptureTrace::installer();
+    let ids = seed_lot_de_trois(&pool).await;
+    echues_il_y_a_30_jours(&pool).await;
+    let app = spawn_app_avec_mailer(pool.clone(), Arc::new(MailerQuiPanique), true, 20).await;
+    let token = login(&app, "admin", TEST_ADMIN_PASSWORD).await;
+
+    let gestes = [
+        (
+            requete_envoi(&app, &token, ids[0]),
+            "geste=envoi d'une facture par e-mail",
+        ),
+        (
+            app.client
+                .post(app.url(&format!("/api/v1/invoices/{}/reminders/send", ids[0])))
+                .bearer_auth(&token)
+                .json(&json!({ "levelNumber": 1, "subject": "R", "body": "B" })),
+            "geste=envoi d'un rappel par e-mail",
+        ),
+        (
+            app.client
+                .post(app.url("/api/v1/dunning/reminders/send-batch"))
+                .bearer_auth(&token)
+                .json(&json!({ "invoiceIds": ids })),
+            "geste=envoi d'un rappel d'un lot",
+        ),
+    ];
+    for (requete, geste) in gestes {
+        let issue = requete.send().await;
+        assert!(issue.is_err(), "{geste} : aucune réponse, {issue:?}");
+        capture.exiger_ensemble(&["ERROR", geste, "panique d'essai"]);
+    }
+    for id in &ids {
+        assert_eq!(reminder_count(&pool, *id).await, 0);
+    }
+    login(&app, "admin", TEST_ADMIN_PASSWORD).await;
+}
+
+// Le helper lui-même (`kesh_api::tache_detachee::mener_a_terme`).
+
+/// Un geste qui attend `feu`, puis marque `fini` et rend `issue`.
+async fn geste_d_essai(
+    feu: tokio::sync::oneshot::Receiver<()>,
+    fini: Arc<AtomicBool>,
+    issue: Result<u8, String>,
+) -> Result<u8, String> {
+    let _ = feu.await;
+    fini.store(true, std::sync::atomic::Ordering::SeqCst);
+    issue
+}
+
+/// Laisse tourner les tâches prêtes du fil du test.
+async fn laisser_tourner() {
+    for _ in 0..50 {
+        tokio::task::yield_now().await;
+    }
+}
+
+#[tokio::test]
+async fn mener_a_terme_rend_l_issue_a_l_appelant_present() {
+    use kesh_api::tache_detachee::mener_a_terme;
+    let capture = common::capture_trace::CaptureTrace::installer();
+    assert_eq!(
+        mener_a_terme("essai", async { Ok::<_, String>(7) }).await,
+        Ok(7)
+    );
+    assert_eq!(
+        mener_a_terme("essai", async { Err::<u8, _>("raté".to_string()) }).await,
+        Err("raté".to_string())
+    );
+    // L'appelant a reçu l'erreur : c'est à lui de la journaliser.
+    laisser_tourner().await;
+    capture.exiger_absent("geste=essai");
+}
+
+#[tokio::test]
+async fn mener_a_terme_va_au_bout_sans_appelant_et_journalise_l_erreur() {
+    use kesh_api::tache_detachee::mener_a_terme;
+    let capture = common::capture_trace::CaptureTrace::installer();
+    for issue in [Ok(1), Err("raté".to_string())] {
+        let (allumer, feu) = tokio::sync::oneshot::channel();
+        let fini = Arc::new(AtomicBool::new(false));
+        let reussi = issue.is_ok();
+        let appel = tokio::spawn(mener_a_terme(
+            "essai",
+            geste_d_essai(feu, fini.clone(), issue),
+        ));
+        laisser_tourner().await;
+        appel.abort();
+        assert!(appel.await.unwrap_err().is_cancelled());
+        assert!(!fini.load(std::sync::atomic::Ordering::SeqCst));
+        allumer.send(()).expect("le geste attend encore");
+        laisser_tourner().await;
+        assert!(fini.load(std::sync::atomic::Ordering::SeqCst), "au bout");
+        if reussi {
+            capture.exiger_absent("geste=essai");
+        } else {
+            capture.exiger_ensemble(&["ERROR", "geste=essai", "raté"]);
+        }
+    }
+}
+
+#[tokio::test]
+async fn mener_a_terme_relance_la_panique_chez_l_appelant_et_la_journalise() {
+    use kesh_api::tache_detachee::mener_a_terme;
+    let capture = common::capture_trace::CaptureTrace::installer();
+    let appel = tokio::spawn(mener_a_terme("essai", async {
+        if true {
+            panic!("panique d'essai");
+        }
+        Ok::<u8, String>(0)
+    }));
+    let panique = appel.await.unwrap_err().into_panic();
+    assert_eq!(panique.downcast_ref::<&str>(), Some(&"panique d'essai"));
+    capture.exiger_ensemble(&["ERROR", "geste=essai", "panique d'essai"]);
+}
+
+#[tokio::test]
+async fn mener_a_terme_journalise_la_panique_sans_appelant() {
+    use kesh_api::tache_detachee::mener_a_terme;
+    let capture = common::capture_trace::CaptureTrace::installer();
+    let (allumer, feu) = tokio::sync::oneshot::channel::<()>();
+    let appel = tokio::spawn(mener_a_terme("essai", async move {
+        if feu.await.is_ok() {
+            panic!("panique d'essai");
+        }
+        Ok::<u8, String>(0)
+    }));
+    laisser_tourner().await;
+    appel.abort();
+    assert!(appel.await.unwrap_err().is_cancelled());
+    allumer.send(()).expect("le geste attend encore");
+    laisser_tourner().await;
+    capture.exiger_ensemble(&["ERROR", "geste=essai", "panique d'essai"]);
+}
