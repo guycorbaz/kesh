@@ -7,7 +7,7 @@ Status: review
 ## Motif et périmètre
 
 Le lecteur est un développeur qui veut réussir son premier appel en dix minutes. L'ancienne § 4 répétait le même refus en onze encadrés.
-Seul `docs/api-external.md` change, du titre à la fin de la § 6. **Les parties 7 à 10 sont identiques à `main`** (comparées par `diff`).
+`docs/api-external.md` change, du titre à la fin de la § 6, et une phrase de `administration/securite.tex` (renvoi aux notes de version). **Les parties 7 à 10 sont identiques à `main`** (comparées par `diff`).
 Tous les titres d'origine sont gardés mot pour mot. Neufs : « Les opérations fermées aux clés », « Changer de mot de passe avec une
 session », « Les dates », « 6.5 Quand l'appel échoue ».
 
@@ -33,7 +33,7 @@ session », « Les dates », « 6.5 Quand l'appel échoue ».
 | `POST /auth/activity` fermée | N | api `routes/auth.rs:1315` |
 | Créateur devenu Consultation → `403 FORBIDDEN` | G, étendue à toutes les routes de `comptable_routes` | api `lib.rs` |
 | Changement de mot de passe d'un bloc, deux `401` (v0.31.0) | G, sous-titre à part | texte de `main` |
-| Ce que valait chaque route avant sa fermeture | R ; la version de fermeture reste au tableau | annexe des versions du manuel d'administration |
+| Ce que valait chaque route avant sa fermeture | R, avec toute mention « depuis la version X » (revue P1, M4) | notes de version, annexe des versions du manuel d'administration |
 | Dates : plage et refus par route | G, en tableau | api `dates_recues.rs`, `tests/dates_bornes_e2e.rs` |
 | Expiration de clé `9999-12-31T23:59:59-05:00` | R : la création est fermée à l'API et l'écran n'envoie qu'un jour | api `routes/api_keys.rs` |
 | Pas d'en-têtes CORS | N | aucune couche CORS dans api `lib.rs` |
@@ -62,3 +62,4 @@ phrases a été mesurée par un script jetable, aucune au-dessus de 25 mots.
 ## Change Log
 
 - 2026-12-28 : parties 1 à 6 réécrites, gardes groupées vertes (125 sur 125, dont `textes_coherents` 82, `configuration_transmise` 35, `mcp_matrice_manuel` 2) ; `lexique_sondes` (`kesh-db`, ne lit pas ce guide), gate complet et E2E non joués ; revue à lancer.
+- 2026-12-28 : revue P1 (Sonnet, 0/0/5/6) remédiée : M1 à M5, L1 à L3, L5 et L6 ; L4 va à la 77-27. Gardes de texte GARDES ; passe suivante à lancer.
