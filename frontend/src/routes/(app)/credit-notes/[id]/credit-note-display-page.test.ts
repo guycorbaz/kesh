@@ -140,6 +140,21 @@ describe('fiche d’un avoir — affichage (v0171)', () => {
 		expect(container.textContent).not.toContain('1.0000');
 	});
 
+	// #2227 — comme la fiche d'une facture : la fraction de centime ne s'arrondit pas à l'affichage.
+	it('prix unitaire `0.1250` ⇒ `0.1250`, `12.5000` ⇒ `12.50` (mutation : `formatCreditNoteTotal`)', async () => {
+		getMock.mockResolvedValue(
+			avoir({
+				lines: [
+					{ ...ligne(1, '100.0000'), unitPrice: '0.1250', lineTotal: '12.5000' },
+					{ ...ligne(2, '1.0000'), unitPrice: '12.5000', lineTotal: '12.5000' },
+				],
+			}),
+		);
+		const { findAllByTestId } = render(Page);
+		const prix = await findAllByTestId('credit-note-line-unit-price');
+		expect(prix.map((c) => c.textContent?.trim())).toEqual(['0.1250', '12.50']);
+	});
+
 	it('date `02.03.2026`, jamais l’ISO (mutation M5 : site `creditNote.date`)', async () => {
 		getMock.mockResolvedValue(avoir());
 		const { findByTestId, container } = render(Page);
