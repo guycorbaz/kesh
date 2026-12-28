@@ -122,6 +122,11 @@ let refreshPromise: Promise<boolean> | null = null;
  * traité laisserait l'ancien jeton au navigateur, et le présenter de nouveau plus
  * de 30 secondes après ferait fermer **toutes** les sessions du compte
  * (`ROTATION_GRACE_SECS`, `routes/auth.rs`).
+ *
+ * Story 120-5b (#903) — pendant la fermeture pour inactivité
+ * (`authState.idleClosing`), rend toujours `false`, même si le serveur a accepté :
+ * `true` ferait rejouer la requête, écriture comprise, et `login()` rendrait une
+ * identité à une session qui se ferme. Le drapeau se relit après chaque attente.
  */
 async function doRefresh(): Promise<boolean> {
 	let res: Response;
@@ -149,6 +154,7 @@ async function doRefresh(): Promise<boolean> {
 		if (typeof data?.expiresIn !== 'number') {
 			return false;
 		}
+		if (authState.idleClosing) return false; // Story 120-5b (#903)
 
 		// CR Pass 3 BH3-M2 — re-fetch `/me` post-refresh pour rafraîchir
 		// `_currentUser`. Sans ça, le frontend conserve le `role` snapshotté au
@@ -177,6 +183,7 @@ async function doRefresh(): Promise<boolean> {
 					idleExpiresIn?: number | null;
 					rememberDevice?: boolean;
 				};
+				if (authState.idleClosing) return false; // Story 120-5b (#903)
 				// Refresh ne doit pas broadcast cross-tab (option `broadcast: false`)
 				// — sinon chaque refresh proactif ferait re-hydrate les autres tabs
 				// alors qu'elles partagent déjà le même cookie HttpOnly. Le
@@ -211,7 +218,8 @@ async function doRefresh(): Promise<boolean> {
 			);
 			authState.updateExpiresIn(data.expiresIn);
 		}
-		return true;
+		// Story 120-5b (#903) — `/me` refusé ou coupé pendant que la fermeture commençait.
+		return !authState.idleClosing;
 	}
 
 	// Refresh échoué (401 INVALID_REFRESH_TOKEN ou autre erreur)
@@ -224,8 +232,12 @@ async function doRefresh(): Promise<boolean> {
  *
  * Il reste partagé tant qu'il vit, même quand plus personne ne l'attend (Story
  * 120-5b, #2288) : aucun second renouvellement ne part pendant ce temps.
+ *
+ * Pendant la fermeture pour inactivité (#903), rend `false` sans rien lancer ; un
+ * renouvellement déjà en vol n'est pas interrompu.
  */
 function sharedRefresh(): Promise<boolean> {
+	if (authState.idleClosing) return Promise.resolve(false);
 	if (!refreshPromise) {
 		refreshPromise = doRefresh().finally(() => {
 			refreshPromise = null;
@@ -272,11 +284,15 @@ async function waitForRenewal(renewal: Promise<boolean>): Promise<boolean | null
  * plus personne n'attend — sinon l'ancien jeton serait présenté de nouveau au
  * clic suivant.
  *
+ * Pendant la fermeture pour inactivité (`authState.idleClosing`, #903), ni
+ * renouvellement ni redirection : `session-idle` mène lui-même à la connexion,
+ * avec le bon motif ; la requête jette `UNAUTHENTICATED`.
+ *
  * @throws {ApiError} `SESSION_RENEWAL_TIMEOUT` au délai dépassé.
  */
 async function refreshTokens(): Promise<boolean> {
 	const fin = sharedRefresh().then((ok) => {
-		if (!ok && !authState.restoreHold) expireSession();
+		if (!ok && !authState.restoreHold && !authState.idleClosing) expireSession();
 		return ok;
 	});
 	const refreshed = await waitForRenewal(fin);

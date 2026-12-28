@@ -106,6 +106,17 @@ let _rememberDevice = $state<boolean>(false);
 let _restoreHoldUntil: number | null = null;
 
 /**
+ * Story 120-5b (#903) — la fermeture pour inactivité est en cours dans cet onglet
+ * (non réactif). Posé par `session-idle` dès le début de la fermeture ; levé par
+ * `sessionIdle.start()`, et par `login()`, puisqu'une session « rester connecté »
+ * ne démarre pas `sessionIdle`. **`clearSession()` ne le lève pas** : la course
+ * reviendrait entre l'effacement et le chargement de la page de connexion. Tant
+ * qu'il est posé, le client d'API ne renouvelle rien et n'annonce pas une session
+ * expirée (`api-client.ts`, `sharedRefresh`, `doRefresh`, `refreshTokens`).
+ */
+let _idleClosing = false;
+
+/**
  * Story v011-5 — flag « setup-required » set à `true` quand `/me` ou tout autre
  * route protégée retourne `423 Locked` (table `users` vide côté backend, le
  * 1er admin n'a pas encore été créé via `/setup`). Le `+layout.ts` racine
@@ -204,6 +215,14 @@ export const authState = {
 		_restoreHoldUntil = null;
 	},
 
+	/** Story 120-5b (#903) — vrai pendant la fermeture pour inactivité de cet onglet. */
+	get idleClosing(): boolean {
+		return _idleClosing;
+	},
+	set idleClosing(value: boolean) {
+		_idleClosing = value;
+	},
+
 	/**
 	 * Set l'état authentifié depuis le body de réponse `/login` ou `/me`.
 	 * Le navigateur a déjà set les cookies HttpOnly via les headers Set-Cookie
@@ -223,6 +242,7 @@ export const authState = {
 		// société ; le renouvellement silencieux (même utilisateur) les garde.
 		if (_currentUser?.userId !== payload.userId) viderCachesDeSociete();
 		_hydrated = false;
+		_idleClosing = false; // Story 120-5b : une session neuve (`doRefresh` n'arrive pas ici drapeau posé)
 		_currentUser = {
 			userId: payload.userId,
 			username: payload.username,
