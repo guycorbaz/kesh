@@ -41,7 +41,7 @@ Un client qui part après la remise du message au serveur SMTP et avant l'enregi
 2. **Rappel seul.** Même coupure : un rappel enregistré, une ligne d'audit.
 3. **Lot.** Coupure pendant l'envoi de la deuxième facture d'un lot de trois : la première et la deuxième ont chacune **un** rappel et **une** ligne d'audit ; la troisième n'est ni envoyée ni enregistrée, et ne consomme pas de quota.
 4. **Client présent** : mêmes réponses qu'aujourd'hui, succès et refus. Les tests existants de `T` restent verts sans modification.
-5. **Échec après le départ du client** : rien n'est marqué envoyé si le serveur SMTP refuse, et une ligne `error` au journal du serveur nomme le geste et l'erreur.
+5. **Échec après le départ du client** : rien n'est marqué envoyé si le serveur SMTP refuse, et une ligne `error` au journal du serveur nomme le geste et l'erreur. **Accepté (revue P1, L2)** : un refus métier (`429`, facture déjà payée) y paraît aussi en `error` quand le client est parti, et l'échec SMTP d'un lot s'écrit alors deux fois. Les distinguer demanderait de classer toutes les erreurs de l'API, pour des lignes rares.
 6. **Panique de la tâche** : une ligne `error` au journal nomme le geste, que le client soit présent ou parti. Client présent, la panique est relancée dans le gestionnaire (D5). Le serveur continue de servir.
 7. **Délais inchangés** : 45 s par envoi, 60 s par lot. Un dépassement arrête encore le lot (`timeout` rendu par la tâche).
 8. **Audit** : l'auteur et la clé d'API sont ceux de la requête, y compris pour un appel par clé.
@@ -117,10 +117,10 @@ Montage, avec les outils existants :
 ## Manuel et guide de l'API
 
 - `docs/manual/fr/chapitres/utilisateur/facturation.tex`, envoi d'une facture (vers `:998-1001`) : « Fermer la page ou perdre le réseau n'interrompt pas un envoi que Kesh a reçu : il va à son terme et s'enregistre. Attendez deux minutes et relisez la fiche avant de renvoyer. »
-- Même fichier, rappels (vers `:1349-1354`) : un renvoi à cette règle pour l'envoi seul ; pour un lot, « Si vous fermez ou rechargez l'onglet pendant un lot, ou si le réseau se coupe, le rappel en cours d'envoi part et s'enregistre, les suivants ne partent pas. Attendez deux minutes, relisez la liste, puis relancez un lot pour le reste. Passer à un autre écran de Kesh n'arrête pas le lot. » La phrase actuelle (`% R2083`, ne pas relancer un lot sur les mêmes factures tant que le premier n'est pas terminé) reste.
+- Même fichier, rappels (vers `:1349-1354`) : un renvoi à cette règle pour l'envoi seul ; pour un lot, « Si vous fermez ou rechargez l'onglet pendant un lot, le rappel en cours d'envoi part et s'enregistre, les suivants ne partent pas. Si le réseau se coupe, le lot peut s'arrêter ou continuer. Dans les deux cas, attendez deux minutes, relisez la liste, puis relancez un lot pour le reste. Passer à un autre écran de Kesh n'arrête pas le lot. » La phrase actuelle (`% R2083`, ne pas relancer un lot sur les mêmes factures tant que le premier n'est pas terminé) reste.
 - **Garder** le conseil actuel (attendre deux minutes, *Relire*, demander au destinataire si rien ne paraît) : il reste juste quand la requête n'est jamais arrivée, quand le serveur d'envoi n'a pas répondu, ou quand Kesh s'est arrêté.
 - `docs/manual/fr/chapitres/administration/mise-a-jour-de-kesh.tex:8` (*Arrêt de Kesh*) : ne pas arrêter Kesh pendant un envoi d'e-mails. Un envoi dont l'utilisateur a quitté la page n'est pas attendu : pendant toute sa durée (45 secondes au plus), l'arrêt peut l'interrompre, ou laisser partir le message sans l'enregistrer.
-- `docs/api-external.md:5508` (`SMTP_SEND_FAILED`) : une requête d'envoi reçue va à son terme si le client coupe ; attendre deux minutes et relire la facture avant de recommencer. `:2283` (lot) : si le client coupe, la facture en cours d'envoi va à son terme, les suivantes ne sont pas tentées, et le compte rendu est perdu.
+- `docs/api-external.md:5508` (`SMTP_SEND_FAILED`) : une requête d'envoi reçue va à son terme si le client coupe ; attendre deux minutes et relire la facture avant de recommencer. `:2283` (lot) : si le client coupe, la facture en cours d'envoi va à son terme, les suivantes ne sont pas tentées, et le compte rendu est perdu ; une panne de réseau que Kesh ne voit pas n'arrête pas le lot. Les deux passages portent la réserve « sauf si Kesh s'arrête entre-temps ».
 - Chaque règle neuve porte un marqueur `% R###` tiré du plus grand du manuel plus un. Les PDF ne se commitent pas dans l'epic.
 
 ## Recoupements
@@ -144,7 +144,7 @@ Modules : `kesh-api` seul, plus le manuel et le guide.
 ## Notes de version
 
 *Corrigé*
-- L'envoi d'une facture ou d'un rappel va à son terme et s'enregistre même si vous fermez la page ou perdez le réseau ; auparavant, l'e-mail pouvait partir sans que Kesh le note. Dans un lot, le rappel en cours d'envoi s'enregistre de même ; les suivants ne partent pas, relancez-les (#2273).
+- L'envoi d'une facture ou d'un rappel va à son terme et s'enregistre même si vous fermez la page ou perdez le réseau ; auparavant, l'e-mail pouvait partir sans que Kesh le note. Dans un lot, le rappel en cours d'envoi s'enregistre de même. Si vous fermez ou rechargez l'onglet, les suivants ne partent pas ; si le réseau se coupe, le lot peut s'arrêter ou continuer. Relisez la liste avant de relancer (#2273).
 
 ## Angles morts assumés
 
@@ -153,6 +153,7 @@ Modules : `kesh-api` seul, plus le manuel et le guide.
 3. **Second envoi pendant le premier.** Renvoyer aussitôt après être parti, avant l'enregistrement du premier envoi, peut doubler **un** message : celui de la facture en vol. C'était déjà possible après la remise du message, ou avec deux onglets. S'y ajoute le court moment qui la précède (préparation d'un envoi seul, connexion au serveur d'envoi), où la coupure annulait l'envoi. Le reste d'un lot coupé n'est jamais doublé (D2) ; deux lots lancés de front, eux, le doublent toujours, comme aujourd'hui (R2083). Le manuel dit d'attendre et de relire d'abord.
 4. **Coupure avant que la requête ne soit entièrement reçue** : rien ne part, rien n'est enregistré. Correct.
 5. **Import d'installation** lancé pendant qu'un envoi orphelin court : l'envoi peut encore écrire dans la base remplacée. Il y faut un import dans la minute qui suit la coupure ; non codé.
+6. **Réseau coupé sans fermeture de la connexion** (Wi-Fi perdu, veille) : le serveur ne le voit pas, la boucle du lot continue et les rappels suivants partent, chacun enregistré. Un lot relancé ensuite les refuse (`REMINDER_NOT_DUE_YET`). Écrit au manuel.
 
 ## Relevé hors périmètre
 
@@ -169,6 +170,7 @@ Aucune.
 | 2026-12-28 | Rédaction (Opus 5.6). Prémisse confirmée à la lecture du code ; aucun test exécuté. |
 | 2026-12-28 | Validation, passe 1 (complète) : 0 CRITICAL, 0 HIGH, 2 MEDIUM, 5 LOW, tous remédiés. M1 : le lot ne détache plus sa boucle, mais chaque facture à son tour (décision de l'orchestrateur). M2 : l'AC-5 se prouve par la ligne de journal. Trouvé en remédiant : une panique rendue en `500` aurait fait croire à un refus certain sur la page des rappels ; elle garde son effet d'aujourd'hui (D5). |
 | 2026-12-28 | Validation, passe 2 (complète) : 0 au-dessus de LOW, 4 LOW. Étape 0 du développement (Opus 5.6) : les quatre relus au code et reportés ici. L1 : factures échues au montage du lot. L2 : une aide qui compte les lignes d'audit et dit l'auteur. L3 : quota de 5 au lot relancé. L4 : « fermer ou recharger l'onglet », et non « la page » ; passer à un autre écran n'arrête pas le lot (`submitBatch` n'annule rien) ; angle mort 3 précisé. |
+| 2026-12-28 | Revue de code, passe 1 (complète, Opus 5.6) : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 4 LOW. M1 : « les suivants ne partent pas » ne vaut que pour l'onglet fermé ou rechargé ; réseau coupé, le lot peut continuer (manuel, guide, notes, angle mort 6). L1 : le marquage échoué d'une facture partie s'écrit au journal avec `invoice_id`. L2 : accepté, écrit à l'AC-5. L3 : réserve de l'arrêt au guide de l'API. L4 : marqueurs R2282 à R2284, libres sur toutes les branches locales. |
 
 ## Dev Agent Record
 

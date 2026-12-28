@@ -1000,7 +1000,17 @@ async fn envoyer_une_facture(
             }
             return Err(AppError::EmailSentInvoiceGone);
         }
-        Err(e) => return Err(e.into()),
+        Err(e) => {
+            // L'e-mail EST parti. Si le client l'est aussi, cette ligne est la seule à dire
+            // de quelle facture il s'agit (Story 120-2).
+            tracing::error!(
+                company_id = company.id,
+                invoice_id = id,
+                error = %e,
+                "e-mail de facture parti mais enregistrement échoué"
+            );
+            return Err(e.into());
+        }
     };
 
     // AC 9 (21-5b) — rétrofit : l'envoi de facture d'Epic 20 ne laissait aucune trace
