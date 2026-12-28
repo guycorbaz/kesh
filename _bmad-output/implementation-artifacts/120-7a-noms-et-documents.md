@@ -1,6 +1,6 @@
 # Story 120-7a : noms de fichiers trompeurs (#2284, traité en P1)
 
-Status: in-progress
+Status: review
 
 *Fiche rédigée le 2026-12-28 (Opus 5.6), équivalent de `bmad-create-story` sans interaction, code lu à `35b3704f0` (branche `epic/120-bugs`). Fichier d'epic : `_bmad-output/planning-artifacts/epic-120-bugs-vague-2.md`. Rien n'a été compilé ni exécuté à la rédaction : aucun test n'a été vu rouge. Release visée : v0.32.0 (provisoire). Ni migration, ni route, ni champ, ni code d'erreur neuf, ni calcul de TVA.*
 
@@ -153,7 +153,7 @@ Ne pas retirer ni renommer `FILENAME_MAX_BYTES` et `truncate_bytes` de `provider
 - [x] 4. Greper le symptôme : autre nom venu d'un fichier, affiché ou enregistré.
 - [x] 5. Guide de l'API et manuel.
 - [ ] 6. Recette visuelle, base de démonstration, captures hors du dépôt : un ancien nom à U+202E, avant et après, sur une liste et un dialogue.
-- [ ] 7. Gate complet et E2E complet à la clôture.
+- [ ] 7. Gate complet et E2E sur la tête finale de la 0.32.0.
 
 ## Notes de version (à reprendre au CHANGELOG)
 
@@ -177,7 +177,7 @@ Aucune.
 
 ## Dev Agent Record
 
-**État au 2026-12-28 : code, tests, guide et manuel écrits, rien de compilé ni d'exécuté** (mode « écrire d'abord »). Aucun rouge ni aucun vert n'a été observé. Seuls contrôles : `rustfmt` sur les fichiers Rust touchés, et l'extracteur de la garde du front (relevé et sondes), joué par Node hors du dépôt, sans écart. Une case cochée ci-dessus veut dire « écrit ».
+**État au 2026-12-28 : compilé et testé à `60b8580e6`.** Gate ciblé vert ; gate complet et E2E sur la tête finale de la 0.32.0. Aucun E2E n'a tourné sous les yeux du développement, aucune capture n'est faite (tâche 6).
 
 **Par couche.** Serveur : `nettoyer_le_nom` et `nom_de_la_piece` dans `document_storage.rs`, employées par chaque entrée ; `content_disposition` nettoie un ancien nom. Écran : `retirerLaDirection`, `isolateName` réécrite, `triggerDownload`, puis les sites de l'inventaire. Aucun fichier de TVA modifié.
 
@@ -195,10 +195,13 @@ Aucune.
 
 **Tâche 4, symptôme grepé** (`file_name`, `filename`, `original_filename` dans `kesh-api` et `kesh-import` ; les noms de fichiers dans `frontend/src`) : aucun autre site affiché ou enregistré à traiter. Les exports CSV rendent un ancien nom tel quel, comme l'API : angle mort ajouté.
 
-**Reste à prouver, à la compilation.**
-- Le rouge de chaque commit de test, puis le vert.
-- Mutations : `is_hidden_in_line` retiré de `nettoyer_le_nom`, d'`entry_name`, de `content_disposition` ; `retirerLaDirection` retiré d'`isolateName` et de `triggerDownload` ; un `isolateName` retiré par domaine ; un site neuf dans chaque garde.
-- `fmt`, `clippy`, `check`, `lint-i18n-ownership`, Vitest, gardes de textes, E2E des écrans touchés, captures (tâches 6 et 7).
+**Résultats, à `60b8580e6` sauf mention.**
+- Rouges, chacun sur son assertion, sans erreur de compilation : 8 tests Rust sur 8 (`75eeb51e8`) ; le refus d'une sauvegarde (`7686da8f1`) ; 28 tests du front dans 20 fichiers (`7cfe6bc7c`), dont un parce que `retirerLaDirection` n'existait pas encore.
+- Verts : 509 tests de `kesh-api` (bibliothèque filtrée et 12 binaires, gardes de textes comprises), 1 de `kesh-db` (`le_manuel…`) ; Vitest entier, 12 616 tests dans 695 fichiers ; `fmt`, `clippy -D warnings` sur tout l'espace de travail, `check` (0 erreur, 32 avertissements hors des fichiers touchés), `lint-i18n-ownership`, `build`.
+- Mutations Rust, toutes tuées : les trois filtres `is_hidden_in_line` retirés ensemble (10 tests rouges) ; `entry_name` retiré de la table, puis de la colonne ; `{:?}` retiré de chacun des deux messages du journal.
+- Mutations du front : 39 sites, un par exécution ; 37 tuées. Les 2 survivantes, `EntryPieces.svelte:155` et `:204` (avis d'envoi sans réponse, code antérieur à la story), sont tuées par un test ajouté ensuite. Avec lui, `EntryPieces.test.ts` (53 tests), la garde du front (5) et `check` sont verts ; Vitest entier n'est pas rejoué.
+- Gardes. Rust, 5 mutations, 5 rouges : un `.file_name()` neuf, un `.file_names()` neuf, une valeur citée brute, un fichier sans nettoyage, un `entry_name` retiré. Front, 2 mutations, 2 rouges : un site neuf, une exemption périmée.
+- Non joués à part : le refus d'une entrée sans `entry_name` (couvert par le rouge de `7686da8f1`), `retirerLaDirection` retiré d'`isolateName` (couvert par le rouge de `7cfe6bc7c`).
 
 ## Change Log
 
@@ -209,3 +212,4 @@ Aucune.
 - 2026-12-28 : code, tests, gardes, guide de l'API et manuel écrits, sans compilation ni exécution. Repli `bin` au dossier d'import (écart déclaré) ; exports CSV ajoutés aux angles morts.
 - 2026-12-28 : revue de code P1 (0/0/0/2) puis P2 ciblée (0/0/0/1), remédiées. P1 L-1 et P2 L-1 : cinq refus d'une sauvegarde citent la valeur par `entry_name` ; la garde relève les variables que capture un message. La P2 corrige la prémisse de la P1 : ces messages ne vont qu'au journal du serveur. P1 L-2 : `/`, `\` et 255 octets au guide et au manuel, sans promettre l'extension (angle mort déclaré).
 - 2026-12-28 : revue P3 ciblée (0/0/0/1), remédiée en un endroit : le journal écrit le détail d'un import refusé ou échoué en `{:?}`. La phrase de la fiche et la raison donnée par la garde sur `serde_json`, inexactes, sont corrigées.
+- 2026-12-28 : compilation et tests (décomptes au Dev Agent Record). Un test ajouté pour deux sites d'`EntryPieces.svelte` que rien ne prouvait. Statut `review` ; restent les captures, le gate complet et l'E2E sur la tête finale de la 0.32.0.
