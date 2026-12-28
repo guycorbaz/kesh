@@ -22,60 +22,67 @@ Chemins : `IE` = `crates/kesh-api/src/routes/invoice_email.rs` ; `T` = `crates/k
 | `send_reminder` (`IE:510`) | `:626` | `record_reminder_email`, après `:626` |
 | `send_reminder_batch` (`IE:1190`), par `send_one_batch_reminder` (`:1312`) | `:1513` | juste après, facture par facture |
 
-Un client qui part après la remise du message au serveur SMTP et avant l'enregistrement laisse un e-mail parti, sans date d'envoi, sans rappel et sans trace d'audit. L'utilisateur, ne voyant rien, renvoie. Pour un lot, les factures suivantes ne sont pas tentées.
+Un client qui part après la remise du message au serveur SMTP et avant l'enregistrement laisse un e-mail parti, sans date d'envoi, sans rappel et sans trace d'audit. L'utilisateur, ne voyant rien, renvoie. Pour un lot, les factures suivantes ne sont pas tentées, et ce comportement reste (D2).
 
 **Le précédent existe** : l'e-mail d'essai fait son transport et son audit dans un `tokio::spawn` attendu (`email_test.rs:288`), avec son test, `ac14_un_client_parti_n_empeche_ni_l_essai_ni_son_audit` (`email_test_e2e.rs:1414`). La réinitialisation du mot de passe est déjà détachée : rien à y faire.
 
 ## Décisions de conception
 
-- **D1 — Tout le geste est détaché, en bloc.** Une requête reçue est menée à son terme, contrôles et gel du PDF compris. Ne détacher que « SMTP et enregistrement » obligerait à découper trois fonctions et à y transporter une dizaine de valeurs, sans rien gagner.
-- **D2 — Le gestionnaire attend la tâche.** Tant que le client est là, réponses, codes et délais sont inchangés.
-- **D3 — Une erreur sans destinataire se journalise.** Aujourd'hui une erreur n'est journalisée qu'en devenant une réponse HTTP. Si le client est parti, elle disparaîtrait : la tâche l'écrit elle-même.
-- **D4 — Pas de file d'envoi.** Elle relève de #1815, prévue pour une version ultérieure. Rien ici ne la prépare : ni table, ni reprise, ni état d'envoi.
+- **D1 — Facture seule et rappel seul : tout le geste est détaché, en bloc.** Une requête reçue est menée à son terme, contrôles et gel du PDF compris.
+- **D2 — Lot : chaque facture est détachée à son tour, pour son envoi et son enregistrement seulement.** La boucle reste dans la requête. Si le client part, la facture en cours d'envoi va au bout et s'enregistre ; les suivantes ne partent pas, comme aujourd'hui. *Motif : une boucle détachée continuerait sans témoin, et un lot relancé entre-temps enverrait deux fois tout le reste.*
+- **D3 — Le gestionnaire attend la tâche.** Tant que le client est là, réponses, codes et délais sont inchangés.
+- **D4 — Une erreur sans destinataire se journalise.** L'erreur d'un envoi seul n'est journalisée qu'en devenant une réponse HTTP. Si le client est parti, elle disparaîtrait : la tâche l'écrit elle-même.
+- **D5 — Une panique garde son effet d'aujourd'hui** : la connexion se coupe, et l'écran affiche l'avis « envoi incertain ». La rendre en `500` serait une régression : la page des rappels tient un `500` ordinaire pour un refus certain, laisse la fenêtre ouverte (`sendOutcomeUnknown`, `reminders/+page.svelte:191`) et invite à renvoyer un message peut-être parti.
+- **D6 — Pas de file d'envoi.** Elle relève de #1815, prévue pour une version ultérieure. Rien ici ne la prépare : ni table, ni reprise, ni état d'envoi.
 
 ## Critères d'acceptation
 
 1. **Facture.** Le client coupe après la remise du message et avant la réponse du serveur SMTP : la facture porte ensuite sa date d'envoi et son destinataire, et **exactement une** ligne d'audit `invoice.emailed`, avec le bon auteur.
 2. **Rappel seul.** Même coupure : un rappel enregistré, une ligne d'audit.
-3. **Lot.** Coupure pendant le premier envoi d'un lot de trois : les trois rappels partent et sont enregistrés, une fois chacun.
+3. **Lot.** Coupure pendant l'envoi de la deuxième facture d'un lot de trois : la première et la deuxième ont chacune **un** rappel et **une** ligne d'audit ; la troisième n'est ni envoyée ni enregistrée, et ne consomme pas de quota.
 4. **Client présent** : mêmes réponses qu'aujourd'hui, succès et refus. Les tests existants de `T` restent verts sans modification.
 5. **Échec après le départ du client** : rien n'est marqué envoyé si le serveur SMTP refuse, et une ligne `error` au journal du serveur nomme le geste et l'erreur.
-6. **Panique de la tâche** : client présent, `500` au format JSON ordinaire (`AppError::Internal`) ; dans tous les cas, une ligne `error` au journal. Jamais une connexion muette, jamais un serveur arrêté.
-7. **Délais inchangés** : 45 s par envoi et 60 s par lot bornent la tâche détachée comme aujourd'hui.
+6. **Panique de la tâche** : une ligne `error` au journal nomme le geste, que le client soit présent ou parti. Client présent, la panique est relancée dans le gestionnaire (D5). Le serveur continue de servir.
+7. **Délais inchangés** : 45 s par envoi, 60 s par lot. Un dépassement arrête encore le lot (`timeout` rendu par la tâche).
 8. **Audit** : l'auteur et la clé d'API sont ceux de la requête, y compris pour un appel par clé.
 9. **Manuel et guide de l'API** disent la règle et sa limite à l'arrêt du serveur.
 
 ## Correctif
 
-**Un helper**, dans un petit module de `kesh-api` (par exemple `src/tache_detachee.rs`) :
+**Un helper**, dans un petit module public de `kesh-api` (par exemple `src/tache_detachee.rs`) :
 
 ```rust
 /// Mène `geste` à son terme même si l'appelant est abandonné (client parti).
-pub async fn mener_a_terme<T, F>(nom: &'static str, geste: F) -> Result<T, AppError>
+pub async fn mener_a_terme<T, E, F>(nom: &'static str, geste: F) -> Result<T, E>
 where
     T: Send + 'static,
-    F: Future<Output = Result<T, AppError>> + Send + 'static,
+    E: std::fmt::Display + Send + 'static,
+    F: Future<Output = Result<T, E>> + Send + 'static,
 ```
 
-- Il crée un `tokio::sync::oneshot`, lance une tâche qui attend `geste` et envoie l'issue, puis attend le récepteur.
-- L'envoi échoue si le récepteur est parti : si l'issue rendue est une erreur, `tracing::error!(geste = nom, error = …)`. Ne journaliser ni le destinataire ni l'objet.
-- La panique : garder le `JoinHandle` dans une tâche de surveillance, ou lancer le geste dans une tâche interne que la première attend. Le `JoinError` se journalise **même si le client est parti** (AC-6) ; le récepteur, lâché, rend `AppError::Internal`.
+- Une tâche de surveillance lance `geste` dans une tâche interne, l'attend, puis envoie l'issue à l'appelant par un `oneshot`.
+- Si le récepteur est parti et que l'issue est une erreur : `tracing::error!(geste = nom, error = …)`. Le helper n'ajoute ni destinataire ni objet.
+- Panique (`JoinError`) : `tracing::error!` dans tous les cas, puis l'appelant, s'il est là, la relance par `std::panic::resume_unwind`.
 - Le profil de compilation ne pose pas `panic = "abort"` : une panique reste confinée à sa tâche.
 
-**Les trois gestionnaires** gardent leur nom et leur signature (`lib.rs` et `audit_route_registry.rs:862-864` ne changent pas). Le corps de chacun passe dans une fonction privée à arguments possédés (`AppState`, `CurrentUser`, identifiant, requête), et le gestionnaire devient un appel à `mener_a_terme`. Toute valeur tenue à travers un point d'attente doit être `Send` ; le compilateur le dira.
+**`send_invoice_email` et `send_reminder`** gardent leur nom et leur signature (`lib.rs` et `audit_route_registry.rs:862-864` ne changent pas). Leur corps passe dans une fonction privée à arguments possédés (`AppState`, `CurrentUser`, identifiant, requête), et le gestionnaire devient un appel à `mener_a_terme`.
+
+**`send_one_batch_reminder`** : seule sa fin change, de l'envoi SMTP (`IE:1513`) au retour. Elle devient un bloc `async move` passé à `mener_a_terme`, qui prend `email`, `to`, `subject`, `body`, le niveau et ses frais, `company.id`, et des clones de `state` et de `current_user`. `ReglesDuLot<'_>` et `company`, empruntés, n'y entrent pas : aucune durée de vie à changer. `BatchItemError` reçoit un `Display` (son code). Ne mettre **aucun point d'attente** entre le jeton de quota (`check_and_record`) et le lancement de la tâche : un jeton consommé correspond alors toujours à un envoi mené au bout.
+
+`send_reminder_batch` ne change pas : la boucle, `accepted`, `failed` et `ArretDuLot` restent dans la requête, et disparaissent avec elle si le client part.
 
 **L'essai d'e-mail** (`email_test.rs:288`) n'est pas réécrit sur le helper : il marche, et sa panique est traitée. Le lui faire adopter est permis si le diff reste de quelques lignes.
 
 ### Les points à ne pas manquer
 
 - **Contexte d'audit.** `CurrentUser` est cloné et passé par valeur. Aucune variable locale de tâche ni portée de trace n'est à propager dans ce code.
-- **Double clic et verrous.** Le verrou bref pris avant l'envoi et le quota ne changent pas. Le quota est consommé même si le client part, comme aujourd'hui.
-- **Lot.** Un seul détachement, pour toute la boucle. Chaque rappel est enregistré après son envoi : une panique au milieu ne perd que le compte rendu et les factures suivantes. Un second lot lancé trop tôt est refusé facture par facture (`REMINDER_NOT_DUE_YET`) dès que le rappel est enregistré.
-- **Arrêt du serveur.** Client présent : l'arrêt attend la requête, 8 s au plus (`arret.rs`, `DELAI_ARRET`), comme aujourd'hui. Client parti : la tâche n'est **pas** attendue, voir l'angle mort 1.
+- **Double clic et verrous.** Le verrou bref (`FOR UPDATE`) est commité avant l'envoi : la tâche n'en tient aucun. Le quota ne change pas.
+- **Lot : relecture avant chaque envoi.** Chaque facture relit sous verrou son état, son niveau et son délai (`IE:1335-1401`). Un lot relancé après une coupure refuse donc les factures déjà enregistrées (`REMINDER_NOT_DUE_YET`), celle qui était en vol comprise dès son enregistrement, et envoie les autres.
+- **Arrêt du serveur.** Client présent : l'arrêt attend la requête, 8 s au plus (`arret.rs`, `DELAI_ARRET`). Client parti : la tâche n'est **pas** attendue, voir l'angle mort 1.
 
 ## Tests
 
-**L'abandon se teste d'abord, et doit être vu rouge avant le correctif.** Trois tests dans `T`, un par gestionnaire.
+**L'abandon se teste d'abord, et doit être vu rouge avant le correctif.** Trois tests dans `T`, un par gestionnaire, plus celui de l'échec.
 
 Montage, avec les outils existants :
 
@@ -90,26 +97,30 @@ Montage, avec les outils existants :
    Un seul script suffit pour le lot : le faux serveur rejoue le dernier aux connexions suivantes.
 2. `smtp_mailer_de_test(serveur.port(), Echeances { … })` (`T:2887`) et `spawn_app_avec_mailer` (`T:96`). Données : `seed_sendable` (`T:331`) pour la facture, `seed_dunning` (`T:1355`) pour le rappel, `seed_lot_de_trois` (`T:2915`) pour le lot.
 3. Lancer la requête `reqwest` dans un `tokio::spawn` **du test**.
-4. **Attendre que `serveur.donnees()` compte un message** (sondage borné) : le message est remis, la réponse ne l'est pas. Ne pas reprendre le délai fixe de 400 ms d'`ac14` : le rendu du PDF peut le dépasser, et le test couperait avant l'envoi.
-5. `abort()` sur la tâche du test : `reqwest` ferme la connexion, le serveur abandonne le gestionnaire.
-6. Vérifier que rien n'est **encore** enregistré : sans ce contrôle, un enregistrement antérieur à la coupure rendrait le test vert à vide.
+4. **Attendre que `serveur.donnees()` compte un message, deux pour le lot** (sondage borné) : le message est remis, la réponse ne l'est pas. Ne pas reprendre le délai fixe de 400 ms d'`ac14` : le rendu du PDF peut le dépasser, et le test couperait avant l'envoi.
+5. `abort()` sur la tâche du test, puis **attendre son `JoinHandle`** : la requête est alors lâchée, `reqwest` ferme la connexion, le serveur abandonne le gestionnaire.
+6. Vérifier que la facture en vol n'est pas **encore** enregistrée. Ce contrôle dit que la réponse SMTP tardait ; il ne prouve pas la coupure. La seule preuve du montage est le rouge de T1.
 7. Relire la base jusqu'à 10 s : `fetch_emailed` et `count_audit_emailed` (`T:348`, `:358`) pour la facture, `reminder_count` (`T:1371`) et `last_reminder_audit` (`T:3181`) pour les rappels.
-8. Contrôler enfin le nombre de messages reçus : un, un, trois.
+8. Contrôler enfin les messages reçus : un, un, deux. Pour le lot, laisser passer deux secondes de plus après l'enregistrement de la deuxième facture avant de compter : la troisième aurait eu le temps de partir. Vérifier aussi qu'elle n'a ni rappel ni audit.
 
-*Rouge attendu avant le correctif* : message reçu, mais aucune date d'envoi, aucun rappel, aucun audit ; pour le lot, un seul message. Si le test est vert avant le correctif, la coupure n'a pas atteint le serveur : corriger le montage, ne pas conclure.
+*Rouge attendu avant le correctif* : message reçu, mais aucune date d'envoi, aucun rappel, aucun audit ; pour le lot, deux messages mais un seul rappel. Si le test est vert avant le correctif, la coupure n'a pas atteint le serveur : corriger le montage, ne pas conclure.
+
+**Échec après la coupure (AC-5), rouge avant le correctif** : `CaptureTrace::installer()` (`tests/common/capture_trace.rs`), faux serveur qui répond `550` après 1,5 s, `send_invoice_email` ou `send_reminder`, coupure comme ci-dessus. **Attendre** (sondage borné) un même évènement portant `ERROR`, le nom du geste et l'échec SMTP ; seulement ensuite, vérifier que rien n'est marqué. Contrôler l'absence aussitôt après la coupure passerait à vide. La capture vaut pour le fil du test : `#[sqlx::test]` n'en a qu'un, où tournent aussi le serveur et ses tâches.
 
 **Autres tests**
-- Coupure, puis réponse SMTP `550` : rien n'est marqué (AC-5).
-- Appel par clé d'API, coupé : l'audit porte la clé (AC-8).
-- Unitaires du helper : succès, erreur, geste qui panique (`Err(Internal)`), récepteur parti (le geste va au bout, prouvé par un drapeau), récepteur parti et geste qui panique. Le contrôle de la ligne de journal se fait si le dépôt a déjà un capteur de traces ; sinon, le dire au Dev Agent Record.
-- Mutation : remplacer `mener_a_terme` par un simple `geste.await` ; les trois tests d'abandon doivent rougir.
+- **Lot relancé** après la coupure du test du lot : la première et la deuxième facture sont refusées en `REMINDER_NOT_DUE_YET`, la troisième part. Un rappel par facture au total.
+- **Appel par clé d'API, coupé** : l'audit porte la clé (AC-8). Clé créée par `common::audit_traces::create_key_via_http` (portée d'écriture ; exemple : `payment_batches_telechargement_e2e.rs:693`).
+- **Le helper**, dans `T` et non dans `src/`, pour disposer de `CaptureTrace` : succès ; erreur ; récepteur parti (le geste va au bout, prouvé par un drapeau) ; panique, récepteur présent (relancée, ligne `ERROR`) ; panique, récepteur parti (ligne `ERROR`).
+
+**Mutations** : `geste.await` à la place de la tâche (les trois tests d'abandon rougissent) ; retirer le `tracing::error!` de l'erreur sans destinataire (l'AC-5 rougit) ; détacher toute la boucle du lot (la troisième facture part, le test du lot rougit).
 
 ## Manuel et guide de l'API
 
-- `docs/manual/fr/chapitres/utilisateur/facturation.tex`, règles de l'envoi d'une facture (vers `:998-1001`) : « Fermer la page ou perdre le réseau n'interrompt pas un envoi que Kesh a reçu : il va à son terme et s'enregistre. Relisez la fiche avant de renvoyer. » Les rappels (vers `:1353-1354`) y renvoient et ajoutent qu'un lot continue de même jusqu'à sa dernière facture ou sa limite de 60 secondes.
+- `docs/manual/fr/chapitres/utilisateur/facturation.tex`, envoi d'une facture (vers `:998-1001`) : « Fermer la page ou perdre le réseau n'interrompt pas un envoi que Kesh a reçu : il va à son terme et s'enregistre. Attendez deux minutes et relisez la fiche avant de renvoyer. »
+- Même fichier, rappels (vers `:1349-1354`) : un renvoi à cette règle pour l'envoi seul ; pour un lot, « Si vous fermez la page pendant un lot, le rappel en cours d'envoi part et s'enregistre, les suivants ne partent pas. Attendez deux minutes, relisez la liste, puis relancez un lot pour le reste. » La phrase actuelle (`% R2083`, ne pas relancer un lot sur les mêmes factures tant que le premier n'est pas terminé) reste.
 - **Garder** le conseil actuel (attendre deux minutes, *Relire*, demander au destinataire si rien ne paraît) : il reste juste quand la requête n'est jamais arrivée, quand le serveur d'envoi n'a pas répondu, ou quand Kesh s'est arrêté.
-- `docs/manual/fr/chapitres/administration/mise-a-jour-de-kesh.tex:8` (*Arrêt de Kesh*) : ne pas arrêter Kesh pendant un envoi d'e-mails. Un envoi dont l'utilisateur a quitté la page n'est pas attendu : le message peut être parti sans être enregistré.
-- `docs/api-external.md:5508` (`SMTP_SEND_FAILED`) et `:2283` (lot) : une requête reçue va à son terme si le client coupe ; relire la facture avant de recommencer.
+- `docs/manual/fr/chapitres/administration/mise-a-jour-de-kesh.tex:8` (*Arrêt de Kesh*) : ne pas arrêter Kesh pendant un envoi d'e-mails. Un envoi dont l'utilisateur a quitté la page n'est pas attendu : pendant toute sa durée (45 secondes au plus), l'arrêt peut l'interrompre, ou laisser partir le message sans l'enregistrer.
+- `docs/api-external.md:5508` (`SMTP_SEND_FAILED`) : une requête d'envoi reçue va à son terme si le client coupe ; attendre deux minutes et relire la facture avant de recommencer. `:2283` (lot) : si le client coupe, la facture en cours d'envoi va à son terme, les suivantes ne sont pas tentées, et le compte rendu est perdu.
 - Chaque règle neuve porte un marqueur `% R###` tiré du plus grand du manuel plus un. Les PDF ne se commitent pas dans l'epic.
 
 ## Recoupements
@@ -123,24 +134,25 @@ Modules : `kesh-api` seul, plus le manuel et le guide.
 ## Tâches
 
 - [ ] **T0** Étape 0 : revérifier les lignes citées.
-- [ ] **T1** Les trois tests d'abandon, **vus rouges** ; sorties citées au Dev Agent Record. (AC 1 à 3)
-- [ ] **T2** Le helper et ses tests unitaires. (AC 5, 6)
-- [ ] **T3** Les trois gestionnaires. (AC 1 à 4, 7, 8)
-- [ ] **T4** Tests d'échec et de clé d'API ; mutation. (AC 5, 8)
+- [ ] **T1** Les trois tests d'abandon et celui de l'échec, **vus rouges** ; sorties citées au Dev Agent Record. (AC 1 à 3, 5)
+- [ ] **T2** Le helper et ses tests. (AC 5, 6)
+- [ ] **T3** Les deux envois seuls, puis la fin de `send_one_batch_reminder`. (AC 1 à 4, 7, 8)
+- [ ] **T4** Lot relancé, clé d'API, mutations. (AC 3, 8)
 - [ ] **T5** Manuel et guide de l'API. (AC 9)
 - [ ] **T6** Gate ciblé `binary(invoice_send_email_e2e)` et `binary(email_test_e2e)`, puis gate complet.
 
 ## Notes de version
 
 *Corrigé*
-- L'envoi d'une facture, d'un rappel ou d'un lot de rappels va à son terme et s'enregistre même si vous fermez la page ou perdez le réseau. Auparavant, l'e-mail pouvait partir sans que Kesh le note, et un lot s'interrompait (#2273).
+- L'envoi d'une facture ou d'un rappel va à son terme et s'enregistre même si vous fermez la page ou perdez le réseau ; auparavant, l'e-mail pouvait partir sans que Kesh le note. Dans un lot, le rappel en cours d'envoi s'enregistre de même ; les suivants ne partent pas, relancez-les (#2273).
 
 ## Angles morts assumés
 
-1. **Arrêt du serveur, client parti.** La tâche n'est pas attendue : si l'arrêt tombe entre la remise du message et l'enregistrement, l'e-mail part sans trace. Fenêtre courte et rare ; écrite au manuel d'administration. L'attendre demanderait un suivi des tâches dans l'état de l'application et dans tous les montages de test ; #1815 réglera le fond.
+1. **Arrêt du serveur, client parti.** La tâche n'est pas attendue : le pool se ferme et Kesh sort. La fenêtre est toute la durée de l'envoi, 45 s au plus : l'e-mail peut être interrompu, ou partir sans trace. Ce n'est pas une régression : aujourd'hui, la coupure seule suffit à perdre l'enregistrement. Écrit au manuel d'administration. L'attendre demanderait un suivi des tâches dans l'état de l'application et dans tous les montages de test ; #1815 réglera le fond.
 2. **Échéance de 45 s dépassée** : le message a pu partir, rien n'est enregistré. Inchangé, déjà au manuel.
-3. **Second envoi pendant le premier.** Un utilisateur qui part puis renvoie aussitôt, avant que le premier envoi ne soit enregistré, envoie deux messages. C'était déjà possible avec deux onglets. Le manuel dit de relire d'abord.
+3. **Second envoi pendant le premier.** Renvoyer aussitôt après être parti, avant l'enregistrement du premier envoi, peut doubler **un** message : celui de la facture en vol. C'était déjà possible après la remise du message, ou avec deux onglets. S'y ajoute le court moment qui la précède (préparation d'un envoi seul, connexion au serveur d'envoi), où la coupure annulait l'envoi. Le reste d'un lot n'est jamais doublé (D2). Le manuel dit d'attendre et de relire d'abord.
 4. **Coupure avant que la requête ne soit entièrement reçue** : rien ne part, rien n'est enregistré. Correct.
+5. **Import d'installation** lancé pendant qu'un envoi orphelin court : l'envoi peut encore écrire dans la base remplacée. Il y faut un import dans la minute qui suit la coupure ; non codé.
 
 ## Relevé hors périmètre
 
@@ -155,6 +167,7 @@ Aucune.
 | Date | Entrée |
 |---|---|
 | 2026-12-28 | Rédaction (Opus 5.6). Prémisse confirmée à la lecture du code ; aucun test exécuté. |
+| 2026-12-28 | Validation, passe 1 (complète) : 0 CRITICAL, 0 HIGH, 2 MEDIUM, 5 LOW, tous remédiés. M1 : le lot ne détache plus sa boucle, mais chaque facture à son tour (décision de l'orchestrateur). M2 : l'AC-5 se prouve par la ligne de journal. Trouvé en remédiant : une panique rendue en `500` aurait fait croire à un refus certain sur la page des rappels ; elle garde son effet d'aujourd'hui (D5). |
 
 ## Dev Agent Record
 
