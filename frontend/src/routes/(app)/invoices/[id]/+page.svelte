@@ -1390,15 +1390,26 @@
 			const sent = await sendInvoiceEmail(invoiceId, { subject, body });
 			// 118-7 : un corps coupé rend `undefined` ; le 200 prouve pourtant l'envoi, et la fiche
 			// affichée reste, que la relecture met à jour.
-			// Cette réponse ne calcule ni le réglé, ni le reste dû, ni les frais de rappel (`null`), et
-			// l'envoi n'y change rien : garder ceux de la fiche, sans quoi une facture réglée en partie
-			// passerait pour impayée, et un règlement s'ouvrirait sans montant, jusqu'à la relecture.
+			// Cette réponse ne calcule ni le réglé, ni le reste dû, ni les frais de rappel (`null`), ni
+			// la forme de la vente (`sale*`, absents), et l'envoi n'y change rien : garder ceux de la
+			// fiche, sans quoi une facture réglée en partie passerait pour impayée, un règlement
+			// s'ouvrirait sans montant, et l'avoir et l'abandon perdraient leur avis de méthode TVA,
+			// jusqu'à la relecture.
 			// Ceux d'une autre facture, où l'historique du navigateur a pu mener, ne valent pas.
 			if (sent && sent.id !== invoice.id) {
 				invoice = sent;
 			} else if (sent) {
 				const { amountSettled, amountDue, unpaidReminderFees } = invoice;
-				invoice = { ...sent, amountSettled, amountDue, unpaidReminderFees };
+				const { saleForm, saleHasActivityCode, saleVatIncluded } = invoice;
+				invoice = {
+					...sent,
+					amountSettled,
+					amountDue,
+					unpaidReminderFees,
+					saleForm,
+					saleHasActivityCode,
+					saleVatIncluded,
+				};
 			}
 			sendEmailUnknown = null;
 			// Le 200 suffit : fermer et annoncer d'abord. La fenêtre, retenue pendant l'envoi, ne

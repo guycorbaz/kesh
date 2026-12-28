@@ -57,6 +57,25 @@ vi.mock('$lib/features/reminders/reminders.api', () => ({
 	listReminderHistory: vi.fn(async () => []),
 }));
 vi.mock('$lib/features/projects/projects.api', () => ({ listProjects: vi.fn(async () => []) }));
+// Le jour de l'avoir est en TDFN : sans effet sur une vente dont la fiche ne porte pas cette forme.
+vi.mock('$lib/features/vat-settings/vat-settings.api', async (importOriginal) => ({
+	...(await importOriginal<typeof import('$lib/features/vat-settings/vat-settings.api')>()),
+	getVatStatus: vi.fn(async () => ({
+		subject: true,
+		reason: null,
+		registration: null,
+		setting: {
+			year: 2027,
+			method: 'net_tax_rate',
+			periodicity: 'half_yearly',
+			consideration: 'agreed',
+			receivedAuthorizedOn: null,
+			afcReference: null,
+			pricesIncludeVat: false,
+			roundPayableTo5ct: false,
+		},
+	})),
+}));
 
 import Page from './+page.svelte';
 import { fetchAccounts } from '$lib/features/accounts/accounts.api';
@@ -513,6 +532,20 @@ describe('fiche facture — un règlement saisi pendant une relecture (118-7, re
 		await ouvrirReglement();
 		expect(champ('settle-amount').value).toBe('30.00');
 		expect(tid('settle-unpaid-fees')?.textContent).toContain('20.00');
+	});
+
+	// Assemblage de la 0.32.0 : `sale*` ne se calcule qu'à la lecture d'une facture (Story 86-4a).
+	it('au 200, la forme de la vente reste : l’avoir garde son avis de méthode TVA jusqu’à la relecture', async () => {
+		const vente = { saleForm: 'tdfn', saleHasActivityCode: true, saleVatIncluded: true } as const;
+		api.getInvoice.mockResolvedValue({ ...facture(null), ...vente });
+		render(Page);
+		await ouvrir();
+		api.sendInvoiceEmail.mockResolvedValueOnce(reponseEnvoi());
+		retenir();
+		await envoyer();
+		await fermee();
+		await fireEvent.click(bouton('invoice-credit-note-button')!);
+		await waitFor(() => expect(tid('vat-method-notice-credit-note')).not.toBeNull());
 	});
 
 	it('la page passée à une autre facture pendant l’envoi : ses montants ne passent pas à la première (M27)', async () => {
