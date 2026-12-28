@@ -1308,3 +1308,7 @@
 		</Dialog.Content>
 	</Dialog.Root>
 {/if}
+
+<!-- Story tva4b-6 (AC-11, C-6-5) — le dialogue des justificatifs, une instance sur la fiche (celle du
+     Journal et du Grand livre), ouverte par le bouton « Voir les justificatifs » de l'écriture de décompte. -->
+<EntryDocuments bind:this={entryDocuments} />
