@@ -11,25 +11,49 @@
 //! l'identique (`issued_invoice_pdf`). Le premier téléchargement écrit donc
 //! (fichier, colonnes, audit `invoice.pdf_frozen`), quel que soit le rôle de
 //! l'acteur (arbitrage 8). ⚠️ `HEAD` aussi, axum le servant par ce handler.
+//! Avec `?freeze=false` (Story 115-2a, #1713), rien ne s'écrit : un PDF déjà
+//! figé se sert, sinon la route refuse.
 
 use crate::middleware::auth::CurrentUser;
-use axum::extract::{Path, State};
+use axum::extract::rejection::QueryRejection;
+use axum::extract::{Path, Query, State};
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
+use serde::Deserialize;
 
 use crate::AppState;
 use crate::errors::AppError;
 use crate::helpers::get_company_for;
 use crate::routes::invoices::InvoiceResponse;
-use crate::routes::issued_invoice_pdf::{self, PdfContext};
+use crate::routes::issued_invoice_pdf::{self, PdfContext, Usage};
+use crate::routes::vat::requete;
 
-/// `GET /api/v1/invoices/:id/pdf` — téléchargement PDF d'une facture validée.
+/// Les paramètres de `GET /api/v1/invoices/:id/pdf`.
+#[derive(Debug, Deserialize)]
+pub struct InvoicePdfQuery {
+    /// `false` : servir un PDF déjà figé, ou refuser, sans rien écrire.
+    #[serde(default = "figer_par_defaut")]
+    pub freeze: bool,
+}
+
+fn figer_par_defaut() -> bool {
+    true
+}
+
+/// `GET /api/v1/invoices/:id/pdf[?freeze=false]` — téléchargement PDF d'une
+/// facture validée, figé au premier ; `freeze=false` ne fige rien.
 pub async fn get_invoice_pdf(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
     Path(id): Path<i64>,
+    query: Result<Query<InvoicePdfQuery>, QueryRejection>,
 ) -> Result<Response, AppError> {
+    let usage = if requete(query)?.freeze {
+        Usage::Download
+    } else {
+        Usage::Read
+    };
     let company = get_company_for(&current_user, &state.pool).await?;
     tracing::info!(
         user_id = current_user.user_id,
@@ -46,8 +70,7 @@ pub async fn get_invoice_pdf(
         user_id: current_user.user_id,
         actor_api_key_id: current_user.api_key_id,
     };
-    let rendered =
-        issued_invoice_pdf::get_or_freeze(&ctx, id, issued_invoice_pdf::Usage::Download).await?;
+    let rendered = issued_invoice_pdf::get_or_freeze(&ctx, id, usage).await?;
 
     // Content-Disposition : filename sanitizé (par le service).
     let disposition = format!(
@@ -63,6 +86,10 @@ pub async fn get_invoice_pdf(
     resp.headers_mut().insert(
         header::CONTENT_DISPOSITION,
         HeaderValue::from_str(&disposition).unwrap_or_else(|_| HeaderValue::from_static("inline")),
+    );
+    resp.headers_mut().insert(
+        header::X_CONTENT_TYPE_OPTIONS,
+        HeaderValue::from_static("nosniff"),
     );
     Ok(resp)
 }

@@ -661,3 +661,125 @@ async fn le_bloc_de_fin_d_une_facture_validee_ne_recoupe_pas_la_section(pool: My
         "aucune pièce de plusieurs pages : {pages_vues:?}"
     );
 }
+
+/// **Story 86-4a, test 26 (AC-10)** — la case d'autoliquidation ne dépend pas de la
+/// méthode : en TDFN, une facture au code dédié (221, sans taux) la propose et la coche
+/// comme en méthode effective, l'imprime, et s'écrit comme en méthode effective (une base
+/// hors taxe, aucune ligne de TVA, créance = HT) ; une facture TDFN à code d'activité
+/// (catégorie de taux) ne la propose pas.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn facture_tdfn_exportation_autoliquidation(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    inscrire_du_au(&m, d(2025, 1, 1), None).await;
+    sqlx::query(
+        "UPDATE vat_years SET method = 'net_tax_rate', periodicity = 'half_yearly' \
+         WHERE company_id = ? AND year = 2026",
+    )
+    .bind(m.c.seeded.company_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let id = creer_pour(
+        &m,
+        m.client_de,
+        "2026-03-10",
+        vec![ligne("Licence", "500.00", "0", m.dedie)],
+        None,
+    )
+    .await;
+    let (_, b) = envoyer(
+        &m.c,
+        reqwest::Method::GET,
+        &format!("/api/v1/invoices/{id}"),
+        json!(null),
+    )
+    .await;
+    assert_eq!(b["reverseChargeProposed"], true, "{b}");
+    let (s, v) = valider(&m, id).await;
+    assert_eq!(s, 200, "{v}");
+    assert_eq!(v["reverseCharge"], true, "{v}");
+    let lignes: Vec<(
+        i64,
+        rust_decimal::Decimal,
+        rust_decimal::Decimal,
+        Option<String>,
+    )> = sqlx::query_as(
+        "SELECT account_id, debit, credit, vat_role FROM journal_entry_lines \
+             WHERE entry_id = ? ORDER BY line_order",
+    )
+    .bind(v["journalEntryId"].as_i64().unwrap())
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(lignes.len(), 2, "{lignes:?}");
+    assert_eq!(lignes[0].1.normalize(), rust_decimal::Decimal::from(500));
+    assert_eq!(lignes[1].3.as_deref(), Some("base"), "{lignes:?}");
+    let facture = texte(&pdf(&m, &format!("/api/v1/invoices/{id}/pdf")).await);
+    assert!(
+        facture.split('|').any(|t| t == MENTION_AUTOLIQUIDATION),
+        "{facture}"
+    );
+    // Revue de code P2, LOW-3 : la branche TDFN a bien été prise (forme de la vente).
+    let (_, g) = envoyer(
+        &m.c,
+        reqwest::Method::GET,
+        &format!("/api/v1/invoices/{id}"),
+        json!(null),
+    )
+    .await;
+    assert_eq!(g["saleForm"], "tdfn", "{g}");
+    // Une facture TDFN au code d'activité (catégorie de taux) : la case n'est pas
+    // proposée.
+    let cid = m.c.seeded.company_id;
+    let activite: i64 = sqlx::query_scalar(
+        "INSERT INTO vat_activities (company_id, activity_number, label) \
+         VALUES (?, '12345', 'Activité fictive') RETURNING id",
+    )
+    .bind(cid)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let code_activite: i64 = sqlx::query_scalar(
+        "INSERT INTO vat_codes (company_id, jurisdiction, code, label, kind, rate_category, \
+         valid_effective, valid_net_tax_rate, valid_flat_rate, activity_id) \
+         VALUES (?, 'CH', 'AN', 'Libellé fictif', 'sale', 'normal', FALSE, TRUE, TRUE, ?) \
+         RETURNING id",
+    )
+    .bind(cid)
+    .bind(activite)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let id = creer_pour(
+        &m,
+        m.client_de,
+        "2026-03-11",
+        vec![ligne("Conseil", "100.00", "8.1", code_activite)],
+        None,
+    )
+    .await;
+    let (_, b) = envoyer(
+        &m.c,
+        reqwest::Method::GET,
+        &format!("/api/v1/invoices/{id}"),
+        json!(null),
+    )
+    .await;
+    assert_ne!(b["reverseChargeProposed"], true, "{b}");
+    // Revue de code P3, LOW-2 : la validation prend la branche TDFN — le code
+    // d'activité (valide en TDFN seulement) passe, l'écriture n'a aucune ligne de
+    // TVA. Une facture d'exportation, elle, s'écrit pareil dans les deux
+    // méthodes (AC-10) : c'est cette moitié qui distingue la méthode.
+    let (s, v) = valider(&m, id).await;
+    assert_eq!(s, 200, "{v}");
+    let roles: Vec<Option<String>> =
+        sqlx::query_scalar("SELECT vat_role FROM journal_entry_lines WHERE entry_id = ?")
+            .bind(v["journalEntryId"].as_i64().unwrap())
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert!(
+        roles.iter().all(|r| r.as_deref() != Some("tax")),
+        "{roles:?}"
+    );
+}

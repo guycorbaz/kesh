@@ -7,6 +7,7 @@
 	import * as Dialog from '$lib/components/ui/dialog';
 	import { notifyError, notifySuccess } from '$lib/shared/utils/notify';
 	import { isApiError } from '$lib/shared/utils/api-client';
+	import type { ApiError } from '$lib/shared/types/api';
 	import { isSettlementOutcomeUnknown } from '$lib/shared/utils/unknown-outcome';
 	import { goto } from '$app/navigation';
 	import { tick, untrack } from 'svelte';
@@ -36,7 +37,30 @@
 		ligneDepuisReponse,
 		type LigneFormulaire,
 	} from '$lib/features/invoices/invoice-lines';
-	import { createInvoice, getInvoice, updateInvoice, getInvoiceSettings } from '$lib/features/invoices/invoices.api';
+	import {
+		attachOriginalPdf,
+		createInvoice,
+		getInvoice,
+		updateInvoice,
+		getInvoiceSettings,
+	} from '$lib/features/invoices/invoices.api';
+	// Story 115-4 (#1609) — la facture émise ailleurs : son bloc, sa comparaison, ses contrôles et ses phrases.
+	import ExternalInvoiceComparison from '$lib/features/invoices/ExternalInvoiceComparison.svelte';
+	import ExternalInvoiceDraft from '$lib/features/invoices/ExternalInvoiceDraft.svelte';
+	import ExternalInvoiceFields from '$lib/features/invoices/ExternalInvoiceFields.svelte';
+	import {
+		EXTERNAL_FIELD_IDS,
+		checkExternalEntry,
+		compareWithOriginal,
+		emptyExternalEntry,
+		externalRequest,
+		externalTitle,
+		mismatchTextWhileEntering,
+		originalAmount,
+		refusedField,
+		type ExternalField,
+	} from '$lib/features/invoices/external-invoice';
+	import { errorMessageOf } from '$lib/shared/utils/error-message';
 	import { todayLocal } from '$lib/shared/utils/local-date';
 	import { getContact } from '$lib/features/contacts/contacts.api';
 	import { i18nLocale, i18nMsg } from '$lib/shared/utils/i18n.svelte';
@@ -77,6 +101,7 @@
 	import { showVatCodeField } from '$lib/features/vat-codes/vat-code-visibility';
 	import type { VatCodeProposal } from '$lib/features/vat-codes/vat-codes.types';
 	import { VatEntry } from '$lib/features/journal-entries/vat-entry.svelte';
+	import VatMethodNotice from '$lib/features/vat-settings/VatMethodNotice.svelte';
 	import { estDateStockable } from '$lib/shared/utils/date-filtre';
 	import { decisionDeProposition, tauxDuCodeALaDate } from '$lib/features/invoices/invoice-vat-code';
 	import DocumentFooter from '$lib/features/invoices/DocumentFooter.svelte';
@@ -90,6 +115,8 @@
 	} from '$lib/features/invoices/reverse-charge';
 	import { typeDePrixAEnvoyer } from '$lib/features/products/price-type';
 	import { libelleTaux } from '$lib/features/vat-rates/vat-rates-at-date.svelte';
+	// Story 87-1b (AC-6, site 2) — la mention du mode reçu, au `statusNow` du formulaire.
+	import VatReceivedNotice from '$lib/features/vat-settings/VatReceivedNotice.svelte';
 
 	type Props = { invoice?: InvoiceResponse | null };
 	let { invoice = null }: Props = $props();
@@ -336,6 +363,26 @@
 	 */
 	let created = $state(false);
 	let errorMsg = $state<string>('');
+	/** La phrase, suivie du motif du serveur quand il y en a un. */
+	const withReason = (text: string, err: unknown) => (isApiError(err) ? `${text} (${err.message})` : text);
+	const lineValuesError = (i: number) =>
+		i18nMsg('invoice-form-error-line-values', 'Ligne { $line } : valeurs numériques invalides', { line: i + 1 });
+	/**
+	 * Story 115-4 (#1609) — « Facture émise ailleurs », à la création seulement. La saisie du bloc survit à une case
+	 * décochée ; elle ne part que cochée.
+	 */
+	let externalChecked = $state(false);
+	let externalEntry = $state(emptyExternalEntry());
+	let retryButton = $state<HTMLElement | null>(null);
+	let errorBanner = $state<HTMLElement | null>(null);
+	/** La facture affichée est émise ailleurs : saisie avec la case, ou brouillon créé ainsi. */
+	const isExternal = $derived(invoice ? !!invoice.external : externalChecked);
+	/** La création dont la réponse s'est perdue : *Réessayer* renvoie exactement celle-là. */
+	let lostExternal = $state.raw<{ payload: CreateInvoiceRequest; pdf: File | null } | null>(null);
+	let externalPhase = $state<'creating' | 'sending-pdf' | null>(null);
+	/** Le refus du serveur qui vise le bloc, tant que le bandeau porte son message. */
+	let externalRefusal = $state<{ message: string; field: ExternalField; takenBy: number | null } | null>(null);
+	const shownRefusal = $derived(externalRefusal?.message === errorMsg ? externalRefusal : null);
 	let productPickerOpen = $state(false);
 	let conflictOpen = $state(false);
 	let reloading = $state(false);
@@ -503,9 +550,10 @@
 				if (myGen !== contactGen) return;
 				// Rendre l'échec visible : sinon le submit sera bloqué par
 				// « Veuillez sélectionner un contact » sans feedback.
-				errorMsg = isApiError(err)
-					? `Impossible de charger le contact (${err.message}) — sélectionnez-le manuellement`
-					: 'Impossible de charger le contact initial — sélectionnez-le manuellement';
+				errorMsg = withReason(
+					i18nMsg('invoice-form-error-contact-load', 'Impossible de charger le contact — sélectionnez-le manuellement'),
+					err,
+				);
 			});
 	});
 
@@ -528,9 +576,10 @@
 			} catch (err) {
 				// Ignore errors from stale effect runs
 				if (seq !== settingsSeq) return;
-				settingsError = isApiError(err)
-					? `Erreur lors du chargement des paramètres de facturation (${err.message})`
-					: 'Erreur lors du chargement des paramètres de facturation';
+				settingsError = withReason(
+					i18nMsg('invoice-form-error-settings-load', 'Erreur lors du chargement des paramètres de facturation'),
+					err,
+				);
 			} finally {
 				// Only the latest effect clears the flag, so a concurrent newer effect
 				// keeps loadingSettings=true while it loads. Stale runs leave it alone.
@@ -929,10 +978,32 @@
 				taux: lisible(l.vatRate) ? l.vatRate : '0',
 				typePrix: l.priceType,
 			})),
-			invoice?.vatRounding ?? REGLE_D_ARRONDI_PIECE_NEUVE,
-			{ calcule: invoiceSettings?.roundTo5Centimes ?? false },
+			!invoice && isExternal ? externalEntry.vatRounding : (invoice?.vatRounding ?? REGLE_D_ARRONDI_PIECE_NEUVE),
+			// Story 115-4 (AC3) : l'original n'a pas été arrondi par Kesh.
+			isExternal ? { fige: '0' } : { calcule: invoiceSettings?.roundTo5Centimes ?? false },
 		);
 		return r.ok ? r.pied : null;
+	});
+
+	/** Story 115-4 (AC3) — l'original face au calcul de Kesh ; `null` pour une facture ordinaire. */
+	const externalComparison = $derived.by(() => {
+		if (!isExternal) return null;
+		const original = invoice?.external ?? {
+			totalInclVat: originalAmount(externalEntry.totalInclVat),
+			vatTotal: originalAmount(externalEntry.vatTotal),
+		};
+		// Le pied compte à 0 une ligne qu'il ne sait pas lire : ici, il n'y a alors rien à comparer.
+		const readable = (v: string) => {
+			try {
+				return new Big(v) !== null;
+			} catch {
+				return false;
+			}
+		};
+		const complete = lines
+			.filter(estChiffree)
+			.every((l) => unitPricePayload(l.unitPrice) !== null && readable(l.quantity) && readable(l.vatRate));
+		return compareWithOriginal(original, complete ? piedDeSaisie : null);
 	});
 
 	/**
@@ -968,21 +1039,27 @@
 				),
 			};
 		}
-		return { ok: false, message: `Ligne ${i + 1} : valeurs numériques invalides` };
+		return { ok: false, message: lineValuesError(i) };
 	}
 
+	/** Story 115-4 (AC2) — le défaut du bloc « Facture émise ailleurs », s'il part avec la facture. */
+	const externalProblem = () => (!invoice && externalChecked ? checkExternalEntry(externalEntry) : null);
+
 	function validateClient(): string | null {
+		// Le bloc est en tête du formulaire : ses défauts se disent d'abord.
+		const problem = externalProblem();
+		if (problem) return problem.message;
 		// D4 (v0190-correction) : avant tout, le client montré doit être celui qui part.
 		if (contactUnresolved) return contactUnresolvedMessage();
-		if (!selectedContact) return 'Veuillez sélectionner un contact';
-		if (!date) return 'La date est obligatoire';
+		if (!selectedContact) return i18nMsg('invoice-error-contact-required', 'Veuillez sélectionner un contact');
+		if (!date) return i18nMsg('invoice-form-error-date-required', 'La date est obligatoire');
 		// #245 : comparaison lexicographique valide sur ISO YYYY-MM-DD.
 		if (dueDate && dueDate < date) {
-			return "L'échéance ne peut pas être antérieure à la date de la facture";
+			return i18nMsg('invoice-form-error-due-before-date', "L'échéance ne peut pas être antérieure à la date de la facture");
 		}
-		if (lines.length === 0) return 'Une facture doit contenir au moins une ligne';
+		if (lines.length === 0) return i18nMsg('invoice-error-no-lines', 'Une facture doit contenir au moins une ligne');
 		if (lines.length > MAX_LINES) {
-			return `Une facture doit contenir au plus ${MAX_LINES} lignes`;
+			return i18nMsg('invoice-form-error-too-many-lines', 'Une facture doit contenir au plus { $max } lignes', { max: MAX_LINES });
 		}
 		// Story 16-1b (T5/AC8) — blocage GLOBAL nommant TOUTES les lignes fautives.
 		//
@@ -1010,7 +1087,7 @@
 				}
 				continue;
 			}
-			if (!l.description.trim()) return `Ligne ${i + 1} : description requise`;
+			if (!l.description.trim()) return i18nMsg('invoice-form-error-line-description', 'Ligne { $line } : description requise', { line: i + 1 });
 			// Story 36-3b (D1, D3) — le prix se lit avant la quantité (C-36-3b-9).
 			const lecturePrix = readLineUnitPrice(i, l.unitPrice);
 			if (!lecturePrix.ok) return lecturePrix.message;
@@ -1018,13 +1095,13 @@
 				const qty = new Big(l.quantity);
 				// Défense : la grammaire n'admet aucun signe, `price.lt(0)` est inatteignable.
 				const price = new Big(lecturePrix.payload);
-				if (qty.lte(0)) return `Ligne ${i + 1} : quantité > 0`;
-				if (price.lt(0)) return `Ligne ${i + 1} : prix unitaire ≥ 0`;
+				if (qty.lte(0)) return i18nMsg('invoice-form-error-line-quantity', 'Ligne { $line } : quantité > 0', { line: i + 1 });
+				if (price.lt(0)) return i18nMsg('invoice-form-error-line-price', 'Ligne { $line } : prix unitaire ≥ 0', { line: i + 1 });
 				if (qty.times(price).gt(MAX_LINE_TOTAL)) {
-					return `Ligne ${i + 1} : total de ligne trop élevé`;
+					return i18nMsg('invoice-form-error-line-total', 'Ligne { $line } : total de ligne trop élevé', { line: i + 1 });
 				}
 			} catch {
-				return `Ligne ${i + 1} : valeurs numériques invalides`;
+				return lineValuesError(i);
 			}
 			// Story tva1-2b (#395, AC-2) : le taux se juge à la date de la facture, sur la liste
 			// de CETTE date seulement (`listeAJour`, validation P8, L-2) — liste éventuellement
@@ -1042,7 +1119,7 @@
 						{ line: i + 1, rate: formatSwissRate(l.vatRate, i18nLocale()), date: formatSwissDate(taux.date) },
 					);
 				}
-				return `Ligne ${i + 1} : taux TVA invalide`;
+				return i18nMsg('invoice-form-error-line-vat-rate', 'Ligne { $line } : taux TVA invalide', { line: i + 1 });
 			}
 		}
 		return null;
@@ -1068,6 +1145,16 @@
 		errorMsg = message;
 		clientErrorShown = message;
 	}
+	/** Le champ du bloc que nomme le bandeau : contrôle du client, ou refus du serveur. */
+	const invalidExternalField = $derived.by((): ExternalField | null => {
+		if (errorMsg === '') return null;
+		if (shownRefusal) return shownRefusal.field;
+		const problem = externalProblem();
+		return problem?.message === errorMsg ? problem.field : null;
+	});
+	function focusExternalField(field: ExternalField | null) {
+		if (field) void tick().then(() => document.getElementById(EXTERNAL_FIELD_IDS[field])?.focus());
+	}
 
 	async function onSubmit(e: Event) {
 		e.preventDefault();
@@ -1079,7 +1166,7 @@
 		// re-soumettre, sinon on relancerait avec une version toujours périmée.
 		// Notifier visiblement — Enter dans un input du formulaire passe ici.
 		if (conflictOpen) {
-			notifyError('Veuillez d\'abord résoudre le conflit de version avant de ré-enregistrer');
+			notifyError(i18nMsg('invoice-form-error-conflict-first', "Veuillez d'abord résoudre le conflit de version avant de ré-enregistrer"));
 			return;
 		}
 		// Story 75-2 (D2, D3) : issue inconnue ou envoi abouti — rien ne repart, avant tout `await`.
@@ -1092,6 +1179,7 @@
 		const err = validateClient();
 		if (err) {
 			showClientError(err);
+			focusExternalField(invalidExternalField);
 			submitting = false;
 			return;
 		}
@@ -1111,16 +1199,17 @@
 			if (invoiceSettings !== null &&
 			   (freshSettings.defaultReceivableAccountId !== invoiceSettings.defaultReceivableAccountId ||
 			    freshSettings.defaultRevenueAccountId !== invoiceSettings.defaultRevenueAccountId)) {
-				errorMsg = 'Les paramètres de facturation ont changé. Rechargez la page et réessayez.';
+				errorMsg = i18nMsg('invoice-form-error-settings-changed', 'Les paramètres de facturation ont changé. Rechargez la page et réessayez.');
 				submitting = false;
 				return;
 			}
 			// Settings validated successfully — update to fresh values for use in invoice creation.
 			invoiceSettings = freshSettings;
 		} catch (err) {
-			errorMsg = isApiError(err)
-				? `Impossible de valider les paramètres: ${err.message}`
-				: 'Impossible de valider les paramètres de facturation';
+			errorMsg = withReason(
+				i18nMsg('invoice-form-error-settings-check', 'Impossible de valider les paramètres de facturation'),
+				err,
+			);
 			submitting = false;
 			return;
 		}
@@ -1143,6 +1232,14 @@
 		// Story 85-4b (AC-4) : l'envoi attend les propositions en vol (patron de l'écran d'écriture) —
 		// le code affiché est celui qui part (C-4b-10).
 		if (inflight.size > 0) await Promise.all([...inflight]);
+		// Story 115-4 (AC2) : un fichier choisi pendant l'attente vient d'être contrôlé, un champ a pu changer.
+		const problem = externalProblem();
+		if (problem) {
+			showClientError(problem.message);
+			focusExternalField(problem.field);
+			submitting = false;
+			return;
+		}
 		// Story 49-1c (D5) : chaque ligne part par `ligneAEnvoyer` — une ligne de texte
 		// sans aucun montant, une ligne chiffrée avec son prix relu ici.
 		const payloadLines: CreateInvoiceLineRequest[] = [];
@@ -1171,6 +1268,10 @@
 			// Story 85-6b2 (AC-1) : `null` tant que la case n'est pas touchée.
 			reverseCharge: choixAutoliquidation,
 		};
+		if (!invoice && externalChecked) {
+			await sendExternal({ payload: { ...payload, external: externalRequest(externalEntry) }, pdf: externalEntry.pdf });
+			return;
+		}
 		// Story 75-2 (D3) : le `try` ne couvre que l'appel d'écriture ; `notifySuccess` et `goto`
 		// en sortent, pour qu'une exception levée là ne se lise pas « issue inconnue ».
 		let savedId = 0;
@@ -1183,16 +1284,7 @@
 				saved = await createInvoice(payload);
 			}
 			savedId = saved.id;
-			// Story 85-4b (AC-8, C-4b-5) : les avertissements de la réponse sont retenus pour la fiche
-			// (`goto` les perdrait) ; elle les prend et les affiche.
-			// L'avertissement de pays porte le pays de l'adresse du client (le formulaire le connaît).
-			const pays = selectedContact?.addressStructured?.country ?? null;
-			retenir(
-				clePiece('invoice', savedId),
-				(saved.warnings ?? []).map((w) =>
-					w.code === 'VAT_CODE_COUNTRY_MISMATCH' && pays ? { ...w, country: pays } : w,
-				),
-			);
+			keepWarnings(saved);
 			created = true;
 		} catch (err) {
 			if (!invoice && isSettlementOutcomeUnknown(err)) {
@@ -1206,12 +1298,10 @@
 					// de rechargement, pas un simple toast.
 					conflictOpen = true;
 				} else {
-					errorMsg = err.message;
-					notifyError(err.message);
-					focusCodeOfRefusedLine(err.code, err.details);
+					showServerRefusal(err);
 				}
 			} else {
-				errorMsg = 'Erreur inconnue';
+				errorMsg = i18nMsg('common-error', 'Erreur inattendue');
 				notifyError(errorMsg);
 			}
 		} finally {
@@ -1221,7 +1311,11 @@
 		if (created) {
 			// Un lancer synchrone ici est consigné, il ne rouvre rien (D3, V2-1).
 			try {
-				notifySuccess(invoice ? 'Facture modifiée' : 'Facture créée');
+				notifySuccess(
+					invoice
+						? i18nMsg('invoice-updated-success', 'Facture modifiée')
+						: i18nMsg('invoice-created-success', 'Facture créée'),
+				);
 				// Review P5 : rediriger vers la vue détail pour exposer le bouton
 				// « Valider » aux comptables/admins (Scope §9 — validation depuis
 				// l'écran d'édition après sauvegarde draft).
@@ -1233,14 +1327,141 @@
 	}
 
 	/**
+	 * Story 85-4b (AC-8, C-4b-5) : les avertissements de la réponse sont retenus pour la fiche (`goto` les
+	 * perdrait) ; elle les prend et les affiche. L'avertissement de pays porte le pays de l'adresse du client (le
+	 * formulaire le connaît).
+	 */
+	function keepWarnings(saved: InvoiceResponse) {
+		const pays = selectedContact?.addressStructured?.country ?? null;
+		retenir(
+			clePiece('invoice', saved.id),
+			(saved.warnings ?? []).map((w) =>
+				w.code === 'VAT_CODE_COUNTRY_MISMATCH' && pays ? { ...w, country: pays } : w,
+			),
+		);
+	}
+
+	/** Un refus du serveur, montré tel quel. */
+	function showServerRefusal(err: ApiError) {
+		errorMsg = err.message;
+		notifyError(err.message);
+		focusCodeOfRefusedLine(err.code, err.details);
+	}
+
+	/**
+	 * Story 115-4 (AC4 à AC7) — enregistre une facture émise ailleurs : la création, puis son PDF, puis sa page. La
+	 * création se répète sans risque : le serveur reconnaît la même demande et rend la facture d'alors.
+	 */
+	async function sendExternal(sent: { payload: CreateInvoiceRequest; pdf: File | null }) {
+		submitting = true;
+		errorMsg = '';
+		externalPhase = 'creating';
+		let saved: InvoiceResponse;
+		try {
+			saved = await createInvoice(sent.payload);
+			// Un corps coupé se lit `undefined` : la facture existe peut-être, comme après une réponse perdue.
+			if (typeof saved?.id !== 'number') throw new Error('réponse de création illisible');
+		} catch (err) {
+			externalPhase = null;
+			submitting = false;
+			if (isSettlementOutcomeUnknown(err) || !isApiError(err)) {
+				lostExternal = sent;
+				unknownOutcome = true;
+				void tick().then(() => retryButton?.focus());
+				return;
+			}
+			lostExternal = null;
+			unknownOutcome = false;
+			refuseExternal(err);
+			return;
+		}
+		// La facture existe : l'envoi reste fermé jusqu'au départ de la page.
+		created = true;
+		keepWarnings(saved);
+		const hadPdf = !!saved.alreadyRecorded && !!saved.pdfFrozenAt;
+		const pdfLost = sent.pdf !== null && !hadPdf && !(await sendOriginalPdf(saved.id, sent.pdf));
+		if (saved.alreadyRecorded) {
+			notifySuccess(
+				i18nMsg('invoices-external-already-recorded', 'Cette facture était déjà enregistrée.'),
+				hadPdf && sent.pdf !== null
+					? i18nMsg(
+							'invoices-external-already-has-pdf',
+							'Elle a déjà un PDF ; celui que vous avez choisi n’a pas été envoyé.',
+						)
+					: undefined,
+			);
+		} else if (!pdfLost) {
+			notifySuccess(i18nMsg('invoices-external-created', 'Facture créée'));
+		}
+		// Parti pendant l'envoi, l'utilisateur n'est pas ramené ici.
+		if (!destroyed) goto(`/invoices/${saved.id}`);
+	}
+
+	/** Joint le PDF d'origine ; `false` s'il n'est pas joint, ce que dit alors une notification. */
+	async function sendOriginalPdf(invoiceId: number, pdf: File): Promise<boolean> {
+		externalPhase = 'sending-pdf';
+		let reason: string | undefined;
+		try {
+			await attachOriginalPdf(invoiceId, pdf, false);
+			return true;
+		} catch (err) {
+			if (!isSettlementOutcomeUnknown(err)) {
+				reason = errorMessageOf(err);
+			} else {
+				// Le PDF a pu arriver : la facture relue fait foi. Illisible, sa page dira elle-même ce qu'il en est.
+				try {
+					if ((await getInvoice(invoiceId)).pdfFrozenAt) return true;
+				} catch {
+					return true;
+				}
+			}
+		}
+		notifyError(
+			i18nMsg('invoices-external-pdf-not-attached', 'La facture est enregistrée, mais son PDF n’a pas été joint.'),
+			reason,
+		);
+		return false;
+	}
+
+	/** Un refus de la création : dans le bandeau, le curseur sur le champ du bloc en cause. */
+	function refuseExternal(err: ApiError) {
+		const field = refusedField(err.code);
+		if (field === null) {
+			showServerRefusal(err);
+			// La saisie figée pendant l'envoi a perdu le curseur.
+			if (!namesRefusedLine(err)) void tick().then(() => errorBanner?.focus());
+			return;
+		}
+		errorMsg = mismatchTextWhileEntering(err.code, err.details) ?? err.message;
+		const takenBy = err.details?.invoiceId;
+		externalRefusal = { message: errorMsg, field, takenBy: typeof takenBy === 'number' ? takenBy : null };
+		focusExternalField(field);
+	}
+
+	/** *Réessayer* : la même demande, telle qu'elle est partie. */
+	function retryExternal() {
+		if (lostExternal && !submitting) void sendExternal(lostExternal);
+	}
+
+	const submitLabel = $derived.by(() => {
+		if (externalPhase === 'creating') return i18nMsg('invoices-external-saving', 'Enregistrement…');
+		if (externalPhase === 'sending-pdf') return i18nMsg('invoices-external-sending-pdf', 'Envoi du PDF…');
+		return invoice
+			? i18nMsg('common-save', 'Enregistrer')
+			: i18nMsg('invoice-form-create-button', 'Créer la facture');
+	});
+
+	/**
 	 * Story 85-4b (AC-9) — un refus d'enregistrement qui nomme une ligne par son code
 	 * (`VAT_CODE_NOT_FOUND`, `VAT_SALE_CODE_EXPECTED`, `details.line` 1-based) : le focus va au
 	 * code de cette ligne, après le rendu du bandeau.
 	 */
 	const REFUS_DU_CODE_DE_LIGNE = ['VAT_CODE_NOT_FOUND', 'VAT_SALE_CODE_EXPECTED'];
+	const namesRefusedLine = (err: Pick<ApiError, 'code' | 'details'>) =>
+		REFUS_DU_CODE_DE_LIGNE.includes(err.code) && typeof err.details?.line === 'number';
 	function focusCodeOfRefusedLine(code: string, details: Record<string, unknown> | undefined) {
 		const ligne = details?.line;
-		if (!REFUS_DU_CODE_DE_LIGNE.includes(code) || typeof ligne !== 'number') return;
+		if (!namesRefusedLine({ code, details }) || typeof ligne !== 'number') return;
 		void tick().then(() => document.getElementById(`invoice-line-${ligne - 1}-vat-code`)?.focus());
 	}
 
@@ -1255,7 +1476,7 @@
 		// Refuser le reload si un submit est en vol : éviter qu'un PUT stale
 		// atterrisse APRÈS que `invoice = fresh` ait refresh à v+n.
 		if (submitting) {
-			conflictError = 'Enregistrement en cours — réessayez dans un instant';
+			conflictError = i18nMsg('invoice-form-error-saving', 'Enregistrement en cours — réessayez dans un instant');
 			return;
 		}
 		const seq = ++reloadSeq;
@@ -1302,7 +1523,7 @@
 			if (seq !== reloadSeq) return;
 			errorMsg = '';
 			conflictOpen = false;
-			notifySuccess('Facture rechargée');
+			notifySuccess(i18nMsg('invoice-form-reloaded', 'Facture rechargée'));
 		} catch (err) {
 			if (seq !== reloadSeq) return;
 			// Modale reste ouverte avec un message d'erreur local (pas de toast silencieux).
@@ -1310,7 +1531,7 @@
 				conflictError = err.message;
 				notifyError(err.message);
 			} else {
-				conflictError = 'Erreur lors du rechargement';
+				conflictError = i18nMsg('invoice-form-error-reload', 'Erreur lors du rechargement');
 				notifyError(conflictError);
 			}
 		} finally {
@@ -1325,8 +1546,20 @@
 		<div
 			class="rounded-md border border-destructive bg-destructive/10 px-3 py-2 text-sm text-destructive"
 			data-testid="invoice-form-error"
+			role="alert"
+			tabindex="-1"
+			bind:this={errorBanner}
 		>
-			{errorMsg}
+			{errorMsg}{#if shownRefusal?.takenBy}
+				<!-- Dans une autre fenêtre : la saisie reste ici. -->
+				<a
+					class="ml-1 font-medium underline"
+					href="/invoices/{shownRefusal.takenBy}"
+					target="_blank"
+					rel="noopener"
+					data-testid="invoice-external-taken-link"
+				>{i18nMsg('invoices-external-taken-link', 'Ouvrir la facture qui porte ce numéro')}</a>
+			{/if}
 		</div>
 	{/if}
 
@@ -1337,14 +1570,38 @@
 		</div>
 	{/if}
 
+	<!-- Story 86-4b (AC-1) — l'avis de méthode : sur le statut de la date du champ (`statusNow`), jamais
+	     `vat.status` brut, qui garde la date d'avant pendant une lecture (mutation M9). -->
+	<VatMethodNotice status={statusNow} kind="sale" />
+
 	<!-- Story 75-2 (D2) — UN `<fieldset disabled>` enveloppe les champs et les lignes : figé après une
 	     issue inconnue, sans rien vider (comme `JournalEntryForm`). L'avis, son bouton de reprise et
 	     « Annuler » sont hors du fieldset, donc actifs. Atténué : un champ inactif doit en avoir l'air. -->
 	<fieldset
 		class="m-0 min-w-0 space-y-6 border-0 p-0 disabled:opacity-60"
-		disabled={unknownOutcome}
+		disabled={unknownOutcome || externalPhase !== null}
 		data-testid="invoice-fields"
 	>
+	<!-- Story 115-4 (#1609) — « Facture émise ailleurs » : la case et le bloc à la création, l'original en lecture
+	     à la modification. -->
+	{#if invoice}
+		<ExternalInvoiceDraft {invoice} />
+	{:else}
+		<div class="space-y-3">
+			<label class="flex items-center gap-2 text-sm font-medium" for="invoice-external">
+				<input
+					id="invoice-external"
+					type="checkbox"
+					bind:checked={externalChecked}
+					data-testid="invoice-external"
+				/>
+				{externalTitle()}
+			</label>
+			{#if externalChecked}
+				<ExternalInvoiceFields bind:entry={externalEntry} invalid={invalidExternalField} onChecking={trackInflight} />
+			{/if}
+		</div>
+	{/if}
 	<div class="grid grid-cols-1 gap-4 md:grid-cols-2">
 		<div>
 			<label class="mb-1 block text-sm font-medium" for="invoice-contact">{i18nMsg('invoice-form-contact', 'Contact')}</label>
@@ -1359,6 +1616,11 @@
 		<div>
 			<label class="mb-1 block text-sm font-medium" for="invoice-date">{i18nMsg('invoice-form-date', 'Date')}</label>
 			<Input id="invoice-date" type="date" bind:value={date} />
+			<!-- Story 87-1b (AC-6, site 2) : le statut de la date du champ seulement (`statusNow`,
+			     garde `estDateStockable` de 85-4b) ; aucune requête de plus. -->
+			<div class="mt-1">
+				<VatReceivedNotice piece="sale" status={statusNow} />
+			</div>
 		</div>
 		<div>
 			<label class="mb-1 block text-sm font-medium" for="invoice-due-date">{i18nMsg('invoice-form-due-date', 'Échéance')}</label>
@@ -1793,6 +2055,9 @@
 				{/if}
 			</tfoot>
 		</table>
+		{#if externalComparison}
+			<ExternalInvoiceComparison {...externalComparison} />
+		{/if}
 
 		<div class="mt-3 flex gap-2">
 			<Button type="button" variant="outline" onclick={addFreeLine}>
@@ -1817,7 +2082,28 @@
 	</div>
 	</fieldset>
 
-	{#if unknownOutcome}
+	{#if unknownOutcome && lostExternal}
+		<SupplierInvoiceNotice
+			testid="invoice-external-unknown-outcome"
+			text={i18nMsg(
+				'invoices-external-unknown-outcome',
+				'La réponse n’est pas arrivée : la facture est peut-être enregistrée. Réessayer ne crée jamais la facture deux fois.',
+			)}
+		>
+			<Button
+				type="button"
+				variant="outline"
+				size="sm"
+				bind:ref={retryButton}
+				aria-disabled={submitting}
+				class="aria-disabled:opacity-50"
+				onclick={retryExternal}
+				data-testid="invoice-external-retry"
+			>
+				{externalPhase === null ? i18nMsg('invoices-external-retry', 'Réessayer') : submitLabel}
+			</Button>
+		</SupplierInvoiceNotice>
+	{:else if unknownOutcome}
 		<SupplierInvoiceNotice
 			testid="invoice-unknown-outcome"
 			text={i18nMsg(
@@ -1852,7 +2138,7 @@
 			disabled={submitting || created || conflictOpen || loadingSettings || (invoiceSettings && !invoiceSettings.defaultReceivableAccountId) || (invoiceSettings && !invoiceSettings.defaultRevenueAccountId) || invalidRevenueAccountLines.length > 0 || !accountsLoaded}
 			title={loadingSettings ? i18nMsg('common-loading', 'Chargement...') : (invoiceSettings && (!invoiceSettings.defaultReceivableAccountId || !invoiceSettings.defaultRevenueAccountId) ? i18nMsg('invoice-settings-required', "Configurez d'abord les comptes de facturation dans Administration → Facturation") : (invalidRevenueAccountLines.length > 0 ? invalidLinesMessage : undefined))}
 		>
-			{invoice ? i18nMsg('common-save', 'Enregistrer') : i18nMsg('invoice-form-create-button', 'Créer la facture')}
+			{submitLabel}
 		</Button>
 		{/if}
 	</div>

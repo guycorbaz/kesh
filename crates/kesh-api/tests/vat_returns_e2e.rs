@@ -532,35 +532,82 @@ async fn un_fichier_refuse_refuse_la_creation(pool: MySqlPool) {
     assert_eq!(nombre_de_traces(&pool).await, traces_avant, "aucune trace");
 }
 
+/// Story 86-5a1 (AC-26) — une année passée en TDFN dont les écritures sont
+/// codées au jeu effectif (lignes de TVA comprises) : le formulaire est servi,
+/// bloqué par `VAT_FORM_LINE_NOT_SERVED_BY_METHOD`, et la création du brouillon
+/// refusée comme le XML de la période (`409 VAT_XML_FORM_NOT_FILEABLE`, même
+/// corps), sans décompte ni trace. Monté après la fin du semestre.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
-async fn une_annee_tdfn_est_refusee_comme_le_formulaire(pool: MySqlPool) {
-    let (c, k) = monter(&pool).await;
+async fn une_annee_tdfn_non_comptable_est_refusee_comme_le_xml(pool: MySqlPool) {
+    let (c, k) = monter_a(&pool, "2025-07-15T10:00:00Z").await;
     ecritures_t1(&c, &k).await;
     sqlx::query(
-        "UPDATE vat_years SET method = 'net_tax_rate' WHERE company_id = ? AND year = 2025",
+        "UPDATE vat_years SET method = 'net_tax_rate', periodicity = 'half_yearly' \
+         WHERE company_id = ? AND year = 2025",
     )
     .bind(c.seeded.company_id)
     .execute(&pool)
     .await
     .unwrap();
     let (s, form) = get(&c, "/api/v1/vat-periods/2025/1/form").await;
+    assert_eq!(s, 200, "{form}");
+    assert!(
+        form["warnings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|w| w["code"] == "VAT_FORM_LINE_NOT_SERVED_BY_METHOD" && w["blocking"] == true),
+        "{form}"
+    );
+    // Story 86-9 (C-9-19) : chaque ligne non comptée porte sa raison, de la liste
+    // close ; une ligne de TVA saisie (non contre-passée) a l'origine `entry`.
+    let raisons: Vec<(String, String)> = form["warnings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|w| w["code"] == "VAT_FORM_LINE_NOT_SERVED_BY_METHOD")
+        .map(|w| {
+            (
+                w["reason"].as_str().unwrap_or("absente").to_string(),
+                w["origin"].as_str().unwrap_or("-").to_string(),
+            )
+        })
+        .collect();
+    assert!(!raisons.is_empty(), "{form}");
+    for (raison, origine) in &raisons {
+        assert!(
+            [
+                "sale_without_activity",
+                "activity_code_not_valid_for_method",
+                "activity_code_in_effective",
+                "sale_tax_line",
+                "input_tax_line",
+                "correction_not_counted"
+            ]
+            .contains(&raison.as_str()),
+            "{raison} : {form}"
+        );
+        if raison == "sale_tax_line" || raison == "input_tax_line" {
+            assert_eq!(origine, "entry", "{form}");
+        }
+    }
+    let (s_xml, attendu) = get(&c, &chemin_xml(2025, 1, "")).await;
+    assert_eq!(s_xml, 409, "{attendu}");
+    let traces_avant = nombre_de_traces(&pool).await;
     let (s2, b) = post(
         &c,
         "/api/v1/vat-returns",
         json!({ "year": 2025, "period": 1 }),
     )
     .await;
-    assert_eq!((s, s2), (409, 409), "{b}");
-    assert_eq!(b["error"]["details"]["reason"], "method_not_served");
     assert_eq!(
-        b["error"]["details"]["method"],
-        form["error"]["details"]["method"]
+        (s2, code_erreur(&b)),
+        (409, "VAT_XML_FORM_NOT_FILEABLE"),
+        "{b}"
     );
-    assert_eq!(
-        b["error"]["details"]["reason"],
-        form["error"]["details"]["reason"]
-    );
-    assert_eq!(b["error"]["code"], form["error"]["code"]);
+    assert_eq!(b, attendu, "même corps que GET …/xml");
+    assert_eq!(nombre_de_decomptes(&pool).await, 0);
+    assert_eq!(nombre_de_traces(&pool).await, traces_avant, "aucune trace");
 }
 
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
@@ -1835,9 +1882,11 @@ async fn la_liste_et_le_statut_de_chaque_periode(pool: MySqlPool) {
         .execute(&pool)
         .await
         .unwrap();
+    // Story 86-5a1 (AC-26) : une année TDFN est servie, aucun motif.
     let (_, b) = get(&c, "/api/v1/vat-returns?year=2025").await;
     for p in b["periods"].as_array().unwrap() {
-        assert_eq!(p["unavailableReason"], "method_not_served", "{p}");
+        assert!(p["unavailableReason"].is_null(), "{p}");
+        assert!(p.get("unavailableReason").is_some(), "{p}");
     }
     let _ = (UID_FICTIF, chemin_xml(2025, 1, ""), toutes("<a/>", "a"));
 }

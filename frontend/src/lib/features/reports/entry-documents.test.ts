@@ -18,6 +18,10 @@ vi.mock('$lib/features/vat-returns/vat-return-documents.api', () => ({
 	fetchVatReturnDocument: fetchVatReturnDocumentMock,
 }));
 
+// Story 41-5 (#235) — la lecture d'une pièce jointe, relevée.
+const fetchEntryPieceMock = vi.hoisted(() => vi.fn(async (_id: number) => new Blob(['%PDF'])));
+vi.mock('$lib/features/journal-entries/entry-pieces.api', () => ({ fetchEntryPiece: fetchEntryPieceMock }));
+
 import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 import {
 	entryDocumentLoader,
@@ -111,5 +115,28 @@ describe('les pièces du décompte TVA (Story tva4b-6)', () => {
 		const err = { code: 'VAT_RETURN_DOCUMENT_GONE', status: 410, message: 'Le fichier de cette pièce est absent.' };
 		expect(entryDocumentErrorMessage('vatReturnDocument', err)).toBe('Le fichier de cette pièce est absent.');
 		expect(entryDocumentErrorMessage('supplierDocument', err)).toBeUndefined();
+	});
+});
+
+// Story 41-5 (#235, AC1, AC2 ; M1) — la pièce jointe à l'écriture.
+describe('une pièce jointe à une écriture', () => {
+	const doc: EntryDocument = { kind: 'entryDocument', id: 12, number: null, fileName: 'ticket.pdf' };
+
+	it('son genre et son nom, jamais son identifiant', () => {
+		expect(entryDocumentKindLabel('entryDocument')).toBe('Pièce jointe');
+		expect(entryDocumentItemLabel(doc)).toBe('Pièce jointe — ticket.pdf');
+		expect(entryDocumentItemLabel({ ...doc, fileName: ' ' })).toBe('Pièce jointe');
+	});
+
+	it('le nom du fichier enregistré', () => {
+		expect(entryDocumentFileName(doc)).toBe('ticket.pdf');
+		expect(entryDocumentFileName({ ...doc, fileName: undefined })).toBe('piece-12');
+	});
+
+	it('lue par sa route, son échec dit par le serveur', async () => {
+		await entryDocumentLoader(doc)();
+		expect(fetchEntryPieceMock).toHaveBeenCalledWith(12);
+		const err = { code: 'JOURNAL_ENTRY_DOCUMENT_GONE', status: 410, message: 'Le fichier est absent ou altéré.' };
+		expect(entryDocumentErrorMessage('entryDocument', err)).toBe('Le fichier est absent ou altéré.');
 	});
 });

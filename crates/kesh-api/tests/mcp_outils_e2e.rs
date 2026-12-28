@@ -475,6 +475,26 @@ async fn rapport_trace_par_l_outil(pool: MySqlPool) {
     assert_eq!(compte(&pool, appels).await - a0, 1);
 }
 
+/// #1741 — `kesh_grand_livre` ne lit pas les justificatifs : la table des
+/// pièces jointes supprimée, leur union échouerait, et l'outil répond.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn grand_livre_de_l_outil_sans_lire_les_justificatifs(pool: MySqlPool) {
+    let a = societe_piegee(&pool, "Société A 329", 'A').await;
+    let jeton = cle_de(&pool, &a, &[McpScope::BooksRead], SendValidation::Exempt).await;
+    sqlx::query("DROP TABLE journal_entry_documents")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let r = banc(&pool)
+        .appeler(
+            &jeton,
+            "kesh_grand_livre",
+            premier_jeu("kesh_grand_livre", &a.p),
+        )
+        .await;
+    assert_eq!(r["result"]["isError"], json!(false), "{r}");
+}
+
 // ---------------------------------------------------------------------------
 // AC-a20 — la société
 // ---------------------------------------------------------------------------

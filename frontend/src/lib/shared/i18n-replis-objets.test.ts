@@ -27,8 +27,11 @@ import { catalogueDe, fichiersDe } from './i18n-repli-catalogue';
 const RACINE_FTL = '../crates/kesh-i18n/locales';
 const RACINE_SRC = 'src';
 
-/** Le nombre exact de couples relevés (45 objets plats + 3 groupes de navigation). */
-const COUPLES_ATTENDUS = 48;
+/**
+ * Le nombre exact de couples relevés (45 objets plats + 3 groupes de navigation) ; **49** depuis
+ * la Story 87-4 (l'entrée de menu `nav-vat-calendar`), relevé par la garde (« expected 49 to be 48 »).
+ */
+const COUPLES_ATTENDUS = 49;
 
 export interface Couple {
 	fichier: string;

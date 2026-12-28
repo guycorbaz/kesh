@@ -850,6 +850,8 @@ async fn proposition_par_equivalence_en_tdfn(pool: MySqlPool) {
         (false, true, false),
     )
     .await;
+    // Story 86-3 (AC-3b) : en TDFN, seule une vente portant une activité est proposée.
+    doter_d_une_activite(&pool, &c, tdfn).await;
     let v = vente_effective_avec_equivalence(&c, "net_tax_rate", tdfn).await;
     poser_defaut(&pool, c.compte("3000"), v).await;
     let (id, _, l) = vente_simple(&c, "2024-05-01").await;
@@ -1893,4 +1895,124 @@ async fn s8a1_un_code_d_achat_sur_un_produit_est_signale(pool: MySqlPool) {
     .unwrap();
     let details: Value = serde_json::from_str(&details).unwrap();
     assert_eq!(details["vatWarnings"], attendu, "{details}");
+}
+
+// ---------------------------------------------------------------------------
+// Story 86-3 (AC-3b, AC-8) — le code d'activité en TDFN
+// ---------------------------------------------------------------------------
+
+/// Story 86-3 (AC-3b) — pose une activité (créée par SQL) sur un code monté par
+/// SQL : l'état d'un code d'activité, que la route de 86-1b crée de même.
+async fn doter_d_une_activite(pool: &MySqlPool, c: &Ctx, code: i64) {
+    let a: i64 = sqlx::query_scalar(
+        "INSERT INTO vat_activities (company_id, activity_number, label) \
+         VALUES (?, '12345', 'Conseil') RETURNING id",
+    )
+    .bind(c.cid())
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    sqlx::query("UPDATE vat_codes SET activity_id = ? WHERE id = ?")
+        .bind(a)
+        .bind(code)
+        .execute(pool)
+        .await
+        .unwrap();
+}
+
+/// AC-8 — en TDFN, le recodage propose le code d'activité, équivalent du défaut
+/// du compte (activité et code créés par les routes de 86-1b), et l'application
+/// le pose en rôle `base`, sans ligne de TVA. Aucun code de production neuf.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn recodage_propose_le_code_d_activite_en_tdfn(pool: MySqlPool) {
+    let c = setup(&pool).await;
+    assujettie_2024(&pool, &c, VatMethod::NetTaxRate).await;
+    let (s, b) = envoyer(
+        &c,
+        &c.admin,
+        reqwest::Method::POST,
+        "/api/v1/vat-activities",
+        Some(&json!({ "activityNumber": "12345", "label": "Conseil" })),
+    )
+    .await;
+    assert_eq!(s, 201, "{b}");
+    let activite = b["activity"]["id"].as_i64().unwrap();
+    let (s, b) = envoyer(
+        &c,
+        &c.admin,
+        reqwest::Method::POST,
+        "/api/v1/vat-codes",
+        Some(&json!({ "code": "ACT1", "label": "Ventes", "kind": "sale",
+                      "rateCategory": "normal", "methods": ["net_tax_rate"],
+                      "activityId": activite })),
+    )
+    .await;
+    assert_eq!(s, 201, "{b}");
+    let act = b["id"].as_i64().unwrap();
+    let v = vente_effective_avec_equivalence(&c, "net_tax_rate", act).await;
+    poser_defaut(&pool, c.compte("3000"), v).await;
+    let (id, version, l) = vente_simple(&c, "2024-05-01").await;
+    let page = lire_2024(&c).await;
+    let e = ecriture(&page, id);
+    assert_eq!(
+        ligne(e, l[1])["proposal"],
+        json!({ "vatCodeId": act, "source": "equivalence", "group": 1 })
+    );
+    let (s, b) = appliquer(
+        &c,
+        &json!({ "entries": [element(id, version, &[(l[1], act)])] }),
+    )
+    .await;
+    assert_eq!(s, 200, "{b}");
+    assert_eq!(b["failed"], json!([]), "{b}");
+    let (_, _, lignes) = etat(&pool, id).await;
+    let posee = lignes.iter().find(|x| x.0 == l[1]).unwrap();
+    assert_eq!(
+        (posee.1, posee.2.as_deref(), posee.3),
+        (Some(act), Some("base"), Some(1))
+    );
+    assert_eq!(
+        lignes
+            .iter()
+            .filter(|x| x.2.as_deref() == Some("tax"))
+            .count(),
+        0,
+        "aucune ligne de TVA"
+    );
+}
+
+/// Story 86-9 (R-10, revue P1 M1) — en TDFN, le défaut du compte est un code de
+/// vente au chiffre fixe 235, sans activité : l'aperçu du recodage le propose,
+/// et ses contrôles à blanc (`check`) portent `VAT_LINE_NOT_SERVED_BY_METHOD`
+/// sur la ligne de base, comme le dira l'écriture recodée (jamais un refus).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn apercu_tdfn_d_un_code_au_235_sans_activite_averti(pool: MySqlPool) {
+    let c = setup(&pool).await;
+    assujettie_2024(&pool, &c, VatMethod::NetTaxRate).await;
+    let dim: i64 = sqlx::query_scalar(
+        "INSERT INTO vat_codes (company_id, code, label, kind, form_box, rate_category, \
+         valid_effective, valid_net_tax_rate, valid_flat_rate, deductible_pct) \
+         VALUES (?, 'DIMX', 'Libellé', 'sale', 235, 'normal', TRUE, TRUE, FALSE, 100) RETURNING id",
+    )
+    .bind(c.cid())
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    poser_defaut(&pool, c.compte("3000"), dim).await;
+    let (id, _, l) = vente_simple(&c, "2024-05-01").await;
+    let page = lire_2024(&c).await;
+    let e = ecriture(&page, id);
+    assert_eq!(
+        ligne(e, l[1])["proposal"],
+        json!({ "vatCodeId": dim, "source": "account", "group": 1 }),
+        "{e}"
+    );
+    assert_eq!(
+        e["check"],
+        json!({ "warnings": [{ "code": "VAT_LINE_NOT_SERVED_BY_METHOD", "line": 2,
+                               "group": 1, "year": 2024,
+                 "method": "net_tax_rate", "reason": "sale_without_activity",
+                 "variant": "reduction" }] }),
+        "{e}"
+    );
 }

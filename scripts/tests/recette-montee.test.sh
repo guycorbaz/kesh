@@ -139,6 +139,8 @@ case "${1:-}" in
       *"FROM invoice_settlements WHERE journal_entry_line_id IS NOT NULL"*) echo 2 ;;
       "SELECT COUNT(*) FROM vat_returns WHERE status = 'filed'") echo "${NB_DECOMPTES:-1}" ;;
       "SELECT COUNT(*) FROM vat_return_settlement_cancellations") echo "${NB_ANNULATIONS_TVA:-1}" ;;
+      "SELECT MIN(id) FROM journal_entries") echo "${ECRITURE_PIECE:-1}" ;;
+      "SELECT COUNT(*) FROM journal_entry_documents WHERE journal_entry_id IS NOT NULL") echo "${NB_PIECES:-1}" ;;
       "SELECT COUNT(*) FROM credit_notes") echo "${NB_AVOIRS:-1}" ;;
       # Revue P1 (B3) : « un seul principal » et « lié au 1020 » se règlent séparément.
       *"FROM bank_accounts WHERE is_primary"*"journal_account_id ="*) echo "${LIEN_1020:-1}" ;;
@@ -854,6 +856,15 @@ scenario() { # $1 = titre, $2 = code attendu, $3 = texte attendu, reste = conf�
   else fail "$titre : code $RC au lieu de $attendu ; $(/usr/bin/grep -m1 'ÉCHEC\|refus' "$FX/sortie" || tail -1 "$FX/sortie")"; fi
 }
 RELEASE=(--diff-attendu 'migrations,invoice_lines,credit_note_lines,api')
+
+# === Partie 1, suite (la plus courte des trois) : la pièce jointe du peuplement =======
+if partie 1; then
+echo "  S22 : la pièce jointe à une écriture (Epic 41, #235)"
+scenario "S22a jonction refusée par l'API" 11 "pièce jointe : refus de l'API" API_ECHEC=/documents -- "${BASE_ARGS[@]}"
+scenario "S22b jonction sans pièce en base" 11 "pièce jointe : une pièce attendue en base" NB_PIECES=0 -- "${BASE_ARGS[@]}"
+scenario "S22c aucune écriture" 11 "aucune écriture à laquelle la joindre" ECRITURE_PIECE=NULL -- "${BASE_ARGS[@]}"
+scenario "S22d image sans la table : rien n'est joint" 0 "table journal_entry_documents absente avant la montée" TABLE_ABSENTE_AVANT=journal_entry_documents API_ECHEC=/documents -- "${BASE_ARGS[@]}"
+fi # partie 1, suite
 
 # === Partie 2 : les données, avant et après ===========================================
 if partie 2; then

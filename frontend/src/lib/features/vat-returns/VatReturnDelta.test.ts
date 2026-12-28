@@ -65,6 +65,17 @@ describe('VatReturnDelta — AC-8', () => {
 		expect(screen.getByTestId('vat-return-delta-not-booked').textContent).toContain('n’est pas comptabilisé par Kesh');
 	});
 
+	it('Story 86-5b (revue P5, M1) — méthode simple : l’écart se passe à la main, comptes nommés', () => {
+		render(VatReturnDelta, { delta: deltaServi(), method: 'net_tax_rate' });
+		const p = screen.getByTestId('vat-return-delta-not-booked').textContent ?? '';
+		expect(p).not.toContain('viendra avec la comptabilisation');
+		expect(p).toContain('en sens inverse si l’impôt baisse');
+		expect(p).toContain('il se passe comme l’écriture du décompte');
+		// Revue P7 (L1) : la phrase de l'écriture n'est qu'au panneau de comptabilisation, affiché sur le
+		// même écran ; elle n'est pas écrite deux fois.
+		expect(p).not.toContain('Passez l’écriture à la main depuis le journal');
+	});
+
 	it('aucun écart : la phrase « Aucun écart » et le tableau replié', () => {
 		render(VatReturnDelta, { delta: deltaNul() });
 		expect(screen.getByTestId('vat-return-delta-none').textContent).toContain('Aucun écart avec la version déposée');
@@ -93,5 +104,59 @@ describe('VatReturnDelta — AC-8', () => {
 		const ligne = screen.getAllByTestId('vat-return-delta-total').find((t) => t.getAttribute('data-total') === 'payable')!;
 		expect(ligne.textContent).toContain('Avoir de l’assujetti');
 		expect(ligne.textContent).toContain('Montant à payer');
+	});
+});
+
+describe('VatReturnDelta — par activité (Story 86-5b, AC-14, M12)', () => {
+	const activite = (p: Record<string, unknown> = {}) => ({
+		box: 323,
+		activityId: 7,
+		activityNumber: '12345',
+		label: 'Conseil',
+		rate: '6.2',
+		previousBase: '1000.00',
+		currentBase: '1100.00',
+		deltaBase: '100.00',
+		previousTax: '62.00',
+		currentTax: '68.20',
+		deltaTax: '6.20',
+		...p,
+	});
+
+	it('la ligne de l’activité changée, taux à la française (espace ordinaire), sans chiffre ni catégorie', () => {
+		render(VatReturnDelta, { delta: deltaServi({ suppliesPerActivity: [activite(), activite({ activityId: 3, activityNumber: '20000', deltaBase: '0.00', deltaTax: '0.00' })] }), method: 'net_tax_rate' });
+		const lignes = screen.getAllByTestId('vat-return-delta-activity');
+		expect(lignes).toHaveLength(1);
+		const t = lignes[0].textContent ?? '';
+		expect(t).toContain('Activité 12345 — Conseil 6,2 % : base +100.00, impôt');
+		expect(t).not.toContain('\u00a0');
+		expect(t).toContain('+6.20');
+	});
+
+	it('taux net manquant : « taux net manquant », impôts « — », jamais « 0 » ni « null »', () => {
+		render(VatReturnDelta, {
+			delta: deltaServi({ suppliesPerActivity: [activite({ rate: null, previousTax: null, currentTax: null, deltaTax: null })] }),
+			method: 'net_tax_rate',
+		});
+		const t = screen.getByTestId('vat-return-delta-activity').textContent ?? '';
+		expect(t).toContain('taux net manquant :');
+		expect(t).not.toContain('null');
+		expect(t).not.toContain('%');
+		expect(within(screen.getByTestId('vat-return-delta-activity')).getAllByText('—')).toHaveLength(3);
+	});
+
+	it('« Aucun écart » tient compte des activités (M12)', () => {
+		const nul = deltaNul();
+		const { unmount } = render(VatReturnDelta, { delta: { ...nul, suppliesPerActivity: [activite()] }, method: 'net_tax_rate' });
+		expect(screen.queryByTestId('vat-return-delta-none')).toBeNull();
+		unmount();
+		render(VatReturnDelta, { delta: { ...nul, suppliesPerActivity: [activite({ deltaBase: '0.00', deltaTax: '0.00' })] }, method: 'net_tax_rate' });
+		expect(screen.getByTestId('vat-return-delta-none')).toBeTruthy();
+	});
+
+	it('méthode simple : le 479 sous « Total du crédit d’impôt »', () => {
+		render(VatReturnDelta, { delta: deltaServi(), method: 'net_tax_rate' });
+		const t = screen.getAllByTestId('vat-return-delta-total').find((x) => x.getAttribute('data-total') === 'inputTax');
+		expect(t?.textContent).toContain('Total du crédit d’impôt');
 	});
 });

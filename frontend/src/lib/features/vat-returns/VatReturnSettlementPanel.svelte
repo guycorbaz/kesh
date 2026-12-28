@@ -23,10 +23,11 @@
 	import { isSettlementOutcomeUnknown } from '$lib/shared/utils/unknown-outcome';
 	import { notifySuccess } from '$lib/shared/utils/notify';
 	import { formatSwissDate } from '$lib/shared/utils/swiss-date';
+	import { isSimpleVatMethod } from '$lib/shared/utils/vat-method-label';
 	import VatReturnNotices from './VatReturnNotices.svelte';
 	import VatReturnSettleDialog from './VatReturnSettleDialog.svelte';
 	import VatReturnSettlementCancelDialog from './VatReturnSettlementCancelDialog.svelte';
-	import { vatReturnServedNoticeLabel, vatSettlementCancelBlockedLabel } from './vat-returns-labels';
+	import { vatReturnServedNoticeLabel, vatReturnSimpleManualEntry, vatReturnSimpleManualEntryDelta, vatSettlementCancelBlockedLabel } from './vat-returns-labels';
 	import { cancelVatSettlement, getVatSettlement, settleVatReturn } from './vat-return-settlement.api';
 	import { signalVatReturnChanged, vatReturnRefreshTick } from './vat-return-refresh.svelte';
 	import type { VatSettlement, VatSettlementNotice, VatSettlementProposal } from './vat-returns.types';
@@ -40,9 +41,21 @@
 		readOnly?: boolean;
 		/** Relit l'hôte (liste et détail). */
 		onStale: () => void;
+		/**
+		 * Story 86-5b (revue P5, M1) — la méthode du décompte affiché. En méthode simple, une version
+		 * rouverte ou remplacée reçoit `409 VAT_RETURN_NOT_FILED` (ce refus passe avant
+		 * `VAT_SETTLEMENT_METHOD_NOT_SERVED`, ordre de l'API), dont la phrase promet la
+		 * comptabilisation du rectificatif ; le panneau dit alors qu'aucune version ne se comptabilise.
+		 */
+		method?: string;
+		/**
+		 * Story 86-5b (revue P7, L1) — le décompte affiché ne porte que l'écart avec ce qui est déjà passé
+		 * (rectificatif, concordance annuelle) : en méthode simple, la phrase de l'écriture le rappelle.
+		 */
+		deltaOnly?: boolean;
 	}
 
-	let { returnId, canWrite, readOnly = false, onStale }: Props = $props();
+	let { returnId, canWrite, readOnly = false, onStale, method = 'effective', deltaOnly = false }: Props = $props();
 
 	type Phase =
 		| { kind: 'loading' }
@@ -410,17 +423,38 @@
 				>{i18nMsg('vat-returns-reload', 'Relire')}</button
 			>
 		</div>
+	{:else if phase.kind === 'notFiled' && isSimpleVatMethod(method)}
+		<div class="rounded border bg-muted/30 p-2 text-sm" role="status" data-testid="vat-return-settlement-not-served">
+			<p>
+				{i18nMsg(
+					'vat-returns-settlement-not-served-simple',
+					'Kesh ne comptabilise pas encore un décompte selon la méthode des taux de la dette fiscale nette ou des taux forfaitaires, ni ce décompte ni son rectificatif.',
+				)}
+			</p>
+			<!-- Story 86-5b (passe P6, M1) : la phrase de l'écriture manuelle, la même que l'écart d'un
+			     rectificatif (`vatReturnSimpleManualEntry`), puis le paiement. -->
+			<p data-testid="vat-return-settlement-manual-entry">{vatReturnSimpleManualEntry()}</p>
+			<!-- Revue P7 (L1) : une version rouverte ou remplacée peut avoir déjà son écriture ; reste l'écart.
+			     Story 86-9 (renvoi de la P8 de 86-5b, L2) : pas sur une version initiale remplacée, vue en lecture
+			     seule (elle ne se comptabilise pas, c'est la version courante qui se passe). -->
+			{#if deltaOnly || !readOnly}
+				<p data-testid="vat-return-settlement-manual-entry-delta">{vatReturnSimpleManualEntryDelta()}</p>
+			{/if}
+			<p>{i18nMsg('vat-returns-settlement-not-served-hint', 'Le paiement se suit ci-dessous comme pour tout décompte.')}</p>
+		</div>
 	{:else if phase.kind === 'notFiled'}
 		<p class="rounded border bg-muted/30 p-2 text-sm" role="status" data-testid="vat-return-settlement-not-filed">{phase.message}</p>
 	{:else if phase.kind === 'notServed'}
 		<div class="rounded border bg-muted/30 p-2 text-sm" role="status" data-testid="vat-return-settlement-not-served">
 			<p>{phase.message}</p>
-			<p>
-				{i18nMsg(
-					'vat-returns-settlement-not-served-hint',
-					'Passez l’écriture à la main depuis le journal en attendant ; le paiement se suit ci-dessous comme pour tout décompte.',
-				)}
-			</p>
+			<!-- Story 86-5b (passe P6, M1) : la phrase de l'écriture manuelle, la même que l'écart d'un
+			     rectificatif (`vatReturnSimpleManualEntry`), puis le paiement. -->
+			<p data-testid="vat-return-settlement-manual-entry">{vatReturnSimpleManualEntry()}</p>
+			{#if deltaOnly}
+				<!-- Revue P7 (L1) : un rectificatif ou une concordance annuelle ne porte que l'écart. -->
+				<p data-testid="vat-return-settlement-manual-entry-delta">{vatReturnSimpleManualEntryDelta()}</p>
+			{/if}
+			<p>{i18nMsg('vat-returns-settlement-not-served-hint', 'Le paiement se suit ci-dessous comme pour tout décompte.')}</p>
 		</div>
 	{:else if phase.view.state === 'settled' && phase.view.settled}
 		{@const s = phase.view.settled}

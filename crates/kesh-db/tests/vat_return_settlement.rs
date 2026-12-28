@@ -87,6 +87,8 @@ async fn decompte_depose(pool: &MySqlPool, s: &SeededCompany, period: u32) -> Va
         taux: HashMap::new(),
         historique_des_taux: Vec::new(),
         aujourd_hui: d(2027, 1, 1),
+        activites: Default::default(),
+        taux_nets: Default::default(),
     };
     let i = instantane_du_formulaire(&calculer_formulaire(&e), &HashMap::new(), entete())
         .unwrap()

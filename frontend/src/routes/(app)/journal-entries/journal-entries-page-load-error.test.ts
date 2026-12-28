@@ -44,6 +44,12 @@ vi.mock('$lib/features/vat-settings/vat-settings.api', () => ({
 	getVatSettings: vi.fn(async () => ({ registrations: [], years: [], rules: [] })),
 }));
 
+// Story 41-5 (#235) — le bandeau « Pièces à rattacher », vide ici.
+vi.mock('$lib/features/journal-entries/entry-pieces.api', async (importOriginal) => ({
+	...(await importOriginal<typeof import('$lib/features/journal-entries/entry-pieces.api')>()),
+	listUnattachedPieces: () => Promise.resolve([]),
+}));
+
 import Page from './+page.svelte';
 
 const entry = (id: number) => ({

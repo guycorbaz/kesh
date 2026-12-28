@@ -2135,6 +2135,8 @@ const EMPTY_BEFORE_RESET: &[&str] = &[
     "imported_supplier_invoices",
     "invoice_reminders",
     "invoice_settlements",
+    // Story 41-3 : aucune pièce jointe à une écriture.
+    "journal_entry_documents",
     "payment_batch_items",
     "payment_batches",
     "projects",
@@ -2143,9 +2145,14 @@ const EMPTY_BEFORE_RESET: &[&str] = &[
     "supplier_invoices",
     // Story tva1-1a (AC-13) : le jeu suisse n'a aucune équivalence.
     "vat_code_equivalences",
+    // Story 87-5a : l'onboarding ne saisit aucun acompte.
+    "vat_instalments",
     // Story tva1-3 (AC-14, AC-18) : l'onboarding n'écrit aucun réglage TVA,
     // l'assujettissement se déclare.
     "vat_registrations",
+    // Story 86-1a : l'onboarding ne crée aucune activité TVA ni aucun taux net.
+    "vat_activities",
+    "vat_net_rates",
     // Story 84-1 : l'onboarding ne dépose aucun décompte de TVA.
     "vat_return_documents",
     "vat_return_lines",

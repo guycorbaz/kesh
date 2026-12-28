@@ -103,6 +103,7 @@ async fn rapports(pool: &MySqlPool, seed: &SeededCompany) -> (JournalReport, Gen
             end_date: to,
         },
         None,
+        true,
     )
     .await
     .expect("journal");
@@ -116,6 +117,7 @@ async fn rapports(pool: &MySqlPool, seed: &SeededCompany) -> (JournalReport, Gen
             offset: 0,
             limit: None,
             focus_entry_id: None,
+            with_documents: true,
         },
     )
     .await
@@ -217,6 +219,7 @@ async fn ac2_le_code_de_la_ligne_au_journal_et_au_grand_livre(pool: MySqlPool) {
             role: VatLineRole::Base,
             group: 1,
             base_amount: None,
+            activity_id: None,
         }),
     )
     .await;

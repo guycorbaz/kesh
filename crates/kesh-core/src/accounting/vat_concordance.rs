@@ -14,8 +14,9 @@
 //!
 //! Pour **chaque** ligne du grand livre, son mouvement sur les comptes de TVA est
 //! comparé à son effet au formulaire (ses contributions, par
-//! [`effet_sur_les_totaux`] — la seule écriture du « quel chiffre va dans quel
-//! total ») ; une ligne qui diffère est un **écart**, rangé dans une liste fermée
+//! [`effet_sur_les_comptes`] — `effet_sur_les_totaux`, la seule écriture du
+//! « quel chiffre va dans quel total », sauf pour une contribution hors comptes
+//! de TVA, d'effet nul : le 415 de la TDFN, Story 86-5a1) ; une ligne qui diffère est un **écart**, rangé dans une liste fermée
 //! de genres ([`GenreEcartConcordance`]). Les groupes de la ligne passent en plus
 //! la comparaison base × taux de la saisie
 //! ([`avertissements_du_groupe`], une seule comparaison dans le dépôt).
@@ -62,10 +63,16 @@ use serde::{Serialize, Serializer};
 
 use crate::accounting::balance::Journal;
 use crate::accounting::juridiction::Juridiction;
+use crate::accounting::vat_codes::VatMethod;
 use crate::accounting::vat_form::{
     CodeAvertissementFormulaire, Contribution, EntreeFormulaire, FormulaireTva, PartContribution,
-    PeriodeDuFormulaire, effet_sur_les_totaux,
+    PeriodeDuFormulaire, effet_sur_les_comptes, variante_simple,
 };
+
+/// Sérialise la méthode par sa représentation JSON (`as_str`).
+fn methode_en_chaine<S: Serializer>(m: &VatMethod, s: S) -> Result<S::Ok, S::Error> {
+    s.serialize_str(m.as_str())
+}
 use crate::accounting::vat_lines::{
     AvertissementTva, CodeAvertissementTva, LigneACoder, LineVat, TauxALaDate, VatLineRole,
     avertissements_du_groupe,
@@ -91,6 +98,13 @@ pub struct TvaDeLaLigne {
     pub group: i16,
     /// Base déclarée (CHF, positive) d'une ligne de TVA sans base dans l'écriture.
     pub base_amount: Option<Decimal>,
+    /// Story 87-2a (AC-14, C-2a-8 ; revue de code P1, M-1) — la ligne appartient à
+    /// un **groupe de transfert** : son écriture porte, dans le même groupe, une
+    /// ligne `tax_deferred` à base déclarée
+    /// ([`super::vat_lines::est_groupe_de_transfert`]). La concordance ne lit pas
+    /// les rôles différés ; le dépôt pose donc ce marqueur, pour qu'un tel groupe
+    /// soit traité comme une contre-passation (aucun écart base × taux).
+    pub groupe_de_transfert: bool,
 }
 
 /// Une ligne du grand livre telle que la lit le membre « grand livre » (AC-8).
@@ -246,7 +260,8 @@ liste_fermee! {
         RoleDiffere => "deferred_role",
         /// Rôle `base` sur un compte de TVA.
         RoleDeBase => "base_role",
-        /// Ligne nommée par un avertissement **bloquant** du formulaire.
+        /// Ligne nommée par un avertissement du formulaire qui la laisse hors du
+        /// compte : bloquant, ou à confirmer au dépôt (Story 86-9).
         AvertissementDuFormulaire => "form_warning",
     }
 }
@@ -456,8 +471,19 @@ pub struct CompteDesigneDivergent {
 #[serde(rename_all = "camelCase")]
 pub struct ConcordanceTva {
     pub period: PeriodeDuFormulaire,
+    /// Story 86-5a1 (AC-15) — la méthode du formulaire comparé.
+    #[serde(serialize_with = "methode_en_chaine")]
+    pub method: VatMethod,
     pub status: StatutConcordance,
+    /// Ce que le formulaire attend des comptes de TVA : ses totaux en méthode
+    /// effective, rien en TDFN (l'impôt calculé n'est passé à aucun compte
+    /// avant l'écriture de décompte ; Story 86-5a1, AC-14).
     pub form: Totaux,
+    /// Story 86-5a1 (AC-15) — en méthode simple, les totaux calculés du
+    /// formulaire (`taxDue` au 399, `inputTax` au 479 = −415), pour
+    /// information ; omis en méthode effective.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub computed_totals: Option<Totaux>,
     pub ledger: MembreGrandLivre,
     pub difference: Totaux,
     pub discrepancies: Vec<EcartConcordance>,
@@ -466,6 +492,11 @@ pub struct ConcordanceTva {
     /// AC-2), une par écriture, dans l'ordre de la lecture ; vide sans
     /// écriture de décompte.
     pub settlement_entries: Vec<EcritureDeDecompteExclue>,
+    /// Story 87-3a (AC-13) — le bloc des comptes différés, présent quand l'année
+    /// de la période est en reçu ou qu'un compte différé a un solde non nul à la
+    /// fin de la période ; absent, la réponse est celle de 83-3a.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub deferred_accounts: Option<ConcordanceDifferes>,
 }
 
 /// Un invariant rompu (AC-2) : un **bug** de lecture, jamais un écart.
@@ -486,6 +517,13 @@ pub enum InvariantConcordance {
     /// genre (cas (4) de l'AC-4), ou une ligne `tax` suisse sans contribution ni
     /// avertissement bloquant (AC-5). Choix C-3a-12.
     LigneInclassable { line_id: i64 },
+    /// Story 87-3a (AC-13) — bloc des comptes différés : `difference ≠ Σ amount`
+    /// des écarts d'un compte.
+    DiffereNonExplique {
+        account_id: i64,
+        difference: Decimal,
+        ecarts: Decimal,
+    },
 }
 
 impl fmt::Display for InvariantConcordance {
@@ -501,14 +539,15 @@ impl std::error::Error for InvariantConcordance {}
 // ---------------------------------------------------------------------------
 
 /// Le côté où tombe l'effet d'une contribution d'impôt, lu par
-/// [`effet_sur_les_totaux`] appliquée à un montant unité (jamais par le numéro
-/// du chiffre) ; `None` si elle n'a d'effet sur aucun total.
+/// [`effet_sur_les_comptes`] appliquée à un montant unité (jamais par le numéro
+/// du chiffre) ; `None` si elle n'a d'effet sur aucun compte de TVA (Story
+/// 86-5a1 : le 415 de la TDFN, hors comptes de TVA).
 fn cote_de_la_contribution(c: &Contribution) -> Option<CoteTva> {
     let unite = Contribution {
         amount: Decimal::ONE,
         ..c.clone()
     };
-    match effet_sur_les_totaux(&unite) {
+    match effet_sur_les_comptes(&unite) {
         (du, _) if !du.is_zero() => Some(CoteTva::TvaDue),
         (_, prealable) if !prealable.is_zero() => Some(CoteTva::ImpotPrealable),
         _ => None,
@@ -521,24 +560,31 @@ struct VueFormulaire<'a> {
 }
 
 impl VueFormulaire<'_> {
-    /// L'effet de ses contributions sur les deux totaux.
+    /// L'effet de ses contributions sur les deux comptes de TVA (Story 86-5a1 :
+    /// [`effet_sur_les_comptes`], nul pour une contribution hors comptes).
     fn effet(&self) -> (Decimal, Decimal) {
-        self.contributions
-            .iter()
-            .map(effet_sur_les_totaux)
-            .fold((Decimal::ZERO, Decimal::ZERO), |(a, b), (x, y)| {
-                (a + x, b + y)
-            })
+        effets_sur_les_comptes(self.contributions)
     }
 
-    /// Les côtés où sont comptées ses contributions d'impôt.
+    /// Les côtés où sont comptées ses contributions d'impôt passées par un
+    /// compte de TVA (une contribution hors comptes de TVA n'en a aucun).
     fn cotes_d_impot(&self) -> Vec<Option<CoteTva>> {
         self.contributions
             .iter()
-            .filter(|c| c.part == PartContribution::Tax)
+            .filter(|c| c.part == PartContribution::Tax && !c.hors_comptes_de_tva)
             .map(cote_de_la_contribution)
             .collect()
     }
+}
+
+/// Σ [`effet_sur_les_comptes`] de contributions.
+fn effets_sur_les_comptes(contributions: &[Contribution]) -> (Decimal, Decimal) {
+    contributions
+        .iter()
+        .map(effet_sur_les_comptes)
+        .fold((Decimal::ZERO, Decimal::ZERO), |(a, b), (x, y)| {
+            (a + x, b + y)
+        })
 }
 
 /// Le mouvement d'une ligne sur les deux totaux du grand livre.
@@ -646,6 +692,12 @@ fn classer(
 fn ecarts_base_fois_taux(
     e: &EntreeConcordance,
 ) -> Result<HashMap<i64, Vec<(Decimal, Decimal)>>, InvariantConcordance> {
+    // Story 86-5a1 (AC-16, C-5a1-4) : en méthode simple, aucune ligne de TVA
+    // n'est comptée (chacune est déjà un écart, non servie par la méthode) ; la
+    // comparaison base × taux n'y a pas d'objet.
+    if variante_simple(e.formulaire.method).is_some() {
+        return Ok(HashMap::new());
+    }
     // Groupes (écriture, groupe, code) des lignes suisses de rôle base ou tax,
     // dans l'ordre de la lecture (un groupe aux codes mêlés — refusé par la
     // saisie — se compare code par code : C-3a-13).
@@ -665,6 +717,13 @@ fn ecarts_base_fois_taux(
     let reglages = [e.entree.reglage.clone()];
     let mut sortie: HashMap<i64, Vec<(Decimal, Decimal)>> = HashMap::new();
     for ((_, groupe, code_id), membres) in groupes {
+        // Story 87-2a (AC-14, C-2a-8 ; revue de code P1, M-1) — un groupe de
+        // transfert reprend le taux de la facture, comme une contre-passation :
+        // aucun écart base × taux (la règle d'`avertissements_du_groupe`, dont la
+        // ligne `tax_deferred` n'est pas lue ici).
+        if membres.iter().any(|(_, tva)| tva.groupe_de_transfert) {
+            continue;
+        }
         let code = e
             .entree
             .codes
@@ -694,6 +753,7 @@ fn ecarts_base_fois_taux(
                     role: tva.role,
                     group: tva.group,
                     base_amount: tva.base_amount,
+                    activity_id: None,
                 };
                 (
                     LigneACoder {
@@ -776,9 +836,14 @@ pub fn concorder(e: &EntreeConcordance) -> Result<ConcordanceTva, InvariantConco
         }
     }
 
-    // Le premier avertissement bloquant qui nomme une ligne.
+    // Le premier avertissement bloquant qui nomme une ligne ; une ligne à confirmer
+    // au dépôt (Story 86-9) n'est pas comptée non plus, son écart s'explique de même.
     let mut bloquants: HashMap<i64, CodeAvertissementFormulaire> = HashMap::new();
-    for w in f.warnings.iter().filter(|w| w.blocking) {
+    for w in f
+        .warnings
+        .iter()
+        .filter(|w| w.blocking || w.confirmation_required)
+    {
         if let Some(id) = w.line_id {
             bloquants.entry(id).or_insert(w.code);
         }
@@ -871,10 +936,34 @@ pub fn concorder(e: &EntreeConcordance) -> Result<ConcordanceTva, InvariantConco
         }
     }
 
+    // Story 86-5a1 (AC-14) : le membre « formulaire » est ce que le formulaire
+    // attend des comptes de TVA, Σ effet_sur_les_comptes de ses lignes — égal à
+    // ses totaux en méthode effective (invariant), nul en TDFN.
+    let (form_du, form_prealable) = f.lines.iter().fold((zero, zero), |(a, b), l| {
+        let (x, y) = effets_sur_les_comptes(&l.contributions);
+        (a + x, b + y)
+    });
     let form = Totaux {
+        tax_due: form_du,
+        input_tax: form_prealable,
+    };
+    if variante_simple(f.method).is_none() {
+        for (cote, membre, total) in [
+            (CoteTva::TvaDue, form.tax_due, f.totals.tax_due),
+            (CoteTva::ImpotPrealable, form.input_tax, f.totals.input_tax),
+        ] {
+            if membre != total {
+                return Err(InvariantConcordance::ResiduNonNul {
+                    cote,
+                    residu: membre - total,
+                });
+            }
+        }
+    }
+    let computed_totals = variante_simple(f.method).map(|_| Totaux {
         tax_due: f.totals.tax_due,
         input_tax: f.totals.input_tax,
-    };
+    });
     let difference = Totaux {
         tax_due: ledger.tax_due - form.tax_due,
         input_tax: ledger.input_tax - form.input_tax,
@@ -912,8 +1001,10 @@ pub fn concorder(e: &EntreeConcordance) -> Result<ConcordanceTva, InvariantConco
 
     Ok(ConcordanceTva {
         period: f.period.clone(),
+        method: f.method,
         status,
         form,
+        computed_totals,
         ledger: MembreGrandLivre {
             tax_due: ledger.tax_due,
             input_tax: ledger.input_tax,
@@ -923,6 +1014,7 @@ pub fn concorder(e: &EntreeConcordance) -> Result<ConcordanceTva, InvariantConco
         discrepancies,
         designated_account_mismatches: comptes_designes_divergents(&e.comptes_designes),
         settlement_entries,
+        deferred_accounts: None,
     })
 }
 
@@ -948,6 +1040,14 @@ pub fn comptes_designes_divergents(c: &ComptesDesignes) -> Vec<CompteDesigneDive
     .collect()
 }
 
+#[path = "vat_concordance_differes.rs"]
+mod differes;
+pub use differes::*;
+
 #[cfg(test)]
 #[path = "vat_concordance_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "vat_concordance_differes_tests.rs"]
+mod differes_tests;

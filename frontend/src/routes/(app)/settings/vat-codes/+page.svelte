@@ -42,6 +42,7 @@
 	import { todayInZurich } from '$lib/shared/utils/local-date';
 	import { hasDeductible } from '$lib/features/vat-codes/vat-codes.rules';
 	import VatCodeDialog from '$lib/features/vat-codes/VatCodeDialog.svelte';
+	import { ActivitesDeLaSociete } from '$lib/features/vat-activities/vat-activities-store.svelte';
 	import {
 		VAT_CODE_KINDS,
 		type SwissSetRate,
@@ -109,7 +110,25 @@
 	onMount(() => {
 		void load();
 		void loadCategories();
+		// Story 86-2 (C-2-4) : l'écran montre les activités — relues à son montage, pour qu'un
+		// libellé renommé ou une activité désactivée ne reste pas périmé d'une visite à l'autre.
+		void ActivitesDeLaSociete.recharger().catch(() => {});
 	});
+
+	/** Story 86-2 (AC-10) — la colonne *Activité* : « numéro libellé », « — » sans activité. */
+	function activiteDuCode(c: VatCodeResponse): string {
+		const id = c.activityId ?? null;
+		if (id === null) return '—';
+		const a = ActivitesDeLaSociete.parId(id);
+		if (!a) return `#${id}`;
+		const texte = i18nMsg('vat-codes-activity-value', '{ $number } { $label }', {
+			number: a.activityNumber,
+			label: a.label,
+		});
+		return a.active
+			? texte
+			: `${texte} ${i18nMsg('vat-codes-select-activity-inactive-mark', '(activité inactive)')}`;
+	}
 
 	/** Conflit de version ou code supprimé entre-temps : le message, puis la liste relue. */
 	async function stale(message: string) {
@@ -251,6 +270,7 @@
 							<th class="py-1 pr-2">{i18nMsg('vat-codes-col-form-box', 'Chiffre')}</th>
 							<th class="py-1 pr-2">{i18nMsg('vat-codes-col-category', 'Catégorie')}</th>
 							<th class="py-1 pr-2">{i18nMsg('vat-codes-col-methods', 'Méthodes')}</th>
+							<th class="py-1 pr-2" data-testid="vat-codes-col-activity">{i18nMsg('vat-codes-col-activity', 'Activité')}</th>
 							<th class="py-1 pr-2">{i18nMsg('vat-codes-col-deductible', 'Part déductible')}</th>
 							<th class="py-1 pr-2">{i18nMsg('vat-codes-col-status', 'État')}</th>
 							<th class="py-1 text-right">{i18nMsg('vat-codes-col-actions', 'Actions')}</th>
@@ -286,6 +306,7 @@
 								</td>
 								<td class="py-2 pr-2">{c.rateCategory ? vatCategoryLabel(c.rateCategory) : '—'}</td>
 								<td class="py-2 pr-2">{c.methods.map(vatMethodLabel).join(', ')}</td>
+								<td class="py-2 pr-2" data-testid={`vat-codes-activity-${c.code}`}>{activiteDuCode(c)}</td>
 								<td class="py-2 pr-2">{hasDeductible(c.kind, c.formBox) ? `${c.deductiblePct} %` : '—'}</td>
 								<td class="py-2 pr-2">
 									{#if c.active}
@@ -392,7 +413,7 @@
 		<p class="text-sm">
 			{i18nMsg(
 				'vat-codes-install-body',
-				"Kesh ajoute à la société les codes du jeu suisse et les taux de TVA de 2018 à 2023 qui lui manquent. Il ne modifie rien de ce qui existe : un code ou un taux déjà présent est laissé tel quel. Le compte rendu dit ensuite ce qui a été ajouté et ce qui a été ignoré.",
+				"Kesh ajoute à la société les codes du jeu suisse et les taux de TVA de 2018 à 2023 qui lui manquent. Un code ou un taux déjà présent est laissé tel quel, à deux exceptions près : le code OPTION, s'il est resté tel que le jeu l'avait posé, perd la méthode des taux de la dette fiscale nette et celle des taux forfaitaires, qui ne lui sont pas admises ; les anciens codes d'acquisition APSETR et APSETRRED, s'il y en a, sont désactivés, leurs écritures intactes. Le compte rendu dit ensuite ce qui a été ajouté, ignoré ou modifié.",
 			)}
 		</p>
 		<Dialog.Footer>
@@ -440,6 +461,40 @@
 					<dd>
 						{report.codesSkipped.length
 							? report.codesSkipped.join(', ')
+							: i18nMsg('vat-codes-report-none', 'aucun')}
+					</dd>
+				</div>
+				<!-- Les deux exceptions annoncées par le dialogue (Story 86-4c, AC-18 ; Story 83-4a,
+				     AC-14) : un code restreint figure aussi parmi les codes ignorés, déjà présents. -->
+				<div
+					data-testid="vat-codes-report-codes-restricted"
+					data-count={report.codesRestricted.length}
+				>
+					<dt class="font-medium">
+						{i18nMsg(
+							'vat-codes-report-codes-restricted',
+							'Codes restreints à la méthode effective ({ $count })',
+							{ count: report.codesRestricted.length },
+						)}
+					</dt>
+					<dd>
+						{report.codesRestricted.length
+							? report.codesRestricted.join(', ')
+							: i18nMsg('vat-codes-report-none', 'aucun')}
+					</dd>
+				</div>
+				<div
+					data-testid="vat-codes-report-codes-retired"
+					data-count={report.codesRetired.length}
+				>
+					<dt class="font-medium">
+						{i18nMsg('vat-codes-report-codes-retired', 'Anciens codes désactivés ({ $count })', {
+							count: report.codesRetired.length,
+						})}
+					</dt>
+					<dd>
+						{report.codesRetired.length
+							? report.codesRetired.join(', ')
 							: i18nMsg('vat-codes-report-none', 'aucun')}
 					</dd>
 				</div>

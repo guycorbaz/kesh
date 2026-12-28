@@ -228,3 +228,107 @@ async fn les_roles_de_compte_differes_et_le_defaut(pool: MySqlPool) {
         .map_err(|e| e.to_string());
     refuse(r, "fk_accounts_default_vat_code", "défaut inexistant");
 }
+
+/// Story 86-3b (AC-1) — `journal_entry_lines.vat_activity_id` : une activité
+/// sur une ligne `base` codée passe ; sur une ligne de TVA ou sans code, le
+/// `CHECK` `chk_jel_vat_activity_on_base` refuse ; une activité inexistante est
+/// refusée par `fk_jel_vat_activity` ; une activité employée par une ligne ne se
+/// supprime pas (`ON DELETE RESTRICT`, erreur 1451).
+#[sqlx::test(migrations = "./test-schema")]
+async fn l_activite_d_une_ligne_d_exportation(pool: MySqlPool) {
+    let s = seed_accounting_company(&pool).await.unwrap();
+    let c = s.company_id;
+    let compte = s.accounts["3000"];
+    let x = code(&pool, c, "X").await;
+    let activite: i64 = sqlx::query_scalar(
+        "INSERT INTO vat_activities (company_id, activity_number, label) \
+         VALUES (?, '12345', 'Activité') RETURNING id",
+    )
+    .bind(c)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let e = ecriture(&pool, c, s.fiscal_year_id, 1).await;
+    let inserer = |ordre: i32,
+                   vat: (
+        Option<i64>,
+        Option<&'static str>,
+        Option<i64>,
+        Option<&'static str>,
+    ),
+                   act: Option<i64>| {
+        let pool = pool.clone();
+        async move {
+            sqlx::query(
+                "INSERT INTO journal_entry_lines (entry_id, account_id, line_order, debit, \
+                 credit, vat_code_id, vat_role, vat_group, vat_base_amount, vat_activity_id) \
+                 VALUES (?, ?, ?, 100, 0, ?, ?, ?, ?, ?)",
+            )
+            .bind(e)
+            .bind(compte)
+            .bind(ordre)
+            .bind(vat.0)
+            .bind(vat.1)
+            .bind(vat.2)
+            .bind(vat.3)
+            .bind(act)
+            .execute(&pool)
+            .await
+            .map(|_| ())
+            .map_err(|err| err.to_string())
+        }
+    };
+
+    // Sonde positive : ligne `base` codée avec son activité ; et sans activité.
+    inserer(1, (Some(x), Some("base"), Some(1), None), Some(activite))
+        .await
+        .unwrap();
+    inserer(2, (Some(x), Some("base"), Some(2), None), None)
+        .await
+        .unwrap();
+    // Ligne de TVA, rôle différé, ligne sans code : refusées par le CHECK.
+    refuse(
+        inserer(
+            3,
+            (Some(x), Some("tax"), Some(1), Some("1")),
+            Some(activite),
+        )
+        .await,
+        "chk_jel_vat_activity_on_base",
+        "ligne tax",
+    );
+    refuse(
+        inserer(
+            4,
+            (Some(x), Some("base_deferred"), Some(3), None),
+            Some(activite),
+        )
+        .await,
+        "chk_jel_vat_activity_on_base",
+        "ligne base_deferred",
+    );
+    refuse(
+        inserer(5, (None, None, None, None), Some(activite)).await,
+        "chk_jel_vat_activity_on_base",
+        "ligne sans code",
+    );
+    // Activité inexistante : clé étrangère.
+    refuse(
+        inserer(
+            6,
+            (Some(x), Some("base"), Some(4), None),
+            Some(activite + 1000),
+        )
+        .await,
+        "fk_jel_vat_activity",
+        "activité inexistante",
+    );
+    // Une activité employée par une ligne ne se supprime pas (1451).
+    let r = sqlx::query("DELETE FROM vat_activities WHERE id = ?")
+        .bind(activite)
+        .execute(&pool)
+        .await
+        .map(|_| ())
+        .map_err(|err| err.to_string());
+    refuse(r, "1451", "suppression d'une activité employée");
+}

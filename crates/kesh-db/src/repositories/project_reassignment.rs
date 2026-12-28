@@ -161,6 +161,14 @@ pub async fn entry_ids_in_tx(
 /// Étapes 3 et 4 — les en-têtes des écritures `ids` puis leurs lignes,
 /// `FOR UPDATE`, par `id` croissant. Une écriture absente (ou d'une autre
 /// société) est un invariant rompu : une pièce ne relie que ses écritures.
+///
+/// `FORCE INDEX` : quand ces écritures portent une grande part des lignes de la
+/// table, `ORDER BY id` fait choisir à MariaDB le parcours de la clé primaire,
+/// qui verrouille **toutes** les lignes, celles des autres écritures comprises
+/// (gardé par `joindre_ne_retient_pas_les_lignes_d_une_autre_ecriture`). Avant
+/// lui, joindre a rendu quelques `500` dans
+/// `course_supprimer_une_ecriture_contre_joindre_a_une_autre` : cause probable,
+/// non établie.
 pub async fn lock_entries_and_lines_in_tx(
     tx: &mut Transaction<'_, MySql>,
     company_id: i64,
@@ -199,6 +207,7 @@ pub async fn lock_entries_and_lines_in_tx(
 
     let sql = format!(
         "SELECT id, entry_id, project_id, account_id, vat_code_id FROM journal_entry_lines \
+         FORCE INDEX (uq_jel_entry_order) \
          WHERE entry_id IN ({placeholders}) ORDER BY id FOR UPDATE"
     );
     let mut q = sqlx::query_as::<_, (i64, i64, Option<i64>, i64, Option<i64>)>(&sql);

@@ -360,6 +360,12 @@ async fn les_refus_nommes(pool: MySqlPool) {
                 VatPeriodicity::Quarterly,
                 VatConsideration::Received,
             ),
+            (
+                2029,
+                VatMethod::NetTaxRate,
+                VatPeriodicity::HalfYearly,
+                VatConsideration::Received,
+            ),
         ],
     )
     .await;
@@ -387,20 +393,18 @@ async fn les_refus_nommes(pool: MySqlPool) {
             None,
             Value::Null,
         ),
-        (
-            "/api/v1/vat-periods/2026/1/form",
-            MotifFormulaireIndisponible::MethodNotServed,
-            Some("net_tax_rate"),
-            json!("1"),
-        ),
+        // Story 86-5a1 (AC-26) : l'année TDFN (2026) est servie ; le cas sort de
+        // la table des refus et s'affirme après la boucle.
         (
             "/api/v1/vat-periods/2027/2/form",
             MotifFormulaireIndisponible::MethodNotServed,
             Some("flat_rate"),
             json!("2"),
         ),
+        // Jonction des Epics 86 et 87 : la TDFN en contre-prestations reçues est
+        // la seule combinaison que le mode refuse.
         (
-            "/api/v1/vat-periods/2028/1/form",
+            "/api/v1/vat-periods/2029/1/form",
             MotifFormulaireIndisponible::ConsiderationNotServed,
             None,
             json!("1"),
@@ -428,19 +432,31 @@ async fn les_refus_nommes(pool: MySqlPool) {
         let rendu = details["reason"].as_str().unwrap();
         vus.push(rendu.parse::<MotifFormulaireIndisponible>().unwrap());
     }
-    // La liste d'une année en TDFN : servie, chaque période indisponible.
+    // Story 86-5a1 (AC-26) : une année en TDFN est servie — sa liste porte
+    // chaque période disponible, et son formulaire est rendu.
     let (s, l) = get(&c, "/api/v1/vat-periods/2026").await;
     assert_eq!(s, 200, "{l}");
     for p in l["periods"].as_array().unwrap() {
-        assert_eq!(p["available"], false);
-        assert_eq!(p["unavailableReason"], "method_not_served");
+        assert_eq!(p["available"], true, "{p}");
+        assert!(p["unavailableReason"].is_null(), "{p}");
     }
+    let (s, f) = get(&c, "/api/v1/vat-periods/2026/1/form").await;
+    assert_eq!(s, 200, "{f}");
+    assert_eq!(f["method"], "net_tax_rate");
+    // Story 87-3a (AC-19) — une année en reçu en méthode effective est servie :
+    // le formulaire, et la liste (`available` vrai).
+    let (s, f) = get(&c, "/api/v1/vat-periods/2028/1/form").await;
+    assert_eq!(s, 200, "{f}");
     let (_, l) = get(&c, "/api/v1/vat-periods/2028").await;
-    assert_eq!(
-        l["periods"][0]["unavailableReason"],
-        "consideration_not_served"
+    assert_eq!(l["periods"][0]["available"], true, "{l}");
+    assert!(
+        l["periods"][0]
+            .get("unavailableReason")
+            .is_none_or(Value::is_null),
+        "{l}"
     );
     vus.push(MotifFormulaireIndisponible::NotRegistered); // éprouvé par l'inscription en cours d'année
+
     for m in MotifFormulaireIndisponible::ALL {
         assert!(vus.contains(&m), "motif non éprouvé : {m:?}");
     }

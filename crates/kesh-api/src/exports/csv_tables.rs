@@ -452,6 +452,9 @@ pub fn serialize_journal_entry_lines_csv<W: Write>(
         "vat_role",
         "vat_group",
         "vat_base_amount",
+        // Story 86-3b (AC-9) — l'activité d'une ligne d'exportation, en fin de
+        // ligne (vide = non ventilée).
+        "vat_activity_id",
     ])
     .map_err(|e| map_csv_err("journal_entry_lines", e))?;
     for jl in rows {
@@ -478,6 +481,7 @@ pub fn serialize_journal_entry_lines_csv<W: Write>(
             fmt_opt_str(&jl.vat_role),
             jl.vat_group.map(|g| g.to_string()).unwrap_or_default(),
             fmt_opt_decimal_scale(jl.vat_base_amount, DEC_19_4),
+            fmt_opt_i64(jl.vat_activity_id),
         ])
         .map_err(|e| map_csv_err("journal_entry_lines", e))?;
     }
@@ -644,6 +648,13 @@ pub fn serialize_invoices_csv<W: Write>(rows: &[Invoice], writer: W) -> Result<(
         "customer_vat_number",
         // Story 85-6b1 : la case d'autoliquidation, en fin de ligne.
         "reverse_charge",
+        // Story 115-1 : l'origine du PDF, `kesh` ou `external`, en fin de ligne.
+        "pdf_origin",
+        // Story 115-3b : la facture émise ailleurs, en fin de ligne.
+        "external_request_sha256",
+        "external_total",
+        "external_vat_total",
+        "external_payment_reference",
     ])
     .map_err(|e| map_csv_err("invoices", e))?;
     for i in rows {
@@ -681,6 +692,13 @@ pub fn serialize_invoices_csv<W: Write>(rows: &[Invoice], writer: W) -> Result<(
             fmt_opt_str(&i.customer_vat_number),
             // Story 85-6b1 : vide pour `NULL`, `true`/`false` sinon.
             fmt_opt_bool(i.reverse_charge),
+            // Story 115-1.
+            i.pdf_origin.as_str().to_string(),
+            // Story 115-3b.
+            fmt_opt_str(&i.external_request_sha256),
+            fmt_opt_decimal_scale(i.external_total, DEC_19_4),
+            fmt_opt_decimal_scale(i.external_vat_total, DEC_19_4),
+            fmt_opt_str(&i.external_payment_reference),
         ])
         .map_err(|e| map_csv_err("invoices", e))?;
     }
@@ -1060,6 +1078,9 @@ pub fn serialize_vat_codes_csv<W: Write>(
         "jurisdiction",
         // Story 85-6b1 : l'attribut d'autoliquidation, en fin de ligne.
         "reverse_charge",
+        // Story 86-1a : le code d'activité (TDFN, taux forfaitaire), en fin de
+        // ligne, après l'attribut d'autoliquidation.
+        "activity_id",
     ])
     .map_err(|e| map_csv_err("vat_codes", e))?;
     for c in rows {
@@ -1081,6 +1102,7 @@ pub fn serialize_vat_codes_csv<W: Write>(
             fmt_dt(c.updated_at),
             txt(c.jurisdiction.clone()),
             fmt_bool(c.reverse_charge),
+            fmt_opt_i64(c.activity_id),
         ])
         .map_err(|e| map_csv_err("vat_codes", e))?;
     }
@@ -1198,6 +1220,88 @@ pub fn serialize_vat_years_csv<W: Write>(
         .map_err(|e| map_csv_err("vat_years", e))?;
     }
     csv.flush().map_err(|e| map_flush_err("vat_years", e))
+}
+
+/// Sérialise les **activités TVA** de la société (Story 86-1a) : le numéro
+/// `activityID` d'eCH-0217 et le libellé — un autre logiciel relit l'activité
+/// d'un code TVA d'activité.
+pub fn serialize_vat_activities_csv<W: Write>(
+    rows: &[kesh_db::entities::VatActivity],
+    writer: W,
+) -> Result<(), AppError> {
+    let mut w = writer;
+    write_csv_bom(&mut w)?;
+    let mut csv = make_csv_writer(w);
+    csv.write_record([
+        "id",
+        "company_id",
+        "activity_number",
+        "label",
+        "active",
+        "version",
+        "created_at",
+        "updated_at",
+    ])
+    .map_err(|e| map_csv_err("vat_activities", e))?;
+    for a in rows {
+        csv.write_record([
+            a.id.to_string(),
+            a.company_id.to_string(),
+            txt(a.activity_number.clone()),
+            txt(a.label.clone()),
+            fmt_bool(a.active),
+            a.version.to_string(),
+            fmt_dt(a.created_at),
+            fmt_dt(a.updated_at),
+        ])
+        .map_err(|e| map_csv_err("vat_activities", e))?;
+    }
+    csv.flush().map_err(|e| map_flush_err("vat_activities", e))
+}
+
+/// Sérialise les **taux nets** des activités (Story 86-1a) : pour une activité et
+/// une année civile, la méthode, le taux à deux décimales (`DECIMAL(5,2)`), le
+/// taux propre, la date d'octroi et la référence de l'AFC.
+pub fn serialize_vat_net_rates_csv<W: Write>(
+    rows: &[kesh_db::entities::VatNetRate],
+    writer: W,
+) -> Result<(), AppError> {
+    let mut w = writer;
+    write_csv_bom(&mut w)?;
+    let mut csv = make_csv_writer(w);
+    csv.write_record([
+        "id",
+        "company_id",
+        "activity_id",
+        "year",
+        "method",
+        "rate",
+        "own_rate",
+        "granted_on",
+        "afc_reference",
+        "version",
+        "created_at",
+        "updated_at",
+    ])
+    .map_err(|e| map_csv_err("vat_net_rates", e))?;
+    for r in rows {
+        csv.write_record([
+            r.id.to_string(),
+            r.company_id.to_string(),
+            r.activity_id.to_string(),
+            r.year.to_string(),
+            txt(r.method.clone()),
+            fmt_decimal_scale(r.rate, DEC_5_2),
+            fmt_bool(r.own_rate),
+            fmt_opt_date(r.granted_on),
+            fmt_opt_str(&r.afc_reference),
+            r.version.to_string(),
+            fmt_dt(r.created_at),
+            fmt_dt(r.updated_at),
+        ])
+        .map_err(|e| map_csv_err("vat_net_rates", e))?;
+    }
+    csv.flush().map_err(|e| map_flush_err("vat_net_rates", e))
 }
 
 /// Sérialise les **décomptes de TVA** (Story 84-1, C-1-15) : une ligne par
@@ -1415,6 +1519,102 @@ pub fn serialize_vat_return_settlement_cancellations_csv<W: Write>(
     }
     csv.flush()
         .map_err(|e| map_flush_err("vat_return_settlement_cancellations", e))
+}
+
+/// Sérialise les acomptes de TVA (Story 87-5a) — montants à quatre décimales,
+/// comme les décomptes.
+pub fn serialize_vat_instalments_csv<W: Write>(
+    rows: &[kesh_db::entities::vat_instalment::VatInstalmentRecord],
+    writer: W,
+) -> Result<(), AppError> {
+    let mut w = writer;
+    write_csv_bom(&mut w)?;
+    let mut csv = make_csv_writer(w);
+    csv.write_record([
+        "id",
+        "company_id",
+        "year",
+        "sequence",
+        "due_date",
+        "amount",
+        "rf_reference",
+        "payment_entry_id",
+        "note",
+        "version",
+        "created_at",
+        "created_by",
+        "updated_at",
+    ])
+    .map_err(|e| map_csv_err("vat_instalments", e))?;
+    for a in rows {
+        csv.write_record([
+            a.id.to_string(),
+            a.company_id.to_string(),
+            a.year.to_string(),
+            a.sequence.to_string(),
+            fmt_date(a.due_date),
+            fmt_decimal_scale(a.amount, DEC_19_4),
+            fmt_opt_str(&a.rf_reference),
+            fmt_opt_i64(a.payment_entry_id),
+            fmt_opt_str(&a.note),
+            a.version.to_string(),
+            fmt_dt(a.created_at),
+            a.created_by.to_string(),
+            fmt_dt(a.updated_at),
+        ])
+        .map_err(|e| map_csv_err("vat_instalments", e))?;
+    }
+    csv.flush().map_err(|e| map_flush_err("vat_instalments", e))
+}
+
+/// Sérialise la **liste des pièces jointes aux écritures** (Story 41-3, #235),
+/// à rattacher comprises : `journal_entry_id` vide, et les colonnes `former_…`
+/// remplies. Les fichiers eux-mêmes restent dans la seule sauvegarde.
+pub fn serialize_journal_entry_documents_csv<W: Write>(
+    rows: &[kesh_db::entities::journal_entry_document::JournalEntryDocument],
+    writer: W,
+) -> Result<(), AppError> {
+    let mut w = writer;
+    write_csv_bom(&mut w)?;
+    let mut csv = make_csv_writer(w);
+    csv.write_record([
+        "id",
+        "company_id",
+        "journal_entry_id",
+        "storage_path",
+        "original_filename",
+        "size_bytes",
+        "sha256",
+        "uploaded_at",
+        "uploaded_by",
+        "former_entry_number",
+        "former_entry_date",
+        "former_entry_description",
+    ])
+    .map_err(|e| map_csv_err("journal_entry_documents", e))?;
+    for d in rows {
+        csv.write_record([
+            d.id.to_string(),
+            d.company_id.to_string(),
+            d.journal_entry_id
+                .map(|i| i.to_string())
+                .unwrap_or_default(),
+            txt(d.storage_path.clone()),
+            txt(d.original_filename.clone()),
+            d.size_bytes.to_string(),
+            txt(d.sha256.clone()),
+            fmt_dt(d.uploaded_at),
+            d.uploaded_by.to_string(),
+            d.former_entry_number
+                .map(|n| n.to_string())
+                .unwrap_or_default(),
+            fmt_opt_date(d.former_entry_date),
+            fmt_opt_str(&d.former_entry_description),
+        ])
+        .map_err(|e| map_csv_err("journal_entry_documents", e))?;
+    }
+    csv.flush()
+        .map_err(|e| map_flush_err("journal_entry_documents", e))
 }
 
 /// Sérialise les `DunningLevel` (Story 21-3, #231) — niveaux de rappel configurés.
@@ -2345,6 +2545,48 @@ mod tests {
         assert!(l[0].ends_with("uploaded_at;uploaded_by"), "{}", l[0]);
     }
 
+    /// Story 87-5a (AC-3) — les acomptes : l'en-tête seul sans ligne ; une ligne
+    /// peuplée au montant à quatre décimales, cellules vides pour `None`.
+    #[test]
+    fn vat_instalments_csv_en_tete_et_ligne() {
+        let mut buf = Vec::new();
+        serialize_vat_instalments_csv(&[], &mut buf).unwrap();
+        let l = lignes_du_csv(&buf);
+        assert_eq!(
+            l,
+            vec![
+                "id;company_id;year;sequence;due_date;amount;rf_reference;payment_entry_id;\
+                 note;version;created_at;created_by;updated_at"
+                    .to_string()
+            ]
+        );
+        let ts = NaiveDate::from_ymd_opt(2027, 1, 2)
+            .unwrap()
+            .and_hms_opt(8, 0, 0)
+            .unwrap();
+        let a = kesh_db::entities::vat_instalment::VatInstalmentRecord {
+            id: 7,
+            company_id: 3,
+            year: 2027,
+            sequence: 1,
+            due_date: NaiveDate::from_ymd_opt(2027, 5, 30).unwrap(),
+            amount: Decimal::new(150000, 2),
+            rf_reference: None,
+            payment_entry_id: Some(812),
+            note: None,
+            version: 2,
+            created_at: ts,
+            created_by: 1,
+            updated_at: ts,
+        };
+        let mut buf = Vec::new();
+        serialize_vat_instalments_csv(&[a], &mut buf).unwrap();
+        let l = lignes_du_csv(&buf);
+        assert_eq!(l.len(), 2);
+        assert!(l[1].starts_with("7;3;2027;1;"), "{}", l[1]);
+        assert!(l[1].contains(";1500.0000;;812;;2;"), "{}", l[1]);
+    }
+
     /// Story 37-2 : un cours retenu s'exporte à **10 décimales** (jamais
     /// coupé à 2 par une précision trop courte), sa source et son auteur tels quels
     /// (`updated_by` vide = copie de Kesh).
@@ -2431,6 +2673,179 @@ mod tests {
         let row = rdr.records().next().unwrap().unwrap();
         assert_eq!(&row[pos], "negative");
         assert_eq!(&row[pos - 1], "9");
+    }
+
+    /// Une ligne d'un CSV sérialisé, par nom de colonne (BOM retiré).
+    fn ligne_csv(buf: &[u8]) -> std::collections::BTreeMap<String, String> {
+        let text = std::str::from_utf8(&buf[3..]).unwrap();
+        let mut rdr = csv::ReaderBuilder::new()
+            .delimiter(b';')
+            .from_reader(text.as_bytes());
+        let headers: Vec<String> = rdr.headers().unwrap().iter().map(String::from).collect();
+        let row = rdr.records().next().expect("une ligne").unwrap();
+        assert!(rdr.records().next().is_none(), "une seule ligne");
+        headers
+            .into_iter()
+            .zip(row.iter().map(String::from))
+            .collect()
+    }
+
+    /// Story 86-1a (revue de code P2, L2) — une ligne de chacun des deux CSV neufs,
+    /// et le code d'activité en fin de `vat_codes.csv` : chaque valeur sous sa
+    /// colonne (une colonne permutée ou perdue rougit).
+    #[test]
+    fn activites_taux_nets_et_code_d_activite_ligne_par_ligne() {
+        let ts = naive_dt(2026, 1, 2, 3, 4, 5);
+        let a = kesh_db::entities::VatActivity {
+            id: 7,
+            company_id: 42,
+            activity_number: "T0005".into(),
+            label: "Conseil".into(),
+            active: false,
+            version: 2,
+            created_at: ts,
+            updated_at: ts,
+        };
+        let mut buf = Vec::new();
+        serialize_vat_activities_csv(&[a], &mut buf).unwrap();
+        let l = ligne_csv(&buf);
+        let attendu: Vec<(&str, &str)> = vec![
+            ("id", "7"),
+            ("company_id", "42"),
+            ("activity_number", "T0005"),
+            ("label", "Conseil"),
+            ("active", "false"),
+            ("version", "2"),
+            ("created_at", "2026-01-02T03:04:05Z"),
+            ("updated_at", "2026-01-02T03:04:05Z"),
+        ];
+        assert_eq!(l.len(), attendu.len());
+        for (k, v) in attendu {
+            assert_eq!(l[k], v, "vat_activities.{k}");
+        }
+
+        let t = kesh_db::entities::VatNetRate {
+            id: 9,
+            company_id: 42,
+            activity_id: 7,
+            year: 2025,
+            method: "flat_rate".into(),
+            rate: rust_decimal::Decimal::new(21, 1),
+            own_rate: false,
+            granted_on: NaiveDate::from_ymd_opt(2025, 2, 1),
+            afc_reference: Some("AFC-7".into()),
+            version: 1,
+            created_at: ts,
+            updated_at: ts,
+        };
+        let mut buf = Vec::new();
+        serialize_vat_net_rates_csv(&[t], &mut buf).unwrap();
+        let l = ligne_csv(&buf);
+        let attendu: Vec<(&str, &str)> = vec![
+            ("id", "9"),
+            ("company_id", "42"),
+            ("activity_id", "7"),
+            ("year", "2025"),
+            ("method", "flat_rate"),
+            ("rate", "2.10"),
+            ("own_rate", "false"),
+            ("granted_on", "2025-02-01"),
+            ("afc_reference", "AFC-7"),
+            ("version", "1"),
+            ("created_at", "2026-01-02T03:04:05Z"),
+            ("updated_at", "2026-01-02T03:04:05Z"),
+        ];
+        assert_eq!(l.len(), attendu.len());
+        for (k, v) in attendu {
+            assert_eq!(l[k], v, "vat_net_rates.{k}");
+        }
+
+        let code = |activity_id| kesh_db::entities::VatCode {
+            id: 3,
+            company_id: 42,
+            code: "TD".into(),
+            label: "Vente".into(),
+            kind: "sale".into(),
+            form_box: None,
+            rate_category: Some("normal".into()),
+            valid_effective: false,
+            valid_net_tax_rate: true,
+            valid_flat_rate: false,
+            deductible_pct: rust_decimal::Decimal::ONE_HUNDRED,
+            active: true,
+            version: 0,
+            created_at: ts,
+            updated_at: ts,
+            jurisdiction: "CH".into(),
+            reverse_charge: true,
+            activity_id,
+        };
+        for (valeur, attendu) in [(Some(7), "7"), (None, "")] {
+            let mut buf = Vec::new();
+            serialize_vat_codes_csv(&[code(valeur)], &mut buf).unwrap();
+            let l = ligne_csv(&buf);
+            assert_eq!(l["activity_id"], attendu);
+            assert_eq!(l["reverse_charge"], "true");
+        }
+    }
+
+    /// Story 86-1a (revue de code P2, M1) — le contrat de l'export est écrit :
+    /// `docs/api-external.md` nomme les deux fichiers neufs et **chacune** de leurs
+    /// colonnes, et `activity_id` après `reverse_charge` dans `vat_codes.csv`. Les
+    /// colonnes se lisent des sérialiseurs : une colonne ajoutée sans la documenter
+    /// rougit.
+    #[test]
+    fn le_contrat_des_activites_est_documente() {
+        let doc = include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../docs/api-external.md"
+        ));
+        let debut = doc
+            .find("l'export global et les activités TVA")
+            .expect("paragraphe de l'export des activités");
+        let fin = doc[debut..].find("\n\n").map_or(doc.len(), |f| debut + f);
+        let para = doc[debut..fin]
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
+        let entete = |f: &dyn Fn(&mut Vec<u8>)| {
+            let mut buf = Vec::new();
+            f(&mut buf);
+            let text = String::from_utf8(buf[3..].to_vec()).unwrap();
+            text.lines()
+                .next()
+                .unwrap()
+                .split(';')
+                .map(|c| c.trim_matches('"').to_string())
+                .collect::<Vec<_>>()
+        };
+        for (fichier, colonnes) in [
+            (
+                "vat_activities.csv",
+                entete(&|b| serialize_vat_activities_csv(&[], b).unwrap()),
+            ),
+            (
+                "vat_net_rates.csv",
+                entete(&|b| serialize_vat_net_rates_csv(&[], b).unwrap()),
+            ),
+        ] {
+            assert!(
+                para.contains(&format!("`{fichier}`")),
+                "{fichier} non nommé"
+            );
+            for c in colonnes {
+                assert!(
+                    para.contains(&format!("`{c}`")),
+                    "{fichier} : colonne {c} non documentée"
+                );
+            }
+        }
+        let codes = entete(&|b| serialize_vat_codes_csv(&[], b).unwrap());
+        assert_eq!(codes.last().map(String::as_str), Some("activity_id"));
+        assert!(
+            para.contains("`activity_id` après `reverse_charge`"),
+            "vat_codes.csv : activity_id non documentée"
+        );
     }
 
     fn naive_dt(y: i32, m: u32, d: u32, h: u32, mi: u32, s: u32) -> NaiveDateTime {
@@ -2530,6 +2945,7 @@ mod tests {
             vat_role: None,
             vat_group: None,
             vat_base_amount: None,
+            vat_activity_id: None,
             account_currency: None,
         }
     }
@@ -2557,6 +2973,11 @@ mod tests {
             pdf_sha256: Some("ab".repeat(32)),
             pdf_frozen_at: Some(naive_dt(2026, 6, 2, 9, 29, 0)),
             pdf_language: Some("DE".into()),
+            pdf_origin: kesh_db::entities::PdfOrigin::External,
+            external_request_sha256: Some("cd".repeat(32)),
+            external_total: Some(dec!(1234.55)),
+            external_vat_total: Some(dec!(92.5)),
+            external_payment_reference: Some("RF18539007547034".into()),
             vat_rounding: Default::default(),
             supply_country: None,
             customer_vat_number: None,
@@ -2704,7 +3125,7 @@ mod tests {
     /// Garde anti-dérive (#262) : le header DOIT lister les colonnes de la struct
     /// `Invoice`, dans l'ordre — **toutes sauf une** : `pdf_storage_path`
     /// (Story 25-6-b), exemptée parce qu'elle se dérive de `pdf_sha256` et ne
-    /// désigne qu'un fichier du serveur. 27 colonnes sur 28 (Story 85-6b1 :
+    /// désigne qu'un fichier du serveur. 32 colonnes sur 33 (Story 115-3b :
     /// recompté depuis la struct). Tout `ADD COLUMN` répercuté dans la
     /// struct force la mise à jour de l'export ET de ce test — symétrique de la
     /// discipline P5 (audit idempotence). Empêche qu'un champ (comme `emailed_*` /
@@ -2721,7 +3142,8 @@ mod tests {
              payment_terms;total_amount;rounding_amount;journal_entry_id;paid_at;emailed_at;emailed_to;\
              project_id;dunning_paused_at;dunning_paused_note;pdf_sha256;pdf_frozen_at;\
              pdf_language;version;created_at;updated_at;vat_rounding;supply_country;\
-             customer_vat_number;reverse_charge"
+             customer_vat_number;reverse_charge;pdf_origin;external_request_sha256;\
+             external_total;external_vat_total;external_payment_reference"
         );
     }
 
@@ -2791,7 +3213,9 @@ mod tests {
                     "price_display",
                 ],
             ),
-            // Story 85-6b1 : la case et l'attribut d'autoliquidation, en fin de ligne.
+            // Story 85-6b1 : la case et l'attribut d'autoliquidation, en fin de ligne ;
+            // Story 115-1 : l'origine du PDF des factures ; Story 115-3b : la facture
+            // émise ailleurs.
             (
                 "invoices",
                 entete(|b| serialize_invoices_csv(&[], b).unwrap()),
@@ -2800,12 +3224,22 @@ mod tests {
                     "supply_country",
                     "customer_vat_number",
                     "reverse_charge",
+                    "pdf_origin",
+                    "external_request_sha256",
+                    "external_total",
+                    "external_vat_total",
+                    "external_payment_reference",
                 ],
             ),
             (
                 "vat_codes",
                 entete(|b| serialize_vat_codes_csv(&[], b).unwrap()),
-                &["updated_at", "jurisdiction", "reverse_charge"],
+                &[
+                    "updated_at",
+                    "jurisdiction",
+                    "reverse_charge",
+                    "activity_id",
+                ],
             ),
         ];
         for (table, colonnes, fin) in cas {
@@ -2859,6 +3293,13 @@ mod tests {
         assert!(
             !row.contains(&format!("{sha}.pdf")),
             "pdf_storage_path ne doit pas sortir: {row}"
+        );
+        assert!(
+            row.ends_with(&format!(
+                ";external;{};1234.5500;92.5000;RF18539007547034",
+                "cd".repeat(32)
+            )),
+            "origine du PDF ou facture émise ailleurs manquante: {row}"
         );
     }
 
@@ -3262,13 +3703,14 @@ mod tests {
         // debit 150.25 → 150.2500 + credit 0.0000, project_id vide (ligne non
         // taguée, Story 19-2).
         assert!(
-            text.contains(";150.2500;0.0000;;;;;;;;;;\r\n"),
+            text.contains(";150.2500;0.0000;;;;;;;;;;;\r\n"),
             "got: {text}"
         );
         // Header
         assert!(text.starts_with(
             "id;entry_id;account_id;line_order;debit;credit;project_id;lettering_key;lettering_origin;\
-             amount_currency;exchange_rate;rate_source;vat_code_id;vat_role;vat_group;vat_base_amount\r\n"
+             amount_currency;exchange_rate;rate_source;vat_code_id;vat_role;vat_group;vat_base_amount;\
+             vat_activity_id\r\n"
         ));
     }
 
@@ -3287,7 +3729,21 @@ mod tests {
         let lignes: Vec<&str> = text.lines().collect();
         assert_eq!(
             lignes[1],
-            "100;10;1;1;150.2500;0.0000;;;;;;;5;tax;2;100.0000"
+            "100;10;1;1;150.2500;0.0000;;;;;;;5;tax;2;100.0000;"
+        );
+        // Story 86-3b (AC-9) — l'activité d'une ligne d'exportation, en fin de
+        // ligne.
+        let mut exportation = sample_line();
+        exportation.vat_code_id = Some(7);
+        exportation.vat_role = Some("base".into());
+        exportation.vat_group = Some(1);
+        exportation.vat_activity_id = Some(42);
+        let mut buf = Vec::new();
+        serialize_journal_entry_lines_csv(&[exportation], &mut buf).expect("serialize ok");
+        let text = std::str::from_utf8(&buf[3..]).unwrap();
+        assert_eq!(
+            text.lines().nth(1).unwrap(),
+            "100;10;1;1;150.2500;0.0000;;;;;;;7;base;1;;42"
         );
     }
 
@@ -3307,7 +3763,7 @@ mod tests {
         let lignes: Vec<&str> = text.lines().collect();
         assert_eq!(
             lignes[1],
-            "100;10;1;1;1125.8300;0.0000;;;;1234.5600;0.9119281363;manual;;;;"
+            "100;10;1;1;1125.8300;0.0000;;;;1234.5600;0.9119281363;manual;;;;;"
         );
     }
 
@@ -3334,7 +3790,7 @@ mod tests {
         serialize_journal_entry_lines_csv(&[line], &mut buf).expect("serialize ok");
         let text = std::str::from_utf8(&buf[3..]).unwrap();
         assert!(
-            text.contains(";150.2500;0.0000;7;;;;;;;;;\r\n"),
+            text.contains(";150.2500;0.0000;7;;;;;;;;;;\r\n"),
             "got: {text}"
         );
     }
@@ -3356,10 +3812,11 @@ mod tests {
         assert_eq!(
             lignes[0],
             "id;entry_id;account_id;line_order;debit;credit;project_id;lettering_key;lettering_origin;\
-             amount_currency;exchange_rate;rate_source;vat_code_id;vat_role;vat_group;vat_base_amount"
+             amount_currency;exchange_rate;rate_source;vat_code_id;vat_role;vat_group;vat_base_amount;\
+             vat_activity_id"
         );
-        assert_eq!(lignes[1], "100;10;1;1;150.2500;0.0000;;100;manual;;;;;;;");
-        assert_eq!(lignes[2], "101;10;1;1;150.2500;0.0000;;;;;;;;;;");
+        assert_eq!(lignes[1], "100;10;1;1;150.2500;0.0000;;100;manual;;;;;;;;");
+        assert_eq!(lignes[2], "101;10;1;1;150.2500;0.0000;;;;;;;;;;;");
     }
 
     #[test]
@@ -3637,6 +4094,15 @@ mod tests {
                 entete(|w| serialize_vat_registrations_csv(&[], w)),
             ),
             ("vat_years", entete(|w| serialize_vat_years_csv(&[], w))),
+            // Story 86-1a.
+            (
+                "vat_activities",
+                entete(|w| serialize_vat_activities_csv(&[], w)),
+            ),
+            (
+                "vat_net_rates",
+                entete(|w| serialize_vat_net_rates_csv(&[], w)),
+            ),
             // Story 84-1.
             ("vat_returns", entete(|w| serialize_vat_returns_csv(&[], w))),
             (
@@ -3651,6 +4117,16 @@ mod tests {
             (
                 "vat_return_settlement_cancellations",
                 entete(|w| serialize_vat_return_settlement_cancellations_csv(&[], w)),
+            ),
+            // Story 87-5a.
+            (
+                "vat_instalments",
+                entete(|w| serialize_vat_instalments_csv(&[], w)),
+            ),
+            // Story 41-3.
+            (
+                "journal_entry_documents",
+                entete(|w| serialize_journal_entry_documents_csv(&[], w)),
             ),
         ];
         // ⛔ Contre le REGISTRE, pas contre un nombre (revue P3) : une table

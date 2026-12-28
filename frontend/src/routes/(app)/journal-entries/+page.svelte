@@ -35,6 +35,7 @@
 	import { getVatSettings } from '$lib/features/vat-settings/vat-settings.api';
 	import type { CompanyJson } from '$lib/features/settings/settings.types';
 	import { authState } from '$lib/app/stores/auth.svelte';
+	import UnattachedPieces from '$lib/features/journal-entries/UnattachedPieces.svelte';
 	import {
 		amountEntryPayload,
 		amountEntryProblem,
@@ -81,6 +82,8 @@
 	const multiCurrency = $derived(
 		company?.multiCurrencyEnabled ?? accounts.some((a) => (a.currency ?? null) !== null)
 	);
+	/** Story 41-5 — reprend le focus quand le bandeau des pièces à rattacher disparaît. */
+	let pageTitle = $state<HTMLElement | null>(null);
 	const canEnterEntries = $derived(
 		authState.currentUser?.role === 'Admin' || authState.currentUser?.role === 'Comptable'
 	);
@@ -445,7 +448,7 @@
 
 <div class="space-y-6">
 	<div class="flex items-center justify-between">
-		<h1 class="text-2xl font-semibold">
+		<h1 class="text-2xl font-semibold" tabindex="-1" bind:this={pageTitle}>
 			{i18nMsg('journal-entries-title', 'Écritures comptables')}
 		</h1>
 		{#if mode === 'list'}
@@ -501,6 +504,9 @@
 				)}
 			</div>
 		{/if}
+
+		<!-- Story 41-5 (#235) — les fichiers dont l'écriture a disparu ; rien s'il n'y en a pas. -->
+		<UnattachedPieces canWrite={canEnterEntries} fallbackFocus={() => pageTitle} />
 
 		<!-- Barre de filtres (Story 3.4) -->
 		<div class="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-6 gap-2 p-4 bg-muted/30 rounded-md">

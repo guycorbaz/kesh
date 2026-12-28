@@ -29,6 +29,11 @@ vi.mock('$lib/features/fiscal-years/fiscal-years.api', () => ({
 	postRevaluation: vi.fn(),
 }));
 
+// Story 41-5 (#235) — les pièces à rattacher, comptées à l'ouverture du dialogue de clôture.
+vi.mock('$lib/features/journal-entries/entry-pieces.api', () => ({
+	listUnattachedPieces: () => Promise.resolve([]),
+}));
+
 import Page from './+page.svelte';
 import { notifyError, notifySuccess } from '$lib/shared/utils/notify';
 

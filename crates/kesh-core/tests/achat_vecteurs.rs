@@ -194,6 +194,7 @@ fn l(
                 role,
                 group,
                 base_amount,
+                activity_id: None,
             }
         }),
     }
@@ -600,7 +601,7 @@ fn l_ecriture_actuelle_est_inchangee() {
     ts.base_declaree = Some(dec!(500));
     lignes.push(ts);
     let a = assembler_ecriture_achat(EntreeAchat {
-        forme: FormeEcritureAchat::Actuelle(Some(RaisonNonServi::Received)),
+        forme: FormeEcritureAchat::Actuelle(Some(RaisonNonServi::Received { tdfn: false })),
         prices_include_vat: false,
         lignes: &lignes,
         comptes: comptes(),
@@ -625,10 +626,120 @@ fn le_verdict_donne_la_forme() {
         forme_ecriture_achat(ServiceDocumentsCodes::NonAssujetti),
         FormeEcritureAchat::Actuelle(None)
     );
+    let recu_tdfn = RaisonNonServi::Received { tdfn: true };
     assert_eq!(
-        forme_ecriture_achat(ServiceDocumentsCodes::NonServi(RaisonNonServi::NetTaxRate)),
-        FormeEcritureAchat::Actuelle(Some(RaisonNonServi::NetTaxRate))
+        forme_ecriture_achat(ServiceDocumentsCodes::NonServi(recu_tdfn)),
+        FormeEcritureAchat::Actuelle(Some(recu_tdfn))
     );
+    // Story 86-4a (AC-16) : TDFN ou forfait convenus.
+    assert_eq!(
+        forme_ecriture_achat(ServiceDocumentsCodes::ServiParTdfn),
+        FormeEcritureAchat::Tdfn
+    );
+}
+
+/// Story 86-4a (test 27, AC-16 à AC-18) — en TDFN, les trois formes de ligne :
+/// rien ne se déduit (`non_deductible = tva`), aucune dette d'acquisition ;
+/// aucun compte de TVA écrit ; l'écriture : une charge au brut par ligne (codée
+/// en rôle `base` si la ligne porte un code), les créanciers, sans compte de TVA
+/// requis (mutation 9).
+#[test]
+fn achat_tdfn_sans_impot_prealable_parts() {
+    use kesh_core::accounting::purchase::{comptes_de_tva_ecrits, parts_de_ligne};
+    let mut lignes = vec![
+        ligne(
+            1,
+            FormeLigneAchat::Ordinaire,
+            dec!(100),
+            dec!(8.1),
+            1,
+            dec!(100),
+        ),
+        ligne(
+            2,
+            FormeLigneAchat::Acquisition,
+            dec!(1000),
+            dec!(0),
+            4,
+            dec!(100),
+        ),
+        ligne(
+            3,
+            FormeLigneAchat::TvaSeule,
+            dec!(40),
+            dec!(0),
+            7,
+            dec!(100),
+        ),
+    ];
+    // Une ligne ordinaire sans code (admise en TDFN, AC-17).
+    let mut sans_code = ligne(
+        4,
+        FormeLigneAchat::Ordinaire,
+        dec!(50),
+        dec!(8.1),
+        9,
+        dec!(100),
+    );
+    sans_code.code = None;
+    lignes.push(sans_code);
+    let attendus = [
+        (dec!(100), dec!(8.10)),
+        (dec!(1000), dec!(0)),
+        (dec!(0), dec!(40)),
+        (dec!(50), dec!(4.05)),
+    ];
+    let mut parts = Vec::new();
+    for (l, (net, tva)) in lignes.iter().zip(attendus) {
+        let p = parts_de_ligne(FormeEcritureAchat::Tdfn, false, l).unwrap();
+        assert_eq!((p.net, p.tva), (net, tva), "ligne {}", l.position);
+        assert_eq!(p.deductible, dec!(0));
+        assert_eq!(p.non_deductible, tva);
+        assert_eq!(p.impot_acquisition, dec!(0));
+        assert_eq!(p.net + p.non_deductible, p.brut);
+        parts.push(p);
+    }
+    assert_eq!(
+        comptes_de_tva_ecrits(FormeEcritureAchat::Tdfn, &parts),
+        (false, false)
+    );
+    let mut c = comptes();
+    c.impot_prealable = None;
+    c.tva_due = None;
+    let a = assembler_ecriture_achat(EntreeAchat {
+        forme: FormeEcritureAchat::Tdfn,
+        prices_include_vat: false,
+        lignes: &lignes,
+        comptes: c,
+    })
+    .unwrap();
+    equilibree(&a);
+    assert_eq!(a.roles.len(), 1, "créanciers seuls : {:?}", a.roles);
+    assert!(
+        a.lignes
+            .iter()
+            .filter_map(|l| l.vat.as_ref())
+            .all(|v| v.role == VatLineRole::Base)
+    );
+    assert_eq!(a.lignes[0].debit, dec!(108.10));
+    assert!(a.lignes[0].vat.is_some());
+    assert_eq!(a.lignes[1].debit, dec!(1000));
+    assert_eq!(a.lignes[2].debit, dec!(40));
+    assert_eq!(a.lignes[3].debit, dec!(54.05));
+    assert!(
+        a.lignes[3].vat.is_none(),
+        "ligne sans code : charge non codée"
+    );
+    assert_eq!(a.total, dec!(1202.15));
+    // Parité du créancier avec l'écriture actuelle (même pièce).
+    let actuelle = assembler_ecriture_achat(EntreeAchat {
+        forme: FormeEcritureAchat::Actuelle(None),
+        prices_include_vat: false,
+        lignes: &lignes,
+        comptes: comptes(),
+    })
+    .unwrap();
+    assert_eq!(actuelle.total, a.total);
 }
 
 /// Revue de code P1 (M1) — la règle pure des refus neufs, jugés avant

@@ -38,6 +38,26 @@ function rapport(matchesFiledSha256: boolean | null | undefined) {
 }
 
 describe('VatReturnFiledView', () => {
+	it('les lignes confirmées au dépôt, sans conseil de geste ; rien sans elles (Story 86-9)', () => {
+		const { unmount } = render(VatReturnFiledView, { vatReturn: depose() });
+		expect(screen.queryByTestId('vat-returns-filed-lines-not-counted')).toBeNull();
+		unmount();
+		const ligne = {
+			lineId: 31,
+			entryNumber: 12,
+			amount: '8.10',
+			expected: 'net_tax_rate',
+			reason: 'input_tax_line',
+			origin: 'reversal',
+			remedy: 'none',
+		};
+		render(VatReturnFiledView, { vatReturn: { ...depose(), linesNotCounted: [ligne] } });
+		const t = screen.getByTestId('vat-returns-filed-lines-not-counted').textContent ?? '';
+		expect(t).toContain('Écriture 12, 8.10');
+		expect(t).toContain('contre-passation d’un achat');
+		expect(t).not.toContain('avant de déposer');
+	});
+
 	it('chaque élément de la version déposée', () => {
 		const v = depose();
 		render(VatReturnFiledView, { vatReturn: v });
@@ -108,5 +128,28 @@ describe('VatReturnFiledView', () => {
 		await fireEvent.click(screen.getByTestId('vat-returns-download-xml'));
 		expect((await screen.findByTestId('vat-returns-download-error')).textContent).toContain('refus X_CODE');
 		expect(onGone).toHaveBeenCalledTimes(rappel ? 1 : 0);
+	});
+});
+
+describe('Story 86-5b (AC-11, M13) — une version TDFN déposée, telle que figée', () => {
+	it('les lignes par activité de l’instantané, sous les en-têtes de la méthode de l’instantané', () => {
+		render(VatReturnFiledView, {
+			vatReturn: depose({
+				method: 'net_tax_rate',
+				suppliesPerRate: [],
+				suppliesPerActivity: [
+					{ box: 323, activityId: 7, activityNumber: '12345', label: 'Conseil d’origine', rate: '6.20', ownRate: true, base: '1200.00', tax: '74.40' },
+				],
+			}),
+			onGone: vi.fn(),
+		});
+		expect(screen.getByTestId('vat-returns-filed-figures-row-activity-7').textContent).toContain('Activité 12345 — Conseil d’origine');
+		expect(screen.getByTestId('vat-returns-filed-figures-column-rate').textContent).toBe('Taux net');
+		expect(screen.getByTestId('vat-returns-filed-figures-row-479').textContent).toContain('Total du crédit d’impôt');
+	});
+
+	it('une version effective : les en-têtes de l’effective, même si l’année est réglée en TDFN depuis', () => {
+		render(VatReturnFiledView, { vatReturn: depose({ method: 'effective' }), onGone: vi.fn() });
+		expect(screen.getByTestId('vat-returns-filed-figures-column-rate').textContent).toBe('Taux');
 	});
 });

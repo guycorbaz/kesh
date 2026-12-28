@@ -109,6 +109,9 @@ test.describe('Taux de TVA à la date de la facture (tva1-2b)', () => {
 		await page.getByTestId('invoice-validate-button').click();
 		await expect(page.getByTestId('invoice-validate-dialog')).toBeVisible();
 		await page.getByTestId('invoice-validate-confirm').click();
+		// Story 87-8 : la société n'est pas inscrite à la TVA, l'avis se confirme.
+		await expect(page.getByTestId('invoice-validate-vat-status')).toContainText('CHF 8.10');
+		await page.getByTestId('invoice-validate-confirm').click();
 		await expect(page.getByTestId('invoice-validate-dialog')).toHaveCount(0);
 
 		const ctx = await authedApiContext(page);

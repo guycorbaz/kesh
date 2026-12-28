@@ -305,6 +305,8 @@ fn ligne_etrangere_absente() {
         taux,
         historique_des_taux: historique_suisse(),
         aujourd_hui: d(2026, 3, 1),
+        activites: Default::default(),
+        taux_nets: Default::default(),
     };
     let f = calculer_formulaire(&e);
     let (_, lignes) = instantane_du_formulaire(&f, &codes, entete()).unwrap();

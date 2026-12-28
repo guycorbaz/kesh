@@ -117,6 +117,8 @@ fn instantane(year: i32, period: u32) -> InstantaneDecompte {
         taux: HashMap::new(),
         historique_des_taux: Vec::new(),
         aujourd_hui: d(2027, 1, 1),
+        activites: Default::default(),
+        taux_nets: Default::default(),
     };
     instantane_du_formulaire(&calculer_formulaire(&e), &HashMap::new(), entete())
         .unwrap()
@@ -257,6 +259,7 @@ fn tva(code_id: i64) -> Option<LineVat> {
         role: VatLineRole::Base,
         group: 1,
         base_amount: None,
+        activity_id: None,
     })
 }
 

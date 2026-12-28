@@ -312,6 +312,38 @@ async fn documents_json(app: &TestApp, token: &str, entry_id: i64) -> Value {
     resp.json().await.unwrap()
 }
 
+/// Story 115-3a (AC2) — une facture émise hors de Kesh, sans son original :
+/// `missing`, et sa lecture refuse sans rien figer.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn une_facture_externe_sans_original_est_missing(pool: MySqlPool) {
+    let s = seed(&pool, None).await;
+    let facture = seed_invoice(&pool, &s, 1).await;
+    sqlx::query("UPDATE invoices SET pdf_origin = 'external' WHERE id = ?")
+        .bind(facture)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let ecriture = ecriture_de_la_facture(&pool, facture).await;
+    let app = spawn_app(pool.clone(), MockMailer::new(), unique_dir("documents")).await;
+    let token = login(&app, "admin", TEST_ADMIN_PASSWORD).await;
+    let liste = documents_json(&app, &token, ecriture).await;
+    assert_eq!(liste[0]["pdfStatus"], "missing", "{liste}");
+    for query in ["", "?freeze=false"] {
+        let resp = app
+            .client
+            .get(app.url(&format!("/api/v1/invoices/{facture}/pdf{query}")))
+            .header("Authorization", format!("Bearer {token}"))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), 409);
+        let corps: Value = resp.json().await.unwrap();
+        assert_eq!(corps["error"]["code"], "INVOICE_ORIGINAL_PDF_MISSING");
+    }
+    let liste = documents_json(&app, &token, ecriture).await;
+    assert_eq!(liste[0]["pdfStatus"], "missing", "rien n'est figé");
+}
+
 /// AC-3, AC-10 — une facture validée non figée : `notFrozen` ; après un
 /// `GET /pdf`, la même écriture rend `frozen`. La liste ne fige rien.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]

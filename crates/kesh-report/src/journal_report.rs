@@ -46,7 +46,8 @@ pub struct JournalEntryRow {
     pub lines: Vec<JournalEntryLineRow>,
     /// L'écriture a au moins un justificatif (Story 55-3a, [`crate::documents`])
     /// — omis quand il est faux (JSON identique à celui d'avant pour ces
-    /// écritures). Écran seulement : PDF et CSV inchangés.
+    /// écritures). Écran seulement : PDF et CSV inchangés. Faux aussi quand il
+    /// n'est **pas lu** (`with_documents` de [`generate`], #1741).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub has_documents: bool,
 }
@@ -121,11 +122,16 @@ fn fixed_journal_order() -> [Journal; 5] {
 /// Si `journal_filter = None` → 5 sections fixes (Achats, Ventes, Banque, Caisse, OD)
 /// dans cet ordre, même si certaines sont vides.
 /// Si `journal_filter = Some(j)` → 1 seule section.
+///
+/// `with_documents` (#1741) : lire les justificatifs des écritures. Faux :
+/// aucune requête, et [`JournalEntryRow::has_documents`] veut alors dire « non
+/// lu » — les exports ne s'en servent pas.
 pub async fn generate(
     pool: &MySqlPool,
     company_id: i64,
     period: &ReportPeriod,
     journal_filter: Option<Journal>,
+    with_documents: bool,
 ) -> Result<JournalReport, ReportError> {
     let (sql, has_filter) = if journal_filter.is_some() {
         (
@@ -204,14 +210,19 @@ pub async fn generate(
         .map_err(kesh_db::errors::map_db_error)?;
 
     // Story 55-3a — les écritures à justificatif de la période : UNE requête,
-    // hors de toute boucle (AC-5).
-    let avec_justificatifs = crate::documents::entries_with_documents(
-        pool,
-        company_id,
-        period.start_date,
-        period.end_date,
-    )
-    .await?;
+    // hors de toute boucle (AC-5). Non demandés (#1741) : ensemble vide, aucune
+    // requête.
+    let avec_justificatifs = if with_documents {
+        crate::documents::entries_with_documents(
+            pool,
+            company_id,
+            period.start_date,
+            period.end_date,
+        )
+        .await?
+    } else {
+        Default::default()
+    };
 
     // Initialiser les sections fixes
     let mut sections: HashMap<Journal, Vec<JournalEntryRow>> = HashMap::new();

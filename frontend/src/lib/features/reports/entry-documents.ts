@@ -3,8 +3,9 @@
  * quel genre, sous quel nom, quand une facture n'est **pas** lue, et quel texte rend une erreur.
  *
  * ⚠️ **Afficher n'est pas figer** (D12) : le PDF d'une facture n'est lu que pour `pdfStatus === 'frozen'` ;
- * toute autre valeur — `'notFrozen'`, champ absent, valeur future de l'énumération ouverte — ne lit rien
- * (« PDF pas encore émis »), parce que `GET /invoices/{id}/pdf` figerait la facture.
+ * `'missing'` dit que l'original manque ; toute autre valeur — `'notFrozen'`, champ absent, valeur future de l'énumération ouverte — ne lit rien
+ * (« PDF pas encore émis »). La liste peut dater : la lecture se fait donc avec `freeze: false` (Story
+ * 115-2a, #1713), et le serveur refuse plutôt que de figer.
  */
 import { fetchSupplierInvoiceSourceDocument } from '$lib/features/imported-supplier-invoices/imported-supplier-invoices.api';
 import { isApiError } from '$lib/shared/utils/api-client';
@@ -16,6 +17,8 @@ import { fetchInvoicePdf } from '$lib/features/invoices/invoices.api';
 // genres (84-6b, une seule table).
 import { fetchVatReturnDocument } from '$lib/features/vat-returns/vat-return-documents.api';
 import { vatReturnDocumentKindLabel } from '$lib/features/vat-returns/vat-return-documents';
+// Story 41-5 (#235) — la pièce jointe à l'écriture : sa route de lecture (41-4a).
+import { fetchEntryPiece } from '$lib/features/journal-entries/entry-pieces.api';
 import type { EntryDocument, EntryDocumentKind } from './reports.types';
 
 /**
@@ -55,7 +58,7 @@ export function isNotIssuedInvoice(kind: EntryDocumentKind, pdfStatus: string | 
 function readerOf(doc: EntryDocumentRef): () => Promise<Blob> {
 	switch (doc.kind) {
 		case 'invoice':
-			return () => fetchInvoicePdf(doc.id);
+			return () => fetchInvoicePdf(doc.id, { freeze: false });
 		case 'creditNote':
 			return () => fetchCreditNotePdf(doc.id);
 		case 'supplierDocument':
@@ -66,6 +69,8 @@ function readerOf(doc: EntryDocumentRef): () => Promise<Blob> {
 				? () => Promise.reject(new Error('pièce du décompte sans vatReturnId'))
 				: () => fetchVatReturnDocument(returnId, doc.id);
 		}
+		case 'entryDocument':
+			return () => fetchEntryPiece(doc.id);
 	}
 }
 
@@ -109,6 +114,9 @@ export function entryDocumentFileName(doc: EntryDocument): string {
 		// Story tva4b-6 (AC-11, c) — le nom d'origine de la pièce, à défaut `decompte-tva-<id>`.
 		case 'vatReturnDocument':
 			return doc.fileName && doc.fileName.trim() !== '' ? doc.fileName : `decompte-tva-${doc.id}`;
+		// Story 41-5 — le nom d'origine, que le serveur rend toujours ; à défaut `piece-<id>`.
+		case 'entryDocument':
+			return doc.fileName && doc.fileName.trim() !== '' ? doc.fileName : `piece-${doc.id}`;
 	}
 }
 
@@ -134,6 +142,8 @@ export function entryDocumentKindLabel(kind: EntryDocumentKind): string {
 			return i18nMsg('reports-nav-documents-kind-supplier-document', 'Document fournisseur');
 		case 'vatReturnDocument':
 			return i18nMsg('reports-nav-documents-kind-vat-return', 'Pièce du décompte TVA');
+		case 'entryDocument':
+			return i18nMsg('reports-nav-documents-kind-entry-document', 'Pièce jointe');
 	}
 }
 
@@ -168,6 +178,15 @@ export function entryDocumentItemLabel(doc: EntryDocument): string {
 			: precise;
 	}
 	const kind = entryDocumentKindLabel(doc.kind);
+	// Story 41-5 (AC1) — une pièce jointe n'a pas de numéro : son nom, jamais l'identifiant interne.
+	if (doc.kind === 'entryDocument') {
+		return doc.fileName && doc.fileName.trim() !== ''
+			? i18nMsg('reports-nav-documents-item-entry-document', '{ $kind } — { $fileName }', {
+					kind,
+					fileName: doc.fileName,
+				})
+			: kind;
+	}
 	const number = doc.number !== null && doc.number.trim() !== '' ? doc.number : `#${doc.id}`;
 	if (doc.kind === 'supplierDocument' && doc.fileName) {
 		return i18nMsg('reports-nav-documents-item-file', '{ $kind } { $number } — { $fileName }', {
@@ -179,16 +198,45 @@ export function entryDocumentItemLabel(doc: EntryDocument): string {
 	return i18nMsg('reports-nav-documents-item', '{ $kind } { $number }', { kind, number });
 }
 
+/** « PDF pas encore émis » : ce que dit la liste, ou le serveur quand la liste date (Story 115-2a). */
+export function notIssuedInvoiceText(): string {
+	return i18nMsg(
+		'reports-nav-documents-not-issued',
+		"PDF pas encore émis : cette facture n'a pas encore de PDF figé ; son prochain téléchargement, ou son prochain envoi par e-mail, le figera.",
+	);
+}
+
+/** Story 115-3a (#1609) — la facture a été émise hors de Kesh, et son original manque : rien à lire. */
+export function isMissingOriginal(kind: EntryDocumentKind, pdfStatus: string | undefined): boolean {
+	return kind === 'invoice' && pdfStatus === 'missing';
+}
+
+/** Ce que dit la visionneuse d'un original manquant. */
+export function missingOriginalText(): string {
+	return i18nMsg(
+		'reports-nav-documents-original-missing',
+		"L'original de cette facture manque : joignez-le depuis la facture.",
+	);
+}
+
 /**
  * Le texte d'erreur d'une lecture (propriété `errorMessage` de `DocumentPreview`, AC-4) : document vide →
  * `reports-nav-documents-empty` ; facture ou avoir refusés par l'API → `pdfErrorMessage` (le `410
  * INVOICE_PDF_GONE` nomme le fichier à restaurer), dont le repli d'un code sans message propre est, ici,
  * « Le document n’a pas pu être affiché. » (Story 74-5, #1725 : la visionneuse affiche, elle ne télécharge
- * pas) ; sinon `undefined`, le texte de `DocumentPreview`.
+ * pas), et une facture que la liste croyait figée (`INVOICE_PDF_NOT_FROZEN`) → « PDF pas encore émis »,
+ * ou qui a perdu son original (`INVOICE_ORIGINAL_PDF_MISSING`) → l'original manque ;
+ * sinon `undefined`, le texte de `DocumentPreview`.
  */
 export function entryDocumentErrorMessage(kind: EntryDocumentKind, err: unknown): string | undefined {
 	if (isEmptyDocumentError(err)) {
 		return i18nMsg('reports-nav-documents-empty', 'Le document reçu est vide.');
+	}
+	if (kind === 'invoice' && isApiError(err) && err.code === 'INVOICE_PDF_NOT_FROZEN') {
+		return notIssuedInvoiceText();
+	}
+	if (kind === 'invoice' && isApiError(err) && err.code === 'INVOICE_ORIGINAL_PDF_MISSING') {
+		return missingOriginalText();
 	}
 	if ((kind === 'invoice' || kind === 'creditNote') && isApiError(err)) {
 		return pdfErrorMessage(
@@ -198,7 +246,8 @@ export function entryDocumentErrorMessage(kind: EntryDocumentKind, err: unknown)
 	}
 	// Story tva4b-6 (AC-11, f) — une pièce du dépôt refusée par l'API : le message du serveur (le `410
 	// VAT_RETURN_DOCUMENT_GONE` a sa seule traduction, celle de 84-6a, C-6b-2), aucun texte neuf.
-	if (kind === 'vatReturnDocument' && isApiError(err)) {
+	// Story 41-5 (AC2) — de même pour une pièce jointe (`JOURNAL_ENTRY_DOCUMENT_GONE`, `…_NOT_FOUND`).
+	if ((kind === 'vatReturnDocument' || kind === 'entryDocument') && isApiError(err)) {
 		return err.message;
 	}
 	return undefined;

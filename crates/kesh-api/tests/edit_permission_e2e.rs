@@ -208,6 +208,8 @@ async fn edit_permission_traverse_la_frontiere_http(pool: MySqlPool) {
             "amounts": permis,
             "vatAttributes": permis,
             "otherAttributes": permis,
+            "attachDocument": permis,
+            "deleteDocument": permis,
             "freezes": [],
         }),
         "{b}"
@@ -233,7 +235,13 @@ async fn edit_permission_traverse_la_frontiere_http(pool: MySqlPool) {
     assert_eq!(b["modifiable"], false, "{b}");
     assert_eq!(b["modificationBlockedBy"], "ACCOUNT_FROZEN_FULL", "{b}");
     assert_eq!(b["modificationBlockedLabel"], "3000", "{b}");
-    for geste in ["amounts", "vatAttributes", "otherAttributes"] {
+    for geste in [
+        "amounts",
+        "vatAttributes",
+        "otherAttributes",
+        "attachDocument",
+        "deleteDocument",
+    ] {
         assert_eq!(
             b["editPermission"][geste],
             json!({ "verdict": "refused", "cause": complet }),
@@ -265,6 +273,8 @@ async fn edit_permission_traverse_la_frontiere_http(pool: MySqlPool) {
             "amounts": { "verdict": "refused", "cause": montants },
             "vatAttributes": permis,
             "otherAttributes": permis,
+            "attachDocument": permis,
+            "deleteDocument": permis,
             "freezes": [montants],
         }),
         "{b}"
@@ -300,7 +310,7 @@ async fn edit_permission_traverse_la_frontiere_http(pool: MySqlPool) {
 }
 
 /// Exercice clos : `editPermission` nomme l'exercice dans `details` ; le motif
-/// garde son code.
+/// garde son code. Story 41-2 : joindre une pièce reste permis, l'effacer non.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn l_exercice_clos_est_nomme(pool: MySqlPool) {
     let ctx = monter(&pool).await;
@@ -325,6 +335,17 @@ async fn l_exercice_clos_est_nomme(pool: MySqlPool) {
     assert_eq!(
         b["editPermission"]["otherAttributes"],
         json!({ "verdict": "needsAcknowledgement", "cause": cause }),
+        "{b}"
+    );
+    // Story 41-2 — une pièce s'y joint, aucune ne s'y efface.
+    assert_eq!(
+        b["editPermission"]["attachDocument"],
+        json!({ "verdict": "allowed", "cause": null }),
+        "{b}"
+    );
+    assert_eq!(
+        b["editPermission"]["deleteDocument"],
+        json!({ "verdict": "refused", "cause": cause }),
         "{b}"
     );
 }

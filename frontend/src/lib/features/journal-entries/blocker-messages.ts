@@ -137,6 +137,12 @@ export function modificationBlockerLabel(
 				'journal-entries-modify-blocked-lettered',
 				'Cette écriture est lettrée : délettrez-la d’abord.'
 			);
+		case 'VAT_TRANSITION_ENTRY':
+			// Story 87-3b (AC-5, site 11) — la clé posée par 87-3a (D-18), sans étiquette.
+			return i18nMsg(
+				'journal-entries-modify-blocked-vat-transition',
+				'Cette écriture appartient à une transition TVA (art. 106 OTVA) : elle ne se modifie ni ne se supprime. Une transition se défait par la contre-passation de ses écritures.'
+			);
 		case 'IS_A_REVERSAL':
 		case 'ALREADY_REVERSED':
 		case 'OWNED_BY_INVOICE':

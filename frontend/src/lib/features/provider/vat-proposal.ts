@@ -251,12 +251,12 @@ function avisDuStatut(vat: VatProposalView, nonChoisi: boolean): string | null {
 		if (vat.category === undefined) {
 			return i18nMsg(
 				'provider-vat-rate-missing-no-category',
-				'Aucun taux à cette date pour ce code : l’acceptation sera refusée ; choisissez « Aucune » ou réglez le taux.',
+				'Aucun taux à cette date pour ce code : l’acceptation sera refusée ; choisissez « Aucune » pour une opération sans TVA, ou réglez le taux.',
 			);
 		}
 		return i18nMsg(
 			'provider-vat-rate-missing',
-			'Aucun taux à cette date pour la catégorie { $category } : l’acceptation sera refusée ; choisissez « Aucune » ou réglez le taux.',
+			'Aucun taux à cette date pour la catégorie { $category } : l’acceptation sera refusée ; choisissez « Aucune » pour une opération sans TVA, ou réglez le taux.',
 			{ category: vatCategoryLabel(vat.category) },
 		);
 	}
@@ -264,18 +264,18 @@ function avisDuStatut(vat: VatProposalView, nonChoisi: boolean): string | null {
 	if (vat.role === 'VatPayable') {
 		return i18nMsg(
 			'provider-vat-account-missing-payable',
-			'Aucun compte de TVA due utilisable n’est désigné : l’acceptation sera refusée ; choisissez « Aucune », ou un administrateur désigne le compte dans Administration → Facturation.',
+			'Aucun compte de TVA due utilisable n’est désigné : l’acceptation sera refusée ; choisissez « Aucune » pour une opération sans TVA, ou un administrateur désigne le compte dans Administration → Facturation.',
 		);
 	}
 	if (vat.role === 'VatRecoverable') {
 		return i18nMsg(
 			'provider-vat-account-missing-recoverable',
-			'Aucun compte d’impôt préalable utilisable n’est désigné : l’acceptation sera refusée ; choisissez « Aucune », ou un administrateur désigne le compte dans Administration → Facturation.',
+			'Aucun compte d’impôt préalable utilisable n’est désigné : l’acceptation sera refusée ; choisissez « Aucune » pour un achat dont vous ne déduisez pas l’impôt préalable, ou un administrateur désigne le compte dans Administration → Facturation.',
 		);
 	}
 	return i18nMsg(
 		'provider-vat-account-missing',
-		'Aucun compte de TVA utilisable n’est désigné : l’acceptation sera refusée ; choisissez « Aucune », ou un administrateur désigne le compte dans Administration → Facturation.',
+		'Aucun compte de TVA utilisable n’est désigné : l’acceptation sera refusée ; choisissez « Aucune » pour une opération sans TVA, ou un administrateur désigne le compte dans Administration → Facturation.',
 	);
 }
 

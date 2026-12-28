@@ -508,6 +508,8 @@ const MENSUEL = [
 	// Story 83-2b (AC-1) — le décompte TVA, tous rôles (relevé à l'intégration de fin d'epic de
 	// l'Epic 83 : l'entrée n'avait pas été portée ici, la spec n'étant pas au partiel de la story).
 	'nav-link-vat',
+	// Story 87-4 (AC-13) — l'échéancier de la TVA, tous rôles.
+	'nav-link-vat-calendar',
 	// Comptable+ (réservés au Comptable) : PayPal, Wise, Stripe.
 	'nav-link-reconciliation-paypal',
 	'nav-link-reconciliation-wise',
@@ -643,7 +645,7 @@ async function showBackupBanner(page: Page): Promise<void> {
 /** Les entrées de chaque groupe, avec le nombre attendu (recomptées dans `navGroups`). */
 const ENTREES: Record<string, { ids: string[]; attendu: number }> = {
 	quotidien: { ids: QUOTIDIEN, attendu: 11 },
-	mensuel: { ids: MENSUEL, attendu: 8 },
+	mensuel: { ids: MENSUEL, attendu: 9 },
 	administration: { ids: ADMINISTRATION, attendu: 18 },
 };
 

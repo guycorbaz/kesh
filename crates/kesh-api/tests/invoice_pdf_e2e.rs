@@ -258,6 +258,7 @@ async fn pdf_happy_path_returns_200_with_content_disposition(pool: MySqlPool) {
     assert_eq!(resp.status(), 200);
     let headers = resp.headers();
     assert_eq!(headers["content-type"], "application/pdf");
+    assert_eq!(headers["x-content-type-options"], "nosniff");
     let disposition = headers["content-disposition"].to_str().unwrap();
     assert!(disposition.starts_with("inline; filename=\"facture-"));
     let bytes = resp.bytes().await.unwrap();
@@ -581,6 +582,7 @@ async fn credit_note_pdf_long_designation_prints_whole_text(pool: MySqlPool) {
         .await
         .unwrap();
     assert_eq!(resp.status(), 200);
+    assert_eq!(resp.headers()["x-content-type-options"], "nosniff");
     let pdf = resp.bytes().await.unwrap().to_vec();
     let colonne = colonne_de_designation(&pdf);
     assert!(

@@ -8,14 +8,17 @@ vi.mock('$lib/shared/utils/api-client', async (importOriginal) => ({
 		get: vi.fn(),
 		post: vi.fn(),
 		put: vi.fn(),
+		putFormData: vi.fn(),
 		patch: vi.fn(),
 		delete: vi.fn(),
 		getBlob: vi.fn(),
 	},
 }));
 
+import { ENTRY_PIECE_UPLOAD_TIMEOUT_MS } from '$lib/features/journal-entries/entry-pieces.api';
 import { apiClient, EMAIL_SEND_TIMEOUT_MS } from '$lib/shared/utils/api-client';
 import {
+	attachOriginalPdf,
 	cancelInvoiceSettlement,
 	fetchInvoicePdf,
 	getInvoiceEmailPreview,
@@ -143,5 +146,32 @@ describe('invoices.api — le PDF d’une facture (#1742)', () => {
 		getBlob.mockResolvedValue(new Response('%PDF'));
 		expect((await fetchInvoicePdf(42)).size).toBe(4);
 		expect(getBlob).toHaveBeenLastCalledWith('/api/v1/invoices/42/pdf');
+	});
+
+	// Story 115-2a (#1713) — mutation : option ignorée.
+	it('fetchInvoicePdf avec `{ freeze: false }` lit sans figer', async () => {
+		const getBlob = apiClient.getBlob as ReturnType<typeof vi.fn>;
+		getBlob.mockResolvedValue(new Response('%PDF'));
+		await fetchInvoicePdf(42, { freeze: false });
+		expect(getBlob).toHaveBeenLastCalledWith('/api/v1/invoices/42/pdf?freeze=false');
+	});
+});
+
+// Story 115-2b (#1609) — le PDF d'origine.
+describe('invoices.api — PDF d’origine (115-2b)', () => {
+	it.each([
+		[false, '/api/v1/invoices/42/original-pdf'],
+		[true, '/api/v1/invoices/42/original-pdf?replace=true'],
+	])('replace=%s : un seul champ `file`, sans rejeu, avec le délai d’un dépôt', async (replace, url) => {
+		const put = apiClient.putFormData as ReturnType<typeof vi.fn>;
+		put.mockReset().mockResolvedValue({ duplicate: false });
+		await attachOriginalPdf(42, new File(['%PDF'], 'facture.pdf'), replace);
+		expect(put).toHaveBeenCalledWith(url, expect.any(FormData), {
+			retry: false,
+			timeoutMs: ENTRY_PIECE_UPLOAD_TIMEOUT_MS,
+		});
+		const form = put.mock.calls[0][1] as FormData;
+		expect([...form.keys()]).toEqual(['file']);
+		expect((form.get('file') as File).name).toBe('facture.pdf');
 	});
 });

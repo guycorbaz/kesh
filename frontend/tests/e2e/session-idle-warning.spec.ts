@@ -136,7 +136,7 @@ test.describe('Avertissement avant la fermeture pour inactivité (#895)', () => 
 		const row = page.getByTestId('imported-row').filter({ hasText: name });
 		await expect(row).toHaveCount(1);
 		await row.getByTestId('imported-preview').click();
-		await expect(row.getByTestId('document-preview-frame')).toHaveAttribute('src', /^blob:/);
+		await expect(row.locator('[data-page="1"]')).toHaveAttribute('data-drawn', 'true');
 		await page.waitForLoadState('networkidle');
 
 		await page.clock.fastForward(W - 60_000 + 500);
@@ -146,6 +146,21 @@ test.describe('Avertissement avant la fermeture pour inactivité (#895)', () => 
 		await page.getByTestId('session-idle-warning-stay').click();
 		expect((await battement).status()).toBe(200);
 		await expect(warning(page)).toHaveCount(0);
-		await expect(row.getByTestId('document-preview-frame')).toBeVisible();
+		await expect(row.getByTestId('document-preview-pdf')).toBeVisible();
+
+		// Story 41-7 — faire défiler l'aperçu compte comme activité : 30 s, un tour de molette dans le cadre,
+		// 45 s ; l'avis ne paraît pas, alors que 75 s se sont écoulées depuis le bouton.
+		await row.getByTestId('pdf-preview-pages').hover();
+		await page.waitForLoadState('networkidle');
+		await page.clock.fastForward(30_000);
+		// `wheel` rend la main avant que la page ait reçu le geste : attendre qu'il soit noté.
+		const activite = () => page.evaluate(() => localStorage.getItem('kesh:session:lastActivity'));
+		const avant = await activite();
+		await page.mouse.wheel(0, 100);
+		await expect.poll(activite).not.toBe(avant);
+		await page.clock.fastForward(45_000);
+		await expect(warning(page)).toHaveCount(0);
+		await page.clock.fastForward(16_000);
+		await expect(warning(page)).toBeVisible();
 	});
 });

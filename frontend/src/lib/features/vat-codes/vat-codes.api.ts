@@ -9,7 +9,9 @@
  * ⚠️ **Le `PUT` remplace tout** : un enregistrement sans dialogue (désactivation,
  * réactivation) renvoie les valeurs reçues telles quelles (`payloadOf`) — `label` brut
  * (clé du jeu, jamais son texte traduit), `deductiblePct` en chaîne, méthodes et
- * équivalences. Un champ oublié effacerait ou réinitialiserait la valeur.
+ * équivalences. Un champ oublié effacerait ou réinitialiserait la valeur — sauf ceux à valeur
+ * gardée quand ils sont absents (`reverseCharge`, `activityId` : 85-6b1, 86-1b), que le corps
+ * porte tout de même, pour dire la valeur voulue.
  */
 
 import { apiClient } from '$lib/shared/utils/api-client';
@@ -82,7 +84,10 @@ export async function deleteVatCode(id: number, version: number): Promise<void> 
 	await apiClient.delete<void>(`${BASE}/${id}`, { version });
 }
 
-/** Installe le jeu suisse : n'ajoute que ce qui manque, ne modifie rien. */
+/**
+ * Installe le jeu suisse : n'ajoute que ce qui manque ; ne modifie un code existant que dans les
+ * deux cas du compte rendu (`codesRestricted`, `codesRetired`).
+ */
 export async function installSwissSet(): Promise<SwissSetReport> {
 	return apiClient.post<SwissSetReport>(`${BASE}/swiss-set`);
 }
@@ -101,6 +106,8 @@ export function payloadOf(c: VatCodeResponse): VatCodePayload {
 		equivalences: c.equivalences.map((e) => ({ ...e })),
 		// Story 85-6b2 (AC-3) : l'attribut reçu, recopié — le corps reste plein.
 		reverseCharge: c.reverseCharge ?? false,
+		// Story 86-2 (AC-10, M1) : l'activité reçue, recopiée — le corps reste plein.
+		activityId: c.activityId ?? null,
 	};
 }
 

@@ -947,7 +947,7 @@ async fn t3_devise_du_compte_et_ligne_hors_depot(pool: MySqlPool) {
         );
     }
 
-    let jr = kesh_report::journal_report::generate(&pool, j.s.company_id, &p, None)
+    let jr = kesh_report::journal_report::generate(&pool, j.s.company_id, &p, None, true)
         .await
         .unwrap();
     let lignes: Vec<_> = jr
@@ -991,7 +991,7 @@ async fn journal_porte_les_champs_en_devise(pool: MySqlPool) {
         start_date: ymd(2025, 1, 1),
         end_date: ymd(2025, 12, 31),
     };
-    let jr = kesh_report::journal_report::generate(&pool, j.s.company_id, &p, None)
+    let jr = kesh_report::journal_report::generate(&pool, j.s.company_id, &p, None, true)
         .await
         .unwrap();
     let reeval = jr

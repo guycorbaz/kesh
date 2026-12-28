@@ -184,6 +184,7 @@ impl GeneralLedgerQuery {
             offset: self.offset,
             limit: self.limit,
             focus_entry_id: self.focus_entry_id,
+            with_documents: true,
         }
     }
 }
@@ -199,6 +200,7 @@ impl GeneralLedgerExportQuery {
             offset: None,
             limit: None,
             focus_entry_id: None,
+            with_documents: false,
         }
     }
 }

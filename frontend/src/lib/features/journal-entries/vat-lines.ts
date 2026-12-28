@@ -20,6 +20,7 @@
 import Big from 'big.js';
 import type { AccountResponse } from '$lib/features/accounts/accounts.types';
 import type { VatCodeResponse } from '$lib/features/vat-codes/vat-codes.types';
+import { CHIFFRE_EXONEREES } from '$lib/features/vat-codes/vat-codes.rules';
 import type { VatStatusResponse } from '$lib/features/vat-settings/vat-settings.types';
 import { journalAmountPayload, readJournalAmount } from './balance';
 import type { LineDraft } from './form-helpers';
@@ -129,6 +130,11 @@ export interface LineVatDraft {
 	provenance: VatProposalProvenance;
 	/** Le code relu de la ligne (`stored` du sélecteur) ; `null` pour une ligne neuve. */
 	storedCodeId: number | null;
+	/**
+	 * Story 86-3b (AC-10) — l'activité d'une ligne d'exportation ; `null` = non ventilée. Retirée
+	 * quand le code change ou que la ligne n'est plus `base` (`applyCode`, `rederiveRole`).
+	 */
+	activityId: number | null;
 }
 
 /** Vrai pour un rôle de ligne `tax` (différé compris). */
@@ -225,7 +231,12 @@ export function applyCode(
 		source: mark.source,
 		provenance: mark.provenance,
 		storedCodeId: line.vat?.storedCodeId ?? null,
+		// Story 86-3b : l'activité ne suit que son code, sur une ligne `base`.
+		activityId: null,
 	};
+	if (codeId !== null && line.vat?.codeId === codeId && vat.role === 'base') {
+		vat.activityId = line.vat.activityId;
+	}
 	const out = [...lines];
 	out[i] = { ...line, vat };
 	return joinsGroup(line.vat, vat) ? clearDeclaredBases(out, vat.group!) : out;
@@ -266,7 +277,9 @@ export function rederiveRole(lines: readonly LineDraft[], index: number, account
 	const line = lines[index];
 	if (!line?.vat || line.vat.codeId === null) return [...lines];
 	const out = [...lines];
-	const vat = { ...line.vat, role: deriveRole(roleOfAccount(accounts, line.accountId)) };
+	const role = deriveRole(roleOfAccount(accounts, line.accountId));
+	// Story 86-3b : une ligne devenue `tax` perd son activité.
+	const vat = { ...line.vat, role, activityId: role === 'base' ? line.vat.activityId : null };
 	out[index] = { ...line, vat };
 	return joinsGroup(line.vat, vat) ? clearDeclaredBases(out, vat.group!) : out;
 }
@@ -491,7 +504,16 @@ export function taxLineOffer(lines: readonly LineDraft[], group: number, ctx: Ta
 	const plan: LineDraft[] = [
 		{
 			...onSide(target.id, deductible),
-			vat: { codeId, role: 'tax', group, baseAmount: '', source: 'chosen', provenance: null, storedCodeId: null },
+			vat: {
+				codeId,
+				role: 'tax',
+				group,
+				baseAmount: '',
+				source: 'chosen',
+				provenance: null,
+				storedCodeId: null,
+				activityId: null,
+			},
 		},
 	];
 	if (!new Big(nonDeductible).eq(0) && bases[0].l.accountId !== null) {
@@ -604,5 +626,29 @@ export function vatToPayload(line: { vat?: LineVatDraft }): VatLineRequest | und
 	const out: VatLineRequest = { codeId: v.codeId, role: v.role, group: v.group };
 	const declared = v.baseAmount.trim();
 	if (declared !== '') out.baseAmount = journalAmountPayload(declared) ?? declared;
+	// Story 86-3b : l'activité d'une ligne `base` seulement (le serveur la refuserait ailleurs).
+	if (v.activityId !== null && v.role === 'base') out.activityId = v.activityId;
 	return out;
+}
+
+/**
+ * Story 86-3b (AC-10) — le champ « Activité » d'une ligne d'exportation est-il offert ? Une
+ * ligne `base`, dont le code est une vente suisse au chiffre des prestations exonérées
+ * (`CHIFFRE_EXONEREES`, lu par le genre et le chiffre, jamais par le nom), à une date en TDFN ou
+ * au taux forfaitaire (`impotAuDecompte`, le prédicat `methodeTdfn` de l'appelant). Même règle que
+ * le serveur (`controler_activites_d_exportation`).
+ */
+export function activiteDExportationOfferte(
+	role: VatLineRole | null,
+	code: Pick<VatCodeResponse, 'kind' | 'formBox' | 'jurisdiction'> | undefined,
+	impotAuDecompte: boolean,
+): boolean {
+	return (
+		impotAuDecompte &&
+		role === 'base' &&
+		code !== undefined &&
+		code.kind === 'sale' &&
+		code.formBox === CHIFFRE_EXONEREES &&
+		(code.jurisdiction ?? 'CH') === 'CH'
+	);
 }

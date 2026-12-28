@@ -1,20 +1,21 @@
 //! Les justificatifs d'une écriture (Story 55-3a, #1607) — ce qui la justifie :
 //! le PDF d'une facture client, celui d'un avoir, le document d'une facture
-//! fournisseur, les pièces du dépôt d'un décompte de TVA (Story tva4b-2).
+//! fournisseur, les pièces du dépôt d'un décompte de TVA (Story tva4b-2), les
+//! pièces jointes à l'écriture elle-même (Story 41-4b).
 //!
-//! Kesh n'a **aucune table de pièces jointes** : un justificatif se rattache à
-//! une écriture par **six** colonnes, d'où les six branches d'une seule
-//! union, définie **une fois** ici ([`union_des_rattachements`]) et lue par deux
+//! Un justificatif se rattache à une écriture par **neuf** chemins, d'où les
+//! neuf branches d'une seule union, définie **une fois** ici ([`union_des_rattachements`]) et lue par deux
 //! fonctions :
 //!
 //! - [`entries_with_documents`] — l'ensemble des écritures d'une période qui ont
-//!   au moins un justificatif : **une** requête par rapport (journal, grand
-//!   livre), aucune requête par écriture ni par compte, aucune liste `IN` ;
+//!   au moins un justificatif : **au plus une** requête par rapport (journal,
+//!   grand livre — lu pour l'écran seul, #1741), aucune requête par écriture ni par compte, aucune liste `IN` ;
 //! - [`documents_of_entry`] — la liste des justificatifs d'une écriture, lue au
 //!   clic par `GET /api/v1/journal-entries/{id}/documents`.
 //!
-//! Le même constructeur garantit que le booléen `hasDocuments` du rapport est
-//! vrai **si et seulement si** la liste de l'écriture est non vide.
+//! Le même constructeur garantit que le booléen `hasDocuments` du rapport,
+//! quand le rapport le lit, est vrai **si et seulement si** la liste de
+//! l'écriture est non vide.
 //!
 //! # Les règles de rattachement
 //!
@@ -26,18 +27,41 @@
 //! | document fournisseur (achat) | `supplier_invoices.purchase_journal_entry_id` ← `imported_supplier_invoices` | document `completed` |
 //! | document fournisseur (règlement) | `supplier_invoices.settlement_journal_entry_id` ← idem | idem ; tous les documents d'un règlement groupé |
 //! | pièce du dépôt (tva4b-2) | `vat_returns.settlement_entry_id` ← `vat_return_documents` | tout genre de pièce, tout statut du décompte ; les pièces de **cette** version seulement |
+//! | pièce jointe (41-4b) | `journal_entry_documents.journal_entry_id` | toute pièce rattachée ; une pièce à rattacher (`NULL`) n'est le justificatif d'aucune écriture |
+//! | facture client d'une transition de TVA | `audit_log.details_json` → `entries[]` (`journalEntryId`, `pieceId`) | même règle que la facture |
+//! | document fournisseur d'une transition de TVA | idem ← `imported_supplier_invoices` | document `completed` |
 //!
 //! L'écriture de décompte montre les pièces du décompte qui la désigne (C-2-6) :
 //! celle d'une version remplacée garde les siennes, celle du rectificatif ne
 //! montre pas les pièces de la version qu'il remplace. Une écriture de décompte
-//! **annulée** et sa contre-passation n'ont pas de pièce (le lien est remis à
-//! `NULL`, C-2-7).
+//! **annulée** et sa contre-passation n'ont pas de pièce **du dépôt** (le lien
+//! est remis à `NULL`, C-2-7).
+//!
+//! L'écriture d'une **transition de TVA** (convenu ↔ reçu, Story 87-3a) n'a de
+//! lien vers sa facture que dans la trace `vat_transition.posted` du journal
+//! d'audit : les deux dernières branches la lisent comme
+//! [`kesh_db::repositories::vat_mode_transitions::ecritures_de_transition`] —
+//! toute écriture nommée, contre-passée ou non. Sa contre-passation, que la
+//! trace ne nomme pas, n'a pas de justificatif, comme celle d'une facture. Une
+//! trace d'une autre forme (`entries` absent, d'un autre type, incomplet) ne
+//! rattache rien et ne fait pas échouer la lecture. Une sauvegarde restaurée
+//! remplace les écritures sans remplacer le journal d'audit : l'écriture nommée
+//! ne compte, ici comme au dépôt, que si son numéro et sa date sont ceux de la
+//! trace (à défaut, si elle a la forme d'une correction du 1er janvier). Même lecture que le dépôt
+//! pour les traces que Kesh écrit (identifiants entiers, genres exacts) ; pour
+//! une trace posée autrement, le SQL est un peu plus tolérant (un identifiant en
+//! chaîne, une casse du genre) et refuse un JSON trop imbriqué.
+//!
+//! Pièce revenue en **brouillon** après la contre-passation de sa transition :
+//! la facture client n'est plus montrée (règle du statut), le document de la
+//! facture fournisseur l'est encore (seul son propre statut compte). Une pièce
+//! supprimée ne montre rien.
 //!
 //! Une facture **annulée jamais figée** n'a pas de PDF : pas de justificatif.
 //! Une facture **validée non figée** en est un : l'écran la signale « PDF pas
 //! encore émis », sans la lire (D12 : afficher n'est pas figer) — d'où
 //! [`PdfStatus`], lu dans la même requête (`pdf_storage_path IS NOT NULL`, la
-//! règle d'`is_frozen` de `kesh-api`).
+//! règle d'`is_frozen` de `kesh-api`, puis `pdf_origin`).
 //!
 //! Le fournisseur suit deux branches plutôt qu'un `OR` : chacune garde l'index
 //! de sa colonne.
@@ -54,6 +78,10 @@
 use std::collections::{BTreeMap, HashSet};
 
 use chrono::NaiveDate;
+use kesh_core::accounting::vat_mode_transition::GenrePiece;
+use kesh_db::repositories::vat_mode_transitions::{
+    ACTION_TRANSITION, ENTITE_TRANSITION, FORME_D_UNE_CORRECTION,
+};
 use serde::Serialize;
 use sqlx::MySqlPool;
 
@@ -61,7 +89,7 @@ use crate::errors::ReportError;
 
 /// Le genre d'un justificatif ; l'ordre de déclaration est l'ordre
 /// d'affichage (facture, avoir, document fournisseur, pièce du dépôt d'un
-/// décompte de TVA).
+/// décompte de TVA, pièce jointe à l'écriture).
 #[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[serde(rename_all = "camelCase")]
 pub enum EntryDocumentKind {
@@ -76,6 +104,9 @@ pub enum EntryDocumentKind {
     /// décompte (Story tva4b-2 ;
     /// `GET /api/v1/vat-returns/{vatReturnId}/documents/{id}`).
     VatReturnDocument,
+    /// Pièce jointe à l'écriture (Story 41-4b ;
+    /// `GET /api/v1/journal-entry-documents/{id}`).
+    EntryDocument,
 }
 
 impl EntryDocumentKind {
@@ -86,6 +117,7 @@ impl EntryDocumentKind {
             1 => Ok(Self::CreditNote),
             2 => Ok(Self::SupplierDocument),
             3 => Ok(Self::VatReturnDocument),
+            4 => Ok(Self::EntryDocument),
             autre => Err(ReportError::CorruptData(format!(
                 "genre de justificatif inconnu : {autre}"
             ))),
@@ -95,36 +127,42 @@ impl EntryDocumentKind {
 
 /// L'état du PDF d'une facture, à la lecture de la liste.
 ///
-/// Énumération **ouverte** : l'epic « PDF marqués » (aperçu) et le PDF produit
-/// hors de Kesh (`external`, issue #1609) pourront y ajouter une valeur ; un
-/// client ne lit le PDF d'une facture que pour `frozen`.
+/// Énumération **ouverte** : l'epic « PDF marqués » (aperçu) pourra y ajouter une
+/// valeur ; un client ne lit le PDF d'une facture que pour `frozen`.
 #[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub enum PdfStatus {
     /// PDF émis, figé : `GET /invoices/{id}/pdf` le sert sans rien écrire.
     Frozen,
-    /// Pas de PDF figé : `GET /invoices/{id}/pdf` le **figerait** ; l'écran
+    /// Pas de PDF figé : `GET /invoices/{id}/pdf` le **figerait**, sauf avec
+    /// `?freeze=false`, qui refuse ; l'écran
     /// affiche « PDF pas encore émis », sans rien lire.
     NotFrozen,
+    /// Facture émise hors de Kesh, sans son original (Story 115-3a, #1609) :
+    /// Kesh ne rend jamais ce PDF, `GET /invoices/{id}/pdf` refuse.
+    Missing,
 }
 
 /// Un justificatif d'une écriture.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct EntryDocument {
-    /// `invoice` | `creditNote` | `supplierDocument` | `vatReturnDocument`.
+    /// `invoice` | `creditNote` | `supplierDocument` | `vatReturnDocument` |
+    /// `entryDocument`.
     pub kind: EntryDocumentKind,
     /// Identifiant pour la route de lecture : facture, avoir, facture
-    /// fournisseur, pièce du dépôt.
+    /// fournisseur, pièce du dépôt, pièce jointe.
     pub id: i64,
     /// Numéro : facture, avoir ; numéro interne de la facture fournisseur, à
-    /// défaut le sien ; `null` pour une pièce du dépôt (elle n'en a pas, C-2-9).
+    /// défaut le sien ; `null` pour une pièce du dépôt (elle n'en a pas, C-2-9)
+    /// et pour une pièce jointe.
     pub number: Option<String>,
     /// Nom du fichier importé (document fournisseur), nom d'origine de la pièce
-    /// du dépôt.
+    /// du dépôt ou de la pièce jointe.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub file_name: Option<String>,
-    /// État du PDF d'une facture (facture seulement) : `frozen` ou `notFrozen`.
+    /// État du PDF d'une facture (facture seulement) : `frozen`, `notFrozen`
+    /// ou `missing`.
     /// Il vaut **à la lecture de la liste**.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pdf_status: Option<PdfStatus>,
@@ -166,7 +204,7 @@ struct LigneUnion {
     doc_id: i64,
     number: Option<String>,
     file_name: Option<String>,
-    /// `1` figée, `0` non figée ; `NULL` hors facture.
+    /// `1` figée, `0` non figée, `2` original manquant ; `NULL` hors facture.
     frozen: Option<i64>,
     /// Le décompte de la pièce ; `NULL` hors pièce du dépôt.
     parent_id: Option<i64>,
@@ -179,10 +217,10 @@ struct LigneUnion {
 const REGLE_FACTURE: &str =
     "(i.status = 'validated' OR (i.status = 'cancelled' AND i.pdf_storage_path IS NOT NULL))";
 
-/// Les six branches de l'union, chacune jointe à `journal_entries`, bornée par
+/// Les neuf branches de l'union, chacune jointe à `journal_entries`, bornée par
 /// `je.company_id = ?` et par `filtre`, avec le filtre de société sur **chaque**
 /// table. Colonnes : `entry_id`, `kind` (0 facture, 1 avoir, 2 document
-/// fournisseur, 3 pièce du dépôt), `doc_id`, `number`, `file_name`, `frozen`,
+/// fournisseur, 3 pièce du dépôt, 4 pièce jointe), `doc_id`, `number`, `file_name`, `frozen`,
 /// `parent_id` et `piece_kind` (le décompte et le genre de la pièce, `NULL`
 /// hors de la sixième branche).
 ///
@@ -194,7 +232,9 @@ fn union_des_rattachements(filtre: FiltreEcritures) -> String {
     let colonnes_facture = format!(
         "je.id AS entry_id, CAST(0 AS SIGNED) AS kind, i.id AS doc_id, \
          i.invoice_number AS number, CAST(NULL AS CHAR(255)) AS file_name, \
-         CAST(i.pdf_storage_path IS NOT NULL AS SIGNED) AS frozen, {hors_piece}"
+         CAST(CASE WHEN i.pdf_storage_path IS NOT NULL THEN 1 \
+                   WHEN i.pdf_origin = 'external' THEN 2 ELSE 0 END AS SIGNED) AS frozen, \
+         {hors_piece}"
     );
     let colonnes_fournisseur = format!(
         "je.id AS entry_id, CAST(2 AS SIGNED) AS kind, si.id AS doc_id, \
@@ -211,6 +251,35 @@ fn union_des_rattachements(filtre: FiltreEcritures) -> String {
                AND si.company_id = je.company_id \
                AND isi.company_id = je.company_id \
                AND isi.status = 'completed'"
+        )
+    };
+    // Les écritures nommées par les traces d'une transition de TVA, leur pièce du
+    // genre `genre`. `STRAIGHT_JOIN` impose l'ordre : les traces d'abord, par
+    // l'index `(entity_type, entity_id)` — quelques lignes, une par année
+    // confirmée —, puis leurs entrées, puis l'écriture et la pièce
+    // par leur clé.
+    let transition = |genre: GenrePiece| {
+        format!(
+            "audit_log al \
+             STRAIGHT_JOIN JSON_TABLE( \
+                 CASE WHEN JSON_VALID(al.details_json) THEN al.details_json END, \
+                 '$.entries[*]' COLUMNS ( \
+                     entry_id BIGINT PATH '$.journalEntryId' NULL ON EMPTY NULL ON ERROR, \
+                     genre VARCHAR(32) PATH '$.pieceKind' NULL ON EMPTY NULL ON ERROR, \
+                     piece_id BIGINT PATH '$.pieceId' NULL ON EMPTY NULL ON ERROR, \
+                     numero BIGINT PATH '$.entryNumber' NULL ON EMPTY NULL ON ERROR, \
+                     jour DATE PATH '$.entryDate' NULL ON EMPTY NULL ON ERROR \
+                 )) vt \
+             STRAIGHT_JOIN journal_entries je ON je.id = vt.entry_id \
+                 AND al.company_id = je.company_id \
+                 AND ((je.entry_number = vt.numero AND je.entry_date = vt.jour) \
+                      OR ((vt.numero IS NULL OR vt.jour IS NULL) \
+                          AND je.entry_date = MAKEDATE(al.entity_id, 1) \
+                          AND {FORME_D_UNE_CORRECTION})) \
+                 AND al.entity_type = '{ENTITE_TRANSITION}' \
+                 AND al.action = '{ACTION_TRANSITION}' \
+                 AND vt.genre = '{}'",
+            genre.as_str()
         )
     };
     [
@@ -262,13 +331,46 @@ fn union_des_rattachements(filtre: FiltreEcritures) -> String {
                AND vr.company_id = je.company_id \
                AND vrd.company_id = je.company_id"
         ),
+        // 7. Les pièces jointes à l'écriture (Story 41-4b) ; une pièce à
+        //    rattacher (`journal_entry_id` nul) n'est jointe à aucune.
+        format!(
+            "SELECT je.id AS entry_id, CAST(4 AS SIGNED) AS kind, jed.id AS doc_id, \
+                    CAST(NULL AS CHAR(255)) AS number, jed.original_filename AS file_name, \
+                    CAST(NULL AS SIGNED) AS frozen, {hors_piece} \
+             FROM journal_entry_documents jed \
+             JOIN journal_entries je ON je.id = jed.journal_entry_id \
+             WHERE je.company_id = ? AND {p} \
+               AND jed.company_id = je.company_id"
+        ),
+        // 8. La facture client d'une transition de TVA (art. 106 OTVA).
+        format!(
+            "SELECT {colonnes_facture} \
+             FROM {} \
+             STRAIGHT_JOIN invoices i ON i.id = vt.piece_id \
+             WHERE je.company_id = ? AND {p} \
+               AND i.company_id = je.company_id \
+               AND {REGLE_FACTURE}",
+            transition(GenrePiece::Facture)
+        ),
+        // 9. Le document de la facture fournisseur d'une transition de TVA.
+        format!(
+            "SELECT {colonnes_fournisseur} \
+             FROM {} \
+             STRAIGHT_JOIN supplier_invoices si ON si.id = vt.piece_id \
+             STRAIGHT_JOIN imported_supplier_invoices isi ON isi.supplier_invoice_id = si.id \
+             WHERE je.company_id = ? AND {p} \
+               AND si.company_id = je.company_id \
+               AND isi.company_id = je.company_id \
+               AND isi.status = 'completed'",
+            transition(GenrePiece::FactureFournisseur)
+        ),
     ]
     .join(" UNION ALL ")
 }
 
 /// Le nombre de branches de [`union_des_rattachements`] : les paramètres se
 /// lient une fois par branche.
-const BRANCHES: usize = 6;
+const BRANCHES: usize = 9;
 
 /// Lie les paramètres de l'union : pour chaque branche, la société puis le
 /// filtre.
@@ -290,9 +392,9 @@ fn lier<'q, O>(
 /// Les écritures de la société datées dans `[from, to]` qui ont **au moins un**
 /// justificatif — **une** requête, quelle que soit la taille de la période.
 ///
-/// Appelée une fois par `journal_report::generate` et une fois par
-/// `general_ledger::generate`, hors de toute boucle ; l'ensemble est lu ensuite
-/// (`contains`).
+/// Appelée au plus une fois par `journal_report::generate` et une fois par
+/// `general_ledger::generate`, hors de toute boucle et seulement si le rapport
+/// lit les justificatifs ; l'ensemble est lu ensuite (`contains`).
 pub async fn entries_with_documents(
     pool: &MySqlPool,
     company_id: i64,
@@ -334,7 +436,8 @@ pub async fn documents_of_entry(
         debug_assert_eq!(l.entry_id, entry_id);
         let kind = EntryDocumentKind::depuis_code(l.kind)?;
         let pdf_status = match (kind, l.frozen) {
-            (EntryDocumentKind::Invoice, Some(f)) if f != 0 => Some(PdfStatus::Frozen),
+            (EntryDocumentKind::Invoice, Some(1)) => Some(PdfStatus::Frozen),
+            (EntryDocumentKind::Invoice, Some(2)) => Some(PdfStatus::Missing),
             (EntryDocumentKind::Invoice, _) => Some(PdfStatus::NotFrozen),
             _ => None,
         };
@@ -388,8 +491,19 @@ mod tests {
             "isi.company_id = je.company_id",
             "vr.company_id = je.company_id",
             "vrd.company_id = je.company_id",
+            "jed.company_id = je.company_id",
+            "al.company_id = je.company_id",
         ] {
             assert!(sql.contains(filtre), "{filtre} absent");
+        }
+        // Les tables que plusieurs branches lisent : le filtre dans chacune.
+        for (filtre, n) in [
+            (" i.company_id = je.company_id", 3),
+            (" si.company_id = je.company_id", 3),
+            (" isi.company_id = je.company_id", 3),
+            (" al.company_id = je.company_id", 2),
+        ] {
+            assert_eq!(sql.matches(filtre).count(), n, "{filtre}");
         }
         assert_eq!(sql.matches("WHERE je.company_id = ?").count(), BRANCHES);
     }
@@ -399,11 +513,20 @@ mod tests {
         assert!(EntryDocumentKind::Invoice < EntryDocumentKind::CreditNote);
         assert!(EntryDocumentKind::CreditNote < EntryDocumentKind::SupplierDocument);
         assert!(EntryDocumentKind::SupplierDocument < EntryDocumentKind::VatReturnDocument);
+        assert!(EntryDocumentKind::VatReturnDocument < EntryDocumentKind::EntryDocument);
         assert_eq!(
             EntryDocumentKind::depuis_code(3).unwrap(),
             EntryDocumentKind::VatReturnDocument
         );
-        assert!(EntryDocumentKind::depuis_code(4).is_err());
+        assert_eq!(
+            EntryDocumentKind::depuis_code(4).unwrap(),
+            EntryDocumentKind::EntryDocument
+        );
+        assert!(EntryDocumentKind::depuis_code(5).is_err());
+        assert_eq!(
+            serde_json::to_value(EntryDocumentKind::EntryDocument).unwrap(),
+            "entryDocument"
+        );
         assert_eq!(
             serde_json::to_value(EntryDocumentKind::VatReturnDocument).unwrap(),
             "vatReturnDocument"

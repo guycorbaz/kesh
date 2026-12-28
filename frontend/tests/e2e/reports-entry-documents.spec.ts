@@ -15,7 +15,7 @@
  * Captures (thème clair) dans `KESH_CAPTURES_DIR` quand il est posé.
  */
 
-import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import {
 	seedTestState,
@@ -23,6 +23,7 @@ import {
 	authedApiContext,
 	disposeContextSafe,
 } from './helpers/test-state';
+import { factureValidee, figer, prixUnique, type Facture } from './helpers/factures';
 import {
 	createContactWithAddressViaApi,
 	createJournalEntryViaApi,
@@ -60,41 +61,9 @@ async function login(page: Page, username = 'admin', password = 'admin123'): Pro
 
 async function capture(page: Page, nom: string): Promise<void> {
 	if (!process.env.KESH_CAPTURES_DIR) return;
-	// Recette seulement : le lecteur PDF du navigateur (avec tête) rend la page un peu après le cadre.
+	// Recette seulement : les pages du PDF se dessinent un peu après le cadre.
 	await page.waitForTimeout(2000);
 	await page.screenshot({ path: `${process.env.KESH_CAPTURES_DIR}/55-3b-${nom}.png`, fullPage: false });
-}
-
-type Facture = { id: number; number: string; total: string; journalEntryId: number };
-
-/** Une facture client validée, sans TVA, à un prix unique ; rend son écriture de vente. */
-async function factureValidee(ctx: APIRequestContext, contactId: number, unitPrice: string): Promise<Facture> {
-	const date = todayInZurich();
-	const created = await ctx.post('/api/v1/invoices', {
-		data: {
-			contactId,
-			date,
-			dueDate: date,
-			paymentTerms: '30 jours net',
-			lines: [{ description: 'Prestation 55-3b', quantity: '1', unitPrice, vatRate: '0.00' }],
-		},
-	});
-	expect(created.ok(), `facture : ${created.status()} ${await created.text()}`).toBeTruthy();
-	const { id } = (await created.json()) as { id: number };
-	const validated = await ctx.post(`/api/v1/invoices/${id}/validate`);
-	expect(validated.ok(), `validation : ${validated.status()} ${await validated.text()}`).toBeTruthy();
-	const fiche = (await (await ctx.get(`/api/v1/invoices/${id}`)).json()) as {
-		invoiceNumber: string;
-		amountDue: string;
-		journalEntryId: number;
-	};
-	return { id, number: fiche.invoiceNumber, total: fiche.amountDue, journalEntryId: fiche.journalEntryId };
-}
-
-/** Le geste de la fiche : le premier téléchargement fige le PDF. */
-async function figer(ctx: APIRequestContext, invoiceId: number): Promise<void> {
-	const res = await ctx.get(`/api/v1/invoices/${invoiceId}/pdf`);
-	expect(res.status(), `PDF de la facture ${invoiceId} : ${res.status() === 200 ? '' : await res.text()}`).toBe(200);
 }
 
 /** L'adresse du Journal sur l'exercice par défaut (le plus récent). */
@@ -109,14 +78,6 @@ async function journalUrl(page: Page): Promise<string> {
 	} finally {
 		await disposeContextSafe(ctx);
 	}
-}
-
-/**
- * Prix unique en francs, multiple de 5 centimes (sans quoi la validation exige un compte d'arrondi, que le
- * seed ne désigne pas) ; `decalage` en centimes, multiple de 5.
- */
-function prixUnique(decalage = 0): string {
-	return ((10000 + 5 * (Date.now() % 4000) + decalage) / 100).toFixed(2);
 }
 
 /** Écoute les lectures du PDF d'une facture (`/invoices/{id}/pdf`). */
@@ -192,12 +153,11 @@ test('AC-1, AC-5, AC-7, AC-10, AC-11 — Journal : facture non émise signalée 
 	// Seconde ouverture : le PDF figé dans la visionneuse, sans message.
 	const nAvant = lectures.length;
 	await icone.click();
-	const frame = page.getByTestId('document-preview-frame');
+	const frame = page.getByTestId('document-preview-pdf');
 	await expect(frame).toBeVisible({ timeout: 10000 });
 	await expect(page.getByTestId('entry-documents-not-issued')).toHaveCount(0);
 	expect(lectures.slice(nAvant)).toEqual([f.id]);
-	// AC-11 — le PDF s'ouvre sans le panneau des vignettes (fragment d'ouverture).
-	expect(await frame.getAttribute('src')).toMatch(/^blob:[^#]+#pagemode=none&navpanes=0$/);
+	await expect(frame.locator('[data-page="1"]')).toHaveAttribute('data-drawn', 'true');
 	// Hauteur : le dialogue tient dans 85 % de la fenêtre, sans défilement interne.
 	const vh = page.viewportSize()!.height;
 	const boite = (await dialog(page).boundingBox())!;
@@ -207,13 +167,19 @@ test('AC-1, AC-5, AC-7, AC-10, AC-11 — Journal : facture non émise signalée 
 	await capture(page, '3-visionneuse-un-justificatif');
 	const axe2 = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).include('[role="dialog"]').analyze();
 	expect(axe2.violations).toEqual([]);
+	// Story 41-7 — Échap ferme aussi depuis l'aperçu.
+	await page.getByTestId('pdf-preview-pages').focus();
+	await page.keyboard.press('Escape');
+	await expect(dialog(page)).toHaveCount(0);
+	await icone.click();
+	await expect(frame).toBeVisible({ timeout: 10000 });
 	// Un clic à côté (sur le fond) ferme.
 	await page.mouse.click(5, 5);
 	await expect(dialog(page)).toHaveCount(0);
 	await expect(icone).toBeFocused();
 
 	// Erreur 410 (fichier figé disparu) : le message du serveur dans le dialogue, le journal reste affiché.
-	await page.route(`**/api/v1/invoices/${f.id}/pdf`, (route) =>
+	await page.route(`**/api/v1/invoices/${f.id}/pdf?freeze=false`, (route) =>
 		route.fulfill({
 			status: 410,
 			contentType: 'application/json',
@@ -230,7 +196,7 @@ test('AC-1, AC-5, AC-7, AC-10, AC-11 — Journal : facture non émise signalée 
 		await expect(dialog(page)).toHaveCount(0);
 		await expect(icone).toBeVisible();
 	} finally {
-		await page.unroute(`**/api/v1/invoices/${f.id}/pdf`);
+		await page.unroute(`**/api/v1/invoices/${f.id}/pdf?freeze=false`);
 	}
 });
 
@@ -275,17 +241,24 @@ test('AC-2 — règlement groupé : une icône, la liste des deux factures, un c
 		const liste = page.getByTestId('entry-documents-list');
 		await expect(liste).toBeVisible();
 		await expect(liste.locator('li')).toHaveCount(2);
+		await expect(page.getByTestId('pdf-preview-pages')).toBeVisible({ timeout: 10000 });
+		const boite = await dialog(page).evaluate((el) => [
+			el.scrollHeight - el.clientHeight,
+			el.getBoundingClientRect().height / innerHeight,
+		]);
+		expect(boite[0]).toBeLessThanOrEqual(1);
+		expect(boite[1]).toBeLessThanOrEqual(0.851);
 		const premier = Math.min(fa.id, fb.id);
 		const second = Math.max(fa.id, fb.id);
 		await expect(page.getByTestId(`entry-documents-item-invoice-${premier}`)).toHaveAttribute('aria-current', 'true');
-		await expect(page.getByTestId('document-preview-frame')).toBeVisible({ timeout: 10000 });
+		await expect(page.getByTestId('document-preview-pdf')).toBeVisible({ timeout: 10000 });
 		await capture(page, '4-visionneuse-deux-justificatifs');
 		await page.getByTestId(`entry-documents-item-invoice-${second}`).click();
 		await expect(page.getByTestId(`entry-documents-item-invoice-${second}`)).toHaveAttribute('aria-current', 'true');
 		await expect
 			.poll(() => lectures.filter((id) => id === second).length, { timeout: 10000 })
 			.toBe(1);
-		await expect(page.getByTestId('document-preview-frame')).toBeVisible({ timeout: 10000 });
+		await expect(page.getByTestId('document-preview-pdf')).toBeVisible({ timeout: 10000 });
 		expect(lectures.filter((id) => id === premier).length).toBe(1);
 		await capture(page, '5-visionneuse-second-justificatif');
 	} finally {
@@ -346,7 +319,7 @@ test('AC-6 — Grand livre : la colonne « Justificatifs », l’icône sur la l
 	await expect(icone).toBeVisible();
 	await capture(page, '7-grand-livre-colonne');
 	await icone.click();
-	await expect(page.getByTestId('document-preview-frame')).toBeVisible({ timeout: 10000 });
+	await expect(page.getByTestId('document-preview-pdf')).toBeVisible({ timeout: 10000 });
 	await capture(page, '8-grand-livre-visionneuse');
 	await page.getByTestId('entry-documents-close').click();
 	await expect(dialog(page)).toHaveCount(0);
@@ -370,5 +343,5 @@ test('AC-4 — un utilisateur Consultation ouvre le PDF figé d’une facture de
 	const icone = page.getByTestId(`journal-entry-documents-${f.journalEntryId}`);
 	await expect(icone).toBeVisible({ timeout: 10000 });
 	await icone.click();
-	await expect(page.getByTestId('document-preview-frame')).toBeVisible({ timeout: 10000 });
+	await expect(page.getByTestId('document-preview-pdf')).toBeVisible({ timeout: 10000 });
 });

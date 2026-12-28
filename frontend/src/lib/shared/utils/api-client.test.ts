@@ -375,6 +375,15 @@ describe('apiClient', () => {
 
 	// --- Timeout ---
 
+	it('putFormData : un PUT qui porte le formulaire, sans `Content-Type` posé (Story 115-2b)', async () => {
+		mockFetch.mockResolvedValueOnce(new Response('{"duplicate":false}', { status: 200 }));
+		const form = new FormData();
+		await expect(apiClient.putFormData('/api/v1/invoices/5/original-pdf', form)).resolves.toEqual({ duplicate: false });
+		const [url, init] = mockFetch.mock.calls[0] as [string, RequestInit];
+		expect([url, init.method, init.body]).toEqual(['/api/v1/invoices/5/original-pdf', 'PUT', form]);
+		expect(new Headers(init.headers).has('Content-Type')).toBe(false);
+	});
+
 	describe('timeout', () => {
 		it('requête qui dépasse le timeout → ApiError TIMEOUT', async () => {
 			authState.login({ userId: '1', username: 'test', role: 'Admin', expiresIn: 900 });

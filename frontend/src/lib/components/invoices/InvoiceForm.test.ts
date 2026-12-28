@@ -1850,7 +1850,7 @@ describe('InvoiceForm — le client choisi n’est plus écrasé par un chargeme
 		const { getByTestId } = await monter();
 		d.reject({ code: 'INTERNAL_ERROR', message: 'panne', status: 500 });
 		await settle();
-		expect(getByTestId('invoice-form-error').textContent).toContain('Impossible de charger le contact (panne)');
+		expect(getByTestId('invoice-form-error').textContent).toContain('sélectionnez-le manuellement (panne)');
 	});
 
 	// D2 : filet de non-régression, sans preuve du rouge. La modale de conflit ne s'ouvre

@@ -115,6 +115,34 @@ describe('Story tva4b-5 (C-5-2 (c), C-5-13) — la vue d’une version passée',
 	});
 });
 
+// Story 87-5b (AC-8, T-11, M-6) — la vue d'une version passée : le panneau des acomptes en lecture
+// seule, après le panneau Paiement, seulement quand le détail porte `instalments` (initiale remplacée).
+describe('Story 87-5b (AC-8) — les acomptes dans la vue d’une version passée', () => {
+	const ACOMPTES = { invoicedTotal: '4500.00', paidTotal: '3000.00', remainingToPay: '7500.00', count: 3, notices: [] };
+
+	it('initiale remplacée portant `instalments` : le panneau, sans `annualTax` la ligne d’impôt omise', async () => {
+		m.getVatReturn.mockImplementation(async (id: number) => (id === 8 ? { ...V1, instalments: ACOMPTES } : V2));
+		rendre(8);
+		await screen.findByTestId('vat-return-version');
+		const panneau = await screen.findByTestId('vat-return-instalments');
+		const paiement = screen.getByTestId('vat-return-payment');
+		expect(paiement.compareDocumentPosition(panneau) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+		expect(screen.queryByTestId('vat-return-instalments-annual-tax')).toBeNull();
+		expect(screen.getByTestId('vat-return-instalments-link').getAttribute('href')).toBe('/vat/instalments?year=2025');
+		// Story 87-6a2 (AC-6) — le statut passé : l'initiale remplacée dit que le delta se paie à part.
+		// Mutation : `status={version.status}` retiré de `VatFilingSection`.
+		expect(screen.getByTestId('vat-return-instalments-superseded-note').textContent).toContain(
+			'la différence du rectificatif se paie à part',
+		);
+	});
+
+	it('version sans `instalments` : aucun panneau des acomptes', async () => {
+		rendre(8);
+		await screen.findByTestId('vat-return-version');
+		expect(screen.queryByTestId('vat-return-instalments')).toBeNull();
+	});
+});
+
 function rendre(returnId: number | null, period: number | null = 2) {
 	return render(VatFilingSection, { year: 2025, period, formState: formServi(), returnId, onReturnIdChange });
 }

@@ -23,8 +23,8 @@
 use axum::Extension;
 use axum::Json;
 use axum::extract::{Path, Query, State};
-use axum::http::{HeaderValue, StatusCode, header};
-use axum::response::{IntoResponse, Response};
+use axum::http::StatusCode;
+use axum::response::Response;
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 
@@ -773,16 +773,14 @@ fn serve_document(state: &AppState, row: &ImportedSupplierInvoice) -> Result<Res
         }
     };
 
-    let mut resp = bytes.into_response();
-    if let Ok(ct) = HeaderValue::from_str(&row.mime_type) {
-        resp.headers_mut().insert(header::CONTENT_TYPE, ct);
-    }
-    // `content_disposition` partagé avec les pièces d'un décompte de TVA
-    // (Story 84-6a, AC-12 b).
-    if let Ok(cd) = HeaderValue::from_str(&document_storage::content_disposition(
+    // Story 41-1 (AC3, AC4) — type, `attachment` et `nosniff` par la réponse
+    // partagée (avec la pièce d'un décompte de TVA). Les deux routes du document
+    // fournisseur (document à traiter et facture) passent ici : elles portent
+    // donc `X-Content-Type-Options: nosniff`. Corps, type, nom et statuts
+    // inchangés ; aucun contrôle d'empreinte (un fichier altéré répond `200`).
+    Ok(document_storage::document_response(
+        bytes,
+        &row.mime_type,
         &row.original_filename,
-    )) {
-        resp.headers_mut().insert(header::CONTENT_DISPOSITION, cd);
-    }
-    Ok(resp)
+    ))
 }

@@ -156,6 +156,8 @@ impl McpTool for KeshGrandLivre {
                 offset: Some(offset),
                 limit: Some(limit),
                 focus_entry_id: None,
+                // La sortie de l'outil ne porte pas `hasDocuments` (#1741).
+                with_documents: false,
             };
             let rapport = rapports::grand_livre(ctx.acces(), ctx.lecture(), demande, Affichage)
                 .await

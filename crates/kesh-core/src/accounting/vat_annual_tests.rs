@@ -10,6 +10,7 @@ use rust_decimal::Decimal;
 use rust_decimal_macros::dec;
 
 use super::*;
+use crate::accounting::vat_codes::VatMethod;
 use crate::accounting::vat_form::{
     CHIFFRE_AVOIR, CHIFFRE_CHIFFRE_D_AFFAIRES_IMPOSABLE, CHIFFRE_DEDUCTIONS, CHIFFRE_IMPOT_DU,
     CHIFFRES_DU_FORMULAIRE, CodeDuFormulaire, EntreeFormulaire, LigneCodeeLue, calculer_formulaire,
@@ -95,6 +96,8 @@ fn entree_annee_avec(
         taux,
         historique_des_taux: historique_suisse(),
         aujourd_hui: d(2026, 3, 1),
+        activites: Default::default(),
+        taux_nets: Default::default(),
     }
 }
 
@@ -1452,4 +1455,236 @@ fn un_solde_hors_de_portee_de_l_arrondi_est_averti() {
     assert_eq!(d_.totals.payable_rounded, d_.totals.payable);
     assert!(d_.warnings.iter().any(|w| w.blocking
         && w.code == crate::accounting::vat_form::CodeAvertissementFormulaire::BoxUnresolved));
+}
+
+// ---------------------------------------------------------------------------
+// Story 86-5a2 (AC-1) — la concordance annuelle d'une année TDFN
+// ---------------------------------------------------------------------------
+
+/// Les codes de l'année TDFN : l'activité 1 (6,2 %) et une correction au 415.
+const VENTE_D_ACTIVITE: i64 = 501;
+const CORRECTION_415: i64 = 502;
+
+/// L'entrée de l'année 2025 en TDFN semestrielle : activités et taux nets de
+/// fixture, une vente de l'activité 1 par semestre (`(h1, h2)`), et, si
+/// `correction`, une correction de l'impôt préalable de 12.30 au 415 (H1).
+fn entree_tdfn(h1: Decimal, h2: Decimal, correction: bool) -> EntreeFormulaire {
+    use crate::accounting::juridiction::Juridiction;
+    use crate::accounting::vat_codes::VatCodeKind;
+    use crate::accounting::vat_form::CHIFFRE_CORRECTION_PREALABLE;
+    use crate::accounting::vat_form_generateur::{
+        activites_de_fixture, code_d_activite, code_de_fixture, reglage_tdfn, taux_nets_de_fixture,
+    };
+    let codes: HashMap<i64, CodeDuFormulaire> = [
+        code_d_activite(VENTE_D_ACTIVITE, 1, "normal"),
+        code_de_fixture(
+            CORRECTION_415,
+            VatCodeKind::Correction,
+            Some(CHIFFRE_CORRECTION_PREALABLE),
+            Some("normal"),
+            Juridiction::CH,
+        ),
+    ]
+    .into_iter()
+    .map(|c| (c.id, c))
+    .collect();
+    let vente = |id: i64, jour: NaiveDate, montant: Decimal| {
+        ligne_de_fixture(
+            id,
+            id,
+            jour,
+            VENTE_D_ACTIVITE,
+            VatLineRole::Base,
+            1,
+            Decimal::ZERO,
+            montant,
+        )
+    };
+    let mut lignes = vec![vente(1, d(ANNEE, 3, 10), h1), vente(2, d(ANNEE, 9, 10), h2)];
+    if correction {
+        lignes.push(ligne_de_fixture(
+            3,
+            3,
+            d(ANNEE, 4, 2),
+            CORRECTION_415,
+            VatLineRole::Base,
+            1,
+            dec!(12.30),
+            Decimal::ZERO,
+        ));
+    }
+    let taux = taux_des_lignes(&lignes, &codes);
+    EntreeFormulaire {
+        reglage: reglage_tdfn(ANNEE),
+        periode: periode_de_l_annee(ANNEE),
+        inscriptions: vec![inscription(d(2020, 1, 1), None)],
+        lignes,
+        codes,
+        taux,
+        historique_des_taux: historique_suisse(),
+        aujourd_hui: d(2026, 3, 1),
+        activites: activites_de_fixture(),
+        taux_nets: taux_nets_de_fixture(ANNEE),
+    }
+}
+
+#[test]
+fn la_somme_tdfn_porte_les_activites_des_parties_et_les_chiffres_de_la_methode() {
+    use crate::accounting::vat_form::CHIFFRES_DU_FORMULAIRE_SIMPLE;
+    let depose = entree_tdfn(dec!(1000), dec!(500), false);
+    let courant = entree_tdfn(dec!(1100), dec!(500), false);
+    let bs = bases(&depose, &courant);
+    assert_eq!(bs.len(), 2, "deux semestres");
+    let (f_annee, _) = instantane(&courant);
+    let parties: Vec<&InstantaneDecompte> = bs.iter().map(|b| &b.instantane).collect();
+    let somme = somme_des_instantanes(&f_annee, &parties);
+    let ordre: Vec<u16> = somme.figures.iter().map(|c| c.chiffre).collect();
+    assert_eq!(ordre, CHIFFRES_DU_FORMULAIRE_SIMPLE.to_vec());
+    // Les activités sommées des parties (1000 + 500), non celles du modèle
+    // (l'instantané recalculé de l'année : 1600).
+    assert_eq!(somme.supplies_per_activity.len(), 1);
+    let a = &somme.supplies_per_activity[0];
+    assert_eq!((a.activity_id, a.rate), (1, Some(dec!(6.2))));
+    assert_eq!(a.base, dec!(1500));
+    assert_eq!(a.tax, Some(dec!(93)));
+    assert_eq!(a.own_rate, Some(true), "celui de la première partie");
+    // Les chiffres comparés : ceux de la méthode.
+    let compares: Vec<u16> = chiffres_compares(&somme, &f_annee)
+        .iter()
+        .map(|c| c.chiffre)
+        .collect();
+    assert_eq!(compares, CHIFFRES_DU_FORMULAIRE_SIMPLE.to_vec());
+    // La somme de zéro partie : aucune activité.
+    assert!(
+        somme_des_instantanes(&f_annee, &[])
+            .supplies_per_activity
+            .is_empty()
+    );
+}
+
+#[test]
+fn la_somme_tdfn_separe_une_activite_sans_taux() {
+    let (mut p1, _) = instantane(&entree_tdfn(dec!(1000), dec!(0), false));
+    let mut p2 = p1.clone();
+    p2.supplies_per_activity[0].rate = None;
+    p2.supplies_per_activity[0].tax = None;
+    p2.supplies_per_activity[0].own_rate = None;
+    p2.supplies_per_activity[0].base = dec!(40);
+    // `6.20` et `6.2` : la même clé.
+    p1.supplies_per_activity[0].rate = Some(dec!(6.20));
+    let p3 = p1.clone();
+    let somme = somme_des_instantanes(&p1, &[&p1, &p2, &p3]);
+    assert_eq!(somme.supplies_per_activity.len(), 2);
+    let (avec, sans) = (
+        &somme.supplies_per_activity[0],
+        &somme.supplies_per_activity[1],
+    );
+    assert_eq!(
+        (avec.rate, avec.base, avec.tax),
+        (Some(dec!(6.2)), dec!(2000), Some(dec!(124)))
+    );
+    assert_eq!((sans.rate, sans.base, sans.tax), (None, dec!(40), None));
+}
+
+#[test]
+fn la_concordance_tdfn_rend_le_delta_d_une_activite_et_le_415() {
+    let depose = entree_tdfn(dec!(1000), dec!(500), false);
+    let courant = entree_tdfn(dec!(1100), dec!(500), true);
+    let (d, _, _) = concordance(&depose, &courant, false);
+    assert_eq!(d.method, VatMethod::NetTaxRate);
+    // Le delta de l'activité, sans `own_rate` ; aucune ligne nulle.
+    assert_eq!(
+        d.supplies_per_activity.len(),
+        1,
+        "{:?}",
+        d.supplies_per_activity
+    );
+    let a = &d.supplies_per_activity[0];
+    assert_eq!(
+        (a.activity_id, a.rate, a.own_rate),
+        (1, Some(dec!(6.2)), None)
+    );
+    assert_eq!((a.base, a.tax), (dec!(100), Some(dec!(6.2))));
+    assert_eq!(chiffre(&d, 200), dec!(100));
+    assert_eq!(chiffre(&d, 415), dec!(12.30));
+    // Les totaux : `taxDue` = 399 (impôt des activités), `inputTax` = −415,
+    // `payable = taxDue − inputTax`.
+    assert_eq!(d.totals.tax_due, dec!(6.2));
+    assert_eq!(d.totals.input_tax, dec!(-12.30));
+    assert_eq!(d.totals.payable, d.totals.tax_due - d.totals.input_tax);
+    assert_eq!(d.totals.payable, dec!(18.50));
+    assert_eq!(chiffre(&d, CHIFFRE_IMPOT_DU), dec!(18.50));
+    assert!(!est_sans_difference(&d));
+}
+
+#[test]
+fn la_concordance_tdfn_sans_difference_et_l_activite_seule_differente() {
+    let depose = entree_tdfn(dec!(1000), dec!(500), false);
+    let (d, _, _) = concordance(&depose, &depose, false);
+    assert!(d.supplies_per_activity.is_empty(), "lignes nulles retirées");
+    assert!(est_sans_difference(&d));
+    // Une ligne par activité non nulle suffit à faire une différence.
+    let mut seule = d.clone();
+    seule.supplies_per_activity.push(ParActiviteInstantane {
+        chiffre: 323,
+        activity_id: 1,
+        activity_number: "10001".into(),
+        label: "Activité".into(),
+        rate: None,
+        own_rate: None,
+        base: dec!(1),
+        tax: None,
+    });
+    assert!(!est_sans_difference(&seule));
+    seule.supplies_per_activity[0].base = Decimal::ZERO;
+    seule.supplies_per_activity[0].tax = Some(dec!(0.01));
+    assert!(!est_sans_difference(&seule));
+}
+
+/// Revue de code P1 (T1-L3) — la concordance annuelle après un taux net changé
+/// depuis les dépôts : deux lignes de la même activité, l'ancien taux à base
+/// négative et le nouveau à base positive ; la différence est réelle.
+#[test]
+fn la_concordance_tdfn_apres_un_taux_net_change() {
+    let depose = entree_tdfn(dec!(1000), dec!(500), false);
+    let mut courant = depose.clone();
+    courant
+        .taux_nets
+        .get_mut(&(1, ANNEE))
+        .expect("taux de l'activité 1")
+        .rate = dec!(6.5);
+    let (d, _, bs) = concordance(&depose, &courant, false);
+    let (f_annee, _) = instantane(&courant);
+    let parties: Vec<&InstantaneDecompte> = bs.iter().map(|b| &b.instantane).collect();
+    let somme = somme_des_instantanes(&f_annee, &parties);
+    assert_eq!(
+        somme.supplies_per_activity.len(),
+        1,
+        "la somme déposée : l'ancien taux"
+    );
+    assert_eq!(somme.supplies_per_activity[0].rate, Some(dec!(6.2)));
+    assert_eq!(
+        d.supplies_per_activity.len(),
+        2,
+        "{:?}",
+        d.supplies_per_activity
+    );
+    let (neuf, ancien) = (&d.supplies_per_activity[0], &d.supplies_per_activity[1]);
+    assert_eq!(
+        (neuf.rate, neuf.base, neuf.tax),
+        (Some(dec!(6.5)), dec!(1500), Some(dec!(97.5)))
+    );
+    assert_eq!(
+        (ancien.rate, ancien.base, ancien.tax),
+        (Some(dec!(6.2)), dec!(-1500), Some(dec!(-93)))
+    );
+    assert!(
+        d.supplies_per_activity
+            .iter()
+            .all(|a| a.activity_id == 1 && a.own_rate.is_none())
+    );
+    // Chiffre d'affaires inchangé, impôt changé.
+    assert_eq!(chiffre(&d, 200), dec!(0));
+    assert_eq!(d.totals.tax_due, dec!(4.5));
+    assert!(!est_sans_difference(&d));
 }

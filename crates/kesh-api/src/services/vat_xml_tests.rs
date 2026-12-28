@@ -71,6 +71,7 @@ fn formulaire() -> FormulaireTva {
             })
             .collect(),
         supplies_per_rate: Vec::new(),
+        supplies_per_activity: None,
         acquisitions: Vec::new(),
         totals: TotauxDuFormulaire {
             tax_due: Decimal::ZERO,
@@ -114,6 +115,14 @@ fn effective(r: &VatReturn) -> &EffectiveMethod {
 
 fn codes_des_refus(r: &[ConstatKesh]) -> Vec<CodeKesh> {
     r.iter().map(|c| c.code).collect()
+}
+
+/// Les refus de la conversion (un invariant rompu fait échouer le test).
+fn refus_de(f: &FormulaireTva, e: &Entete) -> Vec<ConstatKesh> {
+    match vers_vat_return(f, e) {
+        Err(EchecDeConversion::Refus(r)) => r,
+        autre => panic!("refus attendus : {autre:?}"),
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -235,7 +244,8 @@ fn un_chiffre_negatif_passe_tel_quel() {
     );
 }
 
-/// Le mode reçu se convertit (inatteignable aujourd'hui : 83-1b le refuse).
+/// Le mode reçu se convertit (`formOfReporting = 2` ; servi depuis la Story
+/// 87-3a, AC-19, en méthode effective).
 #[test]
 fn la_forme_recue_se_convertit() {
     let mut f = formulaire();
@@ -318,7 +328,7 @@ fn les_milliemes_sont_refuses_tous_reunis() {
     poser(&mut f, CHIFFRE_CONTRE_PRESTATIONS, dec!(100.005));
     poser(&mut f, CHIFFRE_PREALABLE_CHARGES, dec!(3.0001));
     f.supplies_per_rate = vec![ligne(dec!(8.1), dec!(100.005))];
-    let refus = vers_vat_return(&f, &entete()).unwrap_err();
+    let refus = refus_de(&f, &entete());
     assert_eq!(
         codes_des_refus(&refus),
         vec![CodeKesh::AmountNotInCents; 3],
@@ -387,7 +397,7 @@ fn un_taux_a_trois_decimales_est_refuse() {
     let mut f = formulaire();
     f.supplies_per_rate = vec![ligne(dec!(8.125), dec!(10)), ligne(dec!(8.125), dec!(5))];
     f.acquisitions = vec![ligne(dec!(8.125), dec!(10))];
-    let refus = vers_vat_return(&f, &entete()).unwrap_err();
+    let refus = refus_de(&f, &entete());
     assert_eq!(codes_des_refus(&refus), vec![CodeKesh::RateNotInHundredths]);
 }
 
@@ -399,7 +409,7 @@ fn uid_mal_forme_et_montant_reunis() {
     poser(&mut f, CHIFFRE_SUBVENTIONS, dec!(1.001));
     let mut e = entete();
     e.uid = "XYZ".into();
-    let refus = vers_vat_return(&f, &e).unwrap_err();
+    let refus = refus_de(&f, &e);
     assert_eq!(
         codes_des_refus(&refus),
         vec![CodeKesh::UidFormat, CodeKesh::AmountNotInCents]
@@ -433,6 +443,8 @@ fn ligne_au_280(id: i64, code: i64) -> LigneDuFormulaire {
             rate: None,
             part: PartContribution::Base,
             amount: dec!(10),
+            activity_id: None,
+            hors_comptes_de_tva: false,
         }],
     }
 }
@@ -533,7 +545,8 @@ fn l_invariant_tva_0005_sur_le_generateur() {
             continue;
         }
         match vers_vat_return(&f, &entete()) {
-            Err(refus) => {
+            Err(EchecDeConversion::Invariant(m)) => panic!("graine {graine} : invariant {m}"),
+            Err(EchecDeConversion::Refus(refus)) => {
                 assert!(
                     refus.iter().all(|c| c.code == CodeKesh::AmountNotInCents),
                     "graine {graine} : {refus:?}"
@@ -801,4 +814,348 @@ fn le_taux_d_un_message_suit_la_langue() {
         taux_pour_le_message("rate", "illisible", "fr-CH"),
         "illisible"
     );
+}
+
+// ---------------------------------------------------------------------------
+// Story 86-5a1 (AC-20 à AC-22) — le XML d'un formulaire TDFN
+// ---------------------------------------------------------------------------
+
+/// Le formulaire du premier semestre 2026 en TDFN, calculé : deux activités
+/// (6,2 % et 0,6 %), une diminution, une exportation, une acquisition au taux
+/// normal, une correction de 120.00 au chiffre 415 (l'exemple chiffré de
+/// `vat_form_simple_tests.rs`).
+fn formulaire_tdfn(periodicite: VatPeriodicity) -> FormulaireTva {
+    use kesh_core::accounting::vat_form::{
+        CHIFFRE_CORRECTION_PREALABLE, CHIFFRE_EXONEREES, EntreeFormulaire, PeriodeCalendaire,
+    };
+    use kesh_core::accounting::vat_form_generateur::{
+        activites_de_fixture, code_d_activite, historique_suisse, ligne_de_fixture, reglage_tdfn,
+        taux_des_lignes, taux_nets_de_fixture,
+    };
+    use kesh_core::accounting::vat_settings::Inscription;
+    let ch = Juridiction::CH;
+    let codes: HashMap<i64, CodeDuFormulaire> = [
+        code_d_activite(1, 1, "normal"),
+        code_d_activite(2, 2, "normal"),
+        code_de_fixture(3, VatCodeKind::Sale, Some(CHIFFRE_EXONEREES), None, ch),
+        code_de_fixture(4, VatCodeKind::Acquisition, None, Some("normal"), ch),
+        code_de_fixture(
+            5,
+            VatCodeKind::Correction,
+            Some(CHIFFRE_CORRECTION_PREALABLE),
+            Some("normal"),
+            ch,
+        ),
+    ]
+    .into_iter()
+    .map(|c| (c.id, c))
+    .collect();
+    let jour = d(2026, 3, 10);
+    let l = |id, code, debit, credit| {
+        ligne_de_fixture(id, id, jour, code, VatLineRole::Base, 1, debit, credit)
+    };
+    let lignes = vec![
+        l(1, 1, dec!(0), dec!(10000)),
+        l(2, 2, dec!(0), dec!(2500)),
+        l(3, 1, dec!(500), dec!(0)),
+        l(4, 3, dec!(0), dec!(1000)),
+        l(5, 4, dec!(2000), dec!(0)),
+        l(6, 5, dec!(120), dec!(0)),
+    ];
+    let taux = taux_des_lignes(&lignes, &codes);
+    let mut reglage = reglage_tdfn(2026);
+    reglage.periodicity = periodicite;
+    let au = match periodicite {
+        VatPeriodicity::Quarterly => d(2026, 3, 31),
+        _ => d(2026, 6, 30),
+    };
+    calculer_formulaire(&EntreeFormulaire {
+        reglage,
+        periode: PeriodeCalendaire {
+            numero: 1,
+            du: d(2026, 1, 1),
+            au,
+        },
+        inscriptions: vec![Inscription {
+            id: None,
+            du: d(2010, 1, 1),
+            au: None,
+        }],
+        lignes,
+        codes,
+        taux,
+        historique_des_taux: historique_suisse(),
+        aujourd_hui: d(2026, 12, 1),
+        activites: activites_de_fixture(),
+        taux_nets: taux_nets_de_fixture(2026),
+    })
+}
+
+/// L'en-tête d'une période de 2026 (du 1er janvier à `au`).
+fn entete_2026(au: Date) -> Entete {
+    Entete {
+        du: Date::new(2026, 1, 1).unwrap(),
+        au,
+        ..entete()
+    }
+}
+
+fn simple(r: &VatReturn) -> &SimpleTaxRateMethod {
+    match &r.method {
+        ReportingMethod::SimpleTaxRate(s) => s,
+        ReportingMethod::Effective(_) => panic!("méthode simple attendue"),
+    }
+}
+
+fn generer(
+    r: &VatReturn,
+    rounding: Rounding,
+) -> Result<kesh_vat::Declaration, kesh_vat::Rejection> {
+    kesh_vat::generate(
+        r,
+        &kesh_vat::Options {
+            rounding,
+            business_checks: true,
+        },
+    )
+}
+
+/// AC-20 — la méthode simple : une ligne par activité, les acquisitions, le 415
+/// positif ; aucun `opted` (M21 : le `VatReturn` n'en a pas le champ, et le XML
+/// ne l'écrit pas) ; aucun impôt préalable.
+#[test]
+fn un_formulaire_tdfn_donne_la_methode_simple() {
+    let f = formulaire_tdfn(VatPeriodicity::HalfYearly);
+    assert!(!f.a_un_avertissement_bloquant(), "{:?}", f.warnings);
+    let r = vers_vat_return(&f, &entete_2026(Date::new(2026, 6, 30).unwrap())).unwrap();
+    let s = simple(&r);
+    assert_eq!(s.variant, kesh_vat::SimpleVariant::NetTaxRate);
+    let lignes: Vec<(&str, u32, i64)> = s
+        .supplies_per_activity
+        .iter()
+        .map(|a| {
+            (
+                a.activity_id.as_str(),
+                a.tax_rate.hundredths(),
+                a.turnover.cents(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        lignes,
+        vec![("10001", 620, 950_000), ("10002", 60, 250_000)]
+    );
+    assert_eq!(s.acquisition_tax.len(), 1);
+    assert_eq!(s.acquisition_tax[0].turnover.cents(), 200_000);
+    assert_eq!(s.acquisition_tax[0].tax_rate.hundredths(), 810);
+    assert_eq!(s.input_tax_corrections, Some(Amount::from_cents(12_000)));
+    assert_eq!(r.turnover.total_consideration.cents(), 1_350_000);
+    assert_eq!(
+        r.turnover.supplies_to_foreign_countries.map(|a| a.cents()),
+        Some(100_000)
+    );
+    assert_eq!(
+        r.turnover.reduction_of_consideration.map(|a| a.cents()),
+        Some(50_000)
+    );
+    let fichier = generer(&r, Rounding::Cent).expect("fichier TDFN");
+    assert!(fichier.xml.contains("simpleTaxRateMethod"));
+    assert!(fichier.xml.contains("activityID"));
+    assert!(!fichier.xml.contains("opted"));
+    assert!(!fichier.xml.contains("inputTaxMaterialAndServices"));
+}
+
+/// AC-20 — inventaire de la table : tout chiffre simple de `figures` hors 205,
+/// 289, 299, 500, 510 a son élément ; le 205 a l'élément `opted`, que la
+/// conversion simple n'écrit pas ; tout élément hors de la liste simple est un
+/// impôt préalable.
+#[test]
+fn la_table_des_chiffres_couvre_la_methode_simple() {
+    use kesh_core::accounting::vat_form::{
+        CHIFFRE_DEGREVEMENT_ULTERIEUR, CHIFFRE_OPTION, CHIFFRE_PREALABLE_CHARGES,
+        CHIFFRE_PREALABLE_INVESTISSEMENTS, CHIFFRE_REDUCTION_DEDUCTION,
+        CHIFFRES_DU_FORMULAIRE_SIMPLE,
+    };
+    let dans_la_table: BTreeMap<u16, ElementDuChiffre> = TABLE_DES_CHIFFRES.into_iter().collect();
+    for c in CHIFFRES_DU_FORMULAIRE_SIMPLE {
+        if [
+            CHIFFRE_OPTION,
+            CHIFFRE_DEDUCTIONS,
+            CHIFFRE_CHIFFRE_D_AFFAIRES_IMPOSABLE,
+            CHIFFRE_IMPOT_DU,
+            CHIFFRE_AVOIR,
+        ]
+        .contains(&c)
+        {
+            continue;
+        }
+        assert!(dans_la_table.contains_key(&c), "{c} sans élément");
+    }
+    assert_eq!(dans_la_table[&CHIFFRE_OPTION], ElementDuChiffre::Opted);
+    let hors: BTreeSet<u16> = dans_la_table
+        .keys()
+        .copied()
+        .filter(|c| !CHIFFRES_DU_FORMULAIRE_SIMPLE.contains(c))
+        .collect();
+    assert_eq!(
+        hors,
+        BTreeSet::from([
+            CHIFFRE_PREALABLE_CHARGES,
+            CHIFFRE_PREALABLE_INVESTISSEMENTS,
+            CHIFFRE_DEGREVEMENT_ULTERIEUR,
+            CHIFFRE_REDUCTION_DEDUCTION
+        ])
+    );
+}
+
+/// AC-20 (M18) — une ligne par activité sans taux, dans un formulaire sans
+/// avertissement : invariant rompu, jamais un fichier ni une ligne omise.
+#[test]
+fn une_activite_sans_taux_est_un_invariant_rompu() {
+    let mut f = formulaire_tdfn(VatPeriodicity::HalfYearly);
+    if let Some(a) = f.supplies_per_activity.as_mut() {
+        a[1].rate = None;
+        a[1].tax = None;
+    }
+    let e = entete_2026(Date::new(2026, 6, 30).unwrap());
+    assert!(matches!(
+        vers_vat_return(&f, &e),
+        Err(EchecDeConversion::Invariant(_))
+    ));
+    let mut g = formulaire_tdfn(VatPeriodicity::HalfYearly);
+    if let Some(a) = g.supplies_per_activity.as_mut() {
+        a[0].activity_number = "1234".into();
+    }
+    assert!(matches!(
+        vers_vat_return(&g, &e),
+        Err(EchecDeConversion::Invariant(_))
+    ));
+}
+
+/// AC-21, AC-22 (g) — le 500 du fichier égale le solde arrondi du formulaire,
+/// au centime et aux cinq centimes ; `payableTax = 399 − 479`.
+#[test]
+fn le_500_du_fichier_tdfn_egale_celui_du_formulaire() {
+    for (cinq, rounding) in [(false, Rounding::Cent), (true, Rounding::FiveCentsInFavour)] {
+        let mut f = formulaire_tdfn(VatPeriodicity::HalfYearly);
+        f.round_payable_to_5ct = cinq;
+        let r = vers_vat_return(&f, &entete_2026(Date::new(2026, 6, 30).unwrap())).unwrap();
+        let fichier = generer(&r, rounding).unwrap();
+        let attendu = arrondir_solde(f.totals.payable, cinq).unwrap();
+        assert_eq!(attendu, dec!(886.00));
+        assert_eq!(
+            fichier.payable_tax,
+            en_centimes(attendu).unwrap(),
+            "{rounding:?}"
+        );
+        assert_eq!(f.totals.tax_due - f.totals.input_tax, f.totals.payable);
+        assert!(
+            fichier.xml.contains("<eCH-0217:inputTaxCorrections>120.00"),
+            "{}",
+            fichier.xml
+        );
+    }
+}
+
+/// AC-22 (b) — une période trimestrielle en TDFN porte l'avertissement TVA-0003
+/// (la variante est bien la TDFN : semestre ou année) ; le semestre, non.
+#[test]
+fn la_periode_trimestrielle_tdfn_est_avertie() {
+    let f = formulaire_tdfn(VatPeriodicity::Quarterly);
+    let r = vers_vat_return(&f, &entete_2026(Date::new(2026, 3, 31).unwrap())).unwrap();
+    let fichier = generer(&r, Rounding::Cent).unwrap();
+    assert!(
+        fichier
+            .warnings
+            .iter()
+            .any(|w| w.code == FindingCode::Tva0003)
+    );
+    let f = formulaire_tdfn(VatPeriodicity::HalfYearly);
+    let r = vers_vat_return(&f, &entete_2026(Date::new(2026, 6, 30).unwrap())).unwrap();
+    let fichier = generer(&r, Rounding::Cent).unwrap();
+    assert!(
+        !fichier
+            .warnings
+            .iter()
+            .any(|w| w.code == FindingCode::Tva0003)
+    );
+}
+
+/// AC-22 (f) — 101 lignes par activité : refus de la crate (`max_lines`), jamais
+/// un fichier tronqué ; 100 passent.
+#[test]
+fn au_plus_cent_lignes_par_activite() {
+    use kesh_core::accounting::vat_form::LigneParActivite;
+    for (n, admis) in [(100usize, true), (101, false)] {
+        let mut f = formulaire_tdfn(VatPeriodicity::HalfYearly);
+        f.acquisitions.clear();
+        poser(&mut f, CHIFFRE_CORRECTION_PREALABLE, Decimal::ZERO);
+        f.supplies_per_activity = Some(
+            (0..n)
+                .map(|i| LigneParActivite {
+                    chiffre: 323,
+                    activity_id: i as i64,
+                    activity_number: format!("{:05}", 20_000 + i),
+                    label: String::new(),
+                    rate: Some(dec!(1)),
+                    own_rate: Some(false),
+                    base: dec!(1),
+                    tax: Some(dec!(0.01)),
+                })
+                .collect(),
+        );
+        let total = Decimal::from(n as i64);
+        for (c, v) in [
+            (CHIFFRE_CONTRE_PRESTATIONS, total),
+            (CHIFFRE_EXONEREES, Decimal::ZERO),
+            (CHIFFRE_DIMINUTIONS, Decimal::ZERO),
+            (CHIFFRE_DEDUCTIONS, Decimal::ZERO),
+            (CHIFFRE_CHIFFRE_D_AFFAIRES_IMPOSABLE, total),
+        ] {
+            poser(&mut f, c, v);
+        }
+        let r = vers_vat_return(&f, &entete_2026(Date::new(2026, 6, 30).unwrap())).unwrap();
+        match generer(&r, Rounding::Cent) {
+            Ok(_) => assert!(admis, "{n} lignes acceptées"),
+            Err(rej) => {
+                assert!(!admis, "{n} lignes refusées : {rej}");
+                assert!(rej.errors.iter().any(|e| {
+                    e.code == FindingCode::Form
+                        && e.params
+                            .iter()
+                            .any(|(k, v)| *k == "rule" && v == "max_lines")
+                }));
+            }
+        }
+    }
+}
+
+/// Revue P1, LOW T2-L1 — une période à cheval sur deux années (du 1.7.2025 au
+/// 30.6.2026, comme une concordance d'exercice) : une activité à deux taux nets
+/// donne deux lignes par activité, et le fichier est écrit (deux lignes
+/// `suppliesPerTaxRate` de la même activité à deux taux).
+#[test]
+fn une_periode_a_cheval_sur_deux_annees_donne_deux_lignes_par_taux() {
+    use kesh_core::accounting::vat_form_generateur::entree_tdfn_a_cheval_sur_deux_annees;
+    let f = calculer_formulaire(&entree_tdfn_a_cheval_sur_deux_annees());
+    assert!(!f.a_un_avertissement_bloquant(), "{:?}", f.warnings);
+    let a = f.supplies_per_activity.as_deref().unwrap();
+    assert_eq!(
+        a.iter()
+            .map(|x| (x.rate, x.base, x.tax))
+            .collect::<Vec<_>>(),
+        vec![
+            (Some(dec!(5.9)), dec!(1000), Some(dec!(59))),
+            (Some(dec!(6.2)), dec!(1000), Some(dec!(62)))
+        ]
+    );
+    let e = Entete {
+        du: Date::new(2025, 7, 1).unwrap(),
+        au: Date::new(2026, 6, 30).unwrap(),
+        ..entete()
+    };
+    let r = vers_vat_return(&f, &e).unwrap();
+    assert_eq!(simple(&r).supplies_per_activity.len(), 2);
+    let fichier = generer(&r, Rounding::Cent).expect("fichier écrit");
+    assert_eq!(fichier.payable_tax, Amount::from_cents(12_100));
 }

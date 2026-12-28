@@ -311,6 +311,28 @@ describe('InvoiceForm — case d’autoliquidation (AC-1)', () => {
 		expect((await envoyer(container)).reverseCharge).toBe(true);
 	});
 
+	// Story 86-4b (C-4b-9) — en année TDFN convenue, la case reste affichée et cochable ; l'avis de
+	// méthode n'en dit rien.
+	it('année TDFN : la case reste affichée et cochable, l’avis n’en parle pas (C-4b-9)', async () => {
+		getVatStatusMock.mockResolvedValue({
+			subject: true,
+			reason: null,
+			setting: { method: 'net_tax_rate', consideration: 'agreed' },
+		});
+		const { container } = render(InvoiceForm, {
+			invoice: brouillon({ codeId: null, rate: '8.10', reverseChargeProposed: false }),
+		});
+		await settle();
+		await settle();
+		const avis = container.querySelector('[data-testid="vat-method-notice-sale"]');
+		expect(avis).not.toBeNull();
+		expect(avis!.textContent!.toLowerCase()).not.toContain('autoliquidation');
+		expect(caseRc(container)).not.toBeNull();
+		expect(caseRc(container).disabled).toBe(false);
+		await fireEvent.click(caseRc(container));
+		expect((await envoyer(container)).reverseCharge).toBe(true);
+	});
+
 	it('rechargement après un conflit de version : le choix reprend la valeur du serveur (M16)', async () => {
 		updateInvoiceMock.mockRejectedValueOnce({ code: 'OPTIMISTIC_LOCK_CONFLICT', status: 409, message: 'conflit' });
 		getInvoiceMock.mockResolvedValue(brouillon({ version: 2, reverseCharge: null }));

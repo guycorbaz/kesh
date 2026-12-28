@@ -72,6 +72,8 @@ function permission(amounts: FreezeCause | null, freezes: FreezeCause[]): EditPe
 		amounts: amounts ? { verdict: 'refused', cause: amounts } : PERMIS,
 		vatAttributes: PERMIS,
 		otherAttributes: PERMIS,
+		attachDocument: PERMIS,
+		deleteDocument: PERMIS,
 		freezes
 	};
 }

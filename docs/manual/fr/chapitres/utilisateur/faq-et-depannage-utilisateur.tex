@@ -192,6 +192,7 @@ Pour des frais, des intérêts, un virement interne ou un apport privé, cliquez
 \begin{itemize}
     \item Une règle ne s'affiche que si aucune facture ni aucun décompte de TVA ne correspond. % R022
     \item Kesh ne propose pas non plus de règle quand la référence ou le nom désigne une facture dont le montant diffère de quelques centimes (\S\ref{sec:algorithme-matching}). % R050
+    \item Pour une facture émise ailleurs, Kesh cherche dans le paiement la référence de l'original, ou son numéro en mot entier. À une description près, le numéro compte à moitié~: «~RE-2026118~» pour «~RE-2026118-Exemple~». % R051
     \item Si une proposition est refusée au moment de l'accepter, Kesh dit pourquoi sous \emph{Échecs partiels}. Si la facture a changé entre-temps, rechargez la page. % R023
 \end{itemize}
 

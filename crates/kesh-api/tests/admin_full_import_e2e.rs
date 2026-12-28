@@ -4176,11 +4176,15 @@ async fn ac10_la_sauvegarde_de_la_0_14_0_est_refusee(pool: MySqlPool) {
 /// une de plus de 64 Kio. Jamais régénérée — cf. `generate_fixture_0_28_0`
 /// (`admin_full_export_e2e.rs`).
 ///
-/// ⚠️ **Avenir** : le jour où une release ajoute ou retire une table ou une
-/// colonne, ce test devra basculer en refus (`IMPORT_SCHEMA_MISMATCH` pour une
-/// colonne, `INVALID_BACKUP_STRUCTURE` pour une table), comme
-/// `ac10_la_sauvegarde_de_la_0_14_0_est_refusee`. Seule une décision de Guy
-/// change l'attendu, jamais un ajustement silencieux.
+/// ⚠️ **Avenir** : une table ou une colonne ajoutée depuis garde ce test à
+/// `200` si elle est inscrite à la liste close des absences admises
+/// (`kesh_db::backup::ABSENCES_ADMISES_EPIC_37`) — le cas de
+/// `journal_entry_documents` (Story 41-3), première table neuve depuis la
+/// fixture. Sans cette inscription, ou si une table disparaît, l'archive est
+/// refusée (`IMPORT_SCHEMA_MISMATCH` pour une colonne,
+/// `INVALID_BACKUP_STRUCTURE` pour une table), comme
+/// `ac10_la_sauvegarde_de_la_0_14_0_est_refusee`. Seule une décision du
+/// mainteneur change l'attendu, jamais un ajustement silencieux.
 const FIXTURE_0_28_0: &[u8] = include_bytes!("fixtures/keshbackup-0.28.0-format2.keshbackup");
 
 /// AC3 — la sauvegarde de la 0.28.0 s'importe : 200, nombre de lignes par table
@@ -4230,6 +4234,9 @@ async fn ac3_la_sauvegarde_de_la_0_28_0_s_importe(pool: MySqlPool) {
         );
         assert_eq!(ecrit.len() as u64, piece["byteSize"].as_u64().unwrap());
     }
+    // Story 41-3 (AC5) : l'archive ne porte pas la table des pièces jointes.
+    assert!(manifest["tables"].get("journal_entry_documents").is_none());
+    assert_eq!(nombre_de_pieces(&pool).await, 0, "table des pièces vide");
 }
 
 /// AC3 (négatif sur données) — un octet de la grande pièce altéré dans une
@@ -6284,11 +6291,14 @@ async fn full_import_of_a_0_17_6_backup_takes_the_multi_currency_defaults(pool: 
         }
     }
     assert_eq!(
-        retirees, 32,
+        retirees, 38,
         "les dix colonnes de la 37-1, les trois de la 37-3a (lignes d'écriture), \
-         `vat_rates.jurisdiction` de la 81-1c, les dix-sept des documents codés (85-2) \
-         et la case d'autoliquidation des factures (85-6b1 ; la table des codes \
-         n'existe pas dans cette sauvegarde)"
+         `vat_rates.jurisdiction` de la 81-1c, les dix-sept des documents codés (85-2), \
+         l'origine du PDF des factures (115-1), les quatre de la facture émise \
+         ailleurs (115-3b), \
+         la case d'autoliquidation des factures (85-6b1 ; la table des codes \
+         n'existe pas dans cette sauvegarde) et l'activité d'une ligne d'exportation \
+         (86-3b)"
     );
     let ancienne = rezip_tout(&manifest, &data, &fichiers);
 
@@ -7077,6 +7087,471 @@ async fn full_import_of_a_backup_without_vat_returns_leaves_them_empty(pool: MyS
     assert_eq!(n, 0, "aucun décompte après l'import");
 }
 
+/// Story 86-1a (AC-14.3) — **aller-retour** des activités TVA : deux activités,
+/// trois taux nets et un code d'activité, posés par les dépôts, reviennent
+/// identiques colonne par colonne après l'import (clés étrangères respectées :
+/// ordre inverse de l'inventaire).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn full_import_round_trip_keeps_the_vat_activities(pool: MySqlPool) {
+    use kesh_core::accounting::vat_codes::{MethodSet, VatCodeKind, VatMethod};
+    use kesh_db::entities::{VatActivityFields, VatCodeFields, VatNetRateFields};
+    use kesh_db::repositories::{bank_accounts, vat_activities, vat_codes, vat_net_rates};
+    use rust_decimal::Decimal;
+
+    let app = spawn_app(pool.clone()).await;
+    let ctx = seed_admin(&pool, "Aller-retour 86-1a").await;
+    let c = ctx.company_id;
+    let mut tx = pool.begin().await.unwrap();
+    bank_accounts::acquire_company_sentinel_lock(&mut tx, c)
+        .await
+        .unwrap();
+    let mut ids = Vec::new();
+    for (numero, actif) in [("12345", true), ("T0005", false)] {
+        let a = vat_activities::create_in_tx(
+            &mut tx,
+            c,
+            &VatActivityFields {
+                activity_number: numero.into(),
+                label: format!("Activité {numero}"),
+                active: actif,
+            },
+        )
+        .await
+        .unwrap();
+        ids.push(a.id);
+    }
+    for (a, an, m, r, propre, reference) in [
+        (
+            ids[0],
+            2025,
+            VatMethod::NetTaxRate,
+            Decimal::new(620, 2),
+            true,
+            Some("AFC-1"),
+        ),
+        (
+            ids[0],
+            2026,
+            VatMethod::FlatRate,
+            Decimal::new(21, 1),
+            false,
+            None,
+        ),
+        (
+            ids[1],
+            2025,
+            VatMethod::NetTaxRate,
+            Decimal::new(300, 2),
+            true,
+            None,
+        ),
+    ] {
+        vat_net_rates::upsert_in_tx(
+            &mut tx,
+            c,
+            a,
+            an,
+            &VatNetRateFields {
+                method: m,
+                rate: r,
+                own_rate: propre,
+                granted_on: chrono::NaiveDate::from_ymd_opt(2025, 1, 15),
+                afc_reference: reference.map(str::to_string),
+            },
+            None,
+        )
+        .await
+        .unwrap();
+    }
+    vat_codes::create_in_tx(
+        &mut tx,
+        c,
+        &VatCodeFields {
+            code: "TD".into(),
+            label: "Vente TDFN".into(),
+            kind: VatCodeKind::Sale,
+            form_box: None,
+            rate_category: Some("normal".into()),
+            methods: MethodSet {
+                effective: false,
+                net_tax_rate: true,
+                flat_rate: false,
+            },
+            deductible_pct: Decimal::ONE_HUNDRED,
+            active: true,
+            reverse_charge: false,
+            activity_id: Some(ids[0]),
+        },
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+
+    let tables = ["vat_activities", "vat_net_rates", "vat_codes"];
+    let mut avant = Vec::new();
+    for t in tables {
+        avant.push(lignes_en_texte(&pool, t, &[]).await);
+    }
+    assert_eq!((avant[0].len(), avant[1].len()), (2, 3), "montage");
+    assert!(
+        avant[2]
+            .iter()
+            .any(|l| l.ends_with(&format!("|{}", ids[0]))),
+        "montage : un code porte l'activité ({:?})",
+        avant[2]
+    );
+    let sauvegarde = export_backup(&app, &ctx.jwt).await;
+    let resp = post_import(&app, &ctx.jwt, sauvegarde).await;
+    assert_eq!(resp.status(), 200, "{}", resp.text().await.unwrap());
+    for (t, a) in tables.iter().zip(&avant) {
+        assert_eq!(
+            &lignes_en_texte(&pool, t, &[]).await,
+            a,
+            "{t} identique après l'import"
+        );
+    }
+}
+
+/// Story 86-1a (AC-14.2) — une sauvegarde **antérieure** à la migration
+/// `20261218000001`, sans les deux tables des activités ni la colonne
+/// `vat_codes.activity_id` (simulée : retirées du manifeste et des données), se
+/// réimporte : 200, tables vides, codes sans activité — même si la base en
+/// portait avant l'import.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn full_import_of_a_backup_without_vat_activities_leaves_them_empty(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    let ctx = seed_admin(&pool, "Sans activités 86-1a").await;
+    let c = ctx.company_id;
+    sqlx::query(
+        "INSERT INTO vat_codes (company_id, code, label, kind, rate_category, valid_effective) \
+         VALUES (?, 'V', 'Vente', 'sale', 'normal', TRUE)",
+    )
+    .bind(c)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let backup = export_backup(&app, &ctx.jwt).await;
+    let (mut manifest, mut data, fichiers) = ouvrir_tout(&backup);
+    for table in ["vat_activities", "vat_net_rates"] {
+        assert!(manifest["tables"].get(table).is_some(), "montage : {table}");
+        manifest["tables"].as_object_mut().unwrap().remove(table);
+        data.remove(table);
+    }
+    recrire_table(&mut manifest, &mut data, "vat_codes", |o| {
+        assert!(
+            o.remove("activity_id").is_some(),
+            "montage : vat_codes.activity_id"
+        );
+    });
+    strip_column(&mut manifest, "vat_codes", "activity_id");
+    let ancienne = rezip_tout(&manifest, &data, &fichiers);
+
+    // La base porte une activité, un taux et un code rattaché avant l'import.
+    let a = sqlx::query(
+        "INSERT INTO vat_activities (company_id, activity_number, label) VALUES (?, '12345', 'x')",
+    )
+    .bind(c)
+    .execute(&pool)
+    .await
+    .unwrap()
+    .last_insert_id();
+    sqlx::query(
+        "INSERT INTO vat_net_rates (company_id, activity_id, year, method, rate) \
+         VALUES (?, ?, 2025, 'net_tax_rate', 6.2)",
+    )
+    .bind(c)
+    .bind(a)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query("UPDATE vat_codes SET activity_id = ?")
+        .bind(a)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let resp = post_import(&app, &ctx.jwt, ancienne).await;
+    assert_eq!(resp.status(), 200, "{}", resp.text().await.unwrap());
+    let n: i64 = sqlx::query_scalar(
+        "SELECT (SELECT COUNT(*) FROM vat_activities) + (SELECT COUNT(*) FROM vat_net_rates)",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(n, 0, "aucune activité ni aucun taux après l'import");
+    let codes = valeurs_colonne(&pool, "vat_codes", "activity_id").await;
+    assert!(!codes.is_empty(), "import : vat_codes porte une ligne");
+    assert!(
+        codes.iter().all(|v| v == "<NULL>"),
+        "codes sans activité : {codes:?}"
+    );
+}
+
+/// Story 86-3b (AC-9) — pose, en SQL, une activité et une écriture dont la ligne
+/// `base` d'un code de vente porte cette activité ; rend l'activité.
+async fn poser_une_exportation_rattachee(pool: &MySqlPool, biz: &Business) -> i64 {
+    let c = biz.ctx.company_id;
+    let activite: i64 = sqlx::query_scalar(
+        "INSERT INTO vat_activities (company_id, activity_number, label) \
+         VALUES (?, '12345', 'Activité') RETURNING id",
+    )
+    .bind(c)
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    let code: i64 = sqlx::query_scalar(
+        "INSERT INTO vat_codes (company_id, code, label, kind, form_box, valid_effective) \
+         VALUES (?, 'EXP', 'Exportation', 'sale', 220, TRUE) RETURNING id",
+    )
+    .bind(c)
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    let fy: i64 = sqlx::query_scalar("SELECT id FROM fiscal_years WHERE company_id = ? LIMIT 1")
+        .bind(c)
+        .fetch_one(pool)
+        .await
+        .unwrap();
+    let entry: i64 = sqlx::query_scalar(
+        "INSERT INTO journal_entries (company_id, fiscal_year_id, entry_number, entry_date, \
+         journal, description) VALUES (?, ?, 9101, '2026-03-02', 'OD', 'Exportation') \
+         RETURNING id",
+    )
+    .bind(c)
+    .bind(fy)
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    for (ordre, compte, debit, credit, base) in [
+        (1, biz.accounts["1100"], "100.00", "0", false),
+        (2, biz.accounts["3200"], "0", "100.00", true),
+    ] {
+        sqlx::query(
+            "INSERT INTO journal_entry_lines (entry_id, account_id, line_order, debit, credit, \
+             vat_code_id, vat_role, vat_group, vat_activity_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        )
+        .bind(entry)
+        .bind(compte)
+        .bind(ordre)
+        .bind(debit)
+        .bind(credit)
+        .bind(base.then_some(code))
+        .bind(base.then_some("base"))
+        .bind(base.then_some(1i16))
+        .bind(base.then_some(activite))
+        .execute(pool)
+        .await
+        .unwrap();
+    }
+    activite
+}
+
+/// Story 86-3b (AC-9) — l'aller-retour d'une sauvegarde neuve garde l'activité
+/// d'une ligne d'exportation ; une sauvegarde **antérieure** à la migration
+/// `20261218000002` (simulée : colonne retirée du manifeste et des données) se
+/// réimporte, ses lignes non ventilées (`NULL`), grâce à l'absence admise.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn full_import_keeps_the_activity_of_an_export_line_and_takes_an_older_backup(
+    pool: MySqlPool,
+) {
+    let app = spawn_app(pool.clone()).await;
+    let biz = seed_business(&pool, "Exportation 86-3b").await;
+    let activite = poser_une_exportation_rattachee(&pool, &biz).await;
+    let avant = valeurs_colonne(&pool, "journal_entry_lines", "vat_activity_id").await;
+    assert!(
+        avant.contains(&activite.to_string()),
+        "montage : une ligne porte l'activité ({avant:?})"
+    );
+    let backup = export_backup(&app, &biz.ctx.jwt).await;
+    let resp = post_import(&app, &biz.ctx.jwt, backup.clone()).await;
+    assert_eq!(resp.status(), 200, "{}", resp.text().await.unwrap());
+    assert_eq!(
+        valeurs_colonne(&pool, "journal_entry_lines", "vat_activity_id").await,
+        avant,
+        "relu à l'identique"
+    );
+
+    // Sauvegarde antérieure : la colonne retirée ; l'absence admise la rend
+    // importable.
+    assert!(
+        kesh_db::backup::ABSENCES_ADMISES_EPIC_37
+            .iter()
+            .any(|e| matches!(
+                e.absence,
+                kesh_db::backup::Absence::Colonne("journal_entry_lines", "vat_activity_id")
+            )),
+        "journal_entry_lines.vat_activity_id figure aux absences admises"
+    );
+    let (mut manifest, mut data, fichiers) = ouvrir_tout(&backup);
+    recrire_table(&mut manifest, &mut data, "journal_entry_lines", |o| {
+        assert!(
+            o.remove("vat_activity_id").is_some(),
+            "montage : journal_entry_lines.vat_activity_id"
+        );
+    });
+    strip_column(&mut manifest, "journal_entry_lines", "vat_activity_id");
+    let ancienne = rezip_tout(&manifest, &data, &fichiers);
+    let resp = post_import(&app, &biz.ctx.jwt, ancienne).await;
+    assert_eq!(resp.status(), 200, "{}", resp.text().await.unwrap());
+    let apres = valeurs_colonne(&pool, "journal_entry_lines", "vat_activity_id").await;
+    assert!(!apres.is_empty(), "les lignes sont importées");
+    assert!(
+        apres.iter().all(|v| v == "<NULL>"),
+        "lignes non ventilées : {apres:?}"
+    );
+}
+
+/// Nombre de pièces jointes aux écritures en base.
+async fn nombre_de_pieces(pool: &MySqlPool) -> i64 {
+    sqlx::query_scalar("SELECT COUNT(*) FROM journal_entry_documents")
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+/// Une pièce fictive : ligne en base et fichier dans `docs`. `ecriture` à `None`
+/// donne une pièce à rattacher, avec son contexte.
+async fn piece_jointe(
+    pool: &MySqlPool,
+    ctx: &Ctx,
+    docs: &Path,
+    ecriture: Option<i64>,
+    contenu: &[u8],
+    ext: &str,
+) -> String {
+    let h = sha256_hex(contenu);
+    let chemin = format!("{h}.{ext}");
+    std::fs::write(docs.join(&chemin), contenu).unwrap();
+    let ancienne = ecriture.is_none();
+    sqlx::query(
+        "INSERT INTO journal_entry_documents (company_id, journal_entry_id, storage_path, \
+         original_filename, size_bytes, sha256, uploaded_at, uploaded_by, former_entry_number, \
+         former_entry_date, former_entry_description) \
+         VALUES (?, ?, ?, ?, ?, ?, '2026-03-11 08:00:00.123', ?, ?, ?, ?)",
+    )
+    .bind(ctx.company_id)
+    .bind(ecriture)
+    .bind(&chemin)
+    .bind(format!("pièce fictive.{ext}"))
+    .bind(contenu.len() as i64)
+    .bind(&h)
+    .bind(ctx.user_id)
+    .bind(ancienne.then_some(12_i64))
+    .bind(ancienne.then_some("2026-02-28"))
+    .bind(ancienne.then_some("Écriture disparue"))
+    .execute(pool)
+    .await
+    .unwrap();
+    chemin
+}
+
+/// Une écriture fictive d'une société de test, avec son exercice.
+async fn ecriture_fictive(pool: &MySqlPool, company_id: i64) -> i64 {
+    let fy = sqlx::query(
+        "INSERT INTO fiscal_years (company_id, name, start_date, end_date, status) \
+         VALUES (?, 'Exercice 2026', '2026-01-01', '2026-12-31', 'Open')",
+    )
+    .bind(company_id)
+    .execute(pool)
+    .await
+    .unwrap()
+    .last_insert_id();
+    sqlx::query(
+        "INSERT INTO journal_entries (company_id, fiscal_year_id, entry_number, entry_date, \
+         journal, description) VALUES (?, ?, 1, '2026-03-10', 'OD', 'Écriture fictive')",
+    )
+    .bind(company_id)
+    .bind(fy)
+    .execute(pool)
+    .await
+    .unwrap()
+    .last_insert_id() as i64
+}
+
+/// Story 41-3 (AC4) — **aller-retour** des pièces jointes aux écritures : une
+/// pièce jointe en `.pdf` et une à rattacher en `.bin`. Les lignes et les deux
+/// fichiers retirés avant l'import, tout revient, à l'octet près. Tue M7
+/// (l'entrée de `FILE_REFERENCES` retirée : les fichiers ne partiraient pas).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn full_import_round_trip_keeps_the_entry_documents(pool: MySqlPool) {
+    let docs = pieces::dossier();
+    let backup_dir = pieces::dossier();
+    let app = spawn_app_with(pool.clone(), config_docs(docs.path(), backup_dir.path())).await;
+    let ctx = seed_admin(&pool, "Aller-retour 41-3").await;
+    let entry = ecriture_fictive(&pool, ctx.company_id).await;
+    let pdf = b"%PDF-1.4\n% recu fictif 41-3\n%%EOF\n".to_vec();
+    let bin = vec![0u8, 1, 2, 0xff, 0xfe, b'k'];
+    let fichiers = [
+        (
+            piece_jointe(&pool, &ctx, docs.path(), Some(entry), &pdf, "pdf").await,
+            pdf,
+        ),
+        (
+            piece_jointe(&pool, &ctx, docs.path(), None, &bin, "bin").await,
+            bin,
+        ),
+    ];
+    let avant = lignes_en_texte(&pool, "journal_entry_documents", &[]).await;
+    assert_eq!(avant.len(), 2, "montage");
+    let sauvegarde = export_backup(&app, &ctx.jwt).await;
+    let (manifest, _, _) = ouvrir_tout(&sauvegarde);
+    assert_eq!(manifest["formatVersion"], 2);
+
+    sqlx::query("DELETE FROM journal_entry_documents")
+        .execute(&pool)
+        .await
+        .unwrap();
+    for (chemin, _) in &fichiers {
+        std::fs::remove_file(docs.path().join(chemin)).unwrap();
+    }
+    let resp = post_import(&app, &ctx.jwt, sauvegarde).await;
+    assert_eq!(resp.status(), 200, "{}", resp.text().await.unwrap());
+    let body: Value = resp.json().await.unwrap();
+    assert_eq!(body["filesRestored"], 2, "{body}");
+    assert_eq!(body["filesMissing"], 0, "{body}");
+    assert_eq!(
+        lignes_en_texte(&pool, "journal_entry_documents", &[]).await,
+        avant
+    );
+    for (chemin, contenu) in &fichiers {
+        assert_eq!(
+            &std::fs::read(docs.path().join(chemin)).expect("pièce restaurée"),
+            contenu,
+            "{chemin}"
+        );
+    }
+}
+
+/// Story 41-3 (AC5) — une sauvegarde **antérieure** à la migration
+/// `20261225000001`, sans la table (simulée : retirée du manifeste et des
+/// données), se réimporte : 200, table vide, alors que la base portait une pièce.
+/// Tue M8 (l'inscription à `ABSENCES_ADMISES_EPIC_37` retirée : 400).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn full_import_of_a_backup_without_entry_documents_leaves_them_empty(pool: MySqlPool) {
+    let docs = pieces::dossier();
+    let backup_dir = pieces::dossier();
+    let app = spawn_app_with(pool.clone(), config_docs(docs.path(), backup_dir.path())).await;
+    let ctx = seed_admin(&pool, "Sans pièces 41-3").await;
+    let backup = export_backup(&app, &ctx.jwt).await;
+    let (mut manifest, mut data, fichiers) = ouvrir_tout(&backup);
+    let table = "journal_entry_documents";
+    assert!(manifest["tables"].get(table).is_some(), "montage : {table}");
+    manifest["tables"].as_object_mut().unwrap().remove(table);
+    data.remove(table);
+    let ancienne = rezip_tout(&manifest, &data, &fichiers);
+
+    let entry = ecriture_fictive(&pool, ctx.company_id).await;
+    piece_jointe(&pool, &ctx, docs.path(), Some(entry), b"recu fictif", "pdf").await;
+    assert_eq!(nombre_de_pieces(&pool).await, 1, "montage");
+    let resp = post_import(&app, &ctx.jwt, ancienne).await;
+    assert_eq!(resp.status(), 200, "{}", resp.text().await.unwrap());
+    assert_eq!(
+        nombre_de_pieces(&pool).await,
+        0,
+        "aucune pièce après l'import"
+    );
+}
+
 /// Story tva4b-1 (AC-3) — une sauvegarde **antérieure** à la migration
 /// `20261215000001` (simulée : `vat_returns` sans `payment_entry_id`, sans la
 /// table `vat_return_settlement_cancellations`) se réimporte : 200, les
@@ -7512,6 +7987,171 @@ async fn import_sauvegarde_sans_colonnes_autoliquidation(pool: MySqlPool) {
             "import : {table}.{colonne} prend son défaut {defaut}, reçu {lues:?}"
         );
     }
+}
+
+/// Story 115-1 (#1609) — un PDF d'origine fait l'aller-retour : la ligne et le
+/// fichier retirés avant l'import, l'origine et les octets reviennent. Une
+/// sauvegarde de la version précédente (simulée : sans la colonne) se réimporte,
+/// toutes ses factures à l'origine `kesh`.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn import_sauvegarde_avec_et_sans_origine_du_pdf(pool: MySqlPool) {
+    let docs = pieces::dossier();
+    let backup_dir = pieces::dossier();
+    let app = spawn_app_with(pool.clone(), config_docs(docs.path(), backup_dir.path())).await;
+    let biz = seed_business(&pool, "PDF d'origine 115-1").await;
+    let id = validated_invoice(&pool, &biz).await;
+    let original = b"%PDF-1.4\n% facture fictive 115-1\n%%EOF\n";
+    let chemin = format!("{}.pdf", sha256_hex(original));
+    let fichier = docs.path().join(&chemin);
+    std::fs::write(&fichier, original).unwrap();
+    let mut tx = pool.begin().await.unwrap();
+    invoices::set_original_pdf_in_tx(
+        &mut tx,
+        biz.ctx.company_id,
+        id,
+        &invoices::FrozenPdf {
+            storage_path: chemin.clone(),
+            sha256: sha256_hex(original),
+            language: "FR".into(),
+        },
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    let origines = || valeurs_colonne(&pool, "invoices", "pdf_origin");
+    assert_eq!(origines().await, ["external"], "montage");
+    let backup = export_backup(&app, &biz.ctx.jwt).await;
+
+    sqlx::query(
+        "UPDATE invoices SET pdf_origin = 'kesh', pdf_storage_path = NULL, pdf_sha256 = NULL, \
+         pdf_frozen_at = NULL, pdf_language = NULL",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    std::fs::remove_file(&fichier).unwrap();
+    let resp = post_import(&app, &biz.ctx.jwt, backup.clone()).await;
+    assert_eq!(resp.status(), 200, "{}", resp.text().await.unwrap());
+    assert_eq!(origines().await, ["external"]);
+    assert_eq!(
+        valeurs_colonne(&pool, "invoices", "pdf_storage_path").await,
+        [chemin]
+    );
+    assert_eq!(std::fs::read(&fichier).unwrap(), original);
+
+    let (mut manifest, mut data, fichiers) = ouvrir_tout(&backup);
+    recrire_table(&mut manifest, &mut data, "invoices", |o| {
+        assert!(o.remove("pdf_origin").is_some(), "montage");
+    });
+    strip_column(&mut manifest, "invoices", "pdf_origin");
+    let ancienne = rezip_tout(&manifest, &data, &fichiers);
+    let resp = post_import(&app, &biz.ctx.jwt, ancienne).await;
+    assert_eq!(resp.status(), 200, "{}", resp.text().await.unwrap());
+    assert_eq!(origines().await, ["kesh"]);
+}
+
+/// Story 115-3b (#1609) — les quatre colonnes d'une facture émise ailleurs font
+/// l'aller-retour ; une sauvegarde de la version précédente (simulée : sans elles) se
+/// réimporte, toutes à `NULL`.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn import_sauvegarde_avec_et_sans_original_externe(pool: MySqlPool) {
+    const COLONNES: [(&str, &str); 4] = [
+        ("external_total", "108.1000"),
+        ("external_vat_total", "8.1000"),
+        ("external_payment_reference", "RF18539007547034"),
+        (
+            "external_request_sha256",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        ),
+    ];
+    let app = spawn_app(pool.clone()).await;
+    let biz = seed_business(&pool, "Facture émise ailleurs 115-3b").await;
+    let id = validated_invoice(&pool, &biz).await;
+    let sets: Vec<String> = COLONNES
+        .iter()
+        .map(|(c, v)| format!("{c} = '{v}'"))
+        .collect();
+    sqlx::query(&format!(
+        "UPDATE invoices SET pdf_origin = 'external', {} WHERE id = ?",
+        sets.join(", ")
+    ))
+    .bind(id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let backup = export_backup(&app, &biz.ctx.jwt).await;
+    let resp = post_import(&app, &biz.ctx.jwt, backup.clone()).await;
+    assert_eq!(resp.status(), 200, "{}", resp.text().await.unwrap());
+    for (colonne, valeur) in COLONNES {
+        let lues = valeurs_colonne(&pool, "invoices", colonne).await;
+        assert_eq!(lues, [valeur], "aller-retour : {colonne}");
+    }
+
+    let (mut manifest, mut data, fichiers) = ouvrir_tout(&backup);
+    recrire_table(&mut manifest, &mut data, "invoices", |o| {
+        for (colonne, _) in COLONNES {
+            assert!(o.remove(colonne).is_some(), "montage : {colonne}");
+        }
+    });
+    for (colonne, _) in COLONNES {
+        strip_column(&mut manifest, "invoices", colonne);
+    }
+    let ancienne = rezip_tout(&manifest, &data, &fichiers);
+    let resp = post_import(&app, &biz.ctx.jwt, ancienne).await;
+    assert_eq!(resp.status(), 200, "{}", resp.text().await.unwrap());
+    for (colonne, _) in COLONNES {
+        let lues = valeurs_colonne(&pool, "invoices", colonne).await;
+        assert_eq!(lues, ["<NULL>"], "import : {colonne}");
+    }
+}
+
+/// Story 115-1, amendement P-1 — un PDF remplacé suit la sauvegarde : la pièce et
+/// son fichier disparus, l'import les rend, et elle se télécharge.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn import_rend_le_pdf_remplace_d_une_facture(pool: MySqlPool) {
+    let docs = pieces::dossier();
+    let backup_dir = pieces::dossier();
+    let app = spawn_app_with(pool.clone(), config_docs(docs.path(), backup_dir.path())).await;
+    let biz = seed_business(&pool, "PDF remplacé 115-1").await;
+    let id = validated_invoice(&pool, &biz).await;
+    let ancien = b"%PDF-1.4\n% facture fictive 115-1\n%%EOF\n".to_vec();
+    let mut piece = 0;
+    for octets in [
+        ancien.clone(),
+        b"%PDF-1.4\n% le bon fichier\n%%EOF\n".to_vec(),
+    ] {
+        let part = reqwest::multipart::Part::bytes(octets).file_name("facture.pdf");
+        let resp = app
+            .client
+            .put(app.url(&format!("/api/v1/invoices/{id}/original-pdf?replace=true")))
+            .bearer_auth(&biz.ctx.jwt)
+            .multipart(reqwest::multipart::Form::new().part("file", part))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), 200, "{}", resp.text().await.unwrap());
+        let b: Value = resp.json().await.unwrap();
+        piece = b["replacedDocumentId"].as_i64().unwrap_or(0);
+    }
+    assert!(piece > 0, "montage : une pièce");
+    let backup = export_backup(&app, &biz.ctx.jwt).await;
+
+    sqlx::query("DELETE FROM journal_entry_documents")
+        .execute(&pool)
+        .await
+        .unwrap();
+    std::fs::remove_file(docs.path().join(format!("{}.pdf", sha256_hex(&ancien)))).unwrap();
+    let resp = post_import(&app, &biz.ctx.jwt, backup).await;
+    assert_eq!(resp.status(), 200, "{}", resp.text().await.unwrap());
+    let resp = app
+        .client
+        .get(app.url(&format!("/api/v1/journal-entry-documents/{piece}")))
+        .bearer_auth(&biz.ctx.jwt)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 200);
+    assert_eq!(resp.bytes().await.unwrap().to_vec(), ancien);
 }
 
 /// Story tva1-3 (AC-14) — une sauvegarde **antérieure**, sans les deux tables
@@ -9307,6 +9947,117 @@ async fn full_import_round_trip_keeps_the_settlement_in_concordance_and_document
         docs_avant
     );
     assert_eq!(lire(telechargement).await, (200, contenu));
+}
+
+/// Story 87-5a (AC-3, T-30) — **aller-retour** des acomptes : deux acomptes,
+/// l'un payé (écriture de paiement et transaction rapprochée qui la pointe),
+/// l'autre avec note et référence ; tout revient identique, colonne par
+/// colonne.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn full_import_round_trip_keeps_the_vat_instalments(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    let ctx = seed_admin(&pool, "Aller-retour 87-5a").await;
+    let (c, u) = (ctx.company_id, ctx.user_id);
+    let inserer = |sql: String| {
+        let pool = pool.clone();
+        async move {
+            sqlx::query(&sql)
+                .execute(&pool)
+                .await
+                .unwrap()
+                .last_insert_id() as i64
+        }
+    };
+    let fy = inserer(format!(
+        "INSERT INTO fiscal_years (company_id, name, start_date, end_date) \
+         VALUES ({c}, 'Exercice 2027', '2027-01-01', '2027-12-31')"
+    ))
+    .await;
+    let entry = inserer(format!(
+        "INSERT INTO journal_entries (company_id, fiscal_year_id, entry_number, entry_date, \
+         journal, description) VALUES ({c}, {fy}, 1, '2027-01-20', 'Banque', \
+         'Acompte TVA 2026 n° 1')"
+    ))
+    .await;
+    let bank = inserer(format!(
+        "INSERT INTO bank_accounts (company_id, bank_name, iban) \
+         VALUES ({c}, 'Banque fictive', 'CH9300762011623852957')"
+    ))
+    .await;
+    let import = inserer(format!(
+        "INSERT INTO bank_imports (company_id, bank_account_id, filename, file_hash, \
+         source_format, period_from, period_to, imported_by_user_id) VALUES ({c}, {bank}, \
+         'test.xml', REPEAT('e', 64), 'camt053', '2027-01-20', '2027-01-20', {u})"
+    ))
+    .await;
+    inserer(format!(
+        "INSERT INTO bank_transactions (company_id, import_id, bank_account_id, booking_date, \
+         value_date, amount, currency, reference, details, counterparty_name, status, \
+         matched_entry_id) VALUES ({c}, {import}, {bank}, '2027-01-20', '2027-01-20', \
+         -1500.00, 'CHF', 'RF18539007547034', 'Acompte', 'Administration fiscale', \
+         'reconciled', {entry})"
+    ))
+    .await;
+    inserer(format!(
+        "INSERT INTO vat_instalments (company_id, year, sequence, due_date, amount, \
+         rf_reference, payment_entry_id, note, version, created_at, created_by) VALUES \
+         ({c}, 2026, 1, '2026-05-30', 1500.0000, 'RF18539007547034', {entry}, NULL, 1, \
+         '2026-04-02 08:00:00.123', {u}), \
+         ({c}, 2026, 2, '2026-08-30', 1500.0000, NULL, NULL, 'Facture reçue le 2 juillet', 0, \
+         '2026-07-02 08:00:00', {u})"
+    ))
+    .await;
+    let avant = lignes_en_texte(&pool, "vat_instalments", &[]).await;
+    assert_eq!(avant.len(), 2, "montage");
+    let sauvegarde = export_backup(&app, &ctx.jwt).await;
+    sqlx::query("DELETE FROM vat_instalments")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let resp = post_import(&app, &ctx.jwt, sauvegarde).await;
+    assert_eq!(resp.status(), 200, "{}", resp.text().await.unwrap());
+    assert_eq!(
+        lignes_en_texte(&pool, "vat_instalments", &[]).await,
+        avant,
+        "vat_instalments identique après l'import"
+    );
+}
+
+/// Story 87-5a (AC-3, T-30) — une sauvegarde **antérieure** à la migration
+/// `20261219000001` (simulée : la table retirée du manifeste et des données)
+/// se réimporte : 200, aucun acompte, même si la base en portait.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn full_import_of_a_backup_without_vat_instalments_leaves_it_empty(pool: MySqlPool) {
+    let app = spawn_app(pool.clone()).await;
+    let ctx = seed_admin(&pool, "Sans acomptes 87-5a").await;
+    let backup = export_backup(&app, &ctx.jwt).await;
+    let (mut manifest, mut data, fichiers) = ouvrir_tout(&backup);
+    assert!(
+        manifest["tables"].get("vat_instalments").is_some(),
+        "montage"
+    );
+    manifest["tables"]
+        .as_object_mut()
+        .unwrap()
+        .remove("vat_instalments");
+    data.remove("vat_instalments");
+    let ancienne = rezip_tout(&manifest, &data, &fichiers);
+    sqlx::query(
+        "INSERT INTO vat_instalments (company_id, year, sequence, due_date, amount, created_by) \
+         VALUES (?, 2026, 1, '2026-05-30', 1500, ?)",
+    )
+    .bind(ctx.company_id)
+    .bind(ctx.user_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let resp = post_import(&app, &ctx.jwt, ancienne).await;
+    assert_eq!(resp.status(), 200, "{}", resp.text().await.unwrap());
+    let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM vat_instalments")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(n, 0, "aucun acompte après l'import");
 }
 
 // ============================================================

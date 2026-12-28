@@ -47,6 +47,19 @@ const EMPLOIS: Record<string, number> = {
 	'routes/(app)/reconciliation/+page.svelte': 1,
 	'routes/(app)/bank-import/+page.svelte': 2,
 	'routes/(app)/settings/+page.svelte': 1,
+	// Story 87-3b : le panneau de transition TVA — refus du geste (gardé jusqu'à fermeture), lecture en
+	// erreur, réponse illisible ; ton `attention` (revue P1, L-3) : transition qui ne correspond plus aux
+	// réglages, blocages, années antérieures non passées (information) ; le signal de la concordance des différés.
+	'lib/features/vat-mode-transition/VatModeTransitionPanel.svelte': 6,
+	'lib/features/vat-form/VatDeferredConcordance.svelte': 1,
+	// Story 87-7a (AC-8) : la facture a bougé depuis la transition (ton `attention`).
+	'lib/features/journal-entries/SettledTransitionNotice.svelte': 1,
+	// Story 41-5 (#235) : la liste des pièces, le bandeau « Pièces à rattacher », le dialogue (recherche, refus).
+	'lib/features/journal-entries/EntryPieces.svelte': 1,
+	'lib/features/journal-entries/UnattachedPieces.svelte': 1,
+	'lib/features/journal-entries/AttachPieceDialog.svelte': 2,
+	// Story 115-4 (#1609) : une correction détache le PDF d'origine (ton `attention`).
+	'lib/features/invoices/ExternalInvoiceDraft.svelte': 1,
 };
 
 function fichiersSvelte(dir: string): string[] {

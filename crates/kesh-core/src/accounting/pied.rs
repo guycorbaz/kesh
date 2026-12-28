@@ -240,7 +240,8 @@ const CENTIME: Decimal = dec!(0.01);
 /// Répartit `total` entre des parts au **plus fort reste**, au centime (AC-4,
 /// C-3-13) — **une seule fonction pour toute la TVA des documents** : le pied
 /// (codes d'un taux), la story 88-3a (TVA extraite d'un prix TTC) et la story
-/// 86-4a (`ventiler_tva_comprise`) la réemploient.
+/// 86-4a (répartition d'un solde entre les codes d'une vente en TDFN, au
+/// prorata TVA comprise) la réemploient.
 ///
 /// L'appelant fournit les **parts exactes** (non arrondies ; la fonction ne
 /// divise pas). Chaque part est d'abord tronquée au centime (vers zéro) ; l'écart

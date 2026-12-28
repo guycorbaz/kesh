@@ -701,6 +701,20 @@ const SUFFIXES = ['Label', 'Text', 'Display'];
 // **243** (Story 85-7a, revue de code P2, registre C-0-17, 2026-12-13) : 242 + 1 (`absentFormBoxLabel` de
 // `vat-codes-labels.ts`, le chiffre absent d'un code — « aucun chiffre » pour un achat, « déduit du
 // taux » sinon —, conforme : `i18nMsg`), `conforme` **216**, relevés par la garde (« expected 243 to be 242 »).
+// **245** (Story 86-2, 2026-12-19) : 243 + 2 (`refusalText` et `warningText` de
+// `vat-activities/vat-activities-labels.ts`, conformes : `i18nMsg`), `conforme` **218** ; le champ
+// `fLabel` de la section, une troisième candidate écartée relevée par la garde (« expected 246 to be
+// 243 »), est renommé `fLibelle` (variable d'état, non une fonction de libellé).
+// **250** (reprise de l'Epic 85 dans epic/tva-7-recu, après l'Epic 104) : les deux côtés
+// gardés ; `conforme` **223**, `ecartee` **27**, relevés par la garde (« expected 250 to be 0 »).
+// **255** (Story 87-4, 2026-12-17) : 250 + 5 déclarations de `vat-calendar-labels.ts`
+// (`vatDeadlineStatusLabel`, `vatCorrectionStatusLabel`, `vatTurnoverBasisLabel`,
+// `vatInstalmentShareLabel`, `vatInstalmentExpectedLabel`), toutes conformes (`i18nMsg`, valeur
+// inconnue brute) ; `conforme` **228**, `ecartee` **27**, relevés par la garde (« expected 255 to be 250 »).
+// **257** (Story 87-5b, 2026-12-19) : 255 + 2 déclarations — `vatInstalmentRefLabel`
+// (`vat-instalments-labels.ts`) et `vatPaymentEntryLinkLabel` (`vat-returns-labels.ts`, la clé du lien
+// vers l'écriture de paiement, réemployée par l'écran des acomptes), toutes deux conformes
+// (`i18nMsg`) ; `conforme` **230**, `ecartee` **27**, relevés par la garde (« expected 257 to be 255 »).
 // Reprise de main (v0.27.0) dans epic/tva-5-documents (2026-12-18) : les deux côtés gardés ; 260 + 1 (85-7a) = **261**, `conforme` **235**, `ecartee` **26**, relevés par la garde.
 // Story 119-4 (revue P1) : 261 + 1 (`rereadErrorText` de la page des lots, conforme : `i18nMsg`) = **262**, `conforme` **236**,
 // relevés par la garde (« expected 262 to be 261 »).
@@ -709,7 +723,35 @@ const SUFFIXES = ['Label', 'Text', 'Display'];
 // Story 119-2 (#1004) : 261 + 1 (`bankStoredLoadErrorText` de `routes/onboarding/+page.svelte`, par le
 // relais `msg` de `i18nMsg`, aucun littéral rendu) = **262**, `conforme` **236**, relevés par la garde.
 // Fusion de la 119-2 dans la réunion du lot 2 de l’Epic 119 : les deux côtés gardés ; **264**, `conforme` **238**, confirmés par la garde.
-const CANDIDATES_ATTENDUES = 264;
+// Reprise de l'Epic 85 repris (v0.27.0) dans epic/tva-6-tdfn : les deux côtés gardés ; 263 (261 + 2 de 86-2), `conforme` **237**, `ecartee` **26**, relevés par la garde.
+// Story 86-3 : 264 (263 + 1 : `vatActivityWarningText` de `vat-activities-labels.ts`, conforme : `i18nMsg`), `conforme` **238**, relevés par la garde.
+// Story 86-5b : 267 (264 + 3 : `vatFormRateColumnLabels`, `vatFormBoxLabelFor` et
+// `vatFormActivityLineLabel` de `vat-form-labels.ts`, conformes : `i18nMsg`), `conforme` **241**,
+// relevés par la garde (« expected 267 to be 264 »).
+// Story 86-9 : 268 (267 + 1 : `lineNotServedText` de `line-not-served.ts`, conforme : `i18nMsg`), `conforme` **242**, relevés par la garde.
+// Story 86-9 (C-9-20) : 269 (268 + 1 : `lineNotServedAtEntryText` de `line-not-served.ts`, conforme : `i18nMsg`), `conforme` **243**, relevés par la garde.
+// Reprise de l'Epic 85 finale (32c3fe515) dans epic/tva-7-recu : les deux côtés gardés ; 261 + 7 (87-4, 87-5b) = **268**, `conforme` **242**, `ecartee` **26**, relevés par la garde.
+// Story 87-3b : 268 + 7 déclarations de `vat-mode-transition-labels.ts` (`inconnu`, `directionLabel`,
+// `reasonLabel`, `pieceKindLabel`, `ignoredReasonLabel`, `lineRoleLabel`, `blockerLabel`), toutes
+// conformes (`i18nMsg`) = **275**, `conforme` **249**, `ecartee` **26**, relevés par la garde (« expected 275 to be 268 »).
+// Revue P1 de 87-3b : + `ecritureLabel` (`VatDeferredConcordance.svelte`, conforme) = **276**, `conforme` **250**, relevés par la garde.
+// Revue P2 de 87-3b : + `pieceLabel` (`VatDeferredConcordance.svelte`, conforme) = **277**, `conforme` **251**, relevés par la garde.
+// **280** (Story 87-6a2) : 277 + 3 — `invoiceVatDeferredInconsistentLabel` et `supplierVatDeferredInconsistentLabel`
+// (`failed-proposal-label.ts`), `sideLabel` (`vat-mode-transition-labels.ts`), conformes (`i18nMsg`) ;
+// `conforme` **254**, `ecartee` **26**, relevés par la garde (« expected 280 to be 277 »).
+// Jonction des Epics 86 et 87 (epic/tva-tdfn-et-recu) : les deux côtés gardés ; 261 + 8 (Epic 86) + 19 (Epic 87) = **288**, `conforme` **262**, `ecartee` **26**.
+// Story 87-7a : + `kindLabel` (`SettledTransitionNotice.svelte`, conforme) = **289**, `conforme` **263**, relevés par la garde.
+// Story 87-7b1 : − `sideLabel` (`vat-mode-transition-labels.ts`, retiré avec le signalement) = **288**, `conforme` **262**.
+// Story 41-5 : + 3 (libellés et phrases des pièces d'une écriture, tous par `i18nMsg`). Base commune des Epics 86,
+// 87 et 41 (epic/115-base-tva) : les deux côtés gardés ; 288 + 3 = **291**, `conforme` **265**, `ecartee` **26**.
+// Stories 115-2a et 115-3a (#1609) : + `notIssuedInvoiceText` et `missingOriginalText` (`i18nMsg`) = **293**, `conforme` **267**,
+// relevés par la garde (« expected 293 to be 291 »).
+// Story 115-2b (#1609) : + 2, les libellés du PDF d'origine et du refus d'un fichier = **295**, `conforme` **269**.
+// Story 115-4 (#1609) : + 10 dans `external-invoice.ts`, dont une écartée (`comparedText`, le cadratin d'un montant
+// absent), puis + 3 à ses revues (`chooseLabel`, `pdfLabel`, `filledText`) = **308**, `conforme` **281**, `ecartee` **27**, relevés par la garde.
+// Réunion de la v0.31.0 (264) et des Epics 41, 86, 87 et 115 (308) : les deux côtés gardés ; **311**, `conforme` **284**,
+// `ecartee` **27**, relevés par la garde (« expected 311 to be +0 »).
+const CANDIDATES_ATTENDUES = 311;
 
 /** Les trois délimiteurs de littéral en JS/TS. */
 const QUOTES = ["'", '"', '`'];
@@ -1226,7 +1268,7 @@ describe('libellés en dur — l’angle mort #255', () => {
 			else if (c.retours.length > 0) classes.ecartee += 1;
 			else classes.conforme += 1;
 		}
-		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 26, conforme: 238 });
+		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 27, conforme: 284 });
 		// La somme est recalculée depuis les classes, jamais depuis le total qu'elle contrôle.
 		const somme = Object.values(classes).reduce((a, b) => a + b, 0);
 		expect(somme).toBe(CANDIDATES_ATTENDUES);

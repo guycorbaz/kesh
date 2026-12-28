@@ -97,15 +97,26 @@ const GEL_COMPTEE: EditPermission = {
 	amounts: { verdict: 'refused', cause: COMPTEE },
 	vatAttributes: { verdict: 'refused', cause: COMPTEE },
 	otherAttributes: PERMIS,
+	attachDocument: PERMIS,
+	deleteDocument: PERMIS,
 	freezes: [COMPTEE],
 };
 const GEL_PERIODE: EditPermission = {
 	amounts: PERMIS,
 	vatAttributes: { verdict: 'refused', cause: PERIODE_DEPOSEE },
 	otherAttributes: PERMIS,
+	attachDocument: PERMIS,
+	deleteDocument: PERMIS,
 	freezes: [PERIODE_DEPOSEE],
 };
-const SANS_GEL: EditPermission = { amounts: PERMIS, vatAttributes: PERMIS, otherAttributes: PERMIS, freezes: [] };
+const SANS_GEL: EditPermission = {
+	amounts: PERMIS,
+	vatAttributes: PERMIS,
+	otherAttributes: PERMIS,
+	attachDocument: PERMIS,
+	deleteDocument: PERMIS,
+	freezes: [],
+};
 const VERROU: FreezeCause = { code: 'PERIOD_LOCKED', label: '2026-03-31', details: { through: '2026-03-31' } };
 // La table des gels sous verrou de période (Epic 84, décision du mainteneur) : montants et
 // codes TVA refusés, autres attributs avec accusé. ⚠️ Garde de forme seulement : la fiche
@@ -115,6 +126,8 @@ const SOUS_VERROU: EditPermission = {
 	amounts: { verdict: 'refused', cause: VERROU },
 	vatAttributes: { verdict: 'refused', cause: VERROU },
 	otherAttributes: { verdict: 'needsAcknowledgement', cause: VERROU },
+	attachDocument: PERMIS,
+	deleteDocument: { verdict: 'refused', cause: VERROU },
 	freezes: [VERROU],
 };
 
@@ -290,6 +303,8 @@ describe('JournalEntryForm — gel des attributs de TVA (84-3b, AC-11)', () => {
 			amounts: { verdict: 'refused', cause: GEL_COMPLET },
 			vatAttributes: { verdict: 'refused', cause: GEL_COMPLET },
 			otherAttributes: { verdict: 'refused', cause: GEL_COMPLET },
+			attachDocument: { verdict: 'refused', cause: GEL_COMPLET },
+			deleteDocument: { verdict: 'refused', cause: GEL_COMPLET },
 			freezes: [GEL_COMPLET],
 		});
 		await settle();

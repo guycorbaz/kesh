@@ -1,11 +1,12 @@
 //! La dette (ou la créance) envers l'administration fiscale qu'un paiement
-//! bancaire peut solder — Story tva4b-4 (Epic TVA-4b, #397).
+//! bancaire peut solder — Story tva4b-4 (Epic TVA-4b, #397) ; l'acompte, Story
+//! 87-5a.
 //!
 //! **Une cible générique** : [`VatLiabilityTarget`] énumère ce qu'un débit (un
-//! paiement) ou un crédit (un remboursement) peut solder. Aujourd'hui, un
-//! décompte de TVA déposé ([`VatLiabilityTarget::Return`]) ; l'Epic 87 y ajoute
-//! l'acompte (`Instalment { vat_instalment_id }`, table `vat_instalments`,
-//! colonne `payment_entry_id`) — aucune route neuve, aucun autre site.
+//! paiement) ou un crédit (un remboursement) peut solder : un décompte de TVA
+//! déposé ([`VatLiabilityTarget::Return`]) ou un acompte du décompte annuel
+//! ([`VatLiabilityTarget::Instalment`], table `vat_instalments`, colonne
+//! `payment_entry_id`, Story 87-5a) — aucune route neuve.
 //!
 //! **Exhaustivité tenue par le compilateur** : les trois fonctions qui
 //! reçoivent une cible ([`lock_payable_in_tx`], [`mark_paid_in_tx`],
@@ -38,9 +39,12 @@ use rust_decimal::Decimal;
 use sqlx::{MySql, MySqlConnection, Transaction};
 
 use crate::entities::audit_log::NewAuditLogEntry;
+use crate::entities::vat_instalment::VatInstalmentRecord;
 use crate::entities::vat_return::VatReturnRecord;
 use crate::errors::{DbError, map_db_error};
+use crate::repositories::bank_accounts::acquire_company_sentinel_lock;
 use crate::repositories::journal_entries::Lecture;
+use crate::repositories::vat_instalments;
 use crate::repositories::vat_returns::{self, COLONNES};
 
 /// Le nombre maximal de cibles payables lues par [`find_payable`] (C-4-9) :
@@ -50,13 +54,14 @@ use crate::repositories::vat_returns::{self, COLONNES};
 pub const VAT_PAYABLE_LIMIT: i64 = 200;
 
 /// Ce qu'un paiement à l'administration fiscale (ou un remboursement) peut
-/// solder. Epic 87 : ajoute `Instalment { vat_instalment_id: i64 }` (table
-/// `vat_instalments`, colonne `payment_entry_id`) — aucune route neuve, aucun
-/// autre site.
+/// solder : un décompte déposé, ou un acompte (Story 87-5a, table
+/// `vat_instalments`, colonne `payment_entry_id`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VatLiabilityTarget {
     /// Un décompte de TVA déposé.
     Return { vat_return_id: i64 },
+    /// Un acompte du décompte annuel (Story 87-5a).
+    Instalment { vat_instalment_id: i64 },
 }
 
 /// Les **sortes** de cible, que parcourent les fonctions qui ne reçoivent pas
@@ -66,11 +71,15 @@ pub enum VatLiabilityTarget {
 pub enum VatLiabilityKind {
     /// Les décomptes de TVA (`vat_returns`).
     Return,
+    /// Les acomptes (`vat_instalments`, Story 87-5a).
+    Instalment,
 }
 
 impl VatLiabilityKind {
-    /// Toutes les sortes de cible, sur le patron d'`AccountRole::ALL`.
-    pub const ALL: [VatLiabilityKind; 1] = [VatLiabilityKind::Return];
+    /// Toutes les sortes de cible, sur le patron d'`AccountRole::ALL` — dans
+    /// l'ordre des verrous (rang 4 puis 4 bis), que suit
+    /// [`find_by_payment_entry`].
+    pub const ALL: [VatLiabilityKind; 2] = [VatLiabilityKind::Return, VatLiabilityKind::Instalment];
 }
 
 impl VatLiabilityTarget {
@@ -78,6 +87,7 @@ impl VatLiabilityTarget {
     pub fn id(self) -> i64 {
         match self {
             Self::Return { vat_return_id } => vat_return_id,
+            Self::Instalment { vat_instalment_id } => vat_instalment_id,
         }
     }
 
@@ -85,6 +95,7 @@ impl VatLiabilityTarget {
     pub fn code(self) -> &'static str {
         match self {
             Self::Return { .. } => "vat_return",
+            Self::Instalment { .. } => "vat_instalment",
         }
     }
 
@@ -92,6 +103,7 @@ impl VatLiabilityTarget {
     pub fn entity_type(self) -> &'static str {
         match self {
             Self::Return { .. } => "vat_return",
+            Self::Instalment { .. } => "vat_instalment",
         }
     }
 
@@ -99,6 +111,7 @@ impl VatLiabilityTarget {
     pub fn paid_action(self) -> &'static str {
         match self {
             Self::Return { .. } => "vat_return.paid",
+            Self::Instalment { .. } => "vat_instalment.paid",
         }
     }
 
@@ -106,6 +119,7 @@ impl VatLiabilityTarget {
     pub fn payment_cancelled_action(self) -> &'static str {
         match self {
             Self::Return { .. } => "vat_return.payment_cancelled",
+            Self::Instalment { .. } => "vat_instalment.payment_cancelled",
         }
     }
 
@@ -166,6 +180,12 @@ pub enum PayableFacts {
         /// reste payable (aucun refus) ; l'écran ne l'avertit que dans ce cas.
         settlement_pending: bool,
     },
+    /// Un acompte du décompte annuel (Story 87-5a).
+    Instalment {
+        year: i16,
+        sequence: i8,
+        due_date: NaiveDate,
+    },
 }
 
 /// Une cible payable : ce que la note des propositions lit (AC-4).
@@ -183,9 +203,8 @@ pub struct PayableVatLiability {
 
 impl PayableVatLiability {
     /// La clé de départage de la note (AC-4 (5), C-4-6) : pour un décompte,
-    /// `(period_end, revision, vat_return_id)` — le plus ancien d'abord.
-    /// L'Epic 87 y ajoute le bras de l'acompte (`due_date`, `0`, son
-    /// identifiant).
+    /// `(period_end, revision, vat_return_id)` ; pour un acompte (Story 87-5a),
+    /// `(due_date, 0, vat_instalment_id)` — le plus ancien d'abord.
     pub fn cle_de_tri(&self) -> (NaiveDate, i32, i64) {
         match &self.facts {
             PayableFacts::Return {
@@ -193,14 +212,15 @@ impl PayableVatLiability {
                 revision,
                 ..
             } => (*period_end, *revision, self.target.id()),
+            PayableFacts::Instalment { due_date, .. } => (*due_date, 0, self.target.id()),
         }
     }
 }
 
-/// Pourquoi une cible verrouillée n'est pas payable (AC-8.3), dans l'ordre où
-/// [`lock_payable_in_tx`] les contrôle. Les codes sont écrits par l'appelant.
+/// Pourquoi un décompte verrouillé n'est pas payable (AC-8.3), dans l'ordre où
+/// [`lock_payable_in_tx`] les contrôle.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum VatLiabilityRefusal {
+pub enum VatReturnRefusal {
     /// Introuvable, ou d'une autre société (indiscernables).
     NotFound,
     /// Un brouillon.
@@ -213,22 +233,48 @@ pub enum VatLiabilityRefusal {
     Paid { payment_entry_id: i64 },
 }
 
+/// Pourquoi un acompte verrouillé n'est pas payable (Story 87-5a).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VatInstalmentRefusal {
+    /// Introuvable, ou d'une autre société (indiscernables).
+    NotFound,
+    /// Déjà payé (un paiement rapproché).
+    Paid { payment_entry_id: i64 },
+}
+
+/// Pourquoi une cible verrouillée n'est pas payable, **par sorte** : un refus
+/// porte sa cible, et un refus de décompte n'est pas constructible pour un
+/// acompte (C-5a-22). Les codes sont écrits par l'appelant.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VatLiabilityRefusal {
+    /// Le refus d'un décompte.
+    Return {
+        vat_return_id: i64,
+        refusal: VatReturnRefusal,
+    },
+    /// Le refus d'un acompte.
+    Instalment {
+        vat_instalment_id: i64,
+        refusal: VatInstalmentRefusal,
+    },
+}
+
 /// La cible payable d'un décompte, ou le refus — pure, sur la ligne lue.
 fn eligibilite(
     v: &VatReturnRecord,
-) -> Result<Result<PayableVatLiability, VatLiabilityRefusal>, DbError> {
+) -> Result<Result<PayableVatLiability, VatReturnRefusal>, DbError> {
     let status = v.status()?;
     if status == VatReturnStatus::Draft {
-        return Ok(Err(VatLiabilityRefusal::NotFiled));
+        return Ok(Err(VatReturnRefusal::NotFiled));
     }
     let Some(amount_due) = v.amount_due else {
-        return Ok(Err(VatLiabilityRefusal::AmountNotConfirmed));
+        return Ok(Err(VatReturnRefusal::AmountNotConfirmed));
     };
     if amount_due.is_zero() {
-        return Ok(Err(VatLiabilityRefusal::NothingDue));
+        return Ok(Err(VatReturnRefusal::NothingDue));
     }
     if let Some(payment_entry_id) = v.payment_entry_id {
-        return Ok(Err(VatLiabilityRefusal::Paid { payment_entry_id }));
+        return Ok(Err(VatReturnRefusal::Paid { payment_entry_id }));
     }
     Ok(Ok(PayableVatLiability {
         target: VatLiabilityTarget::Return {
@@ -256,6 +302,57 @@ fn faits_du_decompte(v: &VatReturnRecord) -> Result<PayableFacts, DbError> {
     })
 }
 
+/// Les faits d'affichage d'un acompte (Story 87-5a).
+fn faits_de_l_acompte(a: &VatInstalmentRecord) -> PayableFacts {
+    PayableFacts::Instalment {
+        year: a.year,
+        sequence: a.sequence,
+        due_date: a.due_date,
+    }
+}
+
+/// La cible payable d'un acompte, ou le refus — pure, sur la ligne lue. Le
+/// montant d'un acompte est toujours positif : un paiement à l'AFC.
+fn eligibilite_de_l_acompte(
+    a: &VatInstalmentRecord,
+) -> Result<PayableVatLiability, VatInstalmentRefusal> {
+    if let Some(payment_entry_id) = a.payment_entry_id {
+        return Err(VatInstalmentRefusal::Paid { payment_entry_id });
+    }
+    Ok(PayableVatLiability {
+        target: VatLiabilityTarget::Instalment {
+            vat_instalment_id: a.id,
+        },
+        rf_reference: a.rf_reference.clone(),
+        amount_due: a.amount,
+        facts: faits_de_l_acompte(a),
+    })
+}
+
+/// La clé de la fusion des sortes (tri **décroissant**) : la date, puis la
+/// sorte, puis l'identifiant.
+fn cle_de_fusion(p: &PayableVatLiability) -> (NaiveDate, u8, i64) {
+    (date_de_fusion(p), rang_de_sorte(p.target), p.target.id())
+}
+
+/// Le rang d'une sorte dans la fusion (à date égale, les décomptes avant les
+/// acomptes : tri décroissant).
+fn rang_de_sorte(t: VatLiabilityTarget) -> u8 {
+    match t {
+        VatLiabilityTarget::Instalment { .. } => 0,
+        VatLiabilityTarget::Return { .. } => 1,
+    }
+}
+
+/// La date de tri d'une cible payable (fusion des sortes, C-5a-9) :
+/// `period_end` d'un décompte, `due_date` d'un acompte.
+fn date_de_fusion(p: &PayableVatLiability) -> NaiveDate {
+    match &p.facts {
+        PayableFacts::Return { period_end, .. } => *period_end,
+        PayableFacts::Instalment { due_date, .. } => *due_date,
+    }
+}
+
 /// Les faits d'affichage de la cible `target` (vue et réponse de l'annulation
 /// d'un rapprochement, AC-15), par une lecture **ordinaire** dans la
 /// connexion de l'appelant ; `None` si elle n'existe pas pour cette société.
@@ -276,13 +373,30 @@ pub async fn facts_of(
             .map_err(map_db_error)?;
             v.as_ref().map(faits_du_decompte).transpose()
         }
+        VatLiabilityTarget::Instalment { vat_instalment_id } => {
+            // Requête directe sur la connexion (et non `find_by_id`, générique
+            // sur `Acquire` : le futur ne serait plus `Send` pour toute durée).
+            let a = sqlx::query_as::<_, VatInstalmentRecord>(&format!(
+                "SELECT {} FROM vat_instalments WHERE id = ? AND company_id = ?",
+                vat_instalments::COLONNES
+            ))
+            .bind(vat_instalment_id)
+            .bind(company_id)
+            .fetch_optional(&mut *conn)
+            .await
+            .map_err(map_db_error)?;
+            Ok(a.as_ref().map(faits_de_l_acompte))
+        }
     }
 }
 
 /// Les cibles payables de la société (AC-3) — lecture **ordinaire**, une fois
 /// par requête : un décompte non brouillon (déposé, rouvert ou remplacé, C-4-1),
-/// au montant confirmé non nul, non payé. La référence RF est facultative
-/// (C-4-14). Au plus [`VAT_PAYABLE_LIMIT`] cibles, les plus récentes.
+/// au montant confirmé non nul, non payé ; un acompte non payé (Story 87-5a).
+/// La référence RF est facultative (C-4-14). Chaque sorte rend au plus
+/// [`VAT_PAYABLE_LIMIT`] lignes, les plus récentes ; les deux listes se
+/// fusionnent par date décroissante (`period_end`, `due_date`) puis
+/// identifiant décroissant, et se tronquent à la même borne (C-5a-9).
 pub async fn find_payable(
     conn: &mut MySqlConnection,
     company_id: i64,
@@ -317,16 +431,50 @@ pub async fn find_payable(
                     }
                 }
             }
+            VatLiabilityKind::Instalment => {
+                let lignes = sqlx::query_as::<_, VatInstalmentRecord>(&format!(
+                    "SELECT {} FROM vat_instalments \
+                     WHERE company_id = ? AND payment_entry_id IS NULL \
+                     ORDER BY due_date DESC, id DESC LIMIT ?",
+                    vat_instalments::COLONNES
+                ))
+                .bind(company_id)
+                .bind(VAT_PAYABLE_LIMIT)
+                .fetch_all(&mut *conn)
+                .await
+                .map_err(map_db_error)?;
+                for a in &lignes {
+                    match eligibilite_de_l_acompte(a) {
+                        Ok(p) => out.push(p),
+                        Err(r) => {
+                            return Err(DbError::Invariant(format!(
+                                "acompte {} lu payable puis refusé : {r:?}",
+                                a.id
+                            )));
+                        }
+                    }
+                }
+            }
         }
     }
+    // Fusion des sortes (C-5a-9) : date décroissante, puis la sorte, puis
+    // l'identifiant — deux identifiants de tables différentes ne se comparent
+    // pas entre eux (revue de code P1 de 87-5a, L-9) : la troncature reste
+    // déterministe à date égale.
+    out.sort_by_key(|p| std::cmp::Reverse(cle_de_fusion(p)));
+    out.truncate(usize::try_from(VAT_PAYABLE_LIMIT).unwrap_or(usize::MAX));
     Ok(out)
 }
 
 /// Verrouille la cible dans l'ordre des verrous des décomptes (AC-8.3) puis
 /// juge son éligibilité sur la ligne verrouillée : pour un décompte,
 /// [`vat_returns::lock_for_payment_in_tx`] (sentinelle, `vat_years`, exercice
-/// de la date du paiement, versions de la période). Toutes les lectures sont
-/// verrouillantes.
+/// de la date du paiement, versions de la période) ; pour un acompte (Story
+/// 87-5a), sentinelle (rang 1), exercice couvrant la date du paiement (rang 3,
+/// [`vat_returns::verrouiller_exercices_du_paiement`]) puis la ligne
+/// `vat_instalments` (rang 4 bis) — le rang 2 (`vat_years`) est sauté : un
+/// acompte ne dépend d'aucune ligne de l'année de TVA, qui peut ne pas exister.
+/// Toutes les lectures sont verrouillantes.
 pub async fn lock_payable_in_tx(
     tx: &mut Transaction<'_, MySql>,
     company_id: i64,
@@ -335,13 +483,44 @@ pub async fn lock_payable_in_tx(
 ) -> Result<Result<PayableVatLiability, VatLiabilityRefusal>, DbError> {
     match target {
         VatLiabilityTarget::Return { vat_return_id } => {
+            let refus = |refusal| VatLiabilityRefusal::Return {
+                vat_return_id,
+                refusal,
+            };
             match vat_returns::lock_for_payment_in_tx(tx, company_id, vat_return_id, payment_date)
                 .await
             {
-                Ok(v) => eligibilite(&v),
-                Err(DbError::NotFound) => Ok(Err(VatLiabilityRefusal::NotFound)),
+                Ok(v) => Ok(eligibilite(&v)?.map_err(refus)),
+                Err(DbError::NotFound) => Ok(Err(refus(VatReturnRefusal::NotFound))),
                 Err(e) => Err(e),
             }
+        }
+        VatLiabilityTarget::Instalment { vat_instalment_id } => {
+            let refus = |refusal| VatLiabilityRefusal::Instalment {
+                vat_instalment_id,
+                refusal,
+            };
+            acquire_company_sentinel_lock(tx, company_id).await?;
+            vat_returns::verrouiller_exercices_du_paiement(
+                tx,
+                company_id,
+                payment_date,
+                payment_date,
+            )
+            .await?;
+            let ligne = sqlx::query_as::<_, VatInstalmentRecord>(&format!(
+                "SELECT {} FROM vat_instalments WHERE id = ? AND company_id = ? FOR UPDATE",
+                vat_instalments::COLONNES
+            ))
+            .bind(vat_instalment_id)
+            .bind(company_id)
+            .fetch_optional(&mut **tx)
+            .await
+            .map_err(map_db_error)?;
+            Ok(match ligne {
+                None => Err(refus(VatInstalmentRefusal::NotFound)),
+                Some(a) => eligibilite_de_l_acompte(&a).map_err(refus),
+            })
         }
     }
 }
@@ -377,6 +556,24 @@ pub async fn mark_paid_in_tx(
             }
             Ok(())
         }
+        VatLiabilityTarget::Instalment { vat_instalment_id } => {
+            let r = sqlx::query(
+                "UPDATE vat_instalments SET payment_entry_id = ?, version = version + 1 \
+                 WHERE id = ? AND company_id = ? AND payment_entry_id IS NULL",
+            )
+            .bind(payment_entry_id)
+            .bind(vat_instalment_id)
+            .bind(company_id)
+            .execute(&mut **tx)
+            .await
+            .map_err(map_db_error)?;
+            if r.rows_affected() != 1 {
+                return Err(DbError::Invariant(format!(
+                    "acompte {vat_instalment_id} : paiement non posé (payé ou absent)"
+                )));
+            }
+            Ok(())
+        }
     }
 }
 
@@ -394,6 +591,19 @@ pub const VAT_RETURN_BY_PAYMENT_ENTRY_SQL: &str =
 /// Le verrou de la ligne trouvée par [`VAT_RETURN_BY_PAYMENT_ENTRY_SQL`], par
 /// sa clé primaire, gardé par le paiement lu (revue de code P1, L5).
 const VAT_RETURN_PAYMENT_LOCK_SQL: &str = "SELECT id FROM vat_returns \
+     WHERE id = ? AND company_id = ? AND payment_entry_id = ? FOR UPDATE";
+
+/// La lecture de l'acompte que paie une écriture, toujours **ordinaire**,
+/// jamais `FOR UPDATE` (Story 87-5a, AC-12) — publique pour le test de son plan
+/// (`EXPLAIN`, T-32) : **l'index `uq_vat_instalments_payment_entry`**, une
+/// ligne au plus ; un parcours de `idx_vat_instalments_company_due` lirait tous
+/// les acomptes de la société à chaque annulation d'une écriture propre.
+pub const VAT_INSTALMENT_BY_PAYMENT_ENTRY_SQL: &str =
+    "SELECT id FROM vat_instalments WHERE company_id = ? AND payment_entry_id = ?";
+
+/// Le verrou de l'acompte trouvé par [`VAT_INSTALMENT_BY_PAYMENT_ENTRY_SQL`],
+/// par sa clé primaire, gardé par le paiement lu.
+const VAT_INSTALMENT_PAYMENT_LOCK_SQL: &str = "SELECT id FROM vat_instalments \
      WHERE id = ? AND company_id = ? AND payment_entry_id = ? FOR UPDATE";
 
 /// La cible que paie l'écriture `entry_id`, ou `None` (AC-13) — lecture
@@ -465,6 +675,41 @@ pub async fn find_by_payment_entry(
                     }
                 }
             }
+            // Story 87-5a : au plus un acompte par écriture
+            // (`uq_vat_instalments_payment_entry`). Entre les sortes, aucune
+            // contrainte : l'exclusion tient à la construction (une écriture
+            // de paiement naît dans l'acceptation qui la pose sur une seule
+            // cible, par `mark_paid_in_tx` gardé par `payment_entry_id IS
+            // NULL`, sous la sentinelle) ; non contrôlée par une seconde
+            // lecture. Même patron que les décomptes : lecture ordinaire, puis
+            // verrou de la ligne trouvée par sa clé primaire.
+            VatLiabilityKind::Instalment => {
+                let id: Option<i64> = sqlx::query_scalar(VAT_INSTALMENT_BY_PAYMENT_ENTRY_SQL)
+                    .bind(company_id)
+                    .bind(entry_id)
+                    .fetch_optional(&mut *conn)
+                    .await
+                    .map_err(map_db_error)?;
+                if let Some(vat_instalment_id) = id {
+                    if lecture == Lecture::Verrouillante {
+                        let tenue: Option<i64> =
+                            sqlx::query_scalar(VAT_INSTALMENT_PAYMENT_LOCK_SQL)
+                                .bind(vat_instalment_id)
+                                .bind(company_id)
+                                .bind(entry_id)
+                                .fetch_optional(&mut *conn)
+                                .await
+                                .map_err(map_db_error)?;
+                        if tenue.is_none() {
+                            return Err(DbError::Invariant(format!(
+                                "acompte {vat_instalment_id} : paiement {entry_id} retiré \
+                                 entre la lecture et le verrou (sentinelle non tenue ?)"
+                            )));
+                        }
+                    }
+                    return Ok(Some(VatLiabilityTarget::Instalment { vat_instalment_id }));
+                }
+            }
         }
     }
     Ok(None)
@@ -500,5 +745,72 @@ pub async fn clear_payment_in_tx(
             }
             Ok(())
         }
+        VatLiabilityTarget::Instalment { vat_instalment_id } => {
+            let r = sqlx::query(
+                "UPDATE vat_instalments SET payment_entry_id = NULL, version = version + 1 \
+                 WHERE id = ? AND company_id = ? AND payment_entry_id = ?",
+            )
+            .bind(vat_instalment_id)
+            .bind(company_id)
+            .bind(payment_entry_id)
+            .execute(&mut **tx)
+            .await
+            .map_err(map_db_error)?;
+            if r.rows_affected() != 1 {
+                return Err(DbError::Invariant(format!(
+                    "acompte {vat_instalment_id} : paiement {payment_entry_id} non retiré"
+                )));
+            }
+            Ok(())
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn d(y: i32, m: u32, j: u32) -> NaiveDate {
+        NaiveDate::from_ymd_opt(y, m, j).unwrap()
+    }
+
+    /// Revue de code P1 de 87-5a (L-9) : à date égale, la fusion ne compare
+    /// pas un identifiant de décompte à un identifiant d'acompte — la sorte
+    /// départage d'abord, quels que soient les identifiants.
+    #[test]
+    fn l9_la_sorte_departage_avant_l_identifiant() {
+        let jour = d(2027, 5, 30);
+        let acompte = PayableVatLiability {
+            target: VatLiabilityTarget::Instalment {
+                vat_instalment_id: 900,
+            },
+            rf_reference: None,
+            amount_due: Decimal::ONE,
+            facts: PayableFacts::Instalment {
+                year: 2027,
+                sequence: 1,
+                due_date: jour,
+            },
+        };
+        let decompte = PayableVatLiability {
+            target: VatLiabilityTarget::Return { vat_return_id: 1 },
+            rf_reference: None,
+            amount_due: Decimal::ONE,
+            facts: PayableFacts::Return {
+                year: 2027,
+                period: 1,
+                periodicity: VatPeriodicity::Quarterly,
+                kind: VatReturnKind::Initial,
+                revision: 1,
+                period_start: d(2027, 3, 1),
+                period_end: jour,
+                status: VatReturnStatus::Filed,
+                settlement_pending: false,
+            },
+        };
+        assert!(cle_de_fusion(&decompte) > cle_de_fusion(&acompte));
+        let mut v = [acompte.clone(), decompte.clone()];
+        v.sort_by_key(|p| std::cmp::Reverse(cle_de_fusion(p)));
+        assert_eq!(v[0].target, decompte.target);
     }
 }

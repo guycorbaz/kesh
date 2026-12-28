@@ -27,6 +27,16 @@ export const VAT_METHOD_LABELS: Record<string, [string, string]> = {
 	flat_rate: ['flat-rate', 'Taux forfaitaire'],
 };
 
+/**
+ * Story 86-5b (AC-4) — **le seul prédicat** de l'écran sur les méthodes simples : vrai pour la
+ * méthode des taux de la dette fiscale nette et celle des taux forfaitaires (impôt calculé sur le
+ * chiffre d'affaires TVA comprise, sans impôt préalable), faux pour la méthode effective et pour
+ * toute valeur inconnue. Pendant frontend de `VatMethod::impot_au_decompte` (`kesh-core`).
+ */
+export function isSimpleVatMethod(method: string): boolean {
+	return method === 'net_tax_rate' || method === 'flat_rate';
+}
+
 /** Libellé traduit d'une méthode ; la méthode brute si elle est inconnue. */
 export function vatMethodLabel(method: string): string {
 	const entry = VAT_METHOD_LABELS[method];

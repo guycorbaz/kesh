@@ -2507,6 +2507,111 @@ async fn download_source_document_404_410_and_idor(pool: MySqlPool) {
     assert_eq!(r_idor.status(), 404);
 }
 
+/// Pose sur la ligne l'empreinte réelle du fichier archivé : `seed_staging` en
+/// écrit une factice, sous laquelle un fichier intact passerait déjà pour altéré.
+async fn poser_l_empreinte_reelle(app: &TestApp, pool: &MySqlPool, id: i64, file: &str) {
+    let octets = std::fs::read(app.documents.join(file)).unwrap();
+    sqlx::query("UPDATE imported_supplier_invoices SET file_hash = ? WHERE id = ?")
+        .bind(sha256_hex(&octets))
+        .bind(id)
+        .execute(pool)
+        .await
+        .unwrap();
+}
+
+/// Story 41-1 (#235, AC3, AC4, M2, M3) — les **deux** routes du document
+/// fournisseur (document à traiter et facture) portent
+/// `X-Content-Type-Options: nosniff`, et un document fournisseur **altéré** sur
+/// disque répond toujours `200` (aucun contrôle d'empreinte, limite T6).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn source_document_nosniff_sur_les_deux_routes_et_fichier_altere(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let app = spawn_app(pool.clone(), 25 * 1024 * 1024).await;
+
+    // (a) Document à traiter : 200 + nosniff.
+    std::fs::write(
+        app.documents.join("a-traiter.png"),
+        qr_invoice_png(dec!(10.00), "A"),
+    )
+    .unwrap();
+    let staged = seed_staging(
+        &pool,
+        ctx.seeded.company_id,
+        "CHF",
+        false,
+        "NON",
+        None,
+        None,
+        "A",
+        "a-traiter.png",
+    )
+    .await;
+    poser_l_empreinte_reelle(&app, &pool, staged, "a-traiter.png").await;
+    let r = app
+        .client
+        .get(app.url(&format!(
+            "/api/v1/imported-supplier-invoices/{staged}/source-document"
+        )))
+        .bearer_auth(&ctx.jwt)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status(), 200);
+    assert_eq!(
+        r.headers().get("x-content-type-options").unwrap(),
+        "nosniff",
+        "le document à traiter porte nosniff"
+    );
+
+    // (b) Document d'une facture, rattaché : 200 + nosniff.
+    let inv = invoice_without_document(&app, &ctx).await;
+    let inv_id = inv["id"].as_i64().unwrap();
+    let doc = staged_document(&app, &pool, &ctx, "joint.png").await;
+    poser_l_empreinte_reelle(&app, &pool, doc, "joint.png").await;
+    let (s, b) = post_attach(&app, &ctx.jwt, inv_id, doc).await;
+    assert_eq!(s, 200, "{b}");
+    let r2 = app
+        .client
+        .get(app.url(&format!(
+            "/api/v1/supplier-invoices/{inv_id}/source-document"
+        )))
+        .bearer_auth(&ctx.jwt)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r2.status(), 200);
+    assert_eq!(
+        r2.headers().get("x-content-type-options").unwrap(),
+        "nosniff",
+        "le document de la facture porte nosniff"
+    );
+
+    // (c) Fichier altéré sur disque : toujours 200 (pas de contrôle d'empreinte).
+    std::fs::write(
+        app.documents.join("joint.png"),
+        b"OCTETS ALTERES, PLUS LE DOCUMENT",
+    )
+    .unwrap();
+    let r3 = app
+        .client
+        .get(app.url(&format!(
+            "/api/v1/supplier-invoices/{inv_id}/source-document"
+        )))
+        .bearer_auth(&ctx.jwt)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(
+        r3.status(),
+        200,
+        "un document fournisseur altéré répond 200 (aucun contrôle d'empreinte)"
+    );
+    assert_eq!(
+        r3.bytes().await.unwrap().as_ref(),
+        b"OCTETS ALTERES, PLUS LE DOCUMENT"
+    );
+}
+
 // ============================================================
 // Story 15-5d (#429) — la garde À L'USAGE à la complétion
 // ============================================================

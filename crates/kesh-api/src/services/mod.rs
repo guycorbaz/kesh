@@ -421,10 +421,33 @@
 //! avec son audit, comme les autres gestes d'un décompte ; ce module lui donne
 //! la lecture du corps, la comparaison et les avertissements. Jamais servi au
 //! MCP.
+//!
+//! # Les acomptes du décompte annuel — Story 87-5a
+//!
+//! `acomptes_tva::acomptes_de_l_annee` : la lecture de l'année, sur les
+//! paramètres bruts (patron de l'échéancier, 87-4 : `exiger` d'abord, la
+//! validation de `year` ensuite), sans écriture ni trace (R1 à R3, R6, R7).
+//! Les trois écritures (`POST`, `PUT`, `DELETE`) se font dans la route
+//! (`routes/vat_instalments.rs`), avec leur audit, comme les gestes d'un
+//! décompte ; ce module leur donne la forme rendue et les notices. Jamais servi
+//! au MCP.
+//!
+//! # Les parts des activités — Story 86-3
+//!
+//! `parts_activites::parts_des_activites` : lecture sans trace qui rend
+//! directement (R5), `exiger(EXIGENCE_PARTS_ACTIVITES)` en première instruction
+//! (Consultation ; jamais servi au MCP), puis les réglages, les lignes codées
+//! suisses, leurs codes, les taux nets et les activités lus sur **un**
+//! instantané (`ReadSnapshot`) pris au pool de la `Lecture`
+//! (`vat_activities::lire_parts`) ; le jour de Zurich de la `Lecture` donne
+//! l'année close et `provisional`. Aucune écriture (R4). Contrôle de refus et
+//! contrôle positif sur une `Lecture` en lecture seule :
+//! `tests/services_motif.rs::parts_activites_motif` (R7).
 
 #![cfg_attr(not(test), forbid(unsafe_code))]
 
 pub mod acces;
+pub mod acomptes_tva;
 pub mod carnet;
 pub mod cles_mcp;
 pub mod comptes_clients;
@@ -432,6 +455,7 @@ pub mod concordance_annuelle;
 pub mod concordance_tva;
 pub mod decompte_ecriture;
 pub mod depots_tva;
+pub mod echeancier_tva;
 pub mod ecritures;
 pub mod envois_mcp;
 pub mod exercices;
@@ -439,6 +463,8 @@ pub mod factures;
 pub mod factures_fournisseur;
 pub mod formulaire_tva;
 pub mod paiement_tva;
+pub mod parametres;
+pub mod parts_activites;
 pub mod pieces;
 pub mod plan_comptable;
 pub mod poignees;
@@ -446,4 +472,5 @@ pub mod postes_ouverts;
 pub mod prompts_mcp;
 pub mod rapports;
 pub mod serveur_mcp;
+pub mod transition_tva;
 pub mod vat_xml;

@@ -375,9 +375,44 @@ async fn code_vente(pool: &MySqlPool, cid: i64) -> i64 {
     code_du_jeu(pool, cid, "sale", Some("normal"), true, false).await
 }
 
-/// Vente au taux normal, valide en TDFN aussi.
+/// Vente au taux normal, valide en TDFN aussi. Story 86-4c (AC-17) : le jeu
+/// suisse n'en porte plus (son code à option, que ce montage lisait, ne vaut plus
+/// qu'en méthode effective) ; le code se crée ici, vente imposable sans chiffre
+/// valide pour les trois méthodes — l'état d'un code d'avant l'Epic 86, que
+/// l'écriture manuelle et l'assistant admettent (le refus de 86-4c ne vise que
+/// la validation d'une facture, C-4c-2).
+///
+/// Story 86-3 (AC-3b) : en TDFN, une vente imposable sans activité n'est plus
+/// proposée ; le code porte donc une **activité** (posée par SQL, comme le code :
+/// TDFN et taux forfaitaire seulement, un code d'activité excluant l'effective).
 async fn code_vente_tdfn(pool: &MySqlPool, cid: i64) -> i64 {
-    code_du_jeu(pool, cid, "sale", Some("normal"), true, true).await
+    let activite: i64 = sqlx::query_scalar(
+        "INSERT INTO vat_activities (company_id, activity_number, label) \
+         VALUES (?, '12345', 'Conseil') RETURNING id",
+    )
+    .bind(cid)
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    sqlx::query_scalar(
+        "INSERT INTO vat_codes (company_id, code, label, kind, rate_category, valid_effective, \
+         valid_net_tax_rate, valid_flat_rate, activity_id) \
+         VALUES (?, 'VTDFN', 'Libellé', 'sale', 'normal', FALSE, TRUE, TRUE, ?) RETURNING id",
+    )
+    .bind(cid)
+    .bind(activite)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+/// Story 86-3 (AC-6) — l'activité d'un code.
+async fn activite_du_code(pool: &MySqlPool, code: i64) -> i64 {
+    sqlx::query_scalar("SELECT activity_id FROM vat_codes WHERE id = ?")
+        .bind(code)
+        .fetch_one(pool)
+        .await
+        .unwrap()
 }
 
 /// Vente sans catégorie de taux (exonérée, exportée…).
@@ -1529,4 +1564,105 @@ async fn s8a1_un_code_d_achat_sur_un_produit_est_signale(pool: MySqlPool) {
     )
     .await;
     assert!(p.get("warnings").is_none(), "charge : {p}");
+}
+
+// ---------------------------------------------------------------------------
+// Story 86-3 (AC-6) — les avertissements de taux net à l'assistant
+// ---------------------------------------------------------------------------
+
+/// En TDFN, sans taux net de l'activité du code : `warnings` porte
+/// `VAT_NET_RATE_MISSING` ; avec le taux : aucun ; en effective : aucun.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn s86_3_taux_net_manquant_a_l_assistant(pool: MySqlPool) {
+    let c = setup(&pool).await;
+    assujettir(
+        &pool,
+        c.cid(),
+        &[
+            annee(2025, VatMethod::Effective, false),
+            annee(2026, VatMethod::NetTaxRate, false),
+        ],
+    )
+    .await;
+    let v = code_vente_tdfn(&pool, c.cid()).await;
+    let a = activite_du_code(&pool, v).await;
+    let corps = avec(vente(&c, "2026-04-01", "108.10"), "vatCodeId", json!(v));
+    let p = propose(&c, corps.clone()).await;
+    assert_eq!(
+        p["warnings"],
+        json!([{ "code": "VAT_NET_RATE_MISSING", "line": 2, "group": 1,
+                 "activityId": a, "year": 2026 }]),
+        "{p}"
+    );
+    sqlx::query(
+        "INSERT INTO vat_net_rates (company_id, activity_id, year, method, rate, own_rate) \
+         VALUES (?, ?, 2026, 'net_tax_rate', 6.20, TRUE)",
+    )
+    .bind(c.cid())
+    .bind(a)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let p = propose(&c, corps).await;
+    assert!(p.get("warnings").is_none(), "{p}");
+    // En effective : un code d'achat valide, aucun avertissement de taux net.
+    let ach = code_achat(&pool, c.cid()).await;
+    let p = propose(
+        &c,
+        avec(achat(&c, "2025-04-01", "108.10"), "vatCodeId", json!(ach)),
+    )
+    .await;
+    assert!(!p.to_string().contains("VAT_NET_RATE"), "effective : {p}");
+}
+
+/// Story 86-9 (R-10, revue P1 M1) — en TDFN, l'assistant accepte un code de vente
+/// saisi au chiffre fixe 235, sans activité (règle 2 de `proposer_lignes`) ; son
+/// aperçu porte, comme la saisie, `VAT_LINE_NOT_SERVED_BY_METHOD` sur la ligne de
+/// base (le formulaire ne la compte pas), jamais un refus ; l'écriture postée le
+/// porte de même. Une vente d'activité n'en reçoit aucun.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn tdfn_un_code_au_235_sans_activite_est_averti_a_l_apercu(pool: MySqlPool) {
+    let c = setup(&pool).await;
+    assujettir(&pool, c.cid(), &[annee(2026, VatMethod::NetTaxRate, false)]).await;
+    let dim: i64 = sqlx::query_scalar(
+        "INSERT INTO vat_codes (company_id, code, label, kind, form_box, rate_category, \
+         valid_effective, valid_net_tax_rate, valid_flat_rate) \
+         VALUES (?, 'DIMX', 'Diminutions fictives', 'sale', 235, 'normal', TRUE, TRUE, FALSE) \
+         RETURNING id",
+    )
+    .bind(c.cid())
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let p = propose(
+        &c,
+        avec(vente(&c, "2026-04-01", "108.10"), "vatCodeId", json!(dim)),
+    )
+    .await;
+    let rang = lignes(&p)
+        .iter()
+        .position(|l| l.4 == "base")
+        .map(|i| i + 1)
+        .unwrap_or_else(|| panic!("aucune ligne de base : {p}"));
+    assert_eq!(
+        p["warnings"],
+        json!([{ "code": "VAT_LINE_NOT_SERVED_BY_METHOD", "line": rang, "group": 1,
+                 "year": 2026,
+                 "method": "net_tax_rate", "reason": "sale_without_activity",
+                 "variant": "reduction" }]),
+        "{p}"
+    );
+    let e = poster(&c, "2026-04-01", &p, "diminution TDFN").await;
+    assert_eq!(e["warnings"], p["warnings"], "{e}");
+    // Sonde : la vente d'activité de la même année, sans cet avertissement.
+    let v = code_vente_tdfn(&pool, c.cid()).await;
+    let p = propose(
+        &c,
+        avec(vente(&c, "2026-04-01", "108.10"), "vatCodeId", json!(v)),
+    )
+    .await;
+    assert!(
+        !p.to_string().contains("VAT_LINE_NOT_SERVED_BY_METHOD"),
+        "{p}"
+    );
 }

@@ -246,8 +246,8 @@ export interface JournalEntryRow {
 	description: string;
 	lines: JournalEntryLineRow[];
 	/**
-	 * Story 55-3a (D9) — `true` quand l'écriture a au moins un justificatif (PDF de facture, d'avoir,
-	 * document de facture fournisseur) ; **absent** sinon. La liste se lit au clic (55-3b).
+	 * Story 55-3a (D9) — `true` quand l'écriture a au moins un justificatif, quel qu'en soit
+	 * le genre (`EntryDocumentKind`) ; **absent** sinon. La liste se lit au clic (55-3b).
 	 */
 	hasDocuments?: boolean;
 }
@@ -533,19 +533,25 @@ export interface AccountRef {
 
 /**
  * Story 55-3a / 55-3b (D9 à D12) — le genre d'un justificatif d'écriture :
- * PDF d'une facture client, PDF d'un avoir, document d'une facture fournisseur.
+ * - `invoice`, `creditNote` : PDF d'une facture client, d'un avoir ;
+ * - `supplierDocument` : document d'une facture fournisseur ;
+ * - `vatReturnDocument` : une pièce du dépôt d'un décompte de TVA (tva4b-2 ; Story tva4b-6, AC-11) ;
+ * - `entryDocument` : un fichier joint à l'écriture elle-même (41-4b ; Story 41-5, #235).
+ *
+ * Une facture, client ou fournisseur, justifie sa vente ou son achat, ses règlements et l'écriture de
+ * transition de TVA qui la concerne.
  */
-/** Story tva4b-6 (AC-11) — `vatReturnDocument` : une pièce du dépôt d'un décompte de TVA (tva4b-2). */
-export type EntryDocumentKind = 'invoice' | 'creditNote' | 'supplierDocument' | 'vatReturnDocument';
+export type EntryDocumentKind = 'invoice' | 'creditNote' | 'supplierDocument' | 'vatReturnDocument' | 'entryDocument';
 
 /**
  * Un justificatif d'une écriture, tel que le rend `GET /api/v1/journal-entries/{id}/documents`.
  *
  * - `id` : facture, avoir, ou **facture fournisseur** (route de lecture du genre) ;
  * - `number` : numéro de la pièce, `null` s'il manque ;
- * - `fileName` : nom du fichier importé, document fournisseur seulement ;
- * - `pdfStatus` : facture seulement, `'frozen'` ou `'notFrozen'` — ⚠️ **énumération ouverte** : l'écran ne
- *   lit le PDF d'une facture que pour `'frozen'` (toute autre valeur : « PDF pas encore émis », D12).
+ * - `fileName` : nom du fichier — document fournisseur, pièce du dépôt, pièce jointe à l'écriture ;
+ * - `pdfStatus` : facture seulement, `'frozen'`, `'notFrozen'` ou `'missing'` (émise hors de Kesh, sans son
+ *   original) — ⚠️ **énumération ouverte** : l'écran ne lit le PDF d'une facture que pour `'frozen'` (toute
+ *   autre valeur inconnue : « PDF pas encore émis », D12), et toujours sans le figer (`freeze: false`).
  */
 export interface EntryDocument {
 	kind: EntryDocumentKind;
