@@ -60,6 +60,19 @@ fn un_lien_vers_un_dossier_d_import_absent_est_refuse() {
     assert!(verifier(&inbox, documents.to_str().unwrap()).is_err());
 }
 
+/// Le sous-dossier `failed/` du dossier d'import, que l'utilisateur vide à la
+/// main, n'est pas non plus un dossier de documents (revue P2, L2).
+#[test]
+fn le_sous_dossier_failed_est_refuse() {
+    let racine = tempfile::tempdir().unwrap();
+    let inbox = racine.path().join("inbox");
+    let failed = inbox.join("failed");
+    assert!(verifier(&inbox, failed.to_str().unwrap()).is_err());
+    let lien = racine.path().join("documents");
+    std::os::unix::fs::symlink(&failed, &lien).unwrap();
+    assert!(verifier(&inbox, lien.to_str().unwrap()).is_err());
+}
+
 /// Deux dossiers distincts passent, et sont créés. L'un dans l'autre aussi :
 /// l'import ne lit que les fichiers posés directement dans son dossier.
 #[test]

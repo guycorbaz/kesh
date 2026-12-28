@@ -418,6 +418,34 @@ describe('le rapport d’import nomme chaque fichier (Story 34-9)', () => {
 		expect(rows[1].textContent).toMatch(/supprimez-le à la main/);
 	});
 
+	it('doublon d’un document abîmé : le rapport dit de garder le fichier et comment rétablir', async () => {
+		listImportedMock.mockResolvedValue([]);
+		const { getAllByTestId } = await importer(
+			rapport({
+				failed: [
+					{
+						fileName: 'd.png',
+						errorCode: 'DUPLICATE',
+						details: {
+							existingDocumentId: 9,
+							existingStatus: 'completed',
+							supplierInvoiceId: 42,
+							keepFile: true,
+							movedTo: 'd_1a2b3c4d.png',
+						},
+					},
+				],
+			}),
+		);
+		const [ligne] = getAllByTestId('inbox-import-file-row');
+		expect(ligne.textContent).toMatch(/Déjà importé/);
+		expect(ligne.querySelector('a')?.getAttribute('href')).toBe('/supplier-invoices/42');
+		expect(ligne.textContent).toMatch(/Votre fichier est sain : gardez-le/);
+		expect(ligne.textContent).toMatch(/d_1a2b3c4d\.png/);
+		expect(ligne.textContent).toMatch(/redéposez/);
+		expect(ligne.textContent).not.toMatch(/supprimez-le/);
+	});
+
 	it('importé, mais fichier gardé dans failed/ : la ligne le dit, avec un avertissement', async () => {
 		listImportedMock.mockResolvedValue([]);
 		const { panel, getAllByTestId } = await importer(

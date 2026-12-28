@@ -1918,6 +1918,44 @@ async fn duplicate_names_the_invoice_of_a_completed_document(pool: MySqlPool) {
     assert_moved_to(&app, entry, "c-bis.png", Some(&sha256_hex(&png)[..8]));
 }
 
+/// Story 120-7c (revue P2, M1) — redéposer l'original d'un document **non
+/// écarté** dont la copie archivée est altérée ou absente reste un doublon, sans
+/// réparation ; mais le rapport dit de garder le fichier : c'est peut-être la
+/// seule copie saine. Témoin : copie intacte, rien à garder.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn duplicate_of_a_damaged_document_says_to_keep_the_file(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let app = spawn_app(pool.clone(), 25 * 1024 * 1024).await;
+    let png = qr_invoice_png(dec!(50.00), "Doublon SA");
+    std::fs::write(app.inbox.join("d.png"), &png).unwrap();
+    let report = run_import(&app, &ctx.jwt).await;
+    let id = accepted_entry(&report, "d.png")["importedSupplierInvoiceId"]
+        .as_i64()
+        .unwrap();
+    let archive = app.documents.join(format!("{}.png", sha256_hex(&png)));
+    assert!(archive.is_file(), "montage : archivé");
+
+    for (nom, etat) in [
+        ("intacte.png", "intacte"),
+        ("alteree.png", "altérée"),
+        ("absente.png", "absente"),
+    ] {
+        match etat {
+            "altérée" => std::fs::write(&archive, b"OCTETS ALTERES").unwrap(),
+            "absente" => std::fs::remove_file(&archive).unwrap(),
+            _ => {}
+        }
+        std::fs::write(app.inbox.join(nom), &png).unwrap();
+        let report = run_import(&app, &ctx.jwt).await;
+        let entry = failed_entry(&report, nom);
+        assert_existing(entry, id, "to_complete", None);
+        assert_moved_to(&app, entry, nom, Some(&sha256_hex(&png)[..8]));
+        let garder = entry["details"].get("keepFile") == Some(&json!(true));
+        assert_eq!(garder, etat != "intacte", "copie {etat} : {report}");
+    }
+    assert!(!archive.exists(), "aucune réparation d'office");
+}
+
 /// AC-1, AC-3 (course au site de la réactivation manquée, tue M7) — la ligne est
 /// `discarded` quand l'import la lit, mais une transaction concurrente la tient
 /// verrouillée et la repasse `to_complete` : la réactivation de l'import attend,
