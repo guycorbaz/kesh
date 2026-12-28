@@ -824,6 +824,46 @@ async fn each_invoice_and_transaction_refusal_writes_nothing(pool: MySqlPool) {
     assert_eq!(empreinte(&pool).await, avant);
 }
 
+/// Story 120-8 (#1257) — à l'étape (8), les factures sont verrouillées depuis
+/// l'étape (4) : une version qui ne correspond plus est un **invariant rompu**
+/// (erreur interne), non un refus métier. Montage : un déclencheur avance la
+/// version d'une facture à l'insertion de l'écriture de règlement (pré-requis :
+/// journal binaire inactif, comme `poser_declencheur_en_echec`).
+#[sqlx::test(migrations = "./test-schema")]
+async fn a_version_moved_after_the_lock_is_an_invariant(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let a = facture(&pool, &m, "V-1", dec!(100.00), jour(6, 1), None).await;
+    let b = facture(&pool, &m, "V-2", dec!(50.00), jour(6, 1), None).await;
+    let bt = transaction(&pool, &m, dec!(-150.00), jour(6, 15)).await;
+    let avant = empreinte(&pool).await;
+    // Posé après les factures, dont la validation écrit aussi au journal.
+    sqlx::raw_sql(&format!(
+        "CREATE TRIGGER bouge_la_version AFTER INSERT ON journal_entries FOR EACH ROW \
+         UPDATE supplier_invoices SET version = version + 1 WHERE id = {a}"
+    ))
+    .execute(&pool)
+    .await
+    .expect("déclencheur posé");
+
+    let mut tx = pool.begin().await.expect("transaction");
+    let out = grouped_settlements::pay_supplier_invoices_in_tx(
+        &mut tx,
+        m.s.company_id,
+        m.bank_account_id,
+        bt,
+        &[a, b],
+        None,
+        1,
+        acteur(&m),
+        aujourd_hui(),
+    )
+    .await;
+    tx.rollback().await.expect("rollback");
+
+    assert!(matches!(out, Err(DbError::Invariant(_))), "{out:?}");
+    assert_eq!(empreinte(&pool).await, avant, "rien d'écrit");
+}
+
 /// C-43-20 — chaque dette porte le projet de sa facture, **sans validation** :
 /// un projet archivé après coup ne refuse pas.
 #[sqlx::test(migrations = "./test-schema")]
