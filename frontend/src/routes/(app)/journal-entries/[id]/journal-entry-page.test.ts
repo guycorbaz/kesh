@@ -2058,3 +2058,66 @@ describe('fiche d’écriture — les deux fenêtres de confirmation (#1848)', (
 		});
 	}
 });
+
+// #2134 — la fiche lit elle aussi la société : sans l'avis, *Supprimer* manquait à une réévaluation sans que
+// rien ne le dise.
+describe('fiche d’écriture — réglages de la société non lus (#2134)', () => {
+	const AVIS = 'journal-entry-company-load-error';
+	const reevaluation = () =>
+		entry({
+			modifiable: false,
+			modificationBlockedBy: 'ENTRY_IS_FX_REVALUATION',
+			lines: [line({ id: 1 }), line({ id: 2, accountId: 11, debit: '0.00', credit: '100.00', lineOrder: 2 })]
+		});
+
+	async function societe() {
+		const { fetchCompanyCurrent } = await import('$lib/features/settings/settings.api');
+		const m = vi.mocked(fetchCompanyCurrent);
+		m.mockReset();
+		m.mockResolvedValue({ company: { booksLockedThrough: null } } as never);
+		return m;
+	}
+
+	it('échec : l’avis, et la fiche reste ; Réessayer réussit : l’avis part, *Supprimer* paraît sur une réévaluation', async () => {
+		const m = await societe();
+		m.mockRejectedValueOnce(new Error('réseau'));
+		await renderEntry(reevaluation());
+		const avis = await screen.findByTestId(AVIS);
+		expect(avis.getAttribute('role')).toBe('alert');
+		expect(avis.textContent).toContain('il ne peut pas dire si les livres sont verrouillés');
+		expect(screen.getByTestId('journal-entry-line-account-1')).toBeTruthy();
+		expect(screen.queryByTestId('delete-entry')).toBeNull();
+
+		const lectures = getJournalEntryMock.mock.calls.length;
+		await fireEvent.click(screen.getByTestId('journal-entry-company-retry'));
+		expect(await screen.findByTestId('delete-entry')).toBeTruthy();
+		expect(screen.queryByTestId(AVIS)).toBeNull();
+		// Seule la société est relue.
+		expect(getJournalEntryMock.mock.calls.length).toBe(lectures);
+	});
+
+	// Mutation : retirer la comparaison de `companySeq`.
+	it('deux Réessayer : la réponse tardive du premier n’écrase pas celle du second', async () => {
+		let echouer: (e: unknown) => void = () => {};
+		const m = await societe();
+		m.mockRejectedValueOnce(new Error('réseau')).mockReturnValueOnce(
+			new Promise((_, rej) => (echouer = rej)) as never
+		);
+		await renderEntry(reevaluation());
+		const reessayer = await screen.findByTestId('journal-entry-company-retry');
+		await fireEvent.click(reessayer);
+		await fireEvent.click(reessayer);
+		await screen.findByTestId('delete-entry');
+		echouer(new Error('tardif'));
+		await new Promise((r) => setTimeout(r, 0));
+		expect(screen.getByTestId('delete-entry')).toBeTruthy();
+		expect(screen.queryByTestId(AVIS)).toBeNull();
+	});
+
+	it('témoin : la société lue, aucun avis', async () => {
+		await societe();
+		await renderEntry(reevaluation());
+		await screen.findByTestId('delete-entry');
+		expect(screen.queryByTestId(AVIS)).toBeNull();
+	});
+});
