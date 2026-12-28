@@ -1983,7 +1983,7 @@ mod tests {
     }
 
     /// Chaque texte de la transaction se juge à part, le motif libre compris ; pour
-    /// une facture de Kesh, le motif libre ne compte toujours pas.
+    /// une facture de Kesh, le motif libre compte s'il porte le numéro complet (116-5).
     #[test]
     fn une_externe_se_cherche_dans_chaque_texte() {
         let note_de = |tx: &BankTransaction, inv: Invoice| reference_scores(tx, vec![inv])[0].1;
@@ -2026,7 +2026,7 @@ mod tests {
         tx.details = "Facture RE-20260211007".into();
         assert_eq!(
             note_de(&tx, client_invoice(1, 1, Some("RE-20260211007"))),
-            0.0
+            1.0
         );
     }
 
@@ -2050,8 +2050,8 @@ mod tests {
         }
     }
 
-    /// AC5 — une facture de Kesh garde sa règle : le numéro court contenu dans la
-    /// référence, le début commun. Y compris si son original est joint
+    /// AC5 — une facture de Kesh garde sa règle, celle de la Story 116-5 : numéro
+    /// complet, sinon morceau ou début commun à 0.5. Y compris si son original est joint
     /// (`pdf_origin`), sans avoir été créée comme externe.
     #[test]
     fn une_facture_de_kesh_garde_sa_note() {
@@ -2060,8 +2060,9 @@ mod tests {
             inv.pdf_origin = kesh_db::entities::invoice::PdfOrigin::External;
             inv
         };
-        assert_eq!(note("RF12539007547034", kesh("12")), 1.0);
-        assert_eq!(note("12026-118", kesh("2026-118")), 1.0);
+        assert_eq!(note("Facture 2026-118", kesh("2026-118")), 1.0);
+        assert_eq!(note("RF12539007547034", kesh("12")), 0.5);
+        assert_eq!(note("12026-118", kesh("2026-118")), 0.5);
         assert_eq!(note("INV-2026-XYZ", kesh("INV-2026-001")), 0.5);
     }
 

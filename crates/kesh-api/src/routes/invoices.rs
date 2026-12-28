@@ -1473,6 +1473,8 @@ pub(crate) async fn controler_la_capacite(
     if let Some((facture, lignes)) =
         invoices::find_by_id_with_lines(&state.pool, company_id, id).await?
         && facture.status == "draft"
+        // Story 115-3b : Kesh ne rend jamais le PDF d'une facture émise ailleurs.
+        && facture.external_request_sha256.is_none()
         && concerne(&facture)
     {
         crate::routes::invoice_pdf_service::controler_la_capacite_du_pdf(&lignes)?;

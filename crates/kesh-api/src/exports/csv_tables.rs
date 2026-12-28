@@ -3556,7 +3556,7 @@ mod tests {
         );
         assert!(
             row.ends_with(&format!(
-                ";external;{};1234.5500;92.5000;RF18539007547034",
+                ";external;{};1234.5500;92.5000;RF18539007547034;;;;",
                 "cd".repeat(32)
             )),
             "origine du PDF ou facture émise ailleurs manquante: {row}"
