@@ -979,9 +979,9 @@ SAUVEGARDE_BASE=kesh \
 rsync -a --checksum <dossier restauré>/documents/ \
     /volume1/docker/kesh/documents/
 \end{lstlisting}
-    \item Si la version de Kesh ne change pas, redémarrez-le, puis lisez son journal~:
+    \item Pour revenir à une version précédente, remettez d'abord son numéro dans la ligne \texttt{image:} (\S\ref{sec:revenir-version-precedente}). Démarrez ensuite Kesh, et lisez son journal~:
 \begin{lstlisting}[language=bash]
-cd /volume1/docker/kesh && docker compose start kesh-api
+cd /volume1/docker/kesh && docker compose up -d kesh-api
 sleep 20; docker compose logs --tail 50 kesh-api
 \end{lstlisting}
     \item Contrôlez l'installation (\S\ref{sec:apres-restauration}).
@@ -1076,7 +1076,6 @@ Les fichiers \texttt{.cnf} ne sont lisibles que par \texttt{root}.
 
 \begin{itemize}
     \item \keshAttention\ \emph{Écraser le dossier original} ramène tout le dossier partagé \texttt{docker}. Les autres projets Docker du NAS reviennent aussi en arrière, comme les fichiers d'identifiants.
-    \item \keshAttention\ L'interdit de \texttt{docker compose start} pour un retour de version vaut ici aussi (\S\ref{sec:restaurer-dump}). Changez d'abord la version.
     \item Ne copiez pas le dump restauré dans \keshpath{dump/}~: le script le lit là où il est.
     \item Avant de remplacer la base, le script en prend un dump de sécurité dans \keshpath{avant-restauration/}. Si ce dump échoue, il ne recharge rien.
     \item Il n'en prend pas si la base n'existe pas ou n'a aucune table. Il n'y a alors aucun état d'avant.

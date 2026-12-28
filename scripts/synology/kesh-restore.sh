@@ -159,4 +159,4 @@ if ! gunzip -c "$SOURCE/kesh_pre_backup.sql.gz" \
     echo "    pour information, ce passage : ${SECURITE:-aucun dump de sécurité (base absente ou vide)} ; si le premier passage n'en a pas pris, il n'y a pas d'état d'avant à retrouver" >&2
     exit 1
 fi
-echo "kesh-restore : base $SAUVEGARDE_BASE rechargée depuis $SOURCE — redémarrez Kesh (docker compose start $SAUVEGARDE_SERVICE)"
+echo "kesh-restore : base $SAUVEGARDE_BASE rechargée depuis $SOURCE — redémarrez Kesh (docker compose up -d $SAUVEGARDE_SERVICE) ; pour revenir à une version précédente, remettez d'abord son numéro dans la ligne image: du compose"

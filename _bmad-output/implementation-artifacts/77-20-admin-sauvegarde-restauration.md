@@ -2,8 +2,8 @@
 
 Status: in-progress
 
-*Fiche courte du 2026-12-28, branche `docs/77-20-sauvegarde-restauration`, `main` (v0.31.0) fusionnée. Aucun code de production, aucune
-migration, aucune clé i18n, aucun E2E. Seuls les `.tex` se commitent.*
+*Fiche courte du 2026-12-28, branche `docs/77-20-sauvegarde-restauration`, `main` (v0.31.0) fusionnée. Hors du manuel : le message
+final de `kesh-restore.sh` et la garde qui cite sa commande. Aucune migration, aucune clé i18n, aucun E2E. Pas de PDF.*
 
 ## Motif
 
@@ -15,6 +15,8 @@ L'ancien chapitre (1017 lignes, 164 Ko) mêlait le chemin courant aux cas rares 
 | Fichier | Sort |
 |---|---|
 | `docs/manual/fr/chapitres/administration/sauvegarde-et-restauration.tex` | réécrit : vingt et une sections en trois parties |
+| `scripts/synology/kesh-restore.sh` | message final : `up -d`, et remettre l'ancien numéro d'image pour un retour de version |
+| `crates/kesh-api/tests/configuration_transmise.rs` | la garde (f) exige `up -d` au lieu de `start`, comme le manuel et le script |
 | `docs/manual/fr/chapitres/administration/a-propos-de-ce-manuel.tex` | une ligne à la note des chapitres réécrits |
 
 Les onze étiquettes sont gardées. Le chapitre commence par trois tableaux : quoi sauvegarder et quand, comment restaurer, quelle méthode.
@@ -69,7 +71,7 @@ Synology et celles des sections 18 à 21 n'ont pas de marqueur. Il faut une plag
 - **Faux** : l'import « refuse la moindre différence de tables » (il admet une liste d'absences) ; un second import « échoue après 50 s »
   (il attend la fin du premier) ; « déjà en cours » affiché partout (seulement par *Sauvegarder maintenant*).
 - **Retour de version** (relevé par la 77-21) : `docker compose start` relance le conteneur existant, donc la version neuve, qui migre de nouveau
-  la base restaurée. `start` ne reste que si la version ne change pas ; sinon, renvoi à `sec:revenir-version-precedente`. De même, la variable
+  la base restaurée. Sur Synology, `up -d` ; avec Docker, `start` ne reste que si la version ne change pas ; sinon, renvoi à `sec:revenir-version-precedente`. De même, la variable
   qui passe outre la sauvegarde d'avant mise à jour demande `up -d` : `start` ne relit pas `.env`.
 - **Enchaînement** (relevé par la revue de la 77-21) : chaque bloc de restauration nomme son dossier, et la suite ne part pas si l'étape
   a échoué (`&&`, confirmation affichée, contrôle que `kesh-api` est arrêté avant de recharger).
@@ -93,6 +95,8 @@ Synology et celles des sections 18 à 21 n'ont pas de marqueur. Il faut une plag
 Aucun défaut de code de production trouvé. Aucune issue préparée.
 
 ## Notes de version
+
+Synology : retélécharger `kesh-restore.sh`, dont le message final dit comment redémarrer après un retour de version.
 
 Manuel d'administration : le chapitre « Sauvegarde et restauration » est réécrit. La restauration d'un dump commence par une copie de l'état
 actuel. **Le script `kesh-backup.sh` a changé** : qui l'emploie le remplace, pour que les documents soient copiés avec la base.
