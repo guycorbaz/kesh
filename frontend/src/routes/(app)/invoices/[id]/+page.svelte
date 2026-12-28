@@ -2485,7 +2485,12 @@
 			}
 		}}
 	>
-		<Dialog.Content>
+		<!-- Story 120-3 (#2276) : pendant l'envoi, rien ne ferme : le refus ne se lit qu'ici. -->
+		<Dialog.Content
+			escapeKeydownBehavior={reminderCancelSubmitting ? 'ignore' : 'close'}
+			interactOutsideBehavior={reminderCancelSubmitting ? 'ignore' : 'close'}
+			showCloseButton={!reminderCancelSubmitting}
+		>
 			<Dialog.Header>
 				<Dialog.Title>
 					{i18nMsg('reminders-cancel-title', 'Annuler ce rappel ?')}
@@ -3001,7 +3006,12 @@
 			}
 		}}
 	>
-		<Dialog.Content>
+		<!-- Story 120-3 (#2276) : pendant l'envoi, rien ne ferme : le refus ne se lit qu'ici. -->
+		<Dialog.Content
+			escapeKeydownBehavior={cancelSubmitting ? 'ignore' : 'close'}
+			interactOutsideBehavior={cancelSubmitting ? 'ignore' : 'close'}
+			showCloseButton={!cancelSubmitting}
+		>
 			<Dialog.Header>
 				<Dialog.Title>
 					{cancelIsWriteOff
@@ -3033,7 +3043,7 @@
 			<Dialog.Footer>
 				<!-- « Retour » et non « Annuler » : à côté d'« Annuler le règlement »,
 				     le mot serait ambigu. -->
-				<Button variant="outline" onclick={() => (cancelTarget = null)}>
+				<Button variant="outline" disabled={cancelSubmitting} onclick={() => (cancelTarget = null)}>
 					{i18nMsg('common-back', 'Retour')}
 				</Button>
 				<Button
