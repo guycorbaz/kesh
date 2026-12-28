@@ -10,6 +10,7 @@ import {
 } from './helpers/api-fixtures';
 import { ajouterJoursIso } from './helpers/dates';
 import {
+	afficherAncienNomLong,
 	nomDe120,
 	verifierDefilementDuTableau,
 	verifierHauteurParMode,
@@ -1081,7 +1082,9 @@ test('liste des factures : un nom de 120 caractères ne cache ni le montant ni l
 }) => {
 	await login(page);
 	const nom = nomDe120(true);
-	const contact = await createContactViaApi(page, nom);
+	const court = uniq('Ancien');
+	const contact = await createContactViaApi(page, court);
+	await afficherAncienNomLong(page, '/api/v1/invoices', court, nom);
 	await createInvoiceWithLinesViaApi(page, contact, 1, 'draft');
 	await page.goto(`/invoices?contactId=${contact}`);
 	const total = page.getByTestId('invoice-row-total');
@@ -1089,7 +1092,9 @@ test('liste des factures : un nom de 120 caractères ne cache ni le montant ni l
 	// Le dernier bouton de la ligne d'un brouillon : *Supprimer*, pour l'administrateur.
 	await verifierNomLong(page, nom, total, page.locator('tbody tr button').last());
 
-	const colle = await createContactViaApi(page, nomDe120(false));
+	const courtColle = uniq('Colle');
+	const colle = await createContactViaApi(page, courtColle);
+	await afficherAncienNomLong(page, '/api/v1/invoices', courtColle, nomDe120(false));
 	await createInvoiceWithLinesViaApi(page, colle, 1, 'draft');
 	await page.goto(`/invoices?contactId=${colle}`);
 	await expect(total).toHaveCount(1);
