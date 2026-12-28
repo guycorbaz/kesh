@@ -57,6 +57,8 @@ pub fn poses(pdf: &[u8]) -> Vec<TextePose> {
 /// à droite et séparés par une espace ; texte **normalisé** — espaces répétées
 /// réduites, bords retirés, l'ellipse WinAnsi (`0x85`) rendue `…`. Le retrait
 /// d'une ligne (son abscisse) ne s'y lit donc pas : [`poses`] le donne.
+/// Chaque flux de contenu (une page) est lu à part : deux textes de même
+/// ordonnée sur deux pages font deux lignes (#1638).
 pub fn lignes(pdf: &[u8]) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     let mut courante: Vec<TextePose> = Vec::new();
@@ -69,17 +71,32 @@ pub fn lignes(pdf: &[u8]) -> Vec<String> {
         out.push(normaliser(&brut.join(" ")));
         courante.clear();
     };
-    for p in poses(pdf) {
-        if courante
-            .last()
-            .is_some_and(|d| (d.y_pt - p.y_pt).abs() > 0.01)
-        {
-            vider(&mut courante, &mut out);
+    for flux in decouper_flux(pdf) {
+        for p in poses(flux) {
+            if courante
+                .last()
+                .is_some_and(|d| (d.y_pt - p.y_pt).abs() > 0.01)
+            {
+                vider(&mut courante, &mut out);
+            }
+            courante.push(p);
         }
-        courante.push(p);
+        vider(&mut courante, &mut out);
     }
-    vider(&mut courante, &mut out);
     out
+}
+
+/// Les tronçons du PDF séparés par `endstream` : un par flux.
+fn decouper_flux(pdf: &[u8]) -> Vec<&[u8]> {
+    const FIN: &[u8] = b"endstream";
+    let mut flux = Vec::new();
+    let mut reste = pdf;
+    while let Some(i) = reste.windows(FIN.len()).position(|w| w == FIN) {
+        flux.push(&reste[..i]);
+        reste = &reste[i + FIN.len()..];
+    }
+    flux.push(reste);
+    flux
 }
 
 /// Normalise une ligne de texte : l'ellipse WinAnsi rendue `…`, espaces
@@ -107,5 +124,14 @@ mod tests {
         let p = poses(flux.as_bytes());
         assert_eq!(p.len(), 3);
         assert_eq!((p[1].x_pt, p[1].y_pt), (40.0, 700.0));
+    }
+
+    /// Deux flux de contenu (deux pages), un texte à la même ordonnée dans
+    /// chacun : deux lignes.
+    #[test]
+    fn deux_pages_de_meme_ordonnee_ne_fusionnent_pas() {
+        let pdf = "stream\nBT /F1 10 Tf 40.0 700.0 Td <41> Tj ET\nendstream\n\
+                   stream\nBT /F1 10 Tf 40.0 700.0 Td <42> Tj ET\nendstream";
+        assert_eq!(lignes(pdf.as_bytes()), vec!["A", "B"]);
     }
 }
