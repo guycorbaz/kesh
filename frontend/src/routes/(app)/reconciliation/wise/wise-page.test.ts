@@ -341,6 +341,27 @@ describe('page Wise — la revue (Story 39-11d2)', () => {
 		expect(r.getByTestId('wise-to-review-entry-77').getAttribute('href')).toBe('/journal-entries/77');
 	});
 
+	// #1635 — une ligne du paiement déjà comptabilisée : la phrase, l'écriture, la sous-ligne.
+	it('paiement par carte en partie comptabilisé : la phrase, l’écriture, la sous-ligne et son bouton', async () => {
+		reviewMock.mockResolvedValue({
+			...review(),
+			proposals: [],
+			toReview: [
+				{
+					code: 'card_group_partly_posted',
+					transaction: sum(50),
+					details: { journalEntryIds: [88], lines: [sum(50), sum(51, { transactionId: 'FEE-CARD-6' })] },
+				},
+			],
+		});
+		const r = render(Page);
+		const groupe = await r.findByTestId('wise-to-review-50');
+		expect(groupe.textContent).toContain('Une ligne de ce paiement est déjà comptabilisée');
+		expect(r.getByTestId('wise-to-review-entry-88').getAttribute('href')).toBe('/journal-entries/88');
+		expect(r.getByTestId('wise-to-review-line-51')).toBeTruthy();
+		expect(r.getByTestId('wise-link-line-51')).toBeTruthy();
+	});
+
 	it('« Rattacher » d\u2019une sous-ligne ouvre la modale sur SA transaction (31), non sur la ligne principale (30)', async () => {
 		const r = await (async () => {
 			const x = render(Page);
