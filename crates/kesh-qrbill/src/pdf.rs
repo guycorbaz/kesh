@@ -9743,4 +9743,230 @@ mod tests {
             autre => panic!("{k} taux : {:?}", autre.map(|b| b.len())),
         }
     }
+
+    // ----- Story 120-6b (#1423, #1399) — montants alignés à droite, sur le vrai rendu -----
+
+    /// Le bord droit d'un texte mesuré, en mm.
+    fn bord_droit(t: &TexteMesure) -> f32 {
+        t.x + largeur_mm(&t.texte, t.taille, t.gras)
+    }
+
+    /// `true` quand le texte finit à `bord` (mm), à 0,01 mm près.
+    fn finit_a(t: &TexteMesure, bord: f32) -> bool {
+        (bord_droit(t) - bord).abs() < 0.01
+    }
+
+    /// Les textes mesurés, page par page, sans la section de paiement (bas de la dernière page).
+    /// Les bords attendus s'écrivent en dur (157 et 190 mm) dans les tests qui suivent.
+    fn hors_section(pdf: &[u8]) -> Vec<Vec<TexteMesure>> {
+        let mut pages = textes_mesures_par_page(pdf);
+        pages
+            .last_mut()
+            .expect("au moins une page")
+            .retain(|t| t.y > SEP_Y);
+        pages
+    }
+
+    /// Une facture de deux lignes à 8,1 %, 1.00 et 1'234.50, et son pied.
+    fn facture_de_deux_montants() -> InvoicePdfData {
+        InvoicePdfData {
+            pied: pied_fait(
+                dec!(1235.50),
+                &[(dec!(8.10), dec!(1235.50), dec!(100.08))],
+                Decimal::ZERO,
+            ),
+            ..piece(vec![
+                ligne_taux("Conseil", dec!(1.00), dec!(8.10)),
+                ligne_taux("Livres", dec!(1234.50), dec!(8.10)),
+            ])
+        }
+    }
+
+    /// **#1423 (AC-1)** — prix unitaires et leur en-tête finissent à 157 mm ; totaux des lignes,
+    /// montants du pied, total, montants du rappel et en-tête *Total*, à 190 mm : 1.00 et
+    /// 1'234.50 alignent leurs décimales. Sur la facture, l'avoir et le rappel.
+    #[test]
+    fn les_montants_finissent_au_bord_droit_de_leur_colonne() {
+        let inv = facture_de_deux_montants();
+        let rappel = InvoicePdfData {
+            reminder: Some(bloc_complet()),
+            ..inv.clone()
+        };
+        // Lignes (2), net, TVA, brut, total ; au rappel, déjà réglé, reste et frais en plus.
+        for (nom, pdf, a_190) in [
+            ("facture", pdf_facture(&inv), 6),
+            ("avoir", pdf_avoir(&inv), 6),
+            ("rappel", pdf_facture(&rappel), 9),
+        ] {
+            let pdf = pdf.unwrap_or_else(|e| panic!("{nom} : {e}"));
+            let textes: Vec<TexteMesure> = hors_section(&pdf).into_iter().flatten().collect();
+            for (en_tete, bord) in [("Unit price", 157.0), ("Total", 190.0)] {
+                let t = textes
+                    .iter()
+                    .find(|t| t.texte == en_tete && t.gras && t.taille == 9.0)
+                    .unwrap_or_else(|| panic!("{nom} : en-tête {en_tete}"));
+                assert!(finit_a(t, bord), "{nom} : {t:?} finit à {}", bord_droit(t));
+            }
+            // Tout montant, hors la quantité (110 mm, à gauche comme avant).
+            let montants: Vec<&TexteMesure> = textes
+                .iter()
+                .filter(|t| crate::fixtures::est_un_montant(&t.texte))
+                .filter(|t| (t.x - 110.0).abs() > 0.01)
+                .collect();
+            for t in &montants {
+                assert!(
+                    finit_a(t, 157.0) || finit_a(t, 190.0),
+                    "{nom} : {t:?} finit à {}",
+                    bord_droit(t)
+                );
+            }
+            let au_bord = |bord: f32| montants.iter().filter(|t| finit_a(t, bord)).count();
+            assert_eq!((au_bord(157.0), au_bord(190.0)), (2, a_190), "{nom}");
+            for montant in ["1.00", "1'234.50"] {
+                assert!(
+                    montants
+                        .iter()
+                        .any(|t| t.texte == montant && finit_a(t, 190.0)),
+                    "{nom} : {montant} à 190 mm"
+                );
+            }
+        }
+    }
+
+    /// **#1423 (AC-1)** — la somme reportée, au pied d'une page et en tête de la suivante, finit
+    /// à 190 mm.
+    #[test]
+    fn la_somme_reportee_finit_au_bord_droit() {
+        let pages = hors_section(&pdf_facture(&piece(chiffrees(40))).unwrap());
+        for (rang, libelle) in [(0, "Carried forward"), (1, "Brought forward")] {
+            let textes = &pages[rang];
+            let y = textes
+                .iter()
+                .find(|t| t.texte == libelle)
+                .unwrap_or_else(|| panic!("{libelle}"))
+                .y;
+            let somme = textes
+                .iter()
+                .find(|t| (t.y - y).abs() < 0.01 && t.texte != libelle)
+                .unwrap_or_else(|| panic!("somme de {libelle}"));
+            assert!(
+                crate::fixtures::est_un_montant(&somme.texte) && finit_a(somme, 190.0),
+                "{libelle} : {somme:?} finit à {}",
+                bord_droit(somme)
+            );
+        }
+    }
+
+    /// **#1399 (AC-2)** — un total de 9'999'999.99, sur la ligne et au pied, ne dépasse pas le
+    /// filet du tableau, qui finit à 190 mm.
+    #[test]
+    fn un_total_long_ne_depasse_pas_le_filet() {
+        let pdf = pdf_facture(&piece(vec![chiffree("Immeuble", dec!(9999999.99))])).unwrap();
+        let textes: Vec<TexteMesure> = hors_section(&pdf).into_iter().flatten().collect();
+        assert_eq!(
+            textes
+                .iter()
+                .filter(|t| t.texte.ends_with("9'999'999.99"))
+                .count(),
+            3,
+            "prix unitaire, total de la ligne, total de la pièce"
+        );
+        for t in &textes {
+            assert!(
+                bord_droit(t) <= 190.01,
+                "{t:?} finit à {} mm",
+                bord_droit(t)
+            );
+        }
+    }
+
+    /// **AC-4** — aucun montant aligné à droite ne touche ce qui le précède : 1 mm de blanc au
+    /// moins, dans les quatre langues, aux montants les plus longs du tableau de la fiche
+    /// (quantité 9'999.00, prix et total de ligne 99'999'999.99, base et montants du pied et du
+    /// rappel 9'999'999.99). Mesuré sur le vrai rendu.
+    #[test]
+    fn aucun_montant_aligne_a_droite_ne_touche_son_voisin() {
+        let long = dec!(9999999.99);
+        for (langue, _) in LANGUES {
+            let i18n = i18n_de(langue);
+            let base = piece(vec![InvoiceLinePdf {
+                quantity: dec!(9999),
+                ..ligne_taux("Travaux", dec!(99999999.99), dec!(8.10))
+            }]);
+            let complet = InvoicePdfData {
+                pied: Pied {
+                    brut: long,
+                    total: long,
+                    ..pied_fait(long, &[(dec!(8.10), long, long)], dec!(0.02))
+                },
+                reminder: Some(reminder(long, long, long)),
+                ..base
+            };
+            // Deux pages : la somme reportée est celle de la première ligne.
+            let mut lignes = vec![chiffree("Travaux", long)];
+            lignes.extend((0..39).map(|_| chiffree("Compris", Decimal::ZERO)));
+            let reporte = piece(lignes);
+            let libelle = |cle: &str| i18n.get(cle).to_string();
+            let attendus = [
+                (
+                    &complet,
+                    vec![
+                        libelle("invoice-pdf-quantity"),
+                        "9'999.00".to_string(),
+                        format_vat_rate(&dec!(8.10), i18n.langue_taux),
+                        lignes_du_pied(&complet.pied, "CHF", &i18n)[1].label.clone(),
+                        libelle("invoice-pdf-settled"),
+                        libelle("invoice-pdf-amount-due"),
+                        libelle("invoice-pdf-reminder-fees"),
+                    ],
+                ),
+                (
+                    &reporte,
+                    vec![
+                        libelle("invoice-pdf-carried-forward"),
+                        libelle("invoice-pdf-brought-forward"),
+                    ],
+                ),
+            ];
+            for (inv, a_gauche) in attendus {
+                let pdf = rendre(inv, &i18n, &[], Filigrane::Aucun).unwrap();
+                let mut voisins = Vec::new();
+                for page in hors_section(&pdf) {
+                    for droite in page
+                        .iter()
+                        .filter(|t| finit_a(t, 157.0) || finit_a(t, 190.0))
+                    {
+                        // « Page n / N » est seul à sa hauteur : il n'a pas de voisin.
+                        for gauche in page
+                            .iter()
+                            .filter(|t| (t.y - droite.y).abs() < 0.01 && t.x < droite.x)
+                        {
+                            let blanc = droite.x - bord_droit(gauche);
+                            assert!(
+                                blanc >= 1.0,
+                                "{langue} : {blanc} mm entre {gauche:?} et {droite:?}"
+                            );
+                            voisins.push(gauche.texte.clone());
+                        }
+                        // Et le montant ne touche pas la colonne qui le suit.
+                        for suivant in page
+                            .iter()
+                            .filter(|t| (t.y - droite.y).abs() < 0.01 && t.x > droite.x)
+                        {
+                            assert!(
+                                suivant.x - bord_droit(droite) >= 1.0,
+                                "{langue} : {droite:?} touche {suivant:?}"
+                            );
+                        }
+                    }
+                }
+                for texte in a_gauche {
+                    assert!(
+                        voisins.contains(&texte),
+                        "{langue} : « {texte} » n'a été mesuré devant aucun montant"
+                    );
+                }
+            }
+        }
+    }
 }
