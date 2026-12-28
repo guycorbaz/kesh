@@ -654,6 +654,16 @@ async fn complement_refus_fx_en_400(pool: MySqlPool) {
                 "foreign": { "amount": "100", "rate": "0.8846", "rateSource": "revaluation" } }] }),
             "VALIDATION_ERROR",
         ),
+        // Story 120-8 (#1321) — les deux cas déjà tenus à la génération :
+        // `debit`/`credit` absents sans `side` ; ni cours ni CHF.
+        (
+            json!({ "lines": [{ "accountId": ctx.usd, "foreign": { "amount": "100", "rate": "0.8846" } }] }),
+            "VALIDATION_ERROR",
+        ),
+        (
+            json!({ "lines": [{ "accountId": ctx.usd, "foreign": { "amount": "100", "side": "debit" } }] }),
+            "VALIDATION_ERROR",
+        ),
     ];
     for (corps, attendu) in cas {
         let (st, body) = envoyer(&ctx, "/api/v1/opening-balances/complete", &corps).await;
@@ -1357,6 +1367,28 @@ async fn conversion_dans_un_exercice_mono_devise(pool: MySqlPool) {
         body["error"]["details"]["fiscalYearId"],
         ctx.s.fiscal_year_id
     );
+    assert_eq!(nb_ecritures(&pool, ctx.s.company_id).await, 0);
+}
+
+/// Story 120-8 (#1321) — société **sans** multi-devises : 409
+/// `MULTI_CURRENCY_DISABLED` avant les deux écritures (aucun `details.entry`),
+/// rien de créé. L'exercice reste multi-devises : montage par SQL.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn conversion_societe_sans_multi_devises(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    sqlx::query("UPDATE companies SET multi_currency_enabled = FALSE WHERE id = ?")
+        .bind(ctx.s.company_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let corps = conversion(ecriture_1(&ctx), ecriture_2(ctx.usd, &ctx), Some(true));
+    let (st, body) = envoyer(&ctx, ROUTE, &corps).await;
+    assert_eq!(
+        (st, code(&body)),
+        (409, "MULTI_CURRENCY_DISABLED"),
+        "{body}"
+    );
+    assert!(body["error"]["details"].get("entry").is_none(), "{body}");
     assert_eq!(nb_ecritures(&pool, ctx.s.company_id).await, 0);
 }
 
