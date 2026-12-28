@@ -1718,7 +1718,8 @@ describe('ReconciliationProposals — facture désignée par la référence QR (
 		// Texte explicatif (décision de Guy du 2026-12-28) : le même pour les quatre états. Il dit
 		// ce que cela signifie et où regarder ; le renvoi au manuel ne s'écrit qu'une fois.
 		const explication = within(notice).getByTestId('proposal-notice-explanation').textContent ?? '';
-		expect(explication).toContain('concerne peut-être cette facture');
+		expect(explication).toContain('concerne peut-être cette facture.');
+		expect(explication).toContain('sans tenir compte de la facture');
 		expect(explication).toContain('chapitre « Réconciliation bancaire »');
 		expect(texte.split('manuel').length - 1).toBe(1);
 	});

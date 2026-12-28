@@ -143,10 +143,10 @@ Relu au code et au manuel :
 - it : Aprire la fattura
 
 `reconciliation-labels-notice-invoice-designated-explanation` (sous le lien, le même pour les quatre états)
-- fr : Ce paiement concerne peut-être cette facture ; une règle l’enregistrerait sans en tenir compte. Ouvrez la facture et comparez son montant et sa date avec ceux du paiement ; la marche à suivre est au manuel, chapitre « Réconciliation bancaire ».
-- de : Diese Zahlung betrifft vielleicht diese Rechnung; eine Regel würde sie buchen, ohne die Rechnung zu berücksichtigen. Öffnen Sie die Rechnung und vergleichen Sie Betrag und Datum mit denen der Zahlung; das Vorgehen steht im Handbuch, Kapitel « Réconciliation bancaire ».
-- en : This payment may concern this invoice; a rule would record it without taking the invoice into account. Open the invoice and compare its amount and date with those of the payment; the steps are in the manual, chapter « Réconciliation bancaire ».
-- it : Questo pagamento riguarda forse questa fattura; una regola lo registrerebbe senza tenerne conto. Aprire la fattura e confrontare importo e data con quelli del pagamento; il procedimento è nel manuale, capitolo « Réconciliation bancaire ».
+- fr : Ce paiement concerne peut-être cette facture. Une règle d’affectation l’enregistrerait sans tenir compte de la facture. Ouvrez la facture, puis comparez son montant et sa date avec ceux du paiement. La marche à suivre est au manuel, chapitre « Réconciliation bancaire ».
+- de : Diese Zahlung betrifft vielleicht diese Rechnung. Eine Zuordnungsregel würde sie buchen, ohne die Rechnung zu berücksichtigen. Öffnen Sie die Rechnung und vergleichen Sie dann Betrag und Datum mit denen der Zahlung. Das Vorgehen steht im Handbuch, Kapitel « Réconciliation bancaire ».
+- en : This payment may concern this invoice. An assignment rule would record it without taking the invoice into account. Open the invoice, then compare its amount and date with those of the payment. The steps are in the manual, chapter « Réconciliation bancaire ».
+- it : Questo pagamento riguarda forse questa fattura. Una regola di assegnazione lo registrerebbe senza tenere conto della fattura. Aprire la fattura, poi confrontarne importo e data con quelli del pagamento. Il procedimento è nel manuale, capitolo « Réconciliation bancaire ».
 
 `reconciliation-failed-rule-masked-designated`
 - fr : La règle n’est pas appliquée : ce paiement porte la référence QR de la facture { $invoice }. Rechargez la page et vérifiez à quoi il correspond.

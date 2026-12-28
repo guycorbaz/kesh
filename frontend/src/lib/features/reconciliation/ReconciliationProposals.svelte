@@ -1124,7 +1124,7 @@
 									<p class="mt-1 text-xs" data-testid="proposal-notice-explanation">
 										{i18nMsg(
 											'reconciliation-labels-notice-invoice-designated-explanation',
-											'Ce paiement concerne peut-être cette facture ; une règle l’enregistrerait sans en tenir compte. Ouvrez la facture et comparez son montant et sa date avec ceux du paiement ; la marche à suivre est au manuel, chapitre « Réconciliation bancaire ».',
+											'Ce paiement concerne peut-être cette facture. Une règle d’affectation l’enregistrerait sans tenir compte de la facture. Ouvrez la facture, puis comparez son montant et sa date avec ceux du paiement. La marche à suivre est au manuel, chapitre « Réconciliation bancaire ».',
 										)}
 									</p>
 								{/if}
