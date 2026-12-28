@@ -81,7 +81,7 @@ test('un caractère refusé : le message nomme le champ et le caractère', async
 		undefined,
 		undefined,
 		undefined,
-		'Ve–vey',
+		'Ve→vey',
 	);
 	const invoiceId = await createAndValidateInvoiceViaApi(page, contactId);
 
@@ -89,6 +89,6 @@ test('un caractère refusé : le message nomme le champ et le caractère', async
 	await page.getByRole('button', { name: /Télécharger.*PDF/i }).click();
 	const message = page.getByText(/localité du client/);
 	await expect(message.first()).toBeVisible({ timeout: 5000 });
-	await expect(message.first()).toContainText('U+2013');
+	await expect(message.first()).toContainText('U+2192');
 	await expect(page.getByText(/pas prête pour la génération PDF/)).toHaveCount(0);
 });

@@ -137,6 +137,12 @@ export interface BankAccountJson {
 	 */
 	provider?: string | null;
 	isPrimary: boolean;
+	/**
+	 * Story 119-2 (#1004) — compte du plan lié, `null` pour « Non configuré » : lu par
+	 * l'étape bancaire de l'assistant ; facultatif dans le type, les autres écrans ne le
+	 * lisent pas.
+	 */
+	journalAccountId?: number | null;
 }
 
 export interface CompanyCurrentResponse {

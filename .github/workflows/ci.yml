@@ -20,9 +20,11 @@ env:
   RUST_BACKTRACE: 1
 
 jobs:
-  # Story 33-11 (#928) — une PR qui ne porte que `_bmad-output/` n'attend pas la suite
-  # complète. Toute la décision vit dans `scripts/ci-seuls-artefacts.sh`, testé ici
-  # même, avant toute sortie : ce job n'est que de la plomberie, et il n'est pas requis.
+  # Story 33-11 (#928) — une PR qui ne porte que des fiches de travail
+  # (`_bmad-output/implementation-artifacts/`), sans chemin de station (#2221), n'attend
+  # pas la suite complète. Toute la décision vit dans `scripts/ci-seuls-artefacts.sh`,
+  # testé ici même, avant toute sortie : ce job n'est que de la plomberie, et il n'est
+  # pas requis.
   # ⛔ Le filtre échoue vers la CI complète : seule une sortie `false` d'un `changes`
   # RÉUSSI saute un job, d'où les conditions par exclusion des quatre jobs ci-dessous.
   # Un `paths-ignore` au niveau du workflow laisserait les checks requis en attente.
@@ -178,6 +180,9 @@ jobs:
         run: bash scripts/tests/ci-mariadb-fork.test.sh
       - name: Test du filtre de normalisation du schéma de test
         run: bash scripts/tests/normaliser-dump-schema.test.sh
+      # Sans jeton ni réseau : le test met un `gh` factice en tête du PATH (docs/ci.md § « Contrôle des milestones »).
+      - name: Test du contrôle des milestones
+        run: bash scripts/tests/controle-milestones.test.sh
       # #1500, #1969 — shellcheck sur les scripts, au seuil `warning` (défaut de `scripts/shellcheck-scripts.sh` ;
       # les constats restants portent une exception motivée). La sonde SC2068 vérifie d'abord que la commande refuse un mauvais script.
       - name: shellcheck (installation si absent)

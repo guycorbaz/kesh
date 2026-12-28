@@ -3095,11 +3095,17 @@ const SITES_NON_RESOLUS: &[SiteNonResolu] = &[
         &[],
     ),
     // Story 72-1 (#2083) : 5 → 6 — le compte d'un client, lecture par un service.
+    // Réactivation d'un contact (#2304) : 6 → 7, mutant qu'aucun outil ne sert.
     (
         "routes/contacts.rs",
-        6,
-        6,
-        &["archive_contact", "create_contact", "update_contact"],
+        7,
+        7,
+        &[
+            "archive_contact",
+            "create_contact",
+            "reactivate_contact",
+            "update_contact",
+        ],
         &[],
     ),
     // Story 36-16a (#1167) : 13 → 14 `pub async fn`, 15 → 16 `async fn` — le
@@ -3250,7 +3256,7 @@ fn corps_des_aides(texte: &str) -> Vec<(String, Vec<&str>)> {
 /// **Limites** (#738 B4, hors périmètre) : le champ lu sous un autre nom que
 /// `state` — déstructuration `State(AppState { pool, .. })`, liaison renommée
 /// (`s.pool`, `let st = &state;` puis `st.pool`), `self.pool` dans un
-/// `impl AppState`, `(&state).pool`, `state.clone().pool` —, une macro à
+/// `impl AppState`, `(&state).pool`, `state.clone().pool`, `tx::begin(&state)` —, une macro à
 /// paramètre ident ; et, dans `accounts.rs`, une aide appelée par
 /// `list_accounts` (ce fichier porte légitimement `state.pool` hors de tout
 /// corps : il n'est pas compté au niveau du fichier) ; enfin, une chaîne qui

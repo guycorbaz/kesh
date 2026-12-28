@@ -1275,9 +1275,22 @@
 				     d'autre remède que la réactivation. -->
 				<p data-testid="account-archive-designated-effect">{i18nMsg('accounts-archive-designated-effect', 'Tant que ce compte est archivé, toute écriture qui l’emploie est refusée, y compris sur une pièce déjà validée. Pour lever le blocage, réactivez-le.')}</p>
 				{#if authState.currentUser?.role === 'Admin'}
-					<a class="underline" href="/settings/invoicing" data-testid="account-archive-designated-link">
-						{i18nMsg('accounts-archive-designated-link', 'Modifier les paramètres de facturation')}
-					</a>
+					<!-- #1931 : le compte de produit des frais de rappel se règle dans *Rappels débiteurs*, les
+					     autres dans *Facturation* ; liste vide (réglages illisibles) : *Facturation*. -->
+					{#if archiveDesignated.length === 0 || archiveDesignated.some((code) => code !== 'dunningFeeIncome')}
+						<p>
+							<a class="underline" href="/settings/invoicing" data-testid="account-archive-designated-link">
+								{i18nMsg('accounts-archive-designated-link', 'Modifier les paramètres de facturation')}
+							</a>
+						</p>
+					{/if}
+					{#if archiveDesignated.includes('dunningFeeIncome')}
+						<p>
+							<a class="underline" href="/settings/dunning" data-testid="account-archive-designated-link-dunning">
+								{i18nMsg('accounts-archive-designated-link-dunning', 'Modifier les réglages des rappels')}
+							</a>
+						</p>
+					{/if}
 				{:else}
 					<p class="text-text-muted" data-testid="account-archive-designated-admin-only">
 						{i18nMsg('accounts-archive-designated-admin-only', 'Un administrateur peut changer ce réglage.')}

@@ -10,6 +10,79 @@ Le contenu est rédigé en français à destination des **fiduciaires, PME, ind�
 
 ---
 
+## [0.31.0] — 2026-12-28
+
+**Des bugs corrigés, et un contact archivé se réactive.** **Aucune migration.** Le deuxième chiffre monte parce que l'API refuse des appels acceptés jusqu'ici (⚠️ ci-dessous) : si une intégration s'en sert, lisez cet avis avant la mise à jour. Remplacer l'image suffit, sans nouveau compose ni nouvelle variable de `.env`. Retour possible à la 0.30.0 en remettant l'image précédente.
+
+⚠️ **Pour les intégrateurs de l'API : des appels jusqu'ici acceptés sont refusés ou rendus autrement.**
+
+- **Factures des fournisseurs** : le numéro du fournisseur se compare aussi sans caractères invisibles. Les tirets typographiques, les signes pleine chasse et les accents décomposés valent leur forme ordinaire. Un numéro qui ne différait que par là rend `409 SUPPLIER_INVOICE_DUPLICATE`. Un numéro fait seulement de caractères invisibles vaut absent, ce qui peut rendre `409 SUPPLIER_INVOICE_PROBABLE_DUPLICATE`.
+- **Contacts et personnes de contact** : un nom fait seulement de caractères cachés rend `400 VALIDATION_ERROR`. Les accents décomposés d'un nom ou d'une adresse sont désormais enregistrés composés (NFC), et rendus ainsi ; une ancienne fiche l'est à son prochain enregistrement.
+- **Rappels en lot** : une facture dont le rappel n'est pas encore dû revient dans `failed[]` avec `REMINDER_NOT_DUE_YET`.
+- **Rendu autrement** : `rendementPct` (rendement par compte analytique) est arrondi commercialement (#1442) ; le libellé d'une écriture de réévaluation d'un compte soldé en devise dit « (réalisé) » (#1487).
+- Ajout : `PUT /api/v1/contacts/{id}/reactivate`.
+
+### Ajouté
+
+- **Un contact archivé se réactive** (#2304). Dans le carnet d'adresses, cochez *Inclure archivés*, puis cliquez sur *Réactiver*. Kesh refuse si un contact actif porte son numéro de client, et nomme ce contact.
+
+### Corrigé
+
+**Réponses perdues et envois**
+
+- Rappels : quand la réponse se perd pendant un envoi, Kesh dit qu'il ne sait pas si l'e-mail est parti et relit la liste (#2270). La fenêtre d'envoi et celle du rappel manuel ne se ferment plus pendant l'opération (#2155).
+- Facture par e-mail : même avis, et la fenêtre reste ouverte pendant l'envoi (#2271).
+- Contacts et fournisseurs : après une réponse perdue à la création, Kesh montre le contact s'il est déjà enregistré (#1358).
+- Comptes bancaires : après une réponse perdue à la création, Kesh relit la liste et prévient du doublon possible (#1359).
+- Lots de paiement : si la liste ne peut pas être relue après une réponse perdue, un avis le dit (#2139).
+- Rappels en lot : le délai du niveau est respecté, même depuis une liste périmée (#2272).
+
+**Factures, fournisseurs et fichiers**
+
+- Doublons de factures des fournisseurs mieux reconnus (#1416), et numéro fait de signes invisibles traité comme absent (#1415).
+- Le fichier de paiement pain.001 écrit les apostrophes, guillemets et tirets typographiques en signes ordinaires : la banque ne le rejette plus pour cela (#2296). Un fichier déjà téléchargé ne change pas ; s'il a été refusé, un administrateur annule le lot.
+- QR-facture : guillemets courbes, apostrophe ouvrante et tiret demi-cadratin acceptés (#942).
+- PDF : le signe moins et les tirets insécables s'impriment (#1400) ; le numéro de client et les coordonnées ne débordent plus (#1229, #2178) ; les accents décomposés s'impriment (#1411).
+- Échéancier : la réponse d'un règlement ne ferme plus le dialogue d'une autre facture (#1007).
+- Factures et échéancier : un filtre dont le contact ne peut pas être lu reste appliqué (#2137).
+- Avoirs : la liste se parcourt en entier, par pages de cinquante (#2136).
+- Échéancier, contacts, articles : la liste revient à la dernière page quand la page affichée se vide (#1988).
+- Articles : un prix à fraction de centime s'affiche avec ses quatre décimales (#2226, #2228).
+- Factures des fournisseurs : une espace tapée dans la recherche n'est plus effacée (#947).
+
+**Banque et rapprochement**
+
+- Comptes bancaires : un lien posé au même instant qu'un sous-compte ne peut plus viser un compte devenu de regroupement (#1703) ; l'assistant accepte un lien inchangé vers un compte devenu de regroupement (#1002) ; *Lier*, *Délier* et le solde d'ouverture relisent le compte quand il a changé ailleurs (#1361, #2183).
+- Comptes de prestataire : l'écran ne coupe plus un libellé trop long, il est refusé (#1816) ; un caractère invisible est nommé (#1831).
+- Réconciliation : une fenêtre ne se ferme plus pendant l'enregistrement (#1412, #1417, #1418) ; l'avis sur les comptes débiteurs et créanciers ne s'affiche plus pour un remboursement (#999).
+- Champ de compte : Échap ferme le panneau dès le premier appui quand rien n'a été tapé (#2230).
+- Documents à traiter : un document retiré pendant un import est dit « retiré » (#1012).
+- Lots de paiement : le clavier garde sa place d'une page à l'autre (#2229).
+
+**Assistant, réglages, rapports**
+
+- Assistant : la raison sociale et le couple prénom et nom s'excluent à l'écran (#1344) ; l'étape du compte bancaire reprend le compte déjà enregistré (#1004, #1006, #1039) ; le refus d'un nom trop long dit quoi raccourcir (#1345).
+- Ouvrir un lien vers une page de Kesh sans être connecté y mène après la connexion (#1714).
+- Grand livre et rapports analytiques : ils restent à l'écran, grisés, pendant leur rechargement (#1711, #1715) ; une période inversée ou incomplète est signalée (#1719, #1721) ; l'échec d'un export ne s'affiche plus au-dessus d'un autre rapport (#1717).
+- Réévaluation des devises : l'écart d'un compte soldé en devise se dit « réalisé » (#1487). Rendement par compte analytique : arrondi commercial (#1442).
+- Modèles d'e-mail : les niveaux hérités se mettent à jour (#2091) ; restaurer un niveau dit ce qui le remplacera (#2096).
+- Groupes de comptes : l'aperçu dit quand les comptes bancaires n'ont pas pu être lus (#2135). Archivage d'un compte : le lien mène au bon réglage (#1931).
+- Consultation : un profil d'import s'ouvre en lecture (#2177) ; *Préparer la clôture* n'offre plus de lien vers un écran réservé (#2181).
+- Le bandeau d'indisponibilité ne met plus en cause la base de données quand c'est le réseau (#940).
+- Envois du serveur MCP : un texte modifié reste affiché si l'envoi a changé ou disparu (#962, #963).
+
+**Serveur**
+
+- Un niveau de rappel créé par l'API avant la première ouverture ne bloque plus la liste des rappels (#2290).
+- Kesh signale au journal une version de MariaDB trop ancienne (#946).
+- Mot de passe de secours : le message du journal n'invite plus à annuler une opération déjà faite (#2064).
+
+**Manuels** : la version se lit sur les couvertures (#2234).
+
+**Historique complet** : https://github.com/guycorbaz/kesh/compare/v0.30.0...v0.31.0
+
+---
+
 ## [0.30.0] — 2026-12-27
 
 **Une vente PayPal, Wise ou Stripe qui ne se compte plus deux fois, des connexions à la base qui ne se perdent plus, des mots de passe et des sessions traités d'un bloc, des écrans traduits et des messages plus justes.** **Aucune migration.** Le deuxième chiffre monte parce qu'un comportement de l'API change pour PayPal, Wise et Stripe (⚠️ ci-dessous) : lisez cet avis avant la mise à jour. Remplacer l'image suffit, sans nouveau compose ni nouvelle variable de `.env` ; la sauvegarde reste recommandée (la base, un `.keshbackup` et le dossier des documents). Retour possible à la 0.29.0 en remettant l'image précédente : la base n'a pas changé de schéma, et ce qui a été saisi entre-temps reste.

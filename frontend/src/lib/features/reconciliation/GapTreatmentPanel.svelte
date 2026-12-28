@@ -12,8 +12,8 @@
     frais) : *Confirmer* grisé, la phrase dit pourquoi.
 
   *Confirmer* rend le traitement au parent (`onConfirm`) : **rien n'est envoyé**. *Annuler* ou
-  Échap rend la main (`onCancel`) sans rien retenir ; dans le sélecteur de compte ouvert, Échap
-  ne ferme que sa liste.
+  Échap rend la main (`onCancel`) sans rien retenir ; si le sélecteur de compte montre sa liste ou
+  porte un texte en cours de frappe, le premier Échap s'arrête à lui.
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
@@ -148,28 +148,12 @@
 	}
 
 	/**
-	 * Revue de code P1, L2 — Échap dans le sélecteur de compte **ouvert** ne ferme que sa liste.
-	 * Relevé en capture, avant que le sélecteur ne ferme la liste : à la remontée, son
-	 * `aria-expanded` pourrait déjà dire « fermé ».
-	 * Hypothèse : le sélecteur ne fait pas `stopPropagation` sur Échap. S'il le faisait, ce drapeau
-	 * resterait vrai et avalerait le premier Échap suivant.
+	 * Échap ferme le panneau. Tant que le sélecteur de compte montre sa liste ou porte un texte en
+	 * cours de frappe, il absorbe la touche (`stopPropagation`), qui n'arrive pas ici.
 	 */
-	let escapeClosesList = false;
-
-	function onKeydownCapture(e: KeyboardEvent): void {
-		escapeClosesList =
-			e.key === 'Escape' &&
-			e.target instanceof HTMLElement &&
-			e.target.getAttribute('aria-expanded') === 'true';
-	}
-
 	function onKeydown(e: KeyboardEvent): void {
 		if (e.key !== 'Escape') return;
 		e.stopPropagation();
-		if (escapeClosesList) {
-			escapeClosesList = false;
-			return;
-		}
 		onCancel();
 	}
 </script>
@@ -181,7 +165,6 @@
 	aria-labelledby={`gap-panel-title-${txId}`}
 	class="rounded border border-border bg-surface p-3 text-sm"
 	data-testid="gap-panel"
-	onkeydowncapture={onKeydownCapture}
 	onkeydown={onKeydown}
 >
 	<h3 id={`gap-panel-title-${txId}`} class="mb-1 font-medium">

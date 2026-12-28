@@ -43,6 +43,8 @@ use crate::errors::{AppError, t};
 use crate::middleware::auth::CurrentUser;
 use crate::services::envois_mcp::{MotifContenu, verifier_contenu_modifie};
 
+use super::tx::{begin, commit};
+
 /// Une ligne de la liste — **sans** contenu ni résumé.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -226,11 +228,7 @@ pub async fn decider_envoi(
     let approuve = matches!(d, Decision::Valider { .. });
     let company_id = current_user.company_id;
 
-    let mut tx = state
-        .pool
-        .begin()
-        .await
-        .map_err(|e| AppError::Internal(format!("begin tx: {e}")))?;
+    let mut tx = begin(&state).await?;
     let decide =
         mcp_sends::decider_in_tx(&mut tx, company_id, id, version, d, current_user.user_id)
             .await
@@ -265,9 +263,7 @@ pub async fn decider_envoi(
     let apres = mcp_sends::trouver_in_tx(&mut tx, company_id, id)
         .await?
         .ok_or(AppError::Database(DbError::NotFound))?;
-    tx.commit()
-        .await
-        .map_err(|e| AppError::Internal(format!("commit tx: {e}")))?;
+    commit(tx).await?;
 
     Ok(Json(apres.into()))
 }

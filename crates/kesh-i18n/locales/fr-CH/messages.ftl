@@ -88,7 +88,7 @@ error-email-template-unknown-variables = Le template contient des variables inco
 # Erreurs système
 error-internal = Erreur interne
 error-service-unavailable = Service temporairement indisponible
-db-unavailable-banner = Base de données temporairement indisponible. Vérifiez l’état de votre dernière opération avant de recommencer.
+db-unavailable-banner = Kesh ne répond pas normalement. Vérifiez votre connexion et l’état de votre dernière opération avant de recommencer.
 
 # Erreurs onboarding (Story 2.2)
 error-onboarding-step-already-completed = Cette étape de configuration a déjà été complétée
@@ -315,6 +315,7 @@ error-account-designated-in-settings = Ce compte est désigné dans les paramèt
 accounts-archive-designated-intro = Ce compte est désigné dans les paramètres :
 accounts-archive-designated-effect = Tant que ce compte est archivé, toute écriture qui l’emploie est refusée, y compris sur une pièce déjà validée. Pour lever le blocage, réactivez-le.
 accounts-archive-designated-link = Modifier les paramètres de facturation
+accounts-archive-designated-link-dunning = Modifier les réglages des rappels
 accounts-archive-designated-admin-only = Un administrateur peut changer ce réglage.
 accounts-archive-anyway = Archiver quand même
 accounts-archiving = Archivage…
@@ -643,7 +644,7 @@ contact-duplicate-heading = Contacts déjà enregistrés qui pourraient correspo
 contact-duplicate-others-count-one = et 1 autre
 contact-duplicate-others-count = et { $count } autres
 contact-duplicate-ide-active = Ce numéro IDE est déjà porté par { $name }.
-contact-duplicate-ide-archived = Ce numéro IDE est déjà porté par { $name }, qui est archivé. Un IDE reste réservé même après archivage : l'enregistrement sera refusé.
+contact-duplicate-ide-archived = Ce numéro IDE est déjà porté par { $name }, qui est archivé : l’enregistrement sera refusé. Réactivez plutôt ce contact depuis la liste, avec « Inclure archivés ».
 contact-form-client-number = Numéro de client
 contact-form-client-number-hint = Figure sur le PDF de facture, pour que votre client rapproche de son dossier fournisseur.
 contact-type-personne = Personne
@@ -654,6 +655,10 @@ contact-form-cancel = Annuler
 contact-list-new = Nouveau contact
 contact-list-edit = Modifier
 contact-list-archive = Archiver
+# Réactivation d'un contact archivé (#2304).
+contact-list-reactivate = Réactiver
+contact-list-reactivate-aria = Réactiver { $name }
+contact-reactivated-success = Contact « { $name } » réactivé
 contact-archive-confirm = Archiver
 contact-archive-cancel = Annuler
 contact-col-name = Nom
@@ -675,7 +680,7 @@ contact-created-success = Contact créé
 contact-updated-success = Contact modifié
 contact-archived-success = Contact archivé
 contact-archive-confirm-title = Archiver le contact ?
-contact-archive-confirm-body = Le contact ne sera plus visible dans la liste par défaut. Vous pourrez toujours le consulter en activant « Inclure archivés ».
+contact-archive-confirm-body = Le contact ne sera plus visible dans la liste par défaut. Vous pourrez toujours le consulter ou le réactiver en activant « Inclure archivés ».
 contact-error-name-required = Le nom est obligatoire
 contact-error-name-too-long = Le nom doit faire au plus 255 caractères
 contact-error-email-invalid = Format d'email invalide
@@ -818,6 +823,8 @@ invoice-status-cancelled = Annulée
 invoice-filter-search = Rechercher…
 invoice-filter-status-all = Tous les statuts
 invoice-filter-contact-all = Tous les contacts
+invoice-filter-contact-unread = Le contact du filtre n'a pas pu être lu. La liste reste limitée à ses factures.
+invoice-filter-contact-clear = Voir tous les contacts
 invoice-filter-date-from = Depuis
 invoice-filter-date-to = Jusqu'à
 invoice-filter-search-label = Recherche
@@ -1836,6 +1843,7 @@ bank-import-errors-unsupported-format = Format de fichier non supporté (CAMT.05
 bank-import-profile-labels-page-title = Profils bancaires CSV
 bank-import-profile-labels-page-title-new = Nouveau profil bancaire
 bank-import-profile-labels-page-title-edit = Éditer le profil bancaire
+bank-import-profile-labels-page-title-view = Profil bancaire
 bank-import-profile-labels-bank-name = Nom de la banque
 bank-import-profile-labels-filename-pattern = Pattern filename (regex)
 bank-import-profile-labels-filename-pattern-help = Regex case-sensitive (utilisez `(?i)` pour case-insensitive)
@@ -1856,6 +1864,7 @@ bank-import-profile-labels-col-currency-help = Colonne qui porte la devise de ch
 bank-import-profile-labels-create = Créer
 bank-import-profile-labels-update = Mettre à jour
 bank-import-profile-labels-edit = Éditer
+bank-import-profile-labels-view = Voir
 bank-import-profile-labels-delete = Supprimer
 bank-import-profile-labels-confirm-delete = Supprimer ce profil ?
 bank-import-profile-labels-new-profile = Nouveau profil
@@ -2170,6 +2179,11 @@ bank-accounts-conflict-merged = Conflit de version : les champs que vous n’avi
 bank-accounts-conflict-already-saved = Ces valeurs étaient déjà enregistrées.
 bank-accounts-conflict-reload-failed = Conflit de version et relecture impossible — rechargez la page.
 bank-accounts-conflict-reloaded = Conflit de version : le compte a été relu, enregistrez de nouveau.
+# Story 119-2 (#1361) — Lier et Délier relisent le compte sur un conflit de version.
+bank-accounts-link-conflict-reloaded = Conflit de version : le compte a été relu. La liste montre le lien enregistré ; refaites votre choix si nécessaire.
+# Story 119-2 (#1359) — création dont la réponse n'est pas parvenue.
+bank-accounts-create-unknown-outcome = La réponse du serveur n'est pas parvenue : le compte a peut-être été créé. Vérifiez la liste ci-dessous avant de recommencer.
+bank-accounts-create-unknown-reread-failed = La réponse du serveur n'est pas parvenue : le compte a peut-être été créé. Rechargez la page pour vérifier avant de recommencer.
 bank-accounts-conflict-yes = oui
 bank-accounts-conflict-no = non
 bank-accounts-labels-loading = Chargement…
@@ -2197,7 +2211,7 @@ error-provider-account-in-use = Ce compte porte déjà des transactions : son co
 error-provider-account-not-found = Aucun compte bancaire n'est le solde du compte « { $account } » : créez-en un par devise dans les comptes bancaires.
 error-provider-currency-account-missing = Le fichier porte des mouvements en { $currencies }, sans compte bancaire de ce compte pour ces devises : créez-les, puis importez de nouveau. Rien n'a été importé.
 error-provider-account-length = Le nom du compte du prestataire est obligatoire et compte au plus 120 caractères.
-error-provider-account-hidden-char = Le nom du compte du prestataire ne peut contenir ni saut de ligne ni caractère de contrôle.
+error-provider-account-hidden-char = Le nom du compte du prestataire contient un caractère interdit à la position { $position } ({ $code }) : saut de ligne, caractère de contrôle ou caractère invisible.
 error-paypal-csv-invalid = Ce fichier n'est pas un relevé PayPal « Balance affecting transactions » lisible. Rien n'a été importé.
 error-provider-settings-both = Un compte bancaire ne peut être le solde que d'un seul prestataire : réglages de plusieurs prestataires ensemble refusés.
 error-wise-csv-invalid = Le fichier « { $filename } » n'est pas un relevé CSV de Wise lisible. Rien n'a été importé.
@@ -3216,6 +3230,8 @@ invoice-send-email-subject-label = Objet
 invoice-send-email-body-label = Message
 invoice-send-email-confirm = Envoyer l'e-mail
 invoice-send-email-success = Facture envoyée par e-mail
+# Story 118-7 (#2271) : la réponse de l'envoi s'est perdue ; « Relire » = invoice-settle-unknown-reread.
+invoice-send-email-outcome-unknown = Kesh n’a pas confirmé l’envoi : la facture a peut-être été envoyée. Attendez deux minutes, puis cliquez sur « Relire ». Si cet avis reste, l’e-mail a pu partir quand même : demandez au destinataire avant de renvoyer.
 invoice-send-email-error-empty = L'objet et le corps de l'e-mail ne peuvent pas être vides.
 invoice-detail-emailed-at-label = Envoyée le
 invoice-detail-pdf-frozen-at-label = Document figé le
@@ -3381,6 +3397,8 @@ reminders-send-body-label = Message
 reminders-send-empty = L'objet et le corps ne peuvent pas être vides.
 reminders-send-confirm = Envoyer le rappel
 reminders-send-success = Rappel envoyé
+# Story 118-1 (#2270) : la réponse d'un envoi (seul ou en lot) s'est perdue ; « Relire » = invoice-settle-unknown-reread.
+reminders-outcome-unknown = Kesh n’a pas répondu : un rappel a peut-être été envoyé pour { $invoices }. Attendez deux minutes, puis cliquez sur « Relire ». Une facture qui a quitté la liste, ou dont le dernier rappel date d’aujourd’hui, a reçu son rappel. Sinon, il a pu partir quand même : demandez au destinataire avant de renvoyer.
 # Modale rappel manuel
 reminders-manual-title = Enregistrer un rappel manuel
 reminders-manual-open = Rappel manuel
@@ -3411,6 +3429,8 @@ reminders-error-database-error = Erreur technique
 reminders-error-smtp-failed = Échec de l'envoi e-mail
 reminders-error-sent-but-gone = E-mail envoyé, mais la facture a disparu entre-temps (non enregistré)
 reminders-error-sent-not-recorded = E-mail envoyé, mais non enregistré (erreur technique)
+# Story 118-8 (#2272) : lot de rappels, facture dont le rappel n'est pas encore dû.
+reminders-error-not-due-yet = Trop tôt pour ce rappel : possible dès le { $date }
 reminders-error-unknown = Échec ({ $code })
 # Story 21-6c — Historique & suspension sur la fiche facture
 reminders-history-title = Historique des rappels
@@ -3871,6 +3891,8 @@ credit-notes-status-cancelled = Annulé
 credit-notes-status-draft = Brouillon
 credit-notes-status-issued = Émis
 credit-notes-col-date = Date
+credit-notes-count-one = { $count } avoir
+credit-notes-count-other = { $count } avoirs
 credit-notes-col-description = Description
 credit-notes-col-line-total = Total HT
 credit-notes-col-number = N° d’avoir
@@ -3941,6 +3963,7 @@ closing = Clôture…
 email-templates-badge-custom = Personnalisé
 email-templates-badge-default = Défaut
 email-templates-inherited-note = Ce niveau reprend le modèle générique
+email-templates-inherited-reload-error = Les niveaux qui reprennent le Générique n'ont pas pu être relus : rechargez la page.
 email-templates-body-label = Corps du message
 email-templates-conflict = Conflit de version — le modèle a été rechargé
 email-templates-load-error = Erreur de chargement
@@ -3952,6 +3975,9 @@ email-templates-restore-confirm-action = Restaurer le défaut
 email-templates-restore-confirm-body = Votre texte personnalisé pour cette combinaison sera supprimé et remplacé par le modèle par défaut. Cette action est irréversible.
 email-templates-restore-confirm-title = Restaurer le modèle par défaut ?
 email-templates-restored = Modèle par défaut restauré
+email-templates-level-restore-confirm-title = Supprimer le texte de ce niveau ?
+email-templates-level-restore-confirm-body = Votre texte personnalisé pour ce niveau et cette langue sera supprimé. Le niveau reprendra le Générique de cette langue s'il est personnalisé, sinon le modèle fourni. Cette action est irréversible.
+email-templates-level-restored = Texte du niveau supprimé
 email-templates-restoring = Restauration…
 email-templates-saved = Modèle enregistré
 email-templates-subject-label = Objet
@@ -3974,6 +4000,9 @@ onboarding-setup-start-error = Erreur lors du démarrage de la configuration
 onboarding-org-type-error = Erreur lors du choix du type
 onboarding-accounting-lang-error = Erreur lors du choix de la langue comptable
 onboarding-name-required = Nom (ou prénom + nom) obligatoire
+# Story 119-2 (#1344) — la raison sociale et le couple prénom et nom s'excluent.
+onboarding-name-disabled-by-person = Vous avez saisi un prénom ou un nom : effacez-les pour saisir une raison sociale.
+onboarding-person-disabled-by-name = Vous avez saisi une raison sociale : effacez-la pour saisir un prénom et un nom.
 onboarding-address-save-error = Erreur lors de la sauvegarde des coordonnées
 onboarding-finalize-error = Finalisation échouée — réessayez.
 onboarding-bank-required = Nom de banque et IBAN sont obligatoires
@@ -3982,6 +4011,11 @@ onboarding-bank-skip-error = Erreur lors du saut du compte bancaire
 # Story 34-1 (#966) — l'étape bancaire pose la description et le compte comptable lié.
 onboarding-bank-editable-later = La description et le compte comptable lié se modifient ensuite dans Administration → Comptes bancaires.
 onboarding-bank-ledger-load-error = La liste des comptes n’a pas pu être chargée : le compte bancaire peut être lié plus tard.
+# Story 119-2 (#1004) — l'étape reprend le compte principal déjà enregistré.
+onboarding-bank-stored-load-error = Kesh n’a pas pu lire le compte bancaire déjà enregistré : rien ne s’enregistre à cette étape tant que cette lecture échoue.
+onboarding-bank-ledger-kept = Le compte lié enregistré ne peut pas s’afficher ici : Kesh le garde tant que vous n’en choisissez pas un autre.
+# Story 119-2 (#1006) — un chargement retient l'envoi de l'étape bancaire.
+onboarding-bank-loading = Chargement des comptes… Vous pourrez enregistrer dans un instant.
 onboarding-save = Enregistrer
 # Story 37-1 (AC-11) — le premier exercice, sur la dernière page de l'assistant.
 onboarding-fiscal-year-title = Premier exercice
@@ -4046,6 +4080,7 @@ payment-batches-field-date = Date d'exécution souhaitée
 payment-batches-form-close = Fermer
 payment-batches-generate = Créer le lot
 payment-batches-unknown-outcome = Le lot a peut-être été créé : vérifiez dans la liste ci-dessous avant de recommencer.
+payment-batches-reread-error = La liste des lots n’a pas pu être relue : un lot créé peut ne pas y figurer.
 payment-batches-resume-entry = J’ai vérifié, il n’existe pas — reprendre la saisie
 payment-batches-item-invoice = Facture
 payment-batches-line-amount = Montant
@@ -4160,6 +4195,7 @@ reports-fx-totals = débit { $debit } · crédit { $credit }
 reports-fx-trial-balance = ouverture { $opening } · débit { $debit } · crédit { $credit } · clôture { $closing }
 reports-ledger-include-zero = Inclure les comptes sans mouvement
 reports-ledger-instruction = Choisissez une période. Pour tous les comptes, cliquez sur Générer ; un compte choisi s'affiche de lui-même.
+reports-ledger-period-incomplete = Complétez les deux dates pour afficher ce compte.
 
 # --- Journal d'audit — route, vocabulaire et export (Story 25-1c-a) ---
 # ----------------------------------------------------------------------
@@ -4302,6 +4338,7 @@ audit-log-action-reconciliation-rule-updated = Règle d'affectation modifiée
 audit-log-action-reconciliation-rule-deleted = Règle d'affectation supprimée
 audit-log-action-reconciliation-rule-applied = Règle d'affectation appliquée
 audit-log-action-contact-created = Contact créé
+audit-log-action-contact-reactivated = Contact réactivé
 audit-log-action-contact-updated = Contact modifié
 audit-log-action-contact-archived = Contact archivé
 audit-log-action-contact-person-created = Personne de contact créée
@@ -4685,6 +4722,7 @@ accounts-groups-kind-create = Nouveau groupe
 accounts-groups-success = { $created } groupe(s) créé(s), { $reused } compte(s) réutilisé(s), { $moved } compte(s) déplacé(s).
 accounts-groups-title = Plan comptable — Créer des groupes
 accounts-groups-load-error = Le plan comptable n'a pas pu être chargé.
+accounts-groups-banks-load-error = Les comptes bancaires n'ont pas pu être lus : l'aperçu ne signale pas ceux qui ne peuvent pas devenir des groupes.
 accounts-groups-retry = Réessayer
 accounts-groups-lead = Kesh propose des comptes de groupe d'après les numéros des comptes que vous cochez. Rien n'est créé ni déplacé avant votre confirmation.
 accounts-groups-back = Retour au plan comptable
@@ -5143,6 +5181,11 @@ reports-ledger-print-loaded-only = L'impression du navigateur ne contient que le
 common-unsaved-changes-title = Vous avez des modifications non enregistrées
 common-unsaved-changes-stay = Rester sur la page
 common-unsaved-changes-leave = Quitter sans enregistrer
+
+# Story 118-3 (#1358) : la réponse d'une création de contact s'est perdue (carnet, panneau « Nouveau fournisseur ») ; « Relire » = invoice-settle-unknown-reread.
+common-contact-create-unknown = Kesh n’a pas confirmé la création : ce contact a peut-être été créé. Attendez une minute, puis cliquez sur « Relire » avant de le créer de nouveau.
+common-contact-create-unknown-found = Kesh n’a pas confirmé la création. Un contact « { $name } » est enregistré (créé le { $date }) : vérifiez s’il s’agit du vôtre avant d’en créer un autre.
+common-contact-create-unknown-elsewhere = Kesh n’a pas confirmé la création de « { $name } » : ce contact a peut-être été créé. Attendez une minute, puis vérifiez dans le carnet d’adresses avant de le créer de nouveau.
 
 # Story 39-11d — écrans Wise : réglages du compte, page Wise (import des relevés et du zip), libellés
 wise-csv-line-field-count = nombre de cellules différent de l’en-tête
@@ -6923,6 +6966,7 @@ contacts-client-number-issues-error = Les numéros de client à corriger n’ont
 
 # Story 72-6a (#2083) — un client qui a des factures émises le reste.
 error-contact-client-has-invoices = Ce contact a des factures émises : il reste client.
+error-contact-reactivate-client-number-taken = Ce contact ne peut pas être réactivé : le contact actif « { $name } » porte le même numéro de client ({ $number }). Utilisez « { $name } », ou changez d’abord son numéro.
 contact-form-is-client-locked-hint-one = Ce contact a 1 facture émise : il reste client.
 contact-form-is-client-locked-hint = Ce contact a { $count } factures émises : il reste client.
 

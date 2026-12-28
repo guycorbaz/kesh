@@ -301,9 +301,10 @@ pub async fn ensure_admin_user(pool: &MySqlPool, config: &Config) -> Result<i64,
                         // Warning préventif AVANT toute mutation (Q1 Option B).
                         tracing::warn!(
                             username = %u.username,
-                            "⚠️ Recovery break-glass déclenché pour user '{}' — si vous avez \
-                             changé votre mot de passe via l'UI, votre mdp sera écrasé par \
-                             KESH_ADMIN_PASSWORD. Pour annuler : Ctrl-C + retirer la var de .env + redémarrer.",
+                            "⚠️ Recovery break-glass déclenché pour user '{}' — son mot de passe \
+                             est remplacé par celui de KESH_ADMIN_PASSWORD, même s'il a été changé \
+                             dans Kesh. Retirez ensuite KESH_ADMIN_USERNAME et KESH_ADMIN_PASSWORD de \
+                             .env, puis lancez « docker compose up -d kesh-api ».",
                             u.username
                         );
 

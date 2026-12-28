@@ -53,7 +53,7 @@ import SupplierInvoiceForm from './SupplierInvoiceForm.svelte';
 import { scanQrSupplierInvoice } from './supplier-invoices.api';
 import { decodeQrFromImageFile, scanToPrefill } from './supplier-invoice-scan';
 import { todayLocal } from '$lib/features/open-items/open-items';
-import { notifyWarning } from '$lib/shared/utils/notify';
+import { notifyError, notifySuccess, notifyWarning } from '$lib/shared/utils/notify';
 
 function contact(id: number, name: string): ContactResponse {
 	return {
@@ -414,6 +414,62 @@ describe('SupplierInvoiceForm — nouveau fournisseur (AC15)', () => {
 		await fireEvent.click(getByTestId('supplier-new-cancel'));
 		expect(queryByTestId('supplier-new-panel')).toBeNull();
 		expect(createContactMock).not.toHaveBeenCalled();
+	});
+});
+
+// Story 118-3 (#1358, D5) — la réponse de la création s'est perdue, le panneau montre le
+// fournisseur retrouvé : *Retenir* le désigne, et n'annonce rien (rien n'a été créé par ce geste).
+describe('SupplierInvoiceForm — Retenir un fournisseur après une réponse perdue (#1358)', () => {
+	/** Formulaire rempli, panneau ouvert, réponse perdue, fournisseur 42 retrouvé et montré. */
+	async function jusquALAvis() {
+		vi.mocked(notifySuccess).mockClear();
+		vi.mocked(notifyWarning).mockClear();
+		vi.mocked(notifyError).mockClear();
+		listContactsMock.mockImplementation(async (q: { sortBy?: string }) => ({
+			items: q.sortBy === 'CreatedAt' ? [contact(42, 'Neuf SA')] : [],
+			total: 0,
+			limit: 20,
+			offset: 0,
+		}));
+		createContactMock.mockRejectedValueOnce({ code: 'NETWORK_ERROR', status: 0, message: 'coupure' });
+		const r = renderForm({});
+		await selectSupplier(r.container, '1');
+		await fillLine(r.container, '100.00');
+		await fireEvent.click(r.getByTestId('supplier-new-open'));
+		await fireEvent.input(r.getByTestId('supplier-new-name'), { target: { value: 'Neuf SA' } });
+		await fireEvent.click(r.getByTestId('supplier-new-create'));
+		await r.findByTestId('contact-create-unknown-retain');
+		return { ...r, select: r.getByTestId('supplier-invoice-supplier') as HTMLSelectElement };
+	}
+	function aucunMessage() {
+		expect(notifySuccess).not.toHaveBeenCalled();
+		expect(notifyWarning).not.toHaveBeenCalled();
+		expect(notifyError).not.toHaveBeenCalled();
+	}
+
+	// M20 (*Retenir* appelle `onCreated`).
+	it('Retenir sélectionne, ferme le panneau et n’annonce rien', async () => {
+		const r = await jusquALAvis();
+		expect(r.select.value, 'rien n’est sélectionné sans le geste').toBe('1');
+		await fireEvent.click(r.getByTestId('contact-create-unknown-retain'));
+		await waitFor(() => expect(r.queryByTestId('supplier-new-panel')).toBeNull());
+		expect(r.select.value).toBe('42');
+		expect((r.getByTestId('supplier-invoice-line-desc') as HTMLInputElement).value).toBe('Prestation');
+		expect((r.getByTestId('supplier-invoice-line-unit-price') as HTMLInputElement).value).toBe('100.00');
+		expect(createContactMock).toHaveBeenCalledTimes(1);
+		aucunMessage();
+	});
+
+	// M20. Défense en profondeur : le `<fieldset disabled>` désactive déjà le bouton ; l'événement
+	// est envoyé directement, comme pour le scan (relevé C, C1).
+	it('hors saisie, Retenir ferme, ne sélectionne pas, laisse la liste et n’annonce rien', async () => {
+		const r = await jusquALAvis();
+		await r.rerender({ locked: true });
+		await fireEvent.click(r.getByTestId('contact-create-unknown-retain'));
+		await waitFor(() => expect(r.queryByTestId('supplier-new-panel')).toBeNull());
+		expect(r.select.value).toBe('1');
+		expect(Array.from(r.select.options).some((o) => o.value === '42')).toBe(false);
+		aucunMessage();
 	});
 });
 
@@ -1818,8 +1874,10 @@ describe('SupplierInvoiceForm — table A (Story 48-12b)', () => {
 		expect(r.onSubmit).not.toHaveBeenCalled();
 	});
 
+	// Story 118-3 (D12) : *Annuler* est inactif pendant la création, ce chemin n'est donc plus
+	// atteignable à l'écran. Le clic est envoyé directement : la garde d'`onSupplierCreated` tient seule.
 	for (const issue of ['E5', 'E6'] as const) {
-		it(`relevé C, C2 (chemin réel) : contact créé pendant l’envoi, résolu en ${issue} → dans la liste, non sélectionné ; échéance inchangée`, async () => {
+		it(`relevé C, C2 (défense en profondeur) : contact créé pendant l’envoi, résolu en ${issue} → dans la liste, non sélectionné ; échéance inchangée`, async () => {
 			let finirContact: (c: ContactResponse) => void = () => {};
 			createContactMock.mockReturnValueOnce(new Promise((res) => (finirContact = res)));
 			listContactsMock.mockResolvedValue({ items: [], total: 0, limit: 20, offset: 0 });

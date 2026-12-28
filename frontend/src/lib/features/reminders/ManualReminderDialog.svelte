@@ -147,10 +147,17 @@
 </script>
 
 <Dialog.Root {open} {onOpenChange}>
-	<Dialog.Content>
+	<!-- 118-2 (#2155) : pendant l'opération, ni Échap, ni un clic au dehors, ni la croix ne ferment :
+	     un refus certain se lit dans cette fenêtre. `onOpenChange` ne peut pas la retenir. -->
+	<Dialog.Content
+		escapeKeydownBehavior={submitting ? 'ignore' : 'close'}
+		interactOutsideBehavior={submitting ? 'ignore' : 'close'}
+		showCloseButton={!submitting}
+	>
 		<Dialog.Header>
-			<Dialog.Title>
-				{i18nMsg('reminders-manual-title', 'Enregistrer un rappel manuel')} — {invoiceLabel}
+			<!-- `pr-8` : la croix occupe ce coin ; le numéro, lui, ne se coupe pas à son trait d'union. -->
+			<Dialog.Title class="pr-8">
+				{i18nMsg('reminders-manual-title', 'Enregistrer un rappel manuel')} — <span class="whitespace-nowrap">{invoiceLabel}</span>
 			</Dialog.Title>
 		</Dialog.Header>
 		<p class="text-sm text-text-muted">
@@ -224,11 +231,18 @@
 		</div>
 
 		{#if clientError}
-			<div class="mt-2 rounded-md border border-destructive bg-destructive/10 px-3 py-2 text-sm text-destructive">
+			<div
+				class="mt-2 rounded-md border border-destructive bg-destructive/10 px-3 py-2 text-sm text-destructive"
+				role="alert"
+			>
 				{clientError}
 			</div>
 		{:else if errorMsg}
-			<div class="mt-2 rounded-md border border-destructive bg-destructive/10 px-3 py-2 text-sm text-destructive">
+			<div
+				class="mt-2 rounded-md border border-destructive bg-destructive/10 px-3 py-2 text-sm text-destructive"
+				role="alert"
+				data-testid="manual-reminder-error"
+			>
 				{errorMsg}
 			</div>
 		{/if}

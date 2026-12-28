@@ -360,7 +360,7 @@ function verrou(): { attendre: Promise<void>; relacher: () => void } {
 	return { attendre, relacher };
 }
 
-test('recette visuelle : E2, E3, E1 inactif (scan, panneau), notification de C2, E6 modification et complétion, E7 et F6 sans details', async ({
+test('recette visuelle : E2, E3, E1 inactif (scan, panneau), Annuler inactif en C2, E6 modification et complétion, E7 et F6 sans details', async ({
 	page,
 }, testInfo) => {
 	test.setTimeout(240_000);
@@ -410,40 +410,27 @@ test('recette visuelle : E2, E3, E1 inactif (scan, panneau), notification de C2,
 		await expect(page.getByTestId('supplier-invoice-submit')).toBeDisabled();
 		await capture(page, testInfo, 'e4812b-E1-panneau-ouvert');
 
-		// C2 — création du contact retenue, « Annuler », envoi refusé (E5), puis résolution :
-		// le contact entre dans la liste sans être sélectionné.
+		// C2 — création du contact retenue : le panneau ne se quitte plus (118-3, D12) et la facture
+		// ne part pas ; à la réponse, le fournisseur est sélectionné. La branche « non sélectionné »
+		// de `onSupplierCreated` n'est donc plus atteignable à l'écran : vitest la garde.
 		const c2 = verrou();
 		await page.route('**/api/v1/contacts', async (route) => {
 			if (route.request().method() !== 'POST') return route.fallback();
 			await c2.attendre;
 			await route.fallback();
 		});
-		await page.getByTestId('supplier-new-name').fill(`Fournisseur C2 ${token()}`);
+		const nomC2 = `Fournisseur C2 ${token()}`;
+		await page.getByTestId('supplier-new-name').fill(nomC2);
 		await page.getByTestId('supplier-new-create').click();
-		await page.getByTestId('supplier-new-cancel').click();
-		await expect(page.getByTestId('supplier-invoice-submit')).toBeEnabled();
-		await page.route('**/api/v1/supplier-invoices', async (route) => {
-			if (route.request().method() !== 'POST') return route.fallback();
-			await route.fulfill({
-				status: 409,
-				contentType: 'application/json',
-				body: JSON.stringify({
-					error: {
-						code: 'SUPPLIER_INVOICE_PROBABLE_DUPLICATE',
-						message: 'refus synthétique',
-						details: { supplierInvoiceId: 1, internalNumber: null, status: 'draft', confirmable: true },
-					},
-				}),
-			});
-		});
-		await page.getByTestId('supplier-invoice-submit').click();
-		await expect(page.getByTestId('supplier-invoice-probable-duplicate')).toBeVisible();
+		await expect(page.getByTestId('supplier-new-cancel')).toBeDisabled();
+		await expect(page.getByTestId('supplier-invoice-submit')).toBeDisabled();
 		c2.relacher();
-		await expect(page.locator('body')).toContainText('Fournisseur créé, non sélectionné.');
-		await expect(page.getByTestId('supplier-invoice-supplier')).toHaveValue(String(d.supplierId));
-		await capture(page, testInfo, 'e4812b-C2-fournisseur-non-selectionne');
+		await expect(page.getByTestId('supplier-new-panel')).toHaveCount(0);
+		await expect(
+			page.getByTestId('supplier-invoice-supplier').locator('option:checked'),
+		).toHaveText(nomC2);
+		await capture(page, testInfo, 'e4812b-C2-fournisseur-selectionne');
 		await page.unroute('**/api/v1/contacts');
-		await page.unroute('**/api/v1/supplier-invoices');
 
 		// E1 — scan en cours : « Enregistrer » inactif.
 		const scan = verrou();

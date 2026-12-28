@@ -10,6 +10,7 @@
 <script lang="ts">
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 	import { errorMessageOf } from '$lib/shared/utils/error-message';
+	import { isApiError } from '$lib/shared/utils/api-error';
 	import { notifySuccess } from '$lib/shared/utils/notify';
 	import { guardUnsavedChanges } from '$lib/shared/navigation/unsaved-changes.svelte';
 	import type { AccountResponse } from '$lib/features/accounts/accounts.types';
@@ -35,9 +36,16 @@
 		claimAccountIds: Set<number>;
 		onSuccess: (updated: BankAccountSummary) => void;
 		onCancel: () => void;
+		/**
+		 * Story 119-2 (#1361) — un refus du serveur : la page juge s'il faut relire la liste, et
+		 * rend `true` si elle l'a relue. La relecture change la prop `bankAccount` : la sélection
+		 * revient au lien enregistré, et l'envoi suivant part avec la version relue. La page peut
+		 * aussi fermer ce formulaire (compte clos ou archivé ailleurs).
+		 */
+		onConflict?: (err: unknown) => Promise<boolean>;
 	}
 
-	let { bankAccount, accounts, claimAccountIds, onSuccess, onCancel }: Props = $props();
+	let { bankAccount, accounts, claimAccountIds, onSuccess, onCancel, onConflict }: Props = $props();
 
 	// P-L1 Pass 1 code review Sonnet 4.6 : `selectedAccountId` synchronisé
 	// avec la prop `bankAccount.journalAccountId` via `$effect` — dissipe le
@@ -82,6 +90,24 @@
 	// quitter la page ; remis au compte lié, plus rien n'est gardé ; le formulaire démonté, la garde tombe.
 	guardUnsavedChanges({ isDirty: () => !isNoOp });
 
+	/**
+	 * Story 119-2 (#1361) — le refus de *Lier* et de *Délier*. Sans relecture, chaque clic
+	 * rejouait la version lue à l'ouverture, donc le même 409. « Relu » ne se dit que si la page
+	 * a relu ; ailleurs, le message du serveur. ⛔ Ne plus lire de prop après l'attente : la page
+	 * a pu fermer le formulaire.
+	 */
+	async function showRefusal(err: unknown) {
+		const refusal = errorMessageOf(err);
+		const reread = (await onConflict?.(err)) ?? false;
+		errorMessage =
+			reread && isApiError(err) && err.code === 'OPTIMISTIC_LOCK_CONFLICT'
+				? i18nMsg(
+						'bank-accounts-link-conflict-reloaded',
+						'Conflit de version : le compte a été relu. La liste montre le lien enregistré ; refaites votre choix si nécessaire.',
+					)
+				: refusal;
+	}
+
 	async function handleSubmit(event: SubmitEvent) {
 		event.preventDefault();
 		if (submitting || isNoOp) return;
@@ -102,7 +128,7 @@
 			);
 			onSuccess(updated);
 		} catch (err) {
-			errorMessage = errorMessageOf(err);
+			await showRefusal(err);
 		} finally {
 			submitting = false;
 		}
@@ -127,7 +153,7 @@
 			);
 			onSuccess(updated);
 		} catch (err) {
-			errorMessage = errorMessageOf(err);
+			await showRefusal(err);
 		} finally {
 			submitting = false;
 		}

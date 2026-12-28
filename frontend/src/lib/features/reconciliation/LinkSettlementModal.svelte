@@ -199,7 +199,15 @@
 
 <Dialog.Root {open} {onOpenChange}>
 	<!-- Six colonnes : la largeur par défaut (`sm:max-w-sm`) les écrasait (recette visuelle). -->
-	<Dialog.Content class="max-h-[85vh] overflow-y-auto sm:max-w-3xl" data-testid="link-settlement-modal">
+	<!-- Pas de fermeture pendant l'envoi (Échap, clic à côté, croix), comme *Annuler* : une autre
+	     fenêtre ouverte entre-temps serait fermée par la fin de cet envoi (#1412). -->
+	<Dialog.Content
+		class="max-h-[85vh] overflow-y-auto sm:max-w-3xl"
+		data-testid="link-settlement-modal"
+		escapeKeydownBehavior={submitting ? 'ignore' : 'close'}
+		interactOutsideBehavior={submitting ? 'ignore' : 'close'}
+		showCloseButton={!submitting}
+	>
 		<Dialog.Header>
 			<Dialog.Title>
 				{i18nMsg('reconciliation-link-modal-title', 'Rattacher à une écriture existante')}

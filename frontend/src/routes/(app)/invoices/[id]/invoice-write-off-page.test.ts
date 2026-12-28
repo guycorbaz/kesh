@@ -81,6 +81,7 @@ vi.mock("$lib/features/credit-notes/credit-notes.api", () => ({
 }));
 
 import Page from "./+page.svelte";
+import { notifySuccess } from "$lib/shared/utils/notify";
 
 function invoice(partial: Partial<InvoiceResponse> = {}): InvoiceResponse {
   return {
@@ -197,6 +198,21 @@ describe("fiche facture — solder le reste", () => {
     expect(req).toMatchObject({ nature: "discount", version: 3 });
     expect((req as { settledOn: string }).settledOn).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     await waitFor(() => expect(listSettlementsMock).toHaveBeenCalledTimes(2));
+  });
+
+  it("au succès, relecture lente : la fenêtre se ferme et le succès se dit sans l'attendre (118-7, M28)", async () => {
+    writeOffMock.mockResolvedValue({
+      invoice: invoice({ paidAt: "2026-03-10T00:00:00", amountSettled: "100.0000", amountDue: "0.0000", version: 4 }),
+      journalEntryId: 50,
+      amount: "60.0000",
+    });
+    const r = render(Page);
+    await openAndChoose(r);
+    vi.mocked(notifySuccess).mockClear();
+    getInvoiceMock.mockReturnValue(new Promise(() => {}));
+    await fireEvent.click(r.getByTestId("write-off-confirm"));
+    await waitFor(() => expect(r.queryByTestId("write-off-confirm")).toBeNull());
+    expect(notifySuccess).toHaveBeenCalledWith("Reste soldé — facture payée");
   });
 
   it("409 de version : message dans le dialogue, facture relue, nouvelle tentative avec la version RELUE (mutation : copie à l'ouverture)", async () => {

@@ -1,6 +1,6 @@
 [package]
 name = "kesh-payment"
-version = "0.30.0"
+version = "0.31.0"
 edition.workspace = true
 license.workspace = true
 
@@ -9,6 +9,9 @@ chrono = { version = "0.4", features = ["serde"] }
 quick-xml = "0.42"
 rust_decimal = { version = "1.41", features = ["serde-str"] }
 thiserror = "2"
+# Composition des accents des noms écrits dans le fichier (`texte_du_fichier`) ; déjà
+# au graphe, même version, par `kesh-core`.
+unicode-normalization = "0.1"
 
 [dev-dependencies]
 rust_decimal_macros = "1.40"

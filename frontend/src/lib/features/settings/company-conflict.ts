@@ -27,7 +27,8 @@
  * - `unchanged` si `changed = ∅` hors `already-saved` ; `changed` sinon.
  *
  * Les comparaisons portent sur les valeurs telles que le serveur les range : `trim()`, et
- * chaîne vide ⇔ `null`. Le pays de l'adresse se normalise en plus comme
+ * chaîne vide ⇔ `null`. Le nom et l'adresse se comparent en NFC, comme le serveur les range
+ * ({@link normalizeComposed}), et le pays de l'adresse se normalise en plus comme
  * `normalized_country` (`crates/kesh-api/src/address_input.rs`).
  */
 
@@ -65,8 +66,24 @@ export function normalizeCountry(value: CompanyFieldValue): string {
 	return trimmed || 'CH';
 }
 
-/** Les normalisations propres au bloc adresse : le pays seul diffère de la règle commune. */
-export const ADDRESS_NORMALIZERS = { country: normalizeCountry } as const;
+/**
+ * La règle commune, plus la composition NFC des accents : pour les seuls champs que le serveur
+ * range composés (`rogner_et_composer` — noms et adresses, #1358, #1411). Une saisie décomposée
+ * relue composée est la même valeur.
+ */
+export const normalizeComposed = (value: CompanyFieldValue): string => normalizeCompanyValue(value).normalize('NFC');
+
+/** Les normalisations propres au bloc adresse : composants composés, pays en majuscules. */
+export const ADDRESS_NORMALIZERS: Readonly<Partial<Record<string, CompanyFieldNormalizer>>> = {
+	street: normalizeComposed,
+	building: normalizeComposed,
+	postalCode: normalizeComposed,
+	city: normalizeComposed,
+	country: normalizeCountry,
+};
+
+/** La normalisation du bloc nom. */
+export const NAME_NORMALIZERS = { name: normalizeComposed } as const;
 
 /**
  * Le numéro IDE sous une forme **de comparaison** (Story 96-6, #1959) : rogné, en majuscules,

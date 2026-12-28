@@ -75,11 +75,20 @@ Le numéro de version de Kesh s'écrit \texttt{a.b.c}, et chacun de ses chiffres
 
 \begin{itemize}
     \item \textbf{Le dernier chiffre (\texttt{c}) monte} : la version ne porte \textbf{aucune migration} de la base. Remplacez l'image dans le compose et redémarrez (\S\ref{sec:mise-a-jour}). Pour revenir en arrière, remettez l'image précédente : la base n'a pas changé de schéma, et ce qui a été saisi entre-temps reste.
-    \item \textbf{Le chiffre du milieu (\texttt{b}) monte} : la version porte une migration de la base, ou une rupture du contrat de l'API pour les intégrations. \textbf{Lisez les notes de version avant de mettre à jour.} S'il y a une migration, \textbf{la sauvegarde complète est obligatoire avant la mise à jour} --- la base, un \keshcommand{.keshbackup} et le dossier des documents ---, et le retour en arrière passe par cette sauvegarde : l'image précédente ne démarre plus sur une base migrée. La sauvegarde que Kesh écrit seul dans \keshpath{backup/pre-upgrade/} (\S\ref{sec:sauvegarde-avant-maj}) ne remplace pas la vôtre.
+    \item \textbf{Le chiffre du milieu (\texttt{b}) monte} : la version porte une migration de la base, ou une rupture du contrat de l'API pour les intégrations. S'il y a une migration, \textbf{la sauvegarde complète est obligatoire avant la mise à jour} --- la base, un \keshcommand{.keshbackup} et le dossier des documents ---, et le retour en arrière passe par cette sauvegarde : l'image précédente ne démarre plus sur une base migrée. La sauvegarde que Kesh écrit seul dans \keshpath{backup/pre-upgrade/} (\S\ref{sec:sauvegarde-avant-maj}) ne remplace pas la vôtre.
     \item \textbf{Le premier chiffre (\texttt{a})} reste à 0 tant que Kesh ne tient pas complètement les comptes d'un utilisateur ordinaire.
 \end{itemize}
 
 Le numéro ne suit pas le calendrier : plusieurs versions peuvent paraître dans la même semaine, et une version qui porte une migration paraît de préférence un vendredi.
+
+\subsubsection{Passer à la 0.31.0}\label{sec:maj-0-31-0}
+\sloppy
+
+La 0.31.0 se pose sur la 0.30.0 (\S\ref{sec:maj-0-30-0})~: elle ne porte \textbf{aucune migration} et n'exige ni nouveau compose ni nouvelle variable de \keshpath{.env}. Le deuxième chiffre monte parce que l'API refuse des appels acceptés jusqu'ici~: si une intégration s'en sert, lisez le paragraphe qui suit avant la mise à jour. On tire l'image et on redémarre (\S\ref{sec:mise-a-jour})~; pour revenir à la 0.30.0, on remet l'image précédente, et ce qui a été saisi entre-temps reste. Depuis une version antérieure à la 0.30.0, appliquez d'abord les sections suivantes.
+
+\paragraph{Pour les intégrations.} Sous \texttt{/api/v1}, sans nouvelle version de l'API~; le détail est dans \texttt{docs/api-external.md}. \textbf{Refus nouveaux.} \textbf{(1)} Le numéro d'une facture fournisseur se compare aussi sans caractères invisibles, les tirets typographiques, les chiffres et les lettres pleine chasse et les accents décomposés valant leur forme ordinaire~: à la création, à la modification, à la complétion d'un document importé et au retour en brouillon, un numéro qui ne différait que par là rend \texttt{409 SUPPLIER\_INVOICE\_DUPLICATE}. Un numéro fait seulement de caractères invisibles vaut absent, ce qui peut rendre \texttt{409 SUPPLIER\_INVOICE\_PROBABLE\_DUPLICATE}. \textbf{(2)} Un nom de contact ou de personne de contact fait seulement de caractères cachés rend \texttt{400 VALIDATION\_ERROR}. \textbf{(3)} \texttt{POST /api/v1/\allowbreak dunning/\allowbreak reminders/\allowbreak send-batch}~: une facture dont le rappel n'est pas encore dû revient dans \texttt{failed[]} avec \texttt{REMINDER\_NOT\_DUE\_YET}. \textbf{Valeurs rendues autrement.} \textbf{(4)} Les noms et les adresses des contacts sont désormais enregistrés avec leurs accents composés (NFC), et rendus ainsi~; une ancienne fiche l'est à son prochain enregistrement. \textbf{(5)} Le rendement d'un compte analytique (\texttt{rendementPct}) est arrondi au plus proche, la moitié s'éloignant de zéro, et le libellé d'une écriture de réévaluation d'un compte soldé en devise dit «~(réalisé)~». \textbf{Ajout}~: \texttt{PUT /api/v1/\allowbreak contacts/\allowbreak\{id\}/\allowbreak reactivate} réactive un contact archivé.
+
+\fussy
 
 \subsubsection{Passer à la 0.30.0}\label{sec:maj-0-30-0}
 \sloppy
