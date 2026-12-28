@@ -50,6 +50,9 @@ vi.mock("$lib/shared/utils/api-client", async (importOriginal) => {
 });
 
 const pauseMock = vi.fn();
+const cancelReminderMock = vi.fn();
+const cancelSettlementMock = vi.fn();
+const listes = vi.hoisted(() => ({ rappels: [] as unknown[], reglements: [] as unknown[] }));
 const getInvoiceMock = vi.fn();
 const validateMock = vi.fn();
 const deleteMock = vi.fn();
@@ -62,8 +65,8 @@ vi.mock("$lib/features/invoices/invoices.api", async (importOriginal) => ({
   deleteInvoice: (id: number) => deleteMock(id),
   unvalidateInvoice: (id: number, v: number) => unvalidateMock(id, v),
   refreezeInvoicePdf: (id: number) => refreezeMock(id),
-  listInvoiceSettlements: vi.fn(async () => []),
-  cancelInvoiceSettlement: vi.fn(),
+  listInvoiceSettlements: async () => listes.reglements,
+  cancelInvoiceSettlement: (id: number, sid: number) => cancelSettlementMock(id, sid),
   settleInvoice: vi.fn(),
   getInvoiceEmailPreview: vi.fn(),
   sendInvoiceEmail: vi.fn(),
@@ -76,7 +79,8 @@ vi.mock("$lib/features/bank-accounts/bank-accounts.api", () => ({
   listBankAccounts: vi.fn(async () => []),
 }));
 vi.mock("$lib/features/reminders/reminders.api", () => ({
-  listReminderHistory: vi.fn(async () => []),
+  listReminderHistory: async () => listes.rappels,
+  cancelReminder: (id: number, rid: number) => cancelReminderMock(id, rid),
   pauseDunning: (id: number, req: unknown) => pauseMock(id, req),
   resumeDunning: vi.fn(),
 }));
@@ -201,6 +205,8 @@ afterEach(() => {
   unvalidateMock.mockReset();
   refreezeMock.mockReset();
   getBlobMock.mockReset();
+  listes.rappels = [];
+  listes.reglements = [];
 });
 
 async function ouvrir(r: Rendered, d: Dialogue) {
@@ -408,6 +414,105 @@ describe("fiche facture — « Suspendre les rappels » pendant l'envoi (120-3, 
       await fireEvent.click(await r.findByTestId("dunning-pause-button"));
       await fireEvent.click(await r.findByTestId(confirm));
       await waitFor(() => expect(r.queryByTestId(confirm)).toBeNull());
+    });
+  }
+});
+
+// Story 120-3, revue P1 (M1, L1) — le défaut de #2276 sur deux autres confirmations de la page : leur
+// refus ne s'écrit que dans la fenêtre. Le clic au dehors, que jsdom rend mal, se relit au code.
+describe("fiche facture — annuler un rappel, un règlement : la fenêtre attend la réponse (120-3, #2276)", () => {
+  const confirmations = [
+    {
+      nom: "Annuler ce rappel",
+      mock: cancelReminderMock,
+      ouvreur: "reminder-history-cancel",
+      confirm: "reminder-cancel-confirm",
+      erreur: "reminder-cancel-error",
+      refus: { code: "REMINDER_FEE_COLLECTED", status: 409, message: "Des frais sont encaissés." },
+    },
+    {
+      nom: "Annuler le règlement",
+      mock: cancelSettlementMock,
+      ouvreur: "invoice-settlement-cancel",
+      confirm: "invoice-settlement-cancel-confirm",
+      erreur: "invoice-settlement-cancel-error",
+      refus: { code: "FISCAL_YEAR_CLOSED", status: 409, message: "Exercice clôturé." },
+    },
+  ];
+  const contenu = (r: Rendered, confirm: string) =>
+    r.getByTestId(confirm).closest('[data-slot="dialog-content"]') as HTMLElement;
+  const croix = (r: Rendered, confirm: string) =>
+    contenu(r, confirm).querySelector('[data-slot="dialog-close"]');
+  const retour = (r: Rendered, confirm: string) =>
+    [...contenu(r, confirm).querySelectorAll("button")].find(
+      (b) => b.textContent?.trim() === "Retour",
+    ) as HTMLButtonElement;
+
+  beforeEach(() => {
+    cancelReminderMock.mockReset();
+    cancelSettlementMock.mockReset();
+    auth.currentUser = { role: "Admin", username: "a", userId: "1" };
+    getInvoiceMock.mockResolvedValue(invoice("validated"));
+    listes.rappels = [
+      {
+        id: 1,
+        levelNumber: 1,
+        feeAmount: "10.00",
+        sentAt: "2026-10-01T10:00:00",
+        channel: "manual",
+        sentTo: null,
+        subject: "",
+        body: "",
+        note: null,
+        cancelledAt: null,
+      },
+    ];
+    listes.reglements = [
+      {
+        id: 7,
+        journalEntryId: 11,
+        amount: "10.00",
+        settledOn: "2026-03-05",
+        settlementType: "internal_account",
+        writeOffNature: null,
+        feeAmount: "0.00",
+        cancellable: true,
+        cancelBlockedBy: null,
+        cancelBlockedLabel: null,
+        cancelBlockedDocumentId: null,
+      },
+    ];
+  });
+
+  for (const c of confirmations) {
+    it(`${c.nom} : ni Échap, ni croix, ni *Retour* pendant l'envoi ; le refus se lit ; Échap ferme ensuite et le bouton rouvre (mutations : une propriété retirée)`, async () => {
+      let refuser: (e: unknown) => void = () => {};
+      c.mock.mockReturnValueOnce(new Promise((_, rej) => (refuser = rej)));
+      const r = render(Page);
+      await fireEvent.click(await r.findByTestId(c.ouvreur));
+      await r.findByTestId(c.confirm);
+      expect(croix(r, c.confirm)).not.toBeNull();
+      await fireEvent.click(r.getByTestId(c.confirm));
+      await waitFor(() =>
+        expect((r.getByTestId(c.confirm) as HTMLButtonElement).disabled).toBe(true),
+      );
+      await fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+      await new Promise((done) => setTimeout(done, 30));
+      expect(r.queryByTestId(c.confirm)).not.toBeNull();
+      expect(croix(r, c.confirm)).toBeNull();
+      expect(retour(r, c.confirm).disabled).toBe(true);
+
+      refuser(c.refus);
+      expect((await r.findByTestId(c.erreur)).textContent).toContain(c.refus.message);
+      await waitFor(() =>
+        expect((r.getByTestId(c.confirm) as HTMLButtonElement).disabled).toBe(false),
+      );
+      expect(croix(r, c.confirm)).not.toBeNull();
+
+      await fermerParEchap(r, c.confirm);
+      await fireEvent.click(r.getByTestId(c.ouvreur));
+      await r.findByTestId(c.confirm);
+      expect(r.queryByTestId(c.erreur)).toBeNull();
     });
   }
 });
