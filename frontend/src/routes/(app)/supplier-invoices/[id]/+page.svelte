@@ -317,7 +317,9 @@
 	 */
 	async function rereadAfterUnknownOutcome(err: unknown): Promise<boolean> {
 		if (!isSettlementOutcomeUnknown(err)) return false;
-		cycleOutcome = (await reloadAfterRefusal()) ? 'verify' : 'reread-failed';
+		// #1018 : une relecture dépassée n'a rien écrit, mais l'écran montre un état plus récent
+		// encore — « vérifiez » reste juste, et l'issue inconnue ne passe pas sans un mot.
+		cycleOutcome = (await reloadAfterRefusal()) === 'echec' ? 'reread-failed' : 'verify';
 		return true;
 	}
 
@@ -335,6 +337,19 @@
 
 	async function load() {
 		invoice = await getSupplierInvoice(id);
+	}
+
+	/**
+	 * #1018 — l'ordre des écritures de `invoice` : chaque geste réussi et chaque relecture lancée
+	 * prennent un rang. Non réactif : seule `reloadAfterRefusal` le lit, pour jeter une réponse
+	 * dépassée.
+	 */
+	let ordre = 0;
+
+	/** La facture telle qu'un geste vient de l'écrire : elle périme toute relecture en cours. */
+	function poserFacture(f: SupplierInvoiceResponse) {
+		ordre++;
+		invoice = f;
 	}
 
 	onMount(async () => {
@@ -391,13 +406,16 @@
 		cycleOutcome = 'known';
 		paying = true;
 		try {
-			invoice = await paySupplierInvoice(id, {
-				settlementType,
-				bankAccountId:
-					settlementType === 'bank_transfer' ? (payBankAccountId ?? undefined) : undefined,
-				accountId: settlementType === 'internal_account' ? (payAccountId ?? undefined) : undefined,
-				paymentDate,
-			});
+			poserFacture(
+				await paySupplierInvoice(id, {
+					settlementType,
+					bankAccountId:
+						settlementType === 'bank_transfer' ? (payBankAccountId ?? undefined) : undefined,
+					accountId:
+						settlementType === 'internal_account' ? (payAccountId ?? undefined) : undefined,
+					paymentDate,
+				}),
+			);
 		} catch (err) {
 			// Story 34-8 (AC-8) : une réponse perdue n'est plus muette — relecture et avis.
 			// Ce qui reste est une `ApiError` : `isSettlementOutcomeUnknown` rend vrai pour
@@ -462,7 +480,7 @@
 		cancellingSettlement = true;
 		try {
 			const res = await cancelSupplierInvoiceSettlement(id);
-			invoice = res.invoice;
+			poserFacture(res.invoice);
 			// Story 87-6c (AC-5) : les avertissements de l'annulation (le différé remis après la transition,
 			// un par côté), au bandeau de la fiche jusqu'au geste suivant — patron de la fiche client.
 			retenir(clePiece('supplier-invoice', id), res.warnings ?? []);
@@ -511,7 +529,7 @@
 		clearCycleErrors(); // revue P2 (B2-2 = A2-2 = E2-1)
 		cancelling = true;
 		try {
-			invoice = await cancelSupplierInvoice(id);
+			poserFacture(await cancelSupplierInvoice(id));
 			notifySuccess(
 				i18nMsg(
 					'supplier-invoices-cancelled',
@@ -567,7 +585,7 @@
 	 */
 	async function reloadAfterStaleRefusal(err: unknown) {
 		if (!isStaleState(err)) return;
-		if (!(await reloadAfterRefusal())) cycleOutcome = 'refused-reread-failed';
+		if ((await reloadAfterRefusal()) === 'echec') cycleOutcome = 'refused-reread-failed';
 	}
 
 	/**
@@ -653,7 +671,7 @@
 			// Story 85-7b (AC-12) : les avertissements de la validation, retenus puis pris pour le
 			// bandeau (un `GET` ne les rend pas).
 			retenir(clePiece('supplier-invoice', validee.id), validee.warnings as DocumentWarning[] | undefined);
-			invoice = validee;
+			poserFacture(validee);
 			warnings = prendre(clePiece('supplier-invoice', validee.id));
 			validateOpen = false;
 			notifySuccess(
@@ -733,10 +751,11 @@
 		try {
 			// Story 48-12b (règle du drapeau, V4-1, V5-1) — testé par `=== true`, jamais par
 			// sa vérité ; sans drapeau, l'appel ne porte PAS de troisième argument.
-			invoice =
+			poserFacture(
 				confirmNotDuplicate === true
 					? await unvalidateSupplierInvoice(invoice.id, version, true)
-					: await unvalidateSupplierInvoice(invoice.id, version);
+					: await unvalidateSupplierInvoice(invoice.id, version),
+			);
 			unvalidateOpen = false;
 			notifySuccess(
 				wasCancelled
@@ -804,23 +823,32 @@
 		}
 	}
 
+	/** Le résultat d'une relecture (#1018). */
+	type Relecture = 'lue' | 'depassee' | 'echec';
+
 	/**
 	 * Relit la facture après un refus qui dit l'écran périmé (revue P1, B2 = E5) ;
 	 * un échec de cette relecture laisse l'écran tel quel — le refus, lui, est
 	 * affiché.
 	 *
-	 * Story 34-8 (AC-8, validation P1, 34-8-F2) : rend `true` si la relecture a
-	 * réussi, `false` sinon — l'avis d'issue inconnue en dépend. Une relecture
+	 * Story 34-8 (AC-8, validation P1, 34-8-F2) : rend `'lue'` si la relecture a
+	 * réussi, `'echec'` sinon — l'avis d'issue inconnue en dépend. Une relecture
 	 * réussie retire l'encadré d'une issue inconnue précédente : la fiche montre
 	 * désormais l'état écrit.
+	 *
+	 * #1018 : `'depassee'` si un geste a répondu ou qu'une autre relecture est partie depuis
+	 * son départ — que sa réponse arrive ou échoue, elle n'écrit alors rien.
 	 */
-	async function reloadAfterRefusal(): Promise<boolean> {
+	async function reloadAfterRefusal(): Promise<Relecture> {
+		const rang = ++ordre;
 		try {
 			// Revue P2 de la 34-8 (E-2, C-e348-8) : sans rejeu. Un `GET` coupé se rejouait
 			// ~14 s, pendant lesquels les autres gestes restaient offerts sur l'écran d'avant ;
 			// un échec est ici déjà traité (`reread-failed`).
 			const statusBefore = invoice?.status;
-			invoice = await getSupplierInvoice(id, { retry: false });
+			const relue = await getSupplierInvoice(id, { retry: false });
+			if (rang !== ordre) return 'depassee';
+			invoice = relue;
 			// Story 48-12b (relevé D, D6) — l'avis F4 ne survit à aucune relecture.
 			clearDuplicateRefusal();
 			cycleOutcome = 'known';
@@ -833,10 +861,10 @@
 			// formulaire ; le refus du paiement qui l'a fait relire ne reparaît pas si le lot
 			// disparaît (relecture suivante) alors que le statut reste `open`.
 			if (invoice.openPaymentBatch) payError = '';
-			return true;
+			return 'lue';
 		} catch {
 			// L'écran reste celui d'avant ; le message du refus suffit.
-			return false;
+			return rang === ordre ? 'echec' : 'depassee';
 		}
 	}
 
@@ -860,10 +888,10 @@
 		clearDuplicateRefusal();
 		cycleOutcome = 'known';
 		try {
-			invoice = await attachSourceDocument(id, importedSupplierInvoiceId);
+			poserFacture(await attachSourceDocument(id, importedSupplierInvoiceId));
 		} catch (err) {
 			if (isSettlementOutcomeUnknown(err)) {
-				if (!(await reloadAfterRefusal())) {
+				if ((await reloadAfterRefusal()) === 'echec') {
 					showPicker = false;
 					cycleOutcome = 'reread-failed';
 					return;
@@ -938,7 +966,7 @@
 		cycleOutcome = 'known';
 		detaching = true;
 		try {
-			invoice = await detachSourceDocument(id);
+			poserFacture(await detachSourceDocument(id));
 			showPreview = false;
 			notifySuccess(
 				i18nMsg(
