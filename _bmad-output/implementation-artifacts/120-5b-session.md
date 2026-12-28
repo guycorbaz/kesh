@@ -174,6 +174,7 @@ Aucun ne fausse les comptes ni les données. **Existent déjà aujourd'hui, inch
 **Du § 2** :
 
 - Pendant les deux secondes au plus de la fermeture, une requête refusée jette « Session expirée » : un écran peut l'afficher un instant, avant le message d'inactivité.
+- Si une session « Rester connecté » s'ouvre dans un autre onglet pendant ces deux secondes, et qu'une requête est refusée dans celui-ci, puis son renouvellement aussi, l'écran de connexion peut donner le motif « session expirée » au lieu de l'inactivité. Aucune donnée n'est touchée.
 - Si la page de connexion ne se charge pas après la fermeture (chargement interrompu à la main), une requête refusée dit « Session expirée » sans mener à la connexion ; la navigation suivante y mène.
 - Une requête refusée juste **avant** le début de la fermeture, ou dans un autre onglet (le drapeau est propre à l'onglet), mène encore à « session expirée ».
 
@@ -216,3 +217,4 @@ Opus 5.6 (mode « écrire d'abord »).
 | 2026-12-28 | Opus 5.6 | Validation, passe 3 (ciblée sur la remédiation de la passe 2) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 3 LOW, reportés à l'étape 0 du développement : L1 en angle mort, excepté à l'AC-2 ; L2, phrase de manuel précisée ; L3, `rate-lookup.ts` ajouté au relevé, cas d'écran du test 6 déclaré témoin. Validation terminée. |
 | 2026-12-28 | Opus 5.6 | Développement, code et tests écrits sans compilation (mode « écrire d'abord ») : § 1 et § 2, manuel. Deux écarts à la fiche, au Dev Agent Record. |
 | 2026-12-28 | Opus 5.6 | Revue de code, passe 1 (complète, tête `e5553bc65`) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 5 LOW. L1 corrigé avec son test (`hydrate()` lève le drapeau pour une session « Rester connecté »), son angle mort retiré ; L2, phrase du manuel ; L3, angle mort, et la réussite tardive au démarrage ; L4, commentaire. L5 (`logout()` sans échéance), antérieur et hors du lot, laissé à l'orchestrateur. Rien compilé ni exécuté. |
+| 2026-12-28 | Opus 5.6 | Revue de code, passe 2 (ciblée sur la remédiation de la passe 1, Haiku) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 1 LOW (R2-1), écrit aux angles morts, sans code. Boucle de revue terminée. Rien compilé ni exécuté à ce stade. |
