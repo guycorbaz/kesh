@@ -3483,6 +3483,8 @@ reminders-send-confirm = Envoyer le rappel
 reminders-send-success = Rappel envoyé
 # Story 118-1 (#2270) : la réponse d'un envoi (seul ou en lot) s'est perdue ; « Relire » = invoice-settle-unknown-reread.
 reminders-outcome-unknown = Kesh n’a pas répondu : un rappel a peut-être été envoyé pour { $invoices }. Attendez deux minutes, puis cliquez sur « Relire ». Une facture qui a quitté la liste, ou dont le dernier rappel date d’aujourd’hui, a reçu son rappel. Sinon, il a pu partir quand même : demandez au destinataire avant de renvoyer.
+# Story 120-6a (#2274) : la réponse d'un rappel manuel s'est perdue ; « Relire » = invoice-settle-unknown-reread.
+reminders-manual-outcome-unknown = Kesh n’a pas répondu : le rappel manuel est peut-être enregistré pour { $invoices }. Ouvrez la fiche et lisez l’historique des rappels avant de recommencer.
 # Modale rappel manuel
 reminders-manual-title = Enregistrer un rappel manuel
 reminders-manual-open = Rappel manuel

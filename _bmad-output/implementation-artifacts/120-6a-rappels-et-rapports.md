@@ -29,7 +29,11 @@ Chemins : `F` = `frontend/src/lib/features` ; `M` = `frontend/src/routes/(app)/i
 | 7 | #1642 | P4 | `K` |
 | 8 | #2075 | P3 | `K` ; export dans `Q/src/pdf.rs` et `lib.rs` |
 
-Quatre modules de production : `reconciliation`, `reminders` (et sa page), `kesh-report`, `kesh-qrbill` (un export, aucun rendu changé).
+Six modules de production : `reconciliation`, `reminders` (et sa page), `kesh-report`, `kesh-qrbill` (un export, aucun rendu changé), et, depuis la revue de code P1, `invoices` (`SendEmailDialog.svelte`) et `provider` (`ProviderReviewPage.svelte`).
+
+### Dérogation règle de splitting
+
+La fiche validée touchait quatre modules. Les deux de plus, `invoices` et `provider`, viennent de la revue de code P1 : le même défaut que #2291 et que #2292, corrigé en quelques lignes dans chacun, avec son test. Une story séparée ne les aurait pas mieux couverts.
 
 ## § 1 — #2279 : un échec d'*Accepter* ou de *Rejeter* efface la liste
 
@@ -177,8 +181,8 @@ Reprendre dans chaque langue les mots du titre de l'historique des rappels de la
 ## Tâches
 
 - [ ] Relire les prémisses au commit de départ ; noter les lignes déplacées.
-- [ ] § 1 à § 8, un commit chacune.
-- [ ] Manuel : § 1, 4, 5, 6, 8 (`.tex` seulement, sans PDF) ; guide de l'API : § 6.
+- [ ] § 1 à § 8, un commit pour le test puis un pour le correctif : **écrits, ni compilés ni exécutés** (voir Dev Agent Record).
+- [x] Manuel : § 1, 4, 5, 6, 8 (`.tex` seulement, sans PDF) ; guide de l'API : § 6. Écrits, non compilés.
 - [ ] Captures et PDF avant et après, données inventées, hors du dépôt : bilan, balance, grand livre et rendement par compte analytique ; fenêtres du § 3 et du § 5 ; erreurs du § 1.
 - [ ] Gate complet et E2E complet à la clôture ; `textes_coherents`.
 
@@ -205,6 +209,8 @@ Reprendre dans chaque langue les mots du titre de l'historique des rappels de la
 - **§ 5** : l'avis se perd quand on quitte la page ; l'historique de la fiche fait foi.
 - **§ 6** : un montant de plus de huit chiffres avant la virgule peut encore toucher un nom long. Au rendement, un code très large (32 caractères admis) peut s'abréger avec le nom. Les bornes en caractères du journal (27) et des en-têtes ne changent pas ; leur pire cas est écrit au code (#1425).
 - **§ 8** : le grand livre abrège encore la pièce (9 caractères : avec plusieurs exercices, « exercice/numéro » d'un exercice au nom long peut perdre le numéro) et les contreparties (10). L'écran et le CSV les donnent entières ; le manuel le dit déjà. Le journal (7) ne s'abrège jamais : le plus long nom en compte six.
+- **Envoi d'une facture par e-mail** (antérieur au lot, non corrigé) : la fiche de facture ne se remonte pas quand l'historique du navigateur mène à une autre facture. Si une relecture lancée avant l'envoi rend cette autre facture pendant l'envoi, puis que l'envoi est refusé, la fenêtre garde le texte de la première, et un nouveau clic sur *Envoyer* viserait la seconde. Il faut trois coïncidences.
+- **Dépenses par compte analytique** (antérieur au lot, issue à part) : le titre d'une section peut rester seul en bas de page, ses lignes à la suivante. Même motif que #1642, aucun montant faux.
 
 ## Notes de version (à reprendre au CHANGELOG)
 
@@ -212,7 +218,8 @@ Reprendre dans chaque langue les mots du titre de l'historique des rappels de la
 - PDF du bilan, du résultat, de la balance et des rapports par compte analytique : un nom long ou en capitales ne recouvre plus le montant (#1637) ; le titre d'un groupe ne reste plus seul en bas de page, à la balance en devise comme sous des titres emboîtés (#1642).
 - Réconciliation : si *Accepter* ou *Rejeter* échoue, la liste et les coches restent (#2279).
 - Rappel manuel : sans réponse du serveur, Kesh invite à vérifier l'historique au lieu de laisser recommencer (#2274) ; la saisie est figée pendant l'enregistrement (#2291) et la fenêtre tient sur un petit écran (#2293).
-- Le compte rendu d'un envoi de rappels en lot donne le numéro des factures (#2292).
+- Le compte rendu d'un envoi de rappels en lot donne le numéro des factures (#2292) ; celui des versements PayPal, Stripe et Wise désigne chaque refus par sa date et son montant.
+- Envoi d'une facture par e-mail : l'objet et le corps sont figés pendant l'envoi.
 
 ## Questions au Project Lead
 
@@ -225,7 +232,52 @@ Aucune.
 | 2026-12-28 | Rédaction (fiche 120-6, dix issues). Toutes relues au code et retenues. |
 | 2026-12-28 | Passe 1 de la 120-6 (complète) : 0 CRITICAL, 2 HIGH, 3 MEDIUM, 7 LOW. Coupée en 120-6a et 120-6b sur décision de l'orchestrateur. Remédiés ici : M2 (réserve calculée sur les lignes qui suivent, titres emboîtés et bilan compris), M3 (cinq sites, le compte en CHF à plat traité, même geste), L3, L4, L5, L6. |
 | 2026-12-28 | Passe 2 (complète) : 0 CRITICAL, 0 HIGH, 3 MEDIUM, 4 LOW, tous remédiés : M1 (place mesurée avec le code de la devise), M2 (réserve d'ouverture et garde du mouvement sur la même expression), M3 (dépenses et rendement par compte analytique, même fonction), L1 à L4. |
+| 2026-12-28 | Validation, passe 3 ciblée, Sonnet, 0 constat. |
+| 2026-12-28 | Développement, code, tests, textes et manuel écrits sans compiler ni exécuter. Reste : rouges et verts, constat du § 3 au navigateur, captures, gates. |
+| 2026-12-28 | Revue de code, passe 1 (complète, Sonnet 5.6) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 7 LOW, tous remédiés en un lot : manuel (rappel manuel, grand livre), objet et corps figés pendant l'envoi d'une facture par e-mail, refus d'un versement de prestataire nommé par sa date et son montant, *Réessayer* réservé au rôle qui peut lire, rustdoc, passe 3 inscrite. |
+| 2026-12-28 | Revue de code, passe 2 (ciblée sur la remédiation, Opus 5.6) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 5 LOW, tous remédiés : commentaire remis à sa fonction, identifiant du prestataire ajouté à la désignation d'un refus, test de l'envoi sur une saisie retouchée, *File List*, nombre de modules et dérogation. Un angle mort antérieur est écrit. |
+| 2026-12-28 | Revue de code, passe 3 (complète, Sonnet 5.6) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 2 LOW : une phrase ajoutée au manuel des comptes de prestataires ; le titre de section analytique seul en bas de page va en issue. Boucle close. Tendance, tous LOW : 7, 5, 2. |
 
 ## Dev Agent Record
 
-*(vide)*
+**Modèle** : Opus 5.6. **Mode** : « écrire d'abord ». Base `ce9f4417b`.
+
+**Ce qui a tourné** : `rustfmt` seul, sur les fichiers Rust touchés. **Rien d'autre** : ni compilation, ni test, ni lint, ni navigateur, ni LaTeX. Aucun rouge ni aucun vert n'a été vu ; aucune mutation n'a été jouée ; aucune capture n'a été prise.
+
+**À la phase de compilation**
+
+- Montrer chaque rouge sur le commit du test, puis le vert sur celui du correctif. Les ajustements de mise en forme et les corrections de tests faits après coup sont dans le commit de clôture d'écriture.
+- § 3 : **constater d'abord le débordement au navigateur** à 360 × 480, avant le correctif ; si rien ne déborde, l'issue sort du lot.
+- § 5 : `sitesTotal` porté de 6687 à 6690 par un compte à la main ; la garde le confirme ou le corrige.
+- § 6 à § 8 : les références `mono_devise/*/grand_livre.pdf.txt` et `rapports-groupes/*.pdf.txt` doivent rester vertes sans réenregistrement.
+
+**Gestes par issue**
+
+- § 1 (#2279) : l'erreur d'un geste est séparée de celle de la lecture ; la première se lit au-dessus de la liste, la seconde offre *Réessayer*.
+- § 2 (#2291) : les quatre champs sont désactivés pendant l'enregistrement.
+- § 3 (#2293) : hauteur bornée à l'écran, corps défilant.
+- § 4 (#2292) : numéros de factures relevés à l'envoi et passés au compte rendu.
+- § 5 (#2274) : réponse perdue, la fenêtre se ferme et un avis renvoie à l'historique.
+- § 6 (#1637) : `nom_qui_tient`, une fonction pour les sept sites : borne en caractères, puis largeur mesurée.
+- § 7 (#1642) : `lignes_a_garder` remplace `lignes_liees` ; elle additionne les lignes imprimées jusqu'au premier compte compris.
+- § 8 (#2075) : `rangees_du_mouvement` et `hauteur_du_mouvement` ; la coupe de `kesh-qrbill` est exportée sous le nom `couper_a_la_largeur`.
+
+**Écarts à la fiche**
+
+- § 1 : le bouton porte `data-testid="reconciliation-proposals-retry"`, la page ayant déjà un `reconciliation-retry`.
+- § 8 : la garde du saut ne s'applique qu'à partir du deuxième mouvement. Le premier a sa place par la réserve d'ouverture ; la mesurer deux fois ferait dépendre d'un arrondi de `f32` un « À reporter » avant tout mouvement (la hauteur utile vaut exactement 60 lignes). Le test vérifie que ce mouvement ne descend pas sous la marge.
+- § 8 : `la_seconde_ligne_en_devise_est_plus_pres_de_son_mouvement_que_du_suivant` prend des libellés d'une rangée, pour comparer les mêmes lignes qu'avant.
+- § 7 : une seconde ligne en devise compte pour une ligne entière (3 mm imprimés, 4,2 réservés) : un groupe en devise peut changer de page un peu tôt.
+
+## File List
+
+- `crates/kesh-report/src/pdf.rs` ; `crates/kesh-qrbill/src/{lib,pdf}.rs`
+- `crates/kesh-i18n/locales/{fr,de,it,en}-CH/messages.ftl`
+- `frontend/src/lib/features/reconciliation/ReconciliationProposals.svelte` et son test
+- `frontend/src/lib/features/reminders/{ManualReminderDialog,ReminderBatchReport}.svelte`
+- `frontend/src/routes/(app)/invoices/reminders/+page.svelte` et ses tests
+- `frontend/src/lib/features/invoices/SendEmailDialog.svelte` et `frontend/src/routes/(app)/invoices/[id]/invoice-send-email-unknown-page.test.ts`
+- `frontend/src/lib/features/provider/ProviderReviewPage.svelte` et `ProviderReviewPage.vat.test.ts`
+- `frontend/src/lib/shared/utils/unknown-outcome.ts` (commentaire), `frontend/src/lib/shared/i18n-keys.test.ts`, `frontend/src/lib/components/ui/notice-inventory.test.ts`
+- `frontend/tests/e2e/{reconciliation-deleted-import,reminders}.spec.ts`
+- `docs/api-external.md` ; `docs/manual/fr/chapitres/utilisateur/{reconciliation-bancaire,facturation,rapports-comptables,comptabilite-analytique,comptes-prestataires}.tex`

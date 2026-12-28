@@ -397,7 +397,8 @@ progressif} après chaque mouvement et, en dernière colonne, son \textbf{lettra
           figure \textbf{pas} dans les exports CSV et PDF du grand livre.
     \item \textbf{Exports PDF et CSV.} Le PDF répète l'en-tête du compte sur chaque page et
           porte «~À reporter~» au bas d'une page, «~Report~» en haut de la suivante, selon
-          l'usage suisse. Le CSV écrit l'ouverture, les ruptures d'exercice et la clôture comme
+          l'usage suisse. Un mouvement ne se coupe pas entre deux pages, et un compte ne commence
+          pas au bas d'une page sans son premier mouvement. Le CSV écrit l'ouverture, les ruptures d'exercice et la clôture comme
           des \textbf{lignes du tableau}, pour que le fichier reste additionnable dans un
           tableur~: sur un compte de charges ou de produits dont la période franchit une fin
           d'exercice, la clôture est l'ouverture plus les mouvements, moins le solde porté par
@@ -1320,14 +1321,14 @@ Le PDF est paginé et destiné à être présenté ou archivé ; le CSV est dest
 un tableur. Exporté \textbf{à plat} (sans groupes), aucun des deux ne perd de ligne, même quand
 l'écran en limite le nombre~; exporté \textbf{par groupes} (ci-dessous), un groupe fermé n'a qu'une
 ligne, qui porte la somme de ses comptes. Le PDF abrège seulement, d'un «~…~», les textes qui
-dépassent un nombre fixe de caractères (intitulé de compte de la balance, pièce, journal, libellé et
+dépassent un nombre fixe de caractères (intitulé de compte de la balance, pièce, journal et
 contreparties du grand livre, nom d'un compte en devise au bilan et au compte de résultat, et, par
 groupes, tout libellé de plus de 48~caractères au premier niveau (47 au deuxième, 45 au troisième, 44 au quatrième,
-42 au cinquième, 40 au plus profond~; sur une ligne en devise, 34 au premier niveau et moins en retrait), même celui d'un compte que l'export à plat n'abrège pas~;
+42 au cinquième, 40 au plus profond~; sur une ligne en devise, 34 au premier niveau et moins en retrait), même celui d'un compte que l'export à plat n'abrège que s'il touche le montant~;
 à la balance par groupes, l'intitulé garde sa colonne~: 22~caractères au premier niveau, comme à plat, 21 au deuxième,
 19 au troisième, 18 au quatrième, 16 au cinquième, 14 au plus profond~; un sous-total («~Total~\ldots~»), qui n'a pas de numéro,
 commence dans la colonne du numéro et dispose de 30~caractères au premier niveau, 29 au deuxième, 27 au troisième,
-26 au quatrième, 24 au cinquième, 22 au plus profond). Dans le PDF, les montants sont \textbf{alignés à droite} dans leur colonne,
+26 au quatrième, 24 au cinquième, 22 au plus profond). Un nom trop large pour sa colonne, en capitales par exemple, s'abrège plus tôt, pour ne pas recouvrir le montant. Le libellé d'un mouvement du grand livre s'imprime entier, sur autant de lignes qu'il faut. Dans le PDF, les montants sont \textbf{alignés à droite} dans leur colonne,
 les décimales l'une sous l'autre, totaux compris~; au bilan et au compte de résultat, le solde en
 devise («~USD 1'233.57~») l'est dans sa propre colonne. Les secondes lignes en petit du grand livre
 et de la balance, qui sont des phrases, restent alignées à gauche.

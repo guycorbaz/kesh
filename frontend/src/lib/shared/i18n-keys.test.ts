@@ -2062,7 +2062,9 @@ const ATTENDU = {
 	// description trop longue ×2, recherche et motif trop longs) ; recompté par lecture = **6694**.
 	// Story 120-1 (#2092) : +6, l'avis d'une facture désignée par la référence QR (quatre états et un lien) et le
 	// libellé du refus = **6693**.
-	sitesTotal: 6711,
+	// Story 120-6a : + 3 = **6690** — *Réessayer* des propositions de réconciliation (#2279, clé existante), l'avis
+	// d'un rappel manuel sans réponse et son *Relire* (#2274, clé existante).
+	sitesTotal: 6714,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée
