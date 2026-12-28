@@ -315,7 +315,7 @@ export function vatCodeIssueText(issue: LeaseVatCodeIssue): string {
 		case 'not_valid_for_method':
 			return i18nMsg(
 				'leases-vat-issue-not-valid-for-method',
-				'Ce code TVA n’est pas admis pour la méthode de décompte de l’année du prochain loyer, ou il lui manque une activité. Choisissez un autre code, ou faites compléter celui-ci : sinon, Kesh ne préparera pas la facture de ce loyer.'
+				'Ce code TVA n’est pas admis pour la méthode de décompte de l’année du prochain loyer, ou il lui manque une activité. Choisissez un autre code, au besoin un code d’activité ; s’il manque, un administrateur le crée. Avec le code actuel, Kesh ne préparera pas la facture de ce loyer.'
 			);
 		case 'code_required':
 			return i18nMsg(

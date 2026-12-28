@@ -407,7 +407,7 @@ describe('code TVA du bail — Story 80-1c', () => {
 			// méthode effective, code restreint à une autre méthode, code imposable sans activité) : ni promesse d'un code « valide
 			// pour cette méthode », ni mention de l'option, ni conseil d'un code précis.
 			expect(textes[3]).toBe(
-				'Ce code TVA n’est pas admis pour la méthode de décompte de l’année du prochain loyer, ou il lui manque une activité. Choisissez un autre code, ou faites compléter celui-ci : sinon, Kesh ne préparera pas la facture de ce loyer.'
+				'Ce code TVA n’est pas admis pour la méthode de décompte de l’année du prochain loyer, ou il lui manque une activité. Choisissez un autre code, au besoin un code d’activité ; s’il manque, un administrateur le crée. Avec le code actuel, Kesh ne préparera pas la facture de ce loyer.'
 			);
 			expect(textes[3]).not.toContain('valide pour cette méthode');
 			expect(textes[3]).not.toContain('option');
