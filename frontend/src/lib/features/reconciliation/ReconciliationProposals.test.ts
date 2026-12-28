@@ -4057,4 +4057,13 @@ describe('ReconciliationProposals — un échec garde la liste (120-6a, #2279)',
 		expect(view.queryByTestId('reconciliation-error')).toBeNull();
 		expect(mockApi.getProposals).toHaveBeenCalledTimes(2);
 	});
+
+	it('Consultation : le serveur refuse la lecture ; l’erreur se lit, sans Réessayer', async () => {
+		authState.login({ userId: '1', username: 'u', role: 'Consultation', expiresIn: 900 }, { broadcast: false });
+		mockApi.getProposals.mockRejectedValue({ code: 'FORBIDDEN', message: 'Accès refusé.', status: 403 });
+		const view = render(ReconciliationProposals, { bankAccountId: 17 });
+		const avis = await view.findByTestId('reconciliation-error');
+		expect(avis.textContent).toContain('Accès refusé.');
+		expect(within(avis).queryByRole('button')).toBeNull();
+	});
 });

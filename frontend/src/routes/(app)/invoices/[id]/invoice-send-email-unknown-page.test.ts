@@ -208,6 +208,20 @@ describe('fiche facture — la réponse d’un envoi par e-mail se perd (118-7, 
 		expect(notify.notifyError).not.toHaveBeenCalled();
 	});
 
+	it('pendant l’envoi, l’objet et le corps sont figés ; un refus certain les rend (120-6a, comme #2291)', async () => {
+		await preparer();
+		const champs = () => {
+			const dialogue = confirmer()!.closest<HTMLElement>('[data-slot="dialog-content"]')!;
+			return [...dialogue.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input, textarea')];
+		};
+		expect(champs().map((c) => c.disabled)).toEqual([false, false]);
+		const refuser = await lancer();
+		expect(champs().map((c) => c.disabled)).toEqual([true, true]);
+		refuser();
+		await waitFor(() => expect(champs().map((c) => c.disabled)).toEqual([false, false]));
+		expect(champs().map((c) => c.value)).toEqual(['Facture F-2026-005', 'Texte']);
+	});
+
 	it('la première relecture échoue : l’avis reste, sans autre message', async () => {
 		await preparer();
 		api.sendInvoiceEmail.mockRejectedValueOnce(TIMEOUT);
