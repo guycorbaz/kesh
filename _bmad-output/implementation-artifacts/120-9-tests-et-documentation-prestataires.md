@@ -44,9 +44,9 @@ Chemins : `T` = `crates/kesh-api/tests` ; `R` = `T/paypal_reconciliation_e2e.rs`
 
 ## § 1 — #1701 : le point (vi) du registre d'audit oublie des routes rejouées
 
-**Défaut.** `T/audit_route_registry.rs:182` écrit un total (« cinquante-quatre routes `SansEcritureAuJournal` sont rejouées ») qu'aucune assertion ne tient. `stripe_imports::create` (`routes/stripe_imports.rs:410`, par `provider_imports::import_lines`, enveloppe `:474`) n'est nommée que dans la table ; les deux téléchargements (`paypal_downloads::create`, `stripe_downloads::create`), rejoués dans leur tâche de fond (`paypal_downloads.rs:244`, `stripe_downloads.rs:258`), ne sont pas nommés.
+**Défaut.** `T/audit_route_registry.rs:182` écrit un total (« cinquante-quatre routes `SansEcritureAuJournal` sont rejouées ») qu'aucune assertion ne tient. `stripe_imports::create` (`routes/stripe_imports.rs:410`, par `provider_imports::import_lines`, enveloppe `:474`) n'est nommée que dans la table ; les deux téléchargements (`paypal_downloads::create`, `stripe_downloads::create`), rejoués dans leur tâche de fond (`paypal_downloads.rs:244`, `stripe_downloads.rs:258`), ne sont pas nommés. Deux handlers directs manquent aussi : `accounts::archive_account` (enveloppe `routes/accounts.rs:1025`) et `vat_codes::delete_vat_code` (`routes/vat_codes.rs:1177`).
 
-**Correctif.** Nommer les trois routes au point (vi). **Retirer le total de la phrase de tête** (« des routes `SansEcritureAuJournal` sont rejouées quand même ») et n'en écrire aucun nouveau ; les relevés datés restent, ce sont des relevés.
+**Correctif.** Nommer les cinq routes au point (vi). **Retirer le total de la phrase de tête** (« des routes `SansEcritureAuJournal` sont rejouées quand même ») et n'en écrire aucun nouveau ; les relevés datés restent, ce sont des relevés.
 
 **Garde** (`T/audit_route_registry.rs`), test `les_appelantes_d_enveloppe_hors_registre_sont_ecrites` :
 
@@ -55,7 +55,9 @@ Chemins : `T` = `crates/kesh-api/tests` ; `R` = `T/paypal_reconciliation_e2e.rs`
 - ôter les handlers de `LIB_ROUTES` et `TEST_ENDPOINT_ROUTES` ;
 - **comparer l'ensemble obtenu à une liste écrite**, chaque entrée commentée de ses routes. Relevé à la rédaction (recherche textuelle, à confirmer par `syn`) : `accounts::apply_groups_checked`, `exchange_rates::acquitter`, `payment_batches::get_payment_batch_pain001` (route `GET`), `provider_imports::import_lines`, `recuperation::copier_pour`, `recuperation::ecrire`.
 
-**Mutation** : retirer `import_lines` de la liste écrite : rouge.
+**Mutations** : retirer l'enveloppe de `exchange_rates::acquitter` : rouge ; retirer `import_lines` de la liste écrite : rouge.
+
+**Angle mort** : un handler direct `SansEcritureAuJournal` qui perd son enveloppe ne fait rien rougir dans ce registre.
 
 **Manuel** : rien (`le_manuel_dit_le_compte_du_registre` compte autre chose).
 
@@ -210,7 +212,7 @@ Si le point 3 se confirme, corriger aussi le titre du test (grep du symptôme).
 
 ## Critères d'acceptation
 
-1. Le point (vi) nomme `stripe_imports::create` et les deux téléchargements, sa phrase de tête n'écrit plus de total, et la liste des appelantes d'enveloppe hors registre est tenue par un test (§ 1).
+1. Le point (vi) nomme `stripe_imports::create`, les deux téléchargements, `accounts::archive_account` et `vat_codes::delete_vat_code`, sa phrase de tête n'écrit plus de total, et la liste des appelantes d'enveloppe hors registre est tenue par un test (§ 1).
 2. `docs/api-external.md` cite les acceptations et imports des prestataires aux interblocages, dit la règle des frais Stripe en ses trois cas et complète les motifs précédés (§ 2 à § 4).
 3. Le manuel dit l'arrondi du frais Wise, la garde du compte lié après suppression des relevés et l'identifiant des frais Stripe (§ 3, § 5, § 6).
 4. Les trois commentaires et le nom de test disent ce que fait le code (§ 7 à § 9).
@@ -260,5 +262,6 @@ Aucune.
 
 - 2026-12-28 : fiche rédigée. 18 issues retenues, 3 doublons ; #1498, #1747, #1750, #1639 sorties. Écarts avec les issues : #1579 et #1598 sont faites en partie ; #1575, un seul test (le second cas est couvert à la revue).
 - 2026-12-28 : validation P1 (Opus), 0/0/3/4, remédiée : garde du § 1 refaite sans total (M1, M2), commentaire du § 8 distingue `fee` et `card_group` (M3), § 3, § 4, § 6, § 12 précisés (L1 à L4) ; les trois conditions (#1579, #1577, #1672) levées au code.
+- 2026-12-28 | Validation, passe 2 (ciblée, Sonnet) : 0/0/1/1, remédiés par l'orchestrateur, prémisses relues au code. M1 : cinq routes nommées au lieu de trois. L1 : mutation sur l'enveloppe, angle mort écrit.
 
 ## Dev Agent Record
