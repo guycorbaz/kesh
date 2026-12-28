@@ -24,24 +24,20 @@ Chemins : `RS` = `crates/kesh-api/src/routes/reconciliation.rs` ; `M` = `crates/
 - **D1 — Le critère est l'identité, non la candidature.** Si la QRR d'un crédit désigne une facture existante de la société, la règle n'est ni proposée ni acceptée, que la facture soit candidate ou non, et quel que soit son état.
 - **D2 — Un seul critère pour la proposition et l'acceptation** : `rule_mask_for`, avec une variante `RuleMask::InvoiceDesignated`. Elle est jugée **en dernier** : les raisons existantes (`invoice_slightly_overpaid` comprise) gardent leur priorité et leurs tests.
 - **D3 — Seule la règle est écartée.** Les autres factures candidates restent proposées : un ordre permanent réemploie souvent la QRR d'une ancienne facture pour payer la suivante.
-- **D4 — L'écran dit pourquoi et quoi faire**, par un second code de `notice`, posé seulement s'il ne reste **aucune** candidate, avec ou sans règle. L'invariant « `notice` posée ⇒ `candidates` vide » tient.
+- **D4 — L'écran avertit, il ne diagnostique pas** : la référence QR est celle de telle facture, dans tel état ; aucune règle n'a été appliquée ; vérifiez. Kesh ne peut pas savoir si le client a payé deux fois, réglé une autre facture avec une vieille référence ou payé d'avance : il ne l'affirme donc pas. Les cas et leurs gestes sont au manuel, une seule fois. L'avis est un second code de `notice`, posé seulement s'il ne reste **aucune** candidate, avec ou sans règle. L'invariant « `notice` posée ⇒ `candidates` vide » tient.
 - **D5 — Aucun geste manuel n'est fermé.** *Écriture manuelle*, *Éclater*, *Rattacher à une écriture existante* et *Régler des factures…* restent offerts et acceptés comme aujourd'hui.
+- **D6 — Kesh avertit au lieu d'appliquer la règle, même quand la facture désignée est déjà payée** (décision de Guy du 2026-12-28). Un locataire qui paie chaque mois avec une ancienne référence demande donc un geste à la main tant qu'aucune facture n'est proposée.
 
 ### Table des cas
 
 « Masque » : la règle n'est ni proposée ni acceptée.
 
-| Cas | Masque ? | Ce que l'utilisateur fait |
+| Cas | Masque ? | Suite |
 |---|---|---|
-| Facture validée, paiement partiel | oui | *Enregistrer un règlement* sur la fiche de la facture, puis *Rattacher à une écriture existante* |
-| Facture validée, montant supérieur, petit écart, ou plusieurs factures payées ensemble | oui | *Régler des factures…* |
-| Facture validée, montant nettement supérieur | oui | parcours A, ci-dessous |
-| Facture validée, paiement **tardif** (après la fenêtre de dates) | oui | régler depuis la fiche, puis rattacher ; ou *Régler des factures…* |
-| Facture validée, paiement **anticipé** (plus d'un jour avant la date de la facture) | oui | parcours B, ci-dessous : *Régler des factures…* refuse, et un règlement depuis la fiche ne peut pas porter la date du paiement |
-| Facture soldée par des règlements | oui | rattacher si ce paiement est déjà au journal ; sinon, double paiement : *Écriture manuelle* vers un compte de dette envers le client |
-| Facture soldée par *Solder le reste* (perte, escompte) | oui | *Annuler le solde* sur la fiche, recharger la page, puis régler la facture : l'argent était dû |
-| Facture annulée | oui | contrôler d'abord le journal : si le paiement y est, rattacher ; sinon, *Écriture manuelle* vers un compte de dette envers le client, à rembourser ou à imputer |
-| Brouillon, ou facture dévalidée | oui | valider la facture, puis recharger la page |
+| Facture validée non soldée : paiement partiel, tardif, anticipé ou supérieur | oui | avis `open` |
+| Facture payée, par des règlements ou par *Solder le reste* | oui | avis `paid` |
+| Facture annulée | oui | avis `cancelled` |
+| Brouillon, ou facture dévalidée | oui | avis `draft` |
 | Facture d'une autre société | non | rien de neuf : Kesh n'en dit rien, pas même son existence |
 | Facture introuvable (brouillon supprimé, QRR d'une autre installation) | non | rien de neuf |
 | QRR de type relevé (`KeshQrrKind::Statement`) | non | rien de neuf : elle ne désigne pas une facture |
@@ -53,11 +49,27 @@ Chemins : `RS` = `crates/kesh-api/src/routes/reconciliation.rs` ; `M` = `crates/
 | Transaction en devise, ou de montant nul | non | rien de neuf : une règle ne s'y accepte déjà pas |
 | Facture de loyer, ou autre, **sans QRR** (compte sans QR-IBAN) | non | rien de neuf : Kesh n'a rien à lire. Une facture au montant et au bon client reste candidate, et masque la règle comme aujourd'hui |
 
-**Parcours A — montant nettement supérieur.** *Éclater* la transaction : le reste dû sur un compte d'attente, le surplus sur un compte de dette envers le client. Puis régler la facture depuis sa fiche, *Espèces ou autre compte*, par ce compte d'attente, qui revient à zéro. Ne pas imputer la part due au compte débiteurs : la facture resterait due.
+### Les gestes, pour le manuel
 
-**Parcours B — paiement anticipé.** *Écriture manuelle* vers un compte d'attente, à la date du paiement. Puis régler la facture depuis sa fiche, *Espèces ou autre compte*, par ce compte d'attente, à la date de la facture.
+Une liste courte, écrite **une seule fois**. Chaque geste existe déjà et a été relu au code ; T-g et T-h les jouent.
 
-Les deux passent au code (relu en validation) : `accept_one_split` veut deux lignes au moins, sur des comptes actifs et imputables ; `settle_invoice` accepte tout compte actif et imputable en CHF autre que la créance, et refuse une date antérieure de plus d'un jour à celle de la facture. T-g et T-h les jouent.
+| Ce que le paiement est | Geste |
+|---|---|
+| **Déjà enregistré** : règlement saisi sur la fiche, ou écriture au journal | *Rattacher à une écriture existante*, rien d'autre |
+| **Cette facture, en partie ou en retard** | *Enregistrer un règlement* sur sa fiche, *Virement bancaire*, à la date du paiement (le dialogue propose le jour même) ; puis *Rattacher à une écriture existante* |
+| **Cette facture, payée en trop ou avant sa date** | *Écriture manuelle* de tout le paiement vers **2030 « Acomptes de clients »**, à la date du paiement ; puis *Enregistrer un règlement* sur la fiche, *Espèces ou autre compte*, par ce compte, au plus tôt à la date de la facture. Le surplus reste au 2030 : vous le devez au client. Pour un petit surplus, *Régler des factures…* suffit, dans la limite de l'écart admis |
+| **Plusieurs factures d'un seul virement** | *Régler des factures…* |
+| **Une autre facture, avec une ancienne référence** (ordre permanent) | la régler comme ci-dessus ; si elle n'existe pas encore, paiement au 2030, puis règlement par ce compte une fois la facture validée ; si la somme n'est jamais facturée, *Écriture manuelle* vers le compte de produit. Faites corriger la référence par le client |
+| **Un vrai double paiement** | *Écriture manuelle* vers le 2030, jusqu'au remboursement ou à l'imputation sur une autre facture |
+| **Une facture au reste soldé sans paiement** (perte, escompte, frais, arrondi) | *Annuler le solde* sur la fiche, puis régler la facture. Si Kesh refuse parce que l'exercice est clos, voyez avec votre comptable |
+| **Une facture annulée** | contrôler d'abord le journal : si le paiement y est, *Rattacher à une écriture existante* ; sinon, *Écriture manuelle* vers le 2030 |
+| **Une facture en brouillon** | la valider, recharger la page, puis suivre les lignes ci-dessus |
+
+Relu au code et au manuel :
+- le **2030** est déjà le compte que le manuel nomme pour le trop-perçu d'un client (`reconciliation-bancaire.tex:246`, `% R1243`) : passif à court terme, à créer, car les plans livrés ne l'ont pas. Le manuel y renvoie, il ne le redit pas ;
+- `settle_invoice` accepte par `InternalAccount` tout compte actif et imputable en CHF autre que la créance (`invoice_settlements_write.rs:256`) ; il refuse un montant au-delà du reste dû et des frais de rappel, et le dialogue une date antérieure à celle de la facture (`SettleInvoiceDialog.svelte:237`) ;
+- *Régler des factures…* refuse une facture **seule** au montant exact (`single_invoice_refusal`, `grouped_settlements.rs:664`) et une facture datée de plus d'un jour après le paiement : il n'est donc conseillé ni pour un paiement tardif, ni pour un paiement anticipé ;
+- le rattachement ne contrôle pas la date du règlement : c'est à l'utilisateur de saisir celle du paiement.
 
 ## Critères d'acceptation
 
@@ -65,11 +77,11 @@ Les deux passent au code (relu en validation) : `accept_one_split` veut deux lig
 2. **Même valeur lue que la notation** : `coalesce(reference, end_to_end_id, transaction_id)`, blancs retirés et contrôle vérifié par `read_qrr`. La lecture est une fonction publique de `M`, que `reference_score` emploie aussi : la règle du `coalesce` ne s'écrit pas deux fois.
 3. **Facture émise hors de Kesh.** Si la valeur lue est une QRR valide, **égale**, blancs ignorés, à `external_payment_reference` d'une facture de la société, cette facture est la désignée. Ce contrôle passe **avant** celui de l'identifiant (ordre de `M:109-119`) : l'original peut venir d'une autre installation de Kesh. Si plusieurs la portent : validée non soldée d'abord, puis le plus petit identifiant.
 4. **Règle refusée à l'acceptation** (appel direct, page ancienne) : la proposition va dans `failed[]`, HTTP 200, `RECONCILIATION_RULE_MASKED`, `details { reason: "invoice_designated_by_reference", invoiceId, invoiceNumber, invoiceState }`. Rien n'est écrit, la transaction reste en attente.
-5. **Avis.** Si la ligne n'a plus aucune candidate, `notice = { code: "invoice_designated_by_reference", invoiceId, invoiceNumber, invoiceState }`. `invoiceNumber` est nul pour un brouillon jamais validé. `invoiceState` vaut `open`, `paid`, `draft` ou `cancelled` ; `cancelled` l'emporte sur `paid` (une facture annulée peut garder `paid_at`). `paid` couvre aussi un reste soldé par perte ou escompte : c'est le texte qui distingue les deux, sans champ de plus.
+5. **Avis.** Si la ligne n'a plus aucune candidate, `notice = { code: "invoice_designated_by_reference", invoiceId, invoiceNumber, invoiceState }`. `invoiceNumber` est nul pour un brouillon jamais validé. `invoiceState` vaut `open`, `paid`, `draft` ou `cancelled` ; `cancelled` l'emporte sur `paid` (une facture annulée peut garder `paid_at`). `paid` couvre aussi un reste soldé sans paiement, comme l'état *Payée* du manuel.
 6. **L'avis `supplier_invoice_in_payment_batch` garde son JSON à l'identique.**
 7. **Les autres candidates restent** (D3) : une autre facture du montant exact est toujours proposée et s'accepte ; il n'y a alors pas d'avis. La facture désignée, si elle est candidate, est proposée comme aujourd'hui.
-8. **L'écran** affiche l'avis à la place de « Aucune correspondance », avec un lien vers la fiche de la facture et le geste propre à son état. Les quatre boutons de geste restent actifs.
-9. **Guide de l'API** : la raison neuve, le code neuf et le changement ⚠️ y sont décrits.
+8. **L'écran** affiche l'avis à la place de « Aucune correspondance », avec un lien vers la fiche de la facture. Il dit le fait et l'état, en deux phrases au plus, sans numéro de compte ni diagnostic (D4). Les quatre boutons de geste restent actifs.
+9. **Manuel** : la règle et la liste des gestes, une seule fois. **Guide de l'API** : la raison neuve, le code neuf et le changement ⚠️.
 10. **Témoins négatifs** : chaque ligne « non » ou « jamais » de la table laisse la règle proposée **et** acceptée, sauf « devise ou montant nul », au comportement inchangé : en devise, règle non proposée, acceptation refusée en `RECONCILIATION_CURRENCY_MISMATCH` ; montant nul, règle proposée comme aujourd'hui, acceptation refusée en `VALIDATION_ERROR`.
 11. **Rien n'est fermé** : sur une transaction masquée, l'écriture manuelle et l'éclatement s'acceptent.
 
@@ -91,31 +103,31 @@ Les deux passent au code (relu en validation) : `accept_one_split` veut deux lig
 - `ReconciliationProposals.svelte:1033` : une branche par code. L'avis neuf cite la facture par son numéro, à défaut `#id`, avec un lien (route résolue comme les autres liens vers une fiche de facture).
 - `failed-proposal-label.ts:838` : la raison neuve, avant le texte générique.
 
-**Textes neufs**, dans les quatre catalogues, à côté des clés voisines. `{ $invoice }` est le numéro ou `#id`. Deux phrases au plus par avis : les parcours complets sont au manuel.
+**Textes neufs**, dans les quatre catalogues, à côté des clés voisines. `{ $invoice }` est le numéro ou `#id`. Une clé littérale par état, jamais composée avec `invoiceState` : les gardes de l'i18n relèvent les littéraux.
 
 `reconciliation-labels-notice-invoice-designated-open`
-- fr : La référence QR de ce paiement désigne la facture { $invoice }, mais le montant ou la date ne correspond pas : enregistrez-en le règlement sur sa fiche, puis rattachez-y la transaction. Si le client a payé trop, ou avant la date de la facture, passez d’abord la part due sur un compte d’attente (« Éclater » ou « Écriture manuelle »), puis réglez la facture depuis ce compte.
-- de : Die QR-Referenz dieser Zahlung bezeichnet die Rechnung { $invoice }, aber Betrag oder Datum stimmen nicht überein: Erfassen Sie die Zahlung im Rechnungsdetail und ordnen Sie ihr dann die Transaktion zu. Hat der Kunde zu viel oder vor dem Rechnungsdatum bezahlt, buchen Sie den geschuldeten Teil zuerst auf ein Durchgangskonto («Aufteilen» oder «Manuelle Buchung») und begleichen Sie die Rechnung dann über dieses Konto.
-- en : The QR reference of this payment designates invoice { $invoice }, but the amount or the date does not match: record the payment from the invoice page, then link the transaction to it. If the customer paid too much, or before the invoice date, first post the amount due to a suspense account (“Split” or “Manual entry”), then settle the invoice from that account.
-- it : Il riferimento QR di questo pagamento designa la fattura { $invoice }, ma l’importo o la data non corrisponde: registrare il pagamento dalla scheda della fattura, poi collegarvi la transazione. Se il cliente ha pagato troppo, o prima della data della fattura, registrare prima la parte dovuta su un conto transitorio («Suddividi» o «Registrazione manuale»), poi saldare la fattura da tale conto.
+- fr : Ce paiement porte la référence QR de la facture { $invoice }, encore ouverte : Kesh n’a appliqué aucune règle d’affectation. Vérifiez à quoi il correspond ; le manuel donne le geste pour chaque cas.
+- de : Diese Zahlung trägt die QR-Referenz der Rechnung { $invoice }, die noch offen ist: Kesh hat keine Zuordnungsregel angewendet. Prüfen Sie, wofür sie bestimmt ist; das Handbuch nennt das Vorgehen für jeden Fall.
+- en : This payment carries the QR reference of invoice { $invoice }, which is still open: Kesh has not applied any assignment rule. Check what it is for; the manual gives the steps for each case.
+- it : Questo pagamento porta il riferimento QR della fattura { $invoice }, ancora aperta: Kesh non ha applicato alcuna regola di assegnazione. Verificare a che cosa corrisponde; il manuale indica come procedere in ogni caso.
 
 `reconciliation-labels-notice-invoice-designated-paid`
-- fr : La référence QR de ce paiement désigne la facture { $invoice }, déjà soldée : si ce paiement est déjà au journal, rattachez-y la transaction. Sinon, si le reste a été soldé en perte ou en escompte, annulez d’abord ce solde sur la fiche et rechargez la page ; si le client a payé deux fois, passez la somme par une écriture manuelle vers un compte de dette envers lui.
-- de : Die QR-Referenz dieser Zahlung bezeichnet die Rechnung { $invoice }, die bereits ausgeglichen ist: Steht diese Zahlung schon im Journal, ordnen Sie ihr die Transaktion zu. Andernfalls: Wurde der Rest als Verlust oder Skonto ausgebucht, stornieren Sie zuerst diese Ausbuchung im Rechnungsdetail und laden Sie die Seite neu; hat der Kunde doppelt bezahlt, erfassen Sie den Betrag als manuelle Buchung auf ein Konto für Schulden gegenüber dem Kunden.
-- en : The QR reference of this payment designates invoice { $invoice }, which is already settled: if this payment is already in the journal, link the transaction to it. Otherwise, if the balance was written off as a loss or a discount, first cancel that write-off on the invoice page and reload; if the customer paid twice, post the amount as a manual entry to an account for debts owed to the customer.
-- it : Il riferimento QR di questo pagamento designa la fattura { $invoice }, già saldata: se questo pagamento è già nel giornale, collegarvi la transazione. Altrimenti, se il resto è stato saldato come perdita o sconto, annullare prima tale saldo nella scheda e ricaricare la pagina; se il cliente ha pagato due volte, contabilizzare la somma con una registrazione manuale su un conto di debito verso di lui.
-
-`reconciliation-labels-notice-invoice-designated-draft`
-- fr : La référence QR de ce paiement désigne la facture { $invoice }, encore en brouillon. Validez-la, puis rechargez la page ; si ce paiement ne la règle pas, passez-le par une écriture manuelle.
-- de : Die QR-Referenz dieser Zahlung bezeichnet die Rechnung { $invoice }, die noch ein Entwurf ist. Validieren Sie sie und laden Sie die Seite neu; begleicht diese Zahlung sie nicht, erfassen Sie sie als manuelle Buchung.
-- en : The QR reference of this payment designates invoice { $invoice }, which is still a draft. Validate it, then reload the page; if this payment does not settle it, post it as a manual entry.
-- it : Il riferimento QR di questo pagamento designa la fattura { $invoice }, ancora in bozza. Convalidarla, poi ricaricare la pagina; se questo pagamento non la salda, contabilizzarlo con una registrazione manuale.
+- fr : Ce paiement porte la référence QR de la facture { $invoice }, déjà payée : Kesh n’a appliqué aucune règle d’affectation. Vérifiez à quoi il correspond et s’il est déjà au journal ; le manuel donne le geste pour chaque cas.
+- de : Diese Zahlung trägt die QR-Referenz der Rechnung { $invoice }, die bereits bezahlt ist: Kesh hat keine Zuordnungsregel angewendet. Prüfen Sie, wofür sie bestimmt ist und ob sie schon im Journal steht; das Handbuch nennt das Vorgehen für jeden Fall.
+- en : This payment carries the QR reference of invoice { $invoice }, which is already paid: Kesh has not applied any assignment rule. Check what it is for and whether it is already in the journal; the manual gives the steps for each case.
+- it : Questo pagamento porta il riferimento QR della fattura { $invoice }, già pagata: Kesh non ha applicato alcuna regola di assegnazione. Verificare a che cosa corrisponde e se figura già nel giornale; il manuale indica come procedere in ogni caso.
 
 `reconciliation-labels-notice-invoice-designated-cancelled`
-- fr : La référence QR de ce paiement désigne la facture { $invoice }, annulée. Contrôlez d’abord le journal : si ce paiement y est déjà, rattachez-y la transaction ; sinon, passez-le par une écriture manuelle vers un compte de dette envers le client.
-- de : Die QR-Referenz dieser Zahlung bezeichnet die Rechnung { $invoice }, die storniert ist. Prüfen Sie zuerst das Journal: Steht diese Zahlung schon darin, ordnen Sie ihr die Transaktion zu; andernfalls erfassen Sie sie als manuelle Buchung auf ein Konto für Schulden gegenüber dem Kunden.
-- en : The QR reference of this payment designates invoice { $invoice }, which is cancelled. Check the journal first: if this payment is already there, link the transaction to it; otherwise, post it as a manual entry to an account for debts owed to the customer.
-- it : Il riferimento QR di questo pagamento designa la fattura { $invoice }, annullata. Controllare prima il giornale: se questo pagamento vi figura già, collegarvi la transazione; altrimenti, contabilizzarlo con una registrazione manuale su un conto di debito verso il cliente.
+- fr : Ce paiement porte la référence QR de la facture { $invoice }, annulée : Kesh n’a appliqué aucune règle d’affectation. Vérifiez à quoi il correspond et s’il est déjà au journal ; le manuel donne le geste pour chaque cas.
+- de : Diese Zahlung trägt die QR-Referenz der Rechnung { $invoice }, die storniert ist: Kesh hat keine Zuordnungsregel angewendet. Prüfen Sie, wofür sie bestimmt ist und ob sie schon im Journal steht; das Handbuch nennt das Vorgehen für jeden Fall.
+- en : This payment carries the QR reference of invoice { $invoice }, which is cancelled: Kesh has not applied any assignment rule. Check what it is for and whether it is already in the journal; the manual gives the steps for each case.
+- it : Questo pagamento porta il riferimento QR della fattura { $invoice }, annullata: Kesh non ha applicato alcuna regola di assegnazione. Verificare a che cosa corrisponde e se figura già nel giornale; il manuale indica come procedere in ogni caso.
+
+`reconciliation-labels-notice-invoice-designated-draft`
+- fr : Ce paiement porte la référence QR de la facture { $invoice }, qui est un brouillon : Kesh n’a appliqué aucune règle d’affectation. Vérifiez à quoi il correspond ; le manuel donne le geste pour chaque cas.
+- de : Diese Zahlung trägt die QR-Referenz der Rechnung { $invoice }, die ein Entwurf ist: Kesh hat keine Zuordnungsregel angewendet. Prüfen Sie, wofür sie bestimmt ist; das Handbuch nennt das Vorgehen für jeden Fall.
+- en : This payment carries the QR reference of invoice { $invoice }, which is a draft: Kesh has not applied any assignment rule. Check what it is for; the manual gives the steps for each case.
+- it : Questo pagamento porta il riferimento QR della fattura { $invoice }, che è una bozza: Kesh non ha applicato alcuna regola di assegnazione. Verificare a che cosa corrisponde; il manuale indica come procedere in ogni caso.
 
 `reconciliation-labels-notice-invoice-designated-link` (le lien, sous l'avis)
 - fr : Ouvrir la facture
@@ -124,30 +136,31 @@ Les deux passent au code (relu en validation) : `accept_one_split` veut deux lig
 - it : Aprire la fattura
 
 `reconciliation-failed-rule-masked-designated`
-- fr : La règle n’est pas appliquée : la référence QR de ce paiement désigne la facture { $invoice }. Rechargez la page et traitez cette facture. N’utilisez « Écriture manuelle » que si ce paiement ne la règle pas, ou si l’avis de la ligne le conseille.
-- de : Die Regel wird nicht angewendet: Die QR-Referenz dieser Zahlung bezeichnet die Rechnung { $invoice }. Laden Sie die Seite neu und bearbeiten Sie diese Rechnung. Verwenden Sie «Manuelle Buchung» nur, wenn diese Zahlung sie nicht begleicht oder der Hinweis der Zeile dazu rät.
-- en : The rule is not applied: the QR reference of this payment designates invoice { $invoice }. Reload the page and process that invoice. Use “Manual entry” only if this payment does not settle it, or if the notice on the line advises it.
-- it : La regola non è applicata: il riferimento QR di questo pagamento designa la fattura { $invoice }. Ricaricare la pagina e trattare tale fattura. Usare «Registrazione manuale» solo se questo pagamento non la salda, o se l’avviso della riga lo consiglia.
+- fr : La règle n’est pas appliquée : ce paiement porte la référence QR de la facture { $invoice }. Rechargez la page et vérifiez à quoi il correspond.
+- de : Die Regel wird nicht angewendet: Diese Zahlung trägt die QR-Referenz der Rechnung { $invoice }. Laden Sie die Seite neu und prüfen Sie, wofür sie bestimmt ist.
+- en : The rule is not applied: this payment carries the QR reference of invoice { $invoice }. Reload the page and check what it is for.
+- it : La regola non è applicata: questo pagamento porta il riferimento QR della fattura { $invoice }. Ricaricare la pagina e verificare a che cosa corrisponde.
 
-**Gardes à compléter** : `CLES_QUI_CITENT` (`ecriture-manuelle-i18n.test.ts:38`) reçoit les quatre avis et le refus, qui citent tous le geste, mais pas la clé du lien ; `sitesTotal` (`i18n-keys.test.ts:2055`) se recompte depuis la garde ; `notice-inventory.test.ts` et `textes_coherents.rs` se rejouent.
+**Gardes** : `CLES_QUI_CITENT` (`ecriture-manuelle-i18n.test.ts:38`) ne change pas, aucun de ces textes ne cite le geste ; `sitesTotal` (`i18n-keys.test.ts:2055`) se recompte depuis la garde ; `notice-inventory.test.ts` et `textes_coherents.rs` se rejouent.
 
 ## Tests (rouges d'abord)
 
 **`crates/kesh-api/tests/reconciliation_e2e.rs`**, avec les aides `setup_301b`, `tx_301b`, `rule_301b`, `client_invoice_301b`, `proposals_301b`, `accept_301b`. Modèle : `a_qr_reference_masks_a_rule_for_a_slightly_overpaid_invoice` (`:13006`), qui doit rester vert avec sa raison `invoice_slightly_overpaid`.
 
 - **T-a (la reproduction)** : facture de 1000, crédit de 400 portant sa QRR (`build_qrr`), règle qui correspond. Aujourd'hui, la règle est proposée et s'accepte. Attendu : aucune candidate, avis `open` ; l'acceptation est refusée avec la raison neuve, aucune écriture, transaction en attente.
-- **T-b** : un cas par état et motif : supérieur, tardif, anticipé, soldée par règlement, soldée par *Solder le reste*, annulée, brouillon (numéro nul), dévalidée ; QRR dans `end_to_end_id` ; QRR avec blancs.
+- **T-b** : un cas par état et motif : supérieur (de **plus** de 5 centimes, sinon `invoice_slightly_overpaid` masque déjà), tardif, anticipé, soldée par règlement, soldée par *Solder le reste*, annulée, brouillon (numéro nul), dévalidée ; QRR dans `end_to_end_id` ; QRR avec blancs.
 - **T-c** : facture émise ailleurs, par la QRR de l'original (écrite avec et sans blancs), puis par la QRR de Kesh ; QRR d'original de forme Kesh dont l'identifiant est celui d'une autre facture : c'est la facture externe qui est désignée.
 - **T-d** : les témoins de l'AC-10, un par ligne de la table. Chacun vérifie que la règle est proposée **et** acceptée, sans quoi il passerait à vide ; la devise et le montant nul se vérifient selon l'AC-10. Pour « autre société », la QRR porte **une autre société** et un identifiant de facture qui existe **dans la société courante** : sinon le filtre SQL cacherait la mutation.
 - **T-e** : deuxième facture du montant exact du paiement : proposée, sans avis, et elle s'accepte ; la règle reste refusée.
 - **T-f** : sur la transaction de T-a, l'écriture manuelle passe ; sur une autre, l'éclatement.
-- **T-g** : règlement partiel depuis la fiche, puis rattachement ; la facture garde le bon reste dû.
-- **T-h** : parcours A et B de bout en bout ; la facture est payée, le compte d'attente revient à zéro. *Solder le reste* puis *Annuler le solde* : l'avis passe de `paid` à `open`.
+- **T-g** : règlement partiel depuis la fiche, puis rattachement ; la facture garde le bon reste dû. De même pour un paiement tardif du montant exact.
+- **T-h** : écriture manuelle vers un compte 2030 créé par le test, puis règlement de la facture par ce compte. Paiement anticipé : facture payée, 2030 à zéro. Paiement supérieur : facture payée, 2030 créditeur du surplus.
+- **T-i** : *Solder le reste*, puis *Annuler le solde*, avec un paiement **partiel** : l'avis passe de `paid` à `open`. Avec un paiement égal au reste rouvert, dans la fenêtre, la facture redevient candidate et il n'y a pas d'avis.
 - La carte de crédit : à côté de `une_regle_d_une_carte_n_est_pas_masquee_par_une_facture_trop_payee` (`reconciliation_carte_credit_e2e.rs`).
 
 **Unitaires** : `rule_mask_for` (priorité des raisons), JSON de `ProposalNotice`, `reference_lue`.
 
-**Vitest** : l'avis par état, le lien, le repli `#id`, les quatre boutons présents ; le libellé du refus ; replis égaux au catalogue.
+**Vitest** : l'avis par état (le texte ne contient ni numéro de compte ni « deux fois »), le lien, le repli `#id`, les quatre boutons présents ; le libellé du refus ; replis égaux au catalogue.
 
 **Mutations à jouer** : retirer le filtre de société ; retirer la garde du débit ; ne brancher que la proposition ; inverser l'ordre de l'AC-3. Chacune doit rougir.
 
@@ -155,9 +168,9 @@ Les deux passent au code (relu en validation) : `accept_one_split` veut deux lig
 
 - `docs/manual/fr/chapitres/utilisateur/reconciliation-bancaire.tex` :
   - `:50` (la règle non proposée) : le cas de la référence QR et ses exceptions (débit, carte de crédit, facture sans référence QR) ;
-  - un tableau court, état de la facture → geste, avec les parcours A et B, placé là et **une seule fois** ; `:32`, `:182`, `:308` et la puce « La référence ne fait que classer les factures déjà candidates » (section « La référence QR désigne sa facture ») y renvoient. Cette puce conseille aujourd'hui, pour toute facture hors critères, le règlement depuis la fiche puis le rattachement : c'est faux pour un paiement anticipé, à corriger ;
+  - **la liste des gestes** ci-dessus, placée là et **une seule fois**. `:32`, `:182`, `:308` et la puce « La référence ne fait que classer les factures déjà candidates » y renvoient. Cette puce conseille aujourd'hui, pour toute facture hors critères, le règlement depuis la fiche puis le rattachement : c'est faux pour un paiement anticipé, à corriger ;
+  - une phrase sur la TVA selon les contre-prestations reçues : un paiement mis d'abord au 2030 déclare sa TVA à la date du **règlement** de la facture, non à celle de l'encaissement ;
   - `:308` (application des règles) : ajouter ce refus à la liste, et retirer « Depuis la version 0.14.0 » (le corps du manuel ne date pas) ;
-  - une phrase sur l'ordre permanent qui porte une ancienne référence : si aucune facture n'est proposée, la règle ne joue plus, et le paiement se traite à la main ; faire corriger la référence par le payeur.
   - Chaque règle neuve porte un marqueur `% R###` tiré du plus grand du manuel plus un.
 - `docs/api-external.md` : `:2239` (« un seul code de `notice` à ce jour »), `:2243` (règle masquée), `:2266` (rejeu du masquage : quatrième raison).
 - Les PDF ne se commitent pas dans l'epic.
@@ -175,28 +188,29 @@ Cinq modules au sens du code de production : `kesh-reconciliation`, `kesh-db`, `
 ## Tâches
 
 - [ ] **T0** Étape 0 : revérifier les lignes citées ; `grep` des tests existants qui acceptent une règle sur un crédit portant une QRR.
-- [ ] **T1** Tests T-a à T-h. Rouges d'abord : T-a, T-b, T-c, le refus de la règle dans T-e, l'avis dans T-h. Témoins, verts dès le départ : T-d, T-f, T-g, la seconde facture de T-e, les parcours de T-h. (AC 1, 3 à 5, 7, 10, 11)
+- [ ] **T1** Tests T-a à T-i. Rouges d'abord : T-a, T-b, T-c, le refus de la règle dans T-e, l'avis dans T-i. Témoins, verts dès le départ : T-d, T-f, T-g, T-h, la seconde facture de T-e. (AC 1, 3 à 5, 7, 10, 11)
 - [ ] **T2** `reference_lue`, requête externe, `facture_designee`, `RuleMask`, `ProposalNotice`. (AC 1 à 7)
 - [ ] **T3** Écran, libellé du refus, quatre catalogues, gardes. (AC 8)
-- [ ] **T4** Manuel et guide de l'API, chaque règle de la table. (AC 9)
+- [ ] **T4** Manuel (règle et liste des gestes) et guide de l'API. (AC 9)
 - [ ] **T5** Recette visuelle : l'avis dans ses quatre états, sur une base de démonstration ; captures hors du dépôt.
 - [ ] **T6** Mutations, gate ciblé, puis gate complet (`kesh-db` touché).
 
 ## Notes de version
 
 *Modifié*
-- ⚠️ **API et réconciliation** : une règle d'affectation n'est plus proposée ni acceptée pour un paiement reçu dont la référence QR désigne une de vos factures, même si le montant ou la date ne correspondent pas, et même si la facture est déjà payée, annulée ou en brouillon. L'acceptation est refusée par `RECONCILIATION_RULE_MASKED`, avec la raison neuve `invoice_designated_by_reference`. Un ordre permanent qui porte une ancienne référence peut demander un geste à la main.
+- ⚠️ **API et réconciliation** : une règle d'affectation n'est plus proposée ni acceptée pour un paiement reçu dont la référence QR désigne une de vos factures, même si le montant ou la date ne correspondent pas, et même si la facture est déjà payée, annulée ou en brouillon. L'acceptation est refusée par `RECONCILIATION_RULE_MASKED`, avec la raison neuve `invoice_designated_by_reference`. Un ordre permanent qui porte une ancienne référence peut demander un geste à la main : le manuel donne les cas.
 
 *Corrigé*
-- Un paiement partiel, en trop ou tardif d'une facture pouvait être passé en produit par une règle, la facture restant due. L'écran nomme maintenant la facture et dit quoi faire (#2092).
+- Un paiement partiel, en trop ou tardif d'une facture pouvait être passé en produit par une règle, la facture restant due. L'écran nomme maintenant la facture et son état, et vous laisse décider (#2092).
 
 ## Angles morts assumés
 
 1. Une référence d'original qui n'est pas une QRR (RF…, texte libre) ne masque la règle que si la facture est chargée, comme aujourd'hui. De même une QRR d'original citée ailleurs que dans la valeur lue (dans `details`, ou dans un identifiant quand `reference` est remplie) : la notation l'y cherche, le masque neuf non. L'étendre demanderait de comparer chaque texte de la transaction à toutes les factures externes.
 2. Une QRR d'un autre outil peut, par coïncidence, avoir la forme de celles de Kesh et désigner une facture existante. La règle est alors écartée ; les gestes manuels restent.
 3. Les pages PayPal, Wise et Stripe appliquent les règles par un autre chemin : hors du périmètre.
-4. L'état d'une facture annulée ne dit pas si un paiement est déjà au journal (données anciennes ; Kesh refuse aujourd'hui l'avoir d'une facture encaissée). L'avis demande de contrôler le journal avant toute écriture, sans le faire lui-même.
-5. Une facture commise après la naissance de la vue de la transaction du lot n'est pas vue : même tolérance que les autres masques.
+4. L'état d'une facture annulée ne dit pas si un paiement est déjà au journal (données anciennes ; Kesh refuse aujourd'hui l'avoir d'une facture encaissée). L'avis demande de le vérifier, sans le faire lui-même.
+5. **TVA selon les contre-prestations reçues** : un paiement passé par le 2030 déclare sa TVA à la date du règlement de la facture. L'écart avec l'encaissement ne compte que si un changement de période les sépare. Aucun calcul ne change ici ; dit au manuel.
+6. Une facture commise après la naissance de la vue de la transaction du lot n'est pas vue : même tolérance que les autres masques.
 
 ## Relevé hors périmètre
 
@@ -204,7 +218,7 @@ Quand la QRR désigne la facture A et qu'une facture B a le montant exact, B res
 
 ## Questions au Project Lead
 
-- **Q1 — Ordre permanent portant une ancienne référence.** Un locataire paie chaque mois avec la QRR d'une facture déjà soldée, sans qu'une nouvelle facture existe, et une règle « loyer » passait le paiement. Après cette story, la règle est écartée chaque mois, et le geste est manuel. *Sans réponse à ce jour ; la fiche retient la recommandation comme hypothèse : accepter.* Laisser jouer la règle sur une facture soldée reviendrait à passer en produit un double paiement.
+Aucune question ouverte. Q1 (ordre permanent portant l'ancienne référence d'une facture payée) est tranchée : décision D6, de Guy, le 2026-12-28.
 
 ## Change Log
 
@@ -212,6 +226,7 @@ Quand la QRR désigne la facture A et qu'une facture B a le montant exact, B res
 |---|---|
 | 2026-12-28 | Rédaction (Opus 5.6). Prémisse confirmée à la lecture du code ; aucun test exécuté. |
 | 2026-12-28 | Validation, passe 1 (complète) : 0 CRITICAL, 0 HIGH, 4 MEDIUM, 7 LOW, tous remédiés. Paiement anticipé séparé du tardif, reste soldé en perte distingué du double paiement, parcours complets jusqu'au règlement, AC-10 satisfaisable ; textes écrits dans les quatre langues. |
+| 2026-12-28 | Validation, passe 2 (ciblée) : 0 CRITICAL, 0 HIGH, 4 MEDIUM, 8 LOW, tous remédiés. **Premier recyclage** : les quatre MEDIUM viennent des textes et parcours de la passe 1. **Variante simple** retenue : l'avis dit le fait et l'état, sans diagnostic ni geste ; les cas vont au manuel, une fois ; un seul compte, le 2030 déjà nommé au manuel, remplace le compte d'attente et l'éclatement. Q1 tranchée par Guy (D6). |
 
 ## Dev Agent Record
 
