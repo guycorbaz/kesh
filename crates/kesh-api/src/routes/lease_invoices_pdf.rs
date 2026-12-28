@@ -2,7 +2,8 @@
 //!
 //! `GET /api/v1/leases/invoices/pdf/contents?month=` dit quelles factures s'impriment et
 //! lesquelles manquent, avec leur cause ; `GET /api/v1/leases/invoices/pdf?month=` réunit
-//! les premières en un fichier. Un corps `application/pdf` ne porte pas la liste des
+//! les premières en un fichier, préparé pour l'impression des deux côtés avec
+//! `&doubleSided=true` (Story 80-7). Un corps `application/pdf` ne porte pas la liste des
 //! absentes : le client lit le sommaire d'abord. Les deux passent par [`documents_du_mois`].
 //!
 //! Le lot **assemble les documents émis**, il ne les rend pas une seconde fois : chaque PDF
@@ -22,7 +23,7 @@ use axum::{Extension, Json};
 use chrono::NaiveDate;
 use kesh_core::exchange_rates::first_of_month;
 use kesh_db::errors::{DbError, map_db_error};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::AppState;
 use crate::errors::{AppError, LeaseError, corps_d_erreur};
@@ -43,6 +44,18 @@ const RENDU_EN_ECHEC: &str = "PDF_GENERATION_FAILED";
 // ---------------------------------------------------------------------------
 // DTOs
 // ---------------------------------------------------------------------------
+
+/// Paramètres de `GET /leases/invoices/pdf`. Deux champs propres : une reprise de
+/// [`MonthQuery`] par `flatten` ne lirait plus un booléen dans une requête.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MonthPdfQuery {
+    /// Le mois à imprimer, `AAAA-MM`.
+    pub month: String,
+    /// Recto verso : chaque facture sur ses feuilles, section de paiement au dos blanc.
+    #[serde(default)]
+    pub double_sided: bool,
+}
 
 /// Le sommaire du PDF d'un mois ; chaque liste par identifiant de facture croissant.
 #[derive(Debug, Serialize)]
@@ -230,8 +243,8 @@ async fn documents_du_mois(
 
 /// Le fichier des `documents`, assemblé hors du fil asynchrone. Un échec n'est plus propre à
 /// une facture : `500 PDF_GENERATION_FAILED`, sans fichier.
-async fn reunir(documents: Vec<Vec<u8>>) -> Result<Vec<u8>, AppError> {
-    tokio::task::spawn_blocking(move || kesh_qrbill::assembler(&documents))
+async fn reunir(documents: Vec<Vec<u8>>, recto_verso: bool) -> Result<Vec<u8>, AppError> {
+    tokio::task::spawn_blocking(move || kesh_qrbill::assembler(&documents, recto_verso))
         .await
         .map_err(|e| AppError::PdfGenerationFailed(format!("assemblage : {e}")))?
         .map_err(map_qrbill_error)
@@ -255,14 +268,18 @@ pub async fn get_month_pdf_contents(
     Ok(Json(documents_du_mois(&ctx, mois, drop).await?))
 }
 
-/// `GET /api/v1/leases/invoices/pdf?month=` — les factures imprimables du mois en un seul
-/// PDF. Son nom dit s'il est incomplet, jugé au moment où il se fait.
+/// `GET /api/v1/leases/invoices/pdf?month=&doubleSided=` — les factures imprimables du mois
+/// en un seul PDF. Son nom dit s'il est incomplet, jugé au moment où il se fait.
 pub async fn get_month_pdf(
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
-    query: Result<Query<MonthQuery>, QueryRejection>,
+    query: Result<Query<MonthPdfQuery>, QueryRejection>,
 ) -> Result<Response, AppError> {
-    let mois = mois_demande(&requete(query)?.month, state.horloge.aujourd_hui())?;
+    let MonthPdfQuery {
+        month,
+        double_sided,
+    } = requete(query)?;
+    let mois = mois_demande(&month, state.horloge.aujourd_hui())?;
     let company = get_company_for(&current_user, &state.pool).await?;
     let ctx = PdfContext::new(&state, &company, &current_user);
     let mut documents = Vec::new();
@@ -280,7 +297,7 @@ pub async fn get_month_pdf(
     );
     let suffixe = if contenu.complete { "" } else { "-incomplet" };
     let nom = format!("loyers-{}{suffixe}.pdf", contenu.month);
-    Ok(reponse_pdf(reunir(documents).await?, &nom))
+    Ok(reponse_pdf(reunir(documents, double_sided).await?, &nom))
 }
 
 #[cfg(test)]
@@ -361,7 +378,9 @@ mod tests {
     /// Un document illisible à l'assemblage : `500`, aucun fichier.
     #[tokio::test]
     async fn assemblage_en_echec_rend_500() {
-        let erreur = reunir(vec![b"pas un PDF".to_vec(); 2]).await.unwrap_err();
+        let erreur = reunir(vec![b"pas un PDF".to_vec(); 2], false)
+            .await
+            .unwrap_err();
         let corps = corps_d_erreur(erreur).await;
         assert_eq!(
             (corps.status.as_u16(), corps.code.as_str()),

@@ -92,9 +92,16 @@ export async function getLeaseMonthPdfContents(month: string): Promise<LeasePdfC
 	);
 }
 
-/** Le fichier du mois, avec le nom que lui donne le serveur (`null` si l'en-tête manque). */
-export async function getLeaseMonthPdf(month: string): Promise<{ blob: Blob; filename: string | null }> {
-	const res = await apiClient.getBlob(`${MONTH_ROUTE}/pdf?month=${encodeURIComponent(month)}`, LONG_WITHOUT_RETRY);
+/**
+ * Le fichier du mois, avec le nom que lui donne le serveur (`null` si l'en-tête manque).
+ * `doubleSided` le prépare pour l'impression des deux côtés (Story 80-7).
+ */
+export async function getLeaseMonthPdf(
+	month: string,
+	doubleSided = false
+): Promise<{ blob: Blob; filename: string | null }> {
+	const requete = `month=${encodeURIComponent(month)}${doubleSided ? '&doubleSided=true' : ''}`;
+	const res = await apiClient.getBlob(`${MONTH_ROUTE}/pdf?${requete}`, LONG_WITHOUT_RETRY);
 	return {
 		blob: await res.blob(),
 		filename: parseContentDispositionFilename(res.headers.get('Content-Disposition'))

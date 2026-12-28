@@ -5,6 +5,9 @@
 //! disparaît de l'arbre. Or une facture absente d'un lot sans être dite n'est pas payée. Deux
 //! contrôles ferment cette voie : le nombre de pages lues égale celui que le document annonce,
 //! et tout objet désigné par une page existe ; à défaut, l'assemblage entier est refusé.
+//!
+//! En recto verso (Story 80-7), des pages blanches s'intercalent selon le nombre de pages
+//! **lues** de chaque document.
 
 use std::collections::HashMap;
 
@@ -19,28 +22,48 @@ const ATTRIBUTS_HERITES: [&[u8]; 4] = [b"Resources", b"MediaBox", b"CropBox", b"
 /// Toutes les pages de `documents`, dans l'ordre, en un seul PDF.
 ///
 /// Le contenu, les ressources et le format de chaque page sont recopiés tels quels. Le reste
-/// du document d'origine (titre, métadonnées, profil de couleur) n'est pas repris. Un seul
-/// document rend ses propres octets.
+/// du document d'origine (titre, métadonnées, profil de couleur) n'est pas repris.
+///
+/// `recto_verso` prépare l'impression des deux côtés : chaque document commence sur une
+/// nouvelle feuille, et sa **dernière page** (celle de la section de paiement d'une facture)
+/// tombe au recto d'une feuille au dos blanc. Pour un document de `n` pages : une page blanche
+/// avant la dernière si `n` est pair, et une après chaque document sauf le dernier du fichier.
+///
+/// Un document seul rend ses propres octets, sauf en recto verso avec `n` pair.
 ///
 /// # Errors
 /// [`QrBillError::PdfGeneration`] : aucun document, ou un document illisible ou incomplet ;
 /// jamais un fichier auquel il manquerait une page.
-pub fn assembler(documents: &[Vec<u8>]) -> Result<Vec<u8>, QrBillError> {
-    match documents {
-        [] => Err(echec(0, "aucun document")),
-        [seul] => lire(seul)
-            .map(|_| seul.clone())
-            .map_err(|cause| echec(1, &cause)),
-        plusieurs => {
-            let mut assemblage = Assemblage::nouveau();
-            for (rang, octets) in plusieurs.iter().enumerate() {
-                assemblage
-                    .ajouter(octets)
-                    .map_err(|cause| echec(rang + 1, &cause))?;
-            }
-            assemblage.ecrire(plusieurs.iter().map(Vec::len).sum())
+pub fn assembler(documents: &[Vec<u8>], recto_verso: bool) -> Result<Vec<u8>, QrBillError> {
+    if documents.is_empty() {
+        return Err(echec(0, "aucun document"));
+    }
+    if let [seul] = documents {
+        let (_, pages) = lire(seul).map_err(|cause| echec(1, &cause))?;
+        if !recto_verso || pages.len() % 2 == 1 {
+            return Ok(seul.clone());
         }
     }
+    let mut assemblage = Assemblage::nouveau();
+    for (i, octets) in documents.iter().enumerate() {
+        let nombre = assemblage
+            .ajouter(octets)
+            .map_err(|cause| echec(i + 1, &cause))?;
+        if !recto_verso {
+            continue;
+        }
+        if nombre % 2 == 0 {
+            assemblage
+                .page_blanche(assemblage.pages.len() - 1)
+                .map_err(|cause| echec(i + 1, &cause))?;
+        }
+        if i + 1 < documents.len() {
+            assemblage
+                .page_blanche(assemblage.pages.len())
+                .map_err(|cause| echec(i + 1, &cause))?;
+        }
+    }
+    assemblage.ecrire(documents.iter().map(Vec::len).sum())
 }
 
 fn echec(rang: usize, cause: &str) -> QrBillError {
@@ -101,8 +124,30 @@ impl Assemblage {
         }
     }
 
-    /// Ajoute les pages d'un document à la suite, avec tout ce qu'elles désignent.
-    fn ajouter(&mut self, octets: &[u8]) -> Result<(), String> {
+    /// Insère au rang `rang` (à partir de 0, jamais en tête) une page sans contenu, au format
+    /// de la page qui la précède : un objet neuf à chaque fois.
+    fn page_blanche(&mut self, rang: usize) -> Result<(), String> {
+        let format = rang
+            .checked_sub(1)
+            .and_then(|avant| self.pages.get(avant))
+            .and_then(|page| page.as_reference().ok())
+            .and_then(|page| self.document.get_dictionary(page).ok())
+            .and_then(|fiche| fiche.get(b"MediaBox").ok())
+            .cloned()
+            .ok_or_else(|| "format de la page précédente introuvable".to_string())?;
+        let page = self.document.add_object(Dictionary::from_iter([
+            ("Type", Object::from("Page")),
+            ("Parent", self.racine.into()),
+            ("MediaBox", format),
+            ("Resources", Dictionary::new().into()),
+        ]));
+        self.pages.insert(rang, Object::Reference(page));
+        Ok(())
+    }
+
+    /// Ajoute les pages d'un document à la suite, avec tout ce qu'elles désignent, et rend
+    /// leur nombre.
+    fn ajouter(&mut self, octets: &[u8]) -> Result<usize, String> {
         let (mut source, pages) = lire(octets)?;
         // L'identifiant neuf de chaque objet recopié, et ceux qui restent à recopier.
         let mut neufs: HashMap<ObjectId, ObjectId> = HashMap::new();
@@ -151,7 +196,7 @@ impl Assemblage {
                 .iter()
                 .filter_map(|c| neufs.get(c).map(|n| Object::Reference(*n))),
         );
-        Ok(())
+        Ok(pages.len())
     }
 
     /// L'identifiant neuf de l'objet `ancien`, inscrit à copier s'il ne l'est pas déjà.

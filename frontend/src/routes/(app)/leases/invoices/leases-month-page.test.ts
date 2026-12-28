@@ -660,3 +660,88 @@ describe('le PDF', () => {
 		}
 	});
 });
+
+describe('recto verso (Story 80-7)', () => {
+	const FICHIER = () => ({ blob: async () => new Blob(['%PDF']), headers: new Headers() });
+	const SOMMAIRE = () => ({
+		month: '2027-01',
+		complete: true,
+		printable: [{ invoiceId: 10, invoiceNumber: 'F-1' }],
+		absent: []
+	});
+	const EN_RECTO = 'Un seul fichier, à imprimer : une facture après l’autre. Imprimez en recto.';
+	const CASE_DECOCHEE = 'Un seul fichier, à imprimer en recto. Pour imprimer des deux côtés, cochez « Recto verso ».';
+	const CASE_COCHEE = 'Un seul fichier, à imprimer en recto verso : chaque facture commence sur une nouvelle feuille, et le dos de sa section de paiement reste blanc.';
+	const laCase = (r: Vue) => r.getByTestId('month-pdf-duplex') as HTMLInputElement;
+	const aideDe = (r: Vue) => texte(r.getByTestId('month-step-help'));
+	const decrite = (r: Vue) =>
+		texte(document.getElementById(laCase(r).getAttribute('aria-describedby') as string) as HTMLElement);
+
+	it('décochée au départ, avec son libellé et sa description', async () => {
+		const r = await ouvrir([validee(1)]);
+		expect(laCase(r).checked).toBe(false);
+		expect(laCase(r).labels?.[0]?.textContent?.trim()).toBe('Recto verso');
+		expect(decrite(r)).toBe(CASE_DECOCHEE);
+	});
+
+	it('décochée, l’adresse ne change pas ; cochée, elle porte doubleSided', async () => {
+		sommaires = [SOMMAIRE(), SOMMAIRE()];
+		api.getBlob.mockImplementation(async () => FICHIER());
+		const r = await ouvrir([validee(1)]);
+		await fireEvent.click(r.getByTestId('month-pdf'));
+		await waitFor(() => expect(telecharge).toHaveBeenCalledTimes(1));
+		expect(api.getBlob).toHaveBeenLastCalledWith(`${RACINE}/pdf?month=2027-01`, LONG);
+		await fireEvent.click(laCase(r));
+		await fireEvent.click(r.getByTestId('month-pdf'));
+		await waitFor(() => expect(telecharge).toHaveBeenCalledTimes(2));
+		expect(api.getBlob).toHaveBeenLastCalledWith(`${RACINE}/pdf?month=2027-01&doubleSided=true`, LONG);
+		expect(api.get).toHaveBeenLastCalledWith(`${RACINE}/pdf/contents?month=2027-01`, LONG);
+	});
+
+	it('une seule phrase d’impression, celle de l’état de la case ; elle tient lieu d’aide à l’étape du PDF', async () => {
+		const r = await ouvrir([validee(1)]);
+		expect(aideDe(r)).toBe(CASE_DECOCHEE);
+		expect(texte(r.getByTestId('month-actions'))).not.toContain(CASE_COCHEE);
+		await fireEvent.click(laCase(r));
+		expect(aideDe(r)).toBe(CASE_COCHEE);
+		expect(decrite(r)).toBe(CASE_COCHEE);
+		expect(texte(r.getByTestId('month-actions'))).not.toContain(CASE_DECOCHEE);
+		cleanup();
+
+		// À une autre étape, l'aide reste celle de l'étape, et la case garde sa description.
+		const avecBrouillon = await ouvrir([validee(1), brouillon(2)]);
+		expect(aideDe(avecBrouillon)).toBe('Contrôlez les brouillons, puis validez-les ensemble.');
+		expect(decrite(avecBrouillon)).toBe(CASE_DECOCHEE);
+		await fireEvent.click(laCase(avecBrouillon));
+		expect(decrite(avecBrouillon)).toBe(CASE_COCHEE);
+	});
+
+	it('garde sa valeur d’un mois à l’autre ; un mois au bouton éteint ne la montre ni n’en parle', async () => {
+		etats['2026-12'] = [bail(9, { invoice: facture(90, { status: 'cancelled' }) })];
+		etats['2027-02'] = [validee(2)];
+		const r = await ouvrir([validee(1)]);
+		await fireEvent.click(laCase(r));
+		await fireEvent.click(r.getByTestId('month-prev'));
+		// Le mois de décembre lu : son bouton est éteint.
+		await waitFor(() => r.getByTestId('month-pdf-disabled-wrapper'));
+		expect(r.queryByTestId('month-pdf-duplex')).toBeNull();
+		expect(r.getByTestId('month-actions').getAttribute('data-step')).toBe('pdf');
+		expect(aideDe(r)).toBe(EN_RECTO);
+		await fireEvent.click(r.getByTestId('month-next'));
+		await fireEvent.click(r.getByTestId('month-next'));
+		await waitFor(() => expect(laCase(r).checked).toBe(true));
+	});
+
+	it('éteinte pendant l’assemblage', async () => {
+		sommaires = [SOMMAIRE()];
+		let repondre: (v: unknown) => void = () => {};
+		api.getBlob.mockReturnValue(new Promise((resolve) => (repondre = resolve)));
+		const r = await ouvrir([validee(1)]);
+		expect(laCase(r).disabled).toBe(false);
+		await fireEvent.click(r.getByTestId('month-pdf'));
+		await waitFor(() => expect(api.getBlob).toHaveBeenCalled());
+		expect(laCase(r).disabled).toBe(true);
+		repondre(FICHIER());
+		await waitFor(() => expect(laCase(r).disabled).toBe(false));
+	});
+});

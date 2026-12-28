@@ -8,11 +8,20 @@ use kesh_qrbill::empreinte::{
 use kesh_qrbill::fixtures::piece_de_test;
 use kesh_qrbill::{
     Address, AddressType, Currency, InvoiceLinePdf, LinePdfKind, QrBillData, QrBillError,
-    QrBillI18n, Reference, assembler, generate_qr_bill_pdf,
+    QrBillI18n, Reference, generate_qr_bill_pdf,
 };
 use printpdf::lopdf::{Dictionary, Document, Object, Stream, dictionary};
 use rust_decimal::Decimal;
 use rust_decimal_macros::dec;
+
+/// La case « Recto verso » décochée : le comportement de la 80-5b.
+fn assembler(documents: &[Vec<u8>]) -> Result<Vec<u8>, QrBillError> {
+    kesh_qrbill::assembler(documents, false)
+}
+
+fn assembler_recto_verso(documents: &[Vec<u8>]) -> Vec<u8> {
+    kesh_qrbill::assembler(documents, true).expect("assemblage recto verso")
+}
 
 fn adresse(nom: &str) -> Address {
     Address {
@@ -315,4 +324,141 @@ fn objet_perdu_a_la_lecture_refuse() {
             }
         }
     }
+}
+
+// ---------------------------------------------------------------------------
+// Story 80-7 (#223) — recto verso : chaque facture sur ses feuilles, le bulletin au recto
+// ---------------------------------------------------------------------------
+
+/// Une facture de `n` pages exactement, au numéro `numero`.
+fn de_pages(numero: &str, n: usize) -> Vec<u8> {
+    let pdf = (1..400)
+        .map(|lignes| facture(numero, lignes))
+        .find(|pdf| nombre_de_pages(pdf) >= n)
+        .expect("assez de lignes");
+    assert_eq!(nombre_de_pages(&pdf), n, "{numero}");
+    pdf
+}
+
+/// Les factures de 1, 2, 3 et 4 pages.
+fn de_une_a_quatre_pages() -> [Vec<u8>; 4] {
+    [1, 2, 3, 4].map(|n| de_pages(&format!("F-{n}P"), n))
+}
+
+/// L'attendu d'un fichier : `(rang de la facture, page)`, `None` pour une page blanche,
+/// traduit en flux de contenu.
+fn attendu(documents: &[&[u8]], suite: &[Option<(usize, usize)>]) -> Vec<Vec<u8>> {
+    suite
+        .iter()
+        .map(|p| p.map_or_else(Vec::new, |(d, page)| contenus(documents[d])[page].clone()))
+        .collect()
+}
+
+const B: Option<(usize, usize)> = None;
+
+fn p(document: usize, page: usize) -> Option<(usize, usize)> {
+    Some((document, page))
+}
+
+/// Les rangs comparés un à un, pour qu'un écart se lise.
+fn exiger_la_suite(octets: &[u8], attendu: &[Vec<u8>]) {
+    let lus = contenus(octets);
+    let blancs = |c: &[Vec<u8>]| c.iter().map(Vec::is_empty).collect::<Vec<_>>();
+    assert_eq!(blancs(&lus), blancs(attendu), "places des pages blanches");
+    assert!(lus == attendu, "ordre ou contenu des pages");
+}
+
+/// M1, M2, M3, M10 — `1, B, 2a, B, 2b, B, 3a, 3b, 3c, B, 4a, 4b, 4c, B, 4d`.
+#[test]
+fn recto_verso_ordre_1_2_3_4() {
+    let [un, deux, trois, quatre] = de_une_a_quatre_pages();
+    let reuni = assembler_recto_verso(&[un.clone(), deux.clone(), trois.clone(), quatre.clone()]);
+    let suite = [
+        p(0, 0),
+        B,
+        p(1, 0),
+        B,
+        p(1, 1),
+        B,
+        p(2, 0),
+        p(2, 1),
+        p(2, 2),
+        B,
+        p(3, 0),
+        p(3, 1),
+        p(3, 2),
+        B,
+        p(3, 3),
+    ];
+    exiger_la_suite(&reuni, &attendu(&[&un, &deux, &trois, &quatre], &suite));
+}
+
+/// M1 — `4a, 4b, 4c, B, 4d, B, 3a, 3b, 3c, B, 2a, B, 2b, B, 1` : rien après la dernière.
+#[test]
+fn recto_verso_ordre_4_3_2_1() {
+    let [un, deux, trois, quatre] = de_une_a_quatre_pages();
+    let reuni = assembler_recto_verso(&[quatre.clone(), trois.clone(), deux.clone(), un.clone()]);
+    let suite = [
+        p(0, 0),
+        p(0, 1),
+        p(0, 2),
+        B,
+        p(0, 3),
+        B,
+        p(1, 0),
+        p(1, 1),
+        p(1, 2),
+        B,
+        p(2, 0),
+        B,
+        p(2, 1),
+        B,
+        p(3, 0),
+    ];
+    exiger_la_suite(&reuni, &attendu(&[&quatre, &trois, &deux, &un], &suite));
+}
+
+/// M4 — un document seul suit la même règle : ses octets s'il est impair, réassemblé sinon.
+#[test]
+fn recto_verso_un_seul_document() {
+    let [un, deux, trois, quatre] = de_une_a_quatre_pages();
+    for impair in [&un, &trois] {
+        assert!(assembler_recto_verso(std::slice::from_ref(impair)) == *impair);
+    }
+    let reuni = assembler_recto_verso(std::slice::from_ref(&deux));
+    exiger_la_suite(&reuni, &attendu(&[&deux], &[p(0, 0), B, p(0, 1)]));
+    let reuni = assembler_recto_verso(std::slice::from_ref(&quatre));
+    let suite = [p(0, 0), p(0, 1), p(0, 2), B, p(0, 3)];
+    exiger_la_suite(&reuni, &attendu(&[&quatre], &suite));
+}
+
+/// M6, M7 — la page blanche : aucun contenu, des ressources vides, le format de la page qui
+/// la précède (A4), et un objet à elle.
+#[test]
+fn page_blanche_vide_et_a4() {
+    let [un, deux, ..] = de_une_a_quatre_pages();
+    let reuni = assembler_recto_verso(&[un, deux]);
+    let doc = Document::load_mem(&reuni).unwrap();
+    let pages: Vec<_> = doc.page_iter().collect();
+    assert_eq!(pages.len(), 5);
+    let blanches = [1, 3];
+    for &i in &blanches {
+        let fiche = doc.get_dictionary(pages[i]).unwrap();
+        assert!(fiche.get(b"Contents").is_err(), "page {}", i + 1);
+        let ressources = fiche.get(b"Resources").and_then(Object::as_dict);
+        assert!(ressources.unwrap().is_empty(), "page {}", i + 1);
+        let format = fiche.get(b"MediaBox").expect("MediaBox");
+        let avant = doc.get_dictionary(pages[i - 1]).unwrap();
+        assert_eq!(
+            format!("{format:?}"),
+            format!("{:?}", avant.get(b"MediaBox").unwrap())
+        );
+    }
+    assert_ne!(pages[1], pages[3], "un objet neuf à chaque fois");
+    let formats = sans_numero(media_box(&reuni));
+    assert_eq!(formats.len(), 5);
+    assert!(
+        formats.iter().all(|f| f.starts_with("[0 0 595.2")),
+        "{formats:?}"
+    );
 }

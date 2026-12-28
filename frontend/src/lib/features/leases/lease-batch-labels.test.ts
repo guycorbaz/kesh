@@ -64,7 +64,7 @@ describe('les avertissements', () => {
 		expect(dit('LEASE_TENANT_ADDRESS_INCOMPLETE')).toMatch(/^Adresse incomplète/);
 		expect(dit('LEASE_OTHER_INVOICE_IN_PERIOD')).toMatch(/peut-être déjà facturé/);
 		expect(dit('VAT_AMOUNT_DEVIATION')).toMatch(/s’écarte de la base/);
-		expect(dit('VAT_DOCUMENT_NOT_CODED', { reason: 'flat_rate' })).toMatch(/taux forfaitaire/);
+		expect(dit('VAT_DOCUMENT_NOT_CODED', { reason: 'received' })).toMatch(/taux forfaitaire/);
 		expect(dit('CODE_NEUF', { a: 1 })).toBe('CODE_NEUF {"a":1}');
 		// Le même code est un refus ailleurs : ici, le texte de l'avertissement.
 		expect(dit('VAT_RATE_MISSING_AT_DATE')).toMatch(/le taux saisi est gardé/);

@@ -158,6 +158,8 @@
 	/** Le fichier est arrivé : l'avis d'incomplet parle d'un fichier que l'on tient. */
 	let fichierRecu = $state(false);
 	let erreurDuPdf = $state('');
+	/** La case « Recto verso » (Story 80-7) : décochée à chaque ouverture, gardée d'un mois à l'autre. */
+	let rectoVerso = $state(false);
 
 	function oublierLePdf() {
 		sommaire = null;
@@ -256,7 +258,7 @@
 			if (m !== mois) return;
 			sommaire = lu;
 			if (lu.printable.length === 0) return;
-			const { blob, filename } = await getLeaseMonthPdf(m);
+			const { blob, filename } = await getLeaseMonthPdf(m, rectoVerso);
 			if (m !== mois) return;
 			triggerDownload(blob, filename ?? `loyers-${m}${lu.complete ? '' : '-incomplet'}.pdf`);
 			fichierRecu = true;
@@ -452,6 +454,8 @@
 				)
 			: i18nMsg('leases-month-pdf-none', 'Aucune facture validée à imprimer pour ce mois.')
 	);
+	/** La case se voit avec le bouton allumé, ou pendant l'assemblage. */
+	const caseVisible = $derived(connu.possible || geste === 'pdf');
 	const aide = $derived(
 		etape === 'prepare'
 			? i18nMsg(
@@ -465,6 +469,20 @@
 						'Un seul fichier, à imprimer : une facture après l’autre. Imprimez en recto.'
 					)
 	);
+	/** La phrase d'impression, reliée à la case : elle dit le fichier que la case prépare. */
+	const impression = $derived(
+		rectoVerso
+			? i18nMsg(
+					'leases-month-pdf-help-duplex',
+					'Un seul fichier, à imprimer en recto verso : chaque facture commence sur une nouvelle feuille, et le dos de sa section de paiement reste blanc.'
+				)
+			: i18nMsg(
+					'leases-month-pdf-duplex-hint',
+					'Un seul fichier, à imprimer en recto. Pour imprimer des deux côtés, cochez « Recto verso ».'
+				)
+	);
+	/** À l'étape du PDF, la case visible, la phrase d'impression tient lieu d'aide de l'étape. */
+	const aideDImpression = $derived(etape === 'pdf' && caseVisible);
 	const anneeTva = $derived(
 		i18nMsg(
 			'leases-month-vat-year',
@@ -676,7 +694,7 @@
 						</Button>
 					{/if}
 				{/if}
-				{#if connu.possible || geste === 'pdf'}
+				{#if caseVisible}
 					<Button
 						variant={etape === 'pdf' ? 'default' : 'outline'}
 						disabled={occupe}
@@ -687,6 +705,19 @@
 							? i18nMsg('leases-month-pdf-loading', 'Assemblage…')
 							: i18nMsg('leases-month-pdf', 'Télécharger le PDF du mois')}
 					</Button>
+					<div class="flex items-center gap-2">
+						<input
+							id="month-pdf-duplex"
+							type="checkbox"
+							bind:checked={rectoVerso}
+							disabled={occupe}
+							aria-describedby="month-pdf-duplex-hint"
+							data-testid="month-pdf-duplex"
+						/>
+						<label for="month-pdf-duplex" class="text-sm">
+							{i18nMsg('leases-month-pdf-duplex', 'Recto verso')}
+						</label>
+					</div>
 				{:else}
 					{@render eteint(
 						'month-pdf',
@@ -696,7 +727,18 @@
 					)}
 				{/if}
 			</div>
-			<p class="text-sm text-text-muted" data-testid="month-step-help">{aide}</p>
+			{#if !aideDImpression}
+				<p class="text-sm text-text-muted" data-testid="month-step-help">{aide}</p>
+			{/if}
+			{#if caseVisible}
+				<p
+					id="month-pdf-duplex-hint"
+					class="text-sm text-text-muted"
+					data-testid={aideDImpression ? 'month-step-help' : undefined}
+				>
+					{impression}
+				</p>
+			{/if}
 		</div>
 
 		<!-- Ce que dit le PDF : ce qui manque avant le clic, puis ce que le sommaire en dit. -->
