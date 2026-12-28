@@ -1,0 +1,256 @@
+# Story 120-4b : écritures, plan comptable et avoirs (lot de 7 bugs simples)
+
+Status: draft
+
+*Fiche rédigée le 2026-12-28 (Opus 5.6), équivalent de `bmad-create-story` sans interaction, code lu à `35b3704f0` (branche `epic/120-bugs`). Fichier d'epic : `_bmad-output/planning-artifacts/epic-120-bugs-vague-2.md`. Rien n'a été compilé ni exécuté à la rédaction : aucun test n'a été vu rouge. Release visée : v0.32.0 (provisoire). Aucune migration, aucun changement d'API, aucun calcul de TVA. Un seul fichier Rust de production (§ 6).*
+
+*Seconde moitié de la story 120-4 prévue ; la première est la 120-4a (factures fournisseurs).*
+
+## Story
+
+En tant qu'utilisateur qui saisit des écritures et émet des avoirs,
+je veux des textes dans ma langue, des fenêtres qui se comportent comme les autres et des montants exacts,
+afin de comprendre ce que Kesh me dit et d'envoyer au client un avoir dans sa langue.
+
+## Comment lire cette fiche
+
+- **Une section par issue.** § 1 et § 2 touchent la même page : dans cet ordre. Les autres sont indépendantes.
+- **Un commit par issue** (`refs #N`, aucun mot-clé de fermeture), test d'abord rouge, puis vert.
+- **Une issue moins simple que prévu sort du lot**, avec une ligne au Change Log.
+- Les numéros de ligne sont ceux de `35b3704f0` : à relire avant d'écrire.
+
+Chemins : `R` = `frontend/src/routes/(app)` ; `F` = `frontend/src/lib/features` ; `J` = `R/journal-entries/[id]/+page.svelte`.
+
+| § | Issue | Prio | Fichier de production |
+|---|---|---|---|
+| 1 | #2224, #2231 | P4 | `J`, quatre catalogues |
+| 2 | #1848 | P3 | `J` |
+| 3 | #2134 | P3 | `R/journal-entries/+page.svelte`, `R/accounts/+page.svelte`, quatre catalogues |
+| 4 | #1213 | P4 | `F/journal-entries/balance.ts`, `fx-lines.ts`, `vat-lines.ts`, quatre catalogues |
+| 5 | #2227 | P3 | `R/credit-notes/[id]/+page.svelte` |
+| 6 | #859 (avoir) | P3 | `crates/kesh-api/src/routes/credit_notes.rs` |
+
+**Modules touchés : quatre** (écritures, plan comptable, avoirs, `kesh-api`).
+
+## § 1 — #2224 et #2231 : textes français en dur à la fiche d'une écriture
+
+**Défaut.** Six textes de `J` restent en français dans les trois autres langues : `:336` « Identifiant d'écriture invalide », `:358` « Erreur de chargement de l'écriture », `:725` (titre de l'onglet), `:862` et `:883` « Écriture n°… », `:1112` « Total ».
+
+**Correctif.** Chacun passe par `i18nMsg`, déjà importé. **Piège** : `journal-entries-col-total` vaut « Betrag » en allemand ; il ne convient pas à la ligne des sommes. Clés neuves :
+
+| Clé | fr | de | it | en |
+|---|---|---|---|---|
+| `journal-entry-detail-total-row` | Total | Total | Totale | Total |
+| `journal-entry-detail-title` | Écriture n° { $number } | Buchung Nr. { $number } | Scrittura n. { $number } | Entry No. { $number } |
+| `journal-entry-detail-title-unknown` | Écriture | Buchung | Scrittura | Entry |
+| `journal-entry-detail-invalid-id` | Identifiant d'écriture invalide | Ungültige Buchungskennung | Identificativo della scrittura non valido | Invalid entry identifier |
+| `journal-entry-detail-load-error` | Erreur de chargement de l'écriture | Fehler beim Laden der Buchung | Errore nel caricamento della scrittura | Error loading the entry |
+
+- `number` se passe en **texte** (`String(entry.entryNumber)`) : Fluent formaterait un nombre avec un séparateur de milliers.
+- Le français gagne une espace après « n° », comme les autres textes. Deux E2E cherchent « Écriture n° » par début de texte (`journal-entry-unknown-outcome.spec.ts:154`, `fx-entries.spec.ts:668`), et `supplier-documents.spec.ts:435` par motif : ils tiennent. Chercher d'autres « n° » suivis d'un chiffre collé.
+- Le suffixe « — Kesh » de l'onglet ne change pas (`titres-d-onglet.test.ts`).
+
+Les deux issues partagent les mêmes lignes : deux commits, #2224 (« Total ») puis #2231 (le reste).
+
+**Test rouge** (`journal-entry-page.test.ts`) : le cas `:1907` affirme que « Total » « reste en dur » ; il s'inverse, et vérifie que `journal-entries-col-total` n'est toujours pas demandée. Cas neufs : titre, identifiant invalide et échec de lecture demandent leur clé.
+
+**Manuel** : rien.
+
+## § 2 — #1848 : les deux fenêtres de confirmation faites à la main
+
+**Défaut.** *Contre-passer* (`J:1148-1235`) et *Supprimer* (`J:1238-1287`) sont des `div role="dialog"`. Le focus n'y entre pas et n'en est pas retenu ; Échap ne ferme pas.
+
+**Correctif.** Employer `Dialog` de `$lib/components/ui/dialog`, comme `F/invoices/WriteOffDialog.svelte` : `Root`, `Content`, `Header`, `Title`, `Description`, `Footer`.
+
+- L'ouverture reste **dérivée** de `reverseConfirm` et de `showDeleteConfirm`. `onOpenChange(false)` appelle `openReverse(null)` (qui efface aussi l'avis de transition réglée) ou remet `showDeleteConfirm` à faux.
+- **Pas de fermeture pendant l'envoi** : si `reversing` ou `deleting`, `onOpenChange` ne fait rien. Une fenêtre fermée ferait croire à un abandon alors que l'écriture part.
+- Les textes, les boutons et tous les `data-testid` restent. Les identifiants `reverse-confirm-desc` et `delete-confirm-desc` aussi : un test lit le premier (`:1742`). La description de la suppression porte deux paragraphes ; éviter un `p` dans un `p`.
+- Garder la hauteur bornée et le défilement : l'avis d'une transition réglée peut être long.
+- À la fermeture, le focus revient au bouton d'origine. Si l'écriture supprimée ou le bouton n'est plus là, ne rien forcer.
+- Changer d'écriture (`loadEntry`) ferme les deux fenêtres, comme aujourd'hui.
+
+**Test rouge** (`journal-entry-page.test.ts`) : pour chaque fenêtre, Échap ferme sans appel au serveur ; pendant un envoi retenu, Échap ne ferme pas ; le titre est bien le nom accessible. Les tests existants (`:449-632`, `:1748-1796`, `:1839`) lisent par `getByTestId` et `document` : le contenu passe dans un portail, adapter ceux qui lisent `container`.
+
+**E2E** : relever les scénarios qui contre-passent ou suppriment ; les `data-testid` étant gardés, aucun changement n'est attendu.
+
+**Manuel** : `conseils-d-utilisation-au-quotidien.tex:117` : retirer la parenthèse « une fenêtre faite à la main, comme celle d'annulation d'une écriture, le laisse atteignable tout de suite », qui devient fausse.
+
+## § 3 — #2134 : la société non lue passe pour un réglage absent
+
+**Défaut.** Un échec de `fetchCompanyCurrent()` est avalé.
+
+- `R/journal-entries/+page.svelte:257-265` : le bandeau « Livres verrouillés » disparaît ; l'utilisateur saisit, puis est refusé.
+- `R/accounts/+page.svelte:253-259` : les champs de devise disparaissent (`:1043`, `:1156`), comme si la société n'employait que le franc.
+
+**Correctif.** Sur chaque page, un état `companyLoadError` et une fonction de lecture que *Réessayer* rappelle.
+
+- Un `Notice` de ton `erreur` avec le bouton *Réessayer* en `action`, sur le modèle de l'avis de liste de la même page. Il se place **au-dessus** de la liste, qui reste affichée.
+- Écritures : visible en mode liste, à la place du bandeau. Une lecture réussie l'efface.
+- Plan comptable : au-dessus de l'arborescence. Dans les dialogues, rien de plus : l'avis est déjà à l'écran.
+- La saisie reste possible : le serveur fait foi.
+- Contrôler que `currencyFieldsForUpdate` n'envoie **aucun** champ de devise quand la société n'est pas lue, afin qu'une modification du nom ne touche pas la devise ; un test le fixe.
+- Réponse tardive après *Réessayer* : la dernière lecture gagne.
+
+Clés neuves :
+
+| Clé | fr | de | it | en |
+|---|---|---|---|---|
+| `journal-entries-company-load-error` | Kesh n'a pas pu lire les réglages de la société : il ne peut pas dire si les livres sont verrouillés. | Kesh konnte die Einstellungen der Firma nicht lesen: Es kann nicht angeben, ob die Bücher gesperrt sind. | Kesh non ha potuto leggere le impostazioni della società: non può indicare se i libri sono bloccati. | Kesh could not read the company settings: it cannot tell whether the books are locked. |
+| `accounts-company-load-error` | Kesh n'a pas pu lire les réglages de la société : les champs de devise ne sont pas affichés. | Kesh konnte die Einstellungen der Firma nicht lesen: Die Währungsfelder werden nicht angezeigt. | Kesh non ha potuto leggere le impostazioni della società: i campi della valuta non sono visualizzati. | Kesh could not read the company settings: the currency fields are not shown. |
+
+Le bouton reprend `journal-entries-retry` et `accounts-retry`. Vérifier au catalogue les mots employés pour « société » et « verrouillé ».
+
+**Test rouge** (les deux tests de page) : lecture en échec, l'avis paraît et la liste reste ; *Réessayer* réussit, l'avis part et le bandeau (ou la devise) paraît. Témoin : une société sans verrou n'affiche rien.
+
+**Hors lot** : la fiche d'une écriture lit la société avec le même silence (`J:241-256`). Le bouton *Supprimer* d'une réévaluation y manque alors sans explication. À ouvrir en issue si l'orchestrateur ne la trouve pas déjà.
+
+**Manuel** : `ecritures-comptables.tex`, au paragraphe du verrou de période : « Si Kesh ne peut pas lire ce réglage, la liste des écritures le dit et offre *Réessayer*. » `plan-comptable.tex`, § `sec:devise-compte` : la même phrase pour les champs de devise.
+
+## § 4 — #1213 : un montant bordé d'espaces est refusé
+
+**Défaut.** `readJournalAmount` (`F/journal-entries/balance.ts:110`) ne rogne pas : « 1250 » suivi d'une espace est « illisible », sans que le message nomme l'espace.
+
+**Décision du Project Lead** : seules les espaces **avant et après** sont ôtées. Une espace **au milieu** reste refusée ; le message et le manuel le disent.
+
+**Correctif.**
+
+- `readJournalAmount` lit `raw.trim()`. `trim` ôte aussi l'espace insécable, la tabulation et le retour à la ligne : c'est ce qu'apporte un collage. Un champ fait seulement d'espaces est **vide**.
+- `JOURNAL_AMOUNT_RE` ne change pas : « 1 234 » reste illisible.
+- **Sites qui testent la chaîne brute**, à aligner, sinon un champ d'espaces serait vide pour l'un et rempli pour l'autre :
+  - `classifyLine` (`balance.ts:246-247`) ;
+  - `vat-lines.ts:340` et `:597` ;
+  - `fx-lines.ts:376`, où `new Big(f.amount)` **lève** sur « 12 » suivi d'une espace : passer par le montant lu.
+  - Relire de même `balance.ts:64` et `:70`, et tout `=== ''` ou `new Big(` posé sur un montant saisi dans le dossier et dans `JournalEntryForm.svelte`.
+- Commentaires de `balance.ts` qui disent « aucun rognage » : à récrire.
+- **Portée** : la fonction sert aussi à l'assistant TVA, aux montants en devise, à la conversion et à l'éclatement d'une transaction bancaire (`TransactionSplitModal.svelte`). Ils acceptent désormais la même saisie ; c'est voulu, une seule règle.
+
+**Messages.** Deux clés gagnent « sans espace entre les chiffres », après « chiffres » :
+
+| Clé | fr | de | it | en |
+|---|---|---|---|---|
+| `journal-entry-form-amount-unreadable` | Montant illisible : chiffres sans espace entre eux, apostrophe des milliers (1'234), point ou virgule décimale, quatre décimales au plus. | Unlesbarer Betrag: Ziffern ohne Leerzeichen dazwischen, Apostroph als Tausendertrennzeichen (1'234), Punkt oder Komma als Dezimaltrennzeichen, höchstens vier Nachkommastellen. | Importo illeggibile: cifre senza spazi in mezzo, apostrofo delle migliaia (1'234), punto o virgola decimale, al massimo quattro decimali. | Unreadable amount: digits with no space between them, apostrophe for thousands (1'234), point or comma for decimals, at most four decimals. |
+| `journal-entries-fx-amount-unreadable` | Montant en devise illisible ou ambigu : chiffres sans espace entre eux, apostrophe des milliers (1'234), point ou virgule décimale, quatre décimales au plus. | Fremdwährungsbetrag unlesbar oder mehrdeutig: Ziffern ohne Leerzeichen dazwischen, Tausender-Apostroph (1'234), Dezimalpunkt oder -komma, höchstens vier Dezimalstellen. | Importo in valuta illeggibile o ambiguo: cifre senza spazi in mezzo, apostrofo delle migliaia (1'234), punto o virgola decimale, al massimo quattro decimali. | Foreign amount unreadable or ambiguous: digits with no space between them, thousands apostrophe (1'234), decimal point or comma, at most four decimals. |
+
+**Piège** : le repli français de la première clé est écrit à **quatre** endroits : `JournalEntryForm.svelte:1972`, `VatAssistant.svelte:544` et `:589`, et `lib/components/invoices/InvoiceForm.svelte:2059`. La garde des replis divergents exige qu'ils changent tous. Dans `InvoiceForm.svelte`, seul ce texte bouge ; l'Epic 70 et #1828 modifient ce fichier, le conflit éventuel est d'une ligne. La seconde clé : `fx-refusals.ts:122`.
+
+L'éclatement (`reconciliation-split-error-amount-unreadable`) dit « sans signe ni espace » : cela reste vrai du milieu, on n'y touche pas.
+
+**Test rouge** (`balance.test.ts`) : « 1250 » bordé d'une espace, d'une insécable, d'une tabulation ou d'un retour à la ligne se lit 1250 ; « 1 234 » et sa variante insécable restent illisibles ; un champ d'espaces est vide, et sa ligne aussi. **Deux cas existants s'inversent** (vers `:244` et `:271`) : l'écrire au Dev Agent Record. Un cas à `fx-lines.test.ts` : montant en devise bordé d'espaces, aucune exception. Un cas de composant : l'écriture s'enregistre et le montant envoyé est « 1250 ».
+
+**Manuel** : `ecritures-comptables.tex:21`, compléter « une espace entre les milliers n'est pas admise » par « ; les espaces avant et après le montant sont ignorées ».
+
+## § 5 — #2227 : le prix unitaire d'un avoir est arrondi à l'écran
+
+**Défaut.** `R/credit-notes/[id]/+page.svelte:241` affiche le prix par `formatCreditNoteTotal`, à deux décimales : 0.1250 se lit 0.13, et quantité fois prix ne donne plus le total de la ligne.
+
+**Correctif.** `formatExactAmount` (`F/invoices/invoice-helpers.ts:92`) : deux décimales, quatre si le prix porte une fraction de centime. Les trois autres montants (`:264`, `:273`, `:280`) ne changent pas.
+
+**Test rouge** (`credit-note-display-page.test.ts`) : `0.1250` s'affiche avec ses quatre décimales ; `12.5000` s'affiche `12.50`.
+
+**Manuel** : `facturation.tex`, § `sec:avoirs` : « Le détail d'un avoir montre un prix qui porte une fraction de centime avec ses quatre décimales. »
+
+## § 6 — #859 : le PDF d'un avoir n'est pas dans la langue du client
+
+**Défaut.** `credit_notes.rs:414` construit les textes du PDF dans `state.config.locale`, la langue de l'**installation** ; les titres aussi (`:427-437`). La facture suit la langue du client, à défaut celle des documents de la société. Une facture et son avoir peuvent sortir en deux langues.
+
+**Décision du Project Lead** : seul l'avoir est aligné. Le courriel de réinitialisation du mot de passe (`routes/auth.rs`, `send_password_reset`) part dans une issue à part.
+
+**Correctif.**
+
+```rust
+let langue = resolve_language(&contact, &company);
+let locale = kesh_i18n::Locale::from(langue.as_str());
+```
+
+- `resolve_language` (`invoice_email.rs:73`) est la règle de la facture ; on ne l'écrit pas une seconde fois. `contact` et `company` sont déjà chargés.
+- `locale` remplace `state.config.locale` aux **trois** endroits. Taux et mentions de TVA suivent `build_i18n` : seule leur langue change, ni leur choix, ni un montant.
+- **Les refus** (`CauseRefusPdf`) restent dans la langue de l'installation : ils s'adressent à l'utilisateur.
+- **L'écriture comptable** de l'avoir reste dans la langue de la comptabilité.
+- Commentaire à récrire : « La langue reste celle de l'installation (C-6-7…) ». Chercher `C-6-7` dans le dépôt.
+
+**Pourquoi pas la langue figée de la facture** (`pdf_language`) : elle n'existe que si le PDF a été produit, et n'a pas de sens pour une facture dont le PDF d'origine vient d'un autre outil. La règle du client vaut toujours. Conséquence, à dire au manuel : si la langue du client change entre les deux, l'avoir prend la nouvelle.
+
+**Test rouge** (`invoice_pdf_e2e.rs`, près de `:561`) : installation en français.
+
+1. Client en allemand : le texte du PDF porte « Gutschrift » et « Gutschriftnummer », pas « Avoir ».
+2. Client sans langue, documents de la société en italien : « Nota di credito ».
+3. Témoin : client et société en français, « Avoir ».
+4. Un refus (contact sans adresse, par exemple) reste en français.
+
+**Références de rendu** : `pdf_avant_apres_e2e.rs` crée un contact sans langue ; ses empreintes ne bougent que si la société de test n'est pas en français. À vérifier d'abord. `credit_notes.rs` est cité dans `SOURCES_DU_RENDU`, qui ne sert qu'à la capture manuelle : **ne rien recapturer**. `rendu_avant_apres.rs` ne passe pas par cette route.
+
+**Manuel** :
+
+- `facturation.tex:879` : « celle du client pour une facture, un avoir et un rappel ».
+- `facturation.tex:1076` : ajouter « Un avoir n'est jamais figé : il prend la langue actuelle du client. »
+- `premiers-pas.tex:194` : ajouter l'avoir à la liste des documents. `:195` : ne garder que « L'e-mail de réinitialisation du mot de passe suit la langue de l'installation. »
+- `configuration.tex:209` (administration) : « Langue de l'installation : interface, messages d'erreur, e-mails ». Seul l'e-mail de réinitialisation la suit ; à préciser ainsi.
+
+**#859 et sa fermeture** : l'issue porte deux défauts. Elle ne peut se fermer que si l'issue à part, pour le courriel, est ouverte d'abord. Sinon elle reste ouverte, réduite au courriel, et ne compte pas dans l'objectif de l'epic.
+
+## Critères d'acceptation
+
+1. **AC-1 (#2224, #2231)** : dans les quatre langues, la fiche d'une écriture n'a plus de texte français en dur parmi les six relevés ; la ligne des sommes dit « Total » en allemand, non « Betrag ».
+2. **AC-2 (#1848)** : les deux fenêtres retiennent le focus, se ferment par Échap ou *Annuler*, et ne se ferment pas pendant l'envoi.
+3. **AC-3 (#2134)** : une société non lue se dit sur les deux pages, avec *Réessayer* ; la liste reste affichée. Modifier un compte dans cet état ne change pas sa devise.
+4. **AC-4 (#1213)** : les espaces avant et après un montant sont ignorées ; une espace au milieu est refusée, et le message le dit dans les quatre langues.
+5. **AC-5 (#2227)** : un prix unitaire à fraction de centime s'affiche avec ses quatre décimales.
+6. **AC-6 (#859)** : le PDF d'un avoir est dans la langue du client, à défaut celle des documents de la société. Aucun montant du PDF ne change.
+7. **AC-7** : chaque issue a son commit et son test, vu rouge avant le correctif.
+8. **AC-8** : les phrases de manuel ci-dessus sont écrites, dans les deux manuels ; aucun PDF n'est commité.
+9. **AC-9** : aucune migration, aucun code d'erreur, route ni champ d'API neuf.
+
+## Recoupements
+
+- **Epic 41** (pièces) et **TVA** : `J` et `R/journal-entries/+page.svelte` portent déjà leurs ajouts dans cette branche. Un travail encore ouvert d'un contributeur sur ces fichiers est à vérifier avant de commencer.
+- **Epic 70 et #1828** : `InvoiceForm.svelte`, une ligne (§ 4). `pdf.rs` n'est pas touché.
+- **TVA** : `credit_notes.rs` est un fichier de rendu qu'elle modifie aussi ; le § 6 n'y change que la langue.
+- **120-4a** : aucun fichier de production commun, hors catalogues et manuel.
+
+## Tâches
+
+- [ ] T1 — § 1 (deux commits), puis § 2.
+- [ ] T2 — § 3, § 4, § 5 (un commit chacun).
+- [ ] T3 — § 6 (un commit), avec les tests d'intégration.
+- [ ] T4 — Catalogues : sept clés neuves, deux textes changés, quatre langues. Recompter `sitesTotal` de `i18n-keys.test.ts` **depuis la garde**.
+- [ ] T5 — `notice-inventory.test.ts` : `journal-entries/+page.svelte` et `accounts/+page.svelte` passent de 1 à 2, avec un commentaire qui cite l'issue.
+- [ ] T6 — `i18n-libelle-en-dur.test.ts` et `i18n-repli-divergent-actif.test.ts` : relire les relevés, ne pas ajuster un nombre sans nommer la cause.
+- [ ] T7 — Manuel : phrases des § 2 à 6. Relire avec `textes_coherents.rs`.
+- [ ] T8 — Recette visuelle, sur données de démonstration : les deux fenêtres (dont une contre-passation avec avis de transition), les deux avis du § 3, la fiche en allemand, l'avoir en allemand.
+- [ ] T9 — Gate complet (`credit_notes.rs` est du Rust), puis E2E complet au dernier commit de code.
+
+## Notes de version (à reprendre au CHANGELOG)
+
+- Le PDF d'un avoir est dans la langue du client, comme sa facture, et non plus dans celle de l'installation (#859).
+- Un montant collé avec une espace avant ou après est accepté dans une écriture ; une espace entre les chiffres reste refusée, et le message le dit (#1213).
+- Les écritures et le plan comptable disent quand les réglages de la société n'ont pas pu être lus, au lieu de cacher le verrou des livres ou les champs de devise (#2134).
+- Les fenêtres *Contre-passer* et *Supprimer* d'une écriture se ferment avec Échap et gardent le clavier (#1848).
+- Le détail d'un avoir montre un prix unitaire à fraction de centime avec ses quatre décimales (#2227).
+- La fiche d'une écriture est entièrement traduite (#2224, #2231).
+
+## Angles morts assumés
+
+- § 4 : les autres champs de montant rognaient déjà la saisie ; leur message (`common-amount-unreadable`) ne parle pas de l'espace du milieu et ne change pas.
+- § 5 : la quantité d'un avoir s'affiche déjà sans zéros inutiles ; rien à changer.
+- § 6 : le nom du fichier téléchargé reste « avoir-… » dans toutes les langues.
+- § 6 : un avoir déjà envoyé dans l'ancienne langue se retélécharge dans la nouvelle ; seul le texte diffère, aucun montant.
+
+## Questions au Project Lead
+
+Aucune qui bloque. À faire par l'orchestrateur : ouvrir l'issue du courriel de réinitialisation **avant** de fermer #859.
+
+## Dev Agent Record
+
+### Agent Model Used
+
+### Debug Log References
+
+### Completion Notes List
+
+### File List
+
+## Change Log
+
+| Date | Auteur | Changement |
+|---|---|---|
+| 2026-12-28 | Opus 5.6 | Rédaction, prémisses lues au code (`35b3704f0`). Sept issues retenues : #1848, #2134, #2224, #2231, #2227, #1213, #859 (l'avoir seulement). Aucune déjà corrigée. Sorti du lot : le courriel de réinitialisation de #859, pour une issue à part. |
