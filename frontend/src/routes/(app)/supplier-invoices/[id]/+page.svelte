@@ -333,10 +333,21 @@
 	 */
 	async function rereadAfterUnknownOutcome(err: unknown): Promise<boolean> {
 		if (!isSettlementOutcomeUnknown(err)) return false;
-		// #1018 : une relecture dépassée n'a rien écrit, mais l'écran montre un état plus récent
-		// encore — « vérifiez » reste juste, et l'issue inconnue ne passe pas sans un mot.
-		cycleOutcome = (await reloadAfterRefusal()) === 'echec' ? 'reread-failed' : 'verify';
+		const relecture = await reloadAfterRefusal();
+		if (relecture === 'echec') cycleOutcome = 'reread-failed';
+		else annoncerRelue(relecture);
 		return true;
+	}
+
+	/**
+	 * #1018 — pose « la facture a été relue ». Une relecture dépassée n'a rien écrit : l'écran
+	 * montre une réponse plus récente, et l'issue inconnue ne passe pas sans un mot — mais un
+	 * encadré « rechargez » déjà posé reste.
+	 */
+	function annoncerRelue(relecture: 'lue' | 'depassee') {
+		const rechargez =
+			cycleOutcome === 'reread-failed' || cycleOutcome === 'refused-reread-failed';
+		if (relecture === 'lue' || !rechargez) cycleOutcome = 'verify';
 	}
 
 	/**
@@ -356,15 +367,21 @@
 	}
 
 	/**
-	 * #1018 — l'ordre des écritures de `invoice` : chaque geste réussi et chaque relecture lancée
-	 * prennent un rang. Non réactif : seule `reloadAfterRefusal` le lit, pour jeter une réponse
-	 * dépassée.
+	 * #1018 — chaque geste et chaque relecture prennent un rang à leur DÉPART. Une réponse n'est
+	 * jetée que si une réponse de rang supérieur a déjà été APPLIQUÉE ; un échec n'applique rien et
+	 * ne périme donc rien. Non réactifs : ils ne servent qu'à trier les réponses.
 	 */
-	let ordre = 0;
+	let dernierParti = 0;
+	let dernierApplique = 0;
 
-	/** La facture telle qu'un geste vient de l'écrire : elle périme toute relecture en cours. */
-	function poserFacture(f: SupplierInvoiceResponse) {
-		ordre++;
+	function partir(): number {
+		return ++dernierParti;
+	}
+
+	/** La facture telle qu'un geste vient de l'écrire, au rang pris à son départ. */
+	function poserFacture(rang: number, f: SupplierInvoiceResponse) {
+		if (rang < dernierApplique) return;
+		dernierApplique = rang;
 		invoice = f;
 	}
 
@@ -425,7 +442,9 @@
 		cycleOutcome = 'known';
 		paying = true;
 		try {
+			const rang = partir();
 			poserFacture(
+				rang,
 				await paySupplierInvoice(id, {
 					settlementType,
 					bankAccountId:
@@ -498,8 +517,9 @@
 		clearCycleErrors(); // revue P2 (B2-2 = A2-2 = E2-1)
 		cancellingSettlement = true;
 		try {
+			const rang = partir();
 			const res = await cancelSupplierInvoiceSettlement(id);
-			poserFacture(res.invoice);
+			poserFacture(rang, res.invoice);
 			// Story 87-6c (AC-5) : les avertissements de l'annulation (le différé remis après la transition,
 			// un par côté), au bandeau de la fiche jusqu'au geste suivant — patron de la fiche client.
 			retenir(clePiece('supplier-invoice', id), res.warnings ?? []);
@@ -548,7 +568,8 @@
 		clearCycleErrors(); // revue P2 (B2-2 = A2-2 = E2-1)
 		cancelling = true;
 		try {
-			poserFacture(await cancelSupplierInvoice(id));
+			const rang = partir();
+			poserFacture(rang, await cancelSupplierInvoice(id));
 			notifySuccess(
 				i18nMsg(
 					'supplier-invoices-cancelled',
@@ -685,12 +706,13 @@
 		validating = true;
 		clearCycleErrors();
 		validateRefusal = null;
+		const rang = partir();
 		try {
 			const validee = await validateSupplierInvoice(invoice.id, invoice.version);
 			// Story 85-7b (AC-12) : les avertissements de la validation, retenus puis pris pour le
 			// bandeau (un `GET` ne les rend pas).
 			retenir(clePiece('supplier-invoice', validee.id), validee.warnings as DocumentWarning[] | undefined);
-			poserFacture(validee);
+			poserFacture(rang, validee);
 			warnings = prendre(clePiece('supplier-invoice', validee.id));
 			validateOpen = false;
 			notifySuccess(
@@ -770,7 +792,9 @@
 		try {
 			// Story 48-12b (règle du drapeau, V4-1, V5-1) — testé par `=== true`, jamais par
 			// sa vérité ; sans drapeau, l'appel ne porte PAS de troisième argument.
+			const rang = partir();
 			poserFacture(
+				rang,
 				confirmNotDuplicate === true
 					? await unvalidateSupplierInvoice(invoice.id, version, true)
 					: await unvalidateSupplierInvoice(invoice.id, version),
@@ -855,18 +879,20 @@
 	 * réussie retire l'encadré d'une issue inconnue précédente : la fiche montre
 	 * désormais l'état écrit.
 	 *
-	 * #1018 : `'depassee'` si un geste a répondu ou qu'une autre relecture est partie depuis
-	 * son départ — que sa réponse arrive ou échoue, elle n'écrit alors rien.
+	 * #1018 : `'depassee'` si une réponse partie après elle a déjà été appliquée — que la
+	 * sienne arrive ou échoue, elle n'écrit alors rien.
 	 */
 	async function reloadAfterRefusal(): Promise<Relecture> {
-		const rang = ++ordre;
+		const rang = partir();
 		try {
 			// Revue P2 de la 34-8 (E-2, C-e348-8) : sans rejeu. Un `GET` coupé se rejouait
 			// ~14 s, pendant lesquels les autres gestes restaient offerts sur l'écran d'avant ;
 			// un échec est ici déjà traité (`reread-failed`).
-			const statusBefore = invoice?.status;
 			const relue = await getSupplierInvoice(id, { retry: false });
-			if (rang !== ordre) return 'depassee';
+			if (rang < dernierApplique) return 'depassee';
+			// Lu à l'application : un geste parti avant a pu écrire pendant la relecture.
+			const statusBefore = invoice?.status;
+			dernierApplique = rang;
 			invoice = relue;
 			// Story 48-12b (relevé D, D6) — l'avis F4 ne survit à aucune relecture.
 			clearDuplicateRefusal();
@@ -887,7 +913,7 @@
 			return 'lue';
 		} catch {
 			// L'écran reste celui d'avant ; le message du refus suffit.
-			return rang === ordre ? 'echec' : 'depassee';
+			return rang < dernierApplique ? 'depassee' : 'echec';
 		}
 	}
 
@@ -911,10 +937,12 @@
 		clearDuplicateRefusal();
 		cycleOutcome = 'known';
 		try {
-			poserFacture(await attachSourceDocument(id, importedSupplierInvoiceId));
+			const rang = partir();
+			poserFacture(rang, await attachSourceDocument(id, importedSupplierInvoiceId));
 		} catch (err) {
 			if (isSettlementOutcomeUnknown(err)) {
-				if ((await reloadAfterRefusal()) === 'echec') {
+				const relecture = await reloadAfterRefusal();
+				if (relecture === 'echec') {
 					showPicker = false;
 					cycleOutcome = 'reread-failed';
 					return;
@@ -923,7 +951,7 @@
 					showPicker = false;
 					showPreview = false;
 					detachError = '';
-					cycleOutcome = 'verify';
+					annoncerRelue(relecture);
 					return;
 				}
 				const unknown: ApiError = {
@@ -989,7 +1017,8 @@
 		cycleOutcome = 'known';
 		detaching = true;
 		try {
-			poserFacture(await detachSourceDocument(id));
+			const rang = partir();
+			poserFacture(rang, await detachSourceDocument(id));
 			showPreview = false;
 			notifySuccess(
 				i18nMsg(
