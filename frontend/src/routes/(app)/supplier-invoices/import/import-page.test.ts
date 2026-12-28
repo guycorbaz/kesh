@@ -389,6 +389,53 @@ describe('le rapport d’import nomme chaque fichier (Story 34-9)', () => {
 		for (const r of rows) expect(r.querySelector('a')).toBeNull();
 	});
 
+	// Story 120-7c (revue P1, L3) : le fichier déposé est la seule copie saine ; l'écran ne doit
+	// pas dire de le supprimer.
+	it('document impossible à enregistrer : le rapport dit de garder le fichier, pas de le supprimer', async () => {
+		listImportedMock.mockResolvedValue([]);
+		const { getAllByTestId } = await importer(
+			rapport({
+				failed: [
+					{
+						fileName: 'garder.png',
+						errorCode: 'FILE_READ_ERROR',
+						details: { keepFile: true, movedTo: 'garder_1a2b3c4d.png' },
+					},
+					{
+						fileName: 'illisible.png',
+						errorCode: 'FILE_READ_ERROR',
+						details: { movedTo: 'illisible_1a2b3c4d.png' },
+					},
+				],
+			}),
+		);
+		const rows = getAllByTestId('inbox-import-file-row');
+		expect(rows[0].textContent).toMatch(/Votre fichier est sain : gardez-le/);
+		expect(rows[0].textContent).toMatch(/garder_1a2b3c4d\.png/);
+		expect(rows[0].textContent).not.toMatch(/supprimez-le|Lecture du fichier impossible/);
+		// Témoin : une vraie lecture impossible garde son texte.
+		expect(rows[1].textContent).toMatch(/Lecture du fichier impossible/);
+		expect(rows[1].textContent).toMatch(/supprimez-le à la main/);
+	});
+
+	it('importé, mais fichier gardé dans failed/ : la ligne le dit, avec un avertissement', async () => {
+		listImportedMock.mockResolvedValue([]);
+		const { panel, getAllByTestId } = await importer(
+			rapport({
+				accepted: [
+					{ importedSupplierInvoiceId: 1, fileName: 'a.png', qr: 'present', movedTo: 'a_1a2b3c4d.png' },
+				],
+			}),
+		);
+		const [ligne] = getAllByTestId('inbox-import-file-row');
+		expect(ligne.getAttribute('data-state')).toBe('imported');
+		expect(ligne.textContent).toMatch(/Votre fichier est sain : gardez-le/);
+		expect(ligne.textContent).toMatch(/a_1a2b3c4d\.png/);
+		expect(panel.className).toMatch(/border-warning/);
+		expect(notifyWarning).toHaveBeenCalledTimes(1);
+		expect(notifySuccess).not.toHaveBeenCalled();
+	});
+
 	it('fichier disparu pendant l’import : ligne « non traité » avec son motif', async () => {
 		listImportedMock.mockResolvedValue([]);
 		const { getAllByTestId } = await importer(

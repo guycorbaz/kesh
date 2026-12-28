@@ -1497,6 +1497,11 @@ async fn reactivation_keeps_the_dropped_file_when_the_archive_cannot_be_repaired
 
     let entry = failed_entry(&report, "redepot.png");
     assert_eq!(entry["errorCode"], "FILE_READ_ERROR", "{report}");
+    assert_eq!(
+        entry["details"]["keepFile"],
+        json!(true),
+        "le rapport dit de garder le fichier déposé : {report}"
+    );
     let moved = assert_moved_to(
         &app,
         entry,
@@ -1549,6 +1554,171 @@ async fn reactivation_leaves_an_intact_archived_file_alone(pool: MySqlPool) {
         "une copie intacte n'est pas réécrite"
     );
     assert!(inbox_files(&app).is_empty(), "le fichier déposé est effacé");
+}
+
+/// Dépose `octets` sous `nom` et importe pendant que le dossier des documents
+/// **ne peut pas être synchronisé** : inscriptible et traversable, mais
+/// illisible (`0o300`), on y écrit et renomme, tandis que l'ouvrir pour le
+/// synchroniser échoue. Les droits sont rendus avant le retour.
+async fn importer_sans_synchronisation(
+    app: &TestApp,
+    jwt: &str,
+    nom: &str,
+    octets: &[u8],
+) -> Value {
+    use std::os::unix::fs::PermissionsExt;
+    let droits = |mode| {
+        std::fs::set_permissions(&app.documents, std::fs::Permissions::from_mode(mode)).unwrap()
+    };
+    std::fs::create_dir_all(&app.documents).unwrap();
+    std::fs::write(app.inbox.join(nom), octets).unwrap();
+    droits(0o300);
+    let refuse = std::fs::File::open(&app.documents).is_err();
+    let report = if refuse {
+        Some(run_import(app, jwt).await)
+    } else {
+        None
+    };
+    droits(0o700);
+    report.expect("montage : sous root, les droits ne refusent rien, le test ne prouverait rien")
+}
+
+/// Le fichier importé sans synchronisation est gardé dans `failed/`, intact, et
+/// le rapport dit sous quel nom.
+fn assert_garde(app: &TestApp, report: &Value, nom: &str, octets: &[u8]) {
+    let moved = accepted_entry(report, nom)["movedTo"]
+        .as_str()
+        .unwrap_or_else(|| panic!("`movedTo` attendu : {report}"))
+        .to_string();
+    assert_eq!(
+        std::fs::read(app.inbox.join("failed").join(&moved)).unwrap(),
+        octets,
+        "le fichier déposé est gardé, intact, dans failed/"
+    );
+    assert!(inbox_files(app).is_empty(), "il a quitté le dossier");
+}
+
+/// Story 120-7c (revue P1, M1) — réactivation, copie archivée **intacte**, puis
+/// **altérée** : tant que le dossier des documents n'a pas pu être synchronisé,
+/// le fichier déposé n'est pas effacé. La réactivation reste acquise.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn reactivation_without_directory_sync_keeps_the_dropped_file(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let app = spawn_app(pool.clone(), 25 * 1024 * 1024).await;
+    for (nom, alterer) in [("intact.png", false), ("altere.png", true)] {
+        let original = qr_invoice_png(dec!(50.00), nom);
+        let (id, archive) = importer_puis_ecarter(&app, &pool, &ctx.jwt, nom, &original).await;
+        if alterer {
+            std::fs::write(&archive, b"OCTETS ALTERES").unwrap();
+        }
+
+        let report = importer_sans_synchronisation(&app, &ctx.jwt, nom, &original).await;
+
+        assert_garde(&app, &report, nom, &original);
+        assert_eq!(staging_status(&pool, id).await, "to_complete", "{nom}");
+        assert_eq!(reactivations_tracees(&pool, id).await, 1, "{nom}");
+        assert_eq!(std::fs::read(&archive).unwrap(), original, "{nom}");
+    }
+}
+
+/// Story 120-7c (revue P1, M1) — import **neuf** : même règle. Témoin : une fois
+/// le dossier synchronisable, un autre import efface son fichier sans `movedTo`.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn new_import_without_directory_sync_keeps_the_dropped_file(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let app = spawn_app(pool.clone(), 25 * 1024 * 1024).await;
+    let original = qr_invoice_png(dec!(50.00), "Neuf SA");
+
+    let report = importer_sans_synchronisation(&app, &ctx.jwt, "neuf.png", &original).await;
+
+    assert_garde(&app, &report, "neuf.png", &original);
+    let id = accepted_entry(&report, "neuf.png")["importedSupplierInvoiceId"]
+        .as_i64()
+        .unwrap();
+    assert_eq!(staging_status(&pool, id).await, "to_complete");
+
+    std::fs::write(
+        app.inbox.join("temoin.png"),
+        qr_invoice_png(dec!(51.00), "Temoin SA"),
+    )
+    .unwrap();
+    let report = run_import(&app, &ctx.jwt).await;
+    assert!(
+        accepted_entry(&report, "temoin.png")
+            .get("movedTo")
+            .is_none(),
+        "{report}"
+    );
+    assert!(inbox_files(&app).is_empty());
+}
+
+/// Story 120-7c (revue P1, M1, L3) — import neuf impossible à enregistrer (un
+/// dossier non vide tient la place du fichier) : refusé, et le rapport dit de
+/// garder le fichier déposé, seule copie.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn new_import_that_cannot_be_stored_says_to_keep_the_file(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let app = spawn_app(pool.clone(), 25 * 1024 * 1024).await;
+    let original = qr_invoice_png(dec!(50.00), "Bloque SA");
+    let place = app.documents.join(format!("{}.png", sha256_hex(&original)));
+    std::fs::create_dir_all(&place).unwrap();
+    std::fs::write(place.join("occupant"), b"x").unwrap();
+    std::fs::write(app.inbox.join("bloque.png"), &original).unwrap();
+
+    let report = run_import(&app, &ctx.jwt).await;
+
+    let entry = failed_entry(&report, "bloque.png");
+    assert_eq!(entry["errorCode"], "FILE_READ_ERROR", "{report}");
+    assert_eq!(entry["details"]["keepFile"], json!(true), "{report}");
+    let moved = assert_moved_to(&app, entry, "bloque.png", Some(&sha256_hex(&original)[..8]));
+    assert_eq!(
+        std::fs::read(app.inbox.join("failed").join(moved)).unwrap(),
+        original
+    );
+}
+
+/// Story 120-7c (revue P1, L4) — un **autre** fichier prend le même nom pendant
+/// le traitement : il n'est ni effacé ni déplacé, et s'importe au passage
+/// suivant. Montage sans crochet de production : le verrou de ligne du test
+/// retient l'`UPDATE` de la réactivation, le temps du remplacement.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn a_file_replaced_during_the_import_is_left_for_the_next_run(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let app = spawn_app(pool.clone(), 25 * 1024 * 1024).await;
+    let original = qr_invoice_png(dec!(50.00), "Premier SA");
+    let autre = qr_invoice_png(dec!(75.00), "Second SA");
+    let (id, _) = importer_puis_ecarter(&app, &pool, &ctx.jwt, "scan.png", &original).await;
+
+    let mut verrou = pool.begin().await.unwrap();
+    sqlx::query("SELECT id FROM imported_supplier_invoices WHERE id = ? FOR UPDATE")
+        .bind(id)
+        .execute(&mut *verrou)
+        .await
+        .unwrap();
+    std::fs::write(app.inbox.join("scan.png"), &original).unwrap();
+    let import = spawn_import(&app, &ctx.jwt);
+    attendre_requete_bloquee(&pool, "UPDATE imported_supplier_invoices").await;
+    std::fs::write(app.inbox.join("scan.png"), &autre).unwrap();
+    verrou.rollback().await.unwrap();
+    let report = import.await.unwrap();
+
+    assert!(
+        accepted_entry(&report, "scan.png").get("movedTo").is_none(),
+        "{report}"
+    );
+    assert_eq!(staging_status(&pool, id).await, "to_complete");
+    assert_eq!(
+        std::fs::read(app.inbox.join("scan.png")).expect("le second fichier reste en place"),
+        autre
+    );
+
+    let report = run_import(&app, &ctx.jwt).await;
+    assert_ne!(
+        accepted_entry(&report, "scan.png")["importedSupplierInvoiceId"],
+        json!(id),
+        "le second fichier est un document à part : {report}"
+    );
+    assert!(inbox_files(&app).is_empty());
 }
 
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
