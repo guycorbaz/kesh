@@ -11,7 +11,7 @@ Kesh est en développement actif~: les versions se suivent vite, et certaines mo
 
 \keshconcept
 
-Mettre Kesh à jour, c'est remplacer son image Docker par une version plus récente. Au premier démarrage, Kesh adapte lui-même sa base. Cette procédure vaut pour toutes les versions. Lancez les commandes depuis le dossier de \keshpath{docker-compose.yml}. Sur Synology, faites-les précéder de \texttt{sudo}.
+Mettre Kesh à jour, c'est remplacer son image Docker par une version plus récente. Au premier démarrage, Kesh adapte lui-même sa base. Cette procédure vaut pour toutes les versions. Lancez les commandes depuis le dossier de \keshpath{docker-compose.yml}. Sur Synology, hors session \texttt{root}, faites-les précéder de \texttt{sudo}.
 
 \keshmiseenoeuvre
 
@@ -153,11 +153,11 @@ docker compose up -d kesh-api
 \begin{lstlisting}[language=bash]
 docker compose stop kesh-api -t 120
 \end{lstlisting}
-    \item Avec \keshpath{docker-compose.yml}, sauvegardez la base actuelle par votre script. Gardez ce fichier jusqu'à la fin des contrôles. Sur Synology, passez cette étape~: \keshpath{kesh-restore.sh} le fait lui-même. % R2569
+    \item Avec \keshpath{docker-compose.yml}, sauvegardez la base actuelle par votre script, qui supprime les dumps de plus de 30 jours. Gardez ce fichier jusqu'à la fin des contrôles. Sur Synology, passez cette étape~: \keshpath{kesh-restore.sh} le fait lui-même. % R2569
     \item Dans \keshpath{docker-compose.yml}, remettez l'ancien numéro de version.
     \item Rechargez la base avec la sauvegarde \textbf{prise avant la mise à jour}~: % R2570
     \begin{itemize}
-        \item avec \keshpath{docker-compose.yml}, suivez les étapes 3 et 4 de \emph{Restaurer un dump} (\S\ref{sec:restaurer-dump})~;
+        \item avec \keshpath{docker-compose.yml}, en session \texttt{root}, suivez les étapes 3 et 4 de \emph{Restaurer un dump} (\S\ref{sec:restaurer-dump})~;
         \item sur Synology, donnez au script la dernière copie prise \textbf{pendant que l'ancienne version était en service}, jamais \keshpath{dump} (\S\ref{sec:backup-dsm-recovery}). La première commande montre les copies~: % R2569
 \begin{lstlisting}[language=bash]
 ls -d dump-avant-*

@@ -90,7 +90,7 @@ Synology et celles des sections 18 à 21 n'ont pas de marqueur. Il faut une plag
 
 ## Angles morts assumés
 
-- `<autre support>` n'est pas contrôlé par `mountpoint` à la restauration : le geste est manuel, et ce peut être un partage ou un sous-dossier.
+- `<autre support>` n'est pas contrôlé par `mountpoint` à la restauration, le texte demande de vérifier le montage : le geste est manuel, et ce peut être un partage ou un sous-dossier.
 - `kesh-backup.sh` ne cherche pas la ligne `-- Dump completed` ; `pipefail` couvre les pannes ordinaires (revue, LOW 8).
 - `README.md` et le site disent encore « faites une sauvegarde complète » avant une mise à jour : texte de l'avis, hors du périmètre.
 
@@ -136,3 +136,4 @@ actuel, Kesh arrêté. **Le script `kesh-backup.sh` a changé** : qui l'emploie 
 - 2026-12-28 : chapitre réécrit, contrôles joués.
 - 2026-12-28 : revue P1 (Opus) 0/2/5/11 ; 77-21 (571ccfcb8) fusionnée ; les 2 HIGH et les 5 MEDIUM corrigés, prémisses lues au script et au
   texte ; LOW corrigés, sauf le 8, angle mort. Passe 2 complète à suivre.
+- 2026-12-28 : revue P2 complète 0/0/2/5 ; les 2 MEDIUM et les 5 LOW corrigés, une phrase chacun, sans étape ajoutée. Passe ciblée à suivre.

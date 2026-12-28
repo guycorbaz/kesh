@@ -8,7 +8,7 @@
 Restaurer remplace les données de l'installation. Sauvegardez donc toujours l'état actuel avant de restaurer. % R1215
 \begin{itemize}
     \item \textbf{Kesh fonctionne}~: téléchargez une sauvegarde complète (\S\ref{sec:backup-ui-keshbackup}). Vérifiez que l'écran n'annonce aucune pièce manquante, puis copiez le fichier hors du serveur.
-    \item \textbf{Kesh ne fonctionne plus}~: copiez la base et le dossier des documents hors du serveur (\S\ref{sec:restaurer-dump}, ou \S\ref{sec:backup-dsm-recovery} sur Synology). Sans aucune copie des deux, ne restaurez pas seul~: demandez de l'aide.
+    \item \textbf{Kesh ne fonctionne plus}~: copiez la base et le dossier des documents hors du serveur (\S\ref{sec:restaurer-dump}). Sur Synology, copiez le dossier de Kesh~; le script de restauration copie la base lui-même (\S\ref{sec:backup-dsm-recovery}). Sans aucune copie des deux, ne restaurez pas seul~: demandez de l'aide.
     \item \textbf{Vous voulez revenir à la version précédente}~: suivez le \S\ref{sec:revenir-version-precedente}.
 \end{itemize}
 \end{keshwarning}
@@ -34,7 +34,7 @@ Kesh fait seul la première ligne du tableau. Les autres sont à votre charge.
     Chaque jour, sans rien faire & Kesh écrit seul une sauvegarde complète sur le disque du serveur. & \S\ref{sec:sauvegarde-automatique} \\
     Chaque jour & Copiez \keshpath{./backup} et \keshpath{.env} hors du serveur. & \S\ref{sec:copie-hors-serveur} \\
     Avant une mise à jour & Une sauvegarde complète, la base et le dossier des documents, copiés hors du serveur. & \S\ref{sec:mise-a-jour} \\
-    Avant une restauration & Les mêmes trois copies, de l'état actuel. & avis en tête \\
+    Avant une restauration & La copie de l'état actuel. & avis en tête \\
     Chaque année & Restaurez une sauvegarde sur une machine d'essai. & \S\ref{sec:test-restauration} \\
     \bottomrule
 \end{tabularx}
@@ -752,7 +752,7 @@ Le dump recrée la base entière, à la date où il a été pris. Les documents 
 
 \keshmiseenoeuvre
 
-Il vous faut le script du \S\ref{sec:script-sauvegarde}, installé tel qu'il y figure~: un ancien modèle ne copiait pas les documents. Ouvrez une session \texttt{root}. Remplacez les dossiers et la date par les vôtres.
+Il vous faut le script du \S\ref{sec:script-sauvegarde}, installé tel qu'il y figure~: un ancien modèle ne copiait pas les documents. Ouvrez une session \texttt{root}, et vérifiez que l'autre support est monté. Remplacez les dossiers et la date par les vôtres.
 
 \begin{keshetapes}
     \item Arrêtez Kesh, et vérifiez qu'il est arrêté~:
@@ -804,7 +804,7 @@ cd /opt/kesh && docker compose stop -t 120 \
     && cp -a <dossier des documents> ./backup .env <autre support>/ \
     && echo 'fichiers copies'
 \end{lstlisting}
-Relancez ensuite la base par \texttt{docker compose up -d mariadb}, attendez une minute, puis passez à l'étape 3. Si elle ne démarre plus, restaurez une sauvegarde complète sur une installation neuve (\S\ref{sec:restauration-machine-neuve}).
+Continuez seulement si « fichiers copies » s'affiche. Relancez alors la base par \texttt{docker compose up -d mariadb}, attendez une minute, puis passez à l'étape 3. Si elle ne démarre plus, restaurez une sauvegarde complète sur une installation neuve (\S\ref{sec:restauration-machine-neuve}).
 
 \keshregles
 
@@ -961,8 +961,9 @@ bash /volume1/docker/kesh/kesh-dump.sh
     \item Si Kesh fonctionne, suivez l'avis en tête de la section. Sinon, copiez le dossier entier, en session \texttt{root}, sous un nom daté~:
 \begin{lstlisting}[language=bash]
 cp -a /volume1/docker/kesh <autre support>/kesh-avant-AAAAMMJJ-HHMM \
-    && echo 'dossier copie'
+    && echo 'dossier copie, sans la base'
 \end{lstlisting}
+    La base n'est pas dans ce dossier~: le script de l'étape 4 la copie avant de la remplacer, et s'arrête s'il échoue.
     \item Restaurez le dossier dans un \textbf{nouveau dossier}~: \emph{Snapshots → Actions → Restaurer}, ou l'\emph{Explorateur de sauvegardes}.
     \item Arrêtez Kesh~:
 \begin{lstlisting}[language=bash]
