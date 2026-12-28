@@ -1038,18 +1038,56 @@
 								data-testid="proposal-notice"
 								data-notice-code={p.notice.code}
 							>
-								{i18nMsg(
-									'reconciliation-labels-notice-supplier-invoice-in-batch',
-									'La facture fournisseur { $invoice } de ce montant figure dans le lot de paiement n° { $batch } en cours sur ce compte. Si cette transaction est le paiement de ce lot, annulez le lot (si son fichier a été téléchargé, un administrateur l’annule en déclarant que son débit figure sur votre relevé) : la facture vous sera alors proposée ici. Sinon, passez la transaction par une écriture manuelle.',
-									{
-										invoice: supplierInvoiceShortLabel({
-											id: p.notice.supplierInvoiceId,
-											internalNumber: p.notice.internalNumber,
-											supplierInvoiceNumber: p.notice.supplierInvoiceNumber,
-										}),
-										batch: p.notice.paymentBatchId,
-									},
-								)}
+								{#if p.notice.code === 'supplier_invoice_in_payment_batch'}
+									{i18nMsg(
+										'reconciliation-labels-notice-supplier-invoice-in-batch',
+										'La facture fournisseur { $invoice } de ce montant figure dans le lot de paiement n° { $batch } en cours sur ce compte. Si cette transaction est le paiement de ce lot, annulez le lot (si son fichier a été téléchargé, un administrateur l’annule en déclarant que son débit figure sur votre relevé) : la facture vous sera alors proposée ici. Sinon, passez la transaction par une écriture manuelle.',
+										{
+											invoice: supplierInvoiceShortLabel({
+												id: p.notice.supplierInvoiceId,
+												internalNumber: p.notice.internalNumber,
+												supplierInvoiceNumber: p.notice.supplierInvoiceNumber,
+											}),
+											batch: p.notice.paymentBatchId,
+										},
+									)}
+								{:else if p.notice.code === 'invoice_designated_by_reference'}
+									<!-- Story 120-1 (#2092) — la référence QR désigne une facture : l'avis dit le fait et
+									     l'état ; les gestes, selon le cas, sont au manuel. Une clé littérale par état. -->
+									{@const invoice = p.notice.invoiceNumber ?? `#${p.notice.invoiceId}`}
+									{#if p.notice.invoiceState === 'paid'}
+										{i18nMsg(
+											'reconciliation-labels-notice-invoice-designated-paid',
+											'Ce paiement porte la référence QR de la facture { $invoice }, déjà payée : Kesh n’a appliqué aucune règle d’affectation. Vérifiez à quoi il correspond et s’il est déjà au journal ; le manuel donne le geste pour chaque cas.',
+											{ invoice },
+										)}
+									{:else if p.notice.invoiceState === 'cancelled'}
+										{i18nMsg(
+											'reconciliation-labels-notice-invoice-designated-cancelled',
+											'Ce paiement porte la référence QR de la facture { $invoice }, annulée : Kesh n’a appliqué aucune règle d’affectation. Vérifiez à quoi il correspond et s’il est déjà au journal ; le manuel donne le geste pour chaque cas.',
+											{ invoice },
+										)}
+									{:else if p.notice.invoiceState === 'draft'}
+										{i18nMsg(
+											'reconciliation-labels-notice-invoice-designated-draft',
+											'Ce paiement porte la référence QR de la facture { $invoice }, qui est un brouillon : Kesh n’a appliqué aucune règle d’affectation. Vérifiez à quoi il correspond ; le manuel donne le geste pour chaque cas.',
+											{ invoice },
+										)}
+									{:else}
+										{i18nMsg(
+											'reconciliation-labels-notice-invoice-designated-open',
+											'Ce paiement porte la référence QR de la facture { $invoice }, encore ouverte : Kesh n’a appliqué aucune règle d’affectation. Vérifiez à quoi il correspond ; le manuel donne le geste pour chaque cas.',
+											{ invoice },
+										)}
+									{/if}
+									<a
+										class="ml-1 text-primary underline"
+										href={`/invoices/${p.notice.invoiceId}`}
+										data-testid="proposal-notice-invoice-link"
+									>
+										{i18nMsg('reconciliation-labels-notice-invoice-designated-link', 'Ouvrir la facture')}
+									</a>
+								{/if}
 							</td>
 						{:else if p.candidates.length === 0}
 							<td colspan="2" class="pr-4 text-text-muted">

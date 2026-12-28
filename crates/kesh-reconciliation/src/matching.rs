@@ -102,7 +102,7 @@ impl MatchableDocument for Invoice {
             tx.end_to_end_id.as_deref(),
             tx.transaction_id.as_deref(),
         );
-        let tx_value = coalesce(tx_ref, tx_eid, tx_tid);
+        let tx_value = reference_lue(tx);
         // Story 115-5 (#1609) : pour une facture émise ailleurs, chaque texte de la
         // transaction se juge à part, le motif libre (`details`) compris.
         let textes = [tx_ref, tx_eid, tx_tid, Some(tx.details.as_str())];
@@ -146,11 +146,7 @@ impl MatchableDocument for Invoice {
 
 impl MatchableDocument for SupplierInvoice {
     fn reference_score(&self, tx: &BankTransaction) -> f64 {
-        let tx_value = coalesce(
-            tx.reference.as_deref(),
-            tx.end_to_end_id.as_deref(),
-            tx.transaction_id.as_deref(),
-        );
+        let tx_value = reference_lue(tx);
         if designe_en_entier(self.payment_reference.as_deref(), tx_value)
             || designe_en_entier(self.supplier_invoice_number.as_deref(), tx_value)
         {
@@ -515,6 +511,20 @@ fn coalesce<'a>(a: Option<&'a str>, b: Option<&'a str>, c: Option<&'a str>) -> &
         .unwrap_or("")
 }
 
+/// La valeur de la transaction où se lit la référence d'une facture : `reference`, à
+/// défaut `end_to_end_id`, à défaut `transaction_id` (un texte fait de blancs ne compte
+/// pas), `""` sans aucun des trois.
+///
+/// Publique depuis la Story 120-1 (#2092) : la facture que désigne une référence QR se
+/// cherche dans la valeur même que lit la notation ([`MatchableDocument`]).
+pub fn reference_lue(tx: &BankTransaction) -> &str {
+    coalesce(
+        tx.reference.as_deref(),
+        tx.end_to_end_id.as_deref(),
+        tx.transaction_id.as_deref(),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -684,6 +694,22 @@ mod tests {
         let proposals = propose_matches(&tx, &[cand(invoice, None)]);
         assert_eq!(proposals.len(), 1);
         assert!((proposals[0].score.reference_score - 1.0).abs() < 1e-10);
+    }
+
+    /// Story 120-1 (AC-2) — la valeur lue : le premier texte non blanc, dans l'ordre
+    /// référence, `end_to_end_id`, `transaction_id`.
+    #[test]
+    fn reference_lue_reads_the_first_non_blank_text() {
+        let mut tx = make_tx(dec!(1), Some("REF"), None);
+        tx.end_to_end_id = Some("E2E".to_string());
+        tx.transaction_id = Some("TID".to_string());
+        assert_eq!(reference_lue(&tx), "REF");
+        tx.reference = Some("  ".to_string());
+        assert_eq!(reference_lue(&tx), "E2E");
+        tx.end_to_end_id = None;
+        assert_eq!(reference_lue(&tx), "TID");
+        tx.transaction_id = None;
+        assert_eq!(reference_lue(&tx), "");
     }
 
     /// AC #34 + L28 — contact substring bidirectionnel.

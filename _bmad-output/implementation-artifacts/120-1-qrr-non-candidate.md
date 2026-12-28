@@ -193,7 +193,7 @@ Cinq modules au sens du code de production : `kesh-reconciliation`, `kesh-db`, `
 
 ## Tâches
 
-- [ ] **T0** Étape 0 : revérifier les lignes citées ; `grep` des tests existants qui acceptent une règle sur un crédit portant une QRR.
+- [x] **T0** Étape 0 : revérifier les lignes citées ; `grep` des tests existants qui acceptent une règle sur un crédit portant une QRR.
 - [ ] **T1** Tests T-a à T-i. Rouges d'abord : T-a, T-b, T-c, le refus de la règle dans T-e, l'avis dans T-i. Témoins, verts dès le départ : T-d, T-f, T-g, T-h, la seconde facture de T-e. (AC 1, 3 à 5, 7, 10, 11)
 - [ ] **T2** `reference_lue`, requête externe, `facture_designee`, `RuleMask`, `ProposalNotice`. (AC 1 à 7)
 - [ ] **T3** Écran, libellé du refus, quatre catalogues, gardes. (AC 8)
@@ -235,13 +235,35 @@ Aucune question ouverte. Q1 (ordre permanent portant l'ancienne référence d'un
 | 2026-12-28 | Validation, passe 2 (ciblée) : 0 CRITICAL, 0 HIGH, 4 MEDIUM, 8 LOW, tous remédiés. **Premier recyclage** : les quatre MEDIUM viennent des textes et parcours de la passe 1. **Variante simple** retenue : l'avis dit le fait et l'état, sans diagnostic ni geste ; les cas vont au manuel, une fois ; un seul compte, le 2030 déjà nommé au manuel, remplace le compte d'attente et l'éclatement. Q1 tranchée par Guy (D6). |
 | 2026-12-28 | Validation, passe 3 (complète) : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 4 LOW, texte seul, tous remédiés. La liste des gestes tient en une ligne par cas ; un règlement déjà saisi qui ne se rattache pas s'annule d'abord. |
 | 2026-12-28 | Validation, passe 4 (ciblée) : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 3 LOW, texte seul, tous remédiés. La première ligne ne vise que **ce virement même** : le règlement d'un autre paiement ne s'annule pas ; le 2030 est « à créer s'il manque » ; ce que jouent T-f à T-i est dit exactement. |
+| 2026-12-28 | Développement, étape 1 (Opus 5.6) : tests, correctif, textes des quatre langues, manuel et guide de l'API écrits ; rien compilé ni exécuté. |
 
 ## Dev Agent Record
 
 ### Agent Model Used
 
+Opus 5.6 (`claude-opus-5-6`).
+
 ### Debug Log References
+
+Aucun : à ce stade, **rien n'a été compilé ni exécuté** (ni Rust, ni Vitest, ni LaTeX), station chargée. Seul `rustfmt` est passé sur les fichiers Rust touchés.
 
 ### Completion Notes List
 
+- T0 : lignes citées exactes. Aucun test existant relevé n'accepte une règle sur un crédit portant une QRR qui désigne une facture non candidate. `la_reference_de_l_original_met_sa_facture_en_tete` ne regarde que les candidates.
+- T1 à T4 sont **écrits** ; leurs cases se cochent quand les tests auront tourné. Les tests sont dans un commit à part, avant le correctif, pour voir le rouge ; les tests unitaires de `reference_lue`, de `rule_mask_for` et du JSON des avis vont avec le correctif, dont ils emploient les types.
+- Écart mineur à la fiche : `facture_designee` rend une petite structure (`FactureDesignee` : identifiant, numéro, état), non l'`Invoice` entière. L'avis et le refus en tirent les mêmes champs.
+- La lecture de `get_proposals` se fait avant la notation, sur une connexion du pool rendue aussitôt ; aucune requête pour un crédit sans QRR.
+- `sitesTotal` est porté de 6687 à 6693 **par calcul** (cinq sites de l'avis, un du refus) : à confirmer par la garde.
+- Le module `rule_mask_tests` est inscrit à la liste close de `crates/kesh-db/tests/lexique_sondes.rs`.
+- À prouver encore : que `REGEXP_REPLACE` et le motif `[\h\v]+` retirent l'espace insécable sur le serveur MariaDB (T-c le joue) ; les mutations ; les captures (T5) ; le gate complet (T6).
+
 ### File List
+
+- `crates/kesh-reconciliation/src/matching.rs`, `crates/kesh-reconciliation/src/lib.rs`
+- `crates/kesh-db/src/repositories/reconciliation.rs`, `crates/kesh-db/tests/lexique_sondes.rs`
+- `crates/kesh-api/src/routes/reconciliation.rs`
+- `crates/kesh-api/tests/reconciliation_e2e.rs`, `crates/kesh-api/tests/reconciliation_carte_credit_e2e.rs`
+- `crates/kesh-i18n/locales/{fr,de,en,it}-CH/messages.ftl`
+- `frontend/src/lib/features/reconciliation/` : `ReconciliationProposals.svelte`, `ReconciliationProposals.test.ts`, `failed-proposal-label.ts`, `failed-proposal-label.test.ts`, `reconciliation.types.ts`
+- `frontend/src/lib/shared/i18n-keys.test.ts`
+- `docs/manual/fr/chapitres/utilisateur/reconciliation-bancaire.tex`, `docs/manual/fr/chapitres/utilisateur/faq-et-depannage-utilisateur.tex`, `docs/api-external.md`
