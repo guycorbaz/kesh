@@ -32,8 +32,14 @@
 //!    après l'attente d'une contre-passation, d'une modification ou d'un
 //!    rattachement concurrent de ces écritures, que l'étape 4.4 de
 //!    `link_entry_in_tx` voit donc (revue P1 de la 38-11c2, H1) ; relecture des
-//!    réglages du prestataire sous les verrous, puis un **point de
-//!    sauvegarde par proposition** ; chaque proposition **rejuge** son
+//!    réglages du prestataire sous les verrous nommés — une lecture
+//!    **ordinaire** : ces verrous ne couvrent pas `PUT /bank-accounts/{id}`, et
+//!    un changement concurrent du compte de frais n'est pas sérialisé (la garde
+//!    `PROVIDER_ACCOUNT_IN_USE` protège, elle, le libellé et le compte lié). Une
+//!    proposition `fee` compare le compte de frais relu à celui de la revue
+//!    (`provider_settings_changed`) ; un `card_group` écrit au compte de frais
+//!    relu, sans comparaison, rejugé actif, imputable et de charge ; puis un
+//!    **point de sauvegarde par proposition** ; chaque proposition **rejuge** son
 //!    classement sous les verrous (sinon `failed[]`
 //!    [`PROVIDER_PROPOSAL_STALE`]) et écrit. Commit, verrous rendus.
 //! 3. Le gestionnaire du prestataire enveloppe la tentative dans
