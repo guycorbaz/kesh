@@ -2054,7 +2054,7 @@ const ATTENDU = {
 	// lu par la Consultation ; relevé par la garde (« expected 6641 to be 6638 ») = **6641** sur sa branche, **6687** ici.
 	// Story 120-4b : + 11. La fiche d'une écriture, + 5 (titre et titre sans numéro, identifiant invalide, échec de
 	// lecture, ligne des sommes ; #2224, #2231) ; la société non lue aux écritures, à la fiche d'une écriture et au plan
-	// comptable, + 6 (trois avis, trois *Réessayer* ; #2134). **6698** par le calcul, à confirmer par le relevé de la garde.
+	// comptable, + 6 (trois avis, trois *Réessayer* ; #2134). **6698**, confirmé par la garde.
 	sitesTotal: 6698,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
