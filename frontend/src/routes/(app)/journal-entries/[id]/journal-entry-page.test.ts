@@ -9,7 +9,7 @@
 // ⚠️ `i18nMsg` rend le repli : les assertions portent sur le texte français.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor, fireEvent, cleanup } from '@testing-library/svelte';
+import { render, screen, waitFor, fireEvent, cleanup, within } from '@testing-library/svelte';
 import { authState } from '$lib/app/stores/auth.svelte';
 import type {
 	EditPermission,
@@ -1965,4 +1965,96 @@ describe('fiche d’écriture — libellés traduits (114-6, #1778)', () => {
 		await waitFor(() => expect(screen.getByText("Erreur de chargement de l'écriture")).toBeTruthy());
 		expect(keysAsked.has('journal-entry-detail-load-error')).toBe(true);
 	});
+});
+
+// #1848 — *Contre-passer* et *Supprimer* se confirment dans la fenêtre commune (`Dialog`).
+describe('fiche d’écriture — les deux fenêtres de confirmation (#1848)', () => {
+	const FENETRES = [
+		{
+			nom: 'Contre-passer',
+			bouton: 'reverse-entry',
+			confirmer: 'reverse-entry-confirm',
+			titre: 'Contre-passer cette écriture ?'
+		},
+		{
+			nom: 'Supprimer',
+			bouton: 'delete-entry',
+			confirmer: 'delete-entry-confirm',
+			titre: "Supprimer l'écriture n° 12 ?"
+		}
+	];
+	const fenetre = () => screen.queryByRole('dialog');
+
+	async function ouvrir(f: (typeof FENETRES)[number]) {
+		await renderEntry(entry());
+		const bouton = screen.getByTestId(f.bouton);
+		// `fireEvent.click` ne donne pas le focus : sans ce geste, il n'y aurait rien à rendre.
+		bouton.focus();
+		await fireEvent.click(bouton);
+		// Le nom accessible de la fenêtre est son titre.
+		const dialogue = await screen.findByRole('dialog', { name: f.titre });
+		await waitFor(() => expect(dialogue.contains(document.activeElement)).toBe(true));
+		return { bouton, dialogue };
+	}
+
+	/** Un clic sur le fond : `pointerdown` hors du contenu, jugé 10 ms plus tard (bits-ui). */
+	async function cliquerACote() {
+		const fond = document.querySelector('[data-slot="dialog-overlay"]') ?? document.body;
+		await new Promise((r) => setTimeout(r, 20));
+		await fireEvent.pointerDown(fond, { button: 0, pointerType: 'mouse', clientX: 400, clientY: 400 });
+		await fireEvent.pointerUp(fond, { button: 0, pointerType: 'mouse', clientX: 400, clientY: 400 });
+	}
+
+	async function serveur() {
+		const { deleteJournalEntry } = await import('$lib/features/journal-entries/journal-entries.api');
+		return { effacer: vi.mocked(deleteJournalEntry), contrePasser: reverseTodayMock };
+	}
+
+	const FERMETURES: [string, (d: HTMLElement) => Promise<unknown>][] = [
+		['Échap', (d) => fireEvent.keyDown(d, { key: 'Escape' })],
+		['la croix', (d) => fireEvent.click(within(d).getByRole('button', { name: 'Fermer' }))],
+		['un clic à côté', () => cliquerACote()]
+	];
+
+	for (const f of FENETRES) {
+		it.each(FERMETURES)(`« ${f.nom} » : %s ferme sans rien envoyer, et le focus revient au bouton`, async (_n, fermer) => {
+			const { effacer, contrePasser } = await serveur();
+			effacer.mockClear();
+			contrePasser.mockClear();
+			const { bouton, dialogue } = await ouvrir(f);
+			await fermer(dialogue);
+			await waitFor(() => expect(fenetre()).toBeNull());
+			await waitFor(() => expect(document.activeElement).toBe(bouton));
+			expect(effacer).not.toHaveBeenCalled();
+			expect(contrePasser).not.toHaveBeenCalled();
+			// Rouverte : l'état dérivé a bien été remis.
+			await fireEvent.click(bouton);
+			expect(await screen.findByRole('dialog', { name: f.titre })).toBeTruthy();
+		});
+
+		// Mutation : retirer les deux `…Behavior` ou `showCloseButton`. Le témoin (hors envoi, chacun ferme) est
+		// le cas précédent.
+		it(`« ${f.nom} » pendant l'envoi : ni Échap ni un clic à côté ne ferment, et la croix n'est plus là`, async () => {
+			const { effacer, contrePasser } = await serveur();
+			let finir: () => void = () => {};
+			const enVol = new Promise<void>((r) => (finir = r));
+			effacer.mockReturnValueOnce(enVol as never);
+			contrePasser.mockReturnValueOnce(enVol.then(() => ({ id: 99 })));
+			const { dialogue } = await ouvrir(f);
+			const confirmer = screen.getByTestId(f.confirmer) as HTMLButtonElement;
+			await fireEvent.click(confirmer);
+			await waitFor(() => expect(confirmer.disabled).toBe(true));
+			expect(within(dialogue).queryByRole('button', { name: 'Fermer' })).toBeNull();
+			await fireEvent.keyDown(dialogue, { key: 'Escape' });
+			await cliquerACote();
+			await new Promise((r) => setTimeout(r, 50));
+			expect(fenetre()).toBe(dialogue);
+			finir();
+			await waitFor(() => expect(fenetre()).toBeNull());
+			// Le simulacre rendu une seule fois l'a été ici, non dans un test suivant.
+			expect(f.nom === 'Supprimer' ? effacer : contrePasser).toHaveBeenCalled();
+			effacer.mockReset();
+			contrePasser.mockReset();
+		});
+	}
 });
