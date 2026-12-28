@@ -129,8 +129,9 @@ impl From<&CreateInvoiceLineRequest> for DemandeLigne {
 /// L'original que porte la demande : `None` sans `external`.
 ///
 /// # Errors
-/// [`AppError::Validation`] (`400`) : un champ hors de sa règle, manquant ou
-/// inconnu.
+/// [`AppError::InvoiceExternalNumberInvalid`] (`400`) : le numéro hors de sa règle.
+/// [`AppError::Validation`] (`400`) : un autre champ hors de la sienne, un champ
+/// manquant ou inconnu.
 pub(super) fn lire(req: &CreateInvoiceRequest) -> Result<Option<ExternalOriginal>, AppError> {
     let Some(recu) = &req.external else {
         return Ok(None);
@@ -154,9 +155,27 @@ pub(super) fn lire(req: &CreateInvoiceRequest) -> Result<Option<ExternalOriginal
             .chars()
             .any(|c| is_hidden_in_line(c) || (c.is_numeric() && !c.is_ascii_digit()))
     {
-        return Err(AppError::Validation(t(
+        return Err(AppError::InvoiceExternalNumberInvalid(t(
             "error-invoice-external-number",
             "Le « Numéro de la facture » d’une facture émise ailleurs compte de 1 à 64 caractères, sans caractère de contrôle ni caractère invisible ; ses chiffres s’écrivent de 0 à 9.",
+        )));
+    }
+    // Un rappel de la facture porte son numéro dans une QR-facture de Kesh. Le numéro
+    // d'une facture validée ne se corrige plus : le signe se refuse ici.
+    if let Some(c) = kesh_qrbill::first_qr_refused_char(&number) {
+        let (signe, point) = (
+            c.escape_debug().to_string(),
+            format!("U+{:04X}", u32::from(c)),
+        );
+        let mut args = FluentArgs::new();
+        args.set("char", signe.clone());
+        args.set("point", point.clone());
+        return Err(AppError::InvoiceExternalNumberInvalid(t_args(
+            "error-invoice-external-number-sign",
+            &format!(
+                "Le « Numéro de la facture » contient un signe que la QR-facture refuse : « {signe} » ({point}). Remplacez-le par un signe ordinaire."
+            ),
+            &args,
         )));
     }
     if e.vat_total < Decimal::ZERO
@@ -243,6 +262,45 @@ mod tests {
             e,
             "4ef8c77647f11714b18e170cd3c28d275f8a7f01c87ef79c6c125a6bff7f64da"
         );
+    }
+
+    fn lire_le_numero(numero: &str) -> Result<String, AppError> {
+        let req: CreateInvoiceRequest = serde_json::from_value(json!({
+            "contactId": 7,
+            "date": "2026-02-10",
+            "external": { "number": numero, "totalInclVat": "108.10", "vatTotal": "8.10" },
+            "lines": [{ "description": "Conseil", "quantity": "1", "unitPrice": "100.00", "vatRate": "8.10" }],
+        }))
+        .unwrap();
+        lire(&req).map(|e| e.unwrap().number)
+    }
+
+    /// Un rappel de la facture porte son numéro dans une QR-facture de Kesh : un signe
+    /// qu'elle refuse bloquerait chaque rappel, une fois la facture validée.
+    #[test]
+    fn un_signe_refuse_par_la_qr_facture_est_nomme() {
+        for (numero, signe) in [
+            ("2026\u{2192}014", "« \u{2192} » (U+2192)"),
+            ("RE\u{2026}118", "« \u{2026} » (U+2026)"),
+            ("\u{2116} 2503417", "« \u{2116} » (U+2116)"),
+        ] {
+            match lire_le_numero(numero) {
+                Err(AppError::InvoiceExternalNumberInvalid(m)) => {
+                    assert!(m.contains(signe), "{m}")
+                }
+                autre => panic!("{numero} : {autre:?}"),
+            }
+        }
+        for numero in [
+            "2026-014",
+            // Un tiret long est admis : le code QR porte un trait d'union (v0.31.0).
+            "2026\u{2013}014",
+            "RE-20250304002-Muster-Söhne-Lampe",
+            "RE-20250304002-Muster-So\u{308}hne-Lampe",
+            "Œuvre/2026_118",
+        ] {
+            assert_eq!(lire_le_numero(numero).unwrap(), propre(numero));
+        }
     }
 
     #[test]

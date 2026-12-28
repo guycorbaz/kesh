@@ -74,6 +74,10 @@
 		open = true;
 	}
 
+	function sendingText(): string {
+		return i18nMsg('invoices-external-sending-pdf', 'Envoi du PDF…');
+	}
+
 	function onFileChosen(e: Event): void {
 		const input = e.currentTarget as HTMLInputElement;
 		const chosen = input.files?.[0];
@@ -116,7 +120,7 @@
 			await refused(err);
 		} finally {
 			sending = false;
-			// Le bouton désactivé pendant l'envoi, ou retiré, a perdu le focus.
+			// Un bouton retiré, ou désactivé faute de fichier, a perdu le focus.
 			await tick();
 			if (open) (stale ? closeButton : file ? confirmButton : chooseButton)?.focus();
 		}
@@ -253,6 +257,7 @@
 				</span>
 			</div>
 		{/if}
+		<p class="sr-only" role="status" data-testid="original-pdf-sending-status">{sending ? sendingText() : ''}</p>
 		{#if error}
 			<p class="wrap-anywhere text-sm text-destructive" role="alert" data-testid="original-pdf-error">{error}</p>
 		{/if}
@@ -261,10 +266,20 @@
 				{stale ? i18nMsg('common-close', 'Fermer') : i18nMsg('common-cancel', 'Annuler')}
 			</Button>
 			{#if !stale}
-				<Button bind:ref={confirmButton} disabled={sending || file === null} onclick={confirm} data-testid="original-pdf-confirm">
-					{target.gesture === 'replace'
-						? i18nMsg('invoices-original-pdf-confirm-replace', 'Remplacer')
-						: i18nMsg('invoices-original-pdf-confirm-attach', 'Joindre')}
+				<!-- `aria-disabled` pendant l'envoi : désactivé, le bouton perdrait le focus ; `confirm` s'en garde. -->
+				<Button
+					bind:ref={confirmButton}
+					disabled={file === null}
+					aria-disabled={sending}
+					class="aria-disabled:opacity-50"
+					onclick={confirm}
+					data-testid="original-pdf-confirm"
+				>
+					{sending
+						? sendingText()
+						: target.gesture === 'replace'
+							? i18nMsg('invoices-original-pdf-confirm-replace', 'Remplacer')
+							: i18nMsg('invoices-original-pdf-confirm-attach', 'Joindre')}
 				</Button>
 			{/if}
 		</Dialog.Footer>

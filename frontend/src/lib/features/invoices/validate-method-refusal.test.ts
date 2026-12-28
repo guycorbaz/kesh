@@ -26,7 +26,7 @@ describe('activity_missing (AC-8)', () => {
 		const r = refusDeMethodeALaValidation(refus(ACTIVITE), true)!;
 		expect(r.texte).toContain('« TVA »');
 		expect(r.texte).toContain('Paramètres → Codes TVA');
-		expect(r.texte).toContain('ou choisissez un code d’activité');
+		expect(r.texte).toContain('Choisissez sur la ligne un code d’activité');
 		const liens = r.segments.filter((s) => s.href).map((s) => [s.texte, s.href]);
 		expect(liens).toEqual([
 			['Paramètres', '/settings'],
@@ -35,9 +35,9 @@ describe('activity_missing (AC-8)', () => {
 		expect(r.segments.map((s) => s.texte).join('')).toBe(r.texte);
 	});
 
-	it('Comptable : « Demandez à l’administrateur… », le code nommé, aucun lien (M10)', () => {
+	it('Comptable : choisir un autre code, ou le demander à l’administrateur, le code nommé, aucun lien (M10)', () => {
 		const r = refusDeMethodeALaValidation(refus(ACTIVITE), false)!;
-		expect(r.texte).toBe('Demandez à l’administrateur de donner une activité au code « TVA ».');
+		expect(r.texte).toBe('Le code TVA « TVA » n’a pas d’activité. Choisissez sur la ligne un code d’activité ; s’il manque, demandez à l’administrateur de le créer.');
 		expect(r.segments.some((s) => s.href)).toBe(false);
 	});
 

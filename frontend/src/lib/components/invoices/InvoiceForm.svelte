@@ -389,8 +389,16 @@
 	let lostExternal = $state.raw<{ payload: CreateInvoiceRequest; pdf: File | null } | null>(null);
 	let externalPhase = $state<'creating' | 'sending-pdf' | null>(null);
 	/** Le refus du serveur qui vise le bloc, tant que le bandeau porte son message. */
-	let externalRefusal = $state<{ message: string; field: ExternalField; takenBy: number | null } | null>(null);
+	let externalRefusal = $state<{ message: string; field: ExternalField; number: string; takenBy: number | null } | null>(null);
 	const shownRefusal = $derived(externalRefusal?.message === errorMsg ? externalRefusal : null);
+	/** Sous le champ du numéro, tant que le numéro refusé y est. */
+	const numberRefusal = $derived(
+		shownRefusal?.field === 'number' && shownRefusal.number === externalEntry.number ? shownRefusal.message : undefined,
+	);
+	/** Un envoi du bloc : le bouton garde alors le curseur, `aria-disabled` au lieu de `disabled`. */
+	const sendsExternal = $derived(!invoice && externalChecked);
+	let fieldsEl = $state<HTMLElement | null>(null);
+	let submitButton = $state<HTMLElement | null>(null);
 	let productPickerOpen = $state(false);
 	let conflictOpen = $state(false);
 	let reloading = $state(false);
@@ -1367,6 +1375,8 @@
 	async function sendExternal(sent: { payload: CreateInvoiceRequest; pdf: File | null }) {
 		submitting = true;
 		errorMsg = '';
+		// La saisie se fige : le curseur qui s'y trouve se perdrait.
+		if (fieldsEl?.contains(document.activeElement)) submitButton?.focus();
 		externalPhase = 'creating';
 		let saved: InvoiceResponse;
 		try {
@@ -1406,7 +1416,7 @@
 			notifySuccess(i18nMsg('invoices-external-created', 'Facture créée'));
 		}
 		// Parti pendant l'envoi, l'utilisateur n'est pas ramené ici.
-		if (!destroyed) goto(`/invoices/${saved.id}`);
+		if (!destroyed) goto(`/invoices/${saved.id}`, { state: { focusTitle: true } });
 	}
 
 	/** Joint le PDF d'origine ; `false` s'il n'est pas joint, ce que dit alors une notification. */
@@ -1446,7 +1456,12 @@
 		}
 		errorMsg = mismatchTextWhileEntering(err.code, err.details) ?? err.message;
 		const takenBy = err.details?.invoiceId;
-		externalRefusal = { message: errorMsg, field, takenBy: typeof takenBy === 'number' ? takenBy : null };
+		externalRefusal = {
+			message: errorMsg,
+			field,
+			number: externalEntry.number,
+			takenBy: typeof takenBy === 'number' ? takenBy : null,
+		};
 		focusExternalField(field);
 	}
 
@@ -1602,10 +1617,14 @@
 		</div>
 	{/if}
 
+	<!-- L'étape de l'envoi, dite une fois chacune ; hors du `fieldset`, qui se fige. -->
+	<p class="sr-only" role="status" data-testid="invoice-form-sending-status">{externalPhase === null ? '' : submitLabel}</p>
+
 	<!-- Story 75-2 (D2) — UN `<fieldset disabled>` enveloppe les champs et les lignes : figé après une
 	     issue inconnue, sans rien vider (comme `JournalEntryForm`). L'avis, son bouton de reprise et
 	     « Annuler » sont hors du fieldset, donc actifs. Atténué : un champ inactif doit en avoir l'air. -->
 	<fieldset
+		bind:this={fieldsEl}
 		class="m-0 min-w-0 space-y-6 border-0 p-0 disabled:opacity-60"
 		disabled={unknownOutcome || externalPhase !== null}
 		data-testid="invoice-fields"
@@ -1626,7 +1645,7 @@
 				{externalTitle()}
 			</label>
 			{#if externalChecked}
-				<ExternalInvoiceFields bind:entry={externalEntry} invalid={invalidExternalField} onChecking={trackInflight} />
+				<ExternalInvoiceFields bind:entry={externalEntry} invalid={invalidExternalField} {numberRefusal} onChecking={trackInflight} />
 			{/if}
 		</div>
 	{/if}
@@ -2171,7 +2190,10 @@
 		{#if !unknownOutcome}
 		<Button data-testid="create-invoice-button"
 			type="submit"
-			disabled={submitting || created || conflictOpen || loadingSettings || (invoiceSettings && !invoiceSettings.defaultReceivableAccountId) || (invoiceSettings && !invoiceSettings.defaultRevenueAccountId) || invalidRevenueAccountLines.length > 0 || !accountsLoaded}
+			bind:ref={submitButton}
+			aria-disabled={sendsExternal && (submitting || created)}
+			class="aria-disabled:opacity-50"
+			disabled={(!sendsExternal && (submitting || created)) || conflictOpen || loadingSettings || (invoiceSettings && !invoiceSettings.defaultReceivableAccountId) || (invoiceSettings && !invoiceSettings.defaultRevenueAccountId) || invalidRevenueAccountLines.length > 0 || !accountsLoaded}
 			title={loadingSettings ? i18nMsg('common-loading', 'Chargement...') : (invoiceSettings && (!invoiceSettings.defaultReceivableAccountId || !invoiceSettings.defaultRevenueAccountId) ? i18nMsg('invoice-settings-required', "Configurez d'abord les comptes de facturation dans Administration → Facturation") : (invalidRevenueAccountLines.length > 0 ? invalidLinesMessage : undefined))}
 		>
 			{submitLabel}

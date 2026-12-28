@@ -187,4 +187,4 @@ corrigée après dévalidation dit que son original manque, et ne part pas par e
   seulement) ; LOW 4 laissé, conforme ; LOW 12, les captures, au lot E2E.
 - **2026-12-27, revue de code P2 ciblée** — 0/0/0/3, trois LOW de texte repris. Boucle de revue terminée.
 - **2026-12-27** — catalogues, build, E2E touchées et captures verts, à `a1d2f07ed`. Statut `review`.
-- **2026-12-28** — gates de fin d'epic verts à `abe01953f`, hors `s2302` (test de durée, rouge aussi sur la 0.30.0) et les sept de la KF-029 ; détail à la fiche 115-6. Statut `done`.
+- **2026-12-28** — gates de fin d'epic verts à `abe01953f`, hors `s2302` (test de durée, rouge aussi sur la 0.30.0) et les sept de la KF-029 ; détail à la fiche 115-6. Statut `done`. *(Annoté le 2026-12-28 : `abe01953f` n'est pas au dépôt publié ; le code de la tête publiée `3da59808f` lui est identique.)*

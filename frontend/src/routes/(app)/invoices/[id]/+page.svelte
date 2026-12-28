@@ -3,7 +3,7 @@
 	import { Button } from '$lib/components/ui/button';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import { Notice } from '$lib/components/ui/notice';
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import {
@@ -662,6 +662,12 @@
 			if (isApiError(err)) errorMsg = err.message;
 		} finally {
 			loading = false;
+		}
+		// Le formulaire vient d'enregistrer : le bouton qui portait le curseur n'est plus là.
+		// Un curseur déjà posé ailleurs entre-temps y reste.
+		if (page.state?.focusTitle) {
+			await tick();
+			if (document.activeElement === document.body) titleEl?.focus();
 		}
 		// Story 21-6c : historique des rappels (après getInvoice, échec toléré).
 		if (invoice) await loadReminderHistory();
@@ -2057,7 +2063,7 @@
 			</p>
 		</div>
 
-		{#if invoice.status === 'draft' && originalPdf?.canDownload && !pdfGone}
+		{#if canManage && invoice.status === 'draft' && originalPdf?.canDownload && !pdfGone}
 			<p class="text-sm text-text-muted" data-testid="invoice-original-pdf-draft-note">
 				{invoice.external
 					? i18nMsg(
@@ -2120,7 +2126,7 @@
 					{:else}
 						<div class="text-text-muted">{i18nMsg('invoices-original-pdf-label', 'PDF d’origine')}</div>
 						<div data-testid="invoice-original-pdf-missing">
-							{invoice.status === 'draft' && !invoice.external
+							{canManage && invoice.status === 'draft' && !invoice.external
 								? i18nMsg(
 										'invoices-original-pdf-missing-draft',
 										'Original manquant : joignez-le après la validation.',

@@ -811,6 +811,12 @@ pub enum AppError {
     InvoiceOriginalPdfMissing,
 
     // --- Story 115-3b (#1609) — créer une facture émise ailleurs ---
+    /// Le numéro donné est hors de sa règle : longueur, caractère invisible, chiffre
+    /// autre que 0 à 9, signe refusé par la QR-facture (400). Porte la phrase montrée,
+    /// que l'écran place sous le champ du numéro.
+    #[error("{0}")]
+    InvoiceExternalNumberInvalid(String),
+
     /// Le numéro donné est celui d'une facture de Kesh, ou d'une autre demande
     /// (409). La même demande n'y arrive pas : elle rend sa facture, `200`.
     #[error("numéro déjà pris par la facture {invoice_id}")]
@@ -3283,7 +3289,7 @@ pub(crate) fn vat_document_refusal(
                 t_args(
                     "error-vat-line-code-without-activity",
                     &format!(
-                        "Ligne {line} : le code TVA « {vat_code} » est une vente imposable sans activité ; au taux de la dette fiscale nette ou au taux forfaitaire, une vente imposable se comptabilise par le code de son activité. Un administrateur donne une activité à ce code dans Paramètres → Codes TVA, ou choisissez un code d’activité."
+                        "Ligne {line} : le code TVA « {vat_code} » est une vente imposable sans activité ; au taux de la dette fiscale nette ou au taux forfaitaire, une vente imposable se comptabilise par le code de son activité. Choisissez un code d’activité ; s’il manque, un administrateur le crée dans Paramètres → Codes TVA."
                     ),
                     &args,
                 ),
@@ -6473,6 +6479,11 @@ impl IntoResponse for AppError {
                 ),
             ),
             // Story 115-3b (#1609) — une facture émise ailleurs.
+            AppError::InvoiceExternalNumberInvalid(message) => build_response(
+                StatusCode::BAD_REQUEST,
+                "INVOICE_EXTERNAL_NUMBER_INVALID",
+                &message,
+            ),
             AppError::InvoiceExternalNumberTaken { invoice_id } => {
                 let body = serde_json::json!({
                     "error": {

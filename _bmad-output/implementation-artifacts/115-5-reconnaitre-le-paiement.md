@@ -192,4 +192,4 @@ garde l'ancienne règle.
   une facture ne prend plus la note d'une autre de la même année, sauf si ce qui précède compte déjà neuf chiffres (date et séquence). La virgule ne lie qu'un chiffre. Passe ciblée à suivre.
 - **2026-12-27** — revue de code P4 ciblée, à la lecture : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 3 LOW, repris en texte seul. Boucle de revue terminée.
 - **2026-12-27** — compilée et testée ; un test ajouté après les mutations.
-- **2026-12-28** — gates de fin d'epic verts à `abe01953f`, hors `s2302` (test de durée, rouge aussi sur la 0.30.0) et les sept de la KF-029 ; détail à la fiche 115-6. Statut `done`.
+- **2026-12-28** — gates de fin d'epic verts à `abe01953f`, hors `s2302` (test de durée, rouge aussi sur la 0.30.0) et les sept de la KF-029 ; détail à la fiche 115-6. Statut `done`. *(Annoté le 2026-12-28 : `abe01953f` n'est pas au dépôt publié ; le code de la tête publiée `3da59808f` lui est identique.)*

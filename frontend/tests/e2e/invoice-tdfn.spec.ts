@@ -460,7 +460,7 @@ test('(f) refus « code sans activité » : Administrateur avec les liens, Compt
 	await liens.nth(1).click();
 	await expect(page).toHaveURL(/\/settings\/vat-codes$/);
 
-	// Comptable : « Demandez à l'administrateur… », aucun lien dans le dialogue.
+	// Comptable : choisir un autre code, ou le demander à l'administrateur ; aucun lien dans le dialogue.
 	await clearAuthStorage(page);
 	await login(page, comptable, 'MotDePasse12345');
 	await page.route(`**/api/v1/invoices/${id}/validate`, (route) => route.fulfill(refusActivite(code)));
@@ -468,7 +468,9 @@ test('(f) refus « code sans activité » : Administrateur avec les liens, Compt
 	await page.getByTestId('invoice-validate-button').click();
 	await page.getByTestId('invoice-validate-confirm').click();
 	const erreurC = page.getByTestId('invoice-validate-error');
-	await expect(erreurC).toHaveText(`Demandez à l’administrateur de donner une activité au code « ${code} ».`);
+	await expect(erreurC).toHaveText(
+		`Le code TVA « ${code} » n’a pas d’activité. Choisissez sur la ligne un code d’activité ; s’il manque, demandez à l’administrateur de le créer.`,
+	);
 	await expect(page.getByTestId('invoice-validate-dialog').locator('a')).toHaveCount(0);
 	await page.getByTestId('invoice-validate-dialog').screenshot({ path: capturePath(testInfo, '09-refus-activite-comptable') });
 });

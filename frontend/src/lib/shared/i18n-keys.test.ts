@@ -2073,7 +2073,8 @@ const ATTENDU = {
 	// Story 80-7 (recto verso des loyers) : **6234 → 6237** (+3 : la case, son indication, le texte d'étape), relevé par la garde (« expected 6237 to be 6234 »).
 	// Réunion des loyers (Epics 80 et 116) et de la v0.32.0 (2026-12-28) : les deux côtés gardés ;
 	// 6684 + (6234 − 5838) = **7080**, vérifié par la garde ; avec la 80-7, **7083**.
-	sitesTotal: 7083,
+	// Lot de corrections de l'Epic 115 : + 3, comme sur la branche de la 0.32.0 (6684 → 6687) ; **7086**, vérifié par la garde.
+	sitesTotal: 7086,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée

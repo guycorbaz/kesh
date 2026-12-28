@@ -44,7 +44,7 @@ function cheminDesCodes(): string {
 function phraseAdministrateur(code: string, path: string): string {
 	return i18nMsg(
 		'invoices-validate-activity-missing-admin',
-		'Le code TVA « { $code } » n’a pas d’activité, que la méthode de l’année exige pour une vente imposable : donnez-lui une activité dans { $path }, ou choisissez un code d’activité.',
+		'Le code TVA « { $code } » n’a pas d’activité, que la méthode de l’année exige pour une vente imposable. Choisissez sur la ligne un code d’activité ; au besoin, créez-le dans { $path }.',
 		{ code, path },
 	);
 }
@@ -80,7 +80,7 @@ export function refusDeMethodeALaValidation(err: RefusDeValidation, estAdmin: bo
 		if (estAdmin) return { texte: phraseAdministrateur(code, cheminDesCodes()), segments: enMorceaux(code) };
 		const texte = i18nMsg(
 			'invoices-validate-activity-missing-other',
-			'Demandez à l’administrateur de donner une activité au code « { $code } ».',
+			'Le code TVA « { $code } » n’a pas d’activité. Choisissez sur la ligne un code d’activité ; s’il manque, demandez à l’administrateur de le créer.',
 			{ code },
 		);
 		return { texte, segments: [{ texte }] };

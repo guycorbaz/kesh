@@ -8,8 +8,9 @@ import type { InvoiceResponse } from "$lib/features/invoices/invoices.types";
 
 vi.mock("$app/environment", () => ({ browser: true }));
 vi.mock("$app/navigation", () => ({ goto: vi.fn() }));
+const pageState = vi.hoisted(() => ({ state: {} as { focusTitle?: boolean } }));
 vi.mock("$app/state", () => ({
-  page: { params: { id: "5" }, url: new URL("http://localhost/invoices/5") },
+  page: { params: { id: "5" }, url: new URL("http://localhost/invoices/5"), get state() { return pageState.state; } },
 }));
 const CATALOGUE: Record<string, string> = {};
 vi.mock("$lib/shared/utils/i18n.svelte", () => ({
@@ -220,6 +221,20 @@ describe("les états", () => {
     expect(b.getByTestId("invoice-download-pdf")).toBeTruthy();
   });
 
+  // Relecture de #2311, LOW 6 (mutations : le même texte à tous ; la note du brouillon à tous).
+  it("Consultation : l'original manquant se lit, sans invitation à le joindre", async () => {
+    auth.currentUser.role = "Consultation";
+    for (const p of [ext, { ...ext, status: "draft" }, { ...ext, status: "draft", external: ORIGINAL }] as const) {
+      const r = await fiche(p);
+      expect(vu(r, "invoice-original-pdf-missing")).toBe("Original manquant");
+      expect(gestes(r)).toEqual([]);
+      cleanup();
+    }
+    const b = await fiche({ ...f, ...ext, status: "draft", external: ORIGINAL });
+    expect(b.getByTestId("invoice-original-pdf-joined-at")).toBeTruthy();
+    expect(b.queryByTestId("invoice-original-pdf-draft-note")).toBeNull();
+  });
+
   it("original manquant : l'envoi est désactivé, sa raison lisible (mutation : condition retirée)", async () => {
     const r = await fiche(ext);
     expect(actif(r, "send-email-button")).toBe(false);
@@ -350,7 +365,12 @@ describe("joindre et remplacer", () => {
     const bouton = r.getByTestId("original-pdf-confirm");
     bouton.click();
     bouton.click();
-    await waitFor(() => expect(actif(r, "original-pdf-confirm")).toBe(false));
+    // LOW 7 : l'envoi se dit, et le bouton garde le curseur (mutations : bouton désactivé ; annonce retirée).
+    await waitFor(() => expect(r.getByTestId("original-pdf-confirm").getAttribute("aria-disabled")).toBe("true"));
+    expect(actif(r, "original-pdf-confirm")).toBe(true);
+    expect(vu(r, "original-pdf-confirm")).toBe("Envoi du PDF…");
+    expect(vu(r, "original-pdf-sending-status")).toBe("Envoi du PDF…");
+    expect(r.getByTestId("original-pdf-sending-status").getAttribute("role")).toBe("status");
     expect(attachMock).toHaveBeenCalledTimes(1);
     await fireEvent.keyDown(document, { key: "Escape" });
     await new Promise((ok) => setTimeout(ok, 20));
@@ -477,6 +497,21 @@ describe("refus et réponse perdue", () => {
     expect(getInvoiceMock.mock.calls.length).toBe(lectures + 1);
     expect(actif(r, "original-pdf-confirm")).toBe(true);
     expect(r.getByTestId("invoice-detail")).toBeTruthy();
+  });
+});
+
+describe("le curseur, au retour d'un enregistrement (relecture de #2311, LOW 7)", () => {
+  afterEach(() => {
+    pageState.state = {};
+  });
+  it("va au titre quand le formulaire le demande, et seulement alors (mutations : jamais ; toujours)", async () => {
+    await fiche({});
+    await new Promise((ok) => setTimeout(ok, 20));
+    expect(document.activeElement?.tagName).not.toBe("H1");
+    cleanup();
+    pageState.state = { focusTitle: true };
+    await fiche({});
+    await waitFor(() => expect(document.activeElement?.tagName).toBe("H1"));
   });
 });
 

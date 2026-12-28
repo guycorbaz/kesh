@@ -18,6 +18,7 @@
 		referenceLabel,
 		roundingLabel,
 		roundingRuleLabel,
+		tooLongText,
 		totalLabel,
 		vatLabel,
 		type ExternalEntry,
@@ -29,10 +30,12 @@
 		entry: ExternalEntry;
 		/** Le champ que nomme le bandeau d'erreur du formulaire. */
 		invalid: ExternalField | null;
+		/** Le refus du serveur qui vise le numéro, tant que ce numéro est à l'écran. */
+		numberRefusal?: string;
 		/** Reçoit le contrôle du fichier choisi : l'envoi attend sa fin. */
 		onChecking: (check: Promise<void>) => void;
 	}
-	let { entry = $bindable(), invalid, onChecking }: Props = $props();
+	let { entry = $bindable(), invalid, numberRefusal, onChecking }: Props = $props();
 
 	let fileInput = $state<HTMLInputElement | null>(null);
 	/** Le dernier fichier choisi : la réponse tardive d'un contrôle précédent est ignorée. */
@@ -82,6 +85,10 @@
 
 	const ariaInvalid = (field: ExternalField) => (invalid === field ? 'true' : undefined);
 
+	// Dit pendant la saisie : un numéro collé trop long se voit avant l'envoi.
+	const numberTooLong = $derived(tooLongText('number', entry.number));
+	const referenceTooLong = $derived(tooLongText('reference', entry.paymentReference));
+
 	function onFileChosen(e: Event): void {
 		const input = e.currentTarget as HTMLInputElement;
 		const chosen = input.files?.[0];
@@ -112,31 +119,33 @@
 
 <div class="space-y-3 rounded-md border border-border p-4" data-testid="invoice-external-fields" role="group" aria-label={externalTitle()}>
 	<p class="sr-only" role="status" data-testid="invoice-external-announcement">{announcement}</p>
+	<p class="sr-only" role="status" data-testid="invoice-external-length-announcement">{numberTooLong ?? referenceTooLong ?? ''}</p>
 	<div class="grid grid-cols-1 gap-4 md:grid-cols-2">
 		<FormField
 			id={EXTERNAL_FIELD_IDS.number}
 			label={numberLabel()}
 			required
 			help={proposedHelp('number')}
+			error={numberTooLong ?? numberRefusal}
 		>
 			{#snippet children(control)}
 				<Input
 					bind:value={entry.number}
 					type="text"
-					maxlength={64}
 					autocomplete="off"
 					{...control}
-					aria-invalid={ariaInvalid('number')}
+					aria-invalid={ariaInvalid('number') ?? control['aria-invalid']}
 				/>
 			{/snippet}
 		</FormField>
 		<FormField
-			id="invoice-external-reference"
+			id={EXTERNAL_FIELD_IDS.reference}
 			label={referenceLabel()}
 			optional
+			error={referenceTooLong ?? undefined}
 		>
 			{#snippet children(control)}
-				<Input bind:value={entry.paymentReference} type="text" maxlength={140} autocomplete="off" {...control} />
+				<Input bind:value={entry.paymentReference} type="text" autocomplete="off" {...control} />
 			{/snippet}
 		</FormField>
 		<FormField id={EXTERNAL_FIELD_IDS.totalInclVat} label={totalLabel()} required help={proposedHelp('totalInclVat')}>

@@ -60,6 +60,8 @@ import { clePiece, prendre } from '$lib/features/invoices/invoice-warnings.svelt
 import { notifyError, notifySuccess } from '$lib/shared/utils/notify';
 
 const NOT_ATTACHED = 'La facture est enregistrée, mais son PDF n’a pas été joint.';
+/** Le curseur va au titre de la page qui s'ouvre (relecture de #2311, LOW 7). */
+const TO_TITLE = { state: { focusTitle: true } };
 const PDF = new File(['%PDF-1.7 original'], 'original.pdf', { type: 'application/pdf' });
 const lost = { code: 'TIMEOUT', status: 0, message: 'délai dépassé' };
 const refus = (code: string, details?: Record<string, unknown>) => ({
@@ -157,6 +159,30 @@ describe('le bloc contrôlé avant l’envoi (AC2)', () => {
 		expect(testid('invoice-form-error')!.getAttribute('role')).toBe('alert');
 		expect(document.activeElement).toBe(get(sel));
 		expect(get(sel).getAttribute('aria-invalid')).toBe('true');
+	});
+
+	// Relecture de #2311, LOW 4 — un numéro collé ne se coupe plus en silence (mutations : `maxlength` ; contrôle retiré).
+	it.each([
+		['#invoice-external-number', 64, 'Numéro de la facture'],
+		['#invoice-external-reference', 140, 'Référence de paiement'],
+	])('%s : %d caractères passent ; un de plus : le texte entier, la limite sous le champ, rien n’est envoyé', async (sel, max, label) => {
+		await mount();
+		const phrase = `« ${label} » dépasse la limite de ${max} caractères : raccourcissez la saisie.`;
+		// Un « ö » en deux signes ne compte qu’une fois, comme au serveur.
+		await input(get(sel), `${'A'.repeat(max - 1)}o\u0308 `);
+		expect(document.querySelector(`${sel}-error`)).toBeNull();
+		expect(get(sel).hasAttribute('maxlength')).toBe(false);
+		const long = 'B'.repeat(max + 1);
+		await input(get(sel), long);
+		expect(document.querySelector(`${sel}-error`)?.textContent?.trim()).toBe(phrase);
+		expect(get(sel).getAttribute('aria-invalid')).toBe('true');
+		expect(get(sel).getAttribute('aria-describedby')).toContain(`${sel.slice(1)}-error`);
+		expect(text('invoice-external-length-announcement')).toBe(phrase);
+		await submit();
+		expect(api.createInvoice).not.toHaveBeenCalled();
+		expect(banner()).toBe(phrase);
+		expect(document.activeElement).toBe(get(sel));
+		expect(get<HTMLInputElement>(sel).value).toBe(long);
 	});
 
 	it('un fichier qui n’est pas un PDF : refusé sous le champ et à l’envoi ; retiré, la facture part sans lui', async () => {
@@ -326,8 +352,19 @@ describe('enregistrer (AC4)', () => {
 		await mount();
 		await input(get('#invoice-external-reference'), 'RF18');
 		await choose(PDF);
+		expect(text('invoice-form-sending-status')).toBe('');
+		// Envoyé depuis un champ, que l'envoi fige : le curseur passe au bouton, qui le garde (LOW 7 ; mutations :
+		// bouton désactivé ; curseur laissé au champ).
+		get('#invoice-external-total').focus();
 		await Promise.all([fireEvent.submit(get('form')), fireEvent.submit(get('form'))]);
 		await settle();
+		const button = testid<HTMLButtonElement>('create-invoice-button')!;
+		expect(document.activeElement).toBe(button);
+		expect(button.disabled).toBe(false);
+		expect(button.getAttribute('aria-disabled')).toBe('true');
+		expect(testid('invoice-form-sending-status')!.getAttribute('role')).toBe('status');
+		expect(testid('invoice-form-sending-status')!.closest('fieldset')).toBeNull();
+		expect(text('invoice-form-sending-status')).toBe('Enregistrement…');
 		expect(text('create-invoice-button')).toBe('Enregistrement…');
 		// La saisie est figée dès la création : ce qui part est ce qui se voit.
 		for (const id of ['#invoice-external-total', '#invoice-external-pdf', '[data-testid="invoice-external-pdf-remove"]']) {
@@ -338,6 +375,8 @@ describe('enregistrer (AC4)', () => {
 		create({ id: 9 });
 		await settle();
 		expect(text('create-invoice-button')).toBe('Envoi du PDF…');
+		expect(text('invoice-form-sending-status')).toBe('Envoi du PDF…');
+		expect(document.activeElement).toBe(button);
 		expect(get('#invoice-external-total').matches(':disabled')).toBe(true);
 		expect(goto).not.toHaveBeenCalled();
 		attach({});
@@ -352,7 +391,7 @@ describe('enregistrer (AC4)', () => {
 		});
 		expect(api.attachOriginalPdf).toHaveBeenCalledExactlyOnceWith(9, PDF, false);
 		expect(notifySuccess).toHaveBeenCalledExactlyOnceWith('Facture créée');
-		expect(goto).toHaveBeenCalledExactlyOnceWith('/invoices/9');
+		expect(goto).toHaveBeenCalledExactlyOnceWith('/invoices/9', TO_TITLE);
 		await submit();
 		expect(api.createInvoice).toHaveBeenCalledTimes(1);
 	});
@@ -385,7 +424,7 @@ describe('enregistrer (AC4)', () => {
 			'Cette facture était déjà enregistrée.',
 			'Elle a déjà un PDF ; celui que vous avez choisi n’a pas été envoyé.',
 		);
-		expect(goto).toHaveBeenCalledWith('/invoices/5');
+		expect(goto).toHaveBeenCalledWith('/invoices/5', TO_TITLE);
 	});
 
 	it('déjà enregistrée, sans PDF : le PDF choisi est envoyé', async () => {
@@ -407,7 +446,7 @@ describe('le PDF ne passe pas (AC5)', () => {
 		expect(api.createInvoice).toHaveBeenCalledTimes(1);
 		expect(notifyError).toHaveBeenCalledExactlyOnceWith(NOT_ATTACHED, 'Fichier refusé.');
 		expect(notifySuccess).not.toHaveBeenCalled();
-		expect(goto).toHaveBeenCalledWith('/invoices/9');
+		expect(goto).toHaveBeenCalledWith('/invoices/9', TO_TITLE);
 	});
 
 	it.each([
@@ -421,7 +460,7 @@ describe('le PDF ne passe pas (AC5)', () => {
 		await submit();
 		expect(notifyError).toHaveBeenCalledTimes(notified);
 		if (notified) expect(notifyError).toHaveBeenCalledWith(NOT_ATTACHED, undefined);
-		expect(goto).toHaveBeenCalledWith('/invoices/9');
+		expect(goto).toHaveBeenCalledWith('/invoices/9', TO_TITLE);
 	});
 });
 
@@ -434,7 +473,7 @@ describe('le PDF, puis la relecture, perdus (AC5)', () => {
 		await submit();
 		expect(notifyError).not.toHaveBeenCalled();
 		expect(notifySuccess).toHaveBeenCalledWith('Facture créée');
-		expect(goto).toHaveBeenCalledWith('/invoices/9');
+		expect(goto).toHaveBeenCalledWith('/invoices/9', TO_TITLE);
 	});
 });
 
@@ -448,7 +487,7 @@ describe('la création perdue (AC6)', () => {
 		await fireEvent.click(testid('invoice-external-retry')!);
 		await settle();
 		expect(sent(1)).toBe(sent(0));
-		expect(goto).toHaveBeenCalledExactlyOnceWith('/invoices/5');
+		expect(goto).toHaveBeenCalledExactlyOnceWith('/invoices/5', TO_TITLE);
 	});
 
 	it('pendant « Réessayer » : le bouton garde le curseur et ne renvoie rien de plus ; Annuler reste offert', async () => {
@@ -466,7 +505,7 @@ describe('la création perdue (AC6)', () => {
 		expect(testid('invoice-form-cancel')!.matches(':disabled')).toBe(false);
 		answer({ id: 5 });
 		await settle();
-		expect(goto).toHaveBeenCalledWith('/invoices/5');
+		expect(goto).toHaveBeenCalledWith('/invoices/5', TO_TITLE);
 	});
 
 	it('la saisie reste figée ; « Réessayer » renvoie la même demande, puis le PDF', async () => {
@@ -492,7 +531,7 @@ describe('la création perdue (AC6)', () => {
 		expect(sent(2)).toBe(sent(0));
 		expect(JSON.stringify(sent(2))).toBe(first);
 		expect(api.attachOriginalPdf).toHaveBeenCalledExactlyOnceWith(5, PDF, false);
-		expect(goto).toHaveBeenCalledExactlyOnceWith('/invoices/5');
+		expect(goto).toHaveBeenCalledExactlyOnceWith('/invoices/5', TO_TITLE);
 	});
 
 	it('« Réessayer » refusé : le gel est levé, le curseur est sur le champ', async () => {
@@ -532,6 +571,25 @@ describe('un refus du serveur (AC7)', () => {
 		await submit();
 		expect(document.activeElement).toBe(get('#invoice-external-number'));
 		expect(testid('invoice-external-taken-link')!.getAttribute('href')).toBe('/invoices/42');
+	});
+
+	it('numéro refusé par le serveur : sa phrase sous le champ, tant que le numéro est celui-là (mutations : bandeau seul ; phrase gardée)', async () => {
+		api.createInvoice.mockRejectedValueOnce(refus('INVOICE_EXTERNAL_NUMBER_INVALID'));
+		await mount();
+		await submit();
+		expect(document.activeElement).toBe(get('#invoice-external-number'));
+		expect(document.querySelector('#invoice-external-number-error')?.textContent).toContain('INVOICE_EXTERNAL_NUMBER_INVALID');
+		expect(banner()).toContain('INVOICE_EXTERNAL_NUMBER_INVALID');
+		await input(get('#invoice-external-number'), 'EXT-2');
+		expect(document.querySelector('#invoice-external-number-error')).toBeNull();
+	});
+
+	it('refusée : plus rien n’est annoncé en cours, le bouton revient (mutation : phase gardée)', async () => {
+		api.createInvoice.mockRejectedValueOnce(refus('INVOICE_EXTERNAL_NUMBER_TAKEN'));
+		await mount();
+		await submit();
+		expect(text('invoice-form-sending-status')).toBe('');
+		expect(testid('create-invoice-button')!.getAttribute('aria-disabled')).not.toBe('true');
 	});
 
 	it('un autre refus : le message du serveur, sans lien', async () => {

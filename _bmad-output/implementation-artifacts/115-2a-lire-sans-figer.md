@@ -164,4 +164,4 @@ elle a été dévalidée puis revalidée entre-temps (#1713).
   l'empreinte des tests lit le contenu des fichiers ; un refus du serveur s'annonce (`role="status"`, `DocumentPreview.svelte`, seule
   ligne de production).
 - **2026-12-27** — lot ciblé, mutations du serveur, E2E touchées et capture verts. Statut `review`.
-- **2026-12-28** — gates de fin d'epic verts à `abe01953f`, hors `s2302` (test de durée, rouge aussi sur la 0.30.0) et les sept de la KF-029 ; détail à la fiche 115-6. Statut `done`.
+- **2026-12-28** — gates de fin d'epic verts à `abe01953f`, hors `s2302` (test de durée, rouge aussi sur la 0.30.0) et les sept de la KF-029 ; détail à la fiche 115-6. Statut `done`. *(Annoté le 2026-12-28 : `abe01953f` n'est pas au dépôt publié ; le code de la tête publiée `3da59808f` lui est identique.)*
