@@ -26,6 +26,7 @@ import {
 	ADDRESS_NORMALIZERS,
 	IDE_NORMALIZERS,
 	normalizeCompanyValue,
+	normalizeComposed,
 	type CompanyFieldNormalizer,
 	type CompanyFieldValue,
 } from '$lib/features/settings/company-conflict';
@@ -177,9 +178,15 @@ export function normalizeVatNumber(value: CompanyFieldValue): string {
 	return range;
 }
 
-/** Les normalisations propres au contact : le pays, l'IDE, le numéro TVA et les conditions de paiement. */
+/**
+ * Les normalisations propres au contact : les noms et l'adresse composés en NFC, le pays, l'IDE,
+ * le numéro TVA et les conditions de paiement.
+ */
 export const CONTACT_CONFLICT_NORMALIZERS: Partial<Record<ContactConflictField, CompanyFieldNormalizer>> = {
-	country: ADDRESS_NORMALIZERS.country,
+	name: normalizeComposed,
+	firstName: normalizeComposed,
+	lastName: normalizeComposed,
+	...ADDRESS_NORMALIZERS,
 	ideNumber: IDE_NORMALIZERS.ideNumber,
 	vatNumber: normalizeVatNumber,
 	paymentCondition: normalizePaymentCondition,

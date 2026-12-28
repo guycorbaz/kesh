@@ -172,9 +172,9 @@ async fn backfill_nulls_entirely_invisible_legacy_values(pool: MySqlPool) {
 }
 
 /// Les contacts ARCHIVÉS sont remplis (cohérence du parc) mais ne comptent
-/// PAS comme collision : la colonne générée les exclut de la contrainte, et
-/// aucune route ne réactive (§ Périmètre de la story). Un actif et un archivé
-/// au même numéro coexistent donc — exactement comme avant la story.
+/// PAS comme collision : la colonne générée les exclut de la contrainte. Un actif
+/// et un archivé au même numéro coexistent donc ; c'est la réactivation de
+/// l'archivé (`contacts::reactivate`) qui est refusée.
 #[sqlx::test(migrator = "kesh_db::MIGRATOR")]
 async fn backfill_fills_archived_rows_without_counting_them_as_collisions(pool: MySqlPool) {
     let company = seed_company(&pool).await;

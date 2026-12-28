@@ -1832,8 +1832,75 @@ fn le_manuel_dit_l_ordre_de_reouverture() {
     );
 }
 
+/// Les pages françaises du site public (#1943), lues par G18 et G25.
+const SITE_FRANCAIS: [&str; 6] = [
+    "website/404.html",
+    "website/about.html",
+    "website/index.html",
+    "website/installer.html",
+    "website/issues.html",
+    "website/roadmap.html",
+];
+
+/// Les textes anglais pour les utilisateurs (#1943), lus par G18 et G25 : la brochure, la
+/// fiche technique et les cinq pages anglaises du site.
+const TEXTES_ANGLAIS: [&str; 7] = [
+    "docs/manual/en/marketing-brochure.tex",
+    "docs/manual/en/datasheet.tex",
+    "website/en/about.html",
+    "website/en/index.html",
+    "website/en/install.html",
+    "website/en/issues.html",
+    "website/en/roadmap.html",
+];
+
+/// **#1943** — [`SITE_FRANCAIS`] et [`TEXTES_ANGLAIS`] nomment toutes les pages du site et tous
+/// les documents anglais, au premier niveau des trois dossiers : une page neuve rougit ici, au
+/// lieu d'échapper à G18 et à G25. Un sous-dossier n'est pas lu.
+#[test]
+fn le_site_et_les_textes_anglais_sont_tous_lus() {
+    let presents = |dossier: &str, extension: &str| {
+        let mut v: Vec<String> = std::fs::read_dir(racine().join(dossier))
+            .unwrap_or_else(|e| panic!("{dossier} illisible : {e}"))
+            .map(|e| e.unwrap().file_name().into_string().unwrap())
+            .filter(|n| n.ends_with(extension))
+            .map(|n| format!("{dossier}/{n}"))
+            .collect();
+        v.sort();
+        v
+    };
+    assert_eq!(presents("website", ".html"), SITE_FRANCAIS);
+    let mut anglais = presents("docs/manual/en", ".tex");
+    anglais.extend(presents("website/en", ".html"));
+    let mut lus = TEXTES_ANGLAIS;
+    lus.sort_unstable();
+    anglais.sort();
+    assert_eq!(anglais, lus);
+}
+
+/// Le texte d'une page du site, pour G18 : les balises de mise en forme et les espaces
+/// insécables écrites en entité cèdent la place à une espace, sans quoi « another
+/// <strong>company</strong> » échappe aux motifs. Angles morts : les attributs des
+/// balises retirées, les balises absentes de la liste, les autres entités.
+fn texte_de_page(html: &str) -> String {
+    Regex::new(r"</?(?:a|abbr|b|br|code|em|i|small|span|strong)\b[^>]*>|&nbsp;|&#160;")
+        .unwrap()
+        .replace_all(html, " ")
+        .into_owned()
+}
+
+/// Un document, sans ses commentaires LaTeX. Le site n'en a pas : `%` y est du texte.
+fn lire_document(chemin: &str) -> String {
+    let brut = lire(chemin);
+    if chemin.ends_with(".tex") {
+        manuel::sans_commentaires(&brut)
+    } else {
+        brut
+    }
+}
+
 /// Le domaine de G18 : la documentation utilisateur (manuels français, README,
-/// guide de démarrage) — la première part de l'inventaire de l'AC 3 de la
+/// guide de démarrage, site et textes anglais) — la première part de l'inventaire de l'AC 3 de la
 /// 15-14b. Les catalogues et le code (noms de table, de route, commentaires)
 /// sont assumés en bloc à la fiche.
 fn documentation_utilisateur() -> Vec<(String, String)> {
@@ -1850,6 +1917,11 @@ fn documentation_utilisateur() -> Vec<(String, String)> {
             .into_owned();
         let texte = std::fs::read_to_string(&chemin).unwrap();
         docs.push((relatif, texte));
+    }
+    for chemin in SITE_FRANCAIS.iter().chain(&TEXTES_ANGLAIS) {
+        let texte = lire_document(chemin);
+        assert!(texte.len() > 1000, "G18 — {chemin} lu à vide");
+        docs.push((chemin.to_string(), texte));
     }
     assert!(
         docs.len() >= 5,
@@ -1872,14 +1944,16 @@ const MULTI_SOCIETE: &[&str] = &[
     r"(?i)ensemble des sociétés",
     r"(?i)entre (?:plusieurs )?(?:sociétés|dossiers)",
     r"(?i)(?:autre|seconde|deuxième) société",
-    // #2044 : « deux sociétés » promet autant qu'« une autre société ». Pas de forme
-    // anglaise : `\bcompanies\b` (plus bas) couvrirait « two companies », mais G18 ne lit
-    // aucun document anglais (`docs/manual/en/*.tex`, `website/en/` : angle mort assumé).
+    // #2044 : « deux sociétés » promet autant qu'« une autre société ».
     r"(?i)deux (?:sociétés|entreprises)",
     r"(?i)multi-soci\w*",
     // Revue de code P2 (E2-6) : formes équivalentes, aucun site au 2026-10-09.
     r"(?i)plusieurs (?:entreprises|mandants)",
     r"(?i)multi-?entreprises?",
+    // #1943 : les formes anglaises, avec `\bcompanies\b` plus bas ([`TEXTES_ANGLAIS`]).
+    // Aucun site au 2026-12-27. Angle mort : une promesse tournée autrement.
+    r"(?i)multi[- ]?compan(?:y|ies)",
+    r"(?i)\b(?:another|other|second|several|multiple|two) compan(?:y|ies)\b",
     r"(?i)vos sociétés",
     r"(?i)plusieurs (?:sociétés|companies)",
     r"(?i)\bcompanies\b",
@@ -2025,7 +2099,12 @@ fn une_installation_une_societe() {
     let mut total = 0;
     let mut admin = String::new();
     for (nom, brut) in documentation_utilisateur() {
-        let texte = normaliser(&manuel::sans_commentaires(&brut));
+        // Le site n'a pas de commentaire LaTeX : `%` y est du texte (« 100 % »).
+        let texte = if nom.ends_with(".html") {
+            normaliser(&texte_de_page(&brut))
+        } else {
+            normaliser(&manuel::sans_commentaires(&brut))
+        };
         if nom == "docs/manual/fr/admin-manual.tex" {
             admin = texte.clone();
         }
@@ -2095,6 +2174,26 @@ fn sonde_deux_societes() {
     assert!(vu("Kesh tient deux sociétés de l'installation"));
     assert!(vu("deux entreprises"));
     assert!(!vu("deux sociétaires"));
+    // #1943 : les formes anglaises.
+    for oui in [
+        "Multi-company",
+        "multicompany",
+        "another company",
+        "a second company",
+        "several companies",
+    ] {
+        assert!(vu(oui), "{oui}");
+    }
+    for html in [
+        "another <strong>company</strong>",
+        "deux&nbsp;sociétés",
+        "several<br />companies",
+    ] {
+        assert!(vu(&normaliser(&texte_de_page(html))), "{html}");
+    }
+    for non in ["your company", "accompany", "one company per installation"] {
+        assert!(!vu(non), "{non}");
+    }
     // Chaque fragment assumé « deux sociétés » est un vrai site du motif : sans lui,
     // l'exemption serait morte (ou le motif muet sur elle).
     let motifs: Vec<Regex> = MULTI_SOCIETE
@@ -3553,10 +3652,12 @@ fn g25_le_motif_anglais_voit_les_composes_et_epargne_projected() {
 }
 
 /// Les textes français lus en entier (manuels sans leurs commentaires LaTeX).
-const G25_DOCUMENTS: [&str; 5] = [
+/// S'y ajoutent les pages françaises du site ([`SITE_FRANCAIS`]).
+const G25_DOCUMENTS: [&str; 6] = [
     "docs/manual/fr/user-manual.tex",
     "docs/manual/fr/admin-manual.tex",
     "docs/manual/fr/marketing-brochure.tex",
+    "docs/manual/fr/datasheet.tex",
     "docs/api-external.md",
     "README.md",
 ];
@@ -3591,7 +3692,7 @@ struct ExceptionG25 {
 /// Liste fermée des « projet » au sens courant (revue P1, B1-3 = E1-4 : l'exception
 /// n'excuse plus que son extrait, sur un nombre de lignes fixé). Les numéros de ligne des
 /// motifs ne sont qu'indicatifs (relevés au 2026-11-16).
-const G25_EXCEPTIONS: [ExceptionG25; 10] = [
+const G25_EXCEPTIONS: [ExceptionG25; 20] = [
     ExceptionG25 {
         fichier: "docs/manual/fr/admin-manual.tex",
         extrait: "préfixe du projet",
@@ -3662,21 +3763,91 @@ const G25_EXCEPTIONS: [ExceptionG25; 10] = [
         ligne_entiere: false,
         motif: "ancre de la table des matières (:30)",
     },
+    ExceptionG25 {
+        fichier: "website/about.html",
+        extrait: "<h3>Projet</h3>",
+        lignes: 1,
+        ligne_entiere: false,
+        motif: "titre du pied de page",
+    },
+    ExceptionG25 {
+        fichier: "website/index.html",
+        extrait: "<h3>Projet</h3>",
+        lignes: 1,
+        ligne_entiere: false,
+        motif: "titre du pied de page",
+    },
+    ExceptionG25 {
+        fichier: "website/installer.html",
+        extrait: "<h3>Projet</h3>",
+        lignes: 1,
+        ligne_entiere: false,
+        motif: "titre du pied de page",
+    },
+    ExceptionG25 {
+        fichier: "website/issues.html",
+        extrait: "<h3>Projet</h3>",
+        lignes: 1,
+        ligne_entiere: false,
+        motif: "titre du pied de page",
+    },
+    ExceptionG25 {
+        fichier: "website/roadmap.html",
+        extrait: "<h3>Projet</h3>",
+        lignes: 1,
+        ligne_entiere: false,
+        motif: "titre du pied de page",
+    },
+    ExceptionG25 {
+        fichier: "website/en/about.html",
+        extrait: "<h3>Project</h3>",
+        lignes: 1,
+        ligne_entiere: false,
+        motif: "titre du pied de page",
+    },
+    ExceptionG25 {
+        fichier: "website/en/index.html",
+        extrait: "<h3>Project</h3>",
+        lignes: 1,
+        ligne_entiere: false,
+        motif: "titre du pied de page",
+    },
+    ExceptionG25 {
+        fichier: "website/en/install.html",
+        extrait: "<h3>Project</h3>",
+        lignes: 1,
+        ligne_entiere: false,
+        motif: "titre du pied de page",
+    },
+    ExceptionG25 {
+        fichier: "website/en/issues.html",
+        extrait: "<h3>Project</h3>",
+        lignes: 1,
+        ligne_entiere: false,
+        motif: "titre du pied de page",
+    },
+    ExceptionG25 {
+        fichier: "website/en/roadmap.html",
+        extrait: "<h3>Project</h3>",
+        lignes: 1,
+        ligne_entiere: false,
+        motif: "titre du pied de page",
+    },
 ];
 
-/// **Fonction pure de G25** — les « projet » non excusés d'un document, et le nombre de
+/// **Fonction pure de G25** — les « projet » (`motif`, selon la langue) non excusés d'un document, et le nombre de
 /// lignes que chaque exception a reconnues (même ordre que `exceptions`). Une ligne qui
 /// porte l'extrait d'une exception de ce fichier compte pour elle ; si l'exception n'est
 /// pas `ligne_entiere`, l'extrait est retiré de la ligne et le reste est relu.
 fn g25_non_excuses(
+    motif: &Regex,
     chemin: &str,
     texte: &str,
     exceptions: &[ExceptionG25],
 ) -> (Vec<String>, Vec<usize>) {
-    let projet = Regex::new(r"(?i)projet").unwrap();
     let mut ecarts = Vec::new();
     let mut lignes_vues = vec![0usize; exceptions.len()];
-    for (n, ligne) in lignes_ou(texte, &projet) {
+    for (n, ligne) in lignes_ou(texte, motif) {
         let mut reste = ligne.to_lowercase();
         let mut entiere = false;
         for (k, e) in exceptions.iter().enumerate() {
@@ -3692,7 +3863,7 @@ fn g25_non_excuses(
                 }
             }
         }
-        if !entiere && projet.is_match(&reste) {
+        if !entiere && motif.is_match(&reste) {
             ecarts.push(format!("{chemin}:{n} : {}", ligne.trim()));
         }
     }
@@ -3704,6 +3875,7 @@ fn g25_non_excuses(
 /// pour une exception qui le dit ; le compte de lignes est rendu.
 #[test]
 fn g25_une_exception_n_excuse_que_son_extrait() {
+    let fr = Regex::new(G25_CATALOGUES[0].1).unwrap();
     let ex = [
         ExceptionG25 {
             fichier: "f.tex",
@@ -3720,14 +3892,20 @@ fn g25_une_exception_n_excuse_que_son_extrait() {
             motif: "t",
         },
     ];
-    let (ecarts, vues) = g25_non_excuses("f.tex", "Le Nom du projet Compose.\n", &ex);
+    let (ecarts, vues) = g25_non_excuses(&fr, "f.tex", "Le Nom du projet Compose.\n", &ex);
     assert!(ecarts.is_empty(), "{ecarts:?}");
     assert_eq!(vues, vec![1, 0]);
     // Un second « projet », analytique, sur la ligne excusée : rouge.
-    let (ecarts, _) = g25_non_excuses("f.tex", "Le nom du projet, et un projet analytique.\n", &ex);
+    let (ecarts, _) = g25_non_excuses(
+        &fr,
+        "f.tex",
+        "Le nom du projet, et un projet analytique.\n",
+        &ex,
+    );
     assert_eq!(ecarts.len(), 1, "{ecarts:?}");
     // La ligne entière : excusée, autres « projet » compris.
     let (ecarts, vues) = g25_non_excuses(
+        &fr,
         "f.tex",
         "Ligne historique par projet : projet, sous-projet.\n",
         &ex,
@@ -3735,14 +3913,19 @@ fn g25_une_exception_n_excuse_que_son_extrait() {
     assert!(ecarts.is_empty(), "{ecarts:?}");
     assert_eq!(vues, vec![0, 1]);
     // Deux lignes portent l'extrait : le compte le dit (le test G25 rougit au-delà de 1).
-    let (_, vues) = g25_non_excuses("f.tex", "nom du projet\nnom du projet analytique\n", &ex);
+    let (_, vues) = g25_non_excuses(
+        &fr,
+        "f.tex",
+        "nom du projet\nnom du projet analytique\n",
+        &ex,
+    );
     assert_eq!(vues, vec![2, 0]);
     // Un autre fichier : l'exception ne vaut pas.
-    let (ecarts, _) = g25_non_excuses("g.tex", "nom du projet\n", &ex);
+    let (ecarts, _) = g25_non_excuses(&fr, "g.tex", "nom du projet\n", &ex);
     assert_eq!(ecarts.len(), 1);
     // Revue P2 (P2-1) : l'extrait répété sur une même ligne n'excuse que son premier
     // exemplaire.
-    let (ecarts, vues) = g25_non_excuses("f.tex", "nom du projet, puis nom du projet\n", &ex);
+    let (ecarts, vues) = g25_non_excuses(&fr, "f.tex", "nom du projet, puis nom du projet\n", &ex);
     assert_eq!(ecarts.len(), 1, "{ecarts:?}");
     assert_eq!(vues, vec![1, 0]);
 }
@@ -3968,18 +4151,20 @@ fn le_vocabulaire_analytique_est_compte_analytique() {
         }
     }
 
-    // 2. Documents français, exceptions par extrait attachées à leur fichier.
-    let projet = Regex::new(r"(?i)projet").unwrap();
+    // 2. Documents français puis anglais (#1943), exceptions par extrait attachées à leur
+    // fichier.
+    let projet = Regex::new(G25_CATALOGUES[0].1).unwrap();
+    let project = Regex::new(G25_CATALOGUES[3].1).unwrap();
+    let documents = G25_DOCUMENTS
+        .iter()
+        .chain(&SITE_FRANCAIS)
+        .map(|c| (*c, &projet))
+        .chain(TEXTES_ANGLAIS.iter().map(|c| (*c, &project)));
     let mut vues = vec![0usize; G25_EXCEPTIONS.len()];
-    for chemin in G25_DOCUMENTS {
-        let brut = lire(chemin);
-        let texte = if chemin.ends_with(".tex") {
-            manuel::sans_commentaires(&brut)
-        } else {
-            brut
-        };
-        assert!(texte.lines().count() > 100, "G25 — {chemin} lu à vide");
-        let (non_excuses, vues_ici) = g25_non_excuses(chemin, &texte, &G25_EXCEPTIONS);
+    for (chemin, motif) in documents {
+        let texte = lire_document(chemin);
+        assert!(texte.len() > 1000, "G25 — {chemin} lu à vide");
+        let (non_excuses, vues_ici) = g25_non_excuses(motif, chemin, &texte, &G25_EXCEPTIONS);
         ecarts.extend(non_excuses);
         for (v, ici) in vues.iter_mut().zip(vues_ici) {
             *v += ici;

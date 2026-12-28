@@ -31,6 +31,8 @@ use crate::middleware::auth::CurrentUser;
 use crate::services::acces::ContexteAcces;
 use crate::services::plan_comptable;
 
+use super::tx::begin;
+
 // ---------------------------------------------------------------------------
 // DTOs
 // ---------------------------------------------------------------------------
@@ -1223,11 +1225,7 @@ pub async fn list_vat_default_proposals(
     Extension(current_user): Extension<CurrentUser>,
 ) -> Result<Json<VatDefaultProposalsResponse>, AppError> {
     let company_id = current_user.company_id;
-    let mut tx = state
-        .pool
-        .begin()
-        .await
-        .map_err(|e| AppError::Internal(format!("begin tx: {e}")))?;
+    let mut tx = begin(&state).await?;
     let company = kesh_db::repositories::companies::find_by_id_in_tx(&mut tx, company_id)
         .await?
         .ok_or_else(|| {

@@ -2,7 +2,7 @@
  * Story 35-2b (#955, AC5) — le rapport d'un lot de rappels dit pourquoi le PDF
  * d'une facture est refusé.
  *
- * Le client habite `Ve–vey` (tiret demi-cadratin, U+2013, que la QR-facture
+ * Le client habite `Ve→vey` (flèche, U+2192, que la QR-facture
  * refuse) : la facture échue est proposée au lot, son PDF est refusé, et la
  * ligne du rapport porte la phrase du serveur (`failed[].details.message`) après
  * le libellé. Seul un E2E voit la valeur traverser la frontière HTTP jusqu'à
@@ -47,7 +47,7 @@ test('le rapport du lot nomme la localité refusée par la QR-facture', async ({
 		'debiteur-vevey@example.ch',
 		undefined,
 		undefined,
-		'Ve–vey',
+		'Ve→vey',
 	);
 	await createAndValidateInvoiceViaApi(page, contactId, overdueDate());
 
@@ -61,5 +61,5 @@ test('le rapport du lot nomme la localité refusée par la QR-facture', async ({
 	await expect(ligne).toHaveCount(1, { timeout: 10000 });
 	await expect(ligne).toContainText('Facture non imprimable en PDF');
 	await expect(ligne).toContainText('localité du client');
-	await expect(ligne).toContainText('U+2013');
+	await expect(ligne).toContainText('U+2192');
 });

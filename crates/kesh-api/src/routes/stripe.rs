@@ -368,7 +368,7 @@ impl EngineProposal for StripeProposal {
 }
 
 /// `payout` (AC-4 d) : le versement rejugé sous les verrous — pending, genre
-/// versement, **pas déjà comptabilisé** de l'autre côté (la règle commune de
+/// versement, **pas déjà comptabilisé** (la règle commune de
 /// [`rejudge_writing`] : sinon `PROVIDER_TRANSACTION_ALREADY_POSTED`, `details:
 /// { journalEntryId }`, rien n'est écrit), compte de versement réglé, **verrouillé** pour le lot (lu au
 /// pré-vol) et égal à celui que la revue a montré s'il est donné, sinon périmé
@@ -409,7 +409,7 @@ async fn accept_payout(
 ) -> Result<ProviderAccepted, Refusal> {
     let id = bank_transaction_id;
     // La règle « écrite une seule fois » du moteur commun : un versement déjà
-    // comptabilisé de l'autre côté → `PROVIDER_TRANSACTION_ALREADY_POSTED`,
+    // comptabilisé → `PROVIDER_TRANSACTION_ALREADY_POSTED`,
     // rien n'est écrit (correctif des prestataires, #1539).
     let r = rejudge_writing(tx, ctx, id, |k| k == ProviderKind::Specific(KIND_PAYOUT)).await?;
     let configured = r.balance.account.provider_settings.payout_bank_account_id;

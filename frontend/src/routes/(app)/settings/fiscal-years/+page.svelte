@@ -831,6 +831,7 @@
 			loadState={checksState}
 			checks={checksData}
 			onCreateFiscalYear={canMutate ? createFromChecks : undefined}
+			canAct={canMutate}
 			canRevalue={canMutate}
 			onChecksChanged={reloadChecks}
 		/>

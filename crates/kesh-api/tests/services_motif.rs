@@ -28,7 +28,7 @@ use kesh_api::auth::jwt::Claims;
 use kesh_api::config::Config;
 use kesh_api::errors::AppError;
 use kesh_api::middleware::auth::CurrentUser;
-use kesh_api::services::acces::{ContexteAcces, Portee};
+use kesh_api::services::acces::{ContexteAcces, IdentiteCleMcp, Portee};
 use kesh_api::services::formulaire_tva;
 use kesh_api::services::plan_comptable;
 use kesh_api::services::poignees::{Lecture, Trace};
@@ -1055,15 +1055,24 @@ const INEXISTANT: i64 = 999_999_999;
 
 fn mcp(livres: &Livres, portees: &[Portee]) -> ContexteAcces {
     ContexteAcces::mcp(
-        livres.company_id(),
-        livres.user_id(),
-        1,
+        IdentiteCleMcp {
+            company_id: livres.company_id(),
+            user_id: livres.user_id(),
+            cle_id: 1,
+        },
         portees.iter().copied().collect::<BTreeSet<_>>(),
     )
 }
 
 fn mcp_societe(company_id: i64, user_id: i64, portees: &[Portee]) -> ContexteAcces {
-    ContexteAcces::mcp(company_id, user_id, 1, portees.iter().copied().collect())
+    ContexteAcces::mcp(
+        IdentiteCleMcp {
+            company_id,
+            user_id,
+            cle_id: 1,
+        },
+        portees.iter().copied().collect(),
+    )
 }
 
 /// Les cinq portées : l'énumération unique de la base (Story 32-5b, AC-b2).
@@ -3086,11 +3095,17 @@ const SITES_NON_RESOLUS: &[SiteNonResolu] = &[
         &[],
     ),
     // Story 72-1 (#2083) : 5 → 6 — le compte d'un client, lecture par un service.
+    // Réactivation d'un contact (#2304) : 6 → 7, mutant qu'aucun outil ne sert.
     (
         "routes/contacts.rs",
-        6,
-        6,
-        &["archive_contact", "create_contact", "update_contact"],
+        7,
+        7,
+        &[
+            "archive_contact",
+            "create_contact",
+            "reactivate_contact",
+            "update_contact",
+        ],
         &[],
     ),
     // Story 36-16a (#1167) : 13 → 14 `pub async fn`, 15 → 16 `async fn` — le
@@ -3241,7 +3256,7 @@ fn corps_des_aides(texte: &str) -> Vec<(String, Vec<&str>)> {
 /// **Limites** (#738 B4, hors périmètre) : le champ lu sous un autre nom que
 /// `state` — déstructuration `State(AppState { pool, .. })`, liaison renommée
 /// (`s.pool`, `let st = &state;` puis `st.pool`), `self.pool` dans un
-/// `impl AppState`, `(&state).pool`, `state.clone().pool` —, une macro à
+/// `impl AppState`, `(&state).pool`, `state.clone().pool`, `tx::begin(&state)` —, une macro à
 /// paramètre ident ; et, dans `accounts.rs`, une aide appelée par
 /// `list_accounts` (ce fichier porte légitimement `state.pool` hors de tout
 /// corps : il n'est pas compté au niveau du fichier) ; enfin, une chaîne qui

@@ -13,6 +13,8 @@
 //! assertions positives passent par un polling borné (`wait_until`), les
 //! assertions négatives par une fenêtre de settle bornée puis vérification.
 
+mod common;
+
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
@@ -714,5 +716,82 @@ async fn feature_off_routes_are_not_mounted(pool: MySqlPool) {
         [404u16, 405].contains(&res.status().as_u16()),
         "reset-password non monté (feature off), got {}",
         res.status()
+    );
+}
+
+// === Story 113-3 (#958) — réinitialisation par courriel, d'un bloc ===
+
+/// La fermeture des sessions échoue ⇒ 500, et rien n'a changé : ancien mot de
+/// passe valable, nouveau non, session visée encore renouvelable, aucune entrée
+/// `auth.password_reset_completed` ; le même lien sert encore, et le geste rejoué
+/// aboutit.
+/// Mutation tuée : fermeture des sessions placée après le `commit`.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn reinitialisation_courriel_inchangee_si_la_revocation_echoue(pool: MySqlPool) {
+    let cid = reset_db(&pool).await;
+    let user = create_user(&pool, cid, "kevin", Some("kevin@example.ch"), true).await;
+    let mock = MockMailer::new();
+    let app = spawn_app(pool.clone(), recovery_config(), mock.clone(), 1000).await;
+    let login = app.post_login("kevin", OLD_PASSWORD).await;
+    assert_eq!(login.status(), 200, "session ouverte");
+    let jeton_session = common::refresh_cookie(&login);
+
+    app.post_forgot("kevin").await;
+    wait_until("mail capturé", || !mock.sent().is_empty()).await;
+    let token = extract_token(&mock.sent()[0].reset_url);
+
+    common::panne_de_base::poser(
+        &pool,
+        "UPDATE",
+        "refresh_tokens",
+        "revoked_reason",
+        "'password_change'",
+    )
+    .await;
+    let res = app.post_reset(&token, NEW_PASSWORD).await;
+    common::panne_de_base::assert_500_sans_fuite(res).await;
+    common::panne_de_base::retirer(&pool).await;
+
+    assert!(
+        !audit_actions(&pool, user.id)
+            .await
+            .iter()
+            .any(|e| e.action == "auth.password_reset_completed"),
+        "aucune entrée auth.password_reset_completed"
+    );
+    let ouverte: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM refresh_tokens WHERE user_id = ? AND revoked_at IS NULL",
+    )
+    .bind(user.id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(ouverte, 1, "la session visée reste ouverte");
+    let renouvellement = app
+        .client
+        .post(app.url("/api/v1/auth/refresh"))
+        .header("Cookie", format!("kesh_refresh_token={jeton_session}"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(renouvellement.status(), 200, "session encore renouvelable");
+    assert_eq!(
+        app.post_login("kevin", OLD_PASSWORD).await.status(),
+        200,
+        "l'ancien vaut"
+    );
+    assert_eq!(
+        app.post_login("kevin", NEW_PASSWORD).await.status(),
+        401,
+        "le nouveau ne vaut pas"
+    );
+
+    // Le même lien sert encore : le geste rejoué aboutit.
+    let res = app.post_reset(&token, NEW_PASSWORD).await;
+    assert_eq!(res.status(), 200, "le lien n'a pas été consommé");
+    assert_eq!(
+        app.post_login("kevin", NEW_PASSWORD).await.status(),
+        200,
+        "le nouveau vaut après le geste rejoué"
     );
 }

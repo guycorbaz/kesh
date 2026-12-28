@@ -13,6 +13,7 @@
   le parent gère l'appel API et ses erreurs.
 -->
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import Big from 'big.js';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
@@ -125,6 +126,8 @@
 
 	let settlementType = $state<'bank_transfer' | 'internal_account'>('bank_transfer');
 	let bankAccountId = $state<number | null>(null);
+	/** Le compte bancaire vient-il de l'utilisateur, et non de la présélection ? */
+	let bankChosen = $state(false);
 	let accountId = $state<number | null>(null);
 	let amount = $state('');
 	// #889 : la date du jour du poste, non celle d'UTC (la veille entre minuit et 1 h).
@@ -132,8 +135,13 @@
 
 	// Réinitialisation à l'ouverture — sans quoi le dialogue rouvrirait sur la
 	// saisie précédente, ce qui est particulièrement trompeur pour un montant.
+	// ⛔ À l'ouverture SEULE (Story 118-7, revue P2, M1) : `amountDue` se lit sans être
+	// suivi. La fiche relit la facture pendant que la fenêtre est ouverte ; suivi, il
+	// remplaçait le montant, la date, le mode et le compte saisis, et l'écriture partait
+	// fausse. La borne du montant (`clientError`), elle, suit le reste dû relu.
 	$effect(() => {
-		if (open) {
+		if (!open) return;
+		untrack(() => {
 			settledOn = todayLocal();
 			// Story 25-4-b1 : le reste dû arrive à l'échelle du calcul SQL
 			// (« 68.1000 ») ; le champ montre des centimes.
@@ -143,8 +151,9 @@
 			// 15-6b) : elle dépend de `accounts`, que cet effet ne doit pas lire —
 			// une liste arrivée après l'ouverture effacerait la saisie en cours.
 			bankAccountId = null;
+			bankChosen = false;
 			accountId = null;
-		}
+		});
 	});
 
 	// Story 15-6b (#474, AC8) — le compte débiteurs n'est jamais une contrepartie :
@@ -174,10 +183,16 @@
 	// le premier. Elle ne remplace la valeur courante que si celle-ci est absente
 	// de la liste (`null` compris) — un choix de l'utilisateur survit à l'arrivée
 	// tardive de `accounts`, et ni la date, ni le montant, ni le mode ne bougent.
+	// Un compte CHOISI qui quitte la liste n'est pas remplacé (Story 118-7, revue P2) :
+	// la fenêtre en redemande un, au lieu d'écrire sur un autre sans le dire.
 	$effect(() => {
 		if (!open) return;
 		const current = bankAccountId;
 		if (current !== null && eligibleBankAccounts.some((b) => b.id === current)) return;
+		if (bankChosen) {
+			bankAccountId = null;
+			return;
+		}
 		bankAccountId =
 			eligibleBankAccounts.find((b) => b.isPrimary)?.id ?? eligibleBankAccounts[0]?.id ?? null;
 	});
@@ -358,6 +373,7 @@
 					id="settle-bank"
 					class="w-full rounded border border-border px-2 py-1 text-sm"
 					bind:value={bankAccountId}
+					onchange={() => (bankChosen = true)}
 					data-testid="settle-bank"
 				>
 					{#each eligibleBankAccounts as b (b.id)}

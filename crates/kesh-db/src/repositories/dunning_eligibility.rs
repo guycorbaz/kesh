@@ -15,7 +15,11 @@
 //! **Garde « dunning désactivé » (C1/D7)** : si la company a 0 niveau configuré (table
 //! `dunning_levels` vidée volontairement, `seeded_at` non-NULL → seed lazy no-op), la
 //! liste est **vide** — aucune facture candidate ni terminale (pas de résurrection).
+//!
+//! **Une seule règle de date** (Story 118-8, #2272) : [`next_reminder_due_on`], que le lot de
+//! rappels appelle aussi, pour refuser ce que la liste ne montrerait pas.
 
+use crate::entities::DunningLevel;
 use crate::errors::{DbError, map_db_error};
 use crate::repositories::{company_dunning_settings, dunning_levels};
 use chrono::{Duration, NaiveDate, NaiveDateTime};
@@ -59,6 +63,47 @@ struct CandidateRow {
 /// (insérée hors route, avant la borne de saisie) ne doit jamais provoquer.
 fn plus_jours(date: NaiveDate, jours: i64) -> Option<NaiveDate> {
     Duration::try_days(jours).and_then(|d| date.checked_add_signed(d))
+}
+
+/// La première date, au jour de Zurich, où le prochain rappel d'une facture est dû ; il l'est dès ce
+/// jour-là. La règle de la liste **et** du lot (Story 118-8, #2272) :
+///
+/// - jamais rappelée (`current_level == 0`) : échéance + grâce + délai du niveau 1 ;
+/// - déjà rappelée : jour de Zurich du dernier rappel non annulé, tous niveaux et tous canaux, + délai
+///   du niveau suivant.
+///
+/// `None` si aucune date ne se calcule : pas d'échéance (la liste écarte une telle facture, même déjà
+/// rappelée), pas de niveau suivant, ou délai hors plage. Le rappel n'est alors jamais dû.
+pub fn next_reminder_due_on(
+    due_date: Option<NaiveDate>,
+    grace_period_days: i32,
+    levels: &[DunningLevel],
+    current_level: i16,
+    last_reminder_at: Option<NaiveDateTime>,
+) -> Option<NaiveDate> {
+    let due_date = due_date?;
+    let delay_of = |ln: i16| -> i64 {
+        levels
+            .iter()
+            .find(|l| l.level_number == ln)
+            .map_or(0, |l| i64::from(l.delay_days))
+    };
+    let next_level = levels
+        .iter()
+        .map(|l| l.level_number)
+        .filter(|ln| *ln > current_level)
+        .min()?;
+    if current_level == 0 {
+        // `level_number` contigu 1-based (D5) → le niveau 1 existe dès que la config est non vide.
+        // Somme en `i64` et addition gardée : une ligne déjà en base au-delà de la borne de
+        // saisie (#949) ne fait pas paniquer `chrono` ; sa facture n'est jamais éligible.
+        plus_jours(due_date, i64::from(grace_period_days) + delay_of(1))
+    } else {
+        plus_jours(
+            jour_suisse(last_reminder_at?.and_utc()),
+            delay_of(next_level),
+        )
+    }
 }
 
 /// Retourne les factures à rappeler pour une company (déclenche le seed lazy des
@@ -109,15 +154,6 @@ pub async fn list_reminder_candidates(
     .await
     .map_err(map_db_error)?;
 
-    let today = aujourd_hui;
-    let delay_of = |ln: i16| -> i32 {
-        levels
-            .iter()
-            .find(|l| l.level_number == ln)
-            .map(|l| l.delay_days)
-            .unwrap_or(0)
-    };
-
     let mut candidates = Vec::new();
     for row in rows {
         let current_level = row.current_level as i16;
@@ -129,25 +165,14 @@ pub async fn list_reminder_candidates(
         // Terminal : au moins un rappel envoyé et aucun niveau supérieur configuré.
         let terminal = current_level >= 1 && next_level.is_none();
 
-        // Date de déclenchement du prochain rappel.
-        let due = if current_level == 0 {
-            // Niveau 1 (jamais rappelée) : échéance + grâce + délai(niveau 1).
-            // `level_number` contigu 1-based (D5) → le niveau 1 existe dès que la config
-            // est non vide.
-            // Somme en `i64` et addition gardée : une ligne déjà en base au-delà de la borne de
-            // saisie (#949) ne fait pas paniquer `chrono` ; sa facture n'est jamais éligible.
-            plus_jours(row.due_date, i64::from(grace) + i64::from(delay_of(1)))
-                .is_some_and(|trigger| today >= trigger)
-        } else if let Some(nl) = next_level {
-            // Niveau N>1 : dernier rappel + délai(niveau suivant).
-            match row.last_reminder_at {
-                Some(lr) => plus_jours(jour_suisse(lr.and_utc()), i64::from(delay_of(nl)))
-                    .is_some_and(|trigger| today >= trigger),
-                None => false,
-            }
-        } else {
-            false
-        };
+        let due = next_reminder_due_on(
+            Some(row.due_date),
+            grace,
+            &levels,
+            current_level,
+            row.last_reminder_at,
+        )
+        .is_some_and(|trigger| aujourd_hui >= trigger);
 
         if due || terminal {
             let has_email = row
@@ -171,4 +196,70 @@ pub async fn list_reminder_candidates(
     }
 
     Ok(candidates)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Délais 10, 7 et 3, différents exprès.
+    fn niveaux() -> Vec<DunningLevel> {
+        [(1, 10), (2, 7), (3, 3)]
+            .into_iter()
+            .map(|(level_number, delay_days)| niveau(level_number, delay_days))
+            .collect()
+    }
+
+    fn niveau(level_number: i16, delay_days: i32) -> DunningLevel {
+        let instant = "2026-01-01T00:00:00".parse().unwrap();
+        DunningLevel {
+            id: i64::from(level_number),
+            company_id: 1,
+            level_number,
+            delay_days,
+            fee_amount: rust_decimal::Decimal::ZERO,
+            version: 1,
+            created_at: instant,
+            updated_at: instant,
+        }
+    }
+
+    fn jour(s: &str) -> NaiveDate {
+        s.parse().unwrap()
+    }
+
+    #[test]
+    fn premier_rappel_echeance_plus_grace_plus_delai_du_niveau_1() {
+        assert_eq!(
+            next_reminder_due_on(Some(jour("2026-05-14")), 5, &niveaux(), 0, None),
+            Some(jour("2026-05-29"))
+        );
+    }
+
+    #[test]
+    fn niveau_suivant_jour_de_zurich_du_dernier_rappel_plus_son_delai() {
+        // 22 h 30 UTC le 1er juin : le 2 juin à Zurich. Délai du niveau 2 (7), sans la grâce.
+        let dernier = "2026-06-01T22:30:00".parse().unwrap();
+        assert_eq!(
+            next_reminder_due_on(Some(jour("2026-05-14")), 5, &niveaux(), 1, Some(dernier)),
+            Some(jour("2026-06-09"))
+        );
+    }
+
+    #[test]
+    fn aucune_date_sans_echeance_sans_niveau_suivant_ou_hors_plage() {
+        let dernier = Some("2026-06-01T10:00:00".parse().unwrap());
+        let echeance = Some(jour("2026-05-14"));
+        assert_eq!(next_reminder_due_on(None, 5, &niveaux(), 0, None), None);
+        assert_eq!(next_reminder_due_on(None, 5, &niveaux(), 1, dernier), None);
+        assert_eq!(
+            next_reminder_due_on(echeance, 5, &niveaux(), 3, dernier),
+            None
+        );
+        assert_eq!(next_reminder_due_on(echeance, 5, &[], 0, None), None);
+        assert_eq!(
+            next_reminder_due_on(echeance, i32::MAX, &[niveau(1, i32::MAX)], 0, None),
+            None
+        );
+    }
 }

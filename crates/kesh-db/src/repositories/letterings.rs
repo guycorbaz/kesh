@@ -2184,7 +2184,7 @@ pub async fn sync_supplier_invoice_in_tx(
 ///
 /// Mêmes règles que [`dissolve_invoice_document_group_in_tx`] (même corps) :
 /// ne s'abstient jamais, n'exige pas la lettrabilité ; aucun groupe → no-op
-/// (facture ouverte : elle n'en a jamais, P2).
+/// (facture à l'état `open` : validée, non réglée, elle n'a pas de groupe).
 pub async fn dissolve_supplier_invoice_document_group_in_tx(
     tx: &mut Transaction<'_, MySql>,
     company_id: i64,

@@ -37,7 +37,7 @@
 	 * fournisseur) passent par l'adresse, comme le reste : tri et recherche se font au serveur,
 	 * la liste étant paginée, et un geste ramène `offset` à 0.
 	 */
-	import { onDestroy } from 'svelte';
+	import { onDestroy, untrack } from 'svelte';
 	import { beforeNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { openFromRow } from '$lib/shared/navigation/open-from-row';
@@ -112,10 +112,14 @@
 	let searchTimer: ReturnType<typeof setTimeout> | undefined;
 	const SEARCH_DEBOUNCE_MS = 300;
 
-	// L'adresse change sans passer par le champ (lien, retour arrière) : le champ la suit.
+	// L'adresse change sans passer par le champ (lien, retour arrière) : le champ la suit, sauf si
+	// les deux textes ne diffèrent que par des blancs aux bords — l'adresse ne porte pas un blanc
+	// seul, et l'espace qu'on vient de taper s'effacerait (#947). `untrack` : la frappe ne relance pas
+	// l'effet.
 	$effect(() => {
 		const term = page.url.searchParams.get('q') ?? '';
-		if (searchTimer === undefined) searchInput = term;
+		if (searchTimer !== undefined) return;
+		if (untrack(() => searchInput).trim() !== term.trim()) searchInput = term;
 	});
 
 	function onSearchInput(value: string): void {

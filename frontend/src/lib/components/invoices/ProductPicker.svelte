@@ -24,7 +24,7 @@
 	import { Input } from '$lib/components/ui/input';
 	import { listProducts } from '$lib/features/products/products.api';
 	import type { ProductResponse } from '$lib/features/products/products.types';
-	import { formatInvoiceTotal } from '$lib/features/invoices/invoice-helpers';
+	import { formatExactAmount } from '$lib/features/invoices/invoice-helpers';
 	// Story 85-9 (#2053) : le taux de chaque article par le formateur unique (« 8,1 % »,
 	// « 8.1 % » hors du français), non plus collé au signe.
 	import { libelleTaux } from '$lib/features/vat-rates/vat-rates-at-date.svelte';
@@ -115,7 +115,7 @@
 							>
 								<div class="font-medium">{p.name}</div>
 								<div class="text-xs text-text-muted">
-									{formatInvoiceTotal(p.unitPrice)} CHF · {i18nMsg('invoice-vat-short', 'TVA')} {libelleTaux(p.vatRate, i18nLocale())}
+									{formatExactAmount(p.unitPrice)} CHF · {i18nMsg('invoice-vat-short', 'TVA')} {libelleTaux(p.vatRate, i18nLocale())}
 								</div>
 							</button>
 						</li>

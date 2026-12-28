@@ -522,6 +522,37 @@ describe('le rapport d’import nomme chaque fichier (Story 34-9)', () => {
 		expect(getAllByTestId('inbox-import-file-row')[0].querySelector('a')).toBeNull();
 	});
 
+	// Story 119-4 § 5 (#1012) — un retrait fait pendant l'import n'est pas oublié à sa fin.
+	it('document retiré PENDANT l’import : « retiré de la liste » ; un second import repart de zéro', async () => {
+		listImportedMock
+			.mockResolvedValueOnce([row({ id: 7, originalFilename: 'origine.png' })])
+			.mockResolvedValue([]);
+		discardMock.mockResolvedValue(undefined);
+		vi.spyOn(window, 'confirm').mockReturnValue(true);
+		let rendre: (r: InboxImportReport) => void = () => {};
+		triggerMock.mockImplementationOnce(() => new Promise((r) => (rendre = r)));
+		const { findByTestId, getAllByTestId, queryByTestId } = render(Page);
+		await findByTestId('imported-row');
+		await fireEvent.click(await findByTestId('inbox-import-trigger'));
+		await fireEvent.click(await findByTestId('imported-discard'));
+		await waitFor(() => expect(queryByTestId('imported-row')).toBeNull());
+		rendre(DOUBLON_7);
+		await waitFor(() =>
+			expect(getAllByTestId('inbox-import-file-row')[0].textContent).toMatch(
+				/Déjà importé :.*retiré de la liste\./s,
+			),
+		);
+
+		// Témoin : le retrait d'avant ce second import ne compte plus.
+		triggerMock.mockResolvedValue(DOUBLON_7);
+		await fireEvent.click(await findByTestId('inbox-import-trigger'));
+		await waitFor(() =>
+			expect(getAllByTestId('inbox-import-file-row')[0].textContent).toMatch(
+				/n’est plus dans la liste ci-dessous/,
+			),
+		);
+	});
+
 	it('pendant le rechargement de la liste, le lien reste ; le texte ne paraît qu’après (garde `importing`, P2-3)', async () => {
 		let liberer: (v: ImportedSupplierInvoice[]) => void = () => {};
 		listImportedMock

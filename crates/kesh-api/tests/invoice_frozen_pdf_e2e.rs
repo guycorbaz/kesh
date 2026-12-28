@@ -1224,7 +1224,7 @@ async fn refiger_refuse_nomme_le_champ_et_le_caractere(pool: MySqlPool) {
     pdf_bytes(&app, &token, id).await;
     std::fs::remove_file(frozen_file(&app, &invoice(&pool, &s, id).await)).unwrap();
     sqlx::query("UPDATE contacts SET address_city = ? WHERE id = ?")
-        .bind("Ve\u{2013}vey")
+        .bind("Ve\u{2192}vey")
         .bind(s.contact_id)
         .execute(&pool)
         .await
@@ -1236,7 +1236,7 @@ async fn refiger_refuse_nomme_le_champ_et_le_caractere(pool: MySqlPool) {
     assert_eq!(body["error"]["code"], "INVOICE_NOT_PDF_READY", "{body}");
     let m = body["error"]["message"].as_str().unwrap();
     assert!(m.contains("localité du client"), "{m}");
-    assert!(m.contains("U+2013"), "{m}");
+    assert!(m.contains("U+2192"), "{m}");
 }
 
 /// **T12 (Story 49-1b, AC9 a et c, D7)** — le PDF archivé fait foi : une facture dont le

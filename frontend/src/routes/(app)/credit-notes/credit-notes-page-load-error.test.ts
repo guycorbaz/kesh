@@ -28,7 +28,7 @@ const UN_AVOIR = {
 	totalAmount: '1000.00',
 	totalTtc: '1081.00'
 };
-const liste = (items: unknown[] = [UN_AVOIR]) => ({ items, total: items.length, offset: 0, limit: 100 });
+const liste = (items: unknown[] = [UN_AVOIR]) => ({ items, total: items.length, offset: 0, limit: 50 });
 const apiError = (message: string, status = 503) => ({ code: 'SERVICE_UNAVAILABLE', message, status });
 function deferred<T>() {
 	let resolve!: (v: T) => void;
@@ -70,7 +70,7 @@ describe('avoirs — erreur de chargement (105-4, #2129)', () => {
 		expect(tid('credit-notes-load-error')!.textContent).toContain("Les avoirs n'ont pas pu être chargés.");
 	});
 
-	it('AC3 : Réessayer relit UNE fois avec { limit: 100 } ; succès : la liste, l’avis disparaît (M1)', async () => {
+	it('AC3 : Réessayer relit UNE fois avec { limit: 50, offset: 0 } ; succès : la liste, l’avis disparaît (M1)', async () => {
 		listMock.mockRejectedValueOnce(apiError('Panne'));
 		listMock.mockResolvedValue(liste());
 		render(Page);
@@ -79,7 +79,7 @@ describe('avoirs — erreur de chargement (105-4, #2129)', () => {
 		await fireEvent.click(tid('credit-notes-retry')!);
 		await waitFor(() => expect(tid('credit-notes-table')).not.toBeNull());
 		expect(listMock).toHaveBeenCalledTimes(2);
-		expect(listMock).toHaveBeenLastCalledWith({ limit: 100 });
+		expect(listMock).toHaveBeenLastCalledWith({ limit: 50, offset: 0 });
 		expect(tid('credit-notes-load-error')).toBeNull();
 	});
 

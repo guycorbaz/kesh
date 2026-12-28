@@ -16,8 +16,9 @@ import { isApiError } from './api-error';
  * Vrai si l'échec laisse l'issue de l'opération **inconnue** : la réponse n'est
  * pas arrivée (délai du client dépassé, `TIMEOUT` ; connexion coupée,
  * `NETWORK_ERROR` — tous deux `status: 0`) ou un proxy inverse a abandonné
- * l'attente (502, 504 — Kesh n'émet ni l'un ni l'autre). Le serveur, lui, peut
- * être allé au bout de l'opération.
+ * l'attente (502, 504 — les routes qui emploient cette règle n'émettent ni l'un ni
+ * l'autre ; celles des prestataires bancaires, elles, rendent des 502). Le serveur, lui,
+ * peut être allé au bout de l'opération.
  *
  * Faux pour toute erreur qui n'est pas une `ApiError` : à l'appelant de dire
  * ce qu'il en fait (la sauvegarde la traite aussi en issue inconnue, l'import
@@ -25,6 +26,11 @@ import { isApiError } from './api-error';
  * envoi MCP porte une version (un rejeu rend 409), une sauvegarde en double ne fait
  * aucun tort. Pour une écriture qu'un rejeu doublerait, voir
  * {@link isSettlementOutcomeUnknown}.
+ *
+ * Story 118-1 (#2270) — l'**envoi d'un rappel**, seul ou en lot, emploie cette règle étroite, bien
+ * qu'un rejeu envoie un second e-mail : un 503 de Kesh y précède tout envoi, et un 500
+ * `SMTP_SEND_FAILED` dit déjà que le message a pu partir. La règle large fermerait la fenêtre,
+ * et perdrait le texte retouché, pour un simple refus du serveur d'envoi.
  */
 export function isUnknownOutcome(err: unknown): boolean {
 	if (!isApiError(err)) return false;
@@ -71,6 +77,17 @@ export function isUnknownOutcome(err: unknown): boolean {
  * aussi : une issue inconnue ferme le dialogue, relit la facture et dit si l'avoir a été
  * créé (facture annulée), sans conclure à l'absence tant qu'elle est encore validée. Le
  * refus 409 `ILLEGAL_STATE_TRANSITION` relit de même ; il se reconnaît à son `code`.
+ *
+ * Story 118-7 (#2271) — l'**envoi d'une facture par e-mail** l'emploie, **moins deux codes** que la
+ * page retire : `SMTP_SEND_FAILED`, qui a sa phrase et garde la fenêtre ouverte, et
+ * `PDF_GENERATION_FAILED`, rendu avant tout envoi. La règle large est nécessaire, à la différence des
+ * rappels : un 500 ordinaire peut suivre un envoi réussi que Kesh n'a pas pu enregistrer.
+ *
+ * Story 118-3 (#1358) — la **création d'un contact** (carnet d'adresses, panneau « Nouveau
+ * fournisseur ») l'emploie aussi : la route enregistre le contact, puis compte ses factures
+ * avant de répondre, si bien qu'un 500 peut suivre une création réussie. Là, le formulaire
+ * reste ouvert et *Créer* actif : l'écran avertit et montre le contact du même nom, il ne
+ * bloque pas (`features/contacts/creation-inconnue.svelte.ts`).
  */
 export function isSettlementOutcomeUnknown(err: unknown): boolean {
 	if (!isApiError(err)) return true;

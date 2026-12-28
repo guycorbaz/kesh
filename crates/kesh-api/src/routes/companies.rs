@@ -503,7 +503,7 @@ pub struct UpdateCompanyNameRequest {
     pub version: i32,
 }
 
-/// Le nom de la société, rogné, s'il passe les contrôles que la QR-facture lui
+/// Le nom de la société, rogné, accents composés (#1411), s'il passe les contrôles que la QR-facture lui
 /// applique (`kesh_qrbill::validation`, `validate_address`) : rien de visible
 /// (`champ_vide_pour_qr`, qui voit U+00AD quand `trim` ne le voit pas), plus de
 /// [`kesh_qrbill::validation::NAME_MAX`] caractères, ou un caractère hors du jeu.
@@ -513,7 +513,8 @@ pub struct UpdateCompanyNameRequest {
 /// route d'adresse (`address_input::validate_required_for_qr`) : limite tracée
 /// par #710.
 pub(crate) fn validate_company_name_for_qr(raw: &str) -> Result<String, AppError> {
-    let name = raw.trim();
+    let name = crate::helpers::rogner_et_composer(raw);
+    let name = name.as_str();
     if kesh_qrbill::champ_vide_pour_qr(name) {
         return Err(AppError::Validation(
             "Le nom de la société est obligatoire.".to_string(),
@@ -873,6 +874,21 @@ mod tests {
     fn le_nom_est_rogne_avant_les_controles() {
         let nom = format!("  {}\n", "a".repeat(70));
         assert_eq!(validate_company_name_for_qr(&nom).unwrap(), "a".repeat(70));
+    }
+
+    /// Story 119-1 (#942, #1411) — un accent décomposé s'enregistre composé, avant le compte
+    /// des caractères : les rapports impriment ce nom tel quel, et leur police n'a pas l'accent seul.
+    #[test]
+    fn un_nom_decompose_est_rendu_compose() {
+        assert_eq!(
+            validate_company_name_for_qr("Rene\u{301} SA").unwrap(),
+            "René SA"
+        );
+        let soixante_dix = "e\u{301}".repeat(70);
+        assert_eq!(
+            validate_company_name_for_qr(&soixante_dix).unwrap(),
+            "é".repeat(70)
+        );
     }
 
     /// AC2 — le refus nomme le PREMIER caractère refusé, avec son point de code.

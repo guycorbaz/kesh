@@ -30,6 +30,8 @@ use crate::dates_recues::borner;
 use crate::errors::AppError;
 use crate::middleware::auth::CurrentUser;
 
+use super::tx::{begin, commit};
+
 // ---------- DTOs de réponse ----------
 
 #[derive(Debug, Serialize)]
@@ -314,11 +316,7 @@ pub async fn record_manual_reminder(
     let subject = format!("Rappel manuel — niveau {}", body.level_number);
     let reminder_body = body.note.clone().unwrap_or_default();
 
-    let mut tx = state
-        .pool
-        .begin()
-        .await
-        .map_err(|e| AppError::Internal(format!("begin tx: {e}")))?;
+    let mut tx = begin(&state).await?;
 
     // Re-vérifie les gardes d'éligibilité SOUS VERROU (`FOR UPDATE`) dans la même tx
     // que l'insertion — évite un TOCTOU avec un `mark_as_paid` concurrent (AC 15).
@@ -395,9 +393,7 @@ pub async fn record_manual_reminder(
     )
     .await?;
 
-    tx.commit()
-        .await
-        .map_err(|e| AppError::Internal(format!("commit tx: {e}")))?;
+    commit(tx).await?;
 
     Ok((StatusCode::CREATED, Json(created.into())))
 }
@@ -408,11 +404,7 @@ pub async fn cancel_reminder(
     Extension(current_user): Extension<CurrentUser>,
     Path((id, reminder_id)): Path<(i64, i64)>,
 ) -> Result<Json<ReminderResponse>, AppError> {
-    let mut tx = state
-        .pool
-        .begin()
-        .await
-        .map_err(|e| AppError::Internal(format!("begin tx: {e}")))?;
+    let mut tx = begin(&state).await?;
 
     // Story 67-1a (D12, M5) : verrou facture puis rappels, refus
     // `REMINDER_FEE_COLLECTED` tant que des frais sont encaissés sur la facture.
@@ -447,9 +439,7 @@ pub async fn cancel_reminder(
             .await?
             .ok_or(DbError::NotFound)?;
 
-    tx.commit()
-        .await
-        .map_err(|e| AppError::Internal(format!("commit tx: {e}")))?;
+    commit(tx).await?;
 
     Ok(Json(updated.into()))
 }

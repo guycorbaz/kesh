@@ -38,6 +38,7 @@ use kesh_db::repositories::mcp_keys;
 use crate::auth::api_key::{MCP_PREFIX, sha256_hex};
 use crate::errors::AppError;
 use crate::services::acces::ContexteAcces;
+use crate::services::acces::IdentiteCleMcp;
 use crate::services::poignees::{Lecture, Trace};
 
 /// Rôle minimal du **créateur** d'une clé MCP pour qu'elle authentifie
@@ -108,9 +109,11 @@ pub async fn authentifier(
     Ok(CleMcpAuthentifiee {
         cle_id: row.mcp_key_id,
         acces: ContexteAcces::mcp(
-            row.company_id,
-            row.created_by_user_id,
-            row.mcp_key_id,
+            IdentiteCleMcp {
+                company_id: row.company_id,
+                user_id: row.created_by_user_id,
+                cle_id: row.mcp_key_id,
+            },
             row.scopes.as_set().clone(),
         ),
         validation: row.send_validation,

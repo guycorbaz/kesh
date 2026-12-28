@@ -41,8 +41,10 @@
 	type Props = {
 		existing?: BankProfile;
 		onSuccess?: (profile: BankProfile) => void;
+		/** Lecture seule (#2177) : champs inactifs, ni bouton ni envoi. Le 403 du serveur fait foi. */
+		readonly?: boolean;
 	};
-	let { existing, onSuccess }: Props = $props();
+	let { existing, onSuccess, readonly = false }: Props = $props();
 
 	let bankName = $state(existing?.bankName ?? '');
 	let filenamePattern = $state(existing?.filenamePattern ?? '');
@@ -83,6 +85,7 @@
 
 	async function handleSubmit(event: Event): Promise<void> {
 		event.preventDefault();
+		if (readonly) return;
 		errorMessage = null;
 
 		// Un champ vidé vaut `null` : sans ce contrôle il partirait tel quel au serveur.
@@ -166,6 +169,11 @@
 {/snippet}
 
 <form data-testid="bank-import-profile-form" onsubmit={handleSubmit}>
+	<!-- En lecture seule, l'aspect des champs inactifs des autres écrans, posé une fois pour tous les champs. -->
+	<fieldset
+		class="m-0 min-w-0 border-0 p-0 [&_input:disabled]:bg-surface-alt [&_input:disabled]:text-text-muted [&_select:disabled]:bg-surface-alt [&_select:disabled]:text-text-muted"
+		disabled={readonly}
+	>
 	<label class="block text-sm font-medium" for="bank-name-input">
 		{i18nMsg('bank-import-profile-labels-bank-name', 'Nom de la banque')}
 	</label>
@@ -411,6 +419,7 @@
 			</div>
 		</div>
 	</fieldset>
+	</fieldset>
 
 	{#if errorMessage}
 		<div class="mt-4 rounded border border-error bg-error-soft p-3" data-testid="bank-import-profile-error" role="alert">
@@ -418,14 +427,16 @@
 		</div>
 	{/if}
 
-	<div class="mt-6 flex gap-2">
-		<button
-			type="submit"
-			data-testid="bank-import-profile-submit"
-			class="rounded bg-primary px-4 py-2 text-white disabled:opacity-50"
-			disabled={isLoading}
-		>
-			{i18nMsg(existing ? 'bank-import-profile-labels-update' : 'bank-import-profile-labels-create', existing ? 'Mettre à jour' : 'Créer')}
-		</button>
-	</div>
+	{#if !readonly}
+		<div class="mt-6 flex gap-2">
+			<button
+				type="submit"
+				data-testid="bank-import-profile-submit"
+				class="rounded bg-primary px-4 py-2 text-white disabled:opacity-50"
+				disabled={isLoading}
+			>
+				{i18nMsg(existing ? 'bank-import-profile-labels-update' : 'bank-import-profile-labels-create', existing ? 'Mettre à jour' : 'Créer')}
+			</button>
+		</div>
+	{/if}
 </form>

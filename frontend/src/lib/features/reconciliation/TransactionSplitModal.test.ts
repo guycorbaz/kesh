@@ -336,12 +336,13 @@ describe('TransactionSplitModal — contreparties et avis (Story 34-3)', () => {
 		'1000', '1100', '2000', '2100', '3200', '4200', '5000', '6900', '7500', '8500', '9100',
 	];
 
-	function monter(bankLedgerAccountId: number | null) {
+	/** `amount` : une sortie par défaut ; une entrée pour le paiement d'un client (#999). */
+	function monter(bankLedgerAccountId: number | null, amount?: string) {
 		return render(TransactionSplitModal, {
 			open: true,
 			onOpenChange: () => {},
 			bankAccountId: 17,
-			proposal: makeProposal(),
+			proposal: makeProposal(amount),
 			accounts: planDeTest(),
 			bankLedgerAccountId,
 			onSuccess: () => {},
@@ -394,7 +395,7 @@ describe('TransactionSplitModal — contreparties et avis (Story 34-3)', () => {
 	});
 
 	it('AC-4 — l’avis s’affiche sous la seule ligne concernée, avec son rôle', async () => {
-		const r = monter(210);
+		const r = monter(210, '10700.00');
 		await choisir(r, 0, '5000');
 		await choisir(r, 1, '1100');
 		const avis = await r.findAllByTestId('counterparty-claim-account-notice');
@@ -402,13 +403,6 @@ describe('TransactionSplitModal — contreparties et avis (Story 34-3)', () => {
 		expect(avis[0].getAttribute('data-role')).toBe('Receivable');
 		expect(avis[0].getAttribute('data-line')).toBe('1');
 		expect(avis[0].textContent).toContain('Ce compte est celui des débiteurs.');
-		await choisir(r, 1, '2000');
-		await waitFor(() => {
-			const a = r.getAllByTestId('counterparty-claim-account-notice');
-			expect(a).toHaveLength(1);
-			expect(a[0].getAttribute('data-role')).toBe('Payable');
-			expect(a[0].textContent).toContain('Ce compte est celui des créanciers.');
-		});
 		await choisir(r, 1, '6900');
 		await waitFor(() =>
 			expect(r.queryByTestId('counterparty-claim-account-notice')).toBeNull(),
@@ -441,8 +435,19 @@ describe('TransactionSplitModal — contreparties et avis (Story 34-3)', () => {
 		expect(r.getByTestId('split-row-notice-1')).toBeTruthy();
 	});
 
-	it('AC-4 — deux lignes sur le compte débiteurs : un avis sous chacune', async () => {
+	it('AC-4 — une sortie sur les créanciers : l’avis fournisseur, sous sa ligne', async () => {
 		const r = monter(210);
+		await choisir(r, 0, '5000');
+		await choisir(r, 1, '2000');
+		const avis = await r.findAllByTestId('counterparty-claim-account-notice');
+		expect(avis).toHaveLength(1);
+		expect(avis[0].getAttribute('data-role')).toBe('Payable');
+		expect(avis[0].getAttribute('data-line')).toBe('1');
+		expect(avis[0].textContent).toContain('Ce compte est celui des créanciers.');
+	});
+
+	it('AC-4 — deux lignes sur le compte débiteurs : un avis sous chacune', async () => {
+		const r = monter(210, '10700.00');
 		await choisir(r, 0, '1100');
 		await choisir(r, 1, '1100');
 		await waitFor(() => {
@@ -460,7 +465,7 @@ describe('TransactionSplitModal — contreparties et avis (Story 34-3)', () => {
 		listProjectsMock.mockResolvedValueOnce([
 			{ id: 5, parentId: null, code: 'CHALET', name: 'Chalet', archived: false },
 		]);
-		const r = monter(210);
+		const r = monter(210, '10700.00');
 		await r.findByTestId('split-line-project-0');
 		await choisir(r, 0, '1100');
 		const rangee = await r.findByTestId('split-row-notice-0');

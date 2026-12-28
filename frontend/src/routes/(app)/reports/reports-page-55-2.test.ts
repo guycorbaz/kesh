@@ -327,3 +327,85 @@ describe('Contreparties : la carte numéro → compte (AC-4)', () => {
 		);
 	});
 });
+
+describe('Story 119-5 (#1711) — grand livre : une période « début après fin » ne part pas au serveur', () => {
+	const INVERSEE = 'from=2026-12-31&to=2026-01-01';
+
+	it.each([
+		['sans compte', `tab=general-ledger&${INVERSEE}`],
+		['avec un compte', `tab=general-ledger&accountId=7&${INVERSEE}`],
+	])('adresse complète aux dates inversées, %s : aucun appel, le message, adresse inchangée', async (_nom, adresse) => {
+		const r = await monter(`/reports?${adresse}`);
+		// Mutation : `ledgerQuery` sans `ledgerPeriodValid` → une requête, rouge.
+		expect(appels(m.getGeneralLedger)).toBe(0);
+		// Mutation : `applyUrl` qui repose le drapeau à `false` → pas de message, rouge.
+		expect(r.getByTestId('report-period-invalid')).toBeTruthy();
+		expect(rechercheCourante()).toBe(adresse);
+	});
+
+	it('sans compte : Générer inactif sous le message ; dates corrigées, il redevient actif et génère', async () => {
+		const r = await monter(`/reports?tab=general-ledger&${INVERSEE}`);
+		// Mutation : `disabled` sur les seules dates vides → actif, rouge.
+		expect((r.getByTestId('ledger-generate') as HTMLButtonElement).disabled).toBe(true);
+		await datesLivre(r, '2026-01-01', '2026-12-31');
+		expect(r.queryByTestId('report-period-invalid')).toBeNull();
+		expect(appels(m.getGeneralLedger)).toBe(0);
+		expect((r.getByTestId('ledger-generate') as HTMLButtonElement).disabled).toBe(false);
+		await fireEvent.click(r.getByTestId('ledger-generate'));
+		await waitFor(() => expect(appels(m.getGeneralLedger)).toBe(1));
+	});
+
+	it('avec un compte : date corrigée puis Entrée, un appel', async () => {
+		const r = await monter(`/reports?tab=general-ledger&accountId=7&${INVERSEE}`);
+		await fireEvent.input(lDu(r), { target: { value: '2025-12-31' } });
+		await fireEvent.keyDown(lDu(r), { key: 'Enter' });
+		await waitFor(() => expect(appels(m.getGeneralLedger)).toBe(1));
+		expect(m.getGeneralLedger.mock.calls[0][0]).toMatchObject({ from: '2025-12-31', to: '2026-01-01', accountIds: [7] });
+		expect(r.queryByTestId('report-period-invalid')).toBeNull();
+	});
+});
+
+describe('Story 119-5 (#1721) — le grand livre dit pourquoi il ne charge rien', () => {
+	const COMPTE_7 = '/reports?tab=general-ledger&accountId=7&from=2026-01-01&to=2026-12-31';
+
+	it('dates inversées, autre onglet, retour : le message est là', async () => {
+		const r = await monter('/reports?tab=general-ledger');
+		// Dates tapées puis clic sur un autre onglet : la sortie vers l'onglet ne valide pas la période.
+		await fireEvent.input(lDu(r), { target: { value: '2026-12-31' } });
+		await fireEvent.input(lAu(r), { target: { value: '2026-01-01' } });
+		await fireEvent.focusOut(lAu(r), { relatedTarget: onglet(r, 'Bilan') });
+		await fireEvent.click(onglet(r, 'Bilan'));
+		await pause();
+		await fireEvent.click(onglet(r, 'Grand livre'));
+		await pause();
+		// Mutation : `updateLedgerPeriodInvalid` retiré de `selectTab` → pas de message, rouge.
+		expect(r.getByTestId('report-period-invalid')).toBeTruthy();
+		expect(appels(m.getGeneralLedger)).toBe(0);
+	});
+
+	it('compte choisi, « Au » vidé : l’invite, sans appel ; date remise : elle disparaît et le compte se charge', async () => {
+		const r = await monter(COMPTE_7);
+		expect(appels(m.getGeneralLedger)).toBe(1);
+		expect(r.queryByTestId('ledger-period-incomplete')).toBeNull();
+		await datesLivre(r, '2026-01-01', '');
+		const invite = r.getByTestId('ledger-period-incomplete');
+		expect(invite.getAttribute('role')).toBe('status');
+		expect(invite.textContent?.trim()).toBe('Complétez les deux dates pour afficher ce compte.');
+		expect(appels(m.getGeneralLedger)).toBe(1);
+		await datesLivre(r, '2026-01-01', '2026-06-30');
+		expect(r.queryByTestId('ledger-period-incomplete')).toBeNull();
+		await waitFor(() => expect(appels(m.getGeneralLedger)).toBe(2));
+	});
+
+	it('tous les comptes, date vidée : pas d’invite ; compte choisi, dates inversées : le seul message « début après fin »', async () => {
+		const r = await monter('/reports?tab=general-ledger');
+		await datesLivre(r, '2026-01-01', '');
+		expect(r.queryByTestId('ledger-period-incomplete')).toBeNull();
+		await waitFor(() => expect(r.getByTestId('ledger-account').querySelectorAll('option').length).toBe(5));
+		await fireEvent.change(r.getByTestId('ledger-account'), { target: { value: '7' } });
+		expect(r.getByTestId('ledger-period-incomplete')).toBeTruthy();
+		await datesLivre(r, '2026-12-31', '2026-01-01');
+		expect(r.queryByTestId('ledger-period-incomplete')).toBeNull();
+		expect(r.getByTestId('report-period-invalid')).toBeTruthy();
+	});
+});
