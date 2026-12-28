@@ -450,7 +450,7 @@ test.describe.serial('Joindre puis détacher un document (Story 30-2c)', () => {
 });
 
 test.describe('Le document depuis l’écriture (Story 30-2c)', () => {
-	test('E6 — depuis l’écriture d’achat d’une facture à document : lien vers la facture et « Voir le document »', async ({
+	test('E6 — depuis l’écriture d’achat d’une facture à document : lien vers la facture, et le document sous « Pièces justificatives »', async ({
 		page,
 	}, testInfo) => {
 		await login(page);
@@ -476,9 +476,13 @@ test.describe('Le document depuis l’écriture (Story 30-2c)', () => {
 		// Story 33-1b (#926) : le lien dit le numéro interne, attribué à la validation.
 		await expect(link).toHaveText(`Facture fournisseur ${inv.internalNumber}`);
 		await expect(link).toHaveAttribute('href', `/supplier-invoices/${inv.id}`);
-		await page.getByTestId('entry-source-document-view').click();
+		// Story 120-7c (#2285) : un seul endroit où l'ouvrir, « Pièces justificatives ».
+		await expect(page.getByTestId('entry-source-document-view')).toHaveCount(0);
+		await page.getByTestId(`entry-pieces-view-supplierDocument-${inv.id}`).click();
 		await expect(
-			page.getByTestId('entry-source-document').getByTestId('document-preview-image'),
+			page
+				.getByTestId(`entry-pieces-item-supplierDocument-${inv.id}`)
+				.getByTestId('document-preview-image'),
 		).toHaveAttribute('src', /^blob:/);
 		await captureBothSchemes(page, testInfo, '302c-ecriture-document');
 		await link.click();
