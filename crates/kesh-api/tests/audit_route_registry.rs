@@ -469,8 +469,11 @@
 //!   `stripe_downloads::import`) ; `accounts::archive_account` (enveloppe
 //!   `AppError`, opération `accounts::archive`) et
 //!   `vat_codes::delete_vat_code` (opération `vat_codes::delete`).
-//!   Les appelantes d'enveloppe qui ne sont pas des handlers sont tenues par
+//!   Les appelantes d'enveloppe qui ne sont pas au registre sont tenues par
 //!   [`les_appelantes_d_enveloppe_hors_registre_sont_ecrites`].
+//!
+//!   Les décomptes qui suivent sont des **relevés datés** : aucun n'est le
+//!   total présent.
 //!
 //!   **Décompte : quarante** à la Story 82-3a (le 2026-12-05, additionné et non
 //!   recompté en entier : les trente-neuf de la Story 88-1a, plus le lot des
@@ -2043,8 +2046,8 @@ impl<'ast> syn::visit::Visit<'ast> for Appelantes<'_> {
 /// Story 120-9 (#1701) — les fonctions de `src/routes/` et de
 /// `src/exchange_rates/recuperation.rs` qui appellent une enveloppe de rejeu
 /// sans être un handler du registre sont **écrites ici**, chacune avec ses
-/// routes : le point (vi) de l'en-tête ne peut plus en oublier une par ce
-/// chemin.
+/// routes : une appelante neuve, ou une enveloppe retirée d'une appelante,
+/// fait rougir ce test.
 ///
 /// ⚠️ Angles morts : une route neuve qui délègue à une appelante déjà listée,
 /// une enveloppe hors de ces sources (`kesh-seed`), et un handler enveloppé

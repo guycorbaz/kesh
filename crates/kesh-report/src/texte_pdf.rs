@@ -25,7 +25,9 @@ pub struct TextePose {
 }
 
 /// Les textes d'un PDF non compressé, dans l'ordre d'écriture : chaque bloc
-/// `BT … <x> <y> Td <hex> Tj` de printpdf.
+/// `BT … <x> <y> Td <hex> Tj` de printpdf. Les pages n'y sont **pas**
+/// distinguées : un appelant qui regroupe lui-même par ordonnée peut réunir
+/// deux textes de deux pages ([`lignes`] les sépare).
 pub fn poses(pdf: &[u8]) -> Vec<TextePose> {
     let s = String::from_utf8_lossy(pdf);
     let mut out = Vec::new();

@@ -434,7 +434,7 @@ describe('wise-labels — les listes contre la source Rust', () => {
 			const i = source.indexOf(debut);
 			expect(i, debut).toBeGreaterThan(-1);
 			const corps = source.slice(i, source.indexOf('\n    }', i));
-			return [...corps.matchAll(/=> "([A-Z_]+)"/g)].map((m) => m[1]).sort();
+			return [...corps.matchAll(/=> "([A-Z0-9_]+)"/g)].map((m) => m[1]).sort();
 		};
 		const lignes = [
 			'AMOUNT',

@@ -1483,6 +1483,10 @@ async fn ecriture_qui_nomme_une_autre_transaction_n_est_pas_retenue(pool: MySqlP
 /// par la réconciliation bancaire au compte du plan du prestataire **avant**
 /// que le prestataire l'ait écrit. Son libellé ne nomme aucune transaction : le
 /// retrait est déjà comptabilisé, et jamais écrit une seconde fois.
+///
+/// L'issue décrit une réception imputée par une règle **avant l'import** ; le
+/// test importe d'abord et impute à la main. La décision lit le même état (une
+/// écriture de la banque au compte du plan du solde) : la preuve vaut.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn reception_imputee_par_la_banque_d_abord_jamais_reecrite(pool: MySqlPool) {
     let ctx = monter(&pool).await;

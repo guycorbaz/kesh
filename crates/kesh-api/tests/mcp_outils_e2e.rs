@@ -3319,7 +3319,7 @@ async fn groupes_soldes_des_groupes_et_sous_totaux(pool: MySqlPool) {
             .parse()
             .unwrap()
     };
-    let (mut sous_totaux, mut propres) = (0, 0);
+    let mut propres = 0;
     let mut sous_total_actifs = None;
     for outil in ["kesh_bilan", "kesh_compte_de_resultat"] {
         let plat = structure(
@@ -3335,6 +3335,7 @@ async fn groupes_soldes_des_groupes_et_sous_totaux(pool: MySqlPool) {
             .await,
             outil,
         );
+        let mut sous_totaux = 0;
         for s in sections_de(outil) {
             let lignes = g["groupes"][s].as_array().unwrap();
             for (fin, l) in lignes.iter().enumerate() {
@@ -3370,8 +3371,8 @@ async fn groupes_soldes_des_groupes_et_sous_totaux(pool: MySqlPool) {
                 }
             }
         }
+        assert!(sous_totaux > 0, "{outil} : aucun sous-total comparé");
     }
-    assert!(sous_totaux > 0, "aucun sous-total comparé");
     assert!(propres > 0, "aucun solde propre comparé");
 
     // Fermé par le niveau : le solde de son sous-total.
