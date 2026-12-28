@@ -73,7 +73,7 @@ de 23 552 n'est pas tenue dans ce cas. Les limites 18 et 10 ne changent pas (sch
 
 **Test** : en fin de `tailles_mesurees_en_devise` (`mcp_outils_e2e.rs`, aides `societe_piegee`,
 `compte_usd_mouvemente`, `b.appeler`, `structure`, `elements`), à la fin pour ne pas déranger les mesures précédentes :
-des comptes USD neufs et **au moins 25 écritures** de **trois lignes en tout**, toutes en USD (deux débits, un crédit,
+des comptes USD neufs et **au moins 25 écritures** qui touchent toutes le compte passé en `accountId`, de **trois lignes en tout**, toutes en USD (deux débits, un crédit,
 équilibrées en CHF, montants de l'ordre de ceux de `ligne_usd`), sans contrepartie CHF, libellé de 55 caractères ; appel
 avec `accountId` et `limit` lu sur `kesh_api::mcp::outils::ecritures::LIMITE_MAX_MCP`, puis `LIMITE_DEFAUT`.
 Assertions : autant d'éléments que la limite (la page est pleine, il reste des écritures) ; les trois lignes ont
@@ -396,6 +396,7 @@ après leur fusion.
 
 ## Angles morts assumés
 
+- § 13 : aucun test ne vérifie la trace `tracing::warn!` ; la revue de code la contrôle à la lecture.
 - § 13 : en cas d'échec, les propriétés du PDF montrent un titre provisoire illisible. Cas inatteignable avec les
   versions verrouillées.
 - § 7 : exercice mono-devise de la conversion fabriqué par SQL.
@@ -406,6 +407,7 @@ après leur fusion.
 - 2026-12-28 — Rédaction. Seize candidates : treize retenues, une déjà couverte (#1296), deux sorties (#1280, #1259).
 - 2026-12-28 — Validation, passe 1 (complète, Opus) : 0 CRITICAL, 0 HIGH, 4 MEDIUM, 8 LOW, tous remédiés dans la fiche
   (M1 à M4, L1 à L8) ; #1280 et #1259 restent hors de la story, #1296 est fermée à part, questions retirées.
+- 2026-12-28 — Validation, passe 2 (ciblée, Sonnet) : 0/0/0/2, texte seul, remédiés par l'orchestrateur ; validation terminée.
 
 ## Dev Agent Record
 
