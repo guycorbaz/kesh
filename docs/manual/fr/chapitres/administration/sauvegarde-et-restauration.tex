@@ -28,7 +28,7 @@ La sauvegarde régulière de l'instance Kesh est \textbf{critique} pour deux rai
 
 \subsection{Les PDF des factures émises}\label{sec:pdf-factures-sauvegarde}
 
-Depuis la v0.12.1, le PDF d'une facture est \textbf{figé} au premier téléchargement ou envoi : Kesh l'écrit dans \texttt{KESH\_DOCUMENTS\_DIR} sous le nom \texttt{\{sha256\}.pdf} et n'en garde en base que la référence et l'empreinte. Ce fichier est la \textbf{copie de la pièce émise} --- celle qu'un contrôle demande ---, et il n'est \textbf{pas dans le dump MariaDB}. Depuis la 0.15.0, une sauvegarde \keshcommand{.keshbackup} (format 2) l'emporte et le restaure (\S\ref{sec:backup-ui-keshbackup}, issue \#503) ; une sauvegarde de la 0.14.x ou d'avant (format 1) ne l'emporte pas. D'où quatre règles :
+Depuis la v0.12.1, le PDF d'une facture est \textbf{figé} au premier téléchargement ou envoi : Kesh l'écrit dans \texttt{KESH\_DOCUMENTS\_DIR} sous le nom \texttt{\{sha256\}.pdf} et n'en garde en base que la référence et l'empreinte. Ce fichier est la \textbf{copie de la pièce émise} --- celle qu'un contrôle demande ---, et il n'est \textbf{pas dans le dump MariaDB}. Depuis la 0.15.0, une sauvegarde \keshcommand{.keshbackup} (format 2) l'emporte et le restaure (\S\ref{sec:backup-ui-keshbackup}, issue \#503) ; une sauvegarde de la 0.14.x ou d'avant (format 1) ne l'emporte pas. D'où cinq règles :
 
 \begin{itemize}
     \item \textbf{Sauvegarder} le répertoire des documents \textbf{en même temps} que la base quand la base se sauvegarde par un dump, et le \textbf{restaurer avec elle}.
@@ -39,7 +39,7 @@ Depuis la v0.12.1, le PDF d'une facture est \textbf{figé} au premier téléchar
 \end{itemize}
 
 \begin{keshwarning}
-\textbf{Un fichier altéré} (empreinte différente de celle enregistrée) n'est \textbf{jamais servi} : le téléchargement répond une erreur serveur et la journalise. Le refigeage le refuse aussi (\texttt{409 INVOICE\_PDF\_INTEGRITY}) : un fichier altéré se \textbf{diagnostique}, il ne se recouvre pas. Restaurer \texttt{\{empreinte\}.pdf} depuis la sauvegarde ; à défaut, \textbf{écarter} le fichier altéré (le déplacer hors du répertoire), ce qui ramène au cas du fichier manquant, puis refiger. Pour un \textbf{PDF d'origine} altéré, joindre de nouveau le même fichier suffit : Kesh le rétablit.
+\textbf{Un PDF de facture altéré} (empreinte différente de celle enregistrée) n'est \textbf{jamais servi} : le téléchargement répond une erreur serveur et la journalise. Le refigeage le refuse aussi (\texttt{409 INVOICE\_PDF\_INTEGRITY}) : un fichier altéré se \textbf{diagnostique}, il ne se recouvre pas. Restaurer \texttt{\{empreinte\}.pdf} depuis la sauvegarde ; à défaut, \textbf{écarter} le fichier altéré (le déplacer hors du répertoire), ce qui ramène au cas du fichier manquant, puis refiger. Pour un \textbf{PDF d'origine} altéré, joindre de nouveau le même fichier suffit : Kesh le rétablit.
 \end{keshwarning}
 
 \subsection{Script de sauvegarde mariadb-dump}\label{sec:script-sauvegarde}

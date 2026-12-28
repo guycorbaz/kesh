@@ -2052,6 +2052,8 @@ const ATTENDU = {
 	// **6684**, relevé par la garde (« expected 6684 to be +0 »), soit 5838 + 46 + 800.
 	// Relecture de l'Epic 115 : + 3, la limite de longueur, l'envoi du PDF dit dans le dialogue, l'original manquant
 	// lu par la Consultation ; relevé par la garde (« expected 6641 to be 6638 ») = **6641** sur sa branche, **6687** ici.
+	// Story 120-7c : **6687**, inchangé. Deux sites de moins (l'aperçu retiré de la page d'une écriture), deux de
+	// plus (l'import du dossier dit de garder le fichier déposé) ; relevé par `findCallSites` hors de la garde.
 	sitesTotal: 6687,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.

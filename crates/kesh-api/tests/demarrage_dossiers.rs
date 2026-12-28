@@ -40,10 +40,9 @@ fn le_meme_dossier_est_refuse_sous_toutes_ses_ecritures() {
         (dossier.clone(), format!("{}/", dossier.display())),
         (dossier.clone(), format!("{}/../commun", dossier.display())),
     ] {
-        let message = verifier(&inbox, &documents).expect_err(&format!(
-            "{} et {documents} : refus attendu",
-            inbox.display()
-        ));
+        let Err(message) = verifier(&inbox, &documents) else {
+            panic!("{} et {documents} : refus attendu", inbox.display());
+        };
         for nom in ["KESH_INBOX_DIR", "KESH_DOCUMENTS_DIR"] {
             assert!(message.contains(nom), "{nom} attendu : {message}");
         }

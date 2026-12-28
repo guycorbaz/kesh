@@ -435,7 +435,8 @@ pub fn document_response(octets: Vec<u8>, mime_type: &str, original_filename: &s
 /// # Errors
 /// L'erreur d'I/O d'ouverture ou de synchronisation (dossier absent, montage
 /// réseau ou FUSE qui refuse `fsync` d'un dossier) — rendue, jamais paniquée ;
-/// les appelants la journalisent sans rien refuser ([`sync_documents_dir_ou_journalise`]).
+/// les appelants la journalisent sans rien refuser ([`sync_documents_dir_ou_journalise`]) ;
+/// l'import du dossier garde alors le fichier déposé (Story 120-7c).
 pub fn sync_documents_dir(documents_dir: &Path) -> std::io::Result<()> {
     File::open(documents_dir)?.sync_all()
 }
@@ -500,8 +501,9 @@ pub fn store_document(
 }
 
 /// Le corps de [`store_document`], la synchronisation du dossier reçue en
-/// paramètre pour que le test en constate l'appel (Story 41-1, AC7).
-fn store_document_avec(
+/// paramètre : le test en constate l'appel (Story 41-1, AC7), et l'import du
+/// dossier en garde le résultat (Story 120-7c).
+pub(crate) fn store_document_avec(
     documents_dir: &Path,
     bytes: &[u8],
     ext: &str,

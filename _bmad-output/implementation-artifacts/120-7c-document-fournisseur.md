@@ -180,13 +180,15 @@ La TVA ne se touche pas pendant que le contributeur y travaille (consigne du Pro
 1. Un document fournisseur dont le fichier a changé répond `410 SOURCE_DOCUMENT_GONE` par les deux routes ; intact, il s'ouvre, quel que soit son âge.
 2. La réactivation d'un document écarté n'efface le fichier du dossier d'import que si la copie archivée est intacte, au besoin après l'avoir rétablie.
 3. Si la copie archivée ne peut pas être rétablie, le document reste écarté et le fichier déposé est conservé.
+   Revue P1 : il n'est effacé, à la réactivation comme à l'import neuf, que si le dossier des documents a été synchronisé et si c'est encore le fichier lu ; sinon il est gardé (`failed/`), ou laissé en place s'il a été remplacé. Le rapport dit de garder un fichier sain.
+   Kesh refuse de démarrer quand `KESH_INBOX_DIR` et `KESH_DOCUMENTS_DIR` désignent le même dossier.
 4. La page d'une écriture n'offre qu'un aperçu du document fournisseur, et garde le lien vers la facture.
 5. Aucun des quatre messages du § 4 ne demande au lecteur un geste réservé à un autre rôle, dans les quatre langues.
 6. Le manuel et le guide de l'API disent les règles des § 1 et 2.
 
 ## Pièges des compteurs
 
-- `sitesTotal` (`i18n-keys.test.ts:2055`, 6687 à la lecture) : le § 3 retire deux sites. Relever la valeur par la garde, jamais par soustraction.
+- `sitesTotal` (`i18n-keys.test.ts`, 6687 à la lecture) : le § 3 retire deux sites, la revue P1 en ajoute deux. Relever la valeur par la garde, jamais par soustraction.
 - `i18n-un-repli-par-cle.test.ts` : le texte neuf du § 1 se change à **tous** ses sites à la fois.
 - `textes_coherents.rs:1346` : `error-source-document-gone`, repli et catalogue ensemble ; de même au § 4.
 - `rendu_avant_apres.rs`, `notice-inventory.test.ts`, `gabarit-inventory.test.ts` : à lancer, non modifiés en principe.
@@ -204,14 +206,16 @@ La TVA ne se touche pas pendant que le contributeur y travaille (consigne du Pro
 - [x] 0. Rejouer les prémisses et les lignes citées.
 - [ ] 1. (écrit ; rouges et verts à montrer) § 2, puis § 1, § 3 et § 4 : test rouge, correctif, manuel, un commit chacun.
 - [x] 2. Greper chaque symptôme : autre lecture de fichier sans contrôle d'empreinte, autre effacement d'une copie sans contrôle de l'archive, autre message qui ordonne à tous (celui de la pièce de TVA excepté, voir « Hors périmètre »).
-- [ ] 3. (guide et manuel écrits ; `sitesTotal` à relever) Compteurs recomptés depuis la source ; guide de l'API et manuel.
+- [ ] 3. (guide et manuel écrits ; `sitesTotal` relevé hors de la garde, à confirmer par elle) Compteurs recomptés depuis la source ; guide de l'API et manuel.
 - [ ] 4. Recette visuelle, base de démonstration, captures hors du dépôt : avis du document altéré, page d'une écriture d'achat.
 - [ ] 5. Gate complet et E2E complet à la clôture.
 
 ## Notes de version (à reprendre au CHANGELOG)
 
+- ⚠️ Démarrage : Kesh refuse de démarrer si `KESH_INBOX_DIR` et `KESH_DOCUMENTS_DIR` désignent le même dossier, même par un lien ou deux montages. L'import y effaçait des documents archivés. Avant la mise à jour, contrôlez ces deux dossiers ; s'ils sont communs, gardez celui des documents et donnez-en un autre à l'import. Les réglages fournis sont corrects.
 - ⚠️ API : `GET /imported-supplier-invoices/{id}/source-document` et `GET /supplier-invoices/{id}/source-document` répondent `410 SOURCE_DOCUMENT_GONE` quand le fichier enregistré n'est plus celui d'origine ; ils le servaient auparavant.
 - Dossier d'import : redéposer un document écarté rétablit son fichier s'il manquait ou était altéré. Jusqu'ici, Kesh effaçait la copie déposée sans le vérifier.
+- Dossier d'import : Kesh n'efface un fichier importé que si le disque a confirmé l'écriture du document ; sinon il le garde dans `failed/` et le rapport le dit (API : `accepted[].movedTo`, `failed[].details.keepFile`, ajouts). Un fichier remplacé pendant l'import n'est plus effacé.
 - Écriture d'une facture fournisseur : le document s'ouvre à un seul endroit, *Pièces justificatives*.
 - Fichier introuvable : le message dit qui peut le joindre ou le restaurer.
 
@@ -219,6 +223,12 @@ La TVA ne se touche pas pendant que le contributeur y travaille (consigne du Pro
 
 - § 1 : redéposer le fichier d'un document **non écarté** ne le répare pas : c'est un doublon, rangé dans `failed/`. Un administrateur recopie le fichier depuis une sauvegarde ; sans sauvegarde, un Comptable détache au besoin le document, le retire de la liste et redépose l'original (§ 2). Le manuel le dit.
 - § 2 : la réparation n'est pas dans la trace d'audit, mais au journal du serveur ; les octets sont ceux que la ligne déclare.
+
+- Synchronisation : sur un montage qui ne sait jamais synchroniser un dossier (certains partages réseau), chaque fichier importé reste dans `failed/`. Le manuel le dit.
+- Remplacement : entre le contrôle d'empreinte et l'effacement reste un instant sans garantie.
+- Si le déplacement vers `failed/` échoue après une synchronisation refusée, le fichier reste dans le dossier ; l'erreur est au journal, le rapport ne la dit pas.
+- Une course (doublon) survenue après une synchronisation refusée garde le texte du doublon, « supprimez-le à la main ».
+- Dossiers contrôlés au démarrage seulement : un montage changé ensuite, ou un dossier impossible à créer à ce moment, n'est plus comparé. Le dossier des documents placé sur `failed/` est admis : l'import ne lit pas ce sous-dossier.
 
 ## Questions au Project Lead
 
@@ -236,14 +246,21 @@ Aucune.
 - § 1, manuel : la fin de phrase du LOW 2 sur le doublon n'est pas reprise ; le paragraphe *Retirer de la liste*, juste dessous, le dit déjà.
 - § 4 : une assertion de plus sur `error-journal-entry-document-gone` (`journal_entry_attachments_e2e.rs`), qui n'avait pas de test.
 
+**Remédiation de la revue P1 (M1, L1 à L5), écrite sans compilation.**
+- M1 : une seule synchronisation, dont le résultat est gardé ; une seule fonction efface un fichier importé (`ranger_apres_import`), pour les trois issues.
+- L4 : la même fonction compare l'empreinte avant d'effacer.
+- L3 : écart à l'en-tête « ni champ neuf » : `accepted[].movedTo` et `failed[].details.keepFile`, tous deux facultatifs. L'écran ajoutait « supprimez-le à la main » à un fichier sain ; il dit maintenant de le garder (deux clés, quatre langues).
+- L5, constat au code : avec un dossier commun, un document écarté est vu « intact » puis son seul fichier est effacé ; un document non écarté est vu en doublon et son fichier archivé part dans `failed/`. Le balayage ne lit qu'un niveau : l'un dans l'autre est admis. Le contrôle compare les chemins résolus et l'identité du dossier (deux montages Docker) ; il crée les dossiers absents, ce que le manuel promettait déjà.
+- Tests : la synchronisation est refusée par les droits (`0o300`), sans crochet de production ; sous root, ces tests échouent en le disant. Le cas de deux montages d'un même dossier n'est pas testé.
+
 **Tâche 2, symptôme grepé** (`crates/kesh-api/src`, catalogue français).
 - Lecture sans contrôle d'empreinte : aucune autre (relevé des appels de `read_document` et d'`open_document`).
-- Effacement : `remove_inbox_file` a deux appels ; le second suit `store_document`, qui réécrit la copie.
+- Effacement : `remove_inbox_file` n'a plus qu'un appel, dans `ranger_apres_import` (deux avant la revue P1).
 - Message qui ordonne à tous : aucun autre, hors celui de la pièce de TVA. `reports-nav-documents-original-missing` a déjà sa variante de lecture (`entry-documents.ts:219`) ; `error-invoice-pdf-integrity` ne sort que du refigeage, réservé à l'Administrateur.
 
 **Reste à prouver, à la compilation.**
 - Le rouge de chaque commit de test, puis le vert.
-- `sitesTotal` (`i18n-keys.test.ts`) : encore à 6687, donc rouge attendu depuis le § 3 ; valeur à relever par la garde.
+- `sitesTotal` (`i18n-keys.test.ts`) : 6687, compté par l'extracteur du dépôt joué à part (il rend aussi 6687 sur la base) ; la garde doit le confirmer.
 - Mutations : l'appel de `restore_document` retiré ; `store_document` à sa place (test `.jpeg` / `.jpg`) ; l'erreur avalée au lieu de `dispose_failed` ; la comparaison d'empreinte retirée de `serve_document`.
 - `clippy`, `check`, `lint-i18n-ownership`, Vitest entier, `build`, gardes de textes, E2E (`supplier-documents.spec.ts`), captures (tâche 4), gate complet.
 - Non testables : la synchronisation du dossier après réparation (coupure de courant), les lignes du journal du serveur.
@@ -253,3 +270,4 @@ Aucune.
 - 2026-12-28 : fiche ouverte par la remédiation de la passe 1 de la 120-7a (Sonnet, 0/1/3/8), avec #2283, #2285 et #2317. M2 : second test rouge du § 4. L3 : `staged_document`. L4 : § 2, neuf. L5, L6 : texte du `410` et phrase à part au manuel. L7 : deux messages de plus au § 4 ; le troisième, sur une pièce de TVA, est sorti le même jour (« Hors périmètre »). Écarts avec la commande d'origine : § 1 sans code d'erreur neuf (`SOURCE_DOCUMENT_GONE` existe) et sans cas « ancien document sans empreinte » (colonne `NOT NULL` depuis l'origine). **Le § 2 et les deux messages ajoutés n'ont encore été relus par aucune passe.**
 - 2026-12-28 : validation P2 (Sonnet, contexte frais), 0/0/0/5, validation terminée ; elle a relu le § 2 et les messages ajoutés. Étape 0 du développement : les cinq LOW sont reportés. L1 : refus de réparation journalisé, et phrase du manuel sur `failed/`. L2 : réparation sans sauvegarde d'un document non écarté, au manuel et à l'angle mort. L3 : deux citations de l'ancien message ajoutées au § 1. L4 : le § 2 a sa phrase au guide de l'API. L5 : deux attendus de plus au test d'échec.
 - 2026-12-28 : §§ 2, 1, 3 et 4 écrits, sans compilation ni exécution. Écarts au Dev Agent Record.
+- 2026-12-28 : revue de code P1 (0/0/1/5), remédiation écrite, sans compilation ni exécution : M1, L1, L2, L3, L4, et L5 repris dans la story. Le détail est au Dev Agent Record.

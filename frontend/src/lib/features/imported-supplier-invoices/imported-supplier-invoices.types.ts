@@ -80,6 +80,11 @@ export interface AcceptedFile {
 	qr: QrStatus;
 	/** Présent seulement quand `qr` vaut `unreadable`. */
 	qrError?: string;
+	/**
+	 * Story 120-7c — le nom sous lequel le fichier déposé est GARDÉ dans `failed/`, seulement
+	 * quand l'écriture du document sur le disque n'a pas pu être confirmée.
+	 */
+	movedTo?: string;
 }
 
 /**
@@ -88,6 +93,9 @@ export interface AcceptedFile {
  * Story 34-9 (#969) — `details.movedTo` (tout échec) : le nom sous lequel le fichier a été
  * rangé dans `failed/` ; un `DUPLICATE` porte en plus `existingDocumentId`,
  * `existingStatus` et `supplierInvoiceId` (lus par {@link duplicateOf}).
+ *
+ * Story 120-7c — `details.keepFile` (`true`) : le document n'a pas pu être enregistré ; le
+ * fichier déposé est sain et doit être gardé.
  */
 export interface FailedFile {
 	fileName: string;
@@ -124,6 +132,11 @@ export interface InboxImportReport {
 	truncatedAt: number | null;
 	/** @deprecated Story 34-9 (#974) : messages du serveur en français ; l'écran lit `skipped` et `truncatedAt`. */
 	warnings: string[];
+}
+
+/** Story 120-7c — le fichier déposé est sain et à garder (échec d'enregistrement). */
+export function keepFileOf(f: FailedFile): boolean {
+	return f.details?.keepFile === true;
 }
 
 /** Story 34-9 (AC-2) — le nom rangé dans `failed/`, ou `null` s'il manque. */

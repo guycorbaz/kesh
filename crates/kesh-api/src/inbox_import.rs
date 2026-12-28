@@ -3,7 +3,8 @@
 //! Sur déclenchement manuel (`POST /api/v1/inbox-import`), lit `KESH_INBOX_DIR`,
 //! décode le Swiss QR de chaque fichier (12-5b), archive le justificatif
 //! (`KESH_DOCUMENTS_DIR`, 12-5b) et crée une facture importée en **staging**
-//! (`to_complete`). Le fichier traité avec succès est supprimé de l'inbox ; en
+//! (`to_complete`). Le fichier traité avec succès est supprimé de l'inbox, une
+//! fois le dossier des documents synchronisé ([`ranger_apres_import`]) ; en
 //! échec il est déplacé dans `<inbox>/failed/`.
 //!
 //! ## Documents sans QR (Story 30-2a, #685)
@@ -29,6 +30,8 @@
 //! - Toute entrée `failed[]` porte `details.movedTo`, le nom sous lequel le
 //!   fichier a été rangé dans `failed/` ([`move_to_failed`]), **fusionné** aux
 //!   autres champs de `details` (`FILE_TOO_LARGE` garde `byteSize`, `maxBytes`).
+//! - Un document impossible à **enregistrer** porte aussi `keepFile: true`
+//!   (Story 120-7c) : le fichier déposé est sain, l'écran dit de le garder.
 //! - Un `DUPLICATE` nomme le document déjà importé ([`duplicate_details`]) :
 //!   `existingDocumentId`, `existingStatus`, `supplierInvoiceId`. Aux deux sites
 //!   de **course** (réactivation manquée, `UNIQUE` à l'`INSERT`), le document est
@@ -153,6 +156,11 @@ pub struct AcceptedFile {
     /// Code du QR inexploitable, seulement quand `qr` vaut `unreadable`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub qr_error: Option<&'static str>,
+    /// Story 120-7c — le nom sous lequel le fichier déposé est **gardé** dans
+    /// `failed/`, seulement quand le dossier des documents n'a pas pu être
+    /// synchronisé ([`ranger_apres_import`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub moved_to: Option<String>,
 }
 
 /// Story 30-2a (AC1, AC2) — état du QR d'un document accepté, au rapport.
@@ -188,6 +196,7 @@ enum FileOutcome {
         id: i64,
         qr: QrStatus,
         qr_error: Option<&'static str>,
+        moved_to: Option<String>,
     },
     Failed {
         error_code: &'static str,
@@ -205,11 +214,17 @@ enum FileOutcome {
 /// français, gardé pour les clients d'API).
 fn push_outcome(report: &mut InboxImportReport, file_name: String, outcome: FileOutcome) {
     match outcome {
-        FileOutcome::Accepted { id, qr, qr_error } => report.accepted.push(AcceptedFile {
+        FileOutcome::Accepted {
+            id,
+            qr,
+            qr_error,
+            moved_to,
+        } => report.accepted.push(AcceptedFile {
             imported_supplier_invoice_id: id,
             file_name,
             qr,
             qr_error,
+            moved_to,
         }),
         FileOutcome::Failed {
             error_code,
@@ -353,7 +368,7 @@ pub async fn run_inbox_import(
 
 /// `create_dir_all` puis `canonicalize` (la racine peut être un symlink NAS
 /// `/data`→`/volume1` — l'anti-traversal compare des chemins canonicalisés, AC1).
-fn ensure_canonical_dir(dir: &str) -> std::io::Result<PathBuf> {
+pub(crate) fn ensure_canonical_dir(dir: &str) -> std::io::Result<PathBuf> {
     std::fs::create_dir_all(dir)?;
     std::fs::canonicalize(dir)
 }
@@ -613,22 +628,25 @@ async fn process_one_file(
             // leur empreinte qui a trouvé la ligne. `restore_document`, non
             // `store_document`, qui nommerait le fichier d'après l'extension
             // reçue (`.jpeg` redéposé en `.jpg`).
-            match document_storage::restore_document(
+            let synchronisation = match document_storage::restore_document(
                 documents_root,
                 &existing.storage_path,
                 &bytes[..],
                 bytes.len() as u64,
                 &file_hash,
             ) {
-                Ok(RestoreOutcome::AlreadyIntact) => {}
-                Ok(outcome @ (RestoreOutcome::Written | RestoreOutcome::Replaced)) => {
-                    document_storage::sync_documents_dir_ou_journalise(documents_root);
-                    tracing::warn!(
-                        document_id = existing.id,
-                        ?outcome,
-                        "inbox import: fichier archivé absent ou altéré, rétabli depuis le \
-                         fichier redéposé"
-                    );
+                Ok(outcome) => {
+                    if outcome != RestoreOutcome::AlreadyIntact {
+                        tracing::warn!(
+                            document_id = existing.id,
+                            ?outcome,
+                            "inbox import: fichier archivé absent ou altéré, rétabli depuis le \
+                             fichier redéposé"
+                        );
+                    }
+                    // Même « intacte », la copie a pu être rétablie par un passage
+                    // dont la synchronisation avait échoué.
+                    document_storage::sync_documents_dir(documents_root)
                 }
                 Err(e) => {
                     // Rien n'est réactivé et l'original est gardé dans `failed/`.
@@ -643,10 +661,10 @@ async fn process_one_file(
                         file_name,
                         &disambig,
                         ERR_FILE_READ_ERROR,
-                        None,
+                        Some(a_garder()),
                     );
                 }
-            }
+            };
             // Story 25-1b (AC 3) — la réactivation est un TROISIÈME chemin
             // d'entrée : elle rend `Accepted` sans rien créer. Sans sa trace, la
             // piste garderait `discarded` pour dernière trace d'une pièce
@@ -713,13 +731,15 @@ async fn process_one_file(
                 tx.commit()
                     .await
                     .map_err(|e| AppError::Database(map_db_error(e)))?;
-                remove_inbox_file(path);
+                let moved_to =
+                    ranger_apres_import(path, failed_dir, file_name, &file_hash, synchronisation);
                 // Story v017-5 — le rapport dit le résultat de la relecture ;
                 // une ligne qui portait déjà un QR, `present`.
                 return Ok(FileOutcome::Accepted {
                     id: existing.id,
                     qr,
                     qr_error,
+                    moved_to,
                 });
             }
             // Rien réactivé : la transaction n'a rien à valider.
@@ -782,19 +802,35 @@ async fn process_one_file(
 
     // (7) Archivage du justificatif (12-5b) — nom = `{sha256hex}.{ext}`.
     let mime = mime_for_ext(&ext);
-    let doc = match document_storage::store_document(documents_root, &bytes, &ext, nom, mime) {
+    // Story 120-7c — le résultat de la synchronisation décide, à la fin, du sort
+    // du fichier déposé ; elle n'a lieu qu'une fois, un second appel pouvant
+    // réussir après une erreur déjà signalée au premier.
+    let resultat = std::cell::Cell::new(Ok(()));
+    let doc = match document_storage::store_document_avec(
+        documents_root,
+        &bytes,
+        &ext,
+        nom,
+        mime,
+        |dossier| resultat.set(document_storage::sync_documents_dir(dossier)),
+    ) {
         Ok(d) => d,
-        Err(_) => {
+        Err(e) => {
+            tracing::error!(
+                "inbox import: document impossible à enregistrer (le fichier déposé est gardé \
+                 dans failed/) : {e}"
+            );
             return dispose_failed(
                 path,
                 failed_dir,
                 file_name,
                 &disambig,
                 ERR_FILE_READ_ERROR,
-                None,
+                Some(a_garder()),
             );
         }
     };
+    let synchronisation = resultat.into_inner();
 
     // (8) Staging : INSERT imported_supplier_invoices (status='to_complete'),
     //     avec ou sans données QR (les sept colonnes « tout ou rien »).
@@ -927,11 +963,12 @@ async fn process_one_file(
         .await
         .map_err(|e| AppError::Database(map_db_error(e)))?;
 
-    remove_inbox_file(path);
+    let moved_to = ranger_apres_import(path, failed_dir, file_name, &file_hash, synchronisation);
     Ok(FileOutcome::Accepted {
         id: inserted.id,
         qr,
         qr_error,
+        moved_to,
     })
 }
 
@@ -1124,6 +1161,71 @@ fn move_to_failed(
     }
 }
 
+/// Story 120-7c — le `details` d'un échec d'**enregistrement** : le fichier
+/// déposé est sain et peut être la seule copie. L'écran dit alors de le garder,
+/// au lieu de le supprimer à la main.
+fn a_garder() -> serde_json::Value {
+    serde_json::json!({ "keepFile": true })
+}
+
+/// Story 120-7c (#2283) — sort du fichier déposé une fois son document
+/// enregistré en base. Le seul endroit qui efface un fichier importé.
+///
+/// - Un **autre** fichier porte désormais ce nom (empreinte différente, lien,
+///   ou lecture impossible) : laissé en place, le passage suivant le traitera.
+/// - Dossier des documents synchronisé : le fichier est effacé, la copie
+///   archivée fait foi.
+/// - Synchronisation refusée : la copie archivée peut se perdre à une coupure ;
+///   le fichier est gardé dans `failed/`, sous le nom rendu.
+///
+/// Ne rend jamais d'erreur : le document est déjà validé en base. Reste, entre
+/// le contrôle et l'effacement, un intervalle sans garantie.
+fn ranger_apres_import(
+    path: &Path,
+    failed_dir: &Path,
+    file_name: &str,
+    file_hash: &str,
+    synchronisation: std::io::Result<()>,
+) -> Option<String> {
+    match empreinte_du_fichier(path) {
+        Ok(Some(empreinte)) if empreinte == file_hash => {}
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return None,
+        autre => {
+            let erreur = autre.err();
+            tracing::warn!(
+                "inbox import: le fichier déposé a changé pendant l'import, laissé en place \
+                 pour le passage suivant (erreur de lecture : {erreur:?})"
+            );
+            return None;
+        }
+    }
+    let Err(e) = synchronisation else {
+        remove_inbox_file(path);
+        return None;
+    };
+    tracing::error!(
+        "inbox import: document enregistré, mais le dossier des documents n'a pas pu être \
+         synchronisé : le fichier déposé est gardé dans failed/ : {e}"
+    );
+    match move_to_failed(path, failed_dir, file_name, &file_hash[..8]) {
+        Ok(nom) => nom,
+        Err(e) => {
+            tracing::error!("inbox import: le fichier déposé reste dans le dossier : {e}");
+            None
+        }
+    }
+}
+
+/// Empreinte de ce qui porte ce nom, sans suivre de lien ; `None` si ce n'est
+/// pas un fichier ordinaire.
+fn empreinte_du_fichier(path: &Path) -> std::io::Result<Option<String>> {
+    if !std::fs::symlink_metadata(path)?.is_file() {
+        return Ok(None);
+    }
+    let (empreinte, _) = document_storage::sha256_of(std::fs::File::open(path)?)?;
+    Ok(Some(empreinte))
+}
+
 /// Supprime un fichier inbox traité avec succès (tolère `ENOENT`, idempotent).
 fn remove_inbox_file(path: &Path) {
     if let Err(e) = std::fs::remove_file(path)
@@ -1195,6 +1297,7 @@ mod tests {
                 id: 3,
                 qr: QrStatus::Absent,
                 qr_error: None,
+                moved_to: None,
             },
         );
         push_outcome(

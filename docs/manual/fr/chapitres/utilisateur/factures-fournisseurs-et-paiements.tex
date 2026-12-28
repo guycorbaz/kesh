@@ -1164,7 +1164,10 @@ Un fichier déjà importé ou refusé est \textbf{déplacé dans le sous-dossier
 \texttt{failed/}} du dossier d'import, sous un nom suffixé de huit caractères
 (\texttt{facture\_1a2b3c4d.pdf} pour \texttt{facture.pdf}), pour que deux fichiers
 homonymes ne s'écrasent pas~; sa ligne donne ce nom. Kesh ne vide jamais ce
-sous-dossier~: \textbf{supprimez-y les fichiers à la main} une fois la raison lue. Quand
+sous-dossier~: \textbf{supprimez-y les fichiers à la main} une fois la raison lue, sauf
+ceux que le rapport dit de garder. Il le dit quand Kesh n'a pas pu enregistrer le document,
+ou l'a importé sans que le disque en confirme l'écriture~: votre fichier est sain, et peut
+être la seule copie sûre. Faites contrôler le dossier des documents. Quand
 la limite de fichiers par import est atteinte, le rapport le dit~: relancez l'import pour
 traiter le reste.
 
@@ -1216,12 +1219,12 @@ Quatre gestes par document~:
     \item[Retirer de la liste] pour un document qui n'est pas une facture, ou un doublon.
           Kesh demande confirmation~; le fichier reste conservé, et le déposer de nouveau
           le fait revenir dans la liste~; s'il n'avait aucune QR-facture exploitable, Kesh
-          le relit alors, et si son fichier manquait ou était altéré, Kesh le
-          rétablit. Si Kesh n'a pas pu le rétablir (« Lecture du
-          fichier impossible » au rapport), le fichier est dans \texttt{failed/}~: \textbf{ne le
-          supprimez pas}, redéposez-le une fois le dossier des documents réparé. Pour le redéposer, \emph{Téléchargez}-le d'abord~: une fois retiré,
+          le relit alors. Pour le redéposer, \emph{Téléchargez}-le d'abord~: une fois retiré,
           il ne se télécharge plus depuis la liste. Un fichier redéposé \emph{sans} l'avoir
-          retiré est refusé comme doublon, sans être relu.
+          retiré est refusé comme doublon, sans être relu. Si le fichier enregistré par Kesh
+          manquait ou était altéré, redéposer le document retiré le rétablit. Si Kesh n'y
+          parvient pas, le document reste hors de la liste et le rapport dit de garder votre
+          fichier~: redéposez-le une fois le dossier des documents réparé.
 \end{description}
 Le document d'une facture créée reste consultable depuis la fiche de la facture et depuis
 ses écritures (voir \emph{Le document d'une facture}, plus bas).
