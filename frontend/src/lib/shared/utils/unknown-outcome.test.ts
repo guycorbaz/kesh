@@ -26,6 +26,8 @@ describe('isSettlementOutcomeUnknown', () => {
 		{ code: 'FORBIDDEN', status: 403, message: 'Accès refusé' },
 		{ code: 'OPTIMISTIC_LOCK_CONFLICT', status: 409, message: 'Conflit' },
 		{ code: 'X', status: 499, message: 'borne' },
+		// Story 120-5b (#2288) : la requête a reçu un 401, rien n'a été exécuté.
+		{ code: 'SESSION_RENEWAL_TIMEOUT', status: 0, message: 'délai' },
 	]) {
 		it(`faux, un refus certain : ${err.code} ${err.status}`, () => {
 			expect(isSettlementOutcomeUnknown(err)).toBe(false);
@@ -50,6 +52,7 @@ describe('isUnknownOutcome', () => {
 		{ code: 'SERVICE_UNAVAILABLE', status: 503, message: 'Base injoignable' },
 		{ code: 'FORBIDDEN', status: 403, message: 'Accès refusé' },
 		{ code: 'BACKUP_IN_PROGRESS', status: 409, message: 'déjà en cours' },
+		{ code: 'SESSION_RENEWAL_TIMEOUT', status: 0, message: 'délai' },
 	]) {
 		it(`faux : ${err.code} ${err.status}`, () => {
 			expect(isUnknownOutcome(err)).toBe(false);

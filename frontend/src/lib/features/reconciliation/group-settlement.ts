@@ -35,7 +35,7 @@ import {
 } from '$lib/features/invoices/invoices.api';
 import type { InvoiceSettingsResponse } from '$lib/features/invoices/invoices.types';
 import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
-import { isApiError } from '$lib/shared/utils/api-error';
+import { isApiError, SESSION_RENEWAL_TIMEOUT } from '$lib/shared/utils/api-error';
 import { getLinkCandidates, linkTransaction } from './reconciliation.api';
 import { counterpartyAccounts, keepOfferedCounterparty } from './reconciliation-counterparties';
 
@@ -496,9 +496,14 @@ export type LossOutcome =
  * 5xx. Aucun code 4xx n'est donc ambigu, et il n'y a pas de liste à tenir (Story 87-7c, revue P2 :
  * deux listes de codes cachaient des refus). Restent non confirmés : réseau, délai, 5xx, et un 4xx
  * sans code (`UNKNOWN_ERROR`), qui peut venir d'un relais.
+ *
+ * Est sûre aussi, malgré son statut 0, l'erreur `SESSION_RENEWAL_TIMEOUT` (Story 120-5b, #2288) :
+ * la requête a reçu un 401, rien n'a été exécuté ; seule la session n'a pas été prolongée à temps.
  */
 function netRefusal(e: unknown): { code: string; reason: string } | null {
-	if (!isApiError(e) || e.status < 400 || e.status >= 500 || e.code === 'UNKNOWN_ERROR') return null;
+	if (!isApiError(e)) return null;
+	const renewalTimeout = e.code === SESSION_RENEWAL_TIMEOUT;
+	if (!renewalTimeout && (e.status < 400 || e.status >= 500 || e.code === 'UNKNOWN_ERROR')) return null;
 	return { code: e.code, reason: typeof e.message === 'string' ? e.message : e.code };
 }
 

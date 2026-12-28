@@ -631,6 +631,31 @@ describe('la perte enchaînée (101-9b, AC20, AC21, AC27)', () => {
 		expect(mocks.writeOffInvoice).not.toHaveBeenCalled();
 	});
 
+	// Story 120-5b (#2288) — la session n'a pas pu être prolongée à temps : la requête a reçu un 401,
+	// rien n'a été exécuté. Un refus sûr, malgré son statut 0.
+	describe('SESSION_RENEWAL_TIMEOUT : un refus sûr, à chaque envoi', () => {
+		const err = { status: 0, code: 'SESSION_RENEWAL_TIMEOUT', message: 'Le serveur ne répond pas.' };
+
+		it('étape 2 → payment-refused, aucun appel suivant', async () => {
+			mocks.settleInvoice.mockRejectedValueOnce(err);
+			expect(await settleWithLoss(input)).toEqual({ status: 'payment-refused', reason: err.message });
+			expect(mocks.settleInvoice).toHaveBeenCalledTimes(1);
+			expect(mocks.getLinkCandidates).not.toHaveBeenCalled();
+			expect(mocks.writeOffInvoice).not.toHaveBeenCalled();
+		});
+
+		it.each(['getLinkCandidates', 'linkTransaction'] as const)('%s → link-failed, aucun solde', async (which) => {
+			mocks[which].mockRejectedValueOnce(err);
+			expect(await settleWithLoss(input)).toEqual({ status: 'link-failed', reason: err.message, remaining: '0.40' });
+			expect(mocks.writeOffInvoice).not.toHaveBeenCalled();
+		});
+
+		it('étape 6 → write-off-failed', async () => {
+			mocks.writeOffInvoice.mockRejectedValueOnce(err);
+			expect(await settleWithLoss(input)).toEqual({ status: 'write-off-failed', reason: err.message, remaining: '0.40' });
+		});
+	});
+
 	it.each([
 		['200 sans journalEntryId', {}],
 		['200 illisible', undefined],
