@@ -476,7 +476,7 @@
 									{#if moved && keepFileOf(row.failed)}
 										{i18nMsg(
 											'imported-supplier-invoices-report-keep-refused',
-											'Kesh n’a pas pu enregistrer ce document. Votre fichier est sain : gardez-le. Il est dans failed/ sous le nom {$movedTo} ; redéposez-le une fois le dossier des documents réparé.',
+											'Kesh n’a pas pu lire ou enregistrer ce fichier. Gardez-le : il est dans failed/ sous le nom {$movedTo}. Faites contrôler ses droits d’accès et le dossier des documents, puis redéposez-le.',
 											{ movedTo: isolateName(moved) },
 										)}
 									{:else}
@@ -541,7 +541,7 @@
 									<p class="font-medium" data-testid="inbox-import-keep-file">
 										{i18nMsg(
 											'imported-supplier-invoices-report-keep-duplicate',
-											'La copie enregistrée par Kesh manque ou n’est plus celle d’origine. Votre fichier est sain : gardez-le. Il est dans failed/ sous le nom {$movedTo}. Pour rétablir le document, détachez-le de sa facture s’il y est joint, retirez-le de la liste, puis redéposez votre fichier.',
+											'La copie enregistrée par Kesh manque ou n’est plus celle d’origine. Votre fichier est sain : gardez-le. Il est dans failed/ sous le nom {$movedTo}. Pour rétablir le document, détachez-le de sa facture s’il y est joint, retirez-le de la liste, redéposez votre fichier, puis joignez de nouveau le document à sa facture.',
 											{ movedTo: isolateName(moved) },
 										)}
 									</p>

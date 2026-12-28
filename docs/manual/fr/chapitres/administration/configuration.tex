@@ -164,7 +164,7 @@ docker compose logs --tail=50 kesh-api
     \\
     une variable PayPal ou Stripe fausse & Kesh ne veut pas démarrer avec une clé mal posée & Lisez le motif du message, puis corrigez la variable (\S\ref{sec:paypal-api}, \S\ref{sec:stripe-api}). % R991
     \\
-    \texttt{KESH\_DOCUMENTS\_DIR} qui désigne le dossier de \texttt{KESH\_INBOX\_DIR}, ou son sous-dossier \texttt{failed/} & l'import prendrait les documents archivés pour des dépôts et les effacerait~; \texttt{failed/} se vide à la main & Gardez \texttt{KESH\_DOCUMENTS\_DIR}, où sont vos documents, et donnez un autre dossier à \texttt{KESH\_INBOX\_DIR}. Sous Docker, contrôlez aussi les deux dossiers de l'hôte (\texttt{KESH\_INBOX\_HOST\_DIR}, \texttt{KESH\_DOCUMENTS\_HOST\_DIR}, ou les montages du compose). Un lien ou deux montages vers un même dossier comptent aussi. Hors \texttt{failed/}, l'un dans l'autre est admis.
+    \texttt{KESH\_DOCUMENTS\_DIR} qui désigne le dossier de \texttt{KESH\_INBOX\_DIR}, ou son sous-dossier \texttt{failed/} & l'import prendrait les documents archivés pour des dépôts et les effacerait~; \texttt{failed/} se vide à la main & Gardez \texttt{KESH\_DOCUMENTS\_DIR}, où sont vos documents, et donnez un autre dossier à \texttt{KESH\_INBOX\_DIR}. Sous Docker, contrôlez aussi les deux dossiers de l'hôte (\texttt{KESH\_INBOX\_HOST\_DIR}, \texttt{KESH\_DOCUMENTS\_HOST\_DIR}, ou les montages du compose). Un lien ou deux montages vers un même dossier comptent aussi. Hors \texttt{failed/} lui-même, l'un dans l'autre est admis.
     \\
 \end{keshrefus}
 

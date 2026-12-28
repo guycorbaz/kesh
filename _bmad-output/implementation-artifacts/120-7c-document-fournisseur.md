@@ -250,6 +250,7 @@ Aucune.
 - M1 : une seule synchronisation, dont le résultat est gardé (`store_document_synchronise`, ajoutée aux deux gardes d'inventaire des écrivains) ; une seule fonction efface un fichier importé (`ranger_apres_import`), pour les trois issues.
 - Une erreur « non pris en charge » n'est pas une panne : `synchronisation_non_prise_en_charge` classe l'erreur, l'effacement reste normal.
 - Revue P2, M1 : le doublon d'un document dont la copie archivée manque ou est altérée porte aussi `keepFile` ; l'écran dit de garder le fichier et comment rétablir. Pas de réparation d'office. L1 : la panne se journalise dès qu'elle est connue (`synchronisation_en_panne`), sans test propre.
+- Revue P3, L3 : tout `FILE_READ_ERROR` porte `keepFile` (posé par `dispose_failed`) ; un seul texte neutre, « lire ou enregistrer », remplace celui de la P1.
 - L4 : la même fonction compare l'empreinte avant d'effacer.
 - L3 : écart à l'en-tête « ni champ neuf » : `accepted[].movedTo` et `failed[].details.keepFile`, tous deux facultatifs. L'écran ajoutait « supprimez-le à la main » à un fichier sain ; il dit maintenant de le garder (deux clés, quatre langues).
 - L5, constat au code : avec un dossier commun, un document écarté est vu « intact » puis son seul fichier est effacé ; un document non écarté est vu en doublon et son fichier archivé part dans `failed/`. Le balayage ne lit qu'un niveau : l'un dans l'autre est admis. Le contrôle compare les chemins résolus et l'identité du dossier (deux montages Docker) ; il crée les dossiers absents, ce que le manuel promettait déjà.
@@ -274,3 +275,4 @@ Aucune.
 - 2026-12-28 : §§ 2, 1, 3 et 4 écrits, sans compilation ni exécution. Écarts au Dev Agent Record.
 - 2026-12-28 : revue de code P1 (0/0/1/5), remédiation écrite, sans compilation ni exécution : M1, L1, L2, L3, L4, et L5 repris dans la story ; puis, sur demande, l'exception des systèmes de fichiers qui ne savent pas synchroniser un dossier. Le détail est au Dev Agent Record.
 - 2026-12-28 : revue de code P2 (0/0/1/4), remédiation écrite, sans compilation : M1 (doublon d'un document abîmé : garder le fichier), L1 à L4.
+- 2026-12-28 : revue de code P3, ciblée (0/0/0/3), les trois LOW corrigés, sans compilation : fichier illisible à garder, document à joindre de nouveau, phrase du manuel sur `failed/`.

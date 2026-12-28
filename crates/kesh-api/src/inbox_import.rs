@@ -30,9 +30,9 @@
 //! - Toute entrée `failed[]` porte `details.movedTo`, le nom sous lequel le
 //!   fichier a été rangé dans `failed/` ([`move_to_failed`]), **fusionné** aux
 //!   autres champs de `details` (`FILE_TOO_LARGE` garde `byteSize`, `maxBytes`).
-//! - Un document impossible à **enregistrer**, ou le doublon d'un document dont
+//! - Un fichier impossible à **lire ou à enregistrer**, ou le doublon d'un document dont
 //!   la copie archivée manque ou est altérée, porte aussi `keepFile: true`
-//!   (Story 120-7c) : le fichier déposé est sain, l'écran dit de le garder.
+//!   (Story 120-7c) : l'écran dit de garder le fichier déposé.
 //! - Un `DUPLICATE` nomme le document déjà importé ([`duplicate_details`]) :
 //!   `existingDocumentId`, `existingStatus`, `supplierInvoiceId`. Aux deux sites
 //!   de **course** (réactivation manquée, `UNIQUE` à l'`INSERT`), le document est
@@ -683,7 +683,7 @@ async fn process_one_file(
                         file_name,
                         &disambig,
                         ERR_FILE_READ_ERROR,
-                        Some(a_garder()),
+                        None,
                     );
                 }
             };
@@ -841,7 +841,7 @@ async fn process_one_file(
                     file_name,
                     &disambig,
                     ERR_FILE_READ_ERROR,
-                    Some(a_garder()),
+                    None,
                 );
             }
         };
@@ -1101,6 +1101,8 @@ fn random_suffix() -> String {
 ///
 /// Story 34-9 (AC-2, C-e342-11) — le nom rangé dans `failed/` est **fusionné**
 /// au `details` reçu sous `movedTo` ([`with_moved_to`]).
+///
+/// Story 120-7c — `FILE_READ_ERROR` porte toujours `keepFile` ([`a_garder`]).
 fn dispose_failed(
     path: &Path,
     failed_dir: &Path,
@@ -1109,6 +1111,11 @@ fn dispose_failed(
     error_code: &'static str,
     details: Option<serde_json::Value>,
 ) -> Result<FileOutcome, AppError> {
+    let details = if error_code == ERR_FILE_READ_ERROR {
+        Some(a_garder())
+    } else {
+        details
+    };
     match move_to_failed(path, failed_dir, file_name, disambig)? {
         Some(moved_to) => Ok(FileOutcome::Failed {
             error_code,
@@ -1176,8 +1183,8 @@ fn move_to_failed(
     }
 }
 
-/// Story 120-7c — le `details` d'un échec d'**enregistrement** : le fichier
-/// déposé est sain et peut être la seule copie. L'écran dit alors de le garder,
+/// Story 120-7c — le `details` d'un échec de lecture ou d'enregistrement : rien
+/// ne met en cause le fichier déposé, qui peut être la seule copie. L'écran dit alors de le garder,
 /// au lieu de le supprimer à la main.
 fn a_garder() -> serde_json::Value {
     serde_json::json!({ "keepFile": true })
