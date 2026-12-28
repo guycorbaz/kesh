@@ -1482,7 +1482,7 @@ async fn ordre_inverse_banque_d_abord_puis_contre_passation_et_reproposition(poo
 /// la règle est bornée au compte du plan du solde, jamais au libellé « TXN
 /// <id> » qu'elles partagent.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
-async fn meme_identifiant_sur_deux_comptes_aucun_faux_deja_comptabilise(pool: MySqlPool) {
+async fn meme_identifiant_sur_deux_comptes_regle_bornee_au_compte_du_plan(pool: MySqlPool) {
     let ctx = monter(&pool).await;
     let c = ctx.seeded.company_id;
     let retrait = ctx.tx("0TEST00000000007G").await;
