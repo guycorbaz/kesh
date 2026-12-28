@@ -963,7 +963,7 @@ bash /volume1/docker/kesh/kesh-dump.sh
 cp -a /volume1/docker/kesh <autre support>/kesh-avant-AAAAMMJJ-HHMM \
     && echo 'dossier copie, sans la base'
 \end{lstlisting}
-    La base n'est pas dans ce dossier~: le script de l'étape 4 la copie avant de la remplacer, et s'arrête s'il échoue.
+    La base n'est pas dans ce dossier~: le script de l'étape 4 la copie avant de la remplacer. S'il échoue, il s'arrête.
     \item Restaurez le dossier dans un \textbf{nouveau dossier}~: \emph{Snapshots → Actions → Restaurer}, ou l'\emph{Explorateur de sauvegardes}.
     \item Arrêtez Kesh~:
 \begin{lstlisting}[language=bash]
