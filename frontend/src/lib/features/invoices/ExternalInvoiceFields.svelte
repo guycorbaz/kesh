@@ -9,6 +9,7 @@
 	import { Input } from '$lib/components/ui/input';
 	import { NativeSelect } from '$lib/components/ui/native-select';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
+	import { isolateName } from '$lib/shared/utils/isolate-name';
 	import {
 		EXTERNAL_FIELD_IDS,
 		externalTitle,
@@ -219,7 +220,7 @@
 						{chooseLabel()}
 					</Button>
 					<span id={PDF_NAME_ID} class="min-w-0 wrap-anywhere text-sm" aria-live="polite" data-testid="invoice-external-pdf-name">
-						{entry.pdf?.name ?? i18nMsg('invoices-external-pdf-none', 'Aucun fichier choisi')}
+						{entry.pdf ? isolateName(entry.pdf.name) : i18nMsg('invoices-external-pdf-none', 'Aucun fichier choisi')}
 					</span>
 					{#if entry.pdf !== null || entry.pdfError !== ''}
 						<Button type="button" variant="ghost" size="sm" onclick={removeFile} data-testid="invoice-external-pdf-remove">

@@ -47,6 +47,7 @@ vi.mock('$lib/features/vat-rates/vat-rates.api', () => ({
 }));
 
 import Page from './+page.svelte';
+import { NOM_TROMPEUR, expectNomLisible } from '$lib/shared/utils/nom-trompeur.test-helper';
 
 function row(over: Partial<ImportedSupplierInvoice>): ImportedSupplierInvoice {
 	return {
@@ -656,4 +657,29 @@ describe('les textes du rapport d’import aux catalogues (Story 34-9)', () => {
 			}
 		});
 	}
+});
+
+// Story 120-7a (#2284) — un ancien nom trompeur se lit dans l’ordre de ses caractères.
+describe('Documents à traiter — nom trompeur (Story 120-7a, #2284)', () => {
+	it('la ligne du document et chaque ligne du rapport (mutation : `isolateName` retiré)', async () => {
+		listImportedMock.mockResolvedValue([row({ originalFilename: NOM_TROMPEUR })]);
+		const r = NOM_TROMPEUR;
+		triggerMock.mockResolvedValue({
+			accepted: [{ importedSupplierInvoiceId: 1, fileName: r, qr: 'present' }],
+			failed: [
+				{ fileName: r, errorCode: 'FILE_TOO_LARGE', details: { byteSize: 30, maxBytes: 10, movedTo: `rangé-${r}` } },
+			],
+			warnings: [],
+			skipped: [{ fileName: r, reason: 'UNSTABLE' }],
+			truncatedAt: null,
+		} satisfies InboxImportReport);
+		const vue = render(Page);
+		expectNomLisible((await vue.findByTestId('imported-file-name')).textContent);
+		await fireEvent.click(await vue.findByTestId('inbox-import-trigger'));
+		await vue.findByTestId('inbox-import-report');
+		const lignes = vue.getAllByTestId('inbox-import-file-row');
+		expect(lignes).toHaveLength(3);
+		for (const l of lignes) expectNomLisible(l.textContent);
+		expect(lignes.map((l) => l.textContent).join('')).toContain('rangé-facturefdp.exe');
+	});
 });

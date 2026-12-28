@@ -35,6 +35,7 @@ import {
 	wiseWarningLabel,
 } from './wise-labels';
 import type { WiseProposal } from './wise.types';
+import { NOM_TROMPEUR, expectNomLisible } from '$lib/shared/utils/nom-trompeur.test-helper';
 
 const refus = (code: string, details: Record<string, unknown>, message = 'message du serveur') => ({
 	code,
@@ -452,5 +453,18 @@ describe('wise-labels — les listes contre la source Rust', () => {
 		];
 		expect(litteraux).toEqual(attendues);
 		expect([...WISE_STALE_RELOAD_REASONS, ...WISE_STALE_EXCLUDED_REASONS].sort()).toEqual(attendues);
+	});
+});
+
+// Story 120-7a (#2284) — un ancien nom trompeur se lit dans l’ordre de ses caractères.
+describe('wiseImportErrorLines — nom trompeur (Story 120-7a, #2284)', () => {
+	it.each([
+		['fichier', refus('WISE_CSV_FEES_NOT_SEPARATED', { filename: NOM_TROMPEUR, archive: null })],
+		['archive', refus('WISE_CSV_FEES_NOT_SEPARATED', { filename: 'chf.csv', archive: NOM_TROMPEUR })],
+		['fichier sorti d’un zip', refus('WISE_CSV_FEES_NOT_SEPARATED', { filename: NOM_TROMPEUR, archive: 'r.zip' })],
+		['deux fichiers', refus('WISE_DUPLICATE_CURRENCY_FILE', { currency: 'USD', filenames: ['a.csv', NOM_TROMPEUR] })],
+		['relevé déjà importé', refus('BANK_IMPORT_DUPLICATE_FILE', { existingFilename: NOM_TROMPEUR })],
+	])('%s (mutation : son `isolateName` retiré)', (_cas, err) => {
+		expectNomLisible(wiseImportErrorLines(err)[0]);
 	});
 });

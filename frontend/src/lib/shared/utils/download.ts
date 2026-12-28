@@ -7,6 +7,8 @@
  * et n'en écrit pas de copie.
  */
 
+import { retirerLaDirection } from './isolate-name';
+
 /** Délai avant de libérer l'URL objet : le navigateur a le temps de lire le blob. */
 const DELAI_LIBERATION_MS = 5000;
 
@@ -56,7 +58,8 @@ export function parseContentDispositionFilename(header: string | null): string |
 
 /**
  * Déclenche le téléchargement navigateur d'un `Blob` par un lien `<a download>`
- * éphémère (masqué). Dans un `finally`, même si `click()` jette (CSP, bloqueur
+ * éphémère (masqué), sous `filename` sans ses contrôles de direction (Story 120-7a,
+ * #2284). Dans un `finally`, même si `click()` jette (CSP, bloqueur
  * de fenêtres) : l'ancre est retirée tout de suite, et l'URL objet libérée
  * après `DELAI_LIBERATION_MS`. `URL.revokeObjectURL` est capturée avant de
  * programmer le minuteur, pour qu'un remplacement tardif de `URL` ne le casse pas.
@@ -66,7 +69,7 @@ export function triggerDownload(blob: Blob, filename: string): void {
 	const revoke = URL.revokeObjectURL.bind(URL);
 	const a = document.createElement('a');
 	a.href = objectUrl;
-	a.download = filename;
+	a.download = retirerLaDirection(filename);
 	a.style.display = 'none';
 	try {
 		document.body.appendChild(a);

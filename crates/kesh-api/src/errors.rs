@@ -5897,7 +5897,8 @@ impl IntoResponse for AppError {
 
             // Story 17-3c — import complet d'installation (.keshbackup).
             AppError::AdminFullImportFailed(detail) => {
-                tracing::error!("admin full import failed: {detail}");
+                // `{:?}` : une erreur de la base cite des valeurs de l'archive.
+                tracing::error!("admin full import failed: {detail:?}");
                 build_response(
                     StatusCode::INTERNAL_SERVER_ERROR,
                     "ADMIN_FULL_IMPORT_FAILED",
@@ -6098,7 +6099,8 @@ impl IntoResponse for AppError {
             ),
 
             AppError::InvalidBackupStructure(detail) => {
-                tracing::warn!("invalid backup structure: {detail}");
+                // `{:?}` : le détail cite des valeurs de l'archive (Story 120-7a).
+                tracing::warn!("invalid backup structure: {detail:?}");
                 build_response(
                     StatusCode::BAD_REQUEST,
                     "INVALID_BACKUP_STRUCTURE",

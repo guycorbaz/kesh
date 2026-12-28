@@ -21,8 +21,11 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use axum::http::{HeaderValue, header};
 use axum::response::{IntoResponse, Response};
+use kesh_core::text::is_hidden_in_line;
 use kesh_db::entities::DocumentMeta;
 use sha2::{Digest, Sha256};
+
+use crate::routes::provider_imports::{FILENAME_MAX_BYTES, truncate_bytes};
 
 /// Compteur process-unique pour nommer les fichiers temporaires d'écriture
 /// atomique (pas de `Math.random`/horloge disponibles côté config — cf. helper
@@ -278,6 +281,56 @@ pub fn xml_bien_forme(bytes: &[u8]) -> bool {
 }
 
 // ---------------------------------------------------------------------------
+// Story 120-7a (#2284) — le nom d'un fichier reçu
+// ---------------------------------------------------------------------------
+
+/// Une extension plus longue n'en est pas une : le nom se coupe à sa fin.
+const EXTENSION_MAX_BYTES: usize = 16;
+
+/// Coupe un nom à [`FILENAME_MAX_BYTES`] octets, entre deux caractères, **en
+/// gardant son extension**.
+fn borner_le_nom(nom: String) -> String {
+    if nom.len() <= FILENAME_MAX_BYTES {
+        return nom;
+    }
+    match nom.rfind('.') {
+        Some(i) if nom.len() - i - 1 <= EXTENSION_MAX_BYTES => {
+            let (base, extension) = nom.split_at(i);
+            truncate_bytes(base, FILENAME_MAX_BYTES - extension.len()) + extension
+        }
+        _ => truncate_bytes(&nom, FILENAME_MAX_BYTES),
+    }
+}
+
+/// Le nom d'un fichier reçu, tel qu'il s'enregistre : caractères de contrôle,
+/// invisibles et de sens d'écriture retirés ([`is_hidden_in_line`]), pour qu'il
+/// se lise dans l'ordre de ses caractères, extension comprise ; `/` et `\`
+/// remplacés par `_`, rogné, borné ([`borner_le_nom`]). `None` si rien ne reste,
+/// ou seulement des points et des séparateurs : le repli est à l'appelant.
+///
+/// Jamais un chemin : ce nom ne sert qu'à l'affichage, au téléchargement et à
+/// reconnaître un format ou un profil d'import.
+pub(crate) fn nettoyer_le_nom(brut: &str) -> Option<String> {
+    let propre: String = brut.chars().filter(|c| !is_hidden_in_line(*c)).collect();
+    let propre = propre.trim();
+    // Avant le remplacement : un nom de séparateurs seuls ne dit rien.
+    if propre.chars().all(|c| matches!(c, '.' | '/' | '\\')) {
+        return None;
+    }
+    Some(borner_le_nom(propre.replace(['/', '\\'], "_")))
+}
+
+/// Le nom d'une pièce : [`nettoyer_le_nom`] ; à défaut, `piece.<ext>` ; réduit à
+/// une extension, `piece` la précède.
+pub(crate) fn nom_de_la_piece(brut: Option<&str>, ext: &str) -> String {
+    match brut.and_then(nettoyer_le_nom) {
+        None => format!("piece.{ext}"),
+        Some(nom) if nom.rfind('.') == Some(0) => borner_le_nom(format!("piece{nom}")),
+        Some(nom) => nom,
+    }
+}
+
+// ---------------------------------------------------------------------------
 // Story 84-6a (AC-12 b) — l'en-tête de téléchargement, partagé
 // ---------------------------------------------------------------------------
 
@@ -292,7 +345,20 @@ pub fn xml_bien_forme(bytes: &[u8]) -> bool {
 ///   clients modernes le préfèrent. Sans lui, un nom accentué faisait échouer
 ///   `HeaderValue::from_str` (valeurs d'en-tête HTTP = ASCII only) → header omis,
 ///   le navigateur retombait sur le nom dérivé de l'URL.
+///
+/// Story 120-7a (#2284) — un nom enregistré avant [`nettoyer_le_nom`] garde en
+/// base ses caractères invisibles et de sens d'écriture : retirés ici des deux
+/// formes. Rien ne reste : `source-document`.
 pub(crate) fn content_disposition(original_filename: &str) -> String {
+    let visible: String = original_filename
+        .chars()
+        .filter(|c| !is_hidden_in_line(*c))
+        .collect();
+    let original_filename = if visible.is_empty() {
+        "source-document"
+    } else {
+        visible.as_str()
+    };
     let ascii_fallback: String = original_filename
         .chars()
         .filter(|c| c.is_ascii() && *c != '"' && *c != '\\' && !c.is_control())
@@ -911,6 +977,122 @@ mod tests {
         assert_eq!(
             content_disposition("éè"),
             "attachment; filename=\"source-document\"; filename*=UTF-8''%C3%A9%C3%A8"
+        );
+    }
+
+    /// Story 120-7a (#2284) — un nom enregistré avant la règle garde ses
+    /// caractères de sens d'écriture en base : aucune des deux formes de
+    /// l'en-tête ne les porte ; un nom qui n'a que des invisibles prend le repli.
+    #[test]
+    fn content_disposition_retire_le_sens_d_ecriture() {
+        assert_eq!(
+            content_disposition("facture\u{202E}fdp.exe"),
+            "attachment; filename=\"facturefdp.exe\"; filename*=UTF-8''facturefdp.exe"
+        );
+        assert_eq!(
+            content_disposition("\u{202E}\u{200B}"),
+            "attachment; filename=\"source-document\"; filename*=UTF-8''source-document"
+        );
+    }
+
+    /// AC3 — le nom : contrôles retirés, 255 octets au plus, extension gardée,
+    /// coupé entre deux caractères, repli. Tue M4 (`truncate_bytes` sur le nom
+    /// entier).
+    #[test]
+    fn le_nom_garde_son_extension_et_ne_depasse_pas_255_octets() {
+        assert_eq!(nom_de_la_piece(Some("re\u{7}çu\n.pdf"), "pdf"), "reçu.pdf");
+        assert_eq!(nom_de_la_piece(Some("  reçu.pdf  "), "pdf"), "reçu.pdf");
+        assert_eq!(nom_de_la_piece(None, "bin"), "piece.bin");
+        for vide in [
+            "",
+            "   ",
+            "\t\t",
+            "\u{1}\u{2}",
+            " \u{a0}\t",
+            "\u{200B}",
+            ".",
+            " .. ",
+        ] {
+            assert_eq!(nom_de_la_piece(Some(vide), "png"), "piece.png", "{vide:?}");
+        }
+
+        // Rien que l'extension.
+        assert_eq!(nom_de_la_piece(Some("\u{200B}.pdf"), "pdf"), "piece.pdf");
+        assert_eq!(nom_de_la_piece(Some("  .pdf"), "bin"), "piece.pdf");
+
+        // Sens d'écriture et invisibles : le nom affiché dit la vraie extension.
+        assert_eq!(
+            nom_de_la_piece(Some("facture\u{202E}fdp\u{2066}.\u{200B}exe"), "bin"),
+            "facturefdp.exe"
+        );
+
+        // Séparateurs de chemin : le nom n'en porte aucun, où qu'ils soient.
+        for (brut, attendu) in [
+            ("../dossier/reçu.pdf", ".._dossier_reçu.pdf"),
+            (r"C:\scans\reçu.pdf", "C:_scans_reçu.pdf"),
+            ("reçu.pdf/", "reçu.pdf_"),
+            ("/", "piece.pdf"),
+            (r"\\", "piece.pdf"),
+            ("../", "piece.pdf"),
+        ] {
+            assert_eq!(nom_de_la_piece(Some(brut), "pdf"), attendu, "{brut:?}");
+        }
+
+        // 300 octets accentués : 148 « é » (296 octets) et « .pdf ».
+        let long = format!("{}.pdf", "é".repeat(148));
+        assert_eq!(long.len(), 300);
+        let coupe = nom_de_la_piece(Some(&long), "pdf");
+        // 251 octets restent au nom : 125 « é », coupés entre deux caractères.
+        assert_eq!(coupe, format!("{}.pdf", "é".repeat(125)));
+
+        // Ce qui suit le point dépasse 16 octets : pas une extension.
+        let sans = format!("a.{}", "b".repeat(300));
+        let coupe = nom_de_la_piece(Some(&sans), "bin");
+        assert_eq!(coupe, format!("a.{}", "b".repeat(253)));
+        assert_eq!(coupe.len(), FILENAME_MAX_BYTES);
+
+        // Les deux côtés de la borne de 16 octets.
+        let seize = format!("{}.{}", "n".repeat(300), "x".repeat(16));
+        assert!(nom_de_la_piece(Some(&seize), "bin").ends_with(&format!(".{}", "x".repeat(16))));
+        let dix_sept = format!("{}.{}", "n".repeat(300), "x".repeat(17));
+        assert_eq!(nom_de_la_piece(Some(&dix_sept), "bin"), "n".repeat(255));
+
+        // À la borne, le nom reste entier.
+        let juste = format!("{}.pdf", "n".repeat(251));
+        assert_eq!(nom_de_la_piece(Some(&juste), "pdf"), juste);
+    }
+
+    /// Story 120-7a (#2284) — sans repli : `None` quand rien ne se lit ; un nom
+    /// ordinaire, accents, espaces et ponctuation compris, ne change pas.
+    #[test]
+    fn nettoyer_le_nom_rend_none_ou_le_nom_lisible() {
+        for vide in ["", "  ", "\u{200B}", "\u{202E}.\u{2066}", "..", "/", r".\/"] {
+            assert_eq!(nettoyer_le_nom(vide), None, "{vide:?}");
+        }
+        for nom in [
+            "Relevé n° 12 — été (2).xml",
+            "« a » 日本.png",
+            "\u{05D0}\u{05D1} 12.pdf",
+            "camt053_2026-01-31.XML",
+        ] {
+            assert_eq!(nettoyer_le_nom(nom).as_deref(), Some(nom));
+        }
+        // Tous les contrôles de direction, un à un.
+        for c in "\u{061C}\u{200E}\u{200F}\u{202A}\u{202B}\u{202C}\u{202D}\u{202E}\u{2066}\u{2067}\u{2068}\u{2069}"
+            .chars()
+        {
+            assert_eq!(
+                nettoyer_le_nom(&format!("a{c}fdp.exe")).as_deref(),
+                Some("afdp.exe"),
+                "{c:?}"
+            );
+        }
+        // Une extension seule reste telle : `piece` ne la précède que chez l'appelant.
+        assert_eq!(nettoyer_le_nom(".pdf").as_deref(), Some(".pdf"));
+        let long = format!("{}.xml", "n".repeat(300));
+        assert_eq!(
+            nettoyer_le_nom(&long),
+            Some(format!("{}.xml", "n".repeat(251)))
         );
     }
 

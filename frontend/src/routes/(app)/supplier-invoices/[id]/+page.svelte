@@ -94,6 +94,7 @@
 	import { untrack } from 'svelte';
 	import { Amount } from '$lib/components/ui/amount';
 	import { i18nLocale } from '$lib/shared/utils/i18n.svelte';
+	import { isolateName } from '$lib/shared/utils/isolate-name';
 	import { VatEntry } from '$lib/features/journal-entries/vat-entry.svelte';
 	import { parTdfn } from '$lib/features/vat-settings/tdfn-method';
 	import { showVatCodeField } from '$lib/features/vat-codes/vat-code-visibility';
@@ -1244,7 +1245,7 @@
 		<div class="mb-6 space-y-2" data-testid="supplier-invoice-document">
 			<p class="text-sm">
 				<span class="text-text-muted">{i18nMsg('supplier-invoices-doc-label', 'Document :')}</span>
-				<span data-testid="supplier-invoice-document-name">{invoice.sourceDocument.originalFilename}</span>
+				<span data-testid="supplier-invoice-document-name">{isolateName(invoice.sourceDocument.originalFilename)}</span>
 			</p>
 			<div class="flex flex-wrap gap-2">
 				<button

@@ -4015,3 +4015,76 @@ async fn get_imported_by_id_returns_the_document_or_404(pool: MySqlPool) {
     let (s, _) = get_imported_by_id(&app, None, id).await;
     assert_eq!(s, 401);
 }
+
+// ============================================================
+// Story 120-7a (#2284) — un nom de fichier ne cache pas son extension
+// ============================================================
+
+/// Un nom à U+202E, d'extension réelle admise : nom rendu, nom enregistré et
+/// traces (création, réactivation) ne le portent plus ; le fichier, lu et retiré
+/// sous son nom brut, quitte le dossier. Un refus rend le nom nettoyé, et dans
+/// `movedTo` le nom réel, à chercher dans `failed/`.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn import_strips_direction_marks_from_the_file_name(pool: MySqlPool) {
+    const BRUT: &str = "facture\u{202E}gpj.png";
+    const NETTOYE: &str = "facturegpj.png";
+    let ctx = setup(&pool).await;
+    let app = spawn_app(pool.clone(), 25 * 1024 * 1024).await;
+    let png = blank_png();
+
+    // Accepté.
+    std::fs::write(app.inbox.join(BRUT), &png).unwrap();
+    let body = run_import(&app, &ctx.jwt).await;
+    let id = accepted_entry(&body, NETTOYE)["importedSupplierInvoiceId"]
+        .as_i64()
+        .unwrap();
+    assert_eq!(inbox_files(&app), Vec::<String>::new(), "fichier retiré");
+    let nom: String =
+        sqlx::query_scalar("SELECT original_filename FROM imported_supplier_invoices WHERE id = ?")
+            .bind(id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(nom, NETTOYE);
+    let trace = audit_details(&pool, id, "imported_supplier_invoice.created").await;
+    assert_eq!(trace["original_filename"], NETTOYE, "{trace}");
+
+    // Refusé (doublon) : `movedTo` garde le nom réel.
+    std::fs::write(app.inbox.join(BRUT), &png).unwrap();
+    let body = run_import(&app, &ctx.jwt).await;
+    let refus = failed_entry(&body, NETTOYE);
+    assert_eq!(refus["errorCode"], "DUPLICATE", "{body}");
+    assert_moved_to(&app, refus, BRUT, Some(&sha256_hex(&png)[..8]));
+
+    // Réactivé.
+    let resp = app
+        .client
+        .post(app.url(&format!("/api/v1/imported-supplier-invoices/{id}/discard")))
+        .bearer_auth(&ctx.jwt)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 204);
+    std::fs::write(app.inbox.join(BRUT), &png).unwrap();
+    let body = run_import(&app, &ctx.jwt).await;
+    accepted_entry(&body, NETTOYE);
+    let trace = audit_details(&pool, id, "imported_supplier_invoice.reactivated").await;
+    assert_eq!(trace["original_filename"], NETTOYE, "{trace}");
+}
+
+/// Un nom sans rien de visible ne laisse passer aucun caractère caché, pas même
+/// par son « extension » ; un nom ordinaire est rendu tel quel.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn import_names_a_file_without_visible_name(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let app = spawn_app(pool.clone(), 25 * 1024 * 1024).await;
+    std::fs::write(app.inbox.join("\u{200B}.\u{202E}"), b"x").unwrap();
+    std::fs::write(app.inbox.join("Reçu n° 12 — été.png"), blank_png()).unwrap();
+    let body = run_import(&app, &ctx.jwt).await;
+    accepted_entry(&body, "Reçu n° 12 — été.png");
+    assert_eq!(
+        failed_entry(&body, "piece.bin")["errorCode"],
+        "UNSUPPORTED_FILE_TYPE",
+        "{body}"
+    );
+}

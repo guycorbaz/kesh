@@ -389,6 +389,11 @@ async fn process_inbox(
         };
         let path = entry.path();
         let file_name = entry.file_name().to_string_lossy().to_string();
+        // Story 120-7a (#2284) — le nom brut reste celui des chemins (lecture,
+        // `failed/`, extension) ; le nom nettoyé va à tout ce qui s'enregistre
+        // ou se rend. Le repli ne sert qu'à un nom sans rien de lisible, dont
+        // l'« extension » ne l'est pas non plus : toujours `bin`.
+        let nom = document_storage::nom_de_la_piece(Some(&file_name), "bin");
 
         // (0) Filtrage type d'entrée : ni fichier régulier ni symlink → ignoré
         //     silencieusement (répertoire dont `failed/`, socket, FIFO, device).
@@ -419,10 +424,11 @@ async fn process_inbox(
             actor_api_key_id,
             &path,
             &file_name,
+            &nom,
             &sym_meta,
         )
         .await?;
-        push_outcome(&mut report, file_name, outcome);
+        push_outcome(&mut report, nom, outcome);
     }
 
     if truncated {
@@ -436,6 +442,9 @@ async fn process_inbox(
 /// au succès / déplacement `failed/` à l'échec). Ne renvoie `Err(AppError)` que
 /// pour une **catastrophe** (DB non-classifiable, IO de disposal) — tout le reste
 /// est encapsulé en `FileOutcome::Failed` (HTTP 200).
+///
+/// `file_name` est le nom réel, pour les chemins et l'extension ; `nom`, le même
+/// nettoyé, pour ce qui s'enregistre (Story 120-7a, #2284).
 #[allow(clippy::too_many_arguments)]
 async fn process_one_file(
     pool: &MySqlPool,
@@ -448,6 +457,7 @@ async fn process_one_file(
     actor_api_key_id: Option<i64>,
     path: &Path,
     file_name: &str,
+    nom: &str,
     sym_meta: &std::fs::Metadata,
 ) -> Result<FileOutcome, AppError> {
     // (1) Symlink rejeté (jamais suivi/ouvert).
@@ -651,7 +661,7 @@ async fn process_one_file(
                         "imported_supplier_invoice",
                         existing.id,
                         Some(serde_json::json!({
-                            "original_filename": file_name,
+                            "original_filename": nom,
                             "file_hash": file_hash,
                             "qr": qr,
                             "qr_reread": relu,
@@ -731,8 +741,7 @@ async fn process_one_file(
 
     // (7) Archivage du justificatif (12-5b) — nom = `{sha256hex}.{ext}`.
     let mime = mime_for_ext(&ext);
-    let doc = match document_storage::store_document(documents_root, &bytes, &ext, file_name, mime)
-    {
+    let doc = match document_storage::store_document(documents_root, &bytes, &ext, nom, mime) {
         Ok(d) => d,
         Err(_) => {
             return dispose_failed(

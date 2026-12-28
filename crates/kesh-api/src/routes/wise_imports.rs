@@ -73,16 +73,18 @@ use kesh_db::entities::bank_transaction::NewBankTransaction;
 use kesh_import::wise::{WiseCsv, WiseCsvError, WiseDirection, WiseRow, parse_wise_csv};
 
 use crate::AppState;
+use crate::document_storage::nettoyer_le_nom;
 use crate::errors::AppError;
 use crate::middleware::auth::CurrentUser;
 use crate::routes::provider_imports::{
-    CurrencyReport, CurrencyStatement, DETAILS_MAX_CHARS, FILENAME_MAX_BYTES, ImportRequest,
-    ImportSource, LineDirection, NAME_MAX_CHARS, PROVIDER_TYPE_MAX_CHARS, ProviderGroup,
-    ProviderLine, TXID_COLUMN_MAX_CHARS, import_lines, load_balances, truncate_bytes,
-    truncate_chars,
+    CurrencyReport, CurrencyStatement, DETAILS_MAX_CHARS, ImportRequest, ImportSource,
+    LineDirection, NAME_MAX_CHARS, PROVIDER_TYPE_MAX_CHARS, ProviderGroup, ProviderLine,
+    TXID_COLUMN_MAX_CHARS, import_lines, load_balances, truncate_chars,
 };
 pub use crate::routes::provider_imports::{ImportWarning as FileWarning, WARNING_GAP};
-use crate::zip_read::{ZipRefusal, ZipRefusalReason, extract_csv_entries, looks_like_zip};
+use crate::zip_read::{
+    ZipRefusal, ZipRefusalReason, entry_name, extract_csv_entries, looks_like_zip,
+};
 
 /// Nom d'un fichier sans nom dans le formulaire.
 const DEFAULT_FILENAME: &str = "wise.csv";
@@ -295,18 +297,17 @@ async fn parse_form(mut multipart: Multipart) -> Result<WiseImportForm, AppError
     {
         match field.name() {
             Some("file") => {
-                let name = field.file_name().unwrap_or(DEFAULT_FILENAME).to_string();
+                // Story 120-7a (#2284) — sans rien de lisible, le repli.
+                let filename = field
+                    .file_name()
+                    .and_then(nettoyer_le_nom)
+                    .unwrap_or_else(|| DEFAULT_FILENAME.into());
                 let bytes = field
                     .bytes()
                     .await
                     .map_err(|e| AppError::Validation(format!("multipart : {e}")))?;
-                let filename = truncate_bytes(name.trim(), FILENAME_MAX_BYTES);
                 files.push(UploadedFile {
-                    filename: if filename.is_empty() {
-                        DEFAULT_FILENAME.into()
-                    } else {
-                        filename
-                    },
+                    filename,
                     archive: None,
                     bytes,
                 });
@@ -375,18 +376,6 @@ fn csv_error(filename: &str, archive: Option<&str>, e: WiseCsvError) -> AppError
         reason,
         details,
     }
-}
-
-/// Le nom d'une entrée de zip, borné pour la réponse, la trace et
-/// `bank_imports.filename` (Story 39-11e, AC-1 et AC-3) : caractères de
-/// contrôle remplacés par `?`, rogné à [`FILENAME_MAX_BYTES`] à la frontière
-/// d'un caractère (un nom de zip peut faire 65 535 octets).
-fn entry_name(raw: &str) -> String {
-    let clean: String = raw
-        .chars()
-        .map(|c| if c.is_control() { '?' } else { c })
-        .collect();
-    truncate_bytes(&clean, FILENAME_MAX_BYTES)
 }
 
 /// Le refus d'une archive en `422 WISE_ZIP_INVALID` (Story 39-11e).

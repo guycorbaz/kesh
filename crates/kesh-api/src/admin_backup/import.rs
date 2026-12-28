@@ -52,6 +52,7 @@ use crate::admin_backup::manifest::{BACKUP_FORMAT_VERSION, BackupFileMeta, Backu
 use crate::document_storage::{RestoreOutcome, document_is_intact, restore_document};
 use crate::errors::AppError;
 use crate::exports::metadata::sha256_hex;
+use crate::zip_read::entry_name;
 
 /// Borne de lecture de `manifest.json` (64 Mio).
 pub const MANIFEST_MAX_BYTES: u64 = 64 * 1024 * 1024;
@@ -232,7 +233,8 @@ pub(crate) fn parse_and_verify_avec_inventaire<R: Read + Seek>(
         for nom in &noms {
             if !attendus.contains(nom) {
                 return Err(invalide(format!(
-                    "entrée inattendue dans le backup : {nom}"
+                    "entrée inattendue dans le backup : {}",
+                    entry_name(nom)
                 )));
             }
         }
@@ -269,7 +271,8 @@ pub(crate) fn parse_and_verify_avec_inventaire<R: Read + Seek>(
     for table in manifest.tables.keys() {
         if !known.contains(table.as_str()) {
             return Err(invalide(format!(
-                "table '{table}' présente dans le manifeste mais hors inventaire applicatif"
+                "table '{}' présente dans le manifeste mais hors inventaire applicatif",
+                entry_name(table)
             )));
         }
     }
@@ -286,7 +289,8 @@ pub(crate) fn parse_and_verify_avec_inventaire<R: Read + Seek>(
         // colonne n'existe pas côté dest), mais on refuse au plus tôt.
         if let Some(bad) = meta.column_names.iter().find(|c| c.contains('`')) {
             return Err(invalide(format!(
-                "table '{table}' : nom de colonne invalide (backtick) : {bad}"
+                "table '{table}' : nom de colonne invalide (backtick) : {}",
+                entry_name(bad)
             )));
         }
         let nom = format!("data/{table}.ndjson");
@@ -360,7 +364,10 @@ fn verifier_format_1(manifest: &BackupManifest, noms: &[String]) -> Result<(), A
         {
             // Nom de table = base du fichier ; rejeter les sous-chemins.
             if table.is_empty() || table.contains('/') {
-                return Err(invalide(format!("entrée data/ invalide : {nom}")));
+                return Err(invalide(format!(
+                    "entrée data/ invalide : {}",
+                    entry_name(nom)
+                )));
             }
         } else if nom == "files/" {
             has_files_dir = true;
@@ -373,7 +380,8 @@ fn verifier_format_1(manifest: &BackupManifest, noms: &[String]) -> Result<(), A
             ));
         } else {
             return Err(invalide(format!(
-                "entrée inattendue dans le backup : {nom}"
+                "entrée inattendue dans le backup : {}",
+                entry_name(nom)
             )));
         }
     }
@@ -1080,6 +1088,70 @@ mod tests {
                 .nth(1)
                 .unwrap();
             assert!(!nom.trim().is_empty(), "{m}");
+        }
+    }
+
+    /// Story 120-7a (#2284) — le message cite le nom sans caractère de sens
+    /// d'écriture, `/` gardé, dans les trois refus qui nomment une entrée ; de
+    /// même une table ou une colonne que le manifeste déclare.
+    #[test]
+    fn le_nom_d_une_entree_refusee_se_lit_dans_l_ordre() {
+        for (format, entree, cite) in [
+            (2, "files/facture\u{202E}fdp.exe", ": files/facturefdp.exe"),
+            (1, "facture\u{202E}fdp.exe", ": facturefdp.exe"),
+            (1, "data/x/\u{202E}y.ndjson", ": data/x/y.ndjson"),
+        ] {
+            let f = Fabrique {
+                format,
+                entrees: vec![(entree.into(), b"x".to_vec())],
+                ..Fabrique::default()
+            };
+            let m = message(parse(f.fabriquer()).unwrap_err());
+            assert!(m.contains(cite), "format {format} : {m:?}");
+            assert!(!m.contains('\u{202E}'), "format {format} : {m:?}");
+        }
+        for (table, colonne, cite) in [
+            ("x\u{202E}y", "id", "table 'xy' présente"),
+            ("contacts", "i\u{202E}`d", "(backtick) : i`d"),
+        ] {
+            let f = Fabrique {
+                tables: vec![(table.into(), vec![colonne.into()], Vec::new())],
+                ..Fabrique::default()
+            };
+            let m = message(parse(f.fabriquer()).unwrap_err());
+            assert!(m.contains(cite), "{m:?}");
+            assert!(!m.contains('\u{202E}'), "{m:?}");
+        }
+    }
+
+    /// Story 120-7a (#2284) — serde cite une valeur du manifeste telle quelle :
+    /// le journal l'écrit échappée, sur une seule ligne, et la réponse n'en dit
+    /// rien. De même le détail d'un import échoué.
+    #[tokio::test]
+    async fn le_detail_d_un_refus_se_journalise_echappe() {
+        use axum::response::IntoResponse;
+
+        let valeur = "x\u{202E}\ny";
+        let f = Fabrique {
+            non_inclus: vec![serde_json::json!({ "path": "a.pdf", "reason": valeur })],
+            ..Fabrique::default()
+        };
+        let refus = parse(f.fabriquer()).unwrap_err();
+        assert!(
+            matches!(&refus, AppError::InvalidBackupStructure(m) if m.contains(valeur)),
+            "prémisse : {refus:?}"
+        );
+        for erreur in [refus, AppError::AdminFullImportFailed(valeur.into())] {
+            let (reponse, logs) =
+                crate::config::tests::LogCapture::pendant(|| erreur.into_response());
+            assert!(logs.contains(r"x\u{202e}\ny"), "{logs:?}");
+            assert!(!logs.contains('\u{202E}'), "{logs:?}");
+            assert_eq!(logs.lines().count(), 1, "{logs:?}");
+            let corps = axum::body::to_bytes(reponse.into_body(), usize::MAX)
+                .await
+                .unwrap();
+            let corps = String::from_utf8(corps.to_vec()).unwrap();
+            assert!(!corps.contains('\u{202E}'), "{corps}");
         }
     }
 

@@ -18,6 +18,7 @@
 	import { onMount } from 'svelte';
 	import { isApiError } from '$lib/shared/utils/api-client';
 	import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
+	import { isolateName } from '$lib/shared/utils/isolate-name';
 	import { formatSupplierInvoiceTotal } from '$lib/features/supplier-invoices/supplier-invoice-helpers';
 	import { formatExactAmount } from '$lib/features/invoices/invoice-helpers';
 	import DocumentPreview from './DocumentPreview.svelte';
@@ -78,7 +79,7 @@
 			i18nMsg(
 				'imported-supplier-invoices-attach-confirm',
 				'Joindre le document « { $file } » à cette facture ?',
-				{ file: row.originalFilename },
+				{ file: isolateName(row.originalFilename) },
 			),
 		);
 		if (!ok) return;
@@ -128,7 +129,7 @@
 					<div class="flex flex-wrap items-start justify-between gap-3">
 						<div class="text-sm">
 							<div class="font-medium" data-testid="attach-document-name">
-								{row.originalFilename}
+								{isolateName(row.originalFilename)}
 							</div>
 							<div class="text-text-muted">
 								{i18nMsg('imported-supplier-invoices-imported-on', 'Importé le {$date}', {

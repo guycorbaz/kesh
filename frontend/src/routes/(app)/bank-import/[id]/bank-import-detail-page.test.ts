@@ -59,6 +59,8 @@ import { fireEvent, waitFor } from '@testing-library/svelte';
 import Page from './+page.svelte';
 import { pinTimeZone } from '$lib/shared/utils/pin-time-zone.test-helper';
 import { expectTableauEspace } from '$lib/shared/utils/colonnes-espacees.test-helper';
+import { notifySuccess } from '$lib/shared/utils/notify';
+import { NOM_TROMPEUR, expectNomLisible } from '$lib/shared/utils/nom-trompeur.test-helper';
 
 function detail(): BankImportDetailResponse {
 	return {
@@ -493,5 +495,19 @@ describe('page détail d’import — l’avertissement du dé-rapprochement (St
 		await derapprocher(r);
 		await waitFor(() => expect(getMock).toHaveBeenCalledTimes(2));
 		expect(r.queryByTestId('reconciliation-cancel-warnings')).toBeNull();
+	});
+});
+
+// Story 120-7a (#2284) — un ancien nom trompeur se lit dans l’ordre de ses caractères.
+describe('page détail d’import — nom trompeur (Story 120-7a, #2284)', () => {
+	it('l’en-tête, puis la notification de suppression (mutation : `isolateName` retiré)', async () => {
+		role.value = 'Comptable';
+		getMock.mockResolvedValue({ ...detail(), filename: NOM_TROMPEUR });
+		const { findByTestId } = render(Page);
+		expectNomLisible((await findByTestId('detail-filename')).textContent);
+		await fireEvent.click(await findByTestId('bank-import-delete-button'));
+		await fireEvent.click(await findByTestId('bank-import-delete-submit'));
+		await waitFor(() => expect(notifySuccess).toHaveBeenCalledTimes(1));
+		expectNomLisible(vi.mocked(notifySuccess).mock.calls[0][0]);
 	});
 });

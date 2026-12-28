@@ -143,7 +143,7 @@
 								variant="outline"
 								size="sm"
 								disabled={downloading.includes(piece.id)}
-								aria-label={i18nMsg('journal-entries-pieces-download-named', 'Télécharger : { $file }', { file: piece.fileName })}
+								aria-label={i18nMsg('journal-entries-pieces-download-named', 'Télécharger : { $file }', { file: isolateName(piece.fileName) })}
 								data-testid="unattached-piece-download-{piece.id}"
 								onclick={(e: MouseEvent) => void download(piece, e.currentTarget as HTMLElement)}
 							>
@@ -153,7 +153,7 @@
 								<Button
 									variant="outline"
 									size="sm"
-									aria-label={i18nMsg('journal-entries-pieces-link-named', 'Rattacher : { $file }', { file: piece.fileName })}
+									aria-label={i18nMsg('journal-entries-pieces-link-named', 'Rattacher : { $file }', { file: isolateName(piece.fileName) })}
 									data-testid="unattached-piece-attach-{piece.id}"
 									onclick={(e: MouseEvent) => attachDialog?.openFor(piece, e.currentTarget as HTMLElement)}
 								>
@@ -162,7 +162,7 @@
 								<Button
 									variant="outline"
 									size="sm"
-									aria-label={i18nMsg('journal-entries-pieces-delete-named', 'Effacer : { $file }', { file: piece.fileName })}
+									aria-label={i18nMsg('journal-entries-pieces-delete-named', 'Effacer : { $file }', { file: isolateName(piece.fileName) })}
 									data-testid="unattached-piece-delete-{piece.id}"
 									onclick={(e: MouseEvent) => deleteDialog?.openFor(piece, e.currentTarget as HTMLElement)}
 								>

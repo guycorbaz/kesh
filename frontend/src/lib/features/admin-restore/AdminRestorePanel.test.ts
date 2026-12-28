@@ -72,6 +72,7 @@ import { expireSession, LONG_OPERATION_TIMEOUT_MS } from '$lib/shared/utils/api-
 import { sessionIdle } from '$lib/app/stores/session-idle.svelte';
 import { toast } from 'svelte-sonner';
 import AdminRestorePanel from './AdminRestorePanel.svelte';
+import { expectNomLisible } from '$lib/shared/utils/nom-trompeur.test-helper';
 
 const mockApi = vi.mocked(api);
 const mockAuth = vi.mocked(authState);
@@ -754,5 +755,17 @@ describe('AdminRestorePanel — champ de fichier traduit (Story 94-1, #1896)', (
 		);
 		expect((getByTestId('admin-restore-file-input') as HTMLInputElement).disabled).toBe(true);
 		fin(undefined as never);
+	});
+});
+
+// Story 120-7a (#2284) — un ancien nom trompeur se lit dans l’ordre de ses caractères.
+describe('AdminRestorePanel — nom trompeur (Story 120-7a, #2284)', () => {
+	it('le fichier choisi (mutation : `isolateName` retiré)', async () => {
+		const { getByTestId } = render(AdminRestorePanel);
+		const input = getByTestId('admin-restore-file-input') as HTMLInputElement;
+		const file = new File(['PK'], 'inst\u202Efdp.keshbackup');
+		Object.defineProperty(input, 'files', { value: [file], configurable: true });
+		await fireEvent.change(input);
+		expectNomLisible(getByTestId('admin-restore-file-name').textContent, 'instfdp.keshbackup');
 	});
 });

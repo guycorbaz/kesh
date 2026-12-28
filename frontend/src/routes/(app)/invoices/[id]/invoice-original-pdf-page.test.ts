@@ -90,6 +90,7 @@ vi.mock("$lib/features/credit-notes/credit-notes.api", () => ({
 
 import Page from "./+page.svelte";
 import { featureFlags } from "$lib/shared/utils/feature-flags.svelte";
+import { NOM_TROMPEUR, expectNomLisible } from "$lib/shared/utils/nom-trompeur.test-helper";
 
 function invoice(partial: Partial<InvoiceResponse> = {}): InvoiceResponse {
   return {
@@ -599,5 +600,14 @@ describe("la facture émise ailleurs (Story 115-4)", () => {
     await fireEvent.click(k.getByTestId("invoice-delete-button"));
     await waitFor(() => expect(dialogue()).toContain("trou"));
     expect(dialogue()).not.toContain("redevient libre");
+  });
+});
+
+// Story 120-7a (#2284) — un ancien nom trompeur se lit dans l’ordre de ses caractères.
+describe("le PDF choisi — nom trompeur (Story 120-7a, #2284)", () => {
+  it("le nom affiché au dialogue (mutation : `isolateName` retiré)", async () => {
+    const r = await fiche({});
+    await ouvrir(r, "attach", pdf(5, NOM_TROMPEUR));
+    expectNomLisible(vu(r, "original-pdf-file"));
   });
 });

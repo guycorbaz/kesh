@@ -85,6 +85,15 @@ describe('triggerDownload', () => {
 		expect(revokeObjectURL).toHaveBeenCalledOnce();
 	});
 
+	it('Story 120-7a (#2284) : le nom proposé perd ses marques de direction (mutation : le nom brut)', () => {
+		let nom = '';
+		vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+			nom = this.download;
+		});
+		triggerDownload(new Blob(['x']), 'facture\u202Efdp.exe');
+		expect(nom).toBe('facturefdp.exe');
+	});
+
 	it("libère l'URL et retire l'ancre MÊME si click() jette (mutation : revoke hors du finally)", () => {
 		let clicked: HTMLAnchorElement | null = null;
 		vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (

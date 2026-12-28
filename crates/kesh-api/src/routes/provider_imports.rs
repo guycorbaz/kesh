@@ -60,6 +60,7 @@ use kesh_db::repositories::bank_transactions::ExistingTransaction;
 use kesh_db::repositories::{audit_log, bank_imports, bank_transactions};
 use kesh_reconciliation::{ReconciliationError, with_account_locks};
 
+use crate::document_storage::nettoyer_le_nom;
 use crate::errors::AppError;
 use crate::middleware::auth::CurrentUser;
 use crate::routes::bank_imports::{
@@ -905,7 +906,7 @@ pub struct ProviderImportForm {
 }
 
 /// Lit le formulaire multipart (`file`, `account`) ; `default_filename` sert
-/// quand le fichier n'a pas de nom. Champ manquant ou en double → `400
+/// quand le fichier n'a pas de nom lisible. Champ manquant ou en double → `400
 /// VALIDATION_ERROR`.
 pub async fn parse_form(
     mut multipart: axum::extract::Multipart,
@@ -923,7 +924,11 @@ pub async fn parse_form(
                 if file.is_some() {
                     return Err(AppError::Validation("champ `file` en double".into()));
                 }
-                let name = field.file_name().unwrap_or(default_filename).to_string();
+                // Story 120-7a (#2284) — sans rien de lisible, le repli de l'appelant.
+                let name = field
+                    .file_name()
+                    .and_then(nettoyer_le_nom)
+                    .unwrap_or_else(|| default_filename.to_string());
                 let bytes = field
                     .bytes()
                     .await
@@ -949,14 +954,9 @@ pub async fn parse_form(
         .map(|a| a.trim().to_string())
         .filter(|a| !a.is_empty())
         .ok_or_else(|| AppError::Validation("champ `account` manquant".into()))?;
-    let filename = truncate_bytes(filename.trim(), FILENAME_MAX_BYTES);
     Ok(ProviderImportForm {
         file_bytes,
-        filename: if filename.is_empty() {
-            default_filename.to_string()
-        } else {
-            filename
-        },
+        filename,
         account,
     })
 }
