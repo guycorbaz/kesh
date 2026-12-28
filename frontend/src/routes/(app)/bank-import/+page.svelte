@@ -38,8 +38,8 @@
 	let listLoading = $state(true);
 	let listError = $state('');
 	// Jeton de la liste : ses quatre déclencheurs (montage, changement de page, *Réessayer*, relecture d'après un
-	// import) peuvent se croiser, la liste et le formulaire restant rendus pendant la lecture. La société n'en a pas besoin : montage et
-	// *Réessayer* seulement, et le bouton disparaît sous le chargement.
+	// import) peuvent se croiser, la liste et le formulaire restant rendus pendant la lecture. La société n'en a
+	// pas besoin : montage et *Réessayer* seulement, et le bouton disparaît sous le chargement.
 	let listSeq = 0;
 
 	// `/api/v1/companies/current` porte les comptes bancaires (Story 1-9).

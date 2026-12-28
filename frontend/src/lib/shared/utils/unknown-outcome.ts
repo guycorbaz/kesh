@@ -20,9 +20,9 @@ import { isApiError } from './api-error';
  * l'autre ; celles des prestataires bancaires, elles, rendent des 502). Le serveur, lui,
  * peut être allé au bout de l'opération.
  *
- * Faux pour toute erreur qui n'est pas une `ApiError` : à l'appelant de dire
- * ce qu'il en fait (la sauvegarde la traite aussi en issue inconnue, l'import
- * non). Le 503 n'en est pas là où un rejeu est sans danger : la décision sur un
+ * Faux pour toute erreur qui n'est pas une `ApiError` (l'import s'en tient là) ; qui la traite
+ * aussi en issue inconnue, comme la sauvegarde, emploie {@link isUnknownOutcomeOrUnreadable}.
+ * Le 503 n'en est pas là où un rejeu est sans danger : la décision sur un
  * envoi MCP porte une version (un rejeu rend 409), une sauvegarde en double ne fait
  * aucun tort. Pour une écriture qu'un rejeu doublerait, voir
  * {@link isSettlementOutcomeUnknown}.

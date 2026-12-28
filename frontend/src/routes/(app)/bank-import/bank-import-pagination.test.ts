@@ -175,7 +175,7 @@ describe('imports bancaires — pages de cinquante (120-7b, #2301)', () => {
 		expect(tid('bank-imports-next')).toBeNull();
 	});
 
-	// MUTATION : la garde `offset > 0` retirée (boucle de lectures).
+	// MUTATION : la garde `derniere < off` retirée (boucle de lectures).
 	it('une première page vide avec un total non nul ne relit pas sans fin', async () => {
 		listMock.mockResolvedValue(vide(3));
 		render(Page);

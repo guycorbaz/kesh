@@ -153,7 +153,7 @@ describe('GapTreatmentPanel (Story 101-9c, AC5)', () => {
 	});
 
 	// Story 120-7b (#2281) — charte BO1 : Annuler, puis l'action pleine, à droite.
-	// MUTATION : les deux boutons échangés ; le pied à gauche.
+	// MUTATION : les deux boutons échangés ; leurs variantes échangées ; le pied à gauche.
 	it('Annuler (contour) précède Confirmer (plein), dans un pied à droite', async () => {
 		const { r } = monter(proposal('99.97'));
 		const annuler = r.getByTestId('gap-panel-cancel');
@@ -162,6 +162,9 @@ describe('GapTreatmentPanel (Story 101-9c, AC5)', () => {
 		expect(annuler.parentElement).toBe(confirmer.parentElement);
 		expect(annuler.parentElement?.className).toContain('justify-end');
 		expect([annuler, confirmer].map((b) => b.getAttribute('data-slot'))).toEqual(['button', 'button']);
+		expect(annuler.className).toContain('border-input');
+		expect(annuler.className).not.toContain('bg-primary');
+		expect(confirmer.className).toContain('bg-primary');
 	});
 
 	// Charte FO1 : le champ passe par `FormField` (la classe de son étiquette le prouve). Le nom et la
