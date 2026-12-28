@@ -62,11 +62,13 @@ test('Suspendre les rappels : ni clic au dehors ni Échap pendant l’envoi ; l�
 	await confirmer.click();
 	await expect(confirmer).toBeDisabled();
 
+	// Un contrôle par geste, chacun après le temps d'une animation de fermeture, s'il avait porté.
 	await page.mouse.click(5, 5);
-	await page.keyboard.press('Escape');
-	// Le temps d'une animation de fermeture, si l'un des deux gestes avait porté.
 	await page.waitForTimeout(400);
-	await expect(fenetre).toBeVisible();
+	await expect(fenetre, 'le clic au dehors ne ferme pas').toBeVisible();
+	await page.keyboard.press('Escape');
+	await page.waitForTimeout(400);
+	await expect(fenetre, 'Échap ne ferme pas').toBeVisible();
 	await expect(fenetre.locator('[data-slot="dialog-close"]')).toHaveCount(0);
 
 	repondre();
