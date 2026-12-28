@@ -4,7 +4,7 @@ Status: draft
 
 *Fiche rédigée le 2026-12-28 (Opus 5.6), équivalent de `bmad-create-story` sans interaction, code lu à `35b3704f0` (branche `epic/120-bugs`). Fichier d'epic : `_bmad-output/planning-artifacts/epic-120-bugs-vague-2.md`. Rien n'a été compilé ni exécuté à la rédaction : aucun test n'a été vu rouge. Release visée : v0.32.0 (provisoire). Écran seulement, plus un commentaire de test en Rust : ni migration, ni changement d'API, ni calcul de TVA.*
 
-*La story 120-7 dépassait cinq modules : elle est coupée en 120-7a (noms de fichiers et documents) et 120-7b (cette fiche).*
+*La story 120-7 dépassait cinq modules : elle est coupée en 120-7a (noms de fichiers), 120-7b (cette fiche) et 120-7c (document fournisseur).*
 
 ## Story
 
@@ -38,7 +38,8 @@ Chemins : `A` = `crates/kesh-api/src` ; `R` = `frontend/src/routes/(app)` ; `F` 
 
 **Correctif.** L'API pagine déjà (`limit` jusqu'à 100, `offset`, `total`, `A/routes/bank_imports.rs:1643`) : écran seul. Modèle : `R/credit-notes/+page.svelte:20-60, 136-145`.
 - `PAR_PAGE = 50`, `offset`, `total`, composant `ui/pagination` sous la liste, compteur.
-- Garder `listSeq` : une réponse dépassée ne change rien. La liste et la pagination restent montées pendant la lecture, pour ne pas perdre le focus.
+- Garder `listSeq` : une réponse dépassée ne change rien. La page remplace aujourd'hui la liste par « Chargement… » à chaque lecture (`:132`) : ne le faire que si aucune ligne n'est encore à l'écran (`listLoading && imports.length === 0`, comme `credit-notes`). La liste et la pagination restent alors montées, et le focus aussi.
+- Page en échec : l'avis et *Réessayer* remplacent la liste et la pagination, comme aujourd'hui.
 - Après un import réussi, revenir à la première page : le nouvel import y est. *Réessayer* relit la page demandée.
 - Page vide avec un total non nul : relire la dernière page.
 - L'autre appelant, `ManualStatementForm.svelte:267` (`limit` 20, un seul compte), ne change pas.
@@ -67,7 +68,7 @@ Chemins : `A` = `crates/kesh-api/src` ; `R` = `frontend/src/routes/(app)` ; `F` 
 - `FormField` avec `label` et `help`. `AccountAutocomplete` attend `id` et `describedBy`, non des attributs `aria-*` : passer `id={control.id}` et `describedBy={control['aria-describedby']}`.
 - `FormField` ne pose pas de `data-testid` sur son aide : les tests qui lisent `gap-panel-hint` (`GapTreatmentPanel.test.ts:104, 126, 144`, `ReconciliationProposals.test.ts:3578, 3639`, E2E `reconciliation-proposal-gap.spec.ts:224`) lisent alors l'élément que désigne `aria-describedby` du champ. Ne pas ajouter de propriété à `FormField` pour cela.
 
-**Test rouge** (`GapTreatmentPanel.test.ts`) : *Annuler* précède *Confirmer* dans le DOM ; le champ est nommé par « Compte de l'écart » et décrit par son aide. Témoins : Échap et *Annuler* rendent toujours la main sans rien retenir.
+**Test rouge** (`GapTreatmentPanel.test.ts`) : *Annuler* précède *Confirmer* dans le DOM ; c'est la seule assertion rouge. Le champ est déjà nommé et décrit aujourd'hui : garder ces assertions comme témoins, et prouver le passage à `FormField` par la classe de son étiquette (`text-sm font-medium`). Autres témoins : Échap et *Annuler* rendent toujours la main sans rien retenir.
 
 **Manuel** : rien.
 
@@ -91,6 +92,8 @@ export function isUnknownOutcomeOrUnreadable(err: unknown): boolean {
 
 Retirer les imports devenus inutiles. Aucun comportement ne change.
 
+⚠️ `AutoBackupSection.svelte:256` lit `err.status` dans la branche `else`, où l'ancienne condition garantissait le type. La fonction rend un booléen et ne le garantit plus : écrire `if (isApiError(err) && err.status >= 500)` et garder l'import. `mcp-sends-format.ts` contrôle déjà `isApiError` après, et garde le sien.
+
 `VatInstalmentPanel.svelte:190` et `VatInstalmentDeleteDialog.svelte:58` portent la même condition : laissés, ils sont dans les écrans de TVA du contributeur (angle mort).
 
 **Test** (`unknown-outcome.test.ts`) : la fonction, sur une erreur quelconque, une issue inconnue et un refus ordinaire de l'API. Il est rouge parce que la fonction n'existe pas. Les tests des trois écrans restent verts sans être modifiés ; s'ils simulent un module entier, garder la vraie fonction.
@@ -107,14 +110,15 @@ Retirer les imports devenus inutiles. Aucun comportement ne change.
 
 ## Pièges des compteurs
 
-- `sitesTotal` (`i18n-keys.test.ts:2055`, 6687 à la lecture) : le § 1 ajoute deux sites. Relever la valeur par la garde, jamais par addition : la 120-7a la change aussi.
+- `sitesTotal` (`i18n-keys.test.ts:2055`, 6687 à la lecture) : le § 1 ajoute deux sites. Relever la valeur par la garde, jamais par addition : la 120-7c la change aussi.
 - `notice-inventory.test.ts` et `gabarit-inventory.test.ts` : inchangés si aucun avis n'est ajouté à la page des imports.
 
 ## Recoupements
 
 | Travail | Fichier commun | Suite |
 |---|---|---|
-| 120-7a | `R/bank-import/`, catalogues, `i18n-keys.test.ts` | les noms de fichiers là-bas, la liste ici : le second arrivé recompte |
+| 120-7a | `R/bank-import/` | les noms de fichiers là-bas, la liste ici |
+| 120-7c | catalogues, `i18n-keys.test.ts` | le second arrivé recompte |
 
 ## Tâches
 
@@ -147,3 +151,4 @@ Aucune.
 
 - 2026-12-28 : fiche rédigée. Les quatre prémisses sont vraies au code ; aucune issue déjà corrigée.
 - 2026-12-28 : la 120-7 est coupée en 120-7a et 120-7b.
+- 2026-12-28 : validation P1 (Sonnet), 0/0/0/4. L1 (type de l'erreur à la sauvegarde automatique), L2 (test rouge du panneau) et L3 (liste montée) corrigés. L4 : #1280 et #1259 n'entrent pas dans cette story ; elles restent pour un autre lot.

@@ -1,0 +1,230 @@
+# Story 120-7c : le document d'une facture fournisseur (lot de 3 bugs, dont une perte de fichier)
+
+Status: draft
+
+*Fiche rédigée le 2026-12-28 (Opus 5.6), équivalent de `bmad-create-story` sans interaction, code lu à `35b3704f0` (branche `epic/120-bugs`). Fichier d'epic : `_bmad-output/planning-artifacts/epic-120-bugs-vague-2.md`. Rien n'a été compilé ni exécuté à la rédaction : aucun test n'a été vu rouge. Release visée : v0.32.0 (provisoire). Ni migration, ni route, ni champ, ni code d'erreur neuf, ni calcul de TVA. Un comportement d'API change (§ 1) : ⚠️ aux Notes de version.*
+
+*Sortie de la 120-7a à sa validation : elle en portait déjà les §§ 1, 3 et 4.*
+
+## Story
+
+En tant qu'utilisateur qui garde ses factures fournisseurs dans Kesh,
+je veux que le document affiché soit celui d'origine, qu'il ne se perde pas et que Kesh me dise qui peut le rétablir,
+afin de pouvoir compter sur ma pièce.
+
+## Comment lire cette fiche
+
+- **§ 2 d'abord, comme un P1** : c'est une perte de données. Les autres sections sont indépendantes.
+- **Un commit par section** (`refs #N`, aucun mot-clé de fermeture), test d'abord rouge, puis vert.
+- **Une issue moins simple que prévu sort du lot**, avec une ligne au Change Log.
+- Les numéros de ligne sont ceux de `35b3704f0` : à relire avant d'écrire, après la 120-7a.
+
+Chemins : `A` = `crates/kesh-api/src` ; `R` = `frontend/src/routes/(app)` ; `F` = `frontend/src/lib/features` ; `M` = `docs/manual/fr/chapitres`.
+
+| § | Issue | Prio | Production |
+|---|---|---|---|
+| 1 | #2283 | P2 | `A/routes/imported_supplier_invoices.rs`, textes |
+| 2 | #2283, suite | traitée en P1 | `A/inbox_import.rs` |
+| 3 | #2285 | non fixée | `R/journal-entries/[id]/+page.svelte` |
+| 4 | #2317 | non fixée | cinq textes (`A/errors.rs`, quatre catalogues) |
+
+**Modules touchés : cinq** (`kesh-api`, `kesh-i18n`, factures fournisseurs, documents importés, écritures).
+
+## § 1 — #2283 : un document fournisseur altéré est servi comme l'original
+
+**Défaut.** `serve_document` (`A/routes/imported_supplier_invoices.rs:760-787`) lit le fichier et le sert sans comparer son empreinte. Son commentaire l'assume : « un fichier altéré répond `200` ». Les deux routes l'appellent : document à traiter (`:535`) et document d'une facture (`:559`). Les pièces d'une écriture et celles d'un décompte de TVA, elles, sont contrôlées.
+
+**Voulu.** Un fichier absent ou différent de l'original n'est jamais servi : `410`.
+
+**Correctif.** Dans `serve_document`, après la lecture, comparer `document_storage::sha256_of(&octets[..])` à `row.file_hash` ; différent, `AppError::SourceDocumentGone`. Même forme que `A/routes/vat_return_documents.rs:506-510`. Réécrire le commentaire.
+
+**Pas de code d'erreur neuf** : `410 SOURCE_DOCUMENT_GONE` existe, l'écran le traite déjà, et les routes modèles emploient un seul code pour « absent » et « altéré ».
+
+**Anciens documents : aucun cas sans empreinte.** `imported_supplier_invoices.file_hash` est `CHAR(64) NOT NULL` depuis la migration qui crée la table (`20260629000001…sql:35`), et aucune migration ne l'a changée. Elle est toujours écrite par `store_document`, en SHA-256 hexadécimal minuscule. Tout document intact continue de s'ouvrir ; rien à coder pour les anciens.
+
+**Textes.** « Le justificatif n'a pas été restauré (métadonnées seules) » devient faux pour un fichier altéré. Un même texte remplace les trois clés `error-source-document-gone`, `imported-supplier-invoices-doc-gone` et `imported-supplier-invoices-source-doc-gone` :
+
+| Langue | Texte |
+|---|---|
+| fr | Le fichier de ce document manque ou n’est plus celui d’origine : un administrateur peut le recopier depuis une sauvegarde. |
+| de | Die Datei dieses Dokuments fehlt oder ist nicht mehr die ursprüngliche: Ein Administrator kann sie aus einer Sicherung zurückkopieren. |
+| it | Il file di questo documento manca o non è più quello originale: un amministratore può ricopiarlo da un backup. |
+| en | This document’s file is missing or is no longer the original: an administrator can copy it back from a backup. |
+
+« Depuis une sauvegarde », et non « restaurer une sauvegarde complète », qui remplacerait aussi les livres.
+
+Replis à changer avec les catalogues : `A/errors.rs:8532`, `F/imported-supplier-invoices/DocumentPreview.svelte:98`, `R/supplier-invoices/import/+page.svelte:364`, `R/supplier-invoices/[id]/+page.svelte:982`.
+
+**Test rouge** (`crates/kesh-api/tests/inbox_import_e2e.rs`) :
+- `source_document_nosniff_sur_les_deux_routes_et_fichier_altere` (~2523) affirme aujourd'hui `200` pour un fichier altéré. Attendu : `410 SOURCE_DOCUMENT_GONE` **sur les deux routes**. Le renommer si son nom ment.
+- Témoin : fichier intact, `200` et octets identiques, sur les deux routes.
+- Le test « present.png » (~2430-2460) pose une empreinte factice et attend `200` : appeler `poser_l_empreinte_reelle` (~2510).
+- `invoice_document_status` attend `200` à `:3538` et `:3641`, sur des documents de `staged_document` (`:3396`), à empreinte factice. Poser l'empreinte réelle **dans** `staged_document`, et retirer l'appel devenu double (~2570). ⚠️ Elle écrit les mêmes octets pour tous les fichiers, et `(company_id, file_hash)` est unique : deux appels dans un test (`:3502` et `:3550`, `:3571` et `:3612`, `:3631` et `:3634`) se heurteraient. Ajouter le nom du fichier à la fin des octets.
+- Front : `DocumentPreview.test.ts:110-117` et `EntryDocumentsViewer.test.ts:279` citent l'ancien texte.
+
+**Guide de l'API** (`docs/api-external.md:2646` et `:2695`) : `410` aussi quand le fichier ne correspond plus à son empreinte ; « ⚠️ *depuis la v0.32.0* ; `200` auparavant ».
+
+**Manuel** (les PDF se régénèrent à la release) :
+- `M/utilisateur/factures-fournisseurs-et-paiements.tex:1204-1205` et `:1378` : « Si le fichier d'un document manque ou n'est plus celui d'origine, Kesh ne l'affiche pas et le dit ; un administrateur peut le recopier depuis une sauvegarde. » À écrire une fois, puis renvoyer.
+- `M/administration/sauvegarde-et-restauration.tex:994` : reprendre le nouveau message.
+- Même fichier, après `:41`, une phrase **à part**, car `:41` ne parle que des PDF de factures : « Le document d'une facture fournisseur dont le fichier manque ou est altéré n'est pas servi non plus (`410 SOURCE_DOCUMENT_GONE`) ; il ne se refige pas : recopier son fichier depuis une sauvegarde dans le dossier des documents. »
+
+## § 2 — #2283, suite : la réactivation efface la seule copie saine
+
+**Défaut (perte de données, à traiter comme un P1).** Quand un fichier du dossier d'import a l'empreinte d'un document écarté, Kesh réactive ce document et efface le fichier du dossier (`A/inbox_import.rs:594-665`, `remove_inbox_file`), en supposant la copie archivée en place. Si elle manque ou est altérée, la dernière copie saine disparaît. Trouvé à la validation de la 120-7a (L4).
+
+**Voulu.** Le fichier du dossier n'est effacé que si la copie archivée est intacte ; sinon, il la répare.
+
+**Correctif.** Avant la transaction de réactivation, appeler la fonction existante :
+
+```rust
+document_storage::restore_document(
+    documents_root, &existing.storage_path, &bytes[..], bytes.len() as u64, &file_hash,
+)
+```
+
+Elle ne touche pas une copie intacte, écrit une copie absente et remplace une copie altérée, de façon atomique. Les octets sont les bons par construction : c'est leur empreinte qui a trouvé la ligne.
+- `Written` ou `Replaced` : `sync_documents_dir_ou_journalise`, puis un `tracing::warn!` avec l'identifiant du document.
+- Erreur : `dispose_failed(…, ERR_FILE_READ_ERROR, None)`, comme pour un archivage manqué. Le document reste écarté et le fichier va dans `failed/` : rien n'est perdu.
+
+**Ne pas employer `store_document`** : il nomme le fichier d'après l'extension reçue. Un `.jpeg` redéposé en `.jpg` laisserait le document sur son fichier altéré.
+
+Un document **non écarté** n'est pas concerné : le doublon part dans `failed/`, sans être effacé.
+
+**Test rouge** (`inbox_import_e2e.rs`, sur le montage d'`import_duplicate_scoped_and_reactivates_discarded`, `:1279`) :
+- écarter, **altérer** le fichier archivé, redéposer l'original : document réactivé, et le fichier archivé a de nouveau les octets d'origine. Aujourd'hui, il reste altéré et l'original est effacé.
+- même cas, fichier archivé **supprimé**, et redépôt sous l'autre extension (`.jpeg` puis `.jpg`) : le fichier renaît sous le `storage_path` de la ligne.
+- écriture impossible, provoquée sans jouer sur les droits (un dossier non vide à la place du fichier archivé) : `failed[]`, document toujours écarté, original présent dans `failed/`.
+- témoin : copie intacte, comportement inchangé.
+
+**Manuel** (`M/utilisateur/factures-fournisseurs-et-paiements.tex:1212-1215`, qui décrit le redépôt) : « Redéposer un document écarté le remet à traiter ; si son fichier manquait ou était altéré, Kesh le rétablit. »
+
+## § 3 — #2285 : deux aperçus du même document sur la page d'une écriture
+
+**Défaut.** Sur l'écriture d'une facture fournisseur, le bloc du haut (`R/journal-entries/[id]/+page.svelte:969-1006`) offre « Voir le document », et le bloc *Pièces justificatives* (`:1121-1129`) offre *Voir* sur le même document.
+
+**Voulu.** Un seul endroit : *Pièces justificatives*. **Aucune décision n'est nécessaire** : le manuel décrit déjà ce bloc comme celui qui montre « le document d'une facture fournisseur », et rien ne se perd. Vérifié au code : la liste des pièces (`crates/kesh-report/src/documents.rs:244-255`) couvre les mêmes écritures, achat et règlement, que le bloc du haut (`find_source_document_of_entry`) ; elle montre même tous les documents d'un règlement groupé.
+
+**Correctif.** Retirer le bouton, l'aperçu et leur état (`:82-83`, `:101-105`, `:328`, `:985-1003`). Garder le bloc et son lien vers la facture sous `{#if entry.sourceDocument}`. Retirer des quatre catalogues `journal-entries-document-view` et `journal-entries-document-preview-close`.
+
+**Test rouge** (`journal-entry-page.test.ts:684-735`) : le lien vers la facture est là, aucun bouton `entry-source-document-view`, aucun appel de lecture du document. Le test « naviguer referme l'aperçu » disparaît avec l'aperçu.
+
+**E2E** (`frontend/tests/e2e/supplier-documents.spec.ts:479-483`) : ouvrir le document par `entry-pieces-view-supplierDocument-<id de la facture>`. Les lignes `:418` et `:436` gardent le bloc.
+
+**Manuel** : rien (`ecritures-comptables.tex:517-521` est déjà juste).
+
+## § 4 — #2317 : le message demande au lecteur un geste qu'il ne peut pas faire
+
+**Défaut.** `error-invoice-pdf-gone-original` (repli `A/errors.rs:342`) et `error-invoice-original-pdf-missing` (repli `:5738`) disent « Restaurez-le », « Joignez-lui » à tous. Le rôle Consultation ne peut ni joindre ni restaurer ; le Comptable ne peut pas restaurer.
+
+**Voulu.** Le message dit **qui** peut agir. Un seul texte pour tous : le serveur n'a pas le rôle à cet endroit, et un message par rôle n'apporterait rien de plus.
+
+**Correctif.** Changer catalogues et replis ensemble ; garder `{ $sha256 }` (`{sha256}` au repli).
+
+`error-invoice-pdf-gone-original` :
+
+| Langue | Texte |
+|---|---|
+| fr | Le PDF d’origine de cette facture est introuvable : le fichier { $sha256 }.pdf manque dans le répertoire des documents (KESH_DOCUMENTS_DIR). Un administrateur peut le restaurer depuis la sauvegarde ; un comptable ou un administrateur peut aussi joindre de nouveau le même fichier (un brouillon se valide d’abord). |
+| de | Das Original-PDF dieser Rechnung ist nicht auffindbar: Die Datei { $sha256 }.pdf fehlt im Dokumentenverzeichnis (KESH_DOCUMENTS_DIR). Ein Administrator kann sie aus der Sicherung wiederherstellen; ein Buchhalter oder ein Administrator kann auch dieselbe Datei erneut anhängen (ein Entwurf wird zuerst validiert). |
+| it | Il PDF originale di questa fattura è introvabile: il file { $sha256 }.pdf manca nella directory dei documenti (KESH_DOCUMENTS_DIR). Un amministratore può ripristinarlo dal backup; un contabile o un amministratore può anche allegare di nuovo lo stesso file (una bozza va prima convalidata). |
+| en | The original PDF of this invoice cannot be found: the file { $sha256 }.pdf is missing from the documents directory (KESH_DOCUMENTS_DIR). An administrator can restore it from the backup; an accountant or an administrator can also attach the same file again (a draft is validated first). |
+
+`error-invoice-original-pdf-missing` :
+
+| Langue | Texte |
+|---|---|
+| fr | Cette facture a été émise hors de Kesh : Kesh ne produit pas son PDF. Un comptable ou un administrateur peut lui joindre son PDF d’origine ; s’il a disparu, un administrateur peut aussi le restaurer depuis la sauvegarde. |
+| de | Diese Rechnung wurde ausserhalb von Kesh ausgestellt: Kesh erzeugt ihr PDF nicht. Ein Buchhalter oder ein Administrator kann ihr Original-PDF anhängen; ist es verschwunden, kann ein Administrator es auch aus der Sicherung wiederherstellen. |
+| it | Questa fattura è stata emessa fuori da Kesh: Kesh non ne produce il PDF. Un contabile o un amministratore può allegarle il suo PDF originale; se è scomparso, un amministratore può anche ripristinarlo dal backup. |
+| en | This invoice was issued outside Kesh: Kesh does not produce its PDF. An accountant or an administrator can attach its original PDF; if it has disappeared, an administrator can also restore it from the backup. |
+
+Reprendre dans chaque langue le nom des rôles et le mot pour « joindre » déjà employés par le catalogue.
+
+**Trois autres messages ont le même défaut**, dans les mêmes fichiers. Ils se corrigent ici, sans issue, seule la fin de phrase changeant :
+
+| Clé (repli `A/errors.rs`) | Langue | Nouvelle fin |
+|---|---|---|
+| `error-invoice-pdf-gone` (`:332`), après « (KESH_DOCUMENTS_DIR). » | fr | Un administrateur peut le restaurer depuis la sauvegarde de ce répertoire ; à défaut, il peut refiger la facture. |
+| | de | Ein Administrator kann sie aus der Sicherung dieses Verzeichnisses wiederherstellen; andernfalls kann er die Rechnung neu festschreiben. |
+| | it | Un amministratore può ripristinarlo dal backup di questa directory; in alternativa, può fissare di nuovo la fattura. |
+| | en | An administrator can restore it from the backup of that directory; failing that, they can refreeze the invoice. |
+| `error-journal-entry-document-gone` (`:7110`), après le deux-points | fr | un comptable ou un administrateur peut joindre de nouveau le même fichier à une écriture ; un administrateur peut aussi le recopier depuis une sauvegarde. |
+| | de | Ein Buchhalter oder ein Administrator kann dieselbe Datei erneut an eine Buchung anhängen; ein Administrator kann sie auch aus einer Sicherung zurückkopieren. |
+| | it | un contabile o un amministratore può allegare di nuovo lo stesso file a una registrazione; un amministratore può anche ricopiarlo da un backup. |
+| | en | an accountant or an administrator can attach the same file to an entry again; an administrator can also copy it back from a backup. |
+| `error-vat-return-document-gone` (`:7206`), après le deux-points | fr | un administrateur peut le recopier depuis une sauvegarde. |
+| | de | Ein Administrator kann sie aus einer Sicherung zurückkopieren. |
+| | it | un amministratore può ricopiarlo da un backup. |
+| | en | an administrator can copy it back from a backup. |
+
+Le mot « refiger » reste dans le premier (`invoice_frozen_pdf_e2e.rs:640` l'exige), et `error-invoice-pdf-gone-cancelled` ne change pas : il ne donne aucun ordre.
+
+L'avertissement de `F/invoices/invoice-warnings.ts:117` (« Joignez-… ») ne s'affiche qu'à qui peut écrire : inchangé.
+
+**Test rouge** (`crates/kesh-api/tests/invoice_original_pdf_e2e.rs`) :
+- `:1181` (`INVOICE_PDF_GONE`) exige aujourd'hui « joignez de nouveau » : il exige « un comptable ou un administrateur peut aussi joindre de nouveau » et l'absence de « Restaurez » et de « joignez » ;
+- `:1328` (`INVOICE_ORIGINAL_PDF_MISSING`) exige « Joignez-lui » : il exige « Un comptable ou un administrateur peut » et l'absence de « Joignez » et de « restaurez » ;
+- `invoice_frozen_pdf_e2e.rs:640` : y ajouter « Un administrateur peut le restaurer ».
+
+`textes_coherents` compare repli et catalogue français, pas les autres langues : relire les vingt textes à la main.
+
+**Manuel** : `facturation.tex:965` dit déjà qui peut joindre. `rapports-comptables.tex:912` dit au lecteur « restaurez la sauvegarde complète » : « un administrateur peut le recopier depuis une sauvegarde ».
+
+## Critères d'acceptation
+
+1. Un document fournisseur dont le fichier a changé répond `410 SOURCE_DOCUMENT_GONE` par les deux routes ; intact, il s'ouvre, quel que soit son âge.
+2. La réactivation d'un document écarté n'efface le fichier du dossier d'import que si la copie archivée est intacte, au besoin après l'avoir rétablie.
+3. Si la copie archivée ne peut pas être rétablie, le document reste écarté et le fichier déposé est conservé.
+4. La page d'une écriture n'offre qu'un aperçu du document fournisseur, et garde le lien vers la facture.
+5. Aucun des cinq messages du § 4 ne demande au lecteur un geste réservé à un autre rôle, dans les quatre langues.
+6. Le manuel et le guide de l'API disent les règles des § 1 et 2.
+
+## Pièges des compteurs
+
+- `sitesTotal` (`i18n-keys.test.ts:2055`, 6687 à la lecture) : le § 3 retire deux sites. Relever la valeur par la garde, jamais par soustraction.
+- `i18n-un-repli-par-cle.test.ts` : le texte neuf du § 1 se change à **tous** ses sites à la fois.
+- `textes_coherents.rs:1346` : `error-source-document-gone`, repli et catalogue ensemble ; de même au § 4.
+- `rendu_avant_apres.rs`, `notice-inventory.test.ts`, `gabarit-inventory.test.ts` : à lancer, non modifiés en principe.
+
+## Recoupements
+
+| Travail | Fichier commun | Suite |
+|---|---|---|
+| 120-7a | `A/inbox_import.rs`, `DocumentPreview.svelte`, `R/supplier-invoices/` | la 120-7a d'abord |
+| 120-7b | catalogues, `i18n-keys.test.ts` | le second arrivé recompte |
+| 120-4a | `R/supplier-invoices/[id]/+page.svelte` | un texte : le second arrivé adapte |
+| TVA, epics du contributeur | `error-vat-return-document-gone` | un texte ; à annoncer |
+
+## Tâches
+
+- [ ] 0. Rejouer les prémisses et les lignes citées.
+- [ ] 1. § 2, puis § 1, § 3 et § 4 : test rouge, correctif, manuel, un commit chacun.
+- [ ] 2. Greper chaque symptôme : autre lecture de fichier sans contrôle d'empreinte, autre effacement d'une copie sans contrôle de l'archive, autre message qui ordonne à tous.
+- [ ] 3. Compteurs recomptés depuis la source ; guide de l'API et manuel.
+- [ ] 4. Recette visuelle, base de démonstration, captures hors du dépôt : avis du document altéré, page d'une écriture d'achat.
+- [ ] 5. Gate complet et E2E complet à la clôture.
+
+## Notes de version (à reprendre au CHANGELOG)
+
+- ⚠️ API : `GET /imported-supplier-invoices/{id}/source-document` et `GET /supplier-invoices/{id}/source-document` répondent `410 SOURCE_DOCUMENT_GONE` quand le fichier enregistré n'est plus celui d'origine ; ils le servaient auparavant.
+- Dossier d'import : redéposer un document écarté rétablit son fichier s'il manquait ou était altéré. Jusqu'ici, Kesh effaçait la copie déposée sans le vérifier.
+- Écriture d'une facture fournisseur : le document s'ouvre à un seul endroit, *Pièces justificatives*.
+- Fichier introuvable : le message dit qui peut le joindre ou le restaurer.
+
+## Angles morts assumés
+
+- § 1 : redéposer le fichier d'un document **non écarté** ne le répare pas : c'est un doublon, rangé dans `failed/`. Un administrateur recopie le fichier depuis une sauvegarde.
+- § 2 : la réparation n'est pas dans la trace d'audit, mais au journal du serveur ; les octets sont ceux que la ligne déclare.
+
+## Questions au Project Lead
+
+Aucune.
+
+## Dev Agent Record
+
+*(vide)*
+
+## Change Log
+
+- 2026-12-28 : fiche ouverte par la remédiation de la passe 1 de la 120-7a (Sonnet, 0/1/3/8), avec #2283, #2285 et #2317. M2 : second test rouge du § 4. L3 : `staged_document`. L4 : § 2, neuf. L5, L6 : texte du `410` et phrase à part au manuel. L7 : trois messages de plus au § 4. Écarts avec la commande d'origine : § 1 sans code d'erreur neuf (`SOURCE_DOCUMENT_GONE` existe) et sans cas « ancien document sans empreinte » (colonne `NOT NULL` depuis l'origine). **Le § 2 et les trois messages ajoutés n'ont encore été relus par aucune passe.**
