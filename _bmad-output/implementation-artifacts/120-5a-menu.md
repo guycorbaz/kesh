@@ -1,6 +1,6 @@
 # Story 120-5a : le menu (lot de 5 bugs)
 
-Status: draft
+Status: in-progress
 
 *Fiche rédigée le 2026-12-28 (Opus 5.6), équivalent de `bmad-create-story` sans interaction, code lu à `35b3704f0` (branche `epic/120-bugs`). Fichier d'epic : `_bmad-output/planning-artifacts/epic-120-bugs-vague-2.md`. Rien n'a été compilé ni exécuté : aucun test n'a été vu rouge. Release visée : v0.32.0 (provisoire). Frontend seulement : ni Rust, ni migration, ni changement d'API.*
 
@@ -103,7 +103,7 @@ Chemins : `R` = `frontend/src/routes/(app)` ; `F` = `frontend/src/lib/features`.
 - Coque (`layout-i18n.test.ts`, qui doit simuler `listBankAccounts`) : aucune entrée sans compte ; *Wise* seul avec un compte Wise clos ; les trois en cas d'échec ; aucune lecture pour Consultation. Utilisateur renouvelé (objet neuf, même identifiant, même rôle) : **pas** de seconde lecture. Autre identifiant : le magasin est vidé, puis relu.
 - Page de revue, dans **`paypal-page.test.ts`**, qui a une vraie revue ; `ProviderReviewPage.test.ts` n'en a pas et fige le libellé. Le simulacre de `listBankAccounts` (`:26`) ignore ses arguments : il doit honorer le **second**, et ne rendre les comptes clos que s'il est vrai. Deux cas, rouges avant :
   - un compte clos seul : pas de `paypal-no-account`, et la revue est demandée pour son libellé ;
-  - un clos et un ouvert, le libellé du clos venant **avant** l'autre par ordre alphabétique : l'ouvert est choisi. Avec `providerAccounts[0]`, ce cas doit rougir.
+  - un clos et un ouvert, le libellé du clos venant **avant** l'autre par ordre alphabétique : le sélecteur offre les **deux** libellés (rouge avant) et l'ouvert est choisi. Avec `providerAccounts[0]`, ce cas doit rougir. Ce cas porte aussi un compte clos du **même libellé que l'ouvert, d'une autre casse**, placé avant lui dans la liste : ce libellé doit être choisi (une comparaison par `===` au lieu de `accountLabelKey` doit rougir).
 - Page des comptes bancaires : après une création, une modification et un archivage, le magasin reçoit la liste relue.
 
 **E2E à adapter** (`sidebar-navigation.spec.ts`). `MENSUEL` (`:502-517`) attend neuf entrées, dont les trois. La société de test n'a pas de prestataire : simuler la lecture `GET /api/v1/bank-accounts?includeClosed=true` avec trois comptes, pour que le contrôle de défilement garde ses neuf entrées. Un cas neuf, sans simulation : création d'un compte PayPal à l'écran, l'entrée paraît sans rechargement ; archivage, elle part. Les autres specs de prestataires (`paypal-*`, `wise-import`, `stripe-*`, `provider-*`) n'emploient pas l'entrée du menu (`grep nav-link-reconciliation-`) : elles ouvrent l'adresse.
@@ -194,11 +194,37 @@ Aucune. #1888 est tranchée (2026-12-28).
 
 ### Agent Model Used
 
+Sonnet 5.6 (mode « écrire d'abord »).
+
 ### Debug Log References
 
 ### Completion Notes List
 
+**Écrit, rien compilé ni exécuté** (2026-12-28) : ni rouge montré, ni vert, ni mutation, ni capture. Les tâches restent décochées jusqu'à la passe de compilation.
+
+Restent à faire à cette passe : rouges sur les commits de test puis verts ; mutations (`providerAccounts[0]`, `===` au lieu de `accountLabelKey`, `providerMenu.set` nourri de la liste affichée) ; `sitesTotal` de `i18n-keys.test.ts` recompté depuis la garde ; `check`, `lint-i18n-ownership`, Vitest entier, `build`, `kesh-i18n`, `textes_coherents` ; E2E des specs touchées ; captures (T6).
+
+Écarts à la fiche :
+- Les tests de la coque pour #1881, #2176 et #1888 sont dans `routes/(app)/layout-menu.test.ts` (neuf), sur le vrai `authState` ; `layout-i18n.test.ts` porte #2205 et #1882.
+- § 2 touche un second E2E que la fiche ne nommait pas : `reconciliation-unreject.spec.ts`, scénario 2, ouvrait la réconciliation sous Consultation.
+- Les trois blocs de rendu réunis en un seul changent les comptes de `link-class.test.ts` (3 → 1, deux endroits), dans un commit à part (`refs #1881`) : entre les deux, cette garde est rouge.
+
+Points pour la revue :
+- La page PayPal exclut des destinations de retrait les comptes du plan de tous les soldes du même libellé, clos désormais compris ; la page Wise offre le lien Stripe aussi pour un compte Stripe clos.
+
+T7, relevé partiel : les trois images de `website/img/vitrine/` sont cadrées sur le contenu (tailles lues, `plan-comptable.png` ouverte). Les captures du manuel prises en pleine fenêtre montrent le champ de recherche (vérifié sur `md-devise-verrouillee.png`) : les fichiers larges de 1280 px et plus sous `docs/manual/fr/screenshots/` sont à contrôler et à reprendre à la release.
+
 ### File List
+
+- `frontend/src/routes/(app)/+layout.svelte`
+- `frontend/src/routes/(app)/reconciliation/+page.ts` (neuf)
+- `frontend/src/routes/(app)/bank-accounts/+page.svelte`
+- `frontend/src/lib/shared/utils/sidebar-accordion.ts`
+- `frontend/src/lib/features/bank-accounts/provider-menu.svelte.ts` (neuf)
+- `frontend/src/lib/features/provider/ProviderReviewPage.svelte`
+- `crates/kesh-i18n/locales/{fr,de,it,en}-CH/messages.ftl`
+- Manuel (`docs/manual/fr/chapitres/utilisateur/`) : `premiers-pas`, `reconciliation-bancaire`, `comptes-prestataires`, `comptes-bancaires`, `import-bancaire`
+- Tests : `layout-menu.test.ts`, `reconciliation-page-guard.test.ts`, `provider-menu.svelte.test.ts` (neufs) ; `layout-i18n.test.ts`, `sidebar-accordion.test.ts`, `paypal-page.test.ts`, `bank-accounts-page.test.ts`, `link-class.test.ts` ; E2E `sidebar-navigation`, `consultation-regles-profils-comptes-rapprochement`, `reconciliation-unreject`
 
 ## Change Log
 
@@ -208,3 +234,6 @@ Aucune. #1888 est tranchée (2026-12-28).
 | 2026-12-28 | Opus 5.6 | Validation, passe 1 (complète) sur la 120-5 : 0 CRITICAL, 0 HIGH, 3 MEDIUM, 11 LOW. Fiche coupée en 120-5a et 120-5b. Ici : M2 (phrase du manuel à remplacer), M3 (tous les E2E « hors groupe ») et L11 (angle mort) remédiés. #1888 revient dans le lot, règle acceptée par le Project Lead le 2026-12-28 : contenu neuf, qu'aucune passe n'a encore lu. |
 | 2026-12-28 | Opus 5.6 | Validation, passe 2 (complète) : 0 CRITICAL, 0 HIGH, 2 MEDIUM, 5 LOW, tous au § 3 sauf L1 (§ 1) et L5 (tests), tous remédiés après relecture au code : M1 (la page de revue lit les comptes clos, et s'ouvre de préférence sur un compte ouvert), M2 (clé primitive, magasin vidé par le nettoyage de l'effet, règle « échec après réussite » retirée), L1 à L5 selon leurs remèdes. |
 | 2026-12-28 | Opus 5.6 | Validation, passe 3 (ciblée sur la remédiation de la passe 2) : 0 CRITICAL, 0 HIGH, 2 MEDIUM, 2 LOW, nés de cette remédiation, tous traités sans comportement neuf : N1 (tests déplacés dans `paypal-page.test.ts`, simulacre qui lit le second argument), N2 (deux phrases de `comptes-bancaires.tex`), N3 (angle mort), N4 (`accountLabelKey`). |
+| 2026-12-28 | Sonnet 5.6 | Validation, passe 4 (ciblée sur la remédiation de la passe 3) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 2 LOW, texte de fiche seulement, reportés à l'étape 0 du développement : L1 (le second cas n'est rouge avant que s'il vérifie que le sélecteur offre les deux libellés), L2 (remède facultatif retenu : compte clos homonyme d'une autre casse). Validation terminée. |
+| 2026-12-28 | Sonnet 5.6 | Développement écrit (tests et correctifs, un couple de commits par issue), non compilé ni exécuté. |
+| 2026-12-28 | Sonnet 5.6 | Revue de code P1 (Opus 5.6) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 2 LOW, corrigés en un lot sans compilation : L1 (`reload()` ne donne la liste au menu que si l'utilisateur n'a pas changé, avec son test), L2 (deux phrases à `comptes-prestataires.tex`). `sitesTotal` recompté à la main à 6686, à confirmer par la garde. |

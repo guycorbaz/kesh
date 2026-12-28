@@ -1,5 +1,4 @@
-// Story 58-4 (#861, AC3) — la coque `(app)` passe son placeholder de recherche et son pied de
-// page par `i18nMsg`. `i18nMsg` est simulé par une marque allemande (`⟦clé⟧`, arguments
+// Story 58-4 (#861, AC3) — la coque `(app)` passe son pied de page par `i18nMsg`. `i18nMsg` est simulé par une marque allemande (`⟦clé⟧`, arguments
 // substitués) : un texte resté en dur en français ne porterait pas la marque.
 //
 // Story 71-2a (#1788) : le rôle, « Langue », « Mode : », « Se déconnecter » et l'`aria-label`
@@ -61,21 +60,23 @@ vi.mock('$app/state', () => ({ page: { url: { pathname: '/' } } }));
 // (56-2, `installReturnScroll`), qui s'abonne aux rappels de navigation ; elle ne monte que le dialogue de la garde
 // des modifications non enregistrées (56-3), la garde elle-même étant posée par les pages.
 vi.mock('$app/navigation', () => ({ goto: vi.fn(), beforeNavigate: vi.fn(), afterNavigate: vi.fn() }));
+vi.mock('$lib/features/bank-accounts/bank-accounts.api', () => ({
+	listBankAccounts: vi.fn(() => Promise.resolve([])),
+}));
 vi.mock('svelte-sonner', () => ({ toast: { info: vi.fn(), error: vi.fn(), success: vi.fn() } }));
 
 import Layout from './+layout.svelte';
 
 const children = createRawSnippet(() => ({ render: () => '<p>contenu</p>' }));
 
-describe('coque (app) — placeholder et pied de page traduits', () => {
+describe('coque (app) — en-tête et pied de page', () => {
 	beforeEach(() => {
 		document.body.innerHTML = '';
 	});
 
-	it('le placeholder de recherche passe par layout-search-placeholder', () => {
+	it('l’en-tête ne porte aucun champ de recherche (#1882)', () => {
 		const { container } = render(Layout, { props: { children } });
-		const champ = container.querySelector<HTMLInputElement>('input[type="search"]');
-		expect(champ?.getAttribute('placeholder')).toBe('⟦layout-search-placeholder⟧');
+		expect(container.querySelector('header input')).toBeNull();
 	});
 
 	it('le pied de page passe par layout-footer-disclaimer, avec la version', () => {
@@ -144,5 +145,23 @@ describe('coque (app) — rôle, menu utilisateur et barre latérale traduits (#
 		expect(menu).toContain('⟦layout-logout⟧');
 		expect(menu).toContain('⟦layout-mode-label {"mode":');
 		expect(menu).not.toContain('Se déconnecter');
+	});
+});
+
+describe('coque (app) — l’entrée des relevés bancaires selon le rôle (#2205)', () => {
+	beforeEach(() => {
+		document.body.innerHTML = '';
+	});
+
+	it.each([
+		['Consultation', '⟦nav-bank-statements⟧'],
+		['Comptable', '⟦nav-bank-import⟧'],
+		['Admin', '⟦nav-bank-import⟧'],
+	])('%s lit %s, à la même adresse', (role, libelle) => {
+		auth.state.currentUser = { role, username: 'x' };
+		const { getByTestId } = render(Layout, { props: { children } });
+		const entree = getByTestId('nav-link-bank-import');
+		expect(entree.textContent?.trim()).toBe(libelle);
+		expect(entree.getAttribute('href')).toBe('/bank-import');
 	});
 });

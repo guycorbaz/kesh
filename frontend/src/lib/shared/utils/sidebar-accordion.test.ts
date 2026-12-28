@@ -5,6 +5,7 @@ import {
 	LEGACY_PREFIX,
 	NONE,
 	SIDEBAR_OPEN_KEY,
+	entreeCourante,
 	readOpenChoice,
 	resolveOpenGroup,
 	writeOpenChoice,
@@ -233,5 +234,29 @@ describe('writeOpenChoice', () => {
 		const { storage, writes } = memoire({ [LEGACY_PREFIX + 'quotidien']: 'false' });
 		writeOpenChoice('administration', storage);
 		expect(writes.every(([k]) => k === SIDEBAR_OPEN_KEY)).toBe(true);
+	});
+});
+
+describe('entreeCourante (120-5a, #1881)', () => {
+	const HREFS = ['/', '/invoices', '/invoices/due-dates', '/bank-import', '/bank-import/profiles'];
+
+	it.each([
+		['/', '/'],
+		['/invoices', '/invoices'],
+		['/invoices/42', '/invoices'],
+		['/invoices/42/edit', '/invoices'],
+		['/invoices/due-dates', '/invoices/due-dates'],
+		['/bank-import/profiles', '/bank-import/profiles'],
+		['/bank-import/profiles/new', '/bank-import/profiles'],
+	])('%s mène à %s', (pathname, attendu) => {
+		expect(entreeCourante(HREFS, pathname)).toBe(attendu);
+	});
+
+	it.each(['/invoicesX', '/users', '/invoice'])('%s ne mène à aucune entrée', (pathname) => {
+		expect(entreeCourante(HREFS, pathname)).toBeNull();
+	});
+
+	it('l’ordre des adresses ne change rien : la plus longue l’emporte', () => {
+		expect(entreeCourante([...HREFS].reverse(), '/invoices/due-dates')).toBe('/invoices/due-dates');
 	});
 });

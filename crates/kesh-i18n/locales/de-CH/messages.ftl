@@ -198,8 +198,6 @@ settings-field-ide = UID
 settings-field-org-type = Organisationstyp
 settings-field-instance-language = Dokumentensprache
 settings-field-accounting-language = Buchhaltungssprache
-search-coming-soon = Suche bald verfügbar
-layout-search-placeholder = Suchen…
 layout-footer-disclaimer = Kesh v{ $version } — Freie Software (EUPL 1.2). Die Daten ersetzen keine Treuhänderin oder keinen Treuhänder.
 
 # Misc i18n (Story 2.4 review)
@@ -3933,6 +3931,7 @@ credit-notes-view-entry = Buchung anzeigen
 credit-notes-view-invoice = Stornierte Rechnung anzeigen
 credit-notes-view-list = Gutschriften anzeigen
 nav-bank-import = Kontoauszüge importieren
+nav-bank-statements = Kontoauszüge
 nav-invoicing = Fakturierung
 nav-journal-entries = Buchungen
 nav-reconciliation = Abstimmung

@@ -2,7 +2,7 @@
 \section{Comptes PayPal, Stripe et Wise}\label{sec:comptes-prestataires}
 \keshdebuttroisparties
 
-PayPal, Stripe et Wise sont des \textbf{prestataires de paiement}. Chacun a sa page dans le menu \emph{Mensuel}. Les quatre premières sections valent pour les trois. Les suivantes disent ce qui est propre à chacun.
+PayPal, Stripe et Wise sont des \textbf{prestataires de paiement}. Chacun a sa page dans le menu \emph{Mensuel}, dès que vous avez déclaré un compte chez lui. Les quatre premières sections valent pour les trois. Les suivantes disent ce qui est propre à chacun.
 
 %%── 1 ──
 \subsection{Déclarer un compte PayPal, Stripe ou Wise}\label{sec:prestataire-declarer}
@@ -29,8 +29,8 @@ Répétez ces étapes pour chaque devise~:
 \keshregles
 
 \begin{itemize}
-    \item Le \emph{Comptable} et l'\emph{Administrateur} voient les trois pages. Le rôle \emph{Consultation} ne les voit pas. % R003
-    \item Sans compte déclaré, la page le dit et mène à \emph{Comptes bancaires}. % R004
+    \item Le \emph{Comptable} et l'\emph{Administrateur} voient la page d'un prestataire au menu \emph{Mensuel} si la société a chez lui un compte non archivé, même clos. Le rôle \emph{Consultation} ne la voit pas. Un compte déclaré ailleurs (autre onglet, autre utilisateur, API) ne paraît au menu qu'au prochain chargement de Kesh ou à l'ouverture de \emph{Comptes bancaires}. % R003
+    \item Si Kesh n'a pas pu lire les comptes bancaires, les trois pages paraissent. Ouverte par son adresse sans compte non archivé, une page le dit et mène à \emph{Comptes bancaires}. Avec plusieurs comptes, la page s'ouvre de préférence sur un compte ouvert. % R004
     \item Le libellé tient sur une ligne et compte 1 à 120 caractères, sans caractère invisible~; le refus nomme le caractère et sa place. La casse et les accents ne distinguent pas deux libellés. Le champ propose ceux que vous avez déjà saisis. % R005
     \item Chez un prestataire, un libellé n'a qu'un compte bancaire non archivé par devise. % R006
     \item Un compte bancaire sert à un seul prestataire~: cocher une case décoche les deux autres. % R007

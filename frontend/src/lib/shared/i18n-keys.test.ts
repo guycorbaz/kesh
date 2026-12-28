@@ -2054,7 +2054,8 @@ const ATTENDU = {
 	// lu par la Consultation ; relevé par la garde (« expected 6641 to be 6638 ») = **6641** sur sa branche, **6687** ici.
 	// Story 120-7c : **6688**. Deux sites de moins (l'aperçu retiré de la page d'une écriture), trois de plus
 	// (l'import du dossier dit de garder le fichier déposé) ; relevé par `findCallSites` hors de la garde.
-	sitesTotal: 6688,
+	// Story 120-5a : **6686** — − 2 sites (le champ de recherche retiré), + 1 (`nav-bank-statements`).
+	sitesTotal: 6687,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée

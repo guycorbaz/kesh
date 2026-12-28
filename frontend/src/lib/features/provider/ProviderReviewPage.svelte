@@ -53,6 +53,7 @@
 	import { todayInZurich } from '$lib/shared/utils/local-date';
 	import { formatSwissDate } from '$lib/features/reports/reports.api';
 	import { listBankAccounts, type BankAccountSummary } from '$lib/features/bank-accounts/bank-accounts.api';
+	import { accountLabelKey } from '$lib/features/bank-accounts/provider';
 	import { listFiscalYears } from '$lib/features/fiscal-years/fiscal-years.api';
 	import type { FiscalYearResponse } from '$lib/features/fiscal-years/fiscal-years.types';
 	import LinkSettlementModal from '$lib/features/reconciliation/LinkSettlementModal.svelte';
@@ -288,12 +289,20 @@
 		// Revue P1 de la 39-11d (L7) — une page sans revue ne lit pas les exercices : un échec de
 		// cette lecture, dont elle n'a que faire, ne doit pas masquer son import.
 		const years = hasReview ? listFiscalYears() : Promise.resolve<FiscalYearResponse[]>([]);
-		const [ba, fy] = await Promise.allSettled([listBankAccounts(), years, onLoad?.()]);
+		// #1888 — les comptes clos compris : le menu offre la page d'un prestataire dont le seul
+		// compte est clos, et sa revue se lit (le serveur refuse l'import et l'acceptation).
+		const [ba, fy] = await Promise.allSettled([listBankAccounts(false, true), years, onLoad?.()]);
 		if (ba.status === 'fulfilled') bankAccounts = ba.value;
 		else loadError = errorMessageOf(ba.reason);
 		if (fy.status === 'fulfilled') fiscalYears = fy.value;
 		else loadError = errorMessageOf(fy.reason);
-		selectedAccount = providerAccounts[0] ?? null;
+		// À l'ouverture, un libellé qui a un compte ouvert, à défaut le premier. Comparés par
+		// `accountLabelKey` : la liste garde la casse du premier compte lu, peut-être clos.
+		const openKeys = new Set(
+			accountLabels(bankAccounts.filter((a) => a.closedOn === null)).map(accountLabelKey),
+		);
+		selectedAccount =
+			providerAccounts.find((label) => openKeys.has(accountLabelKey(label))) ?? providerAccounts[0] ?? null;
 		// Story 40-9 — le jour de Zurich, comme la période proposée au téléchargement.
 		selectedYearId = defaultFiscalYearId(fiscalYears, todayInZurich());
 		loading = false;

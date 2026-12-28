@@ -198,8 +198,6 @@ settings-field-ide = IDI
 settings-field-org-type = Tipo di organizzazione
 settings-field-instance-language = Lingua dei documenti
 settings-field-accounting-language = Lingua contabile
-search-coming-soon = Ricerca presto disponibile
-layout-search-placeholder = Cerca…
 layout-footer-disclaimer = Kesh v{ $version } — Software libero (EUPL 1.2). I dati non sostituiscono una fiduciaria.
 
 # Misc i18n (Story 2.4 review)
@@ -3934,6 +3932,7 @@ credit-notes-view-entry = Visualizza la scrittura contabile
 credit-notes-view-invoice = Visualizza la fattura annullata
 credit-notes-view-list = Visualizza le note di credito
 nav-bank-import = Importa estratti conto
+nav-bank-statements = Estratti conto
 nav-invoicing = Fatturazione
 nav-journal-entries = Scritture
 nav-reconciliation = Riconciliazione
