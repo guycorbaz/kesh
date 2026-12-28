@@ -68,6 +68,13 @@ Synology et celles des sections 18 à 21 n'ont pas de marqueur. Il faut une plag
 - **Dump tronqué** : une panne laissait un `kesh_*.sql.gz` incomplet. Le script écrit sous un nom provisoire, puis renomme.
 - **Faux** : l'import « refuse la moindre différence de tables » (il admet une liste d'absences) ; un second import « échoue après 50 s »
   (il attend la fin du premier) ; « déjà en cours » affiché partout (seulement par *Sauvegarder maintenant*).
+- **Retour de version** (relevé par la 77-21) : `docker compose start` relance le conteneur existant, donc la version neuve, qui migre de nouveau
+  la base restaurée. `start` ne reste que si la version ne change pas ; sinon, renvoi à `sec:revenir-version-precedente`. De même, la variable
+  qui passe outre la sauvegarde d'avant mise à jour demande `up -d` : `start` ne relit pas `.env`.
+- **Enchaînement** (relevé par la revue de la 77-21) : chaque bloc de restauration nomme son dossier, et la suite ne part pas si l'étape
+  a échoué (`&&`, confirmation affichée, contrôle que `kesh-api` est arrêté avant de recharger).
+- **Synology, dump écrasé** (même revue) : `kesh-dump.sh` écrit toujours sous le même nom. Pour garder un dump, copier ses deux fichiers dans un
+  autre **dossier**, sans les renommer : l'empreinte porte le nom du fichier et `kesh-restore.sh` le cherche sous ce nom.
 - **Périmé** : exemples en `0.15.0` ; « quatorze tables » ; renvois à l'exemple Nginx pour la taille et la durée.
 
 ## Retiré
@@ -97,6 +104,8 @@ actuel. **Le script `kesh-backup.sh` a changé** : qui l'emploie le remplace, po
   avant mise à jour, début de la répétition).
 - **Éprouvé** : le script de dump avec un faux `docker` (réussite, empreinte, tri des 30 jours, panne qui ne laisse aucun dump à son nom,
   document altéré qui ne remplace pas la copie saine) ; le `sed` et l'inventaire de variables de la répétition sur `.env.example`.
+- **Éprouvé** aussi avec un faux `docker` : la chaîne de rechargement n'affiche « base rechargee » qu'en cas de réussite, et rien ne se
+  recharge si le `cd` échoue.
 - **Non éprouvé** : toute commande `docker compose`, le rechargement d'un dump, les commandes sur un NAS, la répétition d'une clôture et la
   suppression de la copie.
 - Tests ciblés : en file d'attente sur la station, pas encore joués.
