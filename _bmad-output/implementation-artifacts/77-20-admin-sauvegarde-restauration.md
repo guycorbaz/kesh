@@ -137,3 +137,4 @@ actuel, Kesh arrêté. **Le script `kesh-backup.sh` a changé** : qui l'emploie 
 - 2026-12-28 : revue P1 (Opus) 0/2/5/11 ; 77-21 (571ccfcb8) fusionnée ; les 2 HIGH et les 5 MEDIUM corrigés, prémisses lues au script et au
   texte ; LOW corrigés, sauf le 8, angle mort. Passe 2 complète à suivre.
 - 2026-12-28 : revue P2 complète 0/0/2/5 ; les 2 MEDIUM et les 5 LOW corrigés, une phrase chacun, sans étape ajoutée. Passe ciblée à suivre.
+- 2026-12-28 : passe P3 ciblée 0/0/0/4 ; les 4 LOW, de texte seul, corrigés et vérifiés par grep. Boucle de revue terminée.

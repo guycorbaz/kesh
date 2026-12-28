@@ -8,7 +8,7 @@
 Restaurer remplace les données de l'installation. Sauvegardez donc toujours l'état actuel avant de restaurer. % R1215
 \begin{itemize}
     \item \textbf{Kesh fonctionne}~: téléchargez une sauvegarde complète (\S\ref{sec:backup-ui-keshbackup}). Vérifiez que l'écran n'annonce aucune pièce manquante, puis copiez le fichier hors du serveur.
-    \item \textbf{Kesh ne fonctionne plus}~: copiez la base et le dossier des documents hors du serveur (\S\ref{sec:restaurer-dump}). Sur Synology, copiez le dossier de Kesh~; le script de restauration copie la base lui-même (\S\ref{sec:backup-dsm-recovery}). Sans aucune copie des deux, ne restaurez pas seul~: demandez de l'aide.
+    \item \textbf{Kesh ne fonctionne plus}~: copiez la base et le dossier des documents hors du serveur (\S\ref{sec:restaurer-dump}). Sur Synology, copiez le dossier de Kesh, et celui des documents s'il est ailleurs~; le script de restauration copie la base lui-même (\S\ref{sec:backup-dsm-recovery}). Sans aucune copie des deux, ne restaurez pas seul~: demandez de l'aide.
     \item \textbf{Vous voulez revenir à la version précédente}~: suivez le \S\ref{sec:revenir-version-precedente}.
 \end{itemize}
 \end{keshwarning}
@@ -963,7 +963,7 @@ bash /volume1/docker/kesh/kesh-dump.sh
 cp -a /volume1/docker/kesh <autre support>/kesh-avant-AAAAMMJJ-HHMM \
     && echo 'dossier copie, sans la base'
 \end{lstlisting}
-    La base n'est pas dans ce dossier~: le script de l'étape 4 la copie avant de la remplacer. S'il échoue, il s'arrête.
+    La base n'est pas dans ce dossier~: le script de l'étape 4 la copie avant de la remplacer. S'il ne peut pas la copier, il s'arrête sans y toucher.
     \item Restaurez le dossier dans un \textbf{nouveau dossier}~: \emph{Snapshots → Actions → Restaurer}, ou l'\emph{Explorateur de sauvegardes}.
     \item Arrêtez Kesh~:
 \begin{lstlisting}[language=bash]
