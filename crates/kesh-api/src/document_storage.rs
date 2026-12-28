@@ -914,6 +914,21 @@ mod tests {
         );
     }
 
+    /// Story 120-7a (#2284) — un nom enregistré avant la règle garde ses
+    /// caractères de sens d'écriture en base : aucune des deux formes de
+    /// l'en-tête ne les porte ; un nom qui n'a que des invisibles prend le repli.
+    #[test]
+    fn content_disposition_retire_le_sens_d_ecriture() {
+        assert_eq!(
+            content_disposition("facture\u{202E}fdp.exe"),
+            "attachment; filename=\"facturefdp.exe\"; filename*=UTF-8''facturefdp.exe"
+        );
+        assert_eq!(
+            content_disposition("\u{202E}\u{200B}"),
+            "attachment; filename=\"source-document\"; filename*=UTF-8''source-document"
+        );
+    }
+
     // =======================================================================
     // Story 31-1a (#503) — lecture et restauration pour la sauvegarde
     // =======================================================================
