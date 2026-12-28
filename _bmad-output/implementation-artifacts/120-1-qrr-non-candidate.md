@@ -1,6 +1,6 @@
 # Story 120-1 : une référence QR qui désigne une facture de Kesh écarte la règle d'affectation (#2092)
 
-Status: in-progress
+Status: review
 
 *Fiche rédigée le 2026-12-28 (Opus 5.6), équivalent de `bmad-create-story` sans interaction, code lu à `35b3704f0` (branche `epic/120-bugs`). Fichier d'epic : `_bmad-output/planning-artifacts/epic-120-bugs-vague-2.md`. Rien n'a été compilé ni exécuté à la rédaction : aucun test n'a été vu rouge. Release visée : v0.32.0 (provisoire). Sans migration, sans changement d'écriture ni de TVA. ⚠️ Le contrat de l'API change : une raison de refus et un avis neufs (AC-9).*
 
@@ -201,8 +201,8 @@ Cinq modules au sens du code de production : `kesh-reconciliation`, `kesh-db`, `
 ## Tâches
 
 - [x] **T0** Étape 0 : revérifier les lignes citées ; `grep` des tests existants qui acceptent une règle sur un crédit portant une QRR.
-- [ ] **T1** Tests T-a à T-i. Rouges d'abord : T-a, T-b, T-c, le refus de la règle dans T-e, l'avis dans T-i. Témoins, verts dès le départ : T-d, T-f, T-g, T-h, la seconde facture de T-e. (AC 1, 3 à 5, 7, 10, 11)
-- [ ] **T2** `reference_lue`, requête externe, `facture_designee`, `RuleMask`, `ProposalNotice`. (AC 1 à 7)
+- [x] **T1** Tests T-a à T-i. Rouges d'abord : T-a, T-b, T-c, le refus de la règle dans T-e, l'avis dans T-i. Témoins, verts dès le départ : T-d, T-f, T-g, T-h, la seconde facture de T-e. (AC 1, 3 à 5, 7, 10, 11)
+- [x] **T2** `reference_lue`, requête externe, `facture_designee`, `RuleMask`, `ProposalNotice`. (AC 1 à 7)
 - [x] **T3** Écran, libellé du refus, quatre catalogues, gardes. (AC 8)
 - [x] **T4** Manuel (règle et liste des gestes) et guide de l'API. (AC 9)
 - [ ] **T5** Recette visuelle : l'avis dans ses quatre états, sur une base de démonstration ; captures hors du dépôt.
@@ -252,6 +252,7 @@ Aucune question ouverte. Q1 (ordre permanent portant l'ancienne référence d'un
 | 2026-12-28 | **Contenu neuf décidé par Guy : une boucle de revue neuve s'ouvre ici.** Texte explicatif sous l'avis (D7), quatre langues, une phrase au manuel. Fait sur la branche de la story, avancée à la tête de l'epic qui réunit les quatorze stories. |
 | 2026-12-28 | Même boucle, avant la revue : le texte explicatif est récrit en phrases courtes, sur consigne de l'orchestrateur (« une règle l'enregistrerait sans en tenir compte » se lisait mal). Quatre langues, repli, test, manuel et section des textes ; le sens ne change pas. Le chapitre cité est le titre du manuel ; l'écran, lui, s'intitule « Réconciliation ». |
 | 2026-12-28 | Boucle du texte explicatif, passe 1 (complète, Sonnet 5.6) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 4 LOW, de texte seulement, corrigés sans passe de plus : pronom ambigu en allemand et en anglais, mention « en français » du manuel dans trois langues, phrase du manuel complétée, AC-8 accordé avec D7. Revue terminée. |
+| 2026-12-28 | Gate ciblé vert et cinq mutations rouges sur `2bbc3edb7` ; décomptes au Dev Agent Record. Statut `review` : gate complet et E2E sur la tête finale de la 0.32.0, captures à la séance commune. |
 
 ## Dev Agent Record
 
@@ -264,17 +265,23 @@ Opus 5.6 (`claude-opus-5-6`).
 - Rouge du correctif, sur le commit des tests : treize tests, huit rouges (T-a, T-b, la valeur lue, T-c deux fois, T-e, T-i, la carte), cinq verts (T-d deux fois, T-f, T-g, T-h).
 - Rouge du texte explicatif : cinq tests rouges sur 192 (les quatre états et l'égalité des replis au catalogue).
 - Vert sur `4fd2e9dbc` (textes seulement) : Vitest `reconciliation` et `shared`, 2105 tests ; `npm run check` sans erreur ; lint i18n ; `kesh-i18n`, 46 tests ; `le_manuel` de `kesh-db`. `textes_coherents` et `mcp_matrice_manuel`, 89 tests, verts sur la tête suivante, qui n'ajoute qu'une ligne à cette fiche ; un premier essai avait un rouge, la base de test ayant disparu au redémarrage du conteneur.
-- **Pas encore vus** : le vert des tests Rust du correctif, clippy, le build du frontend et les mutations (lot en attente au serveur d'exécution) ; le PDF du manuel.
+- Vert du correctif, sur `2bbc3edb7`, au serveur d'exécution, base neuve : `kesh-api`, 461 tests de treize binaires choisis, dont 167 de `reconciliation_e2e`, 9 de `reconciliation_carte_credit_e2e` et 87 de `textes_coherents` ; `kesh-reconciliation` et `kesh-i18n` en entier, 193 tests ; `kesh-db`, 7 tests de sources et du manuel ; `fmt` et clippy sans avertissement ; Vitest complet, 12 874 tests dans 700 fichiers ; `npm run check` sans erreur (32 avertissements, 6 fichiers) ; lint i18n et build. Aucun échec.
+- **Mutations**, cinq posées, cinq rouges sur l'assertion visée, sans erreur de compilation, source restaurée à chaque fois :
+  - filtre de la société sur la référence de Kesh, puis filtre de la société en SQL sur l'original : `sans_facture_designee_la_regle_s_applique_comme_avant` ;
+  - garde de la carte de crédit : `une_regle_d_une_carte_n_est_pas_ecartee_par_une_reference_qr` ;
+  - acceptation non branchée : `une_reference_qr_d_acompte_ecarte_la_regle` et `une_autre_facture_au_montant_exact_reste_proposee` ;
+  - ordre de l'AC-3 : `la_reference_de_l_original_passe_avant_l_identifiant`.
+- **Pas encore vus** : gate complet et E2E sur la tête finale de la 0.32.0 ; les captures (T5) ; le PDF du manuel, régénéré à la release.
 
 ### Completion Notes List
 
 - T0 : lignes citées exactes. Aucun test existant relevé n'accepte une règle sur un crédit portant une QRR qui désigne une facture non candidate. `la_reference_de_l_original_met_sa_facture_en_tete` ne regarde que les candidates.
-- T1 et T2 sont **écrits** ; leurs cases se cochent quand le vert Rust aura été vu. Les tests sont dans un commit à part, avant le correctif, pour voir le rouge ; les tests unitaires de `reference_lue`, de `rule_mask_for` et du JSON des avis vont avec le correctif, dont ils emploient les types.
+- Les tests sont dans un commit à part, avant le correctif, pour voir le rouge ; les tests unitaires de `reference_lue`, de `rule_mask_for` et du JSON des avis vont avec le correctif, dont ils emploient les types.
 - Écart mineur à la fiche : `facture_designee` rend une petite structure (`FactureDesignee` : identifiant, numéro, état), non l'`Invoice` entière. L'avis et le refus en tirent les mêmes champs.
 - La lecture de `get_proposals` se fait avant la notation, sur une connexion du pool rendue aussitôt ; aucune requête pour un crédit sans QRR.
 - `sitesTotal` vaut 6735 sur la branche avancée à la tête de l'epic, texte explicatif compris : confirmé par la garde.
 - Le module `rule_mask_tests` est inscrit à la liste close de `crates/kesh-db/tests/lexique_sondes.rs`.
-- `REGEXP_REPLACE` et le motif `[\h\v]+` retirent bien l'espace insécable et la tabulation sur la MariaDB de développement (sonde directe). À prouver encore : T-c au vert ; les mutations ; les captures (T5) ; le gate complet (T6).
+- `REGEXP_REPLACE` et le motif `[\h\v]+` retirent bien l'espace insécable et la tabulation sur la MariaDB de développement (sonde directe). T-c est vert. T6 reste ouverte pour le seul gate complet, joué avec l'E2E sur la tête finale de la 0.32.0 ; T5 attend les captures.
 
 ### File List
 
