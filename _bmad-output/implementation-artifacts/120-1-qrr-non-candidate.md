@@ -58,7 +58,7 @@ Une liste courte, écrite **une seule fois**. Chaque geste existe déjà et a é
 | **Ce virement est déjà saisi dans Kesh** (un règlement ou une écriture faits pour lui) | *Rattacher à une écriture existante*. S'il n'y est pas proposé, annulez ce règlement depuis la fiche (\S annuler-reglement), ou contre-passez cette écriture (\S contre-passation), puis suivez la ligne qui convient. Un règlement en espèces, ou déjà rapproché d'une autre transaction, est un autre paiement : ne l'annulez pas |
 | **Cette facture, en partie ou en retard** | *Enregistrer un règlement* sur sa fiche, par *Virement bancaire* sur le compte qui a reçu l'argent, à la date du paiement ; puis *Rattacher à une écriture existante* |
 | **Cette facture, à un petit écart près** | *Régler des factures…* (conditions : \S reglement-groupe) |
-| **Cette facture, payée nettement en trop, ou avant sa date** | *Écriture manuelle* de tout le paiement vers **2030 « Acomptes de clients »** (à créer s'il manque, \S reglement-groupe) ; puis *Enregistrer un règlement* sur la fiche, par *Espèces ou autre compte* et ce compte 2030, à la date du paiement, ou à celle de la facture si elle est postérieure. Le surplus reste au 2030 : vous le devez au client |
+| **Cette facture, payée nettement en trop, ou avant sa date** | *Écriture manuelle* de tout le paiement vers **2030 « Acomptes de clients »** (à créer s'il manque, \S reglement-groupe) ; puis *Enregistrer un règlement* sur la fiche, par *Espèces ou autre compte* et ce compte 2030, à la date du paiement, ou à celle de la facture si elle est postérieure. Le surplus reste au 2030 : vous le devez au client, sauf les frais de rappel qu'il vous doit encore |
 | **Plusieurs factures d'un seul virement** | *Régler des factures…* |
 | **Une autre facture, avec une ancienne référence** (ordre permanent) | suivez pour cette autre facture la ligne qui convient, et faites corriger la référence par le client |
 | **Une facture pas encore émise** | *Écriture manuelle* vers le 2030 ; réglez la facture par ce compte une fois validée |
@@ -168,7 +168,7 @@ Relu au code et au manuel :
 
 **Vitest** : l'avis par état (le texte ne contient ni numéro de compte ni « deux fois »), le lien, le repli `#id`, les quatre boutons présents ; le libellé du refus ; replis égaux au catalogue.
 
-**Mutations à jouer** : retirer le filtre de société ; retirer la garde du débit ; ne brancher que la proposition ; inverser l'ordre de l'AC-3. Chacune doit rougir.
+**Mutations à jouer** : retirer le filtre de société ; retirer la garde de la carte de crédit à la proposition ; ne brancher que la proposition ; inverser l'ordre de l'AC-3. Chacune doit rougir.
 
 ## Manuel et guide de l'API
 
@@ -217,6 +217,8 @@ Cinq modules au sens du code de production : `kesh-reconciliation`, `kesh-db`, `
 4. L'état d'une facture annulée ne dit pas si un paiement est déjà au journal (données anciennes ; Kesh refuse aujourd'hui l'avoir d'une facture encaissée). L'avis demande de le vérifier, sans le faire lui-même.
 5. **TVA selon les contre-prestations reçues** : un paiement passé par le 2030 déclare sa TVA à la date du règlement de la facture. L'écart avec l'encaissement ne compte que si un changement de période les sépare. Aucun calcul ne change ici ; dit au manuel.
 6. Une facture commise après la naissance de la vue de la transaction du lot n'est pas vue : même tolérance que les autres masques.
+7. **Coût** : pour chaque crédit à référence QR, une lecture parcourt les factures externes de la société. Mesuré en SQL sur 5000 factures, station chargée, pour 50 références sans correspondance : 175 à 180 ms avec 500 externes, 205 à 265 ms avec 2500, 235 à 415 ms avec 5000. Le coût croît avec le nombre de crédits à référence QR de la page. Aucun effet sur les comptes ; une seule requête par page si cela gêne un jour.
+8. Des frais de rappel payés seuls, après le principal et avec la même référence QR, n'ont pas de ligne à eux dans la liste des gestes : l'avis dit la facture payée.
 
 ## Relevé hors périmètre
 
@@ -236,6 +238,7 @@ Aucune question ouverte. Q1 (ordre permanent portant l'ancienne référence d'un
 | 2026-12-28 | Validation, passe 3 (complète) : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 4 LOW, texte seul, tous remédiés. La liste des gestes tient en une ligne par cas ; un règlement déjà saisi qui ne se rattache pas s'annule d'abord. |
 | 2026-12-28 | Validation, passe 4 (ciblée) : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 3 LOW, texte seul, tous remédiés. La première ligne ne vise que **ce virement même** : le règlement d'un autre paiement ne s'annule pas ; le 2030 est « à créer s'il manque » ; ce que jouent T-f à T-i est dit exactement. |
 | 2026-12-28 | Développement, étape 1 (Opus 5.6) : tests, correctif, textes des quatre langues, manuel et guide de l'API écrits ; rien compilé ni exécuté. |
+| 2026-12-28 | Revue de code, passe 1 (complète, Sonnet 5.6) : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 5 LOW, tous traités. M1, L1, L2 : textes du manuel. L3 : la garde du débit de `facture_designee` évite des requêtes mais ne change aucun résultat, ses deux appelants écartant déjà les débits ; elle reste, sa mutation est remplacée par celle de la carte de crédit. L4 (mesuré) et L5 : angles morts 7 et 8. |
 
 ## Dev Agent Record
 
