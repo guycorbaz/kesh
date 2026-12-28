@@ -387,6 +387,9 @@
 	async function reload(opts: { silent?: boolean } = {}): Promise<boolean> {
 		const silent = opts.silent === true;
 		const seq = ++reloadSeq;
+		// #1888 — l'utilisateur au départ : s'il a changé à l'arrivée (autre onglet), la liste est
+		// celle d'une autre société peut-être, et ne doit pas aller au menu.
+		const userAtStart = authState.currentUser?.userId;
 		// Revue P3 de 40-7d (P3-1) — les destinations de versement, archivées et closes comprises,
 		// lues avant la liste de l'écran ; la même lecture quand l'écran montre déjà tout.
 		const pool = includeArchived && includeClosed ? null : listBankAccounts(true, true);
@@ -405,7 +408,7 @@
 			payoutPool = poolResult.value;
 			// #1888 — la lecture complète (archivés et clos compris) tient le menu à jour après tout
 			// geste sur un compte, sans appel de plus.
-			providerMenu.set(poolResult.value);
+			if (authState.currentUser?.userId === userAtStart) providerMenu.set(poolResult.value);
 		} else if (!silent) payoutPool = null;
 		let listed = false;
 		if (baResult.status === 'fulfilled') {
