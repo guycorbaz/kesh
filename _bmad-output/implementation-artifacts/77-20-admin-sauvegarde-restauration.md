@@ -63,7 +63,8 @@ relecture au code.
 | Contre-passation d'une transition à sa propre date | manuel utilisateur, `ecritures-comptables.tex` | non reporté : le paragraphe « date du jour de Zurich » d'une vieille version n'est plus dans M |
 | Noms techniques des six migrations | sans objet pour l'administrateur | non reporté |
 
-« Elles couvrent les quinze dernières versions » devient « les versions depuis la 0.21.0 » : la 0.32.0 en faisait seize. Les puces neuves n'ont pas de
+La 0.32.0 portait le chapitre à seize versions : la section « Passer à la 0.21.0 » (R2664 à R2666, sans migration ni geste) est sortie, selon la règle
+des quinze dernières ; « depuis la 0.22.0 ». Son étiquette n'était citée nulle part. Les puces neuves n'ont pas de
 marqueur `R` : aucune plage ne leur est attribuée.
 
 ## Recoupements
@@ -171,6 +172,8 @@ actuel, Kesh arrêté. **Le script `kesh-backup.sh` a changé** : qui l'emploie 
   `binary(mcp_matrice_manuel)`, `binary(audit_route_registry)`, `binary(lexique_sondes)` et `test(manuel)`. Ni gate complet ni E2E : à la release.
 - Composition sur le même arbre : 179 pages, aucune référence indéfinie, un débordement de 3,2 pt dans les deux chapitres ; pages de la section
   « Les factures déjà écrites sans code TVA » relues à l'image.
+- Après la remédiation de la P4, mêmes tests sur l'arbre remédié : 164 verts sur 164. Composition : manuel d'administration 179 pages, manuel utilisateur
+  436 pages, aucune référence indéfinie, aucun débordement neuf sur un paragraphe touché ; pages 103 à 105 relues à l'image.
 
 ## Change Log
 
@@ -180,3 +183,6 @@ actuel, Kesh arrêté. **Le script `kesh-backup.sh` a changé** : qui l'emploie 
   P1 complète (Opus 5.6) 0/2/5/11 ; P2 complète 0/0/2/5 ; P3 ciblée 0/0/0/4 (modèles des P2 et P3 : non dits à leurs rapports). Tout est corrigé, sauf le LOW 8 de la P1,
   angle mort assumé. Les quatre LOW de la P3, de texte seul, sont vérifiés par grep, sans passe de plus. Aucun reclassement de sévérité.
 - 2026-12-28 : release 0.32.0 fusionnée (9cfc32490) et ses règles neuves reportées, voir « Report de la 0.32.0 ». Passe ciblée à suivre.
+- 2026-12-28 : P4 ciblée (Sonnet) sur le report, 0/0/5/6. Tout est corrigé en un lot, chaque prémisse lue au code. Le M2 (« en contre-prestations
+  convenues » pour la TDFN) se corrige aussi à l'annexe et au chapitre du décompte du manuel utilisateur, et à `docs/api-external.md`. Pour le M3, la
+  section « Passer à la 0.21.0 » est sortie. Tendance : P1 0/2/5/11, P2 0/0/2/5, P3 0/0/0/4, P4 0/0/5/6 (contenu neuf de la 0.32.0). Passe ciblée à suivre.

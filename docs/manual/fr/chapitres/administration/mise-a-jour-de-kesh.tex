@@ -328,7 +328,7 @@ docker compose stop kesh-api -t 120
 
 \begin{itemize}
     \item \keshAttention\ Un import ou un export d'installation peut durer plusieurs minutes. Un arrêt le coupe au bout de 8~secondes. % R2596
-    \item N'arrêtez pas Kesh pendant un envoi d'e-mails. Si l'utilisateur a quitté la page, l'arrêt n'attend pas l'envoi. Le message peut partir sans que Kesh l'enregistre.
+    \item N'arrêtez pas Kesh pendant un envoi d'e-mails. Si l'utilisateur a quitté la page, l'arrêt n'attend pas l'envoi et peut l'interrompre. Le message peut ne pas partir, ou partir sans que Kesh l'enregistre.
     \item Si Kesh coupe un travail, le journal porte « délai de 8 s dépassé ». Le code de sortie reste 0. % R2595
     \item Pendant le démarrage, Kesh retient la demande d'arrêt. Il finit la sauvegarde et les migrations, puis s'arrête sans servir. % R2598
     \item Seul l'arrêt forcé de Docker peut couper une migration. Il survient après 10~secondes, sauf avec l'option \texttt{-t}. % R2597
@@ -467,7 +467,7 @@ sudo docker compose exec -T mariadb sh -c 'mariadb --protocol=TCP \
 
 \keshconcept
 
-Chaque section « Passer à la… » dit ce qu'une version change pour vous et les gestes qu'elle demande. Elles couvrent les versions depuis la 0.21.0, de la plus récente à la plus ancienne. Pour partir d'une version antérieure à la 0.21.0, voir aussi \S\ref{sec:versions-anciennes}.
+Chaque section « Passer à la… » dit ce qu'une version change pour vous et les gestes qu'elle demande. Elles couvrent les versions depuis la 0.22.0, de la plus récente à la plus ancienne. Pour partir d'une version antérieure à la 0.21.0, voir aussi \S\ref{sec:versions-anciennes}.
 
 \keshmiseenoeuvre
 
@@ -503,7 +503,7 @@ La 0.32.0 porte \textbf{six migrations}~: prenez les trois copies avant la mise 
 \noindent\textbf{Après la mise à jour}
 
 \begin{keshetapes}
-    \item Dans \emph{Paramètres} → \emph{Codes TVA}, un administrateur clique de nouveau sur \emph{Installer le jeu suisse}. Le code \texttt{OPTION} y perd les méthodes qui ne l'admettent pas.
+    \item Dans \emph{Paramètres} → \emph{Codes TVA}, un administrateur clique de nouveau sur \emph{Installer le jeu suisse}. S'il est resté tel quel, le code \texttt{OPTION} y perd les méthodes qui ne l'admettent pas.
     \item Avant de déposer un décompte de TVA, contrôlez les factures écrites sans code (\S\ref{sec:maj-factures-sans-code}).
 \end{keshetapes}
 
@@ -517,11 +517,13 @@ La 0.32.0 porte \textbf{six migrations}~: prenez les trois copies avant la mise 
     \item En méthode effective et en contre-prestations convenues, les écritures ne changent pas.
     \item Au taux de la dette fiscale nette ou au taux forfaitaire, en contre-prestations convenues, les nouveaux documents s'écrivent TVA comprise. Ils portent un code, sans ligne de TVA (manuel utilisateur, \emph{Facturer en TDFN ou au taux forfaitaire}).
     \item En méthode effective et en contre-prestations reçues, la TVA des nouveaux documents reste en attente jusqu'au paiement (manuel utilisateur, \emph{Les contre-prestations reçues}).
-    \item Le PDF des factures existantes reste celui de Kesh. Seules les factures enregistrées depuis peuvent venir d'un autre outil, avec leur numéro et leurs montants.
+    \item La mise à jour ne change le PDF d'aucune facture. Vous pouvez ensuite joindre à une facture le PDF émis par un autre outil. Vous pouvez aussi enregistrer une facture émise ailleurs, avec son numéro et ses montants (manuel utilisateur, \emph{Facturation}).
     \item Le nom d'un contact compte 70~caractères au plus, prénom et nom ensemble. Un ancien nom plus long reste accepté tant qu'il ne change pas.
-    \item Un fournisseur au nom trop long bloque tout lot de paiement qui porte sa facture. Avec un nom de société trop long, le fichier du lot ne se télécharge pas.
+    \item Un fournisseur au nom trop long bloque la création de tout lot de paiement qui porte sa facture. Dans un lot déjà créé, ce nom ou celui de la société bloque le premier téléchargement du fichier. Un fichier déjà téléchargé se télécharge encore.
     \item Le message nomme le nom fautif. Raccourcissez-le dans la fiche du contact, ou dans \emph{Paramètres} → \emph{Organisation}.
     \item \textbf{Pour les intégrations.} Un nom trop long rend \texttt{400 VALIDATION\_ERROR} pour un contact. Pour un lot, il rend l'un de ces codes~: \texttt{SUPPLIER\_INVOICE\_\allowbreak CREDITOR\_\allowbreak NAME\_\allowbreak TOO\_LONG}, dans \texttt{failed[]}, \texttt{409 PAYMENT\_BATCH\_\allowbreak CREDITOR\_\allowbreak NAME\_\allowbreak TOO\_LONG} ou \texttt{409 PAYMENT\_BATCH\_\allowbreak COMPANY\_\allowbreak NAME\_\allowbreak TOO\_LONG}.
+    \item En méthode effective et en contre-prestations reçues, une ligne chiffrée sans code TVA bloque désormais la validation. Il en va de même au taux de la dette fiscale nette ou au taux forfaitaire, en contre-prestations convenues. L'API rend \texttt{400 VAT\_CODE\_REQUIRED}.
+    \item D'autres appels sont désormais refusés, surtout pour la TVA. Leur liste est en tête des notes de version.
     \item Un programme qui refuse les valeurs inconnues doit admettre le genre \texttt{entryDocument} parmi les documents d'une écriture. Il doit aussi admettre \texttt{attachDocument} et \texttt{deleteDocument} dans \texttt{editPermission}.
     \item Les documents servis portent l'en-tête \texttt{X-Content-Type-Options: nosniff}. L'archive CSV gagne le fichier \texttt{journal\_\allowbreak entry\_\allowbreak documents.csv}.
 \end{itemize}
@@ -531,9 +533,19 @@ La 0.32.0 porte \textbf{six migrations}~: prenez les trois copies avant la mise 
 \subsubsection{Les factures déjà écrites sans code TVA}\label{sec:maj-factures-sans-code}
 \sloppy
 
-Cette section vous concerne si une année est réglée en contre-prestations reçues, ou au taux de la dette fiscale nette. Jusqu'à la 0.31.0, Kesh écrivait les factures de ces années sans code TVA. Il ne les réécrit pas, et le décompte ne les compte pas. Il annonce alors trop peu de TVA due, ou trop peu d'impôt préalable.
+Cette section vous concerne si une année est réglée de l'une de ces deux façons~:
+\begin{itemize}
+    \item en méthode effective et en contre-prestations reçues~;
+    \item au taux de la dette fiscale nette, en contre-prestations convenues.
+\end{itemize}
 
-L'écran \emph{Décompte TVA} liste ces factures en tête du formulaire de chaque période. Cette liste ne bloque pas le dépôt~: corrigez-les \textbf{avant de déposer}. Pour une période déjà déposée hors de Kesh, comparez d'abord avec ce qui a été déclaré, pour ne rien déclarer deux fois.
+Jusqu'à la 0.31.0, Kesh écrivait les factures de ces deux cas sans code TVA. Il ne les réécrit pas, et le décompte ne les compte pas. Il annonce alors trop peu de TVA due, ou trop peu d'impôt préalable.
+
+\keshAttention\ Ne corrigez rien pour une année au taux de la dette fiscale nette en contre-prestations \textbf{reçues}. Kesh y écrit toujours sans code, car il ne produit pas ce décompte.
+
+L'écran \emph{Décompte TVA} liste une partie de ces factures en tête du formulaire de chaque période~: vingt au plus, avec le nombre des suivantes. Il omet les ventes sans TVA. En contre-prestations reçues, il omet aussi les factures client marquées payées sans règlement enregistré. Contrôlez vous-même ces deux sortes de factures (manuel utilisateur, \emph{Factures sans code TVA}).
+
+Cette liste ne bloque pas le dépôt~: corrigez les factures \textbf{avant de déposer}. Pour une période déjà déposée hors de Kesh, comparez d'abord avec ce qui a été déclaré, pour ne rien déclarer deux fois.
 
 \Needspace{5\baselineskip}
 \noindent\textbf{Choisir la correction}
@@ -556,7 +568,7 @@ Voici l'écriture pour une facture client de 1000.00, plus 81.00 de TVA à 8,1~\
 \textbf{Année de la facture} & \textbf{Débit, sans code} & \textbf{Crédit, avec le code de la vente} \\
 \hline
 contre-prestations reçues & produit 1000.00~; TVA due 81.00 & produit 1000.00 (rôle \emph{base})~; TVA due 81.00 (rôle \emph{TVA}) \\
-taux de la dette fiscale nette & produit 1000.00~; TVA due 81.00 & produit 1081.00 (rôle \emph{base}, code de l'activité) \\
+taux de la dette fiscale nette, en contre-prestations convenues & produit 1000.00~; TVA due 81.00 & produit 1081.00 (rôle \emph{base}, code de l'activité) \\
 \end{tabular}
 \end{center}
 
@@ -573,7 +585,7 @@ taux de la dette fiscale nette & produit 1000.00~; TVA due 81.00 & produit 1081.
 \begin{tabular}{p{0.42\textwidth}p{0.22\textwidth}p{0.24\textwidth}}
 \textbf{Cas} & \textbf{Date} & \textbf{Montant} \\
 \hline
-taux de la dette fiscale nette & date de la facture & toute la facture \\
+taux de la dette fiscale nette, en contre-prestations convenues & date de la facture & toute la facture \\
 contre-prestations reçues, payée la même année ou dans une année réglée de même & date de chaque paiement & la part payée (pour la moitié~: 500.00 et 40.50) \\
 contre-prestations reçues, encore ouverte quand la société passe aux contre-prestations convenues & 1er janvier de la nouvelle année & tout le reste dû~; rien au paiement \\
 contre-prestations reçues, encore ouverte quand la société passe au taux de la dette fiscale nette & dernier jour de la dernière année en méthode effective & tout le reste dû~; rien au paiement \\
@@ -626,7 +638,7 @@ La 0.29.0 porte \textbf{deux migrations}~: prenez les trois copies avant la mise
 \begin{itemize}
     \item \textbf{Après la mise à jour}, un administrateur ouvre \emph{Paramètres} → \emph{Codes TVA} et clique sur \emph{Installer le jeu suisse}. Kesh ajoute les codes qui manquent, dont \texttt{SANSIP} et \texttt{PSETRUE}. % R2623
     \item En méthode effective, les factures, les avoirs et les factures des fournisseurs d'une année assujettie portent désormais un code TVA par ligne. % R2624
-    \item Avec un taux de la dette fiscale nette, un taux forfaitaire ou les contre-prestations reçues, les écritures restent sans code jusqu'à la 0.31.0 (\S\ref{sec:maj-0-32-0}). % R2624
+    \item Dans les autres cas, les écritures restent sans code jusqu'à la 0.31.0 (\S\ref{sec:maj-0-32-0}). Au taux de la dette fiscale nette ou au taux forfaitaire, en contre-prestations reçues, elles le restent encore. % R2624
     \item Si la société change de méthode, lisez les limites dans les notes de version. % R2625
     \item \textbf{Pour les intégrations.} En méthode effective, une ligne chiffrée sans code TVA bloque la validation. Un code d'achat est refusé sur une vente. Un avoir ou un solde est refusé si Kesh ne retrouve pas la TVA de la facture. % R2626
     \item Le jeton de renouvellement n'est plus dans la réponse JSON de la connexion. % R2627
@@ -759,19 +771,6 @@ La 0.22.0 ne porte \textbf{aucune migration} et ne demande aucun geste. % R2661
 \begin{itemize}
     \item Un compte qui porte des écritures, ou que la facturation emploie, ne reçoit plus de sous-compte. L'API le refuse aussi. % R2662
     \item \emph{Paramètres} → \emph{E-mail d'essai} vérifie l'envoi des e-mails. % R2663
-\end{itemize}
-
-\fussy
-
-\subsubsection{Passer à la 0.21.0}\label{sec:maj-0-21-0}
-\sloppy
-
-La 0.21.0 ne porte \textbf{aucune migration} et ne demande aucun geste. Deux comportements changent. % R2664
-
-\begin{itemize}
-    \item Une annulation porte la date de l'écriture annulée, non plus celle du jour. Elle est refusée dans une période verrouillée. Les annulations déjà faites ne changent pas. % R2665
-    \item Kesh refuse une écriture identique à une autre de la même date, sauf si l'utilisateur confirme. % R2666
-    \item \textbf{Pour les intégrations.} Ce refus rend \texttt{409 JOURNAL\_ENTRY\_PROBABLE\_DUPLICATE}. Le champ \texttt{confirmNotDuplicate} le lève. % R2666
 \end{itemize}
 
 \fussy
