@@ -575,6 +575,17 @@
 	}
 
 	/**
+	 * La forme de la vente (`sale*`) ne se calcule qu'à la lecture d'une facture (86-4a) : la réponse
+	 * d'un geste ne la porte pas. Un geste ne la change pas : garder celle de la fiche, sans quoi
+	 * l'avoir et l'abandon perdraient leur avis de méthode TVA jusqu'à la relecture.
+	 */
+	function garderLaVente(rendue: InvoiceResponse): InvoiceResponse {
+		if (!invoice || invoice.id !== rendue.id) return rendue;
+		const { saleForm, saleHasActivityCode, saleVatIncluded } = invoice;
+		return { ...rendue, saleForm, saleHasActivityCode, saleVatIncluded };
+	}
+
+	/**
 	 * Annule le règlement confirmé. ⚠️ Le refus s'affiche DANS le dialogue :
 	 * son message est celui du serveur, qui nomme le motif (409) ou les comptes
 	 * archivés (400) — jamais « transition interdite ».
@@ -587,7 +598,7 @@
 		const wasWriteOff = cancelTarget.settlementType === 'write_off';
 		try {
 			const res = await cancelInvoiceSettlement(invoice.id, cancelTarget.id);
-			invoice = res.invoice;
+			invoice = garderLaVente(res.invoice);
 			// Story 87-6a2 (remédiation P1, contrat de 87-6a1 M-3) : les avertissements de l'annulation
 			// (`VAT_DEFERRED_RESTORED_AFTER_TRANSITION`), dans le bandeau de la fiche, comme ceux d'un solde.
 			retenir(clePiece('invoice', invoice.id), res.warnings ?? []);
@@ -739,7 +750,7 @@
 			invoice.version,
 			acknowledge,
 		);
-		invoice = res.invoice;
+		invoice = garderLaVente(res.invoice);
 		notifySuccess(i18nMsg('projects-reassign-done', 'Compte analytique changé.'));
 		// Story 67-1b (D35) : la réponse n'a pas `unpaidReminderFees` — relire.
 		await rereadAfterGesture();
@@ -1085,7 +1096,7 @@
 				settledOn: payload.settledOn,
 				version: invoice.version,
 			});
-			invoice = res.invoice;
+			invoice = garderLaVente(res.invoice);
 			// Story 85-5 (AC-11 c, C-5-14) : les avertissements du solde, retenus sous la clé de la
 			// facture (l'utilisateur reste sur sa fiche) et montrés dans son bandeau.
 			retenir(clePiece('invoice', invoice.id), res.warnings);
@@ -1169,7 +1180,7 @@
 			// reste dû que ce règlement vient de réduire, passerait pour un trop-perçu. Une fenêtre
 			// rouverte pendant la relecture ne se confirme qu'à sa fin (`markSubmitting`).
 			markOpen = false;
-			invoice = res.invoice;
+			invoice = garderLaVente(res.invoice);
 			settleOutcome = 'known';
 			notifySuccess(
 				res.fullySettled
@@ -1400,16 +1411,7 @@
 				invoice = sent;
 			} else if (sent) {
 				const { amountSettled, amountDue, unpaidReminderFees } = invoice;
-				const { saleForm, saleHasActivityCode, saleVatIncluded } = invoice;
-				invoice = {
-					...sent,
-					amountSettled,
-					amountDue,
-					unpaidReminderFees,
-					saleForm,
-					saleHasActivityCode,
-					saleVatIncluded,
-				};
+				invoice = garderLaVente({ ...sent, amountSettled, amountDue, unpaidReminderFees });
 			}
 			sendEmailUnknown = null;
 			// Le 200 suffit : fermer et annoncer d'abord. La fenêtre, retenue pendant l'envoi, ne

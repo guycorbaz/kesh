@@ -115,6 +115,26 @@ vi.mock("$lib/features/credit-notes/credit-notes.api", () => ({
   createCreditNote: vi.fn(),
 }));
 
+// Le jour de l'avoir est en TDFN : sans effet sur une vente dont la fiche ne porte pas cette forme.
+vi.mock("$lib/features/vat-settings/vat-settings.api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("$lib/features/vat-settings/vat-settings.api")>()),
+  getVatStatus: vi.fn(async () => ({
+    subject: true,
+    reason: null,
+    registration: null,
+    setting: {
+      year: 2027,
+      method: "net_tax_rate",
+      periodicity: "half_yearly",
+      consideration: "agreed",
+      receivedAuthorizedOn: null,
+      afcReference: null,
+      pricesIncludeVat: false,
+      roundPayableTo5ct: false,
+    },
+  })),
+}));
+
 import Page from "./+page.svelte";
 import { featureFlags } from "$lib/shared/utils/feature-flags.svelte";
 import { poserResultatDuStub } from "$lib/features/reconciliation/cancel-reconciliation-stub.test-helper";
@@ -455,6 +475,24 @@ describe("fiche facture — D35 : la facture et l'historique relus après chaque
       expect(notify.notifyError).not.toHaveBeenCalled();
     });
   }
+
+  // Assemblage de la 0.32.0 : `sale*` ne se calcule qu'à la lecture d'une facture (Story 86-4a).
+  // Les quatre premiers gestes sont ceux dont la réponse remplace la facture affichée.
+  it.each(GESTES.slice(0, 4))(
+    "$nom, relecture en échec : l'avoir garde son avis de méthode TVA (mutation : garderLaVente retirée)",
+    async (g) => {
+      const vente = { saleForm: "tdfn", saleHasActivityCode: true, saleVatIncluded: true } as const;
+      api.getInvoice.mockResolvedValue(invoice(vente));
+      g.arm();
+      const r = render(Page);
+      expect(await fees(r)).toContain("30.00");
+      api.getInvoice.mockRejectedValue(new Error("réseau"));
+      await g.play(r);
+      await waitFor(() => expect(notify.notifySuccess).toHaveBeenCalled());
+      await fireEvent.click(await r.findByTestId("invoice-credit-note-button"));
+      expect(await r.findByTestId("vat-method-notice-credit-note")).toBeTruthy();
+    },
+  );
 
   it("relecture de la facture en échec : la réponse du geste reste, aucun échec annoncé, pas de détail périmé (L-P8-1)", async () => {
     api.pauseDunning.mockResolvedValue({
