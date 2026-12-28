@@ -58,6 +58,7 @@ import InvoiceForm from './InvoiceForm.svelte';
 import { goto } from '$app/navigation';
 import { clePiece, prendre } from '$lib/features/invoices/invoice-warnings.svelte';
 import { notifyError, notifySuccess } from '$lib/shared/utils/notify';
+import { NOM_TROMPEUR, expectNomLisible } from '$lib/shared/utils/nom-trompeur.test-helper';
 
 const NOT_ATTACHED = 'La facture est enregistrée, mais son PDF n’a pas été joint.';
 /** Le curseur va au titre de la page qui s'ouvre (relecture de #2311, LOW 7). */
@@ -682,4 +683,13 @@ it('aucun message du formulaire ne reste en français hors de `i18nMsg` (mutatio
 	expect(code.length).toBeGreaterThan(1000);
 	// Un repli de `i18nMsg` suit une virgule ou ouvre sa ligne ; un message en dur suit un retour, une affectation ou un appel.
 	expect(code.filter((l) => /(return |= |\(|\? |: )['"`][A-ZÀ-Ý][^'"`]* /.test(l))).toEqual([]);
+});
+
+// Story 120-7a (#2284) — un ancien nom trompeur se lit dans l’ordre de ses caractères.
+describe('le PDF choisi — nom trompeur (Story 120-7a, #2284)', () => {
+	it('le nom affiché (mutation : `isolateName` retiré)', async () => {
+		await mount();
+		await choose(new File(['%PDF-1.7'], NOM_TROMPEUR, { type: 'application/pdf' }));
+		expectNomLisible(text('invoice-external-pdf-name'));
+	});
 });

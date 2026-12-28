@@ -129,11 +129,16 @@ describe('la liste (AC1, AC2)', () => {
 		expect(screen.getByRole('status').textContent).toContain('Chargement');
 	});
 
-	it('un nom qui porte une marque de direction est isolé sur sa ligne', async () => {
+	it('un nom à marque de direction se lit dans l’ordre de ses caractères, sur sa ligne et dans ses boutons (#2284)', async () => {
 		await monter([piece(1, 'a\u202Efdp.exe')]);
 		expect(tid('entry-pieces-item-entryDocument-1')!.querySelector('span')!.textContent).toBe(
-			'\u2068Pièce jointe — a\u202Efdp.exe\u2069',
+			'Pièce jointe — afdp.exe',
 		);
+		for (const geste of ['view', 'delete']) {
+			const nom = tid(`entry-pieces-${geste}-entryDocument-1`)!.getAttribute('aria-label');
+			expect(nom, geste).toContain('afdp.exe');
+			expect(nom, geste).not.toContain('\u202E');
+		}
 	});
 
 	it('échec : le message et « Réessayer », qui relit', async () => {
@@ -560,12 +565,12 @@ describe('effacer (AC6, AC10)', () => {
 		await waitFor(() => expect(document.activeElement).toBe(titre));
 	});
 
-	it('un nom à marque de direction est isolé au dialogue et dans la notification', async () => {
+	it('un nom à marque de direction se lit dans l’ordre de ses caractères, au dialogue et dans la notification (#2284)', async () => {
 		await monter([piece(1, 'a\u202Efdp.exe')]);
 		await fireEvent.click(tid('entry-pieces-delete-entryDocument-1')!);
-		await waitFor(() => expect(tid('entry-piece-delete-dialog')!.textContent).toContain('« \u2068a\u202Efdp.exe\u2069 »'));
+		await waitFor(() => expect(tid('entry-piece-delete-dialog')!.textContent).toContain('« afdp.exe »'));
 		await fireEvent.click(tid('entry-piece-delete-confirm')!);
-		await waitFor(() => expect(notify.notifySuccess).toHaveBeenCalledWith('Pièce effacée : \u2068a\u202Efdp.exe\u2069'));
+		await waitFor(() => expect(notify.notifySuccess).toHaveBeenCalledWith('Pièce effacée : afdp.exe'));
 	});
 
 	// Le tableau des réponses du serveur, colonne « Effacer » (M8).

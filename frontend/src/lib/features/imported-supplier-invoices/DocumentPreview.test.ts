@@ -19,6 +19,7 @@ vi.mock('$lib/shared/utils/download', () => ({ triggerDownload: vi.fn() }));
 import { triggerDownload } from '$lib/shared/utils/download';
 import DocumentPreview from './DocumentPreview.svelte';
 import DocumentPreviewHost from './DocumentPreviewHost.test.svelte';
+import { NOM_TROMPEUR, expectNomLisible } from '$lib/shared/utils/nom-trompeur.test-helper';
 
 let created: string[];
 let revoked: string[];
@@ -255,5 +256,16 @@ describe('DocumentPreview — Story 55-3b (AC-4), la propriété facultative `er
 		await rerender({ load, errorMessage: () => 'b' });
 		await new Promise((r) => setTimeout(r, 0));
 		expect(load).toHaveBeenCalledTimes(1);
+	});
+});
+
+// Story 120-7a (#2284) — un ancien nom trompeur se lit dans l’ordre de ses caractères.
+describe('DocumentPreview — nom trompeur (Story 120-7a, #2284)', () => {
+	it('le texte alternatif de l’image (mutation : `isolateName` retiré)', async () => {
+		const { findByTestId } = render(DocumentPreview, {
+			load: () => Promise.resolve(blob('image/png')),
+			fileName: NOM_TROMPEUR,
+		});
+		expectNomLisible((await findByTestId('document-preview-image')).getAttribute('alt'));
 	});
 });

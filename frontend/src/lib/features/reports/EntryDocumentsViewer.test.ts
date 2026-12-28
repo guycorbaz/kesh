@@ -47,6 +47,7 @@ import * as vatDocsApi from '$lib/features/vat-returns/vat-return-documents.api'
 import { fakePdf, stubLayout } from '$lib/features/imported-supplier-invoices/pdf-test-doubles';
 import EntryDocumentsViewer from './EntryDocumentsViewer.svelte';
 import type { EntryDocument } from './reports.types';
+import { NOM_TROMPEUR, expectNomLisible } from '$lib/shared/utils/nom-trompeur.test-helper';
 
 const invoicePdf = vi.mocked(invoicesApi.fetchInvoicePdf);
 const creditNotePdf = vi.mocked(creditNotesApi.fetchCreditNotePdf);
@@ -331,5 +332,13 @@ describe('EntryDocumentsViewer — pièces du décompte TVA (Story tva4b-6)', ()
 		await r.findByTestId('document-preview-pdf');
 		expect(invoicePdf).toHaveBeenCalledWith(42, SANS_FIGER);
 		expect(vatDoc).not.toHaveBeenCalled();
+	});
+});
+
+// Story 120-7a (#2284) — un ancien nom trompeur se lit dans l’ordre de ses caractères.
+describe('EntryDocumentsViewer — nom trompeur (Story 120-7a, #2284)', () => {
+	it('la liste des justificatifs (mutation : `isolateName` retiré)', () => {
+		const r = render(EntryDocumentsViewer, { documents: [facture(), fournisseur({ fileName: NOM_TROMPEUR })] });
+		expectNomLisible(r.getByTestId('entry-documents-item-supplierDocument-18').textContent);
 	});
 });

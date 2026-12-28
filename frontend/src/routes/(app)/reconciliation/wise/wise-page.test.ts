@@ -59,6 +59,7 @@ vi.mock('$lib/features/reconciliation/rules/rules.api', () => ({
 
 import Page from './+page.svelte';
 import { getEntryCandidates } from '$lib/features/reconciliation/reconciliation.api';
+import { NOM_TROMPEUR, expectNomLisible } from '$lib/shared/utils/nom-trompeur.test-helper';
 
 function wiseAccount(id: number, account: string, journalAccountId = 31): BankAccountSummary {
 	return {
@@ -389,5 +390,30 @@ describe('page Wise — la revue (Story 39-11d2)', () => {
 			'#10 — Une ligne de ce paiement peut manquer : le relevé du solde CHF ne couvre pas cette date',
 		);
 		await waitFor(() => expect(reviewMock).toHaveBeenCalledTimes(2));
+	});
+});
+
+// Story 120-7a (#2284) — un ancien nom trompeur se lit dans l’ordre de ses caractères.
+describe('page Wise — nom trompeur (Story 120-7a, #2284)', () => {
+	it('le compte rendu : fichier, archive et entrée non lue (mutation : un `isolateName` retiré)', async () => {
+		vi.clearAllMocks();
+		listBankAccountsMock.mockResolvedValue([wiseAccount(1, 'Wise Fictif')]);
+		reviewMock.mockResolvedValue(emptyReview());
+		const [avecArchive, seul] = report().files;
+		importMock.mockResolvedValue({
+			...report(),
+			files: [
+				{ ...avecArchive, filename: NOM_TROMPEUR, archive: `zip-${NOM_TROMPEUR}` },
+				{ ...seul, filename: NOM_TROMPEUR, archive: null },
+			],
+			ignoredEntries: [{ archive: 'a.zip', entry: NOM_TROMPEUR }],
+		});
+		const r = render(Page);
+		await choose(r, [new File(['x'], 'a.csv', { type: 'text/csv' })]);
+		expectNomLisible((await r.findByTestId('wise-import-report-ignored')).textContent);
+		const noms = r.getAllByTestId('wise-import-report-file-name').map((e) => e.textContent);
+		expect(noms).toHaveLength(2);
+		noms.forEach((n) => expectNomLisible(n));
+		expect(noms[0]).toContain('zip-facturefdp.exe');
 	});
 });

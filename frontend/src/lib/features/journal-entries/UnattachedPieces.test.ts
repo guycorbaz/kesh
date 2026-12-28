@@ -501,16 +501,21 @@ describe('rattacher (AC9)', () => {
 		repli.remove();
 	});
 
-	it('un nom à marque de direction est isolé au bandeau, au dialogue et dans la notification', async () => {
+	it('un nom à marque de direction se lit dans l’ordre de ses caractères, au bandeau, aux boutons, au dialogue et dans la notification (#2284)', async () => {
 		await monter([{ ...piece(1), fileName: 'a\u202Efdp.exe' }]);
-		const isole = '\u2068a\u202Efdp.exe\u2069';
-		expect(tid('unattached-piece-1')!.textContent).toContain(isole);
+		const lu = 'afdp.exe';
+		expect(tid('unattached-piece-1')!.textContent).toContain(lu);
+		for (const geste of ['download', 'attach', 'delete']) {
+			const nom = tid(`unattached-piece-${geste}-1`)!.getAttribute('aria-label');
+			expect(nom, geste).toContain(lu);
+			expect(nom, geste).not.toContain('\u202E');
+		}
 		await fireEvent.click(tid('unattached-piece-attach-1')!);
 		await waitFor(() => expect(tid('attach-piece-entry-2')).toBeTruthy());
-		expect(tid('attach-piece-dialog')!.textContent).toContain(`Rattacher « ${isole} »`);
+		expect(tid('attach-piece-dialog')!.textContent).toContain(`Rattacher « ${lu} »`);
 		await fireEvent.click(tid('attach-piece-entry-2')!);
 		await rattacher();
-		await waitFor(() => expect(notify.notifySuccess).toHaveBeenCalledWith(`Pièce rattachée : ${isole}`));
+		await waitFor(() => expect(notify.notifySuccess).toHaveBeenCalledWith(`Pièce rattachée : ${lu}`));
 	});
 
 	it('succès : l’écriture choisie, dialogue fermé, bandeau relu (M17)', async () => {

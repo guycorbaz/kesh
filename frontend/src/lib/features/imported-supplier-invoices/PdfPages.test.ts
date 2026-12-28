@@ -16,6 +16,7 @@ vi.mock('$lib/shared/utils/download', () => ({ triggerDownload: vi.fn() }));
 import { triggerDownload } from '$lib/shared/utils/download';
 import PdfPages from './PdfPages.svelte';
 import { fakePdf, setPageNear, stubLayout } from './pdf-test-doubles';
+import { NOM_TROMPEUR, expectNomLisible } from '$lib/shared/utils/nom-trompeur.test-helper';
 
 const blob = () => new Blob(['%PDF-1.7'], { type: 'application/pdf' });
 const show = () => render(PdfPages, { blob: blob(), fileName: 'facture-mai.pdf' });
@@ -202,5 +203,14 @@ describe('PdfPages — zoom et mémoire', () => {
 		give(new ArrayBuffer(1));
 		await tick();
 		expect(reader.openPdf).not.toHaveBeenCalled();
+	});
+});
+
+// Story 120-7a (#2284) — un ancien nom trompeur se lit dans l’ordre de ses caractères.
+describe('PdfPages — nom trompeur (Story 120-7a, #2284)', () => {
+	it('le nom accessible du cadre (mutation : `isolateName` retiré)', async () => {
+		reader.openPdf.mockReturnValue(fakePdf().opening);
+		const r = render(PdfPages, { blob: blob(), fileName: NOM_TROMPEUR });
+		expectNomLisible((await r.findByRole('region')).getAttribute('aria-label'));
 	});
 });
