@@ -1479,6 +1479,47 @@ async fn ecriture_qui_nomme_une_autre_transaction_n_est_pas_retenue(pool: MySqlP
     assert_eq!(proposition(&revue, retrait)["type"], "withdrawal");
 }
 
+/// Le chemin « banque d'abord » (#1577) : la réception d'un retrait, imputée
+/// par la réconciliation bancaire au compte du plan du prestataire **avant**
+/// que le prestataire l'ait écrit. Son libellé ne nomme aucune transaction : le
+/// retrait est déjà comptabilisé, et jamais écrit une seconde fois.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn reception_imputee_par_la_banque_d_abord_jamais_reecrite(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let retrait = ctx.tx("0TEST00000000007G").await;
+    let v = proposition(&ctx.revue().await, retrait);
+    assert_eq!(v["type"], "withdrawal", "{v}");
+    let banque = ctx.ba_banque().await;
+    let reception = ctx.autre_cote(banque, "1000.00", "2020-02-28").await;
+    let (s, b) = ctx
+        .post(
+            "/api/v1/reconciliation/manual",
+            json!({
+                "bankAccountId": banque,
+                "bankTransactionId": reception,
+                "counterpartyAccountId": ctx.chf,
+                "description": "Versement reçu",
+            }),
+        )
+        .await;
+    assert_eq!(s, 200, "{b}");
+    let ecriture = b["journalEntryId"].as_i64().unwrap();
+    let revue = ctx.revue().await;
+    assert_eq!(
+        deja_comptabilisee(&revue, retrait),
+        Some(json!(ecriture)),
+        "{revue}"
+    );
+    let avant = ctx.ecritures().await;
+    let (s, b) = ctx.accepter(vec![v]).await;
+    assert_eq!(s, 200, "{b}");
+    assert_eq!(
+        b["failed"][0]["errorCode"], "PROVIDER_TRANSACTION_ALREADY_POSTED",
+        "{b}"
+    );
+    assert_eq!(ctx.ecritures().await, avant, "aucune écriture de plus");
+}
+
 /// Correctif #1538 (revue P2 de la #1560, M1) : une écriture saisie à la
 /// main (sans identifiant) **encore rapprochée des deux côtés** — le retrait
 /// d'un mois passé — ne bloque pas un nouveau retrait du même montant, jamais
