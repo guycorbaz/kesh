@@ -144,6 +144,7 @@ d'`abe01953f`, seuls des documents de `_bmad-output/` diffèrent.)*
     `INVOICE_EXTERNAL_NUMBER_INVALID`, pour que l'écran le montre sous le champ. Un seul chemin pose un numéro externe : `POST /invoices`.
   - Manuel (M1 à M3, LOW 2, 3, 5, 10, 12, 13) : la section de la facture émise ailleurs dit la TVA comptabilisée et ce qui ne s'applique pas ; les autres
     sections y renvoient. Règles neuves R1985 à R1993, chacune lue au code.
+    *(2026-12-28 : R1985 à R1988 sont devenues R2266 à R2269 à l'assemblage de la v0.32.0.)*
   - Guide de l'API (LOW 8), audit des migrations (LOW 9), fiches et registre (LOW 14). Le retrait d'un PDF joint par erreur (LOW 3) part en issue.
   Ont tourné : fmt, clippy (workspace), 229 tests Rust ciblés sur 229 (`kesh-i18n`, `textes_coherents`, `invoice_external_e2e`, tests unitaires des erreurs et du
   numéro) ; les deux tests du signe étaient rouges avant le contrôle. Les deux manuels compilent. Gate complet non rejoué.

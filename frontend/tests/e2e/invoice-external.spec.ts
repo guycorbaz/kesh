@@ -173,11 +173,11 @@ test('le nom du fichier propose, un écart de total est refusé, puis la facture
 	await expect(page.locator('#invoice-external-number')).toBeFocused();
 	await expect(page.locator('#invoice-external-number')).toHaveValue(long);
 	await capture(page, '16-numero-trop-long');
-	// Une flèche, que la QR-facture refuse : le serveur le nomme, sous le champ.
-	await page.locator('#invoice-external-number').fill(`${numero}→A`);
+	// Un tiret long, que la QR-facture refuse : le serveur le nomme, sous le champ.
+	await page.locator('#invoice-external-number').fill(`${numero}–A`);
 	await expect(page.locator('#invoice-external-number-error')).toHaveCount(0);
 	await page.getByTestId('create-invoice-button').click();
-	await expect(page.locator('#invoice-external-number-error')).toContainText('U+2192');
+	await expect(page.locator('#invoice-external-number-error')).toContainText('U+2013');
 	await expect(page.locator('#invoice-external-number')).toBeFocused();
 	await capture(page, '19-signe-refuse');
 	await page.locator('#invoice-external-number').fill(numero);

@@ -636,7 +636,7 @@ refus est à 86-4b, AC-6). `scripts/gate-ci.sh` et l'E2E complet : fin d'epic. N
 - ⚠️ **Changement de contrat de l'API** : à la validation d'une facture datée d'une année au taux de la dette fiscale
   nette ou au taux forfaitaire (contre-prestations convenues), une ligne dont le code TVA est une vente imposable sans
   activité est refusée — `400 VAT_CODE_NOT_VALID_FOR_METHOD`, `details { line, vatCodeId, vatCode, reason:
-  "activity_missing" }`. Le message nomme le code et dit où lui donner une activité.
+  "activity_missing" }`. Le message nomme le code et demande un code d'activité.
 - L'avoir ou le solde d'une facture déjà comptabilisée TVA comprise avec un tel code (code repris d'une version
   antérieure, d'une sauvegarde ou d'un import) contre-passe la facture telle qu'elle a été écrite, TVA comprise, sans
   code ; un solde de ce cas hors de la TDFN n'est plus refusé (`409 SALE_VAT_NOT_FOUND`).

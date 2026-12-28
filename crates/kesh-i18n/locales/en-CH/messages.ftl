@@ -7752,7 +7752,7 @@ error-invoice-original-pdf-missing = This invoice was issued outside Kesh: Kesh 
 # Story 115-3b (#1609) — la facture émise ailleurs, créée par l'API.
 error-invoice-external-form = The “external” object is malformed: { $detail }.
 error-invoice-external-number = The “Invoice number” of an invoice issued elsewhere has 1 to 64 characters, with no control or invisible character; its digits are written 0 to 9.
-error-invoice-external-number-sign = The “Invoice number” contains a character the QR-bill does not allow: “{ $char }” ({ $point }). Replace it with an ordinary character.
+error-invoice-external-number-sign = The “Invoice number” contains a character the QR-bill does not carry as it is: “{ $char }” ({ $point }). Replace it; instead of a long dash, write an ordinary hyphen (-).
 error-invoice-external-amounts = “Total incl. VAT” and “Total VAT” of an invoice issued elsewhere are zero or positive, to the centime; the VAT does not exceed the total.
 error-invoice-external-reference = The “Payment reference” of an invoice issued elsewhere has at most 140 characters, with no control or invisible character.
 error-invoice-external-number-taken = This number already belongs to another invoice of the company. Nothing was saved. To redo a draft, an administrator must delete it first.

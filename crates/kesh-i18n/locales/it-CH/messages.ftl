@@ -7747,7 +7747,7 @@ error-invoice-original-pdf-missing = Questa fattura è stata emessa fuori da Kes
 # Story 115-3b (#1609) — la facture émise ailleurs, créée par l'API.
 error-invoice-external-form = L’oggetto «external» non è valido: { $detail }.
 error-invoice-external-number = Il «Numero della fattura» di una fattura emessa altrove ha da 1 a 64 caratteri, senza caratteri di controllo né caratteri invisibili; le sue cifre si scrivono da 0 a 9.
-error-invoice-external-number-sign = Il «Numero della fattura» contiene un segno che la QR-fattura non ammette: «{ $char }» ({ $point }). Sostituitelo con un segno ordinario.
+error-invoice-external-number-sign = Il «Numero della fattura» contiene un segno che la QR-fattura non riporta tale e quale: «{ $char }» ({ $point }). Sostituitelo; al posto di un trattino lungo, scrivete un trattino normale (-).
 error-invoice-external-amounts = «Totale IVA inclusa» e «IVA totale» di una fattura emessa altrove sono nulli o positivi, al centesimo; l’IVA non supera il totale.
 error-invoice-external-reference = Il «Riferimento di pagamento» di una fattura emessa altrove ha al massimo 140 caratteri, senza caratteri di controllo né caratteri invisibili.
 error-invoice-external-number-taken = Questo numero è già quello di un’altra fattura della società. Non è stato registrato nulla. Per rifare una bozza, un amministratore deve prima eliminarla.

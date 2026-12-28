@@ -161,8 +161,10 @@ pub(super) fn lire(req: &CreateInvoiceRequest) -> Result<Option<ExternalOriginal
         )));
     }
     // Un rappel de la facture porte son numéro dans une QR-facture de Kesh. Le numéro
-    // d'une facture validée ne se corrige plus : le signe se refuse ici.
-    if let Some(c) = kesh_qrbill::first_qr_refused_char(&number) {
+    // d'une facture validée ne se corrige plus : le signe se refuse ici. Un signe que le code
+    // remplace, comme un tiret long, se refuse aussi : gardé tel quel, le numéro ne
+    // reconnaîtrait plus le paiement, et `2026–014` passerait pour une autre facture que `2026-014`.
+    if let Some(c) = kesh_qrbill::first_qr_altered_char(&number) {
         let (signe, point) = (
             c.escape_debug().to_string(),
             format!("U+{:04X}", u32::from(c)),
@@ -173,7 +175,7 @@ pub(super) fn lire(req: &CreateInvoiceRequest) -> Result<Option<ExternalOriginal
         return Err(AppError::InvoiceExternalNumberInvalid(t_args(
             "error-invoice-external-number-sign",
             &format!(
-                "Le « Numéro de la facture » contient un signe que la QR-facture refuse : « {signe} » ({point}). Remplacez-le par un signe ordinaire."
+                "Le « Numéro de la facture » contient un signe que la QR-facture ne porte pas tel quel : « {signe} » ({point}). Remplacez-le ; à la place d’un tiret long, écrivez un trait d’union ordinaire (-)."
             ),
             &args,
         )));
@@ -280,6 +282,8 @@ mod tests {
     #[test]
     fn un_signe_refuse_par_la_qr_facture_est_nomme() {
         for (numero, signe) in [
+            ("2026\u{2013}014", "« \u{2013} » (U+2013)"),
+            ("L\u{2019}118", "« \u{2019} » (U+2019)"),
             ("2026\u{2192}014", "« \u{2192} » (U+2192)"),
             ("RE\u{2026}118", "« \u{2026} » (U+2026)"),
             ("\u{2116} 2503417", "« \u{2116} » (U+2116)"),
@@ -293,8 +297,6 @@ mod tests {
         }
         for numero in [
             "2026-014",
-            // Un tiret long est admis : le code QR porte un trait d'union (v0.31.0).
-            "2026\u{2013}014",
             "RE-20250304002-Muster-Söhne-Lampe",
             "RE-20250304002-Muster-So\u{308}hne-Lampe",
             "Œuvre/2026_118",

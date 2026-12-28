@@ -641,8 +641,8 @@ obligatoire. `scripts/gate-ci.sh` et l'E2E complet : fin d'epic. Ne déclarer qu
   non codée (vente d'une autre forme, compte de charge), s'affichent comme les autres avertissements de document.
 - Le manuel utilisateur décrit la facturation en TDFN ou au taux forfaitaire.
 - Quand la validation d'une telle facture est refusée parce qu'une ligne porte un code de vente sans activité, le
-  dialogue le dit : l'Administrateur y trouve le lien vers *Paramètres → Codes TVA* pour donner une activité au code ;
-  les autres rôles lisent « Demandez à l'administrateur de donner une activité au code… ».
+  dialogue le dit : il demande de choisir sur la ligne un code d'activité ; s'il manque, l'Administrateur trouve le lien vers
+  *Paramètres → Codes TVA* pour le créer, et les autres rôles lisent de le lui demander.
 - Quand la validation d'une telle facture est refusée parce qu'une ligne porte un code de vente imposée par option, le
   dialogue nomme le code et demande de choisir un code sans option.
 - L'aide de l'escompte et de la perte du dialogue de solde dit juste aussi pour une vente TDFN taxée sans code

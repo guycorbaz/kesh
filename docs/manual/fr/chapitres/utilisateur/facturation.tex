@@ -164,15 +164,15 @@ Un autre outil a parfois émis la facture~: une caisse, une boutique en ligne, u
     \item Les montants se saisissent au centime. Kesh refuse une forme ambiguë comme \texttt{1.250}~: écrivez \texttt{1'250} ou \texttt{1.25}. % R1938
     \item Le fichier est un PDF de 10~Mio au plus. Kesh n'en lit rien~: ni son numéro ni ses montants ne sont comparés à votre saisie. % R1939
     \item Le \emph{nom} du fichier, lui, peut remplir le numéro et le total, s'ils sont encore vides~: \texttt{RE-20250304002-249.90-CHF.pdf} propose le numéro \texttt{RE-20250304002} et le total 249.90. Vérifiez-les~; la TVA reste à saisir. % R1954
-    \item Le numéro n'admet que les signes de la QR-facture (\S\ref{sec:caracteres-qr-facture}), car un rappel de Kesh le porte. Kesh nomme le signe refusé. Un tiret long est admis~: le code QR porte un trait d'union. % R2240
+    \item Le numéro n'admet que les signes de la QR-facture (\S\ref{sec:caracteres-qr-facture}), car un rappel de Kesh le porte. Kesh nomme le signe refusé. Il refuse aussi ceux que le code remplace, comme un tiret long ou une apostrophe courbe~: écrivez un trait d'union, une apostrophe droite. % R2266
     \item Dans une autre devise que CHF, le nom ne propose que le numéro. Un autre nom sans espace, comme \texttt{2503417.pdf}, le propose aussi s'il a au moins six lettres ou chiffres, dont un chiffre. Au-delà de 64~caractères, Kesh n'en garde que le début, jusqu'à la description, ou ne propose rien. % R1956
     \item Les prix des lignes se saisissent hors taxe, même si l'original part de prix TVA comprise. % R1940
     \item \emph{Arrondi de la TVA} suit l'outil qui a émis la facture~: \emph{une fois par taux}, ou \emph{ligne par ligne}. Une différence d'un ou deux centimes vient souvent de là. % R1941
     \item La comparaison montre une différence sans l'arrondir, et «~---~» tant qu'un montant manque ou qu'une ligne est illisible. % R1942
     \item Kesh admet 5~centimes de différence sur le total et, sur la TVA, un centime par ligne taxée, cinq au plus. Au-delà, il refuse la facture, dit les deux montants et place le curseur sur le champ en cause. Rien n'est enregistré, la saisie reste. % R1943
-    \item \textbf{La TVA comptabilisée} est celle que Kesh calcule depuis les lignes, dans l'écriture comme au décompte. La différence de total passe au compte de différences d'arrondi. La fiche garde les montants de l'original. % R2241
-    \item \textbf{L'échéance} proposée part de la date affichée quand vous choisissez le client. Elle ne suit pas un changement de date~: reprenez celle de l'original. % R2242
-    \item \textbf{Ce qui ne s'applique pas à cette facture}~: l'arrondi du total à 5~centimes, le montant minimum, le PDF que Kesh fige au premier téléchargement et l'exercice imposé à un brouillon dévalidé. % R2243
+    \item \textbf{La TVA comptabilisée} est celle que Kesh calcule depuis les lignes, dans l'écriture comme au décompte. La différence de total passe au compte de différences d'arrondi. La fiche garde les montants de l'original. % R2267
+    \item \textbf{L'échéance} proposée part de la date affichée quand vous choisissez le client. Elle ne suit pas un changement de date~: reprenez celle de l'original. % R2268
+    \item \textbf{Ce qui ne s'applique pas à cette facture}~: l'arrondi du total à 5~centimes, le montant minimum, le PDF que Kesh fige au premier téléchargement et l'exercice imposé à un brouillon dévalidé. % R2269
     \item \textbf{Pas de QR-facture de Kesh}~: le client paie avec l'original. % R1989
     \item \textbf{Un rappel est un document de Kesh}, avec sa propre QR-facture. Elle porte la référence de Kesh, s'il y en a une, jamais celle de l'original (\S\ref{sec:rappel-reclame}). % R1990
     \item \textbf{L'avoir est celui de Kesh}, avec un numéro de Kesh (\S\ref{sec:avoirs}). Un avoir émis par l'autre outil ne s'enregistre pas. % R1991

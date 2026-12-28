@@ -7851,7 +7851,7 @@ error-invoice-original-pdf-missing = Cette facture a été émise hors de Kesh :
 # Story 115-3b (#1609) — la facture émise ailleurs, créée par l'API.
 error-invoice-external-form = L’objet « external » est mal formé : { $detail }.
 error-invoice-external-number = Le « Numéro de la facture » d’une facture émise ailleurs compte de 1 à 64 caractères, sans caractère de contrôle ni caractère invisible ; ses chiffres s’écrivent de 0 à 9.
-error-invoice-external-number-sign = Le « Numéro de la facture » contient un signe que la QR-facture refuse : « { $char } » ({ $point }). Remplacez-le par un signe ordinaire.
+error-invoice-external-number-sign = Le « Numéro de la facture » contient un signe que la QR-facture ne porte pas tel quel : « { $char } » ({ $point }). Remplacez-le ; à la place d’un tiret long, écrivez un trait d’union ordinaire (-).
 error-invoice-external-amounts = « Total TVA comprise » et « TVA totale » d’une facture émise ailleurs sont positifs ou nuls, au centime ; la TVA ne dépasse pas le total.
 error-invoice-external-reference = La « Référence de paiement » d’une facture émise ailleurs compte au plus 140 caractères, sans caractère de contrôle ni caractère invisible.
 error-invoice-external-number-taken = Ce numéro est déjà celui d’une autre facture de la société. Rien n’a été enregistré. Pour refaire un brouillon, un administrateur le supprime d’abord.
