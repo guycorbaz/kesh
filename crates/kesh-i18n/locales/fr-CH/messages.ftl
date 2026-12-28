@@ -1137,6 +1137,7 @@ invoice-settle-bank-label = Compte bancaire
 invoices-settle-no-eligible-bank-account = Aucun compte bancaire utilisable : le seul compte lié est le compte débiteurs de cette facture. Reliez un compte bancaire à son propre compte de banque, ou réglez par un compte interne.
 invoice-settle-account-label = Compte
 invoice-settle-account-placeholder = — Choisir un compte
+invoice-settle-lists-load-error = Les comptes n’ont pas pu être lus : le choix proposé est incomplet.
 invoice-settle-amount-label = Montant
 invoice-settle-date-label = Date de règlement
 invoice-settle-confirm = Enregistrer le règlement

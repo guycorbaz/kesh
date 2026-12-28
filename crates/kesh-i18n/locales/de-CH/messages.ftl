@@ -1067,6 +1067,7 @@ invoice-settle-bank-label = Bankkonto
 invoices-settle-no-eligible-bank-account = Kein verwendbares Bankkonto: Das einzige verknüpfte Konto ist das Debitorenkonto dieser Rechnung. Verknüpfen Sie ein Bankkonto mit seinem eigenen Bankkonto in der Buchhaltung, oder begleichen Sie über ein internes Konto.
 invoice-settle-account-label = Konto
 invoice-settle-account-placeholder = — Konto wählen
+invoice-settle-lists-load-error = Die Konten konnten nicht gelesen werden: Die Auswahl ist unvollständig.
 invoice-settle-amount-label = Betrag
 invoice-settle-date-label = Zahlungsdatum
 invoice-settle-confirm = Zahlung erfassen

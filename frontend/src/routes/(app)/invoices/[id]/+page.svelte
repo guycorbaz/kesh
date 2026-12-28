@@ -1203,13 +1203,23 @@
 	// règlements et son bouton « Annuler le règlement » (Story 25-3-a-1).
 	let settleAccounts = $state<AccountResponse[]>([]);
 	let settleBankAccounts = $state<BankAccountSummary[]>([]);
+	/** Story 120-3 (#2138) — une des deux listes n'a pas pu être lue : le dialogue le dit. */
+	let settleListsError = $state(false);
+
+	/** Lit les deux listes ; celle qui se lit se garde, même si l'autre échoue. */
+	async function loadSettleLists() {
+		settleListsError = false;
+		const [comptes, banques] = await Promise.allSettled([
+			fetchAccounts(false),
+			listBankAccounts(false),
+		]);
+		if (comptes.status === 'fulfilled') settleAccounts = comptes.value;
+		if (banques.status === 'fulfilled') settleBankAccounts = banques.value;
+		settleListsError = comptes.status === 'rejected' || banques.status === 'rejected';
+	}
+	// Rien de réactif n'est LU avant le premier `await` : l'effet ne se relance pas.
 	$effect(() => {
-		void fetchAccounts(false)
-			.then((a) => (settleAccounts = a))
-			.catch(() => (settleAccounts = []));
-		void listBankAccounts(false)
-			.then((b) => (settleBankAccounts = b))
-			.catch(() => (settleBankAccounts = []));
+		void loadSettleLists();
 	});
 
 	// Story 25-4-b1 (#416) — la règle vit dans `paymentStatusOf`, partagée avec
@@ -2886,6 +2896,8 @@
 			accounts={settleAccounts}
 			labelAccounts={accounts}
 			bankAccounts={settleBankAccounts}
+			listsError={settleListsError}
+			onRetryLists={loadSettleLists}
 			submitting={markSubmitting}
 			errorMsg={markError}
 			onConfirm={handleSettleConfirm}

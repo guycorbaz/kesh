@@ -1067,6 +1067,7 @@ invoice-settle-bank-label = Bank account
 invoices-settle-no-eligible-bank-account = No usable bank account: the only linked account is this invoice's receivables account. Link a bank account to its own bank ledger account, or settle through an internal account.
 invoice-settle-account-label = Account
 invoice-settle-account-placeholder = — Choose an account
+invoice-settle-lists-load-error = The accounts could not be read: the choice offered is incomplete.
 invoice-settle-amount-label = Amount
 invoice-settle-date-label = Settlement date
 invoice-settle-confirm = Record the settlement

@@ -1067,6 +1067,7 @@ invoice-settle-bank-label = Conto bancario
 invoices-settle-no-eligible-bank-account = Nessun conto bancario utilizzabile: l'unico conto collegato è il conto debitori di questa fattura. Collegare un conto bancario al proprio conto di banca, oppure pagare tramite un conto interno.
 invoice-settle-account-label = Conto
 invoice-settle-account-placeholder = — Scegliere un conto
+invoice-settle-lists-load-error = Non è stato possibile leggere i conti: la scelta proposta è incompleta.
 invoice-settle-amount-label = Importo
 invoice-settle-date-label = Data del pagamento
 invoice-settle-confirm = Registrare il pagamento

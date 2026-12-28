@@ -45,6 +45,9 @@ const KNOWN_VIOLATIONS = new Set([
   'src/lib/features/invoices/SettleInvoiceDialog.svelte:invoice-settle-amount-label',
   'src/lib/features/invoices/SettleInvoiceDialog.svelte:invoice-settle-date-label',
   'src/lib/features/invoices/SettleInvoiceDialog.svelte:invoice-settle-confirm',
+  // Story 120-3 (#2138) — l'avis des comptes non lus et son *Réessayer* (clé commune des listes).
+  'src/lib/features/invoices/SettleInvoiceDialog.svelte:invoice-settle-lists-load-error',
+  'src/lib/features/invoices/SettleInvoiceDialog.svelte:invoice-list-retry',
   // Story 20-3b2 — même architecture #30 (dossier pluriel `invoices/` vs
   // préfixe singulier `invoice-`) que MarkPaidDialog ci-dessus.
   'src/lib/features/invoices/SendEmailDialog.svelte:invoice-send-email-error-empty',

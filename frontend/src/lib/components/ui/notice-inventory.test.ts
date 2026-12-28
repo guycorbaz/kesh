@@ -60,6 +60,8 @@ const EMPLOIS: Record<string, number> = {
 	'lib/features/journal-entries/AttachPieceDialog.svelte': 2,
 	// Story 115-4 (#1609) : une correction détache le PDF d'origine (ton `attention`).
 	'lib/features/invoices/ExternalInvoiceDraft.svelte': 1,
+	// Story 120-3 (#2138) : les comptes de la contrepartie n'ont pas pu être lus.
+	'lib/features/invoices/SettleInvoiceDialog.svelte': 1,
 };
 
 function fichiersSvelte(dir: string): string[] {
