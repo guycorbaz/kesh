@@ -31,6 +31,10 @@
 //! par `capturer_references_une_page_apres_85_11` (`KESH_REFERENCES=ecrire`). Les deux
 //! assertions du mode d'écriture (une page, une rangée de plus refusée) ne valent que pour le
 //! jeu d'avant.
+//!
+//! **Story 120-6b (#1423, #1399).** Les montants s'alignent à droite ; aucune référence n'est
+//! recapturée. Un rendu se compare après `montants_ramenes_a_gauche`, qui défait ce seul
+//! déplacement ; une capture écrit le vrai rendu.
 
 use std::path::{Path, PathBuf};
 
@@ -38,7 +42,10 @@ use chrono::NaiveDate;
 use kesh_qrbill::empreinte::{
     ModeReferences, ecrire_ou_comparer, empreinte, mode_references, textes_par_page,
 };
-use kesh_qrbill::fixtures::{classer_les_ecarts, libelles_des_references, pied_du_recapitulatif};
+use kesh_qrbill::fixtures::{
+    EN_TETES_ANGLAIS, classer_les_ecarts, libelles_des_references, montants_ramenes_a_gauche,
+    pied_du_recapitulatif,
+};
 use kesh_qrbill::{
     Address, AddressType, Currency, InvoiceLinePdf, InvoicePdfData, LinePdfKind, QrBillData,
     QrBillI18n, Reference, ReminderPdf, generate_credit_note_pdf_with_date,
@@ -449,6 +456,11 @@ fn verifier(mode: ModeReferences, dossier: &Path) -> Vec<String> {
         let pdf = piece
             .rendre()
             .unwrap_or_else(|e| panic!("{nom} : rendu refusé : {e}"));
+        // Une capture écrit le vrai rendu ; une comparaison lit le rendu ramené (120-6b).
+        let pdf = match mode {
+            ModeReferences::Ecrire => pdf,
+            ModeReferences::Comparer => montants_ramenes_a_gauche(&pdf, EN_TETES_ANGLAIS),
+        };
         let obtenue = empreinte(&pdf);
         if mode == ModeReferences::Ecrire {
             let second = empreinte(&piece.rendre().expect("second rendu"));
@@ -526,7 +538,7 @@ fn capturer_references_une_page_apres_85_11() {
 fn dix_pieces_d_une_page_se_rendent_comme_avant_la_pagination() {
     let mut rouges = Vec::new();
     for (nom, piece, _) in pieces() {
-        let pdf = piece.rendre().expect("rendu");
+        let pdf = montants_ramenes_a_gauche(&piece.rendre().expect("rendu"), EN_TETES_ANGLAIS);
         let chemin = dossier_des_references().join(format!("{nom}.empreinte"));
         let avant = kesh_qrbill::empreinte::Empreinte::relire(
             &std::fs::read_to_string(&chemin).expect("référence"),

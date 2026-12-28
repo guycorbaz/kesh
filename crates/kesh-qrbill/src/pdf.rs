@@ -3665,6 +3665,19 @@ mod tests {
         crate::empreinte::textes(bytes)
     }
 
+    /// Story 120-6b — un rendu, ses montants ramenés à l'abscisse d'avant l'alignement à droite
+    /// (en-têtes de colonnes de `i18n`) : pour les **seuls** tests qui lisent un texte par
+    /// l'abscisse de sa colonne. Jamais pour une mesure de recouvrement ou de débord.
+    fn ramene(pdf: &[u8], i18n: &QrBillI18n) -> Vec<u8> {
+        crate::fixtures::montants_ramenes_a_gauche(
+            pdf,
+            [
+                i18n.get("invoice-pdf-unit-price"),
+                i18n.get("invoice-pdf-line-total"),
+            ],
+        )
+    }
+
     /// Les opérations de contenu d'un PDF, pages à la suite ([`crate::empreinte::operations`]).
     fn operations_du_pdf(bytes: &[u8]) -> Vec<printpdf::lopdf::content::Operation> {
         crate::empreinte::operations(bytes)
@@ -4822,7 +4835,8 @@ mod tests {
         };
         let bytes = generate_qr_bill_pdf(&data, &invoice, &i18n)
             .expect("lignes + récap débordant : rendu sur plusieurs pages, pas un refus");
-        let pages = crate::empreinte::textes_par_page(&bytes);
+        // Ramené : sans cela, la garde des colonnes ci-dessous serait vraie à vide (120-6b).
+        let pages = crate::empreinte::textes_par_page(&ramene(&bytes, &i18n));
         let derniere = pages.last().expect("au moins une page");
         assert!(
             derniere.iter().any(|(_, _, t)| t == "Payment part"),
@@ -7408,7 +7422,9 @@ mod tests {
             ("avoir", pdf_avoir(&inv)),
             ("rappel", pdf_facture(&rappel)),
         ] {
-            let textes = textes_du_pdf(&pdf.unwrap_or_else(|e| panic!("{nom} : {e}")));
+            let pdf = pdf.unwrap_or_else(|e| panic!("{nom} : {e}"));
+            // Ramené : sans cela, la garde des colonnes ci-dessous serait vraie à vide (120-6b).
+            let textes = textes_du_pdf(&ramene(&pdf, &QrBillI18n::default()));
             let a_hauteur = textes_a_hauteur(&textes, y);
             assert_eq!(a_hauteur.len(), 1, "{nom} : le texte seul : {a_hauteur:?}");
             assert!(
@@ -8384,7 +8400,8 @@ mod tests {
             .1
     }
 
-    /// Le montant dessiné à la colonne des totaux (x = 180), à la hauteur `y`.
+    /// Le montant dessiné à la colonne des totaux (x = 180), à la hauteur `y`, dans les textes
+    /// d'un rendu **ramené** ([`ramene`], 120-6b).
     fn montant_a(textes: &[(f32, f32, String)], y: f32) -> String {
         textes_a_hauteur(textes, y)
             .into_iter()
@@ -8410,8 +8427,8 @@ mod tests {
     #[test]
     fn le_pied_complet_imprime_net_base_par_taux_et_brut() {
         let i18n = i18n_de("fr");
-        let textes =
-            textes_du_pdf(&rendre(&facture_deux_taux(), &i18n, &[], Filigrane::Aucun).unwrap());
+        let pdf = rendre(&facture_deux_taux(), &i18n, &[], Filigrane::Aucun).unwrap();
+        let textes = textes_du_pdf(&ramene(&pdf, &i18n));
         let libelles: Vec<String> = a_abscisse(&textes, 110.0)
             .into_iter()
             .filter(|(y, _)| *y < 159.0 - 0.01 - 5.0)
@@ -8468,7 +8485,8 @@ mod tests {
             pied,
             ..facture_deux_taux()
         };
-        let textes = textes_du_pdf(&rendre(&inv, &i18n, &[], Filigrane::Aucun).unwrap());
+        let pdf = rendre(&inv, &i18n, &[], Filigrane::Aucun).unwrap();
+        let textes = textes_du_pdf(&ramene(&pdf, &i18n));
         assert_eq!(
             montant_a(&textes, y_de(&textes, "VAT 8.1 % on CHF 1'000.00")),
             "CHF 80.99"
