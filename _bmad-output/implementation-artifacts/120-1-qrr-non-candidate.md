@@ -87,7 +87,7 @@ Relu au code et au manuel :
 5. **Avis.** Si la ligne n'a plus aucune candidate, `notice = { code: "invoice_designated_by_reference", invoiceId, invoiceNumber, invoiceState }`. `invoiceNumber` est nul pour un brouillon jamais validé. `invoiceState` vaut `open`, `paid`, `draft` ou `cancelled` ; `cancelled` l'emporte sur `paid` (une facture annulée peut garder `paid_at`). `paid` couvre aussi un reste soldé sans paiement, comme l'état *Payée* du manuel.
 6. **L'avis `supplier_invoice_in_payment_batch` garde son JSON à l'identique.**
 7. **Les autres candidates restent** (D3) : une autre facture du montant exact est toujours proposée et s'accepte ; il n'y a alors pas d'avis. La facture désignée, si elle est candidate, est proposée comme aujourd'hui.
-8. **L'écran** affiche l'avis à la place de « Aucune correspondance », avec un lien vers la fiche de la facture. Il dit le fait et l'état, en deux phrases au plus, sans numéro de compte ni diagnostic (D4). Les quatre boutons de geste restent actifs.
+8. **L'écran** affiche l'avis à la place de « Aucune correspondance », avec un lien vers la fiche de la facture. Il dit le fait et l'état, en deux phrases au plus, sans numéro de compte ni diagnostic (D4) ; dessous, un court texte explicatif, le même pour les quatre états (D7). Les quatre boutons de geste restent actifs.
 9. **Manuel** : la règle et la liste des gestes, une seule fois. **Guide de l'API** : la raison neuve, le code neuf et le changement ⚠️.
 10. **Témoins négatifs** : chaque ligne « non » ou « jamais » de la table laisse la règle proposée **et** acceptée, sauf « devise ou montant nul », au comportement inchangé : en devise, règle non proposée, acceptation refusée en `RECONCILIATION_CURRENCY_MISMATCH` ; montant nul, règle proposée comme aujourd'hui, acceptation refusée en `VALIDATION_ERROR`.
 11. **Rien n'est fermé** : sur une transaction masquée, l'écriture manuelle et l'éclatement s'acceptent.
@@ -251,6 +251,7 @@ Aucune question ouverte. Q1 (ordre permanent portant l'ancienne référence d'un
 | 2026-12-28 | Revue de code terminée, passe 4 (ciblée, Opus 5.6) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 3 LOW, textes corrigés sans passe de plus. Tendance des findings au-dessus de LOW : 1, 1, 1, 0 ; aucun ne portait sur le code. Modèles : Sonnet, Opus, Sonnet, Opus. |
 | 2026-12-28 | **Contenu neuf décidé par Guy : une boucle de revue neuve s'ouvre ici.** Texte explicatif sous l'avis (D7), quatre langues, une phrase au manuel. Fait sur la branche de la story, avancée à la tête de l'epic qui réunit les quatorze stories. |
 | 2026-12-28 | Même boucle, avant la revue : le texte explicatif est récrit en phrases courtes, sur consigne de l'orchestrateur (« une règle l'enregistrerait sans en tenir compte » se lisait mal). Quatre langues, repli, test, manuel et section des textes ; le sens ne change pas. Le chapitre cité est le titre du manuel ; l'écran, lui, s'intitule « Réconciliation ». |
+| 2026-12-28 | Boucle du texte explicatif, passe 1 (complète, Sonnet 5.6) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 4 LOW, de texte seulement, corrigés sans passe de plus : pronom ambigu en allemand et en anglais, mention « en français » du manuel dans trois langues, phrase du manuel complétée, AC-8 accordé avec D7. Revue terminée. |
 
 ## Dev Agent Record
 
