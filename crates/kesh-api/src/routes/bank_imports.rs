@@ -49,6 +49,7 @@ use kesh_import::{
 use kesh_reconciliation::{ReconciliationError, with_account_lock};
 
 use crate::AppState;
+use crate::document_storage::nettoyer_le_nom;
 use crate::errors::AppError;
 use crate::middleware::auth::CurrentUser;
 use crate::routes::ListResponse;
@@ -381,8 +382,6 @@ pub struct ListBankImportsQuery {
 // Multipart parsing helper
 // ---------------------------------------------------------------------------
 
-const FILENAME_MAX_BYTES: usize = 255;
-
 struct MultipartFields {
     /// Bytes du fichier uploadé. Conservé en `Bytes` (zero-copy depuis
     /// axum) au lieu de `Vec<u8>` (review code Pass 1 H1) pour éviter
@@ -424,22 +423,6 @@ pub enum ConfirmDuplicateLines {
     /// `confirmDuplicateLines=import` — toutes les transactions sont
     /// persistées, doublons inclus (audit log discriminant).
     Import,
-}
-
-/// Tronque `s` à `max_bytes` octets en respectant les frontières de char
-/// UTF-8 (review code Pass 1 M1) — `chars().take(N).collect()` ne borne
-/// que le nombre de scalaires Unicode, pas les octets ; un nom de
-/// fichier plein d'emoji 4-byte produit jusqu'à 1020 octets et casse
-/// `VARCHAR(255)` MariaDB qui mesure en bytes.
-fn truncate_to_byte_len(s: &str, max_bytes: usize) -> String {
-    if s.len() <= max_bytes {
-        return s.to_string();
-    }
-    let mut end = max_bytes;
-    while end > 0 && !s.is_char_boundary(end) {
-        end -= 1;
-    }
-    s[..end].to_string()
 }
 
 /// **M-2 (Pass 2 review)** — Parser strict pour les flags `confirm*`
@@ -500,8 +483,8 @@ async fn parse_multipart(mut multipart: Multipart) -> Result<MultipartFields, Ap
                         "Champ 'file' dupliqué dans le multipart".into(),
                     ));
                 }
-                let original = field.file_name().unwrap_or("upload.xml").to_string();
-                filename = Some(truncate_to_byte_len(&original, FILENAME_MAX_BYTES));
+                // Story 120-7a (#2284) — sans rien de lisible, le repli plus bas.
+                filename = field.file_name().and_then(nettoyer_le_nom);
                 content_type = field.content_type().map(|s| s.to_string());
                 file_bytes = Some(field.bytes().await.map_err(map_multipart_err)?);
             }
