@@ -5022,6 +5022,8 @@ error-invoice-lines-do-not-fit-pdf = Line { $ligne } of this invoice (“{ $extr
 invoice-line-add-comment = Comment
 invoice-line-comment-placeholder = Text printed across the full width of the invoice, without an amount
 invoice-line-comment-aria = Comment — line { $n }
+invoice-line-heading-aria = Section title — line { $n }
+invoice-line-heading-unsupported = Kesh cannot save a section title yet: delete this line.
 invoice-line-comment-required-error = Line { $line }: the comment text is required
 
 # Story 46-2 — balance sheet and income statement by account groups (screens)

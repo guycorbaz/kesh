@@ -1847,6 +1847,31 @@
 						     taux, compte ni total ; la cellule de suppression reste. -->
 						<tr class="border-b border-border align-top" data-testid="invoice-line-comment-row">
 							<td class="py-2 pr-2" colspan={LINE_TABLE_COLUMNS - 1}>
+								{#if line.lineType === 'heading'}
+								<!-- Story 120-3 (#1465) : un titre de section n'est pas un commentaire. Le serveur
+								     refuse encore ce type : la ligne se lit, la phrase dit de la supprimer. -->
+								<textarea
+									rows="2"
+									readonly
+									value={line.description}
+									aria-label={i18nMsg('invoice-line-heading-aria', 'Titre de section — ligne { $n }', {
+										n: i + 1,
+									})}
+									aria-describedby="invoice-line-{i}-heading-hint"
+									data-testid="invoice-line-heading"
+									class="border-input bg-muted w-full rounded-md border px-3 py-2 text-sm"
+								></textarea>
+								<p
+									id="invoice-line-{i}-heading-hint"
+									class="mt-1 text-xs text-destructive"
+									data-testid="invoice-line-heading-unsupported"
+								>
+									{i18nMsg(
+										'invoice-line-heading-unsupported',
+										'Kesh ne sait pas encore enregistrer un titre de section : supprimez cette ligne.',
+									)}
+								</p>
+								{:else}
 								<textarea
 									rows="2"
 									bind:value={line.description}
@@ -1860,6 +1885,7 @@
 									data-testid="invoice-line-comment"
 									class="border-input bg-background w-full rounded-md border px-3 py-2 text-sm"
 								></textarea>
+								{/if}
 							</td>
 							<td class="py-2">{@render actionsDeLigne(line, i)}</td>
 						</tr>

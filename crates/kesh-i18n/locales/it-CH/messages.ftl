@@ -5017,6 +5017,8 @@ error-invoice-lines-do-not-fit-pdf = La riga { $ligne } di questa fattura («{ $
 invoice-line-add-comment = Commento
 invoice-line-comment-placeholder = Testo stampato su tutta la larghezza della fattura, senza importo
 invoice-line-comment-aria = Commento — riga { $n }
+invoice-line-heading-aria = Titolo di sezione — riga { $n }
+invoice-line-heading-unsupported = Kesh non può ancora salvare un titolo di sezione: eliminare questa riga.
 invoice-line-comment-required-error = Riga { $line }: il testo del commento è obbligatorio
 
 # Story 46-2 — bilancio e conto economico per gruppi di conti (schermate)
