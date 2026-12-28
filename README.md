@@ -57,6 +57,7 @@ Kesh est libre et gratuit. Vous l'installez sur votre propre serveur : vos livre
 ### Suivre la banque
 
 - Importez vos relevés bancaires au format CAMT.053 ou CSV.
+- Importez aussi les relevés CSV de Wise, de PayPal et de Stripe, frais compris. Ceux de PayPal et de Stripe se téléchargent aussi sans fichier, une fois l'accès réglé par l'administrateur.
 - Kesh propose les rapprochements entre relevé et écritures : vous acceptez ou refusez chacun.
 - Lettrez les comptes de tiers et consultez les postes ouverts à une date.
 
