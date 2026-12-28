@@ -210,6 +210,7 @@ Reprendre dans chaque langue les mots du titre de l'historique des rappels de la
 - **§ 6** : un montant de plus de huit chiffres avant la virgule peut encore toucher un nom long. Au rendement, un code très large (32 caractères admis) peut s'abréger avec le nom. Les bornes en caractères du journal (27) et des en-têtes ne changent pas ; leur pire cas est écrit au code (#1425).
 - **§ 8** : le grand livre abrège encore la pièce (9 caractères : avec plusieurs exercices, « exercice/numéro » d'un exercice au nom long peut perdre le numéro) et les contreparties (10). L'écran et le CSV les donnent entières ; le manuel le dit déjà. Le journal (7) ne s'abrège jamais : le plus long nom en compte six.
 - **Envoi d'une facture par e-mail** (antérieur au lot, non corrigé) : la fiche de facture ne se remonte pas quand l'historique du navigateur mène à une autre facture. Si une relecture lancée avant l'envoi rend cette autre facture pendant l'envoi, puis que l'envoi est refusé, la fenêtre garde le texte de la première, et un nouveau clic sur *Envoyer* viserait la seconde. Il faut trois coïncidences.
+- **Dépenses par compte analytique** (antérieur au lot, issue à part) : le titre d'une section peut rester seul en bas de page, ses lignes à la suivante. Même motif que #1642, aucun montant faux.
 
 ## Notes de version (à reprendre au CHANGELOG)
 
@@ -235,6 +236,7 @@ Aucune.
 | 2026-12-28 | Développement, code, tests, textes et manuel écrits sans compiler ni exécuter. Reste : rouges et verts, constat du § 3 au navigateur, captures, gates. |
 | 2026-12-28 | Revue de code, passe 1 (complète, Sonnet 5.6) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 7 LOW, tous remédiés en un lot : manuel (rappel manuel, grand livre), objet et corps figés pendant l'envoi d'une facture par e-mail, refus d'un versement de prestataire nommé par sa date et son montant, *Réessayer* réservé au rôle qui peut lire, rustdoc, passe 3 inscrite. |
 | 2026-12-28 | Revue de code, passe 2 (ciblée sur la remédiation, Opus 5.6) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 5 LOW, tous remédiés : commentaire remis à sa fonction, identifiant du prestataire ajouté à la désignation d'un refus, test de l'envoi sur une saisie retouchée, *File List*, nombre de modules et dérogation. Un angle mort antérieur est écrit. |
+| 2026-12-28 | Revue de code, passe 3 (complète, Sonnet 5.6) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 2 LOW : une phrase ajoutée au manuel des comptes de prestataires ; le titre de section analytique seul en bas de page va en issue. Boucle close. Tendance, tous LOW : 7, 5, 2. |
 
 ## Dev Agent Record
 
@@ -278,4 +280,4 @@ Aucune.
 - `frontend/src/lib/features/provider/ProviderReviewPage.svelte` et `ProviderReviewPage.vat.test.ts`
 - `frontend/src/lib/shared/utils/unknown-outcome.ts` (commentaire), `frontend/src/lib/shared/i18n-keys.test.ts`, `frontend/src/lib/components/ui/notice-inventory.test.ts`
 - `frontend/tests/e2e/{reconciliation-deleted-import,reminders}.spec.ts`
-- `docs/api-external.md` ; `docs/manual/fr/chapitres/utilisateur/{reconciliation-bancaire,facturation,rapports-comptables,comptabilite-analytique}.tex`
+- `docs/api-external.md` ; `docs/manual/fr/chapitres/utilisateur/{reconciliation-bancaire,facturation,rapports-comptables,comptabilite-analytique,comptes-prestataires}.tex`
