@@ -200,7 +200,7 @@ let locale = kesh_i18n::Locale::from(langue.as_str());
 
 1. **AC-1 (#2224, #2231)** : dans les quatre langues, la fiche d'une écriture n'a plus de texte français en dur parmi les six relevés ; la ligne des sommes dit « Total » en allemand, non « Betrag ».
 2. **AC-2 (#1848)** : les deux fenêtres retiennent le focus, se ferment par Échap, la croix, un clic à côté ou *Annuler*, et par aucun moyen pendant l'envoi.
-3. **AC-3 (#2134)** : une société non lue se dit sur les deux pages, avec *Réessayer* ; la liste reste affichée. Modifier un compte dans cet état ne change pas sa devise.
+3. **AC-3 (#2134)** : une société non lue se dit sur les deux pages et sur la fiche d'une écriture, avec *Réessayer* ; la liste ou la fiche reste affichée. En modification, le champ de date suit la borne de la fiche, *Réessayer* pendant la saisie compris. Modifier un compte dans cet état ne change pas sa devise.
 4. **AC-4 (#1213)** : les espaces avant et après un montant sont ignorées ; une espace au milieu est refusée, et le message le dit dans les quatre langues. L'éclatement bancaire suit la même règle, au code comme au manuel.
 5. **AC-5 (#2227)** : un prix unitaire à fraction de centime s'affiche avec ses quatre décimales.
 6. **AC-6 (#859)** : le PDF d'un avoir est dans la langue du client, à défaut celle des documents de la société. Aucun montant du PDF ne change.
@@ -231,7 +231,7 @@ let locale = kesh_i18n::Locale::from(langue.as_str());
 
 - Le PDF d'un avoir est dans la langue du client, à défaut celle des documents de la société, et non plus dans celle de l'installation. Un avoir déjà émis se retélécharge lui aussi dans cette langue ; aucun montant ne change (#859).
 - Un montant collé avec une espace avant ou après est accepté dans une écriture, dans l'éclatement d'une transaction bancaire et au prix unitaire d'une facture client ; une espace entre les chiffres reste refusée, et le message le dit (#1213).
-- Les écritures et le plan comptable disent quand les réglages de la société n'ont pas pu être lus, au lieu de cacher le verrou des livres ou les champs de devise (#2134).
+- La liste des écritures, la fiche d'une écriture et le plan comptable disent quand les réglages de la société n'ont pas pu être lus, au lieu de cacher le verrou des livres ou les champs de devise (#2134).
 - Les fenêtres *Contre-passer* et *Supprimer* d'une écriture se ferment avec Échap et gardent le clavier (#1848).
 - Le détail d'un avoir montre un prix unitaire à fraction de centime avec ses quatre décimales (#2227).
 - La fiche d'une écriture est entièrement traduite (#2224, #2231).
@@ -316,3 +316,4 @@ Opus 5.6 (`claude-opus-5-6`), mode « écrire d'abord ».
 | 2026-12-28 | Opus 5.6 | Validation, passe 2 (ciblée sur la remédiation de la passe 1) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 4 LOW, validation terminée. Les quatre reportés à l'étape 0 du développement, relus au code : L1 (le prix unitaire d'une facture client suit la règle ; le relevé des appelants y ajoute le montant en devise des soldes de départ), L2 (montage du refus d'un avoir), L3 (quand paraît le message de l'éclatement), L4 (témoin du clic à côté, nommé dans l'AC-2). |
 | 2026-12-28 | Opus 5.6 | Développement, mode « écrire d'abord » : sept issues écrites, tests, textes et manuel compris. Rien n'est compilé ni exécuté ; rouges, verts, gates et recette visuelle à venir. |
 | 2026-12-28 | Opus 5.6 | Revue de code, passe 1 (complète) : 0 CRITICAL, 1 HIGH, 1 MEDIUM, 2 LOW, tous remédiés, sans compiler : H1 (le dialogue des justificatifs, perdu par le commit de #1848, est rétabli ; ce commit recomparé à la base, aucune autre perte), M1 (`theme-couleurs.spec.ts` vise la fenêtre), L1 (la société non lue se dit aussi sur la fiche d'une écriture), L2 (doublon retiré). |
+| 2026-12-28 | Opus 5.6 | Revue de code, passe 2 (ciblée) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 2 LOW, remédiés sans compiler : L1 (*Modifier* relit la société par la lecture de la page, seule source ; un échec se dit et garde la borne déjà lue, *Réessayer* met à jour la saisie ouverte), L2 (AC-3 et note de version nomment la fiche d'une écriture). |
