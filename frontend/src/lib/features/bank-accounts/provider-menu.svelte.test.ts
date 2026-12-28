@@ -41,11 +41,8 @@ describe('providerMenu (#1888)', () => {
 	});
 
 	it('lue : les non archivés, clos compris ; la lecture demande les clos, sans les archivés', async () => {
-		listBankAccountsMock.mockResolvedValue([
-			compte(null),
-			compte('wise', { closedOn: '2020-06-30' }),
-			compte('paypal', { archived: true }),
-		]);
+		// Le serveur écarte lui-même les archivés (premier argument) : la simulation n'en rend pas.
+		listBankAccountsMock.mockResolvedValue([compte(null), compte('wise', { closedOn: '2020-06-30' })]);
 		await providerMenu.load();
 		expect(listBankAccountsMock).toHaveBeenCalledWith(false, true);
 		expect(visibles()).toEqual(['wise']);
