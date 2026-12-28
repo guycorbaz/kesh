@@ -166,7 +166,7 @@ function clearSettleNotice() {
 | Créer un avoir | oui | **perdu** ; la fenêtre se rouvre |
 | Annuler le rapprochement | oui | **perdu** ; la fenêtre se rouvre |
 
-Les six dernières lignes restent telles quelles : leur état est cohérent et la fenêtre se rouvre. Pour *Supprimer*, *Dévalider* et *Refiger*, un test de la Story 101-4 fixe même la fermeture par Échap pendant l'envoi.
+Les six dernières lignes restent telles quelles : leur état est cohérent et la fenêtre se rouvre. Pour *Supprimer*, *Dévalider* et *Refiger*, un test de la Story 101-4 fixe même la fermeture par Échap pendant l'envoi. Les trois refus perdus (*Refiger le document*, *Créer un avoir*, *Annuler le rapprochement*) restent hors de la story : l'orchestrateur les ouvre en issue.
 
 **Hors de cette page, liste seulement** (dialogues avec un envoi, sans les trois propriétés, relevés par `grep`, non éprouvés) : `VatReturnFileDialog` (la garde de `surFermeture` suit le patron de #2276 : la bibliothèque a déjà fermé), `VatReturnDeleteDialog`, `GroupSettlementModal`, `AttachPieceDialog`, et les fenêtres des pages contacts, produits, plan comptable, utilisateurs, exercices, facture fournisseur, liste des factures, modèles d'e-mail. `DeletePieceDialog` et `OriginalPdfDialog` se retiennent par leur liaison, sans défaut.
 
