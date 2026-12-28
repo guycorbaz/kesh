@@ -18,7 +18,7 @@ Un programme accède à Kesh par son API HTTP, avec une **clé d'API** (PAT, *Pe
 - **L'API est celle de l'interface web.** Un programme appelle les mêmes routes `/api/v1/*`. Seule l'authentification change : un en-tête `Authorization` au lieu du cookie de session. Quelques opérations restent fermées aux clés (§ 4).
 - **Une clé ouvre une seule société** (*company*). Kesh limite chaque requête aux données de cette société. Vous n'avez aucun identifiant de société à transmettre.
 - **Une clé agit au nom de son créateur**, avec son rôle du moment, relu à chaque requête. Si le rôle change, l'effet est immédiat.
-- **Le journal d'audit nomme la clé**. L'entrée porte `actor_type = api_key`, le numéro de la clé et le créateur comme utilisateur. Des entrées anciennes ne portent que le créateur.
+- **Le journal d'audit nomme la clé.** L'entrée porte `actor_type = api_key`, le numéro de la clé et le créateur comme utilisateur. Des entrées anciennes ne portent que le créateur.
 - **Le compte analytique s'appelle `project` dans l'API** : route `/api/v1/projects`, champs `projectId` et `defaultProjectId`, codes `PROJECT_ARCHIVED` et `PROJECT_NOT_FOUND`. Dans le lot de réconciliation, le texte `failed[].details.message` d'un refus `PROJECT_ARCHIVED` est un libellé interne en français : fiez-vous au code.
 
 ---
@@ -103,7 +103,7 @@ Pour arrêter une clé, cliquez sur *Révoquer* sur sa ligne, puis confirmez.
 | `read` | `GET`, `HEAD`, `OPTIONS` |
 | `read-write` | toutes |
 
-Un appel que le rôle du créateur n'autorise pas reçoit `403 FORBIDDEN`, même avec une clé `read-write`. Sur une route d'administration, le code est `403 API_KEY_ADMIN_FORBIDDEN` pour toute clé. Choisissez la portée la plus étroite (§ 8).
+Un appel que le rôle du créateur n'autorise pas reçoit `403 FORBIDDEN`, même avec une clé `read-write`. Les routes d'administration ont leur propre refus (§ 4). Choisissez la portée la plus étroite (§ 8).
 
 Une clé `read` ne modifie pas vos livres, mais certaines lectures laissent une trace. Kesh inscrit au journal d'audit chaque rapport lu ou exporté. Le premier téléchargement du PDF d'une facture fige ce PDF. Le téléchargement du fichier d'un lot de paiement fige ce fichier et ferme l'annulation ordinaire du lot.
 
@@ -111,9 +111,9 @@ Une clé `read` ne modifie pas vos livres, mais certaines lectures laissent une 
 
 Certaines opérations refusent **toute** clé, même une clé `read-write` créée par un Administrateur. Une clé volée ne peut donc ni créer un compte administrateur, ni créer d'autres clés : la révoquer suffit. Ces opérations se font dans l'interface web, sauf le changement de mot de passe (ci-dessous).
 
-Les routes des tableaux s'entendent sous `/api/v1`. Une clé `read` qui tente une écriture est arrêtée avant, en `403 API_KEY_READ_ONLY`. Les notes de version disent quand chaque route a été fermée.
+Les routes des tableaux s'entendent sous `/api/v1`. Une clé `read` qui tente une écriture est arrêtée avant, en `403 API_KEY_READ_ONLY`. Les notes de version signalent les routes ouvertes aux clés qui leur ont été fermées ensuite.
 
-**L'administration** : toutes les routes réservées au rôle Administrateur.
+**L'administration** : toute route réservée au rôle Administrateur répond `403 API_KEY_ADMIN_FORBIDDEN`.
 
 | Domaine | Routes fermées |
 |---------|----------------|
@@ -151,7 +151,7 @@ Dans ce tableau, hors `/users` et `/admin`, la lecture reste ouverte aux clés :
 - `API_KEY_MANAGEMENT_FORBIDDEN` parle de « gestion de clés » pour des raisons historiques. Sur le journal d'audit, il veut dire qu'aucune clé n'y a accès.
 - L'export de souveraineté contient tout le journal d'audit, d'où sa fermeture. Les téléchargements PayPal et Stripe emploient des identifiants que l'Administrateur a confiés au serveur.
 - Si le créateur de la clé est devenu Consultation, ces routes répondent `403 FORBIDDEN`. Seule exception : `/auth/password` et `/auth/activity`, ouvertes à tous les rôles, gardent leur code.
-- Aucune clé ne change le compte analytique d'une facture ni les attributs d'une écriture dans une période close, même la clé d'un Administrateur. Le code finit par `_CLOSED_PERIOD_ADMIN_ONLY` (§ 10).
+- Dans une période close, aucune clé ne change le compte analytique d'une facture, ni le libellé ou le compte analytique d'une écriture. Cela vaut aussi pour la clé d'un Administrateur. Le code finit par `_CLOSED_PERIOD_ADMIN_ONLY` (§ 10).
 - Sur `POST /accounts/vat-defaults`, un corps JSON illisible rend `400 VALIDATION_ERROR` avant le refus de la clé.
 
 ### Changer de mot de passe avec une session
@@ -164,7 +164,7 @@ Kesh contrôle dans cet ordre :
 
 | Réponse | Cause | Que faire |
 |---------|-------|-----------|
-| `400 VALIDATION_ERROR` | le nouveau mot de passe est vide ou trop court | choisissez-en un plus long ; le message donne le minimum |
+| `400 VALIDATION_ERROR` | le nouveau mot de passe est vide ou trop court | choisissez-en un autre ; le message dit ce qui manque |
 | `401 INVALID_CREDENTIALS` | le mot de passe courant est faux, même si le compte est désactivé | corrigez le mot de passe courant |
 | `401 UNAUTHENTICATED` | le compte est désactivé | demandez à l'Administrateur de le réactiver |
 | `401 UNAUTHENTICATED` | le mot de passe a été changé ou réinitialisé entre-temps | recommencez avec le mot de passe en vigueur |
@@ -306,7 +306,7 @@ console.log(cree.id);
 
 Pour relier un agent IA, préférez le serveur MCP de Kesh (*Model Context Protocol*), servi sur `/mcp`. Il est désactivé par défaut. Il a ses propres clés `kesh_mcp_…` et des portées fines, et il journalise chaque appel. Une clé à validation requise ne laisse rien partir sans l'accord d'un Administrateur. Le manuel d'administration le décrit, chapitre *Le serveur MCP*.
 
-Une fois activé, `/mcp` refuse une clé d'API en `401`. Le corps est une erreur JSON-RPC `-32001` (« Non authentifié. »), avec `"id": null` : Kesh n'a pas lu la requête.
+Une fois activé, et pour une adresse admise, `/mcp` refuse une clé d'API en `401`. Le corps est une erreur JSON-RPC `-32001` (« Non authentifié. »), avec `"id": null` : Kesh n'a pas lu la requête.
 
 Un agent qui sait appeler une API HTTP peut aussi employer une clé d'API. Il lit alors tout ce que la clé ouvre, sans validation avant envoi ni journal des appels. Donnez-lui une clé `read`.
 

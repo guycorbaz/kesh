@@ -63,3 +63,4 @@ phrases a été mesurée par un script jetable, aucune au-dessus de 25 mots.
 
 - 2026-12-28 : parties 1 à 6 réécrites, gardes groupées vertes (125 sur 125, dont `textes_coherents` 82, `configuration_transmise` 35, `mcp_matrice_manuel` 2) ; `lexique_sondes` (`kesh-db`, ne lit pas ce guide), gate complet et E2E non joués ; revue à lancer.
 - 2026-12-28 : revue P1 (Sonnet, 0/0/5/6) remédiée : M1 à M5, L1 à L3, L5 et L6 ; L4 va à la 77-27. Gardes de texte vertes (125 sur 125) ; passe suivante à lancer.
+- 2026-12-28 : revue P2 ciblée (Opus, 0/0/1/5) remédiée, texte seul : M1 (guide et `securite.tex`), L1 à L5. `textes_coherents` à rejouer sur cette tête, résultat non connu au commit ; passe suivante à lancer.
