@@ -204,7 +204,7 @@ function span(tr: Element): number {
 async function renderEntry(e: JournalEntryDetailResponse) {
 	getJournalEntryMock.mockResolvedValue(e);
 	const r = render(Page);
-	await waitFor(() => expect(screen.getByText(`Écriture n°${e.entryNumber}`)).toBeTruthy());
+	await waitFor(() => expect(screen.getByText(`Écriture n° ${e.entryNumber}`)).toBeTruthy());
 	return r;
 }
 
@@ -542,7 +542,7 @@ async function navigateToEntry5() {
 		entry({ id: 5, entryNumber: 10, description: 'Loyer' })
 	);
 	pageState.params.id = '5';
-	await waitFor(() => expect(screen.getByText('Écriture n°10')).toBeTruthy());
+	await waitFor(() => expect(screen.getByText('Écriture n° 10')).toBeTruthy());
 	await new Promise((resolve) => setTimeout(resolve, 0));
 }
 
@@ -596,7 +596,7 @@ describe('fiche d’écriture — revue de code P1 de la 29-1b', () => {
 		await waitFor(() => expect(screen.getByTestId('delete-entry-confirm')).toBeTruthy());
 		getJournalEntryMock.mockResolvedValue(entry());
 		pageState.params.id = '7';
-		await waitFor(() => expect(screen.getByText('Écriture n°12')).toBeTruthy());
+		await waitFor(() => expect(screen.getByText('Écriture n° 12')).toBeTruthy());
 		await new Promise((resolve) => setTimeout(resolve, 0));
 		expect(screen.queryByTestId('delete-entry-confirm')).toBeNull();
 		expect(screen.queryByRole('dialog')).toBeNull();
@@ -726,7 +726,7 @@ describe('fiche d’écriture — le document de la facture fournisseur (30-2c, 
 			entry({ id: 5, entryNumber: 10, sourceDocument: { ...DOC, supplierInvoiceId: 45 } })
 		);
 		pageState.params.id = '5';
-		await waitFor(() => expect(screen.getByText('Écriture n°10')).toBeTruthy());
+		await waitFor(() => expect(screen.getByText('Écriture n° 10')).toBeTruthy());
 		expect(screen.queryByTestId('document-preview')).toBeNull();
 		vi.restoreAllMocks();
 	});
@@ -882,7 +882,7 @@ describe('fiche d’écriture — la ligne surlignée à l’arrivée (56-5, AC-
 		getJournalEntryMock.mockResolvedValue(entry({ id: 5, entryNumber: 3 }));
 		pageState.params.id = '5';
 		pageState.url = new URL('http://localhost/journal-entries/5');
-		await waitFor(() => expect(screen.getByText('Écriture n°3')).toBeTruthy());
+		await waitFor(() => expect(screen.getByText('Écriture n° 3')).toBeTruthy());
 		// Le cadre suivant ne vient jamais : seul le premier rendu est observé.
 		vi.stubGlobal('requestAnimationFrame', () => 0);
 		vi.stubGlobal('cancelAnimationFrame', () => undefined);
@@ -1041,7 +1041,7 @@ describe('fiche d’écriture — toujours la vue (56-5, AC-7, R-3)', () => {
 		getJournalEntryMock.mockResolvedValue(entry({ id: 5, entryNumber: 3 }));
 		pageState.params.id = '5';
 		pageState.url = new URL('http://localhost/journal-entries/5');
-		await waitFor(() => expect(screen.getByText('Écriture n°3')).toBeTruthy());
+		await waitFor(() => expect(screen.getByText('Écriture n° 3')).toBeTruthy());
 		// Mutation : `editing` non remis à faux → le formulaire de l'écriture 5, rouge.
 		expect(screen.getByTestId('edit-entry')).toBeTruthy();
 		expect(screen.getByTestId('journal-entry-line-account-1')).toBeTruthy();
@@ -1061,7 +1061,7 @@ describe('fiche d’écriture — toujours la vue (56-5, AC-7, R-3)', () => {
 		getJournalEntryMock.mockResolvedValue(entry({ id: 5, entryNumber: 3 }));
 		pageState.params.id = '5';
 		pageState.url = new URL('http://localhost/journal-entries/5');
-		await waitFor(() => expect(screen.getByText('Écriture n°3')).toBeTruthy());
+		await waitFor(() => expect(screen.getByText('Écriture n° 3')).toBeTruthy());
 		resoudre([]);
 		await new Promise((r) => setTimeout(r, 10));
 		// Mutation : `editing = true` posé sans contrôle à la reprise → le formulaire de l'écriture 5, rouge.
@@ -1469,7 +1469,7 @@ describe('fiche d’écriture — « Modifier les attributs » (82-2b, AC-1)', (
 		expect(await screen.findByTestId('line-attributes-dialog')).toBeTruthy();
 		getJournalEntryMock.mockResolvedValue({ ...verrouillee(), id: 8, entryNumber: 13 });
 		pageState.params.id = '8';
-		await waitFor(() => expect(screen.getByText('Écriture n°13')).toBeTruthy());
+		await waitFor(() => expect(screen.getByText('Écriture n° 13')).toBeTruthy());
 		expect(screen.queryByTestId('line-attributes-dialog')).toBeNull();
 	});
 
@@ -1928,5 +1928,41 @@ describe('fiche d’écriture — libellés traduits (114-6, #1778)', () => {
 		// `journal-entries-col-total` vaut « Betrag » en de-CH : elle ne convient pas à la ligne des sommes.
 		expect(keysAsked.has('journal-entries-col-total')).toBe(false);
 		expect(screen.queryByTestId('journal-entry-fields')).toBeNull();
+	});
+
+	// #2231 — le titre, dans la page et dans l'onglet, et les deux refus de lecture.
+	it('titre de la fiche et de l’onglet, à la lecture comme en modification : la clé, et le numéro sans séparateur', async () => {
+		const { fetchCompanyCurrent } = await import('$lib/features/settings/settings.api');
+		const { getInvoiceSettings } = await import('$lib/features/invoices/invoices.api');
+		vi.mocked(fetchCompanyCurrent).mockResolvedValue({ company: { booksLockedThrough: null } } as never);
+		vi.mocked(getInvoiceSettings).mockResolvedValue({ defaultVatRecoverableAccountId: null } as never);
+		keysAsked.clear();
+		await renderEntry(entry({ entryNumber: 12345 }));
+		expect(keysAsked.has('journal-entry-detail-title')).toBe(true);
+		expect(screen.getByRole('heading', { level: 1 }).textContent?.trim()).toBe('Écriture n° 12345');
+		await waitFor(() => expect(document.title).toBe('Écriture n° 12345 — Kesh'));
+		await fireEvent.click(screen.getByTestId('edit-entry'));
+		await waitFor(() => expect(screen.queryByTestId('edit-entry')).toBeNull());
+		expect(screen.getByRole('heading', { level: 1 }).textContent?.trim()).toBe('Écriture n° 12345');
+	});
+
+	it('identifiant invalide : la phrase et le titre demandent leur clé, rien n’est lu', async () => {
+		keysAsked.clear();
+		getJournalEntryMock.mockClear();
+		pageState.params.id = 'abc';
+		render(Page);
+		await waitFor(() => expect(screen.getByText("Identifiant d'écriture invalide")).toBeTruthy());
+		expect(keysAsked.has('journal-entry-detail-invalid-id')).toBe(true);
+		expect(keysAsked.has('journal-entry-detail-title-unknown')).toBe(true);
+		expect(document.title).toBe('Écriture — Kesh');
+		expect(getJournalEntryMock).not.toHaveBeenCalled();
+	});
+
+	it('lecture en échec sans message du serveur : la phrase demande sa clé', async () => {
+		keysAsked.clear();
+		getJournalEntryMock.mockRejectedValue(new Error('réseau'));
+		render(Page);
+		await waitFor(() => expect(screen.getByText("Erreur de chargement de l'écriture")).toBeTruthy());
+		expect(keysAsked.has('journal-entry-detail-load-error')).toBe(true);
 	});
 });
