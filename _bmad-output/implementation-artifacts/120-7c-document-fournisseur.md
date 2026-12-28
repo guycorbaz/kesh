@@ -1,6 +1,6 @@
 # Story 120-7c : le document d'une facture fournisseur (lot de 3 bugs, dont une perte de fichier)
 
-Status: draft
+Status: in-progress
 
 *Fiche rédigée le 2026-12-28 (Opus 5.6), équivalent de `bmad-create-story` sans interaction, code lu à `35b3704f0` (branche `epic/120-bugs`). Fichier d'epic : `_bmad-output/planning-artifacts/epic-120-bugs-vague-2.md`. Rien n'a été compilé ni exécuté à la rédaction : aucun test n'a été vu rouge. Release visée : v0.32.0 (provisoire). Ni migration, ni route, ni champ, ni code d'erreur neuf, ni calcul de TVA. Un comportement d'API change (§ 1) : ⚠️ aux Notes de version.*
 
@@ -65,8 +65,8 @@ Replis à changer avec les catalogues : `A/errors.rs:8532`, `F/imported-supplier
 **Guide de l'API** (`docs/api-external.md:2646` et `:2695`) : `410` aussi quand le fichier ne correspond plus à son empreinte ; « ⚠️ *depuis la v0.32.0* ; `200` auparavant ».
 
 **Manuel** (les PDF se régénèrent à la release) :
-- `M/utilisateur/factures-fournisseurs-et-paiements.tex:1204-1205` et `:1378` : « Si le fichier d'un document manque ou n'est plus celui d'origine, Kesh ne l'affiche pas et le dit ; un administrateur peut le recopier depuis une sauvegarde. » À écrire une fois, puis renvoyer.
-- `M/administration/sauvegarde-et-restauration.tex:994` : reprendre le nouveau message.
+- `M/utilisateur/factures-fournisseurs-et-paiements.tex:1204-1205` et `:1378` : « Si le fichier d'un document manque ou n'est plus celui d'origine, Kesh ne l'affiche pas et le dit ; un administrateur peut le recopier depuis une sauvegarde. » À écrire une fois, puis renvoyer. À côté, une phrase pour qui a encore l'original : « Vous avez encore l'original : détachez le document de sa facture s'il y est joint, retirez-le de la liste, puis redéposez l'original ; sans ces gestes, le fichier redéposé est un doublon. »
+- `M/administration/sauvegarde-et-restauration.tex:871` et `:994` : reprendre le nouveau message ; de même le commentaire de `F/admin-restore/admin-restore.api.ts:25`.
 - Même fichier, après `:41`, une phrase **à part**, car `:41` ne parle que des PDF de factures : « Le document d'une facture fournisseur dont le fichier manque ou est altéré n'est pas servi non plus (`410 SOURCE_DOCUMENT_GONE`) ; il ne se refige pas : recopier son fichier depuis une sauvegarde dans le dossier des documents. »
 
 ## § 2 — #2283, suite : la réactivation efface la seule copie saine
@@ -85,7 +85,7 @@ document_storage::restore_document(
 
 Elle ne touche pas une copie intacte, écrit une copie absente et remplace une copie altérée, de façon atomique. Les octets sont les bons par construction : c'est leur empreinte qui a trouvé la ligne.
 - `Written` ou `Replaced` : `sync_documents_dir_ou_journalise`, puis un `tracing::warn!` avec l'identifiant du document.
-- Erreur : `dispose_failed(…, ERR_FILE_READ_ERROR, None)`, comme pour un archivage manqué. Le document reste écarté et le fichier va dans `failed/` : rien n'est perdu.
+- Erreur : `tracing::error!` avec l'identifiant du document et la cause, puis `dispose_failed(…, ERR_FILE_READ_ERROR, None)`, comme pour un archivage manqué. Le document reste écarté et le fichier va dans `failed/` : rien n'est perdu.
 
 **Ne pas employer `store_document`** : il nomme le fichier d'après l'extension reçue. Un `.jpeg` redéposé en `.jpg` laisserait le document sur son fichier altéré.
 
@@ -94,10 +94,12 @@ Un document **non écarté** n'est pas concerné : le doublon part dans `failed/
 **Test rouge** (`inbox_import_e2e.rs`, sur le montage d'`import_duplicate_scoped_and_reactivates_discarded`, `:1279`) :
 - écarter, **altérer** le fichier archivé, redéposer l'original : document réactivé, et le fichier archivé a de nouveau les octets d'origine. Aujourd'hui, il reste altéré et l'original est effacé.
 - même cas, fichier archivé **supprimé**, et redépôt sous l'autre extension (`.jpeg` puis `.jpg`) : le fichier renaît sous le `storage_path` de la ligne.
-- écriture impossible, provoquée sans jouer sur les droits (un dossier non vide à la place du fichier archivé) : `failed[]`, document toujours écarté, original présent dans `failed/`.
+- écriture impossible, provoquée sans jouer sur les droits (un dossier non vide à la place du fichier archivé) : `failed[]` en `FILE_READ_ERROR`, document toujours écarté, **octets du fichier de `failed/` égaux à l'original**, et **aucune trace `imported_supplier_invoice.reactivated`**.
 - témoin : copie intacte, comportement inchangé.
 
-**Manuel** (`M/utilisateur/factures-fournisseurs-et-paiements.tex:1212-1215`, qui décrit le redépôt) : « Redéposer un document écarté le remet à traiter ; si son fichier manquait ou était altéré, Kesh le rétablit. »
+**Manuel** (`M/utilisateur/factures-fournisseurs-et-paiements.tex:1212-1215`, qui décrit le redépôt) : « Redéposer un document écarté le remet à traiter ; si son fichier manquait ou était altéré, Kesh le rétablit. Si Kesh n'a pas pu le rétablir, le fichier est dans `failed/` : ne le supprimez pas, redéposez-le une fois le dossier des documents réparé. »
+
+**Guide de l'API** (`docs/api-external.md`, `failed[]` de l'import et `POST …/discard`) : redéposer un document écarté rétablit son fichier ; si c'est impossible, `FILE_READ_ERROR` et le document reste écarté.
 
 ## § 3 — #2285 : deux aperçus du même document sur la page d'une écriture
 
@@ -215,7 +217,7 @@ La TVA ne se touche pas pendant que le contributeur y travaille (consigne du Pro
 
 ## Angles morts assumés
 
-- § 1 : redéposer le fichier d'un document **non écarté** ne le répare pas : c'est un doublon, rangé dans `failed/`. Un administrateur recopie le fichier depuis une sauvegarde.
+- § 1 : redéposer le fichier d'un document **non écarté** ne le répare pas : c'est un doublon, rangé dans `failed/`. Un administrateur recopie le fichier depuis une sauvegarde ; sans sauvegarde, un Comptable détache au besoin le document, le retire de la liste et redépose l'original (§ 2). Le manuel le dit.
 - § 2 : la réparation n'est pas dans la trace d'audit, mais au journal du serveur ; les octets sont ceux que la ligne déclare.
 
 ## Questions au Project Lead
@@ -229,3 +231,4 @@ Aucune.
 ## Change Log
 
 - 2026-12-28 : fiche ouverte par la remédiation de la passe 1 de la 120-7a (Sonnet, 0/1/3/8), avec #2283, #2285 et #2317. M2 : second test rouge du § 4. L3 : `staged_document`. L4 : § 2, neuf. L5, L6 : texte du `410` et phrase à part au manuel. L7 : deux messages de plus au § 4 ; le troisième, sur une pièce de TVA, est sorti le même jour (« Hors périmètre »). Écarts avec la commande d'origine : § 1 sans code d'erreur neuf (`SOURCE_DOCUMENT_GONE` existe) et sans cas « ancien document sans empreinte » (colonne `NOT NULL` depuis l'origine). **Le § 2 et les deux messages ajoutés n'ont encore été relus par aucune passe.**
+- 2026-12-28 : validation P2 (Sonnet, contexte frais), 0/0/0/5, validation terminée ; elle a relu le § 2 et les messages ajoutés. Étape 0 du développement : les cinq LOW sont reportés. L1 : refus de réparation journalisé, et phrase du manuel sur `failed/`. L2 : réparation sans sauvegarde d'un document non écarté, au manuel et à l'angle mort. L3 : deux citations de l'ancien message ajoutées au § 1. L4 : le § 2 a sa phrase au guide de l'API. L5 : deux attendus de plus au test d'échec.
