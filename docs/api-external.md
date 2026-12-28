@@ -151,12 +151,16 @@ Dans ce tableau, hors `/users` et `/admin`, la lecture reste ouverte aux clés :
 - `API_KEY_MANAGEMENT_FORBIDDEN` parle de « gestion de clés » pour des raisons historiques. Sur le journal d'audit, il veut dire qu'aucune clé n'y a accès.
 - L'export de souveraineté contient tout le journal d'audit, d'où sa fermeture. Les téléchargements PayPal et Stripe emploient des identifiants que l'Administrateur a confiés au serveur.
 - Si le créateur de la clé est devenu Consultation, ces routes répondent `403 FORBIDDEN`. Seule exception : `/auth/password` et `/auth/activity`, ouvertes à tous les rôles, gardent leur code.
-- Aucune clé ne confirme un geste dans une période close, même celle d'un Administrateur : le code finit par `_CLOSED_PERIOD_ADMIN_ONLY` (§ 10).
+- Aucune clé ne change le compte analytique d'une facture ni les attributs d'une écriture dans une période close, même la clé d'un Administrateur. Le code finit par `_CLOSED_PERIOD_ADMIN_ONLY` (§ 10).
 - Sur `POST /accounts/vat-defaults`, un corps JSON illisible rend `400 VALIDATION_ERROR` avant le refus de la clé.
 
 ### Changer de mot de passe avec une session
 
-`PUT /auth/password` demande une session, ouverte par `POST /auth/login`, jamais une clé. L'interface web n'a pas d'écran pour ce geste : elle propose seulement de réinitialiser le mot de passe. Le changement se fait d'un bloc : nouveau mot de passe, entrée au journal d'audit, fermeture de toutes les sessions, session neuve. Si une étape échoue, rien n'a changé. Kesh contrôle dans cet ordre :
+`PUT /auth/password` demande une session, ouverte par `POST /auth/login`, jamais une clé. L'interface web n'a pas d'écran pour ce geste : elle propose seulement de réinitialiser le mot de passe.
+
+Le changement se fait d'un bloc : nouveau mot de passe, entrée au journal d'audit, fermeture de toutes les sessions, session neuve. Si une étape échoue, rien n'a changé.
+
+Kesh contrôle dans cet ordre :
 
 | Réponse | Cause | Que faire |
 |---------|-------|-----------|
