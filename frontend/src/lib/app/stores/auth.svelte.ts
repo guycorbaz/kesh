@@ -108,8 +108,9 @@ let _restoreHoldUntil: number | null = null;
 /**
  * Story 120-5b (#903) — la fermeture pour inactivité est en cours dans cet onglet
  * (non réactif). Posé par `session-idle` dès le début de la fermeture ; levé par
- * `sessionIdle.start()`, et par `login()`, puisqu'une session « rester connecté »
- * ne démarre pas `sessionIdle`. **`clearSession()` ne le lève pas** : la course
+ * `sessionIdle.start()`, et, puisqu'une session « rester connecté » ne démarre pas
+ * `sessionIdle`, par `login()` et par `hydrate()` quand `/me` rend une telle session.
+ * Jamais à la réception d'`auth-change` : une déconnexion émet le même message. **`clearSession()` ne le lève pas** : la course
  * reviendrait entre l'effacement et le chargement de la page de connexion. Tant
  * qu'il est posé, le client d'API ne renouvelle rien et n'annonce pas une session
  * expirée (`api-client.ts`, `sharedRefresh`, `doRefresh`, `refreshTokens`).
@@ -450,6 +451,10 @@ export const authState = {
 					// Story 2067b (#2073) — la marque relue au rechargement et à
 					// chaque diffusion `auth-change` d'un autre onglet.
 					_rememberDevice = body.rememberDevice === true;
+					// Story 120-5b (#903) — un onglet qui se ferme suit une session
+					// ordinaire : celle-ci est donc une autre, ouverte ailleurs.
+					// `sessionIdle` ne démarre pas pour elle et ne lèverait pas le drapeau.
+					if (body.rememberDevice === true) _idleClosing = false;
 				}
 			} else if (res.status === 401) {
 				// CR Pass 3 ECH3-M1 — reset state si /me retourne 401 : couvre le
