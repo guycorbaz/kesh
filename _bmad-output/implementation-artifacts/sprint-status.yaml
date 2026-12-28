@@ -2098,7 +2098,7 @@ development_status:
   120-6b-montants-a-droite: in-progress
   120-7a-noms-et-documents: in-progress
   120-7b-imports-et-petites-dettes: in-progress
-  120-7c-document-fournisseur: backlog
+  120-7c-document-fournisseur: in-progress
   120-8-tests-et-dette-devises: in-progress
   120-9-tests-et-documentation-prestataires: in-progress
   epic-120-retrospective: optional
