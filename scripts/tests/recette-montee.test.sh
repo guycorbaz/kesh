@@ -371,7 +371,12 @@ case "${1:-}" in
     [ "${MUTOOL_AVERTISSEMENT:-non}" != oui ] || echo "warning: repairing PDF document" >&2
     case "$fmt" in
       txt)
-        if [ "${RENDU_VIDE:-non}" = oui ]; then echo "texte sans numero"; else cat "$f"; fi
+        # Story 120-6b (S23c) : les mêmes mots dans un autre ordre, au seul rendu du binaire neuf.
+        reordonne=non
+        case "$f" in */apres-*) reordonne=${TEXTE_REORDONNE:-non} ;; esac
+        if [ "${RENDU_VIDE:-non}" = oui ]; then echo "texte sans numero"
+        elif [ "$reordonne" = oui ]; then tr -s '[:space:]' '\n' < "$f" | tac
+        else cat "$f"; fi
         # Revue P2 (E-P2-3) : un texte rendu qui diffère, numéro gardé.
         case "$f" in */apres-*) [ "${TEXTE_ECART:-non}" != oui ] || echo "ligne de plus" ;; esac ;;
       pnm)
@@ -385,6 +390,12 @@ case "${1:-}" in
         # Revue P3 (E-P3-1) : la seule page 2 de F4 diffère au rendu.
         if [ "${RENDU_ECART_P2:-non}" = oui ] && [ "$page" = 2 ] && /usr/bin/grep -q 'invoices/4/' "$f"; then
           case "$f" in */apres-*) echo "pixel different en page 2" ;; esac
+        fi
+        # Story 120-6b (S23a) : F4 diffère en tête de trame ; le bulletin (les 9 229 320 derniers
+        # octets) est le même des deux côtés.
+        if [ "${RENDU_ECART_HAUT:-non}" = oui ] && /usr/bin/grep -q 'invoices/4/' "$f"; then
+          case "$f" in */apres-*) echo "pixel different en haut" ;; esac
+          head -c 9229320 /dev/zero
         fi ;;
       *) exit 2 ;;
     esac
@@ -938,6 +949,13 @@ scenario "S6e mutool signale une réparation (avertissement autre que l'ICC)" 16
 scenario "S6f texte rendu différent, numéro gardé" 16 "texte rendu différent" TEXTE_ECART=oui -- "${BASE_ARGS[@]}"
 scenario "S6g une page de plus au rendu" 16 "page(s) en référence" PAGES_RENDU=2 -- "${BASE_ARGS[@]}"
 scenario "S6h deux pages, la page 2 diffère au rendu" 16 "F4 : page 2, trame différente" PAGES=2 RENDU_ECART_P2=oui -- "${BASE_ARGS[@]}"
+echo "  S23 : --rendus-changes déclare un changement de dessin (Story 120-6b, #1423) ; témoins sans l'option : S6, S17a"
+scenario "S23a haut de la page de F4 différent, bulletin égal" 0 "rendus : CHANGEMENT DÉCLARÉ (F4 p. 1)" RENDU_ECART_HAUT=oui -- "${BASE_ARGS[@]}" --rendus-changes
+scenario "S23b texte différent malgré l'option" 16 "texte rendu différent" TEXTE_ECART=oui -- "${BASE_ARGS[@]}" --rendus-changes
+scenario "S23c mêmes mots, autre ordre, avec l'option" 0 "" TEXTE_REORDONNE=oui -- "${BASE_ARGS[@]}" --rendus-changes
+scenario "S23c mêmes mots, autre ordre, sans l'option" 16 "texte rendu différent" TEXTE_REORDONNE=oui -- "${BASE_ARGS[@]}"
+scenario "S23d bulletin de F4 différent malgré l'option" 16 "bulletin de versement différent" RENDU_ECART=oui -- "${BASE_ARGS[@]}" --rendus-changes
+scenario "S23e aucun écart, avec l'option" 0 "rendus : CHANGEMENT DÉCLARÉ (aucune page)" -- "${BASE_ARGS[@]}" --rendus-changes
 scenario "S7a texte sans le numéro de la pièce" 16 "0 paire(s)" RENDU_VIDE=oui -- "${BASE_ARGS[@]}"
 scenario "S7a' zéro page" 16 "0 paire(s)" PAGES=0 -- "${BASE_ARGS[@]}"
 scenario "S7b un 200 qui n'est pas un PDF" 11 "pas un PDF" PDF_PAS_PDF=oui -- "${BASE_ARGS[@]}"
