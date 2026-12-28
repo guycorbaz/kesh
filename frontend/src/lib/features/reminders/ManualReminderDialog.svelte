@@ -175,7 +175,8 @@
 				id="{uid}-level"
 				data-testid="manual-reminder-level"
 				bind:value={level}
-				class="h-9 rounded-md border border-border bg-background px-2 text-sm"
+				disabled={submitting}
+				class="h-9 rounded-md border border-border bg-background px-2 text-sm disabled:opacity-50"
 			>
 				{#each levelOptions as n (n)}
 					<option value={n}>{i18nMsg('reminders-level-name', 'Rappel { $level }', { level: n })}</option>
@@ -195,6 +196,7 @@
 					inputmode="decimal"
 					class={feeError ? 'w-32 border-destructive' : 'w-32'}
 					bind:value={fee}
+					disabled={submitting}
 					aria-invalid={!!feeError}
 					data-testid="manual-reminder-fee"
 				/>
@@ -215,7 +217,13 @@
 			<label class="mb-1 block text-xs text-text-muted" for="{uid}-date">
 				{i18nMsg('reminders-manual-date-label', "Date d'envoi")}
 			</label>
-			<Input id="{uid}-date" type="date" bind:value={sentAt} max={todayIso()} />
+			<Input
+				id="{uid}-date"
+				type="date"
+				bind:value={sentAt}
+				max={todayIso()}
+				disabled={submitting}
+			/>
 		</div>
 
 		<div class="mt-3">
@@ -225,8 +233,9 @@
 			<textarea
 				id="{uid}-note"
 				bind:value={note}
+				disabled={submitting}
 				rows="2"
-				class="w-full rounded-md border border-border bg-background px-2 py-1 text-sm"
+				class="w-full rounded-md border border-border bg-background px-2 py-1 text-sm disabled:opacity-50"
 			></textarea>
 		</div>
 
