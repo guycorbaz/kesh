@@ -56,7 +56,13 @@
 </script>
 
 <Dialog.Root {open} {onOpenChange}>
-	<Dialog.Content>
+	<!-- Story 120-3 (#2276) : pendant l'envoi, ni Échap, ni un clic au dehors, ni la croix ne
+	     ferment : un échec se lit dans cette fenêtre. `onOpenChange` ne peut pas la retenir. -->
+	<Dialog.Content
+		escapeKeydownBehavior={submitting ? 'ignore' : 'close'}
+		interactOutsideBehavior={submitting ? 'ignore' : 'close'}
+		showCloseButton={!submitting}
+	>
 		<Dialog.Header>
 			<Dialog.Title>
 				{i18nMsg('reminders-pause-title', 'Suspendre les rappels')} — {invoiceLabel}
@@ -77,6 +83,7 @@
 				id="{uid}-note"
 				data-testid="dunning-pause-note"
 				bind:value={note}
+				disabled={submitting}
 				rows="2"
 				maxlength={PAUSE_NOTE_MAX}
 				class="w-full rounded-md border border-border bg-background px-2 py-1 text-sm"

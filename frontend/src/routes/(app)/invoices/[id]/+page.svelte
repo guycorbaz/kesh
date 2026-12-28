@@ -2976,8 +2976,8 @@
 	<DunningPauseDialog
 		open={pauseOpen}
 		onOpenChange={(o) => {
-			// Anti-double-submit (patron SendEmailDialog) : la modale n'est pas
-			// fermable (ESC/X/clic-extérieur) pendant la suspension en vol.
+			// Pendant l'envoi, c'est la modale qui se retient elle-même (120-3, #2276). Cette
+			// garde n'est qu'une ceinture : la bibliothèque a déjà fermé quand elle l'appelle.
 			if (!o && pauseSubmitting) return;
 			pauseOpen = o;
 			if (!o) pauseError = '';
