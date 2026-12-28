@@ -985,7 +985,7 @@ invoice-pdf-mention-excluded = Von der Steuer ausgenommene Leistung (Art. 21 MWS
 
 invoice-pdf-error-invoice-not-validated = Die Rechnung muss validiert sein, bevor ein PDF erzeugt werden kann.
 error-invoice-cancelled = Die Rechnung ist durch eine Gutschrift storniert: Ihr PDF kann nicht erstellt werden, und es wurde kein Dokument festgeschrieben.
-error-invoice-pdf-gone = Das ausgestellte PDF dieser Rechnung ist nicht auffindbar: Die Datei { $sha256 }.pdf fehlt im Dokumentenverzeichnis (KESH_DOCUMENTS_DIR). Stellen Sie sie aus der Sicherung dieses Verzeichnisses wieder her; andernfalls kann ein Administrator die Rechnung neu festschreiben.
+error-invoice-pdf-gone = Das ausgestellte PDF dieser Rechnung ist nicht auffindbar: Die Datei { $sha256 }.pdf fehlt im Dokumentenverzeichnis (KESH_DOCUMENTS_DIR). Ein Administrator kann sie aus der Sicherung dieses Verzeichnisses wiederherstellen; andernfalls kann er die Rechnung neu festschreiben.
 error-invoice-pdf-gone-cancelled = Das ausgestellte PDF dieser stornierten Rechnung ist nicht auffindbar: Die Datei { $sha256 }.pdf fehlt im Dokumentenverzeichnis (KESH_DOCUMENTS_DIR). Nur ihre Wiederherstellung aus der Sicherung dieses Verzeichnisses behebt das.
 error-invoice-changed = Die Rechnung wurde während der Erstellung ihres PDF geändert. Versuchen Sie es erneut.
 error-invoice-pdf-present = Das ausgestellte PDF dieser Rechnung ist vorhanden: Es gibt nichts neu festzuschreiben.
@@ -7716,7 +7716,7 @@ reconciliation-failed-invoice-changed-group = Die Rechnung wurde während der Ve
 
 # Story 41-4a (#235) — les pièces jointes à une écriture.
 error-journal-entry-document-not-found = Dieser Beleg existiert nicht oder nicht mehr.
-error-journal-entry-document-gone = Die Datei dieses Belegs fehlt im Dokumentenordner oder wurde verändert: Hängen Sie dieselbe Datei erneut an eine Buchung an oder stellen Sie die vollständige Sicherung wieder her.
+error-journal-entry-document-gone = Die Datei dieses Belegs fehlt im Dokumentenordner oder wurde verändert: Ein Buchhalter oder ein Administrator kann dieselbe Datei erneut an eine Buchung anhängen; ein Administrator kann sie auch aus einer Sicherung zurückkopieren.
 error-journal-entry-document-frozen-attach-account = Das Konto { $account } ist bis { $through } vollständig gesperrt: An eine Buchung mit diesem Konto oder an ihre Rechnung kann kein Beleg angehängt werden. Ein Administrator kann die Sperre aufheben.
 error-journal-entry-document-frozen-delete-fiscal-year = Das Geschäftsjahr «{ $name }» ist abgeschlossen: Dieser Beleg kann weder gelöscht noch ersetzt werden. Um das zu ermöglichen, muss ein Administrator zuerst die abgeschlossenen Geschäftsjahre bis zu diesem Geschäftsjahr wieder öffnen, beginnend mit dem neuesten.
 error-journal-entry-document-frozen-delete-later-fiscal-year = Das spätere Geschäftsjahr «{ $name }» ist abgeschlossen: Dieser Beleg kann weder gelöscht noch ersetzt werden. Um das zu ermöglichen, muss ein Administrator zuerst die späteren abgeschlossenen Geschäftsjahre wieder öffnen, beginnend mit dem neuesten.
@@ -7736,11 +7736,11 @@ audit-log-action-journal-entry-document-attached = Beleg einer Buchung zugeordne
 audit-log-action-journal-entry-document-deleted = Buchungsbeleg gelöscht
 
 # Story 115-1 (#1609) — le PDF d'origine d'une facture
-error-invoice-pdf-gone-original = Das Original-PDF dieser Rechnung ist nicht auffindbar: Die Datei { $sha256 }.pdf fehlt im Dokumentenverzeichnis (KESH_DOCUMENTS_DIR). Stellen Sie sie aus der Sicherung wieder her oder hängen Sie dieselbe Datei erneut an (einen Entwurf zuerst validieren).
+error-invoice-pdf-gone-original = Das Original-PDF dieser Rechnung ist nicht auffindbar: Die Datei { $sha256 }.pdf fehlt im Dokumentenverzeichnis (KESH_DOCUMENTS_DIR). Ein Administrator kann sie aus der Sicherung wiederherstellen; ein Buchhalter oder ein Administrator kann auch dieselbe Datei erneut anhängen (ein Entwurf wird zuerst validiert).
 error-invoice-original-pdf-invalid = Diese Datei ist kein PDF: Wählen Sie das Original-PDF der Rechnung.
 error-invoice-original-pdf-emailed = Kesh hat diese Rechnung bereits per E-Mail gesendet: Das gesendete PDF bleibt das PDF der Rechnung. Hängen Sie ein anderes Dokument an die Buchung der Rechnung an.
 error-invoice-original-pdf-different = Diese Rechnung hat bereits ein anderes PDF. Um es zu ersetzen, verlangen Sie das ausdrücklich. Hängen Sie ein anderes Dokument an die Buchung der Rechnung an.
-error-invoice-original-pdf-missing = Diese Rechnung wurde ausserhalb von Kesh ausgestellt: Kesh erzeugt ihr PDF nicht. Hängen Sie ihr das Original-PDF an oder stellen Sie es aus der Sicherung wieder her, falls es verschwunden ist.
+error-invoice-original-pdf-missing = Diese Rechnung wurde ausserhalb von Kesh ausgestellt: Kesh erzeugt ihr PDF nicht. Ein Buchhalter oder ein Administrator kann ihr Original-PDF anhängen; ist es verschwunden, kann ein Administrator es auch aus der Sicherung wiederherstellen.
 # Story 115-3b (#1609) — la facture émise ailleurs, créée par l'API.
 error-invoice-external-form = Das Objekt «external» ist fehlerhaft: { $detail }.
 error-invoice-external-number = Die «Rechnungsnummer» einer anderswo ausgestellten Rechnung hat 1 bis 64 Zeichen, keine Steuerzeichen und keine unsichtbaren Zeichen; ihre Ziffern werden mit 0 bis 9 geschrieben.

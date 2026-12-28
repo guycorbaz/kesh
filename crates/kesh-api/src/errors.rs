@@ -329,7 +329,7 @@ impl MotifPdfDisparu {
             Self::Refigeable => (
                 "error-invoice-pdf-gone",
                 format!(
-                    "Le PDF émis de cette facture est introuvable : le fichier {sha256}.pdf manque dans le répertoire des documents (KESH_DOCUMENTS_DIR). Restaurez-le depuis la sauvegarde de ce répertoire ; à défaut, un administrateur peut refiger la facture."
+                    "Le PDF émis de cette facture est introuvable : le fichier {sha256}.pdf manque dans le répertoire des documents (KESH_DOCUMENTS_DIR). Un administrateur peut le restaurer depuis la sauvegarde de ce répertoire ; à défaut, il peut refiger la facture."
                 ),
             ),
             Self::Annulee => (
@@ -341,7 +341,7 @@ impl MotifPdfDisparu {
             Self::Original => (
                 "error-invoice-pdf-gone-original",
                 format!(
-                    "Le PDF d’origine de cette facture est introuvable : le fichier {sha256}.pdf manque dans le répertoire des documents (KESH_DOCUMENTS_DIR). Restaurez-le depuis la sauvegarde, ou joignez de nouveau le même fichier (un brouillon se valide d’abord)."
+                    "Le PDF d’origine de cette facture est introuvable : le fichier {sha256}.pdf manque dans le répertoire des documents (KESH_DOCUMENTS_DIR). Un administrateur peut le restaurer depuis la sauvegarde ; un comptable ou un administrateur peut aussi joindre de nouveau le même fichier (un brouillon se valide d’abord)."
                 ),
             ),
         };
@@ -5737,7 +5737,7 @@ impl IntoResponse for AppError {
                 "INVOICE_ORIGINAL_PDF_MISSING",
                 &t(
                     "error-invoice-original-pdf-missing",
-                    "Cette facture a été émise hors de Kesh : Kesh ne produit pas son PDF. Joignez-lui son PDF d’origine, ou restaurez-le depuis la sauvegarde s’il a disparu.",
+                    "Cette facture a été émise hors de Kesh : Kesh ne produit pas son PDF. Un comptable ou un administrateur peut lui joindre son PDF d’origine ; s’il a disparu, un administrateur peut aussi le restaurer depuis la sauvegarde.",
                 ),
             ),
             // Story 115-3b (#1609) — une facture émise ailleurs.
@@ -7108,7 +7108,7 @@ impl IntoResponse for AppError {
                 "JOURNAL_ENTRY_DOCUMENT_GONE",
                 t(
                     "error-journal-entry-document-gone",
-                    "Le fichier de cette pièce est absent ou altéré dans le dossier des documents : joignez de nouveau le même fichier à une écriture, ou restaurez la sauvegarde complète.",
+                    "Le fichier de cette pièce est absent ou altéré dans le dossier des documents : un comptable ou un administrateur peut joindre de nouveau le même fichier à une écriture ; un administrateur peut aussi le recopier depuis une sauvegarde.",
                 ),
                 serde_json::json!({ "documentId": document_id }),
             ),

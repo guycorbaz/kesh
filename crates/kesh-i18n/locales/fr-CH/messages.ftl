@@ -1051,7 +1051,7 @@ invoice-pdf-mention-excluded = Prestation exclue du champ de l'impôt (art. 21 L
 # Messages d'erreur PDF (6 clés — codes applicatifs + causes détaillées)
 invoice-pdf-error-invoice-not-validated = La facture doit être validée avant de pouvoir être générée en PDF.
 error-invoice-cancelled = La facture est annulée par un avoir : son PDF ne peut pas être produit, et aucun document n'a été figé.
-error-invoice-pdf-gone = Le PDF émis de cette facture est introuvable : le fichier { $sha256 }.pdf manque dans le répertoire des documents (KESH_DOCUMENTS_DIR). Restaurez-le depuis la sauvegarde de ce répertoire ; à défaut, un administrateur peut refiger la facture.
+error-invoice-pdf-gone = Le PDF émis de cette facture est introuvable : le fichier { $sha256 }.pdf manque dans le répertoire des documents (KESH_DOCUMENTS_DIR). Un administrateur peut le restaurer depuis la sauvegarde de ce répertoire ; à défaut, il peut refiger la facture.
 error-invoice-pdf-gone-cancelled = Le PDF émis de cette facture annulée est introuvable : le fichier { $sha256 }.pdf manque dans le répertoire des documents (KESH_DOCUMENTS_DIR). Seule sa restauration depuis la sauvegarde de ce répertoire le répare.
 error-invoice-changed = La facture a été modifiée pendant la préparation de son PDF. Réessayez.
 error-invoice-pdf-present = Le PDF émis de cette facture est présent : il n'y a rien à refiger.
@@ -7821,7 +7821,7 @@ reconciliation-failed-invoice-changed-group = La facture a été modifiée penda
 
 # Story 41-4a (#235) — les pièces jointes à une écriture.
 error-journal-entry-document-not-found = Cette pièce n’existe pas ou n’existe plus.
-error-journal-entry-document-gone = Le fichier de cette pièce est absent ou altéré dans le dossier des documents : joignez de nouveau le même fichier à une écriture, ou restaurez la sauvegarde complète.
+error-journal-entry-document-gone = Le fichier de cette pièce est absent ou altéré dans le dossier des documents : un comptable ou un administrateur peut joindre de nouveau le même fichier à une écriture ; un administrateur peut aussi le recopier depuis une sauvegarde.
 error-journal-entry-document-frozen-attach-account = Le compte { $account } est gelé complètement jusqu’au { $through } : aucune pièce ne se joint à une écriture qui le porte, ni à sa facture. Un administrateur peut lever le gel.
 error-journal-entry-document-frozen-delete-fiscal-year = « { $name } » est clôturé : cette pièce ne s’efface plus, ni ne se remplace. Pour le permettre, un administrateur rouvre d’abord les exercices clôturés jusqu’à celui-ci, en commençant par le plus récent.
 error-journal-entry-document-frozen-delete-later-fiscal-year = « { $name } », exercice postérieur, est clôturé : cette pièce ne s’efface plus, ni ne se remplace. Pour le permettre, un administrateur rouvre d’abord les exercices postérieurs clôturés, en commençant par le plus récent.
@@ -7841,11 +7841,11 @@ audit-log-action-journal-entry-document-attached = Pièce rattachée à une écr
 audit-log-action-journal-entry-document-deleted = Pièce d’écriture effacée
 
 # Story 115-1 (#1609) — le PDF d'origine d'une facture
-error-invoice-pdf-gone-original = Le PDF d’origine de cette facture est introuvable : le fichier { $sha256 }.pdf manque dans le répertoire des documents (KESH_DOCUMENTS_DIR). Restaurez-le depuis la sauvegarde, ou joignez de nouveau le même fichier (un brouillon se valide d’abord).
+error-invoice-pdf-gone-original = Le PDF d’origine de cette facture est introuvable : le fichier { $sha256 }.pdf manque dans le répertoire des documents (KESH_DOCUMENTS_DIR). Un administrateur peut le restaurer depuis la sauvegarde ; un comptable ou un administrateur peut aussi joindre de nouveau le même fichier (un brouillon se valide d’abord).
 error-invoice-original-pdf-invalid = Ce fichier n’est pas un PDF : choisissez le PDF d’origine de la facture.
 error-invoice-original-pdf-emailed = Kesh a déjà envoyé cette facture par e-mail : le PDF envoyé reste celui de la facture. Un autre document se joint à l’écriture de la facture.
 error-invoice-original-pdf-different = Cette facture a déjà un autre PDF. Pour le remplacer, demandez-le expressément. Un autre document se joint à l’écriture de la facture.
-error-invoice-original-pdf-missing = Cette facture a été émise hors de Kesh : Kesh ne produit pas son PDF. Joignez-lui son PDF d’origine, ou restaurez-le depuis la sauvegarde s’il a disparu.
+error-invoice-original-pdf-missing = Cette facture a été émise hors de Kesh : Kesh ne produit pas son PDF. Un comptable ou un administrateur peut lui joindre son PDF d’origine ; s’il a disparu, un administrateur peut aussi le restaurer depuis la sauvegarde.
 # Story 115-3b (#1609) — la facture émise ailleurs, créée par l'API.
 error-invoice-external-form = L’objet « external » est mal formé : { $detail }.
 error-invoice-external-number = Le « Numéro de la facture » d’une facture émise ailleurs compte de 1 à 64 caractères, sans caractère de contrôle ni caractère invisible ; ses chiffres s’écrivent de 0 à 9.
