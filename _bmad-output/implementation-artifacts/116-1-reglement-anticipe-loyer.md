@@ -7,7 +7,7 @@ la section « Epic 116 » de l'epic 80, les fiches 80-5a et 80-5b, le code relu 
 et 87 lue à `0eb6caf20`. Elle suppose la 80-5a fusionnée.*
 
 Epic : `_bmad-output/planning-artifacts/epic-116-reglement-loyers.md`. Issue : **#223**. Commits : `refs #223`, aucun
-mot-clé de fermeture. Release visée : **v0.31.0** (numéro provisoire). Branche :
+mot-clé de fermeture. Release visée : **v0.33.0** (numéro provisoire ; v0.31.0 à la rédaction). Branche :
 `story/116-1-reglement-anticipe-loyer`, partie de la branche de l'epic. **Une migration**,
 `<horodatage>_rent_early_settlement.sql`, non breaking. Dépend de : 80-5a, et de la reprise de `main` après la 0.30.0
 (Epics 86 et 87, TVA). Bloque : 116-2a, 116-2b.
@@ -18,7 +18,9 @@ mot-clé de fermeture. Release visée : **v0.31.0** (numéro provisoire). Branch
 - **D2** — Toute autre facture garde la tolérance d'un jour ; une facture de décompte (`statement`) aussi.
 - **D3** — L'écriture du règlement garde la **date du paiement**. Kesh ne la déplace pas, et ne passe aucune écriture
   transitoire (Q1, tranchée le 2026-12-26) ; le manuel l'explique.
-- **D4** — Repli de TVA : un loyer imposable garde la tolérance d'un jour, jusqu'à la réponse du contributeur.
+- **D4** — Un loyer imposable garde la tolérance d'un jour. Repli à la rédaction, **règle définitive** depuis la réponse
+  du contributeur (relevée au T0, 2026-12-28) : l'avance d'un mois reste réservée aux loyers sans taxe, jugés sur le code
+  de la ligne et non sur le montant.
 
 ## Story
 
@@ -300,7 +302,9 @@ README, les brochures et les fiches techniques, sans occurrence.
 ## Questions
 
 - **Q1 (Project Lead)** — Tranchée le 2026-12-26 : pas d'écriture transitoire automatique.
-- **Contributeur de la TVA** (ouvertes) — Les trois questions du fichier d'epic. Repli : AC-2.
+- **Contributeur de la TVA** — Répondu, `epic-charges-projet.md` (commit `3d2d2f266`) : « **Loyer payé avant la date de sa
+  facture** : l'avance d'un mois reste réservée aux loyers sans taxe, jugés sur le code de la ligne et non sur le montant. »
+  AC-2 devient la règle, sans changement de code.
 
 ## Notes de version
 
