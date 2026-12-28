@@ -52,6 +52,12 @@ describe('les refus', () => {
 		expect(refus('NEUF', '  ')).toBe('Refusée (NEUF)');
 		expect(refus('toString')).toBe('Refusée (toString)');
 	});
+	it('un statut TVA à confirmer : se valide depuis la facture, non « quand même »', () => {
+		const texte = refus('VAT_STATUS_TO_CONFIRM', 'Vous pouvez valider quand même.');
+		expect(texte).toMatch(/ouvrez la facture et validez-la depuis sa fiche/);
+		expect(texte).not.toContain('quand même');
+		expect(lieuDeCorrection('VAT_STATUS_TO_CONFIRM')).toBe('invoice');
+	});
 	it('nomme l’année TVA', () => {
 		expect(refus('LEASE_VAT_YEAR_NOT_SET', null, { year: 2027 })).toContain('L’année TVA 2027 ');
 	});

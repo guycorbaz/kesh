@@ -8334,6 +8334,7 @@ leases-code-vat-code-not-registered = Ce code impose la TVA, mais la société n
 leases-code-vat-code-not-valid-for-method = Ce code TVA n’est pas admis par la méthode de décompte de l’année, ou il lui manque une activité.
 leases-code-vat-rate-missing-at-date = Aucun taux de TVA n’est actif à cette date pour ce code.
 leases-code-vat-code-required = Une ligne n’a pas de code TVA : ouvrez le brouillon et choisissez-en un.
+leases-code-vat-status-to-confirm = Le statut TVA de cette facture est à confirmer, et la validation du mois ne le confirme pas : ouvrez la facture et validez-la depuis sa fiche. Ces factures se valident une à une.
 leases-code-invoice-not-found = Cette facture n’existe plus.
 leases-code-invoice-not-from-lease = Cette facture n’est pas une facture de loyer : validez-la depuis sa fiche.
 leases-code-invoice-set-aside = Une autre facture du même locataire porte peut-être déjà ce loyer : contrôlez-la, puis validez ce brouillon depuis sa facture s’il est dû.

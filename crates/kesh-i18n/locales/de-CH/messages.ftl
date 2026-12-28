@@ -8229,6 +8229,7 @@ leases-code-vat-code-not-registered = Dieser Code belastet MWST, aber die Gesell
 leases-code-vat-code-not-valid-for-method = Dieser MWST-Code ist für die Abrechnungsmethode des Jahres nicht zulässig, oder ihm fehlt eine Tätigkeit.
 leases-code-vat-rate-missing-at-date = Für diesen Code ist an diesem Datum kein MWST-Satz aktiv.
 leases-code-vat-code-required = Einer Zeile fehlt der MWST-Code: Öffnen Sie den Entwurf und wählen Sie einen.
+leases-code-vat-status-to-confirm = Der MWST-Status dieser Rechnung ist zu bestätigen, und die Validierung des Monats bestätigt ihn nicht: Öffnen Sie die Rechnung und validieren Sie sie dort. Solche Rechnungen werden einzeln validiert.
 leases-code-invoice-not-found = Diese Rechnung existiert nicht mehr.
 leases-code-invoice-not-from-lease = Diese Rechnung ist keine Mietzinsrechnung: Validieren Sie sie auf ihrer Seite.
 leases-code-invoice-set-aside = Eine andere Rechnung desselben Mieters enthält diesen Mietzins vielleicht schon: Prüfen Sie sie und validieren Sie diesen Entwurf dann auf seiner Rechnung, wenn er geschuldet ist.

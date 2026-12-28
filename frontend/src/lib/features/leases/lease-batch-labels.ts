@@ -27,6 +27,8 @@ export const LEASE_BATCH_LABELS: Record<string, [string, string]> = {
 	VAT_CODE_NOT_VALID_FOR_METHOD: ['vat-code-not-valid-for-method', 'Ce code TVA n’est pas admis par la méthode de décompte de l’année, ou il lui manque une activité.'],
 	VAT_RATE_MISSING_AT_DATE: ['vat-rate-missing-at-date', 'Aucun taux de TVA n’est actif à cette date pour ce code.'],
 	VAT_CODE_REQUIRED: ['vat-code-required', 'Une ligne n’a pas de code TVA : ouvrez le brouillon et choisissez-en un.'],
+	// Le message du serveur (« vous pouvez valider quand même ») vaut pour la fiche, non pour le lot.
+	VAT_STATUS_TO_CONFIRM: ['vat-status-to-confirm', 'Le statut TVA de cette facture est à confirmer, et la validation du mois ne le confirme pas : ouvrez la facture et validez-la depuis sa fiche. Ces factures se valident une à une.'],
 	INVOICE_NOT_FOUND: ['invoice-not-found', 'Cette facture n’existe plus.'],
 	LEASE_INVOICE_NOT_FROM_LEASE: ['invoice-not-from-lease', 'Cette facture n’est pas une facture de loyer : validez-la depuis sa fiche.'],
 	LEASE_INVOICE_SET_ASIDE: ['invoice-set-aside', 'Une autre facture du même locataire porte peut-être déjà ce loyer : contrôlez-la, puis validez ce brouillon depuis sa facture s’il est dû.'],

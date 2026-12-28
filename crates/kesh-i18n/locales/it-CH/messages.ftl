@@ -8230,6 +8230,7 @@ leases-code-vat-code-not-registered = Questo codice impone l’IVA, ma la societ
 leases-code-vat-code-not-valid-for-method = Questo codice IVA non è ammesso dal metodo di rendiconto dell’anno, oppure gli manca un’attività.
 leases-code-vat-rate-missing-at-date = Nessuna aliquota IVA è attiva a questa data per questo codice.
 leases-code-vat-code-required = Una riga non ha codice IVA: aprite la bozza e sceglietene uno.
+leases-code-vat-status-to-confirm = Lo stato IVA di questa fattura va confermato, e la convalida del mese non lo conferma: aprite la fattura e convalidatela dalla sua scheda. Queste fatture si convalidano una per una.
 leases-code-invoice-not-found = Questa fattura non esiste più.
 leases-code-invoice-not-from-lease = Questa fattura non è una fattura di pigione: convalidatela dalla sua scheda.
 leases-code-invoice-set-aside = Un’altra fattura dello stesso inquilino porta forse già questa pigione: controllatela, poi convalidate questa bozza dalla sua fattura se è dovuta.

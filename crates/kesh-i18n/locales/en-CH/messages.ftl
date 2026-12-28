@@ -8235,6 +8235,7 @@ leases-code-vat-code-not-registered = This code charges VAT, but the company is 
 leases-code-vat-code-not-valid-for-method = This VAT code is not allowed by the reporting method of the year, or it has no activity.
 leases-code-vat-rate-missing-at-date = No VAT rate is active on this date for this code.
 leases-code-vat-code-required = A line has no VAT code: open the draft and choose one.
+leases-code-vat-status-to-confirm = The VAT status of this invoice must be confirmed, and the monthly validation does not confirm it: open the invoice and validate it there. Such invoices are validated one by one.
 leases-code-invoice-not-found = This invoice no longer exists.
 leases-code-invoice-not-from-lease = This invoice is not a rent invoice: validate it from its own page.
 leases-code-invoice-set-aside = Another invoice of the same tenant may already include this rent: check it, then validate this draft from its invoice if it is due.
