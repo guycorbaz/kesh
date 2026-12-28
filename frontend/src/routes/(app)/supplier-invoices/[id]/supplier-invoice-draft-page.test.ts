@@ -704,6 +704,8 @@ describe('fiche — refus d’écran périmé et lot confirmé (revue P1)', () =
 		await v.findByTestId('supplier-invoice-unvalidate-error');
 		const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
 		cancelMock.mockResolvedValue(ofStatus('cancelled'));
+		// 120-4a : un seul geste à la fois ; la relecture du refus tient encore les boutons.
+		await waitFor(() => expect((v.getByTestId('supplier-invoice-cancel') as HTMLButtonElement).disabled).toBe(false));
 		await fireEvent.click(v.getByTestId('supplier-invoice-cancel'));
 		await waitFor(() => expect(cancelMock).toHaveBeenCalled());
 		await waitFor(() => expect(v.queryByTestId('supplier-invoice-unvalidate-error')).toBeNull());
@@ -717,6 +719,8 @@ describe('fiche — refus d’écran périmé et lot confirmé (revue P1)', () =
 		await v.findByTestId('supplier-invoice-unvalidate-dialog');
 		await fireEvent.click(v.getByTestId('supplier-invoice-unvalidate-confirm'));
 		await v.findByTestId('supplier-invoice-unvalidate-error');
+		// 120-4a : un seul geste à la fois ; la relecture du refus tient encore les boutons.
+		await waitFor(() => expect((v.getByTestId('supplier-invoice-pay-submit') as HTMLButtonElement).disabled).toBe(false));
 		await fireEvent.click(v.getByTestId('supplier-invoice-pay-submit'));
 		await waitFor(() => expect(v.queryByTestId('supplier-invoice-unvalidate-error')).toBeNull());
 	});

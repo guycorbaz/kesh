@@ -4087,7 +4087,7 @@ describe('ReconciliationProposals — un échec garde la liste (120-6a, #2279)',
 	beforeEach(() => vi.clearAllMocks());
 	afterEach(() => cleanup());
 
-	const coches = (view: ReturnType<typeof render>) =>
+	const coches = (view: { getAllByTestId: (id: string) => HTMLElement[] }) =>
 		(view.getAllByTestId('tx-checkbox') as HTMLInputElement[]).map((c) => c.checked);
 
 	it.each([

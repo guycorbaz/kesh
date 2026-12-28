@@ -57,6 +57,10 @@ const EXEMPTIONS: Record<string, [number, string]> = {
 		7,
 		'lecture typée des `details` du refus, isolée à l’emploi ; `entry.entryNumber`, une écriture',
 	],
+	'routes/(app)/supplier-invoices/import/+page.svelte': [
+		3,
+		'deux conditions sur `movedTo`, et `movedOf` qui le lit : la page isole ce qu’elle montre',
+	],
 	'routes/(app)/reconciliation/wise/+page.svelte': [1, 'condition `{f.archive ? …}`, rien ne s’affiche'],
 };
 
