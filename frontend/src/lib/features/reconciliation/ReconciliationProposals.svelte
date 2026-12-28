@@ -107,6 +107,8 @@
 	import AlreadyBookedConfirmDialog from './AlreadyBookedConfirmDialog.svelte';
 	import GapTreatmentPanel from './GapTreatmentPanel.svelte';
 	import { TriangleAlert } from '@lucide/svelte';
+	import { Button } from '$lib/components/ui/button';
+	import { Notice } from '$lib/components/ui/notice';
 	import { StatusBadge } from '$lib/components/ui/status-badge';
 	import { amountChangedText, formatUnits, reasonWithoutFinalPeriod } from './group-settlement';
 	import {
@@ -198,7 +200,14 @@
 	let selected = $state<Set<number>>(new Set());
 	let loading = $state(false);
 	let busy = $state(false);
+	/** L'erreur de la LECTURE : elle tient la place de la liste, avec *Réessayer*. */
 	let errorMsg = $state<string | null>(null);
+	/**
+	 * Story 120-6a (#2279) — l'erreur d'un GESTE (*Accepter*, *Rejeter*) : elle se lit au-dessus de la
+	 * liste, qui reste avec sa sélection et ses traitements d'écart. Effacée au départ d'un geste et de
+	 * toute relecture.
+	 */
+	let gestureError = $state<string | null>(null);
 	let failed = $state<FailedProposal[]>([]);
 	// Story 15-5c (AC3) — transactions du lot, relevées avant le `load()` qui
 	// suit : un refus doit pouvoir nommer une transaction sortie de la liste.
@@ -316,6 +325,9 @@
 		const myGen = ++loadGen;
 		loading = true;
 		errorMsg = null;
+		// Story 120-6a — écriture SANS lecture, comme `pendingGesture` : lue ici, `gestureError`
+		// deviendrait une dépendance de l'`$effect`, et chaque échec d'un geste relirait la liste.
+		gestureError = null;
 		try {
 			// `limit` est lu ici, avant le premier `await` : l'`$effect` qui appelle `load()` le
 			// suit, si bien que changer `limit` recharge la liste.
@@ -744,7 +756,7 @@
 	async function onAccept() {
 		if (selected.size === 0 || selectionHasUnmatched || selectionUntreatedGaps > 0) return;
 		busy = true;
-		errorMsg = null;
+		gestureError = null;
 		clearBatchReport();
 		snapshotSelected();
 		try {
@@ -827,7 +839,7 @@
 			}
 			await load();
 		} catch (e) {
-			errorMsg = errorMessageOf(e);
+			gestureError = errorMessageOf(e);
 		} finally {
 			// Story 48-14 (revue P2, P2-1) : pas de relecture différée ici — elle effacerait le bilan,
 			// les refus ou l'erreur du lot qui vient de finir. Un règlement abouti pendant le lot, avant
@@ -841,7 +853,7 @@
 	async function onReject() {
 		if (selected.size === 0) return;
 		busy = true;
-		errorMsg = null;
+		gestureError = null;
 		clearBatchReport();
 		snapshotSelected();
 		try {
@@ -851,7 +863,7 @@
 			failed = r.failed;
 			await load();
 		} catch (e) {
-			errorMsg = errorMessageOf(e);
+			gestureError = errorMessageOf(e);
 		} finally {
 			// Story 48-14 (revue P2, P2-1) : voir `onAccept`.
 			busy = false;
@@ -882,12 +894,30 @@
 	{/each}
 	<!-- Story 82-5b (AC-4) — les avertissements de TVA des règles acceptées du dernier lot. -->
 	<VatAcceptWarnings warnings={acceptedWarnings} testId="reconciliation" />
+	{#if gestureError}
+		<!-- Story 120-6a (#2279) : hors des branches de la liste, qui reste affichée dessous. -->
+		<div class="mb-4">
+			<Notice tone="erreur" data-testid="reconciliation-gesture-error">{gestureError}</Notice>
+		</div>
+	{/if}
 	{#if loading}
 		<p class="text-text-muted" data-testid="reconciliation-loading">
 			{i18nMsg('reconciliation-labels-loading', 'Chargement des propositions…')}
 		</p>
 	{:else if errorMsg}
-		<p class="text-red-700" data-testid="reconciliation-error">{errorMsg}</p>
+		<Notice tone="erreur" data-testid="reconciliation-error">
+			{errorMsg}
+			{#snippet action()}
+				<Button
+					variant="outline"
+					size="sm"
+					data-testid="reconciliation-proposals-retry"
+					onclick={() => void load()}
+				>
+					{i18nMsg('reconciliation-retry', 'Réessayer')}
+				</Button>
+			{/snippet}
+		</Notice>
 	{:else if proposals.length === 0}
 		<p class="text-text-muted" data-testid="reconciliation-empty">
 			{i18nMsg(

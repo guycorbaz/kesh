@@ -45,6 +45,8 @@ const EMPLOIS: Record<string, number> = {
 	'routes/(app)/supplier-invoices/import/+page.svelte': 1,
 	// Story 105-5 (#2125, #2128, #2126) : l'import a deux avis (comptes, imports précédents).
 	'routes/(app)/reconciliation/+page.svelte': 1,
+	// Story 120-6a (#2279) : la lecture en échec, et le geste (*Accepter*, *Rejeter*) en échec.
+	'lib/features/reconciliation/ReconciliationProposals.svelte': 2,
 	'routes/(app)/bank-import/+page.svelte': 2,
 	'routes/(app)/settings/+page.svelte': 1,
 	// Story 87-3b : le panneau de transition TVA — refus du geste (gardé jusqu'à fermeture), lecture en
