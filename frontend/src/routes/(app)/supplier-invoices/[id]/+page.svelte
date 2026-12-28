@@ -53,6 +53,7 @@
 	import type { BankAccountSummary } from '$lib/features/bank-accounts/bank-accounts.api';
 	import { bankAccountOptionLabel } from '$lib/features/bank-accounts/format';
 	import { fetchAccounts } from '$lib/features/accounts/accounts.api';
+	import AccountLink from '$lib/features/reports/AccountLink.svelte';
 	import {
 		withoutForeignCurrency,
 		type AccountResponse,
@@ -198,6 +199,14 @@
 
 	let bankAccounts = $state<BankAccountSummary[]>([]);
 	let accounts = $state<AccountResponse[]>([]);
+	/** #1649 — tous les comptes, archivés compris : les libellés des comptes de charge des lignes. */
+	let tousLesComptes = $state<AccountResponse[]>([]);
+
+	/** « numéro — nom » du compte d'une ligne ; `#id` s'il n'est pas trouvé. */
+	function libelleDuCompte(accountId: number): string {
+		const a = tousLesComptes.find((x) => x.id === accountId);
+		return a ? `${a.number} — ${a.name}` : `#${accountId}`;
+	}
 	/** Story 15-6b : tous les comptes bancaires liés ont été écartés (liés au compte créanciers). */
 	let noEligibleBankAccount = $state(false);
 	let projects = $state<ProjectResponse[]>([]);
@@ -367,7 +376,7 @@
 			const [, banks, accts, projs] = await Promise.all([
 				load(),
 				listBankAccounts(),
-				fetchAccounts(),
+				fetchAccounts(true), // #1649 : archivés compris, pour les libellés des lignes
 				listProjects(true), // inclut les archivés pour résoudre le nom d'un projet tagué puis archivé
 			]);
 			// Story 15-6b (#474, AC8) — le compte créanciers n'est jamais une
@@ -375,7 +384,10 @@
 			// « payée » sans paiement. Les ids se calculent sur la liste REÇUE,
 			// avant le filtre `active && postable` ; la garde serveur reste
 			// l'autorité.
-			const payableIds = accountIdsWithRole(accts, 'Payable');
+			// #1649 : le menu du règlement écarte d'abord les archivés — la liste d'avant.
+			tousLesComptes = accts;
+			const actifs = accts.filter((a) => a.active);
+			const payableIds = accountIdsWithRole(actifs, 'Payable');
 			// Story 38-11d (AC-1) — ni un compte de prestataire (PayPal) : le serveur refuse ce
 			// paiement (409 BANK_ACCOUNT_IS_PROVIDER, 38-11b AC-3 a).
 			const linked = withoutProviders(banks).filter((b) => b.journalAccountId !== null);
@@ -385,7 +397,7 @@
 			noEligibleBankAccount = bankAccounts.length === 0 && linked.length > bankAccounts.length;
 			// Story 37-3b (AC-4) : ni compte en devise (le règlement passe en CHF).
 			accounts = withoutAccountIds(
-				withoutForeignCurrency(accts).filter((a) => a.active && a.postable), // 14-3b : compte posté
+				withoutForeignCurrency(actifs).filter((a) => a.postable), // 14-3b : compte posté
 				payableIds,
 			);
 			projects = projs;
@@ -1357,6 +1369,9 @@
 		<thead>
 			<tr class="border-b text-left text-text-muted">
 				<th scope="col" class="py-2">{i18nMsg('supplier-invoices-line-desc', 'Description')}</th>
+				<th scope="col" class="py-2"
+					>{i18nMsg('supplier-invoices-line-account-label', 'Compte de charge')}</th
+				>
 				<th scope="col" class="py-2 text-right">{i18nMsg('supplier-invoices-col-qty', 'Qté')}</th>
 				<th scope="col" class="py-2 text-right">
 					{invoice.pricesIncludeVat
@@ -1389,6 +1404,19 @@
 								})}
 							</span>
 						{/if}
+					</td>
+					<!-- #1649 — le compte de charge, lien vers son grand livre à la date de la pièce. -->
+					<td
+						class="max-w-[16rem] truncate py-2"
+						title={libelleDuCompte(line.expenseAccountId)}
+						data-testid="supplier-invoice-detail-line-account"
+					>
+						<AccountLink
+							accountId={line.expenseAccountId}
+							label={libelleDuCompte(line.expenseAccountId)}
+							entryId={invoice.purchaseJournalEntryId}
+							at={{ date: invoice.invoiceDate }}
+						/>
 					</td>
 					<!-- Story v0171 (#866) : la quantité lisible, `1.0000` → `1`. -->
 					<td class="py-2 text-right" data-testid="supplier-invoice-detail-line-quantity"
@@ -1436,7 +1464,7 @@
 		<!-- Revue P1 L3 (charte TA11) : la ligne de total en gras, montants par `Amount strong`. -->
 		<tfoot class="text-sm font-semibold">
 			<tr>
-				<td colspan={showVatColumn ? 5 : 4} class="py-2 text-right">{i18nMsg('supplier-invoices-detail-totals', 'Totaux')}</td>
+				<td colspan={showVatColumn ? 6 : 5} class="py-2 text-right">{i18nMsg('supplier-invoices-detail-totals', 'Totaux')}</td>
 				<td class="py-2 text-right" data-testid="supplier-total-net"><Amount value={formatExactAmount(totauxFiche.net)} strong /></td>
 				<td class="py-2 text-right" data-testid="supplier-total-vat"><Amount value={formatExactAmount(totauxFiche.vat)} strong /></td>
 				<td class="py-2 text-right" data-testid="supplier-total-gross"><Amount value={formatExactAmount(invoice.totalAmount)} strong /></td>
@@ -1444,9 +1472,9 @@
 			<!-- Revue P1 M5 (AC-2) : les parts seulement avec la colonne *Code* ; Story 86-4b (AC-7) : ni
 			     en TDFN, où la pièce entière va à la charge. -->
 			{#if showVatColumn && !enTdfn}
-				<!-- La colonne *Code* est rendue : huit colonnes. -->
+				<!-- La colonne *Code* est rendue : neuf colonnes. -->
 				<tr class="text-xs font-normal text-text-muted">
-					<td colspan={8} class="py-1 text-right">
+					<td colspan={9} class="py-1 text-right">
 						<span data-testid="supplier-total-deductible">
 							{i18nMsg('supplier-invoices-total-deductible', 'TVA déductible : { $amount }', {
 								amount: formatExactAmount(totauxFiche.deductibleVat),
