@@ -30,6 +30,7 @@ l'ancien texte : aucun code ne les prouve, sauf les colonnes et l'option des fra
 | R012 | Le solde d'ouverture se saisit ici pour un compte lié en CHF. En devise, passez-le par une écriture (§). | fe page des comptes bancaires ; fe `bank-accounts/provider.ts` (`providerSummaryLine`) |
 | R013 | La liste des comptes bancaires montre une ligne comme « PayPal · PayPal boutique · EUR ». | fe page des comptes bancaires ; fe `bank-accounts/provider.ts` (`providerSummaryLine`) |
 | R014 | Dès la première transaction, le prestataire, le libellé et le compte lié ne changent plus. Avant, ils se changent par Modifier. | api `bank_accounts.rs:985` (`refuse_provider_change_in_use`) |
+| R2290 | Gardez le compte lié d’un solde, même si vous supprimez tous ses relevés (ajout de la story 120-9, #1579). | api `bank_accounts.rs` (`refuse_provider_change_in_use`), `provider_accept.rs` (`already_posted_entries`) |
 | R015 | Le compte de frais et le compte de versement restent modifiables. | api `bank_accounts.rs:985` (`refuse_provider_change_in_use`) |
 | R016 | Avant de traiter une conversion entre deux devises étrangères, réglez le compte de conversion (§). | api `provider_accept.rs:1697-1787` (`FX_ACCOUNT_INVALID`) |
 | R017 | Sur un compte bancaire clos, Kesh refuse l'import et l'acceptation. Rouvrez-le d'abord (§). | api `provider_imports.rs:462` et api `provider_accept.rs:1735` (`BankAccountClosed`) |
