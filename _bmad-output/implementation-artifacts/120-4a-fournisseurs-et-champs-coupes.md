@@ -38,7 +38,7 @@ Chemins : `R` = `frontend/src/routes/(app)` ; `F` = `frontend/src/lib/features` 
 
 **Voulu.** Aucune réponse ne peut en croiser une autre sur la fiche.
 
-**Correctif** (variante simple, retenue après deux passes de revue). **Un seul geste à la fois** : tant qu'un geste qui écrit (payer, annuler le règlement, annuler, valider, repasser en brouillon, supprimer, joindre, détacher), ou la relecture qui le suit, est en vol, les boutons des autres sont désactivés et un second appel ne part pas. Une garde unique, `unSeulGeste`, libérée en `finally`. L'ouverture du document et la navigation restent libres. Les requêtes ont le délai du client API (30 s).
+**Correctif** (variante simple, retenue après deux passes de revue). **Un seul geste à la fois** : tant qu'un geste qui écrit (payer, annuler le règlement, annuler, valider, repasser en brouillon, supprimer, joindre, détacher), ou la relecture qui le suit, est en vol, les boutons des autres sont désactivés et un second appel ne part pas. Une garde unique, `unSeulGeste`, libérée en `finally`. L'ouverture du document et la navigation restent libres. Les requêtes ont le délai du client API (30 s), qui cesse à la réception des en-têtes (angle mort ci-dessous).
 
 **Tests** (`supplier-unknown-outcome-page.test.ts`) : pendant *Payer*, *Détacher*, *Joindre* et les annulations sont désactivés et ne partent pas ; après une réponse perdue, les gestes restent désactivés pendant la relecture, puis redeviennent actifs, qu'elle arrive (état relu affiché) ou échoue (« rechargez » reste).
 
@@ -196,6 +196,7 @@ Clés neuves :
 
 ## Angles morts assumés
 
+- § 1 : le délai du client API ne couvre pas la lecture du corps d'une réponse ; un corps qui ne finit pas laisse les gestes inactifs jusqu'au rechargement de la page. Sans effet sur les comptes ; une issue s'ouvre.
 - § 1 : la garde protège la fiche ouverte. Deux onglets restent indépendants, comme aujourd'hui.
 - § 2 : si seule la version change, sans le statut, le refus reste affiché et suffit.
 - § 5 : « Sans TVA » et un taux exonéré à 0,00 % s'enregistrent de la même façon. Un code TVA distingue les cas pour une société inscrite.
@@ -244,3 +245,4 @@ Claude Sonnet 5.6, mode « écrire d'abord ».
 | 2026-12-28 | Sonnet 5.6 | Développement écrit : #1018, #1019, #1649, #1214, #1765, #1340, sans compilation ni exécution. Aucune issue sortie du lot. |
 | 2026-12-28 | Sonnet 5.6 | Revue de code, passe 1 : 0/0/1 MEDIUM/3 LOW, tous remédiés, sans compilation. M1 remplace la règle du § 1 (compteur `ordre`) : rang au départ de chaque geste et relecture, une réponse n'est jetée que si une de rang supérieur est appliquée, un « rechargez » reste ; tests des séquences A et B. L1 (nom du compte à la ligne), L2 et L3 (manuel). `sitesTotal` 6694 recompté par lecture ; `listFiscalYears` simulé dans deux tests. |
 | 2026-12-28 | Sonnet 5.6 | Revue de code, passe 2 (ciblée) : 0/0/2 MEDIUM/1 LOW. M1 et M2 naissaient du correctif de la passe 1 (recyclage) : variante simple, les compteurs de rang sont retirés au profit d'un seul geste à la fois (§ 1 et AC-1 réécrits, angle mort retiré) ; L1 (phrase du manuel). Sans compilation. |
+| 2026-12-28 | Sonnet 5.6 | Revue de code, passe 3 (ciblée, Opus 5.6) : 0/0/0/4, M1 et M2 fermés. L1 (aspect désactivé de quatre boutons), L2 (angle mort : corps de réponse non borné ; le renouvellement de session l'est par la 120-5b), L3 (le sélecteur teste la garde avant sa confirmation, avec test), L4 (manuel). Sans compilation. |

@@ -910,6 +910,25 @@ describe('fiche fournisseur — un seul geste à la fois (#1018)', () => {
 		await waitFor(() => expect(bouton(v, 'attach-document-submit').disabled).toBe(false));
 	});
 
+	it('sélecteur ouvert : un clic avant le rendu ne demande aucune confirmation', async () => {
+		const paiement = retenue<SupplierInvoiceResponse>();
+		getMock.mockResolvedValue(inv());
+		payMock.mockReturnValue(paiement.promise);
+		const v = render(Page);
+		await fireEvent.click(await v.findByTestId('supplier-invoice-attach'));
+		await v.findByTestId('attach-document-submit');
+		await fireEvent.click(document.querySelectorAll('input[type="radio"]')[1]);
+		const select = v.getByTestId('pay-internal-account') as HTMLSelectElement;
+		await waitFor(() => expect(select.options.length).toBeGreaterThan(1));
+		select.value = select.options[1].value;
+		await fireEvent.change(select);
+		bouton(v, 'supplier-invoice-pay-submit').click();
+		bouton(v, 'attach-document-submit').click();
+		expect(window.confirm).not.toHaveBeenCalled();
+		expect(attachMock).not.toHaveBeenCalled();
+		paiement.resolve(inv(PAID));
+	});
+
 	for (const issue of ['échoue', 'arrive']) {
 		it(`réponse perdue : les gestes attendent la relecture, qui ${issue}`, async () => {
 			const lente = retenue<SupplierInvoiceResponse>();

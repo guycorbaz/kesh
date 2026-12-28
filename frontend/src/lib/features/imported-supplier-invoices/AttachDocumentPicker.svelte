@@ -74,7 +74,7 @@
 	async function attach(row: ImportedSupplierInvoice) {
 		// Garde du double clic : sous jsdom, un second clic est parti malgré
 		// `disabled={attaching}` (revue P1) ; la garde ne dépend pas du rendu.
-		if (attaching) return;
+		if (attaching || disabled) return;
 		attachError = '';
 		const ok = confirm(
 			i18nMsg(

@@ -352,7 +352,8 @@
 	 * #1018 — **un seul geste à la fois** : tant qu'un geste qui écrit, ou la relecture qui le
 	 * suit, est en vol, les boutons des autres sont désactivés et un second appel ne part pas.
 	 * Aucune réponse ne peut ainsi en croiser une autre. La navigation et la lecture du document
-	 * restent libres ; les requêtes ont le délai du client API, qui libère la fiche.
+	 * restent libres ; les requêtes ont le délai du client API, qui libère la fiche. Angle mort :
+	 * ce délai cesse aux en-têtes, un corps de réponse qui ne finit pas garde la fiche occupée.
 	 */
 	let gesteEnVol = $state(false);
 
@@ -1328,7 +1329,7 @@
 			/>
 		{:else}
 			<button
-				class="mb-6 inline-block rounded border px-4 py-2 text-sm text-primary"
+				class="mb-6 inline-block rounded border px-4 py-2 text-sm text-primary disabled:opacity-60"
 				data-testid="supplier-invoice-attach"
 				disabled={gesteEnVol}
 				onclick={() => (showPicker = true)}
@@ -1563,7 +1564,7 @@
 
 			<div class="flex gap-2">
 				<button
-					class="rounded bg-primary px-4 py-2 text-sm text-primary-foreground"
+					class="rounded bg-primary px-4 py-2 text-sm text-primary-foreground disabled:opacity-60"
 					data-testid="supplier-invoice-pay-submit"
 					onclick={pay}
 					disabled={gesteEnVol}
@@ -1592,7 +1593,7 @@
 			{#if invoice.settlementCancellable === true}
 				{#if canManage}
 					<button
-						class="rounded border px-4 py-2 text-sm text-destructive"
+						class="rounded border px-4 py-2 text-sm text-destructive disabled:opacity-60"
 						data-testid="supplier-invoice-settlement-cancel"
 						onclick={cancelSettlement}
 						disabled={gesteEnVol}
@@ -1641,7 +1642,7 @@
 			{#if invoice.cancellable === true}
 				{#if canManage}
 					<button
-						class="rounded border px-4 py-2 text-sm text-destructive"
+						class="rounded border px-4 py-2 text-sm text-destructive disabled:opacity-60"
 						data-testid="supplier-invoice-cancel"
 						onclick={cancel}
 						disabled={gesteEnVol}
