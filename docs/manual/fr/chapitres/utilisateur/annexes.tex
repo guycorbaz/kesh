@@ -83,6 +83,16 @@ Ce manuel décrit la dernière version de Kesh. Si votre installation est plus a
 Les chapitres réécrits ne citent aucune version : ils disent la règle d'aujourd'hui.
 L'annexe porte au plus les quinze dernières versions, et se complète au fil de la réécriture des chapitres. Pour le reste, lisez les notes de version publiées sur GitHub.
 
+\paragraph{Version 0.32.0.}
+Une écriture reçoit des pièces justificatives, jointes depuis sa page (\S\ref{sec:pieces-justificatives}).
+Une facture émise par un autre outil s'enregistre avec son numéro, ses montants et son PDF d'origine (\S\ref{sec:facture-emise-ailleurs}). Ouvrir les justificatifs d'une écriture ne fige plus une facture.
+Kesh sert le décompte de TVA au taux de la dette fiscale nette (\S\ref{sec:facturer-tdfn}, \S\ref{sec:decompte-tva-tdfn}) et, en méthode effective, selon les contre-prestations reçues (\S\ref{sec:recu-tva}). Il propose les corrections d'un changement entre contre-prestations convenues et reçues (\S\ref{sec:recu-transition}). L'\emph{Échéancier TVA} montre les échéances de l'année (\S\ref{sec:echeancier-tva}), et les acomptes du décompte annuel s'y saisissent (\S\ref{sec:acomptes-tva}).
+Avant cette version, les factures d'une année au taux de la dette fiscale nette ou en contre-prestations reçues s'écrivaient sans code TVA~: le décompte ne les compte pas, il les liste (manuel d'administration, \emph{Passer à la 0.32.0}).
+Une année au taux de la dette fiscale nette ou au taux forfaitaire, en contre-prestations convenues, écrit désormais ses pièces TVA comprise.
+Kesh prévient avant de valider une facture avec TVA quand la société n'est pas inscrite ou que l'année n'est pas réglée.
+Le nom d'un contact compte 70~caractères au plus, prénom et nom ensemble~; avant, 255. Un lot de paiement qui porte un fournisseur au nom plus long n'est pas créé, et Kesh le nomme.
+Un message de réussite laisse passer les clics~; le survoler ne retarde plus sa disparition.
+
 \paragraph{Version 0.31.0.}
 Un contact archivé se réactive (\S\ref{sec:archiver-contact}). Un numéro de facture fournisseur qui ne différait d'un autre que par des signes invisibles, un tiret typographique ou des chiffres pleine chasse est désormais refusé comme doublon. Un nom de contact fait seulement de caractères cachés est refusé. L'envoi de rappels en lot respecte le délai du niveau. Après une réponse perdue (rappel, facture par e-mail, contact, compte bancaire), Kesh le dit ou relit la liste.
 
@@ -170,10 +180,6 @@ Le titre du PDF d'un rapport par compte analytique garde en entier le nom du rap
 \paragraph{Version 0.22.0.}
 Le bouton \emph{Envoyer un e-mail d'essai} de \emph{Paramètres} vérifie la configuration de l'envoi avant le premier envoi réel. Il dit si l'e-mail a été remis au serveur d'envoi, ou pourquoi il ne l'a pas été (manuel d'administration, chapitre \emph{Premier démarrage}).
 Un compte qui porte des écritures, ou que la facturation ou un article emploie, ne reçoit plus de sous-compte (\S\ref{sec:compte-imputable}).
-
-\paragraph{Version 0.21.0.}
-Une annulation (rapprochement, règlement, paiement) contre-passe à la date de l'écriture d'origine, dans son exercice.
-Avant, l'annulation d'un rapprochement prenait la date du jour. Une telle annulation, faite après la date d'un relevé, peut laisser un écart sans cause réelle au tableau de bord (\S\ref{sec:releve-et-ecart}).
 
 \subsection{Raccourcis clavier}
 
