@@ -1364,6 +1364,193 @@ async fn import_duplicate_scoped_and_reactivates_discarded(pool: MySqlPool) {
     );
 }
 
+/// Importe `octets` sous `nom`, puis retire le document de la liste par l'API.
+/// Rend son identifiant et le chemin du fichier archivé.
+async fn importer_puis_ecarter(
+    app: &TestApp,
+    pool: &MySqlPool,
+    jwt: &str,
+    nom: &str,
+    octets: &[u8],
+) -> (i64, PathBuf) {
+    std::fs::write(app.inbox.join(nom), octets).unwrap();
+    let report = run_import(app, jwt).await;
+    let id = accepted_entry(&report, nom)["importedSupplierInvoiceId"]
+        .as_i64()
+        .unwrap();
+    let resp = app
+        .client
+        .post(app.url(&format!("/api/v1/imported-supplier-invoices/{id}/discard")))
+        .bearer_auth(jwt)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 204, "retrait de la liste");
+    let storage_path: String =
+        sqlx::query_scalar("SELECT storage_path FROM imported_supplier_invoices WHERE id = ?")
+            .bind(id)
+            .fetch_one(pool)
+            .await
+            .unwrap();
+    let archive = app.documents.join(storage_path);
+    assert_eq!(
+        std::fs::read(&archive).unwrap(),
+        octets,
+        "montage : archivé"
+    );
+    (id, archive)
+}
+
+/// Nombre de traces `imported_supplier_invoice.reactivated` d'un document.
+async fn reactivations_tracees(pool: &MySqlPool, id: i64) -> i64 {
+    sqlx::query_scalar(
+        "SELECT COUNT(*) FROM audit_log WHERE entity_type = 'imported_supplier_invoice' \
+         AND entity_id = ? AND action = 'imported_supplier_invoice.reactivated'",
+    )
+    .bind(id)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+/// Story 120-7c (#2283, § 2) — redéposer un document écarté dont la copie
+/// archivée est **altérée** la rétablit avant d'effacer le fichier déposé :
+/// jusque-là, la seule copie saine disparaissait.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn reactivation_repairs_an_altered_archived_file(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let app = spawn_app(pool.clone(), 25 * 1024 * 1024).await;
+    let original = qr_invoice_png(dec!(50.00), "Altere SA");
+    let (id, archive) = importer_puis_ecarter(&app, &pool, &ctx.jwt, "altere.png", &original).await;
+
+    std::fs::write(&archive, b"OCTETS ALTERES").unwrap();
+    std::fs::write(app.inbox.join("redepot.png"), &original).unwrap();
+    let report = run_import(&app, &ctx.jwt).await;
+
+    assert_eq!(
+        accepted_entry(&report, "redepot.png")["importedSupplierInvoiceId"],
+        json!(id)
+    );
+    assert_eq!(staging_status(&pool, id).await, "to_complete");
+    assert_eq!(
+        std::fs::read(&archive).unwrap(),
+        original,
+        "la copie archivée a de nouveau les octets d'origine"
+    );
+    assert!(inbox_files(&app).is_empty(), "le fichier déposé est effacé");
+}
+
+/// Story 120-7c (#2283, § 2) — même geste, copie archivée **absente**, et
+/// redépôt sous l'autre extension du même type (`.jpeg`, puis `.jpg`) : le
+/// fichier renaît sous le `storage_path` de la ligne, et sous lui seul.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn reactivation_rewrites_a_missing_archived_file_under_its_own_name(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let app = spawn_app(pool.clone(), 25 * 1024 * 1024).await;
+    let mut original = Vec::new();
+    image::DynamicImage::ImageLuma8(image::GrayImage::from_pixel(64, 64, image::Luma([255u8])))
+        .write_to(
+            &mut std::io::Cursor::new(&mut original),
+            image::ImageFormat::Jpeg,
+        )
+        .unwrap();
+    let (id, archive) = importer_puis_ecarter(&app, &pool, &ctx.jwt, "photo.jpeg", &original).await;
+    assert_eq!(archive.extension().unwrap(), "jpeg", "montage");
+
+    std::fs::remove_file(&archive).unwrap();
+    std::fs::write(app.inbox.join("photo.jpg"), &original).unwrap();
+    let report = run_import(&app, &ctx.jwt).await;
+
+    assert_eq!(
+        accepted_entry(&report, "photo.jpg")["importedSupplierInvoiceId"],
+        json!(id)
+    );
+    assert_eq!(staging_status(&pool, id).await, "to_complete");
+    assert_eq!(
+        std::fs::read(&archive).expect("le fichier archivé renaît sous son nom"),
+        original
+    );
+    assert_eq!(
+        std::fs::read_dir(&app.documents).unwrap().count(),
+        1,
+        "aucun second fichier sous l'autre extension"
+    );
+    assert!(inbox_files(&app).is_empty(), "le fichier déposé est effacé");
+}
+
+/// Story 120-7c (#2283, § 2) — la copie archivée ne peut pas être rétablie (un
+/// dossier non vide tient sa place : aucun droit d'accès en jeu) : le document
+/// reste écarté, rien n'est tracé, et l'original est gardé dans `failed/`. Une
+/// fois l'obstacle levé, le même fichier redéposé répare tout.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn reactivation_keeps_the_dropped_file_when_the_archive_cannot_be_repaired(pool: MySqlPool) {
+    let ctx = setup(&pool).await;
+    let app = spawn_app(pool.clone(), 25 * 1024 * 1024).await;
+    let original = qr_invoice_png(dec!(50.00), "Bloque SA");
+    let (id, archive) = importer_puis_ecarter(&app, &pool, &ctx.jwt, "bloque.png", &original).await;
+
+    std::fs::remove_file(&archive).unwrap();
+    std::fs::create_dir(&archive).unwrap();
+    std::fs::write(archive.join("occupant"), b"x").unwrap();
+    std::fs::write(app.inbox.join("redepot.png"), &original).unwrap();
+    let report = run_import(&app, &ctx.jwt).await;
+
+    let entry = failed_entry(&report, "redepot.png");
+    assert_eq!(entry["errorCode"], "FILE_READ_ERROR", "{report}");
+    let moved = assert_moved_to(
+        &app,
+        entry,
+        "redepot.png",
+        Some(&sha256_hex(&original)[..8]),
+    );
+    let garde = app.inbox.join("failed").join(moved);
+    assert_eq!(
+        std::fs::read(&garde).unwrap(),
+        original,
+        "l'original est gardé, intact, dans failed/"
+    );
+    assert_eq!(staging_status(&pool, id).await, "discarded");
+    assert_eq!(reactivations_tracees(&pool, id).await, 0);
+    assert_eq!(
+        std::fs::read_dir(&app.documents).unwrap().count(),
+        1,
+        "aucun fichier temporaire abandonné"
+    );
+
+    std::fs::remove_dir_all(&archive).unwrap();
+    std::fs::rename(&garde, app.inbox.join("redepot.png")).unwrap();
+    let report = run_import(&app, &ctx.jwt).await;
+    accepted_entry(&report, "redepot.png");
+    assert_eq!(staging_status(&pool, id).await, "to_complete");
+    assert_eq!(reactivations_tracees(&pool, id).await, 1);
+    assert_eq!(std::fs::read(&archive).unwrap(), original);
+}
+
+/// Story 120-7c (#2283, § 2) — témoin : copie archivée **intacte**, elle n'est
+/// pas réécrite (même inode), et la réactivation se fait comme avant.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn reactivation_leaves_an_intact_archived_file_alone(pool: MySqlPool) {
+    use std::os::unix::fs::MetadataExt;
+    let ctx = setup(&pool).await;
+    let app = spawn_app(pool.clone(), 25 * 1024 * 1024).await;
+    let original = qr_invoice_png(dec!(50.00), "Intact SA");
+    let (id, archive) = importer_puis_ecarter(&app, &pool, &ctx.jwt, "intact.png", &original).await;
+    let inode = std::fs::metadata(&archive).unwrap().ino();
+
+    std::fs::write(app.inbox.join("redepot.png"), &original).unwrap();
+    let report = run_import(&app, &ctx.jwt).await;
+
+    accepted_entry(&report, "redepot.png");
+    assert_eq!(staging_status(&pool, id).await, "to_complete");
+    assert_eq!(std::fs::read(&archive).unwrap(), original);
+    assert_eq!(
+        std::fs::metadata(&archive).unwrap().ino(),
+        inode,
+        "une copie intacte n'est pas réécrite"
+    );
+    assert!(inbox_files(&app).is_empty(), "le fichier déposé est effacé");
+}
+
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn import_file_too_large_and_directory_ignored(pool: MySqlPool) {
     let ctx = setup(&pool).await;
