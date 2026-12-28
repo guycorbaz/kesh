@@ -113,7 +113,7 @@ Un document **non écarté** n'est pas concerné : le doublon part dans `failed/
 
 **E2E** (`frontend/tests/e2e/supplier-documents.spec.ts:479-483`) : ouvrir le document par `entry-pieces-view-supplierDocument-<id de la facture>`. Les lignes `:418` et `:436` gardent le bloc.
 
-**Manuel** : rien (`ecritures-comptables.tex:517-521` est déjà juste).
+**Manuel** : `ecritures-comptables.tex:517-521` est déjà juste ; `factures-fournisseurs-et-paiements.tex:1363` citait le bouton retiré, corrigé au développement.
 
 ## § 4 — #2317 : le message demande au lecteur un geste qu'il ne peut pas faire
 
@@ -201,10 +201,10 @@ La TVA ne se touche pas pendant que le contributeur y travaille (consigne du Pro
 
 ## Tâches
 
-- [ ] 0. Rejouer les prémisses et les lignes citées.
-- [ ] 1. § 2, puis § 1, § 3 et § 4 : test rouge, correctif, manuel, un commit chacun.
-- [ ] 2. Greper chaque symptôme : autre lecture de fichier sans contrôle d'empreinte, autre effacement d'une copie sans contrôle de l'archive, autre message qui ordonne à tous (celui de la pièce de TVA excepté, voir « Hors périmètre »).
-- [ ] 3. Compteurs recomptés depuis la source ; guide de l'API et manuel.
+- [x] 0. Rejouer les prémisses et les lignes citées.
+- [ ] 1. (écrit ; rouges et verts à montrer) § 2, puis § 1, § 3 et § 4 : test rouge, correctif, manuel, un commit chacun.
+- [x] 2. Greper chaque symptôme : autre lecture de fichier sans contrôle d'empreinte, autre effacement d'une copie sans contrôle de l'archive, autre message qui ordonne à tous (celui de la pièce de TVA excepté, voir « Hors périmètre »).
+- [ ] 3. (guide et manuel écrits ; `sitesTotal` à relever) Compteurs recomptés depuis la source ; guide de l'API et manuel.
 - [ ] 4. Recette visuelle, base de démonstration, captures hors du dépôt : avis du document altéré, page d'une écriture d'achat.
 - [ ] 5. Gate complet et E2E complet à la clôture.
 
@@ -226,9 +226,30 @@ Aucune.
 
 ## Dev Agent Record
 
-*(vide)*
+**État au 2026-12-28 : code, tests, textes, guide et manuel écrits, rien de compilé ni d'exécuté** (mode « écrire d'abord »). Aucun rouge ni aucun vert n'a été observé. Seul contrôle joué : `rustfmt` sur les fichiers Rust touchés. Par section, un commit de test, puis un commit de correctif ; ordre : § 2, § 1, § 3, § 4.
+
+**Prémisses rejouées au code, après la 120-7a** : toutes tiennent, sauf celle du manuel au § 3 (ci-dessous).
+
+**Écarts à la fiche.**
+- § 3 : le manuel des factures fournisseurs citait le bouton « Voir le document » de la page d'une écriture ; il renvoie maintenant à *Pièces justificatives*.
+- § 3 : un test de plus ouvre le document par *Pièces justificatives*, pour prouver que rien ne se perd. Il doit être vert avant comme après le correctif.
+- § 1, manuel : la fin de phrase du LOW 2 sur le doublon n'est pas reprise ; le paragraphe *Retirer de la liste*, juste dessous, le dit déjà.
+- § 4 : une assertion de plus sur `error-journal-entry-document-gone` (`journal_entry_attachments_e2e.rs`), qui n'avait pas de test.
+
+**Tâche 2, symptôme grepé** (`crates/kesh-api/src`, catalogue français).
+- Lecture sans contrôle d'empreinte : aucune autre (relevé des appels de `read_document` et d'`open_document`).
+- Effacement : `remove_inbox_file` a deux appels ; le second suit `store_document`, qui réécrit la copie.
+- Message qui ordonne à tous : aucun autre, hors celui de la pièce de TVA. `reports-nav-documents-original-missing` a déjà sa variante de lecture (`entry-documents.ts:219`) ; `error-invoice-pdf-integrity` ne sort que du refigeage, réservé à l'Administrateur.
+
+**Reste à prouver, à la compilation.**
+- Le rouge de chaque commit de test, puis le vert.
+- `sitesTotal` (`i18n-keys.test.ts`) : encore à 6687, donc rouge attendu depuis le § 3 ; valeur à relever par la garde.
+- Mutations : l'appel de `restore_document` retiré ; `store_document` à sa place (test `.jpeg` / `.jpg`) ; l'erreur avalée au lieu de `dispose_failed` ; la comparaison d'empreinte retirée de `serve_document`.
+- `clippy`, `check`, `lint-i18n-ownership`, Vitest entier, `build`, gardes de textes, E2E (`supplier-documents.spec.ts`), captures (tâche 4), gate complet.
+- Non testables : la synchronisation du dossier après réparation (coupure de courant), les lignes du journal du serveur.
 
 ## Change Log
 
 - 2026-12-28 : fiche ouverte par la remédiation de la passe 1 de la 120-7a (Sonnet, 0/1/3/8), avec #2283, #2285 et #2317. M2 : second test rouge du § 4. L3 : `staged_document`. L4 : § 2, neuf. L5, L6 : texte du `410` et phrase à part au manuel. L7 : deux messages de plus au § 4 ; le troisième, sur une pièce de TVA, est sorti le même jour (« Hors périmètre »). Écarts avec la commande d'origine : § 1 sans code d'erreur neuf (`SOURCE_DOCUMENT_GONE` existe) et sans cas « ancien document sans empreinte » (colonne `NOT NULL` depuis l'origine). **Le § 2 et les deux messages ajoutés n'ont encore été relus par aucune passe.**
 - 2026-12-28 : validation P2 (Sonnet, contexte frais), 0/0/0/5, validation terminée ; elle a relu le § 2 et les messages ajoutés. Étape 0 du développement : les cinq LOW sont reportés. L1 : refus de réparation journalisé, et phrase du manuel sur `failed/`. L2 : réparation sans sauvegarde d'un document non écarté, au manuel et à l'angle mort. L3 : deux citations de l'ancien message ajoutées au § 1. L4 : le § 2 a sa phrase au guide de l'API. L5 : deux attendus de plus au test d'échec.
+- 2026-12-28 : §§ 2, 1, 3 et 4 écrits, sans compilation ni exécution. Écarts au Dev Agent Record.
