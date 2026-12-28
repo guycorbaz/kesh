@@ -1569,10 +1569,8 @@ impl LibelleGroupe {
     }
 
     /// Dessine le numéro et le libellé à la position courante, sans avancer ;
-    /// `lignes` est le nombre de lignes à garder ensemble sur la page : deux
-    /// pour le titre d'un groupe ouvert (sa première ligne de contenu,
-    /// garder-avec-la-suite, comme les sous-titres de rôle) ou une ligne de la
-    /// balance suivie de sa seconde ligne en devise, une sinon.
+    /// `lignes` est le nombre de lignes à garder ensemble sur la page
+    /// ([`lignes_a_garder`]).
     fn dessiner(&self, builder: &mut PdfBuilder, lignes: f32) {
         builder.ensure_space_for_rows(lignes);
         if let Some(numero) = &self.numero {
@@ -1592,14 +1590,28 @@ impl LibelleGroupe {
     }
 }
 
-/// Lignes à garder ensemble pour une ligne groupée : deux pour le titre d'un
-/// groupe ouvert, une sinon.
-fn lignes_liees(l: &impl LigneGroupeeAffichee) -> f32 {
-    if l.genre() == GenreLigne::Groupe && l.ouvert() == Some(true) {
-        2.0
-    } else {
-        1.0
+/// Lignes à garder ensemble sur la page à partir de la ligne groupée `i`
+/// (#1642) : ses propres lignes imprimées et, si elle est le titre d'un groupe
+/// **ouvert**, celles qui la suivent jusqu'à la première qui n'est pas un tel
+/// titre, comprise. Des titres emboîtés restent ainsi tous avec leur premier
+/// compte.
+///
+/// `imprimees` : les lignes qu'imprime une ligne groupée, deux si elle porte sa
+/// seconde ligne en devise. C'est un majorant (cette seconde ligne prend
+/// [`FX_LINE_HEIGHT_MM`]) : un groupe en devise peut changer de page un peu tôt.
+fn lignes_a_garder<L: LigneGroupeeAffichee>(
+    lignes: &[L],
+    i: usize,
+    imprimees: impl Fn(&L) -> f32,
+) -> f32 {
+    let mut total = 0.0;
+    for l in &lignes[i..] {
+        total += imprimees(l);
+        if !(l.genre() == GenreLigne::Groupe && l.ouvert() == Some(true)) {
+            break;
+        }
     }
+    total
 }
 
 /// Les lignes groupées d'une section du bilan ou du compte de résultat, dans
@@ -1616,7 +1628,7 @@ fn draw_grouped_rows(
     g: &Grouping,
     comptes_seuls: bool,
 ) {
-    for ligne in lignes {
+    for (i, ligne) in lignes.iter().enumerate() {
         let fx = ligne.devise();
         let libelle = LibelleGroupe::de(
             ligne,
@@ -1625,7 +1637,7 @@ fn draw_grouped_rows(
             &ctx.section_labels,
             comptes_seuls,
         );
-        libelle.dessiner(builder, lignes_liees(ligne));
+        libelle.dessiner(builder, lignes_a_garder(lignes, i, |_| 1.0));
         if libelle.montant {
             if let Some((cur, montants)) = &fx {
                 builder.write_right(
@@ -1919,16 +1931,19 @@ fn draw_tb_grouped_rows(
     lignes: &[LigneBalanceGroupee],
     g: &Grouping,
 ) {
-    for ligne in lignes {
-        let libelle = LibelleGroupe::de(ligne, g.subtotal_position, Gabarit::BALANCE, l, false);
-        let fx = ligne.devise().filter(|_| libelle.montant);
-        // La seconde ligne en devise reste sur la page de sa ligne.
-        let liees = if fx.is_some() {
+    // La seconde ligne en devise reste sur la page de sa ligne : elle s'imprime
+    // sous une ligne en devise qui porte ses montants.
+    let imprimees = |ligne: &LigneBalanceGroupee| {
+        if ligne.devise().is_some() && ligne.porte_montant(g.subtotal_position) {
             2.0
         } else {
-            lignes_liees(ligne)
-        };
-        libelle.dessiner(builder, liees);
+            1.0
+        }
+    };
+    for (i, ligne) in lignes.iter().enumerate() {
+        let libelle = LibelleGroupe::de(ligne, g.subtotal_position, Gabarit::BALANCE, l, false);
+        let fx = ligne.devise().filter(|_| libelle.montant);
+        libelle.dessiner(builder, lignes_a_garder(lignes, i, imprimees));
         if libelle.montant {
             let m: Vec<String> = ligne
                 .montants()
