@@ -1,6 +1,6 @@
 # Story 120-3 : fiche, saisie et échéancier des factures client (lot de 8 bugs)
 
-Status: draft
+Status: review
 
 *Fiche rédigée le 2026-12-28 (Opus 5.6), équivalent de `bmad-create-story` sans interaction, code lu à `35b3704f0` (branche `epic/120-bugs`). Fichier d'epic : `_bmad-output/planning-artifacts/epic-120-bugs-vague-2.md`. Rien n'a été compilé ni exécuté à la rédaction : aucun test n'a été vu rouge. Release visée : v0.32.0 (provisoire). Frontend seulement : ni Rust, ni migration, ni changement d'API, ni calcul de TVA.*
 
@@ -205,12 +205,12 @@ Les six dernières lignes restent telles quelles : leur état est cohérent et l
 
 ## Tâches
 
-- [ ] Relire les prémisses au commit de départ ; noter les lignes déplacées.
-- [ ] § 1 à § 8, un commit chacune : test rouge, correctif, test vert.
-- [ ] Manuel : § 2, § 6 et § 8 (`.tex` seulement, sans PDF).
-- [ ] Compteurs (ci-dessous) recomptés depuis la source.
-- [ ] Captures hors du dépôt : bouton analytique après échec, titre de section, avis de relecture (fiche, échéancier), avis des comptes, fenêtre de pause pendant l'envoi.
-- [ ] `npm run check`, `lint-i18n-ownership`, tests unitaires, build ; `textes_coherents` (catalogues et manuel changés) ; E2E complet à la clôture.
+- [x] Relire les prémisses au commit de départ ; noter les lignes déplacées.
+- [x] § 1 à § 8 : test rouge, correctif, test vert. Un commit pour les tests des huit bugs, puis un par correctif.
+- [x] Manuel : § 2, § 6 et § 8 (`.tex` seulement, sans PDF).
+- [ ] Compteurs : `sitesTotal` laissé à 6687, recompté à la réunion du lot ; la garde relève **6705** sur cette branche seule. Les autres sont à jour.
+- [x] Captures hors du dépôt : bouton analytique après échec, titre de section, avis de relecture (fiche, échéancier), avis des comptes, fenêtre de pause pendant l'envoi.
+- [x] `npm run check`, `lint-i18n-ownership`, tests unitaires, build ; `textes_coherents` (catalogues et manuel changés) ; E2E des écrans touchés. Gate complet et E2E sur la tête finale de la 0.32.0.
 
 ## Pièges des compteurs
 
@@ -231,6 +231,7 @@ Les six dernières lignes restent telles quelles : leur état est cohérent et l
 - **§ 3** : si l'on enregistre sans supprimer le titre, le refus du serveur parle encore de « heading » ; la phrase sous la ligne l'explique.
 - **§ 1** : un geste réussi dans un autre onglet n'efface rien ici.
 - **§ 3** : la ligne unique d'une facture ne se supprime pas ; il faut d'abord en ajouter une autre.
+- **§ 2 et § 6** : une lecture en échec se rejoue d'abord (environ 14 s, réseau coupé) ; l'avis et la notification ne viennent qu'ensuite. Le bandeau « Kesh ne répond pas normalement » paraît, lui, pendant ces essais.
 - **§ 6** : l'avis ne dit pas laquelle des deux listes manque.
 - **§ 2 et § 6, focus** (revue P1, L3) : après un échec de lecture seulement, le focus se perd quand *Réessayer* disparaît, et quand *Changer le compte analytique* se désactive pendant sa relecture. Le clavier reprend au début de la fenêtre ou de la page ; non traité.
 - **§ 8** : trois fenêtres de la page se ferment encore pendant l'envoi en perdant le refus (tableau du § 8).
@@ -263,7 +264,25 @@ Aucune.
 | 2026-12-28 | Revue de code, passe 1 (complète) : 0/0/1/3. M1 et L1 remédiés (§ 8, étendu à deux fenêtres ; inventaire de la page). L2 : indentation, commit à part. L3 : angle mort. |
 | 2026-12-28 | Revue de code, passe 2 (ciblée, remédiation de la passe 1) : 0/0/1/3. M1 et L1 : état propre à l'envoi. L2 : titre du test, angle mort. L3 : réseau coupé et relecture en suspens joués. |
 | 2026-12-28 | Revue de code, passe 3 (ciblée, remédiation de la passe 2) : 0/0/0/1, boucle terminée. L1 : un test par fenêtre sur la relecture qui suit un succès ; aucun code de production changé. |
+| 2026-12-28 | Compilée et jouée. Tendance des revues de code (au-dessus de LOW) : 1, 1, 0. Contrôle des clés rouge corrigé, spec de la pause précisée : tests seulement, après la passe 3. Statut `review`. |
 
 ## Dev Agent Record
 
-*(vide)*
+**Prémisses.** Les huit issues relues au code au commit de départ `da1a33306` : confirmées. Aucun code Rust ne change ; dans `crates/`, les seuls catalogues.
+
+**Rouges** (serveur d'exécution, commits de tests sans correctif) :
+- `4c62b09e2`, tests des huit bugs, 7 fichiers visés : 26 échecs sur 490, tous sur l'assertion ou l'élément attendu. Les témoins passent.
+- `831294604` (revue P1) : 2 échecs sur 22 ; `3313620a0` (revue P2) : 2 sur 26, les tests neufs seuls.
+- `invoice-pause-dialog-sending.spec.ts` contre l'écran d'avant : rouge, la fenêtre s'est fermée.
+
+**Verts**, à `13034b271` : 498 tests ciblés ; Vitest entier, 12 632 tests dans 694 fichiers, avec `sitesTotal` porté à 6705 pour ce seul passage ; `check`, build, `fmt` ; `kesh-i18n` 46 ; `textes_coherents`, `mcp_matrice_manuel`, `configuration_transmise` et `audit_route_registry` 138 ; `kesh-db` `le_manuel` 1. Pas de clippy : aucun Rust ne change.
+
+**Repris après ce passage, tests seulement** : `lint-i18n-ownership` y était **rouge** (deux clés fictives de la sonde de `ecrans-facture-i18n.test.ts`), corrigé et vert ; la spec de la pause contrôle désormais chaque geste séparément. Rejoués ensuite : `check`, les 498 tests ciblés, le build. Vitest entier n'a pas été rejoué.
+
+**Mutations** : 57 jouées. 54 rouges sur l'assertion visée ; l'une d'elles (échec muet du § 2) ne compilait pas au premier passage et a été rejouée sous une forme valide. 3 survivent en jsdom, `interactOutsideBehavior` retiré : pour la pause, la même mutation rougit en Playwright (« le clic au dehors ne ferme pas ») ; pour les deux annulations, rien ne la voit. Source restaurée, `git diff` vide.
+
+**E2E des écrans touchés**, 18 fichiers, 85 tests : 84 verts, 1 rouge, `project-reassignment.spec.ts:162`. La trace montre `net::ERR_NETWORK_CHANGED` sur les fichiers de l'application (page « Erreur 500 ») : le réseau de la machine a changé pendant le test. Rejoués seuls trois fois, avec la spec de la pause : 18 sur 18.
+
+**Captures** avant et après, hors du dépôt, regardées : bouton et notification du § 2, titre de section, avis de relecture (fiche, échéancier), avis effacé après une pause, avis des comptes (fiche, échéancier), fenêtres de pause et d'annulation d'un règlement après Échap pendant l'envoi. Le titre de section vient d'une réponse retouchée : aucune voie ne crée ce type.
+
+**Non prouvé** : le clic au dehors sur les deux annulations ; la fenêtre *Annuler ce rappel* n'a pas de capture ; les PDF du manuel ne sont pas régénérés. Gate complet et E2E sur la tête finale de la 0.32.0.

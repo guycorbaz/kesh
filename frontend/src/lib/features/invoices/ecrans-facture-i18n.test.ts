@@ -161,8 +161,8 @@ describe('écrans de facture : aucun message de script en dur (120-3, #2202)', (
 	it('sonde : un littéral est vu, un repli et un commentaire ne le sont pas', () => {
 		const t = 'Erreur lors de la suppression';
 		expect(enDurDansLeScript(`<script>x = '${t}';</script>`)).toEqual([t]);
-		expect(enDurDansLeScript(`<script>x = i18nMsg('invoices-c', '${t}');</script>`)).toEqual([]);
-		expect(enDurDansLeScript(`<script>x = i18nMsg('invoices-c', '${t}') ?? '${t}';</script>`)).toEqual([t]);
+		expect(enDurDansLeScript(`<script>x = i18nMsg('invoices-sonde', '${t}');</script>`)).toEqual([]);
+		expect(enDurDansLeScript(`<script>x = i18nMsg('invoices-sonde', '${t}') ?? '${t}';</script>`)).toEqual([t]);
 		expect(enDurDansLeScript(`<script>\n// ${t}\n</script><!-- ${t} -->`)).toEqual([]);
 	});
 
