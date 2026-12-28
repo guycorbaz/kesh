@@ -186,3 +186,7 @@ actuel, Kesh arrêté. **Le script `kesh-backup.sh` a changé** : qui l'emploie 
 - 2026-12-28 : P4 ciblée (Sonnet) sur le report, 0/0/5/6. Tout est corrigé en un lot, chaque prémisse lue au code. Le M2 (« en contre-prestations
   convenues » pour la TDFN) se corrige aussi à l'annexe et au chapitre du décompte du manuel utilisateur, et à `docs/api-external.md`. Pour le M3, la
   section « Passer à la 0.21.0 » est sortie. Tendance : P1 0/2/5/11, P2 0/0/2/5, P3 0/0/0/4, P4 0/0/5/6 (contenu neuf de la 0.32.0). Passe ciblée à suivre.
+- 2026-12-28 : P5 ciblée (Opus 5.6) 0/0/4/4. Le M1 naît du correctif de la P4 : premier recyclage, donc forme la plus simple, un seul tableau « qui corrige quoi »
+  à « Les factures déjà écrites sans code TVA », les autres endroits y renvoyant. Le M4 (`CHANGELOG.md`) se corrige sur la branche de release. Prémisses relues au
+  code : `service_documents_codes`, `motif_d_indisponibilite`, `pieces_sans_code`, `sens_de_la_transition`, `parts_de_ligne` (v0.31.0 et arbre). Tests sur
+  cet arbre : 164 verts sur 164 ; composition : 180 et 436 pages, aucune référence indéfinie ; tableau relu à l'image. Passe ciblée à suivre.

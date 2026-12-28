@@ -472,7 +472,7 @@ Chaque section « Passer à la… » dit ce qu'une version change pour vous et l
 \keshmiseenoeuvre
 
 \begin{keshetapes}
-    \item Trouvez la section de la version qui suit la vôtre.
+    \item Trouvez la section de la version qui suit la vôtre. Si vous partez d'avant la 0.21.0, commencez par celle de la 0.22.0.
     \item Lisez-la, puis remontez de section en section jusqu'à la version que vous installez.
     \item Notez chaque geste, et s'il se fait avant ou après la mise à jour.
     \item Mettez à jour une seule fois, vers la version voulue (\S\ref{sec:mettre-a-jour}).
@@ -515,14 +515,14 @@ La 0.32.0 porte \textbf{six migrations}~: prenez les trois copies avant la mise 
     \item La 0.31.0 refuse une sauvegarde prise après la mise à jour. Pour y revenir, suivez le \S\ref{sec:revenir-version-precedente}.
     \item Les pièces jointes aux écritures grossissent le dossier des documents et les sauvegardes. Surveillez la place du disque (\S\ref{sec:poids-des-pieces}).
     \item En méthode effective et en contre-prestations convenues, les écritures ne changent pas.
-    \item Au taux de la dette fiscale nette ou au taux forfaitaire, en contre-prestations convenues, les nouveaux documents s'écrivent TVA comprise. Ils portent un code, sans ligne de TVA (manuel utilisateur, \emph{Facturer en TDFN ou au taux forfaitaire}).
+    \item Au taux de la dette fiscale nette ou au taux forfaitaire, en contre-prestations convenues, les nouveaux documents s'écrivent TVA comprise. Une facture client y porte un code, sans ligne de TVA (manuel utilisateur, \emph{Facturer en TDFN ou au taux forfaitaire}).
     \item En méthode effective et en contre-prestations reçues, la TVA des nouveaux documents reste en attente jusqu'au paiement (manuel utilisateur, \emph{Les contre-prestations reçues}).
     \item La mise à jour ne change le PDF d'aucune facture. Vous pouvez ensuite joindre à une facture le PDF émis par un autre outil. Vous pouvez aussi enregistrer une facture émise ailleurs, avec son numéro et ses montants (manuel utilisateur, \emph{Facturation}).
     \item Le nom d'un contact compte 70~caractères au plus, prénom et nom ensemble. Un ancien nom plus long reste accepté tant qu'il ne change pas.
     \item Un fournisseur au nom trop long bloque la création de tout lot de paiement qui porte sa facture. Dans un lot déjà créé, ce nom ou celui de la société bloque le premier téléchargement du fichier. Un fichier déjà téléchargé se télécharge encore.
     \item Le message nomme le nom fautif. Raccourcissez-le dans la fiche du contact, ou dans \emph{Paramètres} → \emph{Organisation}.
     \item \textbf{Pour les intégrations.} Un nom trop long rend \texttt{400 VALIDATION\_ERROR} pour un contact. Pour un lot, il rend l'un de ces codes~: \texttt{SUPPLIER\_INVOICE\_\allowbreak CREDITOR\_\allowbreak NAME\_\allowbreak TOO\_LONG}, dans \texttt{failed[]}, \texttt{409 PAYMENT\_BATCH\_\allowbreak CREDITOR\_\allowbreak NAME\_\allowbreak TOO\_LONG} ou \texttt{409 PAYMENT\_BATCH\_\allowbreak COMPANY\_\allowbreak NAME\_\allowbreak TOO\_LONG}.
-    \item En méthode effective et en contre-prestations reçues, une ligne chiffrée sans code TVA bloque désormais la validation. Il en va de même au taux de la dette fiscale nette ou au taux forfaitaire, en contre-prestations convenues. L'API rend \texttt{400 VAT\_CODE\_REQUIRED}.
+    \item En méthode effective et en contre-prestations reçues, une ligne chiffrée sans code TVA bloque désormais la validation. Au taux de la dette fiscale nette ou au taux forfaitaire, en contre-prestations convenues, seule une facture client est ainsi refusée. L'API rend \texttt{400 VAT\_CODE\_REQUIRED}.
     \item D'autres appels sont désormais refusés, surtout pour la TVA. Leur liste est en tête des notes de version.
     \item Un programme qui refuse les valeurs inconnues doit admettre le genre \texttt{entryDocument} parmi les documents d'une écriture. Il doit aussi admettre \texttt{attachDocument} et \texttt{deleteDocument} dans \texttt{editPermission}.
     \item Les documents servis portent l'en-tête \texttt{X-Content-Type-Options: nosniff}. L'archive CSV gagne le fichier \texttt{journal\_\allowbreak entry\_\allowbreak documents.csv}.
@@ -533,15 +533,21 @@ La 0.32.0 porte \textbf{six migrations}~: prenez les trois copies avant la mise 
 \subsubsection{Les factures déjà écrites sans code TVA}\label{sec:maj-factures-sans-code}
 \sloppy
 
-Cette section vous concerne si une année est réglée de l'une de ces deux façons~:
-\begin{itemize}
-    \item en méthode effective et en contre-prestations reçues~;
-    \item au taux de la dette fiscale nette, en contre-prestations convenues.
-\end{itemize}
+Ce tableau dit, pour chaque réglage d'une année, quelles factures corriger. Kesh ne réécrit aucune facture ancienne, et le décompte ne compte pas celles qui sont écrites sans code.
 
-Jusqu'à la 0.31.0, Kesh écrivait les factures de ces deux cas sans code TVA. Il ne les réécrit pas, et le décompte ne les compte pas. Il annonce alors trop peu de TVA due, ou trop peu d'impôt préalable.
+\begin{center}
+\begin{tabular}{p{0.30\textwidth}p{0.30\textwidth}p{0.28\textwidth}}
+\textbf{Réglage de l'année} & \textbf{Ce que Kesh fait} & \textbf{À corriger} \\
+\hline
+méthode effective, contre-prestations convenues & factures codées depuis la 0.29.0 & rien \\
+méthode effective, contre-prestations reçues & factures sans code jusqu'à la 0.31.0 & les factures client et fournisseur, acquisitions et TVA d'importation comprises \\
+taux de la dette fiscale nette, contre-prestations convenues & factures sans code jusqu'à la 0.31.0 & les factures client et les acquisitions~; un achat ordinaire n'entre jamais au décompte \\
+taux de la dette fiscale nette, contre-prestations reçues & aucun décompte & rien \\
+taux forfaitaire & aucun décompte & rien \\
+\end{tabular}
+\end{center}
 
-\keshAttention\ Ne corrigez rien pour une année au taux de la dette fiscale nette en contre-prestations \textbf{reçues}. Kesh y écrit toujours sans code, car il ne produit pas ce décompte.
+Après une année au taux de la dette fiscale nette ou au taux forfaitaire, Kesh ne corrige pas un changement de mode ou de méthode. Voyez avec votre fiduciaire la TVA des factures encore ouvertes.
 
 L'écran \emph{Décompte TVA} liste une partie de ces factures en tête du formulaire de chaque période~: vingt au plus, avec le nombre des suivantes. Il omet les ventes sans TVA. En contre-prestations reçues, il omet aussi les factures client marquées payées sans règlement enregistré. Contrôlez vous-même ces deux sortes de factures (manuel utilisateur, \emph{Factures sans code TVA}).
 
@@ -578,7 +584,7 @@ taux de la dette fiscale nette, en contre-prestations convenues & produit 1000.0
     \item Un achat ordinaire en contre-prestations reçues se corrige à l'inverse. Mettez la charge et l'impôt préalable au crédit sans code, puis au débit avec le code de l'achat.
 \end{itemize}
 
-\Needspace{12\baselineskip}
+\Needspace{20\baselineskip}
 \noindent\textbf{Sa date et son montant}
 
 \begin{center}
@@ -607,6 +613,8 @@ Au taux de la dette fiscale nette, Kesh refuse une ligne de TVA. Deux écritures
     \item celle d'une facture corrigée au 31 décembre~;
     \item celle d'un achat en contre-prestations reçues, payé sous cette méthode. Validé de nouveau avec son code, un tel achat se règle par un compte interne au 31 décembre (manuel utilisateur, \emph{Limites connues des contre-prestations reçues}).
 \end{itemize}
+
+Au taux de la dette fiscale nette ou au taux forfaitaire, Kesh portait la TVA d'un achat ordinaire à l'impôt préalable jusqu'à la 0.31.0. En contre-prestations convenues, il la met désormais en charge. Les écritures déjà passées ne changent pas.
 
 \fussy
 
@@ -637,10 +645,10 @@ La 0.29.0 porte \textbf{deux migrations}~: prenez les trois copies avant la mise
 
 \begin{itemize}
     \item \textbf{Après la mise à jour}, un administrateur ouvre \emph{Paramètres} → \emph{Codes TVA} et clique sur \emph{Installer le jeu suisse}. Kesh ajoute les codes qui manquent, dont \texttt{SANSIP} et \texttt{PSETRUE}. % R2623
-    \item En méthode effective, les factures, les avoirs et les factures des fournisseurs d'une année assujettie portent désormais un code TVA par ligne. % R2624
-    \item Dans les autres cas, les écritures restent sans code jusqu'à la 0.31.0 (\S\ref{sec:maj-0-32-0}). Au taux de la dette fiscale nette ou au taux forfaitaire, en contre-prestations reçues, elles le restent encore. % R2624
+    \item En méthode effective et en contre-prestations convenues, les factures, les avoirs et les factures des fournisseurs portent désormais un code TVA par ligne. % R2624
+    \item Dans les autres cas, les écritures restent sans code jusqu'à la 0.31.0 au moins. Le tableau de la \S\ref{sec:maj-factures-sans-code} dit quoi corriger. % R2624
     \item Si la société change de méthode, lisez les limites dans les notes de version. % R2625
-    \item \textbf{Pour les intégrations.} En méthode effective, une ligne chiffrée sans code TVA bloque la validation. Un code d'achat est refusé sur une vente. Un avoir ou un solde est refusé si Kesh ne retrouve pas la TVA de la facture. % R2626
+    \item \textbf{Pour les intégrations.} En méthode effective et en contre-prestations convenues, une ligne chiffrée sans code TVA bloque la validation. Un code d'achat est refusé sur une vente. Un avoir ou un solde est refusé si Kesh ne retrouve pas la TVA de la facture. % R2626
     \item Le jeton de renouvellement n'est plus dans la réponse JSON de la connexion. % R2627
 \end{itemize}
 
