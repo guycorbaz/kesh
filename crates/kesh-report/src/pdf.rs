@@ -4309,6 +4309,16 @@ mod tests {
         assert!(set_pdf_title(deux, &ph, "é").is_err());
     }
 
+    /// Story 120-8 (#1422) — un titre qui ne se pose pas n'empêche pas le
+    /// rapport de sortir.
+    #[test]
+    fn un_titre_non_pose_ne_casse_pas_le_rapport() {
+        let mut builder = PdfBuilder::new("Bilan").unwrap();
+        builder.title_fix = Some(("KeshTitreAbsent".into(), "é".into()));
+        let bytes = builder.finalize().expect("le rapport sort");
+        assert!(!bytes.is_empty());
+    }
+
     /// Bout en bout — le titre des propriétés se relit juste, accents compris,
     /// dans un PDF que lopdf analyse (le remplacement n'a décalé aucun octet) :
     /// compte de résultat, décompte TVA, grand livre au titre allemand et hors
