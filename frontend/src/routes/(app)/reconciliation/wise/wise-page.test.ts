@@ -386,7 +386,7 @@ describe('page Wise — la revue (Story 39-11d2)', () => {
 		const compteRendu = await r.findByTestId('wise-accept-report');
 		expect(compteRendu.textContent).toContain('1 proposition(s) acceptée(s), 1 refusée(s).');
 		expect(r.getByTestId('wise-accept-failed').textContent).toContain(
-			'#10 — Une ligne de ce paiement peut manquer : le relevé du solde CHF ne couvre pas cette date',
+			'10.03.2020 · -86.60 CHF · Boutique Exemple · CARD-90000020 — Une ligne de ce paiement peut manquer : le relevé du solde CHF ne couvre pas cette date',
 		);
 		await waitFor(() => expect(reviewMock).toHaveBeenCalledTimes(2));
 	});

@@ -6463,6 +6463,23 @@ mod tests {
         assert!(rangees.last().unwrap().0 * 25.4 / 72.0 >= MARGIN_BOTTOM_MM - 0.01);
     }
 
+    /// Chaque « À reporter » garde sa ligne au-dessus de la marge du bas : le mouvement qui le
+    /// précède la lui a réservée, seconde ligne en devise et rupture d'exercice comprises.
+    fn assert_a_reporter_dans_la_page(poses: &[(f32, String)], cas: &str) -> usize {
+        let y_mm: Vec<f32> = poses
+            .iter()
+            .filter(|(_, s)| s == "À reporter")
+            .map(|(y, _)| y * 25.4 / 72.0)
+            .collect();
+        for y in &y_mm {
+            assert!(
+                *y >= MARGIN_BOTTOM_MM + LINE_HEIGHT_MM - 0.01,
+                "{cas} : « À reporter » à {y:.1} mm du bas"
+            );
+        }
+        y_mm.len()
+    }
+
     /// Un mouvement de plusieurs rangées amené au bas de la page par un nombre variable de
     /// mouvements : il ne se coupe pas, et s'il part sur la page suivante, « À reporter » et
     /// « Report » portent le solde du mouvement précédent.
@@ -6485,6 +6502,7 @@ mod tests {
                 lignes.last_mut().unwrap().description = "W".repeat(60);
                 let bytes = render_general_ledger_pdf(&gl, &ctx).unwrap();
                 let t = pdf_text_y(&bytes);
+                assert_a_reporter_dans_la_page(&t, &format!("n = {n}, devise {devise}"));
                 let i = t.iter().position(|(_, s)| s.starts_with('W')).unwrap();
                 let j = t.iter().rposition(|(_, s)| s.starts_with('W')).unwrap();
                 assert_eq!(
@@ -6524,15 +6542,16 @@ mod tests {
             for libelle in ["WWW".to_string(), "W".repeat(60)] {
                 for rupture in [false, true] {
                     let mut change_de_page = false;
+                    let mut reports = 0;
                     for n in 0..70 {
                         let mut gl = ledger_with(n);
                         for l in gl.sections[0].lines.iter_mut() {
                             l.description = "Court".into();
                         }
                         let mut autre = if devise {
-                            ledger_usd(1)
+                            ledger_usd(2)
                         } else {
-                            ledger_with(1)
+                            ledger_with(2)
                         }
                         .sections
                         .remove(0);
@@ -6540,6 +6559,9 @@ mod tests {
                         autre.account_number = "1030".into();
                         autre.account_name = "Second".into();
                         autre.lines[0].description = libelle.clone();
+                        // Un second mouvement : la page peut finir sur « À reporter » après le
+                        // premier, dont la réserve d'ouverture doit compter la ligne.
+                        autre.lines[1].description = "Court".into();
                         if rupture {
                             autre.fiscal_year_breaks = vec![FiscalYearBreak {
                                 date: autre.lines[0].entry_date,
@@ -6569,8 +6591,13 @@ mod tests {
                         // descend pas sous la marge du bas.
                         let bas = t[j].0 * 25.4 / 72.0;
                         assert!(bas >= MARGIN_BOTTOM_MM, "{cas} : finit à {bas:.1} mm");
+                        reports += assert_a_reporter_dans_la_page(&t[j..], &cas);
                         change_de_page |= i > 0 && t[i].0 > 700.0;
                     }
+                    assert!(
+                        reports > 0,
+                        "aucun report éprouvé après le premier mouvement"
+                    );
                     assert!(change_de_page, "aucun saut de page éprouvé");
                 }
             }
