@@ -210,7 +210,6 @@ Restent à faire à cette passe : rouges sur les commits de test puis verts ; mu
 - Les trois blocs de rendu réunis en un seul changent les comptes de `link-class.test.ts` (3 → 1, deux endroits), dans un commit à part (`refs #1881`) : entre les deux, cette garde est rouge.
 
 Points pour la revue :
-- Changement d'utilisateur depuis un autre onglet pendant que *Comptes bancaires* relit : la réponse de l'ancien utilisateur, arrivée après le `clear()`, serait donnée au menu par `set`. Fenêtre d'une requête, non gardée.
 - La page PayPal exclut des destinations de retrait les comptes du plan de tous les soldes du même libellé, clos désormais compris ; la page Wise offre le lien Stripe aussi pour un compte Stripe clos.
 
 T7, relevé partiel : les trois images de `website/img/vitrine/` sont cadrées sur le contenu (tailles lues, `plan-comptable.png` ouverte). Les captures du manuel prises en pleine fenêtre montrent le champ de recherche (vérifié sur `md-devise-verrouillee.png`) : les fichiers larges de 1280 px et plus sous `docs/manual/fr/screenshots/` sont à contrôler et à reprendre à la release.
@@ -237,3 +236,4 @@ T7, relevé partiel : les trois images de `website/img/vitrine/` sont cadrées s
 | 2026-12-28 | Opus 5.6 | Validation, passe 3 (ciblée sur la remédiation de la passe 2) : 0 CRITICAL, 0 HIGH, 2 MEDIUM, 2 LOW, nés de cette remédiation, tous traités sans comportement neuf : N1 (tests déplacés dans `paypal-page.test.ts`, simulacre qui lit le second argument), N2 (deux phrases de `comptes-bancaires.tex`), N3 (angle mort), N4 (`accountLabelKey`). |
 | 2026-12-28 | Sonnet 5.6 | Validation, passe 4 (ciblée sur la remédiation de la passe 3) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 2 LOW, texte de fiche seulement, reportés à l'étape 0 du développement : L1 (le second cas n'est rouge avant que s'il vérifie que le sélecteur offre les deux libellés), L2 (remède facultatif retenu : compte clos homonyme d'une autre casse). Validation terminée. |
 | 2026-12-28 | Sonnet 5.6 | Développement écrit (tests et correctifs, un couple de commits par issue), non compilé ni exécuté. |
+| 2026-12-28 | Sonnet 5.6 | Revue de code P1 (Opus 5.6) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 2 LOW, corrigés en un lot sans compilation : L1 (`reload()` ne donne la liste au menu que si l'utilisateur n'a pas changé, avec son test), L2 (deux phrases à `comptes-prestataires.tex`). `sitesTotal` recompté à la main à 6686, à confirmer par la garde. |
