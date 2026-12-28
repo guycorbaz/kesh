@@ -1,6 +1,6 @@
 # Story 120-6b : montants alignés à droite sur les PDF de facture, d'avoir et de rappel
 
-Status: draft
+Status: in-progress
 
 *Fiche rédigée le 2026-12-28 (Opus 5.6), équivalent de `bmad-create-story` sans interaction, code lu à `35b3704f0` (branche `epic/120-bugs`). Fichier d'epic : `_bmad-output/planning-artifacts/epic-120-bugs-vague-2.md`. Issue de la coupe de la 120-6 après sa passe 1. Rien n'a été compilé ni exécuté à la rédaction : aucun test n'a été vu rouge. Release visée : v0.32.0 (provisoire). Ni migration, ni changement d'API, ni calcul de TVA : aucun montant ne change, seule sa place.*
 
@@ -122,12 +122,12 @@ Deux réglages neufs du `mutool` factice : `TEXTE_REORDONNE` (S23c), et pour S23
 
 ## Tâches
 
-- [ ] Relire les prémisses au commit de départ ; noter les lignes déplacées.
-- [ ] Outil de preuve et passage des tests par lui, **verts sur le rendu d'avant** ; commit.
-- [ ] Tests d'alignement, de débord et de recouvrement (rouges, sauf ce qui tient déjà), puis le rendu et la fonction d'aide de l'étape 3 ; commit.
+- [x] Relire les prémisses au commit de départ ; noter les lignes déplacées.
+- [ ] Outil de preuve et passage des tests par lui, **verts sur le rendu d'avant** ; commit. *(écrit, commité, non joué)*
+- [ ] Tests d'alignement, de débord et de recouvrement (rouges, sauf ce qui tient déjà), puis le rendu et la fonction d'aide de l'étape 3 ; commit. *(écrit, commité, non joué)*
 - [ ] Les trois mutations, consignées avec leur test tué.
-- [ ] § 2 : scénarios rouges, option, documentation ; commit.
-- [ ] Manuel (`.tex` seulement, sans PDF).
+- [ ] § 2 : scénarios rouges, option, documentation ; commit. *(écrit, commité, non joué)*
+- [x] Manuel (`.tex` seulement, sans PDF).
 - [ ] PDF avant et après, données inventées, hors du dépôt : facture avec TVA, facture de deux pages, rappel avec frais, avoir.
 - [ ] Dire à la release que la commande de la recette porte `--rendus-changes`, que son script complémentaire doit attendre le verdict correspondant, et que `docs/manual/{fr,en}/images/brochure/facture-qr.png`, qui montre une facture, est à reprendre.
 - [ ] Gate complet et E2E complet à la clôture ; `textes_coherents`.
@@ -165,7 +165,31 @@ Aucune.
 | 2026-12-28 | Passe 1 de la 120-6 (complète) : 0 CRITICAL, 2 HIGH, 3 MEDIUM, 7 LOW. Coupée en 120-6a et 120-6b sur décision de l'orchestrateur. Remédiés ici : H1 (l'outil ne ramène que les montants et les deux en-têtes, par leur texte), H2 (option déclarée de la recette, § 2), M1 (recouvrements bornés, libellés réels), L1, L2, L7. |
 | 2026-12-28 | Passe 2 (complète) : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 8 LOW, tous remédiés : M1 (étape 3 réduite à « rien n'est resté à gauche », au commit du rendu ; critère 3 limité aux comparaisons exactes), L1 à L8. Retranchés : comparaison des listes, trois scénarios, deux mutations. Ajouté : bulletin de versement exigé au pixel près par la recette. |
 | 2026-12-28 | Passe 3 (ciblée, Sonnet) : 0/0/0/2, texte seul, remédiés par l'orchestrateur : taille de la trame (2481 pixels), et part de Guy distinguée de celle de l'orchestrateur. Validation terminée. |
+| 2026-12-28 | Développement, passe « écrire d'abord » (Opus 5.6) : code, tests, manuel et recette écrits, rien compilé ni joué. |
 
 ## Dev Agent Record
 
-*(vide)*
+**Modèle** : Opus 5.6. **État** : tout est écrit et commité ; **rien n'a été compilé, aucun test n'a tourné** (mode « écrire d'abord », station chargée). Seuls ont tourné `rustfmt`, `bash -n` et `shellcheck` sur le script, et un essai isolé de deux commandes (mots triés, `tail -c 9229320`).
+
+**Prémisses** relues à `038047778` : confirmées (`COL_UNIT` 130 mm, `COL_TOT` 180 mm, montants posés par leur bord gauche, « Page n / N » finissant à 190 mm). Recouvrements calculés sur la table des chasses, hors test : le plus serré est *Rimanenza da pagare* devant CHF 9'999'999.99, 1,67 mm.
+
+**À jouer au rappel, dans l'ordre des commits**
+
+1. « outil de preuve » : tests de `kesh-qrbill` et `pdf_avant_apres_e2e`, `invoice_pdf_e2e`, `invoice_line_types_e2e` **verts sur le rendu d'avant**. Si l'identité ne tient pas, s'arrêter et le dire.
+2. « montants alignés à droite, débord et recouvrements » : `les_montants_finissent_au_bord_droit_de_leur_colonne`, `la_somme_reportee_finit_au_bord_droit`, `un_total_long_ne_depasse_pas_le_filet`, `aucun_montant_aligne_a_droite_ne_touche_son_voisin` attendus **rouges**.
+3. « montants alignés à droite sur les PDF » : tout vert ; puis les trois mutations.
+4. Recette, partie 3 : S23a à S23e rouges au commit du test (option inconnue), sauf « S23c sans l'option », vert d'emblée ; puis verts. Durée de la partie 3 à peser contre 600 s.
+5. PDF avant et après.
+
+**Écarts à la fiche**
+
+- Cinq commits de code et non trois : test et correctif séparés, au rendu comme à la recette (consignes communes), pour montrer les rouges.
+- « Rien n'est resté à gauche » est une assertion **à l'entrée de l'outil** et non une fonction à part : aucun site ne peut l'oublier. Elle épargne un texte qui part de l'abscisse d'avant *et* finit au bord (montant large d'exactement 10 ou 27 mm).
+- Test de plus : `l_outil_ne_ramene_que_les_montants_et_les_deux_en_tetes`, sur des PDF fabriqués.
+- `COL_TOT` disparaît de la production, où plus rien ne le lisait.
+
+**Pour la release** : la commande de la recette porte `--rendus-changes` ; le verdict finit alors par ` ; rendus : CHANGEMENT DÉCLARÉ (…)`, que le script complémentaire doit attendre ; `docs/manual/{fr,en}/images/brochure/facture-qr.png` est à reprendre.
+
+**Non prouvé** : tout ce qui précède, tant que rien n'a tourné.
+
+**Fichiers** : `crates/kesh-qrbill/src/{pdf,fixtures}.rs`, `crates/kesh-qrbill/tests/rendu_{avant_apres,une_page,numero_long,plusieurs_pages}.rs`, `crates/kesh-api/tests/{pdf_avant_apres_e2e,invoice_pdf_e2e,invoice_line_types_e2e}.rs`, `scripts/recette-montee.sh`, `scripts/tests/recette-montee.test.sh`, `docs/testing.md`, `docs/manual/fr/chapitres/utilisateur/facturation.tex`.
