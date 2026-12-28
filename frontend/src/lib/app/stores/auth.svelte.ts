@@ -23,7 +23,7 @@ import { apiHealth } from '$lib/shared/utils/api-health.svelte';
 // déjà ; aucun des modules n'emploie l'autre au niveau supérieur. Story 86-2 : le
 // magasin des activités (`vat-activities.api` → `api-client.ts`) entre dans le même cycle,
 // sans emploi au niveau supérieur non plus.
-import { tryRefresh } from '$lib/shared/utils/api-client';
+import { REQUEST_TIMEOUT_MS, tryRefresh } from '$lib/shared/utils/api-client';
 
 /**
  * Story 86-2 (C-2-4, #2166) — vide les caches tenus par société : les taux de TVA et le magasin
@@ -346,6 +346,10 @@ export const authState = {
 	 * pour éliminer la fenêtre XSS de migration pre-Story-10-5 → post-Story-10-5
 	 * (anciens tokens en localStorage volables jusqu'au prochain logout). 3 keys
 	 * purgées au boot de chaque session est negligible côté perf.
+	 *
+	 * Story 120-5b (#2288) — se termine toujours, une minute au plus : 30 s pour
+	 * `/me`, corps compris (abandonné au-delà : c'est une lecture), puis 30 s
+	 * d'attente du renouvellement (`tryRefresh`, qui, lui, n'est pas abandonné).
 	 */
 	async hydrate(): Promise<void> {
 		// Guard idempotence : éviter double-fetch concurrents /me.
@@ -378,8 +382,13 @@ export const authState = {
 			return;
 		}
 
+		const controller = new AbortController();
+		const deadline = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 		try {
-			const res = await fetch('/api/v1/auth/me', { credentials: 'include' });
+			const res = await fetch('/api/v1/auth/me', {
+				credentials: 'include',
+				signal: controller.signal,
+			});
 			if (res.ok) {
 				const body = (await res.json()) as {
 					userId: number;
@@ -434,8 +443,11 @@ export const authState = {
 				// mutex du chemin 401, sans effacement ni redirection ni diffusion
 				// sur échec (`hooks.client.ts` appelle `hydrate()` sur toute page,
 				// `/login` comprise). Réussi, il a peuplé l'état par `/me`.
+				// Story 120-5b (#2288) — `null` : délai dépassé, issue inconnue. Une
+				// identité rétablie pendant l'attente (autre onglet) reste alors.
+				clearTimeout(deadline);
 				const refreshed = await tryRefresh();
-				if (!refreshed || authState.currentUser === null) {
+				if (refreshed === false || authState.currentUser === null) {
 					_currentUser = null;
 					_expiresIn = null;
 					_rememberDevice = false; // Story 2067b
@@ -487,6 +499,7 @@ export const authState = {
 			// de connexion muet sur lequel il ne peut rien faire.
 			apiHealth.setDegraded();
 		} finally {
+			clearTimeout(deadline);
 			_hydrated = true;
 		}
 	},

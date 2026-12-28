@@ -18,6 +18,7 @@ import { apiHealth } from '$lib/shared/utils/api-health.svelte';
 // `apiClient`. Aucun des deux modules n'utilise l'autre au niveau supérieur,
 // seulement à l'appel — l'ordre d'évaluation est donc sans effet.
 import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
+import { SESSION_RENEWAL_TIMEOUT } from './api-error';
 
 // Le garde-type vit dans un module sans dépendance (Story 28-2, C-28-2-2) ;
 // il est réexporté ici pour ses importeurs existants. Le texte d'une erreur
@@ -38,8 +39,11 @@ const AUTH_EXCLUDED_URLS = ['/api/v1/auth/login', '/api/v1/auth/logout', '/api/v
  */
 export const DEGRADED_RETRY_DELAYS_MS = [300, 1000, 3000, 10000] as const;
 
-/** Timeout par défaut pour les requêtes fetch (30 secondes). */
-const REQUEST_TIMEOUT_MS = 30_000;
+/**
+ * Timeout par défaut pour les requêtes fetch (30 secondes). Borne aussi l'attente du
+ * renouvellement de la session et le premier `/auth/me` du démarrage (Story 120-5b, #2288).
+ */
+export const REQUEST_TIMEOUT_MS = 30_000;
 
 /**
  * Délai d'un envoi d'e-mail par le serveur (Story 71-1a, #1784, H1) : l'échéance de Kesh
@@ -111,6 +115,13 @@ let refreshPromise: Promise<boolean> | null = null;
  *   `authState.updateExpiresIn()` (T6.7) pour bumper `_expiresIn` sans
  *   toucher à `_currentUser` (qui reste inchangé, même utilisateur, juste
  *   nouveau JWT refreshed côté cookie).
+ *
+ * ⚠️ Story 120-5b (#2288) — ces deux `fetch` n'ont **ni échéance ni `signal`**, à
+ * dessein : c'est l'attente des appelants qui est bornée (`waitForRenewal`). Le
+ * serveur change le jeton à chaque renouvellement ; en abandonner un qu'il a
+ * traité laisserait l'ancien jeton au navigateur, et le présenter de nouveau plus
+ * de 30 secondes après ferait fermer **toutes** les sessions du compte
+ * (`ROTATION_GRACE_SECS`, `routes/auth.rs`).
  */
 async function doRefresh(): Promise<boolean> {
 	let res: Response;
@@ -210,6 +221,9 @@ async function doRefresh(): Promise<boolean> {
 /**
  * Mutex de refresh : si un refresh est déjà en cours, rend la même Promise ;
  * sinon, en lance un. Partagé par le chemin 401 et par `tryRefresh`.
+ *
+ * Il reste partagé tant qu'il vit, même quand plus personne ne l'attend (Story
+ * 120-5b, #2288) : aucun second renouvellement ne part pendant ce temps.
  */
 function sharedRefresh(): Promise<boolean> {
 	if (!refreshPromise) {
@@ -221,6 +235,26 @@ function sharedRefresh(): Promise<boolean> {
 }
 
 /**
+ * Attend un renouvellement `REQUEST_TIMEOUT_MS` au plus (Story 120-5b, #2288) et
+ * rend son résultat, ou `null` au délai dépassé : issue **inconnue**, ni réussi ni
+ * refusé ; le bandeau « Kesh ne répond pas » est alors posé. Seule l'attente
+ * s'arrête : le renouvellement continue (cf. `doRefresh`).
+ */
+async function waitForRenewal(renewal: Promise<boolean>): Promise<boolean | null> {
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const delay = new Promise<null>((resolve) => {
+		timer = setTimeout(() => resolve(null), REQUEST_TIMEOUT_MS);
+	});
+	try {
+		const outcome = await Promise.race([renewal, delay]);
+		if (outcome === null) apiHealth.setDegraded();
+		return outcome;
+	} finally {
+		clearTimeout(timer);
+	}
+}
+
+/**
  * Chemin 401 : renouvelle (sous le mutex) et, sur échec, efface la session et
  * mène à la connexion (`reason=session_expired`). Chaque requête rejetée
  * l'applique — plusieurs effacements sur un même échec, sans gravité.
@@ -229,11 +263,30 @@ function sharedRefresh(): Promise<boolean> {
  * (`authState.restoreHold`), le renouvellement est **toujours tenté** (réussi,
  * la requête est rejouée) ; échoué, ni effacement ni redirection : la requête
  * rejetée jette `UNAUTHENTICATED`, et le compte rendu de l'import reste lu.
+ *
+ * Story 120-5b (#2288) — l'attente est bornée, non le renouvellement. Au délai
+ * dépassé, la requête jette `SESSION_RENEWAL_TIMEOUT`, sans effacer la session ni
+ * rediriger, et **n'est jamais rejouée**, même si le renouvellement réussit
+ * ensuite. La fin de session est accrochée au renouvellement (`fin`), non à
+ * l'attente : un refus tardif termine la session comme un refus à temps, même si
+ * plus personne n'attend — sinon l'ancien jeton serait présenté de nouveau au
+ * clic suivant.
+ *
+ * @throws {ApiError} `SESSION_RENEWAL_TIMEOUT` au délai dépassé.
  */
 async function refreshTokens(): Promise<boolean> {
-	const refreshed = await sharedRefresh();
-	if (!refreshed && !authState.restoreHold) {
-		expireSession();
+	const fin = sharedRefresh().then((ok) => {
+		if (!ok && !authState.restoreHold) expireSession();
+		return ok;
+	});
+	const refreshed = await waitForRenewal(fin);
+	if (refreshed === null) {
+		const error: ApiError = {
+			code: SESSION_RENEWAL_TIMEOUT,
+			message: timeoutMessage(),
+			status: 0,
+		};
+		throw error;
 	}
 	return refreshed;
 }
@@ -254,10 +307,16 @@ export function expireSession(): void {
  * effacement ni redirection, sous le même mutex que le chemin 401 : employé
  * par `authState.hydrate()` au démarrage, quand `/me` rend 401 parce que le
  * jeton d'accès a expiré alors que la session vit encore. Rend `true` si le
- * renouvellement a réussi (même si la relecture de `/me` a échoué).
+ * renouvellement a réussi (même si la relecture de `/me` a échoué), `false` s'il
+ * a été refusé.
+ *
+ * Story 120-5b (#2288) — l'attente est bornée, non le renouvellement : `null` au
+ * délai dépassé, bandeau posé. L'issue est alors inconnue : l'appelant ne doit
+ * rien en conclure contre une identité rétablie entre-temps. Un refus tardif n'a
+ * pas de suite ici ; une réussite tardive peuple l'état (`doRefresh`).
  */
-export function tryRefresh(): Promise<boolean> {
-	return sharedRefresh();
+export function tryRefresh(): Promise<boolean | null> {
+	return waitForRenewal(sharedRefresh());
 }
 
 /**
@@ -384,6 +443,11 @@ async function fetchWithTimeout(
 	}
 }
 
+/** Le message d'un serveur qui ne répond pas à temps (requête, ou renouvellement de la session). */
+function timeoutMessage(): string {
+	return i18nMsg('error-timeout', 'Le serveur ne répond pas. Réessayez ultérieurement.');
+}
+
 /**
  * Construit l'ApiError correspondant à un fetch échoué (network ou timeout).
  * Les messages sont traduits à la source (Story 28-2, AC2) ; leur repli est le
@@ -395,7 +459,7 @@ function toFetchApiError(err: unknown): ApiError {
 	return {
 		code: isTimeout ? 'TIMEOUT' : 'NETWORK_ERROR',
 		message: isTimeout
-			? i18nMsg('error-timeout', 'Le serveur ne répond pas. Réessayez ultérieurement.')
+			? timeoutMessage()
 			: i18nMsg('error-network', 'Impossible de contacter le serveur. Vérifiez votre connexion.'),
 		status: 0,
 	};
