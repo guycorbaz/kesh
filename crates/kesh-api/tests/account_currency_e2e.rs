@@ -731,6 +731,44 @@ async fn un_compte_en_devise_n_est_designable_nulle_part(pool: MySqlPool) {
     // Rôle posé sur un compte en devise.
     let (st, e) = modifier(&pool, &ctx, banque_usd, json!({ "role": "Receivable" })).await;
     assert_eq!((st, code(&e)), (400, "ACCOUNT_IN_FOREIGN_CURRENCY"), "{e}");
+
+    // Story 120-8 (#1298) — le `PUT` d'une facture brouillon : le refus passe
+    // par le chemin de modification, distinct de celui de la création.
+    kesh_db::repositories::vat_rates::seed_default_swiss_rates(&pool, c)
+        .await
+        .unwrap();
+    let (st, contact) = envoyer(
+        &ctx,
+        reqwest::Method::POST,
+        "/api/v1/contacts",
+        json!({ "contactType": "Entreprise", "name": "Client", "isClient": true,
+                "isSupplier": false }),
+    )
+    .await;
+    assert_eq!(st, 201, "{contact}");
+    let chf = ctx.s.accounts["3000"];
+    let facture = |compte: i64| {
+        json!({ "contactId": contact["id"], "date": "2026-03-15",
+                "lines": [{ "description": "Conseil", "quantity": "1", "unitPrice": "100.00",
+                            "vatRate": "8.10", "revenueAccountId": compte }] })
+    };
+    let (st, cree) = envoyer(
+        &ctx,
+        reqwest::Method::POST,
+        "/api/v1/invoices",
+        facture(chf),
+    )
+    .await;
+    assert_eq!(st, 201, "{cree}");
+    let chemin = format!("/api/v1/invoices/{}", cree["id"]);
+    let mut corps = facture(produit_usd);
+    corps["version"] = cree["version"].clone();
+    let (st, e) = envoyer(&ctx, reqwest::Method::PUT, &chemin, corps).await;
+    assert_eq!((st, code(&e)), (400, "ACCOUNT_IN_FOREIGN_CURRENCY"), "{e}");
+    let (st, relue) = envoyer(&ctx, reqwest::Method::GET, &chemin, Value::Null).await;
+    assert_eq!(st, 200, "{relue}");
+    assert_eq!(relue["version"], cree["version"], "{relue}");
+    assert_eq!(relue["lines"][0]["revenueAccountId"], json!(chf), "{relue}");
 }
 
 /// Story 67-1a, revue P1 (M-2), AC 12 — le compte de produit des frais de rappel ne
