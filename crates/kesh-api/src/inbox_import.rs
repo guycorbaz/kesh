@@ -1414,4 +1414,42 @@ mod tests {
             }))
         );
     }
+
+    /// Story 120-7c — sort du fichier déposé selon la synchronisation du dossier
+    /// des documents : réussie, ou **impossible par nature** sur ce montage
+    /// (EINVAL, ENOTSUP, ENOSYS) : effacé ; en panne (EIO, ENOSPC, EACCES) :
+    /// gardé dans `failed/`, sous le nom rendu.
+    #[test]
+    fn ranger_apres_import_keeps_the_file_only_on_a_real_sync_failure() {
+        use std::io::Error;
+        let octets = b"facture";
+        let hash = sha256_hex(octets);
+        for (synchronisation, garde) in [
+            (Ok(()), false),
+            (Err(Error::from_raw_os_error(22)), false),
+            (Err(Error::from_raw_os_error(95)), false),
+            (Err(Error::from_raw_os_error(38)), false),
+            (Err(Error::from_raw_os_error(5)), true),
+            (Err(Error::from_raw_os_error(28)), true),
+            (Err(Error::from_raw_os_error(13)), true),
+        ] {
+            let cas = format!("{synchronisation:?}");
+            let dossier = tempfile::tempdir().unwrap();
+            let failed = dossier.path().join("failed");
+            std::fs::create_dir(&failed).unwrap();
+            let depose = dossier.path().join("a.pdf");
+            std::fs::write(&depose, octets).unwrap();
+
+            let nom = ranger_apres_import(&depose, &failed, "a.pdf", &hash, synchronisation);
+
+            assert!(!depose.exists(), "{cas} : le fichier quitte le dossier");
+            let attendu = garde.then(|| format!("a_{}.pdf", &hash[..8]));
+            assert_eq!(nom, attendu, "{cas}");
+            assert_eq!(
+                std::fs::read_dir(&failed).unwrap().count(),
+                usize::from(garde),
+                "{cas}"
+            );
+        }
+    }
 }
