@@ -153,7 +153,7 @@ Le second cas proposé par l'issue (moitié créditée détachée) est déjà co
 
 **Test** (`routes/(app)/reconciliation/wise/wise-page.test.ts`, bloc « la revue ») : `reviewMock` rend `review()` avec un seul `toReview` `card_group_partly_posted`, `transaction: sum(50)`, `details: { journalEntryIds: [88], lines: [sum(50), sum(51, { transactionId: 'FEE-CARD-6' })] }`. **Assertions** : `wise-to-review-50` contient « Une ligne de ce paiement est déjà comptabilisée » ; `wise-to-review-entry-88` mène à `/journal-entries/88` ; `wise-to-review-line-51` et `wise-link-line-51` existent.
 
-**Mutation** : dans `+page.svelte`, les liens conditionnés au seul `card_group_partly_reconciled` : rouge.
+**Mutation** : dans `wise-labels.ts`, `wisePartlyReconciledEntryIds` réduite au seul `card_group_partly_reconciled` : rouge.
 
 ## § 15 — #1636 : fidélité des lignes `group`, `own`, `subtotal` du serveur MCP
 
