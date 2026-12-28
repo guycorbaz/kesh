@@ -670,6 +670,65 @@ async fn put_d_une_ecriture_en_devise(pool: MySqlPool) {
     assert_eq!(b["version"].as_i64(), Some(version + 1));
 }
 
+/// Story 120-8 (#1295) — changer le compte d'une ligne au `PUT`, cas par cas,
+/// **dans l'ordre** : le dernier part de la ligne passée en CHF. Après chaque
+/// refus, l'écriture relue est inchangée (comptes, version).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn put_changement_de_compte_d_une_ligne(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let usd2 = compte(&pool, ctx.s.company_id, "1021", Some("USD")).await;
+    let chf = ctx.s.accounts["1000"];
+    let fx = json!({ "debit": "1125.83", "credit": "0",
+        "foreign": { "amount": "1234.56", "rate": "0.91193", "rateSource": "manual" } });
+    let fx_usd = json!({ "debit": "1125.83", "credit": "0",
+        "foreign": { "currency": "USD", "amount": "1234.56", "rate": "0.91193", "rateSource": "manual" } });
+    let sans = json!({ "debit": "1125.83", "credit": "0" });
+    let (s, b) = post(&ctx, &corps(&ctx, ctx.usd, fx.clone(), "1125.83")).await;
+    assert_eq!(s, 201, "{b}");
+    let id = b["id"].as_i64().unwrap();
+    let mut version = b["version"].as_i64().unwrap();
+    let mut actuel = ctx.usd;
+
+    // (libellé, compte, ligne, refus attendu ou `None` pour 200, devise après)
+    type Cas<'a> = (&'a str, i64, &'a Value, Option<&'a str>, Option<&'a str>);
+    let cas: Vec<Cas> = vec![
+        ("USD sur un compte EUR", ctx.eur, &fx_usd, Some("FX_CURRENCY_MISMATCH"), None),
+        ("foreign sur un compte CHF", chf, &fx, Some("FX_ACCOUNT_IN_CHF"), None),
+        ("USD vers un autre USD", usd2, &fx, None, Some("USD")),
+        ("USD vers CHF sans foreign", chf, &sans, None, None),
+        ("CHF vers USD sans foreign", ctx.usd, &sans, Some("ACCOUNT_REQUIRES_CURRENCY"), None),
+    ];
+    for (libelle, cible, ligne, refus, devise) in cas {
+        let mut body = corps(&ctx, cible, ligne.clone(), "1125.83");
+        body["version"] = json!(version);
+        let (s, b) = put(&ctx, id, &body).await;
+        match refus {
+            Some(attendu) => assert_eq!((s, code(&b)), (400, attendu), "{libelle} : {b}"),
+            None => {
+                assert_eq!(s, 200, "{libelle} : {b}");
+                assert_eq!(
+                    b["lines"][0]["foreign"]["currency"].as_str(),
+                    devise,
+                    "{libelle} : {b}"
+                );
+                version += 1;
+                actuel = cible;
+                assert_eq!(b["version"].as_i64(), Some(version), "{libelle} : {b}");
+            }
+        }
+        let (compte_lu, version_lue): (i64, i64) = sqlx::query_as(
+            "SELECT l.account_id, CAST(e.version AS SIGNED) FROM journal_entry_lines l \
+             JOIN journal_entries e ON e.id = l.entry_id \
+             WHERE e.id = ? AND l.line_order = 1",
+        )
+        .bind(id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!((compte_lu, version_lue), (actuel, version), "{libelle}");
+    }
+}
+
 /// Revue de code P1 — `FX_AMOUNT_MISMATCH` rend les montants **sans arrondi** :
 /// un CHF fourni à quatre décimales (`9.1201`) ne s'affiche pas « 9.12 », égal
 /// au CHF calculé.
