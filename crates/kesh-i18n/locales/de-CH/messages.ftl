@@ -5007,6 +5007,7 @@ projects-reassign-warning-locked = Buchungen gesperrt bis zum { $date }.
 projects-reassign-warning-reports = Die analytischen Berichte dieser Periode ändern sich.
 projects-reassign-confirm = Bestätigen
 projects-reassign-done = Analytisches Konto geändert.
+projects-reassign-load-error = Die analytischen Konten konnten nicht gelesen werden. Versuchen Sie es erneut.
 
 # --- Epic 49 — Story 49-4a (#1364) : capacité du PDF de facture contrôlée à la validation ---
 error-invoice-lines-do-not-fit-pdf = Die Zeile { $ligne } dieser Rechnung («{ $extrait }») passt nicht auf eine Seite ihres PDFs: Sie benötigt { $besoin } gedruckte Zeilen, eine Seite bietet { $place }. Kürzen Sie sie oder verteilen Sie ihren Text auf mehrere Kommentarzeilen. Die Rechnung bleibt ein Entwurf.

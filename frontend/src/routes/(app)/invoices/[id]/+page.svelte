@@ -679,9 +679,8 @@
 			projects = await listProjects(true);
 			projectsLoaded = true;
 		} catch {
-			// Fallback #id via projectLabel. Story 36-16a (revue P1, E-2) : sans la
-			// liste, le bouton « Changer le compte analytique » reste masqué — le
-			// sélecteur afficherait « — Aucun » au lieu du compte actuel.
+			// Fallback #id via projectLabel. Story 120-3 (#1219) : le bouton « Changer le
+			// compte analytique » reste, et son clic relit la liste (`openReassign`).
 		}
 		// Story 16-1b (T5-bis/AC6-bis) : référentiel comptes + réglages, pour
 		// afficher le compte de produit de chaque ligne.
@@ -746,6 +745,34 @@
 	let reassignOpen = $state(false);
 	/** Vrai une fois la liste des comptes analytiques chargée (revue P1, E-2). */
 	let projectsLoaded = $state(false);
+	/** Story 120-3 (#1219) — la liste, qui manquait, est relue au clic. */
+	let reassignLoading = $state(false);
+
+	/**
+	 * Ouvre la fenêtre, jamais sans la liste des comptes : elle montrerait « — Aucun » à la place du
+	 * compte actuel. Si la lecture d'ouverture a échoué, ou n'est pas finie, la liste se relit ici.
+	 */
+	async function openReassign() {
+		if (reassignLoading) return;
+		if (!projectsLoaded) {
+			reassignLoading = true;
+			try {
+				projects = await listProjects(true);
+				projectsLoaded = true;
+			} catch {
+				notifyError(
+					i18nMsg(
+						'projects-reassign-load-error',
+						'Les comptes analytiques n’ont pas pu être lus. Réessayez.',
+					),
+				);
+				return;
+			} finally {
+				reassignLoading = false;
+			}
+		}
+		reassignOpen = true;
+	}
 
 	/**
 	 * L'appel du dialogue : la facture REPREND l'objet rendu, version comprise,
@@ -1678,10 +1705,11 @@
 <!-- Story 36-16a (#1167) — hors brouillon (le brouillon a son formulaire), pour le
      Comptable et l'Administrateur ; le serveur refuse le reste. -->
 {#snippet reassignButton()}
-	{#if canManage && projectsLoaded && invoice && invoice.status !== 'draft'}
+	{#if canManage && invoice && invoice.status !== 'draft'}
 		<Button
 			variant="outline"
-			onclick={() => (reassignOpen = true)}
+			onclick={openReassign}
+			disabled={reassignLoading}
 			data-testid="invoice-reassign-project-button"
 		>
 			{i18nMsg('projects-reassign-open', 'Changer le compte analytique')}

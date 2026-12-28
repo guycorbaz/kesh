@@ -5013,6 +5013,7 @@ projects-reassign-warning-locked = Entries locked through { $date }.
 projects-reassign-warning-reports = The analytical reports for this period will change.
 projects-reassign-confirm = Confirm
 projects-reassign-done = Analytical account changed.
+projects-reassign-load-error = The analytical accounts could not be read. Try again.
 
 # --- Epic 49 — Story 49-4a (#1364) : capacité du PDF de facture contrôlée à la validation ---
 error-invoice-lines-do-not-fit-pdf = Line { $ligne } of this invoice (“{ $extrait }”) does not fit on one page of its PDF: it needs { $besoin } printed lines, a page offers { $place }. Shorten it, or spread its text over several comment lines. The invoice remains a draft.
