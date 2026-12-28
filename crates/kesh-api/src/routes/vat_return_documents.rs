@@ -565,6 +565,17 @@ mod tests {
         let borne = nom_d_origine(Some(&long), "pdf");
         assert!(borne.len() <= FILENAME_MAX_BYTES);
         assert_eq!(borne.len(), 254, "coupé sur une frontière de caractère");
+        // Story 120-10 (#2287) — un nom long garde son extension.
+        let long = format!("{}.pdf", "é".repeat(200));
+        assert_eq!(
+            nom_d_origine(Some(&long), "pdf"),
+            format!("{}.pdf", "é".repeat(125))
+        );
+        // Story 120-10 (#2284) — invisibles et sens d'écriture retirés.
+        assert_eq!(
+            nom_d_origine(Some("quittance\u{202E}lmx\u{200B}.pdf"), "pdf"),
+            "quittancelmx.pdf"
+        );
     }
 
     /// La constante est celle de la fiche (AC-2) : 10 Mio.
