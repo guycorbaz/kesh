@@ -827,3 +827,96 @@ describe('fiche d’une annulée — le refus de doublon au repassage (table B, 
 		expect(v.queryByTestId('supplier-invoice-unvalidate-duplicate')).toBeNull();
 	});
 });
+
+/** Une promesse retenue : la relecture d'un geste arrive quand le test le décide. */
+function retenue<T>() {
+	let resolve!: (v: T) => void;
+	let reject!: (e: unknown) => void;
+	const promise = new Promise<T>((ok, ko) => {
+		resolve = ok;
+		reject = ko;
+	});
+	return { promise, resolve, reject };
+}
+
+/** Laisse passer les continuations : les assertions qui suivent sont des absences. */
+const vidange = () => new Promise((r) => setTimeout(r, 0));
+
+const PERIME = { code: 'ILLEGAL_STATE_TRANSITION', status: 409, message: 'Transition d’état interdite.' };
+
+describe('fiche fournisseur — une relecture dépassée ne change rien (#1018)', () => {
+	const avecDoc = () => inv({ sourceDocument: DOC });
+
+	/** *Payer* échoue avec `refus`, sa relecture est retenue ; *Détacher* réussit entre-temps. */
+	async function payerPuisDetacher(refus: unknown) {
+		const lente = retenue<SupplierInvoiceResponse>();
+		getMock.mockResolvedValueOnce(avecDoc()).mockReturnValueOnce(lente.promise);
+		payMock.mockRejectedValue(refus);
+		detachMock.mockResolvedValue(inv());
+		const v = render(Page);
+		await GESTURES[0].act(v);
+		await waitFor(() => expect(getMock).toHaveBeenCalledTimes(2));
+		await fireEvent.click(v.getByTestId('supplier-invoice-detach'));
+		await waitFor(() => expect(v.queryByTestId('supplier-invoice-document-name')).toBeNull());
+		return { v, lente };
+	}
+
+	it('un geste réussi pendant la relecture : son état reste, sans encadré', async () => {
+		const { v, lente } = await payerPuisDetacher(PERIME);
+		lente.resolve(avecDoc());
+		await vidange();
+		expect(v.queryByTestId('supplier-invoice-document-name')).toBeNull();
+		expect(v.queryByTestId('supplier-unknown-outcome')).toBeNull();
+	});
+
+	it('deux relectures croisées : l’état de la plus récente, l’ancienne arrivant en dernier', async () => {
+		const lente = retenue<SupplierInvoiceResponse>();
+		getMock
+			.mockResolvedValueOnce(inv())
+			.mockReturnValueOnce(lente.promise)
+			.mockResolvedValueOnce(inv({ status: 'cancelled', cancellable: false }));
+		payMock.mockRejectedValue(PERIME);
+		cancelMock.mockRejectedValue({ code: 'SUPPLIER_INVOICE_CANCELLED', status: 409, message: 'x' });
+		const v = render(Page);
+		await GESTURES[0].act(v);
+		await waitFor(() => expect(getMock).toHaveBeenCalledTimes(2));
+		await GESTURES[2].act(v);
+		await waitFor(() =>
+			expect(v.getByTestId('supplier-invoice-status').textContent?.trim()).toBe('Annulée'),
+		);
+		lente.resolve(inv(PAID));
+		await vidange();
+		expect(v.getByTestId('supplier-invoice-status').textContent?.trim()).toBe('Annulée');
+	});
+
+	it('après un refus, la relecture dépassée qui échoue ne pose aucun encadré', async () => {
+		const { v, lente } = await payerPuisDetacher(PERIME);
+		lente.reject(LOST);
+		await vidange();
+		expect(v.queryByTestId('supplier-unknown-outcome')).toBeNull();
+	});
+
+	for (const issue of ['arrive', 'échoue']) {
+		it(`réponse de *Payer* perdue, *Détacher* réussit, la relecture ${issue} : l’état de *Détacher* et l’avis « vérifiez »`, async () => {
+			const { v, lente } = await payerPuisDetacher(LOST);
+			if (issue === 'arrive') lente.resolve(avecDoc());
+			else lente.reject(LOST);
+			const notice = await v.findByTestId('supplier-unknown-outcome');
+			expect(notice.getAttribute('data-outcome')).toBe('verify');
+			expect(v.queryByTestId('supplier-invoice-document-name')).toBeNull();
+		});
+	}
+
+	it('témoin : une relecture que rien ne dépasse s’applique', async () => {
+		const lente = retenue<SupplierInvoiceResponse>();
+		getMock.mockResolvedValueOnce(inv()).mockReturnValueOnce(lente.promise);
+		payMock.mockRejectedValue(PERIME);
+		const v = render(Page);
+		await GESTURES[0].act(v);
+		await waitFor(() => expect(getMock).toHaveBeenCalledTimes(2));
+		lente.resolve(inv(PAID));
+		await waitFor(() =>
+			expect(v.getByTestId('supplier-invoice-status').textContent?.trim()).toBe('Payée'),
+		);
+	});
+});
