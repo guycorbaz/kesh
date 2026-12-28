@@ -46,11 +46,11 @@ afin de ne pas ouvrir un fichier pour un autre.
 
 ## Tâches
 
-- [ ] 1. Tests rouges : serveur, écran, gardes.
-- [ ] 2. Serveur.
-- [ ] 3. Écran.
-- [ ] 4. Guide de l'API et manuel.
-- [ ] 5. Mutations et contrôles ciblés.
+- [x] 1. Tests rouges : serveur, écran, gardes.
+- [x] 2. Serveur.
+- [x] 3. Écran.
+- [x] 4. Guide de l'API et manuel.
+- [x] 5. Mutations et contrôles ciblés.
 - [ ] 6. Capture, à la séance commune : panneau *Pièces du dépôt* d'un décompte déposé, dont une pièce porte **en base** le nom `quittance` + U+202E + `lmx.pdf` (à poser en SQL sur la base de démonstration, le serveur ne l'enregistrant plus). Avant : « quittancefdp.xml » ; après : « quittancelmx.pdf ». Seconde vue : un fichier du même nom choisi dans la zone de dépôt, avant l'envoi.
 - [ ] 7. Gate complet et E2E complet, communs à l'epic.
 
@@ -70,8 +70,21 @@ Aucune.
 
 ## Dev Agent Record
 
-À remplir.
+**État au 2026-12-28 : développée, contrôles ciblés verts ; revue de code, capture, gate complet et E2E complet à venir.**
+
+**Rouge, au commit des tests** : `nom_d_origine_borne_et_propre` (extension perdue), `le_nom_d_une_piece_dit_sa_vraie_extension` (U+202E et U+200B enregistrés), `chaque_fichier_non_exempte_nettoie_le_nom` ; à l'écran, le nom trompeur du panneau et l'inventaire des noms de fichiers.
+
+**Vert, à la tête du code** :
+- `kesh-api` : 137 tests (`vat_return_documents` et `document_storage` en unitaire ; binaires `vat_return_documents_e2e`, `noms_de_fichiers_garde`, `textes_coherents`), `fmt`, `clippy -p kesh-api --all-targets` ;
+- frontend : Vitest de `src/lib/shared`, `features/vat-returns` et `features/reports`, 2064 tests ; `check` sans erreur ; `lint-i18n-ownership`.
+
+**Mutations, toutes rouges, source restaurée** : `isolateName` retiré de chacun des quatre endroits (garde et test du panneau) ; `is_hidden_in_line` ramené aux seuls contrôles (#2284) ; coupe sans égard à l'extension (#2287) ; route qui enregistre le nom brut (le test HTTP seul rougit : la garde lit l'emploi de la fonction, non son argument).
+
+**Non lancés** : Vitest entier, `build`, clippy du workspace, E2E Playwright, compilation du manuel.
+
+**À voir avec le contributeur** : `rapports-comptables.tex`, § *Les pièces du dépôt*, dit que *Télécharger* remet la pièce « sous son nom d'origine ». Vrai pour un nom ordinaire ; un renvoi à la règle du nom (`sec:nom-du-fichier-recu`) serait plus juste. Fichier laissé : c'est une section de TVA.
 
 ## Change Log
 
 - 2026-12-28 : fiche rédigée ; #2287 et la part TVA de #2284 sortent de la 120-7a.
+- 2026-12-28 : développée (Opus 5.6), rouge puis vert, sept mutations ; contrôles ciblés seulement.
