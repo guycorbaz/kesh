@@ -1071,7 +1071,15 @@ MD5_VIDE=$(printf '' | md5sum | awk '{print $1}')
 # Le bulletin de versement, bas de la dernière page d'une facture : 105 mm à 300 dpi, soit 1240 rangées
 # de 2481 pixels de trois octets, les derniers de la trame.
 OCTETS_BULLETIN=9229320
-bulletin_de() { "$MUTOOL" draw -q -r 300 -c rgb -F pnm -o - "$1" "$2" 2>>"$L/mutool.log" | tail -c "$OCTETS_BULLETIN" | md5sum; }
+# ⚠️ Pas de `tail -c N` : celui d'uutils (0.10, station) rend, depuis un tube, quelques octets de trop
+# selon le découpage des écritures. La trame est donc comptée, puis lue à partir de son décalage.
+bulletin_de() { # $1 = PDF, $2 = page
+  local octets debut
+  octets=$("$MUTOOL" draw -q -r 300 -c rgb -F pnm -o - "$1" "$2" 2>>"$L/mutool.log" | wc -c) || return 1
+  debut=$((octets - OCTETS_BULLETIN + 1))
+  [ "$debut" -ge 1 ] || debut=1
+  "$MUTOOL" draw -q -r 300 -c rgb -F pnm -o - "$1" "$2" 2>>"$L/mutool.log" | tail -c "+$debut" | md5sum
+}
 mots_tries() { tr -s '[:space:]' '\n' < "$1" | sed '/^$/d' | sort; }
 PAGES_CHANGEES=""
 PAIRES=0

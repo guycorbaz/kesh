@@ -167,6 +167,7 @@ Aucune.
 | 2026-12-28 | Passe 3 (ciblée, Sonnet) : 0/0/0/2, texte seul, remédiés par l'orchestrateur : taille de la trame (2481 pixels), et part de Guy distinguée de celle de l'orchestrateur. Validation terminée. |
 | 2026-12-28 | Développement, passe « écrire d'abord » (Opus 5.6) : code, tests, manuel et recette écrits, rien compilé ni joué. |
 | 2026-12-28 | Revue de code P1 (complète) : 0 CRITICAL, 2 HIGH, 0 MEDIUM, 1 LOW, prémisses vérifiées, tous remédiés : durée de vie `&'static str` d'un test, saut de ligne du `mutool` factice, commentaires des deux bornes de libellés. |
+| 2026-12-28 | Au premier jeu, S23a rougit : `tail -c N` d'uutils 0.10 rend des octets de trop depuis un tube. Le bulletin se lit désormais par décalage (`tail -c +K`), la trame comptée d'abord ; la fiche écrivait `tail -c 9229320`. |
 
 ## Dev Agent Record
 

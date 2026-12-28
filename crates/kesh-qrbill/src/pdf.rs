@@ -3315,8 +3315,9 @@ struct RecapLine {
 /// Borne d'affichage d'un libellé du pied, en caractères (Story 85-6, C-6-9) : **70 mm** depuis
 /// `COL_QTY`, au calibrage de [`META_MAX_CHARS`] — `70 / (9 × 0,677 × 0,3528) ≈ 32,6`, soit 32.
 /// Le montant, aligné à droite, commence d'autant plus à gauche qu'il est long (Story 120-6b) :
-/// le blanc qui les sépare est mesuré par le même test que [`REMINDER_LABEL_MAX_CHARS`]. Le libellé le plus long, *MWST 8.1 % auf CHF 9'999'999.99*, en fait 31 : une
-/// base n'est jamais tronquée jusqu'à dix millions (au-delà, angle mort assumé, C-6-9).
+/// le blanc qui les sépare est mesuré par le même test que [`REMINDER_LABEL_MAX_CHARS`].
+/// Le libellé le plus long, *MWST 8.1 % auf CHF 9'999'999.99*, en fait 31 : une base n'est jamais
+/// tronquée jusqu'à dix millions (au-delà, angle mort assumé, C-6-9).
 pub(crate) const PIED_LIBELLE_MAX_CHARS: usize = 32;
 
 /// Le pied d'une pièce, ligne par ligne, sans le total que le gabarit dessine en gras
