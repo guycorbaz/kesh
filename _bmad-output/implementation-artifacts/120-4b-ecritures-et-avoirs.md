@@ -251,11 +251,60 @@ Aucune qui bloque. À faire par l'orchestrateur : ouvrir l'issue du courriel de 
 
 ### Agent Model Used
 
+Opus 5.6 (`claude-opus-5-6`), mode « écrire d'abord ».
+
 ### Debug Log References
+
+**Rien n'a été compilé ni exécuté** : ni test, ni `npm run check`, ni clippy, ni gate, ni E2E. Aucun rouge n'a été vu, aucun vert non plus. L'AC-7 (« vu rouge avant le correctif ») reste à prouver, en jouant chaque commit « Test : … » avant son correctif.
 
 ### Completion Notes List
 
+- Un commit de test puis un commit de correctif par issue : #2224, #2231, #1848, #2134, #1213, #2227, #859. Textes dans les quatre langues, manuel dans le même commit.
+- T1 à T3 écrites, non exécutées ; T4 et T5 écrites, `sitesTotal` = 6696 obtenu **par le calcul** (6687 + 9), à confirmer par le relevé de la garde ; T6, T8 et T9 à faire ; T7 : phrases écrites, `textes_coherents.rs` non lancé.
+- Écart (§ 3) : l'étiquette `sec:devise-compte` est dans `comptabilite-multi-devises.tex`, non dans `plan-comptable.tex`. La phrase y est.
+- Écart (§ 3) : `accounts-page.test.ts` simulait une société en échec ; il en rend une au franc seul, faute de quoi l'avis neuf ajouterait une alerte aux tests qui en cherchent une.
+- Écart (§ 1) : `i18nMsg` ne formate pas les nombres ; la précaution sur le numéro passé en chaîne est sans effet, et sans dommage.
+- Écart (§ 4) : le manuel de la facture (`facturation.tex`, prix d'une ligne) dit aussi que les espaces du bord sont ignorées ; la fiche ne le demandait pas.
+- Tests attendus verts avant comme après (témoins) : renommer un compte en devise sans la société, société sans verrou ou au franc seul, avoir en français, refus d'un avoir dans la langue de l'installation.
+- Hors du lot : la fiche d'une écriture lit la société avec le même silence que les deux pages du § 3 ; à tracer.
+
 ### File List
+
+- `crates/kesh-api/src/routes/credit_notes.rs`
+- `crates/kesh-api/tests/invoice_pdf_e2e.rs`
+- `crates/kesh-i18n/locales/de-CH/messages.ftl`
+- `crates/kesh-i18n/locales/en-CH/messages.ftl`
+- `crates/kesh-i18n/locales/fr-CH/messages.ftl`
+- `crates/kesh-i18n/locales/it-CH/messages.ftl`
+- `docs/manual/fr/chapitres/administration/configuration.tex`
+- `docs/manual/fr/chapitres/utilisateur/comptabilite-multi-devises.tex`
+- `docs/manual/fr/chapitres/utilisateur/conseils-d-utilisation-au-quotidien.tex`
+- `docs/manual/fr/chapitres/utilisateur/ecritures-comptables.tex`
+- `docs/manual/fr/chapitres/utilisateur/facturation.tex`
+- `docs/manual/fr/chapitres/utilisateur/premiers-pas.tex`
+- `docs/manual/fr/chapitres/utilisateur/reconciliation-bancaire.tex`
+- `frontend/src/lib/components/invoices/InvoiceForm.svelte`
+- `frontend/src/lib/components/ui/notice-inventory.test.ts`
+- `frontend/src/lib/features/invoices/unit-price.test.ts`
+- `frontend/src/lib/features/journal-entries/JournalEntryForm.create.test.ts`
+- `frontend/src/lib/features/journal-entries/JournalEntryForm.svelte`
+- `frontend/src/lib/features/journal-entries/VatAssistant.svelte`
+- `frontend/src/lib/features/journal-entries/balance.test.ts`
+- `frontend/src/lib/features/journal-entries/balance.ts`
+- `frontend/src/lib/features/journal-entries/fx-lines.test.ts`
+- `frontend/src/lib/features/journal-entries/fx-refusals.ts`
+- `frontend/src/lib/features/journal-entries/vat-lines.ts`
+- `frontend/src/lib/features/reconciliation/TransactionSplitModal.test.ts`
+- `frontend/src/lib/shared/i18n-keys.test.ts`
+- `frontend/src/routes/(app)/accounts/+page.svelte`
+- `frontend/src/routes/(app)/accounts/accounts-currency.test.ts`
+- `frontend/src/routes/(app)/accounts/accounts-page.test.ts`
+- `frontend/src/routes/(app)/credit-notes/[id]/+page.svelte`
+- `frontend/src/routes/(app)/credit-notes/[id]/credit-note-display-page.test.ts`
+- `frontend/src/routes/(app)/journal-entries/+page.svelte`
+- `frontend/src/routes/(app)/journal-entries/[id]/+page.svelte`
+- `frontend/src/routes/(app)/journal-entries/[id]/journal-entry-page.test.ts`
+- `frontend/src/routes/(app)/journal-entries/journal-entries-list-page.test.ts`
 
 ## Change Log
 
@@ -264,3 +313,4 @@ Aucune qui bloque. À faire par l'orchestrateur : ouvrir l'issue du courriel de 
 | 2026-12-28 | Opus 5.6 | Rédaction, prémisses lues au code (`35b3704f0`). Sept issues retenues : #1848, #2134, #2224, #2231, #2227, #1213, #859 (l'avoir seulement). Aucune déjà corrigée. Sorti du lot : le courriel de réinitialisation de #859, pour une issue à part. |
 | 2026-12-28 | Opus 5.6 | Validation, passe 1 (complète) : 0 CRITICAL, 0 HIGH, 2 MEDIUM, 7 LOW, tous remédiés après relecture au code : M1 (garde de fermeture sur `Dialog.Content`), M2 (l'éclatement bancaire suit la règle commune : tests inversés nommés, manuel corrigé), L1 et L2 (sites à ne pas changer), L3 (refus testé par une ligne trop haute), L4 (cinq modules), L5 (langue actuelle du client gardée, écrite au manuel), L6 (note de version), L7 (tests « n°12 »). |
 | 2026-12-28 | Opus 5.6 | Validation, passe 2 (ciblée sur la remédiation de la passe 1) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 4 LOW, validation terminée. Les quatre reportés à l'étape 0 du développement, relus au code : L1 (le prix unitaire d'une facture client suit la règle ; le relevé des appelants y ajoute le montant en devise des soldes de départ), L2 (montage du refus d'un avoir), L3 (quand paraît le message de l'éclatement), L4 (témoin du clic à côté, nommé dans l'AC-2). |
+| 2026-12-28 | Opus 5.6 | Développement, mode « écrire d'abord » : sept issues écrites, tests, textes et manuel compris. Rien n'est compilé ni exécuté ; rouges, verts, gates et recette visuelle à venir. |
