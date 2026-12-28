@@ -167,8 +167,10 @@ actuel, Kesh arrêté. **Le script `kesh-backup.sh` a changé** : qui l'emploie 
   recharge si le `cd` échoue.
 - **Non éprouvé** : toute commande `docker compose`, le rechargement d'un dump, les commandes sur un NAS, la répétition d'une clôture et la
   suppression de la copie.
-- Tests Rust ciblés (`configuration_transmise`, `textes_coherents`) : **aucun résultat à l'écriture de cette fiche**. La CI de la PR commune avec
-  la 77-21 les joue ; `poste-77-20-a` les attend aussi sur le serveur, sur `c783a5072`.
+- Tests, sur l'arbre de `bc3406789` (0.32.0 fusionnée), station : 164 verts sur 164, `binary(textes_coherents)`, `binary(configuration_transmise)`,
+  `binary(mcp_matrice_manuel)`, `binary(audit_route_registry)`, `binary(lexique_sondes)` et `test(manuel)`. Ni gate complet ni E2E : à la release.
+- Composition sur le même arbre : 179 pages, aucune référence indéfinie, un débordement de 3,2 pt dans les deux chapitres ; pages de la section
+  « Les factures déjà écrites sans code TVA » relues à l'image.
 
 ## Change Log
 
