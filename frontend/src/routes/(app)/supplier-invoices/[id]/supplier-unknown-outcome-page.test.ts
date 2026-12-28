@@ -889,6 +889,7 @@ describe('fiche fournisseur — un seul geste à la fois (#1018)', () => {
 		await fireEvent.change(select);
 		// `.click()` natif, sans rendu entre les deux : seule la garde peut arrêter le second.
 		bouton(v, 'supplier-invoice-pay-submit').click();
+		bouton(v, 'supplier-invoice-pay-submit').click();
 		bouton(v, 'supplier-invoice-detach').click();
 		expect(payMock).toHaveBeenCalledTimes(1);
 		expect(detachMock).not.toHaveBeenCalled();
