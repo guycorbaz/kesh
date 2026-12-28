@@ -431,6 +431,7 @@ describe("fiche facture — annuler un rappel, un règlement : la fenêtre atten
       refus: { code: "REMINDER_FEE_COLLECTED", status: 409, message: "Des frais sont encaissés." },
       // Un 404 est le seul refus que suit une relecture.
       relu: { code: "NOT_FOUND", status: 404, message: "Rappel introuvable." },
+      reponse: () => ({}),
     },
     {
       nom: "Annuler le règlement",
@@ -440,6 +441,7 @@ describe("fiche facture — annuler un rappel, un règlement : la fenêtre atten
       erreur: "invoice-settlement-cancel-error",
       refus: { code: "FISCAL_YEAR_CLOSED", status: 409, message: "Exercice clôturé." },
       relu: { code: "NETWORK_ERROR", status: 0, message: "Serveur injoignable." },
+      reponse: () => ({ invoice: invoice("validated"), reversalJournalEntryId: 12, warnings: [] }),
     },
   ];
   const contenu = (r: Rendered, confirm: string) =>
@@ -544,6 +546,29 @@ describe("fiche facture — annuler un rappel, un règlement : la fenêtre atten
       await r.findByTestId(c.confirm);
       expect(r.queryByTestId(c.erreur)).toBeNull();
       expect((r.getByTestId(c.confirm) as HTMLButtonElement).disabled).toBe(true);
+      expect(c.mock).toHaveBeenCalledTimes(1);
+    });
+  }
+
+  // Revue P3 (L1) — la relecture qui suit un succès ne retient pas non plus la fenêtre rouverte.
+  for (const c of confirmations) {
+    it(`${c.nom}, succès puis relecture en suspens : la fenêtre rouverte se ferme par Échap (mutation : l'état de l'envoi non remis à faux sur le succès)`, async () => {
+      c.mock.mockResolvedValue(c.reponse());
+      const r = render(Page);
+      await fireEvent.click(await r.findByTestId(c.ouvreur));
+      await r.findByTestId(c.confirm);
+      getInvoiceMock.mockReset();
+      getInvoiceMock.mockReturnValue(new Promise(() => {}));
+      await fireEvent.click(r.getByTestId(c.confirm));
+      await waitFor(() => expect(getInvoiceMock).toHaveBeenCalledTimes(1));
+      // Le rappel ferme aussitôt sa fenêtre ; celle du règlement reste, et se ferme à la main.
+      if (c.mock === cancelSettlementMock) await fermerParEchap(r, c.confirm);
+      else await waitFor(() => expect(r.queryByTestId(c.confirm)).toBeNull());
+
+      await fireEvent.click(r.getByTestId(c.ouvreur));
+      await r.findByTestId(c.confirm);
+      expect((r.getByTestId(c.confirm) as HTMLButtonElement).disabled).toBe(true);
+      await fermerParEchap(r, c.confirm);
       expect(c.mock).toHaveBeenCalledTimes(1);
     });
   }
