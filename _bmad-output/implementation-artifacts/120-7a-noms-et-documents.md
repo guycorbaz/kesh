@@ -145,12 +145,12 @@ Ne pas retirer ni renommer `FILENAME_MAX_BYTES` et `truncate_bytes` de `provider
 
 ## Tâches
 
-- [ ] 0. Rejouer les prémisses et les lignes citées.
-- [ ] 1. § 1 : les deux fonctions du serveur, les entrées, `content_disposition`.
-- [ ] 2. La garde Rust.
-- [ ] 3. § 1 : `isolateName`, `triggerDownload`, écrans, garde du front.
-- [ ] 4. Greper le symptôme : autre nom venu d'un fichier, affiché ou enregistré.
-- [ ] 5. Guide de l'API et manuel.
+- [x] 0. Rejouer les prémisses et les lignes citées.
+- [x] 1. § 1 : les deux fonctions du serveur, les entrées, `content_disposition`.
+- [x] 2. La garde Rust.
+- [x] 3. § 1 : `isolateName`, `triggerDownload`, écrans, garde du front.
+- [x] 4. Greper le symptôme : autre nom venu d'un fichier, affiché ou enregistré.
+- [x] 5. Guide de l'API et manuel.
 - [ ] 6. Recette visuelle, base de démonstration, captures hors du dépôt : un ancien nom à U+202E, avant et après, sur une liste et un dialogue.
 - [ ] 7. Gate complet et E2E complet à la clôture.
 
@@ -160,7 +160,7 @@ Ne pas retirer ni renommer `FILENAME_MAX_BYTES` et `truncate_bytes` de `provider
 
 ## Angles morts assumés
 
-- § 1 : les noms déjà enregistrés ne sont pas réécrits en base ; l'API JSON et les détails du journal d'audit les portent encore.
+- § 1 : les noms déjà enregistrés ne sont pas réécrits en base ; l'API JSON, les exports CSV et les détails du journal d'audit les portent encore.
 - § 1 : un nom en hébreu ou en arabe se lit de droite à gauche, comme il se doit ; il est isolé du reste de la ligne.
 - § 1 : à l'écran, seuls les contrôles de direction sont retirés d'un ancien nom ; un caractère de largeur nulle y reste, sans rien cacher.
 - § 1 : deux fichiers du dossier d'import qui ne diffèrent que par des caractères invisibles ont le même nom au rapport.
@@ -175,7 +175,21 @@ Aucune.
 
 ## Dev Agent Record
 
-*(vide)*
+**État au 2026-12-28 : code, tests, guide et manuel écrits, rien de compilé ni d'exécuté** (mode « écrire d'abord »). Aucun rouge ni aucun vert n'a été observé. Seuls contrôles : `rustfmt` sur les fichiers Rust touchés, et l'extracteur de la garde du front (relevé et sondes), joué par Node hors du dépôt, sans écart. Une case cochée ci-dessus veut dire « écrit ».
+
+**Par couche.** Serveur : `nettoyer_le_nom` et `nom_de_la_piece` dans `document_storage.rs`, employées par chaque entrée ; `content_disposition` nettoie un ancien nom. Écran : `retirerLaDirection`, `isolateName` réécrite, `triggerDownload`, puis les sites de l'inventaire. Aucun fichier de TVA modifié.
+
+**Écarts à la fiche.**
+- Dossier d'import, repli d'un nom vidé : l'extension est toujours `bin`. Lue sur le nom brut, elle ne serait faite que de caractères cachés, et remettrait U+202E dans le nom.
+- `EntryPieces.svelte` : le libellé isolé sert aussi aux noms accessibles « Voir » et « Fermer l'aperçu », absents de l'inventaire.
+- Garde du front : elle relève aussi une variable du même nom rendue au balisage ou mise dans un objet. Douze fichiers exemptés, dont un homonyme (`group-proposals.ts`).
+
+**Tâche 4, symptôme grepé** (`file_name`, `filename`, `original_filename` dans `kesh-api` et `kesh-import` ; les noms de fichiers dans `frontend/src`) : aucun autre site affiché ou enregistré à traiter. Les exports CSV rendent un ancien nom tel quel, comme l'API : angle mort ajouté.
+
+**Reste à prouver, à la compilation.**
+- Le rouge de chaque commit de test, puis le vert.
+- Mutations : `is_hidden_in_line` retiré de `nettoyer_le_nom`, d'`entry_name`, de `content_disposition` ; `retirerLaDirection` retiré d'`isolateName` et de `triggerDownload` ; un `isolateName` retiré par domaine ; un site neuf dans chaque garde.
+- `fmt`, `clippy`, `check`, `lint-i18n-ownership`, Vitest, gardes de textes, E2E des écrans touchés, captures (tâches 6 et 7).
 
 ## Change Log
 
@@ -183,3 +197,4 @@ Aucune.
 - 2026-12-28 : validation P1 (Sonnet), 0/1/3/8, remédiée. H1 : `isolateName` retire les contrôles de direction ; le téléchargement aussi, ajouté ici. M1 : `nettoyer_le_nom` et repli par entrée. M3 : #2283, #2285 et #2317 sortent vers la 120-7c, avec M2 et L3 à L7. L1, L2 : montage des tests, périmètre des gardes. L8 (tableau de l'epic) : hors de la fiche.
 - 2026-12-28 : la TVA sort du périmètre (consigne du Project Lead) : #2287 et la part de #2284 qui touche le dépôt de TVA vont à « Hors périmètre ». **#2284 ne peut donc pas se fermer entièrement avec cette story** : la part de la TVA est à suivre à part.
 - 2026-12-28 : validation P2 (Opus), 0/0/0/7, validation terminée. Étape 0 du développement : les sept LOW sont reportés. L1 : critère 3 et phrase du guide bornés hors TVA. L2 : quatre noms accessibles ajoutés à l'inventaire. L3 : critère 1 précisé, exceptions aux angles morts. L4 : note de version bornée au sens de lecture. L5 : exemptions de Wise écrites. L6 : fichiers de tests exclus de la garde Rust. L7 : nom réduit à son extension, aux angles morts.
+- 2026-12-28 : code, tests, gardes, guide de l'API et manuel écrits, sans compilation ni exécution. Repli `bin` au dossier d'import (écart déclaré) ; exports CSV ajoutés aux angles morts.
