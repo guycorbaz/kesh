@@ -876,7 +876,7 @@ Sous les lignes, le PDF d'une facture et d'un avoir imprime le pied~: le \emph{N
     \item Le numéro TVA de la société, celui de l'inscription qui couvre la date, s'imprime mis en forme~: \texttt{N° TVA: CHE-123.456.789 TVA}. Il prend la place de la ligne IDE~; sans IDE, il va dans le bloc de droite, sous les dates. % R1906
     \item Le numéro TVA du client et son pays sont ceux que la validation a figés sur la facture~: \emph{N° TVA client} et \emph{Pays}, dans le bloc de droite. Un numéro suisse s'imprime mis en forme, un autre tel qu'il est saisi, jamais tronqué~: trop long, il passe à la ligne. Le pays s'imprime seulement hors de Suisse et du Liechtenstein. % R1907
     \item Un avoir lit l'assujettissement à sa propre date, et reprend le pays et le numéro TVA de sa facture. Un avoir daté après la fin de l'inscription n'a ni mention ni numéro TVA de la société, sauf l'autoliquidation si la case de sa facture est cochée. % R1908
-    \item Les mentions sont dans la langue du document~: celle du client pour une facture et un rappel, celle de l'installation pour un avoir. % R1909
+    \item Les mentions sont dans la langue du document~: celle du client pour une facture, un avoir et un rappel. % R1909
     \item Un PDF figé garde son pied et ses mentions d'origine. Prennent la forme actuelle~: une facture validée jamais téléchargée ni envoyée, un PDF refigé, un rappel et un avoir, produits à la demande. Toute pièce, codée ou non, ancienne ou neuve, s'imprime avec le pied complet~: elle prend une page de plus s'il le faut, aux mêmes montants. % R1910
     \item \keshAttention\ \emph{À confirmer~:} le texte des mentions (celle du chiffre~220 et celle de l'autoliquidation), leur langue (celle du document, non celle de la comptabilité), et le Liechtenstein compté comme la Suisse pour l'avertissement du pays et du code~; Kesh les applique ainsi en attendant.
 \end{itemize}
@@ -1074,6 +1074,7 @@ Dans la fiche du contact, choisissez la \emph{Langue de correspondance} (hérit�
 
 \begin{itemize}
     \item Sans langue choisie, Kesh prend la langue des documents de la société. Celle du PDF se fige au premier rendu (\S\ref{sec:pdf-fige}). % R254 % R255
+    \item Un avoir n'est jamais figé~: il prend la langue actuelle du client, même si sa facture a été figée dans une autre. % #859
     \item \emph{Civilité} n'existe que pour une Personne~; une entreprise reçoit toujours la formule neutre. % R256 % R257
 \end{itemize}
 

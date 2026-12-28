@@ -26,6 +26,7 @@ use crate::errors::AppError;
 use crate::helpers::get_company_for;
 use crate::middleware::auth::CurrentUser;
 use crate::routes::ListResponse;
+use crate::routes::invoice_email::resolve_language;
 use crate::routes::invoice_pdf_service::{
     CauseRefusPdf, TvaDuDocument, build_i18n, codes_de_mention, entete_de_la_societe, ligne_pdf,
     map_qrbill_error, numero_tva_imprime, refus, sanitize_filename, split_lines,
@@ -408,9 +409,13 @@ pub async fn get_credit_note_pdf(
     )
     .await?;
 
-    // i18n facture + surcharge titre/numéro « Avoir » (clés credit-note-pdf-*). La langue
-    // reste celle de l'installation (C-6-7, défaut existant tracé hors de la 85-6).
-    let mut i18n = build_i18n(&state.i18n, state.config.locale);
+    // i18n facture + surcharge titre/numéro « Avoir » (clés credit-note-pdf-*). Story 120-4b
+    // (#859) : la langue du client, à défaut celle des documents de la société, comme la
+    // facture ; lue à chaque rendu, l'avoir n'étant jamais figé. Les refus gardent la langue
+    // de l'installation : ils s'adressent à l'utilisateur.
+    let langue = resolve_language(&contact, &company);
+    let locale = kesh_i18n::Locale::from(langue.as_str());
+    let mut i18n = build_i18n(&state.i18n, locale);
     let pdf_data = build_credit_note_pdf_data(
         &cn,
         pdf_lines,
@@ -423,15 +428,11 @@ pub async fn get_credit_note_pdf(
     );
     i18n.entries.insert(
         "invoice-pdf-title",
-        state
-            .i18n
-            .format(&state.config.locale, "credit-note-pdf-title", None),
+        state.i18n.format(&locale, "credit-note-pdf-title", None),
     );
     i18n.entries.insert(
         "invoice-pdf-number",
-        state
-            .i18n
-            .format(&state.config.locale, "credit-note-pdf-number", None),
+        state.i18n.format(&locale, "credit-note-pdf-number", None),
     );
 
     let pdf_bytes =
