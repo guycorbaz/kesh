@@ -12,13 +12,14 @@
 //! 2. les noms d'entrées de zip : leurs deux lectures, `.name()` (`zip_read.rs`,
 //!    relevés de Wise) et `.file_names()` (`admin_backup/import.rs`, sauvegarde),
 //!    et `zip_read::entry_name`, par où passe tout ce qui s'en montre ou s'en
-//!    enregistre.
+//!    enregistre ; dans `import.rs`, les variables que capture une chaîne.
 //!
 //! **Hors relevé, les tests** : les modules `#[cfg(test)]`, masqués, et
 //! `pre_upgrade_backup/tests.rs`, fichier de tests entier.
 //!
 //! ⚠️ **Angles morts** : un nom recopié dans une variable d'un autre nom ;
-//! `field.file_name` passé comme fonction (`.and_then(Field::file_name)`) ; et,
+//! `field.file_name` passé comme fonction (`.and_then(Field::file_name)`) ;
+//! `{}` suivi d'une valeur brute dans un message d'`import.rs` ; et,
 //! dans un fichier à plusieurs sites, lequel est nettoyé (aucun n'en a deux
 //! aujourd'hui). La valeur enregistrée est prouvée par les tests d'import.
 
@@ -50,6 +51,24 @@ const LECTURES: [(&str, usize, Option<&str>); 7] = [
         Some("dépôt de TVA, laissé au contributeur (#2284, #2287)"),
     ),
     ("routes/wise_imports.rs", 1, None),
+];
+
+/// Les variables qu'une chaîne d'`admin_backup/import.rs` capture : (capture,
+/// nombre, pourquoi elle ne cite rien d'inconnu).
+const CAPTURES_DE_L_IMPORT: [(&str, usize, &str); 5] = [
+    ("e", 12, "une erreur ; serde cite une valeur en `{:?}`"),
+    (
+        "nom",
+        10,
+        "construit d'une table de l'inventaire ou d'une pièce au nom validé",
+    ),
+    (
+        "t",
+        2,
+        "une clé de comparaison, puis une table de l'inventaire",
+    ),
+    ("table", 6, "déjà comparée à l'inventaire"),
+    ("total", 1, "un nombre d'octets"),
 ];
 
 fn lire(relatif: &str) -> String {
@@ -174,6 +193,41 @@ fn les_noms_d_entrees_d_une_sauvegarde_passent_par_entry_name() {
     let import = source_assainie(&lire("admin_backup/import.rs"));
     assert_eq!(import.matches(".file_names()").count(), 1);
     assert_eq!(import.matches("entry_name(nom)").count(), 3, "les refus");
+    assert_eq!(import.matches("entry_name(table)").count(), 1);
+    assert_eq!(import.matches("entry_name(bad)").count(), 1);
+}
+
+/// Les variables capturées dans une chaîne (`{nom}`, `{nom:?}`).
+fn captures(source: &str) -> BTreeMap<String, usize> {
+    let mut out = BTreeMap::new();
+    for morceau in source.split('{').skip(1) {
+        let Some((dedans, _)) = morceau.split_once('}') else {
+            continue;
+        };
+        let (nom, forme) = dedans.split_once(':').unwrap_or((dedans, ""));
+        let identifiant = nom.starts_with(|c: char| c.is_ascii_lowercase() || c == '_')
+            && nom.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+            && !forme.contains(char::is_whitespace);
+        if identifiant {
+            *out.entry(dedans.to_string()).or_default() += 1;
+        }
+    }
+    out
+}
+
+/// Une valeur du manifeste citée brute (`'{table}'`, `{bad}`) échappait au
+/// compte d'`entry_name` : les captures d'`import.rs` sont un ensemble clos.
+#[test]
+fn les_valeurs_citees_par_l_import_d_une_sauvegarde_sont_un_ensemble_clos() {
+    let releve = captures(&source_assainie(&lire("admin_backup/import.rs")));
+    let attendu: BTreeMap<String, usize> = CAPTURES_DE_L_IMPORT
+        .iter()
+        .map(|(c, n, _)| (c.to_string(), *n))
+        .collect();
+    assert_eq!(
+        releve, attendu,
+        "une valeur venue de l'archive se cite par `entry_name`, ou en `{{:?}}` (#2284)"
+    );
 }
 
 #[test]
@@ -189,4 +243,8 @@ fn sondes_de_l_extracteur() {
         "use crate::document_storage::{\n    nettoyer_le_nom,\n};\nfn f() {}"
     ));
     assert!(!nettoie("use a::nom_de_la_piece;\nfn f() {}"));
+    assert_eq!(
+        captures("fn f() { g(\"a {bad} {x:?} {} {:?}\"); if y {z} }"),
+        BTreeMap::from([("bad".into(), 1), ("x:?".into(), 1), ("z".into(), 1)])
+    );
 }

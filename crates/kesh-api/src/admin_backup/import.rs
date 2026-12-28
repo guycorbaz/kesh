@@ -271,7 +271,8 @@ pub(crate) fn parse_and_verify_avec_inventaire<R: Read + Seek>(
     for table in manifest.tables.keys() {
         if !known.contains(table.as_str()) {
             return Err(invalide(format!(
-                "table '{table}' présente dans le manifeste mais hors inventaire applicatif"
+                "table '{}' présente dans le manifeste mais hors inventaire applicatif",
+                entry_name(table)
             )));
         }
     }
@@ -288,7 +289,8 @@ pub(crate) fn parse_and_verify_avec_inventaire<R: Read + Seek>(
         // colonne n'existe pas côté dest), mais on refuse au plus tôt.
         if let Some(bad) = meta.column_names.iter().find(|c| c.contains('`')) {
             return Err(invalide(format!(
-                "table '{table}' : nom de colonne invalide (backtick) : {bad}"
+                "table '{table}' : nom de colonne invalide (backtick) : {}",
+                entry_name(bad)
             )));
         }
         let nom = format!("data/{table}.ndjson");
@@ -1090,7 +1092,8 @@ mod tests {
     }
 
     /// Story 120-7a (#2284) — le message cite le nom sans caractère de sens
-    /// d'écriture, `/` gardé, dans les trois refus qui nomment une entrée.
+    /// d'écriture, `/` gardé, dans les trois refus qui nomment une entrée ; de
+    /// même une table ou une colonne que le manifeste déclare.
     #[test]
     fn le_nom_d_une_entree_refusee_se_lit_dans_l_ordre() {
         for (format, entree, cite) in [
@@ -1106,6 +1109,18 @@ mod tests {
             let m = message(parse(f.fabriquer()).unwrap_err());
             assert!(m.contains(cite), "format {format} : {m:?}");
             assert!(!m.contains('\u{202E}'), "format {format} : {m:?}");
+        }
+        for (table, colonne, cite) in [
+            ("x\u{202E}y", "id", "table 'xy' présente"),
+            ("contacts", "i\u{202E}`d", "(backtick) : i`d"),
+        ] {
+            let f = Fabrique {
+                tables: vec![(table.into(), vec![colonne.into()], Vec::new())],
+                ..Fabrique::default()
+            };
+            let m = message(parse(f.fabriquer()).unwrap_err());
+            assert!(m.contains(cite), "{m:?}");
+            assert!(!m.contains('\u{202E}'), "{m:?}");
         }
     }
 

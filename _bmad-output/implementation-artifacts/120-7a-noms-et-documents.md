@@ -53,7 +53,7 @@ Deux fonctions dans `A/document_storage.rs` (`pub(crate)`), tirées de `nom_de_l
 | `routes/provider_imports.rs:926, 952` (PayPal, Stripe) | rogne et coupe | `nettoyer_le_nom` ; repli `default_filename` |
 | `routes/wise_imports.rs:298-306`, fichier déposé | rogne et coupe | `nettoyer_le_nom` ; repli `DEFAULT_FILENAME` |
 | `routes/wise_imports.rs:384` `entry_name`, entrées du zip | contrôles remplacés par `?` | **garder les `?`** (`import_zip_noms_bornes` l'affirme) et retirer en plus les autres caractères de `is_hidden_in_line` ; `/` conservé, il situe l'entrée |
-| `admin_backup/import.rs`, entrées d'un `.keshbackup` (revue P1, L-1) | brut dans trois messages de refus | `entry_name`, déplacée dans `zip_read.rs`, aux trois messages ; le nom brut reste pour les comparaisons |
+| `admin_backup/import.rs`, entrées d'un `.keshbackup` (revue P1, L-1) | brut dans cinq messages de refus, écrits au seul journal du serveur (la réponse porte un texte fixe) | `entry_name`, déplacée dans `zip_read.rs`, aux cinq messages ; le nom brut reste pour les comparaisons. Relevé complet au Dev Agent Record |
 | `routes/vat_return_documents.rs:144, 198` `nom_d_origine` | contrôles seuls | **rien ici** : « Hors périmètre » |
 | `routes/journal_entry_documents.rs:140`, `routes/invoice_original_pdf.rs:251` | fait | rien |
 | `inbox_import.rs:391`, dossier d'import | brut | voir ci-dessous |
@@ -168,6 +168,7 @@ Ne pas retirer ni renommer `FILENAME_MAX_BYTES` et `truncate_bytes` de `provider
 - § 1 : `movedTo` rend le nom réel, nettoyé à l'écran : dans `failed/`, le fichier porte encore le caractère retiré.
 
 - § 1 : à l'enregistrement, `is_hidden_in_line` retire aussi U+FE0F et U+200D (« ⚠️ » devient « ⚠ ») et U+200C, employé en persan ; `/` et `\` deviennent `_`. Le nom reste lisible.
+- § 1 : un relevé d'un zip de Wise au nom de plus de 255 octets est coupé à la fin et perd son extension (`entry_name`) ; ailleurs, l'extension se garde si elle tient en 16 octets.
 - § 1 : un fichier du dossier d'import dont le nom se réduit à une extension (`.pdf`) est nommé `piece.pdf` au rapport, nom absent du dossier ; pour un fichier non traité, aucun `movedTo` ne donne le vrai.
 
 ## Questions au Project Lead
@@ -185,6 +186,13 @@ Aucune.
 - `EntryPieces.svelte` : le libellé isolé sert aussi aux noms accessibles « Voir » et « Fermer l'aperçu », absents de l'inventaire.
 - Garde du front : elle relève aussi une variable du même nom rendue au balisage ou mise dans un objet. Douze fichiers exemptés, dont un homonyme (`group-proposals.ts`).
 
+**Messages d'`admin_backup/` qui citent une valeur venue de l'archive** (`import.rs` seul ; `export.rs` et `manifest.rs` n'en lisent pas).
+- Traités par `entry_name` : « entrée inattendue » (formats 1 et 2), « entrée data/ invalide », « table … hors inventaire », « nom de colonne invalide ».
+- Laissés, valeur citée en `{:?}`, qui échappe : pièce absente de l'archive, nom de pièce invalide, pièce déclarée deux fois (deux sites), pièce sans référence, pièce référencée absente, écriture d'une pièce, et deux `warn!` de restauration.
+- Laissés, valeur déjà validée : `{table}` et `data/{table}.ndjson` après le contrôle d'inventaire ; `files/{…}` après `nom_de_piece_valide`.
+- Laissés, erreurs de `serde_json` et du zip (`{e}`) : elles échappent la valeur ou ne la citent pas.
+- Laissé, hors sujet : `IMPORT_SCHEMA_MISMATCH` rend `unknownColumns`, des noms de colonnes, tels quels ; l'écran ne montre que la table.
+
 **Tâche 4, symptôme grepé** (`file_name`, `filename`, `original_filename` dans `kesh-api` et `kesh-import` ; les noms de fichiers dans `frontend/src`) : aucun autre site affiché ou enregistré à traiter. Les exports CSV rendent un ancien nom tel quel, comme l'API : angle mort ajouté.
 
 **Reste à prouver, à la compilation.**
@@ -199,3 +207,4 @@ Aucune.
 - 2026-12-28 : la TVA sort du périmètre (consigne du Project Lead) : #2287 et la part de #2284 qui touche le dépôt de TVA vont à « Hors périmètre ». **#2284 ne peut donc pas se fermer entièrement avec cette story** : la part de la TVA est à suivre à part.
 - 2026-12-28 : validation P2 (Opus), 0/0/0/7, validation terminée. Étape 0 du développement : les sept LOW sont reportés. L1 : critère 3 et phrase du guide bornés hors TVA. L2 : quatre noms accessibles ajoutés à l'inventaire. L3 : critère 1 précisé, exceptions aux angles morts. L4 : note de version bornée au sens de lecture. L5 : exemptions de Wise écrites. L6 : fichiers de tests exclus de la garde Rust. L7 : nom réduit à son extension, aux angles morts.
 - 2026-12-28 : code, tests, gardes, guide de l'API et manuel écrits, sans compilation ni exécution. Repli `bin` au dossier d'import (écart déclaré) ; exports CSV ajoutés aux angles morts.
+- 2026-12-28 : revue de code P1 (0/0/0/2) puis P2 ciblée (0/0/0/1), remédiées. P1 L-1 et P2 L-1 : cinq refus d'une sauvegarde citent la valeur par `entry_name` ; la garde relève les variables que capture un message. La P2 corrige la prémisse de la P1 : ces messages ne vont qu'au journal du serveur. P1 L-2 : `/`, `\` et 255 octets au guide et au manuel, sans promettre l'extension (angle mort déclaré).
