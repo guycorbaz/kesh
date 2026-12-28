@@ -65,7 +65,7 @@ use sha2::{Digest, Sha256};
 use sqlx::MySqlPool;
 
 use crate::config::Config;
-use crate::document_storage::{self, mime_for_ext};
+use crate::document_storage::{self, RestoreOutcome, mime_for_ext};
 use crate::errors::AppError;
 use crate::qr_decode::{self, DecodeConfig, DecodeError};
 use kesh_db::entities::audit_log::NewAuditLogEntry;
@@ -603,9 +603,50 @@ async fn process_one_file(
 
     match imported_supplier_invoices::find_by_company_hash(pool, company_id, &file_hash).await? {
         Some(existing) if existing.status == "discarded" => {
-            // Réactivation `discarded` → `to_complete` (F5). Le justificatif est
-            // déjà archivé (storage_path de la row) → pas de ré-archivage, on
-            // supprime juste la copie inbox.
+            // Réactivation `discarded` → `to_complete` (F5). Le justificatif a
+            // déjà été archivé (`storage_path` de la row).
+            //
+            // Story 120-7c (#2283) — le fichier déposé est effacé en fin de
+            // branche : la copie archivée est d'abord contrôlée, et rétablie si
+            // elle manque ou est altérée. Sans quoi la seule copie saine
+            // disparaîtrait. Les octets sont les bons par construction : c'est
+            // leur empreinte qui a trouvé la ligne. `restore_document`, non
+            // `store_document`, qui nommerait le fichier d'après l'extension
+            // reçue (`.jpeg` redéposé en `.jpg`).
+            match document_storage::restore_document(
+                documents_root,
+                &existing.storage_path,
+                &bytes[..],
+                bytes.len() as u64,
+                &file_hash,
+            ) {
+                Ok(RestoreOutcome::AlreadyIntact) => {}
+                Ok(outcome @ (RestoreOutcome::Written | RestoreOutcome::Replaced)) => {
+                    document_storage::sync_documents_dir_ou_journalise(documents_root);
+                    tracing::warn!(
+                        document_id = existing.id,
+                        ?outcome,
+                        "inbox import: fichier archivé absent ou altéré, rétabli depuis le \
+                         fichier redéposé"
+                    );
+                }
+                Err(e) => {
+                    // Rien n'est réactivé et l'original est gardé dans `failed/`.
+                    tracing::error!(
+                        document_id = existing.id,
+                        "inbox import: fichier archivé absent ou altéré, impossible à rétablir \
+                         (le fichier redéposé est gardé dans failed/) : {e}"
+                    );
+                    return dispose_failed(
+                        path,
+                        failed_dir,
+                        file_name,
+                        &disambig,
+                        ERR_FILE_READ_ERROR,
+                        None,
+                    );
+                }
+            }
             // Story 25-1b (AC 3) — la réactivation est un TROISIÈME chemin
             // d'entrée : elle rend `Accepted` sans rien créer. Sans sa trace, la
             // piste garderait `discarded` pour dernière trace d'une pièce
