@@ -333,7 +333,7 @@
 		entryVatStatusToken++;
 		loadFiscalYears();
 		if (!Number.isFinite(id) || id <= 0) {
-			errorMsg = "Identifiant d'écriture invalide";
+			errorMsg = i18nMsg('journal-entry-detail-invalid-id', "Identifiant d'écriture invalide");
 			loading = false;
 			return;
 		}
@@ -355,7 +355,9 @@
 			]);
 			if (entryResult.status === 'rejected') {
 				const err = entryResult.reason;
-				errorMsg = isApiError(err) ? err.message : "Erreur de chargement de l'écriture";
+				errorMsg = isApiError(err)
+					? err.message
+					: i18nMsg('journal-entry-detail-load-error', "Erreur de chargement de l'écriture");
 				return;
 			}
 			entry = entryResult.value;
@@ -719,10 +721,19 @@
 			reversing = false;
 		}
 	}
+
+	/** Le titre de la fiche et de l'onglet (#2231) ; le numéro part en texte, sans séparateur de milliers. */
+	const heading = $derived(
+		entry
+			? i18nMsg('journal-entry-detail-title', 'Écriture n° { $number }', {
+					number: String(entry.entryNumber)
+				})
+			: i18nMsg('journal-entry-detail-title-unknown', 'Écriture')
+	);
 </script>
 
 <svelte:head>
-	<title>{entry ? `Écriture n°${entry.entryNumber}` : 'Écriture'} — Kesh</title>
+	<title>{heading} — Kesh</title>
 </svelte:head>
 
 <div class="mb-6 flex items-center justify-between">
@@ -859,7 +870,7 @@
 		{errorMsg}
 	</div>
 {:else if entry && editing}
-	<h1 class="mb-4 text-2xl font-semibold text-text">Écriture n°{entry.entryNumber}</h1>
+	<h1 class="mb-4 text-2xl font-semibold text-text">{heading}</h1>
 	<JournalEntryForm
 		{accounts}
 		{accountsLoadError}
@@ -880,7 +891,7 @@
 	<!-- Story 82-2b (C-82-2-30) — focalisable : le focus y revient quand « Modifier les
 	     attributs » n'est plus offert après la relecture. -->
 	<h1 class="mb-4 text-2xl font-semibold text-text" tabindex="-1" bind:this={viewTitle}>
-		Écriture n°{entry.entryNumber}
+		{heading}
 	</h1>
 
 	<!-- Story 15-8b (#532) — la correction doit rester apparente : « Modifiée »
