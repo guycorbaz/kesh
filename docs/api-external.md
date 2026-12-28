@@ -111,9 +111,9 @@ Une clé `read` ne modifie pas vos livres, mais certaines lectures laissent une 
 
 Certaines opérations refusent **toute** clé, même une clé `read-write` créée par un Administrateur. Une clé volée ne peut donc ni créer un compte administrateur, ni créer d'autres clés : la révoquer suffit. Ces opérations se font dans l'interface web, sauf le changement de mot de passe (ci-dessous).
 
-Les routes des tableaux s'entendent sous `/api/v1`. Une clé `read` qui tente une écriture est arrêtée avant, en `403 API_KEY_READ_ONLY`. Les notes de version signalent les routes ouvertes aux clés qui leur ont été fermées ensuite.
+Les routes des tableaux s'entendent sous `/api/v1`. Une clé `read` qui tente une écriture est arrêtée avant, en `403 API_KEY_READ_ONLY`.
 
-**L'administration** : toute route réservée au rôle Administrateur répond `403 API_KEY_ADMIN_FORBIDDEN`.
+**L'administration** : toute route réservée au rôle Administrateur répond `403 API_KEY_ADMIN_FORBIDDEN` à une clé que sa portée n'a pas déjà arrêtée.
 
 | Domaine | Routes fermées |
 |---------|----------------|
@@ -151,7 +151,7 @@ Dans ce tableau, hors `/users` et `/admin`, la lecture reste ouverte aux clés :
 - `API_KEY_MANAGEMENT_FORBIDDEN` parle de « gestion de clés » pour des raisons historiques. Sur le journal d'audit, il veut dire qu'aucune clé n'y a accès.
 - L'export de souveraineté contient tout le journal d'audit, d'où sa fermeture. Les téléchargements PayPal et Stripe emploient des identifiants que l'Administrateur a confiés au serveur.
 - Si le créateur de la clé est devenu Consultation, ces routes répondent `403 FORBIDDEN`. Seule exception : `/auth/password` et `/auth/activity`, ouvertes à tous les rôles, gardent leur code.
-- Dans une période close, aucune clé ne change le compte analytique d'une facture, ni le libellé ou le compte analytique d'une écriture. Cela vaut aussi pour la clé d'un Administrateur. Le code finit par `_CLOSED_PERIOD_ADMIN_ONLY` (§ 10).
+- Dans une période close, aucune clé ne change le compte analytique d'une facture, ni le libellé ou le compte analytique d'une écriture. Le code finit par `_CLOSED_PERIOD_ADMIN_ONLY` (§ 10).
 - Sur `POST /accounts/vat-defaults`, un corps JSON illisible rend `400 VALIDATION_ERROR` avant le refus de la clé.
 
 ### Changer de mot de passe avec une session
@@ -306,7 +306,7 @@ console.log(cree.id);
 
 Pour relier un agent IA, préférez le serveur MCP de Kesh (*Model Context Protocol*), servi sur `/mcp`. Il est désactivé par défaut. Il a ses propres clés `kesh_mcp_…` et des portées fines, et il journalise chaque appel. Une clé à validation requise ne laisse rien partir sans l'accord d'un Administrateur. Le manuel d'administration le décrit, chapitre *Le serveur MCP*.
 
-Une fois activé, et pour une adresse admise, `/mcp` refuse une clé d'API en `401`. Le corps est une erreur JSON-RPC `-32001` (« Non authentifié. »), avec `"id": null` : Kesh n'a pas lu la requête.
+Quand le serveur MCP est activé et que votre adresse est admise, `/mcp` refuse une clé d'API en `401`. Le corps est une erreur JSON-RPC `-32001` (« Non authentifié. »), avec `"id": null` : Kesh n'a pas lu la requête.
 
 Un agent qui sait appeler une API HTTP peut aussi employer une clé d'API. Il lit alors tout ce que la clé ouvre, sans validation avant envoi ni journal des appels. Donnez-lui une clé `read`.
 
