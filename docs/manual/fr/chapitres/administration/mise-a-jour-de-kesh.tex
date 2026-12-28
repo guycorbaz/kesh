@@ -781,7 +781,7 @@ curl -fsSL "$DEPOT/docker-compose.yml" -o docker-compose.yml
 \begin{lstlisting}[language=bash]
 curl -fsSL "$DEPOT/docker-compose.prod.yml" -o docker-compose.yml
 \end{lstlisting}
-    \item Reportez-y vos adaptations~: version de l'image, port, réseau, montages. Cette commande montre les différences, \texttt{<copie>} étant le dossier de votre copie~: % R2562
+    \item Reportez-y vos adaptations~: version de l'image, port, réseau, montages. Cette commande montre les différences, \texttt{<copie>} étant un autre dossier du serveur, où vous rapportez l'ancien compose~: % R2562
 \begin{lstlisting}[language=bash]
 diff <copie>/docker-compose.yml docker-compose.yml
 \end{lstlisting}

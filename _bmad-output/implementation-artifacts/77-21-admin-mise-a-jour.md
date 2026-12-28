@@ -1,6 +1,6 @@
 # Story 77-21 : chapitre « Mise à jour de Kesh » en langage clair (#1507)
 
-Status: review
+Status: done
 
 *Fiche courte, branche `docs/77-21-mise-a-jour`, partie de `007283108`, `origin/main` (v0.31.0) fusionnée le 2026-12-28. Aucun code de
 production, aucune migration, aucune clé i18n, aucun E2E. Un fichier de test change (garde G18). Marqueurs : R2550 à R2699.*
@@ -174,3 +174,4 @@ gestes demandés par une montée depuis une version ancienne tiennent en deux ta
   Commandes jouées dans un dossier temporaire, sans `sudo` ni DSM.
 - 2026-12-28 : **revue P4 ciblée (Sonnet) : 0/0/1/2**. Troisième recyclage de la copie locale du passage à la 0.13.0 : **copie retirée**. La section
   renvoie à celle de *Sauvegarder*, et le `diff` porte sur elle. M1 et L1 tombent ; L2 : rien à faire.
+- 2026-12-28 : **revue P5 ciblée (Opus) : 0/0/0/2, revue close**. L1 : la phrase du `diff` dit où rapporter l'ancien compose. L2, angle mort assumé : refaire *Sauvegarder* après l'étape 2 vers le même emplacement remplace l'ancien compose par le nouveau ; aucune donnée perdue. Tendance des passes 1 à 5 : 0/1/4/8, 0/1/0/5, 0/0/1/4, 0/0/1/2, 0/0/0/2 ; modèles : Opus, Sonnet, Opus, Sonnet, Opus.
