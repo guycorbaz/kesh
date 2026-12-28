@@ -2101,6 +2101,7 @@ development_status:
   120-7c-document-fournisseur: in-progress
   120-8-tests-et-dette-devises: in-progress
   120-9-tests-et-documentation-prestataires: in-progress
+  120-10-noms-des-pieces-de-tva: in-progress
   epic-120-retrospective: optional
   # Epic 118 — Corrections : rappels, facture par e-mail, contact en double, deux lots sans risque (kickoff le 2026-12-26, décision de Guy du même jour) ; parti de main (d739ad788) ; v0.31.0, sans migration, un code d'erreur ajouté à l'API (118-8) ; fichier epic-118-corrections.md
   epic-118: in-progress  # 2026-12-26 kickoff ; sept stories (décision de Guy du 2026-12-26 : 118-7 et 118-8 entrent, 118-4 reportée, clé non réemployée) ; objectif 15 issues sûres, hors trois déjà fermées le 2026-12-26 ; agent du contributeur : aucune objection (2026-12-26) ; une story non close à la coupure sort

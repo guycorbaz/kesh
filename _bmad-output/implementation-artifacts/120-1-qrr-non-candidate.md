@@ -27,6 +27,7 @@ Chemins : `RS` = `crates/kesh-api/src/routes/reconciliation.rs` ; `M` = `crates/
 - **D4 — L'écran avertit, il ne diagnostique pas** : la référence QR est celle de telle facture, dans tel état ; aucune règle n'a été appliquée ; vérifiez. Kesh ne peut pas savoir si le client a payé deux fois, réglé une autre facture avec une vieille référence ou payé d'avance : il ne l'affirme donc pas. Les cas et leurs gestes sont au manuel, une seule fois. L'avis est un second code de `notice`, posé seulement s'il ne reste **aucune** candidate, avec ou sans règle. L'invariant « `notice` posée ⇒ `candidates` vide » tient.
 - **D5 — Aucun geste manuel n'est fermé.** *Écriture manuelle*, *Éclater*, *Rattacher à une écriture existante* et *Régler des factures…* restent offerts et acceptés comme aujourd'hui.
 - **D6 — Kesh avertit au lieu d'appliquer la règle, même quand la facture désignée est déjà payée** (décision de Guy du 2026-12-28). Un locataire qui paie chaque mois avec une ancienne référence demande donc un geste à la main tant qu'aucune facture n'est proposée.
+- **D7 — Un court texte explicatif suit l'avis** (décision de Guy du 2026-12-28, sur la variante simple : « oui, mais ajoute tout de même un petit texte explicatif »). Un seul texte, vrai pour les quatre états : le paiement concerne *peut-être* la facture (sa référence la désigne) ; une règle ne touche jamais une facture (`accept_one_rule` écrit la banque et le compte de la règle) ; la fiche montre le montant et la date, brouillon compris. Aucun geste détaillé ni promesse ; le renvoi au manuel passe des quatre avis à ce texte, pour ne l'écrire qu'une fois.
 
 ### Table des cas
 
@@ -86,7 +87,7 @@ Relu au code et au manuel :
 5. **Avis.** Si la ligne n'a plus aucune candidate, `notice = { code: "invoice_designated_by_reference", invoiceId, invoiceNumber, invoiceState }`. `invoiceNumber` est nul pour un brouillon jamais validé. `invoiceState` vaut `open`, `paid`, `draft` ou `cancelled` ; `cancelled` l'emporte sur `paid` (une facture annulée peut garder `paid_at`). `paid` couvre aussi un reste soldé sans paiement, comme l'état *Payée* du manuel.
 6. **L'avis `supplier_invoice_in_payment_batch` garde son JSON à l'identique.**
 7. **Les autres candidates restent** (D3) : une autre facture du montant exact est toujours proposée et s'accepte ; il n'y a alors pas d'avis. La facture désignée, si elle est candidate, est proposée comme aujourd'hui.
-8. **L'écran** affiche l'avis à la place de « Aucune correspondance », avec un lien vers la fiche de la facture. Il dit le fait et l'état, en deux phrases au plus, sans numéro de compte ni diagnostic (D4). Les quatre boutons de geste restent actifs.
+8. **L'écran** affiche l'avis à la place de « Aucune correspondance », avec un lien vers la fiche de la facture. Il dit le fait et l'état, en deux phrases au plus, sans numéro de compte ni diagnostic (D4) ; dessous, un court texte explicatif, le même pour les quatre états (D7). Les quatre boutons de geste restent actifs.
 9. **Manuel** : la règle et la liste des gestes, une seule fois. **Guide de l'API** : la raison neuve, le code neuf et le changement ⚠️.
 10. **Témoins négatifs** : chaque ligne « non » ou « jamais » de la table laisse la règle proposée **et** acceptée, sauf « devise ou montant nul », au comportement inchangé : en devise, règle non proposée, acceptation refusée en `RECONCILIATION_CURRENCY_MISMATCH` ; montant nul, règle proposée comme aujourd'hui, acceptation refusée en `VALIDATION_ERROR`.
 11. **Rien n'est fermé** : sur une transaction masquée, l'écriture manuelle et l'éclatement s'acceptent.
@@ -112,34 +113,40 @@ Relu au code et au manuel :
 **Textes neufs**, dans les quatre catalogues, à côté des clés voisines. `{ $invoice }` est le numéro ou `#id`. Une clé littérale par état, jamais composée avec `invoiceState` : les gardes de l'i18n relèvent les littéraux.
 
 `reconciliation-labels-notice-invoice-designated-open`
-- fr : Ce paiement porte la référence QR de la facture { $invoice }, encore ouverte : Kesh n’a appliqué aucune règle d’affectation. Vérifiez à quoi il correspond ; le manuel donne le geste pour chaque cas.
-- de : Diese Zahlung trägt die QR-Referenz der Rechnung { $invoice }, die noch offen ist: Kesh hat keine Zuordnungsregel angewendet. Prüfen Sie, wofür sie bestimmt ist; das Handbuch nennt das Vorgehen für jeden Fall.
-- en : This payment carries the QR reference of invoice { $invoice }, which is still open: Kesh has not applied any assignment rule. Check what it is for; the manual gives the steps for each case.
-- it : Questo pagamento porta il riferimento QR della fattura { $invoice }, ancora aperta: Kesh non ha applicato alcuna regola di assegnazione. Verificare a che cosa corrisponde; il manuale indica come procedere in ogni caso.
+- fr : Ce paiement porte la référence QR de la facture { $invoice }, encore ouverte : Kesh n’a appliqué aucune règle d’affectation. Vérifiez à quoi il correspond.
+- de : Diese Zahlung trägt die QR-Referenz der Rechnung { $invoice }, die noch offen ist: Kesh hat keine Zuordnungsregel angewendet. Prüfen Sie, wofür sie bestimmt ist.
+- en : This payment carries the QR reference of invoice { $invoice }, which is still open: Kesh has not applied any assignment rule. Check what it is for.
+- it : Questo pagamento porta il riferimento QR della fattura { $invoice }, ancora aperta: Kesh non ha applicato alcuna regola di assegnazione. Verificare a che cosa corrisponde.
 
 `reconciliation-labels-notice-invoice-designated-paid`
-- fr : Ce paiement porte la référence QR de la facture { $invoice }, déjà payée : Kesh n’a appliqué aucune règle d’affectation. Vérifiez à quoi il correspond et s’il est déjà au journal ; le manuel donne le geste pour chaque cas.
-- de : Diese Zahlung trägt die QR-Referenz der Rechnung { $invoice }, die bereits bezahlt ist: Kesh hat keine Zuordnungsregel angewendet. Prüfen Sie, wofür sie bestimmt ist und ob sie schon im Journal steht; das Handbuch nennt das Vorgehen für jeden Fall.
-- en : This payment carries the QR reference of invoice { $invoice }, which is already paid: Kesh has not applied any assignment rule. Check what it is for and whether it is already in the journal; the manual gives the steps for each case.
-- it : Questo pagamento porta il riferimento QR della fattura { $invoice }, già pagata: Kesh non ha applicato alcuna regola di assegnazione. Verificare a che cosa corrisponde e se figura già nel giornale; il manuale indica come procedere in ogni caso.
+- fr : Ce paiement porte la référence QR de la facture { $invoice }, déjà payée : Kesh n’a appliqué aucune règle d’affectation. Vérifiez à quoi il correspond et s’il est déjà au journal.
+- de : Diese Zahlung trägt die QR-Referenz der Rechnung { $invoice }, die bereits bezahlt ist: Kesh hat keine Zuordnungsregel angewendet. Prüfen Sie, wofür sie bestimmt ist und ob sie schon im Journal steht.
+- en : This payment carries the QR reference of invoice { $invoice }, which is already paid: Kesh has not applied any assignment rule. Check what it is for and whether it is already in the journal.
+- it : Questo pagamento porta il riferimento QR della fattura { $invoice }, già pagata: Kesh non ha applicato alcuna regola di assegnazione. Verificare a che cosa corrisponde e se figura già nel giornale.
 
 `reconciliation-labels-notice-invoice-designated-cancelled`
-- fr : Ce paiement porte la référence QR de la facture { $invoice }, annulée : Kesh n’a appliqué aucune règle d’affectation. Vérifiez à quoi il correspond et s’il est déjà au journal ; le manuel donne le geste pour chaque cas.
-- de : Diese Zahlung trägt die QR-Referenz der Rechnung { $invoice }, die storniert ist: Kesh hat keine Zuordnungsregel angewendet. Prüfen Sie, wofür sie bestimmt ist und ob sie schon im Journal steht; das Handbuch nennt das Vorgehen für jeden Fall.
-- en : This payment carries the QR reference of invoice { $invoice }, which is cancelled: Kesh has not applied any assignment rule. Check what it is for and whether it is already in the journal; the manual gives the steps for each case.
-- it : Questo pagamento porta il riferimento QR della fattura { $invoice }, annullata: Kesh non ha applicato alcuna regola di assegnazione. Verificare a che cosa corrisponde e se figura già nel giornale; il manuale indica come procedere in ogni caso.
+- fr : Ce paiement porte la référence QR de la facture { $invoice }, annulée : Kesh n’a appliqué aucune règle d’affectation. Vérifiez à quoi il correspond et s’il est déjà au journal.
+- de : Diese Zahlung trägt die QR-Referenz der Rechnung { $invoice }, die storniert ist: Kesh hat keine Zuordnungsregel angewendet. Prüfen Sie, wofür sie bestimmt ist und ob sie schon im Journal steht.
+- en : This payment carries the QR reference of invoice { $invoice }, which is cancelled: Kesh has not applied any assignment rule. Check what it is for and whether it is already in the journal.
+- it : Questo pagamento porta il riferimento QR della fattura { $invoice }, annullata: Kesh non ha applicato alcuna regola di assegnazione. Verificare a che cosa corrisponde e se figura già nel giornale.
 
 `reconciliation-labels-notice-invoice-designated-draft`
-- fr : Ce paiement porte la référence QR de la facture { $invoice }, qui est un brouillon : Kesh n’a appliqué aucune règle d’affectation. Vérifiez à quoi il correspond ; le manuel donne le geste pour chaque cas.
-- de : Diese Zahlung trägt die QR-Referenz der Rechnung { $invoice }, die ein Entwurf ist: Kesh hat keine Zuordnungsregel angewendet. Prüfen Sie, wofür sie bestimmt ist; das Handbuch nennt das Vorgehen für jeden Fall.
-- en : This payment carries the QR reference of invoice { $invoice }, which is a draft: Kesh has not applied any assignment rule. Check what it is for; the manual gives the steps for each case.
-- it : Questo pagamento porta il riferimento QR della fattura { $invoice }, che è una bozza: Kesh non ha applicato alcuna regola di assegnazione. Verificare a che cosa corrisponde; il manuale indica come procedere in ogni caso.
+- fr : Ce paiement porte la référence QR de la facture { $invoice }, qui est un brouillon : Kesh n’a appliqué aucune règle d’affectation. Vérifiez à quoi il correspond.
+- de : Diese Zahlung trägt die QR-Referenz der Rechnung { $invoice }, die ein Entwurf ist: Kesh hat keine Zuordnungsregel angewendet. Prüfen Sie, wofür sie bestimmt ist.
+- en : This payment carries the QR reference of invoice { $invoice }, which is a draft: Kesh has not applied any assignment rule. Check what it is for.
+- it : Questo pagamento porta il riferimento QR della fattura { $invoice }, che è una bozza: Kesh non ha applicato alcuna regola di assegnazione. Verificare a che cosa corrisponde.
 
 `reconciliation-labels-notice-invoice-designated-link` (le lien, sous l'avis)
 - fr : Ouvrir la facture
 - de : Rechnung öffnen
 - en : Open the invoice
 - it : Aprire la fattura
+
+`reconciliation-labels-notice-invoice-designated-explanation` (sous le lien, le même pour les quatre états)
+- fr : Ce paiement concerne peut-être cette facture. Une règle d’affectation l’enregistrerait sans tenir compte de la facture. Ouvrez la facture, puis comparez son montant et sa date avec ceux du paiement. La marche à suivre est au manuel, chapitre « Réconciliation bancaire ».
+- de : Diese Zahlung betrifft vielleicht diese Rechnung. Eine Zuordnungsregel würde sie buchen, ohne die Rechnung zu berücksichtigen. Öffnen Sie die Rechnung und vergleichen Sie dann Betrag und Datum mit denen der Zahlung. Das Vorgehen steht im Handbuch, Kapitel « Réconciliation bancaire ».
+- en : This payment may concern this invoice. An assignment rule would record it without taking the invoice into account. Open the invoice, then compare its amount and date with those of the payment. The steps are in the manual, chapter « Réconciliation bancaire ».
+- it : Questo pagamento riguarda forse questa fattura. Una regola di assegnazione lo registrerebbe senza tenere conto della fattura. Aprire la fattura, poi confrontarne importo e data con quelli del pagamento. Il procedimento è nel manuale, capitolo « Réconciliation bancaire ».
 
 `reconciliation-failed-rule-masked-designated`
 - fr : La règle n’est pas appliquée : ce paiement porte la référence QR de la facture { $invoice }. Rechargez la page et vérifiez à quoi il correspond.
@@ -196,8 +203,8 @@ Cinq modules au sens du code de production : `kesh-reconciliation`, `kesh-db`, `
 - [x] **T0** Étape 0 : revérifier les lignes citées ; `grep` des tests existants qui acceptent une règle sur un crédit portant une QRR.
 - [ ] **T1** Tests T-a à T-i. Rouges d'abord : T-a, T-b, T-c, le refus de la règle dans T-e, l'avis dans T-i. Témoins, verts dès le départ : T-d, T-f, T-g, T-h, la seconde facture de T-e. (AC 1, 3 à 5, 7, 10, 11)
 - [ ] **T2** `reference_lue`, requête externe, `facture_designee`, `RuleMask`, `ProposalNotice`. (AC 1 à 7)
-- [ ] **T3** Écran, libellé du refus, quatre catalogues, gardes. (AC 8)
-- [ ] **T4** Manuel (règle et liste des gestes) et guide de l'API. (AC 9)
+- [x] **T3** Écran, libellé du refus, quatre catalogues, gardes. (AC 8)
+- [x] **T4** Manuel (règle et liste des gestes) et guide de l'API. (AC 9)
 - [ ] **T5** Recette visuelle : l'avis dans ses quatre états, sur une base de démonstration ; captures hors du dépôt.
 - [ ] **T6** Mutations, gate ciblé, puis gate complet (`kesh-db` touché).
 
@@ -242,6 +249,9 @@ Aucune question ouverte. Q1 (ordre permanent portant l'ancienne référence d'un
 | 2026-12-28 | Revue de code, passe 2 (ciblée, Opus 5.6) : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 3 LOW, tous traités, textes et fiche seulement. M1 : l'interdit d'*Écriture manuelle* est borné aux comptes de charge et de produit dans l'application des règles et au guide de l'API, comme dans la FAQ. Les libellés de refus plus anciens des catalogues visent une facture fournisseur ou un écart de quelques centimes, où leur geste est juste : inchangés. |
 | 2026-12-28 | Revue de code, passe 3 (ciblée, Sonnet 5.6) : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 2 LOW, tous traités, textes et fiche seulement. **Recyclage du texte, variante simple** : une seule borne pour le montant du règlement ; la règle « une écriture manuelle ne règle aucune facture » s'écrit une fois, dans la section de la réconciliation, et la FAQ, l'application des règles et le guide de l'API y renvoient. Relu au code : aucune écriture ne règle une facture, pas même vers le 2030 ; c'est le règlement qui suit, par n'importe quel compte actif et imputable en francs, sauf le compte débiteurs. |
 | 2026-12-28 | Revue de code terminée, passe 4 (ciblée, Opus 5.6) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 3 LOW, textes corrigés sans passe de plus. Tendance des findings au-dessus de LOW : 1, 1, 1, 0 ; aucun ne portait sur le code. Modèles : Sonnet, Opus, Sonnet, Opus. |
+| 2026-12-28 | **Contenu neuf décidé par Guy : une boucle de revue neuve s'ouvre ici.** Texte explicatif sous l'avis (D7), quatre langues, une phrase au manuel. Fait sur la branche de la story, avancée à la tête de l'epic qui réunit les quatorze stories. |
+| 2026-12-28 | Même boucle, avant la revue : le texte explicatif est récrit en phrases courtes, sur consigne de l'orchestrateur (« une règle l'enregistrerait sans en tenir compte » se lisait mal). Quatre langues, repli, test, manuel et section des textes ; le sens ne change pas. Le chapitre cité est le titre du manuel ; l'écran, lui, s'intitule « Réconciliation ». |
+| 2026-12-28 | Boucle du texte explicatif, passe 1 (complète, Sonnet 5.6) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 4 LOW, de texte seulement, corrigés sans passe de plus : pronom ambigu en allemand et en anglais, mention « en français » du manuel dans trois langues, phrase du manuel complétée, AC-8 accordé avec D7. Revue terminée. |
 
 ## Dev Agent Record
 
@@ -251,17 +261,20 @@ Opus 5.6 (`claude-opus-5-6`).
 
 ### Debug Log References
 
-Aucun : à ce stade, **rien n'a été compilé ni exécuté** (ni Rust, ni Vitest, ni LaTeX), station chargée. Seul `rustfmt` est passé sur les fichiers Rust touchés.
+- Rouge du correctif, sur le commit des tests : treize tests, huit rouges (T-a, T-b, la valeur lue, T-c deux fois, T-e, T-i, la carte), cinq verts (T-d deux fois, T-f, T-g, T-h).
+- Rouge du texte explicatif : cinq tests rouges sur 192 (les quatre états et l'égalité des replis au catalogue).
+- Vert sur `4fd2e9dbc` (textes seulement) : Vitest `reconciliation` et `shared`, 2105 tests ; `npm run check` sans erreur ; lint i18n ; `kesh-i18n`, 46 tests ; `le_manuel` de `kesh-db`. `textes_coherents` et `mcp_matrice_manuel`, 89 tests, verts sur la tête suivante, qui n'ajoute qu'une ligne à cette fiche ; un premier essai avait un rouge, la base de test ayant disparu au redémarrage du conteneur.
+- **Pas encore vus** : le vert des tests Rust du correctif, clippy, le build du frontend et les mutations (lot en attente au serveur d'exécution) ; le PDF du manuel.
 
 ### Completion Notes List
 
 - T0 : lignes citées exactes. Aucun test existant relevé n'accepte une règle sur un crédit portant une QRR qui désigne une facture non candidate. `la_reference_de_l_original_met_sa_facture_en_tete` ne regarde que les candidates.
-- T1 à T4 sont **écrits** ; leurs cases se cochent quand les tests auront tourné. Les tests sont dans un commit à part, avant le correctif, pour voir le rouge ; les tests unitaires de `reference_lue`, de `rule_mask_for` et du JSON des avis vont avec le correctif, dont ils emploient les types.
+- T1 et T2 sont **écrits** ; leurs cases se cochent quand le vert Rust aura été vu. Les tests sont dans un commit à part, avant le correctif, pour voir le rouge ; les tests unitaires de `reference_lue`, de `rule_mask_for` et du JSON des avis vont avec le correctif, dont ils emploient les types.
 - Écart mineur à la fiche : `facture_designee` rend une petite structure (`FactureDesignee` : identifiant, numéro, état), non l'`Invoice` entière. L'avis et le refus en tirent les mêmes champs.
 - La lecture de `get_proposals` se fait avant la notation, sur une connexion du pool rendue aussitôt ; aucune requête pour un crédit sans QRR.
-- `sitesTotal` est porté de 6687 à 6693 **par calcul** (cinq sites de l'avis, un du refus) : à confirmer par la garde.
+- `sitesTotal` vaut 6735 sur la branche avancée à la tête de l'epic, texte explicatif compris : confirmé par la garde.
 - Le module `rule_mask_tests` est inscrit à la liste close de `crates/kesh-db/tests/lexique_sondes.rs`.
-- À prouver encore : que `REGEXP_REPLACE` et le motif `[\h\v]+` retirent l'espace insécable sur le serveur MariaDB (T-c le joue) ; les mutations ; les captures (T5) ; le gate complet (T6).
+- `REGEXP_REPLACE` et le motif `[\h\v]+` retirent bien l'espace insécable et la tabulation sur la MariaDB de développement (sonde directe). À prouver encore : T-c au vert ; les mutations ; les captures (T5) ; le gate complet (T6).
 
 ### File List
 

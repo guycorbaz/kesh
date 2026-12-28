@@ -141,12 +141,12 @@ Le code est une constante exportée d'`api-error.ts` (module sans dépendance), 
 
 ## Tâches
 
-- [ ] T1 — § 1 (un commit). *Écrit, ni compilé ni exécuté.*
-- [ ] T2 — § 2 (un commit). *Écrit, ni compilé ni exécuté.*
+- [x] T1 — § 1.
+- [x] T2 — § 2.
 - [x] T3 — Doc-comments de `doRefresh`, `sharedRefresh`, `refreshTokens` et `tryRefresh` : dire que l'attente est bornée, non le renouvellement, et pourquoi.
 - [x] T4 — Manuel : la phrase du § 1. Aucune clé i18n neuve.
 - [ ] T5 — Recette visuelle : bandeau et message pendant un renouvellement muet, saisie gardée ; écran de connexion après un démarrage muet. Rendre `/health` muet aussi : s'il répond, le bandeau s'efface en 5 secondes environ.
-- [ ] T6 — Gate frontend et `textes_coherents`, puis E2E complet au dernier commit de code.
+- [ ] T6 — Gate frontend et `textes_coherents` : **verts**. Reste l'E2E complet, au dernier commit de code.
 
 ## Notes de version (à reprendre au CHANGELOG)
 
@@ -161,6 +161,8 @@ Aucun ne fausse les comptes ni les données. **Existent déjà aujourd'hui, inch
 - Si le serveur a changé le jeton et que sa réponse se perd (coupure, `500` au moment d'enregistrer, `502` ou `504` d'un serveur mandataire), l'ancien jeton est représenté par l'écran de connexion. Plus de 30 secondes après le changement, cela ferme toutes les sessions du compte.
 - Recharger ou fermer la page pendant un renouvellement lent a le même effet. Le message du § 1 peut y inviter : le manuel le déconseille.
 - Deux onglets qui renouvellent ensemble : le second est refusé et revient à la connexion (`securite.tex:34`).
+- « Se déconnecter » attend sans fin un serveur muet : #2321.
+- L'échéance de 30 secondes des requêtes ordinaires s'arrête aux en-têtes : une réponse dont le corps ne vient pas laisse encore l'écran en attente (#2322). Le premier `/auth/me` du démarrage, lui, est couvert jusqu'au corps.
 
 **Nés de l'attente bornée** :
 
@@ -192,12 +194,16 @@ Opus 5.6 (mode « écrire d'abord »).
 
 ### Completion Notes List
 
-- **Rien n'a été compilé ni exécuté** : aucun rouge, aucun vert, aucune mutation, aucune capture. Chaque issue a un commit de tests, puis un commit de correctif.
+- Tout a tourné sur le serveur d'exécution ; rien sur la station.
+- **Rouges puis verts, commit par commit** (fichiers de test touchés) : `28601aaec` 16 échecs sur 276, `5a0107047` 276 verts ; `7d9f52afd` 8 sur 158, `0d9c4f341` 158 verts ; `53c6af08f` 1 sur 47, `021e96d83` 47 verts.
+- **Mutations**, à la tête `c9b8dc783`, sur six fichiers de test (374 tests, verts avant et après) : 26 jouées, 26 rouges, aucune survivante ; `git diff` vide à la fin. Dont : `signal` posé sur le renouvellement, rejeu après le délai, partage libéré au délai, refus tardif sans suite, délai traité comme un refus par `hydrate()`, code `TIMEOUT`, `netRefusal` inchangé, chacune des gardes `idleClosing`, et les trois variantes de la levée du drapeau dans `hydrate()` (absente, à la réception du message, pour toute session).
+- **Contrôles, même tête** : `check` 0 erreur, `lint-i18n-ownership`, Vitest entier (694 fichiers, 12 619 tests), `build` ; `textes_coherents`, `mcp_matrice_manuel` et `configuration_transmise` (124 tests) ; `kesh-db --lib le_manuel` (1 test) : verts.
+- **N'a pas tourné** : E2E, recette visuelle (T5), `audit_route_registry` (aucun Rust ne change).
 - Relevé des lecteurs du code et du statut refait à l'étape 0 par `grep` : aucun lecteur hors du tableau et de la passe 3 ; `netRefusal` reste le seul à modifier.
 - **Écart 1, § 1, démarrage** : au délai dépassé, `tryRefresh` rend `null`, non `false`. `hydrate()` efface l'identité sur `false` ; or une connexion dans un autre onglet peut l'avoir rétablie pendant l'attente. Avec `false`, le délai aurait effacé une identité valide, ce qui n'arrive pas aujourd'hui. `null` n'efface rien de plus ; un refus reçu à temps garde son effet.
 - **Écart 2, § 2** : `authState.login()` lève aussi `idleClosing`, de même que `hydrate()` quand `/me` rend une session « Rester connecté » (revue P1, LOW-1). Une session « Rester connecté » ne démarre pas `sessionIdle` : un drapeau resté posé la priverait de tout renouvellement.
-- `REQUEST_TIMEOUT_MS` est exportée, lue par `hydrate()`. Le message `error-timeout` garde un seul appel `i18nMsg` (fonction `timeoutMessage`) : le compteur de `i18n-keys.test.ts` ne devrait pas bouger, à confirmer.
-- Témoins, attendus verts dès le commit de tests : fenêtre de règlement, `unknown-outcome.test.ts`, réponse à 29 s, réponse à temps de `hydrate()`, `session_expired` sans drapeau, `stop()` seul.
+- `REQUEST_TIMEOUT_MS` est exportée, lue par `hydrate()`. Le message `error-timeout` garde un seul appel `i18nMsg` (fonction `timeoutMessage`) : le compteur de `i18n-keys.test.ts` n'a pas bougé.
+- Témoins, verts dès le commit de tests : fenêtre de règlement, `unknown-outcome.test.ts`, réponse à 29 s, réponse à temps de `hydrate()`, `session_expired` sans drapeau, `stop()` seul.
 
 ### File List
 
@@ -218,3 +224,4 @@ Opus 5.6 (mode « écrire d'abord »).
 | 2026-12-28 | Opus 5.6 | Développement, code et tests écrits sans compilation (mode « écrire d'abord ») : § 1 et § 2, manuel. Deux écarts à la fiche, au Dev Agent Record. |
 | 2026-12-28 | Opus 5.6 | Revue de code, passe 1 (complète, tête `e5553bc65`) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 5 LOW. L1 corrigé avec son test (`hydrate()` lève le drapeau pour une session « Rester connecté »), son angle mort retiré ; L2, phrase du manuel ; L3, angle mort, et la réussite tardive au démarrage ; L4, commentaire. L5 (`logout()` sans échéance), antérieur et hors du lot, laissé à l'orchestrateur. Rien compilé ni exécuté. |
 | 2026-12-28 | Opus 5.6 | Revue de code, passe 2 (ciblée sur la remédiation de la passe 1, Haiku) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 1 LOW (R2-1), écrit aux angles morts, sans code. Boucle de revue terminée. Rien compilé ni exécuté à ce stade. |
+| 2026-12-28 | Opus 5.6 | Exécution sur le serveur : rouges et verts prouvés commit par commit, 26 mutations sur 26 rouges, contrôles du frontend et gardes du manuel verts à `c9b8dc783`. Angles morts : #2321 et #2322 citées. Aucun code changé. Restent l'E2E et la recette visuelle. |

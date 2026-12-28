@@ -35,7 +35,6 @@ const PORTEURS = ['file', 'f', 'pdf', 'selectedFile', 'chosen'];
 const WISE = /(^|\/)wise\//;
 
 /** Les lectures qui ne passent pas par `isolateName` : par fichier, leur nombre et leur motif. */
-const TVA = 'écran ou dépôt de TVA, laissé au contributeur (#2284, #2287)';
 const EXEMPTIONS: Record<string, [number, string]> = {
 	'lib/features/accounts/group-proposals.ts': [1, 'homonyme : `moved` n’y est pas un nom de fichier'],
 	'lib/features/admin-restore/AdminRestorePanel.svelte': [1, 'contrôle de l’extension `.keshbackup`, rien ne s’affiche'],
@@ -51,8 +50,6 @@ const EXEMPTIONS: Record<string, [number, string]> = {
 		17,
 		'nom et libellé d’un justificatif, TVA comprise : isolés par la visionneuse et la liste des pièces',
 	],
-	'lib/features/vat-returns/VatReturnDocumentsPanel.svelte': [4, TVA],
-	'lib/features/vat-returns/vat-return-documents.api.ts': [1, TVA],
 	'lib/features/wise/wise-labels.ts': [
 		7,
 		'lecture typée des `details` du refus, isolée à l’emploi ; `entry.entryNumber`, une écriture',
