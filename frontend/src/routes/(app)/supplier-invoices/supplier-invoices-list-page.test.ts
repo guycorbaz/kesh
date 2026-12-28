@@ -1082,3 +1082,33 @@ describe('liste des factures fournisseurs — l’erreur de chargement (101-3, #
 		expect(queryByTestId('supplier-invoices-load-error')).toBeNull();
 	});
 });
+
+// #1340 — la recherche collée n'est plus coupée en silence : au-delà de 128, l'écran le dit.
+describe('liste des factures fournisseurs — la recherche trop longue (#1340)', () => {
+	const MOTIF = 'Recherche trop longue : 128 caractères au plus.';
+	const auDelaDeLaFrappe = () => new Promise((fin) => setTimeout(fin, 350));
+
+	it('129 caractères : le motif, aucune recherche, celle en attente annulée, la liste reste', async () => {
+		const { findByTestId, findAllByTestId, queryAllByTestId } = render(Page);
+		const champ = (await findByTestId('supplier-invoices-search')) as HTMLInputElement;
+		expect(champ.hasAttribute('maxlength')).toBe(false);
+		await findAllByTestId('supplier-invoice-row');
+		await fireEvent.input(champ, { target: { value: 'Dupont' } });
+		await fireEvent.input(champ, { target: { value: 'a'.repeat(129) } });
+		expect((await findByTestId('supplier-invoices-search-too-long')).textContent?.trim()).toBe(MOTIF);
+		await auDelaDeLaFrappe();
+		expect(goto).not.toHaveBeenCalled();
+		expect(listMock).toHaveBeenCalledTimes(1);
+		expect(champ.value).toHaveLength(129);
+		expect(queryAllByTestId('supplier-invoice-row')).toHaveLength(2);
+	});
+
+	it('témoin : 128 caractères avec un émoji, entourés de blancs, partent', async () => {
+		const { findByTestId, queryByTestId } = render(Page);
+		const champ = await findByTestId('supplier-invoices-search');
+		const terme = 'a'.repeat(127) + '😀';
+		await fireEvent.input(champ, { target: { value: ` ${terme} ` } });
+		expect(queryByTestId('supplier-invoices-search-too-long')).toBeNull();
+		await waitFor(() => expect(pageState.url.searchParams.get('q')?.trim()).toBe(terme));
+	});
+});

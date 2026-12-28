@@ -850,3 +850,38 @@ describe('dialogue de clôture — les pièces à rattacher', () => {
 		expect(confirm.disabled).toBe(false);
 	});
 });
+
+// #1340 — le motif d'une réouverture : un texte collé trop long n'est plus coupé en silence, et le
+// refus, qui ne faisait que désactiver le bouton, se lit sous le champ.
+describe('modal de réouverture — le motif trop long (#1340)', () => {
+	const TROP_LONG = 'Le motif de réouverture est trop long (500 caractères maximum).';
+
+	async function ouvrir() {
+		authState.login({ userId: '1', username: 'admin', role: 'Admin', expiresIn: 3600 });
+		listFiscalYearsMock.mockResolvedValue([fy({ id: 7, status: 'Closed' })]);
+		render(Page);
+		await fireEvent.click(await screen.findByTestId('fiscal-year-reopen-7'));
+		const champ = (await screen.findByTestId('fiscal-year-reopen-motif')) as HTMLTextAreaElement;
+		const bouton = screen.getByTestId('fiscal-year-reopen-confirm') as HTMLButtonElement;
+		return { champ, bouton };
+	}
+
+	it('501 caractères : le motif sous le champ, le bouton inactif, la saisie reste', async () => {
+		const { champ, bouton } = await ouvrir();
+		expect(champ.hasAttribute('maxlength')).toBe(false);
+		// Motif vide : rien n'est dit, comme avant.
+		expect(screen.queryByTestId('fiscal-year-reopen-motif-error')).toBeNull();
+		await fireEvent.input(champ, { target: { value: 'a'.repeat(501) } });
+		expect(screen.getByTestId('fiscal-year-reopen-motif-error').textContent?.trim()).toBe(TROP_LONG);
+		expect(bouton.disabled).toBe(true);
+		expect(reopenFiscalYearMock).not.toHaveBeenCalled();
+		expect(champ.value).toHaveLength(501);
+	});
+
+	it('témoin : 500 caractères avec un émoji sont admis', async () => {
+		const { champ, bouton } = await ouvrir();
+		await fireEvent.input(champ, { target: { value: 'a'.repeat(499) + '😀' } });
+		expect(screen.queryByTestId('fiscal-year-reopen-motif-error')).toBeNull();
+		await waitFor(() => expect(bouton.disabled).toBe(false));
+	});
+});
