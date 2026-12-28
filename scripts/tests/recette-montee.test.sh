@@ -396,6 +396,12 @@ case "${1:-}" in
         if [ "${RENDU_ECART_HAUT:-non}" = oui ] && /usr/bin/grep -q 'invoices/4/' "$f"; then
           case "$f" in */apres-*) echo "pixel different en haut" ;; esac
           head -c 9229320 /dev/zero
+        fi
+        # S23d : F4 diffère par le seul premier octet du bulletin, suivi de zéros égaux : une
+        # hauteur comparée trop petite, même d'un octet, ne le verrait pas.
+        if [ "${RENDU_ECART_BULLETIN:-non}" = oui ] && /usr/bin/grep -q 'invoices/4/' "$f"; then
+          case "$f" in */apres-*) printf 'X' ;; *) printf 'O' ;; esac
+          head -c 9229319 /dev/zero
         fi ;;
       *) exit 2 ;;
     esac
@@ -954,7 +960,7 @@ scenario "S23a haut de la page de F4 différent, bulletin égal" 0 "rendus : CHA
 scenario "S23b texte différent malgré l'option" 16 "texte rendu différent" TEXTE_ECART=oui -- "${BASE_ARGS[@]}" --rendus-changes
 scenario "S23c mêmes mots, autre ordre, avec l'option" 0 "" TEXTE_REORDONNE=oui -- "${BASE_ARGS[@]}" --rendus-changes
 scenario "S23c mêmes mots, autre ordre, sans l'option" 16 "texte rendu différent" TEXTE_REORDONNE=oui -- "${BASE_ARGS[@]}"
-scenario "S23d bulletin de F4 différent malgré l'option" 16 "bulletin de versement différent" RENDU_ECART=oui -- "${BASE_ARGS[@]}" --rendus-changes
+scenario "S23d bulletin de F4 différent malgré l'option" 16 "bulletin de versement différent" RENDU_ECART_BULLETIN=oui -- "${BASE_ARGS[@]}" --rendus-changes
 scenario "S23e aucun écart, avec l'option" 0 "rendus : CHANGEMENT DÉCLARÉ (aucune page)" -- "${BASE_ARGS[@]}" --rendus-changes
 scenario "S7a texte sans le numéro de la pièce" 16 "0 paire(s)" RENDU_VIDE=oui -- "${BASE_ARGS[@]}"
 scenario "S7a' zéro page" 16 "0 paire(s)" PAGES=0 -- "${BASE_ARGS[@]}"
