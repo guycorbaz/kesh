@@ -166,6 +166,7 @@ Aucune.
 | 2026-12-28 | Passe 2 (complète) : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 8 LOW, tous remédiés : M1 (étape 3 réduite à « rien n'est resté à gauche », au commit du rendu ; critère 3 limité aux comparaisons exactes), L1 à L8. Retranchés : comparaison des listes, trois scénarios, deux mutations. Ajouté : bulletin de versement exigé au pixel près par la recette. |
 | 2026-12-28 | Passe 3 (ciblée, Sonnet) : 0/0/0/2, texte seul, remédiés par l'orchestrateur : taille de la trame (2481 pixels), et part de Guy distinguée de celle de l'orchestrateur. Validation terminée. |
 | 2026-12-28 | Développement, passe « écrire d'abord » (Opus 5.6) : code, tests, manuel et recette écrits, rien compilé ni joué. |
+| 2026-12-28 | Revue de code P1 (complète) : 0 CRITICAL, 2 HIGH, 0 MEDIUM, 1 LOW, prémisses vérifiées, tous remédiés : durée de vie `&'static str` d'un test, saut de ligne du `mutool` factice, commentaires des deux bornes de libellés. |
 
 ## Dev Agent Record
 

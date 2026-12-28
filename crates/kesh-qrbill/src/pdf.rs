@@ -3295,9 +3295,13 @@ const REMINDER_LINE_STEP: f32 = 4.5;
 pub const REMINDER_NOTE_MAX_CHARS: usize = 78;
 
 /// Longueur maximale des **libellés courts** du bloc de rappel (déjà réglé, reste
-/// à payer, frais de rappel), dessinés dans la colonne des libellés : 50 mm, de
-/// `COL_UNIT` à 180 mm, soit 23 caractères au calibrage d'[`IDENTITY_MAX_CHARS`].
-/// Au-delà, le libellé chevaucherait le montant (revue de code 25-4-b2, P1).
+/// à payer, frais de rappel), dessinés depuis `COL_UNIT` : 50 mm, soit 23 caractères au
+/// calibrage d'[`IDENTITY_MAX_CHARS`] (revue de code 25-4-b2, P1).
+///
+/// ⚠️ Le montant finit à [`BORD_TOT`] et commence d'autant plus à gauche qu'il est long (Story
+/// 120-6b) : cette borne n'exclut plus à elle seule un chevauchement. Le blanc entre les
+/// libellés des quatre langues et un montant de sept chiffres est mesuré par le test
+/// `aucun_montant_aligne_a_droite_ne_touche_son_voisin`.
 pub const REMINDER_LABEL_MAX_CHARS: usize = 23;
 
 /// Une ligne du pied, au-dessus du total : net, TVA par taux avec sa base, brut, arrondi à
@@ -3308,9 +3312,10 @@ struct RecapLine {
     amount: String,
 }
 
-/// Borne d'affichage d'un libellé du pied, en caractères (Story 85-6, C-6-9) : de `COL_QTY` à
-/// 180 mm, **70 mm**, au calibrage de [`META_MAX_CHARS`] — `70 / (9 × 0,677 × 0,3528) ≈
-/// 32,6`, soit 32. Le libellé le plus long, *MWST 8.1 % auf CHF 9'999'999.99*, en fait 31 : une
+/// Borne d'affichage d'un libellé du pied, en caractères (Story 85-6, C-6-9) : **70 mm** depuis
+/// `COL_QTY`, au calibrage de [`META_MAX_CHARS`] — `70 / (9 × 0,677 × 0,3528) ≈ 32,6`, soit 32.
+/// Le montant, aligné à droite, commence d'autant plus à gauche qu'il est long (Story 120-6b) :
+/// le blanc qui les sépare est mesuré par le même test que [`REMINDER_LABEL_MAX_CHARS`]. Le libellé le plus long, *MWST 8.1 % auf CHF 9'999'999.99*, en fait 31 : une
 /// base n'est jamais tronquée jusqu'à dix millions (au-delà, angle mort assumé, C-6-9).
 pub(crate) const PIED_LIBELLE_MAX_CHARS: usize = 32;
 
@@ -9932,7 +9937,7 @@ mod tests {
             let mut lignes = vec![chiffree("Travaux", long)];
             lignes.extend((0..39).map(|_| chiffree("Compris", Decimal::ZERO)));
             let reporte = piece(lignes);
-            let libelle = |cle: &str| i18n.get(cle).to_string();
+            let libelle = |cle: &'static str| i18n.get(cle).to_string();
             let attendus = [
                 (
                     &complet,

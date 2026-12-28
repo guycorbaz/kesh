@@ -375,10 +375,10 @@ case "${1:-}" in
         reordonne=non
         case "$f" in */apres-*) reordonne=${TEXTE_REORDONNE:-non} ;; esac
         if [ "${RENDU_VIDE:-non}" = oui ]; then echo "texte sans numero"
-        elif [ "$reordonne" = oui ]; then tr -s '[:space:]' '\n' < "$f" | tac
+        elif [ "$reordonne" = oui ]; then { cat "$f"; echo; } | tr -s '[:space:]' '\n' | tac
         else cat "$f"; fi
         # Revue P2 (E-P2-3) : un texte rendu qui diffère, numéro gardé.
-        case "$f" in */apres-*) [ "${TEXTE_ECART:-non}" != oui ] || echo "ligne de plus" ;; esac ;;
+        case "$f" in */apres-*) [ "${TEXTE_ECART:-non}" != oui ] || printf '\nligne de plus\n' ;; esac ;;
       pnm)
         # Une trame vide, code 0 : deux empreintes de rien seraient égales (S6c).
         [ "${TRAME_VIDE:-non}" != oui ] || exit 0
