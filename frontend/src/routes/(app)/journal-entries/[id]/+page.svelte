@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { Button } from '$lib/components/ui/button';
 	import * as Dialog from '$lib/components/ui/dialog';
+	import { Notice } from '$lib/components/ui/notice';
 	import { tick, untrack } from 'svelte';
 	import { afterNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -237,23 +238,35 @@
 	 * Story 37-3b (AC-2, AC-3) — la société, lue au montage : la borne du verrou
 	 * (« Supprimer » d'une réévaluation ; `undefined` tant qu'inconnue, bouton
 	 * absent), le réglage multi-devises et les comptes de différence (édition).
+	 * #2134 — un échec se dit, avec *Réessayer* ; la dernière lecture lancée gagne, et
+	 * l'avis reste jusqu'à une lecture réussie.
 	 */
 	let pageBooksLockedThrough = $state<string | null | undefined>(undefined);
 	let pageCompany = $state<CompanyJson | null>(null);
-	$effect(() => {
+	let companyLoadError = $state(false);
+	let companySeq = 0;
+	function loadCompany() {
+		const seq = ++companySeq;
 		// `Promise.resolve().then` : un appel qui lève ou rend autre chose qu'une
 		// promesse finit en échec lisible, jamais en exception de la page.
 		void Promise.resolve()
 			.then(() => fetchCompanyCurrent())
 			.then((c) => {
 				if (!c?.company) throw new Error('société illisible');
+				if (seq !== companySeq) return;
 				pageCompany = c.company;
 				pageBooksLockedThrough = c.company.booksLockedThrough;
+				companyLoadError = false;
 			})
 			.catch(() => {
+				if (seq !== companySeq) return;
 				pageCompany = null;
 				pageBooksLockedThrough = undefined;
+				companyLoadError = true;
 			});
+	}
+	$effect(() => {
+		loadCompany();
 	});
 	const multiCurrency = $derived(
 		pageCompany?.multiCurrencyEnabled ?? accounts.some((a) => (a.currency ?? null) !== null)
@@ -863,6 +876,22 @@
 		</div>
 	{/if}
 </div>
+
+{#if companyLoadError}
+	<div class="mb-4">
+		<Notice tone="erreur" data-testid="journal-entry-company-load-error">
+			{i18nMsg(
+				'journal-entries-company-load-error',
+				"Kesh n'a pas pu lire les réglages de la société : il ne peut pas dire si les livres sont verrouillés."
+			)}
+			{#snippet action()}
+				<Button variant="outline" size="sm" data-testid="journal-entry-company-retry" onclick={loadCompany}>
+					{i18nMsg('journal-entries-retry', 'Réessayer')}
+				</Button>
+			{/snippet}
+		</Notice>
+	</div>
+{/if}
 
 {#if loading}
 	<p class="text-sm text-text-muted">{i18nMsg('common-loading', 'Chargement…')}</p>
