@@ -970,7 +970,23 @@ describe('SupplierInvoiceForm — revue de code P1 (B-8, B-9 = E-5, E-6, E-7)', 
 		const sel = getByTestId('supplier-invoice-line-vat') as HTMLSelectElement;
 		expect([...sel.options].map((o) => o.value)).toEqual(['0', '8.10', '2.60']);
 		// Story 85-4b (AC-18) : une même liste, une seule forme (le « 0 » compris).
-		expect([...sel.options].map((o) => o.textContent?.trim())).toEqual(['0 %', '8,1 %', '2,6 %']);
+		// #1765 : l'option sans TVA se nomme « Sans TVA », les autres gardent leur taux.
+		expect([...sel.options].map((o) => o.textContent?.trim())).toEqual(['Sans TVA', '8,1 %', '2,6 %']);
+	});
+
+	it('avec un taux exonéré à 0,00 % actif, les libellés restent distincts (#1765)', () => {
+		const { getByTestId } = renderForm({
+			document: null,
+			vatRates: [
+				{ id: 1, rate: '8.10' },
+				{ id: 2, rate: '0.00' },
+			],
+		});
+		const sel = getByTestId('supplier-invoice-line-vat') as HTMLSelectElement;
+		const libelles = [...sel.options].map((o) => o.textContent?.trim());
+		expect(libelles).toContain('Sans TVA');
+		expect(new Set(libelles).size).toBe(libelles.length);
+		expect(sel.options[0].value).toBe('0');
 	});
 });
 
