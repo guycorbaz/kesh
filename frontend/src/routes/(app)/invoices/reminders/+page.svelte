@@ -72,6 +72,11 @@
 	let savingManual = $state(false);
 
 	let batchReport = $state<SendReminderBatchResponse | null>(null);
+	/**
+	 * 120-6a (#2292) — identifiant → numéro affiché des factures du lot, pour le compte rendu : relevé
+	 * avant la relecture, car une facture peut quitter la liste.
+	 */
+	let batchLabels = $state.raw<ReadonlyMap<number, string>>(new Map());
 
 	/**
 	 * 118-1 (#2270) — les factures dont un envoi n'a pas eu de réponse : identifiant → numéro affiché.
@@ -228,6 +233,7 @@
 				await reportUnknownOutcome(sent);
 				return;
 			}
+			batchLabels = new Map(sent.map((inv) => [inv.invoiceId, invoiceLabel(inv)]));
 			batchReport = res;
 			clearUnknownOutcome(res.accepted.map((a) => a.invoiceId));
 			await load();
@@ -438,7 +444,7 @@
 		{/if}
 
 		{#if batchReport}
-			<ReminderBatchReport report={batchReport} />
+			<ReminderBatchReport report={batchReport} labels={batchLabels} />
 		{/if}
 
 		{#if unknownInvoices.size > 0}
