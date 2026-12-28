@@ -1,6 +1,6 @@
 -- SQUASH DU SCHÉMA DE TEST — Story 22-5 (#251). GÉNÉRÉ, NE PAS ÉDITER.
 -- Régénérer : scripts/regen-test-schema.sh
--- Équivalent des 122 migrations de crates/kesh-db/migrations/,
+-- Équivalent des 123 migrations de crates/kesh-db/migrations/,
 -- rejouées en UN batch DDL par base éphémère de test.
 --
 -- Le garde-fou crates/kesh-db/tests/test_schema_guard.rs compare ce schéma
@@ -1016,7 +1016,6 @@ CREATE TABLE `invoices` (
   CONSTRAINT `chk_invoices_total_non_negative` CHECK (`total_amount` >= 0),
   CONSTRAINT `chk_invoices_validated_has_je` CHECK (`status` <> 'validated' or `journal_entry_id` is not null),
   CONSTRAINT `chk_invoices_paid_at_validated` CHECK (`paid_at` is null or `status` in ('validated','cancelled')),
-  CONSTRAINT `chk_invoices_paid_at_after_date` CHECK (`paid_at` is null or cast(`paid_at` as date) >= `date` - interval 1 day),
   CONSTRAINT `chk_invoices_frozen_pdf` CHECK (`pdf_storage_path` is null and `pdf_sha256` is null and `pdf_frozen_at` is null and `pdf_language` is null or `pdf_storage_path` is not null and `pdf_sha256` is not null and `pdf_frozen_at` is not null and `pdf_language` is not null and char_length(`pdf_sha256`) = 64 and cast(`pdf_language` as char charset binary) in (cast('FR' as char charset binary),cast('DE' as char charset binary),cast('IT' as char charset binary),cast('EN' as char charset binary))),
   CONSTRAINT `chk_invoices_vat_rounding` CHECK (cast(`vat_rounding` as char charset binary) in (cast('per_line' as char charset binary),cast('per_rate' as char charset binary))),
   CONSTRAINT `chk_invoices_supply_country` CHECK (`supply_country` is null or cast(`supply_country` as char charset binary) regexp '^[A-Z]{2}$'),
@@ -1024,7 +1023,8 @@ CREATE TABLE `invoices` (
   CONSTRAINT `chk_invoices_lease_all_or_none` CHECK (`lease_id` is null and `lease_kind` is null and `lease_period_start` is null and `lease_period_end` is null or `lease_id` is not null and `lease_kind` is not null and `lease_period_start` is not null and `lease_period_end` is not null),
   CONSTRAINT `chk_invoices_lease_period_order` CHECK (`lease_period_end` is null or `lease_period_end` >= `lease_period_start`),
   CONSTRAINT `chk_invoices_pdf_origin` CHECK (cast(`pdf_origin` as char charset binary) in (cast('kesh' as char charset binary),cast('external' as char charset binary))),
-  CONSTRAINT `chk_invoices_external` CHECK (`external_request_sha256` is null and `external_total` is null and `external_vat_total` is null and `external_payment_reference` is null or `external_request_sha256` is not null and `external_total` is not null and `external_vat_total` is not null and `invoice_number` is not null and cast(`pdf_origin` as char charset binary) = cast('external' as char charset binary))
+  CONSTRAINT `chk_invoices_external` CHECK (`external_request_sha256` is null and `external_total` is null and `external_vat_total` is null and `external_payment_reference` is null or `external_request_sha256` is not null and `external_total` is not null and `external_vat_total` is not null and `invoice_number` is not null and cast(`pdf_origin` as char charset binary) = cast('external' as char charset binary)),
+  CONSTRAINT `chk_invoices_paid_at_after_date` CHECK (`paid_at` is null or cast(`paid_at` as date) >= `date` - interval 1 day or `lease_kind` <=> 'rent' and cast(`paid_at` as date) >= `date` - interval 1 month)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `journal_entries`;
