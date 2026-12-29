@@ -931,7 +931,9 @@ describe("échéancier — le panneau de règlement (116-4a, #2277)", () => {
     vi.mocked(goto).mockClear();
     await fireEvent.input(document.getElementById("dd-search")!, { target: { value: "Cli" } });
     await fireEvent.click(r.getByTestId("due-dates-settle-5"));
-    await waitFor(() => expect(goto).toHaveBeenCalledTimes(1));
+    // Bien avant les 300 ms d'attente de la recherche.
+    await souffler();
+    expect(goto).toHaveBeenCalledTimes(1);
     expect(listDueDatesMock).toHaveBeenLastCalledWith(expect.objectContaining({ search: "Cli" }));
     await new Promise((ok) => setTimeout(ok, 350));
     expect(goto).toHaveBeenCalledTimes(1);
