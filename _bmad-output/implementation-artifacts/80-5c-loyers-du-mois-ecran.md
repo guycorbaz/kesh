@@ -393,7 +393,7 @@ Tests rouges d'abord. Sélecteurs par `data-testid` ou `id`.
   page et dans la fenêtre, *Valider* actif, lecture en échec dite aux deux endroits sans rien
   bloquer, jamais à côté de la remarque, effacée par une lecture réussie, aucune lecture pour une facture ordinaire ou
   validée.
-- **Menu** : `COUPLES_ATTENDUS` (`i18n-replis-objets.test.ts`) augmenté d'un ; `layout-menu.test.ts` (place de l'entrée,
+- **Menu** : `COUPLES_ATTENDUS` (`i18n-replis-objets.test.ts`) augmenté d'un ; `layout-menu-loyers.test.ts` (place de l'entrée,
   montrée à Consultation) ; `sidebar-navigation.spec.ts`.
 - **E2E**, `frontend/tests/e2e/leases-month.spec.ts`, ouvert par le menu (aide de `helpers/menu.ts`, 80-6) ; si le lot B
   de la 80-6 est déjà fusionné, `reglerLoyersEtBaux(ctx, true)` au montage, sinon c'est lui qui l'ajoute : `du mois à
@@ -824,7 +824,7 @@ vient d'être coché.
 - `frontend/src/routes/(app)/+layout.svelte`
 - `frontend/src/routes/(app)/invoices/[id]/+page.svelte`
 - `frontend/src/routes/(app)/invoices/[id]/invoice-lease-page.test.ts`
-- `frontend/src/routes/(app)/layout-menu.test.ts`
+- `frontend/src/routes/(app)/layout-menu-loyers.test.ts`
 - `frontend/src/routes/(app)/leases/invoices/+page.svelte`
 - `frontend/src/routes/(app)/leases/invoices/leases-month-page.test.ts`
 - `frontend/src/routes/(app)/leases/invoices/page-state.test-helper.svelte.ts`
