@@ -10,7 +10,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, fireEvent, cleanup, within, waitFor } from '@testing-library/svelte';
 import { tick } from 'svelte';
-import { expectColonnesEspacees } from '$lib/shared/utils/colonnes-espacees.test-helper';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type {
@@ -1439,18 +1438,16 @@ describe('ReconciliationProposals — cases nommées et indication annoncée (St
 	});
 });
 
-// Story 58-5 (#1016) — « -1450.00 CHF » ne touche plus « Contrepartie » : l'en-tête et chaque
-// `reconciliation-row` portent `pr-4` sur toutes les colonnes sauf la dernière (Actions), les
-// `td colspan="2"` de la notice et de « Aucune correspondance » compris (ils précèdent Actions).
-// La rangée `already-booked-row` (case vide + un `td colspan="6"`) est hors règle. Mutations :
-// `pr-4` retiré du `td` Montant seul ; du `th` Montant ; de la deuxième colonne ; du `td colspan`
-// de la notice ; du `td colspan` sans candidate.
+// Story 58-5 (#1016) — « -1450.00 CHF » ne touche plus « Contrepartie ». Depuis la Story 116-4b, la gouttière
+// est celle de `ui/table` (`px-2` de part et d'autre, 16 px entre deux colonnes) : le `pr-4` écrit à l'écran
+// l'élargissait à 24 px aux dépens du texte. La garde : aucune cellule ne retire la sienne. Mutations :
+// `px-0` ou `pr-0` sur le `td` Montant, sur son `th`, sur un `td colspan`.
 describe('ReconciliationProposals — espacement des colonnes (#1016)', () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
 	});
 
-	it('l’en-tête et chaque rangée (avec candidate, notice, sans candidate) portent pr-4 sauf la dernière colonne', async () => {
+	it('l’en-tête et chaque rangée (avec candidate, notice, sans candidate) gardent la gouttière de `ui/table`', async () => {
 		mockApi.getProposals.mockResolvedValue({
 			proposals: [
 				makeProposalWithCandidate(1, 101, 1.0),
@@ -1466,8 +1463,13 @@ describe('ReconciliationProposals — espacement des colonnes (#1016)', () => {
 		if (!table) throw new Error('pas de table');
 		const entetes = table.querySelectorAll('thead tr');
 		expect(entetes.length).toBe(1);
-		expectColonnesEspacees(entetes[0], 'réconciliation (en-tête)');
-		rangees.forEach((tr, i) => expectColonnesEspacees(tr, `réconciliation (rangée ${i + 1})`));
+		for (const tr of [entetes[0], ...rangees]) {
+			for (const cellule of tr.children) {
+				const classes = [...cellule.classList];
+				expect(classes, cellule.outerHTML).toContain('px-2');
+				expect(classes.filter((c) => /^(p|px|pl|pr)-/.test(c) && c !== 'px-2')).toEqual([]);
+			}
+		}
 		// Le montant ne passe pas à la ligne à 1280 px (#1016).
 		rangees.forEach((tr) => {
 			const montant = tr.querySelector('td.text-right');
@@ -4891,11 +4893,24 @@ describe('ReconciliationProposals — une liste lisible (Story 116-4b, #2278)', 
 		fusionneeALaLigne(await view.findByTestId('gap-panel-row'));
 	});
 
+	it('aucun filet entre une ligne et son avis ou son panneau ; le filet reste entre deux lignes', async () => {
+		const view = await monter(lignes());
+		const avis = view.getByTestId('already-booked-row');
+		const sansFilet = (tr: Element) => tr.classList.contains('border-b-0');
+		const rangees = view.getAllByTestId('reconciliation-row');
+		for (const tr of rangees) {
+			expect(sansFilet(tr), tr.textContent ?? '').toBe(tr.getAttribute('data-tx-id') === avis.getAttribute('data-tx-id'));
+		}
+		expect(sansFilet(avis)).toBe(false);
+	});
+
 	it('AC 2 — le panneau de choix ouvert sous la ligne passe à la ligne', async () => {
 		const p = makeProposalWithCandidates(1, [invoiceCandidate(21), invoiceCandidate(22)]);
 		const view = await monter([{ ...p, review: { kind: 'choose', reason: 'several_customers' } } as P]);
 		await fireEvent.click(view.getByTestId('proposal-review-choose'));
 		fusionneeALaLigne(await view.findByTestId('invoice-choice-row'));
+		// Le panneau ouvert se rattache à sa ligne.
+		expect(view.getByTestId('reconciliation-row').classList.contains('border-b-0')).toBe(true);
 	});
 
 	it('D5 — le conteneur du tableau ne coupe pas ce qui déborde', async () => {
@@ -4966,8 +4981,10 @@ describe('ReconciliationProposals — une liste lisible (Story 116-4b, #2278)', 
 			['group-settlement-button', 'Régler des factures…'],
 		]);
 		for (const b of gestes) {
-			// La forme du `Button` en contour ; la bulle de « Régler des factures… » pose son propre `data-slot`.
-			expect([...b.classList]).toEqual(expect.arrayContaining(['group/button', 'border-input']));
+			// La forme du `Button` sans cadre (variante `link`, taille `xs` : `h-6`, cible de 24 px), `px-0` pour
+			// laisser la place au texte ; la bulle de « Régler des factures… » pose son propre `data-slot`.
+			expect([...b.classList]).toEqual(expect.arrayContaining(['group/button', 'h-6', 'px-0', 'text-primary', 'underline']));
+			expect(b.classList.contains('border-input')).toBe(false);
 			expect(b.getAttribute('data-tx-id')).toBe('1');
 		}
 		expect(new Set(gestes.map((b) => b.parentElement)).size).toBe(1);

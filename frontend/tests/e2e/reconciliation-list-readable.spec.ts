@@ -3,8 +3,9 @@
  *
  * 1. **AC 10** : le panneau d'écart ouvert sur la dernière ligne, la liste de ses comptes se voit en entier en
  *    faisant défiler la page ; le tableau ne la coupe pas. Vraies données. La page défile, jamais le conteneur du
- *    tableau : le test fait défiler `main` lui-même (`scrollIntoView` ferait aussi défiler un conteneur qui coupe,
- *    et passerait à tort).
+ *    tableau : le test fait défiler lui-même `main` puis le document (le cadre est en `min-h-screen` : un contenu plus
+ *    haut que l'écran fait défiler le document) ; `scrollIntoView` ferait aussi défiler un conteneur qui coupe, et
+ *    passerait à tort.
  * 2. **AC 2** : à 1280 px, des phrases longues n'élargissent pas la page, panneaux ouverts compris.
  * 3. **Recette visuelle** : chaque état touché, à 1280 px, en thème clair.
  *
@@ -36,6 +37,15 @@ const PROPOSITIONS = '/api/v1/reconciliation/proposals';
 const ACCEPTER = '/api/v1/reconciliation/accept';
 
 let bankAccountId: number;
+
+/**
+ * Fait défiler la page jusqu'en bas, sans toucher au conteneur du tableau : `main` d'abord (débordement de la
+ * liste), puis le document (le cadre est en `min-h-screen`, un contenu plus haut que l'écran le fait défiler).
+ */
+async function defilerEnBas(page: Page): Promise<void> {
+	await page.locator('main').evaluate((m) => m.scrollTo(0, m.scrollHeight));
+	await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+}
 
 test.beforeEach(async ({ page }) => {
 	await seedTestState('with-company');
@@ -105,7 +115,7 @@ test('AC 10 — la liste des comptes du panneau d’écart n’est pas coupée, 
 		await ligne(page, txId).getByTestId('proposal-gap-treat').click();
 
 		const liste = await ouvrirComptes(page);
-		await page.locator('main').evaluate((m) => m.scrollTo(0, m.scrollHeight));
+		await defilerEnBas(page);
 		await expect(liste).toBeInViewport({ ratio: 1 });
 		// Et la dernière option se choisit.
 		const dernier = comptes[comptes.length - 1];
@@ -282,7 +292,7 @@ async function servir(page: Page, reponse: Forme[] | 'panne'): Promise<(suivante
 	};
 }
 
-/** Ce dont `main` déborde de côté : c'est lui qui défile, jamais le document (`min-w-[1280px]` du cadre). */
+/** Ce dont `main` déborde de côté : de côté, c'est lui qui défile, jamais le document (`min-w-[1280px]` du cadre). */
 const debord = (page: Page) => page.locator('main').evaluate((m) => m.scrollWidth - m.clientWidth);
 
 test('AC 2 — à 1280 px, les phrases longues passent à la ligne et n’élargissent pas la page', async ({ page }) => {
@@ -295,7 +305,8 @@ test('AC 2 — à 1280 px, les phrases longues passent à la ligne et n’élarg
 		}),
 		proposition(
 			7,
-			[candidate({ invoiceId: 71, contactName: insecable }), candidate({ invoiceId: 72, contactName: insecable })],
+			// Quatre fois le mot : plus large que le panneau, il doit s'y couper.
+			[71, 72].map((invoiceId) => candidate({ invoiceId, contactName: insecable.repeat(4) })),
 			{ review: { kind: 'choose', reason: 'several_customers' } },
 		),
 		...SCORES,
@@ -307,7 +318,7 @@ test('AC 2 — à 1280 px, les phrases longues passent à la ligne et n’élarg
 
 	// Le nom insécable aussi, dans les options du panneau.
 	await ligne(page, 7).getByTestId('proposal-review-choose').click();
-	await expect(page.getByTestId('invoice-choice-panel')).toContainText(insecable);
+	await expect(page.getByTestId('invoice-choice-panel')).toContainText(insecable.repeat(4));
 	await expect.poll(() => debord(page), { message: 'le panneau de choix' }).toBeLessThanOrEqual(0);
 
 	await ligne(page, 14).getByTestId('proposal-gap-treat').click();
@@ -331,12 +342,17 @@ test('recette visuelle — chaque état touché, à 1280 px', async ({ page }, t
 	const relire = await servir(page, SCORES);
 	await ouvrirListe(page);
 	await expect(page.getByTestId('score-badge')).toHaveText(['90%', '89%', '69%', '95%']);
+	// Densité : une ligne simple tient sur deux rangs de gestes au plus (l'ancien écran en mesurait 40 px).
+	for (const tx of [11, 12, 13]) {
+		const boite = await ligne(page, tx).boundingBox();
+		expect(boite!.height, `ligne ${tx}`).toBeLessThanOrEqual(60);
+	}
 	await capture(page, testInfo, '3-scores');
 	await ligne(page, 14).getByTestId('proposal-gap-treat').click();
 	await expect(page.getByTestId('gap-panel')).toBeVisible();
 	await capture(page, testInfo, '4-panneau-ecart');
 	await ouvrirComptes(page);
-	await page.locator('main').evaluate((m) => m.scrollTo(0, m.scrollHeight));
+	await defilerEnBas(page);
 	await capture(page, testInfo, '5-comptes-derniere-ligne');
 	// La liste ouverte couvre *Annuler* : quitter le champ la ferme.
 	await page.getByTestId('gap-panel').locator('input[aria-autocomplete="list"]').blur();

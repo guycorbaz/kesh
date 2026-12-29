@@ -1,6 +1,6 @@
 // Story 8-4, récrit par la 116-4b (#2278) — le score se juge sur le composant RENDU : le ton de la pastille
 // (`StatusBadge`) et le pourcentage lu. L'ancienne version recopiait les seuils et serait restée verte si
-// ceux du composant avaient bougé. Seuils : 90 % et plus en vert, de 70 à 89 % en orange, au-dessous en rouge.
+// ceux du composant avaient bougé. Seuils : 90 % et plus en vert, de 70 à 89 % en jaune, au-dessous en rouge.
 
 import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, render } from '@testing-library/svelte';

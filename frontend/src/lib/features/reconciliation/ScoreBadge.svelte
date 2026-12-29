@@ -1,5 +1,5 @@
 <!--
-  Story 8-4 — la pastille du score d'une proposition : 90 % et plus en vert, de 70 à 89 % en orange, au-dessous
+  Story 8-4 — la pastille du score d'une proposition : 90 % et plus en vert, de 70 à 89 % en jaune, au-dessous
   en rouge. H3 Pass 1 code review : seuils 0.90/0.70 alignés sur §matching-algo (cf. spec L25 IEEE 754 note —
   combinaison 0.50 amount + 0.40 reference produit 0.90 exactement en f64 pour le cas nominal QR-Bill).
   Story 116-4b (#2278) — la pastille commune `StatusBadge` ; ni les seuils ni le sens des couleurs n'ont changé.

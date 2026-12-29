@@ -1299,14 +1299,14 @@
 			<Table.Root data-testid="reconciliation-table">
 				<Table.Header>
 					<Table.Row>
-						<Table.Head class="pr-4">
+						<Table.Head>
 							<span class="sr-only">{i18nMsg('reconciliation-cols-select', 'Sélection')}</span>
 						</Table.Head>
-						<Table.Head class="pr-4">{i18nMsg('reconciliation-cols-tx-date', 'Date')}</Table.Head>
-						<Table.Head class="pr-4 text-right">{i18nMsg('reconciliation-cols-tx-amount', 'Montant')}</Table.Head>
-						<Table.Head class="pr-4">{i18nMsg('reconciliation-cols-tx-counterparty', 'Contrepartie')}</Table.Head>
-						<Table.Head class="pr-4">{i18nMsg('reconciliation-cols-candidate', 'Proposition')}</Table.Head>
-						<Table.Head class="pr-4">{i18nMsg('reconciliation-cols-score', 'Score')}</Table.Head>
+						<Table.Head>{i18nMsg('reconciliation-cols-tx-date', 'Date')}</Table.Head>
+						<Table.Head class="text-right">{i18nMsg('reconciliation-cols-tx-amount', 'Montant')}</Table.Head>
+						<Table.Head>{i18nMsg('reconciliation-cols-tx-counterparty', 'Contrepartie')}</Table.Head>
+						<Table.Head>{i18nMsg('reconciliation-cols-candidate', 'Proposition')}</Table.Head>
+						<Table.Head>{i18nMsg('reconciliation-cols-score', 'Score')}</Table.Head>
 						<Table.Head aria-label={i18nMsg('reconciliation-cols-actions', 'Actions')}>
 							<span class="sr-only">{i18nMsg('reconciliation-cols-actions', 'Actions')}</span>
 						</Table.Head>
@@ -1330,8 +1330,15 @@
 						{@const scope = canWrite ? choiceScope(p, answers) : null}
 						{@const choicePanelOpen = openPanel?.tx === p.bankTransactionId && openPanel.kind === 'choice'}
 						<!-- `tabindex="-1"` : après un choix, le focus va à la ligne traitée (AC-7). -->
-						<Table.Row id={rowId(p.bankTransactionId)} tabindex={-1} data-testid="reconciliation-row" data-tx-id={p.bankTransactionId}>
-							<Table.Cell class="pr-4">
+						<!-- Pas de filet entre la ligne et ce qui la suit (avis, panneau) : ils se lisent ensemble. -->
+						<Table.Row
+							id={rowId(p.bankTransactionId)}
+							class={warning || openPanel?.tx === p.bankTransactionId ? 'border-b-0' : ''}
+							tabindex={-1}
+							data-testid="reconciliation-row"
+							data-tx-id={p.bankTransactionId}
+						>
+							<Table.Cell>
 								<!-- Story 29-6 (#665, AC10) — une case sur toute ligne, avec ou sans proposition. -->
 								<!-- Story 29-9 (#678, AC11, C-29-9-20, C-29-9-24) — la case nomme sa transaction
 								     par ce que la ligne affiche, tel quel. Deux appels à clé LITTÉRALE : une clé
@@ -1366,9 +1373,9 @@
 									data-tx-id={p.bankTransactionId}
 								/>
 							</Table.Cell>
-							<Table.Cell class="pr-4">{formatSwissDate(p.transaction.bookingDate)}</Table.Cell>
-							<Table.Cell class="pr-4 text-right">{formatAmountString(p.transaction.amount)} {p.transaction.currency}</Table.Cell>
-							<Table.Cell class="min-w-32 pr-4 whitespace-normal [overflow-wrap:anywhere]">
+							<Table.Cell>{formatSwissDate(p.transaction.bookingDate)}</Table.Cell>
+							<Table.Cell class="text-right">{formatAmountString(p.transaction.amount)} {p.transaction.currency}</Table.Cell>
+							<Table.Cell class="min-w-32 whitespace-normal [overflow-wrap:anywhere]">
 								<span data-testid="transaction-counterparty">{p.transaction.counterpartyName ?? ''}</span>
 								<!-- Story 116-5 (#223, AC-10) — la communication du virement, à comparer à la proposition. -->
 								<TransactionDetails text={p.transaction.details} />
@@ -1377,7 +1384,7 @@
 								<!-- Story 30-1b (#686, AC-b5, AC-b11) — la ligne ne propose rien, et dit pourquoi. -->
 								<Table.Cell
 									colspan={2}
-									class="pr-4 text-text-muted whitespace-normal [overflow-wrap:anywhere]"
+									class="text-text-muted whitespace-normal [overflow-wrap:anywhere]"
 									data-testid="proposal-notice"
 									data-notice-code={p.notice.code}
 								>
@@ -1444,14 +1451,14 @@
 									{@render rentsTruncated(p)}
 								</Table.Cell>
 							{:else if p.candidates.length === 0}
-								<Table.Cell colspan={2} class="pr-4 text-text-muted whitespace-normal [overflow-wrap:anywhere]">
+								<Table.Cell colspan={2} class="text-text-muted whitespace-normal [overflow-wrap:anywhere]">
 									{i18nMsg('reconciliation-labels-no-candidate', 'Aucune correspondance')}
 									{@render lostNotice(p.bankTransactionId)}
 									{@render rentsTruncated(p)}
 								</Table.Cell>
 							{:else if awaited === 'choose'}
 								<!-- Story 116-6 (AC-7) — tant que le choix manque : la phrase et le bouton, rien d'autre. -->
-								<Table.Cell colspan={2} class="pr-4 whitespace-normal [overflow-wrap:anywhere]">
+								<Table.Cell colspan={2} class="whitespace-normal [overflow-wrap:anywhere]">
 									{@render lostNotice(p.bankTransactionId)}
 									{@render reviewReason(p, awaited)}
 									{#if canWrite}
@@ -1460,7 +1467,7 @@
 									{@render rentsTruncated(p)}
 								</Table.Cell>
 							{:else}
-								<Table.Cell class="min-w-48 pr-4 whitespace-normal [overflow-wrap:anywhere]">
+								<Table.Cell class="min-w-48 whitespace-normal [overflow-wrap:anywhere]">
 									{#if p.candidates[0].candidateType === 'rule'}
 										<StatusBadge
 											tone="info"
@@ -1716,22 +1723,25 @@
 										{/if}
 									{/if}
 								</Table.Cell>
-								<Table.Cell class="pr-4">
+								<Table.Cell>
 									<ScoreBadge score={p.candidates[0].score.total} />
 								</Table.Cell>
 							{/if}
 							<Table.Cell class="whitespace-normal">
 								{#if canWrite}
-									<!-- Story 116-4b (D2) — des boutons en toutes lettres (charte BO5), qui passent à la ligne.
+									<!-- Story 116-4b (D2) — des boutons en toutes lettres (charte BO5), sans cadre (BO2, « discrets ») et hauts
+									     de 24 px : la place va au texte à comparer. Ils passent à la ligne ; aucune largeur n’est posée, la table
+									     les range sur deux rangs quand la ligne est courte.
 									     Éteint, un bouton ne reçoit pas la souris : sa raison est l'avis sous la ligne, que
 									     `aria-describedby` désigne, et non une bulle. -->
-									<div class="flex flex-wrap items-center gap-1">
+									<div class="flex flex-wrap items-center gap-x-3">
 										<!-- Story 8-5a-base FR45 — bouton « Écriture manuelle » (geste
 										     rebaptisé par la 34-3) disponible sur toutes les rows pending
 										     (avec ou sans candidate auto-matchée). -->
 										<Button
-											variant="outline"
-											size="sm"
+											variant="link"
+											size="xs"
+											class="px-0"
 											disabled={busy || postedNotice !== null}
 											aria-describedby={postedNotice !== null ? warningId(p) : undefined}
 											onclick={() => requestManualMatch(p)}
@@ -1743,8 +1753,9 @@
 										<!-- Story 8-5a-bis FR48 — bouton « Éclater » disponible sur
 										     toutes les rows pending (cf. AC #93). -->
 										<Button
-											variant="outline"
-											size="sm"
+											variant="link"
+											size="xs"
+											class="px-0"
 											disabled={busy || postedNotice !== null}
 											aria-describedby={postedNotice !== null ? warningId(p) : undefined}
 											onclick={() => requestSplit(p)}
@@ -1758,8 +1769,9 @@
 										     écriture saisie au journal) : toute ligne en CHF de montant non nul. -->
 										{#if canLink(p)}
 											<Button
-												variant="outline"
-												size="sm"
+												variant="link"
+												size="xs"
+												class="px-0"
 												disabled={busy}
 												onclick={() => openLink(p)}
 												data-testid="link-settlement-button"
@@ -1779,8 +1791,9 @@
 													{#snippet child({ props })}
 														<Button
 															{...props}
-															variant="outline"
-															size="sm"
+															variant="link"
+															size="xs"
+															class="px-0"
 															disabled={busy || postedNotice !== null}
 															aria-describedby={postedNotice !== null
 																? warningId(p)
@@ -1816,7 +1829,7 @@
 						<!-- Story 101-9c (#2050, AC5) — le panneau de traitement de l'écart, sous la ligne,
 						     un seul ouvert à la fois. -->
 						{#if openPanel?.tx === p.bankTransactionId && openPanel.kind === 'gap'}
-							<Table.Row data-testid="gap-panel-row" data-tx-id={p.bankTransactionId}>
+							<Table.Row class={warning ? 'border-b-0' : ''} data-testid="gap-panel-row" data-tx-id={p.bankTransactionId}>
 								<Table.Cell></Table.Cell>
 								<Table.Cell colspan={6} class="pb-2 whitespace-normal [overflow-wrap:anywhere]">
 									{#if rest === 'ask'}
@@ -1845,7 +1858,7 @@
 						{/if}
 						<!-- Story 116-6 (#223, AC-7) — le panneau de choix, au même endroit. -->
 						{#if canWrite && choicePanelOpen}
-							<Table.Row data-testid="invoice-choice-row" data-tx-id={p.bankTransactionId}>
+							<Table.Row class={warning ? 'border-b-0' : ''} data-testid="invoice-choice-row" data-tx-id={p.bankTransactionId}>
 								<Table.Cell></Table.Cell>
 								<Table.Cell colspan={6} class="pb-2 whitespace-normal [overflow-wrap:anywhere]">
 									<InvoiceChoicePanel
