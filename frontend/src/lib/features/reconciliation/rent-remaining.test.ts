@@ -164,7 +164,7 @@ describe('overpaidRents — deux lignes pour le même loyer (AC-8)', () => {
 	const mai = mois(5);
 	it('une ligne seule n’est jamais retenue, frais payés compris', () => {
 		expect(overpaidRents([ligne(mai, [mai], '1520.00', { fees: '20.00' })])).toEqual([]);
-		expect(overpaidRents([ligne(mai, [mai], '1500.00')])).toEqual([]);
+		expect(overpaidRents([ligne(mai, [mai], '1520.00')])).toEqual([]);
 	});
 
 	it('deux lignes : retenues au-delà du reste dû et des frais, admises en deux moitiés', () => {
