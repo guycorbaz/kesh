@@ -126,7 +126,7 @@ Retirer les imports devenus inutiles. Aucun comportement ne change.
 - [x] 1 à 4. Une par section : test rouge (sauf § 3), correctif, manuel, commit.
 - [x] 5. Greper chaque symptôme : autre appel de liste paginée sans suite, autre copie de la condition du § 4. Un site neuf se relève, il ne s'ajoute pas.
 - [ ] 6. Compteurs recomptés depuis la source.
-- [ ] 7. Recette visuelle, base de démonstration, captures hors du dépôt : liste des imports (première et dernière page), panneau d'écart.
+- [x] 7. Recette visuelle, base de démonstration, captures hors du dépôt : liste des imports (première et dernière page), panneau d'écart.
 - [ ] 8. Gate complet et E2E complet à la clôture.
 
 ## Notes de version (à reprendre au CHANGELOG)
@@ -169,7 +169,7 @@ Aucune.
 
 **Exécuté au serveur, sur `fc118af3f`** : tests de `routes/(app)/bank-import` verts (83) ; la mutation `echec-garde-lignes` rougit le test ajouté, et lui seul ; E2E des écrans touchés, douze fichiers : 49 verts, 0 rouge, 2 sautés (les deux `test.skip` de `bank-import-confirms.spec.ts`, d'avant la story).
 
-**Captures** (hors du dépôt, données inventées) : panneau d'écart, compte et perte, avant et après ; liste des imports à une page. Les captures de la liste à 120 imports sont en cours (`poste-120-7b-c`) : les deux premiers essais avaient un format de relevé inconnu dans les données d’essai.
+**Captures** (hors du dépôt, données inventées) : panneau d'écart, compte et perte, avant et après ; liste des imports à une page. Liste à 120 imports (`375b9648e`) : première page avant et après, dernière page après (« 120 imports », « 101–120 sur 120 », le focus passé sur *Précédent*). **Pas de capture** de la page en échec : le client rejoue un 503 pendant quatorze secondes environ, le script n'en attendait que cinq. L'avis n'est pas modifié par la story ; ce cas est prouvé par Vitest seulement.
 
 **Reste** : gate complet et E2E complet, sur la tête finale de la 0.32.0.
 
@@ -182,3 +182,4 @@ Aucune.
 - 2026-12-28 : revue de code P1 complète (Opus), 0/0/0/5. L1 à L4 corrigés (commentaires et tests seulement) ; L5 hors du périmètre, en issue par l'orchestrateur. Boucle close.
 - 2026-12-28 : une mutation survivante, couverte par un test de plus ; aucun code de production changé depuis la revue.
 - 2026-12-29 : second lot au serveur (tête fc118af3f) : la mutation survivante est tuée (1 rouge avec elle, 83 verts sans), douze specs E2E des écrans touchés 49 verts, 2 sautés de longue date, 0 rouge. Captures de la liste longue refaites à part (donnée de démonstration mal écrite, non le produit). Restent le gate complet et l'E2E complet sur la tête finale de la 0.32.0.
+- 2026-12-29 : captures de la liste longue prises ; celle de la page en échec manque (motif au Dev Agent Record).
