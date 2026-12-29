@@ -2505,7 +2505,9 @@ mod tests {
             resume: factures::DueDatesSummary::default(),
             aujourd_hui,
         };
-        let echue = |aujourd_hui| reponse_echeancier(echeancier(aujourd_hui)).items[0].is_overdue;
+        let echue = |aujourd_hui| {
+            reponse_echeancier(echeancier(aujourd_hui), HashMap::new()).items[0].is_overdue
+        };
         assert_eq!((echue(d(3, 11)), echue(d(3, 10))), (true, false));
     }
 

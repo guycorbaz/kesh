@@ -45,6 +45,9 @@ const KNOWN_VIOLATIONS = new Set([
   'src/lib/features/invoices/SettleInvoiceDialog.svelte:invoice-settle-amount-label',
   'src/lib/features/invoices/SettleInvoiceDialog.svelte:invoice-settle-date-label',
   'src/lib/features/invoices/SettleInvoiceDialog.svelte:invoice-settle-confirm',
+  // Story 116-1 (#223) — un loyer réglé d'avance : même dette #30.
+  'src/lib/features/invoices/SettleInvoiceDialog.svelte:invoice-settle-rent-advance-hint',
+  'src/lib/features/invoices/SettleInvoiceDialog.svelte:invoice-error-settled-on-before-rent-advance',
   // Story 20-3b2 — même architecture #30 (dossier pluriel `invoices/` vs
   // préfixe singulier `invoice-`) que MarkPaidDialog ci-dessus.
   'src/lib/features/invoices/SendEmailDialog.svelte:invoice-send-email-error-empty',

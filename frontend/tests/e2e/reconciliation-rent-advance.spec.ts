@@ -165,7 +165,7 @@ test('la fiche dit le premier jour admis d’un loyer, et refuse le jour d’ava
 	await expect(page.getByTestId('settle-confirm')).toBeEnabled();
 	await capture(page, testInfo, 'reglement-loyer');
 	await date.fill(ajouterJoursIso(BORNE, -1));
-	await expect(page.getByTestId('settle-error')).toContainText(suisse(BORNE));
+	await expect(page.locator('#settle-client-error')).toContainText(suisse(BORNE));
 	await expect(page.getByTestId('settle-confirm')).toBeDisabled();
 	await capture(page, testInfo, 'reglement-loyer-trop-tot');
 	await date.fill(BORNE);
@@ -178,6 +178,6 @@ test('la fiche dit le premier jour admis d’un loyer, et refuse le jour d’ava
 	await expect(page.getByTestId('settle-rent-advance')).toHaveCount(0);
 	await capture(page, testInfo, 'reglement-facture-ordinaire');
 	await date.fill(ajouterJoursIso(PREMIER, -1));
-	await expect(page.getByTestId('settle-error')).toContainText(/\S/);
+	await expect(page.locator('#settle-client-error')).toContainText(/\S/);
 	await expect(page.getByTestId('settle-confirm')).toBeDisabled();
 });

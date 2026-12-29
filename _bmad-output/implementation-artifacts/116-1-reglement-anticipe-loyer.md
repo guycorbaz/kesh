@@ -363,8 +363,25 @@ Claude Opus 5.6.
 
 ### Debug Log References
 
-- Tests, clippy, frontend, spec E2E et mutations : poste de compilation `poste-116-1-a` du serveur d'exécution,
-  `travail/runs/poste-116-1-a/`. **Pas encore joué** : le code et les tests sont commités sans avoir été compilés.
+- **Premier lot au serveur** (`poste-116-1-a`, tête `14987dcb2`, 2026-12-29), coupé par le plafond de 90 minutes pendant
+  les mutations :
+  - rouge, au commit des tests `058a1d85c`, six binaires de `kesh-db` : 198 tests, 183 verts, 15 rouges, tous
+    d'anticipation ; les tests du `CHECK` et la montée et le retour de la migration y sont déjà verts ;
+  - vert, mêmes binaires et tests unitaires de `reconciliation` : 225 sur 225 ; `cargo fmt` vert ;
+  - `kesh-api` et clippy : **non établis**. Un test unitaire de `invoices.rs` appelait `reponse_echeancier` sans son
+    argument neuf ; rien n'a compilé. Corrigé ;
+  - `npm run check` vert ; Vitest ciblé 5989 sur 5989 (300 fichiers) ;
+  - `lint-i18n-ownership` **rouge**, deux clés neuves du dialogue absentes de sa liste (dette #30, comme les autres clés
+    du dialogue). Ajoutées ; rejoué vert sur la station ;
+  - spec E2E de la story : 1 verte (rapprochement), 1 **rouge** (fiche). La spec visait `settle-error`, bandeau du refus
+    du serveur, au lieu de `#settle-client-error`. Spec corrigée, non rejouée ;
+  - mutations rouges, chacune sur son test : M1, M2a, M2b, M2d, M2e, M3, M4, M5. M2c et M2f n'ont rien prouvé : le binaire
+    de test de `kesh-api` ne compilait pas, mutation ou non. M6 et M7 non jouées.
+- Après correction, sur la station : `cargo check -p kesh-api --tests` vert ; M2c, M2f, M6 et M7 compilent
+  (`cargo check` du crate).
+- **Reste à jouer** — second lot `poste-116-1-b`, prêt, non lancé : `kesh-api` (tests unitaires et sept binaires), clippy,
+  lint, spec E2E et ses captures, mutations M2c, M2f, M6, M7. Puis gate complet et E2E complet, à l'orchestrateur.
+- Recette visuelle : deux captures sur quatre (règlement d'un loyer, rapprochement) ; les deux autres suivent la spec.
 - Migration, sur la base de la story : les 122 premières puis la 123e (base montée, sans données), et le squash régénéré
   depuis une base neuve, 123 migrations, rejeu vérifié par `scripts/regen-test-schema.sh`.
 
