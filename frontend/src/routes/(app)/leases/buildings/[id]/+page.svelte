@@ -9,7 +9,7 @@
 	 * `guardUnsavedChanges` retient tout `goto`, même vers la même page.
 	 */
 	import { tick, untrack } from 'svelte';
-	import { ArrowLeft, Pencil, Plus } from '@lucide/svelte';
+	import { Pencil, Plus } from '@lucide/svelte';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { Button } from '$lib/components/ui/button';
@@ -17,6 +17,7 @@
 	import { Notice } from '$lib/components/ui/notice';
 	import { StatusBadge } from '$lib/components/ui/status-badge';
 	import { PageHeader } from '$lib/components/ui/page-header';
+	import { DetailHeader } from '$lib/components/ui/detail-header';
 	import { PagePanel } from '$lib/components/ui/page-panel';
 	import { Pagination } from '$lib/components/ui/pagination';
 	import { EmptyState } from '$lib/components/ui/empty-state';
@@ -361,12 +362,83 @@
 		<a href={LISTE} class={LINK_CLASS}>{i18nMsg('buildings-back', 'Retour aux immeubles')}</a>
 	</EmptyState>
 {:else}
-	<p class="mb-2 text-sm">
-		<a href={LISTE} class="{LINK_CLASS} inline-flex items-center gap-1" data-testid="building-back">
-			<ArrowLeft class="h-4 w-4" aria-hidden="true" />
-			{i18nMsg('buildings-back', 'Retour aux immeubles')}
-		</a>
-	</p>
+	<!-- Sans immeuble lu (chargement, lecture en échec), le retour seul. -->
+	<DetailHeader
+		backHref={LISTE}
+		backLabel={i18nMsg('buildings-back', 'Retour aux immeubles')}
+		backTestid="building-back"
+		title={building?.name}
+		description={building?.address ?? undefined}
+		data-testid="building-title"
+	>
+		{#snippet actions()}
+			{#if canWrite && building}
+				{@const b = building}
+				<div id="building-actions" class="flex flex-wrap justify-end gap-2">
+					{#if b.active}
+						<Button
+							variant="outline"
+							disabled={busy || panelOpen}
+							aria-describedby={describedBy()}
+							onclick={openEdit}
+							data-testid="building-edit"
+						>
+							{i18nMsg('common-edit', 'Modifier')}
+						</Button>
+						<Button
+							variant="outline"
+							disabled={busy || panelOpen}
+							aria-describedby={describedBy()}
+							onclick={() => void run(() => archiveBuilding(b.id, b.version), false)}
+							data-testid="building-archive"
+						>
+							{i18nMsg('buildings-archive', 'Archiver')}
+						</Button>
+					{:else}
+						<Button
+							disabled={busy || panelOpen}
+							aria-describedby={describedBy()}
+							onclick={() => void run(() => reactivateBuilding(b.id, b.version), false)}
+							data-testid="building-reactivate"
+						>
+							{i18nMsg('buildings-reactivate', 'Réactiver')}
+						</Button>
+					{/if}
+					{#if b.units.length > 0 && !panelOpen}
+						<!-- Un <button disabled> ne reçoit ni survol ni focus : le déclencheur de la bulle est
+						     un <span> qui l'enveloppe (patron d'`invoices/[id]`). -->
+						<Tooltip.Root>
+							<Tooltip.Trigger>
+								{#snippet child({ props })}
+									<span {...props} data-testid="building-delete-disabled-wrapper">
+										<Button variant="outline" disabled data-testid="building-delete">
+											{i18nMsg('buildings-delete', 'Supprimer')}
+										</Button>
+									</span>
+								{/snippet}
+							</Tooltip.Trigger>
+							<Tooltip.Content class="max-w-xs" collisionPadding={8}>
+								{i18nMsg(
+									'buildings-delete-blocked',
+									'Cet immeuble a des objets, archivés compris : il ne se supprime pas.'
+								)}
+							</Tooltip.Content>
+						</Tooltip.Root>
+					{:else}
+						<Button
+							variant="outline"
+							disabled={busy || panelOpen}
+							aria-describedby={describedBy()}
+							onclick={() => askDelete(null)}
+							data-testid="building-delete"
+						>
+							{i18nMsg('buildings-delete', 'Supprimer')}
+						</Button>
+					{/if}
+				</div>
+			{/if}
+		{/snippet}
+	</DetailHeader>
 	{#if !building}
 		{#if loading}
 			<p class="text-sm text-text-muted" role="status" data-testid="building-loading">{i18nMsg('common-loading', 'Chargement…')}</p>
@@ -375,74 +447,6 @@
 		{/if}
 	{:else}
 		{@const b = building}
-		<PageHeader title={b.name} description={b.address ?? undefined} data-testid="building-title">
-			{#snippet actions()}
-				{#if canWrite}
-					<div id="building-actions" class="flex flex-wrap justify-end gap-2">
-						{#if b.active}
-							<Button
-								variant="outline"
-								disabled={busy || panelOpen}
-								aria-describedby={describedBy()}
-								onclick={openEdit}
-								data-testid="building-edit"
-							>
-								{i18nMsg('common-edit', 'Modifier')}
-							</Button>
-							<Button
-								variant="outline"
-								disabled={busy || panelOpen}
-								aria-describedby={describedBy()}
-								onclick={() => void run(() => archiveBuilding(b.id, b.version), false)}
-								data-testid="building-archive"
-							>
-								{i18nMsg('buildings-archive', 'Archiver')}
-							</Button>
-						{:else}
-							<Button
-								disabled={busy || panelOpen}
-								aria-describedby={describedBy()}
-								onclick={() => void run(() => reactivateBuilding(b.id, b.version), false)}
-								data-testid="building-reactivate"
-							>
-								{i18nMsg('buildings-reactivate', 'Réactiver')}
-							</Button>
-						{/if}
-						{#if b.units.length > 0 && !panelOpen}
-							<!-- Un <button disabled> ne reçoit ni survol ni focus : le déclencheur de la bulle est
-							     un <span> qui l'enveloppe (patron d'`invoices/[id]`). -->
-							<Tooltip.Root>
-								<Tooltip.Trigger>
-									{#snippet child({ props })}
-										<span {...props} data-testid="building-delete-disabled-wrapper">
-											<Button variant="outline" disabled data-testid="building-delete">
-												{i18nMsg('buildings-delete', 'Supprimer')}
-											</Button>
-										</span>
-									{/snippet}
-								</Tooltip.Trigger>
-								<Tooltip.Content class="max-w-xs" collisionPadding={8}>
-									{i18nMsg(
-										'buildings-delete-blocked',
-										'Cet immeuble a des objets, archivés compris : il ne se supprime pas.'
-									)}
-								</Tooltip.Content>
-							</Tooltip.Root>
-						{:else}
-							<Button
-								variant="outline"
-								disabled={busy || panelOpen}
-								aria-describedby={describedBy()}
-								onclick={() => askDelete(null)}
-								data-testid="building-delete"
-							>
-								{i18nMsg('buildings-delete', 'Supprimer')}
-							</Button>
-						{/if}
-					</div>
-				{/if}
-			{/snippet}
-		</PageHeader>
 
 		{#if loadError}{@render loadNotice()}{/if}
 		{#if notice}

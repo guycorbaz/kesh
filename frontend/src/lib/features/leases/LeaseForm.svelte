@@ -23,6 +23,9 @@
     `aria-required` (E-12) ; la lecture seule est un `<fieldset disabled>` (E-6).
   - Une date dont le texte est illisible bloque l'envoi : à chaque envoi, les drapeaux sont vidés
     puis chaque `DateInput` monté relit son texte (`commit()`), avant `validateLeaseForm`.
+  - Ctrl+S vaut un clic sur l'action (Story 80-3) : l'événement `kesh:save` de la coque, écouté le temps
+    du montage. Le loyer et la garantie sont des `AmountInput` : leur texte porte des apostrophes
+    (`1’250.00`), il se lit par `lease-helpers.ts`, jamais par `new Big`.
   - Un refus de champ se place sous son champ et porte le focus ; il s'efface dès que la valeur du
     champ change. Un refus général (avis, rechargement) est rendu à la page par `onFailure`.
 -->
@@ -31,6 +34,7 @@
 	import { Plus, Trash2 } from '@lucide/svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
+	import { AmountInput } from '$lib/components/ui/amount-input';
 	import { FormField } from '$lib/components/ui/form-field';
 	import { DateInput } from '$lib/components/ui/date-input';
 	import { EmptyState } from '$lib/components/ui/empty-state';
@@ -418,9 +422,47 @@
 	}
 
 	// --- Envoi -----------------------------------------------------------------------------------
+	let formEl = $state<HTMLFormElement | null>(null);
+	/** Le champ que Ctrl+S a quitté : il reprend le focus après un refus qui ne l'a pas placé. */
+	let leftField: HTMLElement | null = null;
+	/** Le bail vient d'être créé : jusqu'au départ vers sa fiche, Ctrl+S n'en crée pas un second. */
+	let created = false;
+
+	/**
+	 * Ctrl+S (Story 80-3, #2238) : la coque émet `kesh:save` (`routes/(app)/+layout.svelte`) ; ici, il vaut
+	 * un clic sur l'action. Les gardes viennent AVANT la perte du focus : rendre le focus d'abord ferait
+	 * jeter, sans rien enregistrer, le texte en cours d'un champ de contact ou de compte.
+	 */
+	function onSaveShortcut() {
+		if (readonly || submitting || created || formEl === null) return;
+		if (document.querySelector('[role="dialog"], [role="alertdialog"]') !== null) return;
+		const active = document.activeElement;
+		leftField = active instanceof HTMLElement && formEl.contains(active) ? active : null;
+		leftField?.blur();
+		formEl.requestSubmit();
+	}
+	onMount(() => {
+		window.addEventListener('kesh:save', onSaveShortcut);
+		return () => window.removeEventListener('kesh:save', onSaveShortcut);
+	});
+
+	/** Après un refus : rien si le refus a placé le focus, ou si l'utilisateur l'a mis ailleurs. */
+	function returnFocus() {
+		const cible = leftField;
+		leftField = null;
+		const perdu = document.activeElement === null || document.activeElement === document.body;
+		if (perdu && cible?.isConnected) cible.focus();
+	}
+
 	async function submit(e: SubmitEvent) {
 		e.preventDefault();
 		if (readonly || submitting) return;
+		if (!(await send())) returnFocus();
+		leftField = null;
+	}
+
+	/** Contrôle et envoie la fiche ; `false` : refusée, à l'écran ou par le serveur. */
+	async function send(): Promise<boolean> {
 		errors = {};
 		overlapId = null;
 		// AC 3 : l'ensemble des dates illisibles se recalcule ici, et seulement ici. Drapeaux vidés,
@@ -439,7 +481,7 @@
 		if (keys.length > 0) {
 			errors = Object.fromEntries(keys.map((k) => [k, clientMessage(local[k])]));
 			focusFirst(keys);
-			return;
+			return false;
 		}
 		submitting = true;
 		onSubmitStart?.();
@@ -449,17 +491,19 @@
 				: await createLease(buildLeaseCreateBody(values));
 			notifySuccess(
 				lease
-					? i18nMsg('leases-saved', 'Fiche de bail enregistrée.')
-					: i18nMsg('leases-created', 'Fiche de bail créée.')
+					? i18nMsg('leases-saved', 'Bail de { $tenant } — { $object } enregistré.', { tenant: saved.contact.name, object: leaseUnitText(saved) })
+					: i18nMsg('leases-created', 'Bail de { $tenant } — { $object } créé.', { tenant: saved.contact.name, object: leaseUnitText(saved) })
 			);
 			// Recalé AVANT `onSaved` : la redirection vers la fiche créée ne doit pas être retenue.
 			initial = $state.snapshot(form);
+			created = lease === null;
 			onSaved(saved);
+			return true;
 		} catch (err) {
 			if (isUnknownOutcome(err)) {
 				// La fiche a peut-être été enregistrée : ce n'est pas un échec. La saisie reste.
 				onFailure({ message: leaseUnknownOutcomeText(), reload: lease ? 'invite' : 'aucun' });
-				return;
+				return false;
 			}
 			const message = errorMessageOf(err);
 			const place = isApiError(err)
@@ -477,6 +521,7 @@
 			} else {
 				onFailure({ message, reload: 'aucun' });
 			}
+			return false;
 		} finally {
 			submitting = false;
 		}
@@ -522,7 +567,7 @@
 		</a>
 	</EmptyState>
 {:else}
-<form onsubmit={submit} oninput={onFormInput} novalidate data-testid="lease-form" class="space-y-8">
+<form bind:this={formEl} onsubmit={submit} oninput={onFormInput} novalidate data-testid="lease-form" class="space-y-8">
 	<fieldset disabled={readonly} class="min-w-0 space-y-8">
 		<!-- Locataire et objet -->
 		<section class="space-y-4" aria-labelledby="lease-sec-tenant">
@@ -837,9 +882,8 @@
 								{#if i === 0}{@render fieldError('rent-0-validFrom')}{/if}
 							</Table.Cell>
 							<Table.Cell>
-								<Input
+								<AmountInput
 									id="lease-f-rent-{i}-rentAmount"
-									inputmode="decimal"
 									bind:value={rent.rentAmount}
 									aria-label={i18nMsg('leases-rent-amount-aria', 'Loyer mensuel hors taxe, ligne { $n }', { n: i + 1 })}
 									aria-invalid={inv(`rent-${i}-rentAmount`)}
@@ -1076,12 +1120,7 @@
 				</div>
 			{/if}
 			{#if vatIssue !== null && lease?.active}
-				<p
-					class="rounded bg-badge-warning px-2 py-1 text-xs text-badge-warning-text"
-					data-testid="lease-vat-code-issue"
-				>
-					{vatCodeIssueText(vatIssue)}
-				</p>
+				<Notice tone="attention" data-testid="lease-vat-code-issue">{vatCodeIssueText(vatIssue)}</Notice>
 			{/if}
 		</section>
 
@@ -1186,7 +1225,7 @@
 					error={errors.depositAmount}
 				>
 					{#snippet children(control)}
-						<Input inputmode="decimal" bind:value={form.depositAmount} {...control} />
+						<AmountInput bind:value={form.depositAmount} {...control} />
 					{/snippet}
 				</FormField>
 				<FormField

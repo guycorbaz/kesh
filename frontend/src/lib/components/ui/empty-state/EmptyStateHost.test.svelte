@@ -11,7 +11,7 @@
 {#if avecAction}
 	<EmptyState {...reste}>
 		{texte}
-		{#snippet action()}<a href="/x/new" data-testid="vide-action">Nouveau</a>{/snippet}
+		{#snippet action()}<button type="button" data-testid="vide-action">Nouveau</button>{/snippet}
 	</EmptyState>
 {:else}
 	<EmptyState {...reste}>{texte}</EmptyState>

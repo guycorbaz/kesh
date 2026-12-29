@@ -22,6 +22,7 @@ import type { UnitResponse } from '$lib/features/buildings/buildings.types';
 // Couplage transverse assumé (fiche 80-1b) : la grammaire d'un montant saisi est celle de
 // l'article (48-10, `classifyPriceInput`), importée telle quelle, jamais recopiée.
 import { classifyPriceInput, normalizePriceInput } from '$lib/features/products/product-helpers';
+import { formatAmountInput } from '$lib/shared/utils/amount-reading';
 import { vatDefaultShown, type Lecture } from '$lib/features/accounts/vat-default';
 import { JURIDICTION_SUISSE, codesDeVente, juridictionDe } from '$lib/features/vat-codes/vat-code-select';
 import type { VatCodeResponse, VatMethod } from '$lib/features/vat-codes/vat-codes.types';
@@ -625,7 +626,11 @@ export function emptyFormValues(): LeaseFormValues {
 	};
 }
 
-/** Les valeurs d'une fiche lue : historique trié par date, nombres en chaînes. */
+/**
+ * Les valeurs d'une fiche lue : historique trié par date, nombres en chaînes. Les montants prennent la
+ * forme que leur donne la sortie du champ (`AmountInput`, Story 80-3) : traverser un champ sans rien
+ * changer ne doit pas « modifier » la fiche.
+ */
 export function formValuesFromLease(l: LeaseResponse): LeaseFormValues {
 	return {
 		contactId: l.contact.id,
@@ -641,7 +646,7 @@ export function formValuesFromLease(l: LeaseResponse): LeaseFormValues {
 		cpiAtSignature: l.cpiAtSignature ?? '',
 		lastAdjustmentDate: l.lastAdjustmentDate ?? '',
 		depositHeld: l.depositHeld,
-		depositAmount: l.depositAmount ?? '',
+		depositAmount: formatAmountInput(l.depositAmount ?? ''),
 		depositBank: l.depositBank ?? '',
 		depositDate: l.depositDate ?? '',
 		remark: l.remark ?? '',
@@ -658,7 +663,7 @@ export function formValuesFromLease(l: LeaseResponse): LeaseFormValues {
 		jointLiability: l.jointLiability,
 		amounts: sortRents(l.amounts).map((a) => ({
 			validFrom: a.validFrom,
-			rentAmount: a.rentAmount,
+			rentAmount: formatAmountInput(a.rentAmount),
 			chargesRegime: a.chargesRegime
 		}))
 	};

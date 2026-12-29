@@ -5,6 +5,9 @@
 	 * contour qui archive aussitôt, sans fenêtre (geste réversible par *Réactiver*, charte ME5), et
 	 * reste désactivé, avec sa bulle, tant que la fiche porte des modifications non enregistrées :
 	 * l'archivage relit la fiche et remonte le formulaire, la saisie serait perdue sans un mot.
+	 *
+	 * L'en-tête est un `DetailHeader` (Story 80-3) : retour vers la liste, offert aussi pendant le
+	 * chargement et après une lecture en échec, et pastille de l'état rendu par le serveur.
 	 */
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
@@ -12,6 +15,8 @@
 	import { Notice } from '$lib/components/ui/notice';
 	import * as Tooltip from '$lib/components/ui/tooltip';
 	import { PageHeader } from '$lib/components/ui/page-header';
+	import { DetailHeader } from '$lib/components/ui/detail-header';
+	import { StatusBadge } from '$lib/components/ui/status-badge';
 	import { EmptyState } from '$lib/components/ui/empty-state';
 	import { isApiError } from '$lib/shared/utils/api-client';
 	import { errorMessageOf } from '$lib/shared/utils/error-message';
@@ -23,8 +28,10 @@
 	import LeaseForm, { type LeaseFailure } from '$lib/features/leases/LeaseForm.svelte';
 	import { archiveLease, getLease, reactivateLease } from '$lib/features/leases/leases.api';
 	import LeaseLink from '$lib/features/leases/LeaseLink.svelte';
+	import { leaseStateTone } from '$lib/features/leases/lease-status-tone';
 	import {
 		leaseUnitText,
+		leaseStateLabel,
 		leaseUnknownOutcomeText,
 		overlapLeaseId,
 		refusalPlace
@@ -99,8 +106,8 @@
 				: await reactivateLease(lease.id, lease.version);
 			notifySuccess(
 				archive
-					? i18nMsg('leases-archived-done', 'Fiche de bail archivée.')
-					: i18nMsg('leases-reactivated-done', 'Fiche de bail réactivée.')
+					? i18nMsg('leases-archived-done', 'Bail de { $tenant } — { $object } archivé.', { tenant: res.contact.name, object: leaseUnitText(res) })
+					: i18nMsg('leases-reactivated-done', 'Bail de { $tenant } — { $object } réactivé.', { tenant: res.contact.name, object: leaseUnitText(res) })
 			);
 			apply(res);
 		} catch (err) {
@@ -133,22 +140,33 @@
 	<title>{i18nMsg('leases-detail-title', 'Fiche de bail')} — Kesh</title>
 </svelte:head>
 
-{#if loading}
-	<p class="text-sm text-text-muted" role="status" data-testid="leases-loading">{i18nMsg('common-loading', 'Chargement…')}</p>
-{:else if notFound}
+{#if notFound}
 	<PageHeader title={i18nMsg('leases-notfound-title', 'Fiche introuvable')} />
 	<EmptyState data-testid="lease-notfound">
 		{i18nMsg('leases-notfound-body', 'Cette fiche de bail n’existe pas ou n’existe plus.')}
 		<a href="/leases" class={LINK_CLASS}>{i18nMsg('leases-notfound-back', 'Retour aux baux')}</a>
 	</EmptyState>
-{:else if lease}
-	<PageHeader
-		title={i18nMsg('leases-detail-title', 'Fiche de bail')}
-		description={i18nMsg('leases-detail-description', '{ $tenant } — { $object }', {
-			tenant: lease.contact.name,
-			object: leaseUnitText(lease)
-		})}
+{:else}
+	<!-- Sans fiche lue (chargement, lecture en échec), le retour seul. -->
+	<DetailHeader
+		backHref="/leases"
+		backLabel={i18nMsg('leases-notfound-back', 'Retour aux baux')}
+		backTestid="lease-back"
+		title={lease ? i18nMsg('leases-detail-title', 'Fiche de bail') : undefined}
+		description={lease
+			? i18nMsg('leases-detail-description', '{ $tenant } — { $object }', { tenant: lease.contact.name, object: leaseUnitText(lease) })
+			: undefined}
 	>
+		{#snippet status()}
+			{#if lease}
+				<StatusBadge
+					tone={leaseStateTone(lease.state)}
+					label={leaseStateLabel(lease.state)}
+					data-testid="lease-state"
+					data-state={lease.state}
+				/>
+			{/if}
+		{/snippet}
 		{#snippet actions()}
 			{#if canWrite}
 				{#if lease?.active && formDirty}
@@ -187,45 +205,49 @@
 				{/if}
 			{/if}
 		{/snippet}
-	</PageHeader>
+	</DetailHeader>
 
-	{#if banner}
-		<!-- *Recharger* après une modification concurrente seulement ; la fiche n'est relue qu'au clic. -->
-		<div class="mb-4">
-			<Notice
-				tone="erreur"
-				data-testid="lease-banner"
-				action={banner.reload === 'invite' ? reloadAction : undefined}
-			>
-				{banner.message}
-				{#if banner.overlapLeaseId}
-					<LeaseLink
-						leaseId={banner.overlapLeaseId}
-						label={i18nMsg('leases-overlap-link', 'Ouvrir l’autre bail')}
-						data-testid="lease-overlap-link"
-					/>
-				{/if}
-			</Notice>
-		</div>
+	{#if loading}
+		<p class="text-sm text-text-muted" role="status" data-testid="leases-loading">{i18nMsg('common-loading', 'Chargement…')}</p>
+	{:else if lease}
+		{#if banner}
+			<!-- *Recharger* après une modification concurrente seulement ; la fiche n'est relue qu'au clic. -->
+			<div class="mb-4">
+				<Notice
+					tone="erreur"
+					data-testid="lease-banner"
+					action={banner.reload === 'invite' ? reloadAction : undefined}
+				>
+					{banner.message}
+					{#if banner.overlapLeaseId}
+						<LeaseLink
+							leaseId={banner.overlapLeaseId}
+							label={i18nMsg('leases-overlap-link', 'Ouvrir l’autre bail')}
+							data-testid="lease-overlap-link"
+						/>
+					{/if}
+				</Notice>
+			</div>
+		{/if}
+
+		{#if !lease.active}
+			<p class="mb-4 text-sm text-text-muted" data-testid="lease-archived-note">
+				{i18nMsg(
+					'leases-archived-note',
+					'Cette fiche est archivée : elle ne se modifie pas. Réactivez-la pour la modifier.'
+				)}
+			</p>
+		{/if}
+
+		{#key loadCount}
+			<LeaseForm
+				{lease}
+				readonly={!canWrite || !lease.active}
+				{onSaved}
+				{onFailure}
+				onSubmitStart={() => (banner = null)}
+				bind:dirty={formDirty}
+			/>
+		{/key}
 	{/if}
-
-	{#if !lease.active}
-		<p class="mb-4 text-sm text-text-muted" data-testid="lease-archived-note">
-			{i18nMsg(
-				'leases-archived-note',
-				'Cette fiche est archivée : elle ne se modifie pas. Réactivez-la pour la modifier.'
-			)}
-		</p>
-	{/if}
-
-	{#key loadCount}
-		<LeaseForm
-			{lease}
-			readonly={!canWrite || !lease.active}
-			{onSaved}
-			{onFailure}
-			onSubmitStart={() => (banner = null)}
-			bind:dirty={formDirty}
-		/>
-	{/key}
 {/if}
