@@ -48,6 +48,7 @@
 		SETTLE_PANEL_NOTE_ID,
 		type SettlementPayload,
 	} from '$lib/features/invoices/SettleInvoicePanel.svelte';
+	import { settleLeftNotice } from '$lib/features/invoices/settle-left-notice';
 	import { restoreSettleFocus } from '$lib/features/invoices/settle-panel-focus';
 	import { fetchAccounts } from '$lib/features/accounts/accounts.api';
 	// fx-filtre-comptes : exempté — les comptes du règlement sont filtrés à l'entrée
@@ -140,9 +141,7 @@
 	);
 
 	/** Le texte de l'avis d'un règlement non confirmé (issue inconnue ou conflit), `''` sinon. */
-	const settleNotice = $derived(settleNoticeText());
-	/** Le même texte, lisible aussi quand la page, quittée, ne recalcule plus ses `$derived`. */
-	function settleNoticeText(): string {
+	const settleNotice = $derived.by(() => {
 		switch (settleOutcome) {
 			case 'verify':
 				return i18nMsg(
@@ -184,7 +183,7 @@
 			default:
 				return '';
 		}
-	}
+	});
 
 	/**
 	 * Relit la liste : `blocking` tant qu'elle n'a pas été relue, `arrival` ensuite.
@@ -481,7 +480,7 @@
 				endSending();
 				await rereadAfterSettle('blocked', 'verify');
 				// Page quittée pendant l'envoi : l'avis ne s'y lit plus, il se notifie.
-				if (left) notifyError(settleNoticeText());
+				if (left) notifyError(settleLeftNotice('verify', cible.invoiceNumber));
 			} else if (isApiError(err) && err.code === 'OPTIMISTIC_LOCK_CONFLICT') {
 				// Story 34-5 (C-e343-4) : la facture a changé, rien n'a été écrit. Le
 				// panneau se ferme et la liste est relue ; l'avis nomme la facture
@@ -491,7 +490,7 @@
 				focusOpener = null;
 				endSending();
 				await rereadAfterSettle('conflict-blocked', 'conflict');
-				if (left) notifyError(settleNoticeText());
+				if (left) notifyError(settleLeftNotice('conflict', cible.invoiceNumber));
 			} else if (isApiError(err)) {
 				// D4 — le refus se lit dans le panneau ; il ne se notifie que si le panneau n'est plus là.
 				if (left) notifyError(err.message);
@@ -600,6 +599,7 @@
 	     pré-rempli, et sa garde client de trop-perçu redevient active. Hors de la chaîne
 	     « chargement / erreur / liste » : une relecture ne le démonte pas. -->
 	<SettleInvoicePanel
+		subject={[markTarget.invoiceNumber, markTarget.contactName].filter(Boolean).join(' · ')}
 		onclose={cancelSettlePanel}
 		invoiceDate={markTarget.date}
 		settlementAllowedFrom={markTarget.settlementAllowedFrom ?? null}

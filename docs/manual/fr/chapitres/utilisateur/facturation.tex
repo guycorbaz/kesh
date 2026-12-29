@@ -1107,7 +1107,7 @@ Ouvrez \emph{Échéancier} et choisissez un filtre~: \emph{Toutes}, \emph{Impay�
     \item L'état de paiement se lit à une pastille~: \emph{Payée} verte, \emph{En retard} jaune, \emph{Partiellement payée} bleue, \emph{Impayée} grise. Le mot est toujours écrit. % R461
     \item Une facture réglée en partie garde la pastille \emph{Partiellement payée} après son échéance. Le fond orangé de sa ligne dit le retard. % R461
     \item La fiche d'une facture validée porte la même pastille. % R461
-    \item \emph{Régler} ouvre, en haut de la page, le panneau de règlement, pré-rempli au reste dû, modifiable pour un acompte. Tant qu'il est ouvert, la recherche, les filtres, le tri, l'export et les autres boutons \emph{Régler} sont éteints (\S\ref{sec:reglement-client}). % R262
+    \item \emph{Régler} ouvre, en haut de la page, le panneau de règlement, dont le titre porte le numéro et le client de la facture. Il est pré-rempli au reste dû, modifiable pour un acompte. Tant qu'il est ouvert, la recherche, les filtres, le tri, le changement de page, l'export et les autres boutons \emph{Régler} sont éteints (\S\ref{sec:reglement-client}). % R262
     \item Une facture aux rappels suspendus reste dans l'échéancier. % R264
     \item La même recherche que celle de la liste des factures s'applique à l'échéancier, à ses totaux du haut et à son export CSV. % R1533
     \item Si le contact d'un filtre ne peut pas être lu, la liste reste limitée à ses factures et un avis le dit, dans l'échéancier comme dans la liste des factures. \emph{Voir tous les contacts} retire ce filtre.
@@ -1139,11 +1139,12 @@ La fiche liste chaque règlement, avec le lien vers son écriture. Rattachez un 
     \item Un règlement partiel laisse la facture validée, avec son reste dû~; à zéro, elle est payée. % R271
     \item Tant que le panneau est ouvert, les autres boutons de la page qui changent la facture sont éteints~; les liens, les PDF et \emph{Relire} restent actifs. Enregistrez ou annulez pour les retrouver. % R3430
     \item Les contrôles se font quand vous enregistrez. Un seul message à la fois s'affiche, sous le champ à corriger, et s'efface dès que vous changez ce champ. % R3431
-    \item Le montant se réécrit quand vous quittez le champ, avec l'apostrophe des milliers et deux décimales (\texttt{1'250.00}). % R3432
-    \item Le \emph{Compte} se cherche par son numéro ou son nom~: tapez, puis choisissez dans la liste. Un texte sans choix ne compte pas. % R3433
+    \item Un refus du serveur s'affiche en tête du panneau, saisie conservée. Il s'efface dès que vous changez un champ. % R3438
+    \item Le montant se réécrit quand vous quittez le champ, avec l'apostrophe des milliers et deux décimales (\texttt{1'250.00}). Une saisie illisible, ambiguë ou à plus de deux décimales reste telle quelle. % R3432
+    \item Le \emph{Compte} se cherche par son numéro ou son nom~: tapez, puis choisissez dans la liste. Un texte sans choix ne compte pas~: le compte choisi auparavant reste. % R3433
     \item Pendant l'enregistrement, le panneau ne se ferme pas. % R3434
     \item Quitter la page avec une saisie changée, ou pendant l'enregistrement, demande confirmation. \emph{Annuler} et \emph{Échap} ferment sans question. % R3435
-    \item Quitter la page pendant l'enregistrement ne l'annule pas~: vérifiez les règlements de la facture avant de ressaisir. % R3436
+    \item Quitter la page pendant l'enregistrement ne l'annule pas. S'il est refusé, si la facture a changé ou si son issue est inconnue, une notification le dit~; dans ces deux derniers cas, elle nomme la facture. Vérifiez ses règlements avant de ressaisir. % R3436
     \item Le panneau affiche les frais de rappel non encaissés à côté du reste dû. Le montant peut aller jusqu'au reste dû plus ces frais. La part au-delà du reste dû va au compte de produit des frais de rappel~: le panneau dit cette part et ce compte (\S\ref{sec:frais-de-rappel}). % R423
     \item Sans compte de produit des frais désigné, le panneau avertit dès que le montant dépasse le reste dû. L'\emph{Administrateur} y trouve un lien vers les réglages des rappels~; un autre rôle, la phrase qui le renvoie à lui. \emph{Enregistrer le règlement} reste actif~: le refus du serveur s'affiche dans le panneau, saisie conservée. % R424
     \item Une facture au total de plus de deux décimales se règle au reste dû arrondi au centime, que le panneau propose. % R272

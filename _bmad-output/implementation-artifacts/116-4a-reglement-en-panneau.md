@@ -157,6 +157,15 @@ Trois modules : `features/invoices`, les pages des factures, `kesh-i18n`.
 - **A2** — Un geste fait dans un autre onglet n'est pas éteint : le contrôle de version le couvre.
 - **A3** — Le panneau se ferme dès que l'issue est inconnue : un départ pendant la relecture qui suit n'est plus retenu. La facture, rouverte,
   montre le règlement s'il est écrit.
+- **A4** (temporaire, revue P1, M1) — Au refus « Choisissez un compte », le curseur au champ *Compte* ouvre sa liste, qui recouvre le message.
+  Décidé pour toute l'application (#2300) : la liste ne s'ouvrira plus à la seule arrivée du curseur. Le code est écrit sur la branche d'un
+  contributeur ; rien ici.
+- **A5** (LOW 1) — L'avis d'un règlement de la facture A, déjà affiché ou en relecture, resterait sur B si la fiche passait de l'une à l'autre
+  sans démontage. Aucun lien ne l'offre ; préexistant.
+- **A6** (LOW 6) — La question de départ, commune à l'application, propose « Quitter sans enregistrer » même pendant l'envoi, que quitter
+  n'annule pas. Le manuel le dit (R3436).
+- **A7** (LOW 7) — À l'échéancier, si la relecture d'après un règlement partiel est supplantée ou se replie sur la page précédente, un curseur
+  perdu va au titre, non au bouton de la ligne.
 
 ## Hors périmètre
 
@@ -174,6 +183,10 @@ Aucune en suspens.
 
 ## Change Log
 
+- 2026-12-29 : revue de code, passe 1 (Sonnet, complète) : 0 CRITICAL, 0 HIGH, 3 MEDIUM, 8 LOW, prémisses relues au code. M1 : angle mort
+  temporaire A4 (#2300). M2 : le titre du panneau nomme la facture et le client, à l'échéancier. M3 : issue inconnue et conflit notifiés, avec
+  le numéro, quand la page est quittée ou passée à une autre facture pendant l'envoi ; l'échéancier prend les mêmes textes. LOW 2 : le refus du
+  serveur s'efface dès qu'un champ change. LOW 3, 4, 5, 8 : manuel. LOW 1, 6, 7 : A5 à A7. Tête de la 80-3 reprise (`4a3d43723`).
 - 2026-12-29 : **validation terminée**, trois passes en contextes frais. Tendance : passe 1 (sur la 116-4 entière) 0/0/9/7 ; passe 2 (Opus,
   complète) 0/0/5/6 ; passe 3 (Sonnet, ciblée) 0/0/1/3. Tous appliqués, prémisses relues au code. **Reclassement** : le MEDIUM de la passe 3
   (D8 et l'AC 2 se contredisaient sur le curseur après une issue inconnue ou un conflit) est reclassé LOW par l'orchestrateur : accessibilité,
@@ -217,8 +230,6 @@ dépôt, `kesh-gate-logs/s116-4a/` : `poste-116-4a.sh` (quatorze specs) et `capt
   La fin d'un envoi ne compte qu'une fois : une relecture supplantée ne rouvre pas l'envoi suivant (test et mutation).
 - Une recherche tapée juste avant *Régler* part aussitôt : plus tard, son changement d'adresse aurait posé la question du départ.
 - Le curseur ne se rend que s'il est perdu, ou resté sur un bouton éteint ; posé ailleurs, il y reste.
-- Le refus du serveur se masque tant qu'un refus de champ s'affiche, et reparaît si ce champ est corrigé, jusqu'à l'envoi suivant.
-- Page quittée pendant l'envoi : l'échéancier notifie une issue inconnue ou un conflit, la fiche non, comme avant.
 - Deux cas de l'échéancier (#1007, #963 : une autre ligne ouverte pendant l'envoi) sont devenus impossibles ; leurs tests sont réécrits.
 - Manuel : règles neuves R3430 à R3437 ; `reconciliation-bancaire.tex` touché pour un mot.
 

@@ -32,6 +32,8 @@ const KNOWN_VIOLATIONS = new Set([
   'src/lib/features/invoices/settle-invoice-refusal.ts:invoice-error-amount-scale',
   'src/lib/features/invoices/settle-invoice-refusal.ts:invoice-error-bank-account-required',
   'src/lib/features/invoices/settle-invoice-refusal.ts:invoice-error-account-required',
+  'src/lib/features/invoices/settle-left-notice.ts:invoice-settle-left-unknown',
+  'src/lib/features/invoices/settle-left-notice.ts:invoice-settle-left-conflict',
   'src/lib/features/invoices/SettleInvoicePanel.svelte:invoice-settle-panel-open-note',
   'src/lib/features/invoices/SettleInvoicePanel.svelte:invoice-settle-dialog-title',
   'src/lib/features/invoices/SettleInvoicePanel.svelte:invoice-settle-dialog-body',

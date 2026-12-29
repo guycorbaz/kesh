@@ -48,6 +48,7 @@
 		SETTLE_PANEL_NOTE_ID,
 		type SettlementPayload,
 	} from '$lib/features/invoices/SettleInvoicePanel.svelte';
+	import { settleLeftNotice } from '$lib/features/invoices/settle-left-notice';
 	import { restoreSettleFocus } from '$lib/features/invoices/settle-panel-focus';
 	import WriteOffDialog, { type WriteOffPayload } from '$lib/features/invoices/WriteOffDialog.svelte';
 	import {
@@ -1283,6 +1284,7 @@
 	async function handleSettleConfirm(payload: SettlementPayload) {
 		if (!invoice || markSubmitting) return;
 		const target = invoice;
+		const sentFrom = id;
 		// Où rendre le curseur une fois la relecture finie ; `undefined` : le panneau reste ouvert.
 		let focusOpener: string | null | undefined;
 		markSubmitting = true;
@@ -1307,11 +1309,17 @@
 			await rereadAfterGesture();
 			await loadSettlements();
 		} catch (err) {
-			if (isSettlementOutcomeUnknown(err)) {
+			const unknown = isSettlementOutcomeUnknown(err);
+			const conflict = isApiError(err) && err.code === 'OPTIMISTIC_LOCK_CONFLICT';
+			if ((unknown || conflict) && (left || id !== sentFrom)) {
+				// Page quittée, ou passée à une autre facture, pendant l'envoi : l'avis ne s'y lirait
+				// pas, ou s'y lirait sur l'autre facture. Il se notifie, et nomme la bonne.
+				notifyError(settleLeftNotice(unknown ? 'verify' : 'conflict', target.invoiceNumber));
+			} else if (unknown) {
 				markOpen = false;
 				focusOpener = null;
 				await rereadAfterSettle('blocked', 'verify');
-			} else if (isApiError(err) && err.code === 'OPTIMISTIC_LOCK_CONFLICT') {
+			} else if (conflict) {
 				// Story 34-5 (C-e343-4) : la facture a changé, rien n'a été écrit. Garder le
 				// panneau ouvert renverrait la même version, refusée en boucle : il se
 				// ferme, et l'écran relit ce qui a été écrit entre-temps.

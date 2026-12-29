@@ -67,6 +67,8 @@
 	};
 
 	type Props = {
+		/** Ce que le titre ajoute quand la page montre plusieurs factures : le numéro et le client. */
+		subject?: string;
 		/** *Annuler* ou Échap ; jamais appelé pendant l'envoi. */
 		onclose: () => void;
 		/** Date facture (YYYY-MM-DD) — borne basse de `settledOn`, sauf `settlementAllowedFrom`. */
@@ -115,6 +117,7 @@
 	};
 
 	let {
+		subject = '',
 		onclose,
 		invoiceDate,
 		settlementAllowedFrom = null,
@@ -276,6 +279,13 @@
 	$effect(() => {
 		if (refusal !== null && valueOf(refusal.field) !== refusal.value) refusal = null;
 	});
+	/** La saisie que le serveur a refusée : dès qu'un champ change, son avis part et ne reparaît pas. */
+	let refusedInput = $state<string | null>(null);
+	const wholeInput = () =>
+		[valueOf('date'), valueOf('amount'), valueOf('bank'), valueOf('account')].join('|');
+	$effect(() => {
+		if (refusedInput !== null && wholeInput() !== refusedInput) refusedInput = null;
+	});
 	const errorOf = (field: SettlementField) =>
 		refusal?.field === field ? refusal.message : undefined;
 
@@ -326,6 +336,8 @@
 		}
 		if (!sent) return;
 		sent = false;
+		// La saisie d'après l'envoi : un champ changé pendant l'attente ne cache pas le refus.
+		refusedInput = untrack(wholeInput);
 		void tick().then(() => {
 			if (focusLost()) confirmEl?.focus();
 		});
@@ -350,12 +362,13 @@
 	)}
 </p>
 <PagePanel
-	title={i18nMsg('invoice-settle-dialog-title', 'Enregistrer un règlement')}
+	title={i18nMsg('invoice-settle-dialog-title', 'Enregistrer un règlement') +
+		(subject ? ` — ${subject}` : '')}
 	testid="settle-panel"
 	onclose={close}
 >
 	<div class="space-y-4">
-		{#if errorMsg && refusal === null}
+		{#if errorMsg && refusedInput !== null}
 			<Notice tone="erreur" data-testid="settle-error">{errorMsg}</Notice>
 		{/if}
 		{#if listsError}

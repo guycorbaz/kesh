@@ -2098,7 +2098,8 @@ const ATTENDU = {
 	// Story 80-3, revue passe 1 (L2) : **7165 → 7166** — *Réessayer* sur la fiche d'un bail illisible (clé existante `leases-list-retry`).
 	// Story 116-4a (#2277) : **7166 → 7169** — le panneau de règlement : la phrase des boutons éteints,
 	// « Enregistrement… » et le second emploi du libellé *Compte*. Relevé par la garde.
-	sitesTotal: 7169,
+	// Revue P1 : **7169 → 7171** — les deux notifications de la page quittée pendant l’envoi.
+	sitesTotal: 7171,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée

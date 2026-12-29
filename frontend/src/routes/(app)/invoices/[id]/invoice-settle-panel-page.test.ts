@@ -375,7 +375,7 @@ describe('fiche facture — le panneau de règlement (116-4a, #2277)', () => {
 			);
 			await souffler();
 			expect(document.body.textContent).not.toContain('F-2026-005 n’');
-			expect(tid('invoice-settle-unknown')).toBeNull();
+			expect(tid('settle-unknown-outcome') ?? tid('settle-conflict')).toBeNull();
 		},
 	);
 
