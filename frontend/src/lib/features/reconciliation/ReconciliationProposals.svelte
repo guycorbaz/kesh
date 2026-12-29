@@ -1216,8 +1216,6 @@
 								)}
 					</p>
 				{/if}
-				<!-- Story 116-6 (#223, AC-5, AC-6) — la raison d'*Accepter* grisé, que le bouton désigne avec
-				     la phrase de chaque ligne cochée qui attend. -->
 				<!-- Story 116-2b (#223, AC-8) — deux paiements pour un même loyer. -->
 				{#if selectionOverpaidRents.length > 0}
 					<div id={SAME_RENT_ID} class="text-sm text-text-muted" data-testid="reconciliation-rent-same-twice">
@@ -1225,13 +1223,15 @@
 							<p>
 								{i18nMsg(
 									'reconciliation-rent-same-twice',
-									'Les paiements sélectionnés pour le loyer { $period } dépassent ce qui reste dû. Choisissez un autre loyer sur l’une des lignes, ou acceptez-en une d’abord.',
-									{ period: rent.period },
+									'Les paiements sélectionnés pour { $tenant }, loyer { $period }, dépassent ce qui reste dû. Choisissez un autre loyer sur l’une des lignes, ou acceptez-en une d’abord.',
+									{ tenant: clientLabel(rent.line, rent.line.candidates[0]), period: rent.period },
 								)}
 							</p>
 						{/each}
 					</div>
 				{/if}
+				<!-- Story 116-6 (#223, AC-5, AC-6) — la raison d'*Accepter* grisé, que le bouton désigne avec
+				     la phrase de chaque ligne cochée qui attend. -->
 				{#if selectionReviews.length > 0}
 					<p id={REVIEW_MISSING_ID} class="text-sm text-text-muted" data-testid="reconciliation-review-missing">
 						{i18nMsg(

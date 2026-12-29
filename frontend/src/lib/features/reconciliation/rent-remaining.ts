@@ -107,9 +107,12 @@ export function rentSummary(
 
 /**
  * Les loyers que **deux lignes ou plus** de `rows` (les lignes cochées, telles qu'affichées) paieraient
- * au-delà du reste dû et des frais de rappel : leur période. Une ligne seule n'est jamais retenue.
+ * au-delà du reste dû et des frais de rappel : leur période, et l'une des lignes, dont l'appelant tire le
+ * locataire. Une ligne seule n'est jamais retenue.
  */
-export function overpaidRents(rows: readonly ReconciliationProposal[]): { invoiceId: number; period: string }[] {
+export function overpaidRents(
+	rows: readonly ReconciliationProposal[],
+): { invoiceId: number; period: string; line: ReconciliationProposal }[] {
 	const byRent = new Map<number, ReconciliationProposal[]>();
 	for (const p of rows) {
 		const rent = openRentOf(p.candidates[0]);
@@ -121,6 +124,7 @@ export function overpaidRents(rows: readonly ReconciliationProposal[]): { invoic
 		const due = (parseUnits(c.invoiceAmount) ?? 0n) + (parseUnits(c.unpaidReminderFees ?? '0') ?? 0n);
 		const paid = lines.reduce((sum, p) => sum + (parseUnits(p.transaction.amount) ?? 0n), 0n);
 		if (lines.length < 2 || paid <= due || !rent) return [];
-		return [{ invoiceId, period: rentPeriod(rent, severalLeases((c.openRents ?? []).map((r) => r.leaseId))) }];
+		const several = severalLeases((c.openRents ?? []).map((r) => r.leaseId));
+		return [{ invoiceId, period: rentPeriod(rent, several), line: lines[0] }];
 	});
 }

@@ -170,7 +170,9 @@ describe('overpaidRents — deux lignes pour le même loyer (AC-8)', () => {
 	it('deux lignes : retenues au-delà du reste dû et des frais, admises en deux moitiés', () => {
 		const deux = (a: string, b: string, fees = '0.00') =>
 			overpaidRents([ligne(mai, [mai], a, { tx: 1, fees }), ligne(mai, [mai], b, { tx: 2, fees })]);
-		expect(deux('1500.00', '1500.00')).toEqual([{ invoiceId: 5, period: '01.05.2026 – 28.05.2026' }]);
+		expect(deux('1500.00', '1500.00')).toMatchObject([
+			{ invoiceId: 5, period: '01.05.2026 – 28.05.2026', line: { bankTransactionId: 1 } },
+		]);
 		expect(deux('750.00', '750.00')).toEqual([]);
 		expect(deux('750.00', '750.01')).toHaveLength(1);
 		expect(deux('750.00', '770.00', '20.00')).toEqual([]);

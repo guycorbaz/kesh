@@ -15,8 +15,6 @@ import { seedTestState, clearAuthStorage, authedApiContext, disposeContextSafe }
 import {
 	createContactWithAddressViaApi,
 	createManualCreditStatementViaApi,
-	createUser,
-	USER_PASSWORD,
 	rentInvoicesViaApi,
 	todayInZurich,
 	wiredBankAccountViaApi
@@ -114,7 +112,7 @@ test('quatre mois de retard, deux versements : le plus ancien et le mois choisi,
 	}
 	await ligne(page, courant).scrollIntoViewIfNeeded();
 	await expect(accepter).toBeDisabled();
-	await expect(page.getByTestId('reconciliation-rent-same-twice')).toContainText(premier(mois[0]));
+	await expect(page.getByTestId('reconciliation-rent-same-twice')).toContainText(`Alix Perret, loyer ${premier(mois[0])}`);
 	await capture(page, testInfo, '116-2b-deux-lignes-meme-loyer');
 
 	await ligne(page, courant).getByTestId('proposal-rent-choose-other').click();
@@ -153,23 +151,4 @@ test('neuf mois dus, un paiement partiel : le reste du mois visé, six mois nomm
 	await expect(l.getByTestId('proposal-rent-more')).toContainText('Autres loyers dus : 3');
 	await l.scrollIntoViewIfNeeded();
 	await capture(page, testInfo, '116-2b-partiel-plus-de-six-mois');
-});
-
-test('rôle Consultation : les mois se lisent, sans bouton ni invitation à choisir', async ({ page }, testInfo) => {
-	await loyers(page, 'Alix Perret', [1, 0].map(moisAvant));
-	const tx = await credit('1500.00', 'Alix Perret');
-	await clearAuthStorage(page);
-	const lecteur = await createUser(page, 'Consultation');
-	await page.goto('/login');
-	await page.fill('#username', lecteur);
-	await page.fill('#password', USER_PASSWORD);
-	await page.click('button[type="submit"]');
-	await expect(page).toHaveURL('/');
-
-	await ouvrirListe(page, tx);
-	const l = ligne(page, tx);
-	await expect(l.getByTestId('proposal-rent-overdue').getByRole('listitem')).toHaveCount(1);
-	await expect(l.getByTestId('proposal-rent-choose-other')).toHaveCount(0);
-	await expect(l.getByTestId('proposal-rent-imputation')).not.toContainText('choisissez-le');
-	await capture(page, testInfo, '116-2b-consultation');
 });

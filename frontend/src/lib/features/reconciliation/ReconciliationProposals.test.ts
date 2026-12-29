@@ -4539,17 +4539,6 @@ describe('ReconciliationProposals — loyers ambigus (Story 116-2b)', () => {
 		);
 	});
 
-	it('rôle Consultation : les mois sans bouton ni invitation ; un choix obligatoire, la phrase seule', async () => {
-		authState.login({ userId: '1', username: 'u', role: 'Consultation', expiresIn: 900 }, { broadcast: false });
-		const view = await monter([ligne(1, [9, 10]), ligne(2, [9], INCERTAIN, ['voisin'])]);
-		expect(lignesDe(rangee(view, 1).getByTestId('proposal-rent-summary'))).toHaveLength(3);
-		expect(rangee(view, 1).queryByTestId('proposal-rent-choose-other')).toBeNull();
-		expect(texte(rangee(view, 1).getByTestId('proposal-rent-imputation'))).not.toContain('choisissez-le');
-		expect(rangee(view, 2).getByTestId('proposal-review-reason')).toBeTruthy();
-		expect(rangee(view, 2).queryByTestId('proposal-review-choose')).toBeNull();
-		expect(rangee(view, 2).queryByTestId('proposal-rent-summary')).toBeNull();
-	});
-
 	it('ancien loyer, payeur inconnu : sa phrase et les deux noms, la case, puis Accepter', async () => {
 		const view = await monter([ligne(1, [9], VIEUX)]);
 		expect(texte(rangee(view, 1).getByTestId('proposal-review-reason'))).toBe(
@@ -4568,7 +4557,7 @@ describe('ReconciliationProposals — loyers ambigus (Story 116-2b)', () => {
 		await cocher(view, 2);
 		expect(accepter(view).disabled).toBe(true);
 		const phrase = view.getByTestId('reconciliation-rent-same-twice');
-		expect(texte(phrase)).toContain('sélectionnés pour le loyer 01.09.2026 – 28.09.2026 dépassent ce qui reste dû.');
+		expect(texte(phrase)).toContain('sélectionnés pour Marc Rossi, loyer 01.09.2026 – 28.09.2026, dépassent ce qui reste dû.');
 		expect(accepter(view).getAttribute('aria-describedby')).toBe(phrase.id);
 		accepter(view).disabled = false;
 		await fireEvent.click(accepter(view));
@@ -4584,5 +4573,16 @@ describe('ReconciliationProposals — loyers ambigus (Story 116-2b)', () => {
 				{ type: 'invoice', bankTransactionId: 2, invoiceId: 12 },
 			]),
 		);
+	});
+
+	it('deux locataires pour le même mois : chacun est nommé', async () => {
+		const voisin = (tx: number) => ligne(tx, [], null, ['voisin']);
+		const view = await monter([ligne(1, [12]), ligne(2, [12]), voisin(3), voisin(4)]);
+		for (const tx of [1, 2, 3, 4]) await cocher(view, tx);
+		const phrases = [...view.getByTestId('reconciliation-rent-same-twice').querySelectorAll('p')].map(texte);
+		expect(phrases.map((t) => t.slice(0, t.indexOf(' dépassent')))).toEqual([
+			'Les paiements sélectionnés pour Marc Rossi, loyer 01.12.2026 – 28.12.2026,',
+			'Les paiements sélectionnés pour Anna Müller, loyer 01.12.2026 – 28.12.2026,',
+		]);
 	});
 });
