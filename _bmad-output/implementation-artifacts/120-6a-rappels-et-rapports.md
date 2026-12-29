@@ -1,6 +1,6 @@
 # Story 120-6a : rappels, réconciliation et PDF de rapports (lot de 8 issues)
 
-Status: draft
+Status: review
 
 *Fiche rédigée le 2026-12-28 (Opus 5.6), équivalent de `bmad-create-story` sans interaction, code lu à `35b3704f0` (branche `epic/120-bugs`). Fichier d'epic : `_bmad-output/planning-artifacts/epic-120-bugs-vague-2.md`. Issue de la coupe de la 120-6 après sa passe 1 ; les montants du PDF de facture sont à la 120-6b. Rien n'a été compilé ni exécuté à la rédaction : aucun test n'a été vu rouge. Release visée : v0.32.0 (provisoire). Ni migration, ni changement d'API, ni calcul de TVA.*
 
@@ -180,11 +180,11 @@ Reprendre dans chaque langue les mots du titre de l'historique des rappels de la
 
 ## Tâches
 
-- [ ] Relire les prémisses au commit de départ ; noter les lignes déplacées.
-- [ ] § 1 à § 8, un commit pour le test puis un pour le correctif : **écrits, ni compilés ni exécutés** (voir Dev Agent Record).
-- [x] Manuel : § 1, 4, 5, 6, 8 (`.tex` seulement, sans PDF) ; guide de l'API : § 6. Écrits, non compilés.
-- [ ] Captures et PDF avant et après, données inventées, hors du dépôt : bilan, balance, grand livre et rendement par compte analytique ; fenêtres du § 3 et du § 5 ; erreurs du § 1.
-- [ ] Gate complet et E2E complet à la clôture ; `textes_coherents`.
+- [x] Relire les prémisses au commit de départ ; noter les lignes déplacées.
+- [x] § 1 à § 8, un commit pour le test puis un pour le correctif ; rouges et verts vus (voir Dev Agent Record).
+- [x] Manuel : § 1, 4, 5, 6, 8 (`.tex` seulement, sans PDF) ; guide de l'API : § 6. LaTeX non compilé.
+- [ ] Captures et PDF avant et après, données inventées, hors du dépôt : bilan, balance, grand livre et rendement par compte analytique ; fenêtres du § 3 et du § 5 ; erreurs du § 1. Reste : les captures des erreurs du § 1.
+- [ ] Gate complet et E2E sur la tête finale de la 0.32.0. (`textes_coherents` : vert.)
 
 ## Pièges des compteurs
 
@@ -237,19 +237,35 @@ Aucune.
 | 2026-12-28 | Revue de code, passe 1 (complète, Sonnet 5.6) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 7 LOW, tous remédiés en un lot : manuel (rappel manuel, grand livre), objet et corps figés pendant l'envoi d'une facture par e-mail, refus d'un versement de prestataire nommé par sa date et son montant, *Réessayer* réservé au rôle qui peut lire, rustdoc, passe 3 inscrite. |
 | 2026-12-28 | Revue de code, passe 2 (ciblée sur la remédiation, Opus 5.6) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 5 LOW, tous remédiés : commentaire remis à sa fonction, identifiant du prestataire ajouté à la désignation d'un refus, test de l'envoi sur une saisie retouchée, *File List*, nombre de modules et dérogation. Un angle mort antérieur est écrit. |
 | 2026-12-28 | Revue de code, passe 3 (complète, Sonnet 5.6) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 2 LOW : une phrase ajoutée au manuel des comptes de prestataires ; le titre de section analytique seul en bas de page va en issue. Boucle close. Tendance, tous LOW : 7, 5, 2. |
+| 2026-12-29 | Exécutions au serveur : rouges, verts, dix mutations, captures (celles du § 1 restent à prendre). Un type et une attente de test corrigés, test du grand livre raffermi (M5, M6). Aucun code de production changé depuis la passe 3 ; le commit de tests n'a pas été relu. Statut `review` ; gate complet et E2E sur la tête finale de la 0.32.0. |
 
 ## Dev Agent Record
 
 **Modèle** : Opus 5.6. **Mode** : « écrire d'abord ». Base `ce9f4417b`.
 
-**Ce qui a tourné** : `rustfmt` seul, sur les fichiers Rust touchés. **Rien d'autre** : ni compilation, ni test, ni lint, ni navigateur, ni LaTeX. Aucun rouge ni aucun vert n'a été vu ; aucune mutation n'a été jouée ; aucune capture n'a été prise.
+**Ce qui a tourné**, au serveur d'exécution. Deux têtes : `b8fe869a1` (premier lot) et `047caf512` (second lot), qui n'en diffère que par trois fichiers de tests. Gate ciblé seulement ; **gate complet et E2E sur la tête finale de la 0.32.0**.
 
-**À la phase de compilation**
+| Contrôle | Tête | Résultat |
+|---|---|---|
+| `cargo fmt --check`, `clippy --workspace --all-targets` | `047caf512` | verts |
+| `kesh-report` et `kesh-qrbill` | `047caf512` | 657 verts, 9 sautés |
+| `kesh-api`, neuf binaires ciblés, dont `textes_coherents` | `b8fe869a1` | 273 verts |
+| `kesh-i18n` | `b8fe869a1` | 46 verts |
+| `kesh-db`, le seul test qui lit le manuel | `b8fe869a1` | 1 vert |
+| `npm run check`, `lint-i18n-ownership` | `047caf512` | 0 erreur ; vert |
+| Vitest entier | `047caf512` | 694 fichiers, 12608 tests verts ; `sitesTotal` = 6690 confirmé |
+| `npm run build` | `b8fe869a1` | vert |
+| E2E, dix specs des écrans touchés | `b8fe869a1` | 50 verts |
 
-- Montrer chaque rouge sur le commit du test, puis le vert sur celui du correctif. Les ajustements de mise en forme et les corrections de tests faits après coup sont dans le commit de clôture d'écriture.
-- § 3 : **constater d'abord le débordement au navigateur** à 360 × 480, avant le correctif ; si rien ne déborde, l'issue sort du lot.
-- § 5 : `sitesTotal` porté de 6687 à 6690 par un compte à la main ; la garde le confirme ou le corrige.
-- § 6 à § 8 : les références `mono_devise/*/grand_livre.pdf.txt` et `rapports-groupes/*.pdf.txt` doivent rester vertes sans réenregistrement.
+Le premier lot avait laissé rouges `check` (un type dans un test) et un test de Vitest (`wise-page.test.ts` attendait l'ancien `#10`, conséquence de la revue P1), et deux mutations survivantes : tout est corrigé dans `047caf512`, commit de tests seuls, **postérieur à la passe 3 et non relu**.
+
+**Rouges vus sur les commits de tests**, chacun sur l'assertion visée : #2279, 9 tests ; #2291, 1 ; #2292, 1 ; #2274, 9 ; #2293, 1 (Playwright, titre hors de l'écran) ; #1637, 6 ; #1642, 2 ; #2075, 5 ; revue P1, 3.
+
+**Mutations** : dix sur `kesh-report`, toutes rouges, sans erreur de compilation, source restaurée. M1 largeur non mesurée ; M2 code de la devise ignoré ; M3 titre gardé avec une seule ligne ; M4 seconde ligne en devise non comptée au titre ; M5 rupture d'exercice en tête non réservée ; M6 seconde ligne oubliée dans la hauteur du mouvement ; M7 une rangée comptée ; M8 blancs non réduits ; M9 suite du libellé non écrite ; M10 ancienne réserve d'ouverture. M5 et M6 survivaient au premier lot : le test contrôle maintenant que chaque « À reporter » reste au-dessus de la marge. Aucune mutation n'a été jouée sur le frontend.
+
+**Mesure du § 3** à 360 × 480, fenêtre stable. Avant : dialogue de 612 px, titre à −50, *Enregistrer* de 458 à 490, les deux hors de l'écran ; le débordement est constaté. Après : dialogue de 448 px, titre à 32, *Enregistrer* de 376 à 408.
+
+**Recette visuelle**, hors du dépôt : captures avant et après du rappel manuel (petit écran, réponse perdue). **Pas encore prises** : les erreurs du § 1 (réconciliation) ; la spec de capture simulait un 503, que le client rejoue pendant une quinzaine de secondes ; corrigée, elle attend son tour au serveur. Ces états sont couverts par les tests de composant, non regardés à l'écran ; PDF avant et après du bilan, de la balance, du rendement et du grand livre. Regardés : plus de nom sur un montant au bilan ni au rendement, libellés du grand livre entiers.
 
 **Gestes par issue**
 
@@ -277,7 +293,7 @@ Aucune.
 - `frontend/src/lib/features/reminders/{ManualReminderDialog,ReminderBatchReport}.svelte`
 - `frontend/src/routes/(app)/invoices/reminders/+page.svelte` et ses tests
 - `frontend/src/lib/features/invoices/SendEmailDialog.svelte` et `frontend/src/routes/(app)/invoices/[id]/invoice-send-email-unknown-page.test.ts`
-- `frontend/src/lib/features/provider/ProviderReviewPage.svelte` et `ProviderReviewPage.vat.test.ts`
+- `frontend/src/lib/features/provider/ProviderReviewPage.svelte` et `ProviderReviewPage.vat.test.ts` ; `frontend/src/routes/(app)/reconciliation/wise/wise-page.test.ts`
 - `frontend/src/lib/shared/utils/unknown-outcome.ts` (commentaire), `frontend/src/lib/shared/i18n-keys.test.ts`, `frontend/src/lib/components/ui/notice-inventory.test.ts`
 - `frontend/tests/e2e/{reconciliation-deleted-import,reminders}.spec.ts`
 - `docs/api-external.md` ; `docs/manual/fr/chapitres/utilisateur/{reconciliation-bancaire,facturation,rapports-comptables,comptabilite-analytique,comptes-prestataires}.tex`
