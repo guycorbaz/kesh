@@ -1,6 +1,6 @@
 # Story 80-3 : solde de l'Epic 80 — la fiche et la liste des baux, finies
 
-Status: ready-for-dev
+Status: review
 
 *Rédigée le 2026-12-29, sur le code relu à `60e0f0882` (branche des loyers). Validation terminée, deux passes (Change Log).*
 
@@ -79,21 +79,21 @@ Racines : **LF** = `frontend/src/lib/features/leases/LeaseForm.svelte` ; **LH** 
 
 ## Tâches
 
-- [ ] **T0 — Reprise.** Partir de la branche des loyers après la 0.32.0. Relire les lignes citées. Chercher si un autre epic a
+- [x] **T0 — Reprise.** Partir de la branche des loyers après la 0.32.0. Relire les lignes citées. Chercher si un autre epic a
   créé `DetailHeader`, `AmountInput` ou un écouteur de `kesh:save` ; si oui, l'employer.
-- [ ] **T1 — Tests d'abord, rouges** : `empty-state`, `detail-header`, `amount-input` (tests de composant) ; `LeaseForm.test.ts`
+- [x] **T1 — Tests d'abord, rouges** : `empty-state`, `detail-header`, `amount-input` (tests de composant) ; `LeaseForm.test.ts`
   (AC 6 à 12) ; `lease-helpers.test.ts` (D4) ; tests des pages liste, fiche et immeuble (AC 1 à 5).
-- [ ] **T2 — Composants** (AC 1, 3 à 6) : `EmptyState` et sa doc, `DetailHeader`,
+- [x] **T2 — Composants** (AC 1, 3 à 6) : `EmptyState` et sa doc, `DetailHeader`,
   `PageHeader` (`status`, doc), `AmountInput` et la lecture partagée (D3) ; tous montrés sur `/design-system`.
-- [ ] **T3 — Liste** (AC 1, 2) : le bouton, et `leases-empty-hint` réécrite dans les quatre langues.
-- [ ] **T4 — Fiche et formulaire** (AC 3 à 11) : retour, pastille, montants, toasts, avis, Ctrl+S. Vérifier chaque lecteur d'un
+- [x] **T3 — Liste** (AC 1, 2) : le bouton, et `leases-empty-hint` réécrite dans les quatre langues.
+- [x] **T4 — Fiche et formulaire** (AC 3 à 11) : retour, pastille, montants, toasts, avis, Ctrl+S. Vérifier chaque lecteur d'un
   montant du formulaire : `new Big('1’250.00')` lève une exception. L'aperçu TVA n'est pas concerné, il lit le loyer du serveur (LF 220).
-- [ ] **T5 — Inventaires**, recomptés depuis la source : `sitesTotal` (`i18n-keys.test.ts`), `notice-`, `gabarit-`,
+- [x] **T5 — Inventaires**, recomptés depuis la source : `sitesTotal` (`i18n-keys.test.ts`), `notice-`, `gabarit-`,
   `formulaires-inventory.test.ts`, `i18n-libelle-en-dur.test.ts`.
-- [ ] **T6 — Mutations**, chacune rouge : bouton sous filtre ; montant ambigu réécrit ; D4 retirée ; garde `submitting` ou
+- [x] **T6 — Mutations**, chacune rouge : bouton sous filtre ; montant ambigu réécrit ; D4 retirée ; garde `submitting` ou
   `readonly` de Ctrl+S retirée ; garde de fenêtre retirée ; focus rendu avant la garde ; écouteur laissé au démontage ; `event.repeat` non lu ; focus non rendu après un refus ; saisie non rognée ; pastille figée à l'ouverture ; toast sans objet.
 - [ ] **T7 — E2E** : `leases.spec.ts` — premier bail créé depuis la liste vide, enregistré par Ctrl+S, puis retour à la liste.
-- [ ] **T8 — Manuel**, `docs/manual/fr/chapitres/utilisateur/factures-recurrentes.tex` et `annexes.tex` (le `.tex` seul) :
+- [x] **T8 — Manuel**, `docs/manual/fr/chapitres/utilisateur/factures-recurrentes.tex` et `annexes.tex` (le `.tex` seul) :
   - R571 : le bouton de création est aussi dans la liste vide, pour qui peut créer ;
   - le retour de la fiche, sa destination et la perte des filtres (près de R1970) ; la pastille d'état (près de R572) ;
   - la mise en forme d'un montant à la sortie du champ, et ce qui n'est pas réécrit (près de R536 et R558) ;
@@ -156,3 +156,39 @@ compte « à créer » (`DetailHeader`, `AmountInput`) et n'a pas de bouton dans
   septième, le milestone des six issues, est tenu par l'orchestrateur.
 - 2026-12-29 : Q1 répondue, contrôle des composants consigné.
 - 2026-12-29 : fiche rédigée ; dettes de l'epic relues au code à `60e0f0882`.
+
+## Dev Agent Record
+
+Développée le 2026-12-29 (Opus 5.6), de `fad9797f8`, la branche des loyers après la 0.32.0.
+
+**T0.** Lignes citées relues ; aucune `DetailHeader`, aucun `AmountInput`, aucun écouteur de `kesh:save` dans l'arbre. La
+prémisse de chaque issue tient.
+
+**Ce qui a tourné, sur la station** (tout par `scripts/mem-guard.sh`)
+
+- Tests d'abord : 29 rouges et trois fichiers sans module, puis le code. Le test de l'AC 12 est vert d'emblée : il garde l'existant.
+- `npm run check` : 0 erreur ; `lint-i18n-ownership` : vert ; `npm run build` : fait.
+- vitest complet : 721 fichiers, 13 432 tests verts, avant le dernier renfort de test ; `LeaseForm.test.ts` rejoué après, 59 verts.
+- Inventaires recomptés : `sitesTotal` 7164 → 7165 ; `notice-` : `LeaseForm.svelte` 1 → 2 ; `gabarit-`,
+  `formulaires-inventory` et `i18n-libelle-en-dur` : inchangés et verts.
+- Mutations : 21, les douze de la fiche et des voisines. 20 rouges au premier passage ; « garde `readonly` retirée du raccourci seul »
+  survivait, masquée par la garde de l'envoi : une assertion ajoutée (`requestSubmit` non appelé), rouge depuis. Toutes restaurées.
+- Gardes du manuel : `textes_coherents`, 87 tests verts. `kesh-i18n` : non lancé ici, il est au poste.
+
+**Ce qui n'a pas tourné** : l'E2E, les captures (T7, T9) et le gate complet (T10). Le poste est prêt hors du dépôt,
+`kesh-gate-logs/s80-3/` : `poste-80-3.sh` et `captures-80-3.spec.ts`, qui prend l'écran d'avant et celui de la story.
+
+**Choix et écarts**
+
+- Après une création réussie, Ctrl+S reste sans effet jusqu'au départ vers la fiche neuve : une seconde pression, juste après la
+  réponse, aurait demandé un second bail (que le serveur refuse). La fiche ne le disait pas.
+- Le focus ne revient au champ quitté que s'il est perdu : si l'utilisateur est déjà ailleurs, il y reste.
+- La lecture d'une fiche de bail en échec n'affichait rien qu'un toast ; elle garde maintenant le retour. Ni avis ni *Réessayer* : hors de la fiche.
+- Les variables d'un toast s'écrivent à chaque appel : la garde `i18n-entrees-a-variables` n'accepte pas une fonction commune.
+- Clé `leases-notfound-back` réemployée pour le retour : même texte, aucune clé neuve.
+- Manuel : règles neuves R3370 et R3371 ; R558, R571, R572 et R1970 complétées. Le tableau des raccourcis est aussi réécrit dans
+  la branche 77-25 : à réunir à l'intégration.
+
+**Fichiers** : `components/ui/{detail-header,amount-input}/` et `shared/utils/amount-reading.ts` (neufs) ; `ui/{empty-state,page-header}` ;
+`journal-entries/balance.ts` ; `leases/{LeaseForm.svelte,lease-helpers.ts}` ; pages `leases`, `leases/[id]`, `leases/buildings/[id]`,
+`(app)/+layout.svelte`, `design-system` ; quatre catalogues ; deux chapitres du manuel ; leurs tests ; `tests/e2e/leases.spec.ts`.
