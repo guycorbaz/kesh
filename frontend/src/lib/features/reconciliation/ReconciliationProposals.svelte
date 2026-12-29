@@ -1141,7 +1141,7 @@
 		<p id={reviewLostId(tx)} class="mt-1 rounded border border-warning bg-warning-soft px-2 py-1 text-xs" data-testid="proposal-review-lost">
 			{i18nMsg(
 				'reconciliation-review-choice-lost',
-				'La facture retenue pour ce paiement a changé : votre réponse n’est plus valable. Vérifiez la ligne.',
+				'Ce que Kesh propose pour ce paiement a changé : votre réponse n’est plus valable. Vérifiez la ligne.',
 			)}
 		</p>
 	{/if}

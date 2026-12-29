@@ -4171,7 +4171,7 @@ describe('ReconciliationProposals — la ligne en attente d’un geste (Story 11
 		]);
 		for (const tx of [1, 2]) {
 			expect(texte(rangee(view, tx).getByTestId('proposal-review-lost'))).toBe(
-				'La facture retenue pour ce paiement a changé : votre réponse n’est plus valable. Vérifiez la ligne.',
+				'Ce que Kesh propose pour ce paiement a changé : votre réponse n’est plus valable. Vérifiez la ligne.',
 			);
 		}
 		expect(rangee(view, 1).queryByTestId('candidate-top-1')).toBeNull();

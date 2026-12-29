@@ -2187,7 +2187,7 @@ reconciliation-review-other = Andere Rechnung wählen
 reconciliation-review-missing = Angekreuzte Zeilen warten auf Ihre Auswahl oder Bestätigung: Antworten Sie oder entfernen Sie das Häkchen, bevor Sie annehmen.
 reconciliation-review-option = { $client }, Rechnung { $number } vom { $date }, { $due } geschuldet, fällig am { $dueDate }
 reconciliation-review-no-name = nicht angegeben
-reconciliation-review-choice-lost = Die für diese Zahlung gewählte Rechnung hat sich geändert: Ihre Antwort gilt nicht mehr. Prüfen Sie die Zeile.
+reconciliation-review-choice-lost = Der Vorschlag von Kesh für diese Zahlung hat sich geändert: Ihre Antwort gilt nicht mehr. Prüfen Sie die Zeile.
 
 # Story 116-2a (#223) — un loyer payé en moins.
 reconciliation-rent-partial = { $paid } bezahlt für { $due } geschuldet; es bleiben { $rest } zu zahlen.

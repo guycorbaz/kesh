@@ -1,6 +1,6 @@
 # Story 116-2c : un loyer payé par un client connu, absent du bail, se confirme
 
-Status: review
+Status: done
 
 *Rédigée le 2026-12-29, reprise le même jour sur `integration/loyers-0320` à `b8dfb63a6`, code relu à cette tête : les
 numéros de ligne sont les siens. Née de la question laissée « En attente de décision » par la fiche 116-2b (passe 1 de revue).*
@@ -360,7 +360,7 @@ même ligne avec deux mois du même bail, donc *Choisir une autre facture* ; un 
     confirmation ;
   - un loyer payé **en moins** par « Muller Sàrl » pour « Muller » suit la règle d'aujourd'hui (`sec:loyer-paye-en-moins`) ;
   - aucun test ne compte les lectures de l'AC-5 : « une fois par page » tient à la structure (un seul appel de `RentPayerNames::load`,
-    hors de la boucle des transactions) ; « seulement si un loyer y figure » est testé (M29) ;
+    hors de la boucle des transactions) ; une page sans aucune facture ne lit pas les noms, c'est testé (M29) ; une page de factures ordinaires tient au filtre `lease_kind = 'rent'`, sans test propre ;
   - la confirmation n'est pas mémorisée : elle revient chaque mois (« un appariement automatique propose, il ne crée jamais ») ;
   - un client de l'API peut ignorer `review` ;
   - une facture ordinaire ou un décompte de charges payés par un autre client ne se confirment pas (O3).
@@ -476,3 +476,6 @@ et E2E complet toujours non joués.
   guide de l'API. LOW-4 : une confirmation ne vaut que pour la question posée. LOW-5 : en-tête de la page, « confirmer la
   proposition », en quatre langues. LOW-6 : lecture des noms sans loyer testée, « une fois par page » déclaré angle mort. LOW-7 :
   quatre tests. Mutations M25 à M30, toutes rouges. Passe 2 ciblée à faire.
+- 2026-12-29 — **Revue de code, passe 2** (Opus, ciblée sur la remédiation) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 3 LOW, tous au texte (message
+  « … a changé », R2072, angle mort de M29), corrigés par l'orchestrateur. **Revue terminée** ; tendance au-dessus de LOW : 0, 0 (Sonnet,
+  Opus). Gate complet et E2E complet à jouer sur la branche des loyers réunie.

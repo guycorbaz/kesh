@@ -2187,7 +2187,7 @@ reconciliation-review-other = Choose another invoice
 reconciliation-review-missing = Some checked lines are waiting for your choice or confirmation: answer, or uncheck them, before accepting.
 reconciliation-review-option = { $client }, invoice { $number } of { $date }, { $due } due, payable by { $dueDate }
 reconciliation-review-no-name = not given
-reconciliation-review-choice-lost = The invoice chosen for this payment has changed: your answer is no longer valid. Check the line.
+reconciliation-review-choice-lost = What Kesh proposes for this payment has changed: your answer is no longer valid. Check the line.
 
 # Story 116-2a (#223) — un loyer payé en moins.
 reconciliation-rent-partial = { $paid } paid for { $due } due; { $rest } will remain to be paid.

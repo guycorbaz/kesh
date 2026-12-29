@@ -2187,7 +2187,7 @@ reconciliation-review-other = Scegliere un’altra fattura
 reconciliation-review-missing = Alcune righe selezionate attendono una scelta o una conferma: rispondete o deselezionatele, prima di accettare.
 reconciliation-review-option = { $client }, fattura { $number } del { $date }, { $due } dovuto, scadenza { $dueDate }
 reconciliation-review-no-name = non indicato
-reconciliation-review-choice-lost = La fattura scelta per questo pagamento è cambiata: la vostra risposta non è più valida. Verificate la riga.
+reconciliation-review-choice-lost = La proposta di Kesh per questo pagamento è cambiata: la vostra risposta non è più valida. Verificate la riga.
 
 # Story 116-2a (#223) — un loyer payé en moins.
 reconciliation-rent-partial = { $paid } pagato per { $due } dovuto; resteranno { $rest } da pagare.
