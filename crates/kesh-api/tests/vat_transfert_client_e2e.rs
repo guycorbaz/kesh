@@ -1959,3 +1959,85 @@ async fn loyer_imposable_paye_en_moins_transfere_au_prorata(pool: MySqlPool) {
     );
     assert!(!restes(&m, id).await.est_nul(), "le reste garde sa TVA");
 }
+
+/// Story 116-2a (AC-4) — en contre-prestations convenues, l'impôt est dû depuis la facture :
+/// le même loyer payé en moins n'écrit que la banque et la créance.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn loyer_imposable_paye_en_moins_en_convenues_sans_ligne_de_tva(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let (id, _) = facture(&m, "2026-04-01", vec![ligne(m.normal, "1000", "8.1")]).await;
+    loyer::en_loyer(&pool, id).await;
+    let due = solde(&m, m.c.tva_due).await;
+    let t = transaction(&m, "540.50", "2026-04-05").await;
+    let b = accepter(
+        &m,
+        json!({ "type": "invoice", "bankTransactionId": t, "invoiceId": id }),
+    )
+    .await;
+    assert!(b["failed"].as_array().unwrap().is_empty(), "{b}");
+    let entry = b["accepted"][0]["journalEntryId"].as_i64().unwrap();
+    assert_eq!(
+        lignes(&pool, entry).await,
+        [
+            l(m.banque, dec!(540.50), Z, None),
+            l(m.c.seeded.accounts["1100"], Z, dec!(540.50), None),
+        ]
+    );
+    assert_eq!(solde(&m, m.c.tva_due).await, due, "la TVA due ne bouge pas");
+}
+
+/// Story 116-2a (AC-7) — trois centimes abandonnés sur un loyer imposable : la TVA n'est pas
+/// corrigée. En convenues, aucune ligne ; en reçues, l'impôt entier se transfère, comme si
+/// le loyer avait été payé en entier.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn loyer_imposable_trois_centimes_abandonnes_sans_correction(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let arrondi: i64 = sqlx::query_scalar(
+        "SELECT default_rounding_account_id FROM company_invoice_settings WHERE company_id = ?",
+    )
+    .bind(m.c.seeded.company_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    for (annee, recues) in [(2026, false), (2027, true)] {
+        let (id, _) = facture(
+            &m,
+            &format!("{annee}-04-01"),
+            vec![ligne(m.normal, "1000", "8.1")],
+        )
+        .await;
+        loyer::en_loyer(&pool, id).await;
+        let t = transaction(&m, "1080.97", &format!("{annee}-04-05")).await;
+        let b = accepter(
+            &m,
+            json!({ "type": "invoice_group", "bankTransactionId": t, "invoiceIds": [id],
+                    "differenceAccountId": arrondi }),
+        )
+        .await;
+        assert!(b["failed"].as_array().unwrap().is_empty(), "{b}");
+        let entry = b["accepted"][0]["journalEntryId"].as_i64().unwrap();
+        let mut attendues = vec![
+            l(m.banque, dec!(1080.97), Z, None),
+            l(m.c.seeded.accounts["1100"], Z, dec!(1081.00), None),
+            l(arrondi, dec!(0.03), Z, None),
+        ];
+        if recues {
+            let base = Some(dec!(1000.00));
+            attendues.extend([
+                l(
+                    m.dif,
+                    dec!(81.00),
+                    Z,
+                    Some((m.normal, "tax_deferred", 1, base)),
+                ),
+                l(
+                    m.c.tva_due,
+                    Z,
+                    dec!(81.00),
+                    Some((m.normal, "tax", 1, base)),
+                ),
+            ]);
+        }
+        assert_eq!(lignes(&pool, entry).await, attendues, "{annee}");
+    }
+}

@@ -14001,9 +14001,18 @@ async fn accepter_un_loyer_imposable_a_dix_jours_refuse(pool: MySqlPool) {
     }
     let app = spawn_app(pool.clone()).await;
     // Story 116-2a : le même locataire paie moins que ses loyers suivants, aussi proposés,
-    // en partiel. Ce test ne porte que sur le loyer du montant payé.
-    let mut proposes = proposed_couples_287(&app, &ctx).await;
-    proposes.retain(|couple| couples.contains(couple));
+    // en partiel. Ceux-là aussi doivent être admis à cette date.
+    let (proposes, partiels): (std::collections::BTreeSet<_>, std::collections::BTreeSet<_>) =
+        proposed_couples_287(&app, &ctx)
+            .await
+            .into_iter()
+            .partition(|couple| couples.contains(couple));
+    assert!(!partiels.is_empty(), "des loyers en partiel");
+    for (_, inv) in &partiels {
+        let i = couples.iter().position(|(_, id)| id == inv).unwrap();
+        let (nom, _, genre, admis) = cas[i];
+        assert!(admis && !genre.is_empty(), "proposé en partiel : {nom}");
+    }
     let (acceptes, refuses) = accept_couples_287(&app, &ctx, &couples).await;
     assert_eq!(proposes, acceptes, "proposé = admis");
     for ((nom, _, _, admis), couple) in cas.iter().zip(&couples) {
@@ -14137,6 +14146,11 @@ async fn accepter_1162a(app: &TestApp, ctx: &CompanyCtx, proposal: Value) -> Val
     resp.json().await.unwrap()
 }
 
+/// La référence QR que Kesh imprime sur une facture.
+fn qrr_1162a(ctx: &CompanyCtx, invoice: i64) -> String {
+    kesh_qrbill::validation::build_qrr(ctx.company_id as u64, invoice as u64).unwrap()
+}
+
 /// Une règle « contrepartie contient » vers le compte de produit du décor.
 async fn regle_1162a(app: &TestApp, pool: &MySqlPool, ctx: &CompanyCtx, valeur: &str) -> Value {
     let (_, produit) = account_ids(pool, ctx.company_id).await;
@@ -14196,6 +14210,78 @@ async fn loyer_paye_en_moins_propose_par_le_numero(pool: MySqlPool) {
     let p = proposition_1162a(&lues, txs[0]);
     assert_eq!(factures_1162a(p), vec![bail], "{p}");
     assert_eq!(p["candidates"][0]["score"]["referenceScore"], 1.0);
+}
+
+/// La référence QR du loyer le désigne à elle seule, quel que soit le payeur.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn loyer_paye_en_moins_propose_par_sa_reference_qr(pool: MySqlPool) {
+    let ctx = setup_company(&pool, "RefQr", "CH4431999123000889012", Role::Comptable).await;
+    let duval = client_1166(&pool, &ctx, "Jeanne Duval", None, None).await;
+    loyer_1162a(&pool, &ctx, duval, "L-2026-0001", 1, dec!(1500)).await;
+    let paye = loyer_1162a(&pool, &ctx, duval, "L-2026-0002", 2, dec!(1500)).await;
+    let qrr = qrr_1162a(&ctx, paye);
+    let txs = seed_txs_1165(
+        &pool,
+        &ctx,
+        "refqr",
+        &[
+            (dec!(1400), &qrr, "", "Tiers Payant"),
+            // Au nom du locataire : le loyer désigné, et lui seul, non le premier échu.
+            (dec!(1300), &qrr, "", "Jeanne Duval"),
+        ],
+    )
+    .await;
+    let app = spawn_app(pool.clone()).await;
+    let lues = proposals_1165(&app, &ctx).await;
+    for tx in txs {
+        let p = proposition_1162a(&lues, tx);
+        assert_eq!(factures_1162a(p), vec![paye], "{p}");
+        assert_eq!(p["candidates"][0]["score"]["referenceScore"], 1.0);
+    }
+}
+
+/// Revue P1, M1 — une référence QR de Kesh qui désigne un autre document dit ce que le
+/// débiteur paie : le nom ne suffit plus à proposer un loyer payé en moins. Au montant
+/// exact, rien ne change.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn reference_qr_d_un_autre_document_aucun_loyer_partiel(pool: MySqlPool) {
+    let ctx = setup_company(&pool, "AutreQr", "CH4431999123000889012", Role::Comptable).await;
+    let duval = client_1166(&pool, &ctx, "Jeanne Duval", None, None).await;
+    let bail = loyer_1162a(&pool, &ctx, duval, "L-2026-0001", 1, dec!(1500)).await;
+    let decompte = invoice_of_1166(&pool, &ctx, duval, "D-1", dec!(100)).await;
+    loyer::lier_a_un_bail(&pool, decompte, "statement").await;
+    let ordinaire = invoice_of_1166(&pool, &ctx, duval, "F-1", dec!(200)).await;
+    let (du_decompte, de_l_ordinaire) = (qrr_1162a(&ctx, decompte), qrr_1162a(&ctx, ordinaire));
+    let txs = seed_txs_1165(
+        &pool,
+        &ctx,
+        "autreqr",
+        &[
+            (dec!(90), &du_decompte, "", "Jeanne Duval"),
+            (dec!(190), &de_l_ordinaire, "", "Jeanne Duval"),
+            // Les témoins : sans référence, avec une référence qui n'est pas une QRR, avec
+            // la QRR d'un autre créancier, et au montant exact malgré la référence d'un
+            // autre document.
+            (dec!(91), "", "", "Jeanne Duval"),
+            (dec!(92), "BANQUE-2", "", "Jeanne Duval"),
+            (dec!(93), "210000000003139471430009017", "", "Jeanne Duval"),
+            (dec!(1500), &du_decompte, "", "Jeanne Duval"),
+        ],
+    )
+    .await;
+    let app = spawn_app(pool.clone()).await;
+    let lues = proposals_1165(&app, &ctx).await;
+    for (tx, attendu) in txs.iter().zip([
+        vec![],
+        vec![],
+        vec![bail],
+        vec![bail],
+        vec![bail],
+        vec![bail],
+    ]) {
+        let p = proposition_1162a(&lues, *tx);
+        assert_eq!(factures_1162a(p), attendu, "{p}");
+    }
 }
 
 /// M2 — quatre caractères communs en tête (note de référence 0,5) ne disent pas quel
@@ -14679,7 +14765,8 @@ async fn loyer_trois_centimes_en_moins_garde_reste_du(pool: MySqlPool) {
 }
 
 /// AC-7, AC-10 — trois centimes en moins, abandonnés : `type: invoice_group`, la facture
-/// est soldée, la différence va au compte d'arrondi, sans correction de TVA ; le loyer
+/// est soldée, la différence va au compte d'arrondi (la TVA :
+/// `loyer_imposable_trois_centimes_abandonnes_sans_correction`) ; le loyer
 /// suivant **du bail** rappelle l'abandon, sur les deux routes.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
 async fn loyer_trois_centimes_en_moins_abandonne_solde(pool: MySqlPool) {
@@ -14789,5 +14876,48 @@ async fn deux_acceptations_partielles_du_meme_loyer(pool: MySqlPool) {
     assert_eq!(
         receivable_balance(&pool, ctx.receivable_account_id).await,
         dec!(600)
+    );
+}
+
+/// Deux paiements partiels simultanés qui tiennent ensemble dans le dû : aucun ne se perd
+/// ni ne compte double. Celui que le verrou écarte se rejoue.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn deux_acceptations_partielles_qui_tiennent_dans_le_du(pool: MySqlPool) {
+    let ctx = setup_company(&pool, "Tient", "CH4431999123000889012", Role::Comptable).await;
+    let duval = client_1166(&pool, &ctx, "Jeanne Duval", None, None).await;
+    let bail = loyer_1162a(&pool, &ctx, duval, "L-2026-0001", 1, dec!(1500)).await;
+    let txs = seed_txs_1165(
+        &pool,
+        &ctx,
+        "tient",
+        &[
+            (dec!(700), "", "", "Jeanne Duval"),
+            (dec!(700), "BANQUE-2", "", "Jeanne Duval"),
+        ],
+    )
+    .await;
+    let app = spawn_app(pool.clone()).await;
+    let une = accept_in_background(&app, &ctx, txs[0], bail);
+    let autre = accept_in_background(&app, &ctx, txs[1], bail);
+    let rendus = [une.await.unwrap(), autre.await.unwrap()];
+    let acceptee =
+        |(s, b): &(_, Value)| *s == 200 && b["accepted"].as_array().is_some_and(|a| a.len() == 1);
+    let n = rendus.iter().filter(|r| acceptee(r)).count() as i64;
+    assert!(n >= 1, "{rendus:?}");
+    assert_eq!(settlements_and_paid_at(&pool, bail).await, (n, None));
+    assert_eq!(
+        receivable_balance(&pool, ctx.receivable_account_id).await,
+        dec!(1500) - Decimal::from(700 * n)
+    );
+    for (rendu, tx) in rendus.iter().zip(&txs) {
+        if !acceptee(rendu) {
+            let body = post_accept_one(&app, &ctx, *tx, bail).await;
+            assert!(body["failed"].as_array().unwrap().is_empty(), "{body}");
+        }
+    }
+    assert_eq!(settlements_and_paid_at(&pool, bail).await, (2, None));
+    assert_eq!(
+        receivable_balance(&pool, ctx.receivable_account_id).await,
+        dec!(100)
     );
 }

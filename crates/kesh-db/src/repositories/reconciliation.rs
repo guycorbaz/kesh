@@ -832,6 +832,7 @@ where
     // frais` — à l'arrondi au centime près, la tolérance sous le reste dû ne
     // s'appliquant pas à `R + F`. Un montant entre les deux n'est jamais proposé.
     sqlx::query_as::<_, UnpaidInvoiceCandidate>(&unpaid_invoices_in_window_sql(
+        "",
         "(amount_due BETWEEN ? AND ? + ?) \
          OR (dunning_fees > 0 AND amount_due + dunning_fees >= ? AND amount_due + dunning_fees < ?)",
         UNPAID_INVOICES_LIMIT,
@@ -893,6 +894,7 @@ where
     // restent disjoints : la bande « exacte » de `R + F` est exclue de la première
     // alternative, et la seconde exige `R + F` au moins un demi-centime au-dessus.
     sqlx::query_as::<_, UnpaidInvoiceCandidate>(&unpaid_invoices_in_window_sql(
+        "",
         "(amount_due >= ? - ? AND amount_due < ? \
            AND NOT (dunning_fees > 0 AND amount_due + dunning_fees >= ? \
                     AND amount_due + dunning_fees < ?)) \
@@ -958,7 +960,8 @@ where
     let (e, debut_de_e) = liaisons_de_l_ancre(window.earliest_anchor_date);
     // Un de plus que le plafond : dit, sans compter, s'il a coupé.
     let mut rents = sqlx::query_as::<_, UnpaidInvoiceCandidate>(&unpaid_invoices_in_window_sql(
-        "lease_kind <=> 'rent' AND amount_due > ? + ?",
+        "AND i.lease_kind = 'rent'",
+        "amount_due > ? + ?",
         UNDERPAID_RENTS_LIMIT + 1,
     ))
     .bind(company_id)
@@ -1063,11 +1066,12 @@ pub async fn count_abandoned_rents_by_lease(
 /// [`find_invoices_slightly_overpaid_for_window`] et de
 /// [`find_underpaid_rents_for_window`] : filtres 1 à 3, ordre
 /// d'imputation, au plus `limit` lignes ; la condition `having` sur le reste dû
-/// diffère. Les cinq premiers `?` sont `company_id`, `latest_invoice_date`,
+/// diffère. `and_where` (vide, ou `AND …` sans `?`) restreint d'abord les factures
+/// lues. Les cinq premiers `?` sont `company_id`, `latest_invoice_date`,
 /// `payment_date` (l'anticipation d'un loyer, Story 116-1), puis les deux valeurs de [`liaisons_de_l_ancre`] (les deux `?` de
 /// [`INVOICE_PAYMENT_ANCHOR_PREDICATE_SQL`], Story 36-10) ; ceux de `having`
 /// suivent.
-fn unpaid_invoices_in_window_sql(having: &str, limit: i64) -> String {
+fn unpaid_invoices_in_window_sql(and_where: &str, having: &str, limit: i64) -> String {
     // Story 67-1a : `having` peut citer `dunning_fees` (alias du SELECT), comme
     // `amount_due`.
     // Alias `i` requis par les tables dérivées du reste dû (`… ON … = i.id`).
@@ -1087,7 +1091,7 @@ fn unpaid_invoices_in_window_sql(having: &str, limit: i64) -> String {
            AND i.journal_entry_id IS NOT NULL \
            AND (i.date <= ? \
                 OR (i.date - INTERVAL 1 MONTH <= ? AND {RENT_ADVANCE_ALLOWED_SQL})) \
-           AND {INVOICE_PAYMENT_ANCHOR_PREDICATE_SQL} \
+           AND {INVOICE_PAYMENT_ANCHOR_PREDICATE_SQL} {and_where} \
          HAVING {having} \
          ORDER BY {INVOICE_EXIGIBILITY_DATE_SQL} ASC, i.date ASC, i.id ASC \
          LIMIT {limit}",

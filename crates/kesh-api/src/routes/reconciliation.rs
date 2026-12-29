@@ -52,8 +52,8 @@ use kesh_db::repositories::{
 };
 use kesh_reconciliation::{
     MatchScore, ReconciliationError, SplitDetail, build_journal_entry_for_counterparty,
-    build_split_journal_entry, propose_matches, rule_matches, validate_split_balance,
-    with_account_lock,
+    build_split_journal_entry, carries_kesh_qrr, propose_matches, rule_matches,
+    validate_split_balance, with_account_lock,
 };
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
@@ -553,9 +553,10 @@ fn client_triples(
 /// moins ? Son montant ne dit rien : il faut la référence QR ou le numéro complet
 /// (`1.0`), ou le nom du payeur, ferme ou douteux. La note de référence `0.5`
 /// (quatre caractères communs en tête) ne suffit pas : deux factures de la même
-/// année les partagent.
-fn designates_rent(s: &MatchScore) -> bool {
-    s.reference_score == 1.0 || s.contact_score > 0.0
+/// année les partagent. Et le nom ne suffit plus si `kesh_qrr` : la référence QR de Kesh
+/// que porte le paiement désigne alors un autre document (art. 86 CO).
+fn designates_rent(s: &MatchScore, kesh_qrr: bool) -> bool {
+    s.reference_score == 1.0 || (s.contact_score > 0.0 && !kesh_qrr)
 }
 
 /// Story 116-2a (AC-3) — l'identité est-elle **ferme** : référence complète, ou nom
@@ -2001,8 +2002,10 @@ pub async fn get_proposals(
                         &tx,
                         &client_triples(&candidate_invoices, &contacts_map, tx.amount),
                     );
+                    let kesh_qrr = carries_kesh_qrr(&tx);
                     match_proposals.retain(|mp| {
-                        !underpaid_ids.contains(&mp.document_id) || designates_rent(&mp.score)
+                        !underpaid_ids.contains(&mp.document_id)
+                            || designates_rent(&mp.score, kesh_qrr)
                     });
                     rents_truncated = underpaid_rents.truncated
                         && !match_proposals
