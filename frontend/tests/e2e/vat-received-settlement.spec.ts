@@ -16,7 +16,7 @@ import { codesDeRecette, compteDeRole, creerCompte, type CodeTva, type Compte } 
  *
  * 1. Le détail de l'écriture d'un règlement partiel : le transfert (`tax_deferred` → `tax`, base
  *    déclarée) et le reclassement de la base d'exportation, à la fin de l'écriture.
- * 2. Le refus `VAT_DEFERRED_BALANCE_INCONSISTENT` dans le dialogue de règlement : le compte différé
+ * 2. Le refus `VAT_DEFERRED_BALANCE_INCONSISTENT` dans le panneau de règlement : le compte différé
  *    a perdu son rôle depuis la validation ; le message du serveur nomme le code.
  *
  * Captures (thème clair) dans `KESH_E2E_CAPTURES_DIR` s'il est posé.
@@ -199,7 +199,7 @@ test('règlement partiel en reçu : le détail de l’écriture montre le transf
 	await page.screenshot({ path: capturePath(testInfo, '01-ecriture-reglement-recu'), fullPage: true });
 });
 
-test('différé incohérent : le dialogue de règlement affiche le refus du serveur, qui nomme le code', async ({ page }, testInfo) => {
+test('différé incohérent : le panneau de règlement affiche le refus du serveur, qui nomme le code', async ({ page }, testInfo) => {
 	await login(page);
 	const ctx = await authedApiContext(page);
 	let id: number;

@@ -1,6 +1,6 @@
 # Story 116-4b : solde de l'Epic 116 — une liste des propositions lisible
 
-Status: in-progress
+Status: review
 
 *Rédigée le 2026-12-29, sur le code relu à `60e0f0882` (branche des loyers) et comparé à la 0.32.0 en intégration
 (`08dea5c20`). Née de la coupe de la 116-4 (Change Log). Validation terminée, trois passes.*

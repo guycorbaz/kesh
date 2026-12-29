@@ -172,6 +172,7 @@ Relevé par recherche des conflits de version **sans relecture comparée** ; cha
 - **A12** — Fenêtre fermée alors qu'*Enregistrer* est inactif (compte de produit invalide ramené par *Recharger*) : le curseur est perdu.
 - **A13** — Modification enregistrée, mais ouverture de la facture en échec : le bouton garde « Enregistrement… », à côté de « Facture
   modifiée ».
+- **Relecture d'intégration (2026-12-29)** : quitter un brouillon pendant son envoi, puis ouvrir un règlement ailleurs : « Facture modifiée » (ou le conflit) paraît sans nommer la facture. Aucune donnée en cause.
 
 ## Hors périmètre
 

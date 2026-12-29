@@ -245,7 +245,7 @@ dépôt, `kesh-gate-logs/s116-4a/` : `poste-116-4a.sh` (quatorze specs) et `capt
 - Une recherche tapée juste avant *Régler* part aussitôt : plus tard, son changement d'adresse aurait posé la question du départ.
 - Le curseur ne se rend que s'il est perdu, ou resté sur un bouton éteint ; posé ailleurs, il y reste.
 - Deux cas de l'échéancier (#1007, #963 : une autre ligne ouverte pendant l'envoi) sont devenus impossibles ; leurs tests sont réécrits.
-- Manuel : règles neuves R3430 à R3437 ; `reconciliation-bancaire.tex` touché pour un mot.
+- Manuel : règles neuves R3430 à R3438 ; `reconciliation-bancaire.tex` touché pour un mot.
 
 **Fichiers** : `features/invoices/{SettleInvoicePanel.svelte,settle-invoice-refusal.ts,settle-panel-focus.ts}`, `WriteOffDialog.svelte` (commentaire) ;
 pages `invoices/[id]` et `invoices/due-dates` ; quatre catalogues ; `lint-i18n-ownership.js` ; trois chapitres du manuel ; leurs tests et inventaires ;
