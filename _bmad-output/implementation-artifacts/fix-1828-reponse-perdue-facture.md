@@ -3,7 +3,7 @@
 Status: draft
 
 *Rédigée le 2026-12-29, sur le code relu à `60e0f0882` (branche des loyers). La 0.32.0 en intégration (`08dea5c20`) porte le même
-défaut. Validation : passes 1 et 2 appliquées (Change Log) ; passe 3 à faire.*
+défaut. Validation : passes 1 à 3 appliquées (Change Log) ; passe 4 à faire.*
 
 Issue : **#1828** (P2, `bug`, milestone v0.33.0). Commits : `refs #1828`, aucun mot-clé de fermeture. **Ni migration, ni changement
 d'API, ni ligne de serveur.** Modèle pour la relecture et la comparaison : la 73-1c (#986), sur la facture fournisseur. À développer
@@ -40,14 +40,15 @@ afin de ne pas la croire perdue, ni la perdre en rechargeant.
      formulaire figé ;
   3. elle diffère → **la fenêtre de conflit d'aujourd'hui**, qui nomme en plus les champs différents ;
   4. la relecture échoue → la même fenêtre, sans noms.
-  Un refus `ILLEGAL_STATE_TRANSITION` donne l'avis du cas 1 **sans relecture** : au `PUT`, il ne dit rien d'autre
-  (`repositories/invoices.rs` 2001-2006).
+  Un refus `ILLEGAL_STATE_TRANSITION` **relit aussi** la facture : si elle n'est plus un brouillon, l'avis du cas 1 ; sinon, ou si la
+  relecture échoue, le refus s'affiche comme aujourd'hui (`showServerRefusal`), sans gel ni fenêtre. *Motif : ce code dit aussi qu'un compte
+  analytique a été archivé entre-temps (`repositories/projects.rs` 120-123), et il suffit alors d'en choisir un autre.*
 - **D3 — La fenêtre garde ses deux gestes, et rien n'écrase.** Aucune version relue n'est adoptée sans *Recharger*.
   - ***Recharger*** remplace la saisie par la facture enregistrée. C'est un **geste annoncé** : la fenêtre le dit avant le clic.
   - ***Annuler*** ferme : la saisie reste, l'ancienne version aussi. Enregistrer de nouveau retombe sur le conflit.
   - Aucun bouton « Remplacer par ma saisie ». *Motif : un même bouton cliqué deux fois ne doit jamais effacer le travail d'un autre.*
 - **D4 — Texte de la fenêtre** : « La facture enregistrée a changé depuis que vous l'avez ouverte, par quelqu'un d'autre ou par votre propre
-  enregistrement. *Recharger* remplace votre saisie par la facture enregistrée. *Annuler* garde votre saisie à l'écran, mais Kesh refusera de
+  enregistrement. « Recharger » remplace votre saisie par la facture enregistrée. « Annuler » garde votre saisie à l'écran, mais Kesh refusera de
   l'enregistrer tant que vous n'aurez pas rechargé. » Puis, s'il y en a : « Champs qui diffèrent de votre saisie : … ». Jamais les valeurs.
 - **D4 bis** — La relecture se fait **sans nouvel essai automatique** (`{ retry: false }`, comme la facture fournisseur) : `getInvoice`
   (`invoices.api.ts` 55) reçoit l'option, facultative ; ses autres appels ne changent pas.
@@ -70,9 +71,11 @@ afin de ne pas la croire perdue, ni la perdre en rechargeant.
 - **D6** — `SupplierInvoiceNotice.svelte`, déjà employé par IF, sert d'avis. `sameDecimal` et `trimmedOrNull`
   (`supplier-invoice-form.ts` 1060-1085) sont exportées ou déplacées dans `shared`, non recopiées.
 - **D7** — Le gel des cas 1 et 2 a un **état propre**, jamais `unknownOutcome` : celui-ci affiche l'avis de la création et masque le bouton (IF
-  2161, 2190). Les gestes qui testent `unknownOutcome` (IF 611 à 970) testent aussi le nouvel état.
+  2161, 2190). Les gestes qui testent `unknownOutcome` (IF 611 à 970) testent aussi le nouvel état. Figé, le bouton est inactif et
+  `onSubmit` rend la main sans rien envoyer.
 - **D8** — À la modification, les champs sont figés **pendant l'envoi et la relecture** (`disabled` du `fieldset`, IF 1629) : rien de ce qui se
-  taperait alors ne serait parti. Ils se rouvrent aux cas 3 et 4, après D1, et après tout autre refus.
+  taperait alors ne serait parti. Ils se rouvrent aux cas 3 et 4, après D1, et après tout autre refus. Figer fait perdre le curseur : après un
+  refus, il va au bandeau d'erreur (`errorBanner`), sauf si le refus nomme une ligne et l'y porte déjà.
 
 ## Critères d'acceptation
 
@@ -90,7 +93,8 @@ afin de ne pas la croire perdue, ni la perdre en rechargeant.
 8. Relecture en échec : la fenêtre, sans noms, avec ses deux gestes. Quitter ou garder la saisie reste au choix de l'utilisateur.
 9. Une facture de loyer et une facture émise ailleurs, en brouillon, suivent le même chemin.
 10. La création n'est pas touchée : son avis, son gel et *Réessayer* (facture émise ailleurs) restent.
-11. Un refus expliqué (taux, champ manquant) reste un refus, au même endroit.
+11. Un refus expliqué (taux, champ manquant, **compte analytique archivé entre-temps**) reste un refus, au même endroit, formulaire
+    modifiable ; le curseur est au bandeau, ou à la ligne nommée.
 12. Pendant l'envoi et la relecture, les champs sont figés et un second envoi est impossible. Quitter la page n'affiche rien après coup.
 
 ## Tâches
@@ -103,19 +107,23 @@ afin de ne pas la croire perdue, ni la perdre en rechargeant.
     avant la fenêtre, à fournir au simulacre avec une facture qui diffère. **Le test 2791 (« un 504 garde le message d'erreur, sans avis »)
     affirme le défaut : l'inverser.**
 - [ ] **T2 — Comparaison** (D5, D6).
-- [ ] **T3 — Formulaire** (D1 à D4, D7, D8) : garder l'envoi exact pour le comparer ; relire avant d'ouvrir la fenêtre ; annonce au lecteur
-  d'écran. `reloadFromServer` et la garde d'`onSubmit` sous la fenêtre (IF 1188) ne changent pas.
-- [ ] **T4 — Textes**, quatre langues : trois avis (D1, D2 cas 1 et 2), les noms des champs (réemployer les libellés du formulaire), le rang des
+- [ ] **T3 — Formulaire** (D1 à D4, D7, D8) : garder l'envoi exact pour le comparer ; relire avant d'ouvrir la fenêtre ; vider la
+  liste des champs différents à chaque envoi, sans quoi une relecture en échec montrerait ceux du conflit précédent ; annonce au lecteur d'écran. `reloadFromServer` et la garde d'`onSubmit` sous la fenêtre (IF 1188) ne changent pas.
+- [ ] **T4 — Textes**, quatre langues : trois avis (D1, D2 cas 1 et 2), le libellé de leur lien, la phrase « Champs qui diffèrent de
+  votre saisie : … », les noms des champs (réemployer les libellés du formulaire), le rang des
   lignes, `invoice-conflict-form-body` réécrite (D4). Aucune clé ne sort des catalogues.
   Recompter `sitesTotal` ; accorder `ecrans-facture-i18n.test.ts` et le commentaire d'`unknown-outcome.ts` (70-74, #986 y est dite à venir).
 - [ ] **T5 — Mutations**, chacune rouge : garde `!invoice` remise ; ordre de D2 inversé ; échéance vide « différente » ; code vide non comparé ;
   autoliquidation non comparée ; taux non comparé ; valeur illisible « égale » ; **version relue adoptée sans *Recharger*** ; saisie vidée par
-  *Annuler* ou par une relecture en échec ; champs laissés ouverts pendant l'envoi ; rang de ligne décalé.
+  *Annuler* ou par une relecture en échec ; champs laissés ouverts pendant l'envoi ; rang de ligne décalé ;
+  **gel sur `ILLEGAL_STATE_TRANSITION` sans lire le statut** ; gel sans garde d'`onSubmit` ; liste des champs non vidée à l'envoi ; curseur
+  non porté au bandeau.
 - [ ] **T6 — E2E** : `invoice-edit-lost-reply.spec.ts`, sur le modèle de `supplier-invoice-edit-lost-reply.spec.ts` (le serveur reçoit, la
   réponse est jetée) : AC 1 et 2 ; puis AC 5, l'autre écrivant par l'API : deux *Enregistrer* de suite, et sa modification est toujours là.
 - [ ] **T7 — Manuel**, `docs/manual/fr/chapitres/utilisateur/facturation.tex` (le `.tex` seul) : réécrire R1828 et R1829 — ce que dit
   l'avis, que renvoyer est sans risque, ce que Kesh répond alors, la fenêtre et ses deux gestes, *Recharger* qui remplace la saisie, *Annuler*
-  qui la garde sans pouvoir l'enregistrer. **Réécrire aussi R004** (ligne 30 : facture validée ou annulée pendant la saisie : l'avis, le
+  qui la garde sans pouvoir l'enregistrer ; les champs nommés, les lignes par leur rang ; la fenêtre sans noms quand la relecture échoue ;
+  les champs figés pendant l'envoi ; après une réponse perdue, une retouche faite avant de renvoyer est à refaire après *Recharger*. **Réécrire aussi R004** (ligne 30 : facture validée ou annulée pendant la saisie : l'avis, le
   lien, le formulaire figé, au lieu de « Transition d'état interdite »). Chercher « Conflit de version », « modifiée ailleurs », « Transition
   d'état interdite » et « validée ailleurs » ; ne pas toucher aux emplois de la dévalidation, des contacts et des comptes analytiques.
 - [ ] **T8 — Recette visuelle**, thème clair, base de démonstration, captures hors du dépôt : les trois avis, la fenêtre avec des champs et des rangs, la
@@ -179,3 +187,7 @@ contrôlée.
   saisie, et c'est un geste annoncé. M2 : code de TVA strict. M3 : R004 au manuel. LOW 2 à 6 appliqués ; LOW 1 sans objet, aucune clé n'étant
   retirée. Relevé en plus : `ILLEGAL_STATE_TRANSITION` se passe de relecture. L'ancien A3 bis part avec le « prochain enregistrement »
   qu'il décrivait. Passe 3 à faire.
+- 2026-12-29 : validation, passe 3 (Sonnet, complète) : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 6 LOW, tous appliqués, prémisses relues au code. M1 :
+  la phrase « `ILLEGAL_STATE_TRANSITION` se passe de relecture », ajoutée à la passe 2, était fausse ; un compte analytique archivé rend le
+  même code avant le contrôle du statut. On relit, et on ne fige que si la facture n'est plus un brouillon. LOW : guillemets du texte de la
+  fenêtre, clés oubliées, garde du gel, manuel énuméré, curseur au bandeau après un refus, liste des champs vidée à l'envoi. Passe 4 à faire.
