@@ -28,7 +28,7 @@ Dépend de : 116-2b, 116-3, 116-6 (toutes dans la branche d'intégration). Bloqu
 - **D5** (Guy, 2026-12-29) — Un nom **douteux** garde la confirmation d'aujourd'hui, même pour un couple noté au bail dont la banque
   inverse les noms (« Muster Hans und Anna »). Remède au manuel : écrire la fiche comme la banque, ou donner le numéro de la facture.
 
-**Choix de rédaction, que Guy peut défaire** :
+**Choix de rédaction, que Guy peut défaire** (la règle complète est à l'AC-1, et nulle part ailleurs) :
 
 - **O1** — « Connu » : le nom du payeur correspond, ferme **ou** douteux (règle de la 116-6), à un contact de la société coché
   *Client*, **actif ou archivé**. Un ancien locataire archivé dont l'ordre permanent court encore est le cas le plus utile.
@@ -37,12 +37,11 @@ Dépend de : 116-2b, 116-3, 116-6 (toutes dans la branche d'intégration). Bloqu
   **au bail**, jamais parmi les clients absents.
 - **O3** — La règle vaut pour les loyers établis depuis un bail (`lease_kind = 'rent'`), non pour un décompte de charges ni une
   facture ordinaire.
-- **O4** — D2 lève aussi le nom **douteux** du locataire (`doubtful_name`) si une personne du bail est reconnue avec
-  certitude (note `1.0`) et qu'aucun client absent ne l'emporte (AC-1 a) : c'est la même question d'identité.
+- **O4** — D2 lève aussi le nom **douteux** du locataire (`doubtful_name`) quand le verdict de l'AC-1 est « au bail » : c'est la même
+  question d'identité.
 - **O5** — « Reconnue », pour une personne du bail, veut dire avec certitude (note `1.0`), comme pour le locataire.
-- **O6** — À autant de mots communs avec le payeur, le bail l'emporte si son nom y est **en entier**, ou si le client
-  absent n'est que douteux ; Kesh demande si le client absent est reconnu (note `1.0`) et que le nom du bail n'y est pas en entier. « Muller »
-  seul désigne aussi bien « Muller Sàrl », au bail, que « Muller SA », absente (application de D4).
+- **O6** — À égalité de mots communs, l'AC-1 a) départage, et le doute fait demander : « Muller » seul désigne aussi bien
+  « Muller Sàrl », au bail, que « Muller SA », absente (application de D4).
 
 ## Story
 
@@ -108,7 +107,7 @@ afin de ne pas solder la dette de l'un avec l'argent de l'autre.
    cette raison dit « Ce paiement règle bien ce loyer » ; les autres raisons gardent *C'est bien ce client*. *Accepter* reste
    grisé jusqu'à la réponse ; *Choisir une autre facture* reste offert s'il y a plusieurs factures client. Mécanisme de la
    116-6, sans changement.
-7. **AC-7 — API** : chaque proposition porte `payerCustomerName`, le nom du client nommé, reconnu ou ressemblant, quand `review` vaut
+7. **AC-7 — API** : chaque proposition porte `payerCustomerName`, le nom du client nommé (AC-1), quand `review` vaut
    `rent_other_customer`, `null` sinon. Champ additif.
 
 ### Déroulés
@@ -116,9 +115,9 @@ afin de ne pas solder la dette de l'un avec l'argent de l'autre.
 | Cas (loyer de Duval, 1500 francs, dû depuis dix jours) | Résultat |
 |---|---|
 | Rossi, client, paie 1500 ; son propre loyer n'est pas validé | confirmation |
-| Conjoint, garant, occupant ou cotitulaire noté dans le bail et reconnu, client ou non ; aucun client absent ne l'emporte | aucun geste |
+| Conjoint, garant, occupant ou cotitulaire noté dans le bail, client ou non ; verdict « au bail » | aucun geste |
 | Le même, et le loyer est échu depuis plus de 30 jours | aucun geste (une confirmation aujourd'hui) |
-| Le même, au nom seulement **douteux** | comme aujourd'hui : `doubtful_name` si le locataire est douteux aussi (le couple) ; sinon aucun geste, ou `old_rent_unknown_payer` au-delà de 30 jours. Un client absent qui ressemble au payeur : confirmation |
+| Le même, au nom seulement **douteux** | pas de dispense (AC-1, b à d) |
 | « Muller » est locataire ; « Muller Sàrl », que Kesh ne connaît pas, paie | aucun geste (inchangé) |
 | Un client absent a exactement le nom du locataire, que la banque écrit en entier | aucun geste : cas rare, écrit au manuel |
 | Le locataire est « Anna Rossi », sa conjointe notée au bail « Joanna Rossi » paie | aucun geste (nom douteux aujourd'hui) |
@@ -181,7 +180,7 @@ afin de ne pas solder la dette de l'un avec l'argent de l'autre.
 | `frontend/src/lib/features/reconciliation/ReconciliationProposals.svelte:816`, `:1645-1659` | la phrase, le libellé de la case |
 | `crates/kesh-i18n/locales/*/messages.ftl` | deux clés, à la suite de `reconciliation-review-old-rent` |
 | `frontend/src/lib/shared/i18n-keys.test.ts` | `sitesTotal`, recompté par la garde |
-| `docs/api-external.md:2206-2213`, `:3285` | la raison neuve et `payerCustomerName` (client reconnu **ou** ressemblant) ; après « Une seule raison est rendue », l'ordre **entre les trois confirmations** (AC-3) ; les **définitions** de `doubtful_name` et de `old_rent_unknown_payer`, que lève une personne du bail reconnue, sauf si un client absent l'emporte : la raison est alors `rent_other_customer` (`contactScore` de `0.5` avec `review` à `null`). `:3285` : seul « ni aucun rapprochement » change ; factures et rappels ne lisent toujours pas ces personnes |
+| `docs/api-external.md:2206-2213`, `:3285` | la raison neuve, en une phrase : « le nom du payeur désigne plutôt un client étranger au bail ; la règle exacte est au manuel » ; `payerCustomerName`, le client que cette raison nomme ; après « Une seule raison est rendue », l'ordre **entre les trois confirmations** (AC-3) ; aux définitions de `doubtful_name` et de `old_rent_unknown_payer` : « ne se pose pas quand Kesh attribue le paiement à une personne du bail ou à un autre client », d'où un `contactScore` de `0.5` avec `review` à `null`. `:3285` : seul « ni aucun rapprochement » change ; factures et rappels ne lisent toujours pas ces personnes |
 
 **Modules touchés** : cinq (`kesh-db`, `kesh-reconciliation`, `kesh-api`, `kesh-i18n`,
 `frontend/…/reconciliation`). La borne du splitting n'est pas dépassée.
@@ -269,50 +268,48 @@ cliente « Ann » devant le payeur « Susanna Weber ».
 
 `docs/manual/fr/chapitres/utilisateur/reconciliation-bancaire.tex` :
 
-- § *Un loyer, et plusieurs factures possibles* (après `R3329`, `:144`) — la règle, écrite **une fois**, pour un loyer payé **au
-  montant exact** :
-  - un paiement qui ressemble à un contact coché *Client*, archivé compris, qui **ne figure pas dans le bail**, se confirme, sauf si le
-    bail l'emporte (points suivants) ou si le paiement porte la référence QR ou le numéro complet de la facture (`R2070`) : la ligne
-    nomme le payeur, ce client et le locataire, et vous cochez *Ce paiement règle bien ce loyer* ;
-  - une personne notée dans *Personnes du bail*, quel que soit son rôle et même cliente, ne demande pas de confirmation à cause du
-    payeur, si son nom est **reconnu** (`sec:nom-du-payeur`) et si aucun client absent du bail ne convient mieux ; un nom douteux ne
-    suffit pas ;
-  - si quelqu'un au bail est reconnu et qu'un client absent convient aussi, même seulement ressemblant, celui qui a le plus de mots
-    communs avec le payeur l'emporte : « Muller Sàrl, Lausanne » désigne votre cliente « Muller Sàrl », non le locataire « Muller ».
-    À égalité, Kesh demande si le client absent est **reconnu** et que le nom noté au bail n'est pas en entier dans celui du payeur,
-    quels que soient l'ordre et les accents ; sinon, il ne demande rien ;
-  - si personne du bail n'est reconnu et que le nom du locataire n'est pas douteux, un nom de client seulement ressemblant suffit à
-    faire demander ;
-  - si personne du bail n'est reconnu et que le nom du locataire est douteux, la ligne se confirme comme d'habitude, même si un autre
-    client est reconnu ;
-  - la règle ne vaut ni pour un décompte de charges ni pour une facture ordinaire ;
-  - la fiche du bail au nom de « Hans und Anna Muster » et une fiche client « Anna Muster » : le paiement d'Anna se confirme. Notez-la
-    dans le bail ;
-  - deux clients qui ont exactement le même nom, l'un au bail, l'autre non : Kesh ne les distingue pas et ne demande rien, si la
-    banque écrit ce nom en entier ;
-  - un payeur qui n'est ni client, ni noté dans le bail, est inconnu ;
-  - entre des loyers égaux de baux différents, que ni numéro ni nom de locataire ne départage, Kesh fait choisir, même si une
-    personne du bail paie.
-- `R3329` (`:144`) — « rien ne dit qui paie » : une personne du bail reconnue le dit, comme le locataire ; si un client absent
-  l'emporte, la ligne porte la question neuve, non celle du vieux loyer.
+- § *Un loyer, et plusieurs factures possibles* (après `R3329`, `:144`) — la règle, écrite **une fois** ; tout le reste du manuel y
+  renvoie. Texte à reprendre :
+  - Quand un paiement au montant exact d'un loyer ne porte ni la référence QR ni le numéro complet de la facture, Kesh compare le nom
+    du payeur à ceux du **bail** (le locataire et les *Personnes du bail*, quel que soit leur rôle) et à ceux de vos **autres clients**
+    (case *Client* cochée, archivés compris). « Reconnu » et « douteux » : `sec:nom-du-payeur`.
+  - **Quelqu'un au bail est reconnu** : Kesh ne demande rien, sauf si un autre client, reconnu ou douteux, désigne mieux le payeur. En
+    cas d'hésitation entre les deux :
+    - celui dont le nom a le plus de mots communs avec le payeur l'emporte : « Muller Sàrl, Lausanne » désigne votre cliente « Muller
+      Sàrl », non le locataire « Muller » ;
+    - à égalité, Kesh vous demande si l'autre client est reconnu et que le nom au bail n'est pas en entier dans celui du payeur, quels
+      que soient l'ordre et les accents : « Muller » seul peut être « Muller Sàrl », au bail, ou « Muller SA » ;
+    - à égalité dans les autres cas, le bail l'emporte. Ainsi, Kesh ne distingue pas deux fiches de même nom, si la banque écrit
+      ce nom en entier.
+  - **Personne au bail n'est reconnu, et le nom du locataire est douteux** : vous cochez *C'est bien ce client*, comme d'habitude.
+  - **Personne au bail n'est reconnu, et le nom du locataire ne compte pas** : Kesh vous demande si un autre client est reconnu ou
+    douteux ; sinon, le payeur est inconnu.
+  - Quand Kesh hésite avec un autre client, la ligne nomme le payeur, ce client et le locataire ; cochez *Ce paiement règle bien ce
+    loyer*, ou prenez une autre facture.
+  - La règle ne vaut ni pour un décompte de charges ni pour une facture ordinaire.
+  - Exemple du couple : bail au nom de « Hans und Anna Muster », et une fiche client « Anna Muster ». Le paiement d'Anna se confirme.
+    Notez-la dans le bail.
+  - Entre des loyers égaux de baux différents, que ni numéro ni nom de locataire ne départage, Kesh fait choisir, même si une personne
+    du bail paie.
+- `R3329` (`:144`) — « rien ne dit qui paie » : renvoyer à la règle, le payeur pouvant aussi être une personne du bail ou un autre
+  client.
 - `R3331` (`:148`), l'exemple — le nouveau locataire dont aucune facture n'est validée n'est pas encore client pour Kesh, sauf si la
   case est cochée : il reste un payeur inconnu. Raison de plus de valider d'abord les loyers du mois.
 - § *Une ligne qui attend votre réponse* — son introduction (`:191`) annonce deux causes : ajouter la troisième, avec un renvoi à la
-  règle ; `R2068` (`:194`) porte l'exception de la personne du bail reconnue (avec un renvoi à la règle), et l'exemple du couple : « Muster Hans und Anna » reste
+  règle ; `R2068` (`:194`) renvoie à la règle pour les personnes du bail, et porte l'exemple du couple : « Muster Hans und Anna » reste
   douteux pour « Hans Muster », même si « Anna Muster » est notée au bail.
 - `R2073` (`:204`) — la confirmation revient à chaque paiement. Pour un nom douteux, écrivez la fiche du locataire comme la banque, ou
   demandez le numéro de la facture. Si le payeur vit dans le logement ou répond du loyer, notez-le dans
   le bail ; sinon, demandez-lui le numéro de la facture dans la communication.
 
 Ailleurs : `factures-recurrentes.tex`, § *Noter les personnes du bail*, `R2191` (`:312`), devenue fausse : Kesh compare aussi le
-payeur à ces personnes, et une personne reconnue évite en général la confirmation (renvoi à la règle), mais il ne leur attribue pas le loyer ;
+payeur à ces personnes, pour savoir s'il faut vous demander une confirmation (renvoi à la règle) ; le loyer reste dû par le locataire ;
 `mise-a-jour-de-kesh.tex:511`, la liste des cas à confirmer. Marqueurs `R` neufs à la suite du dernier employé.
 
 ## Notes de version
 
-- Un loyer au montant exact dont le payeur ressemble à un client qui ne figure pas dans le bail se confirme avant d'être accepté.
-  Une personne notée dans le bail (cotitulaire, conjoint, garant, occupant) et reconnue ne demande pas de confirmation à cause du
-  payeur, même pour un loyer échu depuis plus de 30 jours, sauf si le nom d'un autre client convient mieux.
+- Loyers : quand un paiement au montant exact ne cite pas la facture et que le nom du payeur désigne plutôt un client étranger au bail,
+  Kesh demande une confirmation. Il tient compte des personnes notées dans le bail. La règle exacte est au manuel.
 - API : une raison de plus dans `review`, `rent_other_customer`, et le champ `payerCustomerName`.
 
 ## Recette visuelle
@@ -400,3 +397,7 @@ Aucune. La question du conjoint, du garant et de l'occupant est tranchée par D2
   (O2, O4, AC-6, AC-7, déroulé du conjoint, guide de l'API, `R3329`, `R2191`, notes de version, tableau de l'epic). L1 : la borne des
   découpes ne vaut que pour le verdict. **Tendance** (CRITICAL/HIGH/MEDIUM/LOW) : 0/0/5/7, 0/0/2/7, 0/1/1/5, 0/0/1/1. Passe 5
   ciblée à faire.
+- 2026-12-29 — **Validation, passe 5** (Sonnet, ciblée) : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 3 LOW ; règle, table et tests confirmés. Les
+  passes 4 et 5 recyclaient sur les redites de la règle : l'AC-1 en est désormais la seule formulation complète, le manuel la version
+  lisible, écrite une fois, et tous les autres sites disent une phrase générale avec un renvoi. **Tendance**
+  (CRITICAL/HIGH/MEDIUM/LOW) : 0/0/5/7, 0/0/2/7, 0/1/1/5, 0/0/1/1, 0/0/1/3. Passe 6 ciblée à faire.
