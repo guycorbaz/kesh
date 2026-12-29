@@ -1,6 +1,6 @@
 # Story 120-4a : factures fournisseurs et textes coupés en silence (lot de 6 bugs simples)
 
-Status: in-progress
+Status: review
 
 *Fiche rédigée le 2026-12-28 (Opus 5.6), équivalent de `bmad-create-story` sans interaction, code lu à `35b3704f0` (branche `epic/120-bugs`). Fichier d'epic : `_bmad-output/planning-artifacts/epic-120-bugs-vague-2.md`. Rien n'a été compilé ni exécuté à la rédaction : aucun test n'a été vu rouge. Release visée : v0.32.0 (provisoire). Frontend seulement : ni Rust, ni migration, ni changement d'API, ni calcul de TVA.*
 
@@ -181,8 +181,8 @@ Clés neuves :
 - [x] T1 — § 1, puis § 2 (deux commits).
 - [x] T2 — § 3, § 4, § 5 (un commit chacun).
 - [x] T3 — § 6 (un commit).
-- [ ] T4 — Catalogues : cinq clés neuves, quatre langues. Recompter `sitesTotal` de `i18n-keys.test.ts` **depuis la garde**, jamais à la main. `notice-inventory.test.ts` ne bouge pas : l'encadré du § 2 n'est pas un `Notice`.
-- [ ] T5 — `i18n-libelle-en-dur.test.ts` : si le relevé bouge, nommer la déclaration avant de changer le nombre.
+- [x] T4 — Catalogues : cinq clés neuves, quatre langues. Recompter `sitesTotal` de `i18n-keys.test.ts` **depuis la garde**, jamais à la main. `notice-inventory.test.ts` ne bouge pas : l'encadré du § 2 n'est pas un `Notice`.
+- [x] T5 — `i18n-libelle-en-dur.test.ts` : si le relevé bouge, nommer la déclaration avant de changer le nombre.
 - [x] T6 — Manuel : phrases des § 2, 3, 5, 6. Relire les renvois avec `textes_coherents.rs`.
 - [ ] T7 — Recette visuelle, sur données de démonstration : encadré du § 2 ; tableau des lignes à 1280 px, avec et sans colonne *Code TVA* ; liste des taux ; les cinq messages du § 6.
 - [ ] T8 — Gate frontend, `cargo test -p kesh-i18n` et `textes_coherents` (les catalogues sont dans un crate), puis E2E complet au dernier commit de code.
@@ -215,11 +215,20 @@ Claude Sonnet 5.6, mode « écrire d'abord ».
 
 ### Debug Log References
 
+Deux passages au serveur d'exécution (28 et 29.12), après un premier tour des commits de test et de correctif.
+
+- **Rouges puis verts**, par issue : #1018 (première variante) 5 rouges sur 60 puis 60 verts, et 2 sur 68 puis 68 (revue P1) ; #1019 6 sur 66 puis 66 ; #1649 2 sur 7 puis 7 ; #1214 4 sur 110 puis 110 ; #1765 2 sur 111 puis 111 ; #1340 7 sur 211 puis 211.
+- **Variante retenue de #1018** (`30ff4bfac`, test avant la garde) : 5 rouges sur 65.
+- **Frontend entier à `80444addb`** : `check` 0 erreur, 32 avertissements dans 6 fichiers ; `lint-i18n-ownership` vert ; build vert ; Vitest 695 fichiers, 12619 tests, **3 rouges** (`CLES_RELEVEES` de `i18n-un-repli-par-cle.test.ts` et deux tests « Dévalider refusé, puis … » de `supplier-invoice-draft-page.test.ts`), corrigés à la réunion de l'epic, non dans cette branche.
+- **E2E ciblés à `80444addb`** : 55 sur 55, dix specs (factures fournisseurs, clés d'API, articles, rappels, exercices).
+- **Mutations à `b60677d06`** (17 fichiers, 549 tests, les 2 rouges de base ci-dessus) : 23 jouées, **21 rougissent, 2 survivent**. Survivent : la condition « un refus était affiché » de l'avis `changed` retirée (aucun test ne change le statut sans refus affiché : **trou de test**) ; `oninput` de la description retiré (`formTouched` est déjà posé par la saisie du nom, ou par l'ouverture en édition).
+
 ### Completion Notes List
 
-- Code, tests, catalogues des quatre langues et manuel écrits ; **rien n'a été compilé, installé ni exécuté**. Aucun rouge ni vert n'a été vu. Pour chaque issue, un commit de test puis un commit de correctif.
-- Restent : rouges et verts, mutations, `sitesTotal` et le relevé des libellés en dur (T4, T5), recette visuelle (T7), contrôles et E2E ciblés (T8 ; l'E2E complet vient après la revue).
+- Restent : **gate complet et E2E sur la tête finale de la 0.32.0** ; la recette visuelle (T7, aucune capture prise) ; `cargo test -p kesh-i18n` et `textes_coherents` (T8), non joués sur cette branche ; le test qui manque à la condition du refus affiché (#1019).
+- `sitesTotal` (6694) et le relevé des libellés en dur : leurs gardes sont vertes dans le Vitest entier.
 - Écart : le test « second clic après une relecture en échec » (revue P2 de la 34-8, trois cas) attend désormais l'encadré `changed` au lieu d'aucun encadré, conséquence du § 2.
+- Écart : #1018, la règle de la fiche validée (rang des réponses) est remplacée par un seul geste à la fois (revues P1 et P2).
 - Écart : § 4, `onAmountInput` garde sa signature ; le formulaire passe le `_uid` par la fermeture.
 
 ### File List
@@ -246,3 +255,4 @@ Claude Sonnet 5.6, mode « écrire d'abord ».
 | 2026-12-28 | Sonnet 5.6 | Revue de code, passe 1 : 0/0/1 MEDIUM/3 LOW, tous remédiés, sans compilation. M1 remplace la règle du § 1 (compteur `ordre`) : rang au départ de chaque geste et relecture, une réponse n'est jetée que si une de rang supérieur est appliquée, un « rechargez » reste ; tests des séquences A et B. L1 (nom du compte à la ligne), L2 et L3 (manuel). `sitesTotal` 6694 recompté par lecture ; `listFiscalYears` simulé dans deux tests. |
 | 2026-12-28 | Sonnet 5.6 | Revue de code, passe 2 (ciblée) : 0/0/2 MEDIUM/1 LOW. M1 et M2 naissaient du correctif de la passe 1 (recyclage) : variante simple, les compteurs de rang sont retirés au profit d'un seul geste à la fois (§ 1 et AC-1 réécrits, angle mort retiré) ; L1 (phrase du manuel). Sans compilation. |
 | 2026-12-28 | Sonnet 5.6 | Revue de code, passe 3 (ciblée, Opus 5.6) : 0/0/0/4, M1 et M2 fermés. L1 (aspect désactivé de quatre boutons), L2 (angle mort : corps de réponse non borné ; le renouvellement de session l'est par la 120-5b), L3 (le sélecteur teste la garde avant sa confirmation, avec test), L4 (manuel). Sans compilation. |
+| 2026-12-29 | Sonnet 5.6 | Revue de code, passe 4 (ciblée, Haiku 5.5) : 0/0/0/1. L-N1 (le renouvellement de session sans délai) : borné par la 120-5b, réunie dans l'epic ; rien écrit. Résultats du serveur consignés ; 21 mutations sur 23 rougissent. Story à `review`. |
