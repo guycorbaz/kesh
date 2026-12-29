@@ -2075,7 +2075,9 @@ const ATTENDU = {
 	// 6684 + (6234 − 5838) = **7080**, vérifié par la garde ; avec la 80-7, **7083**.
 	// Lot de corrections de l'Epic 115 : + 3, comme sur la branche de la 0.32.0 (6684 → 6687) ; **7086**, vérifié par la garde.
 	// Story 116-1 (#223) : **7086 → 7088** — la phrase et l'erreur d'un loyer réglé d'avance (`SettleInvoiceDialog.svelte`), relevé par la garde.
-	sitesTotal: 7088,
+	// Story 116-2a (#223) : **7088 → 7102** — la question d'un loyer payé en moins (`RentRestQuestion.svelte`, 6), son panneau
+	// (`RentRestPanel.svelte`, 2), la fenêtre (3), la liste (2) et la phrase du reste (`proposal-gap.ts`, 1), relevé par la garde.
+	sitesTotal: 7102,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée

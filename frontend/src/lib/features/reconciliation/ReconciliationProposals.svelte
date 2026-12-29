@@ -80,6 +80,11 @@
   le client d'un nom douteux, ou choisir la facture dans un panneau (`InvoiceChoicePanel`). `proposals`
   porte la facture choisie en tête (`withChoice`) ; ce que la ligne attend, écart compris, vient du
   seul `awaitingGesture`. Une ligne qui attend un choix ne montre ni facture, ni score, ni écart.
+
+  Story 116-2a (#223, AC-6 à AC-10) — un loyer payé en moins : la page lit les réglages de facturation
+  avec la liste (`rentSettings`, seulement si une ligne en propose un). Jusqu'au seuil, la ligne garde
+  la marque et *Traiter l'écart*, qui ouvre `RentRestPanel` (garder le reste dû, ou l'abandonner) ;
+  au-delà, elle dit le reste qui demeurera dû, sans marque, et *Accepter* est actif.
 -->
 <script lang="ts">
 	import { tick } from 'svelte';
@@ -114,6 +119,7 @@
 	import AlreadyBookedConfirmDialog from './AlreadyBookedConfirmDialog.svelte';
 	import GapTreatmentPanel from './GapTreatmentPanel.svelte';
 	import InvoiceChoicePanel from './InvoiceChoicePanel.svelte';
+	import RentRestPanel from './RentRestPanel.svelte';
 	import {
 		answerFor,
 		awaitingGesture,
@@ -127,18 +133,31 @@
 	} from './row-review';
 	import { TriangleAlert } from '@lucide/svelte';
 	import { StatusBadge } from '$lib/components/ui/status-badge';
-	import { amountChangedText, formatUnits, reasonWithoutFinalPeriod } from './group-settlement';
+	import {
+		amountChangedText,
+		formatUnits,
+		isRent,
+		loadDifferenceAccountContext,
+		reasonWithoutFinalPeriod,
+	} from './group-settlement';
 	import {
 		acceptItemOf,
+		carryTreatments,
 		gapNoticeText,
+		gapToTreat,
+		isUnderpaidRentRow,
 		proposalGap,
+		rentPartialText,
+		rentRest,
 		settleLossesAfterBatch,
+		standingTreatments,
 		treatedText,
 		treatmentKey,
 		treatmentOf,
 		type GapTreatmentChoice,
 		type LossFailure,
 		type LossLine,
+		type RentSettings,
 	} from './proposal-gap';
 	import {
 		alreadyBookedWarning,
@@ -268,6 +287,27 @@
 	let treatments = $state<Map<string, GapTreatmentChoice>>(new Map());
 	let openPanel = $state<{ tx: number; kind: 'gap' | 'choice' } | null>(null);
 	let lossFailures = $state<LossFailure[]>([]);
+	// Story 116-2a (AC-8) — les réglages de facturation pour un loyer payé en moins : `undefined` tant
+	// qu'ils ne sont pas lus (une ligne de loyer attend, *Accepter* aussi), `null` s'ils sont illisibles.
+	let rentSettings = $state<RentSettings>(undefined);
+	/** Ce que l'écran a retenu, et ce qu'il a lu : l'état que lit `awaitingGesture`. */
+	const gestureState = $derived({ answers, treatments, settings: rentSettings });
+
+	/**
+	 * Story 116-2a (AC-8) — lit les réglages si une ligne propose un loyer payé en moins, sous toutes ses
+	 * factures (un choix peut en mettre une autre en tête). Relus à chaque chargement ; les réponses
+	 * qu'un seuil ou un compte changé n'admet plus tombent, et la ligne le dit.
+	 */
+	async function readRentSettings(rows: ReconciliationProposal[], myGen: number): Promise<void> {
+		rentSettings = undefined;
+		if (!rows.some((p) => p.candidates.some((c) => isUnderpaidRentRow({ ...p, candidates: [c] })))) return;
+		const settings = await loadDifferenceAccountContext();
+		if (myGen !== loadGen) return;
+		rentSettings = settings;
+		const standing = standingTreatments(proposals, treatments, settings);
+		treatments = standing.treatments;
+		lostAnswers = new Set([...lostAnswers, ...standing.lost]);
+	}
 
 	/** Relève, avant l'envoi d'un lot, les transactions qui le composent. */
 	function snapshotSelected(): void {
@@ -364,20 +404,23 @@
 				lastSuccessCount += settled;
 				return; // stale response, drop
 			}
+			const before = proposals;
 			served = r.proposals;
 			// Story 116-6 (AC-8) — les réponses d'abord : les écarts traités se lisent ensuite sur la
 			// facture choisie. Lu après le premier `await` : aucune dépendance de l'`$effect`.
 			const carried = carryAnswers(r.proposals, answers, lostAnswers);
 			answers = carried.answers;
-			lostAnswers = carried.lost;
 			hasMore = r.hasMore;
 			selected = new Set();
 			vatChoices.clear();
 			// Story 101-9c (AC5) — un traitement ne survit qu'à sa candidate inchangée (clé) ; le
 			// panneau se referme. Lu après le premier `await` : aucune dépendance de l'`$effect`.
-			const keys = new Set(displayedProposals(r.proposals, carried.answers).map(treatmentKey));
-			treatments = new Map([...treatments].filter(([k]) => keys.has(k)));
+			// Story 116-2a (AC-8) : la réponse tombée d'un loyer se dit.
+			const kept = carryTreatments(before, displayedProposals(r.proposals, carried.answers), treatments);
+			treatments = kept.treatments;
+			lostAnswers = new Set([...carried.lost, ...kept.lost]);
 			openPanel = null;
+			void readRentSettings(r.proposals, myGen);
 			lastSuccessCount += settled;
 		} catch (e) {
 			if (myGen !== loadGen) {
@@ -752,15 +795,28 @@
 	 */
 	const selectionAwaiting = $derived(
 		proposals.flatMap((p) => {
-			const gesture = selected.has(p.bankTransactionId) ? awaitingGesture(p, { answers, treatments }) : null;
-			return gesture === null ? [] : [{ tx: p.bankTransactionId, gesture }];
+			const gesture = selected.has(p.bankTransactionId) ? awaitingGesture(p, gestureState) : null;
+			return gesture === null ? [] : [{ tx: p.bankTransactionId, gesture, rest: rentRest(p, rentSettings) }];
 		}),
 	);
-	/** Story 101-9c (#2050, AC4, Q-k) — combien de lignes cochées attendent le traitement d'un écart. */
-	const selectionUntreatedGaps = $derived(selectionAwaiting.filter((a) => a.gesture === 'gap').length);
+	/**
+	 * Story 101-9c (#2050, AC4, Q-k) — combien de lignes cochées attendent le traitement d'un écart.
+	 * Une ligne qui n'attend que la lecture des réglages (Story 116-2a) n'a encore rien à traiter.
+	 */
+	const selectionUntreatedGaps = $derived(
+		selectionAwaiting.filter((a) => a.gesture === 'gap' && a.rest !== 'pending').length,
+	);
+	const GAP_BLOCKED_ID = 'reconciliation-gap-accept-blocked';
 	/** Les lignes cochées qui attendent un choix ou une confirmation. */
 	const selectionReviews = $derived(selectionAwaiting.filter((a) => a.gesture !== 'gap'));
 	const REVIEW_MISSING_ID = 'reconciliation-review-missing';
+	/** Ce qui décrit *Accepter* grisé : les réponses qui manquent, puis (Story 116-2a) les loyers à traiter. */
+	const acceptDescribedBy = $derived(
+		[
+			...(selectionReviews.length > 0 ? [REVIEW_MISSING_ID, ...selectionReviews.map((a) => reviewReasonId(a.tx))] : []),
+			...(selectionAwaiting.some((a) => a.gesture === 'gap' && a.rest === 'ask') ? [GAP_BLOCKED_ID] : []),
+		].join(' ') || undefined,
+	);
 
 	/** La phrase d'une ligne en attente d'un choix ou d'une confirmation, que désignent ses contrôles. */
 	function reviewReasonId(tx: number): string {
@@ -818,6 +874,19 @@
 
 	const rowId = (tx: number) => `reconciliation-row-${tx}`;
 	const choiceButtonId = (tx: number) => `reconciliation-review-open-${tx}`;
+	/** *Traiter l'écart* ou *Modifier* d'une ligne : un seul des deux est à l'écran. */
+	const gapButtonId = (tx: number) => `reconciliation-gap-open-${tx}`;
+
+	/** Story 116-2a (AC-6) — « Loyer du … au …, locataire » pour un loyer et sa période ; `null` sinon. */
+	function rentLabel(p: ReconciliationProposal): string | null {
+		const c = p.candidates[0];
+		if (!c || !isRent(c.leaseKind) || !c.leasePeriodStart || !c.leasePeriodEnd) return null;
+		return i18nMsg('reconciliation-rent-of', 'Loyer du { $start } au { $end }, { $tenant }', {
+			start: formatSwissDate(c.leasePeriodStart),
+			end: formatSwissDate(c.leasePeriodEnd),
+			tenant: clientLabel(p, c),
+		});
+	}
 
 	/** Ferme le panneau de choix, puis place le focus : le bouton d'ouverture, ou la ligne traitée. */
 	async function closeChoice(focusId: string): Promise<void> {
@@ -840,6 +909,13 @@
 		next.set(key, choice);
 		treatments = next;
 		openPanel = null;
+		forgetLost(p.bankTransactionId);
+	}
+
+	/** Story 116-2a (AC-8) — la réponse d'un loyer : même rangement, et le focus revient à la ligne. */
+	function answerRest(p: ReconciliationProposal, choice: GapTreatmentChoice): void {
+		confirmTreatment(p, choice);
+		void closeChoice(rowId(p.bankTransactionId));
 	}
 
 	function toggle(txId: number) {
@@ -849,7 +925,10 @@
 		selected = next;
 		// Story 116-6 (AC-8) — une réponse tombée sur une ligne qui n'en demande plus : cocher la ligne
 		// est le geste qui lève la phrase.
-		if (next.has(txId) && !served.find((p) => p.bankTransactionId === txId)?.review) forgetLost(txId);
+		// Story 116-2a : un loyer dont Kesh redemande que faire du reste attend sa réponse, non la case.
+		const p = proposals.find((x) => x.bankTransactionId === txId);
+		const asked = p !== undefined && rentRest(p, rentSettings) === 'ask' && !treatmentOf(p, treatments, rentSettings);
+		if (next.has(txId) && !p?.review && !asked) forgetLost(txId);
 	}
 
 	async function onAccept() {
@@ -872,10 +951,10 @@
 				if (!p || p.candidates.length === 0) {
 					throw new Error(`No candidate for txId=${txId}`);
 				}
-				if (awaitingGesture(p, { answers, treatments }) !== null) {
+				if (awaitingGesture(p, gestureState) !== null) {
 					throw new Error(`Awaited gesture for txId=${txId}`);
 				}
-				const t = treatmentOf(p, treatments);
+				const t = treatmentOf(p, treatments, rentSettings);
 				// Story 82-5b (AC-3) — pour une règle, ce qui a été montré : le code, ou `null`, passé
 				// par `ruleExtras` (fusion de l'Epic 101 dans release/2026-12-18) ; tva4b-6 (AC-3) : le
 				// paiement d'une dette de TVA est construit par `acceptItemOf`.
@@ -995,6 +1074,18 @@
 	</button>
 {/snippet}
 
+<!-- Story 116-2a (#223, AC-3) — tous les loyers ouverts n'ont pas pu être comparés : la ligne le dit. -->
+{#snippet rentsTruncated(p: ReconciliationProposal)}
+	{#if p.rentsTruncated}
+		<p class="mt-1 text-xs text-text-muted" data-testid="proposal-rents-truncated">
+			{i18nMsg(
+				'reconciliation-rents-truncated',
+				'Trop de loyers sont ouverts pour les comparer tous à ce paiement. Cherchez le loyer par « Régler des factures… ».',
+			)}
+		</p>
+	{/if}
+{/snippet}
+
 {#snippet lostNotice(tx: number)}
 	{#if lostAnswers.has(tx)}
 		<p id={reviewLostId(tx)} class="mt-1 rounded border border-warning bg-warning-soft px-2 py-1 text-xs" data-testid="proposal-review-lost">
@@ -1049,9 +1140,7 @@
 				type="button"
 				class="rounded bg-primary px-4 py-2 text-white disabled:opacity-50"
 				disabled={busy || selected.size === 0 || selectionHasUnmatched || selectionAwaiting.length > 0}
-				aria-describedby={selectionReviews.length > 0
-					? [REVIEW_MISSING_ID, ...selectionReviews.map((a) => reviewReasonId(a.tx))].join(' ')
-					: undefined}
+				aria-describedby={acceptDescribedBy}
 				onclick={requestAccept}
 				data-testid="reconciliation-accept-btn"
 			>
@@ -1086,9 +1175,9 @@
 					</p>
 				{/if}
 				<!-- Story 101-9c (#2050, AC4, Q-k) — une ligne cochée marquée et non traitée retient
-				     *Accepter* ; la phrase dit combien, sans `aria-describedby` (comme sa sœur). -->
+				     *Accepter* ; la phrase dit combien. Le bouton la désigne pour un loyer (116-2a). -->
 				{#if selectionUntreatedGaps > 0}
-					<p class="text-sm text-text-muted" data-testid="reconciliation-gap-accept-blocked">
+					<p id={GAP_BLOCKED_ID} class="text-sm text-text-muted" data-testid="reconciliation-gap-accept-blocked">
 						<!-- Deux clés plates : le dictionnaire servi au frontend résout sans
 						     arguments, un sélecteur Fluent y tomberait toujours sur `other`. -->
 						{selectionUntreatedGaps === 1
@@ -1150,10 +1239,12 @@
 					     comptabilisée : les gestes d'écriture sont désactivés (le serveur les refuserait). -->
 					{@const postedNotice = postedByProviderNotice(p)}
 					<!-- Story 101-9c (#2050) — la marque d'une ligne à écart et son traitement retenu. -->
-					{@const gapMark = proposalGap(p)}
-					{@const gapTreatment = treatmentOf(p, treatments)}
+					<!-- Story 116-2a (#223) — le sort du reste d'un loyer payé en moins ; rien avant ses réglages. -->
+					{@const rest = rentRest(p, rentSettings)}
+					{@const gapMark = rest === 'pending' ? null : gapToTreat(p, rentSettings)}
+					{@const gapTreatment = treatmentOf(p, treatments, rentSettings)}
 					<!-- Story 116-6 (#223) — ce que la ligne attend, et la réponse qu'elle a déjà. -->
-					{@const awaited = awaitingGesture(p, { answers, treatments })}
+					{@const awaited = awaitingGesture(p, gestureState)}
 					{@const answer = currentAnswer(p, answers)}
 					{@const choicePanelOpen = openPanel?.tx === p.bankTransactionId && openPanel.kind === 'choice'}
 					<!-- `tabindex="-1"` : après un choix, le focus va à la ligne traitée (AC-7). -->
@@ -1225,6 +1316,7 @@
 							<td colspan="2" class="pr-4 text-text-muted">
 								{i18nMsg('reconciliation-labels-no-candidate', 'Aucune correspondance')}
 								{@render lostNotice(p.bankTransactionId)}
+								{@render rentsTruncated(p)}
 							</td>
 						{:else if awaited === 'choose'}
 							<!-- Story 116-6 (AC-7) — tant que le choix manque : la phrase et le bouton, rien d'autre. -->
@@ -1234,6 +1326,7 @@
 								{#if canWrite}
 									{@render openChoiceButton(p.bankTransactionId, 'proposal-review-choose', choicePanelOpen)}
 								{/if}
+								{@render rentsTruncated(p)}
 							</td>
 						{:else}
 							<td class="pr-4">
@@ -1399,8 +1492,8 @@
 								{:else}
 									<span data-testid="candidate-top-1" data-candidate-type="invoice" data-invoice-id={p.candidates[0].invoiceId}>
 										<!-- Story 116-6 — le nom du client, comme pour une facture fournisseur : à
-										     vérifier avant d'accepter. -->
-										{#if p.candidates[0].contactName}{`${clientLabel(p, p.candidates[0])} — `}{/if}{p.candidates[0].invoiceNumber ?? `#${p.candidates[0].invoiceId}`}
+										     vérifier avant d'accepter. Story 116-2a — un loyer dit aussi sa période. -->
+										{#if rentLabel(p)}{`${rentLabel(p)} — `}{:else if p.candidates[0].contactName}{`${clientLabel(p, p.candidates[0])} — `}{/if}{p.candidates[0].invoiceNumber ?? `#${p.candidates[0].invoiceId}`}
 										({formatAmountString(p.candidates[0].invoiceAmount ?? '')}{#if p.candidates[0].invoiceTotalTtc}
 											<span data-testid="candidate-top-1-amount-due-of"
 												>, {i18nMsg('reconciliation-labels-amount-due-of', 'reste dû sur { $total }', {
@@ -1431,15 +1524,24 @@
 									{@render openChoiceButton(p.bankTransactionId, 'proposal-review-other', choicePanelOpen)}
 								{/if}
 								{@render lostNotice(p.bankTransactionId)}
+								{@render rentsTruncated(p)}
+								<!-- Story 116-2a (#223, AC-6) — le reste d'un loyer demeure dû d'office : la ligne le
+								     dit, sans marque ni panneau. -->
+								{#if rest === 'partial'}
+									<p class="mt-1 text-xs" data-testid="proposal-rent-partial">
+										{rentPartialText(proposalGap(p))}
+									</p>
+								{/if}
 								<!-- Story 101-9c (#2050, AC3) — icône ET texte, jamais la couleur seule ; la
 								     mention sous la candidate ; traitée, la ligne dit son traitement. -->
 								{#if gapMark !== null}
 									{#if gapTreatment}
 										<p class="mt-1 text-xs">
-											<span data-testid="proposal-gap-treated">{treatedText(gapTreatment)}</span>
+											<span data-testid="proposal-gap-treated">{treatedText(gapTreatment, gapMark)}</span>
 											{#if canWrite}
 												<button
 													type="button"
+													id={gapButtonId(p.bankTransactionId)}
 													class="ml-1 text-primary underline disabled:opacity-50"
 													disabled={busy}
 													onclick={() => (openPanel = { tx: p.bankTransactionId, kind: 'gap' })}
@@ -1462,6 +1564,7 @@
 											{#if canWrite}
 												<button
 													type="button"
+													id={gapButtonId(p.bankTransactionId)}
 													class="ml-1 text-primary underline disabled:opacity-50"
 													disabled={busy}
 													onclick={() => (openPanel = { tx: p.bankTransactionId, kind: 'gap' })}
@@ -1566,7 +1669,7 @@
 										<span id={groupHintId(p)}>
 											{i18nMsg(
 												'reconciliation-group-button-hint',
-												'Une ou plusieurs factures, même si le relevé en diffère un peu (arrondi, frais, petit écart). Kesh propose le traitement de l’écart ; vous l’acceptez ou le modifiez.',
+												'Une ou plusieurs factures, même si le relevé en diffère un peu (arrondi, frais, petit écart). Kesh propose le traitement de l’écart ; vous l’acceptez ou le modifiez. Un loyer réglé seul et payé en moins peut rester dû pour la différence.',
 											)}
 										</span>
 									</Tooltip.Content>
@@ -1581,14 +1684,27 @@
 						<tr data-testid="gap-panel-row" data-tx-id={p.bankTransactionId}>
 							<td></td>
 							<td colspan="6" class="pb-2">
-								<GapTreatmentPanel
-									proposal={p}
-									{accounts}
-									{bankLedgerAccountId}
-									initial={gapTreatment ?? null}
-									onConfirm={(c) => confirmTreatment(p, c)}
-									onCancel={() => (openPanel = null)}
-								/>
+								{#if rest === 'ask'}
+									<!-- Story 116-2a (#223, AC-8) — la question d'un loyer payé en moins. -->
+									<RentRestPanel
+										proposal={p}
+										settings={rentSettings}
+										{accounts}
+										{bankLedgerAccountId}
+										initial={gapTreatment ?? null}
+										onConfirm={(c) => answerRest(p, c)}
+										onCancel={() => void closeChoice(gapButtonId(p.bankTransactionId))}
+									/>
+								{:else}
+									<GapTreatmentPanel
+										proposal={p}
+										{accounts}
+										{bankLedgerAccountId}
+										initial={gapTreatment ?? null}
+										onConfirm={(c) => confirmTreatment(p, c)}
+										onCancel={() => (openPanel = null)}
+									/>
+								{/if}
 							</td>
 						</tr>
 					{/if}

@@ -336,7 +336,7 @@ describe('GroupSettlementModal — ouverture et recherche (D2, AC2)', () => {
 		expect(r.getByTestId('group-imputed-empty')).toBeTruthy();
 		expect(r.queryAllByTestId('group-imputed-row')).toHaveLength(0);
 		expect(submit(r).disabled).toBe(true);
-		expect(texte(r, 'group-block-hint')).toBe('Ajoutez au moins deux factures, ou une seule si le relevé en diffère d’au moins un centime, dans la limite de l’écart admis.');
+		expect(texte(r, 'group-block-hint')).toBe('Ajoutez au moins deux factures, ou une seule si le relevé en diffère d’au moins un centime, dans la limite de l’écart admis. Un loyer seul, payé en moins, n’a pas cette limite.');
 	});
 
 	// Revue P1 (A M-1, E-M1) : sous deux factures, aucun écart annoncé, aucun sélecteur — le
@@ -351,7 +351,7 @@ describe('GroupSettlementModal — ouverture et recherche (D2, AC2)', () => {
 		expect(texte(r, 'group-gap')).toBe('—');
 		expect(r.queryByTestId('group-account-section')).toBeNull();
 		expect(r.queryByTestId('group-rounding')).toBeNull();
-		expect(texte(r, 'group-block-hint')).toBe('Ajoutez au moins deux factures, ou une seule si le relevé en diffère d’au moins un centime, dans la limite de l’écart admis.');
+		expect(texte(r, 'group-block-hint')).toBe('Ajoutez au moins deux factures, ou une seule si le relevé en diffère d’au moins un centime, dans la limite de l’écart admis. Un loyer seul, payé en moins, n’a pas cette limite.');
 	});
 
 	// Story 71-2b (#1020, D8, revue P1 L2/L5) : quand un montant d'une facture est illisible, la
@@ -450,7 +450,7 @@ describe('GroupSettlementModal — ouverture et recherche (D2, AC2)', () => {
 		mockSettings.mockReturnValue(new Promise(() => {}));
 		const { r } = monter();
 		await r.findByTestId('group-loading');
-		expect(texte(r, 'group-block-hint')).toBe('Ajoutez au moins deux factures, ou une seule si le relevé en diffère d’au moins un centime, dans la limite de l’écart admis.');
+		expect(texte(r, 'group-block-hint')).toBe('Ajoutez au moins deux factures, ou une seule si le relevé en diffère d’au moins un centime, dans la limite de l’écart admis. Un loyer seul, payé en moins, n’a pas cette limite.');
 	});
 });
 
@@ -1836,5 +1836,188 @@ describe('GroupSettlementModal — une facture seule (101-9b)', () => {
 			await fireEvent.click(r.getByTestId('group-cancel'));
 			expect(cb.onSuccess).toHaveBeenCalledTimes(1);
 		});
+	});
+});
+
+// Story 116-2a (#223, AC-7 à AC-10) — un loyer payé en moins, réglé seul dans la fenêtre : le reste
+// demeure dû au-delà du seuil ; jusque-là, Kesh demande. Montants inventés, seuil 0.05, plafond 5.00.
+describe('GroupSettlementModal — un loyer payé en moins (116-2a)', () => {
+	const mockInvoice = vi.mocked(invoicesApi);
+
+	function loyer(id: number, raw: string, abandons = 0): GroupCandidate {
+		return {
+			...(inv(id, raw) as Extract<GroupCandidate, { kind: 'invoice' }>),
+			leaseKind: 'rent',
+			leasePeriodStart: '2026-11-01',
+			leasePeriodEnd: '2026-11-30',
+			leaseAbandonedCount: abandons,
+		};
+	}
+
+	const reglages = (rounding: number | null = 6960) => settings(rounding, 6940, 6970, '0.05');
+
+	beforeEach(() => {
+		for (const f of [
+			mockInvoice.getInvoice,
+			mockInvoice.settleInvoice,
+			mockInvoice.writeOffInvoice,
+			mockApi.getLinkCandidates,
+			mockApi.linkTransaction,
+			mockApi.acceptProposals,
+		]) {
+			f.mockReset();
+		}
+		mockSettings.mockResolvedValue(reglages());
+		mockInvoice.getInvoice.mockResolvedValue({ amountDue: '1500.00', version: 3 } as never);
+		mockInvoice.settleInvoice.mockResolvedValue({ journalEntryId: 900 } as never);
+		mockApi.getLinkCandidates.mockResolvedValue({ candidates: [{ settlementId: 2, journalEntryId: 900 }] } as never);
+		mockApi.linkTransaction.mockResolvedValue({} as never);
+	});
+
+	async function fenetre(amount: string, pool: GroupCandidate[], ajouts = pool.map((c) => c.id)) {
+		serve(pool);
+		const m = monter(proposal(amount));
+		for (const id of ajouts) await ajouter(m.r, id);
+		return m;
+	}
+
+	const radio = (r: R, sort: 'keep' | 'drop') => r.getByTestId(`rent-rest-${sort}`) as HTMLInputElement;
+
+	/** Ce que désigne `aria-describedby` d'*Enregistrer*. */
+	function raison(r: R): string {
+		const id = submit(r).getAttribute('aria-describedby');
+		return id === null ? '' : (document.getElementById(id)?.textContent?.replace(/\s+/g, ' ').trim() ?? 'absente');
+	}
+
+	it('100 francs en moins : le reste est annoncé, sans sélecteur, ni arrondi, ni perte ; paiement partiel, sans perte', async () => {
+		const { r, cb } = await fenetre('1400.00', [loyer(12, '1500.0040')]);
+		mockInvoice.getInvoice.mockResolvedValue({ amountDue: '1500.0040', version: 3 } as never);
+		const phrase = await r.findByTestId('group-rent-partial');
+		expect(phrase.textContent).toContain('payé pour');
+		expect(phrase.textContent).toContain('il restera 100.0040 à payer.');
+		for (const t of ['group-account-section', 'group-rounding', 'group-loss-notice', 'rent-rest-question']) {
+			expect(r.queryByTestId(t), t).toBeNull();
+		}
+		expect(submit(r).disabled).toBe(false);
+		await fireEvent.click(submit(r));
+		await waitFor(() => expect(cb.onSuccess).toHaveBeenCalledTimes(1));
+		expect(mockInvoice.settleInvoice.mock.calls[0][1]).toMatchObject({ amount: '1400.00', version: 3 });
+		expect(mockApi.linkTransaction).toHaveBeenCalledWith(TX, 2);
+		expect(mockInvoice.writeOffInvoice).not.toHaveBeenCalled();
+		expect(mockApi.acceptProposals).not.toHaveBeenCalled();
+		expect(mockToast.success).toHaveBeenCalledWith(
+			'Paiement partiel de la facture F-12 enregistré ; il reste 100.0040 à payer.',
+		);
+	});
+
+	it('rattachement refusé : le reste demeure dû, sans inviter à le solder', async () => {
+		mockApi.linkTransaction.mockRejectedValue({ status: 409, code: 'X', message: 'plus rattachable.' });
+		const { r } = await fenetre('1400.00', [loyer(12, '1500.0000')]);
+		await r.findByTestId('group-rent-partial');
+		await fireEvent.click(submit(r));
+		await r.findByTestId('group-loss-outcome');
+		const t = texte(r, 'group-loss-outcome');
+		expect(t).toContain('la transaction n’a pas été rapprochée : plus rattachable. Rattachez-la depuis sa ligne');
+		expect(t).toContain('Le reste de 100.00 demeure dû.');
+		expect(t).not.toMatch(/soldez/i);
+		expect(submit(r).disabled).toBe(true);
+	});
+
+	it('jusqu’au seuil : rien de coché, Enregistrer grisé et sa raison reliée ; garder enregistre un partiel', async () => {
+		const { r, cb } = await fenetre('1499.97', [loyer(12, '1500.0000')]);
+		await r.findByTestId('rent-rest-question');
+		expect([radio(r, 'keep').checked, radio(r, 'drop').checked]).toEqual([false, false]);
+		expect(submit(r).disabled).toBe(true);
+		expect(raison(r)).toContain('Que faire des 0.03 qui manquent ?');
+		expect(r.queryByTestId('group-account-section')).toBeNull();
+		expect(texte(r, 'rent-rest-drop-hint')).toBe('Écart de 0.03 au compte 6960 Différences d’arrondi.');
+		await fireEvent.click(radio(r, 'keep'));
+		expect(submit(r).disabled).toBe(false);
+		expect(submit(r).getAttribute('aria-describedby')).toBeNull();
+		await fireEvent.click(submit(r));
+		await waitFor(() => expect(cb.onSuccess).toHaveBeenCalledTimes(1));
+		expect(mockInvoice.settleInvoice).toHaveBeenCalledTimes(1);
+		expect(mockInvoice.writeOffInvoice).not.toHaveBeenCalled();
+		expect(mockApi.acceptProposals).not.toHaveBeenCalled();
+	});
+
+	it('abandonner envoie le compte d’arrondi, non celui choisi plus tôt pour deux factures', async () => {
+		mockApi.acceptProposals.mockResolvedValue(accepte());
+		const { r } = await fenetre('1499.97', [loyer(12, '1500.0000'), inv(15, '1.0000')]);
+		await waitFor(() => expect(champCompte()).not.toBeNull());
+		await choisirCompte(r, '6940');
+		const retirer = r
+			.getAllByTestId('group-imputed-row')
+			.find((x) => x.getAttribute('data-invoice-id') === '15')
+			?.querySelector('button') as HTMLButtonElement;
+		await fireEvent.click(retirer);
+		await r.findByTestId('rent-rest-question');
+		await fireEvent.click(radio(r, 'drop'));
+		await waitFor(() => expect(submit(r).disabled).toBe(false));
+		await fireEvent.click(submit(r));
+		await waitFor(() => expect(mockApi.acceptProposals).toHaveBeenCalledTimes(1));
+		expect(mockApi.acceptProposals.mock.calls[0][1][0]).toMatchObject({
+			type: 'invoice_group',
+			invoiceIds: [12],
+			differenceAccountId: 6960,
+		});
+		expect(mockInvoice.settleInvoice).not.toHaveBeenCalled();
+	});
+
+	it('la réponse tombe quand un loyer égal remplace le premier', async () => {
+		const { r } = await fenetre('1499.97', [loyer(12, '1500.0000'), loyer(13, '1500.0000')], [12]);
+		await r.findByTestId('rent-rest-question');
+		await fireEvent.click(radio(r, 'keep'));
+		expect(submit(r).disabled).toBe(false);
+		await fireEvent.click(r.getByTestId('group-imputed-row').querySelector('button') as HTMLButtonElement);
+		await ajouter(r, 13);
+		await r.findByTestId('rent-rest-question');
+		expect([radio(r, 'keep').checked, radio(r, 'drop').checked]).toEqual([false, false]);
+		expect(submit(r).disabled).toBe(true);
+	});
+
+	it('aucun compte d’arrondi désigné : abandonner est grisé et dit pourquoi ; garder reste offert', async () => {
+		mockSettings.mockResolvedValue(reglages(null));
+		const { r } = await fenetre('1499.97', [loyer(12, '1500.0000')]);
+		await r.findByTestId('rent-rest-question');
+		expect(radio(r, 'drop').disabled).toBe(true);
+		expect(texte(r, 'rent-rest-drop-hint')).toContain('Aucun compte de différences d’arrondi n’est désigné');
+		expect(radio(r, 'keep').disabled).toBe(false);
+	});
+
+	it('réglages pas encore lus : Enregistrer attend, rien n’est annoncé ; illisibles : le reste demeure dû', async () => {
+		let rejeter: (e: unknown) => void = () => {};
+		mockSettings.mockReturnValue(new Promise((_, ko) => (rejeter = ko)));
+		const { r } = await fenetre('1499.97', [loyer(12, '1500.0000')]);
+		expect(submit(r).disabled).toBe(true);
+		expect(r.queryByTestId('group-rent-partial')).toBeNull();
+		expect(r.queryByTestId('rent-rest-question')).toBeNull();
+		rejeter(new Error('illisible'));
+		await r.findByTestId('group-rent-partial');
+		expect(r.queryByTestId('rent-rest-question')).toBeNull();
+		expect(submit(r).disabled).toBe(false);
+	});
+
+	it('deux loyers payés 3 centimes en moins : champ du compte vide, puis actif une fois le compte choisi', async () => {
+		const { r } = await fenetre('2999.97', [loyer(12, '1500.0000'), loyer(13, '1500.0000')]);
+		await waitFor(() => expect(texte(r, 'group-account-section')).toContain('Kesh ne propose pas de compte'));
+		expect(champCompte()?.value).toBe('');
+		expect(r.queryByTestId('rent-rest-question')).toBeNull();
+		expect(submit(r).disabled).toBe(true);
+		await choisirCompte(r, '6960');
+		await waitFor(() => expect(submit(r).disabled).toBe(false));
+	});
+
+	it('le rappel des abandons du bail informe sans rien griser ; absent à zéro', async () => {
+		const { r } = await fenetre('1499.97', [loyer(12, '1500.0000', 2)]);
+		await r.findByTestId('rent-rest-question');
+		expect(texte(r, 'rent-rest-history')).toBe(
+			'Loyers de ce bail dont une différence a été abandonnée sur douze mois : 2.',
+		);
+		expect(radio(r, 'drop').disabled).toBe(false);
+		r.unmount();
+		const s = await fenetre('1499.97', [loyer(12, '1500.0000', 0)]);
+		await s.r.findByTestId('rent-rest-question');
+		expect(s.r.queryByTestId('rent-rest-history')).toBeNull();
 	});
 });

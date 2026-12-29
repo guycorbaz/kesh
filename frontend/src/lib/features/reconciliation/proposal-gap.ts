@@ -18,6 +18,11 @@
  *
  * Ces règles sont celles de l'écran : le serveur ne contrôle pas la marque (Q-n), et ne lit
  * jamais le seuil (101-9a, Q-d).
+ *
+ * Story 116-2a (#223) — **un loyer payé en moins** suit la règle de `gapTreatment` : Kesh demande
+ * (`ask`), et la ligne porte la marque ; ou le reste demeure dû (`partial`), et la ligne n'a rien à
+ * traiter. `gapToTreat` est le seul prédicat de la marque et du bouton ; il lit les réglages, que la
+ * page donne (`RentSettings`).
  */
 import { i18nMsg } from '$lib/shared/utils/i18n.svelte';
 import { formatAmountString } from '$lib/features/open-items/open-items-labels';
@@ -26,10 +31,12 @@ import {
 	decompose,
 	formatUnits,
 	gapTreatment,
+	isUnderpaidRent,
 	parseUnits,
 	paymentDateOf,
 	writeOffAfterPayment,
 	type Decomposition,
+	type DifferenceAccountContext,
 	type GroupFamily,
 } from './group-settlement';
 
@@ -102,8 +109,30 @@ export function gapNoticeText(mark: ProposalGap | null): string | null {
 	);
 }
 
-/** Ce qu'une ligne traitée montre : « Écart de 0.03 au compte 6960 … » ou la perte. */
-export function treatedText(t: GapTreatmentChoice): string {
+/** Le payé, le dû et le reste d'un loyer payé en moins, pour les phrases de la Story 116-2a. */
+export function restArgs(mark: ProposalGap | null): { paid: string; due: string; rest: string } | null {
+	if (mark === null || mark.kind === 'unreadable') return null;
+	return { paid: amountText(mark.paid), due: amountText(mark.due), rest: amountText(abs(mark.difference)) };
+}
+
+/** « 1’400.00 payé pour 1’500.00 dû ; il restera 100.00 à payer. » ; `null` si les montants ne se lisent pas. */
+export function rentPartialText(mark: ProposalGap | null): string | null {
+	const args = restArgs(mark);
+	return args === null
+		? null
+		: i18nMsg(
+				'reconciliation-rent-partial',
+				'{ $paid } payé pour { $due } dû ; il restera { $rest } à payer.',
+				{ paid: args.paid, due: args.due, rest: args.rest },
+			);
+}
+
+/**
+ * Ce qu'une ligne traitée montre : « Écart de 0.03 au compte 6960 … », la perte, ou, pour un loyer
+ * dont le reste est gardé dû, la phrase du reste (`mark` : la marque de la ligne).
+ */
+export function treatedText(t: GapTreatmentChoice, mark: ProposalGap | null = null): string {
+	if (t.kind === 'partial') return rentPartialText(mark) ?? '';
 	const difference = amountText(abs(t.gap));
 	return t.kind === 'account'
 		? i18nMsg('reconciliation-gap-treated', 'Écart de { $difference } au compte { $account }.', {
@@ -136,11 +165,47 @@ export function proposalGapDecomposition(p: ReconciliationProposal): Decompositi
 }
 
 /**
+ * Les réglages de facturation que la page a lus pour la règle du loyer : `undefined`, pas encore ;
+ * `null`, illisibles (le reste demeure dû).
+ */
+export type RentSettings = DifferenceAccountContext | null | undefined;
+
+/** La ligne propose-t-elle un loyer payé en moins (Story 116-2a, AC-7) ? */
+export function isUnderpaidRentRow(p: ReconciliationProposal): boolean {
+	const dec = proposalGapDecomposition(p);
+	return dec !== null && isUnderpaidRent(proposalFamily(p), dec.gap, 1, p.candidates[0].leaseKind);
+}
+
+/**
+ * Le sort du reste d'un loyer payé en moins, par `gapTreatment` : `ask`, `partial`, ou `pending` tant
+ * que les réglages ne sont pas lus ; `null` pour toute autre ligne.
+ */
+export function rentRest(p: ReconciliationProposal, settings: RentSettings): 'ask' | 'partial' | 'pending' | null {
+	const dec = proposalGapDecomposition(p);
+	if (dec === null || !isUnderpaidRentRow(p)) return null;
+	if (settings === undefined) return 'pending';
+	const t = gapTreatment(proposalFamily(p), dec.gap, 1, settings?.threshold, {
+		leaseKind: p.candidates[0].leaseKind,
+		maxDifference: settings?.maxDifference,
+	});
+	return t.kind === 'ask' ? 'ask' : 'partial';
+}
+
+/**
+ * **Le prédicat unique** de la marque et du bouton : l'écart de la ligne (`proposalGap`) s'il attend
+ * un traitement. Un loyer dont le reste demeure dû n'en attend aucun, quel que soit l'écart.
+ */
+export function gapToTreat(p: ReconciliationProposal, settings: RentSettings): ProposalGap | null {
+	return rentRest(p, settings) === 'partial' ? null : proposalGap(p);
+}
+
+/**
  * Ce que le panneau peut faire de la ligne : un **compte** (jusqu'au seuil, ou sans compte
  * proposé au-delà), la **perte** (client payé moins au-delà du seuil, une facture), **trop
  * grand** (l'écart dépasse le plafond lu), ou **hors du panneau** (`window` : montants
  * illisibles, ou écart nul après les frais — frais payés en partie). Un plafond illisible ne
  * retient rien ici : le serveur le contrôle pour le compte, et la perte suppose un seuil lu.
+ * Un loyer payé en moins a son propre panneau (`RentRestPanel`), jamais celui-ci.
  */
 export type GapPanelCase =
 	| { kind: 'account' | 'loss' | 'too-large'; gap: bigint }
@@ -153,22 +218,23 @@ export function gapPanelCase(
 ): GapPanelCase {
 	const mark = proposalGap(p);
 	const dec = proposalGapDecomposition(p);
-	if (mark === null || mark.kind === 'unreadable' || dec === null || dec.gap === 0n) {
+	if (mark === null || mark.kind === 'unreadable' || dec === null || dec.gap === 0n || isUnderpaidRentRow(p)) {
 		return { kind: 'window' };
 	}
 	const max = parseUnits(maxDifference);
 	if (max !== null && abs(dec.gap) > max) return { kind: 'too-large', gap: dec.gap };
 	const t = gapTreatment(proposalFamily(p), dec.gap, 1, threshold);
-	return { kind: t.kind, gap: dec.gap };
+	return { kind: t.kind === 'loss' ? 'loss' : 'account', gap: dec.gap };
 }
 
 /**
- * Le traitement retenu d'une ligne (Confirmer) : un compte, ou la perte. `gap` : l'écart
- * résiduel, que la ligne traitée affiche.
+ * Le traitement retenu d'une ligne (Confirmer) : un compte, la perte, ou, pour un loyer, le reste
+ * gardé dû (`partial`, Story 116-2a). `gap` : l'écart résiduel, que la ligne traitée affiche.
  */
 export type GapTreatmentChoice =
 	| { kind: 'account'; gap: bigint; accountId: number; accountLabel: string }
-	| { kind: 'loss'; gap: bigint };
+	| { kind: 'loss'; gap: bigint }
+	| { kind: 'partial'; gap: bigint };
 
 /**
  * La clé d'une facture de la ligne : la transaction, la facture, le reste dû et les frais. Ce que
@@ -190,25 +256,88 @@ export function treatmentKey(p: ReconciliationProposal): string | null {
 	return c === null ? null : candidateKey(p.bankTransactionId, c);
 }
 
-/** Le traitement retenu pour la ligne, s'il y en a un pour sa candidate courante. */
+/**
+ * Le traitement retenu pour la ligne, s'il y en a un pour sa candidate courante. Pour un loyer payé
+ * en moins (Story 116-2a, AC-8), il ne sert que si Kesh **demande encore**, et un abandon, que si son
+ * compte est toujours celui des différences d'arrondi : un seuil abaissé entre-temps ne laisse partir
+ * aucun abandon.
+ */
 export function treatmentOf(
 	p: ReconciliationProposal,
 	treatments: ReadonlyMap<string, GapTreatmentChoice>,
+	settings?: RentSettings,
 ): GapTreatmentChoice | undefined {
 	const key = treatmentKey(p);
-	return key === null ? undefined : treatments.get(key);
+	const t = key === null ? undefined : treatments.get(key);
+	const rest = t === undefined ? null : rentRest(p, settings);
+	if (rest === null) return t;
+	if (rest !== 'ask') return undefined;
+	return t?.kind === 'account' && t.accountId !== settings?.designated.roundingAccountId ? undefined : t;
 }
 
 /**
- * **Le prédicat unique** « ligne marquée non traitée » : marquée (`proposalGap`), sans
+ * **Le prédicat unique** « ligne marquée non traitée » : marquée (`gapToTreat`), sans
  * traitement pour sa candidate courante. Une ligne que le panneau ne traite pas (illisible,
- * frais payés en partie, écart trop grand) n'a jamais de traitement : elle le reste.
+ * frais payés en partie, écart trop grand) n'a jamais de traitement : elle le reste. Sans les
+ * réglages (`undefined`), un loyer payé en moins compte comme non traité : *Accepter* les attend.
  */
 export function isUntreatedGap(
 	p: ReconciliationProposal,
 	treatments: ReadonlyMap<string, GapTreatmentChoice>,
+	settings?: RentSettings,
 ): boolean {
-	return proposalGap(p) !== null && treatmentOf(p, treatments) === undefined;
+	return gapToTreat(p, settings) !== null && treatmentOf(p, treatments, settings) === undefined;
+}
+
+/** Les traitements gardés, et les lignes (transactions) d'un loyer dont la réponse est tombée. */
+export interface CarriedTreatments {
+	treatments: Map<string, GapTreatmentChoice>;
+	lost: Set<number>;
+}
+
+/**
+ * Au rechargement (Story 101-9c, AC5) : un traitement ne survit qu'à sa candidate inchangée
+ * (`treatmentKey`). Pour un loyer, la réponse tombée se dit (Story 116-2a, AC-8), si la transaction
+ * est toujours dans la liste. `before` et `after` : les lignes affichées, avant et après.
+ */
+export function carryTreatments(
+	before: readonly ReconciliationProposal[],
+	after: readonly ReconciliationProposal[],
+	treatments: ReadonlyMap<string, GapTreatmentChoice>,
+): CarriedTreatments {
+	const keys = new Set(after.map(treatmentKey));
+	const listed = new Set(after.map((p) => p.bankTransactionId));
+	const lost = before.filter((p) => {
+		const key = treatmentKey(p);
+		return (
+			key !== null &&
+			treatments.has(key) &&
+			!keys.has(key) &&
+			listed.has(p.bankTransactionId) &&
+			isUnderpaidRentRow(p)
+		);
+	});
+	return {
+		treatments: new Map([...treatments].filter(([k]) => keys.has(k))),
+		lost: new Set(lost.map((p) => p.bankTransactionId)),
+	};
+}
+
+/** Les réglages relus : les réponses d'un loyer que `treatmentOf` n'admet plus tombent, et se disent. */
+export function standingTreatments(
+	rows: readonly ReconciliationProposal[],
+	treatments: ReadonlyMap<string, GapTreatmentChoice>,
+	settings: RentSettings,
+): CarriedTreatments {
+	const kept = new Map(treatments);
+	const lost = new Set<number>();
+	for (const p of rows) {
+		const key = treatmentKey(p);
+		if (key === null || !kept.has(key) || treatmentOf(p, treatments, settings) !== undefined) continue;
+		kept.delete(key);
+		lost.add(p.bankTransactionId);
+	}
+	return { treatments: kept, lost };
 }
 
 /** L'élément « règle » du lot. */
@@ -229,8 +358,9 @@ export interface AcceptItemOptions {
  * **L'élément du lot** d'une ligne cochée (une définition) : sans traitement, la candidate en
  * tête comme avant (`invoice`, `supplier_invoice`, `rule`, `vat_liability`) ; traitée « compte », le règlement
  * d'une pièce avec le compte confirmé (`invoice_group` ou `supplier_invoice_group`) ; traitée
- * « perte », `invoice` (paiement partiel), le solde suivant après le lot. Lève une erreur pour
- * une ligne sans candidate exploitable.
+ * « perte », `invoice` (paiement partiel), le solde suivant après le lot ; loyer dont le reste est
+ * gardé dû (Story 116-2a), `invoice` aussi, sans rien après. Lève une erreur pour une ligne sans
+ * candidate exploitable.
  *
  * `options.ruleExtras` : les champs propres à l'élément « règle » que le composant calcule
  * (revue de code P1, M3). À l'intégration de la PR #1997, `vatCodeId` passe par lui

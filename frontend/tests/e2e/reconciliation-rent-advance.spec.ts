@@ -22,6 +22,7 @@ import {
 	clientInvoice,
 	createContactWithAddressViaApi,
 	createManualCreditStatementViaApi,
+	rentInvoicesViaApi,
 	todayInZurich,
 	wiredBankAccountViaApi,
 } from './helpers/api-fixtures';
@@ -60,41 +61,10 @@ async function capture(page: Page, testInfo: TestInfo, name: string): Promise<vo
 	});
 }
 
-async function poster<T>(chemin: string, data: Record<string, unknown>): Promise<T> {
-	const res = await ctx.post(chemin, { data });
-	expect(res.ok(), `${chemin} : ${res.status()} ${await res.text()}`).toBeTruthy();
-	return (await res.json()) as T;
-}
-
 /** La facture de loyer du 1er du mois, préparée depuis une fiche de bail et validée. */
 async function loyerDuMois(contactId: number, montant: string): Promise<number> {
-	const compte = await poster<{ id: number }>('/api/v1/accounts', {
-		number: 'R3600',
-		name: 'Produits des loyers',
-		accountType: 'Revenue',
-	});
-	const immeuble = await poster<{ id: number }>('/api/v1/buildings', {
-		name: 'Rue du Lac 12',
-		address: null,
-	});
-	const objet = await poster<{ id: number }>(`/api/v1/buildings/${immeuble.id}/units`, {
-		label: 'Studio 3',
-		usage: 'dwelling',
-	});
-	await poster('/api/v1/leases', {
-		contactId,
-		unitId: objet.id,
-		rentAccountId: compte.id,
-		startDate: PREMIER,
-		amounts: [{ validFrom: PREMIER, rentAmount: montant }],
-	});
-	const lot = await poster<{ accepted: Array<{ invoiceId: number }> }>(
-		'/api/v1/leases/invoices/prepare',
-		{ month: PREMIER.slice(0, 7) },
-	);
-	const { invoiceId } = lot.accepted[0];
-	await poster(`/api/v1/invoices/${invoiceId}/validate`, {});
-	return invoiceId;
+	const [loyer] = await rentInvoicesViaApi(ctx, contactId, montant, [PREMIER.slice(0, 7)]);
+	return loyer.id;
 }
 
 test('le loyer du 1er est proposé pour un paiement reçu quatre jours plus tôt, puis réglé', async ({

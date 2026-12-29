@@ -14,7 +14,13 @@
 import { formatSwissDate } from '$lib/features/reports/reports.api';
 import { formatAmountString } from '$lib/features/open-items/open-items-labels';
 import type { ReconciliationCandidate, ReconciliationProposal } from './reconciliation.types';
-import { candidateKey, isUntreatedGap, treatmentKey, type GapTreatmentChoice } from './proposal-gap';
+import {
+	candidateKey,
+	isUntreatedGap,
+	treatmentKey,
+	type GapTreatmentChoice,
+	type RentSettings,
+} from './proposal-gap';
 
 /** La réponse à une ligne : une facture choisie, ou la première confirmée. */
 export interface ReviewAnswer {
@@ -30,6 +36,8 @@ export type ReviewAnswers = ReadonlyMap<number, ReviewAnswer>;
 export interface GestureState {
 	answers: ReviewAnswers;
 	treatments: ReadonlyMap<string, GapTreatmentChoice>;
+	/** Story 116-2a — les réglages lus pour un loyer payé en moins ; absents : la ligne les attend. */
+	settings?: RentSettings;
 }
 
 /** Le geste qu'attend une ligne. */
@@ -82,7 +90,7 @@ export function awaitingGesture(p: ReconciliationProposal, state: GestureState):
 	const answer = currentAnswer(p, state.answers);
 	if (p.review?.kind === 'choose' && answer?.kind !== 'choice') return 'choose';
 	if (p.review?.kind === 'confirm' && answer === null) return 'confirm';
-	return isUntreatedGap(p, state.treatments) ? 'gap' : null;
+	return isUntreatedGap(p, state.treatments, state.settings) ? 'gap' : null;
 }
 
 /**

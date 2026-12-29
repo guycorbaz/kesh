@@ -138,6 +138,16 @@ export interface ReconciliationCandidate {
 	contactId?: number | null;
 	clientNumber?: string | null;
 	contactCity?: string | null;
+	/**
+	 * Story 116-2a (#223) — pour une facture née d'un bail : son genre (`rent`, `statement`) et sa
+	 * période ; `null` hors bail. `leaseAbandonedCount`, pour un loyer seulement : les loyers de ce bail
+	 * dont une différence a été abandonnée sur douze mois. Facultatifs : un serveur antérieur ne les
+	 * envoie pas.
+	 */
+	leaseKind?: string | null;
+	leasePeriodStart?: string | null;
+	leasePeriodEnd?: string | null;
+	leaseAbandonedCount?: number | null;
 	// Story 8-5b — Rule candidate fields
 	ruleId: number | null;
 	ruleLabel: string | null;
@@ -209,6 +219,11 @@ export interface ReconciliationProposal {
 	notice: ProposalNotice | null;
 	/** Story 116-6 — `null` si rien ne fait doute ; facultatif : un serveur antérieur ne l'envoie pas. */
 	review?: ProposalReview | null;
+	/**
+	 * Story 116-2a (#223) — trop de loyers ouverts dépassent ce paiement pour être tous comparés, et
+	 * aucune facture client n'est sûrement identifiée ; facultatif : un serveur antérieur ne l'envoie pas.
+	 */
+	rentsTruncated?: boolean;
 	/**
 	 * Story 34-4 (#828) — `null` quand la transaction n'a rien à quoi se rattacher (hors CHF,
 	 * montant nul) ou que le compte bancaire n'est relié à aucun compte du grand livre.
@@ -348,6 +363,11 @@ export type GroupCandidate =
 			 * rappel) : la part d'un excédent du groupe qui irait au produit des frais.
 			 */
 			unpaidReminderFees?: string;
+			/** Story 116-2a (#223) — les mêmes champs de bail que `ReconciliationCandidate`. */
+			leaseKind?: string | null;
+			leasePeriodStart?: string | null;
+			leasePeriodEnd?: string | null;
+			leaseAbandonedCount?: number | null;
 	  }
 	| {
 			kind: 'supplier_invoice';

@@ -4382,3 +4382,250 @@ describe('ReconciliationProposals — la ligne en attente d’un geste (Story 11
 		}
 	});
 });
+
+// Story 116-2a (#223, AC-3, AC-6 à AC-8, AC-10) — la ligne d'un loyer payé en moins. Montants inventés,
+// seuil 0.05, plafond 5.00, arrondi 6960.
+describe('ReconciliationProposals — un loyer payé en moins (Story 116-2a)', () => {
+	type P = GetProposalsResponse['proposals'][number];
+	const reglages = (over: Record<string, unknown> = {}) => ({
+		defaultRoundingAccountId: 6960,
+		defaultBankFeesAccountId: null,
+		defaultBadDebtAccountId: 3805,
+		differenceRoundingThreshold: '0.05',
+		groupSettlementMaxDifference: '5.00',
+		...over,
+	});
+
+	/** Le loyer de novembre de « Rossi Marc », dû 1500.00, payé `amount`. */
+	function loyer(tx: number, amount: string, over: Partial<P['candidates'][number]> = {}, id = 20 + tx): P {
+		const p = makeProposalWithCandidate(tx, id, 0.6, { invoiceAmount: '1500.00', invoiceTotalTtc: null });
+		return {
+			...p,
+			transaction: { ...p.transaction, amount },
+			candidates: [
+				{
+					...p.candidates[0],
+					invoiceNumber: `F-${id}`,
+					contactName: 'Marc Rossi',
+					contactId: 5,
+					leaseKind: 'rent' as const,
+					leasePeriodStart: '2026-11-01',
+					leasePeriodEnd: '2026-11-30',
+					leaseAbandonedCount: 0,
+					...over,
+				},
+			],
+		};
+	}
+
+	async function monter(proposals: P[], suite?: P[]) {
+		mockApi.getProposals
+			.mockResolvedValueOnce({ proposals, hasMore: false })
+			.mockResolvedValue({ proposals: suite ?? proposals, hasMore: false });
+		const view = render(ReconciliationProposals, { bankAccountId: 17 });
+		await view.findAllByTestId('reconciliation-row');
+		return view;
+	}
+	type V = Awaited<ReturnType<typeof monter>>;
+	const rangee = (view: V, tx: number) =>
+		within(view.getAllByTestId('reconciliation-row').find((e) => e.dataset.txId === String(tx)) as HTMLElement);
+	const cocher = (view: V, tx: number) => fireEvent.click(rangee(view, tx).getByTestId('tx-checkbox'));
+	const accepter = (view: V) => view.getByTestId('reconciliation-accept-btn') as HTMLButtonElement;
+	const texte = (el: Element | null) => (el?.textContent ?? '').replace(/\s+/g, ' ').trim();
+	const decrit = (el: Element) =>
+		(el.getAttribute('aria-describedby') ?? '')
+			.split(' ')
+			.filter(Boolean)
+			.map((id) => texte(document.getElementById(id)))
+			.join(' ');
+
+	async function ouvrir(view: V, tx: number) {
+		await fireEvent.click(await rangee(view, tx).findByTestId('proposal-gap-treat'));
+		return within(await view.findByTestId('rent-rest-panel'));
+	}
+	async function repondre(view: V, tx: number, sort: 'keep' | 'drop') {
+		const panneau = await ouvrir(view, tx);
+		await waitFor(() => expect((panneau.getByTestId(`rent-rest-${sort}`) as HTMLInputElement).disabled).toBe(false));
+		await fireEvent.click(panneau.getByTestId(`rent-rest-${sort}`));
+		await fireEvent.click(panneau.getByTestId('rent-rest-confirm'));
+		await waitFor(() => expect(view.queryByTestId('rent-rest-panel')).toBeNull());
+	}
+
+	beforeEach(() => {
+		vi.clearAllMocks();
+		mockApi.getProposals.mockReset();
+		vi.mocked(fetchAccountsMock).mockResolvedValue([
+			{ id: 6960, number: '6960', name: 'Différences d’arrondi', accountType: 'Expense', active: true, postable: true },
+		] as never);
+		invoicesMock.getInvoiceSettings.mockReset();
+		invoicesMock.getInvoiceSettings.mockResolvedValue(reglages());
+		mockApi.acceptProposals.mockResolvedValue({ accepted: [], failed: [] } satisfies AcceptResponse);
+	});
+	afterEach(() => cleanup());
+
+	it('au-delà du seuil : locataire, période et reste dit, sans marque ; Accepter actif, envoi en `invoice`', async () => {
+		const view = await monter([loyer(1, '1400.00')]);
+		const phrase = await rangee(view, 1).findByTestId('proposal-rent-partial');
+		expect(texte(phrase)).toMatch(/^1.?400\.00 payé pour 1.?500\.00 dû ; il restera 100\.00 à payer\.$/);
+		expect(texte(rangee(view, 1).getByTestId('candidate-top-1'))).toContain(
+			'Loyer du 01.11.2026 au 30.11.2026, Marc Rossi — F-21',
+		);
+		for (const t of ['proposal-gap-mark', 'proposal-gap-treat', 'proposal-gap-notice']) {
+			expect(rangee(view, 1).queryByTestId(t), t).toBeNull();
+		}
+		await cocher(view, 1);
+		expect(accepter(view).disabled).toBe(false);
+		await fireEvent.click(accepter(view));
+		await waitFor(() =>
+			expect(mockApi.acceptProposals).toHaveBeenCalledWith(17, [
+				{ type: 'invoice', bankTransactionId: 1, invoiceId: 21 },
+			]),
+		);
+		expect(invoicesMock.writeOffInvoice).not.toHaveBeenCalled();
+	});
+
+	it('jusqu’au seuil : marque, Accepter grisé et sa raison reliée ; le panneau n’a rien de coché', async () => {
+		const view = await monter([loyer(1, '1499.97')]);
+		await rangee(view, 1).findByTestId('proposal-gap-mark');
+		await cocher(view, 1);
+		expect(accepter(view).disabled).toBe(true);
+		expect(decrit(accepter(view))).toContain('1 ligne cochée porte « Écart à traiter »');
+		const panneau = await ouvrir(view, 1);
+		expect(view.queryByTestId('gap-panel')).toBeNull();
+		const radios = panneau.getAllByRole('radio') as HTMLInputElement[];
+		expect(radios.map((r) => r.checked)).toEqual([false, false]);
+		expect(document.activeElement).toBe(radios[0]);
+		const bouton = panneau.getByTestId('rent-rest-confirm') as HTMLButtonElement;
+		expect(bouton.disabled).toBe(true);
+		expect(decrit(bouton)).toContain('Que faire des 0.03 qui manquent ?');
+		expect(panneau.getAllByRole('button').map((b) => texte(b))).toEqual(['Annuler', 'Traiter l’écart']);
+	});
+
+	it.each(['Échap', 'Annuler'])('%s ferme le panneau sans réponse et rend le focus au bouton', async (geste) => {
+		const view = await monter([loyer(1, '1499.97')]);
+		const panneau = await ouvrir(view, 1);
+		await fireEvent.click(panneau.getByTestId('rent-rest-keep'));
+		if (geste === 'Échap') await fireEvent.keyDown(panneau.getByTestId('rent-rest-keep'), { key: 'Escape' });
+		else await fireEvent.click(panneau.getByTestId('rent-rest-cancel'));
+		await waitFor(() => expect(view.queryByTestId('rent-rest-panel')).toBeNull());
+		await waitFor(() => expect(document.activeElement).toBe(rangee(view, 1).getByTestId('proposal-gap-treat')));
+	});
+
+	it('lot de deux loyers : une réponse chacun, gardé en `invoice`, abandonné au compte d’arrondi, sans perte', async () => {
+		const view = await monter([loyer(1, '1499.97'), loyer(2, '1499.96')]);
+		await repondre(view, 1, 'keep');
+		await waitFor(() => expect(document.activeElement).toBe(view.getAllByTestId('reconciliation-row')[0]));
+		await cocher(view, 1);
+		await cocher(view, 2);
+		expect(accepter(view).disabled, 'le second attend').toBe(true);
+		await repondre(view, 2, 'drop');
+		expect(texte(rangee(view, 1).getByTestId('proposal-gap-treated'))).toContain('il restera 0.03 à payer.');
+		expect(texte(rangee(view, 2).getByTestId('proposal-gap-treated'))).toBe(
+			'Écart de 0.04 au compte 6960 Différences d’arrondi.',
+		);
+		expect(accepter(view).disabled).toBe(false);
+		mockApi.acceptProposals.mockResolvedValue({
+			accepted: [1, 2].map((tx) => ({
+				bankTransactionId: tx,
+				invoiceId: 20 + tx,
+				supplierInvoiceId: null,
+				journalEntryId: 9,
+				score: { total: 1, amountScore: 0, referenceScore: 0, contactScore: 0 },
+			})),
+			failed: [],
+		} as AcceptResponse);
+		await fireEvent.click(accepter(view));
+		await waitFor(() =>
+			expect(mockApi.acceptProposals).toHaveBeenCalledWith(17, [
+				{ type: 'invoice', bankTransactionId: 1, invoiceId: 21 },
+				{ type: 'invoice_group', bankTransactionId: 2, invoiceIds: [22], differenceAccountId: 6960 },
+			]),
+		);
+		await waitFor(() => expect(mockApi.getProposals).toHaveBeenCalledTimes(2));
+		expect(invoicesMock.writeOffInvoice).not.toHaveBeenCalled();
+	});
+
+	/** Garde le reste de la première ligne, puis accepte la seconde : la liste et les réglages se relisent. */
+	async function repondrePuisRelire(suite: P[]) {
+		const view = await monter([loyer(1, '1499.97'), loyer(3, '1500.00')], suite);
+		await repondre(view, 1, 'keep');
+		await cocher(view, 3);
+		await fireEvent.click(accepter(view));
+		await waitFor(() => expect(mockApi.getProposals).toHaveBeenCalledTimes(2));
+		await waitFor(() => expect(view.getAllByTestId('reconciliation-row')).toHaveLength(1));
+		return view;
+	}
+
+	it('au rechargement, la réponse est gardée ; elle tombe et se dit si le dû change', async () => {
+		const view = await repondrePuisRelire([loyer(1, '1499.97')]);
+		await rangee(view, 1).findByTestId('proposal-gap-treated');
+		expect(rangee(view, 1).queryByTestId('proposal-review-lost')).toBeNull();
+		cleanup();
+		mockApi.getProposals.mockReset();
+		const autre = await repondrePuisRelire([loyer(1, '1499.97', { invoiceAmount: '1499.99' })]);
+		await rangee(autre, 1).findByTestId('proposal-gap-treat');
+		expect(rangee(autre, 1).getByTestId('proposal-review-lost')).toBeTruthy();
+		// Cocher la ligne ne lève pas la phrase : une réponse est encore attendue.
+		await cocher(autre, 1);
+		expect(rangee(autre, 1).getByTestId('proposal-review-lost')).toBeTruthy();
+		await repondre(autre, 1, 'keep');
+		expect(rangee(autre, 1).queryByTestId('proposal-review-lost')).toBeNull();
+	});
+
+	it('au rechargement, le seuil mis à 0 : la réponse tombe, le reste demeure dû, Accepter actif', async () => {
+		invoicesMock.getInvoiceSettings
+			.mockResolvedValueOnce(reglages())
+			.mockResolvedValue(reglages({ differenceRoundingThreshold: '0.00' }));
+		const view = await repondrePuisRelire([loyer(1, '1499.97')]);
+		await rangee(view, 1).findByTestId('proposal-rent-partial');
+		expect(rangee(view, 1).getByTestId('proposal-review-lost')).toBeTruthy();
+		await cocher(view, 1);
+		expect(accepter(view).disabled).toBe(false);
+	});
+
+	it('sans compte d’arrondi désigné : abandonner est grisé et dit pourquoi, garder reste offert', async () => {
+		invoicesMock.getInvoiceSettings.mockResolvedValue(reglages({ defaultRoundingAccountId: null }));
+		const view = await monter([loyer(1, '1499.97')]);
+		const panneau = await ouvrir(view, 1);
+		expect((panneau.getByTestId('rent-rest-drop') as HTMLInputElement).disabled).toBe(true);
+		expect(texte(panneau.getByTestId('rent-rest-drop-hint'))).toContain('Aucun compte de différences d’arrondi');
+		expect((panneau.getByTestId('rent-rest-keep') as HTMLInputElement).disabled).toBe(false);
+	});
+
+	it('réglages pas encore lus : Accepter attend sans rien annoncer ; illisibles : aucune question, Accepter actif', async () => {
+		let rejeter: (e: unknown) => void = () => {};
+		invoicesMock.getInvoiceSettings.mockReturnValue(new Promise((_, ko) => (rejeter = ko)));
+		const view = await monter([loyer(1, '1499.97')]);
+		await cocher(view, 1);
+		expect(accepter(view).disabled).toBe(true);
+		expect(view.queryByTestId('reconciliation-gap-accept-blocked')).toBeNull();
+		expect(rangee(view, 1).queryByTestId('proposal-gap-mark')).toBeNull();
+		rejeter(new Error('illisible'));
+		await rangee(view, 1).findByTestId('proposal-rent-partial');
+		expect(rangee(view, 1).queryByTestId('proposal-gap-treat')).toBeNull();
+		await waitFor(() => expect(accepter(view).disabled).toBe(false));
+	});
+
+	it('rappel des abandons : montré sans rien griser, absent à zéro', async () => {
+		const view = await monter([loyer(1, '1499.97', { leaseAbandonedCount: 1 }), loyer(2, '1499.97')]);
+		const panneau = await ouvrir(view, 1);
+		expect(texte(panneau.getByTestId('rent-rest-history'))).toContain('sur douze mois : 1.');
+		await waitFor(() => expect((panneau.getByTestId('rent-rest-drop') as HTMLInputElement).disabled).toBe(false));
+		await fireEvent.click(panneau.getByTestId('rent-rest-cancel'));
+		await waitFor(() => expect(view.queryByTestId('rent-rest-panel')).toBeNull());
+		expect((await ouvrir(view, 2)).queryByTestId('rent-rest-history')).toBeNull();
+	});
+
+	it('loyers trop nombreux : la ligne le dit, avec ou sans candidate ; une liste sans loyer ne lit pas les réglages', async () => {
+		const sans = { ...makeProposalWithoutCandidate(2), rentsTruncated: true };
+		const avec = { ...makeProposalWithCandidate(1, 21, 0.6), rentsTruncated: true };
+		const view = await monter([avec, sans, makeProposalWithCandidate(3, 23, 0.6)]);
+		for (const tx of [1, 2]) {
+			expect(texte(rangee(view, tx).getByTestId('proposal-rents-truncated')), `${tx}`).toContain(
+				'Cherchez le loyer par « Régler des factures… ».',
+			);
+		}
+		expect(rangee(view, 3).queryByTestId('proposal-rents-truncated')).toBeNull();
+		expect(invoicesMock.getInvoiceSettings).not.toHaveBeenCalled();
+	});
+});
