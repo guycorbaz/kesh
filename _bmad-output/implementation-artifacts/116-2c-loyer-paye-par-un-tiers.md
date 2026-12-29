@@ -263,6 +263,12 @@ cliente « Ann » devant le payeur « Susanna Weber ».
 | M22 : en a), clients absents limités à `1.0` | `nom_le_plus_precis`, Muller SARL Lausanne |
 | M23 : égalité étendue aux absents à `0.5` | idem, Anna Muller |
 | M24 : condition « loyer » écrite `lease_id` présent | `decompte_de_charges_paye_par_un_autre_client_rien` |
+| M25 : montant exact non exigé, loyer payé en moins | `loyer_paye_en_moins_payeur_inchange` |
+| M26 : un client qui a une facture éloignée n'est plus lu | `client_connu_avec_une_facture_eloignee_se_confirme` |
+| M27 : « autre client » jugé avant le loyer disputé | `client_connu_avec_sa_facture_proche_ou_son_loyer_choix` |
+| M28 : un loyer à frais de rappel n'est plus jugé | `loyer_et_frais_de_rappel_payes_par_un_autre_client_se_confirme` |
+| M29 : les noms se lisent même sans loyer dans la page | `page_sans_loyer_ne_lit_aucun_nom` |
+| M30 : la question d'une confirmation non retenue (sept variantes) | `row-review.test.ts`, « la question d'une confirmation » |
 
 ## Manuel (`.tex` seulement, les PDF à la release)
 
@@ -353,6 +359,8 @@ même ligne avec deux mois du même bail, donc *Choisir une autre facture* ; un 
   - une personne notée au bail de l'appartement, et cliente, qui paie la place de parc d'un **autre** bail du même locataire reçoit une
     confirmation ;
   - un loyer payé **en moins** par « Muller Sàrl » pour « Muller » suit la règle d'aujourd'hui (`sec:loyer-paye-en-moins`) ;
+  - aucun test ne compte les lectures de l'AC-5 : « une fois par page » tient à la structure (un seul appel de `RentPayerNames::load`,
+    hors de la boucle des transactions) ; « seulement si un loyer y figure » est testé (M29) ;
   - la confirmation n'est pas mémorisée : elle revient chaque mois (« un appariement automatique propose, il ne crée jamais ») ;
   - un client de l'API peut ignorer `review` ;
   - une facture ordinaire ou un décompte de charges payés par un autre client ne se confirment pas (O3).
@@ -390,6 +398,12 @@ Contrôles joués sur la station le 2026-12-29, base et cible cargo propres à l
 
 **Non joués** : le gate complet (`kesh-db` est touché : obligatoire) et l'E2E complet.
 
+**Après la revue de code, passe 1**, mêmes conditions : `fmt` et `clippy --workspace --all-targets` verts ; `kesh-reconciliation`, `kesh-api`,
+`kesh-i18n` et `kesh-db` (`reconciliation_repository` seul), les quatre gardes comprises, 6540 verts ; `npm run check`,
+`lint-i18n-ownership` et `build` verts ; Vitest complet, 13600 verts ; `reconciliation-rent-choice.spec.ts`, 5 verts ; les deux
+manuels construits, sans renvoi indéfini. M1 à M24 non rejouées : le code de production du serveur n'a pas changé. Gate complet
+et E2E complet toujours non joués.
+
 ### Completion Notes List
 
 - **Le verdict** est une fonction pure, `rent_payer` ; `RentPayerNames` (`routes/reconciliation.rs`) lit et prépare les noms une fois
@@ -397,6 +411,9 @@ Contrôles joués sur la station le 2026-12-29, base et cible cargo propres à l
 - **`payer_name_score`** garde ses notes et ses découpes : c'est une enveloppe du noyau `prepared_name_score`.
 - **Manuel** : la règle a son propre paragraphe, *Un loyer payé par quelqu'un d'autre* (`sec:loyer-paye-par-un-autre`), dans la section
   prévue, pour que les renvois y mènent droit ; le guide de l'API nomme ce paragraphe. Repères neufs R3439 à R3448.
+- **Une confirmation porte sa question** (revue, LOW-4) : la réponse retient la raison du serveur et les noms que la phrase montre
+  (`questionOf`, `row-review.ts`). Qu'ils changent au rechargement, et la case se vide, la ligne le dit. Un choix de facture n'en
+  dépend pas.
 - **Captures** : `animations: 'disabled'` dans la spec, sans quoi *Accepter* paraît encore pâle au moment où il se libère.
 
 ### File List
@@ -405,7 +422,7 @@ Contrôles joués sur la station le 2026-12-29, base et cible cargo propres à l
 - `crates/kesh-db/src/repositories/reconciliation.rs` ; `crates/kesh-db/tests/reconciliation_repository.rs`
 - `crates/kesh-api/src/routes/reconciliation.rs`, `reconciliation_vat.rs` ; `crates/kesh-api/tests/reconciliation_e2e.rs`
 - `crates/kesh-i18n/locales/{fr,de,it,en}-CH/messages.ftl`
-- `frontend/src/lib/features/reconciliation/ReconciliationProposals.svelte` et son test, `reconciliation.types.ts`
+- `frontend/src/lib/features/reconciliation/ReconciliationProposals.svelte` et `row-review.ts`, avec leurs tests, `reconciliation.types.ts`
 - `frontend/src/lib/shared/i18n-keys.test.ts` ; `frontend/tests/e2e/reconciliation-rent-choice.spec.ts`
 - `docs/api-external.md` ; `docs/manual/fr/chapitres/utilisateur/{reconciliation-bancaire,factures-recurrentes}.tex`,
   `docs/manual/fr/chapitres/administration/mise-a-jour-de-kesh.tex`
@@ -454,3 +471,8 @@ Contrôles joués sur la station le 2026-12-29, base et cible cargo propres à l
   `5c7a648b0` : justes.
 - 2026-12-29 — **Développement** (Opus) : règle, API, écran, quatre langues, manuel, mutations et captures. La règle de l'AC-1 est codée
   telle quelle ; aucune contradiction au code. Revue de code à faire.
+- 2026-12-29 — **Revue de code, passe 1** (complète) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 7 LOW, tous fondés, corrigés en un lot ; AC-1
+  inchangée. LOW-1 et LOW-2 : trois phrases du manuel (R3327, R3329, R2068) bornées au montant exact ou renvoyées à la règle. LOW-3 :
+  guide de l'API. LOW-4 : une confirmation ne vaut que pour la question posée. LOW-5 : en-tête de la page, « confirmer la
+  proposition », en quatre langues. LOW-6 : lecture des noms sans loyer testée, « une fois par page » déclaré angle mort. LOW-7 :
+  quatre tests. Mutations M25 à M30, toutes rouges. Passe 2 ciblée à faire.
