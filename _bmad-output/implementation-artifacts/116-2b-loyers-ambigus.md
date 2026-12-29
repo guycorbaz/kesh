@@ -417,6 +417,11 @@ ni numéro ni nom ne désigne, quelle que soit son ancienneté ; il en coûte un
   seul, tous corrigés. **M1** : le manuel disait encore qu'un paiement reçu plus de 30 jours après l'échéance n'est pas proposé, loyer compris.
   Puis la valeur « 30 jours » relue au manuel, au guide de l'API, aux quatre catalogues et aux commentaires : exception des loyers ajoutée partout où elle
   manquait. Laissés tels quels : R432 et `ecritures-comptables.tex` (quel jour compte un rappel, vrai aussi pour un loyer) ; les notes des versions passées.
+- 2026-12-29 — **Revue de code terminée, trois passes.** Findings (CRITICAL/HIGH/MEDIUM/LOW) : passe 1 complète (Opus 5.6, deux volets) 0/0/2/13 ; passe 2
+  complète (Sonnet) 0/0/1/3 ; passe 3 ciblée (Haiku, `kesh-gate-logs/s116-2b/revue-p3.md`) 0/0/0/2. Aucun reclassement. Passe 3 : L2 appliqué
+  (renvoi au guide de l'API) ; L1 (R432) **écarté**, la phrase reste : pour un loyer aussi, un rappel annulé ne compte plus dans les 30 jours, ceux
+  qui dispensent de confirmer (`avril_non_valide_mars_seul_candidat`, cas « rappel annulé ») ; y écrire « hors loyer » serait faux.
+  Reste ouverte la question du payeur qui est un autre client connu (§ « Questions »).
 
 ## Dev Agent Record
 

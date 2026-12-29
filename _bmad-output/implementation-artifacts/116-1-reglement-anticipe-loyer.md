@@ -370,6 +370,8 @@ README, les brochures et les fiches techniques, sans occurrence.
 - 2026-12-29 — **Spec E2E adaptée à la 116-2a** : au premier passage du poste, `reconciliation-rent-advance.spec.ts` a rougi. Son paiement de
   1480 francs, du même locataire, est proposé depuis la 116-2a pour le loyer de 1500 francs payé en moins ; elle n'attendait aucune
   proposition. Le code est juste, l'assertion change : le loyer est la seule candidate, la facture ordinaire n'y figure pas.
+  Le reste du poste de la 116-2a est vert ; la spec accordée n'a pas encore été rejouée. Ses 33 mutations d'écran sont prouvées, rejugées
+  depuis les journaux par l'orchestrateur : les couleurs du terminal cachaient « FAIL » au script, corrigé depuis.
 
 ## Dev Agent Record
 
