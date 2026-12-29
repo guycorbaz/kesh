@@ -1,7 +1,9 @@
 <!--
   Story 8-4 (FR44) — une candidate par tx, checkbox tx-level. Les autres
   factures client ne paraissent que dans le panneau de choix, quand le nom du
-  payeur laisse un doute (Story 116-6) ; hors de ce cas, voir KF-026 #76.
+  payeur laisse un doute (Story 116-6), quand un loyer n'est pas la seule facture
+  possible, ou à la demande, pour un autre loyer du même client (Story 116-2b) ;
+  hors de ces cas, voir KF-026 #76.
 
   Liste de propositions de réconciliation avec sélection par tx
   (checkbox) + actions batch Accept/Reject. Pour chaque transaction

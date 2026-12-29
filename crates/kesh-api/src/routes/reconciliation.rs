@@ -3599,7 +3599,7 @@ pub(super) fn refuse_wrong_direction(
 /// `tolerance_days`, champ ajouté par la 30-1b : 1 client, 7 fournisseur ; 1
 /// aussi pour un loyer, qui admet un mois, Story 116-1) ou
 /// `payment_date_outside_window` (avec `window_days` : 30 client, 365
-/// fournisseur). Les nombres de jours sont lus sur la fenêtre elle-même.
+/// fournisseur ; jamais pour un loyer, Story 116-2b). Les nombres de jours sont lus sur la fenêtre elle-même.
 fn date_refusal_failed_proposal(
     bank_transaction_id: i64,
     refusal: InvoiceDateRefusal,
@@ -3814,7 +3814,7 @@ async fn accept_one_invoice(
     // Story 28-7 (#548), Story 29-2 (#529) — la fenêtre de dates que la
     // proposition a déjà appliquée (`get_proposals`) : le paiement au plus un
     // jour avant la date de la facture (un mois pour un loyer sans TVA), au plus 30 jours après sa date
-    // d'ancrage. Codes, raisons et `details` inchangés (contrat d'API) ; le
+    // d'ancrage (sans limite pour un loyer). Codes, raisons et `details` inchangés (contrat d'API) ; le
     // refus n'est plus atteint qu'à une facture redatée, ou dont un rappel a
     // été annulé, entre la proposition et l'acceptation, ou par un appel
     // d'API direct.

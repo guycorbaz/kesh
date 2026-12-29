@@ -413,6 +413,10 @@ ni numéro ni nom ne désigne, quelle que soit son ancienneté ; il en coûte un
   - `openRents` se répète sur chaque candidate du même locataire : sans effet à l'échelle visée.
   Spec `reconciliation-rent-advance.spec.ts` accordée à la 116-2a (fiches 116-1 et 116-2a) ; aucune autre spec ne rapproche un loyer.
   M23 (échéance retirée de l'ancre) et M24 (locataire tu) ajoutées : 24 mutations.
+- 2026-12-29 — **Revue de code, passe 2** (complète, contexte frais, Sonnet ; rapport hors dépôt, `kesh-gate-logs/s116-2b/revue-p2.md`) : 0/0/1/3, texte
+  seul, tous corrigés. **M1** : le manuel disait encore qu'un paiement reçu plus de 30 jours après l'échéance n'est pas proposé, loyer compris.
+  Puis la valeur « 30 jours » relue au manuel, au guide de l'API, aux quatre catalogues et aux commentaires : exception des loyers ajoutée partout où elle
+  manquait. Laissés tels quels : R432 et `ecritures-comptables.tex` (quel jour compte un rappel, vrai aussi pour un loyer) ; les notes des versions passées.
 
 ## Dev Agent Record
 

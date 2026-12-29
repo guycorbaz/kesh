@@ -614,7 +614,8 @@ pub struct InvoiceDateWindow {
     /// Date d'ancrage la plus ancienne admise : `D − 30 jours` (Story 29-2 ;
     /// `earliest_invoice_date` jusque-là, quand la borne portait sur `F`) ;
     /// pour une facture fournisseur, l'exigibilité la plus ancienne admise,
-    /// `D − 365 jours`.
+    /// `D − 365 jours`. Un loyer peut être plus ancien
+    /// ([`InvoiceDateAllowance::no_age_limit`], Story 116-2b).
     pub earliest_anchor_date: NaiveDate,
     /// Date de facture la plus récente admise **sans anticipation** :
     /// `D + 1 jour` (fournisseur : `D + 7 jours`). Un loyer sans TVA peut être
@@ -624,7 +625,7 @@ pub struct InvoiceDateWindow {
     /// le `details.tolerance_days` du refus `payment_date_before_invoice_date`
     /// (Story 30-1b).
     pub tolerance_days: i64,
-    /// La largeur de la borne basse, en jours (30 client, 365 fournisseur) —
+    /// La largeur de la borne basse, en jours (30 client, hors loyer ; 365 fournisseur) —
     /// le `details.window_days` du refus `payment_date_outside_window`.
     pub window_days: i64,
 }
