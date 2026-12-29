@@ -1,5 +1,6 @@
 /**
- * Story 58-5 — l'espacement des colonnes d'un tableau (#933, #1016, #1154, #1549).
+ * Story 58-5 — l'espacement des colonnes d'un tableau (#933, #1154, #1549 ; la réconciliation, #1016,
+ * est sur `ui/table` et a sa propre garde).
  *
  * Tailwind remet `padding` à zéro (préflight) : sans marge, une colonne alignée à droite touche
  * le texte de la suivante (« -1450 CHFContrepartie »). Chaque colonne sauf la dernière porte

@@ -1727,14 +1727,15 @@
 									<ScoreBadge score={p.candidates[0].score.total} />
 								</Table.Cell>
 							{/if}
-							<Table.Cell class="whitespace-normal">
+							<Table.Cell class="pr-0 whitespace-normal">
 								{#if canWrite}
 									<!-- Story 116-4b (D2) — des boutons en toutes lettres (charte BO5), sans cadre (BO2, « discrets ») et hauts
 									     de 24 px : la place va au texte à comparer. Ils passent à la ligne ; aucune largeur n’est posée, la table
-									     les range sur deux rangs quand la ligne est courte.
+									     les range, en français, sur deux rangs quand la ligne est courte (`gap-x-2` et `pr-0` : marge de 8 px en
+									     mode Guidé à 1280 px).
 									     Éteint, un bouton ne reçoit pas la souris : sa raison est l'avis sous la ligne, que
 									     `aria-describedby` désigne, et non une bulle. -->
-									<div class="flex flex-wrap items-center gap-x-3">
+									<div class="flex flex-wrap items-center gap-x-2">
 										<!-- Story 8-5a-base FR45 — bouton « Écriture manuelle » (geste
 										     rebaptisé par la 34-3) disponible sur toutes les rows pending
 										     (avec ou sans candidate auto-matchée). -->

@@ -1440,8 +1440,9 @@ describe('ReconciliationProposals — cases nommées et indication annoncée (St
 
 // Story 58-5 (#1016) — « -1450.00 CHF » ne touche plus « Contrepartie ». Depuis la Story 116-4b, la gouttière
 // est celle de `ui/table` (`px-2` de part et d'autre, 16 px entre deux colonnes) : le `pr-4` écrit à l'écran
-// l'élargissait à 24 px aux dépens du texte. La garde : aucune cellule ne retire la sienne. Mutations :
-// `px-0` ou `pr-0` sur le `td` Montant, sur son `th`, sur un `td colspan`.
+// l'élargissait à 24 px aux dépens du texte. La garde : aucune cellule ne retire la sienne, sauf la dernière
+// (Actions) sa marge de droite, au bord de la table : les boutons en ont besoin pour tenir sur deux rangs.
+// Mutation jouée : `px-0` sur le `td` Montant.
 describe('ReconciliationProposals — espacement des colonnes (#1016)', () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
@@ -1464,8 +1465,11 @@ describe('ReconciliationProposals — espacement des colonnes (#1016)', () => {
 		const entetes = table.querySelectorAll('thead tr');
 		expect(entetes.length).toBe(1);
 		for (const tr of [entetes[0], ...rangees]) {
-			for (const cellule of tr.children) {
-				const classes = [...cellule.classList];
+			const cellules = [...tr.children];
+			for (const [i, cellule] of cellules.entries()) {
+				// La colonne Actions (7e) peut retirer sa marge de droite, rien d'autre.
+				const derniere = tr.parentElement!.tagName === 'TBODY' && i === cellules.length - 1;
+				const classes = [...cellule.classList].filter((c) => !(derniere && c === 'pr-0'));
 				expect(classes, cellule.outerHTML).toContain('px-2');
 				expect(classes.filter((c) => /^(p|px|pl|pr)-/.test(c) && c !== 'px-2')).toEqual([]);
 			}
@@ -4879,6 +4883,37 @@ describe('ReconciliationProposals — une liste lisible (Story 116-4b, #2278)', 
 		expect([...cellule.classList]).toEqual(expect.arrayContaining(['whitespace-normal', '[overflow-wrap:anywhere]']));
 	}
 
+	it.each([
+		['d’écart', 'proposal-gap-treat', 'gap-panel-row'],
+		['de choix', 'proposal-review-choose', 'invoice-choice-row'],
+	])('panneau %s au-dessus d’un avis : seul l’avis garde son filet', async (_nom, geste, panneau) => {
+		invoicesMock.getInvoiceSettings.mockResolvedValue({
+			defaultRoundingAccountId: null,
+			defaultBankFeesAccountId: null,
+			defaultBadDebtAccountId: null,
+			differenceRoundingThreshold: '0.05',
+			groupSettlementMaxDifference: '5.00',
+		});
+		const base = makeProposalWithCandidates(1, [invoiceCandidate(21), invoiceCandidate(22)]);
+		const deja = { settlementCount: 0, entryCount: 1, matchedElsewhereCount: 0, providerPostedCount: 0 };
+		const view = await monter([
+			{
+				...base,
+				alreadyBooked: deja,
+				transaction: { ...base.transaction, amount: '99.97' },
+				// Le panneau de choix s'ouvre sur une ligne qui attend un choix ; celui d'écart, sur une ligne sans attente.
+				...(geste === 'proposal-review-choose' ? { review: { kind: 'choose', reason: 'several_customers' } } : {}),
+			} as P,
+		]);
+		await fireEvent.click(view.getByTestId(geste));
+		const rangees = [
+			view.getByTestId('reconciliation-row'),
+			await view.findByTestId(panneau),
+			view.getByTestId('already-booked-row'),
+		];
+		expect(rangees.map((tr) => tr.classList.contains('border-b-0'))).toEqual([true, true, false]);
+	});
+
 	it('AC 2 — le panneau d’écart ouvert sous la ligne passe à la ligne', async () => {
 		invoicesMock.getInvoiceSettings.mockResolvedValue({
 			defaultRoundingAccountId: null,
@@ -4891,6 +4926,8 @@ describe('ReconciliationProposals — une liste lisible (Story 116-4b, #2278)', 
 		const view = await monter([{ ...p, transaction: { ...p.transaction, amount: '99.97' } }]);
 		await fireEvent.click(view.getByTestId('proposal-gap-treat'));
 		fusionneeALaLigne(await view.findByTestId('gap-panel-row'));
+		// Le panneau se rattache à sa ligne.
+		expect(view.getByTestId('reconciliation-row').classList.contains('border-b-0')).toBe(true);
 	});
 
 	it('aucun filet entre une ligne et son avis ou son panneau ; le filet reste entre deux lignes', async () => {
