@@ -44,6 +44,7 @@
 	import { isApiError } from '$lib/shared/utils/api-client';
 	import { errorMessageOf } from '$lib/shared/utils/error-message';
 	import { formatSwissDate } from '$lib/features/reports/reports.api';
+	import { formatAmountString } from '$lib/features/open-items/open-items-labels';
 	import AccountAutocomplete from '$lib/features/journal-entries/AccountAutocomplete.svelte';
 	import type { AccountResponse } from '$lib/features/accounts/accounts.types';
 	import type { InvoiceSettingsResponse } from '$lib/features/invoices/invoices.types';
@@ -112,7 +113,10 @@
 		bankLedgerAccountId: number | null;
 		/** Le règlement est enregistré : le parent relit sa liste. */
 		onSuccess: () => void;
-		/** La transaction n'est plus réglable ici : la modale s'est fermée, le parent relit sa liste. */
+		/**
+		 * La modale s'est fermée sans règlement mené au bout (transaction qui n'est plus réglable ici,
+		 * paiement refusé, incomplet ou non confirmé) : le parent relit sa liste, sans annoncer de succès.
+		 */
 		onStale: () => void;
 		/**
 		 * Story 48-14 (#1262, D3) — le règlement a abouti alors que la modale avait été fermée
@@ -121,8 +125,11 @@
 		 * lance pas de relecture différée à sa fin : sa propre relecture consomme le règlement abouti
 		 * avant elle ; sinon, celui-ci attend la relecture suivante (fermeture d'une modale, autre
 		 * geste). La modale ne regarde pas elle-même si elle a été rouverte, ni si une autre l'est.
+		 *
+		 * Revue P1 de la 116-2a (M1) — `settled` faux : le paiement a été refusé, est resté incomplet
+		 * ou n'est pas confirmé. La relecture est la même, sans succès annoncé.
 		 */
-		onSettledInBackground: () => void;
+		onSettledInBackground: (settled: boolean) => void;
 	};
 
 	let {
@@ -280,13 +287,16 @@
 	const restAnswer = $derived(restAsked && rest?.key === restKey ? rest.answer : null);
 	/** Le reste demeurera dû : d'office, ou sur réponse. */
 	const keepsRest = $derived(!restPending && (treatment.kind === 'partial' || restAnswer === 'keep'));
-	/** Le payé, le dû et le reste, au brut s'ils portent une fraction de centime (D3). */
+	/**
+	 * Le payé, le dû et le reste, au brut s'ils portent une fraction de centime (D3), avec le
+	 * séparateur de milliers de la ligne : la même phrase s'y lit (revue P1 de la 116-2a, L4).
+	 */
 	const restTexts = $derived(
 		decomposition
 			? {
-					paid: formatTotal(decomposition.transaction),
-					due: formatTotal(decomposition.total),
-					rest: formatTotal(-decomposition.difference),
+					paid: formatAmountString(formatTotal(decomposition.transaction)),
+					due: formatAmountString(formatTotal(decomposition.total)),
+					rest: formatAmountString(formatTotal(-decomposition.difference)),
 				}
 			: null,
 	);
@@ -854,7 +864,7 @@
 	/**
 	 * Story 101-9b (Q-f, Q-m) — la perte : au clic, la fenêtre enchaîne des gestes existants
 	 * (`settleWithLoss`), sans `POST /reconciliation/accept`. Un paiement écrit puis un refus net
-	 * verrouille la fenêtre (seul *Fermer* reste, `onSuccess` à la fermeture) ; une issue non
+	 * verrouille la fenêtre (seul *Fermer* reste, `onStale` à la fermeture) ; une issue non
 	 * confirmée la laisse ouverte, *Enregistrer* actif (le second clic relit la facture).
 	 *
 	 * Story 116-2a (AC-8) — `keepRest` : le même enchaînement **sans la perte** (`settleKeepingRest`),
@@ -870,7 +880,6 @@
 		errorMsg = '';
 		accountError = '';
 		refusals = [];
-		lossOutcome = null;
 		restKept = keepRest;
 		const payment = {
 			bankAccountId,
@@ -890,16 +899,16 @@
 						? i18nMsg(
 								'reconciliation-rent-partial-success',
 								'Paiement partiel de la facture { $number } enregistré ; il reste { $rest } à payer.',
-								{ number: candidateNumber(invoice), rest: stillDue },
+								{ number: candidateNumber(invoice), rest: formatAmountString(stillDue) },
 							)
 						: i18nMsg(
 								'reconciliation-group-success',
-								'Règlement enregistré : { $count } factures réglées par cette transaction.',
+								'Règlement enregistré ; factures réglées par cette transaction : { $count }.',
 								{ count: 1 },
 							);
 				toast.success(successText);
 				if (!session.isCurrent(mySession)) {
-					onSettledInBackground();
+					onSettledInBackground(true);
 					return;
 				}
 				onSuccess();
@@ -907,8 +916,10 @@
 				return;
 			}
 			if (!session.isCurrent(mySession)) {
-				// Fermée pendant l'envoi : quelque chose a pu s'écrire, le parent relit sa liste.
-				onSettledInBackground();
+				// Fermée pendant l'envoi : l'issue se dit en toast, et quelque chose a pu s'écrire, le
+				// parent relit sa liste.
+				toast.warning(outcomeText(out, keepRest));
+				onSettledInBackground(false);
 				return;
 			}
 			lossOutcome = out;
@@ -918,9 +929,7 @@
 	}
 
 	/** La phrase d'une issue de la perte qui ne s'est pas terminée (AC21, AC27). */
-	const lossOutcomeText = $derived.by((): string | null => {
-		const o = lossOutcome;
-		if (o === null) return null;
+	function outcomeText(o: Exclude<LossOutcome, { status: 'done' }>, restKept: boolean): string {
 		switch (o.status) {
 			case 'unconfirmed':
 				return i18nMsg(
@@ -939,7 +948,7 @@
 					return i18nMsg(
 						'reconciliation-rent-partial-link-failed',
 						'Paiement enregistré sur la facture, mais la transaction n’a pas été rapprochée : { $reason }. Rattachez-la depuis sa ligne (« Rattacher à une écriture existante »). Le reste de { $rest } demeure dû.',
-						{ reason: reasonWithoutFinalPeriod(o.reason), rest: o.remaining },
+						{ reason: reasonWithoutFinalPeriod(o.reason), rest: formatAmountString(o.remaining) },
 					);
 				}
 				return i18nMsg(
@@ -956,19 +965,29 @@
 			case 'amount-changed':
 				return amountChangedText(o.remaining, o.amountDue);
 		}
-	});
+	}
+	const lossOutcomeText = $derived(lossOutcome === null ? null : outcomeText(lossOutcome, restKept));
 
 	/**
-	 * La fermeture : si une issue de la perte reste affichée, quelque chose a pu s'écrire — le
-	 * parent relit sa liste (`onSuccess`), appelée à la fermeture et non à l'échec.
+	 * La fermeture : si l'issue d'un paiement reste affichée, le parent relit sa liste — à la
+	 * fermeture et non à l'échec —, **sans compter de succès** (`onStale` ; revue P1 de la 116-2a,
+	 * M1). Sauf après un refus, où rien n'est écrit, la phrase survit en toast : un paiement est
+	 * enregistré, ou a pu l'être, et la liste relue ne le dirait pas.
 	 */
 	function handleOpenChange(v: boolean): void {
-		if (!v && lossOutcome !== null) onSuccess();
+		const outcome = v ? null : lossOutcome;
+		if (outcome !== null && outcome.status !== 'payment-refused' && lossOutcomeText) {
+			toast.warning(lossOutcomeText);
+		}
 		onOpenChange(v);
+		if (outcome !== null) onStale();
 	}
 
 	async function submit(): Promise<void> {
 		if (!proposal || blocks.length > 0 || submitting || !decomposition || locked) return;
+		// Revue P1 de la 116-2a (L2) : l'issue d'un envoi ne reste pas à côté de celle du suivant,
+		// qui peut prendre l'autre chemin (garder refusé, puis abandonner).
+		lossOutcome = null;
 		if (isLoss || keepsRest) {
 			await submitPayment(keepsRest);
 			return;
@@ -1009,7 +1028,7 @@
 				settled = true;
 				const successText = i18nMsg(
 					'reconciliation-group-success',
-					'Règlement enregistré : { $count } factures réglées par cette transaction.',
+					'Règlement enregistré ; factures réglées par cette transaction : { $count }.',
 					{ count: ids.length },
 				);
 				if (!session.isCurrent(mySession)) {
@@ -1021,7 +1040,7 @@
 					// attend la relecture suivante (fermeture d'une modale, autre geste). Une modale
 					// rouverte n'est pas touchée.
 					toast.success(successText);
-					onSettledInBackground();
+					onSettledInBackground(true);
 					return;
 				}
 				checkCoherence(accepted);
@@ -1389,7 +1408,7 @@
 							{...restTexts}
 							value={restAnswer}
 							onSelect={(answer) => (rest = { answer, key: restKey })}
-							dropAccount={prefill === null ? null : accountLabel(prefill)}
+							dropAccount={prefill === null ? (accounts.length === 0 ? undefined : null) : accountLabel(prefill)}
 							abandonedCount={imputed[0]?.kind === 'invoice' ? imputed[0].leaseAbandonedCount : null}
 							disabled={submitting || locked}
 						/>

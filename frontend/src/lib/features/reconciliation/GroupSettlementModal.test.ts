@@ -1747,7 +1747,7 @@ describe('GroupSettlementModal — une facture seule (101-9b)', () => {
 			expect(submit(m.r).disabled).toBe(true);
 		});
 
-		it('solde refusé après le paiement : message, lien vers la fiche, grisé, Fermer seul, onSuccess à la fermeture', async () => {
+		it('solde refusé après le paiement : message, lien vers la fiche, grisé, Fermer seul ; à la fermeture, relecture sans succès et message gardé', async () => {
 			enchainement();
 			// Le code que rend réellement le serveur pour un compte de TVA due non désigné
 			// (test d'API `s1019b_les_echecs_apres_le_paiement_et_la_perte_sans_tva`).
@@ -1765,9 +1765,13 @@ describe('GroupSettlementModal — une facture seule (101-9b)', () => {
 			expect(r.getByTestId('group-cancel').textContent?.trim()).toBe('Fermer');
 			expect(cb.onSuccess).not.toHaveBeenCalled();
 			expect(mockInvoice.writeOffInvoice).toHaveBeenCalledTimes(1);
+			expect(cb.onStale).not.toHaveBeenCalled();
 			await fireEvent.click(r.getByTestId('group-cancel'));
-			expect(cb.onSuccess).toHaveBeenCalledTimes(1);
+			expect(cb.onStale).toHaveBeenCalledTimes(1);
 			expect(cb.onOpenChange).toHaveBeenCalledWith(false);
+			expect(cb.onSuccess).not.toHaveBeenCalled();
+			expect(mockToast.warning).toHaveBeenCalledTimes(1);
+			expect(String(mockToast.warning.mock.calls[0][0])).toContain('Paiement enregistré, mais le solde du reste a échoué');
 		});
 
 		it('reste dû changé entre le paiement et le solde : message distinct, aucun solde, grisé, Fermer seul (H1 de la 9c)', async () => {
@@ -1834,7 +1838,9 @@ describe('GroupSettlementModal — une facture seule (101-9b)', () => {
 			expect(mockApi.getLinkCandidates).not.toHaveBeenCalled();
 			expect(submit(r).disabled).toBe(false);
 			await fireEvent.click(r.getByTestId('group-cancel'));
-			expect(cb.onSuccess).toHaveBeenCalledTimes(1);
+			expect(cb.onStale).toHaveBeenCalledTimes(1);
+			expect(cb.onSuccess).not.toHaveBeenCalled();
+			expect(String(mockToast.warning.mock.calls[0][0])).toContain('Kesh ne peut pas confirmer ce qui a été enregistré.');
 		});
 	});
 });
@@ -1893,7 +1899,7 @@ describe('GroupSettlementModal — un loyer payé en moins (116-2a)', () => {
 		const { r, cb } = await fenetre('1400.00', [loyer(12, '1500.0040')]);
 		mockInvoice.getInvoice.mockResolvedValue({ amountDue: '1500.0040', version: 3 } as never);
 		const phrase = await r.findByTestId('group-rent-partial');
-		expect(phrase.textContent).toContain('payé pour');
+		expect(phrase.textContent).toContain('1’400.00 payé pour 1’500.0040 dû');
 		expect(phrase.textContent).toContain('il restera 100.0040 à payer.');
 		for (const t of ['group-account-section', 'group-rounding', 'group-loss-notice', 'rent-rest-question']) {
 			expect(r.queryByTestId(t), t).toBeNull();
@@ -1908,6 +1914,81 @@ describe('GroupSettlementModal — un loyer payé en moins (116-2a)', () => {
 		expect(mockToast.success).toHaveBeenCalledWith(
 			'Paiement partiel de la facture F-12 enregistré ; il reste 100.0040 à payer.',
 		);
+	});
+
+	// Revue P1, L4 : la même phrase, en ligne et dans la fenêtre, s'écrit de même.
+	it('un reste de plus de mille francs : séparateur de milliers dans la phrase et le toast', async () => {
+		const { r, cb } = await fenetre('250.00', [loyer(12, '1500.0000')]);
+		await waitFor(() =>
+			expect(texte(r, 'group-rent-partial')).toBe('250.00 payé pour 1’500.00 dû ; il restera 1’250.00 à payer.'),
+		);
+		await fireEvent.click(submit(r));
+		await waitFor(() => expect(cb.onSuccess).toHaveBeenCalledTimes(1));
+		expect(String(mockToast.success.mock.calls[0][0])).toContain('il reste 1’250.00 à payer.');
+	});
+
+	// Revue P1, M1 : rien n'est écrit ; la liste se relit, aucun succès ne s'annonce.
+	it('paiement refusé puis Annuler : la raison, la liste relue, jamais un succès', async () => {
+		mockInvoice.settleInvoice.mockRejectedValue({ status: 400, code: 'PERIOD_LOCKED', message: 'période verrouillée' });
+		const { r, cb } = await fenetre('1400.00', [loyer(12, '1500.0000')]);
+		await r.findByTestId('group-rent-partial');
+		await fireEvent.click(submit(r));
+		await r.findByTestId('group-loss-outcome');
+		expect(texte(r, 'group-loss-outcome')).toContain('période verrouillée');
+		expect(r.getByTestId('group-cancel').textContent?.trim()).toBe('Annuler');
+		await fireEvent.click(r.getByTestId('group-cancel'));
+		expect(cb.onOpenChange).toHaveBeenCalledWith(false);
+		expect(cb.onStale).toHaveBeenCalledTimes(1);
+		expect(cb.onSuccess).not.toHaveBeenCalled();
+		expect(mockToast.warning).not.toHaveBeenCalled();
+	});
+
+	it('refusé alors que la fenêtre est fermée pendant l’envoi : la raison en toast, aucun succès compté', async () => {
+		let refuser: (e: unknown) => void = () => {};
+		mockInvoice.settleInvoice.mockReturnValue(new Promise((_, ko) => (refuser = ko)) as never);
+		const { r, cb } = await fenetre('1400.00', [loyer(12, '1500.0000')]);
+		await r.findByTestId('group-rent-partial');
+		await fireEvent.click(submit(r));
+		await waitFor(() => expect(mockInvoice.settleInvoice).toHaveBeenCalledTimes(1));
+		await r.rerender({ open: false });
+		refuser({ status: 400, code: 'PERIOD_LOCKED', message: 'période verrouillée' });
+		await waitFor(() => expect(cb.onSettledInBackground).toHaveBeenCalledTimes(1));
+		expect(cb.onSettledInBackground).toHaveBeenCalledWith(false);
+		expect(String(mockToast.warning.mock.calls[0][0])).toContain('période verrouillée');
+		expect(mockToast.success).not.toHaveBeenCalled();
+		expect(cb.onSuccess).not.toHaveBeenCalled();
+	});
+
+	// Revue P1, L2 : le refus de « garder » ne reste pas à côté de celui d'« abandonner ».
+	it('garder refusé, puis abandonner refusé : un seul message, le dernier', async () => {
+		mockInvoice.settleInvoice.mockRejectedValue({ status: 400, code: 'PERIOD_LOCKED', message: 'période verrouillée' });
+		mockApi.acceptProposals.mockRejectedValue(new Error('réseau coupé'));
+		const { r } = await fenetre('1499.97', [loyer(12, '1500.0000')]);
+		await r.findByTestId('rent-rest-question');
+		await fireEvent.click(radio(r, 'keep'));
+		await fireEvent.click(submit(r));
+		await r.findByTestId('group-loss-outcome');
+		await fireEvent.click(radio(r, 'drop'));
+		await fireEvent.click(submit(r));
+		await r.findByTestId('group-error');
+		expect(r.queryByTestId('group-loss-outcome')).toBeNull();
+	});
+
+	// Revue P1, L6 : sans la liste des comptes, l'écran n'affirme pas qu'aucun n'est désigné.
+	it('liste des comptes pas encore lue : abandonner attend sans rien affirmer ; lue, il s’offre', async () => {
+		serve([loyer(12, '1500.0000')]);
+		const { r } = monter(proposal('1499.97'), []);
+		await ajouter(r, 12);
+		await r.findByTestId('rent-rest-question');
+		expect(radio(r, 'drop').disabled).toBe(true);
+		expect(r.queryByTestId('rent-rest-drop-hint')).toBeNull();
+		expect(radio(r, 'drop').getAttribute('aria-describedby')).toBeNull();
+		// La liste lue : `rerender` rejoue l'ouverture de la fenêtre, d'où la facture à remettre.
+		await r.rerender({ accounts: ACCOUNTS });
+		await ajouter(r, 12);
+		await r.findByTestId('rent-rest-question');
+		expect(texte(r, 'rent-rest-drop-hint')).toContain('6960 Différences d’arrondi');
+		expect(radio(r, 'drop').disabled).toBe(false);
 	});
 
 	it('rattachement refusé : le reste demeure dû, sans inviter à le solder', async () => {
@@ -1962,6 +2043,12 @@ describe('GroupSettlementModal — un loyer payé en moins (116-2a)', () => {
 			differenceAccountId: 6960,
 		});
 		expect(mockInvoice.settleInvoice).not.toHaveBeenCalled();
+		// Revue P1, L5 : le compte des factures, sans accord fautif au singulier.
+		await waitFor(() =>
+			expect(mockToast.success).toHaveBeenCalledWith(
+				'Règlement enregistré ; factures réglées par cette transaction : 1.',
+			),
+		);
 	});
 
 	it('la réponse tombe quand un loyer égal remplace le premier', async () => {

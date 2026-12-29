@@ -378,6 +378,8 @@
 		// la relecture plus récente, partie après elle, voit déjà ces règlements (reprise P1).
 		const settled = settledInBackground;
 		settledInBackground = 0;
+		const owed = reloadOwed;
+		reloadOwed = false;
 		const myGen = ++loadGen;
 		loading = true;
 		errorMsg = null;
@@ -428,6 +430,7 @@
 				return;
 			}
 			settledInBackground += settled;
+			reloadOwed ||= owed;
 			errorMsg = errorMessageOf(e);
 		} finally {
 			if (myGen === loadGen) loading = false;
@@ -581,6 +584,11 @@
 	 * ajoute au bilan (revue P1, B4 : le bilan du règlement ne se perd pas). Non réactif.
 	 */
 	let settledInBackground = 0;
+	/**
+	 * Une relecture reste due à un envoi terminé en arrière-plan, abouti ou non : un paiement refusé
+	 * ou non confirmé fait relire la liste sans compter de succès (revue P1 de la 116-2a, M1).
+	 */
+	let reloadOwed = false;
 
 	/** Une des cinq modales est ouverte : les quatre fenêtres et la confirmation « déjà comptabilisée ». */
 	function anyModalOpen(): boolean {
@@ -601,9 +609,13 @@
 		await load();
 	}
 
-	/** D3 — le règlement a abouti, sa fenêtre fermée pendant l'envoi : relu aussitôt, ou différé. */
-	async function onGroupSettledInBackground(): Promise<void> {
-		settledInBackground += 1;
+	/**
+	 * D3 — l'envoi s'est terminé, sa fenêtre fermée pendant qu'il partait : relu aussitôt, ou différé.
+	 * `settled` : le règlement a abouti, et compte au bilan.
+	 */
+	async function onGroupSettledInBackground(settled: boolean): Promise<void> {
+		if (settled) settledInBackground += 1;
+		reloadOwed = true;
 		if (reloadMustWait()) return;
 		await reloadAfterGroupSettlement();
 	}
@@ -617,7 +629,7 @@
 	 */
 	function flushPendingReload(): void {
 		queueMicrotask(() => {
-			if (settledInBackground === 0 || reloadMustWait()) return;
+			if (!reloadOwed || reloadMustWait()) return;
 			void reloadAfterGroupSettlement();
 		});
 	}

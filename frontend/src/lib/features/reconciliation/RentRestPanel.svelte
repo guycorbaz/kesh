@@ -90,7 +90,7 @@
 			{...args}
 			value={answer}
 			onSelect={(a) => (answer = a)}
-			dropAccount={accountId === null ? null : accountLabelOf(accounts, accountId)}
+			dropAccount={accountId === null ? (accounts.length === 0 ? undefined : null) : accountLabelOf(accounts, accountId)}
 			abandonedCount={proposal.candidates[0]?.leaseAbandonedCount}
 		/>
 	{/if}

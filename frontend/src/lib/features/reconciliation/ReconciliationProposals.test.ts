@@ -2340,6 +2340,39 @@ describe('ReconciliationProposals — règlement groupé abouti en arrière-plan
 		await vi.waitFor(() => expect(bilan(view)).toContain('1 opération(s) réussie(s).'));
 	});
 
+	// Story 116-2a, revue P1 (M1) — un paiement refusé, incomplet ou non confirmé fait relire la
+	// liste, sans succès annoncé : sa fenêtre fermée pendant l'envoi, ou fermée sur son message.
+	it('paiement non abouti en arrière-plan : la liste est relue une fois, aucun succès annoncé', async () => {
+		const view = await monter();
+		const avant = mockApi.getProposals.mock.calls.length;
+		await fireEvent.click(view.getByTestId('stub-group-background-refused'));
+		await vi.waitFor(() => expect(mockApi.getProposals).toHaveBeenCalledTimes(avant + 1));
+		await laisser();
+		expect(view.queryByTestId('reconciliation-success')).toBeNull();
+		// Une modale ouverte retient aussi cette relecture-là.
+		await fireEvent.click(view.getAllByTestId('manual-match-button')[0]);
+		await view.findByTestId('stub-modal-success');
+		await fireEvent.click(view.getByTestId('stub-group-background-refused'));
+		await laisser();
+		expect(mockApi.getProposals).toHaveBeenCalledTimes(avant + 1);
+		await fireEvent.click(stub(view, 'stub-modal-close', 'manual'));
+		await laisser();
+		expect(mockApi.getProposals).toHaveBeenCalledTimes(avant + 2);
+		expect(view.queryByTestId('reconciliation-success')).toBeNull();
+	});
+
+	it('fenêtre du groupe fermée sur un refus : la liste est relue une fois, aucun succès annoncé', async () => {
+		const view = await monter();
+		await fireEvent.click(view.getAllByTestId('group-settlement-button')[0]);
+		await view.findByTestId('stub-modal-success');
+		const avant = mockApi.getProposals.mock.calls.length;
+		await fireEvent.click(view.getByTestId('stub-group-close-then-stale'));
+		await laisser();
+		await laisser();
+		expect(mockApi.getProposals).toHaveBeenCalledTimes(avant + 1);
+		expect(view.queryByTestId('reconciliation-success')).toBeNull();
+	});
+
 	it.each([
 		['manual-match-button', 'manual'],
 		['split-button', 'split'],
@@ -2447,7 +2480,7 @@ describe('ReconciliationProposals — règlement groupé abouti en arrière-plan
 	// relecture effacerait l'erreur), le règlement attend la relecture suivante, qui le compte.
 	it('lot Accepter en échec : le message d’échec reste, aucune relecture à la fin du lot ; la relecture suivante compte le règlement', async () => {
 		const view = await monter();
-		const rappel = (globalThis as { __stubGroupBackground?: () => void }).__stubGroupBackground;
+		const rappel = (globalThis as { __stubGroupBackground?: (settled: boolean) => void }).__stubGroupBackground;
 		await fireEvent.click(view.getAllByTestId('tx-checkbox')[0]);
 		let echouer!: (e: unknown) => void;
 		mockApi.acceptProposals.mockImplementation(() => new Promise((_, rej) => (echouer = rej)));
@@ -2462,7 +2495,7 @@ describe('ReconciliationProposals — règlement groupé abouti en arrière-plan
 		expect(mockApi.getProposals).toHaveBeenCalledTimes(avant);
 		expect(view.getByTestId('reconciliation-error')).toBeTruthy();
 		// Un second règlement abouti : sa relecture consomme aussi le premier.
-		rappel!();
+		rappel!(true);
 		await vi.waitFor(() => expect(bilan(view)).toContain('2 opération(s) réussie(s).'));
 		expect(mockApi.getProposals).toHaveBeenCalledTimes(avant + 1);
 	});
@@ -2471,7 +2504,7 @@ describe('ReconciliationProposals — règlement groupé abouti en arrière-plan
 	// attend : la fin du lot ne relit pas, le bilan et les refus du lot restent.
 	it('règlement abouti pendant la relecture finale du lot : le bilan et les refus du lot restent', async () => {
 		const view = await monter();
-		const rappel = (globalThis as { __stubGroupBackground?: () => void }).__stubGroupBackground;
+		const rappel = (globalThis as { __stubGroupBackground?: (settled: boolean) => void }).__stubGroupBackground;
 		const cases = view.getAllByTestId('tx-checkbox');
 		await fireEvent.click(cases[0]);
 		await fireEvent.click(cases[1]);
@@ -2495,7 +2528,7 @@ describe('ReconciliationProposals — règlement groupé abouti en arrière-plan
 		const avant = mockApi.getProposals.mock.calls.length;
 		await fireEvent.click(view.getByTestId('reconciliation-accept-btn'));
 		await vi.waitFor(() => expect(mockApi.getProposals).toHaveBeenCalledTimes(avant + 1));
-		rappel!();
+		rappel!(true);
 		mockApi.getProposals.mockResolvedValue(liste);
 		relire(liste);
 		await laisser();
@@ -2526,14 +2559,14 @@ describe('ReconciliationProposals — règlement groupé abouti en arrière-plan
 	// suivante le compte.
 	it('relecture en échec : le règlement attend, la relecture suivante le compte', async () => {
 		const view = await monter();
-		const rappel = (globalThis as { __stubGroupBackground?: () => void }).__stubGroupBackground;
+		const rappel = (globalThis as { __stubGroupBackground?: (settled: boolean) => void }).__stubGroupBackground;
 		const liste = { proposals: [ligne(1), ligne(2)], hasMore: false } satisfies GetProposalsResponse;
 		mockApi.getProposals.mockRejectedValueOnce({ code: 'DATABASE_ERROR', message: 'x', status: 500 });
 		const avant = mockApi.getProposals.mock.calls.length;
 		await fireEvent.click(view.getByTestId('stub-group-background'));
 		await vi.waitFor(() => expect(view.getByTestId('reconciliation-error')).toBeTruthy());
 		mockApi.getProposals.mockResolvedValue(liste);
-		rappel!();
+		rappel!(true);
 		await vi.waitFor(() => expect(bilan(view)).toContain('2 opération(s) réussie(s).'));
 		expect(mockApi.getProposals).toHaveBeenCalledTimes(avant + 2);
 	});
@@ -2541,7 +2574,7 @@ describe('ReconciliationProposals — règlement groupé abouti en arrière-plan
 	// Revue P2 (P2-3) — une relecture dépassée qui échoue compte aussi son règlement au bilan.
 	it('relecture dépassée en échec : son règlement compte au bilan, sans relecture de plus', async () => {
 		const view = await monter();
-		const rappel = (globalThis as { __stubGroupBackground?: () => void }).__stubGroupBackground;
+		const rappel = (globalThis as { __stubGroupBackground?: (settled: boolean) => void }).__stubGroupBackground;
 		const resoudre: Array<(r: GetProposalsResponse) => void> = [];
 		const rejeter: Array<(e: unknown) => void> = [];
 		mockApi.getProposals.mockImplementation(
@@ -2554,7 +2587,7 @@ describe('ReconciliationProposals — règlement groupé abouti en arrière-plan
 		const avant = mockApi.getProposals.mock.calls.length;
 		await fireEvent.click(view.getByTestId('stub-group-background'));
 		await laisser();
-		rappel!();
+		rappel!(true);
 		await laisser();
 		expect(mockApi.getProposals).toHaveBeenCalledTimes(avant + 2);
 		const liste = { proposals: [ligne(1), ligne(2)], hasMore: false } satisfies GetProposalsResponse;
@@ -2605,7 +2638,7 @@ describe('ReconciliationProposals — règlement groupé abouti en arrière-plan
 	// l'attente : la plus récente, partie après elle, le voit déjà — aucune relecture de plus.
 	it('relecture dépassée : son règlement compte au bilan, sans relecture de plus ensuite', async () => {
 		const view = await monter();
-		const rappel = (globalThis as { __stubGroupBackground?: () => void }).__stubGroupBackground;
+		const rappel = (globalThis as { __stubGroupBackground?: (settled: boolean) => void }).__stubGroupBackground;
 		expect(rappel, 'la doublure garde onSettledInBackground').toBeTruthy();
 		const reponses: Array<(r: GetProposalsResponse) => void> = [];
 		mockApi.getProposals.mockImplementation(
@@ -2615,7 +2648,7 @@ describe('ReconciliationProposals — règlement groupé abouti en arrière-plan
 		await fireEvent.click(view.getByTestId('stub-group-background'));
 		await laisser();
 		expect(mockApi.getProposals).toHaveBeenCalledTimes(avant + 1);
-		rappel!();
+		rappel!(true);
 		await laisser();
 		expect(mockApi.getProposals).toHaveBeenCalledTimes(avant + 2);
 		const liste = { proposals: [ligne(1), ligne(2)], hasMore: false } satisfies GetProposalsResponse;
@@ -4581,6 +4614,23 @@ describe('ReconciliationProposals — un loyer payé en moins (Story 116-2a)', (
 		expect(rangee(view, 1).getByTestId('proposal-review-lost')).toBeTruthy();
 		await cocher(view, 1);
 		expect(accepter(view).disabled).toBe(false);
+	});
+
+	it('liste des comptes pas encore lue, ou illisible : abandonner attend sans rien affirmer', async () => {
+		for (const cas of ['en cours', 'échec'] as const) {
+			vi.mocked(fetchAccountsMock).mockReset();
+			if (cas === 'échec') vi.mocked(fetchAccountsMock).mockRejectedValue(new Error('x'));
+			else vi.mocked(fetchAccountsMock).mockReturnValue(new Promise(() => {}));
+			invoicesMock.getInvoiceSettings.mockResolvedValue(reglages());
+			const view = await monter([loyer(1, '1499.97')]);
+			const panneau = await ouvrir(view, 1);
+			const abandonner = panneau.getByTestId('rent-rest-drop') as HTMLInputElement;
+			expect(abandonner.disabled, cas).toBe(true);
+			expect(abandonner.getAttribute('aria-describedby'), cas).toBeNull();
+			expect(panneau.queryByTestId('rent-rest-drop-hint'), cas).toBeNull();
+			expect((panneau.getByTestId('rent-rest-keep') as HTMLInputElement).disabled, cas).toBe(false);
+			view.unmount();
+		}
 	});
 
 	it('sans compte d’arrondi désigné : abandonner est grisé et dit pourquoi, garder reste offert', async () => {
