@@ -152,7 +152,7 @@ Claude Opus 5.6.
 ### Contrôles joués sur la station, le 2026-12-29
 
 - **Tests d'abord** : 21 rouges avant le code, sonde des couleurs brutes verte.
-- **Vitest complet**, `npm run check` (0 erreur), `lint-i18n-ownership`, `npm run build` : verts au dernier commit de code.
+- **Vitest complet**, `npm run check` (0 erreur), `lint-i18n-ownership`, `npm run build` : verts avant la revue de code ; les contrôles d'après sont donnés passe par passe plus bas.
 - **`textes_coherents`** et **`kesh-i18n`** (nextest) : verts.
 - **Mutations**, chacune rouge puis restaurée : seuil 90 → 89, seuil 70 → 69, `scope` retiré, `scope="row"`, nom de la colonne de sélection
   retiré, couleur brute remise, `aria-describedby` d'un bouton éteint retiré, `id` de l'avis retiré, contrepartie, proposition et lignes fusionnées
@@ -216,6 +216,7 @@ prêt : `kesh-gate-logs/s116-4b/poste-116-4b.sh` (port 3166). Il rejoue l'AC 10 
 
 ## Change Log
 
+- 2026-12-29 : **revue de code terminée en quatre passes** (CRITICAL/HIGH/MEDIUM/LOW) : Sonnet 0/0/1/5, Opus 0/0/1/4, Opus 0/0/1/6, Sonnet 0/0/0/2 ; les deux derniers LOW (exemption `pr-0` bornée à la septième cellule, phrase de la fiche) corrigés. Restent l'E2E sur cette tête, les captures et le gate complet, avec l'intégration.
 - 2026-12-29 : revue de code, passe 3 (Opus, ciblée) : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 6 LOW, tous traités. M1 : `gap-x-2` et `pr-0` sur les
   actions, remesurés en mode Guidé. L1, L2 : écarts dits ci-dessus et en D2 ; L3 : filets testés ; L4, L5 : texte ; L6 : *Contrôles*. Du code de
   production a changé : une passe ciblée reste à faire.
