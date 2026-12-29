@@ -1,6 +1,6 @@
 # Story 116-2c : un loyer payé par un client connu, absent du bail, se confirme
 
-Status: in-progress
+Status: review
 
 *Rédigée le 2026-12-29, reprise le même jour sur `integration/loyers-0320` à `b8dfb63a6`, code relu à cette tête : les
 numéros de ligne sont les siens. Née de la question laissée « En attente de décision » par la fiche 116-2b (passe 1 de revue).*
@@ -319,11 +319,12 @@ même ligne avec deux mois du même bail, donc *Choisir une autre facture* ; un 
 
 ## Tâches
 
-- [ ] **T1** — Tests rouges ; commit.
-- [ ] **T2** — Lectures, champ, `row_review`, guide de l'API ; commit.
-- [ ] **T3** — Écran, quatre langues, gardes d'inventaire ; commit.
-- [ ] **T4** — Manuel ; commit.
-- [ ] **T5** — Mutations, recette visuelle, gate complet (`kesh-db` touché), E2E complet, Dev Agent Record.
+- [x] **T1** — Tests rouges ; commit.
+- [x] **T2** — Lectures, champ, `row_review`, guide de l'API ; commit.
+- [x] **T3** — Écran, quatre langues, gardes d'inventaire ; commit.
+- [x] **T4** — Manuel ; commit.
+- [ ] **T5** — Mutations, recette visuelle, gate complet (`kesh-db` touché), E2E complet, Dev Agent Record. *Restent le gate complet et
+  l'E2E complet, à l'orchestrateur.*
 
 ## Dev Notes
 
@@ -364,6 +365,51 @@ même ligne avec deux mois du même bail, donc *Choisir une autre facture* ; un 
 ## Questions au Project Lead
 
 Aucune. La question du conjoint, du garant et de l'occupant est tranchée par D2.
+
+## Dev Agent Record
+
+### Agent Model Used
+
+Claude Opus 5.6.
+
+### Debug Log References
+
+Contrôles joués sur la station le 2026-12-29, base et cible cargo propres à la story (journaux : `kesh-gate-logs/e116/116-2c/`) :
+
+- **Rouge d'abord** : 14 des tests neufs du serveur en échec sur les fonctions vides ; à l'écran, la phrase neuve en échec avant son code.
+- **Serveur** : `kesh-reconciliation`, `kesh-api`, `kesh-i18n` et `kesh-db` (`reconciliation_repository` seul), 6535 tests, dont les quatre
+  gardes demandées : 6534 verts, 1 rouge, `mcp_journal_e2e` `appel_abandonne_journalise`, test à délais fixes que la story ne touche pas ;
+  station chargée, cause non établie ; son binaire rejoué trois fois, 7 verts à chaque fois ; `fmt` et `clippy --workspace --all-targets -D warnings` verts.
+- **Écran** : `npm run check` sans erreur, `lint-i18n-ownership` et `build` verts. Vitest complet : 13594 verts. Un premier passage avait
+  un échec, `e2e-selecteurs-traduits` : la spec Playwright visait un libellé traduit ; corrigé.
+- **Playwright** : `reconciliation-rent-choice.spec.ts`, 5 verts.
+- **Mutations** : M1 à M24, toutes rouges sur le test attendu ; M10 et M21 jouées dans chacune de leurs variantes (deux et quatre).
+- **Manuel** : les deux manuels se construisent, sans renvoi indéfini (PDF non commités).
+- **Captures** (`captures/`, regardées) : `116-2c-autre-client-avant`, `116-2c-autre-client-apres`, `116-2c-deux-mois`,
+  `116-2c-conjoint-au-bail`.
+
+**Non joués** : le gate complet (`kesh-db` est touché : obligatoire) et l'E2E complet.
+
+### Completion Notes List
+
+- **Le verdict** est une fonction pure, `rent_payer` ; `RentPayerNames` (`routes/reconciliation.rs`) lit et prépare les noms une fois
+  par page, et porte la condition de l'AC-1 (loyer, montant exact, ni référence ni numéro complet).
+- **`payer_name_score`** garde ses notes et ses découpes : c'est une enveloppe du noyau `prepared_name_score`.
+- **Manuel** : la règle a son propre paragraphe, *Un loyer payé par quelqu'un d'autre* (`sec:loyer-paye-par-un-autre`), dans la section
+  prévue, pour que les renvois y mènent droit ; le guide de l'API nomme ce paragraphe. Repères neufs R3439 à R3448.
+- **Captures** : `animations: 'disabled'` dans la spec, sans quoi *Accepter* paraît encore pâle au moment où il se libère.
+
+### File List
+
+- `crates/kesh-reconciliation/src/matching.rs`, `lib.rs`
+- `crates/kesh-db/src/repositories/reconciliation.rs` ; `crates/kesh-db/tests/reconciliation_repository.rs`
+- `crates/kesh-api/src/routes/reconciliation.rs`, `reconciliation_vat.rs` ; `crates/kesh-api/tests/reconciliation_e2e.rs`
+- `crates/kesh-i18n/locales/{fr,de,it,en}-CH/messages.ftl`
+- `frontend/src/lib/features/reconciliation/ReconciliationProposals.svelte` et son test, `reconciliation.types.ts`
+- `frontend/src/lib/shared/i18n-keys.test.ts` ; `frontend/tests/e2e/reconciliation-rent-choice.spec.ts`
+- `docs/api-external.md` ; `docs/manual/fr/chapitres/utilisateur/{reconciliation-bancaire,factures-recurrentes}.tex`,
+  `docs/manual/fr/chapitres/administration/mise-a-jour-de-kesh.tex`
+- fiche 116-2b (annotation), `sprint-status.yaml`
 
 ## Change Log
 
@@ -406,3 +452,5 @@ Aucune. La question du conjoint, du garant et de l'occupant est tranchée par D2
   0/0/1/1, 0/0/1/3, 0/0/0/5. Validation terminée. Les cinq LOW sont corrigés à l'étape 0 du développement : O6, le déroulé du vieux
   loyer, deux phrases du texte du manuel, les notes de version. Prémisses de l'état des lieux relues au code le même jour, à
   `5c7a648b0` : justes.
+- 2026-12-29 — **Développement** (Opus) : règle, API, écran, quatre langues, manuel, mutations et captures. La règle de l'AC-1 est codée
+  telle quelle ; aucune contradiction au code. Revue de code à faire.

@@ -60,6 +60,8 @@ test.afterEach(async ({ page }) => {
 async function capture(page: Page, testInfo: TestInfo, name: string): Promise<void> {
 	const dossier = process.env.KESH_E2E_CAPTURES_DIR;
 	await page.screenshot({
+		// Les transitions finies : un bouton qui vient de s'activer paraîtrait encore pâle.
+		animations: 'disabled',
 		path: dossier ? path.join(dossier, `${name}.png`) : testInfo.outputPath(`${name}.png`),
 	});
 }
@@ -193,7 +195,8 @@ test('le loyer payé par un autre client : confirmé, puis accepté (Story 116-2
 	await expect(l.getByTestId('proposal-review-reason')).toHaveText(
 		'Le nom du payeur, « Savoy Pia Boris », ressemble à celui de votre client Pia Boris Savoy, qui n’est pas noté dans ce bail. Ce loyer est dû par Pia Alix Perret.',
 	);
-	const confirmer = l.getByLabel('Ce paiement règle bien ce loyer');
+	const confirmer = l.getByTestId('proposal-review-confirm');
+	await expect(l.locator('label').filter({ has: page.getByTestId('proposal-review-confirm') })).toHaveText('Ce paiement règle bien ce loyer');
 	await expect(confirmer).not.toBeChecked();
 	await l.getByTestId('tx-checkbox').check();
 	await expect(accepter).toBeDisabled();
@@ -216,7 +219,7 @@ test('deux mois du même bail payés par un autre client, puis le conjoint noté
 
 	await ouvrirListe(page, tx);
 	const l = ligne(page, tx);
-	await expect(l.getByLabel('Ce paiement règle bien ce loyer')).toBeVisible();
+	await expect(l.getByTestId('proposal-review-confirm')).toBeVisible();
 	await expect(l.getByTestId('proposal-review-other')).toHaveText('Choisir une autre facture');
 	await capture(page, testInfo, '116-2c-deux-mois');
 
