@@ -1,6 +1,6 @@
 # Story 77-22b : Manuel d'administration, « Le serveur MCP », du serveur aux outils (#1507)
 
-Status: review
+Status: done
 
 *Fiche issue de la scission de la 77-22 (`77-22-admin-securite-mcp.md`, superseded), décidée par Guy le 2026-12-19 (courriel de 13 h 58, « D'accord avec tes
 recommandations », Q1). Rédigée le 2026-12-19 (Opus 5.5) dans le worktree `kesh-77-22`, branche `story/77-22-admin-securite-mcp` (partie de `origin/main` à
@@ -262,19 +262,21 @@ services/{cles_mcp.rs,poignees.rs}, lib.rs}`, `crates/kesh-db/src/entities/{mcp_
 
 | Mesure (`langage-clair.py`, chapitre entier) | Avant | Après |
 |---|---|---|
-| Phrases | 420 | 716 |
+| Phrases | 420 | 734 |
 | Plus longue phrase | 93 mots | 24 mots |
 | Phrases au-dessus du seuil | 144 | 0 |
 | Paragraphes de plus de cinq phrases | non relevé | 0 |
 | Erreurs de structure | 41 | 0 |
 | Termes à éviter | 1 | 0 |
-| Mots (`wc -w`) | 10328 | 8009 |
+| Mots (`wc -w`) | 10328 | 8285 |
 
 - **Marqueurs** : la plage prévue n'est plus libre ; `R2300`-`R2378` (79, pour les deux fiches), table à la fin de l'inventaire.
 - **Relecture au code** : ce qu'elle change est au § *Relecture au code et marqueurs* de l'inventaire.
 - **Composition** hors du dépôt (`make admin user`) : aucune référence indéfinie dans les deux manuels, aucun débordement dans le chapitre, pages regardées. PDF de recette : `kesh-gate-logs/e77/77-22/`.
 - **Gardes** : lot `textes_coherents`, `configuration_transmise`, `mcp_matrice_manuel`, `lexique_sondes`, `test(le_manuel)` sur `3b8c2b250` : 129 réussis, 1 rouge (G2, « Réglages » en capitale dans le tableau du journal). Texte corrigé (`3d31a6e22`), puis `textes_coherents` et `mcp_matrice_manuel` rejoués : 84 réussis, 0 échec.
-- **Éprouvé** le 2026-12-29 sur une installation jetable : le pas à pas et les commandes SQL de réparation (Change Log).
+- **Éprouvé** le 2026-12-29 sur une installation jetable : le pas à pas et les commandes SQL de réparation (Change Log). Journaux : `kesh-gate-logs/e77/77-22/essai/`.
+- **Non éprouvé** : les écrans (l'essai passe par l'API), un client MCP réel, la commande `docker compose exec` (base jointe par un client MariaDB).
+- **Non relu** : la retouche de texte faite après la P2 pour la garde G18 (`51d4c86de`).
 - **Plan** : l'ancien paragraphe des contrôles devient une section à part, *Le parcours d'une requête* (`sec:mcp-parcours`), en plus des sections prévues.
 - **T5b, T5d, AC12, AC14** : passages retirés, `R053` retiré de `monitoring-et-logs.tex`, sans description.
 - **T5c et AC15 sans objet** : le chapitre utilisateur, réécrit depuis, ne cite plus le titre visé.
