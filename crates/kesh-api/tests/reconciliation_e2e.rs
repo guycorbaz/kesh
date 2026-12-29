@@ -14921,3 +14921,292 @@ async fn deux_acceptations_partielles_qui_tiennent_dans_le_du(pool: MySqlPool) {
         dec!(100)
     );
 }
+
+// ============================================================
+// Story 116-2b (#223) — loyers ambigus : choix du loyer, mois restant dus,
+// anciens loyers.
+// ============================================================
+
+/// Un loyer de `montant` du client `contact`, daté du `date` ; `bail` : dans ce bail,
+/// sinon dans un bail neuf.
+async fn loyer_1162b(
+    pool: &MySqlPool,
+    ctx: &CompanyCtx,
+    contact: i64,
+    numero: &str,
+    date: (u32, u32),
+    montant: Decimal,
+    bail: Option<i64>,
+) -> i64 {
+    let date = NaiveDate::from_ymd_opt(2026, date.0, date.1).unwrap();
+    let (id, _) =
+        seed_validated_invoice(pool, ctx.company_id, contact, numero, date, montant).await;
+    match bail {
+        None => loyer::en_loyer(pool, id).await,
+        Some(bail) => {
+            sqlx::query(
+                "UPDATE invoices SET lease_id = ?, lease_kind = 'rent', \
+                 lease_period_start = date, lease_period_end = LAST_DAY(date) WHERE id = ?",
+            )
+            .bind(bail)
+            .bind(id)
+            .execute(pool)
+            .await
+            .unwrap();
+        }
+    }
+    id
+}
+
+async fn bail_1162b(pool: &MySqlPool, invoice: i64) -> i64 {
+    sqlx::query_scalar("SELECT lease_id FROM invoices WHERE id = ?")
+        .bind(invoice)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+fn choix_1162b() -> Value {
+    serde_json::json!({ "kind": "choose", "reason": "rent_uncertain" })
+}
+
+fn vieux_1162b() -> Value {
+    serde_json::json!({ "kind": "confirm", "reason": "old_rent_unknown_payer" })
+}
+
+/// Cas d'usage 1 — l'ancien doit un loyer, le nouveau paie d'avance sous un nom inconnu :
+/// Kesh demande, et le loyer choisi est soldé, l'autre reste dû.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn ancien_et_nouveau_locataire(pool: MySqlPool) {
+    let ctx = setup_company(&pool, "Ancien", "CH4431999123000889012", Role::Comptable).await;
+    let ancien = client_1166(&pool, &ctx, "Jeanne Duval", None, None).await;
+    let nouveau = client_1166(&pool, &ctx, "Marc Rossi", None, None).await;
+    let du_ancien = loyer_1162b(&pool, &ctx, ancien, "L-1", (4, 20), dec!(1500), None).await;
+    let du_nouveau = loyer_1162b(&pool, &ctx, nouveau, "L-2", (6, 1), dec!(1500), None).await;
+    let txs = seed_txs_1165(
+        &pool,
+        &ctx,
+        "ancien",
+        &[(dec!(1500), "", "", "Tiers Payant")],
+    )
+    .await;
+    let app = spawn_app(pool.clone()).await;
+    let lues = proposals_1165(&app, &ctx).await;
+    let p = proposition_1162a(&lues, txs[0]);
+    assert_eq!(factures_1162a(p), vec![du_ancien, du_nouveau], "{p}");
+    assert_eq!(p["review"], choix_1162b(), "{p}");
+    for (i, facture) in [du_ancien, du_nouveau].into_iter().enumerate() {
+        let c = &p["candidates"][i];
+        assert_eq!(c["leaseId"], bail_1162b(&pool, facture).await);
+        assert_eq!(c["openRents"].as_array().unwrap().len(), 1);
+        assert_eq!(c["openRents"][0]["invoiceId"], facture);
+    }
+    let body = post_accept_one(&app, &ctx, txs[0], du_nouveau).await;
+    assert_eq!(body["accepted"][0]["invoiceId"], du_nouveau, "{body}");
+    assert_eq!(settlements_and_paid_at(&pool, du_ancien).await, (0, None));
+}
+
+/// Le loyer du nouveau n'est pas validé : l'ancien reste seul candidat, sans choix. Échu
+/// depuis plus de trente jours, rappel récent excepté, il se confirme (AC-9, M14), et il
+/// retient la règle d'affectation.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn avril_non_valide_mars_seul_candidat(pool: MySqlPool) {
+    let ctx = setup_company(&pool, "Seul", "CH4431999123000889012", Role::Comptable).await;
+    let ancien = client_1166(&pool, &ctx, "Jeanne Duval", None, None).await;
+    let nouveau = client_1166(&pool, &ctx, "Marc Rossi", None, None).await;
+    // Trente jours avant le paiement du 15 mai : le 15 avril.
+    let mars = loyer_1162b(&pool, &ctx, ancien, "L-1", (4, 15), dec!(1500), None).await;
+    let avril = loyer_1162b(&pool, &ctx, nouveau, "L-2", (6, 1), dec!(1500), None).await;
+    sqlx::query("UPDATE invoices SET status = 'draft', journal_entry_id = NULL WHERE id = ?")
+        .bind(avril)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let txs = seed_txs_1165(&pool, &ctx, "seul", &[(dec!(1500), "", "", "Tiers Payant")]).await;
+    let app = spawn_app(pool.clone()).await;
+    regle_1162a(&app, &pool, &ctx, "Tiers").await;
+    let attendre = |attendu: Value, cas: &'static str| {
+        let (app, ctx) = (&app, &ctx);
+        async move {
+            let lues = proposals_1165(app, ctx).await;
+            let p = proposition_1162a(&lues, txs[0]);
+            assert_eq!(factures_1162a(p), vec![mars], "{cas} : {p}");
+            assert!(!regle_offerte_1162a(p), "{cas}");
+            assert_eq!(p["review"], attendu, "{cas}");
+        }
+    };
+    attendre.clone()(Value::Null, "trente jours").await;
+    sqlx::query("UPDATE invoices SET date = '2026-04-14' WHERE id = ?")
+        .bind(mars)
+        .execute(&pool)
+        .await
+        .unwrap();
+    attendre.clone()(vieux_1162b(), "trente et un jours").await;
+    let rappel = add_reminder_671(&pool, ctx.company_id, mars, 1, dec!(0)).await;
+    attendre.clone()(Value::Null, "rappel récent").await;
+    sqlx::query(
+        "UPDATE invoice_reminders SET cancelled_at = '2026-05-11 09:00:00', \
+         cancelled_by_user_id = ? WHERE id = ?",
+    )
+    .bind(ctx.user_id)
+    .bind(rappel)
+    .execute(&pool)
+    .await
+    .unwrap();
+    attendre(vieux_1162b(), "rappel annulé").await;
+}
+
+/// Cas d'usage 2 — quatre mois de retard : le plus ancien est proposé sans choix, et
+/// `openRents` porte tous les mois, plus la place de parc d'un autre bail, que le montant
+/// écarte des candidates (M10).
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn quatre_mois_de_retard_propose_le_plus_ancien(pool: MySqlPool) {
+    let ctx = setup_company(&pool, "Retard", "CH4431999123000889012", Role::Comptable).await;
+    let duval = client_1166(&pool, &ctx, "Jeanne Duval", None, None).await;
+    let fevrier = loyer_1162b(&pool, &ctx, duval, "L-02", (2, 1), dec!(1500), None).await;
+    let bail = bail_1162b(&pool, fevrier).await;
+    let mut mois = vec![fevrier];
+    for (numero, m) in [("L-03", 3), ("L-04", 4), ("L-05", 5)] {
+        mois.push(loyer_1162b(&pool, &ctx, duval, numero, (m, 1), dec!(1500), Some(bail)).await);
+    }
+    let parc = loyer_1162b(&pool, &ctx, duval, "P-05", (5, 2), dec!(100), None).await;
+    let txs = seed_txs_1165(
+        &pool,
+        &ctx,
+        "retard",
+        &[(dec!(1500), "", "", "Jeanne Duval")],
+    )
+    .await;
+    let app = spawn_app(pool.clone()).await;
+    let lues = proposals_1165(&app, &ctx).await;
+    let p = proposition_1162a(&lues, txs[0]);
+    assert_eq!(factures_1162a(p), mois, "{p}");
+    assert_eq!(p["review"], Value::Null, "{p}");
+    let ouverts = p["candidates"][0]["openRents"].as_array().unwrap();
+    assert_eq!(
+        ouverts
+            .iter()
+            .map(|r| r["invoiceId"].as_i64().unwrap())
+            .collect::<Vec<_>>(),
+        [mois.clone(), vec![parc]].concat()
+    );
+    assert_eq!(
+        ouverts[0],
+        serde_json::json!({
+            "invoiceId": fevrier, "invoiceNumber": "L-02", "leaseId": bail,
+            "unitLabel": "Appartement", "buildingName": format!("Immeuble {fevrier}"),
+            "periodStart": "2026-02-01", "periodEnd": "2026-02-28",
+            "amountDue": "1500.00", "dueDate": null,
+        })
+    );
+}
+
+/// Le bailleur choisit le mois que le locataire a désigné : les arriérés restent intacts.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn accepter_le_loyer_du_mois_choisi(pool: MySqlPool) {
+    let ctx = setup_company(&pool, "Choisi", "CH4431999123000889012", Role::Comptable).await;
+    let duval = client_1166(&pool, &ctx, "Jeanne Duval", None, None).await;
+    let fevrier = loyer_1162b(&pool, &ctx, duval, "L-02", (2, 1), dec!(1500), None).await;
+    let bail = bail_1162b(&pool, fevrier).await;
+    let mai = loyer_1162b(&pool, &ctx, duval, "L-05", (5, 1), dec!(1500), Some(bail)).await;
+    let txs = seed_txs_1165(
+        &pool,
+        &ctx,
+        "choisi",
+        &[(dec!(1500), "", "", "Jeanne Duval")],
+    )
+    .await;
+    let app = spawn_app(pool.clone()).await;
+    let body = post_accept_one(&app, &ctx, txs[0], mai).await;
+    assert_eq!(body["accepted"][0]["invoiceId"], mai, "{body}");
+    assert_eq!(settlements_and_paid_at(&pool, fevrier).await, (0, None));
+    assert_eq!(settlements_and_paid_at(&pool, mai).await.0, 1);
+}
+
+/// M8 — ce que la proposition offre, l'acceptation l'admet, quelle que soit l'ancienneté.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn accepter_un_loyer_echu_depuis_quatre_mois(pool: MySqlPool) {
+    let ctx = setup_company(&pool, "Quatre", "CH4431999123000889012", Role::Comptable).await;
+    let duval = client_1166(&pool, &ctx, "Jeanne Duval", None, None).await;
+    let janvier = loyer_1162b(&pool, &ctx, duval, "L-01", (1, 1), dec!(1500), None).await;
+    let txs = seed_txs_1165(
+        &pool,
+        &ctx,
+        "quatre",
+        &[(dec!(1500), "", "", "Jeanne Duval")],
+    )
+    .await;
+    let app = spawn_app(pool.clone()).await;
+    let body = post_accept_one(&app, &ctx, txs[0], janvier).await;
+    assert_eq!(body["accepted"][0]["invoiceId"], janvier, "{body}");
+    assert!(settlements_and_paid_at(&pool, janvier).await.1.is_some());
+}
+
+/// AC-10, M15 — reste dû plus frais exacts, payeur inconnu : la proposition le note au
+/// montant exact, l'acceptation aussi.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn loyer_avec_frais_exacts_payeur_inconnu_choisi_accepte(pool: MySqlPool) {
+    let ctx = setup_company(&pool, "Frais", "CH4431999123000889012", Role::Comptable).await;
+    designate_fee_account_671(&pool, ctx.company_id).await;
+    let duval = client_1166(&pool, &ctx, "Jeanne Duval", None, None).await;
+    let rossi = client_1166(&pool, &ctx, "Marc Rossi", None, None).await;
+    let avec_frais = loyer_1162b(&pool, &ctx, duval, "L-1", (5, 1), dec!(1480), None).await;
+    let exact = loyer_1162b(&pool, &ctx, rossi, "L-2", (5, 2), dec!(1500), None).await;
+    add_reminder_671(&pool, ctx.company_id, avec_frais, 2, dec!(20)).await;
+    let txs = seed_txs_1165(
+        &pool,
+        &ctx,
+        "frais",
+        &[(dec!(1500), "", "", "Tiers Payant")],
+    )
+    .await;
+    let app = spawn_app(pool.clone()).await;
+    let lues = proposals_1165(&app, &ctx).await;
+    let p = proposition_1162a(&lues, txs[0]);
+    assert_eq!(factures_1162a(p), vec![avec_frais, exact], "{p}");
+    assert_eq!(p["review"], choix_1162b());
+    let body = post_accept_one(&app, &ctx, txs[0], avec_frais).await;
+    assert_eq!(body["accepted"][0]["invoiceId"], avec_frais, "{body}");
+    assert_eq!(body["accepted"][0]["score"]["amountScore"], 1.0);
+}
+
+/// AC-8 — l'écran l'empêche ; un appel direct n'écrit qu'une fois, l'autre ligne échoue.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn deux_lignes_meme_loyer_acceptees_ensemble(pool: MySqlPool) {
+    let ctx = setup_company(&pool, "Deux", "CH4431999123000889012", Role::Comptable).await;
+    let duval = client_1166(&pool, &ctx, "Jeanne Duval", None, None).await;
+    let mai = loyer_1162b(&pool, &ctx, duval, "L-05", (5, 1), dec!(1500), None).await;
+    let txs = seed_txs_1165(
+        &pool,
+        &ctx,
+        "deux",
+        &[
+            (dec!(1500), "", "", "Jeanne Duval"),
+            (dec!(1500), "BANQUE-2", "", "Jeanne Duval"),
+        ],
+    )
+    .await;
+    let app = spawn_app(pool.clone()).await;
+    let resp = app
+        .client
+        .post(app.url("/api/v1/reconciliation/accept"))
+        .bearer_auth(&ctx.jwt)
+        .json(&serde_json::json!({
+            "bankAccountId": ctx.bank_account_id,
+            "proposals": txs.iter().map(|tx| serde_json::json!({
+                "type": "invoice", "bankTransactionId": tx, "invoiceId": mai,
+            })).collect::<Vec<_>>(),
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 200);
+    let body: Value = resp.json().await.unwrap();
+    assert_eq!(body["accepted"].as_array().unwrap().len(), 1, "{body}");
+    assert_eq!(body["failed"].as_array().unwrap().len(), 1, "{body}");
+    assert_eq!(settlements_and_paid_at(&pool, mai).await.0, 1);
+    assert_eq!(
+        receivable_balance(&pool, ctx.receivable_account_id).await,
+        Decimal::ZERO
+    );
+}

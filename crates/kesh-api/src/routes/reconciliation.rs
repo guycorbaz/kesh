@@ -9778,4 +9778,259 @@ mod row_review_tests {
         supplier.candidate_type = CandidateType::SupplierInvoice;
         assert_eq!(row_review(&[supplier, f(2, 1.0, 0.0, 1.0)]), None);
     }
+
+    // ----- Story 116-2b (#223) — les loyers ambigus -----
+
+    const UNCERTAIN: Option<ProposalReview> = Some(ProposalReview {
+        kind: ReviewKind::Choose,
+        reason: ReviewReason::RentUncertain,
+    });
+    const OLD_RENT: Option<ProposalReview> = Some(ProposalReview {
+        kind: ReviewKind::Confirm,
+        reason: ReviewReason::OldRentUnknownPayer,
+    });
+
+    /// Un loyer du bail `lease` et du client `contact`.
+    fn l(
+        contact: i64,
+        lease: i64,
+        amount: f64,
+        reference: f64,
+        name: f64,
+    ) -> ReconciliationCandidate {
+        ReconciliationCandidate {
+            lease_id: Some(lease),
+            lease_kind: Some(LeaseKind::Rent),
+            ..f(contact, amount, reference, name)
+        }
+    }
+
+    #[test]
+    fn mois_ordinaire_dix_loyers_egaux_rien() {
+        let mut lignes = vec![l(1, 1, 1.0, 0.0, 1.0)];
+        lignes.extend((2..12).map(|i| l(i, i, 1.0, 0.0, 0.0)));
+        assert_eq!(row_review(&lignes), None);
+    }
+
+    #[test]
+    fn loyer_partiel_et_place_de_parc_exacte_rien() {
+        assert_eq!(
+            row_review(&[l(1, 2, 1.0, 0.0, 1.0), l(1, 1, 0.0, 0.0, 1.0)]),
+            None
+        );
+    }
+
+    #[test]
+    fn loyers_du_meme_bail_pas_de_choix() {
+        for name in [1.0, 0.0] {
+            let loyer = || l(1, 1, 1.0, 0.0, name);
+            assert_eq!(row_review(&[loyer(), loyer(), loyer(), loyer()]), None);
+        }
+        // Au nom douteux : le client se confirme, le mois ne se choisit pas.
+        assert_eq!(
+            row_review(&[l(1, 1, 1.0, 0.0, 0.5), l(1, 1, 1.0, 0.0, 0.5)]),
+            CONFIRM
+        );
+    }
+
+    #[test]
+    fn locataire_reconnu_loyer_et_autre_facture_choix() {
+        let (loyer, autre) = (|| l(1, 1, 1.0, 0.0, 1.0), || f(1, 1.0, 0.0, 1.0));
+        assert_eq!(row_review(&[loyer(), autre()]), UNCERTAIN);
+        assert_eq!(row_review(&[autre(), loyer()]), UNCERTAIN);
+        assert_eq!(
+            serde_json::to_value(UNCERTAIN).unwrap(),
+            serde_json::json!({ "kind": "choose", "reason": "rent_uncertain" })
+        );
+    }
+
+    /// Le loyer porte un fragment de numéro, une facture ordinaire le nom ferme.
+    #[test]
+    fn nom_ferme_derriere_un_fragment_choix() {
+        assert_eq!(
+            row_review(&[l(1, 1, 1.0, 0.5, 0.0), f(2, 1.0, 0.0, 1.0)]),
+            UNCERTAIN
+        );
+    }
+
+    #[test]
+    fn nom_ferme_a_trois_centimes_derriere_un_exact_choix() {
+        assert_eq!(
+            row_review(&[l(1, 1, 1.0, 0.0, 0.0), l(2, 2, 0.0, 0.0, 1.0)]),
+            UNCERTAIN
+        );
+    }
+
+    /// Même bail : l'exception ne vaut que si la première est au meilleur rang.
+    #[test]
+    fn mois_designe_par_son_numero_derriere_choix() {
+        assert_eq!(
+            row_review(&[l(1, 1, 1.0, 0.0, 1.0), l(1, 1, 0.0, 1.0, 1.0)]),
+            UNCERTAIN
+        );
+    }
+
+    #[test]
+    fn payeur_inconnu_deux_baux_choix() {
+        assert_eq!(
+            row_review(&[l(1, 1, 1.0, 0.0, 0.0), l(2, 2, 1.0, 0.0, 0.0)]),
+            UNCERTAIN
+        );
+        // Deux baux du même locataire.
+        assert_eq!(
+            row_review(&[l(1, 1, 1.0, 0.0, 1.0), l(1, 2, 1.0, 0.0, 1.0)]),
+            UNCERTAIN
+        );
+    }
+
+    #[test]
+    fn un_loyer_et_une_facture_ordinaire_choix() {
+        assert_eq!(
+            row_review(&[l(1, 1, 1.0, 0.0, 0.0), f(2, 1.0, 0.0, 0.0)]),
+            UNCERTAIN
+        );
+        assert_eq!(
+            row_review(&[f(2, 1.0, 0.0, 0.0), l(1, 1, 1.0, 0.0, 0.0)]),
+            UNCERTAIN
+        );
+        // Un décompte de charges du même bail n'est pas un loyer.
+        let mut decompte = l(1, 1, 1.0, 0.0, 0.0);
+        decompte.lease_kind = Some(LeaseKind::Statement);
+        assert_eq!(row_review(&[l(1, 1, 1.0, 0.0, 0.0), decompte]), UNCERTAIN);
+    }
+
+    #[test]
+    fn meme_bail_et_une_facture_ordinaire_choix() {
+        assert_eq!(
+            row_review(&[
+                l(1, 1, 1.0, 0.0, 0.0),
+                l(1, 1, 1.0, 0.0, 0.0),
+                f(2, 1.0, 0.0, 0.0)
+            ]),
+            UNCERTAIN
+        );
+    }
+
+    #[test]
+    fn nom_douteux_parmi_dix_loyers_confirmation() {
+        let mut lignes = vec![l(1, 1, 1.0, 0.0, 0.5)];
+        lignes.extend((2..12).map(|i| l(i, i, 1.0, 0.0, 0.0)));
+        assert_eq!(row_review(&lignes), CONFIRM);
+    }
+
+    /// Le choix passe avant la confirmation.
+    #[test]
+    fn nom_douteux_et_numero_d_une_autre_choix() {
+        assert_eq!(
+            row_review(&[l(1, 1, 1.0, 0.0, 0.5), l(2, 2, 0.0, 1.0, 0.0)]),
+            UNCERTAIN
+        );
+    }
+
+    #[test]
+    fn plusieurs_clients_passe_avant_la_regle_des_loyers() {
+        assert_eq!(
+            row_review(&[l(1, 1, 1.0, 0.0, 1.0), l(2, 2, 1.0, 0.0, 1.0)]),
+            CHOOSE
+        );
+    }
+
+    #[test]
+    fn meme_bail_autre_client_choix() {
+        assert_eq!(
+            row_review(&[l(1, 1, 1.0, 0.0, 0.0), l(2, 1, 1.0, 0.0, 0.0)]),
+            UNCERTAIN
+        );
+    }
+
+    #[test]
+    fn meme_bail_fragment_propose_le_mois_designe() {
+        assert_eq!(
+            row_review(&[l(1, 1, 1.0, 0.5, 1.0), l(1, 1, 1.0, 0.0, 1.0)]),
+            None
+        );
+    }
+
+    #[test]
+    fn loyer_partiel_reconnu_derriere_un_montant_exact_choix() {
+        assert_eq!(
+            row_review(&[f(2, 1.0, 0.0, 0.0), l(1, 1, 0.0, 0.0, 1.0)]),
+            UNCERTAIN
+        );
+    }
+
+    #[test]
+    fn numero_complet_exact_rien() {
+        assert_eq!(
+            row_review(&[l(1, 1, 1.0, 1.0, 0.0), l(2, 2, 1.0, 0.0, 1.0)]),
+            None
+        );
+    }
+
+    #[test]
+    fn loyer_du_mois_payeur_inconnu_seul_rien() {
+        assert_eq!(row_review(&[l(1, 1, 1.0, 0.0, 0.0)]), None);
+    }
+
+    /// Les 30 et 31 jours, et les rappels, se jugent sur la base :
+    /// `avril_non_valide_mars_seul_candidat`.
+    #[test]
+    fn vieux_loyer_payeur_inconnu_confirmation() {
+        let vieux = |reference, name| ReconciliationCandidate {
+            past_payment_window: true,
+            ..l(1, 1, 1.0, reference, name)
+        };
+        assert_eq!(row_review(&[vieux(0.0, 0.0)]), OLD_RENT);
+        assert_eq!(row_review(&[vieux(0.5, 0.0)]), OLD_RENT, "fragment");
+        assert_eq!(row_review(&[vieux(1.0, 0.0)]), None, "numéro complet");
+        assert_eq!(row_review(&[vieux(0.0, 1.0)]), None, "nom ferme");
+        assert_eq!(row_review(&[vieux(0.0, 0.5)]), CONFIRM, "nom douteux");
+        assert_eq!(
+            row_review(&[vieux(0.0, 0.0), l(1, 1, 1.0, 0.0, 0.0)]),
+            OLD_RENT,
+            "même bail"
+        );
+        assert_eq!(
+            row_review(&[vieux(0.0, 0.0), l(2, 2, 1.0, 0.0, 0.0)]),
+            UNCERTAIN,
+            "le choix d'abord"
+        );
+        assert_eq!(
+            serde_json::to_value(OLD_RENT).unwrap(),
+            serde_json::json!({ "kind": "confirm", "reason": "old_rent_unknown_payer" })
+        );
+    }
+
+    /// Un début commun à deux numéros ne distingue pas deux loyers.
+    #[test]
+    fn prefixe_commun_n_est_pas_un_indice() {
+        assert_eq!(
+            row_review(&[l(1, 1, 1.0, 0.5, 0.0), l(2, 2, 1.0, 0.0, 0.0)]),
+            UNCERTAIN
+        );
+    }
+
+    #[test]
+    fn factures_ordinaires_seules_pas_de_choix() {
+        assert_eq!(
+            row_review(&[f(1, 1.0, 0.0, 0.0), f(2, 1.0, 0.0, 0.0)]),
+            None
+        );
+        // Un loyer hors du meilleur rang ne dispute rien.
+        assert_eq!(
+            row_review(&[f(1, 1.0, 0.0, 1.0), l(2, 2, 1.0, 0.0, 0.0)]),
+            None
+        );
+    }
+
+    /// AC-10 — le montant à régler, une seule définition.
+    #[test]
+    fn montant_a_regler_avec_ou_sans_frais() {
+        let d = |n: i64| Decimal::from(n);
+        assert_eq!(amount_to_settle(d(100), d(20), d(120)), d(120));
+        assert_eq!(amount_to_settle(d(100), d(20), d(-120)), d(120));
+        assert_eq!(amount_to_settle(d(100), d(20), d(110)), d(100));
+        assert_eq!(amount_to_settle(d(100), d(20), d(100)), d(100));
+        assert_eq!(amount_to_settle(d(100), d(0), d(100)), d(100));
+    }
 }
