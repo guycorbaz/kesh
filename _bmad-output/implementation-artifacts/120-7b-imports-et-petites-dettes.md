@@ -167,7 +167,11 @@ Aucune.
 
 **`sitesTotal`** : la garde relève **6689** sur cette branche (6687 + les deux clés). La valeur n'est **pas** écrite ici : l'orchestrateur la recompte à la fusion. D'ici là, `i18n-keys.test.ts` est rouge sur cette seule ligne.
 
-**Pas encore établi** : E2E des écrans touchés et captures. Au premier lot, le backend n'a pas démarré (script lancé hors de la racine du dépôt, catalogues introuvables) : aucun E2E n'a tourné. Gate complet et E2E complet : sur la tête finale de la 0.32.0.
+**Exécuté au serveur, sur `fc118af3f`** : tests de `routes/(app)/bank-import` verts (83) ; la mutation `echec-garde-lignes` rougit le test ajouté, et lui seul ; E2E des écrans touchés, douze fichiers : 49 verts, 0 rouge, 2 sautés (les deux `test.skip` de `bank-import-confirms.spec.ts`, d'avant la story).
+
+**Captures** (hors du dépôt, données inventées) : panneau d'écart, compte et perte, avant et après ; liste des imports à une page. @@LISTE@@
+
+**Reste** : gate complet et E2E complet, sur la tête finale de la 0.32.0.
 
 ## Change Log
 
@@ -177,3 +181,4 @@ Aucune.
 - 2026-12-28 : développement, quatre commits, un par issue.
 - 2026-12-28 : revue de code P1 complète (Opus), 0/0/0/5. L1 à L4 corrigés (commentaires et tests seulement) ; L5 hors du périmètre, en issue par l'orchestrateur. Boucle close.
 - 2026-12-28 : une mutation survivante, couverte par un test de plus ; aucun code de production changé depuis la revue.
+- 2026-12-29 : second lot au serveur (tête fc118af3f) : la mutation survivante est tuée (1 rouge avec elle, 83 verts sans), douze specs E2E des écrans touchés 49 verts, 2 sautés de longue date, 0 rouge. Captures de la liste longue refaites à part (donnée de démonstration mal écrite, non le produit). Restent le gate complet et l'E2E complet sur la tête finale de la 0.32.0.
