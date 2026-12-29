@@ -221,8 +221,6 @@ VO3, CO2 (orange pour ce qui reste à traiter seulement), AC7. Écarts des fichi
 | `reconciliation-rents-truncated` | Trop de loyers sont ouverts pour les comparer tous à ce paiement. Cherchez le loyer par « Régler des factures… ». | Es sind zu viele Mietzinse offen, um alle mit dieser Zahlung zu vergleichen. Suchen Sie den Mietzins über «Rechnungen begleichen…». | Ci sono troppe pigioni aperte per confrontarle tutte con questo pagamento. Cercate la pigione con «Salda fatture…». | Too many rents are open to compare them all with this payment. Look for the rent with “Settle invoices…”. |
 | `reconciliation-rent-partial-success` | Paiement partiel de la facture { $number } enregistré ; il reste { $rest } à payer. | Teilzahlung der Rechnung { $number } erfasst; es bleiben { $rest } zu zahlen. | Pagamento parziale della fattura { $number } registrato; restano { $rest } da pagare. | Partial payment of invoice { $number } recorded; { $rest } remains to be paid. |
 | `reconciliation-rent-partial-link-failed` | Paiement enregistré sur la facture, mais la transaction n’a pas été rapprochée : { $reason }. Rattachez-la depuis sa ligne (« Rattacher à une écriture existante »). Le reste de { $rest } demeure dû. | Zahlung auf der Rechnung erfasst, aber die Transaktion wurde nicht abgeglichen: { $reason }. Ordnen Sie sie über ihre Zeile zu («Einer bestehenden Buchung zuordnen»). Der Rest von { $rest } bleibt geschuldet. | Pagamento registrato sulla fattura, ma la transazione non è stata riconciliata: { $reason }. Collegatela dalla sua riga («Collega a una scrittura esistente»). Il resto di { $rest } rimane dovuto. | Payment recorded on the invoice, but the transaction was not reconciled: { $reason }. Link it from its row (“Link to an existing entry”). The remaining { $rest } is still owed. |
-| `reconciliation-group-refusal-invoices` | Factures { $numbers } : { $label } | Rechnungen { $numbers }: { $label } | Fatture { $numbers }: { $label } | Invoices { $numbers }: { $label } |
-| `reconciliation-group-nothing-saved` | Rien n’a été enregistré. { $reason } | Es wurde nichts gespeichert. { $reason } | Non è stato registrato nulla. { $reason } | Nothing was saved. { $reason } |
 
 Dans les quatre langues, `reconciliation-rents-truncated` reprend le libellé exact du bouton
 (`reconciliation-group-button-label`). Le compte, sous *Abandonner* et sur la ligne traitée, se dit par `reconciliation-gap-treated`.
@@ -308,17 +306,20 @@ Deux textes existants gagnent une phrase, devenus faux sans elle pour un loyer :
 | M24 : compte d'arrondi rempli d'avance pour un lot de loyers | `group-settlement.test.ts`, `prefillAccount`, deux loyers |
 | M25 : la référence QR d'un autre document ignorée | `reference_qr_d_un_autre_document_aucun_loyer_partiel` |
 | M26 : succès annoncé à la fermeture sur une issue | `GroupSettlementModal.test.ts`, paiement refusé puis Annuler |
-| M27 : succès compté pour une issue d'arrière-plan | `GroupSettlementModal.test.ts`, refusé, fenêtre fermée pendant l'envoi |
-| M28 : le parent compte toute fin d'envoi | `ReconciliationProposals.test.ts`, paiement non abouti en arrière-plan |
 | M29 : message perdu à la fermeture | `GroupSettlementModal.test.ts`, solde refusé après le paiement |
 | M30 : « aucun compte désigné » affirmé sans la liste (fenêtre, panneau) | les deux fichiers, liste des comptes pas encore lue |
 | M31 : l'issue précédente gardée au nouvel envoi | `GroupSettlementModal.test.ts`, garder refusé puis abandonner refusé |
 | M32 : aucune relecture due après une issue effacée | `GroupSettlementModal.test.ts`, issue inconnue puis une facture ajoutée |
-| M33 : refus groupé muet, fenêtre fermée | `GroupSettlementModal.test.ts`, abandonner, refusé |
-| M34 : issue inconnue de l'envoi groupé dite « rien d'enregistré » | `GroupSettlementModal.test.ts`, abandonner, sans réponse |
-| M35 : refus muet, fenêtre fermée pendant la relecture | `GroupSettlementModal.test.ts`, fermée pendant la relecture |
-| M36 : échecs d'un lot effacés par un paiement non abouti | `ReconciliationProposals.test.ts`, après un lot en partie refusé |
-| M37 : erreur en toast qui s'efface | `GroupSettlementModal.test.ts`, garder, rattachement refusé |
+| M38 : Échap ferme pendant l'envoi | `GroupSettlementModal.test.ts`, ni Échap, ni la croix |
+| M39 : un clic au dehors ferme pendant l'envoi | idem |
+| M40 : la croix reste pendant l'envoi | idem |
+| M41 : compte de succès ancien gardé après un paiement non abouti | `ReconciliationProposals.test.ts`, après un lot en partie refusé |
+| M42 : échecs d'un lot effacés par un paiement non abouti | idem |
+| M43 : réponse qui ne dit rien, sans relecture due | `GroupSettlementModal.test.ts`, réponse qui ne dit rien |
+| M44 : envoi groupé sans réponse, dit par la seule erreur du réseau | `GroupSettlementModal.test.ts`, abandonner, sans réponse |
+| M45 : envoi groupé non confirmé, sans relecture due | idem |
+
+M27, M28 et M33 à M37 sont retirées avec la fermeture pendant l'envoi (revue P3).
 
 ## Recette visuelle
 
@@ -400,6 +401,8 @@ montant ni les dates », gagne l'exception du loyer.
   locataire, et une règle d'affectation peut prendre la ligne ; *Régler des factures…* reste ouvert (sa recherche et son règlement ne lisent ni la référence
   ni la note) ; au-delà de 200 loyers, un paiement partiel qui porte la référence QR d'une autre facture affiche la lecture coupée et retient la règle :
   la même référence peut désigner un loyer au-delà du plafond, et rien ne les distingue sans une lecture de plus.
+  **Ajoutés à la revue P3** : une réponse dont le corps s'arrête en route n'a pas de délai, et la fenêtre, qui ne se ferme plus pendant l'envoi, reste
+  bloquée ; il faut recharger la page (dit au manuel). Quitter la page pendant l'envoi ne laisse aucun message.
 - **Sauvegarde, export, audit** : rien ne change ; le règlement partiel garde sa trace d'audit.
 - **Une lecture par crédit, non une par page** : la fenêtre de dates dépend du paiement, et sa condition de TVA n'existe qu'en
   SQL (116-1, AC-2). Une lecture par page demanderait une seconde lecture de l'ancre et de cette condition, à tenir d'accord
@@ -539,6 +542,13 @@ paramètres de facturation ; le rappel des abandons déjà faits est voulu. Elle
   restes dus comprise, y passent ; un test par sortie. L1, relecture due même si le message a été effacé ; L2, L3, les échecs d'un lot restent, le compte de
   succès ancien tombe ; L4, séparateur de milliers partout dans la fenêtre, et dans les écarts du dialogue d'annulation, qui partage ces fonctions ; L5, région
   annoncée ; L6, tableau des mutations ; L7, L8, poste (la seconde moitié de L8 réfutée : `timeout` tue tout son groupe, serveur compris) ; L9, déjà déclaré.
+- 2026-12-29 — **Revue de code, passe 3 ciblée** (contexte frais) : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 7 LOW. M1 naît de la remédiation de la passe 2 :
+  **premier recyclage**, d'où la variante la plus simple, décidée par l'orchestrateur, au lieu du remède rédigé : **la fenêtre ne se ferme plus pendant un
+  envoi** (Échap, croix, clic au dehors, comme `ReminderSendDialog`) et l'issue s'y lit toujours. Retirés : les toasts d'arrière-plan,
+  `onSettledInBackground`, la relecture différée de la **48-14 (#1262)**, qui n'avait pas d'autre objet, deux clés dans quatre langues, leurs tests, deux tests
+  Playwright (un neuf les remplace) et sept mutations. Fermer **après** une issue de paiement non réussie ou non confirmée relit la liste, sans succès.
+  L1, L3, L5 tombent avec ce code ; L2, un envoi groupé sans confirmation le dit et fait relire ; L4, séparateur de milliers pour la perte, les frais et
+  le plafond ; L6, une phrase au manuel (R1242) ; L7, M41 et M42.
 
 ## Dev Agent Record
 
