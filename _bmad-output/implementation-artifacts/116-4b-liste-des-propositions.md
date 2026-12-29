@@ -52,9 +52,10 @@ afin d'accepter les loyers reçus en sachant ce que j'accepte.
 - **D2** — Les gestes d'une ligne **restent des boutons à texte** : ils sont rares, et la charte (BO5) les veut en toutes lettres. Ils passent au
   composant `Button` et se rangent dans la dernière colonne, dans un bloc `flex flex-wrap`. Un `Button` éteint ne reçoit plus la souris :
   leur bulle `title` est retirée, la raison restant lisible dans l'avis sous la ligne, que `aria-describedby` désigne. Ni menu « Plus », ni icône. L'issue parle de TA9 : la PR qui la ferme le dit.
-  Forme (passe 2 de la revue de code) : `variant="link"`, `size="xs"` (24 px de haut), `px-0` — sans cadre (BO2), pour que la
-  place aille au texte à comparer.
-- **D3** — Score : 90 % et plus en vert, de 70 à 89 % en orange, au-dessous en rouge, **comme aujourd'hui** (tons `success`, `warning`,
+  Forme (passe 2 de la revue de code) : `variant="link"`, `size="xs"`, `px-0` — sans cadre (BO2), pour que la place aille au texte à
+  comparer. **Écart à AC9 de la charte** : la cible fait 24 px de haut (le minimum WCAG), et non 32 px (Expert) ou 44 px (Guidé) ; la
+  densité de la liste passe avant.
+- **D3** — Score : 90 % et plus en vert, de 70 à 89 % en jaune, au-dessous en rouge, **comme aujourd'hui** (tons `success`, `warning`,
   `danger`). Ni les seuils ni le sens des couleurs ne changent.
 - **D4** — **Toutes les cellules sauf date, montant et score passent à la ligne** (`whitespace-normal`, patron de la liste des baux), lignes de
   panneaux et d'avis (`colspan`) comprises.
@@ -70,7 +71,7 @@ afin d'accepter les loyers reçus en sachant ce que j'accepte.
 4. Plus aucune couleur brute dans P ni dans `ScoreBadge.svelte` ; chaque site a la cible de D1.
 5. Les gestes de ligne gardent leur libellé, leur ordre, leurs conditions, leur raison d'être éteints (l'avis sous la ligne) et leur
    `data-testid`.
-6. Les scores 90, 89, 70 et 69 % rendent les tons vert, orange, orange, rouge, éprouvés sur le composant **rendu**.
+6. Les scores 90, 89, 70 et 69 % rendent les tons vert, jaune, jaune, rouge, éprouvés sur le composant **rendu**.
 7. Accepter, rejeter, choisir une facture, confirmer un client : même comportement ; les specs E2E `reconciliation-*` passent sans changer
    d'attente métier.
 8. **#2279 tient après la fusion** : une liste illisible montre l'avis et *Réessayer* ; l'échec d'un geste (`gestureError`) laisse la liste affichée.
@@ -166,22 +167,34 @@ prêt : `kesh-gate-logs/s116-4b/poste-116-4b.sh` (port 3166). Il rejoue l'AC 10 
 
 - **Gestes de ligne** : `Button` `link`, `xs` (24 px), `px-0`, à la place de `outline` `sm` ; la charte admet un bouton discret (BO2) et demande
   des boutons en texte (BO5). `pr-4` retiré : `ui/table` pose la gouttière (16 px). Aucune largeur posée sur la colonne des actions.
-- **Mesures**, le 2026-12-29, à 1280 px, Chromium sur `vite dev` sans serveur, API interceptée, données de la spec (table de 1024 px ;
-  Contrepartie / Proposition / Actions, puis hauteurs de ligne) :
+- **Mesures**, le 2026-12-29 (reprises à la passe 3), à 1280 px, Chromium sur `vite dev` sans serveur, API interceptée, police Inter chargée,
+  données de la spec, en français. Mode **Guidé** (celui de l'E2E et des captures, table de 1008 px) sauf mention ; Contrepartie / Proposition /
+  Actions, puis hauteurs de ligne :
 
-  | | avant la story | retenu | `w-[22rem]` sur les actions (écarté) |
+  | | avant la story | retenu | retenu, mode Expert (1024 px) |
   |---|---|---|---|
-  | lignes simples (scores) | 133 / 260 / 357 ; 40 px | 137 / 255 / 358 ; **57 px** | 138 / 260 / 352 ; 57 px |
-  | formes longues | 163 / 356 / 214 ; 60 à 256 px | 157 / 301 / 272 ; 81 à 281 px | 141 / 237 / 352 ; 57 à 317 px |
+  | lignes simples (scores) | 132 / 255 / 346 ; 40 px | 137 / 254 / 343 ; **57 px** | 138 / 259 / 354 ; 57 px |
+  | formes longues | 161 / 348 / 208 ; 60 à 256 px | 156 / 297 / 260 ; 81 à 281 px | 158 / 306 / 265 ; 81 à 281 px |
 
-- **Écart assumé** : sur les formes longues, les colonnes de texte restent sous leur largeur d'avant la story et les gestes tiennent sur trois
-  rangs. Les deux à la fois n'entrent pas : deux rangs demandent environ 347 px de colonne, et la largeur d'avant en laisse environ 214. La
-  largeur fixée tenait deux rangs partout, mais rendait 64 px de moins à *Proposition* et coupait la communication du virement. La variante
-  retenue la montre en entier.
+  Marge du second rang de boutons sur une ligne simple : **8 px** en Guidé, 18,7 px en Expert. Elle était de 0,55 px en Guidé à la passe 2
+  (`gap-x-3`) et de 2,7 px avec `gap-x-2` seul : la colonne des actions perd en plus sa marge de droite (`pr-0`), au bord de la table. Aucune
+  largeur posée, les colonnes de texte non touchées.
+- **Écart assumé** : sur les formes longues, *Proposition* reste 51 px sous sa largeur d'avant la story en Guidé, et les gestes tiennent sur
+  trois rangs. Deux rangs partout demandent une colonne d'environ 345 px, l'ancien écran en donnait 208 (trois rangs lui aussi). Une largeur
+  fixée (`w-[22rem]`, mesurée à la passe 2, mode Expert) tenait deux rangs, au prix de 64 px de *Proposition* et de la communication coupée.
+- **En allemand**, les gestes tiennent sur trois rangs même sur une ligne simple (calcul de la revue, passe 3 : environ 400 px nécessaires ;
+  non mesuré au navigateur) ; rien ne déborde.
 - **L1** : pas de filet entre une ligne et son avis ou son panneau. **L2** : l'AC 10 et la recette défilent `main` puis le document. **L3** :
   nom de quatre fois quarante-huit caractères dans le panneau de choix ; sans la correction, le débordement mesuré est de 424 px. **L4** :
   « jaune ».
-- La spec ajoute un contrôle : une ligne simple a 60 px au plus. Non jouée au serveur : E2E et captures restent à faire (T6, T8).
+- La spec ajoute un contrôle : une ligne simple a 60 px au plus (mode Guidé). Non jouée au serveur : E2E et captures restent à faire (T6, T8).
+
+### Contrôles après la passe 3, le 2026-12-29, sur la station, au commit de code `f296a5052`
+
+- Vitest complet : 13378 sur 13378, 717 fichiers. `npm run check` : 0 erreur, 32 avertissements. `lint-i18n-ownership` : vert.
+- Binaire `ReconciliationProposals.test.ts` : 237 sur 237 ; mutations rouges puis restaurées : filet retiré d'un panneau (écart, choix) au-dessus
+  d'un avis, filet remis sous la ligne au panneau d'écart, `px-0` sur le montant, `px-0` sur les actions.
+- Non rejoués : `npm run build`, Rust, E2E, captures, gate complet.
 
 ### Choix et écarts
 
@@ -203,6 +216,9 @@ prêt : `kesh-gate-logs/s116-4b/poste-116-4b.sh` (port 3166). Il rejoue l'AC 10 
 
 ## Change Log
 
+- 2026-12-29 : revue de code, passe 3 (Opus, ciblée) : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 6 LOW, tous traités. M1 : `gap-x-2` et `pr-0` sur les
+  actions, remesurés en mode Guidé. L1, L2 : écarts dits ci-dessus et en D2 ; L3 : filets testés ; L4, L5 : texte ; L6 : *Contrôles*. Du code de
+  production a changé : une passe ciblée reste à faire.
 - 2026-12-29 : revue de code, passe 2 (ciblée) : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 4 LOW, tous traités (Dev Agent Record, *Revue de code,
   passe 2*). La dernière remédiation touche du code de production : une passe ciblée reste à faire.
 - 2026-12-29 : revue de code, passe 1 (Sonnet, complète) : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 5 LOW. M1 : la spec de recette ferme la liste des comptes
