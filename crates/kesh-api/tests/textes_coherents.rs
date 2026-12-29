@@ -3836,7 +3836,7 @@ struct ExceptionG25 {
 /// Liste fermée des « projet » au sens courant (revue P1, B1-3 = E1-4 : l'exception
 /// n'excuse plus que son extrait, sur un nombre de lignes fixé). Les numéros de ligne des
 /// motifs ne sont qu'indicatifs (relevés au 2026-11-16).
-const G25_EXCEPTIONS: [ExceptionG25; 20] = [
+const G25_EXCEPTIONS: [ExceptionG25; 19] = [
     ExceptionG25 {
         fichier: "docs/manual/fr/admin-manual.tex",
         extrait: "préfixe du projet",
@@ -3885,13 +3885,6 @@ const G25_EXCEPTIONS: [ExceptionG25; 20] = [
         lignes: 1,
         ligne_entiere: false,
         motif: "autres projets Docker du NAS (:2198)",
-    },
-    ExceptionG25 {
-        fichier: "docs/manual/fr/admin-manual.tex",
-        extrait: "racine du projet",
-        lignes: 1,
-        ligne_entiere: false,
-        motif: "dépôt de Claude Code, `.mcp.json` (:3616)",
     },
     ExceptionG25 {
         fichier: "README.md",
