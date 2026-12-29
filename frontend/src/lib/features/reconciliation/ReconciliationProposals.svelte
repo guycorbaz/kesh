@@ -1431,6 +1431,10 @@
 										)}
 									</p>
 								{/if}
+								<!-- Un crédit porte aussi un avis depuis la Story 120-1 : la réponse tombée (116-6) et
+								     les loyers trop nombreux (116-2a) s'y disent comme sur une ligne sans candidate. -->
+								{@render lostNotice(p.bankTransactionId)}
+								{@render rentsTruncated(p)}
 							</td>
 						{:else if p.candidates.length === 0}
 							<td colspan="2" class="pr-4 text-text-muted">

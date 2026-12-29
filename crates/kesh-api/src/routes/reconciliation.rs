@@ -2281,7 +2281,7 @@ pub async fn get_proposals(
                     );
                     // La référence QR dit déjà ce que le débiteur paie : une QRR de Kesh, ou
                     // celle de l'original d'une facture émise ailleurs (Story 120-1).
-                    let names_a_document = carries_kesh_qrr(&tx);
+                    let names_a_document = carries_kesh_qrr(&tx) || designee.is_some();
                     let window = InvoiceDateWindow::for_transaction(&tx);
                     match_proposals.retain(|mp| {
                         !underpaid_ids.contains(&mp.document_id)

@@ -4188,6 +4188,12 @@ describe('ReconciliationProposals — la ligne en attente d’un geste (Story 11
 		expect(rangee(view, 2).queryByTestId('proposal-review-lost')).toBeNull();
 	});
 
+	it('la facture payée entre-temps, l’avis de la référence QR à sa place : la ligne dit aussi la réponse tombée', async () => {
+		const view = await repondrePuisRelire([designatedRow(1, 'paid', 'L-2026-0001'), ligne(2, null, [])]);
+		expect(rangee(view, 1).getByTestId('proposal-notice')).toBeTruthy();
+		expect(texte(rangee(view, 1).getByTestId('proposal-review-lost'))).toContain('votre réponse n’est plus valable');
+	});
+
 	it('réponse tombée : la case de la ligne la désigne, jusqu’au geste qui lève la phrase', async () => {
 		const view = await repondrePuisRelire([ligne(1, null, []), ligne(2, null, [[22, 'Anna Müller']])]);
 		for (const tx of [1, 2]) {
@@ -4470,6 +4476,12 @@ describe('ReconciliationProposals — un loyer payé en moins (Story 116-2a)', (
 		await fireEvent.click(panneau.getByTestId('rent-rest-cancel'));
 		await waitFor(() => expect(view.queryByTestId('rent-rest-panel')).toBeNull());
 		expect((await ouvrir(view, 2)).queryByTestId('rent-rest-history')).toBeNull();
+	});
+
+	it('loyers trop nombreux : une ligne à avis le dit aussi (réunion avec la Story 120-1)', async () => {
+		const view = await monter([{ ...designatedRow(1, 'paid', 'L-2026-0001'), rentsTruncated: true }]);
+		expect(rangee(view, 1).getByTestId('proposal-notice')).toBeTruthy();
+		expect(rangee(view, 1).getByTestId('proposal-rents-truncated')).toBeTruthy();
 	});
 
 	it('loyers trop nombreux : la ligne le dit, avec ou sans candidate ; une liste sans loyer ne lit pas les réglages', async () => {

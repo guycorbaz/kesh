@@ -14285,6 +14285,41 @@ async fn reference_qr_d_un_autre_document_aucun_loyer_partiel(pool: MySqlPool) {
     }
 }
 
+/// Réunion des Stories 116-2a et 120-1 — la référence QR d'une facture émise **ailleurs**
+/// que Kesh connaît dit aussi ce que le débiteur paie : aucun loyer payé en moins sur le
+/// seul nom, et la ligne nomme cette facture. Le témoin : la même référence avant que la
+/// facture la porte.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn reference_qr_d_une_facture_emise_ailleurs_aucun_loyer_partiel(pool: MySqlPool) {
+    let ctx = setup_company(
+        &pool,
+        "QrAilleurs",
+        "CH4431999123000889012",
+        Role::Comptable,
+    )
+    .await;
+    let duval = client_1166(&pool, &ctx, "Jeanne Duval", None, None).await;
+    let bail = loyer_1162a(&pool, &ctx, duval, "L-2026-0001", 1, dec!(1500)).await;
+    let externe = invoice_of_1166(&pool, &ctx, duval, "WEB-1", dec!(100)).await;
+    let txs = seed_txs_1165(
+        &pool,
+        &ctx,
+        "qrailleurs",
+        &[(dec!(90), QRR_AILLEURS_1201, "", "Jeanne Duval")],
+    )
+    .await;
+    let app = spawn_app(pool.clone()).await;
+    let lues = proposals_1165(&app, &ctx).await;
+    assert_eq!(factures_1162a(proposition_1162a(&lues, txs[0])), vec![bail]);
+
+    emise_ailleurs_1155(&pool, externe, Some(QRR_AILLEURS_1201)).await;
+    let lues = proposals_1165(&app, &ctx).await;
+    let p = proposition_1162a(&lues, txs[0]);
+    assert!(factures_1162a(p).is_empty(), "{p}");
+    assert_eq!(p["notice"]["code"], "invoice_designated_by_reference");
+    assert_eq!(p["notice"]["invoiceId"], externe);
+}
+
 /// M2 — quatre caractères communs en tête (note de référence 0,5) ne disent pas quel
 /// loyer est payé ; un payeur inconnu non plus.
 #[sqlx::test(migrations = "../kesh-db/test-schema")]
