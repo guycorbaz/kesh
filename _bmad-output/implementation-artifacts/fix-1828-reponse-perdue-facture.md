@@ -263,3 +263,4 @@ sur les points touchés et les 19 premières rejouées, 35 rouges sur 35, restau
 **Après la passe 2** (2026-12-29) : vitest ciblé (`components/invoices`, `features/invoices`), 969 tests verts ; `textes_coherents`, 87 sur 87 ; une
 mutation de plus (*Recharger* en échec qui laisse la fenêtre close), rouge, restaurée. Vitest complet et `check` non rejoués : un commentaire, des
 tests et le manuel ont seuls changé.
+- 2026-12-29 : poste au serveur vert sur aa02da11a (13 460 tests du frontend, 44 parcours ; cinq captures vues et bonnes). Reste le gate complet, avec l'intégration.
