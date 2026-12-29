@@ -220,6 +220,11 @@ D2 est relue : aucun bouton neuf qui écrit.
 - Inventaires recomptés : `sitesTotal` 7166 → 7169 ; `notice-` : le règlement 1 → 2 ; `formulaires-` 47 → 46 ; `i18n-libelle-en-dur` 338 → 339 ;
   `account-autocomplete-retry-` 13 → 14 balises, 11 → 12 fichiers.
 
+**Remédiation de la revue, passe 1** (`ad3723e2b`, tête de la 80-3 reprise) : 8 tests rouges d'abord. vitest complet : 723 fichiers, 13482 tests
+verts ; `check` : 0 erreur ; `lint-i18n-ownership`, `textes_coherents`, `kesh-i18n` : verts ; `build` non rejoué. 17 mutations rouges, restaurées ;
+l'une, mal écrite, a été corrigée puis rejouée. Inventaires : `sitesTotal` 7171 ; `i18n-libelle-en-dur` revenu à 338. Manuel : R3438 neuve, R262,
+R3432, R3433 et R3436 complétées.
+
 **Ce qui n'a pas tourné** : l'E2E, les captures (T8) et le gate complet (T9). Les specs sont typées par `tsc`, non lancées. Le poste est prêt hors du
 dépôt, `kesh-gate-logs/s116-4a/` : `poste-116-4a.sh` (quatorze specs) et `captures-116-4a.spec.ts`, avant et après.
 
