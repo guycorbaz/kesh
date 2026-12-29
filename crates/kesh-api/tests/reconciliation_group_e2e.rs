@@ -3722,3 +3722,34 @@ async fn groupe_avec_un_loyer_a_venir(pool: MySqlPool) {
     assert!(ko.is_null(), "{ko}");
     assert!(ok.is_object());
 }
+
+/// Story 116-2a (#223, AC-5, AC-10) — les candidates du groupe portent le genre, la
+/// période et le rappel des abandons du bail ; `null` hors bail.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn les_candidates_du_groupe_portent_genre_et_periode(pool: MySqlPool) {
+    let ctx = monter(&pool).await;
+    let bail = ctx.facture("L-06", "1500.00", "2026-06-01").await;
+    loyer::en_loyer(&pool, bail).await;
+    ctx.facture("F-09", "1500.00", "2026-06-02").await;
+    let tx = ctx.transaction("1400.00", "2026-06-26").await;
+    let (s, b) = ctx.candidats(tx, "").await;
+    assert_eq!(s, 200, "{b}");
+    let champs = |i: usize| {
+        [
+            "leaseKind",
+            "leasePeriodStart",
+            "leasePeriodEnd",
+            "leaseAbandonedCount",
+        ]
+        .map(|k| {
+            let c = b["candidates"][i].as_object().expect("candidate");
+            assert!(c.contains_key(k), "{k} absent : {b}");
+            c[k].clone()
+        })
+    };
+    assert_eq!(
+        champs(0),
+        [json!("rent"), json!("2026-06-01"), json!("2026-06-30"), json!(0)]
+    );
+    assert_eq!(champs(1), [Value::Null, Value::Null, Value::Null, Value::Null]);
+}

@@ -1,6 +1,6 @@
 # Story 116-2a : loyer payé en moins, proposé en paiement partiel
 
-Status: ready-for-dev (validation terminée le 2026-12-26, six passes)
+Status: in-progress (validation terminée le 2026-12-26, six passes)
 
 *Rédigée le 2026-12-26, sans interaction, sur `epic/80-baux-loyers` à `aa1b9b50a`. Sources :
 `epic-116-reglement-loyers.md`, la section « Epic 116 » de l'epic 80, la fiche 80-5a, le code relu à cette tête. Née de la
@@ -488,6 +488,15 @@ paramètres de facturation ; le rappel des abandons déjà faits est voulu. Elle
   reclassement. Recyclage déclaré aux passes 3 et 5. Contenu décidé par le Project Lead en cours de boucle, déclaré à son entrée :
   Q12 et le rappel des abandons, après la passe 3, qui ouvrent une boucle neuve ; Q13, après la passe 4. 10 critères, 7 tâches (T0 à T6),
   24 mutations.
+- 2026-12-29 — **T0, prémisses relues au code** (`story/116-1-reglement-anticipe-loyer` à `7c5423c35`). Tiennent : les 80-5a, 116-1,
+  116-5 et 116-6 sont dans la base (`InvoiceChoicePanel`, `row_review`, `dueDate`, `contactId`) ; la requête s'arrête à cinq centimes ;
+  `gapTreatment` rend `loss` au-delà du seuil ; `submitBlocks`, `enoughInvoices` et `gapPanelCase` appliquent le plafond au partiel.
+  **Diffèrent** : (1) `PAYMENT_REFUSALS` **n'existe plus** : la Story 87-7c l'a remplacée par `netRefusal`, pour qui tout refus 4xx
+  structuré est sûr ; les codes que l'état des lieux dit manquants sont donc déjà couverts, TVA comprise, l'inventaire de l'AC-8 est sans objet, et M14 se joue
+  sur `netRefusal`. (2) La release visée est la **v0.33.0**, non la v0.31.0. (3) La requête commune a cinq liaisons communes, la
+  date de paiement comprise (116-1), et `find_group_candidates` reçoit la fenêtre entière. (4) `reference_score = 1.0` couvre aussi
+  la référence de l'original d'une facture émise ailleurs (115-5) : c'est une désignation complète, l'AC-2 la retient. (5) Une
+  écriture groupée se reconnaît à `journal_entry_line_id` non nul. Aucune règle ne change ; aucune migration.
 
 ## Dev Agent Record
 

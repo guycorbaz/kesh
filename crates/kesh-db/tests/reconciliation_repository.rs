@@ -2997,3 +2997,347 @@ async fn anticipation_scopee_societe(pool: MySqlPool) {
         assert_eq!(dates.len(), usize::from(attendu));
     }
 }
+
+// ---------------------------------------------------------------------------
+// Story 116-2a (#223) — un loyer payé en moins est lu, le reste demeure dû
+// ---------------------------------------------------------------------------
+
+/// Les loyers payés en moins par un paiement de `montant` daté `d`, et la troncature.
+async fn payes_en_moins(
+    pool: &MySqlPool,
+    b: &Bailleur,
+    d: NaiveDate,
+    montant: Decimal,
+) -> (Vec<i64>, bool) {
+    let lus = reconciliation_repo::find_underpaid_rents_for_window(
+        pool,
+        b.company_id,
+        InvoiceDateWindow::for_payment_date(d),
+        montant,
+        dec!(0.05),
+    )
+    .await
+    .expect("loyers payés en moins");
+    (
+        lus.rents.iter().map(|c| c.invoice.id).collect(),
+        lus.truncated,
+    )
+}
+
+/// Une facture liée à un bail neuf (`rent` ou `statement`).
+async fn facture_de_bail(
+    pool: &MySqlPool,
+    b: &Bailleur,
+    date: NaiveDate,
+    montant: Decimal,
+    genre: &str,
+) -> i64 {
+    let id = facture_datee(pool, b, date, montant).await;
+    loyer::lier_a_un_bail(pool, id, genre).await;
+    id
+}
+
+/// AC-1 — cent francs en moins, dans l'ordre d'imputation, et dans la fenêtre de dates du
+/// loyer (116-1).
+#[sqlx::test(migrations = "./test-schema")]
+async fn loyer_paye_en_moins_lu(pool: MySqlPool) {
+    let b = bailleur(&pool).await;
+    assert!(
+        !reconciliation_repo::has_open_rent(&pool, b.company_id)
+            .await
+            .unwrap(),
+        "aucun loyer : la lecture par crédit se saute"
+    );
+    let janvier = facture_de_bail(&pool, &b, jour(2027, 1, 1), dec!(1500), "rent").await;
+    let decembre = facture_de_bail(&pool, &b, jour(2026, 12, 1), dec!(1500), "rent").await;
+    assert_eq!(
+        payes_en_moins(&pool, &b, jour(2026, 12, 27), dec!(1400)).await,
+        (vec![decembre, janvier], false)
+    );
+    assert_eq!(
+        payes_en_moins(&pool, &b, jour(2026, 11, 30), dec!(1400)).await,
+        (vec![decembre], false),
+        "janvier est à plus d'un mois"
+    );
+    assert!(
+        reconciliation_repo::has_open_rent(&pool, b.company_id)
+            .await
+            .unwrap()
+    );
+    // KF-002 : rien pour une autre société.
+    let autre = Bailleur {
+        company_id: create_test_company(&pool, "Autre").await,
+        ..b
+    };
+    assert_eq!(
+        payes_en_moins(&pool, &autre, jour(2026, 12, 27), dec!(1400)).await,
+        (vec![], false)
+    );
+    assert!(
+        !reconciliation_repo::has_open_rent(&pool, autre.company_id)
+            .await
+            .unwrap()
+    );
+}
+
+/// M1 — D2 : la règle ne vaut que pour un loyer.
+#[sqlx::test(migrations = "./test-schema")]
+async fn facture_ordinaire_payee_en_moins_non_lue(pool: MySqlPool) {
+    let b = bailleur(&pool).await;
+    facture_datee(&pool, &b, jour(2027, 1, 1), dec!(1500)).await;
+    assert_eq!(
+        payes_en_moins(&pool, &b, jour(2027, 1, 5), dec!(1400)).await,
+        (vec![], false)
+    );
+}
+
+#[sqlx::test(migrations = "./test-schema")]
+async fn decompte_paye_en_moins_non_lu(pool: MySqlPool) {
+    let b = bailleur(&pool).await;
+    facture_de_bail(&pool, &b, jour(2027, 1, 1), dec!(1500), "statement").await;
+    assert_eq!(
+        payes_en_moins(&pool, &b, jour(2027, 1, 5), dec!(1400)).await,
+        (vec![], false)
+    );
+    assert!(
+        !reconciliation_repo::has_open_rent(&pool, b.company_id)
+            .await
+            .unwrap()
+    );
+}
+
+/// M5 — les deux lectures se touchent à cinq centimes sans se recouvrir.
+#[sqlx::test(migrations = "./test-schema")]
+async fn loyers_a_cinq_centimes_pres_lus_une_seule_fois(pool: MySqlPool) {
+    let b = bailleur(&pool).await;
+    let loyer = facture_de_bail(&pool, &b, jour(2027, 1, 1), dec!(1500), "rent").await;
+    let d = jour(2027, 1, 5);
+    for (paye, proche, en_moins) in [
+        (dec!(1500.00), true, false),
+        (dec!(1499.95), true, false),
+        (dec!(1499.94), false, true),
+        (dec!(1400.00), false, true),
+        (dec!(1500.01), false, false),
+    ] {
+        assert_eq!(
+            (
+                proposees(&pool, &b, d, paye).await == vec![loyer],
+                payes_en_moins(&pool, &b, d, paye).await.0 == vec![loyer],
+            ),
+            (proche, en_moins),
+            "payé {paye}"
+        );
+    }
+}
+
+/// AC-3 — 201 loyers ouverts : 200 lus, les plus tôt exigibles, et la troncature dite ;
+/// 200 exactement : rien à dire.
+#[sqlx::test(migrations = "./test-schema")]
+async fn plafond_atteint_se_dit(pool: MySqlPool) {
+    let b = bailleur(&pool).await;
+    let mut ids = Vec::new();
+    for _ in 0..reconciliation_repo::UNDERPAID_RENTS_LIMIT {
+        ids.push(facture_de_bail(&pool, &b, jour(2027, 1, 1), dec!(1500), "rent").await);
+    }
+    let d = jour(2027, 1, 5);
+    assert_eq!(
+        payes_en_moins(&pool, &b, d, dec!(1400)).await,
+        (ids.clone(), false)
+    );
+    facture_de_bail(&pool, &b, jour(2027, 1, 2), dec!(1500), "rent").await;
+    assert_eq!(
+        payes_en_moins(&pool, &b, d, dec!(1400)).await,
+        (ids, true),
+        "le plus tard exigible sort"
+    );
+}
+
+/// Le bail d'une facture.
+async fn bail_de(pool: &MySqlPool, invoice_id: i64) -> i64 {
+    sqlx::query_scalar("SELECT lease_id FROM invoices WHERE id = ?")
+        .bind(invoice_id)
+        .fetch_one(pool)
+        .await
+        .expect("bail")
+}
+
+/// Rattache la facture au bail `bail`, dont elle devient un loyer ou un décompte.
+async fn dans_le_bail(pool: &MySqlPool, invoice_id: i64, bail: i64, genre: &str) {
+    sqlx::query("UPDATE invoices SET lease_id = ?, lease_kind = ? WHERE id = ?")
+        .bind(bail)
+        .bind(genre)
+        .bind(invoice_id)
+        .execute(pool)
+        .await
+        .expect("lien au bail");
+}
+
+/// Une écriture datée `d` qui reçoit `recu` et solde chaque facture de `parts`
+/// (`facture, montant soldé, frais`), à la forme d'un règlement **groupé** (`groupe`) ou
+/// d'un solde depuis la fiche. Rend l'écriture.
+async fn regler(
+    pool: &MySqlPool,
+    b: &Bailleur,
+    d: NaiveDate,
+    recu: Decimal,
+    parts: &[(i64, Decimal, Decimal)],
+    groupe: bool,
+) -> i64 {
+    let compte: i64 =
+        sqlx::query_scalar("SELECT MIN(id) FROM accounts WHERE company_id = ?")
+            .bind(b.company_id)
+            .fetch_one(pool)
+            .await
+            .expect("compte");
+    let ecriture = sqlx::query(
+        "INSERT INTO journal_entries (company_id, fiscal_year_id, entry_number, entry_date, \
+         journal, description) \
+         SELECT company_id, fiscal_year_id, \
+                (SELECT MAX(x.entry_number) + 1 FROM journal_entries x WHERE x.company_id = je.company_id), \
+                ?, 'Banque', 'Règlement' FROM journal_entries je WHERE je.id = ?",
+    )
+    .bind(d)
+    .bind(b.je_id)
+    .execute(pool)
+    .await
+    .expect("écriture")
+    .last_insert_id() as i64;
+    let ligne = |ordre: i32, debit: Decimal, credit: Decimal| {
+        sqlx::query(
+            "INSERT INTO journal_entry_lines (entry_id, account_id, line_order, debit, credit) \
+             VALUES (?, ?, ?, ?, ?)",
+        )
+        .bind(ecriture)
+        .bind(compte)
+        .bind(ordre)
+        .bind(debit)
+        .bind(credit)
+        .execute(pool)
+    };
+    ligne(1, recu, Decimal::ZERO).await.expect("banque");
+    for (i, (facture, montant, frais)) in parts.iter().enumerate() {
+        let creance = ligne(2 + i as i32, Decimal::ZERO, *montant)
+            .await
+            .expect("créance")
+            .last_insert_id() as i64;
+        sqlx::query(
+            "INSERT INTO invoice_settlements (company_id, invoice_id, journal_entry_id, amount, \
+             fee_amount, settled_on, settlement_type, settlement_account_id, write_off_nature, \
+             write_off_vat, journal_entry_line_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        )
+        .bind(b.company_id)
+        .bind(facture)
+        .bind(ecriture)
+        .bind(montant)
+        .bind(frais)
+        .bind(d)
+        .bind(if groupe { "internal_account" } else { "write_off" })
+        .bind(compte)
+        .bind((!groupe).then_some("bad_debt"))
+        .bind((!groupe).then_some("[]"))
+        .bind(groupe.then_some(creance))
+        .execute(pool)
+        .await
+        .expect("règlement");
+    }
+    ecriture
+}
+
+/// Le rappel du bail au 2027-06-15.
+async fn abandons(pool: &MySqlPool, b: &Bailleur, bail: i64) -> Option<i64> {
+    let mut conn = pool.acquire().await.unwrap();
+    let lus = reconciliation_repo::count_abandoned_rents_by_lease(
+        &mut conn,
+        b.company_id,
+        &[bail],
+        jour(2027, 6, 15),
+    )
+    .await
+    .expect("rappel");
+    assert!(lus.keys().all(|k| *k == bail), "un autre bail : {lus:?}");
+    lus.get(&bail).copied()
+}
+
+/// AC-10 — un abandon par le relevé, un solde depuis la fiche, les deux sur un même
+/// loyer : chaque loyer compte une fois.
+#[sqlx::test(migrations = "./test-schema")]
+async fn abandons_du_bail_comptes(pool: MySqlPool) {
+    let b = bailleur(&pool).await;
+    let premier = facture_de_bail(&pool, &b, jour(2027, 1, 1), dec!(1500), "rent").await;
+    let bail = bail_de(&pool, premier).await;
+    assert_eq!(abandons(&pool, &b, bail).await, None, "rien encore");
+    let zero = Decimal::ZERO;
+    regler(&pool, &b, jour(2027, 1, 5), dec!(1499.97), &[(premier, dec!(1500), zero)], true).await;
+    assert_eq!(abandons(&pool, &b, bail).await, Some(1), "par le relevé");
+
+    let second = facture_datee(&pool, &b, jour(2027, 2, 1), dec!(1500)).await;
+    dans_le_bail(&pool, second, bail, "rent").await;
+    regler(&pool, &b, jour(2027, 2, 5), dec!(1), &[(second, dec!(1), zero)], false).await;
+    assert_eq!(abandons(&pool, &b, bail).await, Some(2), "depuis la fiche");
+
+    regler(&pool, &b, jour(2027, 2, 6), dec!(1498.97), &[(second, dec!(1499), zero)], true).await;
+    assert_eq!(abandons(&pool, &b, bail).await, Some(2), "un loyer, une fois");
+
+    // Un demi-centime pile compte ; la borne des douze mois est exclue.
+    let troisieme = facture_datee(&pool, &b, jour(2026, 6, 1), dec!(1000.005)).await;
+    dans_le_bail(&pool, troisieme, bail, "rent").await;
+    regler(&pool, &b, jour(2026, 6, 16), dec!(1000), &[(troisieme, dec!(1000.005), zero)], true)
+        .await;
+    assert_eq!(abandons(&pool, &b, bail).await, Some(3), "veille des douze mois");
+}
+
+/// M19, M20 — ce qui n'est pas l'abandon d'un loyer de ce bail ne se compte pas.
+#[sqlx::test(migrations = "./test-schema")]
+async fn abandons_du_bail_non_comptes(pool: MySqlPool) {
+    let b = bailleur(&pool).await;
+    let zero = Decimal::ZERO;
+    let loyer_1 = facture_de_bail(&pool, &b, jour(2027, 1, 1), dec!(1500), "rent").await;
+    let bail = bail_de(&pool, loyer_1).await;
+    // (cas, reçu, parts : montant soldé et frais ; la première est du bail)
+    for (cas, d, recu, parts) in [
+        ("payé exactement", jour(2027, 1, 5), dec!(1500), vec![(dec!(1500), zero)]),
+        ("payé en trop", jour(2027, 1, 5), dec!(1500.03), vec![(dec!(1500), zero)]),
+        ("frais encaissés", jour(2027, 1, 5), dec!(1520), vec![(dec!(1500), dec!(20))]),
+        ("sous le demi-centime", jour(2027, 1, 5), dec!(1000.00), vec![(dec!(1000.0049), zero)]),
+        ("douze mois", jour(2026, 6, 15), dec!(1499), vec![(dec!(1500), zero)]),
+        (
+            "écart de plusieurs",
+            jour(2027, 1, 5),
+            dec!(2999.97),
+            vec![(dec!(1500), zero), (dec!(1500), zero)],
+        ),
+    ] {
+        let mut reglees = Vec::new();
+        for (montant, frais) in parts {
+            let id = facture_datee(&pool, &b, jour(2027, 1, 1), dec!(1500)).await;
+            dans_le_bail(&pool, id, bail, "rent").await;
+            reglees.push((id, montant, frais));
+        }
+        regler(&pool, &b, d, recu, &reglees, true).await;
+        assert_eq!(abandons(&pool, &b, bail).await, None, "{cas}");
+    }
+
+    let decompte = facture_datee(&pool, &b, jour(2027, 1, 1), dec!(1500)).await;
+    dans_le_bail(&pool, decompte, bail, "statement").await;
+    regler(&pool, &b, jour(2027, 1, 5), dec!(1499), &[(decompte, dec!(1500), zero)], true).await;
+    assert_eq!(abandons(&pool, &b, bail).await, None, "décompte");
+
+    let voisin = facture_de_bail(&pool, &b, jour(2027, 1, 1), dec!(1500), "rent").await;
+    regler(&pool, &b, jour(2027, 1, 5), dec!(1499), &[(voisin, dec!(1500), zero)], true).await;
+    assert_eq!(abandons(&pool, &b, bail).await, None, "autre bail");
+
+    let ecriture =
+        regler(&pool, &b, jour(2027, 1, 5), dec!(1499), &[(loyer_1, dec!(1500), zero)], true).await;
+    assert_eq!(abandons(&pool, &b, bail).await, Some(1), "témoin");
+    let autre = Bailleur {
+        company_id: create_test_company(&pool, "Autre").await,
+        ..b
+    };
+    assert_eq!(abandons(&pool, &autre, bail).await, None, "autre société");
+    sqlx::query("DELETE FROM invoice_settlements WHERE journal_entry_id = ?")
+        .bind(ecriture)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(abandons(&pool, &b, bail).await, None, "annulé");
+}

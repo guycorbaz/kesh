@@ -1923,3 +1923,39 @@ async fn loyer_exonere_code_anticipe_en_contre_prestations_recues(pool: MySqlPoo
 
 #[path = "../../kesh-db/tests/support/loyer.rs"]
 mod loyer;
+
+/// Story 116-2a (#223, AC-4) — en contre-prestations reçues, un loyer imposable payé en
+/// moins, accepté au rapprochement, transfère la TVA au prorata du seul montant payé ; le
+/// reste garde la sienne.
+#[sqlx::test(migrations = "../kesh-db/test-schema")]
+async fn loyer_imposable_paye_en_moins_transfere_au_prorata(pool: MySqlPool) {
+    let m = monter(&pool).await;
+    let (id, _) = facture(&m, "2027-04-01", vec![ligne(m.normal, "1000", "8.1")]).await;
+    loyer::en_loyer(&pool, id).await;
+    let t = transaction(&m, "540.50", "2027-04-05").await;
+    let b = accepter(
+        &m,
+        json!({ "type": "invoice", "bankTransactionId": t, "invoiceId": id }),
+    )
+    .await;
+    assert!(b["failed"].as_array().unwrap().is_empty(), "{b}");
+    let entry = b["accepted"][0]["journalEntryId"].as_i64().unwrap();
+    assert_eq!(
+        lignes(&pool, entry).await[2..],
+        [
+            l(
+                m.dif,
+                dec!(40.50),
+                Z,
+                Some((m.normal, "tax_deferred", 1, Some(dec!(500.00))))
+            ),
+            l(
+                m.c.tva_due,
+                Z,
+                dec!(40.50),
+                Some((m.normal, "tax", 1, Some(dec!(500.00))))
+            ),
+        ]
+    );
+    assert!(!restes(&m, id).await.est_nul(), "le reste garde sa TVA");
+}
