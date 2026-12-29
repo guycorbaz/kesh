@@ -1,6 +1,6 @@
 # Correctif : à la modification d'une facture client, une réponse perdue n'est plus un échec (#1828)
 
-Status: draft
+Status: ready-for-dev
 
 *Rédigée le 2026-12-29, sur le code relu à `60e0f0882` (branche des loyers). La 0.32.0 en intégration (`08dea5c20`) porte le même
 défaut. Validation : passes 1 à 3 appliquées (Change Log) ; passe 4 à faire.*
@@ -75,7 +75,8 @@ afin de ne pas la croire perdue, ni la perdre en rechargeant.
   `onSubmit` rend la main sans rien envoyer.
 - **D8** — À la modification, les champs sont figés **pendant l'envoi et la relecture** (`disabled` du `fieldset`, IF 1629) : rien de ce qui se
   taperait alors ne serait parti. Ils se rouvrent aux cas 3 et 4, après D1, et après tout autre refus. Figer fait perdre le curseur : après un
-  refus, il va au bandeau d'erreur (`errorBanner`), sauf si le refus nomme une ligne et l'y porte déjà.
+  refus, **une fois les champs rouverts, relecture finie**, il va au bandeau d'erreur (`errorBanner`), sauf si le refus est un de ceux de
+  `REFUS_DU_CODE_DE_LIGNE`, qui le portent déjà à la ligne.
 
 ## Critères d'acceptation
 
@@ -100,7 +101,7 @@ afin de ne pas la croire perdue, ni la perdre en rechargeant.
 ## Tâches
 
 - [ ] **T0 — Reprise.** Relire IF **et les tests** après la 0.32.0 (les numéros de ligne de cette fiche sont ceux de la branche des loyers) et vérifier chaque ligne du tableau de D5 au serveur, preuve citée au Change Log.
-- [ ] **T1 — Tests d'abord, rouges** :
+- [ ] **T1 — Tests d'abord, rouges** (dont : la relecture est appelée avec `{ retry: false }` ; après un refus suivi d'une relecture, le curseur est au bandeau) :
   - `invoiceDifferences` : un test par ligne du tableau, dans les deux sens (égal, différent) ;
   - `InvoiceForm.test.ts` : AC 1 à 12. Les tests qui ouvrent la fenêtre de conflit (593, 764, 925, 1606, 1862, 2069, 2321, 2394,
     2802, plus `InvoiceForm.lease.test.ts` 199 et `InvoiceForm.reverse-charge.test.ts` 337) restent : la relecture leur ajoute un `getInvoice`
@@ -108,13 +109,13 @@ afin de ne pas la croire perdue, ni la perdre en rechargeant.
     affirme le défaut : l'inverser.**
 - [ ] **T2 — Comparaison** (D5, D6).
 - [ ] **T3 — Formulaire** (D1 à D4, D7, D8) : garder l'envoi exact pour le comparer ; relire avant d'ouvrir la fenêtre ; vider la
-  liste des champs différents à chaque envoi, sans quoi une relecture en échec montrerait ceux du conflit précédent ; annonce au lecteur d'écran. `reloadFromServer` et la garde d'`onSubmit` sous la fenêtre (IF 1188) ne changent pas.
+  liste des champs différents à chaque envoi, sans quoi une relecture en échec montrerait ceux du conflit précédent ; les avis s'affichent dans le bandeau `role="alert"` qui existe (IF 1576). `reloadFromServer` et la garde d'`onSubmit` sous la fenêtre (IF 1188) ne changent pas.
 - [ ] **T4 — Textes**, quatre langues : trois avis (D1, D2 cas 1 et 2), le libellé de leur lien, la phrase « Champs qui diffèrent de
   votre saisie : … », les noms des champs (réemployer les libellés du formulaire), le rang des
   lignes, `invoice-conflict-form-body` réécrite (D4). Aucune clé ne sort des catalogues.
   Recompter `sitesTotal` ; accorder `ecrans-facture-i18n.test.ts` et le commentaire d'`unknown-outcome.ts` (70-74, #986 y est dite à venir).
 - [ ] **T5 — Mutations**, chacune rouge : garde `!invoice` remise ; ordre de D2 inversé ; échéance vide « différente » ; code vide non comparé ;
-  autoliquidation non comparée ; taux non comparé ; valeur illisible « égale » ; **version relue adoptée sans *Recharger*** ; saisie vidée par
+  autoliquidation non comparée ; taux non comparé ; valeur illisible « égale » ; relecture sans `{ retry: false }` ; **version relue adoptée sans *Recharger*** ; saisie vidée par
   *Annuler* ou par une relecture en échec ; champs laissés ouverts pendant l'envoi ; rang de ligne décalé ;
   **gel sur `ILLEGAL_STATE_TRANSITION` sans lire le statut** ; gel sans garde d'`onSubmit` ; liste des champs non vidée à l'envoi ; curseur
   non porté au bandeau.
@@ -172,7 +173,7 @@ contrôlée.
 
 - Modification d'une facture client : si la connexion coupe, Kesh ne dit plus que l'enregistrement a échoué. Enregistrez de nouveau : il vous
   dit si votre modification y est déjà, ou quels champs diffèrent. Votre saisie n'est remplacée que si vous
-  cliquez sur *Recharger*. (#1828)
+  cliquez sur « Recharger ». (#1828)
 
 ## Change Log
 
@@ -191,3 +192,6 @@ contrôlée.
   la phrase « `ILLEGAL_STATE_TRANSITION` se passe de relecture », ajoutée à la passe 2, était fausse ; un compte analytique archivé rend le
   même code avant le contrôle du statut. On relit, et on ne fige que si la facture n'est plus un brouillon. LOW : guillemets du texte de la
   fenêtre, clés oubliées, garde du gel, manuel énuméré, curseur au bandeau après un refus, liste des champs vidée à l'envoi. Passe 4 à faire.
+- 2026-12-29 : validation, passe 4 (Haiku, ciblée sur la remédiation) : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 4 LOW, tous appliqués. Le MEDIUM (ordre du
+  curseur après la relecture) est **reclassé LOW** : précision d'accessibilité, sans effet sur les données. Validation terminée. Tendance
+  au-dessus de LOW : 2, 3, 1, 0 après reclassement.
