@@ -52,6 +52,8 @@ afin d'accepter les loyers reçus en sachant ce que j'accepte.
 - **D2** — Les gestes d'une ligne **restent des boutons à texte** : ils sont rares, et la charte (BO5) les veut en toutes lettres. Ils passent au
   composant `Button` et se rangent dans la dernière colonne, dans un bloc `flex flex-wrap`. Un `Button` éteint ne reçoit plus la souris :
   leur bulle `title` est retirée, la raison restant lisible dans l'avis sous la ligne, que `aria-describedby` désigne. Ni menu « Plus », ni icône. L'issue parle de TA9 : la PR qui la ferme le dit.
+  Forme (passe 2 de la revue de code) : `variant="link"`, `size="xs"` (24 px de haut), `px-0` — sans cadre (BO2), pour que la
+  place aille au texte à comparer.
 - **D3** — Score : 90 % et plus en vert, de 70 à 89 % en orange, au-dessous en rouge, **comme aujourd'hui** (tons `success`, `warning`,
   `danger`). Ni les seuils ni le sens des couleurs ne changent.
 - **D4** — **Toutes les cellules sauf date, montant et score passent à la ligne** (`whitespace-normal`, patron de la liste des baux), lignes de
@@ -160,13 +162,34 @@ Claude Opus 5.6.
 prêt : `kesh-gate-logs/s116-4b/poste-116-4b.sh` (port 3166). Il rejoue l'AC 10 sans l'enveloppe de D5, qui doit rougir, et prend les captures
 « avant » sur l'ancien écran.
 
+### Revue de code, passe 2 — densité (M1, L1 à L4)
+
+- **Gestes de ligne** : `Button` `link`, `xs` (24 px), `px-0`, à la place de `outline` `sm` ; la charte admet un bouton discret (BO2) et demande
+  des boutons en texte (BO5). `pr-4` retiré : `ui/table` pose la gouttière (16 px). Aucune largeur posée sur la colonne des actions.
+- **Mesures**, le 2026-12-29, à 1280 px, Chromium sur `vite dev` sans serveur, API interceptée, données de la spec (table de 1024 px ;
+  Contrepartie / Proposition / Actions, puis hauteurs de ligne) :
+
+  | | avant la story | retenu | `w-[22rem]` sur les actions (écarté) |
+  |---|---|---|---|
+  | lignes simples (scores) | 133 / 260 / 357 ; 40 px | 137 / 255 / 358 ; **57 px** | 138 / 260 / 352 ; 57 px |
+  | formes longues | 163 / 356 / 214 ; 60 à 256 px | 157 / 301 / 272 ; 81 à 281 px | 141 / 237 / 352 ; 57 à 317 px |
+
+- **Écart assumé** : sur les formes longues, les colonnes de texte restent sous leur largeur d'avant la story et les gestes tiennent sur trois
+  rangs. Les deux à la fois n'entrent pas : deux rangs demandent environ 347 px de colonne, et la largeur d'avant en laisse environ 214. La
+  largeur fixée tenait deux rangs partout, mais rendait 64 px de moins à *Proposition* et coupait la communication du virement. La variante
+  retenue la montre en entier.
+- **L1** : pas de filet entre une ligne et son avis ou son panneau. **L2** : l'AC 10 et la recette défilent `main` puis le document. **L3** :
+  nom de quatre fois quarante-huit caractères dans le panneau de choix ; sans la correction, le débordement mesuré est de 424 px. **L4** :
+  « jaune ».
+- La spec ajoute un contrôle : une ligne simple a 60 px au plus. Non jouée au serveur : E2E et captures restent à faire (T6, T8).
+
 ### Choix et écarts
 
 - **Le manuel dit « jaune »**, non « orange » : c'est le mot qu'il emploie déjà pour ce ton (*En retard*, chapitre Facturation) ; fond `#fde68a`.
 - **Le manuel promettait la bulle** que D2 retire (« la souris posée sur le bouton en redit la raison ») : phrase corrigée.
 - **`reconciliation-already-booked-provider.spec.ts`** attendait cette bulle (`title`) : il attend désormais la description du bouton. Seule attente d'une
   spec existante qui change.
-- **Gestes de ligne** : `Button` `outline`, `sm`. La bulle d'aide de *Régler des factures…*, bouton actif, reste.
+- **Gestes de ligne** : `Button` (forme revue à la passe 2, ci-dessus). La bulle d'aide de *Régler des factures…*, bouton actif, reste.
 - **Test du libellé d'une règle (56-3)** : il comparait les blancs du source ; il compare le texte lu, l'indentation du fichier ayant changé.
 - **AC 10** : le test fait défiler `main`, non la liste (`scrollIntoView` ferait défiler aussi un conteneur qui coupe, et passerait à tort).
 - **Données des captures** : inventées, servies par interception (affichage seul) ; l'AC 10 tourne sur de vraies données.
@@ -180,6 +203,8 @@ prêt : `kesh-gate-logs/s116-4b/poste-116-4b.sh` (port 3166). Il rejoue l'AC 10 
 
 ## Change Log
 
+- 2026-12-29 : revue de code, passe 2 (ciblée) : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 4 LOW, tous traités (Dev Agent Record, *Revue de code,
+  passe 2*). La dernière remédiation touche du code de production : une passe ciblée reste à faire.
 - 2026-12-29 : revue de code, passe 1 (Sonnet, complète) : 0 CRITICAL, 0 HIGH, 1 MEDIUM, 5 LOW. M1 : la spec de recette ferme la liste des comptes
   avant *Annuler*. L1 : un mot insécable se coupe aussi dans les panneaux et l'avis. L2 : le panneau d'écart entre au test de l'AC 2. L3 : angle
   mort A2, `Notice` n'admettant pas d'autre rôle. L4 et L5 se jugent sur les captures. Contrôles ciblés seulement, E2E non joué.
