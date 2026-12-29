@@ -254,7 +254,7 @@ Tests rouges d'abord. Sélecteurs par `data-testid` ou `id`, jamais par un libel
   puis de l'objet ; lecture en échec, *Réessayer* ; surface à la suisse dans le tableau, brute dans le panneau ; libellé vide
   refusé sous son champ ; Consultation sans `buildings-archived-note-hint`,
   `buildings-units-help-hint` ni `buildings-units-empty-hint`.
-- `routes/(app)/layout-menu.test.ts` (80-6) : `le groupe loyers porte Immeubles, à sa place`, pour Comptable et
+- `routes/(app)/layout-menu-loyers.test.ts` (80-6) : `le groupe loyers porte Immeubles, à sa place`, pour Comptable et
   Consultation. Gardes du menu recomptées : `COUPLES_ATTENDUS`, `FAMILLES_RESOLUES['nav-']`, `sidebar-navigation.spec.ts`.
 
 **E2E neufs** — `frontend/tests/e2e/buildings.spec.ts` : ouvrir les immeubles par le menu (`helpers/menu.ts`, 80-6) ; créer
@@ -274,7 +274,7 @@ suspend, la 80-4c-bis le rétablit.
 | M5 | « Nouvel objet » montré dans un immeuble archivé | `building-detail-page.test.ts` |
 | M6 | *Modifier* montré sur un élément archivé | `building-detail-page.test.ts` |
 | M7 | la règle des deux décimales retirée de `lireMesure` | `building-helpers.test.ts` (« 82.1250 ») |
-| M8 | l'entrée « Immeubles » cachée à Consultation | `layout-menu.test.ts` |
+| M8 | l'entrée « Immeubles » cachée à Consultation | `layout-menu-loyers.test.ts` |
 | M9 | la case des objets archivés écrite dans l'adresse par `goto` | `building-detail-page.test.ts`, panneau modifié |
 | M10 | *Archiver* un objet laissé actif, panneau ouvert | `building-detail-page.test.ts`, gestes éteints |
 | M11 | la phrase du panneau ouvert retirée | `building-detail-page.test.ts`, gestes éteints |
@@ -527,7 +527,7 @@ Base `kesh_80_4c`. Journaux dans le dossier temporaire de l'agent ; captures et 
 - `frontend/src/lib/shared/i18n-libelle-en-dur.test.ts` (M)
 - `frontend/src/lib/shared/i18n-replis-objets.test.ts` (M)
 - `frontend/src/routes/(app)/+layout.svelte` (M)
-- `frontend/src/routes/(app)/layout-menu.test.ts` (M)
+- `frontend/src/routes/(app)/layout-menu-loyers.test.ts` (M)
 - `frontend/src/routes/(app)/leases/buildings/+page.svelte` (A)
 - `frontend/src/routes/(app)/leases/buildings/[id]/+page.svelte` (A)
 - `frontend/src/routes/(app)/leases/buildings/building-detail-page.test.ts` (A)

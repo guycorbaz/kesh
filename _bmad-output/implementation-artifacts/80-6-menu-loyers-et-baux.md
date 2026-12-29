@@ -253,7 +253,7 @@ Tests rouges d'abord. Sélecteurs par `data-testid` ou `id`, jamais par un libel
 
 **Lot A**
 
-- `routes/(app)/layout-menu.test.ts` (neuf, sur le montage de `layout-i18n.test.ts`) : `le groupe loyers porte Baux, entre
+- `routes/(app)/layout-menu-loyers.test.ts` (neuf, sur le montage de `layout-i18n.test.ts`) : `le groupe loyers porte Baux, entre
   Mensuel et Administration` ; `Quotidien n'a plus d'entrée vers les baux` ; `Consultation voit le groupe` ; `sur /leases,
   le groupe est ouvert`.
 - `sidebar-accordion.test.ts` : `la clé loyers mémorisée est relue` ; `une clé sans ancien défaut vaut fermée`.
@@ -293,7 +293,7 @@ Tests rouges d'abord. Sélecteurs par `data-testid` ou `id`, jamais par un libel
   relecture en échec`) ; `company-identity.svelte.test.ts` (`load,
   set et clear portent le réglage`, `échec de lecture après une valeur vraie : faux`, `une réponse périmée ne rallume
   pas le menu`) ; `settings-page.test.ts` (`la société adoptée met le menu à jour`, `la lecture initiale met le menu à
-  jour`) ; `layout-menu.test.ts` (`réglage faux : pas de groupe, pour les trois rôles`, `réglage vrai : le groupe`,
+  jour`) ; `layout-menu-loyers.test.ts` (`réglage faux : pas de groupe, pour les trois rôles`, `réglage vrai : le groupe`,
   `choix mémorisé sur le groupe caché : tous fermés, un clic en ouvre un`, `réglage faux sur /leases, choix mémorisé
   mensuel : aucun groupe ouvert`).
 - E2E, `tests/e2e/leases-menu.spec.ts` : `cocher montre le menu sans recharger, décocher le cache` (un témoin posé sur
@@ -311,7 +311,7 @@ Tests rouges d'abord. Sélecteurs par `data-testid` ou `id`, jamais par un libel
 
 | | Mutation | Test qui rougit |
 |---|---|---|
-| M1 (A) | l'entrée des baux reste aussi dans « Quotidien » | `layout-menu.test.ts` ; `COUPLES_ATTENDUS` |
+| M1 (A) | l'entrée des baux reste aussi dans « Quotidien » | `layout-menu-loyers.test.ts` ; `COUPLES_ATTENDUS` |
 | M2 (A) | *Baux* passe sous `comptableOnly` | `Consultation voit le groupe` |
 | M3 (B) | la condition du groupe est retirée | `réglage faux : pas de groupe` |
 | M4 (B) | `set` ne prend plus que le nom | `company-identity.svelte.test.ts` ; E2E `sans recharger` |
@@ -499,7 +499,7 @@ Aucune ouverte.
   tautologique retirée, oracle de #851 prouvé par mutation ; L6, `<div>` inutile retiré, commentaire « 3 groupes »
   corrigé. Laissés : L4 (aucune attente d'une ligne ne prouve qu'une navigation interne est finie ; les dix-huit appels
   partent d'une page stable, et l'échec serait bruyant) ; L5, angle mort déclaré, du ressort de #1785 et #1881 ; les
-  simulations recopiées de `layout-menu.test.ts` (L6), les `vi.mock` se partageant mal.
+  simulations recopiées de `layout-menu-loyers.test.ts` (L6), les `vi.mock` se partageant mal.
 - 2026-12-26 — **Lot A, revue de code, passe 2** (ciblée, contexte frais, Sonnet 5.6, `e265b530f`) : 0/0/0/1, un fichier
   oublié à la liste des fichiers, ajouté. **Revue du lot A terminée** en deux passes, tendance 0/0/0/6 → 0/0/0/1. Restent
   le gate complet et l'E2E complet.
@@ -662,7 +662,7 @@ Lot B
 - `crates/kesh-seed/src/lib.rs`, `crates/kesh-i18n/locales/{fr,de,it,en}-CH/messages.ftl`
 - `frontend/src/` : `lib/features/settings/LeasesSettingsSection.svelte` (neuf) et son test (neuf), `settings.api.ts`,
   `settings.types.ts`, `CurrencySettingsSection.test.ts`, `lib/app/stores/company-identity.svelte.ts` et son test,
-  `routes/(app)/+layout.svelte`, `layout-menu.test.ts`, `layout-i18n.test.ts`, `routes/(app)/settings/+page.svelte` et son
+  `routes/(app)/+layout.svelte`, `layout-menu-loyers.test.ts`, `layout-i18n.test.ts`, `routes/(app)/settings/+page.svelte` et son
   test, `routes/(app)/accounts/accounts-currency.test.ts`, `routes/onboarding/onboarding-end.test.ts`,
   `lib/shared/i18n-keys.test.ts`
 - `frontend/tests/e2e/` : `leases-menu.spec.ts` (neuf), `helpers/menu.ts`, `leases.spec.ts`, `buildings.spec.ts`,
@@ -675,7 +675,7 @@ Lot B
 
 Lot A
 - `frontend/src/routes/(app)/+layout.svelte`, `frontend/src/routes/(app)/leases/+page.svelte`
-- `frontend/src/routes/(app)/layout-menu.test.ts` (neuf), `frontend/src/routes/(app)/leases/leases-list-page.test.ts`,
+- `frontend/src/routes/(app)/layout-menu-loyers.test.ts` (neuf), `frontend/src/routes/(app)/leases/leases-list-page.test.ts`,
   `frontend/src/lib/shared/utils/sidebar-accordion.test.ts`, `frontend/src/lib/shared/i18n-keys.test.ts`,
   `frontend/src/lib/shared/i18n-replis-objets.test.ts`
 - `frontend/tests/e2e/helpers/menu.ts` (neuf), `frontend/tests/e2e/leases.spec.ts`,
