@@ -129,6 +129,8 @@ corrigées ici ; un travail existe dans la branche de l'Epic 70, hors de celle-c
 - **A2** — Le lien de retour ne rend pas les filtres de la liste, comme *Annuler*.
 - **A3** — Si le nom du locataire a changé ailleurs, le toast dit celui que le serveur vient de rendre.
 - **A4** — Ctrl+S reste sans effet dans les autres formulaires ; le manuel le dit.
+- **A5** — Ctrl+S pressé depuis un champ de contact ou de compte, puis refus général : le focus rendu au champ rouvre sa liste de choix. Rien
+  n'est désigné ni changé ; Tab ou Échap la ferme. On ne simule pas de touche pour la refermer (revue, passe 1, L1).
 
 ## Hors périmètre
 
@@ -149,6 +151,8 @@ compte « à créer » (`DetailHeader`, `AmountInput`) et n'a pas de bouton dans
 
 ## Change Log
 
+- 2026-12-29 : revue de code, passe 1 complète (Sonnet) : 0 CRITICAL, 0 HIGH, 0 MEDIUM, 3 LOW. L2 appliqué (avis et *Réessayer* quand la
+  fiche d'un bail ne se lit pas) ; L3 appliqué (commentaire d'`amount-ambiguity.ts`) ; L1 assumé, angle mort A5.
 - 2026-12-29 : **validation terminée**, deux passes complètes en contextes frais. Tendance : passe 1, 0/0/0/7 ; passe 2 (Opus), 0/0/0/3. Aucun
   finding au-dessus de LOW. Les trois LOW de la passe 2 sont appliqués, prémisses relues au code : saisie rognée, focus après un refus, touche
   maintenue.
@@ -175,6 +179,11 @@ prémisse de chaque issue tient.
   survivait, masquée par la garde de l'envoi : une assertion ajoutée (`requestSubmit` non appelé), rouge depuis. Toutes restaurées.
 - Gardes du manuel : `textes_coherents`, 87 tests verts. `kesh-i18n` : non lancé ici, il est au poste.
 
+**Remédiation de la passe 1** : deux tests (panne puis *Réessayer*, rouge d'abord ; relecture en échec, qui garde la fiche et son toast).
+vitest ciblé (baux, `components/ui`, `shared`, inventaires compris) : 103 fichiers, 1722 verts ; `check` : 0 erreur ;
+`lint-i18n-ownership` : vert. `sitesTotal` 7165 → 7166, `notice-` : `leases/[id]/+page.svelte` 1 → 2. Mutations : sept, toutes rouges
+et restaurées, trois neuves et quatre rejouées (les trois de cette page, et la garde `readonly` du seul raccourci). vitest complet : non rejoué.
+
 **Ce qui n'a pas tourné** : l'E2E, les captures (T7, T9) et le gate complet (T10). Le poste est prêt hors du dépôt,
 `kesh-gate-logs/s80-3/` : `poste-80-3.sh` et `captures-80-3.spec.ts`, qui prend l'écran d'avant et celui de la story.
 
@@ -183,7 +192,7 @@ prémisse de chaque issue tient.
 - Après une création réussie, Ctrl+S reste sans effet jusqu'au départ vers la fiche neuve : une seconde pression, juste après la
   réponse, aurait demandé un second bail (que le serveur refuse). La fiche ne le disait pas.
 - Le focus ne revient au champ quitté que s'il est perdu : si l'utilisateur est déjà ailleurs, il y reste.
-- La lecture d'une fiche de bail en échec n'affichait rien qu'un toast ; elle garde maintenant le retour. Ni avis ni *Réessayer* : hors de la fiche.
+- La lecture d'une fiche de bail en échec n'affichait rien qu'un toast ; elle garde maintenant le retour, avec un avis et *Réessayer* (revue, L2).
 - Les variables d'un toast s'écrivent à chaque appel : la garde `i18n-entrees-a-variables` n'accepte pas une fonction commune.
 - Clé `leases-notfound-back` réemployée pour le retour : même texte, aucune clé neuve.
 - Manuel : règles neuves R3370 et R3371 ; R558, R571, R572 et R1970 complétées. Le tableau des raccourcis est aussi réécrit dans

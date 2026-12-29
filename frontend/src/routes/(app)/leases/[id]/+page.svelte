@@ -7,7 +7,8 @@
 	 * l'archivage relit la fiche et remonte le formulaire, la saisie serait perdue sans un mot.
 	 *
 	 * L'en-tête est un `DetailHeader` (Story 80-3) : retour vers la liste, offert aussi pendant le
-	 * chargement et après une lecture en échec, et pastille de l'état rendu par le serveur.
+	 * chargement et après une lecture en échec, et pastille de l'état rendu par le serveur. Une première
+	 * lecture en échec se dit par un avis et *Réessayer* ; une relecture en échec garde la fiche affichée.
 	 */
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
@@ -43,6 +44,8 @@
 	let lease = $state<LeaseResponse | null>(null);
 	let loading = $state(true);
 	let notFound = $state(false);
+	/** La première lecture a échoué : aucune fiche à montrer. */
+	let loadError = $state('');
 	let banner = $state<LeaseFailure | null>(null);
 	let busy = $state(false);
 	/** La fiche porte des modifications non enregistrées (rendu par `LeaseForm`). */
@@ -66,11 +69,13 @@
 			loading = false;
 			return;
 		}
+		loadError = '';
 		try {
 			apply(await getLease(id));
 			notFound = false;
 		} catch (err) {
 			if (isApiError(err) && err.status === 404) notFound = true;
+			else if (lease === null) loadError = errorMessageOf(err);
 			else notifyError(errorMessageOf(err));
 		} finally {
 			loading = false;
@@ -83,6 +88,11 @@
 		banner = f;
 		if (f.notFound) notFound = true;
 		else if (f.reload === 'office') await load();
+	}
+
+	function retryLoad() {
+		loading = true;
+		void load();
 	}
 
 	async function reloadNow() {
@@ -209,6 +219,15 @@
 
 	{#if loading}
 		<p class="text-sm text-text-muted" role="status" data-testid="leases-loading">{i18nMsg('common-loading', 'Chargement…')}</p>
+	{:else if loadError}
+		<Notice tone="erreur" data-testid="lease-load-error">
+			{loadError}
+			{#snippet action()}
+				<Button variant="outline" size="sm" onclick={retryLoad} data-testid="lease-load-retry">
+					{i18nMsg('leases-list-retry', 'Réessayer')}
+				</Button>
+			{/snippet}
+		</Notice>
 	{:else if lease}
 		{#if banner}
 			<!-- *Recharger* après une modification concurrente seulement ; la fiche n'est relue qu'au clic. -->

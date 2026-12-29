@@ -69,7 +69,7 @@ const EMPLOIS: Record<string, number> = {
 	// Story 80-1d (#2219, charte TA7, ME4) : l'erreur de chargement de la liste des baux, et le refus
 	// général de la fiche (création et modification), qui remplace le bandeau écrit à la main.
 	'routes/(app)/leases/+page.svelte': 2,
-	'routes/(app)/leases/[id]/+page.svelte': 1,
+	'routes/(app)/leases/[id]/+page.svelte': 2,
 	// Story 80-5c : l'état du mois illisible, un geste refusé, un PDF refusé.
 	'routes/(app)/leases/invoices/+page.svelte': 3,
 	'routes/(app)/leases/new/+page.svelte': 1,

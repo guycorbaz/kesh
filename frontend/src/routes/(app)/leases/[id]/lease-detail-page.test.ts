@@ -112,6 +112,7 @@ function lease(over: Partial<LeaseResponse> = {}): LeaseResponse {
 beforeEach(() => {
 	for (const m of Object.values(api)) m.mockReset();
 	notify.success.mockReset();
+	notify.error.mockReset();
 	nav.before.length = 0;
 	resetUnsavedChangesForTests();
 	api.getLease.mockResolvedValue(lease());
@@ -238,6 +239,28 @@ describe('retour et état (80-3, #2236)', () => {
 		await waitFor(() => expect(r.queryByTestId('leases-loading')).toBeNull());
 		expect(r.getByTestId('lease-back').getAttribute('href')).toBe('/leases');
 		expect(r.container.querySelector('h1')).toBeNull();
+	});
+
+	it('lecture en échec : un avis et *Réessayer*, qui relit la fiche ; aucun toast', async () => {
+		api.getLease.mockRejectedValueOnce(new Error('panne'));
+		const r = render(Page);
+		expect((await r.findByTestId('lease-load-error')).textContent).toContain('Réessayer');
+		expect(notify.error).not.toHaveBeenCalled();
+		await fireEvent.click(r.getByTestId('lease-load-retry'));
+		await r.findByTestId('lease-form');
+		expect(api.getLease).toHaveBeenCalledTimes(2);
+		expect(r.queryByTestId('lease-load-error')).toBeNull();
+	});
+
+	it('une relecture en échec garde la fiche affichée, et le dit par un toast', async () => {
+		const r = render(Page);
+		await r.findByTestId('lease-form');
+		api.archiveLease.mockRejectedValueOnce({ code: 'TIMEOUT', message: 'délai', status: 0 });
+		api.getLease.mockRejectedValueOnce(new Error('panne'));
+		await fireEvent.click(r.getByTestId('lease-archive'));
+		await waitFor(() => expect(notify.error).toHaveBeenCalledTimes(1));
+		expect(r.getByTestId('lease-form')).toBeTruthy();
+		expect(r.queryByTestId('lease-load-error')).toBeNull();
 	});
 
 	it('une fiche modifiée retient le départ vers la liste ; intacte, non', async () => {
