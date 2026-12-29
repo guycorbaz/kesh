@@ -165,6 +165,8 @@ async function envoyer() {
 	api.settleInvoice.mockReturnValueOnce(new Promise((ok, ko) => (fin = { ok, ko })));
 	await ouvrir();
 	await reglerParCompte();
+	// Un vrai clic pose le curseur sur le bouton ; `fireEvent.click` non.
+	bouton('settle-confirm')!.focus();
 	await fireEvent.click(bouton('settle-confirm')!);
 	await waitFor(() => expect(api.settleInvoice).toHaveBeenCalled());
 	return fin;

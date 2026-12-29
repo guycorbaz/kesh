@@ -998,6 +998,30 @@ describe("échéancier — le panneau de règlement (116-4a, #2277)", () => {
     expect(settleMock.mock.calls[0][0]).toBe(5);
   });
 
+  // MUTATION : la fin d'une relecture supplantée donne l'envoi suivant pour fini.
+  it("une relecture supplantée qui finit pendant l'envoi suivant ne le rouvre pas", async () => {
+    const { r, fin } = await aEnvoyee();
+    let rendre!: (v: unknown) => void;
+    listDueDatesMock.mockReturnValueOnce(new Promise((ok) => (rendre = ok)));
+    fin.ok({ fullySettled: false });
+    await waitFor(() => expect(montant()).toBeNull());
+    // Un filtre l'emporte sur la relecture ; la liste, fraîche, offre de nouveau *Régler*.
+    await fireEvent.click(r.getByRole("tab", { name: "Toutes" }));
+    const regler = await r.findByTestId("due-dates-settle-6");
+    await waitFor(() => expect(eteint(regler)).toBe(false));
+    settleMock.mockReturnValueOnce(new Promise(() => {}));
+    await fireEvent.click(regler);
+    await fireEvent.change(r.getByTestId("settle-type"), { target: { value: "internal_account" } });
+    await choisirCompte();
+    await fireEvent.click(r.getByTestId("settle-confirm"));
+    await waitFor(() => expect(settleMock).toHaveBeenCalledTimes(2));
+    rendre(response([item()]));
+    await souffler();
+    expect(eteint(r.getByTestId("settle-confirm"))).toBe(true);
+    r.getByTestId("settle-confirm").click();
+    expect(settleMock).toHaveBeenCalledTimes(2);
+  });
+
   // MUTATION : toast remis.
   it("refus du serveur : dans le panneau, une fois, sans notification ; page quittée, notification (AC-10, D4)", async () => {
     vi.mocked(notifyError).mockClear();
