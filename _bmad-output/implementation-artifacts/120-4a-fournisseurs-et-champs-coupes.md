@@ -196,7 +196,7 @@ Clés neuves :
 
 ## Angles morts assumés
 
-- § 1 : le délai du client API ne couvre pas la lecture du corps d'une réponse ; un corps qui ne finit pas laisse les gestes inactifs jusqu'au rechargement de la page. Sans effet sur les comptes ; une issue s'ouvre.
+- § 1 : le délai du client API ne couvre pas la lecture du corps d'une réponse ; un corps qui ne finit pas laisse les gestes inactifs jusqu'au rechargement de la page. Sans effet sur les comptes ; issue #2322.
 - § 1 : la garde protège la fiche ouverte. Deux onglets restent indépendants, comme aujourd'hui.
 - § 2 : si seule la version change, sans le statut, le refus reste affiché et suffit.
 - § 5 : « Sans TVA » et un taux exonéré à 0,00 % s'enregistrent de la même façon. Un code TVA distingue les cas pour une société inscrite.
