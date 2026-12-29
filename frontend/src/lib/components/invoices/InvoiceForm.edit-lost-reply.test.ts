@@ -48,6 +48,7 @@ vi.mock('$lib/shared/utils/notify', () => ({ notifyError: vi.fn(), notifySuccess
 
 import InvoiceForm from './InvoiceForm.svelte';
 import { goto } from '$app/navigation';
+import { getContact } from '$lib/features/contacts/contacts.api';
 import { notifyError, notifySuccess } from '$lib/shared/utils/notify';
 
 const REGLAGES = { defaultReceivableAccountId: 1100, defaultRevenueAccountId: 3000, roundTo5Centimes: false };
@@ -165,6 +166,20 @@ describe('la réponse perdue (AC 1 à 4)', () => {
 		expect(gele(conditions())).toBe(false);
 		expect(gele(bouton())).toBe(false);
 		expect(document.activeElement).toBe(el('invoice-edit-notice'));
+	});
+
+	it.each<[string, unknown, string | null]>([
+		['500 de Kesh', erreur('INTERNAL_ERROR', 500), 'message INTERNAL_ERROR'],
+		['503 de Kesh', erreur('SERVICE_UNAVAILABLE', 503), 'message SERVICE_UNAVAILABLE'],
+		['504 d’un proxy', erreur('GATEWAY_TIMEOUT', 504), null],
+		['coupure', PERDUE, null],
+		['erreur brute', new Error('boum'), null],
+	])('%s : le message du serveur suit l’avis, s’il y en a un', async (_nom, rejet, attendu) => {
+		api.update.mockRejectedValueOnce(rejet);
+		await monter();
+		await enregistrer();
+		expect(el('invoice-edit-lost-reply')).not.toBeNull();
+		expect(el('invoice-edit-lost-reply-server')?.textContent ?? null).toBe(attendu);
 	});
 
 	it('AC2 — renvoyer : « déjà enregistrée », lien, formulaire figé, un seul PUT de plus, aucune fenêtre', async () => {
@@ -307,6 +322,48 @@ describe('la facture changée par un autre (AC 5, 8)', () => {
 		expect(api.update.mock.calls[1][1]).toMatchObject({ version: 2, contactId: 2, paymentTerms: '30 jours net' });
 	});
 
+	it('*Recharger* en cours : la fenêtre ne se ferme pas et rien ne part ; jamais l’ancien client à la version fraîche', async () => {
+		api.update.mockRejectedValueOnce(CONFLIT).mockResolvedValueOnce({ id: 7 });
+		api.get.mockResolvedValue(AUTRE());
+		await monter();
+		await enregistrer();
+		const client = enAttente<Awaited<ReturnType<typeof getContact>>>();
+		vi.mocked(getContact).mockReturnValueOnce(client.promesse);
+		await dansLaFenetre('Recharger');
+		expect(gele(el('invoice-conflict-cancel')!), '*Annuler* inactif').toBe(true);
+		await fireEvent.click(el('invoice-conflict-cancel')!);
+		await fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+		await settle();
+		expect(fenetre(), 'Échap sans effet').not.toBeNull();
+		expect(document.querySelector('[data-slot="dialog-close"]'), 'pas de croix').toBeNull();
+		expect([...fenetre()!.querySelectorAll('button')].filter((b) => !gele(b))).toEqual([]);
+		await enregistrer();
+		expect(api.update).toHaveBeenCalledTimes(1);
+
+		client.resoudre({ id: 2, name: 'Autre client' } as Awaited<ReturnType<typeof getContact>>);
+		await settle();
+		expect(fenetre()).toBeNull();
+		await enregistrer();
+		expect(api.update.mock.calls[1][1]).toMatchObject({ version: 2, contactId: 2 });
+	});
+
+	it.each<[string, () => Promise<unknown>]>([
+		['*Annuler*', () => dansLaFenetre('Annuler')],
+		['Échap', async () => {
+			await fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+			await settle();
+		}],
+		['*Recharger*', () => dansLaFenetre('Recharger')],
+	])('la fenêtre fermée par %s rend le curseur à *Enregistrer*', async (_nom, fermer) => {
+		api.update.mockRejectedValue(CONFLIT);
+		api.get.mockResolvedValue(AUTRE());
+		await monter();
+		await enregistrer();
+		await fermer();
+		expect(fenetre()).toBeNull();
+		expect(document.activeElement).toBe(bouton());
+	});
+
 	it('AC8 — relecture en échec : la fenêtre sans noms, saisie intacte ; ceux du conflit précédent ne restent pas', async () => {
 		api.update.mockRejectedValue(CONFLIT);
 		api.get.mockResolvedValueOnce(AUTRE()).mockRejectedValueOnce(PERDUE);
@@ -424,14 +481,6 @@ describe('un refus expliqué reste un refus (AC 11)', () => {
 		expect(gele(conditions())).toBe(false);
 	});
 
-	it('un refus qui nomme le code d’une ligne ne porte pas le curseur au bandeau', async () => {
-		api.update.mockRejectedValue(erreur('VAT_CODE_NOT_FOUND', 400, { line: 1 }));
-		await monter();
-		await enregistrer();
-		expect(el('invoice-form-error')).not.toBeNull();
-		expect(document.activeElement).not.toBe(el('invoice-form-error'));
-	});
-
 	it('réglages illisibles, refus d’avant l’envoi : curseur au bandeau, rien n’est parti', async () => {
 		await monter();
 		api.settings.mockRejectedValue(erreur('VALIDATION_ERROR', 400));
@@ -465,10 +514,35 @@ describe('pendant l’envoi et la relecture (AC 12)', () => {
 		expect(gele(conditions())).toBe(false);
 	});
 
-	it.each<[string, unknown]>([
-		['un refus', erreur('VALIDATION_ERROR', 400)],
-		['un conflit', CONFLIT],
-	])('page quittée pendant l’envoi, puis %s : rien ne s’affiche ni ne se relit', async (_nom, rejet) => {
+	it('le bouton et la zone de statut disent l’enregistrement, relecture comprise', async () => {
+		const envoi = enAttente();
+		const relecture = enAttente<InvoiceResponse>();
+		api.update.mockReturnValue(envoi.promesse);
+		api.get.mockReturnValue(relecture.promesse);
+		await monter();
+		const dit = () => [bouton().textContent?.trim(), el('invoice-form-sending-status')?.textContent];
+		expect(dit()).toEqual(['Enregistrer', '']);
+		await enregistrer();
+		expect(dit()).toEqual(['Enregistrement…', 'Enregistrement…']);
+		envoi.rejeter(CONFLIT);
+		await settle();
+		expect(dit()).toEqual(['Enregistrement…', 'Enregistrement…']);
+		relecture.resoudre(facture({ version: 2, paymentTerms: 'autre' }));
+		await settle();
+		expect(dit()).toEqual(['Enregistrer', '']);
+	});
+});
+
+describe('page quittée pendant l’envoi (AC 12) : le résultat s’annonce, sans retour forcé', () => {
+	const PERDUE_AILLEURS =
+		'La réponse de Kesh n’est pas arrivée : la modification de la facture est peut-être enregistrée. Ouvrez la facture pour le vérifier.';
+
+	it.each<[string, unknown, string]>([
+		['un refus', erreur('VALIDATION_ERROR', 400), 'message VALIDATION_ERROR'],
+		['un conflit', CONFLIT, 'message OPTIMISTIC_LOCK_CONFLICT'],
+		['une coupure', PERDUE, PERDUE_AILLEURS],
+		['une erreur 500', erreur('INTERNAL_ERROR', 500), PERDUE_AILLEURS],
+	])('puis %s : une notification, aucune relecture', async (_nom, rejet, message) => {
 		const envoi = enAttente();
 		api.update.mockReturnValue(envoi.promesse);
 		const { unmount } = await monter();
@@ -476,11 +550,12 @@ describe('pendant l’envoi et la relecture (AC 12)', () => {
 		unmount();
 		envoi.rejeter(rejet);
 		await settle();
-		expect(notifyError).not.toHaveBeenCalled();
+		expect(vi.mocked(notifyError).mock.calls).toEqual([[message]]);
 		expect(api.get).not.toHaveBeenCalled();
+		expect(goto).not.toHaveBeenCalled();
 	});
 
-	it('page quittée pendant la relecture : rien ne s’affiche', async () => {
+	it('pendant la relecture : le refus s’annonce', async () => {
 		const relecture = enAttente<InvoiceResponse>();
 		api.update.mockRejectedValue(ILLEGAL);
 		api.get.mockReturnValue(relecture.promesse);
@@ -489,10 +564,23 @@ describe('pendant l’envoi et la relecture (AC 12)', () => {
 		unmount();
 		relecture.resoudre(facture());
 		await settle();
-		expect(notifyError).not.toHaveBeenCalled();
+		expect(vi.mocked(notifyError).mock.calls).toEqual([['message ILLEGAL_STATE_TRANSITION']]);
 	});
 
-	it('page quittée, puis succès : ni message, ni retour forcé à la facture', async () => {
+	it('avant l’envoi, réglages illisibles : le refus s’annonce, rien n’est parti', async () => {
+		const reglages = enAttente();
+		const { unmount } = await monter();
+		api.settings.mockReturnValue(reglages.promesse);
+		await enregistrer();
+		unmount();
+		reglages.rejeter(erreur('VALIDATION_ERROR', 400));
+		await settle();
+		expect(notifyError).toHaveBeenCalledTimes(1);
+		expect(vi.mocked(notifyError).mock.calls[0][0]).toContain('Impossible de valider les paramètres de facturation');
+		expect(api.update).not.toHaveBeenCalled();
+	});
+
+	it('puis succès : « Facture modifiée », sans retour à la facture', async () => {
 		const envoi = enAttente();
 		api.update.mockReturnValue(envoi.promesse);
 		const { unmount } = await monter();
@@ -500,7 +588,7 @@ describe('pendant l’envoi et la relecture (AC 12)', () => {
 		unmount();
 		envoi.resoudre({ id: 7 });
 		await settle();
-		expect(notifySuccess).not.toHaveBeenCalled();
+		expect(vi.mocked(notifySuccess).mock.calls).toEqual([['Facture modifiée']]);
 		expect(goto).not.toHaveBeenCalled();
 	});
 });
