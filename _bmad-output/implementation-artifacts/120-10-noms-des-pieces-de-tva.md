@@ -1,6 +1,6 @@
 # Story 120-10 : le nom des pièces du dépôt d'un décompte de TVA (#2287, et la part TVA de #2284, P1)
 
-Status: in-progress
+Status: done
 
 *Fiche rédigée le 2026-12-28 (Opus 5.6), code lu à `f173cc39c` (branche `epic/120-bugs`, 120-7a comprise). Suite de la 120-7a, § Hors périmètre. Release visée : v0.32.0 (provisoire). Ni migration, ni route, ni champ, ni code d'erreur neuf ; ni calcul, ni écriture, ni statut, ni verrou, ni règle de TVA changés.*
 

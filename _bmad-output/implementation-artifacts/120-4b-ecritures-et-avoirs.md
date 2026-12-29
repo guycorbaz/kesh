@@ -1,6 +1,6 @@
 # Story 120-4b : écritures, plan comptable et avoirs (lot de 7 bugs simples)
 
-Status: review
+Status: done
 
 *Fiche rédigée le 2026-12-28 (Opus 5.6), équivalent de `bmad-create-story` sans interaction, code lu à `35b3704f0` (branche `epic/120-bugs`). Fichier d'epic : `_bmad-output/planning-artifacts/epic-120-bugs-vague-2.md`. Rien n'a été compilé ni exécuté à la rédaction : aucun test n'a été vu rouge. Release visée : v0.32.0 (provisoire). Aucune migration, aucun changement d'API, aucun calcul de TVA. Un seul fichier Rust de production (§ 6).*
 

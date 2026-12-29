@@ -1,6 +1,6 @@
 # Story 120-6b : montants alignés à droite sur les PDF de facture, d'avoir et de rappel
 
-Status: in-progress
+Status: done
 
 *Fiche rédigée le 2026-12-28 (Opus 5.6), équivalent de `bmad-create-story` sans interaction, code lu à `35b3704f0` (branche `epic/120-bugs`). Fichier d'epic : `_bmad-output/planning-artifacts/epic-120-bugs-vague-2.md`. Issue de la coupe de la 120-6 après sa passe 1. Rien n'a été compilé ni exécuté à la rédaction : aucun test n'a été vu rouge. Release visée : v0.32.0 (provisoire). Ni migration, ni changement d'API, ni calcul de TVA : aucun montant ne change, seule sa place.*
 

@@ -1,6 +1,6 @@
 # Story 120-2 : un envoi d'e-mail et son enregistrement vont au bout, même si le client est parti (#2273)
 
-Status: review
+Status: done
 
 *Fiche rédigée le 2026-12-28 (Opus 5.6), équivalent de `bmad-create-story` sans interaction, code lu à `35b3704f0` (branche `epic/120-bugs`). Fichier d'epic : `_bmad-output/planning-artifacts/epic-120-bugs-vague-2.md`. Rien n'a été compilé ni exécuté à la rédaction : aucun test n'a été vu rouge. Release visée : v0.32.0 (provisoire). Sans migration, sans changement d'API, sans texte d'écran neuf.*
 
@@ -147,6 +147,8 @@ Modules : `kesh-api` seul, plus le manuel et le guide.
 - L'envoi d'une facture ou d'un rappel va à son terme et s'enregistre même si vous fermez la page ou perdez le réseau ; auparavant, l'e-mail pouvait partir sans que Kesh le note. Dans un lot, le rappel en cours d'envoi s'enregistre de même. Si vous fermez ou rechargez l'onglet, les suivants ne partent pas ; si le réseau se coupe, le lot peut s'arrêter ou continuer. Relisez la liste avant de relancer (#2273).
 
 ## Angles morts assumés
+
+- Un envoi détaché encore en vol au moment d'une restauration complète : fenêtre de quelques secondes, préexistante (une requête ouverte faisait de même). Constaté à la revue d'intégration de la 0.32.0, non codé.
 
 1. **Arrêt du serveur, client parti.** La tâche n'est pas attendue : le pool se ferme et Kesh sort. La fenêtre est toute la durée de l'envoi, 45 s au plus : l'e-mail peut être interrompu, ou partir sans trace. Ce n'est pas une régression : aujourd'hui, la coupure seule suffit à perdre l'enregistrement. Écrit au manuel d'administration. L'attendre demanderait un suivi des tâches dans l'état de l'application et dans tous les montages de test ; #1815 réglera le fond.
 2. **Échéance de 45 s dépassée** : le message a pu partir, rien n'est enregistré. Inchangé, déjà au manuel.

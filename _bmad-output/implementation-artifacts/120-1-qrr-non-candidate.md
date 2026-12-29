@@ -1,6 +1,6 @@
 # Story 120-1 : une référence QR qui désigne une facture de Kesh écarte la règle d'affectation (#2092)
 
-Status: review
+Status: done
 
 *Fiche rédigée le 2026-12-28 (Opus 5.6), équivalent de `bmad-create-story` sans interaction, code lu à `35b3704f0` (branche `epic/120-bugs`). Fichier d'epic : `_bmad-output/planning-artifacts/epic-120-bugs-vague-2.md`. Rien n'a été compilé ni exécuté à la rédaction : aucun test n'a été vu rouge. Release visée : v0.32.0 (provisoire). Sans migration, sans changement d'écriture ni de TVA. ⚠️ Le contrat de l'API change : une raison de refus et un avis neufs (AC-9).*
 

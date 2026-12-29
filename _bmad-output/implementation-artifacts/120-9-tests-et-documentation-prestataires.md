@@ -1,6 +1,6 @@
 # Story 120-9 : tests manquants et documentation, comptes de prestataires et rapports (lot sans risque)
 
-Status: review
+Status: done
 
 *Fiche rédigée le 2026-12-28, équivalent de `bmad-create-story` sans interaction, code lu à `aff46430d` (branche `epic/120-bugs`). Fichier d'epic : `_bmad-output/planning-artifacts/epic-120-bugs-vague-2.md`. Rien n'a été compilé ni exécuté à la rédaction : aucun test n'a été vu rouge. Release visée : v0.32.0. **Aucun comportement ne change** : ni migration, ni route, ni champ, ni code d'erreur, ni texte i18n, ni code de TVA.*
 

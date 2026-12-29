@@ -1,6 +1,6 @@
 # Story 120-8 : tests manquants et petite dette — devises, PDF de rapports, PayPal (lot de 13 issues)
 
-Status: review
+Status: done
 
 *Créée le 2026-12-28 pour l'Epic 120 (`epic-120-bugs-vague-2.md`),
 prémisses relues au code de la branche `epic/120-bugs` (`35b3704f0`). Rien n'a été compilé ni exécuté à la rédaction :
