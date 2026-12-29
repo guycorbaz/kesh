@@ -18,7 +18,7 @@ import type {
 } from "$lib/features/invoices/invoices.types";
 
 vi.mock("$app/environment", () => ({ browser: true }));
-vi.mock("$app/navigation", () => ({ goto: vi.fn() }));
+vi.mock("$app/navigation", () => ({ goto: vi.fn(), beforeNavigate: vi.fn() }));
 vi.mock("$app/state", () => ({
   page: {
     params: {},
@@ -66,6 +66,7 @@ vi.mock("$lib/features/contacts/contacts.api", () => ({
 }));
 
 import Page from "./+page.svelte";
+import { choisirCompte } from "$lib/features/invoices/settle-panel.test-helper";
 import { notifyError } from "$lib/shared/utils/notify";
 import { pinClock } from "$lib/shared/utils/pin-clock.test-helper";
 import { page } from "$app/state";
@@ -269,7 +270,7 @@ describe("échéancier — règlement à l'issue inconnue", () => {
     await fireEvent.change(await r.findByTestId("settle-type"), {
       target: { value: "internal_account" },
     });
-    await fireEvent.change(await r.findByTestId("settle-account"), { target: { value: "1" } });
+    await choisirCompte();
     await fireEvent.click(r.getByTestId("settle-confirm"));
     return r;
   }
@@ -298,14 +299,14 @@ describe("échéancier — règlement à l'issue inconnue", () => {
     await waitFor(() => expect(listDueDatesMock.mock.calls.length).toBeGreaterThan(1));
   });
 
-  it("l'avis nomme la facture réglée, même si une autre a été ouverte pendant l'envoi (P2-3)", async () => {
+  it("l'avis nomme la facture réglée ; pendant l'envoi, aucune autre ne s'ouvre (P2-3, 116-4a)", async () => {
     listDueDatesMock.mockResolvedValue(
       response([item(), item({ id: 6, invoiceNumber: "F-2026-006" })]),
     );
     let rejeter: (err: unknown) => void = () => {};
     settleMock.mockReturnValue(new Promise((_, reject) => (rejeter = reject)));
     const r = await regler();
-    await fireEvent.click(await r.findByTestId("due-dates-settle-6"));
+    expect((r.getByTestId("due-dates-settle-6") as HTMLButtonElement).matches(":disabled")).toBe(true);
     rejeter({ code: "NETWORK_ERROR", status: 0, message: "x" });
     const avis = await r.findByTestId("due-dates-settle-unknown");
     expect(avis.textContent).toContain("F-2026-005");
@@ -320,7 +321,7 @@ describe("échéancier — règlement à l'issue inconnue", () => {
     await fireEvent.change(await r.findByTestId("settle-type"), {
       target: { value: "internal_account" },
     });
-    await fireEvent.change(await r.findByTestId("settle-account"), { target: { value: "1" } });
+    await choisirCompte();
     await fireEvent.click(r.getByTestId("settle-confirm"));
     await r.findByTestId("due-dates-settle-unknown-reread");
 
@@ -353,7 +354,7 @@ describe("échéancier — règlement à une version périmée", () => {
     await fireEvent.change(await r.findByTestId("settle-type"), {
       target: { value: "internal_account" },
     });
-    await fireEvent.change(await r.findByTestId("settle-account"), { target: { value: "1" } });
+    await choisirCompte();
     await fireEvent.click(r.getByTestId("settle-confirm"));
     return r;
   }
@@ -402,7 +403,7 @@ describe("échéancier — règlement à une version périmée", () => {
     await fireEvent.change(await r.findByTestId("settle-type"), {
       target: { value: "internal_account" },
     });
-    await fireEvent.change(await r.findByTestId("settle-account"), { target: { value: "1" } });
+    await choisirCompte();
     await fireEvent.click(r.getByTestId("settle-confirm"));
     await waitFor(() => expect(settleMock).toHaveBeenCalledTimes(2));
     expect(settleMock.mock.calls[0][1]).toMatchObject({ version: 3 });
@@ -530,7 +531,7 @@ describe("échéancier — règlement à une version périmée", () => {
     await fireEvent.change(await r.findByTestId("settle-type"), {
       target: { value: "internal_account" },
     });
-    await fireEvent.change(await r.findByTestId("settle-account"), { target: { value: "1" } });
+    await choisirCompte();
     await fireEvent.click(r.getByTestId("settle-confirm"));
 
     await r.findByTestId("due-dates-settle-conflict-reread");
@@ -557,7 +558,7 @@ describe("échéancier — règlement à une version périmée", () => {
     await fireEvent.change(await r.findByTestId("settle-type"), {
       target: { value: "internal_account" },
     });
-    await fireEvent.change(await r.findByTestId("settle-account"), { target: { value: "1" } });
+    await choisirCompte();
     await fireEvent.click(r.getByTestId("settle-confirm"));
     await waitFor(() => expect(settleMock).toHaveBeenCalledTimes(1));
     expect(settleMock.mock.calls[0][1]).toMatchObject({ version: 4 });
@@ -808,96 +809,222 @@ describe("échéancier — le tri au clavier (98-8, #2060)", () => {
   });
 });
 
-// Story 119-3 (#1007, #963) — la réponse du règlement de A ne touche que le dialogue de A.
+// Story 116-4a (#2277) — le règlement se saisit dans un panneau de la page : rien d'autre ne s'ouvre pendant
+// l'envoi (Échap et *Annuler* sans effet, *Régler* éteint), ce qui remplace les cas de la 119-3 (#1007, #963).
 const montant = () => document.getElementById("settle-amount") as HTMLInputElement | null;
 const souffler = () => new Promise((ok) => setTimeout(ok, 30));
-/** A envoyée et retenue ; puis, si `ouvrirB`, son dialogue fermé par Échap et B ouverte, un montant saisi. */
-async function aEnvoyee(ouvrirB: boolean) {
-  let fin!: { ok: (v: unknown) => void; ko: (e: unknown) => void };
-  settleMock.mockReset();
-  settleMock.mockReturnValue(new Promise((ok, ko) => (fin = { ok, ko })));
+const eteint = (el: Element | null) => el !== null && el.matches(":disabled");
+type Issue = { ok: (v: unknown) => void; ko: (e: unknown) => void };
+
+/** L'échéancier à deux factures, le panneau de la première ouvert. */
+async function panneauOuvert() {
   listDueDatesMock.mockReset();
   listDueDatesMock.mockResolvedValue(
     response([item(), item({ id: 6, invoiceNumber: "F-2026-006", amountDue: "50.00" })]),
   );
   const r = render(Page);
-  await fireEvent.click(await r.findByTestId("due-dates-settle-5"));
-  await fireEvent.change(await r.findByTestId("settle-type"), { target: { value: "internal_account" } });
-  await fireEvent.change(await r.findByTestId("settle-account"), { target: { value: "1" } });
+  const regler = await r.findByTestId("due-dates-settle-5");
+  regler.focus();
+  await fireEvent.click(regler);
+  await r.findByTestId("settle-panel");
+  return r;
+}
+
+/** Le règlement de la première, envoyé et retenu. */
+async function aEnvoyee() {
+  let fin!: Issue;
+  settleMock.mockReset();
+  settleMock.mockReturnValue(new Promise((ok, ko) => (fin = { ok, ko })));
+  const r = await panneauOuvert();
+  await fireEvent.change(r.getByTestId("settle-type"), { target: { value: "internal_account" } });
+  await choisirCompte();
   await fireEvent.click(r.getByTestId("settle-confirm"));
   await waitFor(() => expect(settleMock).toHaveBeenCalledTimes(1));
-  if (ouvrirB) {
-    await fireEvent.keyDown(document.querySelector('[role="dialog"]')!, { key: "Escape" });
-    await waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull());
-    await fireEvent.click(r.getByTestId("due-dates-settle-6"));
-    await waitFor(() => expect(montant()?.value).toMatch(/^50/));
-    // Une contrepartie valable : sans elle, l'erreur de saisie de B masquerait celle qui vient de A.
-    await fireEvent.change(await r.findByTestId("settle-type"), { target: { value: "internal_account" } });
-    await fireEvent.change(await r.findByTestId("settle-account"), { target: { value: "1" } });
-    await fireEvent.input(montant()!, { target: { value: "12.35" } });
-  }
   return { r, fin };
 }
 
-describe("échéancier — la fin d'un règlement et le dialogue d'une autre facture (119-3)", () => {
-  // MUTATION : fermer sans regarder quelle facture est ouverte (une fois par fin) ; ne plus fermer A.
+const RESEAU = { code: "NETWORK_ERROR", status: 0, message: "x" };
+const CONFLIT = { code: "OPTIMISTIC_LOCK_CONFLICT", status: 409, message: "x" };
+
+describe("échéancier — le panneau de règlement (116-4a, #2277)", () => {
+  it("*Régler* ouvre un panneau dans la page, focus au premier champ, sans erreur (AC-1, AC-3)", async () => {
+    const r = await panneauOuvert();
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    await waitFor(() => expect(document.activeElement?.id).toBe("settle-type"));
+    expect(document.querySelector('[id^="settle-"][id$="-error"]')).toBeNull();
+    // Sous l'en-tête, au-dessus du contenu.
+    const avant = (a: Element, b: Element) =>
+      Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(avant(r.container.querySelector("h1")!, r.getByTestId("settle-panel"))).toBe(true);
+    expect(avant(r.getByTestId("settle-panel"), r.getByTestId("due-dates-export-csv"))).toBe(true);
+  });
+
+  // MUTATION : un des deux `fieldset` retiré ; `disabled` non rendu à la fermeture.
+  it("panneau ouvert, chaque geste de la liste close est éteint et la phrase le dit ; fermé, il revient (AC-8)", async () => {
+    vi.mocked(getContact).mockRejectedValueOnce({ code: "INTERNAL_ERROR", status: 500, message: "x" });
+    const urlParDefaut = page.url;
+    page.url = new URL("http://localhost/invoices/due-dates?contactId=7&offset=20") as typeof page.url;
+    try {
+      listDueDatesMock.mockResolvedValue({
+        ...response([item(), item({ id: 6, invoiceNumber: "F-2026-006" })]),
+        total: 60,
+      });
+      const r = render(Page);
+      await r.findByTestId("due-dates-settle-5");
+      const gestes = (): [string, Element | null][] => [
+        ["régler 5", r.queryByTestId("due-dates-settle-5")],
+        ["régler 6", r.queryByTestId("due-dates-settle-6")],
+        ["recherche", document.getElementById("dd-search")],
+        ["contact", document.getElementById("dd-contact")],
+        ["échéance avant", document.getElementById("dd-due-before")],
+        ["tous les contacts", r.queryByTestId("due-dates-contact-unread-clear")],
+        ["export", r.queryByTestId("due-dates-export-csv")],
+        ...r.getAllByRole("tab").map((o): [string, Element] => [`onglet ${o.textContent?.trim()}`, o]),
+        ...["date", "due-date", "contact", "total"].map((c): [string, Element | null] => [
+          `tri ${c}`,
+          r.queryByTestId(`due-dates-sort-${c}`),
+        ]),
+        ["précédent", r.getByText("Précédent").closest("button")],
+        ["suivant", r.getByText("Suivant").closest("button")],
+      ];
+      const eteints = () => gestes().filter(([, el]) => eteint(el)).map(([nom]) => nom);
+      expect(gestes()).toHaveLength(17);
+      expect(eteints()).toEqual([]);
+      expect(r.queryByTestId("settle-panel-open-note")).toBeNull();
+
+      await fireEvent.click(r.getByTestId("due-dates-settle-5"));
+      await r.findByTestId("settle-panel");
+      expect(eteints()).toEqual(gestes().map(([nom]) => nom));
+      expect(r.getByTestId("settle-panel-open-note").textContent?.trim()).not.toBe("");
+      expect(r.getByTestId("due-dates-settle-6").getAttribute("aria-describedby")).toBe(
+        r.getByTestId("settle-panel-open-note").id,
+      );
+      // Les liens et les lectures restent.
+      expect(r.getByText("F-2026-006").closest("a")?.getAttribute("href")).toBe("/invoices/6");
+      expect(r.getByTestId("due-dates-link-reminders").hasAttribute("disabled")).toBe(false);
+
+      await fireEvent.click(r.getByTestId("settle-cancel"));
+      await waitFor(() => expect(eteints()).toEqual([]));
+      expect(r.queryByTestId("settle-panel-open-note")).toBeNull();
+    } finally {
+      page.url = urlParDefaut;
+    }
+  });
+
+  // MUTATION : le `fieldset` englobe l'avis d'échec de lecture.
+  it("liste illisible derrière le panneau : son *Réessayer* reste actif", async () => {
+    const r = render(Page);
+    await r.findByTestId("due-dates-settle-5");
+    listDueDatesMock.mockRejectedValue(RESEAU);
+    // Une recherche tapée juste avant l'ouverture part à l'ouverture, et échoue.
+    await fireEvent.input(document.getElementById("dd-search")!, { target: { value: "Cli" } });
+    await fireEvent.click(r.getByTestId("due-dates-settle-5"));
+    const reessayer = await r.findByTestId("due-dates-retry");
+    expect(r.getByTestId("settle-panel")).toBeTruthy();
+    expect(eteint(reessayer)).toBe(false);
+  });
+
+  // MUTATION : la recherche en attente laissée partir plus tard — la garde de départ poserait sa question.
+  it("une recherche tapée juste avant l'ouverture part aussitôt, et rien ensuite", async () => {
+    const r = render(Page);
+    await r.findByTestId("due-dates-settle-5");
+    vi.mocked(goto).mockClear();
+    await fireEvent.input(document.getElementById("dd-search")!, { target: { value: "Cli" } });
+    await fireEvent.click(r.getByTestId("due-dates-settle-5"));
+    await waitFor(() => expect(goto).toHaveBeenCalledTimes(1));
+    expect(listDueDatesMock).toHaveBeenLastCalledWith(expect.objectContaining({ search: "Cli" }));
+    await new Promise((ok) => setTimeout(ok, 350));
+    expect(goto).toHaveBeenCalledTimes(1);
+  });
+
   it.each([
-    { nom: "succès", ok: { fullySettled: true }, ko: null },
-    { nom: "réseau coupé", ok: null, ko: { code: "NETWORK_ERROR", status: 0, message: "x" } },
-    { nom: "conflit de version", ok: null, ko: { code: "OPTIMISTIC_LOCK_CONFLICT", status: 409, message: "x" } },
-  ])("$nom de A : B reste ouverte, montant intact ; A restée ouverte se ferme", async ({ ok, ko }) => {
-    const repondre = (fin: { ok: (v: unknown) => void; ko: (e: unknown) => void }) =>
-      ko ? fin.ko(ko) : fin.ok(ok);
-    const b = await aEnvoyee(true);
-    repondre(b.fin);
-    await waitFor(() => expect(listDueDatesMock.mock.calls.length).toBeGreaterThan(1));
-    await souffler();
-    expect(montant()?.value).toBe("12.35");
-    cleanup();
-    const a = await aEnvoyee(false);
-    repondre(a.fin);
+    ["*Annuler*", (r: Awaited<ReturnType<typeof panneauOuvert>>) => fireEvent.click(r.getByTestId("settle-cancel"))],
+    ["Échap", () => fireEvent.keyDown(montant()!, { key: "Escape" })],
+  ])("%s : fermé, focus au bouton d'ouverture (AC-2)", async (_nom, fermer) => {
+    const r = await panneauOuvert();
+    await waitFor(() => expect(document.activeElement?.id).toBe("settle-type"));
+    await fermer(r);
     await waitFor(() => expect(montant()).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(r.getByTestId("due-dates-settle-5")));
   });
 
-  // MUTATION : poser `markError` sans regarder quelle facture est ouverte ; taire la notification.
-  it("refus de A : aucun texte d'erreur dans le dialogue de B, la notification paraît", async () => {
-    vi.mocked(notifyError).mockClear();
-    const { fin } = await aEnvoyee(true);
-    fin.ko({ code: "VALIDATION_ERROR", status: 400, message: "Trop-perçu." });
-    await waitFor(() => expect(vi.mocked(notifyError)).toHaveBeenCalledWith("Trop-perçu."));
+  // MUTATION : focus rendu avant la relecture ; au bouton éteint.
+  it("règlement partiel : focus au bouton de la ligne, une fois la liste relue (AC-2)", async () => {
+    const { r, fin } = await aEnvoyee();
+    let rendre!: (v: unknown) => void;
+    listDueDatesMock.mockReturnValueOnce(new Promise((ok) => (rendre = ok)));
+    fin.ok({ fullySettled: false });
+    await waitFor(() => expect(montant()).toBeNull());
     await souffler();
-    // Sans erreur de saisie chez B : elle masquerait celle de A, et le test passerait à vide.
-    expect(document.getElementById("settle-client-error")).toBeNull();
-    expect(document.querySelector('[role="dialog"]')?.textContent).not.toContain("Trop-perçu.");
-    expect(montant()?.value).toBe("12.35");
+    expect(r.queryByTestId("due-dates-settle-5")).toBeNull();
+    rendre(response([item({ version: 4 })]));
+    await waitFor(() => expect(document.activeElement).toBe(r.getByTestId("due-dates-settle-5")));
   });
-});
 
-// Revue P1 de la 119-3 (L1) — le dialogue de B cache l'avis de A, qu'un règlement de B effacerait : A se notifie.
-describe("échéancier — l'avis de A se notifie quand B est ouverte (119-3)", () => {
-  // MUTATION : ne pas notifier ; notifier aussi quand A est restée ouverte.
+  // MUTATION : après une issue inconnue ou un conflit, focus au bouton relu.
   it.each([
-    { nom: "issue inconnue", ko: { code: "NETWORK_ERROR", status: 0, message: "x" }, texte: /F-2026-005 n’est pas connue.*Vérifiez son reste dû/ },
-    {
-      nom: "conflit de version",
-      ko: { code: "OPTIMISTIC_LOCK_CONFLICT", status: 409, message: "x" },
-      texte: /F-2026-005 n’a pas été enregistré.*La liste a été relue/,
+    ["facture soldée, sortie de la liste", { ok: { fullySettled: true } }, [item({ id: 6 })]],
+    ["issue inconnue", { ko: RESEAU }, [item()]],
+    ["conflit de version", { ko: CONFLIT }, [item({ version: 4 })]],
+  ] as [string, { ok?: unknown; ko?: unknown }, DueDateItem[]][])(
+    "%s : focus au titre, une fois la liste relue (AC-2)",
+    async (_nom, issue, relue) => {
+      const { r, fin } = await aEnvoyee();
+      let rendre!: (v: unknown) => void;
+      listDueDatesMock.mockReturnValueOnce(new Promise((ok) => (rendre = ok)));
+      if (issue.ko) fin.ko(issue.ko);
+      else fin.ok(issue.ok);
+      await waitFor(() => expect(montant()).toBeNull());
+      rendre(response(relue));
+      const titre = r.container.querySelector("h1");
+      await waitFor(() => expect(document.activeElement).toBe(titre));
+      await r.findByTestId("due-dates-date");
+      await souffler();
+      expect(document.activeElement).toBe(titre);
+      expect(notifyError).not.toHaveBeenCalled();
     },
-  ])("$nom de A, B ouverte : notification ; A restée ouverte : aucune", async ({ ko, texte }) => {
-    vi.mocked(notifyError).mockClear();
-    const b = await aEnvoyee(true);
-    b.fin.ko(ko);
-    await waitFor(() =>
-      expect(vi.mocked(notifyError)).toHaveBeenCalledWith(expect.stringMatching(texte)),
-    );
-    expect(vi.mocked(notifyError)).toHaveBeenCalledTimes(1);
-    cleanup();
-    vi.mocked(notifyError).mockClear();
-    const a = await aEnvoyee(false);
-    a.fin.ko(ko);
-    await waitFor(() => expect(montant()).toBeNull());
+  );
+
+  // MUTATION : *Régler* actif pendant l'envoi ; deux envois.
+  it("pendant l'envoi, ni Échap, ni *Annuler*, ni une autre facture, ni un second clic (AC-7)", async () => {
+    const { r } = await aEnvoyee();
+    await fireEvent.keyDown(montant()!, { key: "Escape" });
+    r.getByTestId("settle-cancel").click();
+    r.getByTestId("settle-confirm").click();
+    r.getByTestId("due-dates-settle-6").click();
     await souffler();
-    expect(vi.mocked(notifyError)).not.toHaveBeenCalled();
+    expect(montant()?.value).toBe("68.10");
+    expect(settleMock).toHaveBeenCalledTimes(1);
+    expect(settleMock.mock.calls[0][0]).toBe(5);
+  });
+
+  // MUTATION : toast remis.
+  it("refus du serveur : dans le panneau, une fois, sans notification ; page quittée, notification (AC-10, D4)", async () => {
+    vi.mocked(notifyError).mockClear();
+    const refus = { code: "VALIDATION_ERROR", status: 400, message: "Trop-perçu." };
+    const a = await aEnvoyee();
+    a.fin.ko(refus);
+    expect((await a.r.findByTestId("settle-error")).textContent).toContain("Trop-perçu.");
+    expect(notifyError).not.toHaveBeenCalled();
+    cleanup();
+    const b = await aEnvoyee();
+    cleanup();
+    b.fin.ko(refus);
+    await waitFor(() => expect(notifyError).toHaveBeenCalledWith("Trop-perçu."));
+    expect(notifyError).toHaveBeenCalledTimes(1);
+  });
+
+  // La page quittée ne montre plus l'avis : l'issue se notifie, comme quand une autre fenêtre le cachait (119-3).
+  it.each([
+    { nom: "issue inconnue", ko: RESEAU, texte: /F-2026-005 n’est pas connue/ },
+    { nom: "conflit de version", ko: CONFLIT, texte: /F-2026-005 n’a pas été enregistré/ },
+  ])("$nom, page quittée pendant l'envoi : une notification nomme la facture", async ({ ko, texte }) => {
+    vi.mocked(notifyError).mockClear();
+    const { fin } = await aEnvoyee();
+    cleanup();
+    fin.ko(ko);
+    await waitFor(() => expect(notifyError).toHaveBeenCalledWith(expect.stringMatching(texte)));
+    expect(notifyError).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -1006,7 +1133,7 @@ describe("échéancier — la dernière page vidée (119-3, #1988)", () => {
     const r = render(Page);
     await fireEvent.click(await r.findByTestId("due-dates-settle-5"));
     await fireEvent.change(await r.findByTestId("settle-type"), { target: { value: "internal_account" } });
-    await fireEvent.change(await r.findByTestId("settle-account"), { target: { value: "1" } });
+    await choisirCompte();
     listDueDatesMock.mockResolvedValueOnce(vide20());
     const livrer = retenir();
     await fireEvent.click(r.getByTestId("settle-confirm"));
@@ -1036,7 +1163,7 @@ describe("échéancier — l'avis pendant la relecture d'une issue inconnue (120
     await fireEvent.change(await r.findByTestId("settle-type"), {
       target: { value: "internal_account" },
     });
-    await fireEvent.change(await r.findByTestId("settle-account"), { target: { value: "1" } });
+    await choisirCompte();
     await fireEvent.click(r.getByTestId("settle-confirm"));
 
     const avis = await r.findByTestId("due-dates-settle-unknown");
