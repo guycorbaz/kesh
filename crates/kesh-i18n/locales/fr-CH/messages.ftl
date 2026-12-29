@@ -1188,6 +1188,7 @@ due-dates-settle-conflict-rereading = Le règlement de la facture { $number } n�
 mcp-sends-error-unknown-outcome = La réponse du serveur n’est pas parvenue : la décision a pu être enregistrée. Rechargez pour le savoir.
 mcp-sends-edit-not-kept = L’envoi a changé : votre texte modifié n’a pas été repris. Le voici, si vous en avez besoin :
 invoice-settle-dialog-title = Enregistrer un règlement
+invoice-settle-panel-open-note = Enregistrez le règlement ou annulez pour retrouver les autres boutons de la page.
 invoice-settle-dialog-body = Le règlement produit son écriture comptable, quel que soit le mode.
 invoice-settle-type-label = Mode de règlement
 invoice-settle-type-bank = Virement bancaire

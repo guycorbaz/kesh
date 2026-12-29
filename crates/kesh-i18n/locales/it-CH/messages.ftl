@@ -1118,6 +1118,7 @@ due-dates-settle-conflict-rereading = Il pagamento della fattura { $number } non
 mcp-sends-error-unknown-outcome = La risposta del server non è arrivata: la decisione potrebbe essere stata registrata. Ricaricare per saperlo.
 mcp-sends-edit-not-kept = L’invio è cambiato: il testo modificato non è stato ripreso. Eccolo, se serve:
 invoice-settle-dialog-title = Registrare un pagamento
+invoice-settle-panel-open-note = Registrate il pagamento o annullate per riattivare gli altri pulsanti della pagina.
 invoice-settle-dialog-body = Il pagamento genera la sua registrazione contabile, qualunque sia la modalità.
 invoice-settle-type-label = Modalità di pagamento
 invoice-settle-type-bank = Bonifico bancario

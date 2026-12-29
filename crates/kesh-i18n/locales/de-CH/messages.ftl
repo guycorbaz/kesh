@@ -1118,6 +1118,7 @@ due-dates-settle-conflict-rereading = Die Zahlung von Rechnung { $number } wurde
 mcp-sends-error-unknown-outcome = Die Antwort des Servers ist nicht eingetroffen: Die Entscheidung wurde möglicherweise gespeichert. Laden Sie neu, um es zu erfahren.
 mcp-sends-edit-not-kept = Die Sendung hat sich geändert: Ihr geänderter Text wurde nicht übernommen. Hier ist er, falls Sie ihn brauchen:
 invoice-settle-dialog-title = Zahlung erfassen
+invoice-settle-panel-open-note = Erfassen Sie die Zahlung oder brechen Sie ab, um die anderen Schaltflächen der Seite wieder zu nutzen.
 invoice-settle-dialog-body = Die Zahlung erzeugt ihre Buchung, unabhängig von der Zahlungsart.
 invoice-settle-type-label = Zahlungsart
 invoice-settle-type-bank = Banküberweisung

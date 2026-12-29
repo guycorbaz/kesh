@@ -59,7 +59,6 @@ const SELECTS_BRUTS: Record<string, string> = {
 	'lib/features/bank-import/ManualStatementForm.svelte': DEPLOIEMENT,
 	'lib/features/exchange-rates/ExchangeRatesScreen.svelte': DEPLOIEMENT,
 	'lib/features/homepage/FiscalYearPicker.svelte': DEPLOIEMENT,
-	'lib/features/invoices/SettleInvoiceDialog.svelte': DEPLOIEMENT,
 	'lib/features/journal-entries/JournalEntryForm.svelte': TVA,
 	'lib/features/journal-entries/LineAttributesDialog.svelte': TVA,
 	'lib/features/open-items/OpenItemsScreen.svelte': DEPLOIEMENT,
@@ -255,9 +254,10 @@ describe('formulaires — (a) les <select> bruts sont un ensemble clos', () => {
 	// 48 à la reprise de main (v0.29.0) dans l'Epic 80 : + `LeaseForm.svelte` (Story 80-1b).
 	// 47 depuis la Story 80-1c : − `LeaseForm.svelte` (le sélecteur de taux a laissé la place à
 	// `VatCodeSelect`).
-	it('le total : 47 lignes (48 fichiers à <select> brut au relevé, moins l’exempté)', () => {
-		expect(Object.keys(SELECTS_BRUTS).length).toBe(47);
-		expect(relevé.length).toBe(47);
+	// 46 depuis la Story 116-4a (#2277) : − le règlement d'une facture (`NativeSelect` et compte cherché).
+	it('le total : 46 lignes (47 fichiers à <select> brut au relevé, moins l’exempté)', () => {
+		expect(Object.keys(SELECTS_BRUTS).length).toBe(46);
+		expect(relevé.length).toBe(46);
 	});
 
 	it('la page des Comptes analytiques et /design-system ne sont plus à la table', () => {

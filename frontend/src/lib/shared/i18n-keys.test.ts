@@ -2096,7 +2096,9 @@ const ATTENDU = {
 	// Réunion des loyers (Epics 80 et 116) et de la 0.32.0 : les deux côtés gardés ; 7116 + (6735 − 6687) = **7164**, relevé par la garde.
 	// Story 80-3 (#2236) : **7164 → 7165** — le retour de la fiche d'un bail (clé existante `leases-notfound-back`), relevé par la garde.
 	// Story 80-3, revue passe 1 (L2) : **7165 → 7166** — *Réessayer* sur la fiche d'un bail illisible (clé existante `leases-list-retry`).
-	sitesTotal: 7166,
+	// Story 116-4a (#2277) : **7166 → 7169** — le panneau de règlement : la phrase des boutons éteints,
+	// « Enregistrement… » et le second emploi du libellé *Compte*. Relevé par la garde.
+	sitesTotal: 7169,
 	// Story tva1-1b : **31 → 32** — le libellé d'un code (`codeLabel`, `vat-codes-labels.ts`), clé
 	// portée par la colonne `vat_codes.label` : quatrième ensemble ouvert, nommé ci-dessous.
 	// Story 81-1c : **32 → 33** — la description d'un code du jeu (`codeDescription`), clé composée

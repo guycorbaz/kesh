@@ -1118,6 +1118,7 @@ due-dates-settle-conflict-rereading = The settlement of invoice { $number } was 
 mcp-sends-error-unknown-outcome = The server's response did not arrive: the decision may have been recorded. Reload to find out.
 mcp-sends-edit-not-kept = The send has changed: your edited text was not kept. Here it is, if you need it:
 invoice-settle-dialog-title = Record a settlement
+invoice-settle-panel-open-note = Record the settlement or cancel to use the other buttons on this page again.
 invoice-settle-dialog-body = The settlement produces its accounting entry, whatever the method.
 invoice-settle-type-label = Settlement method
 invoice-settle-type-bank = Bank transfer

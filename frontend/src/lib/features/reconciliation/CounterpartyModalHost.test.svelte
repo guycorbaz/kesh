@@ -7,7 +7,7 @@
   ⚠️ Pourquoi pas `rerender` : celui de @testing-library/svelte remplace l'objet de props entier
   (`$state.raw`), si bien que CHAQUE prop paraît changée et que l'effet de réinitialisation du
   dialogue (`open && proposal`) se rejoue et vide la sélection — ce qu'un parent réel ne provoque
-  pas. Le test passerait à vide (même piège que `SettleInvoiceDialogHost.test.svelte`).
+  pas. Le test passerait à vide (même piège que `SettleInvoicePanelHost.test.svelte`).
 -->
 <script lang="ts">
 	import ManualMatchModal from './ManualMatchModal.svelte';

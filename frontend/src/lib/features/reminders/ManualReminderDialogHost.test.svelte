@@ -5,7 +5,7 @@
   `errorMsg` (`host-refuse` : le refus du serveur).
 
   ⚠️ Pourquoi pas `rerender` : il remplace l'objet de props entier, si bien que chaque prop
-  paraît changée et que l'effet de réinitialisation se rejoue (cf. `SettleInvoiceDialogHost`).
+  paraît changée et que l'effet de réinitialisation se rejoue (cf. `SettleInvoicePanelHost`).
 -->
 <script lang="ts">
 	import { untrack } from 'svelte';

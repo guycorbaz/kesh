@@ -770,7 +770,8 @@ const SUFFIXES = ['Label', 'Text', 'Display'];
 // Story 116-2a, revue P1 : + `outcomeText` (`GroupSettlementModal.svelte`), en appels `i18nMsg` = **336**, `conforme` **308**.
 // Revue P2 : + `unconfirmedText` (même fichier), en appel `i18nMsg` = **337**, `conforme` **309**.
 // Story 116-2b (#223) : + `optionText` (`InvoiceChoicePanel.svelte`), en appels `i18nMsg` = **338**, `conforme` **310**.
-const CANDIDATES_ATTENDUES = 338;
+// Story 116-4a (#2277) : + `settleNoticeText` (échéancier), qui rend `''` sans avis (neutre) = **339**, `ecartee` **29**.
+const CANDIDATES_ATTENDUES = 339;
 
 /** Les trois délimiteurs de littéral en JS/TS. */
 const QUOTES = ["'", '"', '`'];
@@ -1287,7 +1288,7 @@ describe('libellés en dur — l’angle mort #255', () => {
 			else if (c.retours.length > 0) classes.ecartee += 1;
 			else classes.conforme += 1;
 		}
-		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 28, conforme: 310 });
+		expect(classes).toEqual({ nonAnalysee: 0, enViolation: 0, ecartee: 29, conforme: 310 });
 		// La somme est recalculée depuis les classes, jamais depuis le total qu'elle contrôle.
 		const somme = Object.values(classes).reduce((a, b) => a + b, 0);
 		expect(somme).toBe(CANDIDATES_ATTENDUES);
