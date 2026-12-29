@@ -564,6 +564,11 @@ crates et `fmt` verts ; `npm run check` sans erreur, `lint-i18n-ownership` et `b
 (`i18n-libelle-en-dur`, dont le décompte passe à 336 avec `outcomeText`), corrigés, puis `shared` et `reconciliation` rejoués verts.
 Mutations touchées rejouées, et M25 à M31 ajoutées : toutes rouges. Manuel utilisateur construit, sans renvoi indéfini.
 
+**Après la remédiation de la passe 2**, mêmes conditions et mêmes binaires : `kesh-reconciliation` 177 verts ; `kesh-db` 153 ; `kesh-api` 1451 verts,
+7 ignorés ; `textes_coherents` 85 ; `kesh-i18n` 46 ; `clippy` des quatre crates et `fmt` verts ; `npm run check` sans erreur, `lint-i18n-ownership` et
+`build` verts ; Vitest complet, 13062 verts. Mutations de l'écran, M3 à M37, toutes rouges sur le test attendu ; celles du serveur non rejouées, son code
+n'ayant pas changé. `make fr` construit les quatre PDF (non commités), manuel utilisateur sans renvoi indéfini.
+
 **Non joués** : la spec Playwright `reconciliation-rent-partial.spec.ts` et celle de la 116-1, dont le décor a changé (toutes deux
 seulement listées), les captures de la recette visuelle, l'E2E complet, le gate complet (`kesh-db` est touché : obligatoire).
 
@@ -590,7 +595,7 @@ seulement listées), les captures de la recette visuelle, l'E2E complet, le gate
   `reconciliation_group_e2e.rs`, `reconciliation_link_e2e.rs`, `vat_transfert_client_e2e.rs`
 - `crates/kesh-i18n/locales/{fr,de,it,en}-CH/messages.ftl`
 - `frontend/src/lib/features/reconciliation/` : `RentRestQuestion.svelte` et `RentRestPanel.svelte` (neufs), `GroupSettlementModal.svelte`,
-  `ReconciliationProposals.svelte`, `group-settlement.ts`, `proposal-gap.ts`, `row-review.ts`, `reconciliation.types.ts`, `ModalSuccessStubGroup.test.svelte`, et les tests
+  `ReconciliationProposals.svelte`, `gap-label.ts`, `group-settlement.ts`, `proposal-gap.ts`, `row-review.ts`, `reconciliation.types.ts`, `ModalSuccessStubGroup.test.svelte`, et les tests
   `GroupSettlementModal`, `ReconciliationProposals`, `group-settlement`, `proposal-gap`
 - `frontend/src/lib/shared/i18n-keys.test.ts`, `i18n-libelle-en-dur.test.ts` ; `frontend/src/routes/(app)/settings/invoicing/+page.svelte`
 - `frontend/tests/e2e/reconciliation-rent-partial.spec.ts` (neuf), `reconciliation-rent-advance.spec.ts`, `helpers/api-fixtures.ts`
