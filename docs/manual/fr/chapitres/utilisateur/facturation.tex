@@ -1137,20 +1137,20 @@ La fiche liste chaque règlement, avec le lien vers son écriture. Rattachez un 
     \item Seuls le \emph{Comptable} et l'\emph{Administrateur} enregistrent un règlement. % R265
     \item Le montant se lit comme celui d'une écriture (\texttt{1'250}), deux décimales au plus, zéros de fin non comptés (\texttt{10.0100} passe). % R266 % R267
     \item Un règlement partiel laisse la facture validée, avec son reste dû~; à zéro, elle est payée. % R271
-    \item Tant que le panneau est ouvert, les autres boutons de la page qui changent la facture sont éteints~; les liens, les PDF et \emph{Relire} restent actifs. Enregistrez ou annulez pour les retrouver.
-    \item Les contrôles se font quand vous enregistrez. Un seul message à la fois s'affiche, sous le champ à corriger, et s'efface dès que vous changez ce champ.
-    \item Le montant se réécrit quand vous quittez le champ, avec l'apostrophe des milliers et deux décimales (\texttt{1'250.00}).
-    \item Le \emph{Compte} se cherche par son numéro ou son nom~: tapez, puis choisissez dans la liste. Un texte sans choix ne compte pas.
-    \item Pendant l'enregistrement, le panneau ne se ferme pas.
-    \item Quitter la page avec une saisie changée, ou pendant l'enregistrement, demande confirmation. \emph{Annuler} et \emph{Échap} ferment sans question.
-    \item Quitter la page pendant l'enregistrement ne l'annule pas~: vérifiez les règlements de la facture avant de ressaisir.
+    \item Tant que le panneau est ouvert, les autres boutons de la page qui changent la facture sont éteints~; les liens, les PDF et \emph{Relire} restent actifs. Enregistrez ou annulez pour les retrouver. % R3430
+    \item Les contrôles se font quand vous enregistrez. Un seul message à la fois s'affiche, sous le champ à corriger, et s'efface dès que vous changez ce champ. % R3431
+    \item Le montant se réécrit quand vous quittez le champ, avec l'apostrophe des milliers et deux décimales (\texttt{1'250.00}). % R3432
+    \item Le \emph{Compte} se cherche par son numéro ou son nom~: tapez, puis choisissez dans la liste. Un texte sans choix ne compte pas. % R3433
+    \item Pendant l'enregistrement, le panneau ne se ferme pas. % R3434
+    \item Quitter la page avec une saisie changée, ou pendant l'enregistrement, demande confirmation. \emph{Annuler} et \emph{Échap} ferment sans question. % R3435
+    \item Quitter la page pendant l'enregistrement ne l'annule pas~: vérifiez les règlements de la facture avant de ressaisir. % R3436
     \item Le panneau affiche les frais de rappel non encaissés à côté du reste dû. Le montant peut aller jusqu'au reste dû plus ces frais. La part au-delà du reste dû va au compte de produit des frais de rappel~: le panneau dit cette part et ce compte (\S\ref{sec:frais-de-rappel}). % R423
     \item Sans compte de produit des frais désigné, le panneau avertit dès que le montant dépasse le reste dû. L'\emph{Administrateur} y trouve un lien vers les réglages des rappels~; un autre rôle, la phrase qui le renvoie à lui. \emph{Enregistrer le règlement} reste actif~: le refus du serveur s'affiche dans le panneau, saisie conservée. % R424
     \item Une facture au total de plus de deux décimales se règle au reste dû arrondi au centime, que le panneau propose. % R272
     \item Payer 10.01 une facture de 10.0050 la solde~: l'écart, un demi-centime au plus, va au compte de différences d'arrondi. % R273
     \item Un règlement passé avant l'archivage d'un compte bancaire s'annule toujours~; celui d'un compte clos, après sa réouverture (\S\ref{sec:clore-compte-bancaire}). % R276
     \item Une carte de crédit ou un compte de prestataire de paiement n'est pas proposé comme compte bancaire. % R277
-    \item Si les comptes n'ont pas pu être lus, le panneau le dit~; \emph{Réessayer} les relit, votre saisie reste. Seul un compte choisi qui n'est plus dans la liste est à choisir de nouveau.
+    \item Si les comptes n'ont pas pu être lus, le panneau le dit~; \emph{Réessayer} les relit, votre saisie reste. Seul un compte choisi qui n'est plus dans la liste est à choisir de nouveau. % R3437
     \item Le compte débiteurs de la facture n'est pas proposé comme contrepartie s'il porte le rôle \emph{Créances clients}. Sans ce rôle, il l'est, mais refusé. % R279
     \item Le panneau refuse une date antérieure à la date de facture~: «~La date de règlement ne peut être antérieure à la date de facture~». Le rapprochement bancaire et l'API tolèrent un jour, pour une date de valeur. Un loyer sans TVA se règle partout jusqu'à un mois avant (\S\ref{sec:loyer-paye-avance}). % R421
 \end{itemize}
